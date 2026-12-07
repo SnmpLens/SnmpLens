@@ -30,7 +30,7 @@
     "@lezer/highlight": "^1.2.5",
     "chart.js": "^4.6.2",
     "chartjs-adapter-date-fns": "^3.0.0",
-    "chartjs-plugin-zoom": "^2.2.0",
+    "chartjs-plugin-zoom": "^3.0.2",
     "date-fns": "^4.4.0",
     "svelte-i18n": "^4.0.1"
   }

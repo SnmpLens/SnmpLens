@@ -183,7 +183,7 @@ func TestAnEscapedQuoteIsReadAsAnApostrophe(t *testing.T) {
 	if strings.Contains(fixed.Content, `\"`) {
 		t.Error("the repaired text still holds an escaped quote")
 	}
-	if _, err := parseOnce(fixed.Content); err != nil {
+	if _, err := parseSMI(fixed.Content); err != nil {
 		t.Errorf("the repaired text does not parse strictly: %v", err)
 	}
 }
@@ -231,7 +231,7 @@ END
 // is never touched.
 func TestAValidFileIsNeverRepaired(t *testing.T) {
 	valid := strings.Replace(quotedMib, `"Set by the \"fast start\" option of the box."`, `"Stored under C:\"`, 1)
-	if _, err := parseOnce(valid); err != nil {
+	if _, err := parseSMI(valid); err != nil {
 		t.Fatalf("the control does not parse: %v", err)
 	}
 	if r := Repair(valid); len(r.Fixes) != 0 || r.Content != "" {

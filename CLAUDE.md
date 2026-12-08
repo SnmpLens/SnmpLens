@@ -768,10 +768,10 @@ folder first, then each added folder. A file that cannot be read is `fs.ErrNotEx
 load on any other error from a source. Every load goes through `gomibLoad`, which recovers a panic as a failed
 load.
 
-**gosmi is still in the tree, for its parser** (`third_party/gosmi`, a `replace` in `go.mod`, v0.4.4, whose upstream
-has had no commit since 2022): the editor's syntax check, outline and analysis parse with it until they move to
-gomib's `syntax` package. Nothing loads through it. The fixes `third_party/README.md` lists were all to its loader,
-each found on real MIBs, and gomib reads all three cases right; their tests now hold gomib to them:
+**gosmi is out of the build and still in the tree** (`third_party/gosmi` and its `replace` in `go.mod`, v0.4.4, whose
+upstream has had no commit since 2022) until the step of `design/mib-workshop.md` that deletes it: the editor parses
+with gomib's `syntax` package, and nothing imports gosmi. The fixes `third_party/README.md` lists were all to its
+loader, each found on real MIBs, and gomib reads all three cases right; their tests now hold gomib to them:
 - an OID spelt arc by arc (`{ iso std(0) 62439 100 }`, or through `org(3) dod(6)`) carried on from a node gosmi had
   just dropped whenever one was already at that arc, so two modules under one prefix lost the second one's objects,
   loaded "successfully" (issue #200; `TestALongOidCrossingANodeInTheTreeStaysInIt`);
@@ -805,8 +805,9 @@ parse (`prepare`), so the three never disagree about a file. Three repairs, each
 was made and never written to the file unless the editor's "fix" is pressed (`Repair`): an IMPORTS module named by
 a spelling that is not its name (`FROM RFC-1213` — it loaded, and every DisplayString from it had no type); `\"`
 inside a string, which SMI has no escape for, so it ended the DESCRIPTION; a LAST-UPDATED or REVISION of the wrong
-length (`"20190415Z"`, the day without the time). The last two are applied only to a file that does not parse without them: `\"` is legal at
-the end of a string that ends with a backslash, and a valid file is never touched.
+length (`"20190415Z"`, the day without the time). A valid file is never touched: a date is repaired only when it is
+not one, and `\"` only in a file that does not parse without the change, since it is legal at the end of a string that
+ends with a backslash.
 
 **A file that is not UTF-8 is read as Windows-1252** (`DecodeSource`), by the loader before gomib sees it as by the
 editor. gosmi accepted any byte inside a string, so such a vendor MIB loaded; it was the editor that refused it and
@@ -829,9 +830,10 @@ editor says so (`import-lost`) instead of asking for a file. The forwarding modu
 gomib: every forwarded name resolves through it; `ipRouteDest`, and names forwarded nowhere, do not; the nodes do not
 resolve without it (`mib-2` and `transmission` do, as roots gomib knows globally — the day the rest do too, it can
 go); a real RFC1213-MIB replaces it; and gomib loads its base modules with no file at all, which `newWorld` relies
-on. `gosmicontract_test.go` holds what the editor still copies from gosmi's parser: the lexer reporting a character
-it cannot read ahead of an earlier grammar error, and the dates its grammar accepts. An upgrade that changes a rule
-changes nothing in a diff; the test fails instead, which is the moment to re-read the engine and move the copy.
+on. `syntaxcontract_test.go` holds what the editor assumes of gomib's `syntax` package: that `syntax.Parse` says
+nothing of what its lexer cannot read, which the lexer drops with the rest of its line; that its parser takes any
+string for a date; and that it goes on after an error. An upgrade that changes a rule changes nothing in a diff; the
+test fails instead, which is the moment to re-read the engine and move the copy.
 
 **A load reports what resolved to nothing** (`gomibModuleQuality`): objects with no type, and definitions whose parent
 nothing defines, which gomib leaves out of the tree and names in an `oid-orphan` diagnostic — gosmi kept them with an
@@ -839,12 +841,23 @@ empty OID where nothing looked, so the load was green and the object gone. A mod
 type was green. `MibLoadResult.Warnings` carries those and the repairs;
 `TestEveryBundledMibLoadsWithoutWarnings` keeps the bundled set clean, or nobody would read them.
 
-**A syntax error is reported where it is** (`pkg/mib/syntax.go`). participle lexes the whole file before the
-grammar sees a token, so a stray quote — which shifts every string after it — was reported as "no match found for
-–" at the first typographic dash several lines below, and the outline was empty. `parseSMI` blanks everything the
-lexer cannot read outside strings at once (`neutralise`: non-ASCII, control characters, a lone full stop) and
-parses again; whichever problem comes first is reported, and a word straight after a string is reported AT THE
-QUOTE that ended it.
+**The editor reads gomib's tree in one place** (`pkg/mib/smi.go`). gomib's `syntax` package parses into a lossless
+concrete syntax tree whose tokens are byte spans and nothing else; `readModule` turns the first module of a file into
+what the outline, `Analyse`, `CheckImports` and the revision dates read — names as text, positions as a line and a
+column in characters, the definitions in the order the file gives them — and nothing else in the package knows the
+shape of gomib's tree. A file holding a second module after the first's END is read up to that END, since the
+second's imports are its own.
+
+**A syntax error is reported where it is** (`pkg/mib/syntax.go`). gomib's parser goes on past an error, at the next
+definition — so the outline lists what comes after one too — and says where it stopped and which token it wanted,
+by its kind (`expected COLON_COLON_EQUAL`), which `grammarMessage` spells as a file writes it. Its lexer drops a
+character it has no token for with the rest of the line, and `syntax.Parse` runs it with its diagnostics switched
+off, so `lexProblem` finds what it could not read in the token stream: a gap no token covers that is not
+whitespace, a quoted string that runs to the end of the file. The dates are SnmpLens's to check, the parser taking
+any string for one. Whichever problem comes first is reported, and a word straight after a string is reported AT
+THE QUOTE that ended it. The parser before gomib's, participle's under gosmi, lexed the whole file before the grammar
+saw a token, so a stray quote — which shifts every string after it — was reported as "no match found for –" at the
+first typographic dash several lines below, and the outline was empty.
 
 **An empty file list means empty**, in the service. It used to mean "everything in the directory", which
 re-enabled every MIB the user had switched off; the policy lives in `App.LoadMibsWithDiagnostics`, which
@@ -883,8 +896,8 @@ so an unknown OID resolves to an ancestor. `pkg/mib` checks the kind rather than
 
 The MIB editor tab (`MibEditorPanel.svelte`, `pkg/mib/editor.go`, `internal/app/mibeditor.go`) edits the MIBs in the
 persistent directory, or opens one from anywhere and saves it in. Validation is two-tier because the two tiers
-see different things: `parser.Parse` (gosmi's own sub-package, until the editor moves to gomib's `syntax` package)
-gives **line:column** syntax errors and is pure, so it runs while you type; the load sees what resolves, and says it
+see different things: gomib's `syntax` package gives **line:column** syntax errors and is pure, so it runs while
+you type; the load sees what resolves, and says it
 located (see **Why a MIB did not load**).
 
 Editing is safe to attempt: a load builds a new world beside the one in use and replaces it whole, so a file that
@@ -915,7 +928,7 @@ the same reason backups are) so it survives closing the window.
 `pkg/mib/analyse.go` is the semantic pass, and it exists because of a measurement: a MIB declaring
 `SYNTAX Integerr32` **and** assigning the same OID twice loaded under gosmi with `err=nil` and `IsLoaded=true`, then
 resolved both objects to a nil type and an **empty OID**, with nothing anywhere saying a word: gosmi looked the type
-up, got nothing, broke, and added the object regardless. So `Analyse` checks what `parser.Parse` (syntax only) does
+up, got nothing, broke, and added the object regardless. So `Analyse` checks what the parse (syntax only) does
 not, while typing and before any load: unknown types, duplicate OIDs, unresolved parents,
 missing modules in `FROM`, undefined `INDEX`, readable conceptual rows. The bar is zero errors on the 14 bundled
 MIBs, and that is a test.
@@ -929,9 +942,11 @@ AUGMENTS) — otherwise an augmenting row's IMPLIED last index is encoded with a
 that does not exist. An OCTET STRING index accepts the colon-separated hex `renderOctets` displays, or a MAC-keyed table
 could be read and never written.
 
-`AnalyseAll` is the entry point the bridge uses, and it exists for one reason: `parser.Parse` costs about 40 ms
-on a 185 KB MIB, and calling `Validate`, `CheckImports` and `Analyse` in turn parsed the file three times on every
-pause in typing. There are benchmarks in `bench_test.go`; run them before adding a check that parses.
+`AnalyseAll` is the entry point the bridge uses, and it exists for one reason: calling `Validate`, `CheckImports`
+and `Analyse` in turn parsed the file three times on every pause in typing. Measured on IP-MIB (185 KB) when the
+editor moved from gosmi's parser to gomib's `syntax` package, the two builds alternated on one machine and the best
+of six kept: `AnalyseAll` from 79 ms and 11.3 MB to 18 ms and 4.0 MB, the three calls in turn from 223 ms to 39 ms.
+There are benchmarks in `bench_test.go`; run them before adding a check that parses.
 
 **The editing surface is CodeMirror 6** (`mibeditor/CodeEditor.svelte`). It replaced a transparent textarea laid
 over a coloured copy of the text and kept aligned to the pixel by arithmetic, and every bug that surface had was
@@ -1004,11 +1019,12 @@ used without being imported, and which module it comes from. Only names the load
 keeps false positives near zero, and the fix edits the IMPORTS clause as TEXT — a MIB carries comments and
 alignment no AST printer would preserve.
 
-`AnalyseAll` also returns an **outline** — what the buffer defines, with a position, a kind, a syntax, an access
-and a status each (`pkg/mib/outline.go`). It comes off the parse that already happens, so it costs nothing and,
-in particular, reads none of the loaded MIBs; an outline built from the LOADED tree would describe the file as it was when
-it was last loaded, which for the file being edited is the one description that is wrong. A file with a syntax
-error still has an outline of everything above the error, which is when it is most useful.
+`AnalyseAll` also returns an **outline** — what the buffer defines, in the order the file defines it, with a
+position, a kind, a syntax as the file writes it (`OCTET STRING`), an access and a status each
+(`pkg/mib/outline.go`). It comes off the parse that already happens, so it costs nothing and, in particular, reads
+none of the loaded MIBs; an outline built from the LOADED tree would describe the file as it was when it was last
+loaded, which for the file being edited is the one description that is wrong. A file with a syntax error still has an
+outline of everything but the definition the error is in, which is when it is most useful.
 
 The **symbol catalogue is cached** (`Symbols()`), and that is a measurement rather than a precaution. Building it
 over a corpus the size a vendor folder really is — 135 modules, 24 227 symbols, built by copying the bundled MIBs

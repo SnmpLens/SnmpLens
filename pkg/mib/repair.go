@@ -15,21 +15,24 @@ import (
 //     SYNTAX came from it (a DisplayString, typically) has NO TYPE, while the
 //     load reports success.
 //   - A quote inside a DESCRIPTION written `\"`. SMI strings have no escape
-//     character, so that quote ENDS the string, and the parser stops at the
-//     first word after it with "unexpected" and a token nobody wrote as one.
+//     character, so that quote ENDS the string, the parser stops at the first
+//     word after it with "unexpected" and a token nobody wrote as one, and the
+//     definition it is in is lost.
 //   - A LAST-UPDATED or REVISION date of the wrong length, typically
-//     "20190415Z" — the day without the time. The grammar wants ten or twelve
-//     digits and a Z, and the whole module is refused for it.
+//     "20190415Z" — the day without the time. SMI wants ten or twelve digits
+//     and a Z; gosmi refused the whole module for it, and read as midnight the
+//     module states the day it means, which is what decides between two
+//     versions of it (Preferred).
 //
-// The repair is applied to what is READ — what gosmi is given and what the
+// The repair is applied to what is READ — what gomib is given and what the
 // editor analyses — and never to the file. Every change is reported as a
 // warning at the place it was made, so a MIB that loads only because of it says
 // so, and the editor offers to write the repair into the file (Repair).
 //
-// The last two are applied only to a file that does not parse without them. A
-// valid file is never touched: `\"` is legal SMI at the end of a string that
-// happens to finish with a backslash, and a repair that "fixed" one would break
-// it.
+// A valid file is never touched. A date is repaired only when it is not one,
+// and `\"` only in a file that does not parse without the change: it is legal
+// SMI at the end of a string that happens to finish with a backslash, and a
+// repair that "fixed" one would break it.
 
 // Codes for what the lenient reading changes.
 const (
@@ -52,7 +55,7 @@ var moduleAliases = map[string]string{
 
 // repaired is a source as SnmpLens reads it.
 type repaired struct {
-	// Text is what is parsed and what gosmi is given.
+	// Text is what is parsed and what gomib is given.
 	Text string
 	// Fixes are the changes, one warning each, located in the ORIGINAL text.
 	// No change adds or removes a line, so a line number means the same thing
@@ -110,15 +113,14 @@ type edit struct {
 
 // repairSource reads content leniently.
 //
-// It parses only when there is something to decide: a file with neither an
-// escaped quote nor a malformed date costs nothing beyond one scan.
+// It parses only when there is something to decide: a file without an
+// escaped quote costs nothing beyond two scans.
 func repairSource(content string) repaired {
-	edits := importAliasEdits(content)
+	edits := append(importAliasEdits(content), badDateEdits(content)...)
 
-	gated := append(escapedQuoteEdits(content), badDateEdits(content)...)
-	if len(gated) > 0 {
-		if _, err := parseOnce(applyEdits(content, edits)); err != nil {
-			edits = append(edits, gated...)
+	if quotes := escapedQuoteEdits(content); len(quotes) > 0 {
+		if _, err := parseSMI(applyEdits(content, edits)); err != nil {
+			edits = append(edits, quotes...)
 		}
 	}
 	if len(edits) == 0 {
@@ -187,7 +189,7 @@ func sortedEdits(edits []edit) []edit {
 }
 
 // position turns a byte offset into a 1-based line and a 1-based column in
-// runes, which is how the parser counts.
+// runes, which is how every position in this package is counted.
 func position(content string, offset int) (line, column int) {
 	line = 1 + strings.Count(content[:offset], "\n")
 	start := strings.LastIndexByte(content[:offset], '\n') + 1
@@ -317,7 +319,7 @@ var dateClauseRe = regexp.MustCompile(`\b(LAST-UPDATED|REVISION)\s*$`)
 // datePartsRe splits a date string's content: the digits and the zone letter.
 var datePartsRe = regexp.MustCompile(`^\s*([0-9]+)\s*([zZ]?)\s*$`)
 
-// badDateEdits finds LAST-UPDATED and REVISION values the grammar refuses and
+// badDateEdits finds LAST-UPDATED and REVISION values that are not dates and
 // that have one obvious reading.
 func badDateEdits(content string) []edit {
 	var edits []edit

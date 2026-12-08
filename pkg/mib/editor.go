@@ -9,26 +9,21 @@ import (
 	"strconv"
 	"strings"
 	"unicode/utf8"
-
-	"github.com/sleepinggenius2/gosmi/parser"
 )
 
 // Editing support for MIB files.
 //
 // The useful half of a MIB editor is not the colours, it is being able to say
-// WHERE a file is wrong. gosmi cannot: its LoadModule swallows the parser's
-// positioned error with a fmt.Println and returns "Could not load module at X"
-// — no line, no column, no reason. So diagnostics come from gosmi's parser
-// sub-package directly, which does carry a position, and the load is used only
-// for the question the parser cannot answer: will this actually resolve.
+// WHERE a file is wrong. Diagnostics come in two tiers, because they catch
+// different things:
 //
-// Two tiers, because they catch different things:
-//
-//   - parser.Parse gives syntax errors at line:column, cheaply, and can run on
-//     every keystroke. It does NOT see semantic problems: a MIB declaring
-//     SYNTAX Integerr32 parses perfectly.
-//   - gosmi.LoadModule sees the semantic ones, has no position, and needs the
-//     file on disk. That runs on save.
+//   - gomib's syntax package parses the buffer on every pause in typing, and
+//     what it cannot read is reported at a line and a column (syntax.go). A
+//     MIB declaring SYNTAX Integerr32 parses perfectly; the semantic pass
+//     (analyse.go) reads the same parse against the loaded MIBs and says so.
+//   - The load sees what resolves across modules, which needs the file on disk
+//     and the library around it. That runs on save, and says it located too
+//     (see Diagnose).
 
 // Diagnostic is one problem with a MIB, located where a person can find it.
 type Diagnostic struct {
@@ -130,8 +125,8 @@ const maxLineLength = 200
 // bomPrefix is the UTF-8 byte order mark.
 const bomPrefix = "\ufeff"
 
-// positionRe extracts "line:column:" from a participle lexer error, which
-// formats itself as "2:1: unexpected \"this\" (expected \"END\")".
+// positionRe extracts "line:column:" from a syntaxError, which formats itself
+// as "2:1: unexpected \"this\", expected END".
 var positionRe = regexp.MustCompile(`^(\d+):(\d+):\s*(.*)$`)
 
 // moduleNameRe finds the module name in the DEFINITIONS line.
@@ -144,19 +139,10 @@ var endRe = regexp.MustCompile(`(?m)^\s*END\s*(--.*)?$`)
 
 // Validate reports every problem it can find in MIB source text.
 //
-// It is pure: no file is read, no global state is touched, and gosmi's loaded
-// tree is untouched. That is what makes it safe to run while the user types.
+// It is pure: no file is read, no global state is touched, and the loaded
+// MIBs are not read. That is what makes it safe to run while the user types.
 func Validate(content string) []Diagnostic {
 	return validateParsed(content, prepare(content))
-}
-
-// parseOnce is the single parse the whole editor pipeline shares.
-//
-// It is by far the most expensive thing here: about 40 ms on a 185 KB MIB.
-// Running it once per check meant THREE parses on every pause in typing, which
-// is where the editor felt slow.
-func parseOnce(content string) (*parser.Module, error) {
-	return parser.Parse(strings.NewReader(strings.TrimPrefix(content, bomPrefix)))
 }
 
 // validateParsed produces the syntax, structure and style diagnostics from a
@@ -266,9 +252,9 @@ func countLines(s string) int {
 
 // ModuleName reads the module name out of the DEFINITIONS line.
 //
-// This matters more than it looks: gosmi resolves a module by NAME, and the
-// file name is what the search path matches on. A file called FOO-MIB that
-// declares BAR-MIB inside will not load under either name reliably.
+// This matters more than it looks: a module is found by the name it declares,
+// whatever its file is called, and two files declaring one module are two
+// versions of it.
 func ModuleName(content string) string {
 	if m := moduleNameRe.FindStringSubmatch(content); m != nil {
 		return m[1]

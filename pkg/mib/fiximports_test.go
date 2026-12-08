@@ -5,8 +5,6 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
-
-	"github.com/sleepinggenius2/gosmi/parser"
 )
 
 // FixImports is the one place the editor goes from "here is the problem" to
@@ -48,7 +46,7 @@ func TestNoMissingImportsOnCorrectBundledMibs(t *testing.T) {
 
 		// And whatever the fix would do must at least still parse.
 		if fix := FixImports(content, cat); fix.Content != "" && fix.Content != content {
-			if _, err := parser.Parse(strings.NewReader(fix.Content)); err != nil {
+			if _, err := parseSMI(fix.Content); err != nil {
 				t.Errorf("%s stops parsing after the fix: %v", name, err)
 			}
 		}
@@ -167,7 +165,7 @@ END
 			if n := strings.Count(fix.Content, "IMPORTS"); n != 1 {
 				t.Errorf("%d IMPORTS clauses after the fix:\n%s", n, fix.Content)
 			}
-			if _, err := parser.Parse(strings.NewReader(fix.Content)); err != nil {
+			if _, err := parseSMI(fix.Content); err != nil {
 				t.Errorf("stops parsing after the fix: %v\n%s", err, fix.Content)
 			}
 			if !strings.Contains(fix.Content, "Counter32") {

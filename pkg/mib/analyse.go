@@ -4,8 +4,6 @@ import (
 	"fmt"
 	"sort"
 	"strings"
-
-	"github.com/sleepinggenius2/gosmi/parser"
 )
 
 // Semantic analysis of a MIB, which is the part nothing else does.
@@ -17,9 +15,11 @@ import (
 // "loaded fine" and a browser that answers wrongly, and nothing anywhere says a
 // word.
 //
-// parser.Parse gives syntax. gosmi.LoadModule gives a boolean that is not even
-// true. This is the layer in between: everything that can be decided from the
-// AST plus the loaded tree, reported where it happened.
+// That was gosmi, which SnmpLens no longer loads with; gomib leaves such an
+// object out and says so, after a load. The parse gives syntax, the load what
+// resolves across modules; this is the layer in between: everything that can
+// be decided from one parse plus the loaded tree, while typing, reported where
+// it happened.
 
 // Additional diagnostic codes for the semantic pass.
 const (
@@ -45,7 +45,7 @@ func Analyse(content string, cat Catalogue) []Diagnostic {
 }
 
 // analyseParsed works from an already-parsed file.
-func analyseParsed(content string, module *parser.Module, err error, cat Catalogue) []Diagnostic {
+func analyseParsed(content string, module *smiModule, err error, cat Catalogue) []Diagnostic {
 	if err != nil || module == nil {
 		// A file that does not parse has a syntax error already being shown.
 		// Guessing at its meaning would bury the thing that matters.
@@ -58,9 +58,9 @@ func analyseParsed(content string, module *parser.Module, err error, cat Catalog
 		known:     map[string]bool{},
 		types:     map[string]bool{},
 		imports:   map[string]*importUse{},
-		byOid:     map[string][]*parser.Node{},
+		byOid:     map[string][]*smiNode{},
 		diags:     []Diagnostic{},
-		rawSource: content,
+		rawSource: moduleText(content, module),
 	}
 	a.collect()
 	a.checkImportedModules()
@@ -88,15 +88,15 @@ type importUse struct {
 }
 
 type analysis struct {
-	module  *parser.Module
+	module  *smiModule
 	cat     Catalogue
 	known   map[string]bool // every name defined or imported
 	types   map[string]bool // names usable as a SYNTAX type
 	imports map[string]*importUse
-	byOid   map[string][]*parser.Node
+	byOid   map[string][]*smiNode
 	diags   []Diagnostic
-	// rawSource is kept because the AST does not retain the text, and the
-	// unused-import check has to look at what the file actually mentions.
+	// rawSource is the module's text, because the unused-import check has to
+	// look at what the file actually mentions.
 	rawSource string
 	// catDefined is every name the loaded tree knows, built lazily and once.
 	catDefined map[string]bool
@@ -109,56 +109,64 @@ func (a *analysis) add(pos lexerPos, severity, code, message, symbol string) {
 	})
 }
 
-// lexerPos is the shape every AST node carries.
-type lexerPos struct{ Line, Column int }
+// lexerPos is a position a diagnostic is reported at.
+type lexerPos = srcPos
 
 func at(line, column int) lexerPos { return lexerPos{Line: line, Column: column} }
 
+// moduleText is the text of the module that was read: a file holding a second
+// module after the first's END is two sets of imports, and the first's checks
+// read the first's text.
+func moduleText(content string, module *smiModule) string {
+	if module != nil && module.End > 0 && module.End < len(content) {
+		return content[:module.End]
+	}
+	return content
+}
+
 func (a *analysis) collect() {
-	for _, imp := range a.module.Body.Imports {
-		mod := string(imp.Module)
-		for _, n := range imp.Names {
-			name := string(n)
+	for _, imp := range a.module.Imports {
+		for _, name := range imp.Names {
 			a.known[name] = true
 			a.types[name] = true
-			a.imports[name] = &importUse{module: mod, line: imp.Pos.Line, column: imp.Pos.Column}
+			a.imports[name] = &importUse{module: imp.Module, line: imp.Pos.Line, column: imp.Pos.Column}
 		}
 	}
-	if a.module.Body.Identity != nil {
-		a.known[string(a.module.Body.Identity.Name)] = true
+	if a.module.Identity != nil {
+		a.known[a.module.Identity.Name] = true
 	}
-	for i := range a.module.Body.Types {
-		name := string(a.module.Body.Types[i].Name)
+	for i := range a.module.Types {
+		name := a.module.Types[i].Name
 		a.known[name] = true
 		a.types[name] = true
 	}
-	for i := range a.module.Body.Nodes {
-		node := &a.module.Body.Nodes[i]
-		a.known[string(node.Name)] = true
+	for i := range a.module.Nodes {
+		node := &a.module.Nodes[i]
+		a.known[node.Name] = true
 		// A SEQUENCE type shares the name of its row object, so a node name is
 		// also usable as a SYNTAX type.
-		a.types[string(node.Name)] = true
+		a.types[node.Name] = true
 		if key := oidKey(node.Oid); key != "" {
 			a.byOid[key] = append(a.byOid[key], node)
 		}
 	}
-	for i := range a.module.Body.Macros {
-		a.known[string(a.module.Body.Macros[i].Name)] = true
+	for _, m := range a.module.Macros {
+		a.known[m.Name] = true
 	}
 }
 
 // oidKey renders an OID assignment as a comparable string.
-func oidKey(oid *parser.Oid) string {
-	if oid == nil || len(oid.SubIdentifiers) == 0 {
+func oidKey(oid *smiOid) string {
+	if oid == nil || len(oid.Subs) == 0 {
 		return ""
 	}
-	parts := make([]string, 0, len(oid.SubIdentifiers))
-	for _, sub := range oid.SubIdentifiers {
+	parts := make([]string, 0, len(oid.Subs))
+	for _, sub := range oid.Subs {
 		switch {
-		case sub.Number != nil:
-			parts = append(parts, fmt.Sprint(*sub.Number))
-		case sub.Name != nil:
-			parts = append(parts, string(*sub.Name))
+		case sub.Number != "":
+			parts = append(parts, sub.Number)
+		case sub.Name != "":
+			parts = append(parts, sub.Name)
 		}
 	}
 	return strings.Join(parts, ".")
@@ -175,15 +183,12 @@ func (a *analysis) checkImportedModules() {
 	for _, m := range a.cat.Modules {
 		loaded[m] = true
 	}
-	for _, imp := range a.module.Body.Imports {
-		mod := string(imp.Module)
-		if loaded[mod] || mod == string(a.module.Name) {
+	for _, imp := range a.module.Imports {
+		mod := imp.Module
+		if loaded[mod] || mod == a.module.Name {
 			continue
 		}
-		names := make([]string, 0, len(imp.Names))
-		for _, n := range imp.Names {
-			names = append(names, string(n))
-		}
+		names := imp.Names
 		// SnmpLens reads some of these from the modules that replaced this one
 		// (implicit.go): saying it is missing would contradict a load that
 		// resolves every one of them.
@@ -204,52 +209,47 @@ func (a *analysis) checkImportedModules() {
 // not define it (implicit.go): it resolves to nothing, and no file but the
 // module named fixes that.
 func (a *analysis) checkLostImports() {
-	for _, imp := range a.module.Body.Imports {
-		lost := lostImports[string(imp.Module)]
+	for _, imp := range a.module.Imports {
+		lost := lostImports[imp.Module]
 		for _, n := range imp.Names {
-			if !lost[string(n)] {
+			if !lost[n] {
 				continue
 			}
 			a.add(at(imp.Pos.Line, imp.Pos.Column), SevWarning, CodeImportLost,
 				fmt.Sprintf("SnmpLens reads %s from the module that replaced %s, which does not define it: "+
-					"it resolves to nothing, whichever MIBs are loaded", n, imp.Module), string(n))
+					"it resolves to nothing, whichever MIBs are loaded", n, imp.Module), n)
 		}
 	}
 }
 
-// checkSyntaxTypes is the one that matters most: gosmi accepts an unknown type
-// silently and produces an object with no type and no OID.
+// checkSyntaxTypes is the one that matters most: an object of a type nothing
+// defines loads with no type at all — gosmi gave it no OID either, gomib leaves
+// it out — which a browser then answers wrongly about.
 func (a *analysis) checkSyntaxTypes() {
-	for i := range a.module.Body.Nodes {
-		node := &a.module.Body.Nodes[i]
-		if node.ObjectType == nil {
-			continue
-		}
-		syntax := node.ObjectType.Syntax
-
-		if syntax.Sequence != nil {
-			a.useType(string(*syntax.Sequence), syntax.Pos.Line, syntax.Pos.Column, node)
-			continue
-		}
-		if syntax.Type != nil {
-			a.useType(string(syntax.Type.Name), syntax.Type.Pos.Line, syntax.Type.Pos.Column, node)
+	for i := range a.module.Nodes {
+		node := &a.module.Nodes[i]
+		if node.Kind == smiObjectType {
+			a.useSyntax(node.Syntax, node)
 		}
 	}
 	// Textual conventions refer to types too: a TEXTUAL-CONVENTION with a
 	// mistyped SYNTAX is just as silently broken as an object with one.
-	for i := range a.module.Body.Types {
-		t := &a.module.Body.Types[i]
-		if t.Syntax != nil {
-			a.useType(string(t.Syntax.Name), t.Syntax.Pos.Line, t.Syntax.Pos.Column, nil)
-		}
-		if t.TextualConvention != nil {
-			st := t.TextualConvention.Syntax
-			a.useType(string(st.Name), st.Pos.Line, st.Pos.Column, nil)
-		}
+	for i := range a.module.Types {
+		a.useSyntax(a.module.Types[i].Syntax, nil)
 	}
 }
 
-func (a *analysis) useType(name string, line, column int, node *parser.Node) {
+func (a *analysis) useSyntax(s *smiSyntax, node *smiNode) {
+	switch {
+	case s == nil:
+	case s.SequenceOf != "":
+		a.useType(s.SequenceOf, s.Pos.Line, s.Pos.Column, node)
+	default:
+		a.useType(s.Name, s.Pos.Line, s.Pos.Column, node)
+	}
+}
+
+func (a *analysis) useType(name string, line, column int, node *smiNode) {
 	if name == "" {
 		return
 	}
@@ -290,8 +290,8 @@ func isBuiltinSyntax(name string) bool {
 	return false
 }
 
-// checkOids finds two objects claiming the same identifier, which gosmi accepts
-// and which makes one of them permanently unreachable.
+// checkOids finds two objects claiming the same identifier, which makes one of
+// them permanently unreachable whichever is kept.
 func (a *analysis) checkOids() {
 	keys := make([]string, 0, len(a.byOid))
 	for k := range a.byOid {
@@ -299,12 +299,12 @@ func (a *analysis) checkOids() {
 	}
 	sort.Strings(keys)
 
-	// One name defined twice: whichever definition gosmi keeps, the other is
-	// gone, and the module still "loads".
-	first := map[string]*parser.Node{}
-	for i := range a.module.Body.Nodes {
-		node := &a.module.Body.Nodes[i]
-		name := string(node.Name)
+	// One name defined twice: whichever definition the engine keeps, the other
+	// is gone, and the module still "loads".
+	first := map[string]*smiNode{}
+	for i := range a.module.Nodes {
+		node := &a.module.Nodes[i]
+		name := node.Name
 		prev, seen := first[name]
 		if !seen {
 			first[name] = node
@@ -326,9 +326,9 @@ func (a *analysis) checkOids() {
 		var names []string
 		seenName := map[string]bool{}
 		for _, n := range nodes {
-			if !seenName[string(n.Name)] {
-				seenName[string(n.Name)] = true
-				names = append(names, string(n.Name))
+			if !seenName[n.Name] {
+				seenName[n.Name] = true
+				names = append(names, n.Name)
 			}
 		}
 		if len(names) < 2 {
@@ -338,21 +338,20 @@ func (a *analysis) checkOids() {
 			a.add(at(n.Oid.Pos.Line, n.Oid.Pos.Column), SevError, CodeDuplicateOid,
 				fmt.Sprintf("OID { %s } is assigned to %s; only one of them will ever resolve",
 					strings.ReplaceAll(key, ".", " "), strings.Join(names, " and ")),
-				string(n.Name))
+				n.Name)
 		}
 	}
 
 	// A parent named but never defined anywhere.
-	for i := range a.module.Body.Nodes {
-		node := &a.module.Body.Nodes[i]
-		if node.Oid == nil || len(node.Oid.SubIdentifiers) == 0 {
+	for i := range a.module.Nodes {
+		node := &a.module.Nodes[i]
+		if node.Oid == nil || len(node.Oid.Subs) == 0 {
 			continue
 		}
-		first := node.Oid.SubIdentifiers[0]
-		if first.Name == nil {
+		parent := node.Oid.Subs[0].Name
+		if parent == "" {
 			continue
 		}
-		parent := string(*first.Name)
 		if use, ok := a.imports[parent]; ok {
 			use.used = true
 		}
@@ -370,44 +369,45 @@ func (a *analysis) checkOids() {
 // debug: a conceptual row must not be readable, and its INDEX must name objects
 // that exist.
 func (a *analysis) checkTables() {
-	for i := range a.module.Body.Nodes {
-		node := &a.module.Body.Nodes[i]
-		ot := node.ObjectType
-		if ot == nil {
+	for i := range a.module.Nodes {
+		node := &a.module.Nodes[i]
+		if node.Kind != smiObjectType {
 			continue
 		}
 
-		isRow := len(ot.Index) > 0 || ot.Augments != nil
-		isTable := ot.Syntax.Sequence != nil
+		isRow := len(node.Index) > 0 || node.Augments != nil
+		isTable := node.Syntax != nil && node.Syntax.SequenceOf != ""
 
-		if (isRow || isTable) && ot.Access != parser.AccessNotAccessible {
+		if (isRow || isTable) && node.Access != "not-accessible" {
 			what := "a conceptual row"
 			if isTable {
 				what = "a table"
 			}
-			a.add(at(ot.Pos.Line, ot.Pos.Column), SevWarning, CodeRowAccess,
+			a.add(node.Clauses, SevWarning, CodeRowAccess,
 				fmt.Sprintf("%s is %s, so RFC2578 requires MAX-ACCESS not-accessible", node.Name, what),
-				string(node.Name))
+				node.Name)
 		}
 
-		for _, idx := range ot.Index {
-			name := string(idx.Name)
+		for _, idx := range node.Index {
+			name := idx.Name
 			if use, ok := a.imports[name]; ok {
 				use.used = true
 			}
-			if a.known[name] || a.inCatalogue(name) {
+			// SMIv1 lets an INDEX name a type, INTEGER or OCTET STRING among
+			// them (RFC 1212 4.1.6).
+			if a.known[name] || a.inCatalogue(name) || baseTypes[name] || isBuiltinSyntax(name) {
 				continue
 			}
-			a.add(at(idx.Pos.Line, idx.Pos.Column), SevError, CodeIndexUndefined,
+			a.add(idx.Pos, SevError, CodeIndexUndefined,
 				fmt.Sprintf("INDEX names %q, which is not defined anywhere", name), name)
 		}
-		if ot.Augments != nil {
-			name := string(*ot.Augments)
+		if node.Augments != nil {
+			name := node.Augments.Name
 			if use, ok := a.imports[name]; ok {
 				use.used = true
 			}
 			if !a.known[name] && !a.inCatalogue(name) {
-				a.add(at(ot.Pos.Line, ot.Pos.Column), SevError, CodeIndexUndefined,
+				a.add(node.Augments.Pos, SevError, CodeIndexUndefined,
 					fmt.Sprintf("AUGMENTS names %q, which is not defined anywhere", name), name)
 			}
 		}
@@ -417,15 +417,15 @@ func (a *analysis) checkTables() {
 // checkDescriptions: RFC2578 makes DESCRIPTION mandatory, and a MIB without one
 // is unusable to whoever inherits it.
 func (a *analysis) checkDescriptions() {
-	for i := range a.module.Body.Nodes {
-		node := &a.module.Body.Nodes[i]
-		if node.ObjectType == nil {
+	for i := range a.module.Nodes {
+		node := &a.module.Nodes[i]
+		if node.Kind != smiObjectType {
 			continue
 		}
-		if strings.TrimSpace(node.ObjectType.Description) == "" {
-			a.add(at(node.Pos.Line, node.Pos.Column), SevWarning, CodeNoDescription,
+		if strings.TrimSpace(node.Description) == "" {
+			a.add(node.Pos, SevWarning, CodeNoDescription,
 				fmt.Sprintf("%s has no DESCRIPTION, which RFC2578 requires", node.Name),
-				string(node.Name))
+				node.Name)
 		}
 	}
 }
@@ -434,7 +434,7 @@ func (a *analysis) checkDescriptions() {
 // every copy-paste.
 func (a *analysis) checkUnusedImports() {
 	// Anything mentioned AFTER the IMPORTS clause counts as used: macros and
-	// compliance statements reference names the AST does not expose, so
+	// compliance statements reference names the checks above do not read, so
 	// use.used is false for every one of them.
 	//
 	// After, not anywhere. scanIdentifiers records only the FIRST appearance

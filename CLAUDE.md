@@ -700,7 +700,10 @@ each found on real MIBs, and gomib reads all three cases right; their tests now 
 
 **gomib is pinned and watched** (PR #205): a pseudo-version in `go.mod`, moved only by a pull request that passes CI,
 and `gomib-canary.yml`, which loads netdisco-mibs weekly with the version required and with gomib's latest commit
-and fails on a panic or on fewer modules loaded.
+and fails on a panic or on fewer modules loaded. Its third job (`tools/gomibwatch.mjs`) says when gomib has MOVED, in one
+issue: opened when gomib's main is ahead of the pin, commented on when new commits, a release at the module's path or a
+different verdict from the canary appear, closed once `go.mod` catches up. Dependabot follows tags, and nothing is tagged
+at `github.com/gosnmp/gomib` yet, so a gomib that moved and still loaded the corpus said nothing at all.
 
 **What the engine tells the rest of SnmpLens is pinned** in `pkg/mib/testdata/reference.jsonl`
 (`TestTheMibEngineMatchesItsReference`): every node of the bundled MIBs, `constructs_test.go`'s module of what they

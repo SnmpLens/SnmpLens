@@ -12,6 +12,14 @@
 # request that changes the commit and the floor together, measured. On
 # e817a0a, 4870 modules listed and 4872 loaded (gomib's base modules among
 # them), with gomib 7184e8a and 1f6eefb alike.
+#
+# A third job says when gomib has MOVED (tools/gomibwatch.mjs): go.mod requires
+# a commit, which Dependabot does not follow, and a gomib that moved and still
+# loads the corpus turns nothing red. It keeps one issue up to date — opened
+# when gomib is ahead, commented on when new commits, a release at the module's
+# path or a different verdict from the canary on gomib's latest commit appear,
+# closed once go.mod catches up. A pull request runs it as a dry run: what it
+# would post is in the job's summary, and nothing is posted.
 name: gomib canary
 
 on:
@@ -24,6 +32,7 @@ on:
       - go.sum
       - pkg/mib/gomibload.go
       - pkg/mib/gomibcanary_test.go
+      - tools/gomibwatch.mjs
       - .github/workflows/gomib-canary.yml
 
 permissions:
@@ -72,3 +81,31 @@ jobs:
           rm -rf corpus/.git corpus/EXTRAS
           go list -m github.com/gosnmp/gomib
           go test -count=1 -tags gomibcanary -run '^TestGomibCanary$' -v ./pkg/mib/
+
+  watch:
+    name: What gomib moved
+    needs: canary
+    # After the canary whatever it concluded: a failure on gomib's latest
+    # commit is part of what the issue reports.
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      actions: read
+      issues: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Setup Node.js
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: "22"
+          package-manager-cache: false
+
+      - name: Report on the issue
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          DRY_RUN: ${{ github.event_name == 'pull_request' && '--dry-run' || '' }}
+        run: node tools/gomibwatch.mjs $DRY_RUN

@@ -23,7 +23,6 @@
 // so a run needs no storage of its own and an issue closed by hand is simply
 // opened again by the next run that finds gomib ahead.
 
-import { readFileSync, appendFileSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -35,14 +34,20 @@ export const MODULE = 'github.com/gosnmp/gomib';
 const MARKER = '<!-- gomib-watch ';
 const SHOWN = 30;
 
-// requiredGomib reads the gomib go.mod requires, and the commit when it is a
-// pseudo-version (vX.Y.Z-0.yyyymmddhhmmss-abcdefabcdef, or the -pre.0. form).
-export function requiredGomib(goMod) {
-  const m = goMod.match(/^\s*(?:require\s+)?github\.com\/gosnmp\/gomib\s+(v\S+)/m);
-  if (!m) throw new Error(`go.mod does not require ${MODULE}`);
-  const version = m[1];
+// requiredGomib is the version go.mod requires, as `go list -m` reports it,
+// with the commit when it is a pseudo-version (vX.Y.Z-0.yyyymmddhhmmss-abcdef
+// abcdef, or the -pre.0. form). Anything but a version is refused: it goes into
+// a request's path.
+export function requiredGomib(version) {
+  if (!/^v\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/.test(version)) throw new Error(`not a version of ${MODULE}: ${JSON.stringify(version)}`);
   const pseudo = version.match(/-(?:[0-9A-Za-z-]+\.)*\d{14}-([0-9a-f]{12})$/);
   return { version, commit: pseudo ? pseudo[1] : null };
+}
+
+// goListRequired asks Go which gomib go.mod requires, rather than reading the
+// file a second way.
+function goListRequired() {
+  return execFileSync('go', ['list', '-m', '-f', '{{.Version}}', MODULE], { cwd: root, encoding: 'utf8' }).trim();
 }
 
 // compareSemver orders two versions as Go does: a pre-release sorts before its
@@ -81,9 +86,22 @@ export function newerReleases(tags, required) {
 const short = (sha) => sha.slice(0, 7);
 const firstLine = (message) => message.split('\n')[0];
 
+// cell is a commit title as text in a table cell of OUR issue. Written as it
+// is, gomib's "(#18)" would link SnmpLens's #18, and an @name in a title would
+// notify somebody who never asked to hear from this repository. A zero-width
+// space breaks both, and a link to the upstream pull request would put a
+// mention in gomib's own timeline at every report: the commit links there.
+export function cell(text) {
+  return text
+    .replace(/\\/g, '\\\\')
+    .replace(/\|/g, '\\|')
+    .replace(/#(?=\d)/g, '#\u200b')
+    .replace(/@(?=[A-Za-z0-9])/g, '@\u200b');
+}
+
 function commitRows(commits) {
   const rows = commits.slice(-SHOWN).map((c) =>
-    `| [\`${short(c.sha)}\`](https://github.com/${UPSTREAM}/commit/${c.sha}) | ${c.date.slice(0, 10)} | ${firstLine(c.message).replace(/\|/g, '\\|')} |`);
+    `| [\`${short(c.sha)}\`](https://github.com/${UPSTREAM}/commit/${c.sha}) | ${c.date.slice(0, 10)} | ${cell(firstLine(c.message))} |`);
   const hidden = commits.length - rows.length;
   return [
     '| Commit | Date | |',
@@ -243,7 +261,7 @@ async function latestCanary(token, repo, runId) {
 }
 
 async function gather(token, repo, runId) {
-  const required = requiredGomib(readFileSync(join(root, 'go.mod'), 'utf8'));
+  const required = requiredGomib(goListRequired());
   const { default_branch: branch } = await api(token, `/repos/${UPSTREAM}`);
   const base = required.commit || required.version;
   const cmp = await api(token, `/repos/${UPSTREAM}/compare/${base}...${branch}`);
@@ -293,8 +311,8 @@ async function main() {
   const out = [dryRun ? said : said.replace(/^Would (\w+)/, (_, v) => v[0].toUpperCase() + v.slice(1)), ''];
   if (step.body) out.push(step.body, '');
   if (step.comment) out.push('Comment:', '', step.comment, '');
+  // The workflow tees this into the job's summary.
   console.log(out.join('\n'));
-  if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, out.join('\n') + '\n');
   if (dryRun || step.action === 'none') return;
 
   if (!token) throw new Error('GITHUB_TOKEN is needed to post');

@@ -5,7 +5,7 @@
 import { readFileSync } from 'node:fs';
 
 import {
-  requiredGomib, compareSemver, newerReleases, decide, parseState, stateOf,
+  requiredGomib, compareSemver, newerReleases, decide, parseState, stateOf, cell,
 } from '../../tools/gomibwatch.mjs';
 
 let failures = 0;
@@ -14,19 +14,30 @@ const check = (name, ok, extra = '') => {
   if (!ok) failures++;
 };
 
-// go.mod as it is: the watcher reads the version from the file CI builds with.
+// The watcher asks `go list -m` for the module at this path: go.mod must
+// require it there, or the watch fails instead of watching the old one.
 const goMod = readFileSync(new URL('../../go.mod', import.meta.url), 'utf8');
-const req = requiredGomib(goMod);
-check('go.mod requires gomib at its module path', /^v\d+\.\d+\.\d+/.test(req.version), req.version);
+const listed = (goMod.match(/^\s*(?:require\s+)?github\.com\/gosnmp\/gomib\s+(\S+)/m) || [])[1] || '';
+check('go.mod requires gomib at its module path', Boolean(listed), listed);
+check('and the watcher reads that version', requiredGomib(listed).version === listed);
 
-const pseudo = requiredGomib('require (\n\tgithub.com/gosnmp/gomib v0.13.3-0.20261119144159-7184e8af4c20\n)\n');
+const pseudo = requiredGomib('v0.13.3-0.20261119144159-7184e8af4c20');
 check('a pseudo-version is read as its commit', pseudo.commit === '7184e8af4c20', pseudo.commit);
-const preRelease = requiredGomib('require github.com/gosnmp/gomib v1.0.0-rc.1.0.20261201000000-abcdefabcdef\n');
+const preRelease = requiredGomib('v1.0.0-rc.1.0.20261201000000-abcdefabcdef');
 check('a pseudo-version after a pre-release too', preRelease.commit === 'abcdefabcdef', preRelease.commit);
-check('a release is not a commit', requiredGomib('require github.com/gosnmp/gomib v0.14.0\n').commit === null);
-let threw = false;
-try { requiredGomib('require github.com/golangsnmp/gomib v0.13.2\n'); } catch { threw = true; }
-check('the old module path is not taken for the new one', threw);
+check('a release is not a commit', requiredGomib('v0.14.0').commit === null);
+for (const bad of ['', '../../user', 'v0.13.2/../../x', 'main']) {
+  let threw = false;
+  try { requiredGomib(bad); } catch { threw = true; }
+  check(`${JSON.stringify(bad)} is not taken for a version`, threw);
+}
+
+// A commit title from gomib, in a table cell of our issue.
+const title = cell('Preserve module header OIDs (#18) | thanks @someone \\o/');
+check('a pipe does not end the cell', !/[^\\]\|/.test(title), title);
+check('a backslash is escaped before the pipe is', title.includes('\\\\o/'), title);
+check('"#18" does not link one of OUR issues', !/#\d/.test(title), title);
+check('"@someone" notifies nobody', !/@[A-Za-z0-9]/.test(title), title);
 
 // Ordered as Go orders them: a pseudo-version is a pre-release of the next patch.
 const p = 'v0.13.3-0.20261119144159-7184e8af4c20';

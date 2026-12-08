@@ -18,7 +18,8 @@ func TestADryRunChecksWhatTheReleasePublishes(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	workflow := string(raw)
+	// A Windows checkout ends its lines with CRLF.
+	workflow := strings.ReplaceAll(string(raw), "\r\n", "\n")
 
 	_, published, ok := strings.Cut(workflow, "name: Create GitHub Release")
 	if !ok {

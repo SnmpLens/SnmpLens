@@ -15,10 +15,10 @@ import { createBurstGate } from '../utils/burst';
 //
 // Every received trap raised a toast when the panel was hidden, sent an OS
 // notification when the window was unfocused, and — for the OS notification —
-// awaited GetOidDetails, a bridge call into pkg/mib that takes the
-// package-level EXCLUSIVE gosmi mutex. Nothing rate-limited any of the three,
-// so an unauthenticated remote sender chose how often the renderer acquired
-// the lock that every MIB operation in the product needs.
+// awaited GetOidDetails, a bridge call into pkg/mib that took, under gosmi, the
+// package-level EXCLUSIVE mutex. Nothing rate-limited any of the three, so an
+// unauthenticated remote sender chose how often the renderer acquired the lock
+// that every MIB operation in the product needed.
 //
 // Leading edge plus a trailing summary: the first trap in a window is reported
 // at once, and the rest arrive as "and N more". Only the leading one performs

@@ -152,13 +152,12 @@ function createMibEditorStore() {
   }
 
   // Validation and the import check write nothing: no file is touched and no
-  // module is loaded. What they DO take is pkg/mib's exclusive gosmi mutex, to
-  // read the symbol catalogue — which used to be rebuilt from scratch on every
-  // one of these calls. Measured on a 135-module corpus: 122 ms a round, of
-  // which 1.35 ms was the analysis, and all 122 ms held that lock, so every OID
-  // translation in every other tab waited for somebody's typing to pause. The
-  // catalogue is cached now and the round is 1.35 ms; this is safe on every
-  // keystroke BECAUSE of that, not by nature.
+  // module is loaded. What they DO read is the symbol catalogue, which used to
+  // be rebuilt from scratch on every one of these calls. Measured on a
+  // 135-module corpus: 122 ms a round, of which 1.35 ms was the analysis, and
+  // under gosmi all 122 ms held the lock every OID translation needed. The
+  // catalogue is cached per loaded world now and the round is 1.35 ms; this is
+  // safe on every keystroke BECAUSE of that, not by nature.
   // ONE bridge call, one parse. This used to be two calls that each parsed the
   // file, on every pause in typing, over a MIB that can be 185 KB.
   // Analyses can overlap — the user keeps typing while one runs — and nothing

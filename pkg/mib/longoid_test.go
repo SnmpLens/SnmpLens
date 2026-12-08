@@ -35,7 +35,8 @@ END
 // module's objects were missing from the tree, with the load reported as a
 // success. Two modules registered under `iso std(0) 62439` were enough (issue
 // #200), and so was any OID spelt out through nodes SNMPv2-SMI defines.
-// third_party/README.md has the fix; this fails against unpatched v0.4.4.
+// SnmpLens patched its copy of gosmi, and this failed against the unpatched
+// one; it now holds gomib to the same case.
 func TestALongOidCrossingANodeInTheTreeStaysInIt(t *testing.T) {
 	s, dir := vendorDir(t, map[string]string{
 		// The deeper one sorts first, and loads first, as in the issue.

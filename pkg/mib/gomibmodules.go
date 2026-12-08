@@ -72,7 +72,8 @@ var asn1Roots = []struct {
 	arc  uint32
 }{{"ccitt", 0}, {"iso", 1}, {"joint-iso-ccitt", 2}}
 
-// wellKnownModule is the pseudo-module gosmi files the ASN.1 roots under.
+// wellKnownModule is the pseudo-module the ASN.1 roots are filed under, the
+// name gosmi gave it.
 const wellKnownModule = "<well-known>"
 
 func isASN1Root(n *gm.Node) bool {

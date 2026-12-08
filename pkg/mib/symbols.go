@@ -129,8 +129,8 @@ type ImportFix struct {
 // Two different questions, and conflating them broke both in turn. "Does this
 // name EXIST?" must include the ASN.1 roots — `org OBJECT IDENTIFIER ::=
 // { iso 3 }` is how the bundled SNMPv2-SMI begins. "Where do I IMPORT it
-// from?" must NOT, because gosmi files them under a pseudo-module and writing
-// `FROM <well-known>` does not parse.
+// from?" must NOT, because the catalogue files them under a pseudo-module
+// (wellKnownModule) and writing `FROM <well-known>` does not parse.
 func (c Catalogue) defined() map[string]bool {
 	out := make(map[string]bool, len(c.Symbols))
 	for _, s := range c.Symbols {
@@ -142,7 +142,7 @@ func (c Catalogue) defined() map[string]bool {
 func (c Catalogue) index() map[string]string {
 	origin := make(map[string]string, len(c.Symbols))
 	for _, s := range c.Symbols {
-		// gosmi exposes the ASN.1 roots — iso, ccitt, joint-iso-ccitt — under a
+		// The ASN.1 roots — iso, ccitt, joint-iso-ccitt — are filed under a
 		// pseudo-module called "<well-known>". They are not importable: every
 		// MIB rooted at { iso 3 6 1 … } was told it was missing an import of
 		// `iso`, and the fix wrote "FROM <well-known>", which does not parse.

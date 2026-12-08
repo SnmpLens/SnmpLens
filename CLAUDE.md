@@ -768,10 +768,10 @@ folder first, then each added folder. A file that cannot be read is `fs.ErrNotEx
 load on any other error from a source. Every load goes through `gomibLoad`, which recovers a panic as a failed
 load.
 
-**gosmi is out of the build and still in the tree** (`third_party/gosmi` and its `replace` in `go.mod`, v0.4.4, whose
-upstream has had no commit since 2022) until the step of `design/mib-workshop.md` that deletes it: the editor parses
-with gomib's `syntax` package, and nothing imports gosmi. The fixes `third_party/README.md` lists were all to its
-loader, each found on real MIBs, and gomib reads all three cases right; their tests now hold gomib to them:
+**gosmi is gone.** SnmpLens carried a copy of v0.4.4 in `third_party/`, behind a `replace`, since its upstream had had
+no commit since 2022 and fixes could not wait for a release; the editor was the last part to parse with it. The three
+fixes that copy carried were all to its loader, each found on real MIBs, and gomib reads all three cases right; their
+tests hold gomib to them:
 - an OID spelt arc by arc (`{ iso std(0) 62439 100 }`, or through `org(3) dod(6)`) carried on from a node gosmi had
   just dropped whenever one was already at that arc, so two modules under one prefix lost the second one's objects,
   loaded "successfully" (issue #200; `TestALongOidCrossingANodeInTheTreeStaysInIt`);

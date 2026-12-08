@@ -7,7 +7,7 @@ import (
 // An enumerated type restricted by a value — SYNTAX InetAddressType(1), as an
 // Alcatel-Lucent MIB writes it — holds a range where gosmi expected a named
 // number, and reading its labels was a panic: the whole load failed, every
-// MIB with it. third_party/README.md has gosmi's fix; this holds gomib to it.
+// MIB with it. SnmpLens patched its copy of gosmi; this holds gomib to it.
 const restrictedEnumMib = `EXAMPLE-RESTRICTED-MIB DEFINITIONS ::= BEGIN
 IMPORTS
     MODULE-IDENTITY, OBJECT-TYPE, Integer32, enterprises FROM SNMPv2-SMI
@@ -58,9 +58,9 @@ func TestAnEnumerationRestrictedByAValueLoads(t *testing.T) {
 // Every type after it was undefined, the SEQUENCEs of the tables among them:
 // their columns were read as scalars, so SnmpLens asked for column.0 and
 // offered no table view, objects of the later types had none, and SET carried
-// no wire type. On a corpus of vendor MIBs, 12 567 columns. Now such a type is
-// skipped alone, and a textual convention of another one takes its parent's
-// base type and labels.
+// no wire type. On a corpus of vendor MIBs, 12 567 columns. SnmpLens patched
+// its copy of gosmi to skip such a type alone, a textual convention of another
+// one taking its parent's base type and labels; this holds gomib to it.
 const vendorTypesMib = `EXAMPLE-VENDOR-TYPES-MIB DEFINITIONS ::= BEGIN
 IMPORTS
     MODULE-IDENTITY, OBJECT-TYPE, Integer32, enterprises FROM SNMPv2-SMI

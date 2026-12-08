@@ -171,10 +171,11 @@ jobs:
         # this run had verified it.
         #
         # pkg/mib is the longest package by far, and its tests cannot run in
-        # parallel inside one process: gosmi is global state. So it runs as two
-        # processes beside the rest, split where its test time halves. The two
-        # are complementary by construction — one runs ^Test[A-H], the other
-        # skips exactly that — so a test added under any name runs once.
+        # parallel inside one process: the loaded MIBs are the package's. So it
+        # runs as two processes beside the rest, split where its test time
+        # halves. The two are complementary by construction — one runs
+        # ^Test[A-H], the other skips exactly that — so a test added under any
+        # name runs once.
         run: |
           TAGS=""
           if [ "$RUNNER_OS" = "Linux" ]; then TAGS="-tags webkit2_41"; fi

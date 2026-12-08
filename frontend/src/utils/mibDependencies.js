@@ -9,15 +9,14 @@
 //
 // This is pure, and deliberately so. It rolls up what LoadMibsWithDiagnostics
 // ALREADY returns: nothing here calls the bridge, and in particular nothing
-// runs Diagnose per file. Diagnose re-reads and re-parses, and it takes
-// pkg/mib's package-level EXCLUSIVE gosmi mutex — a sweep of a 400-file
-// directory to draw a panel would stop every OID translation in every other
-// tab while it ran.
+// runs Diagnose per file. Diagnose re-reads and re-parses a file, and loads
+// one the loaded MIBs do not hold: a sweep of a 400-file directory to draw a
+// panel would be that, four hundred times, for what the load already said.
 //
 // What that costs, stated rather than hidden: the Go side diagnoses FAILURES
 // only, so the imports of a file that loaded fine are not in this data. This
 // answers "what is missing", not "what depends on what". The second question
-// needs a different source and is not worth an exclusive lock to draw.
+// needs a different source and is not worth that sweep to draw.
 
 /**
  * Why an imported module is unavailable. Mirrors pkg/mib's constants — the Go
@@ -45,8 +44,8 @@ export function dependencyRoll(diagnostics) {
     if (d.success) loaded++;
     else failed++;
 
-    // A file whose name is not its module is no longer a row here: gosmi is
-    // given every module under the name it DECLARES (pkg/mib/mibfs.go), so the
+    // A file whose name is not its module is no longer a row here: the engine
+    // finds every module by the name it DECLARES (pkg/mib/loader.go), so the
     // mismatch this roll used to report no longer hides anything.
 
     const missing = (d.diagnosis && d.diagnosis.missing) || [];

@@ -1,7 +1,6 @@
 package mib
 
-// OIDs named from a gomib load, as Translate, ResolveOid and NameOIDs name them
-// from gosmi's: the second step of the migration (gomibtree.go has the first).
+// OIDs named from a gomib load, as Translate, ResolveOid and NameOIDs name them.
 
 import (
 	"slices"

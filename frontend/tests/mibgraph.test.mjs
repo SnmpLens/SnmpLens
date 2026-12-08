@@ -86,8 +86,8 @@ const CORPUS = link([
 
 /* --- a cycle must render, not hang ----------------------------------------- */
 {
-  // gosmi cannot survive an import cycle — it recurses until the stack ends —
-  // so a directory containing one is a real thing this has to draw.
+  // MIB directories hold import cycles — gomib loads one and says where the
+  // loop is — so a cycle is a real thing this has to draw.
   const cyclic = link([
     node('A-MIB', ['B-MIB']),
     node('B-MIB', ['C-MIB']),

@@ -2,6 +2,7 @@ package mib
 
 import (
 	"io"
+	"maps"
 	"os"
 	"path/filepath"
 	"strings"
@@ -60,7 +61,7 @@ func (l *library) addFolder(dir string, gated bool) {
 		if err != nil {
 			continue
 		}
-		if gated && !looksLikeMib(path) {
+		if gated && !gatedMib(path) {
 			continue
 		}
 		if first, taken := l.files[name]; taken {
@@ -138,6 +139,14 @@ func (s *Service) library() *library {
 // an added folder's.
 func (s *Service) FilePath(name string) (string, bool) {
 	return s.library().path(name)
+}
+
+// FilePaths is FilePath for every name of the library, read once. FilePath
+// reads the library again — every added folder listed, and the head of each
+// of its files read through the import gate — so asking it once per file is
+// quadratic: over a folder of 1 459 MIBs, minutes.
+func (s *Service) FilePaths() map[string]string {
+	return maps.Clone(s.library().files)
 }
 
 // Shadowed lists the files of added folders that are not loaded because an

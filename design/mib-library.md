@@ -49,9 +49,9 @@ and diagnostics MOVE out of Settings → MIB, and no release comes before the fu
   already uses), and the module of a node from the tree's details.
 - **One list, with a state per module**, rather than "my MIBs" and "the index" as two lists: searching for
   `CISCO-PROCESS-MIB` should say at once whether it is loaded, switched off, in a file that failed, or only in the
-  index. States: loaded; loaded with errors; failed; switched off; in the library twice (another file is loaded
-  instead); built in (RFC1155-SMI, RFC-1212…); not in the library but in the index; not in the library and in no
-  source (a missing import). They come from what Go already decides — the verdicts (`MibFileStatuses`), the
+  index. States: loaded; loaded with errors; failed; switched off; built in (RFC1155-SMI, RFC-1212…); not in the
+  library but in the index; not in the library and in no source (a missing import). A module two files declare is
+  not a state of its own: its row names the file loaded and the others. They come from what Go already decides — the verdicts (`MibFileStatuses`), the
   dependency graph's `Present`, `Loaded` and `BuiltIn`, and `ListMibOrigins` — never recomputed in the renderer
   (CLAUDE.md: every MIB has one verdict, decided in Go).
 - **The search is Go's.** The index is in Go and the renderer must not decode 22 MB; a new

@@ -82,7 +82,7 @@ and diagnostics MOVE out of Settings → MIB, and no release comes before the fu
   its subtrees; `MibModuleInfo(module)` for the detail, MODULE-IDENTITY included. Tests on the real embedded index:
   `CISCO-PROCESS-MIB` by name, by its OID and under Cisco; a module the library holds and one it lacks; a source
   switched off; the page bounds. The search measured again through the bridge's types.
-- [ ] **2. The MIB tab and the Library, over the library.** The view switch; the list of the library's modules with
+- [x] **2. The MIB tab and the Library, over the library.** (#240) The view switch; the list of the library's modules with
   their states, the detail, the actions; Settings → MIB reduced to folders and sources, linking to the Library. The
   list's logic is a pure module under `utils/` tested under node, as `mibeditor/fileMenu.js` is; five locales;
   `tools/editorcheck.mjs` still passes. A build to try.

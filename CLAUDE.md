@@ -323,7 +323,8 @@ the window for a moment, and `StartTrapListener` returns before the bind, so `Tr
 - `pkg/updater/`, `pkg/imagegate/` — in-app updates from GitHub Releases, checked against the signed manifest (see **Releases**), and the decode that decides whether a file is an image (see **The map**).
 - `pkg/flatpak/` — whether this process is in a Flatpak sandbox (`/.flatpak-info`, never an environment variable). The updater, `pkg/autostart` and `internal/sysvc` each ask it; see **Releases**.
 - `pkg/portal/` — the XDG desktop portals over D-Bus: the Settings portal's color-scheme and the Background portal. See **The Linux desktop**.
-- `pkg/mibindex/` — the MIB Workshop's index: its format, its signature, the sources it reads. See **The MIB index**.
+- `pkg/mibindex/` — the MIB Workshop's index: its format, its signature, the sources it reads, and the index this
+  build embeds. `pkg/mibfetch/` fetches the files it names. See **The MIB index**.
 - `pkg/enterprise/` — whose an OID under `enterprises` (1.3.6.1.4.1) is: IANA's registry of Private Enterprise
   Numbers reduced to number and name (`enterprises.tsv`, embedded, read once on first use). Made by
   `tools/enterprises.mjs` and nothing else, which leaves out the contact and the e-mail address the registry
@@ -428,6 +429,22 @@ write permission; the signing job runs SnmpLens's code on one file, decodes it b
 signature against the keys main embeds. The key is the index's own (`pkg/mibindex`, `PublicKeys`), never the
 updater's: the key that lets SnmpLens replace itself must not sign a file built from third parties' MIBs.
 `mibindex keygen` writes the private half to a file and never prints it.
+
+**SnmpLens embeds a published index, committed** (`pkg/mibindex/index/`, `Embedded`): the release as SnmpLens/mib-index
+signed it, held to the index's key by `TestTheEmbeddedIndexIsSigned`, and refreshed by `go run ./tools/mibindex take`
+(the latest release, checked, never an older one) in a pull request before each release. A checkout builds, and the
+tests run on the real index. It is decoded on first use (about half a second and 22 MB).
+
+**Finding is local, fetching is not** (`internal/app/mibworkshop.go`). `MibIndexFind` reads the index alone: the
+modules that start on the OID's path BELOW the node the loaded MIBs name it after (`mib.Service.NamedAt`), deepest
+first. Past the first few, the modules on any path start at the top of the tree — old collections define
+`enterprises`, `private` or `mib-2` over again — so the cut is what keeps the answer short; a module a file of the
+library already declares is offered as one to switch on (`LibraryModules`). `MibIndexFetch` fetches a module with
+every import the library lacks (`Closure`: an import from the importer's own source first, then the copy the engine
+read without an error; never a module the engine carries, `mib.EngineCarries`), from raw.githubusercontent.com at the
+commit the index names, every redirect refused and each file held to the index's size and SHA-256
+(`pkg/mibfetch`). One file that fails imports nothing: a module without its root is not worth importing. What
+passes is staged in `mib-temp/` and handed to `ImportMibFiles` by path, as a drop is, so it faces the same gate.
 
 ## The port mapper
 

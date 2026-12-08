@@ -476,6 +476,15 @@ of a name, the exact name first. `MibModuleInfo` adds what a loaded module says 
 its imports and its importers. A module's vendor is its root's enterprise (`pkg/enterprise`), not a field of the index:
 870 of them in the index of 2026-12-08.
 
+**The Library is a view of the MIB tab** (Ctrl+7; `MibTabPanel.svelte`, `MibLibraryPanel.svelte`,
+`miblibrary/ModuleDetail.svelte`), beside the Editor; which one shows is `stores/mibView.js`, remembered, and other
+screens ask for one through it (`showMibView`, `openInLibrary`, a stamped request claimed once). What it decides is
+`utils/mibLibrary.js`, pure and tested under node — which modules an action applies to, which folder of the settings a
+module's file is switched in — and the states are Go's, held to `miblibrary.go` by the test. Switching a module on or
+off is the settings' flag (`mibPathsStore`) followed by a load, since the state shown is the load's. Settings → MIB
+keeps what is set once, the folders and the sources; the file checkboxes, the missing dependencies, the dependency
+tree and the diagnostics moved to the Library, so that one screen judges the files.
+
 **What the head of a library file says is remembered** (`pkg/mib/headcache.go`): whether the gate lets it in, the
 module it declares and what it imports, while the file keeps its size and modification time. Each question about the
 library reads it again (`Service.library` lists every added folder and gates each file in it), and one per FILE is
@@ -585,7 +594,7 @@ through a limit, names a known folder and a plain file name, and anything else i
 
 ## Frontend layout (`frontend/src/`)
 
-- `App.svelte` — top-level tabbed shell (Operations / Traps / History / Monitor / Dashboard / Network — `discovery` in the code — / Events / MIB Editor), global keyboard shortcuts, resizable MIB panel, file-drop wiring.
+- `App.svelte` — top-level tabbed shell (Operations / Traps / History / Monitor / Dashboard / Network — `discovery` in the code — / Events / MIB, whose two views are the Library and the Editor: `MibTabPanel.svelte`), global keyboard shortcuts, resizable MIB panel, file-drop wiring.
 - One `*Panel.svelte` per tab; smaller pieces grouped under `operations/`, `history/`, `monitor/`, `mib/`, `mibeditor/`, `network/`, `settings/`, `simulator/`. `DashboardPanel.svelte` is the eighth tab (Ctrl+8) and draws a bound preset — see **Dashboard presets**.
 - `stores/` — Svelte writable stores are the state layer. Most persist to `localStorage` (settings, history, favorites, saved queries, polling sessions, MIB paths).
 - `utils/` — `crypto.js` (the credentials sealed in localStorage, with the key held in Go; see **Credential custody**), `anonymize.js` (Anonymous Mode masking), `formatting.js`, `csv.js`, `nativeNotify.js`, `snmpParams.js` (mirrors Go request structs).
@@ -913,7 +922,7 @@ so an unknown OID resolves to an ancestor. `pkg/mib` checks the kind rather than
 
 ## MIB editor
 
-The MIB editor tab (`MibEditorPanel.svelte`, `pkg/mib/editor.go`, `internal/app/mibeditor.go`) edits the MIBs in the
+The MIB tab's Editor view (`MibEditorPanel.svelte`, `pkg/mib/editor.go`, `internal/app/mibeditor.go`) edits the MIBs in the
 persistent directory, or opens one from anywhere and saves it in. Validation is two-tier because the two tiers
 see different things: gomib's `syntax` package gives **line:column** syntax errors and is pure, so it runs while
 you type; the load sees what resolves, and says it
@@ -987,7 +996,7 @@ while the user types, nothing orders their answers, and diagnostics carry line n
 two keystrokes ago points at lines that have moved.
 
 **Every MIB has ONE verdict, decided in Go** (`pkg/mib/verdict.go`): failed, error, warning or ok, from what the
-last load did with the file and what the analysis finds in it. The editor's file list, the MIB settings and the
+last load did with the file and what the analysis finds in it. The editor's file list, the MIB Library and the
 import report all read it from `MibFileStatuses` (`internal/app/mibstatus.go`, through `stores/mibStatusStore.js`).
 It used to be joined in the renderer from two answers, by each screen for itself, and the editor's list marked a
 file in error while the settings counted it loaded — both true, about different things, with nothing saying so.

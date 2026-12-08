@@ -1,0 +1,64 @@
+import { writable } from 'svelte/store';
+import { requestTab } from './tabRequest';
+
+// Which view the MIB tab shows: the Library (the modules) or the Editor (one
+// file's text). Remembered, so that the tab opens where it was left.
+//
+// A store rather than the tab's own state because the shell mounts a tab with
+// `{#if activeTab === …}`, which destroys it on every switch, and because
+// other screens ask for a view: the import report's and the Library's "open
+// in the editor", the settings' "open the Library".
+
+export const MIB_VIEW_KEY = 'snmplens_mib_view';
+export const VIEWS = ['library', 'editor'];
+
+function stored() {
+  try {
+    const v = localStorage.getItem(MIB_VIEW_KEY);
+    return VIEWS.includes(v) ? v : 'library';
+  } catch (e) {
+    return 'library';
+  }
+}
+
+export const mibView = writable(stored());
+
+mibView.subscribe((v) => {
+  try {
+    localStorage.setItem(MIB_VIEW_KEY, v);
+  } catch (e) {
+    /* kept for this session only */
+  }
+});
+
+/** Show the MIB tab at a view. */
+export function showMibView(view) {
+  mibView.set(VIEWS.includes(view) ? view : 'library');
+  requestTab('mib');
+}
+
+// A module asked for in the Library, from anywhere. Stamped and never
+// cleared, as treeRequest is: the Library reads it when it mounts, which is
+// after the request when the tab was elsewhere.
+export const libraryRequest = writable(null);
+
+let seq = 0;
+
+/** Open the Library at a module, at a search, or at the modules in a state. */
+export function openInLibrary({ module = '', text = '', state = '' } = {}) {
+  libraryRequest.set({ module, text: text || module, state, seq: ++seq });
+  showMibView('library');
+}
+
+let claimedSeq = 0;
+
+/**
+ * The request not yet acted on, once: the Library mounts again on every
+ * visit to the tab, and must not search again for what it was asked a visit
+ * ago.
+ */
+export function claimLibraryRequest(request) {
+  if (!request || request.seq <= claimedSeq) return null;
+  claimedSeq = request.seq;
+  return request;
+}

@@ -62,7 +62,7 @@ function injectScene() {
 
   const TAB_KEY = {
     operations: '1', traps: '2', history: '3', monitor: '4',
-    dashboard: '8', discovery: '5', events: '6', mibeditor: '7',
+    dashboard: '8', discovery: '5', events: '6', mib: '7',
   };
 
   // A tab with no shortcut here fell back to '1' and captured Operations, under

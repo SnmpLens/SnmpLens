@@ -35,7 +35,7 @@
   import { eventCounts, eventsStore } from './stores/eventsStore';
   import { simulatorStore, runningSimulated } from './stores/simulatorStore';
   import { GetPersistentMibDirectory, ListMibFiles, ImportMibFiles, ImportPresetFiles, TraySetLabels, MibFileStatuses, AppearanceSetTheme } from '../wailsjs/go/app/App';
-  import MibEditorPanel from './MibEditorPanel.svelte';
+  import MibTabPanel from './MibTabPanel.svelte';
   import { mibEditorStore } from './stores/mibEditorStore';
   import { tabRequest } from './stores/tabRequest';
   import { treeRequest } from './stores/treeRequest';
@@ -479,7 +479,7 @@
         activeTab = 'events';
       } else if (event.key === '7') {
         event.preventDefault();
-        activeTab = 'mibeditor';
+        activeTab = 'mib';
       } else if (event.key === '8') {
         event.preventDefault();
         activeTab = 'dashboard';
@@ -677,7 +677,7 @@
       </div>
     </div>
 
-    <div class="main-content" class:editor-host={activeTab === 'mibeditor'}>
+    <div class="main-content" class:editor-host={activeTab === 'mib'}>
       <div class="tabs">
         <button class="tab-btn" class:active={activeTab === 'operations'} on:click={() => activeTab = 'operations'} title="Ctrl+1">
           {$_('app.tabs.operations')}
@@ -721,8 +721,8 @@
           {/if}
           <span class="shortcut-hint">6</span>
         </button>
-        <button class="tab-btn" class:active={activeTab === 'mibeditor'} on:click={() => activeTab = 'mibeditor'} title="Ctrl+7">
-          <Icon name="book-marked" size={15} /> {$_('app.tabs.mibEditor')}
+        <button class="tab-btn" class:active={activeTab === 'mib'} on:click={() => activeTab = 'mib'} title="Ctrl+7">
+          <Icon name="book-marked" size={15} /> {$_('app.tabs.mib')}
           {#if $mibEditorStore.source && $mibEditorStore.buffer !== $mibEditorStore.source.content}
             <span class="unsaved-dot" title={$_('mibEditor.unsaved')}></span>
           {/if}
@@ -732,8 +732,8 @@
         {/if}
       </div>
 
-      {#if activeTab === 'mibeditor'}
-        <MibEditorPanel />
+      {#if activeTab === 'mib'}
+        <MibTabPanel />
       {/if}
 
       {#if activeTab === 'operations'}

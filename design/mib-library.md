@@ -65,10 +65,11 @@ and diagnostics MOVE out of Settings → MIB, and no release comes before the fu
   vendor; the sources that hold it, with each copy's error count.
 - **Actions are the ones that exist**, from the row or the detail: fetch with its imports (`MibIndexFetch`), switch
   on or off (`mibPathsStore`), open in the editor, show in the MIB tree, diagnose, export with dependencies
-  (`MibEditorExportWithDependencies`), and the file list's rename, duplicate and delete (`FileActions`). Several
-  modules can be selected and fetched or switched together.
-- **Settings → MIB keeps what is set once**: the folders (the MIB folder, added ones, the system's) and the
-  sources of the index. The checkbox per file, the missing dependencies, the dependency graph and the diagnostics
+  (`MibEditorExportWithDependencies`). Several modules can be selected and fetched or switched together. Rename,
+  duplicate and delete stay in the editor's file list, one click away through "Open in the editor": `FileActions`
+  works on the editor's buffer and its undo history, which the Library does not hold.
+- **Settings → MIB keeps what is set once**: the folders (the MIB folder, added ones, the system's, each with its
+  "enable all" and "disable all") and the sources of the index. The checkbox per file, the missing dependencies, the dependency graph and the diagnostics
   move to the Library, and the settings link there. Two screens judging the same files is what the single verdict
   was made to end.
 - **The finder dialog stays where it is opened**, from a walk's row or a GET's result: it answers in place, without

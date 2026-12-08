@@ -59,10 +59,11 @@ for (const [field, where] of [['built', component], ['origin', component], ['emb
   check(`Go sends ${field}`, tags.has(field));
   check(`the settings read ${field}`, new RegExp(`\\.${field}\\b`).test(where));
 }
-const mibSettings = read('frontend/src/settings/MibSettings.svelte');
+// Where a file of the MIB folder came from is shown in the Library.
+const library = read('frontend/src/MibLibraryPanel.svelte') + read('frontend/src/miblibrary/ModuleDetail.svelte');
 for (const field of ['file', 'sourceName', 'path']) {
   check(`Go sends an origin's ${field}`, tags.has(field));
-  check(`the MIB settings read an origin's ${field}`, new RegExp(`\\.${field}\\b`).test(mibSettings));
+  check(`the Library reads an origin's ${field}`, new RegExp(`\\.${field}\\b`).test(library));
 }
 
 // The finder gives the preferences with every question it asks.

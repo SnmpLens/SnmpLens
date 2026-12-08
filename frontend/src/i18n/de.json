@@ -1508,16 +1508,29 @@
     "importsNone": "Es importiert nichts.",
     "importedBy": "Importiert von",
     "importedByNone": "Kein Modul der Bibliothek importiert es.",
-    "depTree": "Abhängigkeitsbaum",
-    "depMissing": "fehlt",
-    "depNotLoaded": "nicht geladen",
-    "depCycle": "Zyklus",
-    "depRepeated": "oben gezeigt",
     "wantedBy": "Gebraucht von",
     "wantedSymbols": "für: {symbols}",
     "copies": "In den Quellen",
     "copyErrors": "{count, plural, one {# Fehler} other {# Fehler}}",
-    "infoFailed": "{module} konnte nicht beschrieben werden: {error}"
+    "infoFailed": "{module} konnte nicht beschrieben werden: {error}",
+    "diagram": {
+      "heading": "Abhängigkeiten",
+      "hint": "Oben die Module, die es importieren; unten, was es importiert, Schicht für Schicht. Ein Import, den schon ein anderes Modul mitbringt, erscheint, wenn Sie auf eines seiner beiden Module zeigen, oder immer mit „Alle Importe“. Klicken Sie auf ein Modul, um es anzuzeigen.",
+      "summary": "Importiert {needs, plural, =0 {kein anderes Modul} one {# Modul} other {# Module}}, direkt oder indirekt; importiert von {importers, plural, =0 {keinem Modul} one {# Modul} other {# Modulen}}.",
+      "enlarge": "Vergrößern",
+      "title": "Abhängigkeiten von {module}",
+      "more": "+{count} weitere",
+      "hidden": "{count, plural, one {# weiteres Modul wird} other {# weitere Module werden}} nicht gezeichnet. Klicken Sie auf ein Modul, um das Diagramm darauf zu zentrieren.",
+      "legend": {
+        "loaded": "Geladen",
+        "notloaded": "Nicht geladen",
+        "missing": "Fehlt",
+        "builtin": "Integriert",
+        "cycle": "Importzyklus",
+        "arrow": "Importiert"
+      },
+      "every": "Alle Importe"
+    }
   },
   "preset": {
     "title": "Dashboard-Vorlagen",

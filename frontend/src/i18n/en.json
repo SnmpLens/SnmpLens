@@ -1508,16 +1508,29 @@
     "importsNone": "It imports nothing.",
     "importedBy": "Imported by",
     "importedByNone": "No module of the library imports it.",
-    "depTree": "Dependency tree",
-    "depMissing": "missing",
-    "depNotLoaded": "not loaded",
-    "depCycle": "cycle",
-    "depRepeated": "shown above",
     "wantedBy": "Wanted by",
     "wantedSymbols": "for: {symbols}",
     "copies": "In the sources",
     "copyErrors": "{count, plural, one {# error} other {# errors}}",
-    "infoFailed": "{module} could not be described: {error}"
+    "infoFailed": "{module} could not be described: {error}",
+    "diagram": {
+      "heading": "Dependencies",
+      "hint": "Above, the modules importing it; below, what it imports, layer by layer. An import another module already brings is drawn while you point at one of its ends, or always with “Every import”. Click a module to show it.",
+      "summary": "Imports {needs, plural, =0 {no other module} one {# module} other {# modules}}, directly or not; imported by {importers, plural, =0 {no module} one {# module} other {# modules}}.",
+      "enlarge": "Enlarge",
+      "title": "Dependencies of {module}",
+      "more": "+{count} more",
+      "hidden": "{count, plural, one {# more module is} other {# more modules are}} not drawn. Click a module to centre the diagram on it.",
+      "legend": {
+        "loaded": "Loaded",
+        "notloaded": "Not loaded",
+        "missing": "Missing",
+        "builtin": "Built in",
+        "cycle": "Import cycle",
+        "arrow": "Imports"
+      },
+      "every": "Every import"
+    }
   },
   "preset": {
     "title": "Dashboard presets",

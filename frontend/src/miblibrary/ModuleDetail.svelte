@@ -3,12 +3,12 @@
   import { get } from 'svelte/store';
   import Icon from '../Icon.svelte';
   import MibDiagnosis from '../mib/MibDiagnosis.svelte';
+  import DependencyDiagram from './DependencyDiagram.svelte';
   import { mibSources } from '../stores/mibSources';
   import { notificationStore } from '../stores/notifications';
   import { STATE_ICONS, inTree, actionsFor, smiDate, missingEntry, normaliseFolder, isLong } from '../utils/mibLibrary';
   import { ICONS as VERDICT_ICONS } from '../utils/mibVerdict';
   import { symbolsWanted } from '../utils/mibDependencies';
-  import { treeFrom, flattenTree, MISSING as GRAPH_MISSING, NOT_LOADED as GRAPH_NOT_LOADED } from '../utils/mibGraph';
   import { OpenFolder, MibModuleInfo, MibDiagnose, MibDependencyGraph } from '../../wailsjs/go/app/App';
 
   // One module of the Library (design/mib-library.md): its state and its
@@ -102,9 +102,8 @@
     }
   }
 
-  // The dependency tree, read once per load and only when it is opened: the
-  // graph reads the head of every file of the library.
-  let treeOpen = false;
+  // The dependency graph, read once per load: it reads the head of every file
+  // of the library, which Go remembers while a file does not change.
   let graph = null;
   let graphFor = -1;
 
@@ -112,13 +111,13 @@
     if (graphFor === gen) return;
     graphFor = gen;
     try {
-      graph = (await MibDependencyGraph()) || [];
+      const nodes = (await MibDependencyGraph()) || [];
+      if (graphFor === gen) graph = nodes;
     } catch (e) {
-      graph = [];
+      if (graphFor === gen) graph = [];
     }
   }
-  $: if (treeOpen) ensureGraph(generation);
-  $: treeRows = treeOpen && graph ? flattenTree(treeFrom(graph, module)).slice(1) : [];
+  $: ensureGraph(generation);
 </script>
 
 <div class="detail">
@@ -244,6 +243,12 @@
       </section>
     {/if}
 
+    <section>
+      <h4>{$_('mibLibrary.diagram.heading')}</h4>
+      <DependencyDiagram {graph} {module} {onSelect}
+        rootImports={current && !graph?.some((n) => n.module === module) ? current.imports : null} />
+    </section>
+
     {#if identity?.description}
       <section>
         <h4>{$_('mibLibrary.description')}</h4>
@@ -300,32 +305,6 @@
       </section>
     {/if}
 
-    {#if current?.imports?.length}
-      <details bind:open={treeOpen}>
-        <summary>{$_('mibLibrary.depTree')}</summary>
-        {#if !graph}
-          <p class="hint">{$_('common.loading')}</p>
-        {:else}
-          <ul class="tree">
-            {#each treeRows as item, i (item.module + ':' + i)}
-              <li style="padding-left:{(item.depth - 1) * 1.1}rem">
-                <button class="link" on:click={() => onSelect(item.module)}>{item.module}</button>
-                {#if item.status === GRAPH_MISSING}
-                  <span class="tag missing">{$_('mibLibrary.depMissing')}</span>
-                {:else if item.status === GRAPH_NOT_LOADED}
-                  <span class="tag">{$_('mibLibrary.depNotLoaded')}</span>
-                {/if}
-                {#if item.cycle}
-                  <span class="tag missing">{$_('mibLibrary.depCycle')}</span>
-                {:else if item.repeated}
-                  <span class="tag">{$_('mibLibrary.depRepeated')}</span>
-                {/if}
-              </li>
-            {/each}
-          </ul>
-        {/if}
-      </details>
-    {/if}
 
     {#if shown.copies?.length}
       <section>
@@ -523,8 +502,7 @@
   }
 
   .revisions,
-  .copies,
-  .tree {
+  .copies {
     list-style: none;
     margin: 0;
     padding: 0;
@@ -532,10 +510,6 @@
     flex-direction: column;
     gap: 4px;
     font-size: 0.9em;
-  }
-
-  .tree .link {
-    margin-left: 0;
   }
 
   .tag {
@@ -552,16 +526,4 @@
     color: var(--warning-color);
   }
 
-  details summary {
-    cursor: pointer;
-    font-size: 0.85em;
-    font-weight: 600;
-    color: var(--text-muted);
-    text-transform: uppercase;
-    letter-spacing: 0.03em;
-  }
-
-  details[open] summary {
-    margin-bottom: 4px;
-  }
 </style>

@@ -155,6 +155,29 @@ const LIBRARY_MODULE = {
 };
 
 /**
+ * MibDependencyGraph's answer around that module, as Go gives it: one row per
+ * module with what it imports and what imports it. ENTITY-MIB brings two
+ * modules of its own, one of them switched off.
+ */
+const LIBRARY_GRAPH = (() => {
+  const imports = {
+    'CISCO-PROCESS-MIB': ['CISCO-SMI', 'ENTITY-MIB', 'SNMP-FRAMEWORK-MIB', 'SNMPv2-CONF', 'SNMPv2-SMI', 'SNMPv2-TC'],
+    'CISCO-SMI': ['SNMPv2-SMI'],
+    'ENTITY-MIB': ['SNMPv2-SMI', 'SNMPv2-TC', 'SNMPv2-CONF', 'SNMP-FRAMEWORK-MIB', 'IANA-ENTITY-MIB', 'UUID-TC-MIB'],
+    'SNMP-FRAMEWORK-MIB': ['SNMPv2-SMI', 'SNMPv2-TC', 'SNMPv2-CONF'],
+    'IANA-ENTITY-MIB': ['SNMPv2-SMI', 'SNMPv2-TC'],
+    'UUID-TC-MIB': ['SNMPv2-SMI', 'SNMPv2-TC'],
+    'SNMPv2-CONF': ['SNMPv2-SMI'],
+    'SNMPv2-TC': ['SNMPv2-SMI'],
+    'SNMPv2-SMI': [],
+  };
+  return Object.entries(imports).map(([module, list]) => ({
+    module, file: module, imports: list, present: true, loaded: module !== 'UUID-TC-MIB', builtIn: false,
+    importedBy: Object.keys(imports).filter((m) => imports[m].includes(module)),
+  }));
+})();
+
+/**
  * The estate the target and credential scenes share, so the profile named in
  * one picture is the profile used in the other: the two edge routers migrated
  * to an SNMPv3 user of their own, a UPS that only speaks v1 on a port of its
@@ -321,7 +344,7 @@ const CATALOGUE = [
     tab: TABS.mib,
     seeds: { snmplens_mib_view: 'library' },
     height: 1000,
-    bindings: { MibLibrarySearch: LIBRARY_PAGE, MibModuleInfo: LIBRARY_MODULE },
+    bindings: { MibLibrarySearch: LIBRARY_PAGE, MibModuleInfo: LIBRARY_MODULE, MibDependencyGraph: LIBRARY_GRAPH },
     // The detail is what the Library is for: a module's state, what it says of
     // itself, what it imports and what imports it.
     act: ['CISCO-PROCESS-MIB'],

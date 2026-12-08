@@ -485,6 +485,13 @@ off is the settings' flag (`mibPathsStore`) followed by a load, since the state 
 keeps what is set once, the folders and the sources; the file checkboxes, the missing dependencies, the dependency
 tree and the diagnostics moved to the Library, so that one screen judges the files.
 
+**A module's dependencies are a diagram** (`miblibrary/DependencyDiagram.svelte`, laid out by `utils/mibDiagram.js`,
+pure and tested): its importers above, what it imports below, each module in the layer of the LONGEST chain leading to
+it, so every arrow goes down; an arrow crossing layers is routed through a point in each, the layers ordered by
+barycentre and placed so arrows run straight. An import another path already reaches is drawn only while one of its
+ends is pointed at, or with "every import": every vendor module imports SNMPv2-SMI, SNMPv2-TC and SNMPv2-CONF
+directly, and drawn, those arrows crossed the whole picture. A cycle's closing arrow goes back up, beside the boxes.
+
 **What the head of a library file says is remembered** (`pkg/mib/headcache.go`): whether the gate lets it in, the
 module it declares and what it imports, while the file keeps its size and modification time. Each question about the
 library reads it again (`Service.library` lists every added folder and gates each file in it), and one per FILE is

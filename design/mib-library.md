@@ -61,7 +61,7 @@ and diagnostics MOVE out of Settings → MIB, and no release comes before the fu
   Settings → MIB → Sources is not searched, as the finder does not search it.
 - **A module's detail** opens beside the list: its file and state; the verdict and the diagnosis (`MibDiagnose`);
   for a loaded module, its MODULE-IDENTITY — organisation, last updated, description, revisions — which `pkg/mib`
-  does not expose today; what it imports and what imports it (the graph); where it starts in the tree and its
+  does not expose today; what it imports and what imports it, drawn as a layered diagram; where it starts in the tree and its
   vendor; the sources that hold it, with each copy's error count.
 - **Actions are the ones that exist**, from the row or the detail: fetch with its imports (`MibIndexFetch`), switch
   on or off (`mibPathsStore`), open in the editor, show in the MIB tree, diagnose, export with dependencies

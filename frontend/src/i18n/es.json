@@ -1508,16 +1508,29 @@
     "importsNone": "No importa nada.",
     "importedBy": "Importado por",
     "importedByNone": "Ningún módulo de la biblioteca lo importa.",
-    "depTree": "Árbol de dependencias",
-    "depMissing": "falta",
-    "depNotLoaded": "no cargado",
-    "depCycle": "ciclo",
-    "depRepeated": "mostrado arriba",
     "wantedBy": "Lo necesitan",
     "wantedSymbols": "para: {symbols}",
     "copies": "En las fuentes",
     "copyErrors": "{count, plural, one {# error} other {# errores}}",
-    "infoFailed": "No se pudo describir {module}: {error}"
+    "infoFailed": "No se pudo describir {module}: {error}",
+    "diagram": {
+      "heading": "Dependencias",
+      "hint": "Arriba, los módulos que lo importan; abajo, lo que importa, capa por capa. Una importación que otro módulo ya aporta se dibuja al señalar uno de sus extremos, o siempre con «Todas las importaciones». Haga clic en un módulo para mostrarlo.",
+      "summary": "Importa {needs, plural, =0 {ningún otro módulo} one {# módulo} other {# módulos}}, directamente o no; importado por {importers, plural, =0 {ningún módulo} one {# módulo} other {# módulos}}.",
+      "enlarge": "Ampliar",
+      "title": "Dependencias de {module}",
+      "more": "+{count} más",
+      "hidden": "{count, plural, one {# módulo más no se dibuja} other {# módulos más no se dibujan}}. Haga clic en un módulo para centrar el diagrama en él.",
+      "legend": {
+        "loaded": "Cargado",
+        "notloaded": "No cargado",
+        "missing": "Falta",
+        "builtin": "Integrado",
+        "cycle": "Ciclo de importación",
+        "arrow": "Importa"
+      },
+      "every": "Todas las importaciones"
+    }
   },
   "preset": {
     "title": "Presets de panel",

@@ -1508,16 +1508,29 @@
     "importsNone": "Il n’importe rien.",
     "importedBy": "Importé par",
     "importedByNone": "Aucun module de la bibliothèque ne l’importe.",
-    "depTree": "Arbre des dépendances",
-    "depMissing": "manquant",
-    "depNotLoaded": "non chargé",
-    "depCycle": "cycle",
-    "depRepeated": "déjà montré plus haut",
     "wantedBy": "Demandé par",
     "wantedSymbols": "pour : {symbols}",
     "copies": "Dans les sources",
     "copyErrors": "{count, plural, one {# erreur} other {# erreurs}}",
-    "infoFailed": "{module} n’a pas pu être décrit : {error}"
+    "infoFailed": "{module} n’a pas pu être décrit : {error}",
+    "diagram": {
+      "heading": "Dépendances",
+      "hint": "Au-dessus, les modules qui l’importent ; en dessous, ce qu’il importe, couche par couche. Un import qu’un autre module apporte déjà apparaît quand vous pointez l’un de ses deux modules, ou toujours avec « Tous les imports ». Cliquez sur un module pour l’afficher.",
+      "summary": "Importe {needs, plural, =0 {aucun autre module} one {# module} other {# modules}}, directement ou non ; importé par {importers, plural, =0 {aucun module} one {# module} other {# modules}}.",
+      "enlarge": "Agrandir",
+      "title": "Dépendances de {module}",
+      "more": "+{count} autres",
+      "hidden": "{count, plural, one {# autre module n’est pas dessiné} other {# autres modules ne sont pas dessinés}}. Cliquez sur un module pour centrer le diagramme sur lui.",
+      "legend": {
+        "loaded": "Chargé",
+        "notloaded": "Non chargé",
+        "missing": "Manquant",
+        "builtin": "Intégré",
+        "cycle": "Cycle d’imports",
+        "arrow": "Importe"
+      },
+      "every": "Tous les imports"
+    }
   },
   "preset": {
     "title": "Presets de tableau de bord",

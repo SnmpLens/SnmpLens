@@ -1508,16 +1508,29 @@
     "importsNone": "它不导入任何内容。",
     "importedBy": "被以下模块导入",
     "importedByNone": "库中没有模块导入它。",
-    "depTree": "依赖树",
-    "depMissing": "缺失",
-    "depNotLoaded": "未加载",
-    "depCycle": "循环",
-    "depRepeated": "见上文",
     "wantedBy": "需要它的文件",
     "wantedSymbols": "用于：{symbols}",
     "copies": "在源中",
     "copyErrors": "{count, plural, other {# 个错误}}",
-    "infoFailed": "无法描述 {module}：{error}"
+    "infoFailed": "无法描述 {module}：{error}",
+    "diagram": {
+      "heading": "依赖关系",
+      "hint": "上方是导入它的模块，下方是它导入的模块，逐层排列。已由其他模块带入的导入，在指向其任一端时显示，勾选“全部导入”后则始终显示。单击模块可显示该模块。",
+      "summary": "直接或间接导入 {needs, plural, =0 {0 个其他模块} other {# 个模块}}；被 {importers, plural, =0 {0 个模块} other {# 个模块}} 导入。",
+      "enlarge": "放大",
+      "title": "{module} 的依赖关系",
+      "more": "另外 {count} 个",
+      "hidden": "另有 {count} 个模块未绘制。单击某个模块可将图表以其为中心。",
+      "legend": {
+        "loaded": "已加载",
+        "notloaded": "未加载",
+        "missing": "缺失",
+        "builtin": "内置",
+        "cycle": "导入循环",
+        "arrow": "导入"
+      },
+      "every": "全部导入"
+    }
   },
   "preset": {
     "title": "仪表板预设",

@@ -5,7 +5,7 @@ import { icons } from '../src/icons.js';
 import {
   STATES, STATE_ICONS, LOADED, ERROR, FAILED, OFF, BUILT_IN, INDEX, MISSING,
   libraryQuery, totalOf, mergePage, normaliseFolder, folderKeyOf, switchedOn,
-  inTree, actionsFor, importedAmong, toggled, stateOfVerdict, shownFile, isLong, selectedRows, smiDate, missingEntry,
+  inTree, actionsFor, fetchable, fetchSummary, importedAmong, toggled, stateOfVerdict, shownFile, isLong, selectedRows, smiDate, missingEntry,
 } from '../src/utils/mibLibrary.js';
 
 let failures = 0;
@@ -27,6 +27,8 @@ const q = libraryQuery({ text: '  CISCO-PROC ', state: 'nonsense', vendor: ' cis
 check('the query is trimmed and bounded', q.text === 'CISCO-PROC' && q.state === '' && q.vendor === 'cisco'
   && q.offset === 0 && q.limit === 100 && q.index === false && q.source === '');
 check('a known state is kept', libraryQuery({ state: FAILED }, 200).state === FAILED);
+const withIndex = libraryQuery({ index: 1, source: ' cisco ' });
+check('the sources are asked when wanted, one of them when named', withIndex.index === true && withIndex.source === 'cisco');
 check('the query carries every field Go reads',
   same(Object.keys(q).sort(), ['index', 'limit', 'offset', 'source', 'state', 'text', 'vendor']));
 const queryStruct = /^type MibLibraryQuery struct \{([\s\S]*?)^\}/m.exec(goSource)?.[1] || '';
@@ -73,7 +75,8 @@ const rows = [
   { module: 'D', state: OFF, file: 'D' },
   { module: 'E', state: BUILT_IN },
   { module: 'F', state: MISSING },
-  { module: 'G', state: INDEX },
+  { module: 'G', state: INDEX, copies: [{ source: 'cisco', path: 'v2/G.my' }] },
+  { module: 'H', state: INDEX, copies: [] },
 ];
 const all = actionsFor(rows);
 check('switching off takes the modules in the load', same(all.switchOff.map((r) => r.module), ['A', 'B', 'C']));
@@ -81,7 +84,30 @@ check('switching on takes the modules switched off', same(all.switchOn.map((r) =
 check('only modules with a file are exported', same(all.exportable.map((r) => r.module), ['A', 'B', 'C', 'D']));
 check('several files are not opened in the editor', all.editor === null);
 check('one file is', actionsFor([rows[1], rows[4]]).editor?.module === 'B');
-check('nothing selected, nothing to do', same(actionsFor([]), { switchOn: [], switchOff: [], exportable: [], editor: null }));
+check('nothing selected, nothing to do', same(actionsFor([]), { switchOn: [], switchOff: [], exportable: [], editor: null, fetch: [] }));
+check('fetching takes the modules a source holds', same(all.fetch.map((r) => r.module), ['G']));
+check('a module of the library, built in or nobody has is not fetched', [...rows.slice(0, 6), rows[7]].every((r) => !fetchable(r)));
+
+// What fetching several modules did.
+const fetched = (module, files, extra = {}) => ({ module, result: {
+  module, fetched: files.map((f) => ({ module: f, source: 'cisco', path: `v2/${f}.my` })),
+  imported: files.map((f) => ({ module: f, outcome: 'imported' })), ...extra } });
+const summary = fetchSummary([
+  fetched('CISCO-A-MIB', ['CISCO-A-MIB', 'CISCO-SMI'], { missing: ['CISCO-B-MIB', 'GONE-MIB'] }),
+  fetched('CISCO-B-MIB', ['CISCO-B-MIB'], { missing: ['GONE-MIB'] }),
+  { module: 'CISCO-C-MIB', result: { module: 'CISCO-C-MIB', fetched: [], imported: [],
+    problem: { module: 'CISCO-C-MIB', source: 'cisco', path: 'v2/CISCO-C-MIB.my', reason: 'checksum', detail: 'sha256 differs' } } },
+  { module: 'CISCO-D-MIB', error: new Error('offline') },
+  null,
+]);
+check('the modules fetched are said', same(summary.done, ['CISCO-A-MIB', 'CISCO-B-MIB']) && summary.files === 3);
+check('what a fetch brought is known', same(summary.brought.sort(), ['CISCO-A-MIB', 'CISCO-B-MIB', 'CISCO-SMI']));
+check('an import another fetch brought is not missing', same(summary.missing, ['GONE-MIB']));
+check('a problem is said, with its module', summary.problems.length === 1 && summary.problems[0].module === 'CISCO-C-MIB'
+  && summary.problems[0].reason === 'checksum');
+check('an error is said', same(summary.errors, [{ module: 'CISCO-D-MIB', error: 'Error: offline' }]));
+check('the imports are read together', summary.imported.length === 3);
+check('nothing asked, nothing done', same(fetchSummary(null), { done: [], files: 0, brought: [], problems: [], errors: [], missing: [], imported: [] }));
 
 // What a switch-off takes something from.
 check('the modules something imports', same(importedAmong([{ module: 'A', importedBy: 2 }, { module: 'B', importedBy: 0 }, { module: 'C' }]), ['A']));

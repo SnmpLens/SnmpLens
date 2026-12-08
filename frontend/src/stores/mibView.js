@@ -37,6 +37,26 @@ export function showMibView(view) {
   requestTab('mib');
 }
 
+// Whether the Library searches the sources' modules too, beside the
+// library's: remembered like the view. Off, the list is what this machine has.
+export const LIBRARY_SOURCES_KEY = 'snmplens_library_sources';
+
+export const librarySearchesSources = writable((() => {
+  try {
+    return localStorage.getItem(LIBRARY_SOURCES_KEY) === 'true';
+  } catch (e) {
+    return false;
+  }
+})());
+
+librarySearchesSources.subscribe((on) => {
+  try {
+    localStorage.setItem(LIBRARY_SOURCES_KEY, on ? 'true' : 'false');
+  } catch (e) {
+    /* kept for this session only */
+  }
+});
+
 // A module asked for in the Library, from anywhere. Stamped and never
 // cleared, as treeRequest is: the Library reads it when it mounts, which is
 // after the request when the tab was elsewhere.
@@ -44,8 +64,13 @@ export const libraryRequest = writable(null);
 
 let seq = 0;
 
-/** Open the Library at a module, at a search, or at the modules in a state. */
-export function openInLibrary({ module = '', text = '', state = '' } = {}) {
+/**
+ * Open the Library at a module, at a search, or at the modules in a state;
+ * `sources` searches the sources too (the finder asks so), and leaves the
+ * person's choice alone when it is not given.
+ */
+export function openInLibrary({ module = '', text = '', state = '', sources = undefined } = {}) {
+  if (typeof sources === 'boolean') librarySearchesSources.set(sources);
   libraryRequest.set({ module, text: text || module, state, seq: ++seq });
   showMibView('library');
 }

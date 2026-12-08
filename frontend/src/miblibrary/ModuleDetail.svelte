@@ -34,6 +34,10 @@
   export let onEditor = async () => {};
   export let onTree = () => {};
   export let onExport = async () => {};
+  /** Fetch these modules from the sources (each row's first copy). */
+  export let onFetch = async () => {};
+  /** The module being fetched, while a fetch runs. */
+  export let fetching = '';
 
   let info = null;
   let failure = '';
@@ -136,6 +140,14 @@
     <p class="hint">{$_('mibLibrary.stateHint.' + shown.state)}</p>
 
     <div class="actions">
+      {#if acts.fetch.length}
+        <button class="btn btn-small" disabled={!!fetching || busy} on:click={() => onFetch(acts.fetch)}>
+          <Icon name="download" size={13} />
+          {fetching === shown.module
+            ? $_('mibLibrary.fetch.fetching')
+            : $_('mibLibrary.fetch.from', { values: { source: shown.copies[0].sourceName } })}
+        </button>
+      {/if}
       {#if acts.switchOff.length}
         <button class="btn btn-small secondary" disabled={busy} on:click={() => onSwitch(acts.switchOff, false)}>
           <Icon name="eye-off" size={13} /> {$_('mibLibrary.switchOff')}
@@ -246,7 +258,8 @@
     <section>
       <h4>{$_('mibLibrary.diagram.heading')}</h4>
       <DependencyDiagram {graph} {module} {onSelect}
-        rootImports={current && !graph?.some((n) => n.module === module) ? current.imports : null} />
+        rootImports={current && !graph?.some((n) => n.module === module) ? current.imports : null}
+        rootStatus={shown?.state === 'index' ? 'index' : ''} />
     </section>
 
     {#if identity?.description}
@@ -314,6 +327,11 @@
             <li>
               <strong>{c.sourceName}</strong> <span class="mono sub">{c.path}</span>
               {#if c.errors > 0}<span class="tag missing">{$_('mibLibrary.copyErrors', { values: { count: c.errors } })}</span>{/if}
+              {#if acts.fetch.length && shown.copies.length > 1}
+                <button class="link copy-fetch" disabled={!!fetching || busy} on:click={() => onFetch([{ ...shown, copies: [c] }])}>
+                  {$_('mibLibrary.fetch.thisCopy')}
+                </button>
+              {/if}
             </li>
           {/each}
         </ul>
@@ -524,6 +542,11 @@
   .tag.missing {
     background-color: var(--warning-subtle);
     color: var(--warning-color);
+  }
+
+  .copy-fetch {
+    margin-left: 8px;
+    font-size: 0.85em;
   }
 
 </style>

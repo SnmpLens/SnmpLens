@@ -1434,7 +1434,8 @@
       "checksum": "{module} is not the file the index names (its checksum differs), so it was not taken.",
       "source": "The index does not describe where {module} comes from."
     },
-    "allOff": "Every source is switched off in the MIB settings, so none was asked."
+    "allOff": "Every source is switched off in the MIB settings, so none was asked.",
+    "openInLibrary": "Open in the Library"
   },
   "mibLibrary": {
     "views": "MIB views",
@@ -1530,6 +1531,26 @@
         "arrow": "Imports"
       },
       "every": "Every import"
+    },
+    "scope": {
+      "label": "Where to search",
+      "library": "This library",
+      "sources": "With the sources",
+      "source": "Source",
+      "everySource": "Every source",
+      "noneAsked": "Every source is switched off, so only the library is searched.",
+      "asked": "The library and {count, plural, one {# source} other {# sources}} of the index of {date}, searched on this computer."
+    },
+    "fetch": {
+      "action": "Fetch",
+      "from": "Fetch from {source}",
+      "fetching": "Fetching…",
+      "thisCopy": "Fetch this copy",
+      "running": "Fetching {module} and what it imports…",
+      "done": "{count, plural, one {# module fetched} other {# modules fetched}}, {files, plural, one {# file} other {# files}} with their imports.",
+      "title": "Fetched from the sources",
+      "failed": "{module} could not be fetched.",
+      "missing": "{count, plural, one {An import no source asked holds:} other {# imports no source asked holds:}}"
     }
   },
   "preset": {

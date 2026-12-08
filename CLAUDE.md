@@ -485,6 +485,15 @@ off is the settings' flag (`mibPathsStore`) followed by a load, since the state 
 keeps what is set once, the folders and the sources; the file checkboxes, the missing dependencies, the dependency
 tree and the diagnostics moved to the Library, so that one screen judges the files.
 
+**The sources are searched in the same list** (step 3): "With the sources" (`librarySearchesSources` in
+`stores/mibView.js`, remembered) asks `MibLibrarySearch` with `index`, and a source can be kept alone. A module only a
+source holds is fetched from its row, a selection or its detail — from its preferred copy or one the person picks —
+through `MibIndexFetch`, the finder's own, one module after another, a module an earlier fetch brought as an import
+not fetched again (`fetchSummary`); then the MIBs are loaded, which is what moves the rows to their new state. A fetch
+that simply worked is a notification; a problem, an import no source holds or an import report that needs reading
+opens `miblibrary/FetchResult.svelte`. The finder opens the Library at its OID with the sources on
+(`openInLibrary({ sources: true })`).
+
 **A module's dependencies are a diagram** (`miblibrary/DependencyDiagram.svelte`, laid out by `utils/mibDiagram.js`,
 pure and tested): its importers above, what it imports below, each module in the layer of the LONGEST chain leading to
 it, so every arrow goes down; an arrow crossing layers is routed through a point in each, the layers ordered by
@@ -2088,7 +2097,9 @@ scene override, a computed answer in `dynamic.js`, the static fixture — and a 
 answer returning `undefined` means "no opinion" and falls through, which is how a resolver
 that knows some OIDs declines the rest. Arguments ARE forwarded: they were not, and
 `GetOidDetails` answered the same fixture to all six varbinds of a trap, putting `linkDown`
-in the Name column beside six plainly different OIDs.
+in the Name column beside six plainly different OIDs. A scene override may answer by its first
+argument, `{ byFirstArgument: {…}, otherwise }` — a table and never a function, since the
+scenes reach the page as JSON — which is how the Library's scene describes the module clicked.
 
 `frontend/screenshots/scenes.js` is the catalogue: each entry is declared once and emitted
 twice, dark and light. A scene may seed localStorage, override bindings, declare per-binding

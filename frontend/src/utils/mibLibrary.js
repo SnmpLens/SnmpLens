@@ -43,17 +43,17 @@ export function stateOfVerdict(level) {
 export const PAGE = 100;
 
 /**
- * The search Go is asked for (MibLibraryQuery). The index joins the Library
- * in step 3; until then the Library is the library's modules, with the
- * modules they import and no file declares.
+ * The search Go is asked for (MibLibraryQuery): the library's modules, with
+ * the modules they import and no file declares; with `index`, every module
+ * the sources asked hold as well, and `source` keeps one source's.
  */
-export function libraryQuery({ text = '', state = '', vendor = '' } = {}, offset = 0, limit = PAGE) {
+export function libraryQuery({ text = '', state = '', vendor = '', source = '', index = false } = {}, offset = 0, limit = PAGE) {
   return {
     text: String(text).trim(),
     state: STATES.includes(state) ? state : '',
-    source: '',
+    source: String(source || '').trim(),
     vendor: String(vendor).trim(),
-    index: false,
+    index: !!index,
     offset: Math.max(0, offset | 0),
     limit,
   };
@@ -114,7 +114,8 @@ export function inTree(row) {
 /**
  * What can be done to a selection, each with the modules it applies to: a
  * module is switched on when it is off, and off when its file is in the
- * load; anything with a file can be exported or opened in the editor.
+ * load; anything with a file can be exported or opened in the editor; a
+ * module only a source holds is fetched, from its preferred copy.
  */
 export function actionsFor(rows) {
   const list = (rows || []).filter(Boolean);
@@ -124,6 +125,34 @@ export function actionsFor(rows) {
     switchOff: withFile.filter((r) => IN_LOAD.includes(r.state)),
     exportable: withFile,
     editor: withFile.length === 1 ? withFile[0] : null,
+    fetch: list.filter(fetchable),
+  };
+}
+
+/** Whether a module can be fetched: only a source holds it. */
+export function fetchable(row) {
+  return !!row && row.state === INDEX && Array.isArray(row.copies) && row.copies.length > 0;
+}
+
+/**
+ * What fetching several modules did, from one outcome per module asked —
+ * { module, result } with MibIndexFetch's answer, or { module, error }.
+ * A fetch that met a problem imported nothing; an import every fetched
+ * module still lacks is said once, unless another fetch brought it.
+ */
+export function fetchSummary(outcomes) {
+  const list = (outcomes || []).filter((o) => o && o.module);
+  const done = list.filter((o) => o.result && !o.result.problem && !o.error);
+  const brought = new Set(done.flatMap((o) => (o.result.fetched || []).map((f) => f.module)));
+  const missing = [...new Set(done.flatMap((o) => o.result.missing || []))].filter((m) => !brought.has(m)).sort();
+  return {
+    done: done.map((o) => o.module),
+    files: done.reduce((n, o) => n + (o.result.fetched || []).length, 0),
+    brought: [...brought],
+    problems: list.filter((o) => !o.error && o.result?.problem).map((o) => ({ ...o.result.problem, module: o.module })),
+    errors: list.filter((o) => o.error).map((o) => ({ module: o.module, error: String(o.error) })),
+    missing,
+    imported: done.flatMap((o) => o.result.imported || []),
   };
 }
 

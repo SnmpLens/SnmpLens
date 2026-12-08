@@ -1434,7 +1434,8 @@
       "checksum": "{module} ist nicht die Datei, die der Index nennt (die Prüfsumme weicht ab), und wurde nicht übernommen.",
       "source": "Der Index beschreibt nicht, woher {module} stammt."
     },
-    "allOff": "Alle Quellen sind in den MIB-Einstellungen ausgeschaltet, daher wurde keine gefragt."
+    "allOff": "Alle Quellen sind in den MIB-Einstellungen ausgeschaltet, daher wurde keine gefragt.",
+    "openInLibrary": "In der Bibliothek öffnen"
   },
   "mibLibrary": {
     "views": "MIB-Ansichten",
@@ -1530,6 +1531,26 @@
         "arrow": "Importiert"
       },
       "every": "Alle Importe"
+    },
+    "scope": {
+      "label": "Wo suchen",
+      "library": "Diese Bibliothek",
+      "sources": "Mit den Quellen",
+      "source": "Quelle",
+      "everySource": "Alle Quellen",
+      "noneAsked": "Alle Quellen sind ausgeschaltet, daher wird nur die Bibliothek durchsucht.",
+      "asked": "Die Bibliothek und {count, plural, one {# Quelle} other {# Quellen}} des Index vom {date}, auf diesem Computer durchsucht."
+    },
+    "fetch": {
+      "action": "Abrufen",
+      "from": "Von {source} abrufen",
+      "fetching": "Wird abgerufen…",
+      "thisCopy": "Diese Kopie abrufen",
+      "running": "{module} und was es importiert, wird abgerufen…",
+      "done": "{count, plural, one {# Modul abgerufen} other {# Module abgerufen}}, {files, plural, one {# Datei} other {# Dateien}} mit ihren Importen.",
+      "title": "Aus den Quellen abgerufen",
+      "failed": "{module} konnte nicht abgerufen werden.",
+      "missing": "{count, plural, one {Ein Import, den keine gefragte Quelle enthält:} other {# Importe, die keine gefragte Quelle enthält:}}"
     }
   },
   "preset": {

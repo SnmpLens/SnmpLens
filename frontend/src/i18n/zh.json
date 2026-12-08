@@ -1434,7 +1434,8 @@
       "checksum": "{module} 不是索引所指的文件（校验和不同），因此未被采用。",
       "source": "索引没有说明 {module} 的来源。"
     },
-    "allOff": "所有来源都已在 MIB 设置中关闭，因此没有查询任何来源。"
+    "allOff": "所有来源都已在 MIB 设置中关闭，因此没有查询任何来源。",
+    "openInLibrary": "在库中打开"
   },
   "mibLibrary": {
     "views": "MIB 视图",
@@ -1530,6 +1531,26 @@
         "arrow": "导入"
       },
       "every": "全部导入"
+    },
+    "scope": {
+      "label": "搜索范围",
+      "library": "本库",
+      "sources": "包含源",
+      "source": "源",
+      "everySource": "所有源",
+      "noneAsked": "所有源均已关闭，因此只搜索本库。",
+      "asked": "在本机搜索本库以及 {date} 索引中的 {count, plural, other {# 个源}}。"
+    },
+    "fetch": {
+      "action": "获取",
+      "from": "从 {source} 获取",
+      "fetching": "正在获取…",
+      "thisCopy": "获取此副本",
+      "running": "正在获取 {module} 及其导入的模块…",
+      "done": "已获取 {count, plural, other {# 个模块}}，连同其导入共 {files, plural, other {# 个文件}}。",
+      "title": "从源获取",
+      "failed": "无法获取 {module}。",
+      "missing": "{count, plural, other {# 个导入不在任何已启用的源中：}}"
     }
   },
   "preset": {

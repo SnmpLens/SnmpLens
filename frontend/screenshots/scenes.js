@@ -178,6 +178,43 @@ const LIBRARY_GRAPH = (() => {
 })();
 
 /**
+ * The Library searching the sources too, "CISCO-ENTITY" typed: modules no file
+ * of the library declares and Cisco's repository and LibreNMS hold. Go answers
+ * MibModuleInfo for the module clicked, so the scene does too, by its argument.
+ */
+const sourceRow = (module, root, extra = {}) => libraryRow(module, 'index', {
+  file: undefined, folder: undefined, vendor: 'ciscoSystems', root,
+  copies: [{ source: 'cisco', sourceName: 'Cisco', path: `v2/${module}.my`, errors: 0 },
+    { source: 'librenms', sourceName: 'LibreNMS', path: `mibs/cisco/${module}`, errors: 0 }],
+  ...extra,
+});
+const SOURCES_ROWS = [
+  sourceRow('CISCO-ENTITY-ALARM-MIB', '1.3.6.1.4.1.9.9.138'),
+  sourceRow('CISCO-ENTITY-ASSET-MIB', '1.3.6.1.4.1.9.9.92'),
+  sourceRow('CISCO-ENTITY-EXT-MIB', '1.3.6.1.4.1.9.9.195'),
+  sourceRow('CISCO-ENTITY-FRU-CONTROL-MIB', '1.3.6.1.4.1.9.9.117'),
+  sourceRow('CISCO-ENTITY-QFP-MIB', '1.3.6.1.4.1.9.9.715'),
+  sourceRow('CISCO-ENTITY-SENSOR-MIB', '1.3.6.1.4.1.9.9.91'),
+  sourceRow('CISCO-ENTITY-VENDORTYPE-OID-MIB', '1.3.6.1.4.1.9.12.3', { importedBy: 1 }),
+];
+const SOURCES_PAGE = {
+  rows: SOURCES_ROWS,
+  total: SOURCES_ROWS.length,
+  counts: { index: SOURCES_ROWS.length },
+  indexBuilt: '2026-12-08T18:16:47Z',
+  asked: 4,
+};
+const SOURCES_MODULE_INFO = {
+  byFirstArgument: Object.fromEntries(SOURCES_ROWS.map((row) => [row.module, {
+    row,
+    imports: ['CISCO-SMI', 'ENTITY-MIB', 'SNMP-FRAMEWORK-MIB', 'SNMPv2-CONF', 'SNMPv2-SMI', 'SNMPv2-TC'],
+    importedBy: [],
+    subtrees: [row.root],
+  }])),
+  otherwise: LIBRARY_MODULE,
+};
+
+/**
  * The estate the target and credential scenes share, so the profile named in
  * one picture is the profile used in the other: the two edge routers migrated
  * to an SNMPv3 user of their own, a UPS that only speaks v1 on a port of its
@@ -349,6 +386,17 @@ const CATALOGUE = [
     // itself, what it imports and what imports it.
     act: ['CISCO-PROCESS-MIB'],
     describe: 'The modules of the library, each in its state, and one of them described.',
+  },
+  {
+    base: 'mib-library-sources',
+    tab: TABS.mib,
+    seeds: { snmplens_mib_view: 'library', snmplens_library_sources: 'true' },
+    height: 1000,
+    bindings: { MibLibrarySearch: SOURCES_PAGE, MibModuleInfo: SOURCES_MODULE_INFO, MibDependencyGraph: LIBRARY_GRAPH },
+    // A module only a source holds, described with what fetching it brings,
+    // and two of them picked to be fetched together.
+    act: ['type:.search input|CISCO-ENTITY', 'CISCO-ENTITY-SENSOR-MIB', 'sel:.row input|0', 'sel:.row input|3'],
+    describe: 'The Library searching the sources too: modules only a source holds, one described, two picked to be fetched.',
   },
   {
     base: 'target-manager',

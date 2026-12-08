@@ -9,6 +9,7 @@
   import { mibPathsStore } from '../stores/mibPathsStore';
   import { requestSettings } from '../stores/settingsRequest';
   import { mibSources } from '../stores/mibSources';
+  import { openInLibrary } from '../stores/mibView';
   import { onBackdrop } from '../utils/modal';
   import { buildImportReport, reportNeedsAttention, IMPORTED, REPLACED } from '../utils/importReport';
   import { fetchOutcome, problemKey } from '../utils/mibFinder';
@@ -46,6 +47,15 @@
 
   function close() {
     if (!fetching) dispatch('close');
+  }
+
+  // The same question in the Library, where every module on the OID's path
+  // is listed with its state, and the sources with them.
+  function openLibrary(value) {
+    const wanted = String(value || '').trim();
+    if (!wanted || fetching) return;
+    openInLibrary({ text: wanted, sources: true });
+    dispatch('close');
   }
 
   async function find(value) {
@@ -233,6 +243,10 @@
     </div>
 
     <div class="finder-footer">
+      <button class="btn btn-small secondary" on:click={() => openLibrary(finding?.oid || input)}
+        disabled={!!fetching || !(finding?.oid || input.trim())}>
+        <Icon name="layers" size={13} /> {$_('mibFinder.openInLibrary')}
+      </button>
       <button class="btn btn-small" on:click={close} disabled={!!fetching}>{$_('common.close')}</button>
     </div>
   </div>
@@ -274,7 +288,14 @@
 
   .finder-footer {
     justify-content: flex-end;
+    gap: 8px;
     border-top: 1px solid var(--border-color);
+  }
+
+  .finder-footer .btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
   }
 
   .finder-title {

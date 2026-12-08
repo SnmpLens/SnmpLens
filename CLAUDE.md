@@ -1915,7 +1915,10 @@ vendor.
 
 ## Releases
 
-Tagging `v*` triggers `.github/workflows/release.yml`, which builds all three platforms and produces: Windows portable zip + NSIS installer (`build/windows/installer/project.nsi`, version string substituted at build time), macOS `.zip` + `.dmg`, Linux `.tar.gz` + `.deb` + `.rpm` + `.flatpak`. To cut one, use the `release` skill (`.claude/skills/release`). `updater-key-check.yml`, run by hand, checks that a key staged for rotation is one the shipped binaries would accept.
+Tagging `v*` triggers `.github/workflows/release.yml`, which builds all three platforms and produces: Windows portable zip + NSIS installer (`build/windows/installer/project.nsi`, version string substituted at build time), macOS `.zip` + `.dmg`, Linux `.tar.gz` + `.deb` + `.rpm` + `.flatpak`. To cut one, use the `release` skill (`.claude/skills/release`). Started by hand (`gh workflow run release.yml --ref
+main -f version=vX.Y.Z`), the same workflow is a DRY RUN: every package built and checked against what the release
+publishes (`internal/app/release_test.go` holds the two lists together), the manifest made unsigned, nothing signed,
+attested or published, and the packages kept as the run's artifacts — the `release` job runs on a tag's push alone. `updater-key-check.yml`, run by hand, checks that a key staged for rotation is one the shipped binaries would accept.
 
 **The `.rpm` is the `.deb`'s files** (`build/linux/snmplens.spec`, fed the `deb-pkg` tree), at the same paths, so
 the system service accepts it as it does the `.deb`. It declares no package names: rpm requires the binary's

@@ -49,6 +49,9 @@ Follow these conventions **exactly** — they must match the existing releases (
    (cd frontend && npm run build)
    ```
 2. **Push main**: `git push origin main`.
+   When the packaging changed since the last release (release.yml, the installer, the .deb/.rpm/.flatpak files),
+   dry-run it first: `gh workflow run release.yml --ref main -f version=vX.Y.Z`, then `gh run watch`. It builds
+   and packages everything on the three platforms and publishes nothing; a tag is not undone as easily.
 3. **Tag and push the tag** — this triggers `.github/workflows/release.yml`:
    ```bash
    git tag vX.Y.Z && git push origin vX.Y.Z

@@ -1731,6 +1731,14 @@ try {
         credentials you gave, then ping or traceroute any of them. Both tools are pure Go and
         need no elevated privileges.
       </p>
+      <p>
+        Each device found is given its vendor: the organisation IANA assigned its sysObjectID's
+        enterprise number to, from the registry of Private Enterprise Numbers SnmpLens carries —
+        offline, with no MIB needed. The network map and a new target's identity say it too, and
+        an OID under <code>enterprises</code> that no loaded MIB names is shown by its vendor
+        rather than as <code>enterprises</code>, so a walk says at least whose MIB is missing.
+        Anonymous Mode masks a device's vendor with its description.
+      </p>
       <div class="note">
         <p style="margin:0">
           Scans are capped by host count. The prefix sizes the work before a single packet is
@@ -1767,14 +1775,14 @@ try {
         <img class="shot-light" src="assets/img/network-discovery-light-1200.webp"
              srcset="assets/img/network-discovery-light-1200.webp 1200w, assets/img/network-discovery-light-2000.webp 2000w"
              sizes="(max-width: 900px) 100vw, 820px"
-             alt="A SnmpLens CIDR sweep of 192.168.1.0/24 listing thirteen devices with their sysName and sysDescr." width="1600" height="1150"
+             alt="A SnmpLens CIDR sweep of 192.168.1.0/24 listing thirteen devices with their sysName, vendor and sysDescr." width="1600" height="1150"
              loading="lazy" decoding="async" />
         <img class="shot-dark" src="assets/img/network-discovery-dark-1200.webp"
              srcset="assets/img/network-discovery-dark-1200.webp 1200w, assets/img/network-discovery-dark-2000.webp 2000w"
              sizes="(max-width: 900px) 100vw, 820px"
-             alt="A SnmpLens CIDR sweep of 192.168.1.0/24 listing thirteen devices with their sysName and sysDescr." width="1600" height="1150"
+             alt="A SnmpLens CIDR sweep of 192.168.1.0/24 listing thirteen devices with their sysName, vendor and sysDescr." width="1600" height="1150"
              loading="lazy" decoding="async" />
-        <figcaption>A sweep of one subnet: each device named, with the sysDescr it actually returned.</figcaption>
+        <figcaption>A sweep of one subnet: each device named, with its vendor and the sysDescr it actually returned.</figcaption>
       </figure>
     </section>
 

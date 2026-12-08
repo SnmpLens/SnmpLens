@@ -82,7 +82,8 @@
     }
     return items.filter(item => {
       const name = cache[item.oid]?.name || '';
-      return test(item.oid) || test(name) || test(item.type) || test(String(item.value));
+      const vendor = cache[item.oid]?.vendor || '';
+      return test(item.oid) || test(name) || test(vendor) || test(item.type) || test(String(item.value));
     });
   }
 
@@ -884,7 +885,11 @@
                       title={$_('results.clickToUseOid')}
                     >
                       <td class="oid-cell" title={walkItem.oid}>
-                        {#if oidInfoCache[walkItem.oid]?.name}
+                        <!-- An OID no loaded MIB names below enterprises is named by
+                             its vendor (utils/vendor.js) rather than "enterprises". -->
+                        {#if oidInfoCache[walkItem.oid]?.vendor}
+                          <span class="oid-name oid-vendor" title={$_('results.vendorOnly', { values: { vendor: oidInfoCache[walkItem.oid].vendor } })}>{oidInfoCache[walkItem.oid].vendor}</span>
+                        {:else if oidInfoCache[walkItem.oid]?.name}
                           <span class="oid-name">{oidInfoCache[walkItem.oid].name}</span>
                         {/if}
                         <span class="oid-raw">{walkItem.oid}</span>
@@ -914,7 +919,7 @@
             </span>
             <span class="rfield">
               <span class="rlabel">{$_('common.type')}</span>
-              <span class="rval">{res.result.type}{#if oidInfoCache[res.result.oid]?.name} <span class="resolved-name">({oidInfoCache[res.result.oid].name})</span>{/if}</span>
+              <span class="rval">{res.result.type}{#if oidInfoCache[res.result.oid]?.vendor} <span class="resolved-name oid-vendor" title={$_('results.vendorOnly', { values: { vendor: oidInfoCache[res.result.oid].vendor } })}>({oidInfoCache[res.result.oid].vendor})</span>{:else if oidInfoCache[res.result.oid]?.name} <span class="resolved-name">({oidInfoCache[res.result.oid].name})</span>{/if}</span>
             </span>
             <span class="rfield rfield-grow">
               <span class="rlabel">{$_('common.value')}</span>
@@ -1129,6 +1134,12 @@
     color: var(--name-color);
     font-size: 0.9em;
     margin-left: 6px;
+  }
+
+  /* A vendor stands where a MIB name would: set apart, since it names whose
+     the OID is and not what. */
+  .oid-vendor {
+    font-style: italic;
   }
 
   .walk-results .oid-cell {

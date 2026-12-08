@@ -52,10 +52,13 @@ Measured on a sample of 200 modules:
 
 - [x] **1. gomib in `main`** (#205): the engine, the canary, and `tools/gomibwatch.mjs`, which keeps one issue
   saying when gomib has moved past the pinned commit. No release.
-- [ ] **2. Vendor names.** IANA's Private Enterprise Numbers reduced to number and name (67 976 entries, under
-  1 MB), embedded, and shown wherever a sysObjectID or an OID under `enterprises` appears: discovery, topology,
-  the port map, an OID's details, a walk. A CI job says when the registry changes. Small, useful at once, and
-  the pattern the index reuses: data embedded in SnmpLens and refreshed by CI.
+- [ ] **2. Vendor names.** IANA's Private Enterprise Numbers reduced to number and name (`pkg/enterprise`,
+  67 716 names once the reserved and unassigned numbers are left out, 1.85 MB as text), embedded, and shown
+  wherever a sysObjectID or an OID under `enterprises` appears: discovery, topology, a target's identity, an
+  OID no loaded MIB names (a walk, a GET, a trap). `iana-enterprises.yml` says monthly, on one issue, when the
+  registry differs from the table. Small, useful at once, and the pattern the index reuses: data embedded in
+  SnmpLens and refreshed by CI. The port map is NOT part of it: what it would name there are stations and
+  neighbours by MAC address, which is IEEE's registry of OUIs, a different dataset — a later step if wanted.
 - [ ] **3. The index builder, in CI.** The four sources at pinned commits, read with gomib; the light index,
   signed; a report of the modules added, changed and removed. To decide then: where it is published — SnmpLens's
   releases, or a repository of its own.

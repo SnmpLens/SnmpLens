@@ -152,3 +152,21 @@ func TestPortNamesAreComparedShortened(t *testing.T) {
 		t.Error("different ports read as one")
 	}
 }
+
+// A device walked says its vendor by its sysObjectID, which IANA's registry
+// names (pkg/enterprise); a neighbour nobody walked has none to say.
+func TestADeviceSaysItsVendor(t *testing.T) {
+	core := device("core-sw-01", "00:00:00:00:0c:01", 0x28, map[string]string{"12": "Te1/0/12"},
+		append(neighbour("12", "1", "edge-1", "ge-0/0/0", mac("00:00:00:00:0e:01"), 0x10),
+			pdu(sysObjectID+".0", ".1.3.6.1.4.1.9.1.2494"))...)
+	g := Build([]Device{{Address: "10.0.0.1", Walk: core}})
+	for _, n := range g.Nodes {
+		want := ""
+		if n.Managed {
+			want = "ciscoSystems"
+		}
+		if n.Vendor != want {
+			t.Errorf("%s: vendor %q, want %q", n.Name, n.Vendor, want)
+		}
+	}
+}

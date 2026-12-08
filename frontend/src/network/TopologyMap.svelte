@@ -9,7 +9,7 @@
   import { settingsStore } from '../stores/settingsStore';
   import { notificationStore } from '../stores/notifications';
   import { getTargetsAsArray } from '../utils/targets';
-  import { anonMode, anonymizeIp, anonymizeHost } from '../utils/anonymize';
+  import { anonMode, anonymizeIp, anonymizeHost, maskSysDescr, maskVendor } from '../utils/anonymize';
   import { downloadFile } from '../utils/csv';
   import { buildTopologyRequest, layout, linksOf } from '../utils/topology';
   import { fillHeight, afterLayout } from '../utils/fillHeight';
@@ -243,7 +243,11 @@
               </div>
             </header>
             {#if byId[selected].address}<p class="mono">{address(byId[selected].address, $anonMode)}</p>{/if}
-            {#if byId[selected].descr}<p class="descr">{byId[selected].descr}</p>{/if}
+            <!-- Its vendor, from its sysObjectID (pkg/enterprise), and what it says
+                 it is: both name the device's make, so Anonymous Mode masks them
+                 as the discovery table does. -->
+            {#if byId[selected].vendor}<p class="vendor">{$anonMode ? maskVendor(byId[selected].vendor) : byId[selected].vendor}</p>{/if}
+            {#if byId[selected].descr}<p class="descr">{$anonMode ? maskSysDescr(byId[selected].descr) : byId[selected].descr}</p>{/if}
             <ul>
               {#each linksOf(graph, selected) as link, i (i)}
                 <li>
@@ -571,6 +575,10 @@
   .descr {
     color: var(--text-muted);
     overflow-wrap: anywhere;
+  }
+
+  .vendor {
+    font-weight: 600;
   }
 
   /* A family named first: the generic one alone is shrunk by the browser. */

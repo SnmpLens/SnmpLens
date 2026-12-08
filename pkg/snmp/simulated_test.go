@@ -85,12 +85,13 @@ func TestDiscoveryFindsTheSimulatedDevices(t *testing.T) {
 			found[r.IP] = r
 		}
 	}
-	for ip, want := range map[string][2]string{
-		server: {"scan-server", ".1.3.6.1.4.1.8072.3.2.10"},
-		sw:     {"scan-switch", ".1.3.6.1.4.1.9.1.716"},
+	// The vendor is the sysObjectID's enterprise, named by IANA's registry.
+	for ip, want := range map[string][3]string{
+		server: {"scan-server", ".1.3.6.1.4.1.8072.3.2.10", "net-snmp"},
+		sw:     {"scan-switch", ".1.3.6.1.4.1.9.1.716", "ciscoSystems"},
 	} {
-		if r, ok := found[ip]; !ok || r.SysName != want[0] || r.SysObjectID != want[1] {
-			t.Errorf("%s: found %v as %+v, want %s (%s)", ip, ok, r, want[0], want[1])
+		if r, ok := found[ip]; !ok || r.SysName != want[0] || r.SysObjectID != want[1] || r.Vendor != want[2] {
+			t.Errorf("%s: found %v as %+v, want %s (%s, %s)", ip, ok, r, want[0], want[1], want[2])
 		}
 	}
 }

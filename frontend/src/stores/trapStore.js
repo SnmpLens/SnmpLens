@@ -1,6 +1,7 @@
 import { writable, get } from 'svelte/store';
 import { _ } from 'svelte-i18n';
 import { StartTrapListener, StopTrapListener, UpdateTrapUsers, GetOidDetails } from '../../wailsjs/go/app/App';
+import { oidLabel } from '../utils/vendor';
 import { EventsOn } from '../../wailsjs/runtime/runtime';
 import { notificationStore } from './notifications';
 import { settingsStore, settingsReady } from './settingsStore';
@@ -172,7 +173,8 @@ function createTrapStore() {
         if (oidValue) {
           try {
             const details = await GetOidDetails(oidValue);
-            body = details.name ? `${details.name} (${oidValue})` : oidValue;
+            const label = oidLabel(details);
+            body = label ? `${label} (${oidValue})` : oidValue;
           } catch {
             body = oidValue;
           }

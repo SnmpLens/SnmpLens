@@ -545,7 +545,7 @@
         {:else}
           <!-- sysObjectID names a vendor and a model as plainly as sysDescr
                does, so Anonymous Mode masks it with everything else. -->
-          {$anonMode ? $_('targets.presetDeviceMasked') : (identity.sysDescr || identity.sysObjectId || '')}
+          {$anonMode ? $_('targets.presetDeviceMasked') : [identity.vendor, identity.sysDescr || identity.sysObjectId].filter(Boolean).join(' — ')}
           <span class="matched">
             {identity.matched > 0
               ? $_('targets.presetMatched', { values: { count: identity.matched } })

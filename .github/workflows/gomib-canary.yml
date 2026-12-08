@@ -33,6 +33,7 @@ on:
       - pkg/mib/gomibload.go
       - pkg/mib/gomibcanary_test.go
       - tools/gomibwatch.mjs
+      - tools/watchissue.mjs
       - .github/workflows/gomib-canary.yml
 
 permissions:

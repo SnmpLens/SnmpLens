@@ -98,7 +98,8 @@ Measured on a sample of 200 modules:
 - [x] **8. A dry run of the release workflow**: everything built and packaged on the three platforms, nothing
   signed or published. `release.yml` runs on a tag only, and a tag publishes. (#236: started by hand it is a dry
   run; the first, as `v1.10.0-dryrun`, built the ten packages in four minutes.)
-- [ ] **9. The release.**
+- [x] **9. The release.** (v1.10.0, published 2026-12-08: the ten packages, the manifest signed and checked against
+  the keys the application embeds.)
 
 Later, unless they are wanted before the release:
 

@@ -730,7 +730,25 @@
         "error": "{count} con errores",
         "failed": "{count} no cargan"
       },
-      "verdictHint": "Con errores: el módulo está en el árbol, pero algunas de sus definiciones son incorrectas o faltan. No carga: nada del archivo está en el árbol."
+      "verdictHint": "Con errores: el módulo está en el árbol, pero algunas de sus definiciones son incorrectas o faltan. No carga: nada del archivo está en el árbol.",
+      "originTitle": "El mismo archivo que {path} de {source}",
+      "sources": {
+        "title": "Fuentes de MIB",
+        "intro": "Cuando un OID no tiene nombre, SnmpLens busca en su índice, en este equipo, los módulos que lo definen, y descarga uno de su fuente cuando usted lo pide. Una fuente desactivada nunca se consulta. Los archivos pertenecen a sus autores: SnmpLens no incluye ninguno.",
+        "indexEmbedded": "Índice del {date}, incluido en esta versión.",
+        "indexDownloaded": "Índice del {date}, descargado (esta versión incluye el del {embedded}).",
+        "checkNewer": "Buscar un índice más reciente",
+        "taken": "Se tomó un índice más reciente: {date}.",
+        "latest": "Este es el índice más reciente ({date}).",
+        "updateFailed": "No se pudo tomar el índice más reciente: {error}",
+        "setAside": "El índice descargado antes se dejó de lado, y responde el de esta versión: {problem}",
+        "allOff": "Todas las fuentes están desactivadas: la búsqueda de MIB no consulta ninguna.",
+        "askLabel": "Consultar {name}",
+        "modules": "{count, plural, one {# módulo} other {# módulos}}",
+        "up": "Consultar antes",
+        "down": "Consultar después",
+        "orderHint": "Cuando varias fuentes tienen un mismo módulo, se toma primero una copia que se lee sin errores, y luego la fuente más alta en esta lista."
+      }
     },
     "snmp": {
       "v1v2cTitle": "SNMP v1/v2c",
@@ -1431,7 +1449,8 @@
       "size": "{module} no tiene el tamaño que indica el índice, así que no se tomó.",
       "checksum": "{module} no es el archivo que nombra el índice (su suma de comprobación difiere), así que no se tomó.",
       "source": "El índice no describe de dónde viene {module}."
-    }
+    },
+    "allOff": "Todas las fuentes están desactivadas en los ajustes de MIB, así que no se consultó ninguna."
   },
   "preset": {
     "title": "Presets de panel",

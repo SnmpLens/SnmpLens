@@ -80,7 +80,7 @@ func TestAnOIDNoMIBNamesIsFoundAndFetched(t *testing.T) {
 	a, mibDir := workshopApp(t, nil)
 	const oid = "1.3.6.1.4.1.99991.1.1.0"
 
-	found, err := a.MibIndexFind("." + oid)
+	found, err := a.MibIndexFind("."+oid, MibSourcePrefs{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -92,7 +92,7 @@ func TestAnOIDNoMIBNamesIsFoundAndFetched(t *testing.T) {
 		t.Errorf("candidates = %+v", found.Candidates)
 	}
 
-	got, err := a.MibIndexFetch("librenms", "EXAMPLE-PROC-MIB")
+	got, err := a.MibIndexFetch("librenms", "EXAMPLE-PROC-MIB", MibSourcePrefs{})
 	if err != nil || got.Problem != nil {
 		t.Fatalf("fetch: %v %+v", err, got.Problem)
 	}
@@ -115,14 +115,14 @@ func TestAnOIDNoMIBNamesIsFoundAndFetched(t *testing.T) {
 
 	// Loaded, the OID has its name, and nothing is left to look for.
 	a.mibService.LoadWithDiagnostics([]string{"EXAMPLE-PROC-MIB", "EXAMPLE-SMI"})
-	found, err = a.MibIndexFind(oid)
+	found, err = a.MibIndexFind(oid, MibSourcePrefs{})
 	if err != nil {
 		t.Fatal(err)
 	}
 	if found.Named != "exCpu" || found.At != "1.3.6.1.4.1.99991.1.1" || len(found.Candidates) != 0 {
 		t.Errorf("after the fetch: %+v", found)
 	}
-	if _, err := a.MibIndexFetch("librenms", "EXAMPLE-PROC-MIB"); err == nil || !strings.Contains(err.Error(), "in the library already") {
+	if _, err := a.MibIndexFetch("librenms", "EXAMPLE-PROC-MIB", MibSourcePrefs{}); err == nil || !strings.Contains(err.Error(), "in the library already") {
 		t.Errorf("fetched a module the library holds: %v", err)
 	}
 }
@@ -133,7 +133,7 @@ func TestAnOIDNoMIBNamesIsFoundAndFetched(t *testing.T) {
 func TestAFileTheIndexDoesNotNameImportsNothing(t *testing.T) {
 	changed := strings.Replace(workshopFiles["EXAMPLE-SMI"], "99991", "99992", 1)
 	a, mibDir := workshopApp(t, map[string]string{"EXAMPLE-SMI": changed})
-	got, err := a.MibIndexFetch("librenms", "EXAMPLE-PROC-MIB")
+	got, err := a.MibIndexFetch("librenms", "EXAMPLE-PROC-MIB", MibSourcePrefs{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -152,21 +152,21 @@ func TestAModuleTheLibraryHoldsIsNotFetched(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(mibDir, "vendor-root.txt"), []byte(workshopFiles["EXAMPLE-SMI"]), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	found, err := a.MibIndexFind("1.3.6.1.4.1.99991.1.1.0")
+	found, err := a.MibIndexFind("1.3.6.1.4.1.99991.1.1.0", MibSourcePrefs{})
 	if err != nil {
 		t.Fatal(err)
 	}
 	if len(found.Candidates) != 2 || found.Candidates[0].InLibrary || !found.Candidates[1].InLibrary {
 		t.Errorf("candidates = %+v", found.Candidates)
 	}
-	got, err := a.MibIndexFetch("librenms", "EXAMPLE-PROC-MIB")
+	got, err := a.MibIndexFetch("librenms", "EXAMPLE-PROC-MIB", MibSourcePrefs{})
 	if err != nil || got.Problem != nil {
 		t.Fatalf("fetch: %v %+v", err, got.Problem)
 	}
 	if len(got.Fetched) != 1 || got.Fetched[0].Module != "EXAMPLE-PROC-MIB" {
 		t.Errorf("fetched = %+v", got.Fetched)
 	}
-	if _, err := a.MibIndexFetch("librenms", "EXAMPLE-SMI"); err == nil {
+	if _, err := a.MibIndexFetch("librenms", "EXAMPLE-SMI", MibSourcePrefs{}); err == nil {
 		t.Error("fetched a module the library holds")
 	}
 }
@@ -174,17 +174,17 @@ func TestAModuleTheLibraryHoldsIsNotFetched(t *testing.T) {
 func TestWhatIsNotAnOIDOrNotInTheIndexIsRefused(t *testing.T) {
 	a, _ := workshopApp(t, nil)
 	for _, oid := range []string{"", "1.3.6.01", "iso.org", "1..3"} {
-		if _, err := a.MibIndexFind(oid); err == nil {
+		if _, err := a.MibIndexFind(oid, MibSourcePrefs{}); err == nil {
 			t.Errorf("MibIndexFind(%q) answered", oid)
 		}
 	}
-	if _, err := a.MibIndexFetch("librenms", "NOWHERE-MIB"); err == nil {
+	if _, err := a.MibIndexFetch("librenms", "NOWHERE-MIB", MibSourcePrefs{}); err == nil {
 		t.Error("fetched a module the index does not have")
 	}
-	if _, err := a.MibIndexFetch("cisco", "EXAMPLE-SMI"); err == nil {
+	if _, err := a.MibIndexFetch("cisco", "EXAMPLE-SMI", MibSourcePrefs{}); err == nil {
 		t.Error("fetched a module from a source that does not hold it")
 	}
-	if _, err := a.MibIndexFetch("librenms", "SNMPv2-SMI"); err == nil {
+	if _, err := a.MibIndexFetch("librenms", "SNMPv2-SMI", MibSourcePrefs{}); err == nil {
 		t.Error("fetched a module the engine carries")
 	}
 }

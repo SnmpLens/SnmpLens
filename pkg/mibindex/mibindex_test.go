@@ -129,11 +129,11 @@ func TestDecodeStopsAtItsBound(t *testing.T) {
 	header := "snmplens-mib-index 1\nbuilt 2026-12-08T06:00:00Z\nengine e\nsource cisco cisco/cisco-mibs " + commitA + "\n\n"
 	row := "cisco\tX-MIB\tv2/X-MIB\t" + strings.Repeat("a", 64) + "\t10\t0\t\t1.3\n"
 	rows := strings.Repeat(row, bound/len(row)+1)
-	if _, err := decode(bytes.NewReader(gz(header+rows)), bound); err == nil || !strings.Contains(err.Error(), "once decompressed") {
+	if _, err := decode(bytes.NewReader(gz(header+rows)), bound, readOptions{}); err == nil || !strings.Contains(err.Error(), "once decompressed") {
 		t.Fatalf("decoded past its bound: %v", err)
 	}
 	// Under the bound, the very same rows are only a module given twice.
-	if _, err := decode(bytes.NewReader(gz(header+row+row)), bound); err == nil || strings.Contains(err.Error(), "once decompressed") {
+	if _, err := decode(bytes.NewReader(gz(header+row+row)), bound, readOptions{}); err == nil || strings.Contains(err.Error(), "once decompressed") {
 		t.Fatalf("a small index hit the bound: %v", err)
 	}
 }

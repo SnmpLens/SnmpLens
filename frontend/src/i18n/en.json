@@ -730,7 +730,25 @@
         "error": "{count} with errors",
         "failed": "{count} do not load"
       },
-      "verdictHint": "With errors: the module is in the tree, but some of its definitions are wrong or missing from it. Does not load: nothing from the file is in the tree."
+      "verdictHint": "With errors: the module is in the tree, but some of its definitions are wrong or missing from it. Does not load: nothing from the file is in the tree.",
+      "originTitle": "The same file as {source}'s {path}",
+      "sources": {
+        "title": "Sources of MIBs",
+        "intro": "When an OID has no name, SnmpLens looks in its index for the modules that define it, on this computer, and fetches one from its source when you ask. A source switched off is never asked. The files belong to their authors: SnmpLens ships none of them.",
+        "indexEmbedded": "Index of {date}, carried by this version.",
+        "indexDownloaded": "Index of {date}, downloaded (this version carries the one of {embedded}).",
+        "checkNewer": "Check for a newer index",
+        "taken": "A newer index was taken: {date}.",
+        "latest": "This is the latest index ({date}).",
+        "updateFailed": "The newer index could not be taken: {error}",
+        "setAside": "The index downloaded earlier was set aside, and this version's answers: {problem}",
+        "allOff": "Every source is switched off: the MIB finder asks none of them.",
+        "askLabel": "Ask {name}",
+        "modules": "{count, plural, one {# module} other {# modules}}",
+        "up": "Ask earlier",
+        "down": "Ask later",
+        "orderHint": "When several sources hold one module, a copy that reads without errors is taken first, then the source higher in this list."
+      }
     },
     "snmp": {
       "v1v2cTitle": "SNMP v1/v2c",
@@ -1431,7 +1449,8 @@
       "size": "{module} is not the size the index gives, so it was not taken.",
       "checksum": "{module} is not the file the index names (its checksum differs), so it was not taken.",
       "source": "The index does not describe where {module} comes from."
-    }
+    },
+    "allOff": "Every source is switched off in the MIB settings, so none was asked."
   },
   "preset": {
     "title": "Dashboard presets",

@@ -35,7 +35,7 @@ const workshop = read('internal/app/mibworkshop.go');
 const tags = new Set([...workshop.matchAll(/json:"([A-Za-z]+)/g)].map((m) => m[1]));
 const finder = read('frontend/src/mib/MibFinder.svelte');
 for (const field of ['oid', 'named', 'at', 'indexBuilt', 'candidates', 'module', 'source', 'sourceName', 'subtree',
-  'deepest', 'errors', 'also', 'inLibrary', 'fetched', 'missing', 'problem', 'imported']) {
+  'deepest', 'errors', 'also', 'inLibrary', 'fetched', 'missing', 'problem', 'imported', 'asked']) {
   check(`Go sends ${field}`, tags.has(field));
   check(`the finder reads ${field}`, new RegExp(`\\.${field}\\b`).test(finder));
 }

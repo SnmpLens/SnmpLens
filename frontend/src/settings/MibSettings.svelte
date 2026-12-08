@@ -9,7 +9,8 @@
   import { notificationStore } from '../stores/notifications';
   import Icon from '../Icon.svelte';
   import MibDiagnosis from '../mib/MibDiagnosis.svelte';
-  import { MibDiagnose, BrowseDialog, ListMibFiles, MibDependencyGraph, OpenFolder, ListSystemMibDirectories } from '../../wailsjs/go/app/App';
+  import MibSources from './MibSources.svelte';
+  import { MibDiagnose, BrowseDialog, ListMibFiles, MibDependencyGraph, OpenFolder, ListSystemMibDirectories, ListMibOrigins } from '../../wailsjs/go/app/App';
   import { dependencyRoll, symbolsWanted, ABSENT, FAILED } from '../utils/mibDependencies';
   import { byVerdict, countVerdicts, LEVELS, ICONS as VERDICT_ICONS } from '../utils/mibVerdict';
   import { mibStatusStore } from '../stores/mibStatusStore';
@@ -98,6 +99,27 @@
   async function addSystemDir(path) {
     mibPathsStore.addPath(path);
     await scanPathForMibs(path);
+  }
+
+  // Where each file of the MIB folder came from, by file name: a source of
+  // the MIB index holding the very same file (ListMibOrigins). Asked again
+  // after every load, which is when a fetch or an import has changed the
+  // folder.
+  let origins = {};
+  let originsFor = null;
+  $: if ($mibStore.tree !== originsFor) {
+    originsFor = $mibStore.tree;
+    loadOrigins();
+  }
+
+  async function loadOrigins() {
+    try {
+      const list = (await ListMibOrigins()) || [];
+      origins = Object.fromEntries(list.map((o) => [o.file, o]));
+    } catch (e) {
+      console.error('ListMibOrigins failed', e);
+      origins = {};
+    }
   }
 
   onMount(() => {
@@ -239,6 +261,9 @@
                 on:change={() => mibPathsStore.toggleMib(defaultMibPath, mib)}
               />
               <span>{mib}</span>
+              {#if origins[mib]}
+                <span class="mib-origin" title={$_('settings.mibs.originTitle', { values: { source: origins[mib].sourceName, path: origins[mib].path } })}>{origins[mib].sourceName}</span>
+              {/if}
             </label>
           {/each}
         </div>
@@ -455,6 +480,8 @@
     </div>
   {/if}
 </fieldset>
+
+<MibSources />
 
 <style>
   .graph-section {
@@ -741,6 +768,18 @@
     cursor: pointer;
     transition: background-color 0.2s;
     font-size: 0.9em;
+  }
+
+  /* Where a file of the MIB folder came from: a source holding the very same
+     file (ListMibOrigins). */
+  .mib-origin {
+    margin-left: auto;
+    font-size: 0.75em;
+    color: var(--text-muted);
+    border: 1px solid var(--border-color);
+    border-radius: 8px;
+    padding: 0 6px;
+    white-space: nowrap;
   }
 
   .mib-item:hover {

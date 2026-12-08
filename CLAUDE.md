@@ -453,6 +453,18 @@ again, because only a load says how deep a module goes: named deeper is the answ
 source defines it. The Operations results ask `ResolveOids` again on every load, or the rows would keep the names
 from before it. The demo refuses the fetch.
 
+**The sources asked are the person's** (`internal/app/mibsources.go`, `settings/MibSources.svelte`): which of the
+index's sources the finder asks and in what order, kept by the renderer (`stores/mibSources.js`, carried by a backup)
+and given with every search and every fetch, so Go holds none of it. Both lists are absent-means-yes: a source a
+newer index adds is asked, last, and switching one off is written on purpose. A copy the engine read without an
+error still comes before the order. **A newer index is downloaded when asked** (`MibIndexUpdate`, through
+`mibindex.FetchLatest`, which `tools/mibindex take` uses too) into `mib-index/` beside `mibs/`, and refused when it
+is not newer than the one answering. It is checked against the index's key every time it is read, since whatever
+can write the configuration directory can write it, and set aside, with the reason shown, when it fails; a SnmpLens
+update carrying a newer index supersedes it. The settings count the modules from the compressed index as it
+streams (`mibindex.Count`: 43 ms, against 0.42 s and 23 MB for a decode), and where a file of the MIB folder came
+from is found by its checksum (`ListMibOrigins`, `mibindex.WithChecksums`), with no record kept of what was fetched.
+
 ## The port mapper
 
 *Network → Port map* says what is plugged into which port of a switch: the MAC addresses it learnt on each, the IP

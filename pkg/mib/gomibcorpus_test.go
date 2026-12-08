@@ -125,8 +125,12 @@ func TestGomibCorpus(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	moduleNames, err := src.ListModules()
+	if err != nil {
+		t.Fatal(err)
+	}
 	t0 = time.Now()
-	m, err := gomib.Load(context.Background(), gomib.WithSource(src), gomib.WithResolverStrictness(gm.ResolverPermissive))
+	m, err := gomibLoad(context.Background(), src, moduleNames)
 	gomibTime := time.Since(t0)
 	r.f("\ngosmi: %v for %d files (the panicking ones left out). gomib: %v for all, error %v", gosmiTime.Round(time.Millisecond), len(loadable), gomibTime.Round(time.Millisecond), err)
 

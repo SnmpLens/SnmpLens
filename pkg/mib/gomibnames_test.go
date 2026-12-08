@@ -1,14 +1,12 @@
 package mib
 
 import (
-	"context"
 	"fmt"
 	"sort"
 	"strings"
 	"testing"
 
 	"github.com/gosnmp/gomib"
-	gm "github.com/gosnmp/gomib/mib"
 )
 
 // The migration's measure for naming: Translate, ResolveOid and NameOIDs from
@@ -29,10 +27,7 @@ func TestGomibNamesAgainstGosmi(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	m, err := gomib.Load(context.Background(), gomib.WithSource(src), gomib.WithResolverStrictness(gm.ResolverPermissive))
-	if err != nil {
-		t.Fatalf("gomib: %v", err)
-	}
+	m := gomibLoadAll(t, src)
 
 	oids := []string{"", "abc", "1..3", "-1", "0", "1", "2", "1.0.99999.5", "9.9.9", "1.3.6.1.4.1.99999.1",
 		".1.3.6.1.2.1.1.1.0", "1.3.6.1.2.1.2.2.1.2.5.6.7"}

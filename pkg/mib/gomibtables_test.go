@@ -1,7 +1,6 @@
 package mib
 
 import (
-	"context"
 	"encoding/json"
 	"fmt"
 	"os"
@@ -10,7 +9,6 @@ import (
 	"testing"
 
 	"github.com/gosnmp/gomib"
-	gm "github.com/gosnmp/gomib/mib"
 )
 
 // The migration's measure for tables: every table of the reference, described
@@ -24,10 +22,7 @@ func TestGomibTablesAgainstTheReference(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	m, err := gomib.Load(context.Background(), gomib.WithSource(src), gomib.WithResolverStrictness(gm.ResolverPermissive))
-	if err != nil {
-		t.Fatalf("gomib: %v", err)
-	}
+	m := gomibLoadAll(t, src)
 	raw, err := os.ReadFile(referenceFile)
 	if err != nil {
 		t.Fatal(err)

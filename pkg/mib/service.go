@@ -596,6 +596,12 @@ func moduleQuality(moduleName string) []Diagnostic {
 			untyped = append(untyped, n.Name)
 		}
 	}
+	return qualityDiagnostics(untyped, unplaced)
+}
+
+// qualityDiagnostics reports the objects that have no type and the definitions
+// that have no OID, whichever engine found them.
+func qualityDiagnostics(untyped, unplaced []string) []Diagnostic {
 	var out []Diagnostic
 	if len(untyped) > 0 {
 		out = append(out, Diagnostic{

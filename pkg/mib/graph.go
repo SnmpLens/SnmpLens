@@ -49,10 +49,24 @@ type GraphNode struct {
 // node with Present false: leaving it out would draw a tree whose branches stop
 // without saying why, which is the opposite of what this is for.
 //
-// The lock is taken only for the gosmi.IsLoaded calls at the end. Reading the
+// The lock is taken only to ask which modules are loaded, at the end. Reading the
 // files does not need it, and holding it across a four-hundred-file directory
 // scan would stop every OID translation in every other tab for the duration.
 func (s *Service) ModuleGraph() ([]GraphNode, error) {
+	return s.moduleGraph(func(modules []string) map[string]bool {
+		gosmiMu.Lock()
+		defer gosmiMu.Unlock()
+		loaded := make(map[string]bool, len(modules))
+		for _, module := range modules {
+			loaded[module] = gosmi.IsLoaded(module)
+		}
+		return loaded
+	})
+}
+
+// moduleGraph is ModuleGraph with the engine's answer to which of the modules
+// are loaded, asked once for all of them.
+func (s *Service) moduleGraph(loadedOf func(modules []string) map[string]bool) ([]GraphNode, error) {
 	if _, err := os.Stat(s.path); err != nil {
 		return nil, err
 	}
@@ -97,11 +111,14 @@ func (s *Service) ModuleGraph() ([]GraphNode, error) {
 		}
 	}
 
-	gosmiMu.Lock()
-	for module, n := range nodes {
-		n.Loaded = gosmi.IsLoaded(module)
+	modules := make([]string, 0, len(nodes))
+	for module := range nodes {
+		modules = append(modules, module)
 	}
-	gosmiMu.Unlock()
+	loaded := loadedOf(modules)
+	for module, n := range nodes {
+		n.Loaded = loaded[module]
+	}
 
 	out := make([]GraphNode, 0, len(nodes))
 	for _, n := range nodes {

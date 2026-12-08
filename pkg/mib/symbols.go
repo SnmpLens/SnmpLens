@@ -126,10 +126,30 @@ func symbolsLocked() Catalogue {
 		}
 	}
 
-	sort.Strings(cat.Modules)
-	sort.Slice(cat.Symbols, func(i, j int) bool { return cat.Symbols[i].Name < cat.Symbols[j].Name })
+	sortCatalogue(&cat)
 	return cat
 }
+
+// sortCatalogue orders the modules, and the symbols by name then module, so
+// that a name several modules define comes out in the same order every time.
+func sortCatalogue(cat *Catalogue) {
+	sort.Strings(cat.Modules)
+	sort.Slice(cat.Symbols, func(i, j int) bool {
+		a, b := cat.Symbols[i], cat.Symbols[j]
+		if a.Name != b.Name {
+			return a.Name < b.Name
+		}
+		return a.Module < b.Module
+	})
+}
+
+// superseded ranks the SMIs a later one replaced: RFC 1155 obsoleted RFC 1065,
+// and SNMPv2-SMI, unranked, is what replaced both. A name several of them
+// define — enterprises, IpAddress, TimeTicks — is offered from the one that
+// replaced the others, whichever order the catalogue lists them in. The sort
+// above only made that order fixed, and alphabetical order puts RFC1065-SMI
+// first.
+var superseded = map[string]int{"RFC1155-SMI": 1, "RFC1065-SMI": 2}
 
 // firstLine keeps a description short enough for a list row.
 func firstLine(s string) string {
@@ -213,7 +233,7 @@ func (c Catalogue) index() map[string]string {
 		if s.Module == "" || strings.ContainsAny(s.Module, "<>") {
 			continue
 		}
-		if _, exists := origin[s.Name]; !exists {
+		if kept, exists := origin[s.Name]; !exists || superseded[s.Module] < superseded[kept] {
 			origin[s.Name] = s.Module
 		}
 	}

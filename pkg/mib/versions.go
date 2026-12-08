@@ -46,17 +46,27 @@ func inspectCandidate(content string) candidateInfo {
 // revisionOf is the most recent date a module states about itself.
 func revisionOf(p prepared) time.Time {
 	var latest time.Time
-	if p.module == nil || p.module.Body.Identity == nil {
+	if p.module == nil || p.module.Identity == nil {
 		return latest
 	}
-	id := p.module.Body.Identity
-	latest = id.LastUpdated.ToTime()
-	for _, r := range id.Revisions {
-		if t := r.Date.ToTime(); t.After(latest) {
+	for _, d := range p.module.Identity.Dates {
+		if t := smiDate(d); t.After(latest) {
 			latest = t
 		}
 	}
 	return latest
+}
+
+// smiDate reads YYMMDDHHMMZ or YYYYMMDDHHMMZ, and zero for anything else. A
+// two-digit year is read as Go reads one, 69 to 99 in the 1900s and 00 to 68
+// in the 2000s, as gosmi's parser did.
+func smiDate(s string) time.Time {
+	layout := "200601021504Z"
+	if len(s) == 11 {
+		layout = "0601021504Z"
+	}
+	t, _ := time.Parse(layout, s)
+	return t
 }
 
 // Why a version was not the one kept.

@@ -92,7 +92,7 @@ func TestTheRowAccessFixWritesNotAccessible(t *testing.T) {
 	if strings.Count(all.Content, "\n") != strings.Count(tableMib, "\n") {
 		t.Error("the fix moved lines")
 	}
-	if _, err := parseOnce(all.Content); err != nil {
+	if _, err := parseSMI(all.Content); err != nil {
 		t.Errorf("the fixed file does not parse: %v", err)
 	}
 }
@@ -111,7 +111,7 @@ func TestTheUnusedImportFixTakesThemOut(t *testing.T) {
 	if strings.Join(fix.Fixed, ",") != want {
 		t.Fatalf("fixed %v", fix.Fixed)
 	}
-	if _, err := parseOnce(fix.Content); err != nil {
+	if _, err := parseSMI(fix.Content); err != nil {
 		t.Fatalf("the fixed file does not parse: %v\n%s", err, fix.Content)
 	}
 	if got := codes(Analyse(fix.Content, cat), CodeUnusedImport); len(got) != 0 {
@@ -132,7 +132,7 @@ func TestTheUnusedImportFixTakesThemOut(t *testing.T) {
 	if strings.Join(one.Fixed, ",") != "TruthValue" || !strings.Contains(one.Content, "Counter32") {
 		t.Errorf("one name: %v", one.Fixed)
 	}
-	if _, err := parseOnce(one.Content); err != nil {
+	if _, err := parseSMI(one.Content); err != nil {
 		t.Errorf("does not parse: %v", err)
 	}
 }
@@ -145,7 +145,7 @@ func TestNoImportLeftNoClauseLeft(t *testing.T) {
 	if strings.Contains(fix.Content, "IMPORTS") {
 		t.Errorf("the clause is left:\n%s", fix.Content)
 	}
-	if _, err := parseOnce(fix.Content); err != nil {
+	if _, err := parseSMI(fix.Content); err != nil {
 		t.Errorf("does not parse: %v\n%s", err, fix.Content)
 	}
 }

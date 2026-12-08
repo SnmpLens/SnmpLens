@@ -3,8 +3,6 @@ package mib
 import (
 	"sort"
 	"strings"
-
-	"github.com/sleepinggenius2/gosmi/parser"
 )
 
 // The symbol catalogue and the missing-import check.
@@ -275,7 +273,7 @@ func (r repaired) remapImports(missing []MissingImport) []MissingImport {
 // checkImportsParsed works from an already-parsed file and a pre-built name
 // index, so the pipeline pays for one parse and one index rather than three
 // parses and a linear scan per identifier.
-func checkImportsParsed(content string, module *parser.Module, err error, origin map[string]string) []MissingImport {
+func checkImportsParsed(content string, module *smiModule, err error, origin map[string]string) []MissingImport {
 	if err != nil || module == nil {
 		return nil // a file that does not parse has bigger problems
 	}
@@ -283,27 +281,27 @@ func checkImportsParsed(content string, module *parser.Module, err error, origin
 	// What the buffer already has: imported names, plus everything it defines
 	// itself.
 	known := map[string]bool{}
-	for _, imp := range module.Body.Imports {
+	for _, imp := range module.Imports {
 		for _, n := range imp.Names {
-			known[string(n)] = true
+			known[n] = true
 		}
 	}
-	if module.Body.Identity != nil {
-		known[string(module.Body.Identity.Name)] = true
+	if module.Identity != nil {
+		known[module.Identity.Name] = true
 	}
-	for _, n := range module.Body.Nodes {
-		known[string(n.Name)] = true
+	for _, n := range module.Nodes {
+		known[n.Name] = true
 	}
-	for _, t := range module.Body.Types {
-		known[string(t.Name)] = true
+	for _, t := range module.Types {
+		known[t.Name] = true
 	}
-	for _, m := range module.Body.Macros {
-		known[string(m.Name)] = true
+	for _, m := range module.Macros {
+		known[m.Name] = true
 	}
 
-	selfName := string(module.Name)
+	selfName := module.Name
 	var missing []MissingImport
-	for word, pos := range scanIdentifiers(content) {
+	for word, pos := range scanIdentifiers(moduleText(content, module)) {
 		if known[word] || baseTypes[word] || word == selfName {
 			continue
 		}

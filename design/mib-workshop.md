@@ -90,10 +90,11 @@ Measured on a sample of 200 modules:
   than the one embedded is downloaded there, from SnmpLens/mib-index's latest release, checked against the index's
   key and refused when it is not newer than the one held. The choice of sources is the renderer's, carried by a
   backup and given with every question; the index downloaded is a cache beside `mibs/`, which a backup leaves out.
-- [ ] **6. gomib, the editor** (#205's step 8): syntax errors, outline, `Analyse`, `CheckImports` and `FixImports`
-  from gomib's `syntax` package. `tools/editorcheck.mjs` passes; `bench_test.go` measured before and after.
-- [ ] **7. gomib, gosmi removed** (#205's step 9): `third_party/gosmi`, the `replace`, `gosmicontract_test.go` and
-  what only gosmi needed.
+- [x] **6. gomib, the editor** (#205's step 8): syntax errors, outline, `Analyse`, `CheckImports` and `FixImports`
+  from gomib's `syntax` package. `tools/editorcheck.mjs` passes; `bench_test.go` measured before and after. (#234)
+- [ ] **7. gomib, gosmi removed** (#205's step 9): `third_party/gosmi`, the `replace` and what only gosmi needed.
+  Step 6 already takes it out of the build — nothing imports it, so `go mod tidy` drops the requirement — and
+  replaces `gosmicontract_test.go` with `syntaxcontract_test.go`.
 - [ ] **8. A dry run of the release workflow**: everything built and packaged on the three platforms, nothing
   signed or published. `release.yml` runs on a tag only, and a tag publishes.
 - [ ] **9. The release.**

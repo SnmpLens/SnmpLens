@@ -79,7 +79,7 @@ Measured on a sample of 200 modules:
     library lacks — from its own source first, the copy the engine read cleanly before one it did not — from
     raw.githubusercontent.com at the indexed commit, checks each against size and SHA-256, and imports all of it
     or nothing.
-  - [ ] **4b. In the interface.** "Find its MIB" where a walk or a GET shows an OID no loaded MIB names down to an
+  - [x] **4b. In the interface.** (#232) "Find its MIB" where a walk or a GET shows an OID no loaded MIB names down to an
     object, and a dialog taking any OID; after a fetch, the MIBs reloaded and the OID resolved again.
   Measured on the real index: decoded on first use in 0.46 s, 22.5 MB of memory, a lookup in 0.1 ms. Past the
   first few, the modules on an OID's path start at the top of the tree — old collections define `enterprises`,

@@ -3,17 +3,18 @@ package mib
 // One verdict per MIB file, for every place that shows one.
 //
 // Two questions decide it, and they used to be answered on two screens and in
-// the renderer: does gosmi LOAD the file (the MIB settings, from the load
+// the renderer: does the engine LOAD the file (the MIB settings, from the load
 // results), and is what it loads RIGHT (the editor's list, from the analysis).
 // A module that loaded with a definition given twice was "loaded" in one and
 // "error" in the other, and nothing said both were true. The verdict puts them
 // on one scale, worst first, and it is decided here, once:
 //
-//	failed   nothing from the file is in the tree: gosmi refused it, another
-//	         file declaring the same module was loaded instead, or it does not
-//	         parse as it is;
+//	failed   nothing from the file is in the tree: the engine read no module
+//	         from it, another file declaring the same module was loaded
+//	         instead, or — with no load to say otherwise — it does not parse;
 //	error    it loads, and some of its definitions are wrong or missing from
-//	         the tree — a type nothing defines, a name given twice;
+//	         the tree — a type nothing defines, a name given twice, a syntax
+//	         error the engine read past, losing the definition it was in;
 //	warning  everything resolves; something is still worth fixing — a mistake
 //	         SnmpLens tolerates and other tools refuse, a clause RFC 2578
 //	         requires;
@@ -47,7 +48,11 @@ func Judge(load *MibLoadResult, diags []Diagnostic) Verdict {
 	var errors, warnings int
 	var firstError, firstWarning string
 	for _, d := range diags {
-		if d.Code == CodeSyntax {
+		// gomib recovers after a syntax error and loads the rest of the file,
+		// which gosmi never did: a file that loaded is in the tree whatever
+		// the analysis's parser thinks of it. Without a load, nothing says
+		// the engine would read past it.
+		if d.Code == CodeSyntax && load == nil {
 			return Verdict{Level: VerdictFailed, Count: 1, Detail: d.Message}
 		}
 		switch d.Severity {

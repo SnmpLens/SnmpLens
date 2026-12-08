@@ -4,7 +4,7 @@ import "testing"
 
 // An SMIv1 INDEX may name a type rather than an object (RFC 1212 4.1.6): the
 // instance then carries a value of that type with no object to describe it.
-// gosmi refuses the whole module; gomib keeps the type's name in the INDEX
+// gosmi refused the whole module; gomib keeps the type's name in the INDEX
 // entry, and the instance is split by the rules that type has.
 const bareIndexMib = `BARE-INDEX-MIB DEFINITIONS ::= BEGIN
 IMPORTS enterprises FROM RFC1155-SMI

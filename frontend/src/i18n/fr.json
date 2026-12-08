@@ -1295,6 +1295,7 @@
       "indirectly": "{count, plural, other {Par leur intermédiaire (#)}}",
       "depMissing": "absent du dossier des MIB",
       "depNotLoaded": "non chargé",
+      "depBuiltIn": "intégré à SnmpLens",
       "depCycle": "se réimporte lui-même",
       "depRepeated": "déjà affiché plus haut",
       "exported": "{count, plural, one {# fichier exporté} other {# fichiers exportés}} vers {path}",

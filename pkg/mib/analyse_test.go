@@ -5,13 +5,11 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
-
-	"github.com/sleepinggenius2/gosmi"
 )
 
-// The case that motivated the whole pass. Measured beforehand: gosmi loads this
-// with err=nil and IsLoaded=true, then resolves both objects to a nil type and
-// an EMPTY OID, and nothing anywhere says a word.
+// The case that motivated the whole pass. Measured beforehand: gosmi loaded
+// this with err=nil and IsLoaded=true, then resolved both objects to a nil type
+// and an EMPTY OID, and nothing anywhere said a word.
 const silentlyBroken = `BAD-MIB DEFINITIONS ::= BEGIN
 IMPORTS OBJECT-TYPE FROM SNMPv2-SMI;
 alpha OBJECT-TYPE
@@ -52,11 +50,11 @@ func TestAnalyseCatchesTheUnknownType(t *testing.T) {
 		t.Errorf("line = %d, want 4 (the SYNTAX line)", hits[0].Line)
 	}
 	if hits[0].Severity != SevError {
-		t.Errorf("severity = %q; gosmi produces a typeless object, this is not advice", hits[0].Severity)
+		t.Errorf("severity = %q; the object has no type, this is not advice", hits[0].Severity)
 	}
 }
 
-// Two objects on one OID: gosmi accepts it and one of them becomes
+// Two objects on one OID: the engine keeps one node per OID, so one of them is
 // permanently unreachable.
 func TestAnalyseCatchesTheDuplicateOid(t *testing.T) {
 	hits := by(Analyse(silentlyBroken, testCatalogue()), CodeDuplicateOid)
@@ -169,9 +167,6 @@ func TestAnalyseIsQuietOnTheBundledCorpus(t *testing.T) {
 	// twelve of the fourteen files) went unseen for as long as they existed.
 	// A false-positive guard that exempts the checks most likely to produce
 	// one is not a guard.
-	gosmi.Exit()
-	gosmi.Init()
-	gosmi.SetPath("../../mibs")
 	if _, err := NewService("../../mibs").LoadAll(); err != nil {
 		t.Skipf("could not load the corpus: %v", err)
 	}

@@ -3,7 +3,7 @@
   import { _ } from 'svelte-i18n';
   import Icon from '../Icon.svelte';
   import Dialog from './Dialog.svelte';
-  import { treeFrom, flattenTree, MISSING, NOT_LOADED } from '../utils/mibGraph';
+  import { treeFrom, flattenTree, MISSING, NOT_LOADED, BUILT_IN } from '../utils/mibGraph';
 
   // What a module imports, as the tree the MIB settings draw (utils/mibGraph.js),
   // or what imports it: directly, then through those. The second is the one
@@ -56,7 +56,8 @@
             <button class="module" disabled={!item.file} on:click={() => dispatch('open', item.file)}
               title={item.file || ''}>{item.module}</button>
             {#if item.status === MISSING}<span class="state missing">{$_('mibEditor.fileActions.depMissing')}</span>
-            {:else if item.status === NOT_LOADED}<span class="state">{$_('mibEditor.fileActions.depNotLoaded')}</span>{/if}
+            {:else if item.status === NOT_LOADED}<span class="state">{$_('mibEditor.fileActions.depNotLoaded')}</span>
+            {:else if item.status === BUILT_IN}<span class="state">{$_('mibEditor.fileActions.depBuiltIn')}</span>{/if}
             {#if item.cycle}<span class="state missing">{$_('mibEditor.fileActions.depCycle')}</span>{/if}
             {#if item.repeated}<span class="state">{$_('mibEditor.fileActions.depRepeated')}</span>{/if}
           </li>

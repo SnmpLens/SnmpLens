@@ -7,7 +7,7 @@
 // imports redraws its whole subtree once per importer.
 import {
   rootsOf, treeFrom, flattenTree, graphSummary, statusOf,
-  MISSING, NOT_LOADED, LOADED,
+  MISSING, NOT_LOADED, LOADED, BUILT_IN,
 } from '../src/utils/mibGraph.js';
 
 let failures = 0;
@@ -119,6 +119,10 @@ const CORPUS = link([
   check('present and loaded is loaded',
     statusOf({ present: true, loaded: true }) === LOADED);
   check('an absent node is missing rather than a crash', statusOf(undefined) === MISSING);
+  // RFC1155-SMI, RFC-1212, RFC-1215: loaded with every load from no file, and
+  // nothing to download.
+  check('a module the engine carries is built in, not missing',
+    statusOf({ present: false, loaded: true, builtIn: true }) === BUILT_IN);
 
   const withHole = link([
     node('ACME-POE-MIB', ['ACME-SMI']),
@@ -135,8 +139,9 @@ const CORPUS = link([
     node('A-MIB', ['B-MIB', 'C-MIB']),
     node('B-MIB', [], { loaded: false }),
     { module: 'C-MIB', present: false, imports: [], importedBy: [] },
+    { module: 'RFC1155-SMI', present: false, loaded: true, builtIn: true, imports: [], importedBy: ['A-MIB'] },
   ]));
-  check('the summary counts what is missing', s.missing === 1, JSON.stringify(s));
+  check('the summary counts what is missing, and not what is built in', s.missing === 1, JSON.stringify(s));
   check('and what is present but switched off', s.notLoaded === 1, JSON.stringify(s));
   check('and how many trees there are', s.roots === 1, JSON.stringify(s));
   check('an empty graph summarises to zeroes',

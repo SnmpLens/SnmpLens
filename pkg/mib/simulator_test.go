@@ -43,8 +43,9 @@ var simulatedTables = []string{
 // sub-identifiers, an InetAddress with its length first, tcpConnTable's four
 // parts. The rules come from the MIB, so a model that wrote an index its own
 // way fails here rather than on screen, as a table of garbled rows. And every
-// row decodes the same from gomib as from gosmi, part for part: what the MIB
-// engine says of an index decides how it is split.
+// row decodes the same through the library as from the files gomib reads as
+// they are, part for part: what the MIB says of an index decides how it is
+// split.
 func TestSimulatedTablesDecode(t *testing.T) {
 	s := loadedService(t)
 	fromGomib := gomibTables{bundledGomibMib(t)}
@@ -86,7 +87,7 @@ func TestSimulatedTablesDecode(t *testing.T) {
 				}
 				for i, other := range fromGomib.DecodeIndexes(table, instances) {
 					if !reflect.DeepEqual(other, decoded[i]) {
-						t.Errorf("%s, row %s: gomib %+v, gosmi %+v", table, other.Raw, other, decoded[i])
+						t.Errorf("%s, row %s: gomib %+v, service %+v", table, other.Raw, other, decoded[i])
 					}
 				}
 				rows += len(instances)

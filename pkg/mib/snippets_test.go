@@ -5,8 +5,6 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
-
-	"github.com/sleepinggenius2/gosmi"
 )
 
 // Every snippet the editor offers must produce a MIB that LOADS.
@@ -75,9 +73,6 @@ func TestEverySnippetProducesSomethingThatLoads(t *testing.T) {
 				t.Fatal(err)
 			}
 
-			gosmi.Exit()
-			gosmi.Init()
-			gosmi.SetPath(dir)
 			s := NewService(dir)
 
 			resp := s.LoadWithDiagnostics([]string{"SNMPv2-SMI", "SNMPv2-TC", name})
@@ -122,9 +117,6 @@ func TestTableSnippetProducesAReadableTable(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	gosmi.Exit()
-	gosmi.Init()
-	gosmi.SetPath(dir)
 	s := NewService(dir)
 	s.LoadWithDiagnostics([]string{"SNMPv2-SMI", "SNMPv2-TC", "TBL-MIB"})
 

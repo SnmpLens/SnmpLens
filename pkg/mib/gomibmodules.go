@@ -1,8 +1,7 @@
 package mib
 
-// What else reads the loaded tree, from a gomib load: the fifth step of the
-// migration. Each function answers as the Service method it is named after
-// answers from gosmi, and gomibmodules_test.go compares the two live.
+// What else reads the loaded tree, from a gomib load: each function is the
+// answer of the Service method it is named after.
 
 import (
 	"strconv"
@@ -56,7 +55,8 @@ func gomibLoadedOf(m *gm.Mib) func(modules []string) map[string]bool {
 	return func(modules []string) map[string]bool {
 		loaded := make(map[string]bool, len(modules))
 		for _, module := range modules {
-			loaded[module] = m.Module(module) != nil
+			mod := m.Module(module)
+			loaded[module] = mod != nil && !isSuccessorModule(mod.SourcePath())
 		}
 		return loaded
 	}
@@ -92,12 +92,10 @@ func isASN1Root(n *gm.Node) bool {
 // offered them.
 var asn1Types = map[string]bool{"INTEGER": true, "OCTET STRING": true, "OBJECT IDENTIFIER": true, "BITS": true}
 
-// gomibSymbols is the symbol catalogue of a gomib load, as symbolsLocked
-// builds it from gosmi's: every module, every node a module defines, every
-// type.
-//
-// A *gm.Mib does not change once loaded, so the catalogue of one never goes
-// stale and needs no invalidation — only building again for a new load.
+// gomibSymbols is the symbol catalogue of a gomib load: every module, every
+// node a module defines, every type. Not the module SnmpLens forwards
+// RFC1213-MIB's names through (implicit.go), which defines nothing and is not a
+// module anyone can import from beyond those names.
 func gomibSymbols(m *gm.Mib) Catalogue {
 	cat := Catalogue{Modules: []string{wellKnownModule}, Symbols: []Symbol{}}
 	for _, r := range asn1Roots {
@@ -108,7 +106,7 @@ func gomibSymbols(m *gm.Mib) Catalogue {
 	seen := map[string]bool{}
 	for _, mod := range m.Modules() {
 		name := mod.Name()
-		if name == "" {
+		if name == "" || isSuccessorModule(mod.SourcePath()) {
 			continue
 		}
 		cat.Modules = append(cat.Modules, name)

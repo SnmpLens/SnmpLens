@@ -109,8 +109,8 @@ the job went from 221 s to 122 s, most of it in tests that write files (internal
 to 21).
 
 In CI, `pkg/mib`'s tests run as two `go test` processes beside the other packages (`-run '^Test[A-H]'` and `-skip`
-with the same pattern, complementary by construction), because it is the longest package everywhere and gosmi's
-global state keeps its tests serial inside one process. Measured against a baseline on the same commit: the test
+with the same pattern, complementary by construction), because it was the longest package everywhere and the
+loaded MIBs are the package's, which keeps its tests serial inside one process. Measured against a baseline on the same commit: the test
 step went from 90 s to 45-69 s on Linux and 106-139 s to 46-81 s on macOS, Windows within noise. If the split
 drifts out of balance, `go test -v ./pkg/mib/` gives the per-test times to move the letter by.
 
@@ -305,7 +305,7 @@ the window for a moment, and `StartTrapListener` returns before the bind, so `Tr
 
 ## Backend layout (`pkg/`)
 
-- `pkg/mib/service.go` — MIB loading/parsing and tree construction via **gosmi**. `LoadAll`/`LoadSpecific`/`LoadWithDiagnostics` (the diagnostics variant returns per-file load errors for the drag-&-drop import UI). Also OID translation/resolution (`Translate`, `ResolveOid(s)`).
+- `pkg/mib/service.go` — MIB loading and tree construction via **gomib** (`loader.go`, `world.go`; see **Why a MIB did not load**). `LoadAll`/`LoadSpecific`/`LoadWithDiagnostics` (the diagnostics variant returns per-file load errors for the drag-&-drop import UI). Also OID translation/resolution (`Translate`, `ResolveOid(s)`).
 - `pkg/snmp/` — SNMP over **gosnmp**: `client.go` (connection config, v3 security-protocol mapping, concurrent fan-out via `concurrentExecute`, debug
   ring-buffer logger — scrubbed at the WRITER, because gosnmp's `SnmpPacket.SafeString` is not safe: it prints
   `Community:%s` on every SENDING PACKET and `Parsed community %s` on every receive, and the buffer is what the
@@ -317,7 +317,7 @@ the window for a moment, and `StartTrapListener` returns before the bind, so `Tr
 - `pkg/monitor/` — the poll clock and the alerting engine. `scheduler.go` owns one goroutine per monitoring session (this is what makes background mode real — the clock used to be a `setInterval` in the renderer, so closing the window silently stopped every session and every alert with it); `breach.go` turns samples into threshold/reachability episodes; `counters.go` corrects counter wraps and derives rates from the time that actually elapsed.
 - `pkg/preset/` — the dashboard preset format: `preset.go` (the frozen widget vocabulary, `Validate`,
   `Estimate`, `PollOIDs`), `load.go` (reading a file off disk, listing a directory, matching a device). Pure: it
-  touches no network, no database and no gosmi. See **Dashboard presets**.
+  touches no network, no database and no MIB engine. See **Dashboard presets**.
 - `internal/engine/router.go` — the event router: routing runs on its own goroutine in bounded batches, with a durable watermark so a crash replays rather than loses. See **The trap path**.
 - `pkg/events/`, `pkg/notify/`, `pkg/secrets/`, `pkg/service/`, `pkg/tray/`, `pkg/autostart/` — the event journal vocabulary, notification routing (syslog over UDP/TCP/**TLS per RFC5425**, webhook, email, with a durable outbox), OS-protected credential storage, the pre-GUI preference file, the fail-soft system-tray icon, and the per-user login entry (HKCU Run key / LaunchAgent / XDG autostart — never machine-wide, so it never needs elevation).
 - `pkg/updater/`, `pkg/imagegate/` — in-app updates from GitHub Releases, checked against the signed manifest (see **Releases**), and the decode that decides whether a file is an image (see **The map**).
@@ -342,13 +342,14 @@ Multi-target operations run concurrently with goroutines; one `BulkResult` per t
 
 ## MIB lifecycle
 
-Standard SNMPv2 MIBs are embedded via `//go:embed mibs` in `main.go`. On **every start**, `app.startup` copies whichever of them is missing to the per-user config dir, which is what heals a partial directory, points gosmi's search path there, and loads core modules (`SNMPv2-SMI`, `SNMPv2-TC`). Users add their own MIBs into that same persistent directory (via the import UI / drag-&-drop), so it is the single source of truth at runtime — not the embedded `mibs/`.
+Standard SNMPv2 MIBs are embedded via `//go:embed mibs` in `main.go`. On **every start**, `app.startup` copies whichever of them is missing to the per-user config dir, which is what heals a partial directory, points the core load there (`mib.InitPath`), and loads core modules (`SNMPv2-SMI`, `SNMPv2-TC`). Users add their own MIBs into that same persistent directory (via the import UI / drag-&-drop), so it is the single source of truth at runtime — not the embedded `mibs/`.
 
 **Folders added in the MIB settings load from where they are** (`pkg/mib/library.go`). Their files were listed with
 a switch each and loaded nothing: the renderer sent their NAMES, and every name was looked up in the MIB folder. Go
-now holds the added folders (`SetMibDirectories`, given by `mibStore` before every load) and gosmi is shown one
-set of files through `mibFS`: the MIB folder first, then each added folder; a name an earlier folder holds is
-shadowed (`Shadowed`). What an added folder holds passes the import gate (`ClassifyImport`) before gosmi sees it,
+now holds the added folders (`SetMibDirectories`, given by `mibStore` before every load) and the MIB engine is
+shown one set of files through the library's `Source` (`loader.go`): the MIB folder first, then each added folder;
+a name an earlier folder holds is shadowed (`Shadowed`). What an added folder holds passes the import gate
+(`ClassifyImport`) before the engine sees it,
 because a load error quotes the file and that folder is not curated: a PDF or a key there is never parsed. The
 editor still writes the MIB folder only (`resolveMibPath`): a file of an added folder opens as one from outside
 (`MibEditorRead` falls back to it by the name the load knows it under, `Service.FilePath`, never a path), and saving
@@ -630,33 +631,41 @@ just as well if gosnmp tried only the first entry.
 
 ## Why a MIB did not load
 
-`gosmi.LoadModule` returns `Could not load module at X` for a missing file, a PDF, a syntax error on line 412 and
-an unsatisfiable IMPORTS clause alike — and it throws away the one thing that would tell them apart:
-`smi.LoadModule` receives `internal.GetModule`'s real error (`Parse module: …X-MIB:2:1: unexpected "("`), prints
-it with `fmt.Println`, and returns an empty string. `pkg/mib/diagnose.go` captures stdout to recover it
-(`captureStdout`, reader on its own goroutine because a pipe holds ~64 KB and the output matters most when there
-is a lot of it), and `shortenPaths` drops the directory so the position survives.
+gomib reports what it finds as located diagnostics — a code, a severity, the module, the line and column — and
+loads what it can: its parser recovers after a syntax error and goes on at the next definition, and a module whose
+imports cannot be satisfied loads with what does resolve. gosmi did neither. `LoadModule` returned `Could not load
+module at X` for a missing file, a PDF, a syntax error on line 412 and an unsatisfiable IMPORTS clause alike, and
+printed the real error with `fmt.Println` on its way; SnmpLens captured stdout to recover it, and that is gone.
 
-`Diagnose` reports a STAGE — read / content / parse / imports / build / semantic / loaded — plus located
+`LoadWithDiagnostics` says what became of each FILE (`loadFiles` in `pkg/mib/loader.go`), mapping gomib's
+diagnostics from module to file. A file loaded when the world holds its module from that path and, if the file did
+not parse, something of it (`world.holds`: a file that does not parse at all still comes out of gomib as a module
+defining nothing). A file that loaded past a syntax error is a success with a warning per line (`syntaxWarnings`):
+the definition the error was in is not in the tree, and its verdict is error rather than failed.
+
+`Diagnose` reports a STAGE — read / content / parse / imports / build / semantic / loaded / duplicate — plus located
 diagnostics, an excerpt with a caret, the imported modules that cannot be satisfied and the symbols each was
 needed for, and a chain followed to its root when a dependency fails too. It recognises the files people actually
-download by mistake (HTML page, PDF, zip, UTF-16) because all four reach gosmi as the same sentence.
+download by mistake (HTML page, PDF, zip, UTF-16) before the engine sees them. A loop of OIDs between two modules
+is the headline when there is one (`oid-recursive`): gosmi recursed through such a pair until the stack ended,
+holding its lock, so SnmpLens refused any file in an import cycle before loading it; gomib loads it and says where
+the loop is.
 
-A module can load AND be broken: gosmi resolves imports lazily and returns nil rather than failing, so a MIB
-importing a module you do not have reports success and resolves to nothing. That is why `Diagnose` is offered on
-successes too, and why the missing import stays the headline rather than the unresolved references it causes.
+A module can load AND be broken: an import nobody satisfies leaves the names it brings unresolved and the module
+loaded. That is why `Diagnose` is offered on successes too, and why the missing import stays the headline rather
+than the unresolved references it causes.
 
-`Diagnose` READS. It never calls `gosmi.LoadModule`, and neither does anything it calls: an explanation that
-loads modules as a side effect re-enables MIBs the user switched off — they stay in the global node index while
-absent from the tree, so `Translate`, `ResolveOid`, `Table` and `Symbols` all start answering from a module
-nobody asked for. gosmi's discarded message is captured around the load in `LoadWithDiagnostics`, which is the
-only moment it exists.
+`Diagnose` changes nothing anyone else reads. A file the loaded MIBs hold is explained from them; one they do not
+— switched off, or never loaded — is explained by a load of its own into a world nothing else sees, which says
+whether it loads and is switched off or another file declaring its module is loaded instead. An explanation that
+loaded modules as a side effect, as it did under gosmi, re-enabled MIBs the user had switched off, app-wide.
 
-An import that is present but not loaded is reported as `notloaded`, not `failed`: it is usually disabled, not
-broken. Only a dependency whose own diagnosis stops at read/content/parse is `failed`, with its cause.
+A load reads every import from the whole library, switched off or not, as gosmi did: a module imported by one that
+is on is resolved by name and stays out of the tree. So a dependency is `absent` (no file declares it) or `failed`
+(a file declares it and the engine read no module from it), with its cause; `notloaded` no longer arises.
 
-`LoadWithDiagnostics` runs it automatically on failures, and on a module that loaded with objects it could not
-resolve — it re-reads and re-parses, which is worth doing once something is wrong and not for two hundred working
+`LoadWithDiagnostics` runs it automatically on failures, and on a module that loaded with something worth
+explaining — it reads the file again, which is worth doing once something is wrong and not for two hundred working
 vendor MIBs.
 
 ### Vendor MIBs as they are
@@ -664,18 +673,22 @@ vendor MIBs.
 Everything below is a mistake vendor MIBs make, or a shape their archives have, that SnmpLens used to fail on;
 every case has a reproduction in `pkg/mib/vendorfiles_test.go` and `internal/app/mibimport_test.go`.
 
-**gosmi is given the directory through `mibFS`** (`pkg/mib/mibfs.go`, mounted by `mountLocked` on every load, the
-other directories gosmi searches kept ahead of it). gosmi finds an imported module by FILE NAME — `FOO-MIB`,
-`FOO-MIB.mib`, `.my`, `.mi2`, `.txt` and nothing else — so a file named after a product was invisible to every
-module importing it, and whether the import resolved depended on whether the file sorted before its importer.
-`mibFS` lists, ahead of the files, an entry under each module's DECLARED name for every file gosmi would not find
-by its own rule. When several files declare one module, one is the module (`Preferred`, among the files being
-loaded: switching one off is how the choice is overridden), its entry comes first, and `LoadWithDiagnostics`
-reports the others as stage `duplicate`, naming the one loaded and why. They used to both load, the second
-replacing the first in silence. gosmi then names the directory `[dir]`, which `shortenPaths` strips too.
+**gomib is given the library through a `Source` of SnmpLens's own** (`librarySource`, `pkg/mib/loader.go`). gomib
+finds a module by the name it DECLARES, whatever its file is called; gosmi looked by FILE NAME (`FOO-MIB`, `.mib`,
+`.my`, `.mi2`, `.txt`), so a file named after a product was invisible to every module importing it until SnmpLens
+listed an alias for it. What stays SnmpLens's is everything about the files: which of several files declaring one
+module IS the module (`Preferred`, among the files being loaded: switching one off is how the choice is overridden,
+and `LoadWithDiagnostics` reports the others as stage `duplicate`, naming the one loaded and why — gomib alone keeps
+the first it meets, without a word, as gosmi let the second replace the first); the text, decoded (`DecodeSource`)
+and read leniently (`repairSource`), the repairs reported where they were made; and what is shown at all, the MIB
+folder first, then each added folder. A file that cannot be read is `fs.ErrNotExist` to gomib, which ends the whole
+load on any other error from a source. Every load goes through `gomibLoad`, which recovers a panic as a failed
+load.
 
-**gosmi is built from `third_party/gosmi`** (a `replace` in `go.mod`): v0.4.4, whose upstream has had no commit
-since 2022, with the fixes `third_party/README.md` lists and nothing else. Three so far, each found on real MIBs:
+**gosmi is still in the tree, for its parser** (`third_party/gosmi`, a `replace` in `go.mod`, v0.4.4, whose upstream
+has had no commit since 2022): the editor's syntax check, outline and analysis parse with it until they move to
+gomib's `syntax` package. Nothing loads through it. The fixes `third_party/README.md` lists were all to its loader,
+each found on real MIBs, and gomib reads all three cases right; their tests now hold gomib to them:
 - an OID spelt arc by arc (`{ iso std(0) 62439 100 }`, or through `org(3) dod(6)`) carried on from a node gosmi had
   just dropped whenever one was already at that arc, so two modules under one prefix lost the second one's objects,
   loaded "successfully" (issue #200; `TestALongOidCrossingANodeInTheTreeStaysInIt`);
@@ -685,10 +698,9 @@ since 2022, with the fixes `third_party/README.md` lists and nothing else. Three
   the reading of every type after it, the tables' SEQUENCEs included, so their columns were scalars
   (`TestTypesAfterOneGosmiCannotPlaceAreStillRead`).
 
-A fix there is listed in that file and has a test that fails against the original. gomib
-(`github.com/gosnmp/gomib`) is the candidate replacement being studied, and on a corpus of 196 vendor MIBs it reads
-correctly what these fixes do not reach either: OIDs that depend on the order modules load in, a file with one
-syntax error, which gosmi refuses whole.
+**gomib is pinned and watched** (PR #205): a pseudo-version in `go.mod`, moved only by a pull request that passes CI,
+and `gomib-canary.yml`, which loads netdisco-mibs weekly with the version required and with gomib's latest commit
+and fails on a panic or on fewer modules loaded.
 
 **What the engine tells the rest of SnmpLens is pinned** in `pkg/mib/testdata/reference.jsonl`
 (`TestTheMibEngineMatchesItsReference`): every node of the bundled MIBs, `constructs_test.go`'s module of what they
@@ -702,7 +714,7 @@ Notification — and the access — SET when it reads as writable. Its truth is 
 engine reporting a read-create column as "read-create", which has no "write" in it, fails there instead of quietly
 turning SET off; every kind a component compares `mibType` against must be one the engine emits.
 
-**What gosmi reads is the lenient reading** (`pkg/mib/repair.go`), and so is what the editor and `Diagnose`
+**What gomib reads is the lenient reading** (`pkg/mib/repair.go`), and so is what the editor and `Diagnose`
 parse (`prepare`), so the three never disagree about a file. Three repairs, each reported as a warning where it
 was made and never written to the file unless the editor's "fix" is pressed (`Repair`): an IMPORTS module named by
 a spelling that is not its name (`FROM RFC-1213` — it loaded, and every DisplayString from it had no type); `\"`
@@ -710,25 +722,35 @@ inside a string, which SMI has no escape for, so it ended the DESCRIPTION; a LAS
 length (`"20190415Z"`, the day without the time). The last two are applied only to a file that does not parse without them: `\"` is legal at
 the end of a string that ends with a backslash, and a valid file is never touched.
 
-**A file that is not UTF-8 is read as Windows-1252** (`DecodeSource`). gosmi accepts any byte inside a string, so
-such a vendor MIB LOADS; it was the editor that refused it and the import gate that turned it away when the first
-accented letter came within 4 KiB. `describeNonMib` now refuses control characters, not encodings.
+**A file that is not UTF-8 is read as Windows-1252** (`DecodeSource`), by the loader before gomib sees it as by the
+editor. gosmi accepted any byte inside a string, so such a vendor MIB loaded; it was the editor that refused it and
+the import gate that turned it away when the first accented letter came within 4 KiB. `describeNonMib` now refuses
+control characters, not encodings.
 
-**gosmi resolves some SMIv1 imports without the module they name** — the 33 names it rewrites from RFC1213-MIB to
-its successors, RFC1155-SMI's base names, the OBJECT-TYPE and TRAP-TYPE macros — and `implicit.go` holds the same
-list, because the editor reported those modules as "not loaded; add its MIB file" for a file the loader resolved
-completely. Only the names gosmi rewrites: `ifInOctets FROM RFC1213-MIB` still needs RFC1213-MIB. One of them
-is rewritten to a module that does not define it — `ipRouteDest` goes to IP-MIB, which has no route table — so it
-resolves to nothing whatever is loaded, and the editor says so (`import-lost`) instead of asking for a file.
+**Some SMIv1 imports resolve without the module they name** (`implicit.go`). gomib carries the SMIv1 modules itself
+— RFC1155-SMI, RFC1065-SMI, RFC-1212, RFC-1215 — and loads them with every load, from no file; the dependency graph
+says "built in" for them (`GraphNode.BuiltIn`), where gosmi's showed them missing while resolving their imports
+anyway. RFC1213-MIB it does not carry, and SnmpLens does not ship it: a vendor MIB importing `DisplayString` or
+`ifIndex FROM RFC1213-MIB` has always had SNMPv2-TC's and IF-MIB's, because gosmi rewrote the import. So when no
+file declares RFC1213-MIB, the library serves a module of SnmpLens's own under that name (`successorModule`, path
+`snmplens:RFC1213-MIB`) that defines nothing and IMPORTS each of those names from its successor, and gomib resolves
+an import of it through that import. Only those names: `ifInOctets FROM RFC1213-MIB` still needs the real module,
+and a file declaring it replaces the forwarding. One name gosmi rewrote to a module that does not define it —
+`ipRouteDest` went to IP-MIB, which has no route table — resolves to nothing short of RFC1213-MIB itself, and the
+editor says so (`import-lost`) instead of asking for a file. The forwarding module is in no catalogue and no graph.
 
-**What this package copies from gosmi is asserted against gosmi** (`gosmicontract_test.go`): the file names it finds
-a module by, every rewritten import resolving without its module (and `ipRouteDest` not resolving at all), the
-lexer reporting a character it cannot read ahead of an earlier grammar error, the dates its grammar accepts, the
-load error it prints and discards. Each workaround here mirrors a rule of gosmi's, and an upgrade that changes the
-rule changes nothing in a diff; the test fails instead, which is the moment to re-read gosmi and move the copy.
+**What this package assumes of an engine is asserted against it.** `gomibcontract_test.go` holds the forwarding to
+gomib: every forwarded name resolves through it; `ipRouteDest`, and names forwarded nowhere, do not; the nodes do not
+resolve without it (`mib-2` and `transmission` do, as roots gomib knows globally — the day the rest do too, it can
+go); a real RFC1213-MIB replaces it; and gomib loads its base modules with no file at all, which `newWorld` relies
+on. `gosmicontract_test.go` holds what the editor still copies from gosmi's parser: the lexer reporting a character
+it cannot read ahead of an earlier grammar error, and the dates its grammar accepts. An upgrade that changes a rule
+changes nothing in a diff; the test fails instead, which is the moment to re-read the engine and move the copy.
 
-**A load reports what resolved to nothing** (`moduleQuality`): objects with no type, definitions with no OID. A
-module half of whose objects had no type was green. `MibLoadResult.Warnings` carries those and the repairs;
+**A load reports what resolved to nothing** (`gomibModuleQuality`): objects with no type, and definitions whose parent
+nothing defines, which gomib leaves out of the tree and names in an `oid-orphan` diagnostic — gosmi kept them with an
+empty OID where nothing looked, so the load was green and the object gone. A module half of whose objects had no
+type was green. `MibLoadResult.Warnings` carries those and the repairs;
 `TestEveryBundledMibLoadsWithoutWarnings` keeps the bundled set clean, or nobody would read them.
 
 **A syntax error is reported where it is** (`pkg/mib/syntax.go`). participle lexes the whole file before the
@@ -743,10 +765,8 @@ re-enabled every MIB the user had switched off; the policy lives in `App.LoadMib
 enumerates explicitly. This only surfaced when the `.mib`/`.txt` filter was removed — the bundled MIBs are
 extension-less, so the fallback quietly loaded nothing.
 
-In tests, reset gosmi with `Exit()` **then** `Init()` and use `SetPath` rather than `AppendPath`: `Init` alone
-finds the existing handle and returns with every previously loaded module still in it, and `AppendPath`
-accumulates directories — a deleted one then aborts every lookup, because `GetModuleFile` returns the ReadDir
-error instead of trying the next path.
+In tests, a load replaces the world whole, so nothing needs resetting between two; the world is the package's,
+so tests that load run serially.
 
 ## Conceptual tables
 
@@ -758,9 +778,11 @@ instance was kept as the raw sub-OID, so `tcpConnTable` — INDEX of four object
 `10.0.0.5.161.192.168.1.9.50000` per row, a name-keyed table showed decimal bytes, and every table sorted 10
 before 9.
 
-`EncodeIndex` is the same rules read backwards, and deliberately NOT gosmi's `Type.IndexValue`: that one always
-writes a length prefix for an OCTET STRING unless IMPLIED, and a fixed-SIZE index carries no length at all — an
-`IpAddress` index encoded its way is five sub-identifiers and addresses a row that does not exist. A round-trip
+`EncodeIndex` is the same rules read backwards, and deliberately not an engine's own: gosmi's `Type.IndexValue`
+always wrote a length prefix for an OCTET STRING unless IMPLIED, and a fixed-SIZE index carries no length at all — an
+`IpAddress` index encoded its way was five sub-identifiers and addressed a row that does not exist — and gomib's
+`DecodeSuffix` converts a length read off the wire to `int` unchecked and stops in silence. The engine says what each
+index object is (`indexObject`); the rules are SnmpLens's. A round-trip
 test over ifTable, ipAddrTable, ipNetToMediaTable and tcpConnTable holds the two halves together.
 
 Row creation writes every column **and** RowStatus in ONE `SnmpSetMultiple`: RFC 3416 makes a SET atomic across
@@ -768,19 +790,19 @@ its varbinds, so one-at-a-time asks the agent to accept a row that is incomplete
 one behind when it refuses. Index columns are never written — their value is carried by the instance. A table is
 editable only if it has a `RowStatus` column, because RFC 2579 gives no other way to create or destroy a row.
 
-`gosmi.GetNodeByOID` returns the closest known ANCESTOR with `err == nil` rather than failing, so an unknown OID
-resolves to `iso`. `pkg/mib` checks `Kind` rather than trusting the lookup.
+An OID lookup answers with the closest node it knows (gomib's `LongestPrefixByOID`, as gosmi's `GetNodeByOID` did),
+so an unknown OID resolves to an ancestor. `pkg/mib` checks the kind rather than trusting the lookup.
 
 ## MIB editor
 
 The MIB editor tab (`MibEditorPanel.svelte`, `pkg/mib/editor.go`, `internal/app/mibeditor.go`) edits the MIBs in the
 persistent directory, or opens one from anywhere and saves it in. Validation is two-tier because the two tiers
-see different things: `parser.Parse` (gosmi's own sub-package) gives **line:column** syntax errors and is pure, so
-it runs while you type; `gosmi.LoadModule` sees semantic errors but reports them as `Could not load module at X`
-with no position at all — it discards the parser's positioned error with a `fmt.Println` in `smi/module.go`.
+see different things: `parser.Parse` (gosmi's own sub-package, until the editor moves to gomib's `syntax` package)
+gives **line:column** syntax errors and is pure, so it runs while you type; the load sees what resolves, and says it
+located (see **Why a MIB did not load**).
 
-Editing is safe to attempt: a failed load leaves the previously loaded tree untouched (`IsLoaded` stays false),
-verified rather than assumed. What is NOT safe is succeeding at saving a broken standard MIB, since nearly every
+Editing is safe to attempt: a load builds a new world beside the one in use and replaces it whole, so a file that
+fails takes nothing else with it. What is NOT safe is succeeding at saving a broken standard MIB, since nearly every
 other MIB imports from `SNMPv2-SMI`/`SNMPv2-TC` — hence the bundled marker, the automatic backup, `MibEditorRestoreBundled`,
 and the post-reload health probe.
 
@@ -805,19 +827,20 @@ user's edits with it. The buffer is also mirrored to a draft file under `mib-dra
 the same reason backups are) so it survives closing the window.
 
 `pkg/mib/analyse.go` is the semantic pass, and it exists because of a measurement: a MIB declaring
-`SYNTAX Integerr32` **and** assigning the same OID twice loads with `err=nil` and `IsLoaded=true`, then resolves
-both objects to a nil type and an **empty OID**, with nothing anywhere saying a word. gosmi looks the type up,
-gets nothing, breaks, and adds the object regardless. So `Analyse` checks what neither `parser.Parse` (syntax
-only) nor `LoadModule` (a boolean that is not even true) will: unknown types, duplicate OIDs, unresolved parents,
+`SYNTAX Integerr32` **and** assigning the same OID twice loaded under gosmi with `err=nil` and `IsLoaded=true`, then
+resolved both objects to a nil type and an **empty OID**, with nothing anywhere saying a word: gosmi looked the type
+up, got nothing, broke, and added the object regardless. So `Analyse` checks what `parser.Parse` (syntax only) does
+not, while typing and before any load: unknown types, duplicate OIDs, unresolved parents,
 missing modules in `FROM`, undefined `INDEX`, readable conceptual rows. The bar is zero errors on the 14 bundled
 MIBs, and that is a test.
 
 Row creation sends the **wire type** `pkg/mib` works out from the column's BASE type, not the SMI or textual-
 convention name: the name went into a substring matcher that mapped Gauge32, TimeTicks and Counter32 onto
-INTEGER, and a SET being atomic, one wrong tag refuses the whole row. `gosmi.Table.Implied` does NOT follow
-AUGMENTS although `GetIndex` does, so `effectiveImplied` reads it from the row the INDEX actually came from —
-otherwise an augmenting row's IMPLIED last index is encoded with a length prefix and addresses a row that does
-not exist. An OCTET STRING index accepts the colon-separated hex `renderOctets` displays, or a MAC-keyed table
+INTEGER, and a SET being atomic, one wrong tag refuses the whole row; gosmi's base types sent a ranged INTEGER as
+Gauge32 or Counter64 and a TimeStamp as Gauge32, which gomib's do not. IMPLIED is read from the row the INDEX
+actually came from when a row AUGMENTS another (gomib's `EffectiveIndexes`; gosmi's `Table.Implied` did not follow
+AUGMENTS) — otherwise an augmenting row's IMPLIED last index is encoded with a length prefix and addresses a row
+that does not exist. An OCTET STRING index accepts the colon-separated hex `renderOctets` displays, or a MAC-keyed table
 could be read and never written.
 
 `AnalyseAll` is the entry point the bridge uses, and it exists for one reason: `parser.Parse` costs about 40 ms
@@ -848,8 +871,8 @@ last load did with the file and what the analysis finds in it. The editor's file
 import report all read it from `MibFileStatuses` (`internal/app/mibstatus.go`, through `stores/mibStatusStore.js`).
 It used to be joined in the renderer from two answers, by each screen for itself, and the editor's list marked a
 file in error while the settings counted it loaded — both true, about different things, with nothing saying so.
-The load speaks for the file as it is ON DISK: while the buffer is that text, a module gosmi refused is failed
-whatever the analysis thinks; once it differs, the analysis alone judges it, except a refusal because another file
+The load speaks for the file as it is ON DISK: while the buffer is that text, a module the engine read nothing of
+is failed whatever the analysis thinks, and one it loaded past a syntax error is in error rather than failed; once it differs, the analysis alone judges it, except a refusal because another file
 holds the module (`judgeBuffer`). A file opens with its complete analysis — diagnostics, outline and verdict — from
 `MibEditorRead`; it used to open with the syntax check alone, so its mark turned from warning to error when the full
 analysis answered a moment later.
@@ -897,30 +920,31 @@ alignment no AST printer would preserve.
 
 `AnalyseAll` also returns an **outline** — what the buffer defines, with a position, a kind, a syntax, an access
 and a status each (`pkg/mib/outline.go`). It comes off the parse that already happens, so it costs nothing and,
-in particular, takes no gosmi lock; an outline built from the LOADED tree would describe the file as it was when
+in particular, reads none of the loaded MIBs; an outline built from the LOADED tree would describe the file as it was when
 it was last loaded, which for the file being edited is the one description that is wrong. A file with a syntax
 error still has an outline of everything above the error, which is when it is most useful.
 
 The **symbol catalogue is cached** (`Symbols()`), and that is a measurement rather than a precaution. Building it
 over a corpus the size a vendor folder really is — 135 modules, 24 227 symbols, built by copying the bundled MIBs
-under new module names — cost 113 ms, superlinear in the symbol count, all of it holding the exclusive lock. The
-editor asks for it through `AnalyseAll` 350 ms after every pause in typing: that round cost 122 ms, of which
-1.35 ms was the analysis. Cached, 1.35 ms. `invalidateCatalogue` is called from every path that changes what
-gosmi has loaded — a stale catalogue reports an import as MISSING that has just been satisfied, which reads as a
-broken file — and `mib.InitPath`/`mib.LoadCore` exist so that the startup path goes through the lock too rather
-than calling gosmi directly.
+under new module names — cost 113 ms, superlinear in the symbol count. The editor asks for it through `AnalyseAll`
+350 ms after every pause in typing: that round cost 122 ms, of which 1.35 ms was the analysis. Cached, 1.35 ms. It
+is cached PER WORLD (`world.catalogue`): a load is a new world with a catalogue of its own, so it never describes
+the MIBs from before a load — a stale catalogue reports an import as MISSING that has just been satisfied, which
+reads as a broken file — and there is nothing to invalidate.
 
-`pkg/mib` takes a package-level **exclusive** `Mutex` around gosmi — not an RWMutex, because gosmi has no read-only
-operations: `internal.(*Object).GetSmiNode` is a getter that MEMOISES, writing `x.Oid` and `x.OidLen` on first
-call. Two goroutines holding a read lock and resolving the same OID write the same fields at once, reproduced
-under `-race`. gosmi's state is global and Wails dispatches each bound method on its own goroutine, so the lock
-is held for a batch rather than per OID: a 300-varbind walk takes it once.
+**Readers take no lock** (`pkg/mib/world.go`). A gomib load is an immutable `*Mib`: a load builds a new world beside
+the one in use and swaps it in with one atomic store, and a reader takes the world once and reads it — the old MIBs
+or the new ones, never a world being built. Loads are serialised (`loadMu`), so the world stored last is the one
+asked for last. A batch is read from one world (`ResolveOids`, `NameOIDs`), so a load landing half way does not
+split it.
 
-`Rebuild` holds that lock from the teardown through the health probe. Releasing it after the core modules let
-readers into a world holding only `SNMPv2-SMI` and `SNMPv2-TC` — measured, 12 reads of sysDescr came back with a
-DIFFERENT NAME, not an error — and let two rebuilds interleave, each `Exit`/`Init` destroying what the other had
-loaded, so the probe reported a failure that was not real and `internal/app/mibeditor.go` routed it to every sink as a
-"major" event. CI runs `-race` for exactly this class.
+gosmi was global state that even its getters wrote (`GetSmiNode` memoised `x.Oid`), so `pkg/mib` held an exclusive
+mutex around it: a load stopped every OID translation in every tab, and `Rebuild` had to hold it from its teardown
+through the health probe. Released after the core modules, it let readers into a world holding only `SNMPv2-SMI`
+and `SNMPv2-TC` — measured, 12 reads of sysDescr came back with a DIFFERENT NAME — and let two rebuilds interleave,
+each destroying what the other had loaded, so the probe reported a failure that was not real and
+`internal/app/mibeditor.go` routed it to every sink as a "major" event. The health probe stays: after `Rebuild`, a few
+OIDs of the core modules must resolve, by name and to the OID they have. CI runs `-race`.
 
 ## The trap path
 
@@ -1064,8 +1088,8 @@ Rows need the MIB, and the agent has none: which column is a `RowStatus` is aske
 `internal/app/app.go` points at `mib.Service.RowStatusColumn`, so rows are created and destroyed as the LOADED MIBs describe
 them. `createAndGo` makes the row `active`, `createAndWait` `notInService`, `destroy` removes every instance of the
 row, and what RFC 2579 refuses is refused — a create on a row that exists, `active` on one that does not, and
-`notReady`, which is the agent's to say. The callback takes gosmi's lock once per varbind, on the agent's receive
-goroutine, holding nothing of the agent's while it waits.
+`notReady`, which is the agent's to say. The callback reads the loaded MIBs, with no lock, on the agent's receive
+goroutine.
 
 **A device's data: parameters, values of its own, a preview** (`params.go`, `overrides.go`, `preview.go`). A model
 may declare numbers a device can be given (`ModelParam`: the Catalyst's ports, the Synology's disks, the PDU's
@@ -1090,8 +1114,8 @@ so that what moves is SEEN moving. Each row says how its value behaves (`behavio
 `values.go` made: static, counter, gauge, uptime, clock, computed), which is what "only what moves" keys on.
 `SimulatorPreview` takes the device as the editor holds it — saved or not — with its secrets stripped on both sides
 (`previewPayload` in the renderer, `WithoutSecrets` in Go). A filter of dotted numbers is a subtree; anything else
-is looked for in the MIB names, so every object is named first (`mib.Service.NameOIDs`, one hold of gosmi's lock
-for the batch) — and only a scalar or a column names an OID, because gosmi answers with the closest node it knows
+is looked for in the MIB names, so every object is named first (`mib.Service.NameOIDs`, the batch from one loaded
+world) — and only a scalar or a column names an OID, because a lookup answers with the closest node it knows
 and `SNMPv2-SMI::enterprises` followed by nine arcs is no name to search by. The renderer applies only the latest
 answer: previews overlap while someone types, and nothing orders them.
 
@@ -1479,8 +1503,8 @@ to answer for every kind and every `errf` message, with the same placeholders th
 a message Go emits and no locale defines renders as the literal string `preset.err.oidTooDeep` in a dialog, under
 a field path, next to real sentences: svelte-i18n falls back silently.
 
-**OIDs are numeric, never names.** A name would have to be resolved, which means taking `pkg/mib`'s exclusive
-gosmi lock to validate a FILE, and would make what a preset polls depend on which MIBs happen to be loaded.
+**OIDs are numeric, never names.** A name would have to be resolved against the loaded MIBs to validate a FILE,
+which would make what a preset polls depend on which MIBs happen to be loaded.
 
 **There is no `table` kind, and that is a correction rather than a gap.** A conceptual table is a WALK, and the
 poll path a preset feeds is GET-only — `PollOIDs` → `snmp.GetMany` → `g.Get`, and a table's OID GET'd answers
@@ -1501,7 +1525,7 @@ guardrail is the measured cycle time and lives in `pkg/monitor/overrun.go` — s
 ### The library, and what is allowed into it
 
 Presets live in a **sibling** of `mibs/`, never inside it: `ListMibFiles` enumerates the MIB directory and feeds
-what it finds to gosmi, so a JSON file in there would be loaded as a module and reported as a broken MIB.
+what it finds to the MIB engine, so a JSON file in there would be loaded as a module and reported as a broken MIB.
 `mib-backups/`, `mib-drafts/` and `mib-temp/` are siblings for the same reason.
 
 `ImportPresetFiles` reads any absolute path the renderer names and `ReadPreset` hands back the content of

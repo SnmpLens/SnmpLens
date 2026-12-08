@@ -1295,6 +1295,7 @@
       "indirectly": "{count, plural, other {Through those (#)}}",
       "depMissing": "not in the MIB folder",
       "depNotLoaded": "not loaded",
+      "depBuiltIn": "built into SnmpLens",
       "depCycle": "imports itself back",
       "depRepeated": "shown above",
       "exported": "{count, plural, one {# file exported} other {# files exported}} to {path}",

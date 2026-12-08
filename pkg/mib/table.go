@@ -5,10 +5,6 @@ import (
 	"math"
 	"strconv"
 	"strings"
-
-	"github.com/sleepinggenius2/gosmi"
-	"github.com/sleepinggenius2/gosmi/models"
-	"github.com/sleepinggenius2/gosmi/types"
 )
 
 // Conceptual tables.
@@ -90,141 +86,17 @@ type IndexValue struct {
 	Numeric bool `json:"numeric"`
 }
 
-// effectiveImplied reports whether the row's last INDEX object is IMPLIED,
-// following AUGMENTS.
-//
-// gosmi.Table.Implied does not: GetImplied reads the flag off the augmenting
-// row, and the builder sets that flag only on a row carrying its own INDEX
-// clause. So snmpTargetAddrExtEntry — which AUGMENTS a row whose INDEX is
-// { IMPLIED snmpTargetAddrName } — reports false, and every one of its
-// instances is then read as length-prefixed.
-func effectiveImplied(node gosmi.SmiNode) bool {
-	if aug := node.GetAugment(); aug.Name != "" {
-		return aug.GetImplied()
-	}
-	return node.GetImplied()
-}
-
 // Table returns the conceptual table containing oid, which may name the table,
 // its row, or any of its columns — the three things someone might have
 // selected in the tree.
 func (s *Service) Table(oid string) (*TableInfo, error) {
-	gosmiMu.Lock()
-	defer gosmiMu.Unlock()
-	return tableInfo(oid)
-}
-
-func tableInfo(oid string) (*TableInfo, error) {
-	node, err := lookupNode(oid)
-	if err != nil {
-		return nil, err
-	}
-
-	// Walk up to the table: a column's parent is the row, the row's is the
-	// table. Selecting ifDescr and getting ifTable is the useful behaviour.
-	switch node.Kind {
-	case types.NodeColumn:
-		if node, err = parentNode(node); err != nil {
-			return nil, fmt.Errorf("%s: no row above this column", oid)
-		}
-		if node, err = parentNode(node); err != nil {
-			return nil, fmt.Errorf("%s: no table above this row", oid)
-		}
-	case types.NodeRow:
-		if node, err = parentNode(node); err != nil {
-			return nil, fmt.Errorf("%s: no table above this row", oid)
-		}
-	case types.NodeTable:
-	default:
-		return nil, fmt.Errorf("%s is a %s, not a table", oid, node.Kind)
-	}
-
-	table := node.AsTable()
-	row := node.GetRow()
-
-	info := &TableInfo{
-		Oid:     node.Oid.String(),
-		Name:    node.Name,
-		RowOid:  row.Oid.String(),
-		RowName: row.Name,
-		Implied: effectiveImplied(node),
-	}
-	// gosmi's GetIndex follows AUGMENTS; its GetImplied does not, and the
-	// builder only sets Implied on a row that has its own INDEX — so an
-	// augmenting row always claims false. Take it from the row the INDEX
-	// actually came from, or an IMPLIED last index is read as
-	// length-prefixed: the base table decodes and its extension does not,
-	// and EncodeIndex writes a spurious length that addresses a row which
-	// does not exist.
-	if aug := node.GetAugment(); aug.Name != "" {
-		info.Augments = aug.Name
-	}
-
-	indexNames := make(map[string]bool, len(table.Index))
-	for i, idx := range table.Index {
-		part := IndexPart{Name: idx.Name, Oid: idx.Oid.String()}
-		if idx.Type != nil {
-			part.Syntax = idx.Type.Name
-		}
-		// IMPLIED applies to the last index object and only there does it
-		// change how many sub-identifiers to read.
-		part.Implied = info.Implied && i == len(table.Index)-1
-		info.Index = append(info.Index, part)
-		indexNames[idx.Name] = true
-	}
-
-	for _, name := range table.ColumnOrder {
-		col := table.Columns[name]
-		c := TableColumn{
-			Name:     col.Name,
-			Oid:      col.Oid.String(),
-			Access:   col.Access.String(),
-			IsIndex:  indexNames[col.Name],
-			Writable: isWritable(col.Access),
-		}
-		if col.Type != nil {
-			c.Syntax = col.Type.Name
-			c.WireType = wireTypeOf(col.Type)
-			if col.Type.Name == "RowStatus" {
-				info.RowStatusOid = c.Oid
-			}
-			if col.Type.Enum != nil && len(col.Type.Enum.Values) > 0 {
-				c.EnumValues = make(map[string]int64, len(col.Type.Enum.Values))
-				for _, v := range col.Type.Enum.Values {
-					c.EnumValues[v.Name] = v.Value
-				}
-			}
-		}
-		info.Columns = append(info.Columns, c)
-	}
-
-	if len(info.Columns) == 0 {
-		return nil, fmt.Errorf("%s has no columns", oid)
-	}
-	return info, nil
+	return gomibTableInfo(loaded().mib, oid)
 }
 
 // DecodeIndexes splits each instance sub-OID into the values its INDEX clause
 // declares. An instance is the part of a walk result's OID after the column.
 func (s *Service) DecodeIndexes(tableOid string, instances []string) []DecodedIndex {
-	gosmiMu.Lock()
-	defer gosmiMu.Unlock()
-
-	out := make([]DecodedIndex, len(instances))
-	node, err := lookupTableNode(tableOid)
-	if err != nil {
-		// With no MIB there is nothing to decode into. Hand back the raw
-		// instance rather than failing, so the table still renders.
-		for i, raw := range instances {
-			out[i] = DecodedIndex{Raw: raw, Error: err.Error()}
-		}
-		return out
-	}
-	index := gosmiIndex(node.AsTable(), effectiveImplied(node))
-	for i, raw := range instances {
-		out[i] = decodeInstance(index, raw)
-	}
-	return out
+	return gomibDecodeIndexes(loaded().mib, tableOid, instances)
 }
 
 // indexObject is one object of a row's INDEX clause, as decoding and encoding
@@ -237,25 +109,6 @@ type indexObject struct {
 	// sub-identifiers it took.
 	decode func(subs []uint32) (IndexValue, int, error)
 	encode func(value string) ([]uint32, error)
-}
-
-// gosmiIndex is a row's INDEX as gosmi describes it.
-func gosmiIndex(table gosmi.Table, tableImplied bool) []indexObject {
-	out := make([]indexObject, len(table.Index))
-	for i, idx := range table.Index {
-		// IMPLIED applies to the last index object and only there.
-		implied := tableImplied && i == len(table.Index)-1
-		out[i] = indexObject{
-			name: idx.Name,
-			decode: func(subs []uint32) (IndexValue, int, error) {
-				return decodeOne(idx, subs, implied)
-			},
-			encode: func(value string) ([]uint32, error) {
-				return encodeOne(idx, value, implied)
-			},
-		}
-	}
-	return out
 }
 
 func decodeInstance(index []indexObject, raw string) DecodedIndex {
@@ -310,53 +163,6 @@ func encodeIndex(tableOid, tableName string, index []indexObject, values []strin
 		parts[i] = strconv.FormatUint(uint64(v), 10)
 	}
 	return strings.Join(parts, "."), nil
-}
-
-// decodeOne reads one INDEX object off the front of subs and reports how many
-// sub-identifiers it consumed.
-func decodeOne(node gosmi.SmiNode, subs []uint32, implied bool) (IndexValue, int, error) {
-	if len(subs) == 0 {
-		return IndexValue{}, 0, fmt.Errorf("ran out of sub-identifiers")
-	}
-	if node.Type == nil {
-		v := uint64(subs[0])
-		return IndexValue{Display: strconv.FormatUint(v, 10), Sort: float64(v), Numeric: true}, 1, nil
-	}
-
-	switch node.Type.BaseType {
-	case types.BaseTypeEnum:
-		v := int64(subs[0])
-		// Enum can be nil on a BaseTypeEnum: gosmi's getEnum returns nothing
-		// when the labels did not resolve, and Enum.Name is a pointer method
-		// that locks — so this is a nil-receiver panic on a walk of a MIB
-		// nobody controls, not a wrong label.
-		if node.Type.Enum == nil {
-			return IndexValue{Display: strconv.FormatInt(v, 10), Sort: float64(v), Numeric: true}, 1, nil
-		}
-		return IndexValue{
-			Display: fmt.Sprintf("%s(%d)", node.Type.Enum.Name(v), v),
-			Sort:    float64(v), Numeric: true,
-		}, 1, nil
-
-	case types.BaseTypeInteger32, types.BaseTypeUnsigned32,
-		types.BaseTypeInteger64, types.BaseTypeUnsigned64:
-		v := uint64(subs[0])
-		return IndexValue{Display: strconv.FormatUint(v, 10), Sort: float64(v), Numeric: true}, 1, nil
-
-	case types.BaseTypeObjectIdentifier:
-		return readOID(subs, implied)
-
-	case types.BaseTypeOctetString, types.BaseTypeBits:
-		// IpAddress is an OCTET STRING of four octets that everyone reads as
-		// an address, and it is the commonest index in the standard MIBs.
-		ip := node.Type.Name == "IpAddress"
-		fixed := fixedSize(node.Type)
-		if ip {
-			fixed = 4
-		}
-		return readOctets(subs, implied, fixed, ip)
-	}
-	return IndexValue{}, 0, fmt.Errorf("cannot index on %s", node.Type.BaseType)
 }
 
 // readOID reads an OBJECT IDENTIFIER index value: the rest of the instance
@@ -437,14 +243,6 @@ func lengthOf(subs []uint32, implied bool, fixed int) (n, start int, err error) 
 	}
 }
 
-// fixedSize returns the single exact size a type allows, or -1.
-func fixedSize(t *models.Type) int {
-	if len(t.Ranges) != 1 {
-		return -1
-	}
-	return exactSize(t.Ranges[0].MinValue, t.Ranges[0].MaxValue)
-}
-
 // exactSize is the size SIZE (min..max) allows when that is one size, or -1.
 //
 // The upper bound is on the CONVERSION, and it is not theoretical: MinValue is
@@ -502,49 +300,6 @@ func parseSubIDs(raw string) ([]uint32, error) {
 	return out, nil
 }
 
-// isWritable reports whether a column can be written.
-//
-// read-create needs no case of its own: gosmi folds it into ReadWrite while
-// parsing (parser.Access.ToSmi maps AccessReadWrite and AccessReadCreate to
-// the same value), and types.Access has no ReadCreate member at all. An
-// earlier version of this function tested for one by name, which could never
-// match — TestGosmiFoldsReadCreateIntoReadWrite pins the behaviour we rely on
-// instead.
-func isWritable(a types.Access) bool {
-	return a == types.AccessReadWrite
-}
-
-func lookupNode(oid string) (gosmi.SmiNode, error) {
-	smiOid, err := types.OidFromString(strings.TrimSpace(oid))
-	if err != nil {
-		return gosmi.SmiNode{}, fmt.Errorf("%q is not an OID", oid)
-	}
-	node, err := gosmi.GetNodeByOID(smiOid)
-	if err != nil {
-		return gosmi.SmiNode{}, fmt.Errorf("%s is not in any loaded MIB", oid)
-	}
-	return node, nil
-}
-
-// parentNode resolves the node one level up by OID, which is how a column
-// reaches its row and a row its table.
-func parentNode(node gosmi.SmiNode) (gosmi.SmiNode, error) {
-	if len(node.Oid) < 2 {
-		return gosmi.SmiNode{}, fmt.Errorf("%s has no parent", node.Name)
-	}
-	parent := node.Oid[:len(node.Oid)-1]
-	return lookupNode(parent.String())
-}
-
-// lookupTableNode resolves an OID to the table node itself.
-func lookupTableNode(oid string) (gosmi.SmiNode, error) {
-	info, err := tableInfo(oid)
-	if err != nil {
-		return gosmi.SmiNode{}, err
-	}
-	return lookupNode(info.Oid)
-}
-
 // EncodeIndex builds the instance sub-OID for a row from one value per INDEX
 // object — what creating a row needs, since the row's identity IS its index.
 //
@@ -554,61 +309,7 @@ func lookupTableNode(oid string) (gosmi.SmiNode, error) {
 // sub-identifiers long and addresses a row that does not exist. This mirrors
 // decodeOne rule for rule, and a round-trip test holds the two together.
 func (s *Service) EncodeIndex(tableOid string, values []string) (string, error) {
-	gosmiMu.Lock()
-	defer gosmiMu.Unlock()
-
-	node, err := lookupTableNode(tableOid)
-	if err != nil {
-		return "", err
-	}
-	return encodeIndex(tableOid, node.Name, gosmiIndex(node.AsTable(), effectiveImplied(node)), values)
-}
-
-func encodeOne(node gosmi.SmiNode, value string, implied bool) ([]uint32, error) {
-	if value == "" {
-		return nil, fmt.Errorf("no value given")
-	}
-	if node.Type == nil {
-		v, err := strconv.ParseUint(value, 10, 32)
-		if err != nil {
-			return nil, fmt.Errorf("%q is not a number", value)
-		}
-		return []uint32{uint32(v)}, nil
-	}
-
-	switch node.Type.BaseType {
-	case types.BaseTypeEnum:
-		// A label is what the UI shows, so it has to be accepted back — when
-		// there are labels at all.
-		if node.Type.Enum != nil {
-			if v, err := node.Type.Enum.Value(value); err == nil {
-				return []uint32{uint32(v)}, nil
-			}
-		}
-		fallthrough
-
-	case types.BaseTypeInteger32, types.BaseTypeUnsigned32,
-		types.BaseTypeInteger64, types.BaseTypeUnsigned64:
-		v, err := strconv.ParseUint(value, 10, 32)
-		if err != nil {
-			return nil, fmt.Errorf("%q is not a number", value)
-		}
-		return []uint32{uint32(v)}, nil
-
-	case types.BaseTypeObjectIdentifier:
-		subs, err := parseSubIDs(value)
-		if err != nil {
-			return nil, err
-		}
-		return withLength(subs, implied, -1)
-
-	case types.BaseTypeOctetString, types.BaseTypeBits:
-		if node.Type.Name == "IpAddress" {
-			return parseDottedQuad(value)
-		}
-		return withLength(octetsOf(value), implied, fixedSize(node.Type))
-	}
-	return nil, fmt.Errorf("cannot index on %s", node.Type.BaseType)
+	return gomibEncodeIndex(loaded().mib, tableOid, values)
 }
 
 // octetsOf is a typed OCTET STRING index value as octets: the hex
@@ -666,45 +367,6 @@ func parseDottedQuad(s string) ([]uint32, error) {
 		out[i] = uint32(v)
 	}
 	return out, nil
-}
-
-// wireTypeOf names the ASN.1 type a value of this SMI type is encoded as.
-//
-// By BASE type, not by name: a textual convention is written as whatever it
-// refines, and InterfaceIndex, Percent or DisplayString say nothing about
-// their tag. The application types that do not follow from the base type are
-// recognised by name, because RFC 2578 gives them their own tags.
-//
-// Unsigned32 and Gauge32 deliberately share one answer: RFC 2578 gives them
-// the same tag (APPLICATION 2), so the distinction is one of meaning, not of
-// encoding.
-func wireTypeOf(t *models.Type) string {
-	switch t.Name {
-	case "IpAddress":
-		return "IpAddress"
-	case "TimeTicks":
-		return "TimeTicks"
-	case "Counter32":
-		return "Counter32"
-	case "Counter64":
-		return "Counter64"
-	case "Opaque":
-		return "Opaque"
-	}
-
-	switch t.BaseType {
-	case types.BaseTypeInteger32, types.BaseTypeEnum:
-		return "Integer"
-	case types.BaseTypeUnsigned32:
-		return "Gauge32"
-	case types.BaseTypeUnsigned64:
-		return "Counter64"
-	case types.BaseTypeObjectIdentifier:
-		return "ObjectIdentifier"
-	case types.BaseTypeOctetString, types.BaseTypeBits:
-		return "OctetString"
-	}
-	return ""
 }
 
 // parseHexOctets reads the colon- or hyphen-separated hex displayOctets emits.

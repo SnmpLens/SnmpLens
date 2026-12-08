@@ -4,8 +4,6 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
-
-	"github.com/sleepinggenius2/gosmi"
 )
 
 const userOfAddedMib = `EXAMPLE-USER-MIB DEFINITIONS ::= BEGIN
@@ -67,7 +65,6 @@ func TestAnAddedFolderLoads(t *testing.T) {
 	write(t, primary, "EXAMPLE-USER-MIB", userOfAddedMib)
 	write(t, added, "product-added.txt", addedMib)
 
-	gosmi.Exit()
 	InitPath(primary)
 	s := NewService(primary)
 	if got := s.SetDirectories([]string{added}); len(got) != 1 {
@@ -89,7 +86,7 @@ func TestAnAddedFolderLoads(t *testing.T) {
 
 // Of two files of one name, the MIB folder's is the one loaded, and the added
 // folder's is listed as shadowed. What is not a MIB in an added folder is not
-// shown to gosmi at all.
+// shown to the MIB engine at all.
 func TestAnAddedFolderIsGated(t *testing.T) {
 	primary, added := libraryDirs(t)
 	write(t, primary, "EXAMPLE-ADDED-MIB", addedMib)
@@ -108,7 +105,7 @@ func TestAnAddedFolderIsGated(t *testing.T) {
 	}
 	for _, name := range []string{"manual.pdf", "id_ed25519"} {
 		if _, ok := lib.path(name); ok {
-			t.Errorf("%s is not a MIB and was shown to gosmi", name)
+			t.Errorf("%s is not a MIB and was shown to the MIB engine", name)
 		}
 	}
 }

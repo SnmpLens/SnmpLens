@@ -559,10 +559,9 @@ try {
         <div class="panel">
           <h3>A MIB that will not load tells you why</h3>
           <p>
-            The underlying library answers <em>“Could not load module at X”</em> for a missing
-            file, a PDF, a syntax error on line 412 and an unsatisfiable IMPORTS alike.
-            SnmpLens recovers the real message and reports a stage — read, content, parse,
-            imports, build, semantic — with the position, an excerpt with a caret, and the
+            Most MIB tools answer <em>“Could not load module at X”</em> for a missing file, a
+            PDF, a syntax error on line 412 and an unsatisfiable IMPORTS alike. SnmpLens
+            reports a stage — read, content, parse, imports, build, semantic — with the position, an excerpt with a caret, and the
             modules that could not be satisfied along with the symbols each was needed for.
           </p>
           <p class="muted small" style="margin-bottom:0">

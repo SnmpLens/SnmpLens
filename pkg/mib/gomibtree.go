@@ -1,9 +1,8 @@
 package mib
 
 // The tree from gomib (github.com/gosnmp/gomib), in the vocabulary the rest of
-// SnmpLens reads: the migration from gosmi starts here, behind the API pkg/mib
-// already has. testdata/reference.jsonl is what it must reproduce
-// (TestGomibTreeAgainstTheReference), and frontend/tests/mibcontract.test.mjs
+// SnmpLens reads. testdata/reference.jsonl pins it
+// (TestTheMibEngineMatchesItsReference), and frontend/tests/mibcontract.test.mjs
 // what the renderer needs of the strings below.
 
 import (
@@ -166,18 +165,38 @@ func gomibStatusOf(n *gm.Node) string {
 	return ""
 }
 
-// treeFromGomib is buildTree's answer, from a gomib load: one Node per named
-// node, nested by OID, roots sorted.
-func treeFromGomib(m *gm.Mib) []*Node {
+// treeFromGomib is the MIB tree of a gomib load: one Node per named node the
+// modules define, nested by OID, roots sorted. Every module's when modules is
+// nil.
+//
+// A module's own definitions and no other's: a module loaded only because one
+// of these imports it is resolved by name like any other, and is not in the
+// tree, as a MIB switched off never was.
+func treeFromGomib(m *gm.Mib, modules []string) []*Node {
+	var candidates []*gm.Node
+	if modules == nil {
+		for n := range m.Nodes() {
+			candidates = append(candidates, n)
+		}
+	} else {
+		for _, name := range modules {
+			if mod := m.Module(name); mod != nil {
+				candidates = append(candidates, mod.Nodes()...)
+			}
+		}
+	}
 	nodes := map[string]*Node{}
 	var order []*gm.Node
-	for n := range m.Nodes() {
+	for _, n := range candidates {
 		// The arcs at the root (iso, ccitt, joint-iso-ccitt) and the nameless
 		// ones in between were never in the tree.
 		if n.Name() == "" || n.Parent() == nil || n.Parent().Parent() == nil {
 			continue
 		}
 		oid := n.OID().String()
+		if _, seen := nodes[oid]; seen {
+			continue
+		}
 		out := &Node{
 			Name: n.Name(), Oid: oid, Description: gomibDescription(n), Children: []*Node{},
 			MibType: gomibKind(n.Kind()), Access: "Unknown", Status: gomibStatusOf(n),

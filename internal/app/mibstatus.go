@@ -185,7 +185,7 @@ func (a *App) MibFileStatuses() []MibFileStatus {
 // name, from its analysis.
 //
 // The last load speaks for the file as it is ON DISK. While the buffer is that
-// text, the load counts in full: a module gosmi refused is failed whatever the
+// text, the load counts in full: a module the engine read nothing of is failed whatever the
 // analysis thinks of it. Once the buffer differs, the load describes another
 // text and only the analysis does — except a refusal because another file holds
 // the module, which no edit of this text undoes.

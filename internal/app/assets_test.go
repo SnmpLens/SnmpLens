@@ -41,9 +41,9 @@ func writePNG(t *testing.T, path string, w, h int) {
 
 // The background directory is a SIBLING of mibs/, never a child.
 //
-// ListMibFiles feeds what it finds in the MIB directory to gosmi: a PNG in
-// there is loaded as a module and reported as a broken MIB, in a list of two
-// hundred real ones. mib-backups/, mib-drafts/, mib-temp/ and presets/ are
+// ListMibFiles feeds what it finds in the MIB directory to the MIB engine: a
+// PNG in there is loaded as a module and reported as a broken MIB, in a list of
+// two hundred real ones. mib-backups/, mib-drafts/, mib-temp/ and presets/ are
 // siblings for the same reason.
 func TestBackgroundsLiveBesideTheMibsAndNotInThem(t *testing.T) {
 	a, dir := newAssetApp(t)

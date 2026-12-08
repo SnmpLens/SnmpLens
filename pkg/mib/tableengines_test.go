@@ -13,9 +13,10 @@ import (
 )
 
 // tableEngine is what the table tests ask of a MIB engine. *Service answers
-// from gosmi; gomibTables answers from gomib through the functions that are
-// to replace Service's (gomibtables.go). Each table test runs against both,
-// so that the switch changes nothing they hold.
+// from the loaded MIBs, read through SnmpLens's library (loader.go: the
+// repairs, the forwarded imports, one file per module); gomibTables answers
+// from the same files handed to gomib as they are. Each table test runs
+// against both, so that nothing the library does to a file changes a table.
 type tableEngine interface {
 	Table(oid string) (*TableInfo, error)
 	DecodeIndexes(tableOid string, instances []string) []DecodedIndex
@@ -64,26 +65,23 @@ func bundledGomibMib(t testing.TB) *gm.Mib {
 // eachBundledEngine runs test against the bundled MIBs as each engine loads
 // them, as subtests named after the engine.
 func eachBundledEngine(t *testing.T, test func(t *testing.T, s tableEngine)) {
-	t.Run("gosmi", func(t *testing.T) { test(t, loadedService(t)) })
+	t.Run("service", func(t *testing.T) { test(t, loadedService(t)) })
 	t.Run("gomib", func(t *testing.T) { test(t, gomibTables{bundledGomibMib(t)}) })
 }
 
 // eachFixtureEngine runs test against the modules of files as each engine
-// loads them: gosmi beside smiStub, as these fixtures have always been loaded,
-// and gomib with its own SNMPv2-SMI, which the stub would shadow.
+// loads them, both with gomib's own SNMPv2-SMI.
 func eachFixtureEngine(t *testing.T, files map[string]string, test func(t *testing.T, s tableEngine)) {
 	var modules []string
 	for name := range files {
 		modules = append(modules, name)
 	}
-	t.Run("gosmi", func(t *testing.T) {
-		withStub := map[string]string{"SNMPv2-SMI": smiStub}
-		for name, content := range files {
-			withStub[name] = content
-		}
-		s := diagDir(t, withStub)
-		if _, err := s.LoadSpecific(append([]string{"SNMPv2-SMI"}, modules...)); err != nil {
-			t.Skipf("the fixtures did not load: %v", err)
+	t.Run("service", func(t *testing.T) {
+		s := diagDir(t, files)
+		for _, d := range s.LoadWithDiagnostics(modules).Diagnostics {
+			if !d.Success {
+				t.Fatalf("%s did not load: %s", d.FileName, d.Error)
+			}
 		}
 		test(t, s)
 	})
@@ -102,8 +100,8 @@ func eachFixtureEngine(t *testing.T, files map[string]string, test func(t *testi
 	})
 }
 
-// gomibWithBundled is files and the bundled MIBs, loaded by gomib: what
-// vendorDir gives gosmi, without touching gosmi's global state.
+// gomibWithBundled is files and the bundled MIBs, loaded by gomib as they are:
+// what vendorDir gives the Service, without the library.
 func gomibWithBundled(t *testing.T, files map[string]string) *gm.Mib {
 	t.Helper()
 	dir := t.TempDir()
@@ -124,7 +122,7 @@ func gomibWithBundled(t *testing.T, files map[string]string) *gm.Mib {
 }
 
 // An instance is chosen by the agent that answered the walk, so whatever it
-// is, the two engines decode it the same — and neither panics. The seeds run
+// is, the two loads decode it the same — and neither panics. The seeds run
 // with every `go test`; `go test -fuzz FuzzIndexDecodingAgrees ./pkg/mib/`
 // searches further.
 func FuzzIndexDecodingAgrees(f *testing.F) {
@@ -136,14 +134,14 @@ func FuzzIndexDecodingAgrees(f *testing.F) {
 	} {
 		f.Add(seed)
 	}
-	fromGosmi := loadedService(f)
+	fromService := loadedService(f)
 	fromGomib := gomibTables{bundledGomibMib(f)}
 	f.Fuzz(func(t *testing.T, instance string) {
 		for _, table := range simulatedTables {
-			a := fromGosmi.DecodeIndexes(table, []string{instance})[0]
+			a := fromService.DecodeIndexes(table, []string{instance})[0]
 			b := fromGomib.DecodeIndexes(table, []string{instance})[0]
 			if !reflect.DeepEqual(a, b) {
-				t.Errorf("%s, %q: gosmi %+v, gomib %+v", table, instance, a, b)
+				t.Errorf("%s, %q: service %+v, gomib %+v", table, instance, a, b)
 			}
 		}
 	})

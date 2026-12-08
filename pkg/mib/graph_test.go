@@ -122,11 +122,53 @@ END
 	if tc.File != "" {
 		t.Errorf("a module with no file reported one: %q", tc.File)
 	}
+	// And it is not missing: the MIB engine carries its own SNMPv2-TC.
+	if !tc.BuiltIn || !tc.Loaded {
+		t.Errorf("SNMPv2-TC is built into the MIB engine and is not said to be: %+v", tc)
+	}
+	if acme := nodeOf(nodes, "ACME-SMI"); acme.BuiltIn {
+		t.Error("a module from a file is reported as built in")
+	}
 }
 
-// gosmi looks a module up BY FILE NAME, so a file whose name does not match
-// what it declares is invisible to everything that imports it. The graph keeps
-// both, since that mismatch is the thing to notice.
+// The SMIv1 modules gomib carries are loaded with every load, from no file:
+// "built in", where gosmi's graph showed them missing while resolving their
+// imports anyway. A module nobody has, and RFC1213-MIB — whose names SnmpLens
+// forwards and which it does not ship — stay missing.
+func TestTheGraphSaysWhatIsBuiltIn(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "ACME-V1-MIB"), []byte(`ACME-V1-MIB DEFINITIONS ::= BEGIN
+IMPORTS enterprises FROM RFC1155-SMI
+        OBJECT-TYPE FROM RFC-1212
+        TRAP-TYPE FROM RFC-1215
+        DisplayString FROM RFC1213-MIB
+        acmeThing FROM ACME-NOWHERE-MIB;
+END
+`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	nodes, err := NewService(dir).ModuleGraph()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for module, builtIn := range map[string]bool{
+		"RFC1155-SMI": true, "RFC-1212": true, "RFC-1215": true,
+		"RFC1213-MIB": false, "ACME-NOWHERE-MIB": false, "ACME-V1-MIB": false,
+	} {
+		n := nodeOf(nodes, module)
+		if n == nil {
+			t.Fatalf("%s is not in the graph", module)
+		}
+		if n.BuiltIn != builtIn {
+			t.Errorf("%s: built in %v, want %v", module, n.BuiltIn, builtIn)
+		}
+	}
+}
+
+// A file whose name does not match what it declares: gosmi looked a module up
+// by file name and never found it; the library reads what it declares. The graph
+// keeps both, since a module is looked for by its name and a file is opened by
+// its own.
 func TestTheGraphKeepsTheFileAndTheModuleApart(t *testing.T) {
 	dir := t.TempDir()
 	if err := os.WriteFile(filepath.Join(dir, "vendor_power.txt"),
@@ -142,7 +184,7 @@ func TestTheGraphKeepsTheFileAndTheModuleApart(t *testing.T) {
 		t.Fatal("the module it declares is not in the graph")
 	}
 	if n.File != "vendor_power.txt" {
-		t.Errorf("File = %q; the file name is what gosmi searches by", n.File)
+		t.Errorf("File = %q; the file is opened by its own name", n.File)
 	}
 }
 
@@ -160,14 +202,3 @@ func TestAnEmptyDirectoryGraphsToNothing(t *testing.T) {
 		t.Errorf("%d modules in an empty directory", len(nodes))
 	}
 }
-
-// NOT TESTED HERE, deliberately: that the scan does not hold the exclusive
-// gosmi lock across the directory.
-//
-// It does not — the lock is taken once at the end, for the IsLoaded pass — and
-// the property matters, because this is offered on a folder that can hold four
-// hundred files and holding the lock for that long stops every OID translation
-// in every other tab. But it is not observable from outside: a competing
-// goroutine blocks for the same total time whether the lock is taken at the
-// start and held, or taken at the end. A test written for it would pass either
-// way, which is worse than none.

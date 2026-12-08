@@ -107,8 +107,8 @@ func (a *App) MibEditorRead(name string) (mib.Source, error) {
 	// reach the editor already mangled, and saving it — even with NO edits —
 	// wrote the replacement characters back over the original bytes. That was
 	// answered by refusing to open any file that is not UTF-8, which refused
-	// the vendor MIBs that most needed an editor: they LOAD, since gosmi
-	// accepts any byte inside a string. They are now read as Windows-1252,
+	// the vendor MIBs that most needed an editor: they loaded, since gosmi
+	// accepted any byte inside a string. They are now read as Windows-1252,
 	// Encoding says so, and the editor tells the user that saving writes UTF-8
 	// before anything is written.
 	content, eol, encoding := mib.DecodeSource(raw)
@@ -204,8 +204,8 @@ type externalFile struct {
 
 func (a *App) externalSource(ext externalFile, content, eol, encoding string) mib.Source {
 	// Offer the module's own name rather than the file name, as the import
-	// stores it: gosmi resolves a module by name, and a file named after the
-	// module it holds is found by every tool, not only through mibFS.
+	// stores it: a module is imported by its name, and a file named after the
+	// module it holds is found by every tool, not only by SnmpLens.
 	suggested := mib.ModuleName(content)
 	if suggested == "" {
 		suggested = filepath.Base(ext.path)
@@ -252,7 +252,7 @@ func (a *App) MibEditorOpenExternal() (mib.Source, error) {
 	return a.externalSource(ext, content, eol, encoding), nil
 }
 
-// MibEditorValidate checks buffer text without touching disk or gosmi.
+// MibEditorValidate checks buffer text without touching disk or the loaded MIBs.
 func (a *App) MibEditorValidate(content string) []mib.Diagnostic {
 	return mib.Validate(content)
 }
@@ -315,8 +315,10 @@ func (a *App) MibEditorSave(name, content, baseSha256 string, force bool) (mib.S
 	// In a SIBLING directory, for the same reason backups and drafts are:
 	// ListMibFiles returns everything in mibs/ that is not a dotfile, so a
 	// crash between the write and the rename left IF-MIB.tmp beside IF-MIB —
-	// and os.ReadDir being alphabetical, the half-written copy loaded second
-	// and won, gosmi's module map being last-wins.
+	// and os.ReadDir being alphabetical, the half-written copy declaring the
+	// same module loaded second and won, gosmi's module map being last-wins.
+	// Two files declaring one module are a duplicate now, and a half-written
+	// one still has no place in the folder.
 	tmpDir := filepath.Join(filepath.Dir(a.persistentMibDir), mibTempDirName)
 	if err := os.MkdirAll(tmpDir, 0o755); err != nil {
 		return result, err
@@ -530,8 +532,7 @@ func (a *App) MibEditorDiscardDraft(name string) error {
 // MibDependencyGraph reports what every MIB in the directory imports.
 //
 // Cheap enough to offer freely: readImports reads the head of each file as text
-// and stops at the semicolon ending the IMPORTS clause — no parse, no gosmi,
-// and therefore no exclusive lock held across the scan.
+// and stops at the semicolon ending the IMPORTS clause: no parse, and no load.
 func (a *App) MibDependencyGraph() ([]mib.GraphNode, error) {
 	if a.mibService == nil {
 		return []mib.GraphNode{}, fmt.Errorf("MIB service not initialized")

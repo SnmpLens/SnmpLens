@@ -1,7 +1,7 @@
 package mib
 
-// Conceptual tables described from a gomib load, as Service.Table describes
-// them from gosmi's: the third step of the migration.
+// Conceptual tables described from a gomib load: Service.Table, DecodeIndexes
+// and EncodeIndex, with the rules of RFC 2578 7.7 in table.go.
 
 import (
 	"fmt"
@@ -78,8 +78,8 @@ func gomibTableInfo(m *gm.Mib, oid string) (*TableInfo, error) {
 		info.Augments = aug.Name()
 	}
 
-	// EffectiveIndexes follows AUGMENTS, IMPLIED included: the flag gosmi lost
-	// on an augmenting row (effectiveImplied) is not lost here.
+	// EffectiveIndexes follows AUGMENTS, IMPLIED included: gosmi's Table.Implied
+	// did not, and SnmpLens had to read the flag off the augmented row itself.
 	indexes := row.EffectiveIndexes()
 	indexNames := make(map[string]bool, len(indexes))
 	for i, idx := range indexes {

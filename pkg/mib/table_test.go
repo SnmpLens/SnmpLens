@@ -3,10 +3,6 @@ package mib
 import (
 	"os"
 	"testing"
-
-	"github.com/sleepinggenius2/gosmi"
-	"github.com/sleepinggenius2/gosmi/parser"
-	"github.com/sleepinggenius2/gosmi/types"
 )
 
 // Against the real bundled MIBs, because the whole point of decoding an index
@@ -17,17 +13,6 @@ func loadedService(t testing.TB) *Service {
 	if _, err := os.Stat("../../mibs"); err != nil {
 		t.Skip("no bundled corpus")
 	}
-	// gosmi is global and needs its search path set before a module resolves;
-	// app.startup does this at runtime, so a test that skips it loads nothing
-	// and every assertion below turns into "not in any loaded MIB".
-	// Exit before Init, the same sequence Rebuild uses: gosmi has no unload,
-	// and Init on its own finds the existing handle and returns with every
-	// previously loaded module still in it. Without this, a stub SNMPv2-SMI
-	// from one test is what the next test's IF-MIB gets built against.
-	gosmi.Exit()
-	gosmi.Init()
-	gosmi.SetPath("../../mibs")
-
 	s := NewService("../../mibs")
 	if _, err := s.LoadAll(); err != nil {
 		t.Skipf("could not load the corpus: %v", err)
@@ -268,8 +253,8 @@ func TestTableReportsWhatCanBeWritten(t *testing.T) {
 }
 
 // Encoding and decoding must be the same rules read in both directions. A
-// round trip over the awkward shapes is what holds them together: gosmi's own
-// encoder writes a length prefix for a fixed-size index, which addresses a row
+// round trip over the awkward shapes is what holds them together: gosmi's
+// encoder wrote a length prefix for a fixed-size index, which addresses a row
 // that does not exist, and nothing but a round trip catches that.
 func TestIndexRoundTrip(t *testing.T) {
 	eachBundledEngine(t, func(t *testing.T, s tableEngine) {
@@ -337,31 +322,6 @@ func TestEncodeIndexRefusesBadInput(t *testing.T) {
 	})
 }
 
-// isWritable has no case for read-create, and must not need one.
-//
-// gosmi folds read-create into ReadWrite while parsing, and types.Access has
-// no ReadCreate member — so a test for one by name could never match. That is
-// upstream behaviour this package depends on rather than implements, so it is
-// pinned here: if a future gosmi stops folding, a creatable table would
-// silently show every column as read-only and offer no editing at all.
-func TestGosmiFoldsReadCreateIntoReadWrite(t *testing.T) {
-	if got := parser.AccessReadCreate.ToSmi(); got != types.AccessReadWrite {
-		t.Fatalf("read-create maps to %v, want %v — isWritable now needs a case for it",
-			got, types.AccessReadWrite)
-	}
-	if !isWritable(parser.AccessReadCreate.ToSmi()) {
-		t.Error("a read-create column is not reported as writable")
-	}
-	for _, a := range []types.Access{
-		types.AccessReadOnly, types.AccessNotAccessible,
-		types.AccessNotify, types.AccessUnknown,
-	} {
-		if isWritable(a) {
-			t.Errorf("%v was reported as writable", a)
-		}
-	}
-}
-
 // A table whose columns are read-create must come back editable, end to end.
 func TestReadCreateTableIsReportedWritable(t *testing.T) {
 	eachBundledEngine(t, func(t *testing.T, s tableEngine) {
@@ -384,12 +344,12 @@ func TestReadCreateTableIsReportedWritable(t *testing.T) {
 
 // A row that AUGMENTS one with an IMPLIED index.
 //
-// No bundled MIB has this shape, and gosmi gets it wrong in a way that only
-// shows here: GetIndex follows the augment, GetImplied does not, and the
-// builder sets Implied only on a row carrying its own INDEX. So the
-// augmenting row claims IMPLIED=false, its last index object is read as
-// length-prefixed, and the two halves of one conceptual row disagree —
-// EncodeIndex being the damaging half, since it then writes a length prefix
+// No bundled MIB has this shape, and gosmi got it wrong in a way that only
+// showed here: GetIndex followed the augment, GetImplied did not, and the
+// builder set Implied only on a row carrying its own INDEX. So the augmenting
+// row claimed IMPLIED=false, its last index object was read as
+// length-prefixed, and the two halves of one conceptual row disagreed —
+// EncodeIndex being the damaging half, since it then wrote a length prefix
 // that addresses a row which does not exist.
 const impliedBase = `BASE-MIB DEFINITIONS ::= BEGIN
 IMPORTS OBJECT-TYPE, Integer32, enterprises FROM SNMPv2-SMI;

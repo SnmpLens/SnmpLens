@@ -127,7 +127,7 @@ func (a *App) startup(ctx context.Context) {
 	a.ensureStandardMibs()
 	a.ensureBundledPresets()
 
-	// 2. Initialize gosmi and our MIB service
+	// 2. The MIB service, and the folder the core modules load from
 	log.Printf("Setting MIB search path to: %s", a.persistentMibDir)
 	mib.InitPath(a.persistentMibDir)
 	a.mibService = mib.NewService(a.persistentMibDir)

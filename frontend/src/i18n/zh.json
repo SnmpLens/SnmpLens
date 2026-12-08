@@ -1295,6 +1295,7 @@
       "indirectly": "{count, plural, other {间接（#）}}",
       "depMissing": "不在 MIB 文件夹中",
       "depNotLoaded": "未加载",
+      "depBuiltIn": "SnmpLens 内置",
       "depCycle": "循环导入自身",
       "depRepeated": "已在上方显示",
       "exported": "{count, plural, other {已导出 # 个文件}}至 {path}",

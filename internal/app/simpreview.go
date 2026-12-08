@@ -76,7 +76,7 @@ func (a *App) SimulatorPreview(d simulator.Device, q SimulatorPreviewQuery) (Sim
 	return out, nil
 }
 
-// previewNames names rows from the loaded MIBs, in one hold of gosmi's lock.
+// previewNames names rows from the loaded MIBs, all from one world.
 func (a *App) previewNames(rows []simulator.PreviewRow) map[string]mib.OidName {
 	if a.mibService == nil || len(rows) == 0 {
 		return nil

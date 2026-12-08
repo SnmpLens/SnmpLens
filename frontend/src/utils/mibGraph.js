@@ -14,9 +14,16 @@ export const MISSING = 'missing';
 /** Present on disk but not currently loaded — usually switched off, not broken. */
 export const NOT_LOADED = 'notloaded';
 export const LOADED = 'loaded';
+/**
+ * Carried by the MIB engine and loaded with every load, from no file: the SMIv1
+ * modules (RFC1155-SMI, RFC-1212, RFC-1215). Absent from the folder and not
+ * missing — nothing to download.
+ */
+export const BUILT_IN = 'builtin';
 
 export function statusOf(node) {
-  if (!node || !node.present) return MISSING;
+  if (!node) return MISSING;
+  if (!node.present) return node.builtIn ? BUILT_IN : MISSING;
   return node.loaded ? LOADED : NOT_LOADED;
 }
 

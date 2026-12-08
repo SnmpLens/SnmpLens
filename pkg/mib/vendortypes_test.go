@@ -5,10 +5,9 @@ import (
 )
 
 // An enumerated type restricted by a value — SYNTAX InetAddressType(1), as an
-// Alcatel-Lucent MIB writes it — holds a range where gosmi expects a named
+// Alcatel-Lucent MIB writes it — holds a range where gosmi expected a named
 // number, and reading its labels was a panic: the whole load failed, every
-// MIB with it. third_party/README.md has the fix; this panics against the
-// original.
+// MIB with it. third_party/README.md has gosmi's fix; this holds gomib to it.
 const restrictedEnumMib = `EXAMPLE-RESTRICTED-MIB DEFINITIONS ::= BEGIN
 IMPORTS
     MODULE-IDENTITY, OBJECT-TYPE, Integer32, enterprises FROM SNMPv2-SMI

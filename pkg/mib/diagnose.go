@@ -2,45 +2,39 @@ package mib
 
 import (
 	"bytes"
+	"context"
 	"fmt"
 	"io"
 	"os"
 	"path/filepath"
 	"sort"
+	"strconv"
 	"strings"
 
-	"github.com/sleepinggenius2/gosmi"
-	"github.com/sleepinggenius2/gosmi/parser"
+	gm "github.com/gosnmp/gomib/mib"
 )
 
 // Why a MIB did not load.
 //
-// gosmi says "Could not load module at X" and nothing else. That single string
-// covers a file that is not there, a file that is a PDF, a syntax error on line
-// 412, and an IMPORTS clause naming a module nobody has — four problems with
-// four different answers, and the message distinguishes none of them.
-//
-// It also throws away the one thing that would: smi.LoadModule receives
-// internal.GetModule's real error — "Parse module: 12:5: unexpected token" —
-// prints it with fmt.Println, and returns an empty string. So the position
-// exists, is computed, and is discarded one frame below the API.
-//
-// This file recovers it, and adds what gosmi never had: which imported module
-// is missing and which symbols came from it, whether a file even is a MIB,
-// whether its module name matches its file name, and the semantic problems
-// that pass the loader silently.
+// gosmi said "Could not load module at X" for a file that is not there, a
+// file that is a PDF, a syntax error on line 412 and an IMPORTS clause naming
+// a module nobody has — four problems with four different answers — and
+// printed the one message that told them apart instead of returning it.
+// gomib reports each problem located, by module, and keeps going; this file
+// says which of them stopped a file, and adds what no MIB engine knows: whether
+// a file even is a MIB, and what to do about the problem.
 
 // Load stages, in the order a file goes through them.
 const (
 	StageRead     = "read"     // the bytes could not be obtained
 	StageContent  = "content"  // the bytes are not a MIB
-	StageParse    = "parse"    // the grammar rejected it
+	StageParse    = "parse"    // the grammar rejected some of it
 	StageImports  = "imports"  // it needs a module that is not here
-	StageBuild    = "build"    // gosmi refused it for another reason
+	StageBuild    = "build"    // the MIB engine read no module from it
 	StageSemantic = "semantic" // it loaded, but resolves to nonsense
 	StageLoaded   = "loaded"   // it is in the tree
 	// StageDuplicate is a file not loaded because another file declaring the
-	// same module was: gosmi holds one module per name.
+	// same module was: a load holds one module per name.
 	StageDuplicate = "duplicate"
 )
 
@@ -54,7 +48,7 @@ type LoadDiagnosis struct {
 	Stage      string `json:"stage"`
 	// Summary is one line saying what stopped it, in a person's words.
 	Summary string `json:"summary"`
-	// Detail is the underlying message, including the one gosmi discards.
+	// Detail is the underlying message, as the MIB engine gave it.
 	Detail string `json:"detail,omitempty"`
 	// Diagnostics are located problems: syntax, unknown types, duplicate OIDs.
 	Diagnostics []Diagnostic `json:"diagnostics,omitempty"`
@@ -67,9 +61,12 @@ type LoadDiagnosis struct {
 
 // Reasons an imported module is unavailable.
 const (
-	ImportAbsent    = "absent"    // no file for it anywhere in the MIB directory
-	ImportFailed    = "failed"    // the file is there and has a problem of its own
-	ImportNotLoaded = "notloaded" // the file is fine; it is simply not loaded
+	ImportAbsent = "absent" // no file for it anywhere in the MIB directory
+	ImportFailed = "failed" // the file is there and has a problem of its own
+	// ImportNotLoaded was a file that is fine and simply not loaded. A load
+	// reads every import from the whole library, switched off or not, as
+	// gosmi did, so it no longer arises; the renderer still names it.
+	ImportNotLoaded = "notloaded"
 )
 
 // MissingModule is one entry of an IMPORTS clause that cannot be satisfied.
@@ -84,49 +81,55 @@ type MissingModule struct {
 
 // Diagnose explains one file, whether or not it loads.
 //
-// It is deliberately willing to do work the fast path does not: this runs when
-// something has already gone wrong, or when someone asks, and an answer that
-// takes 40 ms and names the line beats one that is instant and says nothing.
+// A file the loaded MIBs hold is explained from them, as the load saw it. Any
+// other — switched off, just imported, or a module another file holds — is
+// loaded alone, with the library around it, into a world of its own that
+// nothing else reads: a gomib load changes nothing it was not handed to, so
+// explaining a file no longer risks loading it for everyone, which is why the
+// diagnosis under gosmi could only read.
 func (s *Service) Diagnose(fileName string) LoadDiagnosis {
-	gosmiMu.Lock()
-	defer gosmiMu.Unlock()
-	return s.diagnose(fileName, newDiagContext(s), "")
-}
-
-// diagContext is the per-request state a diagnosis shares with the ones it
-// triggers: the directory listing, and the modules already visited.
-//
-// The listing costs an Open and an 8 KB read of every file in the folder. It
-// used to be rebuilt at every recursion level, so a directory of 200 vendor
-// MIBs with 50 failures did that fifty times over — thousands of file opens,
-// all of them inside the lock.
-type diagContext struct {
-	visiting  map[string]bool
-	available map[string]string
-	hasFiles  bool
-}
-
-func newDiagContext(s *Service) *diagContext {
-	return &diagContext{visiting: map[string]bool{}}
-}
-
-func (c *diagContext) files(s *Service) map[string]string {
-	if !c.hasFiles {
-		c.available = s.availableModules()
-		c.hasFiles = true
+	src := newLibrarySource(s.library())
+	d := s.diagnoseIn(fileName, loaded(), src)
+	if d.Loaded || d.ModuleName == "" || d.Stage == StageRead || d.Stage == StageContent {
+		return d
 	}
-	return c.available
+	src.choose(d.ModuleName, []string{fileName})
+	m, err := gomibLoad(context.Background(), src, []string{d.ModuleName})
+	if m == nil {
+		d.Stage, d.Summary = StageBuild, "the MIB engine failed on this file"
+		if err != nil {
+			d.Detail = err.Error()
+		}
+		return d
+	}
+	alone := s.diagnoseIn(fileName, newWorld(m, []string{d.ModuleName}), src)
+	alone.Loaded = false
+	if alone.Stage == StageLoaded {
+		alone.Summary = "it loads, and is not loaded now: it is switched off"
+		if other, ok := s.holderOf(d.ModuleName); ok && other != fileName {
+			alone.Summary = fmt.Sprintf("it loads, and is not loaded now: %s, which also declares %s, is loaded instead", other, d.ModuleName)
+		}
+	}
+	return alone
 }
 
-// diagnose does the work.
-//
-// It READS. It does not call gosmi.LoadModule, and neither does anything it
-// calls: an explanation that loads modules as a side effect would re-enable
-// MIBs the user switched off — they stay in the global node index while
-// absent from the tree, so Translate, ResolveOid, Table and Symbols all start
-// answering from a module nobody asked for. `printed` carries what gosmi said
-// when the caller tried the load itself.
-func (s *Service) diagnose(fileName string, ctx *diagContext, printed string) LoadDiagnosis {
+// holderOf is the file the loaded MIBs took module from.
+func (s *Service) holderOf(module string) (string, bool) {
+	mod := loaded().mib.Module(module)
+	if mod == nil {
+		return "", false
+	}
+	name := fileOfPath(s.library(), mod.SourcePath())
+	return name, name != ""
+}
+
+// diagnoseIn explains fileName as the world w made of it, the file's library
+// being src.
+func (s *Service) diagnoseIn(fileName string, w *world, src *librarySource) LoadDiagnosis {
+	return s.diagnoseVisiting(fileName, w, src, map[string]bool{})
+}
+
+func (s *Service) diagnoseVisiting(fileName string, w *world, src *librarySource, visiting map[string]bool) LoadDiagnosis {
 	d := LoadDiagnosis{FileName: fileName, Stage: StageRead}
 
 	path, err := s.resolve(fileName)
@@ -153,99 +156,216 @@ func (s *Service) diagnose(fileName string, ctx *diagContext, printed string) Lo
 		return d
 	}
 
-	// What the loader reads: decoded, then read leniently (mibfs.go). A file
-	// whose name differs from its module is no longer worth a hint — gosmi
-	// finds it by the name it declares.
+	// What the loader reads: decoded, then read leniently (loader.go).
 	content, _, _ := DecodeSource(raw)
 	d.ModuleName = moduleNameOf(content)
+	if d.ModuleName == "" {
+		d.ModuleName = src.declared[fileName]
+	}
+	repaired := repairSource(content)
+	d.Diagnostics = append(d.Diagnostics, repaired.Fixes...)
 
-	// --- syntax ---
 	d.Stage = StageParse
-	p := prepare(content)
-	d.Diagnostics = append(d.Diagnostics, p.Fixes...)
-	module, parseErr := p.module, p.err
-	if parseErr != nil {
-		diag := syntaxDiagnostic(parseErr)
-		d.Diagnostics = append(d.Diagnostics, diag)
-		if diag.Line > 0 {
-			d.Summary = fmt.Sprintf("syntax error at line %d, column %d: %s", diag.Line, diag.Column, diag.Message)
-			d.Hints = append(d.Hints, excerpt(content, diag.Line, diag.Column))
-		} else {
-			d.Summary = "the file does not parse: " + diag.Message
+	if d.ModuleName == "" {
+		d.Summary = "no module definition was found: a MIB begins with `MODULE-NAME DEFINITIONS ::= BEGIN`"
+		return d
+	}
+	mod := w.mib.Module(d.ModuleName)
+	d.Loaded = w.holds(d.ModuleName, path)
+	if mod != nil && mod.SourcePath() != path {
+		other := fileOfPath(src.lib, mod.SourcePath())
+		d.Stage = StageDuplicate
+		d.Summary = fmt.Sprintf("%s is also declared by %s, which was loaded instead", d.ModuleName, other)
+		if other == "" {
+			d.Summary = fmt.Sprintf("%s is built into SnmpLens, which loads its own copy instead", d.ModuleName)
 		}
-		d.Detail = parseErr.Error()
+		return d
+	}
+
+	// What gomib said about the module, worst first: what does not parse,
+	// what it imports from nowhere, and the rest.
+	var syntax, other []gm.Diagnostic
+	for _, gd := range w.mib.Diagnostics() {
+		if gd.Module != d.ModuleName || !gd.Severity.AtLeast(gm.SeverityError) {
+			continue
+		}
+		switch {
+		case isSyntaxCode(gd.Code):
+			syntax = append(syntax, gd)
+		case gd.Code == gomibImportModuleNotFound || gd.Code == gomibImportNotFound:
+		default:
+			other = append(other, gd)
+		}
+	}
+	for _, gd := range syntax {
+		d.Diagnostics = append(d.Diagnostics, fromGomib(gd))
+	}
+	for _, gd := range other {
+		d.Diagnostics = append(d.Diagnostics, fromGomib(gd))
+	}
+	if len(syntax) > 0 {
+		first := syntax[0]
+		d.Detail = first.String()
+		d.Summary = fmt.Sprintf("syntax error at line %d, column %d: %s", first.Line, first.Column, first.Message)
+		if hint := excerpt(content, first.Line, first.Column); hint != "" {
+			d.Hints = append(d.Hints, hint)
+		}
+	}
+
+	if !d.Loaded {
+		if d.Summary == "" {
+			d.Stage = StageBuild
+			d.Summary = fmt.Sprintf("the MIB engine read no module %s from the file", d.ModuleName)
+		}
+		return d
+	}
+	if len(syntax) > 0 {
+		d.Summary += "; the rest of the file loaded"
 		return d
 	}
 
 	// --- imports ---
-	d.Stage = StageImports
-	d.Missing = s.missingImports(module, ctx)
-	if len(d.Missing) > 0 {
-		d.Summary = summariseMissing(d.Missing)
-		d.Hints = append(d.Hints, "put the missing module in the MIB directory; SnmpLens finds it by the name it declares, whatever the file is called")
-		// Not a return: a module can be missing AND the file have other
-		// problems, and listing only the first wastes the round trip.
-	}
-
-	// --- what the loader made of it ---
-	d.Stage = StageBuild
-	d.Loaded = d.ModuleName != "" && gosmi.IsLoaded(d.ModuleName)
-	printed = shortenPaths(strings.TrimSpace(printed), s.path)
-
-	if !d.Loaded {
-		if printed != "" {
-			d.Detail = printed
-			if d.Summary == "" {
-				d.Summary = humaniseGosmi(printed)
-			}
-		}
-		if d.Summary == "" {
-			d.Summary = "gosmi refused the module without saying why"
-		}
-		return d
-	}
-
-	// --- loaded, which is not the same as correct ---
-	// analyseParsed, not Analyse: the module is already parsed above, and a
-	// 185 KB MIB costs about 40 ms to parse a second time for nothing.
-	cat := symbolsLocked()
-	for _, diag := range p.remap(analyseParsed(p.Text, module, nil, cat)) {
-		if diag.Severity == SevError {
-			d.Diagnostics = append(d.Diagnostics, diag)
-		}
-	}
-
-	// A module loads even when its IMPORTS cannot be satisfied: gosmi resolves
-	// them lazily and returns nil rather than failing. The unresolved
-	// references that follow are the SYMPTOM, so the missing module stays the
-	// headline — replacing it with "3 unresolved references" would report the
-	// consequence and hide the one thing worth acting on.
+	d.Missing = s.missingImports(mod, w, src, visiting)
 	if len(d.Missing) > 0 {
 		d.Stage = StageImports
-		if len(d.Diagnostics) > 0 {
+		d.Summary = summariseMissing(d.Missing)
+		d.Hints = append(d.Hints, "put the missing module in the MIB directory; SnmpLens finds it by the name it declares, whatever the file is called")
+		// The unresolved references that follow are the SYMPTOM, so the
+		// missing module stays the headline — replacing it with "3 unresolved
+		// references" would report the consequence and hide the one thing
+		// worth acting on.
+		if len(other) > 0 {
 			d.Summary += fmt.Sprintf("; %s could not be resolved as a result",
-				plural(len(d.Diagnostics), "reference", "references"))
+				plural(len(other), "reference", "references"))
 		}
 		return d
 	}
 
-	if len(d.Diagnostics) > 0 {
+	if len(other) > 0 {
 		d.Stage = StageSemantic
-		d.Summary = fmt.Sprintf(
-			"the module loaded but has %s; objects that use them resolve to nothing",
-			plural(len(d.Diagnostics), "unresolved reference", "unresolved references"))
+		d.Detail = other[0].String()
+		d.Summary = fmt.Sprintf("the module loaded with %s; %s",
+			plural(len(other), "error", "errors"), other[0].Message)
+		// A loop of OIDs is the cause of everything else under it: what hangs
+		// from a definition in the loop has no OID either. gosmi recursed
+		// through such a pair until the stack ended; gomib loads it and says
+		// where the loop is.
+		for _, gd := range other {
+			if gd.Code == gomibOidRecursive {
+				d.Detail = gd.String()
+				d.Summary = fmt.Sprintf("its OIDs form a cycle (%s); %s not placed as a result",
+					gd.Message, plural(len(other)-1, "definition is", "definitions are"))
+				d.Hints = append(d.Hints, "break the loop: a definition cannot take its OID from one that takes its own from it")
+				break
+			}
+		}
 		return d
 	}
 
 	d.Stage = StageLoaded
-	if d.Summary == "" {
-		d.Summary = "loaded"
-		if len(p.Fixes) > 0 {
-			d.Summary = fmt.Sprintf("loaded, with %s that other MIB tools would refuse",
-				plural(len(p.Fixes), "mistake", "mistakes"))
-		}
+	d.Summary = "loaded"
+	if len(repaired.Fixes) > 0 {
+		d.Summary = fmt.Sprintf("loaded, with %s that other MIB tools would refuse",
+			plural(len(repaired.Fixes), "mistake", "mistakes"))
 	}
 	return d
+}
+
+// gomib's codes for an import it could not resolve: from a module it has not,
+// and of a name the module it has does not define.
+const (
+	gomibImportModuleNotFound = "import-module-not-found"
+	gomibImportNotFound       = "import-not-found"
+	// gomibOidRecursive is gomib's code for an OID defined through itself.
+	gomibOidRecursive = "oid-recursive"
+)
+
+// fromGomib is one of gomib's diagnostics as the rest of SnmpLens reads them.
+func fromGomib(gd gm.Diagnostic) Diagnostic {
+	d := Diagnostic{Line: gd.Line, Column: gd.Column, Severity: SevError, Code: gd.Code, Message: gd.Message}
+	switch {
+	case isSyntaxCode(gd.Code):
+		d.Code = CodeSyntax
+	case gd.Code == "type-unknown":
+		d.Code = CodeUnknownType
+		d.Symbol = quotedAt(gd.Message, 1)
+	case gd.Code == gomibOidOrphan:
+		d.Code = CodeUnknownParent
+		d.Symbol = quotedAt(gd.Message, 0)
+	}
+	return d
+}
+
+// quotedAt is the n-th quoted string of a message, or "".
+func quotedAt(msg string, n int) string {
+	for i := 0; ; i++ {
+		at := strings.IndexByte(msg, '"')
+		if at < 0 {
+			return ""
+		}
+		q, err := strconv.QuotedPrefix(msg[at:])
+		if err != nil {
+			return ""
+		}
+		if i == n {
+			s, _ := strconv.Unquote(q)
+			return s
+		}
+		msg = msg[at+len(q):]
+	}
+}
+
+// missingImports reports the modules mod imports that the world has not, with
+// the symbols taken from each.
+//
+// The symbols matter: "CISCO-SMI is missing" is a fact, and "CISCO-SMI is
+// missing, which is where ciscoMgmt comes from" is the same fact with the
+// reason this file needs it.
+func (s *Service) missingImports(mod *gm.Module, w *world, src *librarySource, visiting map[string]bool) []MissingModule {
+	unresolved := map[string]bool{}
+	for _, u := range w.mib.Unresolved() {
+		if u.Module == mod.Name() {
+			unresolved[u.Symbol] = true
+		}
+	}
+	var out []MissingModule
+	for _, imp := range mod.Imports() {
+		from := w.mib.Module(imp.Module)
+		forwarded := from != nil && isSuccessorModule(from.SourcePath())
+		// A file gomib could not parse at all still comes out as a module
+		// defining nothing, which is a module this one cannot import from.
+		had := from != nil && w.holds(imp.Module, from.SourcePath())
+		if had && !forwarded {
+			continue
+		}
+		var symbols []string
+		for _, sym := range imp.Symbols {
+			if !had || unresolved[sym.Name] {
+				symbols = append(symbols, sym.Name)
+			}
+		}
+		if forwarded {
+			// SnmpLens reads these from the modules that replaced this one
+			// (implicit.go); only what it does not is missing.
+			symbols, _ = notConverted(imp.Module, symbols)
+			if len(symbols) == 0 {
+				continue
+			}
+		}
+		sort.Strings(symbols)
+		entry := MissingModule{Module: imp.Module, Symbols: symbols, Reason: ImportAbsent}
+		if file, present := src.chosen[imp.Module]; present {
+			// The file is here and the MIB engine read no module from it: a
+			// problem of its own, reported at its root.
+			entry.Reason = ImportFailed
+			if !visiting[imp.Module] {
+				visiting[imp.Module] = true
+				entry.Cause = s.diagnoseVisiting(file, w, src, visiting).Summary
+			}
+		}
+		out = append(out, entry)
+	}
+	return out
 }
 
 // resolve locates a file inside the MIB directory.
@@ -289,9 +409,9 @@ func readFailureSummary(path string, err error) string {
 // describeNonMib recognises the files people actually drop in by mistake.
 //
 // A downloaded MIB is very often the HTML page around it, a PDF of the
-// specification, or a zip nobody extracted. All three reach gosmi as "could
-// not load module", which sends people looking for a syntax error in a file
-// that is not text.
+// specification, or a zip nobody extracted. All three reached gosmi as "could
+// not load module", which sent people looking for a syntax error in a file
+// that is not text; they are named here before the engine sees them.
 func describeNonMib(raw []byte) (summary, hint string, bad bool) {
 	_, summary, hint, bad = classifyNonMib(raw)
 	return summary, hint, bad
@@ -393,93 +513,6 @@ func ClassifyImport(raw []byte) (kind, summary, hint string, reject bool) {
 	return k, s, h, true
 }
 
-// missingImports reports the modules an IMPORTS clause names that are not
-// available, with the symbols taken from each.
-//
-// The symbols matter: "CISCO-SMI is missing" is a fact, and "CISCO-SMI is
-// missing, which is where ciscoMgmt comes from" is the same fact with the
-// reason this file needs it.
-func (s *Service) missingImports(module *parser.Module, ctx *diagContext) []MissingModule {
-	if module == nil || module.Body.Imports == nil {
-		return nil
-	}
-
-	available := ctx.files(s)
-	var out []MissingModule
-
-	for _, imp := range module.Body.Imports {
-		name := strings.TrimSpace(imp.Module.String())
-		if name == "" || gosmi.IsLoaded(name) {
-			continue
-		}
-
-		symbols := make([]string, 0, len(imp.Names))
-		for _, n := range imp.Names {
-			symbols = append(symbols, n.String())
-		}
-		// gosmi reads some imports from the modules that replaced the one
-		// named; only what it does not is missing (implicit.go).
-		if needed, converted := notConverted(name, symbols); converted {
-			if len(needed) == 0 {
-				continue
-			}
-			symbols = needed
-		}
-		sort.Strings(symbols)
-
-		file, present := available[strings.ToUpper(name)]
-		if !present {
-			out = append(out, MissingModule{
-				Module: name, Symbols: symbols, Reason: ImportAbsent,
-			})
-			continue
-		}
-
-		// The file is here and the module is not loaded. Two very different
-		// reasons: it is broken, or it is simply switched off. Look, and say
-		// which — "does not load either" was wrong for the second, and the
-		// second is the common one.
-		entry := MissingModule{Module: name, Symbols: symbols, Reason: ImportNotLoaded}
-		if !ctx.visiting[strings.ToUpper(name)] {
-			ctx.visiting[strings.ToUpper(name)] = true
-			sub := s.diagnose(file, ctx, "")
-			switch sub.Stage {
-			case StageRead, StageContent, StageParse:
-				// A problem of its own, at its root.
-				entry.Reason = ImportFailed
-				entry.Cause = sub.Summary
-			}
-		}
-		out = append(out, entry)
-	}
-	return out
-}
-
-// availableModules maps an upper-cased module name to the file that holds it.
-//
-// By CONTENT, not by file name: a vendor ships FOO.my declaring FOO-MIB, and a
-// name-only check would report FOO-MIB as absent while it sits right there.
-func (s *Service) availableModules() map[string]string {
-	out := map[string]string{}
-	lib := s.library()
-	for _, f := range lib.order {
-		// The file name is the cheap answer and usually the right one.
-		if base := moduleBase(f); base != "" {
-			if _, seen := out[strings.ToUpper(base)]; !seen {
-				out[strings.ToUpper(base)] = f
-			}
-		}
-		name := declaredModuleName(lib.files[f])
-		if name == "" {
-			continue
-		}
-		if _, seen := out[strings.ToUpper(name)]; !seen {
-			out[strings.ToUpper(name)] = f
-		}
-	}
-	return out
-}
-
 // controlRatio is the share of bytes that are control characters no text file
 // holds: everything below a space except tab, line feed, form feed and
 // carriage return.
@@ -514,23 +547,86 @@ func declaredModuleName(path string) string {
 	return moduleNameOf(content)
 }
 
-// moduleNameOf finds the module name without a full parse.
+// moduleNameOf finds the module name without a full parse: the word before
+// the first DEFINITIONS, past the object identifier a module may carry
+// (`FOO-MIB { iso 3 6 1 } DEFINITIONS`), on the same line or an earlier one,
+// and first on its line, as every module header is written — so a sentence
+// that happens to say "definitions" names no module.
+//
+// It was read on the line of DEFINITIONS alone, and a module named on the line
+// above — twelve files of Cisco's and IEEE's in netdisco-mibs — declared
+// nothing. Under gosmi that cost little, since a file was loaded by its path
+// and found by its file name; the library indexes files by the module they
+// declare, so such a file was not a module at all.
 func moduleNameOf(content string) string {
-	for _, line := range strings.Split(content, "\n") {
-		line = strings.TrimSpace(stripComment(line))
-		if line == "" {
+	var before []headerToken
+	for line := range strings.SplitSeq(content, "\n") {
+		for i, text := range headerTokens(stripComment(line)) {
+			if strings.EqualFold(text, "DEFINITIONS") {
+				return nameBefore(before)
+			}
+			before = append(before, headerToken{text: text, first: i == 0})
+		}
+	}
+	return ""
+}
+
+type headerToken struct {
+	text  string
+	first bool // the first token of its line
+}
+
+// headerTokens splits a line into words, braces, and runs of anything else.
+func headerTokens(line string) []string {
+	var out []string
+	for i := 0; i < len(line); {
+		c := line[i]
+		j := i + 1
+		switch {
+		case c == ' ' || c == '\t' || c == '\r' || c == '\f':
+			i = j
 			continue
+		case c == '{' || c == '}':
+		case isWordByte(c):
+			for j < len(line) && isWordByte(line[j]) {
+				j++
+			}
+		default:
+			for j < len(line) && !isWordByte(line[j]) && !strings.ContainsRune(" \t\r\f{}", rune(line[j])) {
+				j++
+			}
 		}
-		upper := strings.ToUpper(line)
-		i := strings.Index(upper, "DEFINITIONS")
-		if i <= 0 {
-			continue
+		out = append(out, line[i:j])
+		i = j
+	}
+	return out
+}
+
+func isWordByte(c byte) bool {
+	return c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || c >= '0' && c <= '9' || c == '-' || c == '_'
+}
+
+// nameBefore is the module name the tokens before DEFINITIONS end with, or
+// nothing when they end with something that cannot be one.
+func nameBefore(toks []headerToken) string {
+	i := len(toks) - 1
+	if i >= 0 && toks[i].text == "}" {
+		for depth := 0; i >= 0; i-- {
+			if toks[i].text == "}" {
+				depth++
+			} else if toks[i].text == "{" {
+				if depth--; depth == 0 {
+					break
+				}
+			}
 		}
-		name := strings.TrimSpace(line[:i])
-		if fields := strings.Fields(name); len(fields) == 1 {
-			return fields[0]
-		}
+		i--
+	}
+	if i < 0 || !toks[i].first {
 		return ""
+	}
+	if c := toks[i].text[0]; c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' {
+		return toks[i].text
 	}
 	return ""
 }
@@ -542,8 +638,8 @@ func stripComment(line string) string {
 	return line
 }
 
-// moduleBase is the file name without its extension, which is the name gosmi
-// searches by.
+// moduleBase is the file name without its extension: the module a file is
+// named after, when it is.
 func moduleBase(fileName string) string {
 	base := filepath.Base(fileName)
 	if i := strings.Index(base, "."); i > 0 {
@@ -569,27 +665,6 @@ func summariseMissing(missing []MissingModule) string {
 	}
 	return fmt.Sprintf("it imports %d modules that are unavailable: %s",
 		len(missing), strings.Join(names, ", "))
-}
-
-// humaniseGosmi turns the message gosmi prints into one worth showing.
-func humaniseGosmi(printed string) string {
-	switch {
-	case strings.Contains(printed, "Parse module:"):
-		return "the grammar rejected the file: " + after(printed, "Parse module:")
-	case strings.Contains(printed, "Get module file"):
-		return "the file could not be opened by the MIB loader: " + after(printed, "Get module file")
-	case strings.Contains(printed, "Build module:"):
-		return "the module parsed but could not be built: " + after(printed, "Build module:")
-	}
-	return printed
-}
-
-func after(s, marker string) string {
-	i := strings.Index(s, marker)
-	if i < 0 {
-		return s
-	}
-	return strings.TrimSpace(s[i+len(marker):])
 }
 
 // excerpt shows the offending line with a caret under the column, which is the
@@ -646,48 +721,6 @@ func plural(n int, one, many string) string {
 	return fmt.Sprintf("%d %s", n, many)
 }
 
-// captureStdout runs fn with os.Stdout redirected, and returns what was written.
-//
-// The only way to recover the real load error: smi.LoadModule receives it,
-// fmt.Println's it, and returns an empty string. Everything else in this app
-// logs through the log package, which writes to stderr, so what lands here is
-// gosmi's — and callers hold gosmiMu, so two of these cannot overlap.
-//
-// The reader runs on its own goroutine because a pipe holds about 64 KB and a
-// module with many errors can print more than that; reading after fn returns
-// would deadlock at exactly the point where the output matters most.
-func captureStdout(fn func()) string {
-	r, w, err := os.Pipe()
-	if err != nil {
-		fn()
-		return ""
-	}
-
-	saved := os.Stdout
-	os.Stdout = w
-
-	done := make(chan string, 1)
-	go func() {
-		var buf bytes.Buffer
-		_, _ = io.Copy(&buf, r)
-		done <- buf.String()
-	}()
-
-	func() {
-		// fn is third-party code; a panic must still restore stdout, or every
-		// later print in the process disappears into a pipe nobody reads.
-		defer func() {
-			os.Stdout = saved
-			_ = w.Close()
-		}()
-		fn()
-	}()
-
-	out := <-done
-	_ = r.Close()
-	return out
-}
-
 // SafeMibPath maps a file name to a path inside dir, refusing anything that
 // would land outside it.
 //
@@ -707,26 +740,4 @@ func SafeMibPath(dir, name string) (string, error) {
 		return "", fmt.Errorf("refusing a MIB path outside the MIB directory: %q", name)
 	}
 	return full, nil
-}
-
-// shortenPaths replaces the absolute path gosmi prints with the file name.
-//
-// Its message embeds the full path of the file it was reading — a temp
-// directory, or the user's config folder — which buries the "12:5" that is the
-// only part anyone needs. Removing the directory keeps the position and the
-// file name, and drops eighty characters of noise before it.
-func shortenPaths(msg, dir string) string {
-	if dir == "" || msg == "" {
-		return msg
-	}
-	// gosmi names the directory "[dir]" since it reads it through mibFS.
-	for _, form := range []string{
-		"[" + filepath.Clean(dir) + "]" + string(filepath.Separator),
-		"[" + filepath.Clean(dir) + "]/",
-		filepath.Clean(dir) + string(filepath.Separator),
-		filepath.ToSlash(filepath.Clean(dir)) + "/",
-	} {
-		msg = strings.ReplaceAll(msg, form, "")
-	}
-	return msg
 }

@@ -29,7 +29,8 @@ import (
 
 // presetSubdir is a SIBLING of mibs/, never a child.
 //
-// ListMibFiles enumerates the MIB directory and feeds what it finds to gosmi;
+// ListMibFiles enumerates the MIB directory and feeds what it finds to the MIB
+// engine;
 // a JSON file in there would be loaded as a module and reported as a broken
 // MIB. mib-backups/, mib-drafts/ and mib-temp/ are siblings for the same
 // reason, and this follows them.

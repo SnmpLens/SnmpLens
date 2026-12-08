@@ -4,8 +4,6 @@ import (
 	"os"
 	"strings"
 	"testing"
-
-	"github.com/sleepinggenius2/gosmi"
 )
 
 func diagsFor(t *testing.T, content string, codes ...string) []Diagnostic {
@@ -13,9 +11,6 @@ func diagsFor(t *testing.T, content string, codes ...string) []Diagnostic {
 	if _, err := os.Stat("../../mibs"); err != nil {
 		t.Skip("no corpus")
 	}
-	gosmi.Exit()
-	gosmi.Init()
-	gosmi.SetPath("../../mibs")
 	if _, err := NewService("../../mibs").LoadAll(); err != nil {
 		t.Skip("corpus")
 	}
@@ -95,9 +90,6 @@ func TestNoUnusedImportOnTheBundledCorpus(t *testing.T) {
 	if _, err := os.Stat("../../mibs"); err != nil {
 		t.Skip("no corpus")
 	}
-	gosmi.Exit()
-	gosmi.Init()
-	gosmi.SetPath("../../mibs")
 	if _, err := NewService("../../mibs").LoadAll(); err != nil {
 		t.Skip("corpus")
 	}
@@ -175,7 +167,7 @@ END
 	// A KNOWN limit, pinned so it is a decision rather than a surprise:
 	// duplicate-oid compares the OID as written, so `{ root 1 }` and
 	// `{ iso 3 1 }` naming the same node are not reported. Detecting it needs
-	// the resolved numeric OID, which the AST does not carry — gosmi does, but
+	// the resolved numeric OID, which the AST does not carry — a load does, but
 	// only for a module that already loaded, and this check has to work on a
 	// buffer that does not.
 	dups := diagsFor(t, body, CodeDuplicateOid)

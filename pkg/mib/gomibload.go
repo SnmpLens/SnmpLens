@@ -39,8 +39,10 @@ var errGomibPanic = errors.New("the MIB engine failed")
 // nothing, as everywhere else in pkg/mib.
 //
 // gomib returns ErrDiagnosticThreshold beside a complete *Mib when a
-// diagnostic reaches FailAt; that is a report, carried by m.Diagnostics(), so
-// it is not returned as an error here.
+// diagnostic reaches FailAt, and ErrMissingModules when a module asked for
+// could not be read from its file. Both are reports — carried by
+// m.Diagnostics(), and by the module's absence, which the caller explains file
+// by file — so neither is returned as an error here.
 func gomibLoad(ctx context.Context, src gomib.Source, modules []string) (m *gm.Mib, err error) {
 	defer func() {
 		if r := recover(); r != nil {
@@ -53,7 +55,7 @@ func gomibLoad(ctx context.Context, src gomib.Source, modules []string) (m *gm.M
 		gomib.WithResolverStrictness(gm.ResolverPermissive),
 		gomib.WithDiagnosticConfig(gomibConfig()),
 	)
-	if errors.Is(err, gomib.ErrDiagnosticThreshold) && m != nil {
+	if m != nil && (errors.Is(err, gomib.ErrDiagnosticThreshold) || errors.Is(err, gomib.ErrMissingModules)) {
 		err = nil
 	}
 	return m, err

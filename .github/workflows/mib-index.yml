@@ -1,0 +1,168 @@
+# Builds the MIB Workshop's index (tools/mibindex) from the sources
+# pkg/mibindex/sources.json declares, each as it is today, and says what
+# changed against the index last published.
+#
+# Two callers. A pull request that touches the builder runs it whole, on the
+# real sources, and publishes nothing: the job summary is the report, the
+# index an artifact. SnmpLens/mib-index calls it weekly with publish: true —
+# its own workflow is a few lines and holds the signing key — and the index is
+# then signed and released THERE, never in this repository, whose latest
+# release is what the updater reads.
+#
+# The jobs are split as release.yml's are, for the same reason. The build reads
+# tens of thousands of files from four repositories nobody here wrote, and
+# holds no secret and no write permission while it does. The signing job runs
+# SnmpLens's own code on one file, which it decodes and bounds before signing,
+# and checks the signature against the key main embeds — the key a copy of
+# SnmpLens will check it against. Neither restores a cache.
+name: MIB index
+
+on:
+  pull_request:
+    paths:
+      - pkg/mibindex/**
+      - pkg/mib/index.go
+      - tools/mibindex/**
+      - .github/workflows/mib-index.yml
+  workflow_dispatch:
+  workflow_call:
+    inputs:
+      publish:
+        description: Sign the index and release it in the calling repository, if a module changed.
+        type: boolean
+        default: false
+    secrets:
+      MIB_INDEX_PRIVATE_KEY:
+        required: false
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build the index
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    permissions:
+      contents: read
+    outputs:
+      changed: ${{ steps.build.outputs.changed }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # Called from SnmpLens/mib-index, the builder is main's; in a pull
+          # request, the pull request's.
+          repository: SnmpLens/SnmpLens
+          ref: ${{ inputs.publish && 'main' || '' }}
+          persist-credentials: false
+
+      - name: Setup Go
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          cache: false
+
+      # The index this one follows: the report says what changed against it,
+      # and the build refuses a source that lost a fifth of its modules, which
+      # is what a broken fetch looks like. Publishing without it would publish
+      # whatever came out, so only a repository with no release yet may.
+      - name: The index last published
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PUBLISH: ${{ inputs.publish && 'true' || 'false' }}
+        run: |
+          if ! tags=$(gh release list --repo SnmpLens/mib-index --limit 1 --json tagName --jq '.[].tagName'); then
+            if [ "$PUBLISH" = true ]; then
+              echo "::error::The releases of SnmpLens/mib-index cannot be read."
+              exit 1
+            fi
+            echo "::notice::SnmpLens/mib-index cannot be read; the report compares with nothing."
+            exit 0
+          fi
+          if [ -z "$tags" ]; then
+            echo "::notice::No index has been published yet."
+            exit 0
+          fi
+          gh release download "$tags" --repo SnmpLens/mib-index --pattern mib-index.gz --dir "$RUNNER_TEMP/previous"
+
+      - name: Fetch the sources
+        run: go run ./tools/mibindex fetch -dir "$RUNNER_TEMP/sources"
+
+      - name: Build
+        id: build
+        shell: bash
+        run: |
+          previous=()
+          if [ -f "$RUNNER_TEMP/previous/mib-index.gz" ]; then
+            previous=(-previous "$RUNNER_TEMP/previous/mib-index.gz")
+          fi
+          mkdir -p "$RUNNER_TEMP/out"
+          go run ./tools/mibindex build -dir "$RUNNER_TEMP/sources" -out "$RUNNER_TEMP/out/mib-index.gz" \
+            -report "$RUNNER_TEMP/out/report.md" -changed "$RUNNER_TEMP/out/changed" "${previous[@]}"
+          cat "$RUNNER_TEMP/out/report.md" >> "$GITHUB_STEP_SUMMARY"
+          echo "changed=$(cat "$RUNNER_TEMP/out/changed")" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: mib-index
+          path: |
+            ${{ runner.temp }}/out/mib-index.gz
+            ${{ runner.temp }}/out/report.md
+          retention-days: 14
+          if-no-files-found: error
+
+  publish:
+    name: Sign and release
+    needs: build
+    if: inputs.publish && needs.build.outputs.changed == 'true' && github.repository == 'SnmpLens/mib-index'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: SnmpLens/SnmpLens
+          ref: main
+          persist-credentials: false
+
+      - name: Setup Go
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          cache: false
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: mib-index
+          path: ${{ runner.temp }}/out
+
+      # sign fails on an empty key, so a secret that did not arrive publishes
+      # nothing; verify checks against the keys main embeds, so an index no
+      # copy of SnmpLens would accept is not released either.
+      - name: Sign
+        env:
+          MIB_INDEX_PRIVATE_KEY: ${{ secrets.MIB_INDEX_PRIVATE_KEY }}
+        run: |
+          go run ./tools/mibindex sign "$RUNNER_TEMP/out/mib-index.gz"
+          go run ./tools/mibindex verify "$RUNNER_TEMP/out/mib-index.gz" "$RUNNER_TEMP/out/mib-index.gz.sig"
+
+      - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: ${{ runner.temp }}/out/mib-index.gz
+
+      # Tagged by the time the index says it was built, which is what a copy
+      # of SnmpLens compares to refuse an older one.
+      - name: Release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          built=$(gzip -dc "$RUNNER_TEMP/out/mib-index.gz" | sed -n '2s/^built //p')
+          tag="index-$(date -u -d "$built" +%Y%m%d-%H%M%S)"
+          gh release create "$tag" --repo "$GITHUB_REPOSITORY" --title "MIB index of $built" \
+            --notes-file "$RUNNER_TEMP/out/report.md" \
+            "$RUNNER_TEMP/out/mib-index.gz" "$RUNNER_TEMP/out/mib-index.gz.sig"

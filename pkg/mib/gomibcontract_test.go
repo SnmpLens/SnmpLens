@@ -186,3 +186,25 @@ func TestTheEmptyWorldHoldsTheBaseModules(t *testing.T) {
 		t.Errorf("a world nobody asked anything of has a tree of %d roots", got)
 	}
 }
+
+// The index never serves a source's copy of a module gomib carries
+// (gomibBaseModules, index.go), and needs the list gomib keeps internal: the
+// modules an empty load holds are exactly those, every one marked as base.
+func TestTheIndexKnowsGomibsBaseModules(t *testing.T) {
+	w := newWorld(nil, nil)
+	held := map[string]bool{}
+	for _, m := range w.mib.Modules() {
+		held[m.Name()] = true
+		if !m.IsBase() {
+			t.Errorf("an empty load holds %s, which is not a base module", m.Name())
+		}
+		if !gomibBaseModules[m.Name()] {
+			t.Errorf("gomib carries %s, which gomibBaseModules does not list", m.Name())
+		}
+	}
+	for name := range gomibBaseModules {
+		if !held[name] {
+			t.Errorf("gomibBaseModules lists %s, which gomib does not carry", name)
+		}
+	}
+}

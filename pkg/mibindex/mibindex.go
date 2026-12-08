@@ -27,6 +27,7 @@ package mibindex
 
 import (
 	"bufio"
+	"bytes"
 	"compress/gzip"
 	"errors"
 	"fmt"
@@ -299,11 +300,46 @@ func CompareOID(a, b []uint32) int {
 // Decode reads an index Encode wrote, and refuses anything else: a version it
 // does not know, a field out of bounds, a line that would not read back as it
 // was written, more than MaxDecoded bytes once decompressed.
-func Decode(r io.Reader) (*Index, error) { return decode(r, MaxDecoded) }
+func Decode(r io.Reader) (*Index, error) { return decode(r, MaxDecoded, readOptions{}) }
+
+// Header reads an index's header alone: when it was built, by which engine,
+// from which sources and commits. It reads a few lines, where Decode reads
+// and holds tens of thousands, and checks nothing past them.
+func Header(data []byte) (*Index, error) {
+	return decode(bytes.NewReader(data), MaxDecoded, readOptions{headerOnly: true})
+}
+
+// Count reads an index's header and counts its modules by source, holding
+// none of them: a fifth of the time Decode takes, and none of its memory.
+func Count(data []byte) (*Index, map[string]int, error) {
+	counts := map[string]int{}
+	ix, err := decode(bytes.NewReader(data), MaxDecoded, readOptions{counts: counts})
+	if err != nil {
+		return nil, nil, err
+	}
+	return ix, counts, nil
+}
+
+// WithChecksums reads an index's header and the modules whose file has one of
+// the SHA-256s given, holding no other: where files that are copies of a
+// source's came from.
+func WithChecksums(data []byte, sums map[string]bool) (*Index, error) {
+	return decode(bytes.NewReader(data), MaxDecoded, readOptions{sha256s: sums})
+}
+
+// readOptions say how much of an index decode reads. Reading part of one
+// checks each line it parses, and not the whole, which it has not read.
+type readOptions struct {
+	headerOnly bool
+	// counts, when set, counts the modules by source instead of keeping them.
+	counts map[string]int
+	// sha256s, when set, keeps only the modules whose file has one of these.
+	sha256s map[string]bool
+}
 
 // decode is Decode with its bound given, so a test can reach it with a
 // kilobytes-sized bomb rather than compressing and inflating 64 MiB.
-func decode(r io.Reader, maxDecoded int64) (_ *Index, err error) {
+func decode(r io.Reader, maxDecoded int64, opt readOptions) (_ *Index, err error) {
 	zr, err := gzip.NewReader(r)
 	if err != nil {
 		return nil, fmt.Errorf("not a gzip stream: %w", err)
@@ -364,13 +400,27 @@ func decode(r io.Reader, maxDecoded int64) (_ *Index, err error) {
 			return nil, fmt.Errorf("line %d: %q is not a header this version knows", line, key)
 		}
 	}
+	if opt.headerOnly {
+		return ix, nil
+	}
+	total := 0
 	for {
 		text, ok := next()
 		if !ok {
 			break
 		}
-		if len(ix.Modules) == MaxModules {
+		if total++; total > MaxModules {
 			return nil, fmt.Errorf("more than %d modules", MaxModules)
+		}
+		if opt.counts != nil {
+			source, _, _ := strings.Cut(text, "\t")
+			opt.counts[source]++
+			continue
+		}
+		if opt.sha256s != nil {
+			if f := strings.SplitN(text, "\t", 5); len(f) < 5 || !opt.sha256s[f[3]] {
+				continue
+			}
 		}
 		m, err := parseModule(text)
 		if err != nil {
@@ -383,6 +433,9 @@ func decode(r io.Reader, maxDecoded int64) (_ *Index, err error) {
 	}
 	if limited.N <= 0 {
 		return nil, fmt.Errorf("more than %d bytes once decompressed", maxDecoded)
+	}
+	if opt.counts != nil || opt.sha256s != nil {
+		return ix, nil
 	}
 	if err := ix.Validate(); err != nil {
 		return nil, err

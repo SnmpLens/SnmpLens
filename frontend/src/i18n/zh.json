@@ -730,7 +730,25 @@
         "error": "{count} 个有错误",
         "failed": "{count} 个无法加载"
       },
-      "verdictHint": "有错误：模块已在树中，但其中某些定义有误或缺失。无法加载：文件中的任何内容都不在树中。"
+      "verdictHint": "有错误：模块已在树中，但其中某些定义有误或缺失。无法加载：文件中的任何内容都不在树中。",
+      "originTitle": "与 {source} 的 {path} 是同一个文件",
+      "sources": {
+        "title": "MIB 来源",
+        "intro": "当某个 OID 没有名称时，SnmpLens 会在本机上的索引中查找定义它的模块，并在您要求时从其来源获取。已关闭的来源永远不会被查询。这些文件归其作者所有：SnmpLens 不附带任何文件。",
+        "indexEmbedded": "{date} 的索引，随此版本提供。",
+        "indexDownloaded": "{date} 的索引，已下载（此版本提供的是 {embedded} 的索引）。",
+        "checkNewer": "检查更新的索引",
+        "taken": "已采用更新的索引：{date}。",
+        "latest": "这是最新的索引（{date}）。",
+        "updateFailed": "无法采用更新的索引：{error}",
+        "setAside": "之前下载的索引已被搁置，由此版本的索引作答：{problem}",
+        "allOff": "所有来源都已关闭：MIB 查找不会查询任何来源。",
+        "askLabel": "查询 {name}",
+        "modules": "{count, plural, other {# 个模块}}",
+        "up": "提前查询",
+        "down": "推后查询",
+        "orderHint": "当多个来源拥有同一模块时，优先采用能无错误读取的副本，然后是此列表中位置更靠前的来源。"
+      }
     },
     "snmp": {
       "v1v2cTitle": "SNMP v1/v2c",
@@ -1431,7 +1449,8 @@
       "size": "{module} 的大小与索引不符，因此未被采用。",
       "checksum": "{module} 不是索引所指的文件（校验和不同），因此未被采用。",
       "source": "索引没有说明 {module} 的来源。"
-    }
+    },
+    "allOff": "所有来源都已在 MIB 设置中关闭，因此没有查询任何来源。"
   },
   "preset": {
     "title": "仪表板预设",

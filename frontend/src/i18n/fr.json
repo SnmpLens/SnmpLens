@@ -730,7 +730,25 @@
         "error": "{count} avec erreurs",
         "failed": "{count} ne se chargent pas"
       },
-      "verdictHint": "Avec erreurs : le module est dans l’arbre, mais certaines de ses définitions sont fausses ou en sont absentes. Ne se charge pas : rien du fichier n’est dans l’arbre."
+      "verdictHint": "Avec erreurs : le module est dans l’arbre, mais certaines de ses définitions sont fausses ou en sont absentes. Ne se charge pas : rien du fichier n’est dans l’arbre.",
+      "originTitle": "Le même fichier que {path} de {source}",
+      "sources": {
+        "title": "Sources de MIB",
+        "intro": "Quand un OID n'a pas de nom, SnmpLens cherche dans son index les modules qui le définissent, sur cet ordinateur, et en récupère un depuis sa source quand vous le demandez. Une source désactivée n'est jamais interrogée. Les fichiers appartiennent à leurs auteurs : SnmpLens n'en livre aucun.",
+        "indexEmbedded": "Index du {date}, fourni avec cette version.",
+        "indexDownloaded": "Index du {date}, téléchargé (cette version fournit celui du {embedded}).",
+        "checkNewer": "Chercher un index plus récent",
+        "taken": "Un index plus récent a été pris : {date}.",
+        "latest": "C'est l'index le plus récent ({date}).",
+        "updateFailed": "L'index plus récent n'a pas pu être pris : {error}",
+        "setAside": "L'index téléchargé auparavant a été écarté, et celui de cette version répond : {problem}",
+        "allOff": "Toutes les sources sont désactivées : la recherche de MIB n'en interroge aucune.",
+        "askLabel": "Interroger {name}",
+        "modules": "{count, plural, one {# module} other {# modules}}",
+        "up": "Interroger plus tôt",
+        "down": "Interroger plus tard",
+        "orderHint": "Quand plusieurs sources ont le même module, une copie qui se lit sans erreur passe d'abord, puis la source la plus haute dans cette liste."
+      }
     },
     "snmp": {
       "v1v2cTitle": "SNMP v1/v2c",
@@ -1431,7 +1449,8 @@
       "size": "{module} n'a pas la taille que donne l'index : il n'a pas été pris.",
       "checksum": "{module} n'est pas le fichier que nomme l'index (sa somme de contrôle diffère) : il n'a pas été pris.",
       "source": "L'index ne dit pas d'où vient {module}."
-    }
+    },
+    "allOff": "Toutes les sources sont désactivées dans les réglages MIB : aucune n'a été interrogée."
   },
   "preset": {
     "title": "Presets de tableau de bord",

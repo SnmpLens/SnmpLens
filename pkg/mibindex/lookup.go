@@ -60,22 +60,59 @@ func NewLookup(ix *Index) *Lookup {
 		l.byName[m.Name] = append(l.byName[m.Name], i)
 	}
 	for _, copies := range l.byName {
-		slices.SortStableFunc(copies, func(a, b int) int { return l.compare(ix.Modules[a], ix.Modules[b]) })
+		slices.SortStableFunc(copies, func(a, b int) int { return compare(l.rank, ix.Modules[a], ix.Modules[b]) })
 	}
 	return l
 }
 
 // compare orders two copies of one module, the preferred first: a copy the
-// engine read without an error before one it did not, then the sources'
-// order.
-func (l *Lookup) compare(a, b Module) int {
+// engine read without an error before one it did not, then the order of the
+// sources asked.
+func compare(rank map[string]int, a, b Module) int {
 	if (a.Errors > 0) != (b.Errors > 0) {
 		if a.Errors > 0 {
 			return 1
 		}
 		return -1
 	}
-	return l.rank[a.Source] - l.rank[b.Source]
+	return rank[a.Source] - rank[b.Source]
+}
+
+// ranking is the sources a question is asked of, each with its place in the
+// order their copies are preferred in. Nil asks every source of the index in
+// its own order; otherwise a source left out is not asked at all, so an empty
+// list asks none.
+func (l *Lookup) ranking(sources []string) map[string]int {
+	if sources == nil {
+		return l.rank
+	}
+	r := map[string]int{}
+	for _, id := range sources {
+		if _, known := l.rank[id]; known {
+			if _, dup := r[id]; !dup {
+				r[id] = len(r)
+			}
+		}
+	}
+	return r
+}
+
+// asked lists, preferred first, the copies of a module held by the sources
+// rank asks.
+func (l *Lookup) asked(name string, rank map[string]int) []Module {
+	var out []Module
+	for _, i := range l.byName[name] {
+		if m := l.Index.Modules[i]; hasRank(rank, m.Source) {
+			out = append(out, m)
+		}
+	}
+	slices.SortStableFunc(out, func(a, b Module) int { return compare(rank, a, b) })
+	return out
+}
+
+func hasRank(rank map[string]int, source string) bool {
+	_, ok := rank[source]
+	return ok
 }
 
 // Match is a module one of whose subtrees is on an OID's path.
@@ -92,7 +129,8 @@ type Match struct {
 }
 
 // Under lists the modules whose definitions start at the OID or above it,
-// one per module name, the deepest start first.
+// one per module name, the deepest start first, from the sources asked (nil:
+// every source, in the index's order; see ranking).
 //
 // A module defining anything on the OID's path has a subtree on it: follow a
 // definition up through the parents the module defines itself and the last
@@ -101,31 +139,26 @@ type Match struct {
 // is the likeliest to define the OID itself, but the OID nobody defines is
 // under its nearest ancestor's start too: CISCO-SMI's 1.3.6.1.4.1.9 for an
 // unknown 1.3.6.1.4.1.9.9.999. Only loading a module says how deep it goes.
-func (l *Lookup) Under(oid []uint32) []Match {
+func (l *Lookup) Under(oid []uint32, sources []string) []Match {
+	rank := l.ranking(sources)
 	var out []Match
 	seen := map[string]bool{}
 	for depth := len(oid); depth > 0; depth-- {
 		key := FormatOID(oid[:depth])
 		for _, i := range l.bySubtree[key] {
 			name := l.Index.Modules[i].Name
-			if seen[name] {
+			if seen[name] || !hasRank(rank, l.Index.Modules[i].Source) {
 				continue
 			}
 			seen[name] = true
-			best := l.byName[name]
+			copies := l.asked(name, rank)
 			// The preferred copy among those that start here: another
 			// source's copy may start elsewhere, if it is another version.
-			var starts []int
-			for _, j := range best {
-				if slices.Contains(l.Index.Modules[j].Subtrees, key) {
-					starts = append(starts, j)
-				}
-			}
-			chosen := l.Index.Modules[starts[0]]
+			chosen := copies[slices.IndexFunc(copies, func(m Module) bool { return slices.Contains(m.Subtrees, key) })]
 			var also []string
-			for _, j := range best {
-				if l.Index.Modules[j].Source != chosen.Source {
-					also = append(also, l.Index.Modules[j].Source)
+			for _, m := range copies {
+				if m.Source != chosen.Source {
+					also = append(also, m.Source)
 				}
 			}
 			out = append(out, Match{Module: chosen, Subtree: key, Depth: depth, Also: also})
@@ -145,16 +178,17 @@ func (l *Lookup) Module(source, name string) (Module, bool) {
 }
 
 // copyFor is the copy of a module an importer is given: its own source's,
-// whose files were written to go together, else the preferred.
-func (l *Lookup) copyFor(name, source string) (Module, bool) {
-	if m, ok := l.Module(source, name); ok {
-		return m, true
+// whose files were written to go together, else the preferred of the sources
+// asked.
+func (l *Lookup) copyFor(name, source string, rank map[string]int) (Module, bool) {
+	copies := l.asked(name, rank)
+	if i := slices.IndexFunc(copies, func(m Module) bool { return m.Source == source }); i >= 0 {
+		return copies[i], true
 	}
-	copies := l.byName[name]
 	if len(copies) == 0 {
 		return Module{}, false
 	}
-	return l.Index.Modules[copies[0]], true
+	return copies[0], true
 }
 
 // ErrTooMany is a closure past MaxClosure.
@@ -162,8 +196,10 @@ var ErrTooMany = errors.New("more modules than one fetch brings")
 
 // Closure is what fetching a module brings: the module, then what it
 // imports, recursively, leaving out every module held says is there already.
-// Missing are the imports no source holds, which the load will report.
-func (l *Lookup) Closure(root Module, held func(module string) bool) (fetch []Module, missing []string, err error) {
+// Each import comes from the sources asked (see ranking); missing are those
+// none of them holds, which the load will report.
+func (l *Lookup) Closure(root Module, held func(module string) bool, sources []string) (fetch []Module, missing []string, err error) {
+	rank := l.ranking(sources)
 	seen := map[string]bool{root.Name: true}
 	queue := []Module{root}
 	for len(queue) > 0 {
@@ -181,7 +217,7 @@ func (l *Lookup) Closure(root Module, held func(module string) bool) (fetch []Mo
 			if held(imp) {
 				continue
 			}
-			c, ok := l.copyFor(imp, m.Source)
+			c, ok := l.copyFor(imp, m.Source, rank)
 			if !ok {
 				missing = append(missing, imp)
 				continue
@@ -202,3 +238,16 @@ func (l *Lookup) SourceOf(id string) (BuiltSource, bool) {
 	}
 	return BuiltSource{}, false
 }
+
+// Counts are how many modules each source holds.
+func (l *Lookup) Counts() map[string]int {
+	out := map[string]int{}
+	for _, m := range l.Index.Modules {
+		out[m.Source]++
+	}
+	return out
+}
+
+// EmbeddedFiles are the index this build carries and its signature, as they
+// were taken. The slices are the build's own: not to be written to.
+func EmbeddedFiles() (data, signature []byte) { return embeddedIndex, embeddedSignature }

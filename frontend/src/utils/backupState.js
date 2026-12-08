@@ -18,6 +18,7 @@ export const CARRIED = {
   snmplens_favorites: 'array',
   snmplens_paths: 'object',
   'snmplens.mibEditor.mutedRules': 'array',
+  snmplens_mib_sources: 'object',
   snmpMonitorView: 'object',
 };
 

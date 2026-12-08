@@ -6,8 +6,10 @@ import (
 	"errors"
 	"fmt"
 	"log"
+	"net/http"
 	"os"
 	"path/filepath"
+	"slices"
 	"sync"
 	"time"
 
@@ -35,20 +37,40 @@ const maxCandidates = 20
 // fetchTimeout bounds one fetch: a module and its imports, a few files at once.
 const fetchTimeout = 3 * time.Minute
 
-// workshopState is the index and the fetcher; nil means the embedded index
-// and raw.githubusercontent.com, which the tests replace.
+// workshopState is the index and the fetcher. Every hook left nil means the
+// real thing — the index this build carries or a newer one downloaded,
+// SnmpLens/mib-index's releases, raw.githubusercontent.com — and the tests
+// set them.
 type workshopState struct {
 	// fetching serialises fetches: two at once would import into one folder.
 	fetching sync.Mutex
-	lookup   func() (*mibindex.Lookup, error)
-	fetcher  *mibfetch.Fetcher
+	// lookup replaces the index held, whole.
+	lookup  func() (*mibindex.Lookup, error)
+	fetcher *mibfetch.Fetcher
+
+	// indexMu guards index, the index answering (mibsources.go); updating
+	// serialises updates.
+	indexMu  sync.Mutex
+	index    *heldIndex
+	updating sync.Mutex
+	// embedded, keys, release and client replace the index this build
+	// carries, the keys it trusts, the release it reads and the client
+	// reading it.
+	embedded func() (data, signature []byte)
+	keys     []string
+	release  string
+	client   *http.Client
 }
 
 func (a *App) mibIndex() (*mibindex.Lookup, error) {
 	if a.workshop.lookup != nil {
 		return a.workshop.lookup()
 	}
-	return mibindex.Embedded()
+	h, err := a.heldMibIndex()
+	if err != nil {
+		return nil, err
+	}
+	return h.lookup()
 }
 
 // MibFinding answers "which module defines this OID".
@@ -61,9 +83,12 @@ type MibFinding struct {
 	// IndexBuilt is when the index answering was built, RFC 3339.
 	IndexBuilt string `json:"indexBuilt"`
 	// Candidates are the modules that start on the OID's path below At, the
-	// deepest start first; empty, no source defines anything deeper than
-	// what is loaded.
+	// deepest start first; empty, no source asked defines anything deeper
+	// than what is loaded.
 	Candidates []MibCandidate `json:"candidates"`
+	// Asked is how many sources were asked: none, when every one is switched
+	// off.
+	Asked int `json:"asked"`
 }
 
 // MibCandidate is a module that may define an OID.
@@ -86,8 +111,9 @@ type MibCandidate struct {
 	InLibrary bool `json:"inLibrary,omitempty"`
 }
 
-// MibIndexFind says which modules may define an OID, from the index alone.
-func (a *App) MibIndexFind(oid string) (MibFinding, error) {
+// MibIndexFind says which modules may define an OID, from the index alone,
+// asking the sources the person switched on, in their order.
+func (a *App) MibIndexFind(oid string, prefs MibSourcePrefs) (MibFinding, error) {
 	arcs, err := mibindex.ParseOID(oid)
 	if err != nil {
 		return MibFinding{}, fmt.Errorf("%q is not an OID: %w", oid, err)
@@ -109,8 +135,10 @@ func (a *App) MibIndexFind(oid string) (MibFinding, error) {
 		library = a.mibService.LibraryModules()
 	}
 	names := sourceNames()
+	asked := prefs.asked(l.Index)
+	out.Asked = len(asked)
 	deepest := 0
-	for _, m := range l.Under(arcs) {
+	for _, m := range l.Under(arcs, asked) {
 		if m.Depth <= depth || mib.EngineCarries(m.Name) {
 			continue
 		}
@@ -166,8 +194,9 @@ type MibFetchResult struct {
 }
 
 // MibIndexFetch fetches a source's copy of a module, with every module it
-// imports that the library lacks, and imports them.
-func (a *App) MibIndexFetch(source, module string) (MibFetchResult, error) {
+// imports that the library lacks, and imports them. Nothing comes from a
+// source switched off.
+func (a *App) MibIndexFetch(source, module string, prefs MibSourcePrefs) (MibFetchResult, error) {
 	a.workshop.fetching.Lock()
 	defer a.workshop.fetching.Unlock()
 
@@ -183,12 +212,16 @@ func (a *App) MibIndexFetch(source, module string) (MibFetchResult, error) {
 	if mib.EngineCarries(module) {
 		return out, fmt.Errorf("%s comes with the MIB engine, and is never fetched", module)
 	}
+	asked := prefs.asked(l.Index)
+	if !slices.Contains(asked, source) {
+		return out, fmt.Errorf("%s is switched off in the MIB settings", cmp.Or(sourceNames()[source], source))
+	}
 	library := a.mibService.LibraryModules()
 	if library[module] {
 		return out, fmt.Errorf("%s is in the library already: switch it on in the MIB settings", module)
 	}
 	held := func(m string) bool { return library[m] || mib.EngineCarries(m) }
-	modules, missing, err := l.Closure(root, held)
+	modules, missing, err := l.Closure(root, held, asked)
 	if err != nil {
 		return out, err
 	}

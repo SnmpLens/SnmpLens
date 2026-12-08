@@ -84,10 +84,12 @@ Measured on a sample of 200 modules:
   Measured on the real index: decoded on first use in 0.46 s, 22.5 MB of memory, a lookup in 0.1 ms. Past the
   first few, the modules on an OID's path start at the top of the tree — old collections define `enterprises`,
   `private` or `mib-2` over again — which is why only those starting below the loaded MIBs' name are offered.
-- [ ] **5. Settings → MIB → Sources.** A checkbox per source with its module count, its licence note and the date
-  of its index. Their order is the priority when several offer one module, then `mib.Preferred`; where a module
-  came from is shown. A newer index than the one embedded is downloaded there, from SnmpLens/mib-index's latest
-  release, checked against the index's key and refused when older than the one held.
+- [x] **5. Settings → MIB → Sources.** (#233) A checkbox per source with its module count, its licence note and the date
+  of its index. When several sources offer one module, a copy the engine read without an error comes first, then
+  the order of the list; where a file of the MIB folder came from is shown, found by its checksum. A newer index
+  than the one embedded is downloaded there, from SnmpLens/mib-index's latest release, checked against the index's
+  key and refused when it is not newer than the one held. The choice of sources is the renderer's, carried by a
+  backup and given with every question; the index downloaded is a cache beside `mibs/`, which a backup leaves out.
 - [ ] **6. gomib, the editor** (#205's step 8): syntax errors, outline, `Analyse`, `CheckImports` and `FixImports`
   from gomib's `syntax` package. `tools/editorcheck.mjs` passes; `bench_test.go` measured before and after.
 - [ ] **7. gomib, gosmi removed** (#205's step 9): `third_party/gosmi`, the `replace`, `gosmicontract_test.go` and

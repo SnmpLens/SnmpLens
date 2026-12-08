@@ -398,8 +398,29 @@ dynamic.MibIndexFind = (oid) => {
     at: underEnterprises ? '1.3.6.1.4.1' : '',
     indexBuilt: '2026-12-08T18:16:47Z',
     candidates,
+    asked: 4,
   };
 };
+
+/**
+ * The index the finder answers from, and its four sources, as Go describes
+ * them (MibIndexSources): the counts of the index of 2026-12-08.
+ */
+dynamic.MibIndexSources = () => ({
+  built: '2026-12-08T18:16:47Z',
+  origin: 'embedded',
+  embeddedBuilt: '2026-12-08T18:16:47Z',
+  sources: [
+    { id: 'cisco', name: 'Cisco', repo: 'cisco/cisco-mibs', url: 'https://github.com/cisco/cisco-mibs', commit: '3f0c9a1e5b7d2c4f6a8e0b1d3c5e7f9a1b3c5d7e', modules: 1856,
+      licence: 'Cisco\u2019s MIBs, published by Cisco. Each file carries Cisco\u2019s copyright notice; the repository states no licence.' },
+    { id: 'netdisco', name: 'netdisco-mibs', repo: 'netdisco/netdisco-mibs', url: 'https://github.com/netdisco/netdisco-mibs', commit: '8b2d4f6a0c1e3b5d7f9a2c4e6b8d0f1a3c5e7b9d', modules: 4836,
+      licence: 'Vendors\u2019 MIBs collected by the Netdisco project. The files belong to their authors; the repository states no licence.' },
+    { id: 'librenms', name: 'LibreNMS', repo: 'librenms/librenms', url: 'https://github.com/librenms/librenms/tree/master/mibs', commit: 'c4e6a8b0d2f4a6c8e0b2d4f6a8c0e2b4d6f8a0c2', modules: 4768,
+      licence: 'Vendors\u2019 MIBs shipped with LibreNMS. The files belong to their authors; LibreNMS\u2019s GPL-3.0 covers its own code.' },
+    { id: 'pysnmp', name: 'pysnmp\u2019s MIB corpus', repo: 'lextudio/mibs.pysnmp.com', url: 'https://mibs.pysnmp.com', commit: '1a3c5e7b9d0f2a4c6e8b0d2f4a6c8e0b2d4f6a8c', modules: 11750,
+      licence: 'MIBs collected by LeXtudio for pysnmp. The files belong to their authors; the repository\u2019s Apache-2.0 covers its tooling.' },
+  ],
+});
 
 /**
  * The session list, with its target list kept in step with the series.
@@ -492,6 +513,7 @@ const DEMO_ONLY = {
   SimulatorConnect: 'Plugging a cable in writes it to your configuration directory and recables the devices running on this machine.',
   SimulatorDisconnect: 'Unplugging a cable writes to your configuration directory and recables the devices running on this machine.',
   MibIndexFetch: 'Fetching a MIB downloads it from its source and writes it to your MIB folder.',
+  MibIndexUpdate: 'A newer MIB index is downloaded from its release and written to your configuration directory.',
 };
 
 for (const [name, why] of Object.entries(DEMO_ONLY)) {

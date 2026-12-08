@@ -8,6 +8,7 @@
   import { mibStore, mibDiagnostics } from '../stores/mibStore';
   import { mibPathsStore } from '../stores/mibPathsStore';
   import { requestSettings } from '../stores/settingsRequest';
+  import { mibSources } from '../stores/mibSources';
   import { onBackdrop } from '../utils/modal';
   import { buildImportReport, reportNeedsAttention, IMPORTED, REPLACED } from '../utils/importReport';
   import { fetchOutcome, problemKey } from '../utils/mibFinder';
@@ -55,7 +56,7 @@
     outcome = null;
     report = null;
     try {
-      const answer = await MibIndexFind(wanted);
+      const answer = await MibIndexFind(wanted, get(mibSources));
       if (!answer) throw new Error(get(_)('mibFinder.noAnswer'));
       finding = answer;
     } catch (e) {
@@ -81,7 +82,7 @@
     report = null;
     error = '';
     try {
-      const res = await MibIndexFetch(candidate.source, candidate.module);
+      const res = await MibIndexFetch(candidate.source, candidate.module, get(mibSources));
       if (res?.problem) {
         outcome = { kind: 'problem', problem: res.problem };
         return;
@@ -94,7 +95,7 @@
       }
       const built = buildImportReport(results, get(mibDiagnostics), await statuses());
       report = reportNeedsAttention(built) ? built : null;
-      const after = await MibIndexFind(before.oid);
+      const after = await MibIndexFind(before.oid, get(mibSources));
       finding = after || before;
       outcome = {
         kind: fetchOutcome(before, after),
@@ -179,7 +180,14 @@
           {/if}
         </p>
 
-        {#if (finding.candidates || []).length === 0}
+        {#if finding.asked === 0}
+          <div class="finder-outcome warn">
+            {$_('mibFinder.allOff')}
+            <button class="btn btn-small secondary" on:click={() => { requestSettings('mibs'); dispatch('close'); }}>
+              {$_('mibFinder.openSettings')}
+            </button>
+          </div>
+        {:else if (finding.candidates || []).length === 0}
           {#if !outcome || outcome.kind === 'same'}
             <p class="finder-muted">{$_('mibFinder.none')}</p>
           {/if}

@@ -730,7 +730,25 @@
         "error": "{count} mit Fehlern",
         "failed": "{count} laden nicht"
       },
-      "verdictHint": "Mit Fehlern: Das Modul ist im Baum, aber einige seiner Definitionen sind falsch oder fehlen darin. Lädt nicht: Nichts aus der Datei ist im Baum."
+      "verdictHint": "Mit Fehlern: Das Modul ist im Baum, aber einige seiner Definitionen sind falsch oder fehlen darin. Lädt nicht: Nichts aus der Datei ist im Baum.",
+      "originTitle": "Dieselbe Datei wie {path} von {source}",
+      "sources": {
+        "title": "MIB-Quellen",
+        "intro": "Hat eine OID keinen Namen, sucht SnmpLens in seinem Index auf diesem Computer nach den Modulen, die sie definieren, und ruft eines auf Wunsch von seiner Quelle ab. Eine ausgeschaltete Quelle wird nie gefragt. Die Dateien gehören ihren Autoren: SnmpLens liefert keine davon mit.",
+        "indexEmbedded": "Index vom {date}, in dieser Version enthalten.",
+        "indexDownloaded": "Index vom {date}, heruntergeladen (diese Version enthält den vom {embedded}).",
+        "checkNewer": "Nach neuerem Index suchen",
+        "taken": "Ein neuerer Index wurde übernommen: {date}.",
+        "latest": "Dies ist der neueste Index ({date}).",
+        "updateFailed": "Der neuere Index konnte nicht übernommen werden: {error}",
+        "setAside": "Der zuvor heruntergeladene Index wurde zurückgestellt, und der dieser Version antwortet: {problem}",
+        "allOff": "Alle Quellen sind ausgeschaltet: Die MIB-Suche fragt keine davon.",
+        "askLabel": "{name} fragen",
+        "modules": "{count, plural, one {# Modul} other {# Module}}",
+        "up": "Früher fragen",
+        "down": "Später fragen",
+        "orderHint": "Halten mehrere Quellen dasselbe Modul, wird zuerst eine Kopie genommen, die sich fehlerfrei lesen lässt, dann die weiter oben in dieser Liste stehende Quelle."
+      }
     },
     "snmp": {
       "v1v2cTitle": "SNMP v1/v2c",
@@ -1431,7 +1449,8 @@
       "size": "{module} hat nicht die Größe, die der Index angibt, und wurde nicht übernommen.",
       "checksum": "{module} ist nicht die Datei, die der Index nennt (die Prüfsumme weicht ab), und wurde nicht übernommen.",
       "source": "Der Index beschreibt nicht, woher {module} stammt."
-    }
+    },
+    "allOff": "Alle Quellen sind in den MIB-Einstellungen ausgeschaltet, daher wurde keine gefragt."
   },
   "preset": {
     "title": "Dashboard-Vorlagen",

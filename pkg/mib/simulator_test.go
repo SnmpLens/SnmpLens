@@ -1,6 +1,7 @@
 package mib
 
 import (
+	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -41,9 +42,12 @@ var simulatedTables = []string{
 // writes is the one RFC 2578 7.7 reads back — an IpAddress as four
 // sub-identifiers, an InetAddress with its length first, tcpConnTable's four
 // parts. The rules come from the MIB, so a model that wrote an index its own
-// way fails here rather than on screen, as a table of garbled rows.
+// way fails here rather than on screen, as a table of garbled rows. And every
+// row decodes the same from gomib as from gosmi, part for part: what the MIB
+// engine says of an index decides how it is split.
 func TestSimulatedTablesDecode(t *testing.T) {
 	s := loadedService(t)
+	fromGomib := gomibTables{bundledGomibMib(t)}
 	for _, m := range simulator.Models() {
 		t.Run(m.ID, func(t *testing.T) {
 			d := simtest.Start(t, simulator.Device{Model: m.ID})
@@ -74,9 +78,15 @@ func TestSimulatedTablesDecode(t *testing.T) {
 				if err != nil {
 					t.Fatalf("%s: %v", table, err)
 				}
-				for _, dec := range s.DecodeIndexes(table, instances) {
+				decoded := s.DecodeIndexes(table, instances)
+				for _, dec := range decoded {
 					if dec.Error != "" || len(dec.Parts) == 0 {
 						t.Errorf("%s, row %s: %q", table, dec.Raw, dec.Error)
+					}
+				}
+				for i, other := range fromGomib.DecodeIndexes(table, instances) {
+					if !reflect.DeepEqual(other, decoded[i]) {
+						t.Errorf("%s, row %s: gomib %+v, gosmi %+v", table, other.Raw, other, decoded[i])
 					}
 				}
 				rows += len(instances)

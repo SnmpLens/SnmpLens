@@ -220,36 +220,64 @@ func (s *Service) DecodeIndexes(tableOid string, instances []string) []DecodedIn
 		}
 		return out
 	}
-	table := node.AsTable()
-	implied := effectiveImplied(node)
-
+	index := gosmiIndex(node.AsTable(), effectiveImplied(node))
 	for i, raw := range instances {
-		out[i] = decodeInstance(table, implied, raw)
+		out[i] = decodeInstance(index, raw)
 	}
 	return out
 }
 
-func decodeInstance(table gosmi.Table, tableImplied bool, raw string) DecodedIndex {
+// indexObject is one object of a row's INDEX clause, as decoding and encoding
+// an instance read it. The engine says what the object is, IMPLIED included;
+// the rules that turn it into sub-identifiers and back (RFC 2578 7.7) are this
+// file's, the same whichever engine described the MIB.
+type indexObject struct {
+	name string
+	// decode reads the object off the front of subs and says how many
+	// sub-identifiers it took.
+	decode func(subs []uint32) (IndexValue, int, error)
+	encode func(value string) ([]uint32, error)
+}
+
+// gosmiIndex is a row's INDEX as gosmi describes it.
+func gosmiIndex(table gosmi.Table, tableImplied bool) []indexObject {
+	out := make([]indexObject, len(table.Index))
+	for i, idx := range table.Index {
+		// IMPLIED applies to the last index object and only there.
+		implied := tableImplied && i == len(table.Index)-1
+		out[i] = indexObject{
+			name: idx.Name,
+			decode: func(subs []uint32) (IndexValue, int, error) {
+				return decodeOne(idx, subs, implied)
+			},
+			encode: func(value string) ([]uint32, error) {
+				return encodeOne(idx, value, implied)
+			},
+		}
+	}
+	return out
+}
+
+func decodeInstance(index []indexObject, raw string) DecodedIndex {
 	res := DecodedIndex{Raw: raw}
 	subs, err := parseSubIDs(raw)
 	if err != nil {
 		res.Error = err.Error()
 		return res
 	}
-	if len(table.Index) == 0 {
+	if len(index) == 0 {
 		res.Error = "the row declares no INDEX"
 		return res
 	}
 
 	pos := 0
-	for i, idx := range table.Index {
-		implied := tableImplied && i == len(table.Index)-1
-		value, used, err := decodeOne(idx, subs[pos:], implied)
+	for _, idx := range index {
+		value, used, err := idx.decode(subs[pos:])
 		if err != nil {
-			res.Error = fmt.Sprintf("%s: %v", idx.Name, err)
+			res.Error = fmt.Sprintf("%s: %v", idx.name, err)
 			return res
 		}
-		value.Name = idx.Name
+		value.Name = idx.name
 		res.Parts = append(res.Parts, value)
 		pos += used
 	}
@@ -257,6 +285,31 @@ func decodeInstance(table gosmi.Table, tableImplied bool, raw string) DecodedInd
 		res.Error = fmt.Sprintf("%d sub-identifier(s) left over", len(subs)-pos)
 	}
 	return res
+}
+
+// encodeIndex is EncodeIndex once the engine has described the row.
+func encodeIndex(tableOid, tableName string, index []indexObject, values []string) (string, error) {
+	if len(index) == 0 {
+		return "", fmt.Errorf("%s declares no INDEX", tableOid)
+	}
+	if len(values) != len(index) {
+		return "", fmt.Errorf("%s needs %d index value(s), got %d", tableName, len(index), len(values))
+	}
+
+	var subs []uint32
+	for i, idx := range index {
+		enc, err := idx.encode(strings.TrimSpace(values[i]))
+		if err != nil {
+			return "", fmt.Errorf("%s: %w", idx.name, err)
+		}
+		subs = append(subs, enc...)
+	}
+
+	parts := make([]string, len(subs))
+	for i, v := range subs {
+		parts[i] = strconv.FormatUint(uint64(v), 10)
+	}
+	return strings.Join(parts, "."), nil
 }
 
 // decodeOne reads one INDEX object off the front of subs and reports how many
@@ -291,43 +344,57 @@ func decodeOne(node gosmi.SmiNode, subs []uint32, implied bool) (IndexValue, int
 		return IndexValue{Display: strconv.FormatUint(v, 10), Sort: float64(v), Numeric: true}, 1, nil
 
 	case types.BaseTypeObjectIdentifier:
-		n, start, err := lengthOf(subs, implied, -1)
-		if err != nil {
-			return IndexValue{}, 0, err
-		}
-		parts := make([]string, n)
-		for i := 0; i < n; i++ {
-			parts[i] = strconv.FormatUint(uint64(subs[start+i]), 10)
-		}
-		return IndexValue{Display: strings.Join(parts, ".")}, start + n, nil
+		return readOID(subs, implied)
 
 	case types.BaseTypeOctetString, types.BaseTypeBits:
 		// IpAddress is an OCTET STRING of four octets that everyone reads as
 		// an address, and it is the commonest index in the standard MIBs.
+		ip := node.Type.Name == "IpAddress"
 		fixed := fixedSize(node.Type)
-		if node.Type.Name == "IpAddress" {
+		if ip {
 			fixed = 4
 		}
-		n, start, err := lengthOf(subs, implied, fixed)
-		if err != nil {
-			return IndexValue{}, 0, err
-		}
-		octets := make([]byte, n)
-		for i := 0; i < n; i++ {
-			// Through a local, so the bound and the narrowing sit on the same
-			// value. Written as two reads of subs[start+i] this is the same
-			// code, but neither a reader nor CodeQL can see that the thing
-			// checked is the thing converted — it reported it as an unbounded
-			// uint32 to uint8.
-			sub := subs[start+i]
-			if sub > math.MaxUint8 {
-				return IndexValue{}, 0, fmt.Errorf("sub-identifier %d is not an octet", sub)
-			}
-			octets[i] = byte(sub)
-		}
-		return IndexValue{Display: renderOctets(node.Type, octets)}, start + n, nil
+		return readOctets(subs, implied, fixed, ip)
 	}
 	return IndexValue{}, 0, fmt.Errorf("cannot index on %s", node.Type.BaseType)
+}
+
+// readOID reads an OBJECT IDENTIFIER index value: the rest of the instance
+// when IMPLIED, a length and that many sub-identifiers otherwise.
+func readOID(subs []uint32, implied bool) (IndexValue, int, error) {
+	n, start, err := lengthOf(subs, implied, -1)
+	if err != nil {
+		return IndexValue{}, 0, err
+	}
+	parts := make([]string, n)
+	for i := 0; i < n; i++ {
+		parts[i] = strconv.FormatUint(uint64(subs[start+i]), 10)
+	}
+	return IndexValue{Display: strings.Join(parts, ".")}, start + n, nil
+}
+
+// readOctets reads an OCTET STRING index value — fixed octets, the rest of the
+// instance when IMPLIED, or a length and that many — and shows it as an
+// address when it is one.
+func readOctets(subs []uint32, implied bool, fixed int, ipAddress bool) (IndexValue, int, error) {
+	n, start, err := lengthOf(subs, implied, fixed)
+	if err != nil {
+		return IndexValue{}, 0, err
+	}
+	octets := make([]byte, n)
+	for i := 0; i < n; i++ {
+		// Through a local, so the bound and the narrowing sit on the same
+		// value. Written as two reads of subs[start+i] this is the same
+		// code, but neither a reader nor CodeQL can see that the thing
+		// checked is the thing converted — it reported it as an unbounded
+		// uint32 to uint8.
+		sub := subs[start+i]
+		if sub > math.MaxUint8 {
+			return IndexValue{}, 0, fmt.Errorf("sub-identifier %d is not an octet", sub)
+		}
+		octets[i] = byte(sub)
+	}
+	return IndexValue{Display: displayOctets(ipAddress, octets)}, start + n, nil
 }
 
 // lengthOf resolves how many sub-identifiers a variable-length index object
@@ -371,6 +438,14 @@ func lengthOf(subs []uint32, implied bool, fixed int) (n, start int, err error) 
 }
 
 // fixedSize returns the single exact size a type allows, or -1.
+func fixedSize(t *models.Type) int {
+	if len(t.Ranges) != 1 {
+		return -1
+	}
+	return exactSize(t.Ranges[0].MinValue, t.Ranges[0].MaxValue)
+}
+
+// exactSize is the size SIZE (min..max) allows when that is one size, or -1.
 //
 // The upper bound is on the CONVERSION, and it is not theoretical: MinValue is
 // an int64 read out of a MIB, MIBs are files the user drops in, and `int` is 32
@@ -379,22 +454,18 @@ func lengthOf(subs []uint32, implied bool, fixed int) (n, start int, err error) 
 // so the same file is refused on every platform instead of only on the small
 // one, which is the sort of difference nobody finds until someone runs the
 // 32-bit build.
-func fixedSize(t *models.Type) int {
-	if len(t.Ranges) != 1 {
+func exactSize(minValue, maxValue int64) int {
+	if minValue != maxValue || minValue < 0 || minValue > math.MaxInt32 {
 		return -1
 	}
-	r := t.Ranges[0]
-	if r.MinValue != r.MaxValue || r.MinValue < 0 || r.MinValue > math.MaxInt32 {
-		return -1
-	}
-	return int(r.MinValue)
+	return int(minValue)
 }
 
-// renderOctets shows a string as text when it is text and as hex when it is
+// displayOctets shows a string as text when it is text and as hex when it is
 // not: a MAC address read as characters is unreadable, and so is a device name
 // read as decimal bytes.
-func renderOctets(t *models.Type, b []byte) string {
-	if t.Name == "IpAddress" && len(b) == 4 {
+func displayOctets(ipAddress bool, b []byte) string {
+	if ipAddress && len(b) == 4 {
 		return fmt.Sprintf("%d.%d.%d.%d", b[0], b[1], b[2], b[3])
 	}
 	printable := len(b) > 0
@@ -490,30 +561,7 @@ func (s *Service) EncodeIndex(tableOid string, values []string) (string, error) 
 	if err != nil {
 		return "", err
 	}
-	table := node.AsTable()
-	tableImplied := effectiveImplied(node)
-	if len(table.Index) == 0 {
-		return "", fmt.Errorf("%s declares no INDEX", tableOid)
-	}
-	if len(values) != len(table.Index) {
-		return "", fmt.Errorf("%s needs %d index value(s), got %d", node.Name, len(table.Index), len(values))
-	}
-
-	var subs []uint32
-	for i, idx := range table.Index {
-		implied := tableImplied && i == len(table.Index)-1
-		enc, err := encodeOne(idx, strings.TrimSpace(values[i]), implied)
-		if err != nil {
-			return "", fmt.Errorf("%s: %w", idx.Name, err)
-		}
-		subs = append(subs, enc...)
-	}
-
-	parts := make([]string, len(subs))
-	for i, v := range subs {
-		parts[i] = strconv.FormatUint(uint64(v), 10)
-	}
-	return strings.Join(parts, "."), nil
+	return encodeIndex(tableOid, node.Name, gosmiIndex(node.AsTable(), effectiveImplied(node)), values)
 }
 
 func encodeOne(node gosmi.SmiNode, value string, implied bool) ([]uint32, error) {
@@ -555,32 +603,30 @@ func encodeOne(node gosmi.SmiNode, value string, implied bool) ([]uint32, error)
 		return withLength(subs, implied, -1)
 
 	case types.BaseTypeOctetString, types.BaseTypeBits:
-		fixed := fixedSize(node.Type)
-		var octets []uint32
 		if node.Type.Name == "IpAddress" {
-			fixed = 4
-			ip, err := parseDottedQuad(value)
-			if err != nil {
-				return nil, err
-			}
-			octets = ip
-		} else if hex, ok := parseHexOctets(value); ok {
-			// The form renderOctets shows for a non-printable string, which is
-			// what a MAC address is. Without this the two halves do not meet:
-			// the row reads 00:1b:44:11:3a:b7 and typing that back gave 17
-			// octets — refused for a fixed SIZE(6), and silently accepted as a
-			// 17-octet index for a variable-length one, creating a row at an
-			// address nobody asked for.
-			octets = hex
-		} else {
-			octets = make([]uint32, 0, len(value))
-			for _, b := range []byte(value) {
-				octets = append(octets, uint32(b))
-			}
+			return parseDottedQuad(value)
 		}
-		return withLength(octets, implied, fixed)
+		return withLength(octetsOf(value), implied, fixedSize(node.Type))
 	}
 	return nil, fmt.Errorf("cannot index on %s", node.Type.BaseType)
+}
+
+// octetsOf is a typed OCTET STRING index value as octets: the hex
+// displayOctets shows for a string that is not text, or the text itself.
+//
+// Without the hex the two halves do not meet: the row reads 00:1b:44:11:3a:b7
+// and typing that back gave 17 octets — refused for a fixed SIZE(6), and
+// silently accepted as a 17-octet index for a variable-length one, creating a
+// row at an address nobody asked for.
+func octetsOf(value string) []uint32 {
+	if hex, ok := parseHexOctets(value); ok {
+		return hex
+	}
+	octets := make([]uint32, 0, len(value))
+	for _, b := range []byte(value) {
+		octets = append(octets, uint32(b))
+	}
+	return octets
 }
 
 // withLength prefixes a variable-length index value with its length, following
@@ -661,7 +707,7 @@ func wireTypeOf(t *models.Type) string {
 	return ""
 }
 
-// parseHexOctets reads the colon- or hyphen-separated hex renderOctets emits.
+// parseHexOctets reads the colon- or hyphen-separated hex displayOctets emits.
 //
 // Deliberately strict: every group exactly two hex digits, at least two
 // groups. "ab" is a two-character STRING index and must stay one, and a

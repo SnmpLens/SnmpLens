@@ -5,6 +5,7 @@ package mib
 
 import (
 	"fmt"
+	"strconv"
 
 	gm "github.com/gosnmp/gomib/mib"
 )
@@ -40,15 +41,15 @@ func gomibWireType(t *gm.Type) string {
 	return ""
 }
 
-// gomibTableInfo is Service.Table's answer from gomib: the table holding oid,
-// which may name the table, its row, a column or an instance.
-func gomibTableInfo(m *gm.Mib, oid string) (*TableInfo, error) {
+// gomibTable is the table holding oid, which may name the table, its row, a
+// column or an instance, and the table's row.
+func gomibTable(m *gm.Mib, oid string) (*gm.Node, *gm.Object, error) {
 	n, _, err := gomibLookup(m, oid)
 	if err != nil {
-		return nil, fmt.Errorf("%q is not an OID", oid)
+		return nil, nil, fmt.Errorf("%q is not an OID", oid)
 	}
 	if n == nil {
-		return nil, fmt.Errorf("%s is not in any loaded MIB", oid)
+		return nil, nil, fmt.Errorf("%s is not in any loaded MIB", oid)
 	}
 	switch n.Kind() {
 	case gm.KindColumn:
@@ -57,13 +58,21 @@ func gomibTableInfo(m *gm.Mib, oid string) (*TableInfo, error) {
 		n = n.Parent()
 	case gm.KindTable:
 	default:
-		return nil, fmt.Errorf("%s is a %s, not a table", oid, gomibKind(n.Kind()))
+		return nil, nil, fmt.Errorf("%s is a %s, not a table", oid, gomibKind(n.Kind()))
 	}
 	table := n.Object()
 	if table == nil || table.Entry() == nil {
-		return nil, fmt.Errorf("%s has no row", oid)
+		return nil, nil, fmt.Errorf("%s has no row", oid)
 	}
-	row := table.Entry()
+	return n, table.Entry(), nil
+}
+
+// gomibTableInfo is Service.Table's answer from gomib.
+func gomibTableInfo(m *gm.Mib, oid string) (*TableInfo, error) {
+	n, row, err := gomibTable(m, oid)
+	if err != nil {
+		return nil, err
+	}
 	info := &TableInfo{Oid: n.OID().String(), Name: n.Name(), RowOid: row.OID().String(), RowName: row.Name()}
 	if aug := row.Augments(); aug != nil {
 		info.Augments = aug.Name()
@@ -107,4 +116,187 @@ func gomibTableInfo(m *gm.Mib, oid string) (*TableInfo, error) {
 		return nil, fmt.Errorf("%s has no columns", oid)
 	}
 	return info, nil
+}
+
+// gomibIndexType is what decoding and encoding an index object need to know of
+// its type: its base through every textual convention, the one size its SIZE
+// allows (-1 if not one), and its enumeration.
+type gomibIndexType struct {
+	// known is false when nothing resolved the type; the object is then read
+	// as one number, as it was from gosmi.
+	known bool
+	base  gm.BaseType
+	fixed int
+	enums []gm.NamedValue
+}
+
+// gomibIndexTypeOf is the type of one object of an INDEX clause.
+//
+// An SMIv1 INDEX may name a type instead of an object (RFC 1212 4.1.6, an
+// INDEX { INTEGER }), which gomib keeps as TypeName: it is looked up, and the
+// three ASN.1 types such a clause can name are known without a module.
+func gomibIndexTypeOf(m *gm.Mib, e gm.IndexEntry) gomibIndexType {
+	if o := e.Object; o != nil {
+		if o.Type() == nil {
+			return gomibIndexType{fixed: -1}
+		}
+		return gomibIndexType{known: true, base: o.Type().EffectiveBase(),
+			fixed: gomibExactSize(o.EffectiveSizes()), enums: o.EffectiveEnums()}
+	}
+	if t := m.Type(e.TypeName); t != nil {
+		return gomibIndexType{known: true, base: t.EffectiveBase(),
+			fixed: gomibExactSize(t.EffectiveSizes()), enums: t.EffectiveEnums()}
+	}
+	switch e.TypeName {
+	case "INTEGER":
+		return gomibIndexType{known: true, base: gm.BaseInteger32, fixed: -1}
+	case "OCTET STRING":
+		return gomibIndexType{known: true, base: gm.BaseOctetString, fixed: -1}
+	case "OBJECT IDENTIFIER":
+		return gomibIndexType{known: true, base: gm.BaseObjectIdentifier, fixed: -1}
+	}
+	return gomibIndexType{fixed: -1}
+}
+
+// gomibExactSize is the one size a SIZE constraint allows, or -1: a single
+// range whose two ends are the same number, within exactSize's bound.
+func gomibExactSize(sizes []gm.Range) int {
+	if len(sizes) != 1 {
+		return -1
+	}
+	lo, okLo := sizes[0].Min.AsInt64()
+	hi, okHi := sizes[0].Max.AsInt64()
+	if !okLo || !okHi {
+		return -1
+	}
+	return exactSize(lo, hi)
+}
+
+// gomibIndex is a row's INDEX as gomib describes it, AUGMENTS followed —
+// IMPLIED included, which gosmi lost on an augmenting row.
+func gomibIndex(m *gm.Mib, row *gm.Object) []indexObject {
+	entries := row.EffectiveIndexes()
+	out := make([]indexObject, len(entries))
+	for i, e := range entries {
+		t := gomibIndexTypeOf(m, e)
+		name := e.TypeName
+		if e.Object != nil {
+			name = e.Object.Name()
+		}
+		implied := e.Implied && i == len(entries)-1
+		out[i] = indexObject{
+			name: name,
+			decode: func(subs []uint32) (IndexValue, int, error) {
+				return gomibDecodeOne(t, subs, implied)
+			},
+			encode: func(value string) ([]uint32, error) {
+				return gomibEncodeOne(t, value, implied)
+			},
+		}
+	}
+	return out
+}
+
+// gomibIsInteger reports whether an index of this base is one sub-identifier.
+func gomibIsInteger(b gm.BaseType) bool {
+	switch b {
+	case gm.BaseInteger32, gm.BaseUnsigned32, gm.BaseGauge32, gm.BaseCounter32,
+		gm.BaseCounter64, gm.BaseTimeTicks:
+		return true
+	}
+	return false
+}
+
+// gomibDecodeOne is decodeOne for a type gomib described: the same rules,
+// read off the base type, which carries IpAddress through any textual
+// convention rather than recognising it by name.
+func gomibDecodeOne(t gomibIndexType, subs []uint32, implied bool) (IndexValue, int, error) {
+	if len(subs) == 0 {
+		return IndexValue{}, 0, fmt.Errorf("ran out of sub-identifiers")
+	}
+	switch {
+	case !t.known || gomibIsInteger(t.base):
+		if t.known && t.base == gm.BaseInteger32 && len(t.enums) > 0 {
+			v := int64(subs[0])
+			// "unknown" for a value the enumeration does not list, as gosmi's
+			// Enum.Name answered.
+			label := "unknown"
+			for _, e := range t.enums {
+				if e.Value == v {
+					label = e.Label
+					break
+				}
+			}
+			return IndexValue{Display: fmt.Sprintf("%s(%d)", label, v), Sort: float64(v), Numeric: true}, 1, nil
+		}
+		v := uint64(subs[0])
+		return IndexValue{Display: strconv.FormatUint(v, 10), Sort: float64(v), Numeric: true}, 1, nil
+	case t.base == gm.BaseObjectIdentifier:
+		return readOID(subs, implied)
+	case t.base == gm.BaseIPAddress:
+		return readOctets(subs, implied, 4, true)
+	case t.base == gm.BaseOctetString, t.base == gm.BaseBits, t.base == gm.BaseOpaque:
+		return readOctets(subs, implied, t.fixed, false)
+	}
+	return IndexValue{}, 0, fmt.Errorf("cannot index on %s", t.base)
+}
+
+// gomibEncodeOne is encodeOne for a type gomib described.
+func gomibEncodeOne(t gomibIndexType, value string, implied bool) ([]uint32, error) {
+	if value == "" {
+		return nil, fmt.Errorf("no value given")
+	}
+	switch {
+	case !t.known || gomibIsInteger(t.base):
+		// A label is what the UI shows, so it has to be accepted back.
+		for _, e := range t.enums {
+			if e.Label == value {
+				return []uint32{uint32(e.Value)}, nil
+			}
+		}
+		v, err := strconv.ParseUint(value, 10, 32)
+		if err != nil {
+			return nil, fmt.Errorf("%q is not a number", value)
+		}
+		return []uint32{uint32(v)}, nil
+	case t.base == gm.BaseObjectIdentifier:
+		subs, err := parseSubIDs(value)
+		if err != nil {
+			return nil, err
+		}
+		return withLength(subs, implied, -1)
+	case t.base == gm.BaseIPAddress:
+		return parseDottedQuad(value)
+	case t.base == gm.BaseOctetString, t.base == gm.BaseBits, t.base == gm.BaseOpaque:
+		return withLength(octetsOf(value), implied, t.fixed)
+	}
+	return nil, fmt.Errorf("cannot index on %s", t.base)
+}
+
+// gomibDecodeIndexes is Service.DecodeIndexes's answer from gomib.
+func gomibDecodeIndexes(m *gm.Mib, tableOid string, instances []string) []DecodedIndex {
+	out := make([]DecodedIndex, len(instances))
+	_, row, err := gomibTable(m, tableOid)
+	if err != nil {
+		// With no MIB there is nothing to decode into. Hand back the raw
+		// instance rather than failing, so the table still renders.
+		for i, raw := range instances {
+			out[i] = DecodedIndex{Raw: raw, Error: err.Error()}
+		}
+		return out
+	}
+	index := gomibIndex(m, row)
+	for i, raw := range instances {
+		out[i] = decodeInstance(index, raw)
+	}
+	return out
+}
+
+// gomibEncodeIndex is Service.EncodeIndex's answer from gomib.
+func gomibEncodeIndex(m *gm.Mib, tableOid string, values []string) (string, error) {
+	n, row, err := gomibTable(m, tableOid)
+	if err != nil {
+		return "", err
+	}
+	return encodeIndex(tableOid, n.Name(), gomibIndex(m, row), values)
 }

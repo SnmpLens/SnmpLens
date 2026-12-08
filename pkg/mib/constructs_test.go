@@ -280,7 +280,20 @@ func TestNotificationsAndInstancesAreNamed(t *testing.T) {
 // an OBJECT IDENTIFIER takes a length unless it is IMPLIED (RFC 2578 7.7), an
 // enumeration shows its label, and a sub-identifier past 255 is not an octet.
 func TestIndexesOfEveryShape(t *testing.T) {
-	s, _ := constructsService(t)
+	gosmiService, _ := constructsService(t)
+	engines := map[string]tableEngine{
+		"gosmi": gosmiService,
+		"gomib": gomibTables{gomibWithBundled(t, map[string]string{
+			"EXAMPLE-CONSTRUCTS-MIB": constructsMib,
+			"example-v1.mib":         v1Module,
+		})},
+	}
+	for _, name := range []string{"gosmi", "gomib"} {
+		t.Run(name, func(t *testing.T) { indexesOfEveryShape(t, engines[name]) })
+	}
+}
+
+func indexesOfEveryShape(t *testing.T, s tableEngine) {
 	cases := []struct {
 		table, instance string
 		values          []string

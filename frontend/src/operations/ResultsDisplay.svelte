@@ -16,6 +16,8 @@
   } from './tableRows';
   import { MibTable, MibDecodeIndexes, MibEncodeIndex } from '../../wailsjs/go/app/App';
   import { targetLabels } from '../stores/targetLabels';
+  import { findMibOf } from '../stores/mibFinder';
+  import { namedShortOfAnObject } from '../utils/mibFinder';
   import { displayTarget, targetTitle } from '../utils/targets';
 
   const dispatch = createEventDispatcher();
@@ -893,6 +895,14 @@
                           <span class="oid-name">{oidInfoCache[walkItem.oid].name}</span>
                         {/if}
                         <span class="oid-raw">{walkItem.oid}</span>
+                        {#if namedShortOfAnObject(oidInfoCache[walkItem.oid])}
+                          <button
+                            class="btn-find-mib"
+                            on:click|stopPropagation={() => findMibOf(walkItem.oid)}
+                            title={$_('mibFinder.findIts')}
+                            aria-label={$_('mibFinder.findIts')}
+                          ><Icon name="package" size={12} /></button>
+                        {/if}
                       </td>
                       <td>{walkItem.type}</td>
                       <td class="value-cell" title={JSON.stringify(walkItem.value)}>{formatValueWithEnum(walkItem.value, walkItem.oid, walkItem.type, oidInfoCache)}</td>
@@ -916,6 +926,9 @@
               <span class="rlabel">{$_('common.oid')}</span>
               <span class="rval mono">{res.result.oid}</span>
               <button class="btn-copy-small" on:click={() => copyToClipboard(res.result.oid, $_('common.oid'))} title={$_('common.copyOid')}><Icon name="copy" size={13} /></button>
+              {#if namedShortOfAnObject(oidInfoCache[res.result.oid])}
+                <button class="btn-copy-small" on:click={() => findMibOf(res.result.oid)} title={$_('mibFinder.findIts')} aria-label={$_('mibFinder.findIts')}><Icon name="package" size={13} /></button>
+              {/if}
             </span>
             <span class="rfield">
               <span class="rlabel">{$_('common.type')}</span>
@@ -1008,6 +1021,26 @@
 
   .oid-raw {
     color: var(--text-muted);
+  }
+
+  /* "Find its MIB": on a row no loaded MIB names down to an object, shown
+     faintly until the row is hovered — a walk of an unknown subtree puts it on
+     every row. */
+  .btn-find-mib {
+    background: transparent;
+    border: none;
+    cursor: pointer;
+    padding: 0 4px;
+    margin-left: 4px;
+    vertical-align: middle;
+    color: var(--text-muted);
+    opacity: 0.35;
+    transition: opacity 0.2s;
+  }
+
+  .walk-result-row:hover .btn-find-mib,
+  .btn-find-mib:focus-visible {
+    opacity: 1;
   }
 
   /* Light vertical separators between result-table columns */

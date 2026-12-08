@@ -71,7 +71,7 @@ Measured on a sample of 200 modules:
   A subtree is only where a module's definitions start, so the longest one above an OID nobody defines is an
   ancestor's (CISCO-SMI's `1.3.6.1.4.1.9` for an unknown `1.3.6.1.4.1.9.9.999`): after the fetch, the OID must
   resolve deeper than it did, or the answer is that no source defines it. Two pull requests:
-  - [ ] **4a. In Go.** The index embedded is COMMITTED (`pkg/mibindex/index/`, decided 2026-12-08), as
+  - [x] **4a. In Go.** (#231) The index embedded is COMMITTED (`pkg/mibindex/index/`, decided 2026-12-08), as
     SnmpLens/mib-index released it: a test holds it to the index's key, and `go run ./tools/mibindex take` refreshes
     it, by a pull request before each release. About 1.6 MB of history per refresh, against a checkout that builds
     and tests that run on the real index. `MibIndexFind` offers the modules that start on the OID's path below
@@ -79,7 +79,7 @@ Measured on a sample of 200 modules:
     library lacks — from its own source first, the copy the engine read cleanly before one it did not — from
     raw.githubusercontent.com at the indexed commit, checks each against size and SHA-256, and imports all of it
     or nothing.
-  - [ ] **4b. In the interface.** "Find its MIB" where a walk or a GET shows an OID no loaded MIB names down to an
+  - [x] **4b. In the interface.** (#232) "Find its MIB" where a walk or a GET shows an OID no loaded MIB names down to an
     object, and a dialog taking any OID; after a fetch, the MIBs reloaded and the OID resolved again.
   Measured on the real index: decoded on first use in 0.46 s, 22.5 MB of memory, a lookup in 0.1 ms. Past the
   first few, the modules on an OID's path start at the top of the tree — old collections define `enterprises`,

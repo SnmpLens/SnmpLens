@@ -1,6 +1,7 @@
 package app
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -78,7 +79,7 @@ type MibCandidate struct {
 	Deepest bool `json:"deepest"`
 	// Errors is how many errors the engine found in the copy offered.
 	Errors int `json:"errors"`
-	// Also are the other sources holding a module of that name.
+	// Also names the other sources holding a module of that name.
 	Also []string `json:"also,omitempty"`
 	// InLibrary: a file of the library declares the module, and the loaded
 	// MIBs do not name the OID by it. It is switched on, not fetched.
@@ -116,9 +117,13 @@ func (a *App) MibIndexFind(oid string) (MibFinding, error) {
 		if deepest == 0 {
 			deepest = m.Depth
 		}
+		var also []string
+		for _, id := range m.Also {
+			also = append(also, cmp.Or(names[id], id))
+		}
 		out.Candidates = append(out.Candidates, MibCandidate{
-			Module: m.Name, Source: m.Source, SourceName: names[m.Source], Subtree: m.Subtree,
-			Deepest: m.Depth == deepest, Errors: m.Errors, Also: m.Also, InLibrary: library[m.Name],
+			Module: m.Name, Source: m.Source, SourceName: cmp.Or(names[m.Source], m.Source), Subtree: m.Subtree,
+			Deepest: m.Depth == deepest, Errors: m.Errors, Also: also, InLibrary: library[m.Name],
 		})
 		if len(out.Candidates) == maxCandidates {
 			break

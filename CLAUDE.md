@@ -446,6 +446,13 @@ commit the index names, every redirect refused and each file held to the index's
 (`pkg/mibfetch`). One file that fails imports nothing: a module without its root is not worth importing. What
 passes is staged in `mib-temp/` and handed to `ImportMibFiles` by path, as a drop is, so it faces the same gate.
 
+**The renderer asks where the question arises** (`mib/MibFinder.svelte`, opened through `stores/mibFinder.js`): on a
+walk's row or a GET's result whose OID the loaded MIBs name short of an object (`namedShortOfAnObject`: its details
+carry no syntax), and from the MIB panel for any OID. After a fetch the MIBs are loaded again and the OID asked
+again, because only a load says how deep a module goes: named deeper is the answer, named where it was means no
+source defines it. The Operations results ask `ResolveOids` again on every load, or the rows would keep the names
+from before it. The demo refuses the fetch.
+
 ## The port mapper
 
 *Network → Port map* says what is plugged into which port of a switch: the MAC addresses it learnt on each, the IP

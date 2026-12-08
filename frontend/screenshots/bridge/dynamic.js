@@ -372,6 +372,36 @@ dynamic.GetOidDetails = (oid) => {
 };
 
 /**
+ * The MIB finder's answer, worked out from the OID asked.
+ *
+ * Not the Go search — there is no index here — but its shape: one fixture
+ * for every OID would offer CISCO-PROCESS-MIB for an OID of HP's. A Cisco OID
+ * under 1.3.6.1.4.1.9.9.109 is CISCO-PROCESS-MIB's, any other under
+ * 1.3.6.1.4.1.9 has CISCO-SMI as its nearest start, anything else nothing.
+ */
+dynamic.MibIndexFind = (oid) => {
+  const id = String(oid || '').trim().replace(/^\./, '');
+  const underEnterprises = id.startsWith('1.3.6.1.4.1.');
+  const others = ['netdisco-mibs', 'LibreNMS', 'pysnmp\u2019s MIB corpus'];
+  const candidates = [];
+  if (id.startsWith('1.3.6.1.4.1.9.9.109.')) {
+    candidates.push({ module: 'CISCO-PROCESS-MIB', source: 'cisco', sourceName: 'Cisco', subtree: '1.3.6.1.4.1.9.9.109',
+      deepest: true, errors: 0, also: others });
+  }
+  if (id === '1.3.6.1.4.1.9' || id.startsWith('1.3.6.1.4.1.9.')) {
+    candidates.push({ module: 'CISCO-SMI', source: 'cisco', sourceName: 'Cisco', subtree: '1.3.6.1.4.1.9',
+      deepest: candidates.length === 0, errors: 0, also: others });
+  }
+  return {
+    oid: id,
+    named: underEnterprises ? 'enterprises' : '',
+    at: underEnterprises ? '1.3.6.1.4.1' : '',
+    indexBuilt: '2026-12-08T18:16:47Z',
+    candidates,
+  };
+};
+
+/**
  * The session list, with its target list kept in step with the series.
  *
  * The fixture names three targets and the chart now draws five. The panel takes
@@ -461,6 +491,7 @@ const DEMO_ONLY = {
   SimulatorPorts: 'A device’s ports are read from its model by the application itself.',
   SimulatorConnect: 'Plugging a cable in writes it to your configuration directory and recables the devices running on this machine.',
   SimulatorDisconnect: 'Unplugging a cable writes to your configuration directory and recables the devices running on this machine.',
+  MibIndexFetch: 'Fetching a MIB downloads it from its source and writes it to your MIB folder.',
 };
 
 for (const [name, why] of Object.entries(DEMO_ONLY)) {

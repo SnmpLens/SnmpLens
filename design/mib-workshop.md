@@ -95,8 +95,9 @@ Measured on a sample of 200 modules:
 - [x] **7. gomib, gosmi removed** (#205's step 9): `third_party/gosmi`, the `replace` and what only gosmi needed.
   Step 6 already takes it out of the build — nothing imports it, so `go mod tidy` drops the requirement — and
   replaces `gosmicontract_test.go` with `syntaxcontract_test.go`. (#235)
-- [ ] **8. A dry run of the release workflow**: everything built and packaged on the three platforms, nothing
-  signed or published. `release.yml` runs on a tag only, and a tag publishes.
+- [x] **8. A dry run of the release workflow**: everything built and packaged on the three platforms, nothing
+  signed or published. `release.yml` runs on a tag only, and a tag publishes. (#236: started by hand it is a dry
+  run; the first, as `v1.10.0-dryrun`, built the ten packages in four minutes.)
 - [ ] **9. The release.**
 
 Later, unless they are wanted before the release:

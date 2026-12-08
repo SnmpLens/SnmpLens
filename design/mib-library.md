@@ -77,7 +77,7 @@ and diagnostics MOVE out of Settings → MIB, and no release comes before the fu
 
 ## Order
 
-- [ ] **1. In Go.** `MibLibrarySearch`, paged, with the library's state joined; the vendor of an index module from
+- [x] **1. In Go.** (#239) `MibLibrarySearch`, paged, with the library's state joined; the vendor of an index module from
   its subtrees; `MibModuleInfo(module)` for the detail, MODULE-IDENTITY included. Tests on the real embedded index:
   `CISCO-PROCESS-MIB` by name, by its OID and under Cisco; a module the library holds and one it lacks; a source
   switched off; the page bounds. The search measured again through the bridge's types.

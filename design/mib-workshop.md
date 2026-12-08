@@ -71,7 +71,7 @@ Measured on a sample of 200 modules:
   A subtree is only where a module's definitions start, so the longest one above an OID nobody defines is an
   ancestor's (CISCO-SMI's `1.3.6.1.4.1.9` for an unknown `1.3.6.1.4.1.9.9.999`): after the fetch, the OID must
   resolve deeper than it did, or the answer is that no source defines it. Two pull requests:
-  - [ ] **4a. In Go.** The index embedded is COMMITTED (`pkg/mibindex/index/`, decided 2026-12-08), as
+  - [x] **4a. In Go.** (#231) The index embedded is COMMITTED (`pkg/mibindex/index/`, decided 2026-12-08), as
     SnmpLens/mib-index released it: a test holds it to the index's key, and `go run ./tools/mibindex take` refreshes
     it, by a pull request before each release. About 1.6 MB of history per refresh, against a checkout that builds
     and tests that run on the real index. `MibIndexFind` offers the modules that start on the OID's path below

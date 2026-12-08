@@ -22,6 +22,8 @@
   import UpdateBanner from './UpdateBanner.svelte';
   import SimulatorModal from './SimulatorModal.svelte';
   import ImportReport from './mib/ImportReport.svelte';
+  import MibFinder from './mib/MibFinder.svelte';
+  import { mibFindRequest } from './stores/mibFinder';
   import { buildImportReport, chooseVersion, reportNeedsAttention, IMPORTED, REPLACED, PRESENT } from './utils/importReport';
   import { trapStore } from './stores/trapStore';
   import { updateStore } from './stores/updateStore';
@@ -562,6 +564,14 @@
         </div>
       </div>
     </div>
+  {/if}
+
+  <!-- Which module defines an OID, and fetching it (mib/MibFinder.svelte),
+       asked for from a walk's row, a GET's result or the MIB panel. -->
+  {#if $mibFindRequest}
+    {#key $mibFindRequest.stamp}
+      <MibFinder oid={$mibFindRequest.oid} on:close={() => mibFindRequest.set(null)} />
+    {/key}
   {/if}
 
   {#if showTargets}

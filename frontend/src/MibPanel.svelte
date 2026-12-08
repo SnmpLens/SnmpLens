@@ -16,6 +16,7 @@
   import { _ } from 'svelte-i18n';
   import { get } from 'svelte/store';
   import { canGet, canWalk, canWalkAsTable, isWritable, normalizeAccess } from './utils/mibNode';
+  import { findMibOf } from './stores/mibFinder';
 
   const dispatch = createEventDispatcher();
 
@@ -657,6 +658,14 @@
       title={compactMode ? $_('mib.compactDisable') : $_('mib.compactEnable')}
     >
       <Icon name={compactMode ? 'chevrons-down-up' : 'chevrons-up-down'} />
+    </button>
+    <button
+      class="btn tertiary"
+      on:click={() => findMibOf('')}
+      title={$_('mibFinder.openTitle')}
+      aria-label={$_('mibFinder.openTitle')}
+    >
+      <Icon name="package" />
     </button>
     <button
       class="btn tertiary keyboard-help-btn"

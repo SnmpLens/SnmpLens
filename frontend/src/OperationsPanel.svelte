@@ -67,6 +67,14 @@
       }
     }
   }
+  // A load — a MIB fetched, imported or switched on — changes what the OIDs on
+  // screen are called, so they are asked again.
+  let resolvedWith = null;
+  $: if ($mibStore.tree !== resolvedWith) {
+    resolvedWith = $mibStore.tree;
+    if (bulkResults.length > 0) resolveResultOids(bulkResults);
+  }
+
   let previousSelectedNode = null;
   let lastAutoFilledValue = ''; // Store the last auto-filled value
 

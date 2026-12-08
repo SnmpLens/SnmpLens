@@ -1,0 +1,41 @@
+{
+  "sources": [
+    {
+      "id": "cisco",
+      "name": "Cisco",
+      "repo": "cisco/cisco-mibs",
+      "branch": "main",
+      "paths": ["v2", "v1", "ME1200-MIBS", "sdwan", "ucs-mibs", "ucs-C-Series-mibs"],
+      "url": "https://github.com/cisco/cisco-mibs",
+      "licence": "Cisco's MIBs, published by Cisco. Each file carries Cisco's copyright notice; the repository states no licence."
+    },
+    {
+      "id": "netdisco",
+      "name": "netdisco-mibs",
+      "repo": "netdisco/netdisco-mibs",
+      "branch": "master",
+      "paths": ["."],
+      "exclude": ["EXTRAS"],
+      "url": "https://github.com/netdisco/netdisco-mibs",
+      "licence": "Vendors' MIBs collected by the Netdisco project. The files belong to their authors; the repository states no licence."
+    },
+    {
+      "id": "librenms",
+      "name": "LibreNMS",
+      "repo": "librenms/librenms",
+      "branch": "master",
+      "paths": ["mibs"],
+      "url": "https://github.com/librenms/librenms/tree/master/mibs",
+      "licence": "Vendors' MIBs shipped with LibreNMS. The files belong to their authors; LibreNMS's GPL-3.0 covers its own code."
+    },
+    {
+      "id": "pysnmp",
+      "name": "pysnmp's MIB corpus",
+      "repo": "lextudio/mibs.pysnmp.com",
+      "branch": "master",
+      "paths": ["asn1"],
+      "url": "https://mibs.pysnmp.com",
+      "licence": "MIBs collected by LeXtudio for pysnmp. The files belong to their authors; the repository's Apache-2.0 covers its tooling."
+    }
+  ]
+}

@@ -52,18 +52,24 @@ Measured on a sample of 200 modules:
 
 - [x] **1. gomib in `main`** (#205): the engine, the canary, and `tools/gomibwatch.mjs`, which keeps one issue
   saying when gomib has moved past the pinned commit. No release.
-- [ ] **2. Vendor names.** IANA's Private Enterprise Numbers reduced to number and name (`pkg/enterprise`,
+- [x] **2. Vendor names** (#228). IANA's Private Enterprise Numbers reduced to number and name (`pkg/enterprise`,
   67 716 names once the reserved and unassigned numbers are left out, 1.85 MB as text), embedded, and shown
   wherever a sysObjectID or an OID under `enterprises` appears: discovery, topology, a target's identity, an
   OID no loaded MIB names (a walk, a GET, a trap). `iana-enterprises.yml` says monthly, on one issue, when the
   registry differs from the table. Small, useful at once, and the pattern the index reuses: data embedded in
   SnmpLens and refreshed by CI. The port map is NOT part of it: what it would name there are stations and
   neighbours by MAC address, which is IEEE's registry of OUIs, a different dataset — a later step if wanted.
-- [ ] **3. The index builder, in CI.** The four sources at pinned commits, read with gomib; the light index,
-  signed; a report of the modules added, changed and removed. To decide then: where it is published — SnmpLens's
-  releases, or a repository of its own.
+- [ ] **3. The index builder, in CI.** The four sources as they are each week, read with gomib the way the
+  library is (`pkg/mib`, `IndexTree`); the light index (`pkg/mibindex`), signed with a key of its own; a report of
+  the modules added, changed, moved and removed. Published in a repository of its own, SnmpLens/mib-index (decided
+  2026-12-08): this repository's latest release is what the updater reads. Measured: 23 210 modules, 1.63 MB
+  compressed, three minutes, reproducible. Each build records the commits it read, so a file is fetched at the
+  commit its checksum was taken from — the sources are not pinned in SnmpLens.
 - [ ] **4. Find and fetch, in SnmpLens.** Which module defines an OID, offline; "find its MIB" on an OID a walk
   could not name; fetching a module and its imports, recursively, each checked against its checksum and imported.
+  A subtree is only where a module's definitions start, so the longest one above an OID nobody defines is an
+  ancestor's (CISCO-SMI's `1.3.6.1.4.1.9` for an unknown `1.3.6.1.4.1.9.9.999`): after the fetch, the OID must
+  resolve deeper than it did, or the answer is that no source defines it.
 - [ ] **5. Settings → MIB → Sources.** A checkbox per source with its module count, its licence note and the date
   of its index. Their order is the priority when several offer one module, then `mib.Preferred`; where a module
   came from is shown.

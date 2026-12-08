@@ -323,6 +323,7 @@ the window for a moment, and `StartTrapListener` returns before the bind, so `Tr
 - `pkg/updater/`, `pkg/imagegate/` — in-app updates from GitHub Releases, checked against the signed manifest (see **Releases**), and the decode that decides whether a file is an image (see **The map**).
 - `pkg/flatpak/` — whether this process is in a Flatpak sandbox (`/.flatpak-info`, never an environment variable). The updater, `pkg/autostart` and `internal/sysvc` each ask it; see **Releases**.
 - `pkg/portal/` — the XDG desktop portals over D-Bus: the Settings portal's color-scheme and the Background portal. See **The Linux desktop**.
+- `pkg/mibindex/` — the MIB Workshop's index: its format, its signature, the sources it reads. See **The MIB index**.
 - `pkg/enterprise/` — whose an OID under `enterprises` (1.3.6.1.4.1) is: IANA's registry of Private Enterprise
   Numbers reduced to number and name (`enterprises.tsv`, embedded, read once on first use). Made by
   `tools/enterprises.mjs` and nothing else, which leaves out the contact and the e-mail address the registry
@@ -391,6 +392,42 @@ Persistent data location (`os.UserConfigDir()` + `SnmpLens/`):
 
 Contains `mibs/` (extracted + user MIBs), `presets/` (dashboard presets — a SIBLING of `mibs/`, never inside
 it) and `monitoring.db`.
+
+## The MIB index
+
+The MIB Workshop (`design/mib-workshop.md`) answers "which module defines this OID" and fetches that module with
+what it imports. SnmpLens ships no vendor MIB — none of the collections licenses the files — so what it carries is
+an INDEX of facts: for each module of each source, its file, SHA-256, size, imports and OID subtrees.
+
+`pkg/mibindex` is the format: gzip over lines of text (a diff between two indexes is readable), strictly
+validated both ways — `Encode` refuses what `Decode` would, so nothing is published that no copy can read — and
+bounded, since it is downloaded (`MaxDecoded`: gzip turns kilobytes into gigabytes for whoever does not count). A
+subtree is a definition whose parent the module does not define itself: an OID's module is the one with the
+longest subtree above it. The sources are declared in `pkg/mibindex/sources.json` — a repository, a branch, the
+folders in the order a module several of them hold is looked for (Cisco's `v2` before its SMIv1 copies in `v1`),
+and what the source says of its files.
+
+`pkg/mib`'s `IndexTree` reads a source the way the library is read — the import gate, `DecodeSource`,
+`repairSource`, `Preferred` among files declaring one module — so the index says what SnmpLens's engine will make
+of a file before anybody fetches it. One deliberate difference: a source's own copy of a module gomib carries is
+never served (`gomibBaseModules`, held to gomib by `gomibcontract_test.go`), because an old or damaged SNMPv2-SMI
+in a source took the OID of every module of that source with it.
+
+`tools/mibindex` fetches each source (a partial, sparse clone of its declared folders, with
+`.git/info/attributes` turning every conversion off, so a checksum is that of the blob a copy will download —
+checked against raw.githubusercontent), builds, and signs. A build that loses more than a fifth of a source's
+modules against the previous index is refused: a broken fetch looks exactly like that. Measured on 2026-12-08:
+23 210 modules from the four sources, 1.63 MB compressed, about three minutes and 5 GB at peak (pysnmp's corpus in
+one load), and two builds of the same commits identical but for the time.
+
+**It is published in SnmpLens/mib-index, never in this repository's releases**, whose latest is what the updater
+reads. `mib-index.yml` is a reusable workflow: a pull request touching the builder runs it whole on the real
+sources and publishes nothing; mib-index's own workflow calls it weekly with `publish: true` and the secret. The
+jobs are split as `release.yml`'s are — the build reads tens of thousands of strangers' files with no secret and no
+write permission; the signing job runs SnmpLens's code on one file, decodes it before signing, and checks the
+signature against the keys main embeds. The key is the index's own (`pkg/mibindex`, `PublicKeys`), never the
+updater's: the key that lets SnmpLens replace itself must not sign a file built from third parties' MIBs.
+`mibindex keygen` writes the private half to a file and never prints it.
 
 ## The port mapper
 

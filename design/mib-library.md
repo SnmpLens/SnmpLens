@@ -33,10 +33,13 @@ Measured on the embedded index (`index-20261208-181647`) on 2026-12-08:
 - **A search by name costs nothing**: a substring over every copy's name took 4.7 ms. The index itself is decoded
   on first use, 0.46 s and 22.5 MB (the Workshop's measurement), which opening the Library will now trigger.
 - **Fetching by name already exists**: `MibIndexFetch(source, module, prefs)` takes a module, not an OID.
-- **Searching by OBJECT name does not.** The index has no symbols; that is the full index, the Workshop's "Later"
-  list. The Library is where it would plug in.
+- **Searching by OBJECT name does not.** The index has no symbols; that is the full index, step 5 below,
+  which plugs into the Library's search box.
 
-## Decisions (proposed)
+## Decisions
+
+Decided with the user on 2026-12-08: the tab is named **MIB**, the file checkboxes, missing dependencies, graph
+and diagnostics MOVE out of Settings → MIB, and no release comes before the full index (step 5).
 
 - **No ninth tab.** The MIB Editor tab becomes **MIB**, Ctrl+7 still, with two views: **Library** and **Editor**.
   The editor is unchanged: `MibEditorPanel` moves under the view switch, and its buffer already lives in
@@ -87,19 +90,15 @@ Measured on the embedded index (`index-20261208-181647`) on 2026-12-08:
   finder. A build to try.
 - [ ] **4. The site.** The MIB page of `docs/` and its screenshots (a scene for the Library, dark and light), and
   CLAUDE.md.
+- [ ] **5. The full index**, to search by object name (`cpmCPUTotal5minRev`) from the Library's search box. Every
+  symbol of every module, built and signed in SnmpLens/mib-index beside the light index. The Workshop estimated
+  about 10 MB for pysnmp's corpus and of the order of 20 MB for the four: measured first, then decided between
+  downloading it on demand, per source, and embedding it. Its own plan once measured, in this file.
+- [ ] **6. A dry run of the release, then the release** (v1.11.0), as the Workshop's steps 8 and 9.
 
 Later, and each one plugs into the Library's search box rather than adding a screen:
 
-- [ ] **The full index per source**, to search by object name (`cpmCPUTotal5minRev`). The Workshop estimated about
-  10 MB for pysnmp's corpus and of the order of 20 MB for the four; to be measured before deciding between
-  downloading it on demand and embedding it.
 - [ ] **Sources of one's own**: a local folder or an internal mirror, indexed on the machine. An added folder
   already loads where it is; what this adds is searching files that are not loaded.
 - [ ] **Datadog's SNMP profiles as dashboard presets**: a separate track (dashboards, not MIBs), BSD-3, kept with
   its licence notice.
-
-## Open questions
-
-- The tab's name: **MIB** (as proposed) or **MIBs**.
-- Whether moving the file checkboxes out of Settings → MIB is wanted, or whether the settings keep them too.
-- Whether a release follows step 3, or waits for the full index.

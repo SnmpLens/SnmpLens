@@ -103,7 +103,7 @@ Measured on a sample of 200 modules:
 
 Later, unless they are wanted before the release:
 
-- [ ] **The full index per source**, to search by object name.
+- [ ] **The full index per source**, to search by object name: now step 5 of `design/mib-library.md`.
 - [ ] **Sources of one's own**: a local folder, or a company's internal Git or HTTP mirror, indexed on the
   machine by gomib.
 - [ ] **Datadog's SNMP profiles as dashboard presets** (242 of them, sysObjectID to the OIDs worth polling):

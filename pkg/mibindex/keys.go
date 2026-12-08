@@ -19,7 +19,11 @@ import (
 // release, sign with the new one, and remove the old one a release later.
 //
 // Empty, no downloaded index verifies, and SnmpLens keeps the one it carries.
-var PublicKeys = []string{}
+var PublicKeys = []string{
+	// Made on 2026-12-08; its private half is the MIB_INDEX_PRIVATE_KEY secret
+	// of SnmpLens/mib-index.
+	"0273dc4eddf0344fb54aa09a0a78573c8711d45ecd4524dc19aa8ce959d810de",
+}
 
 // Sign signs data with a private key given in hex (64 bytes, as keygen writes
 // it) and returns the signature as one line of base64.

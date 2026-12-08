@@ -158,10 +158,8 @@ func TestASignatureNamesItsKey(t *testing.T) {
 	if got, _ := PublicOf(hex.EncodeToString(priv)); got != hex.EncodeToString(pub) {
 		t.Errorf("PublicOf = %s", got)
 	}
-	if len(PublicKeys) == 0 {
-		if err := Verify(data, sig); err == nil {
-			t.Error("a build that trusts no key verified an index")
-		}
+	if err := Verify(data, sig); err == nil {
+		t.Error("an index signed with a key this build does not embed was accepted")
 	}
 }
 

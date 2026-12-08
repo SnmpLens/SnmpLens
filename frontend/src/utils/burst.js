@@ -5,9 +5,9 @@
 // 2000 events a second are journalled without loss. Every one of them is then
 // emitted to the window, so the renderer is offered the same rate — and it had
 // no limit of any kind. One toast per trap, one OS notification per trap, and
-// one bridge call per trap into GetOidDetails, which takes pkg/mib's
-// package-level exclusive gosmi mutex. So remote UDP traffic set the rate at
-// which the renderer held the lock every MIB operation in the product needs,
+// one bridge call per trap into GetOidDetails, which took, under gosmi,
+// pkg/mib's package-level exclusive mutex. So remote UDP traffic set the rate at
+// which the renderer held the lock every MIB operation in the product needed,
 // and the window whose job is to SHOW the flood is what stopped working.
 //
 // A gate is leading-edge with a trailing summary: the first event in a window

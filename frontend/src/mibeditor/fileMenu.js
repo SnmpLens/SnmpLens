@@ -138,8 +138,8 @@ export function select(selected, anchor, name, shown, { toggle = false, range = 
 
 /**
  * The name a file is renamed to after the module it declares, keeping an
- * extension gosmi finds a module by (pkg/mib/mibfs.go): "vendor.txt" declaring
- * EXAMPLE-MIB becomes "EXAMPLE-MIB.txt", "vendor.asn1" becomes "EXAMPLE-MIB".
+ * extension MIB files are commonly given: "vendor.txt" declaring EXAMPLE-MIB
+ * becomes "EXAMPLE-MIB.txt", "vendor.asn1" becomes "EXAMPLE-MIB".
  */
 export function nameForModule(module, current) {
   const ext = /\.(mib|my|mi2|txt)$/i.exec(current || '');

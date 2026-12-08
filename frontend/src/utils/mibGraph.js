@@ -50,8 +50,8 @@ export function rootsOf(nodes) {
  * silently applied:
  *
  * - a module already on the PATH is a cycle, marked and not descended into.
- *   gosmi cannot survive one — it recurses until the stack ends — so a MIB
- *   directory containing one is a real thing that has to render.
+ *   MIB directories hold them — gomib loads one and says where the loop is —
+ *   so a cycle is a real thing that has to render.
  * - a module already expanded somewhere else in this tree is shown as a leaf
  *   marked `repeated`. Twelve files importing SNMPv2-SMI would otherwise
  *   redraw its whole subtree twelve times, which is the same information at

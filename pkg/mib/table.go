@@ -37,7 +37,8 @@ type TableInfo struct {
 	// other way to bring a conceptual row into existence.
 	RowStatusOid string `json:"rowStatusOid,omitempty"`
 	// Augments names the row this one extends, when it does. Such a row is
-	// indexed by the other's INDEX — gosmi resolves that for us.
+	// indexed by the other's INDEX, which the engine resolves (gomib's
+	// EffectiveIndexes).
 	Augments string `json:"augments,omitempty"`
 }
 

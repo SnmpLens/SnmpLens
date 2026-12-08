@@ -25,9 +25,8 @@
 //     real preset will ever meet it.
 //   - It does not resolve OID names. A preset carries numeric OIDs, because a
 //     numeric OID can be checked for what it is without consulting the MIB
-//     tree — which would mean taking pkg/mib's exclusive gosmi lock while
-//     validating a file, and would make what a preset polls depend on which
-//     MIBs happen to be loaded.
+//     tree, which would make what a preset polls depend on which MIBs happen
+//     to be loaded.
 package preset
 
 import (

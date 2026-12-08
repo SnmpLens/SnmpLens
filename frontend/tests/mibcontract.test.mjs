@@ -5,10 +5,11 @@
 // from two of its strings what it offers: the kind of a node — GET on a scalar,
 // a walk on a table, nothing on a notification — and its access — SET when it
 // reads as writable. Both are the engine's spelling, and an engine that spells
-// them otherwise turns actions off with nothing failing: gosmi folds read-create
-// into "ReadWrite", and an engine reporting "read-create" would leave SET off on
-// every column a row is created with. So the truth here is the MIB sources'
-// own MAX-ACCESS, and the strings are whatever the reference holds.
+// them otherwise turns actions off with nothing failing: the engine folds
+// read-create into "ReadWrite", as gosmi did, and one reporting "read-create"
+// would leave SET off on every column a row is created with. So the truth here
+// is the MIB sources' own MAX-ACCESS, and the strings are whatever the
+// reference holds.
 
 import { readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';

@@ -250,7 +250,7 @@
   }
 
   // Every edit in the surface goes to the store, which analyses it (in Go,
-  // touching no file and no gosmi state) and keeps the draft.
+  // touching no file and nothing loaded) and keeps the draft.
   function onEditorChange(text) {
     mibEditorStore.setBuffer(text);
   }
@@ -314,15 +314,15 @@
   // This used to walk enabledMibs itself and keep only entries explicitly
   // true, which is the OPPOSITE default from mibStore's (unknown means
   // enabled). A fresh profile has no entries at all, so saving in the editor
-  // reloaded with [] — gosmi torn down to the two core modules, the health
+  // reloaded with [] — the MIBs torn down to the two core modules, the health
   // probe failing on sysDescr and ifInOctets, and a "major" system event sent
   // to every configured syslog, webhook and mail sink.
   async function enabledMibFiles() {
     return mibStore.getEnabledMibFiles();
   }
 
-  // Rebuilding is the only way to see the effect of an edit: gosmi has no
-  // unload, so without a full teardown the previously parsed module stays.
+  // Reloading is the only way to see the effect of an edit in the tree: a load
+  // builds a new world from the files and replaces the one in use whole.
   async function reload() {
     try {
       const res = await MibEditorReload(await enabledMibFiles());

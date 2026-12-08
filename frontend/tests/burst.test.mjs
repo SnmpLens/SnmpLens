@@ -5,10 +5,10 @@
 // 8 MiB and 2000 events a second are journalled without loss — and every one of
 // them is emitted to the window. The renderer had no limit of any kind: one
 // toast per trap, one OS notification per trap, and one bridge call per trap
-// into GetOidDetails, which takes pkg/mib's package-level EXCLUSIVE gosmi
-// mutex. So an unauthenticated remote sender chose how often the renderer
-// acquired the lock every MIB operation in the product needs, and the window
-// whose job is to show the flood was what stopped working.
+// into GetOidDetails, which took, under gosmi, pkg/mib's package-level
+// EXCLUSIVE mutex. So an unauthenticated remote sender chose how often the
+// renderer acquired the lock every MIB operation in the product needed, and
+// the window whose job is to show the flood was what stopped working.
 //
 // The unit tests are the smaller half of this file. The structural check is
 // what stops it recurring: nothing fed by 'event:new' or 'newTrap' may append
@@ -117,7 +117,7 @@ function sources(dir) {
   check('the toast list has a ceiling', /MAX_TOASTS/.test(toasts));
 
   // The OID lookup on the trap path is behind the gate. It is the expensive
-  // one: GetOidDetails takes pkg/mib's exclusive gosmi mutex.
+  // one: a bridge call into pkg/mib per trap.
   const trapStore = readFileSync(join(root, 'stores', 'trapStore.js'), 'utf8');
   // lastIndexOf, not indexOf: GetOidDetails also appears in the import at the
   // top of the file, and comparing against that position made this check pass

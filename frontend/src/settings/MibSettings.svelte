@@ -53,8 +53,8 @@
   // question somebody has in front of a folder from a vendor — what does THIS
   // file need, and what does that need in turn — and it is cheap enough to
   // offer: the Go side reads the head of each file as text and stops at the
-  // semicolon ending the IMPORTS clause. No parse, no gosmi, no exclusive lock
-  // held across the directory.
+  // semicolon ending the IMPORTS clause. No parse and no load across the
+  // directory.
   let graph = [];
   let graphOpen = false;
   let graphRoot = '';

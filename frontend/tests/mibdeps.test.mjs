@@ -59,7 +59,7 @@ const ok = (fileName, moduleName) => ({ fileName, success: true, moduleName });
 }
 
 /* --- a file named otherwise than its module ------------------------------- */
-// gosmi is given every module under the name it declares (pkg/mib/mibfs.go),
+// The engine finds every module by the name it declares (pkg/mib/loader.go),
 // so a file named after a product is found like any other: not a row.
 {
   const roll = dependencyRoll([ok('vendor_power.txt', 'VENDOR-POWER-MIB'), ok('IF-MIB', 'IF-MIB')]);

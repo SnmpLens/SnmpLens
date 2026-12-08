@@ -87,9 +87,9 @@ func TestTheServedVocabularyIsTheEnforcedOne(t *testing.T) {
 	}
 }
 
-// A preset carries numeric OIDs. A name would have to be resolved, which means
-// taking pkg/mib's exclusive gosmi lock to validate a FILE, and would make what
-// a preset polls depend on which MIBs happen to be loaded.
+// A preset carries numeric OIDs. A name would have to be resolved against the
+// loaded MIBs to validate a FILE, which would make what a preset polls depend on
+// which MIBs happen to be loaded.
 func TestOnlyNumericOidsAreAccepted(t *testing.T) {
 	bad := []string{
 		"sysUpTime.0", "IF-MIB::ifInOctets.1", "", "1.3.6.1.2.1.1.3.",

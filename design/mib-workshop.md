@@ -84,7 +84,7 @@ Measured on a sample of 200 modules:
   Measured on the real index: decoded on first use in 0.46 s, 22.5 MB of memory, a lookup in 0.1 ms. Past the
   first few, the modules on an OID's path start at the top of the tree — old collections define `enterprises`,
   `private` or `mib-2` over again — which is why only those starting below the loaded MIBs' name are offered.
-- [ ] **5. Settings → MIB → Sources.** A checkbox per source with its module count, its licence note and the date
+- [x] **5. Settings → MIB → Sources.** (#233) A checkbox per source with its module count, its licence note and the date
   of its index. When several sources offer one module, a copy the engine read without an error comes first, then
   the order of the list; where a file of the MIB folder came from is shown, found by its checksum. A newer index
   than the one embedded is downloaded there, from SnmpLens/mib-index's latest release, checked against the index's

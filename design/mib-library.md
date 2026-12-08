@@ -86,7 +86,7 @@ and diagnostics MOVE out of Settings → MIB, and no release comes before the fu
   their states, the detail, the actions; Settings → MIB reduced to folders and sources, linking to the Library. The
   list's logic is a pure module under `utils/` tested under node, as `mibeditor/fileMenu.js` is; five locales;
   `tools/editorcheck.mjs` still passes. A build to try.
-- [ ] **3. The index in the Library.** The same list searching the index too: by name, OID and vendor; fetch from a
+- [x] **3. The index in the Library.** (#241) The same list searching the index too: by name, OID and vendor; fetch from a
   row or a selection, then the MIBs loaded again and the rows' states with them; "Open in the Library" from the
   finder. A build to try.
 - [ ] **4. The site.** The MIB page of `docs/` and its screenshots (a scene for the Library, dark and light), and

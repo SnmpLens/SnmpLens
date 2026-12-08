@@ -24,6 +24,13 @@
 // not publish an unsigned index. verify checks against the keys this source
 // tree embeds (pkg/mibindex, PublicKeys), as SnmpLens will.
 //
+//	go run ./tools/mibindex take [-dir pkg/mibindex/index]
+//
+// takes SnmpLens/mib-index's latest release into the tree, where SnmpLens
+// embeds it (pkg/mibindex, Embedded): the index and its signature, checked
+// against the keys this tree embeds, and refused when it is older than the one
+// there. It is how the index a release carries is refreshed, by a pull request.
+//
 //	go run ./tools/mibindex keygen -out FILE
 //	MIB_INDEX_PRIVATE_KEY=<hex> go run ./tools/mibindex pubkey
 //
@@ -67,6 +74,8 @@ func main() {
 		err = sign(os.Args[2:])
 	case "verify":
 		err = verify(os.Args[2:])
+	case "take":
+		err = take(os.Args[2:])
 	case "keygen":
 		err = keygen(os.Args[2:])
 	case "pubkey":
@@ -81,7 +90,7 @@ func main() {
 }
 
 func usage() {
-	fmt.Fprintln(os.Stderr, "usage: mibindex fetch|build|sign|verify|keygen|pubkey (see the package comment)")
+	fmt.Fprintln(os.Stderr, "usage: mibindex fetch|build|sign|verify|take|keygen|pubkey (see the package comment)")
 	os.Exit(2)
 }
 

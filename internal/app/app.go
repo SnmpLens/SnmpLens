@@ -72,6 +72,9 @@ type App struct {
 	portMaps portMapState
 	// topologies is the network map being drawn (topology.go).
 	topologies topologyState
+	// workshop finds the module an OID is defined in and fetches it
+	// (mibworkshop.go).
+	workshop workshopState
 
 	// Background-mode state. configDir is the SnmpLens directory, kept here
 	// because several subsystems need it after startup.

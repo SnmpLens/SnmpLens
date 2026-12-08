@@ -59,20 +59,35 @@ Measured on a sample of 200 modules:
   registry differs from the table. Small, useful at once, and the pattern the index reuses: data embedded in
   SnmpLens and refreshed by CI. The port map is NOT part of it: what it would name there are stations and
   neighbours by MAC address, which is IEEE's registry of OUIs, a different dataset — a later step if wanted.
-- [ ] **3. The index builder, in CI.** The four sources as they are each week, read with gomib the way the
+- [x] **3. The index builder, in CI** (#229, #230). The four sources as they are each week, read with gomib the way the
   library is (`pkg/mib`, `IndexTree`); the light index (`pkg/mibindex`), signed with a key of its own; a report of
   the modules added, changed, moved and removed. Published in a repository of its own, SnmpLens/mib-index (decided
   2026-12-08): this repository's latest release is what the updater reads. Measured: 23 210 modules, 1.63 MB
   compressed, three minutes, reproducible. Each build records the commits it read, so a file is fetched at the
-  commit its checksum was taken from — the sources are not pinned in SnmpLens.
+  commit its checksum was taken from — the sources are not pinned in SnmpLens. The first release was published on
+  2026-12-08 and is signed with the index's own key (#230).
 - [ ] **4. Find and fetch, in SnmpLens.** Which module defines an OID, offline; "find its MIB" on an OID a walk
   could not name; fetching a module and its imports, recursively, each checked against its checksum and imported.
   A subtree is only where a module's definitions start, so the longest one above an OID nobody defines is an
   ancestor's (CISCO-SMI's `1.3.6.1.4.1.9` for an unknown `1.3.6.1.4.1.9.9.999`): after the fetch, the OID must
-  resolve deeper than it did, or the answer is that no source defines it.
+  resolve deeper than it did, or the answer is that no source defines it. Two pull requests:
+  - [ ] **4a. In Go.** The index embedded is COMMITTED (`pkg/mibindex/index/`, decided 2026-12-08), as
+    SnmpLens/mib-index released it: a test holds it to the index's key, and `go run ./tools/mibindex take` refreshes
+    it, by a pull request before each release. About 1.6 MB of history per refresh, against a checkout that builds
+    and tests that run on the real index. `MibIndexFind` offers the modules that start on the OID's path below
+    where the loaded MIBs name it, deepest first; `MibIndexFetch` fetches a module and what it imports that the
+    library lacks — from its own source first, the copy the engine read cleanly before one it did not — from
+    raw.githubusercontent.com at the indexed commit, checks each against size and SHA-256, and imports all of it
+    or nothing.
+  - [ ] **4b. In the interface.** "Find its MIB" where a walk or a GET shows an OID no loaded MIB names down to an
+    object, and a dialog taking any OID; after a fetch, the MIBs reloaded and the OID resolved again.
+  Measured on the real index: decoded on first use in 0.46 s, 22.5 MB of memory, a lookup in 0.1 ms. Past the
+  first few, the modules on an OID's path start at the top of the tree — old collections define `enterprises`,
+  `private` or `mib-2` over again — which is why only those starting below the loaded MIBs' name are offered.
 - [ ] **5. Settings → MIB → Sources.** A checkbox per source with its module count, its licence note and the date
   of its index. Their order is the priority when several offer one module, then `mib.Preferred`; where a module
-  came from is shown.
+  came from is shown. A newer index than the one embedded is downloaded there, from SnmpLens/mib-index's latest
+  release, checked against the index's key and refused when older than the one held.
 - [ ] **6. gomib, the editor** (#205's step 8): syntax errors, outline, `Analyse`, `CheckImports` and `FixImports`
   from gomib's `syntax` package. `tools/editorcheck.mjs` passes; `bench_test.go` measured before and after.
 - [ ] **7. gomib, gosmi removed** (#205's step 9): `third_party/gosmi`, the `replace`, `gosmicontract_test.go` and

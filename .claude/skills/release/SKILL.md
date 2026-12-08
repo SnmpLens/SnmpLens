@@ -38,6 +38,10 @@ Follow these conventions **exactly** — they must match the existing releases (
 
 ## 4. Procedure
 
+0. **Refresh the MIB index the release carries**: `go run ./tools/mibindex take` takes SnmpLens/mib-index's
+   latest release into `pkg/mibindex/index/`, checked against the index's key. If it changed anything, that goes
+   to `main` by a pull request BEFORE the tag: the index a release embeds is the one a person without network
+   searches.
 1. **Verify it builds** (CI gate) from the repo root:
    ```bash
    go vet -tags webkit2_41 ./...

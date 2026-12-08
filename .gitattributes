@@ -2,3 +2,8 @@
 # every checkout, since pkg/enterprise embeds the bytes and its test counts the
 # lines, and folded in reviews, since nobody reads 67,000 lines of a diff.
 pkg/enterprise/enterprises.tsv text eol=lf linguist-generated=true
+
+# The MIB index SnmpLens embeds, as SnmpLens/mib-index published and signed it
+# (go run ./tools/mibindex take): the bytes the signature covers, untouched.
+pkg/mibindex/index/mib-index.gz binary
+pkg/mibindex/index/mib-index.gz.sig text eol=lf linguist-generated=true

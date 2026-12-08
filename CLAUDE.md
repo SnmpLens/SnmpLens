@@ -323,6 +323,16 @@ the window for a moment, and `StartTrapListener` returns before the bind, so `Tr
 - `pkg/updater/`, `pkg/imagegate/` — in-app updates from GitHub Releases, checked against the signed manifest (see **Releases**), and the decode that decides whether a file is an image (see **The map**).
 - `pkg/flatpak/` — whether this process is in a Flatpak sandbox (`/.flatpak-info`, never an environment variable). The updater, `pkg/autostart` and `internal/sysvc` each ask it; see **Releases**.
 - `pkg/portal/` — the XDG desktop portals over D-Bus: the Settings portal's color-scheme and the Background portal. See **The Linux desktop**.
+- `pkg/enterprise/` — whose an OID under `enterprises` (1.3.6.1.4.1) is: IANA's registry of Private Enterprise
+  Numbers reduced to number and name (`enterprises.tsv`, embedded, read once on first use). Made by
+  `tools/enterprises.mjs` and nothing else, which leaves out the contact and the e-mail address the registry
+  lists beside each name — they name people — and the reserved and unassigned numbers. Discovery, the network map
+  and `IdentifyDevice` give a device's vendor from its sysObjectID; `pkg/mib` gives an OID's (`vendorOf`) only
+  where no loaded MIB names its place below `enterprises`, since a MIB that does says more than the registry. The
+  renderer masks a DEVICE's vendor in Anonymous Mode, as it masks sysDescr: it names the make as plainly.
+  `iana-enterprises.yml` runs the script monthly and keeps one issue (`tools/watchissue.mjs`, which
+  `tools/gomibwatch.mjs` shares) saying how the registry differs; taking it is running the script and a pull
+  request, since the file is what the binary embeds.
 - `pkg/netaddr/address.go` — address handling shared by `pkg/snmp` and `pkg/network`. `NormaliseTarget` strips
   the brackets people paste around an IPv6 literal, because gosnmp adds its own via `JoinHostPort` and
   `[[::1]]:161` fails naming neither; zones (`fe80::1%eth0`) are kept. `SplitTarget` reads a port the target

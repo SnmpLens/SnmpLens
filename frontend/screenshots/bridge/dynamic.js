@@ -286,24 +286,42 @@ dynamic.MibEditorRead = () => ({
  * a screenshot of a discovery tool is partly a screenshot of sysDescr.
  */
 const DISCOVERED = [
-  ['192.168.1.1', 'edge-rtr-01', 'Cisco IOS Software, ISR4331 Software (X86_64_LINUX_IOSD-UNIVERSALK9-M), Version 17.09.04a, RELEASE SOFTWARE (fc3)', 1099992310, 4],
-  ['192.168.1.2', 'core-sw-01', 'Cisco IOS Software, C9300 Software (CAT9K_IOSXE), Version 17.12.03, RELEASE SOFTWARE (fc2)', 1043118800, 3],
-  ['192.168.1.3', 'core-sw-02', 'Cisco IOS Software, C9300 Software (CAT9K_IOSXE), Version 17.12.03, RELEASE SOFTWARE (fc2)', 1043092140, 3],
-  ['192.168.1.10', 'dist-sw-2f', 'Aruba JL255A 2930F-24G-4SFP+ Switch, revision WC.16.11.0013, ROM WC.16.01.0006', 884419770, 6],
-  ['192.168.1.11', 'dist-sw-3f', 'Aruba JL255A 2930F-24G-4SFP+ Switch, revision WC.16.11.0013, ROM WC.16.01.0006', 884401200, 7],
-  ['192.168.1.20', 'wifi-ctrl', 'MikroTik RouterOS 7.15.3 (stable) CRS328-24P-4S+', 612334880, 5],
-  ['192.168.1.21', 'ap-floor2-n', 'Ubiquiti UniFi U6-Pro, firmware 6.6.77.15402', 388120450, 11],
-  ['192.168.1.22', 'ap-floor3-n', 'Ubiquiti UniFi U6-Pro, firmware 6.6.77.15402', 388102190, 12],
-  ['192.168.1.40', 'prn-acct-01', 'HP LaserJet MFP M528dn, Firmware 2409074_000587, Serial CNBRQ1234X', 219044100, 24],
-  ['192.168.1.50', 'ups-server-room', 'APC Smart-UPS SRT 5000 RM, Network Management Card AOS v7.1.2', 447882300, 9],
-  ['192.168.1.60', 'nas-backup-01', 'Linux nas-backup-01 4.4.302+ #72806 SMP x86_64 DiskStation DS1821+', 302118940, 8],
-  ['192.168.1.80', 'esxi-host-02', 'VMware ESXi 8.0.2 build-23305546 VMware, Inc. x86_64', 154099220, 14],
-  ['192.168.1.90', 'mon-collector', 'Linux mon-collector 6.8.0-45-generic #45-Ubuntu SMP x86_64', 88220110, 2],
+  ['192.168.1.1', 'edge-rtr-01', 'Cisco IOS Software, ISR4331 Software (X86_64_LINUX_IOSD-UNIVERSALK9-M), Version 17.09.04a, RELEASE SOFTWARE (fc3)', 1099992310, 4, '.1.3.6.1.4.1.9.1.2068'],
+  ['192.168.1.2', 'core-sw-01', 'Cisco IOS Software, C9300 Software (CAT9K_IOSXE), Version 17.12.03, RELEASE SOFTWARE (fc2)', 1043118800, 3, '.1.3.6.1.4.1.9.1.2435'],
+  ['192.168.1.3', 'core-sw-02', 'Cisco IOS Software, C9300 Software (CAT9K_IOSXE), Version 17.12.03, RELEASE SOFTWARE (fc2)', 1043092140, 3, '.1.3.6.1.4.1.9.1.2435'],
+  ['192.168.1.10', 'dist-sw-2f', 'Aruba JL253A 2930F-24G-4SFP+ Switch, revision WC.16.11.0013, ROM WC.16.01.0006', 884419770, 6, '.1.3.6.1.4.1.11.2.3.7.11.181.18'],
+  ['192.168.1.11', 'dist-sw-3f', 'Aruba JL253A 2930F-24G-4SFP+ Switch, revision WC.16.11.0013, ROM WC.16.01.0006', 884401200, 7, '.1.3.6.1.4.1.11.2.3.7.11.181.18'],
+  ['192.168.1.20', 'wifi-ctrl', 'MikroTik RouterOS 7.15.3 (stable) CRS328-24P-4S+', 612334880, 5, '.1.3.6.1.4.1.14988.1'],
+  ['192.168.1.21', 'ap-floor2-n', 'Ubiquiti UniFi U6-Pro, firmware 6.6.77.15402', 388120450, 11, '.1.3.6.1.4.1.8072.3.2.10'],
+  ['192.168.1.22', 'ap-floor3-n', 'Ubiquiti UniFi U6-Pro, firmware 6.6.77.15402', 388102190, 12, '.1.3.6.1.4.1.8072.3.2.10'],
+  ['192.168.1.40', 'prn-acct-01', 'HP LaserJet MFP M528dn, Firmware 2409074_000587, Serial CNBRQ1234X', 219044100, 24, '.1.3.6.1.4.1.11.2.3.9.1'],
+  ['192.168.1.50', 'ups-server-room', 'APC Smart-UPS SRT 5000 RM, Network Management Card AOS v7.1.2', 447882300, 9, '.1.3.6.1.4.1.318.1.3.17.1'],
+  ['192.168.1.60', 'nas-backup-01', 'Linux nas-backup-01 4.4.302+ #72806 SMP x86_64 DiskStation DS1821+', 302118940, 8, '.1.3.6.1.4.1.8072.3.2.10'],
+  ['192.168.1.80', 'esxi-host-02', 'VMware ESXi 8.0.2 build-23305546 VMware, Inc. x86_64', 154099220, 14, '.1.3.6.1.4.1.6876.4.1'],
+  ['192.168.1.90', 'mon-collector', 'Linux mon-collector 6.8.0-45-generic #45-Ubuntu SMP x86_64', 88220110, 2, '.1.3.6.1.4.1.8072.3.2.10'],
 ];
 
+/**
+ * The vendor column, as Go fills it (pkg/enterprise): the organisation IANA's
+ * registry names for the sysObjectID's enterprise number, in the registry's own
+ * words. The UniFi and the Synology say net-snmp, because that is their agent
+ * and the sysObjectID they send — what the simulator's models send too.
+ */
+const ENTERPRISES = {
+  9: 'ciscoSystems',
+  11: 'Hewlett-Packard',
+  318: 'American Power Conversion Corp.',
+  6876: 'VMware Inc.',
+  8072: 'net-snmp',
+  14988: 'MikroTik',
+};
+const vendorOf = (oid) => ENTERPRISES[oid.split('.')[7]] || '';
+
 dynamic.SnmpDiscover = () =>
-  DISCOVERED.map(([ip, sysName, sysDescr, sysUpTime, responseTime]) => ({
-    ip, sysName, sysDescr,
+  DISCOVERED.map(([ip, sysName, sysDescr, sysUpTime, responseTime, sysObjectId]) => ({
+    ip, sysName, sysObjectId,
+    vendor: vendorOf(sysObjectId),
+    sysDescr,
     sysUpTime: String(sysUpTime),
     responseTime,
     reachable: true,

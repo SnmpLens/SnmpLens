@@ -1,6 +1,7 @@
 <script>
   import { _ } from 'svelte-i18n';
   import { GetOidDetails } from '../wailsjs/go/app/App';
+  import { trapLabel, oidLabel } from './utils/vendor';
   import { anonMode, anonymizeIp } from './utils/anonymize';
   import { copyToClipboard } from './utils/clipboard';
   import { formatBySnmpType } from './utils/formatting';
@@ -33,7 +34,7 @@
       const oidValue = String(trapOidVar.value).replace(/^\./, '');
       try {
         const details = await GetOidDetails(oidValue);
-        trapDescription = details.name || oidValue;
+        trapDescription = trapLabel(details, oidValue);
       } catch {
         trapDescription = oidValue;
       }
@@ -57,7 +58,7 @@
         const cleanOid = (variable.oid || '').replace(/^\./, '');
         try {
           const details = await GetOidDetails(cleanOid);
-          return { ...variable, oid: cleanOid, name: details.name || cleanOid };
+          return { ...variable, oid: cleanOid, name: oidLabel(details) || cleanOid };
         } catch {
           return { ...variable, oid: cleanOid, name: cleanOid };
         }

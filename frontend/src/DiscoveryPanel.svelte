@@ -7,7 +7,7 @@
   import { notificationStore } from './stores/notifications';
   import { escapeCSV, downloadFile } from './utils/csv';
   import { buildDiscoverRequest } from './utils/snmpParams';
-  import { anonMode, anonymizeIp, anonymizeHost, maskSysDescr, anonymizeCidr } from './utils/anonymize';
+  import { anonMode, anonymizeIp, anonymizeHost, maskSysDescr, maskVendor, anonymizeCidr } from './utils/anonymize';
   import { targetLabels } from './stores/targetLabels';
   import { displayTarget, targetTitle } from './utils/targets';
   import { assignProfile, findProfile, withProfile } from './utils/credentialProfiles.js';
@@ -120,9 +120,9 @@
   }
 
   function exportCSV() {
-    const lines = ['IP,SysName,SysDescr,SysUpTime,ResponseTime(ms),Reachable'];
+    const lines = ['IP,SysName,Vendor,SysObjectID,SysDescr,SysUpTime,ResponseTime(ms),Reachable'];
     for (const r of filteredResults) {
-      lines.push(`${escapeCSV(r.ip)},${escapeCSV(r.sysName)},${escapeCSV(r.sysDescr)},${escapeCSV(r.sysUpTime)},${r.responseTime},${r.reachable}`);
+      lines.push(`${escapeCSV(r.ip)},${escapeCSV(r.sysName)},${escapeCSV(r.vendor || '')},${escapeCSV(r.sysObjectId || '')},${escapeCSV(r.sysDescr)},${escapeCSV(r.sysUpTime)},${r.responseTime},${r.reachable}`);
     }
     const ts = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19);
     downloadFile(lines.join('\n'), `discovery-${ts}.csv`, 'text/csv');
@@ -246,6 +246,7 @@
               <tr>
                 <th>{$_('discovery.tableIp')}</th>
                 <th>{$_('discovery.tableSysName')}</th>
+                <th>{$_('discovery.tableVendor')}</th>
                 <th>{$_('discovery.tableSysDescr')}</th>
                 <th>{$_('discovery.tableSysUpTime')}</th>
                 <th>{$_('discovery.tableTime')}</th>
@@ -257,6 +258,8 @@
                 <tr class:reachable={r.reachable} class:unreachable={!r.reachable}>
                   <td class="ip-cell" title={targetTitle(r.ip, $anonMode)}>{displayTarget(r.ip, $targetLabels, $anonMode)}</td>
                   <td title={$anonMode ? anonymizeHost(r.sysName) : r.sysName}>{$anonMode ? (r.sysName ? anonymizeHost(r.sysName) : '-') : (r.sysName || '-')}</td>
+                  <!-- The sysObjectID's enterprise, named by IANA's registry (pkg/enterprise). -->
+                  <td class="vendor-cell" title={$anonMode ? '' : (r.sysObjectId || '')}>{($anonMode ? maskVendor(r.vendor) : r.vendor) || '-'}</td>
                   <td class="descr-cell" title={$anonMode ? maskSysDescr(r.sysDescr) : r.sysDescr}>{$anonMode ? (r.sysDescr ? maskSysDescr(r.sysDescr) : (r.error ? r.error : '-')) : (r.sysDescr || (r.error ? r.error : '-'))}</td>
                   <td>{r.sysUpTime || '-'}</td>
                   <td class="time-cell">{r.responseTime}ms</td>
@@ -654,6 +657,13 @@
     font-family: 'Courier New', monospace;
     font-weight: 600;
     color: var(--oid-color);
+    white-space: nowrap;
+  }
+
+  .vendor-cell {
+    max-width: 180px;
+    overflow: hidden;
+    text-overflow: ellipsis;
     white-space: nowrap;
   }
 

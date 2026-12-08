@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"SnmpLens/internal/engine"
+	"SnmpLens/pkg/enterprise"
 	"SnmpLens/pkg/mib"
 	"SnmpLens/pkg/preset"
 	"SnmpLens/pkg/snmp"
@@ -370,9 +371,12 @@ type DeviceIdentity struct {
 	// not on sysDescr, which is prose that differs between two firmware
 	// revisions of the same switch.
 	SysObjectID string `json:"sysObjectId,omitempty"`
-	SysDescr    string `json:"sysDescr,omitempty"`
-	SysName     string `json:"sysName,omitempty"`
-	Error       string `json:"error,omitempty"`
+	// Vendor is the organisation IANA assigned the sysObjectID's enterprise
+	// number to (pkg/enterprise).
+	Vendor   string `json:"vendor,omitempty"`
+	SysDescr string `json:"sysDescr,omitempty"`
+	SysName  string `json:"sysName,omitempty"`
+	Error    string `json:"error,omitempty"`
 	// Presets is the whole library, ORDERED for this device rather than
 	// filtered to it. Match is advice to the person binding, never an automatic
 	// action — hiding the rest would turn that advice into a decision, and a
@@ -422,6 +426,7 @@ func (a *App) IdentifyDevice(req snmp.TestRequest) DeviceIdentity {
 		return ""
 	}
 	out.SysObjectID = text(oidSysObjectID)
+	out.Vendor = enterprise.Vendor(out.SysObjectID)
 	out.SysDescr = text(oidSysDescr)
 	out.SysName = text(oidSysName)
 

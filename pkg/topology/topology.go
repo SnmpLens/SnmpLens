@@ -27,6 +27,7 @@ import (
 	"strings"
 	"unicode"
 
+	"SnmpLens/pkg/enterprise"
 	"SnmpLens/pkg/portmap"
 )
 
@@ -63,6 +64,9 @@ type Node struct {
 	Kind     string `json:"kind,omitempty"`
 	Descr    string `json:"descr,omitempty"`
 	ObjectID string `json:"objectId,omitempty"`
+	// Vendor is the organisation the ObjectID's enterprise number is IANA's
+	// for (pkg/enterprise).
+	Vendor string `json:"vendor,omitempty"`
 	// Managed is a device SnmpLens walked; the others are only named by one.
 	Managed bool `json:"managed"`
 }
@@ -108,6 +112,7 @@ func identityOf(d Device) (identity, Node) {
 			n.Descr = firstLine(str(p.Value))
 		case name == sysObjectID+".0":
 			n.ObjectID, _ = p.Value.(string)
+			n.Vendor = enterprise.Vendor(n.ObjectID)
 		case name == sysServices+".0":
 			services = num(p.Value)
 		case name == lldpLocChassis+".0":

@@ -19,19 +19,20 @@
 // opened issue and a comment are what GitHub notifies; a weekly run that finds
 // nothing new says nothing, or the notifications would be read as noise.
 //
-// What it reported last is kept in the issue itself (a comment in its body),
-// so a run needs no storage of its own and an issue closed by hand is simply
-// opened again by the next run that finds gomib ahead.
+// How the issue is kept is tools/watchissue.mjs, shared with the watcher of
+// IANA's registry (tools/enterprises.mjs).
 
 import { execFileSync } from 'node:child_process';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
+import * as watch from './watchissue.mjs';
+
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 
 export const UPSTREAM = 'gosnmp/gomib';
 export const MODULE = 'github.com/gosnmp/gomib';
-const MARKER = '<!-- gomib-watch ';
+const KEY = 'gomib-watch';
 const SHOWN = 30;
 
 // requiredGomib is the version go.mod requires, as `go list -m` reports it,
@@ -128,14 +129,7 @@ export function stateOf(report) {
 }
 
 export function parseState(body) {
-  const at = (body || '').indexOf(MARKER);
-  if (at < 0) return null;
-  const end = body.indexOf(' -->', at);
-  try {
-    return JSON.parse(body.slice(at + MARKER.length, end));
-  } catch {
-    return null;
-  }
+  return watch.parseState(body, KEY);
 }
 
 export function renderTitle(report) {
@@ -150,7 +144,6 @@ export function renderBody(report) {
     : `[${required.version}](https://github.com/${UPSTREAM}/releases/tag/${required.version})`;
   const target = report.release || report.head.slice(0, 12);
   const lines = [
-    `${MARKER}${JSON.stringify(stateOf(report))} -->`,
     `\`go.mod\` requires gomib \`${required.version}\` (${pinned}).`,
     '',
   ];
@@ -206,39 +199,26 @@ export function renderComment(prev, report) {
   return lines.join('\n').trim() || 'The report changed; the description above is up to date.';
 }
 
+// issueReport is the report in the terms tools/watchissue.mjs keeps an issue in.
+export function issueReport(report) {
+  return {
+    moved: report.commits.length > 0 || Boolean(report.release) || report.status === 'diverged' || report.status === 'behind',
+    state: stateOf(report),
+    title: renderTitle(report),
+    body: renderBody(report),
+    comment: (prev) => renderComment(prev, report),
+    closing: `\`go.mod\` requires gomib's latest commit (\`${report.required.version}\`). Closing.`,
+  };
+}
+
 // decide is what one run does with the issue it found, or did not.
 export function decide(report, issue) {
-  const moved = report.commits.length > 0 || Boolean(report.release) || report.status === 'diverged' || report.status === 'behind';
-  if (!moved) {
-    return issue
-      ? { action: 'close', comment: `\`go.mod\` requires gomib's latest commit (\`${report.required.version}\`). Closing.` }
-      : { action: 'none' };
-  }
-  const title = renderTitle(report);
-  const body = renderBody(report);
-  if (!issue) return { action: 'create', title, body };
-  const prev = parseState(issue.body);
-  if (prev && JSON.stringify(prev) === JSON.stringify(stateOf(report))) return { action: 'none' };
-  return { action: 'update', title, body, comment: renderComment(prev || {}, report) };
+  return watch.decideIssue(KEY, issueReport(report), issue);
 }
 
 // ---- GitHub -----------------------------------------------------------------
 
-async function api(token, path, { method = 'GET', body } = {}) {
-  const res = await fetch(`https://api.github.com${path}`, {
-    method,
-    headers: {
-      Accept: 'application/vnd.github+json',
-      'X-GitHub-Api-Version': '2022-11-28',
-      'User-Agent': 'gomib-watch',
-      ...(token ? { Authorization: `Bearer ${token}` } : {}),
-      ...(body ? { 'Content-Type': 'application/json' } : {}),
-    },
-    body: body ? JSON.stringify(body) : undefined,
-  });
-  if (!res.ok) throw new Error(`${method} ${path}: ${res.status} ${await res.text()}`);
-  return res.status === 204 ? null : res.json();
-}
+const api = watch.api;
 
 async function moduleOf(token, ref) {
   try {
@@ -282,52 +262,14 @@ async function gather(token, repo, runId) {
   };
 }
 
-async function findIssue(token, repo) {
-  const issues = await api(token, `/repos/${repo}/issues?state=open&creator=${encodeURIComponent('github-actions[bot]')}&per_page=100`);
-  return issues.find((i) => !i.pull_request && (i.body || '').includes(MARKER)) || null;
-}
-
-function repository() {
-  if (process.env.GITHUB_REPOSITORY) return process.env.GITHUB_REPOSITORY;
-  const url = execFileSync('git', ['remote', 'get-url', 'origin'], { cwd: root, encoding: 'utf8' }).trim();
-  return url.replace(/^.*github\.com[:/]/, '').replace(/\.git$/, '');
-}
-
 async function main() {
-  const dryRun = process.argv.includes('--dry-run');
   const token = process.env.GITHUB_TOKEN || '';
-  const repo = repository();
+  const repo = watch.repository(root);
   const report = await gather(token, repo, process.env.GITHUB_RUN_ID);
-  const issue = await findIssue(token, repo);
-  const step = decide(report, issue);
-
-  const where = issue ? `#${issue.number}` : 'a new issue';
-  const said = {
-    none: issue ? `Nothing new for #${issue.number}.` : `go.mod requires gomib's latest commit (${report.required.version}); no issue open.`,
-    create: `Would open ${where}: ${step.title}`,
-    update: `Would update ${where} and comment.`,
-    close: `Would close ${where}.`,
-  }[step.action];
-  const out = [dryRun ? said : said.replace(/^Would (\w+)/, (_, v) => v[0].toUpperCase() + v.slice(1)), ''];
-  if (step.body) out.push(step.body, '');
-  if (step.comment) out.push('Comment:', '', step.comment, '');
-  // The workflow tees this into the job's summary.
-  console.log(out.join('\n'));
-  if (dryRun || step.action === 'none') return;
-
-  if (!token) throw new Error('GITHUB_TOKEN is needed to post');
-  if (step.action === 'create') {
-    const created = await api(token, `/repos/${repo}/issues`, { method: 'POST', body: { title: step.title, body: step.body } });
-    console.log(`Opened #${created.number}`);
-    return;
-  }
-  if (step.action === 'update') {
-    await api(token, `/repos/${repo}/issues/${issue.number}`, { method: 'PATCH', body: { title: step.title, body: step.body } });
-  }
-  await api(token, `/repos/${repo}/issues/${issue.number}/comments`, { method: 'POST', body: { body: step.comment } });
-  if (step.action === 'close') {
-    await api(token, `/repos/${repo}/issues/${issue.number}`, { method: 'PATCH', body: { state: 'closed', state_reason: 'completed' } });
-  }
+  await watch.keepIssue({
+    key: KEY, report: issueReport(report), dryRun: process.argv.includes('--dry-run'), token, repo,
+    quiet: `go.mod requires gomib's latest commit (${report.required.version}); no issue open.`,
+  });
 }
 
 // Run as a command rather than imported by its test.

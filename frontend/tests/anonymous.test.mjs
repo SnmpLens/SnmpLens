@@ -45,7 +45,7 @@ globalThis.localStorage = {
   setItem: () => {},
   removeItem: () => {},
 };
-const { anonymizeText, anonymizeIp, resetMappings } =
+const { anonymizeText, anonymizeIp, resetMappings, maskVendor, maskSysDescr } =
   await import(pathToFileURL(join(dir, 'anonymize.mjs')).href);
 
 let failures = 0;
@@ -116,5 +116,11 @@ for (const [name, path] of PANELS) {
     .filter((expr) => !/anonymize|display|tooltipText|mask/i.test(expr));
   check('the detector sees a raw tooltip', found.length === 1, found.join(''));
 }
+
+// A device's vendor (its sysObjectID's enterprise) names its make as plainly
+// as sysDescr does, and is masked as sysDescr is.
+check('a vendor is masked', maskVendor('ciscoSystems') === '[vendor]');
+check('no vendor stays none', !maskVendor('') && !maskVendor(undefined));
+check('as sysDescr is', maskSysDescr('Cisco IOS') === '[device description]');
 
 process.exit(failures ? 1 : 0);

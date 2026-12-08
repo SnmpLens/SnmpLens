@@ -4,10 +4,13 @@ package mib
 // from gosmi's: the second step of the migration (gomibtree.go has the first).
 
 import (
+	"slices"
 	"strconv"
 	"strings"
 
 	gm "github.com/gosnmp/gomib/mib"
+
+	"SnmpLens/pkg/enterprise"
 )
 
 // gomibLookup is the node an OID is named after: the node at it or, as
@@ -30,6 +33,26 @@ func gomibLookup(m *gm.Mib, oid string) (*gm.Node, gm.OID, error) {
 // unnamed under ccitt and joint-iso-ccitt when no module defines anything there.
 var rootArcs = map[uint32]string{0: "ccitt", 1: "iso", 2: "joint-iso-ccitt"}
 
+// enterprisesOID is enterprises, 1.3.6.1.4.1: the arc after it is an
+// enterprise's number.
+var enterprisesOID = gm.OID{1, 3, 6, 1, 4, 1}
+
+// vendorOf is the organisation an OID under enterprises belongs to (IANA's
+// registry, pkg/enterprise), when no loaded module names the OID's place below
+// enterprises: n, the closest node the MIBs name, is enterprises or above it.
+// That is the OID a walk shows as "enterprises" and nothing more, and the
+// registry says whose it is without the MIB. Where a MIB does name it, the MIB
+// says more than the registry, so then it is "".
+func vendorOf(id gm.OID, n *gm.Node) string {
+	if len(id) <= len(enterprisesOID) || !slices.Equal(id[:len(enterprisesOID)], enterprisesOID) {
+		return ""
+	}
+	if n != nil && len(n.OID()) > len(enterprisesOID) {
+		return ""
+	}
+	return enterprise.Name(id[len(enterprisesOID)])
+}
+
 // gomibTranslate is Translate's answer from gomib.
 func gomibTranslate(m *gm.Mib, oid string) OidDetails {
 	n, id, err := gomibLookup(m, oid)
@@ -42,7 +65,7 @@ func gomibTranslate(m *gm.Mib, oid string) OidDetails {
 		}
 		return OidDetails{Name: oid, Description: "OID not found in loaded MIBs"}
 	}
-	return OidDetails{Name: n.Name(), Description: gomibDescription(n)}
+	return OidDetails{Name: n.Name(), Description: gomibDescription(n), Vendor: vendorOf(id, n)}
 }
 
 // gomibResolveOid is ResolveOid's answer from gomib.
@@ -57,7 +80,7 @@ func gomibResolveOid(m *gm.Mib, oid string) OidInfo {
 		}
 		return OidInfo{Name: oid}
 	}
-	info := OidInfo{Name: n.Name(), Description: gomibDescription(n)}
+	info := OidInfo{Name: n.Name(), Description: gomibDescription(n), Vendor: vendorOf(id, n)}
 	if o := n.Object(); o != nil {
 		info.Syntax = gomibSyntax(o)
 		info.EnumValues = gomibEnums(o)

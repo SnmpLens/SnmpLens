@@ -168,6 +168,9 @@ func (s *Service) LoadWithDiagnostics(fileNames []string) MibLoadResponse {
 type OidDetails struct {
 	Name        string `json:"name"`
 	Description string `json:"description"`
+	// Vendor is set when the OID is under enterprises and no loaded MIB names
+	// the OID's place below enterprises (vendorOf).
+	Vendor string `json:"vendor,omitempty"`
 }
 
 // OidInfo contains detailed MIB information for an OID, including enum values.
@@ -176,6 +179,9 @@ type OidInfo struct {
 	Description string           `json:"description"`
 	Syntax      string           `json:"syntax,omitempty"`
 	EnumValues  map[string]int64 `json:"enumValues,omitempty"`
+	// Vendor is set when the OID is under enterprises and no loaded MIB names
+	// the OID's place below enterprises (vendorOf).
+	Vendor string `json:"vendor,omitempty"`
 }
 
 // Translate takes a raw OID string and returns its translated details if found.

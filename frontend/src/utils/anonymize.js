@@ -91,3 +91,12 @@ export function maskSysDescr(descr) {
   if (!descr) return descr;
   return '[device description]';
 }
+
+/**
+ * Mask a device's vendor (its sysObjectID's enterprise), which says what the
+ * device is as plainly as sysDescr does.
+ */
+export function maskVendor(vendor) {
+  if (!vendor) return vendor;
+  return '[vendor]';
+}

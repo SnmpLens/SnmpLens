@@ -1,0 +1,56 @@
+# Says when IANA's registry of Private Enterprise Numbers has moved past the
+# table pkg/enterprise embeds (tools/enterprises.mjs).
+#
+# The table names the organisation an OID under enterprises belongs to, in the
+# discovery, the network map, a target's identity and every OID no loaded MIB
+# names. IANA assigns numbers every week, so the table is always a little
+# behind and that is fine; what must not happen is for it to fall years behind
+# without anybody noticing. Monthly, the job keeps one issue up to date: opened
+# when the registry differs from the table, commented on when it changes again,
+# closed once the table is regenerated and committed. Nothing here writes to the
+# repository: taking the registry is `node tools/enterprises.mjs` and a pull
+# request, read by a person, since the file is what the binary embeds.
+#
+# A pull request that touches the script, the table or this file runs it as a
+# dry run: what it would post is in the job's summary, and nothing is posted.
+name: IANA enterprise numbers
+
+on:
+  schedule:
+    - cron: '17 6 1 * *'
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - tools/enterprises.mjs
+      - tools/watchissue.mjs
+      - pkg/enterprise/**
+      - .github/workflows/iana-enterprises.yml
+
+permissions:
+  contents: read
+
+jobs:
+  watch:
+    name: What IANA assigned
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Setup Node.js
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: "22"
+          package-manager-cache: false
+
+      - name: Report on the issue
+        # bash by name, for pipefail: tee would otherwise hide a failure.
+        shell: bash
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          DRY_RUN: ${{ github.event_name == 'pull_request' && '--dry-run' || '' }}
+        run: node tools/enterprises.mjs --watch $DRY_RUN | tee -a "$GITHUB_STEP_SUMMARY"

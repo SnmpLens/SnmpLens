@@ -7,8 +7,6 @@ import (
 	"time"
 
 	"SnmpLens/pkg/mib"
-
-	"github.com/sleepinggenius2/gosmi"
 )
 
 const twiceMib = `TWICE-MIB DEFINITIONS ::= BEGIN
@@ -38,8 +36,8 @@ END
 // verdictApp is a MIB directory holding the bundled MIBs and files, loaded
 // through the App so the verdicts know what the load did. The verdict depends
 // on what is loaded — an import is satisfied or not — so the test loads the
-// bundled set itself rather than inheriting whatever the tests before it left
-// in gosmi.
+// bundled set itself rather than inheriting whatever the tests before it
+// loaded.
 func verdictApp(t *testing.T, files map[string]string) (*App, string, func(string, string)) {
 	t.Helper()
 	a, dir := newMibApp(t)
@@ -66,7 +64,6 @@ func verdictApp(t *testing.T, files map[string]string) (*App, string, func(strin
 		write(name, content)
 		names = append(names, name)
 	}
-	gosmi.Exit()
 	mib.InitPath(dir)
 	a.LoadMibsWithDiagnostics(names)
 	return a, dir, write
@@ -92,7 +89,7 @@ func TestEveryFileHasOneVerdict(t *testing.T) {
 
 	got := statusesByName(a)
 	if s := got["BROKEN-MIB"]; s.Verdict.Level != mib.VerdictFailed || s.Verdict.Detail == "" || !s.Loaded {
-		t.Errorf("a file gosmi refuses: %+v", s)
+		t.Errorf("a file the engine reads nothing of: %+v", s)
 	}
 	if s := got["TWICE-MIB"]; s.Verdict.Level != mib.VerdictError || s.Verdict.Count == 0 {
 		t.Errorf("a duplicate definition is an error in a file that loads: %+v", s)
@@ -147,14 +144,14 @@ func TestAFileOpensJudgedAsTheListJudgesIt(t *testing.T) {
 }
 
 // The load speaks for the file as it is on disk. A buffer that IS that text is
-// failed when gosmi refused it, whatever the analysis says; an edited buffer is
+// failed when the engine read nothing of it, whatever the analysis says; an edited buffer is
 // judged by its analysis — except when another file holds its module, which no
 // edit of the text undoes.
 func TestTheBufferIsJudgedByTheLoadOnlyWhileItIsTheFile(t *testing.T) {
 	a, _, _ := verdictApp(t, map[string]string{"FINE-MIB": fineMib})
 
-	// A load refusing what the analysis accepts: say so, as gosmi would.
-	refused := mib.MibLoadResult{FileName: "FINE-MIB", Success: false, Error: "refused by gosmi"}
+	// A load refusing what the analysis accepts: say so, as the load does.
+	refused := mib.MibLoadResult{FileName: "FINE-MIB", Success: false, Error: "refused by the engine"}
 	a.mibStatuses.rememberLoads([]mib.MibLoadResult{refused})
 	if v := a.MibEditorAnalyse("FINE-MIB", fineMib).Verdict; v.Level != mib.VerdictFailed {
 		t.Errorf("the file as loaded: %+v", v)

@@ -1,0 +1,120 @@
+# Loads the vendor MIBs of netdisco-mibs, at a pinned commit, through the one
+# entry point pkg/mib reaches gomib by (gomibLoad), and fails on a panic, an
+# error, or fewer modules than that commit loaded when it was pinned.
+#
+# gomib is v0.x with one main author, and every MIB SnmpLens reads goes through
+# it. Two runs answer two questions: with the gomib go.mod requires, does what
+# ships still load what it loaded; with gomib's latest commit, will the next pin
+# — before anybody moves it. A pull request that touches go.mod runs the first
+# alone, so a change upstream cannot turn an unrelated pull request red.
+#
+# The corpus is pinned so that the floor means something: moving it is a pull
+# request that changes the commit and the floor together, measured. On
+# e817a0a, 4870 modules listed and 4872 loaded (gomib's base modules among
+# them), with gomib 7184e8a and 1f6eefb alike.
+#
+# A third job says when gomib has MOVED (tools/gomibwatch.mjs): go.mod requires
+# a commit, which Dependabot does not follow, and a gomib that moved and still
+# loads the corpus turns nothing red. It keeps one issue up to date — opened
+# when gomib is ahead, commented on when new commits, a release at the module's
+# path or a different verdict from the canary on gomib's latest commit appear,
+# closed once go.mod catches up. A pull request runs it as a dry run: what it
+# would post is in the job's summary, and nothing is posted.
+name: gomib canary
+
+on:
+  schedule:
+    - cron: '41 5 * * 1'
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - go.mod
+      - go.sum
+      - pkg/mib/gomibload.go
+      - pkg/mib/gomibcanary_test.go
+      - tools/gomibwatch.mjs
+      - .github/workflows/gomib-canary.yml
+
+permissions:
+  contents: read
+
+env:
+  NETDISCO_MIBS_COMMIT: e817a0abd518ad314651ea7bf4490926b1e4cf69
+  GOMIB_CANARY_MIN_MODULES: 4872
+
+jobs:
+  canary:
+    name: gomib ${{ matrix.gomib }}
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        gomib: ${{ github.event_name == 'pull_request' && fromJSON('["required"]') || fromJSON('["required", "latest"]') }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Check out the corpus
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: netdisco/netdisco-mibs
+          ref: ${{ env.NETDISCO_MIBS_COMMIT }}
+          path: corpus
+          persist-credentials: false
+
+      - name: Setup Go
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          cache: false
+
+      - name: Take gomib's latest commit
+        if: matrix.gomib == 'latest'
+        run: go get github.com/gosnmp/gomib@main
+
+      - name: Load the corpus
+        env:
+          GOMIB_CANARY_DIR: ${{ github.workspace }}/corpus
+        run: |
+          # EXTRAS holds what netdisco does not load either; .git is not MIBs.
+          rm -rf corpus/.git corpus/EXTRAS
+          go list -m github.com/gosnmp/gomib
+          go test -count=1 -tags gomibcanary -run '^TestGomibCanary$' -v ./pkg/mib/
+
+  watch:
+    name: What gomib moved
+    needs: canary
+    # After the canary whatever it concluded: a failure on gomib's latest
+    # commit is part of what the issue reports.
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      actions: read
+      issues: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # For `go list -m`, which says what go.mod requires.
+      - name: Setup Go
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          cache: false
+
+      - name: Setup Node.js
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: "22"
+          package-manager-cache: false
+
+      - name: Report on the issue
+        # bash by name, for pipefail: tee would otherwise hide a failure.
+        shell: bash
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          DRY_RUN: ${{ github.event_name == 'pull_request' && '--dry-run' || '' }}
+        run: node tools/gomibwatch.mjs $DRY_RUN | tee -a "$GITHUB_STEP_SUMMARY"

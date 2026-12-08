@@ -13,19 +13,20 @@ import (
 // The added folders were listed in the settings, with a switch per file, and
 // loaded nothing: the renderer sent their files' NAMES, and every name was
 // looked up in the MIB folder — where the file was not, or where a different
-// file of that name was. gosmi is now given every folder at once, through the
-// same mibFS, by name: the MIB folder first, then each added folder in order.
-// A name already taken by an earlier folder is shadowed: the first folder's
-// file is the one loaded under it (Shadowed lists them).
+// file of that name was. The MIB engine is now given every folder at once,
+// through the library's Source (loader.go): the MIB folder first, then each
+// added folder in order. A name already taken by an earlier folder is
+// shadowed: the first folder's file is the one loaded under it (Shadowed lists
+// them).
 //
 // An added folder is the person's, and so is whatever else it holds. What
-// gosmi is shown from it passes the import gate first (ClassifyImport): a file
-// that is not a MIB — a PDF, a zip, a key — is never parsed, and so never
+// the engine is shown from it passes the import gate first (ClassifyImport): a
+// file that is not a MIB — a PDF, a zip, a key — is never parsed, and so never
 // quoted back in a load error.
 
 type library struct {
-	// primary is the MIB folder: the editor's, the import's, the one named in
-	// gosmi's messages.
+	// primary is the MIB folder: the editor's, the import's, the one looked in
+	// first.
 	primary string
 	// files maps a name to the file it is, the first folder holding it winning.
 	files map[string]string
@@ -71,7 +72,7 @@ func (l *library) addFolder(dir string, gated bool) {
 	}
 }
 
-// looksLikeMib is the import gate, for a file gosmi is about to be shown.
+// looksLikeMib is the import gate, for a file the MIB engine is about to see.
 func looksLikeMib(path string) bool {
 	f, err := os.Open(path)
 	if err != nil {

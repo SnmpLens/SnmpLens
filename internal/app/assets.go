@@ -17,9 +17,9 @@ import (
 // Map backgrounds: the pictures a map widget draws over.
 //
 // A SIBLING of mibs/ and presets/, never a child of either. ListMibFiles feeds
-// what it finds in the MIB directory to gosmi, and preset.List parses what it
-// finds in the preset directory as JSON — a PNG in either is a broken MIB or a
-// broken preset in a list nobody can use. mib-backups/, mib-drafts/ and
+// what it finds in the MIB directory to the MIB engine, and preset.List parses
+// what it finds in the preset directory as JSON — a PNG in either is a broken
+// MIB or a broken preset in a list nobody can use. mib-backups/, mib-drafts/ and
 // mib-temp/ are siblings for the same reason and this follows them.
 //
 // The preset carries a NAME and the operator supplies the file. That split is

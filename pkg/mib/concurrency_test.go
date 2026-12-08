@@ -4,24 +4,19 @@ import (
 	"os"
 	"sync"
 	"testing"
-
-	"github.com/sleepinggenius2/gosmi"
 )
 
 // Two READERS at once.
 //
-// gosmi has no read-only operations: internal.(*Object).GetSmiNode is a getter
-// that memoises, writing x.Oid and x.OidLen on first call. Two goroutines
-// holding a READ lock and resolving the same OID therefore write the same
-// fields at once — which is why gosmiMu is an exclusive Mutex and not an
-// RWMutex. Run this with -race or it proves nothing.
+// gosmi had no read-only operations: GetSmiNode memoised, writing x.Oid and
+// x.OidLen on first call, so two readers resolving the same OID wrote the same
+// fields at once and pkg/mib held an exclusive mutex around it. A gomib world
+// is read with no lock at all, which is exactly what this exercises. Run this
+// with -race or it proves nothing.
 func TestConcurrentReaders(t *testing.T) {
 	if _, err := os.Stat("../../mibs"); err != nil {
 		t.Skip("no corpus")
 	}
-	gosmi.Exit()
-	gosmi.Init()
-	gosmi.SetPath("../../mibs")
 	s := NewService("../../mibs")
 	if _, err := s.LoadAll(); err != nil {
 		t.Skip(err)
@@ -46,15 +41,12 @@ func TestConcurrentReaders(t *testing.T) {
 	wg.Wait()
 }
 
-// A reader running WHILE a rebuild tears the world down. This is the editor's
+// A reader running WHILE a rebuild replaces the world. This is the editor's
 // ordinary case: saving a MIB rebuilds while the other tabs resolve OIDs.
 func TestReadDuringRebuild(t *testing.T) {
 	if _, err := os.Stat("../../mibs"); err != nil {
 		t.Skip("no corpus")
 	}
-	gosmi.Exit()
-	gosmi.Init()
-	gosmi.SetPath("../../mibs")
 	s := NewService("../../mibs")
 	files, err := ListMibFiles("../../mibs")
 	if err != nil {
@@ -101,17 +93,14 @@ func TestReadDuringRebuild(t *testing.T) {
 	}
 }
 
-// Two rebuilds at once. Each one's Exit/Init destroys what the other just
-// loaded, and the health probe then reports a failure that is not real — which
-// app_mibeditor.go records as a "major" system event and routes to every
-// configured syslog, webhook and mail sink.
+// Two rebuilds at once. Under gosmi each one's Exit/Init destroyed what the
+// other had just loaded, and the health probe then reported a failure that was
+// not real — which internal/app/mibeditor.go records as a "major" system event
+// and routes to every configured syslog, webhook and mail sink.
 func TestConcurrentRebuilds(t *testing.T) {
 	if _, err := os.Stat("../../mibs"); err != nil {
 		t.Skip("no corpus")
 	}
-	gosmi.Exit()
-	gosmi.Init()
-	gosmi.SetPath("../../mibs")
 	s := NewService("../../mibs")
 	files, err := ListMibFiles("../../mibs")
 	if err != nil {

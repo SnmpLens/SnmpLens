@@ -6,18 +6,18 @@ import (
 	"strings"
 	"testing"
 	"time"
-
-	"github.com/sleepinggenius2/gosmi"
 )
 
-// X and Y import a symbol FROM EACH OTHER, and use it — so gosmi's lazy
-// resolution has to walk the loop rather than merely note the import.
+// X and Y import a symbol FROM EACH OTHER, and use it, so their OIDs form a
+// loop.
 //
-// Measured before the guard: LoadWithDiagnostics never returned. The stack was
-// internal.LoadModule -> BuildModule -> GetModule -> LoadModule, repeating,
-// because a module is not registered until BuildModule finishes and the cycle
-// re-enters before that. It hung holding the package write lock, so every
-// other MIB operation in the app blocked behind it.
+// gosmi recursed through such a pair until the stack ended — internal.LoadModule
+// -> BuildModule -> GetModule -> LoadModule, a module not being registered
+// until BuildModule finished — holding the package lock, so the whole
+// application stopped, and SnmpLens refused any file in a cycle before gosmi
+// saw it. gomib registers a module before it follows the imports, so the pair
+// loads, and the loop is reported where it is: the two OIDs that cannot be
+// placed.
 const cycleX = `X-MIB DEFINITIONS ::= BEGIN
 IMPORTS OBJECT-TYPE, Integer32 FROM SNMPv2-SMI
         yRoot FROM Y-MIB;
@@ -52,25 +52,14 @@ func cycleDir(t *testing.T, files map[string]string) *Service {
 			t.Fatal(err)
 		}
 	}
-	gosmi.Exit()
-	gosmi.Init()
-	gosmi.SetPath(dir)
 	return NewService(dir)
 }
 
-// The load must RETURN. Everything else about this test is secondary.
-func TestLoadDoesNotHangOnAnImportCycle(t *testing.T) {
-	s := cycleDir(t, map[string]string{
-		"SNMPv2-SMI": smiStub,
-		"X-MIB":      cycleX,
-		"Y-MIB":      cycleY,
-	})
+// The load must RETURN, and say where the loop is.
+func TestAnImportCycleLoadsAndIsReported(t *testing.T) {
+	s := cycleDir(t, map[string]string{"X-MIB": cycleX, "Y-MIB": cycleY})
 
-	for _, list := range [][]string{
-		{"X-MIB"},
-		{"Y-MIB"},
-		{"SNMPv2-SMI", "X-MIB", "Y-MIB"},
-	} {
+	for _, list := range [][]string{{"X-MIB"}, {"Y-MIB"}, {"X-MIB", "Y-MIB"}} {
 		done := make(chan MibLoadResponse, 1)
 		go func(names []string) {
 			defer func() {
@@ -83,55 +72,23 @@ func TestLoadDoesNotHangOnAnImportCycle(t *testing.T) {
 
 		select {
 		case resp := <-done:
-			var refused int
+			if len(resp.Diagnostics) != len(list) {
+				t.Fatalf("%v: %d results for %d files", list, len(resp.Diagnostics), len(list))
+			}
 			for _, d := range resp.Diagnostics {
-				if !d.Success && strings.Contains(d.Error, "cycle") {
-					refused++
+				if d.Diagnosis == nil || !strings.Contains(d.Diagnosis.Summary, "cycle") {
+					t.Errorf("%v, %s: the loop is not what the diagnosis says: %+v", list, d.FileName, d.Diagnosis)
 				}
 			}
-			if refused == 0 {
-				t.Errorf("%v: nothing was refused for the cycle: %+v", list, resp.Diagnostics)
-			}
 		case <-time.After(20 * time.Second):
-			t.Fatalf("%v: the load did not return — it hangs holding the package lock", list)
+			t.Fatalf("%v: the load did not return", list)
 		}
-	}
-}
-
-// The refusal has to say what to do, not just fail.
-func TestCycleRefusalNamesTheLoop(t *testing.T) {
-	s := cycleDir(t, map[string]string{
-		"SNMPv2-SMI": smiStub,
-		"X-MIB":      cycleX,
-		"Y-MIB":      cycleY,
-	})
-	resp := s.LoadWithDiagnostics([]string{"X-MIB", "Y-MIB"})
-
-	var found bool
-	for _, d := range resp.Diagnostics {
-		if d.Success {
-			continue
-		}
-		if !strings.Contains(d.Error, "X-MIB") || !strings.Contains(d.Error, "Y-MIB") {
-			continue
-		}
-		found = true
-		if d.Diagnosis == nil || d.Diagnosis.Stage != StageImports {
-			t.Errorf("no import-stage diagnosis attached: %+v", d.Diagnosis)
-		}
-		if d.Diagnosis != nil && len(d.Diagnosis.Hints) == 0 {
-			t.Error("the refusal offers no way forward")
-		}
-	}
-	if !found {
-		t.Errorf("the refusal does not name both modules of the loop: %+v", resp.Diagnostics)
 	}
 }
 
 // A module importing ITSELF is the degenerate case.
-func TestSelfImportIsRefused(t *testing.T) {
+func TestASelfImportLoads(t *testing.T) {
 	s := cycleDir(t, map[string]string{
-		"SNMPv2-SMI": smiStub,
 		"SELF-MIB": `SELF-MIB DEFINITIONS ::= BEGIN
 IMPORTS OBJECT-TYPE, Integer32 FROM SNMPv2-SMI
         selfRoot FROM SELF-MIB;
@@ -145,41 +102,8 @@ END
 `,
 	})
 	resp := s.LoadWithDiagnostics([]string{"SELF-MIB"})
-	for _, d := range resp.Diagnostics {
-		if d.FileName == "SELF-MIB" && !d.Success && strings.Contains(d.Error, "cycle") {
-			return
-		}
-	}
-	t.Errorf("a self-import was not refused: %+v", resp.Diagnostics)
-}
-
-// And the guard must not fire on the real corpus, which is a DAG.
-func TestNoFalseCycleOnTheBundledCorpus(t *testing.T) {
-	if _, err := os.Stat("../../mibs"); err != nil {
-		t.Skip("no corpus")
-	}
-	gosmi.Exit()
-	gosmi.Init()
-	gosmi.SetPath("../../mibs")
-	s := NewService("../../mibs")
-
-	files, err := ListMibFiles("../../mibs")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if cycles := s.findImportCycles(files); len(cycles) != 0 {
-		t.Errorf("false cycles on the standard MIBs: %+v", cycles)
-	}
-
-	// And the corpus still loads, with a tree.
-	resp := s.LoadWithDiagnostics(files)
-	if len(resp.Tree) == 0 {
-		t.Error("the corpus produced no tree")
-	}
-	for _, d := range resp.Diagnostics {
-		if !d.Success && strings.Contains(d.Error, "cycle") {
-			t.Errorf("%s was refused as a cycle: %s", d.FileName, d.Error)
-		}
+	if len(resp.Diagnostics) != 1 || resp.Diagnostics[0].Diagnosis == nil {
+		t.Errorf("a self-import is not explained: %+v", resp.Diagnostics)
 	}
 }
 
@@ -239,36 +163,6 @@ END
 			}
 			if strings.Join(imports, ",") != strings.Join(c.imports, ",") {
 				t.Errorf("imports = %v, want %v", imports, c.imports)
-			}
-		})
-	}
-}
-
-// The graph walk itself, independent of any file.
-func TestCyclesIn(t *testing.T) {
-	cases := []struct {
-		name  string
-		graph map[string][]string
-		want  int
-	}{
-		{"a DAG", map[string][]string{"a": {"b", "c"}, "b": {"c"}, "c": nil}, 0},
-		{"a loop", map[string][]string{"a": {"b"}, "b": {"a"}}, 1},
-		{"self", map[string][]string{"a": {"a"}}, 1},
-		{"three", map[string][]string{"a": {"b"}, "b": {"c"}, "c": {"a"}}, 1},
-		{"edge to nowhere", map[string][]string{"a": {"missing"}}, 0},
-		{"two loops", map[string][]string{
-			"a": {"b"}, "b": {"a"},
-			"c": {"d"}, "d": {"c"},
-		}, 2},
-		{"a loop plus a tail", map[string][]string{
-			"tail": {"a"}, "a": {"b"}, "b": {"a"},
-		}, 1},
-	}
-	for _, c := range cases {
-		t.Run(c.name, func(t *testing.T) {
-			got := cyclesIn(c.graph)
-			if len(got) != c.want {
-				t.Errorf("%d cycles, want %d: %+v", len(got), c.want, got)
 			}
 		})
 	}

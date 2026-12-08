@@ -6,31 +6,20 @@ import (
 	"strings"
 	"testing"
 	"time"
-
-	"github.com/sleepinggenius2/gosmi"
 )
 
-// A world with the bundled MIBs in it, and nothing left behind for the next
-// test: gosmi's state is global.
+// A world with the bundled MIBs in it.
 func withBundled(t *testing.T) {
 	t.Helper()
-	gosmi.Exit()
-	gosmi.Init()
-	gosmi.SetPath("../../mibs")
 	if _, err := NewService("../../mibs").LoadAll(); err != nil {
 		t.Skipf("could not load the corpus: %v", err)
 	}
-	t.Cleanup(func() {
-		gosmi.Exit()
-		gosmi.Init()
-	})
 }
 
-// The cache exists because the catalogue is expensive and is asked for on every
-// pause in typing. Measured on a corpus the size a vendor folder really is —
-// 135 modules, 24 227 symbols — one call cost 113 ms, all of it holding the
-// EXCLUSIVE gosmi mutex, so every OID translation in every other tab waited.
-func TestTheCatalogueIsBuiltOnceUntilSomethingChanges(t *testing.T) {
+// The catalogue is cached because it is expensive and is asked for on every
+// pause in typing: measured on a corpus the size a vendor folder really is —
+// 135 modules, 24 227 symbols — one build cost 113 ms. A world builds it once.
+func TestTheCatalogueIsBuiltOncePerWorld(t *testing.T) {
 	withBundled(t)
 
 	first := Symbols()
@@ -41,19 +30,15 @@ func TestTheCatalogueIsBuiltOnceUntilSomethingChanges(t *testing.T) {
 	// The second call must not rebuild. Timing is the only observable
 	// difference, so this asserts an order of magnitude rather than a number:
 	// building is thousands of map writes and slice appends, reading a cached
-	// pointer is neither.
+	// one is neither.
 	start := time.Now()
 	for i := 0; i < 50; i++ {
 		Symbols()
 	}
 	cached := time.Since(start) / 50
 
-	gosmiMu.Lock()
-	invalidateCatalogue()
-	gosmiMu.Unlock()
-
 	start = time.Now()
-	Symbols()
+	gomibSymbols(loaded().mib)
 	built := time.Since(start)
 
 	if cached*4 > built {
@@ -61,6 +46,22 @@ func TestTheCatalogueIsBuiltOnceUntilSomethingChanges(t *testing.T) {
 			cached.Round(time.Microsecond), built.Round(time.Microsecond))
 	}
 	t.Logf("cached %v vs built %v", cached.Round(time.Microsecond), built.Round(time.Microsecond))
+}
+
+// What the catalogue hands out is shared by every caller of the world, so a
+// caller that appends to it must not write into the cache.
+func TestAppendingToTheCatalogueLeavesTheCacheAlone(t *testing.T) {
+	withBundled(t)
+	a := Symbols()
+	if cap(a.Symbols) != len(a.Symbols) || cap(a.Modules) != len(a.Modules) {
+		t.Fatal("an append to the catalogue would write into the cache")
+	}
+	n := len(a.Symbols)
+	_ = append(a.Symbols, Symbol{Name: "intruder"})
+	_ = append(a.Modules, "INTRUDER-MIB")
+	if b := Symbols(); len(b.Symbols) != n || hasModule(b, "INTRUDER-MIB") {
+		t.Fatal("the catalogue changed under its readers")
+	}
 }
 
 // The cache must never outlive what it describes.
@@ -81,14 +82,6 @@ func TestLoadingAMibDropsTheCache(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	gosmi.Exit()
-	gosmi.Init()
-	gosmi.SetPath(dir)
-	t.Cleanup(func() {
-		gosmi.Exit()
-		gosmi.Init()
-	})
-
 	svc := NewService(dir)
 	if _, err := svc.LoadAll(); err != nil {
 		t.Fatalf("LoadAll: %v", err)

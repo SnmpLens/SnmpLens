@@ -302,7 +302,7 @@ On macOS these use the Control key, not Command — except find and replace in t
 | Layer    | Technology                                                                 |
 | -------- | -------------------------------------------------------------------------- |
 | Framework | [Wails v2](https://wails.io/) — Go backend + Web frontend in one binary  |
-| Backend  | Go 1.26 — [gosnmp](https://github.com/gosnmp/gosnmp), [gosmi](https://github.com/sleepinggenius2/gosmi), [SQLite](https://pkg.go.dev/modernc.org/sqlite), [pro-bing](https://github.com/prometheus-community/pro-bing) |
+| Backend  | Go 1.26 — [gosnmp](https://github.com/gosnmp/gosnmp), [gomib](https://github.com/gosnmp/gomib), [SQLite](https://pkg.go.dev/modernc.org/sqlite), [pro-bing](https://github.com/prometheus-community/pro-bing) |
 | Frontend | [Svelte 5](https://svelte.dev/) + [Vite 8](https://vitejs.dev/)          |
 | Charts   | [Chart.js](https://www.chartjs.org/) with date-fns adapter                |
 | i18n     | [svelte-i18n](https://github.com/kaisermann/svelte-i18n)                  |
@@ -410,7 +410,7 @@ SnmpLens
 ├── pkg/
 │   ├── snmp/                   # SNMP client: operations, walks, traps and informs, discovery
 │   ├── simulator/              # Simulated SNMP agents: v1/v2c/v3, models, notifications, recordings
-│   ├── mib/                    # MIB loading (gosmi), diagnostics, editor analysis, dependency graph
+│   ├── mib/                    # MIB loading (gomib), diagnostics, editor analysis, dependency graph
 │   ├── monitor/                # The poll clock, threshold episodes, counter wraps, overload guardrail
 │   ├── preset/                 # Dashboard presets: validation, cost, discovery, layout, thresholds, maps
 │   ├── imagegate/              # The decode check a map background has to pass

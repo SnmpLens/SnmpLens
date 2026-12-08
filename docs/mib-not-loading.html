@@ -250,8 +250,10 @@ try {
 
   <h2 id="what-snmplens-reports">What SnmpLens reports instead</h2>
   <p>
-    SnmpLens captures the message the library discards and reports a <strong>stage</strong> — how
-    far the file got before something stopped it:
+    SnmpLens reads MIBs with <a href="https://github.com/gosnmp/gomib">gomib</a>, which keeps every
+    problem it meets with its module, line and column, and reads on past one: a syntax error costs
+    the definition it is in, not the whole file. SnmpLens reports a <strong>stage</strong> — how far
+    the file got before something stopped it:
   </p>
 
   <div class="table-scroll">
@@ -263,8 +265,9 @@ try {
         <tr><td><code>content</code></td><td>The bytes are not a MIB. This is the PDF, the HTML page, the zip.</td></tr>
         <tr><td><code>parse</code></td><td>The grammar rejected it, with a line and a column.</td></tr>
         <tr><td><code>imports</code></td><td>It needs a module that is not here, named, with the symbols it wanted.</td></tr>
-        <tr><td><code>build</code></td><td>Refused for another reason, with whatever the library actually said.</td></tr>
+        <tr><td><code>build</code></td><td>Refused for another reason, with whatever the engine actually said.</td></tr>
         <tr><td><code>semantic</code></td><td>It loaded and resolves to nonsense — unknown types, duplicate OIDs.</td></tr>
+        <tr><td><code>duplicate</code></td><td>Another file declares the same module and was loaded instead — named, with the reason it was chosen.</td></tr>
         <tr><td><code>loaded</code></td><td>It is in the tree.</td></tr>
       </tbody>
     </table>
@@ -275,15 +278,17 @@ try {
     <li>the located error, with an excerpt of the source and a caret under the column;</li>
     <li>each unsatisfied import, <strong>with the symbols that needed it</strong> — so you know whether the module matters;</li>
     <li>a dependency chain followed to its root, so a failure is reported where it is, not where it shows;</li>
-    <li>the warning that a file's name does not match the module it declares;</li>
-    <li>the module name as <em>declared</em>, which is what everything else looks for.</li>
+    <li>a loop between two modules' OIDs, named where it is, rather than a loader that stops on it;</li>
+    <li>the module name as <em>declared</em>, which is what everything else looks for — and what
+      SnmpLens finds a module by, whatever its file is called, so the second case above does not
+      arise in it.</li>
   </ul>
 
   <p>
     Diagnosis is offered on files that <em>loaded</em> too, for the reason in the fourth case above:
-    success is not proof. And it only ever reads — it never loads modules as a side effect, because
-    an explanation that quietly re-enables a MIB you switched off changes the answers every other
-    lookup gives.
+    success is not proof. And it changes nothing else: a file that is not loaded is explained by a
+    load of its own that nothing else reads, because an explanation that quietly re-enabled a MIB
+    you switched off would change the answers every other lookup gives.
   </p>
 
   <div class="note">

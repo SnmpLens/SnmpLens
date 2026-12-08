@@ -184,7 +184,7 @@ func (a *analysis) checkImportedModules() {
 		for _, n := range imp.Names {
 			names = append(names, string(n))
 		}
-		// gosmi reads some of these from the modules that replaced this one
+		// SnmpLens reads some of these from the modules that replaced this one
 		// (implicit.go): saying it is missing would contradict a load that
 		// resolves every one of them.
 		needed, converted := notConverted(mod, names)
@@ -200,11 +200,12 @@ func (a *analysis) checkImportedModules() {
 	}
 }
 
-// checkLostImports flags an import gosmi rewrites to a module that does not
-// define it (implicit.go): it resolves to nothing, and no file fixes that.
+// checkLostImports flags an import SnmpLens reads from a successor that does
+// not define it (implicit.go): it resolves to nothing, and no file but the
+// module named fixes that.
 func (a *analysis) checkLostImports() {
 	for _, imp := range a.module.Body.Imports {
-		lost := gosmiLost[string(imp.Module)]
+		lost := lostImports[string(imp.Module)]
 		for _, n := range imp.Names {
 			if !lost[string(n)] {
 				continue

@@ -2,16 +2,14 @@ package mib
 
 import (
 	"testing"
-
-	"github.com/sleepinggenius2/gosmi"
 )
 
 // Status, Units and Parent reach the tree.
 //
 // `NodeDetails.svelte` has rendered all three since it was written, each behind
 // an `{#if}`, and this struct carried none of them — so the three rows never
-// appeared and nobody could see that they never appeared. gosmi has had the
-// data all along: `Node.Status` and `Type.Units`.
+// appeared and nobody could see that they never appeared. The engine had the
+// data all along.
 //
 // Status is the one that matters. SMI marks an object `deprecated` or
 // `obsolete`, and a browser that does not say so lets someone build monitoring
@@ -20,9 +18,6 @@ func TestTreeCarriesStatusUnitsAndParent(t *testing.T) {
 	// Exit THEN Init, and SetPath rather than AppendPath: Init alone finds the
 	// existing handle with every previously loaded module still in it, and
 	// AppendPath accumulates directories.
-	gosmi.Exit()
-	gosmi.Init()
-	gosmi.SetPath("../../mibs")
 	roots, err := NewService("../../mibs").LoadAll()
 	if err != nil {
 		t.Skipf("could not load the bundled MIBs: %v", err)
@@ -59,7 +54,7 @@ func TestTreeCarriesStatusUnitsAndParent(t *testing.T) {
 			t.Error("ifDescr has no status; the SMI declares one for every object")
 		}
 		if n.Status == "Unknown" {
-			t.Error("ifDescr reports gosmi's zero value as though the MIB declared it")
+			t.Error("ifDescr reports the engine's zero value as though the MIB declared it")
 		}
 		if n.Parent != "ifEntry" {
 			t.Errorf("ifDescr parent = %q, want \"ifEntry\"", n.Parent)

@@ -210,7 +210,7 @@ func TestEveryKindOfDefinitionIsInTheTree(t *testing.T) {
 		{"1.3.6.1.2.1.1.1", "sysDescr", "Scalar", "DisplayString", "ReadOnly", "Current"},
 		{"1.3.6.1.2.1.1.3", "sysUpTime", "Scalar", "TimeTicks", "ReadOnly", "Current"},
 		{"1.3.6.1.2.1.4.20.1.1", "ipAdEntAddr", "Column", "IpAddress", "ReadOnly", "Deprecated"},
-		{"1.3.6.1.6.3.1.1.4.1", "snmpTrapOID", "Scalar", "ObjectIdentifier", "Unknown", "Current"}, // accessible-for-notify
+		{"1.3.6.1.6.3.1.1.4.1", "snmpTrapOID", "Scalar", "ObjectIdentifier", "Notify", "Current"}, // accessible-for-notify: gosmi said Unknown
 		{"1.3.6.1.6.3.1.1.5.3", "linkDown", "Notification", "", "Unknown", "Current"},
 		{"1.3.6.1.2.1.31.2.1.10", "ifGeneralInformationGroup", "Group", "", "Unknown", "Current"},
 		{"1.3.6.1.2.1.31.2.2.3", "ifCompliance3", "Compliance", "", "Unknown", "Current"},
@@ -280,7 +280,20 @@ func TestNotificationsAndInstancesAreNamed(t *testing.T) {
 // an OBJECT IDENTIFIER takes a length unless it is IMPLIED (RFC 2578 7.7), an
 // enumeration shows its label, and a sub-identifier past 255 is not an octet.
 func TestIndexesOfEveryShape(t *testing.T) {
-	s, _ := constructsService(t)
+	service, _ := constructsService(t)
+	engines := map[string]tableEngine{
+		"service": service,
+		"gomib": gomibTables{gomibWithBundled(t, map[string]string{
+			"EXAMPLE-CONSTRUCTS-MIB": constructsMib,
+			"example-v1.mib":         v1Module,
+		})},
+	}
+	for _, name := range []string{"service", "gomib"} {
+		t.Run(name, func(t *testing.T) { indexesOfEveryShape(t, engines[name]) })
+	}
+}
+
+func indexesOfEveryShape(t *testing.T, s tableEngine) {
 	cases := []struct {
 		table, instance string
 		values          []string

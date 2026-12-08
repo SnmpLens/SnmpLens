@@ -19,10 +19,10 @@ import (
 // of it, every table as the table view and row creation see it, the name every
 // node's instances are shown under, and what each file's load said.
 //
-// It exists for whoever changes the MIB engine — gosmi now, gomib being
-// studied: the new one has to give the same answers, and where it does not,
-// the difference is a line to read and decide on, not a behaviour that changed
-// unseen. frontend/tests/mibcontract.test.mjs reads the same file and holds the
+// It exists for whoever changes the MIB engine — gomib's next version, or the
+// one after gomib: the new one has to give the same answers, and where it does
+// not, the difference is a line to read and decide on, not a behaviour that
+// changed unseen. The move from gosmi was read that way. frontend/tests/mibcontract.test.mjs reads the same file and holds the
 // renderer to it.
 //
 // After a deliberate change:

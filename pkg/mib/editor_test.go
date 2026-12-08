@@ -22,8 +22,8 @@ END
 `
 
 // The whole point of the feature: a syntax error must come back with the line
-// and column, which gosmi.LoadModule structurally cannot provide — it prints
-// the parser's positioned error with fmt.Println and returns a bare
+// and column, which gosmi.LoadModule structurally could not provide — it
+// printed the parser's positioned error with fmt.Println and returned a bare
 // "Could not load module at X".
 func TestValidateReportsSyntaxErrorWithPosition(t *testing.T) {
 	src := "BROKEN-MIB DEFINITIONS ::= BEGIN\nthis is not valid\nEND\n"
@@ -108,7 +108,7 @@ func TestByteOrderMarkIsFlaggedNotFatal(t *testing.T) {
 	}
 }
 
-// Validation must not depend on, or disturb, the global gosmi state. This is
+// Validation must not depend on, or disturb, the loaded MIBs. This is
 // what lets it run on every keystroke.
 func TestValidateIsPure(t *testing.T) {
 	before := Validate(goodMIB)

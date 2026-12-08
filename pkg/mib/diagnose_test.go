@@ -1,13 +1,10 @@
 package mib
 
 import (
-	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
-
-	"github.com/sleepinggenius2/gosmi"
 )
 
 // Every one of these used to come back as "Could not load module at X". The
@@ -22,14 +19,6 @@ func diagDir(t *testing.T, files map[string]string) *Service {
 			t.Fatal(err)
 		}
 	}
-	gosmi.Exit()
-	gosmi.Init()
-	// SetPath, not AppendPath: gosmi.Init() without a preceding Exit() finds
-	// the existing handle and returns without resetting anything, so
-	// AppendPath accumulates. A directory that has since been deleted then
-	// aborts every lookup — GetModuleFile RETURNS the ReadDir error instead of
-	// trying the next path — and unrelated tests start failing.
-	gosmi.SetPath(dir)
 	return NewService(dir)
 }
 
@@ -89,8 +78,8 @@ func TestDiagnoseRecognisesFilesThatAreNotMibs(t *testing.T) {
 }
 
 // The headline: a syntax error must name the line, the column and the text.
-// gosmi computes all three and prints them to stdout on its way to discarding
-// them.
+// gosmi computed all three and printed them to stdout on its way to
+// discarding them.
 func TestDiagnoseLocatesASyntaxError(t *testing.T) {
 	broken := `BROKEN-MIB DEFINITIONS ::= BEGIN
 IMPORTS OBJECT-TYPE FROM SNMPv2-SMI;
@@ -199,11 +188,10 @@ END
 	}
 }
 
-// Loading is not the same as being correct: this one passes the loader and
-// resolves to a nil type and an empty OID.
+// Loading is not the same as being correct: this one loads, with an object
+// whose type nothing defines.
 func TestDiagnoseReportsAModuleThatLoadedWrong(t *testing.T) {
 	s := diagDir(t, map[string]string{
-		"SNMPv2-SMI": smiStub,
 		"SILENT-MIB": `SILENT-MIB DEFINITIONS ::= BEGIN
 IMPORTS OBJECT-TYPE, enterprises FROM SNMPv2-SMI;
 alpha OBJECT-TYPE
@@ -214,10 +202,11 @@ alpha OBJECT-TYPE
     ::= { enterprises 1 }
 END
 `})
+	s.LoadWithDiagnostics([]string{"SILENT-MIB"})
 	d := s.Diagnose("SILENT-MIB")
 
 	if !d.Loaded {
-		t.Skipf("the stub did not let it load: %s / %s", d.Stage, d.Summary)
+		t.Fatalf("it did not load: %s / %s", d.Stage, d.Summary)
 	}
 	if d.Stage != StageSemantic {
 		t.Fatalf("stage = %q, want %q — it loaded but is broken", d.Stage, StageSemantic)
@@ -225,17 +214,18 @@ END
 	if len(d.Diagnostics) == 0 {
 		t.Fatal("no diagnostics for a module that resolves to nothing")
 	}
-	if !strings.Contains(d.Summary, "loaded but") {
+	if !strings.Contains(d.Summary, "loaded with") {
 		t.Errorf("summary = %q", d.Summary)
 	}
 }
 
 // A good file must come back clean, or every diagnosis is noise.
 func TestDiagnoseIsQuietOnAGoodFile(t *testing.T) {
-	s := diagDir(t, map[string]string{"SNMPv2-SMI": smiStub, "TEST-MIB": goodMib})
+	s := diagDir(t, map[string]string{"TEST-MIB": goodMib})
+	s.LoadWithDiagnostics([]string{"TEST-MIB"})
 	d := s.Diagnose("TEST-MIB")
 	if !d.Loaded {
-		t.Skipf("the stub did not let it load: %s / %s", d.Stage, d.Summary)
+		t.Fatalf("it did not load: %s / %s", d.Stage, d.Summary)
 	}
 	if d.Stage != StageLoaded {
 		t.Errorf("stage = %q, want %q (%s)", d.Stage, StageLoaded, d.Summary)
@@ -259,101 +249,18 @@ func TestDiagnoseRefusesPathsOutsideTheDirectory(t *testing.T) {
 	}
 }
 
-// A minimal SNMPv2-SMI, so the fixtures above have something to import.
-const smiStub = `SNMPv2-SMI DEFINITIONS ::= BEGIN
-org OBJECT IDENTIFIER ::= { iso 3 }
-dod OBJECT IDENTIFIER ::= { org 6 }
-internet OBJECT IDENTIFIER ::= { dod 1 }
-private OBJECT IDENTIFIER ::= { internet 4 }
-enterprises OBJECT IDENTIFIER ::= { private 1 }
-Integer32 ::= INTEGER (-2147483648..2147483647)
-OBJECT-TYPE MACRO ::= BEGIN END
-END
-`
-
-// The whole reason this package captures stdout.
+// A diagnosis explains; it must not change what everything else reads.
 //
-// gosmi.LoadModule returns "Could not load module at X" for everything. One
-// frame below, smi.LoadModule receives the real error — file, line, column and
-// what it expected — and prints it with fmt.Println on its way to returning an
-// empty string. This pins both halves: that the API is useless, and that the
-// message we recover instead is not.
-func TestGosmiDiscardsThePositionAndWeRecoverIt(t *testing.T) {
-	dir := t.TempDir()
-	if err := os.WriteFile(filepath.Join(dir, "X-MIB"),
-		[]byte("X-MIB DEFINITIONS ::= BEGIN\n((((\nEND\n"), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	gosmi.Exit()
-	gosmi.Init()
-	gosmi.SetPath(dir)
-
-	var apiErr error
-	printed := captureStdout(func() {
-		_, apiErr = gosmi.LoadModule("X-MIB")
-	})
-
-	if apiErr == nil {
-		t.Fatal("gosmi accepted a file that is not a MIB")
-	}
-	if strings.Contains(apiErr.Error(), ":2:") {
-		t.Skip("gosmi now returns the position itself; the capture can go")
-	}
-	if !strings.Contains(printed, ":2:1:") {
-		t.Fatalf("the position was not recovered from stdout: %q", printed)
-	}
-	if !strings.Contains(printed, "unexpected") {
-		t.Errorf("the recovered message says nothing useful: %q", printed)
-	}
-}
-
-// The captured message carries the full path of the file, which buries the
-// position under eighty characters of directory.
-func TestShortenPathsKeepsThePosition(t *testing.T) {
-	dir := filepath.Join("C:", "Users", "someone", "AppData", "SnmpLens", "mibs")
-	msg := "Parse module: " + filepath.Join(dir, "X-MIB") + ":2:1: unexpected \"(\""
-	got := shortenPaths(msg, dir)
-	if strings.Contains(got, "AppData") {
-		t.Errorf("the directory survived: %q", got)
-	}
-	if !strings.Contains(got, "X-MIB:2:1:") {
-		t.Errorf("the position did not: %q", got)
-	}
-}
-
-// Capturing stdout must not lose it: every later print in the process would
-// disappear into a pipe nobody reads.
-func TestCaptureStdoutRestoresItEvenOnPanic(t *testing.T) {
-	before := os.Stdout
-	func() {
-		defer func() { _ = recover() }()
-		captureStdout(func() { panic("boom") })
-	}()
-	if os.Stdout != before {
-		t.Fatal("stdout was not restored after a panic")
-	}
-
-	got := captureStdout(func() { fmt.Println("still works") })
-	if !strings.Contains(got, "still works") {
-		t.Errorf("capture broken after a panic: %q", got)
-	}
-	if os.Stdout != before {
-		t.Error("stdout was not restored")
-	}
-}
-
-// A diagnosis explains; it must not load.
-//
-// It used to call gosmi.LoadModule on the file and, through missingImports,
-// on every dependency it could find — so asking why a MIB failed pulled
-// modules into the global node index that the user had switched off. They are
-// absent from the tree and present in gosmi, which means Translate,
-// ResolveOid, Table and Symbols answer from them app-wide.
-func TestDiagnoseLoadsNothing(t *testing.T) {
+// Under gosmi it called LoadModule on the file and, through missingImports, on
+// every dependency it could find — so asking why a MIB failed pulled modules
+// the user had switched off into the global node index, and Translate,
+// ResolveOid, Table and Symbols answered from them app-wide. A file the loaded
+// MIBs do not hold is now explained by a load of its own, into a world nothing
+// else reads.
+func TestDiagnoseChangesNothingTheReadersSee(t *testing.T) {
 	s := diagDir(t, map[string]string{
-		"SNMPv2-SMI": smiStub,
 		"DEP-MIB": `DEP-MIB DEFINITIONS ::= BEGIN
-IMPORTS OBJECT-TYPE, enterprises FROM SNMPv2-SMI;
+IMPORTS OBJECT-TYPE, Integer32, enterprises FROM SNMPv2-SMI;
 thing OBJECT-TYPE
     SYNTAX      Integer32
     MAX-ACCESS  read-only
@@ -366,27 +273,31 @@ END
 IMPORTS thing FROM DEP-MIB;
 END
 `})
-
-	for _, m := range []string{"DEP-MIB", "USER-MIB", "SNMPv2-SMI"} {
-		if gosmi.IsLoaded(m) {
-			t.Fatalf("%s was already loaded; the fixture is not clean", m)
-		}
-	}
+	s.LoadWithDiagnostics(nil)
+	before := loaded()
 
 	d := s.Diagnose("USER-MIB")
 	t.Logf("stage=%s summary=%s missing=%+v", d.Stage, d.Summary, d.Missing)
-
-	for _, m := range []string{"DEP-MIB", "USER-MIB", "SNMPv2-SMI"} {
-		if gosmi.IsLoaded(m) {
-			t.Errorf("diagnosing USER-MIB loaded %s as a side effect", m)
+	if d.Loaded {
+		t.Error("a file nobody loaded is reported as loaded")
+	}
+	if loaded() != before {
+		t.Error("diagnosing USER-MIB replaced the loaded MIBs")
+	}
+	for _, m := range []string{"DEP-MIB", "USER-MIB"} {
+		if loaded().mib.Module(m) != nil {
+			t.Errorf("diagnosing USER-MIB loaded %s for everyone", m)
 		}
+	}
+	if got := s.Translate("1.3.6.1.4.1.1").Name; got == "thing" {
+		t.Error("an OID resolves from a module only the diagnosis loaded")
 	}
 }
 
-// The recovered position must survive the move: it now comes from the load
-// site rather than from a retry inside the diagnosis, and that is the only
-// place it exists.
-func TestLoadWithDiagnosticsCarriesTheRecoveredPosition(t *testing.T) {
+// A file that does not parse fails, at the line where it stops parsing: gosmi
+// said "Could not load module at X" and printed the position instead of
+// returning it.
+func TestLoadWithDiagnosticsLocatesTheFailure(t *testing.T) {
 	s := diagDir(t, map[string]string{
 		"BROKEN-MIB": "BROKEN-MIB DEFINITIONS ::= BEGIN\n((((\nEND\n",
 	})
@@ -402,10 +313,7 @@ func TestLoadWithDiagnosticsCarriesTheRecoveredPosition(t *testing.T) {
 	if d.Diagnosis == nil {
 		t.Fatal("no diagnosis attached to the failure")
 	}
-	// Either the parse stage located it from our own parser, or gosmi's
-	// discarded message did. Both name the line; the old error named nothing.
-	located := strings.Contains(d.Error, "line") ||
-		strings.Contains(d.Diagnosis.Detail, ":2:")
+	located := strings.Contains(d.Error, "line 2") && d.Diagnosis.Stage == StageParse
 	if !located {
 		t.Errorf("the failure is still unlocated: error=%q detail=%q",
 			d.Error, d.Diagnosis.Detail)
@@ -471,9 +379,6 @@ func TestDiagnoseCannotReachOutsideTheDirectory(t *testing.T) {
 	if err := os.WriteFile(outside, []byte(goodMib), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	gosmi.Exit()
-	gosmi.Init()
-	gosmi.SetPath(mibs)
 	s := NewService(mibs)
 
 	for _, name := range []string{

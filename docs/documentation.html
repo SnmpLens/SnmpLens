@@ -601,13 +601,14 @@ try {
     <section id="mib-failed">
       <h2>Why a MIB did not load</h2>
       <p>
-        The library underneath answers <em>“Could not load module at X”</em> for a missing
-        file, a PDF, a syntax error on line 412 and an unsatisfiable IMPORTS clause alike —
-        the same sentence for four unrelated problems. SnmpLens recovers the real message
-        and reports:
+        Most MIB tools answer <em>“Could not load module at X”</em> for a missing file, a PDF,
+        a syntax error on line 412 and an unsatisfiable IMPORTS clause alike — the same
+        sentence for four unrelated problems. SnmpLens reads MIBs with
+        <a href="https://github.com/gosnmp/gomib">gomib</a>, which locates every problem and
+        loads what it can past one, and reports:
       </p>
       <ul>
-        <li>a <strong>stage</strong> — read, content, parse, imports, build, semantic, loaded — so you know how far it got;</li>
+        <li>a <strong>stage</strong> — read, content, parse, imports, build, semantic, duplicate, loaded — so you know how far it got;</li>
         <li>the <strong>position</strong>, with an excerpt of the file and a caret under the offending token;</li>
         <li>the <strong>imports that cannot be satisfied</strong>, and the symbols each one was needed for;</li>
         <li>a <strong>dependency chain</strong> followed to its root when the failure is in something this MIB imports.</li>

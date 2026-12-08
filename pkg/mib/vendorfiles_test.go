@@ -5,8 +5,6 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
-
-	"github.com/sleepinggenius2/gosmi"
 )
 
 // The mistakes vendor MIBs actually make, each reproduced in a module written
@@ -23,8 +21,6 @@ func vendorDir(t *testing.T, files map[string]string) (*Service, string) {
 			t.Fatal(err)
 		}
 	}
-	gosmi.Exit()
-	gosmi.Init()
 	return NewService(dir), dir
 }
 
@@ -103,9 +99,9 @@ func TestAnSMIv1ModuleLoadsWithEveryTypeResolved(t *testing.T) {
 	}
 }
 
-// gosmi reads some imports from RFC1213-MIB out of the modules that replaced
-// it. Those are not missing; the others are.
-func TestOnlyWhatGosmiDoesNotRewriteIsMissing(t *testing.T) {
+// Some imports from RFC1213-MIB are read from the modules that replaced it, as
+// gosmi rewrote them (implicit.go). Those are not missing; the others are.
+func TestOnlyWhatIsNotForwardedIsMissing(t *testing.T) {
 	cat := loadedCatalogue(t)
 	mod := func(imports string) string {
 		return `EXAMPLE-OLD-MIB DEFINITIONS ::= BEGIN
@@ -354,7 +350,7 @@ func TestAWindows1252MibLoadsAndReads(t *testing.T) {
 	}
 }
 
-// gosmi finds an imported module by file name. A vendor file named after its
+// gosmi found an imported module by file name. A vendor file named after its
 // product was invisible to everything importing it, and a module importing it
 // "loaded" with no OIDs.
 func TestAModuleIsFoundByTheNameItDeclares(t *testing.T) {
@@ -383,6 +379,65 @@ END
 	}
 	if got := s.ResolveOid("1.3.6.1.4.1.99996.1").Name; got != "exampleCount" {
 		t.Errorf("1.3.6.1.4.1.99996.1 resolves to %q", got)
+	}
+}
+
+// A module named on the line above DEFINITIONS — CISCO-FASTHUB-MIB, IEEE's
+// 802.1 MIBs — declared nothing: its name was read on the line of DEFINITIONS
+// alone, and the library, which indexes files by the module they declare, did
+// not hold it. It failed to load, and so did everything importing it.
+func TestAModuleNamedOnTheLineAboveDefinitionsLoads(t *testing.T) {
+	base := `-- header
+EXAMPLE-SPLIT-MIB
+
+DEFINITIONS ::= BEGIN
+IMPORTS enterprises FROM SNMPv2-SMI;
+splitRoot OBJECT IDENTIFIER ::= { enterprises 99962 }
+END
+`
+	user := `EXAMPLE-SPLIT-USER-MIB DEFINITIONS ::= BEGIN
+IMPORTS OBJECT-TYPE, Integer32 FROM SNMPv2-SMI
+    splitRoot FROM EXAMPLE-SPLIT-MIB;
+splitCount OBJECT-TYPE
+    SYNTAX      Integer32
+    MAX-ACCESS  read-only
+    STATUS      current
+    DESCRIPTION "A count."
+    ::= { splitRoot 1 }
+END
+`
+	s, dir := vendorDir(t, map[string]string{"split.my": base, "split-user.my": user})
+	results := loadAll(t, s, dir)
+	for _, name := range []string{"split.my", "split-user.my"} {
+		if r := results[name]; !r.Success || len(r.Warnings) > 0 {
+			t.Errorf("%s: success=%v warnings=%v error=%s", name, r.Success, r.Warnings, r.Error)
+		}
+	}
+	if r := results["split.my"]; r.ModuleName != "EXAMPLE-SPLIT-MIB" {
+		t.Errorf("split.my declares %q", r.ModuleName)
+	}
+	if got := s.ResolveOid("1.3.6.1.4.1.99962.1").Name; got != "splitCount" {
+		t.Errorf("1.3.6.1.4.1.99962.1 resolves to %q", got)
+	}
+}
+
+func TestModuleNameOf(t *testing.T) {
+	for _, c := range []struct{ text, want string }{
+		{"FOO-MIB DEFINITIONS ::= BEGIN", "FOO-MIB"},
+		{"FOO-MIB DEFINITIONS::=BEGIN", "FOO-MIB"},
+		{"\nFOO-MIB\n\n\nDEFINITIONS ::= BEGIN", "FOO-MIB"},
+		{"-- FOO-MIB DEFINITIONS\nBAR-MIB -- a comment\n  DEFINITIONS ::= BEGIN", "BAR-MIB"},
+		{"FOO-MIB { iso 3 6 1 4 1 99 }\nDEFINITIONS ::= BEGIN", "FOO-MIB"},
+		{"Copyright notice\nFOO-MIB DEFINITIONS ::= BEGIN", "FOO-MIB"},
+		// A sentence that says "definitions" names no module.
+		{"These are the FOO definitions.\nEND", ""},
+		{"::= DEFINITIONS", ""},
+		{"DEFINITIONS ::= BEGIN", ""},
+		{"FOO-MIB ::= BEGIN END", ""},
+	} {
+		if got := moduleNameOf(c.text); got != c.want {
+			t.Errorf("%q: %q, want %q", c.text, got, c.want)
+		}
 	}
 }
 
@@ -437,8 +492,6 @@ exampleOne OBJECT-TYPE
 			enabled = append(enabled, n)
 		}
 	}
-	gosmi.Exit()
-	gosmi.Init()
 	for _, res := range s.LoadWithDiagnostics(enabled).Diagnostics {
 		if res.FileName == "a-old.mib" && !res.Success {
 			t.Errorf("with the newer switched off, the older was refused: %s", res.Error)

@@ -6,7 +6,6 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/sleepinggenius2/gosmi"
 	"github.com/sleepinggenius2/gosmi/parser"
 )
 
@@ -19,9 +18,6 @@ func loadedCatalogue(t *testing.T) Catalogue {
 	if _, err := os.Stat("../../mibs"); err != nil {
 		t.Skip("no corpus")
 	}
-	gosmi.Exit()
-	gosmi.Init()
-	gosmi.SetPath("../../mibs")
 	if _, err := NewService("../../mibs").LoadAll(); err != nil {
 		t.Skipf("could not load the corpus: %v", err)
 	}
@@ -59,7 +55,8 @@ func TestNoMissingImportsOnCorrectBundledMibs(t *testing.T) {
 	}
 }
 
-// gosmi exposes the ASN.1 roots under a pseudo-module. They are not
+// The catalogue files the ASN.1 roots under a pseudo-module, as gosmi did
+// (wellKnownModule). They are not
 // importable, and writing "FROM <well-known>" does not parse — measured,
 // `5:14: unexpected "<"`. Every MIB rooted at { iso 3 6 1 … } hit this,
 // including the bundled SNMPv2-SMI.
@@ -73,7 +70,7 @@ func TestPseudoModulesAreNotOfferedAsImports(t *testing.T) {
 		}
 	}
 	if len(pseudo) == 0 {
-		t.Skip("this gosmi does not expose a pseudo-module")
+		t.Skip("the catalogue has no pseudo-module")
 	}
 	t.Logf("pseudo-module symbols: %v", pseudo)
 

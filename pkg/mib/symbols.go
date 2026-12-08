@@ -4,7 +4,6 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/sleepinggenius2/gosmi"
 	"github.com/sleepinggenius2/gosmi/parser"
 )
 
@@ -31,105 +30,45 @@ type Catalogue struct {
 	Symbols []Symbol `json:"symbols"`
 }
 
-// catalogue caches what symbolsLocked builds, until something changes the
-// loaded set.
+// Symbols lists every name in the loaded MIBs.
 //
-// This is not an optimisation looking for a problem. MEASURED, by copying the
-// bundled MIBs under new module names to build a corpus the size a vendor
-// folder really is:
+// Built once per world (world.catalogue) and cached with it, which is a
+// measurement rather than a precaution. Copying the bundled MIBs under new
+// module names to build a corpus the size a vendor folder really is, building
+// the catalogue cost:
 //
 //	 15 modules,   767 symbols   1.36 ms
 //	 35 modules,  4677 symbols   8.77 ms
 //	 75 modules, 12497 symbols  32.73 ms
 //	135 modules, 24227 symbols 113.32 ms
 //
-// Superlinear, and every millisecond of it is spent holding the EXCLUSIVE gosmi
-// mutex — so every OID translation in every other tab waits. The editor calls
-// AnalyseAll(content, Symbols()) 350 ms after every pause in typing: at 135
-// modules that round cost 122.30 ms, of which 1.35 ms was the analysis and the
-// rest was rebuilding a catalogue that had not changed since the last keystroke.
-// With the catalogue cached, the same round is 1.35 ms.
-//
-// Guarded by gosmiMu, which every mutation of the loaded set already holds, so
-// the cache cannot be read while it is being invalidated.
-var catalogue *Catalogue
+// The editor calls AnalyseAll(content, Symbols()) 350 ms after every pause in
+// typing: at 135 modules that round cost 122.30 ms, of which 1.35 ms was the
+// analysis and the rest was rebuilding a catalogue that had not changed since
+// the last keystroke. A world never changes, so its catalogue is never stale:
+// a load is a new world, with a catalogue of its own.
+func Symbols() Catalogue { return loaded().catalogue() }
 
-// invalidateCatalogue drops the cache. The caller MUST hold gosmiMu.
-//
-// Called from every place that changes what gosmi has loaded. A load that does
-// not call it leaves the editor offering names from before the load and, worse,
-// reporting an import as missing that has just been satisfied — which reads as
-// a broken file rather than as a stale cache.
-func invalidateCatalogue() {
-	catalogue = nil
-}
-
-// Symbols lists every name in the loaded tree.
-//
-// Locked with the EXCLUSIVE gosmi mutex — this comment used to say "read
-// locked", which pkg/mib has none of: gosmi memoises inside its getters, so
-// there is no read-only operation to hold a shared lock for.
-func Symbols() Catalogue {
-	gosmiMu.Lock()
-	defer gosmiMu.Unlock()
-	if catalogue == nil {
-		built := symbolsLocked()
-		catalogue = &built
-	}
-	// The slices are shared, deliberately: copying twenty-four thousand symbols
-	// on every call would give back most of what the cache saves. What is
-	// returned is capped with a full-slice expression, so a caller that appends
-	// allocates its own array instead of writing into the cache.
-	c := *catalogue
-	c.Modules = c.Modules[:len(c.Modules):len(c.Modules)]
-	c.Symbols = c.Symbols[:len(c.Symbols):len(c.Symbols)]
-	return c
-}
-
-// symbolsLocked is Symbols for callers that already hold gosmiMu. Separate
-// because the mutex is not reentrant: taking a read lock while holding the
-// write lock deadlocks the whole application, silently.
-func symbolsLocked() Catalogue {
-
-	cat := Catalogue{Modules: []string{}, Symbols: []Symbol{}}
-	seen := map[string]bool{}
-
-	for _, m := range gosmi.GetLoadedModules() {
-		name := m.Name
-		if name == "" {
-			continue
-		}
-		cat.Modules = append(cat.Modules, name)
-
-		for _, n := range m.GetNodes() {
-			key := name + "." + n.Name
-			if n.Name == "" || seen[key] {
-				continue
-			}
-			seen[key] = true
-			cat.Symbols = append(cat.Symbols, Symbol{
-				Name: n.Name, Module: name, Kind: "node",
-				Oid:         n.Oid.String(),
-				Description: firstLine(n.Description),
-			})
-		}
-		for _, t := range m.GetTypes() {
-			key := name + "." + t.Name
-			if t.Name == "" || seen[key] {
-				continue
-			}
-			seen[key] = true
-			cat.Symbols = append(cat.Symbols, Symbol{
-				Name: t.Name, Module: name, Kind: "type",
-				Description: firstLine(t.Description),
-			})
-		}
-	}
-
+// sortCatalogue orders the modules, and the symbols by name then module, so
+// that a name several modules define comes out in the same order every time.
+func sortCatalogue(cat *Catalogue) {
 	sort.Strings(cat.Modules)
-	sort.Slice(cat.Symbols, func(i, j int) bool { return cat.Symbols[i].Name < cat.Symbols[j].Name })
-	return cat
+	sort.Slice(cat.Symbols, func(i, j int) bool {
+		a, b := cat.Symbols[i], cat.Symbols[j]
+		if a.Name != b.Name {
+			return a.Name < b.Name
+		}
+		return a.Module < b.Module
+	})
 }
+
+// superseded ranks the SMIs a later one replaced: RFC 1155 obsoleted RFC 1065,
+// and SNMPv2-SMI, unranked, is what replaced both. A name several of them
+// define — enterprises, IpAddress, TimeTicks — is offered from the one that
+// replaced the others, whichever order the catalogue lists them in. The sort
+// above only made that order fixed, and alphabetical order puts RFC1065-SMI
+// first.
+var superseded = map[string]int{"RFC1155-SMI": 1, "RFC1065-SMI": 2}
 
 // firstLine keeps a description short enough for a list row.
 func firstLine(s string) string {
@@ -213,7 +152,7 @@ func (c Catalogue) index() map[string]string {
 		if s.Module == "" || strings.ContainsAny(s.Module, "<>") {
 			continue
 		}
-		if _, exists := origin[s.Name]; !exists {
+		if kept, exists := origin[s.Name]; !exists || superseded[s.Module] < superseded[kept] {
 			origin[s.Name] = s.Module
 		}
 	}

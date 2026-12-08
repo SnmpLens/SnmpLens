@@ -6,7 +6,7 @@ import (
 )
 
 // A small stand-in for the loaded tree, so these tests are deterministic and
-// do not need gosmi initialised.
+// do not need any MIB loaded.
 func testCatalogue() Catalogue {
 	return Catalogue{
 		Modules: []string{"SNMPv2-SMI", "SNMPv2-TC"},

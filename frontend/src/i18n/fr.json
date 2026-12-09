@@ -744,7 +744,8 @@
           "remove": "Supprimer",
           "working": "En cours…",
           "taken": "{count, plural, one {# nom} other {# noms}} dans {modules, plural, one {# module} other {# modules}}.",
-          "failed": "Les noms d'objets n'ont pas pu être téléchargés : {error}"
+          "failed": "Les noms d'objets n'ont pas pu être téléchargés : {error}",
+          "size": "{mb, number} Mo"
         }
       }
     },
@@ -1565,6 +1566,16 @@
       "title": "Récupéré depuis les sources",
       "failed": "{module} n’a pas pu être récupéré.",
       "missing": "{count, plural, one {Un import qu’aucune source interrogée ne contient :} other {# imports qu’aucune source interrogée ne contient :}}"
+    },
+    "symbols": {
+      "reading": "Lecture des noms d'objets des sources…",
+      "more": "+{count} autres",
+      "lacking": "Une fois les noms d'objets d'une source téléchargés, la Bibliothèque trouve un module par un objet qu'il définit :",
+      "download": "Noms d'objets de {name}",
+      "downloadSized": "Noms d'objets de {name} ({mb, number} Mo)",
+      "taken": "{name} : {count, plural, one {# nom d'objet téléchargé} other {# noms d'objets téléchargés}}.",
+      "unpublished": "La release de cet index n'a pas de noms d'objets pour {name} : cherchez un index plus récent dans Paramètres → MIB.",
+      "failed": "Les noms d'objets de {name} n'ont pas pu être téléchargés : {error}"
     }
   },
   "preset": {

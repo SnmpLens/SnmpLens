@@ -137,6 +137,57 @@ export const SOURCES_MODULE_INFO = {
 const SOURCE_MODULES = new Map([...LIBRARY_ROWS, ...SOURCES_ROWS]
   .filter((row) => row.state === 'index').map((row) => [row.module, row]));
 
+/**
+ * What the modules define, for a search by an object's name: the loaded
+ * modules' own definitions, and Cisco's symbols, which the demo's settings say
+ * were downloaded (MibSymbolsSources). The OIDs are the published symbols'.
+ */
+const DEFINITIONS = [
+  ['CISCO-PROCESS-MIB', 'cpmCPUTotal5secRev', '1.3.6.1.4.1.9.9.109.1.1.1.1.6', true],
+  ['CISCO-PROCESS-MIB', 'cpmCPUTotal1minRev', '1.3.6.1.4.1.9.9.109.1.1.1.1.7', true],
+  ['CISCO-PROCESS-MIB', 'cpmCPUTotal5minRev', '1.3.6.1.4.1.9.9.109.1.1.1.1.8', true],
+  ['IF-MIB', 'ifInOctets', '1.3.6.1.2.1.2.2.1.10', true],
+  ['IF-MIB', 'ifOutOctets', '1.3.6.1.2.1.2.2.1.16', true],
+  ['IF-MIB', 'ifName', '1.3.6.1.2.1.31.1.1.1.1', true],
+  ['IF-MIB', 'ifHCInOctets', '1.3.6.1.2.1.31.1.1.1.6', true],
+  ['HOST-RESOURCES-MIB', 'hrProcessorLoad', '1.3.6.1.2.1.25.3.3.1.2', true],
+  ['SNMPv2-MIB', 'sysDescr', '1.3.6.1.2.1.1.1', true],
+  ['SNMPv2-MIB', 'sysUpTime', '1.3.6.1.2.1.1.3', true],
+  ['SNMPv2-MIB', 'sysName', '1.3.6.1.2.1.1.5', true],
+  ['CISCO-ENTITY-SENSOR-MIB', 'entSensorType', '1.3.6.1.4.1.9.9.91.1.1.1.1.1', false],
+  ['CISCO-ENTITY-SENSOR-MIB', 'entSensorValue', '1.3.6.1.4.1.9.9.91.1.1.1.1.4', false],
+  ['CISCO-ENTITY-SENSOR-MIB', 'entSensorThresholdValue', '1.3.6.1.4.1.9.9.91.1.2.1.1.4', false],
+  ['CISCO-ENTITY-FRU-CONTROL-MIB', 'cefcFRUPowerOperStatus', '1.3.6.1.4.1.9.9.117.1.1.2.1.2', false],
+  ['CISCO-ENTITY-ALARM-MIB', 'ceAlarmDescrText', '1.3.6.1.4.1.9.9.138.1.1.2.1.3', false],
+].map(([module, name, oid, loaded]) => ({ module, name, oid, loaded }));
+
+/** The sources the demo has not downloaded the definitions of. */
+const LACKING = ['netdisco', 'librenms', 'pysnmp'];
+
+/**
+ * The modules whose definitions match, after those the query names, as Go
+ * ranks them (librarySymbols): the name whole, then its beginning, then a
+ * part, each by the name, a module once with how many others match.
+ */
+function bySymbol(lower, index, pool, named) {
+  const rank = (name) => (name === lower ? 0 : name.startsWith(lower) ? 1 : 2);
+  const found = DEFINITIONS
+    .filter((d) => (d.loaded || index) && d.name.toLowerCase().includes(lower))
+    .sort((a, b) => rank(a.name.toLowerCase()) - rank(b.name.toLowerCase())
+      || a.name.toLowerCase().localeCompare(b.name.toLowerCase()));
+  const byModule = new Map();
+  for (const d of found) {
+    if (named.has(d.module)) continue;
+    const seen = byModule.get(d.module);
+    if (seen) seen.more++;
+    else byModule.set(d.module, { name: d.name, oid: d.oid, loaded: d.loaded, more: 0 });
+  }
+  return [...byModule].flatMap(([module, symbol]) => {
+    const row = pool.find((r) => r.module === module);
+    return row ? [{ ...row, symbol }] : [];
+  });
+}
+
 const isOID = (text) => /^\.?\d+(\.\d+)+$/.test(text);
 const onPath = (oid, root) => !!root && (oid === root || oid.startsWith(`${root}.`) || root.startsWith(`${oid}.`));
 
@@ -158,10 +209,13 @@ export function searchLibrary(query = {}) {
   }
   const oid = isOID(text) ? text : '';
   const lower = text.toLowerCase();
-  const matched = pool
+  const symbols = !oid && lower.length >= 3;
+  const named = pool
     .filter((row) => (oid ? onPath(oid, row.root) : row.module.toLowerCase().includes(lower)))
-    .filter((row) => !vendor || String(row.vendor || '').toLowerCase().includes(vendor))
     .sort((a, b) => (b.module.toLowerCase() === lower) - (a.module.toLowerCase() === lower) || a.module.localeCompare(b.module));
+  const matched = named
+    .concat(symbols ? bySymbol(lower, !!query.index, pool, new Set(named.map((row) => row.module))) : [])
+    .filter((row) => !vendor || String(row.vendor || '').toLowerCase().includes(vendor));
   const counts = {};
   for (const row of matched) counts[row.state] = (counts[row.state] || 0) + 1;
   const shown = query.state ? matched.filter((row) => row.state === query.state) : matched;
@@ -174,6 +228,8 @@ export function searchLibrary(query = {}) {
     oid,
     indexBuilt: query.index ? '2026-12-08T18:16:47Z' : '',
     asked: query.index ? 4 : 0,
+    symbols: symbols ? 'searched' : '',
+    symbolsLacking: symbols && query.index ? LACKING : undefined,
   };
 }
 

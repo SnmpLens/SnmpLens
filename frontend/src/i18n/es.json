@@ -744,7 +744,8 @@
           "remove": "Eliminar",
           "working": "En curso…",
           "taken": "{count, plural, one {# nombre} other {# nombres}} en {modules, plural, one {# módulo} other {# módulos}}.",
-          "failed": "No se pudieron descargar los nombres de objetos: {error}"
+          "failed": "No se pudieron descargar los nombres de objetos: {error}",
+          "size": "{mb, number} MB"
         }
       }
     },
@@ -1565,6 +1566,16 @@
       "title": "Descargado de las fuentes",
       "failed": "No se pudo descargar {module}.",
       "missing": "{count, plural, one {Una importación que ninguna fuente consultada contiene:} other {# importaciones que ninguna fuente consultada contiene:}}"
+    },
+    "symbols": {
+      "reading": "Leyendo los nombres de objetos de las fuentes…",
+      "more": "+{count} más",
+      "lacking": "Una vez descargados los nombres de objetos de una fuente, la Biblioteca encuentra un módulo por un objeto que define:",
+      "download": "Nombres de objetos de {name}",
+      "downloadSized": "Nombres de objetos de {name} ({mb, number} MB)",
+      "taken": "{name}: {count, plural, one {# nombre de objeto descargado} other {# nombres de objetos descargados}}.",
+      "unpublished": "La release de este índice no tiene nombres de objetos para {name}: busque un índice más reciente en Configuración → MIB.",
+      "failed": "No se pudieron descargar los nombres de objetos de {name}: {error}"
     }
   },
   "preset": {

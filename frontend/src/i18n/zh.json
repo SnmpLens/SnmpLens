@@ -744,7 +744,8 @@
           "remove": "删除",
           "working": "处理中…",
           "taken": "{modules, plural, other {# 个模块}}中的 {count, plural, other {# 个名称}}。",
-          "failed": "无法下载对象名称：{error}"
+          "failed": "无法下载对象名称：{error}",
+          "size": "{mb, number} MB"
         }
       }
     },
@@ -1565,6 +1566,16 @@
       "title": "从源获取",
       "failed": "无法获取 {module}。",
       "missing": "{count, plural, other {# 个导入不在任何已启用的源中：}}"
+    },
+    "symbols": {
+      "reading": "正在读取各来源的对象名称…",
+      "more": "另有 {count} 个",
+      "lacking": "下载某个来源的对象名称后，MIB 库即可按模块定义的对象查找模块：",
+      "download": "{name} 的对象名称",
+      "downloadSized": "{name} 的对象名称（{mb, number} MB）",
+      "taken": "{name}：已下载 {count, plural, other {# 个对象名称}}。",
+      "unpublished": "此索引的发布中没有 {name} 的对象名称：请在 设置 → MIB 中检查是否有更新的索引。",
+      "failed": "无法下载 {name} 的对象名称：{error}"
     }
   },
   "preset": {

@@ -446,6 +446,9 @@ dynamic.MibSymbolsSources = () => [
   { source: 'pysnmp', name: 'pysnmp\u2019s MIB corpus', state: 'absent' },
 ];
 
+/** What each source's definitions cost to download (MibSymbolsOffers): the first release's sizes. */
+dynamic.MibSymbolsOffers = () => ({ cisco: 1266603, netdisco: 3845470, librenms: 5801665, pysnmp: 8333311 });
+
 /**
  * The session list, with its target list kept in step with the series.
  *

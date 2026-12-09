@@ -649,6 +649,13 @@ through a limit, names a known folder and a plain file name, and anything else i
   distinguishes `security` exit 44 (no such item) from a locked keychain for the same reason. The store also opens
   independently of `storage.Init`: a corrupt `monitoring.db` must not take the credentials with it.
 - **Anonymous Mode** is purely frontend masking and is intentionally **non-persistent** (always off on restart) — see `settingsStore.js` forcing `anonymousMode = false` on load. Don't make it persist.
+- **Linux runs WebKitGTK, and the captures and `editorcheck` run Chrome**, so what only WebKit does is seen by
+  nobody until someone opens the built application. Two such facts, both measured in WebKitGTK 2.52. A `<tr>` with
+  `position: relative` contains nothing: the problem table stretched each message's button over its row with an
+  `::after` at `inset: 0`, the last row's covered the whole window, and every click — a tab, the Library, another
+  file — jumped into the editor; the row is now the click target (`ProblemTable.svelte`, `rowClicked`). And a
+  `<select>`, a checkbox or a scrollbar is drawn light unless the page says it is dark, whatever background a rule
+  gives it: `style.css` declares `color-scheme` for each theme.
 - **An editor opened inside Settings handles Escape in the CAPTURE phase and stops it** (`<svelte:window
   on:keydown|capture>`, `NotifySettings`, `CredentialProfiles`). `SettingsModal` closes on an Escape reaching the
   window while BUBBLING, and two window listeners both run for one key: the sink editor's Escape closed the whole

@@ -124,6 +124,14 @@
     copyToClipboard(text, label);
   }
 
+  // A click on the row jumps to the problem, unless it was on one of the
+  // row's buttons, which say what they do themselves: the message's jumps, a
+  // fix or a mute must not jump as well.
+  function rowClicked(event, problem) {
+    if (event.target instanceof Element && event.target.closest('button')) return;
+    dispatch('jump', problem);
+  }
+
   // Muting changes the verdict of every file; the list asks again by itself
   // (stores/mibStatusStore.js), the open buffer through the panel.
   async function mute(code) {
@@ -199,12 +207,15 @@
       </thead>
       <tbody>
         {#each shownProblems as d, i (i)}
-          <tr class={d.severity}>
+          <!-- A click anywhere on the row jumps; the keyboard has the
+               message's button. The row is the target and not an overlay
+               the button stretches over it: a `position: relative` <tr>
+               contains nothing in WebKitGTK, and the overlay of the last
+               row covered the whole window, so every click jumped. -->
+          <!-- svelte-ignore a11y-click-events-have-key-events a11y-no-noninteractive-element-interactions -->
+          <tr class="problem {d.severity}" on:click={(event) => rowClicked(event, d)}>
             <td class="col-severity"><span class="problem-sev {d.severity}">{$_('mibEditor.problemTable.sev.' + d.severity)}</span></td>
             <td class="col-line problem-pos">{problemPosition(d)}</td>
-            <!-- The row's jump: its ::after covers the row up to the
-                 actions, so a click anywhere jumps, and the keyboard
-                 has a button to reach. -->
             <td class="col-message"><button class="jump" on:click={() => dispatch('jump', d)}>{d.message}</button></td>
             <td class="col-code problem-code">{d.code}</td>
             <td class="col-actions">
@@ -378,8 +389,11 @@
   .col-code { width: 120px; }
 
   .problems tbody tr {
-    position: relative;
     border-top: 1px solid var(--border-color);
+  }
+
+  .problems tbody tr.problem {
+    cursor: pointer;
   }
 
   .problems tbody tr:first-child {
@@ -406,12 +420,6 @@
     text-align: left;
     cursor: pointer;
     overflow-wrap: anywhere;
-  }
-
-  .jump::after {
-    content: '';
-    position: absolute;
-    inset: 0;
   }
 
   /* Prefixed: `.code` is the editor surface (position: relative, flex: 1),
@@ -446,10 +454,7 @@
 
   .col-actions { width: 52px; }
 
-  /* Above the row's jump, whose ::after covers the row. */
   .problems td.col-actions {
-    position: relative;
-    z-index: 1;
     padding: 1px 4px;
     text-align: right;
     white-space: nowrap;

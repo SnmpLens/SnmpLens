@@ -141,11 +141,14 @@ With the user on 2026-12-09:
 - **A second kind of file in `pkg/mibindex`**, `snmplens-mib-symbols 1`, gzip over lines as the index is: a header
   naming the source, its commit and the build of the light index it was made with; then, per module, a line with its
   name and the SHA-256 of the copy read — the copy the light index names, so a symbol always belongs to a file that
-  can be fetched — and a line per symbol: its name, its kind in one letter, the arcs shared and the rest. Strict both
-  ways (`Encode` refuses what `Decode` would), bounded (pysnmp's is 36 MB decoded, so a bound of its own rather than
-  the index's 64 MB being raised for both), and fuzzed, since it is downloaded.
+  can be fetched — and a line per symbol: its name, its kind in one letter (node, scalar, table, row, column, object,
+  notification; a capital for a type, which has no OID), the arcs shared and the rest. Strict both ways (`Encode`
+  refuses what `Decode` would), with ONE spelling per file — the header in one order, a date as `Encode` writes it,
+  lines cut at line feeds only, the longest prefix shared — so that a signature over it says one thing; bounded
+  (pysnmp's is 42 MB decoded, so a bound of its own, 128 MiB, rather than the index's 64 MB being raised for both);
+  and fuzzed, since it is downloaded.
 - **What a person searches for**: objects, nodes, notifications, textual conventions and types. Groups,
-  compliances and capabilities are left out — 84 433 symbols, under 3% — because nobody types an
+  compliances and capabilities are left out — 84 413 symbols, under 3% — because nobody types an
   OBJECT-GROUP's name to find a MIB, and every hit on one hides a hit on an object.
 - **Built from the same load as the light index** by `tools/mibindex build`, one `mib-symbols-<source>.gz` per
   source, and held to the previous build as the index is: a source that loses more than a fifth of its symbols is a
@@ -157,10 +160,12 @@ With the user on 2026-12-09:
   Kept in `mib-index/symbols/`, checked against the key every time it is read, set aside with the reason when it
   fails, as a downloaded index is. A newer light index leaves the symbols of the previous build in use, said to be
   older, until they are downloaded again.
-- **The search structure is measured before it is chosen.** 87 MB decoded for the four is too much to hold as text
-  for a desktop application that holds 22 MB for the light index; the candidates are one table of distinct names
-  with the modules each belongs to, and the decoded text of one source scanned per query. The bar: a query in tens of
-  milliseconds as the person types, and memory stated in the settings beside the download.
+- **The search structure, measured** (5a, below): one copy of every distinct name across the sources downloaded,
+  in lower case and sorted, the capitals kept as one bit per character; per name, the symbols bearing it; per
+  symbol, its kind alone — its module is found by its position, and its OID by reading its module's deltas from the
+  module's first symbol, which only a shown row needs. Read from the files on the first search that needs it, in the
+  background, and kept. A name is looked for among the symbols from three characters on: a single letter matches
+  most of them.
 - **One search box.** A name the Library does not find among module names is looked for among symbols: the loaded
   modules' own definitions, from the loaded MIBs and with nothing to download, and the sources whose symbols were
   downloaded. A row says which symbol matched and its OID. When the search found nothing and sources lack their
@@ -168,11 +173,34 @@ With the user on 2026-12-09:
 - **Settings → MIBs → Sources** gives each source its symbols: the size, download, the build they came from, remove.
 - **The demo** answers a search by name from fixtures and refuses the download.
 
+### Built and searched
+
+On 2026-12-09, `tools/mibindex build -symbols` over the four sources, on the same machine as the measurement above:
+
+- **2 995 895 symbols**, the groups, compliances and capabilities left out and 1 146 definitions the engine gave
+  twice counted once. Compressed: Cisco's 1.21 MB, netdisco's 3.67 MB, LibreNMS's 5.53 MB, pysnmp's 7.95 MB, 18.4 MB
+  for the four — 1.1 MB more than the estimate, for the kinds and each module's checksum. Decompressed, 6.6 to 39.6 MB.
+- **The build costs nothing more**: 2 min 52 s and 5.0 GB at peak for the light index and the four files, what the
+  light index cost alone. No definition was refused and no module capped; the largest holds 26 013 symbols.
+- **Three ways to hold them for a search**, over the four:
+
+  | | Held | Read in | A query |
+  |---|---|---|---|
+  | The files decoded as they are | 460 MB | 5.5 s | — |
+  | Distinct names, in both cases, with each symbol's module and OID position | 143 MB | 8.5 s | 5 to 116 ms |
+  | **Distinct names in lower case, capitals as bits, the rest found from the module** | **81 MB** | **3.9 s** | **5 to 39 ms** |
+
+  The last is the one decided above. Over Cisco's alone it holds 9 MB, is read in 0.36 s and answers in 1 to 14 ms.
+  The four sources share half their names (1.54 million distinct among 3.0 million symbols), which is why the names
+  are held once across the sources rather than once per source. A query is a scan of the names for a substring —
+  `5minrev` finds `cpmCPUTotal5minRev` — with the exact names first and the prefixes next; a prefix alone is a binary
+  search, 6 µs. A single letter matched 1.25 million names in 121 ms, which is what the three characters are for.
+
 ### Steps
 
-- [ ] **5a. The format and the builder.** `pkg/mibindex`'s symbol files, tested and fuzzed; `tools/mibindex build`
+- [x] **5a. The format and the builder.** `pkg/mibindex`'s symbol files, tested and fuzzed; `tools/mibindex build`
   writing them from the load it already does. A local build over the four sources, measured: sizes, time, memory;
-  and the search structure measured on what it wrote.
+  and the search structure measured on what it wrote (below).
 - [ ] **5b. Publishing.** `mib-index.yml` builds, compares, signs and publishes them beside the light index; a pull
   request runs it on the real sources; the first publication is SnmpLens/mib-index's own workflow, run when the user
   says so.

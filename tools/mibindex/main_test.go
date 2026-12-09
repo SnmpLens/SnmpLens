@@ -157,6 +157,110 @@ func TestASourceThatShrankIsRefused(t *testing.T) {
 	}
 }
 
+// Each source's symbols come out of the same build as the index, one file per
+// source; a build that makes them for the first time is a change even when no
+// module moved, or they would never be published.
+func TestEachSourcesSymbolsAreBuiltBesideTheIndex(t *testing.T) {
+	dir := checkouts(t)
+	out := t.TempDir()
+	index := filepath.Join(out, "mib-index.gz")
+	symbols := filepath.Join(out, "symbols")
+	changed := filepath.Join(out, "changed")
+	report := filepath.Join(out, "report.md")
+	if _, err := silently(t, func() error {
+		return build([]string{"-dir", dir, "-out", index, "-report", report})
+	}); err != nil {
+		t.Fatal(err)
+	}
+	ix, err := readIndex(index)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	// The same sources, now with their symbols: no module changed, and the
+	// symbols are new.
+	again := filepath.Join(out, "again.gz")
+	if _, err := silently(t, func() error {
+		return build([]string{"-dir", dir, "-out", again, "-previous", index, "-symbols", symbols,
+			"-previous-symbols", filepath.Join(out, "none"), "-report", report, "-changed", changed})
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if got, _ := os.ReadFile(changed); strings.TrimSpace(string(got)) != "true" {
+		t.Errorf("symbols published for the first time are not a change: %q", got)
+	}
+	built, _ := readIndex(again)
+	for i, src := range mibindex.Sources() {
+		data, err := os.ReadFile(filepath.Join(symbols, mibindex.SymbolsAsset(src.ID)))
+		if err != nil {
+			t.Fatal(err)
+		}
+		file, err := mibindex.DecodeSymbols(bytes.NewReader(data))
+		if err != nil {
+			t.Fatalf("%s: %v", src.ID, err)
+		}
+		want := fmt.Sprintf("EXAMPLE-%d-MIB example%d", i, i)
+		if file.Source != built.Sources[i] || !file.Built.Equal(built.Built) || file.Engine != built.Engine ||
+			len(file.Modules) != 1 || len(file.Modules[0].Symbols) != 1 ||
+			file.Modules[0].Name+" "+file.Modules[0].Symbols[0].Name != want {
+			t.Errorf("%s: %+v", src.ID, file)
+		}
+		if file.Modules[0].SHA256 != ix.Modules[i].SHA256 {
+			t.Errorf("%s: symbols of %s, the index's is %s", src.ID, file.Modules[0].SHA256, ix.Modules[i].SHA256)
+		}
+	}
+	if md, _ := os.ReadFile(report); !bytes.Contains(md, []byte("### Symbols")) || !bytes.Contains(md, []byte("none published")) {
+		t.Errorf("the report:\n%s", md)
+	}
+
+	// And once more against them: nothing changed.
+	if _, err := silently(t, func() error {
+		return build([]string{"-dir", dir, "-out", filepath.Join(out, "third.gz"), "-previous", again,
+			"-symbols", filepath.Join(out, "third"), "-previous-symbols", symbols, "-report", report, "-changed", changed})
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if got, _ := os.ReadFile(changed); strings.TrimSpace(string(got)) != "false" {
+		t.Errorf("the same symbols again are a change: %q", got)
+	}
+}
+
+// A source whose symbols fell by more than a fifth is refused as one that lost
+// its modules is: the same broken fetch, or an engine that reads less.
+func TestASourceWhoseSymbolsShrankIsRefused(t *testing.T) {
+	dir := checkouts(t)
+	out := t.TempDir()
+	first := mibindex.Sources()[0]
+	prev := &mibindex.Symbols{Built: time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC), Engine: "gomib",
+		Source:  mibindex.BuiltSource{ID: first.ID, Repo: first.Repo, Commit: strings.Repeat("0", 40)},
+		Modules: []mibindex.SymbolModule{{Name: "OLD-MIB", SHA256: strings.Repeat("a", 64)}}}
+	for i := range 10 {
+		prev.Modules[0].Symbols = append(prev.Modules[0].Symbols,
+			mibindex.Symbol{Name: fmt.Sprintf("old%d", i), Kind: mibindex.SymbolNode, OID: []uint32{1, 3, uint32(i + 1)}})
+	}
+	previous := filepath.Join(out, "previous")
+	os.MkdirAll(previous, 0o755)
+	var buf bytes.Buffer
+	if err := prev.Encode(&buf); err != nil {
+		t.Fatal(err)
+	}
+	os.WriteFile(filepath.Join(previous, mibindex.SymbolsAsset(first.ID)), buf.Bytes(), 0o644)
+
+	symbols := filepath.Join(out, "symbols")
+	args := []string{"-dir", dir, "-out", filepath.Join(out, "mib-index.gz"), "-symbols", symbols,
+		"-previous-symbols", previous, "-report", filepath.Join(out, "r.md")}
+	_, err := silently(t, func() error { return build(args) })
+	if err == nil || !strings.Contains(err.Error(), "went from 10 symbols to 1") {
+		t.Fatalf("a source that lost nine symbols of ten: %v", err)
+	}
+	if _, statErr := os.Stat(symbols); statErr == nil {
+		t.Error("the refused symbols were written all the same")
+	}
+	if _, err := silently(t, func() error { return build(append(args, "-allow-shrink")) }); err != nil {
+		t.Errorf("-allow-shrink: %v", err)
+	}
+}
+
 // The private key is written to a file its owner alone reads, and never
 // printed: a terminal's output reaches logs and conversations.
 func TestKeygenNeverPrintsThePrivateKey(t *testing.T) {

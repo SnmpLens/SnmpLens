@@ -22,6 +22,10 @@ const (
 	SignatureAsset = "mib-index.gz.sig"
 )
 
+// SymbolsAsset is the asset of a release holding one source's symbols, beside
+// the light index and built with it; its signature is the same name + ".sig".
+func SymbolsAsset(source string) string { return "mib-symbols-" + source + ".gz" }
+
 // Release is an index as a release published it, its signature checked and
 // its content decoded.
 type Release struct {

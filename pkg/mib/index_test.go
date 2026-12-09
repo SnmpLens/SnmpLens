@@ -128,6 +128,128 @@ func TestASourceIsIndexedAsSnmpLensReadsIt(t *testing.T) {
 	}
 }
 
+// The full index is what each module defines that a person might search
+// for, from the same load: the kinds told apart, the groups left out, the
+// types first and everything else by OID.
+func TestASourceIsIndexedWithItsSymbols(t *testing.T) {
+	root := writeTree(t, map[string]string{
+		"EXAMPLE-SMI": indexSMI,
+		"EXAMPLE-SYM-MIB": `EXAMPLE-SYM-MIB DEFINITIONS ::= BEGIN
+IMPORTS
+    MODULE-IDENTITY, OBJECT-TYPE, NOTIFICATION-TYPE, Integer32 FROM SNMPv2-SMI
+    TEXTUAL-CONVENTION FROM SNMPv2-TC
+    OBJECT-GROUP FROM SNMPv2-CONF
+    exampleRoot FROM EXAMPLE-SMI;
+
+exampleSymMIB MODULE-IDENTITY
+    LAST-UPDATED "202612090000Z"
+    ORGANIZATION "Example"
+    CONTACT-INFO "Example"
+    DESCRIPTION  "Symbols."
+    ::= { exampleRoot 2 }
+
+ExampleName ::= TEXTUAL-CONVENTION
+    STATUS      current
+    DESCRIPTION "A name."
+    SYNTAX      OCTET STRING (SIZE (0..32))
+
+ExampleCode ::= INTEGER (0..7)
+
+exampleSymNotifications OBJECT IDENTIFIER ::= { exampleSymMIB 0 }
+
+exampleSymEvent NOTIFICATION-TYPE
+    OBJECTS     { exampleSymCount }
+    STATUS      current
+    DESCRIPTION "An event."
+    ::= { exampleSymNotifications 1 }
+
+exampleSymTable OBJECT-TYPE
+    SYNTAX      SEQUENCE OF ExampleSymEntry
+    MAX-ACCESS  not-accessible
+    STATUS      current
+    DESCRIPTION "A table."
+    ::= { exampleSymMIB 1 }
+
+exampleSymEntry OBJECT-TYPE
+    SYNTAX      ExampleSymEntry
+    MAX-ACCESS  not-accessible
+    STATUS      current
+    DESCRIPTION "A row."
+    INDEX       { exampleSymIndex }
+    ::= { exampleSymTable 1 }
+
+ExampleSymEntry ::= SEQUENCE { exampleSymIndex Integer32, exampleSymName ExampleName }
+
+exampleSymIndex OBJECT-TYPE
+    SYNTAX      Integer32 (1..100)
+    MAX-ACCESS  not-accessible
+    STATUS      current
+    DESCRIPTION "An index."
+    ::= { exampleSymEntry 1 }
+
+exampleSymName OBJECT-TYPE
+    SYNTAX      ExampleName
+    MAX-ACCESS  read-only
+    STATUS      current
+    DESCRIPTION "A name."
+    ::= { exampleSymEntry 2 }
+
+exampleSymCount OBJECT-TYPE
+    SYNTAX      Integer32
+    MAX-ACCESS  read-only
+    STATUS      current
+    DESCRIPTION "A count."
+    ::= { exampleSymMIB 2 }
+
+exampleSymGroup OBJECT-GROUP
+    OBJECTS     { exampleSymName, exampleSymCount }
+    STATUS      current
+    DESCRIPTION "A group."
+    ::= { exampleSymMIB 3 }
+END
+`,
+	})
+	tree, err := IndexTree(context.Background(), root, mibindex.Source{ID: "example", Paths: []string{"."}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(tree.Symbols) != len(tree.Modules) {
+		t.Fatalf("%d modules, symbols for %d", len(tree.Modules), len(tree.Symbols))
+	}
+	for i, m := range tree.Symbols {
+		if m.Name != tree.Modules[i].Name || m.SHA256 != tree.Modules[i].SHA256 {
+			t.Errorf("symbols of %s (%s) beside module %s (%s)", m.Name, m.SHA256, tree.Modules[i].Name, tree.Modules[i].SHA256)
+		}
+	}
+	var got []string
+	for _, sym := range tree.Symbols[1].Symbols {
+		got = append(got, strings.TrimSpace(sym.Name+" "+string(rune(sym.Kind))+" "+mibindex.FormatOID(sym.OID)))
+	}
+	want := []string{
+		"ExampleCode T",
+		"ExampleName C",
+		"exampleSymMIB n 1.3.6.1.4.1.99991.2",
+		"exampleSymNotifications n 1.3.6.1.4.1.99991.2.0",
+		"exampleSymEvent e 1.3.6.1.4.1.99991.2.0.1",
+		"exampleSymTable t 1.3.6.1.4.1.99991.2.1",
+		"exampleSymEntry r 1.3.6.1.4.1.99991.2.1.1",
+		"exampleSymIndex c 1.3.6.1.4.1.99991.2.1.1.1",
+		"exampleSymName c 1.3.6.1.4.1.99991.2.1.1.2",
+		"exampleSymCount s 1.3.6.1.4.1.99991.2.2",
+	}
+	if strings.Join(got, "\n") != strings.Join(want, "\n") {
+		t.Errorf("symbols of %s:\n%s\nwant\n%s", tree.Symbols[1].Name, strings.Join(got, "\n"), strings.Join(want, "\n"))
+	}
+	if got := tree.Symbols[0].Symbols; len(got) != 1 || got[0].Name != "exampleRoot" {
+		t.Errorf("symbols of %s: %+v", tree.Symbols[0].Name, got)
+	}
+	file := &mibindex.Symbols{Built: mustTime(t), Engine: "gomib", Modules: tree.Symbols,
+		Source: mibindex.BuiltSource{ID: "example", Repo: "o/r", Commit: strings.Repeat("0", 40)}}
+	if err := file.Validate(); err != nil {
+		t.Errorf("what IndexTree made is not a file of symbols: %v", err)
+	}
+}
+
 // A file with an error is indexed with it counted: the engine reads what it
 // can, and a source whose copy loads cleanly is the one to prefer.
 func TestAModuleWithAnErrorIsIndexedWithIt(t *testing.T) {

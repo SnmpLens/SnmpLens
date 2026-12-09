@@ -118,7 +118,8 @@ try {
     "Scheduled OID polling charted as values, deltas, per-second rates or latency",
     "Dashboards drawn from shareable JSON presets, with discovery at bind time, a twelve-column layout and thresholds",
     "Maps of a rack or a site whose shapes are coloured by live readings",
-    "A MIB dependency tree naming the imported modules that are missing, and what needed them",
+    "A MIB Library listing every module in its state, with its dependencies drawn as a diagram and the imported modules that are missing named with what needed them",
+    "The MIB that defines an OID found on this computer in an index of 23 210 modules from four public collections, and fetched with its imports, checked against the index",
     "Alert routing to syslog (UDP, TCP, TLS per RFC 5425), webhook or email",
     "CIDR network discovery with pure-Go ping and traceroute, no elevated privileges",
     "Anonymous Mode that masks addresses and credentials for safe screen-sharing",
@@ -398,14 +399,15 @@ try {
           <p class="feature-more"><a href="documentation.html#events">Read about the event journal &rarr;</a></p>
         </div>
         <div class="feature">
-          <h3>MIB editor <kbd>Ctrl 7</kbd></h3>
+          <h3>MIB Library and editor <kbd>Ctrl 7</kbd></h3>
           <p>
-            Edit the MIBs in your own directory with syntax highlighting, live validation as
-            you type, and a semantic pass that catches what loading does not — unknown types,
-            duplicate OIDs, undefined INDEX objects. Standard MIBs are backed up before they
-            are overwritten and can be restored.
+            Every module of your library in its state, what it imports drawn as a diagram, and
+            the MIB of an OID you do not have found among 23 210 modules of four public
+            collections, then fetched with its imports. The editor highlights, validates as you
+            type, and runs a semantic pass that catches what loading does not — unknown types,
+            duplicate OIDs, undefined INDEX objects.
           </p>
-          <p class="feature-more"><a href="documentation.html#mib-editor">Read about the MIB editor &rarr;</a></p>
+          <p class="feature-more"><a href="documentation.html#mib-library">Read about the MIB Library &rarr;</a></p>
         </div>
         <div class="feature">
           <h3>Alert routing</h3>

@@ -403,6 +403,18 @@ dynamic.MibIndexFind = (oid) => {
 };
 
 /**
+ * The MIB Library over the scenes' library (screenshots/library.js), searched
+ * as Go searches it: a scene pins the page its still needs, and everything
+ * else — the browser demo first — gets a Library that lists, filters, finds an
+ * OID's modules and describes the one clicked, rather than an empty list.
+ */
+import { searchLibrary, moduleInfo, LIBRARY_GRAPH } from '../library.js';
+
+dynamic.MibLibrarySearch = (query) => searchLibrary(query);
+dynamic.MibModuleInfo = (module) => moduleInfo(module) ?? undefined;
+dynamic.MibDependencyGraph = () => LIBRARY_GRAPH;
+
+/**
  * The index the finder answers from, and its four sources, as Go describes
  * them (MibIndexSources): the counts of the index of 2026-12-08.
  */

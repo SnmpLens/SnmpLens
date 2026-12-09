@@ -2091,7 +2091,7 @@ drive the REAL application rather than a mock-up, because a picture drawn separa
 from the product the first time anything changes.
 
 ```bash
-node tools/screenshots.mjs          # 42 stills (21 scenes x dark/light) + their WebP
+node tools/screenshots.mjs          # 46 stills (23 scenes x dark/light) + their WebP
 node tools/record.mjs               # 8 clips (4 x dark/light), MP4
 node tools/demo.mjs                 # the browser demo, into docs/demo/
 node tools/changelog-snapshot.mjs   # bake the release list into changelog.html
@@ -2107,6 +2107,9 @@ that knows some OIDs declines the rest. Arguments ARE forwarded: they were not, 
 in the Name column beside six plainly different OIDs. A scene override may answer by its first
 argument, `{ byFirstArgument: {…}, otherwise }` — a table and never a function, since the
 scenes reach the page as JSON — which is how the Library's scene describes the module clicked.
+The Library's fixtures are one module, `screenshots/library.js`: the scenes pin the pages their stills
+need, and `dynamic.js` searches the same rows the way Go does for every scene that pins nothing — the
+browser demo's Library lists, filters, finds an OID's modules and describes the one clicked.
 
 `frontend/screenshots/scenes.js` is the catalogue: each entry is declared once and emitted
 twice, dark and light. A scene may seed localStorage, override bindings, declare per-binding

@@ -219,7 +219,9 @@ try {
   <ul>
     <li>
       <strong>Absent</strong> — no file for that module anywhere in the MIB directory. Find it,
-      and name the file after the module.
+      and name the file after the module. SnmpLens looks for it in the
+      <a href="documentation.html#mib-sources">sources of its index</a> and fetches it, with what it
+      imports in turn.
     </li>
     <li>
       <strong>Present but not loaded</strong> — the file is there and is fine; it simply is not
@@ -279,6 +281,8 @@ try {
     <li>each unsatisfied import, <strong>with the symbols that needed it</strong> — so you know whether the module matters;</li>
     <li>a dependency chain followed to its root, so a failure is reported where it is, not where it shows;</li>
     <li>a loop between two modules' OIDs, named where it is, rather than a loader that stops on it;</li>
+    <li>a module no file declares, offered from the four public collections SnmpLens indexes, with
+      the copy that would be fetched;</li>
     <li>the module name as <em>declared</em>, which is what everything else looks for — and what
       SnmpLens finds a module by, whatever its file is called, so the second case above does not
       arise in it.</li>
@@ -294,7 +298,8 @@ try {
   <div class="note">
     <p style="margin:0 0 0.5rem"><strong>Try it against your own file.</strong></p>
     <p style="margin:0">
-      Drop a MIB onto the window, or open the <a href="documentation.html#mib-editor">MIB editor</a>.
+      Drop a MIB onto the window, then look at it in the <a href="documentation.html#mib-library">MIB
+      Library</a> or the <a href="documentation.html#mib-editor">MIB editor</a>.
       There is also a <a href="demo.html">browser demo</a> if you would rather not install anything
       first. <a href="download.html">Download SnmpLens</a> — free, MIT licensed, Windows, macOS and Linux.
     </p>

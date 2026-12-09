@@ -31,6 +31,9 @@ export const LAYOUT = {
 /** How many characters of a module's name a box shows. */
 export const LABEL_CHARS = 32;
 
+/** A module no file of the library declares and a source holds: what the graph cannot say. */
+export const INDEX = 'index';
+
 /** The id of the box standing for the importers not drawn. */
 export const MORE = '+more';
 
@@ -65,10 +68,11 @@ const mean = (xs) => xs.reduce((s, x) => s + x, 0) / xs.length;
  * the one arrow going up.
  *
  * rootImports stands for the module's imports when the graph does not know
- * it: a module the index offers and no file of the library declares.
+ * it: a module the index offers and no file of the library declares; and
+ * rootStatus for its state, INDEX, which the graph has no word for.
  */
 export function diagramOf(graph, root, options = {}) {
-  const { rootImports = null, maxImporters = 8, maxNodes = 60, maxDepth = 8, every = false } = options;
+  const { rootImports = null, rootStatus = '', maxImporters = 8, maxNodes = 60, maxDepth = 8, every = false } = options;
   const byModule = new Map((Array.isArray(graph) ? graph : []).filter((n) => n && n.module).map((n) => [n.module, n]));
   if (!root) return empty();
 
@@ -255,7 +259,7 @@ export function diagramOf(graph, root, options = {}) {
         id,
         module: id === MORE ? '' : id,
         label: id === MORE ? '' : labelOf(id),
-        status: id === MORE ? '' : byModule.has(id) ? statusOf(byModule.get(id)) : MISSING,
+        status: id === MORE ? '' : id === root && rootStatus ? rootStatus : byModule.has(id) ? statusOf(byModule.get(id)) : MISSING,
         root: id === root,
         more: id === MORE ? more : 0,
         layer: l,

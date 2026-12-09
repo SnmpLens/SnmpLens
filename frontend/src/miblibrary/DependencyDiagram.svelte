@@ -16,6 +16,8 @@
   export let module = '';
   /** The module's imports, when the graph does not know it (a module of the index). */
   export let rootImports = null;
+  /** The module's state when the graph has no word for it: 'index'. */
+  export let rootStatus = '';
   export let onSelect = () => {};
   /** Drawn in the dialog, with room for more. */
   export let enlarged = false;
@@ -30,6 +32,7 @@
 
   $: diagram = diagramOf(graph, module, {
     rootImports,
+    rootStatus,
     every,
     maxImporters: enlarged ? 24 : 8,
     maxNodes: enlarged ? 150 : 60,
@@ -37,6 +40,7 @@
   $: lit = neighbourhood(diagram, hovered);
   $: if (module) hovered = '';
   $: cycles = diagram.edges.some((e) => e.back);
+  $: indexed = diagram.nodes.some((n) => n.status === 'index');
 
   function onKey(event, target) {
     if (event.key !== 'Enter' && event.key !== ' ') return;
@@ -122,6 +126,9 @@
     <li><span class="swatch status-notloaded"></span>{$_('mibLibrary.diagram.legend.notloaded')}</li>
     <li><span class="swatch status-missing"></span>{$_('mibLibrary.diagram.legend.missing')}</li>
     <li><span class="swatch status-builtin"></span>{$_('mibLibrary.diagram.legend.builtin')}</li>
+    {#if indexed}
+      <li><span class="swatch status-index"></span>{$_('mibLibrary.state.index')}</li>
+    {/if}
     {#if cycles}
       <li><span class="stroke back"></span>{$_('mibLibrary.diagram.legend.cycle')}</li>
     {/if}
@@ -134,7 +141,7 @@
 
 {#if big}
   <Dialog title={$_('mibLibrary.diagram.title', { values: { module } })} icon="workflow" width={1600} on:close={() => (big = false)}>
-    <DependencyDiagram {graph} {module} {rootImports} {onSelect} enlarged />
+    <DependencyDiagram {graph} {module} {rootImports} {rootStatus} {onSelect} enlarged />
   </Dialog>
 {/if}
 
@@ -317,6 +324,15 @@
     fill: var(--text-dimmed);
   }
 
+  .status-index rect {
+    stroke: var(--accent-color);
+    stroke-dasharray: 4 3;
+  }
+
+  .status-index circle {
+    fill: var(--accent-color);
+  }
+
   .legend {
     display: flex;
     flex-wrap: wrap;
@@ -359,6 +375,11 @@
 
   .swatch.status-builtin {
     border-color: var(--text-dimmed);
+  }
+
+  .swatch.status-index {
+    border-style: dashed;
+    border-color: var(--accent-color);
   }
 
   .stroke {

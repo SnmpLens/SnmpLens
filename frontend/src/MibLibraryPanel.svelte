@@ -4,6 +4,7 @@
   import { get } from 'svelte/store';
   import Icon from './Icon.svelte';
   import ModuleDetail from './miblibrary/ModuleDetail.svelte';
+  import FetchResult from './miblibrary/FetchResult.svelte';
   import { mibStore, mibDiagnostics } from './stores/mibStore';
   import { mibPathsStore } from './stores/mibPathsStore';
   import { mibStatusStore } from './stores/mibStatusStore';
@@ -11,31 +12,46 @@
   import { mibEditorStore } from './stores/mibEditorStore';
   import { notificationStore } from './stores/notifications';
   import { requestTreeNode } from './stores/treeRequest';
-  import { showMibView, libraryRequest, claimLibraryRequest } from './stores/mibView';
+  import { requestSettings } from './stores/settingsRequest';
+  import { showMibView, libraryRequest, claimLibraryRequest, librarySearchesSources } from './stores/mibView';
   import { dependencyRoll } from './utils/mibDependencies';
+  import { orderedSources } from './utils/mibSources';
+  import { buildImportReport, reportNeedsAttention, IMPORTED, REPLACED } from './utils/importReport';
   import {
     STATES, STATE_ICONS, PAGE, libraryQuery, totalOf, mergePage, folderKeyOf, actionsFor,
-    importedAmong, toggled, selectedRows, shownFile,
+    importedAmong, toggled, selectedRows, shownFile, fetchSummary,
   } from './utils/mibLibrary';
   import {
     MibLibrarySearch, GetPersistentMibDirectory, ListMibFiles, ListMibOrigins,
-    MibEditorExportWithDependencies,
+    MibEditorExportWithDependencies, MibIndexFetch, MibIndexSources, MibFileStatuses,
   } from '../wailsjs/go/app/App';
 
   // The MIB Library (design/mib-library.md): the modules of the library, each
   // in the state Go gives it (internal/app/miblibrary.go), and what can be
-  // done to them. The list is searched in Go, one page at a time.
+  // done to them; with the sources, every module of the index besides, to be
+  // fetched. The list is searched in Go, one page at a time.
 
   let text = '';
   let vendor = '';
   let state = '';
+  /** One source's modules only, by its ID; "" for every source asked. */
+  let source = '';
 
   let rows = [];
   let total = 0;
   let counts = {};
   let oid = '';
+  let asked = 0;
+  let indexBuilt = '';
   let searching = false;
   let failure = '';
+
+  /** The index's sources, as Settings → MIB lists them. */
+  let sources = [];
+  /** The module being fetched, while a fetch runs. */
+  let fetching = '';
+  /** What the last fetch did, when it has something to read. */
+  let fetchResult = null;
 
   /** The module the detail shows. */
   let current = '';
@@ -55,12 +71,16 @@
     const mine = ++token;
     searching = true;
     try {
-      const page = await MibLibrarySearch(libraryQuery({ text, state, vendor }, offset, limit), get(mibSources));
+      const index = get(librarySearchesSources);
+      const query = libraryQuery({ text, state, vendor, index, source: index ? source : '' }, offset, limit);
+      const page = await MibLibrarySearch(query, get(mibSources));
       if (mine !== token) return;
       rows = mergePage(rows, page, offset);
       total = page?.total || 0;
       counts = page?.counts || {};
       oid = page?.oid || '';
+      asked = page?.asked || 0;
+      indexBuilt = page?.indexBuilt || '';
       failure = '';
     } catch (e) {
       if (mine !== token) return;
@@ -75,13 +95,19 @@
   // the person types is searched once they pause; a load (mibStatusStore
   // answers again after every one, and after every change of the muted rules)
   // or other sources asked search at once, for as many rows as are shown, so
-  // that the list does not jump back to its first page.
+  // that the list does not jump back to its first page; a change of scope
+  // searches at once from the top.
   let last = null;
-  function schedule(statuses, prefs) {
+  function schedule(statuses, prefs, scope) {
     clearTimeout(timer);
     const changed = !last || last.statuses !== statuses || last.prefs !== prefs;
     const loaded = !last || last.statuses !== statuses;
-    last = { statuses, prefs };
+    const rescoped = !last || last.scope !== scope;
+    last = { statuses, prefs, scope };
+    if (rescoped && !changed) {
+      search(0);
+      return;
+    }
     if (!changed) {
       timer = setTimeout(() => search(0), 200);
       return;
@@ -90,7 +116,10 @@
     generation++;
     if (loaded) loadOrigins();
   }
-  $: schedule($mibStatusStore, $mibSources, text, vendor, state);
+  $: schedule($mibStatusStore, $mibSources, `${$librarySearchesSources}/${source}`, text, vendor, state);
+  $: if (!$librarySearchesSources) source = '';
+  $: shownSources = orderedSources(sources, $mibSources).filter((s) => s.on);
+  $: if (source && sources.length && !shownSources.some((s) => s.id === source)) source = '';
 
   // Asked from elsewhere: the settings' "open the Library", later the finder.
   $: claimed = claimLibraryRequest($libraryRequest);
@@ -115,6 +144,11 @@
       mibFolder = (await GetPersistentMibDirectory()) || '';
     } catch (e) {
       mibFolder = '';
+    }
+    try {
+      sources = (await MibIndexSources())?.sources || [];
+    } catch (e) {
+      sources = [];
     }
   });
 
@@ -200,6 +234,57 @@
     }
   }
 
+  // Fetching is the finder's (MibIndexFetch: the module with what it imports
+  // the library lacks, each file checked against the index, imported as a
+  // drop is), one module after another; a module an earlier fetch brought
+  // as an import is not fetched again. Then the MIBs are loaded, which is
+  // what moves the rows to their new state.
+  async function fetchModules(list) {
+    if (fetching || !list.length) return;
+    const outcomes = [];
+    const brought = new Set();
+    try {
+      for (const row of list) {
+        const copy = (row.copies || [])[0];
+        if (!copy || brought.has(row.module)) continue;
+        fetching = row.module;
+        try {
+          const result = await MibIndexFetch(copy.source, row.module, get(mibSources));
+          outcomes.push({ module: row.module, result });
+          for (const f of result?.fetched || []) brought.add(f.module);
+        } catch (e) {
+          outcomes.push({ module: row.module, error: e?.message || e });
+        }
+      }
+    } finally {
+      fetching = '';
+    }
+    const summary = fetchSummary(outcomes);
+    if (summary.imported.some((r) => r.outcome === IMPORTED || r.outcome === REPLACED)) {
+      try {
+        mibPathsStore.setDetectedMibs(mibFolder, (await ListMibFiles(mibFolder)) || []);
+      } catch (e) {
+        /* the load reads what the store already lists */
+      }
+      await mibStore.loadSilent();
+    }
+    let statuses = [];
+    try {
+      statuses = (await MibFileStatuses()) || [];
+    } catch (e) {
+      statuses = [];
+    }
+    const report = buildImportReport(summary.imported, get(mibDiagnostics), statuses);
+    selected = [];
+    if (summary.done.length) {
+      notificationStore.add(t('mibLibrary.fetch.done', { count: summary.done.length, files: summary.files }), 'success');
+    }
+    const attention = reportNeedsAttention(report);
+    if (attention || summary.problems.length || summary.errors.length || summary.missing.length) {
+      fetchResult = { summary, report: attention ? report : null };
+    }
+  }
+
   function pick(module) {
     current = module;
   }
@@ -214,7 +299,25 @@
     </div>
     <input class="vendor" type="search" bind:value={vendor} placeholder={$_('mibLibrary.vendorPlaceholder')}
       aria-label={$_('mibLibrary.vendorPlaceholder')} spellcheck="false" />
-    {#if searching || $mibStore.isLoading}
+    <div class="scope" role="group" aria-label={$_('mibLibrary.scope.label')}>
+      <button class:active={!$librarySearchesSources} aria-pressed={!$librarySearchesSources}
+        on:click={() => librarySearchesSources.set(false)}>
+        {$_('mibLibrary.scope.library')}
+      </button>
+      <button class:active={$librarySearchesSources} aria-pressed={$librarySearchesSources}
+        on:click={() => librarySearchesSources.set(true)}>
+        <Icon name="package" size={13} /> {$_('mibLibrary.scope.sources')}
+      </button>
+    </div>
+    {#if $librarySearchesSources && shownSources.length > 1}
+      <select class="source" bind:value={source} aria-label={$_('mibLibrary.scope.source')}>
+        <option value="">{$_('mibLibrary.scope.everySource')}</option>
+        {#each shownSources as s (s.id)}
+          <option value={s.id}>{s.name}</option>
+        {/each}
+      </select>
+    {/if}
+    {#if searching || $mibStore.isLoading || fetching}
       <Icon name="loader-circle" size={14} class="icon-spin" />
     {/if}
   </div>
@@ -235,6 +338,19 @@
   {#if oid}
     <p class="hint">{$_('mibLibrary.oidQuery', { values: { oid } })}</p>
   {/if}
+  {#if $librarySearchesSources && !searching && !failure}
+    {#if asked === 0}
+      <p class="hint warn">
+        {$_('mibLibrary.scope.noneAsked')}
+        <button class="link" on:click={() => requestSettings('mibs')}>{$_('mibFinder.openSettings')}</button>
+      </p>
+    {:else}
+      <p class="hint">{$_('mibLibrary.scope.asked', { values: { count: asked, date: indexBuilt.slice(0, 10) } })}</p>
+    {/if}
+  {/if}
+  {#if fetching}
+    <p class="hint">{$_('mibLibrary.fetch.running', { values: { module: fetching } })}</p>
+  {/if}
 
   <div class="body">
     <div class="list-pane">
@@ -250,6 +366,11 @@
       {#if chosen.length}
         <div class="selection">
           <span>{$_('mibLibrary.selected', { values: { count: chosen.length } })}</span>
+          {#if actions.fetch.length}
+            <button class="btn btn-small" disabled={!!fetching || $mibStore.isLoading} on:click={() => fetchModules(actions.fetch)}>
+              <Icon name="download" size={13} /> {$_('mibLibrary.fetch.action')} ({actions.fetch.length})
+            </button>
+          {/if}
           {#if actions.switchOn.length}
             <button class="btn btn-small" disabled={$mibStore.isLoading} on:click={() => setSwitched(actions.switchOn, true)}>
               {$_('mibLibrary.switchOn')} ({actions.switchOn.length})
@@ -290,6 +411,7 @@
                 <span class="file">{shownFile(row)}</span>
               {/if}
               <span class="meta">
+                {#if row.state === 'index' && row.copies?.length}<span class="source-name">{row.copies[0].sourceName}</span>{/if}
                 {#if row.vendor}<span class="vendor-name">{row.vendor}</span>{/if}
                 {#if row.importedBy > 0}
                   <span class="imported">{$_('mibLibrary.importedByCount', { values: { count: row.importedBy } })}</span>
@@ -311,6 +433,8 @@
       {#if current}
         <ModuleDetail module={current} row={currentRow} {generation} {mibFolder} {origins} {roll}
           busy={$mibStore.isLoading}
+          {fetching}
+          onFetch={fetchModules}
           onSelect={pick}
           onSwitch={setSwitched}
           onEditor={openInEditor}
@@ -322,6 +446,10 @@
     </div>
   </div>
 </div>
+
+{#if fetchResult}
+  <FetchResult summary={fetchResult.summary} report={fetchResult.report} onSelect={pick} on:close={() => (fetchResult = null)} />
+{/if}
 
 <style>
   .library {
@@ -366,6 +494,62 @@
     border-radius: var(--radius-sm);
     background-color: var(--bg-light-color);
     color: var(--text-color);
+  }
+
+  .scope {
+    display: inline-flex;
+    flex-shrink: 0;
+    border: 1px solid var(--border-color);
+    border-radius: var(--radius-sm);
+    overflow: hidden;
+  }
+
+  .scope button {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 5px 10px;
+    border: none;
+    background: transparent;
+    color: var(--text-muted);
+    cursor: pointer;
+    font: inherit;
+    font-size: 0.85em;
+  }
+
+  .scope button + button {
+    border-left: 1px solid var(--border-color);
+  }
+
+  .scope button.active {
+    background-color: var(--accent-subtle-medium);
+    color: var(--text-color);
+  }
+
+  .source {
+    max-width: 12em;
+    padding: 5px 6px;
+    border: 1px solid var(--border-color);
+    border-radius: var(--radius-sm);
+    background-color: var(--bg-light-color);
+    color: var(--text-color);
+  }
+
+  .hint.warn {
+    color: var(--warning-color);
+  }
+
+  .link {
+    padding: 0;
+    border: none;
+    background: none;
+    color: var(--accent-color);
+    cursor: pointer;
+    font: inherit;
+  }
+
+  .source-name {
+    color: var(--accent-color);
   }
 
   .states {

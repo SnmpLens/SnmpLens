@@ -1434,7 +1434,8 @@
       "checksum": "{module} n'est pas le fichier que nomme l'index (sa somme de contrôle diffère) : il n'a pas été pris.",
       "source": "L'index ne dit pas d'où vient {module}."
     },
-    "allOff": "Toutes les sources sont désactivées dans les réglages MIB : aucune n'a été interrogée."
+    "allOff": "Toutes les sources sont désactivées dans les réglages MIB : aucune n'a été interrogée.",
+    "openInLibrary": "Ouvrir dans la Bibliothèque"
   },
   "mibLibrary": {
     "views": "Vues MIB",
@@ -1530,6 +1531,26 @@
         "arrow": "Importe"
       },
       "every": "Tous les imports"
+    },
+    "scope": {
+      "label": "Où chercher",
+      "library": "Cette bibliothèque",
+      "sources": "Avec les sources",
+      "source": "Source",
+      "everySource": "Toutes les sources",
+      "noneAsked": "Toutes les sources sont désactivées : seule la bibliothèque est cherchée.",
+      "asked": "La bibliothèque et {count, plural, one {# source} other {# sources}} de l’index du {date}, cherchées sur cet ordinateur."
+    },
+    "fetch": {
+      "action": "Récupérer",
+      "from": "Récupérer depuis {source}",
+      "fetching": "Récupération…",
+      "thisCopy": "Récupérer cette copie",
+      "running": "Récupération de {module} et de ce qu’il importe…",
+      "done": "{count, plural, one {# module récupéré} other {# modules récupérés}}, {files, plural, one {# fichier} other {# fichiers}} avec leurs imports.",
+      "title": "Récupéré depuis les sources",
+      "failed": "{module} n’a pas pu être récupéré.",
+      "missing": "{count, plural, one {Un import qu’aucune source interrogée ne contient :} other {# imports qu’aucune source interrogée ne contient :}}"
     }
   },
   "preset": {

@@ -1,6 +1,6 @@
 // The dependency diagram's layout (utils/mibDiagram.js).
 
-import { diagramOf, routePath, labelOf, boxWidth, neighbourhood, LAYOUT, MORE } from '../src/utils/mibDiagram.js';
+import { diagramOf, routePath, labelOf, boxWidth, neighbourhood, LAYOUT, MORE, INDEX } from '../src/utils/mibDiagram.js';
 
 let failures = 0;
 const check = (name, ok, extra = '') => {
@@ -86,6 +86,8 @@ check('so is one the graph does not name', byId(diagramOf([], 'X', { rootImports
 const fromIndex = byId(diagramOf(vendor, 'CISCO-NEW-MIB', { rootImports: ['SNMPv2-SMI', 'ACME-SMI'] }));
 check('a module the graph lacks is drawn with the imports it is given',
   fromIndex.get('SNMPv2-SMI')?.layer === 2 && fromIndex.get('ACME-SMI')?.layer === 1);
+check('a module of the index is said so, the graph having no word for it',
+  byId(diagramOf(vendor, 'CISCO-NEW-MIB', { rootImports: ['SNMPv2-SMI'], rootStatus: INDEX })).get('CISCO-NEW-MIB').status === INDEX);
 check('built in is said', byId(diagramOf(graphOf([['A', 'RFC1155-SMI']],
   { 'RFC1155-SMI': { present: false, builtIn: true } }), 'A')).get('RFC1155-SMI').status === 'builtin');
 check('not loaded is said', byId(diagramOf(graphOf([['A', 'B']], { B: { loaded: false } }), 'A')).get('B').status === 'notloaded');

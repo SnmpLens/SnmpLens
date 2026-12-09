@@ -1434,7 +1434,8 @@
       "checksum": "{module} no es el archivo que nombra el índice (su suma de comprobación difiere), así que no se tomó.",
       "source": "El índice no describe de dónde viene {module}."
     },
-    "allOff": "Todas las fuentes están desactivadas en los ajustes de MIB, así que no se consultó ninguna."
+    "allOff": "Todas las fuentes están desactivadas en los ajustes de MIB, así que no se consultó ninguna.",
+    "openInLibrary": "Abrir en la Biblioteca"
   },
   "mibLibrary": {
     "views": "Vistas de MIB",
@@ -1530,6 +1531,26 @@
         "arrow": "Importa"
       },
       "every": "Todas las importaciones"
+    },
+    "scope": {
+      "label": "Dónde buscar",
+      "library": "Esta biblioteca",
+      "sources": "Con las fuentes",
+      "source": "Fuente",
+      "everySource": "Todas las fuentes",
+      "noneAsked": "Todas las fuentes están desactivadas, así que solo se busca en la biblioteca.",
+      "asked": "La biblioteca y {count, plural, one {# fuente} other {# fuentes}} del índice del {date}, buscadas en este equipo."
+    },
+    "fetch": {
+      "action": "Descargar",
+      "from": "Descargar de {source}",
+      "fetching": "Descargando…",
+      "thisCopy": "Descargar esta copia",
+      "running": "Descargando {module} y lo que importa…",
+      "done": "{count, plural, one {# módulo descargado} other {# módulos descargados}}, {files, plural, one {# archivo} other {# archivos}} con sus importaciones.",
+      "title": "Descargado de las fuentes",
+      "failed": "No se pudo descargar {module}.",
+      "missing": "{count, plural, one {Una importación que ninguna fuente consultada contiene:} other {# importaciones que ninguna fuente consultada contiene:}}"
     }
   },
   "preset": {

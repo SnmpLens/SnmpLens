@@ -23,7 +23,8 @@
 //	MIB_INDEX_PRIVATE_KEY=<hex> go run ./tools/mibindex sign index.gz
 //	go run ./tools/mibindex verify index.gz index.gz.sig [-key HEX]
 //
-// sign refuses a file that does not decode as an index, and fails when the
+// sign signs the index or a source's file of symbols, told apart by their
+// first line; it refuses a file that decodes as neither, and fails when the
 // key is not set: it runs in CI only, where a key that did not arrive must
 // not publish an unsigned index. verify checks against the keys this source
 // tree embeds (pkg/mibindex, PublicKeys), as SnmpLens will.
@@ -45,7 +46,9 @@
 package main
 
 import (
+	"bufio"
 	"bytes"
+	"compress/gzip"
 	"context"
 	"crypto/ed25519"
 	"crypto/rand"
@@ -53,6 +56,7 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -435,7 +439,7 @@ func sign(args []string) error {
 	if err != nil {
 		return err
 	}
-	if _, err := mibindex.Decode(bytes.NewReader(data)); err != nil {
+	if _, err := describe(data); err != nil {
 		return fmt.Errorf("refusing to sign %s: %w", args[0], err)
 	}
 	sig, err := mibindex.Sign(data, key)
@@ -467,12 +471,36 @@ func verify(args []string) error {
 	if err := mibindex.Verify(data, sig, keys...); err != nil {
 		return err
 	}
-	ix, err := mibindex.Decode(bytes.NewReader(data))
+	what, err := describe(data)
 	if err != nil {
 		return err
 	}
-	fmt.Printf("%s: signed, built %s, %d modules from %d sources\n", args[0], ix.Built.Format(time.RFC3339), len(ix.Modules), len(ix.Sources))
+	fmt.Printf("%s: signed, %s\n", args[0], what)
 	return nil
+}
+
+// describe decodes a file a release of the index carries — the index, or a
+// source's symbols, told apart by their first line — and says what it holds.
+func describe(data []byte) (string, error) {
+	zr, err := gzip.NewReader(bytes.NewReader(data))
+	if err != nil {
+		return "", fmt.Errorf("not a gzip stream: %w", err)
+	}
+	first, _ := bufio.NewReader(io.LimitReader(zr, 64)).ReadString('\n')
+	zr.Close()
+	if strings.HasPrefix(first, mibindex.SymbolsMagic+" ") {
+		s, err := mibindex.DecodeSymbols(bytes.NewReader(data))
+		if err != nil {
+			return "", err
+		}
+		return fmt.Sprintf("the symbols of %s built %s, %d in %d modules", s.Source.ID, s.Built.Format(time.RFC3339),
+			s.Count(), len(s.Modules)), nil
+	}
+	ix, err := mibindex.Decode(bytes.NewReader(data))
+	if err != nil {
+		return "", err
+	}
+	return fmt.Sprintf("built %s, %d modules from %d sources", ix.Built.Format(time.RFC3339), len(ix.Modules), len(ix.Sources)), nil
 }
 
 func keygen(args []string) error {

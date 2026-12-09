@@ -1,6 +1,8 @@
 # Builds the MIB Workshop's index (tools/mibindex) from the sources
 # pkg/mibindex/sources.json declares, each as it is today, and says what
-# changed against the index last published.
+# changed against the index last published; and, from the same load, each
+# source's full index — every symbol of every module — as a file of its own,
+# which SnmpLens downloads when asked (design/mib-library.md).
 #
 # Two callers. A pull request that touches the builder runs it whole, on the
 # real sources, and publishes nothing: the job summary is the report, the
@@ -12,9 +14,9 @@
 # The jobs are split as release.yml's are, for the same reason. The build reads
 # tens of thousands of files from four repositories nobody here wrote, and
 # holds no secret and no write permission while it does. The signing job runs
-# SnmpLens's own code on one file, which it decodes and bounds before signing,
-# and checks the signature against the key main embeds — the key a copy of
-# SnmpLens will check it against. Neither restores a cache.
+# SnmpLens's own code on the files it publishes, each decoded and bounded before
+# it is signed, and checks every signature against the key main embeds — the
+# key a copy of SnmpLens will check it against. Neither restores a cache.
 name: MIB index
 
 on:
@@ -62,10 +64,13 @@ jobs:
           go-version-file: go.mod
           cache: false
 
-      # The index this one follows: the report says what changed against it,
-      # and the build refuses a source that lost a fifth of its modules, which
-      # is what a broken fetch looks like. Publishing without it would publish
-      # whatever came out, so only a repository with no release yet may.
+      # The index this one follows, and the files of symbols published with
+      # it: the report says what changed against them, and the build refuses a
+      # source that lost a fifth of its modules or of its symbols, which is
+      # what a broken fetch looks like. Publishing without them would publish
+      # whatever came out, so only a repository with no release yet may. A
+      # release from before the symbols has none, and the first build to make
+      # them publishes them.
       - name: The index last published
         shell: bash
         env:
@@ -84,7 +89,8 @@ jobs:
             echo "::notice::No index has been published yet."
             exit 0
           fi
-          gh release download "$tags" --repo SnmpLens/mib-index --pattern mib-index.gz --dir "$RUNNER_TEMP/previous"
+          gh release download "$tags" --repo SnmpLens/mib-index --pattern mib-index.gz --pattern 'mib-symbols-*.gz' \
+            --dir "$RUNNER_TEMP/previous"
 
       - name: Fetch the sources
         run: go run ./tools/mibindex fetch -dir "$RUNNER_TEMP/sources"
@@ -99,6 +105,7 @@ jobs:
           fi
           mkdir -p "$RUNNER_TEMP/out"
           go run ./tools/mibindex build -dir "$RUNNER_TEMP/sources" -out "$RUNNER_TEMP/out/mib-index.gz" \
+            -symbols "$RUNNER_TEMP/out/symbols" -previous-symbols "$RUNNER_TEMP/previous" \
             -report "$RUNNER_TEMP/out/report.md" -changed "$RUNNER_TEMP/out/changed" "${previous[@]}"
           cat "$RUNNER_TEMP/out/report.md" >> "$GITHUB_STEP_SUMMARY"
           echo "changed=$(cat "$RUNNER_TEMP/out/changed")" >> "$GITHUB_OUTPUT"
@@ -108,6 +115,7 @@ jobs:
           name: mib-index
           path: |
             ${{ runner.temp }}/out/mib-index.gz
+            ${{ runner.temp }}/out/symbols/mib-symbols-*.gz
             ${{ runner.temp }}/out/report.md
           retention-days: 14
           if-no-files-found: error
@@ -141,18 +149,31 @@ jobs:
           path: ${{ runner.temp }}/out
 
       # sign fails on an empty key, so a secret that did not arrive publishes
-      # nothing; verify checks against the keys main embeds, so an index no
-      # copy of SnmpLens would accept is not released either.
+      # nothing; verify checks against the keys main embeds, so a file no copy
+      # of SnmpLens would accept is not released either. One build, so one
+      # binary for every file.
       - name: Sign
+        shell: bash
         env:
           MIB_INDEX_PRIVATE_KEY: ${{ secrets.MIB_INDEX_PRIVATE_KEY }}
         run: |
-          go run ./tools/mibindex sign "$RUNNER_TEMP/out/mib-index.gz"
-          go run ./tools/mibindex verify "$RUNNER_TEMP/out/mib-index.gz" "$RUNNER_TEMP/out/mib-index.gz.sig"
+          go build -o "$RUNNER_TEMP/mibindex" ./tools/mibindex
+          shopt -s nullglob
+          symbols=("$RUNNER_TEMP"/out/symbols/mib-symbols-*.gz)
+          if [ ${#symbols[@]} -eq 0 ]; then
+            echo "::error::The build made no file of symbols."
+            exit 1
+          fi
+          for file in "$RUNNER_TEMP/out/mib-index.gz" "${symbols[@]}"; do
+            "$RUNNER_TEMP/mibindex" sign "$file"
+            "$RUNNER_TEMP/mibindex" verify "$file" "$file.sig"
+          done
 
       - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
         with:
-          subject-path: ${{ runner.temp }}/out/mib-index.gz
+          subject-path: |
+            ${{ runner.temp }}/out/mib-index.gz
+            ${{ runner.temp }}/out/symbols/mib-symbols-*.gz
 
       # Tagged by the time the index says it was built, which is what a copy
       # of SnmpLens compares to refuse an older one.
@@ -165,4 +186,5 @@ jobs:
           tag="index-$(date -u -d "$built" +%Y%m%d-%H%M%S)"
           gh release create "$tag" --repo "$GITHUB_REPOSITORY" --title "MIB index of $built" \
             --notes-file "$RUNNER_TEMP/out/report.md" \
-            "$RUNNER_TEMP/out/mib-index.gz" "$RUNNER_TEMP/out/mib-index.gz.sig"
+            "$RUNNER_TEMP/out/mib-index.gz" "$RUNNER_TEMP/out/mib-index.gz.sig" \
+            "$RUNNER_TEMP"/out/symbols/mib-symbols-*.gz "$RUNNER_TEMP"/out/symbols/mib-symbols-*.gz.sig

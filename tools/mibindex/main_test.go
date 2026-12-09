@@ -213,6 +213,25 @@ func TestEachSourcesSymbolsAreBuiltBesideTheIndex(t *testing.T) {
 		t.Errorf("the report:\n%s", md)
 	}
 
+	// A file of symbols is signed and verified as the index is, by the job
+	// that signs the index.
+	pub, priv, _ := ed25519.GenerateKey(rand.Reader)
+	t.Setenv("MIB_INDEX_PRIVATE_KEY", hex.EncodeToString(priv))
+	first := filepath.Join(symbols, mibindex.SymbolsAsset(mibindex.Sources()[0].ID))
+	if err := sign([]string{first}); err != nil {
+		t.Fatal(err)
+	}
+	said, err := silently(t, func() error { return verify([]string{first, first + ".sig", "-key", hex.EncodeToString(pub)}) })
+	if err != nil || !strings.Contains(said, "the symbols of "+mibindex.Sources()[0].ID) {
+		t.Errorf("its own signature: %v, %q", err, said)
+	}
+	broken := filepath.Join(out, "broken.gz")
+	data, _ := os.ReadFile(first)
+	os.WriteFile(broken, data[:len(data)/2], 0o644)
+	if err := sign([]string{broken}); err == nil {
+		t.Error("signed half a file of symbols")
+	}
+
 	// And once more against them: nothing changed.
 	if _, err := silently(t, func() error {
 		return build([]string{"-dir", dir, "-out", filepath.Join(out, "third.gz"), "-previous", again,

@@ -54,7 +54,7 @@ try {
    "@type": "TechArticle",
    "@id": "https://snmplens.com/documentation.html#article",
    "headline": "SnmpLens documentation",
-   "description": "How to use SnmpLens: SNMP operations, MIB diagnostics, the MIB editor, conceptual tables, traps, monitoring and alert routing.",
+   "description": "How to use SnmpLens: SNMP operations, the MIB Library, MIB diagnostics, the MIB editor, conceptual tables, traps, monitoring and alert routing.",
    "url": "https://snmplens.com/documentation.html",
    "inLanguage": "en",
    "author": {
@@ -175,6 +175,8 @@ try {
 
     <strong>MIBs</strong>
     <a href="#mibs">Managing MIBs</a>
+    <a href="#mib-library">The MIB Library</a>
+    <a href="#mib-sources">The MIBs you do not have</a>
     <a href="#mib-failed">Why a MIB did not load</a>
     <a href="#mib-editor">The MIB editor</a>
 
@@ -575,25 +577,145 @@ try {
       </p>
       <p>
         Add your own by dropping files — or whole folders — anywhere on the window. Folders
-        are scanned recursively, duplicates are detected, and if anything fails to load you
-        get a report naming each file and what went wrong rather than a single count.
+        are scanned recursively, and a file is stored under the module it declares, whatever
+        it is called. An archive often holds one folder per release with the same file names
+        in each: the import keeps one file per module, one that reads and carries the newest
+        date, says which it kept and why, and lets you import another version instead. The
+        report is one row per module, and opens only when there is something to read.
+      </p>
+      <p>
+        A folder that already holds MIBs — net-snmp's, a vendor's collection — can be added
+        in <em>Settings &gt; MIBs</em> instead, and loads from where it is. A module two
+        folders declare is taken from the first, the MIB directory before any other.
       </p>
       <div class="note">
         <p style="margin:0">
-          MIBs can be switched off individually. An empty selection means <em>none</em>, not
-          <em>all</em> — turning everything off loads nothing, rather than quietly loading
-          the whole directory.
+          MIBs can be switched off individually, in the <a href="#mib-library">Library</a>. An
+          empty selection means <em>none</em>, not <em>all</em> — turning everything off loads
+          nothing, rather than quietly loading the whole directory.
         </p>
       </div>
       <p><kbd>F5</kbd> reloads every MIB from disk without restarting.</p>
+    </section>
+
+    <!-- ---------------------------------------------------------------- -->
+    <section id="mib-library">
+      <h2>The MIB Library</h2>
+      <p>
+        <kbd>Ctrl 7</kbd> opens the MIB tab, which has two views: the Library, which lists
+        modules, and the <a href="#mib-editor">Editor</a>, which shows one file. The tab opens
+        on the view you left it on.
+      </p>
+      <p>
+        The Library lists every module of your library — the MIB directory and the folders you
+        added — each in one state: <em>loaded</em>, <em>loaded with errors</em>, <em>does not
+        load</em>, <em>switched off</em>, <em>built in</em>, or <em>missing</em> when a file
+        imports a module no file declares. Search by name, or type an OID to list the modules on
+        its path; filter by vendor and by state, with a count beside each state. The state is
+        the one the load gave, so the Library and every other screen listing files agree.
+      </p>
+      <p>
+        A module's detail says what its file is and the verdict on it; what a loaded module says
+        of itself — organisation, contact, last update, description, revisions, how many objects,
+        tables and notifications it defines; for a missing module, which files want it and for
+        which symbols; and the sources that hold a copy. From a row, a selection or the detail:
+        switch on or off, open in the editor, show in the MIB tree, diagnose, or export the
+        module with everything it imports.
+      </p>
 
       <h3>What imports what</h3>
       <p>
-        <em>Settings &gt; MIBs</em> draws each module's imports as a tree, read from the files
-        rather than from what happens to be loaded. A module that is imported and not in the
-        directory is marked <em>missing</em>, with the symbols it was needed for — the question
-        you actually have in front of a vendor MIB that will not load. Modules that are present
-        but switched off are marked as such, and a cycle is marked rather than followed forever.
+        A module's dependencies are drawn as a diagram: the modules importing it above, what it
+        imports below, layer by layer, so every arrow points down. Nearly every vendor module
+        imports <code>SNMPv2-SMI</code>, <code>SNMPv2-TC</code> and <code>SNMPv2-CONF</code>
+        directly, and drawn, those arrows cross the whole picture — so an import another path
+        already brings is drawn only while you point at one of its ends, or always with
+        <em>Every import</em>. A missing module is marked, a cycle's closing arrow goes back up
+        beside the boxes, and a click on a module shows it. <em>Enlarge</em> draws more of the
+        importers when a module has many.
+      </p>
+      <figure class="shot" style="margin-top:1.5rem">
+        <img class="shot-light" src="assets/img/mib-library-light-1200.webp"
+             srcset="assets/img/mib-library-light-1200.webp 1200w, assets/img/mib-library-light-2000.webp 2000w"
+             sizes="(max-width: 1180px) 100vw, 1140px"
+             alt="The SnmpLens MIB Library: a list of seventeen modules, each with its state, and CISCO-PROCESS-MIB described, with its file, its vendor, its organisation and its dependencies drawn as a diagram." width="1600" height="1000"
+             loading="lazy" decoding="async" />
+        <img class="shot-dark" src="assets/img/mib-library-dark-1200.webp"
+             srcset="assets/img/mib-library-dark-1200.webp 1200w, assets/img/mib-library-dark-2000.webp 2000w"
+             sizes="(max-width: 1180px) 100vw, 1140px"
+             alt="The SnmpLens MIB Library: a list of seventeen modules, each with its state, and CISCO-PROCESS-MIB described, with its file, its vendor, its organisation and its dependencies drawn as a diagram." width="1600" height="1000"
+             loading="lazy" decoding="async" />
+        <figcaption>Seventeen modules in six states, and one of them described: what it says of
+          itself, and what it imports, layer by layer.</figcaption>
+      </figure>
+    </section>
+
+    <!-- ---------------------------------------------------------------- -->
+    <section id="mib-sources">
+      <h2>The MIBs you do not have</h2>
+      <p>
+        An OID no loaded MIB describes comes back as a number. SnmpLens carries an index of four
+        public collections of MIBs — Cisco's own repository, netdisco-mibs, the MIBs LibreNMS
+        ships and pysnmp's corpus, 23 210 modules in the index of 2026-12-08 — with, for each
+        module, its file, its checksum, what it imports and the OIDs it defines. Not the files:
+        none of those collections licenses them for redistribution, so SnmpLens ships none of
+        them and fetches one when you ask.
+      </p>
+      <p>
+        Searching is local. The index is part of the application, and no OID you look up leaves
+        the computer.
+      </p>
+
+      <h3>Finding the MIB of an OID</h3>
+      <p>
+        A walk's row or a GET's result whose OID your MIBs do not name down to an object offers
+        <em>Find its MIB</em>, and the MIB panel finds the MIB of any OID. The answer is the
+        modules that start on the OID's path below the node your MIBs name it after, deepest
+        first — the module that defines the object, then those it hangs from — each with its
+        source and the copy that would be fetched. A module a file of your library already
+        declares, switched off, is offered to switch on instead. <em>Open in the Library</em>
+        takes the question there.
+      </p>
+
+      <h3>In the Library</h3>
+      <p>
+        <em>With the sources</em>, beside the Library's search, puts the modules the sources hold
+        in the same list, in the state <em>in a source</em>, searched by name, OID and vendor like
+        the others; one source can be kept alone. Fetch from a row, from a selection of several,
+        or from a module's detail — its preferred copy, or any other copy it lists.
+      </p>
+      <figure class="shot" style="margin-top:1.5rem">
+        <img class="shot-light" src="assets/img/mib-library-sources-light-1200.webp"
+             srcset="assets/img/mib-library-sources-light-1200.webp 1200w, assets/img/mib-library-sources-light-2000.webp 2000w"
+             sizes="(max-width: 1180px) 100vw, 1140px"
+             alt="The SnmpLens MIB Library searching the sources: seven CISCO-ENTITY modules that only Cisco's repository and LibreNMS hold, two of them selected to be fetched, and CISCO-ENTITY-SENSOR-MIB described with a button to fetch it from Cisco." width="1600" height="1000"
+             loading="lazy" decoding="async" />
+        <img class="shot-dark" src="assets/img/mib-library-sources-dark-1200.webp"
+             srcset="assets/img/mib-library-sources-dark-1200.webp 1200w, assets/img/mib-library-sources-dark-2000.webp 2000w"
+             sizes="(max-width: 1180px) 100vw, 1140px"
+             alt="The SnmpLens MIB Library searching the sources: seven CISCO-ENTITY modules that only Cisco's repository and LibreNMS hold, two of them selected to be fetched, and CISCO-ENTITY-SENSOR-MIB described with a button to fetch it from Cisco." width="1600" height="1000"
+             loading="lazy" decoding="async" />
+        <figcaption>Modules no file of yours declares, found in the sources: one described with
+          what it imports, two picked to be fetched together.</figcaption>
+      </figure>
+
+      <h3>Fetching</h3>
+      <ul>
+        <li>A module comes with every import your library lacks — each taken from the importer's
+          own source first, then from a copy that reads without errors.</li>
+        <li>Each file is downloaded from <code>raw.githubusercontent.com</code> at the commit the
+          index names, with no redirect followed, and must have the size and the SHA-256 the
+          index gives. One file that does not is reason enough to import nothing: a module
+          without its root is not worth having.</li>
+        <li>What passes is imported exactly as a dropped file is, through the same checks, and
+          the MIBs are loaded again: the rows move to their new state, and an OID that was asked
+          about is asked again.</li>
+      </ul>
+      <p>
+        <em>Settings &gt; MIBs</em> says which sources are asked and in what order — a source
+        switched off is never asked — and checks for a newer index. A downloaded index is signed,
+        checked against the key SnmpLens carries every time it is read, and set aside, with the
+        reason, when it fails.
       </p>
     </section>
 
@@ -616,8 +738,9 @@ try {
       <p>
         It also recognises the files people download by mistake — an HTML error page, a PDF,
         a zip archive, a UTF-16 file — because all four otherwise arrive as that same
-        sentence. And it warns when a file's name does not match the module inside it, which
-        loads perfectly and then cannot be found by anything that imports it.
+        sentence. And it finds a module by the name the file declares, whatever the file is
+        called: most loaders look by file name, and a file named after a product is invisible
+        to every module that imports it.
       </p>
       <div class="note">
         <p style="margin:0">
@@ -627,6 +750,10 @@ try {
           stays the headline rather than the unresolved references it causes.
         </p>
       </div>
+      <p>
+        An import no file of your library satisfies can be looked for in
+        <a href="#mib-sources">the sources</a>, and fetched with its own imports.
+      </p>
       <p>
         Working through a MIB that will not load, right now?
         <a href="mib-not-loading.html">Why a MIB will not load</a> goes through the four causes
@@ -652,8 +779,9 @@ try {
     <section id="mib-editor">
       <h2>The MIB editor</h2>
       <p>
-        <kbd>Ctrl 7</kbd>. Edits the MIBs in your configuration directory, or opens one from
-        anywhere and saves it in.
+        The Editor view of the MIB tab (<kbd>Ctrl 7</kbd>). Edits the MIBs in your configuration
+        directory, or opens one from anywhere and saves it in; the Library's <em>Open in the
+        editor</em> opens a module's file there.
       </p>
 
       <h3>Three kinds of checking</h3>
@@ -1861,7 +1989,7 @@ try {
             <tr><td><kbd>Ctrl 4</kbd></td><td>Monitor</td></tr>
             <tr><td><kbd>Ctrl 5</kbd></td><td>Discovery</td></tr>
             <tr><td><kbd>Ctrl 6</kbd></td><td>Events</td></tr>
-            <tr><td><kbd>Ctrl 7</kbd></td><td>MIB editor</td></tr>
+            <tr><td><kbd>Ctrl 7</kbd></td><td>MIB: the Library and the editor</td></tr>
             <tr><td><kbd>Ctrl 8</kbd></td><td>Dashboard</td></tr>
             <tr><td><kbd>Ctrl ,</kbd></td><td>Settings</td></tr>
             <tr><td><kbd>Ctrl B</kbd></td><td>Show or hide the MIB panel</td></tr>

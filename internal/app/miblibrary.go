@@ -85,6 +85,28 @@ type MibLibraryPage struct {
 	IndexBuilt string `json:"indexBuilt,omitempty"`
 	// Asked is how many of the index's sources the search asked.
 	Asked int `json:"asked"`
+	// Symbols says whether the query was looked for among the modules'
+	// definitions: "" when it was not (shorter than symbolQueryMin, or an
+	// OID), "searched", or "reading" while the sources' symbols are being
+	// read, the loaded MIBs' searched already — the page is asked again on
+	// symbolsChanged.
+	Symbols string `json:"symbols,omitempty"`
+	// SymbolsLacking are the sources asked that have no symbols here, when
+	// the sources' were searched: what the Library offers to download when
+	// nothing was found.
+	SymbolsLacking []string `json:"symbolsLacking,omitempty"`
+}
+
+// MibSymbolMatch is the definition a module was found by, when the query
+// named none of the modules.
+type MibSymbolMatch struct {
+	Name string `json:"name"`
+	// OID is where it is; "" for a type, which has none.
+	OID string `json:"oid,omitempty"`
+	// Loaded says it is the loaded MIBs' definition, not a source's symbol.
+	Loaded bool `json:"loaded,omitempty"`
+	// More is how many others of the module match.
+	More int `json:"more,omitempty"`
 }
 
 // MibLibraryRow is one module.
@@ -110,6 +132,9 @@ type MibLibraryRow struct {
 	// Copies are the copies the sources asked hold, the preferred first:
 	// none for a module the engine carries, which is never fetched.
 	Copies []MibIndexCopy `json:"copies"`
+	// Symbol is the definition the module was found by, when it was found by
+	// one rather than by its name.
+	Symbol *MibSymbolMatch `json:"symbol,omitempty"`
 }
 
 // MibIndexCopy is one source's copy of a module.
@@ -267,11 +292,30 @@ func (a *App) MibLibrarySearch(q MibLibraryQuery, prefs MibSourcePrefs) (MibLibr
 
 	text := strings.TrimSpace(q.Text)
 	var names []string
+	var bySymbol map[string]symbolCandidate
 	if libraryOIDQuery.MatchString(text) {
 		out.OID = strings.TrimPrefix(text, ".")
 		names = a.libraryOnPath(s, out.OID)
 	} else {
 		names = s.libraryNamed(text, q.Index)
+		if len(text) >= symbolQueryMin {
+			var found []symbolCandidate
+			found, out.Symbols, out.SymbolsLacking = a.librarySymbols(s, text, q.Index)
+			// After the modules the query names: a name the Library does
+			// not find among modules is looked for among their definitions.
+			bySymbol = map[string]symbolCandidate{}
+			named := make(map[string]bool, len(names))
+			for _, n := range names {
+				named[n] = true
+			}
+			for _, c := range found {
+				if !named[c.module] {
+					named[c.module] = true
+					bySymbol[c.module] = c
+					names = append(names, c.module)
+				}
+			}
+		}
 	}
 
 	vendor := strings.ToLower(strings.TrimSpace(q.Vendor))
@@ -307,7 +351,132 @@ func (a *App) MibLibrarySearch(q MibLibraryQuery, prefs MibSourcePrefs) (MibLibr
 	limit = min(limit, libraryPageMax)
 	from := min(max(q.Offset, 0), len(found))
 	out.Rows = append(out.Rows, found[from:min(from+limit, len(found))]...)
+	// The OIDs of the rows shown alone: a source's is read from its module's
+	// first symbol.
+	for i := range out.Rows {
+		if c, ok := bySymbol[out.Rows[i].Module]; ok {
+			m := c.describe()
+			out.Rows[i].Symbol = &m
+		}
+	}
 	return out, nil
+}
+
+// symbolQueryMin is how long a query must be to be looked for among the
+// modules' definitions: a single letter matches 1.25 million of the sources'
+// three million symbols.
+const symbolQueryMin = 3
+
+// symbolCandidate is a module some of whose definitions match a query, with
+// the first of them.
+type symbolCandidate struct {
+	module string
+	match  int // mibindex.MatchExact, MatchPrefix or MatchPart
+	lower  string
+	name   string
+	count  int
+	// loaded, with its OID; or a source's symbol, read from search.
+	loaded bool
+	oid    string
+	search *mibindex.SymbolSearch
+	symbol uint32
+}
+
+func (c symbolCandidate) describe() MibSymbolMatch {
+	m := MibSymbolMatch{Name: c.name, Loaded: c.loaded, More: c.count - 1, OID: c.oid}
+	if c.search != nil {
+		if oid := c.search.OID(c.symbol); oid != nil {
+			m.OID = mibindex.FormatOID(oid)
+		}
+	}
+	return m
+}
+
+// librarySymbols lists the modules whose definitions match text, whatever
+// its case: the loaded MIBs', and with the sources, the symbols downloaded of
+// the sources asked. Each module once, by its best match — the name whole,
+// then its beginning, then a part, each by the name — the loaded definition
+// before a source's. It says how the sources' were searched (Symbols) and
+// which of the sources asked have none here.
+func (a *App) librarySymbols(s *librarySnapshot, text string, index bool) ([]symbolCandidate, string, []string) {
+	want := strings.ToLower(text)
+	var found []symbolCandidate
+	best := map[string]int{}
+	for _, sym := range mib.Symbols().Symbols {
+		if sym.Kind == "module" {
+			continue
+		}
+		lower := strings.ToLower(sym.Name)
+		match := mibindex.MatchPart
+		switch {
+		case lower == want:
+			match = mibindex.MatchExact
+		case strings.HasPrefix(lower, want):
+			match = mibindex.MatchPrefix
+		case !strings.Contains(lower, want):
+			continue
+		}
+		c := symbolCandidate{module: sym.Module, match: match, lower: lower, name: sym.Name, count: 1, loaded: true, oid: sym.Oid}
+		if sym.Kind == "type" {
+			c.oid = ""
+		}
+		if i, ok := best[sym.Module]; ok {
+			c.count += found[i].count
+			if compareCandidates(c, found[i]) < 0 {
+				found[i] = c
+			} else {
+				found[i].count = c.count
+			}
+			continue
+		}
+		best[sym.Module] = len(found)
+		found = append(found, c)
+	}
+
+	state := "searched"
+	var lacking []string
+	if index && s.lookup != nil {
+		onDisk := a.symbolsOnDisk()
+		var search *mibindex.SymbolSearch
+		if len(onDisk) > 0 {
+			if search = a.symbolSearch(true); search == nil {
+				state = "reading"
+			}
+		}
+		held := onDisk
+		if search != nil {
+			held = search.Sources()
+			asked := make(map[string]bool, len(s.asked))
+			for _, id := range s.asked {
+				asked[id] = true
+			}
+			for _, h := range search.Find(text, func(id string) bool { return asked[id] }) {
+				found = append(found, symbolCandidate{module: h.Module, match: h.Match, lower: strings.ToLower(h.Name),
+					name: h.Name, count: h.Count, search: search, symbol: h.Symbol})
+			}
+		}
+		if state != "reading" {
+			for _, id := range s.asked {
+				if !slices.Contains(held, id) {
+					lacking = append(lacking, id)
+				}
+			}
+		}
+	}
+
+	slices.SortStableFunc(found, compareCandidates)
+	return found, state, lacking
+}
+
+func compareCandidates(a, b symbolCandidate) int {
+	byLoaded := func(c symbolCandidate) int {
+		if c.loaded {
+			return 0
+		}
+		return 1
+	}
+	return cmp.Or(cmp.Compare(a.match, b.match), strings.Compare(a.lower, b.lower), strings.Compare(a.name, b.name),
+		cmp.Compare(byLoaded(a), byLoaded(b)))
 }
 
 // libraryNamed lists the modules whose name contains text, whatever its case:

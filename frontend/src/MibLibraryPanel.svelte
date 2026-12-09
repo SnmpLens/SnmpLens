@@ -16,14 +16,16 @@
   import { showMibView, libraryRequest, claimLibraryRequest, librarySearchesSources } from './stores/mibView';
   import { dependencyRoll } from './utils/mibDependencies';
   import { orderedSources } from './utils/mibSources';
+  import { EventsOn } from '../wailsjs/runtime/runtime';
   import { buildImportReport, reportNeedsAttention, IMPORTED, REPLACED } from './utils/importReport';
   import {
     STATES, STATE_ICONS, PAGE, libraryQuery, totalOf, mergePage, folderKeyOf, actionsFor,
-    importedAmong, toggled, selectedRows, shownFile, fetchSummary,
+    importedAmong, toggled, selectedRows, shownFile, fetchSummary, lackingOffers,
   } from './utils/mibLibrary';
   import {
     MibLibrarySearch, GetPersistentMibDirectory, ListMibFiles, ListMibOrigins,
     MibEditorExportWithDependencies, MibIndexFetch, MibIndexSources, MibFileStatuses,
+    MibSymbolsOffers, MibSymbolsFetch,
   } from '../wailsjs/go/app/App';
 
   // The MIB Library (design/mib-library.md): the modules of the library, each
@@ -45,6 +47,18 @@
   let indexBuilt = '';
   let searching = false;
   let failure = '';
+  /**
+   * Whether the query was looked for among the modules' definitions too
+   * ('searched', or 'reading' while the sources' are read: the page is asked
+   * again on mib:symbols), and the sources asked whose definitions are not
+   * downloaded.
+   */
+  let symbols = '';
+  let lacking = [];
+  /** The size of each source's download, asked once when it is offered. */
+  let offers = null;
+  /** The source whose definitions are being downloaded. */
+  let downloading = '';
 
   /** The index's sources, as Settings → MIB lists them. */
   let sources = [];
@@ -81,6 +95,8 @@
       oid = page?.oid || '';
       asked = page?.asked || 0;
       indexBuilt = page?.indexBuilt || '';
+      symbols = page?.symbols || '';
+      lacking = page?.symbolsLacking || [];
       failure = '';
     } catch (e) {
       if (mine !== token) return;
@@ -139,6 +155,46 @@
     }
   }
 
+  // The sources' definitions are read in the background on the first search
+  // that needs them; the search that answered meanwhile is asked again.
+  let stopListening = null;
+  onMount(() => {
+    stopListening = EventsOn('mib:symbols', () => {
+      if (symbols === 'reading') search(0, Math.min(500, Math.max(PAGE, rows.length)));
+    });
+  });
+
+  $: offered = !rows.length && !searching && !failure && symbols === 'searched' ? lacking : [];
+  $: if (offered.length && offers === null) loadOffers();
+  $: lackingShown = lackingOffers(offered, sources, offers);
+
+  async function loadOffers() {
+    offers = {};
+    try {
+      offers = (await MibSymbolsOffers()) || {};
+    } catch (e) {
+      /* the downloads are offered without their size */
+    }
+  }
+
+  async function downloadSymbols(source) {
+    if (downloading) return;
+    downloading = source.id;
+    try {
+      const state = await MibSymbolsFetch(source.id);
+      if (state?.state === 'kept') {
+        notificationStore.add(t('mibLibrary.symbols.taken', { name: source.name, count: state.symbols || 0 }), 'success');
+      } else {
+        notificationStore.add(t('mibLibrary.symbols.unpublished', { name: source.name }), 'warning');
+      }
+    } catch (e) {
+      notificationStore.add(t('mibLibrary.symbols.failed', { name: source.name, error: String(e?.message || e) }), 'error');
+    } finally {
+      downloading = '';
+    }
+    search(0);
+  }
+
   onMount(async () => {
     try {
       mibFolder = (await GetPersistentMibDirectory()) || '';
@@ -152,7 +208,10 @@
     }
   });
 
-  onDestroy(() => clearTimeout(timer));
+  onDestroy(() => {
+    clearTimeout(timer);
+    if (typeof stopListening === 'function') stopListening();
+  });
 
   $: roll = dependencyRoll($mibDiagnostics);
   $: chosen = selectedRows(rows, selected);
@@ -351,6 +410,9 @@
   {#if fetching}
     <p class="hint">{$_('mibLibrary.fetch.running', { values: { module: fetching } })}</p>
   {/if}
+  {#if symbols === 'reading'}
+    <p class="hint"><Icon name="loader-circle" size={12} class="icon-spin" /> {$_('mibLibrary.symbols.reading')}</p>
+  {/if}
 
   <div class="body">
     <div class="list-pane">
@@ -394,6 +456,20 @@
         <p class="failure">{$_('mibLibrary.searchFailed', { values: { error: failure } })}</p>
       {:else if !rows.length && !searching}
         <p class="empty-state">{text || vendor || state ? $_('mibLibrary.empty') : $_('mibLibrary.emptyLibrary')}</p>
+        {#if lackingShown.length}
+          <div class="lacking">
+            <p class="hint">{$_('mibLibrary.symbols.lacking')}</p>
+            <div class="lacking-actions">
+              {#each lackingShown as s (s.id)}
+                <button class="btn btn-small secondary" disabled={!!downloading} on:click={() => downloadSymbols(s)}>
+                  <Icon name={downloading === s.id ? 'loader-circle' : 'download'} size={13} class={downloading === s.id ? 'icon-spin' : ''} />
+                  {s.mb ? $_('mibLibrary.symbols.downloadSized', { values: { name: s.name, mb: s.mb } })
+                    : $_('mibLibrary.symbols.download', { values: { name: s.name } })}
+                </button>
+              {/each}
+            </div>
+          </div>
+        {/if}
       {/if}
 
       <ul class="rows">
@@ -407,7 +483,16 @@
                 <Icon name={STATE_ICONS[row.state]} size={14} />
               </span>
               <span class="module" title={row.module}>{row.module}</span>
-              {#if shownFile(row)}
+              {#if row.symbol}
+                <span class="symbol" title={row.symbol.oid ? `${row.symbol.name} ${row.symbol.oid}` : row.symbol.name}>
+                  <Icon name="tag" size={12} />
+                  <span class="symbol-name">{row.symbol.name}</span>
+                  {#if row.symbol.oid}<span class="symbol-oid">{row.symbol.oid}</span>{/if}
+                  {#if row.symbol.more > 0}
+                    <span class="symbol-more">{$_('mibLibrary.symbols.more', { values: { count: row.symbol.more } })}</span>
+                  {/if}
+                </span>
+              {:else if shownFile(row)}
                 <span class="file">{shownFile(row)}</span>
               {/if}
               <span class="meta">
@@ -703,6 +788,49 @@
     white-space: nowrap;
     color: var(--text-muted);
     font-size: 0.85em;
+  }
+
+  .symbol {
+    flex-shrink: 2;
+    min-width: 0;
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    overflow: hidden;
+    white-space: nowrap;
+    color: var(--text-muted);
+    font-size: 0.85em;
+  }
+
+  .symbol-name {
+    color: var(--text-color);
+    font-family: 'Courier New', monospace;
+  }
+
+  .symbol-oid {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    font-family: 'Courier New', monospace;
+  }
+
+  .symbol-more {
+    flex-shrink: 0;
+  }
+
+  .lacking {
+    padding: 0 10px;
+  }
+
+  .lacking-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+
+  .lacking-actions .btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
   }
 
   .meta {

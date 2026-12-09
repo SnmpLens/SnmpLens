@@ -64,9 +64,13 @@ export function symbolsView(state) {
   const kind = ['kept', 'setAside', 'unpublished'].includes(state?.state) ? state.state : 'absent';
   return {
     kind,
-    // In megabytes, one decimal: what a person compares with a download.
-    mb: Math.round((Number(state?.size) || 0) / 104857.6) / 10,
+    mb: megabytes(state?.size),
     canDownload: kind !== 'kept' || !!state?.older,
     canRemove: kind === 'kept' || kind === 'setAside',
   };
+}
+
+/** Bytes in megabytes (2^20), one decimal: what a person compares with a download. */
+export function megabytes(bytes) {
+  return Math.round((Number(bytes) || 0) / 104857.6) / 10;
 }

@@ -744,7 +744,8 @@
           "remove": "Remove",
           "working": "Working…",
           "taken": "{count, plural, one {# name} other {# names}} in {modules, plural, one {# module} other {# modules}}.",
-          "failed": "The object names could not be downloaded: {error}"
+          "failed": "The object names could not be downloaded: {error}",
+          "size": "{mb, number} MB"
         }
       }
     },
@@ -1565,6 +1566,16 @@
       "title": "Fetched from the sources",
       "failed": "{module} could not be fetched.",
       "missing": "{count, plural, one {An import no source asked holds:} other {# imports no source asked holds:}}"
+    },
+    "symbols": {
+      "reading": "Reading the sources' object names…",
+      "more": "+{count} more",
+      "lacking": "Once a source's object names are downloaded, the Library finds a module by an object it defines:",
+      "download": "{name}'s object names",
+      "downloadSized": "{name}'s object names ({mb, number} MB)",
+      "taken": "{name}: {count, plural, one {# object name} other {# object names}} downloaded.",
+      "unpublished": "The release of this index has no object names for {name}: check for a newer index in Settings → MIB.",
+      "failed": "{name}'s object names could not be downloaded: {error}"
     }
   },
   "preset": {

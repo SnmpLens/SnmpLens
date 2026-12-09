@@ -744,7 +744,8 @@
           "remove": "Entfernen",
           "working": "Läuft…",
           "taken": "{count, plural, one {# Name} other {# Namen}} in {modules, plural, one {# Modul} other {# Modulen}}.",
-          "failed": "Die Objektnamen konnten nicht heruntergeladen werden: {error}"
+          "failed": "Die Objektnamen konnten nicht heruntergeladen werden: {error}",
+          "size": "{mb, number} MB"
         }
       }
     },
@@ -1565,6 +1566,16 @@
       "title": "Aus den Quellen abgerufen",
       "failed": "{module} konnte nicht abgerufen werden.",
       "missing": "{count, plural, one {Ein Import, den keine gefragte Quelle enthält:} other {# Importe, die keine gefragte Quelle enthält:}}"
+    },
+    "symbols": {
+      "reading": "Objektnamen der Quellen werden gelesen…",
+      "more": "+{count} weitere",
+      "lacking": "Sind die Objektnamen einer Quelle heruntergeladen, findet die Bibliothek ein Modul anhand eines Objekts, das es definiert:",
+      "download": "Objektnamen von {name}",
+      "downloadSized": "Objektnamen von {name} ({mb, number} MB)",
+      "taken": "{name}: {count, plural, one {# Objektname} other {# Objektnamen}} heruntergeladen.",
+      "unpublished": "Das Release dieses Index enthält keine Objektnamen für {name}: unter Einstellungen → MIB nach einem neueren Index suchen.",
+      "failed": "Die Objektnamen von {name} konnten nicht heruntergeladen werden: {error}"
     }
   },
   "preset": {

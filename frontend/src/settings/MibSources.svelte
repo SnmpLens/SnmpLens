@@ -2,9 +2,9 @@
   import { onMount } from 'svelte';
   import { _ } from 'svelte-i18n';
   import Icon from '../Icon.svelte';
-  import { MibIndexSources, MibIndexUpdate, MibSymbolsSources, MibSymbolsFetch, MibSymbolsRemove } from '../../wailsjs/go/app/App';
+  import { MibIndexSources, MibIndexUpdate, MibSymbolsSources, MibSymbolsFetch, MibSymbolsRemove, MibSymbolsOffers } from '../../wailsjs/go/app/App';
   import { mibSources } from '../stores/mibSources';
-  import { orderedSources, askedCount, symbolsView } from '../utils/mibSources';
+  import { orderedSources, askedCount, symbolsView, megabytes } from '../utils/mibSources';
 
   /**
    * Settings → MIB → Sources (design/mib-workshop.md, step 5): the sources the
@@ -29,6 +29,18 @@
   /** The source whose names are being downloaded or removed, and what the last attempt said, by source. */
   let symbolsBusy = '';
   let symbolsNote = {};
+  /** The size of each source's download, asked once a download is offered. */
+  let offers = null;
+  $: if (offers === null && Object.values(symbols).some((s) => symbolsView(s).canDownload)) loadOffers();
+
+  async function loadOffers() {
+    offers = {};
+    try {
+      offers = (await MibSymbolsOffers()) || {};
+    } catch (e) {
+      /* offered without their size */
+    }
+  }
 
   $: rows = orderedSources(info?.sources, $mibSources);
   $: asked = askedCount(info?.sources, $mibSources);
@@ -174,6 +186,7 @@
                       <Icon name="download" size={13} />
                       {view.kind === 'absent' || view.kind === 'unpublished'
                         ? $_('settings.mibs.sources.symbols.download') : $_('settings.mibs.sources.symbols.downloadAgain')}
+                      {#if megabytes(offers?.[s.id])}({$_('settings.mibs.sources.symbols.size', { values: { mb: megabytes(offers?.[s.id]) } })}){/if}
                     </button>
                   {/if}
                   {#if view.canRemove}

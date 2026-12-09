@@ -6,6 +6,8 @@
 // the dependency graph; nothing here judges a module, so the Library cannot
 // disagree with the editor's file list or the import report.
 
+import { megabytes } from './mibSources.js';
+
 export const LOADED = 'loaded';
 export const ERROR = 'error';
 export const FAILED = 'failed';
@@ -213,4 +215,19 @@ export function isLong(text, lines = 6, chars = 480) {
 /** The entry of the dependency roll (utils/mibDependencies.js) for a module. */
 export function missingEntry(roll, module) {
   return (roll?.missing || []).find((m) => m.module === module) || null;
+}
+
+/**
+ * The sources a search lacked the object names of (MibLibraryPage's
+ * symbolsLacking, in the order asked), each with its name from the index's
+ * sources and the size of its download in megabytes when the release says it
+ * (MibSymbolsOffers): 0 when it does not.
+ */
+export function lackingOffers(lacking, sources, offers) {
+  const names = new Map((Array.isArray(sources) ? sources : []).map((s) => [s.id, s.name]));
+  return (Array.isArray(lacking) ? lacking : []).map((id) => ({
+    id,
+    name: names.get(id) || id,
+    mb: megabytes(offers?.[id]),
+  }));
 }

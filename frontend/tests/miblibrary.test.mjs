@@ -6,7 +6,9 @@ import {
   STATES, STATE_ICONS, LOADED, ERROR, FAILED, OFF, BUILT_IN, INDEX, MISSING,
   libraryQuery, totalOf, mergePage, normaliseFolder, folderKeyOf, switchedOn,
   inTree, actionsFor, fetchable, fetchSummary, importedAmong, toggled, stateOfVerdict, shownFile, isLong, selectedRows, smiDate, missingEntry,
+  lackingOffers,
 } from '../src/utils/mibLibrary.js';
+import { searchLibrary } from '../screenshots/library.js';
 
 let failures = 0;
 const check = (name, ok, extra = '') => {
@@ -138,6 +140,47 @@ check('many characters are', isLong('x'.repeat(500)));
 const roll = { missing: [{ module: 'VENDOR-SMI', neededBy: [{ file: 'a', symbols: ['x'] }] }] };
 check('the roll names a missing module', missingEntry(roll, 'VENDOR-SMI')?.neededBy.length === 1);
 check('and nothing else', missingEntry(roll, 'IF-MIB') === null && missingEntry(null, 'X') === null);
+
+// A module found by what it defines (librarySymbols in miblibrary.go): the
+// fields the panel reads are the ones Go sends, and it is told by the event Go
+// emits when the sources' definitions have been read.
+const symbolsGo = readFileSync(new URL('../../internal/app/mibsymbols.go', import.meta.url), 'utf8');
+const panel = readFileSync(new URL('../src/MibLibraryPanel.svelte', import.meta.url), 'utf8');
+const libraryTags = new Set([...goSource.matchAll(/json:"([A-Za-z]+)/g)].map((m) => m[1]));
+for (const field of ['symbol', 'symbols', 'symbolsLacking', 'name', 'oid', 'more']) {
+  check(`Go sends ${field}`, libraryTags.has(field));
+  check(`the Library reads ${field}`, new RegExp(`\\.${field}\\b`).test(panel));
+}
+const event = symbolsGo.match(/symbolsChanged = "([^"]+)"/)?.[1];
+check('the Library listens to the event Go emits once the definitions are read', !!event && panel.includes(`EventsOn('${event}'`), event);
+check('Go says the definitions are being read as the Library expects',
+  /state = "reading"/.test(goSource) && panel.includes("symbols === 'reading'") && panel.includes("symbols === 'searched'"));
+const minimum = Number(goSource.match(/symbolQueryMin = (\d+)/)?.[1]);
+check('a definition is searched from three characters on, in Go', minimum === 3);
+
+// The downloads a search found nothing without.
+const offered = lackingOffers(['librenms', 'gone'], [{ id: 'cisco', name: 'Cisco' }, { id: 'librenms', name: 'LibreNMS' }],
+  { librenms: 5801665 });
+check('each source lacking is offered by its name, with its size',
+  same(offered, [{ id: 'librenms', name: 'LibreNMS', mb: 5.5 }, { id: 'gone', name: 'gone', mb: 0 }]));
+check('nothing lacking, nothing offered', same(lackingOffers(undefined, null, null), []));
+
+// The demo searches definitions as Go does.
+const demo = (query) => searchLibrary({ limit: 50, ...query });
+const cpu = demo({ text: '5minrev' });
+check('the demo finds a loaded module by a part of what it defines',
+  cpu.rows.length === 1 && cpu.rows[0].module === 'CISCO-PROCESS-MIB' && cpu.rows[0].symbol?.name === 'cpmCPUTotal5minRev'
+    && cpu.rows[0].symbol.loaded && cpu.symbols === 'searched' && !cpu.symbolsLacking);
+check('a module the query names is listed by its name',
+  !demo({ text: 'if-mib' }).rows.find((r) => r.module === 'IF-MIB')?.symbol);
+const sensor = demo({ text: 'entsensorvalue', index: true });
+check('with the sources, by a downloaded definition, the others offered',
+  sensor.rows[0]?.module === 'CISCO-ENTITY-SENSOR-MIB' && sensor.rows[0].symbol.name === 'entSensorValue'
+    && !sensor.rows[0].symbol.loaded && sensor.symbolsLacking?.length === 3);
+check('without the sources, not', demo({ text: 'entsensorvalue' }).total === 0);
+check('two characters are not looked for among definitions', demo({ text: 'if' }).symbols === '');
+const dynamic = readFileSync(new URL('../screenshots/bridge/dynamic.js', import.meta.url), 'utf8');
+check('the demo says what each download costs', /^dynamic\.MibSymbolsOffers = /m.test(dynamic));
 
 if (failures) {
   console.error(`\n${failures} failure(s)`);

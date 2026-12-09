@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -180,5 +181,100 @@ func TestSymbolsFollowTheIndexAnswering(t *testing.T) {
 	}
 	if _, err := os.Stat(b.mibSymbolsDir()); err == nil {
 		t.Error("something was written")
+	}
+}
+
+// waitForSymbols waits for the symbols kept to have been read into a search,
+// as the renderer waits for symbolsChanged.
+func waitForSymbols(t *testing.T, a *App) {
+	t.Helper()
+	deadline := time.Now().Add(10 * time.Second)
+	for a.symbolSearch(false) == nil {
+		if time.Now().After(deadline) {
+			t.Fatal("the symbols were never read")
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+}
+
+func bySymbol(t *testing.T, a *App, text string, index bool, prefs MibSourcePrefs) MibLibraryPage {
+	t.Helper()
+	page, err := a.MibLibrarySearch(MibLibraryQuery{Text: text, Index: index}, prefs)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return page
+}
+
+func TestTheLibraryFindsAModuleByWhatItDefines(t *testing.T) {
+	k := newIndexKey(t)
+	a := sourcesApp(t, k, t.TempDir())
+	a.LoadMibsWithDiagnostics(nil) // nothing but what the engine carries
+	data, sig := k.signedSymbols(t, "librenms", builtEmbedded)
+	a.workshop.releaseByTag = publishByTag(t, map[string]map[string][]byte{
+		mibindex.ReleaseTag(builtEmbedded): {mibindex.SymbolsAsset("librenms"): data, mibindex.SymbolsAsset("librenms") + ".sig": sig},
+	})
+
+	// The loaded MIBs' definitions, with nothing downloaded: a part of
+	// enterprises finds the modules defining it, by that definition.
+	page := bySymbol(t, a, "ENTERPRI", false, MibSourcePrefs{})
+	smi := rowsByModule(page.Rows)["SNMPv2-SMI"]
+	if page.Symbols != "searched" || smi.Symbol == nil || smi.Symbol.Name != "enterprises" || smi.Symbol.OID != "1.3.6.1.4.1" ||
+		!smi.Symbol.Loaded || page.SymbolsLacking != nil {
+		t.Errorf("enterprises: %+v, %+v", page, smi.Symbol)
+	}
+	// Too short to be looked for among definitions.
+	if page := bySymbol(t, a, "en", false, MibSourcePrefs{}); page.Symbols != "" {
+		t.Errorf("two letters: %+v", page)
+	}
+
+	// The sources' symbols, none downloaded: nothing found, and said why.
+	page = bySymbol(t, a, "examplething", true, MibSourcePrefs{})
+	if page.Total != 0 || page.Symbols != "searched" || !slices.Equal(page.SymbolsLacking, []string{"librenms"}) {
+		t.Errorf("nothing downloaded: %+v", page)
+	}
+	offers, err := a.MibSymbolsOffers()
+	if err != nil || len(offers) != 1 || offers["librenms"] != int64(len(data)) {
+		t.Errorf("offers %v, %v", offers, err)
+	}
+
+	if _, err := a.MibSymbolsFetch("librenms"); err != nil {
+		t.Fatal(err)
+	}
+	// Read in the background: the first search says so, and is asked again.
+	if page := bySymbol(t, a, "examplething", true, MibSourcePrefs{}); page.Symbols != "reading" || page.SymbolsLacking != nil {
+		t.Errorf("while reading: %+v", page)
+	}
+	waitForSymbols(t, a)
+	page = bySymbol(t, a, "examplething", true, MibSourcePrefs{})
+	row := rowsByModule(page.Rows)["EXAMPLE-SMI"]
+	if page.Total != 1 || page.Symbols != "searched" || page.SymbolsLacking != nil || row.State != libraryIndex ||
+		row.Symbol == nil || row.Symbol.Name != "exampleThing" || row.Symbol.OID != "1.3.6.1.4.1.99991.5" || row.Symbol.Loaded {
+		t.Errorf("downloaded: %+v, %+v", page, row.Symbol)
+	}
+	// Each of its definitions matching is counted once, the best said.
+	if row := rowsByModule(bySymbol(t, a, "ampleroo", true, MibSourcePrefs{}).Rows)["EXAMPLE-SMI"]; row.Symbol == nil ||
+		row.Symbol.Name != "exampleRoot" || row.Symbol.More != 0 {
+		t.Errorf("a part: %+v", row.Symbol)
+	}
+	// A module the query names is listed by its name, not a definition.
+	if row := rowsByModule(bySymbol(t, a, "example", true, MibSourcePrefs{}).Rows)["EXAMPLE-SMI"]; row.Module == "" || row.Symbol != nil {
+		t.Errorf("named: %+v", row)
+	}
+	// A source switched off is not searched, and lacks nothing.
+	if page := bySymbol(t, a, "examplething", true, MibSourcePrefs{Off: []string{"librenms"}}); page.Total != 0 || page.SymbolsLacking != nil {
+		t.Errorf("switched off: %+v", page)
+	}
+	// Without the sources, only what is loaded.
+	if page := bySymbol(t, a, "examplething", false, MibSourcePrefs{}); page.Total != 0 {
+		t.Errorf("without the sources: %+v", page)
+	}
+
+	// Removed, they are read no more.
+	if _, err := a.MibSymbolsRemove("librenms"); err != nil {
+		t.Fatal(err)
+	}
+	if page := bySymbol(t, a, "examplething", true, MibSourcePrefs{}); page.Total != 0 || !slices.Equal(page.SymbolsLacking, []string{"librenms"}) {
+		t.Errorf("removed: %+v", page)
 	}
 }

@@ -212,8 +212,18 @@ On 2026-12-09, `tools/mibindex build -symbols` over the four sources, on the sam
   `mib-index/symbols/`, the signature written last; symbols from an index older than the one answering stay usable
   and are said older; a release from before the symbols (the one v1.10.0 embeds) is said to have none rather than
   failing. Over the real release: the four sources downloaded and read in 1.6 to 3.6 s each.
-- [ ] **5d. Searching by name in the Library**, the loaded modules' definitions and the downloaded sources'; the
-  demo. A build to try.
+- [x] **5d. Searching by name in the Library**, the loaded modules' definitions and the downloaded sources'; the
+  demo. A build to try. From three characters, after the modules the query names: each module once, by its best
+  definition (the name whole, then its beginning, then a part; the loaded definition before a source's), the row
+  saying which and its OID, with how many others match. `pkg/mibindex`'s `SymbolSearch` is the structure measured
+  above, fed by `ReadSymbols` so that every file is read as strictly as it is on arrival: over the four real sources,
+  6.6 s and about 300 MB at peak to read (3.9 s for the probe, which did not validate), 79 MB held, a query in 4 to
+  38 ms (89 ms for `ent`, 19 370 modules). Read in the background on the first search with the sources, the page
+  saying so and asked again on `mib:symbols`; dropped when a download or a removal changes what is kept. When
+  nothing is found and sources asked lack their symbols, the Library offers each download with its size, read from
+  the release's description (`MibSymbolsOffers`), which the settings show too. Over the real release, Cisco's
+  downloaded in a second and read in half of one; `cpmCPUTotal5minRev` finds CISCO-PROCESS-MIB at
+  `1.3.6.1.4.1.9.9.109.1.1.1.1.8`.
 - [ ] **5e. The site and CLAUDE.md.**
 
 Later, and each one plugs into the Library's search box rather than adding a screen:

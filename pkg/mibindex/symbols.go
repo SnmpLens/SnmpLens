@@ -448,15 +448,15 @@ func parseSymbol(text string, prev []uint32) (Symbol, error) {
 			return Symbol{}, fmt.Errorf("%s: arcs %q", sym.Name, f[3])
 		}
 	}
-	// What Encode writes is the longest prefix shared, so that one OID has
-	// one spelling: a line sharing fewer arcs than it could is refused.
-	if shared < len(prev) && len(rest) > 0 && rest[0] == prev[shared] {
-		return Symbol{}, fmt.Errorf("%s: shares more than %d arcs", sym.Name, shared)
-	}
 	if shared+len(rest) == 0 || shared+len(rest) > maxOIDArcs {
 		return Symbol{}, fmt.Errorf("%s: an OID of %d arcs", sym.Name, shared+len(rest))
 	}
 	sym.OID = make([]uint32, 0, shared+len(rest))
 	sym.OID = append(append(sym.OID, prev[:shared]...), rest...)
+	// What Encode writes is the longest prefix shared, so that one OID has
+	// one spelling: a line sharing fewer arcs than it could is refused.
+	if sharedArcs(prev, sym.OID) != shared {
+		return Symbol{}, fmt.Errorf("%s: shares more than %d arcs", sym.Name, shared)
+	}
 	return sym, nil
 }

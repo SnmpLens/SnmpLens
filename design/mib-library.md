@@ -94,7 +94,9 @@ and diagnostics MOVE out of Settings → MIB, and no release comes before the fu
 - [x] **5. The full index** (#243 to #247), to search by object name (`cpmCPUTotal5minRev`) from the Library's search box. Every
   symbol of every module, built and signed in SnmpLens/mib-index beside the light index, downloaded per source when
   asked. Measured and decided below (**The full index**), in five steps of its own.
-- [ ] **6. A dry run of the release, then the release** (v1.11.0), as the Workshop's steps 8 and 9.
+- [x] **6. A dry run of the release, then the release** (v1.11.0), as the Workshop's steps 8 and 9. The dry run
+  built and checked every package on the three platforms; v1.11.0 was published on 2026-12-09 with the ten packages
+  and the manifest signed, embedding the index of 2026-12-09.
 
 ## The full index
 

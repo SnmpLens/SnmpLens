@@ -20,7 +20,9 @@
  */
 
 import { ACME_CRAC_ICON } from './simulatorIcon.js';
-import { LIBRARY_PAGE, LIBRARY_MODULE, LIBRARY_GRAPH, SOURCES_PAGE, SOURCES_MODULE_INFO } from './library.js';
+import {
+  LIBRARY_PAGE, LIBRARY_MODULE, LIBRARY_GRAPH, SOURCES_PAGE, SOURCES_MODULE_INFO, SYMBOLS_PAGE, SYMBOLS_MODULE_INFO,
+} from './library.js';
 
 /** The eight tabs, as App.svelte names them. */
 export const TABS = {
@@ -273,6 +275,17 @@ const CATALOGUE = [
     // and two of them picked to be fetched together.
     act: ['type:.search input|CISCO-ENTITY', 'CISCO-ENTITY-SENSOR-MIB', 'sel:.row input|0', 'sel:.row input|3'],
     describe: 'The Library searching the sources too: modules only a source holds, one described, two picked to be fetched.',
+  },
+  {
+    base: 'mib-library-symbols',
+    tab: TABS.mib,
+    seeds: { snmplens_mib_view: 'library', snmplens_library_sources: 'true' },
+    height: 1000,
+    bindings: { MibLibrarySearch: SYMBOLS_PAGE, MibModuleInfo: SYMBOLS_MODULE_INFO, MibDependencyGraph: LIBRARY_GRAPH },
+    // A word no module defines alone: the modules found by an object they
+    // define, each with the object and its OID, one of them described.
+    act: ['type:.search input|temperature', 'AIRESPACE-WIRELESS-MIB'],
+    describe: 'The Library finding modules by an object they define: each row names the object and its OID.',
   },
   {
     base: 'target-manager',

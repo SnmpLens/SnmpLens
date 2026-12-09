@@ -482,17 +482,20 @@
               <span class="state-icon state-{row.state}" title={$_('mibLibrary.state.' + row.state)}>
                 <Icon name={STATE_ICONS[row.state]} size={14} />
               </span>
-              <span class="module" title={row.module}>{row.module}</span>
-              {#if row.symbol}
-                <span class="symbol" title={row.symbol.oid ? `${row.symbol.name} ${row.symbol.oid}` : row.symbol.name}>
-                  <Icon name="tag" size={12} />
-                  <span class="symbol-name">{row.symbol.name}</span>
-                  {#if row.symbol.oid}<span class="symbol-oid">{row.symbol.oid}</span>{/if}
-                  {#if row.symbol.more > 0}
-                    <span class="symbol-more">{$_('mibLibrary.symbols.more', { values: { count: row.symbol.more } })}</span>
-                  {/if}
-                </span>
-              {:else if shownFile(row)}
+              <span class="names" class:found={!!row.symbol}>
+                <span class="module" title={row.module}>{row.module}</span>
+                {#if row.symbol}
+                  <span class="symbol" title={row.symbol.oid ? `${row.symbol.name} ${row.symbol.oid}` : row.symbol.name}>
+                    <Icon name="tag" size={12} />
+                    <span class="symbol-name">{row.symbol.name}</span>
+                    {#if row.symbol.oid}<span class="symbol-oid">{row.symbol.oid}</span>{/if}
+                    {#if row.symbol.more > 0}
+                      <span class="symbol-more">{$_('mibLibrary.symbols.more', { values: { count: row.symbol.more } })}</span>
+                    {/if}
+                  </span>
+                {/if}
+              </span>
+              {#if !row.symbol && shownFile(row)}
                 <span class="file">{shownFile(row)}</span>
               {/if}
               <span class="meta">
@@ -790,24 +793,47 @@
     font-size: 0.85em;
   }
 
-  .symbol {
-    flex-shrink: 2;
+  .names {
     min-width: 0;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+  }
+
+  .names.found {
+    flex: 1;
+  }
+
+  .names .module {
+    max-width: 100%;
+  }
+
+  /* On a line of its own, under the module: what the row was found by. */
+  .symbol {
+    min-width: 0;
+    max-width: 100%;
     display: inline-flex;
     align-items: center;
-    gap: 4px;
+    gap: 6px;
     overflow: hidden;
     white-space: nowrap;
     color: var(--text-muted);
     font-size: 0.85em;
   }
 
+  /* The name whole up to most of the line, the OID in what is left; the
+     count stays. */
   .symbol-name {
+    flex-shrink: 0;
+    max-width: calc(100% - 8em);
+    overflow: hidden;
+    text-overflow: ellipsis;
     color: var(--text-color);
     font-family: 'Courier New', monospace;
   }
 
   .symbol-oid {
+    min-width: 0;
     overflow: hidden;
     text-overflow: ellipsis;
     font-family: 'Courier New', monospace;

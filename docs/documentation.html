@@ -615,6 +615,14 @@ try {
         the one the load gave, so the Library and every other screen listing files agree.
       </p>
       <p>
+        From three letters on, the search also finds a module by what it defines:
+        <code>cpmCPUTotal5minRev</code> finds <code>CISCO-PROCESS-MIB</code>, and
+        <code>temperature</code> every module with an object of that name in it. The row says
+        which definition it was found by, with its OID and how many others match: the name
+        whole first, then a name that starts with the word, then one that holds it. The modules
+        whose own name matches come before.
+      </p>
+      <p>
         A module's detail says what its file is and the verdict on it; what a loaded module says
         of itself — organisation, contact, last update, description, revisions, how many objects,
         tables and notifications it defines; for a missing module, which files want it and for
@@ -656,7 +664,7 @@ try {
       <p>
         An OID no loaded MIB describes comes back as a number. SnmpLens carries an index of four
         public collections of MIBs — Cisco's own repository, netdisco-mibs, the MIBs LibreNMS
-        ships and pysnmp's corpus, 23 210 modules in the index of 2026-12-08 — with, for each
+        ships and pysnmp's corpus, 23 210 modules in the index of 2026-12-09 — with, for each
         module, its file, its checksum, what it imports and the OIDs it defines. Not the files:
         none of those collections licenses them for redistribution, so SnmpLens ships none of
         them and fetches one when you ask.
@@ -697,6 +705,38 @@ try {
              loading="lazy" decoding="async" />
         <figcaption>Modules no file of yours declares, found in the sources: one described with
           what it imports, two picked to be fetched together.</figcaption>
+      </figure>
+
+      <h3>Finding a module by what it defines</h3>
+      <p>
+        The index knows the modules of the sources by their names and their OIDs. To find one by
+        an object it defines, SnmpLens needs the names of those objects too: from 1 to 8 MB per
+        source, 19 MB for the four, so rather than make every copy of the application that much
+        heavier, each source's are downloaded when you ask — in <em>Settings &gt; MIBs</em>, beside the source, or from the Library when a
+        search finds nothing and a source asked has not been downloaded. A file of names is
+        published with the index it belongs to, signed with the same key, checked when it
+        arrives and every time it is read, and kept beside the index; a newer index brings
+        newer names, and the settings say so.
+      </p>
+      <p>
+        Once downloaded, searching is as local as before: the names are read on this computer
+        the first time a search needs them — a few seconds for all four sources — and nothing
+        you type is sent anywhere. <em>With the sources</em> on, a word finds the modules the
+        sources hold beside your own.
+      </p>
+      <figure class="shot" style="margin-top:1.5rem">
+        <img class="shot-light" src="assets/img/mib-library-symbols-light-1200.webp"
+             srcset="assets/img/mib-library-symbols-light-1200.webp 1200w, assets/img/mib-library-symbols-light-2000.webp 2000w"
+             sizes="(max-width: 1180px) 100vw, 1140px"
+             alt="The SnmpLens MIB Library searching for temperature with the sources: three modules named after the word, then modules found by an object they define, each row naming the object and its OID, and AIRESPACE-WIRELESS-MIB described with its imports and the four sources that hold it." width="1600" height="1000"
+             loading="lazy" decoding="async" />
+        <img class="shot-dark" src="assets/img/mib-library-symbols-dark-1200.webp"
+             srcset="assets/img/mib-library-symbols-dark-1200.webp 1200w, assets/img/mib-library-symbols-dark-2000.webp 2000w"
+             sizes="(max-width: 1180px) 100vw, 1140px"
+             alt="The SnmpLens MIB Library searching for temperature with the sources: three modules named after the word, then modules found by an object they define, each row naming the object and its OID, and AIRESPACE-WIRELESS-MIB described with its imports and the four sources that hold it." width="1600" height="1000"
+             loading="lazy" decoding="async" />
+        <figcaption>A word, and the modules that define something by that name: the object each
+          was found by, its OID, and how many more it holds.</figcaption>
       </figure>
 
       <h3>Fetching</h3>

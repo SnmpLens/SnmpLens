@@ -465,6 +465,25 @@ update carrying a newer index supersedes it. The settings count the modules from
 streams (`mibindex.Count`: 43 ms, against 0.42 s and 23 MB for a decode), and where a file of the MIB folder came
 from is found by its checksum (`ListMibOrigins`, `mibindex.WithChecksums`), with no record kept of what was fetched.
 
+**The object names are a file per source, downloaded when asked** (`pkg/mibindex/symbols.go`, `release.go`;
+`internal/app/mibsymbols.go`). The index names modules and their subtrees; to find a module by an object it defines,
+every name it defines is needed, with its OID and its kind — 1.3 to 8.3 MB compressed per source, 19 MB for the four,
+which is why they are not embedded. `mib-symbols-<source>.gz` is built from the very load that builds the index
+(`tools/mibindex build -symbols`, from `IndexTree`'s `Symbols`), held to the previous build's as the index is, signed
+with the INDEX's key and published in the same release, which SnmpLens/mib-index tags by the index's build time
+(`ReleaseTag`: `index-20261209-011620`). A separate file and not a field of the index, because v1.10.0 refuses an
+index header it does not know: changing the light format would have cut every copy already installed off the next
+index. The format is the index's discipline again — gzip over lines, a header (`snmplens-mib-symbols 1`, built,
+engine, source), each OID written as the arcs it shares with the one above it and the rest (almost a quarter smaller
+compressed), strict both ways, bounded and fuzzed, names held to `^[A-Za-z][A-Za-z0-9_-]*$`.
+
+A file of names belongs to ITS index: `MibSymbolsFetch` asks for the release of the index ANSWERING
+(`FetchSymbols`, by tag, never `latest`), and `CheckSymbols` holds what arrives to the key, then to that source and
+that build time. It is kept in `mib-index/symbols/` and verified every time it is read, set aside like the index when
+it fails; a newer index makes the names `older`, said in the settings with the download again. A release built before
+the names existed answers `unpublished`. Sizes are read from the release's description (`MibSymbolsOffers`: one
+GitHub API call, cached by tag), shown on the download buttons.
+
 ## The MIB Library
 
 `design/mib-library.md`. The Library lists MODULES, the library's and the index's, each in one state read from what
@@ -493,6 +512,21 @@ not fetched again (`fetchSummary`); then the MIBs are loaded, which is what move
 that simply worked is a notification; a problem, an import no source holds or an import report that needs reading
 opens `miblibrary/FetchResult.svelte`. The finder opens the Library at its OID with the sources on
 (`openInLibrary({ sources: true })`).
+
+**A module is found by what it defines** (step 5, `librarySymbols` in `miblibrary.go`). From three characters
+(`symbolQueryMin`), a query that is not an OID is looked for among the definitions: the loaded MIBs' (`mib.Symbols()`,
+the editor's cached catalogue, nothing to download) and, with the sources, the downloaded names of the sources asked.
+Each module comes once, after the modules the query names, by its best definition — the name whole, then its
+beginning, then a part, alphabetical within each, the loaded definition before a source's — and the row carries it
+(`MibLibraryRow.Symbol`: name, OID, how many more). The names are searched in `mibindex.SymbolSearch`: each distinct
+name once in lower case with its capitals as bits, the symbols bearing it as offsets, a symbol's module found by
+binary search and its OID rebuilt from the module's deltas only for a row shown. Measured over the four real sources:
+read in 6.6 s and about 300 MB at peak (`ReadSymbols`, so every file is validated as on arrival), 79 MB held, a
+query in 4 to 38 ms (89 ms for `ent`, which 19 370 modules match). It is read in the background on the first search
+that needs it — that page says `symbols: "reading"`, and `mib:symbols` tells the Library to ask again — and dropped
+by a download or a removal (`gen`), so it never describes a set of files that is no longer the one kept. A search
+that finds nothing while sources asked lack their names says which (`symbolsLacking`), and the Library offers each
+download there.
 
 **A module's dependencies are a diagram** (`miblibrary/DependencyDiagram.svelte`, laid out by `utils/mibDiagram.js`,
 pure and tested): its importers above, what it imports below, each module in the layer of the LONGEST chain leading to

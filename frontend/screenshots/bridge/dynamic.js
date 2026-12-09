@@ -396,7 +396,7 @@ dynamic.MibIndexFind = (oid) => {
     oid: id,
     named: underEnterprises ? 'enterprises' : '',
     at: underEnterprises ? '1.3.6.1.4.1' : '',
-    indexBuilt: '2026-12-08T18:16:47Z',
+    indexBuilt: '2026-12-09T01:16:20Z',
     candidates,
     asked: 4,
   };
@@ -416,12 +416,12 @@ dynamic.MibDependencyGraph = () => LIBRARY_GRAPH;
 
 /**
  * The index the finder answers from, and its four sources, as Go describes
- * them (MibIndexSources): the counts of the index of 2026-12-08.
+ * them (MibIndexSources): the counts of the index of 2026-12-09.
  */
 dynamic.MibIndexSources = () => ({
-  built: '2026-12-08T18:16:47Z',
+  built: '2026-12-09T01:16:20Z',
   origin: 'embedded',
-  embeddedBuilt: '2026-12-08T18:16:47Z',
+  embeddedBuilt: '2026-12-09T01:16:20Z',
   sources: [
     { id: 'cisco', name: 'Cisco', repo: 'cisco/cisco-mibs', url: 'https://github.com/cisco/cisco-mibs', commit: '3f0c9a1e5b7d2c4f6a8e0b1d3c5e7f9a1b3c5d7e', modules: 1856,
       licence: 'Cisco\u2019s MIBs, published by Cisco. Each file carries Cisco\u2019s copyright notice; the repository states no licence.' },
@@ -440,7 +440,7 @@ dynamic.MibIndexSources = () => ({
  * those of the first index published with them.
  */
 dynamic.MibSymbolsSources = () => [
-  { source: 'cisco', name: 'Cisco', state: 'kept', built: '2026-12-08T18:16:47Z', size: 1266603 },
+  { source: 'cisco', name: 'Cisco', state: 'kept', built: '2026-12-09T01:16:20Z', size: 1266603 },
   { source: 'netdisco', name: 'netdisco-mibs', state: 'absent' },
   { source: 'librenms', name: 'LibreNMS', state: 'absent' },
   { source: 'pysnmp', name: 'pysnmp\u2019s MIB corpus', state: 'absent' },

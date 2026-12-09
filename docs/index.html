@@ -120,6 +120,7 @@ try {
     "Maps of a rack or a site whose shapes are coloured by live readings",
     "A MIB Library listing every module in its state, with its dependencies drawn as a diagram and the imported modules that are missing named with what needed them",
     "The MIB that defines an OID found on this computer in an index of 23 210 modules from four public collections, and fetched with its imports, checked against the index",
+    "A module found by an object it defines, among your MIBs and the object names of the collections, downloaded once per collection and searched on this computer",
     "Alert routing to syslog (UDP, TCP, TLS per RFC 5425), webhook or email",
     "CIDR network discovery with pure-Go ping and traceroute, no elevated privileges",
     "Anonymous Mode that masks addresses and credentials for safe screen-sharing",
@@ -402,8 +403,8 @@ try {
           <h3>MIB Library and editor <kbd>Ctrl 7</kbd></h3>
           <p>
             Every module of your library in its state, what it imports drawn as a diagram, and
-            the MIB of an OID you do not have found among 23 210 modules of four public
-            collections, then fetched with its imports. The editor highlights, validates as you
+            the MIB of an OID or of an object name you do not have found among 23 210 modules of
+            four public collections, then fetched with its imports. The editor highlights, validates as you
             type, and runs a semantic pass that catches what loading does not — unknown types,
             duplicate OIDs, undefined INDEX objects.
           </p>

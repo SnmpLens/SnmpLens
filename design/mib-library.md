@@ -91,7 +91,7 @@ and diagnostics MOVE out of Settings → MIB, and no release comes before the fu
   finder. A build to try.
 - [x] **4. The site.** (#242) The MIB page of `docs/` and its screenshots (a scene for the Library, dark and light), and
   CLAUDE.md.
-- [ ] **5. The full index**, to search by object name (`cpmCPUTotal5minRev`) from the Library's search box. Every
+- [x] **5. The full index** (#243 to #247), to search by object name (`cpmCPUTotal5minRev`) from the Library's search box. Every
   symbol of every module, built and signed in SnmpLens/mib-index beside the light index, downloaded per source when
   asked. Measured and decided below (**The full index**), in five steps of its own.
 - [ ] **6. A dry run of the release, then the release** (v1.11.0), as the Workshop's steps 8 and 9.
@@ -224,7 +224,12 @@ On 2026-12-09, `tools/mibindex build -symbols` over the four sources, on the sam
   the release's description (`MibSymbolsOffers`), which the settings show too. Over the real release, Cisco's
   downloaded in a second and read in half of one; `cpmCPUTotal5minRev` finds CISCO-PROCESS-MIB at
   `1.3.6.1.4.1.9.9.109.1.1.1.1.8`.
-- [ ] **5e. The site and CLAUDE.md.**
+- [x] **5e. The site and CLAUDE.md.** The documentation says how a module is found by what it defines and what
+  downloading a source's names involves, with a still of the Library searching `temperature` over Cisco's real names
+  (Go's own answer, recorded into the scene), the home page and the demo page follow, and the browser demo is built
+  again. The capture found the definition squeezed beside the module's name; it is now on a line of its own, its OID
+  giving way before its name. CLAUDE.md gains the object names under **The MIB index** and the search under **The MIB
+  Library**.
 
 Later, and each one plugs into the Library's search box rather than adding a screen:
 

@@ -120,7 +120,7 @@ export const SOURCES_PAGE = {
   rows: SOURCES_ROWS,
   total: SOURCES_ROWS.length,
   counts: { index: SOURCES_ROWS.length },
-  indexBuilt: '2026-12-08T18:16:47Z',
+  indexBuilt: '2026-12-09T01:16:20Z',
   asked: 4,
 };
 export const SOURCES_MODULE_INFO = {
@@ -130,6 +130,98 @@ export const SOURCES_MODULE_INFO = {
     importedBy: [],
     subtrees: [row.root],
   }])),
+  otherwise: LIBRARY_MODULE,
+};
+
+/**
+ * The Library finding modules by what they define: "temperature" typed with
+ * the sources on and Cisco's object names downloaded. Go's own answer
+ * (MibLibrarySearch, MibModuleInfo) over the index of 2026-12-09 and the
+ * symbols published with it — three modules named after the word, then
+ * thirty-seven found by an object, of which the first page shows these — not a
+ * picture of what it might say.
+ */
+const SYMBOL_ROWS = [
+  {"module": "CISCO-TEMPERATURE-MIB", "state": "index", "root": "1.3.6.1.4.1.9.9.870", "vendor": "ciscoSystems", "importedBy": 0, "copies": [{"source": "cisco", "sourceName": "Cisco", "path": "v2/CISCO-TEMPERATURE-MIB.my", "errors": 0}]},
+  {"module": "HILLSTONE-TEMPERATURE-MIB", "state": "index", "root": "1.3.6.1.4.1.28557.2.28.1", "vendor": "Hillstone Networks Inc", "importedBy": 0, "copies": [{"source": "librenms", "sourceName": "LibreNMS", "path": "mibs/hillstone/HILLSTONE-TEMPERATURE-MIB", "errors": 2}]},
+  {"module": "WRI-TEMPERATURE-MIB", "state": "index", "root": "1.3.6.1.4.1.3807.1.8012", "vendor": "Wuhan Research Institute of Posts and Telecommunications", "importedBy": 0, "copies": [{"source": "librenms", "sourceName": "LibreNMS", "path": "mibs/fiberhome/WRI-TEMPERATURE-MIB", "errors": 0}]},
+  {"module": "ASYNCOS-MAIL-MIB", "state": "index", "root": "1.3.6.1.4.1.15497.1.1.1", "vendor": "IronPort Systems, Inc.", "importedBy": 0, "copies": [{"source": "cisco", "sourceName": "Cisco", "path": "v2/ASYNCOS-MAIL-MIB.txt", "errors": 0}, {"source": "librenms", "sourceName": "LibreNMS", "path": "mibs/cisco/ASYNCOS-MAIL-MIB", "errors": 0}, {"source": "pysnmp", "sourceName": "pysnmp's MIB corpus", "path": "asn1/ASYNCOS-MAIL-MIB", "errors": 0}], "symbol": {"name": "temperatureEntry", "oid": "1.3.6.1.4.1.15497.1.1.1.9.1", "more": 4}},
+  {"module": "AIRESPACE-WIRELESS-MIB", "state": "index", "root": "1.3.6.1.4.1.14179.2", "vendor": "Airespace, Inc (formerly 'Black Storm Networks')", "importedBy": 0, "copies": [{"source": "cisco", "sourceName": "Cisco", "path": "v2/AIRESPACE-WIRELESS-MIB.my", "errors": 6}, {"source": "netdisco", "sourceName": "netdisco-mibs", "path": "cisco/AIRESPACE-WIRELESS-MIB.my", "errors": 6}, {"source": "librenms", "sourceName": "LibreNMS", "path": "mibs/cisco/AIRESPACE-WIRELESS-MIB", "errors": 6}, {"source": "pysnmp", "sourceName": "pysnmp's MIB corpus", "path": "asn1/AIRESPACE-WIRELESS-MIB", "errors": 6}], "symbol": {"name": "bsnOperatingTemperatureEnvironment", "oid": "1.3.6.1.4.1.14179.2.3.1.12", "more": 7}},
+  {"module": "CISCO-WAN-3G-MIB", "state": "index", "root": "1.3.6.1.4.1.9.9.661", "vendor": "ciscoSystems", "importedBy": 0, "copies": [{"source": "cisco", "sourceName": "Cisco", "path": "v2/CISCO-WAN-3G-MIB.my", "errors": 0}, {"source": "netdisco", "sourceName": "netdisco-mibs", "path": "cisco/CISCO-WAN-3G-MIB.my", "errors": 0}, {"source": "librenms", "sourceName": "LibreNMS", "path": "mibs/cisco/CISCO-WAN-3G-MIB", "errors": 0}, {"source": "pysnmp", "sourceName": "pysnmp's MIB corpus", "path": "asn1/CISCO-WAN-3G-MIB", "errors": 0}], "symbol": {"name": "c3gModemTemperature", "oid": "1.3.6.1.4.1.9.9.661.1.1.1.12", "more": 1}},
+  {"module": "CISCO-ACCESS-ENVMON-MIB", "state": "index", "root": "1.3.6.1.4.1.9.9.61", "vendor": "ciscoSystems", "importedBy": 0, "copies": [{"source": "cisco", "sourceName": "Cisco", "path": "v2/CISCO-ACCESS-ENVMON-MIB.my", "errors": 0}, {"source": "netdisco", "sourceName": "netdisco-mibs", "path": "cisco/CISCO-ACCESS-ENVMON-MIB.my", "errors": 0}, {"source": "pysnmp", "sourceName": "pysnmp's MIB corpus", "path": "asn1/CISCO-ACCESS-ENVMON-MIB", "errors": 0}], "symbol": {"name": "caemTemperatureNotification", "oid": "1.3.6.1.4.1.9.9.61.2.0.1"}},
+  {"module": "CAT2600-MIB", "state": "index", "root": "1.3.6.1.4.1.9", "vendor": "ciscoSystems", "importedBy": 0, "copies": [{"source": "cisco", "sourceName": "Cisco", "path": "v1/CAT2600-MIB.my", "errors": 1}, {"source": "netdisco", "sourceName": "netdisco-mibs", "path": "cisco/CAT2600-MIB.my", "errors": 1}, {"source": "pysnmp", "sourceName": "pysnmp's MIB corpus", "path": "asn1/CAT2600-MIB", "errors": 1}], "symbol": {"name": "cat2600TsSysTemperature", "oid": "1.3.6.1.4.1.9.1.111.1.2.1.2.11"}},
+  {"module": "VIPTELA-WWAN", "state": "index", "root": "1.3.6.1.4.1.41916.16", "vendor": "vIPtela Inc.", "importedBy": 0, "copies": [{"source": "cisco", "sourceName": "Cisco", "path": "sdwan/controller/20.12/VIPTELA-WWAN.mib", "errors": 0}, {"source": "librenms", "sourceName": "LibreNMS", "path": "mibs/viptela/VIPTELA-WWAN", "errors": 0}], "symbol": {"name": "cellularModemTemperature", "oid": "1.3.6.1.4.1.41916.16.1.4.1.12"}},
+  {"module": "CISCO-FIREPOWER-AP-COMPUTE-MIB", "state": "index", "root": "1.3.6.1.4.1.9.9.826.2.1.12", "vendor": "ciscoSystems", "importedBy": 0, "copies": [{"source": "cisco", "sourceName": "Cisco", "path": "v2/CISCO-FIREPOWER-AP-COMPUTE-MIB.my", "errors": 1}], "symbol": {"name": "cfprApComputeIOHubEnvStatsHistTemperature", "oid": "1.3.6.1.4.1.9.9.826.2.1.12.20.1.7", "more": 7}},
+  {"module": "CISCO-FIREPOWER-AP-EQUIPMENT-MIB", "state": "index", "root": "1.3.6.1.4.1.9.9.826.2.1.20", "vendor": "ciscoSystems", "importedBy": 0, "copies": [{"source": "cisco", "sourceName": "Cisco", "path": "v2/CISCO-FIREPOWER-AP-EQUIPMENT-MIB.my", "errors": 0}], "symbol": {"name": "cfprApEquipmentPhysicalDefMaximumTemperature", "oid": "1.3.6.1.4.1.9.9.826.2.1.20.101.1.9", "more": 2}},
+  {"module": "CISCO-FIREPOWER-AP-MEMORY-MIB", "state": "index", "root": "1.3.6.1.4.1.9.9.826.2.1.50", "vendor": "ciscoSystems", "importedBy": 0, "copies": [{"source": "cisco", "sourceName": "Cisco", "path": "v2/CISCO-FIREPOWER-AP-MEMORY-MIB.my", "errors": 0}], "symbol": {"name": "cfprApMemoryBufferUnitEnvStatsHistTemperature", "oid": "1.3.6.1.4.1.9.9.826.2.1.50.6.1.7", "more": 15}},
+  {"module": "CISCO-FIREPOWER-AP-PROCESSOR-MIB", "state": "index", "root": "1.3.6.1.4.1.9.9.826.2.1.66", "vendor": "ciscoSystems", "importedBy": 0, "copies": [{"source": "cisco", "sourceName": "Cisco", "path": "v2/CISCO-FIREPOWER-AP-PROCESSOR-MIB.my", "errors": 0}], "symbol": {"name": "cfprApProcessorEnvStatsHistTemperature", "oid": "1.3.6.1.4.1.9.9.826.2.1.66.3.1.11", "more": 7}},
+  {"module": "CISCO-FIREPOWER-AP-STORAGE-MIB", "state": "index", "root": "1.3.6.1.4.1.9.9.826.2.1.74", "vendor": "ciscoSystems", "importedBy": 0, "copies": [{"source": "cisco", "sourceName": "Cisco", "path": "v2/CISCO-FIREPOWER-AP-STORAGE-MIB.my", "errors": 1}], "symbol": {"name": "cfprApStorageRaidBatteryTemperature", "oid": "1.3.6.1.4.1.9.9.826.2.1.74.32.1.24"}},
+  {"module": "CISCO-FIREPOWER-COMPUTE-MIB", "state": "index", "root": "1.3.6.1.4.1.9.9.826.1.12", "vendor": "ciscoSystems", "importedBy": 0, "copies": [{"source": "cisco", "sourceName": "Cisco", "path": "v2/CISCO-FIREPOWER-COMPUTE-MIB.my", "errors": 0}], "symbol": {"name": "cfprComputeIOHubEnvStatsHistTemperature", "oid": "1.3.6.1.4.1.9.9.826.1.12.20.1.7", "more": 7}},
+  {"module": "CISCO-FIREPOWER-EQUIPMENT-MIB", "state": "index", "root": "1.3.6.1.4.1.9.9.826.1.20", "vendor": "ciscoSystems", "importedBy": 0, "copies": [{"source": "cisco", "sourceName": "Cisco", "path": "v2/CISCO-FIREPOWER-EQUIPMENT-MIB.my", "errors": 0}], "symbol": {"name": "cfprEquipmentPhysicalDefMaximumTemperature", "oid": "1.3.6.1.4.1.9.9.826.1.20.99.1.9", "more": 2}},
+  {"module": "CISCO-FIREPOWER-MEMORY-MIB", "state": "index", "root": "1.3.6.1.4.1.9.9.826.1.50", "vendor": "ciscoSystems", "importedBy": 0, "copies": [{"source": "cisco", "sourceName": "Cisco", "path": "v2/CISCO-FIREPOWER-MEMORY-MIB.my", "errors": 0}], "symbol": {"name": "cfprMemoryBufferUnitEnvStatsHistTemperature", "oid": "1.3.6.1.4.1.9.9.826.1.50.6.1.7", "more": 15}},
+  {"module": "CISCO-FIREPOWER-PROCESSOR-MIB", "state": "index", "root": "1.3.6.1.4.1.9.9.826.1.66", "vendor": "ciscoSystems", "importedBy": 0, "copies": [{"source": "cisco", "sourceName": "Cisco", "path": "v2/CISCO-FIREPOWER-PROCESSOR-MIB.my", "errors": 0}], "symbol": {"name": "cfprProcessorEnvStatsHistTemperature", "oid": "1.3.6.1.4.1.9.9.826.1.66.3.1.11", "more": 7}},
+  {"module": "CISCO-FIREPOWER-STORAGE-MIB", "state": "index", "root": "1.3.6.1.4.1.9.9.826.1.74", "vendor": "ciscoSystems", "importedBy": 0, "copies": [{"source": "cisco", "sourceName": "Cisco", "path": "v2/CISCO-FIREPOWER-STORAGE-MIB.my", "errors": 0}], "symbol": {"name": "cfprStorageRaidBatteryTemperature", "oid": "1.3.6.1.4.1.9.9.826.1.74.35.1.24"}},
+  {"module": "CISCO-CGW-CELL-MIB", "state": "index", "root": "1.3.6.1.4.1.9.9.1059", "vendor": "ciscoSystems", "importedBy": 0, "copies": [{"source": "cisco", "sourceName": "Cisco", "path": "v2/CISCO-CGW-CELL-MIB.my", "errors": 3}], "symbol": {"name": "ciscoCgwCellModemTemperature", "oid": "1.3.6.1.4.1.9.9.1059.1.1.1.9"}},
+  {"module": "CISCO-ENVMON-MIB", "state": "index", "root": "1.3.6.1.4.1.9.9.13", "vendor": "ciscoSystems", "importedBy": 0, "copies": [{"source": "cisco", "sourceName": "Cisco", "path": "v2/CISCO-ENVMON-MIB.my", "errors": 0}, {"source": "netdisco", "sourceName": "netdisco-mibs", "path": "cisco/CISCO-ENVMON-MIB.my", "errors": 0}, {"source": "librenms", "sourceName": "LibreNMS", "path": "mibs/cisco/CISCO-ENVMON-MIB", "errors": 0}, {"source": "pysnmp", "sourceName": "pysnmp's MIB corpus", "path": "asn1/CISCO-ENVMON-MIB", "errors": 0}], "symbol": {"name": "ciscoEnvMonEnableTemperatureNotification", "oid": "1.3.6.1.4.1.9.9.13.2.3", "more": 10}},
+  {"module": "CISCO-ES-STACK-MIB", "state": "index", "root": "1.3.6.1.4.1.9", "vendor": "ciscoSystems", "importedBy": 0, "copies": [{"source": "cisco", "sourceName": "Cisco", "path": "v1/VIPER-MIB.my", "errors": 2}, {"source": "netdisco", "sourceName": "netdisco-mibs", "path": "cisco/VIPER-MIB.my", "errors": 2}, {"source": "pysnmp", "sourceName": "pysnmp's MIB corpus", "path": "asn1/CISCO-ES-STACK-MIB", "errors": 2}], "symbol": {"name": "ciscoEsStackSwitchTemperature", "oid": "1.3.6.1.4.1.9.5.14.2.1.1.8"}},
+  {"module": "CISCO-LWAPP-MESH-MIB", "state": "index", "root": "1.3.6.1.4.1.9.9.616", "vendor": "ciscoSystems", "importedBy": 0, "copies": [{"source": "cisco", "sourceName": "Cisco", "path": "v2/CISCO-LWAPP-MESH-MIB.my", "errors": 0}, {"source": "netdisco", "sourceName": "netdisco-mibs", "path": "cisco/CISCO-LWAPP-MESH-MIB.my", "errors": 0}, {"source": "pysnmp", "sourceName": "pysnmp's MIB corpus", "path": "asn1/CISCO-LWAPP-MESH-MIB", "errors": 0}], "symbol": {"name": "ciscoLwappMeshTemperatureStateChange", "oid": "1.3.6.1.4.1.9.9.616.0.14", "more": 2}},
+  {"module": "CISCO-OPTICAL-OTS-MIB", "state": "index", "root": "1.3.6.1.4.1.9.9.834", "vendor": "ciscoSystems", "importedBy": 0, "copies": [{"source": "cisco", "sourceName": "Cisco", "path": "v2/CISCO-OPTICAL-OTS-MIB.my", "errors": 0}], "symbol": {"name": "CiscoOpticalOtsTemperature", "more": 2}},
+];
+export const SYMBOLS_PAGE = {
+  rows: SYMBOL_ROWS,
+  total: 40,
+  counts: {"index": 40},
+  indexBuilt: '2026-12-09T01:16:20Z',
+  asked: 4,
+  symbols: 'searched',
+  symbolsLacking: ["netdisco", "librenms", "pysnmp"],
+};
+export const SYMBOLS_MODULE_INFO = {
+  byFirstArgument: { 'AIRESPACE-WIRELESS-MIB': {
+    "row": {
+      "module": "AIRESPACE-WIRELESS-MIB",
+      "state": "index",
+      "root": "1.3.6.1.4.1.14179.2",
+      "vendor": "Airespace, Inc (formerly 'Black Storm Networks')",
+      "importedBy": 0,
+      "copies": [
+        {
+          "source": "cisco",
+          "sourceName": "Cisco",
+          "path": "v2/AIRESPACE-WIRELESS-MIB.my",
+          "errors": 6
+        },
+        {
+          "source": "netdisco",
+          "sourceName": "netdisco-mibs",
+          "path": "cisco/AIRESPACE-WIRELESS-MIB.my",
+          "errors": 6
+        },
+        {
+          "source": "librenms",
+          "sourceName": "LibreNMS",
+          "path": "mibs/cisco/AIRESPACE-WIRELESS-MIB",
+          "errors": 6
+        },
+        {
+          "source": "pysnmp",
+          "sourceName": "pysnmp's MIB corpus",
+          "path": "asn1/AIRESPACE-WIRELESS-MIB",
+          "errors": 6
+        }
+      ]
+    },
+    "imports": [
+      "AIRESPACE-REF-MIB",
+      "SNMPv2-CONF",
+      "SNMPv2-SMI",
+      "SNMPv2-TC"
+    ],
+    "importedBy": [],
+    "subtrees": [
+      "1.3.6.1.4.1.14179.2"
+    ]
+  } },
   otherwise: LIBRARY_MODULE,
 };
 
@@ -226,7 +318,7 @@ export function searchLibrary(query = {}) {
     total: shown.length,
     counts,
     oid,
-    indexBuilt: query.index ? '2026-12-08T18:16:47Z' : '',
+    indexBuilt: query.index ? '2026-12-09T01:16:20Z' : '',
     asked: query.index ? 4 : 0,
     symbols: symbols ? 'searched' : '',
     symbolsLacking: symbols && query.index ? LACKING : undefined,

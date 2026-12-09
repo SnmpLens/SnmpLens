@@ -731,7 +731,21 @@
         "modules": "{count, plural, other {# 个模块}}",
         "up": "提前查询",
         "down": "推后查询",
-        "orderHint": "当多个来源拥有同一模块时，优先采用能无错误读取的副本，然后是此列表中位置更靠前的来源。"
+        "orderHint": "当多个来源拥有同一模块时，优先采用能无错误读取的副本，然后是此列表中位置更靠前的来源。",
+        "symbols": {
+          "intro": "下载某个来源的对象名称后，MIB 库可以在本机按模块定义的对象（如 cpmCPUTotal5minRev）查找模块。名称按来源从当前索引的发布中下载，每次读取时都会校验其签名。",
+          "absent": "对象名称未下载。",
+          "kept": "对象名称：{mb, number} MB，来自 {date} 的索引。",
+          "older": "比当前索引旧：重新下载以获取与其对应的名称。",
+          "setAside": "之前下载的对象名称已被搁置：{problem}",
+          "unpublished": "此索引的发布中没有对象名称：请先检查是否有更新的索引，然后再下载。",
+          "download": "下载对象名称",
+          "downloadAgain": "重新下载",
+          "remove": "删除",
+          "working": "处理中…",
+          "taken": "{modules, plural, other {# 个模块}}中的 {count, plural, other {# 个名称}}。",
+          "failed": "无法下载对象名称：{error}"
+        }
       }
     },
     "snmp": {

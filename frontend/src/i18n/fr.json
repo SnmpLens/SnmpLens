@@ -731,7 +731,21 @@
         "modules": "{count, plural, one {# module} other {# modules}}",
         "up": "Interroger plus tôt",
         "down": "Interroger plus tard",
-        "orderHint": "Quand plusieurs sources ont le même module, une copie qui se lit sans erreur passe d'abord, puis la source la plus haute dans cette liste."
+        "orderHint": "Quand plusieurs sources ont le même module, une copie qui se lit sans erreur passe d'abord, puis la source la plus haute dans cette liste.",
+        "symbols": {
+          "intro": "Les noms d'objets d'une source permettent à la Bibliothèque MIB de trouver un module par un objet qu'il définit (cpmCPUTotal5minRev), sur cet ordinateur. Ils sont téléchargés depuis la release de l'index qui répond, source par source, et vérifiés contre sa signature à chaque lecture.",
+          "absent": "Noms d'objets non téléchargés.",
+          "kept": "Noms d'objets : {mb, number} Mo, de l'index du {date}.",
+          "older": "Plus anciens que l'index qui répond : téléchargez-les à nouveau pour avoir les siens.",
+          "setAside": "Les noms d'objets téléchargés auparavant ont été mis de côté : {problem}",
+          "unpublished": "La release de cet index n'a pas de noms d'objets : cherchez un index plus récent, puis téléchargez-les.",
+          "download": "Télécharger les noms d'objets",
+          "downloadAgain": "Télécharger à nouveau",
+          "remove": "Supprimer",
+          "working": "En cours…",
+          "taken": "{count, plural, one {# nom} other {# noms}} dans {modules, plural, one {# module} other {# modules}}.",
+          "failed": "Les noms d'objets n'ont pas pu être téléchargés : {error}"
+        }
       }
     },
     "snmp": {

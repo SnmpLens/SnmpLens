@@ -54,3 +54,19 @@ export function moveSource(prefs, sources, id, delta) {
 export function askedCount(sources, prefs) {
   return orderedSources(sources, prefs).filter((s) => s.on).length;
 }
+
+/**
+ * What the settings say of a source's object names (MibSymbolsState in
+ * internal/app/mibsymbols.go): the state to show, and which actions apply.
+ * Go decides the state; this only reads it.
+ */
+export function symbolsView(state) {
+  const kind = ['kept', 'setAside', 'unpublished'].includes(state?.state) ? state.state : 'absent';
+  return {
+    kind,
+    // In megabytes, one decimal: what a person compares with a download.
+    mb: Math.round((Number(state?.size) || 0) / 104857.6) / 10,
+    canDownload: kind !== 'kept' || !!state?.older,
+    canRemove: kind === 'kept' || kind === 'setAside',
+  };
+}

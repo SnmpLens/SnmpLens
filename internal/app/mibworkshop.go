@@ -53,13 +53,14 @@ type workshopState struct {
 	indexMu  sync.Mutex
 	index    *heldIndex
 	updating sync.Mutex
-	// embedded, keys, release and client replace the index this build
-	// carries, the keys it trusts, the release it reads and the client
-	// reading it.
-	embedded func() (data, signature []byte)
-	keys     []string
-	release  string
-	client   *http.Client
+	// embedded, keys, release, releaseByTag and client replace the index
+	// this build carries, the keys it trusts, the latest release it reads,
+	// where a release is described by its tag, and the client reading them.
+	embedded     func() (data, signature []byte)
+	keys         []string
+	release      string
+	releaseByTag string
+	client       *http.Client
 }
 
 func (a *App) mibIndex() (*mibindex.Lookup, error) {

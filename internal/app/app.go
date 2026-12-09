@@ -75,6 +75,9 @@ type App struct {
 	// workshop finds the module an OID is defined in and fetches it
 	// (mibworkshop.go).
 	workshop workshopState
+	// symbols are the sources' full index, downloaded when asked
+	// (mibsymbols.go).
+	symbols symbolsState
 
 	// Background-mode state. configDir is the SnmpLens directory, kept here
 	// because several subsystems need it after startup.

@@ -731,7 +731,21 @@
         "modules": "{count, plural, one {# module} other {# modules}}",
         "up": "Ask earlier",
         "down": "Ask later",
-        "orderHint": "When several sources hold one module, a copy that reads without errors is taken first, then the source higher in this list."
+        "orderHint": "When several sources hold one module, a copy that reads without errors is taken first, then the source higher in this list.",
+        "symbols": {
+          "intro": "A source's object names let the MIB Library find a module by an object it defines (cpmCPUTotal5minRev), on this computer. They are downloaded from the release of the index answering, per source, and checked against its signature each time they are read.",
+          "absent": "Object names not downloaded.",
+          "kept": "Object names: {mb, number} MB, from the index of {date}.",
+          "older": "Older than the index answering: download them again for its own.",
+          "setAside": "The object names downloaded earlier were set aside: {problem}",
+          "unpublished": "The release of this index has no object names: check for a newer index, then download them.",
+          "download": "Download the object names",
+          "downloadAgain": "Download again",
+          "remove": "Remove",
+          "working": "Working…",
+          "taken": "{count, plural, one {# name} other {# names}} in {modules, plural, one {# module} other {# modules}}.",
+          "failed": "The object names could not be downloaded: {error}"
+        }
       }
     },
     "snmp": {

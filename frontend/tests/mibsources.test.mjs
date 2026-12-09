@@ -8,7 +8,7 @@
 // shows an empty list; and preferences a backup leaves behind.
 import { readFileSync } from 'node:fs';
 
-import { normalisePrefs, orderedSources, setSourceOn, moveSource, askedCount } from '../src/utils/mibSources.js';
+import { normalisePrefs, orderedSources, setSourceOn, moveSource, askedCount, symbolsView } from '../src/utils/mibSources.js';
 
 const root = new URL('../../', import.meta.url);
 const read = (path) => readFileSync(new URL(path, root), 'utf8');
@@ -80,8 +80,36 @@ check('the store names its key', !!key, key);
 const carried = read('frontend/src/utils/backupState.js').match(/export const CARRIED = \{([^}]*)\}/)?.[1] || '';
 check('a backup carries the preferences', new RegExp(`\\b${key}: 'object'`).test(carried), carried.trim().split('\n').length + ' keys');
 
+// Each source's object names: Go decides the state, the settings read it.
+const view = (state) => JSON.stringify(symbolsView(state));
+check('names never downloaded can be downloaded and not removed',
+  view({ state: 'absent' }) === '{"kind":"absent","mb":0,"canDownload":true,"canRemove":false}');
+check('names kept for the index answering are not downloaded again',
+  view({ state: 'kept', size: 8333311 }) === '{"kind":"kept","mb":7.9,"canDownload":false,"canRemove":true}');
+check('names kept from an older index can be downloaded again', symbolsView({ state: 'kept', older: true }).canDownload);
+check('names set aside can be removed or downloaded again',
+  symbolsView({ state: 'setAside' }).canRemove && symbolsView({ state: 'setAside' }).canDownload);
+check('a release without names offers to try again, and nothing to remove',
+  symbolsView({ state: 'unpublished' }).canDownload && !symbolsView({ state: 'unpublished' }).canRemove);
+check('a state this renderer does not know reads as absent', symbolsView({ state: 'later' }).kind === 'absent');
+
+const symbolsGo = read('internal/app/mibsymbols.go');
+const symbolsTags = new Set([...symbolsGo.matchAll(/json:"([A-Za-z]+)/g)].map((m) => m[1]));
+const states = [...symbolsGo.matchAll(/^\s*symbols[A-Z]\w* = "(\w+)"/gm)].map((m) => m[1]);
+check('Go names the four states', states.join() === 'absent,kept,setAside,unpublished', states.join());
+const util = read('frontend/src/utils/mibSources.js');
+for (const state of states) {
+  check(`the settings know the state ${state}`, util.includes(`'${state}'`));
+}
+for (const field of ['source', 'state', 'built', 'older', 'size', 'modules', 'symbols', 'problem']) {
+  check(`Go sends the names' ${field}`, symbolsTags.has(field));
+  check(`the settings read the names' ${field}`, new RegExp(`\\.${field}\\b`).test(component + util));
+}
+
 // The demo has no network and no configuration directory.
 const dynamic = read('frontend/screenshots/bridge/dynamic.js');
 check('the demo refuses an index update', /^\s*MibIndexUpdate:\s*'/m.test(dynamic));
+check('the demo refuses downloading names', /^\s*MibSymbolsFetch:\s*'/m.test(dynamic));
+check('the demo refuses removing names', /^\s*MibSymbolsRemove:\s*'/m.test(dynamic));
 
 process.exit(failures ? 1 : 0);

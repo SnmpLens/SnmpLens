@@ -208,13 +208,7 @@ func appendArcs(b []byte, arcs []uint32) []byte {
 
 // Validate checks every field against what DecodeSymbols accepts.
 func (s *Symbols) Validate() error {
-	if s.Built.IsZero() {
-		return errors.New("symbols need the time their index was built")
-	}
-	if s.Engine == "" || strings.ContainsAny(s.Engine, "\t\n\r") {
-		return fmt.Errorf("engine %q", s.Engine)
-	}
-	if err := s.Source.validate(); err != nil {
+	if err := s.validateHeader(); err != nil {
 		return err
 	}
 	if len(s.Modules) > MaxModules {
@@ -222,28 +216,51 @@ func (s *Symbols) Validate() error {
 	}
 	total := 0
 	for i, m := range s.Modules {
-		if !moduleName.MatchString(m.Name) || len(m.Name) > maxNameLength {
-			return fmt.Errorf("module %d: name %q", i+1, m.Name)
+		previous := ""
+		if i > 0 {
+			previous = s.Modules[i-1].Name
 		}
-		if i > 0 && s.Modules[i-1].Name >= m.Name {
-			return fmt.Errorf("module %s is out of order or given twice", m.Name)
-		}
-		if !sha256Hex.MatchString(m.SHA256) {
-			return fmt.Errorf("%s: checksum %q", m.Name, m.SHA256)
-		}
-		if len(m.Symbols) > MaxModuleSymbols {
-			return fmt.Errorf("%s: %d symbols, more than %d", m.Name, len(m.Symbols), MaxModuleSymbols)
+		if err := m.validate(previous); err != nil {
+			return err
 		}
 		if total += len(m.Symbols); total > MaxSymbols {
 			return fmt.Errorf("more than %d symbols", MaxSymbols)
 		}
-		for j, sym := range m.Symbols {
-			if err := sym.Validate(); err != nil {
-				return fmt.Errorf("%s: %w", m.Name, err)
-			}
-			if j > 0 && CompareSymbols(m.Symbols[j-1], sym) >= 0 {
-				return fmt.Errorf("%s: %s is out of order or given twice", m.Name, sym.Name)
-			}
+	}
+	return nil
+}
+
+func (s *Symbols) validateHeader() error {
+	if s.Built.IsZero() {
+		return errors.New("symbols need the time their index was built")
+	}
+	if s.Engine == "" || strings.ContainsAny(s.Engine, "\t\n\r") {
+		return fmt.Errorf("engine %q", s.Engine)
+	}
+	return s.Source.validate()
+}
+
+// validate checks a module against the one before it, previous being that
+// module's name ("" for the first).
+func (m SymbolModule) validate(previous string) error {
+	if !moduleName.MatchString(m.Name) || len(m.Name) > maxNameLength {
+		return fmt.Errorf("module name %q", m.Name)
+	}
+	if previous != "" && previous >= m.Name {
+		return fmt.Errorf("module %s is out of order or given twice", m.Name)
+	}
+	if !sha256Hex.MatchString(m.SHA256) {
+		return fmt.Errorf("%s: checksum %q", m.Name, m.SHA256)
+	}
+	if len(m.Symbols) > MaxModuleSymbols {
+		return fmt.Errorf("%s: %d symbols, more than %d", m.Name, len(m.Symbols), MaxModuleSymbols)
+	}
+	for j, sym := range m.Symbols {
+		if err := sym.Validate(); err != nil {
+			return fmt.Errorf("%s: %w", m.Name, err)
+		}
+		if j > 0 && CompareSymbols(m.Symbols[j-1], sym) >= 0 {
+			return fmt.Errorf("%s: %s is out of order or given twice", m.Name, sym.Name)
 		}
 	}
 	return nil
@@ -280,18 +297,36 @@ func (s Symbol) Validate() error {
 // it does not know, a field out of bounds, a line that would not read back as
 // it was written, more than MaxSymbolsDecoded bytes once decompressed.
 func DecodeSymbols(r io.Reader) (*Symbols, error) {
-	return decodeSymbols(r, MaxSymbolsDecoded, false)
+	var modules []SymbolModule
+	s, err := ReadSymbols(r, func(m SymbolModule) error {
+		modules = append(modules, m)
+		return nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	s.Modules = modules
+	return s, nil
+}
+
+// ReadSymbols reads what Encode wrote as DecodeSymbols does, handing each
+// module to each once it is read and checked, and keeping none: decoded and
+// kept, pysnmp's 1.3 million symbols are 190 MB. It returns the header, with
+// no modules. A file that fails is refused whole, wherever it fails: what each
+// was given before the failure is to be dropped.
+func ReadSymbols(r io.Reader, each func(SymbolModule) error) (*Symbols, error) {
+	return decodeSymbols(r, MaxSymbolsDecoded, false, each)
 }
 
 // SymbolsHeader reads the header of a file of symbols alone: which build,
 // engine and source it comes from. It checks nothing past the header.
 func SymbolsHeader(data []byte) (*Symbols, error) {
-	return decodeSymbols(bytes.NewReader(data), MaxSymbolsDecoded, true)
+	return decodeSymbols(bytes.NewReader(data), MaxSymbolsDecoded, true, nil)
 }
 
-// decodeSymbols is DecodeSymbols with its bound given, so a test can reach it
+// decodeSymbols is ReadSymbols with its bound given, so a test can reach it
 // at a size it can afford.
-func decodeSymbols(r io.Reader, maxDecoded int64, headerOnly bool) (_ *Symbols, err error) {
+func decodeSymbols(r io.Reader, maxDecoded int64, headerOnly bool, each func(SymbolModule) error) (_ *Symbols, err error) {
 	zr, err := gzip.NewReader(r)
 	if err != nil {
 		return nil, fmt.Errorf("not a gzip stream: %w", err)
@@ -355,13 +390,31 @@ func decodeSymbols(r io.Reader, maxDecoded int64, headerOnly bool) (_ *Symbols, 
 	if text, ok := next(); !ok || text != "" {
 		return nil, fmt.Errorf("line %d: the header does not end", line)
 	}
+	if err := s.validateHeader(); err != nil {
+		return nil, err
+	}
 	if headerOnly {
 		return s, nil
 	}
 
+	// A module is checked and handed over once the next one starts, or the
+	// file ends.
 	var module *SymbolModule
 	var prev []uint32
-	total := 0
+	previous := ""
+	modules, total := 0, 0
+	finish := func() error {
+		if module == nil {
+			return nil
+		}
+		if err := module.validate(previous); err != nil {
+			return err
+		}
+		previous = module.Name
+		err := each(*module)
+		module = nil
+		return err
+	}
 	for {
 		text, ok := next()
 		if !ok {
@@ -372,11 +425,13 @@ func decodeSymbols(r io.Reader, maxDecoded int64, headerOnly bool) (_ *Symbols, 
 			if !ok || strings.Contains(sum, "\t") {
 				return nil, fmt.Errorf("line %d: a module line of %q", line, text)
 			}
-			if len(s.Modules) == MaxModules {
+			if err := finish(); err != nil {
+				return nil, err
+			}
+			if modules++; modules > MaxModules {
 				return nil, fmt.Errorf("more than %d modules", MaxModules)
 			}
-			s.Modules = append(s.Modules, SymbolModule{Name: name, SHA256: sum})
-			module = &s.Modules[len(s.Modules)-1]
+			module = &SymbolModule{Name: name, SHA256: sum}
 			prev = nil
 			continue
 		}
@@ -404,7 +459,7 @@ func decodeSymbols(r io.Reader, maxDecoded int64, headerOnly bool) (_ *Symbols, 
 	if limited.N <= 0 {
 		return nil, fmt.Errorf("more than %d bytes once decompressed", maxDecoded)
 	}
-	if err := s.Validate(); err != nil {
+	if err := finish(); err != nil {
 		return nil, err
 	}
 	return s, nil

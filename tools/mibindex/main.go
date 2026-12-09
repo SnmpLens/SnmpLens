@@ -9,17 +9,22 @@
 // checked out byte for byte as the repository holds them, so a checksum is
 // the checksum of the file a copy of SnmpLens will download.
 //
-//	go run ./tools/mibindex build -dir DIR -out index.gz [-previous old.gz] [-report report.md] [-changed FILE]
+//	go run ./tools/mibindex build -dir DIR -out index.gz [-previous old.gz] [-symbols DIR [-previous-symbols DIR]]
+//	                              [-report report.md] [-changed FILE]
 //
 // reads every source the way SnmpLens reads its library (pkg/mib, IndexTree)
 // and writes the index; with -previous, the report says what changed, and a
 // source that lost more than a fifth of its modules is refused — a broken
-// fetch looks exactly like that, and must not be published.
+// fetch looks exactly like that, and must not be published. With -symbols it
+// also writes each source's full index, mib-symbols-<source>.gz, from the same
+// load, and with -previous-symbols holds each to the one it follows as the
+// index is held to its own.
 //
 //	MIB_INDEX_PRIVATE_KEY=<hex> go run ./tools/mibindex sign index.gz
 //	go run ./tools/mibindex verify index.gz index.gz.sig [-key HEX]
 //
-// sign refuses a file that does not decode as an index, and fails when the
+// sign signs the index or a source's file of symbols, told apart by their
+// first line; it refuses a file that decodes as neither, and fails when the
 // key is not set: it runs in CI only, where a key that did not arrive must
 // not publish an unsigned index. verify checks against the keys this source
 // tree embeds (pkg/mibindex, PublicKeys), as SnmpLens will.
@@ -41,7 +46,9 @@
 package main
 
 import (
+	"bufio"
 	"bytes"
+	"compress/gzip"
 	"context"
 	"crypto/ed25519"
 	"crypto/rand"
@@ -49,6 +56,7 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -193,6 +201,8 @@ func build(args []string) error {
 	reportPath := fs.String("report", "", "where to write the report, in Markdown (standard output otherwise)")
 	allowShrink := fs.Bool("allow-shrink", false, "accept a source that lost more than a fifth of its modules")
 	changedPath := fs.String("changed", "", "a file to write true or false to: whether a module changed since -previous")
+	symbolsDir := fs.String("symbols", "", "a folder to write each source's file of symbols to")
+	previousSymbols := fs.String("previous-symbols", "", "the folder holding the files of symbols published with -previous")
 	fs.Parse(args)
 	if *dir == "" || *outPath == "" {
 		return errors.New("build needs -dir and -out")
@@ -206,6 +216,7 @@ func build(args []string) error {
 	}
 
 	ix := &mibindex.Index{Built: time.Now().UTC().Truncate(time.Second), Engine: engineVersion()}
+	var symbols []builtSymbols
 	var notes strings.Builder
 	notes.WriteString("| Source | Files | Not MIBs | Modules | Failed | Duplicates | Built in | Skipped | Time |\n|---|---|---|---|---|---|---|---|---|\n")
 	var details strings.Builder
@@ -220,8 +231,19 @@ func build(args []string) error {
 		if err != nil {
 			return err
 		}
-		ix.Sources = append(ix.Sources, mibindex.BuiltSource{ID: src.ID, Repo: src.Repo, Commit: commit})
+		built := mibindex.BuiltSource{ID: src.ID, Repo: src.Repo, Commit: commit}
+		ix.Sources = append(ix.Sources, built)
 		ix.Modules = append(ix.Modules, tree.Modules...)
+		if *symbolsDir != "" {
+			// Encoded now, so that a source's symbols are not held while the
+			// next source is read: pysnmp's are 1.3 million.
+			file := &mibindex.Symbols{Built: ix.Built, Engine: ix.Engine, Source: built, Modules: tree.Symbols}
+			var buf bytes.Buffer
+			if err := file.Encode(&buf); err != nil {
+				return fmt.Errorf("%s: %w", src.ID, err)
+			}
+			symbols = append(symbols, builtSymbols{source: src.ID, modules: len(tree.Symbols), count: file.Count(), data: buf.Bytes()})
+		}
 		fmt.Fprintf(&notes, "| %s | %d | %d | %d | %d | %d | %d | %d | %v |\n", src.ID, tree.Files, tree.NotMibs,
 			len(tree.Modules), len(tree.Failed), len(tree.Duplicates), len(tree.BuiltIn), len(tree.Skipped),
 			time.Since(t0).Round(time.Second))
@@ -243,11 +265,36 @@ func build(args []string) error {
 			}
 		}
 	}
+	// A file of symbols the previous build did not publish is a change, or
+	// the first build to make them would publish nothing.
+	missingSymbols := false
+	for i, s := range symbols {
+		was, err := previousCount(*previousSymbols, s.source)
+		switch {
+		case err != nil:
+			return err
+		case was < 0:
+			missingSymbols = true
+		case s.count*5 < was*4 && !*allowShrink:
+			return fmt.Errorf("%s went from %d symbols to %d; -allow-shrink to accept it", s.source, was, s.count)
+		}
+		symbols[i].previous = was
+	}
 	if err := os.WriteFile(*outPath, buf.Bytes(), 0o644); err != nil {
 		return err
 	}
+	if len(symbols) > 0 {
+		if err := os.MkdirAll(*symbolsDir, 0o755); err != nil {
+			return err
+		}
+	}
+	for _, s := range symbols {
+		if err := os.WriteFile(filepath.Join(*symbolsDir, mibindex.SymbolsAsset(s.source)), s.data, 0o644); err != nil {
+			return err
+		}
+	}
 	if *changedPath != "" {
-		changed := old == nil || !changes.Empty()
+		changed := old == nil || !changes.Empty() || missingSymbols
 		if err := os.WriteFile(*changedPath, []byte(fmt.Sprintln(changed)), 0o644); err != nil {
 			return err
 		}
@@ -267,12 +314,50 @@ func build(args []string) error {
 	report.WriteString(changes.Markdown(40))
 	report.WriteString("\n### Reading\n\n")
 	report.WriteString(notes.String())
+	if len(symbols) > 0 {
+		report.WriteString("\n### Symbols\n\n| Source | Modules | Symbols | Compressed | Before |\n|---|---|---|---|---|\n")
+		for _, s := range symbols {
+			before := "none published"
+			if s.previous >= 0 {
+				before = fmt.Sprintf("%d symbols", s.previous)
+			}
+			fmt.Fprintf(&report, "| %s | %d | %d | %s | %s |\n", s.source, s.modules, s.count, humanBytes(len(s.data)), before)
+		}
+	}
 	report.WriteString(details.String())
 	if *reportPath != "" {
 		return os.WriteFile(*reportPath, []byte(report.String()), 0o644)
 	}
 	fmt.Print(report.String())
 	return nil
+}
+
+// builtSymbols is one source's file of symbols, encoded and not yet written.
+type builtSymbols struct {
+	source         string
+	modules, count int
+	data           []byte
+	previous       int
+}
+
+// previousCount is how many symbols the source's previous file holds, or -1
+// when there is none to compare with.
+func previousCount(dir, source string) (int, error) {
+	if dir == "" {
+		return -1, nil
+	}
+	data, err := os.ReadFile(filepath.Join(dir, mibindex.SymbolsAsset(source)))
+	if errors.Is(err, os.ErrNotExist) {
+		return -1, nil
+	}
+	if err != nil {
+		return 0, err
+	}
+	old, err := mibindex.DecodeSymbols(bytes.NewReader(data))
+	if err != nil {
+		return 0, fmt.Errorf("the previous symbols of %s: %w", source, err)
+	}
+	return old.Count(), nil
 }
 
 // writeFailures lists what of a source did not make it, capped: a source can
@@ -354,7 +439,7 @@ func sign(args []string) error {
 	if err != nil {
 		return err
 	}
-	if _, err := mibindex.Decode(bytes.NewReader(data)); err != nil {
+	if _, err := describe(data); err != nil {
 		return fmt.Errorf("refusing to sign %s: %w", args[0], err)
 	}
 	sig, err := mibindex.Sign(data, key)
@@ -386,12 +471,36 @@ func verify(args []string) error {
 	if err := mibindex.Verify(data, sig, keys...); err != nil {
 		return err
 	}
-	ix, err := mibindex.Decode(bytes.NewReader(data))
+	what, err := describe(data)
 	if err != nil {
 		return err
 	}
-	fmt.Printf("%s: signed, built %s, %d modules from %d sources\n", args[0], ix.Built.Format(time.RFC3339), len(ix.Modules), len(ix.Sources))
+	fmt.Printf("%s: signed, %s\n", args[0], what)
 	return nil
+}
+
+// describe decodes a file a release of the index carries — the index, or a
+// source's symbols, told apart by their first line — and says what it holds.
+func describe(data []byte) (string, error) {
+	zr, err := gzip.NewReader(bytes.NewReader(data))
+	if err != nil {
+		return "", fmt.Errorf("not a gzip stream: %w", err)
+	}
+	first, _ := bufio.NewReader(io.LimitReader(zr, 64)).ReadString('\n')
+	zr.Close()
+	if strings.HasPrefix(first, mibindex.SymbolsMagic+" ") {
+		s, err := mibindex.DecodeSymbols(bytes.NewReader(data))
+		if err != nil {
+			return "", err
+		}
+		return fmt.Sprintf("the symbols of %s built %s, %d in %d modules", s.Source.ID, s.Built.Format(time.RFC3339),
+			s.Count(), len(s.Modules)), nil
+	}
+	ix, err := mibindex.Decode(bytes.NewReader(data))
+	if err != nil {
+		return "", err
+	}
+	return fmt.Sprintf("built %s, %d modules from %d sources", ix.Built.Format(time.RFC3339), len(ix.Modules), len(ix.Sources)), nil
 }
 
 func keygen(args []string) error {

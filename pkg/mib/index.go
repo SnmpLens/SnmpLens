@@ -15,6 +15,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 
@@ -46,6 +47,9 @@ type IndexedTree struct {
 	BuiltIn []string
 	// Skipped are files that could not be read, or were too large.
 	Skipped []string
+	// Symbols are what each module of Modules defines, in the same order:
+	// the full index (mibindex.Symbols).
+	Symbols []mibindex.SymbolModule
 }
 
 // IndexDuplicate is a file that lost to another declaring the same module.
@@ -139,8 +143,73 @@ func IndexTree(ctx context.Context, root string, src mibindex.Source) (IndexedTr
 			Imports:  importsOf(mod),
 			Subtrees: subtrees,
 		})
+		symbols, refused := symbolsOf(mod)
+		if len(symbols) > mibindex.MaxModuleSymbols {
+			out.Failed = append(out.Failed, IndexFailure{Module: name, Path: file.rel,
+				Why: fmt.Sprintf("more than %d symbols; only the first are indexed", mibindex.MaxModuleSymbols)})
+			symbols = symbols[:mibindex.MaxModuleSymbols]
+		}
+		if len(refused) > 0 {
+			out.Failed = append(out.Failed, IndexFailure{Module: name, Path: file.rel,
+				Why: fmt.Sprintf("%d definitions a file of symbols cannot carry, such as %s", len(refused), refused[0])})
+		}
+		out.Symbols = append(out.Symbols, mibindex.SymbolModule{Name: name, SHA256: hex.EncodeToString(sum[:]), Symbols: symbols})
 	}
 	return out, nil
+}
+
+// symbolsOf is what a module defines that a person might search for, sorted
+// as a file of symbols keeps them (mibindex.CompareSymbols), and the names of
+// the definitions such a file cannot carry. Names and OIDs are copies: the
+// world they come from is dropped once the source is read, and a symbol must
+// not keep it alive.
+func symbolsOf(mod *gm.Module) (out []mibindex.Symbol, refused []string) {
+	for def := range mod.Definitions() {
+		kind, ok := symbolKind(def)
+		if !ok {
+			continue
+		}
+		sym := mibindex.Symbol{Name: strings.Clone(def.Name()), Kind: kind}
+		if oid := def.OID(); len(oid) > 0 && !kind.IsType() {
+			sym.OID = []uint32(oid)
+		}
+		if sym.Validate() != nil {
+			refused = append(refused, sym.Name)
+			continue
+		}
+		out = append(out, sym)
+	}
+	slices.SortFunc(out, mibindex.CompareSymbols)
+	out = slices.CompactFunc(out, func(a, b mibindex.Symbol) bool { return mibindex.CompareSymbols(a, b) == 0 })
+	return out, refused
+}
+
+// symbolKind is how a file of symbols names what a definition is, and false
+// for the definitions it leaves out.
+func symbolKind(def gm.Symbol) (mibindex.SymbolKind, bool) {
+	switch def.Kind() {
+	case gm.SymbolKindNode:
+		return mibindex.SymbolNode, true
+	case gm.SymbolKindNotification:
+		return mibindex.SymbolNotification, true
+	case gm.SymbolKindTextualConvention:
+		return mibindex.SymbolTextualConvention, true
+	case gm.SymbolKindType:
+		return mibindex.SymbolType, true
+	case gm.SymbolKindObject:
+		switch def.Object().Kind() {
+		case gm.KindScalar:
+			return mibindex.SymbolScalar, true
+		case gm.KindTable:
+			return mibindex.SymbolTable, true
+		case gm.KindRow:
+			return mibindex.SymbolRow, true
+		case gm.KindColumn:
+			return mibindex.SymbolColumn, true
+		}
+		return mibindex.SymbolObject, true
+	}
+	return 0, false
 }
 
 // walkSource finds every file of the declared folders that declares a module.

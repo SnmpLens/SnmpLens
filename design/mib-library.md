@@ -92,10 +92,95 @@ and diagnostics MOVE out of Settings → MIB, and no release comes before the fu
 - [x] **4. The site.** (#242) The MIB page of `docs/` and its screenshots (a scene for the Library, dark and light), and
   CLAUDE.md.
 - [ ] **5. The full index**, to search by object name (`cpmCPUTotal5minRev`) from the Library's search box. Every
-  symbol of every module, built and signed in SnmpLens/mib-index beside the light index. The Workshop estimated
-  about 10 MB for pysnmp's corpus and of the order of 20 MB for the four: measured first, then decided between
-  downloading it on demand, per source, and embedding it. Its own plan once measured, in this file.
+  symbol of every module, built and signed in SnmpLens/mib-index beside the light index, downloaded per source when
+  asked. Measured and decided below (**The full index**), in five steps of its own.
 - [ ] **6. A dry run of the release, then the release** (v1.11.0), as the Workshop's steps 8 and 9.
+
+## The full index
+
+### Measured
+
+On 2026-12-09, over the four sources as fetched for the index of 2026-12-08, read the way the builder reads them —
+`IndexTree`'s walk, its choice among the files of a module, one load per source — by a probe that was not kept:
+
+- **23 210 modules define 3 081 454 symbols**: 2 418 529 objects, 374 435 OBJECT IDENTIFIER nodes, 146 929
+  notifications, 58 163 groups, 49 076 textual conventions, 16 720 compliances, 8 072 other types, 5 957 notification
+  groups, 3 573 capabilities.
+- **Compressed** (gzip at its best level), per source and in all:
+
+  | | Cisco | netdisco | LibreNMS | pysnmp | All |
+  |---|---|---|---|---|---|
+  | Modules | 1 856 | 4 836 | 4 768 | 11 750 | 23 210 |
+  | Symbols | 204 522 | 597 056 | 956 568 | 1 323 308 | 3 081 454 |
+  | Names alone | 0.9 MB | 2.7 MB | 4.1 MB | 5.6 MB | 13.2 MB |
+  | Names and OIDs, written in full | 1.5 MB | 4.4 MB | 6.9 MB | 9.6 MB | 22.4 MB |
+  | Names and OIDs, as arcs shared with the previous symbol and the rest | 1.2 MB | 3.5 MB | 5.3 MB | 7.4 MB | 17.3 MB |
+  | Uncompressed, names and OIDs as arcs shared | 6.3 MB | 17.4 MB | 27.0 MB | 36.1 MB | 86.8 MB |
+
+- **A file several sources hold is the same file less often than it seems**: 18 031 distinct files among the 23 210
+  copies, so counting each once saves 15% (11.3 and 14.8 MB). Not worth a format shared across sources, which a
+  download per source could not use anyway.
+- **The build costs what the light index's already costs**: 3 min 46 s for the four, 5.8 GB at peak, pysnmp's
+  corpus alone 4.7 GB of heap — the symbols come out of the very load that builds the light index.
+- For scale: the Linux binary is 27.6 MB and the light index it embeds 1.56 MB. Embedded, the full index would make
+  every download of SnmpLens half as large again (13.2 to 17.3 MB more), for a search many will never run.
+- MB here are 2^20 bytes throughout, the binary's included.
+
+### Decided
+
+With the user on 2026-12-09:
+
+- **Downloaded when asked, per source, never embedded.** A person with Cisco's equipment takes 1.2 MB, not 17. The
+  light index stays embedded, so finding the MIB of an OID keeps working with no network.
+- **Names and OIDs**, the OID written as the number of arcs it shares with the previous symbol of its module, sorted
+  by OID, and the arcs that follow (+30% over names alone). A search by name then says where the object sits before
+  its MIB is fetched, and a name typed where an OID is expected can be resolved later.
+
+### Shape
+
+- **A second kind of file in `pkg/mibindex`**, `snmplens-mib-symbols 1`, gzip over lines as the index is: a header
+  naming the source, its commit and the build of the light index it was made with; then, per module, a line with its
+  name and the SHA-256 of the copy read — the copy the light index names, so a symbol always belongs to a file that
+  can be fetched — and a line per symbol: its name, its kind in one letter, the arcs shared and the rest. Strict both
+  ways (`Encode` refuses what `Decode` would), bounded (pysnmp's is 36 MB decoded, so a bound of its own rather than
+  the index's 64 MB being raised for both), and fuzzed, since it is downloaded.
+- **What a person searches for**: objects, nodes, notifications, textual conventions and types. Groups,
+  compliances and capabilities are left out — 84 433 symbols, under 3% — because nobody types an
+  OBJECT-GROUP's name to find a MIB, and every hit on one hides a hit on an object.
+- **Built from the same load as the light index** by `tools/mibindex build`, one `mib-symbols-<source>.gz` per
+  source, and held to the previous build as the index is: a source that loses more than a fifth of its symbols is a
+  broken fetch, and is refused.
+- **Published in the same release of SnmpLens/mib-index**, each file signed with the index's key by the job that
+  signs the index, which decodes every file before signing it and checks every signature after.
+- **In SnmpLens**, `MibSymbolsFetch(source)` downloads one source's file from the release whose light index
+  answers — the embedded index's release, or the one downloaded since — since a symbol file belongs to one build.
+  Kept in `mib-index/symbols/`, checked against the key every time it is read, set aside with the reason when it
+  fails, as a downloaded index is. A newer light index leaves the symbols of the previous build in use, said to be
+  older, until they are downloaded again.
+- **The search structure is measured before it is chosen.** 87 MB decoded for the four is too much to hold as text
+  for a desktop application that holds 22 MB for the light index; the candidates are one table of distinct names
+  with the modules each belongs to, and the decoded text of one source scanned per query. The bar: a query in tens of
+  milliseconds as the person types, and memory stated in the settings beside the download.
+- **One search box.** A name the Library does not find among module names is looked for among symbols: the loaded
+  modules' own definitions, from the loaded MIBs and with nothing to download, and the sources whose symbols were
+  downloaded. A row says which symbol matched and its OID. When the search found nothing and sources lack their
+  symbols, the Library says so, with the size of each download.
+- **Settings → MIBs → Sources** gives each source its symbols: the size, download, the build they came from, remove.
+- **The demo** answers a search by name from fixtures and refuses the download.
+
+### Steps
+
+- [ ] **5a. The format and the builder.** `pkg/mibindex`'s symbol files, tested and fuzzed; `tools/mibindex build`
+  writing them from the load it already does. A local build over the four sources, measured: sizes, time, memory;
+  and the search structure measured on what it wrote.
+- [ ] **5b. Publishing.** `mib-index.yml` builds, compares, signs and publishes them beside the light index; a pull
+  request runs it on the real sources; the first publication is SnmpLens/mib-index's own workflow, run when the user
+  says so.
+- [ ] **5c. Downloading.** Per source, kept, checked on every read, set aside when it fails; Settings → MIBs. Go tests
+  against a release served by the test.
+- [ ] **5d. Searching by name in the Library**, the loaded modules' definitions and the downloaded sources'; the
+  demo. A build to try.
+- [ ] **5e. The site and CLAUDE.md.**
 
 Later, and each one plugs into the Library's search box rather than adding a screen:
 

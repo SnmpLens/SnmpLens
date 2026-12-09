@@ -1,0 +1,120 @@
+// The MIB Library's logic in the renderer (utils/mibLibrary.js).
+
+import { readFileSync } from 'node:fs';
+import { icons } from '../src/icons.js';
+import {
+  STATES, STATE_ICONS, LOADED, ERROR, FAILED, OFF, BUILT_IN, INDEX, MISSING,
+  libraryQuery, totalOf, mergePage, normaliseFolder, folderKeyOf, switchedOn,
+  inTree, actionsFor, importedAmong, toggled, stateOfVerdict, shownFile, isLong, selectedRows, smiDate, missingEntry,
+} from '../src/utils/mibLibrary.js';
+
+let failures = 0;
+const check = (name, ok, extra = '') => {
+  console.log(`${ok ? 'PASS' : 'FAIL'}  ${name}${extra ? ' — ' + extra : ''}`);
+  if (!ok) failures++;
+};
+const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+
+// The states are Go's, every one of them, and each has an icon that exists.
+const goSource = readFileSync(new URL('../../internal/app/miblibrary.go', import.meta.url), 'utf8');
+const goStates = [...goSource.matchAll(/^\s*library\w+\s*=\s*"([a-z]+)"$/gm)].map((m) => m[1]);
+check('the states are the ones Go answers', goStates.length === 7 && same([...goStates].sort(), [...STATES].sort()),
+  `Go ${goStates.join(',')}`);
+check('every state has an icon that exists', STATES.every((s) => icons[STATE_ICONS[s]]));
+
+// The query: trimmed, a state Go knows or none, never negative.
+const q = libraryQuery({ text: '  CISCO-PROC ', state: 'nonsense', vendor: ' cisco ' }, -3);
+check('the query is trimmed and bounded', q.text === 'CISCO-PROC' && q.state === '' && q.vendor === 'cisco'
+  && q.offset === 0 && q.limit === 100 && q.index === false && q.source === '');
+check('a known state is kept', libraryQuery({ state: FAILED }, 200).state === FAILED);
+check('the query carries every field Go reads',
+  same(Object.keys(q).sort(), ['index', 'limit', 'offset', 'source', 'state', 'text', 'vendor']));
+const queryStruct = /^type MibLibraryQuery struct \{([\s\S]*?)^\}/m.exec(goSource)?.[1] || '';
+const goTags = [...queryStruct.matchAll(/json:"([a-z]+)"/g)].map((t) => t[1]);
+check('the query names exactly what MibLibraryQuery declares', same([...goTags].sort(), Object.keys(q).sort()),
+  goTags.join(','));
+
+check('a verdict leads to the state its files are in', stateOfVerdict('failed') === FAILED && stateOfVerdict('error') === ERROR
+  && stateOfVerdict('warning') === LOADED && stateOfVerdict('ok') === LOADED && stateOfVerdict('nonsense') === '');
+check('all is the sum of the states', totalOf({ loaded: 3, off: 2, missing: 1 }) === 6 && totalOf(null) === 0);
+
+// Pages: the first replaces, the next appends, a module never twice.
+const p1 = { rows: [{ module: 'A' }, { module: 'B' }] };
+const p2 = { rows: [{ module: 'B' }, { module: 'C' }] };
+const shown = mergePage([], p1, 0);
+check('the first page replaces', same(mergePage([{ module: 'Z' }], p1, 0), p1.rows));
+check('the next page appends without repeating', same(mergePage(shown, p2, 100).map((r) => r.module), ['A', 'B', 'C']));
+check('a page with no rows changes nothing', same(mergePage(shown, null, 100), shown) && same(mergePage(shown, { rows: null }, 0), []));
+
+// Folders: Go's and the settings' are the same folder, written two ways.
+check('a separator and a trailing slash do not matter', normaliseFolder('C:\\MIBs\\vendor\\') === 'C:/MIBs/vendor');
+check('the root stays the root', normaliseFolder('/') === '/');
+const mibFolder = '/home/u/.config/SnmpLens/mibs';
+const added = ['/opt/mibs/', 'C:\\Vendor MIBs'];
+check('the MIB folder is found', folderKeyOf('/home/u/.config/SnmpLens/mibs', mibFolder, added) === mibFolder);
+check('an added folder is found as the settings key it', folderKeyOf('/opt/mibs', mibFolder, added) === '/opt/mibs/');
+check('a Windows folder is found whatever its case', folderKeyOf('c:\\vendor mibs', mibFolder, added) === 'C:\\Vendor MIBs');
+check('a folder the settings do not hold is none', folderKeyOf('/elsewhere', mibFolder, added) === '' && folderKeyOf('', mibFolder, added) === '');
+
+// Switched on: absent means yes, as the load reads it (stores/mibStore.js).
+const enabled = { [mibFolder]: { 'OFF-MIB': false, 'ON-MIB': true } };
+check('a file with no entry is on', switchedOn({ file: 'NEW-MIB' }, mibFolder, enabled));
+check('a file switched off is off', !switchedOn({ file: 'OFF-MIB' }, mibFolder, enabled));
+check('a module with no file is never on', !switchedOn({ module: 'X' }, mibFolder, enabled));
+
+check('loaded, in error and built in are in the tree', [LOADED, ERROR, BUILT_IN].every((s) => inTree({ state: s })));
+check('failed, off, index and missing are not', [FAILED, OFF, INDEX, MISSING].every((s) => !inTree({ state: s })));
+
+// Actions: each applies to the modules it can.
+const rows = [
+  { module: 'A', state: LOADED, file: 'A' },
+  { module: 'B', state: ERROR, file: 'b.txt' },
+  { module: 'C', state: FAILED, file: 'C' },
+  { module: 'D', state: OFF, file: 'D' },
+  { module: 'E', state: BUILT_IN },
+  { module: 'F', state: MISSING },
+  { module: 'G', state: INDEX },
+];
+const all = actionsFor(rows);
+check('switching off takes the modules in the load', same(all.switchOff.map((r) => r.module), ['A', 'B', 'C']));
+check('switching on takes the modules switched off', same(all.switchOn.map((r) => r.module), ['D']));
+check('only modules with a file are exported', same(all.exportable.map((r) => r.module), ['A', 'B', 'C', 'D']));
+check('several files are not opened in the editor', all.editor === null);
+check('one file is', actionsFor([rows[1], rows[4]]).editor?.module === 'B');
+check('nothing selected, nothing to do', same(actionsFor([]), { switchOn: [], switchOff: [], exportable: [], editor: null }));
+
+// What a switch-off takes something from.
+check('the modules something imports', same(importedAmong([{ module: 'A', importedBy: 2 }, { module: 'B', importedBy: 0 }, { module: 'C' }]), ['A']));
+check('none selected, none', same(importedAmong(null), []));
+
+// Selection.
+check('a module is added, then taken out', same(toggled(['A'], 'B'), ['A', 'B']) && same(toggled(['A', 'B'], 'A'), ['B']));
+check('the selection on screen, in the order shown', same(selectedRows(rows, ['D', 'A', 'nowhere']).map((r) => r.module), ['A', 'D']));
+
+// Dates, as SMI writes them.
+check('a four-digit year', smiDate('202312011230Z') === '2023-12-01 12:30');
+check('a two-digit year is the 1900s', smiDate('9912011200Z') === '1999-12-01 12:00');
+check('what is not a date is shown as written', smiDate('20190415Z') === '20190415Z' && smiDate('') === '');
+check('an impossible date is shown as written', smiDate('202313011200Z') === '202313011200Z');
+
+// The file beside a module: only when it says something.
+check('a file named after its module with an extension is not repeated',
+  shownFile({ module: 'CISCO-PROCESS-MIB', file: 'CISCO-PROCESS-MIB.my' }) === '' && shownFile({ module: 'IF-MIB', file: 'IF-MIB' }) === '');
+check('whatever its case', shownFile({ module: 'ACME-MIB', file: 'acme-mib.txt' }) === '');
+check('a file named otherwise is named', shownFile({ module: 'ACME-POE-MIB', file: 'acme-poe.mib' }) === 'acme-poe.mib');
+check('a module with no file has none', shownFile({ module: 'RFC-1212' }) === '');
+
+check('a short text is not folded', !isLong('The MIB module to describe active system processes.'));
+check('many lines are', isLong('a\nb\nc\nd\ne\nf\ng'));
+check('many characters are', isLong('x'.repeat(500)));
+
+// The roll's entry for a missing module.
+const roll = { missing: [{ module: 'VENDOR-SMI', neededBy: [{ file: 'a', symbols: ['x'] }] }] };
+check('the roll names a missing module', missingEntry(roll, 'VENDOR-SMI')?.neededBy.length === 1);
+check('and nothing else', missingEntry(roll, 'IF-MIB') === null && missingEntry(null, 'X') === null);
+
+if (failures) {
+  console.error(`\n${failures} failure(s)`);
+  process.exit(1);
+}
+console.log('\nmiblibrary: all passed');

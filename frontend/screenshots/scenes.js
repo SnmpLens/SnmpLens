@@ -21,7 +21,7 @@
 
 import { ACME_CRAC_ICON } from './simulatorIcon.js';
 
-/** The seven tabs, as App.svelte names them. */
+/** The eight tabs, as App.svelte names them. */
 export const TABS = {
   operations: 'operations',
   traps: 'traps',
@@ -29,7 +29,7 @@ export const TABS = {
   monitor: 'monitor',
   discovery: 'discovery',
   events: 'events',
-  mibeditor: 'mibeditor',
+  mib: 'mib',
   dashboard: 'dashboard',
 };
 
@@ -88,6 +88,94 @@ function scene(base, name, { tab, theme = 'dark', width = 1600, height = 1000, s
     act,
   };
 }
+
+/**
+ * The MIB Library over a library a Cisco shop has: the standard MIBs, Cisco's
+ * own, one vendor file that fails, one switched off, and the modules that are
+ * imported and nobody has — one a source of the index holds, one none does.
+ */
+const MIB_FOLDER = 'C:\\Users\\Public\\AppData\\Roaming\\SnmpLens\\mibs';
+const libraryRow = (module, state, extra = {}) => ({
+  module, state, file: extra.builtin ? undefined : (extra.file || module), folder: extra.builtin ? undefined : MIB_FOLDER,
+  importedBy: 0, copies: [], ...extra,
+});
+const okVerdict = { level: 'ok', count: 0 };
+const LIBRARY_ROWS = [
+  libraryRow('CISCO-PROCESS-MIB', 'loaded', { file: 'CISCO-PROCESS-MIB.my', verdict: okVerdict, root: '1.3.6.1.4.1.9.9.109', vendor: 'ciscoSystems',
+    copies: [{ source: 'cisco', sourceName: 'Cisco', path: 'v2/CISCO-PROCESS-MIB.my', errors: 0 },
+      { source: 'librenms', sourceName: 'LibreNMS', path: 'mibs/cisco/CISCO-PROCESS-MIB', errors: 0 }] }),
+  libraryRow('CISCO-SMI', 'loaded', { file: 'CISCO-SMI.my', verdict: okVerdict, root: '1.3.6.1.4.1.9', vendor: 'ciscoSystems', importedBy: 4 }),
+  libraryRow('CISCO-TC', 'loaded', { file: 'CISCO-TC.my', verdict: okVerdict, root: '1.3.6.1.4.1.9.1.1', vendor: 'ciscoSystems', importedBy: 3 }),
+  libraryRow('CISCO-MEMORY-POOL-MIB', 'error', { file: 'CISCO-MEMORY-POOL-MIB.my', root: '1.3.6.1.4.1.9.9.48', vendor: 'ciscoSystems',
+    verdict: { level: 'error', count: 2, detail: 'ciscoMemoryPoolUtilizationEntry: unknown type CiscoMemoryPoolUtil' } }),
+  libraryRow('CISCO-ENTITY-VENDORTYPE-OID-MIB', 'index', { file: undefined, folder: undefined, importedBy: 1, vendor: 'ciscoSystems', root: '1.3.6.1.4.1.9.12.3',
+    copies: [{ source: 'cisco', sourceName: 'Cisco', path: 'v2/CISCO-ENTITY-VENDORTYPE-OID-MIB.my', errors: 0 }] }),
+  libraryRow('ACME-POE-MIB', 'failed', { file: 'acme-poe.mib', root: '', verdict: { level: 'failed', count: 1, detail: 'line 87: expected OBJECT-TYPE' } }),
+  libraryRow('ENTITY-MIB', 'loaded', { verdict: okVerdict, root: '1.3.6.1.2.1.47', importedBy: 2 }),
+  libraryRow('HOST-RESOURCES-MIB', 'loaded', { verdict: okVerdict, root: '1.3.6.1.2.1.25' }),
+  libraryRow('IF-MIB', 'loaded', { verdict: okVerdict, root: '1.3.6.1.2.1.31', importedBy: 5 }),
+  libraryRow('IP-MIB', 'loaded', { verdict: okVerdict, root: '1.3.6.1.2.1.48', importedBy: 1 }),
+  libraryRow('OLD-ROUTER-MIB', 'off', { file: 'old-router.txt', verdict: { level: 'warning', count: 3 } }),
+  libraryRow('RFC1155-SMI', 'builtin', { builtin: true, importedBy: 1 }),
+  libraryRow('RFC-1212', 'builtin', { builtin: true, importedBy: 1 }),
+  libraryRow('SNMPv2-MIB', 'loaded', { verdict: okVerdict, root: '1.3.6.1.6.3.1', importedBy: 2 }),
+  libraryRow('SNMPv2-SMI', 'loaded', { verdict: okVerdict, root: '0.0', importedBy: 14 }),
+  libraryRow('SNMPv2-TC', 'loaded', { verdict: okVerdict, root: '1.3.6.1.6.3.1.1.4', importedBy: 12 }),
+  libraryRow('ACME-SMI', 'missing', { file: undefined, folder: undefined, importedBy: 1 }),
+];
+const LIBRARY_PAGE = {
+  rows: LIBRARY_ROWS,
+  total: LIBRARY_ROWS.length,
+  counts: { loaded: 10, error: 1, failed: 1, off: 1, builtin: 2, index: 1, missing: 1 },
+  asked: 4,
+};
+const LIBRARY_MODULE = {
+  row: LIBRARY_ROWS[0],
+  identity: {
+    language: 'SMIv2',
+    organization: 'Cisco Systems, Inc.',
+    contactInfo: 'Cisco Systems\nCustomer Service\n\nPostal: 170 W Tasman Drive\nSan Jose, CA  95134\nUSA\n\nTel: +1 800 553-NETS',
+    description: 'The MIB module to describe active system processes.',
+    lastUpdated: '201105060000Z',
+    revisions: [
+      { date: '201105060000Z', description: 'Added cpmCPUMemoryHCUsed and cpmCPUMemoryHCFree, the 64-bit counterparts of the memory objects.' },
+      { date: '200811100000Z', description: 'Added cpmCPUTotal5minRev, cpmCPUTotal1minRev and cpmCPUTotal5secRev.' },
+      { date: '200602250000Z', description: 'Added the CPU threshold table.' },
+      { date: '199801010000Z', description: 'Initial version of this MIB module.' },
+    ],
+    root: '1.3.6.1.4.1.9.9.109',
+    objects: 61,
+    tables: 4,
+    notifications: 2,
+    types: 0,
+  },
+  imports: ['CISCO-SMI', 'ENTITY-MIB', 'SNMP-FRAMEWORK-MIB', 'SNMPv2-CONF', 'SNMPv2-SMI', 'SNMPv2-TC'],
+  importedBy: [],
+  subtrees: ['1.3.6.1.4.1.9.9.109'],
+};
+
+/**
+ * MibDependencyGraph's answer around that module, as Go gives it: one row per
+ * module with what it imports and what imports it. ENTITY-MIB brings two
+ * modules of its own, one of them switched off.
+ */
+const LIBRARY_GRAPH = (() => {
+  const imports = {
+    'CISCO-PROCESS-MIB': ['CISCO-SMI', 'ENTITY-MIB', 'SNMP-FRAMEWORK-MIB', 'SNMPv2-CONF', 'SNMPv2-SMI', 'SNMPv2-TC'],
+    'CISCO-SMI': ['SNMPv2-SMI'],
+    'ENTITY-MIB': ['SNMPv2-SMI', 'SNMPv2-TC', 'SNMPv2-CONF', 'SNMP-FRAMEWORK-MIB', 'IANA-ENTITY-MIB', 'UUID-TC-MIB'],
+    'SNMP-FRAMEWORK-MIB': ['SNMPv2-SMI', 'SNMPv2-TC', 'SNMPv2-CONF'],
+    'IANA-ENTITY-MIB': ['SNMPv2-SMI', 'SNMPv2-TC'],
+    'UUID-TC-MIB': ['SNMPv2-SMI', 'SNMPv2-TC'],
+    'SNMPv2-CONF': ['SNMPv2-SMI'],
+    'SNMPv2-TC': ['SNMPv2-SMI'],
+    'SNMPv2-SMI': [],
+  };
+  return Object.entries(imports).map(([module, list]) => ({
+    module, file: module, imports: list, present: true, loaded: module !== 'UUID-TC-MIB', builtIn: false,
+    importedBy: Object.keys(imports).filter((m) => imports[m].includes(module)),
+  }));
+})();
 
 /**
  * The estate the target and credential scenes share, so the profile named in
@@ -242,12 +330,25 @@ const CATALOGUE = [
   },
   {
     base: 'mib-editor',
-    tab: TABS.mibeditor,
+    tab: TABS.mib,
+    // The MIB tab opens at the view it was left on, the Library by default.
+    seeds: { snmplens_mib_view: 'editor' },
     height: 1100,
     // Without this the editor shows its empty state — "pick a MIB on the left"
     // — which is a picture of the file list, not of the editor.
     act: ['ACME-POE-MIB'],
     describe: 'A MIB open, highlighted, with the analysis pointing at the line.',
+  },
+  {
+    base: 'mib-library',
+    tab: TABS.mib,
+    seeds: { snmplens_mib_view: 'library' },
+    height: 1000,
+    bindings: { MibLibrarySearch: LIBRARY_PAGE, MibModuleInfo: LIBRARY_MODULE, MibDependencyGraph: LIBRARY_GRAPH },
+    // The detail is what the Library is for: a module's state, what it says of
+    // itself, what it imports and what imports it.
+    act: ['CISCO-PROCESS-MIB'],
+    describe: 'The modules of the library, each in its state, and one of them described.',
   },
   {
     base: 'target-manager',
@@ -573,7 +674,8 @@ export function checkScenes(seeds) {
   const { content, diagnostics } = geometryMib();
   return [
     scene(base, 'check-mib-editor-geometry', {
-      tab: TABS.mibeditor,
+      tab: TABS.mib,
+      seeds: { snmplens_mib_view: 'editor' },
       theme: 'dark',
       width: 1400,
       height: 900,

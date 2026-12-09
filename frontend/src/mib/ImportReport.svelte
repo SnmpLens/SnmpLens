@@ -6,7 +6,7 @@
   import MibDiagnosis from './MibDiagnosis.svelte';
   import { mibEditorStore } from '../stores/mibEditorStore';
   import { notificationStore } from '../stores/notifications';
-  import { requestTab } from '../stores/tabRequest';
+  import { showMibView } from '../stores/mibView';
   import { shortPath, canChoose, LOAD_WARN, LOAD_ERROR, LOAD_FAIL, REPLACED, PRESENT } from '../utils/importReport';
   import { ICONS as VERDICT_ICONS, OK } from '../utils/mibVerdict';
 
@@ -60,7 +60,7 @@
       notificationStore.add(String(e), 'error');
       return;
     }
-    requestTab('mibeditor');
+    showMibView('editor');
     dispatch('close');
   }
 </script>
@@ -198,7 +198,7 @@
                   {#if row.load && row.load.status !== OK}
                     <div class="actions">
                       <button class="btn btn-small" on:click={() => openInEditor(row.storedAs)}>
-                        <Icon name="book-marked" size={13} /> {$_('settings.mibs.openInEditor')}
+                        <Icon name="book-marked" size={13} /> {$_('mibLibrary.openInEditor')}
                       </button>
                     </div>
                   {/if}

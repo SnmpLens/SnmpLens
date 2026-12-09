@@ -61,14 +61,15 @@ and diagnostics MOVE out of Settings → MIB, and no release comes before the fu
   Settings → MIB → Sources is not searched, as the finder does not search it.
 - **A module's detail** opens beside the list: its file and state; the verdict and the diagnosis (`MibDiagnose`);
   for a loaded module, its MODULE-IDENTITY — organisation, last updated, description, revisions — which `pkg/mib`
-  does not expose today; what it imports and what imports it (the graph); where it starts in the tree and its
+  does not expose today; what it imports and what imports it, drawn as a layered diagram; where it starts in the tree and its
   vendor; the sources that hold it, with each copy's error count.
 - **Actions are the ones that exist**, from the row or the detail: fetch with its imports (`MibIndexFetch`), switch
   on or off (`mibPathsStore`), open in the editor, show in the MIB tree, diagnose, export with dependencies
-  (`MibEditorExportWithDependencies`), and the file list's rename, duplicate and delete (`FileActions`). Several
-  modules can be selected and fetched or switched together.
-- **Settings → MIB keeps what is set once**: the folders (the MIB folder, added ones, the system's) and the
-  sources of the index. The checkbox per file, the missing dependencies, the dependency graph and the diagnostics
+  (`MibEditorExportWithDependencies`). Several modules can be selected and fetched or switched together. Rename,
+  duplicate and delete stay in the editor's file list, one click away through "Open in the editor": `FileActions`
+  works on the editor's buffer and its undo history, which the Library does not hold.
+- **Settings → MIB keeps what is set once**: the folders (the MIB folder, added ones, the system's, each with its
+  "enable all" and "disable all") and the sources of the index. The checkbox per file, the missing dependencies, the dependency graph and the diagnostics
   move to the Library, and the settings link there. Two screens judging the same files is what the single verdict
   was made to end.
 - **The finder dialog stays where it is opened**, from a walk's row or a GET's result: it answers in place, without
@@ -81,7 +82,7 @@ and diagnostics MOVE out of Settings → MIB, and no release comes before the fu
   its subtrees; `MibModuleInfo(module)` for the detail, MODULE-IDENTITY included. Tests on the real embedded index:
   `CISCO-PROCESS-MIB` by name, by its OID and under Cisco; a module the library holds and one it lacks; a source
   switched off; the page bounds. The search measured again through the bridge's types.
-- [ ] **2. The MIB tab and the Library, over the library.** The view switch; the list of the library's modules with
+- [x] **2. The MIB tab and the Library, over the library.** (#240) The view switch; the list of the library's modules with
   their states, the detail, the actions; Settings → MIB reduced to folders and sources, linking to the Library. The
   list's logic is a pure module under `utils/` tested under node, as `mibeditor/fileMenu.js` is; five locales;
   `tools/editorcheck.mjs` still passes. A build to try.

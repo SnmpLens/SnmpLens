@@ -3,6 +3,8 @@ package mibindex
 import (
 	"bytes"
 	"compress/gzip"
+	"errors"
+	"fmt"
 	"io"
 	"reflect"
 	"strings"
@@ -161,18 +163,61 @@ func inflate(t testing.TB, data []byte) []byte {
 	return out
 }
 
+// decodeBounded is DecodeSymbols with a bound a test can afford to reach.
+func decodeBounded(data []byte, bound int64) (*Symbols, error) {
+	var modules []SymbolModule
+	s, err := decodeSymbols(bytes.NewReader(data), bound, false, func(m SymbolModule) error {
+		modules = append(modules, m)
+		return nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	s.Modules = modules
+	return s, nil
+}
+
+// Each module is handed over once it is read and checked; an error from the
+// one reading stops the reading, and a module that fails its checks is never
+// handed over.
+func TestSymbolsAreReadModuleByModule(t *testing.T) {
+	data := encodeSymbols(t, sampleSymbols())
+	var seen []string
+	head, err := ReadSymbols(bytes.NewReader(data), func(m SymbolModule) error {
+		seen = append(seen, fmt.Sprintf("%s:%d", m.Name, len(m.Symbols)))
+		return nil
+	})
+	if err != nil || head.Modules != nil || strings.Join(seen, " ") != "CISCO-PROCESS-MIB:11 CISCO-SMI:2 EMPTY-MIB:0" {
+		t.Fatalf("read %v, header %+v, %v", seen, head, err)
+	}
+	stop := errors.New("enough")
+	calls := 0
+	if _, err := ReadSymbols(bytes.NewReader(data), func(SymbolModule) error { calls++; return stop }); !errors.Is(err, stop) || calls != 1 {
+		t.Errorf("stopped after %d modules: %v", calls, err)
+	}
+	text := string(inflate(t, data))
+	spoilt := strings.Replace(text, "\tcpmCPUTotalEntry\tr\t12\t1\n", "\tcpmCPUTotalEntry\tr\t12\t1\n\tcpmCPUTotalEntry\tr\t13\t\n", 1)
+	calls = 0
+	if _, err := ReadSymbols(bytes.NewReader(gz(spoilt)), func(SymbolModule) error { calls++; return nil }); err == nil || calls != 0 {
+		t.Errorf("a module with a symbol given twice: %d handed over, %v", calls, err)
+	}
+}
+
 func TestDecodeSymbolsStopsAtItsBound(t *testing.T) {
 	const bound = 1 << 20
 	header := "snmplens-mib-symbols 1\nbuilt 2026-12-08T06:00:00Z\nengine e\nsource cisco cisco/cisco-mibs " + commitA + "\n\n"
-	// The same module over and over: each line reads, and only the whole is
-	// refused, so it is the bound that stops the reading.
-	row := "X-MIB\t" + strings.Repeat("a", 64) + "\n"
-	if _, err := decodeSymbols(bytes.NewReader(gz(header+strings.Repeat(row, bound/len(row)+1))), bound, false); err == nil ||
-		!strings.Contains(err.Error(), "once decompressed") {
+	// Modules in order, each one read and checked as it comes, so it is the
+	// bound that stops the reading.
+	var rows strings.Builder
+	for i := 0; rows.Len() <= bound; i++ {
+		fmt.Fprintf(&rows, "M%07d-MIB\t%s\n", i, strings.Repeat("a", 64))
+	}
+	if _, err := decodeBounded(gz(header+rows.String()), bound); err == nil || !strings.Contains(err.Error(), "once decompressed") {
 		t.Fatalf("decoded past its bound: %v", err)
 	}
+	row := "X-MIB\t" + strings.Repeat("a", 64) + "\n"
 	// Under the bound, the very same rows are only a module given twice.
-	if _, err := decodeSymbols(bytes.NewReader(gz(header+row+row)), bound, false); err == nil ||
+	if _, err := decodeBounded(gz(header+row+row), bound); err == nil ||
 		strings.Contains(err.Error(), "once decompressed") {
 		t.Fatalf("a small file hit the bound: %v", err)
 	}
@@ -185,7 +230,7 @@ func FuzzDecodeSymbols(f *testing.F) {
 	f.Add([]byte("snmplens-mib-symbols 1\nbuilt 2026-12-08T06:00:00Z\nengine e\nsource cisco cisco/cisco-mibs " + commitA +
 		"\n\nX-MIB\t" + strings.Repeat("a", 64) + "\n\tx\tn\t0\t1.3\n\ty\ts\t2\t1\n"))
 	f.Fuzz(func(t *testing.T, text []byte) {
-		s, err := decodeSymbols(bytes.NewReader(gz(string(text))), 1<<20, false)
+		s, err := decodeBounded(gz(string(text)), 1<<20)
 		if err != nil {
 			return
 		}

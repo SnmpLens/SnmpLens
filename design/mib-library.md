@@ -201,11 +201,17 @@ On 2026-12-09, `tools/mibindex build -symbols` over the four sources, on the sam
 - [x] **5a. The format and the builder.** `pkg/mibindex`'s symbol files, tested and fuzzed; `tools/mibindex build`
   writing them from the load it already does. A local build over the four sources, measured: sizes, time, memory;
   and the search structure measured on what it wrote (below).
-- [ ] **5b. Publishing.** `mib-index.yml` builds, compares, signs and publishes them beside the light index; a pull
+- [x] **5b. Publishing.** `mib-index.yml` builds, compares, signs and publishes them beside the light index; a pull
   request runs it on the real sources; the first publication is SnmpLens/mib-index's own workflow, run when the user
-  says so.
-- [ ] **5c. Downloading.** Per source, kept, checked on every read, set aside when it fails; Settings → MIBs. Go tests
-  against a release served by the test.
+  says so. First published on 2026-12-09, `index-20261209-011620`: the four files the local build measured, to the
+  byte, each signed.
+- [x] **5c. Downloading.** Per source, kept, checked on every read, set aside when it fails; Settings → MIBs. Go tests
+  against a release served by the test. A file of symbols belongs to the build it was made with, so it is downloaded
+  from the release of the index ANSWERING, found by its tag (`ReleaseTag`, the time the index was built), and refused
+  when its header names another source or another build: one key signs every file of a release. Kept in
+  `mib-index/symbols/`, the signature written last; symbols from an index older than the one answering stay usable
+  and are said older; a release from before the symbols (the one v1.10.0 embeds) is said to have none rather than
+  failing. Over the real release: the four sources downloaded and read in 1.6 to 3.6 s each.
 - [ ] **5d. Searching by name in the Library**, the loaded modules' definitions and the downloaded sources'; the
   demo. A build to try.
 - [ ] **5e. The site and CLAUDE.md.**

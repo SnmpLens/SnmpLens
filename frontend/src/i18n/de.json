@@ -731,7 +731,21 @@
         "modules": "{count, plural, one {# Modul} other {# Module}}",
         "up": "Früher fragen",
         "down": "Später fragen",
-        "orderHint": "Halten mehrere Quellen dasselbe Modul, wird zuerst eine Kopie genommen, die sich fehlerfrei lesen lässt, dann die weiter oben in dieser Liste stehende Quelle."
+        "orderHint": "Halten mehrere Quellen dasselbe Modul, wird zuerst eine Kopie genommen, die sich fehlerfrei lesen lässt, dann die weiter oben in dieser Liste stehende Quelle.",
+        "symbols": {
+          "intro": "Mit den Objektnamen einer Quelle findet die MIB-Bibliothek ein Modul anhand eines Objekts, das es definiert (cpmCPUTotal5minRev), auf diesem Computer. Sie werden pro Quelle aus dem Release des antwortenden Index heruntergeladen und bei jedem Lesen gegen seine Signatur geprüft.",
+          "absent": "Objektnamen nicht heruntergeladen.",
+          "kept": "Objektnamen: {mb, number} MB, aus dem Index vom {date}.",
+          "older": "Älter als der antwortende Index: erneut herunterladen, um seine eigenen zu erhalten.",
+          "setAside": "Die zuvor heruntergeladenen Objektnamen wurden beiseitegelegt: {problem}",
+          "unpublished": "Das Release dieses Index enthält keine Objektnamen: zuerst nach einem neueren Index suchen, dann herunterladen.",
+          "download": "Objektnamen herunterladen",
+          "downloadAgain": "Erneut herunterladen",
+          "remove": "Entfernen",
+          "working": "Läuft…",
+          "taken": "{count, plural, one {# Name} other {# Namen}} in {modules, plural, one {# Modul} other {# Modulen}}.",
+          "failed": "Die Objektnamen konnten nicht heruntergeladen werden: {error}"
+        }
       }
     },
     "snmp": {

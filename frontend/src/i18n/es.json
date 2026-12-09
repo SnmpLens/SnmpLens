@@ -731,7 +731,21 @@
         "modules": "{count, plural, one {# módulo} other {# módulos}}",
         "up": "Consultar antes",
         "down": "Consultar después",
-        "orderHint": "Cuando varias fuentes tienen un mismo módulo, se toma primero una copia que se lee sin errores, y luego la fuente más alta en esta lista."
+        "orderHint": "Cuando varias fuentes tienen un mismo módulo, se toma primero una copia que se lee sin errores, y luego la fuente más alta en esta lista.",
+        "symbols": {
+          "intro": "Los nombres de objetos de una fuente permiten a la Biblioteca MIB encontrar un módulo por un objeto que define (cpmCPUTotal5minRev), en este equipo. Se descargan de la release del índice que responde, fuente por fuente, y se comprueban con su firma cada vez que se leen.",
+          "absent": "Nombres de objetos no descargados.",
+          "kept": "Nombres de objetos: {mb, number} MB, del índice del {date}.",
+          "older": "Más antiguos que el índice que responde: descárguelos de nuevo para tener los suyos.",
+          "setAside": "Los nombres de objetos descargados antes se apartaron: {problem}",
+          "unpublished": "La release de este índice no tiene nombres de objetos: busque un índice más reciente y después descárguelos.",
+          "download": "Descargar los nombres de objetos",
+          "downloadAgain": "Descargar de nuevo",
+          "remove": "Eliminar",
+          "working": "En curso…",
+          "taken": "{count, plural, one {# nombre} other {# nombres}} en {modules, plural, one {# módulo} other {# módulos}}.",
+          "failed": "No se pudieron descargar los nombres de objetos: {error}"
+        }
       }
     },
     "snmp": {

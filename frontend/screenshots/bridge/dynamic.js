@@ -435,6 +435,18 @@ dynamic.MibIndexSources = () => ({
 });
 
 /**
+ * Each source's object names (MibSymbolsSources), as Go says they are here:
+ * Cisco's downloaded with the index answering, the others not. The sizes are
+ * those of the first index published with them.
+ */
+dynamic.MibSymbolsSources = () => [
+  { source: 'cisco', name: 'Cisco', state: 'kept', built: '2026-12-08T18:16:47Z', size: 1266603 },
+  { source: 'netdisco', name: 'netdisco-mibs', state: 'absent' },
+  { source: 'librenms', name: 'LibreNMS', state: 'absent' },
+  { source: 'pysnmp', name: 'pysnmp\u2019s MIB corpus', state: 'absent' },
+];
+
+/**
  * The session list, with its target list kept in step with the series.
  *
  * The fixture names three targets and the chart now draws five. The panel takes
@@ -526,6 +538,8 @@ const DEMO_ONLY = {
   SimulatorDisconnect: 'Unplugging a cable writes to your configuration directory and recables the devices running on this machine.',
   MibIndexFetch: 'Fetching a MIB downloads it from its source and writes it to your MIB folder.',
   MibIndexUpdate: 'A newer MIB index is downloaded from its release and written to your configuration directory.',
+  MibSymbolsFetch: 'A source\u2019s object names are downloaded from the release of the MIB index and written to your configuration directory.',
+  MibSymbolsRemove: 'Removing a source\u2019s object names deletes their file from your configuration directory.',
 };
 
 for (const [name, why] of Object.entries(DEMO_ONLY)) {

@@ -2,9 +2,9 @@
   import { onMount } from 'svelte';
   import { _ } from 'svelte-i18n';
   import Icon from '../Icon.svelte';
-  import { MibIndexSources, MibIndexUpdate } from '../../wailsjs/go/app/App';
+  import { MibIndexSources, MibIndexUpdate, MibSymbolsSources, MibSymbolsFetch, MibSymbolsRemove } from '../../wailsjs/go/app/App';
   import { mibSources } from '../stores/mibSources';
-  import { orderedSources, askedCount } from '../utils/mibSources';
+  import { orderedSources, askedCount, symbolsView } from '../utils/mibSources';
 
   /**
    * Settings → MIB → Sources (design/mib-workshop.md, step 5): the sources the
@@ -13,6 +13,10 @@
    *
    * The preferences are the renderer's (stores/mibSources.js); Go describes
    * the index (MibIndexSources) and takes a newer one (MibIndexUpdate).
+   *
+   * Each source's object names — the full index, design/mib-library.md step
+   * 5 — are downloaded here when asked, from the release of the index
+   * answering (MibSymbolsFetch), and removed (MibSymbolsRemove).
    */
 
   let info = null;
@@ -20,6 +24,11 @@
   let updating = false;
   /** What the last check for a newer index said. */
   let update = null;
+  /** Each source's object names, by source ID, as Go says they are. */
+  let symbols = {};
+  /** The source whose names are being downloaded or removed, and what the last attempt said, by source. */
+  let symbolsBusy = '';
+  let symbolsNote = {};
 
   $: rows = orderedSources(info?.sources, $mibSources);
   $: asked = askedCount(info?.sources, $mibSources);
@@ -32,6 +41,32 @@
       error = '';
     } catch (e) {
       error = String(e?.message || e);
+    }
+    await refreshSymbols();
+  }
+
+  async function refreshSymbols() {
+    try {
+      const list = (await MibSymbolsSources()) ?? [];
+      symbols = Object.fromEntries(list.map((s) => [s.source, s]));
+    } catch (e) {
+      symbols = {};
+    }
+  }
+
+  async function symbolsAction(id, act) {
+    symbolsBusy = id;
+    symbolsNote = { ...symbolsNote, [id]: null };
+    try {
+      const state = await (act === 'remove' ? MibSymbolsRemove(id) : MibSymbolsFetch(id));
+      if (state) symbols = { ...symbols, [id]: state };
+      if (act !== 'remove' && state?.state === 'kept') {
+        symbolsNote = { ...symbolsNote, [id]: { kind: 'good', count: state.symbols, modules: state.modules } };
+      }
+    } catch (e) {
+      symbolsNote = { ...symbolsNote, [id]: { kind: 'bad', error: String(e?.message || e) } };
+    } finally {
+      symbolsBusy = '';
     }
   }
 
@@ -115,6 +150,45 @@
             </div>
             <div class="hint mono" title={s.url}>{s.repo} @ {short(s.commit)}</div>
             {#if s.licence}<div class="hint licence">{s.licence}</div>{/if}
+            {#if symbols[s.id]}
+              {@const view = symbolsView(symbols[s.id])}
+              {@const note = symbolsNote[s.id]}
+              <div class="symbols">
+                <span class="hint" class:warn-text={view.kind === 'setAside' || view.kind === 'unpublished'}>
+                  {#if view.kind === 'kept'}
+                    {$_('settings.mibs.sources.symbols.kept', { values: { mb: view.mb, date: day(symbols[s.id].built) } })}
+                    {#if symbols[s.id].older}{$_('settings.mibs.sources.symbols.older')}{/if}
+                  {:else if view.kind === 'setAside'}
+                    {$_('settings.mibs.sources.symbols.setAside', { values: { problem: symbols[s.id].problem || '' } })}
+                  {:else if view.kind === 'unpublished'}
+                    {$_('settings.mibs.sources.symbols.unpublished')}
+                  {:else}
+                    {$_('settings.mibs.sources.symbols.absent')}
+                  {/if}
+                </span>
+                {#if symbolsBusy === s.id}
+                  <span class="hint"><Icon name="loader-circle" class="icon-spin" size={13} /> {$_('settings.mibs.sources.symbols.working')}</span>
+                {:else}
+                  {#if view.canDownload}
+                    <button class="btn-small" on:click={() => symbolsAction(s.id, 'fetch')} disabled={!!symbolsBusy}>
+                      <Icon name="download" size={13} />
+                      {view.kind === 'absent' || view.kind === 'unpublished'
+                        ? $_('settings.mibs.sources.symbols.download') : $_('settings.mibs.sources.symbols.downloadAgain')}
+                    </button>
+                  {/if}
+                  {#if view.canRemove}
+                    <button class="btn-small" on:click={() => symbolsAction(s.id, 'remove')} disabled={!!symbolsBusy}>
+                      <Icon name="trash-2" size={13} /> {$_('settings.mibs.sources.symbols.remove')}
+                    </button>
+                  {/if}
+                {/if}
+              </div>
+              {#if note?.kind === 'good'}
+                <div class="hint">{$_('settings.mibs.sources.symbols.taken', { values: { count: note.count, modules: note.modules } })}</div>
+              {:else if note?.kind === 'bad'}
+                <p class="note bad">{$_('settings.mibs.sources.symbols.failed', { values: { error: note.error } })}</p>
+              {/if}
+            {/if}
           </div>
           <div class="source-move">
             <button class="btn-small" on:click={() => mibSources.move(info.sources, s.id, -1)} disabled={i === 0}
@@ -126,6 +200,7 @@
       {/each}
     </ol>
     <p class="hint">{$_('settings.mibs.sources.orderHint')}</p>
+    <p class="hint">{$_('settings.mibs.sources.symbols.intro')}</p>
   {:else if !error}
     <p class="hint">{$_('common.loading')}</p>
   {/if}
@@ -267,6 +342,28 @@
 
   .licence {
     font-style: italic;
+  }
+
+  .symbols {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-top: 6px;
+  }
+
+  .symbols .hint {
+    margin: 0;
+  }
+
+  .symbols .btn-small {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+  }
+
+  .warn-text {
+    color: var(--warning-color);
   }
 
   .source-move {

@@ -25,7 +25,7 @@ func (s *Service) LibraryModules() map[string]bool {
 	lib := s.library()
 	out := map[string]bool{}
 	for _, name := range lib.order {
-		if module := declaredModuleName(lib.files[name]); module != "" {
+		if module := declaredModule(lib.files[name]); module != "" {
 			out[module] = true
 		}
 	}

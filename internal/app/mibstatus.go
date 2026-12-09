@@ -122,26 +122,36 @@ func (a *App) MibFileStatuses() []MibFileStatus {
 
 	out := make([]MibFileStatus, 0, len(names)+len(loads))
 	fresh := make(map[string]mibAnalysisEntry, len(names))
-	for _, name := range names {
-		path, err := mib.SafeMibPath(a.persistentMibDir, name)
-		if err != nil {
-			continue
-		}
+	// analysed is a file's analysis, from the cache while the file is the
+	// one analysed. Names are unique across the library, the added folders'
+	// files included: one an earlier folder holds is shadowed, not loaded.
+	analysed := func(name, path string) (mibAnalysisEntry, bool) {
 		info, err := os.Stat(path)
 		if err != nil {
-			continue
+			return mibAnalysisEntry{}, false
 		}
 		e, ok := known[name]
 		if !ok || e.size != info.Size() || !e.modTime.Equal(info.ModTime()) {
 			raw, err := os.ReadFile(path)
 			if err != nil {
-				continue
+				return mibAnalysisEntry{}, false
 			}
 			content, _, _ := mib.DecodeSource(raw)
 			e = mibAnalysisEntry{size: info.Size(), modTime: info.ModTime(),
 				diags: mib.AnalyseAll(content, cat).Diagnostics}
 		}
 		fresh[name] = e
+		return e, true
+	}
+	for _, name := range names {
+		path, err := mib.SafeMibPath(a.persistentMibDir, name)
+		if err != nil {
+			continue
+		}
+		e, ok := analysed(name, path)
+		if !ok {
+			continue
+		}
 		status := MibFileStatus{Name: name, Verdict: mib.JudgeMuted(nil, e.diags, muted)}
 		if load, ok := loads[name]; ok {
 			status.Loaded = true
@@ -150,8 +160,11 @@ func (a *App) MibFileStatuses() []MibFileStatus {
 		out = append(out, status)
 	}
 	// A file loaded from a folder added in the settings is judged like the
-	// others, read from where it is (pkg/mib/library.go); by its load alone
-	// when it cannot be read.
+	// others, read from where it is (pkg/mib/library.go) and cached as they
+	// are; by its load alone when it cannot be read. Its path is asked once
+	// for all of them: FilePath per file read the whole library again each
+	// time, and with the analysis left uncached, a folder of 1 459 MIBs took
+	// minutes at every call.
 	var elsewhere []string
 	for name := range loads {
 		if _, ok := fresh[name]; !ok {
@@ -159,13 +172,16 @@ func (a *App) MibFileStatuses() []MibFileStatus {
 		}
 	}
 	sort.Strings(elsewhere)
+	var paths map[string]string
+	if len(elsewhere) > 0 {
+		paths = a.mibService.FilePaths()
+	}
 	for _, name := range elsewhere {
 		load := loads[name]
 		var diags []mib.Diagnostic
-		if path, ok := a.mibService.FilePath(name); ok {
-			if raw, err := os.ReadFile(path); err == nil {
-				content, _, _ := mib.DecodeSource(raw)
-				diags = mib.AnalyseAll(content, cat).Diagnostics
+		if path, ok := paths[name]; ok {
+			if e, ok := analysed(name, path); ok {
+				diags = e.diags
 			}
 		}
 		out = append(out, MibFileStatus{Name: name, Loaded: true, Verdict: mib.JudgeMuted(&load, diags, muted)})

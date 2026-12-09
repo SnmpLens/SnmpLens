@@ -5,6 +5,7 @@ import (
 	_ "embed"
 	"errors"
 	"fmt"
+	"maps"
 	"slices"
 	"sync"
 )
@@ -45,6 +46,8 @@ type Lookup struct {
 	bySubtree map[string][]int
 	// byName lists every copy of a module, the preferred first.
 	byName map[string][]int
+	// names are byName's keys, sorted.
+	names []string
 }
 
 // NewLookup indexes ix for the questions below.
@@ -59,9 +62,11 @@ func NewLookup(ix *Index) *Lookup {
 		}
 		l.byName[m.Name] = append(l.byName[m.Name], i)
 	}
-	for _, copies := range l.byName {
+	for name, copies := range l.byName {
 		slices.SortStableFunc(copies, func(a, b int) int { return compare(l.rank, ix.Modules[a], ix.Modules[b]) })
+		l.names = append(l.names, name)
 	}
+	slices.Sort(l.names)
 	return l
 }
 
@@ -106,7 +111,11 @@ func (l *Lookup) asked(name string, rank map[string]int) []Module {
 			out = append(out, m)
 		}
 	}
-	slices.SortStableFunc(out, func(a, b Module) int { return compare(rank, a, b) })
+	// byName is in the index's order already: sorting again is for a ranking
+	// of the person's.
+	if !maps.Equal(rank, l.rank) {
+		slices.SortStableFunc(out, func(a, b Module) int { return compare(rank, a, b) })
+	}
 	return out
 }
 
@@ -175,6 +184,24 @@ func (l *Lookup) Module(source, name string) (Module, bool) {
 		}
 	}
 	return Module{}, false
+}
+
+// Copies lists the copies of a module the sources asked hold, the preferred
+// first (see ranking).
+func (l *Lookup) Copies(name string, sources []string) []Module {
+	return l.asked(name, l.ranking(sources))
+}
+
+// Names lists, sorted, every module at least one of the sources asked holds.
+func (l *Lookup) Names(sources []string) []string {
+	rank := l.ranking(sources)
+	out := make([]string, 0, len(l.names))
+	for _, name := range l.names {
+		if slices.ContainsFunc(l.byName[name], func(i int) bool { return hasRank(rank, l.Index.Modules[i].Source) }) {
+			out = append(out, name)
+		}
+	}
+	return out
 }
 
 // copyFor is the copy of a module an importer is given: its own source's,

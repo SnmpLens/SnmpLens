@@ -78,7 +78,7 @@ func (s *Service) moduleGraph(loadedOf func(modules []string) map[string]bool) (
 
 	for _, file := range lib.order {
 		path := lib.files[file]
-		module, imports := readImports(path)
+		module, imports := headImports(path)
 		if module == "" {
 			// No module definition: named after its file rather than dropped,
 			// so that it is in the list at all.

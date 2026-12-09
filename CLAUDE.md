@@ -465,6 +465,25 @@ update carrying a newer index supersedes it. The settings count the modules from
 streams (`mibindex.Count`: 43 ms, against 0.42 s and 23 MB for a decode), and where a file of the MIB folder came
 from is found by its checksum (`ListMibOrigins`, `mibindex.WithChecksums`), with no record kept of what was fetched.
 
+## The MIB Library
+
+`design/mib-library.md`. The Library lists MODULES, the library's and the index's, each in one state read from what
+Go already decides (`internal/app/miblibrary.go`): the verdict on its file (`MibFileStatuses`), the dependency graph
+(`Present`, `BuiltIn`) and the copies the sources asked hold. Nothing judges a file again, so the Library and the
+screens listing files cannot disagree. `MibLibrarySearch` reads a dotted query as an OID — the loaded modules on its
+path, then the index's that start below where the loaded MIBs name it, the finder's rule — and anything else as part
+of a name, the exact name first. `MibModuleInfo` adds what a loaded module says of itself (`mib.Service.ModuleIdentity`),
+its imports and its importers. A module's vendor is its root's enterprise (`pkg/enterprise`), not a field of the index:
+870 of them in the index of 2026-12-08.
+
+**What the head of a library file says is remembered** (`pkg/mib/headcache.go`): whether the gate lets it in, the
+module it declares and what it imports, while the file keeps its size and modification time. Each question about the
+library reads it again (`Service.library` lists every added folder and gates each file in it), and one per FILE is
+quadratic: `MibFileStatuses` asked `FilePath` for every file loaded from an added folder and analysed each one again,
+and over an added folder of 1 459 MIBs it took more than four minutes at every call. `FilePaths` reads the library once.
+Measured on that folder: the verdicts 15 ms once analysed (the first after a load analyses every file, 54 s there), a
+Library search 60-120 ms instead of 2 s.
+
 ## The port mapper
 
 *Network → Port map* says what is plugged into which port of a switch: the MAC addresses it learnt on each, the IP

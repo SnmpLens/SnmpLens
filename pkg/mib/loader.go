@@ -57,7 +57,7 @@ func newLibrarySource(lib *library) *librarySource {
 	}
 	byModule := map[string][]string{}
 	for _, f := range lib.order {
-		if module := declaredModuleName(lib.files[f]); module != "" {
+		if module := declaredModule(lib.files[f]); module != "" {
 			s.declared[f] = module
 			byModule[module] = append(byModule[module], f)
 		}

@@ -1,0 +1,685 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)" />
+<meta name="theme-color" content="#1e1e1e" media="(prefers-color-scheme: dark)" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>SNMPv3 errors: wrong digest, notInTimeWindow, unknown engine ID</title>
+<meta name="description" content="What wrong digest, notInTimeWindow, unknown engine ID, unknown user name and decryption error mean in SNMPv3, and the order to check the causes in." />
+<meta name="robots" content="max-image-preview:large" />
+<link rel="canonical" href="https://snmplens.com/snmpv3-errors.html" />
+<link rel="icon" type="image/png" sizes="48x48" href="assets/img/favicon-48.png" />
+<link rel="icon" type="image/png" sizes="192x192" href="assets/img/favicon-192.png" />
+<link rel="apple-touch-icon" sizes="180x180" href="assets/img/apple-touch-icon.png" />
+
+<meta property="og:type" content="website" />
+<meta property="og:site_name" content="SnmpLens" />
+<meta property="og:locale" content="en_GB" />
+<meta property="og:title" content="SNMPv3 errors: wrong digest, notInTimeWindow, unknown engine ID" />
+<meta property="og:description" content="What wrong digest, notInTimeWindow, unknown engine ID, unknown user name and decryption error mean in SNMPv3, and the order to check the causes in." />
+<meta property="og:url" content="https://snmplens.com/snmpv3-errors.html" />
+<meta property="og:image" content="https://snmplens.com/assets/img/og-card-docs.png" />
+<meta property="og:image:width" content="1200" />
+<meta property="og:image:height" content="630" />
+<meta property="og:image:alt" content="The SnmpLens MIB editor with a vendor MIB open, syntax highlighted and its diagnostics listed." />
+<meta name="twitter:card" content="summary_large_image" />
+<meta name="twitter:title" content="SNMPv3 errors: wrong digest, notInTimeWindow, unknown engine ID" />
+<meta name="twitter:description" content="What wrong digest, notInTimeWindow, unknown engine ID, unknown user name and decryption error mean in SNMPv3, and the order to check the causes in." />
+<meta name="twitter:image" content="https://snmplens.com/assets/img/og-card-docs.png" />
+<meta name="twitter:image:alt" content="The SnmpLens MIB editor with a vendor MIB open, syntax highlighted and its diagnostics listed." />
+<link rel="sitemap" type="application/xml" href="https://snmplens.com/sitemap.xml" />
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=Nunito:wght@600;700;800&display=swap" rel="stylesheet" />
+<script>
+/* Stamp the chosen theme on <html> BEFORE the stylesheet is parsed.
+   Synchronous and inline on purpose: anything deferred paints one theme and
+   then corrects it, which is the flash this exists to prevent. Absent or
+   unreadable storage means "follow the system", which is the default the
+   stylesheet already implements — so this does nothing at all for most
+   readers, and that is the correct amount. */
+try {
+  var t = localStorage.getItem('snmplens-theme');
+  if (t === 'light' || t === 'dark') document.documentElement.setAttribute('data-theme', t);
+} catch (e) {}
+</script>
+<!-- A TechArticle and its trail; the application is referenced by @id, never restated. -->
+<script type="application/ld+json">
+{
+ "@context": "https://schema.org",
+ "@graph": [
+  {
+   "@type": "TechArticle",
+   "@id": "https://snmplens.com/snmpv3-errors.html#article",
+   "url": "https://snmplens.com/snmpv3-errors.html",
+   "headline": "What each SNMPv3 error means, and what to check first",
+   "description": "What wrong digest, notInTimeWindow, unknown engine ID, unknown user name and decryption error mean in SNMPv3, and the order to check the causes in.",
+   "inLanguage": "en",
+   "isPartOf": { "@id": "https://snmplens.com/#website" },
+   "about": { "@id": "https://snmplens.com/#app" },
+   "author": { "@type": "Person", "name": "Geoffrey Lecoq" },
+   "image": "https://snmplens.com/assets/img/og-card-docs.png"
+  },
+  {
+   "@type": "BreadcrumbList",
+   "itemListElement": [
+    { "@type": "ListItem", "position": 1, "name": "SnmpLens", "item": "https://snmplens.com/" },
+    { "@type": "ListItem", "position": 2, "name": "Documentation", "item": "https://snmplens.com/documentation.html" },
+    { "@type": "ListItem", "position": 3, "name": "SNMPv3 errors", "item": "https://snmplens.com/snmpv3-errors.html" }
+   ]
+  }
+ ]
+}
+</script>
+<link rel="stylesheet" href="assets/site.css" />
+</head>
+<body>
+
+<a class="skip-link" href="#main">Skip to content</a>
+
+<header class="site-header">
+  <div class="wrap">
+    <a class="brand" href="./"><img src="assets/img/favicon-48.png" alt="" width="26" height="26" />SnmpLens</a>
+    <nav class="nav" aria-label="Main">
+      <a href="documentation.html" aria-current="page">Documentation</a>
+      <a href="download.html">Download</a>
+      <a href="demo.html">Demo</a>
+      <a href="comparison.html" class="hide-sm">Comparison</a>
+      <a href="changelog.html" class="hide-sm">Changelog</a>
+      <a href="contributing.html" class="hide-sm">Contributing</a>
+      <a class="gh" href="https://github.com/SnmpLens/SnmpLens">
+        <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27s1.36.09 2 .27c1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8Z"/></svg>
+        GitHub
+      </a>
+      <div data-theme-toggle hidden></div>
+    </nav>
+  </div>
+</header>
+
+<main id="main" class="wrap wrap-narrow" style="padding-block:3.5rem 2rem">
+
+  <p class="eyebrow"><a href="documentation.html">Documentation</a> · Guide</p>
+  <h1 style="margin-bottom:0.3em">What each SNMPv3 error means, and what to check first</h1>
+  <p class="lede">
+    <code>Authentication failure (incorrect password, community or key)</code>,
+    <code>Not in time window</code>, <code>Unknown engine ID</code>, <code>Decryption error</code>,
+    a <code>usmStatsWrongDigests</code> counter that keeps climbing, or a request that simply times
+    out. Each SNMPv3 refusal names one check of the User-based Security Model (USM) that a message
+    failed. Knowing which check, and in which order the agent makes them, takes you to the cause.
+  </p>
+
+  <div class="note">
+    <p style="margin:0">
+      Everything up to <a href="#snmplens">What SnmpLens shows</a> applies to any SNMPv3 manager and
+      agent: the rules are RFC 3414's. The SnmpLens part, and how to practise each error against
+      the built-in simulator, come last.
+    </p>
+  </div>
+
+  <h2 id="usm">How the USM decides</h2>
+
+  <h3>One engine is authoritative</h3>
+  <p>
+    Every SNMPv3 exchange has an <em>authoritative</em> engine, and the keys, the clock and the
+    engine ID in a message are that engine's. RFC 3414 section 1.5.1 makes the receiver
+    authoritative for a message that expects a response, and the sender for one that does not:
+  </p>
+  <div class="table-scroll">
+    <table>
+      <caption class="visually-hidden">Which engine is authoritative for each kind of SNMPv3 message</caption>
+      <thead>
+        <tr><th scope="col">Message</th><th scope="col">Authoritative engine</th><th scope="col">So the manager or receiver must know</th></tr>
+      </thead>
+      <tbody>
+        <tr><td>GET, GETNEXT, GETBULK, SET</td><td>The agent that receives it</td><td>The agent's engine ID, boots and time — learnt by discovery</td></tr>
+        <tr><td>Response, Report</td><td>The engine that sends it — the agent</td><td>Nothing more: it answers a request</td></tr>
+        <tr><td>Trap (SNMPv2-Trap)</td><td>The device that sends it</td><td>The user, with its keys localised to each sending device's engine ID</td></tr>
+        <tr><td>Inform</td><td>The receiver — your trap receiver</td><td>The device must know the receiver's engine ID, or discover it</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <h3>Discovery</h3>
+  <p>
+    A manager that has never spoken to an agent does not know its engine ID. It sends a request
+    at noAuthNoPriv with an empty user name and an empty engine ID, and the agent answers with a
+    Report carrying <code>usmStatsUnknownEngineIDs</code> and its engine ID, boots and time in the
+    message header (RFC 3414 section 4). That Report is expected: every discovery raises
+    <code>usmStatsUnknownEngineIDs</code> by one, so on a device polled by several managers that
+    counter climbs all day without anything being wrong.
+  </p>
+
+  <h3>Keys are localised to an engine ID</h3>
+  <p>
+    The passphrase is not what goes on the wire. It is stretched into a key, then the key is
+    hashed together with the authoritative engine's ID (RFC 3414 section 2.6), so one passphrase
+    gives a different key on every device. Two consequences matter here:
+  </p>
+  <ul>
+    <li>
+      <strong>The privacy key is localised with the authentication protocol's hash.</strong> Pick
+      the wrong authentication protocol and the privacy key is wrong as well, even with the right
+      privacy passphrase.
+    </li>
+    <li>
+      <strong>A device keeps the localised keys, not the passphrases</strong> — RFC 3414
+      section 11.2 forbids storing the passphrase on the device. If its engine ID changes, the keys
+      it holds belong to the old one and every user has to be configured again with its
+      passphrases.
+    </li>
+  </ul>
+  <p>
+    RFC 3414 also requires passphrases of at least 8 characters (section 11.2). net-snmp refuses a
+    shorter one before sending anything, and most agents will not let you create one.
+  </p>
+
+  <h3>Boots, time and the 150-second window</h3>
+  <p>
+    <code>snmpEngineBoots</code> counts the engine's restarts and must survive them;
+    <code>snmpEngineTime</code> is the number of seconds since the boots count last changed
+    (RFC 3414 section 2.2.2). It is not the time of day: NTP and time zones have nothing to do
+    with it. An authenticated message carries the authoritative engine's boots and time, and the
+    agent refuses one whose boots differ from its own or whose time is more than 150 seconds off
+    (section 3.2, step 7a). A boots count of 2147483647 latches: every authenticated message then
+    fails, until someone reconfigures the device.
+  </p>
+  <p>
+    The other side keeps, per engine ID, the latest boots and time it has seen, and refuses an
+    authenticated message whose boots are lower, or equal with a time more than 150 seconds behind
+    (step 7b). A higher boots count is accepted and adopted: that is how a manager follows a
+    device that restarted.
+  </p>
+
+  <h3 id="reports">Reports, and when there is none</h3>
+  <p>
+    When the agent refuses a message, it raises one of six counters and, if the message asked for
+    one, answers with a <strong>Report</strong> carrying that counter. Only a message that expects a
+    response sets the reportable flag: a GET, a SET or an inform does, a trap never does
+    (RFC 3412 section 6.4). A refused trap therefore leaves no trace on the sender; the receiver's
+    counters are the only record.
+  </p>
+  <p>
+    Reports are sent unauthenticated, with one exception: the <code>notInTimeWindow</code> Report is
+    signed (authNoPriv), so that the manager can trust the clock it carries (RFC 3414 3.2 step 7a).
+    No Report is encrypted, which is why a packet capture shows which counter came back.
+  </p>
+
+  <h2 id="counters">The six usmStats counters</h2>
+  <p>
+    They are defined in SNMP-USER-BASED-SM-MIB (RFC 3414 section 5), under
+    <code>usmStats</code>, <code>1.3.6.1.6.3.15.1.1</code>. The agent makes its checks in the order
+    of section 3.2 and stops at the first that fails, so the order below is also the order in which
+    to look for the cause.
+  </p>
+  <div class="table-scroll">
+    <table>
+      <caption class="visually-hidden">The six usmStats counters, their OIDs, the step of RFC 3414 section 3.2 that raises each, and net-snmp's message</caption>
+      <thead>
+        <tr><th scope="col">Step</th><th scope="col">Counter</th><th scope="col">OID</th><th scope="col">net-snmp prints</th></tr>
+      </thead>
+      <tbody>
+        <tr><td>3</td><td><a href="#unknown-engine-id"><code>usmStatsUnknownEngineIDs</code></a></td><td><code>1.3.6.1.6.3.15.1.1.4.0</code></td><td><code>Unknown engine ID</code></td></tr>
+        <tr><td>4</td><td><a href="#unknown-user-name"><code>usmStatsUnknownUserNames</code></a></td><td><code>1.3.6.1.6.3.15.1.1.3.0</code></td><td><code>Unknown user name</code></td></tr>
+        <tr><td>5</td><td><a href="#unsupported-sec-level"><code>usmStatsUnsupportedSecLevels</code></a></td><td><code>1.3.6.1.6.3.15.1.1.1.0</code></td><td><code>Unsupported security level</code></td></tr>
+        <tr><td>6</td><td><a href="#wrong-digest"><code>usmStatsWrongDigests</code></a></td><td><code>1.3.6.1.6.3.15.1.1.5.0</code></td><td><code>Authentication failure (incorrect password, community or key)</code></td></tr>
+        <tr><td>7</td><td><a href="#not-in-time-window"><code>usmStatsNotInTimeWindows</code></a></td><td><code>1.3.6.1.6.3.15.1.1.2.0</code></td><td><code>Not in time window</code></td></tr>
+        <tr><td>8</td><td><a href="#decryption-error"><code>usmStatsDecryptionErrors</code></a></td><td><code>1.3.6.1.6.3.15.1.1.6.0</code></td><td><code>Decryption error</code></td></tr>
+      </tbody>
+    </table>
+  </div>
+  <p>
+    The step order has a useful consequence: an agent that follows it and reports a decryption error has already
+    accepted the user, the level, the digest and the clock. The authentication passphrase and
+    protocol are right; only privacy is left to look at.
+  </p>
+
+  <h2 id="order">What to check, in order</h2>
+  <ol>
+    <li><strong>Does anything come back?</strong> A timeout is not a USM error — see <a href="#timeout">No answer at all</a>.</li>
+    <li><strong>The user name</strong>, exactly, case included, as the device has it.</li>
+    <li><strong>The security level</strong> against the level the user is configured with.</li>
+    <li><strong>The authentication protocol and passphrase.</strong> MD5, SHA (which is SHA-1), SHA-224, SHA-256, SHA-384 or SHA-512; the passphrase at least 8 characters.</li>
+    <li><strong>The engine ID and boots</strong>, if the manager or receiver remembers them: a replaced device, a changed engine ID, a boots count that went backwards.</li>
+    <li><strong>The privacy protocol and passphrase</strong>, and for AES-192 and AES-256, <a href="#aes-key-extension">which key extension</a> the device uses.</li>
+    <li><strong>Access control.</strong> A message that passes all of the above can still be refused by the view-based access control (VACM): that is <a href="#authorization-error"><code>authorizationError</code></a>, not a USM error.</li>
+  </ol>
+
+  <h2 id="unknown-engine-id">unknownEngineIDs — "Unknown engine ID"</h2>
+  <p>
+    The message named an engine ID that is not the receiver's. As part of discovery it is normal
+    and invisible: the manager learns the right ID from the Report and goes on. It becomes an
+    error when something insists on an engine ID that is no longer right:
+  </p>
+  <ul>
+    <li>
+      <strong>The engine ID was configured by hand</strong> in the manager — net-snmp's
+      <code>-e</code>, or a monitoring system that stores the engine ID with the credentials — and
+      the device was replaced, re-imaged, or its engine ID changed with a firmware update or a
+      configuration change.
+    </li>
+    <li>
+      <strong>An inform is sent to the wrong engine ID.</strong> For an inform the receiver is
+      authoritative, so the device sending it must be configured with the receiver's engine ID,
+      or discover it. Reinstalling the receiver can give it a new one.
+    </li>
+    <li>
+      <strong>Two devices share an engine ID</strong> — a cloned virtual machine, or a
+      configuration copied from one device to another. RFC 3411 (section 3.1.1.1) requires an
+      engine ID to be unique within an administrative domain; a manager that keeps boots and time
+      per engine ID mixes the two clocks.
+    </li>
+  </ul>
+  <p>
+    When the engine ID of a device changed, check its users as well: the keys it holds are
+    localised to the old one, so the next error is a <a href="#wrong-digest">wrong digest</a>
+    until they are configured again.
+  </p>
+
+  <h2 id="unknown-user-name">unknownUserNames — "Unknown user name"</h2>
+  <p>
+    The device has no user by that name. Check the spelling and the case, then that the user was
+    created on this device: a group or a view that names it is not a user.
+  </p>
+  <p>
+    A manager that checks answers at the level of its request, as gosnmp does, does not show this
+    Report as such at authPriv or authNoPriv — see <a href="#snmplens">What SnmpLens shows</a>.
+    Sending the same request at noAuthNoPriv, with the same user name, usually brings it out:
+    the user check comes before the level check.
+  </p>
+
+  <h2 id="unsupported-sec-level">unsupportedSecLevels — "Unsupported security level"</h2>
+  <p>
+    The request asked for more than the user has: authPriv for a user configured without a
+    privacy protocol, or authNoPriv for a user with no authentication. Lower the request to the
+    user's level, or give the user the missing protocol and passphrase on the device.
+  </p>
+  <p>
+    The opposite case — a request <em>below</em> the user's level — passes the USM and is refused
+    by access control, as <a href="#authorization-error"><code>authorizationError</code></a>.
+  </p>
+
+  <h2 id="wrong-digest">wrongDigests — "Authentication failure"</h2>
+  <p>
+    The message's HMAC does not match what the device computes with its key. This is the
+    error most people search for, and net-snmp's wording — <code>Authentication failure
+    (incorrect password, community or key)</code> — lists the causes fairly. In order:
+  </p>
+  <ol>
+    <li><strong>The authentication passphrase.</strong> A trailing space carried in by copy and paste; in a shell, <code>$</code> and <code>!</code> expanded unless the passphrase is in single quotes.</li>
+    <li><strong>The authentication protocol.</strong> <code>SHA</code> is SHA-1. A device configured with SHA-256 refuses SHA, and the other way round. The SHA-2 protocols are RFC 7860's and not every device has them.</li>
+    <li><strong>A passphrase shorter than 8 characters.</strong> The device cannot hold one, so whatever you typed is not what it has.</li>
+    <li><strong>The device's engine ID changed</strong> since the user was configured: the keys it keeps were localised to the old one (RFC 3414 section 2.6). Configure the user again.</li>
+  </ol>
+  <p>
+    A wrong digest from a device that worked yesterday, for every manager at once, points at the
+    last item. From one manager only, it points at that manager's configuration.
+  </p>
+
+  <h2 id="not-in-time-window">notInTimeWindows — "Not in time window"</h2>
+  <p>
+    The message's boots or time are not what the authoritative engine has. Normally this is
+    harmless: the Report carries the right boots and time, signed, and the manager resynchronises
+    and sends again (RFC 3414 section 2.3). net-snmp resends at once while it has retries left,
+    and gosnmp resends once. RFC 3414 section 4 even describes a manager setting its clock this
+    way on purpose, with an authenticated request whose boots and time are zero. A
+    <code>usmStatsNotInTimeWindows</code> that rises a little after restarts and discoveries is that
+    mechanism working.
+  </p>
+  <p>It becomes an error that does not go away when:</p>
+  <ul>
+    <li>
+      <strong>The device's boots count went backwards</strong> — a replacement given the old
+      device's engine ID, or an agent that does not keep the count across restarts as RFC 3414
+      section 2.2.2 requires. A manager or receiver that remembers the higher count refuses every
+      authenticated message, Reports included, until it forgets (step 7b): depending on the
+      product, restarting it or its session for that device.
+    </li>
+    <li><strong>The boots count reached 2147483647</strong> and latched (section 2.2.2). Only reconfiguring the device clears it.</li>
+    <li><strong>Two devices share one engine ID</strong>, so the manager holds one clock for two engines.</li>
+  </ul>
+  <p>
+    The device's date and time, its NTP configuration and its time zone are not causes: the
+    engine time counts seconds since the last restart.
+  </p>
+
+  <h2 id="decryption-error">decryptionErrors — "Decryption error"</h2>
+  <p>
+    The message was authenticated, the clock was right, and the scoped PDU did not decrypt. The
+    causes are all on the privacy side:
+  </p>
+  <ol>
+    <li><strong>The privacy passphrase.</strong> On net-snmp, a user created without a privacy passphrase uses the authentication passphrase for both (<code>createUser</code> in snmpd.conf(5)).</li>
+    <li><strong>The privacy protocol</strong>: DES against AES, or AES-128 against AES-192 or AES-256.</li>
+    <li><strong>The AES-192 and AES-256 key extension</strong>, below.</li>
+  </ol>
+  <p>
+    The authentication protocol is not on this list for an agent that follows RFC 3414: a wrong
+    one fails the digest at step 6, before decryption is tried.
+  </p>
+
+  <h3 id="aes-key-extension">AES-192 and AES-256: two key extensions</h3>
+  <p>
+    RFC 3826 standardises AES with 128-bit keys only. AES-192 and AES-256 come from drafts, and
+    they need more key material than some hashes give: the localised key is 16 octets with MD5,
+    20 with SHA-1 and 28 with SHA-224, against 24 for AES-192 and 32 for AES-256. Two ways of
+    making it longer are in use, and they give different keys:
+  </p>
+  <ul>
+    <li>the one in <code>draft-blumenthal-aes-usm-04</code>;</li>
+    <li>the one from the 3DES draft (<code>draft-reeder-snmpv3-usm-3desede</code>), which gosnmp's and net-snmp's sources both describe as the one Cisco uses.</li>
+  </ul>
+  <p>
+    It matters only when the key is too short: with MD5 or SHA-1 for both AES-192 and AES-256, and
+    with SHA-224 for AES-256. With SHA-256 or longer both methods give the same key. If a Cisco
+    device or any other refuses AES-192 or AES-256 with a decryption error and everything else is
+    right, try the other variant; for devices other than Cisco, their documentation, or trying
+    both, decides. The names differ from one tool to the next:
+  </p>
+  <div class="table-scroll">
+    <table>
+      <caption class="visually-hidden">How SnmpLens, gosnmp and net-snmp name the AES variants</caption>
+      <thead>
+        <tr><th scope="col">Key extension</th><th scope="col">SnmpLens <em>Privacy Protocol</em></th><th scope="col">gosnmp</th><th scope="col">net-snmp <code>-x</code></th></tr>
+      </thead>
+      <tbody>
+        <tr><td>None needed (AES-128)</td><td>AES-128</td><td><code>AES</code></td><td><code>AES</code></td></tr>
+        <tr><td>3DES draft (Cisco)</td><td>AES-192, AES-256</td><td><code>AES192C</code>, <code>AES256C</code></td><td><code>AES-192-C</code>, <code>AES-256-C</code></td></tr>
+        <tr><td>Blumenthal draft</td><td>AES-192 (Blumenthal), AES-256 (Blumenthal)</td><td><code>AES192</code>, <code>AES256</code></td><td><code>AES-192</code>, <code>AES-256</code></td></tr>
+      </tbody>
+    </table>
+  </div>
+  <p>
+    Note the trap in the table: <code>AES-256</code> means the Cisco variant in SnmpLens and the
+    Blumenthal one in net-snmp. net-snmp offers AES-192 and AES-256 only when it was built
+    with <code>--enable-blumenthal-aes</code>; <code>snmpget -h</code> lists the privacy protocols your
+    build accepts.
+  </p>
+
+  <h2 id="authorization-error">authorizationError — a level below the user's</h2>
+  <p>
+    Not a USM counter: the message passed every check above, and access control refused it. The
+    agent answers a normal Response with error-status <code>authorizationError</code> and nothing
+    read (RFC 3413 section 3.2), which net-snmp prints as <code>Reason: authorizationError (access
+    denied to that object)</code>. The usual cause is a request at authNoPriv for a user whose group
+    requires authPriv — net-snmp's <code>rouser NAME priv</code>, for instance — or a user that no
+    access entry names. An object outside the user's view is answered <code>noSuchObject</code>
+    instead (RFC 3416 section 4.2.1), which reads like a missing object rather than a refusal.
+  </p>
+
+  <h2 id="timeout">No answer at all</h2>
+  <p>
+    A timeout means no Report came back, which rules out nothing in the USM by itself. Before
+    reading counters:
+  </p>
+  <ul>
+    <li>the address and the port, and whether the agent listens for SNMPv3 at all;</li>
+    <li>a firewall or an access list on the device that admits your manager's address for v2c but not for v3;</li>
+    <li>whether the device answered at all: a <a href="#confirm">capture</a> tells a device that stayed silent from a Report the manager did not show.</li>
+  </ul>
+
+  <h2 id="confirm">Confirming with net-snmp and tcpdump</h2>
+  <p>
+    net-snmp reads the Report and prints the counter's meaning, which makes it the quickest
+    second opinion. Write the passphrases in single quotes:
+  </p>
+  <pre><code>snmpget -v3 -l authPriv -u ops -a SHA-256 -A 'auth passphrase' \
+        -x AES -X 'priv passphrase' 192.0.2.10 1.3.6.1.2.1.1.1.0</code></pre>
+  <p>
+    <code>-l</code> is the level (<code>noAuthNoPriv</code>, <code>authNoPriv</code>, <code>authPriv</code>),
+    <code>-a</code> the authentication protocol (<code>MD5</code>, <code>SHA</code>, <code>SHA-224</code>,
+    <code>SHA-256</code>, <code>SHA-384</code>, <code>SHA-512</code>) and <code>-x</code> the privacy
+    protocol. On failure it prints one of the messages in <a href="#counters">the table above</a>,
+    preceded by <code>snmpget:</code>. A passphrase under 8 characters stops it before anything is
+    sent, with <code>Error: passphrase chosen is below the length requirements of the USM (min=8).</code>
+  </p>
+
+  <h3>Read the counters</h3>
+  <p>
+    With a user that works, read the six counters, make the failing request, and read them again.
+    The counter that moved is the check that failed:
+  </p>
+  <pre><code>snmpwalk -v3 -l authPriv -u ops -a SHA-256 -A 'auth passphrase' \
+         -x AES -X 'priv passphrase' -On 192.0.2.10 1.3.6.1.6.3.15.1.1</code></pre>
+  <p>
+    The counters are the device's, for every manager at once: on a busy device, read them twice
+    without the failing request first to see what moves anyway — discovery moves
+    <code>usmStatsUnknownEngineIDs</code> all the time. The user's view has to include
+    <code>1.3.6.1.6.3.15</code>, which it may not.
+  </p>
+
+  <h3>Watch the exchange</h3>
+  <p>
+    <code>-d</code> dumps every packet sent and received in hexadecimal. Reports are not encrypted, so
+    the counter's OID is readable in the dump: <code>2B 06 01 06 03 0F 01 01</code> followed by the
+    counter's number and <code>00</code> — <code>05 00</code> for a wrong digest. <code>-e</code> sets the
+    engine ID and <code>-Z boots,time</code> the clock, instead of discovering them; both are useful to
+    reproduce a manager that remembers.
+  </p>
+  <pre><code>snmpget -d -v3 -l authPriv -u ops -a SHA-256 -A 'auth passphrase' \
+        -x AES -X 'priv passphrase' 192.0.2.10 1.3.6.1.2.1.1.1.0</code></pre>
+  <p>
+    On the wire, <code>tcpdump -n -v udp port 161</code> prints each SNMPv3 message's flags
+    (<code>F=</code> followed by <code>a</code> for authentication, <code>p</code> for privacy,
+    <code>r</code> for reportable) and, from the USM header, <code>B=</code> boots, <code>T=</code> time
+    and <code>U=</code> the user name. A Report is not encrypted, so its counter is printed with it.
+    The boots and time show which clock each side is using, and a request answered by nothing at
+    all is a <a href="#timeout">timeout</a>, not a refusal.
+  </p>
+
+  <h2 id="traps">Traps and informs</h2>
+  <p>
+    The same checks run on the receiving side, with the roles reversed for traps.
+  </p>
+  <ul>
+    <li>
+      <strong>A trap</strong> is authoritative at the device that sends it, so the receiver needs
+      the user with keys localised to that device's engine ID. net-snmp's snmptrapd is told it in
+      <code>snmptrapd.conf</code> with <code>createUser -e 0x&lt;device engine ID&gt; …</code>. No Report is
+      ever sent for a trap: a refused one is visible only in the receiver's counters and logs.
+    </li>
+    <li>
+      <strong>An inform</strong> is authoritative at the receiver, so the device needs the
+      receiver's engine ID, configured or discovered, and the receiver answers a refusal with a
+      Report as an agent would.
+    </li>
+  </ul>
+  <p>
+    In SnmpLens, the listener accepts the default v3 user and every
+    <a href="targets-and-credentials.html#profiles">profile</a> with <em>Accept SNMPv3 traps from this
+    user</em> ticked, and localises their keys to each sending device's engine ID as its messages
+    arrive, so no device's engine ID has to be entered. A device sending SnmpLens informs needs the
+    <em>Engine ID</em> shown under <em>Trap reception</em> on the <em>SNMP Traps</em> tab: SnmpLens
+    cannot be discovered, so the device has to be told. The same panel lists who is heard, and a user
+    the listener refused with the reason. More on the listener on the
+    <a href="snmp-trap-receiver.html#traps">trap receiver</a> page, and a checklist for
+    notifications that never arrive in <a href="snmp-traps-not-received.html">Traps not received</a>.
+  </p>
+
+  <h2 id="snmplens">What SnmpLens shows</h2>
+  <p>
+    SnmpLens's SNMP client is <a href="https://github.com/gosnmp/gosnmp">gosnmp</a>. Two of its
+    behaviours decide what you see.
+  </p>
+  <p>
+    <strong>It discovers before every request.</strong> Every operation and every polling round
+    opens a new session, which begins with discovery. A replaced device, a new engine ID or a
+    restart is picked up with nothing to clear, so SnmpLens's own requests do not meet a lasting
+    <code>Unknown engine ID</code> or <code>Not in time window</code>; gosnmp also resends once when a
+    Report names either. The cost is one more exchange per request, and a
+    <code>usmStatsUnknownEngineIDs</code> on the device that rises with each of them.
+  </p>
+  <p>
+    <strong>It checks every answer at the level of the request.</strong> Reports are not
+    authenticated, so at authNoPriv and authPriv gosnmp sets the Report aside and retries. When the
+    retries run out, the error reads:
+  </p>
+  <pre><code>get failed: incoming packet is not authentic, discarding</code></pre>
+  <p>
+    whichever of the user, the level, the digest or the decryption was refused. At noAuthNoPriv
+    the Report is read, and an unknown user shows as <code>get failed: unknown username</code>. A
+    device that answers nothing gives <code>get failed: request timeout (after N retries)</code>,
+    with the target's number of retries. So when SnmpLens says "not authentic", <a href="#confirm">read the
+    counters</a> or ask net-snmp to name the check.
+  </p>
+  <p>
+    <strong>The exchange can be watched.</strong> The <em>Debug</em> button at the bottom left of
+    Settings (<kbd>Ctrl ,</kbd>) opens the <em>SNMP Debug</em> panel; press <em>Enable</em>, make the
+    request, then <em>Refresh</em>. It lists what discovery returned — the engine ID, boots and
+    time, as <code>Parsed authoritativeEngineID …</code> — and the answer set aside as not authentic,
+    with communities, passphrases and packet bytes left out.
+  </p>
+  <p>
+    A v3 user is kept in a <a href="targets-and-credentials.html#profiles">credential profile</a>
+    (<em>Settings › SNMP › Credential profiles</em>, <em>SNMPv3 user</em>) and given to the targets
+    that use it, or in a target's own <em>SNMP Overrides</em>, or as the default identifiers. The
+    profile editor warns about a passphrase shorter than 8 characters and about MD5 and DES, and
+    <em>Test these identifiers</em> sends a GET of <code>sysDescr.0</code> with the profile as it is
+    being edited, before anything is saved. The <em>Privacy Protocol</em> list names the AES
+    variants as in <a href="#aes-key-extension">the table above</a>.
+  </p>
+
+  <h2 id="practise">Practising each error with the simulator</h2>
+  <p>
+    The <a href="snmp-simulator.html#simulator">simulator</a> answers SNMPv3 with the whole USM, in
+    the order of RFC 3414 section 3.2, and every refusal is a Report naming its counter. Its
+    counters can be read like a real device's, so each error above can be produced on purpose and
+    checked.
+  </p>
+  <ol>
+    <li>
+      Open <em>Simulator</em> in the header, then <em>New device</em>. On the <em>Access</em> tab,
+      tick <em>v3</em> under <em>SNMP versions</em> and set the first of the <em>SNMPv3 users</em>:
+      a <em>Username</em>, <em>Security Level</em> AuthPriv, <em>Auth Protocol</em> SHA-256 and
+      <em>Privacy Protocol</em> AES-128, with both passwords. <em>Add a user</em> for a second one at
+      AuthNoPriv. <em>Save</em>, <em>Start</em>, then <em>Add as target</em>.
+    </li>
+    <li>
+      In <em>Settings › SNMP › Credential profiles</em>, add an <em>SNMPv3 user</em> with the first
+      user's identifiers and one thing changed (below). Under <em>Test these identifiers</em>,
+      pick the device as the <em>Target</em> and press <em>Test</em>. Nothing has to be applied.
+    </li>
+    <li>
+      On the <em>SNMP Operations</em> tab, with the device's target, WALK
+      <code>1.3.6.1.6.3.15.1.1</code> before and after. SnmpLens does not bundle
+      SNMP-USER-BASED-SM-MIB, so the rows offer <em>Find its MIB</em>, which fetches it and names
+      them.
+    </li>
+  </ol>
+  <figure class="shot" style="margin-top:1.5rem">
+    <img class="shot-light" src="assets/img/simulator-access-light-1200.webp"
+         srcset="assets/img/simulator-access-light-1200.webp 1200w, assets/img/simulator-access-light-2000.webp 2000w"
+         sizes="(max-width: 900px) 100vw, 820px"
+         alt="The Access tab of a simulated device: a read and a write community, masked with an eye to show them, and two SNMPv3 users, the second allowed to SET." width="1600" height="1250"
+         loading="lazy" decoding="async" />
+    <img class="shot-dark" src="assets/img/simulator-access-dark-1200.webp"
+         srcset="assets/img/simulator-access-dark-1200.webp 1200w, assets/img/simulator-access-dark-2000.webp 2000w"
+         sizes="(max-width: 900px) 100vw, 820px"
+         alt="The Access tab of a simulated device: a read and a write community, masked with an eye to show them, and two SNMPv3 users, the second allowed to SET." width="1600" height="1250"
+         loading="lazy" decoding="async" />
+    <figcaption>The SNMPv3 users of a simulated device, where the identifiers to get wrong are set.</figcaption>
+  </figure>
+  <div class="table-scroll">
+    <table>
+      <caption class="visually-hidden">What to change in the profile to produce each error against the simulator, and the counter that moves</caption>
+      <thead>
+        <tr><th scope="col">Change in the profile</th><th scope="col">Counter that moves</th><th scope="col">Note</th></tr>
+      </thead>
+      <tbody>
+        <tr><td>A <em>Username</em> the device does not have</td><td><code>usmStatsUnknownUserNames</code></td><td>At NoAuthNoPriv, SnmpLens says <code>unknown username</code></td></tr>
+        <tr><td>The second user's name, at AuthPriv</td><td><code>usmStatsUnsupportedSecLevels</code></td><td></td></tr>
+        <tr><td>A wrong <em>Auth Password</em>, or one under 8 characters</td><td><code>usmStatsWrongDigests</code></td><td>The profile editor warns about the short one first</td></tr>
+        <tr><td>A wrong <em>Privacy Password</em>, or <em>Privacy Protocol</em> DES</td><td><code>usmStatsDecryptionErrors</code></td><td></td></tr>
+        <tr><td>With the device's user on SHA and AES-256, the profile on AES-256 (Blumenthal)</td><td><code>usmStatsDecryptionErrors</code></td><td>The <a href="#aes-key-extension">key extension</a>; with SHA-256 both work</td></tr>
+        <tr><td>A wrong <em>Auth Protocol</em>, at AuthPriv</td><td><code>usmStatsDecryptionErrors</code></td><td>The simulator decrypts before it can tell; an agent following RFC 3414 to the letter counts a wrong digest</td></tr>
+        <tr><td>The first user, at AuthNoPriv</td><td>None</td><td>The device answers <code>authorizationError</code> with nothing read; SnmpLens does not report it as an error yet, and the GET comes back with no value</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <p>
+    A <em>Test</em> that fails is tried a second time, so a counter can rise by two, and
+    <code>usmStatsUnknownEngineIDs</code> rises with every request: that is SnmpLens's discovery.
+    With <em>Send authenticationFailure when a request is refused</em> ticked on the
+    <em>Notifications</em> tab, and SnmpLens's trap listener running as a destination, an unknown
+    user or a wrong digest also arrives on the <em>SNMP Traps</em> tab.
+  </p>
+  <p>
+    <code>notInTimeWindow</code> cannot be produced from SnmpLens, since it discovers before every
+    request. With net-snmp it can. A saved device's <em>Device</em> tab shows its <em>Engine ID</em>
+    and how many times it was started, which is its boots count; <em>Restart this device</em> raises
+    it, as a real restart does, so restart it once if it has been started only once. Then send a
+    request with that engine ID and a boots count one lower — <code>-e &lt;Engine ID&gt; -Z
+    &lt;boots − 1&gt;,0</code> — with <code>-d</code>: the device answers with a signed
+    <code>notInTimeWindow</code> Report, net-snmp sends the request again, and the device's
+    <code>usmStatsNotInTimeWindows</code> goes up.
+  </p>
+
+  <div class="note">
+    <p style="margin:0">
+      The simulator listens on loopback addresses only, so all of this stays on your machine. There
+      is also a <a href="demo.html">browser demo</a> if you would rather not install anything first.
+      <a href="download.html">Download SnmpLens</a> — free, MIT licensed, Windows, macOS and Linux.
+    </p>
+  </div>
+
+  <h2 id="checklist">The short version</h2>
+  <ol>
+    <li>A timeout is not a USM error: check reachability, the port and access lists first.</li>
+    <li>Read <code>1.3.6.1.6.3.15.1.1</code> before and after the failing request; the counter that moved is the check that failed.</li>
+    <li>Unknown user: the name. Unsupported level: lower the request or complete the user.</li>
+    <li>Wrong digest: the authentication passphrase, then the protocol (<code>SHA</code> is SHA-1), then whether the device's engine ID changed.</li>
+    <li>Not in time window that does not clear: a boots count that went backwards, or a shared engine ID.</li>
+    <li>Decryption error: the privacy passphrase, the protocol, and for AES-192 and AES-256 the key extension.</li>
+  </ol>
+
+  <p class="muted small" style="margin-top:2rem">
+    More on SNMP versions and identifiers in the
+    <a href="snmp-operations.html#versions">documentation</a>, and on profiles in
+    <a href="targets-and-credentials.html#profiles">Targets and credentials</a>.
+  </p>
+
+</main>
+
+
+<footer class="site-footer">
+  <div class="wrap">
+    <div class="footer-grid">
+      <div>
+        <a class="brand" href="./" style="margin-bottom:0.6rem"><img src="assets/img/favicon-48.png" alt="" width="26" height="26" />SnmpLens</a>
+        <p class="muted small" style="max-width:34ch">A desktop SNMP MIB browser, editor and alert router. MIT licensed, built in the open.</p>
+      </div>
+      <div>
+        <h2>Project</h2>
+        <ul>
+          <li><a href="documentation.html">Documentation</a></li>
+          <li><a href="download.html">Download</a></li>
+          <li><a href="changelog.html">Changelog</a></li>
+        </ul>
+      </div>
+      <div>
+        <h2>Contribute</h2>
+        <ul>
+          <li><a href="contributing.html">Contributing guide</a></li>
+          <li><a href="security.html">Security policy</a></li>
+          <li><a href="https://github.com/SnmpLens/SnmpLens/issues">Issue tracker</a></li>
+        </ul>
+      </div>
+      <div>
+        <h2>Source</h2>
+        <ul>
+          <li><a href="https://github.com/SnmpLens/SnmpLens">Repository</a></li>
+          <li><a href="https://github.com/SnmpLens/SnmpLens/releases">Releases</a></li>
+          <li><a href="https://github.com/SnmpLens/SnmpLens/blob/main/LICENSE">MIT licence</a></li>
+        </ul>
+      </div>
+    </div>
+    <div class="colophon">
+      <p>© 2026 Geoffrey Lecoq · Released under the MIT licence.</p>
+      <p>Built with <a href="https://wails.io/">Wails</a>, <a href="https://go.dev/">Go</a> and <a href="https://svelte.dev/">Svelte</a>.</p>
+    </div>
+  </div>
+</footer>
+
+<script src="assets/site.js" defer></script>
+</body>
+</html>

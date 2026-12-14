@@ -132,7 +132,7 @@ try {
      "name": "Traps are not being received",
      "acceptedAnswer": {
       "@type": "Answer",
-      "text": "The listener defaults to 162, and what stops it binding differs by platform. On Windows there is no privileged-port rule: 162 binds without elevation, so a failure means something else holds it — the built-in SNMP Trap service, if it is installed — or the port falls in a reserved range, which netsh int ipv4 show excludedportrange udp lists. On Linux and macOS, ports below 1024 do need privileges the application deliberately never asks for, so the bind fails with permission denied: either grant the binary the capability once with sudo setcap 'cap_net_bind_service=+ep' /path/to/SnmpLens on Linux, or set the port to 1162 in Settings and redirect 162 to it at your firewall. Then check the listener is started and that inbound UDP on that port is allowed."
+      "text": "The listener defaults to 162, and what stops it binding differs by platform. On Windows there is no privileged-port rule: 162 binds without elevation, so a failure means something else holds it — the built-in SNMP Trap service, if it is installed — or the port falls in a reserved range, which netsh int ipv4 show excludedportrange protocol=udp lists. macOS has let any program bind a port below 1024 on all addresses since 10.14 (Mojave), which is how SnmpLens listens, so there too a failure means another program holds it. On Linux, ports below 1024 do need a privilege the application deliberately never asks for, so the bind fails with permission denied: either grant the binary the capability once with sudo setcap 'cap_net_bind_service=+ep' /path/to/SnmpLens, or set the port to 1162 in Settings and redirect 162 to it at your firewall. Then check the listener is started and that inbound UDP on that port is allowed."
      }
     }
    ]
@@ -198,7 +198,11 @@ try {
     <a class="sub" href="#troubleshooting">Common problems</a>
 
     <strong>Guides</strong>
+    <a href="snmpv3-errors.html">SNMPv3 errors</a>
+    <a href="snmp-traps-not-received.html">Traps not received</a>
     <a href="mib-not-loading.html">Why a MIB will not load</a>
+    <a href="cisco-mac-table-snmp.html">A Cisco MAC table over SNMP</a>
+    <a href="snmp-counter-wrap.html">Counter wraps</a>
   </nav>
 
   <div class="doc-body">
@@ -218,6 +222,11 @@ try {
         error to report. Then the community or v3 credentials, then the port, then whether
         anything between you and the device filters UDP 161. <strong>Test connection</strong>
         on the target distinguishes these faster than a walk does.
+      </p>
+      <p>
+        Over SNMPv3, a wrong passphrase, protocol, user or security level each fails in its own
+        way: <a href="snmpv3-errors.html">what each SNMPv3 error means</a> says which to check
+        first, and how to tell them apart.
       </p>
 
       <h3>A MIB will not load</h3>
@@ -250,13 +259,19 @@ try {
         On <strong>Windows</strong> there is no privileged-port rule: 162 binds without
         elevation, so a failure means something else holds it — the built-in SNMP Trap
         service, if it is installed — or the port falls in a reserved range, which
-        <code>netsh int ipv4 show excludedportrange udp</code> lists. On
-        <strong>Linux and macOS</strong>, ports below 1024 do need privileges the
-        application deliberately never asks for, so the bind fails with <em>permission
-        denied</em>: either grant the binary the capability once with
-        <code>sudo setcap 'cap_net_bind_service=+ep' /path/to/SnmpLens</code> on Linux, or
-        set the port to 1162 in Settings and redirect 162 to it at your firewall. Then
-        check the listener is started and that inbound UDP on that port is allowed.
+        <code>netsh int ipv4 show excludedportrange protocol=udp</code> lists.
+        <strong>macOS</strong> has let any program bind a port below 1024 on all addresses
+        since 10.14 (Mojave), which is how SnmpLens listens, so there too a failure means
+        another program holds it. On <strong>Linux</strong>, ports below 1024 do need a
+        privilege the application deliberately never asks for, so the bind fails with
+        <em>permission denied</em>: either grant the binary the capability once with
+        <code>sudo setcap 'cap_net_bind_service=+ep' /path/to/SnmpLens</code>, or set the
+        port to 1162 in Settings and redirect 162 to it at your firewall. Then check the
+        listener is started and that inbound UDP on that port is allowed.
+      </p>
+      <p>
+        <a href="snmp-traps-not-received.html">Traps not received</a> goes through every stage,
+        from the device to the program, in the order that finds the cause fastest.
       </p>
     </section>
 

@@ -1,0 +1,807 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8" />
+<meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)" />
+<meta name="theme-color" content="#1e1e1e" media="(prefers-color-scheme: dark)" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>SnmpLens — navegador MIB SNMP gratis para Windows, macOS y Linux</title>
+<meta name="description" content="SnmpLens es un navegador MIB SNMP gratis y de código abierto para Windows, macOS y Linux: WALK en v1, v2c y v3, traps, gráficas de OID y alertas." />
+<meta name="robots" content="max-image-preview:large" />
+<link rel="canonical" href="https://snmplens.com/es/" />
+<link rel="alternate" hreflang="en" href="https://snmplens.com/" />
+<link rel="alternate" hreflang="fr" href="https://snmplens.com/fr/" />
+<link rel="alternate" hreflang="de" href="https://snmplens.com/de/" />
+<link rel="alternate" hreflang="es" href="https://snmplens.com/es/" />
+<link rel="alternate" hreflang="zh-Hans" href="https://snmplens.com/zh/" />
+<link rel="alternate" hreflang="x-default" href="https://snmplens.com/" />
+<link rel="icon" type="image/png" sizes="48x48" href="../assets/img/favicon-48.png" />
+<link rel="icon" type="image/png" sizes="192x192" href="../assets/img/favicon-192.png" />
+<link rel="apple-touch-icon" sizes="180x180" href="../assets/img/apple-touch-icon.png" />
+
+<meta property="og:type" content="website" />
+<meta property="og:site_name" content="SnmpLens" />
+<meta property="og:locale" content="es_ES" />
+<meta property="og:locale:alternate" content="en_GB" />
+<meta property="og:locale:alternate" content="fr_FR" />
+<meta property="og:locale:alternate" content="de_DE" />
+<meta property="og:locale:alternate" content="zh_CN" />
+<meta property="og:title" content="SnmpLens — navegador MIB SNMP gratis para Windows, macOS y Linux" />
+<meta property="og:description" content="SnmpLens es un navegador MIB SNMP gratis y de código abierto para Windows, macOS y Linux: WALK en v1, v2c y v3, traps, gráficas de OID y alertas." />
+<meta property="og:url" content="https://snmplens.com/es/" />
+<meta property="og:image" content="https://snmplens.com/assets/img/og-card.png" />
+<meta property="og:image:width" content="1200" />
+<meta property="og:image:height" content="630" />
+<meta property="og:image:alt" content="La pestaña Operaciones SNMP de SnmpLens: el árbol MIB a la izquierda y un WALK de ifTable como tabla ordenable a la derecha." />
+<meta name="twitter:card" content="summary_large_image" />
+<meta name="twitter:title" content="SnmpLens — navegador MIB SNMP gratis para Windows, macOS y Linux" />
+<meta name="twitter:description" content="SnmpLens es un navegador MIB SNMP gratis y de código abierto para Windows, macOS y Linux: WALK en v1, v2c y v3, traps, gráficas de OID y alertas." />
+<meta name="twitter:image" content="https://snmplens.com/assets/img/og-card.png" />
+<meta name="twitter:image:alt" content="La pestaña Operaciones SNMP de SnmpLens: el árbol MIB a la izquierda y un WALK de ifTable como tabla ordenable a la derecha." />
+<link rel="sitemap" type="application/xml" href="https://snmplens.com/sitemap.xml" />
+
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=Nunito:wght@600;700;800&display=swap" rel="stylesheet" />
+<script>
+/* Stamp the chosen theme on <html> before the stylesheet is parsed, as every
+   page of the site does: deferred, it would paint one theme and then correct it. */
+try {
+  var t = localStorage.getItem('snmplens-theme');
+  if (t === 'light' || t === 'dark') document.documentElement.setAttribute('data-theme', t);
+} catch (e) {}
+</script>
+<!-- Preload the LCP screenshot. imagesrcset and imagesizes must match the <img>
+     below byte for byte or the image is fetched twice (see ../index.html). -->
+<link rel="preload" as="image" fetchpriority="high" media="(prefers-color-scheme: dark)"
+      href="../assets/img/operations-dark-1200.webp"
+      imagesrcset="../assets/img/operations-dark-1200.webp 1200w, ../assets/img/operations-dark-2000.webp 2000w"
+      imagesizes="(max-width: 1180px) 100vw, 1140px" />
+<link rel="preload" as="image" fetchpriority="high" media="(prefers-color-scheme: light)"
+      href="../assets/img/operations-light-1200.webp"
+      imagesrcset="../assets/img/operations-light-1200.webp 1200w, ../assets/img/operations-light-2000.webp 2000w"
+      imagesizes="(max-width: 1180px) 100vw, 1140px" />
+<link rel="stylesheet" href="../assets/site.css" />
+
+<!-- The application itself is described once, on the English home page
+     (https://snmplens.com/#app); this page is a translation of that page and
+     points at it rather than restating it. -->
+<script type="application/ld+json">
+{
+ "@context": "https://schema.org",
+ "@type": "WebPage",
+ "@id": "https://snmplens.com/es/#webpage",
+ "url": "https://snmplens.com/es/",
+ "name": "SnmpLens — navegador MIB SNMP gratis para Windows, macOS y Linux",
+ "description": "SnmpLens es un navegador MIB SNMP gratis y de código abierto para Windows, macOS y Linux: WALK en v1, v2c y v3, traps, gráficas de OID y alertas.",
+ "inLanguage": "es",
+ "isPartOf": {
+  "@id": "https://snmplens.com/#website"
+ },
+ "about": {
+  "@id": "https://snmplens.com/#app"
+ }
+}
+</script>
+
+</head>
+<body class="home">
+
+<a class="skip-link" href="#main">Saltar al contenido</a>
+
+<header class="site-header">
+  <div class="wrap">
+    <a class="brand" href="../" hreflang="en">
+      <img src="../assets/img/favicon-48.png" alt="" width="26" height="26" />
+      SnmpLens
+    </a>
+    <nav class="nav" aria-label="Navegación principal">
+      <a href="../documentation.html" hreflang="en">Documentación</a>
+      <a href="../download.html" hreflang="en">Descargar</a>
+      <a href="../demo.html" hreflang="en">Demo</a>
+      <a href="../comparison.html" class="hide-sm" hreflang="en">Comparativa</a>
+      <a href="../changelog.html" class="hide-sm" hreflang="en">Cambios</a>
+      <a href="../contributing.html" class="hide-sm" hreflang="en">Contribuir</a>
+      <a class="gh" href="https://github.com/SnmpLens/SnmpLens">
+        <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27s1.36.09 2 .27c1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8Z"/></svg>
+        GitHub
+      </a>
+      <div data-theme-toggle hidden></div>
+    </nav>
+  </div>
+</header>
+
+<main id="main">
+
+  <!-- ================= HERO ================= -->
+  <section class="wrap hero">
+    <p class="eyebrow">Herramientas SNMP de código abierto</p>
+    <h1>Navegador MIB SNMP gratis, editor de MIB y enrutamiento de alertas.</h1>
+    <p class="lede">
+      Un navegador MIB gratis en un único ejecutable nativo para Windows, macOS y Linux.
+      Recorra sus equipos con WALK en v1, v2c o v3, lea las tablas conceptuales como tablas,
+      edite sus MIB con diagnósticos que indican la línea, dibuje paneles a partir de presets que
+      puede compartir y envíe lo importante a syslog, a un webhook o a su correo.
+    </p>
+
+    <div class="btn-row">
+      <a class="btn btn-primary" href="../download.html" hreflang="en">
+        <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M7.47 10.78a.75.75 0 0 0 1.06 0l3.75-3.75a.75.75 0 0 0-1.06-1.06L8.75 8.44V1.75a.75.75 0 0 0-1.5 0v6.69L4.78 5.97a.75.75 0 0 0-1.06 1.06l3.75 3.75ZM3.75 13a.75.75 0 0 0 0 1.5h8.5a.75.75 0 0 0 0-1.5h-8.5Z"/></svg>
+        Descargar
+      </a>
+      <a class="btn" href="../demo.html" hreflang="en">
+        <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4.7 3.2a.75.75 0 0 1 .77.04l6.5 4.25a.75.75 0 0 1 0 1.26l-6.5 4.25A.75.75 0 0 1 4.3 12.3V3.7a.75.75 0 0 1 .4-.5Z"/></svg>
+        Probar en el navegador
+      </a>
+      <a class="btn" href="../documentation.html" hreflang="en">Leer la documentación</a>
+      <a class="btn" href="https://github.com/SnmpLens/SnmpLens">
+        <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27s1.36.09 2 .27c1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8Z"/></svg>
+        Código fuente
+      </a>
+    </div>
+
+    <div class="hero-meta">
+      <span>Gratis — licencia MIT</span>
+      <span>Windows · macOS · Linux</span>
+      <span>SNMP v1 / v2c / v3</span>
+      <span>Sin agente, sin cuenta</span>
+    </div>
+
+    <p class="muted small" style="margin:1.5rem 0 0; max-width:64ch">
+      La aplicación está traducida al español: sigue el idioma del sistema y se cambia en
+      Configuración › General. La documentación a la que enlaza esta página está en inglés.
+    </p>
+  </section>
+
+  <!-- ================= SCREENSHOT ================= -->
+  <section class="wrap" style="padding-bottom:4.5rem">
+    <figure class="shot">
+      <div class="shot-bar" aria-hidden="true"><i></i><i></i><i></i><b>SnmpLens — Operaciones SNMP</b></div>
+      <img class="shot-light" src="../assets/img/operations-light-1200.webp"
+           srcset="../assets/img/operations-light-1200.webp 1200w, ../assets/img/operations-light-2000.webp 2000w"
+           sizes="(max-width: 1180px) 100vw, 1140px"
+           alt="La pestaña Operaciones SNMP de SnmpLens: el árbol MIB a la izquierda y el resultado de un WALK como tabla ordenable a la derecha." width="1600" height="1000"
+           loading="lazy" decoding="async" />
+      <img class="shot-dark" src="../assets/img/operations-dark-1200.webp"
+           srcset="../assets/img/operations-dark-1200.webp 1200w, ../assets/img/operations-dark-2000.webp 2000w"
+           sizes="(max-width: 1180px) 100vw, 1140px"
+           alt="La pestaña Operaciones SNMP de SnmpLens: el árbol MIB a la izquierda y el resultado de un WALK como tabla ordenable a la derecha." width="1600" height="1000"
+           loading="lazy" decoding="async" />
+      <figcaption>Un WALK de <code>ifTable</code>, pivotado en columnas y dividido por INDEX.</figcaption>
+    </figure>
+  </section>
+
+  <!-- ================= THE LOOP ================= -->
+  <section class="section">
+    <div class="wrap">
+      <p class="eyebrow">Qué es</p>
+      <h2 style="margin-top:0">Todo el ciclo SNMP, en un solo ejecutable.</h2>
+      <p class="lede" style="margin-bottom:2.5rem">
+        Encontrar el OID, leerlo del equipo, decidir si el valor es un problema, avisar a
+        alguien. Cuatro tareas, cuatro pantallas: sin colector que desplegar, sin servidor que
+        mantener y sin cuenta que crear.
+      </p>
+
+      <ol class="loop">
+        <li>
+          <div class="crop" style="--cx:20;--cy:416">
+            <img class="shot-light" src="../assets/img/mib-browser-light-2000.webp" alt="" width="2000" height="1250" loading="lazy" decoding="async" />
+            <img class="shot-dark" src="../assets/img/mib-browser-dark-2000.webp" alt="" width="2000" height="1250" loading="lazy" decoding="async" />
+          </div>
+          <h3>Encontrarlo</h3>
+          <p>El árbol MIB, con búsqueda por nombre, OID, descripción y sintaxis.</p>
+        </li>
+        <li>
+          <div class="crop" style="--cx:413;--cy:570">
+            <img class="shot-light" src="../assets/img/operations-light-2000.webp" alt="" width="2000" height="1250" loading="lazy" decoding="async" />
+            <img class="shot-dark" src="../assets/img/operations-dark-2000.webp" alt="" width="2000" height="1250" loading="lazy" decoding="async" />
+          </div>
+          <h3>Leerlo</h3>
+          <p>Un WALK de <code>ifTable</code>, pivotado en columnas y dividido por INDEX.</p>
+        </li>
+        <li>
+          <div class="crop" style="--cx:460;--cy:800">
+            <img class="shot-light" src="../assets/img/monitor-charts-light-2000.webp" alt="" width="2000" height="1650" loading="lazy" decoding="async" />
+            <img class="shot-dark" src="../assets/img/monitor-charts-dark-2000.webp" alt="" width="2000" height="1650" loading="lazy" decoding="async" />
+          </div>
+          <h3>Evaluarlo</h3>
+          <p>Consultado periódicamente, representado en gráficas y marcado cuando sale de su rango.</p>
+        </li>
+        <li>
+          <div class="crop" style="--cx:490;--cy:782">
+            <img class="shot-light" src="../assets/img/settings-notifications-light-2000.webp" alt="" width="2000" height="1562" loading="lazy" decoding="async" />
+            <img class="shot-dark" src="../assets/img/settings-notifications-dark-2000.webp" alt="" width="2000" height="1562" loading="lazy" decoding="async" />
+          </div>
+          <h3>Avisar</h3>
+          <p>Syslog, un webhook o un correo, con lo que respondió el relay cuando rechazó el envío.</p>
+        </li>
+      </ol>
+
+      <p class="muted small" style="margin-top:2.5rem; max-width:68ch">
+        El backend está escrito en Go, la interfaz en Svelte, y
+        <a href="https://wails.io/">Wails</a> los compila en un único ejecutable nativo sin
+        entorno de ejecución que instalar. Su estado —las MIB que ha añadido y el historial que ha
+        registrado— vive en un directorio que le pertenece, como archivos que puede leer. El único
+        servidor al que SnmpLens se conecta por iniciativa propia es GitHub, para saber si hay una
+        versión más reciente.
+      </p>
+    </div>
+  </section>
+
+  <!-- ================= FEATURES ================= -->
+  <section class="section">
+    <div class="wrap">
+      <p class="eyebrow">Funciones</p>
+      <h2 style="margin-top:0">Ocho espacios de trabajo: explorar MIB, consultar equipos, recibir traps, dibujar paneles</h2>
+      <p class="lede" style="margin-bottom:2.5rem">
+        Cada pestaña es una tarea; el atajo de teclado aparece junto a su nombre.
+      </p>
+
+      <div class="grid grid-3">
+        <div class="feature">
+          <h3>Operaciones SNMP <kbd>Ctrl 1</kbd></h3>
+          <p>
+            GET, SET, GETNEXT, GETBULK y WALK sobre muchos objetivos a la vez. Los resultados
+            llegan como lista plana o como una tabla de verdad —pivotada por columna y dividida por
+            INDEX según la RFC 2578 §7.7—, de modo que <code>tcpConnTable</code> se lee como cuatro
+            campos de índice y no como un sub-OID opaco. Se pueden crear y eliminar filas donde la
+            MIB define un <code>RowStatus</code>.
+          </p>
+          <p class="feature-more"><a href="../snmp-operations.html#operations" hreflang="en">Más sobre las operaciones SNMP &rarr;</a></p>
+        </div>
+        <div class="feature">
+          <h3>Traps SNMP <kbd>Ctrl 2</kbd></h3>
+          <p>
+            Reciba traps v1, v2c y v3 en cualquier puerto, con el OID del trap resuelto mediante sus
+            MIB. Envíe traps para probar un receptor, o INFORM confirmados, que en v1 se rechazan en
+            lugar de degradarse en silencio, porque la RFC 1157 no tiene esa PDU.
+          </p>
+          <p class="feature-more"><a href="../snmp-trap-receiver.html#traps" hreflang="en">Más sobre traps e informs &rarr;</a></p>
+        </div>
+        <div class="feature">
+          <h3>Historial <kbd>Ctrl 3</kbd></h3>
+          <p>
+            Cada operación se guarda con sus resultados, así que puede comparar dos WALK lado a lado
+            y ver qué cambió en un equipo entre el martes y ahora. Las consultas frecuentes se
+            pueden guardar y volver a ejecutar.
+          </p>
+          <p class="feature-more"><a href="../snmp-operations.html#operations" hreflang="en">Más sobre cómo comparar dos WALK &rarr;</a></p>
+        </div>
+        <div class="feature">
+          <h3>Monitor <kbd>Ctrl 4</kbd></h3>
+          <p>
+            Consulte OID periódicamente y represéntelos como valores en bruto, deltas, tasas por
+            segundo o latencia. Los contadores que vuelven a cero se corrigen y las tasas se
+            calculan con el tiempo realmente transcurrido. El reloj vive en el backend de Go: con el
+            funcionamiento en segundo plano activado, cerrar la ventana no detiene la sesión.
+          </p>
+          <p class="feature-more"><a href="../snmp-monitoring.html#monitoring" hreflang="en">Más sobre la monitorización y los umbrales &rarr;</a></p>
+        </div>
+        <div class="feature">
+          <h3>Panel <kbd>Ctrl 8</kbd></h3>
+          <p>
+            Vincule un preset a un equipo y su panel se dibuja solo: mosaicos, gráficas, un muro de
+            estados de puertos o un mapa del rack coloreado según lo que hace cada puerto. Los
+            presets son simples archivos JSON pensados para compartirse, y lo que costará un preset
+            se indica antes de que envíe una sola petición.
+          </p>
+          <p class="feature-more"><a href="../snmp-dashboards.html#dashboards" hreflang="en">Más sobre paneles y presets &rarr;</a></p>
+        </div>
+        <div class="feature">
+          <h3>Red <kbd>Ctrl 5</kbd></h3>
+          <p>
+            La vista Descubrimiento recorre un rango CIDR en busca de equipos que respondan por
+            SNMP; Ping y Traceroute los comprueban después. Ping está escrito en Go puro, Traceroute
+            usa el comando del sistema, y ninguno de los dos necesita privilegios elevados. IPv6 en
+            todo, incluidas las direcciones link-local con zona.
+          </p>
+          <p class="feature-more"><a href="../network-discovery.html#discovery" hreflang="en">Más sobre el descubrimiento y las herramientas de red &rarr;</a></p>
+        </div>
+        <div class="feature">
+          <h3>Eventos <kbd>Ctrl 6</kbd></h3>
+          <p>
+            Un solo registro para todo lo que merece recordarse: traps recibidos, umbrales superados
+            y resueltos, equipos que dejaron de responder, envíos que fallaron. Filtrable,
+            exportable y origen de cada alerta que se enruta.
+          </p>
+          <p class="feature-more"><a href="../snmp-alerting.html#events" hreflang="en">Más sobre el registro de eventos &rarr;</a></p>
+        </div>
+        <div class="feature">
+          <h3>Biblioteca de MIB y editor <kbd>Ctrl 7</kbd></h3>
+          <p>
+            Cada módulo de su biblioteca con su estado, lo que importa dibujado como diagrama, y la
+            MIB de un OID o de un nombre de objeto que no tiene, encontrada entre 23 210 módulos de
+            cuatro colecciones públicas y descargada con sus importaciones. El editor resalta la
+            sintaxis, valida mientras escribe y hace un análisis semántico que detecta lo que la
+            carga deja pasar: tipos desconocidos, OID duplicados, objetos de INDEX no definidos.
+          </p>
+          <p class="feature-more"><a href="../mib-library.html#mib-library" hreflang="en">Más sobre la Biblioteca de MIB &rarr;</a></p>
+        </div>
+        <div class="feature">
+          <h3>Enrutamiento de alertas</h3>
+          <p>
+            Las reglas seleccionan eventos por categoría, gravedad, origen, prefijo de OID u horas de
+            silencio, y los envían a syslog (UDP, TCP o TLS según la RFC 5425), a un webhook o por
+            correo. La entrega pasa por una cola persistente con reintentos, de modo que una alerta
+            sobrevive a un relay caído y a una ventana cerrada.
+          </p>
+          <p class="feature-more"><a href="../snmp-alerting.html#routes" hreflang="en">Más sobre el enrutamiento de alertas &rarr;</a></p>
+        </div>
+        <div class="feature">
+          <h3>Privacidad</h3>
+          <p>
+            El modo anónimo sustituye en pantalla cada dirección, credencial y nombre de host por un
+            alias estable, para que una captura o una pantalla compartida no revelen nada. No se
+            conserva a propósito: siempre está desactivado al arrancar, así que nunca puede
+            ocultarle algo que necesitaba ver.
+          </p>
+          <p class="feature-more"><a href="../settings-and-files.html#privacy" hreflang="en">Más sobre el modo anónimo &rarr;</a></p>
+        </div>
+        <div class="feature">
+          <h3>Perfiles de credenciales</h3>
+          <p>
+            Identificadores con nombre —una comunidad, o un usuario SNMPv3 con su propia versión—
+            que se asignan a los objetivos en lugar de los predeterminados. La monitorización sigue
+            una frase de contraseña cambiada sin volver a vincular nada, y el receptor de traps
+            acepta a la vez a todos los usuarios v3 que marque.
+          </p>
+          <p class="feature-more"><a href="../targets-and-credentials.html#profiles" hreflang="en">Más sobre los perfiles de credenciales &rarr;</a></p>
+        </div>
+        <div class="feature">
+          <h3>Simulador</h3>
+          <p>
+            Agentes SNMP en su propio equipo, en direcciones de loopback: v1, v2c y v3 a partir de
+            diecisiete modelos o de los suyos, con contadores que se mueven, traps e INFORM, fallos
+            a demanda, objetos escribibles y una vista previa en directo de lo que responde cada
+            uno. Un dispositivo para practicar está a dos clics.
+          </p>
+          <p class="feature-more"><a href="../snmp-simulator.html#simulator" hreflang="en">Más sobre los dispositivos simulados &rarr;</a></p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ================= CLIPS ================= -->
+  <section class="section">
+    <div class="wrap">
+      <p class="eyebrow">En movimiento</p>
+      <h2 style="margin-top:0">Cuatro cosas que una imagen fija no puede contar</h2>
+
+      <div class="grid grid-2" style="align-items:start; margin-top:2.5rem">
+        <figure class="clip clip-light" data-zoom>
+          <video src="../assets/video/walk-to-table-light.mp4"
+                 data-poster="../assets/video/walk-to-table-light.jpg" width="800" height="458"
+                 loop muted playsinline preload="none"
+                 aria-label="Un WALK de ifTable que llega como lista plana y se pivota en una tabla"></video>
+          <figcaption>155 varbinds llegan en plano y luego se pivotan en columnas divididas por <code>INDEX</code>.</figcaption>
+        </figure>
+        <figure class="clip clip-dark" data-zoom>
+          <video src="../assets/video/walk-to-table-dark.mp4"
+                 data-poster="../assets/video/walk-to-table-dark.jpg" width="800" height="458"
+                 loop muted playsinline preload="none"
+                 aria-label="Un WALK de ifTable que llega como lista plana y se pivota en una tabla"></video>
+          <figcaption>155 varbinds llegan en plano y luego se pivotan en columnas divididas por <code>INDEX</code>.</figcaption>
+        </figure>
+        <figure class="clip clip-light" data-zoom>
+          <video src="../assets/video/monitor-live-light.mp4"
+                 data-poster="../assets/video/monitor-live-light.jpg" width="800" height="618"
+                 loop muted playsinline preload="none"
+                 aria-label="Cinco series consultadas en directo, una de las cuales supera su umbral"></video>
+          <figcaption>Cinco series consultadas periódicamente: una sube por encima del 80 % y se marca fuera de rango.</figcaption>
+        </figure>
+        <figure class="clip clip-dark" data-zoom>
+          <video src="../assets/video/monitor-live-dark.mp4"
+                 data-poster="../assets/video/monitor-live-dark.jpg" width="800" height="618"
+                 loop muted playsinline preload="none"
+                 aria-label="Cinco series consultadas en directo, una de las cuales supera su umbral"></video>
+          <figcaption>Cinco series consultadas periódicamente: una sube por encima del 80 % y se marca fuera de rango.</figcaption>
+        </figure>
+        <figure class="clip clip-light" data-zoom>
+          <video src="../assets/video/anonymous-mode-light.mp4"
+                 data-poster="../assets/video/anonymous-mode-light.jpg" width="800" height="458"
+                 loop muted playsinline preload="none"
+                 aria-label="El modo anónimo sustituye cada dirección en pantalla por un alias estable"></video>
+          <figcaption>Cada dirección sustituida en su sitio, de forma coherente, con un solo atajo de teclado.</figcaption>
+        </figure>
+        <figure class="clip clip-dark" data-zoom>
+          <video src="../assets/video/anonymous-mode-dark.mp4"
+                 data-poster="../assets/video/anonymous-mode-dark.jpg" width="800" height="458"
+                 loop muted playsinline preload="none"
+                 aria-label="El modo anónimo sustituye cada dirección en pantalla por un alias estable"></video>
+          <figcaption>Cada dirección sustituida en su sitio, de forma coherente, con un solo atajo de teclado.</figcaption>
+        </figure>
+        <figure class="clip clip-light" data-zoom>
+          <video src="../assets/video/mib-editor-light.mp4"
+                 data-poster="../assets/video/mib-editor-light.jpg" width="800" height="508"
+                 loop muted playsinline preload="none"
+                 aria-label="Una MIB se abre en el editor y sus diagnósticos aparecen debajo"></video>
+          <figcaption>Una MIB se abre, se resalta y el análisis aparece debajo.</figcaption>
+        </figure>
+        <figure class="clip clip-dark" data-zoom>
+          <video src="../assets/video/mib-editor-dark.mp4"
+                 data-poster="../assets/video/mib-editor-dark.jpg" width="800" height="508"
+                 loop muted playsinline preload="none"
+                 aria-label="Una MIB se abre en el editor y sus diagnósticos aparecen debajo"></video>
+          <figcaption>Una MIB se abre, se resalta y el análisis aparece debajo.</figcaption>
+        </figure>
+      </div>
+    </div>
+  </section>
+
+  <!-- ================= DEMO ================= -->
+  <section class="section demo-band">
+    <div class="wrap">
+      <p class="eyebrow">Pruébelo</p>
+      <h2 style="margin-top:0">Toda la aplicación, en una pestaña del navegador.</h2>
+      <p class="lede">
+        Ni un vídeo ni una maqueta: la misma interfaz Svelte que incluye la versión de
+        escritorio, con el backend SNMP sustituido por datos de prueba. Recorra un equipo, abra
+        una MIB, observe una gráfica, rompa una MIB y lea los diagnósticos. Nada que instalar ni
+        configurar.
+      </p>
+
+      <div class="btn-row" style="margin-top:1.75rem">
+        <a class="btn btn-primary" href="../demo.html" hreflang="en">
+          <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4.7 3.2a.75.75 0 0 1 .77.04l6.5 4.25a.75.75 0 0 1 0 1.26l-6.5 4.25A.75.75 0 0 1 4.3 12.3V3.7a.75.75 0 0 1 .4-.5Z"/></svg>
+          Abrir la demo
+        </a>
+        <a class="btn" href="../download.html" hreflang="en">Mejor descargarla</a>
+      </div>
+
+      <p class="muted small" style="margin-top:1.5rem; max-width:64ch">
+        Todos los equipos son ficticios y nada sale de su navegador. Las partes que piden al
+        sistema operativo algo que una página web no puede tener —instalar un servicio, arrancar
+        con su sesión, escribir una MIB en disco, enviar una notificación de prueba real— lo dicen
+        en lugar de fingir que lo han hecho. La demo aparece en español si su navegador está en
+        español.
+      </p>
+    </div>
+  </section>
+
+  <!-- ================= DEPTH ================= -->
+  <section class="section">
+    <div class="wrap">
+      <p class="eyebrow">Por dentro</p>
+      <h2 style="margin-top:0">Lo que es fácil hacer mal</h2>
+      <p class="lede" style="margin-bottom:2.5rem">
+        Una herramienta se juzga por lo que hace cuando las cosas no van bien.
+      </p>
+
+      <div class="grid grid-2">
+        <div class="panel">
+          <h3>Una MIB que no carga le dice por qué</h3>
+          <p>
+            La mayoría de las herramientas MIB responden «<em lang="en">Could not load module at X</em>»
+            tanto a un archivo que falta como a un PDF, a un error de sintaxis en la línea 412 o a
+            un IMPORTS imposible de satisfacer. SnmpLens indica una etapa —no leído, no es una MIB,
+            sintaxis, importaciones, rechazado, sin resolver— con la posición, un extracto en el que
+            un <code>^</code> señala el lugar y los módulos que no se pudieron satisfacer junto con
+            los símbolos para los que se necesitaba cada uno.
+          </p>
+          <p class="muted small" style="margin-bottom:0">
+            Reconoce los archivos que se descargan por error: una página de error HTML, un PDF,
+            un zip, un archivo UTF-16. De otro modo, los cuatro llegarían como la misma frase.
+          </p>
+        </div>
+
+        <div class="panel">
+          <h3>Las credenciales no se guardan junto a los datos</h3>
+          <p>
+            Las comunidades y las frases de contraseña v3 se sellan con una clave que guarda el
+            sistema operativo —DPAPI en Windows, el llavero en macOS, un archivo con permisos 0600 en
+            Linux— y nunca se escriben junto a la base de datos. La pantalla de configuración nombra
+            el mecanismo que se usa de verdad en lugar de decir «cifrado», porque los tres protegen
+            contra cosas distintas.
+          </p>
+          <p class="muted small" style="margin-bottom:0">
+            Un sellado que falla nunca recurre a escribir en claro, y nunca sobrescribe un texto
+            cifrado válido con un objeto sellado a medias.
+          </p>
+        </div>
+
+        <div class="panel">
+          <h3>Las actualizaciones se firman, no solo se descargan</h3>
+          <p>
+            Cada versión publica un manifiesto SHA-256 y una firma Ed25519 sobre él. La aplicación
+            verifica la firma con una clave compilada en el ejecutable y luego comprueba el archivo
+            descargado con el manifiesto ya autenticado: el mismo modelo que un repositorio de
+            paquetes de Linux. Si falta la firma, la actualización se rechaza en lugar de aplicarse.
+          </p>
+        </div>
+
+        <div class="panel">
+          <h3>Una alerta que falla deja constancia</h3>
+          <p>
+            Los envíos pasan a una cola persistente y se reintentan con esperas crecientes. Si un
+            fallo se reintenta o no lo decide el código de respuesta del protocolo —4xx transitorio
+            y 5xx permanente en SMTP, según la RFC 5321—, nunca una búsqueda en el texto que
+            escribió el receptor. Un envío abandonado definitivamente se conserva y se lista, porque
+            es el único registro de que una notificación nunca llegó.
+          </p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ================= INSTALL ================= -->
+  <section class="section">
+    <div class="wrap">
+      <p class="eyebrow">Instalación</p>
+      <h2 style="margin-top:0">Póngalo en marcha</h2>
+
+      <div class="grid grid-3" style="margin-top:2rem">
+        <div data-platform="windows">
+          <h3 style="margin-top:0">Windows <span class="badge" data-platform-hint hidden>su plataforma</span></h3>
+          <p class="small muted">Instalador, o un ejecutable portátil sin nada que instalar.</p>
+          <div data-gh="release">
+            <a class="btn btn-primary" data-asset="SnmpLens-windows-amd64-setup.exe"
+               href="https://github.com/SnmpLens/SnmpLens/releases/latest">Instalador (.exe)</a>
+          </div>
+        </div>
+        <div data-platform="macos">
+          <h3 style="margin-top:0">macOS <span class="badge" data-platform-hint hidden>su plataforma</span></h3>
+          <p class="small muted">Universal: Apple Silicon e Intel en una sola imagen.</p>
+          <div data-gh="release">
+            <a class="btn btn-primary" data-asset="SnmpLens-macos-universal.dmg"
+               href="https://github.com/SnmpLens/SnmpLens/releases/latest">Imagen de disco (.dmg)</a>
+          </div>
+        </div>
+        <div data-platform="linux">
+          <h3 style="margin-top:0">Linux <span class="badge" data-platform-hint hidden>su plataforma</span></h3>
+          <p class="small muted">Paquete Debian; RPM, Flatpak y archivo .tar.gz en la página de descarga.</p>
+          <div data-gh="release">
+            <a class="btn btn-primary" data-asset="SnmpLens-linux-amd64.deb"
+               href="https://github.com/SnmpLens/SnmpLens/releases/latest">Paquete (.deb)</a>
+          </div>
+        </div>
+      </div>
+
+      <p style="margin-top:2rem">
+        Todos los archivos, sus sumas de comprobación y la firma están en la
+        <a href="../download.html" hreflang="en">página de descarga</a>, con instrucciones para
+        verificarlos. Compilar desde el código fuente lleva tres comandos: vea la
+        <a href="../contributing.html" hreflang="en">guía de contribución</a>.
+      </p>
+    </div>
+  </section>
+
+  <!-- ================= REPO STATS ================= -->
+  <section class="wrap" style="padding-bottom:3rem">
+    <dl class="repo-stats" data-gh="stats">
+      <div>
+        <dt>Estrellas</dt>
+        <dd><span class="skeleton" data-stat="stars" data-fallback="—">—</span></dd>
+      </div>
+      <div>
+        <dt>Forks</dt>
+        <dd><span class="skeleton" data-stat="forks" data-fallback="—">—</span></dd>
+      </div>
+      <div>
+        <dt>Descargas</dt>
+        <dd><span class="skeleton" data-stat="downloads" data-fallback="—">—</span></dd>
+      </div>
+      <div>
+        <dt>Issues abiertos</dt>
+        <dd><span class="skeleton" data-stat="issues" data-fallback="—">—</span></dd>
+      </div>
+      <div>
+        <dt>Último commit</dt>
+        <dd style="font-size:1rem"><span class="skeleton" data-stat="updated" data-fallback="ver GitHub">ver GitHub</span></dd>
+      </div>
+      <div>
+        <dt>Última versión</dt>
+        <dd style="font-size:1rem" data-gh="release">
+          <a data-release="link" href="https://github.com/SnmpLens/SnmpLens/releases/latest"><span class="skeleton" data-release="tag" data-fallback="Versiones">Versiones</span></a>
+        </dd>
+      </div>
+    </dl>
+  </section>
+
+  <!-- ================= MORE SCREENSHOTS ================= -->
+  <section class="section">
+    <div class="wrap">
+      <p class="eyebrow">Más</p>
+      <h2 style="margin-top:0">Capturas de SnmpLens: árbol MIB, receptor de traps, gráficas de monitorización, simulador</h2>
+
+      <div class="grid grid-2" style="margin-top:2rem">
+        <figure class="shot">
+          <img class="shot-light" src="../assets/img/mib-browser-light-1200.webp"
+               srcset="../assets/img/mib-browser-light-1200.webp 1200w, ../assets/img/mib-browser-light-2000.webp 2000w"
+               sizes="(max-width: 820px) 100vw, (max-width: 1180px) 50vw, 560px"
+               alt="El árbol MIB de SnmpLens con un campo de búsqueda y el panel de detalle de un nodo." width="1600" height="1000"
+               loading="lazy" decoding="async" />
+          <img class="shot-dark" src="../assets/img/mib-browser-dark-1200.webp"
+               srcset="../assets/img/mib-browser-dark-1200.webp 1200w, ../assets/img/mib-browser-dark-2000.webp 2000w"
+               sizes="(max-width: 820px) 100vw, (max-width: 1180px) 50vw, 560px"
+               alt="El árbol MIB de SnmpLens con un campo de búsqueda y el panel de detalle de un nodo." width="1600" height="1000"
+               loading="lazy" decoding="async" />
+          <figcaption>El árbol MIB, con búsqueda por nombre, OID, descripción y sintaxis.</figcaption>
+        </figure>
+        <figure class="shot">
+          <img class="shot-light" src="../assets/img/monitor-charts-light-1200.webp"
+               srcset="../assets/img/monitor-charts-light-1200.webp 1200w, ../assets/img/monitor-charts-light-2000.webp 2000w"
+               sizes="(max-width: 820px) 100vw, (max-width: 1180px) 50vw, 560px"
+               alt="Gráficas de monitorización con varios OID a lo largo del tiempo." width="1600" height="1320"
+               loading="lazy" decoding="async" />
+          <img class="shot-dark" src="../assets/img/monitor-charts-dark-1200.webp"
+               srcset="../assets/img/monitor-charts-dark-1200.webp 1200w, ../assets/img/monitor-charts-dark-2000.webp 2000w"
+               sizes="(max-width: 820px) 100vw, (max-width: 1180px) 50vw, 560px"
+               alt="Gráficas de monitorización con varios OID a lo largo del tiempo." width="1600" height="1320"
+               loading="lazy" decoding="async" />
+          <figcaption>Sesiones de sondeo representadas como valores, deltas, tasas o latencia.</figcaption>
+        </figure>
+        <figure class="shot">
+          <img class="shot-light" src="../assets/img/dashboard-preset-light-1200.webp"
+               srcset="../assets/img/dashboard-preset-light-1200.webp 1200w, ../assets/img/dashboard-preset-light-2000.webp 2000w"
+               sizes="(max-width: 820px) 100vw, (max-width: 1180px) 50vw, 560px"
+               alt="Un panel de SnmpLens dibujado a partir de un preset: mosaicos de tiempo de actividad y enlaces ascendentes, una gráfica de tráfico, un muro de estados de puertos y un mapa del rack." width="1600" height="1200"
+               loading="lazy" decoding="async" />
+          <img class="shot-dark" src="../assets/img/dashboard-preset-dark-1200.webp"
+               srcset="../assets/img/dashboard-preset-dark-1200.webp 1200w, ../assets/img/dashboard-preset-dark-2000.webp 2000w"
+               sizes="(max-width: 820px) 100vw, (max-width: 1180px) 50vw, 560px"
+               alt="Un panel de SnmpLens dibujado a partir de un preset: mosaicos de tiempo de actividad y enlaces ascendentes, una gráfica de tráfico, un muro de estados de puertos y un mapa del rack." width="1600" height="1200"
+               loading="lazy" decoding="async" />
+          <figcaption>Un panel dibujado a partir de un preset, con un mapa del rack.</figcaption>
+        </figure>
+        <figure class="shot">
+          <img class="shot-light" src="../assets/img/dashboard-group-light-1200.webp"
+               srcset="../assets/img/dashboard-group-light-1200.webp 1200w, ../assets/img/dashboard-group-light-2000.webp 2000w"
+               sizes="(max-width: 820px) 100vw, (max-width: 1180px) 50vw, 560px"
+               alt="Un panel de SnmpLens para dos switches vinculados al mismo preset, con los dos muros de puertos y el tráfico de ambos en una sola gráfica." width="1600" height="1200"
+               loading="lazy" decoding="async" />
+          <img class="shot-dark" src="../assets/img/dashboard-group-dark-1200.webp"
+               srcset="../assets/img/dashboard-group-dark-1200.webp 1200w, ../assets/img/dashboard-group-dark-2000.webp 2000w"
+               sizes="(max-width: 820px) 100vw, (max-width: 1180px) 50vw, 560px"
+               alt="Un panel de SnmpLens para dos switches vinculados al mismo preset, con los dos muros de puertos y el tráfico de ambos en una sola gráfica." width="1600" height="1200"
+               loading="lazy" decoding="async" />
+          <figcaption>Un preset para dos switches de distinto tamaño.</figcaption>
+        </figure>
+        <figure class="shot">
+          <img class="shot-light" src="../assets/img/trap-listener-light-1200.webp"
+               srcset="../assets/img/trap-listener-light-1200.webp 1200w, ../assets/img/trap-listener-light-2000.webp 2000w"
+               sizes="(max-width: 820px) 100vw, (max-width: 1180px) 50vw, 560px"
+               alt="Una lista de traps SNMP recibidos en SnmpLens con sus varbinds." width="1600" height="1000"
+               loading="lazy" decoding="async" />
+          <img class="shot-dark" src="../assets/img/trap-listener-dark-1200.webp"
+               srcset="../assets/img/trap-listener-dark-1200.webp 1200w, ../assets/img/trap-listener-dark-2000.webp 2000w"
+               sizes="(max-width: 820px) 100vw, (max-width: 1180px) 50vw, 560px"
+               alt="Una lista de traps SNMP recibidos en SnmpLens con sus varbinds." width="1600" height="1000"
+               loading="lazy" decoding="async" />
+          <figcaption>Traps recibidos, con el OID del trap resuelto mediante sus MIB.</figcaption>
+        </figure>
+        <figure class="shot">
+          <img class="shot-light" src="../assets/img/network-discovery-light-1200.webp"
+               srcset="../assets/img/network-discovery-light-1200.webp 1200w, ../assets/img/network-discovery-light-2000.webp 2000w"
+               sizes="(max-width: 820px) 100vw, (max-width: 1180px) 50vw, 560px"
+               alt="Un barrido CIDR en SnmpLens que lista los equipos que respondieron, con Ping y Traceroute." width="1600" height="1150"
+               loading="lazy" decoding="async" />
+          <img class="shot-dark" src="../assets/img/network-discovery-dark-1200.webp"
+               srcset="../assets/img/network-discovery-dark-1200.webp 1200w, ../assets/img/network-discovery-dark-2000.webp 2000w"
+               sizes="(max-width: 820px) 100vw, (max-width: 1180px) 50vw, 560px"
+               alt="Un barrido CIDR en SnmpLens que lista los equipos que respondieron, con Ping y Traceroute." width="1600" height="1150"
+               loading="lazy" decoding="async" />
+          <figcaption>Un barrido CIDR y después Ping y Traceroute sin privilegios elevados.</figcaption>
+        </figure>
+        <figure class="shot">
+          <img class="shot-light" src="../assets/img/history-diff-light-1200.webp"
+               srcset="../assets/img/history-diff-light-1200.webp 1200w, ../assets/img/history-diff-light-2000.webp 2000w"
+               sizes="(max-width: 820px) 100vw, (max-width: 1180px) 50vw, 560px"
+               alt="Dos resultados de consultas lado a lado con las diferencias resaltadas." width="1600" height="1150"
+               loading="lazy" decoding="async" />
+          <img class="shot-dark" src="../assets/img/history-diff-dark-1200.webp"
+               srcset="../assets/img/history-diff-dark-1200.webp 1200w, ../assets/img/history-diff-dark-2000.webp 2000w"
+               sizes="(max-width: 820px) 100vw, (max-width: 1180px) 50vw, 560px"
+               alt="Dos resultados de consultas lado a lado con las diferencias resaltadas." width="1600" height="1150"
+               loading="lazy" decoding="async" />
+          <figcaption>Dos WALK del mismo equipo, comparados.</figcaption>
+        </figure>
+        <figure class="shot">
+          <img class="shot-light" src="../assets/img/events-journal-light-1200.webp"
+               srcset="../assets/img/events-journal-light-1200.webp 1200w, ../assets/img/events-journal-light-2000.webp 2000w"
+               sizes="(max-width: 820px) 100vw, (max-width: 1180px) 50vw, 560px"
+               alt="El registro de eventos de SnmpLens con traps, umbrales superados y resueltos, cambios de accesibilidad y un envío abandonado." width="1600" height="1000"
+               loading="lazy" decoding="async" />
+          <img class="shot-dark" src="../assets/img/events-journal-dark-1200.webp"
+               srcset="../assets/img/events-journal-dark-1200.webp 1200w, ../assets/img/events-journal-dark-2000.webp 2000w"
+               sizes="(max-width: 820px) 100vw, (max-width: 1180px) 50vw, 560px"
+               alt="El registro de eventos de SnmpLens con traps, umbrales superados y resueltos, cambios de accesibilidad y un envío abandonado." width="1600" height="1000"
+               loading="lazy" decoding="async" />
+          <figcaption>Un solo registro para todo, incluidas las alertas que nunca llegaron.</figcaption>
+        </figure>
+        <figure class="shot">
+          <img class="shot-light" src="../assets/img/simulator-light-1200.webp"
+               srcset="../assets/img/simulator-light-1200.webp 1200w, ../assets/img/simulator-light-2000.webp 2000w"
+               sizes="(max-width: 820px) 100vw, (max-width: 1180px) 50vw, 560px"
+               alt="El simulador de SnmpLens: un servidor que envía traps, un switch al que se hace fallar y un SAI, cada uno a un clic de ser un objetivo." width="1600" height="900"
+               loading="lazy" decoding="async" />
+          <img class="shot-dark" src="../assets/img/simulator-dark-1200.webp"
+               srcset="../assets/img/simulator-dark-1200.webp 1200w, ../assets/img/simulator-dark-2000.webp 2000w"
+               sizes="(max-width: 820px) 100vw, (max-width: 1180px) 50vw, 560px"
+               alt="El simulador de SnmpLens: un servidor que envía traps, un switch al que se hace fallar y un SAI, cada uno a un clic de ser un objetivo." width="1600" height="900"
+               loading="lazy" decoding="async" />
+          <figcaption>Dispositivos simulados en este equipo, cada uno a un clic de ser un objetivo.</figcaption>
+        </figure>
+        <figure class="shot">
+          <img class="shot-light" src="../assets/img/simulator-data-light-1200.webp"
+               srcset="../assets/img/simulator-data-light-1200.webp 1200w, ../assets/img/simulator-data-light-2000.webp 2000w"
+               sizes="(max-width: 820px) 100vw, (max-width: 1180px) 50vw, 560px"
+               alt="La pestaña Datos de un switch simulado: su tamaño, valores propios y una vista previa de lo que responde, con nombres MIB y comportamientos." width="1600" height="1650"
+               loading="lazy" decoding="async" />
+          <img class="shot-dark" src="../assets/img/simulator-data-dark-1200.webp"
+               srcset="../assets/img/simulator-data-dark-1200.webp 1200w, ../assets/img/simulator-data-dark-2000.webp 2000w"
+               sizes="(max-width: 820px) 100vw, (max-width: 1180px) 50vw, 560px"
+               alt="La pestaña Datos de un switch simulado: su tamaño, valores propios y una vista previa de lo que responde, con nombres MIB y comportamientos." width="1600" height="1650"
+               loading="lazy" decoding="async" />
+          <figcaption>Lo que responde un dispositivo simulado, con los nombres de sus MIB, antes incluso de arrancarlo.</figcaption>
+        </figure>
+      </div>
+      <p class="muted small" style="margin-top:1.25rem">
+        Las capturas muestran la interfaz en inglés. Cada imagen se genera a partir de la
+        interfaz real con <code>node tools/screenshots.mjs</code> —los mismos componentes y la
+        misma hoja de estilos que la aplicación, con el backend sustituido por datos de prueba—,
+        así que no pueden mostrar un diseño que la aplicación no produzca, y se regeneran en lugar
+        de volver a tomarse.
+      </p>
+    </div>
+  </section>
+
+</main>
+
+<footer class="site-footer">
+  <div class="wrap">
+    <div class="footer-grid">
+      <div>
+        <a class="brand" href="../" style="margin-bottom:0.6rem" hreflang="en">
+          <img src="../assets/img/favicon-48.png" alt="" width="26" height="26" />
+          SnmpLens
+        </a>
+        <p class="muted small" style="max-width:34ch">
+          Un navegador MIB SNMP de escritorio, con editor y enrutamiento de alertas. Con licencia MIT y desarrollado en abierto.
+        </p>
+      </div>
+      <div>
+        <h2>Proyecto</h2>
+        <ul>
+          <li><a href="../documentation.html" hreflang="en">Documentación</a></li>
+          <li><a href="../download.html" hreflang="en">Descargar</a></li>
+          <li><a href="../changelog.html" hreflang="en">Registro de cambios</a></li>
+        </ul>
+      </div>
+      <div>
+        <h2>Contribuir</h2>
+        <ul>
+          <li><a href="../contributing.html" hreflang="en">Guía de contribución</a></li>
+          <li><a href="../security.html" hreflang="en">Política de seguridad</a></li>
+          <li><a href="https://github.com/SnmpLens/SnmpLens/issues">Gestor de incidencias</a></li>
+        </ul>
+      </div>
+      <div>
+        <h2>Código</h2>
+        <ul>
+          <li><a href="https://github.com/SnmpLens/SnmpLens">Repositorio</a></li>
+          <li><a href="https://github.com/SnmpLens/SnmpLens/releases">Versiones</a></li>
+          <li><a href="https://github.com/SnmpLens/SnmpLens/blob/main/LICENSE">Licencia MIT</a></li>
+        </ul>
+      </div>
+    </div>
+
+    <div class="colophon">
+      <p>© 2026 Geoffrey Lecoq · Publicado bajo la licencia MIT.</p>
+      <p>Hecho con <a href="https://wails.io/">Wails</a>, <a href="https://go.dev/">Go</a> y <a href="https://svelte.dev/">Svelte</a>.</p>
+      <nav class="lang-switch" aria-label="Idioma">
+        <ul>
+          <li><a href="../" hreflang="en" lang="en">English</a></li>
+          <li><a href="../fr/" hreflang="fr" lang="fr">Français</a></li>
+          <li><a href="../de/" hreflang="de" lang="de">Deutsch</a></li>
+          <li><span aria-current="true">Español</span></li>
+          <li><a href="../zh/" hreflang="zh-Hans" lang="zh-Hans">中文</a></li>
+        </ul>
+      </nav>
+    </div>
+  </div>
+</footer>
+
+<script src="../assets/github.js" defer></script>
+<script src="../assets/site.js" defer></script>
+</body>
+</html>

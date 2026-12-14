@@ -153,7 +153,11 @@ try {
     <a href="troubleshooting.html">Troubleshooting</a>
 
     <strong>Guides</strong>
+    <a href="snmpv3-errors.html">SNMPv3 errors</a>
+    <a href="snmp-traps-not-received.html">Traps not received</a>
     <a href="mib-not-loading.html">Why a MIB will not load</a>
+    <a href="cisco-mac-table-snmp.html">A Cisco MAC table over SNMP</a>
+    <a href="snmp-counter-wrap.html">Counter wraps</a>
   </nav>
 
   <div class="doc-body">
@@ -168,8 +172,9 @@ try {
       <h2>Discovery and network tools</h2>
       <p>
         <kbd>Ctrl 5</kbd>. Sweep a CIDR range for devices that answer SNMP with the
-        credentials you gave, then ping or traceroute any of them. Both tools are pure Go and
-        need no elevated privileges.
+        credentials you gave, then ping or traceroute any of them. Ping is pure Go; traceroute runs the system's
+        own <code>traceroute</code>, <code>traceroute6</code> or <code>tracert</code>. Neither
+        needs elevated privileges.
       </p>
       <p>
         Each device found is given its vendor: the organisation IANA assigned its sysObjectID's

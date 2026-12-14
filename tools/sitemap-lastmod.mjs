@@ -30,12 +30,28 @@ const check = process.argv.includes('--check');
 const git = (...args) =>
   execFileSync('git', args, { cwd: root, encoding: 'utf8' }).trim();
 
-// The URL in the sitemap maps to a file on disk. "/" is index.html; everything
-// else is the path as written. Derived from the sitemap rather than from a list
-// here, so a page added to one and not the other is caught rather than skipped.
+// The URL in the sitemap maps to a file on disk. A URL ending in "/" is that
+// directory's index.html — "/" itself, and the translated home pages, which are
+// listed as https://snmplens.com/fr/ because that is the address GitHub Pages
+// serves them at and the one their canonical names; everything else is the path
+// as written. Derived from the sitemap rather than from a list here, so a page
+// added to one and not the other is caught rather than skipped.
 function fileFor(loc) {
   const path = loc.replace('https://snmplens.com/', '');
-  return join('docs', path === '' ? 'index.html' : path);
+  return join('docs', path === '' || path.endsWith('/') ? path + 'index.html' : path);
+}
+
+// Every .html file under docs/, subdirectories included, as paths from the
+// repository root. Reading docs/ alone let a page one directory down — fr/,
+// de/, es/, zh/ — be indexable and unlisted without anything saying so.
+function htmlUnder(dir) {
+  const out = [];
+  for (const e of readdirSync(join(root, dir), { withFileTypes: true })) {
+    const rel = join(dir, e.name);
+    if (e.isDirectory()) out.push(...htmlUnder(rel));
+    else if (e.name.endsWith('.html')) out.push(rel);
+  }
+  return out;
 }
 
 // today, in the SAME timezone git uses.
@@ -93,10 +109,9 @@ if (entries.length === 0) {
 // index. A page asking not to be indexed (404.html) is the exception the
 // comment at the top of the sitemap gives.
 const listed = new Set(entries.map(([, loc]) => fileFor(loc)));
-const unlisted = readdirSync(join(root, 'docs'))
-  .filter((f) => f.endsWith('.html'))
-  .filter((f) => !/<meta name="robots" content="[^"]*noindex/.test(readFileSync(join(root, 'docs', f), 'utf8')))
-  .map((f) => join('docs', f))
+// docs/demo/index.html is found by this too, and passes because it says noindex.
+const unlisted = htmlUnder('docs')
+  .filter((f) => !/<meta name="robots" content="[^"]*noindex/.test(readFileSync(join(root, f), 'utf8')))
   .filter((f) => !listed.has(f));
 if (unlisted.length) {
   console.error('sitemap-lastmod: these pages are indexable and not in the sitemap:\n  ' + unlisted.join('\n  '));

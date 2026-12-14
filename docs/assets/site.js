@@ -13,6 +13,36 @@
 (function () {
   'use strict';
 
+  /* --- words ------------------------------------------------------------ */
+
+  // The few words this script writes, in the page's own language. The home
+  // page exists in French, German, Spanish and Chinese (fr/, de/, es/, zh/),
+  // and an English "Copy" under a French heading reads as an oversight.
+  // Chosen by <html lang>; anything else gets English.
+  var WORDS = {
+    en: { auto: 'Follow system theme', light: 'Light theme', dark: 'Dark theme', theme: 'Theme',
+          copy: 'Copy', copyLabel: 'Copy this to the clipboard', copied: 'Copied',
+          pressCopy: 'Press \u2318/Ctrl+C', close: 'Close', enlarge: 'Enlarge: ',
+          screenshot: 'screenshot', play: 'Play this clip' },
+    fr: { auto: 'Suivre le th\u00e8me du syst\u00e8me', light: 'Th\u00e8me clair', dark: 'Th\u00e8me sombre',
+          theme: 'Th\u00e8me', copy: 'Copier', copyLabel: 'Copier dans le presse-papiers', copied: 'Copi\u00e9',
+          pressCopy: 'Appuyez sur \u2318/Ctrl+C', close: 'Fermer', enlarge: 'Agrandir\u00a0: ',
+          screenshot: 'capture d\u2019\u00e9cran', play: 'Lire cette vid\u00e9o' },
+    de: { auto: 'Systemdesign folgen', light: 'Helles Design', dark: 'Dunkles Design', theme: 'Design',
+          copy: 'Kopieren', copyLabel: 'In die Zwischenablage kopieren', copied: 'Kopiert',
+          pressCopy: '\u2318/Strg+C dr\u00fccken', close: 'Schlie\u00dfen', enlarge: 'Vergr\u00f6\u00dfern: ',
+          screenshot: 'Bildschirmfoto', play: 'Dieses Video abspielen' },
+    es: { auto: 'Seguir el tema del sistema', light: 'Tema claro', dark: 'Tema oscuro', theme: 'Tema',
+          copy: 'Copiar', copyLabel: 'Copiar al portapapeles', copied: 'Copiado',
+          pressCopy: 'Pulse \u2318/Ctrl+C', close: 'Cerrar', enlarge: 'Ampliar: ',
+          screenshot: 'captura de pantalla', play: 'Reproducir este v\u00eddeo' },
+    zh: { auto: '\u8ddf\u968f\u7cfb\u7edf\u4e3b\u9898', light: '\u6d45\u8272\u4e3b\u9898', dark: '\u6df1\u8272\u4e3b\u9898', theme: '\u4e3b\u9898',
+          copy: '\u590d\u5236', copyLabel: '\u590d\u5236\u5230\u526a\u8d34\u677f', copied: '\u5df2\u590d\u5236',
+          pressCopy: '\u8bf7\u6309 \u2318/Ctrl+C', close: '\u5173\u95ed', enlarge: '\u653e\u5927\uff1a',
+          screenshot: '\u622a\u56fe', play: '\u64ad\u653e\u6b64\u89c6\u9891' },
+  };
+  var T = WORDS[(document.documentElement.lang || 'en').slice(0, 2).toLowerCase()] || WORDS.en;
+
   /* --- theme ------------------------------------------------------------ */
 
   var STORE = 'snmplens-theme';
@@ -25,7 +55,7 @@
     dark: '<path d="M9.598 1.591a.749.749 0 0 1 .785-.175 7.001 7.001 0 1 1-8.967 8.967.75.75 0 0 1 .961-.96 5.5 5.5 0 0 0 7.046-7.046.75.75 0 0 1 .175-.786Zm1.616 1.945a7 7 0 0 1-7.678 7.678 5.499 5.499 0 1 0 7.678-7.678Z"/>',
   };
 
-  var LABEL = { auto: 'Follow system theme', light: 'Light theme', dark: 'Dark theme' };
+  var LABEL = { auto: T.auto, light: T.light, dark: T.dark };
 
   function stored() {
     try {
@@ -50,7 +80,7 @@
     var current = stored();
     host.className = 'theme-toggle';
     host.setAttribute('role', 'group');
-    host.setAttribute('aria-label', 'Theme');
+    host.setAttribute('aria-label', T.theme);
     host.hidden = false;
     host.innerHTML = '';
 
@@ -95,19 +125,19 @@
       var btn = document.createElement('button');
       btn.type = 'button';
       btn.className = 'copy-btn';
-      btn.textContent = 'Copy';
-      btn.setAttribute('aria-label', 'Copy this to the clipboard');
+      btn.textContent = T.copy;
+      btn.setAttribute('aria-label', T.copyLabel);
 
       btn.addEventListener('click', function () {
         navigator.clipboard.writeText(pre.innerText.replace(/\n+$/, '')).then(function () {
-          btn.textContent = 'Copied';
+          btn.textContent = T.copied;
           btn.classList.add('is-done');
           setTimeout(function () {
-            btn.textContent = 'Copy';
+            btn.textContent = T.copy;
             btn.classList.remove('is-done');
           }, 1600);
         }, function () {
-          btn.textContent = 'Press ⌘/Ctrl+C';
+          btn.textContent = T.pressCopy;
         });
       });
 
@@ -135,7 +165,7 @@
 
     var dialog = document.createElement('dialog');
     dialog.className = 'zoom';
-    dialog.innerHTML = '<button class="zoom-close" type="button" aria-label="Close">&times;</button>'
+    dialog.innerHTML = '<button class="zoom-close" type="button" aria-label="' + T.close + '">&times;</button>'
       + '<div class="zoom-body"></div>';
     document.body.appendChild(dialog);
     var body = dialog.querySelector('.zoom-body');
@@ -177,7 +207,7 @@
        * <button class="clip-play"> into this same element, so a reader with
        * reduced motion — or any browser that declined autoplay — got a button
        * inside a button. */
-      var label = 'Enlarge: ' + (media.alt || media.getAttribute('aria-label') || 'screenshot');
+      var label = T.enlarge + (media.alt || media.getAttribute('aria-label') || T.screenshot);
       var zoomBtn = document.createElement('button');
       zoomBtn.type = 'button';
       zoomBtn.className = 'zoom-open';
@@ -253,7 +283,7 @@
       var btn = document.createElement('button');
       btn.type = 'button';
       btn.className = 'clip-play';
-      btn.setAttribute('aria-label', 'Play this clip');
+      btn.setAttribute('aria-label', T.play);
       btn.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true">'
         + '<path d="M8 5.5a1 1 0 0 1 1.53-.85l9 6.5a1 1 0 0 1 0 1.7l-9 6.5A1 1 0 0 1 8 18.5Z"/></svg>';
 

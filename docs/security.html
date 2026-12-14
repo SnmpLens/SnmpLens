@@ -236,10 +236,14 @@ try {
 
   <h3>Privileges</h3>
   <p>
-    SnmpLens does not ask for elevation and does not need it. Ping and traceroute are pure Go
-    rather than wrapped system tools, autostart is a per-user login entry and never
-    machine-wide, and a trap listener on a port below 1024 will simply fail rather than
-    prompt.
+    The window never runs elevated, and nothing it does day to day asks for elevation. Ping is
+    pure Go and needs no raw-socket privilege; traceroute runs the system's own
+    <code>traceroute</code>, <code>traceroute6</code> or <code>tracert</code>, with the target
+    checked before it becomes an argument; autostart is a per-user login entry and never
+    machine-wide. The steps that do ask for administrator rights are installing, changing or
+    removing the system service, and they run in a separate elevated copy of the program. A
+    trap listener on a port below 1024 never prompts either: on Linux, where such a port needs
+    a privilege, it fails and says so, and the system service is the way to hold it.
   </p>
 
   <h3>In the repository</h3>

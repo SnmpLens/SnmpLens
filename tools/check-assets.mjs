@@ -25,40 +25,73 @@
  */
 import { execFileSync } from 'node:child_process';
 import { readFileSync, readdirSync, existsSync } from 'node:fs';
-import { join, dirname, resolve } from 'node:path';
+import { join, dirname, resolve, posix } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const repo = resolve(join(here, '..'));
 const docs = join(repo, 'docs');
 
-/** Local asset references, from the attributes that actually fetch something. */
-function referencesIn(html) {
+/**
+ * Local asset references, from the attributes that actually fetch something,
+ * as paths from docs/. `page` is the page's own path from docs/, because a
+ * relative reference is relative to the page that makes it: the translated home
+ * pages live one directory down (docs/fr/index.html) and name the stylesheet
+ * `../assets/site.css`. Read as relative to docs/, that is a file outside the
+ * site, and every one of their images would have been reported missing — or,
+ * worse, found, had the repository happened to hold a file of that name.
+ */
+function referencesIn(html, page) {
   const out = new Set();
+  const base = posix.dirname(page);
 
-  for (const m of html.matchAll(/(?:src|href|poster)="([^"]+)"/g)) add(out, m[1]);
+  for (const m of html.matchAll(/(?:src|href|poster)="([^"]+)"/g)) add(out, m[1], base);
   // content="…" is only a URL on the social-card meta tags; anything else there
   // is prose and would produce noise.
   for (const m of html.matchAll(/(?:property|name)="(?:og:image|twitter:image)"\s+content="([^"]+)"/g)) {
-    add(out, m[1]);
+    add(out, m[1], base);
   }
   for (const m of html.matchAll(/srcset="([^"]+)"/g)) {
-    for (const part of m[1].split(',')) add(out, part.trim().split(/\s+/)[0]);
+    for (const part of m[1].split(',')) add(out, part.trim().split(/\s+/)[0], base);
   }
   return out;
 }
 
-function add(set, raw) {
+function add(set, raw, base) {
   if (!raw) return;
   let u = raw.trim();
-  // Only our own files. An absolute URL counts when it is this site's.
-  u = u.replace(/^https:\/\/snmplens\.com\//, '');
+  // Only our own files. An absolute URL counts when it is this site's, and like
+  // a root-relative one it is read from the root of the site, not the page.
+  let fromRoot = false;
+  if (/^https:\/\/snmplens\.com\//.test(u)) {
+    u = u.replace(/^https:\/\/snmplens\.com\//, '');
+    fromRoot = true;
+  }
   if (/^(https?:|mailto:|data:|#|\/\/)/.test(u)) return;
-  u = u.split('#')[0].split('?')[0].replace(/^\//, '');
+  u = u.split('#')[0].split('?')[0];
+  if (u.startsWith('/')) {
+    u = u.slice(1);
+    fromRoot = true;
+  }
   // A directory reference is not a file. `href="./"` is the brand link on every
   // page, and asking whether the repository contains "./" has no answer.
-  if (!u || u.endsWith('/') || u.endsWith('.html') || !u.includes('/')) return;
+  if (!u || u.endsWith('/') || u.endsWith('.html')) return;
+  u = posix.normalize(fromRoot ? u : posix.join(base, u));
+  // What is left after resolving: `.` and `..` are directories, and a bare name
+  // at the top of docs/ (CNAME) is not an asset either.
+  if (u === '.' || u === '..' || !u.includes('/')) return;
   set.add(u);
+}
+
+/** Every page of the site, subdirectories included, as paths from docs/. */
+function pagesUnder(dir, prefix = '') {
+  const out = [];
+  for (const e of readdirSync(dir, { withFileTypes: true })) {
+    const rel = prefix ? `${prefix}/${e.name}` : e.name;
+    if (e.isDirectory()) out.push(...pagesUnder(join(dir, e.name), rel));
+    else if (e.name.endsWith('.html')) out.push(rel);
+  }
+  return out;
 }
 
 const tracked = new Set(
@@ -66,11 +99,14 @@ const tracked = new Set(
     .split('\n').map((l) => l.trim()).filter(Boolean),
 );
 
-const pages = readdirSync(docs).filter((f) => f.endsWith('.html'));
+// Every page, not only those at the top: the translated home pages are in fr/,
+// de/, es/ and zh/, and the browser demo in demo/. A check that read docs/*.html
+// alone said nothing about any of them.
+const pages = pagesUnder(docs);
 const refs = new Map(); // path -> the pages that name it
 
 for (const page of pages) {
-  for (const r of referencesIn(readFileSync(join(docs, page), 'utf8'))) {
+  for (const r of referencesIn(readFileSync(join(docs, page), 'utf8'), page)) {
     if (!refs.has(r)) refs.set(r, []);
     refs.get(r).push(page);
   }
@@ -79,7 +115,9 @@ for (const page of pages) {
 const untracked = [];
 const absent = [];
 for (const [r, from] of refs) {
-  const onDisk = existsSync(join(docs, r));
+  // A reference that climbs out of docs/ names a file Pages does not serve, even
+  // when the repository has one there.
+  const onDisk = !r.startsWith('../') && existsSync(join(docs, r));
   if (!onDisk) absent.push([r, from]);
   else if (!tracked.has(r)) untracked.push([r, from]);
 }

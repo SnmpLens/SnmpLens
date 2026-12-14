@@ -155,7 +155,11 @@ try {
     <a href="troubleshooting.html">Troubleshooting</a>
 
     <strong>Guides</strong>
+    <a href="snmpv3-errors.html">SNMPv3 errors</a>
+    <a href="snmp-traps-not-received.html">Traps not received</a>
     <a href="mib-not-loading.html">Why a MIB will not load</a>
+    <a href="cisco-mac-table-snmp.html">A Cisco MAC table over SNMP</a>
+    <a href="snmp-counter-wrap.html">Counter wraps</a>
   </nav>
 
   <div class="doc-body">
@@ -183,8 +187,10 @@ try {
       </p>
       <p>
         A folder that already holds MIBs — net-snmp's, a vendor's collection — can be added
-        in <em>Settings &gt; MIBs</em> instead, and loads from where it is. A module two
-        folders declare is taken from the first, the MIB directory before any other.
+        in <em>Settings &gt; MIBs</em> instead, and loads from where it is. A file name two
+        folders both hold is read from the first, the MIB directory before any other; when two
+        files declare the same module, one is kept — one that parses, then the newer revision —
+        and the other is reported as a duplicate, with the reason.
       </p>
       <div class="note">
         <p style="margin:0">

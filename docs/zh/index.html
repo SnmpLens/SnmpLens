@@ -1,0 +1,729 @@
+<!doctype html>
+<html lang="zh-Hans">
+<head>
+<meta charset="utf-8" />
+<meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)" />
+<meta name="theme-color" content="#1e1e1e" media="(prefers-color-scheme: dark)" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>SnmpLens — 免费 SNMP MIB 浏览器，支持 Windows、macOS 和 Linux</title>
+<meta name="description" content="SnmpLens 是一款免费开源的 SNMP MIB 浏览器，支持 Windows、macOS 和 Linux：通过 v1、v2c、v3 执行 WALK，接收 Trap，绘制 OID 图表并路由告警。" />
+<meta name="robots" content="max-image-preview:large" />
+<link rel="canonical" href="https://snmplens.com/zh/" />
+<link rel="alternate" hreflang="en" href="https://snmplens.com/" />
+<link rel="alternate" hreflang="fr" href="https://snmplens.com/fr/" />
+<link rel="alternate" hreflang="de" href="https://snmplens.com/de/" />
+<link rel="alternate" hreflang="es" href="https://snmplens.com/es/" />
+<link rel="alternate" hreflang="zh-Hans" href="https://snmplens.com/zh/" />
+<link rel="alternate" hreflang="x-default" href="https://snmplens.com/" />
+<link rel="icon" type="image/png" sizes="48x48" href="../assets/img/favicon-48.png" />
+<link rel="icon" type="image/png" sizes="192x192" href="../assets/img/favicon-192.png" />
+<link rel="apple-touch-icon" sizes="180x180" href="../assets/img/apple-touch-icon.png" />
+
+<meta property="og:type" content="website" />
+<meta property="og:site_name" content="SnmpLens" />
+<meta property="og:locale" content="zh_CN" />
+<meta property="og:locale:alternate" content="en_GB" />
+<meta property="og:locale:alternate" content="fr_FR" />
+<meta property="og:locale:alternate" content="de_DE" />
+<meta property="og:locale:alternate" content="es_ES" />
+<meta property="og:title" content="SnmpLens — 免费 SNMP MIB 浏览器，支持 Windows、macOS 和 Linux" />
+<meta property="og:description" content="SnmpLens 是一款免费开源的 SNMP MIB 浏览器，支持 Windows、macOS 和 Linux：通过 v1、v2c、v3 执行 WALK，接收 Trap，绘制 OID 图表并路由告警。" />
+<meta property="og:url" content="https://snmplens.com/zh/" />
+<meta property="og:image" content="https://snmplens.com/assets/img/og-card.png" />
+<meta property="og:image:width" content="1200" />
+<meta property="og:image:height" content="630" />
+<meta property="og:image:alt" content="SnmpLens 的“SNMP 操作”选项卡：左侧是 MIB 树，右侧是以可排序表格呈现的 ifTable WALK 结果。" />
+<meta name="twitter:card" content="summary_large_image" />
+<meta name="twitter:title" content="SnmpLens — 免费 SNMP MIB 浏览器，支持 Windows、macOS 和 Linux" />
+<meta name="twitter:description" content="SnmpLens 是一款免费开源的 SNMP MIB 浏览器，支持 Windows、macOS 和 Linux：通过 v1、v2c、v3 执行 WALK，接收 Trap，绘制 OID 图表并路由告警。" />
+<meta name="twitter:image" content="https://snmplens.com/assets/img/og-card.png" />
+<meta name="twitter:image:alt" content="SnmpLens 的“SNMP 操作”选项卡：左侧是 MIB 树，右侧是以可排序表格呈现的 ifTable WALK 结果。" />
+<link rel="sitemap" type="application/xml" href="https://snmplens.com/sitemap.xml" />
+
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=Nunito:wght@600;700;800&display=swap" rel="stylesheet" />
+<script>
+/* Stamp the chosen theme on <html> before the stylesheet is parsed, as every
+   page of the site does: deferred, it would paint one theme and then correct it. */
+try {
+  var t = localStorage.getItem('snmplens-theme');
+  if (t === 'light' || t === 'dark') document.documentElement.setAttribute('data-theme', t);
+} catch (e) {}
+</script>
+<!-- Preload the LCP screenshot. imagesrcset and imagesizes must match the <img>
+     below byte for byte or the image is fetched twice (see ../index.html). -->
+<link rel="preload" as="image" fetchpriority="high" media="(prefers-color-scheme: dark)"
+      href="../assets/img/operations-dark-1200.webp"
+      imagesrcset="../assets/img/operations-dark-1200.webp 1200w, ../assets/img/operations-dark-2000.webp 2000w"
+      imagesizes="(max-width: 1180px) 100vw, 1140px" />
+<link rel="preload" as="image" fetchpriority="high" media="(prefers-color-scheme: light)"
+      href="../assets/img/operations-light-1200.webp"
+      imagesrcset="../assets/img/operations-light-1200.webp 1200w, ../assets/img/operations-light-2000.webp 2000w"
+      imagesizes="(max-width: 1180px) 100vw, 1140px" />
+<link rel="stylesheet" href="../assets/site.css" />
+
+<!-- The application itself is described once, on the English home page
+     (https://snmplens.com/#app); this page is a translation of that page and
+     points at it rather than restating it. -->
+<script type="application/ld+json">
+{
+ "@context": "https://schema.org",
+ "@type": "WebPage",
+ "@id": "https://snmplens.com/zh/#webpage",
+ "url": "https://snmplens.com/zh/",
+ "name": "SnmpLens — 免费 SNMP MIB 浏览器，支持 Windows、macOS 和 Linux",
+ "description": "SnmpLens 是一款免费开源的 SNMP MIB 浏览器，支持 Windows、macOS 和 Linux：通过 v1、v2c、v3 执行 WALK，接收 Trap，绘制 OID 图表并路由告警。",
+ "inLanguage": "zh-Hans",
+ "isPartOf": {
+  "@id": "https://snmplens.com/#website"
+ },
+ "about": {
+  "@id": "https://snmplens.com/#app"
+ }
+}
+</script>
+
+</head>
+<body class="home">
+
+<a class="skip-link" href="#main">跳到正文</a>
+
+<header class="site-header">
+  <div class="wrap">
+    <a class="brand" href="../" hreflang="en">
+      <img src="../assets/img/favicon-48.png" alt="" width="26" height="26" />
+      SnmpLens
+    </a>
+    <nav class="nav" aria-label="主导航">
+      <a href="../documentation.html" hreflang="en">文档</a>
+      <a href="../download.html" hreflang="en">下载</a>
+      <a href="../demo.html" hreflang="en">演示</a>
+      <a href="../comparison.html" class="hide-sm" hreflang="en">对比</a>
+      <a href="../changelog.html" class="hide-sm" hreflang="en">更新日志</a>
+      <a href="../contributing.html" class="hide-sm" hreflang="en">参与贡献</a>
+      <a class="gh" href="https://github.com/SnmpLens/SnmpLens">
+        <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27s1.36.09 2 .27c1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8Z"/></svg>
+        GitHub
+      </a>
+      <div data-theme-toggle hidden></div>
+    </nav>
+  </div>
+</header>
+
+<main id="main">
+
+  <!-- ================= HERO ================= -->
+  <section class="wrap hero">
+    <p class="eyebrow">开源 SNMP 工具</p>
+    <h1>免费的桌面 SNMP MIB 浏览器、编辑器与告警路由工具。</h1>
+    <p class="lede">
+      一款免费的 MIB 浏览器，只有一个原生可执行文件，支持 Windows、macOS 和 Linux。通过 v1、v2c 或 v3 对设备执行 WALK，把概念表当作表格来读，借助能指出行号的诊断编辑 MIB，用可以分享的预设绘制仪表板，再把重要的事件发送到 syslog、Webhook 或您的邮箱。
+    </p>
+
+    <div class="btn-row">
+      <a class="btn btn-primary" href="../download.html" hreflang="en">
+        <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M7.47 10.78a.75.75 0 0 0 1.06 0l3.75-3.75a.75.75 0 0 0-1.06-1.06L8.75 8.44V1.75a.75.75 0 0 0-1.5 0v6.69L4.78 5.97a.75.75 0 0 0-1.06 1.06l3.75 3.75ZM3.75 13a.75.75 0 0 0 0 1.5h8.5a.75.75 0 0 0 0-1.5h-8.5Z"/></svg>
+        下载
+      </a>
+      <a class="btn" href="../demo.html" hreflang="en">
+        <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4.7 3.2a.75.75 0 0 1 .77.04l6.5 4.25a.75.75 0 0 1 0 1.26l-6.5 4.25A.75.75 0 0 1 4.3 12.3V3.7a.75.75 0 0 1 .4-.5Z"/></svg>
+        在浏览器中试用
+      </a>
+      <a class="btn" href="../documentation.html" hreflang="en">阅读文档</a>
+      <a class="btn" href="https://github.com/SnmpLens/SnmpLens">
+        <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27s1.36.09 2 .27c1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8Z"/></svg>
+        源代码
+      </a>
+    </div>
+
+    <div class="hero-meta">
+      <span>免费——MIT 许可证</span>
+      <span>Windows · macOS · Linux</span>
+      <span>SNMP v1 / v2c / v3</span>
+      <span>无需代理，无需账号</span>
+    </div>
+
+    <p class="muted small" style="margin:1.5rem 0 0; max-width:64ch">
+      应用界面已翻译为简体中文：默认跟随系统语言，可在「设置 › 常规」中更改。本页链接到的文档为英文。
+    </p>
+  </section>
+
+  <!-- ================= SCREENSHOT ================= -->
+  <section class="wrap" style="padding-bottom:4.5rem">
+    <figure class="shot">
+      <div class="shot-bar" aria-hidden="true"><i></i><i></i><i></i><b>SnmpLens — SNMP 操作</b></div>
+      <img class="shot-light" src="../assets/img/operations-light-1200.webp"
+           srcset="../assets/img/operations-light-1200.webp 1200w, ../assets/img/operations-light-2000.webp 2000w"
+           sizes="(max-width: 1180px) 100vw, 1140px"
+           alt="SnmpLens 的“SNMP 操作”选项卡：左侧是 MIB 树，右侧是以可排序表格呈现的 WALK 结果。" width="1600" height="1000"
+           loading="lazy" decoding="async" />
+      <img class="shot-dark" src="../assets/img/operations-dark-1200.webp"
+           srcset="../assets/img/operations-dark-1200.webp 1200w, ../assets/img/operations-dark-2000.webp 2000w"
+           sizes="(max-width: 1180px) 100vw, 1140px"
+           alt="SnmpLens 的“SNMP 操作”选项卡：左侧是 MIB 树，右侧是以可排序表格呈现的 WALK 结果。" width="1600" height="1000"
+           loading="lazy" decoding="async" />
+      <figcaption>对 <code>ifTable</code> 执行 WALK，结果按列透视并按 INDEX 拆分。</figcaption>
+    </figure>
+  </section>
+
+  <!-- ================= THE LOOP ================= -->
+  <section class="section">
+    <div class="wrap">
+      <p class="eyebrow">它是什么</p>
+      <h2 style="margin-top:0">完整的 SNMP 闭环，尽在一个可执行文件中。</h2>
+      <p class="lede" style="margin-bottom:2.5rem">
+        找到 OID，从设备读取它，判断数值是否有问题，再通知相关的人。四项工作，四个界面——无需部署采集器，无需运行服务器，也无需注册账号。
+      </p>
+
+      <ol class="loop">
+        <li>
+          <div class="crop" style="--cx:20;--cy:416">
+            <img class="shot-light" src="../assets/img/mib-browser-light-2000.webp" alt="" width="2000" height="1250" loading="lazy" decoding="async" />
+            <img class="shot-dark" src="../assets/img/mib-browser-dark-2000.webp" alt="" width="2000" height="1250" loading="lazy" decoding="async" />
+          </div>
+          <h3>找到它</h3>
+          <p>MIB 树，可按名称、OID、描述和语法搜索。</p>
+        </li>
+        <li>
+          <div class="crop" style="--cx:413;--cy:570">
+            <img class="shot-light" src="../assets/img/operations-light-2000.webp" alt="" width="2000" height="1250" loading="lazy" decoding="async" />
+            <img class="shot-dark" src="../assets/img/operations-dark-2000.webp" alt="" width="2000" height="1250" loading="lazy" decoding="async" />
+          </div>
+          <h3>读取它</h3>
+          <p>对 <code>ifTable</code> 执行 WALK，结果按列透视并按 INDEX 拆分。</p>
+        </li>
+        <li>
+          <div class="crop" style="--cx:460;--cy:800">
+            <img class="shot-light" src="../assets/img/monitor-charts-light-2000.webp" alt="" width="2000" height="1650" loading="lazy" decoding="async" />
+            <img class="shot-dark" src="../assets/img/monitor-charts-dark-2000.webp" alt="" width="2000" height="1650" loading="lazy" decoding="async" />
+          </div>
+          <h3>判断它</h3>
+          <p>按计划轮询、绘成图表，超出范围时加以标记。</p>
+        </li>
+        <li>
+          <div class="crop" style="--cx:490;--cy:782">
+            <img class="shot-light" src="../assets/img/settings-notifications-light-2000.webp" alt="" width="2000" height="1562" loading="lazy" decoding="async" />
+            <img class="shot-dark" src="../assets/img/settings-notifications-dark-2000.webp" alt="" width="2000" height="1562" loading="lazy" decoding="async" />
+          </div>
+          <h3>通知别人</h3>
+          <p>Syslog、Webhook 或电子邮件——中继拒收时，附上它的回复。</p>
+        </li>
+      </ol>
+
+      <p class="muted small" style="margin-top:2.5rem; max-width:68ch">
+        后端用 Go 编写，界面用 Svelte 编写，由 <a href="https://wails.io/">Wails</a> 编译为一个原生可执行文件，无需安装任何运行时。它的状态——您添加的 MIB 和它记录的历史——以可读的文件形式保存在属于您的目录中。SnmpLens 唯一会主动连接的服务器是 GitHub，用于查询是否有新版本。
+      </p>
+    </div>
+  </section>
+
+  <!-- ================= FEATURES ================= -->
+  <section class="section">
+    <div class="wrap">
+      <p class="eyebrow">功能</p>
+      <h2 style="margin-top:0">八个工作区：浏览 MIB、遍历设备、接收 Trap、绘制仪表板</h2>
+      <p class="lede" style="margin-bottom:2.5rem">
+        每个选项卡对应一项工作，名称旁标有键盘快捷键。
+      </p>
+
+      <div class="grid grid-3">
+        <div class="feature">
+          <h3>SNMP 操作 <kbd>Ctrl 1</kbd></h3>
+          <p>
+            同时对多个目标执行 GET、SET、GETNEXT、GETBULK 和 WALK。结果可以是平铺列表，也可以是真正的表格——依照 RFC 2578 §7.7 按列透视并按 INDEX 拆分，因此 <code>tcpConnTable</code> 显示为四个索引字段，而不是一段难以理解的子 OID。在 MIB 定义了 <code>RowStatus</code> 的表中，可以创建和删除行。
+          </p>
+          <p class="feature-more"><a href="../snmp-operations.html#operations" hreflang="en">了解 SNMP 操作 &rarr;</a></p>
+        </div>
+        <div class="feature">
+          <h3>SNMP Trap <kbd>Ctrl 2</kbd></h3>
+          <p>
+            在任意端口接收 v1、v2c 和 v3 Trap，并通过您的 MIB 解析 Trap OID。可以发送 Trap 来测试接收端，也可以发送需要确认的 Inform——在 v1 下直接拒绝，而不是悄悄降级，因为 RFC 1157 中没有这种 PDU。
+          </p>
+          <p class="feature-more"><a href="../snmp-trap-receiver.html#traps" hreflang="en">了解 Trap 与 Inform &rarr;</a></p>
+        </div>
+        <div class="feature">
+          <h3>历史记录 <kbd>Ctrl 3</kbd></h3>
+          <p>
+            每次操作及其结果都会保留，您可以并排对比两次 WALK，查看设备从周二到现在发生了哪些变化。常用查询可以保存并重新运行。
+          </p>
+          <p class="feature-more"><a href="../snmp-operations.html#operations" hreflang="en">了解如何对比两次 WALK &rarr;</a></p>
+        </div>
+        <div class="feature">
+          <h3>监控 <kbd>Ctrl 4</kbd></h3>
+          <p>
+            按计划轮询 OID，并以原始值、差值、每秒速率或延迟绘制图表。计数器回绕会被修正，速率按实际经过的时间计算。轮询时钟运行在 Go 后端：开启后台运行后，关闭窗口不会停止会话。
+          </p>
+          <p class="feature-more"><a href="../snmp-monitoring.html#monitoring" hreflang="en">了解监控与阈值 &rarr;</a></p>
+        </div>
+        <div class="feature">
+          <h3>仪表板 <kbd>Ctrl 8</kbd></h3>
+          <p>
+            把预设绑定到设备，它的仪表板就会自动绘制——数值卡片、图表、端口状态墙，或按每个端口的状态着色的机柜图。预设是普通的 JSON 文件，便于分享；在发出任何一个请求之前，就会说明它的开销。
+          </p>
+          <p class="feature-more"><a href="../snmp-dashboards.html#dashboards" hreflang="en">了解仪表板与预设 &rarr;</a></p>
+        </div>
+        <div class="feature">
+          <h3>网络 <kbd>Ctrl 5</kbd></h3>
+          <p>
+            “发现”视图扫描 CIDR 网段，找出响应 SNMP 的设备，之后可以用 Ping 和路由跟踪检查它们。Ping 由纯 Go 实现，路由跟踪调用系统自带的命令，两者都不需要提升权限。全面支持 IPv6，包括带区域标识的链路本地地址。
+          </p>
+          <p class="feature-more"><a href="../network-discovery.html#discovery" hreflang="en">了解发现与网络工具 &rarr;</a></p>
+        </div>
+        <div class="feature">
+          <h3>事件 <kbd>Ctrl 6</kbd></h3>
+          <p>
+            一份日志记下所有值得记住的事：收到的 Trap、触发与恢复的阈值、停止响应的设备、失败的投递。可筛选、可导出，也是每条被路由的告警的来源。
+          </p>
+          <p class="feature-more"><a href="../snmp-alerting.html#events" hreflang="en">了解事件日志 &rarr;</a></p>
+        </div>
+        <div class="feature">
+          <h3>MIB 库与编辑器 <kbd>Ctrl 7</kbd></h3>
+          <p>
+            列出库中每个模块及其状态，并以图示呈现它导入的内容；对于您没有的 OID 或对象名，可在四个公开集合的 23,210 个模块中找到定义它的 MIB，并连同其导入一起获取。编辑器提供语法高亮、输入时校验，以及能发现加载时漏掉的问题的语义分析——未知类型、重复的 OID、未定义的 INDEX 对象。
+          </p>
+          <p class="feature-more"><a href="../mib-library.html#mib-library" hreflang="en">了解 MIB 库 &rarr;</a></p>
+        </div>
+        <div class="feature">
+          <h3>告警路由</h3>
+          <p>
+            规则按类别、严重级别、来源、OID 前缀或静默时段匹配事件，并发送到 syslog（UDP、TCP 或符合 RFC 5425 的 TLS）、Webhook 或电子邮件。投递经过持久化队列并自动重试，因此无论中继宕机还是窗口关闭，告警都不会丢失。
+          </p>
+          <p class="feature-more"><a href="../snmp-alerting.html#routes" hreflang="en">了解告警路由 &rarr;</a></p>
+        </div>
+        <div class="feature">
+          <h3>隐私</h3>
+          <p>
+            匿名模式会把屏幕上的每个地址、凭据和主机名替换为稳定的别名，截图或共享屏幕都不会泄露信息。它有意不保存状态：每次启动时都处于关闭状态，因此不会把您需要看到的内容藏起来。
+          </p>
+          <p class="feature-more"><a href="../settings-and-files.html#privacy" hreflang="en">了解匿名模式 &rarr;</a></p>
+        </div>
+        <div class="feature">
+          <h3>凭据配置文件</h3>
+          <p>
+            命名的身份标识——一个团体名，或一个带有自身版本的 SNMPv3 用户——代替默认值分配给目标。更换密码短语后，监控会自动跟随，无需重新绑定；Trap 监听器会同时接受您勾选的所有 v3 用户。
+          </p>
+          <p class="feature-more"><a href="../targets-and-credentials.html#profiles" hreflang="en">了解凭据配置文件 &rarr;</a></p>
+        </div>
+        <div class="feature">
+          <h3>模拟器</h3>
+          <p>
+            在您自己的机器上、在回环地址上运行的 SNMP 代理：基于十七种型号或您自己的型号，支持 v1、v2c 和 v3，计数器会变化，能发送 Trap 和 Inform，可按需注入故障，对象可写，并可实时预览每台设备的应答。想要一台练手的设备，只需点两下。
+          </p>
+          <p class="feature-more"><a href="../snmp-simulator.html#simulator" hreflang="en">了解模拟设备 &rarr;</a></p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ================= CLIPS ================= -->
+  <section class="section">
+    <div class="wrap">
+      <p class="eyebrow">动态演示</p>
+      <h2 style="margin-top:0">静态截图说不清的四件事</h2>
+
+      <div class="grid grid-2" style="align-items:start; margin-top:2.5rem">
+        <figure class="clip clip-light" data-zoom>
+          <video src="../assets/video/walk-to-table-light.mp4"
+                 data-poster="../assets/video/walk-to-table-light.jpg" width="800" height="458"
+                 loop muted playsinline preload="none"
+                 aria-label="对 ifTable 执行 WALK，结果先以平铺列表到达，再转为表格"></video>
+          <figcaption>155 个 varbind 先平铺到达，再按 <code>INDEX</code> 透视为列。</figcaption>
+        </figure>
+        <figure class="clip clip-dark" data-zoom>
+          <video src="../assets/video/walk-to-table-dark.mp4"
+                 data-poster="../assets/video/walk-to-table-dark.jpg" width="800" height="458"
+                 loop muted playsinline preload="none"
+                 aria-label="对 ifTable 执行 WALK，结果先以平铺列表到达，再转为表格"></video>
+          <figcaption>155 个 varbind 先平铺到达，再按 <code>INDEX</code> 透视为列。</figcaption>
+        </figure>
+        <figure class="clip clip-light" data-zoom>
+          <video src="../assets/video/monitor-live-light.mp4"
+                 data-poster="../assets/video/monitor-live-light.jpg" width="800" height="618"
+                 loop muted playsinline preload="none"
+                 aria-label="实时轮询的五条序列，其中一条超过了阈值"></video>
+          <figcaption>按计划轮询的五条序列——其中一条升至 80% 以上，被标记为超出范围。</figcaption>
+        </figure>
+        <figure class="clip clip-dark" data-zoom>
+          <video src="../assets/video/monitor-live-dark.mp4"
+                 data-poster="../assets/video/monitor-live-dark.jpg" width="800" height="618"
+                 loop muted playsinline preload="none"
+                 aria-label="实时轮询的五条序列，其中一条超过了阈值"></video>
+          <figcaption>按计划轮询的五条序列——其中一条升至 80% 以上，被标记为超出范围。</figcaption>
+        </figure>
+        <figure class="clip clip-light" data-zoom>
+          <video src="../assets/video/anonymous-mode-light.mp4"
+                 data-poster="../assets/video/anonymous-mode-light.jpg" width="800" height="458"
+                 loop muted playsinline preload="none"
+                 aria-label="匿名模式把屏幕上的每个地址替换为稳定的别名"></video>
+          <figcaption>一个快捷键，所有地址原地替换，前后一致。</figcaption>
+        </figure>
+        <figure class="clip clip-dark" data-zoom>
+          <video src="../assets/video/anonymous-mode-dark.mp4"
+                 data-poster="../assets/video/anonymous-mode-dark.jpg" width="800" height="458"
+                 loop muted playsinline preload="none"
+                 aria-label="匿名模式把屏幕上的每个地址替换为稳定的别名"></video>
+          <figcaption>一个快捷键，所有地址原地替换，前后一致。</figcaption>
+        </figure>
+        <figure class="clip clip-light" data-zoom>
+          <video src="../assets/video/mib-editor-light.mp4"
+                 data-poster="../assets/video/mib-editor-light.jpg" width="800" height="508"
+                 loop muted playsinline preload="none"
+                 aria-label="MIB 在编辑器中打开，诊断结果显示在下方"></video>
+          <figcaption>打开 MIB，语法高亮，分析结果随即显示在下方。</figcaption>
+        </figure>
+        <figure class="clip clip-dark" data-zoom>
+          <video src="../assets/video/mib-editor-dark.mp4"
+                 data-poster="../assets/video/mib-editor-dark.jpg" width="800" height="508"
+                 loop muted playsinline preload="none"
+                 aria-label="MIB 在编辑器中打开，诊断结果显示在下方"></video>
+          <figcaption>打开 MIB，语法高亮，分析结果随即显示在下方。</figcaption>
+        </figure>
+      </div>
+    </div>
+  </section>
+
+  <!-- ================= DEMO ================= -->
+  <section class="section demo-band">
+    <div class="wrap">
+      <p class="eyebrow">试用</p>
+      <h2 style="margin-top:0">完整的应用，就在浏览器标签页里。</h2>
+      <p class="lede">
+        不是视频，也不是效果图——正是桌面版附带的那套 Svelte 界面，只是 SNMP 后端换成了模拟数据。遍历设备、打开 MIB、查看图表、故意改坏一个 MIB 再阅读诊断。无需安装，无需配置。
+      </p>
+
+      <div class="btn-row" style="margin-top:1.75rem">
+        <a class="btn btn-primary" href="../demo.html" hreflang="en">
+          <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4.7 3.2a.75.75 0 0 1 .77.04l6.5 4.25a.75.75 0 0 1 0 1.26l-6.5 4.25A.75.75 0 0 1 4.3 12.3V3.7a.75.75 0 0 1 .4-.5Z"/></svg>
+          打开演示
+        </a>
+        <a class="btn" href="../download.html" hreflang="en">直接下载</a>
+      </div>
+
+      <p class="muted small" style="margin-top:1.5rem; max-width:64ch">
+        其中的设备都是虚构的，数据不会离开您的浏览器。凡是需要操作系统提供、而网页无法获得的功能——安装服务、随登录启动、把 MIB 写入磁盘、发送真实的测试通知——都会如实说明，而不会假装已经完成。如果您的浏览器使用中文，演示也会以中文显示。
+      </p>
+    </div>
+  </section>
+
+  <!-- ================= DEPTH ================= -->
+  <section class="section">
+    <div class="wrap">
+      <p class="eyebrow">深入细节</p>
+      <h2 style="margin-top:0">容易出错的地方</h2>
+      <p class="lede" style="margin-bottom:2.5rem">
+        衡量一个工具，要看它在出问题时怎么做。
+      </p>
+
+      <div class="grid grid-2">
+        <div class="panel">
+          <h3>MIB 加载失败时，会告诉您原因</h3>
+          <p>
+            大多数 MIB 工具对缺失的文件、PDF、第 412 行的语法错误和无法满足的 IMPORTS，一律只回答“<em lang="en">Could not load module at X</em>”。SnmpLens 会报告出错的阶段——未读取、不是 MIB、语法、导入、被拒绝、未解析——并给出位置、用 <code>^</code> 标出位置的摘录，以及无法满足的模块和每个模块被需要的符号。
+          </p>
+          <p class="muted small" style="margin-bottom:0">
+            它能识别被误下载的文件：HTML 错误页、PDF、zip 压缩包、UTF-16 文件。否则这四种情况得到的都是同一句话。
+          </p>
+        </div>
+
+        <div class="panel">
+          <h3>凭据不与数据放在一起</h3>
+          <p>
+            团体名和 v3 密码短语用操作系统保管的密钥封存——Windows 上是 DPAPI，macOS 上是钥匙串，Linux 上是权限为 0600 的文件——从不写在数据库旁边。设置界面会写明实际使用的是哪一种，而不是笼统地说“已加密”，因为这三者防范的对象各不相同。
+          </p>
+          <p class="muted small" style="margin-bottom:0">
+            封存失败时，绝不会退回到写入明文，也绝不会用封存了一半的对象覆盖完好的密文。
+          </p>
+        </div>
+
+        <div class="panel">
+          <h3>更新经过签名，而不只是下载</h3>
+          <p>
+            每个版本都附带 SHA-256 清单及其 Ed25519 签名。应用先用编译进程序的密钥验证签名，再用已验证的清单校验下载的文件——与 Linux 软件包仓库的模式相同。缺少签名时，更新会被拒绝，而不是照常安装。
+          </p>
+        </div>
+
+        <div class="panel">
+          <h3>发送失败的告警会留下记录</h3>
+          <p>
+            投递进入持久化队列，失败后按逐渐拉长的间隔重试。是否重试取决于协议的应答码——依据 RFC 5321，SMTP 的 4xx 为暂时性、5xx 为永久性——而不是在接收方写的文字里搜索。最终放弃的投递会被保留并列出，因为它是通知从未送达的唯一记录。
+          </p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ================= INSTALL ================= -->
+  <section class="section">
+    <div class="wrap">
+      <p class="eyebrow">安装</p>
+      <h2 style="margin-top:0">开始使用</h2>
+
+      <div class="grid grid-3" style="margin-top:2rem">
+        <div data-platform="windows">
+          <h3 style="margin-top:0">Windows <span class="badge" data-platform-hint hidden>您的平台</span></h3>
+          <p class="small muted">安装程序，或无需安装的便携版可执行文件。</p>
+          <div data-gh="release">
+            <a class="btn btn-primary" data-asset="SnmpLens-windows-amd64-setup.exe"
+               href="https://github.com/SnmpLens/SnmpLens/releases/latest">安装程序 (.exe)</a>
+          </div>
+        </div>
+        <div data-platform="macos">
+          <h3 style="margin-top:0">macOS <span class="badge" data-platform-hint hidden>您的平台</span></h3>
+          <p class="small muted">通用版——Apple Silicon 和 Intel 共用一个镜像。</p>
+          <div data-gh="release">
+            <a class="btn btn-primary" data-asset="SnmpLens-macos-universal.dmg"
+               href="https://github.com/SnmpLens/SnmpLens/releases/latest">磁盘映像 (.dmg)</a>
+          </div>
+        </div>
+        <div data-platform="linux">
+          <h3 style="margin-top:0">Linux <span class="badge" data-platform-hint hidden>您的平台</span></h3>
+          <p class="small muted">Debian 软件包；RPM、Flatpak 和 .tar.gz 压缩包见下载页面。</p>
+          <div data-gh="release">
+            <a class="btn btn-primary" data-asset="SnmpLens-linux-amd64.deb"
+               href="https://github.com/SnmpLens/SnmpLens/releases/latest">软件包 (.deb)</a>
+          </div>
+        </div>
+      </div>
+
+      <p style="margin-top:2rem">
+        所有文件、校验和以及签名都在<a href="../download.html" hreflang="en">下载页面</a>上，并附有验证方法。从源代码构建只需三条命令——参见<a href="../contributing.html" hreflang="en">贡献指南</a>。
+      </p>
+    </div>
+  </section>
+
+  <!-- ================= REPO STATS ================= -->
+  <section class="wrap" style="padding-bottom:3rem">
+    <dl class="repo-stats" data-gh="stats">
+      <div>
+        <dt>Star</dt>
+        <dd><span class="skeleton" data-stat="stars" data-fallback="—">—</span></dd>
+      </div>
+      <div>
+        <dt>Fork</dt>
+        <dd><span class="skeleton" data-stat="forks" data-fallback="—">—</span></dd>
+      </div>
+      <div>
+        <dt>下载量</dt>
+        <dd><span class="skeleton" data-stat="downloads" data-fallback="—">—</span></dd>
+      </div>
+      <div>
+        <dt>未关闭的 Issue</dt>
+        <dd><span class="skeleton" data-stat="issues" data-fallback="—">—</span></dd>
+      </div>
+      <div>
+        <dt>最近提交</dt>
+        <dd style="font-size:1rem"><span class="skeleton" data-stat="updated" data-fallback="见 GitHub">见 GitHub</span></dd>
+      </div>
+      <div>
+        <dt>最新版本</dt>
+        <dd style="font-size:1rem" data-gh="release">
+          <a data-release="link" href="https://github.com/SnmpLens/SnmpLens/releases/latest"><span class="skeleton" data-release="tag" data-fallback="发布页">发布页</span></a>
+        </dd>
+      </div>
+    </dl>
+  </section>
+
+  <!-- ================= MORE SCREENSHOTS ================= -->
+  <section class="section">
+    <div class="wrap">
+      <p class="eyebrow">更多截图</p>
+      <h2 style="margin-top:0">SnmpLens 截图：MIB 树、Trap 监听器、监控图表、模拟器</h2>
+
+      <div class="grid grid-2" style="margin-top:2rem">
+        <figure class="shot">
+          <img class="shot-light" src="../assets/img/mib-browser-light-1200.webp"
+               srcset="../assets/img/mib-browser-light-1200.webp 1200w, ../assets/img/mib-browser-light-2000.webp 2000w"
+               sizes="(max-width: 820px) 100vw, (max-width: 1180px) 50vw, 560px"
+               alt="SnmpLens 的 MIB 树浏览器，带有搜索框和节点详情面板。" width="1600" height="1000"
+               loading="lazy" decoding="async" />
+          <img class="shot-dark" src="../assets/img/mib-browser-dark-1200.webp"
+               srcset="../assets/img/mib-browser-dark-1200.webp 1200w, ../assets/img/mib-browser-dark-2000.webp 2000w"
+               sizes="(max-width: 820px) 100vw, (max-width: 1180px) 50vw, 560px"
+               alt="SnmpLens 的 MIB 树浏览器，带有搜索框和节点详情面板。" width="1600" height="1000"
+               loading="lazy" decoding="async" />
+          <figcaption>MIB 树，可按名称、OID、描述和语法搜索。</figcaption>
+        </figure>
+        <figure class="shot">
+          <img class="shot-light" src="../assets/img/monitor-charts-light-1200.webp"
+               srcset="../assets/img/monitor-charts-light-1200.webp 1200w, ../assets/img/monitor-charts-light-2000.webp 2000w"
+               sizes="(max-width: 820px) 100vw, (max-width: 1180px) 50vw, 560px"
+               alt="监控图表，绘制多个 OID 随时间的变化。" width="1600" height="1320"
+               loading="lazy" decoding="async" />
+          <img class="shot-dark" src="../assets/img/monitor-charts-dark-1200.webp"
+               srcset="../assets/img/monitor-charts-dark-1200.webp 1200w, ../assets/img/monitor-charts-dark-2000.webp 2000w"
+               sizes="(max-width: 820px) 100vw, (max-width: 1180px) 50vw, 560px"
+               alt="监控图表，绘制多个 OID 随时间的变化。" width="1600" height="1320"
+               loading="lazy" decoding="async" />
+          <figcaption>以数值、差值、速率或延迟绘制的轮询会话。</figcaption>
+        </figure>
+        <figure class="shot">
+          <img class="shot-light" src="../assets/img/dashboard-preset-light-1200.webp"
+               srcset="../assets/img/dashboard-preset-light-1200.webp 1200w, ../assets/img/dashboard-preset-light-2000.webp 2000w"
+               sizes="(max-width: 820px) 100vw, (max-width: 1180px) 50vw, 560px"
+               alt="由预设绘制的 SnmpLens 仪表板：运行时间与上行链路卡片、流量图、端口状态墙和机柜图。" width="1600" height="1200"
+               loading="lazy" decoding="async" />
+          <img class="shot-dark" src="../assets/img/dashboard-preset-dark-1200.webp"
+               srcset="../assets/img/dashboard-preset-dark-1200.webp 1200w, ../assets/img/dashboard-preset-dark-2000.webp 2000w"
+               sizes="(max-width: 820px) 100vw, (max-width: 1180px) 50vw, 560px"
+               alt="由预设绘制的 SnmpLens 仪表板：运行时间与上行链路卡片、流量图、端口状态墙和机柜图。" width="1600" height="1200"
+               loading="lazy" decoding="async" />
+          <figcaption>由预设绘制的仪表板，附带机柜图。</figcaption>
+        </figure>
+        <figure class="shot">
+          <img class="shot-light" src="../assets/img/dashboard-group-light-1200.webp"
+               srcset="../assets/img/dashboard-group-light-1200.webp 1200w, ../assets/img/dashboard-group-light-2000.webp 2000w"
+               sizes="(max-width: 820px) 100vw, (max-width: 1180px) 50vw, 560px"
+               alt="同一个预设绑定的两台交换机画在一个 SnmpLens 仪表板上：两面端口墙并列，两者的流量画在同一张图中。" width="1600" height="1200"
+               loading="lazy" decoding="async" />
+          <img class="shot-dark" src="../assets/img/dashboard-group-dark-1200.webp"
+               srcset="../assets/img/dashboard-group-dark-1200.webp 1200w, ../assets/img/dashboard-group-dark-2000.webp 2000w"
+               sizes="(max-width: 820px) 100vw, (max-width: 1180px) 50vw, 560px"
+               alt="同一个预设绑定的两台交换机画在一个 SnmpLens 仪表板上：两面端口墙并列，两者的流量画在同一张图中。" width="1600" height="1200"
+               loading="lazy" decoding="async" />
+          <figcaption>一个预设，用于两台规格不同的交换机。</figcaption>
+        </figure>
+        <figure class="shot">
+          <img class="shot-light" src="../assets/img/trap-listener-light-1200.webp"
+               srcset="../assets/img/trap-listener-light-1200.webp 1200w, ../assets/img/trap-listener-light-2000.webp 2000w"
+               sizes="(max-width: 820px) 100vw, (max-width: 1180px) 50vw, 560px"
+               alt="SnmpLens 中收到的 SNMP Trap 列表及其 varbind。" width="1600" height="1000"
+               loading="lazy" decoding="async" />
+          <img class="shot-dark" src="../assets/img/trap-listener-dark-1200.webp"
+               srcset="../assets/img/trap-listener-dark-1200.webp 1200w, ../assets/img/trap-listener-dark-2000.webp 2000w"
+               sizes="(max-width: 820px) 100vw, (max-width: 1180px) 50vw, 560px"
+               alt="SnmpLens 中收到的 SNMP Trap 列表及其 varbind。" width="1600" height="1000"
+               loading="lazy" decoding="async" />
+          <figcaption>收到的 Trap，其 Trap OID 已通过您的 MIB 解析。</figcaption>
+        </figure>
+        <figure class="shot">
+          <img class="shot-light" src="../assets/img/network-discovery-light-1200.webp"
+               srcset="../assets/img/network-discovery-light-1200.webp 1200w, ../assets/img/network-discovery-light-2000.webp 2000w"
+               sizes="(max-width: 820px) 100vw, (max-width: 1180px) 50vw, 560px"
+               alt="SnmpLens 的 CIDR 扫描，列出已响应的设备，并提供 Ping 和路由跟踪。" width="1600" height="1150"
+               loading="lazy" decoding="async" />
+          <img class="shot-dark" src="../assets/img/network-discovery-dark-1200.webp"
+               srcset="../assets/img/network-discovery-dark-1200.webp 1200w, ../assets/img/network-discovery-dark-2000.webp 2000w"
+               sizes="(max-width: 820px) 100vw, (max-width: 1180px) 50vw, 560px"
+               alt="SnmpLens 的 CIDR 扫描，列出已响应的设备，并提供 Ping 和路由跟踪。" width="1600" height="1150"
+               loading="lazy" decoding="async" />
+          <figcaption>扫描 CIDR 网段，然后在不提升权限的情况下执行 Ping 和路由跟踪。</figcaption>
+        </figure>
+        <figure class="shot">
+          <img class="shot-light" src="../assets/img/history-diff-light-1200.webp"
+               srcset="../assets/img/history-diff-light-1200.webp 1200w, ../assets/img/history-diff-light-2000.webp 2000w"
+               sizes="(max-width: 820px) 100vw, (max-width: 1180px) 50vw, 560px"
+               alt="两份查询结果并排显示，差异处高亮。" width="1600" height="1150"
+               loading="lazy" decoding="async" />
+          <img class="shot-dark" src="../assets/img/history-diff-dark-1200.webp"
+               srcset="../assets/img/history-diff-dark-1200.webp 1200w, ../assets/img/history-diff-dark-2000.webp 2000w"
+               sizes="(max-width: 820px) 100vw, (max-width: 1180px) 50vw, 560px"
+               alt="两份查询结果并排显示，差异处高亮。" width="1600" height="1150"
+               loading="lazy" decoding="async" />
+          <figcaption>同一设备的两次 WALK 对比。</figcaption>
+        </figure>
+        <figure class="shot">
+          <img class="shot-light" src="../assets/img/events-journal-light-1200.webp"
+               srcset="../assets/img/events-journal-light-1200.webp 1200w, ../assets/img/events-journal-light-2000.webp 2000w"
+               sizes="(max-width: 820px) 100vw, (max-width: 1180px) 50vw, 560px"
+               alt="SnmpLens 事件日志，列出 Trap、触发与恢复的阈值、可达性变化以及一条已放弃的投递。" width="1600" height="1000"
+               loading="lazy" decoding="async" />
+          <img class="shot-dark" src="../assets/img/events-journal-dark-1200.webp"
+               srcset="../assets/img/events-journal-dark-1200.webp 1200w, ../assets/img/events-journal-dark-2000.webp 2000w"
+               sizes="(max-width: 820px) 100vw, (max-width: 1180px) 50vw, 560px"
+               alt="SnmpLens 事件日志，列出 Trap、触发与恢复的阈值、可达性变化以及一条已放弃的投递。" width="1600" height="1000"
+               loading="lazy" decoding="async" />
+          <figcaption>一份日志记下一切——包括从未送达的告警。</figcaption>
+        </figure>
+        <figure class="shot">
+          <img class="shot-light" src="../assets/img/simulator-light-1200.webp"
+               srcset="../assets/img/simulator-light-1200.webp 1200w, ../assets/img/simulator-light-2000.webp 2000w"
+               sizes="(max-width: 820px) 100vw, (max-width: 1180px) 50vw, 560px"
+               alt="SnmpLens 模拟器：一台发送 Trap 的服务器、一台被设置为出故障的交换机和一台 UPS，每台只需点一下即可成为目标。" width="1600" height="900"
+               loading="lazy" decoding="async" />
+          <img class="shot-dark" src="../assets/img/simulator-dark-1200.webp"
+               srcset="../assets/img/simulator-dark-1200.webp 1200w, ../assets/img/simulator-dark-2000.webp 2000w"
+               sizes="(max-width: 820px) 100vw, (max-width: 1180px) 50vw, 560px"
+               alt="SnmpLens 模拟器：一台发送 Trap 的服务器、一台被设置为出故障的交换机和一台 UPS，每台只需点一下即可成为目标。" width="1600" height="900"
+               loading="lazy" decoding="async" />
+          <figcaption>本机上的模拟设备，每台只需点一下即可成为目标。</figcaption>
+        </figure>
+        <figure class="shot">
+          <img class="shot-light" src="../assets/img/simulator-data-light-1200.webp"
+               srcset="../assets/img/simulator-data-light-1200.webp 1200w, ../assets/img/simulator-data-light-2000.webp 2000w"
+               sizes="(max-width: 820px) 100vw, (max-width: 1180px) 50vw, 560px"
+               alt="模拟交换机的“数据”选项卡：规格、自定义值，以及带 MIB 名称和行为的应答预览。" width="1600" height="1650"
+               loading="lazy" decoding="async" />
+          <img class="shot-dark" src="../assets/img/simulator-data-dark-1200.webp"
+               srcset="../assets/img/simulator-data-dark-1200.webp 1200w, ../assets/img/simulator-data-dark-2000.webp 2000w"
+               sizes="(max-width: 820px) 100vw, (max-width: 1180px) 50vw, 560px"
+               alt="模拟交换机的“数据”选项卡：规格、自定义值，以及带 MIB 名称和行为的应答预览。" width="1600" height="1650"
+               loading="lazy" decoding="async" />
+          <figcaption>模拟设备会应答什么，按您的 MIB 命名，启动之前就能看到。</figcaption>
+        </figure>
+      </div>
+      <p class="muted small" style="margin-top:1.25rem">
+        截图展示的是英文界面。每张图片都由 <code>node tools/screenshots.mjs</code> 从真实界面生成——与应用相同的组件和样式表，只是后端换成了模拟数据——因此不会出现应用实际上不会产生的布局，而且是重新生成，而非重新截取。
+      </p>
+    </div>
+  </section>
+
+</main>
+
+<footer class="site-footer">
+  <div class="wrap">
+    <div class="footer-grid">
+      <div>
+        <a class="brand" href="../" style="margin-bottom:0.6rem" hreflang="en">
+          <img src="../assets/img/favicon-48.png" alt="" width="26" height="26" />
+          SnmpLens
+        </a>
+        <p class="muted small" style="max-width:34ch">
+          桌面 SNMP MIB 浏览器、编辑器与告警路由工具。MIT 许可证，公开开发。
+        </p>
+      </div>
+      <div>
+        <h2>项目</h2>
+        <ul>
+          <li><a href="../documentation.html" hreflang="en">文档</a></li>
+          <li><a href="../download.html" hreflang="en">下载</a></li>
+          <li><a href="../changelog.html" hreflang="en">更新日志</a></li>
+        </ul>
+      </div>
+      <div>
+        <h2>参与贡献</h2>
+        <ul>
+          <li><a href="../contributing.html" hreflang="en">贡献指南</a></li>
+          <li><a href="../security.html" hreflang="en">安全策略</a></li>
+          <li><a href="https://github.com/SnmpLens/SnmpLens/issues">问题跟踪</a></li>
+        </ul>
+      </div>
+      <div>
+        <h2>源代码</h2>
+        <ul>
+          <li><a href="https://github.com/SnmpLens/SnmpLens">代码仓库</a></li>
+          <li><a href="https://github.com/SnmpLens/SnmpLens/releases">发布版本</a></li>
+          <li><a href="https://github.com/SnmpLens/SnmpLens/blob/main/LICENSE">MIT 许可证</a></li>
+        </ul>
+      </div>
+    </div>
+
+    <div class="colophon">
+      <p>© 2026 Geoffrey Lecoq · 以 MIT 许可证发布。</p>
+      <p>使用 <a href="https://wails.io/">Wails</a>、<a href="https://go.dev/">Go</a> 和 <a href="https://svelte.dev/">Svelte</a> 构建。</p>
+      <nav class="lang-switch" aria-label="语言">
+        <ul>
+          <li><a href="../" hreflang="en" lang="en">English</a></li>
+          <li><a href="../fr/" hreflang="fr" lang="fr">Français</a></li>
+          <li><a href="../de/" hreflang="de" lang="de">Deutsch</a></li>
+          <li><a href="../es/" hreflang="es" lang="es">Español</a></li>
+          <li><span aria-current="true">中文</span></li>
+        </ul>
+      </nav>
+    </div>
+  </div>
+</footer>
+
+<script src="../assets/github.js" defer></script>
+<script src="../assets/site.js" defer></script>
+</body>
+</html>

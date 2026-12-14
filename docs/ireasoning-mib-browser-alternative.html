@@ -1,0 +1,527 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)" />
+<meta name="theme-color" content="#1e1e1e" media="(prefers-color-scheme: dark)" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>iReasoning MIB Browser alternative — free, open source, SNMPv3</title>
+<meta name="description" content="SnmpLens is a free, MIT-licensed MIB browser for Windows, macOS and Linux, with SNMPv3 and no MIB limit. What changes if you use iReasoning today." />
+<meta name="robots" content="max-image-preview:large" />
+<link rel="canonical" href="https://snmplens.com/ireasoning-mib-browser-alternative.html" />
+<link rel="icon" type="image/png" sizes="48x48" href="assets/img/favicon-48.png" />
+<link rel="icon" type="image/png" sizes="192x192" href="assets/img/favicon-192.png" />
+<link rel="apple-touch-icon" sizes="180x180" href="assets/img/apple-touch-icon.png" />
+
+<meta property="og:type" content="website" />
+<meta property="og:site_name" content="SnmpLens" />
+<meta property="og:locale" content="en_GB" />
+<meta property="og:title" content="iReasoning MIB Browser alternative — free, open source, SNMPv3" />
+<meta property="og:description" content="SnmpLens is a free, MIT-licensed MIB browser for Windows, macOS and Linux, with SNMPv3 and no MIB limit. What changes if you use iReasoning today." />
+<meta property="og:url" content="https://snmplens.com/ireasoning-mib-browser-alternative.html" />
+<meta property="og:image" content="https://snmplens.com/assets/img/og-card-docs.png" />
+<meta property="og:image:width" content="1200" />
+<meta property="og:image:height" content="630" />
+<meta property="og:image:alt" content="The SnmpLens MIB editor showing a located diagnostic with the offending line and column." />
+<meta name="twitter:card" content="summary_large_image" />
+<meta name="twitter:title" content="iReasoning MIB Browser alternative — free, open source, SNMPv3" />
+<meta name="twitter:description" content="SnmpLens is a free, MIT-licensed MIB browser for Windows, macOS and Linux, with SNMPv3 and no MIB limit. What changes if you use iReasoning today." />
+<meta name="twitter:image" content="https://snmplens.com/assets/img/og-card-docs.png" />
+<meta name="twitter:image:alt" content="The SnmpLens MIB editor showing a located diagnostic with the offending line and column." />
+<link rel="sitemap" type="application/xml" href="https://snmplens.com/sitemap.xml" />
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=Nunito:wght@600;700;800&display=swap" rel="stylesheet" />
+<script>
+/* Stamp the chosen theme on <html> BEFORE the stylesheet is parsed.
+   Synchronous and inline on purpose: anything deferred paints one theme and
+   then corrects it, which is the flash this exists to prevent. Absent or
+   unreadable storage means "follow the system", which is the default the
+   stylesheet already implements — so this does nothing at all for most
+   readers, and that is the correct amount. */
+try {
+  var t = localStorage.getItem('snmplens-theme');
+  if (t === 'light' || t === 'dark') document.documentElement.setAttribute('data-theme', t);
+} catch (e) {}
+</script>
+<!-- One WebPage node and its trail. The SoftwareApplication is referenced by
+     @id, never restated. -->
+<script type="application/ld+json">
+{
+ "@context": "https://schema.org",
+ "@graph": [
+  {
+   "@type": "WebPage",
+   "@id": "https://snmplens.com/ireasoning-mib-browser-alternative.html#webpage",
+   "url": "https://snmplens.com/ireasoning-mib-browser-alternative.html",
+   "name": "SnmpLens as an alternative to iReasoning MIB Browser",
+   "description": "SnmpLens is a free, MIT-licensed MIB browser for Windows, macOS and Linux, with SNMPv3 and no MIB limit. What changes if you use iReasoning today.",
+   "inLanguage": "en",
+   "isPartOf": { "@id": "https://snmplens.com/#website" },
+   "about": { "@id": "https://snmplens.com/#app" },
+   "author": { "@type": "Person", "name": "Geoffrey Lecoq" },
+   "image": "https://snmplens.com/assets/img/og-card-docs.png"
+  },
+  {
+   "@type": "BreadcrumbList",
+   "itemListElement": [
+    { "@type": "ListItem", "position": 1, "name": "SnmpLens", "item": "https://snmplens.com/" },
+    { "@type": "ListItem", "position": 2, "name": "Comparison", "item": "https://snmplens.com/comparison.html" },
+    { "@type": "ListItem", "position": 3, "name": "SnmpLens as an alternative to iReasoning MIB Browser", "item": "https://snmplens.com/ireasoning-mib-browser-alternative.html" }
+   ]
+  }
+ ]
+}
+</script>
+<link rel="stylesheet" href="assets/site.css" />
+</head>
+<body>
+
+<a class="skip-link" href="#main">Skip to content</a>
+
+<header class="site-header">
+  <div class="wrap">
+    <a class="brand" href="./"><img src="assets/img/favicon-48.png" alt="" width="26" height="26" />SnmpLens</a>
+    <nav class="nav" aria-label="Main">
+      <a href="documentation.html">Documentation</a>
+      <a href="download.html">Download</a>
+      <a href="demo.html">Demo</a>
+      <a href="comparison.html" aria-current="page" class="hide-sm">Comparison</a>
+      <a href="changelog.html" class="hide-sm">Changelog</a>
+      <a href="contributing.html" class="hide-sm">Contributing</a>
+      <a class="gh" href="https://github.com/SnmpLens/SnmpLens">
+        <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27s1.36.09 2 .27c1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8Z"/></svg>
+        GitHub
+      </a>
+      <div data-theme-toggle hidden></div>
+    </nav>
+  </div>
+</header>
+
+<main id="main" class="wrap wrap-narrow" style="padding-block:3.5rem 2rem">
+
+  <p class="eyebrow">Comparison</p>
+  <h1 style="margin-bottom:0.3em">SnmpLens as an alternative to iReasoning MIB Browser</h1>
+  <p class="lede">
+    iReasoning MIB Browser is one of the longest-established commercial MIB browsers. This page is
+    for someone who uses it, or was about to download it, and wants one question answered: what
+    would SnmpLens change? Four products side by side are in
+    <a href="comparison.html">the full comparison</a>.
+  </p>
+
+  <div class="note">
+    <p style="margin:0">
+      <strong>How this page is sourced.</strong> Every statement about iReasoning MIB Browser is
+      what iReasoning's own pages said on <time datetime="2026-12-15">15 December 2026</time>,
+      for version 16 build 6004 — the <a href="https://www.ireasoning.com/mibbrowser.shtml">product
+      page</a> and its edition table, the <a href="https://www.ireasoning.com/purchase.shtml">purchase</a>
+      and <a href="https://www.ireasoning.com/download.shtml">download</a> pages, the
+      <a href="https://www.ireasoning.com/downloadmibbrowserlicense.shtml">Personal Edition
+      licence</a>, the <a href="https://www.ireasoning.com/browser/help.shtml">user guide</a> and the
+      <a href="https://www.ireasoning.com/mibbrowserfaq.shtml">FAQ</a> — and it agrees with the
+      comparison table, read on 13 October 2026. Where their pages do not mention something, this
+      page says <em>Not listed</em>: a fact about their documentation, not a claim about their
+      software. If the date has aged, trust their site over this one.
+    </p>
+  </div>
+
+  <h2 id="short-answer">The short answer</h2>
+  <ul>
+    <li>
+      SnmpLens is free under the MIT licence, at work as well as at home. iReasoning's free
+      Personal Edition is for private use only; using it at work means the Professional or the
+      Enterprise Edition, sold per licence.
+    </li>
+    <li>
+      SnmpLens has one edition. SNMPv3, any number of MIBs, discovery and the switch port map,
+      and monitoring that carries on with the window closed are all in it; iReasoning places
+      each of them in Professional or Enterprise.
+    </li>
+    <li>
+      SnmpLens edits MIBs and says where one is broken, and finds and fetches the vendor MIB
+      you do not have; iReasoning's pages list neither. It also simulates devices itself, where
+      iReasoning sells a separate product.
+    </li>
+    <li>
+      iReasoning has things SnmpLens does not — a support contract, a web client, trap rules
+      that run commands, SNMPv3 user management on the agent — listed
+      <a href="#ireasoning-suits">below</a>.
+    </li>
+    <li>
+      You can keep your MIB folder where it is.
+    </li>
+  </ul>
+
+  <h2 id="what-changes">What changes</h2>
+  <div class="table-scroll">
+    <table>
+      <caption class="visually-hidden">iReasoning MIB Browser and SnmpLens compared on what matters when choosing a MIB browser, iReasoning's column as its own pages stated it on 15 December 2026</caption>
+      <thead>
+        <tr>
+          <th scope="col">&nbsp;</th>
+          <th scope="col">iReasoning MIB Browser</th>
+          <th scope="col">SnmpLens</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <th scope="row" style="white-space:normal">Licence and price</th>
+          <td>
+            Proprietary. The Personal Edition is free, “intended exclusively for private use on
+            a single workstation”, and “may not be used for commercial or professional
+            purposes”. Professional $495 and Enterprise $895 per licence, each with a year of
+            maintenance, renewable at $150 and $250 a year.
+          </td>
+          <td>
+            <a href="https://github.com/SnmpLens/SnmpLens/blob/main/LICENSE">MIT</a>, open
+            source, free, at work as well. There is no paid edition.
+          </td>
+        </tr>
+        <tr>
+          <th scope="row" style="white-space:normal">Windows, macOS, Linux</th>
+          <td>
+            All three, and other systems with a Java runtime. The free edition comes as a
+            Windows installer, macOS packages (Intel and Apple Silicon) and a zip for every
+            platform; DEB and RPM packages, for x64 and ARM64, are for Professional and
+            Enterprise.
+          </td>
+          <td>
+            Windows 10 or later (64-bit), macOS (one build for Apple Silicon and Intel), and Linux
+            on x86-64 as a <code>.deb</code>, an <code>.rpm</code>, a Flatpak or a tarball.
+          </td>
+        </tr>
+        <tr>
+          <th scope="row" style="white-space:normal">SNMPv3 without paying</th>
+          <td>No — Professional and above.</td>
+          <td>
+            Yes. Authentication MD5, SHA and SHA-224 to SHA-512; privacy DES and AES-128, -192
+            and -256.
+          </td>
+        </tr>
+        <tr>
+          <th scope="row" style="white-space:normal">MIB modules loaded without paying</th>
+          <td>10. No restriction in Professional and Enterprise.</td>
+          <td>No limit.</td>
+        </tr>
+        <tr>
+          <th scope="row" style="white-space:normal">Trap receiver</th>
+          <td>
+            In every edition. Its rule engine and forwarding traps by email: Professional and
+            above.
+          </td>
+          <td>
+            v1, v2c and v3 traps, and INFORMs acknowledged, with every SNMPv3 user you set up for
+            it accepted at once. Each notification is journalled, and rules route it to syslog, a
+            webhook or email.
+          </td>
+        </tr>
+        <tr>
+          <th scope="row" style="white-space:normal">A MIB that is broken</th>
+          <td>
+            A parser that loads standard and proprietary MIBs “and even some mal-formed MIBs”,
+            with a lenient-parsing option. A MIB editor: not listed.
+          </td>
+          <td>
+            An <a href="mib-editor.html#mib-editor">editor</a> that marks errors at their line
+            and column as you type and checks types, OIDs and imports. Each file gets a verdict,
+            and a diagnosis names <a href="mib-not-loading.html">what stopped it</a>, down to the
+            missing import and the symbols it was wanted for.
+          </td>
+        </tr>
+        <tr>
+          <th scope="row" style="white-space:normal">A vendor MIB you do not have</th>
+          <td>Not listed.</td>
+          <td>
+            Found from the OID, in an <a href="mib-library.html#mib-sources">index of four public
+            collections</a> searched on your computer, and fetched with what it imports, each
+            file checked against its SHA-256.
+          </td>
+        </tr>
+        <tr>
+          <th scope="row" style="white-space:normal">Discovery, switch port map, ping and traceroute</th>
+          <td>Professional and above.</td>
+          <td>
+            Included, in the Network tab, with a <a href="network-discovery.html#network-map">topology
+            map</a> drawn from LLDP and CDP.
+          </td>
+        </tr>
+        <tr>
+          <th scope="row" style="white-space:normal">Simulated devices</th>
+          <td>
+            A separate product, iReasoning SNMP Agent Simulator, licensed by the number of agents
+            and for a term: from $800 for one agent for a year.
+          </td>
+          <td>
+            <a href="snmp-simulator.html#simulator">Built in</a>: seventeen models answering v1,
+            v2c and v3 on loopback addresses, cabled to each other.
+          </td>
+        </tr>
+        <tr>
+          <th scope="row" style="white-space:normal">Monitoring</th>
+          <td>
+            Performance graph: Professional and above. Watch actions — email or an SNMP trap when
+            a value crosses a threshold — and running the Trap Receiver and Watches as a service:
+            Enterprise.
+          </td>
+          <td>
+            <a href="snmp-monitoring.html#monitoring">Sessions</a> polled on an interval, charted,
+            kept in a local database and held to thresholds. They carry on with the window closed:
+            in the tray, from a login entry, or as a Windows service or systemd unit started at
+            boot.
+          </td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+  <p class="muted small">
+    Prices are iReasoning's, in US dollars, as its purchase page listed them on
+    <time datetime="2026-12-15">15 December 2026</time>. The SnmpLens column is checked against
+    the application itself and its <a href="documentation.html">documentation</a>.
+  </p>
+
+  <h2 id="ireasoning-suits">Where iReasoning may suit you better</h2>
+  <p>
+    These are reasons to stay, or to buy, and they are real ones.
+  </p>
+  <ul>
+    <li>
+      <strong>Support you can pay for.</strong> Professional and Enterprise come with a year of
+      maintenance, renewable. SnmpLens has no support contract: questions and bugs go to the
+      <a href="https://github.com/SnmpLens/SnmpLens/issues">issue tracker</a>, and fixes ship in
+      the next release.
+    </li>
+    <li>
+      <strong>A web client.</strong> Enterprise gives browser-based access. SnmpLens is a desktop
+      application; the <a href="demo.html">browser demo</a> is a demonstration, not a client.
+    </li>
+    <li>
+      <strong>Traps that act.</strong> iReasoning's rule engine (Professional and above) can play
+      a sound, run a command, send email, issue a GET or a SET, or send a trap, and can hold those
+      actions for some minutes so that a clearing trap cancels them; its Trap Receiver can also
+      forward what it receives to another receiver. SnmpLens journals and routes: syslog, a
+      webhook or email, by rule. It runs no command and does not send a trap on as SNMP.
+    </li>
+    <li>
+      <strong>SNMPv3 administration on the agent.</strong> Managing USM users
+      (<code>usmUserTable</code>) and VACM access control, Professional and above. SnmpLens has no
+      tool for either.
+    </li>
+    <li>
+      <strong>Device snapshots and SNMP expressions</strong>, Professional and above. SnmpLens has
+      neither, though it does show several devices' answers side by side.
+    </li>
+    <li>
+      <strong>Other platforms.</strong> Linux on ARM64, and other systems through Java. SnmpLens
+      is built for 64-bit Windows, macOS, and Linux on x86-64 only. iReasoning's user guide also lists
+      3-DES among its privacy protocols, which SnmpLens does not offer.
+    </li>
+    <li>
+      <strong>A long record.</strong> iReasoning MIB Browser is at version 16. SnmpLens's first
+      release was in April 2026. If whoever approves software where you work weighs that, it
+      counts.
+    </li>
+  </ul>
+
+  <h2 id="moving-over">Moving over</h2>
+  <p>
+    Nothing in SnmpLens reads iReasoning's configuration, so moving is a few things done once.
+    Both can be installed while you try SnmpLens; what they cannot both do is listen on the same
+    trap port.
+  </p>
+
+  <h3 id="mib-folder">Your MIB folder, where it is</h3>
+  <p>
+    SnmpLens does not need your MIBs copied. Open Settings (<kbd>Ctrl ,</kbd>), then
+    <em>MIBs</em>; under <em>Add Custom MIB Directory</em>, type the folder's path or
+    <em>Browse</em> to it, then <em>Add</em>. The folder <a href="mib-library.html#mibs">loads
+    from where it is</a>: nothing is copied, and there is no limit on what it holds.
+  </p>
+  <p>
+    To find yours: iReasoning's Options window lists the MIB files it loads on its
+    <em>MIB Files</em> tab, its FAQ loads one at startup through a
+    <code>&lt;mib name="C:\mibs\RFC1213-MIB" /&gt;</code> entry in
+    <code>config/mibbrowser.xml</code>, and its user guide lists a <code>mibs</code> folder among
+    the application files in <code>%ProgramFiles%\ireasoning\mibbrowser</code> on Windows.
+  </p>
+  <p>A few things work differently:</p>
+  <ul>
+    <li>
+      A module is found by the name it declares (<code>VENDOR-POWER-MIB DEFINITIONS ::=
+      BEGIN</code>), not by its file name, so a file called <code>vendor_power.txt</code>
+      satisfies the imports that name its module without being renamed.
+    </li>
+    <li>
+      A file name two folders hold is loaded from the first, SnmpLens's own MIB folder before
+      any you add. Two files declaring the same module under different names are both read and
+      one is kept — one that parses, then the newer revision — and the other is reported as a
+      duplicate, with the reason. Switching the kept one off is how you choose the other.
+    </li>
+    <li>
+      Modules are switched on and off in the <a href="mib-library.html#mib-library">MIB
+      Library</a> (<kbd>Ctrl 7</kbd>), where a file that does not load says why.
+    </li>
+    <li>
+      Editing a file from a folder you added saves the edited copy into SnmpLens's MIB folder,
+      where it loads ahead of the original. The folder you added is never written to.
+    </li>
+  </ul>
+  <p>
+    Dropping files or a folder on the window copies them instead, into SnmpLens's MIB folder,
+    each stored under the module it declares.
+  </p>
+  <p>
+    When a walk returns an OID that no loaded MIB names down to an object, the row offers
+    <em>Find its MIB</em>: the modules that define it, from Cisco's own repository,
+    netdisco-mibs, the MIBs LibreNMS ships and pysnmp's corpus — 23&nbsp;210 modules in the index
+    of 2026-12-09. SnmpLens ships none of those files, since none of the collections licenses
+    them for redistribution; it fetches the one you pick, with every import your library lacks.
+  </p>
+  <figure class="shot" style="margin-top:1.5rem">
+    <img class="shot-light" src="assets/img/mib-library-sources-light-1200.webp"
+         srcset="assets/img/mib-library-sources-light-1200.webp 1200w, assets/img/mib-library-sources-light-2000.webp 2000w"
+         sizes="(max-width: 900px) 100vw, 820px"
+         alt="The SnmpLens MIB Library searching the sources: seven CISCO-ENTITY modules that only Cisco's repository and LibreNMS hold, two of them selected to be fetched, and CISCO-ENTITY-SENSOR-MIB described with a button to fetch it from Cisco." width="1600" height="1000"
+         loading="lazy" decoding="async" />
+    <img class="shot-dark" src="assets/img/mib-library-sources-dark-1200.webp"
+         srcset="assets/img/mib-library-sources-dark-1200.webp 1200w, assets/img/mib-library-sources-dark-2000.webp 2000w"
+         sizes="(max-width: 900px) 100vw, 820px"
+         alt="The SnmpLens MIB Library searching the sources: seven CISCO-ENTITY modules that only Cisco's repository and LibreNMS hold, two of them selected to be fetched, and CISCO-ENTITY-SENSOR-MIB described with a button to fetch it from Cisco." width="1600" height="1000"
+         loading="lazy" decoding="async" />
+    <figcaption>Modules no file of yours declares, found in the sources: one described with what
+      it imports, two picked to be fetched together.</figcaption>
+  </figure>
+
+  <h3 id="targets-and-users">Your devices and SNMPv3 users</h3>
+  <p>
+    Devices are entered again. <em>Target</em> in the header opens the list: <em>+ Add</em>
+    takes one address, and <em>Import</em> takes a pasted list, one address per line, with an
+    optional label after a <code>#</code>.
+  </p>
+  <p>
+    Each SNMPv3 user becomes a <a href="targets-and-credentials.html#profiles">credential
+    profile</a>. In Settings &gt; SNMP, under <em>Credential profiles</em>, choose <em>SNMPv3
+    user</em>, fill in the user name, security level, protocols and passphrases, tick the devices
+    that use it under <em>Targets using this profile</em>, try it with <em>Test these
+    identifiers</em>, then <em>Apply</em> and save the settings. A profile carries its own SNMP
+    version; a device without one uses the <em>Default identifiers</em> in the version chosen in
+    the header. Communities can be profiles too, with <em>Community profile</em>.
+  </p>
+  <p>
+    If a user that works in iReasoning fails here with the right passphrases, look at its
+    privacy protocol. <a href="https://www.rfc-editor.org/rfc/rfc3826.html">RFC&nbsp;3826</a>
+    standardises AES-128 only; AES-192 and AES-256 come from two drafts whose key extensions
+    differ and do not interoperate. SnmpLens offers both — <em>AES-192</em> and
+    <em>AES-256</em>, and the same marked <em>(Blumenthal)</em> — and a user on the device is
+    configured with one of them. A user on 3-DES has no counterpart in SnmpLens.
+  </p>
+
+  <h3 id="trap-port">The trap receiver on port 162</h3>
+  <p>
+    SnmpLens listens on UDP 162 unless told otherwise (Settings &gt; General, <em>Trap
+    Port</em>). Start it with <em>Start Listening</em> on the SNMP Traps tab, or at every start
+    with <em>Start the trap listener at startup</em> in Settings &gt; Service.
+  </p>
+  <p>
+    iReasoning's FAQ answers <code>Cannot bind to port 162: Address already in use</code> by
+    stopping whatever holds the port, and the same is true the other way round: stop
+    iReasoning's Trap Receiver before starting SnmpLens's. If its Enterprise Edition is
+    installed, its user guide says it runs the Trap Receiver as a system service that its
+    installers start — automatically on Windows, as <code>com.ireasoning.mibent</code> on macOS
+    and as <code>ireasoning-mibbrowser-enterprise.service</code> on Linux — so that service has
+    to stop too. On Windows the built-in SNMP Trap
+    service can hold the port as well; on Linux, binding 162 takes a privilege SnmpLens never
+    asks for. Both are covered in <a href="troubleshooting.html#troubleshooting">troubleshooting</a>,
+    and on Linux the <a href="snmp-monitoring.html#system-service">system service</a> runs as an
+    account allowed to bind 162 and nothing else.
+  </p>
+  <p>Then, on the devices:</p>
+  <ul>
+    <li>
+      <strong>v1 and v2c</strong> traps are received whatever their community — there is nothing
+      to accept or refuse.
+    </li>
+    <li>
+      <strong>v3 traps</strong> are authenticated against the default user and every SNMPv3
+      profile, each unless its <em>Accept SNMPv3 traps from this user</em> is unticked. A trap expects no
+      answer, so its sender is the authoritative engine
+      (<a href="https://www.rfc-editor.org/rfc/rfc3414.html#section-1.5.1">RFC&nbsp;3414 §1.5.1</a>)
+      and nothing changes on the device beyond its destination address.
+    </li>
+    <li>
+      <strong>v3 INFORMs</strong> expect an answer, so the receiver is authoritative and the
+      device localises its keys to the receiver's engine ID
+      (<a href="https://www.rfc-editor.org/rfc/rfc3414.html#section-2.6">§2.6</a>). SnmpLens's
+      listener cannot be discovered, so a device that sent INFORMs to iReasoning has to be given
+      SnmpLens's engine ID, which the SNMP Traps tab shows under <em>Engine ID</em>.
+    </li>
+  </ul>
+  <p>
+    The <a href="snmp-trap-receiver.html#traps">trap receiver</a> page has the rest, and
+    <a href="snmp-alerting.html#routes">routing rules</a> take the place of email forwarding.
+  </p>
+
+  <h2 id="try-it">Trying it</h2>
+  <p>
+    The <a href="demo.html">browser demo</a> runs the real interface on fictional devices, with
+    nothing to install. To try it against your own devices,
+    <a href="download.html">download SnmpLens</a> for Windows, macOS or Linux; the
+    <a href="getting-started.html#test-agent">simulator</a> gives you a device to practise on
+    first. The macOS build is not notarised by Apple, so its first launch needs <em>Open</em>
+    from the right-click menu.
+  </p>
+
+  <div class="btn-row">
+    <a class="btn btn-primary" href="download.html">Download SnmpLens</a>
+    <a class="btn" href="demo.html">Try it in your browser</a>
+  </div>
+
+  <p class="muted small" style="margin-top:2rem">
+    SnmpLens beside iReasoning, ManageEngine and SnmpB, row by row, in
+    <a href="comparison.html">the full comparison</a>.
+  </p>
+
+</main>
+
+
+<footer class="site-footer">
+  <div class="wrap">
+    <div class="footer-grid">
+      <div>
+        <a class="brand" href="./" style="margin-bottom:0.6rem"><img src="assets/img/favicon-48.png" alt="" width="26" height="26" />SnmpLens</a>
+        <p class="muted small" style="max-width:34ch">A desktop SNMP MIB browser, editor and alert router. MIT licensed, built in the open.</p>
+      </div>
+      <div>
+        <h2>Project</h2>
+        <ul>
+          <li><a href="documentation.html">Documentation</a></li>
+          <li><a href="download.html">Download</a></li>
+          <li><a href="changelog.html">Changelog</a></li>
+        </ul>
+      </div>
+      <div>
+        <h2>Contribute</h2>
+        <ul>
+          <li><a href="contributing.html">Contributing guide</a></li>
+          <li><a href="security.html">Security policy</a></li>
+          <li><a href="https://github.com/SnmpLens/SnmpLens/issues">Issue tracker</a></li>
+        </ul>
+      </div>
+      <div>
+        <h2>Source</h2>
+        <ul>
+          <li><a href="https://github.com/SnmpLens/SnmpLens">Repository</a></li>
+          <li><a href="https://github.com/SnmpLens/SnmpLens/releases">Releases</a></li>
+          <li><a href="https://github.com/SnmpLens/SnmpLens/blob/main/LICENSE">MIT licence</a></li>
+        </ul>
+      </div>
+    </div>
+    <div class="colophon">
+      <p>© 2026 Geoffrey Lecoq · Released under the MIT licence.</p>
+      <p>Built with <a href="https://wails.io/">Wails</a>, <a href="https://go.dev/">Go</a> and <a href="https://svelte.dev/">Svelte</a>.</p>
+    </div>
+  </div>
+</footer>
+
+<script src="assets/site.js" defer></script>
+</body>
+</html>

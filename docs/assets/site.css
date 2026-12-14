@@ -354,6 +354,11 @@ kbd {
   margin-bottom: 0.35em;
 }
 
+/* Chinese has no spaces between words, so at 16ch the browser broke the
+   heading of zh/ wherever the line ran out, inside a word (编辑|器). keep-all
+   breaks it only where it has a space or punctuation to break at. */
+.hero h1:lang(zh) { word-break: keep-all; }
+
 .hero .lede { margin-bottom: 1.75rem; }
 
 .hero-meta {
@@ -397,9 +402,16 @@ kbd {
  * leave the screenshots showing the other theme.
  *
  * The hidden one is `loading="lazy"` in the markup, and a lazy image with no
- * rendering box is not fetched — so this costs one image, not two. */
+ * rendering box is not fetched — so this costs one image, not two.
+ *
+ * `.shot img.shot-dark` and not `.shot-dark` alone: `.shot img { display:
+ * block }` above is the more specific rule, and it won. A reader on a light
+ * system with no theme chosen on the site — the default reader — saw every
+ * capture twice, light then dark, from September to December 2026. The dark
+ * rules below are more specific still, so they keep winning where they apply. */
 .shot-light { display: block; }
-.shot-dark  { display: none; }
+.shot-dark,
+.shot img.shot-dark { display: none; }
 
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) .shot-light { display: none; }
@@ -874,6 +886,18 @@ tbody tr:last-child td { border-bottom: 0; }
 @media (max-width: 760px) {
   .footer-grid { grid-template-columns: 1fr 1fr; }
 }
+
+/* --- language switcher -------------------------------------------------- */
+
+/* The five home pages — / and fr/ de/ es/ zh/ — name each other in the
+   colophon, each language in its own words. A list, because it is one, laid
+   out on a line because five words do not need a column of their own. The
+   page's own language is not a link; aria-current says which one it is, and
+   this rule makes that visible too. The global ul's measure and indent are
+   undone here, since this list is neither prose nor indented. */
+.lang-switch ul { display: flex; flex-wrap: wrap; gap: 0.25rem 0.9rem; list-style: none; margin: 0; padding: 0; max-width: none; }
+.lang-switch li { margin: 0; }
+.lang-switch [aria-current] { color: var(--ink-2); font-weight: 600; }
 
 /* --- utility ------------------------------------------------------------ */
 

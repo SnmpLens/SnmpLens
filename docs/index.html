@@ -6,9 +6,15 @@
 <meta name="theme-color" content="#1e1e1e" media="(prefers-color-scheme: dark)" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
 <title>SnmpLens — free SNMP MIB browser for Windows, macOS and Linux</title>
-<meta name="description" content="SnmpLens is a free, open-source SNMP MIB browser for Windows, macOS and Linux. Walk devices over v1, v2c and v3, receive traps, chart OIDs and route alerts." />
+<meta name="description" content="SnmpLens is a free, open-source SNMP MIB browser for Windows, macOS and Linux. Walk devices in v1, v2c and v3, receive traps, chart OIDs, route alerts." />
 <meta name="robots" content="max-image-preview:large" />
 <link rel="canonical" href="https://snmplens.com/" />
+<link rel="alternate" hreflang="en" href="https://snmplens.com/" />
+<link rel="alternate" hreflang="fr" href="https://snmplens.com/fr/" />
+<link rel="alternate" hreflang="de" href="https://snmplens.com/de/" />
+<link rel="alternate" hreflang="es" href="https://snmplens.com/es/" />
+<link rel="alternate" hreflang="zh-Hans" href="https://snmplens.com/zh/" />
+<link rel="alternate" hreflang="x-default" href="https://snmplens.com/" />
 <link rel="icon" type="image/png" sizes="48x48" href="assets/img/favicon-48.png" />
 <link rel="icon" type="image/png" sizes="192x192" href="assets/img/favicon-192.png" />
 <link rel="apple-touch-icon" sizes="180x180" href="assets/img/apple-touch-icon.png" />
@@ -16,8 +22,12 @@
 <meta property="og:type" content="website" />
 <meta property="og:site_name" content="SnmpLens" />
 <meta property="og:locale" content="en_GB" />
+<meta property="og:locale:alternate" content="fr_FR" />
+<meta property="og:locale:alternate" content="de_DE" />
+<meta property="og:locale:alternate" content="es_ES" />
+<meta property="og:locale:alternate" content="zh_CN" />
 <meta property="og:title" content="SnmpLens — free SNMP MIB browser for Windows, macOS and Linux" />
-<meta property="og:description" content="SnmpLens is a free, open-source SNMP MIB browser for Windows, macOS and Linux. Walk devices over v1, v2c and v3, receive traps, chart OIDs and route alerts." />
+<meta property="og:description" content="SnmpLens is a free, open-source SNMP MIB browser for Windows, macOS and Linux. Walk devices in v1, v2c and v3, receive traps, chart OIDs, route alerts." />
 <meta property="og:url" content="https://snmplens.com/" />
 <meta property="og:image" content="https://snmplens.com/assets/img/og-card.png" />
 <meta property="og:image:width" content="1200" />
@@ -25,7 +35,7 @@
 <meta property="og:image:alt" content="The SnmpLens Operations tab: a MIB tree on the left, a walk of ifTable rendered as a sortable table on the right." />
 <meta name="twitter:card" content="summary_large_image" />
 <meta name="twitter:title" content="SnmpLens — free SNMP MIB browser for Windows, macOS and Linux" />
-<meta name="twitter:description" content="SnmpLens is a free, open-source SNMP MIB browser for Windows, macOS and Linux. Walk devices over v1, v2c and v3, receive traps, chart OIDs and route alerts." />
+<meta name="twitter:description" content="SnmpLens is a free, open-source SNMP MIB browser for Windows, macOS and Linux. Walk devices in v1, v2c and v3, receive traps, chart OIDs, route alerts." />
 <meta name="twitter:image" content="https://snmplens.com/assets/img/og-card.png" />
 <meta name="twitter:image:alt" content="The SnmpLens Operations tab: a MIB tree on the left, a walk of ifTable rendered as a sortable table on the right." />
 <link rel="sitemap" type="application/xml" href="https://snmplens.com/sitemap.xml" />
@@ -77,7 +87,7 @@ try {
    "applicationCategory": "UtilitiesApplication",
    "applicationSubCategory": "SNMP MIB browser",
    "operatingSystem": "Windows 10, Windows 11, macOS, Linux",
-   "softwareVersion": "1.6.4",
+   "softwareVersion": "1.11.0",
    "downloadUrl": "https://github.com/SnmpLens/SnmpLens/releases/latest",
    "installUrl": "https://snmplens.com/download.html",
    "releaseNotes": "https://snmplens.com/changelog.html",
@@ -122,7 +132,7 @@ try {
     "The MIB that defines an OID found on this computer in an index of 23 210 modules from four public collections, and fetched with its imports, checked against the index",
     "A module found by an object it defines, among your MIBs and the object names of the collections, downloaded once per collection and searched on this computer",
     "Alert routing to syslog (UDP, TCP, TLS per RFC 5425), webhook or email",
-    "CIDR network discovery with pure-Go ping and traceroute, no elevated privileges",
+    "CIDR network discovery with ping and traceroute, no elevated privileges",
     "Anonymous Mode that masks addresses and credentials for safe screen-sharing",
     "Credential profiles: named communities and SNMPv3 users given to targets instead of the defaults",
     "Simulated SNMP devices on loopback addresses — v1, v2c and v3, seventeen models or your own, cabled to each other, with notifications, faults, writable objects and a live preview"
@@ -366,8 +376,8 @@ try {
           <p>
             Poll OIDs on a schedule and chart them as raw values, deltas, per-second rates or
             latency. Counter wraps are corrected and rates derived from the time that actually
-            elapsed. The clock lives in the Go backend, so closing the window does not stop
-            the session.
+            elapsed. The clock lives in the Go backend, so with background operation switched on,
+            closing the window does not stop the session.
           </p>
           <p class="feature-more"><a href="snmp-monitoring.html#monitoring">Read about monitoring and thresholds &rarr;</a></p>
         </div>
@@ -382,11 +392,11 @@ try {
           <p class="feature-more"><a href="snmp-dashboards.html#dashboards">Read about dashboards and presets &rarr;</a></p>
         </div>
         <div class="feature">
-          <h3>Discovery <kbd>Ctrl 5</kbd></h3>
+          <h3>Network <kbd>Ctrl 5</kbd></h3>
           <p>
-            Scan a CIDR range for devices that answer SNMP, then ping and traceroute them.
-            Both are pure Go and need no elevated privileges. IPv6 throughout, including
-            link-local addresses with a zone.
+            Scan a CIDR range for devices that answer SNMP, then ping and traceroute them —
+            ping in pure Go, traceroute through the system's own, neither needing elevated
+            privileges. IPv6 throughout, including link-local addresses with a zone.
           </p>
           <p class="feature-more"><a href="network-discovery.html#discovery">Read about discovery and network tools &rarr;</a></p>
         </div>
@@ -638,7 +648,7 @@ try {
         </div>
         <div data-platform="linux">
           <h3 style="margin-top:0">Linux <span class="badge" data-platform-hint hidden>your platform</span></h3>
-          <p class="small muted">Debian package, or a tarball for everyone else.</p>
+          <p class="small muted">Debian package here; the <a href="download.html">download page</a> also has the RPM, the Flatpak and a tarball.</p>
           <div data-gh="release">
             <a class="btn btn-primary" data-asset="SnmpLens-linux-amd64.deb"
                href="https://github.com/SnmpLens/SnmpLens/releases/latest">Package (.deb)</a>
@@ -880,6 +890,15 @@ try {
     <div class="colophon">
       <p>© 2026 Geoffrey Lecoq · Released under the MIT licence.</p>
       <p>Built with <a href="https://wails.io/">Wails</a>, <a href="https://go.dev/">Go</a> and <a href="https://svelte.dev/">Svelte</a>.</p>
+      <nav class="lang-switch" aria-label="Language">
+        <ul>
+          <li><span aria-current="true">English</span></li>
+          <li><a href="fr/" hreflang="fr" lang="fr">Français</a></li>
+          <li><a href="de/" hreflang="de" lang="de">Deutsch</a></li>
+          <li><a href="es/" hreflang="es" lang="es">Español</a></li>
+          <li><a href="zh/" hreflang="zh-Hans" lang="zh-Hans">中文</a></li>
+        </ul>
+      </nav>
     </div>
   </div>
 </footer>

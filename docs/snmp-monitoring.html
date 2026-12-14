@@ -155,7 +155,11 @@ try {
     <a href="troubleshooting.html">Troubleshooting</a>
 
     <strong>Guides</strong>
+    <a href="snmpv3-errors.html">SNMPv3 errors</a>
+    <a href="snmp-traps-not-received.html">Traps not received</a>
     <a href="mib-not-loading.html">Why a MIB will not load</a>
+    <a href="cisco-mac-table-snmp.html">A Cisco MAC table over SNMP</a>
+    <a href="snmp-counter-wrap.html">Counter wraps</a>
   </nav>
 
   <div class="doc-body">
@@ -178,7 +182,7 @@ try {
           <caption class="visually-hidden">Monitoring views and what each one shows</caption>
           <thead><tr><th scope="col">View</th><th scope="col">Shows</th></tr></thead>
           <tbody>
-            <tr><td>Value</td><td>The counter or gauge as read</td></tr>
+            <tr><td>Raw</td><td>The counter or gauge as read</td></tr>
             <tr><td>Delta</td><td>The change since the previous sample</td></tr>
             <tr><td>Rate</td><td>Change per second, over the time that actually elapsed</td></tr>
             <tr><td>Latency</td><td>How long the device took to answer</td></tr>
@@ -259,7 +263,7 @@ try {
         with nobody there.
       </p>
       <p>
-        Install it from <em>Settings → Background</em>, after installing SnmpLens for all users
+        Install it from <em>Settings → Service</em>, after installing SnmpLens for all users
         (in Program Files on Windows; from the package on Linux): the window hands it its
         sessions, notification destinations and routes, SNMPv3 trap users, the trap listener's
         engine ID and its history, and the system asks for administrator rights once. The

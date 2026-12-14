@@ -1,0 +1,393 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)" />
+<meta name="theme-color" content="#1e1e1e" media="(prefers-color-scheme: dark)" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Cisco MAC address table over SNMP: empty, or VLAN 1 only</title>
+<meta name="description" content="Why dot1dTpFdbTable is empty on a Cisco: BRIDGE-MIB is read per VLAN with public@10 or the SNMPv3 context vlan-10, then bridge ports mapped to ifIndex." />
+<meta name="robots" content="max-image-preview:large" />
+<link rel="canonical" href="https://snmplens.com/cisco-mac-table-snmp.html" />
+<link rel="icon" type="image/png" sizes="48x48" href="assets/img/favicon-48.png" />
+<link rel="icon" type="image/png" sizes="192x192" href="assets/img/favicon-192.png" />
+<link rel="apple-touch-icon" sizes="180x180" href="assets/img/apple-touch-icon.png" />
+
+<meta property="og:type" content="website" />
+<meta property="og:site_name" content="SnmpLens" />
+<meta property="og:locale" content="en_GB" />
+<meta property="og:title" content="Cisco MAC address table over SNMP: empty, or VLAN 1 only" />
+<meta property="og:description" content="Why dot1dTpFdbTable is empty on a Cisco: BRIDGE-MIB is read per VLAN with public@10 or the SNMPv3 context vlan-10, then bridge ports mapped to ifIndex." />
+<meta property="og:url" content="https://snmplens.com/cisco-mac-table-snmp.html" />
+<meta property="og:image" content="https://snmplens.com/assets/img/og-card-docs.png" />
+<meta property="og:image:width" content="1200" />
+<meta property="og:image:height" content="630" />
+<meta property="og:image:alt" content="The SnmpLens MIB editor showing a located diagnostic with the offending line and column." />
+<meta name="twitter:card" content="summary_large_image" />
+<meta name="twitter:title" content="Cisco MAC address table over SNMP: empty, or VLAN 1 only" />
+<meta name="twitter:description" content="Why dot1dTpFdbTable is empty on a Cisco: BRIDGE-MIB is read per VLAN with public@10 or the SNMPv3 context vlan-10, then bridge ports mapped to ifIndex." />
+<meta name="twitter:image" content="https://snmplens.com/assets/img/og-card-docs.png" />
+<meta name="twitter:image:alt" content="The SnmpLens MIB editor showing a located diagnostic with the offending line and column." />
+<link rel="sitemap" type="application/xml" href="https://snmplens.com/sitemap.xml" />
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=Nunito:wght@600;700;800&display=swap" rel="stylesheet" />
+<script>
+/* Stamp the chosen theme on <html> BEFORE the stylesheet is parsed.
+   Synchronous and inline on purpose: anything deferred paints one theme and
+   then corrects it, which is the flash this exists to prevent. Absent or
+   unreadable storage means "follow the system", which is the default the
+   stylesheet already implements — so this does nothing at all for most
+   readers, and that is the correct amount. */
+try {
+  var t = localStorage.getItem('snmplens-theme');
+  if (t === 'light' || t === 'dark') document.documentElement.setAttribute('data-theme', t);
+} catch (e) {}
+</script>
+<!-- A TechArticle and its trail. The application is referenced by @id, never
+     restated; troubleshooting.html keeps the site's FAQ markup. -->
+<script type="application/ld+json">
+{
+ "@context": "https://schema.org",
+ "@graph": [
+  {
+   "@type": "TechArticle",
+   "@id": "https://snmplens.com/cisco-mac-table-snmp.html#article",
+   "headline": "Why a Cisco switch's MAC address table looks empty over SNMP",
+   "description": "Why dot1dTpFdbTable is empty on a Cisco: BRIDGE-MIB is read per VLAN with public@10 or the SNMPv3 context vlan-10, then bridge ports mapped to ifIndex.",
+   "url": "https://snmplens.com/cisco-mac-table-snmp.html",
+   "inLanguage": "en",
+   "author": { "@type": "Person", "name": "Geoffrey Lecoq" },
+   "about": { "@id": "https://snmplens.com/#app" },
+   "image": "https://snmplens.com/assets/img/og-card-docs.png"
+  },
+  {
+   "@type": "BreadcrumbList",
+   "itemListElement": [
+    { "@type": "ListItem", "position": 1, "name": "SnmpLens", "item": "https://snmplens.com/" },
+    { "@type": "ListItem", "position": 2, "name": "Documentation", "item": "https://snmplens.com/documentation.html" },
+    { "@type": "ListItem", "position": 3, "name": "Why a Cisco switch's MAC address table looks empty over SNMP", "item": "https://snmplens.com/cisco-mac-table-snmp.html" }
+   ]
+  }
+ ]
+}
+</script>
+<link rel="stylesheet" href="assets/site.css" />
+</head>
+<body>
+
+<a class="skip-link" href="#main">Skip to content</a>
+
+<header class="site-header">
+  <div class="wrap">
+    <a class="brand" href="./"><img src="assets/img/favicon-48.png" alt="" width="26" height="26" />SnmpLens</a>
+    <nav class="nav" aria-label="Main">
+      <a href="documentation.html" aria-current="page">Documentation</a>
+      <a href="download.html">Download</a>
+      <a href="demo.html">Demo</a>
+      <a href="comparison.html" class="hide-sm">Comparison</a>
+      <a href="changelog.html" class="hide-sm">Changelog</a>
+      <a href="contributing.html" class="hide-sm">Contributing</a>
+      <a class="gh" href="https://github.com/SnmpLens/SnmpLens">
+        <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27s1.36.09 2 .27c1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8Z"/></svg>
+        GitHub
+      </a>
+      <div data-theme-toggle hidden></div>
+    </nav>
+  </div>
+</header>
+
+<main id="main" class="wrap wrap-narrow" style="padding-block:3.5rem 2rem">
+
+  <p class="eyebrow"><a href="documentation.html">Documentation</a> · Guide</p>
+  <h1 style="margin-bottom:0.3em">Why a Cisco switch's MAC address table looks empty over SNMP</h1>
+  <p class="lede">
+    <code>show mac address-table</code> lists three hundred stations; a walk of
+    <code>dot1dTpFdbTable</code> returns the switch's own address and a few entries on the
+    uplink, or nothing at all. The table is not empty. A Cisco switch answers it one VLAN at a
+    time, and a request that names no VLAN is answered with VLAN 1's.
+  </p>
+
+  <div class="note">
+    <p style="margin:0">
+      This page describes what any SNMP manager meets on a Cisco switch, with a net-snmp
+      command for each step. SnmpLens's port map does every step itself — see
+      <a href="#what-snmplens-does">what it does</a> at the end.
+    </p>
+  </div>
+
+  <h2 id="bridge-mib">Where the MAC address table is in SNMP</h2>
+  <p>
+    The standard place is BRIDGE-MIB (RFC 4188). Its forwarding database for transparent
+    bridges is <code>dot1dTpFdbTable</code>, <code>1.3.6.1.2.1.17.4.3</code>: one row per MAC
+    address, three columns.
+  </p>
+
+  <div class="table-scroll">
+    <table>
+      <caption class="visually-hidden">The columns of dot1dTpFdbTable</caption>
+      <thead><tr><th scope="col">Column</th><th scope="col">OID</th><th scope="col">What it holds</th></tr></thead>
+      <tbody>
+        <tr><td><code>dot1dTpFdbAddress</code></td><td><code>1.3.6.1.2.1.17.4.3.1.1</code></td><td>The MAC address, which is also the row's index</td></tr>
+        <tr><td><code>dot1dTpFdbPort</code></td><td><code>1.3.6.1.2.1.17.4.3.1.2</code></td><td>The <em>bridge port</em> the address was seen on, or 0 when none was learnt</td></tr>
+        <tr><td><code>dot1dTpFdbStatus</code></td><td><code>1.3.6.1.2.1.17.4.3.1.3</code></td><td><code>other(1)</code>, <code>invalid(2)</code> — aged out, not yet flushed —, <code>learned(3)</code>, <code>self(4)</code> — one of the bridge's own addresses —, <code>mgmt(5)</code></td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <p>
+    A row is indexed by the MAC address alone, written as its six octets in decimal: the row of
+    <code>00:00:5e:00:53:11</code> ends in <code>.0.0.94.0.83.17</code>. A table keyed by the
+    MAC alone describes a bridge with one forwarding database — RFC 4363 calls it the table
+    "previously defined for 802.1D devices that only support a single Forwarding Database". A
+    switch with VLANs keeps one per VLAN, and the same address can be learnt in two VLANs, on
+    two ports. There are two answers to that: Cisco serves BRIDGE-MIB once per VLAN, and
+    Q-BRIDGE-MIB (RFC 4363) adds a table indexed by the VLAN's database as well.
+  </p>
+
+  <h2 id="per-vlan">Cisco serves BRIDGE-MIB once per VLAN</h2>
+  <p>
+    On a Catalyst, every VLAN has an instance of BRIDGE-MIB of its own, and a v1 or v2c request
+    chooses one by <strong>community string indexing</strong>: the community, an
+    <code>@</code>, and the VLAN. Cisco's
+    <a href="https://www.cisco.com/c/en/us/support/docs/ip/simple-network-management-protocol-snmp/40367-camsnmp40367.html">note
+    on community string indexing</a> says it plainly: "if just public or private is used, the
+    BRIDGE-MIB for VLAN 1 is accessed", while <code>private@33</code> reads and writes the
+    BRIDGE-MIB of VLAN 33 — the write community is indexed the same way. MIBs with a single
+    instance — IF-MIB, the system group — answer the same with or without the index.
+  </p>
+  <p>
+    That is the whole symptom. A switch whose user ports are in VLANs 10 and 20 holds, in
+    VLAN 1, its own addresses and whatever else is in VLAN 1 — on many networks, next to
+    nothing.
+  </p>
+
+  <h2 id="list-vlans">Step 1: list the VLANs</h2>
+  <p>
+    The VLANs to ask for are in CISCO-VTP-MIB's <code>vtpVlanState</code>,
+    <code>1.3.6.1.4.1.9.9.46.1.3.1.1.2</code>, indexed by the VTP management domain and then
+    the VLAN. The last arc of each row is a VLAN ID, and the value <code>1</code> is
+    <code>operational</code>. The plain community is enough here: CISCO-VTP-MIB has one instance.
+  </p>
+  <pre><code>snmpwalk -v2c -c public -On 192.0.2.10 1.3.6.1.4.1.9.9.46.1.3.1.1.2</code></pre>
+  <pre><code>.1.3.6.1.4.1.9.9.46.1.3.1.1.2.1.1 = INTEGER: 1
+.1.3.6.1.4.1.9.9.46.1.3.1.1.2.1.10 = INTEGER: 1
+.1.3.6.1.4.1.9.9.46.1.3.1.1.2.1.20 = INTEGER: 1
+.1.3.6.1.4.1.9.9.46.1.3.1.1.2.1.1002 = INTEGER: 1
+.1.3.6.1.4.1.9.9.46.1.3.1.1.2.1.1003 = INTEGER: 1
+.1.3.6.1.4.1.9.9.46.1.3.1.1.2.1.1004 = INTEGER: 1
+.1.3.6.1.4.1.9.9.46.1.3.1.1.2.1.1005 = INTEGER: 1</code></pre>
+  <p>
+    Leave out 1002 to 1005. They are <code>fddi-default</code>, <code>token-ring-default</code>,
+    <code>fddinet-default</code> and <code>trnet-default</code>, which an IOS switch keeps and
+    reports as operational, and no Ethernet station is learnt in them.
+  </p>
+
+  <h2 id="walk-each-vlan">Step 2: walk the table in each VLAN</h2>
+  <p>
+    Then walk <code>dot1dTpFdbPort</code> once per VLAN, with the community indexed by it:
+  </p>
+  <pre><code>snmpwalk -v2c -c public@10 -On 192.0.2.10 1.3.6.1.2.1.17.4.3.1.2</code></pre>
+  <pre><code>.1.3.6.1.2.1.17.4.3.1.2.0.0.94.0.83.17 = INTEGER: 5
+.1.3.6.1.2.1.17.4.3.1.2.0.0.94.0.83.18 = INTEGER: 7
+.1.3.6.1.2.1.17.4.3.1.2.0.0.94.0.83.200 = INTEGER: 25</code></pre>
+  <p>
+    Each line is a station in VLAN 10. The last six arcs are its MAC address in decimal —
+    <code>0.0.94.0.83.17</code> is <code>00:00:5e:00:53:11</code> — and the value is a bridge
+    port, not an interface. Do the same with <code>public@20</code>, and so on for every VLAN
+    step 1 listed. <code>-On</code> keeps the OIDs numeric, which is what keeps the MAC
+    readable; <code>snmpbulkwalk</code> takes the same arguments and asks for many rows per
+    request, which is much faster on a busy switch. Walk <code>dot1dTpFdbStatus</code>
+    (<code>1.3.6.1.2.1.17.4.3.1.3</code>) the same way to tell learnt stations (3) from the
+    switch's own addresses (4) and entries being aged out (2).
+  </p>
+
+  <h2 id="bridge-port">Step 3: a bridge port is not an ifIndex</h2>
+  <p>
+    BRIDGE-MIB numbers the ports it bridges from 1; IF-MIB numbers interfaces as the agent
+    likes — Cisco's configuration guide for the Catalyst 2960 gives its physical interfaces
+    ifIndex values from 10000 to 14500. <code>dot1dBasePortIfIndex</code>,
+    <code>1.3.6.1.2.1.17.1.4.1.2</code>, says which interface each bridge port is, and
+    <code>ifName</code>, <code>1.3.6.1.2.1.31.1.1.1.1</code>, names it. Cisco's own
+    <a href="https://www.cisco.com/c/en/us/support/docs/ip/simple-network-management-protocol-snmp/44800-mactoport44800.html">procedure
+    for finding a MAC's port</a> walks the bridge port table with the same indexed community as
+    the forwarding table:
+  </p>
+  <pre><code>snmpwalk -v2c -c public@10 -On 192.0.2.10 1.3.6.1.2.1.17.1.4.1.2
+snmpwalk -v2c -c public -On 192.0.2.10 1.3.6.1.2.1.31.1.1.1.1</code></pre>
+  <pre><code>.1.3.6.1.2.1.17.1.4.1.2.5 = INTEGER: 10005
+.1.3.6.1.2.1.31.1.1.1.1.10005 = STRING: Fa0/5</code></pre>
+  <p>
+    Bridge port 5 is ifIndex 10005, which is <code>Fa0/5</code>: the station
+    <code>00:00:5e:00:53:11</code> is on Fa0/5, in VLAN 10. Reading <code>dot1dTpFdbPort</code>
+    as an ifIndex is the other classic mistake. It works on a switch whose two numberings
+    happen to coincide, and on the next one it puts every station on the wrong port, or on none.
+  </p>
+
+  <h2 id="snmpv3">With SNMPv3: the context vlan-N</h2>
+  <p>
+    SNMPv3 has no community to index. The VLAN goes in the request's <strong>context
+    name</strong> instead — on IOS, <code>vlan-</code> followed by the VLAN ID — which net-snmp
+    sets with <code>-n</code>:
+  </p>
+  <pre><code>snmpwalk -v3 -l authPriv -u ops -a SHA -A 'auth-passphrase' -x AES -X 'priv-passphrase' \
+  -n vlan-10 -On 192.0.2.10 1.3.6.1.2.1.17.4.3.1.2</code></pre>
+  <p>
+    A user who can read everything without a context and nothing with one is the SNMPv3 form of
+    the symptom. Which contexts a user may read is decided per group by the View-based Access
+    Control Model (RFC 3415): each access entry names a context, matched exactly or as a prefix
+    (<code>vacmAccessContextMatch</code>). The IOS configuration most often given grants a group
+    the default context and every context that starts with <code>vlan-</code>:
+  </p>
+  <pre><code>snmp-server group OPS v3 priv
+snmp-server group OPS v3 priv context vlan- match prefix
+snmp-server user ops OPS v3 auth sha AUTH-PASSPHRASE priv aes 128 PRIV-PASSPHRASE</code></pre>
+  <p>
+    A release that does not accept <code>match prefix</code> needs one line per VLAN —
+    <code>snmp-server group OPS v3 priv context vlan-10</code> — and another each time a VLAN is
+    added. Which form a switch takes depends on its platform and release, so check it against the
+    command reference for yours.
+  </p>
+
+  <h2 id="q-bridge">Switches that answer Q-BRIDGE-MIB</h2>
+  <p>
+    Q-BRIDGE-MIB (RFC 4363) solves the same problem inside one table.
+    <code>dot1qTpFdbTable</code>, <code>1.3.6.1.2.1.17.7.1.2.2</code>, is indexed by a
+    filtering database first and the MAC address second, so one walk returns the stations of
+    every VLAN:
+  </p>
+  <pre><code>snmpwalk -v2c -c public -On 192.0.2.10 1.3.6.1.2.1.17.7.1.2.2.1.2</code></pre>
+  <pre><code>.1.3.6.1.2.1.17.7.1.2.2.1.2.10.0.0.94.0.83.17 = INTEGER: 5</code></pre>
+  <p>
+    The arc after the column is <code>dot1qFdbId</code>, the six after it the MAC address, and
+    the value is a bridge port, as in BRIDGE-MIB; <code>dot1qTpFdbAddress</code> is
+    not-accessible, so the address is only in the index. Strictly, that first arc names a
+    filtering database rather than a VLAN: <code>dot1qVlanFdbId</code>
+    (<code>1.3.6.1.2.1.17.7.1.4.2.1.3</code>, in <code>dot1qVlanCurrentTable</code>) says which
+    database each VLAN uses. Many switches keep one per VLAN and number it as the VLAN; one that
+    shares a database between VLANs gives them all the same number.
+  </p>
+  <p>
+    Whether a switch implements Q-BRIDGE-MIB is up to its vendor and its release. Ask for it
+    first: if it answers with rows, there is no per-VLAN walk to do at all.
+  </p>
+
+  <h2 id="checklist">The short version</h2>
+  <ol>
+    <li>Walk <code>dot1qTpFdbPort</code>. Rows? Every VLAN is there at once: skip to item 4.</li>
+    <li>On a Cisco, list the VLANs from <code>vtpVlanState</code>, leaving out 1002–1005.</li>
+    <li>Walk <code>dot1dTpFdbPort</code> once per VLAN, with <code>community@VLAN</code> — or in
+      SNMPv3 the context <code>vlan-N</code>, once the group is allowed those contexts.</li>
+    <li>Turn each bridge port into an ifIndex through <code>dot1dBasePortIfIndex</code>, and the
+      ifIndex into a name through <code>ifName</code>.</li>
+    <li>A VLAN that answers nothing: is it operational, and does the community, or the SNMPv3
+      group, reach its context?</li>
+  </ol>
+
+  <h2 id="what-snmplens-does">What SnmpLens does</h2>
+  <p>
+    <strong>Network → Port map</strong> takes these steps for one switch, with the identifiers
+    its target has — its <a href="targets-and-credentials.html#profiles">credential profile</a>,
+    its own, or the defaults:
+  </p>
+  <ul>
+    <li>It walks the switch once: its sysObjectID, both forwarding tables, the bridge port table,
+      IF-MIB's names, states and speeds, its ARP cache, LLDP, CDP and
+      <code>vtpVlanState</code>.</li>
+    <li>A switch whose sysObjectID is under Cisco's enterprise number,
+      <code>1.3.6.1.4.1.9</code>, is then read VLAN by VLAN: each VLAN <code>vtpVlanState</code>
+      lists as operational, 1002–1005 left out, with <code>community@VLAN</code>, or in SNMPv3
+      the context <code>vlan-N</code>. What the plain community answered is taken as VLAN 1's,
+      and VLAN 1 is asked for in its own context only when that was nothing. At most 64 VLANs
+      are read, and the map says so when there were more. A VLAN that cannot be read is a
+      warning above the table, and the others are read all the same.</li>
+    <li>Q-BRIDGE-MIB is used when it has entries, and BRIDGE-MIB otherwise; the summary says
+      which — <em>from Q-BRIDGE-MIB</em>, <em>from BRIDGE-MIB</em> or <em>from BRIDGE-MIB, VLAN by
+      VLAN</em>. From Q-BRIDGE-MIB, a station's VLAN is the number of its filtering database,
+      which is the VLAN on switches that keep one database per VLAN.</li>
+    <li>Every station is put on its port through <code>dot1dBasePortIfIndex</code>, never by
+      reading a bridge port as an ifIndex. The switch's own addresses and entries being aged
+      out are left out, and an address learnt on a bridge port no interface answers for is
+      counted apart.</li>
+    <li>The routers and layer-3 switches you pick under <strong>ARP caches</strong> give the
+      stations their IP addresses, and <strong>Look up names (reverse DNS)</strong> their names.
+      LLDP and CDP name the neighbour on each port.</li>
+  </ul>
+  <p>
+    Two limits follow from that. A Cisco that does not answer <code>vtpVlanState</code> is read
+    in its default view only, which is VLAN 1's. And over SNMPv3 the user needs the
+    <code>vlan-</code> contexts granted as above, or the other VLANs come back empty or as
+    warnings.
+  </p>
+
+  <div class="note">
+    <p style="margin:0 0 0.5rem"><strong>Try it without a switch.</strong></p>
+    <p style="margin:0">
+      The simulator's <strong>Cisco Catalyst 2960</strong> answers BRIDGE-MIB as IOS does: the
+      community alone gives VLAN 1's stations, <code>public@10</code> VLAN 10's and
+      <code>public@20</code> VLAN 20's, and an SNMPv3 user — once its Access tab has one —
+      reads them in the contexts <code>vlan-10</code> and <code>vlan-20</code>; its
+      <code>vtpVlanState</code> lists 1, 10, 20 and the four reserved VLANs. The simulated
+      Catalyst 9300 numbers its front ports from ifIndex 9, so its bridge ports and interfaces
+      differ as a real switch's do, and the simulated Aruba 2930F answers Q-BRIDGE-MIB instead.
+      Click <strong>Simulator</strong> in the header, <strong>New device</strong>, pick
+      <strong>Cisco Catalyst 2960, 24 ports</strong>, <strong>Save</strong>,
+      <strong>Start</strong> and <strong>Add as target</strong>;
+      then <strong>Network → Port map</strong> and <strong>Map the ports</strong>. The net-snmp
+      commands above work against it too, at the loopback address it was given. More in
+      <a href="snmp-simulator.html#simulator">simulated devices</a>;
+      <a href="download.html">download SnmpLens</a> — free, MIT licensed, Windows, macOS and
+      Linux.
+    </p>
+  </div>
+
+  <p class="muted small" style="margin-top:2rem">
+    More on the port map, and the network map beside it, in the
+    <a href="network-discovery.html#port-map">documentation</a>.
+  </p>
+
+</main>
+
+
+<footer class="site-footer">
+  <div class="wrap">
+    <div class="footer-grid">
+      <div>
+        <a class="brand" href="./" style="margin-bottom:0.6rem"><img src="assets/img/favicon-48.png" alt="" width="26" height="26" />SnmpLens</a>
+        <p class="muted small" style="max-width:34ch">A desktop SNMP MIB browser, editor and alert router. MIT licensed, built in the open.</p>
+      </div>
+      <div>
+        <h2>Project</h2>
+        <ul>
+          <li><a href="documentation.html">Documentation</a></li>
+          <li><a href="download.html">Download</a></li>
+          <li><a href="changelog.html">Changelog</a></li>
+        </ul>
+      </div>
+      <div>
+        <h2>Contribute</h2>
+        <ul>
+          <li><a href="contributing.html">Contributing guide</a></li>
+          <li><a href="security.html">Security policy</a></li>
+          <li><a href="https://github.com/SnmpLens/SnmpLens/issues">Issue tracker</a></li>
+        </ul>
+      </div>
+      <div>
+        <h2>Source</h2>
+        <ul>
+          <li><a href="https://github.com/SnmpLens/SnmpLens">Repository</a></li>
+          <li><a href="https://github.com/SnmpLens/SnmpLens/releases">Releases</a></li>
+          <li><a href="https://github.com/SnmpLens/SnmpLens/blob/main/LICENSE">MIT licence</a></li>
+        </ul>
+      </div>
+    </div>
+    <div class="colophon">
+      <p>© 2026 Geoffrey Lecoq · Released under the MIT licence.</p>
+      <p>Built with <a href="https://wails.io/">Wails</a>, <a href="https://go.dev/">Go</a> and <a href="https://svelte.dev/">Svelte</a>.</p>
+    </div>
+  </div>
+</footer>
+
+<script src="assets/site.js" defer></script>
+</body>
+</html>

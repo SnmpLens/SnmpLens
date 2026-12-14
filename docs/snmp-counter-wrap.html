@@ -1,0 +1,434 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)" />
+<meta name="theme-color" content="#1e1e1e" media="(prefers-color-scheme: dark)" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>SNMP counter wrap: Counter32 vs Counter64, and traffic spikes</title>
+<meta name="description" content="Why ifInOctets wraps and bandwidth graphs spike: Counter32 wrap times from 10 Mb/s to 100 Gb/s, Counter32 vs Counter64, ifHCInOctets, and resets." />
+<meta name="robots" content="max-image-preview:large" />
+<link rel="canonical" href="https://snmplens.com/snmp-counter-wrap.html" />
+<link rel="icon" type="image/png" sizes="48x48" href="assets/img/favicon-48.png" />
+<link rel="icon" type="image/png" sizes="192x192" href="assets/img/favicon-192.png" />
+<link rel="apple-touch-icon" sizes="180x180" href="assets/img/apple-touch-icon.png" />
+
+<meta property="og:type" content="website" />
+<meta property="og:site_name" content="SnmpLens" />
+<meta property="og:locale" content="en_GB" />
+<meta property="og:title" content="SNMP counter wrap: Counter32 vs Counter64, and traffic spikes" />
+<meta property="og:description" content="Why ifInOctets wraps and bandwidth graphs spike: Counter32 wrap times from 10 Mb/s to 100 Gb/s, Counter32 vs Counter64, ifHCInOctets, and resets." />
+<meta property="og:url" content="https://snmplens.com/snmp-counter-wrap.html" />
+<meta property="og:image" content="https://snmplens.com/assets/img/og-card-docs.png" />
+<meta property="og:image:width" content="1200" />
+<meta property="og:image:height" content="630" />
+<meta property="og:image:alt" content="The SnmpLens MIB editor showing a located diagnostic with the offending line and column." />
+<meta name="twitter:card" content="summary_large_image" />
+<meta name="twitter:title" content="SNMP counter wrap: Counter32 vs Counter64, and traffic spikes" />
+<meta name="twitter:description" content="Why ifInOctets wraps and bandwidth graphs spike: Counter32 wrap times from 10 Mb/s to 100 Gb/s, Counter32 vs Counter64, ifHCInOctets, and resets." />
+<meta name="twitter:image" content="https://snmplens.com/assets/img/og-card-docs.png" />
+<meta name="twitter:image:alt" content="The SnmpLens MIB editor showing a located diagnostic with the offending line and column." />
+<link rel="sitemap" type="application/xml" href="https://snmplens.com/sitemap.xml" />
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=Nunito:wght@600;700;800&display=swap" rel="stylesheet" />
+<script>
+/* Stamp the chosen theme on <html> BEFORE the stylesheet is parsed.
+   Synchronous and inline on purpose: anything deferred paints one theme and
+   then corrects it, which is the flash this exists to prevent. Absent or
+   unreadable storage means "follow the system", which is the default the
+   stylesheet already implements — so this does nothing at all for most
+   readers, and that is the correct amount. */
+try {
+  var t = localStorage.getItem('snmplens-theme');
+  if (t === 'light' || t === 'dark') document.documentElement.setAttribute('data-theme', t);
+} catch (e) {}
+</script>
+<!-- A TechArticle and its trail. The application is referenced by @id, never
+     restated; troubleshooting.html keeps the site's FAQ markup. -->
+<script type="application/ld+json">
+{
+ "@context": "https://schema.org",
+ "@graph": [
+  {
+   "@type": "TechArticle",
+   "@id": "https://snmplens.com/snmp-counter-wrap.html#article",
+   "headline": "SNMP counter wraps, and the traffic spikes they cause",
+   "description": "Why ifInOctets wraps and bandwidth graphs spike: Counter32 wrap times from 10 Mb/s to 100 Gb/s, Counter32 vs Counter64, ifHCInOctets, and resets.",
+   "url": "https://snmplens.com/snmp-counter-wrap.html",
+   "inLanguage": "en",
+   "author": { "@type": "Person", "name": "Geoffrey Lecoq" },
+   "about": { "@id": "https://snmplens.com/#app" },
+   "image": "https://snmplens.com/assets/img/og-card-docs.png"
+  },
+  {
+   "@type": "BreadcrumbList",
+   "itemListElement": [
+    { "@type": "ListItem", "position": 1, "name": "SnmpLens", "item": "https://snmplens.com/" },
+    { "@type": "ListItem", "position": 2, "name": "Documentation", "item": "https://snmplens.com/documentation.html" },
+    { "@type": "ListItem", "position": 3, "name": "SNMP counter wraps, and the traffic spikes they cause", "item": "https://snmplens.com/snmp-counter-wrap.html" }
+   ]
+  }
+ ]
+}
+</script>
+<link rel="stylesheet" href="assets/site.css" />
+</head>
+<body>
+
+<a class="skip-link" href="#main">Skip to content</a>
+
+<header class="site-header">
+  <div class="wrap">
+    <a class="brand" href="./"><img src="assets/img/favicon-48.png" alt="" width="26" height="26" />SnmpLens</a>
+    <nav class="nav" aria-label="Main">
+      <a href="documentation.html" aria-current="page">Documentation</a>
+      <a href="download.html">Download</a>
+      <a href="demo.html">Demo</a>
+      <a href="comparison.html" class="hide-sm">Comparison</a>
+      <a href="changelog.html" class="hide-sm">Changelog</a>
+      <a href="contributing.html" class="hide-sm">Contributing</a>
+      <a class="gh" href="https://github.com/SnmpLens/SnmpLens">
+        <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27s1.36.09 2 .27c1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8Z"/></svg>
+        GitHub
+      </a>
+      <div data-theme-toggle hidden></div>
+    </nav>
+  </div>
+</header>
+
+<main id="main" class="wrap wrap-narrow" style="padding-block:3.5rem 2rem">
+
+  <p class="eyebrow"><a href="documentation.html">Documentation</a> · Guide</p>
+  <h1 style="margin-bottom:0.3em">SNMP counter wraps, and the traffic spikes they cause</h1>
+  <p class="lede">
+    A 100 Mb/s link graphed, for one sample, at a rate it cannot carry. A rate below zero. A
+    dip on a link that never slowed down. Nearly always it is a poller subtracting two readings
+    of a 32-bit counter that wrapped between them — or wrapped more than once, or was reset.
+  </p>
+
+  <div class="note">
+    <p style="margin:0">
+      This page explains the counter arithmetic every SNMP poller has to do, with net-snmp
+      commands to check a device. What SnmpLens does is
+      <a href="#what-snmplens-does">at the end</a>.
+    </p>
+  </div>
+
+  <h2 id="counter32">A counter only means something as a difference</h2>
+  <p>
+    RFC 2578 (7.1.6) defines a Counter32 as an integer that "monotonically increases until it
+    reaches a maximum value of 2^32-1 (4294967295 decimal), when it wraps around and starts
+    increasing again from zero". It has no defined initial value, so a single reading says
+    nothing: only the difference between two readings means anything, and only if nothing but
+    counting happened between them.
+  </p>
+  <p>
+    Two other things can happen. The counter can <strong>wrap</strong>, and it can suffer a
+    <strong>discontinuity</strong> — which, the same section says, "normally occur at
+    re-initialization of the management system, and at other times as specified in the
+    description of an object-type". For interfaces, RFC 2863 gives those other times an object
+    of their own, <code>ifCounterDiscontinuityTime</code>, which comes back
+    <a href="#resets">below</a>.
+  </p>
+
+  <h2 id="wrap-times">How long a 32-bit counter lasts</h2>
+  <p>
+    <code>ifInOctets</code> and <code>ifOutOctets</code> count octets. At full line rate in one
+    direction an octet counter grows by the rate in bits per second divided by eight, so a
+    Counter32 wraps after 2<sup>32</sup> × 8 bits ÷ rate, and a Counter64 after
+    2<sup>64</sup> × 8 bits ÷ rate:
+  </p>
+
+  <div class="table-scroll">
+    <table>
+      <caption class="visually-hidden">The shortest time an octet counter takes to wrap, by interface speed</caption>
+      <thead><tr><th scope="col">Interface speed</th><th scope="col">Counter32 wraps after</th><th scope="col">Counter64 wraps after</th></tr></thead>
+      <tbody>
+        <tr><td>10 Mb/s</td><td>57 minutes (3,436 s)</td><td>about 467,600 years</td></tr>
+        <tr><td>100 Mb/s</td><td>5.7 minutes (344 s)</td><td>about 46,760 years</td></tr>
+        <tr><td>1 Gb/s</td><td>34 seconds</td><td>about 4,676 years</td></tr>
+        <tr><td>10 Gb/s</td><td>3.4 seconds</td><td>about 468 years</td></tr>
+        <tr><td>100 Gb/s</td><td>0.34 seconds</td><td>about 46.8 years</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <p>
+    The first three are the figures RFC 2863 gives itself (3.1.6). They are the shortest times:
+    a link below line rate takes longer. But a poll interval chosen for the average traffic is
+    exceeded on the busiest minutes, which are the minutes the graph is for.
+  </p>
+
+  <h2 id="counter64">Counter64, and the ifHC counters</h2>
+  <p>
+    RFC 2863 adds 64-bit "high capacity" counters to <code>ifXTable</code> and says which
+    interfaces must have them (3.1.6):
+  </p>
+  <ul>
+    <li>20,000,000 bits per second or less: 32-bit octet and packet counters;</li>
+    <li>faster than that and slower than 650,000,000 bits per second: 32-bit packet counters
+      and 64-bit octet counters;</li>
+    <li>650,000,000 bits per second or faster: 64-bit octet counters and 64-bit packet
+      counters.</li>
+  </ul>
+
+  <div class="table-scroll">
+    <table>
+      <caption class="visually-hidden">The 32-bit octet counters of IF-MIB and their 64-bit twins</caption>
+      <thead><tr><th scope="col">32-bit</th><th scope="col">OID</th><th scope="col">64-bit</th><th scope="col">OID</th></tr></thead>
+      <tbody>
+        <tr><td><code>ifInOctets</code></td><td><code>1.3.6.1.2.1.2.2.1.10</code></td><td><code>ifHCInOctets</code></td><td><code>1.3.6.1.2.1.31.1.1.1.6</code></td></tr>
+        <tr><td><code>ifOutOctets</code></td><td><code>1.3.6.1.2.1.2.2.1.16</code></td><td><code>ifHCOutOctets</code></td><td><code>1.3.6.1.2.1.31.1.1.1.10</code></td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <p>
+    The 32-bit counters stay. RFC 2863 has them report the low 32 bits of the 64-bit count, so
+    <code>ifInOctets</code> is <code>ifHCInOctets</code> modulo 2<sup>32</sup>: the same traffic,
+    one of them wrapping every few seconds on a fast link and the other not within a lifetime.
+    RFC 2578 (7.1.10) allows Counter64 in a standard MIB only where a Counter32 "would wrap in
+    less than one hour" — which, by the table above, is any octet counter from about 10 Mb/s up.
+  </p>
+
+  <h2 id="snmpv1">Counter64 needs SNMPv2c or SNMPv3</h2>
+  <p>
+    SNMPv1 has no Counter64. RFC 3584, which governs an agent that speaks several versions,
+    has it treat every Counter64 instance as outside the view of a v1 request (4.2.2.1): a GET
+    of one is answered <code>noSuchName</code>, and a GETNEXT steps over it. A walk of
+    <code>ifXTable</code> in SNMPv1 therefore returns the rest of the table — <code>ifName</code>,
+    <code>ifHighSpeed</code>, <code>ifAlias</code>, the 32-bit multicast and broadcast counters —
+    and silently leaves out every ifHC counter, which reads exactly like a device that does not
+    have them.
+  </p>
+  <pre><code>snmpget -v1 -c public 192.0.2.10 1.3.6.1.2.1.31.1.1.1.6.1
+snmpget -v2c -c public 192.0.2.10 1.3.6.1.2.1.31.1.1.1.6.1</code></pre>
+  <p>
+    The first fails with <code>noSuchName</code>; the second answers a <code>Counter64</code>.
+    If the second answers <code>No Such Object</code> or <code>No Such Instance</code> too, the
+    device does not implement the counter for that interface, whatever RFC 2863 asks.
+  </p>
+
+  <h2 id="delta">Computing a delta across a wrap</h2>
+  <p>Between two readings <code>old</code> and <code>new</code> of a Counter32:</p>
+  <ul>
+    <li>if <code>new ≥ old</code>, the counter grew by <code>new − old</code>;</li>
+    <li>if <code>new &lt; old</code>, it wrapped — if nothing else happened — and grew by
+      <code>new − old + 2<sup>32</sup></code>.</li>
+  </ul>
+  <p>
+    From 4,294,000,000 to 1,200,000, that is 1,200,000 − 4,294,000,000 + 4,294,967,296 =
+    2,167,296 octets. The spikes and dips come from leaving that step out. Computed with signed
+    numbers the delta is −4,292,800,000, a rate far below zero. Computed with unsigned 64-bit
+    numbers it wraps the other way, to about 1.8 × 10<sup>19</sup>: a spike that flattens
+    everything else on the graph. Arithmetic in unsigned 32 bits gets it right for nothing,
+    because it is already modulo 2<sup>32</sup>. A Counter64 works the same way with
+    2<sup>64</sup>.
+  </p>
+
+  <h2 id="two-wraps">Two wraps between two polls cannot be seen</h2>
+  <p>
+    A reading is the count modulo 2<sup>32</sup>. Between two polls the counter may have grown
+    by the delta above, or by that plus 2<sup>32</sup>, or plus twice that, and nothing in the
+    two values tells them apart. Assuming at most one wrap is only right if the counter cannot
+    count 2<sup>32</sup> in one interval — if the poll interval is shorter than the wrap time at
+    the interface's full rate. A 1 Gb/s link polled every five minutes on
+    <code>ifInOctets</code> can wrap eight times between two polls (300 s ÷ 34.4 s); each wrap
+    missed takes 4 GiB out of the graph, a dip exactly where the link was busiest.
+  </p>
+  <p>
+    The answer is not to poll every fifteen seconds but to read the 64-bit counter:
+    <code>ifHCInOctets</code> in SNMPv2c or SNMPv3, keeping the 32-bit counters for interfaces
+    slow enough that the table above leaves room.
+  </p>
+
+  <h2 id="resets">Resets that look like wraps</h2>
+  <p>A counter that went down may have wrapped, or may have started again:</p>
+  <ul>
+    <li>
+      <strong>The agent restarted.</strong> <code>sysUpTime</code>
+      (<code>1.3.6.1.2.1.1.3.0</code>, RFC 3418) is the time "since the network management
+      portion of the system was last re-initialized". Lower than at the previous poll, it means
+      every counter's delta across that poll is meaningless. It is TimeTicks — hundredths of a
+      second, modulo 2<sup>32</sup> — so it also wraps by itself, after about 497 days; a fall
+      from near 4,294,967,295 is that, not a restart.
+    </li>
+    <li>
+      <strong>One interface's counters were reset</strong> — the interface removed and created
+      again, a module replaced, counters cleared on a platform where that clears SNMP's too.
+      <code>ifCounterDiscontinuityTime</code> (<code>1.3.6.1.2.1.31.1.1.1.19</code>, RFC 2863)
+      holds the <code>sysUpTime</code> of the most recent such event on the interface, or 0 if
+      there has been none since the agent started. If it changed between two polls, discard that
+      delta.
+    </li>
+  </ul>
+  <p>Both can be read in the same request as the counter:</p>
+  <pre><code>snmpget -v2c -c public -On 192.0.2.10 \
+  1.3.6.1.2.1.1.3.0 1.3.6.1.2.1.31.1.1.1.19.3 1.3.6.1.2.1.31.1.1.1.6.3</code></pre>
+  <p>
+    A poller that does not read them has to guess from the size of the fall: a counter that was
+    near the top of its range and is now low probably wrapped; one that was low and is lower
+    was reset. The guess is right most of the time, and wrong for a reset that happens while the
+    counter is high.
+  </p>
+
+  <h2 id="rate">A rate divides by the time that really passed</h2>
+  <p>
+    A rate is the delta divided by the time between the two readings — the time that passed,
+    not the interval the poller was set to. A poll due every 60 seconds that runs 3 seconds late
+    returns a delta covering 63 seconds of traffic; divided by 60 it reads 5% high, and the next
+    one, covering 57 seconds, 5% low: a spike and a dip with the traffic unchanged. Polls run
+    late all the time — a slow agent, a retry, a busy poller, a laptop waking from sleep — so
+    the configured interval is never the right divisor. For an octet counter, multiply by 8 for
+    bits per second.
+  </p>
+  <p>
+    The device's own clock is the other choice: <code>sysUpTime</code> read in the same
+    request as the counter dates the answer in hundredths of a second, however long it then
+    took to reach the poller.
+  </p>
+
+  <h2 id="checklist">The short version</h2>
+  <ol>
+    <li>A Counter32 on a link faster than 20 Mb/s? Poll its ifHC twin instead.</li>
+    <li>Asking in SNMPv1? Counter64 is invisible there: use SNMPv2c or SNMPv3.</li>
+    <li>Is the poll interval shorter than the wrap time at line rate? If not, wraps are being
+      missed.</li>
+    <li>Does the spike or the dip line up with a fall of <code>sysUpTime</code> or a change of
+      <code>ifCounterDiscontinuityTime</code>? Then it is a reset, not traffic.</li>
+    <li>Is the rate divided by the time that passed, or by the configured interval?</li>
+  </ol>
+
+  <h2 id="what-snmplens-does">What SnmpLens does</h2>
+  <p>
+    A <a href="snmp-monitoring.html#monitoring">monitoring session</a> works out a delta and a
+    rate for every reading after the first, in the poll clock that runs in its Go backend, and
+    the <strong>Monitor</strong> tab shows them in the <strong>Delta</strong> and
+    <strong>Rate</strong> views beside <strong>Raw</strong> and <strong>Latency</strong> — an
+    octet counter's rate in bits per second. Exactly:
+  </p>
+  <ul>
+    <li>A reading that did not go down: the delta is <code>new − old</code>.</li>
+    <li>A counter — a Counter32 or a Counter64 — that went down: the modulus is added,
+      2<sup>32</sup>, or 2<sup>64</sup> for a Counter64. If the result is less than half the
+      modulus, it was a wrap and that is the delta. If not, the counter was reset: the sample
+      gets no delta and no rate, and the Delta and Rate views break the line there rather than
+      draw a spike.</li>
+    <li>A gauge that went down keeps its negative delta, since a gauge is allowed to.</li>
+    <li>The rate is the delta divided by the seconds that passed between the two rounds, as
+      SnmpLens's clock measured them, never by the interval you set.</li>
+    <li>A poll that fails breaks the series: the reading after it has no delta, so nothing is
+      ever measured across an outage.</li>
+  </ul>
+  <p>Three consequences are worth knowing.</p>
+  <ul>
+    <li>A wrap is repaired only if the counter grew by less than 2<sup>31</sup> between two
+      rounds, so poll a Counter32 at less than half its wrap time — every 17 seconds or
+      faster for <code>ifInOctets</code> on a 1 Gb/s link at line rate. Past that, a wrap
+      becomes a gap.</li>
+    <li>SnmpLens does not read <code>sysUpTime</code> or
+      <code>ifCounterDiscontinuityTime</code> to tell a reset from a wrap: it goes by the size
+      of the fall. A Counter32 reset while it stood above 2,147,483,648 is taken for a wrap, and
+      that one sample's delta and rate are wrong. A Counter64 that goes down is, in practice,
+      always taken for a reset.</li>
+    <li>A device that missed at least one poll while it restarted is never compared across the
+      restart, since the failed poll broke the series first.</li>
+  </ul>
+  <p>
+    Poll <code>ifHCInOctets</code> and <code>ifHCOutOctets</code> in SNMPv2c or SNMPv3, and none
+    of this arises in practice.
+  </p>
+
+  <h3 id="try-it">Watching a wrap on a simulated device</h3>
+  <p>
+    The <a href="snmp-simulator.html#simulator">simulator</a>'s devices have counters that wrap
+    at 32 bits as a real interface's do, and <strong>Faults</strong> can run them 10, 100 or
+    1000 times faster — the <strong>Counters</strong> setting, applied while the device runs,
+    without restarting it, and without a counter ever jumping or going back when the speed
+    changes. The simulated Linux server's <code>eth0</code> receives about 1.25 MB/s on
+    average, counted both in <code>ifInOctets.2</code> (<code>1.3.6.1.2.1.2.2.1.10.2</code>) and
+    in <code>ifHCInOctets.2</code> (<code>1.3.6.1.2.1.31.1.1.1.6.2</code>): the 32-bit one wraps
+    about once an hour, and at ×100 about every half minute. Monitor both every five seconds and
+    the Raw view shows the sawtooth of one beside the steady climb of the other, while the Rate
+    view gives them the same rate.
+  </p>
+  <p>
+    SnmpLens's own tests do the same faster: they poll a simulated Counter32 that counts two
+    thousand million a second, and so wraps every 2.1 seconds, and require every delta to be
+    positive and every rate to be within a quarter of the one the device counts at.
+  </p>
+
+  <figure class="shot" style="margin-top:1.5rem">
+    <img class="shot-light" src="assets/img/simulator-light-1200.webp"
+         srcset="assets/img/simulator-light-1200.webp 1200w, assets/img/simulator-light-2000.webp 2000w"
+         sizes="(max-width: 900px) 100vw, 820px"
+         alt="The SnmpLens simulator: a Linux server sending traps, a Catalyst switch made to misbehave with its counters running a hundred times faster, and a stopped UPS." width="1600" height="900"
+         loading="lazy" decoding="async" />
+    <img class="shot-dark" src="assets/img/simulator-dark-1200.webp"
+         srcset="assets/img/simulator-dark-1200.webp 1200w, assets/img/simulator-dark-2000.webp 2000w"
+         sizes="(max-width: 900px) 100vw, 820px"
+         alt="The SnmpLens simulator: a Linux server sending traps, a Catalyst switch made to misbehave with its counters running a hundred times faster, and a stopped UPS." width="1600" height="900"
+         loading="lazy" decoding="async" />
+    <figcaption>A simulated Catalyst with its faults on show — among them
+      <code>counters ×100</code>, which makes its 32-bit counters wrap a hundred times as
+      often.</figcaption>
+  </figure>
+
+  <div class="note">
+    <p style="margin:0">
+      <a href="download.html">Download SnmpLens</a> — free, MIT licensed, Windows, macOS and
+      Linux — or look around the <a href="demo.html">browser demo</a> first.
+    </p>
+  </div>
+
+  <p class="muted small" style="margin-top:2rem">
+    More on monitoring sessions, thresholds and the poll clock in the
+    <a href="snmp-monitoring.html#monitoring">documentation</a>.
+  </p>
+
+</main>
+
+
+<footer class="site-footer">
+  <div class="wrap">
+    <div class="footer-grid">
+      <div>
+        <a class="brand" href="./" style="margin-bottom:0.6rem"><img src="assets/img/favicon-48.png" alt="" width="26" height="26" />SnmpLens</a>
+        <p class="muted small" style="max-width:34ch">A desktop SNMP MIB browser, editor and alert router. MIT licensed, built in the open.</p>
+      </div>
+      <div>
+        <h2>Project</h2>
+        <ul>
+          <li><a href="documentation.html">Documentation</a></li>
+          <li><a href="download.html">Download</a></li>
+          <li><a href="changelog.html">Changelog</a></li>
+        </ul>
+      </div>
+      <div>
+        <h2>Contribute</h2>
+        <ul>
+          <li><a href="contributing.html">Contributing guide</a></li>
+          <li><a href="security.html">Security policy</a></li>
+          <li><a href="https://github.com/SnmpLens/SnmpLens/issues">Issue tracker</a></li>
+        </ul>
+      </div>
+      <div>
+        <h2>Source</h2>
+        <ul>
+          <li><a href="https://github.com/SnmpLens/SnmpLens">Repository</a></li>
+          <li><a href="https://github.com/SnmpLens/SnmpLens/releases">Releases</a></li>
+          <li><a href="https://github.com/SnmpLens/SnmpLens/blob/main/LICENSE">MIT licence</a></li>
+        </ul>
+      </div>
+    </div>
+    <div class="colophon">
+      <p>© 2026 Geoffrey Lecoq · Released under the MIT licence.</p>
+      <p>Built with <a href="https://wails.io/">Wails</a>, <a href="https://go.dev/">Go</a> and <a href="https://svelte.dev/">Svelte</a>.</p>
+    </div>
+  </div>
+</footer>
+
+<script src="assets/site.js" defer></script>
+</body>
+</html>

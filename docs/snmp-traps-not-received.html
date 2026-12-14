@@ -1,0 +1,712 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)" />
+<meta name="theme-color" content="#1e1e1e" media="(prefers-color-scheme: dark)" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>SNMP traps not received: a checklist from device to listener</title>
+<meta name="description" content="SNMP traps not received? Check the device, the path, the firewall, port 162 (permission denied), snmptrapd access control and SNMPv3 users, in order." />
+<meta name="robots" content="max-image-preview:large" />
+<link rel="canonical" href="https://snmplens.com/snmp-traps-not-received.html" />
+<link rel="icon" type="image/png" sizes="48x48" href="assets/img/favicon-48.png" />
+<link rel="icon" type="image/png" sizes="192x192" href="assets/img/favicon-192.png" />
+<link rel="apple-touch-icon" sizes="180x180" href="assets/img/apple-touch-icon.png" />
+
+<meta property="og:type" content="website" />
+<meta property="og:site_name" content="SnmpLens" />
+<meta property="og:locale" content="en_GB" />
+<meta property="og:title" content="SNMP traps not received: a checklist from device to listener" />
+<meta property="og:description" content="SNMP traps not received? Check the device, the path, the firewall, port 162 (permission denied), snmptrapd access control and SNMPv3 users, in order." />
+<meta property="og:url" content="https://snmplens.com/snmp-traps-not-received.html" />
+<meta property="og:image" content="https://snmplens.com/assets/img/og-card-docs.png" />
+<meta property="og:image:width" content="1200" />
+<meta property="og:image:height" content="630" />
+<meta property="og:image:alt" content="The SnmpLens MIB editor showing a located diagnostic with the offending line and column." />
+<meta name="twitter:card" content="summary_large_image" />
+<meta name="twitter:title" content="SNMP traps not received: a checklist from device to listener" />
+<meta name="twitter:description" content="SNMP traps not received? Check the device, the path, the firewall, port 162 (permission denied), snmptrapd access control and SNMPv3 users, in order." />
+<meta name="twitter:image" content="https://snmplens.com/assets/img/og-card-docs.png" />
+<meta name="twitter:image:alt" content="The SnmpLens MIB editor showing a located diagnostic with the offending line and column." />
+<link rel="sitemap" type="application/xml" href="https://snmplens.com/sitemap.xml" />
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=Nunito:wght@600;700;800&display=swap" rel="stylesheet" />
+<script>
+/* Stamp the chosen theme on <html> BEFORE the stylesheet is parsed.
+   Synchronous and inline on purpose: anything deferred paints one theme and
+   then corrects it, which is the flash this exists to prevent. Absent or
+   unreadable storage means "follow the system", which is the default the
+   stylesheet already implements — so this does nothing at all for most
+   readers, and that is the correct amount. */
+try {
+  var t = localStorage.getItem('snmplens-theme');
+  if (t === 'light' || t === 'dark') document.documentElement.setAttribute('data-theme', t);
+} catch (e) {}
+</script>
+<!-- A TechArticle and its trail. The application is referenced by @id, never
+     restated; troubleshooting.html keeps the site's FAQ markup. -->
+<script type="application/ld+json">
+{
+ "@context": "https://schema.org",
+ "@graph": [
+  {
+   "@type": "TechArticle",
+   "@id": "https://snmplens.com/snmp-traps-not-received.html#article",
+   "headline": "SNMP traps not received: finding where they stop",
+   "description": "SNMP traps not received? Check the device, the path, the firewall, port 162 (permission denied), snmptrapd access control and SNMPv3 users, in order.",
+   "url": "https://snmplens.com/snmp-traps-not-received.html",
+   "inLanguage": "en",
+   "author": { "@type": "Person", "name": "Geoffrey Lecoq" },
+   "about": { "@id": "https://snmplens.com/#app" },
+   "image": "https://snmplens.com/assets/img/og-card-docs.png"
+  },
+  {
+   "@type": "BreadcrumbList",
+   "itemListElement": [
+    { "@type": "ListItem", "position": 1, "name": "SnmpLens", "item": "https://snmplens.com/" },
+    { "@type": "ListItem", "position": 2, "name": "Documentation", "item": "https://snmplens.com/documentation.html" },
+    { "@type": "ListItem", "position": 3, "name": "SNMP traps not received: finding where they stop", "item": "https://snmplens.com/snmp-traps-not-received.html" }
+   ]
+  }
+ ]
+}
+</script>
+<link rel="stylesheet" href="assets/site.css" />
+</head>
+<body>
+
+<a class="skip-link" href="#main">Skip to content</a>
+
+<header class="site-header">
+  <div class="wrap">
+    <a class="brand" href="./"><img src="assets/img/favicon-48.png" alt="" width="26" height="26" />SnmpLens</a>
+    <nav class="nav" aria-label="Main">
+      <a href="documentation.html" aria-current="page">Documentation</a>
+      <a href="download.html">Download</a>
+      <a href="demo.html">Demo</a>
+      <a href="comparison.html" class="hide-sm">Comparison</a>
+      <a href="changelog.html" class="hide-sm">Changelog</a>
+      <a href="contributing.html" class="hide-sm">Contributing</a>
+      <a class="gh" href="https://github.com/SnmpLens/SnmpLens">
+        <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27s1.36.09 2 .27c1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8Z"/></svg>
+        GitHub
+      </a>
+      <div data-theme-toggle hidden></div>
+    </nav>
+  </div>
+</header>
+
+<main id="main" class="wrap wrap-narrow" style="padding-block:3.5rem 2rem">
+
+  <p class="eyebrow"><a href="documentation.html">Documentation</a> · Guide</p>
+  <h1 style="margin-bottom:0.3em">SNMP traps not received: finding where they stop</h1>
+  <p class="lede">
+    The device is configured, the receiver is running, and nothing arrives. Sometimes there is
+    a message to go on — <code>listen udp :162: bind: permission denied</code>, or snmptrapd's
+    <code>No access configuration - dropping trap.</code> — and often there is none at all. A
+    trap is one UDP datagram that nobody acknowledges, so every stage between the device and
+    the screen can lose it without a word. This is the order that finds the stage fastest.
+  </p>
+
+  <div class="note">
+    <p style="margin:0">
+      Everything here applies to any receiver: snmptrapd, a monitoring server, SnmpLens. What
+      SnmpLens itself shows about each stage is <a href="#what-snmplens-shows">at the end</a>.
+    </p>
+  </div>
+
+  <h2 id="symptoms">What you may be seeing</h2>
+
+  <div class="table-scroll">
+    <table>
+      <caption class="visually-hidden">Symptoms of traps that are not received, what each usually means, and where on this page to look</caption>
+      <thead><tr><th scope="col">What you see</th><th scope="col">What it usually means</th><th scope="col">Look at</th></tr></thead>
+      <tbody>
+        <tr>
+          <td><code>bind: permission denied</code> when the receiver starts, on Linux</td>
+          <td>Port 162 asked for without the privilege a port below 1024 needs there</td>
+          <td><a href="#port-162">Port 162</a></td>
+        </tr>
+        <tr>
+          <td><code>bind: address already in use</code> (Linux, macOS), or <em>Only one usage of each
+            socket address (protocol/network address/port) is normally permitted</em> (Windows)</td>
+          <td>Another program already holds the port</td>
+          <td><a href="#port-taken">Port taken</a></td>
+        </tr>
+        <tr>
+          <td><em>An attempt was made to access a socket in a way forbidden by its access
+            permissions</em> (Windows)</td>
+          <td>A port Windows has reserved, or one another program holds exclusively</td>
+          <td><a href="#port-taken">Port taken</a></td>
+        </tr>
+        <tr>
+          <td><code>No access configuration - dropping trap.</code> in snmptrapd's log</td>
+          <td>snmptrapd 5.3 or later with no <code>authCommunity</code> or <code>authUser</code> line</td>
+          <td><a href="#snmptrapd">snmptrapd</a></td>
+        </tr>
+        <tr>
+          <td>v1 and v2c traps arrive, v3 traps never do</td>
+          <td>The user, its protocols or passphrases, or the engine ID its keys are localised to</td>
+          <td><a href="#snmpv3">SNMPv3</a></td>
+        </tr>
+        <tr>
+          <td>The sender says an inform timed out (<code>snmpinform: Timeout</code> with net-snmp)</td>
+          <td>The receiver never answered: not reached, or a v3 sender without the receiver's engine ID</td>
+          <td><a href="#informs">Informs</a></td>
+        </tr>
+        <tr>
+          <td>Some traps of a burst arrive, others do not</td>
+          <td>The socket buffer filled and the kernel dropped the rest</td>
+          <td><a href="#bursts">Bursts</a></td>
+        </tr>
+        <tr>
+          <td>Small traps arrive, large ones never do</td>
+          <td>IP fragments dropped somewhere on the path</td>
+          <td><a href="#path">The path</a></td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+
+  <h2 id="why-silent">Why a lost trap leaves no trace</h2>
+  <p>
+    RFC 3416 says it of the SNMPv2 trap in so many words (§4.2.6): <em>"There is no
+    confirmation associated with this notification delivery mechanism."</em> The device sends
+    one UDP datagram, to port 162 unless told otherwise, and moves on. If it is lost, the
+    device does not know, and neither does the receiver, which never knew it was coming.
+  </p>
+  <p>
+    The <strong>inform</strong> is the confirmed form (§4.2.7): the receiver answers with a
+    Response, and the sender sends again until one comes back or its retries run out. That
+    makes an inform the best single test of a path — an answer proves the datagram crossed every
+    router and firewall and reached the program. SNMPv1 has no inform at all: its only
+    notification is the Trap-PDU of RFC 1157 (§4.1.6).
+  </p>
+
+  <div class="table-scroll">
+    <table>
+      <caption class="visually-hidden">The five kinds of SNMP notification: where each is defined, whether it is answered, and how its sender is identified</caption>
+      <thead><tr><th scope="col">Kind</th><th scope="col">Defined in</th><th scope="col">Answered</th><th scope="col">Sender known by</th><th scope="col">Keys localised to</th></tr></thead>
+      <tbody>
+        <tr><td>v1 trap</td><td>Trap-PDU, RFC 1157</td><td>No</td><td>a community</td><td>—</td></tr>
+        <tr><td>v2c trap</td><td>SNMPv2-Trap-PDU, RFC 3416</td><td>No</td><td>a community</td><td>—</td></tr>
+        <tr><td>v2c inform</td><td>InformRequest-PDU, RFC 3416</td><td>Yes, a Response</td><td>a community</td><td>—</td></tr>
+        <tr><td>v3 trap</td><td>SNMPv2-Trap-PDU in a USM message, RFC 3414</td><td>No</td><td>a USM user</td><td>the sender's engine ID</td></tr>
+        <tr><td>v3 inform</td><td>InformRequest-PDU in a USM message, RFC 3414</td><td>Yes, a Response</td><td>a USM user</td><td>the receiver's engine ID</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <p>
+    A v1 trap and a v2c trap carry the same events in different shapes. A v1 trap names an
+    enterprise OID and a generic and a specific trap number; a v2c trap starts with
+    <code>sysUpTime.0</code> and <code>snmpTrapOID.0</code>. RFC 3584 (§3.1) maps one onto the
+    other: generic traps 0 to 5 become <code>1.3.6.1.6.3.1.1.5.1</code> to <code>.6</code>
+    (coldStart to egpNeighborLoss), and an enterprise-specific trap becomes the enterprise OID,
+    then <code>0</code>, then the specific number. Worth knowing when a trap does arrive and a
+    rule written for the other version does not match it.
+  </p>
+  <p>
+    So the useful question is not why it does not work but where it stops. There are four
+    places, below in order, and each has a test that answers yes or no. The first no is where
+    to look.
+  </p>
+
+  <h2 id="device">1. Is the trap sent, and to the right place?</h2>
+  <ul>
+    <li>
+      <strong>The destination</strong> is the receiver's address as the device reaches it — not
+      the address it has behind a NAT, nor a name the device cannot resolve — and the port is the
+      one the receiver listens on: 162, unless somebody moved it.
+    </li>
+    <li>
+      <strong>The version and the identity</strong> are the ones the receiver expects: a
+      community for v1 and v2c, an SNMPv3 user with its protocols and passphrases for v3.
+    </li>
+    <li>
+      <strong>Notifications are switched on</strong>, not only addressed. On Cisco IOS, for
+      example, <code>snmp-server host</code> says where they go and <code>snmp-server enable
+      traps</code> which ones are sent, and most notifications need both. Many devices also
+      switch them on per event or per interface.
+    </li>
+    <li>
+      <strong>The source.</strong> A device with several interfaces sends from the one its routing
+      picks, or the one it is told to use (<code>snmp-server trap-source</code> on IOS), and one
+      with a management VRF sends only where that VRF routes. A receiver or a firewall that filters
+      by source address sees that address, not the one you query the device on.
+    </li>
+    <li>
+      <strong>Something happened.</strong> A device sends a trap when an event occurs. Make one
+      — take a port down and up — or use the device's own test where it has one: many management
+      cards and controllers have a button that sends a test trap.
+    </li>
+  </ul>
+  <p>
+    If you are not sure the device sends anything, <a href="#test">send a trap yourself</a> from
+    a machine beside it. If that one arrives, the path and the receiver are fine, and what is
+    left is the device's configuration.
+  </p>
+
+  <h2 id="path">2. Does it reach the machine?</h2>
+  <p>
+    Capture on the receiving machine itself. A capture sees a datagram as it arrives on the
+    interface, before the host's own firewall decides anything, so it splits the problem in
+    two: seen here, the network delivered it; not seen, look between the device and this machine.
+  </p>
+  <p>On Linux and macOS:</p>
+  <pre><code>sudo tcpdump -ni any -v udp port 162</code></pre>
+  <p>
+    <code>-n</code> keeps addresses as numbers and <code>-v</code> decodes more of each SNMP
+    message. On Windows, Packet Monitor is built in; from an elevated prompt:
+  </p>
+  <pre><code>pktmon filter add Traps -t UDP -p 162
+pktmon start --capture --pkt-size 0
+rem send or wait for a trap, then:
+pktmon stop
+pktmon etl2pcap PktMon.etl --out traps.pcapng
+pktmon filter remove</code></pre>
+  <p>
+    The <code>.pcapng</code> opens in Wireshark — or capture with Wireshark directly, with the
+    capture filter <code>udp port 162</code>. If nothing arrives:
+  </p>
+  <ul>
+    <li>
+      <strong>Routing.</strong> A trap needs no route back, but it needs one there: from the
+      device to the receiver, in the routing table or VRF the device sends from.
+    </li>
+    <li>
+      <strong>ACLs and firewalls on the path</strong> must pass UDP to port 162 from the device's
+      address. For an inform the answer has to come back as well: a stateful firewall pairs it
+      with the request, a stateless ACL needs a rule of its own.
+    </li>
+    <li>
+      <strong>NAT</strong> rewrites the source address, so the receiver sees the translating
+      device's address and a rule keyed on the device's own address no longer matches. A v1 trap
+      still carries the device's address inside it, in its agent-addr field; v2c and v3 carry
+      none.
+    </li>
+    <li>
+      <strong>Fragments.</strong> A trap larger than the path's MTU travels as IP fragments, and a
+      firewall or NAT that drops fragments loses exactly the large ones: the short traps arrive,
+      the ones with many varbinds or long strings do not. The capture on the sending side shows
+      the fragments leaving.
+    </li>
+  </ul>
+
+  <h2 id="program">3. Does it reach the program?</h2>
+  <p>
+    Seen in the capture and still not received: the datagram reached the machine and stopped
+    before the program. Four things stand there — nothing listening on the port, another program
+    listening on it instead, the host's firewall, or a receiver that could not open the port.
+  </p>
+
+  <h3 id="listening">Is anything listening?</h3>
+  <pre><code>sudo ss -ulpn 'sport = :162'                                   # Linux
+sudo lsof -nP -iUDP:162                                        # macOS
+Get-Process -Id (Get-NetUDPEndpoint -LocalPort 162).OwningProcess   # Windows, PowerShell</code></pre>
+  <p>
+    Nothing listed means no program has the port — the receiver is stopped, listens on another
+    port, or failed to start (read on). On Linux, <code>nstat -az UdpNoPorts Udp6NoPorts</code>
+    counts the datagrams that arrived for a port nothing was listening on.
+  </p>
+
+  <h3 id="port-taken">Another program holds the port</h3>
+  <p>
+    Two receivers on one machine cannot ordinarily both have UDP 162: the one started second
+    fails to bind. The usual holders:
+  </p>
+  <ul>
+    <li>
+      <strong>Windows' own SNMP Trap service</strong> (<code>SNMPTRAP</code>), which comes with the
+      SNMP feature and listens on 162 while it runs. <code>Get-Service SNMPTRAP</code> says whether
+      it does; to give the port to another receiver, from an elevated PowerShell:
+      <code>Stop-Service SNMPTRAP; Set-Service SNMPTRAP -StartupType Disabled</code>.
+    </li>
+    <li>
+      <strong>snmptrapd</strong> on Linux. On Debian and Ubuntu the package also ships
+      <code>snmptrapd.socket</code>, through which systemd holds 162 on its behalf, so stopping the
+      service alone does not free the port:
+      <code>sudo systemctl disable --now snmptrapd.socket snmptrapd.service</code>.
+    </li>
+    <li>
+      <strong>Another collector</strong> — a monitoring server's own trap receiver, a second copy
+      of yours. The commands above name the process.
+    </li>
+  </ul>
+  <p>
+    On Windows a port can also be <strong>reserved</strong>: Windows keeps ranges of ports for
+    itself and for features such as Hyper-V, and binding inside one fails with <em>An attempt was
+    made to access a socket in a way forbidden by its access permissions</em>. 162 is seldom in
+    one; a port chosen instead of it more often is. To list them:
+  </p>
+  <pre><code>netsh int ipv4 show excludedportrange protocol=udp
+netsh int ipv6 show excludedportrange protocol=udp</code></pre>
+
+  <h3 id="host-firewall">The host's firewall</h3>
+  <p>
+    <strong>Windows.</strong> The first time a program listens, Windows Defender Firewall asks
+    whether to allow it, and on which kinds of network. Microsoft documents that answering no or
+    cancelling creates <em>block</em> rules, that a user who is not an administrator gets block
+    rules whatever they click, and that a block rule wins over any allow rule. So look at what kind
+    of network Windows thinks this is — a rule for private networks does nothing on one it counts as
+    public — then for a block rule on the receiver's program, then allow the port:
+  </p>
+  <pre><code>Get-NetConnectionProfile
+Get-NetFirewallApplicationFilter | Where-Object Program -like '*SnmpLens*' | Get-NetFirewallRule | Format-Table DisplayName, Enabled, Action, Profile
+New-NetFirewallRule -DisplayName "SNMP traps" -Direction Inbound -Protocol UDP -LocalPort 162 -Action Allow -Profile Domain,Private</code></pre>
+  <p class="muted small">
+    Replace <code>*SnmpLens*</code> with your receiver's executable. A block rule found there has
+    to be deleted or switched off; the allow rule beside it changes nothing.
+  </p>
+  <p><strong>Linux</strong>, depending on what manages the firewall:</p>
+  <pre><code>sudo firewall-cmd --permanent --add-port=162/udp &amp;&amp; sudo firewall-cmd --reload   # firewalld
+sudo ufw allow 162/udp                                                             # ufw</code></pre>
+  <p>
+    With nftables written by hand, an <code>udp dport 162 accept</code> in the input chain your
+    ruleset uses. <strong>macOS</strong>: when the application firewall is on (System Settings ›
+    Network › Firewall), it asks per application, and its Options list says which are allowed to
+    receive.
+  </p>
+
+  <h3 id="port-162">Port 162: permission denied</h3>
+  <p>
+    This is <strong>Linux</strong>. A port below 1024 can only be bound by a process holding
+    <code>CAP_NET_BIND_SERVICE</code> — root, in practice — unless the machine says otherwise, and a
+    receiver started as an ordinary user fails with <code>listen udp :162: bind: permission
+    denied</code> (Go's wording; other programs say <em>Permission denied</em> or
+    <code>EACCES</code>).
+  </p>
+  <p>
+    <strong>Windows</strong> has no such rule: 162 binds without elevation, and a failure there is a
+    port taken or reserved, above. On <strong>macOS</strong>, since 10.14, an ordinary process can
+    bind a port below 1024 on the wildcard address — every interface at once — though not on one
+    specific address. An Apple engineer
+    <a href="https://developer.apple.com/forums/thread/674179">confirmed it on Apple's developer
+    forums</a>; Apple has not documented it formally. A receiver that listens on all addresses gets
+    162 there as it is.
+  </p>
+  <p>On Linux, four ways out, from the narrowest:</p>
+  <ol>
+    <li>
+      <strong>Run the receiver as a service that holds the capability</strong> and nothing else — a
+      systemd unit with <code>AmbientCapabilities=CAP_NET_BIND_SERVICE</code> under an account of its
+      own. This is what <a href="#what-snmplens-shows">SnmpLens's system service</a> does.
+    </li>
+    <li>
+      <strong>Give the program the capability</strong>, once:
+      <pre><code>sudo setcap 'cap_net_bind_service=+ep' /usr/local/bin/snmplens
+getcap /usr/local/bin/snmplens</code></pre>
+      The path is where SnmpLens's <code>.deb</code> and <code>.rpm</code> install it; use your
+      receiver's. The capability belongs to the file: an update that replaces the file takes it
+      away, so it has to be given again after each one. It cannot be given inside a Flatpak.
+    </li>
+    <li>
+      <strong>Listen on 1162 and redirect 162 to it.</strong> With nftables, one table covering
+      IPv4 and IPv6:
+      <pre><code>sudo nft add table inet trapredirect
+sudo nft add chain inet trapredirect prerouting '{ type nat hook prerouting priority -100; }'
+sudo nft add rule inet trapredirect prerouting udp dport 162 redirect to :1162
+sudo nft add chain inet trapredirect output '{ type nat hook output priority -100; }'
+sudo nft add rule inet trapredirect output oif lo udp dport 162 redirect to :1162</code></pre>
+      or with iptables (and the same four lines again with <code>ip6tables</code> for IPv6):
+      <pre><code>sudo iptables -t nat -A PREROUTING -p udp --dport 162 -j REDIRECT --to-ports 1162
+sudo iptables -t nat -A OUTPUT -o lo -p udp --dport 162 -j REDIRECT --to-ports 1162</code></pre>
+      The prerouting rule catches traps from the network; the output rule is only for a test trap
+      sent from the same machine, which never passes through prerouting. The firewall sees the port
+      after the redirect, so it has to accept 1162. An inform's answer goes back out as coming from
+      162, so the sender is none the wiser. Rules added this way last until the next boot, unless
+      saved where your distribution reads them.
+    </li>
+    <li>
+      <strong>Lower the floor for the whole machine</strong>:
+      <code>sudo sysctl -w net.ipv4.ip_unprivileged_port_start=162</code>. Despite its name it applies
+      to IPv6 as well, and it lets <em>any</em> program of any user bind 162 to 1023 — the widest of
+      the four. A file in <code>/etc/sysctl.d</code> keeps it across reboots.
+    </li>
+  </ol>
+
+  <h2 id="accepted">4. Is it accepted once read?</h2>
+  <p>
+    The program has the datagram. What it does next depends on what the message says it is, and
+    a receiver that refuses one usually says nothing about it at its default log level.
+  </p>
+
+  <h3 id="community">v1 and v2c: the community</h3>
+  <p>
+    A v1 or v2c notification carries a community in clear, and whether it matters is the
+    receiver's choice. Some accept only the communities they are given and drop the rest silently;
+    some accept any. Compare the community the capture shows with the receiver's list.
+  </p>
+
+  <h3 id="snmptrapd">snmptrapd accepts nothing until told</h3>
+  <p>
+    Since net-snmp 5.3, snmptrapd applies access control to every notification, and with none
+    configured it accepts none. It says so once at startup — <em>This receiver will *NOT* accept any
+    incoming notifications</em> — and then logs <code>No access configuration - dropping trap.</code>
+    for each one. Give it the communities and users it may accept, and what to do with what they
+    send (<code>log</code>, <code>execute</code>, <code>net</code>), in
+    <code>snmptrapd.conf</code>:
+  </p>
+  <pre><code>authCommunity log,execute,net public
+createUser -e 0x8000000001020304 trapuser SHA "auth passphrase" AES "priv passphrase"
+authUser log,execute,net trapuser</code></pre>
+  <p>
+    <code>disableAuthorization yes</code> restores the old accept-everything behaviour. To watch what
+    it does, stop the service and run it in the foreground with its log on the terminal:
+    <code>sudo snmptrapd -f -Lo</code>.
+  </p>
+
+  <h3 id="snmpv3">SNMPv3 traps: the sender's engine ID</h3>
+  <p>
+    In SNMPv3 every message has an <strong>authoritative engine</strong>, and its keys are localised
+    to that engine's ID (RFC 3414, §2.6). For a message that expects no answer — a trap — the
+    authoritative engine is the <em>sender</em> (§1.5.1). So a receiver authenticating a v3 trap needs
+    the user, the same authentication and privacy protocols and passphrases, and the keys localised
+    to the <em>device's</em> engine ID.
+  </p>
+  <p>
+    That last part is where net-snmp catches people out. In snmptrapd, a user made with
+    <code>createUser</code> and no <code>-e</code> is tied to snmptrapd's own engine ID, which is right
+    for informs and wrong for traps: a v3 trap from a device is then dropped, and nothing is logged.
+    For traps the user needs <code>-e</code> with the device's engine ID — one <code>createUser</code>
+    line per device. The device's engine ID is <code>snmpEngineID.0</code>
+    (<code>1.3.6.1.6.3.10.2.1.1.0</code>, RFC 3411), which any GET with identifiers the device accepts
+    reads; write it as <code>0x</code> followed by the hex digits.
+  </p>
+  <p>
+    The protocols must match exactly: SHA is SHA-1, and SHA-256 is another protocol, not a stronger
+    setting of the same one. AES-192 and AES-256 are in no RFC, and two incompatible key extensions
+    are in use for them — the one Cisco uses and the one of the Blumenthal draft — so both ends must
+    use the same one.
+  </p>
+
+  <h3 id="informs">SNMPv3 informs: the receiver's engine ID</h3>
+  <p>
+    An inform expects an answer, so its authoritative engine is the <em>receiver</em>, and the sender
+    localises its keys to the receiver's engine ID. net-snmp's tools discover it first (RFC 3414, §4);
+    many devices must be given it instead — on Cisco IOS, with
+    <code>snmp-server engineID remote</code> and a user created with <code>remote</code> and the
+    receiver's address. A receiver that does not answer discovery has to be given to the sender this
+    way; without it the sender's informs time out.
+  </p>
+
+  <h3 id="levels">Security levels</h3>
+  <p>
+    A v3 notification is sent at a level — noAuthNoPriv, authNoPriv or authPriv — and checked
+    against the user the receiver holds. Sent with privacy to a receiver that holds no privacy
+    passphrase for the user, it cannot be read: RFC 3414 (§3.2, step 5) calls that an unsupported
+    security level. Sent with less than the receiver requires, it is the receiver's policy that
+    refuses it: snmptrapd's <code>authUser</code> accepts authenticated notifications by default,
+    and its level field can admit unauthenticated ones (<code>noauth</code>) or require encryption
+    (<code>priv</code>). Configure the user at the level the device sends.
+  </p>
+
+  <h2 id="bursts">5. Some arrive and some do not</h2>
+  <p>
+    A receiver reads datagrams from a buffer the kernel fills. While it handles one trap the next
+    ones wait there, and once the buffer is full the kernel drops what arrives, before any program
+    sees it: no error, no log line, nothing for the receiver to count. A switch reporting fifty
+    ports down at once has exactly that shape. The kernel counts what it dropped:
+  </p>
+  <pre><code>nstat -az UdpRcvbufErrors Udp6RcvbufErrors     # Linux
+netstat -s -p udp                              # macOS: "dropped due to full socket buffers"
+netstat -s -p udp                              # Windows: "Receive Errors", which include these</code></pre>
+  <p>
+    A number that grows during a storm is traps lost there. The remedies: a receiver that asks for
+    a larger buffer, informs where the device can send them (an unanswered inform is sent again; a
+    trap never is), and a device that paces what it sends.
+  </p>
+  <p>
+    On Linux the kernel gives a program at most <code>net.core.rmem_max</code>, whatever it asks for
+    (socket(7)), and a program that asks for nothing gets <code>net.core.rmem_default</code>. Recent
+    kernels set the maximum at 4 MiB; older ones left it at 212 992 bytes. <code>sysctl
+    net.core.rmem_max</code> says which, and <code>sudo sysctl -w net.core.rmem_max=8388608</code> raises
+    it until the next boot.
+  </p>
+
+  <h2 id="test">Sending a test trap</h2>
+  <p>
+    With net-snmp's <code>snmptrap</code>, a v2c linkDown carrying the three objects IF-MIB gives it
+    (RFC 2863) — the empty argument is the uptime, taken from the sending machine:
+  </p>
+  <pre><code>snmptrap -v 2c -c public 192.0.2.10 '' 1.3.6.1.6.3.1.1.5.3 \
+  1.3.6.1.2.1.2.2.1.1.2 i 2 1.3.6.1.2.1.2.2.1.7.2 i 1 1.3.6.1.2.1.2.2.1.8.2 i 2</code></pre>
+  <p>
+    The port is 162 unless the address says otherwise (<code>192.0.2.10:1162</code>). The same as an
+    inform, which waits for the answer and prints <code>snmpinform: Timeout</code> when none comes:
+  </p>
+  <pre><code>snmptrap -v 2c -Ci -c public 192.0.2.10 '' 1.3.6.1.6.3.1.1.5.4 1.3.6.1.2.1.2.2.1.1.2 i 2</code></pre>
+  <p>
+    A v1 trap takes an enterprise OID, an agent address (empty for this machine's), the generic and
+    specific numbers and an uptime:
+  </p>
+  <pre><code>snmptrap -v 1 -c public 192.0.2.10 1.3.6.1.4.1.8072.2.3 '' 2 0 '' 1.3.6.1.2.1.2.2.1.1.2 i 2</code></pre>
+  <p>
+    In SNMPv3, a trap is sent as an engine — <code>-e</code> names it, and the receiver must know it,
+    as above — and an inform discovers the receiver's, or is given it with <code>-e</code>:
+  </p>
+  <pre><code>snmptrap -v 3 -e 0x8000000001020304 -u trapuser -l authPriv -a SHA -A 'auth passphrase' \
+  -x AES -X 'priv passphrase' 192.0.2.10 '' 1.3.6.1.6.3.1.1.5.3 1.3.6.1.2.1.2.2.1.1.2 i 2
+
+snmptrap -v 3 -Ci -u informuser -l authPriv -a SHA -A 'auth passphrase' \
+  -x AES -X 'priv passphrase' 192.0.2.10 '' 1.3.6.1.6.3.1.1.5.4</code></pre>
+  <p>
+    Send the test from beside the device first, then from beside the receiver: where it stops
+    arriving is between the two.
+  </p>
+  <p>
+    Without net-snmp, SnmpLens sends traps and informs too: <strong>Send Trap</strong> in its
+    <strong>SNMP Traps</strong> tab sends a v1 or v2c trap, or a v2c inform, to any receiver, and an
+    inform's acknowledgement is reported with its round-trip time. A
+    <a href="snmp-simulator.html#simulator">simulated device</a> sends any of its notifications on
+    request — <strong>Send a trap…</strong> in the Simulator's list — in v1, v2c or v3, as a trap or an
+    INFORM, to SnmpLens or to any receiver on the network.
+  </p>
+
+  <h2 id="checklist">The short version</h2>
+  <ol>
+    <li>Does the device send — notifications enabled, to this address and port, from the source you expect?</li>
+    <li>Does the capture on the receiving machine see the datagram? If not, look at routes, ACLs, NAT and fragments on the path.</li>
+    <li>Is the receiver listening on that port — not another program, not stopped by <em>permission denied</em> on Linux — and does the host firewall let it through?</li>
+    <li>Is it accepted: the community, snmptrapd's access control, the SNMPv3 user, its engine ID and its level?</li>
+    <li>If only some arrive, count the kernel's receive-buffer drops.</li>
+  </ol>
+
+  <h2 id="what-snmplens-shows">What SnmpLens shows</h2>
+  <p>
+    SnmpLens has a <a href="snmp-trap-receiver.html#traps">trap receiver</a> of its own, for v1, v2c
+    and v3, traps and informs. What it shows answers the stages above.
+  </p>
+
+  <figure class="shot" style="margin-top:1.5rem">
+    <img class="shot-light" src="assets/img/trap-listener-light-1200.webp"
+         srcset="assets/img/trap-listener-light-1200.webp 1200w, assets/img/trap-listener-light-2000.webp 2000w"
+         sizes="(max-width: 900px) 100vw, 820px"
+         alt="The SnmpLens SNMP Traps tab listening on port 162: the trap reception line lists two SNMPv3 users, one excluded, and any community for v1 and v2c, above the received notifications." width="1600" height="1000"
+         loading="lazy" decoding="async" />
+    <img class="shot-dark" src="assets/img/trap-listener-dark-1200.webp"
+         srcset="assets/img/trap-listener-dark-1200.webp 1200w, assets/img/trap-listener-dark-2000.webp 2000w"
+         sizes="(max-width: 900px) 100vw, 820px"
+         alt="The SnmpLens SNMP Traps tab listening on port 162: the trap reception line lists two SNMPv3 users, one excluded, and any community for v1 and v2c, above the received notifications." width="1600" height="1000"
+         loading="lazy" decoding="async" />
+    <figcaption>The trap reception line: who is heard in SNMPv3, and that v1 and v2c are heard whatever their community.</figcaption>
+  </figure>
+
+  <ul>
+    <li>
+      <strong>Whether it listens, and why not.</strong> The <strong>Trap</strong> indicator at the top
+      of the window shows the port while the listener runs and <strong>OFF</strong> otherwise.
+      <strong>Start Listening</strong> in the SNMP Traps tab opens the port set as <strong>Trap
+      Port</strong> in Settings › General; a port it cannot open is reported with the system's reason —
+      <em>Trap listener error: Error in listener: listen udp :162: bind: permission denied</em> — and the
+      indicator goes back to OFF. A listener started with SnmpLens (<strong>Start the trap listener at
+      startup</strong>, with its own <strong>Trap port</strong>, in Settings › Service) that cannot open
+      its port records it in the <a href="snmp-alerting.html#events">Events</a> journal and tries again
+      every 15 seconds.
+    </li>
+    <li>
+      <strong>Who it hears.</strong> The <strong>Trap reception</strong> line lists every SNMPv3 user it
+      authenticates against: the default user and each SNMPv3
+      <a href="targets-and-credentials.html#profiles">credential profile</a> with <strong>Accept SNMPv3
+      traps from this user</strong> ticked. A user the listener refused is marked, with the reason in
+      its tooltip (<em>Refused by the listener: AuthPriv needs a privacy passphrase</em>); with no user
+      at all it reads <em>no user: v3 traps are refused</em>. For SNMPv1/v2c it reads <em>any
+      community</em>: SnmpLens does not check the community of a v1 or v2c notification, so a wrong one
+      is never the reason it hears nothing.
+    </li>
+    <li>
+      <strong>One user for every device.</strong> SnmpLens localises a user's keys to the engine ID
+      each v3 trap names, so one user serves every device configured with it, with no
+      <code>createUser -e</code> per device. It refuses an unauthenticated notification naming a user
+      it holds with authentication.
+    </li>
+    <li>
+      <strong>Its engine ID, for informs.</strong> The same line shows the listener's
+      <strong>Engine ID</strong>, made once and kept. SnmpLens answers no engine-ID discovery, so a
+      device sending it SNMPv3 informs has to be given that ID — net-snmp's <code>snmptrap -Ci</code>
+      without <code>-e</code> times out against it. A simulated device's destination fills it in with
+      <strong>SnmpLens on this machine</strong>.
+    </li>
+    <li>
+      <strong>The journal first.</strong> Every notification is written to the
+      <a href="snmp-alerting.html#events">event journal</a> before it appears in the list, and an inform
+      is acknowledged only once it is written: one that could not be is left unanswered, so the sender
+      tries again.
+    </li>
+    <li>
+      <strong>Port 162 without root.</strong> On Linux, the
+      <a href="snmp-monitoring.html#system-service">system service</a> is a systemd unit whose own
+      account holds <code>CAP_NET_BIND_SERVICE</code> and nothing else, so it binds 162 with no
+      <code>setcap</code> and no redirect. On Windows, installing the service adds an inbound UDP
+      firewall rule for it, <em>SnmpLens (service)</em>, on domain and private networks only — on a
+      network Windows counts as public, the firewall still drops the traps. The window itself never
+      runs elevated: only the steps that install or remove the service ask for it.
+    </li>
+    <li>
+      <strong>Bursts.</strong> The listener asks for an 8 MiB socket buffer. Measured with a burst of
+      2000 datagrams: 417 journalled with the system's default buffer, all 2000 with 8 MiB. On Linux
+      what it gets is bounded by <code>net.core.rmem_max</code>, <a href="#bursts">above</a>.
+    </li>
+    <li>
+      <strong>IPv4 and IPv6.</strong> It listens on every address of both families at once, so a
+      device sending over either reaches the same listener.
+    </li>
+  </ul>
+
+  <div class="note">
+    <p style="margin:0 0 0.5rem"><strong>Try it on your own network.</strong></p>
+    <p style="margin:0">
+      Start the listener, point a device or <code>snmptrap</code> at it, and read the trap reception
+      line. More in the <a href="snmp-trap-receiver.html#traps">trap receiver documentation</a> and in
+      <a href="troubleshooting.html#troubleshooting">Troubleshooting</a>. There is also a
+      <a href="demo.html">browser demo</a> if you would rather not install anything first.
+      <a href="download.html">Download SnmpLens</a> — free, MIT licensed, Windows, macOS and Linux.
+    </p>
+  </div>
+
+</main>
+
+
+<footer class="site-footer">
+  <div class="wrap">
+    <div class="footer-grid">
+      <div>
+        <a class="brand" href="./" style="margin-bottom:0.6rem"><img src="assets/img/favicon-48.png" alt="" width="26" height="26" />SnmpLens</a>
+        <p class="muted small" style="max-width:34ch">A desktop SNMP MIB browser, editor and alert router. MIT licensed, built in the open.</p>
+      </div>
+      <div>
+        <h2>Project</h2>
+        <ul>
+          <li><a href="documentation.html">Documentation</a></li>
+          <li><a href="download.html">Download</a></li>
+          <li><a href="changelog.html">Changelog</a></li>
+        </ul>
+      </div>
+      <div>
+        <h2>Contribute</h2>
+        <ul>
+          <li><a href="contributing.html">Contributing guide</a></li>
+          <li><a href="security.html">Security policy</a></li>
+          <li><a href="https://github.com/SnmpLens/SnmpLens/issues">Issue tracker</a></li>
+        </ul>
+      </div>
+      <div>
+        <h2>Source</h2>
+        <ul>
+          <li><a href="https://github.com/SnmpLens/SnmpLens">Repository</a></li>
+          <li><a href="https://github.com/SnmpLens/SnmpLens/releases">Releases</a></li>
+          <li><a href="https://github.com/SnmpLens/SnmpLens/blob/main/LICENSE">MIT licence</a></li>
+        </ul>
+      </div>
+    </div>
+    <div class="colophon">
+      <p>© 2026 Geoffrey Lecoq · Released under the MIT licence.</p>
+      <p>Built with <a href="https://wails.io/">Wails</a>, <a href="https://go.dev/">Go</a> and <a href="https://svelte.dev/">Svelte</a>.</p>
+    </div>
+  </div>
+</footer>
+
+<script src="assets/site.js" defer></script>
+</body>
+</html>

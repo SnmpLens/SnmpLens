@@ -341,7 +341,7 @@ try {
             one opaque sub-OID. Rows can be created and deleted where the MIB defines a
             <code>RowStatus</code>.
           </p>
-          <p class="feature-more"><a href="documentation.html#operations">Read about SNMP operations &rarr;</a></p>
+          <p class="feature-more"><a href="snmp-operations.html#operations">Read about SNMP operations &rarr;</a></p>
         </div>
         <div class="feature">
           <h3>Traps <kbd>Ctrl 2</kbd></h3>
@@ -350,7 +350,7 @@ try {
             MIBs. Send traps to test a receiver, or acknowledged INFORMs — refused on v1
             rather than quietly downgraded, because RFC 1157 has no such PDU.
           </p>
-          <p class="feature-more"><a href="documentation.html#traps">Read about traps and informs &rarr;</a></p>
+          <p class="feature-more"><a href="snmp-trap-receiver.html#traps">Read about traps and informs &rarr;</a></p>
         </div>
         <div class="feature">
           <h3>History <kbd>Ctrl 3</kbd></h3>
@@ -359,7 +359,7 @@ try {
             and see what changed on a device between Tuesday and now. Frequent queries can be
             saved and re-run.
           </p>
-          <p class="feature-more"><a href="documentation.html#operations">Read about comparing two walks &rarr;</a></p>
+          <p class="feature-more"><a href="snmp-operations.html#operations">Read about comparing two walks &rarr;</a></p>
         </div>
         <div class="feature">
           <h3>Monitor <kbd>Ctrl 4</kbd></h3>
@@ -369,7 +369,7 @@ try {
             elapsed. The clock lives in the Go backend, so closing the window does not stop
             the session.
           </p>
-          <p class="feature-more"><a href="documentation.html#monitoring">Read about monitoring and thresholds &rarr;</a></p>
+          <p class="feature-more"><a href="snmp-monitoring.html#monitoring">Read about monitoring and thresholds &rarr;</a></p>
         </div>
         <div class="feature">
           <h3>Dashboard <kbd>Ctrl 8</kbd></h3>
@@ -379,7 +379,7 @@ try {
             Presets are plain JSON files meant to be shared, and what one will cost is stated
             before it sends a single request.
           </p>
-          <p class="feature-more"><a href="documentation.html#dashboards">Read about dashboards and presets &rarr;</a></p>
+          <p class="feature-more"><a href="snmp-dashboards.html#dashboards">Read about dashboards and presets &rarr;</a></p>
         </div>
         <div class="feature">
           <h3>Discovery <kbd>Ctrl 5</kbd></h3>
@@ -388,7 +388,7 @@ try {
             Both are pure Go and need no elevated privileges. IPv6 throughout, including
             link-local addresses with a zone.
           </p>
-          <p class="feature-more"><a href="documentation.html#discovery">Read about discovery and network tools &rarr;</a></p>
+          <p class="feature-more"><a href="network-discovery.html#discovery">Read about discovery and network tools &rarr;</a></p>
         </div>
         <div class="feature">
           <h3>Events <kbd>Ctrl 6</kbd></h3>
@@ -397,7 +397,7 @@ try {
             and resolved, devices that stopped answering, deliveries that failed. Filterable,
             exportable, and the source for every alert that gets routed.
           </p>
-          <p class="feature-more"><a href="documentation.html#events">Read about the event journal &rarr;</a></p>
+          <p class="feature-more"><a href="snmp-alerting.html#events">Read about the event journal &rarr;</a></p>
         </div>
         <div class="feature">
           <h3>MIB Library and editor <kbd>Ctrl 7</kbd></h3>
@@ -408,7 +408,7 @@ try {
             type, and runs a semantic pass that catches what loading does not — unknown types,
             duplicate OIDs, undefined INDEX objects.
           </p>
-          <p class="feature-more"><a href="documentation.html#mib-library">Read about the MIB Library &rarr;</a></p>
+          <p class="feature-more"><a href="mib-library.html#mib-library">Read about the MIB Library &rarr;</a></p>
         </div>
         <div class="feature">
           <h3>Alert routing</h3>
@@ -418,7 +418,7 @@ try {
             goes through a durable outbox with retries, so an alert survives a relay being
             down and a window being closed.
           </p>
-          <p class="feature-more"><a href="documentation.html#routes">Read about alert routing &rarr;</a></p>
+          <p class="feature-more"><a href="snmp-alerting.html#routes">Read about alert routing &rarr;</a></p>
         </div>
         <div class="feature">
           <h3>Privacy</h3>
@@ -428,7 +428,7 @@ try {
             non-persistent: it is always off at startup, so it can never hide something you
             needed to see.
           </p>
-          <p class="feature-more"><a href="documentation.html#privacy">Read about Anonymous Mode &rarr;</a></p>
+          <p class="feature-more"><a href="settings-and-files.html#privacy">Read about Anonymous Mode &rarr;</a></p>
         </div>
         <div class="feature">
           <h3>Credential profiles</h3>
@@ -437,7 +437,7 @@ try {
             targets instead of the defaults. Monitoring follows a rotated passphrase without
             rebinding anything, and the trap listener hears every v3 user you tick at once.
           </p>
-          <p class="feature-more"><a href="documentation.html#profiles">Read about credential profiles &rarr;</a></p>
+          <p class="feature-more"><a href="targets-and-credentials.html#profiles">Read about credential profiles &rarr;</a></p>
         </div>
         <div class="feature">
           <h3>Simulator</h3>
@@ -447,7 +447,7 @@ try {
             writable objects and a live preview of what each answers. A device to practise on is
             two clicks away.
           </p>
-          <p class="feature-more"><a href="documentation.html#simulator">Read about simulated devices &rarr;</a></p>
+          <p class="feature-more"><a href="snmp-simulator.html#simulator">Read about simulated devices &rarr;</a></p>
         </div>
       </div>
     </div>

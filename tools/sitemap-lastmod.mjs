@@ -19,7 +19,7 @@
 //   node tools/sitemap-lastmod.mjs            rewrite the dates
 //   node tools/sitemap-lastmod.mjs --check    fail if any is wrong (CI)
 import { execFileSync } from 'node:child_process';
-import { readFileSync, writeFileSync } from 'node:fs';
+import { readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
 
@@ -84,6 +84,23 @@ const xml = readFileSync(sitemapPath, 'utf8');
 const entries = [...xml.matchAll(/<loc>([^<]+)<\/loc>\s*<lastmod>(\d{4}-\d{2}-\d{2})<\/lastmod>/g)];
 if (entries.length === 0) {
   console.error('sitemap-lastmod: no <loc>/<lastmod> pairs found; the sitemap shape changed');
+  process.exit(1);
+}
+
+// Every page a crawler may index is listed. A page added to docs/ and not here
+// is found, if at all, by following links, and its date is never stated — which
+// is how the documentation, split into fourteen pages, would have reached the
+// index. A page asking not to be indexed (404.html) is the exception the
+// comment at the top of the sitemap gives.
+const listed = new Set(entries.map(([, loc]) => fileFor(loc)));
+const unlisted = readdirSync(join(root, 'docs'))
+  .filter((f) => f.endsWith('.html'))
+  .filter((f) => !/<meta name="robots" content="[^"]*noindex/.test(readFileSync(join(root, 'docs', f), 'utf8')))
+  .map((f) => join('docs', f))
+  .filter((f) => !listed.has(f));
+if (unlisted.length) {
+  console.error('sitemap-lastmod: these pages are indexable and not in the sitemap:\n  ' + unlisted.join('\n  '));
+  console.error('\nAdd a <url> for each to docs/sitemap.xml, or mark the page noindex.');
   process.exit(1);
 }
 

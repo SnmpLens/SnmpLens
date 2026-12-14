@@ -1,0 +1,570 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)" />
+<meta name="theme-color" content="#1e1e1e" media="(prefers-color-scheme: dark)" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>SNMP dashboards from shareable presets — SnmpLens</title>
+<meta name="description" content="Bind a dashboard preset to a device and get its port wall, charts and gauges, or write your own preset in JSON: widgets, discovery, layout and thresholds." />
+<meta name="robots" content="max-image-preview:large" />
+<link rel="canonical" href="https://snmplens.com/snmp-dashboards.html" />
+<link rel="icon" type="image/png" sizes="48x48" href="assets/img/favicon-48.png" />
+<link rel="icon" type="image/png" sizes="192x192" href="assets/img/favicon-192.png" />
+<link rel="apple-touch-icon" sizes="180x180" href="assets/img/apple-touch-icon.png" />
+
+<meta property="og:type" content="article" />
+<meta property="og:site_name" content="SnmpLens" />
+<meta property="og:locale" content="en_GB" />
+<meta property="og:title" content="SNMP dashboards from shareable presets — SnmpLens" />
+<meta property="og:description" content="Bind a dashboard preset to a device and get its port wall, charts and gauges, or write your own preset in JSON: widgets, discovery, layout and thresholds." />
+<meta property="og:url" content="https://snmplens.com/snmp-dashboards.html" />
+<meta property="og:image" content="https://snmplens.com/assets/img/og-card-docs.png" />
+<meta property="og:image:width" content="1200" />
+<meta property="og:image:height" content="630" />
+<meta property="og:image:alt" content="The SnmpLens MIB editor with a vendor MIB open, syntax highlighted and its diagnostics listed." />
+<meta name="twitter:card" content="summary_large_image" />
+<meta name="twitter:title" content="SNMP dashboards from shareable presets — SnmpLens" />
+<meta name="twitter:description" content="Bind a dashboard preset to a device and get its port wall, charts and gauges, or write your own preset in JSON: widgets, discovery, layout and thresholds." />
+<meta name="twitter:image" content="https://snmplens.com/assets/img/og-card-docs.png" />
+<meta name="twitter:image:alt" content="The SnmpLens MIB editor with a vendor MIB open, syntax highlighted and its diagnostics listed." />
+<link rel="sitemap" type="application/xml" href="https://snmplens.com/sitemap.xml" />
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=Nunito:wght@600;700;800&display=swap" rel="stylesheet" />
+<script>
+/* Stamp the chosen theme on <html> BEFORE the stylesheet is parsed.
+   Synchronous and inline on purpose: anything deferred paints one theme and
+   then corrects it, which is the flash this exists to prevent. Absent or
+   unreadable storage means "follow the system", which is the default the
+   stylesheet already implements — so this does nothing at all for most
+   readers, and that is the correct amount. */
+try {
+  var t = localStorage.getItem('snmplens-theme');
+  if (t === 'light' || t === 'dark') document.documentElement.setAttribute('data-theme', t);
+} catch (e) {}
+</script>
+<link rel="stylesheet" href="assets/site.css" />
+
+<script type="application/ld+json">
+{
+ "@context": "https://schema.org",
+ "@graph": [
+  {
+   "@type": "TechArticle",
+   "@id": "https://snmplens.com/snmp-dashboards.html#article",
+   "headline": "Dashboards and presets",
+   "description": "Bind a dashboard preset to a device and get its port wall, charts and gauges, or write your own preset in JSON: widgets, discovery, layout and thresholds.",
+   "url": "https://snmplens.com/snmp-dashboards.html",
+   "inLanguage": "en",
+   "isPartOf": {
+    "@id": "https://snmplens.com/documentation.html#docs"
+   },
+   "author": {
+    "@type": "Person",
+    "name": "Geoffrey Lecoq"
+   },
+   "about": {
+    "@id": "https://snmplens.com/#app"
+   },
+   "image": "https://snmplens.com/assets/img/og-card-docs.png"
+  },
+  {
+   "@type": "BreadcrumbList",
+   "itemListElement": [
+    {
+     "@type": "ListItem",
+     "position": 1,
+     "name": "SnmpLens",
+     "item": "https://snmplens.com/"
+    },
+    {
+     "@type": "ListItem",
+     "position": 2,
+     "name": "Documentation",
+     "item": "https://snmplens.com/documentation.html"
+    },
+    {
+     "@type": "ListItem",
+     "position": 3,
+     "name": "Dashboards and presets",
+     "item": "https://snmplens.com/snmp-dashboards.html"
+    }
+   ]
+  }
+ ]
+}
+</script>
+
+</head>
+<body>
+
+<a class="skip-link" href="#main">Skip to content</a>
+
+<header class="site-header">
+  <div class="wrap">
+    <a class="brand" href="./"><img src="assets/img/favicon-48.png" alt="" width="26" height="26" />SnmpLens</a>
+    <nav class="nav" aria-label="Main">
+      <a href="documentation.html" aria-current="page">Documentation</a>
+      <a href="download.html">Download</a>
+      <a href="demo.html">Demo</a>
+      <a href="comparison.html" class="hide-sm">Comparison</a>
+      <a href="changelog.html" class="hide-sm">Changelog</a>
+      <a href="contributing.html" class="hide-sm">Contributing</a>
+      <a class="gh" href="https://github.com/SnmpLens/SnmpLens">
+        <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27s1.36.09 2 .27c1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8Z"/></svg>
+        GitHub
+      </a>
+      <div data-theme-toggle hidden></div>
+    </nav>
+  </div>
+</header>
+
+<main id="main" class="wrap docs">
+
+  <nav class="toc" aria-label="Documentation">
+    <strong>Start</strong>
+    <a href="getting-started.html">Getting started</a>
+    
+    <strong>Reading devices</strong>
+    <a href="snmp-operations.html">Operations and versions</a>
+    <a href="targets-and-credentials.html">Targets and credentials</a>
+    <a href="snmp-tables.html">SNMP tables</a>
+    
+    <strong>MIBs</strong>
+    <a href="mib-library.html">Managing MIBs</a>
+    <a href="mib-editor.html">Diagnostics and editor</a>
+    
+    <strong>Watching</strong>
+    <a href="snmp-trap-receiver.html">Traps and informs</a>
+    <a href="snmp-monitoring.html">Monitoring</a>
+    <a href="snmp-dashboards.html" aria-current="page">Dashboards and presets</a>
+    <a class="sub" href="#dashboards">Dashboards and presets</a>
+    <a class="sub" href="#preset-format">Writing a preset</a>
+    
+    <strong>Alerting</strong>
+    <a href="snmp-alerting.html">Events and alerts</a>
+    
+    <strong>Simulator</strong>
+    <a href="snmp-simulator.html">Simulated devices</a>
+    
+    <strong>Network and reference</strong>
+    <a href="network-discovery.html">Discovery and maps</a>
+    <a href="settings-and-files.html">Settings, files and privacy</a>
+    <a href="troubleshooting.html">Troubleshooting</a>
+
+    <strong>Guides</strong>
+    <a href="mib-not-loading.html">Why a MIB will not load</a>
+  </nav>
+
+  <div class="doc-body">
+
+    <p class="eyebrow"><a href="documentation.html">Documentation</a> · Watching</p>
+    <h1 style="margin-bottom:0.35em">Dashboards and presets</h1>
+    <p class="lede">A dashboard drawn from a preset bound to a device, and how to write a preset of your own.</p>
+
+    <hr />
+
+    <section id="dashboards">
+      <h2>Dashboards and presets</h2>
+      <p>
+        A <strong>preset</strong> is a small JSON file describing what to poll on one kind of
+        equipment and how to show it: a list of numeric OIDs, a cadence, and a handful of
+        widgets. Add one to your library, bind it to a target when you add that target, and
+        the dashboard draws itself.
+      </p>
+      <p>
+        Presets are meant to be shared. Nothing in one can execute, reach a field the format
+        does not define, or name anything but a numeric OID — a preset chooses a widget from a
+        fixed vocabulary rather than describing one, which is what makes a file from a
+        stranger safe to open.
+      </p>
+
+      <h3>The library</h3>
+      <p>
+        Presets are kept in <em>Settings &gt; Presets</em>. Add one by choosing a file or by
+        dropping it on the window; open one to read what it polls, what it draws and what it
+        will cost. Six examples are written out on first run — interfaces (IF-MIB), switch
+        ports, Cisco equipment, a server (HOST-RESOURCES-MIB), a UPS (RFC 1628), and a 24-port
+        switch drawn as its front panel. Delete one and it stays deleted.
+      </p>
+
+      <h3>Binding one to an equipment</h3>
+      <p>
+        A preset is bound in the target manager: choose it when you add an equipment, or use
+        <strong>Bind</strong> on one that is already there. <strong>Detect</strong> asks the
+        equipment what it is — its <code>sysObjectID</code> — and puts the presets written for
+        it first. That is advice, not a filter: every preset stays in the list.
+      </p>
+      <p>
+        Binding creates one monitoring session for that one equipment and starts it at once,
+        with the credentials that equipment uses — its own overrides where it has them.
+      </p>
+
+      <h3>What it costs, before it runs</h3>
+      <p>
+        Binding a preset makes SnmpLens send SNMP traffic to your equipment, so the library
+        states the cost first: how many OIDs, at what cadence, and how many requests and
+        values a day that comes to. Those are counts and not a duration — how long a round
+        takes depends on the device and the link, and that is measured rather than guessed.
+      </p>
+      <p>
+        It also says how many readings carry a threshold, and how many of those can raise an
+        incident — the one thing a preset can do that reaches beyond your equipment, since an
+        incident goes wherever your own rules send it.
+      </p>
+      <p>
+        A preset that discovers its instances cannot know how many the equipment has, so its
+        figures are stated as a ceiling — <em>at most</em> — until it is bound. And if a round
+        stops fitting inside the cadence the preset asked for, the poll clock
+        <a href="snmp-monitoring.html#overrun">widens the period and says so</a> rather than asking the device
+        without pause.
+      </p>
+
+      <h3>The widgets</h3>
+      <p>
+        Six kinds, and no seventh: the latest reading, a per-second rate, a chart over time, a
+        state tile, a grid of states — a switch's port panel, where forty-eight readings are
+        one thing to look at rather than forty-eight things — and a <strong>map</strong>.
+      </p>
+      <p>
+        A map is a drawing whose parts are readings: boxes, lines, labels and dots placed as
+        percentages of the widget, each one optionally bound to an OID and coloured by what
+        that reading is actually doing. Drop a photograph of your own rack into
+        <em>Settings &gt; Presets</em> and a preset can draw over it by name — the picture
+        stays on your machine, and the preset never carries one.
+      </p>
+      <p>
+        Deliberately <strong>not SVG</strong>. An <code>&lt;svg&gt;</code> is a document with
+        script in it, and a preset is a file somebody else wrote: there is no version of
+        "mostly safe SVG" worth rendering in an application that talks to your network. The
+        four shapes are a vocabulary SnmpLens owns, so a preset picks from it and cannot
+        describe anything of its own. A background is checked by <em>decoding</em> it rather
+        than by its name, and only PNG, JPEG and GIF get in.
+      </p>
+      <figure class="shot" style="margin-top:1.5rem">
+        <img class="shot-light" src="assets/img/dashboard-preset-light-1200.webp"
+             srcset="assets/img/dashboard-preset-light-1200.webp 1200w, assets/img/dashboard-preset-light-2000.webp 2000w"
+             sizes="(max-width: 900px) 100vw, 820px"
+             alt="A SnmpLens dashboard drawn from a community preset bound to one switch: uptime, uplink rate, a traffic chart, a grid of port states with one port down, and a map of the rack." width="1600" height="1200"
+             loading="lazy" decoding="async" />
+        <img class="shot-dark" src="assets/img/dashboard-preset-dark-1200.webp"
+             srcset="assets/img/dashboard-preset-dark-1200.webp 1200w, assets/img/dashboard-preset-dark-2000.webp 2000w"
+             sizes="(max-width: 900px) 100vw, 820px"
+             alt="A SnmpLens dashboard drawn from a community preset bound to one switch: uptime, uplink rate, a traffic chart, a grid of port states with one port down, and a map of the rack." width="1600" height="1200"
+             loading="lazy" decoding="async" />
+        <figcaption>A dashboard drawn from a preset bound to one switch — the port that is down, on the wall and on the map of the rack.</figcaption>
+      </figure>
+
+      <h3>Discovery</h3>
+      <p>
+        A preset written for a 24-port switch used to be a preset for exactly one shape of
+        switch. So a widget can say <em>where</em> its instances come from instead of listing
+        them: its OIDs carry <code>{#}</code> where the instance goes, and it names a column to
+        walk — usually <code>ifDescr</code>. The walk happens once, when the preset is bound;
+        what is stored afterwards is an ordinary list of OIDs, so polling stays plain GETs.
+      </p>
+      <p>
+        The walked column also names the instances, which is why a discovered port reads
+        <code>Gi0/1</code> rather than <code>8</code>. If the walk fails — the wrong community,
+        or an access list on that column — the bind is refused and the message names the
+        column, rather than producing a dashboard that polls nothing.
+      </p>
+
+      <h3>Layout</h3>
+      <p>
+        A preset can place each widget on a twelve-column grid — which divides into halves,
+        thirds and quarters — so the port wall goes across the top and the two uplink counters
+        side by side under it. Widgets it does not place find room on their own. Below 900
+        pixels the grid collapses to one column, in the order the author laid it out: top to
+        bottom, then left to right.
+      </p>
+
+      <h3>Thresholds</h3>
+      <p>
+        A widget can carry a band — a minimum, a maximum, and how long it must be left for —
+        and binding the preset fills it in on the monitoring session, exactly as if you had
+        typed it. From then on it is yours to edit. A preset for a UPS knows that running on
+        battery is worth hearing about; the person binding it should not have to work that out.
+      </p>
+
+      <h3>Several equipments on one dashboard</h3>
+      <p>
+        Bind the same preset to eight access switches and you get eight sessions — one per
+        equipment, because the cost is stated per equipment, the credentials are per
+        equipment, and one slow device must never slow the healthy ones down with it. The
+        dashboard can still draw them <em>together</em>: the equipment picker offers the whole
+        group, and every widget then speaks for all of them.
+      </p>
+      <p>
+        The two switches below were bound from one file and are not the same size — one has
+        eight ports and the other six, because each was <strong>discovered</strong> when it
+        was bound. The port wall keeps them apart; the chart names each series by its
+        equipment.
+      </p>
+      <figure class="shot" style="margin-top:1.5rem">
+        <img class="shot-light" src="assets/img/dashboard-group-light-1200.webp"
+             srcset="assets/img/dashboard-group-light-1200.webp 1200w, assets/img/dashboard-group-light-2000.webp 2000w"
+             sizes="(max-width: 900px) 100vw, 820px"
+             alt="One SnmpLens dashboard drawn across two switches bound from the same preset: uptime and uplink rate per equipment, both port walls, and the traffic of both on one chart." width="1600" height="1200"
+             loading="lazy" decoding="async" />
+        <img class="shot-dark" src="assets/img/dashboard-group-dark-1200.webp"
+             srcset="assets/img/dashboard-group-dark-1200.webp 1200w, assets/img/dashboard-group-dark-2000.webp 2000w"
+             sizes="(max-width: 900px) 100vw, 820px"
+             alt="One SnmpLens dashboard drawn across two switches bound from the same preset: uptime and uplink rate per equipment, both port walls, and the traffic of both on one chart." width="1600" height="1200"
+             loading="lazy" decoding="async" />
+        <figcaption>One preset, two switches of different sizes, one dashboard.</figcaption>
+      </figure>
+
+      <h3>A snapshot, not a link</h3>
+      <p>
+        What a bound dashboard draws is the preset <em>as it was when you bound it</em>.
+        Editing the file afterwards changes nothing already bound and deleting it stops
+        nothing; binding the equipment again is how a new version is adopted. The page says so
+        underneath itself, because the opposite is what most people would assume.
+      </p>
+      <p class="muted small">
+        Presets live beside your MIBs, in <code>%APPDATA%\SnmpLens\presets\</code> on Windows
+        and <code>~/.config/SnmpLens/presets/</code> elsewhere. A preset with problems is kept
+        and listed with them rather than refused — you cannot fix a file you were not allowed
+        to keep — but it cannot be bound until they are fixed.
+      </p>
+    </section>
+
+    <section id="preset-format">
+      <h2>Writing a preset</h2>
+      <p>
+        A preset is one JSON file. This one watches an access switch: two counters on the
+        left, a wall of its ports — discovered when it is bound — beside them, and the uplink
+        traffic across the bottom.
+      </p>
+      <pre><code>{
+  "formatVersion": 1,
+  "name": "Access switch",
+  "author": "you",
+  "description": "Port states and uplink traffic. The ports are discovered when you bind it.",
+  "match": { "vendor": "Cisco", "sysObjectIdPrefix": ["1.3.6.1.4.1.9"] },
+  "intervalSec": 60,
+  "widgets": [
+    { "kind": "value", "title": "Uptime", "oids": ["1.3.6.1.2.1.1.3.0"],
+      "layout": { "x": 0, "y": 0, "w": 3 } },
+    { "kind": "value", "title": "Interfaces", "oids": ["1.3.6.1.2.1.2.1.0"],
+      "layout": { "x": 0, "y": 1, "w": 3 } },
+    { "kind": "grid", "title": "Ports",
+      "oids": ["1.3.6.1.2.1.2.2.1.8.{#}"],
+      "discover": { "walk": "1.3.6.1.2.1.2.2.1.2" },
+      "labels": { "1": "up", "2": "down" },
+      "layout": { "x": 3, "y": 0, "w": 9, "h": 2 } },
+    { "kind": "chart", "title": "Uplink traffic", "unit": "bit/s",
+      "oids": ["1.3.6.1.2.1.2.2.1.10.1", "1.3.6.1.2.1.2.2.1.16.1"],
+      "layout": { "x": 0, "y": 2, "w": 12, "h": 2 } }
+  ]
+}</code></pre>
+      <div class="table-scroll">
+        <table>
+          <caption class="visually-hidden">The fields at the top of a preset file</caption>
+          <thead><tr><th scope="col">Field</th><th scope="col">Required</th><th scope="col">What it is</th></tr></thead>
+          <tbody>
+            <tr><td><code>formatVersion</code></td><td>yes</td><td>Always <code>1</code>. A file from a newer version is refused with a sentence rather than misread</td></tr>
+            <tr><td><code>name</code></td><td>yes</td><td>What the library shows, up to 120 characters</td></tr>
+            <tr><td><code>author</code>, <code>description</code></td><td>no</td><td>The description can run to 600 characters</td></tr>
+            <tr><td><code>match</code></td><td>no</td><td><code>vendor</code> and <code>sysObjectIdPrefix</code>: the equipment it is written for, which Detect uses to put it first</td></tr>
+            <tr><td><code>intervalSec</code></td><td>yes</td><td>How often to poll, from 5 to 86400 seconds</td></tr>
+            <tr><td><code>widgets</code></td><td>yes</td><td>From 1 to 40 of them</td></tr>
+          </tbody>
+        </table>
+      </div>
+
+      <h3>Widgets</h3>
+      <div class="table-scroll">
+        <table>
+          <caption class="visually-hidden">The fields of one widget</caption>
+          <thead><tr><th scope="col">Field</th><th scope="col">What it is</th></tr></thead>
+          <tbody>
+            <tr><td><code>kind</code></td><td>One of the six below</td></tr>
+            <tr><td><code>title</code>, <code>unit</code></td><td>What the widget is called, and what its readings are in — <code>bit/s</code>, <code>%</code></td></tr>
+            <tr><td><code>oids</code></td><td>Numeric OIDs, never names — at most 500 across the whole preset</td></tr>
+            <tr><td><code>labels</code></td><td>A state number to a word, for <code>status</code>, <code>grid</code> and <code>map</code>: <code>{"1": "up", "2": "down"}</code></td></tr>
+            <tr><td><code>discover</code></td><td><code>walk</code>, the column to walk, and optionally <code>max</code>; the OIDs then carry <code>{#}</code></td></tr>
+            <tr><td><code>layout</code></td><td><code>x</code> 0–11, <code>y</code> 0–64, <code>w</code> 1–12 and <code>h</code> 1–12, in grid cells; <code>h</code> defaults to 1</td></tr>
+            <tr><td><code>threshold</code></td><td><code>min</code>, <code>max</code>, <code>forSeconds</code> and <code>alertEnabled</code> — see below</td></tr>
+            <tr><td><code>map</code></td><td>The drawing, for a <code>map</code> widget only — see below</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <div class="table-scroll">
+        <table>
+          <caption class="visually-hidden">The six widget kinds and how many readings each can show</caption>
+          <thead><tr><th scope="col">Kind</th><th scope="col">Draws</th><th scope="col">Readings</th></tr></thead>
+          <tbody>
+            <tr><td><code>value</code></td><td>The latest reading</td><td>1</td></tr>
+            <tr><td><code>rate</code></td><td>A counter's per-second rate, corrected for wraps</td><td>1</td></tr>
+            <tr><td><code>chart</code></td><td>Readings over time</td><td>8</td></tr>
+            <tr><td><code>status</code></td><td>One reading as a state, named by the labels</td><td>1</td></tr>
+            <tr><td><code>grid</code></td><td>One cell per reading — a switch's port panel</td><td>96</td></tr>
+            <tr><td><code>map</code></td><td>A drawing whose shapes are readings</td><td>96</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p>
+        A discovering widget takes at most 128 instances, or as many as its kind can draw,
+        whichever is smaller — so a chart discovering an in and an out counter shows four ports,
+        not forty-eight.
+      </p>
+      <p>
+        A layout that runs past the twelfth column, or two widgets placed on the same cells, is
+        refused: the browser would quietly grow a thirteenth column in the first case and hide
+        one widget under the other in the second.
+      </p>
+
+      <h3>Thresholds</h3>
+      <pre><code>{ "kind": "status", "title": "Battery",
+  "oids": ["1.3.6.1.2.1.33.1.2.1.0"],
+  "labels": { "1": "unknown", "2": "normal", "3": "low", "4": "depleted" },
+  "threshold": { "max": 2 } }</code></pre>
+      <pre><code>{ "kind": "value", "title": "Charge", "unit": "%",
+  "oids": ["1.3.6.1.2.1.33.1.2.4.0"],
+  "threshold": { "min": 30, "forSeconds": 300 } }</code></pre>
+      <p>
+        The first is true on the first sample; the second has to hold for five minutes, so a
+        UPS self-test does not raise anything. A band with <code>alertEnabled</code> left out is
+        evaluated; set to <code>false</code>, it is only drawn on the chart as a reference line.
+        A band cannot go on a <code>rate</code> widget — it is compared against the raw reading,
+        and a counter only goes up — and a reading can carry only one band.
+      </p>
+
+      <h3>Maps</h3>
+      <pre><code>{ "kind": "map", "title": "Front panel",
+  "oids": ["1.3.6.1.2.1.2.2.1.8.1", "1.3.6.1.2.1.2.2.1.8.2"],
+  "labels": { "1": "up", "2": "down" },
+  "map": {
+    "background": "rack-a.png",
+    "aspect": 6,
+    "shapes": [
+      { "type": "rect", "x": 5, "y": 30, "w": 10, "h": 40,
+        "oid": "1.3.6.1.2.1.2.2.1.8.1", "text": "1" },
+      { "type": "rect", "x": 17, "y": 30, "w": 10, "h": 40,
+        "oid": "1.3.6.1.2.1.2.2.1.8.2", "text": "2" },
+      { "type": "line", "x": 27, "y": 50, "x2": 60, "y2": 50 },
+      { "type": "label", "x": 70, "y": 50, "text": "Core" }
+    ]
+  } }</code></pre>
+      <div class="table-scroll">
+        <table>
+          <caption class="visually-hidden">The four map shapes and the fields each uses</caption>
+          <thead><tr><th scope="col">Shape</th><th scope="col">Fields</th></tr></thead>
+          <tbody>
+            <tr><td><code>rect</code></td><td><code>x</code>, <code>y</code> for its top left, <code>w</code> and <code>h</code> for its size</td></tr>
+            <tr><td><code>line</code></td><td>From <code>x</code>, <code>y</code> to <code>x2</code>, <code>y2</code></td></tr>
+            <tr><td><code>label</code></td><td><code>x</code>, <code>y</code> and the <code>text</code>, centred on the point</td></tr>
+            <tr><td><code>dot</code></td><td><code>x</code>, <code>y</code> — a marker for something too small to draw</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p>
+        Every coordinate is a percentage of the drawing, from its top left, between 0 and 100,
+        and nothing may run off its edge. Any shape can take an <code>oid</code> — one of the
+        widget's own — to be coloured by that reading, and <code>text</code> to be labelled. A
+        drawing holds up to 200 shapes. <code>aspect</code> is its width over its height, from
+        0.2 to 12, sixteen by nine when left out: a rack front panel wants about eight to one.
+      </p>
+      <p>
+        <code>background</code> is a file name, never a path. The file itself is added in
+        <em>Settings &gt; Presets</em> — PNG, JPEG or GIF, up to 4&nbsp;MiB — and a map whose
+        background is missing still draws its shapes.
+      </p>
+      <p class="muted small">
+        A preset file is at most 1&nbsp;MiB. Its problems are listed in the library with the
+        path to each field — <code>widgets[2].layout</code> — so they can be found.
+      </p>
+    </section>
+
+    <hr />
+
+    <nav class="doc-pager" aria-label="Documentation pages">
+      <a class="prev" href="snmp-monitoring.html"><span>Previous</span>Monitoring</a>
+      <a class="next" href="snmp-alerting.html"><span>Next</span>Events and alerts</a>
+    </nav>
+
+    <hr />
+
+    <p class="muted">
+      Something missing or wrong here?
+      <a href="https://github.com/SnmpLens/SnmpLens/issues/new">Open an issue</a> — the
+      documentation is part of the repository and takes patches like anything else.
+    </p>
+
+  </div>
+</main>
+
+<footer class="site-footer">
+  <div class="wrap">
+    <div class="footer-grid">
+      <div>
+        <a class="brand" href="./" style="margin-bottom:0.6rem"><img src="assets/img/favicon-48.png" alt="" width="26" height="26" />SnmpLens</a>
+        <p class="muted small" style="max-width:34ch">A desktop SNMP MIB browser, editor and alert router. MIT licensed, built in the open.</p>
+      </div>
+      <div>
+        <h2>Project</h2>
+        <ul>
+          <li><a href="documentation.html">Documentation</a></li>
+          <li><a href="download.html">Download</a></li>
+          <li><a href="changelog.html">Changelog</a></li>
+        </ul>
+      </div>
+      <div>
+        <h2>Contribute</h2>
+        <ul>
+          <li><a href="contributing.html">Contributing guide</a></li>
+          <li><a href="security.html">Security policy</a></li>
+          <li><a href="https://github.com/SnmpLens/SnmpLens/issues">Issue tracker</a></li>
+        </ul>
+      </div>
+      <div>
+        <h2>Source</h2>
+        <ul>
+          <li><a href="https://github.com/SnmpLens/SnmpLens">Repository</a></li>
+          <li><a href="https://github.com/SnmpLens/SnmpLens/releases">Releases</a></li>
+          <li><a href="https://github.com/SnmpLens/SnmpLens/blob/main/LICENSE">MIT licence</a></li>
+        </ul>
+      </div>
+    </div>
+    <div class="colophon">
+      <p>© 2026 Geoffrey Lecoq · Released under the MIT licence.</p>
+      <p>Built with <a href="https://wails.io/">Wails</a>, <a href="https://go.dev/">Go</a> and <a href="https://svelte.dev/">Svelte</a>.</p>
+    </div>
+  </div>
+</footer>
+
+<script>
+// Highlight the section currently on screen in the table of contents.
+// Progressive: without it every link still works, it just does not follow you.
+// Only the current page's sections take part: the other links are pages, and the
+// link to this one keeps its aria-current="page".
+(function () {
+  var links = Array.prototype.slice.call(document.querySelectorAll('.toc a.sub'));
+  var map = {};
+  links.forEach(function (a) {
+    var el = document.getElementById(a.hash.slice(1));
+    if (el) map[a.hash.slice(1)] = a;
+  });
+  if (!('IntersectionObserver' in window)) return;
+
+  var seen = {};
+  var io = new IntersectionObserver(function (entries) {
+    entries.forEach(function (e) { seen[e.target.id] = e.isIntersecting; });
+    var current = null;
+    Object.keys(map).forEach(function (id) { if (seen[id] && !current) current = id; });
+    links.forEach(function (a) { a.classList.remove('current'); a.removeAttribute('aria-current'); });
+    if (current && map[current]) {
+      map[current].classList.add('current');
+      map[current].setAttribute('aria-current', 'true');
+    }
+  }, { rootMargin: '-80px 0px -70% 0px' });
+
+  Object.keys(map).forEach(function (id) { io.observe(document.getElementById(id)); });
+})();
+</script>
+<script src="assets/site.js" defer></script>
+</body>
+</html>

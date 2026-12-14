@@ -1,0 +1,446 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)" />
+<meta name="theme-color" content="#1e1e1e" media="(prefers-color-scheme: dark)" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Managing MIBs in SnmpLens — the MIB Library and missing MIBs</title>
+<meta name="description" content="Import, switch on and organise MIB modules, search them by name or OID in the MIB Library, and fetch the vendor MIBs you do not have from public collections." />
+<meta name="robots" content="max-image-preview:large" />
+<link rel="canonical" href="https://snmplens.com/mib-library.html" />
+<link rel="icon" type="image/png" sizes="48x48" href="assets/img/favicon-48.png" />
+<link rel="icon" type="image/png" sizes="192x192" href="assets/img/favicon-192.png" />
+<link rel="apple-touch-icon" sizes="180x180" href="assets/img/apple-touch-icon.png" />
+
+<meta property="og:type" content="article" />
+<meta property="og:site_name" content="SnmpLens" />
+<meta property="og:locale" content="en_GB" />
+<meta property="og:title" content="Managing MIBs in SnmpLens — the MIB Library and missing MIBs" />
+<meta property="og:description" content="Import, switch on and organise MIB modules, search them by name or OID in the MIB Library, and fetch the vendor MIBs you do not have from public collections." />
+<meta property="og:url" content="https://snmplens.com/mib-library.html" />
+<meta property="og:image" content="https://snmplens.com/assets/img/og-card-docs.png" />
+<meta property="og:image:width" content="1200" />
+<meta property="og:image:height" content="630" />
+<meta property="og:image:alt" content="The SnmpLens MIB editor with a vendor MIB open, syntax highlighted and its diagnostics listed." />
+<meta name="twitter:card" content="summary_large_image" />
+<meta name="twitter:title" content="Managing MIBs in SnmpLens — the MIB Library and missing MIBs" />
+<meta name="twitter:description" content="Import, switch on and organise MIB modules, search them by name or OID in the MIB Library, and fetch the vendor MIBs you do not have from public collections." />
+<meta name="twitter:image" content="https://snmplens.com/assets/img/og-card-docs.png" />
+<meta name="twitter:image:alt" content="The SnmpLens MIB editor with a vendor MIB open, syntax highlighted and its diagnostics listed." />
+<link rel="sitemap" type="application/xml" href="https://snmplens.com/sitemap.xml" />
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=Nunito:wght@600;700;800&display=swap" rel="stylesheet" />
+<script>
+/* Stamp the chosen theme on <html> BEFORE the stylesheet is parsed.
+   Synchronous and inline on purpose: anything deferred paints one theme and
+   then corrects it, which is the flash this exists to prevent. Absent or
+   unreadable storage means "follow the system", which is the default the
+   stylesheet already implements — so this does nothing at all for most
+   readers, and that is the correct amount. */
+try {
+  var t = localStorage.getItem('snmplens-theme');
+  if (t === 'light' || t === 'dark') document.documentElement.setAttribute('data-theme', t);
+} catch (e) {}
+</script>
+<link rel="stylesheet" href="assets/site.css" />
+
+<script type="application/ld+json">
+{
+ "@context": "https://schema.org",
+ "@graph": [
+  {
+   "@type": "TechArticle",
+   "@id": "https://snmplens.com/mib-library.html#article",
+   "headline": "Managing MIBs",
+   "description": "Import, switch on and organise MIB modules, search them by name or OID in the MIB Library, and fetch the vendor MIBs you do not have from public collections.",
+   "url": "https://snmplens.com/mib-library.html",
+   "inLanguage": "en",
+   "isPartOf": {
+    "@id": "https://snmplens.com/documentation.html#docs"
+   },
+   "author": {
+    "@type": "Person",
+    "name": "Geoffrey Lecoq"
+   },
+   "about": {
+    "@id": "https://snmplens.com/#app"
+   },
+   "image": "https://snmplens.com/assets/img/og-card-docs.png"
+  },
+  {
+   "@type": "BreadcrumbList",
+   "itemListElement": [
+    {
+     "@type": "ListItem",
+     "position": 1,
+     "name": "SnmpLens",
+     "item": "https://snmplens.com/"
+    },
+    {
+     "@type": "ListItem",
+     "position": 2,
+     "name": "Documentation",
+     "item": "https://snmplens.com/documentation.html"
+    },
+    {
+     "@type": "ListItem",
+     "position": 3,
+     "name": "Managing MIBs",
+     "item": "https://snmplens.com/mib-library.html"
+    }
+   ]
+  }
+ ]
+}
+</script>
+
+</head>
+<body>
+
+<a class="skip-link" href="#main">Skip to content</a>
+
+<header class="site-header">
+  <div class="wrap">
+    <a class="brand" href="./"><img src="assets/img/favicon-48.png" alt="" width="26" height="26" />SnmpLens</a>
+    <nav class="nav" aria-label="Main">
+      <a href="documentation.html" aria-current="page">Documentation</a>
+      <a href="download.html">Download</a>
+      <a href="demo.html">Demo</a>
+      <a href="comparison.html" class="hide-sm">Comparison</a>
+      <a href="changelog.html" class="hide-sm">Changelog</a>
+      <a href="contributing.html" class="hide-sm">Contributing</a>
+      <a class="gh" href="https://github.com/SnmpLens/SnmpLens">
+        <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27s1.36.09 2 .27c1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8Z"/></svg>
+        GitHub
+      </a>
+      <div data-theme-toggle hidden></div>
+    </nav>
+  </div>
+</header>
+
+<main id="main" class="wrap docs">
+
+  <nav class="toc" aria-label="Documentation">
+    <strong>Start</strong>
+    <a href="getting-started.html">Getting started</a>
+    
+    <strong>Reading devices</strong>
+    <a href="snmp-operations.html">Operations and versions</a>
+    <a href="targets-and-credentials.html">Targets and credentials</a>
+    <a href="snmp-tables.html">SNMP tables</a>
+    
+    <strong>MIBs</strong>
+    <a href="mib-library.html" aria-current="page">Managing MIBs</a>
+    <a class="sub" href="#mibs">Managing MIBs</a>
+    <a class="sub" href="#mib-library">The MIB Library</a>
+    <a class="sub" href="#mib-sources">The MIBs you do not have</a>
+    <a href="mib-editor.html">Diagnostics and editor</a>
+    
+    <strong>Watching</strong>
+    <a href="snmp-trap-receiver.html">Traps and informs</a>
+    <a href="snmp-monitoring.html">Monitoring</a>
+    <a href="snmp-dashboards.html">Dashboards and presets</a>
+    
+    <strong>Alerting</strong>
+    <a href="snmp-alerting.html">Events and alerts</a>
+    
+    <strong>Simulator</strong>
+    <a href="snmp-simulator.html">Simulated devices</a>
+    
+    <strong>Network and reference</strong>
+    <a href="network-discovery.html">Discovery and maps</a>
+    <a href="settings-and-files.html">Settings, files and privacy</a>
+    <a href="troubleshooting.html">Troubleshooting</a>
+
+    <strong>Guides</strong>
+    <a href="mib-not-loading.html">Why a MIB will not load</a>
+  </nav>
+
+  <div class="doc-body">
+
+    <p class="eyebrow"><a href="documentation.html">Documentation</a> · MIBs</p>
+    <h1 style="margin-bottom:0.35em">Managing MIBs</h1>
+    <p class="lede">Import and switch on MIB modules, find them by name or OID in the MIB Library, and fetch the vendor MIBs you do not have.</p>
+
+    <hr />
+
+    <section id="mibs">
+      <h2>Managing MIBs</h2>
+      <p>
+        The standard SNMPv2 MIBs are compiled into the binary and extracted on first run
+        into your configuration directory. That directory is the single source of truth
+        afterwards: MIBs you add live beside them and are loaded the same way.
+      </p>
+      <p>
+        Add your own by dropping files — or whole folders — anywhere on the window. Folders
+        are scanned recursively, and a file is stored under the module it declares, whatever
+        it is called. An archive often holds one folder per release with the same file names
+        in each: the import keeps one file per module, one that reads and carries the newest
+        date, says which it kept and why, and lets you import another version instead. The
+        report is one row per module, and opens only when there is something to read.
+      </p>
+      <p>
+        A folder that already holds MIBs — net-snmp's, a vendor's collection — can be added
+        in <em>Settings &gt; MIBs</em> instead, and loads from where it is. A module two
+        folders declare is taken from the first, the MIB directory before any other.
+      </p>
+      <div class="note">
+        <p style="margin:0">
+          MIBs can be switched off individually, in the <a href="#mib-library">Library</a>. An
+          empty selection means <em>none</em>, not <em>all</em> — turning everything off loads
+          nothing, rather than quietly loading the whole directory.
+        </p>
+      </div>
+      <p><kbd>F5</kbd> reloads every MIB from disk without restarting.</p>
+    </section>
+
+    <section id="mib-library">
+      <h2>The MIB Library</h2>
+      <p>
+        <kbd>Ctrl 7</kbd> opens the MIB tab, which has two views: the Library, which lists
+        modules, and the <a href="mib-editor.html#mib-editor">Editor</a>, which shows one file. The tab opens
+        on the view you left it on.
+      </p>
+      <p>
+        The Library lists every module of your library — the MIB directory and the folders you
+        added — each in one state: <em>loaded</em>, <em>loaded with errors</em>, <em>does not
+        load</em>, <em>switched off</em>, <em>built in</em>, or <em>missing</em> when a file
+        imports a module no file declares. Search by name, or type an OID to list the modules on
+        its path; filter by vendor and by state, with a count beside each state. The state is
+        the one the load gave, so the Library and every other screen listing files agree.
+      </p>
+      <p>
+        From three letters on, the search also finds a module by what it defines:
+        <code>cpmCPUTotal5minRev</code> finds <code>CISCO-PROCESS-MIB</code>, and
+        <code>temperature</code> every module with an object of that name in it. The row says
+        which definition it was found by, with its OID and how many others match: the name
+        whole first, then a name that starts with the word, then one that holds it. The modules
+        whose own name matches come before.
+      </p>
+      <p>
+        A module's detail says what its file is and the verdict on it; what a loaded module says
+        of itself — organisation, contact, last update, description, revisions, how many objects,
+        tables and notifications it defines; for a missing module, which files want it and for
+        which symbols; and the sources that hold a copy. From a row, a selection or the detail:
+        switch on or off, open in the editor, show in the MIB tree, diagnose, or export the
+        module with everything it imports.
+      </p>
+
+      <h3>What imports what</h3>
+      <p>
+        A module's dependencies are drawn as a diagram: the modules importing it above, what it
+        imports below, layer by layer, so every arrow points down. Nearly every vendor module
+        imports <code>SNMPv2-SMI</code>, <code>SNMPv2-TC</code> and <code>SNMPv2-CONF</code>
+        directly, and drawn, those arrows cross the whole picture — so an import another path
+        already brings is drawn only while you point at one of its ends, or always with
+        <em>Every import</em>. A missing module is marked, a cycle's closing arrow goes back up
+        beside the boxes, and a click on a module shows it. <em>Enlarge</em> draws more of the
+        importers when a module has many.
+      </p>
+      <figure class="shot" style="margin-top:1.5rem">
+        <img class="shot-light" src="assets/img/mib-library-light-1200.webp"
+             srcset="assets/img/mib-library-light-1200.webp 1200w, assets/img/mib-library-light-2000.webp 2000w"
+             sizes="(max-width: 1180px) 100vw, 1140px"
+             alt="The SnmpLens MIB Library: a list of seventeen modules, each with its state, and CISCO-PROCESS-MIB described, with its file, its vendor, its organisation and its dependencies drawn as a diagram." width="1600" height="1000"
+             loading="lazy" decoding="async" />
+        <img class="shot-dark" src="assets/img/mib-library-dark-1200.webp"
+             srcset="assets/img/mib-library-dark-1200.webp 1200w, assets/img/mib-library-dark-2000.webp 2000w"
+             sizes="(max-width: 1180px) 100vw, 1140px"
+             alt="The SnmpLens MIB Library: a list of seventeen modules, each with its state, and CISCO-PROCESS-MIB described, with its file, its vendor, its organisation and its dependencies drawn as a diagram." width="1600" height="1000"
+             loading="lazy" decoding="async" />
+        <figcaption>Seventeen modules in six states, and one of them described: what it says of
+          itself, and what it imports, layer by layer.</figcaption>
+      </figure>
+    </section>
+
+    <section id="mib-sources">
+      <h2>The MIBs you do not have</h2>
+      <p>
+        An OID no loaded MIB describes comes back as a number. SnmpLens carries an index of four
+        public collections of MIBs — Cisco's own repository, netdisco-mibs, the MIBs LibreNMS
+        ships and pysnmp's corpus, 23 210 modules in the index of 2026-12-09 — with, for each
+        module, its file, its checksum, what it imports and the OIDs it defines. Not the files:
+        none of those collections licenses them for redistribution, so SnmpLens ships none of
+        them and fetches one when you ask.
+      </p>
+      <p>
+        Searching is local. The index is part of the application, and no OID you look up leaves
+        the computer.
+      </p>
+
+      <h3>Finding the MIB of an OID</h3>
+      <p>
+        A walk's row or a GET's result whose OID your MIBs do not name down to an object offers
+        <em>Find its MIB</em>, and the MIB panel finds the MIB of any OID. The answer is the
+        modules that start on the OID's path below the node your MIBs name it after, deepest
+        first — the module that defines the object, then those it hangs from — each with its
+        source and the copy that would be fetched. A module a file of your library already
+        declares, switched off, is offered to switch on instead. <em>Open in the Library</em>
+        takes the question there.
+      </p>
+
+      <h3>In the Library</h3>
+      <p>
+        <em>With the sources</em>, beside the Library's search, puts the modules the sources hold
+        in the same list, in the state <em>in a source</em>, searched by name, OID and vendor like
+        the others; one source can be kept alone. Fetch from a row, from a selection of several,
+        or from a module's detail — its preferred copy, or any other copy it lists.
+      </p>
+      <figure class="shot" style="margin-top:1.5rem">
+        <img class="shot-light" src="assets/img/mib-library-sources-light-1200.webp"
+             srcset="assets/img/mib-library-sources-light-1200.webp 1200w, assets/img/mib-library-sources-light-2000.webp 2000w"
+             sizes="(max-width: 1180px) 100vw, 1140px"
+             alt="The SnmpLens MIB Library searching the sources: seven CISCO-ENTITY modules that only Cisco's repository and LibreNMS hold, two of them selected to be fetched, and CISCO-ENTITY-SENSOR-MIB described with a button to fetch it from Cisco." width="1600" height="1000"
+             loading="lazy" decoding="async" />
+        <img class="shot-dark" src="assets/img/mib-library-sources-dark-1200.webp"
+             srcset="assets/img/mib-library-sources-dark-1200.webp 1200w, assets/img/mib-library-sources-dark-2000.webp 2000w"
+             sizes="(max-width: 1180px) 100vw, 1140px"
+             alt="The SnmpLens MIB Library searching the sources: seven CISCO-ENTITY modules that only Cisco's repository and LibreNMS hold, two of them selected to be fetched, and CISCO-ENTITY-SENSOR-MIB described with a button to fetch it from Cisco." width="1600" height="1000"
+             loading="lazy" decoding="async" />
+        <figcaption>Modules no file of yours declares, found in the sources: one described with
+          what it imports, two picked to be fetched together.</figcaption>
+      </figure>
+
+      <h3>Finding a module by what it defines</h3>
+      <p>
+        The index knows the modules of the sources by their names and their OIDs. To find one by
+        an object it defines, SnmpLens needs the names of those objects too: from 1 to 8 MB per
+        source, 19 MB for the four, so rather than make every copy of the application that much
+        heavier, each source's are downloaded when you ask — in <em>Settings &gt; MIBs</em>, beside the source, or from the Library when a
+        search finds nothing and a source asked has not been downloaded. A file of names is
+        published with the index it belongs to, signed with the same key, checked when it
+        arrives and every time it is read, and kept beside the index; a newer index brings
+        newer names, and the settings say so.
+      </p>
+      <p>
+        Once downloaded, searching is as local as before: the names are read on this computer
+        the first time a search needs them — a few seconds for all four sources — and nothing
+        you type is sent anywhere. <em>With the sources</em> on, a word finds the modules the
+        sources hold beside your own.
+      </p>
+      <figure class="shot" style="margin-top:1.5rem">
+        <img class="shot-light" src="assets/img/mib-library-symbols-light-1200.webp"
+             srcset="assets/img/mib-library-symbols-light-1200.webp 1200w, assets/img/mib-library-symbols-light-2000.webp 2000w"
+             sizes="(max-width: 1180px) 100vw, 1140px"
+             alt="The SnmpLens MIB Library searching for temperature with the sources: three modules named after the word, then modules found by an object they define, each row naming the object and its OID, and AIRESPACE-WIRELESS-MIB described with its imports and the four sources that hold it." width="1600" height="1000"
+             loading="lazy" decoding="async" />
+        <img class="shot-dark" src="assets/img/mib-library-symbols-dark-1200.webp"
+             srcset="assets/img/mib-library-symbols-dark-1200.webp 1200w, assets/img/mib-library-symbols-dark-2000.webp 2000w"
+             sizes="(max-width: 1180px) 100vw, 1140px"
+             alt="The SnmpLens MIB Library searching for temperature with the sources: three modules named after the word, then modules found by an object they define, each row naming the object and its OID, and AIRESPACE-WIRELESS-MIB described with its imports and the four sources that hold it." width="1600" height="1000"
+             loading="lazy" decoding="async" />
+        <figcaption>A word, and the modules that define something by that name: the object each
+          was found by, its OID, and how many more it holds.</figcaption>
+      </figure>
+
+      <h3>Fetching</h3>
+      <ul>
+        <li>A module comes with every import your library lacks — each taken from the importer's
+          own source first, then from a copy that reads without errors.</li>
+        <li>Each file is downloaded from <code>raw.githubusercontent.com</code> at the commit the
+          index names, with no redirect followed, and must have the size and the SHA-256 the
+          index gives. One file that does not is reason enough to import nothing: a module
+          without its root is not worth having.</li>
+        <li>What passes is imported exactly as a dropped file is, through the same checks, and
+          the MIBs are loaded again: the rows move to their new state, and an OID that was asked
+          about is asked again.</li>
+      </ul>
+      <p>
+        <em>Settings &gt; MIBs</em> says which sources are asked and in what order — a source
+        switched off is never asked — and checks for a newer index. A downloaded index is signed,
+        checked against the key SnmpLens carries every time it is read, and set aside, with the
+        reason, when it fails.
+      </p>
+    </section>
+
+    <hr />
+
+    <nav class="doc-pager" aria-label="Documentation pages">
+      <a class="prev" href="snmp-tables.html"><span>Previous</span>SNMP tables</a>
+      <a class="next" href="mib-editor.html"><span>Next</span>Diagnostics and editor</a>
+    </nav>
+
+    <hr />
+
+    <p class="muted">
+      Something missing or wrong here?
+      <a href="https://github.com/SnmpLens/SnmpLens/issues/new">Open an issue</a> — the
+      documentation is part of the repository and takes patches like anything else.
+    </p>
+
+  </div>
+</main>
+
+<footer class="site-footer">
+  <div class="wrap">
+    <div class="footer-grid">
+      <div>
+        <a class="brand" href="./" style="margin-bottom:0.6rem"><img src="assets/img/favicon-48.png" alt="" width="26" height="26" />SnmpLens</a>
+        <p class="muted small" style="max-width:34ch">A desktop SNMP MIB browser, editor and alert router. MIT licensed, built in the open.</p>
+      </div>
+      <div>
+        <h2>Project</h2>
+        <ul>
+          <li><a href="documentation.html">Documentation</a></li>
+          <li><a href="download.html">Download</a></li>
+          <li><a href="changelog.html">Changelog</a></li>
+        </ul>
+      </div>
+      <div>
+        <h2>Contribute</h2>
+        <ul>
+          <li><a href="contributing.html">Contributing guide</a></li>
+          <li><a href="security.html">Security policy</a></li>
+          <li><a href="https://github.com/SnmpLens/SnmpLens/issues">Issue tracker</a></li>
+        </ul>
+      </div>
+      <div>
+        <h2>Source</h2>
+        <ul>
+          <li><a href="https://github.com/SnmpLens/SnmpLens">Repository</a></li>
+          <li><a href="https://github.com/SnmpLens/SnmpLens/releases">Releases</a></li>
+          <li><a href="https://github.com/SnmpLens/SnmpLens/blob/main/LICENSE">MIT licence</a></li>
+        </ul>
+      </div>
+    </div>
+    <div class="colophon">
+      <p>© 2026 Geoffrey Lecoq · Released under the MIT licence.</p>
+      <p>Built with <a href="https://wails.io/">Wails</a>, <a href="https://go.dev/">Go</a> and <a href="https://svelte.dev/">Svelte</a>.</p>
+    </div>
+  </div>
+</footer>
+
+<script>
+// Highlight the section currently on screen in the table of contents.
+// Progressive: without it every link still works, it just does not follow you.
+// Only the current page's sections take part: the other links are pages, and the
+// link to this one keeps its aria-current="page".
+(function () {
+  var links = Array.prototype.slice.call(document.querySelectorAll('.toc a.sub'));
+  var map = {};
+  links.forEach(function (a) {
+    var el = document.getElementById(a.hash.slice(1));
+    if (el) map[a.hash.slice(1)] = a;
+  });
+  if (!('IntersectionObserver' in window)) return;
+
+  var seen = {};
+  var io = new IntersectionObserver(function (entries) {
+    entries.forEach(function (e) { seen[e.target.id] = e.isIntersecting; });
+    var current = null;
+    Object.keys(map).forEach(function (id) { if (seen[id] && !current) current = id; });
+    links.forEach(function (a) { a.classList.remove('current'); a.removeAttribute('aria-current'); });
+    if (current && map[current]) {
+      map[current].classList.add('current');
+      map[current].setAttribute('aria-current', 'true');
+    }
+  }, { rootMargin: '-80px 0px -70% 0px' });
+
+  Object.keys(map).forEach(function (id) { io.observe(document.getElementById(id)); });
+})();
+</script>
+<script src="assets/site.js" defer></script>
+</body>
+</html>

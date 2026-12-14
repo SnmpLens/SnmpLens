@@ -1,0 +1,454 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)" />
+<meta name="theme-color" content="#1e1e1e" media="(prefers-color-scheme: dark)" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>SNMP alerting — route traps and thresholds to syslog, webhook or email</title>
+<meta name="description" content="Every trap and threshold becomes an event; rules route them to syslog over UDP, TCP or TLS, a webhook or email, with message templates and retried delivery." />
+<meta name="robots" content="max-image-preview:large" />
+<link rel="canonical" href="https://snmplens.com/snmp-alerting.html" />
+<link rel="icon" type="image/png" sizes="48x48" href="assets/img/favicon-48.png" />
+<link rel="icon" type="image/png" sizes="192x192" href="assets/img/favicon-192.png" />
+<link rel="apple-touch-icon" sizes="180x180" href="assets/img/apple-touch-icon.png" />
+
+<meta property="og:type" content="article" />
+<meta property="og:site_name" content="SnmpLens" />
+<meta property="og:locale" content="en_GB" />
+<meta property="og:title" content="SNMP alerting — route traps and thresholds to syslog, webhook or email" />
+<meta property="og:description" content="Every trap and threshold becomes an event; rules route them to syslog over UDP, TCP or TLS, a webhook or email, with message templates and retried delivery." />
+<meta property="og:url" content="https://snmplens.com/snmp-alerting.html" />
+<meta property="og:image" content="https://snmplens.com/assets/img/og-card-docs.png" />
+<meta property="og:image:width" content="1200" />
+<meta property="og:image:height" content="630" />
+<meta property="og:image:alt" content="The SnmpLens MIB editor with a vendor MIB open, syntax highlighted and its diagnostics listed." />
+<meta name="twitter:card" content="summary_large_image" />
+<meta name="twitter:title" content="SNMP alerting — route traps and thresholds to syslog, webhook or email" />
+<meta name="twitter:description" content="Every trap and threshold becomes an event; rules route them to syslog over UDP, TCP or TLS, a webhook or email, with message templates and retried delivery." />
+<meta name="twitter:image" content="https://snmplens.com/assets/img/og-card-docs.png" />
+<meta name="twitter:image:alt" content="The SnmpLens MIB editor with a vendor MIB open, syntax highlighted and its diagnostics listed." />
+<link rel="sitemap" type="application/xml" href="https://snmplens.com/sitemap.xml" />
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=Nunito:wght@600;700;800&display=swap" rel="stylesheet" />
+<script>
+/* Stamp the chosen theme on <html> BEFORE the stylesheet is parsed.
+   Synchronous and inline on purpose: anything deferred paints one theme and
+   then corrects it, which is the flash this exists to prevent. Absent or
+   unreadable storage means "follow the system", which is the default the
+   stylesheet already implements — so this does nothing at all for most
+   readers, and that is the correct amount. */
+try {
+  var t = localStorage.getItem('snmplens-theme');
+  if (t === 'light' || t === 'dark') document.documentElement.setAttribute('data-theme', t);
+} catch (e) {}
+</script>
+<link rel="stylesheet" href="assets/site.css" />
+
+<script type="application/ld+json">
+{
+ "@context": "https://schema.org",
+ "@graph": [
+  {
+   "@type": "TechArticle",
+   "@id": "https://snmplens.com/snmp-alerting.html#article",
+   "headline": "Alerting",
+   "description": "Every trap and threshold becomes an event; rules route them to syslog over UDP, TCP or TLS, a webhook or email, with message templates and retried delivery.",
+   "url": "https://snmplens.com/snmp-alerting.html",
+   "inLanguage": "en",
+   "isPartOf": {
+    "@id": "https://snmplens.com/documentation.html#docs"
+   },
+   "author": {
+    "@type": "Person",
+    "name": "Geoffrey Lecoq"
+   },
+   "about": {
+    "@id": "https://snmplens.com/#app"
+   },
+   "image": "https://snmplens.com/assets/img/og-card-docs.png"
+  },
+  {
+   "@type": "BreadcrumbList",
+   "itemListElement": [
+    {
+     "@type": "ListItem",
+     "position": 1,
+     "name": "SnmpLens",
+     "item": "https://snmplens.com/"
+    },
+    {
+     "@type": "ListItem",
+     "position": 2,
+     "name": "Documentation",
+     "item": "https://snmplens.com/documentation.html"
+    },
+    {
+     "@type": "ListItem",
+     "position": 3,
+     "name": "Alerting",
+     "item": "https://snmplens.com/snmp-alerting.html"
+    }
+   ]
+  }
+ ]
+}
+</script>
+
+</head>
+<body>
+
+<a class="skip-link" href="#main">Skip to content</a>
+
+<header class="site-header">
+  <div class="wrap">
+    <a class="brand" href="./"><img src="assets/img/favicon-48.png" alt="" width="26" height="26" />SnmpLens</a>
+    <nav class="nav" aria-label="Main">
+      <a href="documentation.html" aria-current="page">Documentation</a>
+      <a href="download.html">Download</a>
+      <a href="demo.html">Demo</a>
+      <a href="comparison.html" class="hide-sm">Comparison</a>
+      <a href="changelog.html" class="hide-sm">Changelog</a>
+      <a href="contributing.html" class="hide-sm">Contributing</a>
+      <a class="gh" href="https://github.com/SnmpLens/SnmpLens">
+        <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27s1.36.09 2 .27c1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8Z"/></svg>
+        GitHub
+      </a>
+      <div data-theme-toggle hidden></div>
+    </nav>
+  </div>
+</header>
+
+<main id="main" class="wrap docs">
+
+  <nav class="toc" aria-label="Documentation">
+    <strong>Start</strong>
+    <a href="getting-started.html">Getting started</a>
+    
+    <strong>Reading devices</strong>
+    <a href="snmp-operations.html">Operations and versions</a>
+    <a href="targets-and-credentials.html">Targets and credentials</a>
+    <a href="snmp-tables.html">SNMP tables</a>
+    
+    <strong>MIBs</strong>
+    <a href="mib-library.html">Managing MIBs</a>
+    <a href="mib-editor.html">Diagnostics and editor</a>
+    
+    <strong>Watching</strong>
+    <a href="snmp-trap-receiver.html">Traps and informs</a>
+    <a href="snmp-monitoring.html">Monitoring</a>
+    <a href="snmp-dashboards.html">Dashboards and presets</a>
+    
+    <strong>Alerting</strong>
+    <a href="snmp-alerting.html" aria-current="page">Events and alerts</a>
+    <a class="sub" href="#events">The event journal</a>
+    <a class="sub" href="#routes">Rules</a>
+    <a class="sub" href="#sinks">Destinations</a>
+    <a class="sub" href="#templates">Message templates</a>
+    <a class="sub" href="#outbox">Delivery and retries</a>
+    
+    <strong>Simulator</strong>
+    <a href="snmp-simulator.html">Simulated devices</a>
+    
+    <strong>Network and reference</strong>
+    <a href="network-discovery.html">Discovery and maps</a>
+    <a href="settings-and-files.html">Settings, files and privacy</a>
+    <a href="troubleshooting.html">Troubleshooting</a>
+
+    <strong>Guides</strong>
+    <a href="mib-not-loading.html">Why a MIB will not load</a>
+  </nav>
+
+  <div class="doc-body">
+
+    <p class="eyebrow"><a href="documentation.html">Documentation</a> · Alerting</p>
+    <h1 style="margin-bottom:0.35em">Alerting</h1>
+    <p class="lede">Every trap and every threshold crossed is an event; rules decide where each one is sent.</p>
+
+    <hr />
+
+    <section id="events">
+      <h2>The event journal</h2>
+      <p>
+        <kbd>Ctrl 6</kbd>. One list for everything worth remembering, whatever produced it:
+      </p>
+      <ul>
+        <li><strong>Traps</strong> received, with their varbinds;</li>
+        <li><strong>Thresholds</strong> opened and resolved;</li>
+        <li><strong>Reachability</strong> — a device stopped or resumed answering;</li>
+        <li><strong>Operations</strong> worth auditing, such as a failed SET;</li>
+        <li><strong>System</strong> — a notification that could not be delivered, an update, a MIB reload.</li>
+      </ul>
+      <p>
+        Events are stored with a translation key and their parameters rather than a finished
+        sentence, so an event recorded a year ago still reads correctly in a language added
+        since. Retention is per category, because traps arrive in bursts while system events
+        trickle, and one shared limit would let a trap storm evict everything else.
+      </p>
+          <figure class="shot" style="margin-top:1.5rem">
+        <img class="shot-light" src="assets/img/events-journal-light-1200.webp"
+             srcset="assets/img/events-journal-light-1200.webp 1200w, assets/img/events-journal-light-2000.webp 2000w"
+             sizes="(max-width: 900px) 100vw, 820px"
+             alt="The SnmpLens event journal listing traps, thresholds, reachability changes and a delivery given up on." width="1600" height="1000"
+             loading="lazy" decoding="async" />
+        <img class="shot-dark" src="assets/img/events-journal-dark-1200.webp"
+             srcset="assets/img/events-journal-dark-1200.webp 1200w, assets/img/events-journal-dark-2000.webp 2000w"
+             sizes="(max-width: 900px) 100vw, 820px"
+             alt="The SnmpLens event journal listing traps, thresholds, reachability changes and a delivery given up on." width="1600" height="1000"
+             loading="lazy" decoding="async" />
+        <figcaption>One journal for everything worth remembering — including the alerts that never arrived.</figcaption>
+      </figure>
+    </section>
+
+    <section id="routes">
+      <h2>Rules</h2>
+      <p>
+        A rule decides which events reach which destinations. It can match on category, kind,
+        severity, session, state, source, OID prefix, a substring of the summary, and quiet
+        hours. An empty field matches everything.
+      </p>
+      <div class="table-scroll">
+        <table>
+          <caption class="visually-hidden">Fields of a routing rule and how each is matched</caption>
+          <thead><tr><th scope="col">Field</th><th scope="col">Notes</th></tr></thead>
+          <tbody>
+            <tr>
+              <td>Source</td>
+              <td>An address, a CIDR range, a glob such as <code>sw-*</code>, or a literal hostname. <code>0.0.0.0/0</code> and <code>::/0</code> both mean every device, of either family. A pattern that cannot match anything is refused when you save it.</td>
+            </tr>
+            <tr>
+              <td>OID prefix</td>
+              <td>Matched by sub-identifier, not by text — <code>1.3.6.1.2.1.2</code> is <code>interfaces</code> and does not match <code>1.3.6.1.2.1.25</code>, which is a different subtree that merely starts with the same characters.</td>
+            </tr>
+            <tr>
+              <td>Quiet hours</td>
+              <td>A window in which the rule does <em>not</em> match, so nothing is delivered. Evaluated against the time the event happened.</td>
+            </tr>
+            <tr>
+              <td>Priority</td>
+              <td>Rules are evaluated in ascending order; <code>0</code> is first. Combined with <em>stop</em>, this decides which destinations an event reaches at all.</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <section id="sinks">
+      <h2>Destinations</h2>
+      <div class="grid grid-3" style="margin:1.5rem 0">
+        <div class="feature">
+          <h3>Syslog</h3>
+          <p>
+            RFC 5424 messages over UDP, TCP, or TLS per RFC 5425. Mutual TLS is supported; the
+            client certificate lives with the configuration and its private key with the
+            other credentials.
+          </p>
+        </div>
+        <div class="feature">
+          <h3>Webhook</h3>
+          <p>
+            POST, PUT or PATCH with custom headers. Sends either the SnmpLens envelope or
+            whatever your template renders, which is how you talk to Slack, Teams or
+            Alertmanager.
+          </p>
+        </div>
+        <div class="feature">
+          <h3>Email</h3>
+          <p>
+            SMTP with implicit TLS or STARTTLS, AUTH PLAIN or LOGIN. Credentials are never
+            sent before the connection is encrypted.
+          </p>
+        </div>
+      </div>
+
+      <p>
+        All three accept a <strong>CA certificate in PEM</strong>, so an internal collector or
+        relay can be trusted without turning verification off — the alternative pushes people
+        towards the insecure option for the exact situation that has a secure answer.
+      </p>
+
+      <h3>Credentials in a destination</h3>
+      <p>
+        Each destination has one secret: the SMTP password, the webhook bearer token, or the
+        syslog client private key. It is held by the operating system's protection, never
+        written with the configuration.
+      </p>
+      <p>
+        A custom header value <em>or the URL</em> may contain <code>{{secret}}</code> to draw
+        on it. The URL matters most: Slack, Teams and Discord authenticate by the URL alone,
+        so without this the address — which <em>is</em> the credential — would sit in the
+        database in the clear.
+      </p>
+      <div class="note">
+        <p style="margin:0">
+          A webhook <strong>does not follow redirects</strong>, deliberately. Go rewrites a
+          redirected POST as a GET and drops the body, so a receiver behind a 302 would answer
+          200 having been sent nothing — and the delivery would be recorded as successful.
+        </p>
+      </div>
+      <figure class="shot" style="margin-top:1.5rem">
+        <img class="shot-light" src="assets/img/settings-notifications-light-1200.webp"
+             srcset="assets/img/settings-notifications-light-1200.webp 1200w, assets/img/settings-notifications-light-2000.webp 2000w"
+             sizes="(max-width: 1180px) 100vw, 1140px"
+             alt="Notification settings: three destinations, three routing rules with priorities, and a delivery log containing one given-up delivery." width="1600" height="1250"
+             loading="lazy" decoding="async" />
+        <img class="shot-dark" src="assets/img/settings-notifications-dark-1200.webp"
+             srcset="assets/img/settings-notifications-dark-1200.webp 1200w, assets/img/settings-notifications-dark-2000.webp 2000w"
+             sizes="(max-width: 1180px) 100vw, 1140px"
+             alt="Notification settings: three destinations, three routing rules with priorities, and a delivery log containing one given-up delivery." width="1600" height="1250"
+             loading="lazy" decoding="async" />
+        <figcaption>Destinations, the rules that select them, and the delivery log — including
+          the one delivery that was given up on, with what the relay said and a button to try
+          again.</figcaption>
+      </figure>
+    </section>
+
+    <section id="templates">
+      <h2>Message templates</h2>
+      <p>
+        A destination can carry its own subject and body template, over a fixed vocabulary:
+        <code>{{variable}}</code>, <code>{{variable|default}}</code> and
+        <code>{{#variable}}…{{/variable}}</code> for a section that only appears when the
+        variable has a value. The settings screen lists every variable available.
+      </p>
+      <p>
+        It is deliberately not a general template language. A fixed vocabulary can be listed,
+        validated when you save, and cannot reach a field nobody chose to expose.
+      </p>
+      <p>
+        Two rules carry the safety. Substituted text is <strong>never re-scanned</strong>, so
+        a trap OID that happens to read <code>{{secret}}</code> comes out as those characters.
+        And masking is applied to the event <em>before</em> templating, because a template can
+        name fields the built-in rendering never showed.
+      </p>
+      <p>
+        For a webhook whose payload <em>is</em> the template, substituted values are escaped
+        as JSON string fragments while your own punctuation is left alone — a trap arrives
+        from the network unauthenticated, and one quote in its OID would otherwise turn a
+        hand-written payload into a different document. The result is checked with a JSON
+        parser before it is sent, and when you save, against a sample of each kind of event.
+      </p>
+      <p class="muted small">
+        The preview renders through the same path the destination uses, so what is on screen
+        is what will be posted, with its size and its parse result.
+      </p>
+    </section>
+
+    <section id="outbox">
+      <h2>Delivery and retries</h2>
+      <p>
+        Nothing is sent from the screen. A matched event is queued in a durable outbox and
+        sent by a background worker, so a slow relay can never stall a trap listener, and a
+        notification survives the window being closed.
+      </p>
+      <p>
+        A failure is retried with exponential backoff, up to six attempts. Whether it is
+        retried at all is decided by the <strong>protocol reply code</strong> and never by
+        the text a receiver wrote: RFC 5321 makes an SMTP 4yz transient and a 5yz permanent,
+        and an HTTP 408, 425 or 429 asks to be tried again while other 4xx codes will never
+        be accepted. An error carrying no code is retried, because six attempts cost half an
+        hour of backoff while discarding one loses the incident.
+      </p>
+      <p>
+        A delivery finally given up on becomes a <strong>dead letter</strong>. It is kept, not
+        deleted, because it is the only record that a notification never arrived — and it is
+        listed with the relay's own error and a button to try again. Successful deliveries are
+        trimmed after two weeks; pending and dead ones never are.
+      </p>
+      <p class="muted small">
+        One unreachable destination does not delay the others: deliveries run in parallel
+        across destinations and in series within one, because twenty simultaneous SMTP
+        conversations with one relay is how a sender gets blocked.
+      </p>
+    </section>
+
+    <hr />
+
+    <nav class="doc-pager" aria-label="Documentation pages">
+      <a class="prev" href="snmp-dashboards.html"><span>Previous</span>Dashboards and presets</a>
+      <a class="next" href="snmp-simulator.html"><span>Next</span>Simulated devices</a>
+    </nav>
+
+    <hr />
+
+    <p class="muted">
+      Something missing or wrong here?
+      <a href="https://github.com/SnmpLens/SnmpLens/issues/new">Open an issue</a> — the
+      documentation is part of the repository and takes patches like anything else.
+    </p>
+
+  </div>
+</main>
+
+<footer class="site-footer">
+  <div class="wrap">
+    <div class="footer-grid">
+      <div>
+        <a class="brand" href="./" style="margin-bottom:0.6rem"><img src="assets/img/favicon-48.png" alt="" width="26" height="26" />SnmpLens</a>
+        <p class="muted small" style="max-width:34ch">A desktop SNMP MIB browser, editor and alert router. MIT licensed, built in the open.</p>
+      </div>
+      <div>
+        <h2>Project</h2>
+        <ul>
+          <li><a href="documentation.html">Documentation</a></li>
+          <li><a href="download.html">Download</a></li>
+          <li><a href="changelog.html">Changelog</a></li>
+        </ul>
+      </div>
+      <div>
+        <h2>Contribute</h2>
+        <ul>
+          <li><a href="contributing.html">Contributing guide</a></li>
+          <li><a href="security.html">Security policy</a></li>
+          <li><a href="https://github.com/SnmpLens/SnmpLens/issues">Issue tracker</a></li>
+        </ul>
+      </div>
+      <div>
+        <h2>Source</h2>
+        <ul>
+          <li><a href="https://github.com/SnmpLens/SnmpLens">Repository</a></li>
+          <li><a href="https://github.com/SnmpLens/SnmpLens/releases">Releases</a></li>
+          <li><a href="https://github.com/SnmpLens/SnmpLens/blob/main/LICENSE">MIT licence</a></li>
+        </ul>
+      </div>
+    </div>
+    <div class="colophon">
+      <p>© 2026 Geoffrey Lecoq · Released under the MIT licence.</p>
+      <p>Built with <a href="https://wails.io/">Wails</a>, <a href="https://go.dev/">Go</a> and <a href="https://svelte.dev/">Svelte</a>.</p>
+    </div>
+  </div>
+</footer>
+
+<script>
+// Highlight the section currently on screen in the table of contents.
+// Progressive: without it every link still works, it just does not follow you.
+// Only the current page's sections take part: the other links are pages, and the
+// link to this one keeps its aria-current="page".
+(function () {
+  var links = Array.prototype.slice.call(document.querySelectorAll('.toc a.sub'));
+  var map = {};
+  links.forEach(function (a) {
+    var el = document.getElementById(a.hash.slice(1));
+    if (el) map[a.hash.slice(1)] = a;
+  });
+  if (!('IntersectionObserver' in window)) return;
+
+  var seen = {};
+  var io = new IntersectionObserver(function (entries) {
+    entries.forEach(function (e) { seen[e.target.id] = e.isIntersecting; });
+    var current = null;
+    Object.keys(map).forEach(function (id) { if (seen[id] && !current) current = id; });
+    links.forEach(function (a) { a.classList.remove('current'); a.removeAttribute('aria-current'); });
+    if (current && map[current]) {
+      map[current].classList.add('current');
+      map[current].setAttribute('aria-current', 'true');
+    }
+  }, { rootMargin: '-80px 0px -70% 0px' });
+
+  Object.keys(map).forEach(function (id) { io.observe(document.getElementById(id)); });
+})();
+</script>
+<script src="assets/site.js" defer></script>
+</body>
+</html>

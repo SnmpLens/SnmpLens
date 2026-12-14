@@ -595,9 +595,56 @@ tbody tr:last-child td { border-bottom: 0; }
 
 .toc a:hover { color: var(--ink); }
 .toc a.current { color: var(--accent); border-left-color: var(--accent); }
+/* The page being read, and its sections under it. The page is marked by
+   aria-current="page" (styled here, not by .current, which the scroll spy
+   moves between the sections). */
+.toc a[aria-current="page"] { color: var(--ink); font-weight: 600; border-left-color: var(--line); }
+.toc a.sub { padding-left: 1.85rem; font-size: 0.82rem; }
 
 .doc-body > section { scroll-margin-top: 5.5rem; }
 .doc-body h2:first-child { margin-top: 0; }
+.doc-body .eyebrow a { color: inherit; }
+
+/* Previous and next page, at the foot of a documentation page. */
+.doc-pager {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 1rem;
+  margin: 2rem 0;
+}
+.doc-pager a {
+  display: block;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  padding: 0.8rem 1rem;
+  text-decoration: none;
+  color: var(--ink);
+  font-weight: 600;
+}
+.doc-pager a:hover { border-color: var(--accent); }
+.doc-pager a.next { text-align: right; }
+.doc-pager span {
+  display: block;
+  font-family: var(--font-mono);
+  font-size: 0.7rem;
+  letter-spacing: 0.09em;
+  text-transform: uppercase;
+  color: var(--ink-3);
+  font-weight: 500;
+  margin-bottom: 0.2rem;
+}
+
+/* The documentation hub: every page, with what it covers. */
+.doc-group { margin-top: 2.5rem; }
+.doc-group h2 { margin-bottom: 0.6rem; }
+.doc-index { list-style: none; padding: 0; margin: 0; }
+.doc-index li {
+  padding: 0.7rem 0;
+  border-bottom: 1px solid var(--line-soft);
+}
+.doc-index a { font-weight: 600; text-decoration: none; }
+.doc-index a:hover { text-decoration: underline; }
+.doc-index span { display: block; color: var(--ink-2); font-size: 0.92rem; margin-top: 0.15rem; }
 
 @media (max-width: 900px) {
   .docs { grid-template-columns: 1fr; gap: 2rem; }
@@ -611,6 +658,13 @@ tbody tr:last-child td { border-bottom: 0; }
     columns: 2;
   }
   .toc a { margin-left: 0; padding-left: 0; border-left: 0; }
+  /* On a phone the list of pages comes AFTER the page: before it, it was a
+     screen and a half of links to scroll past before the first sentence. One
+     column, because the sections of the page being read follow it and two
+     columns would split them from it. */
+  .toc { columns: 1; order: 2; border-bottom: 0; border-top: 1px solid var(--line); padding-top: 1.25rem; }
+  .toc a.sub { padding-left: 1rem; }
+  .doc-pager { grid-template-columns: 1fr; }
 }
 
 /* --- github widgets ----------------------------------------------------- */

@@ -1,0 +1,344 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)" />
+<meta name="theme-color" content="#1e1e1e" media="(prefers-color-scheme: dark)" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>SnmpLens settings, files, privacy and keyboard shortcuts</title>
+<meta name="description" content="Where SnmpLens keeps its configuration and history on each platform, Anonymous Mode for screenshots, what stays private, and every keyboard shortcut." />
+<meta name="robots" content="max-image-preview:large" />
+<link rel="canonical" href="https://snmplens.com/settings-and-files.html" />
+<link rel="icon" type="image/png" sizes="48x48" href="assets/img/favicon-48.png" />
+<link rel="icon" type="image/png" sizes="192x192" href="assets/img/favicon-192.png" />
+<link rel="apple-touch-icon" sizes="180x180" href="assets/img/apple-touch-icon.png" />
+
+<meta property="og:type" content="article" />
+<meta property="og:site_name" content="SnmpLens" />
+<meta property="og:locale" content="en_GB" />
+<meta property="og:title" content="SnmpLens settings, files, privacy and keyboard shortcuts" />
+<meta property="og:description" content="Where SnmpLens keeps its configuration and history on each platform, Anonymous Mode for screenshots, what stays private, and every keyboard shortcut." />
+<meta property="og:url" content="https://snmplens.com/settings-and-files.html" />
+<meta property="og:image" content="https://snmplens.com/assets/img/og-card-docs.png" />
+<meta property="og:image:width" content="1200" />
+<meta property="og:image:height" content="630" />
+<meta property="og:image:alt" content="The SnmpLens MIB editor with a vendor MIB open, syntax highlighted and its diagnostics listed." />
+<meta name="twitter:card" content="summary_large_image" />
+<meta name="twitter:title" content="SnmpLens settings, files, privacy and keyboard shortcuts" />
+<meta name="twitter:description" content="Where SnmpLens keeps its configuration and history on each platform, Anonymous Mode for screenshots, what stays private, and every keyboard shortcut." />
+<meta name="twitter:image" content="https://snmplens.com/assets/img/og-card-docs.png" />
+<meta name="twitter:image:alt" content="The SnmpLens MIB editor with a vendor MIB open, syntax highlighted and its diagnostics listed." />
+<link rel="sitemap" type="application/xml" href="https://snmplens.com/sitemap.xml" />
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=Nunito:wght@600;700;800&display=swap" rel="stylesheet" />
+<script>
+/* Stamp the chosen theme on <html> BEFORE the stylesheet is parsed.
+   Synchronous and inline on purpose: anything deferred paints one theme and
+   then corrects it, which is the flash this exists to prevent. Absent or
+   unreadable storage means "follow the system", which is the default the
+   stylesheet already implements — so this does nothing at all for most
+   readers, and that is the correct amount. */
+try {
+  var t = localStorage.getItem('snmplens-theme');
+  if (t === 'light' || t === 'dark') document.documentElement.setAttribute('data-theme', t);
+} catch (e) {}
+</script>
+<link rel="stylesheet" href="assets/site.css" />
+
+<script type="application/ld+json">
+{
+ "@context": "https://schema.org",
+ "@graph": [
+  {
+   "@type": "TechArticle",
+   "@id": "https://snmplens.com/settings-and-files.html#article",
+   "headline": "Settings, files and privacy",
+   "description": "Where SnmpLens keeps its configuration and history on each platform, Anonymous Mode for screenshots, what stays private, and every keyboard shortcut.",
+   "url": "https://snmplens.com/settings-and-files.html",
+   "inLanguage": "en",
+   "isPartOf": {
+    "@id": "https://snmplens.com/documentation.html#docs"
+   },
+   "author": {
+    "@type": "Person",
+    "name": "Geoffrey Lecoq"
+   },
+   "about": {
+    "@id": "https://snmplens.com/#app"
+   },
+   "image": "https://snmplens.com/assets/img/og-card-docs.png"
+  },
+  {
+   "@type": "BreadcrumbList",
+   "itemListElement": [
+    {
+     "@type": "ListItem",
+     "position": 1,
+     "name": "SnmpLens",
+     "item": "https://snmplens.com/"
+    },
+    {
+     "@type": "ListItem",
+     "position": 2,
+     "name": "Documentation",
+     "item": "https://snmplens.com/documentation.html"
+    },
+    {
+     "@type": "ListItem",
+     "position": 3,
+     "name": "Settings, files and privacy",
+     "item": "https://snmplens.com/settings-and-files.html"
+    }
+   ]
+  }
+ ]
+}
+</script>
+
+</head>
+<body>
+
+<a class="skip-link" href="#main">Skip to content</a>
+
+<header class="site-header">
+  <div class="wrap">
+    <a class="brand" href="./"><img src="assets/img/favicon-48.png" alt="" width="26" height="26" />SnmpLens</a>
+    <nav class="nav" aria-label="Main">
+      <a href="documentation.html" aria-current="page">Documentation</a>
+      <a href="download.html">Download</a>
+      <a href="demo.html">Demo</a>
+      <a href="comparison.html" class="hide-sm">Comparison</a>
+      <a href="changelog.html" class="hide-sm">Changelog</a>
+      <a href="contributing.html" class="hide-sm">Contributing</a>
+      <a class="gh" href="https://github.com/SnmpLens/SnmpLens">
+        <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27s1.36.09 2 .27c1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8Z"/></svg>
+        GitHub
+      </a>
+      <div data-theme-toggle hidden></div>
+    </nav>
+  </div>
+</header>
+
+<main id="main" class="wrap docs">
+
+  <nav class="toc" aria-label="Documentation">
+    <strong>Start</strong>
+    <a href="getting-started.html">Getting started</a>
+    
+    <strong>Reading devices</strong>
+    <a href="snmp-operations.html">Operations and versions</a>
+    <a href="targets-and-credentials.html">Targets and credentials</a>
+    <a href="snmp-tables.html">SNMP tables</a>
+    
+    <strong>MIBs</strong>
+    <a href="mib-library.html">Managing MIBs</a>
+    <a href="mib-editor.html">Diagnostics and editor</a>
+    
+    <strong>Watching</strong>
+    <a href="snmp-trap-receiver.html">Traps and informs</a>
+    <a href="snmp-monitoring.html">Monitoring</a>
+    <a href="snmp-dashboards.html">Dashboards and presets</a>
+    
+    <strong>Alerting</strong>
+    <a href="snmp-alerting.html">Events and alerts</a>
+    
+    <strong>Simulator</strong>
+    <a href="snmp-simulator.html">Simulated devices</a>
+    
+    <strong>Network and reference</strong>
+    <a href="network-discovery.html">Discovery and maps</a>
+    <a href="settings-and-files.html" aria-current="page">Settings, files and privacy</a>
+    <a class="sub" href="#privacy">Privacy</a>
+    <a class="sub" href="#config">Files and configuration</a>
+    <a class="sub" href="#shortcuts">Keyboard shortcuts</a>
+    <a href="troubleshooting.html">Troubleshooting</a>
+
+    <strong>Guides</strong>
+    <a href="mib-not-loading.html">Why a MIB will not load</a>
+  </nav>
+
+  <div class="doc-body">
+
+    <p class="eyebrow"><a href="documentation.html">Documentation</a> · Network and reference</p>
+    <h1 style="margin-bottom:0.35em">Settings, files and privacy</h1>
+    <p class="lede">Where SnmpLens keeps what it keeps, what it protects, and every keyboard shortcut.</p>
+
+    <hr />
+
+    <section id="privacy">
+      <h2>Privacy</h2>
+      <p>
+        <strong>Anonymous Mode</strong> (<kbd>Ctrl Shift A</kbd>) replaces everything
+        identifying on screen with a stable alias: addresses become <code>Device-1</code>,
+        <code>Device-2</code> and so on, consistently for the rest of the session, so a
+        screenshot still makes sense. It covers addresses in free text as well as in columns —
+        summaries, tooltips, trap sources, debug output — and handles IPv6, which is the case a
+        screenshot is most likely to leak.
+      </p>
+      <p>
+        It is <strong>always off at startup</strong>, deliberately. A privacy mode that
+        persists is a mode that eventually hides something you needed to see without your
+        remembering you turned it on.
+      </p>
+      <p class="muted small">
+        It is a display mask, not encryption: the underlying data is unchanged, and an export
+        contains real values.
+      </p>
+    </section>
+
+    <section id="config">
+      <h2>Files and configuration</h2>
+      <p>Settings are in the application (<kbd>Ctrl ,</kbd>). What lands on disk:</p>
+      <div class="table-scroll">
+        <table>
+          <caption class="visually-hidden">Where SnmpLens keeps its files, per platform</caption>
+          <thead><tr><th scope="col">Platform</th><th scope="col">Directory</th></tr></thead>
+          <tbody>
+            <tr><td>Windows</td><td><code>%APPDATA%\SnmpLens\</code></td></tr>
+            <tr><td>macOS</td><td><code>~/Library/Application Support/SnmpLens/</code></td></tr>
+            <tr><td>Linux</td><td><code>~/.config/SnmpLens/</code></td></tr>
+            <tr><td>Linux, Flatpak</td><td><code>~/.var/app/com.snmplens.SnmpLens/config/SnmpLens/</code></td></tr>
+          </tbody>
+        </table>
+      </div>
+      <div class="table-scroll">
+        <table>
+          <caption class="visually-hidden">The items in the configuration directory and what each holds</caption>
+          <thead><tr><th scope="col">Item</th><th scope="col">What it is</th></tr></thead>
+          <tbody>
+            <tr><td><code>mibs/</code></td><td>The bundled MIBs, extracted on first run, plus everything you added</td></tr>
+            <tr><td><code>mib-backups/</code></td><td>Automatic backups taken before a bundled MIB is overwritten</td></tr>
+            <tr><td><code>mib-drafts/</code></td><td>Unsaved editor buffers, so they survive closing the window</td></tr>
+            <tr><td><code>presets/</code></td><td>Dashboard presets, the six examples included</td></tr>
+            <tr><td><code>assets/</code></td><td>The map backgrounds you added</td></tr>
+            <tr><td><code>monitoring.db</code></td><td>SQLite: history, events, sessions, rules, destinations, the outbox</td></tr>
+            <tr><td><code>service.json</code></td><td>The few preferences that must be read before the window exists</td></tr>
+            <tr><td><code>simulator.json</code></td><td>The simulated devices — their communities and passphrases are in the credential store</td></tr>
+            <tr><td><code>simulator-models/</code></td><td>Custom simulator models and packages, and their icons</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p class="muted small">
+        Credentials are not in any of these. They are held by the operating system's own
+        protection, under a reference the database stores.
+      </p>
+    </section>
+
+    <section id="shortcuts">
+      <h2>Keyboard shortcuts</h2>
+      <div class="table-scroll">
+        <table>
+          <caption class="visually-hidden">Keyboard shortcuts and the action each performs</caption>
+          <thead><tr><th scope="col">Keys</th><th scope="col">Action</th></tr></thead>
+          <tbody>
+            <tr><td><kbd>Ctrl 1</kbd></td><td>Operations</td></tr>
+            <tr><td><kbd>Ctrl 2</kbd></td><td>Traps</td></tr>
+            <tr><td><kbd>Ctrl 3</kbd></td><td>History</td></tr>
+            <tr><td><kbd>Ctrl 4</kbd></td><td>Monitor</td></tr>
+            <tr><td><kbd>Ctrl 5</kbd></td><td>Discovery</td></tr>
+            <tr><td><kbd>Ctrl 6</kbd></td><td>Events</td></tr>
+            <tr><td><kbd>Ctrl 7</kbd></td><td>MIB: the Library and the editor</td></tr>
+            <tr><td><kbd>Ctrl 8</kbd></td><td>Dashboard</td></tr>
+            <tr><td><kbd>Ctrl ,</kbd></td><td>Settings</td></tr>
+            <tr><td><kbd>Ctrl B</kbd></td><td>Show or hide the MIB panel</td></tr>
+            <tr><td><kbd>Ctrl Shift A</kbd></td><td>Toggle Anonymous Mode</td></tr>
+            <tr><td><kbd>Ctrl F</kbd></td><td>Find and replace, in the MIB editor</td></tr>
+            <tr><td><kbd>F5</kbd></td><td>Reload MIBs from disk</td></tr>
+            <tr><td><kbd>Esc</kbd></td><td>Close the open dialog</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p class="muted small">On macOS these use the Control key, not Command — except find
+        and replace in the MIB editor, which accepts either.</p>
+    </section>
+
+    <hr />
+
+    <nav class="doc-pager" aria-label="Documentation pages">
+      <a class="prev" href="network-discovery.html"><span>Previous</span>Discovery and maps</a>
+      <a class="next" href="troubleshooting.html"><span>Next</span>Troubleshooting</a>
+    </nav>
+
+    <hr />
+
+    <p class="muted">
+      Something missing or wrong here?
+      <a href="https://github.com/SnmpLens/SnmpLens/issues/new">Open an issue</a> — the
+      documentation is part of the repository and takes patches like anything else.
+    </p>
+
+  </div>
+</main>
+
+<footer class="site-footer">
+  <div class="wrap">
+    <div class="footer-grid">
+      <div>
+        <a class="brand" href="./" style="margin-bottom:0.6rem"><img src="assets/img/favicon-48.png" alt="" width="26" height="26" />SnmpLens</a>
+        <p class="muted small" style="max-width:34ch">A desktop SNMP MIB browser, editor and alert router. MIT licensed, built in the open.</p>
+      </div>
+      <div>
+        <h2>Project</h2>
+        <ul>
+          <li><a href="documentation.html">Documentation</a></li>
+          <li><a href="download.html">Download</a></li>
+          <li><a href="changelog.html">Changelog</a></li>
+        </ul>
+      </div>
+      <div>
+        <h2>Contribute</h2>
+        <ul>
+          <li><a href="contributing.html">Contributing guide</a></li>
+          <li><a href="security.html">Security policy</a></li>
+          <li><a href="https://github.com/SnmpLens/SnmpLens/issues">Issue tracker</a></li>
+        </ul>
+      </div>
+      <div>
+        <h2>Source</h2>
+        <ul>
+          <li><a href="https://github.com/SnmpLens/SnmpLens">Repository</a></li>
+          <li><a href="https://github.com/SnmpLens/SnmpLens/releases">Releases</a></li>
+          <li><a href="https://github.com/SnmpLens/SnmpLens/blob/main/LICENSE">MIT licence</a></li>
+        </ul>
+      </div>
+    </div>
+    <div class="colophon">
+      <p>© 2026 Geoffrey Lecoq · Released under the MIT licence.</p>
+      <p>Built with <a href="https://wails.io/">Wails</a>, <a href="https://go.dev/">Go</a> and <a href="https://svelte.dev/">Svelte</a>.</p>
+    </div>
+  </div>
+</footer>
+
+<script>
+// Highlight the section currently on screen in the table of contents.
+// Progressive: without it every link still works, it just does not follow you.
+// Only the current page's sections take part: the other links are pages, and the
+// link to this one keeps its aria-current="page".
+(function () {
+  var links = Array.prototype.slice.call(document.querySelectorAll('.toc a.sub'));
+  var map = {};
+  links.forEach(function (a) {
+    var el = document.getElementById(a.hash.slice(1));
+    if (el) map[a.hash.slice(1)] = a;
+  });
+  if (!('IntersectionObserver' in window)) return;
+
+  var seen = {};
+  var io = new IntersectionObserver(function (entries) {
+    entries.forEach(function (e) { seen[e.target.id] = e.isIntersecting; });
+    var current = null;
+    Object.keys(map).forEach(function (id) { if (seen[id] && !current) current = id; });
+    links.forEach(function (a) { a.classList.remove('current'); a.removeAttribute('aria-current'); });
+    if (current && map[current]) {
+      map[current].classList.add('current');
+      map[current].setAttribute('aria-current', 'true');
+    }
+  }, { rootMargin: '-80px 0px -70% 0px' });
+
+  Object.keys(map).forEach(function (id) { io.observe(document.getElementById(id)); });
+})();
+</script>
+<script src="assets/site.js" defer></script>
+</body>
+</html>

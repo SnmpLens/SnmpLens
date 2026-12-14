@@ -1,0 +1,559 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)" />
+<meta name="theme-color" content="#1e1e1e" media="(prefers-color-scheme: dark)" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>SNMP simulator — simulated devices to test against, built in</title>
+<meta name="description" content="Run simulated SNMP devices on your own machine — servers, switches, a router, UPSs — write your own models, or record a real device and replay it." />
+<meta name="robots" content="max-image-preview:large" />
+<link rel="canonical" href="https://snmplens.com/snmp-simulator.html" />
+<link rel="icon" type="image/png" sizes="48x48" href="assets/img/favicon-48.png" />
+<link rel="icon" type="image/png" sizes="192x192" href="assets/img/favicon-192.png" />
+<link rel="apple-touch-icon" sizes="180x180" href="assets/img/apple-touch-icon.png" />
+
+<meta property="og:type" content="article" />
+<meta property="og:site_name" content="SnmpLens" />
+<meta property="og:locale" content="en_GB" />
+<meta property="og:title" content="SNMP simulator — simulated devices to test against, built in" />
+<meta property="og:description" content="Run simulated SNMP devices on your own machine — servers, switches, a router, UPSs — write your own models, or record a real device and replay it." />
+<meta property="og:url" content="https://snmplens.com/snmp-simulator.html" />
+<meta property="og:image" content="https://snmplens.com/assets/img/og-card-docs.png" />
+<meta property="og:image:width" content="1200" />
+<meta property="og:image:height" content="630" />
+<meta property="og:image:alt" content="The SnmpLens MIB editor with a vendor MIB open, syntax highlighted and its diagnostics listed." />
+<meta name="twitter:card" content="summary_large_image" />
+<meta name="twitter:title" content="SNMP simulator — simulated devices to test against, built in" />
+<meta name="twitter:description" content="Run simulated SNMP devices on your own machine — servers, switches, a router, UPSs — write your own models, or record a real device and replay it." />
+<meta name="twitter:image" content="https://snmplens.com/assets/img/og-card-docs.png" />
+<meta name="twitter:image:alt" content="The SnmpLens MIB editor with a vendor MIB open, syntax highlighted and its diagnostics listed." />
+<link rel="sitemap" type="application/xml" href="https://snmplens.com/sitemap.xml" />
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=Nunito:wght@600;700;800&display=swap" rel="stylesheet" />
+<script>
+/* Stamp the chosen theme on <html> BEFORE the stylesheet is parsed.
+   Synchronous and inline on purpose: anything deferred paints one theme and
+   then corrects it, which is the flash this exists to prevent. Absent or
+   unreadable storage means "follow the system", which is the default the
+   stylesheet already implements — so this does nothing at all for most
+   readers, and that is the correct amount. */
+try {
+  var t = localStorage.getItem('snmplens-theme');
+  if (t === 'light' || t === 'dark') document.documentElement.setAttribute('data-theme', t);
+} catch (e) {}
+</script>
+<link rel="stylesheet" href="assets/site.css" />
+
+<script type="application/ld+json">
+{
+ "@context": "https://schema.org",
+ "@graph": [
+  {
+   "@type": "TechArticle",
+   "@id": "https://snmplens.com/snmp-simulator.html#article",
+   "headline": "SNMP simulator",
+   "description": "Run simulated SNMP devices on your own machine — servers, switches, a router, UPSs — write your own models, or record a real device and replay it.",
+   "url": "https://snmplens.com/snmp-simulator.html",
+   "inLanguage": "en",
+   "isPartOf": {
+    "@id": "https://snmplens.com/documentation.html#docs"
+   },
+   "author": {
+    "@type": "Person",
+    "name": "Geoffrey Lecoq"
+   },
+   "about": {
+    "@id": "https://snmplens.com/#app"
+   },
+   "image": "https://snmplens.com/assets/img/og-card-docs.png"
+  },
+  {
+   "@type": "BreadcrumbList",
+   "itemListElement": [
+    {
+     "@type": "ListItem",
+     "position": 1,
+     "name": "SnmpLens",
+     "item": "https://snmplens.com/"
+    },
+    {
+     "@type": "ListItem",
+     "position": 2,
+     "name": "Documentation",
+     "item": "https://snmplens.com/documentation.html"
+    },
+    {
+     "@type": "ListItem",
+     "position": 3,
+     "name": "SNMP simulator",
+     "item": "https://snmplens.com/snmp-simulator.html"
+    }
+   ]
+  }
+ ]
+}
+</script>
+
+</head>
+<body>
+
+<a class="skip-link" href="#main">Skip to content</a>
+
+<header class="site-header">
+  <div class="wrap">
+    <a class="brand" href="./"><img src="assets/img/favicon-48.png" alt="" width="26" height="26" />SnmpLens</a>
+    <nav class="nav" aria-label="Main">
+      <a href="documentation.html" aria-current="page">Documentation</a>
+      <a href="download.html">Download</a>
+      <a href="demo.html">Demo</a>
+      <a href="comparison.html" class="hide-sm">Comparison</a>
+      <a href="changelog.html" class="hide-sm">Changelog</a>
+      <a href="contributing.html" class="hide-sm">Contributing</a>
+      <a class="gh" href="https://github.com/SnmpLens/SnmpLens">
+        <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27s1.36.09 2 .27c1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8Z"/></svg>
+        GitHub
+      </a>
+      <div data-theme-toggle hidden></div>
+    </nav>
+  </div>
+</header>
+
+<main id="main" class="wrap docs">
+
+  <nav class="toc" aria-label="Documentation">
+    <strong>Start</strong>
+    <a href="getting-started.html">Getting started</a>
+    
+    <strong>Reading devices</strong>
+    <a href="snmp-operations.html">Operations and versions</a>
+    <a href="targets-and-credentials.html">Targets and credentials</a>
+    <a href="snmp-tables.html">SNMP tables</a>
+    
+    <strong>MIBs</strong>
+    <a href="mib-library.html">Managing MIBs</a>
+    <a href="mib-editor.html">Diagnostics and editor</a>
+    
+    <strong>Watching</strong>
+    <a href="snmp-trap-receiver.html">Traps and informs</a>
+    <a href="snmp-monitoring.html">Monitoring</a>
+    <a href="snmp-dashboards.html">Dashboards and presets</a>
+    
+    <strong>Alerting</strong>
+    <a href="snmp-alerting.html">Events and alerts</a>
+    
+    <strong>Simulator</strong>
+    <a href="snmp-simulator.html" aria-current="page">Simulated devices</a>
+    <a class="sub" href="#simulator">Simulated devices</a>
+    <a class="sub" href="#simulator-models">Writing a simulator model</a>
+    <a class="sub" href="#simulator-packages">Packages and recordings</a>
+    
+    <strong>Network and reference</strong>
+    <a href="network-discovery.html">Discovery and maps</a>
+    <a href="settings-and-files.html">Settings, files and privacy</a>
+    <a href="troubleshooting.html">Troubleshooting</a>
+
+    <strong>Guides</strong>
+    <a href="mib-not-loading.html">Why a MIB will not load</a>
+  </nav>
+
+  <div class="doc-body">
+
+    <p class="eyebrow"><a href="documentation.html">Documentation</a> · Simulator</p>
+    <h1 style="margin-bottom:0.35em">SNMP simulator</h1>
+    <p class="lede">SNMP devices running on your own machine, to learn, test and demonstrate against.</p>
+
+    <hr />
+
+    <section id="simulator">
+      <h2>Simulated devices</h2>
+      <p>
+        The <strong>Simulator</strong> in the header runs SNMP agents on your own machine:
+        devices answering v1, v2c and v3 — the whole USM, discovery, reports and time windows
+        included — from a catalogue of seventeen models or from models of your own. Each answers a
+        whole agent's walk — IF-MIB, IP, TCP, UDP, ENTITY, BRIDGE, LLDP, HOST-RESOURCES, UCD and
+        the vendor's own MIBs — built from one description of the device, so that they agree with
+        each other the way a real agent's do, with counters that move and wrap.
+      </p>
+      <p>
+        A simulated device answers on a <strong>loopback address only</strong>,
+        <code>127.x.x.x</code> or <code>::1</code>. That is a rule of the backend, checked when a
+        device is saved and again on the socket it actually binds — not a default of the form,
+        since a bench file is JSON somebody else may have written. Where it <em>sends</em>
+        notifications may be anywhere.
+      </p>
+      <p>
+        Devices can be <strong>cabled to each other</strong>, port to port, under the list.
+        Each then names the other in LLDP — and in CDP between two Ciscos — at the address it
+        answers on, a switch learns what is behind each cable in its VLAN, and the Catalyst 9300
+        core routes the bench's VLANs, so its ARP cache holds every station's address. The
+        <a href="network-discovery.html#network-map">network map</a> following the neighbours from the core reaches
+        every device on the bench, and the <a href="network-discovery.html#port-map">port map</a> of an access switch
+        gives its stations their addresses from the core. A running device is recabled without
+        restarting. A simulated Catalyst answers its MAC address table one VLAN at a time, as IOS
+        does — <code>public@10</code>, or the SNMPv3 context <code>vlan-10</code> — and the Aruba
+        in Q-BRIDGE-MIB. Cables travel in a bench file and in a backup.
+      </p>
+      <p>
+        The list groups the devices by category. A device is started and stopped,
+        <strong>restarted</strong> — uptime and counters from zero, and <code>coldStart</code> if
+        it sends one —, <strong>duplicated</strong>, made to send any of its notifications on the
+        spot, and <strong>added as a target</strong> in one click, with its port and the
+        identifiers of the most secure version it answers. Nothing starts by itself at launch
+        unless a device is set to start with SnmpLens.
+      </p>
+
+      <h3>The editor</h3>
+      <p>Five tabs, and a tab holding something to fix is marked with a dot:</p>
+      <ul>
+        <li><strong>Device</strong> — the model, the name (its sysName), the address and the
+          port, its own sysLocation and sysContact, and whether it starts with SnmpLens. A saved
+          device shows its engine ID, given once and never changed: managers localise their
+          SNMPv3 keys to it.</li>
+        <li><strong>Access</strong> — the versions it answers, its read and write communities,
+          and its SNMPv3 users.</li>
+        <li><strong>Notifications</strong> — where it sends traps and INFORMs, and when.</li>
+        <li><strong>Data</strong> — the model's size, values of its own, and a preview of
+          everything it answers.</li>
+        <li><strong>Faults</strong> — what it is made to do wrong, applied at once to a saved
+          device.</li>
+      </ul>
+      <p>
+        A running device that is saved restarts, so it answers as configured. Its communities
+        and passphrases are kept in the system's credential store, never in
+        <code>simulator.json</code>; in the editor they are masked, and the eye beside each shows
+        it — except in Anonymous Mode.
+      </p>
+      <figure class="shot" style="margin-top:1.5rem">
+        <img class="shot-light" src="assets/img/simulator-editor-light-1200.webp"
+             srcset="assets/img/simulator-editor-light-1200.webp 1200w, assets/img/simulator-editor-light-2000.webp 2000w"
+             sizes="(max-width: 900px) 100vw, 820px"
+             alt="A new simulated device in SnmpLens: the model picker by category with a custom model and its icon, then the name, the loopback address and the port." width="1600" height="1300"
+             loading="lazy" decoding="async" />
+        <img class="shot-dark" src="assets/img/simulator-editor-dark-1200.webp"
+             srcset="assets/img/simulator-editor-dark-1200.webp 1200w, assets/img/simulator-editor-dark-2000.webp 2000w"
+             sizes="(max-width: 900px) 100vw, 820px"
+             alt="A new simulated device in SnmpLens: the model picker by category with a custom model and its icon, then the name, the loopback address and the port." width="1600" height="1300"
+             loading="lazy" decoding="async" />
+        <figcaption>A new device: its model — a custom one among the catalogue, with its icon —
+          its name, and the loopback address SnmpLens suggested.</figcaption>
+      </figure>
+
+      <h3>Who may read, and who may write</h3>
+      <p>
+        v1 and v2c read with the community. Give the device a <strong>write community</strong>
+        as well and a SET with it changes what the device answers; an SNMPv3 user writes when
+        <strong>Can write (SET)</strong> is ticked. What is written holds until the device
+        restarts, as a running configuration does until it is saved.
+      </p>
+      <p>
+        Every varbind is checked before any is applied, so a SET is applied whole or not at all.
+        An instance nothing answered is created where one can sit, and a table row is created
+        and destroyed through its <code>RowStatus</code> — <code>createAndGo</code>,
+        <code>createAndWait</code>, <code>destroy</code> — as the MIBs loaded in SnmpLens
+        describe it, so the <a href="snmp-tables.html#tables">row editor</a> works against a simulated device as
+        it does against a real one. A manager that only reads is answered
+        <code>noAccess</code>, and the agent's own counters, engine and users are never written.
+      </p>
+      <figure class="shot" style="margin-top:1.5rem">
+        <img class="shot-light" src="assets/img/simulator-access-light-1200.webp"
+             srcset="assets/img/simulator-access-light-1200.webp 1200w, assets/img/simulator-access-light-2000.webp 2000w"
+             sizes="(max-width: 900px) 100vw, 820px"
+             alt="The Access tab of a simulated device: a read and a write community, masked with an eye to show them, and two SNMPv3 users, the second allowed to SET." width="1600" height="1250"
+             loading="lazy" decoding="async" />
+        <img class="shot-dark" src="assets/img/simulator-access-dark-1200.webp"
+             srcset="assets/img/simulator-access-dark-1200.webp 1200w, assets/img/simulator-access-dark-2000.webp 2000w"
+             sizes="(max-width: 900px) 100vw, 820px"
+             alt="The Access tab of a simulated device: a read and a write community, masked with an eye to show them, and two SNMPv3 users, the second allowed to SET." width="1600" height="1250"
+             loading="lazy" decoding="async" />
+        <figcaption>A read and a write community, and two SNMPv3 users — the second allowed to SET.</figcaption>
+      </figure>
+
+      <h3>What it sends</h3>
+      <p>
+        Up to eight destinations, in v1, v2c or v3, as traps or acknowledged INFORMs: when the
+        device starts, when a request is refused, on schedules — a named notification or any at
+        random, regular or not — and on request from the list. A new destination is SnmpLens on
+        this machine, at the trap listener's port. An SNMPv3 INFORM needs the receiver's engine
+        ID, and the editor fills in SnmpLens's own. A device sends twenty notifications a second
+        at most, so a flood of refused requests cannot become a flood on the network.
+      </p>
+      <figure class="shot" style="margin-top:1.5rem">
+        <img class="shot-light" src="assets/img/simulator-traps-light-1200.webp"
+             srcset="assets/img/simulator-traps-light-1200.webp 1200w, assets/img/simulator-traps-light-2000.webp 2000w"
+             sizes="(max-width: 900px) 100vw, 820px"
+             alt="The Notifications tab of a simulated device: traps to SnmpLens on this machine and INFORMs to a collector on the network, sent at start, on a refused request and on two schedules." width="1600" height="1600"
+             loading="lazy" decoding="async" />
+        <img class="shot-dark" src="assets/img/simulator-traps-dark-1200.webp"
+             srcset="assets/img/simulator-traps-dark-1200.webp 1200w, assets/img/simulator-traps-dark-2000.webp 2000w"
+             sizes="(max-width: 900px) 100vw, 820px"
+             alt="The Notifications tab of a simulated device: traps to SnmpLens on this machine and INFORMs to a collector on the network, sent at start, on a refused request and on two schedules." width="1600" height="1600"
+             loading="lazy" decoding="async" />
+        <figcaption>Traps to SnmpLens here, INFORMs to a collector on the network — at start, on a
+          refused request, and on two schedules.</figcaption>
+      </figure>
+
+      <h3>Faults</h3>
+      <p>
+        The lightning button in the list, or the <strong>Faults</strong> tab, makes a device
+        misbehave while it runs, without restarting it — its uptime and counters are what a fault
+        is tested against: a latency with jitter, a share of requests lost, a device that answers
+        nothing (and still sends its notifications), a share answered with <code>genErr</code> or
+        <code>tooBig</code>, and counters running 10, 100 or 1000 times faster, so that a
+        Counter32 wraps in minutes. They are what the reachability alerts, the
+        <a href="snmp-monitoring.html#overrun">overload guardrail</a> and the counter-wrap arithmetic are tested
+        against, and they are kept with the device.
+      </p>
+
+      <h3>Shaping its data</h3>
+      <p>
+        Some models take a size: the Catalyst's ports — 2 up to 24 or 48, its uplinks keeping
+        their index so that its notifications still name them —, the Synology's disks (1 to 9),
+        the rack PDU's outlets (8 to 24) and the Linux server's processors (1 to 64). Any device
+        takes <strong>values of its own</strong>, OID by OID, in the types a model file uses:
+        each takes the place of the model's object at its OID, or adds an instance the model does
+        not have. One that would sit under another instance is refused when the device is saved.
+      </p>
+      <p>
+        The <strong>preview</strong> shows what the device would answer, from the settings on
+        screen — saved or not —, read as if it had run since the tab was opened and read again
+        every five seconds, so that what moves is seen moving. Each row says how its value
+        behaves — static, counter, gauge, uptime, clock, computed — and can be narrowed to what
+        moves. Each object is named from the loaded MIBs, <code>IF-MIB::ifDescr.3</code>, and the
+        filter takes an OID subtree or a name. The columns keep the width they are dragged to, or
+        stepped to with the arrow keys.
+      </p>
+      <figure class="shot" style="margin-top:1.5rem">
+        <img class="shot-light" src="assets/img/simulator-data-light-1200.webp"
+             srcset="assets/img/simulator-data-light-1200.webp 1200w, assets/img/simulator-data-light-2000.webp 2000w"
+             sizes="(max-width: 900px) 100vw, 820px"
+             alt="The Data tab of a simulated switch: twelve ports on a 24-port model, two values of its own, and a preview table of OIDs with their MIB names, types, behaviour and values." width="1600" height="1650"
+             loading="lazy" decoding="async" />
+        <img class="shot-dark" src="assets/img/simulator-data-dark-1200.webp"
+             srcset="assets/img/simulator-data-dark-1200.webp 1200w, assets/img/simulator-data-dark-2000.webp 2000w"
+             sizes="(max-width: 900px) 100vw, 820px"
+             alt="The Data tab of a simulated switch: twelve ports on a 24-port model, two values of its own, and a preview table of OIDs with their MIB names, types, behaviour and values." width="1600" height="1650"
+             loading="lazy" decoding="async" />
+        <figcaption>A 24-port switch given twelve ports, a contact and a CPU figure of its own —
+          and what it answers, named from the MIBs, each value saying whether it moves.</figcaption>
+      </figure>
+
+      <h3>A bench as a file</h3>
+      <p>
+        <strong>Export all…</strong>, or a device's own export button, writes the devices as
+        JSON, and asks every time whether to put their passwords in: the file then says which,
+        with <code>"secrets": "included"</code> or <code>"omitted"</code>. <strong>Import
+        devices…</strong> makes each device new on this machine — its own ID and engine, and
+        another address when its own is taken. A device that cannot be made here, of a custom
+        model that is not installed say, is refused on its own; devices imported without their
+        passwords start once they are given them in the editor.
+      </p>
+    </section>
+
+    <section id="simulator-models">
+      <h2>Writing a simulator model</h2>
+      <p>
+        The catalogue can be extended with models of your own: a JSON file saying what a device
+        answers, imported from the model picker with <strong>Import models…</strong> on its own,
+        or in a ZIP that also carries the model's icon — PNG, JPEG or GIF, up to 512&nbsp;×&nbsp;512
+        pixels. An archive may hold several models, and a model imported again replaces the one
+        kept and restarts the devices made from it.
+      </p>
+      <pre><code>{
+  "kind": "snmplens-simulator-model",
+  "formatVersion": 1,
+  "id": "acme-crac",
+  "name": "Acme CRAC-40 cooling unit",
+  "vendor": "Acme",
+  "category": "environment",
+  "icon": "acme-crac.png",
+  "system": { "descr": "Acme CRAC-40 controller, firmware 3.2.1", "objectId": "1.3.6.1.4.1.32473.1.40" },
+  "interfaces": [{ "descr": "eth0", "speedMbps": 100, "up": true, "inOctetsPerSec": 400, "outOctetsPerSec": 900 }],
+  "objects": [
+    { "oid": "1.3.6.1.4.1.32473.2.2.1.1.{#}", "instances": [1, 2, 3], "type": "Integer32", "value": "{#}" },
+    { "oid": "1.3.6.1.4.1.32473.2.2.1.2.{#}", "instances": [1, 2, 3], "type": "OctetString", "value": "Sensor {#}" },
+    { "oid": "1.3.6.1.4.1.32473.2.2.1.3.{#}", "instances": [1, 2, 3], "type": "Integer32", "gauge": { "min": 180, "max": 260 } },
+    { "oid": "1.3.6.1.4.1.32473.2.4.0", "type": "Counter64", "counter": { "perSecond": 1, "start": 31536000 } },
+    { "oid": "1.3.6.1.4.1.32473.3.1.0", "type": "OctetString", "value": "Return air above 27 °C", "notifyOnly": true }
+  ],
+  "notifications": [
+    { "name": "acmeHighTemperature", "oid": "1.3.6.1.4.1.32473.0.1",
+      "objects": ["1.3.6.1.4.1.32473.2.2.1.3.2", "1.3.6.1.4.1.32473.3.1.0"] }
+  ]
+}</code></pre>
+      <div class="table-scroll">
+        <table>
+          <caption class="visually-hidden">The fields of a simulator model file</caption>
+          <thead><tr><th scope="col">Field</th><th scope="col">What it says</th></tr></thead>
+          <tbody>
+            <tr><td><code>id</code></td><td>Lower-case letters, digits and hyphens; the model is listed as <code>custom:&lt;id&gt;</code>, so it can never take a built-in model's place</td></tr>
+            <tr><td><code>category</code></td><td><code>server</code>, <code>network</code>, <code>security</code>, <code>wireless</code>, <code>storage</code>, <code>power</code>, <code>printing</code>, <code>environment</code> or <code>other</code></td></tr>
+            <tr><td><code>icon</code></td><td>A file in the same ZIP; a model imported alone keeps the icon it already had</td></tr>
+            <tr><td><code>system</code></td><td><code>descr</code> and <code>objectId</code> (sysDescr, sysObjectID) are required; <code>contact</code>, <code>location</code> and <code>services</code> are not. sysName is the device's own name</td></tr>
+            <tr><td><code>interfaces</code></td><td>IF-MIB's tables: <code>descr</code>, <code>name</code>, <code>alias</code>, <code>type</code> (IANAifType), <code>mtu</code>, <code>speedMbps</code>, <code>up</code>, <code>adminDown</code>, and the rates <code>inOctetsPerSec</code>, <code>outOctetsPerSec</code>, <code>errorsPerSec</code> the counters move at</td></tr>
+            <tr><td><code>objects[].type</code></td><td><code>Integer32</code>, <code>OctetString</code>, <code>ObjectIdentifier</code>, <code>IpAddress</code>, <code>Counter32</code>, <code>Gauge32</code>, <code>Unsigned32</code>, <code>TimeTicks</code>, <code>Counter64</code>, <code>Opaque</code></td></tr>
+            <tr><td>behaviour</td><td>Exactly one of <code>value</code>, <code>hex</code> (octets), <code>uptime</code>, <code>secondsUp</code>, <code>gauge</code> (<code>min</code>, <code>max</code>, <code>periodSec</code>) and <code>counter</code> (<code>perSecond</code>, <code>start</code>, <code>swing</code>, <code>periodSec</code>)</td></tr>
+            <tr><td><code>instances</code></td><td>A table's rows: <code>{#}</code> in the OID — and in a string value — becomes each; <code>"value": "{#}"</code> is the row's own index</td></tr>
+            <tr><td><code>notifyOnly</code></td><td>An accessible-for-notify object: carried by notifications, never answered to a request</td></tr>
+            <tr><td><code>notifications</code></td><td>The model's own, beside <code>coldStart</code>, <code>warmStart</code> and <code>authenticationFailure</code>, which every device sends</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p>
+        A file is read the way a preset is: what it says it is first, then all of it, strictly —
+        a field the format does not define is refused rather than ignored, since a misspelt
+        <code>vaule</code> would otherwise be an object with no value. The model is then built
+        once, so an OID given twice, one under another, or a value its type cannot carry is
+        refused at import, naming the field or the OID. Some OIDs are the agent's own and no
+        model may answer them: SNMPv2-MIB's snmp group on every device, and for SNMPv3
+        snmpEngine, the MPD and USM statistics — read live from what the agent counts as it
+        answers.
+      </p>
+      <p class="muted small">
+        The example is <code>pkg/simulator/testdata/custom-model.json</code> in the repository;
+        32473 is the enterprise number RFC 5612 reserves for documentation.
+      </p>
+    </section>
+
+    <section id="simulator-packages">
+      <h2>Packages and recordings</h2>
+      <p>
+        A model can also be spread over the files of one folder — a <strong>package</strong> —
+        so that each file says one thing, and so that a device can answer what a real one
+        answered, recorded:
+      </p>
+      <pre><code>acme-gateway/
+├── model.json         what the device is: the format above, "system" optional once a walk records one
+├── oids.json          objects, as { "objects": [ … ] } — or several files in oids/
+├── traps.json         notifications, as { "notifications": [ … ] }
+├── walks/             what a real device answered: snmpsim .snmprec, or snmpwalk -On output
+│   └── gateway.snmprec
+└── acme-gateway.png   the icon model.json names</code></pre>
+      <p>
+        Zip the folder and import it; one archive may hold several packages and lone models.
+        Record a walk with <code>snmpwalk -v2c -c public -On -Ox &lt;host&gt; .1.3.6.1</code> — and
+        <code>.1.0.8802</code> if the device answers LLDP — or with snmpsim's recorder:
+        <code>-On</code> keeps the OIDs numeric, and <code>-Ox</code> keeps an OCTET STRING's
+        octets rather than the text a DISPLAY-HINT makes of them.
+      </p>
+      <ul>
+        <li><strong>What is written wins over what was recorded</strong>, OID by OID — which is
+          how a recorded constant is made to move, or a recorded value corrected. When
+          <code>model.json</code> gives <code>interfaces</code>, IF-MIB is made from them and the
+          walks' own is left out.</li>
+        <li><strong>The agent's own objects stay behind.</strong> The snmp group and everything
+          under <code>1.3.6.1.6.3</code> — the recorded device's engine, USM users, VACM groups
+          and community strings — are never served, and the import says how many were left out.</li>
+        <li><strong>The system group is made, never replayed.</strong> sysName is the simulated
+          device's name and sysUpTime its own uptime; the rest is what the walks recorded, unless
+          <code>model.json</code> says otherwise.</li>
+        <li><strong>Recorded counters move</strong>, each from the value recorded at the rate it
+          had averaged since the device booted, swinging around it as traffic does.</li>
+      </ul>
+      <h3>Recording a device</h3>
+      <p>
+        <strong>Record a device…</strong> in the model picker walks a real device — with the
+        identifiers its target uses — and keeps what it answered as a package: a model like any
+        other, from which a simulated device answers what the real one did. The recorded agent's
+        own subtree, with its user names and community table, is never written. A recording can
+        be stopped, and then keeps nothing. <strong>Export</strong>, beside a custom model, writes
+        it back out as a package folder with its icon — which is how a recording is edited: add an
+        <code>oids.json</code> beside its walk, or a <code>traps.json</code>, and import it again.
+      </p>
+      <p class="muted small">
+        A walk is at most 16&nbsp;MB, and a package's walks record at most 65&nbsp;536 objects
+        between them. A line of a walk that cannot be read is left out and counted, and the import
+        says where the first one was.
+      </p>
+    </section>
+
+    <hr />
+
+    <nav class="doc-pager" aria-label="Documentation pages">
+      <a class="prev" href="snmp-alerting.html"><span>Previous</span>Events and alerts</a>
+      <a class="next" href="network-discovery.html"><span>Next</span>Discovery and maps</a>
+    </nav>
+
+    <hr />
+
+    <p class="muted">
+      Something missing or wrong here?
+      <a href="https://github.com/SnmpLens/SnmpLens/issues/new">Open an issue</a> — the
+      documentation is part of the repository and takes patches like anything else.
+    </p>
+
+  </div>
+</main>
+
+<footer class="site-footer">
+  <div class="wrap">
+    <div class="footer-grid">
+      <div>
+        <a class="brand" href="./" style="margin-bottom:0.6rem"><img src="assets/img/favicon-48.png" alt="" width="26" height="26" />SnmpLens</a>
+        <p class="muted small" style="max-width:34ch">A desktop SNMP MIB browser, editor and alert router. MIT licensed, built in the open.</p>
+      </div>
+      <div>
+        <h2>Project</h2>
+        <ul>
+          <li><a href="documentation.html">Documentation</a></li>
+          <li><a href="download.html">Download</a></li>
+          <li><a href="changelog.html">Changelog</a></li>
+        </ul>
+      </div>
+      <div>
+        <h2>Contribute</h2>
+        <ul>
+          <li><a href="contributing.html">Contributing guide</a></li>
+          <li><a href="security.html">Security policy</a></li>
+          <li><a href="https://github.com/SnmpLens/SnmpLens/issues">Issue tracker</a></li>
+        </ul>
+      </div>
+      <div>
+        <h2>Source</h2>
+        <ul>
+          <li><a href="https://github.com/SnmpLens/SnmpLens">Repository</a></li>
+          <li><a href="https://github.com/SnmpLens/SnmpLens/releases">Releases</a></li>
+          <li><a href="https://github.com/SnmpLens/SnmpLens/blob/main/LICENSE">MIT licence</a></li>
+        </ul>
+      </div>
+    </div>
+    <div class="colophon">
+      <p>© 2026 Geoffrey Lecoq · Released under the MIT licence.</p>
+      <p>Built with <a href="https://wails.io/">Wails</a>, <a href="https://go.dev/">Go</a> and <a href="https://svelte.dev/">Svelte</a>.</p>
+    </div>
+  </div>
+</footer>
+
+<script>
+// Highlight the section currently on screen in the table of contents.
+// Progressive: without it every link still works, it just does not follow you.
+// Only the current page's sections take part: the other links are pages, and the
+// link to this one keeps its aria-current="page".
+(function () {
+  var links = Array.prototype.slice.call(document.querySelectorAll('.toc a.sub'));
+  var map = {};
+  links.forEach(function (a) {
+    var el = document.getElementById(a.hash.slice(1));
+    if (el) map[a.hash.slice(1)] = a;
+  });
+  if (!('IntersectionObserver' in window)) return;
+
+  var seen = {};
+  var io = new IntersectionObserver(function (entries) {
+    entries.forEach(function (e) { seen[e.target.id] = e.isIntersecting; });
+    var current = null;
+    Object.keys(map).forEach(function (id) { if (seen[id] && !current) current = id; });
+    links.forEach(function (a) { a.classList.remove('current'); a.removeAttribute('aria-current'); });
+    if (current && map[current]) {
+      map[current].classList.add('current');
+      map[current].setAttribute('aria-current', 'true');
+    }
+  }, { rootMargin: '-80px 0px -70% 0px' });
+
+  Object.keys(map).forEach(function (id) { io.observe(document.getElementById(id)); });
+})();
+</script>
+<script src="assets/site.js" defer></script>
+</body>
+</html>

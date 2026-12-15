@@ -42,6 +42,7 @@ type settingsDialog struct {
 	list         widget.List
 	save, cancel widget.Clickable
 	general      generalForm
+	service      serviceForm
 }
 
 // generalForm is GeneralSettings.svelte's: the fields as typed, read back
@@ -71,6 +72,7 @@ func (u *ui) openSettings() {
 	s.list.Position = layout.Position{}
 	g := &s.general
 	g.load(u.app.GeneralSettings(), u.tr.Locale())
+	s.service = serviceForm{}
 }
 
 func (g *generalForm) load(v app.GeneralSettings, speaking string) {
@@ -163,6 +165,7 @@ func (u *ui) saveSettings() {
 	if want := i18n.Choose(v.Locale, i18n.System()); want != u.tr.Locale() {
 		if tr, err := i18n.Load(u.locales, want); err == nil {
 			u.tr = tr
+			u.app.TraySetLabels(tr.T("tray.show"), tr.T("tray.quit"))
 		} else {
 			u.m.tell(message{text: err.Error()}, kit.StateBad)
 		}
@@ -186,8 +189,15 @@ func (u *ui) settingsDialog(gtx C, f frame) {
 		return
 	}
 	if s.nav.Update(gtx) {
-		// Each section opens at its top.
+		// Each section opens at its top, read again.
 		s.list.Position = layout.Position{}
+		if !s.service.busy && !s.service.saving {
+			s.service = serviceForm{}
+		}
+	}
+	section := settingsSections[s.nav.Selected].id
+	if section == "service" {
+		u.updateService(gtx, f)
 	}
 	g := &s.general
 	_, valid := g.read(true)
@@ -211,10 +221,13 @@ func (u *ui) settingsDialog(gtx C, f frame) {
 			content := func(gtx C) D {
 				return material.List(u.th.Material(), &s.list).Layout(gtx, 1, func(gtx C, _ int) D {
 					return layout.UniformInset(20).Layout(gtx, func(gtx C) D {
-						if settingsSections[s.nav.Selected].id != "general" {
-							return u.sectionNotYet(gtx)
+						switch section {
+						case "general":
+							return u.generalSection(gtx, f)
+						case "service":
+							return u.serviceSection(gtx)
 						}
-						return u.generalSection(gtx, f)
+						return u.sectionNotYet(gtx)
 					})
 				})
 			}

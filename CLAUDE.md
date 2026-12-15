@@ -266,6 +266,10 @@ list must read Escape before the dialog reads it as Cancel. **An overlay knows w
 a handler over the whole window that every press reaches (Gio delivers a press to the enclosing areas' handlers
 too): a select's list opens above its field when there is more room there, as a native one does. What a goroutine
 finds comes back through `model.post` and `model.tell` (a notification), never by writing the window's state.
+Background mode comes to it with the Service section (`windows.go`): Gio cannot hide a window, and Wayland has no
+such thing, so closing it in background mode ends the WINDOW and not the application — `Lifecycle.HideOnClose`
+decides, as it does for the webview's `OnBeforeClose` — and the tray's "Open SnmpLens", or a hidden start that finds
+no tray, opens a new one over the same state.
 
 **The MIB panel is the webview's** (`mibtree.go`, `mibview.go`): the tree the load returns, searched and filtered by
 `filterTree`'s rule, compact by default, with its breadcrumb, keyboard, favourites and details; what a node offers

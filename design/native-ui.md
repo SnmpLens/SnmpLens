@@ -186,7 +186,11 @@ Proposed on 2026-12-15, the prototype seen.
   - **The settings, a section at a time**, the user's order of 2026-12-15, between c and d: the dialog
     (`settings.go`) and General first — the network defaults, the history kept, the updates, the theme, the
     language — written through `Lifecycle.SaveGeneralSettings`, which writes those fields and keeps every other,
-    and applied to the window at once. A section not yet drawn says so in the dialog. Then Service, then SNMP with
+    and applied to the window at once. A section not yet drawn says so in the dialog. Then Service (`service.go`):
+    service.json, the login entry and the system service, each written as it is changed as the webview writes them;
+    and with it background mode in this window (`windows.go`): Gio cannot hide a window, and Wayland has no such
+    thing, so closing it in background mode ends the window and not the application, and the tray opens a new one
+    over the same state. Then SNMP with
     d (the identifiers and profiles are sealed, and Go must open and seal them), MIBs and presets, Notifications,
     Backup. Left out on purpose: Reset and Debug, and anonymous mode, which masks what the webview shows and nothing
     of this window yet.

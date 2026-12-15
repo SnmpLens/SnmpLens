@@ -18,13 +18,11 @@ import (
 func (s *shell) settle(what string, done func() bool) (said []string) {
 	s.t.Helper()
 	deadline := time.Now().Add(2 * time.Second)
+	from := len(s.said)
 	for {
-		for _, t := range s.u.m.takeTold() {
-			said = append(said, s.u.say(t.msg))
-		}
 		s.frame()
 		if done() {
-			return said
+			return s.said[from:]
 		}
 		if time.Now().After(deadline) {
 			s.t.Fatalf("%s: still waiting", what)

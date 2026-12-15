@@ -112,6 +112,8 @@ type shell struct {
 	size    image.Point
 	version chan string
 	app     *fakeApp
+	// said is every message the window showed, in order.
+	said []string
 }
 
 // fakeApp is the application as the window asks it, holding its settings in
@@ -130,6 +132,7 @@ type fakeApp struct {
 	mu       sync.Mutex
 	asked    []snmp.TestRequest
 	bound    []string
+	fakeService
 }
 
 func (f *fakeApp) Targets() *app.TargetBook { return f.book }
@@ -181,6 +184,7 @@ func (f *fakeApp) StateSave(key, value string) error {
 
 func (f *fakeApp) SetSnmpVersion(v string) error        { f.version <- v; return nil }
 func (f *fakeApp) GeneralSettings() app.GeneralSettings { return f.general }
+func (f *fakeApp) TraySetLabels(show, quit string)      {}
 func (f *fakeApp) MonitorCleanup(int) (int64, error)    { return 12, nil }
 func (f *fakeApp) CheckForUpdate() updater.UpdateInfo   { return updater.UpdateInfo{} }
 func (f *fakeApp) SaveGeneralSettings(g app.GeneralSettings) error {
@@ -205,6 +209,7 @@ func newShell(t *testing.T, width int) *shell {
 	}}
 	m := newModel(func() {})
 	s.u = newUI(m, &names{}, "test", tr, s.app, os.DirFS("../../frontend/src/i18n"))
+	s.u.heard = func(text string) { s.said = append(s.said, text) }
 	s.gtx = layout.Context{Ops: new(op.Ops), Source: s.r.Source(), Metric: unit.Metric{PxPerDp: 1, PxPerSp: 1}}
 	s.frame()
 	return s

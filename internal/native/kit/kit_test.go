@@ -168,6 +168,19 @@ func TestACheckboxIsTickedAndUnticked(t *testing.T) {
 	}
 }
 
+// A checkbox that is off is not ticked by a click.
+func TestADisabledCheckboxIgnoresAClick(t *testing.T) {
+	h := newHarness(400)
+	var b widget.Bool
+	box := h.th.Checkbox(&b, "Start minimised to the tray").Off(true).Layout
+	dims := h.frame(box)
+	h.click(image.Pt(8, dims.Size.Y/2))
+	h.frame(box)
+	if b.Value {
+		t.Error("a click ticked a box that is off")
+	}
+}
+
 // A badge is never narrower than it is tall: a sliver is not a pill.
 func TestABadgeIsNeverNarrowerThanTall(t *testing.T) {
 	h := newHarness(400)

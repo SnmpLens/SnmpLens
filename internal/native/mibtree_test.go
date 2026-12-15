@@ -38,7 +38,7 @@ func testTree() []*mib.Node {
 func loaded() *mibTree {
 	var t mibTree
 	t.init()
-	t.load(testTree())
+	t.load(mib.MibLoadResponse{Tree: testTree()})
 	t.flatten()
 	return &t
 }
@@ -138,7 +138,7 @@ func TestContainsFold(t *testing.T) {
 func TestTheArrowsWalkTheTree(t *testing.T) {
 	s := newShell(t, 1400)
 	u := s.u
-	u.mib.load(testTree())
+	u.mib.load(mib.MibLoadResponse{Tree: testTree()})
 	u.mib.flatten()
 	tr := &u.mib
 	press := func(k key.Name) {
@@ -179,7 +179,7 @@ func TestTheArrowsWalkTheTree(t *testing.T) {
 func TestAFavouriteIsTheWebviewsDocument(t *testing.T) {
 	s := newShell(t, 1400)
 	u := s.u
-	u.mib.load(testTree())
+	u.mib.load(mib.MibLoadResponse{Tree: testTree()})
 	sysName := u.mib.byOID["1.3.6.1.2.1.1.5"]
 	u.act(s.gtx, actAddFavourite, sysName)
 	doc := s.app.state[favouritesKey]
@@ -210,7 +210,7 @@ func TestAFavouriteIsTheWebviewsDocument(t *testing.T) {
 func TestTheMenuOffersWhatTheNodeCanDo(t *testing.T) {
 	s := newShell(t, 1400)
 	u := s.u
-	u.mib.load(testTree())
+	u.mib.load(mib.MibLoadResponse{Tree: testTree()})
 	offered := func(oid string) string {
 		items, acts := u.menuItems(u.mib.byOID[oid])
 		var b strings.Builder
@@ -250,7 +250,7 @@ func TestARowsMenuIsDrivenFromTheKeyboard(t *testing.T) {
 	s := newShell(t, 1400)
 	u := s.u
 	u.m.setMibs(1)
-	u.m.post(func() { u.mib.load(testTree()) })
+	u.m.post(func() { u.mib.load(mib.MibLoadResponse{Tree: testTree()}) })
 	s.frame()
 	s.frame()
 	// The first row is somewhere under the search field and the buttons.

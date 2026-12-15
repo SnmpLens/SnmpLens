@@ -2,11 +2,14 @@ package native
 
 import (
 	"image"
+	"image/color"
 	"math"
 	"slices"
 	"strings"
 
+	"gioui.org/io/pointer"
 	"gioui.org/layout"
+	"gioui.org/op"
 	"gioui.org/widget"
 
 	"SnmpLens/internal/app"
@@ -49,12 +52,15 @@ type mibsForm struct {
 	folders  []app.MibFolder
 	system   []app.SystemMibDirectory
 	verdicts map[string]int
-	clicks   map[string]*folderClicks
-	newPath  widget.Editor
-	browse   widget.Clickable
-	add      widget.Clickable
-	reload   widget.Clickable
-	loading  bool
+	// library opens the Library; levels opens it at the modules of a verdict.
+	library widget.Clickable
+	levels  map[string]*widget.Clickable
+	clicks  map[string]*folderClicks
+	newPath widget.Editor
+	browse  widget.Clickable
+	add     widget.Clickable
+	reload  widget.Clickable
+	loading bool
 
 	removing  string
 	removeDlg kit.Dialog
@@ -102,6 +108,12 @@ var verdictLevels = []struct{ level, icon, key string }{
 	{level: "error", icon: "circle-alert", key: "settings.mibs.verdict.error"},
 	{level: "warning", icon: "triangle-alert", key: "settings.mibs.verdict.warning"},
 	{level: "ok", icon: "circle-check", key: "settings.mibs.verdict.ok"},
+}
+
+// stateOfVerdict is mibLibrary.js's: the Library's state listing the modules
+// of a verdict. A warning is loaded, as a module that loads with warnings is.
+func stateOfVerdict(level string) string {
+	return map[string]string{"failed": libFailed, "error": libError, "warning": libLoaded, "ok": libLoaded}[level]
 }
 
 // countVerdicts counts the loaded files' verdicts by level.
@@ -275,6 +287,7 @@ func cmpErr(errs ...error) error {
 // loaded again, and the tree and the header told.
 func (u *ui) reloadMibs(done func()) {
 	src := u.app
+	u.mib.loading = true
 	go func() {
 		resp := src.LoadMibs()
 		loaded := 0
@@ -284,7 +297,8 @@ func (u *ui) reloadMibs(done func()) {
 			}
 		}
 		u.m.post(func() {
-			u.mib.load(resp.Tree)
+			u.mib.loading = false
+			u.mib.load(resp)
 			if done != nil {
 				done()
 			}
@@ -299,7 +313,7 @@ func (u *ui) updateMibs(gtx C) {
 	if !f.read {
 		f.read = true
 		f.newPath.SingleLine, f.newPath.Submit = true, true
-		f.clicks = map[string]*folderClicks{}
+		f.clicks, f.levels = map[string]*folderClicks{}, map[string]*widget.Clickable{}
 		s.rows, s.notes = map[string]*sourceClicks{}, map[string]indexNote{}
 		u.readMibs()
 	}
@@ -310,6 +324,16 @@ func (u *ui) updateMibs(gtx C) {
 			f.clicks[path] = c
 		}
 		return c
+	}
+	if f.library.Clicked(gtx) {
+		u.settings.open = false
+		u.openInLibrary("", "", "", nil)
+	}
+	for _, v := range verdictLevels {
+		if clickOf(f.levels, v.level).Clicked(gtx) {
+			u.settings.open = false
+			u.openInLibrary("", "", stateOfVerdict(v.level), nil)
+		}
 	}
 	src := u.app
 	for _, d := range f.folders {
@@ -511,21 +535,16 @@ func (u *ui) mibsSection(gtx C) D {
 			continue
 		}
 		col := map[string]kit.State{"failed": kit.StateBad, "error": kit.StateBad, "warning": kit.StateWarn, "ok": kit.StateGood}[v.level]
-		glyph, text := v.icon, tr.T(v.key, "count", n)
-		counts = append(counts, func(gtx C) D {
-			return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
-				layout.Rigid(func(gtx C) D { return icon.Layout(gtx, glyph, 13, c.Kind(col)) }),
-				layout.Rigid(layout.Spacer{Width: 5}.Layout),
-				layout.Rigid(th.Label(12, c.Kind(col), text).Medium().Layout),
-			)
-		})
+		glyph, text, click := v.icon, tr.T(v.key, "count", n), clickOf(f.levels, v.level)
+		counts = append(counts, func(gtx C) D { return u.verdictPill(gtx, click, glyph, text, c.Kind(col)) })
 	}
 	return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
 		layout.Rigid(func(gtx C) D {
 			return th.Section(gtx, tr.T("settings.mibs.libraryTitle"), "layers", func(gtx C) D {
 				return u.rows(gtx, 8,
 					u.sub(tr.T("settings.mibs.libraryHint")),
-					func(gtx C) D { return kit.Flow(gtx, 14, counts...) },
+					func(gtx C) D { return kit.Flow(gtx, 6, counts...) },
+					th.Button(&f.library, kit.Primary, tr.T("settings.mibs.openLibrary")).WithIcon("layers").Layout,
 				)
 			})
 		}),
@@ -538,6 +557,32 @@ func (u *ui) mibsSection(gtx C) D {
 			return th.Section(gtx, tr.T("settings.mibs.sources.title"), "package", u.mibSourcesView)
 		}),
 	)
+}
+
+// verdictPill is .verdict-count: a verdict's count in its colour, a pill whose
+// border takes the accent when pointed at, opening the Library at it.
+func (u *ui) verdictPill(gtx C, click *widget.Clickable, glyph, text string, col color.NRGBA) D {
+	c := u.th.C
+	return click.Layout(gtx, func(gtx C) D {
+		m := op.Record(gtx.Ops)
+		dims := layout.Inset{Top: 2, Bottom: 2, Left: 8, Right: 8}.Layout(gtx, func(gtx C) D {
+			return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
+				layout.Rigid(func(gtx C) D { return icon.Layout(gtx, glyph, 13, col) }),
+				layout.Rigid(layout.Spacer{Width: 4}.Layout),
+				layout.Rigid(u.th.Label(12, col, text).Layout),
+			)
+		})
+		call := m.Stop()
+		edge := c.Border
+		if click.Hovered() {
+			edge = c.Accent
+		}
+		r := image.Rectangle{Max: dims.Size}
+		call.Add(gtx.Ops)
+		kit.Outline(gtx, edge, r, dims.Size.Y/2, gtx.Dp(1))
+		pointer.CursorPointer.Add(gtx.Ops)
+		return dims
+	})
 }
 
 // mibFoldersView is the folders' fieldset: the MIB folder, those added, the

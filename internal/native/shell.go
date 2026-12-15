@@ -225,6 +225,8 @@ func (u *ui) body(gtx C, f frame, view panelView) D {
 					return u.dashboardPage(gtx, f)
 				case tabNetwork:
 					return u.networkPageView(gtx)
+				case tabMIB:
+					return u.mibTabPage(gtx)
 				default:
 					return u.notDrawn(gtx, t)
 				}
@@ -266,6 +268,11 @@ func (u *ui) layout(gtx C) D {
 		// Read again the next time it is opened: an operation since has
 		// added to it.
 		u.history.shown = false
+	}
+	if tabs[u.tab.Selected].id != tabMIB {
+		// Asked again when it is shown again, as the webview's panel is
+		// when it mounts.
+		u.lib.visible = false
 	}
 	f := u.snapshot()
 	class := classOf(float32(gtx.Constraints.Max.X) / gtx.Metric.PxPerDp)

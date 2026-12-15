@@ -87,6 +87,9 @@ type model struct {
 	// sim counts what the simulator said: its devices changed, its models
 	// changed, and how many objects a recording has walked.
 	sim simNews
+	// symbols counts mib:symbols: the sources' object names read, which the
+	// Library's page that said "reading" asks again for.
+	symbols int
 	// desk is what the desktop is told (notify.go).
 	desk *desk
 
@@ -436,6 +439,11 @@ func (m *model) onEvent(name string, data ...interface{}) {
 		m.mu.Unlock()
 		m.invalidate()
 		m.refreshHead()
+	case "mib:symbols":
+		m.mu.Lock()
+		m.symbols++
+		m.mu.Unlock()
+		m.invalidate()
 	case "simulator:models":
 		m.mu.Lock()
 		m.sim.models++
@@ -486,6 +494,13 @@ func (m *model) simNews() simNews {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	return m.sim
+}
+
+// symbolsRead counts the times the sources' object names were read.
+func (m *model) symbolsRead() int {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return m.symbols
 }
 
 // takeProgress is how far an update's download has got, when that was said

@@ -117,7 +117,7 @@ func Run(opts app.Options, locales fs.FS) error {
 				loaded++
 			}
 		}
-		m.post(func() { u.mib.load(resp.Tree) })
+		m.post(func() { u.mib.load(resp) })
 		m.setMibs(loaded)
 		n.ready(life.NameOIDs)
 		ws.invalidate()
@@ -147,8 +147,10 @@ func (u *ui) adoptDocuments(docs map[string]string) {
 	transposed := docs[tableTransposedKey] == "true"
 	queries := readQueries(docs[queriesKey])
 	monitorDoc := readMonitorDoc(docs[monitorViewKey])
+	editor, sources := docs[mibViewKey] == "editor", docs[librarySourcesKey] == "true"
 	u.m.post(func() {
 		u.monitor.adopt(monitorDoc)
+		u.lib.editor, u.lib.sourcesOn = editor, sources
 		u.mib.favs, u.ops.transposed = favs, transposed
 		u.ops.queries.list, u.ops.queries.rows = queries, make([]queryRow, len(queries))
 	})
@@ -188,6 +190,7 @@ type windowSource interface {
 	notifySettingsSource
 	backupSettingsSource
 	simulatorSource
+	librarySource
 }
 
 // loop draws the window until it is destroyed.

@@ -388,6 +388,18 @@ a device are built in Go as the renderer builds them (`internal/app/simtarget.go
 or a parameter names its key at run time, which the key test cannot read, so `TestEverySimulatorKeyBuiltIsTranslated`
 asks `en.json` for every one `pkg/simulator` serves.
 
+**The MIB Library is the webview's** (`internal/native/miblibrary.go`, `miblibraryview.go`, `mibmodule.go`), the MIB
+tab's first view; the Editor is not drawn yet. Every state is Go's, read through `MibLibrarySearch` and
+`MibModuleInfo` as the renderer reads it, and what the panel decides is `utils/mibLibrary.js`'s, ported and held to its
+cases. The dependency diagram is `utils/mibDiagram.js`'s layout in Go (`mibdiagram.go`), held to it EXACTLY by one
+table both tests read (`testdata/mibdiagram.json`): the layout is integer steps and averages, with nothing for the
+last bit of a sine to differ in. A module is switched where the settings keep its file (`Lifecycle.SwitchMibFiles`,
+`folderKeyOf` in `internal/app/mibfolders.go`, which `setSwitched` does in the renderer's store), then the MIBs are
+loaded; a fetch from the sources is `MibIndexFetch` one module after another, then `DetectMibFolder` and a load, and
+its import report (`mibimportreport.go`, `buildImportReport` held to `importReport.js`'s cases) opens when it has
+something to say. Each load's diagnostics are kept by the tree (`mibTree.load`), since the Library and the report both
+read them. The verdicts after a load are asked off the window's goroutine: the first after a load analyses every file.
+
 **Files come and go through the system's dialogs** (`internal/native/files.go`, `dialog_*.go`, `clip*.go`), which
 `app.Desktop`'s are too: the FileChooser portal on Linux, which is GNOME's or KDE's own dialog and the only one a
 Flatpak may show (zenity where no portal answers, never where one refused); the common item dialog on Windows, over

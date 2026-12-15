@@ -205,4 +205,12 @@ func TestTheMibSectionChangesTheFolders(t *testing.T) {
 	if src.offers["cisco"] != 5<<20 {
 		t.Errorf("the download's size: %v", src.offers)
 	}
+
+	// A verdict's count opens the Library at the modules in that state, and
+	// the settings close, as the webview's tabRequest closes them.
+	s.push(f.levels["warning"])
+	if st.open || tabs[s.u.tab.Selected].id != tabMIB || s.u.lib.editor || s.u.lib.state != libLoaded {
+		t.Errorf("after a verdict's count: settings open %v, tab %v, editor %v, state %q",
+			st.open, tabs[s.u.tab.Selected].id, s.u.lib.editor, s.u.lib.state)
+	}
 }

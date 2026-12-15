@@ -98,6 +98,16 @@ func (l *Lifecycle) RemoveMibFolder(dir string) error { return l.a.removeMibFold
 // SwitchMibFolder switches every file found in a folder on or off.
 func (l *Lifecycle) SwitchMibFolder(dir string, on bool) error { return l.a.switchMibFolder(dir, on) }
 
+// SwitchMibFiles switches modules' files on or off, as the Library does, and
+// returns the files no folder of the settings holds.
+func (l *Lifecycle) SwitchMibFiles(list []MibSwitch) ([]string, error) {
+	return l.a.switchMibFiles(list)
+}
+
+// DetectMibFolder lists a folder again, what it newly holds switched on: what
+// the Library does after a fetch wrote into the MIB folder.
+func (l *Lifecycle) DetectMibFolder(dir string) error { return l.a.detectMibFolder(dir) }
+
 // MibSources are the index's sources asked and their order, as the renderer
 // keeps them.
 func (l *Lifecycle) MibSources() MibSourcePrefs { return l.a.keptMibSources() }

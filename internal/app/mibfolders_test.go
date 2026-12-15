@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 )
 
@@ -100,4 +101,79 @@ func TestTheMibSourcesAreKept(t *testing.T) {
 func jsonEscape(s string) string {
 	b, _ := json.Marshal(s)
 	return string(b[1 : len(b)-1])
+}
+
+// The Library switches a module's file in the folder of the settings it was
+// read from, found as folderKeyOf finds it whatever the separator, and an
+// added folder the settings had not listed is listed with it; a file of a
+// folder the settings do not hold is refused.
+func TestTheLibrarySwitchesAFileWhereTheSettingsKeepIt(t *testing.T) {
+	root := t.TempDir()
+	mibDir, vendor := filepath.Join(root, "mibs"), filepath.Join(root, "vendor")
+	for dir, files := range map[string][]string{mibDir: {"IF-MIB"}, vendor: {"ACME-MIB", "ACME-TC"}} {
+		if err := os.MkdirAll(dir, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		for _, f := range files {
+			if err := os.WriteFile(filepath.Join(dir, f), []byte("x"), 0o644); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	a := &App{configDir: root, persistentMibDir: mibDir}
+	if err := a.StateSave(mibPathsKey, `{"customPaths":["`+jsonEscape(vendor)+`/"],"enabledMibs":{},"detectedMibs":{},"mine":1}`); err != nil {
+		t.Fatal(err)
+	}
+	refused, err := a.switchMibFiles([]MibSwitch{
+		{Folder: mibDir, File: "IF-MIB", On: false},
+		{Folder: vendor, File: "ACME-MIB", On: false},
+		{Folder: filepath.Join(root, "elsewhere"), File: "OTHER-MIB", On: true},
+	})
+	if err != nil || !slices.Equal(refused, []string{"OTHER-MIB"}) {
+		t.Fatalf("refused %v, %v", refused, err)
+	}
+	p, _ := a.keptMibPaths()
+	key := vendor + "/"
+	if p.EnabledMibs[mibDir]["IF-MIB"] != false || p.EnabledMibs[key]["ACME-MIB"] != false || p.EnabledMibs[key]["ACME-TC"] != true ||
+		!slices.Equal(p.DetectedMibs[key], []string{"ACME-MIB", "ACME-TC"}) {
+		t.Errorf("after switching: %+v", p)
+	}
+	docs, _ := a.StateLoad()
+	if !strings.Contains(docs[mibPathsKey], `"mine":1`) {
+		t.Errorf("a field the window does not know is lost: %s", docs[mibPathsKey])
+	}
+
+	if err := os.WriteFile(filepath.Join(mibDir, "NEW-MIB"), []byte("x"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := a.detectMibFolder(mibDir); err != nil {
+		t.Fatal(err)
+	}
+	p, _ = a.keptMibPaths()
+	if p.EnabledMibs[mibDir]["NEW-MIB"] != true || p.EnabledMibs[mibDir]["IF-MIB"] != false {
+		t.Errorf("a fetched file: %+v", p.EnabledMibs[mibDir])
+	}
+}
+
+// folderKeyOf is mibLibrary.js's, case for case.
+func TestAFolderIsFoundAsTheLibraryFindsIt(t *testing.T) {
+	if got := normaliseFolder(`C:\MIBs\vendor\`); got != "C:/MIBs/vendor" {
+		t.Errorf("%q", got)
+	}
+	if normaliseFolder("/") != "/" {
+		t.Error("the root is not the root")
+	}
+	mibDir := "/home/u/.config/SnmpLens/mibs"
+	added := []string{"/opt/mibs/", `C:\Vendor MIBs`}
+	for folder, want := range map[string]string{
+		"/home/u/.config/SnmpLens/mibs": mibDir,
+		"/opt/mibs":                     "/opt/mibs/",
+		`c:\vendor mibs`:                `C:\Vendor MIBs`,
+		"/elsewhere":                    "",
+		"":                              "",
+	} {
+		if got := folderKeyOf(folder, mibDir, added); got != want {
+			t.Errorf("%q: %q, want %q", folder, got, want)
+		}
+	}
 }

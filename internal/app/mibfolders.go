@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"strings"
 
 	"SnmpLens/pkg/mib"
 )
@@ -200,4 +201,94 @@ func (a *App) keepMibSources(p MibSourcePrefs) error {
 		return err
 	}
 	return a.StateSave(mibSourcesKey, string(b))
+}
+
+// MibSwitch is one module's file switched on or off in the Library: the
+// folder Go read it from, as MibLibraryRow.Folder names it, and its name.
+type MibSwitch struct {
+	Folder string
+	File   string
+	On     bool
+}
+
+// switchMibFiles is the Library's setSwitched: each file's flag in the folder
+// of the settings it was read from (folderKeyOf), and an added folder listed
+// again so that the load asks for what it holds. It returns the files no
+// folder of the settings holds, which cannot be switched.
+func (a *App) switchMibFiles(list []MibSwitch) ([]string, error) {
+	mibDir := a.GetPersistentMibDirectory()
+	var refused []string
+	err := a.changeMibPaths(func(p *mibPaths) error {
+		refused = refused[:0]
+		added := []string{}
+		for _, s := range list {
+			key := folderKeyOf(s.Folder, mibDir, p.CustomPaths)
+			if key == "" || s.File == "" {
+				refused = append(refused, s.File)
+				continue
+			}
+			if p.EnabledMibs[key] == nil {
+				p.EnabledMibs[key] = map[string]interface{}{}
+			}
+			p.EnabledMibs[key][s.File] = s.On
+			if key != mibDir && !slices.Contains(added, key) {
+				added = append(added, key)
+			}
+		}
+		for _, dir := range added {
+			p.detect(dir, listFolder(dir))
+		}
+		return nil
+	})
+	return refused, err
+}
+
+// detectMibFolder is setDetectedMibs after a fetch: the folder listed again,
+// a file it did not hold before switched on.
+func (a *App) detectMibFolder(dir string) error {
+	return a.changeMibPaths(func(p *mibPaths) error {
+		p.detect(dir, listFolder(dir))
+		return nil
+	})
+}
+
+// normaliseFolder is mibLibrary.js's: a folder as written, for comparing —
+// Go gives the folder a file was read from, the settings keep it as typed or
+// picked, and the two may differ by a separator.
+func normaliseFolder(path string) string {
+	s := strings.ReplaceAll(path, `\`, "/")
+	for strings.Contains(s, "//") {
+		s = strings.ReplaceAll(s, "//", "/")
+	}
+	if len(s) > 1 {
+		s = strings.TrimSuffix(s, "/")
+	}
+	return s
+}
+
+// folderKeyOf is the folder of the settings a file is switched in: the MIB
+// folder or an added one, as the settings key them; "" when it is neither.
+// Exact first, then whatever the case, for Windows.
+func folderKeyOf(folder, mibDir string, added []string) string {
+	if folder == "" {
+		return ""
+	}
+	want := normaliseFolder(folder)
+	var all []string
+	for _, f := range append([]string{mibDir}, added...) {
+		if f != "" {
+			all = append(all, f)
+		}
+	}
+	for _, f := range all {
+		if normaliseFolder(f) == want {
+			return f
+		}
+	}
+	for _, f := range all {
+		if strings.EqualFold(normaliseFolder(f), want) {
+			return f
+		}
+	}
+	return ""
 }

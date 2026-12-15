@@ -359,6 +359,22 @@ Proposed on 2026-12-15, the prototype seen.
   own and the preview, asked after a pause and again every five seconds, the latest answer alone kept, with no
   secret sent; the faults. What Go serves — a category, a model, a parameter — names its key at run time, so a test
   holds each to `en.json`, the literal ones being the key test's.
+  Then the MIB Library (`internal/native/miblibrary.go`, `miblibraryview.go`, `mibmodule.go`, `mibdiagram.go`,
+  `mibdiagramview.go`, `mibimportreport.go`): the MIB tab's two views, the Editor's said not drawn yet, and
+  `MibLibraryPanel.svelte` whole. The search typed and asked after a pause, the latest answer alone kept, a page at a
+  time; the states with their counts; the scope, the library or the sources too, and one source; the modules a search
+  by name lacked the names of, offered to download. A module chosen is described (`MibModuleInfo`, asked again after
+  every load): its file, its verdict, its identity, what the last load could not import (`dependencyRoll`), its
+  revisions, its imports and importers, its copies in the sources, and its dependencies drawn as
+  `utils/mibDiagram.js` lays them out — ported, and held to the JavaScript by one table both tests read
+  (`testdata/mibdiagram.json`, exactly, which the topology's floating point never allowed). Switched on or off where
+  the settings keep its file (`Lifecycle.SwitchMibFiles`, `folderKeyOf` in Go), something importing it asked about
+  first, then the MIBs loaded; fetched from the sources one module after another, the MIB folder listed again
+  (`Lifecycle.DetectMibFolder`) and the MIBs loaded, and the import report (`buildImportReport` ported, held to
+  `importReport.js`'s cases) opened when there is something to read; diagnosed, exported with what it imports, shown
+  in the tree. The view and the scope are the webview's documents (`snmplens_mib_view`,
+  `snmplens_library_sources`); what a run-time key names — a state, a verdict, a fetch's problem, an import's
+  reason, a diagnosis's stage — is held to `en.json` by a test.
 - [ ] **7. The end.** Wails, Node, Svelte, `wailsjs` and WebKitGTK removed; the tray (`fyne.io/systray`, already
   independent of Wails), single instance, file drops and dialogs, background mode and its close decision done in Go;
   the `.deb`, `.rpm` and Flatpak depend on Gio's libraries instead of WebKitGTK; the site's captures from the

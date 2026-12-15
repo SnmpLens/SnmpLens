@@ -94,6 +94,12 @@ type mibTree struct {
 	menu    kit.Menu
 	menuFor *mib.Node
 
+	// loads counts the loads; loading says one is running (mibStore's
+	// isLoading); diagnostics are the last one's, file by file.
+	loads       int
+	loading     bool
+	diagnostics []mib.MibLoadResult
+
 	details      bool // folded
 	height       int  // the panel's, which the details take a part of
 	detailsBtn   widget.Clickable
@@ -122,8 +128,13 @@ func (t *mibTree) init() {
 }
 
 // load takes a new load of the MIBs: the indexes are made again, and what was
-// chosen and unfolded is kept by OID.
-func (t *mibTree) load(roots []*mib.Node) {
+// chosen and unfolded is kept by OID. What the load said of each file is kept
+// for the Library (mibDiagnostics), and loads counts the loads, which the
+// Library searches again after.
+func (t *mibTree) load(resp mib.MibLoadResponse) {
+	roots := resp.Tree
+	t.loads++
+	t.diagnostics = resp.Diagnostics
 	t.roots = roots
 	t.parent = map[*mib.Node]*mib.Node{}
 	t.byOID = map[string]*mib.Node{}

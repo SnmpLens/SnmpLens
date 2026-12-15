@@ -151,6 +151,7 @@ type fakeApp struct {
 	fakeTraps
 	fakeJournal
 	fakeMonitor
+	fakeNetwork
 }
 
 func (f *fakeApp) Targets() *app.TargetBook { return f.book }

@@ -355,6 +355,16 @@ asks the desktop's notification server over D-Bus, with a default action so that
 than starting the desktop entry; Windows shows a toast under the webview's AppUserModelID and activator, never through
 go-toast's PowerShell fallback; macOS AppleScript's `display notification`, the text as the script's arguments.
 
+**The Network tab is the webview's** (`internal/native/network.go`, `networkview.go`, `portmap.go`, `topology.go`): the
+discovery, ping, traceroute, the port map and the topology, each asked through `Lifecycle` with the request Go builds
+as the renderer builds it (`internal/app/network.go`: the scan's profile, `getEffectiveSettings` per device, the
+template a neighbour nobody listed is asked with). What a scan says of itself arrives as the webview's events
+(`discoveryProgress`, `portmap:progress`, ...), kept by the model (`netProgress`). The port map's rows and CSV are
+`utils/portMap.js`'s and the layout is `utils/topology.js`'s, each held to the renderer by a table both tests read
+(`internal/native/testdata/portrows.json`, `topolayout.json`) — the layout within a hundredth of the map's size, not
+to the bit: Go's sine and cosine differ from V8's in the last bit, and three hundred steps carry it. The map's SVG
+is written in Go with the theme's colours.
+
 **Files come and go through the system's dialogs** (`internal/native/files.go`, `dialog_*.go`, `clip*.go`), which
 `app.Desktop`'s are too: the FileChooser portal on Linux, which is GNOME's or KDE's own dialog and the only one a
 Flatpak may show (zenity where no portal answers, never where one refused); the common item dialog on Windows, over

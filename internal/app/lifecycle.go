@@ -11,9 +11,11 @@ import (
 
 	"SnmpLens/pkg/dirlock"
 	"SnmpLens/pkg/mib"
+	"SnmpLens/pkg/portmap"
 	"SnmpLens/pkg/service"
 	"SnmpLens/pkg/snmp"
 	"SnmpLens/pkg/storage"
+	"SnmpLens/pkg/topology"
 )
 
 // Options is what package main hands over: the files embedded in the binary.
@@ -236,6 +238,36 @@ func (l *Lifecycle) ListenForTraps() (snmp.TrapListenerInfo, error) {
 		return snmp.TrapListenerInfo{}, err
 	}
 	return l.a.StartTrapListener(snmp.TrapListenerRequest{Port: l.a.windowSettings().TrapPort, Users: trapUsers(ids)})
+}
+
+// Discover scans a network as the Network tab's form does: with the default
+// identifiers, or a profile's, and the timeout chosen.
+func (l *Lifecycle) Discover(cidr, profile string, timeout int) ([]snmp.DiscoveryResult, error) {
+	req, err := l.a.discoverRequest(cidr, profile, timeout)
+	if err != nil {
+		return nil, err
+	}
+	return l.a.SnmpDiscover(req), nil
+}
+
+// MapPorts maps a switch's ports, with the ARP caches of the gateways named,
+// each device asked with its own identifiers.
+func (l *Lifecycle) MapPorts(sw string, gateways []string, resolveNames bool) (portmap.Map, error) {
+	req, err := l.a.portMapRequest(sw, gateways, resolveNames)
+	if err != nil {
+		return portmap.Map{}, err
+	}
+	return l.a.PortMapScan(req)
+}
+
+// MapTopology draws the network from the devices chosen, following their
+// neighbours depth hops.
+func (l *Lifecycle) MapTopology(seeds []string, depth int) (topology.Graph, error) {
+	req, err := l.a.topologyRequest(seeds, depth)
+	if err != nil {
+		return topology.Graph{}, err
+	}
+	return l.a.TopologyScan(req)
 }
 
 // ErrOtherWindow is Claim's answer while another window of this application

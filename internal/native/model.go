@@ -82,6 +82,8 @@ type model struct {
 	progress     int
 	progressSaid bool
 
+	// net is what the Network tab's scans said of themselves.
+	net netProgress
 	// desk is what the desktop is told (notify.go).
 	desk *desk
 
@@ -427,6 +429,10 @@ func (m *model) onEvent(name string, data ...interface{}) {
 		m.refreshHead()
 	case "simulator:changed":
 		m.refreshHead()
+	case "discoveryProgress", "tracerouteProgress", "portmap:progress", "topology:progress":
+		if len(data) > 0 {
+			m.onNetEvent(name, data[0])
+		}
 	case "update:progress":
 		if len(data) == 0 {
 			return

@@ -322,6 +322,18 @@ Proposed on 2026-12-15, the prototype seen.
   puts the table on the clipboard as HTML beside its text on Windows ("HTML Format") and macOS (the pasteboard,
   through JavaScript for Automation); on Linux Gio holds the clipboard and offers text alone, so the table goes as
   tab-separated lines, which LibreOffice pastes as a table.
+  Then Network (`internal/native/network.go`, `networkview.go`, `portmap.go`, `topology.go`, `topolayout.go`):
+  `DiscoveryPanel.svelte` and its four tools whole, each request built in Go as the renderer builds it
+  (`internal/app/network.go`: `Lifecycle.Discover`, `MapPorts`, `MapTopology`). The discovery scans a range with the
+  defaults or a profile, says how far it got, and adds what answered with the profile it answered to; ping and
+  traceroute show their hops as they come. The port map reads a switch and the ARP caches chosen beside it, says what
+  it is reading, and lists its ports with what is plugged into each — the rows and the CSV `utils/portMap.js`'s, held
+  to it by one table both tests read (`testdata/portrows.json`). The topology walks the devices chosen to the depth
+  chosen and draws them as `utils/topology.js` lays them out (`testdata/topolayout.json`: a small map lands where the
+  webview puts it, a larger one within a hundredth of its size, since Go's sine and cosine differ from V8's in the
+  last bit and three hundred steps carry it); the wheel zooms about the pointer, a drag pans or moves a device, a
+  click describes one and its links, and the SVG is written in Go with the theme's colours, where the webview's copy
+  of its own drawing leaves the stylesheet behind.
 - [ ] **7. The end.** Wails, Node, Svelte, `wailsjs` and WebKitGTK removed; the tray (`fyne.io/systray`, already
   independent of Wails), single instance, file drops and dialogs, background mode and its close decision done in Go;
   the `.deb`, `.rpm` and Flatpak depend on Gio's libraries instead of WebKitGTK; the site's captures from the

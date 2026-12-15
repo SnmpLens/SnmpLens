@@ -1,0 +1,260 @@
+{
+ "about": "The port map's table as utils/portMap.js reads a map: the rows each query and usedOnly keep (ifIndex/mac, '-' for a port with no station, '/first' on a port's first row), and the CSV. Read by frontend/tests/portmap.test.mjs and internal/native's portmap_test.go.",
+ "map": {
+  "ports": [
+   {
+    "ifIndex": 1,
+    "name": "Gi1/0/1",
+    "descr": "GigabitEthernet1/0/1",
+    "alias": "desk 12",
+    "up": true,
+    "vlan": 10,
+    "uplink": false,
+    "stations": [
+     {
+      "mac": "00:11:22:33:44:55",
+      "vlan": 10,
+      "ips": [
+       "192.0.2.10"
+      ],
+      "names": [
+       "pc-12.example"
+      ]
+     },
+     {
+      "mac": "00:11:22:33:44:66",
+      "vlan": 10,
+      "ips": [],
+      "names": []
+     }
+    ]
+   },
+   {
+    "ifIndex": 2,
+    "name": "Gi1/0/2",
+    "up": false,
+    "vlan": 10,
+    "uplink": false,
+    "stations": []
+   },
+   {
+    "ifIndex": 3,
+    "name": "Gi1/0/3",
+    "up": true,
+    "vlan": 1,
+    "uplink": true,
+    "neighbour": {
+     "name": "core",
+     "port": "Te1/1/1",
+     "protocol": "lldp"
+    },
+    "stations": []
+   },
+   {
+    "ifIndex": 4,
+    "name": "Gi1/0/4",
+    "up": true,
+    "uplink": false,
+    "neighbour": {
+     "name": "phone-4",
+     "protocol": "cdp"
+    },
+    "stations": [
+     {
+      "mac": "aa:bb:cc:00:00:01",
+      "ips": [
+       "192.0.2.40",
+       "2001:db8::40"
+      ],
+      "names": [
+       "phone-4",
+       "sip-4"
+      ]
+     }
+    ]
+   }
+  ],
+  "unplaced": [],
+  "stations": 3,
+  "source": "bridge",
+  "warnings": []
+ },
+ "cases": [
+  {
+   "rows": [
+    "1/00:11:22:33:44:55/first",
+    "1/00:11:22:33:44:66",
+    "2/-/first",
+    "3/-/first",
+    "4/aa:bb:cc:00:00:01/first"
+   ]
+  },
+  {
+   "usedOnly": true,
+   "rows": [
+    "1/00:11:22:33:44:55/first",
+    "1/00:11:22:33:44:66",
+    "3/-/first",
+    "4/aa:bb:cc:00:00:01/first"
+   ]
+  },
+  {
+   "query": "0011.2233.4466",
+   "rows": [
+    "1/00:11:22:33:44:66/first"
+   ]
+  },
+  {
+   "query": "192.0.2.10",
+   "rows": [
+    "1/00:11:22:33:44:55/first"
+   ]
+  },
+  {
+   "query": "pc-12",
+   "rows": [
+    "1/00:11:22:33:44:55/first"
+   ]
+  },
+  {
+   "query": "gi1/0/3",
+   "rows": [
+    "3/-/first"
+   ]
+  },
+  {
+   "query": "desk",
+   "rows": [
+    "1/00:11:22:33:44:55/first",
+    "1/00:11:22:33:44:66"
+   ]
+  },
+  {
+   "query": "00-11-22-33-44-55",
+   "rows": [
+    "1/00:11:22:33:44:55/first"
+   ]
+  },
+  {
+   "query": "VLAN 10",
+   "rows": [
+    "1/00:11:22:33:44:55/first",
+    "1/00:11:22:33:44:66"
+   ]
+  },
+  {
+   "query": "te1/1/1",
+   "usedOnly": true,
+   "rows": [
+    "3/-/first"
+   ]
+  },
+  {
+   "query": "aabb",
+   "rows": [
+    "4/aa:bb:cc:00:00:01/first"
+   ]
+  },
+  {
+   "query": "abc",
+   "rows": []
+  },
+  {
+   "query": "  SIP  ",
+   "rows": [
+    "4/aa:bb:cc:00:00:01/first"
+   ]
+  },
+  {
+   "query": "gigabitethernet",
+   "rows": [
+    "1/00:11:22:33:44:55/first",
+    "1/00:11:22:33:44:66"
+   ]
+  },
+  {
+   "query": "nothing here",
+   "rows": []
+  }
+ ],
+ "csv": [
+  [
+   "port",
+   "ifIndex",
+   "alias",
+   "status",
+   "vlan",
+   "neighbour",
+   "uplink",
+   "mac",
+   "station vlan",
+   "ip",
+   "name"
+  ],
+  [
+   "Gi1/0/1",
+   "1",
+   "desk 12",
+   "up",
+   "10",
+   "",
+   "",
+   "00:11:22:33:44:55",
+   "10",
+   "192.0.2.10",
+   "pc-12.example"
+  ],
+  [
+   "Gi1/0/1",
+   "1",
+   "desk 12",
+   "up",
+   "10",
+   "",
+   "",
+   "00:11:22:33:44:66",
+   "10",
+   "",
+   ""
+  ],
+  [
+   "Gi1/0/2",
+   "2",
+   "",
+   "down",
+   "10",
+   "",
+   "",
+   "",
+   "",
+   "",
+   ""
+  ],
+  [
+   "Gi1/0/3",
+   "3",
+   "",
+   "up",
+   "1",
+   "core Te1/1/1",
+   "yes",
+   "",
+   "",
+   "",
+   ""
+  ],
+  [
+   "Gi1/0/4",
+   "4",
+   "",
+   "up",
+   "",
+   "phone-4",
+   "",
+   "aa:bb:cc:00:00:01",
+   "",
+   "192.0.2.40 2001:db8::40",
+   "phone-4 sip-4"
+  ]
+ ]
+}

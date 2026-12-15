@@ -72,6 +72,15 @@ check('no two devices on one spot', pts.every((p, i) => pts.every((q, j) => i ==
 check('a linked device is drawn nearer than an unlinked one', dist('a1', 'ap') < dist('a3', 'ap'));
 check('one device is drawn in the middle', JSON.stringify(T.layout({ nodes: [{ id: 'x' }] }, { width: 100, height: 80 })) === '{"x":{"x":50,"y":40}}');
 
+// internal/native/testdata/topolayout.json is what this layout draws for three
+// maps; topolayout_test.go holds the native window's to it. Changed here, the
+// file is written again and the Go follows.
+const shared = JSON.parse(readFileSync(join(process.cwd(), '..', 'internal', 'native', 'testdata', 'topolayout.json'), 'utf8'));
+for (const [i, g] of shared.graphs.entries()) {
+  check(`map ${i} is laid out as the native window's table says`,
+    JSON.stringify(T.layout(g.graph, { width: g.width, height: g.height })) === JSON.stringify(g.positions));
+}
+
 const links = T.linksOf({ links: [{ a: 'x', aPort: 'p1', b: 'y', bPort: 'p2', protocol: 'lldp' }] }, 'y');
 check('a link is described from the end asked about', links[0].other === 'x' && links[0].port === 'p2' && links[0].remotePort === 'p1');
 

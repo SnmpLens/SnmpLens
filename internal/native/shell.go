@@ -217,6 +217,8 @@ func (u *ui) body(gtx C, f frame, view panelView) D {
 					return u.monitorPage(gtx, f)
 				case tabDashboard:
 					return u.dashboardPage(gtx, f)
+				case tabNetwork:
+					return u.networkPageView(gtx)
 				default:
 					return u.notDrawn(gtx, t)
 				}

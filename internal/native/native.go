@@ -175,6 +175,7 @@ type windowSource interface {
 	eventsSource
 	historySource
 	monitorSource
+	networkSource
 }
 
 // loop draws the window until it is destroyed.

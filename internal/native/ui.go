@@ -144,6 +144,7 @@ type ui struct {
 	events   eventsPage
 	history  historyPage
 	monitor  monitorPage
+	network  networkPage
 
 	// The Dashboard's: one tab per bound session, the one shown, the page's
 	// scrolling and each chart's state.

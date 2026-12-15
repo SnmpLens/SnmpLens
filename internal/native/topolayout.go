@@ -37,7 +37,7 @@ func topoLayout(g topology.Graph, width, height float64) map[string]*topoPoint {
 	r := math.Min(w, h) / 2
 	for i, node := range nodes {
 		a := (2 * math.Pi * float64(i)) / float64(n)
-		pos[node.ID] = &topoPoint{cx + r*math.Cos(a), cy + r*math.Sin(a)}
+		pos[node.ID] = &topoPoint{cx + float64(r*math.Cos(a)), cy + float64(r*math.Sin(a))}
 	}
 	var links []topology.Link
 	for _, l := range g.Links {
@@ -61,38 +61,40 @@ func topoLayout(g topology.Graph, width, height float64) map[string]*topoPoint {
 			for j := i + 1; j < n; j++ {
 				a, b := pos[ids[i]], pos[ids[j]]
 				dx, dy := a.X-b.X, a.Y-b.Y
-				d := math.Hypot(dx, dy)
+				d := topoHypot(dx, dy)
 				if d < 0.01 {
 					// Two devices on one spot: parted along a direction their
 					// places give.
 					dx, dy = float64(i-j)*0.1, float64(j-i)*0.07
-					d = math.Hypot(dx, dy)
+					d = topoHypot(dx, dy)
 				}
 				f := (k * k) / d
-				disp[ids[i]].X += (dx / d) * f
-				disp[ids[i]].Y += (dy / d) * f
-				disp[ids[j]].X -= (dx / d) * f
-				disp[ids[j]].Y -= (dy / d) * f
+				fx, fy := float64((dx/d)*f), float64((dy/d)*f)
+				disp[ids[i]].X += fx
+				disp[ids[i]].Y += fy
+				disp[ids[j]].X -= fx
+				disp[ids[j]].Y -= fy
 			}
 		}
 		for _, l := range links {
 			a, b := pos[l.A], pos[l.B]
 			dx, dy := a.X-b.X, a.Y-b.Y
-			d := math.Max(math.Hypot(dx, dy), 0.01)
+			d := math.Max(topoHypot(dx, dy), 0.01)
 			f := (d * d) / k
-			disp[l.A].X -= (dx / d) * f
-			disp[l.A].Y -= (dy / d) * f
-			disp[l.B].X += (dx / d) * f
-			disp[l.B].Y += (dy / d) * f
+			fx, fy := float64((dx/d)*f), float64((dy/d)*f)
+			disp[l.A].X -= fx
+			disp[l.A].Y -= fy
+			disp[l.B].X += fx
+			disp[l.B].Y += fy
 		}
 		for _, id := range ids {
 			p, dp := pos[id], disp[id]
 			dp.X += (cx - p.X) * 0.02 * k / 10
 			dp.Y += (cy - p.Y) * 0.02 * k / 10
-			d := math.Max(math.Hypot(dp.X, dp.Y), 0.01)
+			d := math.Max(topoHypot(dp.X, dp.Y), 0.01)
 			step := math.Min(d, t)
-			p.X = math.Min(width-margin, math.Max(margin, p.X+(dp.X/d)*step))
-			p.Y = math.Min(height-margin, math.Max(margin, p.Y+(dp.Y/d)*step))
+			p.X = math.Min(width-margin, math.Max(margin, p.X+float64((dp.X/d)*step)))
+			p.Y = math.Min(height-margin, math.Max(margin, p.Y+float64((dp.Y/d)*step)))
 		}
 		t = math.Max(t-cool, 0.5)
 	}
@@ -116,4 +118,22 @@ func topoLinksOf(g *topology.Graph, id string) []topoLink {
 		}
 	}
 	return out
+}
+
+// topoHypot is math.Hypot as amd64 computes it, on every architecture. Go
+// may fuse a product and a sum into one rounding (FMA), and does on arm64:
+// the explicit conversions round each product, as JavaScript and amd64 do,
+// and math.Hypot is assembly on amd64 and fused Go elsewhere. Over three
+// hundred steps a last bit that differs moved a device of a small map by a
+// whole unit on macOS.
+func topoHypot(x, y float64) float64 {
+	p, q := math.Abs(x), math.Abs(y)
+	if p < q {
+		p, q = q, p
+	}
+	if p == 0 {
+		return 0
+	}
+	q /= p
+	return p * math.Sqrt(1+float64(q*q))
 }

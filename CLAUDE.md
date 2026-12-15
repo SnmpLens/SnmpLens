@@ -377,7 +377,9 @@ template a neighbour nobody listed is asked with). What a scan says of itself ar
 (`discoveryProgress`, `portmap:progress`, ...), kept by the model (`netProgress`). The port map's rows and CSV are
 `utils/portMap.js`'s and the layout is `utils/topology.js`'s, each held to the renderer by a table both tests read
 (`internal/native/testdata/portrows.json`, `topolayout.json`) — the layout within a hundredth of the map's size, not
-to the bit: Go's sine and cosine differ from V8's in the last bit, and three hundred steps carry it. The map's SVG
+to the bit: Go's sine and cosine differ from V8's in the last bit, and three hundred steps carry it. Each product
+is rounded on its own (`topoHypot`, `float64(a*b)`), because arm64 fuses a product and a sum into one rounding and
+macOS drew a device of a small map a whole unit away. The map's SVG
 is written in Go with the theme's colours.
 
 **The simulator is the webview's** (`internal/native/simulator.go` and the `sim*.go` beside it), opened from the

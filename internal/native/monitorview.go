@@ -20,14 +20,20 @@ import (
 	"SnmpLens/pkg/storage"
 )
 
-// monitorChartHeight is the height of one OID's chart.
-const monitorChartHeight = 220
-
 // monitorPage is MonitorPanel.svelte: the form, then a card per session, the
-// whole page scrolling as one.
+// whole page scrolling as one; or the chart put full screen; and the
+// channels dialog over it.
 func (u *ui) monitorPage(gtx C, f frame) D {
 	u.monitorUpdate(gtx, f)
+	u.channelsUpdate(gtx, f)
 	p := &u.monitor
+	defer u.persistMonitor(gtx, f)
+	if p.full != nil {
+		if d, ok := u.fullChart(gtx, f); ok {
+			return d
+		}
+		p.full = nil
+	}
 	items := []layout.Widget{func(gtx C) D { return u.monitorForm(gtx, f) }}
 	if len(f.monitor) == 0 {
 		items = append(items, u.monitorEmpty)
@@ -35,11 +41,50 @@ func (u *ui) monitorPage(gtx C, f frame) D {
 	for _, s := range f.monitor {
 		items = append(items, func(gtx C) D { return u.sessionCardView(gtx, f, s) })
 	}
-	return layout.Inset{Top: 12, Left: 16, Right: 16}.Layout(gtx, func(gtx C) D {
+	d := layout.Inset{Top: 12, Left: 16, Right: 16}.Layout(gtx, func(gtx C) D {
 		return material.List(u.th.Material(), &p.list).Layout(gtx, len(items), func(gtx C, i int) D {
 			return layout.Inset{Bottom: 12, Right: 6}.Layout(gtx, items[i])
 		})
 	})
+	u.channelsView(gtx, f)
+	return d
+}
+
+// fullChart draws the chart put full screen over the whole page, as the
+// webview's .chart-shell.fullscreen covers the window; its button or Escape
+// brings it back. It is false when that chart is no longer drawn.
+func (u *ui) fullChart(gtx C, f frame) (D, bool) {
+	p := &u.monitor
+	s, ok := sessionOf(f, p.fullID)
+	c := p.cards[p.fullID]
+	if !ok || c == nil {
+		return D{}, false
+	}
+	var found *chartView
+	var ch shownChart
+	var sc *scope
+	for _, lc := range u.liveCharts(s, c, f.all[s.ID]) {
+		if c.views[lc.key] == p.full {
+			found, ch, sc = p.full, lc.ch, &c.live
+		}
+	}
+	if found == nil && c.hist.info != nil {
+		for _, oid := range sessionOIDs(s) {
+			if c.views["hist|"+oid] == p.full {
+				found, ch, sc = p.full, u.historyLines(s, c, oid, f.all[s.ID], c.mode.Selected), &c.past
+			}
+		}
+	}
+	if found == nil {
+		return D{}, false
+	}
+	return layout.UniformInset(16).Layout(gtx, func(gtx C) D {
+		gtx.Constraints.Min = gtx.Constraints.Max
+		return u.th.Card(gtx, 14, func(gtx C) D {
+			gtx.Constraints.Min = gtx.Constraints.Max
+			return u.monitorChart(gtx, c, found, sc, ch)
+		})
+	}), true
 }
 
 func (u *ui) monitorEmpty(gtx C) D {
@@ -270,6 +315,7 @@ func (u *ui) sessionCardView(gtx C, f frame, s storage.Session) D {
 	th := u.th
 	byOID := f.all[s.ID]
 	running := f.running[s.ID]
+	u.incidentsLoad(s.ID, card)
 	var parts []layout.FlexChild
 	parts = append(parts, layout.Rigid(func(gtx C) D { return u.sessionHeader(gtx, s, card, byOID, running) }))
 	if o, ok := overrunOf(f, s.ID); ok {
@@ -283,14 +329,23 @@ func (u *ui) sessionCardView(gtx C, f frame, s storage.Session) D {
 				return layout.Inset{Top: 10}.Layout(gtx, func(gtx C) D { return u.statsPanel(gtx, *card.stats) })
 			}))
 		}
-		parts = append(parts, layout.Rigid(func(gtx C) D {
-			return layout.Inset{Top: 10}.Layout(gtx, func(gtx C) D {
-				if card.view.Selected == viewTable {
-					return u.sessionTable(gtx, s, card, byOID)
-				}
-				return u.sessionCharts(gtx, s, card, byOID)
-			})
-		}))
+		parts = append(parts,
+			layout.Rigid(func(gtx C) D {
+				return layout.Inset{Top: 10}.Layout(gtx, func(gtx C) D { return u.historyControls(gtx, card) })
+			}),
+			layout.Rigid(func(gtx C) D { return u.historyBlock(gtx, s, card, byOID) }),
+			layout.Rigid(func(gtx C) D {
+				return layout.Inset{Top: 10}.Layout(gtx, func(gtx C) D {
+					if card.view.Selected == viewTable {
+						return u.sessionTable(gtx, s, card, byOID)
+					}
+					return u.sessionCharts(gtx, s, card, byOID)
+				})
+			}),
+		)
+		if card.view.Selected == viewGraph {
+			parts = append(parts, layout.Rigid(func(gtx C) D { return u.alertTimeline(gtx, s, card, byOID) }))
+		}
 	}
 	return th.Card(gtx, 14, func(gtx C) D { return layout.Flex{Axis: layout.Vertical}.Layout(gtx, parts...) })
 }
@@ -347,6 +402,19 @@ func (u *ui) sessionHeader(gtx C, s storage.Session, card *sessionCard, byOID ma
 		actions = append(actions, th.Segmented(&card.view, tr.T("monitor.graph"), tr.T("monitor.table")).Layout)
 		if card.view.Selected == viewGraph {
 			actions = append(actions, th.Segmented(&card.mode, tr.T("monitor.raw"), tr.T("monitor.delta"), tr.T("monitor.rate"), tr.T("monitor.latency")).Layout)
+			if len(oids) > 1 {
+				actions = append(actions, th.Segmented(&card.layout, tr.T("monitor.layoutSeparate"), tr.T("monitor.layoutStacked")).Layout)
+			}
+			actions = append(actions,
+				func(gtx C) D {
+					return th.Tip(&card.chanTip, tr.T("monitor.channelsHintShort")).Layout(gtx,
+						th.Button(&card.channels, kit.Secondary, tr.T("monitor.channels")).WithIcon("activity").Smaller().Layout)
+				},
+				func(gtx C) D {
+					return th.Tip(&card.latTip, tr.T("monitor.latencyCompanionHint")).Layout(gtx,
+						th.Button(&card.latencyBtn, kit.Secondary, "+ "+tr.T("monitor.latency")).Smaller().On(card.showLatency).Layout)
+				},
+			)
 		}
 	}
 	if running {
@@ -484,111 +552,207 @@ func (u *ui) statsPanel(gtx C, st storage.SessionStats) D {
 // sessionCharts draws a chart per OID, a line per target, in the reading the
 // mode picks.
 func (u *ui) sessionCharts(gtx C, s storage.Session, card *sessionCard, byOID map[string][]point) D {
-	th := u.th
-	c := th.C
+	th, tr := u.th, u.tr
 	oids := sessionOIDs(s)
-	labels := targetLabels(u.monitor.book)
-	var rows []layout.FlexChild
-	for i, oid := range oids {
-		if len(oids) > 1 {
-			shown := u.oidShownFor(oid)
+	stacked := len(oids) > 1 && card.layout.Selected == 1
+	charts := u.liveCharts(s, card, byOID)
+	card.liveKeys = card.liveKeys[:0]
+	for _, lc := range charts {
+		if lc.companion == "" {
+			card.liveKeys = append(card.liveKeys, lc.key)
+		}
+	}
+	rows := []layout.FlexChild{
+		layout.Rigid(func(gtx C) D {
+			return u.metricTiles(gtx, card, u.tilesOf(s, card, byOID, oids, stacked), len(oids) > 1)
+		}),
+	}
+	for i, lc := range charts {
+		if lc.oid != "" && len(oids) > 1 {
+			rows = append(rows, layout.Rigid(func(gtx C) D { return u.oidFacet(gtx, lc.oid, true) }))
+		}
+		if lc.companion != "" {
 			rows = append(rows, layout.Rigid(func(gtx C) D {
-				top := unit.Dp(0)
-				if i > 0 {
-					top = 12
-				}
-				return layout.Inset{Top: top, Bottom: 4}.Layout(gtx, func(gtx C) D {
-					return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
-						layout.Rigid(func(gtx C) D { return icon.Layout(gtx, "route", 12, c.Muted) }),
-						layout.Rigid(layout.Spacer{Width: 5}.Layout),
-						layout.Rigid(th.Label(12, c.TextLight, shown.name).Bold().Layout),
-						layout.Rigid(layout.Spacer{Width: 8}.Layout),
-						layout.Rigid(th.Code(11, c.Muted, oid).Layout),
-					)
-				})
+				return layout.Inset{Top: 12, Bottom: 4}.Layout(gtx, th.Label(12, th.C.TextLight, tr.T("monitor.latencyCompanion")).Bold().Layout)
 			}))
 		}
-		st := card.charts[oid]
-		if st == nil {
-			st = &chartState{}
-			card.charts[oid] = st
-		}
-		lines := u.monitorLines(s, oid, byOID[oid], card.mode.Selected, labels)
-		var bands []*storage.Thresholds
-		if th := s.Thresholds[oid]; th != nil && card.mode.Selected == modeRaw {
-			bands = append(bands, th)
+		top := unit.Dp(10)
+		if i == 0 || lc.oid != "" && len(oids) > 1 || lc.companion != "" {
+			top = 4
 		}
 		rows = append(rows, layout.Rigid(func(gtx C) D {
-			gtx.Constraints = layout.Exact(image.Pt(gtx.Constraints.Max.X, gtx.Dp(monitorChartHeight)))
-			u.plot(gtx, st, lines, bands, chartWindow)
-			return D{Size: gtx.Constraints.Max}
+			cv := card.chartOf(lc.key, lc.optsKey)
+			if u.monitor.full == cv {
+				return D{}
+			}
+			return layout.Inset{Top: top}.Layout(gtx, func(gtx C) D { return u.monitorChart(gtx, card, cv, &card.live, lc.ch) })
 		}))
 	}
 	return layout.Flex{Axis: layout.Vertical}.Layout(gtx, rows...)
 }
 
-// monitorLines are an OID's readings as one line per target, in the order
-// the targets first answered — seriesPlan's rule — coloured by that order.
-func (u *ui) monitorLines(s storage.Session, oid string, ps []point, mode int, labels map[string]string) []line {
-	var order []string
-	byTarget := map[string][]point{}
-	for _, p := range ps {
-		if _, seen := byTarget[p.target]; !seen {
-			order = append(order, p.target)
+// liveChart is one of a card's live charts: its key and the key its options
+// are kept under, the OID it is about when the charts are separate, whether
+// it is the response time beside them, and what it draws.
+type liveChart struct {
+	key, optsKey string
+	oid          string
+	companion    string
+	ch           shownChart
+}
+
+// liveCharts are what MonitorPanel draws under the tiles: a chart per OID, or
+// one with an axis per OID when stacked, and the response time beside them
+// when asked.
+func (u *ui) liveCharts(s storage.Session, c *sessionCard, byOID map[string][]point) []liveChart {
+	oids := sessionOIDs(s)
+	mode := c.mode.Selected
+	dark := u.m.dark()
+	labels := targetLabels(u.monitor.book)
+	name := func(target string) string { return cmpOr(labels[target], target) }
+	typeOf := func(oid string) string {
+		for _, p := range byOID[oid] {
+			if p.typ != "" {
+				return p.typ
+			}
 		}
-		byTarget[p.target] = append(byTarget[p.target], p)
+		return ""
 	}
-	if len(order) == 0 {
-		order = s.Targets
-	}
-	obj, _ := u.names.of(oid)
-	typ := ""
-	if len(ps) > 0 {
-		typ = ps[len(ps)-1].typ
-	}
-	var format func(float64) string
-	switch mode {
-	case modeRate:
-		format = formatter(obj, typ, "", true)
-	case modeLatency:
-		format = func(v float64) string { return trim(v) + " ms" }
-	case modeDelta:
-		format = trim
-	default:
-		format = formatter(obj, typ, "", false)
-	}
-	lines := make([]line, 0, len(order))
-	for i, t := range order {
-		l := line{label: cmpOr(labels[t], t), colour: palette[i%len(palette)], format: format}
-		for _, p := range byTarget[t] {
-			var v *float64
-			if p.err == "" {
-				switch mode {
-				case modeRaw:
-					v = p.value
-				case modeDelta:
-					v = p.delta
-				case modeRate:
-					v = p.rate
-				case modeLatency:
-					lat := float64(p.latency)
-					v = &lat
+	var out []liveChart
+	if len(oids) > 1 && c.layout.Selected == 1 {
+		ch := shownChart{mode: modeNames[mode], live: true}
+		var all []point
+		for _, oid := range oids {
+			all = append(all, byOID[oid]...)
+		}
+		ch.spec.outages = outagesOf(all)
+		plan := seriesPlan(s, byOID, oids, true)
+		for _, oid := range oids {
+			var items, drawable []planned
+			for _, it := range plan {
+				if it.oid == oid {
+					items = append(items, it)
+					if !it.capped {
+						drawable = append(drawable, it)
+					} else {
+						ch.capped++
+					}
 				}
 			}
-			l.points = append(l.points, sample{p.at, v})
+			if len(drawable) == 0 {
+				continue
+			}
+			obj, _ := u.names.of(oid)
+			label, format := u.unitFor(obj, typeOf(oid), mode)
+			if len(ch.spec.axes) == 0 {
+				ch.unit = label
+			}
+			axis := len(ch.spec.axes)
+			ch.spec.axes = append(ch.spec.axes, plotAxis{colour: seriesColour(drawable[0].slot, dark), format: format})
+			oidName := u.oidShownFor(oid).name
+			if th := s.Thresholds[oid]; th != nil && mode == modeRaw {
+				ch.spec.bands = append(ch.spec.bands, plotBand{th: th, axis: axis, label: oidName})
+			}
+			for _, it := range drawable {
+				if c.hidden[it.key()] {
+					continue
+				}
+				l := line{label: oidName, colour: seriesColour(it.slot, dark), format: format, axis: axis}
+				if len(items) > 1 {
+					l.label = name(it.target) + " · " + oidName
+				}
+				for _, p := range byOID[oid] {
+					if p.target == it.target {
+						l.points = append(l.points, sample{p.at, chartValue(p, mode)})
+					}
+				}
+				ch.lines = append(ch.lines, l)
+			}
 		}
-		lines = append(lines, l)
+		out = append(out, liveChart{key: s.ID, optsKey: s.ID, ch: ch})
+	} else {
+		for _, oid := range oids {
+			ch := u.separateChart(s, c, byOID, oid, mode, true)
+			key := s.ID + "|" + oid
+			if c.opts[key] == nil && c.opts[s.ID] != nil {
+				cp := *c.opts[s.ID]
+				c.opts[key] = &cp
+			}
+			out = append(out, liveChart{key: key, optsKey: key, oid: oid, ch: ch})
+		}
 	}
-	return lines
+	if c.showLatency && mode != modeLatency && len(oids) > 0 {
+		ch := u.separateChart(s, c, byOID, oids[0], modeLatency, false)
+		ch.live = true
+		out = append(out, liveChart{key: "lat|" + s.ID, optsKey: "lat|" + s.ID, companion: "latency", ch: ch})
+	}
+	return out
+}
+
+// separateChart is an OID's chart: a line per target the plan takes, the
+// channels left out unless every series is drawn, its band in the raw mode
+// and its outages.
+func (u *ui) separateChart(s storage.Session, c *sessionCard, byOID map[string][]point, oid string, mode int, hide bool) shownChart {
+	dark := u.m.dark()
+	labels := targetLabels(u.monitor.book)
+	ps := byOID[oid]
+	typ := ""
+	for _, p := range ps {
+		if p.typ != "" {
+			typ = p.typ
+		}
+	}
+	obj, _ := u.names.of(oid)
+	label, format := u.unitFor(obj, typ, mode)
+	ch := shownChart{mode: modeNames[mode], unit: label, live: true}
+	for _, it := range seriesPlan(s, byOID, []string{oid}, false) {
+		if it.capped {
+			ch.capped++
+			continue
+		}
+		if hide && c.hidden[it.key()] {
+			continue
+		}
+		l := line{label: cmpOr(labels[it.target], it.target), colour: seriesColour(it.slot, dark), format: format}
+		for _, p := range ps {
+			if p.target == it.target {
+				l.points = append(l.points, sample{p.at, chartValue(p, mode)})
+			}
+		}
+		ch.lines = append(ch.lines, l)
+	}
+	ch.spec.outages = outagesOf(ps)
+	if th := s.Thresholds[oid]; th != nil && mode == modeRaw {
+		ch.spec.bands = []plotBand{{th: th}}
+	}
+	return ch
 }
 
 // sessionTable is the Table view: the newest hundred readings.
 func (u *ui) sessionTable(gtx C, s storage.Session, card *sessionCard, byOID map[string][]point) D {
 	th, tr := u.th, u.tr
-	c := th.C
 	rows, rowOIDs := card.tableRows(byOID)
+	total := pointCount(byOID)
+	return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
+		layout.Rigid(func(gtx C) D {
+			return u.readingsTable(gtx, &card.table, card.version, rows, rowOIDs, len(sessionOIDs(s)) > 1)
+		}),
+		layout.Rigid(func(gtx C) D {
+			if total <= 100 {
+				return D{}
+			}
+			return layout.Inset{Top: 6}.Layout(gtx, th.Label(12, th.C.Muted, tr.T("monitor.showingLast", "count", total)).Layout)
+		}),
+	)
+}
+
+// readingsTable is .data-table of readings: the time, the target, the OID
+// when the session polls several, the value, its delta and rate, the
+// response time and the error.
+func (u *ui) readingsTable(gtx C, tbl *kit.Table, version int, rows []point, rowOIDs []string, multi bool) D {
+	th, tr := u.th, u.tr
+	c := th.C
 	labels := targetLabels(u.monitor.book)
-	multi := len(sessionOIDs(s)) > 1
 	cols := []kit.TableColumn{
 		{Title: tr.T("monitor.tableTime"), Width: 100, Mono: true},
 		{Title: tr.T("monitor.tableTarget"), Width: 150},
@@ -626,7 +790,7 @@ func (u *ui) sessionTable(gtx C, s storage.Session, card *sessionCard, byOID map
 	model := kit.TableModel{
 		Columns: cols,
 		Rows:    len(rows),
-		Version: card.version,
+		Version: version,
 		Key:     func(i int) any { return fmt.Sprint(rows[i].at.UnixNano(), rows[i].target, rowOIDs[i]) },
 		Text:    text,
 		SortKey: func(i, col int) string {
@@ -642,20 +806,9 @@ func (u *ui) sessionTable(gtx C, s storage.Session, card *sessionCard, byOID map
 			return color.NRGBA{}, false
 		},
 	}
-	total := pointCount(byOID)
-	return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
-		layout.Rigid(func(gtx C) D {
-			gtx.Constraints = layout.Exact(image.Pt(gtx.Constraints.Max.X, gtx.Dp(320)))
-			th.Table(&card.table, model).Layout(gtx)
-			return D{Size: gtx.Constraints.Max}
-		}),
-		layout.Rigid(func(gtx C) D {
-			if total <= 100 {
-				return D{}
-			}
-			return layout.Inset{Top: 6}.Layout(gtx, th.Label(12, c.Muted, tr.T("monitor.showingLast", "count", total)).Layout)
-		}),
-	)
+	gtx.Constraints = layout.Exact(image.Pt(gtx.Constraints.Max.X, gtx.Dp(320)))
+	th.Table(tbl, model).Layout(gtx)
+	return D{Size: gtx.Constraints.Max}
 }
 
 // recordCard draws a box of fill edged in edge behind what is laid out after

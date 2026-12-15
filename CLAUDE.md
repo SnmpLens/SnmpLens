@@ -336,8 +336,15 @@ emptied: the webview's start empty each time its panel is mounted, these are kep
 what tells it from the others, the version the form picks applying to the targets on the defaults, a band kept only
 with a bound. The model holds every session — the Dashboard draws those bound from a preset — with each reading's
 target, delta and response time, the newest 450 per target, and what `monitor:overrun` last said of a session until
-it recovers. A chart is a line per target in the order they first answered, `seriesPlan`'s rule, through the chart
-the Dashboard draws (`plot`).
+it recovers. A chart is a line per target in the order they first answered, coloured by `seriesPlan`'s rule
+(`monitorcharts.go`: by place within an OID, across the OIDs when stacked, eight at most), drawn by the chart the
+Dashboard draws (`plotWith`) under MonitorChart's toolbar: a card's charts share one `scope`, which stops following
+the newest readings when the wheel or a drag zooms and Shift pans, until LIVE. The PNG is the chart drawn again off
+screen by Gio's headless renderer (`chartpng.go`): recorded on the window's goroutine, since the shaper is the
+window's, and rendered on another. A click that changes what the page is (a chart put full screen) takes effect from
+the next frame (`model.post`): the frame reading it is already drawing the page as it was. The form and every card's
+view are the webview's own document, `snmpMonitorView` (`monitordoc.go`), read and written in its words with what
+this window does not read kept, so the two windows remember one Monitor.
 
 **Files come and go through the system's dialogs** (`internal/native/files.go`, `dialog_*.go`, `clip*.go`), which
 `app.Desktop`'s are too: the FileChooser portal on Linux, which is GNOME's or KDE's own dialog and the only one a

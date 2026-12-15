@@ -303,9 +303,16 @@ Proposed on 2026-12-15, the prototype seen.
   `pollingStore.startPolling` in Go; a card per session, every session and not only the Dashboard's, with its state,
   its bands, a chart per OID drawn as its raw value, its delta, its rate or its response time with a line per target,
   a counter shown as its rate once, the newest hundred readings as a table, the statistics, stop, resume and remove,
-  and the guardrail's question (`monitor:overrun`), which the Dashboard asks too. Left for a second part: the tiles,
-  the stacked layout and the channels, the response time beside the chart, the alert timeline, the chart's options
-  and its history and its exports, the desktop notifications and the sound, the form remembered across runs.
+  and the guardrail's question (`monitor:overrun`), which the Dashboard asks too. Its second part (`monitortiles.go`,
+  `monitorcharts.go`, `monitorchannels.go`, `monitoralerts.go`, `monitorhistory.go`, `monitordoc.go`): a tile per
+  target with the statistics chosen, its sparkline and its state; the series coloured by `seriesPlan`, separate or
+  stacked on an axis per OID, hidden or kept alone in the channels dialog; the response time beside the chart; the
+  alert timeline, the journal's incidents for the session and those journalled since; the chart's toolbar — LIVE and
+  the timebases, the wheel or a drag zooming and Shift panning, a logarithmic or zero-based axis, the height by its
+  handle, full screen, the visible window as CSV and the chart as a PNG drawn off screen by Gio's headless renderer;
+  a past range read whole up to two hours and in about five hundred buckets beyond, charted and tabled; and the form
+  and every card's view kept in the webview's own document (`snmpMonitorView`), so the two windows remember one
+  Monitor. Left: the desktop notifications and the sound.
   Then the files (`files.go`, `dialog_*.go`, `clip*.go`): the system's own dialogs, which `app.Desktop` asks for too
   — the FileChooser portal on Linux (`pkg/portal`), zenity where no portal answers, the common item dialog on
   Windows, AppleScript's on macOS — and every export of the pages above, written as the webview writes it (the

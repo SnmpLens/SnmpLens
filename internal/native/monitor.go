@@ -6,6 +6,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"gioui.org/widget"
@@ -27,6 +28,8 @@ type monitorSource interface {
 	MonitorDeleteSession(sessionID string) error
 	MonitorAcceptSlow(sessionID string)
 	MonitorGetStats(sessionID string) (storage.SessionStats, error)
+	MonitorLoadHistoricalData(sessionID, from, to string) ([]storage.DataPoint, error)
+	MonitorLoadBuckets(sessionID, from, to string, bucketSec int) ([]storage.Bucket, error)
 }
 
 // maxPollOIDs is MonitorPanel's MAX_OIDS: as many curves as the colour plan
@@ -100,26 +103,46 @@ func bandNumber(s string) *float64 {
 }
 
 // sessionCard is what a session's card remembers: how it is shown, folded or
-// not, its statistics once asked for, and its charts' pointers.
+// not, its statistics once asked for, its charts and their window, the
+// incidents it raised and the history loaded.
 type sessionCard struct {
+	id                                                        string
 	collapse, copyOID, stop, resume, remove, statsBtn, accept widget.Clickable
+	channels, latencyBtn                                      widget.Clickable
 	collapsed                                                 bool
-	view, mode                                                kit.Choice
+	view, mode, layout                                        kit.Choice
 	// autoMode is whether the first typed reading has been looked at: a
 	// counter switches to its rate once, and a choice made after is kept.
-	autoMode  bool
-	statsOpen bool
-	stats     *storage.SessionStats
-	busy      bool
-	charts    map[string]*chartState
-	table     kit.Table
+	autoMode    bool
+	statsOpen   bool
+	stats       *storage.SessionStats
+	busy        bool
+	showLatency bool
+	// hidden are the series left out of the plot, by "target|oid".
+	hidden map[string]bool
+	// statSel are the statistics on each tile, the first the big figure;
+	// scopeAll computes them over every reading rather than the window.
+	statSel  []string
+	scopeAll bool
+	// live is the window the live charts share; past the historical ones'.
+	live, past scope
+	views      map[string]*chartView
+	// liveKeys are the live charts drawn last, in their order.
+	liveKeys []string
+	opts     map[string]*chartOpts
+	alerts   incidents
+	hist     historyRange
+	// restored is whether the document's view of the session was applied.
+	restored bool
+	table    kit.Table
 	// rows are the table's, newest first, and rowsOf what they were read
 	// from: the table is read again only when that changes.
-	rows                              []point
-	rowsOID                           []string
-	rowsOf                            [2]int64
-	version                           int
-	thTip, oidTip, acceptTip, copyTip kit.Tip
+	rows                                       []point
+	rowsOID                                    []string
+	rowsOf                                     [2]int64
+	version                                    int
+	thTip, oidTip, acceptTip, copyTip, chanTip kit.Tip
+	latTip                                     kit.Tip
 }
 
 // monitorPage is the Monitor tab: the form that starts polling and a card per
@@ -147,6 +170,18 @@ type monitorPage struct {
 	ownFor string
 	cards  map[string]*sessionCard
 	list   widget.List
+	// doc is the document the form and the cards are kept in, once read.
+	doc *monitorDoc
+	// full is the chart put full screen, of the session fullID.
+	full   *chartView
+	fullID string
+	// channels is the session whose channels are being chosen.
+	channels *channelsDialog
+	// The document's writes, one at a time and never an older one after a
+	// newer: saveSeq is the newest asked for, saved the newest written.
+	saveSeq int
+	saveMu  sync.Mutex
+	saved   int
 }
 
 func (p *monitorPage) ensure() {
@@ -165,7 +200,11 @@ func (p *monitorPage) ensure() {
 func (p *monitorPage) card(id string) *sessionCard {
 	c := p.cards[id]
 	if c == nil {
-		c = &sessionCard{charts: map[string]*chartState{}}
+		c = &sessionCard{id: id, views: map[string]*chartView{}, opts: map[string]*chartOpts{}, hidden: map[string]bool{},
+			statSel: slices.Clone(defaultStats)}
+		c.live.follow, c.live.window = true, 5*time.Minute
+		c.past.follow = true
+		c.hist.init()
 		p.cards[id] = c
 	}
 	return c
@@ -303,9 +342,24 @@ func (u *ui) monitorUpdate(gtx C, f frame) {
 	for _, s := range f.monitor {
 		c := p.card(s.ID)
 		id := s.ID
+		if !c.restored && p.doc != nil {
+			c.restore(&p.doc.view, id)
+			c.restored = true
+			if c.statsOpen {
+				u.loadStats(id, c)
+			}
+		}
 		if c.collapse.Clicked(gtx) {
 			c.collapsed = !c.collapsed
 		}
+		c.layout.Update(gtx)
+		if c.channels.Clicked(gtx) {
+			p.channels = newChannelsDialog(id, c)
+		}
+		if c.latencyBtn.Clicked(gtx) {
+			c.showLatency = !c.showLatency
+		}
+		u.rangeUpdate(gtx, id, c)
 		if c.copyOID.Clicked(gtx) {
 			u.copyAs(gtx, s.OID, u.tr.T("common.oid"))
 		}
@@ -347,21 +401,18 @@ func (u *ui) monitorUpdate(gtx C, f frame) {
 				if err := u.m.reload(); err != nil {
 					u.m.tell(message{text: err.Error()}, kit.StateBad)
 				}
-				u.m.post(func() { delete(p.cards, id) })
+				u.m.post(func() {
+					delete(p.cards, id)
+					if p.doc != nil {
+						p.doc.view.drop(id)
+					}
+				})
 			}()
 		}
 		if c.statsBtn.Clicked(gtx) {
 			c.statsOpen = !c.statsOpen
 			if c.statsOpen {
-				go func() {
-					st, err := u.app.MonitorGetStats(id)
-					if err != nil {
-						u.m.tell(message{text: err.Error()}, kit.StateBad)
-						u.m.post(func() { c.statsOpen = false })
-						return
-					}
-					u.m.post(func() { c.stats = &st })
-				}()
+				u.loadStats(id, c)
 			}
 		}
 		if c.accept.Clicked(gtx) {
@@ -374,6 +425,19 @@ func (u *ui) monitorUpdate(gtx C, f frame) {
 			delete(p.cards, id)
 		}
 	}
+}
+
+// loadStats asks for a session's statistics.
+func (u *ui) loadStats(id string, c *sessionCard) {
+	go func() {
+		st, err := u.app.MonitorGetStats(id)
+		if err != nil {
+			u.m.tell(message{text: err.Error()}, kit.StateBad)
+			u.m.post(func() { c.statsOpen = false })
+			return
+		}
+		u.m.post(func() { c.stats = &st })
+	}()
 }
 
 // firstType is the SNMP type of the first reading that says one.

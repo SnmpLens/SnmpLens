@@ -116,6 +116,7 @@ var (
 	csvFilter  = app.FileFilter{DisplayName: "CSV", Pattern: "*.csv"}
 	jsonFilter = app.FileFilter{DisplayName: "JSON", Pattern: "*.json"}
 	textFilter = app.FileFilter{DisplayName: "Text", Pattern: "*.txt"}
+	pngFilter  = app.FileFilter{DisplayName: "PNG", Pattern: "*.png"}
 )
 
 // errNoDialogs is what saving answers in a window given no dialogs.

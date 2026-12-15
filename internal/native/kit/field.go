@@ -8,6 +8,7 @@ import (
 	"gioui.org/layout"
 	"gioui.org/op"
 	"gioui.org/op/clip"
+	"gioui.org/op/paint"
 	"gioui.org/unit"
 	"gioui.org/widget"
 
@@ -30,6 +31,8 @@ type FieldStyle struct {
 	// Lines is how many lines a field of several shows at least; 0 is a
 	// field of one.
 	Lines int
+	// Disabled draws it faded, and it takes no input.
+	Disabled bool
 }
 
 // Field is a one-line text field over ed, which keeps what is typed.
@@ -42,6 +45,7 @@ func (f FieldStyle) WithIcon(name string) FieldStyle { f.Icon = name; return f }
 func (f FieldStyle) Code() FieldStyle                { f.Mono = true; return f }
 func (f FieldStyle) Wrong(bad bool) FieldStyle       { f.Invalid = bad; return f }
 func (f FieldStyle) Wide(w unit.Dp) FieldStyle       { f.Width = w; return f }
+func (f FieldStyle) Off(disabled bool) FieldStyle    { f.Disabled = disabled; return f }
 
 // Rows makes it a field of several lines, the webview's <textarea>, showing
 // at least n of them; Enter starts a new line.
@@ -52,6 +56,10 @@ func (f FieldStyle) Rows(n int) FieldStyle {
 
 func (f FieldStyle) Layout(gtx C) D {
 	c := f.th.C
+	if f.Disabled {
+		gtx = gtx.Disabled()
+		defer paint.PushOpacity(gtx.Ops, 0.5).Pop()
+	}
 	if f.Width > 0 {
 		w := gtx.Dp(f.Width)
 		if w < gtx.Constraints.Max.X {

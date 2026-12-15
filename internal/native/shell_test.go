@@ -130,6 +130,7 @@ type fakeApp struct {
 	mu       sync.Mutex
 	asked    []snmp.TestRequest
 	bound    []string
+	fakeService
 }
 
 func (f *fakeApp) Targets() *app.TargetBook { return f.book }
@@ -181,6 +182,7 @@ func (f *fakeApp) StateSave(key, value string) error {
 
 func (f *fakeApp) SetSnmpVersion(v string) error        { f.version <- v; return nil }
 func (f *fakeApp) GeneralSettings() app.GeneralSettings { return f.general }
+func (f *fakeApp) TraySetLabels(show, quit string)      {}
 func (f *fakeApp) MonitorCleanup(int) (int64, error)    { return 12, nil }
 func (f *fakeApp) CheckForUpdate() updater.UpdateInfo   { return updater.UpdateInfo{} }
 func (f *fakeApp) SaveGeneralSettings(g app.GeneralSettings) error {

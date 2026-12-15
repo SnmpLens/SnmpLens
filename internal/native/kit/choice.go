@@ -322,14 +322,22 @@ type CheckboxStyle struct {
 	th    *Theme
 	b     *widget.Bool
 	Label string
+	// Disabled draws it faded, and it takes no input.
+	Disabled bool
 }
 
 func (th *Theme) Checkbox(b *widget.Bool, label string) CheckboxStyle {
 	return CheckboxStyle{th: th, b: b, Label: label}
 }
 
+func (cb CheckboxStyle) Off(disabled bool) CheckboxStyle { cb.Disabled = disabled; return cb }
+
 func (cb CheckboxStyle) Layout(gtx C) D {
 	c := cb.th.C
+	if cb.Disabled {
+		gtx = gtx.Disabled()
+		defer paint.PushOpacity(gtx.Ops, 0.5).Pop()
+	}
 	return cb.b.Layout(gtx, func(gtx C) D {
 		dims := layout.Flex{Alignment: layout.Middle}.Layout(gtx,
 			layout.Rigid(func(gtx C) D {
@@ -360,10 +368,12 @@ func (cb CheckboxStyle) Layout(gtx C) D {
 				if cb.Label == "" {
 					return D{}
 				}
-				return layout.Inset{Left: 8}.Layout(gtx, cb.th.Body(cb.Label).Layout)
+				return layout.Inset{Left: 8}.Layout(gtx, cb.th.Body(cb.Label).Wrapped(4).Layout)
 			}),
 		)
-		pointer.CursorPointer.Add(gtx.Ops)
+		if !cb.Disabled {
+			pointer.CursorPointer.Add(gtx.Ops)
+		}
 		return dims
 	})
 }

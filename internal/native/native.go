@@ -43,10 +43,14 @@ func Run(opts app.Options, locales fs.FS) error {
 	gioapp.ID = windowid.Name()
 
 	a, life := app.New(opts)
-	w := new(gioapp.Window)
-	w.Option(gioapp.Title(title), gioapp.Size(unit.Dp(1280), unit.Dp(860)), gioapp.Decorated(false))
+	ws := newWindows()
+	open := func() gioWindow {
+		w := new(gioapp.Window)
+		w.Option(gioapp.Title(title), gioapp.Size(unit.Dp(1280), unit.Dp(860)), gioapp.Decorated(false))
+		return w
+	}
 
-	m := newModel(w.Invalidate)
+	m := newModel(ws.invalidate)
 	m.setTheme(life.Theme())
 	tr, err := i18n.Load(locales, i18n.Choose(life.Locale(), i18n.System()))
 	if err != nil {
@@ -66,7 +70,9 @@ func Run(opts app.Options, locales fs.FS) error {
 			m.setStatus(message{text: err.Error()})
 		}
 		go func() {
-			_ = loop(w, u)
+			w := open()
+			ws.set(w)
+			_ = loop(w.(*gioapp.Window), u)
 			os.Exit(1)
 		}()
 		gioapp.Main()
@@ -74,7 +80,9 @@ func Run(opts app.Options, locales fs.FS) error {
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	go func() {
-		life.Start(ctx, desktop{w: w, m: m})
+		life.Start(ctx, desktop{ws: ws, m: m})
+		// The tray speaks the window's language, as the webview tells it.
+		a.TraySetLabels(tr.T("tray.show"), tr.T("tray.quit"))
 		m.setSource(a)
 		go m.watchHead(appOf{a, life}, ctx.Done())
 		// The favourites are the webview's document: the two windows keep
@@ -97,11 +105,14 @@ func Run(opts app.Options, locales fs.FS) error {
 		m.post(func() { u.mib.load(resp.Tree) })
 		m.setMibs(loaded)
 		n.ready(life.NameOIDs)
-		w.Invalidate()
+		ws.invalidate()
 	}()
 
 	go func() {
-		if err := loop(w, u); err != nil {
+		err := ws.run(life.StartHidden(), life.HideOnClose, open, func(w gioWindow) error {
+			return loop(w.(*gioapp.Window), u)
+		})
+		if err != nil {
 			log.Printf("native: %v", err)
 		}
 		life.Stop()
@@ -131,7 +142,10 @@ type windowSource interface {
 	CheckForUpdate() updater.UpdateInfo
 	// StateSave writes one of the interface's documents: the favourites.
 	StateSave(key, value string) error
+	// TraySetLabels says the tray's menu in the window's language.
+	TraySetLabels(show, quit string)
 	targetSource
+	serviceSource
 }
 
 // loop draws the window until it is destroyed.
@@ -168,8 +182,8 @@ func loop(w *gioapp.Window, u *ui) error {
 
 // desktop is app.Desktop for a Gio window.
 type desktop struct {
-	w *gioapp.Window
-	m *model
+	ws *windows
+	m  *model
 }
 
 var _ app.Desktop = desktop{}
@@ -184,9 +198,9 @@ func (desktop) OpenFiles(app.FileDialog) ([]string, error)   { return nil, errNo
 func (desktop) OpenDirectory(app.FileDialog) (string, error) { return "", errNoDialog }
 func (desktop) SaveFile(app.FileDialog) (string, error)      { return "", errNoDialog }
 func (desktop) OpenURL(url string)                           { openURL(url) }
-func (d desktop) Show()                                      { d.w.Perform(system.ActionRaise) }
-func (d desktop) Hide()                                      { d.w.Perform(system.ActionMinimize) }
-func (d desktop) Quit()                                      { d.w.Perform(system.ActionClose) }
+func (d desktop) Show()                                      { d.ws.show() }
+func (d desktop) Hide()                                      { d.ws.perform(system.ActionMinimize) }
+func (d desktop) Quit()                                      { d.ws.quit() }
 
 // PreferDark is the desktop's preference as the application reads it, which
 // this window follows while the settings' theme is "system".

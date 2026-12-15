@@ -112,6 +112,15 @@ func (l *Lifecycle) Settings() WindowSettings { return l.a.windowSettings() }
 // a column is chosen in the tree, kept in the settings document.
 func (l *Lifecycle) SetAutoGet(on bool) error { return l.a.setSetting("autoGetEnabled", on) }
 
+// SetAutoFillSet writes whether a GET of a writable object fills the SET
+// form with what it read, the Operations tab's Auto-fill SET.
+func (l *Lifecycle) SetAutoFillSet(on bool) error { return l.a.setSetting("autoFillSetEnabled", on) }
+
+// SkipSetConfirm writes the confirmation's "don't ask again": a SET is then
+// sent without asking, until General's "Confirm before sending a SET" is
+// ticked again.
+func (l *Lifecycle) SkipSetConfirm() error { return l.a.setSetting("skipSetConfirm", true) }
+
 // RunOperation sends a GET, GETNEXT, GETBULK or WALK to every enabled
 // target with its own identifiers, as the Operations tab does, and keeps it
 // in the history. ErrNoTargets and ErrBulkInV1 say why nothing was sent.

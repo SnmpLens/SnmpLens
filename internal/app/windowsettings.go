@@ -26,6 +26,8 @@ type WindowSettings struct {
 	TrapPort    int    `json:"trapPort"`
 	// AutoGet is the Operations tab's Auto GET.
 	AutoGet bool `json:"autoGetEnabled"`
+	// AutoFillSet is the Operations tab's Auto-fill SET.
+	AutoFillSet bool `json:"autoFillSetEnabled"`
 }
 
 // TargetList is the targets, one per line and blank lines left out, as the
@@ -181,6 +183,7 @@ func (a *App) windowSettings() WindowSettings {
 	field(d, &s.Targets, "targets")
 	field(d, &s.SnmpVersion, "snmpVersion")
 	field(d, &s.AutoGet, "autoGetEnabled")
+	field(d, &s.AutoFillSet, "autoFillSetEnabled")
 	port := s.TrapPort
 	if field(d, &port, "trapPort"); PortLimit.holds(port) {
 		s.TrapPort = port

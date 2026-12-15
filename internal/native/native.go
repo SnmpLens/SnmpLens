@@ -85,8 +85,8 @@ func Run(opts app.Options, locales fs.FS) error {
 		a.TraySetLabels(tr.T("tray.show"), tr.T("tray.quit"))
 		m.setSource(a)
 		go m.watchHead(appOf{a, life}, ctx.Done())
-		auto := life.Settings().AutoGet
-		m.post(func() { u.ops.autoGet.Value = auto })
+		chosen := life.Settings()
+		m.post(func() { u.ops.autoGet.Value, u.ops.autoFill.Value = chosen.AutoGet, chosen.AutoFillSet })
 		// A release newer than this copy is looked for at start when the
 		// settings ask for it, as the webview looks.
 		if life.GeneralSettings().AutoCheckUpdates {

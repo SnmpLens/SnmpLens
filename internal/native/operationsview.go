@@ -53,7 +53,7 @@ func (u *ui) operationsUpdate(gtx C, f frame) {
 				break
 			}
 			if _, ok := ev.(widget.SubmitEvent); ok && i == k && u.canRun(f) {
-				u.runOperation(k, f.head.version)
+				u.runOrAsk(k, f.head.version)
 			}
 		}
 	}
@@ -66,8 +66,17 @@ func (u *ui) operationsUpdate(gtx C, f frame) {
 			}
 		}()
 	}
+	if o.autoFill.Update(gtx) {
+		on, src := o.autoFill.Value, u.app
+		go func() {
+			if err := src.SetAutoFillSet(on); err != nil {
+				u.m.tell(message{text: err.Error()}, kit.StateBad)
+			}
+		}()
+	}
+	u.setUpdate(gtx)
 	if o.run.Clicked(gtx) && u.canRun(f) {
-		u.runOperation(k, f.head.version)
+		u.runOrAsk(k, f.head.version)
 	}
 	if o.shown == nil {
 		return
@@ -101,15 +110,31 @@ func (u *ui) operationsUpdate(gtx C, f frame) {
 	}
 }
 
-// canRun says whether the form can be sent: nothing running, an OID, and
-// for GETBULK a version that has it and numbers within their bounds.
+// canRun says whether the form can be sent: nothing running, an OID, for
+// SET an object that can be written, and for GETBULK a version that has it
+// and numbers within their bounds.
 func (u *ui) canRun(f frame) bool {
 	o := &u.ops
 	k := o.tab.Selected
 	if o.busy || strings.TrimSpace(o.oid[k].Text()) == "" {
 		return false
 	}
-	return k != opGetBulk || (f.head.version != "v1" && o.bulkFields())
+	switch k {
+	case opSet:
+		return canWrite(o.node)
+	case opGetBulk:
+		return f.head.version != "v1" && o.bulkFields()
+	}
+	return true
+}
+
+// runOrAsk sends operation k, a SET once it is confirmed.
+func (u *ui) runOrAsk(k int, version string) {
+	if k == opSet {
+		u.askSet()
+		return
+	}
+	u.runOperation(k, version)
 }
 
 // copyAs puts s on the clipboard and says what was copied, as
@@ -123,6 +148,7 @@ func (u *ui) opTabs(gtx C) D {
 	tr := u.tr
 	return u.th.Tabs(&u.ops.tab, []kit.Tab{
 		{Label: tr.T("operations.get"), Icon: "download"},
+		{Label: tr.T("operations.set"), Icon: "upload"},
 		{Label: tr.T("operations.getNext"), Icon: "arrow-right-to-line"},
 		{Label: tr.T("operations.getBulk"), Icon: "layers"},
 		{Label: tr.T("operations.walk"), Icon: "footprints"},
@@ -161,9 +187,18 @@ func (u *ui) opForm(gtx C, f frame) D {
 					if k != opGet {
 						return D{}
 					}
-					return layout.Inset{Left: 12}.Layout(gtx, func(gtx C) D {
-						return th.Tip(&o.autoTip, tr.T("operations.autoGetHint")).Layout(gtx, th.Checkbox(&o.autoGet, tr.T("operations.autoGet")).Layout)
-					})
+					return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
+						layout.Rigid(func(gtx C) D {
+							return layout.Inset{Left: 12}.Layout(gtx, func(gtx C) D {
+								return th.Tip(&o.autoTip, tr.T("operations.autoGetHint")).Layout(gtx, th.Checkbox(&o.autoGet, tr.T("operations.autoGet")).Layout)
+							})
+						}),
+						layout.Rigid(func(gtx C) D {
+							return layout.Inset{Left: 12}.Layout(gtx, func(gtx C) D {
+								return th.Tip(&o.fillTip, tr.T("operations.autoFillSetHint")).Layout(gtx, th.Checkbox(&o.autoFill, tr.T("operations.autoFillSet")).Layout)
+							})
+						}),
+					)
 				}),
 			)
 		})
@@ -171,6 +206,8 @@ func (u *ui) opForm(gtx C, f frame) D {
 	switch k {
 	case opGet:
 		rows = append(rows, u.instanceRow)
+	case opSet:
+		rows = append(rows, u.setRows()...)
 	case opGetNext:
 		rows = append(rows, th.Label(12, th.C.Muted, tr.T("operations.getNextHint")).Wrapped(4).Layout)
 	case opGetBulk:
@@ -202,6 +239,8 @@ func (u *ui) opForm(gtx C, f frame) D {
 // opRunWords is the button of operation k, as the webview words it.
 func opRunWords(u *ui, k int) (string, string) {
 	switch k {
+	case opSet:
+		return u.tr.T("operations.executeSet"), "upload"
 	case opGetNext:
 		return u.tr.T("operations.executeGetNext"), "arrow-right-to-line"
 	case opGetBulk:
@@ -383,6 +422,12 @@ func (u *ui) opMenuItems() []kit.MenuItem {
 // was chosen in it.
 func (u *ui) operationsOverlays(gtx C) {
 	o := &u.ops
+	if o.set.asking != nil {
+		u.confirmUpdate(gtx)
+	}
+	if o.set.asking != nil {
+		u.confirmDialog(gtx)
+	}
 	if tabs[u.tab.Selected].id != tabOperations || o.shown == nil || o.menuCard >= len(o.shown.cards) {
 		o.menu.Close()
 		return

@@ -21,10 +21,12 @@ import (
 // fakeOps answers the Operations tab as a switch and an unreachable device
 // would, and keeps what was asked.
 type fakeOps struct {
-	opsMu   sync.Mutex
-	ran     []app.Operation
-	autoGet []bool
-	opErr   error
+	opsMu       sync.Mutex
+	ran         []app.Operation
+	autoGet     []bool
+	autoFill    []bool
+	skipConfirm bool
+	opErr       error
 }
 
 func (f *fakeOps) asked() []app.Operation {
@@ -43,6 +45,11 @@ func (f *fakeOps) RunOperation(op app.Operation) (app.Ran, error) {
 		return app.Ran{Targets: targets}, err
 	}
 	down := &snmp.BulkResult{Target: "10.9.0.1", Error: "request timeout"}
+	if op.Kind == app.OpGet && strings.HasPrefix(op.OID, "1.3.6.1.2.1.2.2.1.7.") {
+		return app.Ran{Results: []*snmp.BulkResult{
+			{Target: "127.0.0.1", Result: &snmp.Result{Oid: op.OID, Type: "Integer", Value: int64(1)}, ResponseTimeMs: 3}, down,
+		}, Targets: targets}, nil
+	}
 	if op.Kind == app.OpWalk || op.Kind == app.OpGetBulk {
 		vbs := []*snmp.Result{
 			{Oid: ".1.3.6.1.2.1.2.2.1.3.1", Type: "Integer", Value: int64(6)},
@@ -82,14 +89,28 @@ func (f *fakeOps) SetAutoGet(on bool) error {
 	return nil
 }
 
+func (f *fakeOps) SetAutoFillSet(on bool) error {
+	f.opsMu.Lock()
+	defer f.opsMu.Unlock()
+	f.autoFill = append(f.autoFill, on)
+	return nil
+}
+
+func (f *fakeOps) SkipSetConfirm() error {
+	f.opsMu.Lock()
+	defer f.opsMu.Unlock()
+	f.skipConfirm = true
+	return nil
+}
+
 var (
 	sysDescr = &mib.Node{Oid: "1.3.6.1.2.1.1.1", Name: "sysDescr", MibType: "Scalar", Access: "read-only"}
 	ifDescr  = &mib.Node{Oid: "1.3.6.1.2.1.2.2.1.2", Name: "ifDescr", MibType: "Column", Access: "read-only"}
 	ifTable  = &mib.Node{Oid: "1.3.6.1.2.1.2.2", Name: "ifTable", MibType: "Table"}
 )
 
-func (s *shell) fields() [4]string {
-	var out [4]string
+func (s *shell) fields() [5]string {
+	var out [5]string
 	for k := range out {
 		out[k] = s.u.ops.oid[k].Text()
 	}
@@ -166,13 +187,13 @@ func TestANodeChosenFillsTheOperations(t *testing.T) {
 	}
 	s.u.mib.sel = sysDescr
 	s.frame()
-	if got, want := s.fields(), [4]string{"1.3.6.1.2.1.1.1.0", "1.3.6.1.2.1.1.1.0", "1.3.6.1.2.1.1.1", "1.3.6.1.2.1.1.1"}; got != want {
+	if got, want := s.fields(), [5]string{"1.3.6.1.2.1.1.1.0", "1.3.6.1.2.1.1.1.0", "1.3.6.1.2.1.1.1.0", "1.3.6.1.2.1.1.1", "1.3.6.1.2.1.1.1"}; got != want {
 		t.Fatalf("a scalar: %v", got)
 	}
 	s.u.ops.oid[opGet].SetText("1.3.6.1.2.1.1.5.0")
 	s.u.mib.sel = ifDescr
 	s.frame()
-	if got, want := s.fields(), [4]string{"1.3.6.1.2.1.1.5.0", "1.3.6.1.2.1.2.2.1.2.0", "1.3.6.1.2.1.2.2.1.2", "1.3.6.1.2.1.2.2.1.2"}; got != want {
+	if got, want := s.fields(), [5]string{"1.3.6.1.2.1.1.5.0", "1.3.6.1.2.1.2.2.1.2.0", "1.3.6.1.2.1.2.2.1.2.0", "1.3.6.1.2.1.2.2.1.2", "1.3.6.1.2.1.2.2.1.2"}; got != want {
 		t.Fatalf("a column after GET was typed in: %v", got)
 	}
 	s.u.ops.instance.SetText("10101")
@@ -314,5 +335,164 @@ func TestAutoGetReadsWhatIsChosen(t *testing.T) {
 	s.settle("the GET", func() bool { return s.u.ops.shown != nil })
 	if got := s.app.fakeOps.asked(); len(got) != 1 || got[0].OID != "1.3.6.1.2.1.2.2.1.2.0" {
 		t.Errorf("asked %+v", got)
+	}
+}
+
+var (
+	sysContact    = &mib.Node{Oid: "1.3.6.1.2.1.1.4", Name: "sysContact", MibType: "Scalar", Access: "read-write", Syntax: "DisplayString"}
+	ifAdminStatus = &mib.Node{Oid: "1.3.6.1.2.1.2.2.1.7", Name: "ifAdminStatus", MibType: "Column", Access: "read-write", Syntax: "INTEGER",
+		EnumValues: map[string]int64{"up": 1, "down": 2, "testing": 3}}
+	exampleOn = &mib.Node{Oid: "1.3.6.1.4.1.99999.2", Name: "exampleEnabled", MibType: "Scalar", Access: "read-write", Syntax: "TruthValue",
+		EnumValues: map[string]int64{"true": 1, "false": 2}}
+)
+
+// A SET is asked before it is sent, as SetConfirmModal asks; Escape sends
+// nothing; confirmed, it goes with the value typed and the MIB's syntax as
+// its type, and "don't ask again" is written.
+func TestASetIsConfirmedThenSent(t *testing.T) {
+	s := newShell(t, 1400)
+	s.u.tab.Selected = indexOf(tabDashboard)
+	s.u.act(s.gtx, actSet, sysContact)
+	s.frame()
+	o := &s.u.ops
+	if tabs[s.u.tab.Selected].id != tabOperations || o.tab.Selected != opSet || o.oid[opSet].Text() != "1.3.6.1.2.1.1.4.0" || o.set.typ != "DisplayString" {
+		t.Fatalf("SET from the menu: tab %d, operation %d, %q as %q", s.u.tab.Selected, o.tab.Selected, o.oid[opSet].Text(), o.set.typ)
+	}
+	o.set.value.SetText("noc@example.net")
+	s.push(&o.run)
+	if o.set.asking == nil || len(s.app.fakeOps.asked()) != 0 {
+		t.Fatalf("asked %v, sent %v", o.set.asking, s.app.fakeOps.asked())
+	}
+	s.press(key.NameEscape, 0)
+	if o.set.asking != nil || len(s.app.fakeOps.asked()) != 0 {
+		t.Fatal("Escape did not cancel the SET")
+	}
+
+	s.push(&o.run)
+	if o.set.asking == nil || o.set.askingTargets[0] != "127.0.0.1" {
+		t.Fatalf("asked again: %v", o.set.askingTargets)
+	}
+	o.set.dontAsk.Value = true
+	s.push(&o.set.confirm)
+	said := s.settle("the SET", func() bool {
+		s.app.opsMu.Lock()
+		defer s.app.opsMu.Unlock()
+		return !o.busy && s.app.skipConfirm
+	})
+	want := app.Operation{Kind: app.OpSet, OID: "1.3.6.1.2.1.1.4.0", Value: "noc@example.net", ValueType: "DisplayString"}
+	if got := s.app.fakeOps.asked(); len(got) != 1 || got[0] != want {
+		t.Errorf("sent %+v", got)
+	}
+	if o.set.asking != nil || len(said) != 1 || said[0] != "SET operation completed for 2 target(s)." {
+		t.Errorf("still asking %v, said %q", o.set.asking, said)
+	}
+
+	// Once the settings say not to ask, a SET goes at once.
+	s.app.general.SkipSetConfirm = true
+	s.push(&o.run)
+	s.settle("the second SET", func() bool { return !o.busy && len(s.app.fakeOps.asked()) == 2 })
+	if o.set.asking != nil {
+		t.Error("asked when told not to")
+	}
+}
+
+// What cannot be written is not offered, and says why; with no target, the
+// SET is refused before it is asked.
+func TestASetThatCannotBeSentSaysWhy(t *testing.T) {
+	s := newShell(t, 1400)
+	s.u.mib.sel = sysDescr
+	s.frame()
+	o := &s.u.ops
+	o.tab.Selected = opSet
+	s.frame()
+	if s.u.canRun(frame{head: head{version: "v2c"}}) {
+		t.Error("SET offered on a read-only object")
+	}
+	from := len(s.said)
+	s.u.askSet()
+	s.frame()
+	if said := s.said[from:]; len(said) != 1 || said[0] != "This object is read-only and cannot be modified" || o.set.asking != nil {
+		t.Errorf("a read-only object: said %q, asking %v", said, o.set.asking)
+	}
+
+	s.u.mib.sel = sysContact
+	s.frame()
+	s.app.book.List[0].Enabled = false
+	from = len(s.said)
+	s.u.askSet()
+	s.frame()
+	if said := s.said[from:]; len(said) != 1 || said[0] != "Please enter at least one target IP." || o.set.asking != nil {
+		t.Errorf("no target: said %q, asking %v", said, o.set.asking)
+	}
+	if len(s.app.fakeOps.asked()) != 0 {
+		t.Error("sent")
+	}
+}
+
+// With Auto-fill SET, a GET of a writable object fills the SET with what it
+// read: an enumeration by its number, said with its name.
+func TestAGetFillsTheSet(t *testing.T) {
+	s := newShell(t, 1400)
+	o := &s.u.ops
+	o.autoFill.Value = true
+	s.u.mib.sel = ifAdminStatus
+	s.frame()
+	if o.set.value.Text() != "2" || o.set.enum.Selected != 0 {
+		t.Fatalf("the first value of the enumeration: %q, chosen %d", o.set.value.Text(), o.set.enum.Selected)
+	}
+	o.instance.SetText("3")
+	s.frame()
+	s.u.runOperation(opGet, "v2c")
+	said := s.settle("the GET", func() bool { return !o.busy })
+	if o.set.value.Text() != "1" || o.set.enum.Selected != 2 || len(said) != 1 || said[0] != "GET completed. SET value auto-filled with: up(1)" {
+		t.Errorf("filled %q, chosen %d, said %q", o.set.value.Text(), o.set.enum.Selected, said)
+	}
+
+	// Of an object that cannot be written, nothing.
+	s.u.mib.sel = sysDescr
+	s.frame()
+	o.set.value.SetText("kept")
+	s.u.runOperation(opGet, "v2c")
+	s.settle("the second GET", func() bool { return !o.busy })
+	if o.set.value.Text() != "kept" {
+		t.Errorf("a read-only object filled the SET with %q", o.set.value.Text())
+	}
+}
+
+// The value is drawn as the webview draws it: a two-valued enumeration as a
+// switch, any other as a list, a number or a text.
+func TestTheSetValueFollowsTheSyntax(t *testing.T) {
+	off, on, ok := flagOf(exampleOn)
+	if !ok || off.name != "false" || on.name != "true" {
+		t.Errorf("TruthValue: %v %v %v", off, on, ok)
+	}
+	if _, _, ok := flagOf(ifAdminStatus); ok {
+		t.Error("three values drawn as a switch")
+	}
+	if _, _, ok := flagOf(&mib.Node{EnumValues: map[string]int64{"red": 1, "blue": 2}}); ok {
+		t.Error("two colours drawn as a switch")
+	}
+	if !numeric("Integer32") || !numeric("Gauge32") || numeric("DisplayString") {
+		t.Error("numeric")
+	}
+	var f setForm
+	f.to(exampleOn, "1")
+	if f.flag.Selected != 1 || f.value.Text() != "1" {
+		t.Errorf("true: %d", f.flag.Selected)
+	}
+	f.to(exampleOn, "7")
+	if f.flag.Selected != 0 {
+		t.Errorf("a value neither names: %d", f.flag.Selected)
+	}
+
+	s := newShell(t, 1400)
+	s.u.ops.tab.Selected = opSet
+	for _, n := range []*mib.Node{exampleOn, ifAdminStatus, sysContact, sysDescr} {
+		s.u.mib.sel = n
+		s.frame()
+		s.frame()
+	}
+	if s.u.ops.set.value.Filter != "" {
+		t.Errorf("a text filtered as %q", s.u.ops.set.value.Filter)
 	}
 }

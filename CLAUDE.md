@@ -289,11 +289,14 @@ overrides open under its row (`overrides.go`), read opened and written sealed (`
 field left off is not written, a port the address names is never overridden, and "Save as a profile" is the
 identifiers' save, so the sessions and the trap listener follow it as they do the SNMP section's.
 
-**The Operations tab is the webview's** (`internal/native/operations.go`, `operationsview.go`), for GET, GETNEXT,
-GETBULK and WALK so far: sent through `Lifecycle.RunOperation` (`internal/app/operations.go`), one request a set of
-identifiers as the renderer groups the targets, and remembered in the history as the webview remembers it. The
-fields follow the node the tree chooses as `OperationsPanel.svelte`'s do, and a value is written as
-`formatValueWithEnum` writes it (`valueText`), grouped as the window's language groups a number.
+**The Operations tab is the webview's** (`internal/native/operations.go`, `operationsview.go`, `opset.go`), for GET,
+SET, GETNEXT, GETBULK and WALK so far: sent through `Lifecycle.RunOperation` (`internal/app/operations.go`), one
+request a set of identifiers as the renderer groups the targets, and remembered in the history as the webview
+remembers it. The fields follow the node the tree chooses as `OperationsPanel.svelte`'s do, and a value is written as
+`formatValueWithEnum` writes it (`valueText`), grouped as the window's language groups a number. A SET goes through
+`App.SnmpSet`, so a refusal is journalled as the webview's is, as the MIB's syntax and only for an object whose access
+writes; it is confirmed first unless the settings say `skipSetConfirm`, and its value is drawn as the webview draws it
+(a two-valued enumeration as a switch, `isBooleanEnum`'s pairs; any other as a list; a number or a text).
 
 ## The interface's documents are Go's
 

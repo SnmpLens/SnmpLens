@@ -24,18 +24,21 @@ type operationSource interface {
 	RunOperation(app.Operation) (app.Ran, error)
 	ResolveOids([]string) map[string]mib.OidInfo
 	SetAutoGet(bool) error
+	SetAutoFillSet(bool) error
+	SkipSetConfirm() error
 }
 
 // The operations, in OperationTabs.svelte's order.
 const (
 	opGet = iota
+	opSet
 	opGetNext
 	opGetBulk
 	opWalk
 )
 
 // opKinds names them as RunOperation does.
-var opKinds = [...]string{app.OpGet, app.OpGetNext, app.OpGetBulk, app.OpWalk}
+var opKinds = [...]string{app.OpGet, app.OpSet, app.OpGetNext, app.OpGetBulk, app.OpWalk}
 
 // The bounds of the GETBULK inputs.
 var (
@@ -45,19 +48,22 @@ var (
 
 type operations struct {
 	tab kit.Choice
-	oid [4]widget.Editor
+	oid [5]widget.Editor
 	// filled is what the tree last put in each OID field. A field holding
 	// anything else was typed in, and the next node chosen leaves it alone,
 	// once, as the webview's userEdited flags do.
-	filled   [4]string
+	filled   [5]string
 	instance widget.Editor
 	// inst is the instance the GET field was last given from.
 	inst           string
 	maxRep, nonRep widget.Editor
 	autoGet        widget.Bool
 	autoTip        kit.Tip
-	run            widget.Clickable
-	busy           bool
+	// autoFill is Auto-fill SET: a GET of a writable object fills the SET.
+	autoFill widget.Bool
+	fillTip  kit.Tip
+	run      widget.Clickable
+	busy     bool
 	// node is the node the fields were last filled from.
 	node *mib.Node
 	page widget.List
@@ -67,6 +73,7 @@ type operations struct {
 	// menu is a walk row's context menu, for menuCard's row menuRow.
 	menu              kit.Menu
 	menuCard, menuRow int
+	set               setForm
 }
 
 func (o *operations) init() {
@@ -80,6 +87,8 @@ func (o *operations) init() {
 	o.inst = "0"
 	o.maxRep.SetText("10")
 	o.nonRep.SetText("0")
+	o.set.value.SingleLine, o.set.value.Submit = true, true
+	o.set.typ = "string"
 }
 
 // opShown is what an operation found, as the page shows it.
@@ -148,13 +157,17 @@ func (u *ui) follow(n *mib.Node) {
 		o.tab.Selected = opWalk
 	}
 	with := withInstance(n, o.inst)
-	for k, v := range [4]string{with, with, n.Oid, n.Oid} {
+	for k, v := range [5]string{with, with, with, n.Oid, n.Oid} {
 		if o.oid[k].Text() == o.filled[k] {
 			o.fill(k, v)
 		} else {
 			o.filled[k] = o.oid[k].Text()
 		}
 	}
+	// The SET goes as the MIB's syntax, and starts on the enumeration's
+	// first value, as the webview's selection block sets them.
+	o.set.typ = cmpOr(n.Syntax, "string")
+	o.set.to(n, firstEnumValue(n))
 	if o.autoGet.Value && !o.busy && (n.MibType == "Scalar" || n.MibType == "Column") {
 		u.runOperation(opGet, "")
 	}
@@ -168,7 +181,7 @@ func (u *ui) operate(n *mib.Node, k int) {
 	u.follow(n)
 	o := &u.ops
 	o.tab.Selected = k
-	if k == opGet || k == opGetNext {
+	if k == opGet || k == opSet || k == opGetNext {
 		o.fill(k, withInstance(n, o.inst))
 	} else {
 		o.fill(k, n.Oid)
@@ -179,9 +192,12 @@ func (u *ui) operate(n *mib.Node, k int) {
 // webview: the instance taken from it when it is the chosen column's.
 func (u *ui) useOID(oid string) {
 	o := &u.ops
-	o.oid[opGet].SetText(oid)
-	// Typed in, as far as the next node is concerned: it is kept once.
-	o.filled[opGet] = ""
+	// Into GET and SET both; typed in, as far as the next node is
+	// concerned: they are kept once.
+	for _, k := range []int{opGet, opSet} {
+		o.oid[k].SetText(oid)
+		o.filled[k] = ""
+	}
 	if n := o.node; n != nil && n.MibType == "Column" {
 		if inst, ok := strings.CutPrefix(strings.TrimPrefix(oid, "."), n.Oid+"."); ok {
 			o.instance.SetText(inst)
@@ -202,6 +218,7 @@ func (u *ui) instanceChanged() {
 	o.inst = inst
 	if n := o.node; n != nil && n.MibType == "Column" {
 		o.fill(opGet, n.Oid+"."+inst)
+		o.fill(opSet, n.Oid+"."+inst)
 	}
 }
 
@@ -213,13 +230,31 @@ func (u *ui) runOperation(k int, version string) {
 	if o.busy {
 		return
 	}
+	u.send(k, u.operation(k))
+}
+
+// operation is what the form of operation k asks for.
+func (u *ui) operation(k int) app.Operation {
+	o := &u.ops
 	op := app.Operation{Kind: opKinds[k], OID: strings.TrimSpace(o.oid[k].Text())}
-	if k == opGetBulk {
+	switch k {
+	case opGetBulk:
 		op.MaxRepetitions, _ = number(&o.maxRep, maxRepLimit)
 		op.NonRepeaters, _ = number(&o.nonRep, nonRepLimit)
+	case opSet:
+		op.Value, op.ValueType = o.set.value.Text(), o.set.typ
 	}
+	return op
+}
+
+// send runs op, says how it went and shows what it found. A GET of a
+// writable object fills the SET form with what it read, with Auto-fill SET.
+func (u *ui) send(k int, op app.Operation) {
+	o := &u.ops
 	o.busy, o.shown = true, nil
 	src, locale := u.app, u.tr.Locale()
+	node := o.node
+	fill := k == opGet && o.autoFill.Value && canWrite(node)
 	go func() {
 		ran, err := src.RunOperation(op)
 		var shown *opShown
@@ -227,9 +262,19 @@ func (u *ui) runOperation(k int, version string) {
 			shown = resultCards(k, ran.Results, src.ResolveOids(oidsOf(ran.Results)), targetLabels(src.Targets()), locale)
 		}
 		msg, state := opMessage(k, ran, err)
+		value, filled := "", false
+		if fill && err == nil {
+			var said string
+			if value, said, filled = autoFilled(node, ran.Results); filled {
+				msg = message{key: "operations.getAutoFilled", args: []any{"value", said}}
+			}
+		}
 		u.m.tell(msg, state)
 		u.m.post(func() {
 			o.busy, o.shown = false, shown
+			if filled {
+				o.set.to(node, value)
+			}
 		})
 	}()
 }
@@ -244,6 +289,8 @@ func opMessage(k int, ran app.Ran, err error) (message, kit.State) {
 	case err != nil:
 		args := []any{"error", err.Error()}
 		switch k {
+		case opSet:
+			return message{key: "operations.setFailed", args: args}, kit.StateBad
 		case opGetNext:
 			return message{key: "operations.getNextFailed", args: args}, kit.StateBad
 		case opGetBulk:
@@ -255,6 +302,10 @@ func opMessage(k int, ran app.Ran, err error) (message, kit.State) {
 	}
 	count := []any{"count", len(ran.Targets)}
 	switch k {
+	case opSet:
+		// Said whatever each target answered, as the webview says it: a
+		// refusal is on the target's card.
+		return message{key: "operations.setCompleted", args: count}, kit.StateGood
 	case opGetNext:
 		return message{key: "operations.getNextCompleted", args: count}, kit.StateGood
 	case opGetBulk:

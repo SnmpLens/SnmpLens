@@ -110,16 +110,25 @@ func (l *Lifecycle) Settings() WindowSettings { return l.a.windowSettings() }
 
 // SetAutoGet is the Operations tab's Auto GET: a GET each time a scalar or
 // a column is chosen in the tree, kept in the settings document.
-func (l *Lifecycle) SetAutoGet(on bool) error { return l.a.setSetting("autoGetEnabled", on) }
+func (l *Lifecycle) SetAutoGet(on bool) error { return l.a.setSetting(on, "autoGetEnabled") }
 
 // SetAutoFillSet writes whether a GET of a writable object fills the SET
 // form with what it read, the Operations tab's Auto-fill SET.
-func (l *Lifecycle) SetAutoFillSet(on bool) error { return l.a.setSetting("autoFillSetEnabled", on) }
+func (l *Lifecycle) SetAutoFillSet(on bool) error { return l.a.setSetting(on, "autoFillSetEnabled") }
 
 // SkipSetConfirm writes the confirmation's "don't ask again": a SET is then
 // sent without asking, until General's "Confirm before sending a SET" is
 // ticked again.
-func (l *Lifecycle) SkipSetConfirm() error { return l.a.setSetting("skipSetConfirm", true) }
+func (l *Lifecycle) SkipSetConfirm() error { return l.a.setSetting(true, "skipSetConfirm") }
+
+// SetMonitorNotifications is the Monitor form's "system notifications":
+// whether a major or critical event is said on the desktop.
+func (l *Lifecycle) SetMonitorNotifications(on bool) error {
+	return l.a.setSetting(on, "monitor", "systemNotifications")
+}
+
+// SetAlertSound is the Monitor form's "play sound on alert".
+func (l *Lifecycle) SetAlertSound(on bool) error { return l.a.setSetting(on, "monitor", "alertSound") }
 
 // RunOperation sends a GET, GETNEXT, GETBULK or WALK to every enabled
 // target with its own identifiers, as the Operations tab does, and keeps it
@@ -131,7 +140,7 @@ func (l *Lifecycle) RunOperation(op Operation) (Ran, error) { return l.a.runOper
 func (l *Lifecycle) SetSnmpVersion(v string) error {
 	switch v {
 	case "v1", "v2c", "v3":
-		return l.a.setSetting("snmpVersion", v)
+		return l.a.setSetting(v, "snmpVersion")
 	}
 	return fmt.Errorf("no SNMP version %q", v)
 }

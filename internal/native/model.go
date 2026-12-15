@@ -82,6 +82,9 @@ type model struct {
 	progress     int
 	progressSaid bool
 
+	// desk is what the desktop is told (notify.go).
+	desk *desk
+
 	invalidate func()
 }
 
@@ -93,6 +96,7 @@ func newModel(invalidate func()) *model {
 		mibs:       -1,
 		head:       head{targets: -1, version: "v2c"},
 		refresh:    make(chan struct{}, 1),
+		desk:       newDesk(nil),
 		invalidate: invalidate,
 	}
 }
@@ -397,6 +401,9 @@ func (m *model) onEvent(name string, data ...interface{}) {
 			}
 		}
 		m.mu.Unlock()
+		if t != nil {
+			m.desk.offer(t)
+		}
 		m.refreshHead()
 	case "trapError":
 		if len(data) > 0 {
@@ -412,6 +419,7 @@ func (m *model) onEvent(name string, data ...interface{}) {
 					m.eventsIn = m.eventsIn[len(m.eventsIn)-maxLiveEvents:]
 				}
 				m.mu.Unlock()
+				m.desk.offer(e)
 			} else {
 				log.Printf("native: event:new: %v", err)
 			}

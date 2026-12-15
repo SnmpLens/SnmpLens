@@ -151,3 +151,38 @@ func TestSavingRefusesWhatIsOutOfBounds(t *testing.T) {
 		t.Error(err)
 	}
 }
+
+// The Monitor form's two switches write their field of "monitor" and keep
+// the other, and the window reads the three notification settings back.
+func TestTheNotificationSwitchesAreWrittenAlone(t *testing.T) {
+	a := &App{configDir: t.TempDir()}
+	if err := a.StateSave("settings", `{"community":"enc:AAAA","traps":{"nativeNotifications":false},"monitor":{"alertSound":true}}`); err != nil {
+		t.Fatal(err)
+	}
+	l := &Lifecycle{a: a}
+	if s := l.Settings(); s.TrapNotifications || s.MonitorNotifications || !s.AlertSound {
+		t.Errorf("read %+v", s)
+	}
+	if err := l.SetMonitorNotifications(true); err != nil {
+		t.Fatal(err)
+	}
+	if err := l.SetAlertSound(false); err != nil {
+		t.Fatal(err)
+	}
+	if s := l.Settings(); !s.MonitorNotifications || s.AlertSound {
+		t.Errorf("read back %+v", s)
+	}
+	docs, err := a.StateLoad()
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got map[string]any
+	if err := json.Unmarshal([]byte(docs["settings"]), &got); err != nil {
+		t.Fatal(err)
+	}
+	want := map[string]any{"community": "enc:AAAA", "traps": map[string]any{"nativeNotifications": false},
+		"monitor": map[string]any{"alertSound": false, "systemNotifications": true}}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("settings %v, want %v", got, want)
+	}
+}

@@ -330,8 +330,7 @@ counter would read `1.234567e+06`. Two walks are compared as `DiffModal.svelte` 
 order. An entry of the Operations tab's recent list opens the tab on it, as `highlightId` does, with the filters
 emptied: the webview's start empty each time its panel is mounted, these are kept.
 
-**The Monitor tab is the webview's, in part** (`internal/native/monitor.go`, `monitorview.go`; what is left is in
-`design/native-ui.md`, step 6). Its form starts polling through `Lifecycle.StartPolling` (`internal/app/polling.go`),
+**The Monitor tab is the webview's** (`internal/native/monitor.go`, `monitorview.go`). Its form starts polling through `Lifecycle.StartPolling` (`internal/app/polling.go`),
 `pollingStore.startPolling` in Go: each target asked with its own identifiers, a session per set of them named after
 what tells it from the others, the version the form picks applying to the targets on the defaults, a band kept only
 with a bound. The model holds every session — the Dashboard draws those bound from a preset — with each reading's
@@ -345,6 +344,16 @@ window's, and rendered on another. A click that changes what the page is (a char
 the next frame (`model.post`): the frame reading it is already drawing the page as it was. The form and every card's
 view are the webview's own document, `snmpMonitorView` (`monitordoc.go`), read and written in its words with what
 this window does not read kept, so the two windows remember one Monitor.
+
+**The desktop is told as the webview tells it** (`internal/native/notify.go`, `notify_*.go`): a trap while the window
+is not in front, the first of ten seconds at once and the rest as one "and N more"; a major or critical event at most
+every thirty seconds, with the alert sound — `traps.nativeNotifications`, `monitor.systemNotifications` and
+`monitor.alertSound`, the last two the Monitor form's switches. Decided on a goroutine of its own and not in a frame
+(`desk`), since a hidden or closed window draws none and a notification is for exactly then; what reaches the system
+goes through `notificationText`, notifyText.js case for case, since part of it is what a trap's sender wrote. Linux
+asks the desktop's notification server over D-Bus, with a default action so that a click raises this window rather
+than starting the desktop entry; Windows shows a toast under the webview's AppUserModelID and activator, never through
+go-toast's PowerShell fallback; macOS AppleScript's `display notification`, the text as the script's arguments.
 
 **Files come and go through the system's dialogs** (`internal/native/files.go`, `dialog_*.go`, `clip*.go`), which
 `app.Desktop`'s are too: the FileChooser portal on Linux, which is GNOME's or KDE's own dialog and the only one a

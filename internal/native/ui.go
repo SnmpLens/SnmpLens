@@ -165,6 +165,7 @@ func newUI(m *model, n *names, version string, tr *i18n.Catalog, src windowSourc
 	// The webview's first tab.
 	u.tab.Selected = indexOf(tabOperations)
 	u.dress()
+	m.desk.setTranslator(tr)
 	return u
 }
 

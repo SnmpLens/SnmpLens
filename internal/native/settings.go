@@ -168,9 +168,12 @@ func (u *ui) saveSettings() {
 		return
 	}
 	u.m.setTheme(v.Theme)
+	// What the desktop is told follows at once.
+	u.m.refreshHead()
 	if want := i18n.Choose(v.Locale, i18n.System()); want != u.tr.Locale() {
 		if tr, err := i18n.Load(u.locales, want); err == nil {
 			u.tr = tr
+			u.m.desk.setTranslator(tr)
 			u.app.TraySetLabels(tr.T("tray.show"), tr.T("tray.quit"))
 		} else {
 			u.m.tell(message{text: err.Error()}, kit.StateBad)

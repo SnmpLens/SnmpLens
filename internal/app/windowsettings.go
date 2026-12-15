@@ -28,6 +28,12 @@ type WindowSettings struct {
 	AutoGet bool `json:"autoGetEnabled"`
 	// AutoFillSet is the Operations tab's Auto-fill SET.
 	AutoFillSet bool `json:"autoFillSetEnabled"`
+	// What the desktop is told, as trapStore and eventsStore read it: a trap
+	// while the window is elsewhere, a major or critical event, and whether
+	// the event's notification sounds.
+	TrapNotifications    bool `json:"trapNotifications"`
+	MonitorNotifications bool `json:"monitorNotifications"`
+	AlertSound           bool `json:"alertSound"`
 }
 
 // TargetList is the targets, one per line and blank lines left out, as the
@@ -85,7 +91,7 @@ var (
 // The defaults of frontend/src/stores/settingsStore.js for what is read
 // here, held to it by TestTheWindowReadsTheWebviewsDefaults.
 var (
-	windowDefaults  = WindowSettings{Theme: "system", Targets: "127.0.0.1", SnmpVersion: "v2c", TrapPort: 162}
+	windowDefaults  = WindowSettings{Theme: "system", Targets: "127.0.0.1", SnmpVersion: "v2c", TrapPort: 162, TrapNotifications: true}
 	generalDefaults = GeneralSettings{
 		Port: 161, TrapPort: 162, Timeout: 5, Retries: 1,
 		RetentionDays: 30, TrapNotifications: true, AutoCheckUpdates: true,
@@ -184,6 +190,9 @@ func (a *App) windowSettings() WindowSettings {
 	field(d, &s.SnmpVersion, "snmpVersion")
 	field(d, &s.AutoGet, "autoGetEnabled")
 	field(d, &s.AutoFillSet, "autoFillSetEnabled")
+	field(d, &s.TrapNotifications, "traps", "nativeNotifications")
+	field(d, &s.MonitorNotifications, "monitor", "systemNotifications")
+	field(d, &s.AlertSound, "monitor", "alertSound")
 	port := s.TrapPort
 	if field(d, &port, "trapPort"); PortLimit.holds(port) {
 		s.TrapPort = port
@@ -265,8 +274,8 @@ func (a *App) changeSettings(change func(settingsDoc) error) error {
 	return a.StateSave("settings", string(out))
 }
 
-func (a *App) setSetting(key string, value any) error {
-	return a.changeSettings(func(d settingsDoc) error { return d.set(value, key) })
+func (a *App) setSetting(value any, path ...string) error {
+	return a.changeSettings(func(d settingsDoc) error { return d.set(value, path...) })
 }
 
 func (a *App) saveGeneralSettings(g GeneralSettings) error {

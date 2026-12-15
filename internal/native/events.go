@@ -401,18 +401,7 @@ func (u *ui) eventsArrived(gtx C, in []events.Event) {
 // eventTitle is renderTitle: the stored key in the window's language, so an
 // event recorded a year ago reads right in a language added since, or the
 // English written when it was recorded.
-func (u *ui) eventTitle(e events.Event) string {
-	if e.TitleKey != "" && u.tr.Has(e.TitleKey) {
-		var args []any
-		for k, v := range e.Params {
-			args = append(args, k, v)
-		}
-		if t := u.tr.T(e.TitleKey, args...); t != "" && t != e.TitleKey {
-			return t
-		}
-	}
-	return e.Summary
-}
+func (u *ui) eventTitle(e events.Event) string { return eventTitleIn(u.tr, e) }
 
 // eventTime is formatTimestamp: the day and the time, as the webview writes
 // them whatever the language.

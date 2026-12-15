@@ -25,6 +25,8 @@ type head struct {
 	polling int
 	// unacked is the Events tab's badge.
 	unacked int
+	// notify is what the settings say the desktop is told.
+	notify deskPrefs
 	// traps is how many notifications arrived since the window opened: the
 	// Traps tab's badge. The webview counts the list its Traps tab keeps,
 	// which this window does not draw yet.
@@ -51,6 +53,7 @@ func readHead(src headSource) head {
 		trapPort:  s.TrapPort,
 		listening: src.TrapListenerRunning(),
 		polling:   len(src.MonitorRunning()),
+		notify:    deskPrefs{traps: s.TrapNotifications, events: s.MonitorNotifications, sound: s.AlertSound},
 	}
 	if c, err := src.EventsCounts(); err == nil {
 		h.unacked = c.Unacked
@@ -77,6 +80,7 @@ func (m *model) watchHead(src headSource, stop <-chan struct{}) {
 		h.traps = m.head.traps
 		m.head = h
 		m.mu.Unlock()
+		m.desk.setPrefs(h.notify)
 		m.invalidate()
 	}
 	read()
@@ -92,6 +96,17 @@ func (m *model) watchHead(src headSource, stop <-chan struct{}) {
 			read()
 		}
 	}
+}
+
+// changeNotify changes what the header says the desktop is told, before the
+// settings are read again.
+func (m *model) changeNotify(change func(*deskPrefs)) {
+	m.mu.Lock()
+	change(&m.head.notify)
+	n := m.head.notify
+	m.mu.Unlock()
+	m.desk.setPrefs(n)
+	m.invalidate()
 }
 
 // refreshHead asks for the header to be read again, without waiting: a

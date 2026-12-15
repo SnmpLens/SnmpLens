@@ -116,6 +116,8 @@ type shell struct {
 	app     *fakeApp
 	// said is every message the window showed, in order.
 	said []string
+	// notes is what the desktop was told.
+	notes *fakeNotifier
 }
 
 // fakeApp is the application as the window asks it, holding its settings in
@@ -250,6 +252,9 @@ func newShell(t *testing.T, width int) *shell {
 		Groups: []app.TargetGroup{{ID: "default", Name: "Default"}},
 	}}
 	m := newModel(func() {})
+	// No test tells the desktop: one that does reads what it was told.
+	s.notes = &fakeNotifier{}
+	m.desk.out = s.notes
 	s.u = newUI(m, &names{}, "test", tr, s.app, os.DirFS("../../frontend/src/i18n"))
 	s.u.heard = func(text string) { s.said = append(s.said, text) }
 	// No test opens the system's dialogs: one that saves gives its own.

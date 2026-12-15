@@ -330,7 +330,7 @@ func TestTheWindowListensWithTheSettingsUsers(t *testing.T) {
 	a := identifiersApp(t)
 	life := &Lifecycle{a: a}
 	port := freeUDPPort(t)
-	if err := a.setSetting("trapPort", port); err != nil {
+	if err := a.setSetting(port, "trapPort"); err != nil {
 		t.Fatal(err)
 	}
 	info, err := life.ListenForTraps()

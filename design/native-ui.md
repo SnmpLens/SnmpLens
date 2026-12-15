@@ -312,7 +312,9 @@ Proposed on 2026-12-15, the prototype seen.
   handle, full screen, the visible window as CSV and the chart as a PNG drawn off screen by Gio's headless renderer;
   a past range read whole up to two hours and in about five hundred buckets beyond, charted and tabled; and the form
   and every card's view kept in the webview's own document (`snmpMonitorView`), so the two windows remember one
-  Monitor. Left: the desktop notifications and the sound.
+  Monitor. Then the desktop's notifications (`notify.go`, `notify_*.go`), as trapStore and eventsStore send them —
+  a trap while the window is not in front, through a gate of ten seconds, a major or critical event every thirty
+  seconds at most with the alert sound — and the form's two switches that ask for them.
   Then the files (`files.go`, `dialog_*.go`, `clip*.go`): the system's own dialogs, which `app.Desktop` asks for too
   — the FileChooser portal on Linux (`pkg/portal`), zenity where no portal answers, the common item dialog on
   Windows, AppleScript's on macOS — and every export of the pages above, written as the webview writes it (the

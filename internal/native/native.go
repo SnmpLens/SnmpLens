@@ -44,6 +44,8 @@ func Run(opts app.Options, locales fs.FS) error {
 
 	a, life := app.New(opts)
 	ws := newWindows()
+	show := ws.show
+	activateWindow.Store(&show)
 	open := func() gioWindow {
 		w := new(gioapp.Window)
 		w.Option(gioapp.Title(title), gioapp.Size(unit.Dp(1280), unit.Dp(860)), gioapp.Decorated(false))
@@ -51,6 +53,7 @@ func Run(opts app.Options, locales fs.FS) error {
 	}
 
 	m := newModel(ws.invalidate)
+	m.desk.out = systemNotifier(opts.TrayPNG)
 	m.setTheme(life.Theme())
 	tr, err := i18n.Load(locales, i18n.Choose(life.Locale(), i18n.System()))
 	if err != nil {
@@ -84,6 +87,11 @@ func Run(opts app.Options, locales fs.FS) error {
 		// The tray speaks the window's language, as the webview tells it.
 		a.TraySetLabels(tr.T("tray.show"), tr.T("tray.quit"))
 		m.setSource(a)
+		m.desk.setDetails(func(oid string) string {
+			// oidLabel: the vendor the registry gives, or the name a MIB does.
+			d := a.GetOidDetails(oid)
+			return cmpOr(d.Vendor, d.Name)
+		})
 		go m.watchHead(appOf{a, life}, ctx.Done())
 		chosen := life.Settings()
 		m.post(func() { u.ops.autoGet.Value, u.ops.autoFill.Value = chosen.AutoGet, chosen.AutoFillSet })
@@ -181,11 +189,14 @@ func loop(w *gioapp.Window, u *ui) error {
 	for {
 		switch e := w.Event().(type) {
 		case gioapp.DestroyEvent:
+			u.m.desk.setFocused(false)
 			return e.Err
 		case gioapp.ViewEvent:
 			// What a file dialog is made modal to.
 			takeView(e)
 		case gioapp.ConfigEvent:
+			// A trap is said on the desktop while the window is not in front.
+			u.m.desk.setFocused(e.Config.Focused)
 			platformDecorates = e.Config.Decorated
 			deco.Maximized = e.Config.Mode == gioapp.Maximized
 		case gioapp.FrameEvent:

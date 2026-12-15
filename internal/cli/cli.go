@@ -3,6 +3,7 @@
 // same version: the supervision reads what the window wrote.
 //
 //	SnmpLens                          the desktop application
+//	SnmpLens ui                       the desktop application, drawn without a webview
 //	SnmpLens --headless [--data-dir DIR]
 //	                                  the supervision alone, in the foreground
 //	SnmpLens service <command>        the system service, and managing it
@@ -28,6 +29,9 @@ const usageText = `SnmpLens %s
 
 Usage:
   SnmpLens                           open the application
+  SnmpLens ui                        open the application drawn without a
+                                     webview: an early preview, which shows
+                                     the Dashboard alone
   SnmpLens --headless [--data-dir DIR]
                                      supervise with no window, in the
                                      foreground, until interrupted (for a
@@ -58,7 +62,8 @@ notifications.
 `
 
 // Run handles args when they are not the desktop application's. handled is
-// false when the desktop application should start.
+// false when the desktop application should start, in the window Window
+// names.
 func Run(args []string) (handled bool, code int) {
 	// Started by the service manager: nothing else applies.
 	if sysvc.IsService() {
@@ -131,4 +136,24 @@ func headlessCommand(args []string, stderr io.Writer) int {
 		return 1
 	}
 	return 0
+}
+
+// Desktop is a window the desktop application can open.
+type Desktop int
+
+const (
+	// WebView is the interface drawn in a webview: the default, until every
+	// page is drawn without one (design/native-ui.md).
+	WebView Desktop = iota
+	// Native is the interface SnmpLens draws itself: `SnmpLens ui`.
+	Native
+)
+
+// Window says which window the desktop application opens for args, when Run
+// did not handle them.
+func Window(args []string) Desktop {
+	if len(args) > 0 && args[0] == "ui" {
+		return Native
+	}
+	return WebView
 }

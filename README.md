@@ -321,10 +321,12 @@ On macOS these use the Control key, not Command — except find and replace in t
 | [Node.js](https://nodejs.org/) | 20.19+ or 22.12+ (what Vite 8 requires) |
 | [Wails CLI](https://wails.io/docs/gettingstarted/installation) | v2 |
 
-**Linux only** — install GTK and WebKit development libraries:
+**Linux only** — install the GTK and WebKit development libraries, and those of the window SnmpLens draws itself
+(`SnmpLens ui`):
 
 ```bash
-sudo apt-get install -y libgtk-3-dev libwebkit2gtk-4.1-dev
+sudo apt-get install -y libgtk-3-dev libwebkit2gtk-4.1-dev pkg-config \
+  libwayland-dev libegl-dev libvulkan-dev libxkbcommon-x11-dev libx11-xcb-dev libxcursor-dev libxfixes-dev
 ```
 
 ### Development

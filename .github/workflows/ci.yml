@@ -180,6 +180,12 @@ jobs:
           TAGS=""
           if [ "$RUNNER_OS" = "Linux" ]; then TAGS="-tags webkit2_41"; fi
           go vet $TAGS ./...
+          # The executable without the webview: what SnmpLens becomes once
+          # every page is drawn without one, built on every platform so that
+          # nothing new comes to need Wails (internal/layering says the same
+          # of the dependencies).
+          go vet -tags nowebview .
+          go build -tags nowebview -o "$RUNNER_TEMP/snmplens-nowebview" .
           others=$(go list $TAGS ./... | grep -v '/pkg/mib$')
           go test $TAGS -race -count=1 $others & rest=$!
           go test $TAGS -race -count=1 -run '^Test[A-H]' ./pkg/mib & first=$!
@@ -357,6 +363,7 @@ jobs:
         run: |
           go install honnef.co/go/tools/cmd/staticcheck@v0.8.2
           staticcheck -tags webkit2_41 ./...
+          staticcheck -tags nowebview .
 
       - name: go.mod is tidy
         # A stale go.mod/go.sum means the dependency set CI resolves is not the

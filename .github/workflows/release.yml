@@ -96,7 +96,11 @@ jobs:
         if: runner.os == 'Linux'
         run: |
           sudo apt-get update
-          sudo apt-get install -y libgtk-3-dev libwebkit2gtk-4.1-dev rpm flatpak flatpak-builder
+          # GTK and WebKit for the webview window; Wayland, EGL, Vulkan and X11's
+          # xcb and xkbcommon for the one Gio draws (`SnmpLens ui`), the same
+          # list as .github/linux-deps.sh.
+          sudo apt-get install -y libgtk-3-dev libwebkit2gtk-4.1-dev rpm flatpak flatpak-builder \
+            libwayland-dev libegl-dev libvulkan-dev libxkbcommon-x11-dev libx11-xcb-dev libxcursor-dev libxfixes-dev
 
       # Windows: install NSIS for installer
       - name: Install NSIS
@@ -185,7 +189,7 @@ jobs:
           Section: net
           Priority: optional
           Architecture: amd64
-          Depends: libgtk-3-0, libwebkit2gtk-4.1-0
+          Depends: libgtk-3-0, libwebkit2gtk-4.1-0, libegl1, libwayland-client0, libwayland-cursor0, libwayland-egl1, libxkbcommon0, libxkbcommon-x11-0, libx11-6, libx11-xcb1, libxcursor1, libxfixes3
           Maintainer: Geoffrey Lecoq
           Description: SNMP MIB Browser and Network Management Tool
            A modern desktop application for SNMP operations, MIB browsing,
@@ -217,7 +221,7 @@ jobs:
           chmod 755 deb-pkg/DEBIAN/postinst deb-pkg/DEBIAN/prerm
 
           # A file of its own, so its StartupWMClass can be held to the name the
-          # window goes by (internal/webview/windowid_test.go).
+          # window goes by (internal/windowid/windowid_test.go).
           cp build/linux/snmplens.desktop deb-pkg/usr/share/applications/snmplens.desktop
 
           # Owned by root once installed, not by the runner's account: the

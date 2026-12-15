@@ -22,14 +22,41 @@ var webviewOnly = map[string]bool{
 	"SnmpLens/internal/webview": true,
 }
 
+// nativeOnly lists the packages that may depend on Gio: the window drawn
+// without a webview, and the root that opens it. The application below both
+// windows knows neither.
+var nativeOnly = map[string]bool{
+	"SnmpLens":                 true,
+	"SnmpLens/internal/native": true,
+}
+
 func TestOnlyTheWindowDependsOnWails(t *testing.T) {
-	for pkg, deps := range modulePackages(t) {
-		if webviewOnly[pkg] {
+	only(t, modulePackages(t), "github.com/wailsapp/", webviewOnly)
+}
+
+func TestOnlyTheNativeWindowDependsOnGio(t *testing.T) {
+	only(t, modulePackages(t), "gioui.org", nativeOnly)
+}
+
+// Built nowebview, the executable carries no Wails at all: what SnmpLens is
+// once every page is drawn without the webview, held to it from the start so
+// that nothing new comes to need it.
+func TestTheBuildWithoutTheWebviewHasNoWails(t *testing.T) {
+	pkgs := modulePackages(t, "-tags", "nowebview")
+	only(t, pkgs, "github.com/wailsapp/", map[string]bool{"SnmpLens/internal/webview": true})
+}
+
+// only fails for each package outside allowed that depends on a package whose
+// path starts with prefix.
+func only(t *testing.T, pkgs map[string][]string, prefix string, allowed map[string]bool) {
+	t.Helper()
+	for pkg, deps := range pkgs {
+		if allowed[pkg] {
 			continue
 		}
 		for _, dep := range deps {
-			if strings.HasPrefix(dep, "github.com/wailsapp/") {
-				t.Errorf("%s depends on %s: only %v may", pkg, dep, sortedKeys(webviewOnly))
+			if strings.HasPrefix(dep, prefix) {
+				t.Errorf("%s depends on %s: only %v may", pkg, dep, sortedKeys(allowed))
 				break
 			}
 		}
@@ -40,9 +67,11 @@ func TestOnlyTheWindowDependsOnWails(t *testing.T) {
 // test files left out. -e, because the root package embeds frontend/dist, which
 // a checkout does not have until the interface is built: listed with an error,
 // its imports are still read.
-func modulePackages(t *testing.T) map[string][]string {
+func modulePackages(t *testing.T, flags ...string) map[string][]string {
 	t.Helper()
-	cmd := exec.Command("go", "list", "-e", "-f", "{{.ImportPath}} {{join .Deps \" \"}}", "SnmpLens/...")
+	args := append([]string{"list", "-e"}, flags...)
+	args = append(args, "-f", "{{.ImportPath}} {{join .Deps \" \"}}", "SnmpLens/...")
+	cmd := exec.Command("go", args...)
 	var stderr bytes.Buffer
 	cmd.Stderr = &stderr
 	out, err := cmd.Output()

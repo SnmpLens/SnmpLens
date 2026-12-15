@@ -269,7 +269,10 @@ finds comes back through `model.post` and `model.tell` (a notification), never b
 Background mode comes to it with the Service section (`windows.go`): Gio cannot hide a window, and Wayland has no
 such thing, so closing it in background mode ends the WINDOW and not the application — `Lifecycle.HideOnClose`
 decides, as it does for the webview's `OnBeforeClose` — and the tray's "Open SnmpLens", or a hidden start that finds
-no tray, opens a new one over the same state.
+no tray, opens a new one over the same state. A release newer than this copy is announced under the header as
+`UpdateBanner.svelte` announces it (`update.go`), looked for at start when the settings ask and from General's button,
+and installed from there; a copy a package manager owns is told what updates it instead (`managedNotice`, the
+managers' names held to `utils/updateManager.js`).
 
 **The MIB panel is the webview's** (`mibtree.go`, `mibview.go`): the tree the load returns, searched and filtered by
 `filterTree`'s rule, compact by default, with its breadcrumb, keyboard, favourites and details; what a node offers

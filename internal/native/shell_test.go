@@ -15,6 +15,7 @@ import (
 	"gioui.org/layout"
 	"gioui.org/op"
 	"gioui.org/unit"
+	"gioui.org/widget"
 
 	"SnmpLens/internal/app"
 	"SnmpLens/internal/native/i18n"
@@ -129,6 +130,11 @@ type fakeApp struct {
 	presets  []preset.Info
 	sessions []storage.Session
 	identity app.DeviceIdentity
+	// release is what a check for an update finds; applied counts the
+	// installs asked, applyErr is what they answer.
+	release  updater.UpdateInfo
+	applied  int
+	applyErr error
 	// slowLibrary, when set, holds ListPresets until it is closed.
 	slowLibrary chan struct{}
 	mu          sync.Mutex
@@ -195,7 +201,18 @@ func (f *fakeApp) SetSnmpVersion(v string) error        { f.version <- v; return
 func (f *fakeApp) GeneralSettings() app.GeneralSettings { return f.general }
 func (f *fakeApp) TraySetLabels(show, quit string)      {}
 func (f *fakeApp) MonitorCleanup(int) (int64, error)    { return 12, nil }
-func (f *fakeApp) CheckForUpdate() updater.UpdateInfo   { return updater.UpdateInfo{} }
+func (f *fakeApp) CheckForUpdate() updater.UpdateInfo {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.release
+}
+
+func (f *fakeApp) DownloadAndApplyUpdate() error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.applied++
+	return f.applyErr
+}
 func (f *fakeApp) SaveGeneralSettings(g app.GeneralSettings) error {
 	f.general = g
 	f.saved = append(f.saved, g)
@@ -234,6 +251,14 @@ func (s *shell) frame() {
 
 func (s *shell) press(name key.Name, mods key.Modifiers) {
 	s.r.Queue(key.Event{Name: name, Modifiers: mods, State: key.Press})
+	s.frame()
+}
+
+// push presses c as the keyboard does: the focus, then Return.
+func (s *shell) push(c *widget.Clickable) {
+	s.gtx.Execute(key.FocusCmd{Tag: c})
+	s.frame()
+	s.r.Queue(key.Event{Name: key.NameReturn, State: key.Press}, key.Event{Name: key.NameReturn, State: key.Release})
 	s.frame()
 }
 

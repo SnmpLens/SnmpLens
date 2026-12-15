@@ -224,6 +224,7 @@ func (u *ui) layout(gtx C) D {
 	f := u.snapshot()
 	class := classOf(float32(gtx.Constraints.Max.X) / gtx.Metric.PxPerDp)
 	u.update(gtx, f, class)
+	u.updateUpdate(gtx)
 	view := u.panel.view(class)
 
 	// A Flex child is not clipped to its own area, so the background is
@@ -231,6 +232,7 @@ func (u *ui) layout(gtx C) D {
 	paint.FillShape(gtx.Ops, u.th.C.Bg, clip.Rect{Max: gtx.Constraints.Max}.Op())
 	dims := layout.Flex{Axis: layout.Vertical}.Layout(gtx,
 		layout.Rigid(func(gtx C) D { return u.header(gtx, f, class) }),
+		layout.Rigid(u.updateBannerView),
 		layout.Flexed(1, func(gtx C) D { return u.body(gtx, f, view) }),
 		layout.Rigid(func(gtx C) D { return u.statusBar(gtx, f) }),
 	)

@@ -12,6 +12,8 @@ import (
 	"SnmpLens/pkg/dirlock"
 	"SnmpLens/pkg/mib"
 	"SnmpLens/pkg/service"
+	"SnmpLens/pkg/snmp"
+	"SnmpLens/pkg/storage"
 )
 
 // Options is what package main hands over: the files embedded in the binary.
@@ -123,6 +125,35 @@ func (l *Lifecycle) GeneralSettings() GeneralSettings { return l.a.generalSettin
 // SaveGeneralSettings writes the General section into the settings document
 // with every other field kept, and refuses what is out of its limits.
 func (l *Lifecycle) SaveGeneralSettings(g GeneralSettings) error { return l.a.saveGeneralSettings(g) }
+
+// Targets is the targets, their groups and the credential profiles they may
+// be given, as the settings document holds them.
+func (l *Lifecycle) Targets() *TargetBook { return l.a.targetBook() }
+
+// ChangeTargets applies change to the targets and writes them into the
+// settings document with every other field kept; nothing is written when
+// change fails.
+func (l *Lifecycle) ChangeTargets(change func(*TargetBook) error) error {
+	return l.a.changeTargets(change)
+}
+
+// TargetRequest is the request a target is tested or identified with: its
+// identifiers as the webview resolves them (getEffectiveSettings), opened.
+// With a profile named, that profile's identifiers, for an address not added
+// yet.
+func (l *Lifecycle) TargetRequest(target, profile string) (snmp.TestRequest, error) {
+	return l.a.targetRequest(target, profile)
+}
+
+// BindPreset binds a preset to a target with the target's identifiers, as
+// pollingStore.bindPreset does.
+func (l *Lifecycle) BindPreset(file, target string) (storage.Session, error) {
+	version, conn, err := l.a.targetConnection(target)
+	if err != nil {
+		return storage.Session{}, err
+	}
+	return l.a.PresetBind(file, target, version, conn)
+}
 
 // TrapListenerRunning says whether the supervision this window drives is
 // listening for notifications, which the header shows.

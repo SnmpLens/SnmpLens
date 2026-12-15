@@ -46,6 +46,13 @@ func TestTheWindowReadsTheWebviewsDefaults(t *testing.T) {
 	if got, want := empty.windowSettings(), full.windowSettings(); got != want {
 		t.Errorf("the header with nothing written:\n %+v\nwith settingsStore's defaults written:\n %+v", got, want)
 	}
+	if got, want := targetIdentity(empty.loadSettings(), "192.0.2.1"), targetIdentity(full.loadSettings(), "192.0.2.1"); got != want {
+		t.Errorf("a target's identifiers with nothing written:\n %+v\nwith settingsStore's defaults written:\n %+v", got, want)
+	}
+	eb, fb := empty.targetBook(), full.targetBook()
+	if !reflect.DeepEqual(eb.List, fb.List) || !reflect.DeepEqual(eb.Groups, fb.Groups) {
+		t.Errorf("the targets with nothing written:\n %+v %+v\nwith settingsStore's defaults written:\n %+v %+v", eb.List, eb.Groups, fb.List, fb.Groups)
+	}
 }
 
 // Each field is read where the webview writes it, and one of the wrong type is

@@ -412,14 +412,15 @@ type identity struct {
 	Port        int
 	Timeout     int
 	Retries     int
-	V3          v3Block
+	V3          V3Block
 	// Ref is which identifiers these are: "default", a profile's id, or ""
 	// for the target's own overrides.
 	Ref string
 }
 
-// v3Block is a v3 block as the document writes it.
-type v3Block struct {
+// V3Block is a v3 block as the document writes it: an SNMPv3 USM user, sealed
+// as the document holds it or opened.
+type V3Block struct {
 	User        string `json:"user"`
 	SecLevel    string `json:"secLevel"`
 	AuthProto   string `json:"authProto"`
@@ -431,7 +432,7 @@ type v3Block struct {
 
 // over writes the fields of the object raw names over b, a field of another
 // type left as it was: { ...b, ...raw }.
-func (b v3Block) over(raw json.RawMessage) v3Block {
+func (b V3Block) over(raw json.RawMessage) V3Block {
 	var m map[string]json.RawMessage
 	if json.Unmarshal(raw, &m) != nil {
 		return b
@@ -461,7 +462,7 @@ func stringOf(raw json.RawMessage) string {
 // TestTheWindowReadsTheWebviewsDefaults.
 var identityDefaults = identity{
 	Community: "public", SnmpVersion: "v2c", Port: 161, Timeout: 5, Retries: 1,
-	V3: v3Block{AuthProto: "MD5", PrivProto: "DES", SecLevel: "NoAuthNoPriv"},
+	V3: V3Block{AuthProto: "MD5", PrivProto: "DES", SecLevel: "NoAuthNoPriv"},
 }
 
 // defaultIdentity is the default identifiers and transport as the document
@@ -486,7 +487,10 @@ type profile struct {
 	Name      string
 	Version   string
 	Community string
-	V3        v3Block
+	V3        V3Block
+	// AcceptTraps is whether the trap listener hears this v3 user: absent
+	// means yes, so opting out is written on purpose.
+	AcceptTraps bool
 }
 
 var (
@@ -516,36 +520,48 @@ func profilesOf(d settingsDoc) []profile {
 		if json.Unmarshal(m["version"], &version) != nil || !slices.Contains(profileVers, version) {
 			continue
 		}
-		p := profile{ID: id, Name: stringOf(m["name"]), Version: version}
-		if r := []rune(p.Name); len(r) > 64 {
-			p.Name = string(r[:64])
-		}
-		if version != "v3" {
-			p.Community = stringOf(m["community"])
-		} else {
-			v := v3Block{}.over(m["v3"])
-			if !slices.Contains(secLevels, v.SecLevel) {
-				v.SecLevel = "AuthPriv"
-			}
-			if !slices.Contains(authProtos, v.AuthProto) {
-				v.AuthProto = "SHA"
-			}
-			if !slices.Contains(privProtos, v.PrivProto) {
-				v.PrivProto = "AES"
-			}
-			if v.SecLevel == "NoAuthNoPriv" {
-				v.AuthPass = ""
-			}
-			if v.SecLevel != "AuthPriv" {
-				v.PrivPass = ""
-			}
-			p.V3 = v
+		p := profile{ID: id, Name: stringOf(m["name"]), Version: version, Community: stringOf(m["community"])}
+		if version == "v3" {
+			p.V3 = V3Block{}.over(m["v3"])
+			p.AcceptTraps = strings.TrimSpace(string(m["acceptTraps"])) != "false"
 		}
 		seen[id] = true
-		out = append(out, p)
+		out = append(out, p.normalised())
 	}
 	return out
 }
+
+// normalised is normaliseProfile: the name cut to 64, the credential of the
+// other kind dropped, a v3 block's choices made valid and every passphrase
+// above its level dropped, so nothing is kept that no request will send.
+func (p profile) normalised() profile {
+	p.Name = cutUTF16(p.Name, MaxProfileName)
+	if p.Version != "v3" {
+		p.V3, p.AcceptTraps = V3Block{}, false
+		return p
+	}
+	p.Community = ""
+	v := &p.V3
+	if !slices.Contains(secLevels, v.SecLevel) {
+		v.SecLevel = "AuthPriv"
+	}
+	if !slices.Contains(authProtos, v.AuthProto) {
+		v.AuthProto = "SHA"
+	}
+	if !slices.Contains(privProtos, v.PrivProto) {
+		v.PrivProto = "AES"
+	}
+	if !usesAuth(v.SecLevel) {
+		v.AuthPass = ""
+	}
+	if !usesPriv(v.SecLevel) {
+		v.PrivPass = ""
+	}
+	return p
+}
+
+func usesAuth(level string) bool { return level == "AuthNoPriv" || level == "AuthPriv" }
+func usesPriv(level string) bool { return level == "AuthPriv" }
 
 // withProfile is the identity a profile gives over base: its version and
 // only the credential that version uses (profileIdentity).
@@ -553,7 +569,7 @@ func (p profile) over(base identity) identity {
 	id := base
 	id.SnmpVersion = p.Version
 	id.Community = ""
-	id.V3 = v3Block{SecLevel: "NoAuthNoPriv"}
+	id.V3 = V3Block{SecLevel: "NoAuthNoPriv"}
 	if p.Version == "v3" {
 		id.V3 = p.V3
 	} else {

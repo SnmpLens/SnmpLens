@@ -851,7 +851,11 @@ is not sent the default v3 passphrases.
 Go resolves it the same way for the native window (`internal/app/targets.go`, `targetIdentity`), held to the
 renderer by one table of cases both tests read (`internal/app/testdata/effective.json`, `tests/effective.test.mjs`),
 and opens what it resolved with the settings' key before anything is sent: a sealed `enc:` string never goes out as a
-community.
+community. Its settings edit the identifiers through `internal/app/snmpsettings.go`: read opened, and refused whole when
+they cannot be (blanks saved over them would be credentials lost), every profile normalised and held to `CheckProfile`,
+everything sealed before anything is written, then the sessions and the trap listener made to follow, as
+`followCredentials` and `syncTrapUsers` do for the webview — `normaliseProfile`, `validateProfile`, `trapUsers` and
+`changedCredentialRefs` held to Go's by one more table (`internal/app/testdata/profiles.json`, `tests/profiles.test.mjs`).
 
 `credentialRef` on the effective settings says which of the three it was — `'default'`, a profile id, or `''` for
 a target's own overrides — and `buildMonitorConnection` sends it as `MonitorConnection.Profile`, stored in

@@ -1,0 +1,149 @@
+{
+  "_": "Credential profiles as utils/credentialProfiles.js and internal/app/snmpsettings.go both read them: normaliseProfile, validateProfile, trapUsers and changedCredentialRefs. Read by internal/app/snmpsettings_test.go and frontend/tests/profiles.test.mjs.",
+  "normalise": [
+    {
+      "name": "a community profile keeps its community and nothing of v3",
+      "raw": { "id": "p-edge01", "name": "Edge", "version": "v2c", "community": "ro", "v3": { "user": "x" }, "acceptTraps": false },
+      "want": { "id": "p-edge01", "name": "Edge", "version": "v2c", "community": "ro" }
+    },
+    {
+      "name": "a v3 profile drops its community and the passphrases above its level",
+      "raw": { "id": "p-core01", "name": "Core", "version": "v3", "community": "ro",
+               "v3": { "user": "ops", "secLevel": "AuthNoPriv", "authProto": "SHA256", "authPass": "secret123", "privProto": "AES256C", "privPass": "private1", "contextName": "vlan-20" } },
+      "want": { "id": "p-core01", "name": "Core", "version": "v3",
+                "v3": { "user": "ops", "secLevel": "AuthNoPriv", "authProto": "SHA256", "authPass": "secret123", "privProto": "AES256C", "privPass": "", "contextName": "vlan-20" },
+                "acceptTraps": true }
+    },
+    {
+      "name": "unknown choices take a new profile's, and opting out of traps is kept",
+      "raw": { "id": "p-core02", "name": "Core", "version": "v3", "v3": { "user": "ops", "secLevel": "Paranoid", "authProto": "SHA1", "privProto": "3DES", "authPass": 7 }, "acceptTraps": false },
+      "want": { "id": "p-core02", "name": "Core", "version": "v3",
+                "v3": { "user": "ops", "secLevel": "AuthPriv", "authProto": "SHA", "authPass": "", "privProto": "AES", "privPass": "", "contextName": "" },
+                "acceptTraps": false }
+    },
+    {
+      "name": "a v3 profile with no block is all defaults, and null is not an opt-out",
+      "raw": { "id": "p-core03", "name": "Core", "version": "v3", "acceptTraps": null },
+      "want": { "id": "p-core03", "name": "Core", "version": "v3",
+                "v3": { "user": "", "secLevel": "AuthPriv", "authProto": "SHA", "authPass": "", "privProto": "AES", "privPass": "", "contextName": "" },
+                "acceptTraps": true }
+    },
+    {
+      "name": "the name is cut at 64",
+      "raw": { "id": "p-long01", "name": "0123456789012345678901234567890123456789012345678901234567890123456789", "version": "v1", "community": "c" },
+      "want": { "id": "p-long01", "name": "0123456789012345678901234567890123456789012345678901234567890123", "version": "v1", "community": "c" }
+    },
+    { "name": "an id of the wrong shape is no profile", "raw": { "id": "core", "name": "Core", "version": "v2c", "community": "c" }, "want": null },
+    { "name": "a version that is not one is no profile", "raw": { "id": "p-abcd01", "name": "x", "version": "v4", "community": "c" }, "want": null }
+  ],
+  "check": [
+    {
+      "name": "a good community profile",
+      "profile": { "id": "p-edge01", "name": "Edge", "version": "v2c", "community": "ro" },
+      "errors": [], "warnings": []
+    },
+    {
+      "name": "a name and a community are required",
+      "profile": { "id": "p-edge01", "name": "  ", "version": "v1", "community": "" },
+      "errors": [{ "field": "name", "key": "profiles.err.nameRequired" }, { "field": "community", "key": "profiles.err.communityRequired" }],
+      "warnings": []
+    },
+    {
+      "name": "a name another profile has, whatever its case",
+      "profile": { "id": "p-edge02", "name": " edge ", "version": "v2c", "community": "ro" },
+      "profiles": [{ "id": "p-edge01", "name": "Edge", "version": "v2c", "community": "x" }, { "id": "p-edge02", "name": "edge", "version": "v2c", "community": "ro" }],
+      "errors": [{ "field": "name", "key": "profiles.err.nameTaken" }],
+      "warnings": []
+    },
+    {
+      "name": "a name too long",
+      "profile": { "id": "p-edge01", "name": "01234567890123456789012345678901234567890123456789012345678901234", "version": "v2c", "community": "ro" },
+      "errors": [{ "field": "name", "key": "profiles.err.nameTooLong", "values": { "max": 64 } }],
+      "warnings": []
+    },
+    {
+      "name": "a v3 user and both passphrases are required at authPriv",
+      "profile": { "id": "p-core01", "name": "Core", "version": "v3", "v3": { "user": "", "secLevel": "AuthPriv", "authProto": "SHA", "authPass": "", "privProto": "AES", "privPass": "" } },
+      "errors": [
+        { "field": "user", "key": "profiles.err.userRequired" },
+        { "field": "authPass", "key": "profiles.err.authPassRequired" },
+        { "field": "privPass", "key": "profiles.err.privPassRequired" }
+      ],
+      "warnings": []
+    },
+    {
+      "name": "a user longer than 32 octets, counted in octets",
+      "profile": { "id": "p-core01", "name": "Core", "version": "v3", "v3": { "user": "ééééééééééééééééé", "secLevel": "NoAuthNoPriv" } },
+      "errors": [{ "field": "user", "key": "profiles.err.userTooLong", "values": { "max": 32 } }],
+      "warnings": []
+    },
+    {
+      "name": "MD5, DES and short passphrases are warned of and allowed",
+      "profile": { "id": "p-core01", "name": "Core", "version": "v3", "v3": { "user": "ops", "secLevel": "AuthPriv", "authProto": "MD5", "authPass": "short", "privProto": "DES", "privPass": "tiny" } },
+      "errors": [],
+      "warnings": [
+        { "field": "authPass", "key": "profiles.warn.shortPass", "values": { "min": 8 } },
+        { "field": "authProto", "key": "profiles.warn.md5" },
+        { "field": "privPass", "key": "profiles.warn.shortPass", "values": { "min": 8 } },
+        { "field": "privProto", "key": "profiles.warn.des" }
+      ]
+    },
+    {
+      "name": "what is above the level is not looked at",
+      "profile": { "id": "p-core01", "name": "Core", "version": "v3", "v3": { "user": "ops", "secLevel": "AuthNoPriv", "authProto": "SHA", "authPass": "longenough", "privProto": "DES", "privPass": "" } },
+      "errors": [], "warnings": []
+    }
+  ],
+  "trapUsers": [
+    {
+      "name": "the default user, then each v3 profile not opted out, reduced to what receiving uses, once each",
+      "settings": {
+        "v3": { "user": "admin", "secLevel": "AuthNoPriv", "authProto": "SHA", "authPass": "adminpass", "privProto": "AES", "privPass": "unused", "contextName": "c" },
+        "traps": {},
+        "credentialProfiles": [
+          { "id": "p-core01", "name": "Core", "version": "v3", "v3": { "user": "ops", "secLevel": "AuthPriv", "authProto": "SHA256", "authPass": "opspass1", "privProto": "AES", "privPass": "opspriv1", "contextName": "vlan-1" } },
+          { "id": "p-core02", "name": "Quiet", "version": "v3", "v3": { "user": "quiet", "secLevel": "NoAuthNoPriv" }, "acceptTraps": false },
+          { "id": "p-core03", "name": "Same", "version": "v3", "v3": { "user": "ops", "secLevel": "AuthPriv", "authProto": "SHA256", "authPass": "opspass1", "privProto": "AES", "privPass": "opspriv1", "contextName": "other" } },
+          { "id": "p-edge01", "name": "Edge", "version": "v2c", "community": "ro" },
+          { "id": "p-core04", "name": "Nobody", "version": "v3", "v3": { "user": "" } }
+        ]
+      },
+      "want": [
+        { "user": "admin", "secLevel": "AuthNoPriv", "authProto": "SHA", "authPass": "adminpass", "privProto": "", "privPass": "", "contextName": "" },
+        { "user": "ops", "secLevel": "AuthPriv", "authProto": "SHA256", "authPass": "opspass1", "privProto": "AES", "privPass": "opspriv1", "contextName": "" }
+      ]
+    },
+    {
+      "name": "the default user opted out",
+      "settings": { "v3": { "user": "admin", "secLevel": "NoAuthNoPriv" }, "traps": { "acceptDefaultUser": false }, "credentialProfiles": [] },
+      "want": []
+    }
+  ],
+  "changed": [
+    {
+      "name": "the defaults and a profile whose passphrase changed; a rename, an opt-out and a deletion are not changes",
+      "before": {
+        "community": "public", "v3": { "user": "admin" },
+        "credentialProfiles": [
+          { "id": "p-core01", "name": "Core", "version": "v3", "v3": { "user": "ops", "secLevel": "AuthNoPriv", "authProto": "SHA", "authPass": "old-pass", "privProto": "AES", "privPass": "", "contextName": "" } },
+          { "id": "p-edge01", "name": "Edge", "version": "v2c", "community": "ro" },
+          { "id": "p-gone01", "name": "Gone", "version": "v1", "community": "x" }
+        ]
+      },
+      "after": {
+        "community": "private", "v3": { "user": "admin" },
+        "credentialProfiles": [
+          { "id": "p-core01", "name": "Core", "version": "v3", "v3": { "user": "ops", "secLevel": "AuthNoPriv", "authProto": "SHA", "authPass": "new-pass", "privProto": "AES", "privPass": "", "contextName": "" } },
+          { "id": "p-edge01", "name": "Edge renamed", "version": "v2c", "community": "ro", "acceptTraps": false }
+        ]
+      },
+      "want": ["default", "p-core01"]
+    },
+    {
+      "name": "a profile moved to another version",
+      "before": { "community": "public", "v3": {}, "credentialProfiles": [{ "id": "p-edge01", "name": "Edge", "version": "v1", "community": "ro" }] },
+      "after": { "community": "public", "v3": {}, "credentialProfiles": [{ "id": "p-edge01", "name": "Edge", "version": "v2c", "community": "ro" }] },
+      "want": ["p-edge01"]
+    }
+  ]
+}

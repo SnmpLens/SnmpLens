@@ -185,6 +185,16 @@ func (b *TargetBook) HasOverrides(address string) bool {
 	return false
 }
 
+// OwnIdentifiers says whether a target carries credentials of its own
+// rather than a profile (hasCustomCredentials).
+func (b *TargetBook) OwnIdentifiers(address string) bool {
+	ov := b.override(address)
+	_, community := ov["community"]
+	_, version := ov["snmpVersion"]
+	_, v3 := ov["v3"]
+	return b.Profile(address) == "" && (community || version || v3)
+}
+
 // maps makes the maps a change writes into, for a book that was not read
 // from a document.
 func (b *TargetBook) maps() {
@@ -493,13 +503,16 @@ type profile struct {
 	AcceptTraps bool
 }
 
+// The choices of utils/snmpSecurity.js, in its order, and the versions a
+// profile may carry.
 var (
-	profileID   = regexp.MustCompile(`^p-[a-z0-9]{4,32}$`)
-	authProtos  = []string{"MD5", "SHA", "SHA224", "SHA256", "SHA384", "SHA512"}
-	privProtos  = []string{"DES", "AES", "AES192C", "AES256C", "AES192", "AES256"}
-	secLevels   = []string{"NoAuthNoPriv", "AuthNoPriv", "AuthPriv"}
-	profileVers = []string{"v1", "v2c", "v3"}
+	SecLevels       = []string{"NoAuthNoPriv", "AuthNoPriv", "AuthPriv"}
+	AuthProtocols   = []string{"MD5", "SHA", "SHA224", "SHA256", "SHA384", "SHA512"}
+	PrivProtocols   = []string{"DES", "AES", "AES192C", "AES256C", "AES192", "AES256"}
+	ProfileVersions = []string{"v1", "v2c", "v3"}
 )
+
+var profileID = regexp.MustCompile(`^p-[a-z0-9]{4,32}$`)
 
 // profilesOf is the document's profiles, normaliseProfiles's: a malformed
 // entry and a repeated id dropped, and in each what no request will send.
@@ -517,7 +530,7 @@ func profilesOf(d settingsDoc) []profile {
 		if json.Unmarshal(m["id"], &id) != nil || !profileID.MatchString(id) || seen[id] {
 			continue
 		}
-		if json.Unmarshal(m["version"], &version) != nil || !slices.Contains(profileVers, version) {
+		if json.Unmarshal(m["version"], &version) != nil || !slices.Contains(ProfileVersions, version) {
 			continue
 		}
 		p := profile{ID: id, Name: stringOf(m["name"]), Version: version, Community: stringOf(m["community"])}
@@ -542,26 +555,27 @@ func (p profile) normalised() profile {
 	}
 	p.Community = ""
 	v := &p.V3
-	if !slices.Contains(secLevels, v.SecLevel) {
+	if !slices.Contains(SecLevels, v.SecLevel) {
 		v.SecLevel = "AuthPriv"
 	}
-	if !slices.Contains(authProtos, v.AuthProto) {
+	if !slices.Contains(AuthProtocols, v.AuthProto) {
 		v.AuthProto = "SHA"
 	}
-	if !slices.Contains(privProtos, v.PrivProto) {
+	if !slices.Contains(PrivProtocols, v.PrivProto) {
 		v.PrivProto = "AES"
 	}
-	if !usesAuth(v.SecLevel) {
+	if !UsesAuth(v.SecLevel) {
 		v.AuthPass = ""
 	}
-	if !usesPriv(v.SecLevel) {
+	if !UsesPriv(v.SecLevel) {
 		v.PrivPass = ""
 	}
 	return p
 }
 
-func usesAuth(level string) bool { return level == "AuthNoPriv" || level == "AuthPriv" }
-func usesPriv(level string) bool { return level == "AuthPriv" }
+// UsesAuth and UsesPriv say what a security level asks for.
+func UsesAuth(level string) bool { return level == "AuthNoPriv" || level == "AuthPriv" }
+func UsesPriv(level string) bool { return level == "AuthPriv" }
 
 // withProfile is the identity a profile gives over base: its version and
 // only the credential that version uses (profileIdentity).

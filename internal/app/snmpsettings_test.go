@@ -322,3 +322,46 @@ func TestTheSessionsAndTheListenerFollowTheIdentifiers(t *testing.T) {
 		t.Errorf("the listener accepts %+v", remembered)
 	}
 }
+
+// A copy is named as uniqueName names it: the base, else the first number
+// free, within the bound.
+func TestACopyGetsAFreeName(t *testing.T) {
+	list := []CredentialProfile{{ID: "p-a", Name: "Core"}, {ID: "p-b", Name: "core 2"}}
+	for _, c := range []struct{ base, except, want string }{
+		{"Edge", "", "Edge"},
+		{" core ", "", "core 3"},
+		{"Core", "p-a", "Core"},
+		{strings.Repeat("x", 70), "", strings.Repeat("x", 64)},
+	} {
+		if got := UniqueName(c.base, list, c.except); got != c.want {
+			t.Errorf("%q: %q, want %q", c.base, got, c.want)
+		}
+	}
+	long := []CredentialProfile{{ID: "p-a", Name: strings.Repeat("x", 64)}}
+	if got := UniqueName(strings.Repeat("x", 64), long, ""); got != strings.Repeat("x", 62)+" 2" {
+		t.Errorf("long: %q", got)
+	}
+	if id := NewProfileID(list); !profileID.MatchString(id) {
+		t.Errorf("new id %q", id)
+	}
+}
+
+// Identifiers being edited are tested over the defaults' transport, or the
+// target's own; a port the address names wins either way.
+func TestIdentifiersAreTestedOverTheTransportAsked(t *testing.T) {
+	a := identifiersApp(t)
+	v3 := V3Block{User: "draft", SecLevel: "NoAuthNoPriv"}
+	got := a.testRequestWith("10.0.0.1", "v3", "", v3, false)
+	if got.Port != 161 || got.Version != "v3" || got.V3.User != "draft" || got.Community != "" {
+		t.Errorf("over the defaults: %+v", got)
+	}
+	if got := a.testRequestWith("10.0.0.1", "v2c", "typed", V3Block{}, true); got.Port != 1161 || got.Community != "typed" {
+		t.Errorf("over the target's: %+v", got)
+	}
+	if got := a.testRequestWith("10.0.0.2:2161", "v1", "c", V3Block{}, false); got.Port != 2161 || got.Timeout != 5 {
+		t.Errorf("a port named: %+v", got)
+	}
+	if got := a.testRequestWith("10.0.0.2", "v1", "c", V3Block{}, true); got.Timeout != 9 {
+		t.Errorf("the target's timeout: %+v", got)
+	}
+}

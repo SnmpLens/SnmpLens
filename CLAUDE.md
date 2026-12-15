@@ -256,8 +256,8 @@ read through `Lifecycle` (`Settings`, `TrapListenerRunning`) and the bound metho
 the version, is written into the settings document with every other field kept (`setSetting`): the renderer's
 sealed credentials are in the same document.
 
-**The settings come to the native window a section at a time** (`settings.go`, Ctrl+, or the header's button), General
-first. `internal/app/windowsettings.go` reads the document as `withDefaults` does — a field of the wrong type takes
+**The settings come to the native window a section at a time** (`settings.go`, Ctrl+, or the header's button): General,
+SNMP (`snmp.go`, a copy written by Save, not offered at all over credentials that cannot be opened) and Service. `internal/app/windowsettings.go` reads the document as `withDefaults` does — a field of the wrong type takes
 its default and the rest are kept — and writes only the fields a section owns (`changeSettings`, refused over a
 document it cannot read), within the bounds the webview's inputs have; `TestTheWindowReadsTheWebviewsDefaults` holds
 its defaults to `settingsStore.js`. Two rules of the window are Gio's and easy to break. **Its own keys are read after

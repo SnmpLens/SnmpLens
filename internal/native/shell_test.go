@@ -133,6 +133,7 @@ type fakeApp struct {
 	asked    []snmp.TestRequest
 	bound    []string
 	fakeService
+	fakeSnmp
 }
 
 func (f *fakeApp) Targets() *app.TargetBook { return f.book }

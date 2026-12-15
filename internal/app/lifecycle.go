@@ -167,6 +167,13 @@ func (l *Lifecycle) SaveSnmpIdentifiers(ids SnmpIdentifiers) (SnmpSaved, error) 
 	return l.a.saveSnmpIdentifiers(ids)
 }
 
+// TestRequestWith is the request testing target is sent as with identifiers
+// not saved yet, given opened: over the defaults' transport, or the
+// target's own when ownTransport.
+func (l *Lifecycle) TestRequestWith(target, version, community string, v3 V3Block, ownTransport bool) snmp.TestRequest {
+	return l.a.testRequestWith(target, version, community, v3, ownTransport)
+}
+
 // TrapListenerRunning says whether the supervision this window drives is
 // listening for notifications, which the header shows.
 func (l *Lifecycle) TrapListenerRunning() bool {

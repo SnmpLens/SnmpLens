@@ -43,6 +43,10 @@ type settingsDialog struct {
 	save, cancel widget.Clickable
 	general      generalForm
 	service      serviceForm
+	snmp         snmpForm
+	// saving is a save under way: the SNMP section's is written on a
+	// goroutine, since it seals and restarts what follows it.
+	saving bool
 }
 
 // generalForm is GeneralSettings.svelte's: the fields as typed, read back
@@ -73,6 +77,8 @@ func (u *ui) openSettings() {
 	g := &s.general
 	g.load(u.app.GeneralSettings(), u.tr.Locale())
 	s.service = serviceForm{}
+	s.snmp = snmpForm{}
+	s.saving = false
 }
 
 func (g *generalForm) load(v app.GeneralSettings, speaking string) {
@@ -170,6 +176,10 @@ func (u *ui) saveSettings() {
 			u.m.tell(message{text: err.Error()}, kit.StateBad)
 		}
 	}
+	if u.settings.snmp.changed() {
+		u.saveSnmp(func() { u.settings.open = false })
+		return
+	}
 	u.settings.open = false
 }
 
@@ -196,11 +206,15 @@ func (u *ui) settingsDialog(gtx C, f frame) {
 		}
 	}
 	section := settingsSections[s.nav.Selected].id
-	if section == "service" {
+	switch section {
+	case "service":
 		u.updateService(gtx, f)
+	case "snmp":
+		u.updateSnmp(gtx, f)
 	}
 	g := &s.general
 	_, valid := g.read(true)
+	valid = valid && !s.saving
 	if s.save.Clicked(gtx) && valid {
 		u.saveSettings()
 		if !s.open {
@@ -224,6 +238,8 @@ func (u *ui) settingsDialog(gtx C, f frame) {
 						switch section {
 						case "general":
 							return u.generalSection(gtx, f)
+						case "snmp":
+							return u.snmpSection(gtx)
 						case "service":
 							return u.serviceSection(gtx)
 						}
@@ -249,6 +265,9 @@ func (u *ui) settingsDialog(gtx C, f frame) {
 			)
 		},
 	)
+	if section == "snmp" && s.snmp.editor.open {
+		u.profileEditorDialog(gtx)
+	}
 }
 
 // navBar is the sections' column, on the lighter background with a line

@@ -9,6 +9,7 @@ import (
 	"strings"
 	"unicode/utf16"
 
+	"SnmpLens/pkg/netaddr"
 	"SnmpLens/pkg/snmp"
 )
 
@@ -126,7 +127,7 @@ func CheckProfile(p CredentialProfile, profiles []CredentialProfile) ProfileChec
 	case len(v.User) > MaxUser:
 		bad("user", "profiles.err.userTooLong", map[string]int{"max": MaxUser})
 	}
-	if usesAuth(v.SecLevel) {
+	if UsesAuth(v.SecLevel) {
 		switch {
 		case v.AuthPass == "":
 			bad("authPass", "profiles.err.authPassRequired", nil)
@@ -137,7 +138,7 @@ func CheckProfile(p CredentialProfile, profiles []CredentialProfile) ProfileChec
 			warn("authProto", "profiles.warn.md5", nil)
 		}
 	}
-	if usesPriv(v.SecLevel) {
+	if UsesPriv(v.SecLevel) {
 		switch {
 		case v.PrivPass == "":
 			bad("privPass", "profiles.err.privPassRequired", nil)
@@ -161,9 +162,9 @@ func (p CredentialProfile) Normalised() CredentialProfile {
 // with the most widely supported pair that is not broken.
 var NewV3 = V3Block{SecLevel: "AuthPriv", AuthProto: "SHA", PrivProto: "AES"}
 
-// newProfileID is newProfileId: "p-" and ten characters drawn as the
+// NewProfileID is newProfileId: "p-" and ten characters drawn as the
 // renderer draws them, base 36, none of profiles'.
-func newProfileID(profiles []CredentialProfile) string {
+func NewProfileID(profiles []CredentialProfile) string {
 	for {
 		b := make([]byte, 6)
 		_, _ = rand.Read(b)
@@ -180,6 +181,54 @@ func newProfileID(profiles []CredentialProfile) string {
 			return id
 		}
 	}
+}
+
+// UniqueName is uniqueName: base, or base with the first number that makes
+// it a name no other profile than except has, within MaxProfileName.
+func UniqueName(base string, profiles []CredentialProfile, except string) string {
+	taken := map[string]bool{}
+	for _, p := range profiles {
+		if p.ID != except {
+			taken[strings.ToLower(strings.TrimSpace(p.Name))] = true
+		}
+	}
+	root := cutUTF16(strings.TrimSpace(base), MaxProfileName)
+	if !taken[strings.ToLower(root)] {
+		return root
+	}
+	for n := 2; ; n++ {
+		suffix := " " + strconv.Itoa(n)
+		candidate := cutUTF16(root, MaxProfileName-len(suffix)) + suffix
+		if !taken[strings.ToLower(candidate)] {
+			return candidate
+		}
+	}
+}
+
+// Identity is what p makes a request say: its version and only the
+// credential that version uses (profileIdentity).
+func (p CredentialProfile) Identity() (version, community string, v3 V3Block) {
+	if p.Version == "v3" {
+		return "v3", "", p.V3
+	}
+	return p.Version, p.Community, V3Block{SecLevel: "NoAuthNoPriv"}
+}
+
+// testRequestWith is the request testing target is sent as with identifiers
+// not saved yet, given opened: over the defaults' transport, as the
+// section's test sends { ...settings, snmpVersion }, or over the target's
+// own, as the profile editor's sends getEffectiveSettings(target) with the
+// draft's identity. A port the address names wins either way.
+func (a *App) testRequestWith(target, version, community string, v3 V3Block, ownTransport bool) snmp.TestRequest {
+	d := a.loadSettings()
+	id := defaultIdentity(d)
+	if ownTransport {
+		id = targetIdentity(d, target)
+	} else if _, port := netaddr.SplitTarget(target, 0); port != 0 {
+		id.Port = port
+	}
+	id.SnmpVersion, id.Community, id.V3 = version, community, v3
+	return id.request(target)
 }
 
 // snmpIdentifiers reads the section's fields and opens them with the
@@ -287,13 +336,13 @@ func (a *App) saveSnmpIdentifiers(next SnmpIdentifiers) (SnmpSaved, error) {
 	newIDs := map[string]string{}
 	for i, p := range next.Profiles {
 		if p.ID == "" {
-			p.ID = newProfileID(append(slices.Clone(saved.Profiles), next.Profiles...))
+			p.ID = NewProfileID(append(slices.Clone(saved.Profiles), next.Profiles...))
 			newIDs[fmt.Sprintf("#%d", i)] = p.ID
 		}
 		if !profileID.MatchString(p.ID) || slices.ContainsFunc(saved.Profiles, func(o CredentialProfile) bool { return o.ID == p.ID }) {
 			return SnmpSaved{}, fmt.Errorf("%w: %q is not an id a profile can have", ErrProfileInvalid, p.ID)
 		}
-		if !slices.Contains(profileVers, p.Version) {
+		if !slices.Contains(ProfileVersions, p.Version) {
 			return SnmpSaved{}, fmt.Errorf("%w: %q is not an SNMP version", ErrProfileInvalid, p.Version)
 		}
 		saved.Profiles = append(saved.Profiles, p.Normalised())
@@ -372,15 +421,6 @@ func identityKey(version, community string, v V3Block) string {
 	return strings.Join([]string{version, community, v.User, v.SecLevel, v.AuthProto, v.AuthPass, v.PrivProto, v.PrivPass, v.ContextName}, "\x00")
 }
 
-// profileIdentity is what a profile makes a request say: its version and
-// only the credential that version uses.
-func (p CredentialProfile) identity() (version, community string, v3 V3Block) {
-	if p.Version == "v3" {
-		return "v3", "", p.V3
-	}
-	return p.Version, p.Community, V3Block{SecLevel: "NoAuthNoPriv"}
-}
-
 // changedRefs is changedCredentialRefs: "default" when the default
 // identifiers changed, and every profile whose version or credentials did. A
 // deleted profile is not a change.
@@ -394,7 +434,7 @@ func changedRefs(before, after SnmpIdentifiers) map[string]bool {
 		if i < 0 {
 			continue
 		}
-		if identityKey(before.Profiles[i].identity()) != identityKey(p.identity()) {
+		if identityKey(before.Profiles[i].Identity()) != identityKey(p.Identity()) {
 			refs[p.ID] = true
 		}
 	}
@@ -415,10 +455,10 @@ func trapUsers(ids SnmpIdentifiers) []snmp.V3Params {
 			level = "NoAuthNoPriv"
 		}
 		u := snmp.V3Params{User: v.User, SecLevel: level}
-		if usesAuth(level) {
+		if UsesAuth(level) {
 			u.AuthProto, u.AuthPass = v.AuthProto, v.AuthPass
 		}
-		if usesPriv(level) {
+		if UsesPriv(level) {
 			u.PrivProto, u.PrivPass = v.PrivProto, v.PrivPass
 		}
 		if !slices.Contains(out, u) {
@@ -459,7 +499,7 @@ func (a *App) followIdentifiers(before, after SnmpIdentifiers) SnmpSaved {
 				if i < 0 {
 					continue
 				}
-				id.SnmpVersion, id.Community, id.V3 = after.Profiles[i].identity()
+				id.SnmpVersion, id.Community, id.V3 = after.Profiles[i].Identity()
 			}
 			version, conn := id.connection()
 			if err := a.MonitorUpdateConnection(s.ID, version, conn); err != nil {

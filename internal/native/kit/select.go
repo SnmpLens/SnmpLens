@@ -9,6 +9,7 @@ import (
 	"gioui.org/layout"
 	"gioui.org/op"
 	"gioui.org/op/clip"
+	"gioui.org/op/paint"
 	"gioui.org/unit"
 	"gioui.org/widget"
 
@@ -143,17 +144,26 @@ type SelectStyle struct {
 	s       *Select
 	Options []string
 	Width   unit.Dp
+	// Disabled is a select drawn faded that takes no input: a protocol the
+	// security level does not use.
+	Disabled bool
 }
 
 func (th *Theme) Select(s *Select, options ...string) SelectStyle {
 	return SelectStyle{th: th, s: s, Options: options}
 }
 
-func (st SelectStyle) Wide(w unit.Dp) SelectStyle { st.Width = w; return st }
+func (st SelectStyle) Wide(w unit.Dp) SelectStyle    { st.Width = w; return st }
+func (st SelectStyle) Off(disabled bool) SelectStyle { st.Disabled = disabled; return st }
 
 func (st SelectStyle) Layout(gtx C) D {
 	c := st.th.C
 	s := st.s
+	if st.Disabled {
+		gtx = gtx.Disabled()
+		s.open = false
+		defer paint.PushOpacity(gtx.Ops, 0.5).Pop()
+	}
 	s.update(gtx, len(st.Options))
 	if s.pressed != nil {
 		// The press the root saw is this one: none can come between a

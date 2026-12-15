@@ -144,8 +144,8 @@ func instanceOf(oid string) string {
 
 // valueText is formatValueWithEnum (utils/mibTree.js): an enumeration's
 // name and number, a TimeTicks as the time it counts and the count, a number
-// of five figures or more grouped as the window's language groups it —
-// toLocaleString's — and anything else as it came.
+// of a numeric type with five figures or more grouped as the window's
+// language groups it — toLocaleString's — and anything else as it came.
 func valueText(v any, info mib.OidInfo, typ, locale string) string {
 	num, isNum := numberOf(v)
 	if isNum && len(info.EnumValues) > 0 {
@@ -160,7 +160,7 @@ func valueText(v any, info mib.OidInfo, typ, locale string) string {
 			}
 		}
 	}
-	if isNum && typ != "" {
+	if isNum && numericTypes[typ] {
 		if typ == "TimeTicks" {
 			return ticksText(v, num) + " (" + grouped(v, num, locale) + ")"
 		}
@@ -175,6 +175,14 @@ func valueText(v any, info mib.OidInfo, typ, locale string) string {
 		return "null"
 	}
 	return fmt.Sprint(v)
+}
+
+// numericTypes are the SNMP types that carry a number, as gosnmp names them:
+// only those are grouped, since an OCTET STRING of digits is text. The same
+// list as NUMERIC_TYPES in utils/formatting.js, which a test holds it to.
+var numericTypes = map[string]bool{
+	"Integer": true, "Counter32": true, "Gauge32": true, "TimeTicks": true, "Counter64": true,
+	"Uinteger32": true, "OpaqueFloat": true, "OpaqueDouble": true,
 }
 
 // numberOf is JavaScript's Number(value) for the values a result carries:

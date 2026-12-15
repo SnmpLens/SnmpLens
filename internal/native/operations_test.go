@@ -1,7 +1,10 @@
 package native
 
 import (
+	"maps"
 	"math"
+	"os"
+	"regexp"
 	"slices"
 	"strings"
 	"sync"
@@ -121,7 +124,8 @@ func TestValuesAreWrittenAsTheWebviewWritesThem(t *testing.T) {
 		{int64(-123456), mib.OidInfo{}, "Integer", "zh", "-123,456"},
 		{uint64(math.MaxUint64), mib.OidInfo{}, "Counter64", "en", "18,446,744,073,709,551,615"},
 		{uint64(9999), mib.OidInfo{}, "Counter32", "en", "9999"},
-		{"12345.6789", mib.OidInfo{}, "OctetString", "de", "12.345,679"},
+		{"12345.6789", mib.OidInfo{}, "OpaqueDouble", "de", "12.345,679"},
+		{"12345", mib.OidInfo{}, "OctetString", "en", "12345"},
 		{"GigabitEthernet1/0/1", mib.OidInfo{}, "OctetString", "en", "GigabitEthernet1/0/1"},
 		{"noSuchObject", mib.OidInfo{}, "NoSuchObject", "en", "noSuchObject"},
 		{uint64(70000), mib.OidInfo{}, "", "en", "70000"},
@@ -129,6 +133,25 @@ func TestValuesAreWrittenAsTheWebviewWritesThem(t *testing.T) {
 		if got := valueText(c.v, c.info, c.typ, c.locale); got != c.want {
 			t.Errorf("%v %s in %s: %q, want %q", c.v, c.typ, c.locale, got, c.want)
 		}
+	}
+}
+
+// The types grouped are the webview's: one list, in both languages.
+func TestTheNumericTypesAreTheWebviews(t *testing.T) {
+	src, err := os.ReadFile("../../frontend/src/utils/formatting.js")
+	if err != nil {
+		t.Fatal(err)
+	}
+	m := regexp.MustCompile(`(?s)NUMERIC_TYPES = new Set\(\[(.*?)\]\)`).FindSubmatch(src)
+	if m == nil {
+		t.Fatal("NUMERIC_TYPES is not in utils/formatting.js")
+	}
+	js := map[string]bool{}
+	for _, q := range regexp.MustCompile(`'([A-Za-z0-9]+)'`).FindAllSubmatch(m[1], -1) {
+		js[string(q[1])] = true
+	}
+	if !maps.Equal(js, numericTypes) {
+		t.Errorf("the webview groups %v, this window %v", js, numericTypes)
 	}
 }
 

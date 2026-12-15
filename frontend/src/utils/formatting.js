@@ -90,6 +90,14 @@ export function formatLargeNumber(num) {
   return Number(num).toLocaleString();
 }
 
+// The SNMP types that carry a number, as gosnmp names them (Asn1BER.String()).
+// An OCTET STRING of digits is text — a serial number, a phone extension, a
+// name — and grouping it wrote "12345" as "12,345": the native window, which
+// reproduced the rule, is held to the same list (valueText in internal/native).
+const NUMERIC_TYPES = new Set([
+  'Integer', 'Counter32', 'Gauge32', 'TimeTicks', 'Counter64', 'Uinteger32', 'OpaqueFloat', 'OpaqueDouble',
+]);
+
 /**
  * Apply smart formatting to an SNMP value based on its type.
  * Returns null if no special formatting applies (caller should fall back).
@@ -98,7 +106,7 @@ export function formatLargeNumber(num) {
  * @returns {string|null}
  */
 export function formatBySnmpType(value, snmpType) {
-  if (value == null || snmpType == null) return null;
+  if (value == null || snmpType == null || !NUMERIC_TYPES.has(snmpType)) return null;
 
   const num = Number(value);
   if (isNaN(num)) return null;

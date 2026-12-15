@@ -38,7 +38,7 @@
       } catch {
         trapDescription = oidValue;
       }
-    } else if (t.version === 'SNMPv1') {
+    } else if (t.version === '1') {
       trapDescription = $_('traps.snmpv1Trap');
     } else {
       trapDescription = $_('traps.snmpv2v3Inform');
@@ -93,6 +93,13 @@
 
   {#if isOpen}
     <div class="trap-details">
+      {#if trap.v1}
+        <!-- The SNMPv1 header. Go reads the trap as RFC 3584 3.1 translates it,
+             so the enterprise, the agent address and the time-stamp are rows of
+             the table below under their MIB names; generic-trap and
+             specific-trap are there only inside snmpTrapOID, and are said here. -->
+        <p class="v1-header">{$_('traps.v1Header', { values: { generic: trap.v1.genericTrap, specific: trap.v1.specificTrap } })}</p>
+      {/if}
       <table>
         <thead>
           <tr>
@@ -170,6 +177,12 @@
   .trap-details {
     padding: 15px;
     background-color: var(--bg-lighter-color);
+  }
+  .v1-header {
+    margin: 0 0 8px;
+    font-family: monospace;
+    font-size: 0.85em;
+    color: var(--text-muted);
   }
   table {
     width: 100%;

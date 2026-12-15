@@ -392,6 +392,12 @@
     "newTrapReceived": "收到新的 {type}，来自 {source}",
     "moreTrapsReceived": "以及另外 {count} 个 trap",
     "listenerError": "Trap 监听器错误：{error}",
+    "bind": {
+      "taken": "Trap 监听器无法打开端口 {port}：另一个程序已在监听该端口。",
+      "privileged": "Trap 监听器无法打开端口 {port}：在 Linux 上，只有特权进程才能打开 1024 以下的端口。请将 SnmpLens 作为系统服务运行（设置 › 服务），该服务拥有此特权；或改为监听 1024 及以上的端口。",
+      "reserved": "Trap 监听器无法打开端口 {port}：该端口被 Windows 保留，或被另一个程序独占使用。netsh int ipv4 show excludedportrange protocol=udp 可列出保留的端口范围。"
+    },
+    "v1Header": "SNMPv1 Trap-PDU：generic-trap {generic}，specific-trap {specific}",
     "enterTarget": "请输入目标 IP。",
     "enterTrapOid": "请输入 Trap OID。",
     "snmpv1Trap": "SNMPv1 Trap",

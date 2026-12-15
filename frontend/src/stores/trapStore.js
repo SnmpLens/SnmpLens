@@ -10,6 +10,7 @@ import { getState } from '../utils/crypto';
 import { sendNativeNotification } from '../utils/nativeNotify';
 import { trapOidText } from '../utils/notifyText';
 import { createBurstGate } from '../utils/burst';
+import { trapListenerMessage } from '../utils/trapListenerError';
 
 // What a trap flood used to do to the window that is supposed to show it.
 //
@@ -205,11 +206,10 @@ function createTrapStore() {
     });
   });
 
-  // Listen for backend errors
-  EventsOn('trapError', (error) => {
+  // The listener could not open its port: why, as Go read it from the system.
+  EventsOn('trapError', (detail) => {
     update(store => ({ ...store, isListening: false }));
-    const t = get(_);
-    notificationStore.add(t('traps.listenerError', { values: { error } }), 'error');
+    notificationStore.add(trapListenerMessage(get(_), detail), 'error');
   });
 
   // The listener's SNMPv3 users follow the settings.

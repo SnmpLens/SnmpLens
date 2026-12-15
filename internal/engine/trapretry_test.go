@@ -1,10 +1,15 @@
 package engine
 
 import (
+	"errors"
 	"net"
+	"runtime"
+	"strings"
+	"syscall"
 	"testing"
 	"time"
 
+	"SnmpLens/pkg/events"
 	"SnmpLens/pkg/service"
 )
 
@@ -37,6 +42,18 @@ func TestATakenTrapPortIsTakenOnceFree(t *testing.T) {
 		busy.Close()
 		t.Skip("the system let two sockets share the port")
 	}
+	// And the journal says why, as the system said it.
+	page, err := eng.Storage().QueryEvents(events.Filter{Categories: []string{events.CategorySystem}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	said := false
+	for _, e := range page.Items {
+		said = said || strings.Contains(e.Summary, "port "+itoa(port)+" is taken: another program listens on it")
+	}
+	if !said {
+		t.Errorf("no journal entry says the port is taken: %+v", page.Items)
+	}
 	busy.Close()
 	deadline := time.Now().Add(3 * time.Second)
 	for !eng.TrapListenerRunning() && time.Now().Before(deadline) {
@@ -53,4 +70,42 @@ func itoa(n int) string {
 		b = append([]byte{byte('0' + n%10)}, b...)
 	}
 	return string(b)
+}
+
+// A bind refused for another reason than a taken port is journalled with THAT
+// reason. On Linux, port 162 without CAP_NET_BIND_SERVICE was journalled as
+// "port 162 is taken", sending the operator looking for a program that was not
+// there.
+func TestAStartupBindFailureIsJournalledWithItsCause(t *testing.T) {
+	if runtime.GOOS != "linux" {
+		t.Skip("the privileged-port rule is Linux's")
+	}
+	probe, err := net.ListenPacket("udp", ":162")
+	if err == nil {
+		probe.Close()
+		t.Skip("this process may bind 162")
+	}
+	if !errors.Is(err, syscall.EACCES) && !errors.Is(err, syscall.EPERM) {
+		t.Skipf("162 is refused for another reason here: %v", err)
+	}
+
+	eng := New(Options{DataDir: t.TempDir(), Config: service.Config{AutoStartTrapListener: true, TrapPort: 162}})
+	if err := eng.Open(); err != nil {
+		t.Fatal(err)
+	}
+	defer eng.Close()
+	eng.Start()
+
+	page, err := eng.Storage().QueryEvents(events.Filter{Categories: []string{events.CategorySystem}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var summaries []string
+	for _, e := range page.Items {
+		summaries = append(summaries, e.Summary)
+	}
+	all := strings.Join(summaries, "\n")
+	if strings.Contains(all, "taken") || !strings.Contains(all, "below 1024") {
+		t.Errorf("the journal says:\n%s", all)
+	}
 }

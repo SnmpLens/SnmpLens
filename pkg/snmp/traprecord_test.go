@@ -62,24 +62,6 @@ func TestTrapOIDIsRecoveredFromTheNumericVarbind(t *testing.T) {
 	}
 }
 
-// v1 has no snmpTrapOID varbind at all: handleTrap synthesises one from the PDU
-// header under the NAME "snmpTrapOID.0". That path worked and must keep working.
-func TestV1TrapOIDStillComesFromTheSynthesisedVarbind(t *testing.T) {
-	rec := &capturingRecorder{}
-	c := &Client{recorder: rec}
-
-	vars := []Result{
-		{Oid: "snmpTrapOID.0", Type: "SNMPv1 Trap", Value: ".1.3.6.1.4.1.9"},
-		{Oid: "genericTrap", Type: "INTEGER", Value: 6},
-	}
-	packet := &gosnmp.SnmpPacket{Version: gosnmp.Version1, PDUType: gosnmp.Trap}
-	c.recordTrap("10.0.0.2", "2026-01-01T00:00:00Z", "Trap", packet, vars)
-
-	if got := rec.events[0].OID; got != ".1.3.6.1.4.1.9" {
-		t.Errorf("v1 trap OID = %q, want the enterprise OID", got)
-	}
-}
-
 // A trap carrying no snmpTrapOID varbind is malformed, but it arrives from the
 // network unauthenticated: it must journal, not panic or invent an OID.
 func TestTrapWithNoTrapOIDVarbindStillJournals(t *testing.T) {

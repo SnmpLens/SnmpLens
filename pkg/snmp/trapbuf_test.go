@@ -3,6 +3,8 @@ package snmp
 import (
 	"fmt"
 	"net"
+	"runtime"
+	"strings"
 	"testing"
 	"time"
 
@@ -178,4 +180,45 @@ func trapDatagram(t *testing.T) []byte {
 		t.Fatalf("no trap was captured: %v", err)
 	}
 	return buf[:n]
+}
+
+// The buffer the socket has is read back, in the bytes a datagram may fill:
+// what Linux reports is halved, so a request below every cap reads back as
+// itself rather than twice it — which would hide a cap of half the request.
+func TestTheReadBufferIsReadBack(t *testing.T) {
+	tl, _ := boundListener(t, func(*gosnmp.SnmpPacket, *net.UDPAddr) {})
+	conn, err := trapSocket(tl)
+	if err != nil {
+		t.Fatal(err)
+	}
+	const asked = 64 << 10
+	if err := conn.SetReadBuffer(asked); err != nil {
+		t.Fatal(err)
+	}
+	got, err := effectiveReadBuffer(conn)
+	if err != nil {
+		t.Fatalf("SO_RCVBUF could not be read back: %v", err)
+	}
+	if got < asked || (runtime.GOOS == "linux" && got != asked) {
+		t.Errorf("asked for %d bytes, read back %d", asked, got)
+	}
+}
+
+// A buffer the system capped is said, with what raises the cap on Linux; one
+// it gave whole is not.
+func TestACappedReadBufferIsSaid(t *testing.T) {
+	linux := cappedBufferNotice(TrapReadBuffer, 4<<20, "linux")
+	for _, want := range []string{"8388608", "4194304", "net.core.rmem_max", "sysctl -w net.core.rmem_max=8388608", "/etc/sysctl.d"} {
+		if !strings.Contains(linux, want) {
+			t.Errorf("the Linux notice does not say %q: %s", want, linux)
+		}
+	}
+	if other := cappedBufferNotice(TrapReadBuffer, 4<<20, "darwin"); other == "" || strings.Contains(other, "sysctl") {
+		t.Errorf("elsewhere: %q", other)
+	}
+	for _, got := range []int{TrapReadBuffer, TrapReadBuffer * 2, 0} {
+		if n := cappedBufferNotice(TrapReadBuffer, got, "linux"); n != "" {
+			t.Errorf("given %d of %d, it says %q", got, TrapReadBuffer, n)
+		}
+	}
 }

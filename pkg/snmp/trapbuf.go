@@ -5,6 +5,8 @@ import (
 	"log"
 	"net"
 	"reflect"
+	"runtime"
+	"sync/atomic"
 	"unsafe"
 
 	"github.com/gosnmp/gosnmp"
@@ -24,7 +26,8 @@ import (
 // count. A burst shorter than the buffer's drain time simply costs nothing.
 //
 // 8 MiB holds roughly 30 000 typical trap datagrams. The operating system is
-// free to give less than asked; it is never an error.
+// free to give less than asked; it is never an error, and the log says so once
+// (cappedBufferNotice).
 const TrapReadBuffer = 8 << 20
 
 // raiseTrapReadBuffer enlarges the listener's socket buffer once it is bound.
@@ -49,7 +52,62 @@ func raiseTrapReadBuffer(tl *gosnmp.TrapListener, size int) {
 	if err := conn.SetReadBuffer(size); err != nil {
 		log.Printf("trap listener: the system refused a %d-byte read buffer (%v); "+
 			"continuing with the default", size, err)
+		return
 	}
+	// What was asked for is not what was given, and nothing says so: Linux caps
+	// an unprivileged request at net.core.rmem_max without an error — 212 992
+	// bytes on older kernels, 4 MiB on recent ones — so the 8 MiB that made a
+	// burst of 2000 arrive whole may be a quarter of that, or less.
+	got, err := effectiveReadBuffer(conn)
+	if err != nil {
+		return
+	}
+	if notice := cappedBufferNotice(size, got, runtime.GOOS); notice != "" && !cappedSaid.Swap(true) {
+		log.Print(notice)
+	}
+}
+
+// cappedSaid makes the notice once per process: every restart of the listener
+// would otherwise repeat a sentence about the machine, not about the restart.
+var cappedSaid atomic.Bool
+
+// effectiveReadBuffer is the receive buffer the socket really has, in the bytes
+// a datagram may fill. Linux reports twice what it gives datagrams, the other
+// half being its bookkeeping (socket(7), SO_RCVBUF), so the figure is halved
+// there; elsewhere getsockopt reports what was set.
+func effectiveReadBuffer(conn *net.UDPConn) (int, error) {
+	raw, err := conn.SyscallConn()
+	if err != nil {
+		return 0, err
+	}
+	var n int
+	var gerr error
+	if err := raw.Control(func(fd uintptr) { n, gerr = socketReadBuffer(fd) }); err != nil {
+		return 0, err
+	}
+	if gerr != nil {
+		return 0, gerr
+	}
+	if runtime.GOOS == "linux" {
+		n /= 2
+	}
+	return n, nil
+}
+
+// cappedBufferNotice is the log line for a buffer the system gave less of than
+// was asked, with what raises it; "" when it gave enough.
+func cappedBufferNotice(asked, got int, goos string) string {
+	if got <= 0 || got >= asked {
+		return ""
+	}
+	line := fmt.Sprintf("trap listener: asked for a socket read buffer of %d bytes and the system gave %d; "+
+		"a burst of traps larger than that is dropped by the kernel before SnmpLens sees it", asked, got)
+	if goos == "linux" {
+		line += fmt.Sprintf(". net.core.rmem_max caps it: sudo sysctl -w net.core.rmem_max=%d raises the cap "+
+			"until the next boot, and a file in /etc/sysctl.d holding net.core.rmem_max = %d keeps it; "+
+			"then restart the listener", asked, asked)
+	}
+	return line
 }
 
 // trapSocket returns the listener's bound UDP socket.

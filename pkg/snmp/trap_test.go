@@ -43,7 +43,7 @@ func TestRecordTrapJournalsEventAndPayload(t *testing.T) {
 
 	pkt := testPacket(gosnmp.Version2c)
 	vars := []Result{
-		{Oid: "snmpTrapOID.0", Type: "ObjectIdentifier", Value: "1.3.6.1.6.3.1.1.5.3"},
+		{Oid: ".1.3.6.1.6.3.1.1.4.1.0", Type: "ObjectIdentifier", Value: "1.3.6.1.6.3.1.1.5.3"},
 		{Oid: "1.3.6.1.2.1.2.2.1.1.1", Type: "Integer", Value: 1},
 	}
 	ts := time.Now().UTC().Format(time.RFC3339)

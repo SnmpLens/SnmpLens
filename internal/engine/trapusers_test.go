@@ -20,8 +20,6 @@ var (
 func headlessApp(t *testing.T) *Engine {
 	t.Helper()
 	eng := newTestApp(t)
-	// nil, deliberately: it is how this client says "no webview attached".
-	//lint:ignore SA1012 nil means "headless"; see handleTrap's emit guard
 	eng.snmpClient = snmp.NewClient()
 	return eng
 }

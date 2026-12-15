@@ -91,7 +91,6 @@ func New(opts Options) *Engine {
 		closing: make(chan struct{})}
 	// Made here and not in Open, so an engine whose directory is another
 	// process's still answers every call — with nothing — rather than panic.
-	//lint:ignore SA1012 a nil context is how pkg/snmp tells a client no runtime is behind it
 	eng.snmpClient = snmp.NewClient()
 	eng.snmpClient.SetEmitter(eng.emit)
 	if opts.Version != "" {

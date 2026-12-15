@@ -37,7 +37,6 @@ func newBindAppWith(t *testing.T, emitter engine.Emitter) (*App, string) {
 	a := &App{secrets: sec, persistentMibDir: mibDir}
 	// A real client, because discovery walks through it. The targets below are
 	// addresses nothing answers on, so no packet ever reaches anything.
-	//lint:ignore SA1012 a nil context is how pkg/snmp tells a client no runtime is behind it
 	a.snmpClient = snmp.NewClient()
 	// The engine PresetBind starts the session in, on a client of its own.
 	testEngine(t, a, dir, emitter)

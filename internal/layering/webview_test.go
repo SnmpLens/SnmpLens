@@ -3,8 +3,6 @@ package layering
 import (
 	"bytes"
 	"os/exec"
-	"path/filepath"
-	"runtime"
 	"sort"
 	"strings"
 	"testing"
@@ -44,8 +42,7 @@ func TestOnlyTheWindowDependsOnWails(t *testing.T) {
 // its imports are still read.
 func modulePackages(t *testing.T) map[string][]string {
 	t.Helper()
-	gobin := filepath.Join(runtime.GOROOT(), "bin", "go")
-	cmd := exec.Command(gobin, "list", "-e", "-f", "{{.ImportPath}} {{join .Deps \" \"}}", "SnmpLens/...")
+	cmd := exec.Command("go", "list", "-e", "-f", "{{.ImportPath}} {{join .Deps \" \"}}", "SnmpLens/...")
 	var stderr bytes.Buffer
 	cmd.Stderr = &stderr
 	out, err := cmd.Output()

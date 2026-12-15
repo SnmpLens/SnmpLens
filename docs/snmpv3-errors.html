@@ -406,6 +406,12 @@ try {
     access entry names. An object outside the user's view is answered <code>noSuchObject</code>
     instead (RFC 3416 section 4.2.1), which reads like a missing object rather than a refusal.
   </p>
+  <p>
+    SnmpLens names it: <code>get failed: the agent answered authorizationError</code>, followed by
+    what that means. <em>Test connection</em> and <em>Test these identifiers</em> fail with it, a
+    WALK or a GETBULK ends with it rather than with an empty result, and a monitoring session
+    polling with those identifiers journals the device as down, with it as the reason.
+  </p>
 
   <h2 id="timeout">No answer at all</h2>
   <p>
@@ -511,16 +517,23 @@ try {
   </p>
   <p>
     <strong>It checks every answer at the level of the request.</strong> Reports are not
-    authenticated, so at authNoPriv and authPriv gosnmp sets the Report aside and retries. When the
-    retries run out, the error reads:
+    authenticated, so at authNoPriv and authPriv gosnmp sets the Report aside and retries — gosnmp
+    calls it "incoming packet is not authentic". When the retries run out, the error reads:
   </p>
-  <pre><code>get failed: incoming packet is not authentic, discarding</code></pre>
+  <pre><code>get failed: the device refused these SNMPv3 identifiers (user name, security level, authentication or privacy protocol or passphrase); its refusal is not authenticated, so it cannot say which (gosnmp: incoming packet is not authentic)</code></pre>
   <p>
-    whichever of the user, the level, the digest or the decryption was refused. At noAuthNoPriv
-    the Report is read, and an unknown user shows as <code>get failed: unknown username</code>. A
-    device that answers nothing gives <code>get failed: request timeout (after N retries)</code>,
-    with the target's number of retries. So when SnmpLens says "not authentic", <a href="#confirm">read the
-    counters</a> or ask net-snmp to name the check.
+    whichever of the user, the level, the digest or the decryption was refused: the Report that
+    named the check has been set aside by then. At noAuthNoPriv the Report is read, and an unknown
+    user shows as <code>get failed: unknown username</code>. A device that answers nothing gives
+    <code>get failed: request timeout (after N retries)</code>, with the target's number of
+    retries. So when SnmpLens says the device refused these SNMPv3 identifiers,
+    <a href="#confirm">read the counters</a> or ask net-snmp to name the check.
+  </p>
+  <p>
+    An answer that is authenticated is read whatever it says. A request below the user's level
+    passes the USM and is refused by access control, and SnmpLens shows the device's answer:
+    <code>get failed: the agent answered authorizationError</code> — see
+    <a href="#authorization-error">authorizationError</a>.
   </p>
   <p>
     <strong>The exchange can be watched.</strong> The <em>Debug</em> button at the bottom left of
@@ -592,7 +605,7 @@ try {
         <tr><td>A wrong <em>Privacy Password</em>, or <em>Privacy Protocol</em> DES</td><td><code>usmStatsDecryptionErrors</code></td><td></td></tr>
         <tr><td>With the device's user on SHA and AES-256, the profile on AES-256 (Blumenthal)</td><td><code>usmStatsDecryptionErrors</code></td><td>The <a href="#aes-key-extension">key extension</a>; with SHA-256 both work</td></tr>
         <tr><td>A wrong <em>Auth Protocol</em>, at AuthPriv</td><td><code>usmStatsDecryptionErrors</code></td><td>The simulator decrypts before it can tell; an agent following RFC 3414 to the letter counts a wrong digest</td></tr>
-        <tr><td>The first user, at AuthNoPriv</td><td>None</td><td>The device answers <code>authorizationError</code> with nothing read; SnmpLens does not report it as an error yet, and the GET comes back with no value</td></tr>
+        <tr><td>The first user, at AuthNoPriv</td><td>None</td><td>The device answers <code>authorizationError</code> with nothing read, and the test fails with <code>the agent answered authorizationError</code></td></tr>
       </tbody>
     </table>
   </div>

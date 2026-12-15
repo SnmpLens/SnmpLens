@@ -352,6 +352,19 @@ the window for a moment, and `StartTrapListener` returns before the bind, so `Tr
 
 Multi-target operations run concurrently with goroutines; one `BulkResult` per target is collected and returned.
 
+**A Response's error-status is read before its varbinds** (`pkg/snmp/errstatus.go`). gosnmp returns a refused
+request WITHOUT an error, carrying the request's own varbinds with NULL in each, and `formatSnmpValue` renders a
+NULL as 0. So a v3 GET below the user's level, which the device answers authorizationError, came back as a read of
+0; `TestConnection` said the identifiers worked; a walk found an empty subtree; and a polling session charted zeros
+from a device refusing every round, up all the while. Every read now turns a status into an error naming it as RFC
+3416 spells it. Two are asked again, as net-snmp's snmpget does, at most 2n requests for n OIDs: a status whose
+error-index names a varbind costs that OID and the rest are resent (SNMPv1's noSuchName otherwise blanked a whole
+chunk of a poll over one missing object), and tooBig halves the chunk. A walk is `walk.go`, gosnmp's with the status
+read, since gosnmp's ends on any status in silence; noSuchName ends it, as snmpwalk reads it. And gosnmp's
+"incoming packet is not authentic" — how every SNMPv3 refusal at authNoPriv and authPriv ends, the Report naming the
+check being unauthenticated and set aside — is said as what it means (`explain`). `gosnmpcontract_test.go` holds
+gosnmp to both the silence and the wording.
+
 ## MIB lifecycle
 
 Standard SNMPv2 MIBs are embedded via `//go:embed mibs` in `main.go`. On **every start**, `app.startup` copies whichever of them is missing to the per-user config dir, which is what heals a partial directory, points the core load there (`mib.InitPath`), and loads core modules (`SNMPv2-SMI`, `SNMPv2-TC`). Users add their own MIBs into that same persistent directory (via the import UI / drag-&-drop), so it is the single source of truth at runtime — not the embedded `mibs/`.

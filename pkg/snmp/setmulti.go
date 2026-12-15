@@ -63,7 +63,7 @@ func (c *Client) setMultipleSingle(target string, vars []SetVar, community, vers
 
 	packet, err := g.Set(pdus)
 	if err != nil {
-		return nil, fmt.Errorf("set failed: %v", err)
+		return nil, fmt.Errorf("set failed: %v", explain(err))
 	}
 	if packet.Error != gosnmp.NoError {
 		// error-index is 1-based and names WHICH varbind was refused, which is

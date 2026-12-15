@@ -5,6 +5,10 @@ import (
 	"log"
 	"strings"
 	"testing"
+	"time"
+
+	"SnmpLens/pkg/simulator"
+	"SnmpLens/pkg/simulator/simtest"
 
 	"github.com/gosnmp/gosnmp"
 )
@@ -148,5 +152,62 @@ func TestGosnmpsUserTableAcceptsAUserThatCanNeverAuthenticate(t *testing.T) {
 					"only thing standing between it and a listener that hears nothing: %v", err)
 			}
 		})
+	}
+}
+
+// rawV3 is gosnmp itself, unwrapped by this package, as ops at level against d.
+func rawV3(t *testing.T, d *simtest.Device, level gosnmp.SnmpV3MsgFlags, authPass string) *gosnmp.GoSNMP {
+	t.Helper()
+	g := &gosnmp.GoSNMP{
+		Target: d.Address, Port: uint16(d.Port), Version: gosnmp.Version3, Timeout: time.Second,
+		SecurityModel: gosnmp.UserSecurityModel, MsgFlags: level,
+		SecurityParameters: &gosnmp.UsmSecurityParameters{UserName: "ops",
+			AuthenticationProtocol: gosnmp.SHA256, AuthenticationPassphrase: authPass,
+			PrivacyProtocol: gosnmp.AES, PrivacyPassphrase: "privpass-1"},
+	}
+	if level&gosnmp.AuthPriv != gosnmp.AuthPriv {
+		usp := g.SecurityParameters.(*gosnmp.UsmSecurityParameters)
+		usp.PrivacyProtocol, usp.PrivacyPassphrase = gosnmp.NoPriv, ""
+	}
+	if err := g.Connect(); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { g.Conn.Close() })
+	return g
+}
+
+// Every read checks the error-status itself (errstatus.go), and walk.go
+// replaces gosnmp's walk, because gosnmp reports neither: a refused GET comes
+// back as an answer carrying NULLs with no error, and a refused walk ends with
+// no error and nothing visited. The day gosnmp reports them, this fails, and
+// walk.go can go back to being gosnmp's.
+func TestGosnmpHandsOverARefusalAsAnAnswer(t *testing.T) {
+	d := simtest.Start(t, simulator.Device{Versions: []string{"v3"}, Users: []simulator.User{opsUser}})
+	g := rawV3(t, d, gosnmp.AuthNoPriv, "authpass-1")
+
+	packet, err := g.Get([]string{oidSysDescr})
+	if err != nil || packet.Error != gosnmp.AuthorizationError {
+		t.Fatalf("a GET below the user's level: %v, error-status %v", err, packet)
+	}
+	if v := packet.Variables; len(v) != 1 || v[0].Type != gosnmp.Null {
+		t.Errorf("the refusal carries %+v, not the request's NULL", v)
+	}
+
+	visited := 0
+	err = g.BulkWalk("1.3.6.1.2.1.1", func(gosnmp.SnmpPDU) error { visited++; return nil })
+	if err != nil || visited != 0 {
+		t.Errorf("gosnmp's walk now reports a refusal (%v, %d visited): walk.go may not be needed", err, visited)
+	}
+}
+
+// explain recognises a refused SNMPv3 request by gosnmp's words, which gosnmp
+// builds with fmt.Errorf and no sentinel. Reworded, the error would reach the
+// person as gosnmp says it, with nothing failing anywhere — so the words are
+// held here, from a real refusal.
+func TestGosnmpStillCallsARefusalNotAuthentic(t *testing.T) {
+	d := simtest.Start(t, simulator.Device{Versions: []string{"v3"}, Users: []simulator.User{opsUser}})
+	_, err := rawV3(t, d, gosnmp.AuthPriv, "not-the-passphrase").Get([]string{oidSysDescr})
+	if err == nil || !strings.Contains(err.Error(), gosnmpNotAuthentic) {
+		t.Errorf("a wrong passphrase now ends in %v, which explain does not recognise", err)
 	}
 }

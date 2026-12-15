@@ -1,7 +1,6 @@
 package snmp
 
 import (
-	"context"
 	"fmt"
 	"log"
 	"regexp"
@@ -15,7 +14,6 @@ import (
 	"SnmpLens/pkg/netaddr"
 
 	"github.com/gosnmp/gosnmp"
-	"github.com/wailsapp/wails/v2/pkg/runtime"
 )
 
 // DefaultPort is the SNMP agent port used when none is given.
@@ -67,8 +65,6 @@ type DebugEntry struct {
 
 // Client handles SNMP operations.
 type Client struct {
-	ctx context.Context
-
 	// trapMu guards trapListener, which is written by StartTrapListener on the
 	// caller's goroutine, set to nil by the listener goroutine when Listen
 	// returns, and read by StopTrapListener. Nothing guarded the three and they
@@ -111,32 +107,28 @@ type Client struct {
 	// recorder durably journals received traps. Defaults to events.Nop so a
 	// trap listener goroutine can always call it without a nil check.
 	recorder events.Recorder
-	// emitter, when set, is where the client says what happened instead of
-	// the Wails runtime: the supervision engine's client has no runtime
-	// behind it, and the runtime ends the process when handed a context it
-	// did not issue.
+	// emitter is where the client says what happened — a scan's progress, a
+	// trap received — to whatever shows it. Nil says nothing: a test, the
+	// supervision engine's client. The package knows no window: whichever
+	// one the application runs in hands its own (internal/app's Desktop).
 	emitter func(name string, data ...interface{})
 }
 
 // NewClient creates a new SNMP client.
-func NewClient(ctx context.Context) *Client {
-	return &Client{ctx: ctx, recorder: events.Nop{}}
+func NewClient() *Client {
+	return &Client{recorder: events.Nop{}}
 }
 
-// SetEmitter makes emit say what happens through emit rather than the Wails
-// runtime. Set before the client is used.
+// SetEmitter makes the client say what happens through emit. Set before the
+// client is used.
 func (c *Client) SetEmitter(emit func(name string, data ...interface{})) {
 	c.emitter = emit
 }
 
-// emit says what happened to whatever shows this client: its emitter, else the
-// runtime of the context it was made with, else nobody.
+// emit says what happened to whatever shows this client, if anything does.
 func (c *Client) emit(name string, data ...interface{}) {
-	switch {
-	case c.emitter != nil:
+	if c.emitter != nil {
 		c.emitter(name, data...)
-	case c.ctx != nil:
-		runtime.EventsEmit(c.ctx, name, data...)
 	}
 }
 

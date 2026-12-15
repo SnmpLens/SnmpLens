@@ -13,12 +13,12 @@ package updater
 import (
 	"context"
 	"fmt"
+	"log"
 	"net/http"
 	"strings"
 	"sync"
 	"time"
 
-	wruntime "github.com/wailsapp/wails/v2/pkg/runtime"
 	"golang.org/x/mod/semver"
 )
 
@@ -93,7 +93,35 @@ type Service struct {
 	mu      sync.Mutex
 	ctx     context.Context
 	quit    func()
+	hooks   Hooks
 	pending *pending
+}
+
+// Hooks is what the updater asks of the window it runs in. The package knows
+// no window: whichever one the application runs in hands its own. A nil hook
+// does nothing — a check from a test, or a run with no window.
+type Hooks struct {
+	// Emit says how far a download has got ("update:progress", a percentage).
+	Emit func(name string, data ...interface{})
+	// OpenURL sends the person to a release asset this platform installs by
+	// hand.
+	OpenURL func(url string)
+}
+
+// SetHooks gives the updater the window's hooks.
+func (s *Service) SetHooks(h Hooks) {
+	s.mu.Lock()
+	s.hooks = h
+	s.mu.Unlock()
+}
+
+func (s *Service) emit(name string, data ...interface{}) {
+	s.mu.Lock()
+	emit := s.hooks.Emit
+	s.mu.Unlock()
+	if emit != nil {
+		emit(name, data...)
+	}
 }
 
 // NewService creates an updater for github.com/<owner>/<repo>.
@@ -105,7 +133,7 @@ func NewService(owner, repo string) *Service {
 	}
 }
 
-// SetContext stores the Wails context used for browser-open and progress events.
+// SetContext stores the context downloads are made under.
 func (s *Service) SetContext(ctx context.Context) {
 	s.mu.Lock()
 	s.ctx = ctx
@@ -126,16 +154,17 @@ func (s *Service) SetQuit(quit func()) {
 	s.mu.Unlock()
 }
 
-// quitApp exits through the quit SetQuit gave, or the runtime's otherwise.
-func (s *Service) quitApp(ctx context.Context) {
+// quitApp exits through the quit SetQuit gave. Without one — a test — the
+// process is left running, which is never what an update wants, so it is said.
+func (s *Service) quitApp() {
 	s.mu.Lock()
 	quit := s.quit
 	s.mu.Unlock()
-	if quit != nil {
-		quit()
+	if quit == nil {
+		log.Printf("updater: no way to quit was given; the update waits for the next start")
 		return
 	}
-	wruntime.Quit(ctx)
+	quit()
 }
 
 func (s *Service) context() context.Context {

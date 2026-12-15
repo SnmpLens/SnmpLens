@@ -39,7 +39,7 @@ func TestLinuxBindCauses(t *testing.T) {
 // used to describe. Skipped where 162 can be bound — as root, with the
 // capability, or with net.ipv4.ip_unprivileged_port_start lowered — or is held.
 func TestPort162WithoutThePrivilegeSaysSo(t *testing.T) {
-	c := newHeadlessClient()
+	c := NewClient()
 	if _, err := c.StartTrapListener(162, nil); err != nil {
 		t.Fatal(err)
 	}

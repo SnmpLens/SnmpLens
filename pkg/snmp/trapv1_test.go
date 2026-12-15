@@ -14,7 +14,7 @@ import (
 func heard(t *testing.T, p *gosnmp.SnmpPacket) (*captureRecorder, map[string]interface{}) {
 	t.Helper()
 	rec := &captureRecorder{}
-	c := newHeadlessClient()
+	c := NewClient()
 	c.SetRecorder(rec)
 	var shown map[string]interface{}
 	c.SetEmitter(func(name string, data ...interface{}) {

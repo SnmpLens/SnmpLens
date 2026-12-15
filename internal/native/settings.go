@@ -44,6 +44,10 @@ type settingsDialog struct {
 	general      generalForm
 	service      serviceForm
 	snmp         snmpForm
+	mibs         mibsForm
+	presets      presetsForm
+	notify       notifyForm
+	backup       backupForm
 	// saving is a save under way: the SNMP section's is written on a
 	// goroutine, since it seals and restarts what follows it.
 	saving bool
@@ -78,6 +82,12 @@ func (u *ui) openSettings() {
 	g.load(u.app.GeneralSettings(), u.tr.Locale())
 	s.service = serviceForm{}
 	s.snmp = snmpForm{}
+	s.mibs = mibsForm{gen: s.mibs.gen + 1}
+	s.presets = presetsForm{gen: s.presets.gen + 1}
+	s.notify = notifyForm{gen: s.notify.gen + 1}
+	if !s.backup.restoring {
+		s.backup = backupForm{gen: s.backup.gen + 1}
+	}
 	s.saving = false
 }
 
@@ -170,15 +180,7 @@ func (u *ui) saveSettings() {
 	u.m.setTheme(v.Theme)
 	// What the desktop is told follows at once.
 	u.m.refreshHead()
-	if want := i18n.Choose(v.Locale, i18n.System()); want != u.tr.Locale() {
-		if tr, err := i18n.Load(u.locales, want); err == nil {
-			u.tr = tr
-			u.m.desk.setTranslator(tr)
-			u.app.TraySetLabels(tr.T("tray.show"), tr.T("tray.quit"))
-		} else {
-			u.m.tell(message{text: err.Error()}, kit.StateBad)
-		}
-	}
+	u.speak(v.Locale)
 	if u.settings.snmp.changed() {
 		u.saveSnmp(func() { u.settings.open = false })
 		return
@@ -207,6 +209,12 @@ func (u *ui) settingsDialog(gtx C, f frame) {
 		if !s.service.busy && !s.service.saving {
 			s.service = serviceForm{}
 		}
+		s.mibs = mibsForm{gen: s.mibs.gen + 1}
+		s.presets = presetsForm{gen: s.presets.gen + 1}
+		s.notify = notifyForm{gen: s.notify.gen + 1}
+		if !s.backup.restoring {
+			s.backup = backupForm{gen: s.backup.gen + 1}
+		}
 	}
 	section := settingsSections[s.nav.Selected].id
 	switch section {
@@ -214,6 +222,14 @@ func (u *ui) settingsDialog(gtx C, f frame) {
 		u.updateService(gtx, f)
 	case "snmp":
 		u.updateSnmp(gtx, f)
+	case "mibs":
+		u.updateMibs(gtx)
+	case "presets":
+		u.updatePresets(gtx)
+	case "notify":
+		u.updateNotify(gtx)
+	case "backup":
+		u.updateBackup(gtx)
 	}
 	g := &s.general
 	_, valid := g.read(true)
@@ -245,6 +261,14 @@ func (u *ui) settingsDialog(gtx C, f frame) {
 							return u.snmpSection(gtx)
 						case "service":
 							return u.serviceSection(gtx)
+						case "mibs":
+							return u.mibsSection(gtx)
+						case "presets":
+							return u.presetsSection(gtx)
+						case "notify":
+							return u.notifySection(gtx)
+						case "backup":
+							return u.backupSection(gtx)
 						}
 						return u.sectionNotYet(gtx)
 					})
@@ -270,6 +294,15 @@ func (u *ui) settingsDialog(gtx C, f frame) {
 	)
 	if section == "snmp" && s.snmp.editor.open {
 		u.profileEditorDialog(gtx)
+	}
+	if section == "mibs" && s.mibs.removing != "" {
+		u.removeFolderDialog(gtx)
+	}
+	if section == "notify" && s.notify.sink != nil {
+		u.sinkEditorDialog(gtx)
+	}
+	if section == "notify" && s.notify.route != nil {
+		u.routeEditorDialog(gtx)
 	}
 }
 

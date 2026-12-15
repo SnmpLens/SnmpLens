@@ -201,8 +201,18 @@ Proposed on 2026-12-15, the prototype seen.
     over the same state. Then SNMP (`snmp.go`, `snmpview.go`): the default identifiers, the
     credential profiles with their editor and the connection test, edited as a copy that Save writes; Go reads them
     opened and writes them sealed, and has the sessions and the trap listener follow (`internal/app/snmpsettings.go`,
-    `Lifecycle.SnmpIdentifiers`, `SaveSnmpIdentifiers`). Then MIBs and presets, Notifications,
-    Backup. Left out on purpose: Reset and Debug, and anonymous mode, which masks what the webview shows and nothing
+    `Lifecycle.SnmpIdentifiers`, `SaveSnmpIdentifiers`). Then MIBs (`mibsettings.go`): the verdicts of
+    the loaded files counted, the folders with Open, Remove (asked first) and every file switched on or off, a folder
+    typed, browsed or offered by the system added, Reload, and the MIB index's sources in their order with their
+    names downloaded or removed — written to the webview's documents as its stores write them
+    (`internal/app/mibfolders.go`); the Library's button waits for the Library. Presets (`presetsettings.go`): the
+    library, a preset opened on its cost, its problems and its widgets, files and map backgrounds imported and
+    deleted. Notifications (`notifysettings.go`, `notifysink.go`): the destinations with Test, the rules, the
+    delivery log with its dead letters retried, the destination's editor of each kind beside the template's with
+    its variables and Go's preview, and the rule's editor. Backup (`backupsettings.go`): the export with or without
+    the credentials under a passphrase, a backup chosen or one a restore made first, and the restore, whose
+    renderer half Go does here (`internal/app/windowbackup.go`) and after which the window reads again what it keeps
+    rather than reloading. Left out on purpose: Reset and Debug, and anonymous mode, which masks what the webview shows and nothing
     of this window yet.
   - [x] **d. A target's identifiers resolved in Go** (`internal/app/targets.go`): `getEffectiveSettings` — its
     profile, its overrides or the defaults, then its transport and a port the address names — with the profiles read

@@ -275,6 +275,21 @@ no tray, opens a new one over the same state. A release newer than this copy is 
 and installed from there; a copy a package manager owns is told what updates it instead (`managedNotice`, the
 managers' names held to `utils/updateManager.js`).
 
+**The other sections act at once, as the webview's do** — MIBs, Presets, Notifications and Backup, each written as it
+is changed, never by Save. MIBs (`mibsettings.go`) changes the selection document `mibPathsStore` writes
+(`internal/app/mibfolders.go`: a folder added, removed, switched whole, every field it does not own kept) and the
+sources the finder asks (`orderedSources`, `setSourceOn` and `moveSource` ported beside a test), and loads the MIBs
+again only when asked, as the webview's Reload does. Presets (`presetsettings.go`) is the library with each preset's
+cost and its problems in the window's words. Notifications (`notifysettings.go`, `notifysink.go`) is the
+destinations, the rules and the delivery log, and the destination's editor beside its message's, previewed by Go
+after a pause in typing, the latest answer alone kept; a field the form does not show is kept as it was read.
+**Backup's renderer half is Go's here** (`internal/app/windowbackup.go`): `collectRendererState` and
+`applyRendererState` over the documents Go keeps — the credentials opened, taken out by `fields()`'s keys
+(`credentialSlots`) and sealed again under this machine's key on the way back, never written in the clear — and,
+since a window drawn by Gio cannot reload as the webview does after a restore, `afterRestore` closes the settings and
+reads again what the window keeps: the theme, the language, the documents (`adoptDocuments`, what the start reads),
+the MIBs and the targets.
+
 **The MIB panel is the webview's** (`mibtree.go`, `mibview.go`): the tree the load returns, searched and filtered by
 `filterTree`'s rule, compact by default, with its breadcrumb, keyboard, favourites and details; what a node offers
 is `utils/mibNode.js`'s lists, held to them by `mibnode_test.go`. The favourites are the webview's document

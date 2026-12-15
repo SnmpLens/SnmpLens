@@ -105,15 +105,7 @@ func Run(opts app.Options, locales fs.FS) error {
 		if docs, err := a.StateLoad(); err != nil {
 			log.Printf("native: reading the interface's documents: %v", err)
 		} else {
-			favs := readFavourites(docs[favouritesKey])
-			transposed := docs[tableTransposedKey] == "true"
-			queries := readQueries(docs[queriesKey])
-			monitorDoc := readMonitorDoc(docs[monitorViewKey])
-			m.post(func() {
-				u.monitor.adopt(monitorDoc)
-				u.mib.favs, u.ops.transposed = favs, transposed
-				u.ops.queries.list, u.ops.queries.rows = queries, make([]queryRow, len(queries))
-			})
+			u.adoptDocuments(docs)
 		}
 		u.loadRecent()
 		// The MIBs the person switched on, from the folders they added, as the
@@ -147,6 +139,21 @@ func Run(opts app.Options, locales fs.FS) error {
 	return nil
 }
 
+// adoptDocuments takes what the window keeps of the interface's documents:
+// the favourites, which way round a table is drawn, the saved queries and
+// the Monitor's view. Read at start, and again after a restore.
+func (u *ui) adoptDocuments(docs map[string]string) {
+	favs := readFavourites(docs[favouritesKey])
+	transposed := docs[tableTransposedKey] == "true"
+	queries := readQueries(docs[queriesKey])
+	monitorDoc := readMonitorDoc(docs[monitorViewKey])
+	u.m.post(func() {
+		u.monitor.adopt(monitorDoc)
+		u.mib.favs, u.ops.transposed = favs, transposed
+		u.ops.queries.list, u.ops.queries.rows = queries, make([]queryRow, len(queries))
+	})
+}
+
 // appOf is what the window asks of the application: the settings and the
 // trap listener through the Lifecycle, the rest through the methods the
 // renderer calls.
@@ -176,6 +183,10 @@ type windowSource interface {
 	historySource
 	monitorSource
 	networkSource
+	mibSettingsSource
+	presetSettingsSource
+	notifySettingsSource
+	backupSettingsSource
 }
 
 // loop draws the window until it is destroyed.

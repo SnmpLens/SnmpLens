@@ -3,6 +3,7 @@ package native
 import (
 	"errors"
 	"image"
+	"maps"
 	"os"
 	"strings"
 	"sync"
@@ -152,6 +153,10 @@ type fakeApp struct {
 	fakeJournal
 	fakeMonitor
 	fakeNetwork
+	fakeMibSettings
+	fakePresetLibrary
+	fakeNotify
+	fakeBackup
 }
 
 func (f *fakeApp) Targets() *app.TargetBook { return f.book }
@@ -218,8 +223,14 @@ func (f *fakeApp) stateOf(key string) string {
 
 func (f *fakeApp) SetSnmpVersion(v string) error        { f.version <- v; return nil }
 func (f *fakeApp) GeneralSettings() app.GeneralSettings { return f.general }
-func (f *fakeApp) TraySetLabels(show, quit string)      {}
-func (f *fakeApp) MonitorCleanup(int) (int64, error)    { return 12, nil }
+
+func (f *fakeApp) StateLoad() (map[string]string, error) {
+	f.stateMu.Lock()
+	defer f.stateMu.Unlock()
+	return maps.Clone(f.state), nil
+}
+func (f *fakeApp) TraySetLabels(show, quit string)   {}
+func (f *fakeApp) MonitorCleanup(int) (int64, error) { return 12, nil }
 func (f *fakeApp) CheckForUpdate() updater.UpdateInfo {
 	f.mu.Lock()
 	defer f.mu.Unlock()

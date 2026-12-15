@@ -85,6 +85,26 @@ func (l *Lifecycle) SecondInstance() { l.a.RevealWindow() }
 // supervision, its producers before its consumers.
 func (l *Lifecycle) Stop() { l.a.shutdown() }
 
+// MibFolders lists the MIB folder and every folder added again, as the MIB
+// settings do when they open, and says how many files each holds.
+func (l *Lifecycle) MibFolders() ([]MibFolder, error) { return l.a.mibFolders() }
+
+// AddMibFolder adds a folder the MIBs load from, its files switched on.
+func (l *Lifecycle) AddMibFolder(dir string) error { return l.a.addMibFolder(dir) }
+
+// RemoveMibFolder removes a folder added.
+func (l *Lifecycle) RemoveMibFolder(dir string) error { return l.a.removeMibFolder(dir) }
+
+// SwitchMibFolder switches every file found in a folder on or off.
+func (l *Lifecycle) SwitchMibFolder(dir string, on bool) error { return l.a.switchMibFolder(dir, on) }
+
+// MibSources are the index's sources asked and their order, as the renderer
+// keeps them.
+func (l *Lifecycle) MibSources() MibSourcePrefs { return l.a.keptMibSources() }
+
+// SetMibSources writes them.
+func (l *Lifecycle) SetMibSources(p MibSourcePrefs) error { return l.a.keepMibSources(p) }
+
 // LoadMibs loads the MIBs the person switched on, from the folders they added
 // (the interface's snmplens_paths document): what the webview's mibStore loads,
 // for a window drawn in Go, which has no mibStore.

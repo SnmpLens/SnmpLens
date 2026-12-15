@@ -175,3 +175,40 @@ func TestASetIsSentRememberedAndAudited(t *testing.T) {
 		t.Errorf("journalled %+v", e)
 	}
 }
+
+// A row is written to the one target whose table it is, with that target's
+// own identifiers, and to no other.
+func TestARowIsWrittenToItsTargetAlone(t *testing.T) {
+	l := newLiveApp(t)
+	l.configDir = t.TempDir()
+	one := simtest.Start(t, simulator.Device{Name: "one", WriteCommunity: "private"})
+	two := simtest.Start(t, simulator.Device{Name: "two", WriteCommunity: "secret"})
+	saveSettings(t, l.App, map[string]any{
+		"targets": one.Target() + "\n" + two.Target(), "community": "private", "timeout": 2,
+		"targetOverrides": map[string]any{two.Target(): map[string]any{"community": "secret"}},
+	})
+	vars := []snmp.SetVar{
+		{Oid: "1.3.6.1.2.1.1.4.0", Value: "noc@example.net", Type: "DisplayString"},
+		{Oid: "1.3.6.1.2.1.1.6.0", Value: "rack 4", Type: "DisplayString"},
+	}
+	res, err := l.writeRow(two.Target(), vars)
+	if err != nil || res.Error != "" {
+		t.Fatalf("the row: %+v, %v", res, err)
+	}
+	read, err := l.runOperation(Operation{Kind: OpGet, OID: "1.3.6.1.2.1.1.6.0"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, r := range read.Results {
+		want := "rack 4"
+		if r.Target == one.Target() {
+			want = ""
+		}
+		if got, _ := r.Result.Value.(string); (got == "rack 4") != (want == "rack 4") {
+			t.Errorf("%s reads %q", r.Target, got)
+		}
+	}
+	if _, err := l.writeRow("", vars); !errors.Is(err, ErrNoTargets) {
+		t.Errorf("no target: %v", err)
+	}
+}

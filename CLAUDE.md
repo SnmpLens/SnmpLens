@@ -296,7 +296,10 @@ remembers it. The fields follow the node the tree chooses as `OperationsPanel.sv
 `formatValueWithEnum` writes it (`valueText`), grouped as the window's language groups a number. A SET goes through
 `App.SnmpSet`, so a refusal is journalled as the webview's is, as the MIB's syntax and only for an object whose access
 writes; it is confirmed first unless the settings say `skipSetConfirm`, and its value is drawn as the webview draws it
-(a two-valued enumeration as a switch, `isBooleanEnum`'s pairs; any other as a list; a number or a text).
+(a two-valued enumeration as a switch, `isBooleanEnum`'s pairs; any other as a list; a number or a text). A walk of a
+conceptual table is drawn as the table (`optable.go`, `operations/tableRows.js`'s rules), its INDEX decoded in Go, and a
+row is written to the one target whose table it is (`Lifecycle.WriteRow`), never to every target: index 3 of a table on
+another device is another row.
 
 ## The interface's documents are Go's
 

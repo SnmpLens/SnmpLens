@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"log"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -184,4 +185,27 @@ func (a *App) remember(entry map[string]any, start time.Time) {
 	if err := a.SaveHistoryEntry(entry); err != nil {
 		log.Printf("history: %v", err)
 	}
+}
+
+// writeRow writes a conceptual row's varbinds in one SET to the one target
+// whose table it is, with that target's identifiers, as handleTableRowWrite
+// does: a row belongs to the agent that holds it, and index 3 of a table on
+// another device is another thing entirely. Nothing is kept in the history;
+// a device's refusal is audited as any SET's.
+func (a *App) writeRow(target string, vars []snmp.SetVar) (*snmp.BulkResult, error) {
+	if strings.TrimSpace(target) == "" {
+		return nil, ErrNoTargets
+	}
+	id, err := a.open(targetIdentity(a.loadSettings(), target))
+	if err != nil {
+		return nil, err
+	}
+	results := a.SnmpSetMultiple(snmp.SetMultiRequest{SnmpRequest: snmp.SnmpRequest{
+		Targets: []string{target}, Community: id.Community, Version: id.SnmpVersion, V3: id.v3(),
+		Port: id.Port, Timeout: id.Timeout, Retries: id.Retries,
+	}, Vars: vars})
+	if len(results) == 0 || results[0] == nil {
+		return nil, fmt.Errorf("%s did not answer", target)
+	}
+	return results[0], nil
 }

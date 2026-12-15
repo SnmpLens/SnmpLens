@@ -93,6 +93,11 @@ func (u *ui) shortcuts(gtx C, class widthClass) {
 			if e.Name == key.NameEscape {
 				u.targets.escape()
 			}
+		case u.ops.destroying != nil || u.ops.newRow != nil:
+			// A row's dialogs are modal: Escape closes them.
+			if e.Name == key.NameEscape {
+				u.ops.destroying, u.ops.newRow = nil, nil
+			}
 		case u.ops.set.asking != nil:
 			// The SET's confirmation is modal: Escape cancels it.
 			if e.Name == key.NameEscape {

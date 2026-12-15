@@ -44,6 +44,9 @@ func (u *ui) operationsUpdate(gtx C, f frame) {
 	if o.menu.IsOpen() {
 		o.menu.Update(gtx, u.opMenuItems())
 	}
+	if o.cellMenu.IsOpen() {
+		o.cellMenu.Update(gtx, u.cellItems())
+	}
 	o.tab.Update(gtx)
 	k := o.tab.Selected
 	for i := range o.oid {
@@ -90,6 +93,12 @@ func (u *ui) operationsUpdate(gtx C, f frame) {
 		}
 		if !c.walk {
 			continue
+		}
+		if o.shown.table != nil {
+			u.tableUpdate(gtx, ci, c)
+			if o.shown.tableView {
+				continue
+			}
 		}
 		for _, ev := range c.table.Update(gtx) {
 			switch ev.Kind {
@@ -306,7 +315,15 @@ func (u *ui) resultCardView(gtx C, c *resultCard) D {
 			)
 		})
 	case c.walk:
-		rows = append(rows, u.walkSummary(c), func(gtx C) D { return u.walkTable(gtx, c) })
+		rows = append(rows, u.walkSummary(c))
+		if u.ops.shown.table != nil {
+			rows = append(rows, func(gtx C) D { return u.viewToggle(gtx, c) })
+		}
+		if u.ops.shown.table != nil && u.ops.shown.tableView {
+			rows = append(rows, func(gtx C) D { return u.tableView(gtx, c) })
+		} else {
+			rows = append(rows, func(gtx C) D { return u.walkTable(gtx, c) })
+		}
 	case c.res.Result != nil:
 		rows = append(rows, u.readFields(c))
 	}
@@ -428,6 +445,7 @@ func (u *ui) operationsOverlays(gtx C) {
 	if o.set.asking != nil {
 		u.confirmDialog(gtx)
 	}
+	u.tableOverlays(gtx)
 	if tabs[u.tab.Selected].id != tabOperations || o.shown == nil || o.menuCard >= len(o.shown.cards) {
 		o.menu.Close()
 		return

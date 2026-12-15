@@ -57,6 +57,9 @@ type TableModel struct {
 	SortKey func(row, col int) string
 	// Cell draws a cell; nil draws its text.
 	Cell func(gtx C, row, col int) D
+	// Also, when set, is text of a row that no cell shows and the search
+	// finds all the same: a full OID, the raw value behind a formatted one.
+	Also func(row int) []string
 }
 
 // TableEventKind is what happened in a Table.
@@ -649,6 +652,9 @@ func (t *Table) matches(m TableModel, r int, match func(string) bool) bool {
 		if match(m.Text(r, c)) {
 			return true
 		}
+	}
+	if m.Also != nil {
+		return slices.ContainsFunc(m.Also(r), match)
 	}
 	return false
 }

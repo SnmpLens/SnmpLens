@@ -109,7 +109,9 @@ Proposed on 2026-12-15, the prototype seen.
 - **Pages move in the order that retires dependencies**: Monitor and the Dashboard first (Chart.js goes), then the
   MIB editor (CodeMirror goes) — the hardest page, so better to learn early whether it can be done — then the rest as
   fast as it can be done.
-- **The translations stay one set of files**, moved where both languages read them, with the parity test kept.
+- **The translations stay one set of files**, where they are: the executable embeds `frontend/src/i18n/*.json`
+  for the native window, which reads them in Go as svelte-i18n reads them (`internal/native/i18n`), and the parity
+  test holds both.
 - **The look is Lagune** (`design/visual-identity.md`, chosen on 2026-12-15): one palette, Inter and JetBrains Mono,
   worn by the webview first so that a page moving to Gio changes nothing anybody sees.
 - **Gio is pinned and moved by Dependabot** like any module; it is v0.x, so an upgrade may break the API, and the
@@ -150,6 +152,25 @@ Proposed on 2026-12-15, the prototype seen.
   Go reaching the renderer, which a page drawn in Go and changing a setting will need.
 - [ ] **4. Monitor and the Dashboard move**, drawn in Go; the Wails window keeps a button that opens `SnmpLens ui`.
   Chart.js and its plugins leave `package.json`. (The Linux packages already carry Gio's libraries, since 1b.)
+
+  Decided on 2026-12-15, after asking what the native window held (the Dashboard alone, read-only: about 1 800 lines
+  of Go against 44 000 of Svelte, 2 of the 202 bound methods): the pages wait for what every page is built from, so
+  step 4 is taken in six pull requests, each merged when it is green, a build offered to try after b, e and f.
+  - [x] **a. What a page is built from** (2026-12-15): the translations read in Go, the language the settings
+    name or the system's (`internal/native/i18n`, every message of every locale read as svelte-i18n reads it); the
+    webview's Lucide icons, generated from `icons.js` and drawn as strokes (`internal/native/icon`); the theme and
+    the first components — buttons in the stylesheet's five kinds, a segmented control, tabs that wrap, a field, a
+    checkbox, badges, marks — in `internal/native/kit`, driven by tests through Gio's router with no GPU; and a
+    gallery of them all (`go run ./internal/native/gallery`, `-shot` for a PNG).
+  - [ ] **b. The shell**: the webview's header (targets, the trap listener, the simulator, v1/v2c/v3, settings),
+    its eight tabs with Ctrl+1 to 8, the MIB panel on the left folding with the width (whole from 1200 px, a rail
+    from 900, a drawer below), the status bar.
+  - [ ] **c. The rest of the components**: menus and drop-downs, dialogs, tooltips, notifications, and the list, the
+    table and the tree drawn for thousands of rows (only what is on screen is laid out).
+  - [ ] **d. A target's identifiers resolved in Go** (`getEffectiveSettings`: its profile, its overrides or the
+    defaults), held to the JavaScript by one table of cases both tests read, as `testdata/mibselection.json` is.
+  - [ ] **e. The Monitor page.**
+  - [ ] **f. The MIB tree and Operations.**
 - [ ] **5. The MIB editor**, with whatever editing surface Gio can offer: gvcode (v0.2, "far from a good editor" by
   its author's own account) or one of our own. Folding, search, completion, the diagnostics' underlines, IME and wide
   characters, undo; `editorcheck` rewritten against the Gio surface. CodeMirror leaves.

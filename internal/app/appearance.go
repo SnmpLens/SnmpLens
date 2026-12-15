@@ -61,21 +61,33 @@ func (a *App) AppearanceSetTheme(theme string) {
 // "light" — and "system" when it names none or cannot be read, the default
 // settingsStore starts from.
 func (a *App) keptTheme() string {
-	docs, err := a.StateLoad()
-	if err != nil {
-		log.Printf("appearance: %v; the window follows the desktop", err)
-		return "system"
-	}
-	var s struct {
-		Theme string `json:"theme"`
-	}
-	if raw, ok := docs["settings"]; ok && json.Unmarshal([]byte(raw), &s) == nil {
-		switch s.Theme {
-		case "dark", "light":
-			return s.Theme
-		}
+	switch s := a.keptSettings(); s.Theme {
+	case "dark", "light":
+		return s.Theme
 	}
 	return "system"
+}
+
+// keptSettings is what a window drawn in Go reads of the settings document
+// before it opens: the theme and the language, empty when it cannot be read.
+type keptSettings struct {
+	Theme  string `json:"theme"`
+	Locale string `json:"locale"`
+}
+
+func (a *App) keptSettings() keptSettings {
+	var s keptSettings
+	docs, err := a.StateLoad()
+	if err != nil {
+		log.Printf("settings: %v; the window opens on the defaults", err)
+		return s
+	}
+	if raw, ok := docs["settings"]; ok {
+		if err := json.Unmarshal([]byte(raw), &s); err != nil {
+			return keptSettings{}
+		}
+	}
+	return s
 }
 
 // followDesktopAppearance reads the desktop's preference and follows its

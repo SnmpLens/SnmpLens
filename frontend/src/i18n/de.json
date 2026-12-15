@@ -2200,5 +2200,17 @@
       "unknown": "Gerät"
     },
     "oneSided": "nur von einer Seite gemeldet"
+  },
+  "native": {
+    "otherWindow": "SnmpLens ist bereits in einem anderen Fenster geöffnet: Schließen Sie es zuerst.",
+    "status": {
+      "starting": "Wird gestartet…",
+      "noDashboard": "Noch kein Dashboard: Binden Sie im anderen Fenster eine Vorlage an ein Ziel (Dashboard).",
+      "dashboards": "{count, plural, one {# Dashboard} other {# Dashboards}}",
+      "every": "alle {interval}",
+      "lastReading": "letzte Messung {time}",
+      "mibsLoading": "MIBs werden geladen",
+      "mibsLoaded": "{count, plural, one {# MIB geladen} other {# MIBs geladen}}"
+    }
   }
 }

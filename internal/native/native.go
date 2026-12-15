@@ -10,6 +10,7 @@ package native
 import (
 	"context"
 	"errors"
+	"io/fs"
 	"log"
 	"os"
 	"os/exec"
@@ -17,6 +18,7 @@ import (
 	"strings"
 
 	"SnmpLens/internal/app"
+	"SnmpLens/internal/native/i18n"
 	"SnmpLens/internal/windowid"
 	"SnmpLens/pkg/updater"
 
@@ -32,7 +34,10 @@ const title = "SnmpLens"
 // Run opens the window and runs the application in it until it is closed or
 // the application quits. It does not return: Gio's main loop owns the main
 // thread, which macOS requires of anything drawing.
-func Run(opts app.Options) error {
+//
+// locales holds the webview's translations (frontend/src/i18n/*.json), which
+// this window speaks too.
+func Run(opts app.Options, locales fs.FS) error {
 	// What the desktop matches the window against its desktop file by: the
 	// Wayland app_id and X11's WM_CLASS, the name the webview window goes by.
 	gioapp.ID = windowid.Name()
@@ -43,14 +48,23 @@ func Run(opts app.Options) error {
 
 	m := newModel(w.Invalidate)
 	m.setTheme(life.Theme())
+	tr, err := i18n.Load(locales, i18n.Choose(life.Locale(), i18n.System()))
+	if err != nil {
+		// Embedded in the executable: this is a broken build.
+		return err
+	}
 	n := &names{}
-	u := newUI(m, n, updater.Version)
+	u := newUI(m, n, updater.Version, tr)
 
 	release, err := life.Claim()
 	if err != nil {
 		// The window opens all the same, to say so: started from a menu,
 		// there is no terminal to read a message in.
-		m.setStatus(err.Error())
+		if errors.Is(err, app.ErrOtherWindow) {
+			m.setStatus(message{key: "native.otherWindow"})
+		} else {
+			m.setStatus(message{text: err.Error()})
+		}
 		go func() {
 			_ = loop(w, u)
 			os.Exit(1)

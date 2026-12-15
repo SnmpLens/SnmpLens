@@ -77,7 +77,7 @@ In Gio these are layout code, tested with the headless renderer.
 
 - [x] **The webview wears it** (2026-12-15): the palette in both themes, Inter and JetBrains Mono, `--accent-fill`,
   `--text-on-status`, `--font-mono`, and the contrast test.
-- [x] **The native window wears it** (2026-12-15): the same tokens in `internal/native/theme.go`, held to
+- [x] **The native window wears it** (2026-12-15): the same tokens in `internal/native/kit/theme.go`, held to
   `style.css` by `theme_test.go`; Inter and JetBrains Mono embedded as TrueType, which Gio reads; the theme the
   settings name, else the desktop's (the portal, on Linux; dark elsewhere until Windows' and macOS' preference is
   read); the header as the title bar, the square marks, a reading's MIB name typeset and the status bar. What it

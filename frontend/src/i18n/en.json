@@ -2200,5 +2200,17 @@
       "unknown": "Device"
     },
     "oneSided": "reported by one end only"
+  },
+  "native": {
+    "otherWindow": "SnmpLens is already open in another window: close it first.",
+    "status": {
+      "starting": "Starting…",
+      "noDashboard": "No dashboard yet: bind a preset to a target in the other window (Dashboard).",
+      "dashboards": "{count, plural, one {# dashboard} other {# dashboards}}",
+      "every": "every {interval}",
+      "lastReading": "last reading {time}",
+      "mibsLoading": "MIBs loading",
+      "mibsLoaded": "{count, plural, one {# MIB loaded} other {# MIBs loaded}}"
+    }
   }
 }

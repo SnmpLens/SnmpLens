@@ -2,7 +2,6 @@ package native
 
 import (
 	"encoding/json"
-	"fmt"
 	"log"
 	"sort"
 	"sync"
@@ -42,7 +41,7 @@ type model struct {
 	// series holds each session's readings by OID, oldest first.
 	series map[string]map[string][]point
 	// status says what the window is waiting for, or what went wrong.
-	status string
+	status message
 	// theme is the settings' "system", "dark" or "light", and desktopDark
 	// what the desktop prefers, once it has said (see dark).
 	theme       string
@@ -54,7 +53,7 @@ type model struct {
 }
 
 func newModel(invalidate func()) *model {
-	return &model{series: map[string]map[string][]point{}, status: "starting", mibs: -1, invalidate: invalidate}
+	return &model{series: map[string]map[string][]point{}, status: message{key: "native.status.starting"}, mibs: -1, invalidate: invalidate}
 }
 
 // setSource is called once the application has started and its supervision
@@ -64,7 +63,7 @@ func (m *model) setSource(src source) {
 	m.src = src
 	m.mu.Unlock()
 	if err := m.reload(); err != nil {
-		m.setStatus(err.Error())
+		m.setStatus(message{text: err.Error()})
 	}
 }
 
@@ -108,7 +107,15 @@ func (m *model) dark() bool {
 	return m.desktopDark == nil || *m.desktopDark
 }
 
-func (m *model) setStatus(s string) {
+// message is what the window says, as a translation's key and its values,
+// or as text already written (an error from below, in English).
+type message struct {
+	key  string
+	args []any
+	text string
+}
+
+func (m *model) setStatus(s message) {
 	m.mu.Lock()
 	m.status = s
 	m.mu.Unlock()
@@ -167,9 +174,9 @@ func (m *model) reload() error {
 	}
 	m.series = loaded
 	if len(bound) == 0 {
-		m.status = "no dashboard yet: bind a preset to a target in the other window (Dashboard)"
+		m.status = message{key: "native.status.noDashboard"}
 	} else {
-		m.status = fmt.Sprintf("%d dashboard(s)", len(bound))
+		m.status = message{key: "native.status.dashboards", args: []any{"count", len(bound)}}
 	}
 	m.mu.Unlock()
 	m.invalidate()

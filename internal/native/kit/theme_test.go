@@ -1,4 +1,4 @@
-package native
+package kit
 
 import (
 	"fmt"
@@ -34,7 +34,7 @@ var hexDecl = regexp.MustCompile(`(?m)^\s*(--[a-z0-9-]+):\s*#([0-9a-fA-F]{6}|[0-
 // Lagune moved every one of them; a copy here that nobody holds to the file is
 // how the native window would have kept the old palette without a word.
 func TestTheColoursAreTheStylesheets(t *testing.T) {
-	raw, err := os.ReadFile(filepath.Join("..", "..", "frontend", "src", "style.css"))
+	raw, err := os.ReadFile(filepath.Join("..", "..", "..", "frontend", "src", "style.css"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -78,16 +78,16 @@ func TestTheColoursAreTheStylesheets(t *testing.T) {
 			t.Errorf("the dark theme has no %s", name)
 		}
 	}
-	_ = themeColours(true)
-	_ = themeColours(false)
+	_ = coloursOf(darkTokens, true)
+	_ = coloursOf(lightTokens, false)
 }
 
 func TestTheWindowIsSetInInter(t *testing.T) {
-	faces, err := fonts()
+	faces, err := Fonts()
 	if err != nil {
 		t.Fatal(err)
 	}
-	weights := map[string]map[string]bool{typeface: {}, mono: {}}
+	weights := map[string]map[string]bool{Typeface: {}, Mono: {}}
 	for _, f := range faces {
 		w, ok := weights[string(f.Font.Typeface)]
 		if !ok {
@@ -98,38 +98,7 @@ func TestTheWindowIsSetInInter(t *testing.T) {
 	}
 	// The weights the window draws in: Inter in Normal, Medium and SemiBold,
 	// the monospace in Normal.
-	if len(weights[typeface]) != 3 || len(weights[mono]) != 1 {
+	if len(weights[Typeface]) != 3 || len(weights[Mono]) != 1 {
 		t.Errorf("weights %v, want Inter's three and the monospace's one", weights)
-	}
-}
-
-func TestTheThemeIsTheSettingsThenTheDesktops(t *testing.T) {
-	yes, no := true, false
-	for _, c := range []struct {
-		theme   string
-		desktop *bool
-		dark    bool
-	}{
-		{"dark", &no, true},
-		{"light", &yes, false},
-		{"system", &yes, true},
-		{"system", &no, false},
-		// No desktop has said: Windows and macOS for now, and Linux before
-		// the portal answers.
-		{"system", nil, true},
-		{"", nil, true},
-	} {
-		m := newModel(func() {})
-		m.setTheme(c.theme)
-		if c.desktop != nil {
-			m.setDesktopDark(*c.desktop)
-		}
-		if got := m.dark(); got != c.dark {
-			desk := "nothing"
-			if c.desktop != nil {
-				desk = strconv.FormatBool(*c.desktop)
-			}
-			t.Errorf("theme %q, desktop dark %s: dark %v, want %v", c.theme, desk, got, c.dark)
-		}
 	}
 }

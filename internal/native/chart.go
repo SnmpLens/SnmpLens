@@ -17,6 +17,7 @@ import (
 	"gioui.org/op/paint"
 	"gioui.org/text"
 
+	"SnmpLens/internal/native/kit"
 	"SnmpLens/pkg/preset"
 	"SnmpLens/pkg/storage"
 )
@@ -116,7 +117,7 @@ func (u *ui) chart(gtx C, st *chartState, w preset.Widget, s storage.Session, se
 		macro := op.Record(gtx.Ops)
 		g := gtx
 		g.Constraints = layout.Constraints{Max: image.Pt(gtx.Dp(260), lineH)}
-		d := u.label(g, 11, u.c.text, l.label, font.Normal, text.Start)
+		d := u.label(g, 11, u.th.C.Text, l.label, font.Normal, text.Start)
 		call := macro.Stop()
 		item := sw + gtx.Dp(5) + d.Size.X
 		if x > 0 && x+item > size.X {
@@ -177,8 +178,8 @@ func (u *ui) chart(gtx C, st *chartState, w preset.Widget, s storage.Session, se
 	// Horizontal grid and its labels.
 	for v := ymin; v <= ymax+step/2; v += step {
 		y := int(yOf(v))
-		paint.FillShape(gtx.Ops, u.c.border, clip.Rect{Min: image.Pt(plot.Min.X, y), Max: image.Pt(plot.Max.X, y+1)}.Op())
-		u.labelAt(gtx, 0, y-gtx.Sp(10)/2-gtx.Dp(2), plot.Min.X-gtx.Dp(6), 10, u.c.muted, format(v), font.Normal, text.End)
+		paint.FillShape(gtx.Ops, u.th.C.Border, clip.Rect{Min: image.Pt(plot.Min.X, y), Max: image.Pt(plot.Max.X, y+1)}.Op())
+		u.labelAt(gtx, 0, y-gtx.Sp(10)/2-gtx.Dp(2), plot.Min.X-gtx.Dp(6), 10, u.th.C.Muted, format(v), font.Normal, text.End)
 	}
 	// The time along the bottom.
 	tick, layoutFmt := time.Minute, "15:04"
@@ -187,9 +188,9 @@ func (u *ui) chart(gtx C, st *chartState, w preset.Widget, s storage.Session, se
 	}
 	for t := t0.Truncate(tick).Add(tick); t.Before(t1); t = t.Add(tick) {
 		xx := int(xOf(t))
-		paint.FillShape(gtx.Ops, mix(u.c.border, u.c.card, 0.6), clip.Rect{Min: image.Pt(xx, plot.Min.Y), Max: image.Pt(xx+1, plot.Max.Y)}.Op())
+		paint.FillShape(gtx.Ops, kit.Mix(u.th.C.Border, u.th.C.Card, 0.6), clip.Rect{Min: image.Pt(xx, plot.Min.Y), Max: image.Pt(xx+1, plot.Max.Y)}.Op())
 		bw := gtx.Dp(50)
-		u.labelAt(gtx, xx-bw/2, plot.Max.Y+gtx.Dp(3), bw, 10, u.c.muted, t.Local().Format(layoutFmt), font.Normal, text.Middle)
+		u.labelAt(gtx, xx-bw/2, plot.Max.Y+gtx.Dp(3), bw, 10, u.th.C.Muted, t.Local().Format(layoutFmt), font.Normal, text.Middle)
 	}
 
 	// The lines, clipped to the plot; a missing reading breaks the line.
@@ -252,7 +253,7 @@ func (u *ui) chart(gtx C, st *chartState, w preset.Widget, s storage.Session, se
 				p.MoveTo(f32.Pt(xx, y))
 				p.LineTo(f32.Pt(min(xx+dash, float32(plot.Max.X)), y))
 			}
-			paint.FillShape(gtx.Ops, alpha(u.c.warn, 0xc0), clip.Stroke{Path: p.End(), Width: float32(gtx.Dp(1))}.Op())
+			paint.FillShape(gtx.Ops, alpha(u.th.C.Warn, 0xc0), clip.Stroke{Path: p.End(), Width: float32(gtx.Dp(1))}.Op())
 		}
 	}
 	clipStack.Pop()
@@ -300,7 +301,7 @@ func (u *ui) tooltip(gtx C, plot image.Rectangle, lines []line, t0 time.Time, sp
 		return
 	}
 	x := xOf(when)
-	paint.FillShape(gtx.Ops, alpha(u.c.text, 0x50), clip.Rect{Min: image.Pt(int(x), plot.Min.Y), Max: image.Pt(int(x)+1, plot.Max.Y)}.Op())
+	paint.FillShape(gtx.Ops, alpha(u.th.C.Text, 0x50), clip.Rect{Min: image.Pt(int(x), plot.Min.Y), Max: image.Pt(int(x)+1, plot.Max.Y)}.Op())
 	for _, r := range rows {
 		if r.s.v == nil {
 			continue
@@ -320,20 +321,20 @@ func (u *ui) tooltip(gtx C, plot image.Rectangle, lines []line, t0 time.Time, sp
 	by := plot.Min.Y + gtx.Dp(4)
 	box := image.Rect(bx, by, bx+boxW, by+boxH)
 	rr := clip.UniformRRect(box, gtx.Dp(4))
-	paint.FillShape(gtx.Ops, alpha(u.c.bg, 0xf0), rr.Op(gtx.Ops))
-	paint.FillShape(gtx.Ops, u.c.border, clip.Stroke{Path: rr.Path(gtx.Ops), Width: float32(gtx.Dp(1))}.Op())
+	paint.FillShape(gtx.Ops, alpha(u.th.C.Bg, 0xf0), rr.Op(gtx.Ops))
+	paint.FillShape(gtx.Ops, u.th.C.Border, clip.Stroke{Path: rr.Path(gtx.Ops), Width: float32(gtx.Dp(1))}.Op())
 	pad := gtx.Dp(8)
-	u.labelAt(gtx, bx+pad, by+gtx.Dp(5), boxW-2*pad, 11, u.c.muted, when.Local().Format("15:04:05"), font.Normal, text.Start)
+	u.labelAt(gtx, bx+pad, by+gtx.Dp(5), boxW-2*pad, 11, u.th.C.Muted, when.Local().Format("15:04:05"), font.Normal, text.Start)
 	for i, r := range rows {
 		y := by + gtx.Dp(5) + lineH*(i+1)
 		sw := gtx.Dp(8)
 		paint.FillShape(gtx.Ops, r.l.colour, clip.Rect{Min: image.Pt(bx+pad, y+gtx.Dp(4)), Max: image.Pt(bx+pad+sw, y+gtx.Dp(4)+sw)}.Op())
-		u.labelAt(gtx, bx+pad+sw+gtx.Dp(6), y, boxW*55/100, 11, u.c.text, r.l.label, font.Normal, text.Start)
+		u.labelAt(gtx, bx+pad+sw+gtx.Dp(6), y, boxW*55/100, 11, u.th.C.Text, r.l.label, font.Normal, text.Start)
 		v := "—"
 		if r.s.v != nil {
 			v = r.l.format(*r.s.v)
 		}
-		u.labelAt(gtx, bx+boxW*45/100, y, boxW*55/100-pad, 11, u.c.text, v, font.SemiBold, text.End)
+		u.labelAt(gtx, bx+boxW*45/100, y, boxW*55/100-pad, 11, u.th.C.Text, v, font.Bold, text.End)
 	}
 }
 

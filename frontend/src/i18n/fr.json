@@ -2200,5 +2200,17 @@
       "unknown": "Équipement"
     },
     "oneSided": "signalé par une seule extrémité"
+  },
+  "native": {
+    "otherWindow": "SnmpLens est déjà ouvert dans une autre fenêtre : fermez-la d’abord.",
+    "status": {
+      "starting": "Démarrage…",
+      "noDashboard": "Aucun tableau de bord pour l’instant : liez un preset à une cible dans l’autre fenêtre (Tableau de bord).",
+      "dashboards": "{count, plural, one {# tableau de bord} other {# tableaux de bord}}",
+      "every": "toutes les {interval}",
+      "lastReading": "dernière lecture à {time}",
+      "mibsLoading": "Chargement des MIB",
+      "mibsLoaded": "{count, plural, one {# MIB chargée} other {# MIB chargées}}"
+    }
   }
 }

@@ -207,6 +207,18 @@ func (l *Lifecycle) TrapListenerRunning() bool {
 	return l.a.host != nil && l.a.host.TrapListenerRunning()
 }
 
+// ListenForTraps starts the trap listener of the supervision this window
+// drives, as the Traps tab's button does: on the settings' port, hearing the
+// SNMPv3 users they accept (trapUsers), opened. Identifiers that cannot be
+// opened refuse it, rather than starting a listener deaf to every v3 device.
+func (l *Lifecycle) ListenForTraps() (snmp.TrapListenerInfo, error) {
+	ids, err := l.a.snmpIdentifiers()
+	if err != nil {
+		return snmp.TrapListenerInfo{}, err
+	}
+	return l.a.StartTrapListener(snmp.TrapListenerRequest{Port: l.a.windowSettings().TrapPort, Users: trapUsers(ids)})
+}
+
 // ErrOtherWindow is Claim's answer while another window of this application
 // is open for the same account.
 var ErrOtherWindow = errors.New("SnmpLens is already open in another window: close it first")

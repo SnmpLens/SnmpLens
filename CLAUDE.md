@@ -305,6 +305,13 @@ the service's pipe and not every walk ever kept); the comparisons are `ResultsCo
 translucent fill in Gio is blended in linear light, so a `-subtle` colour at a tenth is a third of it to the eye: what
 the stylesheet washes, the window mixes over its background (`kit.Mix`, whose first colour is the one weighed).
 
+**The Traps tab is the webview's** (`internal/native/traps.go`, `trapsview.go`), its exports aside. The listener starts
+on the settings' port with the users `trapUsers` builds from the settings opened (`Lifecycle.ListenForTraps`), and the
+reception strip marks a user it refused, as after a save of the SNMP section. A notification arrives as the `newTrap`
+event the webview is sent: `model.onEvent` runs on the trap listener's own goroutine, which reads nothing more until
+it returns (see **The trap path**), so it parses the payload and queues it (`takeTraps`, at most a thousand) and the
+frame does the rest — naming, the toasts while the tab is hidden, the list.
+
 ## The interface's documents are Go's
 
 What a person builds up in the interface — the settings with the targets, their overrides and the credential

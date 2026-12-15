@@ -53,6 +53,9 @@ type model struct {
 	// told and posted wait for the window's next frame (tell, post).
 	told   []told
 	posted []func()
+	// trapsIn are the notifications that arrived since the last frame,
+	// oldest first, for the Traps tab to take.
+	trapsIn []*trapItem
 	// started is set once the application has started and its actions can
 	// be asked for.
 	started bool
@@ -184,6 +187,25 @@ func (m *model) takePosted() []func() {
 	return p
 }
 
+// takeTraps hands over the notifications that arrived since the last frame.
+func (m *model) takeTraps() []*trapItem {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	t := m.trapsIn
+	m.trapsIn = nil
+	return t
+}
+
+// clearTraps is the Traps tab's Clear All: the badge counts the list, and
+// the list is empty.
+func (m *model) clearTraps() {
+	m.mu.Lock()
+	m.head.traps = 0
+	m.trapsIn = nil
+	m.mu.Unlock()
+	m.refreshHead()
+}
+
 // setStatus is what the Dashboard says while it has nothing to draw.
 func (m *model) setStatus(s message) {
 	m.mu.Lock()
@@ -299,11 +321,30 @@ func (m *model) onEvent(name string, data ...interface{}) {
 		}()
 		m.refreshHead()
 	case "newTrap":
+		var t *trapItem
+		if len(data) > 0 {
+			var err error
+			if t, err = readTrap(data[0]); err != nil {
+				log.Printf("native: newTrap: %v", err)
+			}
+		}
 		m.mu.Lock()
-		m.head.traps++
+		m.head.traps = min(m.head.traps+1, maxTraps)
+		if t != nil {
+			// A storm the window does not draw fast enough keeps the newest.
+			m.trapsIn = append(m.trapsIn, t)
+			if len(m.trapsIn) > maxTraps {
+				m.trapsIn = m.trapsIn[len(m.trapsIn)-maxTraps:]
+			}
+		}
 		m.mu.Unlock()
 		m.refreshHead()
-	case "event:new", "simulator:changed", "trapError":
+	case "trapError":
+		if len(data) > 0 {
+			m.tell(trapListenerMessage(data[0]), kit.StateBad)
+		}
+		m.refreshHead()
+	case "event:new", "simulator:changed":
 		m.refreshHead()
 	case "update:progress":
 		if len(data) == 0 {

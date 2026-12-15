@@ -222,8 +222,8 @@ Proposed on 2026-12-15, the prototype seen.
   - [ ] **e. The Monitor page.**
   - [ ] **f. The MIB tree and Operations.** The tree came with the panel (above). Operations comes in three pull
     requests, in the order the user agreed on 2026-12-15: Operations whole; then one pull request of what a day's use
-    misses (a target's own identifiers, the header's Trap button starting and stopping the listener, the update
-    banner); then a throwaway prototype of the MIB editor's surface in Gio, on a branch never merged, since it is the
+    misses (a target's own identifiers and the update banner; the header's Trap item stays a status, as in the
+    webview, the listener being started and stopped on the Traps tab); then a throwaway prototype of the MIB editor's surface in Gio, on a branch never merged, since it is the
     one part nobody knows Gio can do (IP-MIB's 185 KB scrolled, the diagnostics underlined at their column, IME and
     wide characters, undo, search), and what it finds decides step 5; then Traps and Events, History, and Monitor
     (step e) with the Dashboard's actions — and a build for the user to try.
@@ -274,6 +274,16 @@ Proposed on 2026-12-15, the prototype seen.
   open, with a file past a size the editor names opened read-only or left to the webview while it remains.
 - [ ] **6. The rest of the pages**: Operations (the table view, the transposition), Traps, Events, History, the MIB
   tree and the Library, Network (discovery, the port map, the topology), the simulator, the settings.
+  Traps first (`internal/native/traps.go`, `trapsview.go`): `TrapPanel.svelte` whole but its exports. The listener
+  is started with the settings' port and the users `trapUsers` builds from the settings, which the window reads
+  opened (`Lifecycle.ListenForTraps`), and a user it refuses is marked on its chip with the reason, as after a save
+  of the SNMP section. What arrives comes as the `newTrap` event the webview is sent, read on the emitter's goroutine
+  and queued for the next frame (`model.takeTraps`), at most a thousand, newest first; while the tab is hidden the
+  first of a burst is a notification and the rest "and N more", three seconds on. Each is named by the loaded MIBs
+  (`GetOidDetails`, asked once an OID), filtered by text, version, type and age as the webview filters, and opens on
+  its varbinds, an SNMPv1 trap's header first. The sender sends a trap or an INFORM in v1 or v2c, an INFORM never
+  as v1, with the default community when the field is empty, and says whether the INFORM was acknowledged. A
+  listener that cannot bind is said by its cause (`trapListenerMessage`, `utils/trapListenerError.js`'s keys).
 - [ ] **7. The end.** Wails, Node, Svelte, `wailsjs` and WebKitGTK removed; the tray (`fyne.io/systray`, already
   independent of Wails), single instance, file drops and dialogs, background mode and its close decision done in Go;
   the `.deb`, `.rpm` and Flatpak depend on Gio's libraries instead of WebKitGTK; the site's captures from the

@@ -17,5 +17,11 @@ by what it finds, nothing past the window, and not by a clock, which the race de
 **What undo and redo have to do is reported** (`CanUndo` and `CanRedo` on the piece table and the text view): the
 toolbar greys its buttons by them, as the webview's does by CodeMirror's history. `TestCanUndoAndRedo` holds it.
 
+**A decoration's background is painted under the text** (`internal/painter/painter.go`). The painter drew a
+line's text, then its decorations whole, so a decoration with a background — the search's matches — covered the
+glyphs it was there to mark. A line's decorations are now split once and painted in two passes, the backgrounds
+before the text and the underlines, borders and squiggles after it. `TestADecorationsBackgroundIsUnderTheText`
+draws one off screen and fails when the text is gone; it is skipped where there is no GPU to draw with.
+
 Its tests are a module of their own, so the repository's `go test ./...` does not reach them:
 `cd third_party/gvcode && go test ./...`, which `ci.yml` runs beside the rest.

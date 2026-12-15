@@ -10,6 +10,7 @@ import (
 
 	"gioui.org/font"
 	"gioui.org/io/key"
+	"gioui.org/op/clip"
 	"gioui.org/unit"
 
 	"github.com/oligo/gvcode"
@@ -36,6 +37,16 @@ type smiSurface struct {
 	diags  []mib.Diagnostic
 	// save is Ctrl+S pressed in the text, read once by the editor.
 	save bool
+	// comp is the completion; completed is a name accepted by a click, a
+	// change the next update reports.
+	comp      *smiCompletion
+	completed bool
+	hover     smiHover
+	// version counts the texts the surface has held; what the search's keys
+	// asked of the editor waits in the rest for its frame.
+	version                       int
+	wantFind, wantGoto, wantClose bool
+	step                          int
 	// fresh is a text set and not laid out yet. gvcode places a caret
 	// through its layout of the text, made with the shaper of the last
 	// frame that drew it: a surface no frame has drawn has none, and an
@@ -89,6 +100,26 @@ func newSMISurface(th *kit.Theme) *smiSurface {
 		s.save = true
 		return nil
 	})
+	// The search's keys, searchKeymap's: Ctrl+F, F3 and Ctrl+G, with Shift
+	// backwards, and Ctrl+Alt+G to a line.
+	for _, k := range []struct {
+		f  key.Filter
+		do func()
+	}{
+		{key.Filter{Name: "F", Required: key.ModShortcut}, func() { s.wantFind = true }},
+		{key.Filter{Name: key.NameF3}, func() { s.step = 1 }},
+		{key.Filter{Name: key.NameF3, Required: key.ModShift}, func() { s.step = -1 }},
+		{key.Filter{Name: "G", Required: key.ModShortcut}, func() { s.step = 1 }},
+		{key.Filter{Name: "G", Required: key.ModShortcut | key.ModShift}, func() { s.step = -1 }},
+		{key.Filter{Name: "G", Required: key.ModShortcut | key.ModAlt}, func() { s.wantGoto = true }},
+	} {
+		s.ed.RegisterCommand(s, k.f, func(gtx C, _ key.Event) gvcode.EditorEvent {
+			k.do()
+			return nil
+		})
+	}
+	s.comp = newSMICompletion(s, th)
+	s.ed.WithOptions(gvcode.WithAutoCompletion(s.comp))
 	s.style(th)
 	return s
 }
@@ -157,6 +188,8 @@ func lineWash(c kit.Colours) color.NRGBA {
 // lets an undo walk back into the previous one.
 func (s *smiSurface) setText(text string, th *kit.Theme) {
 	s.fresh = true
+	s.comp.Cancel()
+	s.hover.hide()
 	s.ed.SetText(text)
 	s.diags = nil
 	s.colour()
@@ -167,6 +200,7 @@ func (s *smiSurface) text() string { return s.ed.Text() }
 
 // colour tokenises the whole text again, as every edit does.
 func (s *smiSurface) colour() {
+	s.version++
 	toks := tokeniseSMI(s.ed.Text())
 	out := make([]syntax.Token, len(toks))
 	for i, t := range toks {
@@ -187,7 +221,11 @@ func (s *smiSurface) update(gtx C) (changed bool) {
 			changed = true
 		}
 	}
+	if s.completed {
+		s.completed, changed = false, true
+	}
 	if changed {
+		s.hover.hide()
 		s.colour()
 	}
 	return changed
@@ -196,6 +234,7 @@ func (s *smiSurface) update(gtx C) (changed bool) {
 // setDiagnostics underlines what the analysis found in the text on screen.
 func (s *smiSurface) setDiagnostics(list []mib.Diagnostic, c kit.Colours) {
 	s.diags = list
+	s.hover.hide()
 	s.underline(c)
 }
 
@@ -227,6 +266,7 @@ func (s *smiSurface) underline(c kit.Colours) {
 type underlineSpan struct {
 	from, to int // rune offsets into the text
 	warning  bool
+	diag     int // the diagnostic's place in the list
 }
 
 // underlineSpans is where each diagnostic is underlined, as rune offsets.
@@ -243,7 +283,7 @@ func underlineSpans(text string, diags []mib.Diagnostic) []underlineSpan {
 		starts, lines = append(starts, at), append(lines, "")
 	}
 	var out []underlineSpan
-	for _, d := range diags {
+	for i, d := range diags {
 		if len(out) == maxUnderlines {
 			break
 		}
@@ -272,6 +312,7 @@ func underlineSpans(text string, diags []mib.Diagnostic) []underlineSpan {
 		out = append(out, underlineSpan{
 			from: starts[d.Line-1] + from, to: starts[d.Line-1] + to,
 			warning: d.Severity == "warning",
+			diag:    i,
 		})
 	}
 	return out
@@ -377,7 +418,12 @@ func (s *smiSurface) changedBy(ok bool) bool {
 
 func (s *smiSurface) layout(gtx C, th *kit.Theme) D {
 	s.style(th)
+	area := clip.Rect{Max: gtx.Constraints.Max}.Push(gtx.Ops)
+	s.trackHover(gtx, th)
 	dims := s.ed.Layout(gtx, th.Shaper)
+	area.Pop()
 	s.fresh = false
+	s.showHover(gtx, s.comp.symbols())
+	s.layoutHover(gtx, th)
 	return dims
 }

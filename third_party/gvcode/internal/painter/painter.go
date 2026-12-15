@@ -29,6 +29,9 @@ type TextPainter struct {
 	// runBuffer buffers runs of a line. This is passed down to the splitter to
 	// decrease allocations. It works as we are rendering line by line.
 	runBuffer []RenderRun
+	// decoBuffer holds a line's decoration runs, read before its text is
+	// painted and painted again after it.
+	decoBuffer []RenderRun
 	// line height calculated when layouting the document.
 	lineHeight fixed.Int26_6
 }
@@ -65,10 +68,19 @@ func (tp *TextPainter) Paint(gtx layout.Context, shaper *text.Shaper, lines []lt
 			Y: float32(line.YOff),
 		}.Sub(layout.FPt(tp.viewport.Min))
 
+		// A decoration's background goes under the text, and the rest of it
+		// over: a background painted after the glyphs hides them.
+		hasDecorations := !isNil(decorations)
+		if hasDecorations {
+			decorations.Split(line, &tp.decoBuffer)
+			tp.paintLine(gtx, shaper, lineOff, tp.decoBuffer, defaultColor, paintBackgrounds)
+		}
 		// draw text with syntax token styles first.
 		tp.paintText(gtx, shaper, lineOff, line, defaultColor, syntaxTokens)
 		// And then draw decorations.
-		tp.paintDecorations(gtx, shaper, lineOff, line, defaultColor, decorations)
+		if hasDecorations {
+			tp.paintLine(gtx, shaper, lineOff, tp.decoBuffer, defaultColor, paintStrokes)
+		}
 	}
 
 	call := m.Stop()
@@ -92,20 +104,23 @@ func (tp *TextPainter) paintText(gtx layout.Context, shaper *text.Shaper, lineOf
 		})
 	}
 
-	tp.paintLine(gtx, shaper, lineOff, tp.runBuffer, defaultMaterial, false)
+	tp.paintLine(gtx, shaper, lineOff, tp.runBuffer, defaultMaterial, paintAll)
 }
 
-func (tp *TextPainter) paintDecorations(gtx layout.Context, shaper *text.Shaper, lineOff f32.Point, line lt.Line,
-	defaultMaterial op.CallOp, decorations LineSplitter) {
-	if isNil(decorations) {
-		return
-	}
-	decorations.Split(line, &tp.runBuffer)
-	tp.paintLine(gtx, shaper, lineOff, tp.runBuffer, defaultMaterial, true)
-}
+// What paintLine paints of its runs.
+type paintPass int
+
+const (
+	// paintAll is the text's runs: background, glyphs and strokes.
+	paintAll paintPass = iota
+	// paintBackgrounds is a decoration's background alone, under the text.
+	paintBackgrounds
+	// paintStrokes is the rest of a decoration, over the text.
+	paintStrokes
+)
 
 func (tp *TextPainter) paintLine(gtx layout.Context, shaper *text.Shaper, lineOffset f32.Point, runs []RenderRun,
-	defaultMaterial op.CallOp, noText bool) {
+	defaultMaterial op.CallOp, pass paintPass) {
 	// Let drawing begin at the offset of the entire line.
 	defer op.Affine(f32.Affine2D{}.Offset(lineOffset)).Push(gtx.Ops).Pop()
 
@@ -115,7 +130,7 @@ func (tp *TextPainter) paintLine(gtx layout.Context, shaper *text.Shaper, lineOf
 		spanOffset := op.Affine(f32.Affine2D{}.Offset(f32.Point{X: float32(run.Offset.Round())})).Push(gtx.Ops)
 
 		// draw background
-		if run.Bg != (op.CallOp{}) {
+		if run.Bg != (op.CallOp{}) && pass != paintStrokes {
 			rect := tp.adjustPadding(run.Bounds())
 			bgClip := clip.Rect(rect).Push(gtx.Ops)
 			run.Bg.Add(gtx.Ops)
@@ -123,7 +138,11 @@ func (tp *TextPainter) paintLine(gtx layout.Context, shaper *text.Shaper, lineOf
 			bgClip.Pop()
 		}
 
-		if !noText {
+		if pass == paintBackgrounds {
+			spanOffset.Pop()
+			continue
+		}
+		if pass == paintAll {
 			// draw glyph
 			tp.drawText(gtx, shaper, &run, defaultMaterial)
 		}

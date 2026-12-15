@@ -499,6 +499,7 @@
     "tableLatency": "Latencia (ms)",
     "tableError": "Error",
     "showingLast": "Mostrando los últimos 100 de {count} puntos de datos",
+    "dataPoints": "{count} punto(s) de datos",
     "nonNumericWarning": "El OID {oid} devuelve el tipo \"{type}\" que no es numérico. La monitorización requiere valores numéricos (Integer, Counter, Gauge, etc.).",
     "thresholdBelow": "Alerta de umbral: {target} valor {value} por debajo del mín {min} (OID: {oid})",
     "thresholdAbove": "Alerta de umbral: {target} valor {value} por encima del máx {max} (OID: {oid})",

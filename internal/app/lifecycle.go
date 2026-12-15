@@ -192,6 +192,16 @@ func (l *Lifecycle) TestRequestWith(target, version, community string, v3 V3Bloc
 	return l.a.testRequestWith(target, version, community, v3, ownTransport)
 }
 
+// StartPolling starts what the Monitor tab's form asks for, as the webview's
+// pollingStore does: a session per set of identifiers its targets use.
+func (l *Lifecycle) StartPolling(f PollForm) (Polling, error) { return l.a.startPolling(f) }
+
+// UsesOwnIdentifiers says whether any of addresses is polled with
+// identifiers other than the defaults: a profile or overrides of its own.
+func (l *Lifecycle) UsesOwnIdentifiers(addresses []string) bool {
+	return l.a.usesOwnIdentifiers(addresses)
+}
+
 // RecentHistory is the newest n entries of the query history, from the
 // supervision this window drives: nothing when there is none.
 func (l *Lifecycle) RecentHistory(n int) ([]map[string]any, error) {

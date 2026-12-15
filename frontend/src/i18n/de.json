@@ -499,6 +499,7 @@
     "tableLatency": "Latenz (ms)",
     "tableError": "Fehler",
     "showingLast": "Zeige letzte 100 von {count} Datenpunkten",
+    "dataPoints": "{count} Datenpunkt(e)",
     "nonNumericWarning": "OID {oid} gibt den Typ \"{type}\" zurück, der nicht numerisch ist. Überwachung erfordert numerische Werte (Integer, Counter, Gauge, etc.).",
     "thresholdBelow": "Schwellenwert-Warnung: {target} Wert {value} unter Minimum {min} (OID: {oid})",
     "thresholdAbove": "Schwellenwert-Warnung: {target} Wert {value} über Maximum {max} (OID: {oid})",

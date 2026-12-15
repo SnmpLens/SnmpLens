@@ -298,6 +298,15 @@ Proposed on 2026-12-15, the prototype seen.
   details and on what each target answered, in the Operations tab's cards; one deleted, several selected and
   deleted, the whole cleared once confirmed; two walks or GETBULKs picked A and B and compared, the identical OIDs
   shown on request. The recent list of the Operations tab opens the entry it names, marked for a moment.
+  Then Monitor (`internal/native/monitor.go`, `monitorview.go`), the first part of `MonitorPanel.svelte`: the form
+  (a name, up to eight OIDs each with its alert band, the enabled targets one by one, the version for the targets on
+  the defaults, the interval) starts a session per set of identifiers through `Lifecycle.StartPolling`, which is
+  `pollingStore.startPolling` in Go; a card per session, every session and not only the Dashboard's, with its state,
+  its bands, a chart per OID drawn as its raw value, its delta, its rate or its response time with a line per target,
+  a counter shown as its rate once, the newest hundred readings as a table, the statistics, stop, resume and remove,
+  and the guardrail's question (`monitor:overrun`), which the Dashboard asks too. Left for a second part: the tiles,
+  the stacked layout and the channels, the response time beside the chart, the alert timeline, the chart's options
+  and its history, the desktop notifications and the sound, the form remembered across runs.
 - [ ] **7. The end.** Wails, Node, Svelte, `wailsjs` and WebKitGTK removed; the tray (`fyne.io/systray`, already
   independent of Wails), single instance, file drops and dialogs, background mode and its close decision done in Go;
   the `.deb`, `.rpm` and Flatpak depend on Gio's libraries instead of WebKitGTK; the site's captures from the

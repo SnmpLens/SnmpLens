@@ -14,17 +14,21 @@ import (
 	"SnmpLens/pkg/storage"
 )
 
-// keepPoints bounds the readings kept per OID: five minutes at the fastest
-// cadence a preset may ask for, more than any chart here draws.
+// keepPoints bounds the readings kept per OID and target: five minutes at
+// the fastest cadence a preset may ask for, more than any chart here draws.
 const keepPoints = 450
 
 // point is one reading as the window draws it.
 type point struct {
-	at    time.Time
-	value *float64
-	rate  *float64
-	err   string
-	typ   string
+	at     time.Time
+	target string
+	value  *float64
+	delta  *float64
+	rate   *float64
+	// latency is how long the target took to answer, in milliseconds.
+	latency int
+	err     string
+	typ     string
 }
 
 // source is what the window reads, through the methods the renderer calls:
@@ -32,16 +36,22 @@ type point struct {
 type source interface {
 	MonitorLoadSessions() ([]storage.Session, error)
 	MonitorLoadSessionData(id string, limit int) ([]storage.DataPoint, error)
+	MonitorRunning() []string
 }
 
-// model is what the window draws: the sessions bound from a preset, oldest
-// first, and their recent readings. Filled once from the database, then from
-// the samples the supervision emits as it polls.
+// model is what the window draws: the monitoring sessions, oldest first,
+// which of them are polling, and their recent readings. Filled once from the
+// database, then from the samples the supervision emits as it polls.
 type model struct {
 	mu       sync.Mutex
 	src      source
 	sessions []storage.Session
-	// series holds each session's readings by OID, oldest first.
+	running  map[string]bool
+	// overrun is what the poll clock last said of a session that cannot keep
+	// its cadence, until it says it keeps it again.
+	overrun map[string]monitor.Overrun
+	// series holds each session's readings by OID, every target's, oldest
+	// first.
 	series map[string]map[string][]point
 	// status says what the window is waiting for, or what went wrong.
 	status message
@@ -78,6 +88,7 @@ type model struct {
 func newModel(invalidate func()) *model {
 	return &model{
 		series:     map[string]map[string][]point{},
+		overrun:    map[string]monitor.Overrun{},
 		status:     message{key: "native.status.starting"},
 		mibs:       -1,
 		head:       head{targets: -1, version: "v2c"},
@@ -240,16 +251,14 @@ func (m *model) reload() error {
 	if err != nil {
 		return err
 	}
-	var bound []storage.Session
-	for _, s := range all {
-		if s.Preset != nil {
-			bound = append(bound, s)
-		}
+	sort.SliceStable(all, func(i, j int) bool { return all[i].StartedAt < all[j].StartedAt })
+	running := map[string]bool{}
+	for _, id := range src.MonitorRunning() {
+		running[id] = true
 	}
-	sort.SliceStable(bound, func(i, j int) bool { return bound[i].StartedAt < bound[j].StartedAt })
 	loaded := map[string]map[string][]point{}
-	for _, s := range bound {
-		pts, err := src.MonitorLoadSessionData(s.ID, keepPoints*64)
+	for _, s := range all {
+		pts, err := src.MonitorLoadSessionData(s.ID, keepPoints*64*max(1, len(s.Targets)))
 		if err != nil {
 			return err
 		}
@@ -258,14 +267,17 @@ func (m *model) reload() error {
 			byOID[p.OID] = append(byOID[p.OID], fromStored(p))
 		}
 		for oid, ps := range byOID {
-			if len(ps) > keepPoints {
-				byOID[oid] = ps[len(ps)-keepPoints:]
-			}
+			byOID[oid] = keepNewest(ps, len(s.Targets))
 		}
 		loaded[s.ID] = byOID
 	}
 	m.mu.Lock()
-	m.sessions = bound
+	m.sessions, m.running = all, running
+	for id := range m.overrun {
+		if !running[id] {
+			delete(m.overrun, id)
+		}
+	}
 	// A sample that arrived while the history was being read is newer than
 	// anything in it: keep it.
 	for id, byOID := range m.series {
@@ -284,9 +296,27 @@ func (m *model) reload() error {
 	return nil
 }
 
+// readJSON reads an event's payload as the renderer reads it: through its
+// JSON.
+func readJSON(payload any, into any) error {
+	raw, err := json.Marshal(payload)
+	if err != nil {
+		return err
+	}
+	return json.Unmarshal(raw, into)
+}
+
 func fromStored(p storage.DataPoint) point {
 	t, _ := time.Parse(time.RFC3339Nano, p.Timestamp)
-	return point{at: t, value: p.Value, rate: p.Rate, err: p.Error, typ: p.SnmpType}
+	return point{at: t, target: p.Target, value: p.Value, delta: p.Delta, rate: p.Rate, latency: p.ResponseTimeMs, err: p.Error, typ: p.SnmpType}
+}
+
+// keepNewest keeps the newest keepPoints readings of each of n targets.
+func keepNewest(ps []point, n int) []point {
+	if limit := keepPoints * max(1, n); len(ps) > limit {
+		return ps[len(ps)-limit:]
+	}
+	return ps
 }
 
 // onEvent takes what the application emits, by the names the renderer listens
@@ -316,13 +346,29 @@ func (m *model) onEvent(name string, data ...interface{}) {
 			byOID = map[string][]point{}
 			m.series[msg.SessionID] = byOID
 		}
+		targets := 1
+		for _, s := range m.sessions {
+			if s.ID == msg.SessionID {
+				targets = len(s.Targets)
+			}
+		}
 		for _, p := range msg.Points {
 			t, _ := time.Parse(time.RFC3339Nano, p.Timestamp)
-			ps := append(byOID[p.OID], point{at: t, value: p.Value, rate: p.Rate, err: p.Error, typ: p.SnmpType})
-			if len(ps) > keepPoints {
-				ps = ps[len(ps)-keepPoints:]
-			}
-			byOID[p.OID] = ps
+			byOID[p.OID] = keepNewest(append(byOID[p.OID], point{at: t, target: p.Target, value: p.Value, delta: p.Delta,
+				rate: p.Rate, latency: p.ResponseTimeMs, err: p.Error, typ: p.SnmpType}), targets)
+		}
+		m.mu.Unlock()
+		m.invalidate()
+	case "monitor:overrun":
+		var o monitor.Overrun
+		if len(data) == 0 || readJSON(data[0], &o) != nil || o.SessionID == "" {
+			return
+		}
+		m.mu.Lock()
+		if o.Recovered {
+			delete(m.overrun, o.SessionID)
+		} else {
+			m.overrun[o.SessionID] = o
 		}
 		m.mu.Unlock()
 		m.invalidate()

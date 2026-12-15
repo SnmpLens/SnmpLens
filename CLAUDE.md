@@ -329,6 +329,15 @@ counter would read `1.234567e+06`. Two walks are compared as `DiffModal.svelte` 
 order. An entry of the Operations tab's recent list opens the tab on it, as `highlightId` does, with the filters
 emptied: the webview's start empty each time its panel is mounted, these are kept.
 
+**The Monitor tab is the webview's, in part** (`internal/native/monitor.go`, `monitorview.go`; what is left is in
+`design/native-ui.md`, step 6). Its form starts polling through `Lifecycle.StartPolling` (`internal/app/polling.go`),
+`pollingStore.startPolling` in Go: each target asked with its own identifiers, a session per set of them named after
+what tells it from the others, the version the form picks applying to the targets on the defaults, a band kept only
+with a bound. The model holds every session — the Dashboard draws those bound from a preset — with each reading's
+target, delta and response time, the newest 450 per target, and what `monitor:overrun` last said of a session until
+it recovers. A chart is a line per target in the order they first answered, `seriesPlan`'s rule, through the chart
+the Dashboard draws (`plot`).
+
 ## The interface's documents are Go's
 
 What a person builds up in the interface — the settings with the targets, their overrides and the credential

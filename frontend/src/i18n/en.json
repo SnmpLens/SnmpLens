@@ -499,6 +499,7 @@
     "tableLatency": "Latency (ms)",
     "tableError": "Error",
     "showingLast": "Showing last 100 of {count} data points",
+    "dataPoints": "{count} data point(s)",
     "nonNumericWarning": "OID {oid} returns type \"{type}\" which is not numeric. Monitoring requires numeric values (Integer, Counter, Gauge, etc.).",
     "thresholdBelow": "Threshold alert: {target} value {value} below min {min} (OID: {oid})",
     "thresholdAbove": "Threshold alert: {target} value {value} above max {max} (OID: {oid})",

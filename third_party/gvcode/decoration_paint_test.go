@@ -25,6 +25,11 @@ import (
 // opaque one hid the glyphs it was meant to mark (SNMPLENS.md). Drawn off
 // screen, so skipped where there is no GPU to draw with, but on Linux in CI.
 func TestADecorationsBackgroundIsUnderTheText(t *testing.T) {
+	// With no display at all, as on a CI runner, Mesa's default platform is
+	// X11 and eglInitialize fails without a server; surfaceless needs none.
+	if runtime.GOOS == "linux" && os.Getenv("DISPLAY") == "" && os.Getenv("WAYLAND_DISPLAY") == "" && os.Getenv("EGL_PLATFORM") == "" {
+		t.Setenv("EGL_PLATFORM", "surfaceless")
+	}
 	size := image.Pt(200, 60)
 	win, err := headless.NewWindow(size.X, size.Y)
 	if err != nil {

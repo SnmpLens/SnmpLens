@@ -84,6 +84,7 @@ func geometryMib() (string, []mib.Diagnostic) {
 // after scrolling to the bottom. Drawn off screen, so skipped where there is
 // no GPU to draw with.
 func TestTheUnderlinesHoldTheirWordOnScreen(t *testing.T) {
+	offScreen(t)
 	content, diags := geometryMib()
 	s, e := editorShell(t)
 	s.size.Y = 900
@@ -186,6 +187,16 @@ func decodePNG(t *testing.T, b []byte) image.Image {
 		t.Fatal(err)
 	}
 	return img
+}
+
+// offScreen lets a test draw with no display at all, as on a CI runner: Mesa
+// takes X11 for its default platform there, and eglInitialize fails without a
+// server to talk to. Its surfaceless platform needs none, and draws with
+// llvmpipe where there is no GPU.
+func offScreen(t *testing.T) {
+	if runtime.GOOS == "linux" && os.Getenv("DISPLAY") == "" && os.Getenv("WAYLAND_DISPLAY") == "" && os.Getenv("EGL_PLATFORM") == "" {
+		t.Setenv("EGL_PLATFORM", "surfaceless")
+	}
 }
 
 // noGPU skips a test that draws off screen where there is nothing to draw

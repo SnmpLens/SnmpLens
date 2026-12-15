@@ -170,7 +170,7 @@ func (u *ui) receptionStrip(gtx C) D {
 	if p.engineID != "" {
 		items = append(items, func(gtx C) D {
 			return th.Tip(&p.engineTip, tr.T("traps.reception.engineIdTitle")).Layout(gtx,
-				group(tr.T("traps.reception.engineId"), th.Code(unit.Sp(12), c.OID, p.engineID).Layout))
+				group(tr.T("traps.reception.engineId"), th.Code(unit.Sp(12), c.OID, u.anon.shownSecret(p.engineID)).Layout))
 		})
 	}
 	items = append(items, th.Button(&p.manage, kit.Ghost, tr.T("traps.reception.manage")).WithIcon("key-round").Smaller().Layout)
@@ -196,7 +196,7 @@ func (u *ui) userChip(gtx C, r receptionUser, tip *kit.Tip) D {
 	if r.ref == "default" {
 		name = tr.T("traps.reception.defaultUser")
 	}
-	title := tr.T("traps.reception.userTitle", "user", r.user, "level", r.level)
+	title := tr.T("traps.reception.userTitle", "user", u.anon.shownSecret(r.user), "level", r.level)
 	fg, edge := c.Text, c.Border
 	if refusal != "" {
 		title += "\n" + tr.T("traps.reception.refused", "reason", refusal)
@@ -214,7 +214,7 @@ func (u *ui) userChip(gtx C, r receptionUser, tip *kit.Tip) D {
 				}),
 				layout.Rigid(th.Label(12, fg, name).Layout),
 				layout.Rigid(layout.Spacer{Width: 6}.Layout),
-				layout.Rigid(th.Code(unit.Sp(11), c.Muted, r.user).Layout),
+				layout.Rigid(th.Code(unit.Sp(11), c.Muted, u.anon.shownSecret(r.user)).Layout),
 			)
 		})
 		call := m.Stop()
@@ -243,7 +243,7 @@ func (u *ui) senderCard(gtx C) D {
 			return u.formGrid(gtx,
 				u.labelledField(tr.T("traps.versionLabel"), th.Select(&s.version, versions...).Off(inform).Layout),
 				u.labelledField(tr.T("traps.kindLabel"), th.Select(&s.kind, tr.T("traps.kindTrap"), tr.T("traps.kindInform")).Layout),
-				u.labelledField(tr.T("traps.communityLabel"), th.Field(&s.community, s.defaultCommunity).Code().Layout))
+				u.labelledField(tr.T("traps.communityLabel"), th.Field(&s.community, u.anon.shownSecret(s.defaultCommunity)).Code().Layout))
 		},
 		u.labelledField(tr.T("traps.trapOidLabel"), th.Field(&s.oid, "1.3.6.1.4.1.99999.1").Code().Layout),
 		func(gtx C) D {
@@ -363,10 +363,7 @@ func (u *ui) trapHeader(gtx C) D {
 func (u *ui) trapRow(gtx C, t *trapItem) D {
 	th := u.th
 	c := th.C
-	source := t.source
-	if l := u.traps.labels[t.source]; l != "" {
-		source = l
-	}
+	source := u.anon.shownTarget(u.traps.labels, t.source)
 	message := u.trapMessage(t)
 	summary := func(gtx C) D {
 		cell := func(w unit.Dp, wg layout.Widget) layout.FlexChild {
@@ -394,7 +391,7 @@ func (u *ui) trapRow(gtx C, t *trapItem) D {
 						return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
 							layout.Rigid(func(gtx C) D {
 								gtx.Constraints.Max.X -= gtx.Dp(22)
-								return th.Tip(&t.sourceTip, t.source).Layout(gtx, th.Code(unit.Sp(12), c.Text, source).Layout)
+								return th.Tip(&t.sourceTip, u.anon.shownAddr(t.source)).Layout(gtx, th.Code(unit.Sp(12), c.Text, source).Layout)
 							}),
 							layout.Rigid(func(gtx C) D { return u.copyButton(gtx, &t.copySource) }),
 						)

@@ -64,7 +64,7 @@ func (u *ui) discoveryView(gtx C) D {
 	})}
 	if pr := u.m.netProgressNow().disc; p.scanning && pr.Total > 0 {
 		parts = append(parts, gap, layout.Rigid(func(gtx C) D {
-			return u.progressBar(gtx, float32(pr.Current)/float32(pr.Total), strconv.Itoa(pr.Current)+"/"+strconv.Itoa(pr.Total)+" — "+pr.IP)
+			return u.progressBar(gtx, float32(pr.Current)/float32(pr.Total), strconv.Itoa(pr.Current)+"/"+strconv.Itoa(pr.Total)+" — "+u.anon.shownAddr(pr.IP))
 		}))
 	}
 	switch {
@@ -174,19 +174,16 @@ func (u *ui) discoveryTable(gtx C) D {
 	text := func(r snmp.DiscoveryResult, col int) string {
 		switch col {
 		case 0:
-			if l := labels[r.IP]; l != "" {
-				return l
-			}
-			return r.IP
+			return u.anon.shownTarget(labels, r.IP)
 		case 1:
-			return dashed(r.SysName)
+			return dashed(u.anon.shownHost(r.SysName))
 		case 2:
-			return dashed(r.Vendor)
+			return dashed(u.anon.shownVendor(r.Vendor))
 		case 3:
 			if r.SysDescr == "" && r.Error != "" {
 				return r.Error
 			}
-			return dashed(r.SysDescr)
+			return dashed(u.anon.shownDescr(r.SysDescr))
 		case 4:
 			return dashed(r.SysUpTime)
 		case 5:
@@ -378,7 +375,7 @@ func (u *ui) traceView(gtx C) D {
 			if h.IP == "" {
 				return "*"
 			}
-			return h.IP
+			return u.anon.shownAddr(h.IP)
 		}
 		m := kit.TableModel{
 			Columns: []kit.TableColumn{

@@ -75,6 +75,7 @@ func (u *ui) snmpDefaults(gtx C) D {
 	return u.block(gtx, tr.T("profiles.defaultTitle"), tr.T("profiles.defaultHint"),
 		func(gtx C) D {
 			return th.Section(gtx, tr.T("settings.snmp.v1v2cTitle"), "", func(gtx C) D {
+				u.anon.anonMask(&s.community)
 				return u.labelled(gtx, tr.T("settings.snmp.community"), th.Field(&s.community, "").Layout)
 			})
 		},
@@ -106,6 +107,8 @@ func (u *ui) acceptTraps(b *widget.Bool, hint string) layout.Widget {
 // faded while the security level does not use them, and the context across.
 func (u *ui) usmLayout(gtx C, f *usmFields, probs map[string]problem) D {
 	th, tr := u.th, u.tr
+	// A user name is an identifier as a community is: hidden with it.
+	u.anon.anonMask(&f.user)
 	level := app.SecLevels[f.level.Selected]
 	noAuth, noPriv := !app.UsesAuth(level), !app.UsesPriv(level)
 	cell := func(label string, w layout.Widget, field string) layout.Widget {
@@ -186,7 +189,7 @@ func (u *ui) summary(p app.CredentialProfile) string {
 		return u.tr.T("profiles.summaryNoCommunity")
 	}
 	parts := []string{}
-	for _, s := range []string{p.V3.User, p.V3.SecLevel} {
+	for _, s := range []string{u.anon.shownSecret(p.V3.User), p.V3.SecLevel} {
 		if s != "" {
 			parts = append(parts, s)
 		}
@@ -331,7 +334,7 @@ func (u *ui) testAnswer(run *snmpRun) layout.Widget {
 			layout.Rigid(func(gtx C) D {
 				return layout.Inset{Top: 1, Right: 6}.Layout(gtx, func(gtx C) D { return icon.Layout(gtx, glyph, 14, col) })
 			}),
-			layout.Flexed(1, th.Label(12, th.C.Text, run.answer).Wrapped(6).Layout),
+			layout.Flexed(1, th.Label(12, th.C.Text, u.testAnswerText(run)).Wrapped(6).Layout),
 		)
 	}
 }
@@ -378,6 +381,7 @@ func (u *ui) editorBody(gtx C, probs map[string]problem) D {
 		func(gtx C) D {
 			if !v3 {
 				return u.labelled(gtx, tr.T("profiles.community"), func(gtx C) D {
+					u.anon.anonMask(&e.community)
 					return u.rows(gtx, 4, th.Field(&e.community, "").Wrong(probs["community"].bad).Layout, u.problemLine(probs["community"]))
 				})
 			}
@@ -454,9 +458,10 @@ func (u *ui) targetTick(gtx C, t app.Target) D {
 		note = tr.T("profiles.targetOwn")
 	}
 	return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
-		layout.Rigid(th.Checkbox(e.tick(t.Address), t.Address).Layout),
+		layout.Rigid(th.Checkbox(e.tick(t.Address), u.anon.shownAddr(t.Address)).Layout),
 		layout.Rigid(func(gtx C) D {
-			if t.Label == "" {
+			// A label names the site as plainly as the address.
+			if t.Label == "" || u.anon.on {
 				return D{}
 			}
 			return layout.Inset{Left: 8}.Layout(gtx, th.Label(12, th.C.Muted, t.Label).Layout)
@@ -502,4 +507,13 @@ func (u *ui) editorActions(gtx C) D {
 		layout.Rigid(layout.Spacer{Width: 10}.Layout),
 		layout.Rigid(th.Button(&e.apply, kit.Primary, tr.T("profiles.apply")).Layout),
 	)
+}
+
+// testAnswerText is what the test found as drawn: sysDescr names the device's
+// model, and is masked in Anonymous Mode as the webview masks it.
+func (u *ui) testAnswerText(run *snmpRun) string {
+	if run.failed || !u.anon.on {
+		return run.answer
+	}
+	return "sysDescr: " + maskSysDescr(cmpOr(run.descr, "OK"))
 }

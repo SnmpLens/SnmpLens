@@ -146,7 +146,7 @@ func (u *ui) alertTimeline(gtx C, s storage.Session, c *sessionCard, all map[str
 			return layout.Inset{Top: 2, Bottom: 2}.Layout(gtx, func(gtx C) D {
 				who := "—"
 				if e.Source != "" {
-					who = cmpOr(labels[e.Source], e.Source)
+					who = u.anon.shownTarget(labels, e.Source)
 				}
 				fixed := func(w unit.Dp, wd layout.Widget) layout.FlexChild {
 					return layout.Rigid(func(gtx C) D {

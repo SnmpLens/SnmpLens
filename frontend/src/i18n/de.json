@@ -710,7 +710,18 @@
       "anonymousTitle": "Datenschutz",
       "anonymousMode": "Anonymer Modus",
       "anonymousHint": "Sensible Informationen (IPs, Zugangsdaten) für Screenshots ausblenden (Ctrl+Shift+A)",
-      "anonymousActive": "Anonymer Modus ist aktiv — sensible Daten sind ausgeblendet"
+      "anonymousActive": "Anonymer Modus ist aktiv — sensible Daten sind ausgeblendet",
+      "interfaceTitle": "Oberfläche",
+      "interfaceNative": "Neu (nativ)",
+      "interfaceClassic": "Klassisch (Web-Ansicht)",
+      "interfaceNativeHint": "SnmpLens zeichnet sein Fenster selbst, ohne Web-Ansicht. Dieselben Einstellungen, Ziele, Verläufe und MIBs wie in der klassischen Oberfläche.",
+      "interfaceClassicHint": "Die klassische Oberfläche in einer Web-Ansicht bleibt für alle, die in der neuen auf ein Problem stoßen, und wird in einer späteren Version entfernt. Bitte sagen Sie uns, warum Sie gewechselt haben, damit es zuerst behoben wird.",
+      "interfaceNativeOnly": "Dieser Build enthält nur die neue Oberfläche.",
+      "interfaceNextStart": "Wird beim nächsten Start von SnmpLens wirksam.",
+      "interfaceRestart": "Jetzt neu starten",
+      "interfaceRestartFailed": "SnmpLens konnte nicht neu gestartet werden: {error}",
+      "interfaceReportHint": "Macht die neue Oberfläche etwas falsch oder gar nicht?",
+      "interfaceReport": "Problem melden"
     },
     "mibs": {
       "directoriesTitle": "MIB-Verzeichnisse",
@@ -2215,12 +2226,24 @@
       "mibsLoaded": "{count, plural, one {# MIB geladen} other {# MIBs geladen}}",
       "polling": "{count, plural, =0 {Keine Sitzung aktiv} one {# Sitzung aktiv} other {# Sitzungen aktiv}}"
     },
-    "notYet": "Noch nicht in diesem Fenster: {what}. Öffnen Sie SnmpLens ohne „ui“, um es zu verwenden.",
     "page": {
-      "notYet": "Diese Seite wird in diesem Fenster noch nicht gezeichnet: Die Seiten kommen nach und nach hinzu. Bis dahin öffnen Sie SnmpLens ohne „ui“, um sie zu verwenden."
+      "notYet": "Diese Seite wird in diesem Fenster noch nicht gezeichnet. Die klassische Oberfläche bietet sie (Einstellungen › Allgemein › Oberfläche)."
     },
     "settings": {
-      "notYet": "Dieser Abschnitt ist noch nicht in diesem Fenster: Die Einstellungen kommen Abschnitt für Abschnitt hinzu. Bis dahin öffnen Sie SnmpLens ohne „ui“, um ihn zu ändern."
+      "notYet": "Dieser Abschnitt ist in diesem Fenster noch nicht vorhanden. Die klassische Oberfläche bietet ihn (Einstellungen › Allgemein › Oberfläche)."
+    },
+    "report": "Ein Problem mit der neuen Oberfläche melden",
+    "welcome": {
+      "title": "SnmpLens hat eine neue Oberfläche",
+      "body": "SnmpLens zeichnet sein Fenster jetzt selbst, ohne Web-Ansicht. Ihre Einstellungen, Ziele, Verläufe und MIBs sind dieselben wie zuvor.",
+      "problem": "Wenn etwas nicht mehr so funktioniert wie vorher, sagen Sie es uns bitte. Bis es behoben ist, gibt es weiterhin die klassische Oberfläche: Einstellungen › Allgemein › Oberfläche, oder die Schaltfläche unten.",
+      "report": "Problem melden",
+      "classic": "Klassische Oberfläche verwenden",
+      "ok": "Weiter"
+    },
+    "reset": {
+      "confirm": "Alle Einstellungen auf ihre Standardwerte zurücksetzen? Die Ziele, ihre Überschreibungen und die Anmeldeprofile werden mit entfernt, und der Schlüssel, mit dem ihre Anmeldedaten versiegelt sind, wird vergessen. Der Überwachungsverlauf, die Ereignisse und die MIBs bleiben erhalten.",
+      "done": "Die Einstellungen sind auf ihre Standardwerte zurückgesetzt."
     }
   }
 }

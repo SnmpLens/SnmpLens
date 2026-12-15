@@ -1,0 +1,55 @@
+package windowpref
+
+import (
+	"os"
+	"testing"
+)
+
+func TestANewInstallationOpensTheNativeWindow(t *testing.T) {
+	if got := Load(t.TempDir()); got != Defaults() || got.Window != Native || got.Welcomed {
+		t.Fatalf("Load of nothing = %+v, want the native window, not yet introduced", got)
+	}
+}
+
+func TestTheChoiceIsKept(t *testing.T) {
+	dir := t.TempDir()
+	for _, c := range []Choice{{Window: WebView}, {Window: Native, Welcomed: true}, {Window: WebView, Welcomed: true}} {
+		if err := Save(dir, c); err != nil {
+			t.Fatal(err)
+		}
+		if got := Load(dir); got != c {
+			t.Errorf("saved %+v, read %+v", c, got)
+		}
+	}
+	entries, _ := os.ReadDir(dir)
+	if len(entries) != 1 {
+		t.Errorf("the directory holds %d files after the saves, want the preference alone", len(entries))
+	}
+}
+
+func TestABrokenPreferenceOpensTheNativeWindow(t *testing.T) {
+	for _, raw := range []string{"", "{", `{"window":"electron","welcomed":true}`, `["webview"]`} {
+		dir := t.TempDir()
+		if err := os.WriteFile(Path(dir), []byte(raw), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		if got := Load(dir); got.Window != Native {
+			t.Errorf("%q opens %q, want the native window", raw, got.Window)
+		}
+	}
+	dir := t.TempDir()
+	os.WriteFile(Path(dir), []byte(`{"window":"electron","welcomed":true}`), 0o644)
+	if !Load(dir).Welcomed {
+		t.Error("a window nobody knows forgot that the native one was introduced")
+	}
+}
+
+func TestNoOtherWindowIsWritten(t *testing.T) {
+	dir := t.TempDir()
+	if err := Save(dir, Choice{Window: "electron"}); err == nil {
+		t.Fatal("a window nobody knows was saved")
+	}
+	if _, err := os.Stat(Path(dir)); !os.IsNotExist(err) {
+		t.Error("a refused choice left a file")
+	}
+}

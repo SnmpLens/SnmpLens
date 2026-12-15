@@ -57,7 +57,7 @@ the three platforms:
   reported unavailable or crashes (WebKit bugs 278461 and 306993). A second Go runtime of several megabytes in the
   page besides, and interface code to rewrite at the end anyway.
 
-**What works everywhere is two windows on one core.** The Gio window is `SnmpLens ui`, a process of its own started
+**What works everywhere is two windows on one core.** The Gio window is `SnmpLens ui` (the default since step 6b), a process of its own started
 from the same executable, and it drives the supervision through `internal/remote`, which already lets a window drive
 the system service. A page that has moved leaves the Wails window as soon as it is ready, replaced there by a button
 that opens the new window: nothing exists twice, so nothing is maintained twice. No optional "new interface
@@ -170,7 +170,7 @@ Proposed on 2026-12-15, the prototype seen.
     that changes them (`head.go`); the version switch writes `snmpVersion` into the settings with every other
     field kept (`Lifecycle.SetSnmpVersion`). What only the webview has yet — the targets, the simulator, the
     settings, the pages other than the Dashboard — says so rather than doing nothing.
-  - [ ] **c. The rest of the components**: menus and drop-downs, dialogs, tooltips, notifications, and the list, the
+  - [x] **c. The rest of the components**: menus and drop-downs, dialogs, tooltips, notifications, and the list, the
     table and the tree drawn for thousands of rows (only what is on screen is laid out). The dialog, the drop-down
     list, the fieldset and the notifications came first, with the settings that needed them (below); the context
     menu and the tree came with the MIB panel (below); then the table, before the pages that list thousands of
@@ -229,8 +229,8 @@ Proposed on 2026-12-15, the prototype seen.
     transport, read opened and written sealed (`Lifecycle.TargetOverrides`, `SetTargetOverride`); "Save as a
     profile" goes through the identifiers' save (`SaveTargetAsProfile`), so the sessions and the trap listener
     follow it.
-  - [ ] **e. The Monitor page.**
-  - [ ] **f. The MIB tree and Operations.** The tree came with the panel (above). Operations comes in three pull
+  - [x] **e. The Monitor page** (`internal/native/monitor.go`), with the Dashboard's actions; see step 6.
+  - [x] **f. The MIB tree and Operations.** The tree came with the panel (above). Operations comes in three pull
     requests, in the order the user agreed on 2026-12-15: Operations whole; then one pull request of what a day's use
     misses (a target's own identifiers and the update banner; the header's Trap item stays a status, as in the
     webview, the listener being started and stopped on the Traps tab); then a throwaway prototype of the MIB editor's surface in Gio, on a branch never merged, since it is the
@@ -258,7 +258,7 @@ Proposed on 2026-12-15, the prototype seen.
     history (`Lifecycle.RecentHistory`), each opening the History tab; the delta view of the targets that answered
     and a walk's matrix across them, a compared value read as a whole number in both windows. The exports (CSV,
     text, the table's CSV, "Copy for Word") came with the file dialogs, below.
-- [ ] **5. The MIB editor**, with whatever editing surface Gio can offer: gvcode or one of our own. Folding, search,
+- [x] **5. The MIB editor**, with whatever editing surface Gio can offer: gvcode or one of our own. Folding, search,
   completion, the diagnostics' underlines, IME and wide characters, undo; `editorcheck` rewritten against the Gio
   surface. CodeMirror leaves.
   The prototype (2026-12-15, branch `prototype-gio-editor`, never merged: gvcode v0.8.2, MIT, on Gio v0.10.3 and Go
@@ -306,7 +306,7 @@ Proposed on 2026-12-15, the prototype seen.
   over the text, which hid every match, and now paints it under (`SNMPLENS.md`). `editorcheck.mjs` has its Gio
   counterpart, `TestTheUnderlinesHoldTheirWordOnScreen`: the same MIB, drawn off screen, each squiggle found under
   its word's glyphs, at the top and after scrolling, which CI on Linux runs rather than skips.
-- [ ] **6. The rest of the pages**: Operations (the table view, the transposition), Traps, Events, History, the MIB
+- [x] **6. The rest of the pages**: Operations (the table view, the transposition), Traps, Events, History, the MIB
   tree and the Library, Network (discovery, the port map, the topology), the simulator, the settings.
   Traps first (`internal/native/traps.go`, `trapsview.go`): `TrapPanel.svelte` whole. The listener
   is started with the settings' port and the users `trapUsers` builds from the settings, which the window reads
@@ -400,6 +400,16 @@ Proposed on 2026-12-15, the prototype seen.
   in the tree. The view and the scope are the webview's documents (`snmplens_mib_view`,
   `snmplens_library_sources`); what a run-time key names — a state, a verdict, a fetch's problem, an import's
   reason, a diagnosis's stage — is held to `en.json` by a test.
+- [x] **6b. The native window by default, the classic one a choice away** (the user's order of 2026-12-15, once
+  every page was drawn): `SnmpLens` opens the native window and Settings › General › Interface, in both windows,
+  chooses the other for the next start (`window.json`, `internal/windowpref`: not `service.json`, which the
+  webview's `ServiceSetConfig` writes whole), with a restart into it. The native window introduces itself once and
+  carries a button to report a problem, through an issue form (`.github/ISSUE_TEMPLATE/native-window.yml`) opened
+  with the version and the system filled in; whatever is reported is fixed before step 7, which removes the
+  webview. The last gaps came with it: the MIB finder, Anonymous Mode, the SNMP debug panel, Reset (which asks first,
+  where the webview's acts at once), the stage's tooltip in a diagnosis, and the sizes dragged in the window kept
+  (`snmplens_native_layout`). What the native window still lacks is a file dropped on it, which Gio does not
+  deliver: an import goes through the dialog.
 - [ ] **7. The end.** Wails, Node, Svelte, `wailsjs` and WebKitGTK removed; the tray (`fyne.io/systray`, already
   independent of Wails), single instance, file drops and dialogs, background mode and its close decision done in Go;
   the `.deb`, `.rpm` and Flatpak depend on Gio's libraries instead of WebKitGTK; the site's captures from the

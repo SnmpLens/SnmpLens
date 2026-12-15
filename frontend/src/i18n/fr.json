@@ -710,7 +710,18 @@
       "anonymousTitle": "Confidentialité",
       "anonymousMode": "Mode anonyme",
       "anonymousHint": "Masquer les informations sensibles (IPs, identifiants) pour les captures d'écran (Ctrl+Shift+A)",
-      "anonymousActive": "Le mode anonyme est actif — les données sensibles sont masquées"
+      "anonymousActive": "Le mode anonyme est actif — les données sensibles sont masquées",
+      "interfaceTitle": "Interface",
+      "interfaceNative": "Nouvelle (native)",
+      "interfaceClassic": "Classique (vue web)",
+      "interfaceNativeHint": "SnmpLens dessine sa fenêtre lui-même, sans vue web. Mêmes paramètres, cibles, historique et MIB que l’interface classique.",
+      "interfaceClassicHint": "L’interface classique, dessinée dans une vue web, reste disponible pour qui rencontre un problème dans la nouvelle, et sera retirée dans une version ultérieure. Dites-nous ce qui vous a fait changer, pour que ce soit corrigé d’abord.",
+      "interfaceNativeOnly": "Cette version ne contient que la nouvelle interface.",
+      "interfaceNextStart": "Prend effet au prochain démarrage de SnmpLens.",
+      "interfaceRestart": "Redémarrer maintenant",
+      "interfaceRestartFailed": "SnmpLens n’a pas pu redémarrer : {error}",
+      "interfaceReportHint": "Quelque chose que la nouvelle interface fait mal, ou ne fait pas ?",
+      "interfaceReport": "Signaler un problème"
     },
     "mibs": {
       "directoriesTitle": "Répertoires MIB",
@@ -2215,12 +2226,24 @@
       "mibsLoaded": "{count, plural, one {# MIB chargée} other {# MIB chargées}}",
       "polling": "{count, plural, =0 {Aucune session en cours} one {# session en cours} other {# sessions en cours}}"
     },
-    "notYet": "Pas encore dans cette fenêtre : {what}. Ouvrez SnmpLens sans « ui » pour y accéder.",
     "page": {
-      "notYet": "Cette page n’est pas encore dessinée dans cette fenêtre : les pages y arrivent une à une. D’ici là, ouvrez SnmpLens sans « ui » pour l’utiliser."
+      "notYet": "Cette page n’est pas encore dessinée dans cette fenêtre. L’interface classique l’a (Paramètres › Général › Interface)."
     },
     "settings": {
-      "notYet": "Cette section n’est pas encore dans cette fenêtre : les paramètres y arrivent une section à la fois. D’ici là, ouvrez SnmpLens sans « ui » pour la modifier."
+      "notYet": "Cette section n’est pas encore dans cette fenêtre. L’interface classique l’a (Paramètres › Général › Interface)."
+    },
+    "report": "Signaler un problème avec la nouvelle interface",
+    "welcome": {
+      "title": "SnmpLens a une nouvelle interface",
+      "body": "SnmpLens dessine désormais sa fenêtre lui-même, sans vue web. Vos paramètres, cibles, historique et MIB sont ceux que vous aviez.",
+      "problem": "Si quelque chose ne fonctionne plus comme avant, dites-le-nous. En attendant la correction, l’interface classique est toujours là : Paramètres › Général › Interface, ou le bouton ci-dessous.",
+      "report": "Signaler un problème",
+      "classic": "Utiliser l’interface classique",
+      "ok": "Continuer"
+    },
+    "reset": {
+      "confirm": "Remettre tous les paramètres à leur valeur par défaut ? Les cibles, leurs surcharges et les profils d’identifiants partent avec eux, et la clé qui scelle leurs identifiants est oubliée. L’historique de supervision, les événements et les MIB restent.",
+      "done": "Les paramètres sont revenus à leurs valeurs par défaut."
     }
   }
 }

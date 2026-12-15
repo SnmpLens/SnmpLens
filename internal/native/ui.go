@@ -109,6 +109,14 @@ func (n *names) label(w preset.Widget, oid string) string {
 
 type ui struct {
 	th *kit.Theme
+	// welcome is said the first time this window is the one SnmpLens opens.
+	welcome welcome
+	// browse opens a web address in the person's browser; a test records it.
+	browse func(url string)
+	// debug is the SNMP debug panel under the pages.
+	debug debugPanel
+	// layoutDoc keeps the sizes dragged in this window (layoutdoc.go).
+	layoutDoc layoutKeeper
 	// upd is the update banner.
 	upd updateBanner
 	// heard, when set, is given each message as the window shows it: what a
@@ -132,7 +140,10 @@ type ui struct {
 	// can (writeRich); a test replaces it, and never touches the system's.
 	rich func(markup, plain string) error
 
-	hdr      header
+	hdr header
+	// anon is Anonymous Mode, this window's alone: off at every start.
+	anon     anonymizer
+	anonTip  kit.Tip
 	panel    panel
 	tab      kit.Choice
 	settings settingsDialog
@@ -148,6 +159,7 @@ type ui struct {
 	sim      simDialog
 	lib      libraryPage
 	editor   mibEditor
+	finder   mibFinder
 
 	// The Dashboard's: one tab per bound session, the one shown, the page's
 	// scrolling and each chart's state.
@@ -162,7 +174,7 @@ type ui struct {
 }
 
 func newUI(m *model, n *names, version string, tr *i18n.Catalog, src windowSource, locales fs.FS) *ui {
-	u := &ui{th: kit.NewTheme(), tr: tr, m: m, names: n, version: version, app: src, locales: locales, files: systemDialogs{}, rich: writeRich, charts: map[string]*chartState{}}
+	u := &ui{th: kit.NewTheme(), tr: tr, m: m, names: n, version: version, app: src, locales: locales, files: systemDialogs{}, rich: writeRich, browse: openURL, charts: map[string]*chartState{}}
 	u.list.Axis = layout.Vertical
 	u.mib.init()
 	u.ops.init()
@@ -326,7 +338,7 @@ func (u *ui) sessionTab(gtx C, click *widget.Clickable, active bool, s storage.S
 							target = s.Targets[0]
 						}
 						return layout.Inset{Left: unit.Dp(6)}.Layout(gtx, func(gtx C) D {
-							return u.th.Code(11, u.th.C.Muted, target).Layout(gtx)
+							return u.th.Code(11, u.th.C.Muted, u.anon.shownAddr(target)).Layout(gtx)
 						})
 					}),
 				)

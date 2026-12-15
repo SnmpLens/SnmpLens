@@ -33,6 +33,9 @@ ImportPresetDialog() ([]app.PresetImportResult, error)
 ImportPresetFiles([]string) []app.PresetImportResult
 ImportSimulatedDevicesDialog() ([]app.SimulatorDeviceImportResult, error)
 ImportSimulatorModelsDialog() ([]app.SimulatorModelImportResult, error)
+InterfaceGet() app.InterfaceChoice
+InterfaceRestart() error
+InterfaceSet(string) (app.InterfaceChoice, error)
 ListAutomaticBackups() []app.BackupPoint
 ListMapAssets() []app.AssetInfo
 ListMibFiles(string) ([]string, error)

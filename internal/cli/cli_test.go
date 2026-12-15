@@ -48,16 +48,23 @@ func TestAfterUpdateStartsTheDesktopApplication(t *testing.T) {
 	}
 }
 
-func TestUiOpensTheNativeWindow(t *testing.T) {
-	if handled, _ := Run([]string{"ui"}); handled {
-		t.Fatal("ui was handled as a command; it opens the desktop application")
+func TestTheArgumentsNameTheWindowThisOnce(t *testing.T) {
+	for _, arg := range []string{"ui", "webview"} {
+		if handled, _ := Run([]string{arg}); handled {
+			t.Fatalf("%s was handled as a command; it opens the desktop application", arg)
+		}
 	}
-	if Window([]string{"ui"}) != Native {
-		t.Error("ui does not open the native window")
-	}
-	for _, args := range [][]string{nil, {}, {updater.AfterUpdateFlag, "1"}} {
-		if Window(args) != WebView {
-			t.Errorf("%q opens the native window; the webview is the default", args)
+	for _, chosen := range []Desktop{Native, WebView} {
+		if Window([]string{"ui"}, chosen) != Native {
+			t.Error("ui does not open the native window")
+		}
+		if Window([]string{"webview"}, chosen) != WebView {
+			t.Error("webview does not open the classic window")
+		}
+		for _, args := range [][]string{nil, {}, {updater.AfterUpdateFlag, "1"}} {
+			if Window(args, chosen) != chosen {
+				t.Errorf("%q does not open the window chosen", args)
+			}
 		}
 	}
 }

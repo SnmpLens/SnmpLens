@@ -66,6 +66,47 @@ func (p *historyPage) exportEntries(scope int) []*histEntry {
 	return p.entries
 }
 
+// anonEntries are the entries as an export in Anonymous Mode writes them,
+// anonymizeEntry's: the targets masked, the entry's own and each result's,
+// so an export never leaks an address the window is hiding.
+func (u *ui) anonEntries(entries []*histEntry) []*histEntry {
+	out := make([]*histEntry, len(entries))
+	for i, e := range entries {
+		c := &histEntry{id: e.id, op: e.op, oid: e.oid, ts: e.ts, version: e.version, err: e.err,
+			value: e.value, valueType: e.valueType, duration: e.duration, success: e.success, total: e.total, first: e.first}
+		raw := make(map[string]any, len(e.raw)+1)
+		for k, v := range e.raw {
+			raw[k] = v
+		}
+		targets := make([]any, len(e.targets))
+		for j, t := range e.targets {
+			c.targets = append(c.targets, u.anon.ip(t))
+			targets[j] = c.targets[j]
+		}
+		raw["targets"] = targets
+		if results, ok := e.raw["results"].([]any); ok {
+			masked := make([]any, len(results))
+			for j, r := range results {
+				if m, ok := r.(map[string]any); ok {
+					if t, _ := m["target"].(string); t != "" {
+						mm := make(map[string]any, len(m))
+						for k, v := range m {
+							mm[k] = v
+						}
+						mm["target"] = u.anon.ip(t)
+						r = mm
+					}
+				}
+				masked[j] = r
+			}
+			raw["results"] = masked
+		}
+		c.raw = raw
+		out[i] = c
+	}
+	return out
+}
+
 // historyJSON is historyStore.export: the entries as the history keeps them,
 // indented by two.
 func historyJSON(entries []*histEntry) string {
@@ -132,7 +173,10 @@ func (u *ui) historyExportUpdate(gtx C) {
 	}
 	entries := p.exportEntries(x.scope.Selected)
 	made := strconv.Itoa(x.scope.Selected) + "/" + strconv.Itoa(x.format.Selected) + "/" + strconv.Itoa(len(entries)) +
-		"/" + strconv.Itoa(len(p.entries)) + "/" + p.search.Text()
+		"/" + strconv.Itoa(len(p.entries)) + "/" + p.search.Text() + "/" + strconv.FormatBool(u.anon.on)
+	if u.anon.on {
+		entries = u.anonEntries(entries)
+	}
 	if made != x.made {
 		x.made = made
 		if x.format.Selected == formatCSV {

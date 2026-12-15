@@ -52,8 +52,10 @@ var (
 )
 
 type operations struct {
-	tab kit.Choice
-	oid [5]widget.Editor
+	// renaming is the results' names being asked again after a load.
+	renaming bool
+	tab      kit.Choice
+	oid      [5]widget.Editor
 	// filled is what the tree last put in each OID field. A field holding
 	// anything else was typed in, and the next node chosen leaves it alone,
 	// once, as the webview's userEdited flags do.
@@ -124,6 +126,9 @@ type opShown struct {
 	// matrix across them: nil where the results allow neither.
 	cmp *comparison
 	mx  *matrix
+	// loads is the MIB load the names were asked after: a later one names
+	// them again, as the webview's results ask ResolveOids on every load.
+	loads int
 }
 
 // resultCard is one target's answer.
@@ -131,10 +136,19 @@ type resultCard struct {
 	res *snmp.BulkResult
 	// label is the target as the list names it.
 	label string
-	// A GET's: the name the MIBs give the OID, and the value as shown.
+	// A GET's: the name the MIBs give the OID, and the value as shown;
+	// short says the MIBs name it short of an object, where the MIB finder
+	// is offered.
 	name, value string
+	short       bool
 	copyOID     widget.Clickable
 	copyValue   widget.Clickable
+	findOID     widget.Clickable
+	findTip     kit.Tip
+	// finds are a walk's rows' finder buttons, by OID; version changes when
+	// the rows are named again, so the table sorts them again.
+	finds   map[string]*widget.Clickable
+	version int
 	// A walk's or a GETBULK's: its varbinds, in a table.
 	walked []walkRow
 	walk   bool
@@ -153,8 +167,9 @@ type resultCard struct {
 type walkRow struct {
 	oid, name, typ, value, raw string
 	// vendor says the name is the OID's enterprise, which no loaded MIB
-	// names below enterprises.
-	vendor bool
+	// names below enterprises; short that the MIBs name it short of an
+	// object (namedShortOfAnObject).
+	vendor, short bool
 }
 
 // withInstance is the OID a GET of n asks for: a scalar's instance .0, a
@@ -291,6 +306,7 @@ func (u *ui) send(k int, op app.Operation) {
 	o.busy, o.shown = true, nil
 	src, locale := u.app, u.tr.Locale()
 	node := o.node
+	loads := u.mib.loads
 	fill := k == opGet && o.autoFill.Value && canWrite(node)
 	go func() {
 		ran, err := src.RunOperation(op)
@@ -313,11 +329,41 @@ func (u *ui) send(k int, op app.Operation) {
 		u.m.tell(msg, state)
 		u.m.post(func() {
 			o.busy, o.shown = false, shown
+			if shown != nil {
+				shown.loads = loads
+			}
 			if filled {
 				o.set.to(node, value)
 			}
 		})
 		u.loadRecent()
+	}()
+}
+
+// renameResults asks the names of the results' OIDs again once the MIBs
+// were loaded since they were last asked.
+func (u *ui) renameResults() {
+	o := &u.ops
+	shown := o.shown
+	if shown == nil || o.renaming || shown.loads == u.mib.loads || u.mib.loading {
+		return
+	}
+	o.renaming = true
+	loads, src, locale := u.mib.loads, u.app, u.tr.Locale()
+	results := make([]*snmp.BulkResult, 0, len(shown.cards))
+	for _, c := range shown.cards {
+		results = append(results, c.res)
+	}
+	go func() {
+		info := src.ResolveOids(oidsOf(results))
+		u.m.post(func() {
+			o.renaming = false
+			if o.shown != shown {
+				return
+			}
+			shown.rename(info, locale)
+			shown.loads = loads
+		})
 	}()
 }
 
@@ -438,26 +484,45 @@ func resultCards(k int, results []*snmp.BulkResult, info map[string]mib.OidInfo,
 		if l := labels[r.Target]; l != "" {
 			c.label = l
 		}
-		switch vbs, ok := varbindsOf(r.Result); {
-		case r.Error != "" || r.Result == nil:
-		case ok:
-			c.walk = true
-			for _, vb := range vbs {
-				i := info[vb.Oid]
-				name, vendor := nameOf(i)
-				c.walked = append(c.walked, walkRow{oid: vb.Oid, name: name, vendor: vendor, typ: vb.Type,
-					value: valueText(vb.Value, i, vb.Type, locale), raw: rawText(vb.Value)})
-			}
-		default:
-			i := info[r.Result.Oid]
-			c.name, _ = nameOf(i)
-			c.value = valueText(r.Result.Value, i, r.Result.Type, locale)
-		}
+		c.walk = c.named(info, locale)
 		shown.cards = append(shown.cards, c)
 	}
 	shown.cmp = buildComparison(results, info, labels)
 	shown.mx = buildMatrix(k, results, info, labels, locale)
 	return shown
+}
+
+// named fills what the card shows of its answer from the names the MIBs
+// give its OIDs, and says whether it is a walk's.
+func (c *resultCard) named(info map[string]mib.OidInfo, locale string) bool {
+	r := c.res
+	switch vbs, ok := varbindsOf(r.Result); {
+	case r.Error != "" || r.Result == nil:
+	case ok:
+		c.walked = c.walked[:0]
+		for _, vb := range vbs {
+			i, known := info[vb.Oid]
+			name, vendor := nameOf(i)
+			c.walked = append(c.walked, walkRow{oid: vb.Oid, name: name, vendor: vendor, short: namedShortOfAnObject(i, known),
+				typ: vb.Type, value: valueText(vb.Value, i, vb.Type, locale), raw: rawText(vb.Value)})
+		}
+		return true
+	default:
+		i, known := info[r.Result.Oid]
+		c.name, _ = nameOf(i)
+		c.short = namedShortOfAnObject(i, known)
+		c.value = valueText(r.Result.Value, i, r.Result.Type, locale)
+	}
+	return false
+}
+
+// rename names the cards' OIDs again after a load: what the finder fetched
+// names a row it could not name before, and the button goes with it.
+func (s *opShown) rename(info map[string]mib.OidInfo, locale string) {
+	for _, c := range s.cards {
+		c.named(info, locale)
+		c.version++
+	}
 }
 
 // rawText is a value as String(value) writes it: what a copy takes.
@@ -482,8 +547,9 @@ func (c *resultCard) model(u *ui) kit.TableModel {
 			{Title: tr.T("common.type"), Width: 110},
 			{Title: tr.T("common.value"), Width: 220, Grow: 1, Mono: true},
 		},
-		Rows: len(c.walked),
-		Key:  func(i int) any { return i },
+		Rows:    len(c.walked),
+		Version: c.version,
+		Key:     func(i int) any { return i },
 		Text: func(i, col int) string {
 			r := c.walked[i]
 			return [4]string{r.name, r.oid, r.typ, r.value}[col]

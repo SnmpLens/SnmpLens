@@ -108,6 +108,12 @@ func Run(opts app.Options, locales fs.FS) error {
 			u.adoptDocuments(docs)
 		}
 		u.loadRecent()
+		// The first time this window is the one SnmpLens opens, it says what
+		// it is and where the classic one is.
+		if !life.Welcomed() {
+			webview := a.InterfaceGet().Webview
+			m.post(func() { u.welcome.open, u.welcome.webview = true, webview })
+		}
 		// The MIBs the person switched on, from the folders they added, as the
 		// webview loads them: the names this window shows are that window's.
 		resp := life.LoadMibs()
@@ -148,9 +154,11 @@ func (u *ui) adoptDocuments(docs map[string]string) {
 	queries := readQueries(docs[queriesKey])
 	monitorDoc := readMonitorDoc(docs[monitorViewKey])
 	editor, sources := docs[mibViewKey] == "editor", docs[librarySourcesKey] == "true"
+	sizes := readNativeLayout(docs[nativeLayoutKey])
 	// Go judges every verdict with the muted rules, so it has them first.
 	u.adoptMutedRules(docs[mutedRulesKey])
 	u.m.post(func() {
+		u.adoptLayout(sizes)
 		u.monitor.adopt(monitorDoc)
 		u.lib.editor, u.lib.sourcesOn = editor, sources
 		u.mib.favs, u.ops.transposed = favs, transposed
@@ -176,8 +184,14 @@ type windowSource interface {
 	updateSource
 	// StateSave writes one of the interface's documents: the favourites.
 	StateSave(key, value string) error
+	// StateRemove and SettingsForgetKey are the settings' Reset: the
+	// document removed and the key its credentials are sealed with forgotten.
+	StateRemove(key string) error
+	SettingsForgetKey() error
+	debugSource
 	// TraySetLabels says the tray's menu in the window's language.
 	TraySetLabels(show, quit string)
+	interfaceSource
 	targetSource
 	serviceSource
 	snmpSource
@@ -193,6 +207,7 @@ type windowSource interface {
 	backupSettingsSource
 	simulatorSource
 	librarySource
+	finderSource
 	editorSource
 }
 

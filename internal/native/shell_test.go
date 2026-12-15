@@ -160,6 +160,8 @@ type fakeApp struct {
 	fakeSimulator
 	fakeLibrary
 	fakeEditor
+	fakeInterface
+	fakeDebug
 }
 
 func (f *fakeApp) Targets() *app.TargetBook { return f.book }
@@ -272,6 +274,8 @@ func newShell(t *testing.T, width int) *shell {
 	m.desk.out = s.notes
 	s.u = newUI(m, &names{}, "test", tr, s.app, os.DirFS("../../frontend/src/i18n"))
 	s.u.heard = func(text string) { s.said = append(s.said, text) }
+	// No test opens the browser: one that does records what it asked for.
+	s.u.browse = func(string) {}
 	// No test opens the system's dialogs: one that saves gives its own.
 	s.u.files = &fakeDialogs{}
 	// Linux's case everywhere: Gio's clipboard, which the router holds.
@@ -485,8 +489,7 @@ func TestTheVersionSwitchWritesTheSettings(t *testing.T) {
 }
 
 // The header's simulator button opens the simulator, the buttons on the way
-// opening their dialogs, which are closed again; and what only the webview
-// has yet — the MIB finder — says so rather than doing nothing.
+// opening their dialogs, which are closed again.
 func TestTheHeadersSimulatorButtonOpensTheSimulator(t *testing.T) {
 	s := newShell(t, 1400)
 	for x := 60; x < s.size.X && !s.u.sim.open; x += 4 {
@@ -500,10 +503,5 @@ func TestTheHeadersSimulatorButtonOpensTheSimulator(t *testing.T) {
 	s.press(key.NameEscape, 0)
 	if s.u.sim.open || s.u.toasts.Len() != 0 {
 		t.Fatalf("the simulator is open: %v; %d toasts", s.u.sim.open, s.u.toasts.Len())
-	}
-	s.u.notYet(s.u.tr.T("mibFinder.openTitle"))
-	s.frame()
-	if s.u.toasts.Len() != 1 {
-		t.Fatalf("%d toasts", s.u.toasts.Len())
 	}
 }

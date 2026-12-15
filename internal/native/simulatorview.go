@@ -200,6 +200,10 @@ func (u *ui) simDeviceRow(gtx C, dev app.SimulatedDevice) D {
 		for i, x := range dev.Users {
 			names[i] = x.Name
 		}
+		// The first user alone, masked, as the webview's list reads then.
+		if u.anon.on {
+			names = []string{maskString(dev.Users[0].Name)}
+		}
 		second = append(second, func(gtx C) D {
 			return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
 				layout.Rigid(func(gtx C) D { return icon.Layout(gtx, "key-round", 12, c.Muted) }),

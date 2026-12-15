@@ -122,8 +122,10 @@ type snmpTest struct {
 type snmpRun struct {
 	testing bool
 	answer  string
-	failed  bool
-	shown   bool
+	// descr is the sysDescr read, which the answer says.
+	descr  string
+	failed bool
+	shown  bool
 }
 
 func single(ed *widget.Editor, text string) {
@@ -266,7 +268,7 @@ func (s *snmpForm) remove(id string) {
 // openEditor opens the editor on a draft: a new profile, a copy, or one of
 // the list. Both shapes are kept while editing, so v2c → v3 → v2c throws
 // nothing typed away; Apply keeps the one the version uses.
-func (s *snmpForm) openEditor(p app.CredentialProfile, isNew bool, ticked []string) {
+func (s *snmpForm) openEditor(p app.CredentialProfile, isNew bool, ticked []string, anon bool) {
 	e := &s.editor
 	*e = profileEditor{open: true, isNew: isNew, id: p.ID}
 	e.list.Axis = layout.Vertical
@@ -285,11 +287,14 @@ func (s *snmpForm) openEditor(p app.CredentialProfile, isNew bool, ticked []stri
 	}
 	single(&e.filter, "")
 	// A target the profile is given — the device the question is about —
-	// or the first enabled one.
+	// or the first enabled one. Never in Anonymous Mode: the field would
+	// show the address the mode exists to hide.
 	target := ""
-	if len(ticked) > 0 {
+	switch i := slices.IndexFunc(s.targets, func(t app.Target) bool { return t.Enabled }); {
+	case anon:
+	case len(ticked) > 0:
 		target = ticked[0]
-	} else if i := slices.IndexFunc(s.targets, func(t app.Target) bool { return t.Enabled }); i >= 0 {
+	case i >= 0:
 		target = s.targets[i].Address
 	}
 	single(&e.target, target)
@@ -368,14 +373,14 @@ func (u *ui) updateSnmp(gtx C, f frame) {
 	}
 	s.v3.update(gtx)
 	if s.addCommunity.Clicked(gtx) {
-		s.openEditor(app.CredentialProfile{ID: app.NewProfileID(s.list()), Version: "v2c"}, true, nil)
+		s.openEditor(app.CredentialProfile{ID: app.NewProfileID(s.list()), Version: "v2c"}, true, nil, u.anon.on)
 	}
 	if s.addUsm.Clicked(gtx) {
-		s.openEditor(app.CredentialProfile{ID: app.NewProfileID(s.list()), Version: "v3", V3: app.NewV3, AcceptTraps: true}, true, nil)
+		s.openEditor(app.CredentialProfile{ID: app.NewProfileID(s.list()), Version: "v3", V3: app.NewV3, AcceptTraps: true}, true, nil, u.anon.on)
 	}
 	for _, r := range slices.Clone(s.profiles) {
 		if r.edit.Clicked(gtx) {
-			s.openEditor(r.p, false, s.usage(r.p.ID))
+			s.openEditor(r.p, false, s.usage(r.p.ID), u.anon.on)
 		}
 		if r.dup.Clicked(gtx) {
 			c := r.p
@@ -383,7 +388,7 @@ func (u *ui) updateSnmp(gtx C, f frame) {
 			c.Name = app.UniqueName(u.tr.T("profiles.copyOf", "name", r.p.Name), s.list(), "")
 			// A copy starts with no targets: it exists to become
 			// something else.
-			s.openEditor(c, true, nil)
+			s.openEditor(c, true, nil, u.anon.on)
 		}
 		if r.del.Clicked(gtx) {
 			// A profile nothing uses goes at once; one in use asks first.
@@ -445,6 +450,8 @@ func (u *ui) updateEditor(gtx C) {
 func (d *settingsDialog) escape() {
 	s := &d.snmp
 	switch {
+	case d.resetting:
+		d.resetting = false
 	case s.editor.open && s.editor.confirming:
 		s.editor.confirming = false
 	case s.editor.open:
@@ -511,7 +518,7 @@ func (u *ui) runTest(run *snmpRun, req snmp.TestRequest, announce bool) {
 			u.m.tell(message{key: "settings.snmp.testSuccess", args: []any{"target", req.Target}}, kit.StateGood)
 		}
 		u.m.post(func() {
-			*run = snmpRun{shown: true, failed: err != nil, answer: "sysDescr: " + answer}
+			*run = snmpRun{shown: true, failed: err != nil, answer: "sysDescr: " + answer, descr: answer}
 			if err != nil {
 				run.answer = err.Error()
 			}

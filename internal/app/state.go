@@ -40,6 +40,9 @@ var stateKeys = map[string]bool{
 	"snmplens_table_transposed":     true,
 	"snmplens.mibEditor.mutedRules": true,
 	"snmpMonitorView":               true,
+	// The native window's own sizes: the webview keeps its pixels in
+	// localStorage and never writes this one.
+	"snmplens_native_layout": true,
 }
 
 // maxStateBytes bounds one document. The largest is the settings, a few

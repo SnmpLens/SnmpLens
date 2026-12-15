@@ -150,7 +150,7 @@ func (u *ui) channelsView(gtx C, f frame) {
 									}),
 									layout.Rigid(layout.Spacer{Width: 8}.Layout),
 									layout.Flexed(1, func(gtx C) D {
-										parts := []func(C) D{th.Label(13, textCol, cmpOr(labels[it.target], it.target)).Layout}
+										parts := []func(C) D{th.Label(13, textCol, u.anon.shownTarget(labels, it.target)).Layout}
 										if len(oids) > 1 {
 											parts = append(parts, th.Code(11, col.OID, u.oidShownFor(it.oid).name).Layout)
 										}

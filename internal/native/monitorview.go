@@ -246,10 +246,7 @@ func (u *ui) targetChips(gtx C) D {
 	}
 	var chips []func(C) D
 	for _, t := range avail {
-		label := t.Address
-		if t.Label != "" {
-			label = t.Label
-		}
+		label := u.anon.shownAs(t.Address, cmpOr(t.Label, t.Address))
 		on := !p.excluded[t.Address]
 		var check func(C) D
 		if on {
@@ -617,7 +614,7 @@ func (u *ui) liveCharts(s storage.Session, c *sessionCard, byOID map[string][]po
 	mode := c.mode.Selected
 	dark := u.m.dark()
 	labels := targetLabels(u.monitor.book)
-	name := func(target string) string { return cmpOr(labels[target], target) }
+	name := func(target string) string { return u.anon.shownTarget(labels, target) }
 	typeOf := func(oid string) string {
 		for _, p := range byOID[oid] {
 			if p.typ != "" {
@@ -721,7 +718,7 @@ func (u *ui) separateChart(s storage.Session, c *sessionCard, byOID map[string][
 		if hide && c.hidden[it.key()] {
 			continue
 		}
-		l := line{label: cmpOr(labels[it.target], it.target), colour: seriesColour(it.slot, dark), format: format}
+		l := line{label: u.anon.shownTarget(labels, it.target), colour: seriesColour(it.slot, dark), format: format}
 		for _, p := range ps {
 			if p.target == it.target {
 				l.points = append(l.points, sample{p.at, chartValue(p, mode)})
@@ -783,7 +780,7 @@ func (u *ui) readingsTable(gtx C, tbl *kit.Table, version int, rows []point, row
 		p := rows[i]
 		cells := []string{
 			p.at.Local().Format(time.TimeOnly),
-			cmpOr(labels[p.target], p.target),
+			u.anon.shownTarget(labels, p.target),
 			num(p.value, trim),
 			num(p.delta, trim),
 			num(p.rate, func(v float64) string { return strconv.FormatFloat(v, 'f', 2, 64) }),

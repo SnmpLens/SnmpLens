@@ -218,11 +218,23 @@ The frontend calls Go through auto-generated bindings in `frontend/wailsjs/`, wh
 
 ## The window is apart from the application
 
-One executable, two windows over the same application: `SnmpLens` opens the webview window, the default until
-every page is drawn without it, and `SnmpLens ui` the one SnmpLens draws itself with Gio, which shows the Dashboard
-alone for now (`design/native-ui.md`). `cli.Window` reads which; `main.go` opens it, and `webview.go` — the built
-interface and the GTK window's icon embedded, Wails linked — is left out of a build tagged `nowebview`, CI's proof
-that nothing else needs Wails.
+One executable, two windows over the same application: `SnmpLens` opens the one SnmpLens draws itself with Gio, the
+default, unless Settings › General › Interface chose the classic one, drawn in a webview, which stays for whoever
+meets a problem in the new one until it is fixed (`design/native-ui.md`). The choice is `window.json` beside
+`service.json` (`internal/windowpref`), read before either window exists — not a field of `service.json`, which the
+webview's `ServiceSetConfig` writes whole — and an absent, unreadable or unknown one is the native window, which every
+build carries; `SnmpLens ui` and `SnmpLens webview` open one this once. `cli.Window` reads which; `main.go` opens it,
+and `webview.go` — the built interface and the GTK window's icon embedded, Wails linked — is left out of a build
+tagged `nowebview`, CI's proof that nothing else needs Wails.
+
+**The way back to the classic window is in both windows, and so is the way to report** (`internal/app/interfacechoice.go`,
+`internal/native/interface.go`, `settings/GeneralSettings.svelte`): `InterfaceSet` writes the choice at once,
+`InterfaceRestart` starts this executable again told to wait for this process (`--after-update`, the updater's
+wait: both windows hold a lock an account has one of) and then quits, and the report opens
+`.github/ISSUE_TEMPLATE/native-window.yml` with the version and the system filled in — and nothing else of the
+machine; `TestTheReportFormHasTheFieldsTheAddressFills` holds the form's ids to the address, since GitHub ignores a
+parameter no field has. The native window introduces itself once (`Lifecycle.Welcomed`, kept in the same file): what
+it is, that nothing was lost, where the classic one is, the form; a button in its header opens the form too.
 
 `internal/app` is the application and imports nothing of Wails or Gio; `internal/webview` is the webview window —
 `Run`, the Wails options, the GTK calls, the window's size — and the only package below the root that may depend on
@@ -434,6 +446,32 @@ gvcode painted a decoration's background over the glyphs and now paints it under
 Gio counterpart is `TestTheUnderlinesHoldTheirWordOnScreen`, drawn off screen; on Linux in CI it fails rather than
 skips without a GPU. The problem table's grip moves up as the table grows, so its height is the height drawn plus
 the pointer's distance from where it took the grip, as the MIB panel's width is.
+
+**The MIB finder is the webview's** (`internal/native/mibfinder.go`, `mibfinderview.go`), opened empty from the MIB
+panel and on an OID from the Operations results that the loaded MIBs name short of an object (`namedShortOfAnObject`,
+`utils/mibFinder.js`'s rules ported and held to their cases). The modules come from `MibIndexFind`, asked with the
+sources in the person's order. A fetch is `MibIndexFetch` off the window's goroutine; when something was imported,
+the folder is listed again and the MIBs loaded, the import report is drawn in the dialog when it needs reading
+(`reportClicks`, shared with the Library's), and the OID is asked again: named deeper is the answer. The Operations
+results ask `ResolveOids` again after every load (`renameResults`), as the webview's do, or a row the finder made
+nameable would keep its old name and its button.
+
+**Anonymous Mode is the webview's** (`internal/native/anonymize.go`), the window's own and in memory: off at every
+start, written to no document, switched by Ctrl+Shift+A from anywhere (a dialog open or not) and by Settings › General
+on Save, with ANON at the end of the tabs while it is on. `anonymize.js` and `ipText.js` are ported and held to their
+cases — Device-N and Host-N handed out per process, an address found in text as `replaceAddresses` finds it, OIDs left
+alone. It masks what is drawn and never what is sent or saved, wherever the webview masks: a target's Device-N wins
+over its label (`shownTarget`), an event's params are masked before they are interpolated, and a community or an
+SNMPv3 user is drawn as a password (`anonMask`). A goroutine reads the mode only as a value taken before it starts.
+The exports follow the webview's: History's and the topology's SVG masked, a chart's CSV carrying its masked lines,
+and the comparisons, the port map and discovery written as they were read.
+
+**The settings' footer is the webview's** (`debug.go`, `settings.go`): the SNMP debug panel under the pages, read
+every second while it is on and shown and masked in Anonymous Mode; and Reset, which ASKS first — the webview's acts
+at once, and the targets, the profiles and the key sealing their credentials go with the settings document. The sizes
+dragged in this window (the MIB panel's width, the problem table's height) are a document of its own,
+`snmplens_native_layout` (`layoutdoc.go`), written once a drag has settled and never before the one kept was read; the
+webview keeps its pixels in localStorage and never writes it.
 
 **Files come and go through the system's dialogs** (`internal/native/files.go`, `dialog_*.go`, `clip*.go`), which
 `app.Desktop`'s are too: the FileChooser portal on Linux, which is GNOME's or KDE's own dialog and the only one a

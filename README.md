@@ -265,6 +265,11 @@ See the [security policy](SECURITY.md) for how to report a vulnerability.
 
 ### UI / UX
 
+- **A window SnmpLens draws itself** — the default, drawn in Go with [Gio](https://gioui.org/), with the same pages,
+  shortcuts and documents as the classic one. The classic window, drawn in a webview, is a choice away in
+  *Settings › General › Interface* and opens at the next start; `SnmpLens webview` opens it once. Something wrong in
+  the new window is worth [an issue](https://github.com/SnmpLens/SnmpLens/issues/new?template=native-window.yml):
+  the classic window goes once what is reported is fixed.
 - **Dark / Light Theme** with system detection or manual toggle
 - **Native Desktop Notifications** — configurable per feature (traps, monitoring alerts)
 - **5 Languages** — English, French, German, Spanish, Chinese (auto-detected)
@@ -301,7 +306,7 @@ On macOS these use the Control key, not Command — except find and replace in t
 
 | Layer    | Technology                                                                 |
 | -------- | -------------------------------------------------------------------------- |
-| Framework | [Wails v2](https://wails.io/) — Go backend + Web frontend in one binary  |
+| Window   | [Gio](https://gioui.org/), drawn in Go; the classic window in [Wails v2](https://wails.io/) — both in one binary |
 | Backend  | Go 1.26 — [gosnmp](https://github.com/gosnmp/gosnmp), [gomib](https://github.com/gosnmp/gomib), [SQLite](https://pkg.go.dev/modernc.org/sqlite), [pro-bing](https://github.com/prometheus-community/pro-bing) |
 | Frontend | [Svelte 5](https://svelte.dev/) + [Vite 8](https://vitejs.dev/)          |
 | Charts   | [Chart.js](https://www.chartjs.org/) with date-fns adapter                |
@@ -321,8 +326,8 @@ On macOS these use the Control key, not Command — except find and replace in t
 | [Node.js](https://nodejs.org/) | 20.19+ or 22.12+ (what Vite 8 requires) |
 | [Wails CLI](https://wails.io/docs/gettingstarted/installation) | v2 |
 
-**Linux only** — install the GTK and WebKit development libraries, and those of the window SnmpLens draws itself
-(`SnmpLens ui`):
+**Linux only** — install the libraries of the window SnmpLens draws itself, the default, and the GTK and WebKit
+development libraries of the classic one (`SnmpLens webview`):
 
 ```bash
 sudo apt-get install -y libgtk-3-dev libwebkit2gtk-4.1-dev pkg-config \

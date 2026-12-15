@@ -245,7 +245,7 @@ func (u *ui) targetPickView(gtx C, p *targetPick, targets []string, labels map[s
 		if on {
 			check = func(gtx C) D { return icon.Layout(gtx, "check", 12, th.C.Accent) }
 		}
-		label := cmpOr(labels[t], t)
+		label := u.anon.shownTarget(labels, t)
 		chips = append(chips, func(gtx C) D { return u.chip(gtx, click, label, on, th.C.Accent, false, check) })
 	}
 	all := tr.T("monitor.targetsNone")
@@ -408,7 +408,7 @@ func (u *ui) portsSetup(gtx C) D {
 	c := th.C
 	names := make([]string, len(p.targets))
 	for i, t := range p.targets {
-		names[i] = cmpOr(p.labels[t], t)
+		names[i] = u.anon.shownTarget(p.labels, t)
 	}
 	action := func(gtx C) D {
 		if !p.scanning {
@@ -500,19 +500,19 @@ func (u *ui) portsTable(gtx C) D {
 			}
 		case 2:
 			if n := r.port.Neighbour; r.first && n != nil {
-				return strings.TrimSpace(n.Name + " " + n.Port)
+				return strings.TrimSpace(u.anon.shownHost(n.Name) + " " + n.Port)
 			}
 		case 3:
 			if r.station != nil {
-				return r.station.MAC
+				return u.anon.shownMac(r.station.MAC)
 			}
 		case 4:
 			if r.station != nil {
-				return strings.Join(r.station.IPs, ", ")
+				return strings.Join(mapStrings(r.station.IPs, u.anon.shownAddr), ", ")
 			}
 		case 5:
 			if r.station != nil {
-				return strings.Join(r.station.Names, ", ")
+				return strings.Join(mapStrings(r.station.Names, u.anon.shownHost), ", ")
 			}
 		}
 		return ""
@@ -548,7 +548,7 @@ func (u *ui) portsTable(gtx C) D {
 			case col == 2 && r.first && r.port.Neighbour != nil:
 				n := r.port.Neighbour
 				return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
-					layout.Rigid(th.Label(13, fg, n.Name).Layout),
+					layout.Rigid(th.Label(13, fg, u.anon.shownHost(n.Name)).Layout),
 					layout.Rigid(layout.Spacer{Width: 8}.Layout),
 					layout.Rigid(th.Code(12, c.Muted, n.Port).Layout),
 				)

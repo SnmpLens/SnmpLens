@@ -94,6 +94,7 @@ func (u *ui) operationsUpdate(gtx C, f frame) {
 	if o.shown == nil {
 		return
 	}
+	u.renameResults()
 	u.compareUpdate(gtx)
 	u.opExportsUpdate(gtx)
 	for ci, c := range o.shown.cards {
@@ -102,6 +103,15 @@ func (u *ui) operationsUpdate(gtx C, f frame) {
 		}
 		if c.copyValue.Clicked(gtx) && c.res.Result != nil {
 			u.copyAs(gtx, rawText(c.res.Result.Value), u.tr.T("common.value"))
+		}
+		if c.findOID.Clicked(gtx) && c.res.Result != nil {
+			u.openFinder(c.res.Result.Oid)
+		}
+		// The buttons of the rows drawn, which are the only ones made.
+		for oid, b := range c.finds {
+			if b.Clicked(gtx) {
+				u.openFinder(oid)
+			}
 		}
 		if !c.walk {
 			continue
@@ -307,7 +317,7 @@ func (u *ui) resultCardView(gtx C, c *resultCard) D {
 		return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
 			layout.Rigid(func(gtx C) D { return icon.Layout(gtx, glyph, 15, th.C.Kind(state)) }),
 			layout.Rigid(layout.Spacer{Width: 8}.Layout),
-			layout.Rigid(th.Label(14, th.C.Text, c.label).Bold().Layout),
+			layout.Rigid(th.Label(14, th.C.Text, u.anon.shownAs(c.res.Target, c.label)).Bold().Layout),
 			layout.Rigid(func(gtx C) D {
 				if c.res.ResponseTimeMs == 0 {
 					return D{}
@@ -371,7 +381,21 @@ func (u *ui) readFields(c *resultCard) layout.Widget {
 	r := c.res.Result
 	return func(gtx C) D {
 		return u.rows(gtx, 6,
-			u.field(tr.T("common.oid"), th.Code(13, th.C.Text, r.Oid).Layout, &c.copyOID),
+			u.field(tr.T("common.oid"), func(gtx C) D {
+				return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
+					layout.Flexed(1, th.Code(13, th.C.Text, r.Oid).Layout),
+					layout.Rigid(func(gtx C) D {
+						// Offered where the loaded MIBs name the OID short of
+						// an object, as the webview's results offer it.
+						if !c.short || c.plain {
+							return D{}
+						}
+						return layout.Inset{Left: 8}.Layout(gtx, func(gtx C) D {
+							return th.Tip(&c.findTip, tr.T("mibFinder.findIts")).Layout(gtx, th.IconButton(&c.findOID, "package").Smaller().Layout)
+						})
+					}),
+				)
+			}, &c.copyOID),
 			u.field(tr.T("common.type"), func(gtx C) D {
 				return layout.Flex{Alignment: layout.Baseline}.Layout(gtx,
 					layout.Rigid(th.Label(13, th.C.Text, r.Type).Layout),
@@ -412,10 +436,22 @@ func (u *ui) walkTable(gtx C, c *resultCard) D {
 		size := unit.Sp(th.TextSize - 1)
 		switch col {
 		case 0:
+			name := th.Code(size, th.C.Accent, r.name).Layout
 			if r.vendor {
-				return th.Label(size, th.C.Muted, r.name).Layout(gtx)
+				name = th.Label(size, th.C.Muted, r.name).Layout
 			}
-			return th.Code(size, th.C.Accent, r.name).Layout(gtx)
+			if !r.short || c.plain {
+				return name(gtx)
+			}
+			// The finder, offered on a row the loaded MIBs name short of an
+			// object, as the webview's .btn-find-mib.
+			if c.finds == nil {
+				c.finds = map[string]*widget.Clickable{}
+			}
+			return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
+				layout.Flexed(1, name),
+				layout.Rigid(th.IconButton(clickOf(c.finds, r.oid), "package").Smaller().Layout),
+			)
 		case 1:
 			return th.Code(size, th.C.Muted, r.oid).Layout(gtx)
 		case 2:

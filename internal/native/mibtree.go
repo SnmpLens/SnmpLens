@@ -641,7 +641,7 @@ func (u *ui) updateTree(gtx C) {
 		t.compact, t.dirty = !t.compact, true
 	}
 	if t.finder.Clicked(gtx) {
-		u.notYet(u.tr.T("mibFinder.openTitle"))
+		u.openFinder("")
 	}
 	if t.helpBtn.Clicked(gtx) {
 		t.help = !t.help

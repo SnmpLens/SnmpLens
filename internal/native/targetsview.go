@@ -2,6 +2,7 @@ package native
 
 import (
 	"image"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -261,7 +262,7 @@ func (u *ui) addForm(gtx C, f frame) D {
 				if id == nil {
 					return D{}
 				}
-				text, col := identityText(id, tr), th.C.Muted
+				text, col := identityText(id, tr, u.anon.on), th.C.Muted
 				if id.Error != "" {
 					text, col = id.Error, th.C.Bad
 				}
@@ -277,19 +278,22 @@ func (u *ui) addForm(gtx C, f frame) D {
 }
 
 // identityText is what Detect found: the vendor and the description, then how
-// many presets claim the device.
+// many presets claim the device. In Anonymous Mode it says the equipment was
+// identified and no more: the sysObjectID names a make and a model as
+// plainly as sysDescr does.
 func identityText(id *app.DeviceIdentity, tr interface {
 	T(key string, args ...any) string
-}) string {
+}, anon bool) string {
 	var parts []string
-	if id.Vendor != "" {
-		parts = append(parts, id.Vendor)
+	switch {
+	case anon:
+		parts = append(parts, tr.T("targets.presetDeviceMasked"))
+	case id.SysDescr != "":
+		parts = append(parts, id.Vendor, id.SysDescr)
+	default:
+		parts = append(parts, id.Vendor, id.SysObjectID)
 	}
-	if id.SysDescr != "" {
-		parts = append(parts, id.SysDescr)
-	} else if id.SysObjectID != "" {
-		parts = append(parts, id.SysObjectID)
-	}
+	parts = slices.DeleteFunc(parts, func(s string) bool { return s == "" })
 	matched := tr.T("targets.presetNoMatch")
 	if id.Matched > 0 {
 		matched = tr.T("targets.presetMatched", "count", id.Matched)
@@ -407,7 +411,7 @@ func (u *ui) targetAddress(gtx C, t app.Target) D {
 	return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
 		layout.Rigid(func(gtx C) D {
 			gtx.Constraints.Max.X = min(gtx.Constraints.Max.X, gtx.Dp(220))
-			return u.th.Code(13, col, t.Address).Medium().Layout(gtx)
+			return u.th.Code(13, col, u.anon.shownAddr(t.Address)).Medium().Layout(gtx)
 		}),
 		layout.Rigid(func(gtx C) D {
 			if !d.book.HasOverrides(t.Address) {

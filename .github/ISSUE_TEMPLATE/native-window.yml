@@ -1,0 +1,67 @@
+name: A problem with the new interface
+description: Something the native window does wrong, or does not do, that the classic one did.
+title: "[New interface] "
+labels: ["native-window"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thank you for taking the time. SnmpLens now draws its window itself; the classic window, drawn in a web view,
+        is still there (Settings › General › Interface) until what you report is fixed.
+
+        Please leave out addresses, communities, user names and anything else of your network:
+        a screenshot taken in Anonymous Mode (Ctrl+Shift+A) masks most of them.
+  - type: input
+    id: version
+    attributes:
+      label: SnmpLens version
+      description: Filled in when you came from the application; otherwise Settings › General › Updates shows it.
+      placeholder: v1.12.0
+    validations:
+      required: true
+  - type: input
+    id: os
+    attributes:
+      label: System
+      description: Filled in when you came from the application. Add the distribution and desktop on Linux (Ubuntu 24.04, GNOME, Wayland).
+      placeholder: linux/amd64, Ubuntu 24.04, GNOME, Wayland
+    validations:
+      required: true
+  - type: dropdown
+    id: area
+    attributes:
+      label: Where
+      options:
+        - Operations
+        - Traps
+        - History
+        - Monitor
+        - Dashboard
+        - Network
+        - Events
+        - MIB tree, Library or Editor
+        - Settings
+        - Targets, the simulator or the header
+        - The window itself (drawing, fonts, keyboard, mouse, scaling)
+        - Somewhere else
+    validations:
+      required: true
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: What you did, what you expected, and what the native window did instead. What the classic window does, if you tried it.
+    validations:
+      required: true
+  - type: dropdown
+    id: switched
+    attributes:
+      label: Did it make you go back to the classic interface?
+      options:
+        - "No"
+        - "Yes"
+  - type: textarea
+    id: more
+    attributes:
+      label: Screenshots, logs
+      description: Drop images here. On Linux, starting `snmplens` from a terminal shows the log.

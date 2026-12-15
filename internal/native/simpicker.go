@@ -292,6 +292,7 @@ func (u *ui) updateRecord(gtx C, news simNews) {
 		r.recording, r.stopping = true, false
 		vendor, category := strings.TrimSpace(r.vendor.Text()), simCategories[r.category.Selected]
 		description := tr.T("simulator.record.description", "target", target, "date", localDate(tr.Locale(), time.Now()))
+		shown := u.anon.shownSecret(target)
 		gen := d.gen
 		go func() {
 			result, err := src.RecordSimulatedDevice(target, name, description, vendor, category)
@@ -309,7 +310,7 @@ func (u *ui) updateRecord(gtx C, news simNews) {
 					if r.stopping {
 						u.m.tell(message{key: "simulator.record.stopped"}, kit.StateValue)
 					} else {
-						u.m.tell(message{key: "simulator.record.failed", args: []any{"target", target, "error", err.Error()}}, kit.StateBad)
+						u.m.tell(message{key: "simulator.record.failed", args: []any{"target", shown, "error", err.Error()}}, kit.StateBad)
 					}
 					return
 				}

@@ -265,10 +265,7 @@ func (u *ui) eventRowView(gtx C, i int) D {
 	}
 	source := "—"
 	if e.Source != "" {
-		source = e.Source
-		if l := u.traps.labels[e.Source]; l != "" {
-			source = l
-		}
+		source = u.anon.shownTarget(u.traps.labels, e.Source)
 	}
 	title := u.eventTitle(e)
 	m := op.Record(gtx.Ops)
@@ -292,7 +289,7 @@ func (u *ui) eventRowView(gtx C, i int) D {
 			fixed(eventColumns.ts, th.Label(12, c.Muted, eventTime(e.Ts)).Layout),
 			fixed(eventColumns.cat, th.Label(11, c.Muted, u.vocabulary(categoryKeys, e.Category)).Layout),
 			share(eventColumns.src, func(gtx C) D {
-				return th.Tip(&r.srcTip, cmpOr(e.Source, "—")).Layout(gtx, th.Label(12, c.Text, source).Layout)
+				return th.Tip(&r.srcTip, cmpOr(u.anon.shownAddr(e.Source), "—")).Layout(gtx, th.Label(12, c.Text, source).Layout)
 			}),
 			share(eventColumns.oid, func(gtx C) D {
 				if e.OID == "" {
@@ -302,7 +299,7 @@ func (u *ui) eventRowView(gtx C, i int) D {
 				return th.Tip(&r.oidTip, s.tip).Layout(gtx, th.Code(11, c.OID, s.name).Layout)
 			}),
 			share(eventColumns.sum, func(gtx C) D {
-				return th.Tip(&r.sumTip, e.Summary).Layout(gtx, th.Label(12, c.Text, title).Layout)
+				return th.Tip(&r.sumTip, u.anon.shownText(e.Summary)).Layout(gtx, th.Label(12, c.Text, title).Layout)
 			}),
 			fixed(eventColumns.button, func(gtx C) D {
 				if e.PayloadSize == 0 {

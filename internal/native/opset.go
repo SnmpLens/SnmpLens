@@ -226,7 +226,7 @@ func (u *ui) confirmDialog(gtx C) {
 					u.field(tr.T("common.oid"), th.Code(13, th.C.Text, oid).Wrapped(4).Layout, nil),
 					u.field(tr.T("common.value"), th.Code(13, th.C.Text, op.Value).Wrapped(6).Layout, nil),
 					u.field(tr.T("common.type"), th.Label(13, th.C.Text, op.ValueType).Layout, nil),
-					u.field(tr.T("operations.setConfirm.targets"), th.Code(13, th.C.Text, strings.Join(f.askingTargets, ", ")).Wrapped(6).Layout, nil),
+					u.field(tr.T("operations.setConfirm.targets"), th.Code(13, th.C.Text, strings.Join(mapStrings(f.askingTargets, u.anon.shownAddr), ", ")).Wrapped(6).Layout, nil),
 					th.Checkbox(&f.dontAsk, tr.T("operations.setConfirm.dontAskAgain")).Layout,
 				)
 			})

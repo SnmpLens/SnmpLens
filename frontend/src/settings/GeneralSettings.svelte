@@ -1,7 +1,8 @@
 <script>
   import { _, locale } from 'svelte-i18n';
   import { SUPPORTED_LOCALES } from '../i18n/index.js';
-  import { MonitorCleanup } from '../../wailsjs/go/app/App';
+  import { MonitorCleanup, InterfaceGet, InterfaceSet, InterfaceRestart, OpenURL } from '../../wailsjs/go/app/App';
+  import { onMount } from 'svelte';
   import Icon from '../Icon.svelte';
   import { updateStore } from '../stores/updateStore';
   import { notificationStore } from '../stores/notifications';
@@ -34,6 +35,41 @@
     locale.set(newLocale);
   }
 
+  // Which window `SnmpLens` opens: Go's file, written at once rather than on
+  // Save, since it is read before either window exists.
+  let iface = null;
+  let ifaceBusy = false;
+
+  onMount(async () => {
+    try {
+      iface = await InterfaceGet();
+    } catch (e) {
+      console.warn('InterfaceGet failed:', e);
+    }
+  });
+
+  async function chooseInterface(window) {
+    if (!iface || iface.window === window) return;
+    ifaceBusy = true;
+    try {
+      iface = await InterfaceSet(window);
+    } catch (e) {
+      notificationStore.add(String(e), 'error');
+    } finally {
+      ifaceBusy = false;
+    }
+  }
+
+  async function restartInterface() {
+    ifaceBusy = true;
+    try {
+      await InterfaceRestart();
+    } catch (e) {
+      notificationStore.add(get(_)('settings.general.interfaceRestartFailed', { values: { error: String(e) } }), 'error');
+      ifaceBusy = false;
+    }
+  }
+
   async function handleCleanup() {
     cleaningUp = true;
     try {
@@ -47,6 +83,40 @@
     }
   }
 </script>
+
+{#if iface}
+<fieldset>
+  <legend><Icon name="monitor" size={15} /> {$_('settings.general.interfaceTitle')}</legend>
+  <div class="persist-section">
+    {#if iface.webview}
+      <div class="theme-switcher interface-switcher">
+        {#each ['native', 'webview'] as w}
+          <button class="theme-btn" class:active={iface.window === w} disabled={ifaceBusy} on:click={() => chooseInterface(w)}>
+            {w === 'native' ? $_('settings.general.interfaceNative') : $_('settings.general.interfaceClassic')}
+          </button>
+        {/each}
+      </div>
+      <span class="anon-hint">{iface.window === 'native' ? $_('settings.general.interfaceNativeHint') : $_('settings.general.interfaceClassicHint')}</span>
+      {#if iface.window !== iface.running}
+        <div class="version-row">
+          <span class="version-label">{$_('settings.general.interfaceNextStart')}</span>
+          <button class="btn btn-small" disabled={ifaceBusy} on:click={restartInterface}>
+            <Icon name="refresh-cw" size={14} /> {$_('settings.general.interfaceRestart')}
+          </button>
+        </div>
+      {/if}
+    {:else}
+      <span class="anon-hint">{$_('settings.general.interfaceNativeOnly')}</span>
+    {/if}
+    <div class="version-row">
+      <span class="version-label">{$_('settings.general.interfaceReportHint')}</span>
+      <button class="btn btn-small" on:click={() => OpenURL(iface.report)}>
+        <Icon name="message-square-warning" size={14} /> {$_('settings.general.interfaceReport')}
+      </button>
+    </div>
+  </div>
+</fieldset>
+{/if}
 
 <fieldset>
   <legend>{$_('settings.general.networkTitle')}</legend>
@@ -337,6 +407,10 @@
     margin-bottom: 5px;
     font-size: 0.9em;
     color: var(--text-light);
+  }
+
+  .interface-switcher {
+    max-width: 400px;
   }
 
   .anon-hint {

@@ -312,7 +312,7 @@ func (u *ui) monitorUpdate(gtx C, f frame) {
 		c.view.Update(gtx)
 		c.mode.Update(gtx)
 		if !c.autoMode {
-			if typ := firstType(f.all[s.ID]); typ != "" {
+			if typ := firstType(sessionOIDs(s), f.all[s.ID]); typ != "" {
 				c.autoMode = true
 				if isCounter(typ) && c.mode.Selected == modeRaw {
 					c.mode.Selected = modeRate
@@ -377,15 +377,24 @@ func (u *ui) monitorUpdate(gtx C, f frame) {
 }
 
 // firstType is the SNMP type of the first reading that says one.
-func firstType(byOID map[string][]point) string {
-	for _, ps := range byOID {
-		for _, p := range ps {
+//
+// It is the first reading to carry a type, as `s.results.find` finds it: the
+// earliest, and in a round the OID the session names first. A map is not an
+// order — taken from one, a session polling a counter beside sysUpTime was put
+// on its rate or left raw as the map happened to iterate.
+func firstType(oids []string, byOID map[string][]point) string {
+	typ, at := "", time.Time{}
+	for _, oid := range oids {
+		for _, p := range byOID[oid] {
 			if p.typ != "" {
-				return p.typ
+				if typ == "" || p.at.Before(at) {
+					typ, at = p.typ, p.at
+				}
+				break
 			}
 		}
 	}
-	return ""
+	return typ
 }
 
 // startPolling is handleStartPolling: the form checked as the webview checks

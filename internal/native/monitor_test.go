@@ -175,6 +175,29 @@ func showSessions(s *shell, sessions []storage.Session, running map[string]bool,
 
 func ptr(v float64) *float64 { return &v }
 
+// The type that puts a card on its rate is the first reading's, as
+// `s.results.find` finds it: the earliest, and in one round the OID the
+// session names first — never whichever OID a map gives first.
+func TestTheFirstReadingsTypeIsTheEarliest(t *testing.T) {
+	now := time.Now()
+	ticks := point{at: now, typ: "TimeTicks"}
+	octets := point{at: now, typ: "Counter32"}
+	earlier := point{at: now.Add(-time.Second), typ: "Gauge32"}
+	byOID := map[string][]point{"a": {{at: now.Add(-time.Hour)}, ticks}, "b": {octets}}
+	for range 20 {
+		if got := firstType([]string{"b", "a"}, byOID); got != "Counter32" {
+			t.Fatalf("one round: %q, want the OID named first", got)
+		}
+	}
+	byOID["c"] = []point{earlier}
+	if got := firstType([]string{"b", "a", "c"}, byOID); got != "Gauge32" {
+		t.Errorf("%q, want the earliest", got)
+	}
+	if got := firstType([]string{"x"}, byOID); got != "" {
+		t.Errorf("an OID with no reading: %q", got)
+	}
+}
+
 // A session's card says what it polls and how, switches a counter to its rate
 // once, and drives the session through the same bound methods: stop, resume,
 // remove, the statistics and the guardrail's question.

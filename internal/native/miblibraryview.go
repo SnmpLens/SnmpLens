@@ -32,11 +32,7 @@ func (u *ui) mibTabPage(gtx C) D {
 	}
 	dims := layout.Inset{Top: 12, Left: 16, Right: 16, Bottom: 12}.Layout(gtx, func(gtx C) D {
 		if p.editor {
-			return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
-				layout.Rigid(views),
-				layout.Rigid(layout.Spacer{Height: 10}.Layout),
-				layout.Flexed(1, func(gtx C) D { return u.notDrawn(gtx, tabMIB) }),
-			)
+			return u.editorPage(gtx, views)
 		}
 		return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
 			layout.Rigid(views),

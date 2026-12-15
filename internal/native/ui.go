@@ -147,6 +147,7 @@ type ui struct {
 	network  networkPage
 	sim      simDialog
 	lib      libraryPage
+	editor   mibEditor
 
 	// The Dashboard's: one tab per bound session, the one shown, the page's
 	// scrolling and each chart's state.

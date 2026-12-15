@@ -1,0 +1,26 @@
+[
+  {
+    "key": "objectType",
+    "text": "${name} OBJECT-TYPE\n    SYNTAX      Integer32\n    MAX-ACCESS  read-only\n    STATUS      current\n    DESCRIPTION\n        \"Describe what this object reports.\"\n    ::= { parent 1 }\n"
+  },
+  {
+    "key": "moduleIdentity",
+    "text": "${name} MODULE-IDENTITY\n    LAST-UPDATED \"202601010000Z\"\n    ORGANIZATION \"Your organisation\"\n    CONTACT-INFO\n        \"Who to contact.\"\n    DESCRIPTION\n        \"What this module covers.\"\n    ::= { enterprises 99999 }\n"
+  },
+  {
+    "key": "textualConvention",
+    "text": "${name} ::= TEXTUAL-CONVENTION\n    STATUS      current\n    DESCRIPTION\n        \"What this type means.\"\n    SYNTAX      Integer32\n"
+  },
+  {
+    "key": "table",
+    "text": "${name}Table OBJECT-TYPE\n    SYNTAX      SEQUENCE OF ${Name}Entry\n    MAX-ACCESS  not-accessible\n    STATUS      current\n    DESCRIPTION\n        \"What this table lists.\"\n    ::= { parent 1 }\n\n${name}Entry OBJECT-TYPE\n    SYNTAX      ${Name}Entry\n    MAX-ACCESS  not-accessible\n    STATUS      current\n    DESCRIPTION\n        \"One row.\"\n    INDEX   { ${name}Index }\n    ::= { ${name}Table 1 }\n\n${Name}Entry ::= SEQUENCE {\n    ${name}Index    Integer32,\n    ${name}Descr    DisplayString\n}\n\n${name}Index OBJECT-TYPE\n    SYNTAX      Integer32 (1..2147483647)\n    MAX-ACCESS  not-accessible\n    STATUS      current\n    DESCRIPTION\n        \"Identifies a row.\"\n    ::= { ${name}Entry 1 }\n\n${name}Descr OBJECT-TYPE\n    SYNTAX      DisplayString\n    MAX-ACCESS  read-only\n    STATUS      current\n    DESCRIPTION\n        \"What this row is.\"\n    ::= { ${name}Entry 2 }\n"
+  },
+  {
+    "key": "imports",
+    "text": "IMPORTS\n    MODULE-IDENTITY, OBJECT-TYPE, Integer32, Counter32\n        FROM SNMPv2-SMI\n    DisplayString, TEXTUAL-CONVENTION\n        FROM SNMPv2-TC;\n"
+  },
+  {
+    "key": "module",
+    "text": "${name} DEFINITIONS ::= BEGIN\n\nIMPORTS\n    MODULE-IDENTITY, OBJECT-TYPE\n        FROM SNMPv2-SMI;\n\nEND\n"
+  }
+]

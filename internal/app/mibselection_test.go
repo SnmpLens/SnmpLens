@@ -3,7 +3,10 @@ package app
 import (
 	"encoding/json"
 	"os"
+	"path/filepath"
 	"reflect"
+	"slices"
+	"strconv"
 	"testing"
 )
 
@@ -57,5 +60,33 @@ func TestTheKeptSelectionIsRead(t *testing.T) {
 	}
 	if _, err := a.keptMibPaths(); err == nil {
 		t.Fatal("a document of the wrong shape was read")
+	}
+}
+
+// The editor's reload in a window drawn in Go rebuilds the MIBs the settings
+// keep, a file switched off staying off, and says how the tree stands.
+func TestTheEditorsReloadRebuildsTheKeptMibs(t *testing.T) {
+	a, mibDir := newMibApp(t)
+	a.configDir = t.TempDir()
+	for _, name := range []string{"A-MIB", "B-MIB"} {
+		if err := os.WriteFile(filepath.Join(mibDir, name), []byte(name+" DEFINITIONS ::= BEGIN\nEND\n"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	doc := `{"enabledMibs":{` + strconv.Quote(mibDir) + `:{"B-MIB":false}}}`
+	if err := a.StateSave("snmplens_paths", doc); err != nil {
+		t.Fatal(err)
+	}
+	res := (&Lifecycle{a: a}).RebuildMibs()
+	var read []string
+	for _, d := range res.Diagnostics {
+		read = append(read, d.FileName)
+	}
+	if !slices.Contains(read, "A-MIB") || slices.Contains(read, "B-MIB") {
+		t.Errorf("rebuilt %q", read)
+	}
+	// Neither core module is in this folder, so the probe fails, and says so.
+	if res.Health.Ok || len(res.Health.Failures) == 0 {
+		t.Errorf("the health: %+v", res.Health)
 	}
 }

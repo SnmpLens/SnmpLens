@@ -190,8 +190,11 @@ jobs:
           go test $TAGS -race -count=1 $others & rest=$!
           go test $TAGS -race -count=1 -run '^Test[A-H]' ./pkg/mib & first=$!
           go test $TAGS -race -count=1 -skip '^Test[A-H]' ./pkg/mib & second=$!
+          # The editor's copy of gvcode is a module of its own, which ./...
+          # does not reach: its tests hold the patches SNMPLENS.md lists.
+          (cd third_party/gvcode && go test -race -count=1 ./...) & gvcode=$!
           status=0
-          for p in $rest $first $second; do wait $p || status=1; done
+          for p in $rest $first $second $gvcode; do wait $p || status=1; done
           exit $status
 
       - name: Save the Go caches

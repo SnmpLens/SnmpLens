@@ -1,0 +1,735 @@
+[
+ {
+  "name": "a module header",
+  "text": "ACME-MIB DEFINITIONS ::= BEGIN\n\nIMPORTS\n    MODULE-IDENTITY, OBJECT-TYPE, Integer32\n        FROM SNMPv2-SMI;\n\nEND\n",
+  "runs": [
+   [
+    "ACME-MIB ",
+    ""
+   ],
+   [
+    "DEFINITIONS",
+    "kw"
+   ],
+   [
+    " ",
+    ""
+   ],
+   [
+    "::=",
+    "op"
+   ],
+   [
+    " ",
+    ""
+   ],
+   [
+    "BEGIN",
+    "kw"
+   ],
+   [
+    "\n\n",
+    ""
+   ],
+   [
+    "IMPORTS",
+    "kw"
+   ],
+   [
+    "\n    ",
+    ""
+   ],
+   [
+    "MODULE-IDENTITY",
+    "mac"
+   ],
+   [
+    ",",
+    "pun"
+   ],
+   [
+    " ",
+    ""
+   ],
+   [
+    "OBJECT-TYPE",
+    "mac"
+   ],
+   [
+    ",",
+    "pun"
+   ],
+   [
+    " ",
+    ""
+   ],
+   [
+    "Integer32",
+    "ty"
+   ],
+   [
+    "\n        ",
+    ""
+   ],
+   [
+    "FROM",
+    "kw"
+   ],
+   [
+    " SNMPv2-SMI",
+    ""
+   ],
+   [
+    ";",
+    "pun"
+   ],
+   [
+    "\n\n",
+    ""
+   ],
+   [
+    "END",
+    "kw"
+   ],
+   [
+    "\n",
+    ""
+   ]
+  ]
+ },
+ {
+  "name": "an object",
+  "text": "acmeObject OBJECT-TYPE\n    SYNTAX      Integer32 (1..2147483647)\n    MAX-ACCESS  read-only\n    STATUS      current\n    DESCRIPTION\n        \"The object.\"\n    ::= { acme 1 }\n",
+  "runs": [
+   [
+    "acmeObject ",
+    ""
+   ],
+   [
+    "OBJECT-TYPE",
+    "mac"
+   ],
+   [
+    "\n    ",
+    ""
+   ],
+   [
+    "SYNTAX",
+    "kw"
+   ],
+   [
+    "      ",
+    ""
+   ],
+   [
+    "Integer32",
+    "ty"
+   ],
+   [
+    " ",
+    ""
+   ],
+   [
+    "(",
+    "pun"
+   ],
+   [
+    "1",
+    "num"
+   ],
+   [
+    "..",
+    ""
+   ],
+   [
+    "2147483647",
+    "num"
+   ],
+   [
+    ")",
+    "pun"
+   ],
+   [
+    "\n    ",
+    ""
+   ],
+   [
+    "MAX-ACCESS",
+    "kw"
+   ],
+   [
+    "  ",
+    ""
+   ],
+   [
+    "read-only",
+    "val"
+   ],
+   [
+    "\n    ",
+    ""
+   ],
+   [
+    "STATUS",
+    "kw"
+   ],
+   [
+    "      ",
+    ""
+   ],
+   [
+    "current",
+    "val"
+   ],
+   [
+    "\n    ",
+    ""
+   ],
+   [
+    "DESCRIPTION",
+    "kw"
+   ],
+   [
+    "\n        ",
+    ""
+   ],
+   [
+    "\"The object.\"",
+    "str"
+   ],
+   [
+    "\n    ",
+    ""
+   ],
+   [
+    "::=",
+    "op"
+   ],
+   [
+    " ",
+    ""
+   ],
+   [
+    "{",
+    "pun"
+   ],
+   [
+    " acme ",
+    ""
+   ],
+   [
+    "1",
+    "num"
+   ],
+   [
+    " ",
+    ""
+   ],
+   [
+    "}",
+    "pun"
+   ],
+   [
+    "\n",
+    ""
+   ]
+  ]
+ },
+ {
+  "name": "a string across lines",
+  "text": "DESCRIPTION\n    \"line one\n     line two -- not a comment\n     OBJECT-TYPE\"\n    ::= { x 2 }\n",
+  "runs": [
+   [
+    "DESCRIPTION",
+    "kw"
+   ],
+   [
+    "\n    ",
+    ""
+   ],
+   [
+    "\"line one",
+    "str"
+   ],
+   [
+    "\n",
+    ""
+   ],
+   [
+    "     line two -- not a comment",
+    "str"
+   ],
+   [
+    "\n",
+    ""
+   ],
+   [
+    "     OBJECT-TYPE\"",
+    "str"
+   ],
+   [
+    "\n    ",
+    ""
+   ],
+   [
+    "::=",
+    "op"
+   ],
+   [
+    " ",
+    ""
+   ],
+   [
+    "{",
+    "pun"
+   ],
+   [
+    " x ",
+    ""
+   ],
+   [
+    "2",
+    "num"
+   ],
+   [
+    " ",
+    ""
+   ],
+   [
+    "}",
+    "pun"
+   ],
+   [
+    "\n",
+    ""
+   ]
+  ]
+ },
+ {
+  "name": "a comment ended on its line",
+  "text": "SYNTAX -- a note -- Counter32\n",
+  "runs": [
+   [
+    "SYNTAX",
+    "kw"
+   ],
+   [
+    " ",
+    ""
+   ],
+   [
+    "-- a note --",
+    "com"
+   ],
+   [
+    " ",
+    ""
+   ],
+   [
+    "Counter32",
+    "ty"
+   ],
+   [
+    "\n",
+    ""
+   ]
+  ]
+ },
+ {
+  "name": "a comment to the end of the line",
+  "text": "STATUS current -- \"not a string\nREFERENCE \"RFC 1213\"\n",
+  "runs": [
+   [
+    "STATUS",
+    "kw"
+   ],
+   [
+    " ",
+    ""
+   ],
+   [
+    "current",
+    "val"
+   ],
+   [
+    " ",
+    ""
+   ],
+   [
+    "-- \"not a string",
+    "com"
+   ],
+   [
+    "\n",
+    ""
+   ],
+   [
+    "REFERENCE",
+    "kw"
+   ],
+   [
+    " ",
+    ""
+   ],
+   [
+    "\"RFC 1213\"",
+    "str"
+   ],
+   [
+    "\n",
+    ""
+   ]
+  ]
+ },
+ {
+  "name": "a string never closed",
+  "text": "DESCRIPTION \"runs on\nand on\n",
+  "runs": [
+   [
+    "DESCRIPTION",
+    "kw"
+   ],
+   [
+    " ",
+    ""
+   ],
+   [
+    "\"runs on",
+    "str"
+   ],
+   [
+    "\n",
+    ""
+   ],
+   [
+    "and on",
+    "str"
+   ],
+   [
+    "\n",
+    ""
+   ]
+  ]
+ },
+ {
+  "name": "numbers, words and punctuation",
+  "text": "x ::= { iso(1) org(3) 6 1 } -- arcs\nINDEX { a, b }; 3com-mib | y\n",
+  "runs": [
+   [
+    "x ",
+    ""
+   ],
+   [
+    "::=",
+    "op"
+   ],
+   [
+    " ",
+    ""
+   ],
+   [
+    "{",
+    "pun"
+   ],
+   [
+    " iso",
+    ""
+   ],
+   [
+    "(",
+    "pun"
+   ],
+   [
+    "1",
+    "num"
+   ],
+   [
+    ")",
+    "pun"
+   ],
+   [
+    " org",
+    ""
+   ],
+   [
+    "(",
+    "pun"
+   ],
+   [
+    "3",
+    "num"
+   ],
+   [
+    ")",
+    "pun"
+   ],
+   [
+    " ",
+    ""
+   ],
+   [
+    "6",
+    "num"
+   ],
+   [
+    " ",
+    ""
+   ],
+   [
+    "1",
+    "num"
+   ],
+   [
+    " ",
+    ""
+   ],
+   [
+    "}",
+    "pun"
+   ],
+   [
+    " ",
+    ""
+   ],
+   [
+    "-- arcs",
+    "com"
+   ],
+   [
+    "\n",
+    ""
+   ],
+   [
+    "INDEX",
+    "kw"
+   ],
+   [
+    " ",
+    ""
+   ],
+   [
+    "{",
+    "pun"
+   ],
+   [
+    " a",
+    ""
+   ],
+   [
+    ",",
+    "pun"
+   ],
+   [
+    " b ",
+    ""
+   ],
+   [
+    "};",
+    "pun"
+   ],
+   [
+    " 3com-mib ",
+    ""
+   ],
+   [
+    "|",
+    "pun"
+   ],
+   [
+    " y\n",
+    ""
+   ]
+  ]
+ },
+ {
+  "name": "what is not a word",
+  "text": "a - b -x _y ..= : :: ::=\n",
+  "runs": [
+   [
+    "a - b -x _y ..= : :: ",
+    ""
+   ],
+   [
+    "::=",
+    "op"
+   ],
+   [
+    "\n",
+    ""
+   ]
+  ]
+ },
+ {
+  "name": "tabs and wide characters",
+  "text": "\tSYNTAX Gauge32 -- é漢字\n\t\"ü\" deprecated\n",
+  "runs": [
+   [
+    "\t",
+    ""
+   ],
+   [
+    "SYNTAX",
+    "kw"
+   ],
+   [
+    " ",
+    ""
+   ],
+   [
+    "Gauge32",
+    "ty"
+   ],
+   [
+    " ",
+    ""
+   ],
+   [
+    "-- é漢字",
+    "com"
+   ],
+   [
+    "\n\t",
+    ""
+   ],
+   [
+    "\"ü\"",
+    "str"
+   ],
+   [
+    " ",
+    ""
+   ],
+   [
+    "deprecated",
+    "val"
+   ],
+   [
+    "\n",
+    ""
+   ]
+  ]
+ },
+ {
+  "name": "a type and a value that look alike",
+  "text": "TruthValue true false OCTET STRING SIZE (0..255) BITS\n",
+  "runs": [
+   [
+    "TruthValue",
+    "ty"
+   ],
+   [
+    " ",
+    ""
+   ],
+   [
+    "true",
+    "val"
+   ],
+   [
+    " ",
+    ""
+   ],
+   [
+    "false",
+    "val"
+   ],
+   [
+    " ",
+    ""
+   ],
+   [
+    "OCTET",
+    "ty"
+   ],
+   [
+    " ",
+    ""
+   ],
+   [
+    "STRING",
+    "ty"
+   ],
+   [
+    " ",
+    ""
+   ],
+   [
+    "SIZE",
+    "kw"
+   ],
+   [
+    " ",
+    ""
+   ],
+   [
+    "(",
+    "pun"
+   ],
+   [
+    "0",
+    "num"
+   ],
+   [
+    "..",
+    ""
+   ],
+   [
+    "255",
+    "num"
+   ],
+   [
+    ")",
+    "pun"
+   ],
+   [
+    " ",
+    ""
+   ],
+   [
+    "BITS",
+    "ty"
+   ],
+   [
+    "\n",
+    ""
+   ]
+  ]
+ },
+ {
+  "name": "a quote right after a word",
+  "text": "REVISION\"201901010000Z\"\n",
+  "runs": [
+   [
+    "REVISION",
+    "kw"
+   ],
+   [
+    "\"201901010000Z\"",
+    "str"
+   ],
+   [
+    "\n",
+    ""
+   ]
+  ]
+ },
+ {
+  "name": "an empty text",
+  "text": "",
+  "runs": []
+ },
+ {
+  "name": "three dashes",
+  "text": "--- comment ---- x\n",
+  "runs": [
+   [
+    "--- comment ---- x",
+    "com"
+   ],
+   [
+    "\n",
+    ""
+   ]
+  ]
+ }
+]

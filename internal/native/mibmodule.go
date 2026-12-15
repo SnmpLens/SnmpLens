@@ -137,7 +137,7 @@ func (u *ui) updateModuleDetail(gtx C) {
 		u.setSwitched(acts.switchOn, true)
 	}
 	if d.editor.Clicked(gtx) {
-		u.notYet(u.tr.T("mibLibrary.openInEditor"))
+		u.openInEditor(row.File)
 	}
 	if d.tree.Clicked(gtx) {
 		u.showInTree(*row)

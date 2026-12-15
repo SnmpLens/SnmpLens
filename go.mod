@@ -13,6 +13,7 @@ require (
 	github.com/gosnmp/gomib v0.13.3-0.20261119144159-7184e8af4c20
 	github.com/gosnmp/gosnmp v1.47.0
 	github.com/minio/selfupdate v0.6.0
+	github.com/oligo/gvcode v0.8.2
 	github.com/prometheus-community/pro-bing v0.9.1
 	github.com/wailsapp/wails/v2 v2.17.1
 	golang.org/x/crypto v0.60.0
@@ -25,6 +26,7 @@ require (
 require (
 	aead.dev/minisign v0.2.0 // indirect
 	gioui.org/shader v1.0.9 // indirect
+	github.com/andybalholm/stroke v0.0.0-20251027184313-5126dd7227a1 // indirect
 	github.com/bep/debounce v1.2.1 // indirect
 	github.com/dustin/go-humanize v1.1.0 // indirect
 	github.com/gabriel-vasile/mimetype v1.4.16 // indirect
@@ -44,6 +46,7 @@ require (
 	github.com/ncruces/go-strftime v1.1.0 // indirect
 	github.com/pkg/browser v0.0.0-20240102092130-5ac0b6a4141c // indirect
 	github.com/pkg/errors v0.9.1 // indirect
+	github.com/rdleal/intervalst v1.5.0 // indirect
 	github.com/remyoudompheng/bigfft v0.0.0-20230129092748-24d4a6f8daec // indirect
 	github.com/rivo/uniseg v0.4.7 // indirect
 	github.com/samber/lo v1.49.1 // indirect
@@ -51,11 +54,16 @@ require (
 	github.com/valyala/bytebufferpool v1.0.0 // indirect
 	github.com/valyala/fasttemplate v1.2.2 // indirect
 	github.com/wailsapp/go-webview2 v1.0.22 // indirect
-	golang.org/x/exp/shiny v0.0.0-20250408133849-7e4ce0ab07d0 // indirect
-	golang.org/x/image v0.43.0 // indirect
+	golang.org/x/exp v0.0.0-20261014143641-f0251eb4aa3e // indirect
+	golang.org/x/exp/shiny v0.0.0-20261014143641-f0251eb4aa3e // indirect
+	golang.org/x/image v0.47.0 // indirect
 	golang.org/x/net v0.64.0 // indirect
 	golang.org/x/sync v0.25.0 // indirect
 	modernc.org/libc v1.80.1 // indirect
 	modernc.org/mathutil v1.7.1 // indirect
 	modernc.org/memory v1.12.1 // indirect
 )
+
+// gvcode is the MIB editor's surface in the native window, carried with two
+// fixes that cannot wait for a release: third_party/gvcode/SNMPLENS.md.
+replace github.com/oligo/gvcode => ./third_party/gvcode

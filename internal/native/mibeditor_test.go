@@ -1,0 +1,411 @@
+package native
+
+import (
+	"errors"
+	"fmt"
+	"maps"
+	"slices"
+	"strings"
+	"sync"
+	"testing"
+
+	"gioui.org/io/key"
+
+	"SnmpLens/pkg/mib"
+)
+
+// fakeEditor is the MIB folder in memory: its files, their drafts, what was
+// saved and rebuilt.
+type fakeEditor struct {
+	edMu       sync.Mutex
+	edFiles    map[string]string
+	drafts     map[string]string
+	edSaved    []string
+	forced     []bool
+	conflict   bool
+	rebuilt    int
+	quick      []string
+	mutedAsked [][]string
+}
+
+func (f *fakeEditor) MibEditorList() ([]mib.FileInfo, error) {
+	f.edMu.Lock()
+	defer f.edMu.Unlock()
+	var out []mib.FileInfo
+	for _, name := range slices.Sorted(maps.Keys(f.edFiles)) {
+		out = append(out, mib.FileInfo{Name: name, Bundled: name == "SNMPv2-TC"})
+	}
+	return out, nil
+}
+
+// fakeAnalysis finds what the tests write: a misspelt type is an error, a
+// word UNUSED an unused import, an OBJECT-TYPE an entry of the outline.
+func fakeAnalysis(content string) mib.Analysis {
+	var an mib.Analysis
+	errs := 0
+	for i, line := range strings.Split(content, "\n") {
+		if c := strings.Index(line, "Integerr32"); c >= 0 {
+			an.Diagnostics = append(an.Diagnostics, mib.Diagnostic{Line: i + 1, Column: c + 1, Severity: "error", Code: "unknown-type", Message: "no type Integerr32", Symbol: "Integerr32"})
+			errs++
+		}
+		if c := strings.Index(line, "UNUSED"); c >= 0 {
+			an.Diagnostics = append(an.Diagnostics, mib.Diagnostic{Line: i + 1, Column: c + 1, Severity: "info", Code: "unused-import", Message: "imported, never used", Symbol: fmt.Sprintf("U%d", i)})
+		}
+		if strings.Contains(line, "OBJECT-TYPE") {
+			an.Outline = append(an.Outline, mib.OutlineItem{Name: strings.Fields(line)[0], Kind: "object", Line: i + 1, Column: 1})
+		}
+	}
+	an.Verdict = mib.Verdict{Level: "ok"}
+	if errs > 0 {
+		an.Verdict = mib.Verdict{Level: "error", Count: errs}
+	}
+	return an
+}
+
+func (f *fakeEditor) MibEditorRead(name string) (mib.Source, error) {
+	f.edMu.Lock()
+	defer f.edMu.Unlock()
+	text, ok := f.edFiles[name]
+	if !ok {
+		return mib.Source{}, errors.New("no such file " + name)
+	}
+	s := mib.Source{Name: name, Content: text, Eol: "lf", Encoding: "utf-8", Sha256: "sha:" + text, Bundled: name == "SNMPv2-TC"}
+	s.SetAnalysis(fakeAnalysis(text))
+	return s, nil
+}
+
+func (f *fakeEditor) MibEditorReadAs(name, enc string) (mib.Source, error) {
+	s, err := f.MibEditorRead(name)
+	s.Encoding = enc
+	return s, err
+}
+
+func (f *fakeEditor) MibEditorReopenExternalAs(string) (mib.Source, error) {
+	return mib.Source{}, errors.New("nothing opened from outside")
+}
+
+func (f *fakeEditor) MibEditorOpenExternal() (mib.Source, error) {
+	text := "EXT-MIB DEFINITIONS ::= BEGIN\nEND\n"
+	s := mib.Source{Name: "EXT-MIB", Path: "/far/EXT-MIB.txt", External: true, Content: text, Eol: "lf", Encoding: "utf-8"}
+	s.SetAnalysis(fakeAnalysis(text))
+	return s, nil
+}
+
+func (f *fakeEditor) MibEditorEncodings() []string { return []string{"utf-8", "windows-1252"} }
+
+func (f *fakeEditor) MibEditorAnalyse(_, content string) mib.Analysis { return fakeAnalysis(content) }
+
+func (f *fakeEditor) MibEditorSave(name, content, sha string, force bool) (mib.SaveResult, error) {
+	f.edMu.Lock()
+	defer f.edMu.Unlock()
+	if f.conflict && !force {
+		return mib.SaveResult{Conflict: true}, nil
+	}
+	f.edFiles[name] = content
+	f.edSaved, f.forced = append(f.edSaved, name), append(f.forced, force)
+	return mib.SaveResult{Saved: true, Sha256: "sha:" + content}, nil
+}
+
+func (f *fakeEditor) MibEditorRestoreBundled(name string) (mib.Source, error) {
+	f.edMu.Lock()
+	f.edFiles[name] = "BUNDLED"
+	f.edMu.Unlock()
+	return f.MibEditorRead(name)
+}
+
+func (f *fakeEditor) MibEditorSymbols() mib.Catalogue {
+	return mib.Catalogue{Symbols: []mib.Symbol{{Name: "ifIndex", Module: "IF-MIB"}, {Name: "ifDescr", Module: "IF-MIB"}, {Name: "sysDescr", Module: "SNMPv2-MIB"}}}
+}
+
+func (f *fakeEditor) MibEditorFixImports(content string) mib.ImportFix {
+	return mib.ImportFix{Content: strings.Replace(content, "BEGIN", "BEGIN\nIMPORTS ifIndex FROM IF-MIB;", 1), Missing: []mib.MissingImport{{Symbol: "ifIndex"}}}
+}
+
+func (f *fakeEditor) MibEditorQuickFix(content, code string, symbols []string) mib.QuickFixResult {
+	f.edMu.Lock()
+	f.quick = append(f.quick, code+":"+strings.Join(symbols, ","))
+	f.edMu.Unlock()
+	n := strings.Count(content, "UNUSED")
+	return mib.QuickFixResult{Content: strings.ReplaceAll(content, "UNUSED", "used"), Fixed: make([]string, n)}
+}
+
+func (f *fakeEditor) MibEditorRepair(content string) mib.RepairResult { return mib.RepairResult{} }
+
+func (f *fakeEditor) MibEditorSaveDraft(name, content string) error {
+	f.edMu.Lock()
+	defer f.edMu.Unlock()
+	f.drafts[name] = content
+	return nil
+}
+
+func (f *fakeEditor) MibEditorReadDraft(name string) (string, error) {
+	f.edMu.Lock()
+	defer f.edMu.Unlock()
+	return f.drafts[name], nil
+}
+
+func (f *fakeEditor) MibEditorDiscardDraft(name string) error {
+	f.edMu.Lock()
+	defer f.edMu.Unlock()
+	delete(f.drafts, name)
+	return nil
+}
+
+func (f *fakeEditor) MibEditorSetMutedRules(codes []string) []string {
+	f.edMu.Lock()
+	defer f.edMu.Unlock()
+	f.mutedAsked = append(f.mutedAsked, codes)
+	return slices.DeleteFunc(slices.Clone(codes), func(c string) bool { return !mib.Mutable(c) })
+}
+
+func (f *fakeEditor) RebuildMibs() mib.Reloaded {
+	f.edMu.Lock()
+	defer f.edMu.Unlock()
+	f.rebuilt++
+	return mib.Reloaded{Health: mib.Health{Ok: true, Modules: 3}}
+}
+
+func (f *fakeEditor) draft(name string) (string, bool) {
+	f.edMu.Lock()
+	defer f.edMu.Unlock()
+	d, ok := f.drafts[name]
+	return d, ok
+}
+
+const acmeMib = "ACME-MIB DEFINITIONS ::= BEGIN\nacmeTemp OBJECT-TYPE\n    SYNTAX Integerr32\nEND\n"
+
+// editorShell is a shell on the MIB tab's Editor view over two files.
+func editorShell(t *testing.T) (*shell, *mibEditor) {
+	t.Helper()
+	s := newShell(t, 1400)
+	s.app.edFiles = map[string]string{"ACME-MIB": acmeMib, "OTHER-MIB": "OTHER-MIB DEFINITIONS ::= BEGIN\nEND\n"}
+	s.app.drafts = map[string]string{}
+	s.u.showMibView(true)
+	e := &s.u.editor
+	s.settle("the files", func() bool { return len(e.files) == 2 })
+	return s, e
+}
+
+// type writes text at the caret as the keyboard does.
+func (s *shell) typeText(e *mibEditor, text string) {
+	start, end := e.surface.ed.Selection()
+	s.r.Queue(key.EditEvent{Range: key.Range{Start: start, End: end}, Text: text})
+	s.frame()
+}
+
+func (s *shell) openFile(e *mibEditor, name string) {
+	s.t.Helper()
+	s.push(clickOf(e.fileRows, name))
+	s.settle("the file open", func() bool { return e.src != nil && e.src.Name == name })
+	s.frame()
+}
+
+func TestTheEditorOpensEditsAndSavesAFile(t *testing.T) {
+	s, e := editorShell(t)
+	s.openFile(e, "ACME-MIB")
+	if got := e.surface.text(); got != acmeMib {
+		t.Fatalf("on the surface: %q", got)
+	}
+	if len(e.listed()) != 1 || len(e.surface.diags) != 1 {
+		t.Errorf("the analysis it opened with: %v", e.listed())
+	}
+	if len(e.an.Outline) != 1 || e.an.Outline[0].Name != "acmeTemp" {
+		t.Errorf("the outline: %v", e.an.Outline)
+	}
+
+	// Typing makes it unsaved, analysed after a pause, kept as a draft.
+	e.surface.jumpTo(3, 19)
+	s.frame()
+	s.typeText(e, "X")
+	if !e.dirty() || !e.checking {
+		t.Fatalf("typed: dirty %v, checking %v, %q", e.dirty(), e.checking, e.buffer)
+	}
+	if !strings.Contains(e.buffer, "IntegerXr32") {
+		t.Errorf("the buffer: %q", e.buffer)
+	}
+	s.settle("the analysis", func() bool { return !e.checking })
+	if len(e.listed()) != 0 {
+		t.Errorf("the type is no longer misspelt, and still: %v", e.listed())
+	}
+	s.settle("the draft", func() bool { d, ok := s.app.draft("ACME-MIB"); return ok && d == e.buffer })
+
+	said := s.settle("saved", func() bool {
+		if !e.saving && e.dirty() {
+			s.push(&e.save)
+		}
+		s.app.edMu.Lock()
+		defer s.app.edMu.Unlock()
+		return s.app.rebuilt == 1
+	})
+	if e.dirty() || e.src.Sha256 != "sha:"+e.buffer {
+		t.Errorf("after the save: dirty %v, sha %q", e.dirty(), e.src.Sha256)
+	}
+	if _, ok := s.app.draft("ACME-MIB"); ok {
+		t.Error("the draft outlived the save")
+	}
+	s.settle("the reload said", func() bool { return len(s.said) > 0 && strings.Contains(strings.Join(s.said, "|"), "3 modules") })
+	_ = said
+	if !strings.Contains(strings.Join(s.said, "|"), "ACME-MIB saved.") {
+		t.Errorf("said %q", s.said)
+	}
+
+	// Undo, from the toolbar, back to the text before the edit.
+	s.push(&e.undo)
+	if !strings.Contains(e.buffer, "Integerr32") || !e.dirty() {
+		t.Errorf("undone: %q", e.buffer)
+	}
+}
+
+func TestTheEditorAsksBeforeLosingChanges(t *testing.T) {
+	s, e := editorShell(t)
+	s.openFile(e, "ACME-MIB")
+	s.typeText(e, "-- note\n")
+	if !e.dirty() {
+		t.Fatal("not dirty")
+	}
+
+	// Another file asks first; Escape is Cancel.
+	s.push(clickOf(e.fileRows, "OTHER-MIB"))
+	if e.asking == nil {
+		t.Fatal("another file opened over unsaved changes")
+	}
+	s.press(key.NameEscape, 0)
+	if e.asking != nil || e.src.Name != "ACME-MIB" {
+		t.Fatalf("after Escape: %v, %s", e.asking, e.src.Name)
+	}
+	s.push(clickOf(e.fileRows, "OTHER-MIB"))
+	s.push(&e.askYes)
+	s.settle("the other file", func() bool { return e.src.Name == "OTHER-MIB" })
+	if _, ok := s.app.draft("ACME-MIB"); ok {
+		t.Error("the changes let go of are still a draft")
+	}
+
+	// A file changed on disk is overwritten only when the person says so.
+	s.app.conflict = true
+	s.typeText(e, "-- mine\n")
+	s.push(&e.save)
+	s.settle("the conflict", func() bool { return e.asking != nil })
+	s.push(&e.askYes)
+	s.settle("forced", func() bool {
+		s.app.edMu.Lock()
+		defer s.app.edMu.Unlock()
+		return len(s.app.forced) == 1 && s.app.forced[0]
+	})
+}
+
+func TestTheEditorRecoversADraft(t *testing.T) {
+	s, e := editorShell(t)
+	s.app.drafts["ACME-MIB"] = "ACME-MIB DEFINITIONS ::= BEGIN\r\nEND\r\n"
+	s.openFile(e, "ACME-MIB")
+	if e.buffer != "ACME-MIB DEFINITIONS ::= BEGIN\nEND\n" || !e.dirty() {
+		t.Errorf("recovered %q", e.buffer)
+	}
+	if !strings.Contains(strings.Join(s.said, "|"), "recovered") {
+		t.Errorf("said %q", s.said)
+	}
+
+	// A file from outside keeps its draft under its path, not its name.
+	s.push(&e.askNo) // nothing asked: the push is harmless
+	e.src.Content = e.buffer
+	s.push(&e.external)
+	s.settle("the outside file", func() bool { return e.src.External })
+	if draftKey(e.src) != "ext__far_EXT-MIB.txt" {
+		t.Errorf("its draft: %q", draftKey(e.src))
+	}
+}
+
+func TestTheProblemTableFixesAndMutes(t *testing.T) {
+	s, e := editorShell(t)
+	s.app.edFiles["ACME-MIB"] = "ACME-MIB DEFINITIONS ::= BEGIN\nIMPORTS UNUSED\n UNUSED\nx Integerr32\nEND\n"
+	s.openFile(e, "ACME-MIB")
+	tb := &e.table
+	if len(fixAllCodes(e.listed())) != 1 {
+		t.Fatalf("fix all: %v", fixAllCodes(e.listed()))
+	}
+	s.push(clickOf(tb.fixAll, "unused-import"))
+	s.settle("fixed", func() bool { return !strings.Contains(e.buffer, "UNUSED") })
+	if !e.surface.canUndo() {
+		t.Error("the fix is not one undoable edit")
+	}
+	s.push(&e.undo)
+	s.settle("analysed again", func() bool { return !e.checking && len(e.listed()) == 3 })
+
+	// Sorted by line, the first row is the first import.
+	s.push(clickOf(tb.heads, "line"))
+	if rows := e.shownProblems(); rows[0].Line != 2 {
+		t.Fatalf("by line: %v", rows)
+	}
+	s.push(&tb.mute[0])
+	s.settle("muted", func() bool { return slices.Contains(e.muted, "unused-import") })
+	s.settle("the document", func() bool {
+		st, _ := s.app.StateLoad()
+		return st[mutedRulesKey] == `["unused-import"]`
+	})
+	if len(e.listed()) != 1 {
+		t.Errorf("the muted rule is still listed: %v", e.listed())
+	}
+	s.push(clickOf(tb.unmute, "unused-import"))
+	s.settle("unmuted", func() bool { return len(e.muted) == 0 })
+
+	// Hidden, the errors leave the table; the copy is of what is shown.
+	s.push(clickOf(tb.sevs, "error"))
+	if rows := e.shownProblems(); len(rows) != 2 || rows[0].Severity == "error" {
+		t.Errorf("errors hidden: %v", rows)
+	}
+}
+
+func TestTheEditorTakesTheMutedRulesAtStart(t *testing.T) {
+	s := newShell(t, 1400)
+	s.app.edFiles, s.app.drafts = map[string]string{}, map[string]string{}
+	s.u.adoptMutedRules(`["tabs","syntax"]`)
+	s.settle("taken", func() bool { return len(s.u.editor.muted) == 1 })
+	if s.u.editor.muted[0] != "tabs" {
+		t.Errorf("muted %v", s.u.editor.muted)
+	}
+}
+
+func TestTheLibraryOpensAFileInTheEditor(t *testing.T) {
+	s, e := editorShell(t)
+	s.u.showMibView(false)
+	s.frame()
+	s.u.openInEditor("OTHER-MIB")
+	s.settle("open in the editor", func() bool { return e.src != nil && s.u.lib.editor })
+	if e.src.Name != "OTHER-MIB" {
+		t.Errorf("opened %q", e.src.Name)
+	}
+}
+
+func TestSnippetsAndSymbolsAreWrittenAtTheCaret(t *testing.T) {
+	s, e := editorShell(t)
+	s.openFile(e, "OTHER-MIB")
+	e.surface.jumpTo(2, 1)
+	s.u.editorInsert(snippetText(smiSnippets[0]))
+	if !strings.Contains(e.buffer, "myObject OBJECT-TYPE") || !e.dirty() {
+		t.Errorf("the snippet: %q", e.buffer)
+	}
+	if got := matchingSymbols(e.catalogue, "if"); len(got) != 2 {
+		t.Errorf("symbols: %v", got)
+	}
+	if matchingSymbols(e.catalogue, "i") != nil {
+		t.Error("a symbol from one character")
+	}
+}
+
+// Every snippet, severity and column is named in the window's language: a
+// key built at run time is one keys_test.go cannot read.
+func TestEveryEditorWordIsTranslated(t *testing.T) {
+	s := newShell(t, 900)
+	for _, sn := range smiSnippets {
+		if got := s.u.snippetLabel(sn.Key); got == sn.Key || strings.HasPrefix(got, "mibEditor.") {
+			t.Errorf("the snippet %s is named %q", sn.Key, got)
+		}
+	}
+	for _, col := range problemColumns {
+		if got := s.u.problemColumnTitle(col); got == col || strings.HasPrefix(got, "mibEditor.") {
+			t.Errorf("the column %s is titled %q", col, got)
+		}
+	}
+	if s.u.severityWord("hint") != s.u.severityWord("info") {
+		t.Error("an unknown severity is not info")
+	}
+}

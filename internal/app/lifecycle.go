@@ -120,6 +120,11 @@ func (l *Lifecycle) SetMibSources(p MibSourcePrefs) error { return l.a.keepMibSo
 // for a window drawn in Go, which has no mibStore.
 func (l *Lifecycle) LoadMibs() mib.MibLoadResponse { return l.a.loadKeptMibs() }
 
+// RebuildMibs is the MIB editor's reload for a window drawn in Go, after a
+// save or a restore: the MIBs LoadMibs loads, rebuilt as MibEditorReload
+// rebuilds them, so a tree that no longer resolves is said and journalled.
+func (l *Lifecycle) RebuildMibs() mib.Reloaded { return l.a.rebuildKeptMibs() }
+
 // NameOIDs names OIDs by the loaded MIBs — module, object, instance — for a
 // window drawn in Go. The renderer asks ResolveOids instead.
 func (l *Lifecycle) NameOIDs(oids []string) map[string]mib.OidName {

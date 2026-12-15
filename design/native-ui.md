@@ -281,6 +281,18 @@ Proposed on 2026-12-15, the prototype seen.
     are the scroll bars.
   So: gvcode, once its bracket search is fixed upstream or patched under a `replace`, for the files most people
   open, with a file past a size the editor names opened read-only or left to the webview while it remains.
+  Then the first half (`internal/native/mibeditor.go`, `mibeditorview.go`, `mibproblems.go`, `smisurface.go`,
+  `smitoken.go`): gvcode v0.8.2 under `third_party/gvcode`, its bracket search bounded to 4 KiB round the caret and
+  its undo able to say whether there is anything to undo (`SNMPLENS.md`, each with a test). The Editor view drawn: the
+  files with their verdicts and "problems only", the outline filtered, a file opened with its analysis (a draft
+  recovered, an encoding chosen, one from outside), the analysis after a pause and the draft after a longer one,
+  undo and redo, a snippet or a symbol inserted at the caret, Revert, a standard MIB restored, a save with its
+  conflict asked about and the MIBs rebuilt once (`Lifecycle.RebuildMibs`); the problem table sorted, filtered by
+  severity, copied, each finding fixed or muted, a rule fixed everywhere, the imports fixed, the file repaired. The
+  colours are the tokeniser's ported and held to it by one table both tests read (`testdata/smitokens.json`), the
+  underlines `cmDiagnostics.js`'s rule. The Library and the import report open a file in it. Left for the second
+  half: the file list's menu and its actions (`FileActions.svelte`), completion, the hover card, search, the
+  diagnostic's actions on the underline, the problem table resized, and `editorcheck` against the Gio surface.
 - [ ] **6. The rest of the pages**: Operations (the table view, the transposition), Traps, Events, History, the MIB
   tree and the Library, Network (discovery, the port map, the topology), the simulator, the settings.
   Traps first (`internal/native/traps.go`, `trapsview.go`): `TrapPanel.svelte` whole. The listener
@@ -360,7 +372,7 @@ Proposed on 2026-12-15, the prototype seen.
   secret sent; the faults. What Go serves — a category, a model, a parameter — names its key at run time, so a test
   holds each to `en.json`, the literal ones being the key test's.
   Then the MIB Library (`internal/native/miblibrary.go`, `miblibraryview.go`, `mibmodule.go`, `mibdiagram.go`,
-  `mibdiagramview.go`, `mibimportreport.go`): the MIB tab's two views, the Editor's said not drawn yet, and
+  `mibdiagramview.go`, `mibimportreport.go`): the MIB tab's two views, the Editor's at step 5, and
   `MibLibraryPanel.svelte` whole. The search typed and asked after a pause, the latest answer alone kept, a page at a
   time; the states with their counts; the scope, the library or the sources too, and one source; the modules a search
   by name lacked the names of, offered to download. A module chosen is described (`MibModuleInfo`, asked again after

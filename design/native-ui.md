@@ -173,7 +173,15 @@ Proposed on 2026-12-15, the prototype seen.
   - [ ] **c. The rest of the components**: menus and drop-downs, dialogs, tooltips, notifications, and the list, the
     table and the tree drawn for thousands of rows (only what is on screen is laid out). The dialog, the drop-down
     list, the fieldset and the notifications came first, with the settings that needed them (below); the context
-    menu and the tree came with the MIB panel (below); the tooltips, the table and the long lists remain.
+    menu and the tree came with the MIB panel (below); then the table, before the pages that list thousands of
+    rows: `kit.Table` is a table of DATA, given the text of each cell, so that what the webview's tables do is done
+    once — the search (a regular expression, or the words as typed, as the webview's filter reads it, with its count),
+    the sort by a header (natural: `ifIndex.9` before `.10`, an OID arc by arc), the columns dragged into another
+    order, the transposition (one line per column, one column per row, the first column kept still), the copy as
+    tab-separated lines the way round the screen shows it. Only what is on screen is laid out, across as well as
+    down; the selection is kept by the rows' keys, so it survives a sort or a search; Ctrl, Shift and the keys work as
+    a desktop list's; a menu per cell and per header. And the tooltips (`kit.Tip`, after the pointer rests, as a
+    title attribute's).
   - **The MIB tree in the panel** (the user's order of 2026-12-15, with the targets and more settings sections):
     `MibPanel.svelte` whole but for the SNMP operations — the search over names, OIDs, descriptions, syntaxes and
     enumerations with its filters by kind and access, the compact view folding a chain of single children into one

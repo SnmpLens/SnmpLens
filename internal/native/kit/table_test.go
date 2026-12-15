@@ -1,0 +1,329 @@
+package kit
+
+import (
+	"fmt"
+	"image"
+	"slices"
+	"strings"
+	"testing"
+
+	"gioui.org/f32"
+	"gioui.org/io/key"
+	"gioui.org/io/pointer"
+)
+
+// walkTable is a walk's rows — OID, value, type — and the model of a table
+// of them: 120, 200 (growing) and 80 dp wide, the type not sorting.
+type walkTable struct {
+	rows    [][3]string
+	version int
+}
+
+func walkOf(n int) *walkTable {
+	w := &walkTable{}
+	for i := 1; i <= n; i++ {
+		w.rows = append(w.rows, [3]string{fmt.Sprintf("1.3.6.1.2.1.2.2.1.2.%d", i), fmt.Sprintf("Gi1/0/%d", i), "OctetString"})
+	}
+	return w
+}
+
+func (w *walkTable) model() TableModel {
+	return TableModel{
+		Columns: []TableColumn{{Title: "OID", Width: 120, Mono: true}, {Title: "Value", Width: 200, Grow: 1}, {Title: "Type", Width: 80, NoSort: true}},
+		Rows:    len(w.rows),
+		Version: w.version,
+		Key:     func(i int) any { return w.rows[i][0] },
+		Text:    func(i, c int) string { return w.rows[i][c] },
+	}
+}
+
+func (h *harness) table(t *Table, w *walkTable) func(C) D {
+	return func(gtx C) D { return h.th.Table(t, w.model()).Layout(gtx) }
+}
+
+func (h *harness) clickWith(at image.Point, mods key.Modifiers) {
+	p := f32.Pt(float32(at.X), float32(at.Y))
+	h.r.Queue(
+		pointer.Event{Kind: pointer.Press, Source: pointer.Mouse, Buttons: pointer.ButtonPrimary, Position: p, Modifiers: mods},
+		pointer.Event{Kind: pointer.Release, Source: pointer.Mouse, Buttons: pointer.ButtonPrimary, Position: p, Modifiers: mods},
+	)
+}
+
+func (h *harness) drag(from, to image.Point) {
+	h.r.Queue(
+		pointer.Event{Kind: pointer.Press, Source: pointer.Mouse, Buttons: pointer.ButtonPrimary, Position: f32.Pt(float32(from.X), float32(from.Y))},
+		pointer.Event{Kind: pointer.Move, Source: pointer.Mouse, Buttons: pointer.ButtonPrimary, Position: f32.Pt(float32(to.X), float32(to.Y))},
+		pointer.Event{Kind: pointer.Release, Source: pointer.Mouse, Buttons: pointer.ButtonPrimary, Position: f32.Pt(float32(to.X), float32(to.Y))},
+	)
+}
+
+// rowY is the middle of line i under the headers, 28 px: a line is as tall
+// as 13 sp of the monospace and its 10 dp of padding, plus the line under
+// it, 29 px.
+func rowY(i int) int { return 28 + i*29 + 14 }
+
+// A press selects a row and says which cell; Ctrl adds one, Shift takes the
+// rows between; the secondary button asks for the cell's menu, taking the
+// row into the selection first. The selection follows its rows when they
+// are sorted.
+func TestATableSelectsAsADesktopListDoes(t *testing.T) {
+	h := newHarness(500)
+	var tb Table
+	w := walkOf(10)
+	draw := h.table(&tb, w)
+	h.frame(draw)
+	h.frame(draw)
+	h.click(image.Pt(450, rowY(2)))
+	evs := tb.Update(h.gtx)
+	if len(evs) != 1 || evs[0].Kind != TableClick || evs[0].Row != 2 || evs[0].Col != 2 {
+		t.Fatalf("a click on the third row's last cell: %+v", evs)
+	}
+	h.frame(draw)
+	h.clickWith(image.Pt(50, rowY(5)), key.ModShortcut)
+	tb.Update(h.gtx)
+	h.frame(draw)
+	if got := tb.Selection(); !slices.Equal(got, []int{2, 5}) {
+		t.Fatalf("Ctrl added: %v", got)
+	}
+	h.clickWith(image.Pt(50, rowY(7)), key.ModShift)
+	tb.Update(h.gtx)
+	h.frame(draw)
+	if got := tb.Selection(); !slices.Equal(got, []int{5, 6, 7}) {
+		t.Fatalf("Shift from the last pressed: %v", got)
+	}
+	h.rightClick(image.Pt(200, rowY(0)))
+	evs = tb.Update(h.gtx)
+	if len(evs) != 1 || evs[0].Kind != TableMenu || evs[0].Row != 0 || evs[0].Col != 1 || !slices.Equal(tb.Selection(), []int{0}) {
+		t.Fatalf("a right click outside the selection: %+v, %v", evs, tb.Selection())
+	}
+	h.frame(draw)
+	tb.Sort = TableSort{On: true, Col: 0, Desc: true}
+	h.frame(draw)
+	if tb.view[0] != 9 || !slices.Equal(tb.Selection(), []int{0}) {
+		t.Errorf("sorted the other way: first %d, selection %v", tb.view[0], tb.Selection())
+	}
+}
+
+// A header sorts, a second press the other way, OIDs arc by arc; one that
+// does not sort takes no press.
+func TestATablesHeadersSort(t *testing.T) {
+	h := newHarness(500)
+	var tb Table
+	draw := h.table(&tb, walkOf(12))
+	h.frame(draw)
+	h.frame(draw)
+	h.click(image.Pt(30, 10))
+	if evs := tb.Update(h.gtx); len(evs) != 1 || evs[0].Kind != TableSorted || tb.Sort != (TableSort{On: true, Col: 0}) {
+		t.Fatalf("the first header: %+v, %+v", evs, tb.Sort)
+	}
+	h.frame(draw)
+	if tb.view[8] != 8 || tb.view[9] != 9 {
+		t.Errorf("sorted as text, .10 before .9: %v", tb.view)
+	}
+	h.click(image.Pt(30, 10))
+	tb.Update(h.gtx)
+	h.frame(draw)
+	if !tb.Sort.Desc || tb.view[0] != 11 {
+		t.Errorf("a second press did not turn the order round: %v", tb.view)
+	}
+	h.click(image.Pt(470, 10))
+	if evs := tb.Update(h.gtx); len(evs) != 0 || tb.Sort.Col != 0 {
+		t.Errorf("the type's header, which does not sort: %+v", evs)
+	}
+}
+
+func TestNaturalCompare(t *testing.T) {
+	for _, c := range []struct {
+		a, b string
+		want int
+	}{
+		{"9", "10", -1}, {"-3", "2", -1}, {"1.5", "1.25", 1},
+		{"ifIndex.9", "ifIndex.10", -1}, {"1.3.6.1.2.1.2", "1.3.6.1.2.1.10", -1},
+		{"Gi1/0/2", "gi1/0/10", -1}, {"abc", "ABC", 1}, {"a", "ab", -1}, {"x007", "x7", -1},
+	} {
+		if got := NaturalCompare(c.a, c.b); got != c.want {
+			t.Errorf("%q against %q: %d, want %d", c.a, c.b, got, c.want)
+		}
+	}
+}
+
+// The search keeps the rows any of whose cells it finds, as a regular
+// expression or, when it is not one, as typed; the rows' version makes them
+// found again.
+func TestATableFindsWhatItsSearchAsks(t *testing.T) {
+	h := newHarness(500)
+	var tb Table
+	w := walkOf(30)
+	draw := h.table(&tb, w)
+	tb.Search.SetText("gi1/0/2$")
+	h.frame(draw)
+	if !slices.Equal(tb.view, []int{1}) {
+		t.Errorf("a regular expression, without regard to case: %v", tb.view)
+	}
+	tb.Search.SetText("0/1(")
+	h.frame(draw)
+	if len(tb.view) != 0 {
+		t.Errorf("not a regular expression, as typed: %v", tb.view)
+	}
+	tb.Search.SetText("Gi1/0/1")
+	h.frame(draw)
+	if tb.Shown() != 11 {
+		t.Errorf("1 and 10 to 19: %d", tb.Shown())
+	}
+	w.rows[29][1], w.version = "Gi1/0/1000", w.version+1
+	h.frame(draw)
+	if tb.Shown() != 12 {
+		t.Errorf("after the rows changed: %d", tb.Shown())
+	}
+}
+
+// A header dragged onto another place moves its column there, without
+// sorting; the copy and the grid follow the order shown, and turn with the
+// table.
+func TestATablesColumnsAreMovedAndTurned(t *testing.T) {
+	h := newHarness(500)
+	var tb Table
+	w := walkOf(3)
+	draw := h.table(&tb, w)
+	h.frame(draw)
+	// Gio delivers to a handler only what it was asked for, which Update
+	// asks at every frame of the window.
+	tb.Update(h.gtx)
+	h.frame(draw)
+	// Value (120 to 420) dragged left of OID.
+	h.drag(image.Pt(200, 10), image.Pt(10, 10))
+	evs := tb.Update(h.gtx)
+	if len(evs) != 1 || evs[0].Kind != TableMoved || !slices.Equal(tb.Order(), []int{1, 0, 2}) || tb.Sort.On {
+		t.Fatalf("dragged: %+v, order %v, sort %+v", evs, tb.Order(), tb.Sort)
+	}
+	h.frame(draw)
+	// Type (420 to 500) dragged to the middle of OID, now 300 to 420.
+	h.drag(image.Pt(450, 10), image.Pt(330, 10))
+	tb.Update(h.gtx)
+	h.frame(draw)
+	if !slices.Equal(tb.Order(), []int{1, 2, 0}) {
+		t.Fatalf("dragged again: %v", tb.Order())
+	}
+	if got := tb.Copy(w.model()); got != "Value\tType\tOID\nGi1/0/1\tOctetString\t1.3.6.1.2.1.2.2.1.2.1\nGi1/0/2\tOctetString\t1.3.6.1.2.1.2.2.1.2.2\nGi1/0/3\tOctetString\t1.3.6.1.2.1.2.2.1.2.3\n" {
+		t.Errorf("copied %q", got)
+	}
+	tb.Transposed = true
+	tb.Select(w.rows[1][0])
+	if got := tb.Copy(w.model()); got != "Value\tGi1/0/2\nType\tOctetString\nOID\t1.3.6.1.2.1.2.2.1.2.2\n" {
+		t.Errorf("transposed, copied %q", got)
+	}
+	tb.ResetColumns()
+	tb.SetOrder([]int{0, 0, 1})
+	if !slices.Equal(tb.Order(), []int{0, 1, 2}) {
+		t.Errorf("an order that is not one of every column was taken: %v", tb.Order())
+	}
+}
+
+// Transposed, a line is a column of the model across the rows: a press
+// chooses the row under it, the arrows step through the rows, and only the
+// rows on screen are laid out.
+func TestATransposedTable(t *testing.T) {
+	h := newHarness(600)
+	var tb Table
+	w := walkOf(400)
+	tb.Transposed = true
+	draw := h.table(&tb, w)
+	h.frame(draw)
+	h.frame(draw)
+	if len(tb.laid) != 2 {
+		t.Fatalf("%d lines: the value and the type under the OIDs", len(tb.laid))
+	}
+	// The first column is 140 dp, each row 200 (the widest column).
+	h.click(image.Pt(140+200+50, rowY(0)))
+	evs := tb.Update(h.gtx)
+	if len(evs) != 1 || evs[0].Kind != TableClick || evs[0].Row != 1 || evs[0].Col != 1 {
+		t.Fatalf("a press on the second row's value: %+v", evs)
+	}
+	h.frame(draw)
+	h.r.Queue(key.Event{Name: key.NameRightArrow, State: key.Press})
+	tb.Update(h.gtx)
+	h.frame(draw)
+	if tb.Cursor() != 2 {
+		t.Errorf("Right went to %d", tb.Cursor())
+	}
+	h.r.Queue(key.Event{Name: key.NameEnd, State: key.Press})
+	tb.Update(h.gtx)
+	h.frame(draw)
+	if tb.Cursor() != 399 || tb.scrollX != 400*200-(600-140) {
+		t.Errorf("End: cursor %d, scrolled %d", tb.Cursor(), tb.scrollX)
+	}
+}
+
+// With the table focused, the arrows move the selection, Shift stretches
+// it, Ctrl+A takes every row shown, and Return and Ctrl+C are the page's.
+func TestATablesKeys(t *testing.T) {
+	h := newHarness(500)
+	var tb Table
+	draw := h.table(&tb, walkOf(100))
+	h.frame(draw)
+	h.click(image.Pt(50, rowY(1)))
+	tb.Update(h.gtx)
+	h.frame(draw)
+	press := func(name key.Name, mods key.Modifiers) []TableEvent {
+		h.r.Queue(key.Event{Name: name, Modifiers: mods, State: key.Press})
+		evs := tb.Update(h.gtx)
+		h.frame(draw)
+		return evs
+	}
+	press(key.NameDownArrow, 0)
+	press(key.NameDownArrow, key.ModShift)
+	if got := tb.Selection(); !slices.Equal(got, []int{2, 3}) || tb.Cursor() != 3 {
+		t.Fatalf("Down, then Shift+Down: %v, cursor %d", got, tb.Cursor())
+	}
+	press(key.NameEnd, 0)
+	if got := tb.Selection(); !slices.Equal(got, []int{99}) || tb.list.Position.First == 0 {
+		t.Errorf("End: %v, first row on screen %d", got, tb.list.Position.First)
+	}
+	tb.Search.SetText("Gi1/0/1")
+	tb.Update(h.gtx)
+	h.frame(draw)
+	press("A", key.ModShortcut)
+	if n := len(tb.Selection()); n != 12 {
+		t.Errorf("Ctrl+A over what the search keeps selected %d", n)
+	}
+	if evs := press("C", key.ModShortcut); len(evs) != 1 || evs[0].Kind != TableKey || evs[0].Name != "C" {
+		t.Errorf("Ctrl+C: %+v", evs)
+	}
+	if evs := press(key.NameReturn, 0); len(evs) != 1 || evs[0].Name != key.NameReturn {
+		t.Errorf("Return: %+v", evs)
+	}
+}
+
+// Only the rows on screen are laid out; columns wider than the table scroll
+// across, and a press finds the column under it wherever it is scrolled.
+func TestATableDrawsWhatIsOnScreen(t *testing.T) {
+	h := newHarness(300)
+	var tb Table
+	draw := h.table(&tb, walkOf(5000))
+	h.frame(draw)
+	if n := len(tb.laid); n == 0 || n > 40 {
+		t.Fatalf("%d rows laid out of 5000 in 600 px", n)
+	}
+	if want := []int{0, 120, 320, 400}; !slices.Equal(tb.edges, want) {
+		t.Fatalf("edges %v, want %v: the columns are wider than the table and do not grow", tb.edges, want)
+	}
+	tb.scrollX = 1000
+	h.frame(draw)
+	if tb.scrollX != 100 {
+		t.Errorf("scrolled to %d, past the last column", tb.scrollX)
+	}
+	h.click(image.Pt(250, rowY(0)))
+	if evs := tb.Update(h.gtx); len(evs) != 1 || evs[0].Col != 2 {
+		t.Errorf("a press 250 px in, scrolled 100: %+v", evs)
+	}
+	// Wide enough, the growing column takes what is left.
+	h = newHarness(600)
+	draw = h.table(&tb, walkOf(3))
+	h.frame(draw)
+	if want := []int{0, 120, 520, 600}; !slices.Equal(tb.edges, want) || tb.scrollX != 0 {
+		t.Errorf("edges %v, scrolled %d", tb.edges, tb.scrollX)
+	}
+	if !strings.HasPrefix(tb.Copy(walkOf(3).model()), "OID\tValue\tType\n") {
+		t.Error("the copy has no titles")
+	}
+}

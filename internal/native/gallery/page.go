@@ -1,6 +1,7 @@
 package main
 
 import (
+	"fmt"
 	"image"
 
 	"gioui.org/layout"
@@ -37,6 +38,9 @@ type page struct {
 	open    map[int]bool
 	chosen  int
 	menu    kit.Menu
+	table   kit.Table
+	walk    []walked
+	turn    widget.Clickable
 
 	buttons [12]widget.Clickable
 	toggled bool
@@ -74,6 +78,14 @@ func (p *page) Layout(gtx C) D {
 	for i := range p.buttons {
 		p.buttons[i].Clicked(gtx)
 	}
+	for _, ev := range p.table.Update(gtx) {
+		if ev.Kind == kit.TableMenu || ev.Kind == kit.TableHeaderMenu {
+			p.menu.Open(p.th)
+		}
+	}
+	if p.turn.Clicked(gtx) {
+		p.table.Transposed = !p.table.Transposed
+	}
 	for _, ev := range p.tree.Update(gtx) {
 		switch ev.Kind {
 		case kit.TreeClick:
@@ -86,7 +98,7 @@ func (p *page) Layout(gtx C) D {
 
 	defer p.th.Root(gtx).Pop()
 	kit.Fill(gtx, p.th.C.Bg, image.Rectangle{Max: gtx.Constraints.Max}, 0)
-	sections := []layout.Widget{p.header, p.tabRow, p.buttonRow, p.choiceRow, p.fieldRow, p.formRow, p.treeRow, p.toastRow, p.textRow, p.icons}
+	sections := []layout.Widget{p.header, p.tabRow, p.buttonRow, p.choiceRow, p.fieldRow, p.formRow, p.treeRow, p.tableRow, p.toastRow, p.textRow, p.icons}
 	dims := p.list.Layout(gtx, len(sections), func(gtx C, i int) D {
 		return layout.Inset{Left: 20, Right: 20, Top: 10, Bottom: 10}.Layout(gtx, sections[i])
 	})
@@ -131,6 +143,77 @@ func (p *page) treeRow(gtx C) D {
 		gtx.Constraints.Max.X = min(gtx.Constraints.Max.X, gtx.Dp(320))
 		gtx.Constraints.Max.Y = gtx.Dp(190)
 		return p.th.Tree(&p.tree, rows).Layout(gtx)
+	})
+}
+
+// walked is a row of a walk, as the Operations page shows one.
+type walked struct{ oid, name, value, kind string }
+
+func walkRows() []walked {
+	var out []walked
+	types := []string{"ethernetCsmacd(6)", "softwareLoopback(24)", "ieee8023adLag(161)"}
+	for i := 1; i <= 40; i++ {
+		out = append(out,
+			walked{fmt.Sprintf("1.3.6.1.2.1.2.2.1.2.%d", i), fmt.Sprintf("ifDescr.%d", i), fmt.Sprintf("GigabitEthernet1/0/%d", i), "OctetString"},
+			walked{fmt.Sprintf("1.3.6.1.2.1.2.2.1.3.%d", i), fmt.Sprintf("ifType.%d", i), types[i%3], "Integer"},
+			walked{fmt.Sprintf("1.3.6.1.2.1.2.2.1.10.%d", i), fmt.Sprintf("ifInOctets.%d", i), fmt.Sprint(i * 7919 * 104729), "Counter32"},
+		)
+	}
+	return out
+}
+
+// tableRow is a walk's results: 120 rows of which only those on screen are
+// drawn, searched, sorted by a header, their columns dragged into another
+// order, turned round, selected with the mouse and the keys.
+func (p *page) tableRow(gtx C) D {
+	if p.walk == nil {
+		p.walk = walkRows()
+		p.table.Select(p.walk[4].oid)
+	}
+	th := p.th
+	size := unit.Sp(th.TextSize - 1)
+	m := kit.TableModel{
+		Columns: []kit.TableColumn{
+			{Title: "OID", Width: 200, Mono: true},
+			{Title: "Name", Width: 130, Mono: true},
+			{Title: "Value", Width: 180, Grow: 1, Mono: true},
+			{Title: "Type", Width: 100},
+		},
+		Rows: len(p.walk),
+		Key:  func(i int) any { return p.walk[i].oid },
+		Text: func(i, c int) string {
+			w := p.walk[i]
+			return [4]string{w.oid, w.name, w.value, w.kind}[c]
+		},
+		Cell: func(gtx C, row, col int) D {
+			w := p.walk[row]
+			switch col {
+			case 0:
+				return th.Code(size, th.C.Muted, w.oid).Layout(gtx)
+			case 1:
+				return th.Code(size, th.C.Accent, w.name).Layout(gtx)
+			case 2:
+				return th.Code(size, th.C.Text, w.value).Layout(gtx)
+			}
+			return th.Label(size, th.C.Muted, w.kind).Layout(gtx)
+		},
+	}
+	table := th.Table(&p.table, m)
+	return p.section(gtx, "Table", func(gtx C) D {
+		return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
+			layout.Rigid(func(gtx C) D {
+				return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
+					layout.Flexed(1, func(gtx C) D { return table.SearchField(gtx, "Filter the results") }),
+					layout.Rigid(layout.Spacer{Width: 8}.Layout),
+					layout.Rigid(th.Button(&p.turn, kit.Secondary, "Transpose").On(p.table.Transposed).Layout),
+				)
+			}),
+			layout.Rigid(layout.Spacer{Height: 8}.Layout),
+			layout.Rigid(func(gtx C) D {
+				gtx.Constraints.Max.Y = gtx.Dp(220)
+				return table.Layout(gtx)
+			}),
+		)
 	})
 }
 

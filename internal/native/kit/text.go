@@ -162,3 +162,14 @@ func (th *Theme) Rule(gtx C) D {
 	paint.FillShape(gtx.Ops, th.C.Border, clip.Rect{Max: image.Pt(gtx.Constraints.Max.X, h)}.Op())
 	return D{Size: image.Pt(gtx.Constraints.Max.X, h)}
 }
+
+// Tag is a word on a tint of its own colour, the webview's .type-badge and
+// .access-badge: what kind of thing something is, where a Badge is a count.
+func (th *Theme) Tag(gtx C, col color.NRGBA, s string) D {
+	m := op.Record(gtx.Ops)
+	dims := layout.Inset{Left: 7, Right: 7, Top: 2, Bottom: 2}.Layout(gtx, th.Label(11, col, s).Bold().Layout)
+	call := m.Stop()
+	Fill(gtx, Wash(col, 0.2), image.Rectangle{Max: dims.Size}, gtx.Dp(3))
+	call.Add(gtx.Ops)
+	return dims
+}

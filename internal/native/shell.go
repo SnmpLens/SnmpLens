@@ -86,6 +86,10 @@ func (u *ui) shortcuts(gtx C, class widthClass) {
 		}
 		gtx.Execute(op.InvalidateCmd{})
 		switch {
+		case u.mib.clearing:
+			if e.Name == key.NameEscape {
+				u.mib.clearing = false
+			}
 		case u.settings.open:
 			// The dialog is modal: Escape closes it as Cancel does, and the
 			// rest waits for it.
@@ -228,6 +232,7 @@ func (u *ui) layout(gtx C) D {
 	if u.settings.open {
 		u.settingsDialog(gtx, f)
 	}
+	u.mibOverlays(gtx)
 	u.th.Toasts(&u.toasts).Layout(gtx)
 	u.shortcuts(gtx, class)
 	return dims

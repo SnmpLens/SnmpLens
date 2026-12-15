@@ -33,6 +33,10 @@ type page struct {
 	list    widget.List
 	toasts  kit.Toasts
 	say     [4]widget.Clickable
+	tree    kit.Tree
+	open    map[int]bool
+	chosen  int
+	menu    kit.Menu
 
 	buttons [12]widget.Clickable
 	toggled bool
@@ -41,7 +45,7 @@ type page struct {
 }
 
 func newPage(tr *i18n.Catalog) *page {
-	p := &page{th: kit.NewTheme(), tr: tr}
+	p := &page{th: kit.NewTheme(), tr: tr, open: map[int]bool{0: true, 2: true}, chosen: 3}
 	p.list.Axis = layout.Vertical
 	p.version.Selected = 1
 	p.fields[1].SetText("1.3.6.1.2.1.2.2.1.8")
@@ -70,15 +74,64 @@ func (p *page) Layout(gtx C) D {
 	for i := range p.buttons {
 		p.buttons[i].Clicked(gtx)
 	}
+	for _, ev := range p.tree.Update(gtx) {
+		switch ev.Kind {
+		case kit.TreeClick:
+			p.chosen = ev.Key.(int)
+			p.open[p.chosen] = !p.open[p.chosen]
+		case kit.TreeMenu:
+			p.menu.Open(p.th)
+		}
+	}
 
 	defer p.th.Root(gtx).Pop()
 	kit.Fill(gtx, p.th.C.Bg, image.Rectangle{Max: gtx.Constraints.Max}, 0)
-	sections := []layout.Widget{p.header, p.tabRow, p.buttonRow, p.choiceRow, p.fieldRow, p.formRow, p.toastRow, p.textRow, p.icons}
+	sections := []layout.Widget{p.header, p.tabRow, p.buttonRow, p.choiceRow, p.fieldRow, p.formRow, p.treeRow, p.toastRow, p.textRow, p.icons}
 	dims := p.list.Layout(gtx, len(sections), func(gtx C, i int) D {
 		return layout.Inset{Left: 20, Right: 20, Top: 10, Bottom: 10}.Layout(gtx, sections[i])
 	})
+	p.th.Menu(&p.menu, []kit.MenuItem{
+		{Label: "Copy OID", Icon: "copy"}, {Label: "Copy Name", Icon: "tag"}, {Line: true},
+		{Label: "SNMP GET", Icon: "download"}, {Label: "SNMP SET", Icon: "upload", Off: true},
+	}).Layout(gtx)
 	p.th.Toasts(&p.toasts).Layout(gtx)
 	return dims
+}
+
+// treeRow is a tree as the MIB panel draws it: a chain folded into its
+// row, a row chosen, a search's snippet. A right click opens a menu.
+func (p *page) treeRow(gtx C) D {
+	type node struct {
+		depth      int
+		branch     bool
+		icon, path string
+		label      string
+		hint       string
+		snippet    string
+		parent     int
+	}
+	nodes := []node{
+		{0, true, "folder", "org.dod.", "internet", "(6)", "", -1},
+		{1, false, "folder", "", "directory", "", "", 0},
+		{1, true, "folder", "mgmt.", "mib-2", "(15)", "", 0},
+		{2, true, "layers", "", "system", "", "", 2},
+		{3, false, "circle-dot", "", "sysDescr", "", "description: ...the hardware type and the software...", 3},
+		{3, false, "circle-dot", "", "sysName", "", "", 3},
+		{2, true, "table", "", "ifTable", "", "", 2},
+	}
+	var rows []kit.TreeRow
+	for i, n := range nodes {
+		if n.parent >= 0 && (!p.open[n.parent] || (nodes[n.parent].parent >= 0 && !p.open[nodes[n.parent].parent])) {
+			continue
+		}
+		rows = append(rows, kit.TreeRow{Key: i, Depth: n.depth, Branch: n.branch, Open: p.open[i], Selected: i == p.chosen,
+			Icon: n.icon, Path: n.path, Label: n.label, Hint: n.hint, Snippet: n.snippet})
+	}
+	return p.section(gtx, "Tree", func(gtx C) D {
+		gtx.Constraints.Max.X = min(gtx.Constraints.Max.X, gtx.Dp(320))
+		gtx.Constraints.Max.Y = gtx.Dp(190)
+		return p.th.Tree(&p.tree, rows).Layout(gtx)
+	})
 }
 
 // formRow is a settings page's parts: the sections down the side, a
@@ -147,45 +200,12 @@ func (p *page) section(gtx C, title string, w layout.Widget) D {
 // wrap lays children out left to right, onto as many rows as they need.
 func wrap(gtx C, gap unit.Dp, children ...layout.Widget) D {
 	return layout.Flex{Axis: layout.Vertical}.Layout(gtx, layout.Rigid(func(gtx C) D {
-		return flow(gtx, gtx.Dp(gap), children)
+		ws := make([]func(C) D, len(children))
+		for i, w := range children {
+			ws[i] = w
+		}
+		return kit.Flow(gtx, gap, ws...)
 	}))
-}
-
-// flow places the children in rows, each centred on its row's height.
-func flow(gtx C, gap int, children []layout.Widget) D {
-	width := gtx.Constraints.Max.X
-	var rows [][]recorded
-	var row []recorded
-	x := 0
-	for _, w := range children {
-		g := gtx
-		g.Constraints.Min = image.Point{}
-		rec := recordOf(g, w)
-		if len(row) > 0 && x+rec.size.X > width {
-			rows, row, x = append(rows, row), nil, 0
-		}
-		row = append(row, rec)
-		x += rec.size.X + gap
-	}
-	rows = append(rows, row)
-	y, maxX := 0, 0
-	for i, row := range rows {
-		h := 0
-		for _, r := range row {
-			h = max(h, r.size.Y)
-		}
-		x := 0
-		for _, r := range row {
-			r.at(gtx, image.Pt(x, y+(h-r.size.Y)/2))
-			x += r.size.X + gap
-		}
-		maxX = max(maxX, x-gap)
-		y += h
-		if i < len(rows)-1 {
-			y += gap
-		}
-	}
-	return D{Size: image.Pt(maxX, y)}
 }
 
 func (p *page) tabRow(gtx C) D {

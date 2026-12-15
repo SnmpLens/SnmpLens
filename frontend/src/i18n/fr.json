@@ -2216,9 +2216,6 @@
     "page": {
       "notYet": "Cette page n’est pas encore dessinée dans cette fenêtre : les pages y arrivent une à une. D’ici là, ouvrez SnmpLens sans « ui » pour l’utiliser."
     },
-    "mibTree": {
-      "soon": "L’arbre des MIB arrivera dans cette fenêtre avec la page Opérations SNMP."
-    },
     "settings": {
       "notYet": "Cette section n’est pas encore dans cette fenêtre : les paramètres y arrivent une section à la fois. D’ici là, ouvrez SnmpLens sans « ui » pour la modifier."
     }

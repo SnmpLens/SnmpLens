@@ -40,6 +40,7 @@ type DialogStyle struct {
 	// MaxWidth is the widest the dialog is; it is never wider than 90% of the
 	// window, nor taller than 88% of it.
 	MaxWidth unit.Dp
+	Fit      bool
 }
 
 func (th *Theme) Dialog(d *Dialog, title string) DialogStyle {
@@ -49,9 +50,13 @@ func (th *Theme) Dialog(d *Dialog, title string) DialogStyle {
 func (s DialogStyle) WithIcon(name string) DialogStyle { s.Icon = name; return s }
 func (s DialogStyle) Wide(w unit.Dp) DialogStyle       { s.MaxWidth = w; return s }
 
+// Fitted makes the dialog as tall as what it holds, up to 88% of the window:
+// a question and its answers, rather than a page.
+func (s DialogStyle) Fitted() DialogStyle { s.Fit = true; return s }
+
 // Layout draws the dialog over the whole of gtx.Constraints.Max. The body is
-// given the height the header and the actions leave, exactly: what it holds
-// scrolls inside it.
+// given the height the header and the actions leave, exactly, and what it
+// holds scrolls inside it; fitted, it takes the height it needs.
 func (s DialogStyle) Layout(gtx C, body, actions layout.Widget) D {
 	c := s.th.C
 	win := gtx.Constraints.Max
@@ -61,6 +66,20 @@ func (s DialogStyle) Layout(gtx C, body, actions layout.Widget) D {
 	})
 
 	size := image.Pt(min(gtx.Dp(s.MaxWidth), win.X*9/10), win.Y*88/100)
+	g := gtx
+	g.Constraints = layout.Exact(size)
+	middle := layout.Flexed(1, func(gtx C) D {
+		gtx.Constraints.Min = gtx.Constraints.Max
+		return body(gtx)
+	})
+	if s.Fit {
+		g.Constraints.Min.Y = 0
+		middle = layout.Rigid(body)
+	}
+	rec := op.Record(gtx.Ops)
+	size.Y = s.card(g, middle, actions).Size.Y
+	call := rec.Stop()
+
 	defer op.Offset(image.Pt((win.X-size.X)/2, (win.Y-size.Y)/2)).Push(gtx.Ops).Pop()
 	radius := gtx.Dp(8)
 	r := image.Rectangle{Max: size}
@@ -74,8 +93,13 @@ func (s DialogStyle) Layout(gtx C, body, actions layout.Widget) D {
 	// The card takes the pointer: a click in it does not reach the backdrop.
 	event.Op(gtx.Ops, s.d)
 	paint.FillShape(gtx.Ops, c.Card, clip.Rect(r).Op())
+	call.Add(gtx.Ops)
+	return D{Size: win}
+}
 
-	gtx.Constraints = layout.Exact(size)
+// card is the dialog's header, body and actions, one above the other.
+func (s DialogStyle) card(gtx C, middle layout.FlexChild, actions layout.Widget) D {
+	c := s.th.C
 	line := gtx.Dp(1)
 	return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
 		layout.Rigid(func(gtx C) D {
@@ -95,10 +119,7 @@ func (s DialogStyle) Layout(gtx C, body, actions layout.Widget) D {
 			paint.FillShape(gtx.Ops, c.Border, clip.Rect{Min: image.Pt(0, dims.Size.Y-line), Max: dims.Size}.Op())
 			return dims
 		}),
-		layout.Flexed(1, func(gtx C) D {
-			gtx.Constraints.Min = gtx.Constraints.Max
-			return body(gtx)
-		}),
+		middle,
 		layout.Rigid(func(gtx C) D {
 			m := op.Record(gtx.Ops)
 			dims := layout.Inset{Left: 20, Right: 20, Top: 12, Bottom: 12}.Layout(gtx, func(gtx C) D {

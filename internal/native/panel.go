@@ -104,8 +104,8 @@ func (u *ui) rail(gtx C) D {
 	return D{Size: size}
 }
 
-// mibPanel is the unfolded panel. The MIB tree comes to it with Operations
-// (step 4f); until then it says so, and how many MIBs the window loaded.
+// mibPanel is the unfolded panel: MibPanel.svelte's search, filters,
+// actions, breadcrumb, favourites, tree and details, top to bottom.
 func (u *ui) mibPanel(gtx C, f frame, closable bool) D {
 	size := image.Pt(min(gtx.Dp(panelWidth), gtx.Constraints.Max.X), gtx.Constraints.Max.Y)
 	gtx.Constraints = layout.Exact(size)
@@ -116,7 +116,11 @@ func (u *ui) mibPanel(gtx C, f frame, closable bool) D {
 	area := clip.Rect{Max: size}.Push(gtx.Ops)
 	event.Op(gtx.Ops, &u.panel)
 	area.Pop()
-	layout.UniformInset(12).Layout(gtx, func(gtx C) D {
+	u.updateTree(gtx)
+	t := &u.mib
+	t.height = size.Y
+	gap := layout.Rigid(layout.Spacer{Height: 8}.Layout)
+	layout.UniformInset(10).Layout(gtx, func(gtx C) D {
 		return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
 			layout.Rigid(func(gtx C) D {
 				return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
@@ -131,16 +135,42 @@ func (u *ui) mibPanel(gtx C, f frame, closable bool) D {
 					}),
 				)
 			}),
-			layout.Rigid(layout.Spacer{Height: 16}.Layout),
-			layout.Rigid(u.th.Label(13, u.th.C.Muted, u.tr.T("native.mibTree.soon")).Wrapped(4).Layout),
-			layout.Rigid(layout.Spacer{Height: 10}.Layout),
+			gap,
+			layout.Rigid(u.th.Field(&t.search, u.tr.T("mib.searchPlaceholder")).WithIcon("search").Layout),
 			layout.Rigid(func(gtx C) D {
-				n := u.tr.T("native.status.mibsLoading")
-				if f.mibs >= 0 {
-					n = u.tr.T("native.status.mibsLoaded", "count", f.mibs)
+				if !t.filtering() {
+					return D{}
 				}
-				return u.th.Stated(gtx, kit.StateValue, n, 12)
+				return layout.Inset{Top: 8}.Layout(gtx, u.filterChips)
 			}),
+			gap,
+			layout.Rigid(u.treeActions),
+			layout.Rigid(u.breadcrumb),
+			layout.Rigid(func(gtx C) D {
+				if !t.help {
+					return D{}
+				}
+				return layout.Inset{Top: 8}.Layout(gtx, u.keyboardHelp)
+			}),
+			layout.Rigid(u.favourites),
+			gap,
+			layout.Flexed(1, func(gtx C) D {
+				var said string
+				switch {
+				case f.mibs < 0:
+					said = u.tr.T("mib.loadingMibs")
+				case len(t.rows) == 0 && t.term != "":
+					said = u.tr.T("mib.noMibsFilter")
+				case len(t.rows) == 0:
+					said = u.tr.T("mib.noMibsLoaded")
+				}
+				if said != "" {
+					return u.th.Label(13, u.th.C.Muted, said).Wrapped(4).Layout(gtx)
+				}
+				gtx.Constraints.Min = gtx.Constraints.Max
+				return u.th.Tree(&t.tree, t.rows).Layout(gtx)
+			}),
+			layout.Rigid(u.nodeDetails),
 		)
 	})
 	return D{Size: size}

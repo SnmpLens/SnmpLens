@@ -119,12 +119,14 @@ func TestTheReportFormHasTheFieldsTheAddressFills(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	// A checkout on Windows ends the lines with CRLF.
+	form := strings.ReplaceAll(string(raw), "\r\n", "\n")
 	u, _ := url.Parse(reportURL("v0.0.0"))
 	for key := range u.Query() {
 		if key == "template" {
 			continue
 		}
-		if !strings.Contains(string(raw), "\n    id: "+key+"\n") {
+		if !strings.Contains(form, "\n    id: "+key+"\n") {
 			t.Errorf("the form has no field %q for the address to fill", key)
 		}
 	}

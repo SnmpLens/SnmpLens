@@ -225,12 +225,13 @@ type Theme struct {
 	// mat is Gio's material theme, for the parts of Gio drawn through it: an
 	// editor's selection, a list's scrollbar.
 	mat *material.Theme
-	// window is the window's size and pressAt where the pointer last
-	// pressed in it, both from Root: what an overlay needs to open where
-	// there is room.
-	window  image.Point
-	pressAt image.Point
-	root    int
+	// window is the window's size, pressAt where the pointer last pressed
+	// in it and pointerAt where it last was, all from Root: what an overlay
+	// needs to open where there is room.
+	window    image.Point
+	pressAt   image.Point
+	pointerAt image.Point
+	root      int
 }
 
 // Root is the window's first layout, under everything else: it gives the
@@ -241,12 +242,15 @@ type Theme struct {
 func (th *Theme) Root(gtx C) clip.Stack {
 	th.window = gtx.Constraints.Max
 	for {
-		ev, ok := gtx.Event(pointer.Filter{Target: &th.root, Kinds: pointer.Press})
+		ev, ok := gtx.Event(pointer.Filter{Target: &th.root, Kinds: pointer.Press | pointer.Move | pointer.Enter})
 		if !ok {
 			break
 		}
 		if e, ok := ev.(pointer.Event); ok {
-			th.pressAt = e.Position.Round()
+			th.pointerAt = e.Position.Round()
+			if e.Kind == pointer.Press {
+				th.pressAt = th.pointerAt
+			}
 		}
 	}
 	st := clip.Rect{Max: th.window}.Push(gtx.Ops)

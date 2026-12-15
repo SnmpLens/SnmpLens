@@ -173,7 +173,10 @@ Proposed on 2026-12-15, the prototype seen.
   - [ ] **c. The rest of the components**: menus and drop-downs, dialogs, tooltips, notifications, and the list, the
     table and the tree drawn for thousands of rows (only what is on screen is laid out). The dialog, the drop-down
     list, the fieldset and the notifications came first, with the settings that needed them (below); the context
-    menu and the tree came with the MIB panel (below); the tooltips, the table and the long lists remain.
+    menu and the tree came with the MIB panel (below); then the table, before the pages that list thousands of
+    rows (`kit.Table`: only the rows on screen laid out, headers that sort, the selection kept by the rows' keys so
+    that it survives a sort, Ctrl and Shift and the keys as a desktop list has them, a menu per cell, columns wider
+    than the window scrolled across), and the tooltips (`kit.Tip`, after the pointer rests, as a title attribute's).
   - **The MIB tree in the panel** (the user's order of 2026-12-15, with the targets and more settings sections):
     `MibPanel.svelte` whole but for the SNMP operations — the search over names, OIDs, descriptions, syntaxes and
     enumerations with its filters by kind and access, the compact view folding a chain of single children into one

@@ -101,15 +101,17 @@ func (u *ui) applyService(change func(*service.Config)) {
 	src := u.app
 	go func() {
 		st, err := src.ServiceSetConfig(next)
+		// Said before it is shown, so that whoever waits for the change
+		// finds the message already there.
+		if err != nil {
+			u.m.tell(message{text: err.Error()}, kit.StateBad)
+		} else {
+			u.m.tell(message{key: "service.saved"}, kit.StateGood)
+		}
 		u.m.post(func() {
 			v.saving = false
 			v.show(st)
 		})
-		if err != nil {
-			u.m.tell(message{text: err.Error()}, kit.StateBad)
-			return
-		}
-		u.m.tell(message{key: "service.saved"}, kit.StateGood)
 	}()
 }
 
@@ -124,11 +126,6 @@ func (u *ui) setLogin(enabled bool) {
 			// What the OS holds now, whatever was asked.
 			st = src.AutostartGet()
 		}
-		u.m.post(func() {
-			v.saving = false
-			v.login = &st
-			v.atLogin.Value = st.Enabled
-		})
 		switch {
 		case err != nil:
 			u.m.tell(message{text: err.Error()}, kit.StateBad)
@@ -137,6 +134,11 @@ func (u *ui) setLogin(enabled bool) {
 		default:
 			u.m.tell(message{key: "service.loginRemoved"}, kit.StateGood)
 		}
+		u.m.post(func() {
+			v.saving = false
+			v.login = &st
+			v.atLogin.Value = st.Enabled
+		})
 	}()
 }
 
@@ -151,6 +153,11 @@ func (u *ui) systemStep(step func() (app.SystemServiceLink, error), done message
 		if err != nil {
 			link = src.SystemServiceStatus()
 		}
+		if err != nil {
+			u.m.tell(message{text: err.Error()}, kit.StateBad)
+		} else {
+			u.m.tell(done, kit.StateGood)
+		}
 		u.m.post(func() {
 			v.busy = false
 			v.link = &link
@@ -158,11 +165,6 @@ func (u *ui) systemStep(step func() (app.SystemServiceLink, error), done message
 				v.removing = false
 			}
 		})
-		if err != nil {
-			u.m.tell(message{text: err.Error()}, kit.StateBad)
-			return
-		}
-		u.m.tell(done, kit.StateGood)
 	}()
 }
 

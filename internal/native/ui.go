@@ -107,6 +107,9 @@ func (n *names) label(w preset.Widget, oid string) string {
 
 type ui struct {
 	th *kit.Theme
+	// heard, when set, is given each message as the window shows it: what a
+	// test reads, since the frame is what takes them.
+	heard func(string)
 	// tr is the language the window speaks.
 	tr *i18n.Catalog
 	// deco is the title bar's buttons while the window draws its own, nil

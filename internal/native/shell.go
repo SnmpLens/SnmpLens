@@ -213,7 +213,11 @@ func (u *ui) layout(gtx C) D {
 		f()
 	}
 	for _, t := range u.m.takeTold() {
-		u.toasts.Add(u.say(t.msg), t.state, gtx.Now)
+		text := u.say(t.msg)
+		u.toasts.Add(text, t.state, gtx.Now)
+		if u.heard != nil {
+			u.heard(text)
+		}
 	}
 	f := u.snapshot()
 	class := classOf(float32(gtx.Constraints.Max.X) / gtx.Metric.PxPerDp)

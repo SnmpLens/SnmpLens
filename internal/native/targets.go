@@ -278,12 +278,14 @@ func (u *ui) testTargets(addresses ...string) {
 				state, kind = testFailed, kit.StateBad
 				msg = message{key: "targets.connectionFailed", args: []any{"address", address, "error", err.Error()}}
 			}
+			// Said before it is marked, so that whoever waits for the mark
+			// finds the message already there.
+			u.m.tell(msg, kind)
 			u.m.post(func() {
 				if d.status != nil {
 					d.status[address] = state
 				}
 			})
-			u.m.tell(msg, kind)
 		}
 	}()
 }
@@ -372,6 +374,12 @@ func (u *ui) bindPreset(file, address string, busy *bool) {
 	src := u.app
 	go func() {
 		_, err := src.BindPreset(file, address)
+		// Said before the dialog closes, as the SNMP section's save is.
+		if err != nil {
+			u.m.tell(message{text: err.Error()}, kit.StateBad)
+		} else {
+			u.m.tell(message{key: "targets.presetBound", args: []any{"address", address}}, kit.StateGood)
+		}
 		u.m.post(func() {
 			*busy = false
 			if err == nil {
@@ -379,11 +387,6 @@ func (u *ui) bindPreset(file, address string, busy *bool) {
 				u.targets.open = false
 			}
 		})
-		if err != nil {
-			u.m.tell(message{text: err.Error()}, kit.StateBad)
-			return
-		}
-		u.m.tell(message{key: "targets.presetBound", args: []any{"address", address}}, kit.StateGood)
 	}()
 }
 

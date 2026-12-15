@@ -151,7 +151,10 @@ func (m *model) tell(msg message, state kit.State) {
 }
 
 // post runs f on the window's goroutine at its next frame: how what a
-// goroutine finds reaches the state the window draws from.
+// goroutine finds reaches the state the window draws from. A goroutine that
+// both says and changes something tells first: a frame takes what was told,
+// and whoever waits for the change — a test, the next frame — must find the
+// message already there.
 func (m *model) post(f func()) {
 	m.mu.Lock()
 	m.posted = append(m.posted, f)

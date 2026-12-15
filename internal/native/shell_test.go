@@ -112,6 +112,8 @@ type shell struct {
 	size    image.Point
 	version chan string
 	app     *fakeApp
+	// said is every message the window showed, in order.
+	said []string
 }
 
 // fakeApp is the application as the window asks it, holding its settings in
@@ -207,6 +209,7 @@ func newShell(t *testing.T, width int) *shell {
 	}}
 	m := newModel(func() {})
 	s.u = newUI(m, &names{}, "test", tr, s.app, os.DirFS("../../frontend/src/i18n"))
+	s.u.heard = func(text string) { s.said = append(s.said, text) }
 	s.gtx = layout.Context{Ops: new(op.Ops), Source: s.r.Source(), Metric: unit.Metric{PxPerDp: 1, PxPerSp: 1}}
 	s.frame()
 	return s

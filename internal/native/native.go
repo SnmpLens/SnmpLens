@@ -47,7 +47,6 @@ func Run(opts app.Options) error {
 	n := &names{}
 	u := newUI(m, n, updater.Version)
 
-	ctx, cancel := context.WithCancel(context.Background())
 	release, err := life.Claim()
 	if err != nil {
 		// The window opens all the same, to say so: started from a menu,
@@ -60,6 +59,7 @@ func Run(opts app.Options) error {
 		gioapp.Main()
 		return nil
 	}
+	ctx, cancel := context.WithCancel(context.Background())
 	go func() {
 		life.Start(ctx, desktop{w: w, m: m})
 		m.setSource(a)

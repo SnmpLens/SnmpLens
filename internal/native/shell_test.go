@@ -3,6 +3,8 @@ package native
 import (
 	"image"
 	"os"
+	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -17,6 +19,9 @@ import (
 	"SnmpLens/internal/app"
 	"SnmpLens/internal/native/i18n"
 	"SnmpLens/pkg/events"
+	"SnmpLens/pkg/preset"
+	"SnmpLens/pkg/snmp"
+	"SnmpLens/pkg/storage"
 	"SnmpLens/pkg/updater"
 )
 
@@ -116,7 +121,55 @@ type fakeApp struct {
 	general app.GeneralSettings
 	saved   []app.GeneralSettings
 	state   map[string]string
+	// The targets, the presets the library holds, the sessions bound; what
+	// was asked of the network, behind mu since goroutines ask it.
+	book     *app.TargetBook
+	presets  []preset.Info
+	sessions []storage.Session
+	identity app.DeviceIdentity
+	mu       sync.Mutex
+	asked    []snmp.TestRequest
+	bound    []string
 }
+
+func (f *fakeApp) Targets() *app.TargetBook { return f.book }
+func (f *fakeApp) ChangeTargets(change func(*app.TargetBook) error) error {
+	return change(f.book)
+}
+
+// TargetRequest names the profile in the community, so a test sees which
+// identifiers were asked for.
+func (f *fakeApp) TargetRequest(target, profile string) (snmp.TestRequest, error) {
+	return snmp.TestRequest{Target: target, Community: "public" + profile, Version: "v2c", Port: 161}, nil
+}
+
+func (f *fakeApp) BindPreset(file, target string) (storage.Session, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.bound = append(f.bound, file+"@"+target)
+	return storage.Session{}, nil
+}
+
+// TestConnection fails for 10.9.x.x, as an unreachable device does.
+func (f *fakeApp) TestConnection(req snmp.TestRequest) *snmp.BulkResult {
+	f.mu.Lock()
+	f.asked = append(f.asked, req)
+	f.mu.Unlock()
+	if strings.HasPrefix(req.Target, "10.9.") {
+		return &snmp.BulkResult{Target: req.Target, Error: "request timeout"}
+	}
+	return &snmp.BulkResult{Target: req.Target}
+}
+
+func (f *fakeApp) IdentifyDevice(req snmp.TestRequest) app.DeviceIdentity {
+	f.mu.Lock()
+	f.asked = append(f.asked, req)
+	f.mu.Unlock()
+	return f.identity
+}
+
+func (f *fakeApp) ListPresets() []preset.Info                      { return f.presets }
+func (f *fakeApp) MonitorLoadSessions() ([]storage.Session, error) { return f.sessions, nil }
 
 func (f *fakeApp) StateSave(key, value string) error {
 	if f.state == nil {
@@ -146,6 +199,9 @@ func newShell(t *testing.T, width int) *shell {
 	s.app = &fakeApp{version: s.version, general: app.GeneralSettings{
 		Port: 161, TrapPort: 162, Timeout: 5, Retries: 1, RetentionDays: 30,
 		TrapNotifications: true, AutoCheckUpdates: true, Theme: "system",
+	}, book: &app.TargetBook{
+		List:   []app.Target{{Address: "127.0.0.1", Enabled: true}},
+		Groups: []app.TargetGroup{{ID: "default", Name: "Default"}},
 	}}
 	m := newModel(func() {})
 	s.u = newUI(m, &names{}, "test", tr, s.app, os.DirFS("../../frontend/src/i18n"))
@@ -274,9 +330,12 @@ func TestTheVersionSwitchWritesTheSettings(t *testing.T) {
 // nothing.
 func TestAButtonThisWindowCannotAnswerSaysSo(t *testing.T) {
 	s := newShell(t, 1400)
-	for x := 60; x < 400 && s.u.toasts.Len() == 0; x += 4 {
+	// The simulator's, across the header: the buttons on the way open
+	// their dialogs, which are closed again.
+	for x := 60; x < s.size.X && s.u.toasts.Len() == 0; x += 4 {
 		s.click(x, headerHeight/2)
 		s.frame()
+		s.u.targets.open, s.u.settings.open = false, false
 	}
 	if s.u.toasts.Len() != 1 {
 		t.Fatalf("%d toasts", s.u.toasts.Len())

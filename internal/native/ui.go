@@ -124,6 +124,7 @@ type ui struct {
 	panel    panel
 	tab      kit.Choice
 	settings settingsDialog
+	targets  targetsDialog
 	toasts   kit.Toasts
 	mib      mibTree
 

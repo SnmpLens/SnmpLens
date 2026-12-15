@@ -658,7 +658,7 @@ func (u *ui) updateTree(gtx C) {
 	}
 	// Under a dialog the tree is given nothing: no press reaches it, and
 	// the keys are the dialog's.
-	if !u.settings.open && !t.clearing {
+	if !u.settings.open && !u.targets.open && !t.clearing {
 		for _, ev := range t.tree.Update(gtx) {
 			u.treeEvent(gtx, ev)
 		}

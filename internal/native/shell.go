@@ -90,6 +90,13 @@ func (u *ui) shortcuts(gtx C, class widthClass) {
 			if e.Name == key.NameEscape {
 				u.mib.clearing = false
 			}
+		case u.targets.open:
+			// Escape steps back one thing at a time: the question or the
+			// import over the dialog, an address or a group being named,
+			// then the dialog.
+			if e.Name == key.NameEscape {
+				u.targets.escape()
+			}
 		case u.settings.open:
 			// The dialog is modal: Escape closes it as Cancel does, and the
 			// rest waits for it.
@@ -232,6 +239,9 @@ func (u *ui) layout(gtx C) D {
 	if u.settings.open {
 		u.settingsDialog(gtx, f)
 	}
+	if u.targets.open {
+		u.targetsOverlay(gtx, f)
+	}
 	u.mibOverlays(gtx)
 	u.th.Toasts(&u.toasts).Layout(gtx)
 	u.shortcuts(gtx, class)
@@ -258,7 +268,7 @@ func (u *ui) update(gtx C, f frame, class widthClass) {
 		}
 	}
 	if u.hdr.targets.Clicked(gtx) {
-		u.notYet(u.tr.T("common.target"))
+		u.openTargets(f.started)
 	}
 	if u.hdr.simulator.Clicked(gtx) {
 		u.notYet(u.tr.T("app.status.simulator"))

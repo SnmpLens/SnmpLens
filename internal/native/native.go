@@ -131,6 +131,7 @@ type windowSource interface {
 	CheckForUpdate() updater.UpdateInfo
 	// StateSave writes one of the interface's documents: the favourites.
 	StateSave(key, value string) error
+	targetSource
 }
 
 // loop draws the window until it is destroyed.

@@ -197,7 +197,11 @@ Proposed on 2026-12-15, the prototype seen.
     the list, the groups, which group each is in — are read and changed there as `TargetManager.svelte` does, writing
     those four fields and nothing else, an override kept as written (its credentials are sealed) except where a change
     is about it. The window reaches them through `Lifecycle` (`Targets`, `ChangeTargets`, `TargetRequest`,
-    `BindPreset`); the Targets dialog drawing them is next.
+    `BindPreset`), and the header's Target button opens TargetManager.svelte's dialog over them
+    (`internal/native/targets.go`, `targetsview.go`): the groups as tabs, a target switched on or off, labelled,
+    moved, renamed, tested, given a preset or removed, the add form with Detect and the profile and preset to give,
+    the import, and the questions before deleting, each change written at once. A target's overrides stay the
+    webview's until the SNMP section comes; until then their button says so.
   - [ ] **e. The Monitor page.**
   - [ ] **f. The MIB tree and Operations.**
 - [ ] **5. The MIB editor**, with whatever editing surface Gio can offer: gvcode (v0.2, "far from a good editor" by

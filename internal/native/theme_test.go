@@ -38,7 +38,9 @@ func TestTheColoursAreTheStylesheets(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	css := string(raw)
+	// A Windows checkout has CRLF line endings, and the blocks are found by
+	// their lines.
+	css := strings.ReplaceAll(string(raw), "\r\n", "\n")
 	for _, theme := range []struct {
 		sel    string
 		tokens map[string]uint32

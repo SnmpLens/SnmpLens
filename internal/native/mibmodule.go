@@ -200,26 +200,7 @@ func (u *ui) updateModuleDetail(gtx C) {
 
 // showInTree is the Library's: the module's place in the MIB tree, chosen
 // and unfolded, the panel opened if it was folded.
-func (u *ui) showInTree(row app.MibLibraryRow) {
-	if row.Root == "" {
-		u.m.tell(message{key: "mibEditor.fileActions.notInTree", args: []any{"module", row.Module}}, kit.StateWarn)
-		return
-	}
-	n := u.mib.byOID[row.Root]
-	if n == nil {
-		u.m.tell(message{key: "mib.nodeNotFound", args: []any{"name", row.Module}}, kit.StateBad)
-		return
-	}
-	u.mib.choose(n, true)
-	p := &u.panel
-	switch p.view(p.class) {
-	case panelHidden:
-		p.drawer = true
-	case panelRail:
-		open := true
-		p.open = &open
-	}
-}
+func (u *ui) showInTree(row app.MibLibraryRow) { u.showRootInTree(row.Module, row.Root) }
 
 // moduleDetailView draws the detail pane.
 func (u *ui) moduleDetailView(gtx C) D {

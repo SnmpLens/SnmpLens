@@ -36,6 +36,11 @@ type smiSurface struct {
 	diags  []mib.Diagnostic
 	// save is Ctrl+S pressed in the text, read once by the editor.
 	save bool
+	// fresh is a text set and not laid out yet. gvcode places a caret
+	// through its layout of the text, made with the shaper of the last
+	// frame that drew it: a surface no frame has drawn has none, and an
+	// edit placed by offset there lands at the start.
+	fresh bool
 }
 
 // diagnosticSource is the decorations' source: one set, replaced whole.
@@ -151,6 +156,7 @@ func lineWash(c kit.Colours) color.NRGBA {
 // setText replaces the text, its history with it: opening another file never
 // lets an undo walk back into the previous one.
 func (s *smiSurface) setText(text string, th *kit.Theme) {
+	s.fresh = true
 	s.ed.SetText(text)
 	s.diags = nil
 	s.colour()
@@ -298,7 +304,13 @@ func (s *smiSurface) replaceAll(next string) {
 	}
 	start, end := s.ed.Selection()
 	s.ed.SetCaret(from, to)
-	s.ed.Insert(insert)
+	if insert == "" {
+		// gvcode's Insert does nothing with nothing to insert; Delete
+		// takes the selection, and only it, as one edit.
+		s.ed.Delete(1)
+	} else {
+		s.ed.Insert(insert)
+	}
 	moved := func(p int) int {
 		switch {
 		case p <= from:
@@ -365,5 +377,7 @@ func (s *smiSurface) changedBy(ok bool) bool {
 
 func (s *smiSurface) layout(gtx C, th *kit.Theme) D {
 	s.style(th)
-	return s.ed.Layout(gtx, th.Shaper)
+	dims := s.ed.Layout(gtx, th.Shaper)
+	s.fresh = false
+	return dims
 }

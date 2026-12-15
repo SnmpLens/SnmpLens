@@ -11,6 +11,7 @@ import (
 
 	"gioui.org/io/key"
 
+	"SnmpLens/internal/app"
 	"SnmpLens/pkg/mib"
 )
 
@@ -26,6 +27,13 @@ type fakeEditor struct {
 	rebuilt    int
 	quick      []string
 	mutedAsked [][]string
+	// What the file list's actions did: the files off, those deleted by
+	// the ID of their copy, the copies of each file and what they hold.
+	edOff     map[string]bool
+	edDeleted map[string]string
+	edCopies  map[string][]app.MibBackup
+	copyText  map[string]string
+	edActs    []string
 }
 
 func (f *fakeEditor) MibEditorList() ([]mib.FileInfo, error) {
@@ -33,9 +41,119 @@ func (f *fakeEditor) MibEditorList() ([]mib.FileInfo, error) {
 	defer f.edMu.Unlock()
 	var out []mib.FileInfo
 	for _, name := range slices.Sorted(maps.Keys(f.edFiles)) {
-		out = append(out, mib.FileInfo{Name: name, Bundled: name == "SNMPv2-TC"})
+		module, _, _ := strings.Cut(f.edFiles[name], " DEFINITIONS")
+		out = append(out, mib.FileInfo{Name: name, Module: module, Bundled: name == "SNMPv2-TC"})
 	}
 	return out, nil
+}
+
+func (f *fakeEditor) noteFile(what string) {
+	f.edMu.Lock()
+	defer f.edMu.Unlock()
+	f.edActs = append(f.edActs, what)
+}
+
+func (f *fakeEditor) fileActs() []string {
+	f.edMu.Lock()
+	defer f.edMu.Unlock()
+	return slices.Clone(f.edActs)
+}
+
+func (f *fakeEditor) MibEditorRevealFile(name string) error { f.noteFile("reveal " + name); return nil }
+
+func (f *fakeEditor) MibEditorDuplicateFile(name, newName string) error {
+	f.edMu.Lock()
+	defer f.edMu.Unlock()
+	if _, ok := f.edFiles[newName]; ok {
+		return errors.New(newName + " already exists")
+	}
+	f.edFiles[newName] = f.edFiles[name]
+	return nil
+}
+
+func (f *fakeEditor) MibEditorDeleteFiles(names []string) ([]string, error) {
+	f.edMu.Lock()
+	defer f.edMu.Unlock()
+	var moved []string
+	for _, n := range names {
+		id := n + ".1.deleted"
+		f.edDeleted[id], f.copyText[id] = n, f.edFiles[n]
+		delete(f.edFiles, n)
+		moved = append(moved, n)
+	}
+	return moved, nil
+}
+
+func (f *fakeEditor) MibEditorBackups(name string) ([]app.MibBackup, error) {
+	f.edMu.Lock()
+	defer f.edMu.Unlock()
+	return slices.Clone(f.edCopies[name]), nil
+}
+
+func (f *fakeEditor) MibEditorDeletedFiles() ([]app.MibBackup, error) {
+	f.edMu.Lock()
+	defer f.edMu.Unlock()
+	var out []app.MibBackup
+	for _, id := range slices.Sorted(maps.Keys(f.edDeleted)) {
+		out = append(out, app.MibBackup{ID: id, Name: f.edDeleted[id], SavedAt: "2026-12-15T10:00:00Z", Size: 2048, Deleted: true})
+	}
+	return out, nil
+}
+
+func (f *fakeEditor) MibEditorReadBackup(id string) (string, error) {
+	f.edMu.Lock()
+	defer f.edMu.Unlock()
+	text, ok := f.copyText[id]
+	if !ok {
+		return "", errors.New("no copy " + id)
+	}
+	return text, nil
+}
+
+func (f *fakeEditor) MibEditorRestoreDeleted(id string) (string, error) {
+	f.edMu.Lock()
+	defer f.edMu.Unlock()
+	name := f.edDeleted[id]
+	f.edFiles[name] = f.copyText[id]
+	delete(f.edDeleted, id)
+	return name, nil
+}
+
+func (f *fakeEditor) MibEditorBundledContent(name string) (string, error) { return "BUNDLED", nil }
+
+func (f *fakeEditor) MibEditorModuleRoot(module string) string {
+	if module == "ACME-MIB" {
+		return "1.3.6.1.2.1"
+	}
+	return ""
+}
+
+func (f *fakeEditor) MibFilesOff() map[string]bool {
+	f.edMu.Lock()
+	defer f.edMu.Unlock()
+	return maps.Clone(f.edOff)
+}
+
+func (f *fakeEditor) RenameMibFile(from, to string) error {
+	f.edMu.Lock()
+	defer f.edMu.Unlock()
+	if strings.ContainsAny(to, "/\\") {
+		return errors.New("a name, not a path")
+	}
+	if _, ok := f.edFiles[to]; ok {
+		return errors.New(to + " already exists")
+	}
+	f.edFiles[to] = f.edFiles[from]
+	delete(f.edFiles, from)
+	if d, ok := f.drafts[from]; ok {
+		f.drafts[to] = d
+		delete(f.drafts, from)
+	}
+	if f.edOff[from] {
+		f.edOff[to] = true
+		delete(f.edOff, from)
+	}
+	return nil
 }
 
 // fakeAnalysis finds what the tests write: a misspelt type is an error, a
@@ -180,6 +298,8 @@ func editorShell(t *testing.T) (*shell, *mibEditor) {
 	s := newShell(t, 1400)
 	s.app.edFiles = map[string]string{"ACME-MIB": acmeMib, "OTHER-MIB": "OTHER-MIB DEFINITIONS ::= BEGIN\nEND\n"}
 	s.app.drafts = map[string]string{}
+	s.app.edOff, s.app.edDeleted = map[string]bool{}, map[string]string{}
+	s.app.edCopies, s.app.copyText = map[string][]app.MibBackup{}, map[string]string{}
 	s.u.showMibView(true)
 	e := &s.u.editor
 	s.settle("the files", func() bool { return len(e.files) == 2 })
@@ -188,6 +308,12 @@ func editorShell(t *testing.T) (*shell, *mibEditor) {
 
 // type writes text at the caret as the keyboard does.
 func (s *shell) typeText(e *mibEditor, text string) {
+	// A click on the list leaves the keyboard there, as the webview's
+	// does: the text is clicked into to be typed in.
+	if !s.gtx.Focused(e.surface.ed) {
+		s.gtx.Execute(key.FocusCmd{Tag: e.surface.ed})
+		s.frame()
+	}
 	start, end := e.surface.ed.Selection()
 	s.r.Queue(key.EditEvent{Range: key.Range{Start: start, End: end}, Text: text})
 	s.frame()

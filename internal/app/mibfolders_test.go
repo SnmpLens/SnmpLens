@@ -155,6 +155,50 @@ func TestTheLibrarySwitchesAFileWhereTheSettingsKeepIt(t *testing.T) {
 	}
 }
 
+// A renamed file keeps whether it loads, as mibPathsStore.renameMib keeps it,
+// and its draft.
+func TestARenamedMibKeepsItsSwitch(t *testing.T) {
+	root := t.TempDir()
+	mibDir := filepath.Join(root, "mibs")
+	if err := os.MkdirAll(mibDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	for _, f := range []string{"vendor.txt", "other.txt"} {
+		if err := os.WriteFile(filepath.Join(mibDir, f), []byte("x"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	a := &App{configDir: root, persistentMibDir: mibDir}
+	if err := a.StateSave(mibPathsKey, `{"customPaths":[],"enabledMibs":{"`+jsonEscape(mibDir)+`":{"vendor.txt":false,"other.txt":true}},"detectedMibs":{},"mine":1}`); err != nil {
+		t.Fatal(err)
+	}
+	if err := a.MibEditorSaveDraft("vendor.txt", "draft"); err != nil {
+		t.Fatal(err)
+	}
+	if off := a.mibFilesOff(); len(off) != 1 || !off["vendor.txt"] {
+		t.Fatalf("off: %v", off)
+	}
+	if err := a.renameMibFile("vendor.txt", "  ACME-MIB.txt "); err != nil {
+		t.Fatal(err)
+	}
+	if off := a.mibFilesOff(); len(off) != 1 || !off["ACME-MIB.txt"] {
+		t.Errorf("after the rename, off: %v", off)
+	}
+	if d, _ := a.MibEditorReadDraft("ACME-MIB.txt"); d != "draft" {
+		t.Errorf("the draft: %q", d)
+	}
+	docs, _ := a.StateLoad()
+	if !strings.Contains(docs[mibPathsKey], `"mine":1`) {
+		t.Errorf("a field the window does not know is lost: %s", docs[mibPathsKey])
+	}
+	if err := a.renameMibFile("other.txt", "../x"); err == nil {
+		t.Error("a path is a name")
+	}
+	if _, err := os.Stat(filepath.Join(mibDir, "other.txt")); err != nil {
+		t.Errorf("a refused rename moved the file: %v", err)
+	}
+}
+
 // folderKeyOf is mibLibrary.js's, case for case.
 func TestAFolderIsFoundAsTheLibraryFindsIt(t *testing.T) {
 	if got := normaliseFolder(`C:\MIBs\vendor\`); got != "C:/MIBs/vendor" {

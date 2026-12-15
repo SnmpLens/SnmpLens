@@ -243,6 +243,45 @@ func (a *App) switchMibFiles(list []MibSwitch) ([]string, error) {
 	return refused, err
 }
 
+// mibFilesOff is what the settings switched off in the MIB folder, the MIB
+// editor's isEnabled read the other way: a file is on unless it is written
+// false.
+func (a *App) mibFilesOff() map[string]bool {
+	off := map[string]bool{}
+	p, err := a.keptMibPaths()
+	if err != nil {
+		return off
+	}
+	for name, v := range p.EnabledMibs[a.GetPersistentMibDirectory()] {
+		if on, ok := v.(bool); ok && !on {
+			off[name] = true
+		}
+	}
+	return off
+}
+
+// renameMibFile is the MIB editor's rename: the file and its draft, then
+// whether it loads, which the settings keep by name (mibPathsStore.renameMib).
+// A name that is not a file name is refused before anything moves.
+func (a *App) renameMibFile(from, to string) error {
+	to, err := newFileName(to)
+	if err != nil {
+		return err
+	}
+	if err := a.MibEditorRenameFile(from, to); err != nil {
+		return err
+	}
+	mibDir := a.GetPersistentMibDirectory()
+	return a.changeMibPaths(func(p *mibPaths) error {
+		flags := p.EnabledMibs[mibDir]
+		if v, ok := flags[from]; ok {
+			flags[to] = v
+			delete(flags, from)
+		}
+		return nil
+	})
+}
+
 // detectMibFolder is setDetectedMibs after a fetch: the folder listed again,
 // a file it did not hold before switched on.
 func (a *App) detectMibFolder(dir string) error {

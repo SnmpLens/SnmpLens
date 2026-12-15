@@ -290,9 +290,15 @@ Proposed on 2026-12-15, the prototype seen.
   conflict asked about and the MIBs rebuilt once (`Lifecycle.RebuildMibs`); the problem table sorted, filtered by
   severity, copied, each finding fixed or muted, a rule fixed everywhere, the imports fixed, the file repaired. The
   colours are the tokeniser's ported and held to it by one table both tests read (`testdata/smitokens.json`), the
-  underlines `cmDiagnostics.js`'s rule. The Library and the import report open a file in it. Left for the second
-  half: the file list's menu and its actions (`FileActions.svelte`), completion, the hover card, search, the
-  diagnostic's actions on the underline, the problem table resized, and `editorcheck` against the Gio surface.
+  underlines `cmDiagnostics.js`'s rule. The Library and the import report open a file in it.
+  Then the file list's menu (`mibfilemenu.go`, `mibfileactions.go`, `mibfileactionsview.go`, `mibdiff.go`):
+  `fileMenu.js` and `diff.js` ported and held to their cases, Ctrl and Shift selecting several, F2, Delete and
+  Shift+F10, and every action of `FileActions.svelte` with its dialogs — rename and duplicate, delete and restore a
+  deleted file, the copies of a file compared or restored into the buffer, the copy shipped compared or restored,
+  switched on or off, one version of a module chosen, diagnosed, shown in the tree, its imports and importers,
+  exported with its dependencies, its problems copied, opened and fixed. Left for the second half: completion, the
+  hover card, search, the diagnostic's actions on the underline, the problem table resized, and `editorcheck`
+  against the Gio surface.
 - [ ] **6. The rest of the pages**: Operations (the table view, the transposition), Traps, Events, History, the MIB
   tree and the Library, Network (discovery, the port map, the topology), the simulator, the settings.
   Traps first (`internal/native/traps.go`, `trapsview.go`): `TrapPanel.svelte` whole. The listener

@@ -543,6 +543,10 @@
       "count": "Samples",
       "errors": "Errors"
     },
+    "unit": {
+      "duration": "duration",
+      "days": "{count}d"
+    },
     "nameLabel": "Name:",
     "namePlaceholder": "e.g. WAN traffic — Paris (optional)",
     "collapseSession": "Collapse this monitoring",
@@ -832,6 +836,7 @@
   },
   "debug": {
     "title": "SNMP Debug",
+    "button": "Debug",
     "enable": "Enable",
     "disable": "Disable",
     "refresh": "Refresh",

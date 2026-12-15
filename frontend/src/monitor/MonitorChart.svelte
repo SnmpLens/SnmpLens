@@ -116,7 +116,7 @@
 
   // The NAME, not the numeric OID: inferUnit matches on words and every caller
   // was handing it digits, so no chart has ever inferred a unit. See MetricTiles.
-  $: unit = inferUnit(oidName(oid || session?.oid || '', mibTree), snmpTypeOf(session), mode);
+  $: unit = inferUnit(oidName(oid || session?.oid || '', mibTree), snmpTypeOf(session), mode, $_);
 
   $: labels = $targetLabels;
   $: mibTree = $mibStore.tree;
@@ -159,7 +159,7 @@
         id: axisId,
         index: axes.length,
         oid: o,
-        unit: inferUnit(oidName(o, mibTree), type, m),
+        unit: inferUnit(oidName(o, mibTree), type, m, $_),
         color: seriesColor(drawable[0].colorIndex, dark),
       });
 
@@ -643,7 +643,9 @@
   // dependency that never fires it. hiddenSet was missing: toggling a channel
   // updated MetricTiles (whose reactive statement does name it) and left the
   // chart showing the series until the next sample happened to mutate session.
-  $: if (chart && (session || mode || points || buckets || yScaleType || zeroBased || labels || mibTree || hiddenSet)) refresh();
+  // unit is named for the same reason: the axis title is the locale's word for
+  // a duration, and switching language would otherwise leave the old one up.
+  $: if (chart && (session || mode || points || buckets || yScaleType || zeroBased || labels || mibTree || hiddenSet || unit)) refresh();
 
   // Adding or removing an axis changes the chart's structure, which cannot be
   // patched in place — rebuild when the stacked OID set changes.

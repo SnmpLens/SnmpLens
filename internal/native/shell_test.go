@@ -143,6 +143,7 @@ type fakeApp struct {
 	fakeService
 	fakeSnmp
 	fakeOps
+	fakeOverrides
 }
 
 func (f *fakeApp) Targets() *app.TargetBook { return f.book }

@@ -214,8 +214,11 @@ Proposed on 2026-12-15, the prototype seen.
     `BindPreset`), and the header's Target button opens TargetManager.svelte's dialog over them
     (`internal/native/targets.go`, `targetsview.go`): the groups as tabs, a target switched on or off, labelled,
     moved, renamed, tested, given a preset or removed, the add form with Detect and the profile and preset to give,
-    the import, and the questions before deleting, each change written at once. A target's overrides stay the
-    webview's until the SNMP section comes; until then their button says so.
+    the import, and the questions before deleting, each change written at once. A target's overrides open under its
+    row (`overrides.go`, TargetOverrideForm.svelte): the defaults, a profile or identifiers of its own, then its
+    transport, read opened and written sealed (`Lifecycle.TargetOverrides`, `SetTargetOverride`); "Save as a
+    profile" goes through the identifiers' save (`SaveTargetAsProfile`), so the sessions and the trap listener
+    follow it.
   - [ ] **e. The Monitor page.**
   - [ ] **f. The MIB tree and Operations.** The tree came with the panel (above). Operations comes in three pull
     requests, in the order the user agreed on 2026-12-15: Operations whole; then one pull request of what a day's use

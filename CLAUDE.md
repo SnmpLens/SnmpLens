@@ -284,7 +284,10 @@ tree does (`Menu.Update` early in the panel's frame), or Up and Enter move the t
 **The Targets dialog is the webview's** (`internal/native/targets.go`, `targetsview.go`), over `app.TargetBook`: each
 change is written at once through `Lifecycle.ChangeTargets`, which writes the four fields the targets are and keeps
 every override as written, its credentials sealed. Testing, Detect and binding a preset ask with the identifiers Go
-resolves as the renderer does (`Lifecycle.TargetRequest`, `BindPreset`; see **Credential profiles**).
+resolves as the renderer does (`Lifecycle.TargetRequest`, `BindPreset`; see **Credential profiles**). A target's
+overrides open under its row (`overrides.go`), read opened and written sealed (`internal/app/targetoverride.go`): a
+field left off is not written, a port the address names is never overridden, and "Save as a profile" is the
+identifiers' save, so the sessions and the trap listener follow it as they do the SNMP section's.
 
 **The Operations tab is the webview's** (`internal/native/operations.go`, `operationsview.go`), for GET, GETNEXT,
 GETBULK and WALK so far: sent through `Lifecycle.RunOperation` (`internal/app/operations.go`), one request a set of

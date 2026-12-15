@@ -23,9 +23,8 @@ import (
 // add one, identifying it first; an import of a list. Everything it changes is
 // written at once through the Lifecycle (app.TargetBook), as the webview
 // writes the settings at each change, and the identifiers a target is asked
-// with are resolved in Go as getEffectiveSettings resolves them. A target's
-// overrides are edited in the webview until the SNMP section of the settings
-// comes to this window.
+// with are resolved in Go as getEffectiveSettings resolves them, and a
+// target's overrides are opened under its row (overrides.go).
 
 // targetSource is what the dialog asks of the application.
 type targetSource interface {
@@ -37,6 +36,7 @@ type targetSource interface {
 	IdentifyDevice(snmp.TestRequest) app.DeviceIdentity
 	ListPresets() []preset.Info
 	MonitorLoadSessions() ([]storage.Session, error)
+	overrideSource
 }
 
 // testState is the mark a target's row carries after a test.
@@ -106,6 +106,9 @@ type targetsDialog struct {
 	rowBind    widget.Clickable
 	rowBinding bool
 	bound      []string
+	// overridesFor is the target whose overrides are open under its row.
+	overridesFor string
+	ov           overrideForm
 
 	importing              bool
 	importDlg              kit.Dialog
@@ -473,6 +476,8 @@ func (d *targetsDialog) escape() {
 		d.importing = false
 	case d.editing != "":
 		d.editing = ""
+	case d.overridesFor != "":
+		d.overridesFor = ""
 	case d.renaming != "":
 		d.renaming = ""
 	case d.naming:
@@ -606,6 +611,7 @@ func (u *ui) updateTargets(gtx C, f frame) {
 	if d.editCancel.Clicked(gtx) {
 		d.editing = ""
 	}
+	u.updateOverrides(gtx)
 	if d.rowBind.Clicked(gtx) && f.started && !d.rowBinding {
 		if i := d.rowPreset.Selected - 1; i >= 0 && i < len(d.presets) && d.presetFor != "" {
 			u.bindPreset(d.presets[i].File, d.presetFor, &d.rowBinding)
@@ -655,7 +661,7 @@ func (u *ui) updateRow(gtx C, f frame, t app.Target) {
 		u.openPresetRow(address)
 	}
 	if r.overrides.Clicked(gtx) {
-		u.notYet(u.tr.T("targets.overrides.title"))
+		u.openOverrides(t)
 	}
 	if r.test.Clicked(gtx) && f.started && t.Enabled {
 		u.testTargets(address)

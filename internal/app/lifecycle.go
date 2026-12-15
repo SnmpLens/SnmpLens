@@ -212,3 +212,21 @@ func (l *Lifecycle) Claim() (release func(), err error) {
 	}
 	return release, err
 }
+
+// TargetOverrides is what a target's overrides form shows, its credentials
+// opened; refused when they cannot be.
+func (l *Lifecycle) TargetOverrides(address string) (TargetOverrides, error) {
+	return l.a.targetOverrides(address)
+}
+
+// SetTargetOverride replaces a target's overrides, its credentials sealed
+// before anything is written.
+func (l *Lifecycle) SetTargetOverride(address string, o TargetOverride) error {
+	return l.a.setTargetOverride(address, o)
+}
+
+// SaveTargetAsProfile makes a credential profile of what a target
+// authenticates with and gives it the target, with transport as its own.
+func (l *Lifecycle) SaveTargetAsProfile(address string, p CredentialProfile, transport TargetOverride) (SnmpSaved, error) {
+	return l.a.saveTargetAsProfile(address, p, transport)
+}

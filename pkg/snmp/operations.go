@@ -34,7 +34,12 @@ func (c *Client) getSingle(target, oid, community, version string, port, timeout
 
 	result, err := g.Get([]string{oid})
 	if err != nil {
-		return nil, fmt.Errorf("get failed: %v", err)
+		return nil, fmt.Errorf("get failed: %v", explain(err))
+	}
+	// The status before the varbind: a refused GET carries the request's own
+	// varbind back, holding NULL (errstatus.go).
+	if result.Error != gosnmp.NoError {
+		return nil, fmt.Errorf("get failed: %v", answered(result.Error))
 	}
 	if len(result.Variables) == 0 {
 		return nil, fmt.Errorf("no result returned")
@@ -68,7 +73,16 @@ func (c *Client) getNextSingle(target, oid, community, version string, port, tim
 
 	result, err := g.GetNext([]string{oid})
 	if err != nil {
-		return nil, fmt.Errorf("getnext failed: %v", err)
+		return nil, fmt.Errorf("getnext failed: %v", explain(err))
+	}
+	switch result.Error {
+	case gosnmp.NoError:
+	case gosnmp.NoSuchName:
+		// Not a missing object, in a GETNEXT: SNMPv1's end of the MIB view,
+		// which v2c and v3 answer as an endOfMibView value instead.
+		return nil, fmt.Errorf("getnext failed: the agent answered noSuchName (nothing follows this OID in what it serves)")
+	default:
+		return nil, fmt.Errorf("getnext failed: %v", answered(result.Error))
 	}
 	if len(result.Variables) == 0 {
 		return nil, fmt.Errorf("no result returned")
@@ -107,7 +121,12 @@ func (c *Client) getBulkSingle(target, oid, community, version string, port, tim
 
 	result, err := g.GetBulk([]string{oid}, uint8(nonRepeaters), uint32(maxRepetitions))
 	if err != nil {
-		return nil, fmt.Errorf("getbulk failed: %v", err)
+		return nil, fmt.Errorf("getbulk failed: %v", explain(err))
+	}
+	// tooBig included: the repetitions are the person's to lower, and the
+	// error says so better than a quietly shorter answer would.
+	if result.Error != gosnmp.NoError {
+		return nil, fmt.Errorf("getbulk failed: %v", answered(result.Error))
 	}
 
 	results := make([]*Result, 0, len(result.Variables))
@@ -163,7 +182,7 @@ func (c *Client) setSingle(target, oid, community, value, valueType, version str
 
 	packet, err := g.Set([]gosnmp.SnmpPDU{pdu})
 	if err != nil {
-		return nil, fmt.Errorf("set failed: %v", err)
+		return nil, fmt.Errorf("set failed: %v", explain(err))
 	}
 	if packet.Error != gosnmp.NoError {
 		return nil, fmt.Errorf("set failed with error: %s", packet.Error.String())
@@ -206,12 +225,9 @@ func (c *Client) walkSingle(target, oid, community, version string, port, timeou
 		return nil
 	}
 
-	if g.Version == gosnmp.Version2c || g.Version == gosnmp.Version3 {
-		err = g.BulkWalk(oid, callback)
-	} else {
-		err = g.Walk(oid, callback)
-	}
-	if err != nil {
+	// walk.go, not gosnmp's Walk and BulkWalk, which end on an error-status
+	// in silence.
+	if err := walk(g, oid, callback); err != nil {
 		return nil, fmt.Errorf("walk failed: %v", err)
 	}
 
@@ -265,7 +281,9 @@ const MaxVarbindsPerGet = 30
 // The scheduler breaks a series on a failed reading, and a target-level error
 // that produced no per-OID entries would leave every series looking as though
 // nothing had been polled at all — which is indistinguishable from a paused
-// session.
+// session. So is a refusal (readOIDs): an error-status is an error on the OIDs
+// it concerns and never a value, and SNMPv1's noSuchName costs the one OID it
+// names rather than its whole chunk.
 //
 // The context is the poll's, and it is what makes a session STOPPABLE while it
 // is on the wire. Chunking is serial within one target, so without it a stop
@@ -340,39 +358,7 @@ func (c *Client) getManyOne(ctx context.Context, target string, oids []string, c
 	}
 	defer g.Conn.Close()
 
-	for from := 0; from < len(oids); from += MaxVarbindsPerGet {
-		to := from + MaxVarbindsPerGet
-		if to > len(oids) {
-			to = len(oids)
-		}
-		chunk := oids[from:to]
-
-		// Between chunks, because that is the granularity a serial loop can
-		// offer: a cancelled poll stops here instead of paying every remaining
-		// timeout.
-		if ctx != nil && ctx.Err() != nil {
-			for _, oid := range oids[from:] {
-				m.Errors[oid] = ctx.Err().Error()
-			}
-			break
-		}
-
-		packet, err := g.Get(chunk)
-		if err != nil {
-			for _, oid := range chunk {
-				m.Errors[oid] = fmt.Sprintf("get failed: %v", err)
-			}
-			continue
-		}
-		for i, oid := range chunk {
-			if i >= len(packet.Variables) {
-				m.Errors[oid] = "no result returned"
-				continue
-			}
-			v := packet.Variables[i]
-			m.Results[oid] = &Result{Oid: v.Name, Type: v.Type.String(), Value: formatSnmpValue(v)}
-		}
-	}
+	readOIDs(ctx, g.Get, oids, m.Results, m.Errors)
 
 	m.ResponseTimeMs = time.Since(start).Milliseconds()
 	return m

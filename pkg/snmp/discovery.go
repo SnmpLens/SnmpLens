@@ -1,6 +1,7 @@
 package snmp
 
 import (
+	"context"
 	"fmt"
 	"net"
 	"sort"
@@ -68,37 +69,39 @@ func (c *Client) Discover(cidr, community, version string, port, timeoutSec int,
 			}
 			defer g.Conn.Close()
 
-			oids := []string{
-				".1.3.6.1.2.1.1.1.0", // sysDescr
-				".1.3.6.1.2.1.1.5.0", // sysName
-				".1.3.6.1.2.1.1.3.0", // sysUpTime
-				".1.3.6.1.2.1.1.2.0", // sysObjectID
-			}
-			packet, err := g.Get(oids)
+			const (
+				sysDescr    = ".1.3.6.1.2.1.1.1.0"
+				sysName     = ".1.3.6.1.2.1.1.5.0"
+				sysUpTime   = ".1.3.6.1.2.1.1.3.0"
+				sysObjectID = ".1.3.6.1.2.1.1.2.0"
+			)
+			oids := []string{sysDescr, sysName, sysUpTime, sysObjectID}
+			// readOIDs, so that a refusal is not read as a device answering
+			// NULLs, and an SNMPv1 device lacking one of the four is still
+			// found with the other three.
+			values, errs := map[string]*Result{}, map[string]string{}
+			readOIDs(context.Background(), g.Get, oids, values, errs)
 			result.ResponseTime = time.Since(start).Milliseconds()
 
-			if err != nil {
-				result.Error = fmt.Sprintf("get failed: %v", err)
+			if len(values) == 0 {
+				result.Error = errs[sysDescr]
 				resultsChan <- result
 				c.discoveryProgress(index+1, total, ipAddr)
 				return
 			}
 
 			result.Reachable = true
-			for _, v := range packet.Variables {
-				val := formatSnmpValue(v)
-				switch v.Name {
-				case ".1.3.6.1.2.1.1.1.0":
-					result.SysDescr = fmt.Sprintf("%v", val)
-				case ".1.3.6.1.2.1.1.5.0":
-					result.SysName = fmt.Sprintf("%v", val)
-				case ".1.3.6.1.2.1.1.3.0":
-					result.SysUpTime = fmt.Sprintf("%v", val)
-				case ".1.3.6.1.2.1.1.2.0":
-					result.SysObjectID = fmt.Sprintf("%v", val)
-					result.Vendor = enterprise.Vendor(result.SysObjectID)
+			text := func(oid string) string {
+				if r := values[oid]; r != nil {
+					return fmt.Sprintf("%v", r.Value)
 				}
+				return ""
 			}
+			result.SysDescr = text(sysDescr)
+			result.SysName = text(sysName)
+			result.SysUpTime = text(sysUpTime)
+			result.SysObjectID = text(sysObjectID)
+			result.Vendor = enterprise.Vendor(result.SysObjectID)
 			resultsChan <- result
 			c.discoveryProgress(index+1, total, ipAddr)
 		}(ip, i)

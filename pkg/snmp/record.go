@@ -26,12 +26,10 @@ func (c *Client) Record(ctx context.Context, req SnmpRequest, roots []string, ke
 		return fmt.Errorf("connect failed: %v", err)
 	}
 	defer g.Conn.Close()
-	walk := g.BulkWalk
-	if g.Version == gosnmp.Version1 {
-		walk = g.Walk
-	}
 	for _, root := range roots {
-		err := walk(root, func(pdu gosnmp.SnmpPDU) error {
+		// walk.go: a refusal is an error, not a subtree with nothing in it —
+		// a port map of a switch that refused every table was an empty map.
+		err := walk(g, root, func(pdu gosnmp.SnmpPDU) error {
 			if err := ctx.Err(); err != nil {
 				return err
 			}

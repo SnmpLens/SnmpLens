@@ -440,6 +440,40 @@ func TestARefusedRequestComesBackAsAuthenticationFailure(t *testing.T) {
 		10*time.Second, some(1))
 }
 
+// A device that refuses the identifiers is a failed test, and a session polling
+// with them is down. A user held to authPriv and asked at authNoPriv is answered
+// authorizationError, and the NULLs that answer carries used to be read as
+// values: "Test connection" said the identifiers worked, and the session charted
+// zeros from a device refusing every round, up all the while.
+func TestARefusingDeviceFailsTheTestAndIsDown(t *testing.T) {
+	l := newLiveApp(t)
+	d := simtest.Start(t, simulator.Device{Versions: []string{"v3"}, Users: []simulator.User{liveSimUser}})
+	below := liveUser
+	below.SecLevel, below.PrivProto, below.PrivPass = "AuthNoPriv", "", ""
+
+	res := l.TestConnection(snmp.TestRequest{Target: d.Target(), Version: "v3", Timeout: 2, V3: below})
+	if !strings.Contains(res.Error, "authorizationError") || res.Result != nil {
+		t.Errorf("a test below the user's level: %+v", res)
+	}
+	if res := l.TestConnection(snmp.TestRequest{Target: d.Target(), Version: "v3", Timeout: 2, V3: liveUser}); res.Error != "" {
+		t.Errorf("a test at the user's level: %s", res.Error)
+	}
+
+	id, err := l.MonitorCreateSession(liveUptime, []string{d.Target()}, 300, "v3", nil, "refused",
+		engine.MonitorConnection{TimeoutSec: 1, V3: below})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := l.MonitorStart(id); err != nil {
+		t.Fatal(err)
+	}
+	points := l.await(t, id, 8*time.Second, func(p []monitor.Point) bool { return len(p) > 0 })
+	if p := points[0]; p.Value != nil || !strings.Contains(p.Error, "authorizationError") {
+		t.Errorf("a refused poll was kept as %+v", p)
+	}
+	l.awaitEvents(t, events.Filter{Kinds: []string{events.KindReachabilityDown}, SessionID: id}, 10*time.Second, some(1))
+}
+
 // An SNMPv3 session keeps polling a device that restarts: the device comes back
 // one boot later with its clock started over, says so with coldStart, and the
 // session's next readings are the new uptime rather than failures.

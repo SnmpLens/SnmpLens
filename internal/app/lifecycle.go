@@ -239,3 +239,9 @@ func (l *Lifecycle) SetTargetOverride(address string, o TargetOverride) error {
 func (l *Lifecycle) SaveTargetAsProfile(address string, p CredentialProfile, transport TargetOverride) (SnmpSaved, error) {
 	return l.a.saveTargetAsProfile(address, p, transport)
 }
+
+// WriteRow writes a conceptual row's varbinds in one SET to the one target
+// whose table it is, with its identifiers.
+func (l *Lifecycle) WriteRow(target string, vars []snmp.SetVar) (*snmp.BulkResult, error) {
+	return l.a.writeRow(target, vars)
+}

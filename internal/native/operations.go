@@ -26,6 +26,10 @@ type operationSource interface {
 	SetAutoGet(bool) error
 	SetAutoFillSet(bool) error
 	SkipSetConfirm() error
+	MibTable(oid string) (*mib.TableInfo, error)
+	MibDecodeIndexes(tableOid string, instances []string) []mib.DecodedIndex
+	MibEncodeIndex(tableOid string, values []string) (string, error)
+	WriteRow(target string, vars []snmp.SetVar) (*snmp.BulkResult, error)
 }
 
 // The operations, in OperationTabs.svelte's order.
@@ -74,6 +78,15 @@ type operations struct {
 	menu              kit.Menu
 	menuCard, menuRow int
 	set               setForm
+	// The table view: drawn transposed, a cell's menu and the cell it is
+	// for, a row being created, one about to be destroyed.
+	transposed            bool
+	cellMenu              kit.Menu
+	cell                  cellAsk
+	newRow                *newRowForm
+	destroying            *rowWrite
+	destroyDlg            kit.Dialog
+	destroyYes, destroyNo widget.Clickable
 }
 
 func (o *operations) init() {
@@ -95,6 +108,10 @@ func (o *operations) init() {
 type opShown struct {
 	kind  int
 	cards []*resultCard
+	// table is the conceptual table a walk is of, nil for none; tableView
+	// says it is drawn instead of the varbinds, as it is at first.
+	table     *opTable
+	tableView bool
 }
 
 // resultCard is one target's answer.
@@ -110,6 +127,11 @@ type resultCard struct {
 	walked []walkRow
 	walk   bool
 	table  kit.Table
+	// The walk as its conceptual table, and the view's buttons.
+	rows                                      []conceptRow
+	ctable                                    kit.Table
+	rawBtn, tableBtn, transposeBtn, newRowBtn widget.Clickable
+	transposeTip                              kit.Tip
 }
 
 // walkRow is a varbind as the walk's table shows it.
@@ -260,6 +282,10 @@ func (u *ui) send(k int, op app.Operation) {
 		var shown *opShown
 		if err == nil {
 			shown = resultCards(k, ran.Results, src.ResolveOids(oidsOf(ran.Results)), targetLabels(src.Targets()), locale)
+			if k == opWalk || k == opGetBulk {
+				shown.table = conceptTable(src, node, shown)
+				shown.tableView = shown.table != nil
+			}
 		}
 		msg, state := opMessage(k, ran, err)
 		value, filled := "", false

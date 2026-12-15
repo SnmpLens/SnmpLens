@@ -98,7 +98,8 @@ func Run(opts app.Options, locales fs.FS) error {
 			log.Printf("native: reading the interface's documents: %v", err)
 		} else {
 			favs := readFavourites(docs[favouritesKey])
-			m.post(func() { u.mib.favs = favs })
+			transposed := docs[tableTransposedKey] == "true"
+			m.post(func() { u.mib.favs, u.ops.transposed = favs, transposed })
 		}
 		// The MIBs the person switched on, from the folders they added, as the
 		// webview loads them: the names this window shows are that window's.

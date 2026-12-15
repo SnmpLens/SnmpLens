@@ -27,6 +27,9 @@ type fakeOps struct {
 	autoFill    []bool
 	skipConfirm bool
 	opErr       error
+	// The rows written, and what a device answers them.
+	rowsWritten []writtenRow
+	rowRefusal  string
 }
 
 func (f *fakeOps) asked() []app.Operation {
@@ -49,6 +52,12 @@ func (f *fakeOps) RunOperation(op app.Operation) (app.Ran, error) {
 		return app.Ran{Results: []*snmp.BulkResult{
 			{Target: "127.0.0.1", Result: &snmp.Result{Oid: op.OID, Type: "Integer", Value: int64(1)}, ResponseTimeMs: 3}, down,
 		}, Targets: targets}, nil
+	}
+	if (op.Kind == app.OpWalk || op.Kind == app.OpGetBulk) && strings.HasPrefix(op.OID, exampleTable) {
+		vbs := exampleWalk()
+		return app.Ran{Results: []*snmp.BulkResult{
+			{Target: "127.0.0.1", Result: &snmp.Result{Oid: op.OID, Type: "WalkResponse", Value: vbs}}, down,
+		}, Targets: targets, Total: len(vbs)}, nil
 	}
 	if op.Kind == app.OpWalk || op.Kind == app.OpGetBulk {
 		vbs := []*snmp.Result{

@@ -175,6 +175,15 @@ func TestATableFindsWhatItsSearchAsks(t *testing.T) {
 	if tb.Shown() != 12 {
 		t.Errorf("after the rows changed: %d", tb.Shown())
 	}
+
+	// What a row does not show is found too, when the model says it.
+	tb.Search.SetText("hidden-7$")
+	m := w.model()
+	m.Also = func(r int) []string { return []string{fmt.Sprintf("hidden-%d", r)} }
+	h.frame(func(gtx C) D { return h.th.Table(&tb, m).Layout(gtx) })
+	if !slices.Equal(tb.view, []int{7}) {
+		t.Errorf("the text no cell shows: %v", tb.view)
+	}
 }
 
 // A header dragged onto another place moves its column there, without

@@ -157,11 +157,6 @@ func (u *ui) shortcuts(gtx C, class widthClass) {
 	}
 }
 
-// notYet says that something only the webview window has.
-func (u *ui) notYet(what string) {
-	u.m.tell(message{key: "native.notYet", args: []any{"what", what}}, kit.StateWarn)
-}
-
 // tabBar is the row of tabs, with their badges and marks: the traps that
 // arrived and whether the listener listens, whether a session polls, the
 // events not acknowledged.

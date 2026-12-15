@@ -109,7 +109,9 @@ func TestResetAsksAndThenForgetsTheSettings(t *testing.T) {
 	s.push(&s.u.settings.reset)
 	s.push(&s.u.settings.resetYes)
 	s.settle("the reset", func() bool { _, _, _, f := s.app.fakeDebug.debugState(); return f == 1 })
-	s.settle("the reset said", func() bool { return strings.Contains(strings.Join(s.said, "\n"), "The settings are back to their defaults.") })
+	s.settle("the reset said", func() bool {
+		return strings.Contains(strings.Join(s.said, "\n"), "The settings are back to their defaults.")
+	})
 	if _, _, removed, _ := s.app.fakeDebug.debugState(); len(removed) != 1 || removed[0] != "settings" {
 		t.Errorf("Reset removed %q, want the settings document", removed)
 	}

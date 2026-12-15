@@ -2226,7 +2226,6 @@
       "mibsLoaded": "{count, plural, one {# MIB geladen} other {# MIBs geladen}}",
       "polling": "{count, plural, =0 {Keine Sitzung aktiv} one {# Sitzung aktiv} other {# Sitzungen aktiv}}"
     },
-    "notYet": "Noch nicht in diesem Fenster: {what}. Die klassische Oberfläche bietet es (Einstellungen › Allgemein › Oberfläche).",
     "page": {
       "notYet": "Diese Seite wird in diesem Fenster noch nicht gezeichnet. Die klassische Oberfläche bietet sie (Einstellungen › Allgemein › Oberfläche)."
     },

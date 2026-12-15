@@ -2226,7 +2226,6 @@
       "mibsLoaded": "{count, plural, one {# MIB loaded} other {# MIBs loaded}}",
       "polling": "{count, plural, =0 {No session polling} one {# session polling} other {# sessions polling}}"
     },
-    "notYet": "Not in this window yet: {what}. The classic interface has it (Settings › General › Interface).",
     "page": {
       "notYet": "This page is not drawn in this window yet. The classic interface has it (Settings › General › Interface)."
     },

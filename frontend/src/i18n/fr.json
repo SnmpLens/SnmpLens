@@ -2226,7 +2226,6 @@
       "mibsLoaded": "{count, plural, one {# MIB chargée} other {# MIB chargées}}",
       "polling": "{count, plural, =0 {Aucune session en cours} one {# session en cours} other {# sessions en cours}}"
     },
-    "notYet": "Pas encore dans cette fenêtre : {what}. L’interface classique l’a (Paramètres › Général › Interface).",
     "page": {
       "notYet": "Cette page n’est pas encore dessinée dans cette fenêtre. L’interface classique l’a (Paramètres › Général › Interface)."
     },

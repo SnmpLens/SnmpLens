@@ -2226,7 +2226,6 @@
       "mibsLoaded": "{count, plural, other {已加载 # 个 MIB}}",
       "polling": "{count, plural, =0 {没有正在轮询的会话} other {# 个会话正在轮询}}"
     },
-    "notYet": "此窗口尚不支持：{what}。经典界面提供此功能（设置 › 常规 › 界面）。",
     "page": {
       "notYet": "此窗口尚未绘制此页面。经典界面提供此页面（设置 › 常规 › 界面）。"
     },

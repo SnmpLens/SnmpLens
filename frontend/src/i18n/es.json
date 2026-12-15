@@ -2226,7 +2226,6 @@
       "mibsLoaded": "{count, plural, one {# MIB cargada} other {# MIB cargadas}}",
       "polling": "{count, plural, =0 {Ninguna sesión activa} one {# sesión activa} other {# sesiones activas}}"
     },
-    "notYet": "Aún no está en esta ventana: {what}. La interfaz clásica lo tiene (Ajustes › General › Interfaz).",
     "page": {
       "notYet": "Esta página aún no se dibuja en esta ventana. La interfaz clásica la tiene (Ajustes › General › Interfaz)."
     },

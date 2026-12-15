@@ -226,9 +226,9 @@ that nothing else needs Wails.
 
 `internal/app` is the application and imports nothing of Wails or Gio; `internal/webview` is the webview window —
 `Run`, the Wails options, the GTK calls, the window's size — and the only package below the root that may depend on
-Wails; `internal/native` is the other, the only one that may depend on Gio, and runs the same `App` in its own
-process (`internal/layering` holds all three as tests, over `go list`, and that the `nowebview` build links no
-Wails). `internal/windowid` is the name both windows go by on Linux. What the application asks of a window is
+Wails; `internal/native` is the other, and with the packages below it the only code that may depend on Gio, and
+runs the same `App` in its own process (`internal/layering` holds all three as tests, over `go list`, and that the
+`nowebview` build links no Wails). `internal/windowid` is the name both windows go by on Linux. What the application asks of a window is
 `app.Desktop`: saying what happened (`Emit`), the file dialogs, the browser, showing, hiding, quitting, and the
 light or dark title bar; `internal/webview` implements it over the Wails runtime, a test runs with none, and an
 interface drawn without a webview implements its own (`design/native-ui.md`). `App` holds it unexported, so the
@@ -242,6 +242,14 @@ back before anything is written. The packages below take what they show as
 functions — the SNMP client's emitter, a traceroute's hop callback, the updater's `Hooks` — because one that
 reached for the runtime was handed, in a run with no window, a context the runtime did not issue, which it answers
 by ending the process.
+
+**What the native window is built from** (`design/native-ui.md`, step 4a). `internal/native/kit` is the theme and the
+components — a page asks for a button, a field or tabs and never draws one — tested through Gio's router with no GPU,
+and shown together by `go run ./internal/native/gallery` (`-shot kit.png` draws one off screen, through EGL).
+`internal/native/icon` draws the webview's Lucide icons from `frontend/src/icons.js`, generated into `lucide_gen.go`
+by `go run ./internal/native/icon/gen` and held to it by a test. `internal/native/i18n` reads the webview's locale
+files, which `main.go` embeds, as svelte-i18n reads them: a message asked for without values, or one it cannot
+format, is shown as written. Every key the window asks for is a literal, and `keys_test.go` holds each to `en.json`.
 
 ## The interface's documents are Go's
 
@@ -766,7 +774,7 @@ through a limit, names a known folder and a plain file name, and anything else i
   `--text-on-status`. `--accent-color` filling a background is an indicator — a bar, a dot — that carries no text.
   `tests/contrast.test.mjs` holds the rule over every component and every declared pair at 4.5:1 in both themes.
   Every OID, value and identifier is `--font-mono`. The native window draws the same values by the same names
-  (`internal/native/theme.go`), and `theme_test.go` reads `style.css` and fails on one that differs: a palette
+  (`internal/native/kit/theme.go`), and `theme_test.go` reads `style.css` and fails on one that differs: a palette
   changed in one window and not the other changes nothing in a build.
 - **Anonymous Mode** is purely frontend masking and is intentionally **non-persistent** (always off on restart) — see `settingsStore.js` forcing `anonymousMode = false` on load. Don't make it persist.
 - **Linux runs WebKitGTK, and the captures and `editorcheck` run Chrome**, so what only WebKit does is seen by

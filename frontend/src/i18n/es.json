@@ -2200,5 +2200,17 @@
       "unknown": "Equipo"
     },
     "oneSided": "informado por un solo extremo"
+  },
+  "native": {
+    "otherWindow": "SnmpLens ya está abierto en otra ventana: ciérrela primero.",
+    "status": {
+      "starting": "Iniciando…",
+      "noDashboard": "Aún no hay panel: vincule un preset a un objetivo en la otra ventana (Panel).",
+      "dashboards": "{count, plural, one {# panel} other {# paneles}}",
+      "every": "cada {interval}",
+      "lastReading": "última lectura a las {time}",
+      "mibsLoading": "Cargando las MIB",
+      "mibsLoaded": "{count, plural, one {# MIB cargada} other {# MIB cargadas}}"
+    }
   }
 }

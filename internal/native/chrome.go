@@ -1,7 +1,6 @@
 package native
 
 import (
-	"fmt"
 	"image"
 	"image/color"
 	"strings"
@@ -17,8 +16,8 @@ import (
 	"gioui.org/op/paint"
 	"gioui.org/text"
 	"gioui.org/unit"
-	"gioui.org/widget/material"
 
+	"SnmpLens/internal/native/kit"
 	"SnmpLens/pkg/preset"
 )
 
@@ -31,31 +30,31 @@ import (
 // system draws the title bar (u.deco nil), it is the header alone.
 func (u *ui) titleBar(gtx C, f frame) D {
 	height := gtx.Dp(44)
-	paint.FillShape(gtx.Ops, u.c.card, clip.Rect{Max: image.Pt(gtx.Constraints.Max.X, height)}.Op())
-	paint.FillShape(gtx.Ops, u.c.border, clip.Rect{Min: image.Pt(0, height-1), Max: image.Pt(gtx.Constraints.Max.X, height)}.Op())
+	paint.FillShape(gtx.Ops, u.th.C.Card, clip.Rect{Max: image.Pt(gtx.Constraints.Max.X, height)}.Op())
+	paint.FillShape(gtx.Ops, u.th.C.Border, clip.Rect{Min: image.Pt(0, height-1), Max: image.Pt(gtx.Constraints.Max.X, height)}.Op())
 	gtx.Constraints = layout.Exact(image.Pt(gtx.Constraints.Max.X, height))
 
 	heading := func(gtx C) D {
 		return layout.Inset{Left: unit.Dp(16), Right: unit.Dp(12)}.Layout(gtx, func(gtx C) D {
 			return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
-				layout.Rigid(func(gtx C) D { return u.mark(gtx, u.c.accent, 10) }),
+				layout.Rigid(func(gtx C) D { return u.mark(gtx, u.th.C.Accent, 10) }),
 				layout.Rigid(func(gtx C) D {
 					return layout.Inset{Left: unit.Dp(8)}.Layout(gtx, func(gtx C) D {
-						return u.label(gtx, 14, u.c.text, "SnmpLens", font.SemiBold, text.Start)
+						return u.label(gtx, 14, u.th.C.Text, "SnmpLens", font.Bold, text.Start)
 					})
 				}),
 				layout.Rigid(func(gtx C) D {
 					return layout.Inset{Left: unit.Dp(10)}.Layout(gtx, func(gtx C) D {
-						return u.label(gtx, 12, u.c.muted, "Dashboard · "+u.version, font.Normal, text.Start)
+						return u.label(gtx, 12, u.th.C.Muted, u.tr.T("app.tabs.dashboard")+" · "+u.version, font.Normal, text.Start)
 					})
 				}),
 				layout.Flexed(1, func(gtx C) D { return D{Size: image.Pt(gtx.Constraints.Max.X, 0)} }),
 				layout.Rigid(func(gtx C) D {
-					kind := stateGood
+					kind := kit.StateGood
 					if len(f.sessions) == 0 {
-						kind = stateWarn
+						kind = kit.StateWarn
 					}
-					return u.stated(gtx, kind, f.status)
+					return u.stated(gtx, kind, u.say(f.status))
 				}),
 			)
 		})
@@ -91,12 +90,12 @@ func (u *ui) windowButtons(gtx C) D {
 			click := u.deco.Clickable(a)
 			return click.Layout(gtx, func(gtx C) D {
 				size := image.Pt(gtx.Dp(46), gtx.Constraints.Max.Y)
-				fg := u.c.muted
+				fg := u.th.C.Muted
 				if click.Hovered() {
-					bg := u.c.cell
-					fg = u.c.text
+					bg := u.th.C.Cell
+					fg = u.th.C.Text
 					if a == system.ActionClose {
-						bg, fg = u.c.bad, u.c.onStatus
+						bg, fg = u.th.C.Bad, u.th.C.OnStatus
 					}
 					paint.FillShape(gtx.Ops, bg, clip.Rect{Max: size}.Op())
 				}
@@ -155,18 +154,16 @@ func (u *ui) windowGlyph(gtx C, a system.Action, s int, col color.NRGBA) {
 // mark is a state's square mark, like the LED beside a switch's port: square,
 // so that it reads as an indicator and not as a bullet.
 func (u *ui) mark(gtx C, col color.NRGBA, side unit.Dp) D {
-	s := gtx.Dp(side)
-	paint.FillShape(gtx.Ops, col, clip.UniformRRect(image.Rect(0, 0, s, s), gtx.Dp(1)).Op(gtx.Ops))
-	return D{Size: image.Pt(s, s)}
+	return u.th.Mark(gtx, col, side)
 }
 
 // stated is a mark beside the word that says the same: never colour alone.
-func (u *ui) stated(gtx C, kind stateKind, word string) D {
+func (u *ui) stated(gtx C, kind kit.State, word string) D {
 	return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
-		layout.Rigid(func(gtx C) D { return u.mark(gtx, u.c.kind(kind), 8) }),
+		layout.Rigid(func(gtx C) D { return u.mark(gtx, u.th.C.Kind(kind), 8) }),
 		layout.Rigid(func(gtx C) D {
 			return layout.Inset{Left: unit.Dp(6)}.Layout(gtx, func(gtx C) D {
-				return u.label(gtx, 12, u.c.muted, word, font.Normal, text.Start)
+				return u.label(gtx, 12, u.th.C.Muted, word, font.Normal, text.Start)
 			})
 		}),
 	)
@@ -177,17 +174,17 @@ func (u *ui) stated(gtx C, kind stateKind, word string) D {
 func (u *ui) statusBar(gtx C, f frame) D {
 	height := gtx.Dp(26)
 	width := gtx.Constraints.Max.X
-	paint.FillShape(gtx.Ops, u.c.card, clip.Rect{Max: image.Pt(width, height)}.Op())
-	paint.FillShape(gtx.Ops, u.c.border, clip.Rect{Max: image.Pt(width, 1)}.Op())
+	paint.FillShape(gtx.Ops, u.th.C.Card, clip.Rect{Max: image.Pt(width, height)}.Op())
+	paint.FillShape(gtx.Ops, u.th.C.Border, clip.Rect{Max: image.Pt(width, 1)}.Op())
 	gtx.Constraints = layout.Exact(image.Pt(width, height))
 
 	var left []string
-	kind, state := stateUnknown, "No dashboard"
+	kind, state := kit.StateUnknown, u.tr.T("dashboard.empty")
 	if len(f.sessions) > 0 {
 		s := f.sessions[u.sel]
-		kind, state = stateGood, "Polling"
+		kind, state = kit.StateGood, u.tr.T("monitor.running")
 		if !s.Active {
-			kind, state = stateUnknown, "Stopped"
+			kind, state = kit.StateUnknown, u.tr.T("monitor.stopped")
 		}
 		if len(s.Targets) > 0 {
 			left = append(left, strings.Join(s.Targets, ", "))
@@ -196,15 +193,15 @@ func (u *ui) statusBar(gtx C, f frame) D {
 			left = append(left, s.SnmpVersion)
 		}
 		if s.IntervalMs > 0 {
-			left = append(left, "every "+(time.Duration(s.IntervalMs)*time.Millisecond).String())
+			left = append(left, u.tr.T("native.status.every", "interval", (time.Duration(s.IntervalMs)*time.Millisecond).String()))
 		}
 		if at := lastReading(f.series); !at.IsZero() {
-			left = append(left, "last reading "+at.Local().Format("15:04:05"))
+			left = append(left, u.tr.T("native.status.lastReading", "time", at.Local().Format("15:04:05")))
 		}
 	}
-	right := "MIBs loading"
+	right := u.tr.T("native.status.mibsLoading")
 	if f.mibs >= 0 {
-		right = fmt.Sprintf("%d MIBs loaded", f.mibs)
+		right = u.tr.T("native.status.mibsLoaded", "count", f.mibs)
 	}
 	return layout.Inset{Left: unit.Dp(12), Right: unit.Dp(12)}.Layout(gtx, func(gtx C) D {
 		// Centred as a row: a Flex hands its height down to the labels as a
@@ -216,18 +213,18 @@ func (u *ui) statusBar(gtx C, f frame) D {
 	})
 }
 
-func (u *ui) statusRow(gtx C, kind stateKind, state string, left []string, right string) D {
+func (u *ui) statusRow(gtx C, kind kit.State, state string, left []string, right string) D {
 	return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
-		layout.Rigid(func(gtx C) D { return u.mark(gtx, u.c.kind(kind), 7) }),
+		layout.Rigid(func(gtx C) D { return u.mark(gtx, u.th.C.Kind(kind), 7) }),
 		layout.Rigid(func(gtx C) D {
 			return layout.Inset{Left: unit.Dp(6), Right: unit.Dp(12)}.Layout(gtx, func(gtx C) D {
-				return u.label(gtx, 11, u.c.text, state, font.Medium, text.Start)
+				return u.label(gtx, 11, u.th.C.Text, state, font.Medium, text.Start)
 			})
 		}),
 		layout.Flexed(1, func(gtx C) D {
-			return u.label(gtx, 11, u.c.muted, strings.Join(left, "  ·  "), font.Normal, text.Start)
+			return u.label(gtx, 11, u.th.C.Muted, strings.Join(left, "  ·  "), font.Normal, text.Start)
 		}),
-		layout.Rigid(func(gtx C) D { return u.label(gtx, 11, u.c.muted, right, font.Normal, text.End) }),
+		layout.Rigid(func(gtx C) D { return u.label(gtx, 11, u.th.C.Muted, right, font.Normal, text.End) }),
 	)
 }
 
@@ -251,28 +248,24 @@ func (u *ui) reference(gtx C, x, y, w int, size unit.Sp, wg preset.Widget, oid s
 	g := gtx
 	g.Constraints = layout.Constraints{Max: image.Pt(w, gtx.Dp(100))}
 	if l := discovered(wg, oid); l != "" {
-		u.label(g, size, u.c.muted, l, font.Normal, text.Start)
+		u.label(g, size, u.th.C.Muted, l, font.Normal, text.Start)
 		return
 	}
 	obj, inst := u.names.of(oid)
 	if obj == "" {
-		u.monoLabel(g, size, u.c.muted, oid)
+		u.monoLabel(g, size, u.th.C.Muted, oid)
 		return
 	}
-	d := u.monoLabel(g, size, u.c.muted, obj)
+	d := u.monoLabel(g, size, u.th.C.Muted, obj)
 	if inst == "" || d.Size.X >= w {
 		return
 	}
 	defer op.Offset(image.Pt(d.Size.X, 0)).Push(gtx.Ops).Pop()
 	g.Constraints.Max.X = w - d.Size.X
-	u.monoLabel(g, size, u.c.accent, "."+inst)
+	u.monoLabel(g, size, u.th.C.Accent, "."+inst)
 }
 
 // monoLabel is one line in the monospace.
 func (u *ui) monoLabel(gtx C, size unit.Sp, col color.NRGBA, s string) D {
-	l := material.Label(u.th, size, s)
-	l.Color = col
-	l.MaxLines = 1
-	l.Font.Typeface = mono
-	return l.Layout(gtx)
+	return u.th.Code(size, col, s).Layout(gtx)
 }

@@ -2200,5 +2200,17 @@
       "unknown": "设备"
     },
     "oneSided": "仅一端报告"
+  },
+  "native": {
+    "otherWindow": "SnmpLens 已在另一个窗口中打开：请先关闭它。",
+    "status": {
+      "starting": "正在启动…",
+      "noDashboard": "尚无仪表板：请在另一个窗口中将预设绑定到目标（仪表板）。",
+      "dashboards": "{count, plural, other {# 个仪表板}}",
+      "every": "每 {interval}",
+      "lastReading": "最近读取 {time}",
+      "mibsLoading": "正在加载 MIB",
+      "mibsLoaded": "{count, plural, other {已加载 # 个 MIB}}"
+    }
   }
 }

@@ -96,6 +96,11 @@ func (l *Lifecycle) NameOIDs(oids []string) map[string]mib.OidName {
 // asked before Start, so the window opens in it.
 func (l *Lifecycle) Theme() string { return l.a.keptTheme() }
 
+// Locale is the language the settings name ("fr"), empty when they name none
+// and the window is to speak the system's, as setupI18n reads it. It can be
+// asked before Start.
+func (l *Lifecycle) Locale() string { return l.a.keptSettings().Locale }
+
 // ErrOtherWindow is Claim's answer while another window of this application
 // is open for the same account.
 var ErrOtherWindow = errors.New("SnmpLens is already open in another window: close it first")

@@ -6,6 +6,8 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+
+	"SnmpLens/internal/native/kit"
 )
 
 // The rules of frontend/src/utils/snmpUnits.js and stateColour.js, in Go. In
@@ -90,44 +92,32 @@ func duration(ticks float64) string {
 	return fmt.Sprintf("%ds", s)
 }
 
-// stateKind is what colours a state: read off the WORD the author's label map
-// gives the number, never the number itself.
-type stateKind int
-
-const (
-	stateUnknown stateKind = iota
-	stateValue
-	stateGood
-	stateWarn
-	stateBad
-	stateFailed
-)
-
-// stateOf is the word to show and its kind.
-func stateOf(p *point, labels map[string]string) (string, stateKind) {
+// stateOf is the word to show and its kind: read off the WORD the author's
+// label map gives the number, never the number itself.
+func stateOf(p *point, labels map[string]string) (string, kit.State) {
 	switch {
 	case p == nil:
-		return "—", stateUnknown
+		return "—", kit.StateUnknown
 	case p.err != "":
-		return p.err, stateFailed
+		return p.err, kit.StateFailed
 	case p.value == nil:
-		return "—", stateUnknown
+		return "—", kit.StateUnknown
 	}
 	key := strconv.FormatInt(int64(math.Round(*p.value)), 10)
 	word := labels[key]
 	if word == "" {
-		return key, stateValue
+		return key, kit.StateValue
 	}
 	lw := strings.ToLower(word)
 	switch {
 	case goodRE.MatchString(lw):
-		return word, stateGood
+		return word, kit.StateGood
 	case badRE.MatchString(lw):
-		return word, stateBad
+		return word, kit.StateBad
 	case warnRE.MatchString(lw):
-		return word, stateWarn
+		return word, kit.StateWarn
 	}
-	return word, stateValue
+	return word, kit.StateValue
 }
 
 var portRE = regexp.MustCompile(`^([A-Za-z]+)([0-9][0-9/.:]*)$`)

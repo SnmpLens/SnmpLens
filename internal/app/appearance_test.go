@@ -28,3 +28,26 @@ func TestTheKeptThemeIsTheSettings(t *testing.T) {
 		}
 	}
 }
+
+// And it speaks the language they name, empty when they name none, for the
+// window to take the system's.
+func TestTheKeptLocaleIsTheSettings(t *testing.T) {
+	for _, c := range []struct {
+		doc, want string
+	}{
+		{"", ""},
+		{`{"locale":"fr","theme":"dark"}`, "fr"},
+		{`{"locale":""}`, ""},
+		{`not json`, ""},
+	} {
+		a := &App{configDir: t.TempDir()}
+		if c.doc != "" {
+			if err := a.StateSave("settings", c.doc); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if got := (&Lifecycle{a: a}).Locale(); got != c.want {
+			t.Errorf("settings %q: locale %q, want %q", c.doc, got, c.want)
+		}
+	}
+}

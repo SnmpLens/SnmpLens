@@ -1,0 +1,103 @@
+package kit
+
+import (
+	"image"
+
+	"gioui.org/font"
+	"gioui.org/io/pointer"
+	"gioui.org/layout"
+	"gioui.org/op"
+	"gioui.org/op/clip"
+	"gioui.org/unit"
+	"gioui.org/widget"
+
+	"SnmpLens/internal/native/icon"
+)
+
+// FieldStyle is a text field: Gio's editor in a bordered box, with what to
+// type shown while it is empty, an icon before it, and the accent's border
+// while it has the focus.
+type FieldStyle struct {
+	th          *Theme
+	ed          *widget.Editor
+	Placeholder string
+	Icon        string
+	// Mono sets what is typed in the monospace: an OID, an address.
+	Mono bool
+	// Invalid draws the border in the error colour.
+	Invalid bool
+	Width   unit.Dp
+}
+
+// Field is a one-line text field over ed, which keeps what is typed.
+func (th *Theme) Field(ed *widget.Editor, placeholder string) FieldStyle {
+	ed.SingleLine = true
+	return FieldStyle{th: th, ed: ed, Placeholder: placeholder}
+}
+
+func (f FieldStyle) WithIcon(name string) FieldStyle { f.Icon = name; return f }
+func (f FieldStyle) Code() FieldStyle                { f.Mono = true; return f }
+func (f FieldStyle) Wrong(bad bool) FieldStyle       { f.Invalid = bad; return f }
+func (f FieldStyle) Wide(w unit.Dp) FieldStyle       { f.Width = w; return f }
+
+func (f FieldStyle) Layout(gtx C) D {
+	c := f.th.C
+	if f.Width > 0 {
+		w := gtx.Dp(f.Width)
+		if w < gtx.Constraints.Max.X {
+			gtx.Constraints.Max.X = w
+		}
+	}
+	gtx.Constraints.Min.X = gtx.Constraints.Max.X
+	gtx.Constraints.Min.Y = 0
+	face := font.Font{Typeface: Typeface}
+	if f.Mono {
+		face.Typeface = Mono
+	}
+	size := unit.Sp(f.th.TextSize - 1)
+
+	m := op.Record(gtx.Ops)
+	dims := layout.Inset{Left: 10, Right: 10, Top: 7, Bottom: 7}.Layout(gtx, func(gtx C) D {
+		return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
+			layout.Rigid(func(gtx C) D {
+				if f.Icon == "" {
+					return D{}
+				}
+				return layout.Inset{Right: 8}.Layout(gtx, func(gtx C) D { return icon.Layout(gtx, f.Icon, 14, c.Muted) })
+			}),
+			layout.Flexed(1, func(gtx C) D {
+				gtx.Constraints.Min.X = gtx.Constraints.Max.X
+				// The placeholder sits under the editor while there is no text.
+				if f.ed.Len() == 0 && f.Placeholder != "" {
+					ph := f.th.Label(size, c.Muted, f.Placeholder)
+					ph.Face = face.Typeface
+					pm := op.Record(gtx.Ops)
+					g := gtx
+					g.Constraints.Min = image.Point{}
+					ph.Layout(g)
+					pm.Stop().Add(gtx.Ops)
+				}
+				selection := Wash(c.Accent, 0.3)
+				d := f.ed.Layout(gtx, f.th.Shaper, face, size, colourOp(gtx, c.Text), colourOp(gtx, selection))
+				return d
+			}),
+		)
+	})
+	call := m.Stop()
+	r := image.Rectangle{Max: dims.Size}
+	radius := gtx.Dp(4)
+	Fill(gtx, c.Bg, r, radius)
+	border := c.Border
+	switch {
+	case f.Invalid:
+		border = c.Bad
+	case gtx.Focused(f.ed):
+		border = c.Accent
+	}
+	Outline(gtx, border, r, radius, gtx.Dp(1))
+	call.Add(gtx.Ops)
+	// The whole box is the editor's: a click on its padding focuses it too.
+	defer clip.Rect(r).Push(gtx.Ops).Pop()
+	pointer.CursorText.Add(gtx.Ops)
+	return dims
+}

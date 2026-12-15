@@ -23,11 +23,12 @@ var webviewOnly = map[string]bool{
 }
 
 // nativeOnly lists the packages that may depend on Gio: the window drawn
-// without a webview, and the root that opens it. The application below both
-// windows knows neither.
+// without a webview, with the packages it is built from (its components, its
+// icons, its translations), and the root that opens it. The application below
+// both windows knows neither.
 var nativeOnly = map[string]bool{
-	"SnmpLens":                 true,
-	"SnmpLens/internal/native": true,
+	"SnmpLens":                     true,
+	"SnmpLens/internal/native/...": true,
 }
 
 func TestOnlyTheWindowDependsOnWails(t *testing.T) {
@@ -51,7 +52,7 @@ func TestTheBuildWithoutTheWebviewHasNoWails(t *testing.T) {
 func only(t *testing.T, pkgs map[string][]string, prefix string, allowed map[string]bool) {
 	t.Helper()
 	for pkg, deps := range pkgs {
-		if allowed[pkg] {
+		if allows(allowed, pkg) {
 			continue
 		}
 		for _, dep := range deps {
@@ -61,6 +62,20 @@ func only(t *testing.T, pkgs map[string][]string, prefix string, allowed map[str
 			}
 		}
 	}
+}
+
+// allows says whether pkg is in allowed, by its path or under an entry
+// ending in /..., which allows the package and every one below it.
+func allows(allowed map[string]bool, pkg string) bool {
+	if allowed[pkg] {
+		return true
+	}
+	for a := range allowed {
+		if tree, ok := strings.CutSuffix(a, "/..."); ok && (pkg == tree || strings.HasPrefix(pkg, tree+"/")) {
+			return true
+		}
+	}
+	return false
 }
 
 // modulePackages lists every package of the module with all its dependencies,

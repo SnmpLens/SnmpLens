@@ -2,6 +2,7 @@ package main
 
 import (
 	"embed"
+	"io/fs"
 	"log"
 	"os"
 
@@ -35,6 +36,12 @@ var iconPNG []byte
 //go:embed build/windows/icon.ico
 var iconICO []byte
 
+// The interface's translations, which the webview bundles and the native
+// window reads from here: one set of files for both windows.
+//
+//go:embed frontend/src/i18n/*.json
+var locales embed.FS
+
 func main() {
 	// Gio's package initialisation sends the log to the debugger on Windows
 	// whenever the process has no standard error, which a GUI program never
@@ -56,7 +63,10 @@ func main() {
 	}
 	var err error
 	if cli.Window(os.Args[1:]) == cli.Native || !withWebview {
-		err = native.Run(opts)
+		var tr fs.FS
+		if tr, err = fs.Sub(locales, "frontend/src/i18n"); err == nil {
+			err = native.Run(opts, tr)
+		}
 	} else {
 		err = runWebview(opts)
 	}

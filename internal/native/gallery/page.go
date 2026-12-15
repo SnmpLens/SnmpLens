@@ -1,0 +1,238 @@
+package main
+
+import (
+	"image"
+
+	"gioui.org/layout"
+	"gioui.org/unit"
+	"gioui.org/widget"
+
+	"SnmpLens/internal/native/i18n"
+	"SnmpLens/internal/native/icon"
+	"SnmpLens/internal/native/kit"
+)
+
+type (
+	C = layout.Context
+	D = layout.Dimensions
+)
+
+// page is every component of the kit, in each of its states, on one page:
+// what a component looks like is seen here before any page uses it, in both
+// themes and at any width.
+type page struct {
+	th *kit.Theme
+	tr *i18n.Catalog
+
+	theme   kit.Choice
+	version kit.Choice
+	tabs    kit.Choice
+	list    widget.List
+
+	buttons [12]widget.Clickable
+	toggled bool
+	fields  [3]widget.Editor
+	checks  [2]widget.Bool
+}
+
+func newPage(tr *i18n.Catalog) *page {
+	p := &page{th: kit.NewTheme(), tr: tr}
+	p.list.Axis = layout.Vertical
+	p.version.Selected = 1
+	p.fields[1].SetText("1.3.6.1.2.1.2.2.1.8")
+	p.fields[2].SetText("udp:10.0.0.256")
+	p.checks[0].Value = true
+	return p
+}
+
+// Layout draws the page, after reading what the last frame's input changed.
+func (p *page) Layout(gtx C) D {
+	if p.theme.Update(gtx) {
+		p.th.SetDark(p.theme.Selected == 0)
+	}
+	p.version.Update(gtx)
+	p.tabs.Update(gtx)
+	if p.buttons[5].Clicked(gtx) {
+		p.toggled = !p.toggled
+	}
+	for i := range p.buttons {
+		p.buttons[i].Clicked(gtx)
+	}
+
+	kit.Fill(gtx, p.th.C.Bg, image.Rectangle{Max: gtx.Constraints.Max}, 0)
+	sections := []layout.Widget{p.header, p.tabRow, p.buttonRow, p.choiceRow, p.fieldRow, p.textRow, p.icons}
+	return p.list.Layout(gtx, len(sections), func(gtx C, i int) D {
+		return layout.Inset{Left: 20, Right: 20, Top: 10, Bottom: 10}.Layout(gtx, sections[i])
+	})
+}
+
+func (p *page) header(gtx C) D {
+	return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
+		layout.Rigid(p.th.Label(20, p.th.C.Text, "SnmpLens kit").Bold().Layout),
+		layout.Rigid(layout.Spacer{Width: 12}.Layout),
+		layout.Rigid(p.th.Label(13, p.th.C.Muted, p.tr.Locale()).Layout),
+		layout.Flexed(1, func(gtx C) D { return D{Size: image.Pt(gtx.Constraints.Min.X, 0)} }),
+		layout.Rigid(p.th.Segmented(&p.theme, "Dark", "Light").Layout),
+	)
+}
+
+// section is a titled card.
+func (p *page) section(gtx C, title string, w layout.Widget) D {
+	return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
+		layout.Rigid(func(gtx C) D {
+			return layout.Inset{Bottom: 6}.Layout(gtx, p.th.Label(12, p.th.C.Muted, title).Medium().Layout)
+		}),
+		layout.Rigid(func(gtx C) D {
+			gtx.Constraints.Min.X = gtx.Constraints.Max.X
+			return p.th.Card(gtx, 14, w)
+		}),
+	)
+}
+
+// wrap lays children out left to right, onto as many rows as they need.
+func wrap(gtx C, gap unit.Dp, children ...layout.Widget) D {
+	return layout.Flex{Axis: layout.Vertical}.Layout(gtx, layout.Rigid(func(gtx C) D {
+		return flow(gtx, gtx.Dp(gap), children)
+	}))
+}
+
+// flow places the children in rows, each centred on its row's height.
+func flow(gtx C, gap int, children []layout.Widget) D {
+	width := gtx.Constraints.Max.X
+	var rows [][]recorded
+	var row []recorded
+	x := 0
+	for _, w := range children {
+		g := gtx
+		g.Constraints.Min = image.Point{}
+		rec := recordOf(g, w)
+		if len(row) > 0 && x+rec.size.X > width {
+			rows, row, x = append(rows, row), nil, 0
+		}
+		row = append(row, rec)
+		x += rec.size.X + gap
+	}
+	rows = append(rows, row)
+	y, maxX := 0, 0
+	for i, row := range rows {
+		h := 0
+		for _, r := range row {
+			h = max(h, r.size.Y)
+		}
+		x := 0
+		for _, r := range row {
+			r.at(gtx, image.Pt(x, y+(h-r.size.Y)/2))
+			x += r.size.X + gap
+		}
+		maxX = max(maxX, x-gap)
+		y += h
+		if i < len(rows)-1 {
+			y += gap
+		}
+	}
+	return D{Size: image.Pt(maxX, y)}
+}
+
+func (p *page) tabRow(gtx C) D {
+	// Every key whole, never put together: keys_test.go reads them.
+	tr := p.tr
+	tabs := []kit.Tab{
+		{Label: tr.T("app.tabs.operations"), Hint: "1"},
+		{Label: tr.T("app.tabs.traps"), Badge: "3", Live: true, Hint: "2"},
+		{Label: tr.T("app.tabs.history"), Hint: "3"},
+		{Label: tr.T("app.tabs.monitor"), Hint: "4"},
+		{Label: tr.T("app.tabs.dashboard"), Hint: "8"},
+		{Label: tr.T("app.tabs.network"), Hint: "5"},
+		{Label: tr.T("app.tabs.events"), Badge: "12", BadgeState: kit.StateBad, Hint: "6"},
+		{Label: tr.T("app.tabs.mib"), Icon: "book-marked", Hint: "7"},
+	}
+	return p.section(gtx, "Tabs", p.th.Tabs(&p.tabs, tabs).Layout)
+}
+
+func (p *page) buttonRow(gtx C) D {
+	th, b := p.th, &p.buttons
+	return p.section(gtx, "Buttons", func(gtx C) D {
+		return wrap(gtx, 8,
+			th.Button(&b[0], kit.Primary, "Walk").WithIcon("play").Layout,
+			th.Button(&b[1], kit.Secondary, "Cancel").Layout,
+			th.Button(&b[2], kit.Tertiary, "Export").WithIcon("download").Layout,
+			th.Button(&b[3], kit.Danger, "Delete row").WithIcon("trash-2").Layout,
+			th.Button(&b[4], kit.Ghost, "Clear").Layout,
+			th.Button(&b[5], kit.Tertiary, "Live").WithIcon("activity").On(p.toggled).Layout,
+			th.Button(&b[6], kit.Primary, "Small").Smaller().Layout,
+			th.Button(&b[7], kit.Secondary, "Small").WithIcon("copy").Smaller().Layout,
+			th.Button(&b[8], kit.Primary, "Disabled").Off(true).Layout,
+			th.IconButton(&b[9], "settings").Layout,
+			th.IconButton(&b[10], "refresh-cw").Layout,
+			th.IconButton(&b[11], "x").Layout,
+		)
+	})
+}
+
+func (p *page) choiceRow(gtx C) D {
+	return p.section(gtx, "Segmented", func(gtx C) D {
+		return wrap(gtx, 16,
+			p.th.Segmented(&p.version, "v1", "v2c", "v3").Layout,
+		)
+	})
+}
+
+func (p *page) fieldRow(gtx C) D {
+	th := p.th
+	return p.section(gtx, "Fields", func(gtx C) D {
+		return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
+			layout.Rigid(th.Field(&p.fields[0], p.tr.T("common.search")).WithIcon("search").Wide(320).Layout),
+			layout.Rigid(layout.Spacer{Height: 8}.Layout),
+			layout.Rigid(th.Field(&p.fields[1], "OID").Code().Wide(320).Layout),
+			layout.Rigid(layout.Spacer{Height: 8}.Layout),
+			layout.Rigid(th.Field(&p.fields[2], "Target").Code().Wrong(true).Wide(320).Layout),
+			layout.Rigid(layout.Spacer{Height: 10}.Layout),
+			layout.Rigid(th.Checkbox(&p.checks[0], "Accept traps from this user").Layout),
+			layout.Rigid(layout.Spacer{Height: 6}.Layout),
+			layout.Rigid(th.Checkbox(&p.checks[1], "Start with SnmpLens").Layout),
+		)
+	})
+}
+
+func (p *page) textRow(gtx C) D {
+	th := p.th
+	return p.section(gtx, "Text and states", func(gtx C) D {
+		return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
+			layout.Rigid(th.Body("Body text, in Inter: the interface's face.").Layout),
+			layout.Rigid(layout.Spacer{Height: 6}.Layout),
+			layout.Rigid(th.Code(13, th.C.OID, "1.3.6.1.2.1.2.2.1.8.10101").Layout),
+			layout.Rigid(layout.Spacer{Height: 6}.Layout),
+			layout.Rigid(th.Code(13, th.C.Name, "IF-MIB::ifOperStatus").Layout),
+			layout.Rigid(layout.Spacer{Height: 10}.Layout),
+			layout.Rigid(func(gtx C) D {
+				return wrap(gtx, 14,
+					func(gtx C) D { return th.Stated(gtx, kit.StateGood, "up(1)", 12) },
+					func(gtx C) D { return th.Stated(gtx, kit.StateWarn, "testing(3)", 12) },
+					func(gtx C) D { return th.Stated(gtx, kit.StateBad, "down(2)", 12) },
+					func(gtx C) D { return th.Stated(gtx, kit.StateUnknown, "—", 12) },
+					th.Badge("3").Layout,
+					th.Badge("128").Layout,
+					th.Badge("12").WithState(kit.StateBad).Layout,
+				)
+			}),
+		)
+	})
+}
+
+func (p *page) icons(gtx C) D {
+	th := p.th
+	return p.section(gtx, "Icons", func(gtx C) D {
+		var cells []layout.Widget
+		for _, name := range icon.Names() {
+			cells = append(cells, func(gtx C) D {
+				gtx.Constraints.Min.X, gtx.Constraints.Max.X = gtx.Dp(118), gtx.Dp(118)
+				return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
+					layout.Rigid(func(gtx C) D { return icon.Layout(gtx, name, 18, th.C.Text) }),
+					layout.Rigid(layout.Spacer{Width: 8}.Layout),
+					layout.Flexed(1, th.Label(11, th.C.Muted, name).Layout),
+				)
+			})
+		}
+		return wrap(gtx, 10, cells...)
+	})
+}

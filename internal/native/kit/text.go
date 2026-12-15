@@ -1,0 +1,164 @@
+package kit
+
+import (
+	"image"
+	"image/color"
+
+	"gioui.org/font"
+	"gioui.org/layout"
+	"gioui.org/op"
+	"gioui.org/op/clip"
+	"gioui.org/op/paint"
+	"gioui.org/text"
+	"gioui.org/unit"
+	"gioui.org/widget"
+)
+
+type (
+	C = layout.Context
+	D = layout.Dimensions
+)
+
+// LabelStyle is text, on one line unless it says otherwise, cut with an
+// ellipsis where it does not fit.
+type LabelStyle struct {
+	th       *Theme
+	Text     string
+	Size     unit.Sp
+	Colour   color.NRGBA
+	Weight   font.Weight
+	Face     font.Typeface
+	Align    text.Alignment
+	MaxLines int
+}
+
+// Label is a line of text in the interface's face.
+func (th *Theme) Label(size unit.Sp, col color.NRGBA, s string) LabelStyle {
+	return LabelStyle{th: th, Text: s, Size: size, Colour: col, Face: Typeface, MaxLines: 1}
+}
+
+// Body is a line of body text in the text colour.
+func (th *Theme) Body(s string) LabelStyle {
+	return th.Label(unit.Sp(th.TextSize), th.C.Text, s)
+}
+
+// Code is a line in the monospace: an OID, a value, an identifier.
+func (th *Theme) Code(size unit.Sp, col color.NRGBA, s string) LabelStyle {
+	l := th.Label(size, col, s)
+	l.Face = Mono
+	return l
+}
+
+// Bold is the weight the stylesheet calls bold, Inter's SemiBold: the
+// heaviest face embedded. It asks for 700 and not for SemiBold's 600, which
+// draws the same Latin — the closest face of Inter — while text Inter lacks
+// falls back to the system's bold: asked for 600, Noto Sans CJK, which has a
+// Regular and a Bold, drew no Chinese at all (measured with Gio v0.10.3).
+func (l LabelStyle) Bold() LabelStyle { l.Weight = font.Bold; return l }
+
+// Medium and Wrapped return the label changed.
+func (l LabelStyle) Medium() LabelStyle { l.Weight = font.Medium; return l }
+func (l LabelStyle) Wrapped(lines int) LabelStyle {
+	l.MaxLines = lines
+	return l
+}
+func (l LabelStyle) Aligned(a text.Alignment) LabelStyle { l.Align = a; return l }
+
+func (l LabelStyle) Layout(gtx C) D {
+	w := widget.Label{Alignment: l.Align, MaxLines: l.MaxLines, Truncator: "…"}
+	return w.Layout(gtx, l.th.Shaper, font.Font{Typeface: l.Face, Weight: l.Weight}, l.Size, l.Text, colourOp(gtx, l.Colour))
+}
+
+// colourOp is the material text is painted with.
+func colourOp(gtx C, col color.NRGBA) op.CallOp {
+	m := op.Record(gtx.Ops)
+	paint.ColorOp{Color: col}.Add(gtx.Ops)
+	return m.Stop()
+}
+
+// Fill paints a rectangle, rounded by r.
+func Fill(gtx C, col color.NRGBA, r image.Rectangle, radius int) {
+	paint.FillShape(gtx.Ops, col, clip.UniformRRect(r, radius).Op(gtx.Ops))
+}
+
+// Outline strokes a rectangle's edge, rounded by r, inside it.
+func Outline(gtx C, col color.NRGBA, r image.Rectangle, radius int, width int) {
+	rr := clip.UniformRRect(r, radius)
+	paint.FillShape(gtx.Ops, col, clip.Stroke{Path: rr.Path(gtx.Ops), Width: float32(width)}.Op())
+}
+
+// FocusRing is drawn around what has the keyboard's focus: the accent, two dp
+// outside the control, as the webview's :focus-visible outline.
+func FocusRing(gtx C, th *Theme, size image.Point, radius int) {
+	o := gtx.Dp(2)
+	r := image.Rect(-o, -o, size.X+o, size.Y+o)
+	Outline(gtx, th.C.Accent, r, radius+o, gtx.Dp(2))
+}
+
+// Mark is a state's square mark, like the LED beside a switch's port: square,
+// so that it reads as an indicator and not as a bullet.
+func (th *Theme) Mark(gtx C, col color.NRGBA, side unit.Dp) D {
+	s := gtx.Dp(side)
+	Fill(gtx, col, image.Rect(0, 0, s, s), gtx.Dp(1))
+	return D{Size: image.Pt(s, s)}
+}
+
+// Stated is a mark beside the word that says the same: never colour alone.
+func (th *Theme) Stated(gtx C, state State, word string, size unit.Sp) D {
+	return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
+		layout.Rigid(func(gtx C) D { return th.Mark(gtx, th.C.Kind(state), unit.Dp(float32(size)*0.6)) }),
+		layout.Rigid(func(gtx C) D {
+			return layout.Inset{Left: unit.Dp(6)}.Layout(gtx, th.Label(size, th.C.Muted, word).Layout)
+		}),
+	)
+}
+
+// BadgeStyle is a count on a pill: a tab's traps, a button's targets.
+type BadgeStyle struct {
+	th    *Theme
+	Text  string
+	State State // StateValue fills with the accent, the others with their colour
+}
+
+func (th *Theme) Badge(s string) BadgeStyle { return BadgeStyle{th: th, Text: s, State: StateValue} }
+
+// WithState draws the badge in a state's colour: the Events tab's count of
+// what is not acknowledged.
+func (b BadgeStyle) WithState(s State) BadgeStyle { b.State = s; return b }
+
+func (b BadgeStyle) Layout(gtx C) D {
+	bg, fg := b.th.C.Fill, b.th.C.OnFill
+	if b.State != StateValue {
+		bg, fg = b.th.C.Kind(b.State), b.th.C.OnStatus
+	}
+	m := op.Record(gtx.Ops)
+	dims := layout.Inset{Left: unit.Dp(6), Right: unit.Dp(6), Top: unit.Dp(1), Bottom: unit.Dp(1)}.Layout(gtx,
+		b.th.Label(11, fg, b.Text).Bold().Layout)
+	call := m.Stop()
+	if dims.Size.X < dims.Size.Y {
+		// A narrow figure is a circle, not a sliver of a pill.
+		dims.Size.X = dims.Size.Y
+	}
+	Fill(gtx, bg, image.Rectangle{Max: dims.Size}, dims.Size.Y/2)
+	call.Add(gtx.Ops)
+	return dims
+}
+
+// Card is a panel: the lighter background, a border, rounded.
+func (th *Theme) Card(gtx C, pad unit.Dp, w layout.Widget) D {
+	m := op.Record(gtx.Ops)
+	dims := layout.UniformInset(pad).Layout(gtx, w)
+	call := m.Stop()
+	r := image.Rectangle{Max: dims.Size}
+	Fill(gtx, th.C.Card, r, gtx.Dp(6))
+	Outline(gtx, th.C.Border, r, gtx.Dp(6), gtx.Dp(1))
+	call.Add(gtx.Ops)
+	return dims
+}
+
+// Rule is a horizontal line across the width given.
+func (th *Theme) Rule(gtx C) D {
+	h := gtx.Dp(1)
+	paint.FillShape(gtx.Ops, th.C.Border, clip.Rect{Max: image.Pt(gtx.Constraints.Max.X, h)}.Op())
+	return D{Size: image.Pt(gtx.Constraints.Max.X, h)}
+}

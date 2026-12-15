@@ -141,11 +141,11 @@
     "getNextCompleted": "GETNEXT terminé pour {count} cible(s).",
     "getBulkCompleted": "GETBULK terminé. {count} résultat(s) trouvé(s).",
     "walkCompleted": "WALK terminé pour {count} cible(s). {total} résultat(s) trouvé(s).",
-    "getFailed": "SNMP GET échoué : {error}",
-    "setFailed": "SNMP SET échoué : {error}",
-    "getNextFailed": "SNMP GETNEXT échoué : {error}",
-    "getBulkFailed": "SNMP GETBULK échoué : {error}",
-    "walkFailed": "SNMP WALK échoué : {error}",
+    "getFailed": "Échec du GET SNMP : {error}",
+    "setFailed": "Échec du SET SNMP : {error}",
+    "getNextFailed": "Échec du GETNEXT SNMP : {error}",
+    "getBulkFailed": "Échec du GETBULK SNMP : {error}",
+    "walkFailed": "Échec du WALK SNMP : {error}",
     "oidLoaded": "OID {oid} chargé dans les champs GET/SET",
     "oidPlaceholder": "1.3.6.1.2.1.1.1.0",
     "walkOidPlaceholder": "1.3.6.1.2.1",
@@ -543,6 +543,10 @@
       "count": "Échantillons",
       "errors": "Erreurs"
     },
+    "unit": {
+      "duration": "durée",
+      "days": "{count}j"
+    },
     "nameLabel": "Nom :",
     "namePlaceholder": "ex. Mesure du trafic WAN — Paris (facultatif)",
     "collapseSession": "Replier ce monitoring",
@@ -832,6 +836,7 @@
   },
   "debug": {
     "title": "Debug SNMP",
+    "button": "Debug",
     "enable": "Activer",
     "disable": "Désactiver",
     "refresh": "Rafraîchir",

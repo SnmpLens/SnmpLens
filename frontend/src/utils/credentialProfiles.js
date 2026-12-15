@@ -343,7 +343,7 @@ export function trapReception(settings) {
 
 /** A profile's identity as one comparable string — field by field, never key order. */
 function identityKey(identity) {
-  return [identity.snmpVersion ?? '', identity.community ?? '', ...V3_FIELDS.map((f) => identity.v3?.[f] ?? '')].join(' ');
+  return [identity.snmpVersion ?? '', identity.community ?? '', ...V3_FIELDS.map((f) => identity.v3?.[f] ?? '')].join('\u0000');
 }
 
 /**

@@ -151,7 +151,7 @@
           on:click={() => dispatch('toggleDebug')}
           title={$_('debug.title')}
         >
-          <Icon name="bug" size={15} /> Debug
+          <Icon name="bug" size={15} /> {$_('debug.button')}
         </button>
       </div>
       <div class="main-actions">

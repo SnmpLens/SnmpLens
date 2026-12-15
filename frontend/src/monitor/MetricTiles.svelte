@@ -52,7 +52,7 @@
   // inferred: an interface counter rendered as a bare scaled number instead of
   // bit/s, and a processor load lost its %. The tree is what turns one into the
   // other, and this component already has it.
-  function buildTiles(s, m, _hidden, _scope, _range, _stats, _layout, _theme, tree) {
+  function buildTiles(s, m, _hidden, _scope, _range, _stats, _layout, _theme, tree, t) {
     const source = s?.results || [];
     const field = FIELD[m] || 'value';
     const dark = theme !== 'light';
@@ -108,7 +108,7 @@
           rows.push({
             oid: o,
             color: seriesColor(colorIdx, dark),
-            unit: inferUnit(oidName(o, tree), (series.find((r) => r.snmpType) || {}).snmpType || '', m),
+            unit: inferUnit(oidName(o, tree), (series.find((r) => r.snmpType) || {}).snmpType || '', m, t),
             summary,
             spark: recent,
             trend,
@@ -121,7 +121,7 @@
       .filter((t) => t.rows.length);
   }
 
-  $: tiles = buildTiles(session, mode, hiddenSet, scope, range, stats, layout, theme, $mibStore.tree);
+  $: tiles = buildTiles(session, mode, hiddenSet, scope, range, stats, layout, theme, $mibStore.tree, $_);
 
   // Sparkline as an SVG polyline in a 100x20 viewBox.
   function sparkPath(values) {

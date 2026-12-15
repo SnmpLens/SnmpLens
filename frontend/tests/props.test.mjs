@@ -134,6 +134,14 @@ const CALLABLE_GLOBALS = [
   'localStorage', 'sessionStorage', 'document', 'status', 'origin', 'name',
 ];
 
+// Whether the script declares a local of that name. The \b were literal
+// backspace characters (0x08) once, which no source contains: the test reported
+// every markup call to one of these names, declared or not, and since none
+// exists it passed without ever being able to tell the two apart.
+function declares(code, g) {
+  return new RegExp(String.raw`\b(function\s+${g}\b|(?:const|let|var)\s+${g}\b)`).test(code);
+}
+
 const shadowed = [];
 for (const [file, source] of sources) {
   const code = scriptOf(source);
@@ -144,10 +152,7 @@ for (const [file, source] of sources) {
     // exists in the script.
     const called = new RegExp(String.raw`[^.\w]${g}\s*\(`).test(markup);
     if (!called) continue;
-    const declared = new RegExp(
-      String.raw`(function\s+${g}|(?:const|let|var)\s+${g})`
-    ).test(code);
-    if (!declared) {
+    if (!declares(code, g)) {
       shadowed.push(`${basename(file)}: on-markup call to \`${g}(…)\`, which is the browser global and not a function`);
     }
   }
@@ -172,5 +177,9 @@ check('the detector is not fooled by a > inside an attribute',
   passes(usages('<Row on:click={() => go()} item={x} />', 'Row')[0], 'item'));
 check('a prefix is not mistaken for the component',
   usages('<TreeNodeLabel item={x} />', 'TreeNode').length === 0);
+check('the detector sees a local that shadows a global',
+  declares('function history(cmd) {}', 'history') && declares('const name = () => 1;', 'name'));
+check('the detector does not take a longer name for the global',
+  !declares('function historyBack() {}', 'history') && !declares('let renamed = 1;', 'name'));
 
 process.exit(failures ? 1 : 0);

@@ -63,14 +63,18 @@ function scale(value, steps, divisor, suffix, digits) {
   return `${sign}${shown} ${steps[i]}${suffix}`;
 }
 
-/** Human duration from TimeTicks (hundredths of a second). */
-function formatTimeTicks(ticks) {
+/**
+ * Human duration from TimeTicks (hundredths of a second). The day is the
+ * locale's word (`3d` in English, `3j` in French); hours, minutes and seconds
+ * are the symbols every locale reads.
+ */
+function formatTimeTicks(ticks, t) {
   if (ticks === null || ticks === undefined || Number.isNaN(ticks)) return '—';
   let s = Math.floor(Math.abs(ticks) / 100);
   const d = Math.floor(s / 86400); s %= 86400;
   const h = Math.floor(s / 3600); s %= 3600;
   const m = Math.floor(s / 60); s %= 60;
-  if (d) return `${d}j ${h}h ${m}m`;
+  if (d) return `${t('monitor.unit.days', { values: { count: d } })} ${h}h ${m}m`;
   if (h) return `${h}h ${m}m ${s}s`;
   if (m) return `${m}m ${s}s`;
   return `${s}s`;
@@ -83,8 +87,13 @@ const PERCENT_RE = /percent|pct|utili|usage|load/i;
  * Decide how to label and format a metric from its OID name, SNMP type and the
  * current view mode ('raw' | 'delta' | 'rate' | 'latency').
  * Returns { label, format(value) }.
+ *
+ * `t` is svelte-i18n's formatter (`$_`): a duration is labelled and its days
+ * written in the interface's language. It used to be French whatever the
+ * locale ('durée', '3j'), and a caller that passes `$_` in its reactive
+ * statement is recomputed when the locale changes.
  */
-export function inferUnit(oidName = '', snmpType = '', mode = 'raw') {
+export function inferUnit(oidName = '', snmpType = '', mode = 'raw', t) {
   const name = String(oidName);
 
   if (mode === 'latency') {
@@ -92,7 +101,7 @@ export function inferUnit(oidName = '', snmpType = '', mode = 'raw') {
   }
 
   if (/timeticks/i.test(snmpType) && mode === 'raw') {
-    return { label: 'durée', format: formatTimeTicks };
+    return { label: t('monitor.unit.duration'), format: (v) => formatTimeTicks(v, t) };
   }
 
   if (OCTET_RE.test(name)) {

@@ -30,6 +30,7 @@ type historyDiff struct {
 	table     kit.Table
 	dlg       kit.Dialog
 	done      widget.Clickable
+	export    widget.Clickable
 }
 
 // diffValue is how DiffModal compares a value: a string as it is, anything
@@ -154,6 +155,10 @@ func (u *ui) diffUpdate(gtx C) {
 		return
 	}
 	d.identical.Update(gtx)
+	if d.export.Clicked(gtx) {
+		u.saveExport(export{name: "snmp-diff-" + fileStamp(time.Now()) + ".csv", filter: csvFilter,
+			data: []byte(diffCSV(d.visible())), saved: message{key: "results.exportedComparison"}})
+	}
 	for _, ev := range d.table.Update(gtx) {
 		if ev.Kind == kit.TableKey && ev.Name == "C" {
 			u.copyAs(gtx, d.table.Copy(u.diffModel(d, d.visible())), u.tr.T("diff.title"))
@@ -249,8 +254,18 @@ func (u *ui) diffDialog(gtx C) {
 		},
 		func(gtx C) D {
 			return layout.Flex{}.Layout(gtx,
+				layout.Rigid(th.Button(&d.export, kit.Tertiary, tr.T("diff.exportCsv")).Layout),
 				layout.Flexed(1, func(gtx C) D { return D{Size: gtx.Constraints.Min} }),
 				layout.Rigid(th.Button(&d.done, kit.Tertiary, tr.T("common.close")).Layout),
 			)
 		})
+}
+
+// diffCSV is exportDiffCSV: the rows shown, each value as it was compared.
+func diffCSV(rows []diffRow) string {
+	lines := []string{"Status,OID,Value A,Value B"}
+	for _, r := range rows {
+		lines = append(lines, r.status+","+csvRow(r.oid, r.a, r.b))
+	}
+	return strings.Join(lines, "\n")
 }

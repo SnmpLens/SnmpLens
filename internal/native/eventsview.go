@@ -95,6 +95,8 @@ func (u *ui) eventsHeader(gtx C) D {
 		layout.Flexed(1, func(gtx C) D { return D{Size: image.Pt(gtx.Constraints.Min.X, 0)} }),
 		layout.Rigid(th.Button(&p.ackAll, kit.Tertiary, tr.T("events.ackAll")).WithIcon("check").Off(p.counts.Unacked == 0).Layout),
 		layout.Rigid(layout.Spacer{Width: 8}.Layout),
+		layout.Rigid(th.Button(&p.export, kit.Tertiary, tr.T("common.export")).WithIcon("download").Off(len(p.items) == 0).Layout),
+		layout.Rigid(layout.Spacer{Width: 8}.Layout),
 		layout.Rigid(th.Button(&p.clearAll, kit.Danger, tr.T("events.clearAll")).Layout),
 	)
 }

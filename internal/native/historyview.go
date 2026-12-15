@@ -49,6 +49,9 @@ func (u *ui) historyPageView(gtx C) D {
 	if p.diff != nil {
 		u.diffDialog(gtx)
 	}
+	if p.export != nil {
+		u.historyExportDialog(gtx)
+	}
 	if p.clearAsked {
 		u.clearHistoryDialog(gtx)
 	}
@@ -78,6 +81,8 @@ func (u *ui) historyHeader(gtx C) D {
 			return layout.Inset{Left: 8}.Layout(gtx, th.Button(&p.compareBtn, kit.Primary, tr.T("history.compare")).Layout)
 		}),
 		layout.Rigid(layout.Spacer{Width: 8}.Layout),
+		layout.Rigid(th.Button(&p.exportBtn, kit.Tertiary, tr.T("common.export")).Layout),
+		layout.Rigid(layout.Spacer{Width: 8}.Layout),
 		layout.Rigid(th.Button(&p.clearBtn, kit.Danger, tr.T("history.clearAll")).Layout),
 	)
 }
@@ -95,6 +100,8 @@ func (u *ui) historyBulkBar(gtx C) D {
 			layout.Rigid(th.Button(&p.selectAll, kit.Ghost, tr.T("history.selectAll")).Smaller().Layout),
 			layout.Rigid(th.Button(&p.selectNone, kit.Ghost, tr.T("history.clearSelection")).Smaller().Off(len(p.selected) == 0).Layout),
 			layout.Flexed(1, func(gtx C) D { return D{Size: image.Pt(gtx.Constraints.Min.X, 0)} }),
+			layout.Rigid(th.Button(&p.exportSel, kit.Tertiary, tr.T("history.exportSelected")).WithIcon("download").Smaller().Off(len(p.selected) == 0).Layout),
+			layout.Rigid(layout.Spacer{Width: 8}.Layout),
 			layout.Rigid(th.Button(&p.deleteSel, kit.Danger, tr.T("history.deleteSelected")).WithIcon("trash-2").Smaller().Off(len(p.selected) == 0).Layout),
 		)
 	})

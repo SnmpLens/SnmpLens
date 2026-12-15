@@ -306,14 +306,14 @@ the service's pipe and not every walk ever kept); the comparisons are `ResultsCo
 translucent fill in Gio is blended in linear light, so a `-subtle` colour at a tenth is a third of it to the eye: what
 the stylesheet washes, the window mixes over its background (`kit.Mix`, whose first colour is the one weighed).
 
-**The Traps tab is the webview's** (`internal/native/traps.go`, `trapsview.go`), its exports aside. The listener starts
+**The Traps tab is the webview's** (`internal/native/traps.go`, `trapsview.go`). The listener starts
 on the settings' port with the users `trapUsers` builds from the settings opened (`Lifecycle.ListenForTraps`), and the
 reception strip marks a user it refused, as after a save of the SNMP section. A notification arrives as the `newTrap`
 event the webview is sent: `model.onEvent` runs on the trap listener's own goroutine, which reads nothing more until
 it returns (see **The trap path**), so it parses the payload and queues it (`takeTraps`, at most a thousand) and the
 frame does the rest — naming, the toasts while the tab is hidden, the list.
 
-**The Events tab is the webview's** (`internal/native/events.go`, `eventsview.go`), its CSV export aside: the journal
+**The Events tab is the webview's** (`internal/native/events.go`, `eventsview.go`): the journal
 asked a page at a time with the filter Go applies (`EventsQuery`, the keyset cursor for Load more), acknowledged,
 deleted and cleared through the same bound methods. What is journalled while it is open comes as `event:new`, queued
 as a trap is; a major or critical one is said wherever the window is, as `eventsStore`'s `announce` says it, and one is
@@ -321,8 +321,8 @@ added to the list only when the filter would list it (`liveMatches`, the SQL's c
 included, which the renderer's `matchesFilter` leaves to the next reload). A title is the stored key in the window's
 language, or the English written at insert.
 
-**The History tab is the webview's** (`internal/native/history.go`, `historyview.go`, `historydiff.go`), its export
-aside: the history read whole when the tab is opened (`LoadHistory`, as `historyStore` reads it), filtered, sorted and
+**The History tab is the webview's** (`internal/native/history.go`, `historyview.go`, `historydiff.go`): the
+history read whole when the tab is opened (`LoadHistory`, as `historyStore` reads it), filtered, sorted and
 paged by twenty as `HistoryPanel.svelte` does, deleted and cleared through the same bound methods. An entry opens on
 what came back, drawn by the Operations tab's cards (`resultCards`, the varbinds alone: `plain`), read back from the
 JSON the history keeps — a walk's varbinds as results, a whole number as the integer it was (`fromJSON`), or a
@@ -338,6 +338,19 @@ with a bound. The model holds every session — the Dashboard draws those bound 
 target, delta and response time, the newest 450 per target, and what `monitor:overrun` last said of a session until
 it recovers. A chart is a line per target in the order they first answered, `seriesPlan`'s rule, through the chart
 the Dashboard draws (`plot`).
+
+**Files come and go through the system's dialogs** (`internal/native/files.go`, `dialog_*.go`, `clip*.go`), which
+`app.Desktop`'s are too: the FileChooser portal on Linux, which is GNOME's or KDE's own dialog and the only one a
+Flatpak may show (zenity where no portal answers, never where one refused); the common item dialog on Windows, over
+COM, made modal to the window by the handle Gio's `ViewEvent` gives; AppleScript's on macOS, the title and the name
+passed as the script's arguments and never as its text. A page asks from a goroutine (`saveExport`), since the dialog
+waits for the person; a test gives the window its own (`ui.files`) and never opens one. Every export is written as
+the webview writes it — its columns, its file name (`fileStamp`), a value as `JSON.stringify` writes it
+(`marshalJS`, no HTML escaping) and each cell through `csvCell`, `escapeCSV` case for case — so a cell a device
+wrote never runs as a formula. "Copy for Word" offers HTML beside the text on Windows ("HTML Format", `cfHTML`'s
+offsets) and macOS (the pasteboard, through JavaScript for Automation); on Linux Gio holds the clipboard and offers
+text alone, and `wl-copy` or `xclip` would offer one type and leave a terminal nothing to paste, so the table goes
+as tab-separated lines, which LibreOffice pastes as a table.
 
 ## The interface's documents are Go's
 
@@ -478,7 +491,7 @@ Go's causes by `tests/trapbind.test.mjs`).
 - `pkg/events/`, `pkg/notify/`, `pkg/secrets/`, `pkg/service/`, `pkg/tray/`, `pkg/autostart/` — the event journal vocabulary, notification routing (syslog over UDP/TCP/**TLS per RFC5425**, webhook, email, with a durable outbox), OS-protected credential storage, the pre-GUI preference file, the fail-soft system-tray icon, and the per-user login entry (HKCU Run key / LaunchAgent / XDG autostart — never machine-wide, so it never needs elevation).
 - `pkg/updater/`, `pkg/imagegate/` — in-app updates from GitHub Releases, checked against the signed manifest, and left to the package manager that owns a copy (see **Releases**), and the decode that decides whether a file is an image (see **The map**).
 - `pkg/flatpak/` — whether this process is in a Flatpak sandbox (`/.flatpak-info`, never an environment variable). The updater, `pkg/autostart` and `internal/sysvc` each ask it; see **Releases**.
-- `pkg/portal/` — the XDG desktop portals over D-Bus: the Settings portal's color-scheme and the Background portal. See **The Linux desktop**.
+- `pkg/portal/` — the XDG desktop portals over D-Bus: the Settings portal's color-scheme, the Background portal, and the FileChooser the native window's dialogs are. See **The Linux desktop**.
 - `pkg/mibindex/` — the MIB Workshop's index: its format, its signature, the sources it reads, and the index this
   build embeds. `pkg/mibfetch/` fetches the files it names. See **The MIB index**.
 - `pkg/enterprise/` — whose an OID under `enterprises` (1.3.6.1.4.1) is: IANA's registry of Private Enterprise

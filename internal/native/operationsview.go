@@ -95,6 +95,7 @@ func (u *ui) operationsUpdate(gtx C, f frame) {
 		return
 	}
 	u.compareUpdate(gtx)
+	u.opExportsUpdate(gtx)
 	for ci, c := range o.shown.cards {
 		if c.copyOID.Clicked(gtx) && c.res.Result != nil {
 			u.copyAs(gtx, c.res.Result.Oid, u.tr.T("common.oid"))

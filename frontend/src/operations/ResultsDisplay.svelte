@@ -199,7 +199,7 @@
       lines.push('Target,OID,Type,Value');
       for (const res of bulkResults) {
         if (res.error) {
-          lines.push(`${escapeCSV(res.target)},,,"Error: ${escapeCSV(res.error)}"`);
+          lines.push(`${escapeCSV(res.target)},,,${escapeCSV(`Error: ${res.error}`)}`);
           continue;
         }
         if (Array.isArray(res.result?.value)) {

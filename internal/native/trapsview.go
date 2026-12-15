@@ -297,6 +297,16 @@ func (u *ui) trapFilters(gtx C, shown int) D {
 			tr.T("traps.last30min"), tr.T("traps.lastHour")).Wide(140).Layout),
 		layout.Rigid(layout.Spacer{Width: 12}.Layout),
 		layout.Rigid(th.Label(12, th.C.Muted, tr.T("traps.count", "filtered", shown, "total", len(p.list))).Layout),
+		layout.Rigid(func(gtx C) D {
+			if shown == 0 {
+				return D{}
+			}
+			return layout.Inset{Left: 8}.Layout(gtx, func(gtx C) D {
+				return kit.Flow(gtx, 6,
+					th.Button(&p.exportCSV, kit.Tertiary, tr.T("traps.exportCsv")).Smaller().Layout,
+					th.Button(&p.exportJSON, kit.Tertiary, tr.T("traps.exportJson")).Smaller().Layout)
+			})
+		}),
 	)
 }
 

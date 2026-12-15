@@ -168,29 +168,33 @@ type historyPage struct {
 	shown bool
 	gen   int
 
-	search            widget.Editor
-	opSel, statusSel  kit.Select
-	sortKey           string
-	sortAsc           bool
-	sorts             [5]widget.Clickable
-	page              int
-	prev, next        widget.Clickable
-	list              widget.List
-	selectMode        bool
-	diffMode          bool
-	selectBtn         widget.Clickable
-	diffBtn           widget.Clickable
-	compareBtn        widget.Clickable
-	clearBtn          widget.Clickable
-	selected          map[string]bool
-	selectAll         widget.Clickable
-	selectNone        widget.Clickable
-	deleteSel         widget.Clickable
-	diffA, diffB      *histEntry
-	diff              *historyDiff
-	clearAsked        bool
-	clearDlg          kit.Dialog
-	clearYes, clearNo widget.Clickable
+	search           widget.Editor
+	opSel, statusSel kit.Select
+	sortKey          string
+	sortAsc          bool
+	sorts            [5]widget.Clickable
+	page             int
+	prev, next       widget.Clickable
+	list             widget.List
+	selectMode       bool
+	diffMode         bool
+	selectBtn        widget.Clickable
+	diffBtn          widget.Clickable
+	compareBtn       widget.Clickable
+	clearBtn         widget.Clickable
+	selected         map[string]bool
+	selectAll        widget.Clickable
+	selectNone       widget.Clickable
+	deleteSel        widget.Clickable
+	diffA, diffB     *histEntry
+	diff             *historyDiff
+	// export is the export dialog while it is open; exportBtn opens it on
+	// every entry, exportSel on the selection.
+	export               *historyExport
+	exportBtn, exportSel widget.Clickable
+	clearAsked           bool
+	clearDlg             kit.Dialog
+	clearYes, clearNo    widget.Clickable
 
 	// reveal is the entry the recent list asked for, until it is found;
 	// flash the one marked, until flashUntil.
@@ -458,6 +462,15 @@ func (u *ui) historyUpdate(gtx C) {
 	if p.next.Clicked(gtx) && p.page < total-1 {
 		p.page++
 		p.list.Position.First = 0
+	}
+	if p.exportBtn.Clicked(gtx) {
+		u.openHistoryExport(scopeAll)
+	}
+	if p.exportSel.Clicked(gtx) && len(p.selected) > 0 {
+		u.openHistoryExport(scopeSelected)
+	}
+	if p.export != nil {
+		u.historyExportUpdate(gtx)
 	}
 	if p.selectBtn.Clicked(gtx) {
 		p.selectMode, p.selected = !p.selectMode, nil

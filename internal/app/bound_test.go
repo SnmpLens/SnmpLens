@@ -36,15 +36,17 @@ func TestTheRendererCallsWhatIsListed(t *testing.T) {
 		}
 		return
 	}
-	want, err := os.ReadFile(path)
+	raw, err := os.ReadFile(path)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got == string(want) {
+	// A Windows checkout may have turned the line ends into CRLF.
+	want := strings.ReplaceAll(string(raw), "\r\n", "\n")
+	if got == want {
 		return
 	}
 	wantSet := map[string]bool{}
-	for _, l := range strings.Split(strings.TrimSpace(string(want)), "\n") {
+	for _, l := range strings.Split(strings.TrimSpace(want), "\n") {
 		wantSet[l] = true
 	}
 	for _, l := range lines {

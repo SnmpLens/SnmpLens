@@ -148,6 +148,14 @@ func (eng *Engine) LoadHistory() ([]map[string]interface{}, error) {
 	return eng.storage.LoadHistory()
 }
 
+// RecentHistory returns the newest n query-history entries, newest first.
+func (eng *Engine) RecentHistory(n int) ([]map[string]interface{}, error) {
+	if eng.storage == nil {
+		return []map[string]interface{}{}, nil
+	}
+	return eng.storage.RecentHistory(n)
+}
+
 // DeleteHistoryEntry removes a single query-history entry by id.
 func (eng *Engine) DeleteHistoryEntry(id string) error {
 	if eng.storage == nil {

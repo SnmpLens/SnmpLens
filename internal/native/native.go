@@ -99,8 +99,13 @@ func Run(opts app.Options, locales fs.FS) error {
 		} else {
 			favs := readFavourites(docs[favouritesKey])
 			transposed := docs[tableTransposedKey] == "true"
-			m.post(func() { u.mib.favs, u.ops.transposed = favs, transposed })
+			queries := readQueries(docs[queriesKey])
+			m.post(func() {
+				u.mib.favs, u.ops.transposed = favs, transposed
+				u.ops.queries.list, u.ops.queries.rows = queries, make([]queryRow, len(queries))
+			})
 		}
+		u.loadRecent()
 		// The MIBs the person switched on, from the folders they added, as the
 		// webview loads them: the names this window shows are that window's.
 		resp := life.LoadMibs()

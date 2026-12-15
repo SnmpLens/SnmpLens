@@ -299,7 +299,11 @@ writes; it is confirmed first unless the settings say `skipSetConfirm`, and its 
 (a two-valued enumeration as a switch, `isBooleanEnum`'s pairs; any other as a list; a number or a text). A walk of a
 conceptual table is drawn as the table (`optable.go`, `operations/tableRows.js`'s rules), its INDEX decoded in Go, and a
 row is written to the one target whose table it is (`Lifecycle.WriteRow`), never to every target: index 3 of a table on
-another device is another row.
+another device is another row. The saved queries are the webview's document (`snmplens_saved_queries`, `opqueries.go`);
+the recent history reads the newest entries alone (`Lifecycle.RecentHistory`, a `Host` method, so the five come across
+the service's pipe and not every walk ever kept); the comparisons are `ResultsComparison.svelte`'s (`opcompare.go`). A
+translucent fill in Gio is blended in linear light, so a `-subtle` colour at a tenth is a third of it to the eye: what
+the stylesheet washes, the window mixes over its background (`kit.Mix`, whose first colour is the one weighed).
 
 ## The interface's documents are Go's
 

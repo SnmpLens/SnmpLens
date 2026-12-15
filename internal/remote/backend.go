@@ -104,4 +104,8 @@ type Host interface {
 	RecordSystemEvent(kind, severity, summary string)
 	// TrapListenerRunning reports whether the trap listener is listening.
 	TrapListenerRunning() bool
+	// RecentHistory is the newest n entries of the query history: the native
+	// window's Operations tab lists five, and reading every entry with every
+	// walk it holds, across the service's pipe, to show five is not a read.
+	RecentHistory(n int) ([]map[string]interface{}, error)
 }

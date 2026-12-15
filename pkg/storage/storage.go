@@ -1037,7 +1037,18 @@ func (s *Storage) SaveHistory(entry map[string]interface{}) error {
 // LoadHistory returns all persisted history entries, newest first, decoded
 // from their JSON blobs.
 func (s *Storage) LoadHistory() ([]map[string]interface{}, error) {
-	rows, err := s.db.Query(`SELECT data FROM query_history ORDER BY rowid DESC`)
+	return s.history(-1)
+}
+
+// RecentHistory is the newest n entries of the history, newest first: what
+// the Operations tab lists, read without decoding every walk ever kept.
+func (s *Storage) RecentHistory(n int) ([]map[string]interface{}, error) {
+	return s.history(max(n, 0))
+}
+
+// history is the newest n entries, or all of them when n is negative.
+func (s *Storage) history(n int) ([]map[string]interface{}, error) {
+	rows, err := s.db.Query(`SELECT data FROM query_history ORDER BY rowid DESC LIMIT ?`, n)
 	if err != nil {
 		return nil, err
 	}

@@ -243,9 +243,12 @@ Proposed on 2026-12-15, the prototype seen.
     decoded in Go (`MibTable`, `MibDecodeIndexes`) across every target's instances; sorted by the index's numbers,
     searched in what the rows do not show (`kit.TableModel.Also`), transposed as the webview's document says; a cell
     loaded into GET or copied; a row created in one SET with its RowStatus, or destroyed once confirmed, on the one
-    target whose table it is (`Lifecycle.WriteRow`), and the table walked again. Then the saved queries, the recent
-    history and the comparison; the exports (CSV, text, the table's CSV, "Copy for Word") wait for the native
-    window's file dialogs and a clipboard that carries HTML, which Gio's does not.
+    target whose table it is (`Lifecycle.WriteRow`), and the table walked again. With it (`opqueries.go`,
+    `oprecent.go`, `opcompare.go`): the saved queries, in the webview's document; the five newest entries of the
+    history (`Lifecycle.RecentHistory`), each opening the History tab; the delta view of the targets that answered
+    and a walk's matrix across them, a compared value read as a whole number in both windows. The exports (CSV,
+    text, the table's CSV, "Copy for Word") wait for the native window's file dialogs and a clipboard that carries
+    HTML, which Gio's does not.
 - [ ] **5. The MIB editor**, with whatever editing surface Gio can offer: gvcode (v0.2, "far from a good editor" by
   its author's own account) or one of our own. Folding, search, completion, the diagnostics' underlines, IME and wide
   characters, undo; `editorcheck` rewritten against the Gio surface. CodeMirror leaves.

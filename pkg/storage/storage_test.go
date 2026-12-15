@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"fmt"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -219,6 +220,27 @@ func TestHistoryRoundTripAndDelete(t *testing.T) {
 		t.Fatalf("CountHistory: %v", err)
 	} else if n != 0 {
 		t.Errorf("history count = %d, want 0", n)
+	}
+}
+
+// The recent history is the newest entries alone, newest first, and all of
+// them when there are fewer.
+func TestTheRecentHistoryIsTheNewestEntries(t *testing.T) {
+	st := newTestStorage(t)
+	for i := range 7 {
+		if err := st.SaveHistory(map[string]interface{}{"id": fmt.Sprintf("e-%d", i), "operation": "GET"}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	got, err := st.RecentHistory(5)
+	if err != nil || len(got) != 5 || got[0]["id"] != "e-6" || got[4]["id"] != "e-2" {
+		t.Fatalf("recent %v, %v", got, err)
+	}
+	if all, _ := st.LoadHistory(); len(all) != 7 {
+		t.Errorf("all of it: %d entries", len(all))
+	}
+	if got, _ := st.RecentHistory(50); len(got) != 7 {
+		t.Errorf("fewer than asked: %d entries", len(got))
 	}
 }
 

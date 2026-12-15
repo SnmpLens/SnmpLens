@@ -839,6 +839,11 @@ per target. A profile id that names nothing falls back to the defaults, never to
 the credential its version uses: a v3 target is not sent the default community beside its user, and a v2c target
 is not sent the default v3 passphrases.
 
+Go resolves it the same way for the native window (`internal/app/targets.go`, `targetIdentity`), held to the
+renderer by one table of cases both tests read (`internal/app/testdata/effective.json`, `tests/effective.test.mjs`),
+and opens what it resolved with the settings' key before anything is sent: a sealed `enc:` string never goes out as a
+community.
+
 `credentialRef` on the effective settings says which of the three it was — `'default'`, a profile id, or `''` for
 a target's own overrides — and `buildMonitorConnection` sends it as `MonitorConnection.Profile`, stored in
 `storage.SessionConn.Profile`. An id and never a credential, so it is safe in a copied `monitoring.db`.

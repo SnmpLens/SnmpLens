@@ -148,8 +148,9 @@ Proposed on 2026-12-15, the prototype seen.
 
   Begun on 2026-12-15: the interface's documents are Go's (`state/`, `utils/persist.js`), read by the renderer
   before it mounts and written through, localStorage read once to hand them over; the native window loads the MIB
-  selection from there. Left: Go resolving a target's identifiers (`getEffectiveSettings`), and a document written by
-  Go reaching the renderer, which a page drawn in Go and changing a setting will need.
+  selection from there, and resolves a target's identifiers as the renderer does (`internal/app/targets.go`, step
+  4d). Left: a document written by Go reaching the renderer, which a page drawn in Go and changing a setting will
+  need.
 - [ ] **4. Monitor and the Dashboard move**, drawn in Go; the Wails window keeps a button that opens `SnmpLens ui`.
   Chart.js and its plugins leave `package.json`. (The Linux packages already carry Gio's libraries, since 1b.)
 
@@ -189,8 +190,14 @@ Proposed on 2026-12-15, the prototype seen.
     d (the identifiers and profiles are sealed, and Go must open and seal them), MIBs and presets, Notifications,
     Backup. Left out on purpose: Reset and Debug, and anonymous mode, which masks what the webview shows and nothing
     of this window yet.
-  - [ ] **d. A target's identifiers resolved in Go** (`getEffectiveSettings`: its profile, its overrides or the
-    defaults), held to the JavaScript by one table of cases both tests read, as `testdata/mibselection.json` is.
+  - [x] **d. A target's identifiers resolved in Go** (`internal/app/targets.go`): `getEffectiveSettings` — its
+    profile, its overrides or the defaults, then its transport and a port the address names — with the profiles read
+    as `normaliseProfile` keeps them and the credentials opened with the settings' key, held to the JavaScript by one
+    table of cases both tests read (`testdata/effective.json`, `tests/effective.test.mjs`). The targets themselves —
+    the list, the groups, which group each is in — are read and changed there as `TargetManager.svelte` does, writing
+    those four fields and nothing else, an override kept as written (its credentials are sealed) except where a change
+    is about it. The window reaches them through `Lifecycle` (`Targets`, `ChangeTargets`, `TargetRequest`,
+    `BindPreset`); the Targets dialog drawing them is next.
   - [ ] **e. The Monitor page.**
   - [ ] **f. The MIB tree and Operations.**
 - [ ] **5. The MIB editor**, with whatever editing surface Gio can offer: gvcode (v0.2, "far from a good editor" by

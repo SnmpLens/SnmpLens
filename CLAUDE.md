@@ -325,7 +325,7 @@ Go's causes by `tests/trapbind.test.mjs`).
   touches no network, no database and no MIB engine. See **Dashboard presets**.
 - `internal/engine/router.go` — the event router: routing runs on its own goroutine in bounded batches, with a durable watermark so a crash replays rather than loses. See **The trap path**.
 - `pkg/events/`, `pkg/notify/`, `pkg/secrets/`, `pkg/service/`, `pkg/tray/`, `pkg/autostart/` — the event journal vocabulary, notification routing (syslog over UDP/TCP/**TLS per RFC5425**, webhook, email, with a durable outbox), OS-protected credential storage, the pre-GUI preference file, the fail-soft system-tray icon, and the per-user login entry (HKCU Run key / LaunchAgent / XDG autostart — never machine-wide, so it never needs elevation).
-- `pkg/updater/`, `pkg/imagegate/` — in-app updates from GitHub Releases, checked against the signed manifest (see **Releases**), and the decode that decides whether a file is an image (see **The map**).
+- `pkg/updater/`, `pkg/imagegate/` — in-app updates from GitHub Releases, checked against the signed manifest, and left to the package manager that owns a copy (see **Releases**), and the decode that decides whether a file is an image (see **The map**).
 - `pkg/flatpak/` — whether this process is in a Flatpak sandbox (`/.flatpak-info`, never an environment variable). The updater, `pkg/autostart` and `internal/sysvc` each ask it; see **Releases**.
 - `pkg/portal/` — the XDG desktop portals over D-Bus: the Settings portal's color-scheme and the Background portal. See **The Linux desktop**.
 - `pkg/mibindex/` — the MIB Workshop's index: its format, its signature, the sources it reads, and the index this
@@ -2052,7 +2052,8 @@ attested or published, and the packages kept as the run's artifacts — the `rel
 the system service accepts it as it does the `.deb`. It declares no package names: rpm requires the binary's
 sonames, which Fedora and openSUSE both resolve where their package names differ. The two install the same path,
 so the updater tells them apart by dpkg's file list (`pkg/updater/apply_linux.go`), or an rpm system is sent the
-`.deb`.
+`.deb`. The `.rpm` is offered only where rpm keeps a database, and only once pacman has been asked: taken for the
+`.rpm` by elimination, an Arch system was sent it.
 
 **The `.flatpak` is the same binary in the GNOME runtime** (`build/linux/flatpak/`, app ID
 `com.snmplens.SnmpLens`, the domain Flathub verifies), which carries the WebKitGTK 4.1 it links against. Three
@@ -2062,7 +2063,7 @@ is under `~/.var/app` where no desktop looks, and reads back the entry the porta
 service is unsupported, so the settings hide it. The manifest's `--own-name` must be the name Wails really asks
 for, `org.wails_app_<UniqueId with dots as underscores>.SingleInstance`: refused, Wails continues as a first
 instance without a word and a second launch is a second engine. Flathub builds from source with a manifest of its
-own; the app ID, the permissions and the installed files are what it must keep.
+own; the app ID, the permissions and the installed files are what it must keep, and it sets the `Channel` below.
 
 Five things about that workflow are security properties rather than packaging, and each answers a different
 question.
@@ -2139,18 +2140,41 @@ current user's QUOTED entry, as `pkg/autostart` writes it: the installer used to
 all-users mode, in the 32-bit view, which the application's own toggle could neither see nor remove. That entry is
 read in both views to tick the box, or an update from an all-users copy dropped start at sign-in.
 
+**A copy a package manager owns is never updated behind its back** (`pkg/updater/managed.go`, `applyManaged`). Replaced
+in place, it runs the new version while the manager's record names the old one, and the manager's next upgrade works
+from that — or, under `/usr`, the replace fails on root's files. The check still announces the release; the banner
+offers no install button and says what updates the copy instead (`UpdateInfo.Managed`, `Manager`, `Package`,
+`UpdateCommand`; `utils/updateManager.js`), and `DownloadAndApply` refuses. Each platform's `target()` finds it, each
+rule a pure function tested beside it: on Windows Scoop (the executable's directory holds `scoop-manifest.json` and
+`scoop-install.json`, or `manifest.json` and `install.json` before; the command names the app's directory, with
+`-g` under the global root) and Chocolatey (`%ChocolateyInstall%\lib\snmplens`, and the copy under Chocolatey's root
+or the installed one), both before the installer, since a package may install by running it; on Linux the `.deb`
+first, then a pacman package listing the executable (`/var/lib/pacman/local/*snmplens*/files`: the AUR's in
+`/usr/bin`), then the `.rpm` where rpm keeps a database, then anything else under `/usr` or in a directory this user
+cannot write (`access(2)`), managed by an unnamed package manager; on macOS a bundle in an Applications folder while
+`Caskroom/snmplens` exists under a Homebrew prefix. winget installs the NSIS installer, which keeps the entry winget
+reads, so it stays `applyInstaller`; a Flatpak with no `Channel` is SnmpLens's own bundle and is still sent to it.
+
+**`Channel` is the one thing a downstream packager must set** — a build from source that something else updates:
+`-ldflags "-X SnmpLens/pkg/updater.Channel=flathub"`. Non-empty, it wins over every detection: Flathub's copy is a
+Flatpak like the release's bundle, and found at runtime it would be sent to that bundle, another origin installed over
+the store's. `flathub`, `scoop`, `choco` and `brew` get their command; any other value (`nixpkgs`, a distribution's
+name) is shown as written, as what updates the copy. A prebuilt package (the AUR's, Scoop's) cannot set it and is
+found on disk instead.
+
 **Updating is tested against the latest release** (`.github/workflows/upgrade.yml`, `tools/upgradetest/upgrade.ps1`,
 on pull requests that touch the installer, the updater, the service or the release workflow). On a fresh Windows
 runner the latest published release is installed by its OWN installer, its updater's decision is computed by its OWN
 code (`target()` compiled from its tag and run from where it is installed, since `os.Executable` is part of what it
-reads), then this branch's installer is run as that updater runs it — no arguments, the old copy still running — and
-driven page by page through the window messages a click sends (`WM_COMMAND`, not `BM_CLICK`, which goes through the
-mouse and fails once the dialog is not the active window). Four scenarios: all users with the service, for this user,
-for this user then all users, a portable copy alone and beside an installation. What it checks afterwards is the state
-a person would find: one copy, the new one, where it should be, registered in the 64-bit view, start at sign-in kept
-and quoted, one desktop icon, the service running this copy under its own account and alone on port 162, the window
-started at the shell's elevation, and what the NEXT update will decide from there. Its first runs found the two
-defects above. On the runner Explorer itself runs elevated, so "never elevated" is checked as "like the shell" there.
+reads — `plan()` for a source that has `managed.go`), then this branch's installer is run as that updater runs it —
+no arguments, the old copy still running — and driven page by page through the window messages a click sends
+(`WM_COMMAND`, not `BM_CLICK`, which goes through the mouse and fails once the dialog is not the active window).
+Four scenarios: all users with the service, for this user, for this user then all users, a portable copy alone and
+beside an installation. What it checks afterwards is the state a person would find: one copy, the new one, where it
+should be, registered in the 64-bit view, start at sign-in kept and quoted, one desktop icon, the service running
+this copy under its own account and alone on port 162, the window started at the shell's elevation, and what the
+NEXT update will decide from there. Its first runs found the two defects above. On the runner Explorer itself runs
+elevated, so "never elevated" is checked as "like the shell" there.
 
 **A window beside a service it may not drive supervises nothing** (`ownsSupervision`). A portable copy of another
 version, an account that is not an operator, a pipe answered by something else: the window used to run its own

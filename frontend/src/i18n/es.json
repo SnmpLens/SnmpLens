@@ -656,7 +656,13 @@
     "checking": "Comprobando…",
     "downloading": "Descargando…",
     "upToDate": "Ya tiene la última versión",
-    "checkFailed": "Error al comprobar actualizaciones: {error}"
+    "checkFailed": "Error al comprobar actualizaciones: {error}",
+    "managed": {
+      "command": "Instalado con {manager}. Actualícelo con:",
+      "package": "Instalado con {manager}, como el paquete {package}. Actualice ese paquete.",
+      "named": "Instalado con {manager}, que lo actualiza.",
+      "system": "Instalado en un directorio del sistema. Actualícelo como se instaló, con su gestor de paquetes."
+    }
   },
   "settings": {
     "title": "Configuración",

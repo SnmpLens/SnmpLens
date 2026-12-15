@@ -5,7 +5,9 @@
 // release exists, DownloadAndApply() fetches the platform-appropriate asset,
 // verifies its SHA-256 against the release checksums file, and applies it
 // (self-replace + relaunch, launch installer, or open the browser as a
-// fallback — see the platform-specific apply_*.go files).
+// fallback — see the platform-specific apply_*.go files). A copy a package
+// manager owns is never updated behind its back: the check still announces the
+// release, and says what updates the copy instead (managed.go).
 package updater
 
 import (
@@ -27,6 +29,7 @@ const (
 	applyReplace   applyMode = iota // self-replace the running binary, then relaunch
 	applyInstaller                  // run the downloaded installer, then quit
 	applyBrowser                    // open the asset URL in the browser (no download)
+	applyManaged                    // a package manager updates this copy: announce, never apply
 )
 
 // UpdateInfo is the result of a check. It crosses the Wails bridge to the
@@ -44,6 +47,18 @@ type UpdateInfo struct {
 	// (self-replace or installer). When false the frontend offers a plain
 	// "Download" button that opens the browser.
 	CanSelfApply bool `json:"canSelfApply"`
+
+	// Managed is true when a package manager — Scoop, Chocolatey, Homebrew,
+	// pacman, Flathub, or one nothing names — owns this copy. The update is
+	// announced and not offered: replacing the files behind the manager's back
+	// leaves its record naming a version that is no longer there, and its next
+	// upgrade working from that. Manager names it ("" when nothing does),
+	// Package is the package's name when the manager's record gives one, and
+	// UpdateCommand the command that updates it, when there is one.
+	Managed       bool   `json:"managed"`
+	Manager       string `json:"manager,omitempty"`
+	Package       string `json:"package,omitempty"`
+	UpdateCommand string `json:"updateCommand,omitempty"`
 
 	// Error says why the check could not be answered.
 	//
@@ -66,6 +81,7 @@ type pending struct {
 	checksumURL    string
 	checksumSigURL string
 	mode           applyMode
+	manager        string // applyManaged: what updates the copy
 }
 
 // Service checks for and applies updates for a single GitHub repository.
@@ -157,25 +173,40 @@ func (s *Service) CheckForUpdate() (UpdateInfo, error) {
 		return info, nil // already up to date
 	}
 
-	assetName, mode := target()
-	assetURL := rel.assetURL(assetName)
+	r := plan()
+	if r.mode == applyManaged {
+		// No asset is looked for: the manager fetches what it fetches, and a
+		// release without, say, the Linux binary is no reason to stay silent
+		// about it to a copy Scoop installed.
+		info.Available = true
+		info.Managed = true
+		info.Manager = r.manager
+		info.Package = r.pkg
+		info.UpdateCommand = r.command
+		s.mu.Lock()
+		s.pending = &pending{version: rel.TagName, mode: applyManaged, manager: r.manager}
+		s.mu.Unlock()
+		return info, nil
+	}
+
+	assetURL := rel.assetURL(r.asset)
 	if assetURL == "" {
-		return info, fmt.Errorf("release %s has no asset %q for this platform", rel.TagName, assetName)
+		return info, fmt.Errorf("release %s has no asset %q for this platform", rel.TagName, r.asset)
 	}
 
 	info.Available = true
-	info.AssetName = assetName
+	info.AssetName = r.asset
 	info.AssetURL = assetURL
-	info.CanSelfApply = mode != applyBrowser
+	info.CanSelfApply = r.mode != applyBrowser
 
 	s.mu.Lock()
 	s.pending = &pending{
 		version:        rel.TagName,
 		assetURL:       assetURL,
-		assetName:      assetName,
+		assetName:      r.asset,
 		checksumURL:    rel.assetURL(checksumsAsset),
 		checksumSigURL: rel.assetURL(checksumsAsset + ".sig"),
-		mode:           mode,
+		mode:           r.mode,
 	}
 	s.mu.Unlock()
 

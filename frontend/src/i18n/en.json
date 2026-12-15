@@ -656,7 +656,13 @@
     "checking": "Checking…",
     "downloading": "Downloading…",
     "upToDate": "You're on the latest version",
-    "checkFailed": "Update check failed: {error}"
+    "checkFailed": "Update check failed: {error}",
+    "managed": {
+      "command": "Installed with {manager}. Update it with:",
+      "package": "Installed with {manager}, as the package {package}. Update that package.",
+      "named": "Installed with {manager}, which updates it.",
+      "system": "Installed in a system directory. Update it the way it was installed, with its package manager."
+    }
   },
   "settings": {
     "title": "Settings",

@@ -5,6 +5,9 @@
 # Flathub builds from source and keeps a manifest of its own; the ID, the
 # permissions and the files installed here are what it should keep, since a
 # copy installed from one and updated from the other must find the same data.
+# It also builds with -ldflags "-X SnmpLens/pkg/updater.Channel=flathub", so
+# that the updater leaves its copy to Flathub: this bundle sets no Channel, and
+# a Flatpak without one is sent to the next bundle.
 app-id: com.snmplens.SnmpLens
 runtime: org.gnome.Platform
 runtime-version: '51'

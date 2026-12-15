@@ -1,0 +1,175 @@
+package app
+
+import (
+	"errors"
+	"fmt"
+	"log"
+	"sync"
+	"sync/atomic"
+	"time"
+
+	"SnmpLens/pkg/snmp"
+)
+
+// The Operations tab's requests, for a window drawn without the webview:
+// one per set of identifiers, as executeGrouped sends them, and the history
+// entry each leaves, as historyStore.add writes it.
+
+// ErrNoTargets is "enter at least one target": no target is enabled.
+var ErrNoTargets = errors.New("no target is enabled")
+
+// ErrBulkInV1 is GETBULK asked in SNMPv1, which has no such PDU.
+var ErrBulkInV1 = errors.New("GETBULK requires SNMP v2c or v3")
+
+// The operations a window may run through RunOperation; SET has its own.
+const (
+	OpGet     = "GET"
+	OpGetNext = "GETNEXT"
+	OpGetBulk = "GETBULK"
+	OpWalk    = "WALK"
+)
+
+// Operation is what the Operations tab asks of every enabled target.
+type Operation struct {
+	Kind           string
+	OID            string
+	NonRepeaters   int
+	MaxRepetitions int
+}
+
+// Ran is what an operation found: one result per target, the groups in the
+// order their first target is listed, each in the order of its targets.
+type Ran struct {
+	Results []*snmp.BulkResult
+	// Targets is every enabled target, as the history names them.
+	Targets []string
+	// Total is how many varbinds a walk or a GETBULK returned, over every
+	// target.
+	Total int
+}
+
+// operationRequests is groupTargetsByConfig: the enabled targets, one
+// request per identity — the same identifiers and the same transport — in
+// the order its first target is listed, the credentials opened.
+func (a *App) operationRequests(d settingsDoc, oid string) ([]snmp.SnmpRequest, []string, error) {
+	var (
+		reqs    []snmp.SnmpRequest
+		ids     []identity
+		targets []string
+	)
+	for _, t := range readTargetBook(d).List {
+		if !t.Enabled {
+			continue
+		}
+		targets = append(targets, t.Address)
+		id := targetIdentity(d, t.Address)
+		i := 0
+		for i < len(ids) && ids[i] != id {
+			i++
+		}
+		if i == len(ids) {
+			ids = append(ids, id)
+			reqs = append(reqs, snmp.SnmpRequest{OID: oid})
+		}
+		reqs[i].Targets = append(reqs[i].Targets, t.Address)
+	}
+	for i, id := range ids {
+		opened, err := a.open(id)
+		if err != nil {
+			return nil, targets, err
+		}
+		reqs[i].Community, reqs[i].Version, reqs[i].V3 = opened.Community, opened.SnmpVersion, opened.v3()
+		reqs[i].Port, reqs[i].Timeout, reqs[i].Retries = opened.Port, opened.Timeout, opened.Retries
+	}
+	return reqs, targets, nil
+}
+
+// runOperation sends op to every enabled target, a request per identity at
+// once, and keeps it in the history as the webview does: what was asked,
+// in the version the header shows, what came back, and how long it took.
+func (a *App) runOperation(op Operation) (Ran, error) {
+	send := map[string]func(snmp.SnmpRequest) []*snmp.BulkResult{
+		OpGet:     a.SnmpGet,
+		OpGetNext: a.SnmpGetNext,
+		OpWalk:    a.SnmpWalk,
+		OpGetBulk: func(r snmp.SnmpRequest) []*snmp.BulkResult {
+			return a.SnmpGetBulk(snmp.GetBulkRequest{SnmpRequest: r, NonRepeaters: op.NonRepeaters, MaxRepetitions: op.MaxRepetitions})
+		},
+	}[op.Kind]
+	if send == nil {
+		return Ran{}, fmt.Errorf("no operation %q", op.Kind)
+	}
+	start := time.Now()
+	d := a.loadSettings()
+	version := defaultIdentity(d).SnmpVersion
+	reqs, targets, err := a.operationRequests(d, op.OID)
+	ran := Ran{Targets: targets}
+	switch {
+	case len(targets) == 0:
+		return ran, ErrNoTargets
+	case op.Kind == OpGetBulk && version == "v1":
+		return ran, ErrBulkInV1
+	}
+	entry := map[string]any{"operation": op.Kind, "targets": targets, "oid": op.OID, "version": version}
+	if err != nil {
+		entry["error"], entry["success"] = err.Error(), false
+		a.remember(entry, start)
+		return ran, err
+	}
+
+	answers := make([][]*snmp.BulkResult, len(reqs))
+	var wg sync.WaitGroup
+	for i, r := range reqs {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			answers[i] = send(r)
+		}()
+	}
+	wg.Wait()
+	ran.Results = []*snmp.BulkResult{}
+	failed := false
+	for _, rs := range answers {
+		for _, r := range rs {
+			ran.Results = append(ran.Results, r)
+			failed = failed || r.Error != ""
+			ran.Total += varbinds(r)
+		}
+	}
+	entry["results"], entry["success"] = ran.Results, !failed
+	if op.Kind == OpWalk || op.Kind == OpGetBulk {
+		entry["totalResults"] = ran.Total
+	}
+	a.remember(entry, start)
+	return ran, nil
+}
+
+// varbinds is how many varbinds a walk's or a GETBULK's result holds, as
+// the webview counts res.result.value.length.
+func varbinds(r *snmp.BulkResult) int {
+	if r == nil || r.Result == nil {
+		return 0
+	}
+	switch v := r.Result.Value.(type) {
+	case []*snmp.Result:
+		return len(v)
+	case []interface{}:
+		return len(v)
+	}
+	return 0
+}
+
+var historySeq atomic.Int64
+
+// remember writes entry into the history, named and dated as
+// historyStore.add names and dates it. A history that cannot be written
+// costs the entry and nothing else, as the webview's fire-and-forget does.
+func (a *App) remember(entry map[string]any, start time.Time) {
+	now := time.Now()
+	entry["id"] = fmt.Sprintf("%d-%d", now.UnixMilli(), historySeq.Add(1)-1)
+	entry["timestamp"] = now.UTC().Format("2006-01-02T15:04:05.000Z")
+	entry["duration"] = now.Sub(start).Milliseconds()
+	if err := a.SaveHistoryEntry(entry); err != nil {
+		log.Printf("history: %v", err)
+	}
+}

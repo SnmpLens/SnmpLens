@@ -539,8 +539,20 @@ func (u *ui) act(gtx C, a menuAction, n *mib.Node) {
 		u.copy(gtx, n.Name, "mib.nameCopied")
 	case actCopyPath:
 		u.copy(gtx, t.pathOf(n), "mib.pathCopied")
-	case actGet, actGetNext, actSet, actWalk, actGetBulk, actWalkTable:
-		u.notYet(u.tr.T("app.tabs.operations"))
+	case actGet:
+		u.operate(n, opGet)
+		u.toasts.Add(u.tr.T("mib.readyGet", "name", n.Name), kit.StateValue, gtx.Now)
+	case actGetNext:
+		u.operate(n, opGetNext)
+		u.toasts.Add(u.tr.T("mib.readyGetNext", "name", n.Name), kit.StateValue, gtx.Now)
+	case actGetBulk:
+		u.operate(n, opGetBulk)
+		u.toasts.Add(u.tr.T("mib.readyGetBulk", "name", n.Name), kit.StateValue, gtx.Now)
+	case actWalk, actWalkTable:
+		u.operate(n, opWalk)
+		u.toasts.Add(u.tr.T("mib.readyWalk", "name", n.Name), kit.StateValue, gtx.Now)
+	case actSet:
+		u.notYet(u.tr.T("operations.set"))
 	case actAddFavourite:
 		if !t.isFavourite(n.Oid) {
 			t.favs = append(t.favs, favourite{OID: n.Oid, Name: n.Name, Type: n.MibType, Path: t.pathOf(n), AddedAt: gtx.Now.UnixMilli()})
@@ -713,7 +725,7 @@ func (u *ui) treeEvent(gtx C, ev kit.TreeEvent) {
 		// The second click of the two unfolded or folded the row again, as
 		// in the webview: a double click is the GET it asks for.
 		t.toggle(i)
-		u.notYet(u.tr.T("app.tabs.operations"))
+		u.operate(t.ends[i], opGet)
 	case kit.TreeMenu:
 		t.menuFor = t.ends[i]
 		t.menu.Open(u.th)

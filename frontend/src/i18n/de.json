@@ -168,6 +168,7 @@
     "resultsFound": "Ergebnisse gefunden: {count}",
     "filterPlaceholder": "Ergebnisse filtern (Text oder /Regex/)",
     "clickToUseOid": "Klicken, um diese OID in GET/SET zu verwenden",
+    "useInGet": "In GET verwenden",
     "vendorOnly": "Keine geladene MIB benennt diese OID. Die IANA hat ihre Enterprise-Nummer an {vendor} vergeben.",
     "tableInfo": "{rows} Zeile(n) x {cols} Spalte(n) — Klicken Sie auf eine Zelle, um ihre OID in GET/SET zu verwenden",
     "compInfo": "{oids} OID(s) über {targets} Ziel(e)",

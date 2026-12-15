@@ -108,6 +108,15 @@ func (l *Lifecycle) Locale() string { return l.a.windowSettings().Locale }
 // the SNMP version, the trap port, with the webview's defaults.
 func (l *Lifecycle) Settings() WindowSettings { return l.a.windowSettings() }
 
+// SetAutoGet is the Operations tab's Auto GET: a GET each time a scalar or
+// a column is chosen in the tree, kept in the settings document.
+func (l *Lifecycle) SetAutoGet(on bool) error { return l.a.setSetting("autoGetEnabled", on) }
+
+// RunOperation sends a GET, GETNEXT, GETBULK or WALK to every enabled
+// target with its own identifiers, as the Operations tab does, and keeps it
+// in the history. ErrNoTargets and ErrBulkInV1 say why nothing was sent.
+func (l *Lifecycle) RunOperation(op Operation) (Ran, error) { return l.a.runOperation(op) }
+
 // SetSnmpVersion is the header's version switch: the default SNMP version,
 // written into the settings document with everything else in it kept.
 func (l *Lifecycle) SetSnmpVersion(v string) error {

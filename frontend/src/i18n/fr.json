@@ -168,6 +168,7 @@
     "resultsFound": "Résultats trouvés : {count}",
     "filterPlaceholder": "Filtrer les résultats (texte ou /regex/)",
     "clickToUseOid": "Cliquer pour utiliser cet OID dans GET/SET",
+    "useInGet": "Utiliser dans GET",
     "vendorOnly": "Aucune MIB chargée ne nomme cet OID. L'IANA a attribué son numéro d'entreprise à {vendor}.",
     "tableInfo": "{rows} ligne(s) x {cols} colonne(s) — Cliquer sur une cellule pour utiliser son OID dans GET/SET",
     "compInfo": "{oids} OID(s) sur {targets} cible(s)",

@@ -65,7 +65,7 @@ func TestTheTargetsOpenFromTheHeaderAndCloseStepByStep(t *testing.T) {
 	}
 	// Modal: the tabs' shortcuts wait.
 	s.press("3", key.ModShortcut)
-	if tabs[s.u.tab.Selected].id != tabDashboard {
+	if tabs[s.u.tab.Selected].id != tabOperations {
 		t.Error("Ctrl+3 changed the tab under the dialog")
 	}
 	d.importing, d.editing, d.naming = true, "10.0.0.1", true

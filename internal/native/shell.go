@@ -48,10 +48,6 @@ var tabs = []struct {
 	{id: tabMIB, key: "app.tabs.mib", shortcut: "7", icon: "book-marked"},
 }
 
-// drawn says whether this window draws a tab's page yet; the others say so
-// (design/native-ui.md, step 4: they come one at a time).
-func drawn(t tabID) bool { return t == tabDashboard }
-
 func indexOf(t tabID) int {
 	for i, tab := range tabs {
 		if tab.id == t {
@@ -187,10 +183,16 @@ func (u *ui) body(gtx C, f frame, view panelView) D {
 			layout.Rigid(layout.Spacer{Height: 4}.Layout),
 			layout.Rigid(func(gtx C) D { return u.tabBar(gtx, f.head, u.panel.class == narrow) }),
 			layout.Flexed(1, func(gtx C) D {
-				if t := tabs[u.tab.Selected].id; !drawn(t) {
+				// The pages come one at a time (design/native-ui.md, step 4);
+				// the others say they are not drawn here yet.
+				switch t := tabs[u.tab.Selected].id; t {
+				case tabOperations:
+					return u.operationsPage(gtx, f)
+				case tabDashboard:
+					return u.dashboardPage(gtx, f)
+				default:
 					return u.notDrawn(gtx, t)
 				}
-				return u.dashboardPage(gtx, f)
 			}),
 		)
 	}
@@ -247,6 +249,7 @@ func (u *ui) layout(gtx C) D {
 		u.targetsOverlay(gtx, f)
 	}
 	u.mibOverlays(gtx)
+	u.operationsOverlays(gtx)
 	u.th.Toasts(&u.toasts).Layout(gtx)
 	u.shortcuts(gtx, class)
 	return dims

@@ -19,6 +19,11 @@ var menuItems = []MenuItem{
 func TestAMenuTakesTheItemClicked(t *testing.T) {
 	h := newHarness(800)
 	var m Menu
+	// Never opened, it has chosen nothing: a page that asks every frame
+	// must not take item 0 for an answer.
+	if i, ok := m.Chosen(); ok {
+		t.Errorf("a menu never opened chose %d", i)
+	}
 	draw := func(gtx C) D { return h.th.Menu(&m, menuItems).Layout(gtx) }
 	m.OpenAt(image.Pt(100, 100))
 	h.frame(draw)

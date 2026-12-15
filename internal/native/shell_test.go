@@ -136,6 +136,7 @@ type fakeApp struct {
 	bound       []string
 	fakeService
 	fakeSnmp
+	fakeOps
 }
 
 func (f *fakeApp) Targets() *app.TargetBook { return f.book }
@@ -245,17 +246,17 @@ func (s *shell) click(x, y int) {
 	s.frame()
 }
 
-// The window opens on the Dashboard, the page it draws, and Ctrl and a tab's
+// The window opens on Operations, as the webview does, and Ctrl and a tab's
 // figure goes to that tab, in the webview's numbering: the Dashboard is 8.
 func TestTheTabsAnswerTheWebviewsShortcuts(t *testing.T) {
 	s := newShell(t, 1400)
-	if tabs[s.u.tab.Selected].id != tabDashboard {
+	if tabs[s.u.tab.Selected].id != tabOperations {
 		t.Fatalf("the window opened on tab %d", s.u.tab.Selected)
 	}
 	for _, c := range []struct {
 		figure key.Name
 		want   tabID
-	}{{"3", tabHistory}, {"5", tabNetwork}, {"7", tabMIB}, {"1", tabOperations}, {"8", tabDashboard}} {
+	}{{"3", tabHistory}, {"5", tabNetwork}, {"7", tabMIB}, {"8", tabDashboard}, {"1", tabOperations}, {"8", tabDashboard}} {
 		s.press(c.figure, key.ModShortcut)
 		s.frame()
 		if got := tabs[s.u.tab.Selected].id; got != c.want {

@@ -130,6 +130,7 @@ type ui struct {
 	targets  targetsDialog
 	toasts   kit.Toasts
 	mib      mibTree
+	ops      operations
 
 	// The Dashboard's: one tab per bound session, the one shown, the page's
 	// scrolling and each chart's state.
@@ -143,8 +144,9 @@ func newUI(m *model, n *names, version string, tr *i18n.Catalog, src windowSourc
 	u := &ui{th: kit.NewTheme(), tr: tr, m: m, names: n, version: version, app: src, locales: locales, charts: map[string]*chartState{}}
 	u.list.Axis = layout.Vertical
 	u.mib.init()
-	// The Dashboard is the page this window draws: it opens on it.
-	u.tab.Selected = indexOf(tabDashboard)
+	u.ops.init()
+	// The webview's first tab.
+	u.tab.Selected = indexOf(tabOperations)
 	u.dress()
 	return u
 }

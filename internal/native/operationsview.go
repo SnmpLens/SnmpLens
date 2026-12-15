@@ -1,0 +1,409 @@
+package native
+
+import (
+	"io"
+	"strings"
+
+	"gioui.org/io/clipboard"
+	"gioui.org/io/key"
+	"gioui.org/layout"
+	"gioui.org/unit"
+	"gioui.org/widget"
+	"gioui.org/widget/material"
+
+	"SnmpLens/internal/native/icon"
+	"SnmpLens/internal/native/kit"
+)
+
+// operationsPage is the Operations tab: the operations, the form of the one
+// chosen, and what the last one found, target by target.
+func (u *ui) operationsPage(gtx C, f frame) D {
+	o := &u.ops
+	u.follow(u.mib.sel)
+	u.operationsUpdate(gtx, f)
+	th := u.th
+	parts := []layout.Widget{u.opTabs, func(gtx C) D { return u.opForm(gtx, f) }}
+	if o.shown != nil && len(o.shown.cards) > 0 {
+		parts = append(parts, th.Label(15, th.C.Text, u.tr.T("results.title")).Bold().Layout)
+		for _, c := range o.shown.cards {
+			parts = append(parts, func(gtx C) D { return u.resultCardView(gtx, c) })
+		}
+	}
+	o.page.Axis = layout.Vertical
+	return layout.Inset{Top: 12, Left: 16, Right: 16}.Layout(gtx, func(gtx C) D {
+		return material.List(th.Material(), &o.page).Layout(gtx, len(parts), func(gtx C, i int) D {
+			return layout.Inset{Bottom: 12}.Layout(gtx, parts[i])
+		})
+	})
+}
+
+// operationsUpdate reads what was done on the page since the last frame.
+func (u *ui) operationsUpdate(gtx C, f frame) {
+	o := &u.ops
+	// Open, a row's menu reads the arrows and Enter before the table does.
+	if o.menu.IsOpen() {
+		o.menu.Update(gtx, u.opMenuItems())
+	}
+	o.tab.Update(gtx)
+	k := o.tab.Selected
+	for i := range o.oid {
+		for {
+			ev, ok := o.oid[i].Update(gtx)
+			if !ok {
+				break
+			}
+			if _, ok := ev.(widget.SubmitEvent); ok && i == k && u.canRun(f) {
+				u.runOperation(k, f.head.version)
+			}
+		}
+	}
+	u.instanceChanged()
+	if o.autoGet.Update(gtx) {
+		on, src := o.autoGet.Value, u.app
+		go func() {
+			if err := src.SetAutoGet(on); err != nil {
+				u.m.tell(message{text: err.Error()}, kit.StateBad)
+			}
+		}()
+	}
+	if o.run.Clicked(gtx) && u.canRun(f) {
+		u.runOperation(k, f.head.version)
+	}
+	if o.shown == nil {
+		return
+	}
+	for ci, c := range o.shown.cards {
+		if c.copyOID.Clicked(gtx) && c.res.Result != nil {
+			u.copyAs(gtx, c.res.Result.Oid, u.tr.T("common.oid"))
+		}
+		if c.copyValue.Clicked(gtx) && c.res.Result != nil {
+			u.copyAs(gtx, rawText(c.res.Result.Value), u.tr.T("common.value"))
+		}
+		if !c.walk {
+			continue
+		}
+		for _, ev := range c.table.Update(gtx) {
+			switch ev.Kind {
+			case kit.TableDouble:
+				u.useOID(c.walked[ev.Row].oid)
+			case kit.TableMenu:
+				o.menuCard, o.menuRow = ci, ev.Row
+				o.menu.Open(u.th)
+			case kit.TableKey:
+				switch {
+				case ev.Name == "C":
+					u.copyAs(gtx, c.table.Copy(c.model(u)), u.tr.T("results.title"))
+				case (ev.Name == key.NameReturn || ev.Name == key.NameEnter) && ev.Row >= 0:
+					u.useOID(c.walked[ev.Row].oid)
+				}
+			}
+		}
+	}
+}
+
+// canRun says whether the form can be sent: nothing running, an OID, and
+// for GETBULK a version that has it and numbers within their bounds.
+func (u *ui) canRun(f frame) bool {
+	o := &u.ops
+	k := o.tab.Selected
+	if o.busy || strings.TrimSpace(o.oid[k].Text()) == "" {
+		return false
+	}
+	return k != opGetBulk || (f.head.version != "v1" && o.bulkFields())
+}
+
+// copyAs puts s on the clipboard and says what was copied, as
+// utils/clipboard.js does.
+func (u *ui) copyAs(gtx C, s, label string) {
+	gtx.Execute(clipboard.WriteCmd{Type: "application/text", Data: io.NopCloser(strings.NewReader(s))})
+	u.toasts.Add(u.tr.T("clipboard.copied", "label", label), kit.StateGood, gtx.Now)
+}
+
+func (u *ui) opTabs(gtx C) D {
+	tr := u.tr
+	return u.th.Tabs(&u.ops.tab, []kit.Tab{
+		{Label: tr.T("operations.get"), Icon: "download"},
+		{Label: tr.T("operations.getNext"), Icon: "arrow-right-to-line"},
+		{Label: tr.T("operations.getBulk"), Icon: "layers"},
+		{Label: tr.T("operations.walk"), Icon: "footprints"},
+	}).Layout(gtx)
+}
+
+// inline is .form-group: the label on the left, at least 90 dp wide, then
+// what it names.
+func (u *ui) inline(gtx C, label string, w layout.Widget) D {
+	return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
+		layout.Rigid(func(gtx C) D {
+			gtx.Constraints.Min.X = gtx.Dp(90)
+			return layout.Inset{Right: 10}.Layout(gtx, u.th.Label(13, u.th.C.TextLight, label).Layout)
+		}),
+		layout.Flexed(1, w),
+	)
+}
+
+// opForm is the form of the operation chosen.
+func (u *ui) opForm(gtx C, f frame) D {
+	o := &u.ops
+	th, tr := u.th, u.tr
+	k := o.tab.Selected
+	placeholder := tr.T("operations.oidPlaceholder")
+	switch k {
+	case opGetBulk:
+		placeholder = tr.T("operations.getBulkOidPlaceholder")
+	case opWalk:
+		placeholder = tr.T("operations.walkOidPlaceholder")
+	}
+	rows := []layout.Widget{func(gtx C) D {
+		return u.inline(gtx, tr.T("operations.oidLabel"), func(gtx C) D {
+			return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
+				layout.Flexed(1, th.Field(&o.oid[k], placeholder).Code().Layout),
+				layout.Rigid(func(gtx C) D {
+					if k != opGet {
+						return D{}
+					}
+					return layout.Inset{Left: 12}.Layout(gtx, func(gtx C) D {
+						return th.Tip(&o.autoTip, tr.T("operations.autoGetHint")).Layout(gtx, th.Checkbox(&o.autoGet, tr.T("operations.autoGet")).Layout)
+					})
+				}),
+			)
+		})
+	}}
+	switch k {
+	case opGet:
+		rows = append(rows, u.instanceRow)
+	case opGetNext:
+		rows = append(rows, th.Label(12, th.C.Muted, tr.T("operations.getNextHint")).Wrapped(4).Layout)
+	case opGetBulk:
+		rows = append(rows, func(gtx C) D {
+			return u.formGrid(gtx,
+				u.numberField(tr.T("operations.maxRepetitions"), &o.maxRep, maxRepLimit),
+				u.numberField(tr.T("operations.nonRepeaters"), &o.nonRep, nonRepLimit))
+		})
+		if f.head.version == "v1" {
+			rows = append(rows, func(gtx C) D {
+				return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
+					layout.Rigid(func(gtx C) D { return icon.Layout(gtx, "triangle-alert", 14, th.C.Warn) }),
+					layout.Rigid(layout.Spacer{Width: 6}.Layout),
+					layout.Flexed(1, th.Label(12, th.C.Warn, tr.T("operations.getBulkV1Warning")).Wrapped(4).Layout),
+				)
+			})
+		}
+	}
+	rows = append(rows, func(gtx C) D {
+		label, glyph := opRunWords(u, k)
+		if o.busy {
+			label, glyph = tr.T("common.working"), "loader-circle"
+		}
+		return th.Button(&o.run, kit.Primary, label).WithIcon(glyph).Off(!u.canRun(f)).Layout(gtx)
+	})
+	return th.Card(gtx, 16, func(gtx C) D { return u.rows(gtx, 12, rows...) })
+}
+
+// opRunWords is the button of operation k, as the webview words it.
+func opRunWords(u *ui, k int) (string, string) {
+	switch k {
+	case opGetNext:
+		return u.tr.T("operations.executeGetNext"), "arrow-right-to-line"
+	case opGetBulk:
+		return u.tr.T("operations.executeGetBulk"), "layers"
+	case opWalk:
+		return u.tr.T("operations.executeWalk"), "footprints"
+	}
+	return u.tr.T("operations.executeGet"), "download"
+}
+
+// instanceRow is the instance a GET asks for: a column's, typed in, or a
+// scalar's .0.
+func (u *ui) instanceRow(gtx C) D {
+	o := &u.ops
+	th, tr := u.th, u.tr
+	if o.node == nil {
+		return D{}
+	}
+	switch o.node.MibType {
+	case "Column":
+		return u.inline(gtx, tr.T("operations.instanceLabel"), func(gtx C) D {
+			return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
+				layout.Rigid(th.Field(&o.instance, "0").Code().Wide(160).Layout),
+				layout.Rigid(layout.Spacer{Width: 10}.Layout),
+				layout.Flexed(1, th.Label(12, th.C.Muted, tr.T("operations.instanceHint")).Wrapped(4).Layout),
+			)
+		})
+	case "Scalar":
+		return u.inline(gtx, tr.T("operations.instanceLabel"), th.Code(13, th.C.Muted, tr.T("operations.scalarInstance")).Layout)
+	}
+	return D{}
+}
+
+// resultCardView is one target's answer: the target and how long it took,
+// then the error, the value read, or the walk's varbinds in a table.
+func (u *ui) resultCardView(gtx C, c *resultCard) D {
+	th, tr := u.th, u.tr
+	state, glyph := kit.StateGood, "circle-check"
+	if c.res.Error != "" {
+		state, glyph = kit.StateBad, "circle-x"
+	}
+	rows := []layout.Widget{func(gtx C) D {
+		return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
+			layout.Rigid(func(gtx C) D { return icon.Layout(gtx, glyph, 15, th.C.Kind(state)) }),
+			layout.Rigid(layout.Spacer{Width: 8}.Layout),
+			layout.Rigid(th.Label(14, th.C.Text, c.label).Bold().Layout),
+			layout.Rigid(func(gtx C) D {
+				if c.res.ResponseTimeMs == 0 {
+					return D{}
+				}
+				return layout.Inset{Left: 10}.Layout(gtx, func(gtx C) D {
+					return th.Tag(gtx, th.C.Muted, count(int(c.res.ResponseTimeMs))+"ms")
+				})
+			}),
+		)
+	}}
+	switch {
+	case c.res.Error != "":
+		rows = append(rows, func(gtx C) D {
+			return layout.Flex{}.Layout(gtx,
+				layout.Rigid(th.Label(13, th.C.Bad, tr.T("common.error")+": ").Bold().Layout),
+				layout.Flexed(1, th.Label(13, th.C.Bad, c.res.Error).Wrapped(6).Layout),
+			)
+		})
+	case c.walk:
+		rows = append(rows, u.walkSummary(c), func(gtx C) D { return u.walkTable(gtx, c) })
+	case c.res.Result != nil:
+		rows = append(rows, u.readFields(c))
+	}
+	return th.Card(gtx, 14, func(gtx C) D { return u.rows(gtx, 10, rows...) })
+}
+
+// field is a result's field: its label in a column of its own, then what
+// it holds, and a button to copy it when there is one.
+func (u *ui) field(label string, w layout.Widget, copy *widget.Clickable) layout.Widget {
+	th := u.th
+	return func(gtx C) D {
+		return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
+			layout.Rigid(func(gtx C) D {
+				gtx.Constraints.Min.X = gtx.Dp(70)
+				return th.Label(12, th.C.Muted, label).Bold().Layout(gtx)
+			}),
+			layout.Flexed(1, w),
+			layout.Rigid(func(gtx C) D {
+				if copy == nil {
+					return D{}
+				}
+				return layout.Inset{Left: 8}.Layout(gtx, th.IconButton(copy, "copy").Smaller().Layout)
+			}),
+		)
+	}
+}
+
+// readFields is what a GET or a GETNEXT read: the OID, its type and the
+// name the MIBs give it, the value.
+func (u *ui) readFields(c *resultCard) layout.Widget {
+	th, tr := u.th, u.tr
+	r := c.res.Result
+	return func(gtx C) D {
+		return u.rows(gtx, 6,
+			u.field(tr.T("common.oid"), th.Code(13, th.C.Text, r.Oid).Layout, &c.copyOID),
+			u.field(tr.T("common.type"), func(gtx C) D {
+				return layout.Flex{Alignment: layout.Baseline}.Layout(gtx,
+					layout.Rigid(th.Label(13, th.C.Text, r.Type).Layout),
+					layout.Rigid(func(gtx C) D {
+						if c.name == "" {
+							return D{}
+						}
+						return th.Code(13, th.C.Accent, " ("+c.name+")").Layout(gtx)
+					}),
+				)
+			}, nil),
+			u.field(tr.T("common.value"), th.Code(13, th.C.Text, c.value).Wrapped(20).Layout, &c.copyValue),
+		)
+	}
+}
+
+// walkSummary is the walk's base OID and how many varbinds came back.
+func (u *ui) walkSummary(c *resultCard) layout.Widget {
+	th, tr := u.th, u.tr
+	return func(gtx C) D {
+		return layout.Flex{Alignment: layout.Baseline}.Layout(gtx,
+			layout.Rigid(th.Label(12, th.C.Muted, tr.T("results.baseOid")).Bold().Layout),
+			layout.Rigid(layout.Spacer{Width: 6}.Layout),
+			layout.Rigid(th.Code(13, th.C.Text, c.res.Result.Oid).Layout),
+			layout.Rigid(layout.Spacer{Width: 20}.Layout),
+			layout.Rigid(th.Label(12, th.C.Muted, tr.T("results.resultsFound", "count", len(c.walked))).Layout),
+		)
+	}
+}
+
+// walkTable is a walk's varbinds: searched, sorted, their columns moved,
+// copied; a double click or Return loads a row's OID into GET.
+func (u *ui) walkTable(gtx C, c *resultCard) D {
+	th := u.th
+	m := c.model(u)
+	m.Cell = func(gtx C, row, col int) D {
+		r := c.walked[row]
+		size := unit.Sp(th.TextSize - 1)
+		switch col {
+		case 0:
+			if r.vendor {
+				return th.Label(size, th.C.Muted, r.name).Layout(gtx)
+			}
+			return th.Code(size, th.C.Accent, r.name).Layout(gtx)
+		case 1:
+			return th.Code(size, th.C.Muted, r.oid).Layout(gtx)
+		case 2:
+			return th.Label(size, th.C.TextLight, r.typ).Layout(gtx)
+		}
+		return th.Code(size, th.C.Text, r.value).Layout(gtx)
+	}
+	table := th.Table(&c.table, m)
+	return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
+		layout.Rigid(func(gtx C) D { return table.SearchField(gtx, u.tr.T("results.filterPlaceholder")) }),
+		layout.Rigid(layout.Spacer{Height: 8}.Layout),
+		layout.Rigid(func(gtx C) D {
+			// Its header and a line a varbind, as the kit draws them in
+			// monospace, up to a screenful; past that it scrolls.
+			h := min(gtx.Dp(28)+len(c.walked)*gtx.Dp(29)+gtx.Dp(2), gtx.Dp(420))
+			gtx.Constraints.Min.Y, gtx.Constraints.Max.Y = h, h
+			return table.Layout(gtx)
+		}),
+	)
+}
+
+// opMenuItems is a walk row's menu.
+func (u *ui) opMenuItems() []kit.MenuItem {
+	tr := u.tr
+	return []kit.MenuItem{
+		{Label: tr.T("results.useInGet"), Icon: "download"},
+		{Line: true},
+		{Label: tr.T("common.copyOid"), Icon: "copy"},
+		{Label: tr.T("common.copyValue"), Icon: "copy"},
+	}
+}
+
+// operationsOverlays draws a walk row's menu over the window, and does what
+// was chosen in it.
+func (u *ui) operationsOverlays(gtx C) {
+	o := &u.ops
+	if tabs[u.tab.Selected].id != tabOperations || o.shown == nil || o.menuCard >= len(o.shown.cards) {
+		o.menu.Close()
+		return
+	}
+	c := o.shown.cards[o.menuCard]
+	if o.menuRow < 0 || o.menuRow >= len(c.walked) {
+		o.menu.Close()
+		return
+	}
+	u.th.Menu(&o.menu, u.opMenuItems()).Layout(gtx)
+	i, ok := o.menu.Chosen()
+	if !ok {
+		return
+	}
+	r := c.walked[o.menuRow]
+	switch i {
+	case 0:
+		u.useOID(r.oid)
+	case 2:
+		u.copyAs(gtx, r.oid, u.tr.T("common.oid"))
+	case 3:
+		u.copyAs(gtx, r.raw, u.tr.T("common.value"))
+	}
+}

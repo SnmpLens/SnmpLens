@@ -69,7 +69,7 @@ func main() {
 	if dir, err := headless.DefaultDataDir(); err == nil && windowpref.Load(dir).Window == windowpref.WebView {
 		chosen = cli.WebView
 	}
-	drawn := cli.Window(os.Args[1:], chosen) == cli.Native || !withWebview
+	drawn := (cli.Window(os.Args[1:], chosen) == cli.Native || !withWebview) && !generatingBindings
 	opts.Webview, opts.Window = withWebview, string(windowpref.WebView)
 	if drawn {
 		opts.Window = string(windowpref.Native)

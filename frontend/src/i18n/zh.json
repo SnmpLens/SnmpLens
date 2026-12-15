@@ -656,7 +656,13 @@
     "checking": "检查中…",
     "downloading": "下载中…",
     "upToDate": "您已是最新版本",
-    "checkFailed": "检查更新失败：{error}"
+    "checkFailed": "检查更新失败：{error}",
+    "managed": {
+      "command": "通过 {manager} 安装。请使用以下命令更新：",
+      "package": "通过 {manager} 以软件包 {package} 安装。请更新该软件包。",
+      "named": "通过 {manager} 安装，并由其更新。",
+      "system": "安装在系统目录中。请按其安装方式，使用软件包管理器更新。"
+    }
   },
   "settings": {
     "title": "设置",

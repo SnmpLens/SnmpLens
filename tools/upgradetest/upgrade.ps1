@@ -242,10 +242,17 @@ function Save-Screen([string]$name) {
 
 # The decision a release's updater makes, by its own code: pkg/updater's
 # target() compiled from source and run from the directory in question, since
-# os.Executable is part of what it reads.
+# os.Executable is part of what it reads. A source with managed.go decides
+# through plan(), which returns a route and lets a package manager or the
+# build's Channel keep the copy; one before it returns the asset and the mode.
 function New-DecisionProbe([string]$Source, [string]$Out) {
     $test = Join-Path $Source 'pkg/updater/upgradedecision_test.go'
-    Set-Content -Path $test -Encoding utf8NoBOM -Value @'
+    if (Test-Path (Join-Path $Source 'pkg/updater/managed.go')) {
+        $decide = "r := plan()`n`tasset, mode := r.asset, r.mode"
+    } else {
+        $decide = 'asset, mode := target()'
+    }
+    Set-Content -Path $test -Encoding utf8NoBOM -Value @"
 package updater
 
 import (
@@ -254,10 +261,10 @@ import (
 )
 
 func TestUpgradeDecision(t *testing.T) {
-	asset, mode := target()
-	fmt.Printf("UPGRADE-DECISION %d %s\n", mode, asset)
+	$decide
+	fmt.Printf("UPGRADE-DECISION %d [%s]\n", mode, asset)
 }
-'@
+"@
     Push-Location $Source
     try {
         go test -c -o $Out ./pkg/updater
@@ -276,9 +283,10 @@ function Get-Decision([string]$Probe, [string]$Dir) {
     } finally {
         Remove-Item $copy -Force
     }
-    if ($out -notmatch 'UPGRADE-DECISION (\d) (\S+)') { throw "no decision from $Probe in ${Dir}:`n$out" }
-    # The order of applyMode in pkg/updater, unchanged since the first release.
-    $mode = @('replace itself', 'run the installer', 'open the browser')[[int]$Matches[1]]
+    if ($out -notmatch 'UPGRADE-DECISION (\d) \[(\S*)\]') { throw "no decision from $Probe in ${Dir}:`n$out" }
+    # The order of applyMode in pkg/updater, unchanged since the first release;
+    # a copy a package manager keeps has no asset.
+    $mode = @('replace itself', 'run the installer', 'open the browser', 'leave it to its package manager')[[int]$Matches[1]]
     return [pscustomobject]@{ Mode = $mode; Asset = $Matches[2] }
 }
 

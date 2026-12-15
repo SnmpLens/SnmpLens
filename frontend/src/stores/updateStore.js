@@ -16,6 +16,12 @@ const initial = {
   releaseUrl: '',
   assetUrl: '',
   canSelfApply: false,
+  // A package manager owns this copy (utils/updateManager.js): the release is
+  // announced, and what updates the copy is said instead of an install button.
+  managed: false,
+  manager: '',
+  updatePackage: '',
+  updateCommand: '',
   downloading: false,
   progress: 0,
   error: null,
@@ -63,6 +69,10 @@ function createUpdateStore() {
         releaseUrl: info.releaseUrl || '',
         assetUrl: info.assetUrl || '',
         canSelfApply: !!info.canSelfApply,
+        managed: !!info.managed,
+        manager: info.manager || '',
+        updatePackage: info.package || '',
+        updateCommand: info.updateCommand || '',
       }));
       return info;
     } catch (e) {

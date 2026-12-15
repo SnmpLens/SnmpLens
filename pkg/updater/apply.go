@@ -63,6 +63,15 @@ func (s *Service) DownloadAndApply() error {
 		return fmt.Errorf("no update ready; run a check first")
 	}
 
+	// The renderer offers nothing to install for such a copy; this is the
+	// refusal behind it, should anything call this anyway.
+	if p.mode == applyManaged {
+		if p.manager == "" {
+			return fmt.Errorf("this copy belongs to the system's package manager, which updates it; SnmpLens does not replace it")
+		}
+		return fmt.Errorf("this copy is updated by %s; SnmpLens does not replace it", p.manager)
+	}
+
 	ctx := s.context()
 
 	// Fallback: let the OS/browser handle formats we can't self-apply.

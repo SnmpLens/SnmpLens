@@ -2,8 +2,11 @@
   import { _ } from 'svelte-i18n';
   import Icon from './Icon.svelte';
   import { updateStore } from './stores/updateStore';
+  import { managedNotice } from './utils/updateManager';
 
   let showNotes = false;
+
+  $: notice = managedNotice($updateStore);
 </script>
 
 {#if $updateStore.available}
@@ -23,16 +26,24 @@
             </button>
           {/if}
         </div>
+        {#if notice}
+          <div class="update-managed">
+            <span>{$_(notice.key, { values: notice.values })}</span>
+            {#if notice.command}<code class="update-command">{notice.command}</code>{/if}
+          </div>
+        {/if}
       </div>
 
       <div class="update-actions">
         {#if $updateStore.downloading}
           <span class="progress-label">{$_('update.downloading')} {$updateStore.progress}%</span>
         {:else}
-          <button class="btn btn-primary" on:click={() => updateStore.apply()}>
-            <Icon name="download" size={15} />
-            {$updateStore.canSelfApply ? $_('update.install') : $_('update.download')}
-          </button>
+          {#if !notice}
+            <button class="btn btn-primary" on:click={() => updateStore.apply()}>
+              <Icon name="download" size={15} />
+              {$updateStore.canSelfApply ? $_('update.install') : $_('update.download')}
+            </button>
+          {/if}
           <button class="btn tertiary" on:click={() => updateStore.dismiss()}>
             {$_('update.later')}
           </button>
@@ -106,6 +117,25 @@
 
   .notes-toggle:hover {
     text-decoration: underline;
+  }
+
+  .update-managed {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin-top: 4px;
+    color: var(--text-color);
+  }
+
+  .update-command {
+    padding: 1px 6px;
+    background-color: var(--bg-color);
+    border: 1px solid var(--border-color);
+    border-radius: 4px;
+    font-family: 'Courier New', monospace;
+    /* One click selects the whole command, to copy it. */
+    user-select: all;
   }
 
   .update-actions {

@@ -656,7 +656,13 @@
     "checking": "Vérification…",
     "downloading": "Téléchargement…",
     "upToDate": "Vous avez la dernière version",
-    "checkFailed": "Échec de la vérification des mises à jour : {error}"
+    "checkFailed": "Échec de la vérification des mises à jour : {error}",
+    "managed": {
+      "command": "Installé avec {manager}. Mettez-le à jour avec :",
+      "package": "Installé avec {manager}, comme paquet {package}. Mettez ce paquet à jour.",
+      "named": "Installé avec {manager}, qui le met à jour.",
+      "system": "Installé dans un répertoire système. Mettez-le à jour comme il a été installé, avec son gestionnaire de paquets."
+    }
   },
   "settings": {
     "title": "Paramètres",

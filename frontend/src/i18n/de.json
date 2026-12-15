@@ -656,7 +656,13 @@
     "checking": "Suche…",
     "downloading": "Wird heruntergeladen…",
     "upToDate": "Sie haben die neueste Version",
-    "checkFailed": "Update-Prüfung fehlgeschlagen: {error}"
+    "checkFailed": "Update-Prüfung fehlgeschlagen: {error}",
+    "managed": {
+      "command": "Mit {manager} installiert. Aktualisieren Sie es mit:",
+      "package": "Mit {manager} als Paket {package} installiert. Aktualisieren Sie dieses Paket.",
+      "named": "Mit {manager} installiert und darüber aktualisiert.",
+      "system": "In einem Systemverzeichnis installiert. Aktualisieren Sie es so, wie es installiert wurde: mit seiner Paketverwaltung."
+    }
   },
   "settings": {
     "title": "Einstellungen",

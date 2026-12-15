@@ -147,8 +147,8 @@
     background-color: var(--bg-lighter-color);
   }
   .trap-item.open .trap-summary {
-    background-color: var(--accent-color);
-    color: white;
+    background-color: var(--accent-fill);
+    color: var(--text-on-accent);
   }
   .chevron {
     font-size: 0.8em;
@@ -159,16 +159,16 @@
     padding: 2px 6px;
     border-radius: 3px;
     text-align: center;
-    background-color: var(--accent-color);
-    color: white;
+    background-color: var(--accent-fill);
+    color: var(--text-on-accent);
     text-transform: uppercase;
   }
   .pdu-type-badge.inform {
     background-color: var(--warning-color);
-    color: var(--bg-color);
+    color: var(--text-on-status);
   }
   .timestamp, .source, .version, .main-oid {
-    font-family: monospace;
+    font-family: var(--font-mono);
     font-size: 0.9em;
     white-space: nowrap;
     overflow: hidden;
@@ -180,7 +180,7 @@
   }
   .v1-header {
     margin: 0 0 8px;
-    font-family: monospace;
+    font-family: var(--font-mono);
     font-size: 0.85em;
     color: var(--text-muted);
   }
@@ -209,7 +209,7 @@
     max-width: 150px;
   }
   .oid {
-    font-family: monospace;
+    font-family: var(--font-mono);
     color: var(--text-light);
     max-width: 200px;
   }
@@ -217,7 +217,7 @@
     max-width: 100px;
   }
   .value {
-    font-family: monospace;
+    font-family: var(--font-mono);
     color: var(--text-light);
     max-width: 250px;
   }

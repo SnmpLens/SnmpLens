@@ -128,6 +128,7 @@
 
   .debug-actions .btn-small.active {
     background-color: var(--success-color);
+    color: var(--text-on-status);
   }
 
   .debug-count {
@@ -140,7 +141,7 @@
     flex: 1;
     overflow-y: auto;
     padding: 8px 12px;
-    font-family: 'Courier New', monospace;
+    font-family: var(--font-mono);
     font-size: 0.8em;
     line-height: 1.5;
   }

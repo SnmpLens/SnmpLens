@@ -164,7 +164,7 @@
   }
 
   .history-mib-name {
-    font-family: 'Courier New', monospace;
+    font-family: var(--font-mono);
     color: var(--oid-color);
     font-weight: 500;
     font-size: 0.9em;

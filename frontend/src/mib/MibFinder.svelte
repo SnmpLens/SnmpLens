@@ -327,7 +327,7 @@
   }
 
   .mono {
-    font-family: 'Courier New', monospace;
+    font-family: var(--font-mono);
   }
 
   .finder-muted {
@@ -430,8 +430,8 @@
     font-size: 0.75em;
     padding: 1px 6px;
     border-radius: 8px;
-    background: var(--accent-color);
-    color: var(--bg-color);
+    background: var(--accent-fill);
+    color: var(--text-on-accent);
   }
 
   .warn-text {

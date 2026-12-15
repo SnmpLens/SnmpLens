@@ -85,7 +85,7 @@
     border: 1px solid var(--border-color);
     border-radius: 4px;
     color: var(--text-color);
-    font-family: 'Courier New', monospace;
+    font-family: var(--font-mono);
     font-size: 0.85em;
     resize: vertical;
   }
@@ -140,7 +140,7 @@
   }
 
   .seg.active {
-    background-color: var(--accent-color);
+    background-color: var(--accent-fill);
     color: var(--text-on-accent);
     font-weight: 600;
   }

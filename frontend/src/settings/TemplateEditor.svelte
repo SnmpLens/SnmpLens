@@ -339,7 +339,7 @@
   }
 
   .var code {
-    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-family: var(--font-mono);
   }
 
   .ex {
@@ -370,7 +370,7 @@
     border: 1px solid var(--border-color);
     border-radius: 4px;
     color: var(--text-color);
-    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-family: var(--font-mono);
     font-size: 0.95em;
   }
 
@@ -468,7 +468,7 @@
 
   .pv-text {
     margin: 0;
-    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-family: var(--font-mono);
     font-size: 0.75em;
     color: var(--text-muted);
     white-space: pre-wrap;

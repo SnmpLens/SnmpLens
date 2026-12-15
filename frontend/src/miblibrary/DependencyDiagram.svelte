@@ -266,7 +266,7 @@
 
   .node text {
     fill: var(--text-color);
-    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-family: var(--font-mono);
     font-size: 11px;
   }
 

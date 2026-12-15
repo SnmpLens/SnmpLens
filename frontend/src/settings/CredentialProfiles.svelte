@@ -746,7 +746,7 @@
   }
 
   .addr {
-    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-family: var(--font-mono);
   }
 
   .lbl {

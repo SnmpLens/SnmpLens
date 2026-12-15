@@ -173,7 +173,7 @@
   }
 
   .detail-value.mono {
-    font-family: 'Courier New', monospace;
+    font-family: var(--font-mono);
     background-color: var(--bg-color);
     padding: 2px 6px;
     border-radius: 3px;

@@ -72,7 +72,7 @@
     font-size: 0.88em;
   }
   .set-confirm-details dt { color: var(--text-muted); font-weight: 600; }
-  .set-confirm-details dd { margin: 0; font-family: 'Courier New', monospace; word-break: break-all; }
+  .set-confirm-details dd { margin: 0; font-family: var(--font-mono); word-break: break-all; }
   .set-confirm-dontask {
     display: flex;
     align-items: center;

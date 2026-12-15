@@ -30,7 +30,7 @@
   .notification {
     padding: 10px 20px;
     border-radius: 5px;
-    color: white;
+    color: var(--text-on-accent);
     font-size: 0.9em;
     opacity: 0.95;
     cursor: pointer;
@@ -39,18 +39,21 @@
   }
 
   .notification.info {
-    background-color: var(--accent-color);
+    background-color: var(--accent-fill);
   }
 
   .notification.success {
     background-color: var(--success-color);
+    color: var(--text-on-status);
   }
 
   .notification.error {
     background-color: var(--error-color);
+    color: var(--text-on-status);
   }
 
   .notification.warning {
     background-color: var(--warning-color);
+    color: var(--text-on-status);
   }
 </style>

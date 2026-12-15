@@ -1258,7 +1258,7 @@
   }
 
   .walk-results .oid-cell {
-    font-family: 'Courier New', monospace;
+    font-family: var(--font-mono);
     font-size: 0.85em;
     color: var(--oid-color);
     max-width: 300px;
@@ -1346,9 +1346,9 @@
   }
 
   .btn-view.active {
-    background-color: var(--accent-color);
-    border-color: var(--accent-color);
-    color: white;
+    background-color: var(--accent-fill);
+    border-color: var(--accent-fill);
+    color: var(--text-on-accent);
   }
 
   .table-view-results {
@@ -1442,7 +1442,7 @@
     opacity: 0.75;
   }
   .index-cell {
-    font-family: 'Courier New', monospace;
+    font-family: var(--font-mono);
     color: var(--oid-color);
     font-size: 0.85em;
     font-weight: 600;

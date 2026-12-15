@@ -929,7 +929,7 @@
 
   /* PEM blocks are long, fixed-width and meant to be pasted, not typed. */
   .fld textarea {
-    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-family: var(--font-mono);
     font-size: 0.72em;
     resize: vertical;
     white-space: pre;

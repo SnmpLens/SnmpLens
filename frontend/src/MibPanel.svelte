@@ -855,9 +855,9 @@
   }
 
   .filter-chip.active {
-    background-color: var(--accent-color);
-    border-color: var(--accent-color);
-    color: white;
+    background-color: var(--accent-fill);
+    border-color: var(--accent-fill);
+    color: var(--text-on-accent);
   }
 
 </style>

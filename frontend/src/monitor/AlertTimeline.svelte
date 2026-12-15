@@ -213,7 +213,7 @@
   }
 
   .what-oid {
-    font-family: 'Courier New', monospace;
+    font-family: var(--font-mono);
     font-size: 0.9em;
     color: var(--oid-color);
     overflow: hidden;

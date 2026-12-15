@@ -299,7 +299,7 @@
     font-weight: 700;
     padding: 2px 8px;
     border-radius: 10px;
-    color: var(--text-on-accent);
+    color: var(--text-on-status);
     background-color: var(--error-color);
   }
 
@@ -465,8 +465,8 @@
   }
 
   .sel.on {
-    background-color: var(--accent-color);
-    border-color: var(--accent-color);
+    background-color: var(--accent-fill);
+    border-color: var(--accent-fill);
   }
 
   .ts {
@@ -487,7 +487,7 @@
   }
 
   .oid {
-    font-family: 'Courier New', monospace;
+    font-family: var(--font-mono);
     font-size: 0.85em;
     color: var(--oid-color);
     overflow: hidden;
@@ -548,7 +548,7 @@
     border: 1px solid var(--border-color);
     border-radius: 4px;
     color: var(--text-color);
-    font-family: 'Courier New', monospace;
+    font-family: var(--font-mono);
     font-size: 0.85em;
     resize: vertical;
   }

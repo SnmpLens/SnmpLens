@@ -1105,7 +1105,7 @@
 
   .instance-prefix {
     color: var(--text-muted);
-    font-family: 'Courier New', monospace;
+    font-family: var(--font-mono);
     font-size: 0.9em;
     white-space: nowrap;
     max-width: 250px;
@@ -1121,7 +1121,7 @@
     border-radius: 0 !important;
     background: transparent;
     padding: 8px 10px;
-    font-family: 'Courier New', monospace;
+    font-family: var(--font-mono);
     color: var(--text-color);
   }
 
@@ -1176,9 +1176,9 @@
   }
 
   .boolean-toggle-btn.active {
-    border-color: var(--accent-color);
-    background-color: var(--accent-color);
-    color: white;
+    border-color: var(--accent-fill);
+    background-color: var(--accent-fill);
+    color: var(--text-on-accent);
   }
 
   .boolean-toggle-btn:disabled {
@@ -1232,7 +1232,7 @@
   }
 
   .boolean-value-indicator {
-    font-family: 'Courier New', monospace;
+    font-family: var(--font-mono);
     font-size: 0.85em;
     color: var(--text-muted);
     padding: 4px 8px;

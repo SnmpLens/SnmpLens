@@ -523,7 +523,7 @@
   }
 
   .rx-user {
-    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-family: var(--font-mono);
     font-weight: 400;
     opacity: 0.85;
   }

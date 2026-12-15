@@ -104,7 +104,7 @@
     border: 1px solid var(--border-color);
     border-radius: 3px;
     padding: 3px 8px;
-    font-family: monospace;
+    font-family: var(--font-mono);
     font-size: 0.9em;
     min-width: 50px;
     text-align: center;

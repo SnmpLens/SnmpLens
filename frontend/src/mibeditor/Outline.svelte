@@ -144,7 +144,7 @@
     background-color: var(--bg-lighter-color);
     color: var(--text-muted);
     font-size: 0.66rem;
-    font-family: var(--font-mono, monospace);
+    font-family: var(--font-mono);
   }
 
   /* A table, the row inside it and the columns inside that read almost

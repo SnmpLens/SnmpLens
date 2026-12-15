@@ -164,7 +164,7 @@
     font-size: 0.8em;
     background-color: var(--success-color);
     border: none;
-    color: white;
+    color: var(--text-on-status);
     border-radius: 3px;
     cursor: pointer;
   }
@@ -235,7 +235,7 @@
   }
 
   .query-oid {
-    font-family: 'Courier New', monospace;
+    font-family: var(--font-mono);
     color: var(--text-muted);
     font-size: 0.85em;
     overflow: hidden;

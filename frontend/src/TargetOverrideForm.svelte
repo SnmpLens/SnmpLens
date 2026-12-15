@@ -492,12 +492,12 @@
   }
 
   .btn-sm.primary {
-    background-color: var(--accent-color);
-    border-color: var(--accent-color);
-    color: white;
+    background-color: var(--accent-fill);
+    border-color: var(--accent-fill);
+    color: var(--text-on-accent);
   }
 
   .btn-sm.primary:hover {
-    background-color: var(--accent-hover-color);
+    background-color: var(--accent-fill-hover);
   }
 </style>

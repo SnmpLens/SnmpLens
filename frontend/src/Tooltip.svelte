@@ -223,7 +223,7 @@
   }
 
   .tooltip-value.oid {
-    font-family: 'Courier New', monospace;
+    font-family: var(--font-mono);
     font-size: 0.95em;
     color: var(--oid-color);
   }
@@ -245,7 +245,7 @@
     border-radius: 3px;
     font-size: 0.9em;
     color: var(--favorites-color);
-    font-family: 'Courier New', monospace;
+    font-family: var(--font-mono);
   }
 
   .tooltip-description {

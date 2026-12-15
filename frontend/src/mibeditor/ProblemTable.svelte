@@ -435,7 +435,7 @@
   .problem-sev.info { color: var(--text-muted); }
 
   .problem-pos {
-    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-family: var(--font-mono);
     color: var(--text-muted);
     font-variant-numeric: tabular-nums;
     white-space: nowrap;
@@ -499,7 +499,7 @@
     background: none;
     color: var(--text-muted);
     font: inherit;
-    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-family: var(--font-mono);
     cursor: pointer;
   }
 

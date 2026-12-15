@@ -453,10 +453,10 @@
     font-size: 0.92em;
   }
 
-  /* A family named first: the generic one alone is shrunk by the browser's
-     default and sits the text off the line its neighbours are on. */
+  /* --font-mono names a family first: the generic one alone is shrunk by the
+     browser's default and sits the text off the line its neighbours are on. */
   .mono {
-    font-family: 'Courier New', monospace;
+    font-family: var(--font-mono);
   }
 
   .dot {
@@ -476,8 +476,8 @@
     border-radius: 8px;
     font-size: 0.8em;
     font-weight: 600;
-    background: var(--accent-color);
-    color: #fff;
+    background: var(--accent-fill);
+    color: var(--text-on-accent);
   }
 
   .empty {

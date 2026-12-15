@@ -43,12 +43,18 @@ type model struct {
 	series map[string]map[string][]point
 	// status says what the window is waiting for, or what went wrong.
 	status string
+	// theme is the settings' "system", "dark" or "light", and desktopDark
+	// what the desktop prefers, once it has said (see dark).
+	theme       string
+	desktopDark *bool
+	// mibs is how many MIBs loaded, -1 until they have.
+	mibs int
 
 	invalidate func()
 }
 
 func newModel(invalidate func()) *model {
-	return &model{series: map[string]map[string][]point{}, status: "starting", invalidate: invalidate}
+	return &model{series: map[string]map[string][]point{}, status: "starting", mibs: -1, invalidate: invalidate}
 }
 
 // setSource is called once the application has started and its supervision
@@ -60,6 +66,46 @@ func (m *model) setSource(src source) {
 	if err := m.reload(); err != nil {
 		m.setStatus(err.Error())
 	}
+}
+
+// setMibs is how many MIBs the load read a module from.
+func (m *model) setMibs(n int) {
+	m.mu.Lock()
+	m.mibs = n
+	m.mu.Unlock()
+	m.invalidate()
+}
+
+// setTheme is the theme the settings name.
+func (m *model) setTheme(theme string) {
+	m.mu.Lock()
+	m.theme = theme
+	m.mu.Unlock()
+	m.invalidate()
+}
+
+// setDesktopDark is what the desktop prefers, as the application reads it.
+func (m *model) setDesktopDark(dark bool) {
+	m.mu.Lock()
+	m.desktopDark = &dark
+	m.mu.Unlock()
+	m.invalidate()
+}
+
+// dark says which of the two themes to draw: the one the settings name, else
+// the desktop's preference, else dark. Only Linux's desktop is read yet
+// (pkg/portal, through the application), so a "system" theme on Windows and
+// macOS is dark, as this window always was.
+func (m *model) dark() bool {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	switch m.theme {
+	case "dark":
+		return true
+	case "light":
+		return false
+	}
+	return m.desktopDark == nil || *m.desktopDark
 }
 
 func (m *model) setStatus(s string) {

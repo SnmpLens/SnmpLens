@@ -11,7 +11,6 @@ import (
 	"sync"
 
 	"gioui.org/font"
-	"gioui.org/font/gofont"
 	"gioui.org/io/pointer"
 	"gioui.org/layout"
 	"gioui.org/op"
@@ -32,42 +31,16 @@ type (
 	D = layout.Dimensions
 )
 
-// The dark theme's variables in frontend/src/style.css, and the chart palette
-// of utils/chartPalette.js.
-var (
-	colBg     = rgb(0x1e1e1e)
-	colCard   = rgb(0x2a2a2a)
-	colCell   = rgb(0x333333)
-	colBorder = rgb(0x444444)
-	colText   = rgb(0xe0e0e0)
-	colMuted  = rgb(0x888888)
-	colAccent = rgb(0x007acc)
-	colGood   = rgb(0x4caf50)
-	colBad    = rgb(0xf44336)
-	colWarn   = rgb(0xff9800)
-	palette   = []color.NRGBA{rgb(0x3987e5), rgb(0xd95926), rgb(0x199e70), rgb(0xc98500),
-		rgb(0xd55181), rgb(0x008300), rgb(0x9085e9), rgb(0xe66767)}
-)
+// The chart palette of utils/chartPalette.js: series are told apart by it in
+// both themes.
+var palette = []color.NRGBA{rgb(0x3987e5), rgb(0xd95926), rgb(0x199e70), rgb(0xc98500),
+	rgb(0xd55181), rgb(0x008300), rgb(0x9085e9), rgb(0xe66767)}
 
 func rgb(c uint32) color.NRGBA {
 	return color.NRGBA{R: uint8(c >> 16), G: uint8(c >> 8), B: uint8(c), A: 0xff}
 }
 
 func alpha(c color.NRGBA, a uint8) color.NRGBA { c.A = a; return c }
-
-func kindColour(k stateKind) color.NRGBA {
-	switch k {
-	case stateGood:
-		return colGood
-	case stateBad, stateFailed:
-		return colBad
-	case stateWarn:
-		return colWarn
-	case stateValue:
-		return colAccent
-	}
-	return colBorder
-}
 
 // names gives OIDs the names the loaded MIBs give them, once the application
 // has loaded them.
@@ -101,16 +74,24 @@ func (n *names) of(oid string) (object, instance string) {
 	return name.Object, name.Instance
 }
 
-// label is how a reading is called on screen: the name discovery found (the
-// port's own), else the MIB's, else the OID.
-func (n *names) label(w preset.Widget, oid string) string {
-	// A discovered label that is a bare number is a READING, not a name: the
-	// bundled Server preset discovers processors by walking hrProcessorLoad
-	// itself, so its labels are the loads at bind time.
+// discovered is the name discovery found for a reading — the port's own — or
+// "". A discovered label that is a bare number is a READING, not a name: the
+// bundled Server preset discovers processors by walking hrProcessorLoad
+// itself, so its labels are the loads at bind time.
+func discovered(w preset.Widget, oid string) string {
 	if l := w.OIDLabels[oid]; l != "" {
 		if _, err := strconv.ParseFloat(l, 64); err != nil {
 			return l
 		}
+	}
+	return ""
+}
+
+// label is how a reading is called on screen: the name discovery found, else
+// the MIB's, else the OID.
+func (n *names) label(w preset.Widget, oid string) string {
+	if l := discovered(w, oid); l != "" {
+		return l
 	}
 	if obj, inst := n.of(oid); obj != "" {
 		if inst != "" {
@@ -122,7 +103,11 @@ func (n *names) label(w preset.Widget, oid string) string {
 }
 
 type ui struct {
-	th      *material.Theme
+	th *material.Theme
+	c  colours
+	// deco is the title bar's buttons while the window draws its own, nil
+	// while the system draws one.
+	deco    *widget.Decorations
 	m       *model
 	names   *names
 	version string
@@ -134,18 +119,34 @@ type ui struct {
 
 func newUI(m *model, n *names, version string) *ui {
 	th := material.NewTheme()
-	th.Shaper = text.NewShaper(text.WithCollection(gofont.Collection()))
-	th.Palette = material.Palette{Bg: colBg, Fg: colText, ContrastBg: colAccent, ContrastFg: rgb(0xffffff)}
+	faces, err := fonts()
+	if err != nil {
+		// Built into the executable: this is a broken build, not a machine.
+		panic("native: " + err.Error())
+	}
+	// The system's fonts stay behind Inter, for what it does not draw: Chinese.
+	th.Shaper = text.NewShaper(text.WithCollection(faces))
+	th.Face = typeface
 	th.TextSize = 13
 	u := &ui{th: th, m: m, names: n, version: version, charts: map[string]*chartState{}}
 	u.list.Axis = layout.Vertical
+	u.dress()
 	return u
+}
+
+// dress takes the colours of the theme the window is to be drawn in, at the
+// start of every frame: the desktop may switch while the window is open.
+func (u *ui) dress() {
+	u.c = themeColours(u.m.dark())
+	u.th.Palette = material.Palette{Bg: u.c.bg, Fg: u.c.text, ContrastBg: u.c.fill, ContrastFg: u.c.onFill}
 }
 
 // frame is what the window draws, from a snapshot of the model taken under
 // its lock: the supervision's samples are appended while the frame is drawn.
 type frame struct {
-	status   string
+	status string
+	// mibs is how many MIBs loaded, -1 until they have.
+	mibs     int
 	sessions []storage.Session
 	series   map[string][]point
 }
@@ -153,7 +154,7 @@ type frame struct {
 func (u *ui) snapshot() frame {
 	u.m.mu.Lock()
 	defer u.m.mu.Unlock()
-	f := frame{status: u.m.status, sessions: append([]storage.Session(nil), u.m.sessions...)}
+	f := frame{status: u.m.status, mibs: u.m.mibs, sessions: append([]storage.Session(nil), u.m.sessions...)}
 	if u.sel >= len(f.sessions) {
 		u.sel = 0
 	}
@@ -181,14 +182,14 @@ func (u *ui) layout(gtx C) D {
 	}
 	// paint.Fill would cover the whole window, title bar included: a Flex
 	// child is not clipped to its own area.
-	paint.FillShape(gtx.Ops, colBg, clip.Rect{Max: gtx.Constraints.Max}.Op())
+	paint.FillShape(gtx.Ops, u.c.bg, clip.Rect{Max: gtx.Constraints.Max}.Op())
 	return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
-		layout.Rigid(func(gtx C) D { return u.header(gtx, f) }),
+		layout.Rigid(func(gtx C) D { return u.titleBar(gtx, f) }),
 		layout.Rigid(func(gtx C) D { return u.tabBar(gtx, f) }),
 		layout.Flexed(1, func(gtx C) D {
 			if len(f.sessions) == 0 {
 				return layout.Center.Layout(gtx, func(gtx C) D {
-					return u.label(gtx, 14, colMuted, f.status, font.Normal, text.Middle)
+					return u.label(gtx, 14, u.c.muted, f.status, font.Normal, text.Middle)
 				})
 			}
 			s := f.sessions[u.sel]
@@ -198,35 +199,8 @@ func (u *ui) layout(gtx C) D {
 				})
 			})
 		}),
+		layout.Rigid(func(gtx C) D { return u.statusBar(gtx, f) }),
 	)
-}
-
-func (u *ui) header(gtx C, f frame) D {
-	return layout.Inset{Left: unit.Dp(16), Right: unit.Dp(16), Top: unit.Dp(10), Bottom: unit.Dp(8)}.Layout(gtx, func(gtx C) D {
-		return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
-			layout.Rigid(func(gtx C) D { return u.label(gtx, 17, colText, "SnmpLens", font.SemiBold, text.Start) }),
-			layout.Rigid(func(gtx C) D {
-				return layout.Inset{Left: unit.Dp(10)}.Layout(gtx, func(gtx C) D {
-					return u.label(gtx, 12, colMuted, "Dashboard · "+u.version, font.Normal, text.Start)
-				})
-			}),
-			layout.Flexed(1, func(gtx C) D { return D{Size: image.Pt(gtx.Constraints.Min.X, 0)} }),
-			layout.Rigid(func(gtx C) D {
-				dot, msg := colGood, f.status
-				if len(f.sessions) == 0 {
-					dot = colWarn
-				}
-				return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
-					layout.Rigid(func(gtx C) D {
-						d := gtx.Dp(8)
-						paint.FillShape(gtx.Ops, dot, clip.Ellipse{Max: image.Pt(d, d)}.Op(gtx.Ops))
-						return D{Size: image.Pt(d+gtx.Dp(6), d)}
-					}),
-					layout.Rigid(func(gtx C) D { return u.label(gtx, 12, colMuted, msg, font.Normal, text.Start) }),
-				)
-			}),
-		)
-	})
 }
 
 func (u *ui) tabBar(gtx C, f frame) D {
@@ -240,7 +214,7 @@ func (u *ui) tabBar(gtx C, f frame) D {
 		return layout.Flex{}.Layout(gtx, children...)
 	})
 	// The line under the tabs.
-	paint.FillShape(gtx.Ops, colBorder, clip.Rect{Min: image.Pt(0, dims.Size.Y-1), Max: image.Pt(gtx.Constraints.Max.X, dims.Size.Y)}.Op())
+	paint.FillShape(gtx.Ops, u.c.border, clip.Rect{Min: image.Pt(0, dims.Size.Y-1), Max: image.Pt(gtx.Constraints.Max.X, dims.Size.Y)}.Op())
 	return D{Size: image.Pt(gtx.Constraints.Max.X, dims.Size.Y)}
 }
 
@@ -252,9 +226,9 @@ func (u *ui) tab(gtx C, click *widget.Clickable, active bool, s storage.Session)
 			if name == "" {
 				name = s.Name
 			}
-			col := colMuted
+			col := u.c.muted
 			if active || click.Hovered() {
-				col = colText
+				col = u.c.text
 			}
 			return layout.Flex{Alignment: layout.Baseline}.Layout(gtx,
 				layout.Rigid(func(gtx C) D { return u.label(gtx, 13, col, name, font.Medium, text.Start) }),
@@ -264,14 +238,14 @@ func (u *ui) tab(gtx C, click *widget.Clickable, active bool, s storage.Session)
 						target = s.Targets[0]
 					}
 					return layout.Inset{Left: unit.Dp(6)}.Layout(gtx, func(gtx C) D {
-						return u.label(gtx, 11, colMuted, target, font.Normal, text.Start)
+						return u.label(gtx, 11, u.c.muted, target, font.Normal, text.Start)
 					})
 				}),
 			)
 		})
 		if active {
 			h := gtx.Dp(2)
-			paint.FillShape(gtx.Ops, colAccent, clip.Rect{Min: image.Pt(0, dims.Size.Y-h), Max: dims.Size}.Op())
+			paint.FillShape(gtx.Ops, u.c.accent, clip.Rect{Min: image.Pt(0, dims.Size.Y-h), Max: dims.Size}.Op())
 		}
 		return dims
 	})
@@ -455,12 +429,12 @@ func (u *ui) dashboard(gtx C, s storage.Session, series map[string][]point) D {
 func (u *ui) card(gtx C, key string, w preset.Widget, s storage.Session, series map[string][]point) {
 	size := gtx.Constraints.Min
 	rr := clip.UniformRRect(image.Rectangle{Max: size}, gtx.Dp(6))
-	paint.FillShape(gtx.Ops, colCard, rr.Op(gtx.Ops))
-	paint.FillShape(gtx.Ops, colBorder, clip.Stroke{Path: rr.Path(gtx.Ops), Width: float32(gtx.Dp(1))}.Op())
+	paint.FillShape(gtx.Ops, u.c.card, rr.Op(gtx.Ops))
+	paint.FillShape(gtx.Ops, u.c.border, clip.Stroke{Path: rr.Path(gtx.Ops), Width: float32(gtx.Dp(1))}.Op())
 
 	pad := gtx.Dp(cardPad)
 	inner := image.Pt(size.X-2*pad, size.Y-2*pad-gtx.Dp(titleH))
-	u.labelAt(gtx, pad, pad, inner.X, 12, colMuted, strings.ToUpper(w.Title), font.SemiBold, text.Start)
+	u.labelAt(gtx, pad, pad, inner.X, 12, u.c.muted, strings.ToUpper(w.Title), font.SemiBold, text.Start)
 
 	defer op.Offset(image.Pt(pad, pad+gtx.Dp(titleH))).Push(gtx.Ops).Pop()
 	g := gtx
@@ -482,7 +456,7 @@ func (u *ui) card(gtx C, key string, w preset.Widget, s storage.Session, series 
 	case preset.KindMap:
 		u.drawMap(g, w, series)
 	default:
-		u.labelAt(g, 0, 0, inner.X, 12, colMuted, "This prototype does not draw “"+w.Kind+"”.", font.Normal, text.Start)
+		u.labelAt(g, 0, 0, inner.X, 12, u.c.muted, "This prototype does not draw “"+w.Kind+"”.", font.Normal, text.Start)
 	}
 }
 
@@ -490,22 +464,22 @@ func (u *ui) card(gtx C, key string, w preset.Widget, s storage.Session, series 
 func (u *ui) reading(w preset.Widget, oid string, series map[string][]point) (string, color.NRGBA) {
 	p := latest(series, oid)
 	if p == nil {
-		return "—", colMuted
+		return "—", u.c.muted
 	}
 	if p.err != "" {
-		return p.err, colBad
+		return p.err, u.c.bad
 	}
 	obj, _ := u.names.of(oid)
 	if w.Kind == preset.KindRate {
 		if p.rate == nil {
-			return "—", colMuted
+			return "—", u.c.muted
 		}
-		return formatter(obj, p.typ, w.Unit, true)(*p.rate), colText
+		return formatter(obj, p.typ, w.Unit, true)(*p.rate), u.c.text
 	}
 	if p.value == nil {
-		return "—", colMuted
+		return "—", u.c.muted
 	}
-	return formatter(obj, p.typ, w.Unit, false)(*p.value), colText
+	return formatter(obj, p.typ, w.Unit, false)(*p.value), u.c.text
 }
 
 func (u *ui) values(gtx C, w preset.Widget, series map[string][]point) {
@@ -513,13 +487,13 @@ func (u *ui) values(gtx C, w preset.Widget, series map[string][]point) {
 	if len(w.OIDs) == 1 {
 		v, col := u.reading(w, w.OIDs[0], series)
 		u.labelAt(gtx, 0, 0, width, 26, col, v, font.SemiBold, text.Start)
-		u.labelAt(gtx, 0, gtx.Dp(32), width, 11, colMuted, u.names.label(w, w.OIDs[0]), font.Normal, text.Start)
+		u.reference(gtx, 0, gtx.Dp(32), width, 11, w, w.OIDs[0])
 		return
 	}
 	for i, oid := range w.OIDs {
 		y := i * gtx.Dp(valueLine)
 		v, col := u.reading(w, oid, series)
-		u.labelAt(gtx, 0, y, width*6/10, 12, colMuted, u.names.label(w, oid), font.Normal, text.Start)
+		u.reference(gtx, 0, y+gtx.Dp(1), width*6/10, 11, w, oid)
 		u.labelAt(gtx, width*6/10, y, width*4/10, 13, col, v, font.SemiBold, text.End)
 	}
 }
@@ -555,20 +529,26 @@ func (u *ui) grid(gtx C, w preset.Widget, series map[string][]point) {
 // down has to be the thing you see".
 func (u *ui) stateCell(gtx C, r image.Rectangle, name, word string, kind stateKind, size unit.Sp) {
 	rr := clip.UniformRRect(r, gtx.Dp(3))
-	bg := colCell
+	bg := u.c.cell
 	if kind == stateBad {
-		bg = rgb(0x3a2523)
+		bg = mix(u.c.bad, u.c.cell, 0.16)
 	}
 	paint.FillShape(gtx.Ops, bg, rr.Op(gtx.Ops))
-	paint.FillShape(gtx.Ops, kindColour(kind), clip.Rect{Min: r.Min, Max: image.Pt(r.Min.X+gtx.Dp(3), r.Max.Y)}.Op())
 	pad := gtx.Dp(7)
-	w := r.Dx() - pad - gtx.Dp(4)
-	u.labelAt(gtx, r.Min.X+pad, r.Min.Y+gtx.Dp(3), w, 10, colMuted, name, font.Normal, text.Start)
-	col := colText
+	w := r.Dx() - 2*pad
+	u.labelAt(gtx, r.Min.X+pad, r.Min.Y+gtx.Dp(3), w, 10, u.c.muted, name, font.Normal, text.Start)
+	col := u.c.text
 	if kind == stateFailed {
-		col = colBad
+		col = u.c.bad
 	}
-	u.labelAt(gtx, r.Min.X+pad, r.Max.Y-gtx.Dp(4)-gtx.Sp(size)-gtx.Dp(3), w, size, col, word, font.Medium, text.Start)
+	// The state's mark beside its word, as a port's LED is beside its number.
+	y := r.Max.Y - gtx.Dp(4) - gtx.Sp(size) - gtx.Dp(3)
+	side := gtx.Dp(7)
+	func() {
+		defer op.Offset(image.Pt(r.Min.X+pad, y+(gtx.Sp(size)+gtx.Dp(4)-side)/2)).Push(gtx.Ops).Pop()
+		u.mark(gtx, u.c.kind(kind), 7)
+	}()
+	u.labelAt(gtx, r.Min.X+pad+side+gtx.Dp(5), y, w-side-gtx.Dp(5), size, col, word, font.Medium, text.Start)
 }
 
 // drawMap draws a map widget's shapes, placed in percentages of a box of the
@@ -585,7 +565,7 @@ func (u *ui) drawMap(gtx C, w preset.Widget, series map[string][]point) {
 	px := func(xp, yp float64) image.Point {
 		return image.Pt(int(xp/100*float64(width)), int(yp/100*float64(height)))
 	}
-	paint.FillShape(gtx.Ops, rgb(0x242424), clip.UniformRRect(image.Rect(0, 0, width, height), gtx.Dp(4)).Op(gtx.Ops))
+	paint.FillShape(gtx.Ops, u.c.cell, clip.UniformRRect(image.Rect(0, 0, width, height), gtx.Dp(4)).Op(gtx.Ops))
 	for _, sh := range w.Map.Shapes {
 		var kind stateKind = -1
 		if sh.OID != "" {
@@ -595,18 +575,18 @@ func (u *ui) drawMap(gtx C, w preset.Widget, series map[string][]point) {
 		case "rect":
 			r := image.Rectangle{Min: px(sh.X, sh.Y), Max: px(sh.X+sh.W, sh.Y+sh.H)}
 			rr := clip.UniformRRect(r, gtx.Dp(2))
-			fill := colCell
+			fill := u.c.cell
 			if kind >= 0 {
-				fill = alpha(kindColour(kind), 0x70)
+				fill = alpha(u.c.kind(kind), 0x70)
 			}
 			paint.FillShape(gtx.Ops, fill, rr.Op(gtx.Ops))
-			border := colBorder
+			border := u.c.border
 			if kind >= 0 {
-				border = kindColour(kind)
+				border = u.c.kind(kind)
 			}
 			paint.FillShape(gtx.Ops, border, clip.Stroke{Path: rr.Path(gtx.Ops), Width: float32(gtx.Dp(1))}.Op())
 			if sh.Text != "" {
-				u.labelAt(gtx, r.Min.X, r.Min.Y+(r.Dy()-gtx.Sp(10))/2-gtx.Dp(2), r.Dx(), 10, colText, sh.Text, font.Medium, text.Middle)
+				u.labelAt(gtx, r.Min.X, r.Min.Y+(r.Dy()-gtx.Sp(10))/2-gtx.Dp(2), r.Dx(), 10, u.c.text, sh.Text, font.Medium, text.Middle)
 			}
 		case "line":
 			var p clip.Path
@@ -614,23 +594,23 @@ func (u *ui) drawMap(gtx C, w preset.Widget, series map[string][]point) {
 			a, b := px(sh.X, sh.Y), px(sh.X2, sh.Y2)
 			p.MoveTo(layoutPt(a))
 			p.LineTo(layoutPt(b))
-			col := colMuted
+			col := u.c.muted
 			if kind >= 0 {
-				col = kindColour(kind)
+				col = u.c.kind(kind)
 			}
 			paint.FillShape(gtx.Ops, col, clip.Stroke{Path: p.End(), Width: float32(gtx.Dp(2))}.Op())
 		case "dot":
 			c := px(sh.X, sh.Y)
 			r := gtx.Dp(6)
-			col := colMuted
+			col := u.c.muted
 			if kind >= 0 {
-				col = kindColour(kind)
+				col = u.c.kind(kind)
 			}
 			paint.FillShape(gtx.Ops, col, clip.Ellipse{Min: c.Sub(image.Pt(r, r)), Max: c.Add(image.Pt(r, r))}.Op(gtx.Ops))
 		case "label":
 			c := px(sh.X, sh.Y)
 			bw := gtx.Dp(260)
-			u.labelAt(gtx, c.X-bw/2, c.Y-gtx.Sp(11)/2-gtx.Dp(2), bw, 11, colMuted, sh.Text, font.Normal, text.Middle)
+			u.labelAt(gtx, c.X-bw/2, c.Y-gtx.Sp(11)/2-gtx.Dp(2), bw, 11, u.c.muted, sh.Text, font.Normal, text.Middle)
 		}
 	}
 }

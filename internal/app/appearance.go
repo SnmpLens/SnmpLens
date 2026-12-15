@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"encoding/json"
 	"log"
 	goruntime "runtime"
 	"sync"
@@ -54,6 +55,27 @@ func (a *App) AppearanceSetTheme(theme string) {
 	if a.desk != nil {
 		a.desk.PreferDark(dark)
 	}
+}
+
+// keptTheme is the theme the settings document names — "system", "dark" or
+// "light" — and "system" when it names none or cannot be read, the default
+// settingsStore starts from.
+func (a *App) keptTheme() string {
+	docs, err := a.StateLoad()
+	if err != nil {
+		log.Printf("appearance: %v; the window follows the desktop", err)
+		return "system"
+	}
+	var s struct {
+		Theme string `json:"theme"`
+	}
+	if raw, ok := docs["settings"]; ok && json.Unmarshal([]byte(raw), &s) == nil {
+		switch s.Theme {
+		case "dark", "light":
+			return s.Theme
+		}
+	}
+	return "system"
 }
 
 // followDesktopAppearance reads the desktop's preference and follows its

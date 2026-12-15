@@ -22,11 +22,9 @@ import (
 
 	gioapp "gioui.org/app"
 	"gioui.org/io/system"
-	"gioui.org/layout"
 	"gioui.org/op"
 	"gioui.org/unit"
 	"gioui.org/widget"
-	"gioui.org/widget/material"
 )
 
 const title = "SnmpLens"
@@ -44,6 +42,7 @@ func Run(opts app.Options) error {
 	w.Option(gioapp.Title(title), gioapp.Size(unit.Dp(1280), unit.Dp(860)), gioapp.Decorated(false))
 
 	m := newModel(w.Invalidate)
+	m.setTheme(life.Theme())
 	n := &names{}
 	u := newUI(m, n, updater.Version)
 
@@ -65,7 +64,13 @@ func Run(opts app.Options) error {
 		m.setSource(a)
 		// The MIBs the person switched on, from the folders they added, as the
 		// webview loads them: the names this window shows are that window's.
-		life.LoadMibs()
+		loaded := 0
+		for _, d := range life.LoadMibs().Diagnostics {
+			if d.Success {
+				loaded++
+			}
+		}
+		m.setMibs(loaded)
 		n.ready(life.NameOIDs)
 		w.Invalidate()
 	}()
@@ -85,13 +90,10 @@ func Run(opts app.Options) error {
 
 // loop draws the window until it is destroyed.
 func loop(w *gioapp.Window, u *ui) error {
-	// GNOME offers no server-side decorations, so Gio draws the title bar
-	// itself — Material blue unless told otherwise. It is drawn here instead,
-	// in the application's colours, whenever the platform does not draw one.
+	// GNOME offers no server-side decorations, so Gio would draw a title bar
+	// of its own, Material blue. The window draws one instead whenever the
+	// platform does not, and it is the header (titleBar).
 	var deco widget.Decorations
-	decoTheme := *u.th
-	decoTheme.Palette.ContrastBg = rgb(0x181818)
-	decoTheme.Palette.ContrastFg = colText
 	platformDecorates := false
 
 	var ops op.Ops
@@ -104,19 +106,15 @@ func loop(w *gioapp.Window, u *ui) error {
 			deco.Maximized = e.Config.Mode == gioapp.Maximized
 		case gioapp.FrameEvent:
 			gtx := gioapp.NewContext(&ops, e)
-			if platformDecorates {
-				u.layout(gtx)
-			} else {
+			u.dress()
+			u.deco = nil
+			if !platformDecorates {
 				if a := deco.Update(gtx); a != 0 {
 					w.Perform(a)
 				}
-				style := material.Decorations(&decoTheme, &deco,
-					system.ActionMinimize|system.ActionMaximize|system.ActionUnmaximize|system.ActionClose, title)
-				style.Title.TextSize = 13
-				layout.Flex{Axis: layout.Vertical}.Layout(gtx,
-					layout.Rigid(style.Layout),
-					layout.Flexed(1, u.layout))
+				u.deco = &deco
 			}
+			u.layout(gtx)
 			e.Frame(gtx.Ops)
 		}
 	}
@@ -144,8 +142,9 @@ func (d desktop) Show()                                      { d.w.Perform(syste
 func (d desktop) Hide()                                      { d.w.Perform(system.ActionMinimize) }
 func (d desktop) Quit()                                      { d.w.Perform(system.ActionClose) }
 
-// PreferDark does nothing: this window draws its title bar itself, dark.
-func (desktop) PreferDark(bool) {}
+// PreferDark is the desktop's preference as the application reads it, which
+// this window follows while the settings' theme is "system".
+func (d desktop) PreferDark(dark bool) { d.m.setDesktopDark(dark) }
 
 // openURL opens a web address in the person's browser. Only a web address: the
 // system's opener runs whatever handler a scheme names, and what reaches here

@@ -33,7 +33,7 @@ type Menu struct {
 	items   []*widget.Clickable // by pointer, as Choice's
 	outside int
 	hot     int // the item the arrows are on, -1 for none
-	chosen  int
+	chosen  int // the item chosen, plus one: 0, the zero value, is none
 }
 
 // Open opens the menu where the pointer last pressed in the window.
@@ -41,16 +41,17 @@ func (m *Menu) Open(th *Theme) { m.OpenAt(th.pressAt) }
 
 // OpenAt opens the menu at p, in the window's coordinates.
 func (m *Menu) OpenAt(p image.Point) {
-	m.open, m.at, m.hot, m.chosen = true, p, -1, -1
+	m.open, m.at, m.hot, m.chosen = true, p, -1, 0
 }
 
 func (m *Menu) IsOpen() bool { return m.open }
 func (m *Menu) Close()       { m.open = false }
 
-// Chosen says which item was chosen since it was last asked.
+// Chosen says which item was chosen since it was last asked; a menu never
+// opened has chosen nothing.
 func (m *Menu) Chosen() (int, bool) {
-	i := m.chosen
-	m.chosen = -1
+	i := m.chosen - 1
+	m.chosen = 0
 	return i, i >= 0
 }
 
@@ -67,7 +68,7 @@ func (m *Menu) item(i int) *widget.Clickable {
 func (m *Menu) Update(gtx C, items []MenuItem) {
 	choose := func(i int) {
 		if i >= 0 && i < len(items) && !items[i].Off && !items[i].Line {
-			m.chosen, m.open = i, false
+			m.chosen, m.open = i+1, false
 		}
 	}
 	for i := range items {

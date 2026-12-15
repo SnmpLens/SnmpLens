@@ -92,6 +92,21 @@ func TestATablesExportsAreWhatTheScreenShows(t *testing.T) {
 	if _, got, ok := s.r.WriteClipboard(); !ok || !strings.HasPrefix(string(got), "exIndex\texIndex\texName") {
 		t.Errorf("copied %q", got)
 	}
+
+	// Where the system takes HTML (Windows, macOS), the table goes as HTML
+	// with the same text beside it, and Gio's clipboard is left alone.
+	var markup, plain string
+	s.u.rich = func(m, p string) error { markup, plain = m, p; return nil }
+	s.push(&o.exports.word)
+	if !strings.HasPrefix(markup, "<table") || !strings.Contains(markup, "<th>exName</th>") || !strings.Contains(markup, "<td>port-10</td>") {
+		t.Errorf("the HTML offered: %q", markup)
+	}
+	if !strings.HasPrefix(plain, "exIndex\texIndex\texName") {
+		t.Errorf("the text beside it: %q", plain)
+	}
+	if _, _, ok := s.r.WriteClipboard(); ok {
+		t.Error("the table went to Gio's clipboard as well")
+	}
 }
 
 // The comparisons are written as ResultsComparison.svelte writes them: the

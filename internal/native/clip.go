@@ -16,7 +16,7 @@ import (
 // the HTML is written through the system's (writeRich); where that cannot be,
 // the text is copied as before.
 func (u *ui) copyRich(gtx C, markup, plain, label string) {
-	if err := writeRich(markup, plain); err != nil {
+	if err := u.rich(markup, plain); err != nil {
 		gtx.Execute(clipboard.WriteCmd{Type: "application/text", Data: io.NopCloser(strings.NewReader(plain))})
 	}
 	u.toasts.Add(u.tr.T("clipboard.copied", "label", label), kit.StateGood, gtx.Now)

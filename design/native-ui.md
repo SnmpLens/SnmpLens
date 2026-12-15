@@ -249,9 +249,29 @@ Proposed on 2026-12-15, the prototype seen.
     and a walk's matrix across them, a compared value read as a whole number in both windows. The exports (CSV,
     text, the table's CSV, "Copy for Word") wait for the native window's file dialogs and a clipboard that carries
     HTML, which Gio's does not.
-- [ ] **5. The MIB editor**, with whatever editing surface Gio can offer: gvcode (v0.2, "far from a good editor" by
-  its author's own account) or one of our own. Folding, search, completion, the diagnostics' underlines, IME and wide
-  characters, undo; `editorcheck` rewritten against the Gio surface. CodeMirror leaves.
+- [ ] **5. The MIB editor**, with whatever editing surface Gio can offer: gvcode or one of our own. Folding, search,
+  completion, the diagnostics' underlines, IME and wide characters, undo; `editorcheck` rewritten against the Gio
+  surface. CodeMirror leaves.
+  The prototype (2026-12-15, branch `prototype-gio-editor`, never merged: gvcode v0.8.2, MIT, on Gio v0.10.3 and Go
+  1.26 as SnmpLens is, adding one MIT package) answered what it was for. What works: the tokeniser's classes ported
+  to Go colour IP-MIB in 1.5 ms; `AnalyseAll`'s line and column, in characters, put a squiggle under exactly the word
+  CodeMirror underlines, a tab, an accent and CJK before it included; line numbers, the current line, undo grouped;
+  and what the rest needs is there — a point to a position (`QueryPos`) and an overlay at one for the hover card,
+  gutter providers for the problems' marks, a completion add-on, IME on the three systems. What does not, measured
+  on IP-MIB (181 KB) and on a file six times its size (1 MB) — the index's modules are 18 KB at the median, 116 KB
+  at the 90th percentile and 648 KB at the 99th:
+  - Every paragraph is shaped up front, where CodeMirror shapes what is on screen: opened in 92 + 175 ms (0.5 + 1.0 s
+    at 1 MB), and the first keystroke shapes the whole file again (180 ms; 1.1 s).
+  - A keystroke lays out again what follows it: 10 ms at the top of IP-MIB, 60 ms at the top of 1 MB.
+  - Every FRAME looks for the bracket matching the caret, rune by rune back to the start of the file, with no cache
+    and no bound, and nothing turns it off: 30 ms a frame at the end of IP-MIB, 175 ms at the end of 1 MB, colours
+    or none (`HighlightMatchingBrackets`, 99% of the profile). That one is gvcode's to fix — computed when the caret
+    moves, and bounded — and decides the step: no editor ships that stutters at the end of a file.
+  - The current line is painted over the gutter, so its colour must be translucent or it hides the line's number;
+    a caret set before the first layout does not stay; search is ours to draw (`ReplaceAll` is all there is), and so
+    are the scroll bars.
+  So: gvcode, once its bracket search is fixed upstream or patched under a `replace`, for the files most people
+  open, with a file past a size the editor names opened read-only or left to the webview while it remains.
 - [ ] **6. The rest of the pages**: Operations (the table view, the transposition), Traps, Events, History, the MIB
   tree and the Library, Network (discovery, the port map, the topology), the simulator, the settings.
 - [ ] **7. The end.** Wails, Node, Svelte, `wailsjs` and WebKitGTK removed; the tray (`fyne.io/systray`, already

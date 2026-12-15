@@ -21,9 +21,10 @@ var ErrNoTargets = errors.New("no target is enabled")
 // ErrBulkInV1 is GETBULK asked in SNMPv1, which has no such PDU.
 var ErrBulkInV1 = errors.New("GETBULK requires SNMP v2c or v3")
 
-// The operations a window may run through RunOperation; SET has its own.
+// The operations a window may run through RunOperation.
 const (
 	OpGet     = "GET"
+	OpSet     = "SET"
 	OpGetNext = "GETNEXT"
 	OpGetBulk = "GETBULK"
 	OpWalk    = "WALK"
@@ -35,6 +36,9 @@ type Operation struct {
 	OID            string
 	NonRepeaters   int
 	MaxRepetitions int
+	// Value and ValueType are a SET's: the value as typed, and the type it is
+	// sent as — the MIB's syntax, read by snmp.buildPDU as the webview's is.
+	Value, ValueType string
 }
 
 // Ran is what an operation found: one result per target, the groups in the
@@ -95,6 +99,11 @@ func (a *App) runOperation(op Operation) (Ran, error) {
 		OpGetBulk: func(r snmp.SnmpRequest) []*snmp.BulkResult {
 			return a.SnmpGetBulk(snmp.GetBulkRequest{SnmpRequest: r, NonRepeaters: op.NonRepeaters, MaxRepetitions: op.MaxRepetitions})
 		},
+		// SnmpSet journals what a device refused, when the service's
+		// settings ask for it.
+		OpSet: func(r snmp.SnmpRequest) []*snmp.BulkResult {
+			return a.SnmpSet(snmp.SetRequest{SnmpRequest: r, Value: op.Value, ValueType: op.ValueType})
+		},
 	}[op.Kind]
 	if send == nil {
 		return Ran{}, fmt.Errorf("no operation %q", op.Kind)
@@ -111,6 +120,9 @@ func (a *App) runOperation(op Operation) (Ran, error) {
 		return ran, ErrBulkInV1
 	}
 	entry := map[string]any{"operation": op.Kind, "targets": targets, "oid": op.OID, "version": version}
+	if op.Kind == OpSet {
+		entry["value"], entry["valueType"] = op.Value, op.ValueType
+	}
 	if err != nil {
 		entry["error"], entry["success"] = err.Error(), false
 		a.remember(entry, start)

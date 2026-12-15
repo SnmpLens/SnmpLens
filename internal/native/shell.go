@@ -93,6 +93,11 @@ func (u *ui) shortcuts(gtx C, class widthClass) {
 			if e.Name == key.NameEscape {
 				u.targets.escape()
 			}
+		case u.ops.set.asking != nil:
+			// The SET's confirmation is modal: Escape cancels it.
+			if e.Name == key.NameEscape {
+				u.ops.set.asking = nil
+			}
 		case u.settings.open:
 			// The dialog is modal: Escape steps back out of what it opened,
 			// then closes it as Cancel does, and the rest waits for it.

@@ -235,8 +235,11 @@ Proposed on 2026-12-15, the prototype seen.
     the settings. Each target's answer is a card; a value is written as `formatValueWithEnum` writes it, an
     enumeration by name, a TimeTicks as the time it counts, a number grouped as the window's language groups it; a
     walk's varbinds are a `kit.Table`, sorted on the value the device gave, and a row's OID loads into GET. The window
-    opens on Operations, as the webview does. Then SET with its confirmation, then the conceptual table, the saved
-    queries, the comparison and the CSV.
+    opens on Operations, as the webview does. The second (`internal/native/opset.go`): SET, sent through the same
+    `RunOperation` and so through `App.SnmpSet`, which journals a refusal when the service's settings ask for it;
+    confirmed as `SetConfirmModal` confirms it, "don't ask again" written as `skipSetConfirm`; its value drawn as
+    the syntax calls for, and filled from a GET with Auto-fill SET. Then the conceptual table, the saved queries, the
+    comparison and the CSV.
 - [ ] **5. The MIB editor**, with whatever editing surface Gio can offer: gvcode (v0.2, "far from a good editor" by
   its author's own account) or one of our own. Folding, search, completion, the diagnostics' underlines, IME and wide
   characters, undo; `editorcheck` rewritten against the Gio surface. CodeMirror leaves.

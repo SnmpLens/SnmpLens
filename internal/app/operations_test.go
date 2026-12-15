@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"SnmpLens/pkg/events"
 	"SnmpLens/pkg/simulator"
 	"SnmpLens/pkg/simulator/simtest"
 	"SnmpLens/pkg/snmp"
@@ -131,5 +132,46 @@ func TestAnOperationIsSentAndRemembered(t *testing.T) {
 	history, _ = l.LoadHistory()
 	if len(history) != 4 || history[0]["success"] != false || !strings.Contains(history[0]["error"].(string), "cannot be opened") {
 		t.Errorf("what was not sent: %d entries, the last %v", len(history), history[0])
+	}
+}
+
+// A SET goes with the value typed and the MIB's syntax as its type, is
+// remembered with both, and one the device refuses is journalled when the
+// service's settings ask for it — never with the value.
+func TestASetIsSentRememberedAndAudited(t *testing.T) {
+	l := newLiveApp(t)
+	l.configDir = t.TempDir()
+	d := simtest.Start(t, simulator.Device{Name: "set-target", WriteCommunity: "private"})
+	saveSettings(t, l.App, map[string]any{"targets": d.Target(), "community": "private", "timeout": 2})
+
+	ran, err := l.runOperation(Operation{Kind: OpSet, OID: "1.3.6.1.2.1.1.4.0", Value: "noc@example.net", ValueType: "DisplayString"})
+	if err != nil || len(ran.Results) != 1 || ran.Results[0].Error != "" {
+		t.Fatalf("SET sysContact.0: %+v, %v", ran.Results, err)
+	}
+	read, err := l.runOperation(Operation{Kind: OpGet, OID: "1.3.6.1.2.1.1.4.0"})
+	if err != nil || read.Results[0].Result.Value != "noc@example.net" {
+		t.Fatalf("read back: %+v, %v", read.Results[0], err)
+	}
+	history, _ := l.LoadHistory()
+	set := history[1]
+	if set["operation"] != "SET" || set["value"] != "noc@example.net" || set["valueType"] != "DisplayString" || set["success"] != true {
+		t.Errorf("the SET remembered as %v", set)
+	}
+	if _, ok := history[0]["value"]; ok {
+		t.Error("a GET remembered a value")
+	}
+
+	l.serviceCfg.AuditFailedSets = true
+	saveSettings(t, l.App, map[string]any{"targets": d.Target(), "community": "public", "timeout": 2})
+	refused, err := l.runOperation(Operation{Kind: OpSet, OID: "1.3.6.1.2.1.1.4.0", Value: "secret-value", ValueType: "DisplayString"})
+	if err != nil || refused.Results[0].Error == "" {
+		t.Fatalf("a SET with the read community: %+v, %v", refused.Results, err)
+	}
+	page, err := l.localEngine().Storage().QueryEvents(events.Filter{Kinds: []string{events.KindOperationFailed}})
+	if err != nil || len(page.Items) != 1 {
+		t.Fatalf("journalled %d refusals, %v", len(page.Items), err)
+	}
+	if e := page.Items[0]; e.Source != d.Target() || e.OID != "1.3.6.1.2.1.1.4.0" || strings.Contains(e.Summary, "secret-value") {
+		t.Errorf("journalled %+v", e)
 	}
 }

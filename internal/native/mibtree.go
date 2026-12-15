@@ -552,7 +552,8 @@ func (u *ui) act(gtx C, a menuAction, n *mib.Node) {
 		u.operate(n, opWalk)
 		u.toasts.Add(u.tr.T("mib.readyWalk", "name", n.Name), kit.StateValue, gtx.Now)
 	case actSet:
-		u.notYet(u.tr.T("operations.set"))
+		u.operate(n, opSet)
+		u.toasts.Add(u.tr.T("mib.readySet", "name", n.Name), kit.StateValue, gtx.Now)
 	case actAddFavourite:
 		if !t.isFavourite(n.Oid) {
 			t.favs = append(t.favs, favourite{OID: n.Oid, Name: n.Name, Type: n.MibType, Path: t.pathOf(n), AddedAt: gtx.Now.UnixMilli()})

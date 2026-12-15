@@ -1,0 +1,155 @@
+# A native interface, without a webview
+
+What it is for: drawing SnmpLens's interface in Go, in immediate mode, and retiring Wails, the webview and the
+JavaScript stack under it one page at a time. The application would be one language, the interface's logic would
+run under `go test -race` like the rest, and the Linux packages would stop depending on WebKitGTK.
+
+This file is the plan and its progress. Each step is a pull request of its own, ticked here when it is merged.
+
+## Why
+
+The webview is where most of the maintenance goes. From 2026-09-01 to 2026-12-08, Dependabot opened 83 pull
+requests and 37 of them were the webview's: 31 npm packages, Wails twice, echo twice (it arrives through Wails's
+development server and nothing else), and `setup-node` twice. The other 46 would remain without it: CodeQL, sqlite,
+gosnmp, golang.org/x and the release actions. In effort the share is larger than the count: npm pull requests
+conflicted with each other over `package-lock.json` (#225), each one ran svelte-check, every frontend test and a
+build, and some of the work never went through Dependabot at all — the WebKitGTK workarounds (CLAUDE.md, *Linux runs
+WebKitGTK*), the move to Svelte 5, the Wails CLI moved by hand in three workflows.
+
+What the webview costs to keep, measured on 2026-12-15: 171 npm packages in the lockfile and 24 Go modules that only
+Wails needs; 82 Svelte components (34 172 lines), 77 JavaScript modules (9 573 lines), 56 frontend test files; a
+bridge whose contract is JSON field names checked by tests in both directions (`snmpparams.test.mjs`,
+`presetkeys.test.mjs`, `dashboard.test.mjs`), and two static checks that exist because Svelte 5 removed a warning
+(`compile.test.mjs`, `reactive.test.mjs`).
+
+**Most of that only goes at the very end.** Of the 37 pull requests, 29 were the base every page stands on — Svelte,
+Vite and its plugin, svelte-check, Wails, echo, `setup-node` — and it stays as long as one Svelte page does. Only
+Chart.js (4 packages) and CodeMirror (8) can leave earlier, and only when the pages that use them have left the
+Wails window. Meanwhile the dependency updates are grouped (#259): npm monthly in three groups, Wails and what it
+brings in one.
+
+## The framework: Gio
+
+[Gio](https://gioui.org), v0.10.3 of 2026-09-28. Immediate mode in pure Go: vector paths and text, every frame drawn
+again from the state. Windows, macOS and Linux — Wayland and X11 spoken directly, without GTK — and WebAssembly.
+Text input through an IME works on Linux since v0.10.3, which the Chinese locale needs. It requires eight modules,
+five of them golang.org/x, and releases about four times a year.
+
+Rejected:
+
+- **Fyne** (v2.8, July 2026): a stabler API and more ready-made components (tables, trees), but retained mode, a look
+  of its own, and free drawing more constrained.
+- **giu (Dear ImGui)**: immediate mode, but a developer tool's look, a large C++ layer under it, and poor support
+  for Chinese text and IMEs. Not for an application whose users are not its developers.
+
+## Mixing the two, and why it is two windows
+
+A page-by-page move needs the two interfaces to coexist. Three ways to put them in one window, and none works on
+the three platforms:
+
+- **A Gio window embedding a webview for the pages not yet moved.** Impossible on Linux: gio-plugins' WebViewer
+  covers Windows, macOS, Android, iOS and WebAssembly, and its maintainers do not plan Linux. Gio speaks to Wayland
+  and X11 without GTK, so WebKitGTK cannot be put inside it.
+- **Wails and Gio in one process.** Impossible on macOS: there is one main thread and one NSApplication, and both
+  want them.
+- **Gio compiled to WebAssembly inside the Wails webview.** Possible, but Gio draws with WebGL (`app/gl_js.go`), and
+  our WebKitGTK runs with hardware acceleration `Never` (`internal/app/run.go`, wailsapp/wails#2977), where WebGL is
+  reported unavailable or crashes (WebKit bugs 278461 and 306993). A second Go runtime of several megabytes in the
+  page besides, and interface code to rewrite at the end anyway.
+
+**What works everywhere is two windows on one core.** The Gio window is `SnmpLens ui`, a process of its own started
+from the same executable, and it drives the supervision through `internal/remote`, which already lets a window drive
+the system service. A page that has moved leaves the Wails window as soon as it is ready, replaced there by a button
+that opens the new window: nothing exists twice, so nothing is maintained twice. No optional "new interface
+(preview)" with every page in both forms — the longer two stacks coexist, the more the transition costs.
+
+## What exists
+
+Read in the code on 2026-12-15.
+
+- **The supervision can be driven from another process, by one host only.** `remote.Backend` — the sessions and
+  their history, the journal, the notifications, the trap listener — travels over a `net.Conn` as newline-delimited
+  JSON, a hello first that refuses another version or another build. `headless.Options.Control` takes a listener;
+  only the system service gives one. `--headless` and the window's own engine listen on nothing (`design/mcp.md`,
+  *What exists*).
+- **Everything else is a method of `App`**, called by the renderer: GET, SET, walks, the MIB tree and the Library,
+  the MIB editor, discovery, the port map, the topology, the simulator, the presets, backups, the updater.
+- **The renderer holds state Go never sees.** 21 files of the frontend use localStorage: the targets, their
+  overrides, the credential profiles and the default identifiers (sealed with a key `pkg/secrets` holds), the
+  settings, the MIB folders added and the files switched on, the sources the Library asks, favourites, saved
+  queries, the operations' layout. `getEffectiveSettings` and every request builder are JavaScript. A page drawn in Go
+  can read none of it.
+- **The translations are JSON** (`frontend/src/i18n/*.json`, 1 926 keys in `en.json`), which Go reads as well as
+  JavaScript does.
+- **Gio, measured in its v0.10.3 sources**: the semantic tree (`io/semantic`) is wired to Android's accessibility
+  only, so no screen reader on the desktop; the headless renderer (`gpu/headless`) draws a frame to an image without
+  a window, on EGL, Vulkan, Metal or Direct3D; the Wayland `app_id` is `app.ID`, settable with `-ldflags`. On Linux it
+  builds with cgo against wayland-client, wayland-egl, wayland-cursor, xkbcommon, EGL and GLESv2, and for X11
+  against x11-xcb, xkbcommon-x11, xcursor and xfixes (`-tags nox11` drops X11, `nowayland` Wayland).
+
+## Decisions
+
+Proposed on 2026-12-15; the prototype is what decides whether there is a step 2.
+
+- **The state moves to Go before the pages do**, and the Wails renderer reads it from there too, so that both
+  windows read one truth during the transition. The credentials included: Go resolves a target's identifiers itself
+  (profile, overrides, defaults), which CLAUDE.md names a much larger change than the current custody. It is also
+  what `SnmpLens mcp` needs (`design/mcp.md`, step 2), so the two plans share it.
+- **`SnmpLens ui` does the SNMP and the MIBs itself and asks the supervision for the rest**, as the MCP process would:
+  its own `snmp.Client` and MIB service for operations, the journal, the sessions and their history from whichever
+  process supervises. It never opens an engine of its own while another process holds the directory.
+- **Pages move in the order that retires dependencies**: Monitor and the Dashboard first (Chart.js goes), then the
+  MIB editor (CodeMirror goes) — the hardest page, so better to learn early whether it can be done — then the rest as
+  fast as it can be done.
+- **The translations stay one set of files**, moved where both languages read them, with the parity test kept.
+- **Gio is pinned and moved by Dependabot** like any module; it is v0.x, so an upgrade may break the API, and the
+  pull request is where that is found.
+
+## Order
+
+- [ ] **1. A prototype: the Dashboard in Gio, driving a supervision in another process.** Throwaway, on its own
+  branch and in a module of its own (`prototypes/gio-dashboard`, `require SnmpLens` with a `replace`), so that nothing
+  of it reaches `go.mod`, CI or a release. A backend process (`giodash serve`: `headless.Start` with a Unix socket as
+  its `Control`, simulated devices and the bundled presets bound to them), and the window, which connects, lists the
+  sessions bound from a preset and draws them on the twelve-column grid: values, rates, a state, a port wall, charts,
+  updated live from `monitor:samples`. And the same frame drawn to a PNG with the headless renderer, which is how the
+  site's captures would be made. What it is for: judging the drawing, the text, the input and the comfort of writing
+  an interface this way, before anything is committed to. Linux first.
+- [ ] **2. Every supervision can be driven** — `design/mcp.md` step 1: the window's engine and `--headless` listen
+  for their own account (a Unix socket in the data directory, a named pipe on Windows), the emitter a fan-out.
+- [ ] **3. The state in Go.** Targets, overrides, profiles, settings, the MIB selection, favourites and saved
+  queries kept by Go, with the credentials resolved there; the renderer reads and writes through bindings, and its
+  stores become caches. The migration reads localStorage once, as the credential custody's did. Five locales;
+  tests on the three platforms.
+- [ ] **4. `SnmpLens ui`, with Monitor and the Dashboard**, drawn in Go; the Wails window keeps a button that opens
+  it. Chart.js and its plugins leave `package.json`. The Linux packages gain Gio's libraries.
+- [ ] **5. The MIB editor**, with whatever editing surface Gio can offer: gvcode (v0.2, "far from a good editor" by
+  its author's own account) or one of our own. Folding, search, completion, the diagnostics' underlines, IME and wide
+  characters, undo; `editorcheck` rewritten against the Gio surface. CodeMirror leaves.
+- [ ] **6. The rest of the pages**: Operations (the table view, the transposition), Traps, Events, History, the MIB
+  tree and the Library, Network (discovery, the port map, the topology), the simulator, the settings.
+- [ ] **7. The end.** Wails, Node, Svelte, `wailsjs` and WebKitGTK removed; the tray (`fyne.io/systray`, already
+  independent of Wails), single instance, file drops and dialogs, background mode and its close decision done in Go;
+  the `.deb`, `.rpm` and Flatpak depend on Gio's libraries instead of WebKitGTK; the site's captures from the
+  headless renderer; CLAUDE.md rewritten where it describes the bridge.
+
+## What it costs
+
+- **The size.** 82 components, 77 modules and 56 test files rewritten — months of work, the largest change the
+  repository has had. Two stacks maintained from step 4 to step 7.
+- **Accessibility**: no screen reader on the desktop until Gio wires its semantic tree beyond Android. To check again
+  before step 7; the WebKit window does support one today.
+- **The browser demo and the captures** in their current form. The demo could come back as Gio compiled to
+  WebAssembly — a normal browser's WebGL is not WebKitGTK's — at a download several times today's; to be measured.
+- **CodeMirror and Chart.js**, which came for free: search, completion, IME and wide characters in an editor, zoom
+  and time axes in a chart.
+- **API stability**: Gio is v0.x.
+
+What it buys: one language; no bindings to regenerate and no JSON contract tested from both sides; none of
+WebKitGTK's behaviour (CLAUDE.md lists two cases measured in 2.52); the interface's logic under `-race`; Linux
+packages without WebKit.
+
+## Later, if asked
+
+- [ ] **The browser demo in WebAssembly**, if its size is acceptable.
+- [ ] **A screen reader on the desktop**, contributed to Gio if it has not come by then.

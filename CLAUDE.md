@@ -267,6 +267,13 @@ a handler over the whole window that every press reaches (Gio delivers a press t
 too): a select's list opens above its field when there is more room there, as a native one does. What a goroutine
 finds comes back through `model.post` and `model.tell` (a notification), never by writing the window's state.
 
+**The MIB panel is the webview's** (`mibtree.go`, `mibview.go`): the tree the load returns, searched and filtered by
+`filterTree`'s rule, compact by default, with its breadcrumb, keyboard, favourites and details; what a node offers
+is `utils/mibNode.js`'s lists, held to them by `mibnode_test.go`. The favourites are the webview's document
+(`snmplens_favorites`, written through `StateSave`), so the two windows keep one list. The first rule above bites
+here: the tree reads the arrows once a row has given it the focus, so an open context menu reads them BEFORE the
+tree does (`Menu.Update` early in the panel's frame), or Up and Enter move the tree under the menu.
+
 ## The interface's documents are Go's
 
 What a person builds up in the interface — the settings with the targets, their overrides and the credential

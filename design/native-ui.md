@@ -171,8 +171,17 @@ Proposed on 2026-12-15, the prototype seen.
     settings, the pages other than the Dashboard — says so rather than doing nothing.
   - [ ] **c. The rest of the components**: menus and drop-downs, dialogs, tooltips, notifications, and the list, the
     table and the tree drawn for thousands of rows (only what is on screen is laid out). The dialog, the drop-down
-    list, the fieldset and the notifications came first, with the settings that needed them (below); the menus, the
-    tooltips and the long lists remain.
+    list, the fieldset and the notifications came first, with the settings that needed them (below); the context
+    menu and the tree came with the MIB panel (below); the tooltips, the table and the long lists remain.
+  - **The MIB tree in the panel** (the user's order of 2026-12-15, with the targets and more settings sections):
+    `MibPanel.svelte` whole but for the SNMP operations — the search over names, OIDs, descriptions, syntaxes and
+    enumerations with its filters by kind and access, the compact view folding a chain of single children into one
+    row, Expand and Collapse all, the breadcrumb, the keyboard (arrows, Enter, Home, End, `/`, `?`) and its help, the
+    favourites, kept in the webview's document so the two windows share them, and the node's details. The tree is
+    `kit.Tree`, which lays out only the rows on screen; its context menu, `kit.Menu`, copies an OID, a name or a
+    path and adds or removes a favourite, and says the GET, the walk and the rest are the Operations page's. One
+    difference: in the compact view the webview chooses the node a row STARTS on, the first of the chain, which is
+    not the node it names; this window chooses the one it ends on.
   - **The settings, a section at a time**, the user's order of 2026-12-15, between c and d: the dialog
     (`settings.go`) and General first — the network defaults, the history kept, the updates, the theme, the
     language — written through `Lifecycle.SaveGeneralSettings`, which writes those fields and keeps every other,

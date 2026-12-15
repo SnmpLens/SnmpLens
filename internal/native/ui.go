@@ -125,6 +125,7 @@ type ui struct {
 	tab      kit.Choice
 	settings settingsDialog
 	toasts   kit.Toasts
+	mib      mibTree
 
 	// The Dashboard's: one tab per bound session, the one shown, the page's
 	// scrolling and each chart's state.
@@ -137,6 +138,7 @@ type ui struct {
 func newUI(m *model, n *names, version string, tr *i18n.Catalog, src windowSource, locales fs.FS) *ui {
 	u := &ui{th: kit.NewTheme(), tr: tr, m: m, names: n, version: version, app: src, locales: locales, charts: map[string]*chartState{}}
 	u.list.Axis = layout.Vertical
+	u.mib.init()
 	// The Dashboard is the page this window draws: it opens on it.
 	u.tab.Selected = indexOf(tabDashboard)
 	u.dress()

@@ -115,6 +115,15 @@ type fakeApp struct {
 	version chan string
 	general app.GeneralSettings
 	saved   []app.GeneralSettings
+	state   map[string]string
+}
+
+func (f *fakeApp) StateSave(key, value string) error {
+	if f.state == nil {
+		f.state = map[string]string{}
+	}
+	f.state[key] = value
+	return nil
 }
 
 func (f *fakeApp) SetSnmpVersion(v string) error        { f.version <- v; return nil }

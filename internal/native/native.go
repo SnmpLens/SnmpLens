@@ -77,14 +77,24 @@ func Run(opts app.Options, locales fs.FS) error {
 		life.Start(ctx, desktop{w: w, m: m})
 		m.setSource(a)
 		go m.watchHead(appOf{a, life}, ctx.Done())
+		// The favourites are the webview's document: the two windows keep
+		// one list.
+		if docs, err := a.StateLoad(); err != nil {
+			log.Printf("native: reading the interface's documents: %v", err)
+		} else {
+			favs := readFavourites(docs[favouritesKey])
+			m.post(func() { u.mib.favs = favs })
+		}
 		// The MIBs the person switched on, from the folders they added, as the
 		// webview loads them: the names this window shows are that window's.
+		resp := life.LoadMibs()
 		loaded := 0
-		for _, d := range life.LoadMibs().Diagnostics {
+		for _, d := range resp.Diagnostics {
 			if d.Success {
 				loaded++
 			}
 		}
+		m.post(func() { u.mib.load(resp.Tree) })
 		m.setMibs(loaded)
 		n.ready(life.NameOIDs)
 		w.Invalidate()
@@ -119,6 +129,8 @@ type windowSource interface {
 	SaveGeneralSettings(app.GeneralSettings) error
 	MonitorCleanup(daysToKeep int) (int64, error)
 	CheckForUpdate() updater.UpdateInfo
+	// StateSave writes one of the interface's documents: the favourites.
+	StateSave(key, value string) error
 }
 
 // loop draws the window until it is destroyed.

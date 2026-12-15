@@ -3,6 +3,7 @@ package app
 import (
 	"context"
 	"errors"
+	"fmt"
 	"io/fs"
 	"log"
 	"os"
@@ -100,6 +101,26 @@ func (l *Lifecycle) Theme() string { return l.a.keptTheme() }
 // and the window is to speak the system's, as setupI18n reads it. It can be
 // asked before Start.
 func (l *Lifecycle) Locale() string { return l.a.keptSettings().Locale }
+
+// Settings is what a window drawn in Go shows of the settings: the targets,
+// the SNMP version, the trap port, with the webview's defaults.
+func (l *Lifecycle) Settings() WindowSettings { return l.a.windowSettings() }
+
+// SetSnmpVersion is the header's version switch: the default SNMP version,
+// written into the settings document with everything else in it kept.
+func (l *Lifecycle) SetSnmpVersion(v string) error {
+	switch v {
+	case "v1", "v2c", "v3":
+		return l.a.setSetting("snmpVersion", v)
+	}
+	return fmt.Errorf("no SNMP version %q", v)
+}
+
+// TrapListenerRunning says whether the supervision this window drives is
+// listening for notifications, which the header shows.
+func (l *Lifecycle) TrapListenerRunning() bool {
+	return l.a.host != nil && l.a.host.TrapListenerRunning()
+}
 
 // ErrOtherWindow is Claim's answer while another window of this application
 // is open for the same account.

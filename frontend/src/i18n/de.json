@@ -2206,11 +2206,18 @@
     "status": {
       "starting": "Wird gestartet…",
       "noDashboard": "Noch kein Dashboard: Binden Sie im anderen Fenster eine Vorlage an ein Ziel (Dashboard).",
-      "dashboards": "{count, plural, one {# Dashboard} other {# Dashboards}}",
       "every": "alle {interval}",
       "lastReading": "letzte Messung {time}",
       "mibsLoading": "MIBs werden geladen",
-      "mibsLoaded": "{count, plural, one {# MIB geladen} other {# MIBs geladen}}"
+      "mibsLoaded": "{count, plural, one {# MIB geladen} other {# MIBs geladen}}",
+      "polling": "{count, plural, =0 {Keine Sitzung aktiv} one {# Sitzung aktiv} other {# Sitzungen aktiv}}"
+    },
+    "notYet": "Noch nicht in diesem Fenster: {what}. Öffnen Sie SnmpLens ohne „ui“, um es zu verwenden.",
+    "page": {
+      "notYet": "Diese Seite wird in diesem Fenster noch nicht gezeichnet: Die Seiten kommen nach und nach hinzu. Bis dahin öffnen Sie SnmpLens ohne „ui“, um sie zu verwenden."
+    },
+    "mibTree": {
+      "soon": "Der MIB-Baum kommt zusammen mit der Seite der SNMP-Operationen in dieses Fenster."
     }
   }
 }

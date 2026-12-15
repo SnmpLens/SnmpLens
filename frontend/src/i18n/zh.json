@@ -2206,11 +2206,18 @@
     "status": {
       "starting": "正在启动…",
       "noDashboard": "尚无仪表板：请在另一个窗口中将预设绑定到目标（仪表板）。",
-      "dashboards": "{count, plural, other {# 个仪表板}}",
       "every": "每 {interval}",
       "lastReading": "最近读取 {time}",
       "mibsLoading": "正在加载 MIB",
-      "mibsLoaded": "{count, plural, other {已加载 # 个 MIB}}"
+      "mibsLoaded": "{count, plural, other {已加载 # 个 MIB}}",
+      "polling": "{count, plural, =0 {没有正在轮询的会话} other {# 个会话正在轮询}}"
+    },
+    "notYet": "此窗口尚不支持：{what}。请不带“ui”打开 SnmpLens 来使用。",
+    "page": {
+      "notYet": "此窗口尚未绘制此页面：页面会逐一迁移过来。在此之前，请不带“ui”打开 SnmpLens 来使用。"
+    },
+    "mibTree": {
+      "soon": "MIB 树将随 SNMP 操作页面一起迁移到此窗口。"
     }
   }
 }

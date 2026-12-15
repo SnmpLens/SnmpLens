@@ -2206,11 +2206,18 @@
     "status": {
       "starting": "Iniciando…",
       "noDashboard": "Aún no hay panel: vincule un preset a un objetivo en la otra ventana (Panel).",
-      "dashboards": "{count, plural, one {# panel} other {# paneles}}",
       "every": "cada {interval}",
       "lastReading": "última lectura a las {time}",
       "mibsLoading": "Cargando las MIB",
-      "mibsLoaded": "{count, plural, one {# MIB cargada} other {# MIB cargadas}}"
+      "mibsLoaded": "{count, plural, one {# MIB cargada} other {# MIB cargadas}}",
+      "polling": "{count, plural, =0 {Ninguna sesión activa} one {# sesión activa} other {# sesiones activas}}"
+    },
+    "notYet": "Aún no está en esta ventana: {what}. Abra SnmpLens sin «ui» para usarlo.",
+    "page": {
+      "notYet": "Esta página aún no se dibuja en esta ventana: las páginas llegan una a una. Mientras tanto, abra SnmpLens sin «ui» para usarla."
+    },
+    "mibTree": {
+      "soon": "El árbol MIB llegará a esta ventana con la página de operaciones SNMP."
     }
   }
 }

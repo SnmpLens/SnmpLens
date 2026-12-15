@@ -2206,11 +2206,18 @@
     "status": {
       "starting": "Starting…",
       "noDashboard": "No dashboard yet: bind a preset to a target in the other window (Dashboard).",
-      "dashboards": "{count, plural, one {# dashboard} other {# dashboards}}",
       "every": "every {interval}",
       "lastReading": "last reading {time}",
       "mibsLoading": "MIBs loading",
-      "mibsLoaded": "{count, plural, one {# MIB loaded} other {# MIBs loaded}}"
+      "mibsLoaded": "{count, plural, one {# MIB loaded} other {# MIBs loaded}}",
+      "polling": "{count, plural, =0 {No session polling} one {# session polling} other {# sessions polling}}"
+    },
+    "notYet": "Not in this window yet: {what}. Open SnmpLens without “ui” for it.",
+    "page": {
+      "notYet": "This page is not drawn in this window yet: the pages come to it one at a time. Until then, open SnmpLens without “ui” to use it."
+    },
+    "mibTree": {
+      "soon": "The MIB tree comes to this window with the SNMP Operations page."
     }
   }
 }

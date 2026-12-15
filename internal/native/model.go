@@ -47,13 +47,25 @@ type model struct {
 	theme       string
 	desktopDark *bool
 	// mibs is how many MIBs loaded, -1 until they have.
-	mibs int
+	mibs   int
+	notice notice
+	// head is what the header says (head.go), and refresh asks for it to be
+	// read again.
+	head    head
+	refresh chan struct{}
 
 	invalidate func()
 }
 
 func newModel(invalidate func()) *model {
-	return &model{series: map[string]map[string][]point{}, status: message{key: "native.status.starting"}, mibs: -1, invalidate: invalidate}
+	return &model{
+		series:     map[string]map[string][]point{},
+		status:     message{key: "native.status.starting"},
+		mibs:       -1,
+		head:       head{targets: -1, version: "v2c"},
+		refresh:    make(chan struct{}, 1),
+		invalidate: invalidate,
+	}
 }
 
 // setSource is called once the application has started and its supervision
@@ -115,6 +127,24 @@ type message struct {
 	text string
 }
 
+// notice is a sentence the status bar says for a few seconds, in the warning
+// colour: what a click asked for and this window cannot do, or what failed.
+type notice struct {
+	msg   message
+	until time.Time
+}
+
+const noticeFor = 6 * time.Second
+
+// tell says msg in the status bar for noticeFor.
+func (m *model) tell(msg message) {
+	m.mu.Lock()
+	m.notice = notice{msg: msg, until: time.Now().Add(noticeFor)}
+	m.mu.Unlock()
+	m.invalidate()
+}
+
+// setStatus is what the Dashboard says while it has nothing to draw.
 func (m *model) setStatus(s message) {
 	m.mu.Lock()
 	m.status = s
@@ -173,11 +203,7 @@ func (m *model) reload() error {
 		}
 	}
 	m.series = loaded
-	if len(bound) == 0 {
-		m.status = message{key: "native.status.noDashboard"}
-	} else {
-		m.status = message{key: "native.status.dashboards", args: []any{"count", len(bound)}}
-	}
+	m.status = message{key: "native.status.noDashboard"}
 	m.mu.Unlock()
 	m.invalidate()
 	return nil
@@ -231,6 +257,14 @@ func (m *model) onEvent(name string, data ...interface{}) {
 				log.Printf("native: reloading the sessions: %v", err)
 			}
 		}()
+		m.refreshHead()
+	case "newTrap":
+		m.mu.Lock()
+		m.head.traps++
+		m.mu.Unlock()
+		m.refreshHead()
+	case "event:new", "simulator:changed", "trapError":
+		m.refreshHead()
 	}
 }
 

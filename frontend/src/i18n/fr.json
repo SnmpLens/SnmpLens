@@ -2206,11 +2206,18 @@
     "status": {
       "starting": "Démarrage…",
       "noDashboard": "Aucun tableau de bord pour l’instant : liez un preset à une cible dans l’autre fenêtre (Tableau de bord).",
-      "dashboards": "{count, plural, one {# tableau de bord} other {# tableaux de bord}}",
       "every": "toutes les {interval}",
       "lastReading": "dernière lecture à {time}",
       "mibsLoading": "Chargement des MIB",
-      "mibsLoaded": "{count, plural, one {# MIB chargée} other {# MIB chargées}}"
+      "mibsLoaded": "{count, plural, one {# MIB chargée} other {# MIB chargées}}",
+      "polling": "{count, plural, =0 {Aucune session en cours} one {# session en cours} other {# sessions en cours}}"
+    },
+    "notYet": "Pas encore dans cette fenêtre : {what}. Ouvrez SnmpLens sans « ui » pour y accéder.",
+    "page": {
+      "notYet": "Cette page n’est pas encore dessinée dans cette fenêtre : les pages y arrivent une à une. D’ici là, ouvrez SnmpLens sans « ui » pour l’utiliser."
+    },
+    "mibTree": {
+      "soon": "L’arbre des MIB arrivera dans cette fenêtre avec la page Opérations SNMP."
     }
   }
 }

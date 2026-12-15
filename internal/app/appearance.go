@@ -2,7 +2,6 @@ package app
 
 import (
 	"context"
-	"encoding/json"
 	"log"
 	goruntime "runtime"
 	"sync"
@@ -70,25 +69,7 @@ func (a *App) keptTheme() string {
 
 // keptSettings is what a window drawn in Go reads of the settings document
 // before it opens: the theme and the language, empty when it cannot be read.
-type keptSettings struct {
-	Theme  string `json:"theme"`
-	Locale string `json:"locale"`
-}
-
-func (a *App) keptSettings() keptSettings {
-	var s keptSettings
-	docs, err := a.StateLoad()
-	if err != nil {
-		log.Printf("settings: %v; the window opens on the defaults", err)
-		return s
-	}
-	if raw, ok := docs["settings"]; ok {
-		if err := json.Unmarshal([]byte(raw), &s); err != nil {
-			return keptSettings{}
-		}
-	}
-	return s
-}
+func (a *App) keptSettings() WindowSettings { return a.windowSettings() }
 
 // followDesktopAppearance reads the desktop's preference and follows its
 // changes until the application stops.

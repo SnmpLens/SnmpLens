@@ -327,10 +327,11 @@ func (u *ui) resultCardView(gtx C, c *resultCard) D {
 		})
 	case c.walk:
 		rows = append(rows, u.walkSummary(c))
-		if u.ops.shown.table != nil {
+		tabled := !c.plain && u.ops.shown != nil && u.ops.shown.table != nil
+		if tabled {
 			rows = append(rows, func(gtx C) D { return u.viewToggle(gtx, c) })
 		}
-		if u.ops.shown.table != nil && u.ops.shown.tableView {
+		if tabled && u.ops.shown.tableView {
 			rows = append(rows, func(gtx C) D { return u.tableView(gtx, c) })
 		} else {
 			rows = append(rows, func(gtx C) D { return u.walkTable(gtx, c) })

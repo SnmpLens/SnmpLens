@@ -138,6 +138,9 @@ type resultCard struct {
 	walked []walkRow
 	walk   bool
 	table  kit.Table
+	// plain says the card is drawn outside the Operations tab, as the
+	// varbinds alone: the conceptual table is that tab's.
+	plain bool
 	// The walk as its conceptual table, and the view's buttons.
 	rows                                      []conceptRow
 	ctable                                    kit.Table

@@ -135,6 +135,7 @@ type ui struct {
 	ops      operations
 	traps    trapsPage
 	events   eventsPage
+	history  historyPage
 
 	// The Dashboard's: one tab per bound session, the one shown, the page's
 	// scrolling and each chart's state.

@@ -292,6 +292,12 @@ Proposed on 2026-12-15, the prototype seen.
   writes while the tab is open comes as `event:new`: a major or critical event is said wherever the window is, and
   it joins the list when the filter would list it — severity and search included, which the webview's live tail
   leaves to the next reload. The OIDs are named from the panel's tree as `resolveOidDisplay` names them.
+  Then History (`internal/native/history.go`, `historyview.go`, `historydiff.go`): `HistoryPanel.svelte` but its
+  export. The whole history read when the tab opens, searched (OID, target, operation, error), filtered by
+  operation and status, sorted by date, type, target, duration or status, twenty an page; an entry opens on its
+  details and on what each target answered, in the Operations tab's cards; one deleted, several selected and
+  deleted, the whole cleared once confirmed; two walks or GETBULKs picked A and B and compared, the identical OIDs
+  shown on request. The recent list of the Operations tab opens the entry it names, marked for a moment.
 - [ ] **7. The end.** Wails, Node, Svelte, `wailsjs` and WebKitGTK removed; the tray (`fyne.io/systray`, already
   independent of Wails), single instance, file drops and dialogs, background mode and its close decision done in Go;
   the `.deb`, `.rpm` and Flatpak depend on Gio's libraries instead of WebKitGTK; the site's captures from the

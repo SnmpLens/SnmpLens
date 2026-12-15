@@ -320,6 +320,15 @@ added to the list only when the filter would list it (`liveMatches`, the SQL's c
 included, which the renderer's `matchesFilter` leaves to the next reload). A title is the stored key in the window's
 language, or the English written at insert.
 
+**The History tab is the webview's** (`internal/native/history.go`, `historyview.go`, `historydiff.go`), its export
+aside: the history read whole when the tab is opened (`LoadHistory`, as `historyStore` reads it), filtered, sorted and
+paged by twenty as `HistoryPanel.svelte` does, deleted and cleared through the same bound methods. An entry opens on
+what came back, drawn by the Operations tab's cards (`resultCards`, the varbinds alone: `plain`), read back from the
+JSON the history keeps — a walk's varbinds as results, a whole number as the integer it was (`fromJSON`), or a
+counter would read `1.234567e+06`. Two walks are compared as `DiffModal.svelte` compares them, OID by OID in numeric
+order. An entry of the Operations tab's recent list opens the tab on it, as `highlightId` does, with the filters
+emptied: the webview's start empty each time its panel is mounted, these are kept.
+
 ## The interface's documents are Go's
 
 What a person builds up in the interface — the settings with the targets, their overrides and the credential

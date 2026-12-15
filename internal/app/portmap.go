@@ -15,7 +15,6 @@ import (
 	"SnmpLens/pkg/snmp"
 
 	"github.com/gosnmp/gosnmp"
-	"github.com/wailsapp/wails/v2/pkg/runtime"
 )
 
 // The port mapper: what is plugged into which port of a switch. pkg/portmap reads
@@ -98,9 +97,7 @@ func (a *App) scanPorts(ctx context.Context, req PortMapRequest) (portmap.Map, e
 	progress := func(stage string, done, total int) {
 		// Only to a window: the runtime ends the process for a context it did
 		// not issue, and a test's App has none.
-		if a.ctx != nil {
-			runtime.EventsEmit(a.ctx, "portmap:progress", PortMapProgress{Stage: stage, Done: done, Total: total})
-		}
+		a.emit("portmap:progress", PortMapProgress{Stage: stage, Done: done, Total: total})
 	}
 	walk := func(r snmp.SnmpRequest, roots []string) (portmap.Walk, error) {
 		var w portmap.Walk

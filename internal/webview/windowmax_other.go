@@ -1,6 +1,6 @@
 //go:build !linux
 
-package app
+package webview
 
 // Windows and macOS read 0 as no limit; windowmax_linux.go says why Linux
 // cannot.

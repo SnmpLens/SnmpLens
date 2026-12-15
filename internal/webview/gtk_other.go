@@ -1,6 +1,6 @@
 //go:build !linux || !(production || dev)
 
-package app
+package webview
 
 // No GTK here, or not in this build (gtk_linux.go).
 

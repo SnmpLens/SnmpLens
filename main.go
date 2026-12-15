@@ -6,12 +6,13 @@ import (
 
 	"SnmpLens/internal/app"
 	"SnmpLens/internal/cli"
+	"SnmpLens/internal/webview"
 )
 
 // Everything the binary carries is embedded here and only here: //go:embed
 // cannot reach above the directory of the file it sits in, and frontend/dist,
 // mibs/, presets/ and build/ all sit at the root. The application itself is
-// internal/app.
+// internal/app, and its window internal/webview.
 
 //go:embed all:frontend/dist
 var assets embed.FS
@@ -34,7 +35,7 @@ var iconPNG []byte
 var iconICO []byte
 
 // The Linux window's icon: square, and small enough for X11 to carry
-// (internal/app/run.go says why the tray's is not).
+// (internal/webview/run.go says why the tray's is not).
 //
 //go:embed build/linux/snmplens.png
 var iconWindow []byte
@@ -45,12 +46,14 @@ func main() {
 	if handled, code := cli.Run(os.Args[1:]); handled {
 		os.Exit(code)
 	}
-	err := app.Run(app.Options{
+	err := webview.Run(webview.Options{
+		App: app.Options{
+			MIBs:    mibs,
+			Presets: presets,
+			TrayPNG: iconPNG,
+			TrayICO: iconICO,
+		},
 		Assets:     assets,
-		MIBs:       mibs,
-		Presets:    presets,
-		TrayPNG:    iconPNG,
-		TrayICO:    iconICO,
 		WindowIcon: iconWindow,
 	})
 	if err != nil {

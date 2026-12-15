@@ -14,8 +14,6 @@ import (
 	"sync"
 	"time"
 
-	"github.com/wailsapp/wails/v2/pkg/runtime"
-
 	"SnmpLens/pkg/mibindex"
 )
 
@@ -122,9 +120,7 @@ func (a *App) readSymbolSearch(gen int) {
 	st.mu.Unlock()
 	if kept {
 		log.Printf("MIB index: read %d symbols of %v in %v", search.Len(), search.Sources(), time.Since(start).Round(time.Millisecond))
-		if a.ctx != nil {
-			runtime.EventsEmit(a.ctx, symbolsChanged)
-		}
+		a.emit(symbolsChanged)
 	}
 }
 

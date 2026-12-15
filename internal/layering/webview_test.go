@@ -18,8 +18,8 @@ import (
 // Wails in, three of them in pkg/ until December 2026, is one more place the
 // webview has to be cut out of.
 var webviewOnly = map[string]bool{
-	"SnmpLens":              true,
-	"SnmpLens/internal/app": true,
+	"SnmpLens":                  true,
+	"SnmpLens/internal/webview": true,
 }
 
 func TestOnlyTheWindowDependsOnWails(t *testing.T) {

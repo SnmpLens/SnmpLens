@@ -1,6 +1,6 @@
 //go:build linux
 
-package app
+package webview
 
 // Wails reads a MaxWidth or MaxHeight of 0 — no limit — as the size of the
 // monitor the window is on, and imposes THAT as a hard maximum (SetMinMaxSize

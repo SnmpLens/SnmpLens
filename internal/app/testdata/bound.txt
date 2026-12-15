@@ -1,0 +1,199 @@
+AppearanceSetTheme(string)
+AutostartGet() autostart.Status
+AutostartSet(bool) (autostart.Status, error)
+BackupExport(app.BackupExportRequest) (app.BackupExportResult, error)
+BackupInspect() (app.BackupSummary, error)
+BackupInspectAutomatic(string) (app.BackupSummary, error)
+BackupRestore(app.BackupRestoreRequest) (app.BackupRestoreResult, error)
+BrowseDialog() (string, error)
+CheckForUpdate() updater.UpdateInfo
+ClearHistory() error
+CountHistory() (int, error)
+DeleteHistoryEntries([]string) error
+DeleteHistoryEntry(string) error
+DeleteMapAsset(string) error
+DeletePreset(string) error
+DownloadAndApplyUpdate() error
+EventsAck([]string) error
+EventsAckAll(events.Filter) error
+EventsClear() error
+EventsCounts() (events.Counts, error)
+EventsDelete([]string) error
+EventsPayload(string) (string, error)
+EventsQuery(events.Filter) (events.Page, error)
+GetAppVersion() string
+GetOidDetails(string) mib.OidDetails
+GetPersistentMibDirectory() string
+IdentifyDevice(snmp.TestRequest) app.DeviceIdentity
+ImportHistoryEntries([]map[string]interface {}) error
+ImportMapAssetDialog() ([]app.AssetImportResult, error)
+ImportMapAssets([]string) []app.AssetImportResult
+ImportMibFiles([]string) []app.MibImportResult
+ImportPresetDialog() ([]app.PresetImportResult, error)
+ImportPresetFiles([]string) []app.PresetImportResult
+ImportSimulatedDevicesDialog() ([]app.SimulatorDeviceImportResult, error)
+ImportSimulatorModelsDialog() ([]app.SimulatorModelImportResult, error)
+ListAutomaticBackups() []app.BackupPoint
+ListMapAssets() []app.AssetInfo
+ListMibFiles(string) ([]string, error)
+ListMibOrigins() ([]app.MibOrigin, error)
+ListPresetWidgetKinds() []preset.WidgetDoc
+ListPresets() []preset.Info
+ListSimulatedDevices() []app.SimulatedDevice
+ListSimulatorLinks() []simulator.Link
+ListSimulatorModelIcons() []app.SimulatorModelIcon
+ListSimulatorModels() []simulator.ModelInfo
+ListSystemMibDirectories() []app.SystemMibDirectory
+LoadAllMibs() ([]*mib.Node, error)
+LoadEnabledMibs([]string) ([]*mib.Node, error)
+LoadHistory() ([]map[string]interface {}, error)
+LoadMibsWithDiagnostics([]string) mib.MibLoadResponse
+MibDecodeIndexes(string, []string) []mib.DecodedIndex
+MibDependencyGraph() ([]mib.GraphNode, error)
+MibDiagnose(string) mib.LoadDiagnosis
+MibEditorAnalyse(string, string) mib.Analysis
+MibEditorBackups(string) ([]app.MibBackup, error)
+MibEditorBundledContent(string) (string, error)
+MibEditorCheckImports(string) []mib.MissingImport
+MibEditorDeleteFiles([]string) ([]string, error)
+MibEditorDeletedFiles() ([]app.MibBackup, error)
+MibEditorDiscardDraft(string) error
+MibEditorDuplicateFile(string, string) error
+MibEditorEncodings() []string
+MibEditorExportWithDependencies([]string) (app.MibExportResult, error)
+MibEditorFixImports(string) mib.ImportFix
+MibEditorList() ([]mib.FileInfo, error)
+MibEditorListDrafts() ([]app.DraftInfo, error)
+MibEditorModuleRoot(string) string
+MibEditorOpenExternal() (mib.Source, error)
+MibEditorQuickFix(string, string, []string) mib.QuickFixResult
+MibEditorRead(string) (mib.Source, error)
+MibEditorReadAs(string, string) (mib.Source, error)
+MibEditorReadBackup(string) (string, error)
+MibEditorReadDraft(string) (string, error)
+MibEditorReload([]string) mib.Reloaded
+MibEditorRenameFile(string, string) error
+MibEditorReopenExternalAs(string) (mib.Source, error)
+MibEditorRepair(string) mib.RepairResult
+MibEditorRestoreBundled(string) (mib.Source, error)
+MibEditorRestoreDeleted(string) (string, error)
+MibEditorRevealFile(string) error
+MibEditorSave(string, string, string, bool) (mib.SaveResult, error)
+MibEditorSaveDraft(string, string) error
+MibEditorSetMutedRules([]string) []string
+MibEditorSymbols() mib.Catalogue
+MibEditorValidate(string) []mib.Diagnostic
+MibEncodeIndex(string, []string) (string, error)
+MibFileStatuses() []app.MibFileStatus
+MibIndexFetch(string, string, app.MibSourcePrefs) (app.MibFetchResult, error)
+MibIndexFind(string, app.MibSourcePrefs) (app.MibFinding, error)
+MibIndexSources() (app.MibIndexInfo, error)
+MibIndexUpdate() (app.MibIndexUpdateResult, error)
+MibLibrarySearch(app.MibLibraryQuery, app.MibSourcePrefs) (app.MibLibraryPage, error)
+MibModuleInfo(string, app.MibSourcePrefs) (app.MibModuleInfo, error)
+MibSymbolsFetch(string) (app.MibSymbolsState, error)
+MibSymbolsOffers() (map[string]int64, error)
+MibSymbolsRemove(string) (app.MibSymbolsState, error)
+MibSymbolsSources() ([]app.MibSymbolsState, error)
+MibTable(string) (*mib.TableInfo, error)
+MonitorAcceptSlow(string)
+MonitorCleanup(int) (int64, error)
+MonitorCreateSession(string, []string, int, string, map[string]*storage.Thresholds, string, engine.MonitorConnection) (string, error)
+MonitorDeleteSession(string) error
+MonitorGetStats(string) (storage.SessionStats, error)
+MonitorImportLegacyData([]storage.Session, map[string][]storage.DataPoint) error
+MonitorLoadBuckets(string, string, string, int) ([]storage.Bucket, error)
+MonitorLoadHistoricalData(string, string, string) ([]storage.DataPoint, error)
+MonitorLoadSessionData(string, int) ([]storage.DataPoint, error)
+MonitorLoadSessions() ([]storage.Session, error)
+MonitorRunning() []string
+MonitorSaveDataPoints([]storage.DataPoint)
+MonitorStart(string) error
+MonitorStop(string) error
+MonitorUpdateConnection(string, string, engine.MonitorConnection) error
+MonitorUpdateSession(string, bool, string) error
+NetworkPing(string, int) (network.PingResult, error)
+NetworkTraceroute(string) ([]network.TracerouteHop, error)
+NotifyClearSinkSecret(string) error
+NotifyDefaultBody(string) string
+NotifyDeleteRoute(string) error
+NotifyDeleteSink(string) error
+NotifyListDeliveries(string, int) ([]storage.Delivery, error)
+NotifyListRoutes() ([]notify.Route, error)
+NotifyListSinks() ([]notify.SinkConfig, error)
+NotifyPreviewTemplate(notify.SinkConfig, string) engine.TemplatePreview
+NotifyRetryDelivery(int64) error
+NotifySaveRoute(notify.Route) (notify.Route, error)
+NotifySaveSink(notify.SinkConfig) (notify.SinkConfig, error)
+NotifyTemplateVariables() []notify.VariableDoc
+NotifyTestSink(notify.SinkConfig) error
+NotifyValidateTemplate(notify.MessageTemplate) []notify.TemplateError
+OpenFolder(string) error
+OpenURL(string)
+PortMapCancel()
+PortMapScan(app.PortMapRequest) (portmap.Map, error)
+PresetBind(string, string, string, engine.MonitorConnection) (storage.Session, error)
+PresetEstimate(string) (app.PresetCost, error)
+QuitApp()
+ReadMapAsset(string) (string, error)
+ReadPreset(string) (app.PresetDetail, error)
+ResolveOid(string) mib.OidInfo
+ResolveOids([]string) map[string]mib.OidInfo
+RevealWindow()
+SaveHistoryEntry(map[string]interface {}) error
+SecretsBackend() string
+SendInform(string, int, string, string, string, []snmp.TrapVariable) snmp.InformResult
+SendTrap(string, int, string, string, string, []snmp.TrapVariable) error
+ServiceGetConfig() service.Config
+ServiceGetStatus() app.ServiceStatus
+ServiceSetConfig(service.Config) (app.ServiceStatus, error)
+SetMibDirectories([]string) []string
+SettingsAdoptKey(string) error
+SettingsForgetKey() error
+SettingsKeyStatus() app.SettingsKeyState
+SettingsOpen([]string) ([]string, error)
+SettingsSeal([]string) ([]string, error)
+SimulatorCancelRecording()
+SimulatorConnect(simulator.Link) (simulator.Link, error)
+SimulatorDeleteDevice(string) error
+SimulatorDeleteModel(string) error
+SimulatorDeviceCredentials(string) (simulator.DeviceSecrets, error)
+SimulatorDisconnect(string) error
+SimulatorDuplicateDevice(string, string) (app.SimulatedDevice, error)
+SimulatorExportDevicesDialog([]string, bool) (string, error)
+SimulatorExportModelDialog(string) (string, error)
+SimulatorPorts(string) ([]simulator.Port, error)
+SimulatorPreview(simulator.Device, app.SimulatorPreviewQuery) (app.SimulatorPreviewPage, error)
+SimulatorRecordDevice(app.SimulatorRecordRequest) (app.SimulatorModelImportResult, error)
+SimulatorRestartDevice(string) error
+SimulatorSaveDevice(simulator.Device) (app.SimulatedDevice, error)
+SimulatorSendTrap(string, string) ([]simulator.Delivery, error)
+SimulatorSetFaults(string, simulator.Faults) error
+SimulatorStartDevice(string) error
+SimulatorStopDevice(string) error
+SimulatorSuggestAddress() app.SimulatorAddress
+SnmpClearDebugLog()
+SnmpDiscover(snmp.DiscoverRequest) []snmp.DiscoveryResult
+SnmpGet(snmp.SnmpRequest) []*snmp.BulkResult
+SnmpGetBulk(snmp.GetBulkRequest) []*snmp.BulkResult
+SnmpGetDebugLog() []snmp.DebugEntry
+SnmpGetNext(snmp.SnmpRequest) []*snmp.BulkResult
+SnmpSet(snmp.SetRequest) []*snmp.BulkResult
+SnmpSetDebug(bool)
+SnmpSetMultiple(snmp.SetMultiRequest) []*snmp.BulkResult
+SnmpWalk(snmp.SnmpRequest) []*snmp.BulkResult
+StartTrapListener(snmp.TrapListenerRequest) (snmp.TrapListenerInfo, error)
+StopTrapListener()
+SystemServiceAllow() (app.SystemServiceLink, error)
+SystemServiceHandOver() (app.SystemServiceLink, error)
+SystemServiceInstall() (app.SystemServiceLink, error)
+SystemServiceStart() (app.SystemServiceLink, error)
+SystemServiceStatus() app.SystemServiceLink
+SystemServiceStop() (app.SystemServiceLink, error)
+SystemServiceUninstall(bool, bool) (app.SystemServiceLink, error)
+TestConnection(snmp.TestRequest) *snmp.BulkResult
+TopologyCancel()
+TopologyScan(app.TopologyRequest) (topology.Graph, error)
+TrapListenerEngineID() string
+TraySetLabels(string, string)
+UpdateTrapUsers([]snmp.V3Params) (snmp.TrapListenerInfo, error)

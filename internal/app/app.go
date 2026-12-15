@@ -19,8 +19,6 @@ import (
 	"SnmpLens/pkg/snmp"
 	"SnmpLens/pkg/tray"
 	"SnmpLens/pkg/updater"
-
-	"github.com/wailsapp/wails/v2/pkg/runtime"
 )
 
 // App struct holds our services and application context.
@@ -39,7 +37,11 @@ type App struct {
 	// engine (systemservice.go).
 	svc serviceLink
 
+	// ctx is the application's: what runs as long as it does is made under
+	// it. desk is the window it is shown in (desktop.go): never bound, so the
+	// renderer cannot reach the window's own calls through App.
 	ctx              context.Context
+	desk             Desktop
 	mibs             fs.FS
 	presets          fs.FS
 	persistentMibDir string
@@ -106,16 +108,14 @@ func NewApp(mibs, presets fs.FS) *App {
 	}
 }
 
-// startup is called when the app starts.
-func (a *App) startup(ctx context.Context) {
+// startup is called when the app starts, in the window desk.
+func (a *App) startup(ctx context.Context, desk Desktop) {
 	a.ctx = ctx
+	a.desk = desk
 	a.snmpClient = snmp.NewClient()
-	a.snmpClient.SetEmitter(wailsEmitter{ctx}.Emit)
+	a.snmpClient.SetEmitter(a.emit)
 	a.updater.SetContext(ctx)
-	a.updater.SetHooks(updater.Hooks{
-		Emit:    wailsEmitter{ctx}.Emit,
-		OpenURL: func(url string) { runtime.BrowserOpenURL(ctx, url) },
-	})
+	a.updater.SetHooks(updater.Hooks{Emit: a.emit, OpenURL: a.OpenURL})
 	// An update quits for real: the window's own close hides it to the tray.
 	a.updater.SetQuit(a.QuitApp)
 
@@ -200,15 +200,11 @@ func (a *App) useEngine(eng *engine.Engine) {
 	a.host, a.Backend = a.link, a.link
 }
 
-// wailsEmitter reaches the webview through the Wails runtime, which accepts
-// only the context it issued.
-type wailsEmitter struct{ ctx context.Context }
+// windowEmitter is the engine's Emitter: what the engine says reaches the
+// window, if one is there.
+type windowEmitter struct{ a *App }
 
-func (w wailsEmitter) Emit(name string, data ...interface{}) {
-	if w.ctx != nil {
-		runtime.EventsEmit(w.ctx, name, data...)
-	}
-}
+func (w windowEmitter) Emit(name string, data ...interface{}) { w.a.emit(name, data...) }
 
 // ensureStandardMibs copies any bundled standard MIB that is missing from the
 // persistent directory. Files that already exist are left untouched so user
@@ -435,7 +431,10 @@ func (a *App) ListMibFiles(dirPath string) ([]string, error) {
 
 // BrowseDialog opens a directory picker dialog and returns the selected path.
 func (a *App) BrowseDialog() (string, error) {
-	selection, err := runtime.OpenDirectoryDialog(a.ctx, runtime.OpenDialogOptions{
+	if a.desk == nil {
+		return "", errNoWindow{}
+	}
+	selection, err := a.desk.OpenDirectory(FileDialog{
 		Title: "Select MIB Directory",
 	})
 	if err != nil {
@@ -454,7 +453,7 @@ func (a *App) NetworkPing(target string, count int) (network.PingResult, error) 
 // NetworkTraceroute executes a traceroute command, emitting progress events per hop.
 func (a *App) NetworkTraceroute(target string) ([]network.TracerouteHop, error) {
 	return network.Traceroute(a.ctx, target, func(hop network.TracerouteHop) {
-		wailsEmitter{a.ctx}.Emit("tracerouteProgress", hop)
+		a.emit("tracerouteProgress", hop)
 	})
 }
 
@@ -518,11 +517,13 @@ func (a *App) DownloadAndApplyUpdate() error {
 
 // OpenURL opens a URL in the user's default browser.
 func (a *App) OpenURL(url string) {
-	runtime.BrowserOpenURL(a.ctx, url)
+	if a.desk != nil {
+		a.desk.OpenURL(url)
+	}
 }
 
 // shutdown is called when the app is closing.
-func (a *App) shutdown(ctx context.Context) {
+func (a *App) shutdown() {
 	// The simulated devices first. They touch nothing below, but they hold
 	// sockets, and an application that is closing should stop answering.
 	if a.sim != nil {

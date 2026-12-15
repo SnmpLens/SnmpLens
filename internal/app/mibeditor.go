@@ -12,8 +12,6 @@ import (
 
 	"SnmpLens/pkg/events"
 	"SnmpLens/pkg/mib"
-
-	"github.com/wailsapp/wails/v2/pkg/runtime"
 )
 
 // The MIB editor.
@@ -225,12 +223,12 @@ func (a *App) externalSource(ext externalFile, content, eol, encoding string) mi
 // back to an arbitrary path is how an editor turns into a way to overwrite any
 // file the user can reach.
 func (a *App) MibEditorOpenExternal() (mib.Source, error) {
-	if a.ctx == nil {
+	if a.desk == nil {
 		return mib.Source{}, fmt.Errorf("no window")
 	}
-	path, err := runtime.OpenFileDialog(a.ctx, runtime.OpenDialogOptions{
+	path, err := a.desk.OpenFile(FileDialog{
 		Title: "Open a MIB file",
-		Filters: []runtime.FileFilter{
+		Filters: []FileFilter{
 			{DisplayName: "MIB files", Pattern: "*.mib;*.txt;*.my;*"},
 		},
 	})

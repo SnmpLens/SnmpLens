@@ -11,7 +11,6 @@ import (
 	"SnmpLens/pkg/topology"
 
 	"github.com/gosnmp/gosnmp"
-	"github.com/wailsapp/wails/v2/pkg/runtime"
 )
 
 // The network map: the devices chosen, what each says of its neighbours, and —
@@ -89,9 +88,7 @@ func (a *App) TopologyScan(req TopologyRequest) (topology.Graph, error) {
 		return w, err
 	}
 	progress := func(p TopologyProgress) {
-		if a.ctx != nil {
-			runtime.EventsEmit(a.ctx, "topology:progress", p)
-		}
+		a.emit("topology:progress", p)
 	}
 	return crawlTopology(ctx, req, walk, progress)
 }

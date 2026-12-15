@@ -1,6 +1,6 @@
 //go:build linux && (production || dev)
 
-package app
+package webview
 
 // Built only with the tags `wails build` and `wails dev` give, as Wails's own
 // GTK code is: `go build`, `go vet` and `go test` then need no GTK headers.

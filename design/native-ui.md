@@ -53,7 +53,7 @@ the three platforms:
 - **Wails and Gio in one process.** Impossible on macOS: there is one main thread and one NSApplication, and both
   want them.
 - **Gio compiled to WebAssembly inside the Wails webview.** Possible, but Gio draws with WebGL (`app/gl_js.go`), and
-  our WebKitGTK runs with hardware acceleration `Never` (`internal/app/run.go`, wailsapp/wails#2977), where WebGL is
+  our WebKitGTK runs with hardware acceleration `Never` (`internal/webview/run.go`, wailsapp/wails#2977), where WebGL is
   reported unavailable or crashes (WebKit bugs 278461 and 306993). A second Go runtime of several megabytes in the
   page besides, and interface code to rewrite at the end anyway.
 

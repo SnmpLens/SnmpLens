@@ -1,4 +1,4 @@
-package app
+package webview
 
 // windowmax_linux.go works around what one version of Wails does with a limit
 // of 0, read out of that version's window.c, and the reading is only as good as

@@ -1,4 +1,4 @@
-package app
+package webview
 
 // The Wails CLI and the Wails library are two halves of one version, and only
 // one of them is where Dependabot looks.

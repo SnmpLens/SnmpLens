@@ -534,6 +534,12 @@ func (u *ui) saveSnmp(then func()) {
 		u.m.post(func() {
 			s.saving = false
 			if err == nil {
+				// The Traps tab reads who is heard again, and the listener
+				// restarted with the new users refused what it refused.
+				u.traps.shown = false
+				if saved.Trap.Restarted {
+					u.traps.refused = saved.Trap.Refused
+				}
 				then()
 			}
 		})

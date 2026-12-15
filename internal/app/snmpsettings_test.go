@@ -323,6 +323,39 @@ func TestTheSessionsAndTheListenerFollowTheIdentifiers(t *testing.T) {
 	}
 }
 
+// The window's Start listens on the settings' port and hears the v3 users
+// the settings accept, opened; identifiers that cannot be opened start
+// nothing.
+func TestTheWindowListensWithTheSettingsUsers(t *testing.T) {
+	a := identifiersApp(t)
+	life := &Lifecycle{a: a}
+	port := freeUDPPort(t)
+	if err := a.setSetting("trapPort", port); err != nil {
+		t.Fatal(err)
+	}
+	info, err := life.ListenForTraps()
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(a.StopTrapListener)
+	if info.Users != 1 || len(info.Refused) != 0 || !life.TrapListenerRunning() {
+		t.Errorf("listening %v with %+v", life.TrapListenerRunning(), info)
+	}
+	users, _ := a.secrets.Get(secrets.TrapUsersRef())
+	if !strings.Contains(users, `"User":"ops"`) || !strings.Contains(users, "auth-pass-1") {
+		t.Errorf("the listener accepts %s", users)
+	}
+	a.StopTrapListener()
+
+	docs, _ := a.StateLoad()
+	if err := a.StateSave("settings", strings.Replace(docs["settings"], `"community":"enc:`, `"community":"enc:AAAA`, 1)); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := life.ListenForTraps(); err == nil || life.TrapListenerRunning() {
+		t.Errorf("started over identifiers that cannot be opened: %v", err)
+	}
+}
+
 // A copy is named as uniqueName names it: the base, else the first number
 // free, within the bound.
 func TestACopyGetsAFreeName(t *testing.T) {

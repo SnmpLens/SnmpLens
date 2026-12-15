@@ -198,6 +198,8 @@ func (u *ui) body(gtx C, f frame, view panelView) D {
 				switch t := tabs[u.tab.Selected].id; t {
 				case tabOperations:
 					return u.operationsPage(gtx, f)
+				case tabTraps:
+					return u.trapsPage(gtx, f)
 				case tabDashboard:
 					return u.dashboardPage(gtx, f)
 				default:
@@ -217,6 +219,14 @@ func (u *ui) body(gtx C, f frame, view panelView) D {
 	return page(gtx)
 }
 
+// announce shows a toast, and tells a test listening what it said.
+func (u *ui) announce(gtx C, text string, state kit.State) {
+	u.toasts.Add(text, state, gtx.Now)
+	if u.heard != nil {
+		u.heard(text)
+	}
+}
+
 // layout draws the window: the header, the panel and the page, the status
 // bar, and the drawer over them on a narrow window.
 func (u *ui) layout(gtx C) D {
@@ -225,12 +235,9 @@ func (u *ui) layout(gtx C) D {
 		f()
 	}
 	for _, t := range u.m.takeTold() {
-		text := u.say(t.msg)
-		u.toasts.Add(text, t.state, gtx.Now)
-		if u.heard != nil {
-			u.heard(text)
-		}
+		u.announce(gtx, u.say(t.msg), t.state)
 	}
+	u.trapsArrived(gtx, u.m.takeTraps())
 	f := u.snapshot()
 	class := classOf(float32(gtx.Constraints.Max.X) / gtx.Metric.PxPerDp)
 	u.update(gtx, f, class)

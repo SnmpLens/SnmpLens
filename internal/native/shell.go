@@ -99,6 +99,11 @@ func (u *ui) shortcuts(gtx C, class widthClass) {
 			if e.Name == key.NameEscape {
 				u.targets.escape()
 			}
+		case u.editor.asking != nil:
+			// The editor's question is modal: Escape is its Cancel.
+			if e.Name == key.NameEscape {
+				u.escapeEditor()
+			}
 		case u.ops.destroying != nil || u.ops.newRow != nil:
 			// A row's dialogs are modal: Escape closes them.
 			if e.Name == key.NameEscape {
@@ -307,6 +312,7 @@ func (u *ui) layout(gtx C) D {
 		u.simulatorOverlay(gtx)
 	}
 	u.mibOverlays(gtx)
+	u.editorOverlays(gtx)
 	u.operationsOverlays(gtx)
 	u.th.Toasts(&u.toasts).Layout(gtx)
 	u.shortcuts(gtx, class)

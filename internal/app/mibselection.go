@@ -74,6 +74,19 @@ func (a *App) keptMibPaths() (mibPaths, error) {
 // loadKeptMibs loads the MIBs the person switched on, from the folders they
 // added, as the webview's mibStore does.
 func (a *App) loadKeptMibs() mib.MibLoadResponse {
+	return a.LoadMibsWithDiagnostics(a.keptMibFiles())
+}
+
+// rebuildKeptMibs is the MIB editor's reload of the same MIBs: rebuilt as
+// MibEditorReload rebuilds them, the health probe answered and a tree that no
+// longer resolves journalled.
+func (a *App) rebuildKeptMibs() mib.Reloaded {
+	return a.MibEditorReload(a.keptMibFiles())
+}
+
+// keptMibFiles is the files the person switched on, the library given the
+// folders they added.
+func (a *App) keptMibFiles() []string {
 	p, err := a.keptMibPaths()
 	if err != nil {
 		// Every MIB of the MIB folder rather than none: the tree with too
@@ -86,5 +99,5 @@ func (a *App) loadKeptMibs() mib.MibLoadResponse {
 		onDisk = nil
 	}
 	a.mibService.SetDirectories(p.CustomPaths)
-	return a.LoadMibsWithDiagnostics(enabledMibFiles(p, mibDir, onDisk))
+	return enabledMibFiles(p, mibDir, onDisk)
 }

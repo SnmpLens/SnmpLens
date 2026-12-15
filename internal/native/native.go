@@ -148,6 +148,8 @@ func (u *ui) adoptDocuments(docs map[string]string) {
 	queries := readQueries(docs[queriesKey])
 	monitorDoc := readMonitorDoc(docs[monitorViewKey])
 	editor, sources := docs[mibViewKey] == "editor", docs[librarySourcesKey] == "true"
+	// Go judges every verdict with the muted rules, so it has them first.
+	u.adoptMutedRules(docs[mutedRulesKey])
 	u.m.post(func() {
 		u.monitor.adopt(monitorDoc)
 		u.lib.editor, u.lib.sourcesOn = editor, sources
@@ -191,6 +193,7 @@ type windowSource interface {
 	backupSettingsSource
 	simulatorSource
 	librarySource
+	editorSource
 }
 
 // loop draws the window until it is destroyed.
@@ -206,6 +209,7 @@ func loop(w *gioapp.Window, u *ui) error {
 		switch e := w.Event().(type) {
 		case gioapp.DestroyEvent:
 			u.m.desk.setFocused(false)
+			u.editorClosing()
 			return e.Err
 		case gioapp.ViewEvent:
 			// What a file dialog is made modal to.

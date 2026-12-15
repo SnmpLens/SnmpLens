@@ -305,7 +305,15 @@ func (u *ui) updateFetchReport(gtx C) {
 				r.open[row.module] = !r.open[row.module]
 			}
 			if clickOf(r.editors, row.module).Clicked(gtx) {
-				u.notYet(u.tr.T("mibLibrary.openInEditor"))
+				// The report closes once the file opens, as ImportReport's
+				// dispatch('close').
+				file := row.storedAs
+				u.editorConfirmDiscard(func() {
+					u.editorRead(file, func() {
+						u.showMibView(true)
+						u.lib.result = nil
+					})
+				})
 			}
 		}
 	}

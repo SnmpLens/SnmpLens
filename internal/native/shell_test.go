@@ -159,6 +159,7 @@ type fakeApp struct {
 	fakeBackup
 	fakeSimulator
 	fakeLibrary
+	fakeEditor
 }
 
 func (f *fakeApp) Targets() *app.TargetBook { return f.book }

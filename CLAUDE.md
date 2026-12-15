@@ -391,7 +391,7 @@ or a parameter names its key at run time, which the key test cannot read, so `Te
 asks `en.json` for every one `pkg/simulator` serves.
 
 **The MIB Library is the webview's** (`internal/native/miblibrary.go`, `miblibraryview.go`, `mibmodule.go`), the MIB
-tab's first view; the Editor is not drawn yet. Every state is Go's, read through `MibLibrarySearch` and
+tab's first view. Every state is Go's, read through `MibLibrarySearch` and
 `MibModuleInfo` as the renderer reads it, and what the panel decides is `utils/mibLibrary.js`'s, ported and held to its
 cases. The dependency diagram is `utils/mibDiagram.js`'s layout in Go (`mibdiagram.go`), held to it EXACTLY by one
 table both tests read (`testdata/mibdiagram.json`): the layout is integer steps and averages, with nothing for the
@@ -401,6 +401,24 @@ loaded; a fetch from the sources is `MibIndexFetch` one module after another, th
 its import report (`mibimportreport.go`, `buildImportReport` held to `importReport.js`'s cases) opens when it has
 something to say. Each load's diagnostics are kept by the tree (`mibTree.load`), since the Library and the report both
 read them. The verdicts after a load are asked off the window's goroutine: the first after a load analyses every file.
+
+**The MIB editor is the webview's** (`internal/native/mibeditor.go`, `mibeditorview.go`, `mibproblems.go`), the MIB
+tab's second view, over the bound methods `MibEditorPanel.svelte` calls: the MIB folder's files with their verdicts,
+the file open analysed after a pause in typing and kept as a draft until it is saved (`draftKey`: a file from outside
+under its path), a save that found the file changed on disk asked about, then the MIBs the settings keep rebuilt once
+(`Lifecycle.RebuildMibs`). The problem table, the file list and the outline are `problems.js`, `mibVerdict.js` and
+`Outline.svelte` ported and held to their cases; a fix writes into the buffer as one undoable edit; the muted rules
+are the webview's document, given to Go before any verdict is judged. The surface is **gvcode** (`smisurface.go`),
+coloured by `tokenize.js`'s tokeniser ported (`smitoken.go`, held to it by `testdata/smitokens.json`, which
+`tests/tokenize.test.mjs` reads too) and underlined by `cmDiagnostics.js`'s rule (`underlineSpans`). It is a COPY,
+`third_party/gvcode` behind a `replace`, carrying the patches its `SNMPLENS.md` lists — the bracket matching the caret
+was looked for on every frame from the caret back to the start of the file, 30 ms a frame at the end of IP-MIB and
+175 ms at 1 MB, and is now looked for within 4 KiB of it — and its tests run in CI as a module of their own, which
+`./...` does not reach. Two of gvcode's habits shape the surface: it drops the tokens it is given before it has a
+palette, so the surface is styled when it is made; and it paints the current line over the gutter, so the line's
+wash is translucent (`lineWash`, `--hover-overlay` mixed in Gio's linear light) or the line's number disappears.
+Not there yet: the file list's menu and its actions, completion, the hover card, search, and the problem table's
+height, fixed.
 
 **Files come and go through the system's dialogs** (`internal/native/files.go`, `dialog_*.go`, `clip*.go`), which
 `app.Desktop`'s are too: the FileChooser portal on Linux, which is GNOME's or KDE's own dialog and the only one a
@@ -1356,7 +1374,7 @@ MAX-ACCESS is not `not-accessible` have one mechanical answer, which `pkg/mib/qu
 that changes and nothing else, comments kept, an emptied `FROM M` and an emptied `IMPORTS` taken out since neither
 parses — into the buffer as one undoable edit. Muting (`pkg/mib/mute.go`) takes a rule's findings out of the table,
 the underlines and every verdict: advice only, never an error, nor a finding that something resolves to nothing. The
-choice is the viewer's (`stores/mutedRules.js`, localStorage) and Go must have it before the first verdict is judged,
+choice is the viewer's (`stores/mutedRules.js`, a document of Go's) and Go must have it before the first verdict is judged,
 so the verdicts and the editor wait for `mutedRules.ready()`. `tests/problems.test.mjs` reads both lists from the Go.
 
 **The file list has a context menu** (right-click, the menu key or Shift+F10; F2 renames, Delete deletes; Ctrl and

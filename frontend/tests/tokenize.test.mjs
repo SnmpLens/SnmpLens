@@ -5,6 +5,8 @@
 // same characters as the text — one added space, one collapsed run, one lost
 // newline, and every line below it drifts. That is invisible in a screenshot of
 // line 1 and maddening on line 400, so it is checked here rather than by eye.
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { highlight, SNIPPETS, stringStateAt } from '../src/mibeditor/tokenize.js';
 
 let failures = 0;
@@ -168,5 +170,34 @@ highlight(bigDoc);
 const fullMs = Number(process.hrtime.bigint() - t) / 1e6;
 check('the state scan is much cheaper than tokenising', scanMs < fullMs / 3,
   `scan ${scanMs.toFixed(1)} ms vs full ${fullMs.toFixed(1)} ms`);
+
+// internal/native/testdata/smitokens.json is what this tokeniser makes of
+// each text, as runs of one class; the native window's port (smitoken.go)
+// reads the same table, so the two windows colour a MIB alike.
+const shared = JSON.parse(readFileSync(join(process.cwd(), '..', 'internal', 'native', 'testdata', 'smitokens.json'), 'utf8'));
+const RUN_ENTITIES = { lt: '<', gt: '>', amp: '&' };
+function runsOf(html) {
+  const runs = [];
+  const re = /<span class="([a-z]+)">([\s\S]*?)<\/span>|([^<]+)/g;
+  let m;
+  while ((m = re.exec(html))) {
+    const text = (m[1] ? m[2] : m[3]).replace(/&(lt|gt|amp);/g, (_, e) => RUN_ENTITIES[e]);
+    const cls = m[1] || '';
+    const last = runs[runs.length - 1];
+    if (last && last[1] === cls) last[0] += text;
+    else if (text) runs.push([text, cls]);
+  }
+  return runs;
+}
+check('the shared table has its cases', shared.length >= 10, String(shared.length));
+for (const c of shared) {
+  const got = JSON.stringify(runsOf(highlight(c.text)));
+  check(`the shared table: ${c.name}`, got === JSON.stringify(c.runs), got);
+}
+
+// The native window inserts the snippets from internal/native/smisnippets.json,
+// which it embeds: the same list, in the same order, word for word.
+const nativeSnippets = readFileSync(join(process.cwd(), '..', 'internal', 'native', 'smisnippets.json'), 'utf8');
+check('the native window inserts these snippets', nativeSnippets === JSON.stringify(SNIPPETS, null, 2) + '\n');
 
 process.exit(failures ? 1 : 0);

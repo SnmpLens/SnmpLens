@@ -47,6 +47,8 @@ var (
 		"--text-on-status":     0x111413,
 		"--oid-color":          0x7cc0da,
 		"--name-color":         0xe2c07e,
+		"--text-dimmed":        0xa8aba5,
+		"--favorites-color":    0xffd700,
 	}
 	lightTokens = map[string]uint32{
 		"--bg-color":           0xfaf9f6,
@@ -72,6 +74,8 @@ var (
 		"--text-on-status":     0xffffff,
 		"--oid-color":          0x1a6283,
 		"--name-color":         0x7c4d00,
+		"--text-dimmed":        0x4e5157,
+		"--favorites-color":    0xb8860b,
 	}
 )
 
@@ -88,6 +92,9 @@ type Colours struct {
 	BadFill, BadFillHover  color.NRGBA // --error-dark and --error-hover: a danger button
 	OnStatus               color.NRGBA // text on Good, Bad or Warn
 	OID, Name              color.NRGBA
+	// Dimmed is --text-dimmed, a comment's colour; Favourite is
+	// --favorites-color, the star's and the MIB editor's ::=.
+	Dimmed, Favourite color.NRGBA
 	// Backdrop is --backdrop-color, under a modal dialog.
 	Backdrop color.NRGBA
 	Dark     bool
@@ -112,6 +119,7 @@ func coloursOf(tokens map[string]uint32, dark bool) Colours {
 		BadFill: c("--error-dark"), BadFillHover: c("--error-hover"),
 		OnStatus: c("--text-on-status"),
 		OID:      c("--oid-color"), Name: c("--name-color"),
+		Dimmed: c("--text-dimmed"), Favourite: c("--favorites-color"),
 		Backdrop: backdrop(dark),
 		Dark:     dark,
 	}

@@ -107,6 +107,8 @@ func (n *names) label(w preset.Widget, oid string) string {
 
 type ui struct {
 	th *kit.Theme
+	// upd is the update banner.
+	upd updateBanner
 	// heard, when set, is given each message as the window shows it: what a
 	// test reads, since the frame is what takes them.
 	heard func(string)

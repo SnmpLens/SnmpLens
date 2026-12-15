@@ -355,7 +355,10 @@ func (u *ui) generalActions(gtx C, f frame) {
 		src := u.app
 		go func() {
 			info := src.CheckForUpdate()
-			u.m.post(func() { g.checking = false })
+			u.m.post(func() {
+				g.checking = false
+				u.upd.checked(info)
+			})
 			switch {
 			case info.Error != "":
 				// A check that failed is said as one, never as up to date.

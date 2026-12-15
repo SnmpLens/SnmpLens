@@ -320,6 +320,12 @@ func (u *ui) targetList(gtx C, f frame) D {
 					}
 					return u.presetLine(gtx, f)
 				}),
+				layout.Rigid(func(gtx C) D {
+					if d.overridesFor != t.Address {
+						return D{}
+					}
+					return u.overridesView(gtx)
+				}),
 			)
 		})
 	})
@@ -371,7 +377,7 @@ func (u *ui) targetRowView(gtx C, f frame, t app.Target) D {
 			layout.Rigid(layout.Spacer{Width: 4}.Layout),
 			layout.Rigid(th.IconButton(&r.edit, "pencil").Off(d.editing == t.Address).Layout),
 			layout.Rigid(th.IconButton(&r.preset, "layers").On(d.presetFor == t.Address).Layout),
-			layout.Rigid(th.IconButton(&r.overrides, "sliders-horizontal").Layout),
+			layout.Rigid(th.IconButton(&r.overrides, "sliders-horizontal").On(d.overridesFor == t.Address).Layout),
 			layout.Rigid(th.IconButton(&r.test, "plug").Off(running || !t.Enabled || !f.started).Layout),
 			layout.Rigid(th.IconButton(&r.del, "trash-2").Layout),
 		)

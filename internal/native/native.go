@@ -87,6 +87,11 @@ func Run(opts app.Options, locales fs.FS) error {
 		go m.watchHead(appOf{a, life}, ctx.Done())
 		auto := life.Settings().AutoGet
 		m.post(func() { u.ops.autoGet.Value = auto })
+		// A release newer than this copy is looked for at start when the
+		// settings ask for it, as the webview looks.
+		if life.GeneralSettings().AutoCheckUpdates {
+			u.checkForUpdate()
+		}
 		// The favourites are the webview's document: the two windows keep
 		// one list.
 		if docs, err := a.StateLoad(); err != nil {
@@ -141,7 +146,7 @@ type windowSource interface {
 	GeneralSettings() app.GeneralSettings
 	SaveGeneralSettings(app.GeneralSettings) error
 	MonitorCleanup(daysToKeep int) (int64, error)
-	CheckForUpdate() updater.UpdateInfo
+	updateSource
 	// StateSave writes one of the interface's documents: the favourites.
 	StateSave(key, value string) error
 	// TraySetLabels says the tray's menu in the window's language.

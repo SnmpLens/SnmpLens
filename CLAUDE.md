@@ -269,7 +269,10 @@ finds comes back through `model.post` and `model.tell` (a notification), never b
 Background mode comes to it with the Service section (`windows.go`): Gio cannot hide a window, and Wayland has no
 such thing, so closing it in background mode ends the WINDOW and not the application — `Lifecycle.HideOnClose`
 decides, as it does for the webview's `OnBeforeClose` — and the tray's "Open SnmpLens", or a hidden start that finds
-no tray, opens a new one over the same state.
+no tray, opens a new one over the same state. A release newer than this copy is announced under the header as
+`UpdateBanner.svelte` announces it (`update.go`), looked for at start when the settings ask and from General's button,
+and installed from there; a copy a package manager owns is told what updates it instead (`managedNotice`, the
+managers' names held to `utils/updateManager.js`).
 
 **The MIB panel is the webview's** (`mibtree.go`, `mibview.go`): the tree the load returns, searched and filtered by
 `filterTree`'s rule, compact by default, with its breadcrumb, keyboard, favourites and details; what a node offers
@@ -281,7 +284,10 @@ tree does (`Menu.Update` early in the panel's frame), or Up and Enter move the t
 **The Targets dialog is the webview's** (`internal/native/targets.go`, `targetsview.go`), over `app.TargetBook`: each
 change is written at once through `Lifecycle.ChangeTargets`, which writes the four fields the targets are and keeps
 every override as written, its credentials sealed. Testing, Detect and binding a preset ask with the identifiers Go
-resolves as the renderer does (`Lifecycle.TargetRequest`, `BindPreset`; see **Credential profiles**).
+resolves as the renderer does (`Lifecycle.TargetRequest`, `BindPreset`; see **Credential profiles**). A target's
+overrides open under its row (`overrides.go`), read opened and written sealed (`internal/app/targetoverride.go`): a
+field left off is not written, a port the address names is never overridden, and "Save as a profile" is the
+identifiers' save, so the sessions and the trap listener follow it as they do the SNMP section's.
 
 **The Operations tab is the webview's** (`internal/native/operations.go`, `operationsview.go`), for GET, GETNEXT,
 GETBULK and WALK so far: sent through `Lifecycle.RunOperation` (`internal/app/operations.go`), one request a set of

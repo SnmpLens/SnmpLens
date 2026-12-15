@@ -60,6 +60,10 @@ type model struct {
 	// read again.
 	head    head
 	refresh chan struct{}
+	// progress is how far an update's download has got, and whether that
+	// was said since the window last read it.
+	progress     int
+	progressSaid bool
 
 	invalidate func()
 }
@@ -301,7 +305,36 @@ func (m *model) onEvent(name string, data ...interface{}) {
 		m.refreshHead()
 	case "event:new", "simulator:changed", "trapError":
 		m.refreshHead()
+	case "update:progress":
+		if len(data) == 0 {
+			return
+		}
+		var pct int
+		switch v := data[0].(type) {
+		case int:
+			pct = v
+		case int64:
+			pct = int(v)
+		case float64:
+			pct = int(v)
+		default:
+			return
+		}
+		m.mu.Lock()
+		m.progress, m.progressSaid = pct, true
+		m.mu.Unlock()
+		m.invalidate()
 	}
+}
+
+// takeProgress is how far an update's download has got, when that was said
+// since the window last asked.
+func (m *model) takeProgress() (int, bool) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	said := m.progressSaid
+	m.progressSaid = false
+	return m.progress, said
 }
 
 // latest is the most recent reading of oid in a session.

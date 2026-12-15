@@ -15,12 +15,64 @@ updates:
       golang-x:
         patterns:
           - golang.org/x/*
+      # Everything Wails brings and nothing else needs: the library, its dev
+      # server (echo, which arrived as two pull requests of its own in three
+      # months), and their dependencies. One pull request for the webview's Go
+      # side. A Wails bump is still red until the CLI version in ci.yml,
+      # release.yml and upgrade.yml follows it (internal/app/wailscli_test.go).
+      # go-isatty is left out: sqlite needs it too.
+      wails:
+        patterns:
+          - github.com/wailsapp/*
+          - github.com/labstack/*
+          - github.com/leaanthony/*
+          - github.com/valyala/*
+          - github.com/bep/debounce
+          - github.com/gabriel-vasile/mimetype
+          - github.com/go-ole/go-ole
+          - git.sr.ht/~jackmordaunt/go-toast*
+          - github.com/gorilla/websocket
+          - github.com/jchv/go-winloader
+          - github.com/mattn/go-colorable
+          - github.com/pkg/browser
+          - github.com/pkg/errors
+          - github.com/rivo/uniseg
+          - github.com/samber/lo
+          - github.com/tkrajina/go-reflector
 
+  # Monthly and in three groups. From September to early December the frontend
+  # alone raised 31 pull requests, one package each, and each one ran
+  # svelte-check, every test and a build; two of them touching the lockfile at
+  # once conflicted. Grouped by what moves together, a month is at most three.
+  # Security updates are not held to this: Dependabot raises them as soon as an
+  # advisory is published, outside the schedule and outside these groups.
   - package-ecosystem: npm
     directory: /frontend
     schedule:
-      interval: weekly
+      interval: monthly
     open-pull-requests-limit: 5
+    groups:
+      # Svelte and what builds the renderer and its tests (svelte-check,
+      # svelte-i18n, the parsers the static checks use).
+      toolchain:
+        patterns:
+          - svelte
+          - svelte-*
+          - "@sveltejs/*"
+          - vite
+          - esbuild
+          - acorn
+      # The MIB editor's surface; its packages depend on each other's versions.
+      codemirror:
+        patterns:
+          - "@codemirror/*"
+          - "@lezer/*"
+      # The monitoring charts: Chart.js, its plugins and the date adapter.
+      charts:
+        patterns:
+          - chart.js
+          - chartjs-*
+          - date-fns
 
   # The workflows pin actions by commit SHA, so this is the only thing that
   # ever moves them.

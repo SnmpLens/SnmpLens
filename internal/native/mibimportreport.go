@@ -269,6 +269,12 @@ type fetchReport struct {
 }
 
 func (u *ui) openFetchReport(r *fetchReport) {
+	u.openReportIn(r)
+	u.lib.result = r
+}
+
+// openReportIn readies a report to be drawn: its failures unfolded.
+func (u *ui) openReportIn(r *fetchReport) {
 	r.list.Axis = layout.Vertical
 	r.open = map[string]bool{}
 	r.heads, r.editors, r.chips = map[string]*widget.Clickable{}, map[string]*widget.Clickable{}, map[string]*widget.Clickable{}
@@ -279,7 +285,6 @@ func (u *ui) openFetchReport(r *fetchReport) {
 			}
 		}
 	}
-	u.lib.result = r
 }
 
 func (u *ui) updateFetchReport(gtx C) {
@@ -296,25 +301,33 @@ func (u *ui) updateFetchReport(gtx C) {
 			u.lib.current = m
 		}
 	}
+	u.reportClicks(gtx, r, func() { u.lib.result = nil })
+}
+
+// reportClicks reads what was done in an import report wherever it is
+// drawn: a module unfolded, the files set aside shown, a file opened in the
+// editor, after which done closes what holds the report.
+func (u *ui) reportClicks(gtx C, r *fetchReport, done func()) {
 	if r.ignoredBtn.Clicked(gtx) {
 		r.showIgnored = !r.showIgnored
 	}
-	if r.report != nil {
-		for _, row := range r.report.modules {
-			if clickOf(r.heads, row.module).Clicked(gtx) {
-				r.open[row.module] = !r.open[row.module]
-			}
-			if clickOf(r.editors, row.module).Clicked(gtx) {
-				// The report closes once the file opens, as ImportReport's
-				// dispatch('close').
-				file := row.storedAs
-				u.editorConfirmDiscard(func() {
-					u.editorRead(file, func() {
-						u.showMibView(true)
-						u.lib.result = nil
-					})
+	if r.report == nil {
+		return
+	}
+	for _, row := range r.report.modules {
+		if clickOf(r.heads, row.module).Clicked(gtx) {
+			r.open[row.module] = !r.open[row.module]
+		}
+		if clickOf(r.editors, row.module).Clicked(gtx) {
+			// The report closes once the file opens, as ImportReport's
+			// dispatch('close').
+			file := row.storedAs
+			u.editorConfirmDiscard(func() {
+				u.editorRead(file, func() {
+					u.showMibView(true)
+					done()
 				})
-			}
+			})
 		}
 	}
 }
@@ -675,10 +688,11 @@ func (u *ui) importRowView(gtx C, r *fetchReport, row importRow) D {
 }
 
 // diagnosisView is MibDiagnosis.svelte's state: whether the loader's own
-// message is unfolded.
+// message is unfolded, and the stage's tip.
 type diagnosisView struct {
-	raw  widget.Clickable
-	open bool
+	raw      widget.Clickable
+	open     bool
+	stageTip kit.Tip
 }
 
 // diagnosis is MibDiagnosis.svelte: one file's load diagnosis — the stage
@@ -700,7 +714,12 @@ func (u *ui) diagnosis(gtx C, dv *diagnosisView, d *mib.LoadDiagnosis, fileName,
 		var ws []func(C) D
 		ws = append(ws, th.Code(12, c.Text, name).Bold().Layout)
 		if d.Stage != "" {
-			ws = append(ws, func(gtx C) D { return th.Tag(gtx, c.Warn, tr.T(dropStageKey+d.Stage)) })
+			// The stage's title says what it measures, as .diag-stage's does.
+			ws = append(ws, func(gtx C) D {
+				return th.Tip(&dv.stageTip, tr.T("app.mibDrop.stageHint")).Layout(gtx, func(gtx C) D {
+					return th.Tag(gtx, c.Warn, tr.T(dropStageKey+d.Stage))
+				})
+			})
 		}
 		if d.ModuleName != "" {
 			ws = append(ws, th.Code(12, c.Muted, d.ModuleName).Layout)

@@ -207,6 +207,7 @@ type windowSource interface {
 	backupSettingsSource
 	simulatorSource
 	librarySource
+	finderSource
 	editorSource
 }
 

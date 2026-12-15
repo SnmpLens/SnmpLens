@@ -32,6 +32,9 @@ type fakeOps struct {
 	// The rows written, and what a device answers them.
 	rowsWritten []writtenRow
 	rowRefusal  string
+	// vendorNamed names the enterprise's OID down to an object, as a MIB
+	// the finder fetched does once it is loaded.
+	vendorNamed bool
 	// history is what each operation left, as JSON reads it back.
 	history []map[string]any
 }
@@ -116,6 +119,8 @@ func (f *fakeOps) ResolveOids(oids []string) map[string]mib.OidInfo {
 			out[o] = mib.OidInfo{Name: "ifType.1", Syntax: "IANAifType", EnumValues: map[string]int64{"other": 1, "ethernetCsmacd": 6}}
 		case strings.HasSuffix(o, ".2.2.1.10.1"):
 			out[o] = mib.OidInfo{Name: "ifInOctets.1", Syntax: "Counter32"}
+		case strings.Contains(o, "99999") && f.namedVendor():
+			out[o] = mib.OidInfo{Name: "acmeName.0", Syntax: "DisplayString"}
 		case strings.Contains(o, "99999"):
 			out[o] = mib.OidInfo{Name: "enterprises.99999.1.0", Vendor: "Example Corp"}
 		default:
@@ -310,7 +315,7 @@ func TestAnOperationRunsAndShowsEachTargetsAnswer(t *testing.T) {
 	want := []walkRow{
 		{oid: ".1.3.6.1.2.1.2.2.1.3.1", name: "ifType.1", typ: "Integer", value: "ethernetCsmacd(6)", raw: "6"},
 		{oid: ".1.3.6.1.2.1.2.2.1.10.1", name: "ifInOctets.1", typ: "Counter32", value: "1,234,567", raw: "1234567"},
-		{oid: ".1.3.6.1.4.1.99999.1.0", name: "Example Corp", vendor: true, typ: "OctetString", value: "x", raw: "x"},
+		{oid: ".1.3.6.1.4.1.99999.1.0", name: "Example Corp", vendor: true, short: true, typ: "OctetString", value: "x", raw: "x"},
 	}
 	if !slices.Equal(walked, want) {
 		t.Errorf("walked\n %+v\nwant\n %+v", walked, want)
@@ -538,4 +543,10 @@ func TestTheSetValueFollowsTheSyntax(t *testing.T) {
 	if s.u.ops.set.value.Filter != "" {
 		t.Errorf("a text filtered as %q", s.u.ops.set.value.Filter)
 	}
+}
+
+func (f *fakeOps) namedVendor() bool {
+	f.opsMu.Lock()
+	defer f.opsMu.Unlock()
+	return f.vendorNamed
 }

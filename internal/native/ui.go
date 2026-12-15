@@ -156,6 +156,7 @@ type ui struct {
 	sim      simDialog
 	lib      libraryPage
 	editor   mibEditor
+	finder   mibFinder
 
 	// The Dashboard's: one tab per bound session, the one shown, the page's
 	// scrolling and each chart's state.

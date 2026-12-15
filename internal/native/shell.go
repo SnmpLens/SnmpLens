@@ -87,6 +87,12 @@ func (u *ui) shortcuts(gtx C, class widthClass) {
 			if e.Name == key.NameEscape {
 				u.escapeWelcome()
 			}
+		case u.finder.open:
+			// The finder is opened over everything else: Escape closes it,
+			// never while it fetches.
+			if e.Name == key.NameEscape {
+				u.closeFinder()
+			}
 		case u.mib.clearing:
 			if e.Name == key.NameEscape {
 				u.mib.clearing = false
@@ -321,6 +327,7 @@ func (u *ui) layout(gtx C) D {
 	u.mibOverlays(gtx)
 	u.editorOverlays(gtx)
 	u.operationsOverlays(gtx)
+	u.finderOverlay(gtx)
 	u.welcomeDialog(gtx)
 	u.th.Toasts(&u.toasts).Layout(gtx)
 	u.shortcuts(gtx, class)

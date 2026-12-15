@@ -26,6 +26,9 @@ type fakeLibrary struct {
 	switches   []app.MibSwitch
 	fetchAs    map[string]app.MibFetchResult
 	libGraph   []mib.GraphNode
+	// findAs is the index's answer for an OID, which may depend on what
+	// was fetched (moduleCalls).
+	findAs func(oid string) app.MibFinding
 }
 
 func (f *fakeLibrary) noteModule(s string) {

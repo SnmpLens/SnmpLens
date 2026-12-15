@@ -417,8 +417,15 @@ was looked for on every frame from the caret back to the start of the file, 30 m
 `./...` does not reach. Two of gvcode's habits shape the surface: it drops the tokens it is given before it has a
 palette, so the surface is styled when it is made; and it paints the current line over the gutter, so the line's
 wash is translucent (`lineWash`, `--hover-overlay` mixed in Gio's linear light) or the line's number disappears.
-Not there yet: the file list's menu and its actions, completion, the hover card, search, and the problem table's
-height, fixed.
+And it places a caret through its layout of the text, made with the shaper of the last frame that drew it, so a fix
+written into a file just opened waits for one frame to draw it (`smiSurface.fresh`); and its `Insert` of nothing
+does nothing, so a fix that only takes text out goes through `Delete`. The file list's menu is `fileMenu.js` ported
+(`mibfilemenu.go`, held to its cases, with `diff.js` and the dependency lists beside it) and its actions
+`FileActions.svelte`'s (`mibfileactions.go`): a rename goes through `Lifecycle.RenameMibFile`, which moves the
+settings' switch with the file, as the renderer's `renameFile` does. A click that opens a file leaves the keyboard on
+the list, as the webview's button keeps it, so F2, Delete and Shift+F10 are about that row; a menu opened from the
+keyboard opens under the row, which the window knows only from where the pointer last crossed the list
+(`Theme.Origin`). Not there yet: completion, the hover card, search, and the problem table's height, fixed.
 
 **Files come and go through the system's dialogs** (`internal/native/files.go`, `dialog_*.go`, `clip*.go`), which
 `app.Desktop`'s are too: the FileChooser portal on Linux, which is GNOME's or KDE's own dialog and the only one a

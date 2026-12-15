@@ -104,6 +104,14 @@ func (l *Lifecycle) SwitchMibFiles(list []MibSwitch) ([]string, error) {
 	return l.a.switchMibFiles(list)
 }
 
+// MibFilesOff are the MIB folder's files the settings switched off, for the
+// MIB editor's file list.
+func (l *Lifecycle) MibFilesOff() map[string]bool { return l.a.mibFilesOff() }
+
+// RenameMibFile renames a file of the MIB folder as the editor does: its
+// draft goes with it, and so does whether it loads.
+func (l *Lifecycle) RenameMibFile(from, to string) error { return l.a.renameMibFile(from, to) }
+
 // DetectMibFolder lists a folder again, what it newly holds switched on: what
 // the Library does after a fetch wrote into the MIB folder.
 func (l *Lifecycle) DetectMibFolder(dir string) error { return l.a.detectMibFolder(dir) }

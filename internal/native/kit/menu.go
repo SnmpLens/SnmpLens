@@ -22,6 +22,9 @@ type MenuItem struct {
 	// Off is an action drawn and not offered: a SET on a read-only object.
 	Off  bool
 	Line bool
+	// Hint is the key that does it too, drawn at the end; Why says why an
+	// action is off, under it, as ContextMenu.svelte's disabledReason.
+	Hint, Why string
 }
 
 // Menu is the state of a context menu, ContextMenu.svelte's: opened where the
@@ -39,13 +42,21 @@ type Menu struct {
 // Open opens the menu where the pointer last pressed in the window.
 func (m *Menu) Open(th *Theme) { m.OpenAt(th.pressAt) }
 
+// Origin is where a widget is in the window, from where its own handler saw
+// the pointer in this frame — the root saw it there too. It is what a menu
+// opened from the keyboard knows of the widget it is about.
+func (th *Theme) Origin(local image.Point) image.Point { return th.pointerAt.Sub(local) }
+
 // OpenAt opens the menu at p, in the window's coordinates.
 func (m *Menu) OpenAt(p image.Point) {
 	m.open, m.at, m.hot, m.chosen = true, p, -1, 0
 }
 
 func (m *Menu) IsOpen() bool { return m.open }
-func (m *Menu) Close()       { m.open = false }
+
+// Hot is the item the arrows are on, -1 before they move.
+func (m *Menu) Hot() int { return m.hot }
+func (m *Menu) Close()   { m.open = false }
 
 // Chosen says which item was chosen since it was last asked; a menu never
 // opened has chosen nothing.
@@ -215,7 +226,21 @@ func (s MenuStyle) entry(gtx C, i int, it MenuItem) D {
 					return icon.Layout(gtx, it.Icon, 14, fg)
 				}),
 				layout.Rigid(layout.Spacer{Width: 10}.Layout),
-				layout.Flexed(1, s.th.Label(unit.Sp(s.th.TextSize-1), fg, it.Label).Layout),
+				layout.Flexed(1, func(gtx C) D {
+					if it.Why == "" || !it.Off {
+						return s.th.Label(unit.Sp(s.th.TextSize-1), fg, it.Label).Layout(gtx)
+					}
+					return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
+						layout.Rigid(s.th.Label(unit.Sp(s.th.TextSize-1), fg, it.Label).Layout),
+						layout.Rigid(s.th.Label(unit.Sp(s.th.TextSize-3), c.Muted, it.Why).Wrapped(3).Layout),
+					)
+				}),
+				layout.Rigid(func(gtx C) D {
+					if it.Hint == "" {
+						return D{}
+					}
+					return layout.Inset{Left: 16}.Layout(gtx, s.th.Label(unit.Sp(s.th.TextSize-3), c.Muted, it.Hint).Layout)
+				}),
 			)
 		})
 		call := rec.Stop()

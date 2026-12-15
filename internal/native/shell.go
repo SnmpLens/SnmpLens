@@ -99,8 +99,9 @@ func (u *ui) shortcuts(gtx C, class widthClass) {
 			if e.Name == key.NameEscape {
 				u.targets.escape()
 			}
-		case u.editor.asking != nil:
-			// The editor's question is modal: Escape is its Cancel.
+		case u.editor.asking != nil || u.editor.fa.dialogOpen():
+			// The editor's question and the file list's dialogs are
+			// modal: Escape closes the one on top.
 			if e.Name == key.NameEscape {
 				u.escapeEditor()
 			}

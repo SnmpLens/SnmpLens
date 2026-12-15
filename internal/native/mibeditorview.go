@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"image"
 	"image/color"
+	"slices"
 	"strings"
 
 	"gioui.org/io/key"
@@ -33,16 +34,38 @@ func (u *ui) updateMibEditor(gtx C) {
 	if e.onlyClick.Clicked(gtx) {
 		e.onlyProblems = !e.onlyProblems
 	}
-	for name, c := range e.fileRows {
-		if c.Clicked(gtx) && (e.src == nil || e.openName() != name) {
-			u.editorOpen(name)
-		}
+	// An open menu reads the arrows and Return before the row that has the
+	// keyboard: Return would open the file under it.
+	if e.fa.menu.IsOpen() {
+		e.fa.menu.Update(gtx, u.fileMenuItems(e.fa.menuItems))
+	}
+	shown := shownFiles(e.files, e.filter.Text(), e.onlyProblems, e.verdicts())
+	names := make([]string, len(shown))
+	for i, f := range shown {
+		names[i] = f.Name
+	}
+	u.updateFileRows(gtx, names)
+	if r := e.fa.toCopy; r != nil {
+		e.fa.toCopy = nil
+		u.copyAs(gtx, r[0], r[1])
 	}
 	if e.outlineHead.Clicked(gtx) {
 		e.outlineOpen = !e.outlineOpen
 	}
 	if e.src == nil {
 		return
+	}
+	if len(e.afterLayout) > 0 {
+		if e.surface.fresh {
+			// Drawn in this frame: the next one runs them.
+			gtx.Execute(op.InvalidateCmd{})
+		} else {
+			run := e.afterLayout
+			e.afterLayout = nil
+			for _, f := range run {
+				f()
+			}
+		}
 	}
 	items := filterOutline(e.an.Outline, e.outlineFilter.Text())
 	for i, c := range e.outlineRows {
@@ -225,39 +248,62 @@ func (u *ui) editorFiles(gtx C, verdicts map[string]fileVerdict) D {
 		return layout.Inset{Top: 8, Left: 4}.Layout(gtx, th.Label(12, c.Muted, word).Layout)
 	}
 	open := e.openName()
-	return material.List(th.Material(), &e.fileList).Layout(gtx, len(shown), func(gtx C, i int) D {
-		f := shown[i]
-		click := clickOf(e.fileRows, f.Name)
-		v := verdicts[f.Name]
-		return u.railRow(gtx, click, f.Name == open, func(gtx C) D {
-			return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
-				layout.Rigid(func(gtx C) D {
-					sz := image.Pt(gtx.Dp(14), gtx.Dp(14))
-					if isProblem(v.level) {
-						icon.Layout(gtx, verdictIcons[v.level], 12, verdictColour(c, v.level))
-					}
-					return D{Size: sz}
-				}),
-				layout.Rigid(layout.Spacer{Width: 6}.Layout),
-				layout.Flexed(1, th.Code(12, c.Text, f.Name).Layout),
-				layout.Rigid(func(gtx C) D {
-					if !f.Bundled {
-						return D{}
-					}
-					mark, col := "◆", c.Muted
-					if f.Modified {
-						mark, col = "±", c.Warn
-					}
-					return th.Label(11, col, mark).Layout(gtx)
-				}),
-			)
+	// The whole list takes a right-click on its empty space: the list's
+	// menu.
+	gtx.Constraints.Min = gtx.Constraints.Max
+	return fileRowArea(gtx, &e.fa.listTag, func(gtx C) D {
+		material.List(th.Material(), &e.fileList).Layout(gtx, len(shown), func(gtx C, i int) D {
+			f := shown[i]
+			return fileRowArea(gtx, e.fa.rowTag(f.Name), func(gtx C) D { return u.fileRow(gtx, f, f.Name == open, verdicts[f.Name]) })
 		})
+		return D{Size: gtx.Constraints.Max}
 	})
+}
+
+// fileRow is one file of the list: its mark, its name, the tag of a bundled
+// one, changed or not; marked when it is one of several selected.
+func (u *ui) fileRow(gtx C, f mib.FileInfo, active bool, v fileVerdict) D {
+	e := &u.editor
+	th := u.th
+	c := th.C
+	click := clickOf(e.fileRows, f.Name)
+	marked := len(e.fa.selected) > 1 && slices.Contains(e.fa.selected, f.Name)
+	dims := u.railRowMarked(gtx, click, active, marked, func(gtx C) D {
+		return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
+			layout.Rigid(func(gtx C) D {
+				sz := image.Pt(gtx.Dp(14), gtx.Dp(14))
+				if isProblem(v.level) {
+					icon.Layout(gtx, verdictIcons[v.level], 12, verdictColour(c, v.level))
+				}
+				return D{Size: sz}
+			}),
+			layout.Rigid(layout.Spacer{Width: 6}.Layout),
+			layout.Flexed(1, th.Code(12, c.Text, f.Name).Layout),
+			layout.Rigid(func(gtx C) D {
+				if !f.Bundled {
+					return D{}
+				}
+				mark, col := "◆", c.Muted
+				if f.Modified {
+					mark, col = "±", c.Warn
+				}
+				return th.Label(11, col, mark).Layout(gtx)
+			}),
+		)
+	})
+	e.fa.rowHeight = dims.Size.Y
+	return dims
 }
 
 // railRow is a row of the rail: pressed to act, marked when it is the one
 // open, washed when the pointer is over it.
 func (u *ui) railRow(gtx C, click *widget.Clickable, active bool, w layout.Widget) D {
+	return u.railRowMarked(gtx, click, active, false, w)
+}
+
+// railRowMarked is a railRow that may be one of several selected, outlined
+// apart from the one open, as .file.selected.
+func (u *ui) railRowMarked(gtx C, click *widget.Clickable, active, marked bool, w layout.Widget) D {
 	c := u.th.C
 	return click.Layout(gtx, func(gtx C) D {
 		gtx.Constraints.Min.X = gtx.Constraints.Max.X
@@ -268,10 +314,18 @@ func (u *ui) railRow(gtx C, click *widget.Clickable, active bool, w layout.Widge
 		switch {
 		case active:
 			kit.Fill(gtx, kit.Mix(c.Accent, c.Bg, 0.18), r, gtx.Dp(4))
+		case marked:
+			kit.Fill(gtx, kit.Mix(c.Accent, c.Bg, 0.08), r, gtx.Dp(4))
 		case click.Hovered():
 			kit.Fill(gtx, kit.Mix(c.Text, c.Bg, 0.06), r, gtx.Dp(4))
 		}
 		call.Add(gtx.Ops)
+		if marked {
+			kit.Outline(gtx, kit.Mix(c.Accent, c.Bg, 0.5), r, gtx.Dp(4), gtx.Dp(1))
+		}
+		if gtx.Focused(click) {
+			kit.Outline(gtx, c.Accent, r, gtx.Dp(4), gtx.Dp(1))
+		}
 		pointer.CursorPointer.Add(gtx.Ops)
 		return dims
 	})
@@ -797,6 +851,7 @@ func fixable(code string) bool { return mib.QuickFixable[code] }
 // whole window: the Library asks the question too, before it opens a file.
 func (u *ui) editorOverlays(gtx C) {
 	e := &u.editor
+	u.fileActionOverlays(gtx)
 	if q := e.asking; q != nil {
 		if e.askNo.Clicked(gtx) || e.askDlg.Dismissed(gtx) {
 			e.asking = nil
@@ -851,6 +906,8 @@ func (u *ui) escapeEditor() bool {
 		if q.no != nil {
 			q.no()
 		}
+		return true
+	case u.escapeFileActions():
 		return true
 	case e.symbolsOpen:
 		e.symbolsOpen = false

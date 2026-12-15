@@ -41,6 +41,7 @@ type editorSource interface {
 	MibEditorReadDraft(name string) (string, error)
 	MibEditorDiscardDraft(name string) error
 	MibEditorSetMutedRules(codes []string) []string
+	fileActionSource
 	// RebuildMibs is MibEditorReload of the MIBs the settings keep.
 	RebuildMibs() mib.Reloaded
 }
@@ -145,6 +146,14 @@ type mibEditor struct {
 
 	table problemTable
 
+	// fa is the file list's selection, menu and dialogs (mibfileactions.go);
+	// keepListFocus leaves the keyboard on the list when a click on it
+	// opens a file, as the webview's button keeps it.
+	fa            fileActions
+	keepListFocus bool
+	// afterLayout waits for the text just opened to be laid out.
+	afterLayout []func()
+
 	// asking is a confirm() of the webview's: a question before something
 	// is lost.
 	asking        *editorQuestion
@@ -221,10 +230,12 @@ func (u *ui) startEditor() {
 		fixAll: map[string]*widget.Clickable{}, unmute: map[string]*widget.Clickable{},
 	}
 	e.table.list.Axis = layout.Vertical
+	e.fa.start()
 	if e.surface == nil {
 		e.surface = newSMISurface(u.th)
 	}
 	u.editorRefreshFiles()
+	u.refreshSwitches()
 	src := u.app
 	go func() {
 		cat, encs := src.MibEditorSymbols(), src.MibEditorEncodings()
@@ -391,10 +402,12 @@ func (u *ui) editorShow(s *mib.Source, text string) {
 		e.surface = newSMISurface(u.th)
 	}
 	e.src, e.buffer, e.checking = s, text, false
+	e.afterLayout = nil
 	e.an = mib.Analysis{Diagnostics: s.Diagnostics, Missing: s.Missing, Outline: s.Outline, Verdict: s.Verdict}
 	e.surface.setText(text, u.th)
 	e.surface.setDiagnostics(e.listed(), u.th.C)
-	e.focus = true
+	e.focus = !e.keepListFocus
+	e.keepListFocus = false
 	u.editorEncodingShown()
 }
 
@@ -731,6 +744,11 @@ func (u *ui) editorChangeEncoding(enc string) {
 func (u *ui) editorFix(content string, said message) {
 	e := &u.editor
 	if content == "" || e.src == nil {
+		return
+	}
+	// A file opened for the fix is laid out once first (smiSurface.fresh).
+	if e.surface.fresh {
+		e.afterLayout = append(e.afterLayout, func() { u.editorFix(content, said) })
 		return
 	}
 	e.surface.replaceAll(content)

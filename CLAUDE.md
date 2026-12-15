@@ -250,6 +250,11 @@ and shown together by `go run ./internal/native/gallery` (`-shot kit.png` draws 
 by `go run ./internal/native/icon/gen` and held to it by a test. `internal/native/i18n` reads the webview's locale
 files, which `main.go` embeds, as svelte-i18n reads them: a message asked for without values, or one it cannot
 format, is shown as written. Every key the window asks for is a literal, and `keys_test.go` holds each to `en.json`.
+The shell is the webview's (step 4b): its header as the title bar, its eight tabs and shortcuts, its MIB panel
+folding with the width (`panel.go`: docked from 1200 dp, a rail from 900, a drawer below). What the header shows is
+read through `Lifecycle` (`Settings`, `TrapListenerRunning`) and the bound methods, and the one setting it writes,
+the version, is written into the settings document with every other field kept (`setSetting`): the renderer's
+sealed credentials are in the same document.
 
 ## The interface's documents are Go's
 

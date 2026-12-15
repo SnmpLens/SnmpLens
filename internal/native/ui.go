@@ -114,15 +114,26 @@ type ui struct {
 	m       *model
 	names   *names
 	version string
-	tabs    []widget.Clickable
-	sel     int
-	list    widget.List
-	charts  map[string]*chartState
+	// setVersion writes the default SNMP version into the settings.
+	setVersion func(string) error
+
+	hdr   header
+	panel panel
+	tab   kit.Choice
+
+	// The Dashboard's: one tab per bound session, the one shown, the page's
+	// scrolling and each chart's state.
+	sessionTabs []widget.Clickable
+	sel         int
+	list        widget.List
+	charts      map[string]*chartState
 }
 
-func newUI(m *model, n *names, version string, tr *i18n.Catalog) *ui {
-	u := &ui{th: kit.NewTheme(), tr: tr, m: m, names: n, version: version, charts: map[string]*chartState{}}
+func newUI(m *model, n *names, version string, tr *i18n.Catalog, setVersion func(string) error) *ui {
+	u := &ui{th: kit.NewTheme(), tr: tr, m: m, names: n, version: version, setVersion: setVersion, charts: map[string]*chartState{}}
 	u.list.Axis = layout.Vertical
+	// The Dashboard is the page this window draws: it opens on it.
+	u.tab.Selected = indexOf(tabDashboard)
 	u.dress()
 	return u
 }
@@ -137,6 +148,8 @@ func (u *ui) dress() {
 // its lock: the supervision's samples are appended while the frame is drawn.
 type frame struct {
 	status message
+	notice notice
+	head   head
 	// mibs is how many MIBs loaded, -1 until they have.
 	mibs     int
 	sessions []storage.Session
@@ -146,7 +159,7 @@ type frame struct {
 func (u *ui) snapshot() frame {
 	u.m.mu.Lock()
 	defer u.m.mu.Unlock()
-	f := frame{status: u.m.status, mibs: u.m.mibs, sessions: append([]storage.Session(nil), u.m.sessions...)}
+	f := frame{status: u.m.status, notice: u.m.notice, head: u.m.head, mibs: u.m.mibs, sessions: append([]storage.Session(nil), u.m.sessions...)}
 	if u.sel >= len(f.sessions) {
 		u.sel = 0
 	}
@@ -161,85 +174,92 @@ func (u *ui) snapshot() frame {
 	return f
 }
 
-func (u *ui) layout(gtx C) D {
-	f := u.snapshot()
-	for len(u.tabs) < len(f.sessions) {
-		u.tabs = append(u.tabs, widget.Clickable{})
+// dashboardPage is the Dashboard tab: one tab per session bound from a
+// preset, and the one chosen drawn on the twelve-column grid.
+func (u *ui) dashboardPage(gtx C, f frame) D {
+	for len(u.sessionTabs) < len(f.sessions) {
+		u.sessionTabs = append(u.sessionTabs, widget.Clickable{})
 	}
 	for i := range f.sessions {
-		if u.tabs[i].Clicked(gtx) {
+		if u.sessionTabs[i].Clicked(gtx) {
 			u.sel = i
 			f = u.snapshot()
 		}
 	}
-	// paint.Fill would cover the whole window, title bar included: a Flex
-	// child is not clipped to its own area.
-	paint.FillShape(gtx.Ops, u.th.C.Bg, clip.Rect{Max: gtx.Constraints.Max}.Op())
+	if len(f.sessions) == 0 {
+		return layout.Center.Layout(gtx, func(gtx C) D {
+			return u.label(gtx, 14, u.th.C.Muted, u.say(f.status), font.Normal, text.Middle)
+		})
+	}
+	s := f.sessions[u.sel]
 	return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
-		layout.Rigid(func(gtx C) D { return u.titleBar(gtx, f) }),
-		layout.Rigid(func(gtx C) D { return u.tabBar(gtx, f) }),
+		layout.Rigid(func(gtx C) D { return u.sessionBar(gtx, f) }),
 		layout.Flexed(1, func(gtx C) D {
-			if len(f.sessions) == 0 {
-				return layout.Center.Layout(gtx, func(gtx C) D {
-					return u.label(gtx, 14, u.th.C.Muted, u.say(f.status), font.Normal, text.Middle)
-				})
-			}
-			s := f.sessions[u.sel]
 			return material.List(u.th.Material(), &u.list).Layout(gtx, 1, func(gtx C, _ int) D {
 				return layout.UniformInset(unit.Dp(14)).Layout(gtx, func(gtx C) D {
 					return u.dashboard(gtx, s, f.series)
 				})
 			})
 		}),
-		layout.Rigid(func(gtx C) D { return u.statusBar(gtx, f) }),
 	)
 }
 
-func (u *ui) tabBar(gtx C, f frame) D {
-	dims := layout.Inset{Left: unit.Dp(12), Right: unit.Dp(12)}.Layout(gtx, func(gtx C) D {
+func (u *ui) sessionBar(gtx C, f frame) D {
+	return layout.Inset{Left: unit.Dp(12), Right: unit.Dp(12), Top: unit.Dp(4)}.Layout(gtx, func(gtx C) D {
 		children := make([]layout.FlexChild, 0, len(f.sessions))
 		for i, s := range f.sessions {
 			children = append(children, layout.Rigid(func(gtx C) D {
-				return u.tab(gtx, &u.tabs[i], i == u.sel, s)
+				return u.sessionTab(gtx, &u.sessionTabs[i], i == u.sel, s)
 			}))
 		}
 		return layout.Flex{}.Layout(gtx, children...)
 	})
-	// The line under the tabs.
-	paint.FillShape(gtx.Ops, u.th.C.Border, clip.Rect{Min: image.Pt(0, dims.Size.Y-1), Max: image.Pt(gtx.Constraints.Max.X, dims.Size.Y)}.Op())
-	return D{Size: image.Pt(gtx.Constraints.Max.X, dims.Size.Y)}
 }
 
-func (u *ui) tab(gtx C, click *widget.Clickable, active bool, s storage.Session) D {
-	return click.Layout(gtx, func(gtx C) D {
-		pointer.CursorPointer.Add(gtx.Ops)
-		dims := layout.Inset{Left: unit.Dp(12), Right: unit.Dp(12), Top: unit.Dp(8), Bottom: unit.Dp(9)}.Layout(gtx, func(gtx C) D {
-			name := s.Preset.Name
-			if name == "" {
-				name = s.Name
+// sessionTab is one session's: the preset's name and the target, as a pill
+// under the page's tabs.
+func (u *ui) sessionTab(gtx C, click *widget.Clickable, active bool, s storage.Session) D {
+	return layout.Inset{Right: 6, Top: 6, Bottom: 2}.Layout(gtx, func(gtx C) D {
+		return click.Layout(gtx, func(gtx C) D {
+			m := op.Record(gtx.Ops)
+			dims := layout.Inset{Left: 10, Right: 10, Top: 5, Bottom: 5}.Layout(gtx, func(gtx C) D {
+				name := s.Preset.Name
+				if name == "" {
+					name = s.Name
+				}
+				col := u.th.C.Muted
+				if active || click.Hovered() {
+					col = u.th.C.Text
+				}
+				return layout.Flex{Alignment: layout.Baseline}.Layout(gtx,
+					layout.Rigid(func(gtx C) D { return u.label(gtx, 13, col, name, font.Medium, text.Start) }),
+					layout.Rigid(func(gtx C) D {
+						target := ""
+						if len(s.Targets) > 0 {
+							target = s.Targets[0]
+						}
+						return layout.Inset{Left: unit.Dp(6)}.Layout(gtx, func(gtx C) D {
+							return u.th.Code(11, u.th.C.Muted, target).Layout(gtx)
+						})
+					}),
+				)
+			})
+			call := m.Stop()
+			r := image.Rectangle{Max: dims.Size}
+			switch {
+			case active:
+				kit.Fill(gtx, kit.Wash(u.th.C.Accent, 0.15), r, gtx.Dp(5))
+				kit.Outline(gtx, kit.Wash(u.th.C.Accent, 0.4), r, gtx.Dp(5), gtx.Dp(1))
+			case click.Hovered():
+				kit.Fill(gtx, u.th.C.Hover(), r, gtx.Dp(5))
 			}
-			col := u.th.C.Muted
-			if active || click.Hovered() {
-				col = u.th.C.Text
+			call.Add(gtx.Ops)
+			if gtx.Focused(click) {
+				kit.FocusRing(gtx, u.th, dims.Size, gtx.Dp(5))
 			}
-			return layout.Flex{Alignment: layout.Baseline}.Layout(gtx,
-				layout.Rigid(func(gtx C) D { return u.label(gtx, 13, col, name, font.Medium, text.Start) }),
-				layout.Rigid(func(gtx C) D {
-					target := ""
-					if len(s.Targets) > 0 {
-						target = s.Targets[0]
-					}
-					return layout.Inset{Left: unit.Dp(6)}.Layout(gtx, func(gtx C) D {
-						return u.label(gtx, 11, u.th.C.Muted, target, font.Normal, text.Start)
-					})
-				}),
-			)
+			pointer.CursorPointer.Add(gtx.Ops)
+			return dims
 		})
-		if active {
-			h := gtx.Dp(2)
-			paint.FillShape(gtx.Ops, u.th.C.Accent, clip.Rect{Min: image.Pt(0, dims.Size.Y-h), Max: dims.Size}.Op())
-		}
-		return dims
 	})
 }
 

@@ -1,0 +1,253 @@
+package native
+
+import (
+	"image"
+	"os"
+	"testing"
+	"time"
+
+	"gioui.org/f32"
+	"gioui.org/io/input"
+	"gioui.org/io/key"
+	"gioui.org/io/pointer"
+	"gioui.org/layout"
+	"gioui.org/op"
+	"gioui.org/unit"
+
+	"SnmpLens/internal/app"
+	"SnmpLens/internal/native/i18n"
+	"SnmpLens/pkg/events"
+)
+
+// The panel docks on a wide window, folds to a rail on a medium one and
+// leaves a narrow one for a drawer; what the person chose holds until the
+// window changes class.
+func TestThePanelFoldsWithTheWidth(t *testing.T) {
+	for _, c := range []struct {
+		dp   float32
+		want widthClass
+	}{{360, narrow}, {899, narrow}, {900, medium}, {1199, medium}, {1200, wide}, {2560, wide}} {
+		if got := classOf(c.dp); got != c.want {
+			t.Errorf("%v dp: class %v, want %v", c.dp, got, c.want)
+		}
+	}
+	var p panel
+	if v := p.view(wide); v != panelDocked {
+		t.Fatalf("wide: %v", v)
+	}
+	p.switchIt(wide)
+	if v := p.view(wide); v != panelRail {
+		t.Errorf("wide, folded: %v", v)
+	}
+	if v := p.view(medium); v != panelRail {
+		t.Errorf("medium: %v", v)
+	}
+	p.switchIt(medium)
+	if v := p.view(medium); v != panelDocked {
+		t.Errorf("medium, unfolded: %v", v)
+	}
+	// Back to wide: the choice was made for another width.
+	if v := p.view(wide); v != panelDocked {
+		t.Errorf("wide again: %v", v)
+	}
+	if v := p.view(narrow); v != panelHidden || p.drawer {
+		t.Errorf("narrow: %v, drawer %v", v, p.drawer)
+	}
+	p.switchIt(narrow)
+	if !p.drawer {
+		t.Error("the drawer did not open")
+	}
+	p.view(medium)
+	if p.drawer {
+		t.Error("the drawer stayed open on a wider window")
+	}
+}
+
+// The header counts what the webview's counts.
+func TestTheHeaderReadsWhatTheWebviewShows(t *testing.T) {
+	src := fakeHead{
+		settings: app.WindowSettings{Targets: "10.0.0.1\n\n10.0.0.2\n", SnmpVersion: "v3", TrapPort: 1162},
+		running:  []string{"a", "b"},
+		unacked:  120,
+		devices:  []app.SimulatedDevice{{Running: true}, {}, {Running: true}},
+	}
+	h := readHead(src)
+	if h.targets != 2 || h.version != "v3" || h.trapPort != 1162 || h.polling != 2 || h.unacked != 120 ||
+		h.simulated.running != 2 || h.simulated.total != 3 || h.listening {
+		t.Errorf("head %+v", h)
+	}
+	if capped(h.unacked) != "99+" || capped(7) != "7" {
+		t.Error("the Events badge is not capped at 99+")
+	}
+}
+
+type fakeHead struct {
+	settings  app.WindowSettings
+	listening bool
+	running   []string
+	unacked   int
+	devices   []app.SimulatedDevice
+}
+
+func (f fakeHead) Settings() app.WindowSettings { return f.settings }
+func (f fakeHead) TrapListenerRunning() bool    { return f.listening }
+func (f fakeHead) MonitorRunning() []string     { return f.running }
+func (f fakeHead) EventsCounts() (events.Counts, error) {
+	return events.Counts{Unacked: f.unacked}, nil
+}
+func (f fakeHead) ListSimulatedDevices() []app.SimulatedDevice { return f.devices }
+
+// shell drives the whole window through Gio's router, with no GPU.
+type shell struct {
+	t       *testing.T
+	r       input.Router
+	gtx     layout.Context
+	u       *ui
+	size    image.Point
+	version chan string
+}
+
+func newShell(t *testing.T, width int) *shell {
+	t.Helper()
+	tr, err := i18n.Load(os.DirFS("../../frontend/src/i18n"), "en")
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := &shell{t: t, size: image.Pt(width, 700), version: make(chan string, 4)}
+	m := newModel(func() {})
+	s.u = newUI(m, &names{}, "test", tr, func(v string) error { s.version <- v; return nil })
+	s.gtx = layout.Context{Ops: new(op.Ops), Source: s.r.Source(), Metric: unit.Metric{PxPerDp: 1, PxPerSp: 1}}
+	s.frame()
+	return s
+}
+
+func (s *shell) frame() {
+	s.gtx.Reset()
+	s.gtx.Now = time.Now()
+	s.gtx.Constraints = layout.Exact(s.size)
+	s.u.layout(s.gtx)
+	s.r.Frame(s.gtx.Ops)
+}
+
+func (s *shell) press(name key.Name, mods key.Modifiers) {
+	s.r.Queue(key.Event{Name: name, Modifiers: mods, State: key.Press})
+	s.frame()
+}
+
+func (s *shell) click(x, y int) {
+	p := f32.Pt(float32(x), float32(y))
+	s.r.Queue(
+		pointer.Event{Kind: pointer.Press, Source: pointer.Mouse, Buttons: pointer.ButtonPrimary, Position: p},
+		pointer.Event{Kind: pointer.Release, Source: pointer.Mouse, Buttons: pointer.ButtonPrimary, Position: p},
+	)
+	s.frame()
+}
+
+// The window opens on the Dashboard, the page it draws, and Ctrl and a tab's
+// figure goes to that tab, in the webview's numbering: the Dashboard is 8.
+func TestTheTabsAnswerTheWebviewsShortcuts(t *testing.T) {
+	s := newShell(t, 1400)
+	if tabs[s.u.tab.Selected].id != tabDashboard {
+		t.Fatalf("the window opened on tab %d", s.u.tab.Selected)
+	}
+	for _, c := range []struct {
+		figure key.Name
+		want   tabID
+	}{{"3", tabHistory}, {"5", tabNetwork}, {"7", tabMIB}, {"1", tabOperations}, {"8", tabDashboard}} {
+		s.press(c.figure, key.ModShortcut)
+		s.frame()
+		if got := tabs[s.u.tab.Selected].id; got != c.want {
+			t.Errorf("Ctrl+%s: tab %d, want %d", c.figure, got, c.want)
+		}
+	}
+	// A figure without the shortcut key is not one.
+	s.press("3", 0)
+	s.frame()
+	if tabs[s.u.tab.Selected].id != tabDashboard {
+		t.Error("3 alone changed the tab")
+	}
+}
+
+// Ctrl+B folds the docked panel and unfolds it; on a narrow window it opens
+// the drawer, which Escape and a click beside it close.
+func TestCtrlBSwitchesThePanel(t *testing.T) {
+	s := newShell(t, 1400)
+	if s.u.panel.view(wide) != panelDocked {
+		t.Fatal("a wide window opened without the panel")
+	}
+	s.press("B", key.ModShortcut)
+	s.frame()
+	if s.u.panel.view(wide) != panelRail {
+		t.Error("Ctrl+B did not fold the panel")
+	}
+	// The rail's button unfolds it.
+	s.click(railWidth/2, headerHeight+8+16)
+	s.frame()
+	if s.u.panel.view(wide) != panelDocked {
+		t.Error("the rail's button did not unfold the panel")
+	}
+
+	s = newShell(t, 800)
+	s.press("B", key.ModShortcut)
+	s.frame()
+	if !s.u.panel.drawer {
+		t.Fatal("Ctrl+B did not open the drawer")
+	}
+	s.press(key.NameEscape, 0)
+	s.frame()
+	if s.u.panel.drawer {
+		t.Error("Escape did not close the drawer")
+	}
+	s.press("B", key.ModShortcut)
+	s.frame()
+	// Inside the drawer: it stays open.
+	s.click(100, 300)
+	s.frame()
+	if !s.u.panel.drawer {
+		t.Error("a click in the drawer closed it")
+	}
+	// Beside it, on the scrim.
+	s.click(780, 300)
+	s.frame()
+	if s.u.panel.drawer {
+		t.Error("a click beside the drawer did not close it")
+	}
+}
+
+// The version switch writes the default version, and the header shows what
+// was written.
+func TestTheVersionSwitchWritesTheSettings(t *testing.T) {
+	s := newShell(t, 1400)
+	// The switch is in the header's right half; the first option met from
+	// the right is v3.
+	for x := s.size.X - 1; x > s.size.X/2 && versions[s.u.hdr.version.Selected] != "v3"; x -= 3 {
+		s.click(x, headerHeight/2)
+	}
+	select {
+	case v := <-s.version:
+		if v != "v3" {
+			t.Errorf("wrote %q", v)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("nothing was written")
+	}
+	s.frame()
+	if s.u.m.head.version != "v3" || versions[s.u.hdr.version.Selected] != "v3" {
+		t.Errorf("the header shows %q", s.u.m.head.version)
+	}
+}
+
+// A button for what only the webview has yet says so rather than doing
+// nothing.
+func TestAButtonThisWindowCannotAnswerSaysSo(t *testing.T) {
+	s := newShell(t, 1400)
+	for x := 60; x < 400 && s.u.m.notice.msg.key == ""; x += 4 {
+		s.click(x, headerHeight/2)
+	}
+	if s.u.m.notice.msg.key != "native.notYet" {
+		t.Fatalf("notice %+v", s.u.m.notice)
+	}
+	if got := s.u.say(s.u.m.notice.msg); got == "native.notYet" || got == "" {
+		t.Errorf("said %q", got)
+	}
+}

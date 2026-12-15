@@ -24,62 +24,6 @@ import (
 // What the window draws around the page, and that a webview could not:
 // design/visual-identity.md, "What comes with the native window".
 
-// titleBar is the header and the title bar in one row. GNOME gives Gio no
-// decorations, so the window draws its own, and the header moves into it
-// rather than sitting under a second bar that only says "SnmpLens". Where the
-// system draws the title bar (u.deco nil), it is the header alone.
-func (u *ui) titleBar(gtx C, f frame) D {
-	height := gtx.Dp(44)
-	paint.FillShape(gtx.Ops, u.th.C.Card, clip.Rect{Max: image.Pt(gtx.Constraints.Max.X, height)}.Op())
-	paint.FillShape(gtx.Ops, u.th.C.Border, clip.Rect{Min: image.Pt(0, height-1), Max: image.Pt(gtx.Constraints.Max.X, height)}.Op())
-	gtx.Constraints = layout.Exact(image.Pt(gtx.Constraints.Max.X, height))
-
-	heading := func(gtx C) D {
-		return layout.Inset{Left: unit.Dp(16), Right: unit.Dp(12)}.Layout(gtx, func(gtx C) D {
-			return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
-				layout.Rigid(func(gtx C) D { return u.mark(gtx, u.th.C.Accent, 10) }),
-				layout.Rigid(func(gtx C) D {
-					return layout.Inset{Left: unit.Dp(8)}.Layout(gtx, func(gtx C) D {
-						return u.label(gtx, 14, u.th.C.Text, "SnmpLens", font.Bold, text.Start)
-					})
-				}),
-				layout.Rigid(func(gtx C) D {
-					return layout.Inset{Left: unit.Dp(10)}.Layout(gtx, func(gtx C) D {
-						return u.label(gtx, 12, u.th.C.Muted, u.tr.T("app.tabs.dashboard")+" · "+u.version, font.Normal, text.Start)
-					})
-				}),
-				layout.Flexed(1, func(gtx C) D { return D{Size: image.Pt(gtx.Constraints.Max.X, 0)} }),
-				layout.Rigid(func(gtx C) D {
-					kind := kit.StateGood
-					if len(f.sessions) == 0 {
-						kind = kit.StateWarn
-					}
-					return u.stated(gtx, kind, u.say(f.status))
-				}),
-			)
-		})
-	}
-	if u.deco == nil {
-		return layout.Center.Layout(gtx, func(gtx C) D {
-			gtx.Constraints.Min.X = gtx.Constraints.Max.X
-			return heading(gtx)
-		})
-	}
-	return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
-		layout.Flexed(1, func(gtx C) D {
-			// The whole row but the buttons moves the window.
-			gtx.Constraints.Min = gtx.Constraints.Max
-			return u.deco.LayoutMove(gtx, func(gtx C) D {
-				return layout.Center.Layout(gtx, func(gtx C) D {
-					gtx.Constraints.Min.X = gtx.Constraints.Max.X
-					return heading(gtx)
-				})
-			})
-		}),
-		layout.Rigid(u.windowButtons),
-	)
-}
-
 // windowButtons are minimise, maximise and close, drawn as thin strokes in the
 // muted colour; close turns to the error colour under the pointer.
 func (u *ui) windowButtons(gtx C) D {
@@ -157,20 +101,9 @@ func (u *ui) mark(gtx C, col color.NRGBA, side unit.Dp) D {
 	return u.th.Mark(gtx, col, side)
 }
 
-// stated is a mark beside the word that says the same: never colour alone.
-func (u *ui) stated(gtx C, kind kit.State, word string) D {
-	return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
-		layout.Rigid(func(gtx C) D { return u.mark(gtx, u.th.C.Kind(kind), 8) }),
-		layout.Rigid(func(gtx C) D {
-			return layout.Inset{Left: unit.Dp(6)}.Layout(gtx, func(gtx C) D {
-				return u.label(gtx, 12, u.th.C.Muted, word, font.Normal, text.Start)
-			})
-		}),
-	)
-}
-
-// statusBar is the line under everything: what is being asked, how, when it
-// last answered, and what names the answers.
+// statusBar is the line under everything: a notice while there is one, else
+// on the Dashboard what is being asked, how and when it last answered, and
+// elsewhere how many sessions poll; and what names the answers.
 func (u *ui) statusBar(gtx C, f frame) D {
 	height := gtx.Dp(26)
 	width := gtx.Constraints.Max.X
@@ -179,30 +112,27 @@ func (u *ui) statusBar(gtx C, f frame) D {
 	gtx.Constraints = layout.Exact(image.Pt(width, height))
 
 	var left []string
-	kind, state := kit.StateUnknown, u.tr.T("dashboard.empty")
-	if len(f.sessions) > 0 {
-		s := f.sessions[u.sel]
-		kind, state = kit.StateGood, u.tr.T("monitor.running")
-		if !s.Active {
-			kind, state = kit.StateUnknown, u.tr.T("monitor.stopped")
+	var kind kit.State
+	var state string
+	switch {
+	case gtx.Now.Before(f.notice.until):
+		kind, state = kit.StateWarn, u.say(f.notice.msg)
+	case tabs[u.tab.Selected].id == tabDashboard:
+		kind, state, left = u.dashboardStatus(f)
+	default:
+		kind = kit.StateUnknown
+		if f.head.polling > 0 {
+			kind = kit.StateGood
 		}
-		if len(s.Targets) > 0 {
-			left = append(left, strings.Join(s.Targets, ", "))
-		}
-		if s.SnmpVersion != "" {
-			left = append(left, s.SnmpVersion)
-		}
-		if s.IntervalMs > 0 {
-			left = append(left, u.tr.T("native.status.every", "interval", (time.Duration(s.IntervalMs)*time.Millisecond).String()))
-		}
-		if at := lastReading(f.series); !at.IsZero() {
-			left = append(left, u.tr.T("native.status.lastReading", "time", at.Local().Format("15:04:05")))
-		}
+		state = u.tr.T("native.status.polling", "count", f.head.polling)
 	}
 	right := u.tr.T("native.status.mibsLoading")
 	if f.mibs >= 0 {
 		right = u.tr.T("native.status.mibsLoaded", "count", f.mibs)
 	}
+	// Which build this is, which the title bar said before the header took
+	// its place.
+	right += "  ·  " + u.version
 	return layout.Inset{Left: unit.Dp(12), Right: unit.Dp(12)}.Layout(gtx, func(gtx C) D {
 		// Centred as a row: a Flex hands its height down to the labels as a
 		// minimum, and a label draws at the top of what it is given.
@@ -211,6 +141,32 @@ func (u *ui) statusBar(gtx C, f frame) D {
 			return u.statusRow(gtx, kind, state, left, right)
 		})
 	})
+}
+
+// dashboardStatus is what the status bar says of the session shown.
+func (u *ui) dashboardStatus(f frame) (kit.State, string, []string) {
+	if len(f.sessions) == 0 {
+		return kit.StateUnknown, u.tr.T("dashboard.empty"), nil
+	}
+	var left []string
+	s := f.sessions[u.sel]
+	kind, state := kit.StateGood, u.tr.T("monitor.running")
+	if !s.Active {
+		kind, state = kit.StateUnknown, u.tr.T("monitor.stopped")
+	}
+	if len(s.Targets) > 0 {
+		left = append(left, strings.Join(s.Targets, ", "))
+	}
+	if s.SnmpVersion != "" {
+		left = append(left, s.SnmpVersion)
+	}
+	if s.IntervalMs > 0 {
+		left = append(left, u.tr.T("native.status.every", "interval", (time.Duration(s.IntervalMs)*time.Millisecond).String()))
+	}
+	if at := lastReading(f.series); !at.IsZero() {
+		left = append(left, u.tr.T("native.status.lastReading", "time", at.Local().Format("15:04:05")))
+	}
+	return kind, state, left
 }
 
 func (u *ui) statusRow(gtx C, kind kit.State, state string, left []string, right string) D {

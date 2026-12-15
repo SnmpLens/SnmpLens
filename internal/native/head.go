@@ -1,0 +1,117 @@
+package native
+
+import (
+	"log"
+	"time"
+
+	"SnmpLens/internal/app"
+	"SnmpLens/pkg/events"
+)
+
+// head is what the header says, as the webview's top bar says it: how many
+// targets there are, the default SNMP version, whether the trap listener is
+// listening and on which port, how many simulated devices run, and the tabs'
+// badges.
+type head struct {
+	targets   int
+	version   string
+	trapPort  int
+	listening bool
+	simulated struct{ running, total int }
+	// polling is how many monitoring sessions are running: the Monitor
+	// tab's mark and the status bar's count.
+	polling int
+	// unacked is the Events tab's badge.
+	unacked int
+	// traps is how many notifications arrived since the window opened: the
+	// Traps tab's badge. The webview counts the list its Traps tab keeps,
+	// which this window does not draw yet.
+	traps int
+}
+
+// headSource is where the header's figures are read: the settings document,
+// the supervision and the simulator, through the application.
+type headSource interface {
+	Settings() app.WindowSettings
+	TrapListenerRunning() bool
+	MonitorRunning() []string
+	EventsCounts() (events.Counts, error)
+	ListSimulatedDevices() []app.SimulatedDevice
+}
+
+// readHead reads every figure but the traps counted, which only the events
+// say.
+func readHead(src headSource) head {
+	s := src.Settings()
+	h := head{
+		targets:   len(s.TargetList()),
+		version:   s.SnmpVersion,
+		trapPort:  s.TrapPort,
+		listening: src.TrapListenerRunning(),
+		polling:   len(src.MonitorRunning()),
+	}
+	if c, err := src.EventsCounts(); err == nil {
+		h.unacked = c.Unacked
+	}
+	for _, d := range src.ListSimulatedDevices() {
+		h.simulated.total++
+		if d.Running {
+			h.simulated.running++
+		}
+	}
+	return h
+}
+
+// headEvery is how often the header is read again when nothing said it
+// changed: the trap listener says nothing when it starts or stops.
+const headEvery = 3 * time.Second
+
+// watchHead reads the header now, whenever asked (refresh), and every
+// headEvery, until stop is closed.
+func (m *model) watchHead(src headSource, stop <-chan struct{}) {
+	read := func() {
+		h := readHead(src)
+		m.mu.Lock()
+		h.traps = m.head.traps
+		m.head = h
+		m.mu.Unlock()
+		m.invalidate()
+	}
+	read()
+	t := time.NewTicker(headEvery)
+	defer t.Stop()
+	for {
+		select {
+		case <-stop:
+			return
+		case <-t.C:
+			read()
+		case <-m.refresh:
+			read()
+		}
+	}
+}
+
+// refreshHead asks for the header to be read again, without waiting: a
+// refresh already asked for is enough.
+func (m *model) refreshHead() {
+	select {
+	case m.refresh <- struct{}{}:
+	default:
+	}
+}
+
+// setVersion switches the default SNMP version, as the webview's switcher
+// does, and reads the header again so that it shows what was written.
+func (m *model) setVersion(set func(string) error, v string) {
+	m.mu.Lock()
+	m.head.version = v
+	m.mu.Unlock()
+	go func() {
+		if err := set(v); err != nil {
+			log.Printf("native: switching to %s: %v", v, err)
+			m.tell(message{text: err.Error()})
+		}
+		m.refreshHead()
+	}()
+}

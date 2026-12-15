@@ -54,7 +54,7 @@ func Run(opts app.Options, locales fs.FS) error {
 		return err
 	}
 	n := &names{}
-	u := newUI(m, n, updater.Version, tr)
+	u := newUI(m, n, updater.Version, tr, life.SetSnmpVersion)
 
 	release, err := life.Claim()
 	if err != nil {
@@ -76,6 +76,7 @@ func Run(opts app.Options, locales fs.FS) error {
 	go func() {
 		life.Start(ctx, desktop{w: w, m: m})
 		m.setSource(a)
+		go m.watchHead(headOf{a, life}, ctx.Done())
 		// The MIBs the person switched on, from the folders they added, as the
 		// webview loads them: the names this window shows are that window's.
 		loaded := 0
@@ -100,6 +101,13 @@ func Run(opts app.Options, locales fs.FS) error {
 	}()
 	gioapp.Main()
 	return nil
+}
+
+// headOf is where the header reads: the settings and the trap listener
+// through the Lifecycle, the rest through the methods the renderer calls.
+type headOf struct {
+	*app.App
+	*app.Lifecycle
 }
 
 // loop draws the window until it is destroyed.

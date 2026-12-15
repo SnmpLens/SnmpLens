@@ -162,9 +162,13 @@ Proposed on 2026-12-15, the prototype seen.
     the first components — buttons in the stylesheet's five kinds, a segmented control, tabs that wrap, a field, a
     checkbox, badges, marks — in `internal/native/kit`, driven by tests through Gio's router with no GPU; and a
     gallery of them all (`go run ./internal/native/gallery`, `-shot` for a PNG).
-  - [ ] **b. The shell**: the webview's header (targets, the trap listener, the simulator, v1/v2c/v3, settings),
-    its eight tabs with Ctrl+1 to 8, the MIB panel on the left folding with the width (whole from 1200 px, a rail
-    from 900, a drawer below), the status bar.
+  - [x] **b. The shell** (2026-12-15): the webview's header (targets, the trap listener, the simulator,
+    v1/v2c/v3, settings) as the title bar, its eight tabs in its order with Ctrl+1 to 8 and their badges, the MIB
+    panel on the left folding with the width (docked from 1200 dp, a rail from 900, a drawer below; Ctrl+B), the
+    status bar. The header reads the settings document and the supervision every three seconds and on every event
+    that changes them (`head.go`); the version switch writes `snmpVersion` into the settings with every other
+    field kept (`Lifecycle.SetSnmpVersion`). What only the webview has yet — the targets, the simulator, the
+    settings, the pages other than the Dashboard — says so rather than doing nothing.
   - [ ] **c. The rest of the components**: menus and drop-downs, dialogs, tooltips, notifications, and the list, the
     table and the tree drawn for thousands of rows (only what is on screen is laid out).
   - [ ] **d. A target's identifiers resolved in Go** (`getEffectiveSettings`: its profile, its overrides or the

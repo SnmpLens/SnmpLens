@@ -1,0 +1,245 @@
+package native
+
+import (
+	"image"
+	"strconv"
+
+	"gioui.org/io/event"
+	"gioui.org/io/key"
+	"gioui.org/layout"
+	"gioui.org/op"
+	"gioui.org/op/clip"
+	"gioui.org/op/paint"
+
+	"SnmpLens/internal/native/icon"
+	"SnmpLens/internal/native/kit"
+)
+
+// tabID is one of the webview's eight tabs.
+type tabID int
+
+const (
+	tabOperations tabID = iota
+	tabTraps
+	tabHistory
+	tabMonitor
+	tabDashboard
+	tabNetwork
+	tabEvents
+	tabMIB
+)
+
+// tabs are App.svelte's, in its order, each with its shortcut: Ctrl and the
+// figure. The MIB tab shows no hint, as the webview's does not.
+var tabs = []struct {
+	id       tabID
+	key      string
+	shortcut string
+	hint     bool
+	icon     string
+}{
+	{id: tabOperations, key: "app.tabs.operations", shortcut: "1", hint: true},
+	{id: tabTraps, key: "app.tabs.traps", shortcut: "2", hint: true},
+	{id: tabHistory, key: "app.tabs.history", shortcut: "3", hint: true},
+	{id: tabMonitor, key: "app.tabs.monitor", shortcut: "4", hint: true},
+	{id: tabDashboard, key: "app.tabs.dashboard", shortcut: "8", hint: true},
+	{id: tabNetwork, key: "app.tabs.network", shortcut: "5", hint: true},
+	{id: tabEvents, key: "app.tabs.events", shortcut: "6", hint: true},
+	{id: tabMIB, key: "app.tabs.mib", shortcut: "7", icon: "book-marked"},
+}
+
+// drawn says whether this window draws a tab's page yet; the others say so
+// (design/native-ui.md, step 4: they come one at a time).
+func drawn(t tabID) bool { return t == tabDashboard }
+
+func indexOf(t tabID) int {
+	for i, tab := range tabs {
+		if tab.id == t {
+			return i
+		}
+	}
+	return 0
+}
+
+// shortcuts reads the window's keys: Ctrl and a tab's figure, Ctrl+B for the
+// MIB panel, Escape for the drawer. Ctrl is the platform's shortcut key, Cmd
+// on macOS.
+func (u *ui) shortcuts(gtx C, class widthClass) {
+	filters := []event.Filter{
+		key.Filter{Required: key.ModShortcut, Name: "B"},
+		key.Filter{Name: key.NameEscape},
+	}
+	for _, t := range tabs {
+		filters = append(filters, key.Filter{Required: key.ModShortcut, Name: key.Name(t.shortcut)})
+	}
+	for {
+		ev, ok := gtx.Event(filters...)
+		if !ok {
+			return
+		}
+		e, ok := ev.(key.Event)
+		if !ok || e.State != key.Press {
+			continue
+		}
+		switch {
+		case e.Name == key.NameEscape:
+			u.panel.drawer = false
+		case e.Name == "B" && e.Modifiers.Contain(key.ModShortcut):
+			u.panel.switchIt(class)
+		case e.Modifiers.Contain(key.ModShortcut):
+			for i, t := range tabs {
+				if string(e.Name) == t.shortcut {
+					u.tab.Selected = i
+				}
+			}
+		}
+	}
+}
+
+// notYet says that something only the webview window has.
+func (u *ui) notYet(what string) {
+	u.m.tell(message{key: "native.notYet", args: []any{"what", what}})
+}
+
+// tabBar is the row of tabs, with their badges and marks: the traps that
+// arrived and whether the listener listens, whether a session polls, the
+// events not acknowledged.
+func (u *ui) tabBar(gtx C, h head, compact bool) D {
+	row := make([]kit.Tab, len(tabs))
+	for i, t := range tabs {
+		row[i] = kit.Tab{Label: u.tr.T(t.key), Icon: t.icon}
+		if t.hint && !compact {
+			row[i].Hint = t.shortcut
+		}
+		switch t.id {
+		case tabTraps:
+			if h.traps > 0 {
+				row[i].Badge = strconv.Itoa(h.traps)
+			}
+			row[i].Live = h.listening
+		case tabMonitor:
+			row[i].Live = h.polling > 0
+		case tabEvents:
+			if h.unacked > 0 {
+				row[i].Badge, row[i].BadgeState = capped(h.unacked), kit.StateBad
+			}
+		}
+	}
+	return layout.Inset{Left: 12, Right: 12}.Layout(gtx, u.th.Tabs(&u.tab, row).Layout)
+}
+
+// capped is a count as the Events tab shows it: 99+ past 99.
+func capped(n int) string {
+	if n > 99 {
+		return "99+"
+	}
+	return strconv.Itoa(n)
+}
+
+// notDrawn is the page of a tab this window does not draw yet.
+func (u *ui) notDrawn(gtx C, t tabID) D {
+	return layout.Center.Layout(gtx, func(gtx C) D {
+		gtx.Constraints.Max.X = min(gtx.Constraints.Max.X, gtx.Dp(460))
+		return u.th.Card(gtx, 20, func(gtx C) D {
+			return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
+				layout.Rigid(func(gtx C) D {
+					return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
+						layout.Rigid(func(gtx C) D { return icon.Layout(gtx, "monitor", 18, u.th.C.Accent) }),
+						layout.Rigid(layout.Spacer{Width: 10}.Layout),
+						layout.Rigid(u.th.Label(16, u.th.C.Text, u.tr.T(tabs[indexOf(t)].key)).Bold().Layout),
+					)
+				}),
+				layout.Rigid(layout.Spacer{Height: 12}.Layout),
+				layout.Rigid(u.th.Label(13, u.th.C.Muted, u.tr.T("native.page.notYet")).Wrapped(6).Layout),
+			)
+		})
+	})
+}
+
+// body is the panel and the page beside it, or the page alone with the
+// panel's rail or nothing, as the width decides.
+func (u *ui) body(gtx C, f frame, view panelView) D {
+	page := func(gtx C) D {
+		return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
+			layout.Rigid(layout.Spacer{Height: 4}.Layout),
+			layout.Rigid(func(gtx C) D { return u.tabBar(gtx, f.head, u.panel.class == narrow) }),
+			layout.Flexed(1, func(gtx C) D {
+				if t := tabs[u.tab.Selected].id; !drawn(t) {
+					return u.notDrawn(gtx, t)
+				}
+				return u.dashboardPage(gtx, f)
+			}),
+		)
+	}
+	switch view {
+	case panelDocked:
+		return layout.Flex{}.Layout(gtx,
+			layout.Rigid(func(gtx C) D { return u.mibPanel(gtx, f, true) }),
+			layout.Flexed(1, page))
+	case panelRail:
+		return layout.Flex{}.Layout(gtx, layout.Rigid(u.rail), layout.Flexed(1, page))
+	}
+	return page(gtx)
+}
+
+// layout draws the window: the header, the panel and the page, the status
+// bar, and the drawer over them on a narrow window.
+func (u *ui) layout(gtx C) D {
+	f := u.snapshot()
+	class := classOf(float32(gtx.Constraints.Max.X) / gtx.Metric.PxPerDp)
+	u.shortcuts(gtx, class)
+	u.update(gtx, f, class)
+	view := u.panel.view(class)
+
+	// A Flex child is not clipped to its own area, so the background is
+	// painted once under everything.
+	paint.FillShape(gtx.Ops, u.th.C.Bg, clip.Rect{Max: gtx.Constraints.Max}.Op())
+	dims := layout.Flex{Axis: layout.Vertical}.Layout(gtx,
+		layout.Rigid(func(gtx C) D { return u.header(gtx, f, class) }),
+		layout.Flexed(1, func(gtx C) D { return u.body(gtx, f, view) }),
+		layout.Rigid(func(gtx C) D { return u.statusBar(gtx, f) }),
+	)
+	if view == panelHidden && u.panel.drawer {
+		top := gtx.Dp(headerHeight)
+		st := op.Offset(image.Pt(0, top)).Push(gtx.Ops)
+		g := gtx
+		g.Constraints = layout.Exact(image.Pt(gtx.Constraints.Max.X, gtx.Constraints.Max.Y-top))
+		u.drawer(g, f)
+		st.Pop()
+	}
+	if gtx.Now.Before(f.notice.until) {
+		// Drawn again when it is to go.
+		gtx.Execute(op.InvalidateCmd{At: f.notice.until})
+	}
+	return dims
+}
+
+// update reads what the last frame's input asked for.
+func (u *ui) update(gtx C, f frame, class widthClass) {
+	if u.panel.toggle.Clicked(gtx) || u.hdr.drawer.Clicked(gtx) {
+		u.panel.switchIt(class)
+	}
+	if u.panel.scrim.Clicked(gtx) {
+		u.panel.drawer = false
+	}
+	u.tab.Update(gtx)
+	if u.hdr.version.Update(gtx) {
+		u.m.setVersion(u.setVersion, versions[u.hdr.version.Selected])
+	} else {
+		// The switch follows the settings, which the header reads again.
+		for i, v := range versions {
+			if v == f.head.version {
+				u.hdr.version.Selected = i
+			}
+		}
+	}
+	if u.hdr.targets.Clicked(gtx) {
+		u.notYet(u.tr.T("common.target"))
+	}
+	if u.hdr.simulator.Clicked(gtx) {
+		u.notYet(u.tr.T("app.status.simulator"))
+	}
+	if u.hdr.settings.Clicked(gtx) {
+		u.notYet(u.tr.T("app.settings"))
+	}
+}

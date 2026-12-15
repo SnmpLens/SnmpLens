@@ -2,6 +2,7 @@ package kit
 
 import (
 	"image"
+	"image/color"
 
 	"gioui.org/f32"
 	"gioui.org/io/pointer"
@@ -54,45 +55,73 @@ func (th *Theme) Segmented(c *Choice, options ...string) SegmentedStyle {
 	return SegmentedStyle{th: th, choice: c, Options: options}
 }
 
+// Layout draws App.svelte's .version-switcher: a bordered group, a line
+// between two options, the chosen one filled.
 func (s SegmentedStyle) Layout(gtx C) D {
 	c := s.th.C
-	m := op.Record(gtx.Ops)
-	children := make([]layout.FlexChild, len(s.Options))
-	for i, label := range s.Options {
-		children[i] = layout.Rigid(func(gtx C) D {
-			click := s.choice.click(i)
-			return click.Layout(gtx, func(gtx C) D {
-				on := s.choice.Selected == i
-				fg := c.Muted
-				lm := op.Record(gtx.Ops)
-				dims := layout.Inset{Left: 10, Right: 10, Top: 4, Bottom: 4}.Layout(gtx, func(gtx C) D {
-					if on {
-						fg = c.OnFill
-					} else if click.Hovered() {
-						fg = c.Text
-					}
-					return s.th.Label(12, fg, label).Medium().Layout(gtx)
-				})
-				call := lm.Stop()
-				if on {
-					Fill(gtx, c.Fill, image.Rectangle{Max: dims.Size}, gtx.Dp(3))
-				}
-				call.Add(gtx.Ops)
-				if gtx.Focused(click) {
-					FocusRing(gtx, s.th, dims.Size, gtx.Dp(3))
-				}
-				pointer.CursorPointer.Add(gtx.Ops)
-				return dims
-			})
-		})
+	type placed struct {
+		call  op.CallOp
+		size  image.Point
+		click *widget.Clickable
+		on    bool
 	}
-	dims := layout.UniformInset(2).Layout(gtx, func(gtx C) D { return layout.Flex{}.Layout(gtx, children...) })
-	call := m.Stop()
-	r := image.Rectangle{Max: dims.Size}
-	Fill(gtx, c.Bg, r, gtx.Dp(5))
-	Outline(gtx, c.Border, r, gtx.Dp(5), gtx.Dp(1))
-	call.Add(gtx.Ops)
-	return dims
+	opts := make([]placed, len(s.Options))
+	h := 0
+	for i, label := range s.Options {
+		click := s.choice.click(i)
+		on := s.choice.Selected == i
+		fg := c.Muted
+		if on {
+			fg = c.OnFill
+		} else if click.Hovered() {
+			fg = c.Text
+		}
+		m := op.Record(gtx.Ops)
+		g := gtx
+		g.Constraints.Min = image.Point{}
+		dims := layout.Inset{Left: 12, Right: 12, Top: 5, Bottom: 5}.Layout(g, s.th.Label(12, fg, label).Bold().Layout)
+		opts[i] = placed{m.Stop(), dims.Size, click, on}
+		h = max(h, dims.Size.Y)
+	}
+	line := gtx.Dp(1)
+	x := line
+	m := op.Record(gtx.Ops)
+	for i, o := range opts {
+		size := image.Pt(o.size.X, h)
+		st := op.Offset(image.Pt(x, line)).Push(gtx.Ops)
+		o.click.Layout(gtx, func(gtx C) D {
+			switch {
+			case o.on:
+				paint.FillShape(gtx.Ops, c.Fill, clip.Rect{Max: size}.Op())
+			case o.click.Hovered():
+				paint.FillShape(gtx.Ops, c.Hover(), clip.Rect{Max: size}.Op())
+			}
+			lo := op.Offset(image.Pt(0, (h-o.size.Y)/2)).Push(gtx.Ops)
+			o.call.Add(gtx.Ops)
+			lo.Pop()
+			if gtx.Focused(o.click) {
+				Outline(gtx, c.Accent, image.Rectangle{Max: size}, 0, gtx.Dp(2))
+			}
+			pointer.CursorPointer.Add(gtx.Ops)
+			return D{Size: size}
+		})
+		st.Pop()
+		x += o.size.X
+		if i < len(opts)-1 {
+			paint.FillShape(gtx.Ops, c.Border, clip.Rect{Min: image.Pt(x, line), Max: image.Pt(x+line, line+h)}.Op())
+			x += line
+		}
+	}
+	inner := m.Stop()
+	size := image.Pt(x+line, h+2*line)
+	r := image.Rectangle{Max: size}
+	radius := gtx.Dp(6)
+	// The options are cut to the group's rounded corners.
+	cut := clip.UniformRRect(r, radius).Push(gtx.Ops)
+	inner.Add(gtx.Ops)
+	cut.Pop()
+	Outline(gtx, c.Border, r, radius, line)
+	return D{Size: size}
 }
 
 // Tab is one tab of a TabsStyle.
@@ -109,8 +138,9 @@ type Tab struct {
 	Hint string
 }
 
-// TabsStyle is the row of tabs under the header, wrapped onto a second row
-// when the window is too narrow for one, as the webview's flex-wrap does.
+// TabsStyle is the row of tabs under the header. When they do not fit in one
+// row the shortcut hints go first, then the tabs wrap onto a second row, as
+// the webview's flex-wrap does.
 type TabsStyle struct {
 	th     *Theme
 	choice *Choice
@@ -128,15 +158,19 @@ func (t TabsStyle) Layout(gtx C) D {
 		call op.CallOp
 		size image.Point
 	}
+	width := gtx.Constraints.Max.X
+	g := gtx
+	g.Constraints.Min = image.Point{}
+	hints := t.natural(g, true) <= width
 	tabs := make([]placed, len(t.Tabs))
 	for i, tab := range t.Tabs {
+		if !hints {
+			tab.Hint = ""
+		}
 		m := op.Record(gtx.Ops)
-		g := gtx
-		g.Constraints.Min = image.Point{}
 		dims := t.tab(g, i, tab)
 		tabs[i] = placed{m.Stop(), dims.Size}
 	}
-	width := gtx.Constraints.Max.X
 	x, y, rowH := 0, 0, 0
 	for _, p := range tabs {
 		if x > 0 && x+p.size.X > width {
@@ -156,6 +190,21 @@ func (t TabsStyle) Layout(gtx C) D {
 	return D{Size: image.Pt(width, h)}
 }
 
+// natural is the width of the tabs in one row, with or without their hints;
+// what is drawn to measure it is thrown away.
+func (t TabsStyle) natural(gtx C, hints bool) int {
+	m := op.Record(gtx.Ops)
+	defer m.Stop()
+	w := 0
+	for i, tab := range t.Tabs {
+		if !hints {
+			tab.Hint = ""
+		}
+		w += t.content(gtx, tab, t.choice.Selected == i, t.th.C.Muted).Size.X
+	}
+	return w
+}
+
 func (t TabsStyle) tab(gtx C, i int, tab Tab) D {
 	c := t.th.C
 	click := t.choice.click(i)
@@ -167,39 +216,7 @@ func (t TabsStyle) tab(gtx C, i int, tab Tab) D {
 		} else if click.Hovered() {
 			fg = c.TextLight
 		}
-		dims := layout.Inset{Left: 14, Right: 14, Top: 9, Bottom: 10}.Layout(gtx, func(gtx C) D {
-			var row []layout.FlexChild
-			if tab.Icon != "" {
-				row = append(row,
-					layout.Rigid(func(gtx C) D { return icon.Layout(gtx, tab.Icon, 15, fg) }),
-					layout.Rigid(layout.Spacer{Width: 6}.Layout))
-			}
-			label := t.th.Label(unit.Sp(t.th.TextSize), fg, tab.Label).Medium()
-			if on {
-				label = label.Bold()
-			}
-			row = append(row, layout.Rigid(label.Layout))
-			if tab.Badge != "" {
-				row = append(row, layout.Rigid(func(gtx C) D {
-					state := tab.BadgeState
-					if state == StateUnknown {
-						state = StateValue
-					}
-					return layout.Inset{Left: 6}.Layout(gtx, BadgeStyle{th: t.th, Text: tab.Badge, State: state}.Layout)
-				}))
-			}
-			if tab.Live {
-				row = append(row, layout.Rigid(func(gtx C) D {
-					return layout.Inset{Left: 6}.Layout(gtx, func(gtx C) D { return t.th.Mark(gtx, c.Good, 6) })
-				}))
-			}
-			if tab.Hint != "" {
-				row = append(row, layout.Rigid(func(gtx C) D {
-					return layout.Inset{Left: 7}.Layout(gtx, func(gtx C) D { return t.hint(gtx, tab.Hint) })
-				}))
-			}
-			return layout.Flex{Alignment: layout.Middle}.Layout(gtx, row...)
-		})
+		dims := t.content(gtx, tab, on, fg)
 		if on {
 			h := gtx.Dp(2)
 			paint.FillShape(gtx.Ops, c.Accent, clip.Rect{Min: image.Pt(0, dims.Size.Y-h), Max: dims.Size}.Op())
@@ -209,6 +226,45 @@ func (t TabsStyle) tab(gtx C, i int, tab Tab) D {
 		}
 		pointer.CursorPointer.Add(gtx.Ops)
 		return dims
+	})
+}
+
+// content is what a tab shows: its icon, its label, its badge, its dot and
+// its hint.
+func (t TabsStyle) content(gtx C, tab Tab, on bool, fg color.NRGBA) D {
+	c := t.th.C
+	return layout.Inset{Left: 14, Right: 14, Top: 9, Bottom: 10}.Layout(gtx, func(gtx C) D {
+		var row []layout.FlexChild
+		if tab.Icon != "" {
+			row = append(row,
+				layout.Rigid(func(gtx C) D { return icon.Layout(gtx, tab.Icon, 15, fg) }),
+				layout.Rigid(layout.Spacer{Width: 6}.Layout))
+		}
+		label := t.th.Label(unit.Sp(t.th.TextSize), fg, tab.Label).Medium()
+		if on {
+			label = label.Bold()
+		}
+		row = append(row, layout.Rigid(label.Layout))
+		if tab.Badge != "" {
+			row = append(row, layout.Rigid(func(gtx C) D {
+				state := tab.BadgeState
+				if state == StateUnknown {
+					state = StateValue
+				}
+				return layout.Inset{Left: 6}.Layout(gtx, BadgeStyle{th: t.th, Text: tab.Badge, State: state}.Layout)
+			}))
+		}
+		if tab.Live {
+			row = append(row, layout.Rigid(func(gtx C) D {
+				return layout.Inset{Left: 6}.Layout(gtx, func(gtx C) D { return t.th.Mark(gtx, c.Good, 6) })
+			}))
+		}
+		if tab.Hint != "" {
+			row = append(row, layout.Rigid(func(gtx C) D {
+				return layout.Inset{Left: 7}.Layout(gtx, func(gtx C) D { return t.hint(gtx, tab.Hint) })
+			}))
+		}
+		return layout.Flex{Alignment: layout.Middle}.Layout(gtx, row...)
 	})
 }
 

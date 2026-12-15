@@ -1,0 +1,234 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)" />
+<meta name="theme-color" content="#1e1e1e" media="(prefers-color-scheme: dark)" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>SnmpLens code signing policy — who signs, and what the program sends</title>
+<meta name="description" content="How SnmpLens’s Windows programs are signed through the SignPath Foundation, who approves each signature, and every connection the program makes." />
+<meta name="robots" content="max-image-preview:large" />
+<link rel="canonical" href="https://snmplens.com/code-signing.html" />
+<link rel="icon" type="image/png" sizes="48x48" href="assets/img/favicon-48.png" />
+<link rel="icon" type="image/png" sizes="192x192" href="assets/img/favicon-192.png" />
+<link rel="apple-touch-icon" sizes="180x180" href="assets/img/apple-touch-icon.png" />
+
+<meta property="og:type" content="website" />
+<meta property="og:site_name" content="SnmpLens" />
+<meta property="og:locale" content="en_GB" />
+<meta property="og:title" content="SnmpLens code signing policy — who signs, and what the program sends" />
+<meta property="og:description" content="How SnmpLens’s Windows programs are signed through the SignPath Foundation, who approves each signature, and every connection the program makes." />
+<meta property="og:url" content="https://snmplens.com/code-signing.html" />
+<meta property="og:image" content="https://snmplens.com/assets/img/og-card.png" />
+<meta property="og:image:width" content="1200" />
+<meta property="og:image:height" content="630" />
+<meta property="og:image:alt" content="The SnmpLens Operations tab, showing a walk of ifTable as a sortable table." />
+<meta name="twitter:card" content="summary_large_image" />
+<meta name="twitter:title" content="SnmpLens code signing policy — who signs, and what the program sends" />
+<meta name="twitter:description" content="How SnmpLens’s Windows programs are signed through the SignPath Foundation, who approves each signature, and every connection the program makes." />
+<meta name="twitter:image" content="https://snmplens.com/assets/img/og-card.png" />
+<meta name="twitter:image:alt" content="The SnmpLens Operations tab, showing a walk of ifTable as a sortable table." />
+<link rel="sitemap" type="application/xml" href="https://snmplens.com/sitemap.xml" />
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=Nunito:wght@600;700;800&display=swap" rel="stylesheet" />
+<script>
+/* Stamp the chosen theme on <html> BEFORE the stylesheet is parsed.
+   Synchronous and inline on purpose: anything deferred paints one theme and
+   then corrects it, which is the flash this exists to prevent. Absent or
+   unreadable storage means "follow the system", which is the default the
+   stylesheet already implements — so this does nothing at all for most
+   readers, and that is the correct amount. */
+try {
+  var t = localStorage.getItem('snmplens-theme');
+  if (t === 'light' || t === 'dark') document.documentElement.setAttribute('data-theme', t);
+} catch (e) {}
+</script>
+<script type="application/ld+json">
+{
+ "@context": "https://schema.org",
+ "@graph": [
+  {
+   "@type": "WebPage",
+   "@id": "https://snmplens.com/code-signing.html",
+   "url": "https://snmplens.com/code-signing.html",
+   "name": "SnmpLens code signing policy",
+   "isPartOf": { "@id": "https://snmplens.com/#website" },
+   "about": { "@id": "https://snmplens.com/#app" }
+  },
+  {
+   "@type": "BreadcrumbList",
+   "itemListElement": [
+    { "@type": "ListItem", "position": 1, "name": "SnmpLens", "item": "https://snmplens.com/" },
+    { "@type": "ListItem", "position": 2, "name": "Security", "item": "https://snmplens.com/security.html" },
+    { "@type": "ListItem", "position": 3, "name": "Code signing policy", "item": "https://snmplens.com/code-signing.html" }
+   ]
+  }
+ ]
+}
+</script>
+<link rel="stylesheet" href="assets/site.css" />
+</head>
+<body>
+
+<a class="skip-link" href="#main">Skip to content</a>
+
+<header class="site-header">
+  <div class="wrap">
+    <a class="brand" href="./"><img src="assets/img/favicon-48.png" alt="" width="26" height="26" />SnmpLens</a>
+    <nav class="nav" aria-label="Main">
+      <a href="documentation.html">Documentation</a>
+      <a href="download.html">Download</a>
+      <a href="demo.html">Demo</a>
+      <a href="comparison.html" class="hide-sm">Comparison</a>
+      <a href="changelog.html" class="hide-sm">Changelog</a>
+      <a href="contributing.html" class="hide-sm">Contributing</a>
+      <a class="gh" href="https://github.com/SnmpLens/SnmpLens">
+        <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27s1.36.09 2 .27c1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8Z"/></svg>
+        GitHub
+      </a>
+      <div data-theme-toggle hidden></div>
+    </nav>
+  </div>
+</header>
+
+<main id="main" class="wrap wrap-narrow" style="padding-block:3.5rem 2rem">
+
+  <p class="eyebrow"><a href="security.html">Security</a></p>
+  <h1 style="margin-bottom:0.3em">Code signing policy</h1>
+  <p class="lede">
+    How the Windows programs of SnmpLens are signed, who may approve a signature, and every
+    connection the program makes on its own.
+  </p>
+
+  <div class="note">
+    <p style="margin:0">
+      SnmpLens has applied to the SignPath Foundation, which signs open-source projects.
+      Until the first signed release, the Windows programs carry no Authenticode signature;
+      every release can still be checked against its
+      <a href="download.html#verify">Ed25519-signed checksums and its build provenance</a>.
+    </p>
+  </div>
+
+  <h2 id="policy">Signing</h2>
+  <p>
+    Free code signing provided by <a href="https://signpath.io/">SignPath.io</a>,
+    certificate by <a href="https://signpath.org/">SignPath Foundation</a>.
+  </p>
+  <p>
+    What is signed: the Windows executable, <code>SnmpLens.exe</code>, alone and inside the
+    portable zip, and the installer, <code>SnmpLens-windows-amd64-setup.exe</code>, with the
+    uninstaller it carries. Each is built from the release's tagged commit of
+    <a href="https://github.com/SnmpLens/SnmpLens">SnmpLens/SnmpLens</a> by the
+    <a href="https://github.com/SnmpLens/SnmpLens/blob/main/.github/workflows/release.yml">release workflow</a>,
+    on GitHub's own runners and never on a developer's machine. SignPath checks that origin
+    before it signs, and every signing request is approved by hand.
+  </p>
+  <p>
+    Only SnmpLens's own programs are signed. The libraries it uses — Go modules and npm
+    packages, pinned in <code>go.sum</code> and <code>package-lock.json</code> — are compiled
+    into the program from their source; nothing built by somebody else is signed with this
+    certificate.
+  </p>
+
+  <h2 id="roles">Team roles</h2>
+  <ul>
+    <li>
+      <strong>Committers and reviewers:</strong>
+      <a href="https://github.com/orgs/SnmpLens/people">members of the SnmpLens organisation</a> —
+      Geoffrey Lecoq (<a href="https://github.com/Wasabules">@Wasabules</a>). Every change
+      reaches <code>main</code> through a pull request whose checks must pass; a change from
+      anyone else, dependency updates included, is reviewed by a committer before it is merged.
+    </li>
+    <li>
+      <strong>Approvers:</strong>
+      <a href="https://github.com/orgs/SnmpLens/people?query=role%3Aowner">owners of the SnmpLens organisation</a> —
+      Geoffrey Lecoq (<a href="https://github.com/Wasabules">@Wasabules</a>).
+    </li>
+  </ul>
+  <p>
+    Every member uses multi-factor authentication on GitHub and on SignPath.
+  </p>
+
+  <h2 id="privacy">Privacy policy</h2>
+  <p>
+    SnmpLens collects nothing about you: no telemetry, no analytics, no account. Your
+    settings, credentials, MIBs and history stay on your machine. The program connects to
+    other systems only in these cases.
+  </p>
+  <ul>
+    <li>
+      <strong>The devices you name.</strong> SNMP requests to the targets you enter, the
+      address ranges you ask it to discover, ping and traceroute to the hosts you give, and the
+      trap listener on the port you set.
+    </li>
+    <li>
+      <strong>The destinations you configure.</strong> The syslog collectors, webhooks and
+      mail servers you add for alerts, with what your routing rules send them.
+    </li>
+    <li>
+      <strong>GitHub, to check for updates.</strong> At startup the program asks GitHub's API
+      whether a newer release of SnmpLens exists. This is on by default; untick
+      <em>Check for updates on startup</em> in Settings › General to stop it. An update is
+      downloaded only when you ask for it.
+    </li>
+    <li>
+      <strong>GitHub, when you ask for MIBs.</strong> Fetching a module from the MIB finder or
+      the MIB Library, or downloading a newer MIB index or its object names, reads them from
+      GitHub; opening the MIB sources settings asks GitHub for the size of each download.
+    </li>
+  </ul>
+  <p>
+    A request to GitHub carries what any HTTPS request carries — your IP address and a
+    User-Agent naming SnmpLens — and nothing about your devices, credentials or settings.
+    GitHub's handling of it is described in the
+    <a href="https://docs.github.com/en/site-policy/privacy-policies/github-general-privacy-statement">GitHub General Privacy Statement</a>.
+    The device simulator answers on loopback addresses only, so it is reachable from your
+    machine alone.
+  </p>
+
+</main>
+
+<footer class="site-footer">
+  <div class="wrap">
+    <div class="footer-grid">
+      <div>
+        <a class="brand" href="./" style="margin-bottom:0.6rem"><img src="assets/img/favicon-48.png" alt="" width="26" height="26" />SnmpLens</a>
+        <p class="muted small" style="max-width:34ch">A desktop SNMP MIB browser, editor and alert router. MIT licensed, built in the open.</p>
+      </div>
+      <div>
+        <h2>Project</h2>
+        <ul>
+          <li><a href="documentation.html">Documentation</a></li>
+          <li><a href="download.html">Download</a></li>
+          <li><a href="changelog.html">Changelog</a></li>
+        </ul>
+      </div>
+      <div>
+        <h2>Contribute</h2>
+        <ul>
+          <li><a href="contributing.html">Contributing guide</a></li>
+          <li><a href="security.html">Security policy</a></li>
+          <li><a href="code-signing.html">Code signing policy</a></li>
+          <li><a href="https://github.com/SnmpLens/SnmpLens/issues">Issue tracker</a></li>
+        </ul>
+      </div>
+      <div>
+        <h2>Source</h2>
+        <ul>
+          <li><a href="https://github.com/SnmpLens/SnmpLens">Repository</a></li>
+          <li><a href="https://github.com/SnmpLens/SnmpLens/releases">Releases</a></li>
+          <li><a href="https://github.com/SnmpLens/SnmpLens/blob/main/LICENSE">MIT licence</a></li>
+        </ul>
+      </div>
+    </div>
+    <div class="colophon">
+      <p>© 2026 Geoffrey Lecoq · Released under the MIT licence.</p>
+      <p>Built with <a href="https://wails.io/">Wails</a>, <a href="https://go.dev/">Go</a> and <a href="https://svelte.dev/">Svelte</a>.</p>
+    </div>
+  </div>
+</footer>
+
+<script src="assets/site.js" defer></script>
+</body>
+</html>

@@ -1,0 +1,500 @@
+package native
+
+import (
+	"image"
+	"strconv"
+	"strings"
+
+	"gioui.org/layout"
+	"gioui.org/op"
+	"gioui.org/op/clip"
+	"gioui.org/op/paint"
+	"gioui.org/widget"
+	"gioui.org/widget/material"
+
+	"SnmpLens/internal/app"
+	"SnmpLens/internal/native/i18n"
+	"SnmpLens/internal/native/icon"
+	"SnmpLens/internal/native/kit"
+)
+
+// The settings dialog is SettingsModal.svelte's: its sections down the side,
+// across the top on a narrow window, the one chosen beside them, Cancel and
+// Save. It edits a copy: nothing is written until Save, and Escape, × and a
+// click beside it are Cancel. The sections come to this window one at a time
+// (design/native-ui.md); until one has, it says so.
+
+// settingsSections are the webview's, in its order, with its icons.
+var settingsSections = []struct{ id, key, icon string }{
+	{id: "general", key: "settings.tabs.general", icon: "sliders-horizontal"},
+	{id: "mibs", key: "settings.tabs.mibs", icon: "book-marked"},
+	{id: "presets", key: "settings.tabs.presets", icon: "layers"},
+	{id: "snmp", key: "settings.tabs.snmp", icon: "globe"},
+	{id: "notify", key: "settings.tabs.notify", icon: "bell"},
+	{id: "service", key: "settings.tabs.service", icon: "server-cog"},
+	{id: "backup", key: "settings.tabs.backup", icon: "archive"},
+}
+
+type settingsDialog struct {
+	open         bool
+	dlg          kit.Dialog
+	nav          kit.Choice
+	list         widget.List
+	save, cancel widget.Clickable
+	general      generalForm
+}
+
+// generalForm is GeneralSettings.svelte's: the fields as typed, read back
+// into an app.GeneralSettings on Save.
+type generalForm struct {
+	loaded                           app.GeneralSettings
+	port, trapPort, timeout, retries widget.Editor
+	retention                        widget.Editor
+	confirmSet, autoResume           widget.Bool
+	persistTraps, trapNotify         widget.Bool
+	monitorNotify, autoCheck         widget.Bool
+	theme                            kit.Choice
+	lang                             kit.Select
+	cleanup, check                   widget.Clickable
+	cleaning, checking               bool
+	cleaned                          int64 // points deleted by the last cleanup, -1 for none
+	// shown is the language the select opened on.
+	shown string
+}
+
+// openSettings opens the dialog on the General section, filled from the
+// settings as they are written.
+func (u *ui) openSettings() {
+	s := &u.settings
+	s.open, s.nav.Selected = true, 0
+	s.list.Axis = layout.Vertical
+	s.list.Position = layout.Position{}
+	g := &s.general
+	g.load(u.app.GeneralSettings(), u.tr.Locale())
+}
+
+func (g *generalForm) load(v app.GeneralSettings, speaking string) {
+	g.loaded = v
+	for _, f := range []struct {
+		ed *widget.Editor
+		n  int
+	}{{&g.port, v.Port}, {&g.trapPort, v.TrapPort}, {&g.timeout, v.Timeout}, {&g.retries, v.Retries}, {&g.retention, v.RetentionDays}} {
+		f.ed.SingleLine, f.ed.Filter, f.ed.MaxLen = true, "0123456789", 5
+		f.ed.SetText(strconv.Itoa(f.n))
+	}
+	g.confirmSet.Value = !v.SkipSetConfirm
+	g.autoResume.Value = v.AutoResume
+	g.persistTraps.Value = v.PersistTraps
+	g.trapNotify.Value = v.TrapNotifications
+	g.monitorNotify.Value = v.MonitorNotifications
+	g.autoCheck.Value = v.AutoCheckUpdates
+	g.theme.Selected = max(0, indexIn(app.Themes, v.Theme))
+	// The language named, or the one spoken when none is, as the webview's
+	// select shows settings.locale || $locale.
+	g.shown = v.Locale
+	if g.shown == "" {
+		g.shown = speaking
+	}
+	// Closed, as a dialog opened again shows nothing left open.
+	g.lang = kit.Select{Selected: max(0, indexIn(i18n.Supported, g.shown))}
+	g.cleaned = -1
+}
+
+func indexIn(list []string, v string) int {
+	for i, s := range list {
+		if s == v {
+			return i
+		}
+	}
+	return -1
+}
+
+// number reads a field, and says whether it holds a number within l.
+func number(ed *widget.Editor, l app.Limit) (int, bool) {
+	n, err := strconv.Atoi(strings.TrimSpace(ed.Text()))
+	return n, err == nil && n >= l.Min && n <= l.Max
+}
+
+// read is what the form says, and whether every number in it is one.
+func (g *generalForm) read(langChosen bool) (app.GeneralSettings, bool) {
+	v := g.loaded
+	ok := true
+	for _, f := range []struct {
+		ed   *widget.Editor
+		l    app.Limit
+		into *int
+	}{
+		{&g.port, app.PortLimit, &v.Port}, {&g.trapPort, app.PortLimit, &v.TrapPort},
+		{&g.timeout, app.TimeoutLimit, &v.Timeout}, {&g.retries, app.RetriesLimit, &v.Retries},
+		{&g.retention, app.RetentionLimit, &v.RetentionDays},
+	} {
+		n, good := number(f.ed, f.l)
+		ok = ok && good
+		*f.into = n
+	}
+	v.SkipSetConfirm = !g.confirmSet.Value
+	v.AutoResume = g.autoResume.Value
+	v.PersistTraps = g.persistTraps.Value
+	v.TrapNotifications = g.trapNotify.Value
+	v.MonitorNotifications = g.monitorNotify.Value
+	v.AutoCheckUpdates = g.autoCheck.Value
+	v.Theme = app.Themes[g.theme.Selected]
+	// A language is written only when one was picked: none kept is the
+	// system's, as the webview leaves settings.locale alone.
+	if langChosen {
+		v.Locale = i18n.Supported[g.lang.Selected]
+	}
+	return v, ok
+}
+
+// saveSettings writes what the dialog holds and applies it to this window:
+// the theme at once, the language by reading its translations again.
+func (u *ui) saveSettings() {
+	g := &u.settings.general
+	v, ok := g.read(g.langChosen())
+	if !ok {
+		return
+	}
+	if err := u.app.SaveGeneralSettings(v); err != nil {
+		u.m.tell(message{text: err.Error()}, kit.StateBad)
+		return
+	}
+	u.m.setTheme(v.Theme)
+	if want := i18n.Choose(v.Locale, i18n.System()); want != u.tr.Locale() {
+		if tr, err := i18n.Load(u.locales, want); err == nil {
+			u.tr = tr
+		} else {
+			u.m.tell(message{text: err.Error()}, kit.StateBad)
+		}
+	}
+	u.settings.open = false
+}
+
+// langChosen says whether the language differs from the one loaded, or was
+// named: picking the language already spoken when none was named changes
+// nothing, as the webview's select fires no change for it.
+func (g *generalForm) langChosen() bool {
+	return g.loaded.Locale != "" || i18n.Supported[g.lang.Selected] != g.shown
+}
+
+// settingsDialog draws the dialog over the window and reads what was done in
+// it.
+func (u *ui) settingsDialog(gtx C, f frame) {
+	s := &u.settings
+	if s.dlg.Dismissed(gtx) || s.cancel.Clicked(gtx) {
+		s.open = false
+		return
+	}
+	if s.nav.Update(gtx) {
+		// Each section opens at its top.
+		s.list.Position = layout.Position{}
+	}
+	g := &s.general
+	_, valid := g.read(true)
+	if s.save.Clicked(gtx) && valid {
+		u.saveSettings()
+		if !s.open {
+			return
+		}
+	}
+	u.generalActions(gtx, f)
+
+	items := make([]kit.NavItem, len(settingsSections))
+	for i, sec := range settingsSections {
+		items[i] = kit.NavItem{Label: u.tr.T(sec.key), Icon: sec.icon}
+	}
+	u.th.Dialog(&s.dlg, u.tr.T("settings.title")).WithIcon("settings").Layout(gtx,
+		func(gtx C) D {
+			across := gtx.Metric.PxToDp(gtx.Constraints.Max.X) < 760
+			nav := u.th.Nav(&s.nav, items)
+			nav.Across = across
+			content := func(gtx C) D {
+				return material.List(u.th.Material(), &s.list).Layout(gtx, 1, func(gtx C, _ int) D {
+					return layout.UniformInset(20).Layout(gtx, func(gtx C) D {
+						if settingsSections[s.nav.Selected].id != "general" {
+							return u.sectionNotYet(gtx)
+						}
+						return u.generalSection(gtx, f)
+					})
+				})
+			}
+			if across {
+				return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
+					layout.Rigid(func(gtx C) D { return u.navBar(gtx, nav, true) }),
+					layout.Flexed(1, content))
+			}
+			return layout.Flex{}.Layout(gtx,
+				layout.Rigid(func(gtx C) D { return u.navBar(gtx, nav, false) }),
+				layout.Flexed(1, content))
+		},
+		func(gtx C) D {
+			return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
+				layout.Flexed(1, func(gtx C) D { return D{Size: gtx.Constraints.Min} }),
+				layout.Rigid(u.th.Button(&s.cancel, kit.Secondary, u.tr.T("common.cancel")).Layout),
+				layout.Rigid(layout.Spacer{Width: 10}.Layout),
+				layout.Rigid(u.th.Button(&s.save, kit.Primary, u.tr.T("common.save")).Off(!valid).Layout),
+			)
+		},
+	)
+}
+
+// navBar is the sections' column, on the lighter background with a line
+// beside it, or their row with a line under it.
+func (u *ui) navBar(gtx C, nav kit.NavStyle, across bool) D {
+	c := u.th.C
+	if across {
+		gtx.Constraints.Min.X = gtx.Constraints.Max.X
+	} else {
+		gtx.Constraints.Max.X = gtx.Dp(190)
+		gtx.Constraints.Min = gtx.Constraints.Max
+	}
+	m := op.Record(gtx.Ops)
+	dims := nav.Layout(gtx)
+	call := m.Stop()
+	if across {
+		dims.Size.X = gtx.Constraints.Max.X
+	} else {
+		dims.Size = gtx.Constraints.Max
+	}
+	paint.FillShape(gtx.Ops, c.Cell, clip.Rect{Max: dims.Size}.Op())
+	line := gtx.Dp(1)
+	edge := image.Rect(dims.Size.X-line, 0, dims.Size.X, dims.Size.Y)
+	if across {
+		edge = image.Rect(0, dims.Size.Y-line, dims.Size.X, dims.Size.Y)
+	}
+	paint.FillShape(gtx.Ops, c.Border, clip.Rect(edge).Op())
+	call.Add(gtx.Ops)
+	return dims
+}
+
+// sectionNotYet is the page of a section this window does not edit yet.
+func (u *ui) sectionNotYet(gtx C) D {
+	return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
+		layout.Rigid(func(gtx C) D {
+			return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
+				layout.Rigid(func(gtx C) D {
+					return icon.Layout(gtx, settingsSections[u.settings.nav.Selected].icon, 18, u.th.C.Accent)
+				}),
+				layout.Rigid(layout.Spacer{Width: 10}.Layout),
+				layout.Rigid(u.th.Label(16, u.th.C.Text, u.tr.T(settingsSections[u.settings.nav.Selected].key)).Bold().Layout),
+			)
+		}),
+		layout.Rigid(layout.Spacer{Height: 12}.Layout),
+		layout.Rigid(u.th.Label(13, u.th.C.Muted, u.tr.T("native.settings.notYet")).Wrapped(6).Layout),
+	)
+}
+
+// cleanupDays is how much history "Clean up now" keeps for a retention of
+// days: 0 means keep everything, and the webview cleans up to its default,
+// 30, rather than asking the database to delete every reading older than now.
+func cleanupDays(days int) int {
+	if days == 0 {
+		return 30
+	}
+	return days
+}
+
+// generalActions starts what the General section's buttons ask for, on their
+// own goroutines, whose answers come back through post and tell.
+func (u *ui) generalActions(gtx C, f frame) {
+	g := &u.settings.general
+	if g.cleanup.Clicked(gtx) && f.started && !g.cleaning {
+		days, ok := number(&g.retention, app.RetentionLimit)
+		if ok {
+			g.cleaning = true
+			src := u.app
+			go func() {
+				n, err := src.MonitorCleanup(cleanupDays(days))
+				if err != nil {
+					u.m.tell(message{text: err.Error()}, kit.StateBad)
+				}
+				u.m.post(func() {
+					g.cleaning = false
+					g.cleaned = n
+					if err != nil {
+						g.cleaned = -1
+					}
+				})
+			}()
+		}
+	}
+	if g.check.Clicked(gtx) && f.started && !g.checking {
+		g.checking = true
+		src := u.app
+		go func() {
+			info := src.CheckForUpdate()
+			u.m.post(func() { g.checking = false })
+			switch {
+			case info.Error != "":
+				// A check that failed is said as one, never as up to date.
+				u.m.tell(message{key: "update.checkFailed", args: []any{"error", info.Error}}, kit.StateBad)
+			case info.Available:
+				u.m.tell(message{key: "update.available", args: []any{"version", strings.TrimPrefix(info.LatestVersion, "v")}}, kit.StateValue)
+			default:
+				u.m.tell(message{key: "update.upToDate"}, kit.StateGood)
+			}
+		}()
+	}
+}
+
+// generalSection is GeneralSettings.svelte's fieldsets, in its order. The
+// privacy one is left out: anonymous mode masks what the webview shows, and
+// this window masks nothing yet.
+func (u *ui) generalSection(gtx C, f frame) D {
+	g := &u.settings.general
+	th, tr := u.th, u.tr
+	gap := layout.Spacer{Height: 18}.Layout
+	return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
+		layout.Rigid(func(gtx C) D {
+			return th.Section(gtx, tr.T("settings.general.networkTitle"), "", func(gtx C) D {
+				return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
+					layout.Rigid(func(gtx C) D {
+						return u.formGrid(gtx,
+							u.numberField(tr.T("settings.general.pollingPort"), &g.port, app.PortLimit),
+							u.numberField(tr.T("settings.general.trapPort"), &g.trapPort, app.PortLimit),
+							u.numberField(tr.T("settings.general.timeout"), &g.timeout, app.TimeoutLimit),
+							u.numberField(tr.T("settings.general.retries"), &g.retries, app.RetriesLimit),
+						)
+					}),
+					layout.Rigid(layout.Spacer{Height: 14}.Layout),
+					layout.Rigid(th.Checkbox(&g.confirmSet, tr.T("settings.general.confirmBeforeSet")).Layout),
+				)
+			})
+		}),
+		layout.Rigid(gap),
+		layout.Rigid(func(gtx C) D {
+			return th.Section(gtx, tr.T("settings.general.persistenceTitle"), "database", func(gtx C) D {
+				return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
+					layout.Rigid(func(gtx C) D {
+						return u.labelled(gtx, tr.T("settings.general.retentionDays"), func(gtx C) D {
+							_, ok := number(&g.retention, app.RetentionLimit)
+							return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
+								layout.Rigid(th.Field(&g.retention, "").Wide(80).Wrong(!ok).Layout),
+								layout.Rigid(layout.Spacer{Width: 10}.Layout),
+								layout.Flexed(1, th.Label(12, th.C.Muted, tr.T("settings.general.retentionHint")).Layout),
+							)
+						})
+					}),
+					layout.Rigid(layout.Spacer{Height: 10}.Layout),
+					layout.Rigid(th.Checkbox(&g.autoResume, tr.T("settings.general.pollingAutoResume")).Layout),
+					layout.Rigid(layout.Spacer{Height: 8}.Layout),
+					layout.Rigid(th.Checkbox(&g.persistTraps, tr.T("settings.general.trapPersist")).Layout),
+					layout.Rigid(layout.Spacer{Height: 8}.Layout),
+					layout.Rigid(th.Checkbox(&g.trapNotify, tr.T("settings.general.nativeNotifications")).Layout),
+					layout.Rigid(layout.Spacer{Height: 8}.Layout),
+					layout.Rigid(th.Checkbox(&g.monitorNotify, tr.T("settings.general.monitorNotifications")).Layout),
+					layout.Rigid(layout.Spacer{Height: 12}.Layout),
+					layout.Rigid(func(gtx C) D {
+						label := tr.T("settings.general.cleanupNow")
+						if g.cleaning {
+							label = "…"
+						}
+						_, ok := number(&g.retention, app.RetentionLimit)
+						return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
+							layout.Rigid(th.Button(&g.cleanup, kit.Primary, label).Smaller().Off(g.cleaning || !ok || !f.started).Layout),
+							layout.Rigid(layout.Spacer{Width: 10}.Layout),
+							layout.Flexed(1, func(gtx C) D {
+								if g.cleaned < 0 {
+									return D{}
+								}
+								return th.Label(12, th.C.Good, tr.T("settings.general.cleanupResult", "count", g.cleaned)).Layout(gtx)
+							}),
+						)
+					}),
+				)
+			})
+		}),
+		layout.Rigid(gap),
+		layout.Rigid(func(gtx C) D {
+			return th.Section(gtx, tr.T("settings.general.updatesTitle"), "refresh-cw", func(gtx C) D {
+				return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
+					layout.Rigid(func(gtx C) D {
+						label, glyph := tr.T("settings.general.checkNow"), "refresh-cw"
+						if g.checking {
+							label, glyph = tr.T("update.checking"), "loader-circle"
+						}
+						return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
+							layout.Flexed(1, th.Label(13, th.C.TextLight, tr.T("update.currentVersion", "version", strings.TrimPrefix(u.version, "v"))).Layout),
+							layout.Rigid(th.Button(&g.check, kit.Primary, label).WithIcon(glyph).Smaller().Off(g.checking || !f.started).Layout),
+						)
+					}),
+					layout.Rigid(layout.Spacer{Height: 12}.Layout),
+					layout.Rigid(th.Checkbox(&g.autoCheck, tr.T("settings.general.autoCheck")).Layout),
+				)
+			})
+		}),
+		layout.Rigid(gap),
+		layout.Rigid(func(gtx C) D {
+			return th.Section(gtx, tr.T("settings.general.theme"), "palette", func(gtx C) D {
+				return u.labelled(gtx, tr.T("settings.general.themeHint"), func(gtx C) D {
+					gtx.Constraints.Max.X = min(gtx.Constraints.Max.X, gtx.Dp(400))
+					return th.Segmented(&g.theme,
+						tr.T("settings.general.themeSystem"), tr.T("settings.general.themeDark"), tr.T("settings.general.themeLight"),
+					).WithIcons("monitor", "moon", "sun").Stretched().Layout(gtx)
+				})
+			})
+		}),
+		layout.Rigid(gap),
+		layout.Rigid(func(gtx C) D {
+			return th.Section(gtx, tr.T("settings.general.language"), "globe", func(gtx C) D {
+				return u.labelled(gtx, tr.T("settings.general.languageHint"), func(gtx C) D {
+					names := make([]string, len(i18n.Supported))
+					for i, l := range i18n.Supported {
+						names[i] = i18n.Names[l]
+					}
+					return th.Select(&g.lang, names...).Wide(300).Layout(gtx)
+				})
+			})
+		}),
+	)
+}
+
+// numberField is a label over a field taking digits, its border in the error
+// colour while what it holds is outside l.
+func (u *ui) numberField(label string, ed *widget.Editor, l app.Limit) layout.Widget {
+	return func(gtx C) D {
+		return u.labelled(gtx, label, func(gtx C) D {
+			_, ok := number(ed, l)
+			return u.th.Field(ed, "").Wrong(!ok).Layout(gtx)
+		})
+	}
+}
+
+// labelled is .form-group: the label over what it names.
+func (u *ui) labelled(gtx C, label string, w layout.Widget) D {
+	return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
+		layout.Rigid(u.th.Label(13, u.th.C.TextLight, label).Layout),
+		layout.Rigid(layout.Spacer{Height: 5}.Layout),
+		layout.Rigid(w),
+	)
+}
+
+// grid lays cells out two to a row, as .settings-grid does, one to a row
+// when there is not room for two.
+func (u *ui) formGrid(gtx C, cells ...layout.Widget) D {
+	cols := 2
+	if gtx.Metric.PxToDp(gtx.Constraints.Max.X) < 360 {
+		cols = 1
+	}
+	var rows []layout.FlexChild
+	for i := 0; i < len(cells); i += cols {
+		row := cells[i:min(i+cols, len(cells))]
+		if i > 0 {
+			rows = append(rows, layout.Rigid(layout.Spacer{Height: 15}.Layout))
+		}
+		rows = append(rows, layout.Rigid(func(gtx C) D {
+			var children []layout.FlexChild
+			for j, cell := range row {
+				if j > 0 {
+					children = append(children, layout.Rigid(layout.Spacer{Width: 20}.Layout))
+				}
+				children = append(children, layout.Flexed(1, cell))
+			}
+			for j := len(row); j < cols; j++ {
+				children = append(children, layout.Rigid(layout.Spacer{Width: 20}.Layout), layout.Flexed(1, func(gtx C) D { return D{} }))
+			}
+			return layout.Flex{}.Layout(gtx, children...)
+		}))
+	}
+	return layout.Flex{Axis: layout.Vertical}.Layout(gtx, rows...)
+}

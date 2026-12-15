@@ -7,6 +7,10 @@ package kit
 import (
 	"embed"
 	"fmt"
+	"gioui.org/io/event"
+	"gioui.org/io/pointer"
+	"gioui.org/op/clip"
+	"image"
 	"image/color"
 
 	"gioui.org/font"
@@ -84,7 +88,9 @@ type Colours struct {
 	BadFill, BadFillHover  color.NRGBA // --error-dark and --error-hover: a danger button
 	OnStatus               color.NRGBA // text on Good, Bad or Warn
 	OID, Name              color.NRGBA
-	Dark                   bool
+	// Backdrop is --backdrop-color, under a modal dialog.
+	Backdrop color.NRGBA
+	Dark     bool
 }
 
 func coloursOf(tokens map[string]uint32, dark bool) Colours {
@@ -106,8 +112,18 @@ func coloursOf(tokens map[string]uint32, dark bool) Colours {
 		BadFill: c("--error-dark"), BadFillHover: c("--error-hover"),
 		OnStatus: c("--text-on-status"),
 		OID:      c("--oid-color"), Name: c("--name-color"),
-		Dark: dark,
+		Backdrop: backdrop(dark),
+		Dark:     dark,
 	}
+}
+
+// backdrop is style.css's --backdrop-color, black at 0.6 over the dark theme
+// and 0.4 over the light: an alpha the hexadecimal tokens above cannot carry.
+func backdrop(dark bool) color.NRGBA {
+	if dark {
+		return Wash(RGB(0), 0.6)
+	}
+	return Wash(RGB(0), 0.4)
 }
 
 // Hover is --hover-overlay: white over the dark theme, black over the light.
@@ -209,6 +225,33 @@ type Theme struct {
 	// mat is Gio's material theme, for the parts of Gio drawn through it: an
 	// editor's selection, a list's scrollbar.
 	mat *material.Theme
+	// window is the window's size and pressAt where the pointer last
+	// pressed in it, both from Root: what an overlay needs to open where
+	// there is room.
+	window  image.Point
+	pressAt image.Point
+	root    int
+}
+
+// Root is the window's first layout, under everything else: it gives the
+// theme the window's size, and registers a handler over the whole window,
+// which every press reaches — Gio delivers a press to the handlers of the
+// areas enclosing the one it hit — so that a select knows where it is.
+// What it returns is popped once the window is laid out.
+func (th *Theme) Root(gtx C) clip.Stack {
+	th.window = gtx.Constraints.Max
+	for {
+		ev, ok := gtx.Event(pointer.Filter{Target: &th.root, Kinds: pointer.Press})
+		if !ok {
+			break
+		}
+		if e, ok := ev.(pointer.Event); ok {
+			th.pressAt = e.Position.Round()
+		}
+	}
+	st := clip.Rect{Max: th.window}.Push(gtx.Ops)
+	event.Op(gtx.Ops, &th.root)
+	return st
 }
 
 // NewTheme is the theme in its dark colours; SetDark switches them.

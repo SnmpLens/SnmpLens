@@ -1,0 +1,239 @@
+package kit
+
+import (
+	"image"
+
+	"gioui.org/io/event"
+	"gioui.org/io/pointer"
+	"gioui.org/layout"
+	"gioui.org/op"
+	"gioui.org/op/clip"
+	"gioui.org/op/paint"
+	"gioui.org/unit"
+	"gioui.org/widget"
+	"gioui.org/widget/material"
+
+	"SnmpLens/internal/native/icon"
+)
+
+// Dialog is the state of a modal dialog: its close button and the backdrop,
+// a click on which closes it as the webview's onBackdrop does. Escape is the
+// window's to read, since it knows which dialog is on top.
+type Dialog struct {
+	close, backdrop widget.Clickable
+}
+
+// Dismissed says whether the close button or the backdrop was clicked.
+func (d *Dialog) Dismissed(gtx C) bool {
+	closed := d.close.Clicked(gtx)
+	return d.backdrop.Clicked(gtx) || closed
+}
+
+// DialogStyle draws a modal dialog as the webview's .modal: a backdrop over
+// the window, and centred in it a card with a header (an icon, the title, ×),
+// a body and a row of actions on the lighter background.
+type DialogStyle struct {
+	th    *Theme
+	d     *Dialog
+	Title string
+	Icon  string
+	// MaxWidth is the widest the dialog is; it is never wider than 90% of the
+	// window, nor taller than 88% of it.
+	MaxWidth unit.Dp
+}
+
+func (th *Theme) Dialog(d *Dialog, title string) DialogStyle {
+	return DialogStyle{th: th, d: d, Title: title, MaxWidth: 880}
+}
+
+func (s DialogStyle) WithIcon(name string) DialogStyle { s.Icon = name; return s }
+func (s DialogStyle) Wide(w unit.Dp) DialogStyle       { s.MaxWidth = w; return s }
+
+// Layout draws the dialog over the whole of gtx.Constraints.Max. The body is
+// given the height the header and the actions leave, exactly: what it holds
+// scrolls inside it.
+func (s DialogStyle) Layout(gtx C, body, actions layout.Widget) D {
+	c := s.th.C
+	win := gtx.Constraints.Max
+	s.d.backdrop.Layout(gtx, func(gtx C) D {
+		paint.FillShape(gtx.Ops, c.Backdrop, clip.Rect{Max: win}.Op())
+		return D{Size: win}
+	})
+
+	size := image.Pt(min(gtx.Dp(s.MaxWidth), win.X*9/10), win.Y*88/100)
+	defer op.Offset(image.Pt((win.X-size.X)/2, (win.Y-size.Y)/2)).Push(gtx.Ops).Pop()
+	radius := gtx.Dp(8)
+	r := image.Rectangle{Max: size}
+	// A soft edge under the card, as its box-shadow.
+	for i := 1; i <= 4; i++ {
+		e := gtx.Dp(unit.Dp(i * 2))
+		Fill(gtx, Wash(RGB(0), 0.06), image.Rect(-e/2, -e/4, size.X+e/2, size.Y+e), radius+e)
+	}
+	cut := clip.UniformRRect(r, radius).Push(gtx.Ops)
+	defer cut.Pop()
+	// The card takes the pointer: a click in it does not reach the backdrop.
+	event.Op(gtx.Ops, s.d)
+	paint.FillShape(gtx.Ops, c.Card, clip.Rect(r).Op())
+
+	gtx.Constraints = layout.Exact(size)
+	line := gtx.Dp(1)
+	return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
+		layout.Rigid(func(gtx C) D {
+			dims := layout.Inset{Left: 20, Right: 12, Top: 12, Bottom: 12}.Layout(gtx, func(gtx C) D {
+				gtx.Constraints.Min.X = gtx.Constraints.Max.X
+				return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
+					layout.Rigid(func(gtx C) D {
+						if s.Icon == "" {
+							return D{}
+						}
+						return layout.Inset{Right: 10}.Layout(gtx, func(gtx C) D { return icon.Layout(gtx, s.Icon, 20, c.Text) })
+					}),
+					layout.Flexed(1, s.th.Label(20, c.Text, s.Title).Bold().Layout),
+					layout.Rigid(s.th.IconButton(&s.d.close, "x").Layout),
+				)
+			})
+			paint.FillShape(gtx.Ops, c.Border, clip.Rect{Min: image.Pt(0, dims.Size.Y-line), Max: dims.Size}.Op())
+			return dims
+		}),
+		layout.Flexed(1, func(gtx C) D {
+			gtx.Constraints.Min = gtx.Constraints.Max
+			return body(gtx)
+		}),
+		layout.Rigid(func(gtx C) D {
+			m := op.Record(gtx.Ops)
+			dims := layout.Inset{Left: 20, Right: 20, Top: 12, Bottom: 12}.Layout(gtx, func(gtx C) D {
+				gtx.Constraints.Min.X = gtx.Constraints.Max.X
+				return actions(gtx)
+			})
+			call := m.Stop()
+			paint.FillShape(gtx.Ops, c.Cell, clip.Rect{Max: dims.Size}.Op())
+			paint.FillShape(gtx.Ops, c.Border, clip.Rect{Max: image.Pt(dims.Size.X, line)}.Op())
+			call.Add(gtx.Ops)
+			return dims
+		}),
+	)
+}
+
+// NavItem is one entry of a NavStyle.
+type NavItem struct {
+	Label string
+	Icon  string
+}
+
+// NavStyle is the settings' list of sections, SettingsModal.svelte's
+// .settings-nav: down the side, or across the top when Across is set (a
+// narrow dialog), scrolling sideways when the row is wider than the dialog
+// as the webview's does; the chosen one in the accent on its wash.
+type NavStyle struct {
+	th     *Theme
+	choice *Choice
+	Items  []NavItem
+	Across bool
+}
+
+func (th *Theme) Nav(c *Choice, items []NavItem) NavStyle {
+	return NavStyle{th: th, choice: c, Items: items}
+}
+
+func (n NavStyle) Layout(gtx C) D {
+	if n.Across {
+		n.choice.row.Axis = layout.Horizontal
+		// With a scrollbar under it, as overflow-x gives one: a wheel turns a
+		// list down, never across.
+		return layout.UniformInset(8).Layout(gtx, func(gtx C) D {
+			return material.List(n.th.mat, &n.choice.row).Layout(gtx, len(n.Items), func(gtx C, i int) D {
+				return layout.UniformInset(1).Layout(gtx, func(gtx C) D { return n.item(gtx, i, n.Items[i]) })
+			})
+		})
+	}
+	children := make([]layout.FlexChild, 0, len(n.Items))
+	for i, item := range n.Items {
+		children = append(children, layout.Rigid(func(gtx C) D {
+			return layout.UniformInset(1).Layout(gtx, func(gtx C) D {
+				gtx.Constraints.Min.X = gtx.Constraints.Max.X
+				return n.item(gtx, i, item)
+			})
+		}))
+	}
+	return layout.UniformInset(8).Layout(gtx, func(gtx C) D {
+		return layout.Flex{Axis: layout.Vertical}.Layout(gtx, children...)
+	})
+}
+
+func (n NavStyle) item(gtx C, i int, item NavItem) D {
+	c := n.th.C
+	click := n.choice.click(i)
+	return click.Layout(gtx, func(gtx C) D {
+		on := n.choice.Selected == i
+		fg := c.Muted
+		if on {
+			fg = c.Accent
+		} else if click.Hovered() {
+			fg = c.Text
+		}
+		m := op.Record(gtx.Ops)
+		dims := layout.Inset{Left: 12, Right: 12, Top: 9, Bottom: 9}.Layout(gtx, func(gtx C) D {
+			return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
+				layout.Rigid(func(gtx C) D { return icon.Layout(gtx, item.Icon, 15, fg) }),
+				layout.Rigid(layout.Spacer{Width: 9}.Layout),
+				layout.Rigid(n.th.Label(unit.Sp(n.th.TextSize), fg, item.Label).Medium().Layout),
+			)
+		})
+		call := m.Stop()
+		if !n.Across {
+			dims.Size.X = max(dims.Size.X, gtx.Constraints.Min.X)
+		}
+		r := image.Rectangle{Max: dims.Size}
+		switch {
+		case on:
+			Fill(gtx, Wash(c.Accent, 0.1), r, gtx.Dp(5))
+		case click.Hovered():
+			Fill(gtx, c.Hover(), r, gtx.Dp(5))
+		}
+		call.Add(gtx.Ops)
+		if gtx.Focused(click) {
+			FocusRing(gtx, n.th, dims.Size, gtx.Dp(5))
+		}
+		pointer.CursorPointer.Add(gtx.Ops)
+		return dims
+	})
+}
+
+// Section is App.svelte's fieldset: a rounded border with its legend set into
+// the top edge, an icon beside it when there is one.
+func (th *Theme) Section(gtx C, legend, glyph string, w layout.Widget) D {
+	c := th.C
+	gtx.Constraints.Min.X = gtx.Constraints.Max.X
+	// The legend as wide as its words, or its background hides the whole
+	// edge.
+	lg := gtx
+	lg.Constraints.Min = image.Point{}
+	lm := op.Record(gtx.Ops)
+	ldims := layout.Inset{Left: 8, Right: 8}.Layout(lg, func(gtx C) D {
+		return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
+			layout.Rigid(func(gtx C) D {
+				if glyph == "" {
+					return D{}
+				}
+				return layout.Inset{Right: 6}.Layout(gtx, func(gtx C) D { return icon.Layout(gtx, glyph, 15, c.Text) })
+			}),
+			layout.Rigid(th.Label(15, c.Text, legend).Medium().Layout),
+		)
+	})
+	legendCall := lm.Stop()
+	top := ldims.Size.Y / 2
+
+	bm := op.Record(gtx.Ops)
+	bdims := layout.Inset{Left: 18, Right: 18, Top: unit.Dp(gtx.Metric.PxToDp(ldims.Size.Y)) + 6, Bottom: 18}.Layout(gtx, w)
+	bodyCall := bm.Stop()
+
+	size := image.Pt(gtx.Constraints.Max.X, bdims.Size.Y)
+	Outline(gtx, c.Border, image.Rect(0, top, size.X, size.Y), gtx.Dp(6), gtx.Dp(1))
+	// The legend is set into the border: its background hides the line.
+	off := op.Offset(image.Pt(gtx.Dp(10), 0)).Push(gtx.Ops)
+	paint.FillShape(gtx.Ops, c.Card, clip.Rect{Max: ldims.Size}.Op())
+	legendCall.Add(gtx.Ops)
+	off.Pop()
+	bodyCall.Add(gtx.Ops)
+	return D{Size: size}
+}

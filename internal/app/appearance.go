@@ -60,16 +60,12 @@ func (a *App) AppearanceSetTheme(theme string) {
 // "light" — and "system" when it names none or cannot be read, the default
 // settingsStore starts from.
 func (a *App) keptTheme() string {
-	switch s := a.keptSettings(); s.Theme {
+	switch s := a.windowSettings(); s.Theme {
 	case "dark", "light":
 		return s.Theme
 	}
 	return "system"
 }
-
-// keptSettings is what a window drawn in Go reads of the settings document
-// before it opens: the theme and the language, empty when it cannot be read.
-func (a *App) keptSettings() WindowSettings { return a.windowSettings() }
 
 // followDesktopAppearance reads the desktop's preference and follows its
 // changes until the application stops.

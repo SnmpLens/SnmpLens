@@ -1,6 +1,8 @@
 package native
 
 import (
+	"SnmpLens/internal/native/kit"
+
 	"log"
 	"time"
 
@@ -110,7 +112,7 @@ func (m *model) setVersion(set func(string) error, v string) {
 	go func() {
 		if err := set(v); err != nil {
 			log.Printf("native: switching to %s: %v", v, err)
-			m.tell(message{text: err.Error()})
+			m.tell(message{text: err.Error()}, kit.StateBad)
 		}
 		m.refreshHead()
 	}()

@@ -3,6 +3,8 @@ package i18n
 import (
 	"os"
 	"path/filepath"
+	"regexp"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -146,5 +148,24 @@ func TestTheLocaleIsTheSettingsThenTheSystems(t *testing.T) {
 		if got := Choose(c.saved, c.system); got != c.want {
 			t.Errorf("Choose(%q, %q) = %q, want %q", c.saved, c.system, got, c.want)
 		}
+	}
+}
+
+// The languages offered, their order and their names are the webview's
+// SUPPORTED_LOCALES.
+func TestTheLanguagesAreTheWebviews(t *testing.T) {
+	src, err := os.ReadFile(filepath.Join(locales(t), "index.js"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var codes []string
+	for _, m := range regexp.MustCompile(`\{ code: '([a-z]+)', label: '([^']+)' \}`).FindAllStringSubmatch(string(src), -1) {
+		codes = append(codes, m[1])
+		if Names[m[1]] != m[2] {
+			t.Errorf("%s is %q in index.js and %q here", m[1], m[2], Names[m[1]])
+		}
+	}
+	if !slices.Equal(codes, Supported) {
+		t.Errorf("index.js offers %v, this window %v", codes, Supported)
 	}
 }

@@ -100,7 +100,7 @@ func (l *Lifecycle) Theme() string { return l.a.keptTheme() }
 // Locale is the language the settings name ("fr"), empty when they name none
 // and the window is to speak the system's, as setupI18n reads it. It can be
 // asked before Start.
-func (l *Lifecycle) Locale() string { return l.a.keptSettings().Locale }
+func (l *Lifecycle) Locale() string { return l.a.windowSettings().Locale }
 
 // Settings is what a window drawn in Go shows of the settings: the targets,
 // the SNMP version, the trap port, with the webview's defaults.
@@ -115,6 +115,14 @@ func (l *Lifecycle) SetSnmpVersion(v string) error {
 	}
 	return fmt.Errorf("no SNMP version %q", v)
 }
+
+// GeneralSettings is the settings dialog's General section as the document
+// holds it, with the webview's defaults.
+func (l *Lifecycle) GeneralSettings() GeneralSettings { return l.a.generalSettings() }
+
+// SaveGeneralSettings writes the General section into the settings document
+// with every other field kept, and refuses what is out of its limits.
+func (l *Lifecycle) SaveGeneralSettings(g GeneralSettings) error { return l.a.saveGeneralSettings(g) }
 
 // TrapListenerRunning says whether the supervision this window drives is
 // listening for notifications, which the header shows.

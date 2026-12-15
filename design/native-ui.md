@@ -170,7 +170,16 @@ Proposed on 2026-12-15, the prototype seen.
     field kept (`Lifecycle.SetSnmpVersion`). What only the webview has yet — the targets, the simulator, the
     settings, the pages other than the Dashboard — says so rather than doing nothing.
   - [ ] **c. The rest of the components**: menus and drop-downs, dialogs, tooltips, notifications, and the list, the
-    table and the tree drawn for thousands of rows (only what is on screen is laid out).
+    table and the tree drawn for thousands of rows (only what is on screen is laid out). The dialog, the drop-down
+    list, the fieldset and the notifications came first, with the settings that needed them (below); the menus, the
+    tooltips and the long lists remain.
+  - **The settings, a section at a time**, the user's order of 2026-12-15, between c and d: the dialog
+    (`settings.go`) and General first — the network defaults, the history kept, the updates, the theme, the
+    language — written through `Lifecycle.SaveGeneralSettings`, which writes those fields and keeps every other,
+    and applied to the window at once. A section not yet drawn says so in the dialog. Then Service, then SNMP with
+    d (the identifiers and profiles are sealed, and Go must open and seal them), MIBs and presets, Notifications,
+    Backup. Left out on purpose: Reset and Debug, and anonymous mode, which masks what the webview shows and nothing
+    of this window yet.
   - [ ] **d. A target's identifiers resolved in Go** (`getEffectiveSettings`: its profile, its overrides or the
     defaults), held to the JavaScript by one table of cases both tests read, as `testdata/mibselection.json` is.
   - [ ] **e. The Monitor page.**

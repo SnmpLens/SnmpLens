@@ -67,6 +67,22 @@ func TestTheColoursAreTheStylesheets(t *testing.T) {
 			}
 		}
 	}
+	// The backdrop is black at an alpha, which the hexadecimal tokens cannot
+	// carry.
+	for _, theme := range []struct {
+		sel  string
+		dark bool
+	}{{":root", true}, {`[data-theme="light"]`, false}} {
+		m := regexp.MustCompile(`--backdrop-color:\s*rgba\(0, 0, 0, ([0-9.]+)\)`).FindStringSubmatch(block(t, css, theme.sel))
+		if m == nil {
+			t.Errorf("%s: no --backdrop-color in black", theme.sel)
+			continue
+		}
+		alpha, _ := strconv.ParseFloat(m[1], 64)
+		if got, want := backdrop(theme.dark), Wash(RGB(0), alpha); got != want {
+			t.Errorf("%s: the backdrop is %v here and %v in style.css", theme.sel, got, want)
+		}
+	}
 	// Both themes give every colour the drawing asks for.
 	for name := range darkTokens {
 		if _, ok := lightTokens[name]; !ok {

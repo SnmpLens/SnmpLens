@@ -62,11 +62,14 @@ func indexOf(t tabID) int {
 }
 
 // shortcuts reads the window's keys: Ctrl and a tab's figure, Ctrl+B for the
-// MIB panel, Escape for the drawer. Ctrl is the platform's shortcut key, Cmd
-// on macOS.
+// MIB panel, Ctrl+, for the settings, Escape for the dialog or the drawer.
+// Ctrl is the platform's shortcut key, Cmd on macOS. It is read once
+// everything is laid out, so that what has the focus — an open list — takes
+// a key first; what it changes is drawn at the next frame.
 func (u *ui) shortcuts(gtx C, class widthClass) {
 	filters := []event.Filter{
 		key.Filter{Required: key.ModShortcut, Name: "B"},
+		key.Filter{Required: key.ModShortcut, Name: ","},
 		key.Filter{Name: key.NameEscape},
 	}
 	for _, t := range tabs {
@@ -81,9 +84,18 @@ func (u *ui) shortcuts(gtx C, class widthClass) {
 		if !ok || e.State != key.Press {
 			continue
 		}
+		gtx.Execute(op.InvalidateCmd{})
 		switch {
+		case u.settings.open:
+			// The dialog is modal: Escape closes it as Cancel does, and the
+			// rest waits for it.
+			if e.Name == key.NameEscape {
+				u.settings.open = false
+			}
 		case e.Name == key.NameEscape:
 			u.panel.drawer = false
+		case e.Name == ",":
+			u.openSettings()
 		case e.Name == "B" && e.Modifiers.Contain(key.ModShortcut):
 			u.panel.switchIt(class)
 		case e.Modifiers.Contain(key.ModShortcut):
@@ -98,7 +110,7 @@ func (u *ui) shortcuts(gtx C, class widthClass) {
 
 // notYet says that something only the webview window has.
 func (u *ui) notYet(what string) {
-	u.m.tell(message{key: "native.notYet", args: []any{"what", what}})
+	u.m.tell(message{key: "native.notYet", args: []any{"what", what}}, kit.StateWarn)
 }
 
 // tabBar is the row of tabs, with their badges and marks: the traps that
@@ -185,9 +197,15 @@ func (u *ui) body(gtx C, f frame, view panelView) D {
 // layout draws the window: the header, the panel and the page, the status
 // bar, and the drawer over them on a narrow window.
 func (u *ui) layout(gtx C) D {
+	defer u.th.Root(gtx).Pop()
+	for _, f := range u.m.takePosted() {
+		f()
+	}
+	for _, t := range u.m.takeTold() {
+		u.toasts.Add(u.say(t.msg), t.state, gtx.Now)
+	}
 	f := u.snapshot()
 	class := classOf(float32(gtx.Constraints.Max.X) / gtx.Metric.PxPerDp)
-	u.shortcuts(gtx, class)
 	u.update(gtx, f, class)
 	view := u.panel.view(class)
 
@@ -207,10 +225,11 @@ func (u *ui) layout(gtx C) D {
 		u.drawer(g, f)
 		st.Pop()
 	}
-	if gtx.Now.Before(f.notice.until) {
-		// Drawn again when it is to go.
-		gtx.Execute(op.InvalidateCmd{At: f.notice.until})
+	if u.settings.open {
+		u.settingsDialog(gtx, f)
 	}
+	u.th.Toasts(&u.toasts).Layout(gtx)
+	u.shortcuts(gtx, class)
 	return dims
 }
 
@@ -224,7 +243,7 @@ func (u *ui) update(gtx C, f frame, class widthClass) {
 	}
 	u.tab.Update(gtx)
 	if u.hdr.version.Update(gtx) {
-		u.m.setVersion(u.setVersion, versions[u.hdr.version.Selected])
+		u.m.setVersion(u.app.SetSnmpVersion, versions[u.hdr.version.Selected])
 	} else {
 		// The switch follows the settings, which the header reads again.
 		for i, v := range versions {
@@ -240,6 +259,6 @@ func (u *ui) update(gtx C, f frame, class widthClass) {
 		u.notYet(u.tr.T("app.status.simulator"))
 	}
 	if u.hdr.settings.Clicked(gtx) {
-		u.notYet(u.tr.T("app.settings"))
+		u.openSettings()
 	}
 }

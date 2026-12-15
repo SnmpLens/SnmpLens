@@ -1,6 +1,8 @@
 package native
 
 import (
+	"SnmpLens/internal/native/kit"
+
 	"encoding/json"
 	"log"
 	"sort"
@@ -47,8 +49,13 @@ type model struct {
 	theme       string
 	desktopDark *bool
 	// mibs is how many MIBs loaded, -1 until they have.
-	mibs   int
-	notice notice
+	mibs int
+	// told and posted wait for the window's next frame (tell, post).
+	told   []told
+	posted []func()
+	// started is set once the application has started and its actions can
+	// be asked for.
+	started bool
 	// head is what the header says (head.go), and refresh asks for it to be
 	// read again.
 	head    head
@@ -73,6 +80,7 @@ func newModel(invalidate func()) *model {
 func (m *model) setSource(src source) {
 	m.mu.Lock()
 	m.src = src
+	m.started = true
 	m.mu.Unlock()
 	if err := m.reload(); err != nil {
 		m.setStatus(message{text: err.Error()})
@@ -127,21 +135,46 @@ type message struct {
 	text string
 }
 
-// notice is a sentence the status bar says for a few seconds, in the warning
-// colour: what a click asked for and this window cannot do, or what failed.
-type notice struct {
+// told is a sentence for a toast, and the colour it is said in.
+type told struct {
 	msg   message
-	until time.Time
+	state kit.State
 }
 
-const noticeFor = 6 * time.Second
-
-// tell says msg in the status bar for noticeFor.
-func (m *model) tell(msg message) {
+// tell says msg in a toast, from any goroutine: StateValue for what is
+// said, StateGood, StateBad or StateWarn for how something went.
+func (m *model) tell(msg message, state kit.State) {
 	m.mu.Lock()
-	m.notice = notice{msg: msg, until: time.Now().Add(noticeFor)}
+	m.told = append(m.told, told{msg, state})
 	m.mu.Unlock()
 	m.invalidate()
+}
+
+// post runs f on the window's goroutine at its next frame: how what a
+// goroutine finds reaches the state the window draws from.
+func (m *model) post(f func()) {
+	m.mu.Lock()
+	m.posted = append(m.posted, f)
+	m.mu.Unlock()
+	m.invalidate()
+}
+
+// takeTold and takePosted hand over what was said and posted since the last
+// frame.
+func (m *model) takeTold() []told {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	t := m.told
+	m.told = nil
+	return t
+}
+
+func (m *model) takePosted() []func() {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	p := m.posted
+	m.posted = nil
+	return p
 }
 
 // setStatus is what the Dashboard says while it has nothing to draw.

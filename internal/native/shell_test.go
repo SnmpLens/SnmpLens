@@ -17,6 +17,7 @@ import (
 	"SnmpLens/internal/app"
 	"SnmpLens/internal/native/i18n"
 	"SnmpLens/pkg/events"
+	"SnmpLens/pkg/updater"
 )
 
 // The panel docks on a wide window, folds to a rail on a medium one and
@@ -105,6 +106,25 @@ type shell struct {
 	u       *ui
 	size    image.Point
 	version chan string
+	app     *fakeApp
+}
+
+// fakeApp is the application as the window asks it, holding its settings in
+// memory.
+type fakeApp struct {
+	version chan string
+	general app.GeneralSettings
+	saved   []app.GeneralSettings
+}
+
+func (f *fakeApp) SetSnmpVersion(v string) error        { f.version <- v; return nil }
+func (f *fakeApp) GeneralSettings() app.GeneralSettings { return f.general }
+func (f *fakeApp) MonitorCleanup(int) (int64, error)    { return 12, nil }
+func (f *fakeApp) CheckForUpdate() updater.UpdateInfo   { return updater.UpdateInfo{} }
+func (f *fakeApp) SaveGeneralSettings(g app.GeneralSettings) error {
+	f.general = g
+	f.saved = append(f.saved, g)
+	return nil
 }
 
 func newShell(t *testing.T, width int) *shell {
@@ -114,8 +134,12 @@ func newShell(t *testing.T, width int) *shell {
 		t.Fatal(err)
 	}
 	s := &shell{t: t, size: image.Pt(width, 700), version: make(chan string, 4)}
+	s.app = &fakeApp{version: s.version, general: app.GeneralSettings{
+		Port: 161, TrapPort: 162, Timeout: 5, Retries: 1, RetentionDays: 30,
+		TrapNotifications: true, AutoCheckUpdates: true, Theme: "system",
+	}}
 	m := newModel(func() {})
-	s.u = newUI(m, &names{}, "test", tr, func(v string) error { s.version <- v; return nil })
+	s.u = newUI(m, &names{}, "test", tr, s.app, os.DirFS("../../frontend/src/i18n"))
 	s.gtx = layout.Context{Ops: new(op.Ops), Source: s.r.Source(), Metric: unit.Metric{PxPerDp: 1, PxPerSp: 1}}
 	s.frame()
 	return s
@@ -241,13 +265,11 @@ func TestTheVersionSwitchWritesTheSettings(t *testing.T) {
 // nothing.
 func TestAButtonThisWindowCannotAnswerSaysSo(t *testing.T) {
 	s := newShell(t, 1400)
-	for x := 60; x < 400 && s.u.m.notice.msg.key == ""; x += 4 {
+	for x := 60; x < 400 && s.u.toasts.Len() == 0; x += 4 {
 		s.click(x, headerHeight/2)
+		s.frame()
 	}
-	if s.u.m.notice.msg.key != "native.notYet" {
-		t.Fatalf("notice %+v", s.u.m.notice)
-	}
-	if got := s.u.say(s.u.m.notice.msg); got == "native.notYet" || got == "" {
-		t.Errorf("said %q", got)
+	if s.u.toasts.Len() != 1 {
+		t.Fatalf("%d toasts", s.u.toasts.Len())
 	}
 }

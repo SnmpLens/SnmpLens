@@ -312,6 +312,14 @@ event the webview is sent: `model.onEvent` runs on the trap listener's own gorou
 it returns (see **The trap path**), so it parses the payload and queues it (`takeTraps`, at most a thousand) and the
 frame does the rest — naming, the toasts while the tab is hidden, the list.
 
+**The Events tab is the webview's** (`internal/native/events.go`, `eventsview.go`), its CSV export aside: the journal
+asked a page at a time with the filter Go applies (`EventsQuery`, the keyset cursor for Load more), acknowledged,
+deleted and cleared through the same bound methods. What is journalled while it is open comes as `event:new`, queued
+as a trap is; a major or critical one is said wherever the window is, as `eventsStore`'s `announce` says it, and one is
+added to the list only when the filter would list it (`liveMatches`, the SQL's conditions, severity and search
+included, which the renderer's `matchesFilter` leaves to the next reload). A title is the stored key in the window's
+language, or the English written at insert.
+
 ## The interface's documents are Go's
 
 What a person builds up in the interface — the settings with the targets, their overrides and the credential

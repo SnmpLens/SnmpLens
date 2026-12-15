@@ -284,6 +284,14 @@ Proposed on 2026-12-15, the prototype seen.
   its varbinds, an SNMPv1 trap's header first. The sender sends a trap or an INFORM in v1 or v2c, an INFORM never
   as v1, with the default community when the field is empty, and says whether the INFORM was acknowledged. A
   listener that cannot bind is said by its cause (`trapListenerMessage`, `utils/trapListenerError.js`'s keys).
+  Then Events (`internal/native/events.go`, `eventsview.go`): `EventsPanel.svelte` but its CSV export. The journal a
+  hundred at a time, newest first, filtered by Go — categories with what is left to acknowledge in each, the lowest
+  severity, the search (typed, then asked after a pause), the unacknowledged — with Load more on the keyset cursor;
+  a row acknowledged, rows selected and acknowledged or deleted together, the raw notification read in a dialog, the
+  journal cleared once confirmed. The header and the filters stay; the journal scrolls under them. What the journal
+  writes while the tab is open comes as `event:new`: a major or critical event is said wherever the window is, and
+  it joins the list when the filter would list it — severity and search included, which the webview's live tail
+  leaves to the next reload. The OIDs are named from the panel's tree as `resolveOidDisplay` names them.
 - [ ] **7. The end.** Wails, Node, Svelte, `wailsjs` and WebKitGTK removed; the tray (`fyne.io/systray`, already
   independent of Wails), single instance, file drops and dialogs, background mode and its close decision done in Go;
   the `.deb`, `.rpm` and Flatpak depend on Gio's libraries instead of WebKitGTK; the site's captures from the

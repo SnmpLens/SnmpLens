@@ -9,6 +9,7 @@ import (
 	"sync"
 	"time"
 
+	"SnmpLens/pkg/events"
 	"SnmpLens/pkg/monitor"
 	"SnmpLens/pkg/storage"
 )
@@ -56,6 +57,9 @@ type model struct {
 	// trapsIn are the notifications that arrived since the last frame,
 	// oldest first, for the Traps tab to take.
 	trapsIn []*trapItem
+	// eventsIn are what the journal wrote since the last frame, for the
+	// Events tab and its notifications.
+	eventsIn []events.Event
 	// started is set once the application has started and its actions can
 	// be asked for.
 	started bool
@@ -194,6 +198,15 @@ func (m *model) takeTraps() []*trapItem {
 	t := m.trapsIn
 	m.trapsIn = nil
 	return t
+}
+
+// takeEvents hands over what the journal wrote since the last frame.
+func (m *model) takeEvents() []events.Event {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	e := m.eventsIn
+	m.eventsIn = nil
+	return e
 }
 
 // clearTraps is the Traps tab's Clear All: the badge counts the list, and
@@ -344,7 +357,21 @@ func (m *model) onEvent(name string, data ...interface{}) {
 			m.tell(trapListenerMessage(data[0]), kit.StateBad)
 		}
 		m.refreshHead()
-	case "event:new", "simulator:changed":
+	case "event:new":
+		if len(data) > 0 {
+			if e, err := readEvent(data[0]); err == nil {
+				m.mu.Lock()
+				m.eventsIn = append(m.eventsIn, e)
+				if len(m.eventsIn) > maxLiveEvents {
+					m.eventsIn = m.eventsIn[len(m.eventsIn)-maxLiveEvents:]
+				}
+				m.mu.Unlock()
+			} else {
+				log.Printf("native: event:new: %v", err)
+			}
+		}
+		m.refreshHead()
+	case "simulator:changed":
 		m.refreshHead()
 	case "update:progress":
 		if len(data) == 0 {

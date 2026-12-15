@@ -180,9 +180,9 @@ Proposed on 2026-12-15, the prototype seen.
     row, Expand and Collapse all, the breadcrumb, the keyboard (arrows, Enter, Home, End, `/`, `?`) and its help, the
     favourites, kept in the webview's document so the two windows share them, and the node's details. The tree is
     `kit.Tree`, which lays out only the rows on screen; its context menu, `kit.Menu`, copies an OID, a name or a
-    path and adds or removes a favourite, and says the GET, the walk and the rest are the Operations page's. One
-    difference: in the compact view the webview chooses the node a row STARTS on, the first of the chain, which is
-    not the node it names; this window chooses the one it ends on.
+    path and adds or removes a favourite, and says the GET, the walk and the rest are the Operations page's. In the
+    compact view a row names the LAST node of its chain, in both windows: the webview chose the first, which a GET
+    from the row then asked for, until both were held to one rule (`utils/treeRows.js`).
   - **The settings, a section at a time**, the user's order of 2026-12-15, between c and d: the dialog
     (`settings.go`) and General first — the network defaults, the history kept, the updates, the theme, the
     language — written through `Lifecycle.SaveGeneralSettings`, which writes those fields and keeps every other,

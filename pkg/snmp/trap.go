@@ -114,6 +114,7 @@ func (c *Client) startTrapListener(port int, users []V3Params) (TrapListenerInfo
 	c.trapBound = bound
 	c.trapDone = done
 	c.trapResult = result
+	c.trapFailed = nil
 
 	go func() {
 		select {
@@ -140,6 +141,8 @@ func (c *Client) startTrapListener(port int, users []V3Params) (TrapListenerInfo
 				c.trapBound = nil
 				c.trapDone = nil
 				c.trapResult = nil
+				// Written above on this goroutine.
+				c.trapFailed = result.err
 			}
 			c.trapMu.Unlock()
 			close(done)
@@ -164,13 +167,16 @@ func (c *Client) startTrapListener(port int, users []V3Params) (TrapListenerInfo
 // once it has. Starting returns before the bind, which happens on the
 // listener's own goroutine, so a port that cannot be opened is only known once
 // Listen has returned without binding — and then the error is a *BindError
-// saying why. It is an error too when no listener runs, or timeout passes
-// first.
+// saying why, whether or not the listener has cleared itself yet. It is an
+// error too when no listener runs, or timeout passes first.
 func (c *Client) TrapListenerBound(timeout time.Duration) error {
 	c.trapMu.Lock()
-	bound, done, result := c.trapBound, c.trapDone, c.trapResult
+	bound, done, result, failed := c.trapBound, c.trapDone, c.trapResult, c.trapFailed
 	c.trapMu.Unlock()
 	if bound == nil {
+		if failed != nil {
+			return failed
+		}
 		return errNotListening
 	}
 	select {

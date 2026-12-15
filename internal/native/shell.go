@@ -103,6 +103,15 @@ func (u *ui) shortcuts(gtx C, class widthClass) {
 			if e.Name == key.NameEscape {
 				u.ops.set.asking = nil
 			}
+		case u.monitor.channels != nil:
+			if e.Name == key.NameEscape {
+				u.monitor.channels = nil
+			}
+		case u.monitor.full != nil && tabs[u.tab.Selected].id == tabMonitor:
+			// The chart put full screen comes back first.
+			if e.Name == key.NameEscape {
+				u.monitor.full = nil
+			}
 		case u.settings.open:
 			// The dialog is modal: Escape steps back out of what it opened,
 			// then closes it as Cancel does, and the rest waits for it.

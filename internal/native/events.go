@@ -359,6 +359,7 @@ func contains(list []string, s string) bool {
 // or critical one is said, as eventsStore's announce says it, and each is
 // added to the list when the list is the newest page of a filter it matches.
 func (u *ui) eventsArrived(gtx C, in []events.Event) {
+	u.incidentsArrived(in)
 	p := &u.events
 	if tabs[u.tab.Selected].id != tabEvents {
 		// Opened again, the tab asks for the newest page again.

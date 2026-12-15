@@ -125,6 +125,7 @@ type fakeApp struct {
 	general app.GeneralSettings
 	saved   []app.GeneralSettings
 	state   map[string]string
+	stateMu sync.Mutex
 	// The targets, the presets the library holds, the sessions bound; what
 	// was asked of the network, behind mu since goroutines ask it.
 	book     *app.TargetBook
@@ -195,11 +196,21 @@ func (f *fakeApp) ListPresets() []preset.Info {
 func (f *fakeApp) MonitorLoadSessions() ([]storage.Session, error) { return f.sessions, nil }
 
 func (f *fakeApp) StateSave(key, value string) error {
+	f.stateMu.Lock()
+	defer f.stateMu.Unlock()
 	if f.state == nil {
 		f.state = map[string]string{}
 	}
 	f.state[key] = value
 	return nil
+}
+
+// stateOf is a document as last written, read under the lock a goroutine
+// writes it under.
+func (f *fakeApp) stateOf(key string) string {
+	f.stateMu.Lock()
+	defer f.stateMu.Unlock()
+	return f.state[key]
 }
 
 func (f *fakeApp) SetSnmpVersion(v string) error        { f.version <- v; return nil }

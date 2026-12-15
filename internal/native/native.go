@@ -100,7 +100,9 @@ func Run(opts app.Options, locales fs.FS) error {
 			favs := readFavourites(docs[favouritesKey])
 			transposed := docs[tableTransposedKey] == "true"
 			queries := readQueries(docs[queriesKey])
+			monitorDoc := readMonitorDoc(docs[monitorViewKey])
 			m.post(func() {
+				u.monitor.adopt(monitorDoc)
 				u.mib.favs, u.ops.transposed = favs, transposed
 				u.ops.queries.list, u.ops.queries.rows = queries, make([]queryRow, len(queries))
 			})

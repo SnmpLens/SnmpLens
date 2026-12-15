@@ -2,6 +2,7 @@ package native
 
 import (
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -17,6 +18,7 @@ type fakeMonitor struct {
 	monMu                               sync.Mutex
 	forms                               []app.PollForm
 	stopped, started, deleted, accepted []string
+	ranges                              []string
 	// split is how many sessions a start makes.
 	split int
 }
@@ -52,6 +54,31 @@ func (f *fakeMonitor) MonitorGetStats(string) (storage.SessionStats, error) {
 	low, high, avg := 3.0, 9.0, 6.25
 	return storage.SessionStats{TotalPoints: 42, FirstTimestamp: "2026-12-15T10:00:00Z", LastTimestamp: "2026-12-15T11:30:00Z",
 		MinValue: &low, MaxValue: &high, AvgValue: &avg, ErrorCount: 2}, nil
+}
+
+// MonitorLoadHistoricalData answers two readings of the range asked, and
+// MonitorLoadBuckets three buckets.
+func (f *fakeMonitor) MonitorLoadHistoricalData(id, from, to string) ([]storage.DataPoint, error) {
+	f.monMu.Lock()
+	f.ranges = append(f.ranges, id+" "+from+" "+to)
+	f.monMu.Unlock()
+	v1, v2 := 5.0, 7.0
+	return []storage.DataPoint{
+		{Target: "10.0.0.1", Timestamp: "2026-12-15T09:10:00Z", Value: &v1, ResponseTimeMs: 3, OID: "1.3.6.1.2.1.1.3.0"},
+		{Target: "10.0.0.1", Timestamp: "2026-12-15T09:20:00Z", Value: &v2, ResponseTimeMs: 4, OID: "1.3.6.1.2.1.1.3.0"},
+	}, nil
+}
+
+func (f *fakeMonitor) MonitorLoadBuckets(id, from, to string, bucket int) ([]storage.Bucket, error) {
+	f.monMu.Lock()
+	f.ranges = append(f.ranges, id+" "+from+" "+to+" "+strconv.Itoa(bucket))
+	f.monMu.Unlock()
+	a, b, c := 1.0, 2.0, 3.0
+	return []storage.Bucket{
+		{Target: "10.0.0.1", OID: "1.3.6.1.2.1.1.3.0", Timestamp: "2026-12-15T06:00:00Z", AvgValue: &a, Count: 4},
+		{Target: "10.0.0.1", OID: "1.3.6.1.2.1.1.3.0", Timestamp: "2026-12-15T07:00:00Z", AvgValue: &b, Count: 4},
+		{Target: "10.0.0.1", OID: "1.3.6.1.2.1.1.3.0", Timestamp: "2026-12-15T08:00:00Z", AvgValue: &c, Count: 4},
+	}, nil
 }
 
 // asked is what the fake was asked, read under its lock.
@@ -233,12 +260,12 @@ func TestASessionIsDrawnAndDriven(t *testing.T) {
 	if got := s.u.describeThresholds(wan); got != "1.3.6.1.2.1.1.3.0 : min 5 · 30s" {
 		t.Errorf("the band's description: %q", got)
 	}
-	lines := s.u.monitorLines(wan, "1.3.6.1.2.1.2.2.1.10.1", octets, modeRate, targetLabels(p.book))
+	lines := s.u.separateChart(wan, card, map[string][]point{"1.3.6.1.2.1.2.2.1.10.1": octets}, "1.3.6.1.2.1.2.2.1.10.1", modeRate, true).lines
 	if len(lines) != 2 || lines[0].label != "core" || lines[1].label != "10.0.0.2" || *lines[0].points[0].v != 200 ||
 		len(lines[1].points) != 4 || lines[1].points[3].v != nil {
 		t.Errorf("the rate's lines: %+v", lines)
 	}
-	latency := s.u.monitorLines(wan, "1.3.6.1.2.1.2.2.1.10.1", octets, modeLatency, nil)
+	latency := s.u.separateChart(wan, card, map[string][]point{"1.3.6.1.2.1.2.2.1.10.1": octets}, "1.3.6.1.2.1.2.2.1.10.1", modeLatency, true).lines
 	if *latency[1].points[0].v != 9 {
 		t.Errorf("the latency's line: %+v", latency[1])
 	}

@@ -1,0 +1,414 @@
+package native
+
+import (
+	"errors"
+	"fmt"
+	"strconv"
+	"strings"
+
+	"gioui.org/widget"
+
+	"SnmpLens/internal/app"
+	"SnmpLens/internal/native/kit"
+	"SnmpLens/pkg/mib"
+	"SnmpLens/pkg/snmp"
+)
+
+// The Operations tab (OperationsPanel.svelte): GET, GETNEXT, GETBULK and
+// WALK to every enabled target, each with its own identifiers, the OID
+// filled from the node chosen in the tree, and what came back target by
+// target. SET comes with its confirmation.
+
+// operationSource is what the Operations tab asks of the application.
+type operationSource interface {
+	RunOperation(app.Operation) (app.Ran, error)
+	ResolveOids([]string) map[string]mib.OidInfo
+	SetAutoGet(bool) error
+}
+
+// The operations, in OperationTabs.svelte's order.
+const (
+	opGet = iota
+	opGetNext
+	opGetBulk
+	opWalk
+)
+
+// opKinds names them as RunOperation does.
+var opKinds = [...]string{app.OpGet, app.OpGetNext, app.OpGetBulk, app.OpWalk}
+
+// The bounds of the GETBULK inputs.
+var (
+	maxRepLimit = app.Limit{Min: 1, Max: 100}
+	nonRepLimit = app.Limit{Min: 0, Max: 10}
+)
+
+type operations struct {
+	tab kit.Choice
+	oid [4]widget.Editor
+	// filled is what the tree last put in each OID field. A field holding
+	// anything else was typed in, and the next node chosen leaves it alone,
+	// once, as the webview's userEdited flags do.
+	filled   [4]string
+	instance widget.Editor
+	// inst is the instance the GET field was last given from.
+	inst           string
+	maxRep, nonRep widget.Editor
+	autoGet        widget.Bool
+	autoTip        kit.Tip
+	run            widget.Clickable
+	busy           bool
+	// node is the node the fields were last filled from.
+	node *mib.Node
+	page widget.List
+	// shown is what the last operation found, nil before one or while one
+	// runs.
+	shown *opShown
+	// menu is a walk row's context menu, for menuCard's row menuRow.
+	menu              kit.Menu
+	menuCard, menuRow int
+}
+
+func (o *operations) init() {
+	for i := range o.oid {
+		o.oid[i].SingleLine, o.oid[i].Submit = true, true
+	}
+	for _, ed := range []*widget.Editor{&o.instance, &o.maxRep, &o.nonRep} {
+		ed.SingleLine = true
+	}
+	o.instance.SetText("0")
+	o.inst = "0"
+	o.maxRep.SetText("10")
+	o.nonRep.SetText("0")
+}
+
+// opShown is what an operation found, as the page shows it.
+type opShown struct {
+	kind  int
+	cards []*resultCard
+}
+
+// resultCard is one target's answer.
+type resultCard struct {
+	res *snmp.BulkResult
+	// label is the target as the list names it.
+	label string
+	// A GET's: the name the MIBs give the OID, and the value as shown.
+	name, value string
+	copyOID     widget.Clickable
+	copyValue   widget.Clickable
+	// A walk's or a GETBULK's: its varbinds, in a table.
+	walked []walkRow
+	walk   bool
+	table  kit.Table
+}
+
+// walkRow is a varbind as the walk's table shows it.
+type walkRow struct {
+	oid, name, typ, value, raw string
+	// vendor says the name is the OID's enterprise, which no loaded MIB
+	// names below enterprises.
+	vendor bool
+}
+
+// withInstance is the OID a GET of n asks for: a scalar's instance .0, a
+// column's first, anything else as it is.
+func withInstance(n *mib.Node, inst string) string {
+	switch n.MibType {
+	case "Scalar":
+		return n.Oid + ".0"
+	case "Column":
+		return n.Oid + "." + inst
+	}
+	return n.Oid
+}
+
+// fill puts v in field k, as what the tree put there.
+func (o *operations) fill(k int, v string) {
+	o.oid[k].SetText(v)
+	o.filled[k] = v
+}
+
+// follow fills the fields from the node chosen in the tree, as the
+// webview's selectedNode block does: GET and GETNEXT with its instance, the
+// walks with the node itself, a table's or a row's choice the walk; a field
+// typed in since the last node is left alone, once. With Auto GET, a scalar
+// or a column is read at once.
+func (u *ui) follow(n *mib.Node) {
+	o := &u.ops
+	if n == nil || n == o.node {
+		return
+	}
+	o.node = n
+	if n.MibType == "Column" {
+		o.instance.SetText("0")
+		o.inst = "0"
+	}
+	if n.MibType == "Table" || n.MibType == "Row" {
+		o.tab.Selected = opWalk
+	}
+	with := withInstance(n, o.inst)
+	for k, v := range [4]string{with, with, n.Oid, n.Oid} {
+		if o.oid[k].Text() == o.filled[k] {
+			o.fill(k, v)
+		} else {
+			o.filled[k] = o.oid[k].Text()
+		}
+	}
+	if o.autoGet.Value && !o.busy && (n.MibType == "Scalar" || n.MibType == "Column") {
+		u.runOperation(opGet, "")
+	}
+}
+
+// operate is a node's menu asking for operation k on it: the node chosen,
+// the Operations tab open on k with the node's OID.
+func (u *ui) operate(n *mib.Node, k int) {
+	u.mib.choose(n, false)
+	u.tab.Selected = indexOf(tabOperations)
+	u.follow(n)
+	o := &u.ops
+	o.tab.Selected = k
+	if k == opGet || k == opGetNext {
+		o.fill(k, withInstance(n, o.inst))
+	} else {
+		o.fill(k, n.Oid)
+	}
+}
+
+// useOID loads a walk's OID into GET, as a click on its row does in the
+// webview: the instance taken from it when it is the chosen column's.
+func (u *ui) useOID(oid string) {
+	o := &u.ops
+	o.oid[opGet].SetText(oid)
+	// Typed in, as far as the next node is concerned: it is kept once.
+	o.filled[opGet] = ""
+	if n := o.node; n != nil && n.MibType == "Column" {
+		if inst, ok := strings.CutPrefix(strings.TrimPrefix(oid, "."), n.Oid+"."); ok {
+			o.instance.SetText(inst)
+			o.inst = inst
+		}
+	}
+	o.tab.Selected = opGet
+	u.m.tell(message{key: "operations.oidLoaded", args: []any{"oid", oid}}, kit.StateValue)
+}
+
+// instanceChanged gives the GET field the column's instance as it is typed.
+func (u *ui) instanceChanged() {
+	o := &u.ops
+	inst := o.instance.Text()
+	if inst == o.inst {
+		return
+	}
+	o.inst = inst
+	if n := o.node; n != nil && n.MibType == "Column" {
+		o.fill(opGet, n.Oid+"."+inst)
+	}
+}
+
+// runOperation sends operation k to every enabled target. version is the
+// one the header shows, for the GETBULK the form refuses in v1 before Go
+// does.
+func (u *ui) runOperation(k int, version string) {
+	o := &u.ops
+	if o.busy {
+		return
+	}
+	op := app.Operation{Kind: opKinds[k], OID: strings.TrimSpace(o.oid[k].Text())}
+	if k == opGetBulk {
+		op.MaxRepetitions, _ = number(&o.maxRep, maxRepLimit)
+		op.NonRepeaters, _ = number(&o.nonRep, nonRepLimit)
+	}
+	o.busy, o.shown = true, nil
+	src, locale := u.app, u.tr.Locale()
+	go func() {
+		ran, err := src.RunOperation(op)
+		var shown *opShown
+		if err == nil {
+			shown = resultCards(k, ran.Results, src.ResolveOids(oidsOf(ran.Results)), targetLabels(src.Targets()), locale)
+		}
+		msg, state := opMessage(k, ran, err)
+		u.m.tell(msg, state)
+		u.m.post(func() {
+			o.busy, o.shown = false, shown
+		})
+	}()
+}
+
+// opMessage is what the webview says once an operation is done.
+func opMessage(k int, ran app.Ran, err error) (message, kit.State) {
+	switch {
+	case errors.Is(err, app.ErrNoTargets):
+		return message{key: "operations.enterTarget"}, kit.StateBad
+	case errors.Is(err, app.ErrBulkInV1):
+		return message{key: "operations.getBulkV1Warning"}, kit.StateBad
+	case err != nil:
+		args := []any{"error", err.Error()}
+		switch k {
+		case opGetNext:
+			return message{key: "operations.getNextFailed", args: args}, kit.StateBad
+		case opGetBulk:
+			return message{key: "operations.getBulkFailed", args: args}, kit.StateBad
+		case opWalk:
+			return message{key: "operations.walkFailed", args: args}, kit.StateBad
+		}
+		return message{key: "operations.getFailed", args: args}, kit.StateBad
+	}
+	count := []any{"count", len(ran.Targets)}
+	switch k {
+	case opGetNext:
+		return message{key: "operations.getNextCompleted", args: count}, kit.StateGood
+	case opGetBulk:
+		return message{key: "operations.getBulkCompleted", args: []any{"count", ran.Total}}, kit.StateGood
+	case opWalk:
+		return message{key: "operations.walkCompleted", args: append(count, "total", ran.Total)}, kit.StateGood
+	}
+	return message{key: "operations.getCompleted", args: count}, kit.StateGood
+}
+
+// varbindsOf is a walk's or a GETBULK's varbinds, nil for anything else.
+func varbindsOf(r *snmp.Result) ([]*snmp.Result, bool) {
+	if r == nil {
+		return nil, false
+	}
+	switch v := r.Value.(type) {
+	case []*snmp.Result:
+		return v, true
+	case []any:
+		out := make([]*snmp.Result, 0, len(v))
+		for _, x := range v {
+			if vb, ok := x.(*snmp.Result); ok {
+				out = append(out, vb)
+			}
+		}
+		return out, true
+	}
+	return nil, false
+}
+
+// oidsOf is every OID the results name, to be named once.
+func oidsOf(results []*snmp.BulkResult) []string {
+	seen := map[string]bool{}
+	var out []string
+	add := func(oid string) {
+		if oid != "" && !seen[oid] {
+			seen[oid] = true
+			out = append(out, oid)
+		}
+	}
+	for _, r := range results {
+		if r == nil || r.Result == nil {
+			continue
+		}
+		if vbs, ok := varbindsOf(r.Result); ok {
+			for _, vb := range vbs {
+				add(vb.Oid)
+			}
+			continue
+		}
+		add(r.Result.Oid)
+	}
+	return out
+}
+
+// targetLabels is each target's label, as displayTarget names a target.
+func targetLabels(b *app.TargetBook) map[string]string {
+	out := map[string]string{}
+	if b == nil {
+		return out
+	}
+	for _, t := range b.List {
+		if t.Label != "" {
+			out[t.Address] = t.Label
+		}
+	}
+	return out
+}
+
+// nameOf is what the results call an OID: the vendor its enterprise number
+// was assigned to when no loaded MIB names it, else the MIB's name.
+func nameOf(info mib.OidInfo) (string, bool) {
+	if info.Vendor != "" {
+		return info.Vendor, true
+	}
+	return info.Name, false
+}
+
+// resultCards is what the page draws of the results: the values formatted
+// once, as the window's language writes them.
+func resultCards(k int, results []*snmp.BulkResult, info map[string]mib.OidInfo, labels map[string]string, locale string) *opShown {
+	shown := &opShown{kind: k}
+	for _, r := range results {
+		if r == nil {
+			continue
+		}
+		c := &resultCard{res: r, label: r.Target}
+		if l := labels[r.Target]; l != "" {
+			c.label = l
+		}
+		switch vbs, ok := varbindsOf(r.Result); {
+		case r.Error != "" || r.Result == nil:
+		case ok:
+			c.walk = true
+			for _, vb := range vbs {
+				i := info[vb.Oid]
+				name, vendor := nameOf(i)
+				c.walked = append(c.walked, walkRow{oid: vb.Oid, name: name, vendor: vendor, typ: vb.Type,
+					value: valueText(vb.Value, i, vb.Type, locale), raw: rawText(vb.Value)})
+			}
+		default:
+			i := info[r.Result.Oid]
+			c.name, _ = nameOf(i)
+			c.value = valueText(r.Result.Value, i, r.Result.Type, locale)
+		}
+		shown.cards = append(shown.cards, c)
+	}
+	return shown
+}
+
+// rawText is a value as String(value) writes it: what a copy takes.
+func rawText(v any) string {
+	if s, ok := v.(string); ok {
+		return s
+	}
+	if v == nil {
+		return "null"
+	}
+	return fmt.Sprint(v)
+}
+
+// model is a walk's table: the name the MIBs give each OID, the OID, its
+// type and its value, searched, sorted and copied as shown.
+func (c *resultCard) model(u *ui) kit.TableModel {
+	tr := u.tr
+	return kit.TableModel{
+		Columns: []kit.TableColumn{
+			{Title: tr.T("common.name"), Width: 170, Mono: true},
+			{Title: tr.T("common.oid"), Width: 220, Mono: true},
+			{Title: tr.T("common.type"), Width: 110},
+			{Title: tr.T("common.value"), Width: 220, Grow: 1, Mono: true},
+		},
+		Rows: len(c.walked),
+		Key:  func(i int) any { return i },
+		Text: func(i, col int) string {
+			r := c.walked[i]
+			return [4]string{r.name, r.oid, r.typ, r.value}[col]
+		},
+		SortKey: func(i, col int) string {
+			if col == 3 {
+				return c.walked[i].raw
+			}
+			r := c.walked[i]
+			return [4]string{r.name, r.oid, r.typ, r.value}[col]
+		},
+	}
+}
+
+// bulkFields reads the GETBULK inputs: whether both are within bounds.
+func (o *operations) bulkFields() bool {
+	_, a := number(&o.maxRep, maxRepLimit)
+	_, b := number(&o.nonRep, nonRepLimit)
+	return a && b
+}
+
+// count is n as the results count it.
+func count(n int) string { return strconv.Itoa(n) }

@@ -85,6 +85,8 @@ func Run(opts app.Options, locales fs.FS) error {
 		a.TraySetLabels(tr.T("tray.show"), tr.T("tray.quit"))
 		m.setSource(a)
 		go m.watchHead(appOf{a, life}, ctx.Done())
+		auto := life.Settings().AutoGet
+		m.post(func() { u.ops.autoGet.Value = auto })
 		// The favourites are the webview's document: the two windows keep
 		// one list.
 		if docs, err := a.StateLoad(); err != nil {
@@ -147,6 +149,7 @@ type windowSource interface {
 	targetSource
 	serviceSource
 	snmpSource
+	operationSource
 }
 
 // loop draws the window until it is destroyed.

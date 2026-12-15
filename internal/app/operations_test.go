@@ -1,0 +1,135 @@
+package app
+
+import (
+	"encoding/json"
+	"errors"
+	"reflect"
+	"regexp"
+	"strings"
+	"testing"
+
+	"SnmpLens/pkg/simulator"
+	"SnmpLens/pkg/simulator/simtest"
+	"SnmpLens/pkg/snmp"
+)
+
+func saveSettings(t *testing.T, a *App, doc map[string]any) {
+	t.Helper()
+	body, _ := json.Marshal(doc)
+	if err := a.StateSave("settings", string(body)); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// The enabled targets are sent one request per identity, as
+// groupTargetsByConfig groups them: the same identifiers and the same
+// transport go together, in the order their first target is listed, the
+// credentials opened.
+func TestOperationsAreSentOneRequestPerIdentity(t *testing.T) {
+	a := settingsApp(t)
+	a.configDir = t.TempDir()
+	sealed, err := a.SettingsSeal([]string{"s3cr3t", "auth-pass-1", "lab"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	saveSettings(t, a, map[string]any{
+		"community": sealed[0],
+		"targets":   "10.0.0.1\n//10.0.0.2\n10.0.0.3 # core\n10.0.0.4:1161\n10.0.0.5\n10.0.0.6",
+		"credentialProfiles": []any{map[string]any{"id": "p-ops1", "name": "Ops", "version": "v3",
+			"v3": map[string]any{"user": "ops", "secLevel": "AuthNoPriv", "authProto": "SHA", "authPass": sealed[1]}}},
+		"targetOverrides": map[string]any{
+			"10.0.0.3": map[string]any{"profile": "p-ops1"},
+			"10.0.0.5": map[string]any{"community": sealed[2], "retries": 3},
+		},
+	})
+	reqs, targets, err := a.operationRequests(a.loadSettings(), "1.3.6.1.2.1.1.5.0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := []string{"10.0.0.1", "10.0.0.3", "10.0.0.4:1161", "10.0.0.5", "10.0.0.6"}; !reflect.DeepEqual(targets, want) {
+		t.Errorf("targets %v, want %v", targets, want)
+	}
+	noV3 := snmp.V3Params{AuthProto: "MD5", PrivProto: "DES", SecLevel: "NoAuthNoPriv"}
+	want := []snmp.SnmpRequest{
+		{Targets: []string{"10.0.0.1", "10.0.0.6"}, OID: "1.3.6.1.2.1.1.5.0", Community: "s3cr3t", Version: "v2c", Port: 161, Timeout: 5, Retries: 1, V3: noV3},
+		{Targets: []string{"10.0.0.3"}, OID: "1.3.6.1.2.1.1.5.0", Version: "v3", Port: 161, Timeout: 5, Retries: 1,
+			V3: snmp.V3Params{User: "ops", SecLevel: "AuthNoPriv", AuthProto: "SHA", AuthPass: "auth-pass-1", PrivProto: "AES"}},
+		{Targets: []string{"10.0.0.4:1161"}, OID: "1.3.6.1.2.1.1.5.0", Community: "s3cr3t", Version: "v2c", Port: 1161, Timeout: 5, Retries: 1, V3: noV3},
+		{Targets: []string{"10.0.0.5"}, OID: "1.3.6.1.2.1.1.5.0", Community: "lab", Version: "v2c", Port: 161, Timeout: 5, Retries: 3, V3: noV3},
+	}
+	if !reflect.DeepEqual(reqs, want) {
+		t.Errorf("requests\n %+v\nwant\n %+v", reqs, want)
+	}
+}
+
+// An operation reaches every enabled target, and is kept in the history in
+// the shape historyStore.add gives an entry, which the History tab reads;
+// one that cannot be sent says why and is kept only when something was
+// asked of a device.
+func TestAnOperationIsSentAndRemembered(t *testing.T) {
+	l := newLiveApp(t)
+	l.configDir = t.TempDir()
+	d := simtest.Start(t, simulator.Device{Name: "op-target"})
+	saveSettings(t, l.App, map[string]any{"targets": d.Target() + " # lab\n//192.0.2.1", "timeout": 2})
+
+	ran, err := l.runOperation(Operation{Kind: OpGet, OID: "1.3.6.1.2.1.1.5.0"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(ran.Results) != 1 || ran.Results[0].Error != "" || ran.Results[0].Result.Value != "op-target" {
+		t.Fatalf("GET sysName.0: %+v", ran.Results[0])
+	}
+	walked, err := l.runOperation(Operation{Kind: OpWalk, OID: "1.3.6.1.2.1.1"})
+	if err != nil || walked.Total < 7 || walked.Results[0].Result.Type != "WalkResponse" {
+		t.Fatalf("WALK system: %d varbinds, %v", walked.Total, err)
+	}
+	bulk, err := l.runOperation(Operation{Kind: OpGetBulk, OID: "1.3.6.1.2.1.2.2.1.2", MaxRepetitions: 3})
+	if err != nil || bulk.Total != 3 {
+		t.Fatalf("GETBULK ifDescr, 3 repetitions: %d varbinds, %v", bulk.Total, err)
+	}
+
+	history, err := l.LoadHistory()
+	if err != nil || len(history) != 3 {
+		t.Fatalf("%d entries kept, %v", len(history), err)
+	}
+	e := history[2]
+	for k, want := range map[string]any{"operation": "GET", "oid": "1.3.6.1.2.1.1.5.0", "version": "v2c", "success": true} {
+		if e[k] != want {
+			t.Errorf("the GET's %s: %v, want %v", k, e[k], want)
+		}
+	}
+	if !reflect.DeepEqual(e["targets"], []any{d.Target()}) {
+		t.Errorf("targets %v", e["targets"])
+	}
+	if !regexp.MustCompile(`^\d{13}-\d+$`).MatchString(e["id"].(string)) ||
+		!regexp.MustCompile(`^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z$`).MatchString(e["timestamp"].(string)) {
+		t.Errorf("named %v, dated %v", e["id"], e["timestamp"])
+	}
+	results, _ := e["results"].([]any)
+	if len(results) != 1 || results[0].(map[string]any)["result"].(map[string]any)["value"] != "op-target" {
+		t.Errorf("results kept %v", e["results"])
+	}
+	if _, ok := e["totalResults"]; ok {
+		t.Error("a GET counts no total")
+	}
+	if history[1]["totalResults"] != float64(walked.Total) || history[0]["operation"] != "GETBULK" {
+		t.Errorf("the walk's total %v, the last %v", history[1]["totalResults"], history[0]["operation"])
+	}
+
+	saveSettings(t, l.App, map[string]any{"targets": "//" + d.Target()})
+	if _, err := l.runOperation(Operation{Kind: OpGet, OID: "1.3.6.1.2.1.1.5.0"}); !errors.Is(err, ErrNoTargets) {
+		t.Errorf("every target off: %v", err)
+	}
+	saveSettings(t, l.App, map[string]any{"targets": d.Target(), "snmpVersion": "v1"})
+	if _, err := l.runOperation(Operation{Kind: OpGetBulk, OID: "1.3.6.1.2.1.2"}); !errors.Is(err, ErrBulkInV1) {
+		t.Errorf("GETBULK in v1: %v", err)
+	}
+	saveSettings(t, l.App, map[string]any{"targets": d.Target(), "community": "enc:" + strings.Repeat("A", 40)})
+	if _, err := l.runOperation(Operation{Kind: OpGet, OID: "1.3.6.1.2.1.1.5.0"}); err == nil || !strings.Contains(err.Error(), "cannot be opened") {
+		t.Errorf("a community that cannot be opened: %v", err)
+	}
+	history, _ = l.LoadHistory()
+	if len(history) != 4 || history[0]["success"] != false || !strings.Contains(history[0]["error"].(string), "cannot be opened") {
+		t.Errorf("what was not sent: %d entries, the last %v", len(history), history[0])
+	}
+}

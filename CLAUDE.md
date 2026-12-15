@@ -283,6 +283,12 @@ change is written at once through `Lifecycle.ChangeTargets`, which writes the fo
 every override as written, its credentials sealed. Testing, Detect and binding a preset ask with the identifiers Go
 resolves as the renderer does (`Lifecycle.TargetRequest`, `BindPreset`; see **Credential profiles**).
 
+**The Operations tab is the webview's** (`internal/native/operations.go`, `operationsview.go`), for GET, GETNEXT,
+GETBULK and WALK so far: sent through `Lifecycle.RunOperation` (`internal/app/operations.go`), one request a set of
+identifiers as the renderer groups the targets, and remembered in the history as the webview remembers it. The
+fields follow the node the tree chooses as `OperationsPanel.svelte`'s do, and a value is written as
+`formatValueWithEnum` writes it (`valueText`), grouped as the window's language groups a number.
+
 ## The interface's documents are Go's
 
 What a person builds up in the interface — the settings with the targets, their overrides and the credential

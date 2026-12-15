@@ -217,7 +217,23 @@ Proposed on 2026-12-15, the prototype seen.
     the import, and the questions before deleting, each change written at once. A target's overrides stay the
     webview's until the SNMP section comes; until then their button says so.
   - [ ] **e. The Monitor page.**
-  - [ ] **f. The MIB tree and Operations.**
+  - [ ] **f. The MIB tree and Operations.** The tree came with the panel (above). Operations comes in three pull
+    requests, in the order the user agreed on 2026-12-15: Operations whole; then one pull request of what a day's use
+    misses (a target's own identifiers, the header's Trap button starting and stopping the listener, the update
+    banner); then a throwaway prototype of the MIB editor's surface in Gio, on a branch never merged, since it is the
+    one part nobody knows Gio can do (IP-MIB's 185 KB scrolled, the diagnostics underlined at their column, IME and
+    wide characters, undo, search), and what it finds decides step 5; then Traps and Events, History, and Monitor
+    (step e) with the Dashboard's actions — and a build for the user to try.
+    The first (`internal/app/operations.go`, `internal/native/operations.go`, `operationsview.go`): GET, GETNEXT,
+    GETBULK and WALK sent to every enabled target, one request a set of identifiers as the renderer groups them,
+    through `Lifecycle.RunOperation`, which remembers each in the history as the webview does. The fields fill from
+    the node chosen in the tree or asked for in its menu as `OperationsPanel.svelte` fills them — a scalar's `.0`, a
+    column's instance, a table's or a row's choice the walk, a field typed in kept once — with Auto GET written into
+    the settings. Each target's answer is a card; a value is written as `formatValueWithEnum` writes it, an
+    enumeration by name, a TimeTicks as the time it counts, a number grouped as the window's language groups it; a
+    walk's varbinds are a `kit.Table`, sorted on the value the device gave, and a row's OID loads into GET. The window
+    opens on Operations, as the webview does. Then SET with its confirmation, then the conceptual table, the saved
+    queries, the comparison and the CSV.
 - [ ] **5. The MIB editor**, with whatever editing surface Gio can offer: gvcode (v0.2, "far from a good editor" by
   its author's own account) or one of our own. Folding, search, completion, the diagnostics' underlines, IME and wide
   characters, undo; `editorcheck` rewritten against the Gio surface. CodeMirror leaves.

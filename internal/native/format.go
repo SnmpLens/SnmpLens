@@ -4,10 +4,12 @@ import (
 	"fmt"
 	"math"
 	"regexp"
+	"sort"
 	"strconv"
 	"strings"
 
 	"SnmpLens/internal/native/kit"
+	"SnmpLens/pkg/mib"
 )
 
 // The rules of frontend/src/utils/snmpUnits.js and stateColour.js, in Go. In
@@ -138,4 +140,140 @@ func instanceOf(oid string) string {
 		return oid[i+1:]
 	}
 	return oid
+}
+
+// valueText is formatValueWithEnum (utils/mibTree.js): an enumeration's
+// name and number, a TimeTicks as the time it counts and the count, a number
+// of five figures or more grouped as the window's language groups it —
+// toLocaleString's — and anything else as it came.
+func valueText(v any, info mib.OidInfo, typ, locale string) string {
+	num, isNum := numberOf(v)
+	if isNum && len(info.EnumValues) > 0 {
+		names := make([]string, 0, len(info.EnumValues))
+		for name := range info.EnumValues {
+			names = append(names, name)
+		}
+		sort.Strings(names)
+		for _, name := range names {
+			if float64(info.EnumValues[name]) == num {
+				return name + "(" + strconv.FormatFloat(num, 'f', -1, 64) + ")"
+			}
+		}
+	}
+	if isNum && typ != "" {
+		if typ == "TimeTicks" {
+			return ticksText(v, num) + " (" + grouped(v, num, locale) + ")"
+		}
+		if math.Abs(num) >= 10000 {
+			return grouped(v, num, locale)
+		}
+	}
+	if s, ok := v.(string); ok {
+		return s
+	}
+	if v == nil {
+		return "null"
+	}
+	return fmt.Sprint(v)
+}
+
+// numberOf is JavaScript's Number(value) for the values a result carries:
+// the integers formatSnmpValue gives, and a string read as a decimal, the
+// empty string as 0.
+func numberOf(v any) (float64, bool) {
+	switch n := v.(type) {
+	case int64:
+		return float64(n), true
+	case uint64:
+		return float64(n), true
+	case int:
+		return float64(n), true
+	case string:
+		s := strings.TrimSpace(n)
+		if s == "" {
+			return 0, true
+		}
+		f, err := strconv.ParseFloat(s, 64)
+		if err != nil || math.IsInf(f, 0) || math.IsNaN(f) {
+			return 0, false
+		}
+		return f, true
+	}
+	return 0, false
+}
+
+// ticksText is formatTimeTicks (utils/formatting.js): hundredths of a
+// second as days, hours, minutes and seconds, the larger units left out
+// while they are zero; a negative count as it came.
+func ticksText(v any, ticks float64) string {
+	total := int64(math.Floor(ticks / 100))
+	if total < 0 {
+		return fmt.Sprint(v)
+	}
+	d, h, m, s := total/86400, total%86400/3600, total%3600/60, total%60
+	var parts []string
+	if d > 0 {
+		parts = append(parts, fmt.Sprintf("%dd", d))
+	}
+	if h > 0 || d > 0 {
+		parts = append(parts, fmt.Sprintf("%dh", h))
+	}
+	if m > 0 || h > 0 || d > 0 {
+		parts = append(parts, fmt.Sprintf("%dm", m))
+	}
+	return strings.Join(append(parts, fmt.Sprintf("%ds", s)), " ")
+}
+
+// separators are how each language of the window writes a number, as the
+// CLDR gives them to toLocaleString: between groups of three figures, before
+// the fraction, and whether a number of four figures is grouped at all.
+var separators = map[string]struct {
+	group, decimal string
+	four           bool
+}{
+	"en": {",", ".", true},
+	"fr": {" ", ",", true},
+	"de": {".", ",", true},
+	"es": {".", ",", false},
+	"zh": {",", ".", true},
+}
+
+// grouped is a number as toLocaleString writes it in the window's
+// language: its figures in groups of three, at most three after the
+// decimal separator. An integer is written from its own digits, so a
+// Counter64 past 2^53 keeps every one.
+func grouped(v any, num float64, locale string) string {
+	sep, ok := separators[locale]
+	if !ok {
+		sep = separators["en"]
+	}
+	var whole, frac string
+	switch n := v.(type) {
+	case int64:
+		whole = strconv.FormatInt(n, 10)
+	case uint64:
+		whole = strconv.FormatUint(n, 10)
+	default:
+		s := strconv.FormatFloat(num, 'f', 3, 64)
+		s = strings.TrimRight(strings.TrimRight(s, "0"), ".")
+		whole, frac, _ = strings.Cut(s, ".")
+	}
+	sign := ""
+	if strings.HasPrefix(whole, "-") {
+		sign, whole = "-", whole[1:]
+	}
+	if len(whole) > 4 || (len(whole) == 4 && sep.four) {
+		var b strings.Builder
+		for i, r := range whole {
+			if i > 0 && (len(whole)-i)%3 == 0 {
+				b.WriteString(sep.group)
+			}
+			b.WriteRune(r)
+		}
+		whole = b.String()
+	}
+	if frac != "" {
+		return sign + whole + sep.decimal + frac
+	}
+	return sign + whole
 }

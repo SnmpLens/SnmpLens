@@ -77,6 +77,7 @@
     "success": "成功",
     "copy": "复制",
     "export": "导出",
+    "savedTo": "已保存到 {path}",
     "remove": "移除",
     "test": "测试",
     "browse": "浏览",

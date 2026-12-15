@@ -6,10 +6,12 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 
 	"gioui.org/layout"
 	"gioui.org/text"
 	"gioui.org/unit"
+	"gioui.org/widget"
 
 	"SnmpLens/internal/native/i18n"
 	"SnmpLens/internal/native/kit"
@@ -35,6 +37,7 @@ type comparison struct {
 	labels  []string
 	rows    []compareRow
 	table   kit.Table
+	export  widget.Clickable
 }
 
 // compareRow is one OID across the targets.
@@ -261,9 +264,11 @@ func (cmp *comparison) model(th *kit.Theme, tr *i18n.Catalog) kit.TableModel {
 
 // matrix is the matrix of a walk or a GETBULK across its targets.
 type matrix struct {
-	labels []string
-	oids   []string
-	names  []string
+	// targets are the targets that answered, labels as the list names them.
+	targets []string
+	labels  []string
+	oids    []string
+	names   []string
 	// cells are the values as the results write them; present says which
 	// target answered which OID; differ marks a row whose values are not
 	// all the same, an OID a target did not answer included.
@@ -271,6 +276,7 @@ type matrix struct {
 	present [][]bool
 	differ  []bool
 	table   kit.Table
+	export  widget.Clickable
 }
 
 // buildMatrix is buildComparisonData: nil unless it is a walk or a GETBULK
@@ -299,6 +305,7 @@ func buildMatrix(k int, results []*snmp.BulkResult, info map[string]mib.OidInfo,
 			}
 		}
 		data = append(data, values)
+		mx.targets = append(mx.targets, r.Target)
 		mx.labels = append(mx.labels, cmpOr(labels[r.Target], r.Target))
 	}
 	if len(data) < 2 {
@@ -380,7 +387,12 @@ func (u *ui) compareView(gtx C, cmp *comparison) D {
 	th, tr := u.th, u.tr
 	m := cmp.model(th, tr)
 	return u.rows(gtx, 8,
-		th.Label(15, th.C.Text, tr.T("results.compareTitle")+" ("+strconv.Itoa(len(cmp.rows))+" OIDs)").Bold().Layout,
+		func(gtx C) D {
+			return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
+				layout.Flexed(1, th.Label(15, th.C.Text, tr.T("results.compareTitle")+" ("+strconv.Itoa(len(cmp.rows))+" OIDs)").Bold().Layout),
+				layout.Rigid(th.Button(&cmp.export, kit.Secondary, tr.T("results.exportComparison")).Smaller().Layout),
+			)
+		},
 		func(gtx C) D { return boundedTable(gtx, th.Table(&cmp.table, m), len(cmp.rows), 500) },
 	)
 }
@@ -395,11 +407,14 @@ func (u *ui) matrixView(gtx C, mx *matrix) D {
 			gtx.Constraints.Min.X = gtx.Constraints.Max.X
 			return th.Label(13, th.C.Muted, tr.T("results.compInfo", "oids", len(mx.oids), "targets", len(mx.labels))).Aligned(text.Middle).Layout(gtx)
 		},
+		func(gtx C) D {
+			return layout.E.Layout(gtx, th.Button(&mx.export, kit.Tertiary, tr.T("results.compCsv")).Smaller().Layout)
+		},
 	)
 }
 
 // resultsHeader is .results-header: the title, then the comparisons the
-// results allow, each on or off.
+// results allow, each on or off, then the exports.
 func (u *ui) resultsHeader(gtx C) D {
 	o := &u.ops
 	th, tr := u.th, u.tr
@@ -410,6 +425,7 @@ func (u *ui) resultsHeader(gtx C) D {
 	if o.shown.cmp != nil {
 		toggles = append(toggles, th.Button(&o.compareBtn, kit.Secondary, tr.T("results.compare")).Smaller().On(o.compareOn).Layout)
 	}
+	toggles = append(toggles, u.opExportButtons()...)
 	return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
 		layout.Flexed(1, th.Label(15, th.C.Text, tr.T("results.title")).Bold().Layout),
 		layout.Rigid(func(gtx C) D { return kit.Flow(gtx, 6, toggles...) }),
@@ -434,8 +450,76 @@ func (u *ui) compareUpdate(gtx C) {
 	}
 	if c := o.shown.cmp; c != nil && o.compareOn {
 		read(&c.table, c.model(u.th, u.tr), u.tr.T("results.compareTitle"))
+		if c.export.Clicked(gtx) {
+			u.saveExport(export{name: "comparison.csv", filter: csvFilter, data: []byte(c.csv()),
+				saved: message{key: "results.exportedComparison"}})
+		}
 	}
 	if mx := o.shown.mx; mx != nil && o.matrixOn {
 		read(&mx.table, mx.model(u.th, u.tr), u.tr.T("results.comparison"))
+		if mx.export.Clicked(gtx) {
+			u.saveExport(export{name: "snmp-comparison-" + fileStamp(time.Now()) + ".csv", filter: csvFilter,
+				data: []byte(mx.csv()), saved: message{key: "results.exportedComparison"}})
+		}
 	}
+}
+
+// shownRows are the rows a table shows, in its order; every row in its own
+// before it is first drawn.
+func shownRows(t *kit.Table, n int) []int {
+	if rows := t.Rows(); rows != nil {
+		return rows
+	}
+	rows := make([]int, n)
+	for i := range rows {
+		rows[i] = i
+	}
+	return rows
+}
+
+// compareStatus names a row's status as the webview's CSV writes it.
+var compareStatus = [...]string{compareIdentical: "identical", compareDifferent: "different", compareMissing: "missing"}
+
+// csv is exportEnhancedComparisonCSV: the rows in the order shown, each
+// target's value as it was read, the delta to two places and the share to
+// one.
+func (cmp *comparison) csv() string {
+	head := append([]string{"OID", "Name"}, cmp.targets...)
+	lines := []string{csvRow(append(head, "Delta", "% Diff", "Status")...)}
+	for _, r := range shownRows(&cmp.table, len(cmp.rows)) {
+		row := cmp.rows[r]
+		cells := []string{csvCell(row.oid), csvCell(row.name)}
+		for _, v := range row.values {
+			if v == nil {
+				cells = append(cells, "")
+			} else {
+				cells = append(cells, csvCell(*v))
+			}
+		}
+		delta, pct := "", ""
+		if row.has {
+			delta = strconv.FormatFloat(row.delta, 'f', 2, 64)
+			pct = strconv.FormatFloat(row.pct, 'f', 1, 64) + "%"
+		}
+		lines = append(lines, strings.Join(append(cells, delta, pct, compareStatus[row.status]), ","))
+	}
+	return strings.Join(lines, "\n")
+}
+
+// csv is exportComparisonCSV: an OID a line, each target's value as the
+// results show it, empty where it did not answer.
+func (mx *matrix) csv() string {
+	lines := []string{csvRow(append([]string{"OID", "Name"}, mx.targets...)...)}
+	for _, r := range shownRows(&mx.table, len(mx.oids)) {
+		cells := []string{mx.oids[r], mx.names[r]}
+		for t := range mx.targets {
+			if mx.present[r][t] {
+				cells = append(cells, mx.cells[r][t])
+			} else {
+				cells = append(cells, "")
+			}
+		}
+		lines = append(lines, csvRow(cells...))
+	}
+	return strings.Join(lines, "\n")
 }

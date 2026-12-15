@@ -1,0 +1,164 @@
+package native
+
+import (
+	"strconv"
+	"strings"
+	"time"
+
+	"SnmpLens/internal/native/kit"
+	"SnmpLens/pkg/snmp"
+
+	"gioui.org/widget"
+)
+
+// opExports are the results' exports, ResultsDisplay.svelte's: the results as
+// CSV and as text, and with the table view the table as CSV and as a table
+// for Word.
+type opExports struct {
+	csv, text, tableCSV, word widget.Clickable
+}
+
+// multi says the operation answers several varbinds a target.
+func multi(k int) bool { return k == opWalk || k == opGetBulk }
+
+// resultsCSV is exportAsCSV: one line a varbind for a walk or a GETBULK, one
+// a target otherwise, a value as the bridge carried it.
+func resultsCSV(k int, results []*snmp.BulkResult) string {
+	var lines []string
+	if multi(k) {
+		lines = append(lines, "Target,OID,Type,Value")
+		for _, r := range results {
+			if r.Error != "" {
+				lines = append(lines, csvRow(r.Target, "", "", "Error: "+r.Error))
+				continue
+			}
+			vbs, _ := varbindsOf(r.Result)
+			for _, vb := range vbs {
+				lines = append(lines, csvRow(r.Target, vb.Oid, vb.Type, exportText(vb.Value)))
+			}
+		}
+		return strings.Join(lines, "\n")
+	}
+	lines = append(lines, "Target,OID,Type,Value,Error")
+	for _, r := range results {
+		switch {
+		case r.Error != "":
+			lines = append(lines, csvRow(r.Target, "", "", "", r.Error))
+		case r.Result != nil:
+			lines = append(lines, csvRow(r.Target, r.Result.Oid, r.Result.Type, exportText(r.Result.Value), ""))
+		}
+	}
+	return strings.Join(lines, "\n")
+}
+
+// resultsText is exportAsText: each target under its name, a varbind a line.
+func resultsText(k int, results []*snmp.BulkResult) string {
+	var lines []string
+	for _, r := range results {
+		lines = append(lines, "--- Target: "+r.Target+" ---")
+		vbs, isList := varbindsOf(r.Result)
+		switch {
+		case r.Error != "":
+			lines = append(lines, "  Error: "+r.Error)
+		case multi(k) && isList:
+			for _, vb := range vbs {
+				lines = append(lines, "  "+vb.Oid+" = "+vb.Type+": "+exportText(vb.Value))
+			}
+			lines = append(lines, "  ("+strconv.Itoa(len(vbs))+" results)")
+		case r.Result != nil:
+			lines = append(lines, "  "+r.Result.Oid+" = "+r.Result.Type+": "+exportText(r.Result.Value))
+		}
+		lines = append(lines, "")
+	}
+	return strings.Join(lines, "\n")
+}
+
+// tableCard is the card whose table the table's exports write: the first
+// target's that answered a walk, as the webview takes it.
+func (s *opShown) tableCard() *resultCard {
+	if s == nil || s.table == nil || !s.tableView {
+		return nil
+	}
+	for _, c := range s.cards {
+		if c.walk && c.res.Error == "" {
+			return c
+		}
+	}
+	return nil
+}
+
+// tableCSV is exportTableAsCSV: the table as the screen shows it — its rows,
+// its order, its way round — each value as it was read and the index, when
+// it is not decoded, headed Index.
+func (u *ui) tableCSV(c *resultCard, t *opTable) string {
+	m := u.conceptModel(c, t)
+	ni := len(t.indexTitles(""))
+	if !t.usable {
+		m.Columns[0].Title = "Index"
+	}
+	shown := m.Text
+	m.Text = func(r, col int) string {
+		if col < ni {
+			return shown(r, col)
+		}
+		cell, ok := c.rows[r].cells[t.info.Columns[col-ni].Oid]
+		if !ok {
+			return ""
+		}
+		return cell.raw
+	}
+	grid := c.ctable.Grid(m, nil)
+	lines := make([]string, len(grid))
+	for i, row := range grid {
+		lines[i] = csvRow(row...)
+	}
+	return strings.Join(lines, "\n")
+}
+
+// opExportsUpdate reads the export buttons.
+func (u *ui) opExportsUpdate(gtx C) {
+	o := &u.ops
+	x := &o.exports
+	s := o.shown
+	if s == nil || len(s.cards) == 0 {
+		return
+	}
+	results := make([]*snmp.BulkResult, len(s.cards))
+	for i, c := range s.cards {
+		results[i] = c.res
+	}
+	name := "snmp-" + strings.ToLower(opKinds[s.kind]) + "-" + fileStamp(time.Now())
+	if x.csv.Clicked(gtx) {
+		u.saveExport(export{name: name + ".csv", filter: csvFilter, data: []byte(resultsCSV(s.kind, results)),
+			saved: message{key: "results.exportedCsv"}})
+	}
+	if x.text.Clicked(gtx) {
+		u.saveExport(export{name: name + ".txt", filter: textFilter, data: []byte(resultsText(s.kind, results)),
+			saved: message{key: "results.exportedTxt"}})
+	}
+	c := s.tableCard()
+	if x.tableCSV.Clicked(gtx) && c != nil {
+		u.saveExport(export{name: "snmp-table-" + fileStamp(time.Now()) + ".csv", filter: csvFilter,
+			data: []byte(u.tableCSV(c, s.table)), saved: message{key: "results.exportedTable"}})
+	}
+	if x.word.Clicked(gtx) && c != nil {
+		grid := c.ctable.Grid(u.conceptModel(c, s.table), nil)
+		u.copyRich(gtx, htmlTable(grid, o.transposed), tsv(grid), u.tr.T("results.tableView"))
+	}
+}
+
+// opExportButtons are .export-buttons' exports, after the comparisons.
+func (u *ui) opExportButtons() []func(C) D {
+	th, tr, x := u.th, u.tr, &u.ops.exports
+	btns := []func(C) D{
+		th.Button(&x.csv, kit.Tertiary, tr.T("results.csv")).Smaller().Layout,
+		th.Button(&x.text, kit.Tertiary, tr.T("results.txt")).Smaller().Layout,
+	}
+	if u.ops.shown.tableCard() != nil {
+		btns = append(btns,
+			th.Button(&x.tableCSV, kit.Tertiary, tr.T("results.tableCsv")).Smaller().Layout,
+			th.Button(&x.word, kit.Tertiary, tr.T("results.copyForWord")).WithIcon("copy").Smaller().Layout,
+		)
+	}
+	return btns
+}

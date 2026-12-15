@@ -180,6 +180,9 @@ func loop(w *gioapp.Window, u *ui) error {
 		switch e := w.Event().(type) {
 		case gioapp.DestroyEvent:
 			return e.Err
+		case gioapp.ViewEvent:
+			// What a file dialog is made modal to.
+			takeView(e)
 		case gioapp.ConfigEvent:
 			platformDecorates = e.Config.Decorated
 			deco.Maximized = e.Config.Mode == gioapp.Maximized
@@ -207,19 +210,23 @@ type desktop struct {
 
 var _ app.Desktop = desktop{}
 
-// errNoDialog is what a file dialog answers until this window has them: no
-// page drawn here asks for one yet.
-var errNoDialog = errors.New("this window has no file dialogs yet")
-
-func (d desktop) Emit(name string, data ...interface{})      { d.m.onEvent(name, data...) }
-func (desktop) OpenFile(app.FileDialog) (string, error)      { return "", errNoDialog }
-func (desktop) OpenFiles(app.FileDialog) ([]string, error)   { return nil, errNoDialog }
-func (desktop) OpenDirectory(app.FileDialog) (string, error) { return "", errNoDialog }
-func (desktop) SaveFile(app.FileDialog) (string, error)      { return "", errNoDialog }
-func (desktop) OpenURL(url string)                           { openURL(url) }
-func (d desktop) Show()                                      { d.ws.show() }
-func (d desktop) Hide()                                      { d.ws.perform(system.ActionMinimize) }
-func (d desktop) Quit()                                      { d.ws.quit() }
+func (d desktop) Emit(name string, data ...interface{}) { d.m.onEvent(name, data...) }
+func (desktop) OpenFile(f app.FileDialog) (string, error) {
+	return systemDialogs{}.OpenFile(f)
+}
+func (desktop) OpenFiles(f app.FileDialog) ([]string, error) {
+	return systemDialogs{}.OpenFiles(f)
+}
+func (desktop) OpenDirectory(f app.FileDialog) (string, error) {
+	return systemDialogs{}.OpenDirectory(f)
+}
+func (desktop) SaveFile(f app.FileDialog) (string, error) {
+	return systemDialogs{}.SaveFile(f)
+}
+func (desktop) OpenURL(url string) { openURL(url) }
+func (d desktop) Show()            { d.ws.show() }
+func (d desktop) Hide()            { d.ws.perform(system.ActionMinimize) }
+func (d desktop) Quit()            { d.ws.quit() }
 
 // PreferDark is the desktop's preference as the application reads it, which
 // this window follows while the settings' theme is "system".

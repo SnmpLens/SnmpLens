@@ -77,6 +77,7 @@
     "success": "Succès",
     "copy": "Copier",
     "export": "Exporter",
+    "savedTo": "Enregistré dans {path}",
     "remove": "Supprimer",
     "test": "Tester",
     "browse": "Parcourir",

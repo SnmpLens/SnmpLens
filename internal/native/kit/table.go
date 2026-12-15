@@ -234,6 +234,10 @@ func (t *Table) ResetColumns() {
 	}
 }
 
+// Rows are the rows shown, in the order shown; nil before the table is
+// first drawn.
+func (t *Table) Rows() []int { return slices.Clone(t.view) }
+
 // Shown is how many rows the search keeps.
 func (t *Table) Shown() int { return len(t.view) }
 

@@ -113,6 +113,7 @@ type eventsPage struct {
 	minSev    string
 	unacked   widget.Bool
 	ackAll    widget.Clickable
+	export    widget.Clickable
 	clearAll  widget.Clickable
 	loadMore  widget.Clickable
 	bulkAck   widget.Clickable
@@ -538,6 +539,10 @@ func (u *ui) eventsUpdate(gtx C) {
 			u.reloadEvents()
 		}
 	}
+	if p.export.Clicked(gtx) && len(p.items) > 0 {
+		u.saveExport(export{name: "snmp-events.csv", filter: csvFilter, data: []byte(eventsCSV(p.items)),
+			saved: message{key: "events.exported"}})
+	}
 	if p.ackAll.Clicked(gtx) {
 		filter := p.filter
 		u.journal(func(s eventsSource) error { return s.EventsAckAll(filter) }, true)
@@ -602,4 +607,13 @@ func (p *eventsPage) selectedIDs() []string {
 		}
 	}
 	return ids
+}
+
+// eventsCSV is EventsPanel.svelte's exportCsv: the events listed, one a line.
+func eventsCSV(items []events.Event) string {
+	lines := []string{"timestamp,severity,category,kind,source,oid,summary"}
+	for _, e := range items {
+		lines = append(lines, csvRow(e.Ts, e.Severity, e.Category, e.Kind, e.Source, e.OID, e.Summary))
+	}
+	return strings.Join(lines, "\n")
 }

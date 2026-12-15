@@ -73,8 +73,9 @@ type operations struct {
 	node *mib.Node
 	page widget.List
 	// shown is what the last operation found, nil before one or while one
-	// runs.
-	shown *opShown
+	// runs; exports are its export buttons.
+	shown   *opShown
+	exports opExports
 	// menu is a walk row's context menu, for menuCard's row menuRow.
 	menu              kit.Menu
 	menuCard, menuRow int

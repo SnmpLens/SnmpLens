@@ -247,8 +247,7 @@ Proposed on 2026-12-15, the prototype seen.
     `oprecent.go`, `opcompare.go`): the saved queries, in the webview's document; the five newest entries of the
     history (`Lifecycle.RecentHistory`), each opening the History tab; the delta view of the targets that answered
     and a walk's matrix across them, a compared value read as a whole number in both windows. The exports (CSV,
-    text, the table's CSV, "Copy for Word") wait for the native window's file dialogs and a clipboard that carries
-    HTML, which Gio's does not.
+    text, the table's CSV, "Copy for Word") came with the file dialogs, below.
 - [ ] **5. The MIB editor**, with whatever editing surface Gio can offer: gvcode or one of our own. Folding, search,
   completion, the diagnostics' underlines, IME and wide characters, undo; `editorcheck` rewritten against the Gio
   surface. CodeMirror leaves.
@@ -274,7 +273,7 @@ Proposed on 2026-12-15, the prototype seen.
   open, with a file past a size the editor names opened read-only or left to the webview while it remains.
 - [ ] **6. The rest of the pages**: Operations (the table view, the transposition), Traps, Events, History, the MIB
   tree and the Library, Network (discovery, the port map, the topology), the simulator, the settings.
-  Traps first (`internal/native/traps.go`, `trapsview.go`): `TrapPanel.svelte` whole but its exports. The listener
+  Traps first (`internal/native/traps.go`, `trapsview.go`): `TrapPanel.svelte` whole. The listener
   is started with the settings' port and the users `trapUsers` builds from the settings, which the window reads
   opened (`Lifecycle.ListenForTraps`), and a user it refuses is marked on its chip with the reason, as after a save
   of the SNMP section. What arrives comes as the `newTrap` event the webview is sent, read on the emitter's goroutine
@@ -284,7 +283,7 @@ Proposed on 2026-12-15, the prototype seen.
   its varbinds, an SNMPv1 trap's header first. The sender sends a trap or an INFORM in v1 or v2c, an INFORM never
   as v1, with the default community when the field is empty, and says whether the INFORM was acknowledged. A
   listener that cannot bind is said by its cause (`trapListenerMessage`, `utils/trapListenerError.js`'s keys).
-  Then Events (`internal/native/events.go`, `eventsview.go`): `EventsPanel.svelte` but its CSV export. The journal a
+  Then Events (`internal/native/events.go`, `eventsview.go`): `EventsPanel.svelte` whole. The journal a
   hundred at a time, newest first, filtered by Go — categories with what is left to acknowledge in each, the lowest
   severity, the search (typed, then asked after a pause), the unacknowledged — with Load more on the keyset cursor;
   a row acknowledged, rows selected and acknowledged or deleted together, the raw notification read in a dialog, the
@@ -292,8 +291,8 @@ Proposed on 2026-12-15, the prototype seen.
   writes while the tab is open comes as `event:new`: a major or critical event is said wherever the window is, and
   it joins the list when the filter would list it — severity and search included, which the webview's live tail
   leaves to the next reload. The OIDs are named from the panel's tree as `resolveOidDisplay` names them.
-  Then History (`internal/native/history.go`, `historyview.go`, `historydiff.go`): `HistoryPanel.svelte` but its
-  export. The whole history read when the tab opens, searched (OID, target, operation, error), filtered by
+  Then History (`internal/native/history.go`, `historyview.go`, `historydiff.go`): `HistoryPanel.svelte` whole.
+  The whole history read when the tab opens, searched (OID, target, operation, error), filtered by
   operation and status, sorted by date, type, target, duration or status, twenty an page; an entry opens on its
   details and on what each target answered, in the Operations tab's cards; one deleted, several selected and
   deleted, the whole cleared once confirmed; two walks or GETBULKs picked A and B and compared, the identical OIDs
@@ -306,7 +305,14 @@ Proposed on 2026-12-15, the prototype seen.
   a counter shown as its rate once, the newest hundred readings as a table, the statistics, stop, resume and remove,
   and the guardrail's question (`monitor:overrun`), which the Dashboard asks too. Left for a second part: the tiles,
   the stacked layout and the channels, the response time beside the chart, the alert timeline, the chart's options
-  and its history, the desktop notifications and the sound, the form remembered across runs.
+  and its history and its exports, the desktop notifications and the sound, the form remembered across runs.
+  Then the files (`files.go`, `dialog_*.go`, `clip*.go`): the system's own dialogs, which `app.Desktop` asks for too
+  — the FileChooser portal on Linux (`pkg/portal`), zenity where no portal answers, the common item dialog on
+  Windows, AppleScript's on macOS — and every export of the pages above, written as the webview writes it (the
+  cells through `csvCell`, `escapeCSV` case for case), saved where the person chose, off the frame. "Copy for Word"
+  puts the table on the clipboard as HTML beside its text on Windows ("HTML Format") and macOS (the pasteboard,
+  through JavaScript for Automation); on Linux Gio holds the clipboard and offers text alone, so the table goes as
+  tab-separated lines, which LibreOffice pastes as a table.
 - [ ] **7. The end.** Wails, Node, Svelte, `wailsjs` and WebKitGTK removed; the tray (`fyne.io/systray`, already
   independent of Wails), single instance, file drops and dialogs, background mode and its close decision done in Go;
   the `.deb`, `.rpm` and Flatpak depend on Gio's libraries instead of WebKitGTK; the site's captures from the

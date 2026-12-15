@@ -70,7 +70,9 @@ type trapItem struct {
 	pdu     string // Trap or Inform
 	vars    []*trapVar
 	// v1 is an SNMPv1 trap's header: generic-trap and specific-trap.
-	v1              map[string]any
+	v1 map[string]any
+	// raw is the payload as it came, which the exports write.
+	raw             json.RawMessage
 	open            bool
 	row, copySource widget.Clickable
 	messageTip      kit.Tip
@@ -97,7 +99,7 @@ func readTrap(data any) (*trapItem, error) {
 	if err := dec.Decode(&msg); err != nil {
 		return nil, err
 	}
-	t := &trapItem{source: msg.Source, version: msg.Version, pdu: msg.PduType, v1: msg.V1}
+	t := &trapItem{source: msg.Source, version: msg.Version, pdu: msg.PduType, v1: msg.V1, raw: raw}
 	if t.pdu == "" {
 		t.pdu = "Trap"
 	}
@@ -211,8 +213,10 @@ type trapsPage struct {
 	labelsAt time.Time
 
 	toggle, sendToggle, clear, manage widget.Clickable
-	busy                              bool
-	sendOpen                          bool
+	// exportCSV and exportJSON write the notifications the filters leave.
+	exportCSV, exportJSON widget.Clickable
+	busy                  bool
+	sendOpen              bool
 	// clearAsked is when Clear All was pressed once; a second press within
 	// clearConfirmFor clears.
 	clearAsked time.Time
@@ -516,6 +520,14 @@ func (u *ui) trapsUpdate(gtx C, f frame) {
 	if p.toggle.Clicked(gtx) {
 		u.startOrStop(f.head.listening, f.head.trapPort)
 	}
+	if p.exportCSV.Clicked(gtx) {
+		u.saveExport(export{name: "traps-" + fileStamp(time.Now()) + ".csv", filter: csvFilter,
+			data: []byte(trapsCSV(p.filtered(gtx.Now)))})
+	}
+	if p.exportJSON.Clicked(gtx) {
+		u.saveExport(export{name: "traps-" + fileStamp(time.Now()) + ".json", filter: jsonFilter,
+			data: []byte(trapsJSON(p.filtered(gtx.Now)))})
+	}
 	if p.sendToggle.Clicked(gtx) {
 		p.sendOpen = !p.sendOpen
 		p.send.prepare()
@@ -621,4 +633,57 @@ func trapListenerMessage(data any) message {
 		return message{key: key, args: []any{"port", d.Port}}
 	}
 	return message{key: "traps.listenerError", args: []any{"error", d.Error}}
+}
+
+// trapRecord is a notification as the webview's list keeps it: the payload
+// as it came, with an id, its type and its time where it had none.
+func (t *trapItem) trapRecord() map[string]any {
+	rec := map[string]any{}
+	dec := json.NewDecoder(bytes.NewReader(t.raw))
+	dec.UseNumber()
+	_ = dec.Decode(&rec)
+	if rec == nil {
+		rec = map[string]any{}
+	}
+	if s, _ := rec["id"].(string); s == "" {
+		rec["id"] = "trap-" + strconv.Itoa(t.seq)
+	}
+	if s, _ := rec["pduType"].(string); s == "" {
+		rec["pduType"] = t.pdu
+	}
+	if s, _ := rec["timestamp"].(string); s == "" {
+		rec["timestamp"] = t.at.UTC().Format("2006-01-02T15:04:05.000Z")
+	}
+	return rec
+}
+
+// trapsCSV is TrapPanel.svelte's exportCSV: a notification a line, its
+// varbinds as OID=value pairs.
+func trapsCSV(items []*trapItem) string {
+	lines := []string{"Timestamp,Source,Version,Type,Variables"}
+	for _, t := range items {
+		rec := t.trapRecord()
+		var vars []string
+		list, _ := rec["variables"].([]any)
+		for _, v := range list {
+			vb, _ := v.(map[string]any)
+			vars = append(vars, rawOr(vb["oid"])+"="+jsonText(vb["value"]))
+		}
+		lines = append(lines, csvRow(rawOr(rec["timestamp"]), rawOr(rec["source"]), rawOr(rec["version"]),
+			rawOr(rec["pduType"]), strings.Join(vars, "; ")))
+	}
+	return strings.Join(lines, "\n")
+}
+
+// trapsJSON is exportJSON: the notifications as the list keeps them.
+func trapsJSON(items []*trapItem) string {
+	recs := make([]map[string]any, len(items))
+	for i, t := range items {
+		recs[i] = t.trapRecord()
+	}
+	b, err := marshalJS(recs, "  ")
+	if err != nil {
+		return "[]"
+	}
+	return string(b)
 }

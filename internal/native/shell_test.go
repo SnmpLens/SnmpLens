@@ -1,6 +1,7 @@
 package native
 
 import (
+	"errors"
 	"image"
 	"os"
 	"strings"
@@ -240,6 +241,10 @@ func newShell(t *testing.T, width int) *shell {
 	m := newModel(func() {})
 	s.u = newUI(m, &names{}, "test", tr, s.app, os.DirFS("../../frontend/src/i18n"))
 	s.u.heard = func(text string) { s.said = append(s.said, text) }
+	// No test opens the system's dialogs: one that saves gives its own.
+	s.u.files = &fakeDialogs{}
+	// Linux's case everywhere: Gio's clipboard, which the router holds.
+	s.u.rich = func(string, string) error { return errors.New("no rich clipboard in a test") }
 	s.gtx = layout.Context{Ops: new(op.Ops), Source: s.r.Source(), Metric: unit.Metric{PxPerDp: 1, PxPerSp: 1}}
 	s.frame()
 	return s

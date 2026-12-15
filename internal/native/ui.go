@@ -126,6 +126,11 @@ type ui struct {
 	// and locales the translations, read again when the language changes.
 	app     windowSource
 	locales fs.FS
+	// files is the system's file dialogs, which a test replaces.
+	files fileDialogs
+	// rich puts HTML and text on the system's clipboard together, where it
+	// can (writeRich); a test replaces it, and never touches the system's.
+	rich func(markup, plain string) error
 
 	hdr      header
 	panel    panel
@@ -153,7 +158,7 @@ type ui struct {
 }
 
 func newUI(m *model, n *names, version string, tr *i18n.Catalog, src windowSource, locales fs.FS) *ui {
-	u := &ui{th: kit.NewTheme(), tr: tr, m: m, names: n, version: version, app: src, locales: locales, charts: map[string]*chartState{}}
+	u := &ui{th: kit.NewTheme(), tr: tr, m: m, names: n, version: version, app: src, locales: locales, files: systemDialogs{}, rich: writeRich, charts: map[string]*chartState{}}
 	u.list.Axis = layout.Vertical
 	u.mib.init()
 	u.ops.init()

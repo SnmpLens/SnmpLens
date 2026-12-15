@@ -98,10 +98,10 @@ func (u *ui) shortcuts(gtx C, class widthClass) {
 				u.targets.escape()
 			}
 		case u.settings.open:
-			// The dialog is modal: Escape closes it as Cancel does, and the
-			// rest waits for it.
+			// The dialog is modal: Escape steps back out of what it opened,
+			// then closes it as Cancel does, and the rest waits for it.
 			if e.Name == key.NameEscape {
-				u.settings.open = false
+				u.settings.escape()
 			}
 		case e.Name == key.NameEscape:
 			u.panel.drawer = false

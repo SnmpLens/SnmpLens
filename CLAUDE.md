@@ -256,8 +256,8 @@ read through `Lifecycle` (`Settings`, `TrapListenerRunning`) and the bound metho
 the version, is written into the settings document with every other field kept (`setSetting`): the renderer's
 sealed credentials are in the same document.
 
-**The settings come to the native window a section at a time** (`settings.go`, Ctrl+, or the header's button), General
-first. `internal/app/windowsettings.go` reads the document as `withDefaults` does — a field of the wrong type takes
+**The settings come to the native window a section at a time** (`settings.go`, Ctrl+, or the header's button): General,
+SNMP (`snmp.go`, a copy written by Save, not offered at all over credentials that cannot be opened) and Service. `internal/app/windowsettings.go` reads the document as `withDefaults` does — a field of the wrong type takes
 its default and the rest are kept — and writes only the fields a section owns (`changeSettings`, refused over a
 document it cannot read), within the bounds the webview's inputs have; `TestTheWindowReadsTheWebviewsDefaults` holds
 its defaults to `settingsStore.js`. Two rules of the window are Gio's and easy to break. **Its own keys are read after
@@ -851,7 +851,11 @@ is not sent the default v3 passphrases.
 Go resolves it the same way for the native window (`internal/app/targets.go`, `targetIdentity`), held to the
 renderer by one table of cases both tests read (`internal/app/testdata/effective.json`, `tests/effective.test.mjs`),
 and opens what it resolved with the settings' key before anything is sent: a sealed `enc:` string never goes out as a
-community.
+community. Its settings edit the identifiers through `internal/app/snmpsettings.go`: read opened, and refused whole when
+they cannot be (blanks saved over them would be credentials lost), every profile normalised and held to `CheckProfile`,
+everything sealed before anything is written, then the sessions and the trap listener made to follow, as
+`followCredentials` and `syncTrapUsers` do for the webview — `normaliseProfile`, `validateProfile`, `trapUsers` and
+`changedCredentialRefs` held to Go's by one more table (`internal/app/testdata/profiles.json`, `tests/profiles.test.mjs`).
 
 `credentialRef` on the effective settings says which of the three it was — `'default'`, a profile id, or `''` for
 a target's own overrides — and `buildMonitorConnection` sends it as `MonitorConnection.Profile`, stored in

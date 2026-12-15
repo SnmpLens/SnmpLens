@@ -228,7 +228,16 @@ func (u *ui) openTargets(started bool) {
 	src := u.app
 	go func() {
 		list := bindable(src.ListPresets())
-		u.m.post(func() { d.presets = list })
+		u.m.post(func() {
+			// Detect may have answered first, with the same library in the
+			// order that matches the device: that order stays.
+			if d.identity != nil && len(d.identity.Presets) > 0 {
+				return
+			}
+			chosen := d.chosenPreset()
+			d.presets = list
+			d.preset.Selected = 1 + slices.IndexFunc(list, func(p preset.Info) bool { return p.File == chosen })
+		})
 	}()
 }
 

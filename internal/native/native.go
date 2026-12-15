@@ -146,6 +146,7 @@ type windowSource interface {
 	TraySetLabels(show, quit string)
 	targetSource
 	serviceSource
+	snmpSource
 }
 
 // loop draws the window until it is destroyed.

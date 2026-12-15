@@ -148,6 +148,32 @@ func TestDetectOffersWhatClaimsTheDevice(t *testing.T) {
 	}
 }
 
+// The library read when the dialog opens may arrive after Detect has
+// answered: Detect's order, and the preset it chose, stay.
+func TestTheLibraryArrivingLateKeepsWhatDetectChose(t *testing.T) {
+	s := newShell(t, 1400)
+	s.bench()
+	s.app.slowLibrary = make(chan struct{})
+	s.app.identity = app.DeviceIdentity{Vendor: "Cisco", Matched: 1, Presets: []preset.Info{
+		{File: "cisco.json", Name: "Cisco (IF-MIB)"}, {File: "linux.json", Name: "Linux server"},
+	}}
+	s.u.openTargets(true)
+	d := &s.u.targets
+	d.adding = true
+	d.address.SetText("10.0.0.7")
+	s.u.identify()
+	s.settle("the identification", func() bool { return d.identity != nil })
+	close(s.app.slowLibrary)
+	s.settle("the library", func() bool { return true })
+	for range 20 {
+		s.frame()
+		time.Sleep(time.Millisecond)
+	}
+	if d.chosenPreset() != "cisco.json" || d.presets[0].File != "cisco.json" {
+		t.Errorf("chosen %q among %+v", d.chosenPreset(), d.presets)
+	}
+}
+
 // Adding writes the target into the group shown with the profile picked,
 // then binds the preset chosen, and the Dashboard shows it.
 func TestAddingATargetBindsItsPreset(t *testing.T) {

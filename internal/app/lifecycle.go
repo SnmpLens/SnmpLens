@@ -155,6 +155,25 @@ func (l *Lifecycle) BindPreset(file, target string) (storage.Session, error) {
 	return l.a.PresetBind(file, target, version, conn)
 }
 
+// SnmpIdentifiers is the SNMP section of the settings, opened: the default
+// identifiers, the credential profiles and which targets each is given. An
+// error when the stored credentials cannot be opened, and the window then
+// edits none of them: saving blanks would overwrite what is sealed.
+func (l *Lifecycle) SnmpIdentifiers() (SnmpIdentifiers, error) { return l.a.snmpIdentifiers() }
+
+// SaveSnmpIdentifiers writes them sealed, every profile held to CheckProfile,
+// and has the sessions and the trap listener follow them.
+func (l *Lifecycle) SaveSnmpIdentifiers(ids SnmpIdentifiers) (SnmpSaved, error) {
+	return l.a.saveSnmpIdentifiers(ids)
+}
+
+// TestRequestWith is the request testing target is sent as with identifiers
+// not saved yet, given opened: over the defaults' transport, or the
+// target's own when ownTransport.
+func (l *Lifecycle) TestRequestWith(target, version, community string, v3 V3Block, ownTransport bool) snmp.TestRequest {
+	return l.a.testRequestWith(target, version, community, v3, ownTransport)
+}
+
 // TrapListenerRunning says whether the supervision this window drives is
 // listening for notifications, which the header shows.
 func (l *Lifecycle) TrapListenerRunning() bool {

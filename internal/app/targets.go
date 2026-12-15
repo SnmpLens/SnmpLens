@@ -185,6 +185,16 @@ func (b *TargetBook) HasOverrides(address string) bool {
 	return false
 }
 
+// OwnIdentifiers says whether a target carries credentials of its own
+// rather than a profile (hasCustomCredentials).
+func (b *TargetBook) OwnIdentifiers(address string) bool {
+	ov := b.override(address)
+	_, community := ov["community"]
+	_, version := ov["snmpVersion"]
+	_, v3 := ov["v3"]
+	return b.Profile(address) == "" && (community || version || v3)
+}
+
 // maps makes the maps a change writes into, for a book that was not read
 // from a document.
 func (b *TargetBook) maps() {
@@ -412,14 +422,15 @@ type identity struct {
 	Port        int
 	Timeout     int
 	Retries     int
-	V3          v3Block
+	V3          V3Block
 	// Ref is which identifiers these are: "default", a profile's id, or ""
 	// for the target's own overrides.
 	Ref string
 }
 
-// v3Block is a v3 block as the document writes it.
-type v3Block struct {
+// V3Block is a v3 block as the document writes it: an SNMPv3 USM user, sealed
+// as the document holds it or opened.
+type V3Block struct {
 	User        string `json:"user"`
 	SecLevel    string `json:"secLevel"`
 	AuthProto   string `json:"authProto"`
@@ -431,7 +442,7 @@ type v3Block struct {
 
 // over writes the fields of the object raw names over b, a field of another
 // type left as it was: { ...b, ...raw }.
-func (b v3Block) over(raw json.RawMessage) v3Block {
+func (b V3Block) over(raw json.RawMessage) V3Block {
 	var m map[string]json.RawMessage
 	if json.Unmarshal(raw, &m) != nil {
 		return b
@@ -461,7 +472,7 @@ func stringOf(raw json.RawMessage) string {
 // TestTheWindowReadsTheWebviewsDefaults.
 var identityDefaults = identity{
 	Community: "public", SnmpVersion: "v2c", Port: 161, Timeout: 5, Retries: 1,
-	V3: v3Block{AuthProto: "MD5", PrivProto: "DES", SecLevel: "NoAuthNoPriv"},
+	V3: V3Block{AuthProto: "MD5", PrivProto: "DES", SecLevel: "NoAuthNoPriv"},
 }
 
 // defaultIdentity is the default identifiers and transport as the document
@@ -486,16 +497,22 @@ type profile struct {
 	Name      string
 	Version   string
 	Community string
-	V3        v3Block
+	V3        V3Block
+	// AcceptTraps is whether the trap listener hears this v3 user: absent
+	// means yes, so opting out is written on purpose.
+	AcceptTraps bool
 }
 
+// The choices of utils/snmpSecurity.js, in its order, and the versions a
+// profile may carry.
 var (
-	profileID   = regexp.MustCompile(`^p-[a-z0-9]{4,32}$`)
-	authProtos  = []string{"MD5", "SHA", "SHA224", "SHA256", "SHA384", "SHA512"}
-	privProtos  = []string{"DES", "AES", "AES192C", "AES256C", "AES192", "AES256"}
-	secLevels   = []string{"NoAuthNoPriv", "AuthNoPriv", "AuthPriv"}
-	profileVers = []string{"v1", "v2c", "v3"}
+	SecLevels       = []string{"NoAuthNoPriv", "AuthNoPriv", "AuthPriv"}
+	AuthProtocols   = []string{"MD5", "SHA", "SHA224", "SHA256", "SHA384", "SHA512"}
+	PrivProtocols   = []string{"DES", "AES", "AES192C", "AES256C", "AES192", "AES256"}
+	ProfileVersions = []string{"v1", "v2c", "v3"}
 )
+
+var profileID = regexp.MustCompile(`^p-[a-z0-9]{4,32}$`)
 
 // profilesOf is the document's profiles, normaliseProfiles's: a malformed
 // entry and a repeated id dropped, and in each what no request will send.
@@ -513,39 +530,52 @@ func profilesOf(d settingsDoc) []profile {
 		if json.Unmarshal(m["id"], &id) != nil || !profileID.MatchString(id) || seen[id] {
 			continue
 		}
-		if json.Unmarshal(m["version"], &version) != nil || !slices.Contains(profileVers, version) {
+		if json.Unmarshal(m["version"], &version) != nil || !slices.Contains(ProfileVersions, version) {
 			continue
 		}
-		p := profile{ID: id, Name: stringOf(m["name"]), Version: version}
-		if r := []rune(p.Name); len(r) > 64 {
-			p.Name = string(r[:64])
-		}
-		if version != "v3" {
-			p.Community = stringOf(m["community"])
-		} else {
-			v := v3Block{}.over(m["v3"])
-			if !slices.Contains(secLevels, v.SecLevel) {
-				v.SecLevel = "AuthPriv"
-			}
-			if !slices.Contains(authProtos, v.AuthProto) {
-				v.AuthProto = "SHA"
-			}
-			if !slices.Contains(privProtos, v.PrivProto) {
-				v.PrivProto = "AES"
-			}
-			if v.SecLevel == "NoAuthNoPriv" {
-				v.AuthPass = ""
-			}
-			if v.SecLevel != "AuthPriv" {
-				v.PrivPass = ""
-			}
-			p.V3 = v
+		p := profile{ID: id, Name: stringOf(m["name"]), Version: version, Community: stringOf(m["community"])}
+		if version == "v3" {
+			p.V3 = V3Block{}.over(m["v3"])
+			p.AcceptTraps = strings.TrimSpace(string(m["acceptTraps"])) != "false"
 		}
 		seen[id] = true
-		out = append(out, p)
+		out = append(out, p.normalised())
 	}
 	return out
 }
+
+// normalised is normaliseProfile: the name cut to 64, the credential of the
+// other kind dropped, a v3 block's choices made valid and every passphrase
+// above its level dropped, so nothing is kept that no request will send.
+func (p profile) normalised() profile {
+	p.Name = cutUTF16(p.Name, MaxProfileName)
+	if p.Version != "v3" {
+		p.V3, p.AcceptTraps = V3Block{}, false
+		return p
+	}
+	p.Community = ""
+	v := &p.V3
+	if !slices.Contains(SecLevels, v.SecLevel) {
+		v.SecLevel = "AuthPriv"
+	}
+	if !slices.Contains(AuthProtocols, v.AuthProto) {
+		v.AuthProto = "SHA"
+	}
+	if !slices.Contains(PrivProtocols, v.PrivProto) {
+		v.PrivProto = "AES"
+	}
+	if !UsesAuth(v.SecLevel) {
+		v.AuthPass = ""
+	}
+	if !UsesPriv(v.SecLevel) {
+		v.PrivPass = ""
+	}
+	return p
+}
+
+// UsesAuth and UsesPriv say what a security level asks for.
+func UsesAuth(level string) bool { return level == "AuthNoPriv" || level == "AuthPriv" }
+func UsesPriv(level string) bool { return level == "AuthPriv" }
 
 // withProfile is the identity a profile gives over base: its version and
 // only the credential that version uses (profileIdentity).
@@ -553,7 +583,7 @@ func (p profile) over(base identity) identity {
 	id := base
 	id.SnmpVersion = p.Version
 	id.Community = ""
-	id.V3 = v3Block{SecLevel: "NoAuthNoPriv"}
+	id.V3 = V3Block{SecLevel: "NoAuthNoPriv"}
 	if p.Version == "v3" {
 		id.V3 = p.V3
 	} else {

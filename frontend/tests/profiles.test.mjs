@@ -337,4 +337,32 @@ const base = {
     P.changedCredentialRefs(base, toggled).size === 0);
 }
 
+/* --- the same rules as Go's: one table both tests read ------------------- */
+{
+  // internal/app/snmpsettings.go reads and writes the profiles for the window
+  // drawn in Go, and must keep them as this file does.
+  const cases = JSON.parse(readFileSync(new URL('../../internal/app/testdata/profiles.json', import.meta.url), 'utf8'));
+  const same = (a, b) => JSON.stringify(sorted(a)) === JSON.stringify(sorted(b));
+  const sorted = (v) => (Array.isArray(v) ? v.map(sorted)
+    : v && typeof v === 'object' ? Object.fromEntries(Object.keys(v).sort().map((k) => [k, sorted(v[k])])) : v);
+  const problems = (list) => list.map(({ field, key, values }) => (values ? { field, key, values } : { field, key }));
+  for (const c of cases.normalise) {
+    const got = P.normaliseProfile(c.raw);
+    check(`go's table, normalise: ${c.name}`, same(got, c.want), JSON.stringify(got));
+  }
+  for (const c of cases.check) {
+    const got = P.validateProfile(c.profile, c.profiles || []);
+    check(`go's table, check: ${c.name}`,
+      same(problems(got.errors), c.errors) && same(problems(got.warnings), c.warnings), JSON.stringify(got));
+  }
+  for (const c of cases.trapUsers) {
+    const got = P.trapUsers(c.settings);
+    check(`go's table, trap users: ${c.name}`, same(got, c.want), JSON.stringify(got));
+  }
+  for (const c of cases.changed) {
+    const got = [...P.changedCredentialRefs(c.before, c.after)].sort();
+    check(`go's table, changed: ${c.name}`, same(got, c.want), JSON.stringify(got));
+  }
+}
+
 process.exit(failures ? 1 : 0);

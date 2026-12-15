@@ -190,8 +190,10 @@ Proposed on 2026-12-15, the prototype seen.
     service.json, the login entry and the system service, each written as it is changed as the webview writes them;
     and with it background mode in this window (`windows.go`): Gio cannot hide a window, and Wayland has no such
     thing, so closing it in background mode ends the window and not the application, and the tray opens a new one
-    over the same state. Then SNMP with
-    d (the identifiers and profiles are sealed, and Go must open and seal them), MIBs and presets, Notifications,
+    over the same state. Then SNMP (`snmp.go`, `snmpview.go`): the default identifiers, the
+    credential profiles with their editor and the connection test, edited as a copy that Save writes; Go reads them
+    opened and writes them sealed, and has the sessions and the trap listener follow (`internal/app/snmpsettings.go`,
+    `Lifecycle.SnmpIdentifiers`, `SaveSnmpIdentifiers`). Then MIBs and presets, Notifications,
     Backup. Left out on purpose: Reset and Debug, and anonymous mode, which masks what the webview shows and nothing
     of this window yet.
   - [x] **d. A target's identifiers resolved in Go** (`internal/app/targets.go`): `getEffectiveSettings` — its

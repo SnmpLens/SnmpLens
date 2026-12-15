@@ -1,0 +1,402 @@
+package native
+
+import (
+	"image"
+	"image/color"
+	"strconv"
+
+	"gioui.org/io/pointer"
+	"gioui.org/layout"
+	"gioui.org/op"
+	"gioui.org/op/paint"
+	"gioui.org/unit"
+	"gioui.org/widget"
+	"gioui.org/widget/material"
+
+	"SnmpLens/internal/native/icon"
+	"SnmpLens/internal/native/kit"
+)
+
+// eventsPageView is EventsPanel.svelte: the title and its actions, the
+// filters, what is selected, and the journal, newest first.
+func (u *ui) eventsPageView(gtx C) D {
+	u.eventsUpdate(gtx)
+	p := &u.events
+	gap := layout.Rigid(layout.Spacer{Height: 10}.Layout)
+	parts := []layout.FlexChild{layout.Rigid(u.eventsHeader), gap, layout.Rigid(u.eventFilters), gap}
+	if len(p.selected) > 0 {
+		parts = append(parts, layout.Rigid(u.bulkBar), gap)
+	}
+	// Only the journal scrolls, as .events-container does: the filters stay
+	// where they are however far down it is read.
+	parts = append(parts, layout.Flexed(1, u.eventsList))
+	dims := layout.Inset{Top: 12, Left: 16, Right: 16, Bottom: 12}.Layout(gtx, func(gtx C) D {
+		return layout.Flex{Axis: layout.Vertical}.Layout(gtx, parts...)
+	})
+	if p.payload != nil {
+		u.payloadDialog(gtx)
+	}
+	if p.clearAsked {
+		u.clearEventsDialog(gtx)
+	}
+	return dims
+}
+
+// eventsList is .events-container: the rows, then Load more while the
+// journal has older ones.
+func (u *ui) eventsList(gtx C) D {
+	p := &u.events
+	c := u.th.C
+	if len(p.items) == 0 {
+		return u.noEvents(gtx)
+	}
+	n := len(p.items)
+	if p.next != 0 {
+		n++
+	}
+	p.list.Axis = layout.Vertical
+	r := image.Rectangle{Max: gtx.Constraints.Max}
+	kit.Fill(gtx, c.Card, r, gtx.Dp(4))
+	material.List(u.th.Material(), &p.list).Layout(gtx, n, func(gtx C, i int) D {
+		if i < len(p.items) {
+			return u.eventRowView(gtx, i)
+		}
+		return layout.Inset{Top: 10, Bottom: 10}.Layout(gtx, func(gtx C) D {
+			gtx.Constraints.Min.X = gtx.Constraints.Max.X
+			return layout.Center.Layout(gtx, func(gtx C) D {
+				label := u.tr.T("events.loadMore")
+				if p.loading {
+					label = u.tr.T("common.loading")
+				}
+				return u.th.Button(&p.loadMore, kit.Tertiary, label).Off(p.loading).Layout(gtx)
+			})
+		})
+	})
+	kit.Outline(gtx, c.Border, r, gtx.Dp(4), gtx.Dp(1))
+	return D{Size: r.Max}
+}
+
+// eventsHeader is .header: the title with the unacknowledged count, and
+// the actions.
+func (u *ui) eventsHeader(gtx C) D {
+	p := &u.events
+	th, tr := u.th, u.tr
+	c := th.C
+	return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
+		layout.Rigid(th.Label(17, c.Text, tr.T("events.title")).Bold().Layout),
+		layout.Rigid(func(gtx C) D {
+			if p.counts.Unacked == 0 {
+				return D{}
+			}
+			return layout.Inset{Left: 8}.Layout(gtx, func(gtx C) D {
+				return u.pill(gtx, tr.T("events.unackedCount", "count", p.counts.Unacked), c.OnStatus, c.Bad)
+			})
+		}),
+		layout.Flexed(1, func(gtx C) D { return D{Size: image.Pt(gtx.Constraints.Min.X, 0)} }),
+		layout.Rigid(th.Button(&p.ackAll, kit.Tertiary, tr.T("events.ackAll")).WithIcon("check").Off(p.counts.Unacked == 0).Layout),
+		layout.Rigid(layout.Spacer{Width: 8}.Layout),
+		layout.Rigid(th.Button(&p.clearAll, kit.Danger, tr.T("events.clearAll")).Layout),
+	)
+}
+
+// pill is a figure on a filled background, .unacked-pill.
+func (u *ui) pill(gtx C, text string, fg, bg color.NRGBA) D {
+	m := op.Record(gtx.Ops)
+	dims := layout.Inset{Left: 8, Right: 8, Top: 2, Bottom: 2}.Layout(gtx, u.th.Label(11, fg, text).Bold().Layout)
+	call := m.Stop()
+	kit.Fill(gtx, bg, image.Rectangle{Max: dims.Size}, dims.Size.Y/2)
+	call.Add(gtx.Ops)
+	return dims
+}
+
+// chip is .chip: a filter that is on or off, an accent wash when on, or the
+// colour of its severity.
+func (u *ui) chip(gtx C, click *widget.Clickable, label string, on bool, tint color.NRGBA, tinted bool, extra layout.Widget) D {
+	c := u.th.C
+	fg, edge, bg := c.Muted, c.Border, c.Cell
+	if on {
+		fg, edge, bg = c.Accent, kit.Mix(c.Accent, c.Cell, 0.5), kit.Mix(c.Accent, c.Cell, 0.12)
+		if tinted {
+			fg, edge = tint, tint
+		}
+	}
+	return click.Layout(gtx, func(gtx C) D {
+		m := op.Record(gtx.Ops)
+		dims := layout.Inset{Left: 10, Right: 10, Top: 3, Bottom: 3}.Layout(gtx, func(gtx C) D {
+			l := u.th.Label(12, fg, label)
+			if on {
+				l = l.Bold()
+			}
+			return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
+				layout.Rigid(l.Layout),
+				layout.Rigid(func(gtx C) D {
+					if extra == nil {
+						return D{}
+					}
+					return layout.Inset{Left: 5}.Layout(gtx, extra)
+				}),
+			)
+		})
+		call := m.Stop()
+		r := image.Rectangle{Max: dims.Size}
+		kit.Fill(gtx, bg, r, gtx.Dp(12))
+		if click.Hovered() {
+			kit.Fill(gtx, c.Hover(), r, gtx.Dp(12))
+		}
+		kit.Outline(gtx, edge, r, gtx.Dp(12), gtx.Dp(1))
+		call.Add(gtx.Ops)
+		pointer.CursorPointer.Add(gtx.Ops)
+		return dims
+	})
+}
+
+// eventFilters is .filters: the search, the categories with what is left
+// to acknowledge in each, the lowest severity shown, and the count.
+func (u *ui) eventFilters(gtx C) D {
+	p := &u.events
+	th, tr := u.th, u.tr
+	c := th.C
+	var cats []func(C) D
+	for i, cat := range eventCategories {
+		var extra layout.Widget
+		if n := p.counts.UnackedByCatego[cat]; n > 0 {
+			extra = th.Label(11, c.Bad, strconv.Itoa(n)).Bold().Layout
+		}
+		cats = append(cats, func(gtx C) D {
+			return u.chip(gtx, &p.cats[i], u.vocabulary(categoryKeys, cat), p.catOn[cat], color.NRGBA{}, false, extra)
+		})
+	}
+	var sevs []func(C) D
+	for i, sev := range eventSeverities {
+		tint, tinted := severityColour(c, sev)
+		tinted = tinted && sev != "warning"
+		sevs = append(sevs, func(gtx C) D {
+			return u.chip(gtx, &p.sevs[i], u.vocabulary(severityKeys, sev), p.minSev == sev, tint, tinted, nil)
+		})
+	}
+	sevs = append(sevs, th.Checkbox(&p.unacked, tr.T("events.unackedOnly")).Layout)
+	return u.rows(gtx, 8,
+		th.Field(&p.search, tr.T("events.searchPlaceholder")).WithIcon("search").Layout,
+		func(gtx C) D { return kit.Flow(gtx, 6, cats...) },
+		func(gtx C) D {
+			return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
+				layout.Flexed(1, func(gtx C) D {
+					dims := kit.Flow(gtx, 6, sevs...)
+					dims.Size.X = gtx.Constraints.Max.X
+					return dims
+				}),
+				layout.Rigid(th.Label(12, c.Muted, tr.T("events.matching", "count", p.total)).Layout),
+			)
+		},
+	)
+}
+
+// bulkBar is .bulk-bar: what is selected, and what can be done to it.
+func (u *ui) bulkBar(gtx C) D {
+	p := &u.events
+	th, tr := u.th, u.tr
+	c := th.C
+	m := op.Record(gtx.Ops)
+	dims := layout.Inset{Left: 12, Right: 12, Top: 6, Bottom: 6}.Layout(gtx, func(gtx C) D {
+		return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
+			layout.Flexed(1, th.Label(13, c.Text, tr.T("events.selectedCount", "count", len(p.selected))).Layout),
+			layout.Rigid(th.Button(&p.bulkAck, kit.Tertiary, tr.T("events.ack")).WithIcon("check").Smaller().Layout),
+			layout.Rigid(layout.Spacer{Width: 8}.Layout),
+			layout.Rigid(th.Button(&p.bulkDel, kit.Danger, tr.T("common.delete")).WithIcon("trash-2").Smaller().Layout),
+		)
+	})
+	call := m.Stop()
+	r := image.Rectangle{Max: dims.Size}
+	kit.Fill(gtx, kit.Mix(c.Accent, c.Bg, 0.1), r, gtx.Dp(4))
+	kit.Outline(gtx, kit.Mix(c.Accent, c.Bg, 0.5), r, gtx.Dp(4), gtx.Dp(1))
+	call.Add(gtx.Ops)
+	return dims
+}
+
+// noEvents is .empty-state.
+func (u *ui) noEvents(gtx C) D {
+	th := u.th
+	key := "events.empty"
+	if u.events.loading {
+		key = "common.loading"
+	}
+	return th.Card(gtx, 24, func(gtx C) D {
+		gtx.Constraints.Min.X = gtx.Constraints.Max.X
+		return layout.Center.Layout(gtx, th.Label(13, th.C.Muted, u.tr.T(key)).Layout)
+	})
+}
+
+// The columns of a row, .event-row's grid: the fixed ones in dp, the rest
+// shared in these proportions.
+var eventColumns = struct {
+	sel, dot, ts, cat, button unit.Dp
+	src, oid, sum             float32
+}{26, 10, 140, 90, 26, 1, 1, 2}
+
+// eventRowView is one .event-row: its severity down the left edge, faded
+// once acknowledged.
+func (u *ui) eventRowView(gtx C, i int) D {
+	p := &u.events
+	e := p.items[i]
+	r := p.row(e.ID)
+	th, tr := u.th, u.tr
+	c := th.C
+	selected := p.selected[e.ID]
+	// Every cell is as wide as its column whatever it holds, or the cells
+	// after it would start wherever its text ends.
+	cell := func(gtx C, wg layout.Widget) D {
+		dims := layout.Inset{Right: 8}.Layout(gtx, wg)
+		dims.Size.X = gtx.Constraints.Max.X
+		return dims
+	}
+	fixed := func(w unit.Dp, wg layout.Widget) layout.FlexChild {
+		return layout.Rigid(func(gtx C) D {
+			gtx.Constraints.Min.X, gtx.Constraints.Max.X = 0, gtx.Dp(w)
+			return cell(gtx, wg)
+		})
+	}
+	share := func(w float32, wg layout.Widget) layout.FlexChild {
+		return layout.Flexed(w, func(gtx C) D {
+			gtx.Constraints.Min.X = 0
+			return cell(gtx, wg)
+		})
+	}
+	source := "—"
+	if e.Source != "" {
+		source = e.Source
+		if l := u.traps.labels[e.Source]; l != "" {
+			source = l
+		}
+	}
+	title := u.eventTitle(e)
+	m := op.Record(gtx.Ops)
+	dims := layout.Inset{Left: 10, Right: 10, Top: 6, Bottom: 6}.Layout(gtx, func(gtx C) D {
+		gtx.Constraints.Min.X = gtx.Constraints.Max.X
+		if e.Acked {
+			defer paint.PushOpacity(gtx.Ops, 0.55).Pop()
+		}
+		return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
+			fixed(eventColumns.sel, func(gtx C) D { return u.tick(gtx, &r.sel, selected) }),
+			fixed(eventColumns.dot+8, func(gtx C) D {
+				// The dot is the text's colour at half, as .sev-dot's
+				// currentColor is: the edge carries the severity, the
+				// tooltip names it.
+				return th.Tip(&r.sevTip, u.vocabulary(severityKeys, e.Severity)).Layout(gtx, func(gtx C) D {
+					s := gtx.Dp(8)
+					kit.Fill(gtx, kit.Mix(c.Text, c.Card, 0.5), image.Rect(0, 0, s, s), s/2)
+					return D{Size: image.Pt(s, s)}
+				})
+			}),
+			fixed(eventColumns.ts, th.Label(12, c.Muted, eventTime(e.Ts)).Layout),
+			fixed(eventColumns.cat, th.Label(11, c.Muted, u.vocabulary(categoryKeys, e.Category)).Layout),
+			share(eventColumns.src, func(gtx C) D {
+				return th.Tip(&r.srcTip, cmpOr(e.Source, "—")).Layout(gtx, th.Label(12, c.Text, source).Layout)
+			}),
+			share(eventColumns.oid, func(gtx C) D {
+				if e.OID == "" {
+					return D{}
+				}
+				s := u.oidShownFor(e.OID)
+				return th.Tip(&r.oidTip, s.tip).Layout(gtx, th.Code(11, c.OID, s.name).Layout)
+			}),
+			share(eventColumns.sum, func(gtx C) D {
+				return th.Tip(&r.sumTip, e.Summary).Layout(gtx, th.Label(12, c.Text, title).Layout)
+			}),
+			fixed(eventColumns.button, func(gtx C) D {
+				if e.PayloadSize == 0 {
+					return D{}
+				}
+				return th.Tip(&r.payloadTip, tr.T("events.viewPayload")).Layout(gtx, func(gtx C) D {
+					return u.smallIcon(gtx, &r.payload, "clipboard-list", c.Muted)
+				})
+			}),
+			layout.Rigid(func(gtx C) D {
+				gtx.Constraints.Min.X, gtx.Constraints.Max.X = gtx.Dp(eventColumns.button), gtx.Dp(eventColumns.button)
+				if e.Acked {
+					return th.Tip(&r.ackTip, tr.T("events.acked")).Layout(gtx, func(gtx C) D {
+						return layout.UniformInset(3).Layout(gtx, func(gtx C) D { return icon.Layout(gtx, "check", 12, c.Good) })
+					})
+				}
+				return th.Tip(&r.ackTip, tr.T("events.ack")).Layout(gtx, func(gtx C) D {
+					return u.smallIcon(gtx, &r.ack, "check", c.Muted)
+				})
+			}),
+		)
+	})
+	call := m.Stop()
+	rect := image.Rectangle{Max: dims.Size}
+	kit.Fill(gtx, c.Card, rect, 0)
+	if selected {
+		kit.Fill(gtx, kit.Mix(c.Accent, c.Card, 0.18), rect, 0)
+	}
+	if col, ok := severityColour(c, e.Severity); ok {
+		kit.Fill(gtx, col, image.Rect(0, 0, gtx.Dp(3), rect.Max.Y), 0)
+	}
+	kit.Fill(gtx, c.Border, image.Rect(0, rect.Max.Y-gtx.Dp(1), rect.Max.X, rect.Max.Y), 0)
+	call.Add(gtx.Ops)
+	return dims
+}
+
+// tick is .sel: a box ticked when the row is selected.
+func (u *ui) tick(gtx C, click *widget.Clickable, on bool) D {
+	c := u.th.C
+	return click.Layout(gtx, func(gtx C) D {
+		s := gtx.Dp(18)
+		r := image.Rect(0, 0, s, s)
+		if on {
+			kit.Fill(gtx, c.Fill, r, gtx.Dp(4))
+			defer op.Offset(image.Pt(gtx.Dp(3), gtx.Dp(3))).Push(gtx.Ops).Pop()
+			icon.Layout(gtx, "check", 12, c.OnFill)
+		} else {
+			kit.Outline(gtx, c.Muted, r, gtx.Dp(4), gtx.Dp(2))
+		}
+		pointer.CursorPointer.Add(gtx.Ops)
+		return D{Size: image.Pt(s, s)}
+	})
+}
+
+// smallIcon is .btn-copy-small: an icon that is a button.
+func (u *ui) smallIcon(gtx C, click *widget.Clickable, name string, col color.NRGBA) D {
+	return click.Layout(gtx, func(gtx C) D {
+		if click.Hovered() {
+			col = u.th.C.Accent
+		}
+		pointer.CursorPointer.Add(gtx.Ops)
+		return layout.UniformInset(3).Layout(gtx, func(gtx C) D { return icon.Layout(gtx, name, 13, col) })
+	})
+}
+
+// payloadDialog is the raw notification an event kept, to read and copy.
+func (u *ui) payloadDialog(gtx C) {
+	p := &u.events
+	th, tr := u.th, u.tr
+	th.Dialog(&p.payloadDlg, tr.T("events.payloadTitle")).WithIcon("clipboard-list").Wide(760).Layout(gtx,
+		func(gtx C) D {
+			return layout.UniformInset(16).Layout(gtx, th.Field(p.payload, "").Code().Rows(16).Layout)
+		},
+		func(gtx C) D {
+			return layout.Flex{}.Layout(gtx,
+				layout.Flexed(1, func(gtx C) D { return D{Size: image.Pt(gtx.Constraints.Min.X, 0)} }),
+				layout.Rigid(th.Button(&p.payloadDone, kit.Tertiary, tr.T("common.close")).Layout),
+			)
+		})
+}
+
+// clearEventsDialog asks before the whole journal goes, as ConfirmDialog
+// asks.
+func (u *ui) clearEventsDialog(gtx C) {
+	p := &u.events
+	th, tr := u.th, u.tr
+	th.Dialog(&p.clearDlg, tr.T("events.clearAll")).WithIcon("trash-2").Wide(460).Fitted().Layout(gtx,
+		func(gtx C) D {
+			return layout.UniformInset(20).Layout(gtx, th.Label(14, th.C.Text, tr.T("events.clearConfirm")).Wrapped(6).Layout)
+		},
+		func(gtx C) D {
+			return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
+				layout.Flexed(1, func(gtx C) D { return D{Size: image.Pt(gtx.Constraints.Min.X, 0)} }),
+				layout.Rigid(th.Button(&p.clearNo, kit.Secondary, tr.T("common.cancel")).Layout),
+				layout.Rigid(layout.Spacer{Width: 10}.Layout),
+				layout.Rigid(th.Button(&p.clearYes, kit.Danger, tr.T("events.clearAll")).WithIcon("trash-2").Layout),
+			)
+		})
+}

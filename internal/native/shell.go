@@ -200,6 +200,8 @@ func (u *ui) body(gtx C, f frame, view panelView) D {
 					return u.operationsPage(gtx, f)
 				case tabTraps:
 					return u.trapsPage(gtx, f)
+				case tabEvents:
+					return u.eventsPageView(gtx)
 				case tabDashboard:
 					return u.dashboardPage(gtx, f)
 				default:
@@ -238,6 +240,7 @@ func (u *ui) layout(gtx C) D {
 		u.announce(gtx, u.say(t.msg), t.state)
 	}
 	u.trapsArrived(gtx, u.m.takeTraps())
+	u.eventsArrived(gtx, u.m.takeEvents())
 	f := u.snapshot()
 	class := classOf(float32(gtx.Constraints.Max.X) / gtx.Metric.PxPerDp)
 	u.update(gtx, f, class)

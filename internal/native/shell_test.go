@@ -145,6 +145,7 @@ type fakeApp struct {
 	fakeOps
 	fakeOverrides
 	fakeTraps
+	fakeJournal
 }
 
 func (f *fakeApp) Targets() *app.TargetBook { return f.book }

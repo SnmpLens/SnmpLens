@@ -134,6 +134,7 @@ type ui struct {
 	mib      mibTree
 	ops      operations
 	traps    trapsPage
+	events   eventsPage
 
 	// The Dashboard's: one tab per bound session, the one shown, the page's
 	// scrolling and each chart's state.

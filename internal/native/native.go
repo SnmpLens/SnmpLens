@@ -162,6 +162,7 @@ type windowSource interface {
 	snmpSource
 	operationSource
 	trapSource
+	eventsSource
 }
 
 // loop draws the window until it is destroyed.

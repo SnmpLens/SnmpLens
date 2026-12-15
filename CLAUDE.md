@@ -274,6 +274,11 @@ is `utils/mibNode.js`'s lists, held to them by `mibnode_test.go`. The favourites
 here: the tree reads the arrows once a row has given it the focus, so an open context menu reads them BEFORE the
 tree does (`Menu.Update` early in the panel's frame), or Up and Enter move the tree under the menu.
 
+**The Targets dialog is the webview's** (`internal/native/targets.go`, `targetsview.go`), over `app.TargetBook`: each
+change is written at once through `Lifecycle.ChangeTargets`, which writes the four fields the targets are and keeps
+every override as written, its credentials sealed. Testing, Detect and binding a preset ask with the identifiers Go
+resolves as the renderer does (`Lifecycle.TargetRequest`, `BindPreset`; see **Credential profiles**).
+
 ## The interface's documents are Go's
 
 What a person builds up in the interface — the settings with the targets, their overrides and the credential

@@ -27,6 +27,9 @@ type FieldStyle struct {
 	// Invalid draws the border in the error colour.
 	Invalid bool
 	Width   unit.Dp
+	// Lines is how many lines a field of several shows at least; 0 is a
+	// field of one.
+	Lines int
 }
 
 // Field is a one-line text field over ed, which keeps what is typed.
@@ -39,6 +42,13 @@ func (f FieldStyle) WithIcon(name string) FieldStyle { f.Icon = name; return f }
 func (f FieldStyle) Code() FieldStyle                { f.Mono = true; return f }
 func (f FieldStyle) Wrong(bad bool) FieldStyle       { f.Invalid = bad; return f }
 func (f FieldStyle) Wide(w unit.Dp) FieldStyle       { f.Width = w; return f }
+
+// Rows makes it a field of several lines, the webview's <textarea>, showing
+// at least n of them; Enter starts a new line.
+func (f FieldStyle) Rows(n int) FieldStyle {
+	f.ed.SingleLine, f.Lines = false, n
+	return f
+}
 
 func (f FieldStyle) Layout(gtx C) D {
 	c := f.th.C
@@ -58,7 +68,11 @@ func (f FieldStyle) Layout(gtx C) D {
 
 	m := op.Record(gtx.Ops)
 	dims := layout.Inset{Left: 10, Right: 10, Top: 7, Bottom: 7}.Layout(gtx, func(gtx C) D {
-		return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
+		align := layout.Middle
+		if f.Lines > 0 {
+			align = layout.Start
+		}
+		return layout.Flex{Alignment: align}.Layout(gtx,
 			layout.Rigid(func(gtx C) D {
 				if f.Icon == "" {
 					return D{}
@@ -67,10 +81,17 @@ func (f FieldStyle) Layout(gtx C) D {
 			}),
 			layout.Flexed(1, func(gtx C) D {
 				gtx.Constraints.Min.X = gtx.Constraints.Max.X
+				if f.Lines > 0 {
+					// A line is the text's size and a third.
+					gtx.Constraints.Min.Y = min(gtx.Constraints.Max.Y, gtx.Sp(size)*4/3*f.Lines)
+				}
 				// The placeholder sits under the editor while there is no text.
 				if f.ed.Len() == 0 && f.Placeholder != "" {
 					ph := f.th.Label(size, c.Muted, f.Placeholder)
 					ph.Face = face.Typeface
+					if f.Lines > 0 {
+						ph.MaxLines = 0
+					}
 					pm := op.Record(gtx.Ops)
 					g := gtx
 					g.Constraints.Min = image.Point{}

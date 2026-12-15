@@ -185,24 +185,42 @@ func (b *TargetBook) HasOverrides(address string) bool {
 	return false
 }
 
+// maps makes the maps a change writes into, for a book that was not read
+// from a document.
+func (b *TargetBook) maps() {
+	if b.Assignments == nil {
+		b.Assignments = map[string]string{}
+	}
+	if b.overrides == nil {
+		b.overrides = map[string]json.RawMessage{}
+	}
+}
+
 func (b *TargetBook) index(address string) int {
 	return slices.IndexFunc(b.List, func(t Target) bool { return t.Address == address })
 }
 
 // ErrDuplicateTarget is a target added or renamed to an address the list
-// already holds.
+// already holds; the error returned is a DuplicateTargetError naming it.
 var ErrDuplicateTarget = errors.New("the list already holds this address")
+
+// DuplicateTargetError names the address the list already holds.
+type DuplicateTargetError struct{ Address string }
+
+func (e *DuplicateTargetError) Error() string { return e.Address + ": " + ErrDuplicateTarget.Error() }
+func (e *DuplicateTargetError) Unwrap() error { return ErrDuplicateTarget }
 
 // Add puts a target at the end of the list, in group (the default one when
 // empty), with profile's identifiers when one is named. An address the list
 // holds is refused.
 func (b *TargetBook) Add(address, label, group, profile string) error {
+	b.maps()
 	address = strings.TrimSpace(address)
 	if address == "" {
 		return errors.New("a target needs an address")
 	}
 	if b.index(address) >= 0 {
-		return fmt.Errorf("%s: %w", address, ErrDuplicateTarget)
+		return &DuplicateTargetError{address}
 	}
 	b.List = append(b.List, Target{Address: address, Label: strings.TrimSpace(label), Enabled: true})
 	if group == "" {
@@ -219,6 +237,7 @@ func (b *TargetBook) Add(address, label, group, profile string) error {
 // its own community, version and v3 block go, as assignProfile drops them;
 // its port, timeout and retries stay.
 func (b *TargetBook) AssignProfile(address, profile string) {
+	b.maps()
 	ov := b.override(address)
 	if ov == nil {
 		ov = map[string]json.RawMessage{}
@@ -266,13 +285,14 @@ func (b *TargetBook) SetLabel(address, label string) {
 // Rename changes a target's address, carrying its overrides and its group,
 // both kept by address. The same address, or an empty one, changes nothing.
 func (b *TargetBook) Rename(from, to string) error {
+	b.maps()
 	to = strings.TrimSpace(to)
 	i := b.index(from)
 	if i < 0 || to == "" || to == from {
 		return nil
 	}
 	if b.index(to) >= 0 {
-		return fmt.Errorf("%s: %w", to, ErrDuplicateTarget)
+		return &DuplicateTargetError{to}
 	}
 	b.List[i].Address = to
 	if ov, ok := b.overrides[from]; ok {
@@ -289,6 +309,7 @@ func (b *TargetBook) Rename(from, to string) error {
 // Import adds one target per line, "address # label", into group; an
 // address the list holds is skipped.
 func (b *TargetBook) Import(text, group string) (added, skipped int) {
+	b.maps()
 	if group == "" {
 		group = defaultGroup
 	}
@@ -359,6 +380,7 @@ func (b *TargetBook) RemoveGroup(id string) {
 
 // Move puts a target in a group.
 func (b *TargetBook) Move(address, group string) {
+	b.maps()
 	if b.hasGroup(group) {
 		b.Assignments[address] = group
 	}

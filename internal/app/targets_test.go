@@ -168,7 +168,8 @@ func TestChangingTheTargetsKeepsTheRest(t *testing.T) {
 	}
 	// A duplicate is refused, and nothing is written.
 	err = a.changeTargets(func(b *TargetBook) error { return b.Rename("10.0.0.9", "10.0.0.3") })
-	if !errors.Is(err, ErrDuplicateTarget) {
+	var dup *DuplicateTargetError
+	if !errors.Is(err, ErrDuplicateTarget) || !errors.As(err, &dup) || dup.Address != "10.0.0.3" {
 		t.Errorf("renaming onto another target: %v", err)
 	}
 	if err := a.changeTargets(func(b *TargetBook) error { return b.Add("10.0.0.2", "", "", "") }); !errors.Is(err, ErrDuplicateTarget) {

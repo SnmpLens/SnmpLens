@@ -56,7 +56,9 @@ func (s DialogStyle) Fitted() DialogStyle { s.Fit = true; return s }
 
 // Layout draws the dialog over the whole of gtx.Constraints.Max. The body is
 // given the height the header and the actions leave, exactly, and what it
-// holds scrolls inside it; fitted, it takes the height it needs.
+// holds scrolls inside it; fitted, it takes the height it needs. A dialog
+// whose body holds its own actions passes nil for actions, and has no row
+// for them.
 func (s DialogStyle) Layout(gtx C, body, actions layout.Widget) D {
 	c := s.th.C
 	win := gtx.Constraints.Max
@@ -121,6 +123,9 @@ func (s DialogStyle) card(gtx C, middle layout.FlexChild, actions layout.Widget)
 		}),
 		middle,
 		layout.Rigid(func(gtx C) D {
+			if actions == nil {
+				return D{}
+			}
 			m := op.Record(gtx.Ops)
 			dims := layout.Inset{Left: 20, Right: 20, Top: 12, Bottom: 12}.Layout(gtx, func(gtx C) D {
 				gtx.Constraints.Min.X = gtx.Constraints.Max.X

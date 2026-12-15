@@ -1,4 +1,5 @@
 import { writable, get } from 'svelte/store';
+import * as persist from '../utils/persist.js';
 
 /**
  * View preferences for the Monitor tab.
@@ -7,7 +8,7 @@ import { writable, get } from 'svelte/store';
  * tab destroys it and every `let` in it: view mode, layout, hidden channels,
  * timebase… all reset. Toggling separate/stacked likewise swaps in a brand new
  * chart component. None of that is state the user expects to lose, so it lives
- * here instead of in the components, and survives a restart via localStorage.
+ * here instead of in the components, and survives a restart (utils/persist.js).
  *
  * Only *preferences* belong here — never sampled data (that is the polling
  * store and SQLite) nor transient UI (fullscreen, open modal, in-flight loads).
@@ -17,7 +18,7 @@ const PERSIST_DELAY_MS = 300;
 
 function load() {
   try {
-    const raw = localStorage.getItem(KEY);
+    const raw = persist.getItem(KEY);
     const parsed = raw ? JSON.parse(raw) : {};
     return { form: parsed.form || {}, view: parsed.view || {} };
   } catch (e) {
@@ -30,14 +31,14 @@ function createMonitorViewStore() {
   const store = writable(load());
   const { subscribe, update } = store;
 
-  // Coalesce writes: dragging the chart's resize handle would otherwise hit
-  // localStorage on every mouse move.
+  // Coalesce writes: dragging the chart's resize handle would otherwise write
+  // the document on every mouse move.
   let timer = null;
   function persistSoon() {
     clearTimeout(timer);
     timer = setTimeout(() => {
       try {
-        localStorage.setItem(KEY, JSON.stringify(get(store)));
+        persist.setItem(KEY, JSON.stringify(get(store)));
       } catch (e) {
         console.warn('Failed to save monitor view preferences:', e);
       }

@@ -1,0 +1,71 @@
+{
+  "comment": "The files a MIB load is given, from the interface's snmplens_paths document. Read by internal/app/mibselection_test.go and frontend/tests/mibselection.test.mjs: one rule, written in two languages.",
+  "mibDir": "/cfg/mibs",
+  "cases": [
+    {
+      "name": "a first run loads every file of the MIB folder",
+      "paths": {},
+      "onDisk": ["IF-MIB", "SNMPv2-MIB"],
+      "want": ["IF-MIB", "SNMPv2-MIB"]
+    },
+    {
+      "name": "a file switched off is left out, and one nothing names is on",
+      "paths": { "enabledMibs": { "/cfg/mibs": { "IF-MIB": false, "SNMPv2-MIB": true } } },
+      "onDisk": ["IF-MIB", "SNMPv2-MIB", "NEW-MIB"],
+      "want": ["SNMPv2-MIB", "NEW-MIB"]
+    },
+    {
+      "name": "the folder as it is on disk wins over the list kept",
+      "paths": { "detectedMibs": { "/cfg/mibs": ["OLD-MIB"] } },
+      "onDisk": ["IF-MIB"],
+      "want": ["IF-MIB"]
+    },
+    {
+      "name": "with no listing, the list kept",
+      "paths": { "detectedMibs": { "/cfg/mibs": ["OLD-MIB"] } },
+      "onDisk": null,
+      "want": ["OLD-MIB"]
+    },
+    {
+      "name": "the added folders follow, in their order, less what is off",
+      "paths": {
+        "customPaths": ["/vendor/b", "/vendor/a"],
+        "detectedMibs": { "/vendor/a": ["A-MIB"], "/vendor/b": ["B-MIB", "B2-MIB"] },
+        "enabledMibs": { "/vendor/b": { "B2-MIB": false } }
+      },
+      "onDisk": ["IF-MIB"],
+      "want": ["IF-MIB", "B-MIB", "A-MIB"]
+    },
+    {
+      "name": "a name the MIB folder gave is asked for once",
+      "paths": {
+        "customPaths": ["/vendor/a", "/vendor/b"],
+        "detectedMibs": { "/vendor/a": ["IF-MIB", "A-MIB"], "/vendor/b": ["A-MIB"] }
+      },
+      "onDisk": ["IF-MIB"],
+      "want": ["IF-MIB", "A-MIB"]
+    },
+    {
+      "name": "off in the MIB folder does not switch off an added folder's file of that name",
+      "paths": {
+        "customPaths": ["/vendor/a"],
+        "detectedMibs": { "/vendor/a": ["IF-MIB"] },
+        "enabledMibs": { "/cfg/mibs": { "IF-MIB": false } }
+      },
+      "onDisk": ["IF-MIB"],
+      "want": ["IF-MIB"]
+    },
+    {
+      "name": "a folder added and never listed brings nothing",
+      "paths": { "customPaths": ["/vendor/a"] },
+      "onDisk": [],
+      "want": []
+    },
+    {
+      "name": "only false is off",
+      "paths": { "enabledMibs": { "/cfg/mibs": { "IF-MIB": 0, "SNMPv2-MIB": null } } },
+      "onDisk": ["IF-MIB", "SNMPv2-MIB"],
+      "want": ["IF-MIB", "SNMPv2-MIB"]
+    }
+  ]
+}

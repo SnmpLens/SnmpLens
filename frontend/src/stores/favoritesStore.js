@@ -1,4 +1,5 @@
 import { writable } from 'svelte/store';
+import * as persist from '../utils/persist.js';
 
 const STORAGE_KEY = 'snmplens_favorites';
 
@@ -14,10 +15,10 @@ const STORAGE_KEY = 'snmplens_favorites';
 function createFavoritesStore() {
   const { subscribe, set, update } = writable([]);
 
-  // Load favorites from localStorage
+  // Load the favourites
   function load() {
     try {
-      const stored = localStorage.getItem(STORAGE_KEY);
+      const stored = persist.getItem(STORAGE_KEY);
       if (stored) {
         const favorites = JSON.parse(stored);
         set(favorites);
@@ -28,10 +29,10 @@ function createFavoritesStore() {
     }
   }
 
-  // Save favorites to localStorage
+  // Save the favourites
   function save(favorites) {
     try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(favorites));
+      persist.setItem(STORAGE_KEY, JSON.stringify(favorites));
     } catch (err) {
       console.error('Failed to save favorites:', err);
     }
@@ -76,7 +77,7 @@ function createFavoritesStore() {
   // Clear all favorites
   function clear() {
     set([]);
-    localStorage.removeItem(STORAGE_KEY);
+    persist.removeItem(STORAGE_KEY);
   }
 
   // Export favorites to JSON
@@ -102,7 +103,7 @@ function createFavoritesStore() {
     }
   }
 
-  // Initialize by loading from localStorage
+  // Initialize from the document
   load();
 
   return {

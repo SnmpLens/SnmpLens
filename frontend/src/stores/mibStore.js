@@ -1,5 +1,6 @@
 import { writable, get } from 'svelte/store';
 import { LoadMibsWithDiagnostics, GetPersistentMibDirectory, ListMibFiles, SetMibDirectories } from '../../wailsjs/go/app/App';
+import { enabledMibFiles } from '../utils/mibSelection.js';
 import { notificationStore } from './notifications';
 import { mibPathsStore } from './mibPathsStore';
 
@@ -27,7 +28,6 @@ function createMibStore() {
   async function getEnabledMibFiles() {
     const pathsState = get(mibPathsStore);
     const defaultPath = await GetPersistentMibDirectory();
-    const enabledFiles = [];
 
     // The DIRECTORY is what is there, not a list detected at start-up.
     //
@@ -35,17 +35,12 @@ function createMibStore() {
     // documented way to import an external one — was never in it, so the
     // reload skipped the new file entirely and still reported success. The
     // store is consulted only for what has been switched OFF.
-    let onDisk = pathsState.detectedMibs[defaultPath] || [];
+    let onDisk = null;
     try {
-      onDisk = (await ListMibFiles(defaultPath)) || onDisk;
+      onDisk = (await ListMibFiles(defaultPath)) || null;
     } catch (e) {
       // Fall back to the cached list rather than loading nothing.
     }
-    onDisk.forEach(mib => {
-      if (pathsState.enabledMibs[defaultPath]?.[mib] !== false) {
-        enabledFiles.push(mib);
-      }
-    });
 
     // The folders added in the settings load from where they are: Go is told
     // which they are before every load (pkg/mib/library.go). Their files used
@@ -57,20 +52,7 @@ function createMibStore() {
       console.error('SetMibDirectories failed', e);
     }
 
-    // Get enabled MIBs from custom paths
-    pathsState.customPaths.forEach(customPath => {
-      if (pathsState.detectedMibs[customPath]) {
-        pathsState.detectedMibs[customPath].forEach(mib => {
-          // A name the MIB folder already has is that file (an added folder's
-          // copy is shadowed), and is asked for once.
-          if (pathsState.enabledMibs[customPath]?.[mib] !== false && !enabledFiles.includes(mib)) {
-            enabledFiles.push(mib);
-          }
-        });
-      }
-    });
-
-    return enabledFiles;
+    return enabledMibFiles(pathsState, defaultPath, onDisk);
   }
 
   async function loadInternal(silent = false) {

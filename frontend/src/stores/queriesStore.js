@@ -1,4 +1,5 @@
 import { writable } from 'svelte/store';
+import * as persist from '../utils/persist.js';
 
 const STORAGE_KEY = 'snmplens_saved_queries';
 const MAX_QUERIES = 100;
@@ -8,7 +9,7 @@ function createQueriesStore() {
 
   function load() {
     try {
-      const stored = localStorage.getItem(STORAGE_KEY);
+      const stored = persist.getItem(STORAGE_KEY);
       if (stored) set(JSON.parse(stored));
     } catch (err) {
       console.error('Failed to load queries:', err);
@@ -18,7 +19,7 @@ function createQueriesStore() {
 
   function save(queries) {
     try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(queries));
+      persist.setItem(STORAGE_KEY, JSON.stringify(queries));
     } catch (err) {
       console.error('Failed to save queries:', err);
     }

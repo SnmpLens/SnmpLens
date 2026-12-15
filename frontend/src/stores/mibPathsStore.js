@@ -1,4 +1,5 @@
 import { writable } from 'svelte/store';
+import * as persist from '../utils/persist.js';
 
 const STORAGE_KEY = 'snmplens_paths';
 
@@ -123,25 +124,25 @@ function createMibPathsStore() {
       });
     },
     
-    // Save to localStorage
+    // Save the document
     save(state) {
       try {
-        localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+        persist.setItem(STORAGE_KEY, JSON.stringify(state));
       } catch (e) {
-        console.error('Failed to save MIB paths to localStorage:', e);
+        console.error('Failed to save the MIB paths:', e);
       }
     },
     
-    // Load from localStorage
+    // Load the document
     load() {
       try {
-        const stored = localStorage.getItem(STORAGE_KEY);
+        const stored = persist.getItem(STORAGE_KEY);
         if (stored) {
           const state = JSON.parse(stored);
           set(state);
         }
       } catch (e) {
-        console.error('Failed to load MIB paths from localStorage:', e);
+        console.error('Failed to load the MIB paths:', e);
       }
     },
     
@@ -152,7 +153,7 @@ function createMibPathsStore() {
         detectedMibs: {},
         enabledMibs: {}
       });
-      localStorage.removeItem(STORAGE_KEY);
+      persist.removeItem(STORAGE_KEY);
     }
   };
 }

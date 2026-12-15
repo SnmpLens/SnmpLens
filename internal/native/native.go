@@ -63,12 +63,9 @@ func Run(opts app.Options) error {
 	go func() {
 		life.Start(ctx, desktop{w: w, m: m})
 		m.setSource(a)
-		// The renderer loads the MIBs the person switched on, a list it keeps
-		// itself; until that list is Go's, this window loads the whole MIB
-		// folder, for names alone.
-		if _, err := a.LoadAllMibs(); err != nil {
-			log.Printf("native: loading the MIBs: %v", err)
-		}
+		// The MIBs the person switched on, from the folders they added, as the
+		// webview loads them: the names this window shows are that window's.
+		life.LoadMibs()
 		n.ready(life.NameOIDs)
 		w.Invalidate()
 	}()

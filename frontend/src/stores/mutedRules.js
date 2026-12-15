@@ -1,10 +1,11 @@
 import { writable, get } from 'svelte/store';
 import { MibEditorSetMutedRules } from '../../wailsjs/go/app/App';
+import * as persist from '../utils/persist.js';
 
 // The MIB rules this viewer has muted (pkg/mib/mute.go): their findings leave
 // the editor's problem table, its underlines and every verdict, until unmuted.
 //
-// Kept per viewer in localStorage, like the problem table's height, and given
+// Kept per account with the interface's documents (utils/persist.js), and given
 // to Go at every start: Go judges the verdicts, so it has to know before the
 // first one is asked for — which is why the verdicts and the editor wait for
 // `ready()`. A store that refuses to keep it only costs the choice next time.
@@ -13,7 +14,7 @@ const KEY = 'snmplens.mibEditor.mutedRules';
 
 function stored() {
   try {
-    const v = JSON.parse(localStorage.getItem(KEY) || '[]');
+    const v = JSON.parse(persist.getItem(KEY) || '[]');
     return Array.isArray(v) ? v.filter((c) => typeof c === 'string') : [];
   } catch (e) {
     return [];
@@ -22,7 +23,7 @@ function stored() {
 
 function keep(list) {
   try {
-    localStorage.setItem(KEY, JSON.stringify(list));
+    persist.setItem(KEY, JSON.stringify(list));
   } catch (e) {
     /* muted for this session only */
   }

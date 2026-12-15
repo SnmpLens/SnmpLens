@@ -17,8 +17,6 @@ import (
 	"SnmpLens/pkg/preset"
 	"SnmpLens/pkg/snmp"
 	"SnmpLens/pkg/storage"
-
-	"github.com/wailsapp/wails/v2/pkg/runtime"
 )
 
 // The preset library: where dashboard presets live on this machine, and how one
@@ -347,12 +345,12 @@ func (a *App) importSinglePreset(src string) PresetImportResult {
 // the way somebody has the file in front of them — and a dialog is also the
 // only route when the window is not focused enough to receive a drop.
 func (a *App) ImportPresetDialog() ([]PresetImportResult, error) {
-	if a.ctx == nil {
+	if a.desk == nil {
 		return nil, fmt.Errorf("no window")
 	}
-	paths, err := runtime.OpenMultipleFilesDialog(a.ctx, runtime.OpenDialogOptions{
+	paths, err := a.desk.OpenFiles(FileDialog{
 		Title: "Add dashboard presets",
-		Filters: []runtime.FileFilter{
+		Filters: []FileFilter{
 			{DisplayName: "Preset files", Pattern: "*.json;*"},
 		},
 	})

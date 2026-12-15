@@ -217,7 +217,7 @@ jobs:
           chmod 755 deb-pkg/DEBIAN/postinst deb-pkg/DEBIAN/prerm
 
           # A file of its own, so its StartupWMClass can be held to the name the
-          # window goes by (internal/app/windowid_test.go).
+          # window goes by (internal/webview/windowid_test.go).
           cp build/linux/snmplens.desktop deb-pkg/usr/share/applications/snmplens.desktop
 
           # Owned by root once installed, not by the runner's account: the

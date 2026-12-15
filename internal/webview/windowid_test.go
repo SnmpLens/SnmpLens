@@ -1,4 +1,4 @@
-package app
+package webview
 
 import (
 	"os"

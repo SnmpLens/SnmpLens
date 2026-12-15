@@ -10,8 +10,6 @@ import (
 	"strings"
 
 	"SnmpLens/pkg/imagegate"
-
-	"github.com/wailsapp/wails/v2/pkg/runtime"
 )
 
 // Map backgrounds: the pictures a map widget draws over.
@@ -242,12 +240,12 @@ func readBounded(path string) ([]byte, error) {
 // offers, and the decision is the DECODE in ImportMapAssets. Somebody who types
 // a name past the filter gets the same answer as somebody who picks one.
 func (a *App) ImportMapAssetDialog() ([]AssetImportResult, error) {
-	if a.ctx == nil {
+	if a.desk == nil {
 		return nil, fmt.Errorf("no window")
 	}
-	paths, err := runtime.OpenMultipleFilesDialog(a.ctx, runtime.OpenDialogOptions{
+	paths, err := a.desk.OpenFiles(FileDialog{
 		Title: "Add map backgrounds",
-		Filters: []runtime.FileFilter{
+		Filters: []FileFilter{
 			{DisplayName: "Images", Pattern: "*.png;*.jpg;*.jpeg;*.gif"},
 		},
 	})

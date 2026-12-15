@@ -1,13 +1,10 @@
-package app
+package webview
 
 import (
 	"context"
 	"io/fs"
-	"log"
-	"os"
-	"path/filepath"
 
-	"SnmpLens/pkg/service"
+	"SnmpLens/internal/app"
 
 	"github.com/wailsapp/wails/v2"
 	"github.com/wailsapp/wails/v2/pkg/options"
@@ -17,19 +14,11 @@ import (
 )
 
 // Options is what package main hands over: the files embedded in the binary.
-// They are embedded there because //go:embed cannot reach above the directory
-// of the file it sits in, and frontend/dist, mibs/, presets/ and build/ are all
-// at the root.
 type Options struct {
+	// App is what the application itself is given.
+	App app.Options
 	// Assets is the built interface (frontend/dist).
 	Assets fs.FS
-	// MIBs holds mibs/, the standard MIBs restored on every startup.
-	MIBs fs.FS
-	// Presets holds presets/, the example presets written out on first run.
-	Presets fs.FS
-	// TrayPNG and TrayICO are the tray artwork: Windows needs an .ico, the
-	// other desktops want a .png.
-	TrayPNG, TrayICO []byte
 	// WindowIcon is the Linux window's icon, 256 pixels square. Not the
 	// tray's: GDK drops an icon too large for one X11 request without a word,
 	// and the tray's 508x517 is — measured under Xwayland, the window then had
@@ -37,27 +26,12 @@ type Options struct {
 	WindowIcon []byte
 }
 
-// Run starts SnmpLens and returns once it has exited.
+// Run starts SnmpLens in its webview window and returns once it has exited.
 //
-// A function and not a method, on purpose: Wails binds every EXPORTED method of
-// App to the renderer, so the lifecycle — startup, shutdown, the close decision
-// — stays unexported, and so does what calls it.
+// What is bound to the renderer is App and nothing else: the lifecycle goes
+// through the Lifecycle New returns, which Wails never sees.
 func Run(opts Options) error {
-	// The background-mode preferences have to be read before the window
-	// exists, so they live in a small JSON file rather than localStorage.
-	cfgDir := ""
-	if dir, err := os.UserConfigDir(); err == nil {
-		cfgDir = filepath.Join(dir, "SnmpLens")
-	}
-	svcCfg, err := service.Load(cfgDir)
-	if err != nil {
-		log.Printf("WARNING: could not read %s, using defaults: %v", service.Path(cfgDir), err)
-	}
-
-	a := NewApp(opts.MIBs, opts.Presets)
-	a.configDir = cfgDir
-	a.serviceCfg = svcCfg
-	a.trayIcons = trayIcons{png: opts.TrayPNG, ico: opts.TrayICO}
+	a, life := app.New(opts.App)
 
 	// Before GTK starts, for X11's WM_CLASS (gtk_linux.go).
 	setProgramName(programName())
@@ -83,18 +57,18 @@ func Run(opts Options) error {
 			// turned off for drawing nothing on some drivers.
 			WebviewGpuPolicy: linux.WebviewGpuPolicyNever,
 		},
-		OnStartup:  a.startup,
-		OnShutdown: a.shutdown,
-		// Launching straight to the tray, for a login item. If no tray
-		// materialises, startup shows the window anyway rather than leaving a
-		// process the user cannot reach.
-		StartHidden: svcCfg.StartHidden,
+		OnStartup: func(ctx context.Context) {
+			life.Start(ctx, desktop{ctx})
+		},
+		OnShutdown: func(context.Context) { life.Stop() },
+		// Launching straight to the tray, for a login item.
+		StartHidden: life.StartHidden(),
 		// HideWindowOnClose is deliberately NOT set. It is fixed here, before
 		// we know whether a tray icon actually appeared, and an app that
 		// refuses to close with no tray to quit from is unusable. OnBeforeClose
 		// makes the same decision later, when the answer is known.
 		OnBeforeClose: func(ctx context.Context) bool {
-			if a.hideInsteadOfClosing() {
+			if life.HideOnClose() {
 				runtime.WindowHide(ctx)
 				return true // swallow the close
 			}
@@ -105,7 +79,7 @@ func Run(opts Options) error {
 			// Relaunching is how you get back to a hidden instance when the
 			// desktop has no usable tray.
 			OnSecondInstanceLaunch: func(options.SecondInstanceData) {
-				a.RevealWindow()
+				life.SecondInstance()
 			},
 		},
 		DragAndDrop: &options.DragAndDrop{

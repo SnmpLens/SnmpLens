@@ -51,7 +51,9 @@ func (a *App) AppearanceSetTheme(theme string) {
 	a.appearance.theme = theme
 	dark := preferDark(theme, a.appearance.scheme)
 	a.appearance.mu.Unlock()
-	setGTKPreferDark(dark)
+	if a.desk != nil {
+		a.desk.PreferDark(dark)
+	}
 }
 
 // followDesktopAppearance reads the desktop's preference and follows its
@@ -85,7 +87,9 @@ func (a *App) desktopColorScheme(scheme portal.ColorScheme) {
 	a.appearance.scheme = scheme
 	dark := preferDark(a.appearance.theme, scheme)
 	a.appearance.mu.Unlock()
-	setGTKPreferDark(dark)
+	if a.desk != nil {
+		a.desk.PreferDark(dark)
+	}
 }
 
 func (a *App) stopAppearance() {

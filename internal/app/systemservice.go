@@ -16,8 +16,6 @@ import (
 	"SnmpLens/internal/sysvc"
 	"SnmpLens/pkg/events"
 	"SnmpLens/pkg/updater"
-
-	"github.com/wailsapp/wails/v2/pkg/runtime"
 )
 
 // --- Driving the system service ----------------------------------------------
@@ -177,7 +175,7 @@ func (a *App) newLocalEngine() *engine.Engine {
 		DataDir: a.localDataDir(),
 		Secrets: a.secrets,
 		Config:  a.serviceCfg,
-		Emitter: wailsEmitter{a.ctx},
+		Emitter: windowEmitter{a},
 		Version: a.GetAppVersion(),
 	})
 	eng.OnSessionsChanged(a.refreshTrayStatus)
@@ -285,7 +283,7 @@ func (a *App) dialService() (*remote.Client, string, string) {
 // forwardServiceEvent hands the renderer what the service's engine emitted, as
 // if this window's own engine had emitted it.
 func (a *App) forwardServiceEvent(name string, data []json.RawMessage) {
-	if a.ctx == nil {
+	if a.desk == nil {
 		return
 	}
 	args := make([]interface{}, 0, len(data))
@@ -296,7 +294,7 @@ func (a *App) forwardServiceEvent(name string, data []json.RawMessage) {
 		}
 		args = append(args, v)
 	}
-	runtime.EventsEmit(a.ctx, name, args...)
+	a.emit(name, args...)
 	if name == "monitor:state" {
 		a.refreshTrayStatus()
 	}
@@ -387,9 +385,7 @@ func (a *App) followService() {
 }
 
 func (a *App) emitBackendChanged() {
-	if a.ctx != nil {
-		runtime.EventsEmit(a.ctx, backendChanged)
-	}
+	a.emit(backendChanged)
 }
 
 // serviceReason says why the window does not drive the service, if it does not.

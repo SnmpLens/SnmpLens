@@ -35,7 +35,7 @@ finish-args:
   - --talk-name=org.kde.StatusNotifierWatcher
   - --own-name=org.kde.StatusNotifierItem-2-1
   # Wails's single-instance lock, named after the UniqueId in
-  # internal/app/run.go as "org.wails_app_" + the ID with its dots and hyphens
+  # internal/webview/run.go as "org.wails_app_" + the ID with its dots and hyphens
   # made underscores + ".SingleInstance". Refused this name, Wails carries on
   # as a first instance without a word, and a second launch is a second engine.
   - --own-name=org.wails_app_com_wasabules_snmplens.SingleInstance

@@ -90,7 +90,7 @@ old world. Dependabot does not see versions inside a `run:` step, so staticcheck
 The **Wails CLI** sits in the same blind spot (`go install …/cmd/wails@vX` in `ci.yml`, `release.yml` and `upgrade.yml`) and
 costs more there: it generates `frontend/wailsjs/runtime`, the JavaScript half of the bridge whose Go half is the
 library in `go.mod`, and on a mismatch `wails build` prints a warning and builds anyway. Dependabot moves the
-library alone, so `internal/app/wailscli_test.go` fails until every install names the version `go.mod` requires.
+library alone, so `internal/webview/wailscli_test.go` fails until every install names the version `go.mod` requires.
 
 The three Linux jobs of `ci.yml`, and CodeQL's Go analysis, install GTK and WebKit through `.github/linux-deps.sh`, from the Actions cache
 when it holds the packages. The Ubuntu mirror took 21-41 s on an ordinary day and 172 s to 26 minutes on others,
@@ -187,15 +187,17 @@ The frontend calls Go through auto-generated bindings in `frontend/wailsjs/`, wh
   that already imported it fails with "does not provide an export named X", which reads like a missing method
   rather than a stale tab. `vite.config.js` forces a full reload when anything under `wailsjs/` changes.
 - The public API surface is the set of exported methods on the `App` struct in `internal/app/` — EVERY exported
-  method, which is why the lifecycle (`startup`, `shutdown`, the close decision) is unexported and `app.Run` is a
-  function rather than a method: a method would be callable from the renderer. Each becomes a callable JS
-  function (e.g. `import { SnmpGet } from '../wailsjs/go/app/App'`); the directory is named after the Go package.
+  method, which is why the lifecycle (starting, stopping, the close decision) is on `Lifecycle`, a second value
+  `app.New` returns and nothing binds: a method of `App` would be callable from the renderer. Each becomes a
+  callable JS function (e.g. `import { SnmpGet } from '../wailsjs/go/app/App'`); the directory is named after the
+  Go package. `internal/app/testdata/bound.txt` lists the set, signature for signature, and `bound_test.go` fails
+  on a method that appears or changes: one added on purpose is listed with `-update-bound`.
 - That includes the methods PROMOTED from an embedded field: `App` embeds `engine.Backend` (see **The supervision
   engine**), and every method of that interface is bound as if `App` declared it — which is why what the
   application reaches and the renderer must not (`remote.Host`: journalling an event of the window's own, creating
   a preset's session) sits on a second interface that `App` holds as a field and does NOT embed.
 - `main.go` holds only what the binary embeds — `frontend/dist`, `mibs/`, `presets/`, the tray and window artwork — because
-  `//go:embed` cannot reach above the directory of the file it sits in, and hands it to `app.Run` as `fs.FS`, after
+  `//go:embed` cannot reach above the directory of the file it sits in, and hands it to `webview.Run` as `fs.FS`, after
   `cli.Run` has had the command line (`--headless`, `--help`). Tests in `internal/app` read the same directories
   from the tree (`repo_test.go`: `repoRoot`, `mibs`, `presets`).
 - After changing any `App` method signature or any Go struct that crosses the bridge, you **must** re-run `wails dev`/`wails build` to regenerate bindings before the frontend can use them. A fresh checkout has no `wailsjs/` until the first build.
@@ -209,6 +211,19 @@ The frontend calls Go through auto-generated bindings in `frontend/wailsjs/`, wh
   CAPITALISED (`json:"User"`), matching the renderer exactly rather than relying on
   `encoding/json`'s case-insensitive fallback; the test pins that too.
 - **Numeric serialization gotcha:** `formatSnmpValue` in `pkg/snmp/client.go` converts `*big.Int` to `int64`/`uint64` before returning. This is deliberate — raw `*big.Int` serializes as an object across the bridge and breaks frontend numeric parsing / chart rendering. Preserve this when touching SNMP value handling.
+
+## The window is apart from the application
+
+`internal/app` is the application and imports nothing of Wails; `internal/webview` is its window — `Run`, the Wails
+options, the GTK calls, the window's name and size — and the only package below the root that may depend on Wails
+(`internal/layering` holds that as a test, over `go list`). What the application asks of a window is
+`app.Desktop`: saying what happened (`Emit`), the file dialogs, the browser, showing, hiding, quitting, and the
+light or dark title bar; `internal/webview` implements it over the Wails runtime, a test runs with none, and an
+interface drawn without a webview implements its own (`design/native-ui.md`). `App` holds it unexported, so the
+renderer cannot reach the window's calls through a bound method. The packages below take what they show as
+functions — the SNMP client's emitter, a traceroute's hop callback, the updater's `Hooks` — because one that
+reached for the runtime was handed, in a run with no window, a context the runtime did not issue, which it answers
+by ending the process.
 
 ## The supervision engine
 
@@ -1614,11 +1629,11 @@ GNOME Shell with its own D-Bus session and dconf (screenshots through `org.gnome
 `prefers-color-scheme` from GTK's theme, and GNOME's dark-mode switch sets `color-scheme` and nothing else: on any
 GNOME but Ubuntu's — which changes the GTK theme as well — the window stayed light, title bar and content. Go reads
 `org.freedesktop.appearance color-scheme`, follows `SettingChanged`, and sets GTK's
-`gtk-application-prefer-dark-theme` (`gtk_linux.go`, through `g_idle_add`, since GTK belongs to its main loop's
+`gtk-application-prefer-dark-theme` (`internal/webview/gtk_linux.go`, through `g_idle_add`, since GTK belongs to its main loop's
 thread); the renderer's `'system'` theme then follows through the media query it already listens to. An explicit
 theme in the settings wins, for the title bar too: the renderer tells Go with `AppearanceSetTheme`.
 
-**The window's name is set before GTK starts** (`windowid.go`, `setProgramName`): `snmplens`, the `.deb`'s and the
+**The window's name is set before GTK starts** (`internal/webview/windowid.go`, `setProgramName`): `snmplens`, the `.deb`'s and the
 `.rpm`'s desktop file, or the application ID in a Flatpak. Without it GTK used the executable's file name, so only
 the `.deb` matched its launcher, by the accident of its binary's name. Wails's `ProgramName` alone is not enough: it
 calls `g_set_prgname` after `gtk_init` and after creating the window, soon enough for the Wayland `app_id` and too
@@ -1626,7 +1641,7 @@ late for X11's `WM_CLASS`. The desktop files carry the same name as `StartupWMCl
 the three together.
 
 Giving Wails `options.Linux` at all changes something else: with `Linux` nil it forces WebKit's GPU policy to
-`Never` (wailsapp/wails#2977), and a struct left at its zero value means on-demand. `run.go` states `Never`. The
+`Never` (wailsapp/wails#2977), and a struct left at its zero value means on-demand. `internal/webview/run.go` states `Never`. The
 window icon is `build/linux/snmplens.png`, 256 pixels square, and not the tray's 508x517: GDK drops an icon larger
 than one X11 request without a word, and the window then had no `_NET_WM_ICON`.
 

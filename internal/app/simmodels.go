@@ -17,8 +17,6 @@ import (
 
 	"SnmpLens/pkg/imagegate"
 	"SnmpLens/pkg/simulator"
-
-	"github.com/wailsapp/wails/v2/pkg/runtime"
 )
 
 // Custom simulator models: model files somebody else wrote (pkg/simulator,
@@ -205,9 +203,7 @@ func keptPackageFiles(name string) ([]simulator.PackageFile, error) {
 
 // emitSimulatorModelsChanged tells the renderer to list the models again.
 func (a *App) emitSimulatorModelsChanged() {
-	if a.ctx != nil {
-		runtime.EventsEmit(a.ctx, "simulator:models")
-	}
+	a.emit("simulator:models")
 }
 
 // ListSimulatorModelIcons returns the icon of each custom model that has one.
@@ -271,12 +267,12 @@ func checkIcon(data []byte) (imagegate.Info, error) {
 // ImportSimulatorModelsDialog asks for model files — JSON, or ZIP archives with
 // icons and packages — and imports them.
 func (a *App) ImportSimulatorModelsDialog() ([]SimulatorModelImportResult, error) {
-	if a.ctx == nil {
+	if a.desk == nil {
 		return nil, fmt.Errorf("no window")
 	}
-	paths, err := runtime.OpenMultipleFilesDialog(a.ctx, runtime.OpenDialogOptions{
+	paths, err := a.desk.OpenFiles(FileDialog{
 		Title: "Import simulator models",
-		Filters: []runtime.FileFilter{
+		Filters: []FileFilter{
 			{DisplayName: "Simulator models (JSON, ZIP)", Pattern: "*.json;*.zip"},
 		},
 	})

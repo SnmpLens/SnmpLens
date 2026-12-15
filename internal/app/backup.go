@@ -24,8 +24,6 @@ import (
 	"SnmpLens/pkg/simulator"
 	"SnmpLens/pkg/storage"
 	"SnmpLens/pkg/updater"
-
-	"github.com/wailsapp/wails/v2/pkg/runtime"
 )
 
 // A backup of the configuration: what the renderer keeps (handed over by it,
@@ -174,13 +172,13 @@ func (a *App) BackupExport(req BackupExportRequest) (BackupExportResult, error) 
 	if req.IncludeSecrets && len([]rune(req.Passphrase)) < backup.MinPassphrase {
 		return BackupExportResult{}, fmt.Errorf("the passphrase must be at least %d characters", backup.MinPassphrase)
 	}
-	if a.ctx == nil {
+	if a.desk == nil {
 		return BackupExportResult{}, fmt.Errorf("no window")
 	}
-	dest, err := runtime.SaveFileDialog(a.ctx, runtime.SaveDialogOptions{
+	dest, err := a.desk.SaveFile(FileDialog{
 		Title:           "Back up the configuration",
 		DefaultFilename: "SnmpLens-" + time.Now().Format("2006-01-02") + backup.Extension,
-		Filters:         []runtime.FileFilter{{DisplayName: "SnmpLens backup", Pattern: "*" + backup.Extension}},
+		Filters:         []FileFilter{{DisplayName: "SnmpLens backup", Pattern: "*" + backup.Extension}},
 	})
 	if err != nil || dest == "" {
 		return BackupExportResult{}, err
@@ -356,12 +354,12 @@ func nonNil[T any](s []T) []T {
 
 // BackupInspect asks for a backup file and says what it holds.
 func (a *App) BackupInspect() (BackupSummary, error) {
-	if a.ctx == nil {
+	if a.desk == nil {
 		return BackupSummary{}, fmt.Errorf("no window")
 	}
-	path, err := runtime.OpenFileDialog(a.ctx, runtime.OpenDialogOptions{
+	path, err := a.desk.OpenFile(FileDialog{
 		Title:   "Restore a configuration",
-		Filters: []runtime.FileFilter{{DisplayName: "SnmpLens backup", Pattern: "*" + backup.Extension}},
+		Filters: []FileFilter{{DisplayName: "SnmpLens backup", Pattern: "*" + backup.Extension}},
 	})
 	if err != nil || path == "" {
 		return BackupSummary{}, err

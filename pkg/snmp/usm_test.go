@@ -303,3 +303,173 @@ func TestUpdateTrapUsersRestartsOnlyWhenTheSetChanged(t *testing.T) {
 		t.Error("a user that was taken away still authenticates")
 	}
 }
+
+// An authenticated notification sent WITHOUT privacy, under the name of a user
+// configured with it, is not journalled. gosnmp v1.47.0 checks the digest when
+// the user has authentication and lets the missing encryption through
+// (checkAuthenticated); before belowItsLevel this trap was journalled.
+func TestAPrivacyUserIsNotHeardInClear(t *testing.T) {
+	c, got := listenerWithLog(t)
+	port := freePort(t)
+	if _, err := c.StartTrapListener(port, []V3Params{alice, bob}); err != nil {
+		t.Skipf("cannot bind a trap listener: %v", err)
+	}
+	defer c.StopTrapListener()
+	waitBound(t, c)
+
+	clear := alice
+	clear.SecLevel = "AuthNoPriv"
+	sendV3Trap(t, port, clear, engineA, "1.3.6.1.4.1.99999.3.1")
+	// Then the same user encrypted, and bob at the level he is configured
+	// with: both heard, so the receive loop went on after the refusal.
+	sendV3Trap(t, port, alice, engineA, "1.3.6.1.4.1.99999.3.2")
+	sendV3Trap(t, port, bob, engineB, "1.3.6.1.4.1.99999.3.3")
+
+	if !got.waitFor("1.3.6.1.4.1.99999.3.2", 3*time.Second) {
+		t.Fatal("alice's encrypted trap was not received")
+	}
+	if !got.waitFor("1.3.6.1.4.1.99999.3.3", 3*time.Second) {
+		t.Fatal("bob's trap, at the level he is configured with, was not received")
+	}
+	time.Sleep(300 * time.Millisecond)
+	if got.has("1.3.6.1.4.1.99999.3.1") {
+		t.Error("an authNoPriv trap under an authPriv user's name was journalled")
+	}
+}
+
+// sendV3Inform sends an INFORM as u to the listener standing for engineID — for
+// an INFORM the RECEIVER is the authoritative engine — and reports whether it
+// was acknowledged.
+func sendV3Inform(t *testing.T, port int, u V3Params, engineID, trapOID string) bool {
+	t.Helper()
+	sp, level, err := usmFor(u)
+	if err != nil {
+		t.Fatalf("usmFor(%s): %v", u.User, err)
+	}
+	sp.AuthoritativeEngineID = engineID
+	sp.AuthoritativeEngineBoots = 1
+	sp.AuthoritativeEngineTime = 1000
+
+	g := &gosnmp.GoSNMP{
+		Target:             "127.0.0.1",
+		Port:               uint16(port),
+		Version:            gosnmp.Version3,
+		SecurityModel:      gosnmp.UserSecurityModel,
+		MsgFlags:           level,
+		SecurityParameters: sp,
+		Timeout:            800 * time.Millisecond,
+		Retries:            0,
+	}
+	if err := g.Connect(); err != nil {
+		t.Fatalf("connect: %v", err)
+	}
+	defer g.Conn.Close()
+	_, err = g.SendTrap(gosnmp.SnmpTrap{IsInform: true, Variables: []gosnmp.SnmpPDU{
+		{Name: ".1.3.6.1.2.1.1.3.0", Type: gosnmp.TimeTicks, Value: uint32(42)},
+		{Name: ".1.3.6.1.6.3.1.1.4.1.0", Type: gosnmp.ObjectIdentifier, Value: trapOID},
+	}})
+	return err == nil
+}
+
+// Refused for its level, an INFORM is not acknowledged either: an answer would
+// tell the sender it was heard. The encrypted one beside it is, which is what
+// makes the refusal mean something.
+func TestAnInformInClearFromAPrivacyUserIsNotAcknowledged(t *testing.T) {
+	const listenerEngine = "\x80\x00\x00\x00\x05listener"
+	c, got := listenerWithLog(t)
+	c.SetTrapEngineID([]byte(listenerEngine))
+	port := freePort(t)
+	if _, err := c.StartTrapListener(port, []V3Params{alice}); err != nil {
+		t.Skipf("cannot bind a trap listener: %v", err)
+	}
+	defer c.StopTrapListener()
+	waitBound(t, c)
+
+	if !sendV3Inform(t, port, alice, listenerEngine, "1.3.6.1.4.1.99999.4.1") {
+		t.Fatal("alice's encrypted INFORM was not acknowledged")
+	}
+	clear := alice
+	clear.SecLevel = "AuthNoPriv"
+	if sendV3Inform(t, port, clear, listenerEngine, "1.3.6.1.4.1.99999.4.2") {
+		t.Error("an INFORM in clear under an authPriv user's name was acknowledged")
+	}
+	if !got.has("1.3.6.1.4.1.99999.4.1") || got.has("1.3.6.1.4.1.99999.4.2") {
+		t.Errorf("journalled: %v", got.oids)
+	}
+}
+
+// heardAt is a v3 packet as gosnmp hands it over: the entry it matched, with
+// that entry's protocols and passphrases, and the level the message came at.
+func heardAt(u V3Params, came gosnmp.SnmpV3MsgFlags) *gosnmp.SnmpPacket {
+	sp, _, _ := usmFor(u)
+	return &gosnmp.SnmpPacket{Version: gosnmp.Version3, MsgFlags: came | gosnmp.Reportable, SecurityParameters: sp}
+}
+
+// Which level a message is held to when one user name is configured more than
+// once: the level of an entry with the key that authenticated it. gosnmp tries
+// the entries in turn and stops at the first that verifies, so a message at
+// the lower level may come matched to the higher one.
+func TestAUserIsHeldToTheLevelOfTheKeyItSignedWith(t *testing.T) {
+	sameKey := V3Params{User: "alice", SecLevel: "AuthNoPriv", AuthProto: alice.AuthProto, AuthPass: alice.AuthPass}
+	otherKey := V3Params{User: "alice", SecLevel: "AuthNoPriv", AuthProto: "SHA", AuthPass: "another-auth-key"}
+	noAuth := V3Params{User: "alice", SecLevel: "NoAuthNoPriv"}
+
+	for _, c := range []struct {
+		name     string
+		accepted []V3Params
+		matched  V3Params
+		came     gosnmp.SnmpV3MsgFlags
+		refused  bool
+	}{
+		{"authPriv at authPriv", []V3Params{alice}, alice, gosnmp.AuthPriv, false},
+		{"authPriv in clear", []V3Params{alice}, alice, gosnmp.AuthNoPriv, true},
+		{"authNoPriv at authNoPriv", []V3Params{bob}, bob, gosnmp.AuthNoPriv, false},
+		{"the same key also configured authNoPriv", []V3Params{alice, sameKey}, alice, gosnmp.AuthNoPriv, false},
+		{"another key configured authNoPriv", []V3Params{alice, otherKey}, alice, gosnmp.AuthNoPriv, true},
+		{"the name also configured without authentication", []V3Params{alice, noAuth}, noAuth, gosnmp.NoAuthNoPriv, false},
+		{"a v2c notification", []V3Params{alice}, alice, gosnmp.NoAuthNoPriv, false},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			p := heardAt(c.matched, c.came)
+			if c.name == "a v2c notification" {
+				p = &gosnmp.SnmpPacket{Version: gosnmp.Version2c}
+			}
+			why := belowItsLevel(c.accepted, p)
+			if (why != "") != c.refused {
+				t.Errorf("refused = %q, want refused %v", why, c.refused)
+			}
+		})
+	}
+	if why := belowItsLevel([]V3Params{alice}, heardAt(alice, gosnmp.AuthNoPriv)); !strings.Contains(why, "AuthPriv") ||
+		!strings.Contains(why, "AuthNoPriv") || !strings.Contains(why, `"alice"`) {
+		t.Errorf("the refusal does not say who and which levels: %q", why)
+	}
+}
+
+// A refusal is said once per source and user every refusalQuiet, however many
+// datagrams repeat it, and says how many it held back when it speaks again.
+func TestARefusalIsNotLoggedPerDatagram(t *testing.T) {
+	var q quietLog
+	now := time.Now()
+	if _, ok := q.allow("10.0.0.1|alice", now); !ok {
+		t.Fatal("the first refusal was held back")
+	}
+	for i := 0; i < 5; i++ {
+		if _, ok := q.allow("10.0.0.1|alice", now.Add(time.Second)); ok {
+			t.Fatal("a repeat inside the quiet period was said")
+		}
+	}
+	if _, ok := q.allow("10.0.0.2|alice", now.Add(time.Second)); !ok {
+		t.Error("another source was held back by the first")
+	}
+	held, ok := q.allow("10.0.0.1|alice", now.Add(refusalQuiet+time.Second))
+	if !ok || held != 5 {
+		t.Errorf("after the quiet period: said %v, held %d, want true and 5", ok, held)
+	}
+	for i := 0; i < 3*quietLogKeys; i++ {
+		q.allow(strings.Repeat("x", i%7)+string(rune('a'+i%26))+time.Duration(i).String(), now)
+	}
+	if n := len(q.last); n > quietLogKeys {
+		t.Errorf("%d keys remembered, more than %d", n, quietLogKeys)
+	}
+}

@@ -189,8 +189,12 @@ const bindWait = 2 * time.Second
 func (eng *Engine) startTrapListener() bool {
 	port := eng.cfg.TrapPort
 	info, err := eng.snmpClient.StartTrapListener(port, eng.loadTrapUsers())
-	if err == nil && !eng.snmpClient.TrapListenerBound(bindWait) {
-		err = fmt.Errorf("port %d is taken", port)
+	if err == nil {
+		// Why it did not bind, said as the system said it: a port below 1024
+		// on Linux is refused for want of a privilege, not because anything
+		// holds it, and "taken" sent the operator looking for a program that
+		// did not exist (snmp.BindError).
+		err = eng.snmpClient.TrapListenerBound(bindWait)
 	}
 	if err != nil {
 		log.Printf("WARNING: could not auto-start the trap listener on port %d: %v", port, err)
@@ -205,12 +209,14 @@ func (eng *Engine) startTrapListener() bool {
 	return true
 }
 
-// retryTrapListener tries again until the port is free. A port taken at start
-// is often taken for a moment: by a window's own supervision about to hand over
-// to the service, by a collector being replaced. The service must not stay
-// deaf to traps for the rest of its run over that. It stops trying once
+// retryTrapListener tries again until the port can be opened. A port taken at
+// start is often taken for a moment: by a window's own supervision about to
+// hand over to the service, by a collector being replaced. The service must not
+// stay deaf to traps for the rest of its run over that. It stops trying once
 // something — a window — started or stopped the listener itself, or the engine
-// closes.
+// closes. A port refused for another reason (snmp.BindError) is tried again all
+// the same: it costs one failed bind a period, and a privilege or a reservation
+// can change while the engine runs.
 func (eng *Engine) retryTrapListener() {
 	t := time.NewTicker(trapRetry)
 	defer t.Stop()
@@ -225,7 +231,7 @@ func (eng *Engine) retryTrapListener() {
 		}
 		port := eng.cfg.TrapPort
 		if _, err := eng.snmpClient.StartTrapListener(port, eng.loadTrapUsers()); err == nil &&
-			eng.snmpClient.TrapListenerBound(bindWait) {
+			eng.snmpClient.TrapListenerBound(bindWait) == nil {
 			log.Printf("trap listener started on port %d once it was free", port)
 			eng.RecordSystemEvent(events.KindSystemInfo, "info",
 				fmt.Sprintf("The trap listener could bind port %d after all, and listens.", port))

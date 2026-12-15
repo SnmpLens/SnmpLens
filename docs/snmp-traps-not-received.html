@@ -598,9 +598,10 @@ snmptrap -v 3 -Ci -u informuser -l authPriv -a SHA -A 'auth passphrase' \
       <strong>Whether it listens, and why not.</strong> The <strong>Trap</strong> indicator at the top
       of the window shows the port while the listener runs and <strong>OFF</strong> otherwise.
       <strong>Start Listening</strong> in the SNMP Traps tab opens the port set as <strong>Trap
-      Port</strong> in Settings › General; a port it cannot open is reported with the system's reason —
-      <em>Trap listener error: Error in listener: listen udp :162: bind: permission denied</em> — and the
-      indicator goes back to OFF. A listener started with SnmpLens (<strong>Start the trap listener at
+      Port</strong> in Settings › General; a port it cannot open is reported with the reason, read from the
+      system's error — taken by another program, reserved by Windows, or, on Linux, <em>The trap listener
+      could not open port 162: Linux lets only a privileged process open a port below 1024</em>, with what to
+      do about it — and the indicator goes back to OFF. A listener started with SnmpLens (<strong>Start the trap listener at
       startup</strong>, with its own <strong>Trap port</strong>, in Settings › Service) that cannot open
       its port records it in the <a href="snmp-alerting.html#events">Events</a> journal and tries again
       every 15 seconds.
@@ -619,7 +620,8 @@ snmptrap -v 3 -Ci -u informuser -l authPriv -a SHA -A 'auth passphrase' \
       <strong>One user for every device.</strong> SnmpLens localises a user's keys to the engine ID
       each v3 trap names, so one user serves every device configured with it, with no
       <code>createUser -e</code> per device. It refuses an unauthenticated notification naming a user
-      it holds with authentication.
+      it holds with authentication, and an unencrypted one naming a user it holds with privacy: a user is
+      heard at the level it is configured with.
     </li>
     <li>
       <strong>Its engine ID, for informs.</strong> The same line shows the listener's
@@ -635,6 +637,13 @@ snmptrap -v 3 -Ci -u informuser -l authPriv -a SHA -A 'auth passphrase' \
       tries again.
     </li>
     <li>
+      <strong>One notification in every version.</strong> A v1 trap is read as RFC 3584 translates it,
+      <a href="#why-silent">above</a>: a v1 linkDown is journalled as <code>1.3.6.1.6.3.1.1.5.3</code>, so
+      one routing rule matches it in v1, v2c and v3. Its enterprise, agent address and time-stamp are
+      listed as <code>snmpTrapEnterprise.0</code>, <code>snmpTrapAddress.0</code> and
+      <code>sysUpTime.0</code>; the community it came with is not recorded.
+    </li>
+    <li>
       <strong>Port 162 without root.</strong> On Linux, the
       <a href="snmp-monitoring.html#system-service">system service</a> is a systemd unit whose own
       account holds <code>CAP_NET_BIND_SERVICE</code> and nothing else, so it binds 162 with no
@@ -646,7 +655,8 @@ snmptrap -v 3 -Ci -u informuser -l authPriv -a SHA -A 'auth passphrase' \
     <li>
       <strong>Bursts.</strong> The listener asks for an 8 MiB socket buffer. Measured with a burst of
       2000 datagrams: 417 journalled with the system's default buffer, all 2000 with 8 MiB. On Linux
-      what it gets is bounded by <code>net.core.rmem_max</code>, <a href="#bursts">above</a>.
+      what it gets is bounded by <code>net.core.rmem_max</code>, <a href="#bursts">above</a>, and when it
+      gets less than it asked for its log says so, with the command that raises the cap.
     </li>
     <li>
       <strong>IPv4 and IPv6.</strong> It listens on every address of both families at once, so a

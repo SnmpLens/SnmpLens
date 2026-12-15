@@ -11,6 +11,7 @@ package app
 // socket exercises.
 
 import (
+	"encoding/json"
 	"io"
 	"net"
 	"net/http"
@@ -343,11 +344,19 @@ func TestASimulatedDeviceGoingDownAndComingBackIsJournalled(t *testing.T) {
 // coming from the switch, and a route on the switch's address delivers them.
 // It sends coldStart when it starts, and ciscoConfigManEvent on request —
 // SNMPv1, v2c, a v3 trap as the switch's own engine, and a v3 INFORM to the
-// engine ID the listener stands for, acknowledged.
+// engine ID the listener stands for, acknowledged. Each is one notification
+// whatever its version: the SNMPv1 trap, which carries no snmpTrapOID, is
+// journalled under the one RFC 3584 3.1 gives it, so one rule on the OID
+// routes all four.
 func TestASimulatedSwitchsNotificationsAreJournalledAndRouted(t *testing.T) {
+	const (
+		coldStart    = ".1.3.6.1.6.3.1.1.5.1"
+		configChange = ".1.3.6.1.4.1.9.9.43.2.0.1"
+	)
 	l := newLiveApp(t)
 	address := ownAddress(21)
 	hook := l.route(t, notify.RouteMatch{Categories: []string{events.CategoryTrap}, Sources: []string{address + "/32"}})
+	byOID := l.route(t, notify.RouteMatch{Categories: []string{events.CategoryTrap}, OIDPrefix: configChange})
 	port := l.listen(t, []snmp.V3Params{liveUser})
 
 	to := func(version string, inform bool) simulator.Destination {
@@ -376,9 +385,8 @@ func TestASimulatedSwitchsNotificationsAreJournalledAndRouted(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	const coldStart = ".1.3.6.1.6.3.1.1.5.1"
 	fromSwitch := events.Filter{Categories: []string{events.CategoryTrap}, Source: address}
-	l.awaitEvents(t, fromSwitch, 10*time.Second, func(e []events.Event) bool { return countOID(e, coldStart) >= 3 })
+	l.awaitEvents(t, fromSwitch, 10*time.Second, func(e []events.Event) bool { return countOID(e, coldStart) >= 4 })
 
 	deliveries, err := l.SimulatorSendTrap(saved.ID, "ciscoConfigManEvent")
 	if err != nil {
@@ -390,11 +398,10 @@ func TestASimulatedSwitchsNotificationsAreJournalledAndRouted(t *testing.T) {
 		}
 	}
 
-	const configChange = ".1.3.6.1.4.1.9.9.43.2.0.1"
 	got := l.awaitEvents(t, fromSwitch, 10*time.Second, func(e []events.Event) bool {
-		return countOID(e, configChange) >= 3 && countOID(e, ".1.3.6.1.4.1.9.9.43.2") >= 4
+		return countOID(e, configChange) >= 4
 	})
-	informs := 0
+	informs, v1 := 0, 0
 	for _, e := range got {
 		if e.Source != address {
 			t.Errorf("journalled as coming from %q, not from the switch's %s", e.Source, address)
@@ -402,16 +409,60 @@ func TestASimulatedSwitchsNotificationsAreJournalledAndRouted(t *testing.T) {
 		if e.Kind == events.KindTrapInform && e.OID == configChange {
 			informs++
 		}
+		if e.Params["version"] == "1" && e.OID == configChange {
+			v1++
+		}
 	}
 	if informs != 1 {
 		t.Errorf("%d INFORM(s) journalled for the configuration change, want 1", informs)
 	}
-	// SNMPv1 carries no snmpTrapOID: its trap is journalled under its
-	// enterprise, the CISCO-CONFIG-MAN-MIB's notification prefix.
-	if n := countOID(got, ".1.3.6.1.4.1.9.9.43.2") - countOID(got, configChange); n != 1 {
-		t.Errorf("%d SNMPv1 configuration change(s) journalled, want 1", n)
+	if v1 != 1 {
+		t.Errorf("%d SNMPv1 configuration change(s) journalled under %s, want 1", v1, configChange)
+	}
+	// Nothing under the bare enterprise, which is what an SNMPv1 trap used to
+	// be journalled under.
+	if n := countOID(got, ".1.3.6.1.4.1.9.9.43.2") - countOID(got, configChange); n != 0 {
+		t.Errorf("%d notification(s) journalled under the enterprise, not the trap OID", n)
 	}
 	hook.await(t, 8, address, 10*time.Second)
+
+	// The rule on the OID, written once, routed every version.
+	versions := byOID.versions(t, 4, 10*time.Second)
+	for _, v := range []string{"1", "2c", "3"} {
+		if versions[v] == 0 {
+			t.Errorf("the rule on %s routed no SNMP version %s notification: %v", configChange, v, versions)
+		}
+	}
+}
+
+// versions waits for n bodies, and counts them by the SNMP version of the
+// notification each delivered.
+func (h *hookServer) versions(t *testing.T, n int, within time.Duration) map[string]int {
+	t.Helper()
+	deadline := time.Now().Add(within)
+	for {
+		h.mu.Lock()
+		bodies := append([]string(nil), h.bodies...)
+		h.mu.Unlock()
+		if len(bodies) >= n || time.Now().After(deadline) {
+			out := map[string]int{}
+			for _, b := range bodies {
+				var body struct {
+					Event events.Event `json:"event"`
+				}
+				if err := json.Unmarshal([]byte(b), &body); err != nil {
+					t.Fatalf("a webhook body is not the envelope: %v\n%s", err, b)
+				}
+				v, _ := body.Event.Params["version"].(string)
+				out[v]++
+			}
+			if len(bodies) < n {
+				t.Fatalf("%d of %d webhook bodies in %v: %v", len(bodies), n, within, out)
+			}
+			return out
+		}
+		time.Sleep(50 * time.Millisecond)
+	}
 }
 
 func countOID(e []events.Event, prefix string) int {

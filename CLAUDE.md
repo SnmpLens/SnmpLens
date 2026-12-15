@@ -301,7 +301,12 @@ port 162 — and the `Switch` sends every call to the service; lost, it waits `r
 own engine again. Each move emits `backend:changed`, and the renderer reloads (`main.js`). An account that is not an
 operator is told so (`reason: denied`) and offered "Allow this account", which restarts the service so its pipe lets it
 in. The engine retries a trap port that was taken at start (`retryTrapListener`): handing over can leave it taken by
-the window for a moment, and `StartTrapListener` returns before the bind, so `TrapListenerBound` is what says it failed.
+the window for a moment, and `StartTrapListener` returns before the bind, so `TrapListenerBound` is what says it failed
+— and why, as a `snmp.BindError` read from the system's error per platform (`bindcause_*.go`): taken, a port below 1024
+on Linux without `CAP_NET_BIND_SERVICE`, or one Windows reserves or another program holds exclusively (WSAEACCES). It
+used to be "port N is taken" whatever happened, which on Linux sent the operator looking for a program that was not
+there. The Traps tab says the same from the cause the `trapError` event carries (`utils/trapListenerError.js`, held to
+Go's causes by `tests/trapbind.test.mjs`).
 
 ## Backend layout (`pkg/`)
 
@@ -513,7 +518,7 @@ its imports and its importers. A module's vendor is its root's enterprise (`pkg/
 screens ask for one through it (`showMibView`, `openInLibrary`, a stamped request claimed once). What it decides is
 `utils/mibLibrary.js`, pure and tested under node — which modules an action applies to, which folder of the settings a
 module's file is switched in — and the states are Go's, held to `miblibrary.go` by the test. Switching a module on or
-off is the settings' flag (`mibPathsStore`) followed by a load, since the state shown is the load's. Settings → MIB
+off is the settings' flag (`mibPathsStore`) followed by a load, since the state shown is the load's. Settings → MIBs
 keeps what is set once, the folders and the sources; the file checkboxes, the missing dependencies, the dependency
 tree and the diagnostics moved to the Library, so that one screen judges the files.
 
@@ -782,13 +787,26 @@ other was dropped with nothing on screen. Three facts about gosnmp v1.47.0 decid
   serialises start, stop and update, and a stop now WAITS for the listen goroutine to let go of the field; otherwise
   a start straight after it is refused as "already running".
 
-**A v3 trap is checked at the level its user is configured with, never the level the message claims.** Up to
-v1.46.0, gosnmp took the level from the message whenever a table was in use, so a trap naming a configured user
-with the authentication flag cleared was delivered without any digest checked, and a malformed
-`msgAuthenticationParameters` naming one was a slice-bounds panic on the receive goroutine — one unauthenticated
-datagram ended the process, poll clock and alerting with it (GHSA-w96x-5v55-24xx, fixed in v1.47.0). The first is
-now part of `TestTheTrapListenerAcceptsEveryUserItIsGiven`: an unauthenticated trap under alice's name must not
-be journalled.
+**A v3 trap is checked at the level its user is configured with, never the level the message claims** — and
+privacy is SnmpLens's to enforce, because gosnmp enforces only authentication. Up to v1.46.0, gosnmp took the level
+from the message whenever a table was in use, so a trap naming a configured user with the authentication flag
+cleared was delivered without any digest checked, and a malformed `msgAuthenticationParameters` naming one was a
+slice-bounds panic on the receive goroutine — one unauthenticated datagram ended the process, poll clock and
+alerting with it (GHSA-w96x-5v55-24xx, fixed in v1.47.0). The first is now part of
+`TestTheTrapListenerAcceptsEveryUserItIsGiven`: an unauthenticated trap under alice's name must not be journalled.
+v1.47.0's `checkAuthenticated` stops there, deliberately ("USM does not treat the configured protocols as a minimum
+security level"): an AUTHENTICATED message WITHOUT privacy, under the name of a user configured authPriv, was
+journalled, and an INFORM so sent acknowledged. So `handleTrap` refuses it first (`belowItsLevel` in `usm.go`,
+`refuseBelowItsLevel`): the message's msgFlags must carry every bit of the level of an accepted user of that name
+whose authentication protocol and passphrase are the ones of the entry gosnmp matched — which travel on the packet —
+since a name configured at two levels with one key is tried in table order, and the lower level is the one the
+operator wrote for it. A user configured with privacy is the operator saying its notifications cross the network
+encrypted: one in clear is a device configured otherwise, and hearing it would hide exactly that. Refused, nothing is
+journalled or shown and an INFORM goes unanswered (`withholdAcknowledgement`, the mechanism `declineToAcknowledge`
+uses); it is said in the log once per source and user every ten minutes (`quietLog`), never journalled per datagram,
+since a message once sent in clear is anybody's to replay. `TestAPrivacyUserIsNotHeardInClear` and
+`TestAnInformInClearFromAPrivacyUserIsNotAcknowledged` drive it over the wire, and
+`TestGosnmpHearsAPrivacyUserInClear` fails the day gosnmp refuses such a message itself.
 
 The accepted users are remembered in `pkg/secrets` under `TrapUsersRef()` on every start and every update, because
 the listener can be started at login with no window to hand them over: `internal/app/service.go` passed an empty `V3Params`
@@ -1160,7 +1178,10 @@ deciding whether a storm is recorded and it dwarfs anything the handler's speed 
 socket in an unexported field and offers no accessor — `WithBufferSize` is the per-read message size,
 which is different — so this reaches into the struct. That is acceptable only because it is FAIL-SOFT
 (anything unexpected leaves the default) and PINNED BY A TEST, so a gosnmp upgrade that renames the field
-fails CI rather than quietly halving the next storm. The durable fix is a `WithReadBuffer` upstream.
+fails CI rather than quietly halving the next storm. The durable fix is a `WithReadBuffer` upstream. And 8 MiB is
+asked, not given: Linux caps an unprivileged request at `net.core.rmem_max` without an error (212 992 bytes on older
+kernels, 4 MiB on recent ones), so the size is read back (`SO_RCVBUF`, halved on Linux, which reports its bookkeeping
+too) and a capped one is logged once per process with the `sysctl` that raises it (`cappedBufferNotice`).
 
 **The insert stays synchronous, the ROUTING does not.** gosnmp sends an INFORM's acknowledgement after the
 handler returns, so acknowledging a confirmed notification before it is durably journalled would be a lie.
@@ -1180,6 +1201,15 @@ Measured end to end afterwards, as LOSS at an offered rate — never as one over
 1/mean is a utilisation of 1.0 by definition: 100% journalled at 2000/s sustained, first loss at 5000/s.
 Note the shape the buffer produced: rate alone decides nothing, because a burst that fits is absorbed
 whatever rate it arrives at. What costs datagrams is sustained overload for longer than the buffer covers.
+
+**An SNMPv1 trap is read as RFC 3584 3.1 translates it** (`pkg/snmp/trapv1.go`): sysUpTime.0 from the time-stamp,
+snmpTrapOID.0 — snmpTraps.(generic+1) for a generic trap, the enterprise then `.0.` then the specific-trap for an
+enterpriseSpecific one — the trap's own varbinds, then snmpTrapAddress.0 and snmpTrapEnterprise.0. It used to carry
+the ENTERPRISE as its trap OID, so a v1 linkDown was journalled under the device's sysObjectID: a route on linkDown,
+the dedup key and `{{trapOid}}` saw something else, and a v1 and a v2c linkDown from one device were two
+notifications. The third object the RFC appends, snmpTrapCommunity.0, is left out — it is the sender's community —
+and one a proxy forwarded is blanked in any version. The header itself stays visible: in the event's params
+(`{{params.genericTrap}}`) and as `v1` on what the Traps tab is sent.
 
 ### The routing watermark
 
@@ -2070,7 +2100,7 @@ release key. Verifiable without trusting anything here:
 **The installer knows the service** (`build/windows/installer/project.nsi`). An all-users install (Program Files,
 through UAC) may run SnmpLens as a Windows service: a checkbox, or `/ALLUSERS /SERVICE` silently, runs
 `SnmpLens.exe service install --operator-self`, so the service starts on the defaults — empty, until Settings ›
-Background hands it the window's supervision (`SystemServiceHandOver`, offered while the window drives a service that
+Service hands it the window's supervision (`SystemServiceHandOver`, offered while the window drives a service that
 holds nothing and its own directory holds something; a service database holding nothing is replaced, one holding
 anything is kept) — and the account that approved the prompt may drive it. An update stops a running service BEFORE
 touching the files (it runs the same executable, and killing it would only have the service manager start it again

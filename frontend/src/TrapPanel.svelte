@@ -305,9 +305,11 @@
     <div class="filter-selects">
       <select bind:value={filterVersion} title={$_('traps.allVersions')}>
         <option value="All">{$_('traps.allVersions')}</option>
-        <option value="SNMPv1">v1</option>
-        <option value="SNMPv2c">v2c</option>
-        <option value="SNMPv3">v3</option>
+        <!-- gosnmp's own version strings, which is what each trap carries
+             (pkg/snmp TestGosnmpNamesTheVersionsTheTrapListFiltersBy). -->
+        <option value="1">v1</option>
+        <option value="2c">v2c</option>
+        <option value="3">v3</option>
       </select>
       <select bind:value={filterPduType} title={$_('traps.allTypes')}>
         <option value="All">{$_('traps.allTypes')}</option>

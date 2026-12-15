@@ -109,9 +109,11 @@ func (c *Client) startTrapListener(port int, users []V3Params) (TrapListenerInfo
 	// closing is a broadcast, so StopTrapListener can wait on the same fact.
 	bound := make(chan struct{})
 	done := make(chan struct{})
+	result := &listenResult{}
 	c.trapListener = listener
 	c.trapBound = bound
 	c.trapDone = done
+	c.trapResult = result
 
 	go func() {
 		select {
@@ -137,6 +139,7 @@ func (c *Client) startTrapListener(port int, users []V3Params) (TrapListenerInfo
 				c.trapListener = nil
 				c.trapBound = nil
 				c.trapDone = nil
+				c.trapResult = nil
 			}
 			c.trapMu.Unlock()
 			close(done)
@@ -144,8 +147,12 @@ func (c *Client) startTrapListener(port int, users []V3Params) (TrapListenerInfo
 		log.Printf("Starting trap listener on port %d", port)
 		err := listener.Listen(netaddr.ListenAddress(port))
 		if err != nil && !strings.Contains(err.Error(), "closed") {
-			log.Printf("Error in trap listener: %v", err)
-			c.emit("trapError", fmt.Sprintf("Error in listener: %v", err))
+			// Listen returns early only when it could not bind; once bound it
+			// runs until closed.
+			be := bindFailure(port, err)
+			result.err = be
+			log.Printf("Error in trap listener: %v (%v)", be, err)
+			c.emit("trapError", TrapListenerError{Port: port, Cause: be.Cause, Detail: err.Error()})
 		}
 	}()
 	c.trapPort = port
@@ -153,33 +160,51 @@ func (c *Client) startTrapListener(port int, users []V3Params) (TrapListenerInfo
 	return sec.info, nil
 }
 
-// TrapListenerBound waits for the running listener to bind its socket, and
-// reports whether it did. Starting returns before the bind, which happens on the
-// listener's own goroutine: a port another process holds is only known once
-// Listen has returned without binding, and then this says false — as it does
-// when no listener runs, or timeout passes first.
-func (c *Client) TrapListenerBound(timeout time.Duration) bool {
+// TrapListenerBound waits for the running listener to bind its socket: nil
+// once it has. Starting returns before the bind, which happens on the
+// listener's own goroutine, so a port that cannot be opened is only known once
+// Listen has returned without binding — and then the error is a *BindError
+// saying why. It is an error too when no listener runs, or timeout passes
+// first.
+func (c *Client) TrapListenerBound(timeout time.Duration) error {
 	c.trapMu.Lock()
-	bound, done := c.trapBound, c.trapDone
+	bound, done, result := c.trapBound, c.trapDone, c.trapResult
 	c.trapMu.Unlock()
 	if bound == nil {
-		return false
+		return errNotListening
 	}
 	select {
 	case <-bound:
-		return true
+		return nil
 	default:
 	}
 	t := time.NewTimer(timeout)
 	defer t.Stop()
 	select {
 	case <-bound:
-		return true
+		return nil
 	case <-done:
-		return false
+		// Written before done closed: the close is the edge that makes it
+		// safe to read here.
+		if result != nil && result.err != nil {
+			return result.err
+		}
+		return errNotListening
 	case <-t.C:
-		return false
+		return fmt.Errorf("the trap listener did not bind its port within %v", timeout)
 	}
+}
+
+// listenResult is what one listener's Listen returned, for TrapListenerBound.
+type listenResult struct{ err error }
+
+// TrapListenerError is the "trapError" event: the port the listener could not
+// open, why as a BindError cause ("" when the system's error is not one the
+// Traps tab names), and the system's own error.
+type TrapListenerError struct {
+	Port   int    `json:"port"`
+	Cause  string `json:"cause"`
+	Detail string `json:"error"`
 }
 
 // SetTrapEngineID gives the trap listener the snmpEngineID it stands for, from
@@ -388,35 +413,93 @@ func (c *Client) recoverTrapHandler(addr *net.UDPAddr) {
 // A plain trap has no acknowledgement to withhold, so this only applies to an
 // INFORM; there the log line is all there is.
 func (c *Client) declineToAcknowledge(packet *gosnmp.SnmpPacket, source string, cause error) {
+	if withholdAcknowledgement(packet) {
+		log.Printf("Not acknowledging the INFORM from %s: it could not be journalled (%v). "+
+			"The sender will retry.", source, cause)
+	}
+}
+
+// withholdAcknowledgement keeps gosnmp from answering an INFORM, by the means
+// declineToAcknowledge describes, and says whether there was one to withhold.
+func withholdAcknowledgement(packet *gosnmp.SnmpPacket) bool {
 	if packet == nil || packet.PDUType != gosnmp.InformRequest {
-		return
+		return false
 	}
 	packet.PDUType = gosnmp.SNMPv2Trap
-	log.Printf("Not acknowledging the INFORM from %s: it could not be journalled (%v). "+
-		"The sender will retry.", source, cause)
+	return true
+}
+
+// refuseBelowItsLevel drops a v3 notification that came at a lower security
+// level than its user is configured with (belowItsLevel), before anything of it
+// is journalled or shown, and leaves an INFORM unanswered: acknowledging one
+// that was not heard would tell the sender it was.
+//
+// Said in the log and nowhere else, and not for every datagram. The digest was
+// right, so the sender holds the user's key — a device configured at the wrong
+// level, the likeliest cause by far — but a message once sent in clear can be
+// replayed by anyone who saw it, so one line per source and user every
+// refusalQuiet is what it costs, never a journal entry each.
+func (c *Client) refuseBelowItsLevel(packet *gosnmp.SnmpPacket, source string) bool {
+	c.trapMu.Lock()
+	accepted := c.trapUsers
+	c.trapMu.Unlock()
+	why := belowItsLevel(accepted, packet)
+	if why == "" {
+		return false
+	}
+	withheld := withholdAcknowledgement(packet)
+	key := source
+	if usm, ok := packet.SecurityParameters.(*gosnmp.UsmSecurityParameters); ok && usm != nil {
+		key += "|" + usm.UserName
+	}
+	if held, ok := c.refusals.allow(key, time.Now()); ok {
+		what := "SNMPv3 trap"
+		if withheld {
+			what = "SNMPv3 INFORM, unacknowledged,"
+		}
+		more := ""
+		if held > 0 {
+			more = fmt.Sprintf(" (%d more like it since the last time this was said)", held)
+		}
+		log.Printf("Dropped an %s from %s: %s. A user is heard at the level it is configured with; "+
+			"configure the device to send at that level, or the user at the level the device sends.%s",
+			what, source, why, more)
+	}
+	return true
 }
 
 func (c *Client) handleTrap(packet *gosnmp.SnmpPacket, addr *net.UDPAddr) {
 	defer c.recoverTrapHandler(addr)
 
-	log.Printf("Received trap from %s (Version: %s)", addr.IP.String(), packet.Version)
-
-	vars := make([]Result, 0)
-
-	if packet.Version == gosnmp.Version1 && packet.PDUType == gosnmp.Trap {
-		vars = append(vars, Result{Oid: "snmpTrapOID.0", Type: "SNMPv1 Trap", Value: packet.Enterprise})
-		vars = append(vars, Result{Oid: "genericTrap", Type: "INTEGER", Value: packet.GenericTrap})
-		vars = append(vars, Result{Oid: "specificTrap", Type: "INTEGER", Value: packet.SpecificTrap})
-		vars = append(vars, Result{Oid: "timestamp", Type: "TimeTicks", Value: packet.Timestamp})
-		vars = append(vars, Result{Oid: "agentAddress", Type: "IPAddress", Value: packet.AgentAddress})
+	source := addr.IP.String()
+	if c.refuseBelowItsLevel(packet, source) {
+		return
 	}
 
-	for _, variable := range packet.Variables {
-		vars = append(vars, Result{
+	log.Printf("Received trap from %s (Version: %s)", source, packet.Version)
+
+	// An SNMPv1 Trap-PDU is read as the SNMPv2 notification RFC 3584 3.1
+	// translates it into, so its trap OID, its route and its dedup key are the
+	// ones the same notification has in v2c and v3. Its header is kept apart as
+	// well (v1Header).
+	pdus := packet.Variables
+	var v1 map[string]any
+	if packet.Version == gosnmp.Version1 && packet.PDUType == gosnmp.Trap {
+		pdus = v1AsV2(packet)
+		v1 = v1Header(packet)
+	}
+
+	vars := make([]Result, 0, len(pdus))
+	for _, variable := range pdus {
+		r := Result{
 			Oid:   variable.Name,
 			Type:  variable.Type.String(),
 			Value: formatSnmpValue(variable),
-		})
+		}
+		if isTrapCommunity(variable.Name) {
+			r.Type, r.Value = gosnmp.OctetString.String(), redacted
+		}
+		vars = append(vars, r)
 	}
 
 	pduType := "Trap"
@@ -424,7 +507,6 @@ func (c *Client) handleTrap(packet *gosnmp.SnmpPacket, addr *net.UDPAddr) {
 		pduType = "Inform"
 	}
 
-	source := addr.IP.String()
 	ts := time.Now().UTC().Format(time.RFC3339)
 
 	trapData := map[string]interface{}{
@@ -433,6 +515,9 @@ func (c *Client) handleTrap(packet *gosnmp.SnmpPacket, addr *net.UDPAddr) {
 		"variables": vars,
 		"pduType":   pduType,
 		"timestamp": ts,
+	}
+	if v1 != nil {
+		trapData["v1"] = v1
 	}
 
 	// Journal FIRST, emit second. EventsEmit only reaches a live webview: with
@@ -462,12 +547,11 @@ const snmpTrapOIDInstance = "1.3.6.1.6.3.1.1.4.1.0"
 // one, {{trapOid}} rendered nothing, and every trap from a host shared a single
 // dedup key regardless of what it reported.
 //
-// The name form is still accepted, because handleTrap synthesises exactly one
-// varbind called "snmpTrapOID.0" for v1, which has no such varbind on the wire.
+// An SNMPv1 trap has no such varbind on the wire, and handleTrap gives it one,
+// under the same numeric name (v1AsV2).
 func trapOIDFrom(vars []Result) string {
 	for _, v := range vars {
-		name := strings.TrimLeft(v.Oid, ".")
-		if name == snmpTrapOIDInstance || strings.HasPrefix(v.Oid, "snmpTrapOID") {
+		if strings.TrimLeft(v.Oid, ".") == snmpTrapOIDInstance {
 			return fmt.Sprintf("%v", v.Value)
 		}
 	}
@@ -515,6 +599,12 @@ func (c *Client) recordTrap(source, ts, pduType string, packet *gosnmp.SnmpPacke
 			"trapOid":  trapOID,
 		},
 		Summary: summary,
+	}
+	// An SNMPv1 trap's header, which {{params.genericTrap}} and the rest read.
+	if packet.Version == gosnmp.Version1 && packet.PDUType == gosnmp.Trap {
+		for k, v := range v1Header(packet) {
+			ev.Params[k] = v
+		}
 	}
 
 	if err := c.recorder.Record(ev, string(payload)); err != nil {

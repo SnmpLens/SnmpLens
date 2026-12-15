@@ -93,6 +93,12 @@ type Client struct {
 	// trapEngineID is the snmpEngineID the listener stands for
 	// (SetTrapEngineID), under trapMu.
 	trapEngineID string
+	// trapResult is what the running listener's Listen returned, written
+	// before trapDone closes (TrapListenerBound).
+	trapResult *listenResult
+	// refusals keeps a notification refused for its security level from being
+	// logged once per datagram (refuseBelowItsLevel).
+	refusals quietLog
 	// trapLife serialises the listener's LIFECYCLE — start, stop, and a change
 	// of users, which is a stop and a start back to back; another start or
 	// stop landing between the two would be undone by the second. Separate

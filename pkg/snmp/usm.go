@@ -190,3 +190,76 @@ func sameTrapUsers(a, b []V3Params) bool {
 	}
 	return true
 }
+
+// levelNames are the security levels as the settings write them.
+var levelNames = map[gosnmp.SnmpV3MsgFlags]string{
+	gosnmp.NoAuthNoPriv: "NoAuthNoPriv",
+	gosnmp.AuthNoPriv:   "AuthNoPriv",
+	gosnmp.AuthPriv:     "AuthPriv",
+}
+
+// belowItsLevel says why a v3 notification gosnmp let through came at a lower
+// security level than the user it names is configured with, or "" when it did
+// not.
+//
+// gosnmp checks the digest whenever the user it matched has authentication, and
+// stops there: v1.47.0's checkAuthenticated lets an authenticated message
+// WITHOUT privacy through for a user configured with privacy ("USM does not
+// treat the configured protocols as a minimum security level"). Measured: a trap
+// sent at authNoPriv with the right authentication passphrase, under the name of
+// a user configured authPriv, was journalled. A user configured with privacy is
+// the operator saying its notifications cross the network encrypted, so one that
+// arrives in clear is a device configured otherwise, and hearing it would hide
+// exactly that.
+//
+// The level is the one of an accepted user bearing the name and, when the
+// message is authenticated, the same authentication protocol and passphrase as
+// the entry gosnmp matched — the key that verified the digest, with which the
+// matched entry's protocols and passphrases travel on the packet. Two profiles
+// may give one user name the same key at two levels, and gosnmp's table tries
+// them in turn, stopping at the first that verifies: the message is heard at the
+// lower level as the profile configured for it says, whichever entry came first.
+func belowItsLevel(accepted []V3Params, packet *gosnmp.SnmpPacket) string {
+	if packet == nil || packet.Version != gosnmp.Version3 {
+		return ""
+	}
+	usm, ok := packet.SecurityParameters.(*gosnmp.UsmSecurityParameters)
+	if !ok || usm == nil {
+		return ""
+	}
+	got := packet.MsgFlags & gosnmp.AuthPriv
+	known, matched, lowest := false, false, gosnmp.AuthPriv
+	for _, u := range accepted {
+		if u.User != usm.UserName {
+			continue
+		}
+		level, err := getSecurityLevel(u.SecLevel)
+		if err != nil {
+			continue
+		}
+		known = true
+		if got&gosnmp.AuthNoPriv != 0 && level&gosnmp.AuthNoPriv != 0 {
+			proto, err := getAuthProtocol(u.AuthProto)
+			if err != nil || proto != usm.AuthenticationProtocol || u.AuthPass != usm.AuthenticationPassphrase {
+				continue
+			}
+		}
+		if got&level == level {
+			return ""
+		}
+		if !matched || level < lowest {
+			matched, lowest = true, level
+		}
+	}
+	switch {
+	case !known:
+		// No accepted user bears the name: gosnmp's table refuses that before
+		// any handler runs, so a packet here naming nobody was not decoded
+		// through the table, and is not this check's to judge.
+		return ""
+	case !matched:
+		return fmt.Sprintf("no accepted user %q has the key the message was authenticated with", usm.UserName)
+	}
+	return fmt.Sprintf("user %q is configured %s and the message came %s",
+		usm.UserName, levelNames[lowest], levelNames[got])
+}

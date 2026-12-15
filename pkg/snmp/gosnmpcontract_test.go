@@ -2,7 +2,9 @@ package snmp
 
 import (
 	"bytes"
+	"fmt"
 	"log"
+	"net"
 	"strings"
 	"testing"
 	"time"
@@ -209,5 +211,45 @@ func TestGosnmpStillCallsARefusalNotAuthentic(t *testing.T) {
 	_, err := rawV3(t, d, gosnmp.AuthPriv, "not-the-passphrase").Get([]string{oidSysDescr})
 	if err == nil || !strings.Contains(err.Error(), gosnmpNotAuthentic) {
 		t.Errorf("a wrong passphrase now ends in %v, which explain does not recognise", err)
+	}
+}
+
+// gosnmp holds a v3 notification to its user's AUTHENTICATION and not to its
+// privacy: checkAuthenticated lets an authenticated message without encryption
+// through for a user configured with both ("USM does not treat the configured
+// protocols as a minimum security level"). That is the whole reason
+// belowItsLevel exists. This fails the day gosnmp refuses such a message
+// itself — the moment to re-read the trap listener's paragraph in CLAUDE.md and
+// decide whether SnmpLens's own check still earns its place.
+func TestGosnmpHearsAPrivacyUserInClear(t *testing.T) {
+	sec := newTrapSecurity([]V3Params{alice}, gosnmp.Logger{})
+	sec.first.AuthoritativeEngineID = "\x80\x00\x00\x00\x05listener"
+	port := freePort(t)
+
+	tl := gosnmp.NewTrapListener()
+	tl.Params = &gosnmp.GoSNMP{Port: uint16(port), Version: gosnmp.Version3,
+		SecurityModel: gosnmp.UserSecurityModel, MsgFlags: sec.flags, SecurityParameters: sec.first}
+	tl.Params.SetTrapSecurityParametersTable(sec.table)
+	heard := make(chan gosnmp.SnmpV3MsgFlags, 4)
+	tl.OnNewTrap = func(p *gosnmp.SnmpPacket, _ *net.UDPAddr) { heard <- p.MsgFlags }
+	go func() { _ = tl.Listen(fmt.Sprintf("127.0.0.1:%d", port)) }()
+	t.Cleanup(tl.Close)
+	select {
+	case <-tl.Listening():
+	case <-time.After(5 * time.Second):
+		t.Fatal("the listener never bound")
+	}
+
+	clear := alice
+	clear.SecLevel = "AuthNoPriv"
+	sendV3Trap(t, port, clear, engineA, "1.3.6.1.4.1.99999.5.1")
+	select {
+	case flags := <-heard:
+		if flags&gosnmp.AuthPriv != gosnmp.AuthNoPriv {
+			t.Errorf("gosnmp delivered msgFlags %v, not the authNoPriv sent", flags)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("gosnmp now refuses an unencrypted notification from a user configured with " +
+			"privacy on its own: belowItsLevel may no longer be the only thing doing it")
 	}
 }

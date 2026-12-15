@@ -392,6 +392,12 @@
     "newTrapReceived": "Nuevo {type} recibido de {source}",
     "moreTrapsReceived": "y {count} traps más",
     "listenerError": "Error del receptor de Traps: {error}",
+    "bind": {
+      "taken": "El receptor de Traps no pudo abrir el puerto {port}: otro programa ya escucha en él.",
+      "privileged": "El receptor de Traps no pudo abrir el puerto {port}: Linux solo deja abrir un puerto inferior a 1024 a un proceso privilegiado. Ejecute SnmpLens como servicio del sistema (Configuración › Servicio), que tiene ese privilegio, o escuche en un puerto a partir de 1024.",
+      "reserved": "El receptor de Traps no pudo abrir el puerto {port}: Windows lo reserva, u otro programa lo tiene para su uso exclusivo. netsh int ipv4 show excludedportrange protocol=udp enumera los rangos reservados."
+    },
+    "v1Header": "Trap-PDU SNMPv1: generic-trap {generic}, specific-trap {specific}",
     "enterTarget": "Por favor, introduzca una IP de objetivo.",
     "enterTrapOid": "Por favor, introduzca un OID de Trap.",
     "snmpv1Trap": "Trap SNMPv1",

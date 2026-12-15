@@ -60,6 +60,54 @@ func TestATakenPortIsReportedAsTaken(t *testing.T) {
 	}
 }
 
+// Why a port could not be opened is still said once the listener has given
+// up and cleared itself, which on a taken port can be before Start's caller
+// asks: the journal used to say "the trap listener is not running" then. A
+// listener that starts afterwards forgets it.
+func TestABindFailureOutlivesTheListener(t *testing.T) {
+	probe, err := net.ListenPacket("udp", "127.0.0.1:0")
+	if err != nil {
+		t.Skip(err)
+	}
+	port := probe.LocalAddr().(*net.UDPAddr).Port
+	probe.Close()
+	holder, err := net.ListenPacket("udp", net.JoinHostPort("", strconv.Itoa(port)))
+	if err != nil {
+		t.Skip(err)
+	}
+	c := NewClient()
+	if _, err := c.StartTrapListener(port, nil); err != nil {
+		t.Fatal(err)
+	}
+	gone := func() bool {
+		c.trapMu.Lock()
+		defer c.trapMu.Unlock()
+		return c.trapListener == nil
+	}
+	for deadline := time.Now().Add(2 * time.Second); !gone(); time.Sleep(5 * time.Millisecond) {
+		if time.Now().After(deadline) {
+			c.StopTrapListener()
+			holder.Close()
+			t.Skip("the system let two sockets share the port")
+		}
+	}
+	var be *BindError
+	if err := c.TrapListenerBound(10 * time.Millisecond); !errors.As(err, &be) || be.Cause != BindTaken {
+		t.Errorf("once the listener cleared itself: %v", err)
+	}
+	holder.Close()
+	if _, err := c.StartTrapListener(port, nil); err != nil {
+		t.Fatal(err)
+	}
+	if err := c.TrapListenerBound(2 * time.Second); err != nil {
+		t.Errorf("a listener started on the freed port: %v", err)
+	}
+	c.StopTrapListener()
+	if err := c.TrapListenerBound(10 * time.Millisecond); !errors.Is(err, errNotListening) {
+		t.Errorf("once stopped: %v", err)
+	}
+}
+
 // With nothing listening there is nothing to wait for, and that is said.
 func TestTrapListenerBoundWithNoListener(t *testing.T) {
 	if err := NewClient().TrapListenerBound(10 * time.Millisecond); !errors.Is(err, errNotListening) {

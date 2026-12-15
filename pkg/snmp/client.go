@@ -92,6 +92,11 @@ type Client struct {
 	// trapResult is what the running listener's Listen returned, written
 	// before trapDone closes (TrapListenerBound).
 	trapResult *listenResult
+	// trapFailed is why the last listener ended without binding, kept once
+	// it has cleared itself and until another starts: a port that cannot be
+	// opened fails Listen at once, and its goroutine can unwind before
+	// anybody asks TrapListenerBound why.
+	trapFailed error
 	// refusals keeps a notification refused for its security level from being
 	// logged once per datagram (refuseBelowItsLevel).
 	refusals quietLog

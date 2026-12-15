@@ -1,4 +1,5 @@
 import { register, init, waitLocale, getLocaleFromNavigator } from 'svelte-i18n';
+import * as persist from '../utils/persist.js';
 
 export const SUPPORTED_LOCALES = [
   { code: 'en', label: 'English' },
@@ -21,7 +22,7 @@ register('zh', () => import('./zh.json'));
 export function setupI18n() {
   let savedLocale;
   try {
-    const settings = JSON.parse(localStorage.getItem('settings') || '{}');
+    const settings = JSON.parse(persist.getItem('settings') || '{}');
     savedLocale = settings.locale;
   } catch (e) {
     // ignore

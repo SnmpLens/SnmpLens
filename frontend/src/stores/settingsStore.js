@@ -1,6 +1,7 @@
 import { writable } from 'svelte/store';
 import { encryptSettings, decryptSettings, forgetCredentials, initCredentialState } from '../utils/crypto';
 import { normaliseProfiles } from '../utils/credentialProfiles.js';
+import * as persist from '../utils/persist.js';
 
 // Default settings
 const defaults = {
@@ -55,7 +56,7 @@ const defaults = {
 };
 
 // Load synchronously with defaults, then decrypt async
-const raw = JSON.parse(localStorage.getItem('settings') || 'null');
+const raw = JSON.parse(persist.getItem('settings') || 'null');
 
 // Merge saved settings over the defaults, one level deep into EVERY nested
 // object. Listing the sub-objects by hand meant any group added later silently
@@ -68,7 +69,7 @@ function withDefaults(base, saved) {
       // `saved` is never null here — withDefaults is only called when it is —
       // so the old `saved && saved[key]` guard could not fail, and CodeQL was
       // right to call it trivial. What it did NOT guard against is the case that
-      // matters: a stored value of the wrong TYPE. localStorage holds whatever
+      // matters: a stored value of the wrong TYPE. A document holds whatever
       // was last written there, and spreading a string gives {0:'a',1:'b'} — a
       // settings group silently replaced by its own characters.
       const over = saved[key];
@@ -81,7 +82,7 @@ function withDefaults(base, saved) {
 
 const initialSettings = raw ? withDefaults(defaults, raw) : { ...defaults };
 // An array is taken from storage as it stands, so each entry is checked here:
-// what is in localStorage is whatever was last written there.
+// what is stored is whatever was last written there.
 initialSettings.credentialProfiles = normaliseProfiles(initialSettings.credentialProfiles);
 // Anonymous mode is always off on startup (intentionally non-persistent)
 initialSettings.anonymousMode = false;
@@ -118,22 +119,22 @@ function createSettingsStore() {
         // The blob as it stands on disk. encryptSettings needs it to carry
         // the sealed credentials forward untouched when the store cannot seal
         // — otherwise a save of an unrelated setting writes blanks over them.
-        const stored = JSON.parse(localStorage.getItem('settings') || 'null');
+        const stored = JSON.parse(persist.getItem('settings') || 'null');
         const encrypted = await encryptSettings(settings, stored);
-        localStorage.setItem('settings', JSON.stringify(encrypted));
+        persist.setItem('settings', JSON.stringify(encrypted));
       } catch (e) {
         // Sealing failed — a locked keychain, no store on this machine.
         //
         // This session keeps working: `set(settings)` above already published
         // the plaintext. What must NOT happen is writing that plaintext to
-        // localStorage as a fallback, or writing a half-sealed object over
+        // the document as a fallback, or writing a half-sealed object over
         // ciphertext that is still good. Leaving the stored blob untouched
         // means the credentials are still there when the store comes back.
         console.warn('settings not saved: credentials could not be sealed:', e);
       }
     },
     reset: async () => {
-      localStorage.removeItem('settings');
+      persist.removeItem('settings');
       // The key too. Leaving it behind kept custody of credentials that no
       // longer exist, and the next save would then seal under an old key.
       await forgetCredentials();

@@ -80,6 +80,11 @@ func (l *Lifecycle) SecondInstance() { l.a.RevealWindow() }
 // supervision, its producers before its consumers.
 func (l *Lifecycle) Stop() { l.a.shutdown() }
 
+// LoadMibs loads the MIBs the person switched on, from the folders they added
+// (the interface's snmplens_paths document): what the webview's mibStore loads,
+// for a window drawn in Go, which has no mibStore.
+func (l *Lifecycle) LoadMibs() mib.MibLoadResponse { return l.a.loadKeptMibs() }
+
 // NameOIDs names OIDs by the loaded MIBs — module, object, instance — for a
 // window drawn in Go. The renderer asks ResolveOids instead.
 func (l *Lifecycle) NameOIDs(oids []string) map[string]mib.OidName {

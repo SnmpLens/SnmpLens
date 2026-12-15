@@ -183,6 +183,9 @@ SnmpSetDebug(bool)
 SnmpSetMultiple(snmp.SetMultiRequest) []*snmp.BulkResult
 SnmpWalk(snmp.SnmpRequest) []*snmp.BulkResult
 StartTrapListener(snmp.TrapListenerRequest) (snmp.TrapListenerInfo, error)
+StateLoad() (map[string]string, error)
+StateRemove(string) error
+StateSave(string, string) error
 StopTrapListener()
 SystemServiceAllow() (app.SystemServiceLink, error)
 SystemServiceHandOver() (app.SystemServiceLink, error)

@@ -7,6 +7,7 @@
   import { settingsStore } from '../stores/settingsStore';
   import { credentialState, encryptSettings } from '../utils/crypto';
   import { collectRendererState, applyRendererState, keepRestoreReport } from '../utils/backupState';
+  import * as persist from '../utils/persist.js';
   import {
     BackupExport,
     BackupInspect,
@@ -51,7 +52,7 @@
   async function doExport() {
     exporting = true;
     try {
-      const { state, secrets } = collectRendererState(get(settingsStore), localStorage);
+      const { state, secrets } = collectRendererState(get(settingsStore), persist.storage);
       const res = await BackupExport({
         renderer: state,
         rendererSecrets: includeSecrets ? secrets : {},
@@ -95,7 +96,7 @@
   async function restore() {
     restoring = true;
     try {
-      const current = collectRendererState(get(settingsStore), localStorage);
+      const current = collectRendererState(get(settingsStore), persist.storage);
       const res = await BackupRestore({
         token: summary.token,
         passphrase: restorePassphrase,
@@ -105,9 +106,11 @@
       const problems = [...(res.problems || [])];
       let renderer = [];
       if (res.renderer) {
-        renderer = await applyRendererState(res.renderer, res.rendererSecrets, localStorage,
+        renderer = await applyRendererState(res.renderer, res.rendererSecrets, persist.storage,
           encryptSettings, get(credentialState) === 'ok');
       }
+      // Go keeps what was written; a reload before it has would read the old.
+      await persist.flush();
       keepRestoreReport({ problems, renderer, secrets: res.secretsRestored }, sessionStorage);
       // Every store reads what was written at its next load, and this one is it.
       location.reload();

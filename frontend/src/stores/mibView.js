@@ -1,5 +1,6 @@
 import { writable } from 'svelte/store';
 import { requestTab } from './tabRequest';
+import * as persist from '../utils/persist.js';
 
 // Which view the MIB tab shows: the Library (the modules) or the Editor (one
 // file's text). Remembered, so that the tab opens where it was left.
@@ -14,7 +15,7 @@ export const VIEWS = ['library', 'editor'];
 
 function stored() {
   try {
-    const v = localStorage.getItem(MIB_VIEW_KEY);
+    const v = persist.getItem(MIB_VIEW_KEY);
     return VIEWS.includes(v) ? v : 'library';
   } catch (e) {
     return 'library';
@@ -25,7 +26,7 @@ export const mibView = writable(stored());
 
 mibView.subscribe((v) => {
   try {
-    localStorage.setItem(MIB_VIEW_KEY, v);
+    persist.setItem(MIB_VIEW_KEY, v);
   } catch (e) {
     /* kept for this session only */
   }
@@ -43,7 +44,7 @@ export const LIBRARY_SOURCES_KEY = 'snmplens_library_sources';
 
 export const librarySearchesSources = writable((() => {
   try {
-    return localStorage.getItem(LIBRARY_SOURCES_KEY) === 'true';
+    return persist.getItem(LIBRARY_SOURCES_KEY) === 'true';
   } catch (e) {
     return false;
   }
@@ -51,7 +52,7 @@ export const librarySearchesSources = writable((() => {
 
 librarySearchesSources.subscribe((on) => {
   try {
-    localStorage.setItem(LIBRARY_SOURCES_KEY, on ? 'true' : 'false');
+    persist.setItem(LIBRARY_SOURCES_KEY, on ? 'true' : 'false');
   } catch (e) {
     /* kept for this session only */
   }

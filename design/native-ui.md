@@ -141,6 +141,11 @@ Proposed on 2026-12-15, the prototype seen.
   queries kept by Go, with the credentials resolved there; the renderer reads and writes through bindings, and its
   stores become caches. The migration reads localStorage once, as the credential custody's did. Five locales;
   tests on the three platforms.
+
+  Begun on 2026-12-15: the interface's documents are Go's (`state/`, `utils/persist.js`), read by the renderer
+  before it mounts and written through, localStorage read once to hand them over; the native window loads the MIB
+  selection from there. Left: Go resolving a target's identifiers (`getEffectiveSettings`), and a document written by
+  Go reaching the renderer, which a page drawn in Go and changing a setting will need.
 - [ ] **4. Monitor and the Dashboard move**, drawn in Go; the Wails window keeps a button that opens `SnmpLens ui`.
   Chart.js and its plugins leave `package.json`. (The Linux packages already carry Gio's libraries, since 1b.)
 - [ ] **5. The MIB editor**, with whatever editing surface Gio can offer: gvcode (v0.2, "far from a good editor" by

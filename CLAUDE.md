@@ -243,6 +243,28 @@ functions — the SNMP client's emitter, a traceroute's hop callback, the update
 reached for the runtime was handed, in a run with no window, a context the runtime did not issue, which it answers
 by ending the process.
 
+## The interface's documents are Go's
+
+What a person builds up in the interface — the settings with the targets, their overrides and the credential
+profiles, the MIB selection, favourites, saved queries and the views chosen — is kept by Go, one file each in
+`state/` beside `mibs/` (`internal/app/state.go`), under a list of keys Go and `utils/persist.js` both hold
+(`tests/persist.test.mjs`), anything else refused. It was in localStorage, which a window drawn without the webview
+cannot read, and which is per executable NAME: a renamed copy or a development build had settings of its own beside
+the account's one history.
+
+The renderer reads every document before it mounts, and `main.js` IMPORTS the application only after that, not
+merely mounts it: the stores read their documents when their modules are evaluated, which a static import does
+first. Then the documents are read from memory, synchronously, as the stores always read localStorage, and every
+write goes to Go — in order, the latest of each document winning, `flush` for whatever reloads right after (a
+restore) — and to localStorage, so that a version from before finds what was last written. A document Go does not
+have is taken from localStorage, once; what Go holds wins over what any copy's localStorage holds. If Go cannot be
+read the window runs on localStorage alone. The webview's pixel geometry (the MIB panel's width, the problem table's height) stays in
+localStorage; the legacy key `crypto.js` migrates never leaves it.
+
+Go reads them too: the native window loads the MIB selection the webview would (`mibselection.go`), the rule written
+in both languages and held to one table of cases both tests read (`testdata/mibselection.json`). The two windows are
+never open at once (`Lifecycle.Claim`), so nothing writes a document from two processes.
+
 ## The supervision engine
 
 `internal/engine` is what has to keep working with no window open: the monitoring database, the poll clock and
@@ -443,7 +465,7 @@ Persistent data location (`os.UserConfigDir()` + `SnmpLens/`):
 | Linux, Flatpak | `~/.var/app/com.snmplens.SnmpLens/config/SnmpLens/` |
 
 Contains `mibs/` (extracted + user MIBs), `presets/` (dashboard presets — a SIBLING of `mibs/`, never inside
-it) and `monitoring.db`.
+it), `state/` (the interface's documents, see **The interface's documents are Go's**) and `monitoring.db`.
 
 ## The MIB index
 
@@ -697,21 +719,26 @@ through a limit, names a known folder and a plain file name, and anything else i
 
 - `App.svelte` — top-level tabbed shell (Operations / Traps / History / Monitor / Dashboard / Network — `discovery` in the code — / Events / MIB, whose two views are the Library and the Editor: `MibTabPanel.svelte`), global keyboard shortcuts, resizable MIB panel, file-drop wiring.
 - One `*Panel.svelte` per tab; smaller pieces grouped under `operations/`, `history/`, `monitor/`, `mib/`, `mibeditor/`, `network/`, `settings/`, `simulator/`. `DashboardPanel.svelte` is the eighth tab (Ctrl+8) and draws a bound preset — see **Dashboard presets**.
-- `stores/` — Svelte writable stores are the state layer. Most persist to `localStorage` (settings, history, favorites, saved queries, polling sessions, MIB paths).
-- `utils/` — `crypto.js` (the credentials sealed in localStorage, with the key held in Go; see **Credential custody**), `anonymize.js` (Anonymous Mode masking), `formatting.js`, `csv.js`, `nativeNotify.js`, `snmpParams.js` (mirrors Go request structs).
+- `stores/` — Svelte writable stores are the state layer. What a person builds up — the settings, the MIB selection,
+  favourites, saved queries, the views chosen — persists through `utils/persist.js` to Go (see **The interface's
+  documents are Go's**); history and monitoring sessions are in SQLite.
+- `utils/` — `crypto.js` (the credentials sealed in the settings, with the key held in Go; see **Credential custody**), `anonymize.js` (Anonymous Mode masking), `formatting.js`, `csv.js`, `nativeNotify.js`, `snmpParams.js` (mirrors Go request structs).
 - `i18n/` — svelte-i18n with 5 locales (`en`, `fr`, `de`, `es`, `zh`); locale auto-detected, overridable in settings. `setupI18n()` must resolve before the app mounts (`main.js`).
 
 ### Frontend conventions worth knowing
 
 - **Credential custody.** The renderer seals the sensitive settings fields (`community`, the v3 passphrases,
-  per-target overrides and credential profiles — `fields()` in `crypto.js`) and stores them in localStorage as
-  before, in the same `enc:` + base64(12-byte IV ‖ GCM output) format. What changed is that the KEY is no longer
-  beside them: it lives in `pkg/secrets` (`SettingsKeyRef`) and the renderer never holds it. `internal/app/settings.go`
+  per-target overrides and credential profiles — `fields()` in `crypto.js`) and stores them with the settings
+  (`state/settings.state`, through `utils/persist.js`; localStorage before that), in the `enc:` + base64(12-byte IV
+  ‖ GCM output) format. The KEY is not beside them: it lives in `pkg/secrets` (`SettingsKeyRef`) and the renderer
+  never holds it. `internal/app/settings.go`
   seals and opens in batches, because a save covers one value per sensitive field, plus three per target override
   and one or two per credential profile.
 
   Be precise about what that buys, because it differs: DPAPI and the Keychain tie the key to the account, while
-  the Linux file backend keeps it away from OTHER accounts and out of a copied profile and nothing more. The
+  the Linux file backend keeps it away from OTHER accounts and nothing more — its `sinks.key` sits in the
+  configuration directory beside what it seals, the sessions' and destinations' credentials and, since the settings
+  moved to `state/`, these (they were in the WebView's profile, which a copy of that directory did not carry). The
   banner in `SnmpSettings.svelte` names the backend rather than saying "encrypted". And the plaintext still lives
   in renderer memory while the app runs — every request builder reads it from the settings store. Moving that too
   means Go resolving credentials by profile, which is a much larger change and is NOT what this is.

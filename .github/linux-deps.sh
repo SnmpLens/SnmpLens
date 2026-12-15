@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 #
-# The GTK and WebKit headers the Linux build needs, installed from the cache
+# The GTK and WebKit headers the Linux build needs, and those of the window Gio
+# draws (Wayland, EGL, X11's xcb and xkbcommon, Vulkan), installed from the cache
 # the calling job restored into $DEBS when it holds them, and from the Ubuntu
 # mirror otherwise.
 #
@@ -21,7 +22,8 @@
 # signed binaries installs from the mirror, verified, every time.
 set -euo pipefail
 
-PACKAGES=(libgtk-3-dev libwebkit2gtk-4.1-dev pkg-config)
+PACKAGES=(libgtk-3-dev libwebkit2gtk-4.1-dev pkg-config
+  libwayland-dev libegl-dev libvulkan-dev libxkbcommon-x11-dev libx11-xcb-dev libxcursor-dev libxfixes-dev)
 DEBS="${APT_DEBS:-$HOME/apt-debs}"
 
 if compgen -G "$DEBS/*.deb" > /dev/null; then

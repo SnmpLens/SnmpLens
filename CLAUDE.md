@@ -30,8 +30,12 @@ npm run check                         # svelte-check --fail-on-warnings, from fr
 naming the root package fails with `pattern all:frontend/dist: no matching files found` until `wails build` has run
 or a placeholder is there: `mkdir -p frontend/dist && echo '<!-- placeholder -->' > frontend/dist/index.html`. A single
 package under `pkg/` or `internal/` needs neither. `-tags webkit2_41` is for Linux; CI passes it there and nowhere else, and runs
-Node 22. `wails build` and `wails dev` on Linux also need `libgtk-3-dev`, `libwebkit2gtk-4.1-dev` and `pkg-config`
-(`.github/linux-deps.sh`); `go build`, `go vet` and `go test` pass without them.
+Node 22. Anything that builds the root package or `internal/native` on Linux — `wails build`, `wails dev`, `go build
+./...` — needs `libgtk-3-dev`, `libwebkit2gtk-4.1-dev` and `pkg-config` for the webview window, and Gio's headers for
+the other (`libwayland-dev libegl-dev libvulkan-dev libxkbcommon-x11-dev libx11-xcb-dev libxcursor-dev
+libxfixes-dev`; `-tags nox11` builds without the last four, Wayland only): `.github/linux-deps.sh` is the list. The
+other packages build and test without any of them. `go build -tags nowebview .` builds the executable without Wails,
+WebKit or `frontend/dist`, which opens the native window whatever it is asked.
 
 `go run ./tools/cataloguecheck <directory>` validates a catalogue of contributed simulator models and
 dashboard presets — the shape [SnmpLens/snmplens-community](https://github.com/SnmpLens/snmplens-community)
@@ -214,13 +218,27 @@ The frontend calls Go through auto-generated bindings in `frontend/wailsjs/`, wh
 
 ## The window is apart from the application
 
-`internal/app` is the application and imports nothing of Wails; `internal/webview` is its window — `Run`, the Wails
-options, the GTK calls, the window's name and size — and the only package below the root that may depend on Wails
-(`internal/layering` holds that as a test, over `go list`). What the application asks of a window is
+One executable, two windows over the same application: `SnmpLens` opens the webview window, the default until
+every page is drawn without it, and `SnmpLens ui` the one SnmpLens draws itself with Gio, which shows the Dashboard
+alone for now (`design/native-ui.md`). `cli.Window` reads which; `main.go` opens it, and `webview.go` — the built
+interface and the GTK window's icon embedded, Wails linked — is left out of a build tagged `nowebview`, CI's proof
+that nothing else needs Wails.
+
+`internal/app` is the application and imports nothing of Wails or Gio; `internal/webview` is the webview window —
+`Run`, the Wails options, the GTK calls, the window's size — and the only package below the root that may depend on
+Wails; `internal/native` is the other, the only one that may depend on Gio, and runs the same `App` in its own
+process (`internal/layering` holds all three as tests, over `go list`, and that the `nowebview` build links no
+Wails). `internal/windowid` is the name both windows go by on Linux. What the application asks of a window is
 `app.Desktop`: saying what happened (`Emit`), the file dialogs, the browser, showing, hiding, quitting, and the
 light or dark title bar; `internal/webview` implements it over the Wails runtime, a test runs with none, and an
 interface drawn without a webview implements its own (`design/native-ui.md`). `App` holds it unexported, so the
-renderer cannot reach the window's calls through a bound method. The packages below take what they show as
+renderer cannot reach the window's calls through a bound method. One window per account, of either kind
+(`Lifecycle.Claim`, a `window.lock` beside `engine.lock`): two would each start the simulated devices set to start,
+each write `simulator.json` and each put up a tray icon. Wails's single-instance lock sends a second webview to the
+first, but neither window sees the other kind, so the one that comes second says so and opens nothing — the native
+window in its own page, the webview in a dialog. Gio's package initialisation, linked into every build, sends the
+log to the debugger on Windows when the process has no standard error, as a GUI program never has; `main` sets it
+back before anything is written. The packages below take what they show as
 functions — the SNMP client's emitter, a traceroute's hop callback, the updater's `Hooks` — because one that
 reached for the runtime was handed, in a run with no window, a context the runtime did not issue, which it answers
 by ending the process.
@@ -1633,11 +1651,11 @@ GNOME but Ubuntu's — which changes the GTK theme as well — the window stayed
 thread); the renderer's `'system'` theme then follows through the media query it already listens to. An explicit
 theme in the settings wins, for the title bar too: the renderer tells Go with `AppearanceSetTheme`.
 
-**The window's name is set before GTK starts** (`internal/webview/windowid.go`, `setProgramName`): `snmplens`, the `.deb`'s and the
+**The window's name is set before GTK starts** (`internal/windowid`, and `setProgramName` in `internal/webview`): `snmplens`, the `.deb`'s and the
 `.rpm`'s desktop file, or the application ID in a Flatpak. Without it GTK used the executable's file name, so only
 the `.deb` matched its launcher, by the accident of its binary's name. Wails's `ProgramName` alone is not enough: it
 calls `g_set_prgname` after `gtk_init` and after creating the window, soon enough for the Wayland `app_id` and too
-late for X11's `WM_CLASS`. The desktop files carry the same name as `StartupWMClass`, and `windowid_test.go` holds
+late for X11's `WM_CLASS`. The desktop files carry the same name as `StartupWMClass`, and `internal/windowid/windowid_test.go` holds
 the three together.
 
 Giving Wails `options.Linux` at all changes something else: with `Linux` nil it forces WebKit's GPU policy to

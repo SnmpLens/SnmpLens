@@ -2,20 +2,21 @@ package main
 
 import (
 	"embed"
+	"log"
 	"os"
 
 	"SnmpLens/internal/app"
 	"SnmpLens/internal/cli"
-	"SnmpLens/internal/webview"
+	"SnmpLens/internal/native"
 )
 
-// Everything the binary carries is embedded here and only here: //go:embed
-// cannot reach above the directory of the file it sits in, and frontend/dist,
-// mibs/, presets/ and build/ all sit at the root. The application itself is
-// internal/app, and its window internal/webview.
-
-//go:embed all:frontend/dist
-var assets embed.FS
+// Everything the binary carries is embedded at the root and only there:
+// //go:embed cannot reach above the directory of the file it sits in, and
+// frontend/dist, mibs/, presets/ and build/ all sit here. The application
+// itself is internal/app; its windows are internal/webview, the default, and
+// internal/native, `SnmpLens ui`. What only the webview needs — the built
+// interface, the GTK window's icon — is embedded in webview.go, which a build
+// tagged nowebview leaves out with Wails.
 
 //go:embed mibs
 var mibs embed.FS
@@ -34,28 +35,31 @@ var iconPNG []byte
 //go:embed build/windows/icon.ico
 var iconICO []byte
 
-// The Linux window's icon: square, and small enough for X11 to carry
-// (internal/webview/run.go says why the tray's is not).
-//
-//go:embed build/linux/snmplens.png
-var iconWindow []byte
-
 func main() {
+	// Gio's package initialisation sends the log to the debugger on Windows
+	// whenever the process has no standard error, which a GUI program never
+	// has: linked in, it moved the webview window's log, and --headless's
+	// when its output was redirected. Where the log goes is decided here,
+	// before anything is written, and cli.Run attaches a console as it did.
+	log.SetOutput(os.Stderr)
+
 	// The supervision with no window, and the help: before anything of the
 	// desktop application exists.
 	if handled, code := cli.Run(os.Args[1:]); handled {
 		os.Exit(code)
 	}
-	err := webview.Run(webview.Options{
-		App: app.Options{
-			MIBs:    mibs,
-			Presets: presets,
-			TrayPNG: iconPNG,
-			TrayICO: iconICO,
-		},
-		Assets:     assets,
-		WindowIcon: iconWindow,
-	})
+	opts := app.Options{
+		MIBs:    mibs,
+		Presets: presets,
+		TrayPNG: iconPNG,
+		TrayICO: iconICO,
+	}
+	var err error
+	if cli.Window(os.Args[1:]) == cli.Native || !withWebview {
+		err = native.Run(opts)
+	} else {
+		err = runWebview(opts)
+	}
 	if err != nil {
 		println("Error:", err.Error())
 	}

@@ -2,11 +2,14 @@ package app
 
 import (
 	"context"
+	"errors"
 	"io/fs"
 	"log"
 	"os"
 	"path/filepath"
 
+	"SnmpLens/pkg/dirlock"
+	"SnmpLens/pkg/mib"
 	"SnmpLens/pkg/service"
 )
 
@@ -76,3 +79,33 @@ func (l *Lifecycle) SecondInstance() { l.a.RevealWindow() }
 // Stop ends the application: the simulated devices, the tray, then the
 // supervision, its producers before its consumers.
 func (l *Lifecycle) Stop() { l.a.shutdown() }
+
+// NameOIDs names OIDs by the loaded MIBs — module, object, instance — for a
+// window drawn in Go. The renderer asks ResolveOids instead.
+func (l *Lifecycle) NameOIDs(oids []string) map[string]mib.OidName {
+	return l.a.mibService.NameOIDs(oids)
+}
+
+// ErrOtherWindow is Claim's answer while another window of this application
+// is open for the same account.
+var ErrOtherWindow = errors.New("SnmpLens is already open in another window: close it first")
+
+// windowLock is the file Claim locks, beside the engine's own.
+const windowLock = "window.lock"
+
+// Claim makes this window the application's one window for this account,
+// until release; a window that cannot claim it must not Start.
+//
+// Two windows would each start the simulated devices set to start with the
+// application, each write simulator.json, and each put up a tray icon. The
+// webview window has Wails's single-instance lock, which brings the first one
+// forward, but a window drawn without the webview has none, and neither sees
+// the other: so both claim this. The lock is the operating system's (pkg/dirlock),
+// released when the process ends however it ends.
+func (l *Lifecycle) Claim() (release func(), err error) {
+	release, err = dirlock.LockFile(filepath.Join(l.a.localDataDir(), windowLock))
+	if errors.Is(err, dirlock.ErrInUse) {
+		return nil, ErrOtherWindow
+	}
+	return release, err
+}

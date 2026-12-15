@@ -28,3 +28,12 @@ func Lock(dir string) (release func(), err error) {
 	}
 	return lockFile(filepath.Join(dir, FileName))
 }
+
+// LockFile claims path for this process until release is called: a lock other
+// than a directory's engine, such as the one window an account may have open.
+func LockFile(path string) (release func(), err error) {
+	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+		return nil, err
+	}
+	return lockFile(path)
+}

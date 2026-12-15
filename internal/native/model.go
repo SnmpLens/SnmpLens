@@ -1,0 +1,191 @@
+package native
+
+import (
+	"encoding/json"
+	"fmt"
+	"log"
+	"sort"
+	"sync"
+	"time"
+
+	"SnmpLens/pkg/monitor"
+	"SnmpLens/pkg/storage"
+)
+
+// keepPoints bounds the readings kept per OID: five minutes at the fastest
+// cadence a preset may ask for, more than any chart here draws.
+const keepPoints = 450
+
+// point is one reading as the window draws it.
+type point struct {
+	at    time.Time
+	value *float64
+	rate  *float64
+	err   string
+	typ   string
+}
+
+// source is what the window reads, through the methods the renderer calls:
+// the supervision this application drives, its own engine's or the service's.
+type source interface {
+	MonitorLoadSessions() ([]storage.Session, error)
+	MonitorLoadSessionData(id string, limit int) ([]storage.DataPoint, error)
+}
+
+// model is what the window draws: the sessions bound from a preset, oldest
+// first, and their recent readings. Filled once from the database, then from
+// the samples the supervision emits as it polls.
+type model struct {
+	mu       sync.Mutex
+	src      source
+	sessions []storage.Session
+	// series holds each session's readings by OID, oldest first.
+	series map[string]map[string][]point
+	// status says what the window is waiting for, or what went wrong.
+	status string
+
+	invalidate func()
+}
+
+func newModel(invalidate func()) *model {
+	return &model{series: map[string]map[string][]point{}, status: "starting", invalidate: invalidate}
+}
+
+// setSource is called once the application has started and its supervision
+// can be read.
+func (m *model) setSource(src source) {
+	m.mu.Lock()
+	m.src = src
+	m.mu.Unlock()
+	if err := m.reload(); err != nil {
+		m.setStatus(err.Error())
+	}
+}
+
+func (m *model) setStatus(s string) {
+	m.mu.Lock()
+	m.status = s
+	m.mu.Unlock()
+	m.invalidate()
+}
+
+// reload reads the sessions and their recent history again: at start, and
+// whenever one starts or stops.
+func (m *model) reload() error {
+	m.mu.Lock()
+	src := m.src
+	m.mu.Unlock()
+	if src == nil {
+		return nil
+	}
+	all, err := src.MonitorLoadSessions()
+	if err != nil {
+		return err
+	}
+	var bound []storage.Session
+	for _, s := range all {
+		if s.Preset != nil {
+			bound = append(bound, s)
+		}
+	}
+	sort.SliceStable(bound, func(i, j int) bool { return bound[i].StartedAt < bound[j].StartedAt })
+	loaded := map[string]map[string][]point{}
+	for _, s := range bound {
+		pts, err := src.MonitorLoadSessionData(s.ID, keepPoints*64)
+		if err != nil {
+			return err
+		}
+		byOID := map[string][]point{}
+		for _, p := range pts {
+			byOID[p.OID] = append(byOID[p.OID], fromStored(p))
+		}
+		for oid, ps := range byOID {
+			if len(ps) > keepPoints {
+				byOID[oid] = ps[len(ps)-keepPoints:]
+			}
+		}
+		loaded[s.ID] = byOID
+	}
+	m.mu.Lock()
+	m.sessions = bound
+	// A sample that arrived while the history was being read is newer than
+	// anything in it: keep it.
+	for id, byOID := range m.series {
+		if l, ok := loaded[id]; ok {
+			for oid, ps := range byOID {
+				if len(ps) > 0 && (len(l[oid]) == 0 || ps[len(ps)-1].at.After(l[oid][len(l[oid])-1].at)) {
+					l[oid] = append(l[oid], ps[len(ps)-1])
+				}
+			}
+		}
+	}
+	m.series = loaded
+	if len(bound) == 0 {
+		m.status = "no dashboard yet: bind a preset to a target in the other window (Dashboard)"
+	} else {
+		m.status = fmt.Sprintf("%d dashboard(s)", len(bound))
+	}
+	m.mu.Unlock()
+	m.invalidate()
+	return nil
+}
+
+func fromStored(p storage.DataPoint) point {
+	t, _ := time.Parse(time.RFC3339Nano, p.Timestamp)
+	return point{at: t, value: p.Value, rate: p.Rate, err: p.Error, typ: p.SnmpType}
+}
+
+// onEvent takes what the application emits, by the names the renderer listens
+// to. The payload is read as the renderer reads it — through its JSON — so this
+// window depends on the same contract as the other and on no Go type behind it.
+func (m *model) onEvent(name string, data ...interface{}) {
+	switch name {
+	case "monitor:samples":
+		if len(data) == 0 {
+			return
+		}
+		raw, err := json.Marshal(data[0])
+		if err != nil {
+			return
+		}
+		var msg struct {
+			SessionID string          `json:"sessionId"`
+			Points    []monitor.Point `json:"points"`
+		}
+		if err := json.Unmarshal(raw, &msg); err != nil {
+			log.Printf("native: monitor:samples: %v", err)
+			return
+		}
+		m.mu.Lock()
+		byOID := m.series[msg.SessionID]
+		if byOID == nil {
+			byOID = map[string][]point{}
+			m.series[msg.SessionID] = byOID
+		}
+		for _, p := range msg.Points {
+			t, _ := time.Parse(time.RFC3339Nano, p.Timestamp)
+			ps := append(byOID[p.OID], point{at: t, value: p.Value, rate: p.Rate, err: p.Error, typ: p.SnmpType})
+			if len(ps) > keepPoints {
+				ps = ps[len(ps)-keepPoints:]
+			}
+			byOID[p.OID] = ps
+		}
+		m.mu.Unlock()
+		m.invalidate()
+	case "monitor:state", "backend:changed":
+		go func() {
+			if err := m.reload(); err != nil {
+				log.Printf("native: reloading the sessions: %v", err)
+			}
+		}()
+	}
+}
+
+// latest is the most recent reading of oid in a session.
+func latest(byOID map[string][]point, oid string) *point {
+	ps := byOID[oid]
+	if len(ps) == 0 {
+		return nil
+	}
+	return &ps[len(ps)-1]
+}

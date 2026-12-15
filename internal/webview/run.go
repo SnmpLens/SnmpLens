@@ -5,6 +5,7 @@ import (
 	"io/fs"
 
 	"SnmpLens/internal/app"
+	"SnmpLens/internal/windowid"
 
 	"github.com/wailsapp/wails/v2"
 	"github.com/wailsapp/wails/v2/pkg/options"
@@ -32,9 +33,10 @@ type Options struct {
 // through the Lifecycle New returns, which Wails never sees.
 func Run(opts Options) error {
 	a, life := app.New(opts.App)
+	var release func()
 
 	// Before GTK starts, for X11's WM_CLASS (gtk_linux.go).
-	setProgramName(programName())
+	setProgramName(windowid.Name())
 
 	return wails.Run(&options.App{
 		Title:  "SnmpLens",
@@ -48,8 +50,8 @@ func Run(opts Options) error {
 		},
 		BackgroundColour: &options.RGBA{R: 27, G: 38, B: 54, A: 1},
 		Linux: &linux.Options{
-			// What the desktop knows the window by (windowid.go).
-			ProgramName: programName(),
+			// What the desktop knows the window by (internal/windowid).
+			ProgramName: windowid.Name(),
 			// The icon an X11 window shows where no desktop file names it.
 			Icon: opts.WindowIcon,
 			// What Wails uses when Linux is nil, as it was: given options it
@@ -58,9 +60,28 @@ func Run(opts Options) error {
 			WebviewGpuPolicy: linux.WebviewGpuPolicyNever,
 		},
 		OnStartup: func(ctx context.Context) {
+			// Wails has already sent a second launch of this window to the
+			// first; what can hold the claim here is the other window.
+			r, err := life.Claim()
+			if err != nil {
+				_, _ = runtime.MessageDialog(ctx, runtime.MessageDialogOptions{
+					Type:    runtime.ErrorDialog,
+					Title:   "SnmpLens",
+					Message: err.Error(),
+				})
+				runtime.Quit(ctx)
+				return
+			}
+			release = r
 			life.Start(ctx, desktop{ctx})
 		},
-		OnShutdown: func(context.Context) { life.Stop() },
+		OnShutdown: func(context.Context) {
+			// Nothing started without the claim, so nothing is stopped.
+			if release != nil {
+				life.Stop()
+				release()
+			}
+		},
 		// Launching straight to the tray, for a login item.
 		StartHidden: life.StartHidden(),
 		// HideWindowOnClose is deliberately NOT set. It is fixed here, before

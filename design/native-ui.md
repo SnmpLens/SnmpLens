@@ -63,6 +63,13 @@ the system service. A page that has moved leaves the Wails window as soon as it 
 that opens the new window: nothing exists twice, so nothing is maintained twice. No optional "new interface
 (preview)" with every page in both forms — the longer two stacks coexist, the more the transition costs.
 
+**One deliverable** (decided on 2026-12-15): the executable carries both windows, Wails and Gio linked side by side
+and only one of them started in a process — which is what macOS allows. The webview window stays the default until
+every page has moved, and then the default changes; there is never a second download. Linked but not started, Gio
+costs about 7 MB and, on Linux, the libraries it links (EGL, Wayland, X11's xcb and xkbcommon), which a desktop with
+GTK has; its package initialisation does two things — on macOS a launch observer, on Windows the log sent to the
+debugger, which `main` undoes.
+
 ## What exists
 
 Read in the code on 2026-12-15.
@@ -89,15 +96,16 @@ Read in the code on 2026-12-15.
 
 ## Decisions
 
-Proposed on 2026-12-15; the prototype is what decides whether there is a step 2.
+Proposed on 2026-12-15, the prototype seen.
 
 - **The state moves to Go before the pages do**, and the Wails renderer reads it from there too, so that both
   windows read one truth during the transition. The credentials included: Go resolves a target's identifiers itself
   (profile, overrides, defaults), which CLAUDE.md names a much larger change than the current custody. It is also
   what `SnmpLens mcp` needs (`design/mcp.md`, step 2), so the two plans share it.
-- **`SnmpLens ui` does the SNMP and the MIBs itself and asks the supervision for the rest**, as the MCP process would:
-  its own `snmp.Client` and MIB service for operations, the journal, the sessions and their history from whichever
-  process supervises. It never opens an engine of its own while another process holds the directory.
+- **`SnmpLens ui` runs the same application as the webview window**, `internal/app` in its own process with Gio as its
+  `app.Desktop`: the supervision it drives is its own engine's or the service's, exactly as the webview's is, and the
+  two windows are never open at once (`Lifecycle.Claim`). That changes at step 2: whichever window comes second drives
+  the first one's supervision through `internal/remote` instead of being refused.
 - **Pages move in the order that retires dependencies**: Monitor and the Dashboard first (Chart.js goes), then the
   MIB editor (CodeMirror goes) — the hardest page, so better to learn early whether it can be done — then the rest as
   fast as it can be done.
@@ -107,7 +115,11 @@ Proposed on 2026-12-15; the prototype is what decides whether there is a step 2.
 
 ## Order
 
-- [ ] **1. A prototype: the Dashboard in Gio, driving a supervision in another process.** Throwaway, on its own
+- [x] **0. The application apart from its window** (2026-12-15). Nothing below the window links Wails: `pkg/snmp`,
+  `pkg/network` and `pkg/updater` take what they show as functions; `internal/app` asks its window through
+  `app.Desktop` and is started through a `Lifecycle` nothing binds; `internal/webview` holds Wails and GTK;
+  `testdata/bound.txt` proves the renderer's surface unchanged; `internal/layering` holds the rules.
+- [x] **1. A prototype: the Dashboard in Gio, driving a supervision in another process.** Throwaway, on its own
   branch and in a module of its own (`prototypes/gio-dashboard`, `require SnmpLens` with a `replace`), so that nothing
   of it reaches `go.mod`, CI or a release. A backend process (`giodash serve`: `headless.Start` with a Unix socket as
   its `Control`, simulated devices and the bundled presets bound to them), and the window, which connects, lists the
@@ -115,14 +127,22 @@ Proposed on 2026-12-15; the prototype is what decides whether there is a step 2.
   updated live from `monitor:samples`. And the same frame drawn to a PNG with the headless renderer, which is how the
   site's captures would be made. What it is for: judging the drawing, the text, the input and the comfort of writing
   an interface this way, before anything is committed to. Linux first.
+
+  Done on 2026-12-15, on the branch `prototype-gio-dashboard` (never merged; its README holds the findings): it
+  worked on the first run, 103 MB for the window against 224 MB for the webview's process tree, 1 164 lines of Go
+  against 2 793 of Svelte for less; GNOME gives Gio no server-side decorations, so the title bar is drawn in the
+  application's colours; and two defects of the webview's Dashboard came out of drawing it twice.
+- [x] **1b. `SnmpLens ui` in the released executable, with the Dashboard** (2026-12-15): the prototype's drawing in
+  `internal/native`, over `App` in the same process; `go build -tags nowebview` builds it without Wails, and CI does
+  so on the three platforms.
 - [ ] **2. Every supervision can be driven** — `design/mcp.md` step 1: the window's engine and `--headless` listen
   for their own account (a Unix socket in the data directory, a named pipe on Windows), the emitter a fan-out.
 - [ ] **3. The state in Go.** Targets, overrides, profiles, settings, the MIB selection, favourites and saved
   queries kept by Go, with the credentials resolved there; the renderer reads and writes through bindings, and its
   stores become caches. The migration reads localStorage once, as the credential custody's did. Five locales;
   tests on the three platforms.
-- [ ] **4. `SnmpLens ui`, with Monitor and the Dashboard**, drawn in Go; the Wails window keeps a button that opens
-  it. Chart.js and its plugins leave `package.json`. The Linux packages gain Gio's libraries.
+- [ ] **4. Monitor and the Dashboard move**, drawn in Go; the Wails window keeps a button that opens `SnmpLens ui`.
+  Chart.js and its plugins leave `package.json`. (The Linux packages already carry Gio's libraries, since 1b.)
 - [ ] **5. The MIB editor**, with whatever editing surface Gio can offer: gvcode (v0.2, "far from a good editor" by
   its author's own account) or one of our own. Folding, search, completion, the diagnostics' underlines, IME and wide
   characters, undo; `editorcheck` rewritten against the Gio surface. CodeMirror leaves.

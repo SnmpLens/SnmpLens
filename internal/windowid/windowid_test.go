@@ -1,4 +1,4 @@
-package webview
+package windowid
 
 import (
 	"os"
@@ -9,6 +9,9 @@ import (
 
 	"SnmpLens/pkg/flatpak"
 )
+
+// repoRoot is the repository, from this package's directory.
+const repoRoot = "../.."
 
 // The desktop matches a window to its launcher and icon by the name the window
 // goes by against the desktop file's name or its StartupWMClass. A rename on

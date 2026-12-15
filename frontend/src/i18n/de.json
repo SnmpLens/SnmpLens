@@ -173,6 +173,8 @@
     "compInfo": "{oids} OID(s) über {targets} Ziel(e)",
     "rawView": "Rohdaten-Ansicht",
     "tableView": "Tabellenansicht",
+    "transpose": "Transponieren",
+    "transposeHint": "Zeilen und Spalten tauschen: eine Zeile je Tabellenspalte, eine Spalte je Eintrag",
     "index": "Index",
     "exportedCsv": "Ergebnisse als CSV exportiert",
     "exportedTxt": "Ergebnisse als Text exportiert",

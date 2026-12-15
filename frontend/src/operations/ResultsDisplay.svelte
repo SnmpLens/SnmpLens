@@ -12,8 +12,9 @@
   import { anonMode, anonymizeIp } from '../utils/anonymize';
   import {
     buildTableData as pivot, withDecodedIndexes, sortRows,
-    buildRowVarbinds, buildDestroyVarbinds,
+    buildRowVarbinds, buildDestroyVarbinds, tableGrid, transposeGrid,
   } from './tableRows';
+  import { tableTransposed } from '../stores/tableView';
   import { MibTable, MibDecodeIndexes, MibEncodeIndex } from '../../wailsjs/go/app/App';
   import { targetLabels } from '../stores/targetLabels';
   import { findMibOf } from '../stores/mibFinder';
@@ -263,29 +264,14 @@
 
     const tableData = buildTableData(firstRes.result.value, colDefs, sortColumn, sortAscending,
       decodedIndexes, tableInfo?.index);
-    const lines = [];
 
-    // Header. The decoded index columns when there are any, so the file says
-    // the same thing the screen does rather than one opaque instance.
-    const idxHeaders = tableData.indexColumns
-      ? tableData.indexColumns.map(c => c.name)
-      : ['Index'];
-    lines.push([...idxHeaders, ...tableData.columns.map(c => c.name)].map(escapeCSV).join(','));
-
-    // Rows
-    for (const row of tableData.rows) {
-      const idxCells = tableData.indexColumns
-        ? (row.indexParts
-            ? row.indexParts.map(p => p.display)
-            : [row.index, ...Array(tableData.indexColumns.length - 1).fill('')])
-        : [row.index];
-      const cells = [...idxCells, ...tableData.columns.map(col => {
-        const cell = row.cells[col.oid];
-        if (!cell) return '';
-        return typeof cell.value === 'string' ? cell.value : JSON.stringify(cell.value);
-      })];
-      lines.push(cells.map(escapeCSV).join(','));
-    }
+    // The decoded index columns when there are any, so the file says the same
+    // thing the screen does rather than one opaque instance — and the same way
+    // round: transposed on screen, transposed in the file.
+    const raw = (cell) => !cell ? '' : (typeof cell.value === 'string' ? cell.value : JSON.stringify(cell.value));
+    let grid = tableGrid(tableData, raw, 'Index');
+    if ($tableTransposed) grid = transposeGrid(grid);
+    const lines = grid.map(cells => cells.map(escapeCSV).join(','));
 
     const timestamp = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19);
     downloadFile(lines.join('\n'), `snmp-table-${timestamp}.csv`, 'text/csv');
@@ -310,16 +296,21 @@
     const td = buildTableData(firstRes.result.value, colDefs, sortColumn, sortAscending,
       decodedIndexes, tableInfo?.index);
 
-    const headers = [get(_)('results.index'), ...td.columns.map(c => c.name)];
+    // The grid the screen shows, the way round it shows it: its first row is
+    // the header either way — the column names, or transposed, the entries'
+    // indexes — and transposed, its first column names each row.
+    const transposed = $tableTransposed;
+    let grid = tableGrid(td, cellText, get(_)('results.index'));
+    if (transposed) grid = transposeGrid(grid);
+    const [headers, ...body] = grid;
     let html = '<table border="1" cellspacing="0" cellpadding="4" style="border-collapse:collapse">';
     html += '<thead><tr>' + headers.map(h => `<th>${htmlEscape(h)}</th>`).join('') + '</tr></thead><tbody>';
-    const tsv = [headers.join('\t')];
-    for (const row of td.rows) {
-      const cells = [row.index, ...td.columns.map(col => cellText(row.cells[col.oid]))];
-      html += '<tr>' + cells.map(c => `<td>${htmlEscape(c)}</td>`).join('') + '</tr>';
-      tsv.push(cells.join('\t'));
+    for (const cells of body) {
+      html += '<tr>' + cells.map((c, j) => transposed && j === 0
+        ? `<th>${htmlEscape(c)}</th>` : `<td>${htmlEscape(c)}</td>`).join('') + '</tr>';
     }
     html += '</tbody></table>';
+    const tsv = grid.map(cells => cells.join('\t'));
     copyRich(html, tsv.join('\n'), get(_)('results.tableView'));
   }
 
@@ -755,6 +746,17 @@
               >
                 {$_('results.tableView')}
               </button>
+              {#if tableViewEnabled}
+                <button
+                  class="btn-view btn-transpose"
+                  class:active={$tableTransposed}
+                  aria-pressed={$tableTransposed}
+                  title={$_('results.transposeHint')}
+                  on:click={() => tableTransposed.update((on) => !on)}
+                >
+                  {$_('results.transpose')}
+                </button>
+              {/if}
             </div>
           {/if}
 
@@ -782,75 +784,155 @@
                 <span class="hint-inline">{$_('results.rowStatusHint', { values: { table: tableInfo.name } })}</span>
               </div>
             {/if}
-            <div class="table-view-results">
-              <table>
-                <thead>
-                  <tr>
+            <!-- Transposed: one row per column of the table and one column per
+                 entry, for a table with many columns and few entries. The
+                 cells, the click, the context menu and the sort are the same;
+                 what the menu calls a row is still the table's conceptual row,
+                 because "delete row" sends destroy(6) for an entry whichever
+                 way round it is drawn. -->
+            <div class="table-view-results" class:transposed={$tableTransposed}>
+              {#if $tableTransposed}
+                <table>
+                  <thead>
                     {#if tableData.indexColumns}
                       {#each tableData.indexColumns as idxCol, i}
-                        <th
-                          class="sortable index-col"
-                          on:click={() => handleColumnSort('__index:' + i)}
-                          title={idxCol.syntax}
-                        >
-                          {idxCol.name}
-                          {#if sortColumn === '__index:' + i}{sortAscending ? '▲' : '▼'}{/if}
-                        </th>
+                        <tr>
+                          <th
+                            scope="row"
+                            class="sortable index-col row-head"
+                            on:click={() => handleColumnSort('__index:' + i)}
+                            title={idxCol.syntax}
+                          >
+                            {idxCol.name}
+                            {#if sortColumn === '__index:' + i}{sortAscending ? '▶' : '◀'}{/if}
+                          </th>
+                          {#each tableRows as row}
+                            {#if row.indexParts}
+                              <th scope="col" class="index-cell" title="{row.indexParts[i].name} = {row.indexParts[i].display}">{row.indexParts[i].display}</th>
+                            {:else if i === 0}
+                              <!-- An instance that did not decode spans every
+                                   index row, as it spans every index column. -->
+                              <th scope="col" class="index-cell undecoded" rowspan={tableData.indexColumns.length}
+                                  title={row.indexError}>{row.index}</th>
+                            {/if}
+                          {/each}
+                        </tr>
                       {/each}
                     {:else}
-                      <th
-                        class="sortable index-col"
-                        on:click={() => handleColumnSort('__index')}
-                      >
-                        {$_('results.index')} {sortColumn === '__index' ? (sortAscending ? '▲' : '▼') : ''}
-                      </th>
-                    {/if}
-                    {#each tableData.columns as col}
-                      <th
-                        class="sortable"
-                        on:click={() => handleColumnSort(col.oid)}
-                        title="{col.oid} ({col.syntax})"
-                      >
-                        {col.name}
-                        {#if sortColumn === col.oid}
-                          {sortAscending ? '▲' : '▼'}
-                        {/if}
-                      </th>
-                    {/each}
-                  </tr>
-                </thead>
-                <tbody>
-                  {#each tableRows as row}
-                    <tr>
-                      {#if tableData.indexColumns && row.indexParts}
-                        {#each row.indexParts as part}
-                          <td class="index-cell" title="{part.name} = {part.display}">{part.display}</td>
+                      <tr>
+                        <th
+                          scope="row"
+                          class="sortable index-col row-head"
+                          on:click={() => handleColumnSort('__index')}
+                        >
+                          {$_('results.index')} {sortColumn === '__index' ? (sortAscending ? '▶' : '◀') : ''}
+                        </th>
+                        {#each tableRows as row}
+                          <th scope="col" class="index-cell">{row.index}</th>
                         {/each}
-                      {:else if tableData.indexColumns}
-                        <!-- This row's instance did not decode; say so rather
-                             than leaving cells that look like real values. -->
-                        <td class="index-cell undecoded" colspan={tableData.indexColumns.length}
-                            title={row.indexError}>{row.index}</td>
+                      </tr>
+                    {/if}
+                  </thead>
+                  <tbody>
+                    {#each tableData.columns as col}
+                      <tr>
+                        <th
+                          scope="row"
+                          class="sortable row-head"
+                          on:click={() => handleColumnSort(col.oid)}
+                          title="{col.oid} ({col.syntax})"
+                        >
+                          {col.name}
+                          {#if sortColumn === col.oid}{sortAscending ? '▶' : '◀'}{/if}
+                        </th>
+                        {#each tableRows as row}
+                          <td
+                            class="table-value-cell clickable"
+                            title={row.cells[col.oid]?.fullOid || ''}
+                            on:click={() => row.cells[col.oid] && dispatch('walkResultClick', {oid: row.cells[col.oid].fullOid, value: row.cells[col.oid].value, type: row.cells[col.oid].type})}
+                            on:keydown={(e) => e.key === 'Enter' && row.cells[col.oid] && dispatch('walkResultClick', {oid: row.cells[col.oid].fullOid, value: row.cells[col.oid].value, type: row.cells[col.oid].type})}
+                            on:contextmenu={(e) => openCellMenu(e, row, col, tableData.columns, res.target)}
+                          >
+                            {row.cells[col.oid]?.value !== undefined ? formatValueWithEnum(row.cells[col.oid].value, row.cells[col.oid].fullOid || '', row.cells[col.oid].type, oidInfoCache) : '-'}
+                          </td>
+                        {/each}
+                      </tr>
+                    {/each}
+                  </tbody>
+                </table>
+              {:else}
+                <table>
+                  <thead>
+                    <tr>
+                      {#if tableData.indexColumns}
+                        {#each tableData.indexColumns as idxCol, i}
+                          <th
+                            class="sortable index-col"
+                            on:click={() => handleColumnSort('__index:' + i)}
+                            title={idxCol.syntax}
+                          >
+                            {idxCol.name}
+                            {#if sortColumn === '__index:' + i}{sortAscending ? '▲' : '▼'}{/if}
+                          </th>
+                        {/each}
                       {:else}
-                        <td class="index-cell">{row.index}</td>
+                        <th
+                          class="sortable index-col"
+                          on:click={() => handleColumnSort('__index')}
+                        >
+                          {$_('results.index')} {sortColumn === '__index' ? (sortAscending ? '▲' : '▼') : ''}
+                        </th>
                       {/if}
                       {#each tableData.columns as col}
-                        <td
-                          class="table-value-cell clickable"
-                          title={row.cells[col.oid]?.fullOid || ''}
-                          on:click={() => row.cells[col.oid] && dispatch('walkResultClick', {oid: row.cells[col.oid].fullOid, value: row.cells[col.oid].value, type: row.cells[col.oid].type})}
-                          on:keydown={(e) => e.key === 'Enter' && row.cells[col.oid] && dispatch('walkResultClick', {oid: row.cells[col.oid].fullOid, value: row.cells[col.oid].value, type: row.cells[col.oid].type})}
-                          on:contextmenu={(e) => openCellMenu(e, row, col, tableData.columns, res.target)}
+                        <th
+                          class="sortable"
+                          on:click={() => handleColumnSort(col.oid)}
+                          title="{col.oid} ({col.syntax})"
                         >
-                          {row.cells[col.oid]?.value !== undefined ? formatValueWithEnum(row.cells[col.oid].value, row.cells[col.oid].fullOid || '', row.cells[col.oid].type, oidInfoCache) : '-'}
-                        </td>
+                          {col.name}
+                          {#if sortColumn === col.oid}
+                            {sortAscending ? '▲' : '▼'}
+                          {/if}
+                        </th>
                       {/each}
                     </tr>
-                  {/each}
-                </tbody>
-              </table>
+                  </thead>
+                  <tbody>
+                    {#each tableRows as row}
+                      <tr>
+                        {#if tableData.indexColumns && row.indexParts}
+                          {#each row.indexParts as part}
+                            <td class="index-cell" title="{part.name} = {part.display}">{part.display}</td>
+                          {/each}
+                        {:else if tableData.indexColumns}
+                          <!-- This row's instance did not decode; say so rather
+                               than leaving cells that look like real values. -->
+                          <td class="index-cell undecoded" colspan={tableData.indexColumns.length}
+                              title={row.indexError}>{row.index}</td>
+                        {:else}
+                          <td class="index-cell">{row.index}</td>
+                        {/if}
+                        {#each tableData.columns as col}
+                          <td
+                            class="table-value-cell clickable"
+                            title={row.cells[col.oid]?.fullOid || ''}
+                            on:click={() => row.cells[col.oid] && dispatch('walkResultClick', {oid: row.cells[col.oid].fullOid, value: row.cells[col.oid].value, type: row.cells[col.oid].type})}
+                            on:keydown={(e) => e.key === 'Enter' && row.cells[col.oid] && dispatch('walkResultClick', {oid: row.cells[col.oid].fullOid, value: row.cells[col.oid].value, type: row.cells[col.oid].type})}
+                            on:contextmenu={(e) => openCellMenu(e, row, col, tableData.columns, res.target)}
+                          >
+                            {row.cells[col.oid]?.value !== undefined ? formatValueWithEnum(row.cells[col.oid].value, row.cells[col.oid].fullOid || '', row.cells[col.oid].type, oidInfoCache) : '-'}
+                          </td>
+                        {/each}
+                      </tr>
+                    {/each}
+                  </tbody>
+                </table>
+              {/if}
             </div>
-            <p class="table-info">{$_('results.tableInfo', { values: { rows: tableRows.length, cols: tableData.columns.length } })}</p>
+            <!-- What the screen shows: transposed, its rows are the table's columns. -->
+            <p class="table-info">{$_('results.tableInfo', { values: $tableTransposed
+              ? { rows: tableData.columns.length, cols: tableRows.length }
+              : { rows: tableRows.length, cols: tableData.columns.length } })}</p>
           {:else}
             <!-- Raw WALK results table -->
             {@const filtered = sortWalkItems(filterWalkItems(res.result.value, walkFilter, oidInfoCache), rawSortKey, rawSortAsc)}
@@ -1242,6 +1324,10 @@
     margin: 10px 0;
   }
 
+  .btn-transpose {
+    margin-left: 8px;
+  }
+
   .btn-view {
     padding: 6px 14px;
     font-size: 0.85em;
@@ -1319,6 +1405,31 @@
 
   .table-value-cell {
     cursor: pointer;
+  }
+
+  /* Transposed, the names are the first column, and it stays in view while
+     the entries scroll sideways. The header sits above it as it scrolls up:
+     both are sticky, and the later one in the document would otherwise paint
+     over the earlier. */
+  .table-view-results.transposed thead {
+    z-index: 2;
+  }
+
+  .table-view-results.transposed th.row-head {
+    position: sticky;
+    left: 0;
+    z-index: 1;
+    background-color: var(--bg-lighter-color);
+    border-right: 2px solid var(--border-color);
+  }
+
+  .table-view-results.transposed tbody th {
+    padding: 6px 8px;
+    border-bottom: 1px solid var(--border-color);
+  }
+
+  .table-view-results.transposed thead tr:not(:last-child) > th {
+    border-bottom: 1px solid var(--border-color);
   }
 
   .table-value-cell:hover {

@@ -173,6 +173,8 @@
     "compInfo": "{oids} OID(s) en {targets} objetivo(s)",
     "rawView": "Vista sin formato",
     "tableView": "Vista de tabla",
+    "transpose": "Transponer",
+    "transposeHint": "Intercambiar filas y columnas: una fila por columna de la tabla, una columna por entrada",
     "index": "Índice",
     "exportedCsv": "Resultados exportados como CSV",
     "exportedTxt": "Resultados exportados como texto",

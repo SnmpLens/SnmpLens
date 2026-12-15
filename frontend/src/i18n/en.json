@@ -173,6 +173,8 @@
     "compInfo": "{oids} OID(s) across {targets} target(s)",
     "rawView": "Raw View",
     "tableView": "Table View",
+    "transpose": "Transpose",
+    "transposeHint": "Swap rows and columns: one row per column of the table, one column per entry",
     "index": "Index",
     "exportedCsv": "Results exported as CSV",
     "exportedTxt": "Results exported as text",

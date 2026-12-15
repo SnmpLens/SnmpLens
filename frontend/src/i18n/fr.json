@@ -173,6 +173,8 @@
     "compInfo": "{oids} OID(s) sur {targets} cible(s)",
     "rawView": "Vue brute",
     "tableView": "Vue table",
+    "transpose": "Transposer",
+    "transposeHint": "Inverser lignes et colonnes : une ligne par colonne de la table, une colonne par entrée",
     "index": "Index",
     "exportedCsv": "Résultats exportés en CSV",
     "exportedComparison": "Comparaison exportée en CSV",

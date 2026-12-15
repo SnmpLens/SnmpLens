@@ -2,6 +2,7 @@ package kit
 
 import (
 	"image"
+	"image/color"
 	"math"
 	"regexp"
 	"slices"
@@ -60,6 +61,9 @@ type TableModel struct {
 	// Also, when set, is text of a row that no cell shows and the search
 	// finds all the same: a full OID, the raw value behind a formatted one.
 	Also func(row int) []string
+	// Tint, when set, washes a row in a colour of its own: what a
+	// comparison found in it. Selected or hovered, the row says so over it.
+	Tint func(row int) (color.NRGBA, bool)
 }
 
 // TableEventKind is what happened in a Table.
@@ -856,7 +860,12 @@ func (s TableStyle) Layout(gtx C) D {
 			if t.Transposed {
 				n = max(0, len(t.order)-1)
 			}
-			dims := material.List(s.th.mat, &t.list).Layout(gtx, n, func(gtx C, i int) D {
+			// The scroll bar is drawn over the lines rather than beside them:
+			// beside, it took its width from the lines and not from the
+			// headers, and the last column was cut by it.
+			body := material.List(s.th.mat, &t.list)
+			body.AnchorStrategy = material.Overlay
+			dims := body.Layout(gtx, n, func(gtx C, i int) D {
 				if t.Transposed {
 					col := t.order[i+1]
 					return s.line(gtx, laidRow{key: columnLine(col), i: col})
@@ -1138,6 +1147,17 @@ func (s TableStyle) line(gtx C, l laidRow) D {
 		size := image.Pt(width, height+gtx.Dp(1))
 		defer clip.Rect{Max: size}.Push(gtx.Ops).Pop()
 		wash := Wash(c.Accent, 0.16)
+		if s.m.Tint != nil {
+			if t.Transposed {
+				for _, cell := range cells {
+					if tint, ok := s.m.Tint(t.view[cell.p]); ok {
+						paint.FillShape(gtx.Ops, tint, clip.Rect{Min: image.Pt(max(cell.x, t.head), 0), Max: image.Pt(cell.x+cell.w, size.Y)}.Op())
+					}
+				}
+			} else if tint, ok := s.m.Tint(t.view[l.i]); ok {
+				paint.FillShape(gtx.Ops, tint, clip.Rect{Max: size}.Op())
+			}
+		}
 		switch {
 		case t.Transposed:
 			// The entries selected are columns here.

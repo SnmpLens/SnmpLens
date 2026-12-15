@@ -22,13 +22,21 @@ func (u *ui) operationsPage(gtx C, f frame) D {
 	u.follow(u.mib.sel)
 	u.operationsUpdate(gtx, f)
 	th := u.th
-	parts := []layout.Widget{u.opTabs, func(gtx C) D { return u.opForm(gtx, f) }}
+	parts := []layout.Widget{u.opTabs, u.queriesView, func(gtx C) D { return u.opForm(gtx, f) }}
 	if o.shown != nil && len(o.shown.cards) > 0 {
-		parts = append(parts, th.Label(15, th.C.Text, u.tr.T("results.title")).Bold().Layout)
-		for _, c := range o.shown.cards {
-			parts = append(parts, func(gtx C) D { return u.resultCardView(gtx, c) })
+		parts = append(parts, u.resultsHeader)
+		if o.compareOn && o.shown.cmp != nil {
+			parts = append(parts, func(gtx C) D { return u.compareView(gtx, o.shown.cmp) })
+		}
+		if o.matrixOn && o.shown.mx != nil {
+			parts = append(parts, func(gtx C) D { return u.matrixView(gtx, o.shown.mx) })
+		} else {
+			for _, c := range o.shown.cards {
+				parts = append(parts, func(gtx C) D { return u.resultCardView(gtx, c) })
+			}
 		}
 	}
+	parts = append(parts, u.recentView)
 	o.page.Axis = layout.Vertical
 	return layout.Inset{Top: 12, Left: 16, Right: 16}.Layout(gtx, func(gtx C) D {
 		return material.List(th.Material(), &o.page).Layout(gtx, len(parts), func(gtx C, i int) D {
@@ -47,6 +55,8 @@ func (u *ui) operationsUpdate(gtx C, f frame) {
 	if o.cellMenu.IsOpen() {
 		o.cellMenu.Update(gtx, u.cellItems())
 	}
+	u.queriesUpdate(gtx)
+	u.recentUpdate(gtx)
 	o.tab.Update(gtx)
 	k := o.tab.Selected
 	for i := range o.oid {
@@ -84,6 +94,7 @@ func (u *ui) operationsUpdate(gtx C, f frame) {
 	if o.shown == nil {
 		return
 	}
+	u.compareUpdate(gtx)
 	for ci, c := range o.shown.cards {
 		if c.copyOID.Clicked(gtx) && c.res.Result != nil {
 			u.copyAs(gtx, c.res.Result.Oid, u.tr.T("common.oid"))

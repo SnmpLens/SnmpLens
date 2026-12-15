@@ -291,3 +291,9 @@ func (c *Client) TrapListenerRunning() bool {
 	c.logLost("TrapListenerRunning", c.call("TrapListenerRunning", []any{}, &r0))
 	return r0
 }
+
+func (c *Client) RecentHistory(n int) ([]map[string]interface{}, error) {
+	var r0 []map[string]interface{}
+	err := c.call("RecentHistory", []any{n}, &r0)
+	return r0, err
+}

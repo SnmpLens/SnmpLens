@@ -63,6 +63,14 @@
   }
 
   // ---- Enhanced delta comparison ----
+
+  // The whole value read as a number, or NaN: parseFloat read the address
+  // 10.0.0.1 as 10, and two different addresses then compared as identical.
+  function wholeNumber(value) {
+    if (typeof value === 'number') return value;
+    const text = value == null ? '' : String(value).trim();
+    return text === '' ? NaN : Number(text);
+  }
   function buildEnhancedComparisonData(results, infoCache) {
     const targets = [...new Set(results.filter((r) => !r.error).map((r) => r.target))];
     if (targets.length < 2) return { targets: [], rows: [] };
@@ -78,7 +86,7 @@
         oidMap[item.oid][res.target] = {
           value: typeof item.value === 'string' ? item.value : (item.value != null ? String(item.value) : ''),
           type: item.type,
-          numValue: parseFloat(item.value),
+          numValue: wholeNumber(item.value),
         };
       }
     }

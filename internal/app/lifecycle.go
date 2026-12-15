@@ -192,6 +192,15 @@ func (l *Lifecycle) TestRequestWith(target, version, community string, v3 V3Bloc
 	return l.a.testRequestWith(target, version, community, v3, ownTransport)
 }
 
+// RecentHistory is the newest n entries of the query history, from the
+// supervision this window drives: nothing when there is none.
+func (l *Lifecycle) RecentHistory(n int) ([]map[string]any, error) {
+	if l.a.host == nil {
+		return nil, nil
+	}
+	return l.a.host.RecentHistory(n)
+}
+
 // TrapListenerRunning says whether the supervision this window drives is
 // listening for notifications, which the header shows.
 func (l *Lifecycle) TrapListenerRunning() bool {

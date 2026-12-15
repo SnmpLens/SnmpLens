@@ -26,6 +26,7 @@ type operationSource interface {
 	SetAutoGet(bool) error
 	SetAutoFillSet(bool) error
 	SkipSetConfirm() error
+	RecentHistory(n int) ([]map[string]any, error)
 	MibTable(oid string) (*mib.TableInfo, error)
 	MibDecodeIndexes(tableOid string, instances []string) []mib.DecodedIndex
 	MibEncodeIndex(tableOid string, values []string) (string, error)
@@ -87,6 +88,12 @@ type operations struct {
 	destroying            *rowWrite
 	destroyDlg            kit.Dialog
 	destroyYes, destroyNo widget.Clickable
+	// The saved queries, the recent history, and which comparisons are
+	// drawn: they stay on from one result to the next, as the webview's do.
+	queries               queryBar
+	recent                recentHistory
+	compareOn, matrixOn   bool
+	compareBtn, matrixBtn widget.Clickable
 }
 
 func (o *operations) init() {
@@ -112,6 +119,10 @@ type opShown struct {
 	// says it is drawn instead of the varbinds, as it is at first.
 	table     *opTable
 	tableView bool
+	// cmp is the delta view of the targets that answered, mx a walk's
+	// matrix across them: nil where the results allow neither.
+	cmp *comparison
+	mx  *matrix
 }
 
 // resultCard is one target's answer.
@@ -302,6 +313,7 @@ func (u *ui) send(k int, op app.Operation) {
 				o.set.to(node, value)
 			}
 		})
+		u.loadRecent()
 	}()
 }
 
@@ -439,6 +451,8 @@ func resultCards(k int, results []*snmp.BulkResult, info map[string]mib.OidInfo,
 		}
 		shown.cards = append(shown.cards, c)
 	}
+	shown.cmp = buildComparison(results, info, labels)
+	shown.mx = buildMatrix(k, results, info, labels, locale)
 	return shown
 }
 

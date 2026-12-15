@@ -217,3 +217,7 @@ func (s *Switch) RecordSystemEvent(kind string, severity string, summary string)
 func (s *Switch) TrapListenerRunning() bool {
 	return s.Current().TrapListenerRunning()
 }
+
+func (s *Switch) RecentHistory(n int) ([]map[string]interface{}, error) {
+	return s.Current().RecentHistory(n)
+}

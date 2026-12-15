@@ -1,6 +1,7 @@
 package native
 
 import (
+	"encoding/json"
 	"maps"
 	"math"
 	"os"
@@ -30,6 +31,8 @@ type fakeOps struct {
 	// The rows written, and what a device answers them.
 	rowsWritten []writtenRow
 	rowRefusal  string
+	// history is what each operation left, as JSON reads it back.
+	history []map[string]any
 }
 
 func (f *fakeOps) asked() []app.Operation {
@@ -38,7 +41,31 @@ func (f *fakeOps) asked() []app.Operation {
 	return slices.Clone(f.ran)
 }
 
+// RunOperation answers op and remembers it in the history, as the
+// application does.
 func (f *fakeOps) RunOperation(op app.Operation) (app.Ran, error) {
+	ran, err := f.answer(op)
+	entry := map[string]any{"operation": op.Kind, "oid": op.OID, "targets": ran.Targets, "success": err == nil,
+		"results": ran.Results, "duration": 12, "timestamp": "2026-12-15T09:30:05.000Z"}
+	if op.Kind == app.OpWalk || op.Kind == app.OpGetBulk {
+		entry["totalResults"] = ran.Total
+	}
+	var read map[string]any
+	doc, _ := json.Marshal(entry)
+	_ = json.Unmarshal(doc, &read)
+	f.opsMu.Lock()
+	f.history = append([]map[string]any{read}, f.history...)
+	f.opsMu.Unlock()
+	return ran, err
+}
+
+func (f *fakeOps) RecentHistory(n int) ([]map[string]any, error) {
+	f.opsMu.Lock()
+	defer f.opsMu.Unlock()
+	return slices.Clone(f.history[:min(n, len(f.history))]), nil
+}
+
+func (f *fakeOps) answer(op app.Operation) (app.Ran, error) {
 	f.opsMu.Lock()
 	f.ran = append(f.ran, op)
 	err := f.opErr
@@ -52,6 +79,9 @@ func (f *fakeOps) RunOperation(op app.Operation) (app.Ran, error) {
 		return app.Ran{Results: []*snmp.BulkResult{
 			{Target: "127.0.0.1", Result: &snmp.Result{Oid: op.OID, Type: "Integer", Value: int64(1)}, ResponseTimeMs: 3}, down,
 		}, Targets: targets}, nil
+	}
+	if strings.HasPrefix(op.OID, compared) {
+		return app.Ran{Results: comparedResults(op.Kind), Targets: targets, Total: 7}, nil
 	}
 	if (op.Kind == app.OpWalk || op.Kind == app.OpGetBulk) && strings.HasPrefix(op.OID, exampleTable) {
 		vbs := exampleWalk()

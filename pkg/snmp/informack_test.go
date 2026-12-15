@@ -21,7 +21,7 @@ import (
 // PDU type gosnmp reads after the handler returns, and only a real sender can
 // say whether an acknowledgement arrived.
 func TestAnInformIsNotAcknowledgedWhenTheJournalWriteFails(t *testing.T) {
-	c := newHeadlessClient()
+	c := NewClient()
 	c.SetRecorder(events.RecorderFunc(func(events.Event, string) error {
 		return errors.New("database is locked")
 	}))
@@ -33,7 +33,7 @@ func TestAnInformIsNotAcknowledgedWhenTheJournalWriteFails(t *testing.T) {
 	defer c.StopTrapListener()
 	waitBound(t, c)
 
-	sender := newHeadlessClient()
+	sender := NewClient()
 	res := sender.SendInform("127.0.0.1", port, "public", "v2c", "1.3.6.1.6.3.1.1.5.3", nil)
 
 	if res.Acknowledged {
@@ -47,7 +47,7 @@ func TestAnInformIsNotAcknowledgedWhenTheJournalWriteFails(t *testing.T) {
 // the journal working, the INFORM IS acknowledged. A change that broke
 // acknowledgement altogether would pass the test above.
 func TestAnInformIsAcknowledgedWhenTheJournalWriteSucceeds(t *testing.T) {
-	c := newHeadlessClient()
+	c := NewClient()
 	c.SetRecorder(events.Nop{})
 
 	port := freePort(t)
@@ -57,7 +57,7 @@ func TestAnInformIsAcknowledgedWhenTheJournalWriteSucceeds(t *testing.T) {
 	defer c.StopTrapListener()
 	waitBound(t, c)
 
-	sender := newHeadlessClient()
+	sender := NewClient()
 	res := sender.SendInform("127.0.0.1", port, "public", "v2c", "1.3.6.1.6.3.1.1.5.3", nil)
 
 	if !res.Acknowledged {
@@ -74,7 +74,7 @@ func TestAnInformIsAcknowledgedWhenTheJournalWriteSucceeds(t *testing.T) {
 // Pinned here for the same reason trapbuf.go's reach into the socket is: the
 // upgrade should fail CI rather than change behaviour nobody is watching.
 func TestGosnmpStillLetsTheHandlerDeclineAnAcknowledgement(t *testing.T) {
-	c := newHeadlessClient()
+	c := NewClient()
 	// A recorder that fails is what triggers the decline; if gosnmp started
 	// passing a copy, this listener would acknowledge anyway.
 	c.SetRecorder(events.RecorderFunc(func(events.Event, string) error {
@@ -88,7 +88,7 @@ func TestGosnmpStillLetsTheHandlerDeclineAnAcknowledgement(t *testing.T) {
 	defer c.StopTrapListener()
 	waitBound(t, c)
 
-	sender := newHeadlessClient()
+	sender := NewClient()
 	start := time.Now()
 	res := sender.SendInform("127.0.0.1", port, "public", "v2c", "1.3.6.1.6.3.1.1.5.3", nil)
 	elapsed := time.Since(start)

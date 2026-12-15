@@ -17,7 +17,6 @@ import (
 	"strings"
 
 	"github.com/minio/selfupdate"
-	wruntime "github.com/wailsapp/wails/v2/pkg/runtime"
 )
 
 // DownloadAndApply downloads the pending update's asset, verifies its SHA-256
@@ -91,7 +90,13 @@ func (s *Service) DownloadAndApply() error {
 		if err := checkReleaseHost(p.assetURL); err != nil {
 			return err
 		}
-		wruntime.BrowserOpenURL(ctx, p.assetURL)
+		s.mu.Lock()
+		open := s.hooks.OpenURL
+		s.mu.Unlock()
+		if open == nil {
+			return fmt.Errorf("no browser to open %s in", p.assetURL)
+		}
+		open(p.assetURL)
 		return nil
 	}
 
@@ -152,7 +157,7 @@ func (s *Service) download(ctx context.Context, url, asset string) (string, stri
 
 	h := sha256.New()
 	pr := &progressReader{
-		ctx:    ctx,
+		emit:   s.emit,
 		reader: resp.Body,
 		total:  resp.ContentLength,
 	}
@@ -160,7 +165,7 @@ func (s *Service) download(ctx context.Context, url, asset string) (string, stri
 		return f.Name(), "", err
 	}
 
-	wruntime.EventsEmit(ctx, "update:progress", 100)
+	s.emit("update:progress", 100)
 	return f.Name(), hex.EncodeToString(h.Sum(nil)), nil
 }
 
@@ -273,7 +278,7 @@ func (s *Service) runInstaller(ctx context.Context, installerPath string) error 
 		return fmt.Errorf("launching installer: %w", err)
 	}
 	// Do not Wait: the installer outlives us.
-	s.quitApp(ctx)
+	s.quitApp()
 	return nil
 }
 
@@ -293,7 +298,7 @@ func (s *Service) relaunch(ctx context.Context) {
 	if exe, err := os.Executable(); err == nil {
 		_ = exec.Command(exe, AfterUpdateFlag, strconv.Itoa(os.Getpid())).Start()
 	}
-	s.quitApp(ctx)
+	s.quitApp()
 }
 
 // cleanupLeftoverOld removes the previous executable a Windows self-replace
@@ -313,7 +318,7 @@ func cleanupLeftoverOld() {
 // progressReader wraps a reader and emits throttled "update:progress" events
 // (integer percent) as bytes flow through.
 type progressReader struct {
-	ctx      context.Context
+	emit     func(name string, data ...interface{})
 	reader   io.Reader
 	total    int64
 	read     int64
@@ -327,7 +332,7 @@ func (p *progressReader) Read(b []byte) (int, error) {
 		pct := int(p.read * 100 / p.total)
 		if pct != p.lastEmit && pct >= 0 && pct <= 100 {
 			p.lastEmit = pct
-			wruntime.EventsEmit(p.ctx, "update:progress", pct)
+			p.emit("update:progress", pct)
 		}
 	}
 	return n, err

@@ -2,7 +2,6 @@ package engine
 
 import (
 	"SnmpLens/pkg/snmp"
-	"context"
 	"errors"
 	"net"
 	"strings"
@@ -203,7 +202,7 @@ func TestTheDeadLetterGuardStillReadsOlderEvents(t *testing.T) {
 // consumer is the only ordering in which the rest of shutdown's reasoning holds.
 func TestShutdownStopsTheTrapListener(t *testing.T) {
 	eng := newTestApp(t)
-	eng.snmpClient = snmp.NewClient(context.TODO())
+	eng.snmpClient = snmp.NewClient()
 	eng.snmpClient.SetRecorder(events.RecorderFunc(eng.recordEvent))
 
 	port := freeUDPPort(t)

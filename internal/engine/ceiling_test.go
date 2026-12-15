@@ -158,11 +158,7 @@ func TestTrapsAreNotLostAtTheStatedRate(t *testing.T) {
 	defer eng.router.stop()
 
 	// nil, deliberately: it is how this client says "no webview attached".
-	// A context Wails did not issue is REFUSED by its runtime, which takes the
-	// process down — which is exactly why handleTrap now checks for nil before
-	// emitting. context.TODO() here would defeat the guard it is testing.
-	//lint:ignore SA1012 nil means "headless"; see handleTrap's emit guard
-	eng.snmpClient = snmp.NewClient(nil)
+	eng.snmpClient = snmp.NewClient()
 	eng.snmpClient.SetRecorder(events.RecorderFunc(eng.recordEvent))
 
 	port := freeUDPPort(t)
@@ -203,11 +199,7 @@ func TestMeasureWhereTrapLossBegins(t *testing.T) {
 	defer eng.router.stop()
 
 	// nil, deliberately: it is how this client says "no webview attached".
-	// A context Wails did not issue is REFUSED by its runtime, which takes the
-	// process down — which is exactly why handleTrap now checks for nil before
-	// emitting. context.TODO() here would defeat the guard it is testing.
-	//lint:ignore SA1012 nil means "headless"; see handleTrap's emit guard
-	eng.snmpClient = snmp.NewClient(nil)
+	eng.snmpClient = snmp.NewClient()
 	eng.snmpClient.SetRecorder(events.RecorderFunc(eng.recordEvent))
 
 	port := freeUDPPort(t)

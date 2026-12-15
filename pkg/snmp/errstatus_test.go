@@ -44,7 +44,7 @@ func opsAt(level string) V3Params {
 // every one of them reads.
 func TestARefusalIsAnErrorAndNeverANullValue(t *testing.T) {
 	d := simtest.Start(t, simulator.Device{Versions: []string{"v3"}, Users: []simulator.User{opsUser}})
-	c := newHeadlessClient()
+	c := NewClient()
 	targets := []string{d.Target()}
 
 	refused := func(t *testing.T, what string, res []*BulkResult) {
@@ -106,7 +106,7 @@ func TestARefusalIsAnErrorAndNeverANullValue(t *testing.T) {
 // as net-snmp's snmpget does it — the rest asked for again — and the others read.
 func TestAnSNMPv1GetLosesOnlyTheObjectItLacks(t *testing.T) {
 	d := simtest.Start(t, simulator.Device{Versions: []string{"v1", "v2c"}})
-	c := newHeadlessClient()
+	c := NewClient()
 	targets := []string{d.Target()}
 	oids := []string{oidSysDescr, oidMissing, oidSysUpTime, oidCounter64, oidSysName}
 
@@ -175,7 +175,7 @@ func TestAnSNMPv1GetLosesOnlyTheObjectItLacks(t *testing.T) {
 // 2n-1 requests for n OIDs. A walk asks for fewer repetitions, down to one.
 func TestTooBigIsAskedForInHalvesAndThenReported(t *testing.T) {
 	d := simtest.Start(t, simulator.Device{Faults: simulator.Faults{Error: simulator.FaultTooBig, ErrorPercent: 100}})
-	c := newHeadlessClient()
+	c := NewClient()
 	targets := []string{d.Target()}
 	oids := []string{oidSysDescr, oidSysUpTime, oidSysName, "1.3.6.1.2.1.1.4.0", "1.3.6.1.2.1.1.6.0"}
 
@@ -322,7 +322,7 @@ func TestStatusNamesAreTheRFCs(t *testing.T) {
 // it means is said instead.
 func TestAnSNMPv3RefusalSaysWhatItMeans(t *testing.T) {
 	d := simtest.Start(t, simulator.Device{Versions: []string{"v3"}, Users: []simulator.User{opsUser}})
-	c := newHeadlessClient()
+	c := NewClient()
 	wrongPass := opsAt("AuthPriv")
 	wrongPass.AuthPass = "not-the-passphrase"
 	unknown := opsAt("AuthPriv")

@@ -18,8 +18,7 @@ func TestAPortMapOfASimulatedSwitch(t *testing.T) {
 	simtest.Start(t, simulator.Device{Address: address, Port: port, Name: "access-1", Model: "cisco-catalyst-24"})
 
 	a := &App{}
-	//lint:ignore SA1012 nil means "headless"; see handleTrap's emit guard
-	a.snmpClient = snmp.NewClient(nil)
+	a.snmpClient = snmp.NewClient()
 	m, err := a.PortMapScan(PortMapRequest{Switch: snmp.SnmpRequest{
 		Targets: []string{address}, Community: "public", Version: "v2c", Port: port, Timeout: 2, Retries: 1,
 	}})
@@ -68,8 +67,7 @@ func TestAPortMapOfASimulatedSwitch(t *testing.T) {
 // Only one map at a time, and the second is told so rather than queued.
 func TestOnePortMapAtATime(t *testing.T) {
 	a := &App{}
-	//lint:ignore SA1012 nil means "headless"; see handleTrap's emit guard
-	a.snmpClient = snmp.NewClient(nil)
+	a.snmpClient = snmp.NewClient()
 	a.portMaps.cancel = func() {}
 	if _, err := a.PortMapScan(PortMapRequest{Switch: snmp.SnmpRequest{Targets: []string{"127.0.0.1"}}}); err == nil {
 		t.Error("a second scan started")

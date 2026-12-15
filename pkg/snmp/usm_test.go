@@ -71,7 +71,7 @@ func (l *trapLog) waitFor(oid string, within time.Duration) bool {
 
 func listenerWithLog(t *testing.T) (*Client, *trapLog) {
 	t.Helper()
-	c := newHeadlessClient()
+	c := NewClient()
 	l := &trapLog{}
 	c.SetRecorder(events.RecorderFunc(l.record))
 	return c, l

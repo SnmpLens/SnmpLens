@@ -42,7 +42,7 @@ func deadTarget(t *testing.T) (string, int) {
 // make this test a flake on a loaded runner.
 func TestAnUnreachableDeviceCostsOneTimeoutNotOnePerOid(t *testing.T) {
 	host, port := deadTarget(t)
-	c := newHeadlessClient()
+	c := NewClient()
 
 	const timeoutSec = 1
 	oids := []string{
@@ -83,7 +83,7 @@ func TestAnUnreachableDeviceCostsOneTimeoutNotOnePerOid(t *testing.T) {
 
 // Several unreachable targets stay concurrent, as they were before.
 func TestUnreachableTargetsAreStillPolledConcurrently(t *testing.T) {
-	c := newHeadlessClient()
+	c := NewClient()
 	var targets []string
 	var port int
 	for i := 0; i < 4; i++ {
@@ -108,7 +108,7 @@ func TestUnreachableTargetsAreStillPolledConcurrently(t *testing.T) {
 // The caller's target order is what pairs a result with the device it came
 // from. The goroutines finish in whatever order the network allows.
 func TestGetManyReturnsTargetsInTheOrderAsked(t *testing.T) {
-	c := newHeadlessClient()
+	c := NewClient()
 	_, port := deadTarget(t)
 	targets := []string{"127.0.0.1", "127.0.0.2", "127.0.0.3"}
 
@@ -126,7 +126,7 @@ func TestGetManyReturnsTargetsInTheOrderAsked(t *testing.T) {
 
 // No OIDs is not an error, and must not open a connection.
 func TestGetManyWithNoOidsDoesNothing(t *testing.T) {
-	c := newHeadlessClient()
+	c := NewClient()
 	host, port := deadTarget(t)
 
 	start := time.Now()

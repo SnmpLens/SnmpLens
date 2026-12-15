@@ -109,8 +109,13 @@ func NewApp(mibs, presets fs.FS) *App {
 // startup is called when the app starts.
 func (a *App) startup(ctx context.Context) {
 	a.ctx = ctx
-	a.snmpClient = snmp.NewClient(ctx)
+	a.snmpClient = snmp.NewClient()
+	a.snmpClient.SetEmitter(wailsEmitter{ctx}.Emit)
 	a.updater.SetContext(ctx)
+	a.updater.SetHooks(updater.Hooks{
+		Emit:    wailsEmitter{ctx}.Emit,
+		OpenURL: func(url string) { runtime.BrowserOpenURL(ctx, url) },
+	})
 	// An update quits for real: the window's own close hides it to the tray.
 	a.updater.SetQuit(a.QuitApp)
 
@@ -448,7 +453,9 @@ func (a *App) NetworkPing(target string, count int) (network.PingResult, error) 
 
 // NetworkTraceroute executes a traceroute command, emitting progress events per hop.
 func (a *App) NetworkTraceroute(target string) ([]network.TracerouteHop, error) {
-	return network.Traceroute(a.ctx, target)
+	return network.Traceroute(a.ctx, target, func(hop network.TracerouteHop) {
+		wailsEmitter{a.ctx}.Emit("tracerouteProgress", hop)
+	})
 }
 
 // --- SNMP Debug Methods ---

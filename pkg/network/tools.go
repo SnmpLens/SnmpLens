@@ -16,7 +16,6 @@ import (
 	"SnmpLens/pkg/netaddr"
 
 	probing "github.com/prometheus-community/pro-bing"
-	wailsRuntime "github.com/wailsapp/wails/v2/pkg/runtime"
 )
 
 // PingResult holds ping statistics from pro-bing.
@@ -89,8 +88,9 @@ func Ping(target string, count int) (PingResult, error) {
 }
 
 // Traceroute uses system traceroute/tracert command with OS-specific arguments.
-// Emits "tracerouteProgress" events per hop via Wails runtime.
-func Traceroute(ctx context.Context, target string) ([]TracerouteHop, error) {
+// onHop, when not nil, is given each hop as it is read, so a window can show
+// the route growing; the hops are also returned together at the end.
+func Traceroute(ctx context.Context, target string, onHop func(TracerouteHop)) ([]TracerouteHop, error) {
 	// A target that names its SNMP port ("10.0.0.5:1161") is still that host.
 	target, _ = netaddr.SplitTarget(target, 0)
 	// Checked before it becomes argv. There is no shell here, so nothing can
@@ -130,10 +130,12 @@ func Traceroute(ctx context.Context, target string) ([]TracerouteHop, error) {
 	var hops []TracerouteHop
 	scanner := bufio.NewScanner(stdout)
 
-	// Emitting is the caller's business; the parsers stay pure so they can be
-	// run against recorded output of both families.
+	// Showing a hop is the caller's business; the parsers stay pure so they
+	// can be run against recorded output of both families.
 	emit := func(hop TracerouteHop) {
-		wailsRuntime.EventsEmit(ctx, "tracerouteProgress", hop)
+		if onHop != nil {
+			onHop(hop)
+		}
 	}
 	if runtime.GOOS == "windows" {
 		hops = parseWindowsTraceroute(scanner, emit)

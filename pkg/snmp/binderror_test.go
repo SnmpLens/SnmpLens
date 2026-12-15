@@ -27,7 +27,7 @@ func TestATakenPortIsReportedAsTaken(t *testing.T) {
 	}
 	defer holder.Close()
 
-	c := newHeadlessClient()
+	c := NewClient()
 	var mu sync.Mutex
 	var shown []TrapListenerError
 	c.SetEmitter(func(name string, data ...interface{}) {
@@ -62,7 +62,7 @@ func TestATakenPortIsReportedAsTaken(t *testing.T) {
 
 // With nothing listening there is nothing to wait for, and that is said.
 func TestTrapListenerBoundWithNoListener(t *testing.T) {
-	if err := newHeadlessClient().TrapListenerBound(10 * time.Millisecond); !errors.Is(err, errNotListening) {
+	if err := NewClient().TrapListenerBound(10 * time.Millisecond); !errors.Is(err, errNotListening) {
 		t.Errorf("got %v", err)
 	}
 }

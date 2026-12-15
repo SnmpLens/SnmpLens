@@ -27,8 +27,7 @@ func TestAMapOfSimulatedDevices(t *testing.T) {
 	simtest.Start(t, simulator.Device{Address: router, Port: port, Name: "edge-r1", Model: "cisco-isr-4331"})
 
 	a := &App{}
-	//lint:ignore SA1012 nil means "headless"; see handleTrap's emit guard
-	a.snmpClient = snmp.NewClient(nil)
+	a.snmpClient = snmp.NewClient()
 	req := func(target string) snmp.SnmpRequest {
 		return snmp.SnmpRequest{Targets: []string{target}, Community: "public", Version: "v2c", Port: port, Timeout: 2, Retries: 1}
 	}

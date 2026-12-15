@@ -3,8 +3,6 @@ package main
 import (
 	"fmt"
 	"image"
-	"slices"
-	"strings"
 
 	"gioui.org/layout"
 	"gioui.org/unit"
@@ -42,6 +40,7 @@ type page struct {
 	menu    kit.Menu
 	table   kit.Table
 	walk    []walked
+	turn    widget.Clickable
 
 	buttons [12]widget.Clickable
 	toggled bool
@@ -80,12 +79,12 @@ func (p *page) Layout(gtx C) D {
 		p.buttons[i].Clicked(gtx)
 	}
 	for _, ev := range p.table.Update(gtx) {
-		switch ev.Kind {
-		case kit.TableSorted:
-			p.sortWalk()
-		case kit.TableMenu:
+		if ev.Kind == kit.TableMenu || ev.Kind == kit.TableHeaderMenu {
 			p.menu.Open(p.th)
 		}
+	}
+	if p.turn.Clicked(gtx) {
+		p.table.Transposed = !p.table.Transposed
 	}
 	for _, ev := range p.tree.Update(gtx) {
 		switch ev.Kind {
@@ -163,42 +162,31 @@ func walkRows() []walked {
 	return out
 }
 
-func (p *page) sortWalk() {
-	s := p.table.Sort
-	slices.SortStableFunc(p.walk, func(a, b walked) int {
-		x, y := a.name, b.name
-		switch s.Col {
-		case 0:
-			x, y = a.oid, b.oid
-		case 2:
-			x, y = a.value, b.value
-		}
-		if s.Desc {
-			x, y = y, x
-		}
-		return strings.Compare(x, y)
-	})
-}
-
 // tableRow is a walk's results: 120 rows of which only those on screen are
-// drawn, sorted by a header, selected with the mouse and the keys.
+// drawn, searched, sorted by a header, their columns dragged into another
+// order, turned round, selected with the mouse and the keys.
 func (p *page) tableRow(gtx C) D {
 	if p.walk == nil {
 		p.walk = walkRows()
 		p.table.Select(p.walk[4].oid)
 	}
 	th := p.th
-	cols := []kit.TableColumn{
-		{Title: "OID", Width: 200, Sort: true},
-		{Title: "Name", Width: 130, Sort: true},
-		{Title: "Value", Width: 180, Grow: 1, Sort: true},
-		{Title: "Type", Width: 100},
-	}
-	return p.section(gtx, "Table", func(gtx C) D {
-		gtx.Constraints.Max.Y = gtx.Dp(220)
-		return th.Table(&p.table, cols).Layout(gtx, len(p.walk), func(i int) any { return p.walk[i].oid }, func(gtx C, row, col int) D {
+	size := unit.Sp(th.TextSize - 1)
+	m := kit.TableModel{
+		Columns: []kit.TableColumn{
+			{Title: "OID", Width: 200, Mono: true},
+			{Title: "Name", Width: 130, Mono: true},
+			{Title: "Value", Width: 180, Grow: 1, Mono: true},
+			{Title: "Type", Width: 100},
+		},
+		Rows: len(p.walk),
+		Key:  func(i int) any { return p.walk[i].oid },
+		Text: func(i, c int) string {
+			w := p.walk[i]
+			return [4]string{w.oid, w.name, w.value, w.kind}[c]
+		},
+		Cell: func(gtx C, row, col int) D {
 			w := p.walk[row]
-			size := unit.Sp(th.TextSize - 1)
 			switch col {
 			case 0:
 				return th.Code(size, th.C.Muted, w.oid).Layout(gtx)
@@ -208,7 +196,24 @@ func (p *page) tableRow(gtx C) D {
 				return th.Code(size, th.C.Text, w.value).Layout(gtx)
 			}
 			return th.Label(size, th.C.Muted, w.kind).Layout(gtx)
-		})
+		},
+	}
+	table := th.Table(&p.table, m)
+	return p.section(gtx, "Table", func(gtx C) D {
+		return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
+			layout.Rigid(func(gtx C) D {
+				return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
+					layout.Flexed(1, func(gtx C) D { return table.SearchField(gtx, "Filter the results") }),
+					layout.Rigid(layout.Spacer{Width: 8}.Layout),
+					layout.Rigid(th.Button(&p.turn, kit.Secondary, "Transpose").On(p.table.Transposed).Layout),
+				)
+			}),
+			layout.Rigid(layout.Spacer{Height: 8}.Layout),
+			layout.Rigid(func(gtx C) D {
+				gtx.Constraints.Max.Y = gtx.Dp(220)
+				return table.Layout(gtx)
+			}),
+		)
 	})
 }
 

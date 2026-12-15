@@ -543,6 +543,8 @@ const DEMO_ONLY = {
   MibIndexUpdate: 'A newer MIB index is downloaded from its release and written to your configuration directory.',
   MibSymbolsFetch: 'A source\u2019s object names are downloaded from the release of the MIB index and written to your configuration directory.',
   MibSymbolsRemove: 'Removing a source\u2019s object names deletes their file from your configuration directory.',
+  InterfaceSet: 'Choosing the interface writes the file the next start of SnmpLens reads.',
+  InterfaceRestart: 'Restarting starts SnmpLens again and closes this window.',
 };
 
 for (const [name, why] of Object.entries(DEMO_ONLY)) {
@@ -551,6 +553,18 @@ for (const [name, why] of Object.entries(DEMO_ONLY)) {
     return Promise.reject(new Error(`${why} That needs the desktop application — this is a browser demo.`));
   };
 }
+
+/**
+ * Which window SnmpLens opens. The generated fixture answers null, which hid
+ * the section: the pictures and the demo are of the classic window, with the
+ * native one chosen for the next start, as an update leaves it.
+ */
+dynamic.InterfaceGet = () => ({
+  window: 'native',
+  running: 'webview',
+  webview: true,
+  report: 'https://github.com/SnmpLens/SnmpLens/issues/new?template=native-window.yml',
+});
 
 /**
  * The one native call with a real browser equivalent.

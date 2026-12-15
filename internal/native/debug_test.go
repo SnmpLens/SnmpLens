@@ -78,6 +78,14 @@ func TestTheDebugPanelReadsTheLogWhileItIsOn(t *testing.T) {
 	if on, _, _, _ := s.app.fakeDebug.debugState(); !on {
 		t.Error("Enable did not switch the client's debug log on")
 	}
+	if got := s.u.debugText(s.u.debug.entries[0].Message); got != "SENDING PACKET to 10.0.0.5" {
+		t.Errorf("the message reads %q", got)
+	}
+	s.u.anon.on = true
+	if got := s.u.debugText(s.u.debug.entries[0].Message); got != "SENDING PACKET to Device-1" {
+		t.Errorf("in Anonymous Mode the message reads %q", got)
+	}
+	s.u.anon.on = false
 	s.push(&s.u.debug.clear)
 	if len(s.u.debug.entries) != 0 {
 		t.Error("Clear left the entries shown")

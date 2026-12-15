@@ -167,5 +167,6 @@ func (u *ui) debugView(gtx C) D {
 	return D{Size: gtx.Constraints.Max}
 }
 
-// debugText is a message as the panel shows it.
-func (u *ui) debugText(s string) string { return s }
+// debugText is a message as the panel shows it: every address in it masked
+// in Anonymous Mode, as DebugPanel.svelte masks them.
+func (u *ui) debugText(s string) string { return u.anon.shownText(s) }

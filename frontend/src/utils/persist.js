@@ -44,6 +44,9 @@ export const KEYS = [
   'snmplens_table_transposed',
   'snmplens.mibEditor.mutedRules',
   'snmpMonitorView',
+  // The native window's sizes, in its own units: listed so Go keeps it, and
+  // never written here, since this window's pixels stay in localStorage.
+  'snmplens_native_layout',
 ];
 
 const kept = new Set(KEYS);

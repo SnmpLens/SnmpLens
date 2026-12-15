@@ -710,7 +710,18 @@
       "anonymousTitle": "Privacidad",
       "anonymousMode": "Modo anónimo",
       "anonymousHint": "Ocultar información sensible (IPs, credenciales) para capturas de pantalla (Ctrl+Shift+A)",
-      "anonymousActive": "El modo anónimo está activo — los datos sensibles están ocultos"
+      "anonymousActive": "El modo anónimo está activo — los datos sensibles están ocultos",
+      "interfaceTitle": "Interfaz",
+      "interfaceNative": "Nueva (nativa)",
+      "interfaceClassic": "Clásica (vista web)",
+      "interfaceNativeHint": "SnmpLens dibuja su ventana él mismo, sin vista web. Los mismos ajustes, destinos, historial y MIB que la interfaz clásica.",
+      "interfaceClassicHint": "La interfaz clásica, dibujada en una vista web, se mantiene para quien encuentre un problema en la nueva, y se retirará en una versión posterior. Díganos qué le hizo cambiar, para corregirlo primero.",
+      "interfaceNativeOnly": "Esta compilación solo incluye la nueva interfaz.",
+      "interfaceNextStart": "Surte efecto la próxima vez que se inicie SnmpLens.",
+      "interfaceRestart": "Reiniciar ahora",
+      "interfaceRestartFailed": "SnmpLens no pudo reiniciarse: {error}",
+      "interfaceReportHint": "¿Algo que la nueva interfaz hace mal, o no hace?",
+      "interfaceReport": "Informar de un problema"
     },
     "mibs": {
       "directoriesTitle": "Directorios de MIB",
@@ -2215,12 +2226,25 @@
       "mibsLoaded": "{count, plural, one {# MIB cargada} other {# MIB cargadas}}",
       "polling": "{count, plural, =0 {Ninguna sesión activa} one {# sesión activa} other {# sesiones activas}}"
     },
-    "notYet": "Aún no está en esta ventana: {what}. Abra SnmpLens sin «ui» para usarlo.",
+    "notYet": "Aún no está en esta ventana: {what}. La interfaz clásica lo tiene (Ajustes › General › Interfaz).",
     "page": {
-      "notYet": "Esta página aún no se dibuja en esta ventana: las páginas llegan una a una. Mientras tanto, abra SnmpLens sin «ui» para usarla."
+      "notYet": "Esta página aún no se dibuja en esta ventana. La interfaz clásica la tiene (Ajustes › General › Interfaz)."
     },
     "settings": {
-      "notYet": "Esta sección aún no está en esta ventana: los ajustes llegan una sección a la vez. Mientras tanto, abra SnmpLens sin «ui» para cambiarla."
+      "notYet": "Esta sección aún no está en esta ventana. La interfaz clásica la tiene (Ajustes › General › Interfaz)."
+    },
+    "report": "Informar de un problema con la nueva interfaz",
+    "welcome": {
+      "title": "SnmpLens tiene una nueva interfaz",
+      "body": "SnmpLens ahora dibuja su ventana él mismo, sin vista web. Sus ajustes, destinos, historial y MIB son los que tenía.",
+      "problem": "Si algo no funciona como antes, díganoslo. Hasta que se corrija, la interfaz clásica sigue ahí: Ajustes › General › Interfaz, o el botón de abajo.",
+      "report": "Informar de un problema",
+      "classic": "Usar la interfaz clásica",
+      "ok": "Continuar"
+    },
+    "reset": {
+      "confirm": "¿Restablecer todos los ajustes a sus valores predeterminados? Los destinos, sus anulaciones y los perfiles de credenciales se van con ellos, y se olvida la clave con la que se sellan sus credenciales. El historial de monitorización, los eventos y las MIB se conservan.",
+      "done": "Los ajustes han vuelto a sus valores predeterminados."
     }
   }
 }

@@ -28,6 +28,10 @@ var versions = []string{"v1", "v2c", "v3"}
 type header struct {
 	targets, simulator, settings, drawer widget.Clickable
 	version                              kit.Choice
+	// report opens the issue form for the new window, while there is a
+	// classic one to go back to.
+	report    widget.Clickable
+	reportTip kit.Tip
 }
 
 const headerHeight = 48 // dp
@@ -64,7 +68,11 @@ func (u *ui) header(gtx C, f frame, class widthClass) D {
 			return move(gtx, func(gtx C) D { return D{Size: gtx.Constraints.Max} })
 		}),
 		layout.Rigid(func(gtx C) D { return u.statusCluster(gtx, f.head, compact) }),
-		layout.Rigid(layout.Spacer{Width: 12}.Layout),
+		layout.Rigid(layout.Spacer{Width: 8}.Layout),
+		layout.Rigid(func(gtx C) D {
+			return u.th.Tip(&u.hdr.reportTip, u.tr.T("native.report")).Layout(gtx, u.th.IconButton(&u.hdr.report, "message-square-warning").Layout)
+		}),
+		layout.Rigid(layout.Spacer{Width: 8}.Layout),
 		layout.Rigid(func(gtx C) D {
 			label := u.tr.T("app.settings")
 			if compact {

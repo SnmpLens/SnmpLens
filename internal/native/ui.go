@@ -109,6 +109,14 @@ func (n *names) label(w preset.Widget, oid string) string {
 
 type ui struct {
 	th *kit.Theme
+	// welcome is said the first time this window is the one SnmpLens opens.
+	welcome welcome
+	// browse opens a web address in the person's browser; a test records it.
+	browse func(url string)
+	// debug is the SNMP debug panel under the pages.
+	debug debugPanel
+	// layoutDoc keeps the sizes dragged in this window (layoutdoc.go).
+	layoutDoc layoutKeeper
 	// upd is the update banner.
 	upd updateBanner
 	// heard, when set, is given each message as the window shows it: what a
@@ -162,7 +170,7 @@ type ui struct {
 }
 
 func newUI(m *model, n *names, version string, tr *i18n.Catalog, src windowSource, locales fs.FS) *ui {
-	u := &ui{th: kit.NewTheme(), tr: tr, m: m, names: n, version: version, app: src, locales: locales, files: systemDialogs{}, rich: writeRich, charts: map[string]*chartState{}}
+	u := &ui{th: kit.NewTheme(), tr: tr, m: m, names: n, version: version, app: src, locales: locales, files: systemDialogs{}, rich: writeRich, browse: openURL, charts: map[string]*chartState{}}
 	u.list.Axis = layout.Vertical
 	u.mib.init()
 	u.ops.init()

@@ -710,7 +710,18 @@
       "anonymousTitle": "隐私",
       "anonymousMode": "匿名模式",
       "anonymousHint": "隐藏敏感信息（IP、凭据）以便截图 (Ctrl+Shift+A)",
-      "anonymousActive": "匿名模式已激活 — 敏感数据已隐藏"
+      "anonymousActive": "匿名模式已激活 — 敏感数据已隐藏",
+      "interfaceTitle": "界面",
+      "interfaceNative": "新界面（原生）",
+      "interfaceClassic": "经典界面（网页视图）",
+      "interfaceNativeHint": "SnmpLens 自行绘制窗口，不再使用网页视图。设置、目标、历史记录和 MIB 与经典界面相同。",
+      "interfaceClassicHint": "基于网页视图的经典界面会为在新界面中遇到问题的用户保留，并将在后续版本中移除。请告诉我们您切换的原因，以便优先修复。",
+      "interfaceNativeOnly": "此版本仅包含新界面。",
+      "interfaceNextStart": "在 SnmpLens 下次启动时生效。",
+      "interfaceRestart": "立即重启",
+      "interfaceRestartFailed": "SnmpLens 无法重新启动：{error}",
+      "interfaceReportHint": "新界面有做错或做不到的地方？",
+      "interfaceReport": "报告问题"
     },
     "mibs": {
       "directoriesTitle": "MIB 目录",
@@ -2215,12 +2226,25 @@
       "mibsLoaded": "{count, plural, other {已加载 # 个 MIB}}",
       "polling": "{count, plural, =0 {没有正在轮询的会话} other {# 个会话正在轮询}}"
     },
-    "notYet": "此窗口尚不支持：{what}。请不带“ui”打开 SnmpLens 来使用。",
+    "notYet": "此窗口尚不支持：{what}。经典界面提供此功能（设置 › 常规 › 界面）。",
     "page": {
-      "notYet": "此窗口尚未绘制此页面：页面会逐一迁移过来。在此之前，请不带“ui”打开 SnmpLens 来使用。"
+      "notYet": "此窗口尚未绘制此页面。经典界面提供此页面（设置 › 常规 › 界面）。"
     },
     "settings": {
-      "notYet": "此窗口尚不包含此部分：设置会逐个部分迁移过来。在此之前，请不带“ui”打开 SnmpLens 来修改它。"
+      "notYet": "此窗口尚不包含此部分。经典界面提供此部分（设置 › 常规 › 界面）。"
+    },
+    "report": "报告新界面的问题",
+    "welcome": {
+      "title": "SnmpLens 有了新界面",
+      "body": "SnmpLens 现在自行绘制窗口，不再使用网页视图。您的设置、目标、历史记录和 MIB 都保持不变。",
+      "problem": "如果有功能不像以前那样工作，请告诉我们。在修复之前，经典界面仍然可用：设置 › 常规 › 界面，或下方的按钮。",
+      "report": "报告问题",
+      "classic": "使用经典界面",
+      "ok": "继续"
+    },
+    "reset": {
+      "confirm": "将所有设置重置为默认值？目标、其覆盖设置和凭据配置文件将一并删除，用于加密其凭据的密钥也会被遗忘。监控历史、事件和 MIB 将保留。",
+      "done": "设置已恢复为默认值。"
     }
   }
 }

@@ -2,8 +2,8 @@
 // application. One binary rather than several, because they must always be the
 // same version: the supervision reads what the window wrote.
 //
-//	SnmpLens                          the desktop application
-//	SnmpLens ui                       the desktop application, drawn without a webview
+//	SnmpLens                          the desktop application, in the window chosen
+//	SnmpLens ui | webview             the desktop application, in that window this once
 //	SnmpLens --headless [--data-dir DIR]
 //	                                  the supervision alone, in the foreground
 //	SnmpLens service <command>        the system service, and managing it
@@ -28,10 +28,14 @@ import (
 const usageText = `SnmpLens %s
 
 Usage:
-  SnmpLens                           open the application
-  SnmpLens ui                        open the application drawn without a
-                                     webview: an early preview, which shows
-                                     the Dashboard alone
+  SnmpLens                           open the application, in the interface
+                                     chosen in Settings > General: the one
+                                     SnmpLens draws itself unless the classic
+                                     one was chosen
+  SnmpLens ui                        open it in the interface SnmpLens draws
+                                     itself, this once
+  SnmpLens webview                   open it in the classic interface, drawn
+                                     in a webview, this once
   SnmpLens --headless [--data-dir DIR]
                                      supervise with no window, in the
                                      foreground, until interrupted (for a
@@ -142,18 +146,24 @@ func headlessCommand(args []string, stderr io.Writer) int {
 type Desktop int
 
 const (
-	// WebView is the interface drawn in a webview: the default, until every
-	// page is drawn without one (design/native-ui.md).
-	WebView Desktop = iota
-	// Native is the interface SnmpLens draws itself: `SnmpLens ui`.
-	Native
+	// Native is the interface SnmpLens draws itself: the default.
+	Native Desktop = iota
+	// WebView is the classic interface, drawn in a webview, kept while the
+	// native one is new (design/native-ui.md).
+	WebView
 )
 
 // Window says which window the desktop application opens for args, when Run
-// did not handle them.
-func Window(args []string) Desktop {
-	if len(args) > 0 && args[0] == "ui" {
-		return Native
+// did not handle them: the one the arguments name, this once, or the one
+// chosen in the settings.
+func Window(args []string, chosen Desktop) Desktop {
+	if len(args) > 0 {
+		switch args[0] {
+		case "ui":
+			return Native
+		case "webview":
+			return WebView
+		}
 	}
-	return WebView
+	return chosen
 }

@@ -9,7 +9,7 @@ import (
 	"SnmpLens/internal/webview"
 )
 
-// withWebview says this build carries the webview window, the default one.
+// withWebview says this build carries the webview window, the classic one.
 const withWebview = true
 
 //go:embed all:frontend/dist

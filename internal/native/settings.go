@@ -4,6 +4,7 @@ import (
 	"image"
 	"strconv"
 	"strings"
+	"time"
 
 	"gioui.org/layout"
 	"gioui.org/op"
@@ -41,13 +42,20 @@ type settingsDialog struct {
 	nav          kit.Choice
 	list         widget.List
 	save, cancel widget.Clickable
-	general      generalForm
-	service      serviceForm
-	snmp         snmpForm
-	mibs         mibsForm
-	presets      presetsForm
-	notify       notifyForm
-	backup       backupForm
+	// reset and debug are the footer's left: the settings to their defaults,
+	// once asked, and the SNMP debug panel under the pages.
+	reset, debug      widget.Clickable
+	resetting         bool
+	resetDlg          kit.Dialog
+	resetYes, resetNo widget.Clickable
+	general           generalForm
+	iface             interfaceForm
+	service           serviceForm
+	snmp              snmpForm
+	mibs              mibsForm
+	presets           presetsForm
+	notify            notifyForm
+	backup            backupForm
 	// saving is a save under way: the SNMP section's is written on a
 	// goroutine, since it seals and restarts what follows it.
 	saving bool
@@ -80,6 +88,8 @@ func (u *ui) openSettings() {
 	s.list.Position = layout.Position{}
 	g := &s.general
 	g.load(u.app.GeneralSettings(), u.tr.Locale())
+	s.iface = interfaceForm{}
+	s.iface.load(u.app.InterfaceGet())
 	s.service = serviceForm{}
 	s.snmp = snmpForm{}
 	s.mibs = mibsForm{gen: s.mibs.gen + 1}
@@ -89,6 +99,7 @@ func (u *ui) openSettings() {
 		s.backup = backupForm{gen: s.backup.gen + 1}
 	}
 	s.saving = false
+	s.resetting = false
 }
 
 func (g *generalForm) load(v app.GeneralSettings, speaking string) {
@@ -231,6 +242,21 @@ func (u *ui) settingsDialog(gtx C, f frame) {
 	case "backup":
 		u.updateBackup(gtx)
 	}
+	if s.debug.Clicked(gtx) {
+		u.showDebug(!u.debug.shown)
+	}
+	if s.reset.Clicked(gtx) {
+		s.resetting = true
+	}
+	if s.resetting {
+		if s.resetNo.Clicked(gtx) || s.resetDlg.Dismissed(gtx) {
+			s.resetting = false
+		}
+		if s.resetYes.Clicked(gtx) {
+			s.resetting = false
+			u.resetSettings()
+		}
+	}
 	g := &s.general
 	_, valid := g.read(true)
 	valid = valid && !s.saving
@@ -285,6 +311,9 @@ func (u *ui) settingsDialog(gtx C, f frame) {
 		},
 		func(gtx C) D {
 			return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
+				layout.Rigid(u.th.Button(&s.reset, kit.Tertiary, u.tr.T("common.reset")).Layout),
+				layout.Rigid(layout.Spacer{Width: 8}.Layout),
+				layout.Rigid(u.th.Button(&s.debug, kit.Tertiary, u.tr.T("debug.button")).WithIcon("bug").On(u.debug.shown).Layout),
 				layout.Flexed(1, func(gtx C) D { return D{Size: gtx.Constraints.Min} }),
 				layout.Rigid(u.th.Button(&s.cancel, kit.Secondary, u.tr.T("common.cancel")).Layout),
 				layout.Rigid(layout.Spacer{Width: 10}.Layout),
@@ -294,6 +323,9 @@ func (u *ui) settingsDialog(gtx C, f frame) {
 	)
 	if section == "snmp" && s.snmp.editor.open {
 		u.profileEditorDialog(gtx)
+	}
+	if s.resetting {
+		u.resetDialog(gtx)
 	}
 	if section == "mibs" && s.mibs.removing != "" {
 		u.removeFolderDialog(gtx)
@@ -366,6 +398,7 @@ func cleanupDays(days int) int {
 // own goroutines, whose answers come back through post and tell.
 func (u *ui) generalActions(gtx C, f frame) {
 	g := &u.settings.general
+	u.updateInterface(gtx)
 	if g.cleanup.Clicked(gtx) && f.started && !g.cleaning {
 		days, ok := number(&g.retention, app.RetentionLimit)
 		if ok {
@@ -416,6 +449,10 @@ func (u *ui) generalSection(gtx C, f frame) D {
 	th, tr := u.th, u.tr
 	gap := layout.Spacer{Height: 18}.Layout
 	return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
+		// Which window opens first: the window is new, and the way back to
+		// the classic one is what someone meeting a problem looks for.
+		layout.Rigid(u.interfaceSection),
+		layout.Rigid(gap),
 		layout.Rigid(func(gtx C) D {
 			return th.Section(gtx, tr.T("settings.general.networkTitle"), "", func(gtx C) D {
 				return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
@@ -568,4 +605,51 @@ func (u *ui) formGrid(gtx C, cells ...layout.Widget) D {
 		}))
 	}
 	return layout.Flex{Axis: layout.Vertical}.Layout(gtx, rows...)
+}
+
+// resetDialog asks before the settings go: the webview's Reset acts at once,
+// and what it takes — the targets, their overrides, the profiles and the key
+// their credentials are sealed with — is not brought back by Cancel.
+func (u *ui) resetDialog(gtx C) {
+	s := &u.settings
+	th, tr := u.th, u.tr
+	th.Dialog(&s.resetDlg, tr.T("common.reset")).WithIcon("refresh-cw").Wide(500).Fitted().Layout(gtx,
+		func(gtx C) D {
+			return layout.UniformInset(20).Layout(gtx, th.Label(14, th.C.Text, tr.T("native.reset.confirm")).Wrapped(8).Layout)
+		},
+		func(gtx C) D {
+			return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
+				layout.Flexed(1, func(gtx C) D { return D{Size: image.Pt(gtx.Constraints.Min.X, 0)} }),
+				layout.Rigid(th.Button(&s.resetNo, kit.Secondary, tr.T("common.cancel")).Layout),
+				layout.Rigid(layout.Spacer{Width: 10}.Layout),
+				layout.Rigid(th.Button(&s.resetYes, kit.Danger, tr.T("common.reset")).Layout),
+			)
+		})
+}
+
+// resetSettings is settingsStore.reset: the settings document removed and
+// the key sealing its credentials forgotten, then the window reads what it
+// keeps of them again — the theme, the language, the targets.
+func (u *ui) resetSettings() {
+	src := u.app
+	u.settings.open = false
+	go func() {
+		err := src.StateRemove("settings")
+		if err == nil {
+			err = src.SettingsForgetKey()
+		}
+		if err != nil {
+			u.m.tell(message{text: err.Error()}, kit.StateBad)
+			return
+		}
+		g := src.GeneralSettings()
+		u.m.post(func() {
+			u.m.setTheme(g.Theme)
+			u.speak(g.Locale)
+			u.network.bookAt, u.monitor.bookAt = time.Time{}, time.Time{}
+			u.network.book, u.monitor.book = nil, nil
+		})
+		u.m.refreshHead()
+		u.m.tell(message{key: "native.reset.done"}, kit.StateGood)
+	}()
 }

@@ -445,6 +445,8 @@ func (u *ui) updateEditor(gtx C) {
 func (d *settingsDialog) escape() {
 	s := &d.snmp
 	switch {
+	case d.resetting:
+		d.resetting = false
 	case s.editor.open && s.editor.confirming:
 		s.editor.confirming = false
 	case s.editor.open:

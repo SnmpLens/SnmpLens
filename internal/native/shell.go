@@ -82,6 +82,11 @@ func (u *ui) shortcuts(gtx C, class widthClass) {
 		}
 		gtx.Execute(op.InvalidateCmd{})
 		switch {
+		case u.welcome.open:
+			// Over everything, at start: Escape is Continue.
+			if e.Name == key.NameEscape {
+				u.escapeWelcome()
+			}
 		case u.mib.clearing:
 			if e.Name == key.NameEscape {
 				u.mib.clearing = false
@@ -293,6 +298,7 @@ func (u *ui) layout(gtx C) D {
 		layout.Rigid(func(gtx C) D { return u.header(gtx, f, class) }),
 		layout.Rigid(u.updateBannerView),
 		layout.Flexed(1, func(gtx C) D { return u.body(gtx, f, view) }),
+		layout.Rigid(u.debugView),
 		layout.Rigid(func(gtx C) D { return u.statusBar(gtx, f) }),
 	)
 	if view == panelHidden && u.panel.drawer {
@@ -315,6 +321,7 @@ func (u *ui) layout(gtx C) D {
 	u.mibOverlays(gtx)
 	u.editorOverlays(gtx)
 	u.operationsOverlays(gtx)
+	u.welcomeDialog(gtx)
 	u.th.Toasts(&u.toasts).Layout(gtx)
 	u.shortcuts(gtx, class)
 	return dims
@@ -322,6 +329,12 @@ func (u *ui) layout(gtx C) D {
 
 // update reads what the last frame's input asked for.
 func (u *ui) update(gtx C, f frame, class widthClass) {
+	u.updateWelcome(gtx)
+	u.updateDebug(gtx)
+	u.keepLayout(gtx)
+	if u.hdr.report.Clicked(gtx) {
+		u.reportProblem()
+	}
 	if u.panel.toggle.Clicked(gtx) || u.hdr.drawer.Clicked(gtx) {
 		u.panel.switchIt(class)
 	}

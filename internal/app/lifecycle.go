@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 
+	"SnmpLens/internal/windowpref"
 	"SnmpLens/pkg/dirlock"
 	"SnmpLens/pkg/mib"
 	"SnmpLens/pkg/portmap"
@@ -29,6 +30,11 @@ type Options struct {
 	// TrayPNG and TrayICO are the tray artwork: Windows needs an .ico, the
 	// other desktops want a .png.
 	TrayPNG, TrayICO []byte
+	// Window is the window this process draws, "native" or "webview".
+	Window string
+	// Webview says whether this build carries the webview window: one tagged
+	// nowebview offers the native window alone.
+	Webview bool
 }
 
 // New makes the application, and the Lifecycle the window running it drives
@@ -54,6 +60,7 @@ func New(opts Options) (*App, *Lifecycle) {
 	a.configDir = cfgDir
 	a.serviceCfg = svcCfg
 	a.trayIcons = trayIcons{png: opts.TrayPNG, ico: opts.TrayICO}
+	a.window = windowState{running: windowpref.Window(opts.Window), webview: opts.Webview}
 	return a, &Lifecycle{a: a}
 }
 

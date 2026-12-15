@@ -97,6 +97,10 @@ type App struct {
 
 	// sim holds and runs the simulated devices (simulator.go).
 	sim *simulatorService
+
+	// window is which window runs and which the next start opens
+	// (interfacechoice.go).
+	window windowState
 }
 
 // NewApp creates a new App application struct.

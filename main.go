@@ -8,14 +8,17 @@ import (
 
 	"SnmpLens/internal/app"
 	"SnmpLens/internal/cli"
+	"SnmpLens/internal/headless"
 	"SnmpLens/internal/native"
+	"SnmpLens/internal/windowpref"
 )
 
 // Everything the binary carries is embedded at the root and only there:
 // //go:embed cannot reach above the directory of the file it sits in, and
 // frontend/dist, mibs/, presets/ and build/ all sit here. The application
-// itself is internal/app; its windows are internal/webview, the default, and
-// internal/native, `SnmpLens ui`. What only the webview needs — the built
+// itself is internal/app; its windows are internal/native, the default, and
+// internal/webview, the classic one, opened when Settings > General chooses it
+// (internal/windowpref) or as `SnmpLens webview`. What only the webview needs — the built
 // interface, the GTK window's icon — is embedded in webview.go, which a build
 // tagged nowebview leaves out with Wails.
 
@@ -61,8 +64,18 @@ func main() {
 		TrayPNG: iconPNG,
 		TrayICO: iconICO,
 	}
+	// The window chosen in the settings, unless the arguments name one.
+	chosen := cli.Native
+	if dir, err := headless.DefaultDataDir(); err == nil && windowpref.Load(dir).Window == windowpref.WebView {
+		chosen = cli.WebView
+	}
+	drawn := cli.Window(os.Args[1:], chosen) == cli.Native || !withWebview
+	opts.Webview, opts.Window = withWebview, string(windowpref.WebView)
+	if drawn {
+		opts.Window = string(windowpref.Native)
+	}
 	var err error
-	if cli.Window(os.Args[1:]) == cli.Native || !withWebview {
+	if drawn {
 		var tr fs.FS
 		if tr, err = fs.Sub(locales, "frontend/src/i18n"); err == nil {
 			err = native.Run(opts, tr)

@@ -160,6 +160,8 @@ type fakeApp struct {
 	fakeSimulator
 	fakeLibrary
 	fakeEditor
+	fakeInterface
+	fakeDebug
 }
 
 func (f *fakeApp) Targets() *app.TargetBook { return f.book }

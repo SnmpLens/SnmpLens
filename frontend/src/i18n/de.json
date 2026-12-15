@@ -2218,6 +2218,9 @@
     },
     "mibTree": {
       "soon": "Der MIB-Baum kommt zusammen mit der Seite der SNMP-Operationen in dieses Fenster."
+    },
+    "settings": {
+      "notYet": "Dieser Abschnitt ist noch nicht in diesem Fenster: Die Einstellungen kommen Abschnitt für Abschnitt hinzu. Bis dahin öffnen Sie SnmpLens ohne „ui“, um ihn zu ändern."
     }
   }
 }

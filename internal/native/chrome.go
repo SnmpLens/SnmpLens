@@ -101,8 +101,7 @@ func (u *ui) mark(gtx C, col color.NRGBA, side unit.Dp) D {
 	return u.th.Mark(gtx, col, side)
 }
 
-// statusBar is the line under everything: a notice while there is one, else
-// on the Dashboard what is being asked, how and when it last answered, and
+// statusBar is the line under everything: on the Dashboard what is being asked, how and when it last answered, and
 // elsewhere how many sessions poll; and what names the answers.
 func (u *ui) statusBar(gtx C, f frame) D {
 	height := gtx.Dp(26)
@@ -115,8 +114,6 @@ func (u *ui) statusBar(gtx C, f frame) D {
 	var kind kit.State
 	var state string
 	switch {
-	case gtx.Now.Before(f.notice.until):
-		kind, state = kit.StateWarn, u.say(f.notice.msg)
 	case tabs[u.tab.Selected].id == tabDashboard:
 		kind, state, left = u.dashboardStatus(f)
 	default:

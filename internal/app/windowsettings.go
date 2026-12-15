@@ -2,15 +2,21 @@ package app
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"log"
 	"strings"
 	"sync"
 )
 
-// WindowSettings is what a window drawn in Go reads of the settings document
-// the webview writes (`settings`, see state.go), with settingsStore's defaults
-// where the document says nothing: the same values both windows show.
+// A window drawn in Go reads and writes the settings document the webview
+// keeps (`settings`, see state.go). It reads what it shows with
+// settingsStore's defaults where the document says nothing, field by field as
+// withDefaults merges: a value of the wrong type is the default and the
+// others are kept. It writes the fields it changed and nothing else: the
+// renderer's sealed credentials are in the same document.
+
+// WindowSettings is what the header shows.
 type WindowSettings struct {
 	Theme  string `json:"theme"`
 	Locale string `json:"locale"`
@@ -19,9 +25,6 @@ type WindowSettings struct {
 	SnmpVersion string `json:"snmpVersion"`
 	TrapPort    int    `json:"trapPort"`
 }
-
-// The defaults of frontend/src/stores/settingsStore.js for what is read here.
-var windowDefaults = WindowSettings{Targets: "127.0.0.1", SnmpVersion: "v2c", TrapPort: 162}
 
 // TargetList is the targets, one per line and blank lines left out, as the
 // header counts them (App.svelte, targetCount).
@@ -35,38 +38,201 @@ func (s WindowSettings) TargetList() []string {
 	return out
 }
 
-func (a *App) windowSettings() WindowSettings {
-	s := windowDefaults
+// GeneralSettings is the settings dialog's General section, named as the
+// document names each field.
+type GeneralSettings struct {
+	Port           int
+	TrapPort       int
+	Timeout        int // seconds
+	Retries        int
+	SkipSetConfirm bool
+	// polling
+	RetentionDays int
+	AutoResume    bool
+	// traps
+	PersistTraps      bool
+	TrapNotifications bool
+	// monitor
+	MonitorNotifications bool
+	// updates
+	AutoCheckUpdates bool
+	Theme            string
+	Locale           string
+}
+
+// Limit is the range a number of the General section is held to.
+type Limit struct{ Min, Max int }
+
+// The limits the dialog holds its numbers to, and that saving checks again.
+var (
+	PortLimit      = Limit{1, 65535}
+	TimeoutLimit   = Limit{1, 3600}
+	RetriesLimit   = Limit{0, 100}
+	RetentionLimit = Limit{0, 365} // 0 keeps everything
+)
+
+// Themes are the theme switch's, in its order; Locales the languages the
+// interface speaks.
+var (
+	Themes  = []string{"system", "dark", "light"}
+	Locales = []string{"en", "fr", "de", "es", "zh"}
+)
+
+// The defaults of frontend/src/stores/settingsStore.js for what is read
+// here, held to it by TestTheWindowReadsTheWebviewsDefaults.
+var (
+	windowDefaults  = WindowSettings{Theme: "system", Targets: "127.0.0.1", SnmpVersion: "v2c", TrapPort: 162}
+	generalDefaults = GeneralSettings{
+		Port: 161, TrapPort: 162, Timeout: 5, Retries: 1,
+		RetentionDays: 30, TrapNotifications: true, AutoCheckUpdates: true,
+		Theme: "system",
+	}
+)
+
+// settingsDoc is the settings document as its fields, nested objects left as
+// they were written until something reads or writes into them.
+type settingsDoc map[string]json.RawMessage
+
+// readSettings is the document, empty when there is none and an error when
+// there is one that is not an object, which is not to be written over.
+func (a *App) readSettings() (settingsDoc, error) {
 	docs, err := a.StateLoad()
 	if err != nil {
-		log.Printf("settings: %v; the window opens on the defaults", err)
-		return s
+		return nil, err
 	}
+	doc := settingsDoc{}
 	raw, ok := docs["settings"]
 	if !ok {
-		return s
+		return doc, nil
 	}
-	// Field by field, as withDefaults merges: a value of the wrong type is
-	// the default, and the others are kept.
-	var fields map[string]json.RawMessage
-	if json.Unmarshal([]byte(raw), &fields) != nil {
-		return s
+	if err := json.Unmarshal([]byte(raw), &doc); err != nil {
+		return nil, fmt.Errorf("the settings cannot be read: %w", err)
 	}
-	str := func(key string, into *string) {
-		var v string
-		if r, ok := fields[key]; ok && json.Unmarshal(r, &v) == nil {
-			*into = v
+	if doc == nil {
+		return nil, errors.New("the settings cannot be read: they are null")
+	}
+	return doc, nil
+}
+
+// field decodes the value at path into *into, and leaves it as it was when
+// there is none or it is of another type.
+func field[T any](d settingsDoc, into *T, path ...string) {
+	cur := d
+	for _, k := range path[:len(path)-1] {
+		var next settingsDoc
+		if r, ok := cur[k]; !ok || json.Unmarshal(r, &next) != nil || next == nil {
+			return
 		}
+		cur = next
 	}
-	str("theme", &s.Theme)
-	str("locale", &s.Locale)
-	str("targets", &s.Targets)
-	str("snmpVersion", &s.SnmpVersion)
-	var port int
-	if r, ok := fields["trapPort"]; ok && json.Unmarshal(r, &port) == nil && port > 0 && port < 65536 {
+	r, ok := cur[path[len(path)-1]]
+	if !ok {
+		return
+	}
+	var v T
+	if json.Unmarshal(r, &v) == nil {
+		*into = v
+	}
+}
+
+// set writes value at path, keeping every other field of every object on the
+// way. An object on the way that is something else is replaced by one.
+func (d settingsDoc) set(value any, path ...string) error {
+	if len(path) == 1 {
+		v, err := json.Marshal(value)
+		if err != nil {
+			return err
+		}
+		d[path[0]] = v
+		return nil
+	}
+	var inner settingsDoc
+	if r, ok := d[path[0]]; !ok || json.Unmarshal(r, &inner) != nil || inner == nil {
+		inner = settingsDoc{}
+	}
+	if err := inner.set(value, path[1:]...); err != nil {
+		return err
+	}
+	v, err := json.Marshal(inner)
+	if err != nil {
+		return err
+	}
+	d[path[0]] = v
+	return nil
+}
+
+// loadSettings is the document for reading: empty, and said in the log, when
+// it cannot be read.
+func (a *App) loadSettings() settingsDoc {
+	d, err := a.readSettings()
+	if err != nil {
+		log.Printf("settings: %v; the window shows the defaults", err)
+		return settingsDoc{}
+	}
+	return d
+}
+
+func (a *App) windowSettings() WindowSettings {
+	d, s := a.loadSettings(), windowDefaults
+	field(d, &s.Theme, "theme")
+	field(d, &s.Locale, "locale")
+	field(d, &s.Targets, "targets")
+	field(d, &s.SnmpVersion, "snmpVersion")
+	port := s.TrapPort
+	if field(d, &port, "trapPort"); PortLimit.holds(port) {
 		s.TrapPort = port
 	}
 	return s
+}
+
+func (a *App) generalSettings() GeneralSettings {
+	d, g := a.loadSettings(), generalDefaults
+	field(d, &g.Port, "port")
+	field(d, &g.TrapPort, "trapPort")
+	field(d, &g.Timeout, "timeout")
+	field(d, &g.Retries, "retries")
+	field(d, &g.SkipSetConfirm, "skipSetConfirm")
+	field(d, &g.RetentionDays, "polling", "retentionDays")
+	field(d, &g.AutoResume, "polling", "autoResume")
+	field(d, &g.PersistTraps, "traps", "persist")
+	field(d, &g.TrapNotifications, "traps", "nativeNotifications")
+	field(d, &g.MonitorNotifications, "monitor", "systemNotifications")
+	field(d, &g.AutoCheckUpdates, "updates", "autoCheck")
+	field(d, &g.Theme, "theme")
+	field(d, &g.Locale, "locale")
+	return g
+}
+
+func (l Limit) holds(n int) bool { return n >= l.Min && n <= l.Max }
+
+func (l Limit) check(name string, n int) error {
+	if !l.holds(n) {
+		return fmt.Errorf("%s is %d, outside %d to %d", name, n, l.Min, l.Max)
+	}
+	return nil
+}
+
+func oneOf(name, v string, allowed ...string) error {
+	for _, a := range allowed {
+		if v == a {
+			return nil
+		}
+	}
+	return fmt.Errorf("%s %q is none of %s", name, v, strings.Join(allowed, ", "))
+}
+
+// check refuses what the dialog would not have let through.
+func (g GeneralSettings) check() error {
+	return errors.Join(
+		PortLimit.check("the polling port", g.Port),
+		PortLimit.check("the trap port", g.TrapPort),
+		TimeoutLimit.check("the timeout", g.Timeout),
+		RetriesLimit.check("the retries", g.Retries),
+		RetentionLimit.check("the retention", g.RetentionDays),
+		oneOf("the theme", g.Theme, Themes...),
+		// No language is the system's.
+		oneOf("the language", g.Locale, append([]string{""}, Locales...)...),
+	)
 }
 
 // settingsMu serialises a read, change and write of the settings document by
@@ -74,30 +240,56 @@ func (a *App) windowSettings() WindowSettings {
 // the two windows are never open at once (Lifecycle.Claim).
 var settingsMu sync.Mutex
 
-// setSetting writes one field of the settings document and keeps every other
-// as it was written, the sealed credentials included.
-func (a *App) setSetting(key string, value any) error {
+// changeSettings reads the document, lets change write into it, and saves it.
+func (a *App) changeSettings(change func(settingsDoc) error) error {
 	settingsMu.Lock()
 	defer settingsMu.Unlock()
-	docs, err := a.StateLoad()
+	d, err := a.readSettings()
 	if err != nil {
+		// Writing over a document that cannot be read would lose it.
 		return err
 	}
-	fields := map[string]json.RawMessage{}
-	if raw, ok := docs["settings"]; ok {
-		if err := json.Unmarshal([]byte(raw), &fields); err != nil {
-			// Writing over a document that cannot be read would lose it.
-			return fmt.Errorf("the settings cannot be read: %w", err)
-		}
-	}
-	v, err := json.Marshal(value)
-	if err != nil {
+	if err := change(d); err != nil {
 		return err
 	}
-	fields[key] = v
-	out, err := json.Marshal(fields)
+	out, err := json.Marshal(d)
 	if err != nil {
 		return err
 	}
 	return a.StateSave("settings", string(out))
+}
+
+func (a *App) setSetting(key string, value any) error {
+	return a.changeSettings(func(d settingsDoc) error { return d.set(value, key) })
+}
+
+func (a *App) saveGeneralSettings(g GeneralSettings) error {
+	if err := g.check(); err != nil {
+		return err
+	}
+	return a.changeSettings(func(d settingsDoc) error {
+		for _, f := range []struct {
+			v    any
+			path []string
+		}{
+			{g.Port, []string{"port"}},
+			{g.TrapPort, []string{"trapPort"}},
+			{g.Timeout, []string{"timeout"}},
+			{g.Retries, []string{"retries"}},
+			{g.SkipSetConfirm, []string{"skipSetConfirm"}},
+			{g.RetentionDays, []string{"polling", "retentionDays"}},
+			{g.AutoResume, []string{"polling", "autoResume"}},
+			{g.PersistTraps, []string{"traps", "persist"}},
+			{g.TrapNotifications, []string{"traps", "nativeNotifications"}},
+			{g.MonitorNotifications, []string{"monitor", "systemNotifications"}},
+			{g.AutoCheckUpdates, []string{"updates", "autoCheck"}},
+			{g.Theme, []string{"theme"}},
+			{g.Locale, []string{"locale"}},
+		} {
+			if err := d.set(f.v, f.path...); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
 }

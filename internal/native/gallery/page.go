@@ -26,8 +26,13 @@ type page struct {
 
 	theme   kit.Choice
 	version kit.Choice
+	look    kit.Choice
+	nav     kit.Choice
 	tabs    kit.Choice
+	lang    kit.Select
 	list    widget.List
+	toasts  kit.Toasts
+	say     [4]widget.Clickable
 
 	buttons [12]widget.Clickable
 	toggled bool
@@ -51,18 +56,68 @@ func (p *page) Layout(gtx C) D {
 		p.th.SetDark(p.theme.Selected == 0)
 	}
 	p.version.Update(gtx)
+	p.look.Update(gtx)
+	p.nav.Update(gtx)
 	p.tabs.Update(gtx)
 	if p.buttons[5].Clicked(gtx) {
 		p.toggled = !p.toggled
+	}
+	for i, state := range []kit.State{kit.StateGood, kit.StateBad, kit.StateWarn, kit.StateValue} {
+		if p.say[i].Clicked(gtx) {
+			p.toasts.Add([]string{"Saved", "The service did not answer", "Port 162 is taken", "SnmpLens 1.12.0 is available"}[i], state, gtx.Now)
+		}
 	}
 	for i := range p.buttons {
 		p.buttons[i].Clicked(gtx)
 	}
 
+	defer p.th.Root(gtx).Pop()
 	kit.Fill(gtx, p.th.C.Bg, image.Rectangle{Max: gtx.Constraints.Max}, 0)
-	sections := []layout.Widget{p.header, p.tabRow, p.buttonRow, p.choiceRow, p.fieldRow, p.textRow, p.icons}
-	return p.list.Layout(gtx, len(sections), func(gtx C, i int) D {
+	sections := []layout.Widget{p.header, p.tabRow, p.buttonRow, p.choiceRow, p.fieldRow, p.formRow, p.toastRow, p.textRow, p.icons}
+	dims := p.list.Layout(gtx, len(sections), func(gtx C, i int) D {
 		return layout.Inset{Left: 20, Right: 20, Top: 10, Bottom: 10}.Layout(gtx, sections[i])
+	})
+	p.th.Toasts(&p.toasts).Layout(gtx)
+	return dims
+}
+
+// formRow is a settings page's parts: the sections down the side, a
+// fieldset, a segmented choice with icons and a list to pick from.
+func (p *page) formRow(gtx C) D {
+	th := p.th
+	return p.section(gtx, "Settings", func(gtx C) D {
+		return layout.Flex{}.Layout(gtx,
+			layout.Rigid(func(gtx C) D {
+				gtx.Constraints.Max.X = gtx.Dp(190)
+				return th.Nav(&p.nav, []kit.NavItem{
+					{Label: "General", Icon: "sliders-horizontal"}, {Label: "MIBs", Icon: "book-marked"}, {Label: "SNMP", Icon: "globe"},
+				}).Layout(gtx)
+			}),
+			layout.Rigid(layout.Spacer{Width: 16}.Layout),
+			layout.Flexed(1, func(gtx C) D {
+				gtx.Constraints.Max.X = min(gtx.Constraints.Max.X, gtx.Dp(520))
+				return th.Section(gtx, "Theme", "palette", func(gtx C) D {
+					return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
+						layout.Rigid(th.Segmented(&p.look, "System", "Dark", "Light").WithIcons("monitor", "moon", "sun").Stretched().Layout),
+						layout.Rigid(layout.Spacer{Height: 12}.Layout),
+						layout.Rigid(th.Select(&p.lang, "English", "Français", "Deutsch", "Español", "中文").Wide(260).Layout),
+					)
+				})
+			}),
+		)
+	})
+}
+
+// toastRow says something in each colour a toast takes.
+func (p *page) toastRow(gtx C) D {
+	th := p.th
+	return p.section(gtx, "Toasts", func(gtx C) D {
+		return wrap(gtx, 10,
+			th.Button(&p.say[0], kit.Secondary, "Success").Smaller().Layout,
+			th.Button(&p.say[1], kit.Secondary, "Error").Smaller().Layout,
+			th.Button(&p.say[2], kit.Secondary, "Warning").Smaller().Layout,
+			th.Button(&p.say[3], kit.Secondary, "Information").Smaller().Layout,
+		)
 	})
 }
 

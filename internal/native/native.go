@@ -54,7 +54,7 @@ func Run(opts app.Options, locales fs.FS) error {
 		return err
 	}
 	n := &names{}
-	u := newUI(m, n, updater.Version, tr, life.SetSnmpVersion)
+	u := newUI(m, n, updater.Version, tr, appOf{a, life}, locales)
 
 	release, err := life.Claim()
 	if err != nil {
@@ -76,7 +76,7 @@ func Run(opts app.Options, locales fs.FS) error {
 	go func() {
 		life.Start(ctx, desktop{w: w, m: m})
 		m.setSource(a)
-		go m.watchHead(headOf{a, life}, ctx.Done())
+		go m.watchHead(appOf{a, life}, ctx.Done())
 		// The MIBs the person switched on, from the folders they added, as the
 		// webview loads them: the names this window shows are that window's.
 		loaded := 0
@@ -103,11 +103,22 @@ func Run(opts app.Options, locales fs.FS) error {
 	return nil
 }
 
-// headOf is where the header reads: the settings and the trap listener
-// through the Lifecycle, the rest through the methods the renderer calls.
-type headOf struct {
+// appOf is what the window asks of the application: the settings and the
+// trap listener through the Lifecycle, the rest through the methods the
+// renderer calls.
+type appOf struct {
 	*app.App
 	*app.Lifecycle
+}
+
+// windowSource is what the window asks beyond the samples: the settings it
+// shows and writes, and the actions its settings offer.
+type windowSource interface {
+	SetSnmpVersion(string) error
+	GeneralSettings() app.GeneralSettings
+	SaveGeneralSettings(app.GeneralSettings) error
+	MonitorCleanup(daysToKeep int) (int64, error)
+	CheckForUpdate() updater.UpdateInfo
 }
 
 // loop draws the window until it is destroyed.

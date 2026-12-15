@@ -1,0 +1,279 @@
+package kit
+
+import (
+	"image"
+
+	"gioui.org/io/event"
+	"gioui.org/io/key"
+	"gioui.org/io/pointer"
+	"gioui.org/layout"
+	"gioui.org/op"
+	"gioui.org/op/clip"
+	"gioui.org/unit"
+	"gioui.org/widget"
+
+	"SnmpLens/internal/native/icon"
+)
+
+// Select is the state of a drop-down list, the webview's <select>: the option
+// chosen, and whether its list is open.
+type Select struct {
+	Selected int
+	open     bool
+	button   widget.Clickable
+	options  []*widget.Clickable // by pointer, as Choice's
+	// outside is the tag of the area around the open list, a press on
+	// which closes it.
+	outside int
+	changed bool
+	// at is where the field is in the window, known when the list was
+	// opened by the pointer (pressed holds the press until Layout reads
+	// it); the list then opens upwards when there is more room there.
+	at      image.Point
+	placed  bool
+	pressed *image.Point
+	scroll  layout.List
+}
+
+func (s *Select) option(i int) *widget.Clickable {
+	for len(s.options) <= i {
+		s.options = append(s.options, new(widget.Clickable))
+	}
+	return s.options[i]
+}
+
+// Open says whether its list is shown.
+func (s *Select) Open() bool { return s.open }
+
+// Update reads the clicks and keys since the last frame and says whether the
+// choice changed. n is how many options there are. Layout reads them too, so
+// a page may call it before or not at all, and ask Changed after.
+func (s *Select) Update(gtx C, n int) bool {
+	s.update(gtx, n)
+	return s.Changed()
+}
+
+// Changed says whether the choice changed since it was last asked.
+func (s *Select) Changed() bool {
+	changed := s.changed
+	s.changed = false
+	return changed
+}
+
+func (s *Select) update(gtx C, n int) {
+	if s.button.Clicked(gtx) {
+		s.open = !s.open
+		// A click by the pointer ends the press it made now; one by the
+		// keyboard leaves none, and the field's place unknown.
+		h := s.button.History()
+		s.placed, s.pressed = false, nil
+		if l := len(h); s.open && l > 0 && h[l-1].End.Equal(gtx.Now) {
+			p := h[l-1].Position
+			s.pressed = &p
+		}
+		s.scroll.Position = layout.Position{}
+	}
+	for {
+		ev, ok := gtx.Event(pointer.Filter{Target: &s.outside, Kinds: pointer.Press})
+		if !ok {
+			break
+		}
+		if _, ok := ev.(pointer.Event); ok {
+			s.open = false
+		}
+	}
+	for i := 0; i < len(s.options) && i < n; i++ {
+		if s.options[i].Clicked(gtx) {
+			s.choose(i)
+			s.open = false
+		}
+	}
+	// Open, the list takes Escape whatever has the focus — a click does
+	// not give it — before a dialog under it reads Escape as Cancel: Layout
+	// runs before the window reads its own keys.
+	for s.open {
+		ev, ok := gtx.Event(key.Filter{Name: key.NameEscape})
+		if !ok {
+			break
+		}
+		if e, ok := ev.(key.Event); ok && e.State == key.Press {
+			s.open = false
+		}
+	}
+	// With the focus: the arrows move the choice, as a <select>'s do, and
+	// Escape closes the list.
+	for {
+		ev, ok := gtx.Event(
+			key.Filter{Focus: &s.button, Name: key.NameUpArrow},
+			key.Filter{Focus: &s.button, Name: key.NameDownArrow},
+			key.Filter{Focus: &s.button, Name: key.NameEscape},
+		)
+		if !ok {
+			break
+		}
+		e, ok := ev.(key.Event)
+		if !ok || e.State != key.Press {
+			continue
+		}
+		switch e.Name {
+		case key.NameUpArrow:
+			if s.Selected > 0 {
+				s.choose(s.Selected - 1)
+			}
+		case key.NameDownArrow:
+			if s.Selected < n-1 {
+				s.choose(s.Selected + 1)
+			}
+		case key.NameEscape:
+			s.open = false
+		}
+	}
+}
+
+func (s *Select) choose(i int) {
+	if i != s.Selected {
+		s.Selected, s.changed = i, true
+	}
+}
+
+// SelectStyle draws a Select as a field holding the option chosen and a
+// chevron; its list opens under it, over everything else.
+type SelectStyle struct {
+	th      *Theme
+	s       *Select
+	Options []string
+	Width   unit.Dp
+}
+
+func (th *Theme) Select(s *Select, options ...string) SelectStyle {
+	return SelectStyle{th: th, s: s, Options: options}
+}
+
+func (st SelectStyle) Wide(w unit.Dp) SelectStyle { st.Width = w; return st }
+
+func (st SelectStyle) Layout(gtx C) D {
+	c := st.th.C
+	s := st.s
+	s.update(gtx, len(st.Options))
+	if s.pressed != nil {
+		// The press the root saw is this one: none can come between a
+		// press and its release.
+		s.at, s.placed, s.pressed = st.th.pressAt.Sub(*s.pressed), true, nil
+	}
+	if st.Width > 0 {
+		gtx.Constraints.Max.X = min(gtx.Constraints.Max.X, gtx.Dp(st.Width))
+	}
+	gtx.Constraints.Min.X = gtx.Constraints.Max.X
+	gtx.Constraints.Min.Y = 0
+	label := ""
+	if s.Selected >= 0 && s.Selected < len(st.Options) {
+		label = st.Options[s.Selected]
+	}
+	size := unit.Sp(st.th.TextSize - 1)
+	dims := s.button.Layout(gtx, func(gtx C) D {
+		m := op.Record(gtx.Ops)
+		dims := layout.Inset{Left: 10, Right: 8, Top: 7, Bottom: 7}.Layout(gtx, func(gtx C) D {
+			gtx.Constraints.Min.X = gtx.Constraints.Max.X
+			return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
+				layout.Flexed(1, st.th.Label(size, c.Text, label).Layout),
+				layout.Rigid(func(gtx C) D { return icon.Layout(gtx, "chevron-down", 14, c.Muted) }),
+			)
+		})
+		call := m.Stop()
+		r := image.Rectangle{Max: dims.Size}
+		Fill(gtx, c.Bg, r, gtx.Dp(4))
+		border := c.Border
+		if s.open || gtx.Focused(&s.button) {
+			border = c.Accent
+		} else if s.button.Hovered() {
+			border = c.BorderHover
+		}
+		Outline(gtx, border, r, gtx.Dp(4), gtx.Dp(1))
+		call.Add(gtx.Ops)
+		pointer.CursorPointer.Add(gtx.Ops)
+		return dims
+	})
+	if s.open {
+		// Drawn after everything else, wherever the select sits: the list
+		// covers what is under it, and a click anywhere else closes it.
+		m := op.Record(gtx.Ops)
+		st.list(gtx, dims.Size)
+		op.Defer(gtx.Ops, m.Stop())
+	}
+	return dims
+}
+
+func (st SelectStyle) list(gtx C, field image.Point) {
+	c := st.th.C
+	s := st.s
+	// Not a Clickable: its area would be clipped to the size it returns.
+	far := 1 << 20
+	around := clip.Rect{Min: image.Pt(-far, -far), Max: image.Pt(far, far)}.Push(gtx.Ops)
+	event.Op(gtx.Ops, &s.outside)
+	around.Pop()
+	gap, margin := gtx.Dp(2), gtx.Dp(8)
+	height := gtx.Dp(320)
+	below, above := 0, 0
+	win := st.th.window
+	if s.placed && win.Y > 0 {
+		below = win.Y - (s.at.Y + field.Y + gap + margin)
+		above = s.at.Y - gap - margin
+		height = max(min(height, max(below, above)), field.Y)
+	}
+	gtx.Constraints = layout.Constraints{Min: image.Pt(field.X, 0), Max: image.Pt(field.X, height)}
+	m := op.Record(gtx.Ops)
+	dims := layout.UniformInset(4).Layout(gtx, func(gtx C) D {
+		s.scroll.Axis = layout.Vertical
+		return s.scroll.Layout(gtx, len(st.Options), func(gtx C, i int) D {
+			label := st.Options[i]
+			{
+				click := s.option(i)
+				return click.Layout(gtx, func(gtx C) D {
+					gtx.Constraints.Min.X = gtx.Constraints.Max.X
+					on := i == s.Selected
+					m := op.Record(gtx.Ops)
+					dims := layout.Inset{Left: 8, Right: 8, Top: 6, Bottom: 6}.Layout(gtx, func(gtx C) D {
+						gtx.Constraints.Min.X = gtx.Constraints.Max.X
+						fg := c.Text
+						if on {
+							fg = c.Accent
+						}
+						return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
+							layout.Flexed(1, st.th.Label(unit.Sp(st.th.TextSize-1), fg, label).Layout),
+							layout.Rigid(func(gtx C) D {
+								if !on {
+									return D{}
+								}
+								return icon.Layout(gtx, "check", 14, c.Accent)
+							}),
+						)
+					})
+					call := m.Stop()
+					if click.Hovered() {
+						Fill(gtx, c.Hover(), image.Rectangle{Max: dims.Size}, gtx.Dp(4))
+					}
+					call.Add(gtx.Ops)
+					pointer.CursorPointer.Add(gtx.Ops)
+					return dims
+				})
+			}
+		})
+	})
+	call := m.Stop()
+	// Under the field, or over it when there is more room above, as a
+	// native list opens.
+	y := field.Y + gap
+	if s.placed && dims.Size.Y > below && above > below {
+		y = -gap - dims.Size.Y
+	}
+	defer op.Offset(image.Pt(0, y)).Push(gtx.Ops).Pop()
+	r := image.Rectangle{Max: dims.Size}
+	Fill(gtx, Wash(RGB(0), 0.15), r.Add(image.Pt(0, gtx.Dp(2))), gtx.Dp(6))
+	Fill(gtx, c.Card, r, gtx.Dp(6))
+	Outline(gtx, c.Border, r, gtx.Dp(6), gtx.Dp(1))
+	// The list takes the pointer over the area that closes it.
+	area := clip.Rect(r).Push(gtx.Ops)
+	event.Op(gtx.Ops, s)
+	area.Pop()
+	call.Add(gtx.Ops)
+}

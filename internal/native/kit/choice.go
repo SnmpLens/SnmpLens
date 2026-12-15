@@ -20,15 +20,19 @@ import (
 // control's or a tab bar's.
 type Choice struct {
 	Selected int
-	clicks   []widget.Clickable
+	// Pointers, since a clickable's address is its tag: one held by value
+	// in a slice that grows moves, and the clicks on it go nowhere.
+	clicks []*widget.Clickable
+	// row scrolls a Nav laid across.
+	row widget.List
 }
 
 // click is option i's clickable, made as the options are laid out.
 func (c *Choice) click(i int) *widget.Clickable {
 	for len(c.clicks) <= i {
-		c.clicks = append(c.clicks, widget.Clickable{})
+		c.clicks = append(c.clicks, new(widget.Clickable))
 	}
-	return &c.clicks[i]
+	return c.clicks[i]
 }
 
 // Update says whether an option was chosen since the last frame. Called
@@ -44,16 +48,24 @@ func (c *Choice) Update(gtx C) bool {
 }
 
 // SegmentedStyle is a row of options of which one is on, as the header's
-// v1 / v2c / v3.
+// v1 / v2c / v3 and the settings' theme switch.
 type SegmentedStyle struct {
 	th      *Theme
 	choice  *Choice
 	Options []string
+	// Icons go before the labels, one per option.
+	Icons []string
+	// Stretch shares the width it is given between the options, as the
+	// theme switch's flex: 1 does.
+	Stretch bool
 }
 
 func (th *Theme) Segmented(c *Choice, options ...string) SegmentedStyle {
 	return SegmentedStyle{th: th, choice: c, Options: options}
 }
+
+func (s SegmentedStyle) WithIcons(names ...string) SegmentedStyle { s.Icons = names; return s }
+func (s SegmentedStyle) Stretched() SegmentedStyle                { s.Stretch = true; return s }
 
 // Layout draws App.svelte's .version-switcher: a bordered group, a line
 // between two options, the chosen one filled.
@@ -79,11 +91,38 @@ func (s SegmentedStyle) Layout(gtx C) D {
 		m := op.Record(gtx.Ops)
 		g := gtx
 		g.Constraints.Min = image.Point{}
-		dims := layout.Inset{Left: 12, Right: 12, Top: 5, Bottom: 5}.Layout(g, s.th.Label(12, fg, label).Bold().Layout)
+		pad := unit.Dp(5)
+		if s.Stretch {
+			pad = 9
+		}
+		dims := layout.Inset{Left: 12, Right: 12, Top: pad, Bottom: pad}.Layout(g, func(gtx C) D {
+			return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
+				layout.Rigid(func(gtx C) D {
+					if i >= len(s.Icons) || s.Icons[i] == "" {
+						return D{}
+					}
+					return layout.Inset{Right: 6}.Layout(gtx, func(gtx C) D { return icon.Layout(gtx, s.Icons[i], 15, fg) })
+				}),
+				layout.Rigid(s.th.Label(12, fg, label).Bold().Layout),
+			)
+		})
 		opts[i] = placed{m.Stop(), dims.Size, click, on}
 		h = max(h, dims.Size.Y)
 	}
 	line := gtx.Dp(1)
+	if s.Stretch && len(opts) > 0 {
+		// Each option the same share of the width, its content centred.
+		share := (gtx.Constraints.Max.X - (len(opts)+1)*line) / len(opts)
+		for i := range opts {
+			if extra := share - opts[i].size.X; extra > 0 {
+				m := op.Record(gtx.Ops)
+				st := op.Offset(image.Pt(extra/2, 0)).Push(gtx.Ops)
+				opts[i].call.Add(gtx.Ops)
+				st.Pop()
+				opts[i].call, opts[i].size.X = m.Stop(), share
+			}
+		}
+	}
 	x := line
 	m := op.Record(gtx.Ops)
 	for i, o := range opts {

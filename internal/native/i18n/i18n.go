@@ -19,6 +19,10 @@ import (
 // settings offer them (frontend/src/i18n/index.js).
 var Supported = []string{"en", "fr", "de", "es", "zh"}
 
+// Names are the locales' names in their own language, as the settings list
+// them (SUPPORTED_LOCALES).
+var Names = map[string]string{"en": "English", "fr": "Français", "de": "Deutsch", "es": "Español", "zh": "中文"}
+
 // fallback is svelte-i18n's fallbackLocale.
 const fallback = "en"
 

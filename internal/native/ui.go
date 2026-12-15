@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"image"
 	"image/color"
+	"io/fs"
 	"math"
 	"sort"
 	"strconv"
@@ -114,12 +115,16 @@ type ui struct {
 	m       *model
 	names   *names
 	version string
-	// setVersion writes the default SNMP version into the settings.
-	setVersion func(string) error
+	// app is what the window asks of the application beyond the samples,
+	// and locales the translations, read again when the language changes.
+	app     windowSource
+	locales fs.FS
 
-	hdr   header
-	panel panel
-	tab   kit.Choice
+	hdr      header
+	panel    panel
+	tab      kit.Choice
+	settings settingsDialog
+	toasts   kit.Toasts
 
 	// The Dashboard's: one tab per bound session, the one shown, the page's
 	// scrolling and each chart's state.
@@ -129,8 +134,8 @@ type ui struct {
 	charts      map[string]*chartState
 }
 
-func newUI(m *model, n *names, version string, tr *i18n.Catalog, setVersion func(string) error) *ui {
-	u := &ui{th: kit.NewTheme(), tr: tr, m: m, names: n, version: version, setVersion: setVersion, charts: map[string]*chartState{}}
+func newUI(m *model, n *names, version string, tr *i18n.Catalog, src windowSource, locales fs.FS) *ui {
+	u := &ui{th: kit.NewTheme(), tr: tr, m: m, names: n, version: version, app: src, locales: locales, charts: map[string]*chartState{}}
 	u.list.Axis = layout.Vertical
 	// The Dashboard is the page this window draws: it opens on it.
 	u.tab.Selected = indexOf(tabDashboard)
@@ -147,9 +152,9 @@ func (u *ui) dress() {
 // frame is what the window draws, from a snapshot of the model taken under
 // its lock: the supervision's samples are appended while the frame is drawn.
 type frame struct {
-	status message
-	notice notice
-	head   head
+	status  message
+	started bool
+	head    head
 	// mibs is how many MIBs loaded, -1 until they have.
 	mibs     int
 	sessions []storage.Session
@@ -159,7 +164,7 @@ type frame struct {
 func (u *ui) snapshot() frame {
 	u.m.mu.Lock()
 	defer u.m.mu.Unlock()
-	f := frame{status: u.m.status, notice: u.m.notice, head: u.m.head, mibs: u.m.mibs, sessions: append([]storage.Session(nil), u.m.sessions...)}
+	f := frame{status: u.m.status, started: u.m.started, head: u.m.head, mibs: u.m.mibs, sessions: append([]storage.Session(nil), u.m.sessions...)}
 	if u.sel >= len(f.sessions) {
 		u.sel = 0
 	}

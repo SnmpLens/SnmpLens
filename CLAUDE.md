@@ -256,6 +256,17 @@ read through `Lifecycle` (`Settings`, `TrapListenerRunning`) and the bound metho
 the version, is written into the settings document with every other field kept (`setSetting`): the renderer's
 sealed credentials are in the same document.
 
+**The settings come to the native window a section at a time** (`settings.go`, Ctrl+, or the header's button), General
+first. `internal/app/windowsettings.go` reads the document as `withDefaults` does — a field of the wrong type takes
+its default and the rest are kept — and writes only the fields a section owns (`changeSettings`, refused over a
+document it cannot read), within the bounds the webview's inputs have; `TestTheWindowReadsTheWebviewsDefaults` holds
+its defaults to `settingsStore.js`. Two rules of the window are Gio's and easy to break. **Its own keys are read after
+everything is laid out**: a key goes to the first `gtx.Event` of the frame that asks for it, focus or not, so an open
+list must read Escape before the dialog reads it as Cancel. **An overlay knows where it is only through `Theme.Root`**,
+a handler over the whole window that every press reaches (Gio delivers a press to the enclosing areas' handlers
+too): a select's list opens above its field when there is more room there, as a native one does. What a goroutine
+finds comes back through `model.post` and `model.tell` (a notification), never by writing the window's state.
+
 ## The interface's documents are Go's
 
 What a person builds up in the interface — the settings with the targets, their overrides and the credential

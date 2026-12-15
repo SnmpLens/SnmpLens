@@ -2218,6 +2218,9 @@
     },
     "mibTree": {
       "soon": "The MIB tree comes to this window with the SNMP Operations page."
+    },
+    "settings": {
+      "notYet": "This section is not in this window yet: the settings come to it one section at a time. Until then, open SnmpLens without “ui” to change it."
     }
   }
 }

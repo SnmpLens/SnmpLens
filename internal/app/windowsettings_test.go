@@ -1,0 +1,146 @@
+package app
+
+import (
+	"encoding/json"
+	"os"
+	"path/filepath"
+	"reflect"
+	"regexp"
+	"strings"
+	"testing"
+)
+
+// What the native window reads where the document says nothing is what the
+// webview starts from: frontend/src/stores/settingsStore.js's defaults, read
+// out of the file.
+func TestTheWindowReadsTheWebviewsDefaults(t *testing.T) {
+	src, err := os.ReadFile(filepath.Join(repoRoot, "frontend", "src", "stores", "settingsStore.js"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	block := regexp.MustCompile(`(?s)\nconst defaults = (\{.*?\n\});`).FindSubmatch(src)
+	if block == nil {
+		t.Fatal("no `const defaults = {...};` in settingsStore.js")
+	}
+	// The literal as JSON: comments out, keys and strings in double quotes,
+	// no trailing commas. Enough for the literals it holds.
+	js := regexp.MustCompile(`(?m)^\s*//.*$`).ReplaceAllString(string(block[1]), "")
+	js = regexp.MustCompile(`(?m)([{,\s])([A-Za-z_][A-Za-z0-9_]*):`).ReplaceAllString(js, `$1"$2":`)
+	js = strings.ReplaceAll(js, `'`, `"`)
+	js = regexp.MustCompile(`,(\s*[}\]])`).ReplaceAllString(js, "$1")
+	var doc map[string]any
+	if err := json.Unmarshal([]byte(js), &doc); err != nil {
+		t.Fatalf("the defaults do not read as JSON: %v\n%s", err, js)
+	}
+	// A document holding exactly the defaults reads as the documents with
+	// nothing in them.
+	full := &App{configDir: t.TempDir()}
+	raw, _ := json.Marshal(doc)
+	if err := full.StateSave("settings", string(raw)); err != nil {
+		t.Fatal(err)
+	}
+	empty := &App{configDir: t.TempDir()}
+	if got, want := empty.generalSettings(), full.generalSettings(); got != want {
+		t.Errorf("General with nothing written:\n %+v\nwith settingsStore's defaults written:\n %+v", got, want)
+	}
+	if got, want := empty.windowSettings(), full.windowSettings(); got != want {
+		t.Errorf("the header with nothing written:\n %+v\nwith settingsStore's defaults written:\n %+v", got, want)
+	}
+}
+
+// Each field is read where the webview writes it, and one of the wrong type is
+// the default while the others are kept.
+func TestTheGeneralSectionIsReadFieldByField(t *testing.T) {
+	a := &App{configDir: t.TempDir()}
+	doc := `{"port":1161,"trapPort":"x","timeout":9,"retries":3,"skipSetConfirm":true,
+		"polling":{"retentionDays":0,"autoResume":true},"traps":"broken",
+		"monitor":{"systemNotifications":true,"alertSound":true},"updates":{"autoCheck":false},
+		"theme":"light","locale":"de"}`
+	if err := a.StateSave("settings", doc); err != nil {
+		t.Fatal(err)
+	}
+	want := GeneralSettings{
+		Port: 1161, TrapPort: 162, Timeout: 9, Retries: 3, SkipSetConfirm: true,
+		RetentionDays: 0, AutoResume: true, TrapNotifications: true, MonitorNotifications: true,
+		Theme: "light", Locale: "de",
+	}
+	if got := (&Lifecycle{a: a}).GeneralSettings(); got != want {
+		t.Errorf("read\n %+v\nwant\n %+v", got, want)
+	}
+}
+
+// Saving writes the section's fields and keeps everything else as written:
+// the sealed credentials, the profiles, the other fields of the objects it
+// writes into. An object that was something else becomes one.
+func TestSavingTheGeneralSectionKeepsTheRest(t *testing.T) {
+	a := &App{configDir: t.TempDir()}
+	doc := `{"community":"enc:AAAA","credentialProfiles":[{"id":"p1","name":"core"}],
+		"traps":{"maxCount":500,"acceptDefaultUser":false},"monitor":"broken","snmpVersion":"v3"}`
+	if err := a.StateSave("settings", doc); err != nil {
+		t.Fatal(err)
+	}
+	l := &Lifecycle{a: a}
+	g := l.GeneralSettings()
+	g.Port, g.TrapPort, g.Timeout, g.Retries = 1161, 1162, 2, 0
+	g.SkipSetConfirm, g.RetentionDays, g.AutoResume = true, 7, true
+	g.PersistTraps, g.TrapNotifications, g.MonitorNotifications, g.AutoCheckUpdates = true, false, true, false
+	g.Theme, g.Locale = "dark", "zh"
+	if err := l.SaveGeneralSettings(g); err != nil {
+		t.Fatal(err)
+	}
+	if got := l.GeneralSettings(); got != g {
+		t.Errorf("read back\n %+v\nwant\n %+v", got, g)
+	}
+	docs, err := a.StateLoad()
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got map[string]any
+	if err := json.Unmarshal([]byte(docs["settings"]), &got); err != nil {
+		t.Fatal(err)
+	}
+	want := map[string]any{
+		"community":          "enc:AAAA",
+		"credentialProfiles": []any{map[string]any{"id": "p1", "name": "core"}},
+		"snmpVersion":        "v3",
+		"port":               1161.0, "trapPort": 1162.0, "timeout": 2.0, "retries": 0.0, "skipSetConfirm": true,
+		"polling": map[string]any{"retentionDays": 7.0, "autoResume": true},
+		"traps":   map[string]any{"maxCount": 500.0, "acceptDefaultUser": false, "persist": true, "nativeNotifications": false},
+		"monitor": map[string]any{"systemNotifications": true},
+		"updates": map[string]any{"autoCheck": false},
+		"theme":   "dark", "locale": "zh",
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("saved\n %v\nwant\n %v", got, want)
+	}
+}
+
+// What the dialog would not let through is not written.
+func TestSavingRefusesWhatIsOutOfBounds(t *testing.T) {
+	a := &App{configDir: t.TempDir()}
+	l := &Lifecycle{a: a}
+	for _, bad := range []func(*GeneralSettings){
+		func(g *GeneralSettings) { g.Port = 0 },
+		func(g *GeneralSettings) { g.TrapPort = 65536 },
+		func(g *GeneralSettings) { g.Timeout = 0 },
+		func(g *GeneralSettings) { g.Retries = -1 },
+		func(g *GeneralSettings) { g.RetentionDays = 366 },
+		func(g *GeneralSettings) { g.Theme = "sepia" },
+		func(g *GeneralSettings) { g.Locale = "it" },
+	} {
+		g := l.GeneralSettings()
+		bad(&g)
+		if err := l.SaveGeneralSettings(g); err == nil {
+			t.Errorf("%+v was saved", g)
+		}
+	}
+	if docs, _ := a.StateLoad(); docs["settings"] != "" {
+		t.Errorf("something was written: %q", docs["settings"])
+	}
+	// No language is the system's, and is saved.
+	g := l.GeneralSettings()
+	g.Locale = ""
+	if err := l.SaveGeneralSettings(g); err != nil {
+		t.Error(err)
+	}
+}

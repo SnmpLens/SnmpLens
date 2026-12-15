@@ -17,6 +17,7 @@
   import { get } from 'svelte/store';
   import { canGet, canWalk, canWalkAsTable, isWritable, normalizeAccess } from './utils/mibNode';
   import { findMibOf } from './stores/mibFinder';
+  import { visibleRows, rowOf, unfold } from './utils/treeRows.js';
 
   const dispatch = createEventDispatcher();
 
@@ -406,122 +407,83 @@
   // KEYBOARD NAVIGATION
   // ============================================================
 
-  // Get all visible (expanded) nodes in a flat list
-  function getFlatNodeList() {
-    const flatList = [];
-    
-    function traverse(nodes) {
-      nodes.forEach(node => {
-        flatList.push(node);
-        if (node.expanded && node.children && node.children.length > 0) {
-          traverse(node.children);
-        }
-      });
-    }
-    
-    traverse(filteredTree);
-    return flatList;
+  // The rows on screen (utils/treeRows.js): in compact mode a chain of single
+  // children is one row, naming its last node, and the arrows go row by row.
+  function rows() {
+    return visibleRows(filteredTree, compactMode);
   }
 
-  // Find the index of the currently selected node in the flat list
-  function getSelectedNodeIndex() {
-    if (!selectedNode) return -1;
-    const flatList = getFlatNodeList();
-    return flatList.findIndex(node => node.oid === selectedNode.oid);
+  function selectRow(row) {
+    if (!row) return;
+    selectedNode = row.end;
+    scrollToNode(selectedNode);
+    dispatch('select', { node: selectedNode });
   }
 
-  // Navigate to the next visible node
+  // Navigate to the next visible row
   function navigateDown() {
-    const flatList = getFlatNodeList();
-    if (flatList.length === 0) return;
-    
-    const currentIndex = getSelectedNodeIndex();
-    const nextIndex = currentIndex < flatList.length - 1 ? currentIndex + 1 : currentIndex;
-    
-    if (nextIndex !== currentIndex || !selectedNode) {
-      selectedNode = flatList[nextIndex];
-      scrollToNode(selectedNode);
-      dispatch('select', { node: selectedNode });
-    }
+    const list = rows();
+    if (list.length === 0) return;
+    const i = rowOf(list, selectedNode);
+    if (i < list.length - 1 || !selectedNode) selectRow(list[i + 1] || list[0]);
   }
 
-  // Navigate to the previous visible node
+  // Navigate to the previous visible row
   function navigateUp() {
-    const flatList = getFlatNodeList();
-    if (flatList.length === 0) return;
-    
-    const currentIndex = getSelectedNodeIndex();
-    const prevIndex = currentIndex > 0 ? currentIndex - 1 : 0;
-    
-    if (prevIndex !== currentIndex || !selectedNode) {
-      selectedNode = flatList[prevIndex];
-      scrollToNode(selectedNode);
-      dispatch('select', { node: selectedNode });
-    }
+    const list = rows();
+    if (list.length === 0) return;
+    const i = rowOf(list, selectedNode);
+    if (i !== 0 || !selectedNode) selectRow(list[Math.max(i - 1, 0)]);
   }
 
-  // Expand the current node or navigate to first child
+  // Unfold the current row, or go to its first child
   function navigateRight() {
-    if (!selectedNode) return;
-    
-    if (selectedNode.children && selectedNode.children.length > 0) {
-      if (!selectedNode.expanded) {
-        // Expand the node
-        selectedNode.expanded = true;
-        filteredTree = [...filteredTree];
-      } else {
-        // Already expanded, navigate to first child
-        selectedNode = selectedNode.children[0];
-        scrollToNode(selectedNode);
-        dispatch('select', { node: selectedNode });
-      }
+    const list = rows();
+    const row = list[rowOf(list, selectedNode)];
+    if (!row || !row.end.children || row.end.children.length === 0) return;
+    if (!row.start.expanded) {
+      unfold(compactMode ? row : { path: [row.start] });
+      filteredTree = [...filteredTree];
+    } else {
+      selectRow(rows().find((r) => r.start === row.end.children[0]));
     }
   }
 
-  // Collapse the current node or navigate to parent
+  // Fold the current row, or go to the row of its parent
   function navigateLeft() {
-    if (!selectedNode) return;
-    
-    if (selectedNode.expanded && selectedNode.children && selectedNode.children.length > 0) {
-      // Collapse the node
-      selectedNode.expanded = false;
+    const list = rows();
+    const row = list[rowOf(list, selectedNode)];
+    if (!row) return;
+    if (row.start.expanded && row.end.children && row.end.children.length > 0) {
+      row.start.expanded = false;
       filteredTree = [...filteredTree];
-    } else if (selectedNode.parent) {
-      // Navigate to parent
-      selectedNode = selectedNode.parent;
-      scrollToNode(selectedNode);
-      dispatch('select', { node: selectedNode });
+    } else if (row.start.parent) {
+      selectRow(list[rowOf(list, row.start.parent)]);
     }
   }
 
-  // Toggle expand/collapse
+  // Fold or unfold the current row
   function toggleExpand() {
-    if (!selectedNode) return;
-    
-    if (selectedNode.children && selectedNode.children.length > 0) {
-      selectedNode.expanded = !selectedNode.expanded;
-      filteredTree = [...filteredTree];
+    const list = rows();
+    const row = list[rowOf(list, selectedNode)];
+    if (!row || !row.end.children || row.end.children.length === 0) return;
+    if (row.start.expanded) {
+      row.start.expanded = false;
+    } else {
+      unfold(compactMode ? row : { path: [row.start] });
     }
+    filteredTree = [...filteredTree];
   }
 
-  // Navigate to first node
+  // Navigate to the first row
   function navigateToFirst() {
-    const flatList = getFlatNodeList();
-    if (flatList.length === 0) return;
-    
-    selectedNode = flatList[0];
-    scrollToNode(selectedNode);
-    dispatch('select', { node: selectedNode });
+    selectRow(rows()[0]);
   }
 
-  // Navigate to last visible node
+  // Navigate to the last visible row
   function navigateToLast() {
-    const flatList = getFlatNodeList();
-    if (flatList.length === 0) return;
-    
-    selectedNode = flatList[flatList.length - 1];
-    scrollToNode(selectedNode);
-    dispatch('select', { node: selectedNode });
+    const list = rows();
+    selectRow(list[list.length - 1]);
   }
 
   // Scroll to make the node visible
@@ -529,7 +491,8 @@
     // Wait for next tick to ensure DOM is updated
     setTimeout(() => {
       // Find the node element by OID (we'll need to add data attributes)
-      const nodeElement = treeContainerElement?.querySelector(`[data-oid="${node.oid}"]`);
+      // A compact row carries the node it names as data-end-oid.
+      const nodeElement = treeContainerElement?.querySelector(`[data-oid="${node.oid}"], [data-end-oid="${node.oid}"]`);
       if (nodeElement) {
         nodeElement.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
       }

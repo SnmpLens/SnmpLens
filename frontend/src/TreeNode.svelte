@@ -2,6 +2,7 @@
   import { createEventDispatcher } from 'svelte';
   import { _ } from 'svelte-i18n';
   import Icon from './Icon.svelte';
+  import { chainOf, unfold } from './utils/treeRows.js';
 
   export let node;
   export let onNodeClick;
@@ -16,36 +17,25 @@
   function toggle() {
     if (compactMode && !node.expanded) {
       // In compact mode, when expanding, auto-expand all single-child nodes
-      expandCompactPath(node);
+      unfold({ path: compactPath });
     } else {
       node.expanded = !node.expanded;
     }
     node = node; // force Svelte reactivity (compact path mutates via fn param alias)
-    onNodeClick(node);
-  }
-
-  // Auto-expand all nodes in the compact path
-  function expandCompactPath(startNode) {
-    startNode.expanded = true;
-    let current = startNode;
-    
-    // Continue expanding while node has exactly one child
-    while (current.children && current.children.length === 1) {
-      current = current.children[0];
-      current.expanded = true;
-    }
+    // The node the row names: in compact mode, the last of its chain.
+    onNodeClick(endNode);
   }
 
   function handleContextMenu(event) {
     event.preventDefault();
     event.stopPropagation(); // Prevent bubbling to parent nodes
-    dispatch('contextmenu', { node, x: event.clientX, y: event.clientY });
+    dispatch('contextmenu', { node: endNode, x: event.clientX, y: event.clientY });
   }
 
   function handleDblClick(event) {
     event.stopPropagation();
     // Only trigger GET on leaf nodes (no children = scalar OID)
-    dispatch('dblclicknode', { node });
+    dispatch('dblclicknode', { node: endNode });
   }
 
   // Tooltip handlers - dispatch events to parent
@@ -54,7 +44,7 @@
     clearTimeout(hoverTimeout);
     hoverTimeout = setTimeout(() => {
       dispatch('showtooltip', { 
-        node, 
+        node: endNode, 
         x: event.clientX + 15, 
         y: event.clientY + 15 
       });
@@ -85,25 +75,6 @@
     return icons[type] || 'file';
   }
 
-  // Build compact path: traverse single-child nodes and return array of nodes
-  function buildCompactPath(startNode) {
-    const path = [startNode];
-    let current = startNode;
-    
-    // Continue while node has exactly one child
-    while (current.children && current.children.length === 1) {
-      current = current.children[0];
-      path.push(current);
-    }
-    
-    return path;
-  }
-
-  // Get the last node in compact path (the one with multiple children or no children)
-  function getCompactEndNode(startNode) {
-    const path = buildCompactPath(startNode);
-    return path[path.length - 1];
-  }
 
   $: matchedField = searchTerm ? getMatchedField(node, searchTerm.toLowerCase()) : null;
 
@@ -137,9 +108,11 @@
     return snippet;
   }
 
-  $: isSelected = selectedNode && selectedNode.oid === node.oid;
-  $: compactPath = compactMode ? buildCompactPath(node) : [node];
-  $: endNode = compactMode ? getCompactEndNode(node) : node;
+  // utils/treeRows.js: a compact row folds a chain of single children and
+  // names its last node; it is selected when any node of the chain is.
+  $: compactPath = chainOf(node, compactMode);
+  $: endNode = compactPath[compactPath.length - 1];
+  $: isSelected = !!selectedNode && compactPath.some((n) => n.oid === selectedNode.oid);
   $: hasMultipleChildrenAtEnd = endNode.children && endNode.children.length > 1;
 </script>
 
@@ -151,6 +124,7 @@
   on:mouseleave={handleMouseLeave}
   on:mousemove={handleMouseMove}
   data-oid={node.oid}
+  data-end-oid={endNode.oid}
   role="treeitem"
   aria-selected={isSelected}
   tabindex="-1"

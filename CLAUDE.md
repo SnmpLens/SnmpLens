@@ -380,6 +380,14 @@ template a neighbour nobody listed is asked with). What a scan says of itself ar
 to the bit: Go's sine and cosine differ from V8's in the last bit, and three hundred steps carry it. The map's SVG
 is written in Go with the theme's colours.
 
+**The simulator is the webview's** (`internal/native/simulator.go` and the `sim*.go` beside it), opened from the
+header over the bound methods the webview calls. The form is `utils/simulator.js`'s, ported pure (`simdraft.go`:
+`deviceProblems`, `devicePayload`, `previewPayload`) and held to its cases by the tests; "Add as target" and recording
+a device are built in Go as the renderer builds them (`internal/app/simtarget.go`: `addDeviceAsTarget`, through
+`sealedOverride`, which `SetTargetOverride` shares; `recordRequest` from the target's identifiers). A category, a model
+or a parameter names its key at run time, which the key test cannot read, so `TestEverySimulatorKeyBuiltIsTranslated`
+asks `en.json` for every one `pkg/simulator` serves.
+
 **Files come and go through the system's dialogs** (`internal/native/files.go`, `dialog_*.go`, `clip*.go`), which
 `app.Desktop`'s are too: the FileChooser portal on Linux, which is GNOME's or KDE's own dialog and the only one a
 Flatpak may show (zenity where no portal answers, never where one refused); the common item dialog on Windows, over

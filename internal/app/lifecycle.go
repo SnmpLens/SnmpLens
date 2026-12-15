@@ -320,6 +320,18 @@ func (l *Lifecycle) TargetOverrides(address string) (TargetOverrides, error) {
 	return l.a.targetOverrides(address)
 }
 
+// AddSimulatedTarget makes a simulated device a target, as the webview's
+// "Add as target" does (addDeviceAsTarget).
+func (l *Lifecycle) AddSimulatedTarget(id string) (SimulatedTarget, error) {
+	return l.a.addSimulatedTarget(id)
+}
+
+// RecordSimulatedDevice walks a target with its own identifiers into a
+// simulator model, as the webview's recordRequest asks it.
+func (l *Lifecycle) RecordSimulatedDevice(target, name, description, vendor, category string) (SimulatorModelImportResult, error) {
+	return l.a.recordSimulatedDevice(target, name, description, vendor, category)
+}
+
 // SetTargetOverride replaces a target's overrides, its credentials sealed
 // before anything is written.
 func (l *Lifecycle) SetTargetOverride(address string, o TargetOverride) error {

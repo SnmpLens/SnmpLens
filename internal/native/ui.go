@@ -145,6 +145,7 @@ type ui struct {
 	history  historyPage
 	monitor  monitorPage
 	network  networkPage
+	sim      simDialog
 
 	// The Dashboard's: one tab per bound session, the one shown, the page's
 	// scrolling and each chart's state.

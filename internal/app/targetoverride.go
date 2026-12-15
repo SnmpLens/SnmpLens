@@ -153,10 +153,28 @@ func (o TargetOverride) fields(address string) map[string]any {
 // entry away. A profile given takes the place of the identifiers of its own,
 // which are not kept, and one that names no profile is refused.
 func (a *App) setTargetOverride(address string, o TargetOverride) error {
+	raw, err := a.sealedOverride(address, o)
+	if err != nil {
+		return err
+	}
+	return a.changeTargets(func(b *TargetBook) error {
+		b.maps()
+		if raw == nil {
+			delete(b.overrides, address)
+		} else {
+			b.overrides[address] = raw
+		}
+		return nil
+	})
+}
+
+// sealedOverride is o as the settings document keeps it, checked and its
+// credentials sealed; nil when it overrides nothing.
+func (a *App) sealedOverride(address string, o TargetOverride) (json.RawMessage, error) {
 	if o.Profile != "" {
 		o.Community, o.SnmpVersion, o.V3 = nil, nil, nil
 		if !slices.ContainsFunc(profilesOf(a.loadSettings()), func(p profile) bool { return p.ID == o.Profile }) {
-			return fmt.Errorf("%w: no profile %q", ErrProfileInvalid, o.Profile)
+			return nil, fmt.Errorf("%w: no profile %q", ErrProfileInvalid, o.Profile)
 		}
 	}
 	for _, l := range []struct {
@@ -166,7 +184,7 @@ func (a *App) setTargetOverride(address string, o TargetOverride) error {
 	}{{o.Port, PortLimit, "the port"}, {o.Timeout, TimeoutLimit, "the timeout"}, {o.Retries, RetriesLimit, "the retries"}} {
 		if l.n != nil {
 			if err := l.l.check(l.name, *l.n); err != nil {
-				return err
+				return nil, err
 			}
 		}
 	}
@@ -181,7 +199,7 @@ func (a *App) setTargetOverride(address string, o TargetOverride) error {
 		}
 		sealed, err := a.SettingsSeal([]string{community, v3.AuthPass, v3.PrivPass})
 		if err != nil {
-			return fmt.Errorf("the identifiers cannot be sealed, so nothing was saved: %w", err)
+			return nil, fmt.Errorf("the identifiers cannot be sealed, so nothing was saved: %w", err)
 		}
 		if o.Community != nil {
 			o.Community = &sealed[0]
@@ -192,19 +210,10 @@ func (a *App) setTargetOverride(address string, o TargetOverride) error {
 		}
 	}
 	fields := o.fields(address)
-	return a.changeTargets(func(b *TargetBook) error {
-		b.maps()
-		if len(fields) == 0 {
-			delete(b.overrides, address)
-			return nil
-		}
-		raw, err := json.Marshal(fields)
-		if err != nil {
-			return err
-		}
-		b.overrides[address] = raw
-		return nil
-	})
+	if len(fields) == 0 {
+		return nil, nil
+	}
+	return json.Marshal(fields)
 }
 
 // saveTargetAsProfile is the form's "Save as a profile": p joins the

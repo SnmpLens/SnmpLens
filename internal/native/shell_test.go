@@ -157,6 +157,7 @@ type fakeApp struct {
 	fakePresetLibrary
 	fakeNotify
 	fakeBackup
+	fakeSimulator
 }
 
 func (f *fakeApp) Targets() *app.TargetBook { return f.book }
@@ -481,17 +482,25 @@ func TestTheVersionSwitchWritesTheSettings(t *testing.T) {
 	}
 }
 
-// A button for what only the webview has yet says so rather than doing
-// nothing.
-func TestAButtonThisWindowCannotAnswerSaysSo(t *testing.T) {
+// The header's simulator button opens the simulator, the buttons on the way
+// opening their dialogs, which are closed again; and what only the webview
+// has yet — the MIB finder — says so rather than doing nothing.
+func TestTheHeadersSimulatorButtonOpensTheSimulator(t *testing.T) {
 	s := newShell(t, 1400)
-	// The simulator's, across the header: the buttons on the way open
-	// their dialogs, which are closed again.
-	for x := 60; x < s.size.X && s.u.toasts.Len() == 0; x += 4 {
+	for x := 60; x < s.size.X && !s.u.sim.open; x += 4 {
 		s.click(x, headerHeight/2)
 		s.frame()
 		s.u.targets.open, s.u.settings.open = false, false
 	}
+	if !s.u.sim.open {
+		t.Fatal("the header's simulator button opened nothing")
+	}
+	s.press(key.NameEscape, 0)
+	if s.u.sim.open || s.u.toasts.Len() != 0 {
+		t.Fatalf("the simulator is open: %v; %d toasts", s.u.sim.open, s.u.toasts.Len())
+	}
+	s.u.notYet(s.u.tr.T("mibFinder.openTitle"))
+	s.frame()
 	if s.u.toasts.Len() != 1 {
 		t.Fatalf("%d toasts", s.u.toasts.Len())
 	}

@@ -131,6 +131,10 @@ func (s *Select) update(gtx C, n int) {
 	}
 }
 
+// Choose chooses option i as a click on it does: the next Update says the
+// choice changed.
+func (s *Select) Choose(i int) { s.choose(i) }
+
 func (s *Select) choose(i int) {
 	if i != s.Selected {
 		s.Selected, s.changed = i, true

@@ -344,6 +344,21 @@ Proposed on 2026-12-15, the prototype seen.
   last bit and three hundred steps carry it); the wheel zooms about the pointer, a drag pans or moves a device, a
   click describes one and its links, and the SVG is written in Go with the theme's colours, where the webview's copy
   of its own drawing leaves the stylesheet behind.
+  Then the simulator (`internal/native/simulator.go`, `simulatorview.go`, `simeditor.go`, `simeditorview.go`,
+  `simpicker.go`, `simcabling.go`, `simfaults.go`, `simdraft.go`): `SimulatorModal.svelte` whole, opened from the
+  header. The devices by category, each started, stopped, restarted, duplicated, exported with or without its
+  passwords (asked every time), edited or deleted, sent a notification on request, given its faults on the running
+  device, and added as a target (`Lifecycle.AddSimulatedTarget`, `addDeviceAsTarget` in Go: the target the device's
+  address with its port unless 161, its identifiers the most secure version it answers and the ones that write); the
+  bench's cables, plugged from a free port of one device to a free port of another and unplugged. The editor's five
+  tabs with the problems on the tab they are on (`simdraft.go`: `deviceProblems`, `devicePayload` and
+  `previewPayload` ported, held to the JavaScript's cases by the tests): the model picker with its search, its
+  categories, a custom model exported or deleted, models imported and a device recorded into one
+  (`Lifecycle.RecordSimulatedDevice`, the request built from the target's identifiers as `recordRequest` builds it);
+  the versions, the communities and the users; the destinations and the schedules; the parameters, the values of its
+  own and the preview, asked after a pause and again every five seconds, the latest answer alone kept, with no
+  secret sent; the faults. What Go serves — a category, a model, a parameter — names its key at run time, so a test
+  holds each to `en.json`, the literal ones being the key test's.
 - [ ] **7. The end.** Wails, Node, Svelte, `wailsjs` and WebKitGTK removed; the tray (`fyne.io/systray`, already
   independent of Wails), single instance, file drops and dialogs, background mode and its close decision done in Go;
   the `.deb`, `.rpm` and Flatpak depend on Gio's libraries instead of WebKitGTK; the site's captures from the

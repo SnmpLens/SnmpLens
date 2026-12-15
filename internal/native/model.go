@@ -84,6 +84,9 @@ type model struct {
 
 	// net is what the Network tab's scans said of themselves.
 	net netProgress
+	// sim counts what the simulator said: its devices changed, its models
+	// changed, and how many objects a recording has walked.
+	sim simNews
 	// desk is what the desktop is told (notify.go).
 	desk *desk
 
@@ -428,7 +431,25 @@ func (m *model) onEvent(name string, data ...interface{}) {
 		}
 		m.refreshHead()
 	case "simulator:changed":
+		m.mu.Lock()
+		m.sim.devices++
+		m.mu.Unlock()
+		m.invalidate()
 		m.refreshHead()
+	case "simulator:models":
+		m.mu.Lock()
+		m.sim.models++
+		m.mu.Unlock()
+		m.invalidate()
+	case "simulator:recording":
+		var n int
+		if len(data) == 0 || readJSON(data[0], &n) != nil {
+			return
+		}
+		m.mu.Lock()
+		m.sim.recorded = n
+		m.mu.Unlock()
+		m.invalidate()
 	case "discoveryProgress", "tracerouteProgress", "portmap:progress", "topology:progress":
 		if len(data) > 0 {
 			m.onNetEvent(name, data[0])
@@ -453,6 +474,18 @@ func (m *model) onEvent(name string, data ...interface{}) {
 		m.mu.Unlock()
 		m.invalidate()
 	}
+}
+
+// simNews is what the simulator said since the window started: a count
+// of each change, which the dialog compares with what it last read.
+type simNews struct {
+	devices, models, recorded int
+}
+
+func (m *model) simNews() simNews {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return m.sim
 }
 
 // takeProgress is how far an update's download has got, when that was said

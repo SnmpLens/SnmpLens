@@ -187,6 +187,7 @@ type windowSource interface {
 	presetSettingsSource
 	notifySettingsSource
 	backupSettingsSource
+	simulatorSource
 }
 
 // loop draws the window until it is destroyed.

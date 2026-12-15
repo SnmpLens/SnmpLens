@@ -169,7 +169,9 @@
   }
   .timestamp, .source, .version, .main-oid {
     font-family: var(--font-mono);
-    font-size: 0.9em;
+    /* 13/16 of what it was: the bare `monospace` this rule named until --font-mono
+       had the browser shrink it by that much, and the columns are sized for it. */
+    font-size: 0.73em;
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
@@ -181,7 +183,7 @@
   .v1-header {
     margin: 0 0 8px;
     font-family: var(--font-mono);
-    font-size: 0.85em;
+    font-size: 0.69em;
     color: var(--text-muted);
   }
   table {
@@ -210,6 +212,7 @@
   }
   .oid {
     font-family: var(--font-mono);
+    font-size: 0.8125em;
     color: var(--text-light);
     max-width: 200px;
   }
@@ -218,6 +221,7 @@
   }
   .value {
     font-family: var(--font-mono);
+    font-size: 0.8125em;
     color: var(--text-light);
     max-width: 250px;
   }

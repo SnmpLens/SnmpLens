@@ -264,3 +264,21 @@ html, body {
 #app {
   height: 100vh;
 }
+
+/* A control does not inherit the page's font: WebKitGTK draws a <button>, an
+   <input> or a <select> in GTK's interface font (Ubuntu's, on Ubuntu), so every
+   button was in another typeface than the text beside it. Chrome, which takes
+   the site's captures, draws them closer to the page and hid it. Zero
+   specificity, so a component's own family still wins. */
+:where(button, input, select, textarea) {
+  font-family: inherit;
+}
+
+/* Code, keys and preformatted text in the one monospace. The browser draws the
+   generic `monospace` at 13/16 of the size around it, and the components are
+   sized for that, so the size is kept: a component naming its own family and
+   size overrides both. */
+:where(code, kbd, pre, samp) {
+  font-family: var(--font-mono);
+  font-size: 0.8125em;
+}

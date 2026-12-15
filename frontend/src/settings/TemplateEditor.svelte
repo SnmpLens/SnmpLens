@@ -340,6 +340,7 @@
 
   .var code {
     font-family: var(--font-mono);
+    font-size: 1em;
   }
 
   .ex {

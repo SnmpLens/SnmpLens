@@ -105,7 +105,7 @@
     border-radius: 3px;
     padding: 3px 8px;
     font-family: var(--font-mono);
-    font-size: 0.9em;
+    font-size: 0.73em; /* 13/16 of 0.9em: what the bare `monospace` it named drew */
     min-width: 50px;
     text-align: center;
     box-shadow: 0 1px 2px var(--shadow-color);

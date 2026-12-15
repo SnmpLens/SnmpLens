@@ -88,6 +88,7 @@
 
   .mono {
     font-family: var(--font-mono);
+    font-size: 0.8125em; /* what the bare `monospace` it named drew */
   }
 
   .diag-head {

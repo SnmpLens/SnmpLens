@@ -70,11 +70,14 @@ type generalForm struct {
 	confirmSet, autoResume           widget.Bool
 	persistTraps, trapNotify         widget.Bool
 	monitorNotify, autoCheck         widget.Bool
-	theme                            kit.Choice
-	lang                             kit.Select
-	cleanup, check                   widget.Clickable
-	cleaning, checking               bool
-	cleaned                          int64 // points deleted by the last cleanup, -1 for none
+	// anon is Anonymous Mode, which is this window's and never in the
+	// settings: the box opens on what the window shows and Save applies it.
+	anon               widget.Bool
+	theme              kit.Choice
+	lang               kit.Select
+	cleanup, check     widget.Clickable
+	cleaning, checking bool
+	cleaned            int64 // points deleted by the last cleanup, -1 for none
 	// shown is the language the select opened on.
 	shown string
 }
@@ -88,6 +91,7 @@ func (u *ui) openSettings() {
 	s.list.Position = layout.Position{}
 	g := &s.general
 	g.load(u.app.GeneralSettings(), u.tr.Locale())
+	g.anon.Value = u.anon.on
 	s.iface = interfaceForm{}
 	s.iface.load(u.app.InterfaceGet())
 	s.service = serviceForm{}
@@ -189,6 +193,7 @@ func (u *ui) saveSettings() {
 		return
 	}
 	u.m.setTheme(v.Theme)
+	u.setAnonymous(g.anon.Value)
 	// What the desktop is told follows at once.
 	u.m.refreshHead()
 	u.speak(v.Locale)
@@ -554,7 +559,41 @@ func (u *ui) generalSection(gtx C, f frame) D {
 				})
 			})
 		}),
+		layout.Rigid(gap),
+		layout.Rigid(func(gtx C) D {
+			return th.Section(gtx, tr.T("settings.general.anonymousTitle"), "eye-off", func(gtx C) D {
+				return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
+					layout.Rigid(th.Checkbox(&g.anon, tr.T("settings.general.anonymousMode")).Layout),
+					layout.Rigid(layout.Spacer{Height: 10}.Layout),
+					layout.Rigid(th.Label(12, th.C.Muted, tr.T("settings.general.anonymousHint")).Wrapped(4).Layout),
+					layout.Rigid(func(gtx C) D {
+						if !g.anon.Value {
+							return D{}
+						}
+						return layout.Inset{Top: 10}.Layout(gtx, u.anonActive)
+					}),
+				)
+			})
+		}),
 	)
+}
+
+// anonActive is .anon-active: the warning washed in, its edge, and the
+// sentence saying what is hidden.
+func (u *ui) anonActive(gtx C) D {
+	th := u.th
+	col := th.C.Warn
+	m := op.Record(gtx.Ops)
+	dims := layout.Inset{Left: 13, Right: 10, Top: 6, Bottom: 6}.Layout(gtx, func(gtx C) D {
+		gtx.Constraints.Min.X = gtx.Constraints.Max.X
+		return th.Label(12, col, u.tr.T("settings.general.anonymousActive")).Wrapped(4).Layout(gtx)
+	})
+	call := m.Stop()
+	r := image.Rectangle{Max: dims.Size}
+	kit.Fill(gtx, kit.Wash(col, 0.14), r, gtx.Dp(4))
+	kit.Fill(gtx, col, image.Rect(0, 0, gtx.Dp(3), dims.Size.Y), 0)
+	call.Add(gtx.Ops)
+	return dims
 }
 
 // numberField is a label over a field taking digits, its border in the error

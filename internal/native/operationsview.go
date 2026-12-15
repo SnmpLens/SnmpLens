@@ -317,7 +317,7 @@ func (u *ui) resultCardView(gtx C, c *resultCard) D {
 		return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
 			layout.Rigid(func(gtx C) D { return icon.Layout(gtx, glyph, 15, th.C.Kind(state)) }),
 			layout.Rigid(layout.Spacer{Width: 8}.Layout),
-			layout.Rigid(th.Label(14, th.C.Text, c.label).Bold().Layout),
+			layout.Rigid(th.Label(14, th.C.Text, u.anon.shownAs(c.res.Target, c.label)).Bold().Layout),
 			layout.Rigid(func(gtx C) D {
 				if c.res.ResponseTimeMs == 0 {
 					return D{}

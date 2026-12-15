@@ -66,6 +66,7 @@ func (u *ui) shortcuts(gtx C, class widthClass) {
 	filters := []event.Filter{
 		key.Filter{Required: key.ModShortcut, Name: "B"},
 		key.Filter{Required: key.ModShortcut, Name: ","},
+		key.Filter{Required: key.ModShortcut | key.ModShift, Name: "A"},
 		key.Filter{Name: key.NameEscape},
 	}
 	for _, t := range tabs {
@@ -81,6 +82,12 @@ func (u *ui) shortcuts(gtx C, class widthClass) {
 			continue
 		}
 		gtx.Execute(op.InvalidateCmd{})
+		// Anonymous Mode is switched from anywhere, a dialog open or not,
+		// as App.svelte reads Ctrl+Shift+A before anything else.
+		if e.Name == "A" && e.Modifiers.Contain(key.ModShortcut|key.ModShift) {
+			u.setAnonymous(!u.anon.on)
+			continue
+		}
 		switch {
 		case u.welcome.open:
 			// Over everything, at start: Escape is Continue.
@@ -181,8 +188,28 @@ func (u *ui) tabBar(gtx C, h head, compact bool) D {
 			}
 		}
 	}
-	return layout.Inset{Left: 12, Right: 12}.Layout(gtx, u.th.Tabs(&u.tab, row).Layout)
+	return layout.Inset{Left: 12, Right: 12}.Layout(gtx, func(gtx C) D {
+		if !u.anon.on {
+			return u.th.Tabs(&u.tab, row).Layout(gtx)
+		}
+		return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
+			layout.Flexed(1, u.th.Tabs(&u.tab, row).Layout),
+			layout.Rigid(layout.Spacer{Width: 8}.Layout),
+			layout.Rigid(u.anonBadge),
+		)
+	})
 }
+
+// anonBadge is .anon-badge: ANON on the warning colour, at the end of the
+// tabs, while Anonymous Mode is on.
+func (u *ui) anonBadge(gtx C) D {
+	return u.th.Tip(&u.anonTip, u.tr.T("settings.general.anonymousMode")+" (Ctrl+Shift+A)").Layout(gtx,
+		u.th.Badge("ANON").WithState(kit.StateWarn).Layout)
+}
+
+// setAnonymous switches Anonymous Mode, which nothing writes down: what is
+// drawn from the next frame is masked, or shown again.
+func (u *ui) setAnonymous(on bool) { u.anon.on = on }
 
 // capped is a count as the Events tab shows it: 99+ past 99.
 func capped(n int) string {

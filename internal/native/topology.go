@@ -121,7 +121,7 @@ func (u *ui) topoUpdate(gtx C, book *app.TargetBook) {
 		p.fresh = true
 	}
 	if p.svg.Clicked(gtx) && p.graph != nil && p.pos != nil {
-		u.saveExport(export{name: "network-map.svg", filter: svgFilter, data: []byte(p.svgOf(u.th.C))})
+		u.saveExport(export{name: "network-map.svg", filter: svgFilter, data: []byte(p.svgOf(u.th.C, &u.anon))})
 	}
 }
 
@@ -153,10 +153,10 @@ func (p *topoPage) setGraph(g *topology.Graph) {
 	}
 }
 
-// label is a device's name, or its ID when it has none.
-func (p *topoPage) label(id string) string {
+// label is a device's name as drawn, Host-N in Anonymous Mode.
+func (p *topoPage) label(id string, a *anonymizer) string {
 	if n := p.byID[id]; n != nil {
-		return n.Name
+		return a.shownHost(n.Name)
 	}
 	return ""
 }
@@ -470,7 +470,7 @@ func (u *ui) topoDraw(gtx C) {
 		lgtx := gtx
 		lgtx.Constraints = layout.Constraints{Max: image.Pt(1<<20, 1<<20)}
 		m := op.Record(gtx.Ops)
-		dims := th.Label(unit2sp(gtx, 12*unit), c.Text, n.Name).Layout(lgtx)
+		dims := th.Label(unit2sp(gtx, 12*unit), c.Text, u.anon.shownHost(n.Name)).Layout(lgtx)
 		call := m.Stop()
 		if unit > 0 {
 			p.labelW[n.ID] = float64(float32(dims.Size.X) / 2 / unit)
@@ -577,7 +577,7 @@ func (u *ui) topoDetails(gtx C, n *topology.Node) D {
 				layout.Rigid(layout.Spacer{Width: 10}.Layout),
 				layout.Flexed(1, func(gtx C) D {
 					return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
-						layout.Rigid(th.Label(14, c.Text, n.Name).Bold().Wrapped(2).Layout),
+						layout.Rigid(th.Label(14, c.Text, u.anon.shownHost(n.Name)).Bold().Wrapped(2).Layout),
 						layout.Rigid(th.Label(12, c.Muted, kind+" · "+seen).Layout),
 					)
 				}),
@@ -585,13 +585,13 @@ func (u *ui) topoDetails(gtx C, n *topology.Node) D {
 		})}
 		gap := layout.Rigid(layout.Spacer{Height: 6}.Layout)
 		if n.Address != "" {
-			rows = append(rows, gap, layout.Rigid(th.Code(12, c.Text, n.Address).Layout))
+			rows = append(rows, gap, layout.Rigid(th.Code(12, c.Text, u.anon.shownAddr(n.Address)).Layout))
 		}
 		if n.Vendor != "" {
-			rows = append(rows, gap, layout.Rigid(th.Label(12, c.Text, n.Vendor).Bold().Layout))
+			rows = append(rows, gap, layout.Rigid(th.Label(12, c.Text, u.anon.shownVendor(n.Vendor)).Bold().Layout))
 		}
 		if n.Descr != "" {
-			rows = append(rows, gap, layout.Rigid(th.Label(12, c.Muted, n.Descr).Wrapped(6).Layout))
+			rows = append(rows, gap, layout.Rigid(th.Label(12, c.Muted, u.anon.shownDescr(n.Descr)).Wrapped(6).Layout))
 		}
 		links := topoLinksOf(p.graph, n.ID)
 		if len(links) > 0 {
@@ -610,7 +610,7 @@ func (u *ui) topoDetails(gtx C, n *topology.Node) D {
 						layout.Rigid(layout.Spacer{Width: 6}.Layout),
 						layout.Flexed(1, func(gtx C) D {
 							return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
-								layout.Rigid(th.Label(12, c.Text, p.label(l.other)).Layout),
+								layout.Rigid(th.Label(12, c.Text, p.label(l.other, &u.anon)).Layout),
 								layout.Rigid(layout.Spacer{Width: 6}.Layout),
 								layout.Rigid(th.Code(12, c.Muted, l.remotePort).Layout),
 							)
@@ -644,7 +644,10 @@ var svgFilter = app.FileFilter{DisplayName: "SVG", Pattern: "*.svg"}
 // svgOf is the map as an SVG file: what the canvas shows, panned and zoomed
 // as it is, in the colours of the theme it is shown in, written out rather
 // than left to a stylesheet the file does not carry.
-func (p *topoPage) svgOf(c kit.Colours) string {
+//
+// In Anonymous Mode the names are masked, as the webview's export is the
+// drawing it shows.
+func (p *topoPage) svgOf(c kit.Colours, anon *anonymizer) string {
 	hex := func(col color.NRGBA) string { return fmt.Sprintf("#%02x%02x%02x", col.R, col.G, col.B) }
 	num := func(f float64) string { return strconv.FormatFloat(math.Round(f*100)/100, 'f', -1, 64) }
 	esc := html.EscapeString
@@ -662,7 +665,7 @@ func (p *topoPage) svgOf(c kit.Colours) string {
 		if !l.Both {
 			dash = ` stroke-dasharray="5 4"`
 		}
-		title := strings.TrimSpace(p.label(l.A)+" "+l.APort) + " — " + strings.TrimSpace(p.label(l.B)+" "+l.BPort) +
+		title := strings.TrimSpace(p.label(l.A, anon)+" "+l.APort) + " — " + strings.TrimSpace(p.label(l.B, anon)+" "+l.BPort) +
 			" (" + strings.ToUpper(l.Protocol) + ")"
 		fmt.Fprintf(&b, `<line x1="%s" y1="%s" x2="%s" y2="%s" stroke="%s" stroke-width="2"%s><title>%s</title></line>`+"\n",
 			num(a.X), num(a.Y), num(z.X), num(z.Y), hex(c.Muted), dash, esc(title))
@@ -685,7 +688,7 @@ func (p *topoPage) svgOf(c kit.Colours) string {
 		fmt.Fprintf(&b, `<svg x="-9" y="-9" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="%s" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">%s</svg>`,
 			hex(c.Text), glyph)
 		fmt.Fprintf(&b, `<text y="34" font-size="12" text-anchor="middle" fill="%s" stroke="%s" stroke-width="3" paint-order="stroke">%s</text></g>`+"\n",
-			hex(c.Text), hex(c.Bg), esc(n.Name))
+			hex(c.Text), hex(c.Bg), esc(anon.shownHost(n.Name)))
 	}
 	b.WriteString("</g>\n</svg>\n")
 	return b.String()

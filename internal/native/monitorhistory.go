@@ -208,7 +208,7 @@ func (u *ui) historyLines(s storage.Session, c *sessionCard, oid string, live ma
 			by[b.Target] = append(by[b.Target], sample{at, v})
 		}
 		for i, t := range order {
-			ch.lines = append(ch.lines, line{label: cmpOr(labels[t], t), colour: seriesColour(i, dark), format: format, points: by[t]})
+			ch.lines = append(ch.lines, line{label: u.anon.shownTarget(labels, t), colour: seriesColour(i, dark), format: format, points: by[t]})
 		}
 		return ch
 	}
@@ -226,7 +226,7 @@ func (u *ui) historyLines(s storage.Session, c *sessionCard, oid string, live ma
 			ch.capped++
 			continue
 		}
-		l := line{label: cmpOr(labels[it.target], it.target), colour: seriesColour(it.slot, dark), format: format}
+		l := line{label: u.anon.shownTarget(labels, it.target), colour: seriesColour(it.slot, dark), format: format}
 		for _, p := range ps {
 			if p.target == it.target {
 				l.points = append(l.points, sample{p.at, chartValue(p, mode)})

@@ -393,19 +393,16 @@ func (u *ui) entryDetails(gtx C, e *histEntry) D {
 	c := th.C
 	name, _ := u.historyName(e.oid)
 	labels := u.traps.labels
-	var shown []string
+	var shown, titles []string
 	for _, t := range e.targets {
-		if l := labels[t]; l != "" {
-			shown = append(shown, l)
-		} else {
-			shown = append(shown, t)
-		}
+		shown = append(shown, u.anon.shownTarget(labels, t))
+		titles = append(titles, u.anon.shownAddr(t))
 	}
 	rows := []layout.Widget{
 		u.field(tr.T("nodeDetails.name"), th.Code(13, c.Name, name).Layout, nil),
 		u.field(tr.T("nodeDetails.oid"), th.Code(13, c.Text, e.oid).Layout, &e.copyOID),
 		u.field(tr.T("history.targets")+":", func(gtx C) D {
-			return th.Tip(&e.targetsTip, strings.Join(e.targets, ", ")).Layout(gtx,
+			return th.Tip(&e.targetsTip, strings.Join(titles, ", ")).Layout(gtx,
 				th.Code(13, c.Text, strings.Join(shown, ", ")).Wrapped(4).Layout)
 		}, nil),
 		u.field(tr.T("common.version")+":", th.Label(13, c.Text, e.version).Layout, nil),

@@ -267,7 +267,9 @@ func (u *ui) updateOverrides(gtx C) {
 			return
 		}
 		name := strings.TrimSpace(o.profileName.Text())
-		if name == "" {
+		// Never named after the target in Anonymous Mode: a profile's name
+		// is shown unmasked, and the address is what the mode hides.
+		if name == "" && !u.anon.on {
 			name = u.tr.T("profiles.fromTarget", "target", cmpOr(o.label, o.address))
 		}
 		p := o.asProfile(app.UniqueName(name, o.loaded.Profiles, ""))
@@ -374,7 +376,7 @@ func (u *ui) identityRow(gtx C) D {
 	if p := o.chosen(); p != nil {
 		note = p.Version
 		if p.Version == "v3" {
-			note = "v3 · " + p.V3.User + " · " + p.V3.SecLevel
+			note = "v3 · " + u.anon.shownSecret(p.V3.User) + " · " + p.V3.SecLevel
 		}
 	} else if o.identity.Selected == 0 {
 		note = o.loaded.SnmpVersion
@@ -425,8 +427,10 @@ func (u *ui) threeColumns(gtx C, cells ...layout.Widget) D {
 func (u *ui) ownIdentifiers(gtx C) D {
 	o := &u.targets.ov
 	th, tr := u.th, u.tr
+	u.anon.anonMask(&o.communityEd)
+	def := u.anon.shownSecret(o.loaded.Community)
 	return u.threeColumns(gtx,
-		u.toggled(&o.community, "Community", th.Field(&o.communityEd, o.loaded.Community).Layout, o.loaded.Community),
+		u.toggled(&o.community, "Community", th.Field(&o.communityEd, def).Layout, def),
 		u.toggled(&o.version, tr.T("common.version"), th.Select(&o.versionSel, versions...).Layout, o.loaded.SnmpVersion),
 		u.toggled(&o.v3, "SNMPv3", func(gtx C) D { return D{} }, tr.T("targets.overrides.useDefault")),
 	)
@@ -443,10 +447,11 @@ func (u *ui) ownV3(gtx C) D {
 		return func(gtx C) D { return u.labelled(gtx, label, w) }
 	}
 	def := o.loaded.V3
+	u.anon.anonMask(&o.user)
 	return u.rows(gtx, 12,
 		func(gtx C) D {
 			return u.formGrid(gtx,
-				cell(tr.T("settings.snmp.username"), th.Field(&o.user, def.User).Layout),
+				cell(tr.T("settings.snmp.username"), th.Field(&o.user, u.anon.shownSecret(def.User)).Layout),
 				cell(tr.T("settings.snmp.securityLevel"), th.Select(&o.level, with(app.SecLevels)...).Layout),
 				cell(tr.T("settings.snmp.authProtocol"), th.Select(&o.auth, with(labelsOf(app.AuthProtocols))...).Layout),
 				cell(tr.T("settings.snmp.authPassword"), th.Field(&o.authPass, "••••").Layout),

@@ -100,7 +100,7 @@ func TestTheTargetsDialogLaysOut(t *testing.T) {
 		s.frame()
 		d.importing, d.question, d.questionCount = false, askDeleteShown, 3
 		s.frame()
-		if got := identityText(d.identity, s.u.tr); got != "Cisco — Cisco IOS Software  1 preset(s) match this equipment." {
+		if got := identityText(d.identity, s.u.tr, false); got != "Cisco — Cisco IOS Software  1 preset(s) match this equipment." {
 			t.Errorf("identity %q", got)
 		}
 	}

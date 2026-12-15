@@ -401,7 +401,23 @@ func (u *ui) eventsArrived(gtx C, in []events.Event) {
 // eventTitle is renderTitle: the stored key in the window's language, so an
 // event recorded a year ago reads right in a language added since, or the
 // English written when it was recorded.
-func (u *ui) eventTitle(e events.Event) string { return eventTitleIn(u.tr, e) }
+//
+// In Anonymous Mode the params are masked before they are interpolated, and
+// the English fallback with them: the stored params carry the address, and
+// every title key names it ("{target} stopped responding").
+func (u *ui) eventTitle(e events.Event) string {
+	if u.anon.on {
+		params := make(map[string]any, len(e.Params))
+		for k, v := range e.Params {
+			if s, ok := v.(string); ok {
+				v = u.anon.text(s)
+			}
+			params[k] = v
+		}
+		e.Params, e.Summary = params, u.anon.text(e.Summary)
+	}
+	return eventTitleIn(u.tr, e)
+}
 
 // eventTime is formatTimestamp: the day and the time, as the webview writes
 // them whatever the language.

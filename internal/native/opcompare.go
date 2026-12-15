@@ -187,11 +187,11 @@ func percentApart(delta, base, other float64) float64 {
 
 // model is the delta view as a table: the OID, its name, each target, the
 // delta and the share, the row washed in what the comparison found.
-func (cmp *comparison) model(th *kit.Theme, tr *i18n.Catalog) kit.TableModel {
+func (cmp *comparison) model(th *kit.Theme, tr *i18n.Catalog, a *anonymizer) kit.TableModel {
 	nt := len(cmp.targets)
 	cols := []kit.TableColumn{{Title: tr.T("common.oid"), Width: 200, Mono: true}, {Title: tr.T("common.name"), Width: 140}}
-	for _, l := range cmp.labels {
-		cols = append(cols, kit.TableColumn{Title: l, Width: 130, Grow: 1, Mono: true})
+	for i, l := range cmp.labels {
+		cols = append(cols, kit.TableColumn{Title: a.shownAs(cmp.targets[i], l), Width: 130, Grow: 1, Mono: true})
 	}
 	cols = append(cols, kit.TableColumn{Title: tr.T("results.delta"), Width: 80, Mono: true},
 		kit.TableColumn{Title: tr.T("results.percentDiff"), Width: 80, Mono: true})
@@ -332,10 +332,10 @@ func buildMatrix(k int, results []*snmp.BulkResult, info map[string]mib.OidInfo,
 
 // model is the matrix as a table: the OID, its name, each target; a row
 // that differs washed in the warning's colour and its values in it.
-func (mx *matrix) model(th *kit.Theme, tr *i18n.Catalog) kit.TableModel {
+func (mx *matrix) model(th *kit.Theme, tr *i18n.Catalog, a *anonymizer) kit.TableModel {
 	cols := []kit.TableColumn{{Title: tr.T("common.oid"), Width: 200, Mono: true}, {Title: tr.T("common.name"), Width: 140}}
-	for _, l := range mx.labels {
-		cols = append(cols, kit.TableColumn{Title: l, Width: 130, Grow: 1, Mono: true})
+	for i, l := range mx.labels {
+		cols = append(cols, kit.TableColumn{Title: a.shownAs(mx.targets[i], l), Width: 130, Grow: 1, Mono: true})
 	}
 	text := func(r, col int) string {
 		switch col {
@@ -385,7 +385,7 @@ func boundedTable(gtx C, t kit.TableStyle, rows int, most unit.Dp) D {
 // compareView is .comparison-section: its title and the delta view.
 func (u *ui) compareView(gtx C, cmp *comparison) D {
 	th, tr := u.th, u.tr
-	m := cmp.model(th, tr)
+	m := cmp.model(th, tr, &u.anon)
 	return u.rows(gtx, 8,
 		func(gtx C) D {
 			return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
@@ -400,7 +400,7 @@ func (u *ui) compareView(gtx C, cmp *comparison) D {
 // matrixView is .comparison-view: the matrix and what it holds.
 func (u *ui) matrixView(gtx C, mx *matrix) D {
 	th, tr := u.th, u.tr
-	m := mx.model(th, tr)
+	m := mx.model(th, tr, &u.anon)
 	return u.rows(gtx, 8,
 		func(gtx C) D { return boundedTable(gtx, th.Table(&mx.table, m), len(mx.oids), 500) },
 		func(gtx C) D {
@@ -449,14 +449,14 @@ func (u *ui) compareUpdate(gtx C) {
 		}
 	}
 	if c := o.shown.cmp; c != nil && o.compareOn {
-		read(&c.table, c.model(u.th, u.tr), u.tr.T("results.compareTitle"))
+		read(&c.table, c.model(u.th, u.tr, &u.anon), u.tr.T("results.compareTitle"))
 		if c.export.Clicked(gtx) {
 			u.saveExport(export{name: "comparison.csv", filter: csvFilter, data: []byte(c.csv()),
 				saved: message{key: "results.exportedComparison"}})
 		}
 	}
 	if mx := o.shown.mx; mx != nil && o.matrixOn {
-		read(&mx.table, mx.model(u.th, u.tr), u.tr.T("results.comparison"))
+		read(&mx.table, mx.model(u.th, u.tr, &u.anon), u.tr.T("results.comparison"))
 		if mx.export.Clicked(gtx) {
 			u.saveExport(export{name: "snmp-comparison-" + fileStamp(time.Now()) + ".csv", filter: csvFilter,
 				data: []byte(mx.csv()), saved: message{key: "results.exportedComparison"}})

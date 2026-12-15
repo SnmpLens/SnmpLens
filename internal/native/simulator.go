@@ -370,6 +370,21 @@ func deviceImportReport(results []app.SimulatorDeviceImportResult) []reportLine 
 	return out
 }
 
+// maskDestinations hides where a notification went, as the webview masks a
+// delivery line's destination in Anonymous Mode.
+func maskDestinations(lines []reportLine) {
+	for i := range lines {
+		args := lines[i].msg.args
+		for j := 0; j+1 < len(args); j += 2 {
+			if args[j] == "destination" {
+				if s, ok := args[j+1].(string); ok {
+					args[j+1] = maskString(s)
+				}
+			}
+		}
+	}
+}
+
 func (u *ui) report(lines []reportLine) {
 	for _, l := range lines {
 		u.m.tell(l.msg, l.state)
@@ -514,13 +529,20 @@ func (u *ui) updateSimulator(gtx C) {
 		if r.send.Update(gtx, len(notes)+1) && r.send.Selected > 0 {
 			n := notes[r.send.Selected-1].Name
 			r.send.Selected = 0
+			masked := u.anon.on
 			var deliveries []simulator.Delivery
 			u.simAct(id, func() (err error) {
 				deliveries, err = src.SimulatorSendTrap(id, n)
 				return err
 			}, func(err error) message {
 				return message{key: "simulator.traps.sendFailed", args: []any{"name", n, "error", err.Error()}}
-			}, func() { u.report(deliveryReport(n, deliveries)) })
+			}, func() {
+				lines := deliveryReport(n, deliveries)
+				if masked {
+					maskDestinations(lines)
+				}
+				u.report(lines)
+			})
 		}
 	}
 	if d.faultsOpen != "" {

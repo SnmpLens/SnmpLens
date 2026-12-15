@@ -65,7 +65,7 @@ func TestTargetsAreComparedOIDByOID(t *testing.T) {
 	if cmp == nil || !slices.Equal(cmp.labels, []string{"127.0.0.1", "edge"}) || len(cmp.rows) != 4 {
 		t.Fatalf("comparison %+v", cmp)
 	}
-	m := cmp.model(kit.NewTheme(), testCatalog(t))
+	m := cmp.model(kit.NewTheme(), testCatalog(t), &anonymizer{})
 	var got [][]string
 	for r := range cmp.rows {
 		var line []string
@@ -119,7 +119,7 @@ func TestAWalkIsLaidOutAcrossItsTargets(t *testing.T) {
 	if !slices.Equal(mx.oids, want) || !slices.Equal(mx.differ, []bool{true, true, true, false}) {
 		t.Errorf("oids %q, differ %v", mx.oids, mx.differ)
 	}
-	m := mx.model(kit.NewTheme(), testCatalog(t))
+	m := mx.model(kit.NewTheme(), testCatalog(t), &anonymizer{})
 	if m.Text(2, 2) != "7" || m.Text(2, 3) != "-" || m.Columns[0].Title != "OID" {
 		t.Errorf("row of .4: %q %q", m.Text(2, 2), m.Text(2, 3))
 	}

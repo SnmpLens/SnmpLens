@@ -277,7 +277,7 @@ func (u *ui) tileBody(gtx C, c *sessionCard, t tile, multi bool) D {
 	}
 	children := []layout.FlexChild{
 		layout.Rigid(func(gtx C) D {
-			return layout.Inset{Bottom: 4}.Layout(gtx, th.Label(12, col.Text, cmpOr(labels[t.target], t.target)).Bold().Layout)
+			return layout.Inset{Bottom: 4}.Layout(gtx, th.Label(12, col.Text, u.anon.shownTarget(labels, t.target)).Bold().Layout)
 		}),
 	}
 	for _, r := range t.rows {

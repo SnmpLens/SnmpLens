@@ -140,7 +140,10 @@ type ui struct {
 	// can (writeRich); a test replaces it, and never touches the system's.
 	rich func(markup, plain string) error
 
-	hdr      header
+	hdr header
+	// anon is Anonymous Mode, this window's alone: off at every start.
+	anon     anonymizer
+	anonTip  kit.Tip
 	panel    panel
 	tab      kit.Choice
 	settings settingsDialog
@@ -335,7 +338,7 @@ func (u *ui) sessionTab(gtx C, click *widget.Clickable, active bool, s storage.S
 							target = s.Targets[0]
 						}
 						return layout.Inset{Left: unit.Dp(6)}.Layout(gtx, func(gtx C) D {
-							return u.th.Code(11, u.th.C.Muted, target).Layout(gtx)
+							return u.th.Code(11, u.th.C.Muted, u.anon.shownAddr(target)).Layout(gtx)
 						})
 					}),
 				)

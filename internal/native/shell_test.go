@@ -129,9 +129,11 @@ type fakeApp struct {
 	presets  []preset.Info
 	sessions []storage.Session
 	identity app.DeviceIdentity
-	mu       sync.Mutex
-	asked    []snmp.TestRequest
-	bound    []string
+	// slowLibrary, when set, holds ListPresets until it is closed.
+	slowLibrary chan struct{}
+	mu          sync.Mutex
+	asked       []snmp.TestRequest
+	bound       []string
 	fakeService
 	fakeSnmp
 }
@@ -172,7 +174,12 @@ func (f *fakeApp) IdentifyDevice(req snmp.TestRequest) app.DeviceIdentity {
 	return f.identity
 }
 
-func (f *fakeApp) ListPresets() []preset.Info                      { return f.presets }
+func (f *fakeApp) ListPresets() []preset.Info {
+	if f.slowLibrary != nil {
+		<-f.slowLibrary
+	}
+	return f.presets
+}
 func (f *fakeApp) MonitorLoadSessions() ([]storage.Session, error) { return f.sessions, nil }
 
 func (f *fakeApp) StateSave(key, value string) error {

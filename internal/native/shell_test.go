@@ -146,6 +146,7 @@ type fakeApp struct {
 	fakeOverrides
 	fakeTraps
 	fakeJournal
+	fakeMonitor
 }
 
 func (f *fakeApp) Targets() *app.TargetBook { return f.book }
@@ -301,6 +302,85 @@ func TestTheTabsAnswerTheWebviewsShortcuts(t *testing.T) {
 
 // Ctrl+B folds the docked panel and unfolds it; on a narrow window it opens
 // the drawer, which Escape and a click beside it close.
+// The panel's right edge is App.svelte's resize handle: dragged, it sets the
+// panel's width within the webview's bounds and what leaves the page room;
+// focused, the arrows move it, Shift by more, Home and End to the bounds.
+func TestTheMibPanelIsResized(t *testing.T) {
+	s := newShell(t, 1400)
+	edge, y := float32(panelWidth)-4, float32(400)
+	drag := func(from, to float32) {
+		s.r.Queue(
+			pointer.Event{Kind: pointer.Press, Source: pointer.Mouse, Buttons: pointer.ButtonPrimary, Position: f32.Pt(from, y)},
+			pointer.Event{Kind: pointer.Move, Source: pointer.Mouse, Buttons: pointer.ButtonPrimary, Position: f32.Pt(to, y)},
+			pointer.Event{Kind: pointer.Release, Source: pointer.Mouse, Buttons: pointer.ButtonPrimary, Position: f32.Pt(to, y)},
+		)
+		s.frame()
+		s.frame()
+	}
+	drag(edge, edge+100)
+	if s.u.panel.width != panelWidth+100 {
+		t.Fatalf("dragged 100 dp to the right: %v", s.u.panel.width)
+	}
+	// A drag is many moves, each in a frame of its own, and the panel
+	// follows the pointer through them: the handle moving with the width
+	// does not count a move twice.
+	at := float32(panelWidth+100) - 4
+	s.r.Queue(pointer.Event{Kind: pointer.Press, Source: pointer.Mouse, Buttons: pointer.ButtonPrimary, Position: f32.Pt(at, y)})
+	s.frame()
+	for _, x := range []float32{at + 20, at + 40, at + 60, at + 30, at - 50} {
+		s.r.Queue(pointer.Event{Kind: pointer.Move, Source: pointer.Mouse, Buttons: pointer.ButtonPrimary, Position: f32.Pt(x, y)})
+		s.frame()
+		if want := panelWidth + 100 + unit.Dp(x-at); s.u.panel.width != want {
+			t.Errorf("the pointer %v dp from where it took the handle: width %v, want %v", x-at, s.u.panel.width, want)
+		}
+	}
+	s.r.Queue(pointer.Event{Kind: pointer.Release, Source: pointer.Mouse, Buttons: pointer.ButtonPrimary, Position: f32.Pt(at-50, y)})
+	s.frame()
+	if s.u.panel.width != panelWidth+50 {
+		t.Fatalf("released 50 dp left of where it was taken: %v", s.u.panel.width)
+	}
+	drag(float32(panelWidth+50)-4, float32(panelWidth+100)-4)
+	drag(float32(panelWidth+100)-4, 1300)
+	if s.u.panel.width != maxPanelWidth {
+		t.Errorf("dragged past the webview's bound: %v", s.u.panel.width)
+	}
+	drag(float32(maxPanelWidth)-4, 0)
+	if s.u.panel.width != minPanelWidth {
+		t.Errorf("dragged past the left: %v", s.u.panel.width)
+	}
+	// The page beside it keeps 500 dp of a 1200 dp window.
+	s.size.X = 1200
+	s.frame()
+	drag(float32(minPanelWidth)-4, 1100)
+	if s.u.panel.width != 700 {
+		t.Errorf("dragged past the page's room: %v", s.u.panel.width)
+	}
+	s.size.X = 1400
+	s.frame()
+
+	s.u.panel.width = 0
+	s.gtx.Execute(key.FocusCmd{Tag: &s.u.panel.resize})
+	s.frame()
+	for _, k := range []struct {
+		name key.Name
+		mods key.Modifiers
+		want unit.Dp
+	}{
+		{key.NameRightArrow, 0, panelWidth + 10},
+		{key.NameLeftArrow, key.ModShift, panelWidth - 40},
+		{key.NameEnd, 0, maxPanelWidth},
+		{key.NameHome, 0, minPanelWidth},
+	} {
+		s.press(k.name, k.mods)
+		if s.u.panel.width != k.want {
+			t.Errorf("%v %v: width %v, want %v", k.mods, k.name, s.u.panel.width, k.want)
+		}
+	}
+	if w := s.u.panel.widthIn(s.gtx, 10000); w != int(minPanelWidth) {
+		t.Errorf("the panel is drawn %d px wide", w)
+	}
+}
+
 func TestCtrlBSwitchesThePanel(t *testing.T) {
 	s := newShell(t, 1400)
 	if s.u.panel.view(wide) != panelDocked {

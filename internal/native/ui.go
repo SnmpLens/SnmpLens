@@ -5,6 +5,7 @@ import (
 	"image"
 	"image/color"
 	"io/fs"
+	"maps"
 	"math"
 	"sort"
 	"strconv"
@@ -25,6 +26,7 @@ import (
 	"SnmpLens/internal/native/i18n"
 	"SnmpLens/internal/native/kit"
 	"SnmpLens/pkg/mib"
+	"SnmpLens/pkg/monitor"
 	"SnmpLens/pkg/preset"
 	"SnmpLens/pkg/storage"
 )
@@ -136,13 +138,18 @@ type ui struct {
 	traps    trapsPage
 	events   eventsPage
 	history  historyPage
+	monitor  monitorPage
 
 	// The Dashboard's: one tab per bound session, the one shown, the page's
 	// scrolling and each chart's state.
 	sessionTabs []widget.Clickable
-	sel         int
-	list        widget.List
-	charts      map[string]*chartState
+	// dashAccept is the overrun banner's "keep my cadence" over the
+	// Dashboard.
+	dashAccept    widget.Clickable
+	dashAcceptTip kit.Tip
+	sel           int
+	list          widget.List
+	charts        map[string]*chartState
 }
 
 func newUI(m *model, n *names, version string, tr *i18n.Catalog, src windowSource, locales fs.FS) *ui {
@@ -169,15 +176,38 @@ type frame struct {
 	started bool
 	head    head
 	// mibs is how many MIBs loaded, -1 until they have.
-	mibs     int
+	mibs int
+	// sessions are the ones bound from a preset, the Dashboard's, and
+	// series the readings of the one it shows.
 	sessions []storage.Session
 	series   map[string][]point
+	// monitor is every session, the Monitor tab's, with which are polling,
+	// what the poll clock said of the ones that cannot keep up, and every
+	// session's readings by OID.
+	monitor []storage.Session
+	running map[string]bool
+	overrun map[string]monitor.Overrun
+	all     map[string]map[string][]point
 }
 
 func (u *ui) snapshot() frame {
 	u.m.mu.Lock()
 	defer u.m.mu.Unlock()
-	f := frame{status: u.m.status, started: u.m.started, head: u.m.head, mibs: u.m.mibs, sessions: append([]storage.Session(nil), u.m.sessions...)}
+	f := frame{status: u.m.status, started: u.m.started, head: u.m.head, mibs: u.m.mibs,
+		monitor: append([]storage.Session(nil), u.m.sessions...), running: maps.Clone(u.m.running), overrun: maps.Clone(u.m.overrun)}
+	for _, s := range f.monitor {
+		if s.Preset != nil {
+			f.sessions = append(f.sessions, s)
+		}
+	}
+	if tabs[u.tab.Selected].id == tabMonitor {
+		// The slices are only ever appended to or re-sliced, so their
+		// headers, copied now, stay valid for this frame; the maps are not.
+		f.all = make(map[string]map[string][]point, len(u.m.series))
+		for id, byOID := range u.m.series {
+			f.all[id] = maps.Clone(byOID)
+		}
+	}
 	if u.sel >= len(f.sessions) {
 		u.sel = 0
 	}
@@ -210,12 +240,29 @@ func (u *ui) dashboardPage(gtx C, f frame) D {
 		})
 	}
 	s := f.sessions[u.sel]
+	if u.dashAccept.Clicked(gtx) {
+		go u.app.MonitorAcceptSlow(s.ID)
+	}
 	return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
 		layout.Rigid(func(gtx C) D { return u.sessionBar(gtx, f) }),
 		layout.Flexed(1, func(gtx C) D {
 			return material.List(u.th.Material(), &u.list).Layout(gtx, 1, func(gtx C, _ int) D {
 				return layout.UniformInset(unit.Dp(14)).Layout(gtx, func(gtx C) D {
-					return u.dashboard(gtx, s, f.series)
+					// The guardrail's question, asked over the dashboard as
+					// the webview asks it: the session polls slower than it
+					// was bound to.
+					o, slow := f.overrun[s.ID]
+					return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
+						layout.Rigid(func(gtx C) D {
+							if !slow {
+								return D{}
+							}
+							return layout.Inset{Bottom: 12}.Layout(gtx, func(gtx C) D {
+								return u.overrunBanner(gtx, o, &u.dashAccept, &u.dashAcceptTip)
+							})
+						}),
+						layout.Rigid(func(gtx C) D { return u.dashboard(gtx, s, f.series) }),
+					)
 				})
 			})
 		}),
@@ -224,13 +271,25 @@ func (u *ui) dashboardPage(gtx C, f frame) D {
 
 func (u *ui) sessionBar(gtx C, f frame) D {
 	return layout.Inset{Left: unit.Dp(12), Right: unit.Dp(12), Top: unit.Dp(4)}.Layout(gtx, func(gtx C) D {
-		children := make([]layout.FlexChild, 0, len(f.sessions))
+		children := make([]layout.FlexChild, 0, len(f.sessions)+2)
 		for i, s := range f.sessions {
 			children = append(children, layout.Rigid(func(gtx C) D {
 				return u.sessionTab(gtx, &u.sessionTabs[i], i == u.sel, s)
 			}))
 		}
-		return layout.Flex{}.Layout(gtx, children...)
+		// Whether the session shown is polling, as the webview's .state says.
+		c := u.th.C
+		state, col := u.tr.T("monitor.stopped"), c.Muted
+		if f.running[f.sessions[u.sel].ID] {
+			state, col = u.tr.T("monitor.running"), c.Good
+		}
+		children = append(children,
+			layout.Flexed(1, func(gtx C) D { return D{Size: image.Pt(gtx.Constraints.Min.X, 0)} }),
+			layout.Rigid(func(gtx C) D {
+				return layout.Inset{Top: 6}.Layout(gtx, func(gtx C) D { return u.pill(gtx, state, col, kit.Mix(col, c.Card, 0.15)) })
+			}),
+		)
+		return layout.Flex{Alignment: layout.Middle}.Layout(gtx, children...)
 	})
 }
 

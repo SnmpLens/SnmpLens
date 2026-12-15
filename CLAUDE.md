@@ -251,7 +251,8 @@ by `go run ./internal/native/icon/gen` and held to it by a test. `internal/nativ
 files, which `main.go` embeds, as svelte-i18n reads them: a message asked for without values, or one it cannot
 format, is shown as written. Every key the window asks for is a literal, and `keys_test.go` holds each to `en.json`.
 The shell is the webview's (step 4b): its header as the title bar, its eight tabs and shortcuts, its MIB panel
-folding with the width (`panel.go`: docked from 1200 dp, a rail from 900, a drawer below). What the header shows is
+folding with the width (`panel.go`: docked from 1200 dp, a rail from 900, a drawer below) and resized from its edge
+within the webview's bounds, by the pointer or the arrows. What the header shows is
 read through `Lifecycle` (`Settings`, `TrapListenerRunning`) and the bound methods, and the one setting it writes,
 the version, is written into the settings document with every other field kept (`setSetting`): the renderer's
 sealed credentials are in the same document.
@@ -328,6 +329,15 @@ JSON the history keeps — a walk's varbinds as results, a whole number as the i
 counter would read `1.234567e+06`. Two walks are compared as `DiffModal.svelte` compares them, OID by OID in numeric
 order. An entry of the Operations tab's recent list opens the tab on it, as `highlightId` does, with the filters
 emptied: the webview's start empty each time its panel is mounted, these are kept.
+
+**The Monitor tab is the webview's, in part** (`internal/native/monitor.go`, `monitorview.go`; what is left is in
+`design/native-ui.md`, step 6). Its form starts polling through `Lifecycle.StartPolling` (`internal/app/polling.go`),
+`pollingStore.startPolling` in Go: each target asked with its own identifiers, a session per set of them named after
+what tells it from the others, the version the form picks applying to the targets on the defaults, a band kept only
+with a bound. The model holds every session — the Dashboard draws those bound from a preset — with each reading's
+target, delta and response time, the newest 450 per target, and what `monitor:overrun` last said of a session until
+it recovers. A chart is a line per target in the order they first answered, `seriesPlan`'s rule, through the chart
+the Dashboard draws (`plot`).
 
 ## The interface's documents are Go's
 

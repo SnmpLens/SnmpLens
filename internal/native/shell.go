@@ -204,6 +204,8 @@ func (u *ui) body(gtx C, f frame, view panelView) D {
 					return u.eventsPageView(gtx)
 				case tabHistory:
 					return u.historyPageView(gtx)
+				case tabMonitor:
+					return u.monitorPage(gtx, f)
 				case tabDashboard:
 					return u.dashboardPage(gtx, f)
 				default:

@@ -499,6 +499,7 @@
     "tableLatency": "延迟 (ms)",
     "tableError": "错误",
     "showingLast": "显示最近 100 条，共 {count} 个数据点",
+    "dataPoints": "{count} 个数据点",
     "nonNumericWarning": "OID {oid} 返回类型 \"{type}\"，不是数值类型。监控需要数值类型（Integer、Counter、Gauge 等）。",
     "thresholdBelow": "阈值告警：{target} 的值 {value} 低于最小值 {min}（OID：{oid}）",
     "thresholdAbove": "阈值告警：{target} 的值 {value} 高于最大值 {max}（OID：{oid}）",

@@ -49,26 +49,7 @@ type line struct {
 // its rate, anything else as its value, the bands the session holds as dashed
 // lines, and what the pointer is over in a tooltip.
 func (u *ui) chart(gtx C, st *chartState, w preset.Widget, s storage.Session, series map[string][]point) {
-	size := gtx.Constraints.Max
-
-	// Pointer first, so this frame draws where it is now.
-	for {
-		ev, ok := gtx.Event(pointer.Filter{Target: st, Kinds: pointer.Enter | pointer.Move | pointer.Leave | pointer.Cancel})
-		if !ok {
-			break
-		}
-		if e, ok := ev.(pointer.Event); ok {
-			switch e.Kind {
-			case pointer.Enter, pointer.Move:
-				st.hover, st.pointer = true, e.Position
-			case pointer.Leave, pointer.Cancel:
-				st.hover = false
-			}
-		}
-	}
-
 	var lines []line
-	var newest time.Time
 	for i, oid := range w.OIDs {
 		ps := series[oid]
 		asRate := len(ps) > 0 && isCounter(ps[len(ps)-1].typ)
@@ -87,11 +68,45 @@ func (u *ui) chart(gtx C, st *chartState, w preset.Widget, s storage.Session, se
 				v = nil
 			}
 			l.points = append(l.points, sample{p.at, v})
-			if p.at.After(newest) {
-				newest = p.at
-			}
 		}
 		lines = append(lines, l)
+	}
+	var bands []*storage.Thresholds
+	for _, oid := range w.OIDs {
+		if th := s.Thresholds[oid]; th != nil {
+			bands = append(bands, th)
+		}
+	}
+	u.plot(gtx, st, lines, bands, chartWindow)
+}
+
+// plot draws lines over at most window, ending at the newest reading: a
+// missing reading breaks a line, the bands are dashed, and what the pointer
+// is over is listed in a tooltip.
+func (u *ui) plot(gtx C, st *chartState, lines []line, bands []*storage.Thresholds, window time.Duration) {
+	size := gtx.Constraints.Max
+
+	// Pointer first, so this frame draws where it is now.
+	for {
+		ev, ok := gtx.Event(pointer.Filter{Target: st, Kinds: pointer.Enter | pointer.Move | pointer.Leave | pointer.Cancel})
+		if !ok {
+			break
+		}
+		if e, ok := ev.(pointer.Event); ok {
+			switch e.Kind {
+			case pointer.Enter, pointer.Move:
+				st.hover, st.pointer = true, e.Position
+			case pointer.Leave, pointer.Cancel:
+				st.hover = false
+			}
+		}
+	}
+
+	var newest time.Time
+	for _, l := range lines {
+		if n := len(l.points); n > 0 && l.points[n-1].at.After(newest) {
+			newest = l.points[n-1].at
+		}
 	}
 	if newest.IsZero() {
 		newest = time.Now()
@@ -104,7 +119,7 @@ func (u *ui) chart(gtx C, st *chartState, w preset.Widget, s storage.Session, se
 			oldest = l.points[0].at
 		}
 	}
-	span := min(max(newest.Sub(oldest), time.Minute), chartWindow)
+	span := min(max(newest.Sub(oldest), time.Minute), window)
 	t1 := newest
 	t0 := t1.Add(-span)
 
@@ -145,14 +160,10 @@ func (u *ui) chart(gtx C, st *chartState, w preset.Widget, s storage.Session, se
 			}
 		}
 	}
-	bands := map[string]*storage.Thresholds{}
-	for _, oid := range w.OIDs {
-		if th := s.Thresholds[oid]; th != nil {
-			bands[oid] = th
-			for _, b := range []*float64{th.Min, th.Max} {
-				if b != nil {
-					lo, hi = math.Min(lo, *b), math.Max(hi, *b)
-				}
+	for _, th := range bands {
+		for _, b := range []*float64{th.Min, th.Max} {
+			if b != nil {
+				lo, hi = math.Min(lo, *b), math.Max(hi, *b)
 			}
 		}
 	}

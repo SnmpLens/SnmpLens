@@ -578,8 +578,8 @@
               <span class="session-status" class:running={session.running}>
                 {session.running ? $_('monitor.running') : $_('monitor.stopped')}
               </span>
-              <span class="session-meta">{session.snmpVersion} / {session.targets.length} target(s) / {session.interval/1000}s</span>
-              <span class="session-meta">{session.results.length} data point(s)</span>
+              <span class="session-meta">{session.snmpVersion} / {$_('app.status.targets', { values: { count: session.targets.length } })} / {session.interval/1000}s</span>
+              <span class="session-meta">{$_('monitor.dataPoints', { values: { count: session.results.length } })}</span>
               {#if Object.keys(session.thresholds || {}).length}
                 <span class="threshold-badge" title={describeThresholds(session, $mibStore.tree)}>
                   {$_('monitor.thresholdsBadge')} ({Object.keys(session.thresholds).length})

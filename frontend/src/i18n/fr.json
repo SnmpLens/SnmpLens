@@ -496,6 +496,7 @@
     "tableLatency": "Latence (ms)",
     "tableError": "Erreur",
     "showingLast": "Affichage des 100 derniers points sur {count}",
+    "dataPoints": "{count} point(s) de données",
     "nonNumericWarning": "L'OID {oid} retourne le type \"{type}\" qui n'est pas numérique. Le monitoring nécessite des valeurs numériques (Integer, Counter, Gauge, etc.).",
     "thresholdBelow": "Alerte seuil : {target} valeur {value} inférieure au min {min} (OID : {oid})",
     "thresholdAbove": "Alerte seuil : {target} valeur {value} supérieure au max {max} (OID : {oid})",

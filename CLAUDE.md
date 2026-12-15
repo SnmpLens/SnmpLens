@@ -765,15 +765,19 @@ through a limit, names a known folder and a plain file name, and anything else i
   control is `--accent-fill` with `--text-on-accent`, and text on a success, error or warning fill is
   `--text-on-status`. `--accent-color` filling a background is an indicator — a bar, a dot — that carries no text.
   `tests/contrast.test.mjs` holds the rule over every component and every declared pair at 4.5:1 in both themes.
-  Every OID, value and identifier is `--font-mono`.
+  Every OID, value and identifier is `--font-mono`. The native window draws the same values by the same names
+  (`internal/native/theme.go`), and `theme_test.go` reads `style.css` and fails on one that differs: a palette
+  changed in one window and not the other changes nothing in a build.
 - **Anonymous Mode** is purely frontend masking and is intentionally **non-persistent** (always off on restart) — see `settingsStore.js` forcing `anonymousMode = false` on load. Don't make it persist.
 - **Linux runs WebKitGTK, and the captures and `editorcheck` run Chrome**, so what only WebKit does is seen by
-  nobody until someone opens the built application. Two such facts, both measured in WebKitGTK 2.52. A `<tr>` with
+  nobody until someone opens the built application. Three such facts, all measured in WebKitGTK 2.52. A `<tr>` with
   `position: relative` contains nothing: the problem table stretched each message's button over its row with an
   `::after` at `inset: 0`, the last row's covered the whole window, and every click — a tab, the Library, another
   file — jumped into the editor; the row is now the click target (`ProblemTable.svelte`, `rowClicked`). And a
   `<select>`, a checkbox or a scrollbar is drawn light unless the page says it is dark, whatever background a rule
-  gives it: `style.css` declares `color-scheme` for each theme.
+  gives it: `style.css` declares `color-scheme` for each theme. And a `<button>`, an `<input>` or a `<select>` is
+  drawn in GTK's interface font, not the page's: every button was in Ubuntu's font beside text in Nunito, which
+  itself never rendered (its `src: local("")` resolved to the system font); `style.css` has the controls inherit.
 - **An editor opened inside Settings handles Escape in the CAPTURE phase and stops it** (`<svelte:window
   on:keydown|capture>`, `NotifySettings`, `CredentialProfiles`). `SettingsModal` closes on an Escape reaching the
   window while BUBBLING, and two window listeners both run for one key: the sink editor's Escape closed the whole

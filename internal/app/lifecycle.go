@@ -91,6 +91,11 @@ func (l *Lifecycle) NameOIDs(oids []string) map[string]mib.OidName {
 	return l.a.mibService.NameOIDs(oids)
 }
 
+// Theme is the theme the settings name — "system", "dark" or "light" — for a
+// window drawn in Go, which has no settingsStore to read it from. It can be
+// asked before Start, so the window opens in it.
+func (l *Lifecycle) Theme() string { return l.a.keptTheme() }
+
 // ErrOtherWindow is Claim's answer while another window of this application
 // is open for the same account.
 var ErrOtherWindow = errors.New("SnmpLens is already open in another window: close it first")

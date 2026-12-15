@@ -77,8 +77,11 @@ In Gio these are layout code, tested with the headless renderer.
 
 - [x] **The webview wears it** (2026-12-15): the palette in both themes, Inter and JetBrains Mono, `--accent-fill`,
   `--text-on-status`, `--font-mono`, and the contrast test.
-- [ ] **The native window wears it**: the same tokens in `internal/native`, held to `style.css` by a test, the fonts
-  embedded in Go (TrueType, which Gio reads), and the title bar, the marks, the OID typesetting and the status bar.
+- [x] **The native window wears it** (2026-12-15): the same tokens in `internal/native/theme.go`, held to
+  `style.css` by `theme_test.go`; Inter and JetBrains Mono embedded as TrueType, which Gio reads; the theme the
+  settings name, else the desktop's (the portal, on Linux; dark elsewhere until Windows' and macOS' preference is
+  read); the header as the title bar, the square marks, a reading's MIB name typeset and the status bar. What it
+  does not have yet: the narrow layouts below, and tabular figures (Gio's text API offers no OpenType feature).
 - [ ] **The site's captures and the demo** taken again (`tools/screenshots.mjs`, `tools/record.mjs`,
   `tools/demo.mjs`), with the release that ships it.
 - [ ] **The logo** in petrol blue, if the cobalt beside it looks wrong.

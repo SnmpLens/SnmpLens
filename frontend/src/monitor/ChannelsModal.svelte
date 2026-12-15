@@ -209,8 +209,8 @@
   }
 
   .chk.on {
-    background-color: var(--accent-color);
-    border-color: var(--accent-color);
+    background-color: var(--accent-fill);
+    border-color: var(--accent-fill);
   }
 
   .swatch {
@@ -230,7 +230,7 @@
   }
 
   .ch-oid {
-    font-family: 'Courier New', monospace;
+    font-family: var(--font-mono);
     font-size: 0.75em;
     color: var(--oid-color);
   }
@@ -314,7 +314,7 @@
   .seg:last-child { border-right: none; }
 
   .seg.active {
-    background-color: var(--accent-color);
+    background-color: var(--accent-fill);
     color: var(--text-on-accent);
     font-weight: 600;
   }

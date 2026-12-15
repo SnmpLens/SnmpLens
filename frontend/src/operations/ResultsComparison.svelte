@@ -329,7 +329,7 @@
   }
 
   .oid-cell {
-    font-family: 'Courier New', monospace;
+    font-family: var(--font-mono);
     color: var(--oid-color);
     white-space: nowrap;
   }
@@ -339,7 +339,7 @@
   }
 
   .comparison-table .value-cell {
-    font-family: 'Courier New', monospace;
+    font-family: var(--font-mono);
   }
 
   .comparison-table .value-cell.missing {
@@ -349,7 +349,7 @@
 
   .comparison-table .delta-cell,
   .comparison-table .percent-cell {
-    font-family: 'Courier New', monospace;
+    font-family: var(--font-mono);
     text-align: right;
   }
 

@@ -128,7 +128,7 @@
 
   const theme = EditorView.theme({
     '&': { height: '100%', fontSize: '12px', backgroundColor: 'var(--bg-color)', color: 'var(--text-color)' },
-    '.cm-scroller': { fontFamily: 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace', lineHeight: '18px' },
+    '.cm-scroller': { fontFamily: 'var(--font-mono)', lineHeight: '18px' },
     '.cm-content': { caretColor: 'var(--text-color)' },
     '&.cm-focused': { outline: 'none' },
     '&.cm-focused .cm-cursor': { borderLeftColor: 'var(--text-color)' },
@@ -163,7 +163,7 @@
     '.cm-symbol-card': { maxWidth: '420px', padding: '6px 8px', fontSize: '12px' },
     '.cm-symbol-head': { display: 'flex', gap: '8px', alignItems: 'baseline' },
     '.cm-symbol-module': { color: 'var(--text-muted)' },
-    '.cm-symbol-oid': { fontFamily: 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace', color: 'var(--text-muted)' },
+    '.cm-symbol-oid': { fontFamily: 'var(--font-mono)', color: 'var(--text-muted)' },
     '.cm-symbol-card p': { margin: '4px 0 0', whiteSpace: 'pre-wrap' },
     '.cm-diagnostic': { fontSize: '12px' },
     '.cm-diagnosticAction': { backgroundColor: 'var(--accent-color)', borderRadius: '3px' },

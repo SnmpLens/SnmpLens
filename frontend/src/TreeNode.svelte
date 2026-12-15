@@ -229,8 +229,8 @@
     background-color: var(--hover-overlay-medium);
   }
   .tree-node.selected {
-    background-color: var(--accent-color);
-    color: white;
+    background-color: var(--accent-fill);
+    color: var(--text-on-accent);
   }
   .tree-children {
     padding-left: 20px;
@@ -254,7 +254,7 @@
     justify-content: center;
   }
   .tree-node.selected .icon {
-    color: white;
+    color: var(--text-on-accent);
   }
 
   /* Visual icons (emojis) */
@@ -286,7 +286,7 @@
   }
 
   .tree-node.selected .path-segment.path-end {
-    color: white;
+    color: var(--text-on-accent);
     font-weight: 600;
   }
 

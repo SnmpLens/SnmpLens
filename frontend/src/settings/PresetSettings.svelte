@@ -545,7 +545,7 @@
   }
 
   .oids {
-    font-family: var(--font-mono, monospace);
+    font-family: var(--font-mono);
     word-break: break-all;
   }
 </style>

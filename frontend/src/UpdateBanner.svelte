@@ -133,7 +133,7 @@
     background-color: var(--bg-color);
     border: 1px solid var(--border-color);
     border-radius: 4px;
-    font-family: 'Courier New', monospace;
+    font-family: var(--font-mono);
     /* One click selects the whole command, to copy it. */
     user-select: all;
   }

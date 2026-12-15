@@ -193,7 +193,7 @@
   }
 
   code {
-    font-size: 0.85em;
+    font-size: 0.69em; /* 13/16 of 0.85em, as the browser's monospace drew it */
     color: var(--text-muted);
   }
 

@@ -126,7 +126,7 @@
     background: none;
     border: none;
     color: var(--accent-color);
-    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-family: var(--font-mono);
     font-size: 0.9em;
     cursor: pointer;
   }

@@ -110,6 +110,8 @@ Proposed on 2026-12-15, the prototype seen.
   MIB editor (CodeMirror goes) — the hardest page, so better to learn early whether it can be done — then the rest as
   fast as it can be done.
 - **The translations stay one set of files**, moved where both languages read them, with the parity test kept.
+- **The look is Lagune** (`design/visual-identity.md`, chosen on 2026-12-15): one palette, Inter and JetBrains Mono,
+  worn by the webview first so that a page moving to Gio changes nothing anybody sees.
 - **Gio is pinned and moved by Dependabot** like any module; it is v0.x, so an upgrade may break the API, and the
   pull request is where that is found.
 

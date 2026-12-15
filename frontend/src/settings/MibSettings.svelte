@@ -292,7 +292,7 @@
   .path-text {
     flex-grow: 1;
     min-width: 0;
-    font-family: 'Courier New', monospace;
+    font-family: var(--font-mono);
     font-size: 0.9em;
     color: var(--text-color);
     overflow: hidden;

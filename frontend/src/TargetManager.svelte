@@ -760,7 +760,7 @@
     /* font-SIZE, not the `font` shorthand: that one also resets the family, and
        a <button> does not inherit the app's font. The tab used to BE the button,
        so it drew in the platform default; the shorthand quietly moved these
-       three tabs to Nunito while `All` and `+`, still plain buttons, stayed
+       three tabs to the app's font while `All` and `+`, still plain buttons, stayed
        behind — a strip in two typefaces. */
     font-size: inherit;
     cursor: pointer;
@@ -775,7 +775,7 @@
   }
 
   .group-tab:hover { background-color: var(--hover-overlay); color: var(--text-color); }
-  .group-tab.active { background-color: var(--accent-color); border-color: var(--accent-color); color: white; }
+  .group-tab.active { background-color: var(--accent-fill); border-color: var(--accent-fill); color: var(--text-on-accent); }
 
   .group-count {
     font-size: 0.85em;
@@ -838,10 +838,10 @@
 
   .btn-sm { padding: 4px 10px; font-size: 0.85em; border: 1px solid var(--border-color); background: transparent; color: var(--text-color); border-radius: 4px; cursor: pointer; transition: all 0.2s; }
   .btn-sm:hover:not(:disabled) { background-color: var(--bg-color); }
-  .btn-sm.primary { background-color: var(--accent-color); border-color: var(--accent-color); color: white; }
-  .btn-sm.primary:hover:not(:disabled) { background-color: var(--accent-hover-color); }
+  .btn-sm.primary { background-color: var(--accent-fill); border-color: var(--accent-fill); color: var(--text-on-accent); }
+  .btn-sm.primary:hover:not(:disabled) { background-color: var(--accent-fill-hover); }
   .btn-sm.danger { color: var(--error-color); border-color: var(--error-border); }
-  .btn-sm.danger:hover:not(:disabled) { background-color: var(--error-color); border-color: var(--error-color); color: white; }
+  .btn-sm.danger:hover:not(:disabled) { background-color: var(--error-color); border-color: var(--error-color); color: var(--text-on-status); }
   .btn-sm:disabled { opacity: 0.5; cursor: not-allowed; }
 
   /* Wraps. It held two inputs and a button when it was written; it now holds
@@ -897,7 +897,7 @@
   .target-checkbox input { width: 16px; height: 16px; cursor: pointer; }
 
   .target-info { flex: 1; display: flex; align-items: center; gap: 10px; min-width: 0; }
-  .target-address { font-family: 'Courier New', monospace; font-size: 0.9em; font-weight: 500; white-space: nowrap; display: flex; align-items: center; gap: 4px; }
+  .target-address { font-family: var(--font-mono); font-size: 0.9em; font-weight: 500; white-space: nowrap; display: flex; align-items: center; gap: 4px; }
   .target-address.disabled { text-decoration: line-through; color: var(--text-muted); }
   .override-badge { font-size: 0.75em; color: var(--accent-color); }
 
@@ -912,7 +912,7 @@
     border-radius: 3px;
     background-color: var(--bg-lighter-color);
     color: var(--text-color);
-    font-family: 'Courier New', monospace;
+    font-family: var(--font-mono);
     font-size: 0.9em;
     font-weight: 500;
     min-width: 120px;
@@ -977,7 +977,7 @@
     border-radius: 4px;
     background-color: var(--bg-lighter-color);
     color: var(--text-color);
-    font-family: 'Courier New', monospace;
+    font-family: var(--font-mono);
     font-size: 0.88em;
     line-height: 1.5;
   }

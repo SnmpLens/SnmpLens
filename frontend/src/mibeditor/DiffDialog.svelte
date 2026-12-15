@@ -72,7 +72,7 @@
     border: 1px solid var(--border-color);
     border-radius: 4px;
     overflow: auto;
-    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-family: var(--font-mono);
     font-size: 12px;
     line-height: 18px;
     tab-size: 4;

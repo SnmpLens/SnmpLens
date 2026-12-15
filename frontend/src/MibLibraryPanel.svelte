@@ -829,14 +829,14 @@
     overflow: hidden;
     text-overflow: ellipsis;
     color: var(--text-color);
-    font-family: 'Courier New', monospace;
+    font-family: var(--font-mono);
   }
 
   .symbol-oid {
     min-width: 0;
     overflow: hidden;
     text-overflow: ellipsis;
-    font-family: 'Courier New', monospace;
+    font-family: var(--font-mono);
   }
 
   .symbol-more {

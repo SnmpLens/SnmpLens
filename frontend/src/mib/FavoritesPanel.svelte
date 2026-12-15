@@ -112,8 +112,8 @@
   }
 
   .favorite-item:hover {
-    background-color: var(--accent-color);
-    border-color: var(--accent-color);
+    background-color: var(--accent-fill);
+    border-color: var(--accent-fill);
   }
 
   .favorite-icon {
@@ -146,7 +146,7 @@
   }
 
   .favorite-item:hover .btn-remove {
-    color: white;
+    color: var(--text-on-accent);
   }
 
   .btn-icon {

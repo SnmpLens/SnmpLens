@@ -241,7 +241,7 @@
   }
 
   .mib-name {
-    font-family: 'Courier New', monospace;
+    font-family: var(--font-mono);
     font-size: 0.85em;
     overflow: hidden;
     text-overflow: ellipsis;
@@ -331,7 +331,8 @@
     background-color: var(--bg-lighter-color);
     padding: 2px 6px;
     border-radius: 3px;
-    font-family: 'Courier New', monospace;
+    font-family: var(--font-mono);
+    font-size: 1em;
   }
 
   .detail-row code.mib-name-detail {
@@ -361,8 +362,8 @@
 
   .diff-checkbox.selected,
   .select-checkbox.selected {
-    background-color: var(--accent-color);
-    border-color: var(--accent-color);
+    background-color: var(--accent-fill);
+    border-color: var(--accent-fill);
   }
 
   .diff-checkbox.disabled {

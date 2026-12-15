@@ -90,7 +90,7 @@
   }
 
   .name {
-    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-family: var(--font-mono);
     font-weight: 600;
     overflow: hidden;
     text-overflow: ellipsis;

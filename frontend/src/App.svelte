@@ -824,8 +824,8 @@
   }
 
   .targets-badge {
-    background-color: var(--accent-color);
-    color: white;
+    background-color: var(--accent-fill);
+    color: var(--text-on-accent);
     font-size: 0.8em;
     font-weight: 700;
     padding: 1px 7px;
@@ -864,8 +864,8 @@
   }
 
   .version-btn.active {
-    background-color: var(--accent-color);
-    color: white;
+    background-color: var(--accent-fill);
+    color: var(--text-on-accent);
   }
 
   /* Status bar styles */
@@ -1092,8 +1092,8 @@
   }
 
   .badge {
-    background-color: var(--accent-color);
-    color: white;
+    background-color: var(--accent-fill);
+    color: var(--text-on-accent);
     font-size: 0.75em;
     padding: 2px 6px;
     border-radius: 10px;
@@ -1123,7 +1123,7 @@
     border-radius: 9px;
     font-size: 0.68em;
     font-weight: 700;
-    color: var(--text-on-accent);
+    color: var(--text-on-status);
     background-color: var(--error-color);
   }
 
@@ -1147,7 +1147,7 @@
     font-size: 0.75em;
     font-weight: 700;
     letter-spacing: 0.05em;
-    color: var(--text-on-accent);
+    color: var(--text-on-status);
     background-color: var(--warning-color);
     border-radius: var(--radius-full);
     cursor: default;

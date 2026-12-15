@@ -210,7 +210,7 @@
     flex: 1;
     padding: 6px 10px;
     border-radius: 4px;
-    font-family: 'Courier New', monospace;
+    font-family: var(--font-mono);
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
@@ -306,13 +306,13 @@
   .status-cell { text-align: center; font-weight: 700; font-size: 1.1em; }
 
   .oid-cell {
-    font-family: 'Courier New', monospace;
+    font-family: var(--font-mono);
     font-size: 0.9em;
     color: var(--oid-color);
   }
 
   .value-cell {
-    font-family: 'Courier New', monospace;
+    font-family: var(--font-mono);
     font-size: 0.9em;
   }
 

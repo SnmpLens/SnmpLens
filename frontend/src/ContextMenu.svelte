@@ -172,8 +172,8 @@
   }
   li:hover,
   li:focus {
-    background-color: var(--accent-color);
-    color: white;
+    background-color: var(--accent-fill);
+    color: var(--text-on-accent);
     outline: none;
   }
   li:hover .hint,

@@ -11,12 +11,12 @@
   cursor: pointer;
   font-weight: 500;
   transition: background-color 0.2s;
-  background-color: var(--accent-color);
-  color: white;
+  background-color: var(--accent-fill);
+  color: var(--text-on-accent);
 }
 
 .btn:hover {
-  background-color: var(--accent-hover-color);
+  background-color: var(--accent-fill-hover);
 }
 
 .btn:disabled {
@@ -58,11 +58,11 @@
 }
 
 .btn.danger {
-  background-color: var(--error-color);
+  background-color: var(--error-dark);
 }
 
 .btn.danger:hover {
-  background-color: var(--error-dark);
+  background-color: var(--error-hover);
 }
 
 .btn-small {
@@ -206,7 +206,7 @@ svg.icon {
 /* --- Mono --- */
 
 .mono {
-  font-family: 'Courier New', monospace;
+  font-family: var(--font-mono);
 }
 
 /* Copy button */

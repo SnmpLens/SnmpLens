@@ -38,7 +38,10 @@
 
   .tab-btn {
     flex: 1;
-    padding: 10px 16px;
+    /* One line: Inter is wider than the system font the buttons used to be
+       drawn in, and at 1024 pixels GETNEXT and GETBULK broke under their icon. */
+    padding: 10px 8px;
+    white-space: nowrap;
     background: transparent;
     border: none;
     border-bottom: 3px solid transparent;

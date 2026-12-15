@@ -473,7 +473,7 @@
   .stat-value {
     font-size: 1.1em;
     font-weight: 600;
-    font-family: 'Courier New', monospace;
+    font-family: var(--font-mono);
     color: var(--text-color);
   }
 
@@ -486,7 +486,7 @@
     border: 1px solid var(--border-color);
     border-radius: 4px;
     padding: 12px;
-    font-family: 'Courier New', monospace;
+    font-family: var(--font-mono);
     font-size: 0.8em;
     overflow-x: auto;
     white-space: pre-wrap;
@@ -513,7 +513,7 @@
   .trace-table td {
     padding: 5px 10px;
     border-bottom: 1px solid var(--border-color);
-    font-family: 'Courier New', monospace;
+    font-family: var(--font-mono);
   }
 
   .trace-table tr.timeout td {
@@ -654,7 +654,7 @@
   }
 
   .ip-cell {
-    font-family: 'Courier New', monospace;
+    font-family: var(--font-mono);
     font-weight: 600;
     color: var(--oid-color);
     white-space: nowrap;

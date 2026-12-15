@@ -245,7 +245,7 @@
   }
 
   .mono {
-    font-family: 'Courier New', monospace;
+    font-family: var(--font-mono);
   }
 
   .index-line {

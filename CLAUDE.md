@@ -760,6 +760,12 @@ through a limit, names a known folder and a plain file name, and anything else i
   — which it used to — writes over the real one, and every stored secret then fails to decrypt permanently. macOS
   distinguishes `security` exit 44 (no such item) from a locked keychain for the same reason. The store also opens
   independently of `storage.Init`: a corrupt `monitoring.db` must not take the credentials with it.
+- **The palette is `style.css`'s, and a fill carries its own text colour** (`design/visual-identity.md`). The dark
+  theme's accent and status colours are light, to read on its background, so white on them does not: a filled
+  control is `--accent-fill` with `--text-on-accent`, and text on a success, error or warning fill is
+  `--text-on-status`. `--accent-color` filling a background is an indicator — a bar, a dot — that carries no text.
+  `tests/contrast.test.mjs` holds the rule over every component and every declared pair at 4.5:1 in both themes.
+  Every OID, value and identifier is `--font-mono`.
 - **Anonymous Mode** is purely frontend masking and is intentionally **non-persistent** (always off on restart) — see `settingsStore.js` forcing `anonymousMode = false` on load. Don't make it persist.
 - **Linux runs WebKitGTK, and the captures and `editorcheck` run Chrome**, so what only WebKit does is seen by
   nobody until someone opens the built application. Two such facts, both measured in WebKitGTK 2.52. A `<tr>` with

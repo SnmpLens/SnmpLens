@@ -581,8 +581,8 @@
     font-weight: 600;
   }
 
-  /* A family named first: the generic one alone is shrunk by the browser. */
+  /* --font-mono names a family first: the generic one alone is shrunk by the browser. */
   .mono {
-    font-family: 'Courier New', monospace;
+    font-family: var(--font-mono);
   }
 </style>

@@ -980,7 +980,7 @@
   }
 
   .session-oid {
-    font-family: 'Courier New', monospace;
+    font-family: var(--font-mono);
     font-weight: 600;
     color: var(--oid-color);
   }
@@ -1035,7 +1035,7 @@
   }
 
   .btn-mode:hover { background-color: var(--hover-overlay); color: var(--text-color); }
-  .btn-mode.active { background-color: var(--accent-color); color: white; }
+  .btn-mode.active { background-color: var(--accent-fill); color: var(--text-on-accent); }
 
   /* Chart styles now live in monitor/MonitorChart.svelte */
 
@@ -1133,7 +1133,7 @@
   }
 
   .data-table .mono {
-    font-family: 'Courier New', monospace;
+    font-family: var(--font-mono);
   }
 
   .data-table .error-row {
@@ -1182,7 +1182,7 @@
     font-size: 0.9em;
     font-weight: 600;
     color: var(--text-color);
-    font-family: 'Courier New', monospace;
+    font-family: var(--font-mono);
   }
 
   .history-controls {
@@ -1374,7 +1374,7 @@
     align-items: center;
     gap: 5px;
     padding: 10px 15px 0;
-    font-family: 'Courier New', monospace;
+    font-family: var(--font-mono);
     font-size: 0.78em;
     color: var(--oid-color);
     font-weight: 600;

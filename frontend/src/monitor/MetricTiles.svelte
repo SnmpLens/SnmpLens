@@ -246,7 +246,7 @@
   }
 
   .row-oid {
-    font-family: 'Courier New', monospace;
+    font-family: var(--font-mono);
     font-size: 0.72em;
     color: var(--oid-color);
     white-space: nowrap;

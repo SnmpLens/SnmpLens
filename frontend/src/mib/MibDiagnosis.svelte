@@ -87,7 +87,8 @@
   }
 
   .mono {
-    font-family: monospace;
+    font-family: var(--font-mono);
+    font-size: 0.8125em; /* what the bare `monospace` it named drew */
   }
 
   .diag-head {
@@ -144,7 +145,7 @@
   }
 
   .diag-pos {
-    font-family: monospace;
+    font-family: var(--font-mono);
     color: var(--text-muted, #888);
     margin-right: 6px;
   }
@@ -171,7 +172,7 @@
   /* Monospace on purpose: the caret has to land under the character it names,
      which proportional text makes impossible. */
   .diag-hint {
-    font-family: monospace;
+    font-family: var(--font-mono);
     font-size: 11px;
     white-space: pre;
     overflow-x: auto;

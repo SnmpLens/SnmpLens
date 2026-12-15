@@ -118,7 +118,7 @@
     <span class="timestamp">{formatTimestamp(entry.timestamp)}</span>
     <span class="mib-name" title={entry.oid}>{getDisplayName(entry.oid, mibTree)}</span>
     <span class="value-badge {badge.kind}" title={badge.title}>{badge.text}</span>
-    <span class="targets-count">{entry.targets?.length || 0} target(s)</span>
+    <span class="targets-count">{$_('app.status.targets', { values: { count: entry.targets?.length || 0 } })}</span>
     <span class="duration">{formatDuration(entry.duration)}</span>
     <span class="status" class:ok={entry.success} class:ko={!entry.success}>
       {#if entry.success}<Icon name="check" size={15} />{:else}<Icon name="x" size={15} />{/if}

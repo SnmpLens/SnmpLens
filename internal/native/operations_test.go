@@ -2,6 +2,7 @@ package native
 
 import (
 	"encoding/json"
+	"fmt"
 	"maps"
 	"math"
 	"os"
@@ -45,7 +46,10 @@ func (f *fakeOps) asked() []app.Operation {
 // application does.
 func (f *fakeOps) RunOperation(op app.Operation) (app.Ran, error) {
 	ran, err := f.answer(op)
-	entry := map[string]any{"operation": op.Kind, "oid": op.OID, "targets": ran.Targets, "success": err == nil,
+	f.opsMu.Lock()
+	id := fmt.Sprintf("run-%d", len(f.ran))
+	f.opsMu.Unlock()
+	entry := map[string]any{"id": id, "operation": op.Kind, "oid": op.OID, "targets": ran.Targets, "success": err == nil,
 		"results": ran.Results, "duration": 12, "timestamp": "2026-12-15T09:30:05.000Z"}
 	if op.Kind == app.OpWalk || op.Kind == app.OpGetBulk {
 		entry["totalResults"] = ran.Total

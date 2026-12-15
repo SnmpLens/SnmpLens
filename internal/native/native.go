@@ -163,6 +163,7 @@ type windowSource interface {
 	operationSource
 	trapSource
 	eventsSource
+	historySource
 }
 
 // loop draws the window until it is destroyed.

@@ -27,7 +27,7 @@ const recentCount = 5
 
 // recentRow is one entry of the history as the list shows it.
 type recentRow struct {
-	op, oid, when, value string
+	id, op, oid, when, value string
 	// found is how many varbinds a walk or a GETBULK found, "" for none.
 	found    string
 	ok       bool
@@ -50,7 +50,7 @@ type recentHistory struct {
 func recentRows(entries []map[string]any) []*recentRow {
 	rows := make([]*recentRow, 0, len(entries))
 	for _, e := range entries {
-		r := &recentRow{op: rawOr(e["operation"]), oid: rawOr(e["oid"]), ok: e["success"] == true}
+		r := &recentRow{id: rawOr(e["id"]), op: rawOr(e["operation"]), oid: rawOr(e["oid"]), ok: e["success"] == true}
 		if ts, err := time.Parse(time.RFC3339Nano, rawOr(e["timestamp"])); err == nil {
 			r.when = ts.Local().Format("02/01/2006 15:04:05")
 		}
@@ -102,12 +102,16 @@ func (u *ui) loadRecent() {
 	}()
 }
 
-// recentUpdate opens the History tab from the link or an entry.
+// recentUpdate opens the History tab from the link, or on an entry, which
+// it opens and marks as HistoryPanel's highlightId does.
 func (u *ui) recentUpdate(gtx C) {
 	h := &u.ops.recent
 	open := h.viewAll.Clicked(gtx)
 	for _, r := range h.rows {
-		open = r.click.Clicked(gtx) || open
+		if r.click.Clicked(gtx) {
+			open = true
+			u.revealEntry(r.id)
+		}
 	}
 	if open {
 		u.tab.Selected = indexOf(tabHistory)

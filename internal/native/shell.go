@@ -202,6 +202,8 @@ func (u *ui) body(gtx C, f frame, view panelView) D {
 					return u.trapsPage(gtx, f)
 				case tabEvents:
 					return u.eventsPageView(gtx)
+				case tabHistory:
+					return u.historyPageView(gtx)
 				case tabDashboard:
 					return u.dashboardPage(gtx, f)
 				default:
@@ -241,6 +243,11 @@ func (u *ui) layout(gtx C) D {
 	}
 	u.trapsArrived(gtx, u.m.takeTraps())
 	u.eventsArrived(gtx, u.m.takeEvents())
+	if tabs[u.tab.Selected].id != tabHistory {
+		// Read again the next time it is opened: an operation since has
+		// added to it.
+		u.history.shown = false
+	}
 	f := u.snapshot()
 	class := classOf(float32(gtx.Constraints.Max.X) / gtx.Metric.PxPerDp)
 	u.update(gtx, f, class)

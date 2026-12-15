@@ -173,6 +173,8 @@
     "compInfo": "{targets} 个目标中的 {oids} 个 OID",
     "rawView": "原始视图",
     "tableView": "表格视图",
+    "transpose": "转置",
+    "transposeHint": "交换行和列：表的每一列为一行，每个条目为一列",
     "index": "索引",
     "exportedCsv": "结果已导出为 CSV",
     "exportedTxt": "结果已导出为文本",

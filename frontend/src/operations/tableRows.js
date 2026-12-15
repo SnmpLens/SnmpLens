@@ -136,6 +136,46 @@ export function sortRows(rows, sortCol, ascending = true) {
 }
 
 /**
+ * The table as a grid of text, header row first: the index — its decoded
+ * parts when there are any — then one column per MIB column. The table CSV and
+ * "Copy for Word" both write this grid, so they say what the screen says and
+ * turn with it when the view is transposed.
+ *
+ * A row whose instance did not decode keeps its raw instance in the first
+ * index column and leaves the others empty, as the screen spans it.
+ *
+ * @param {{columns: Array, rows: Array, indexColumns?: Array|null}} table
+ * @param {(cell: object|undefined) => string} valueText
+ * @param {string} indexLabel the header of a single, undecoded index column
+ * @returns {string[][]}
+ */
+export function tableGrid(table, valueText, indexLabel = 'Index') {
+  const idx = table.indexColumns ? table.indexColumns.map((c) => c.name) : [indexLabel];
+  const grid = [[...idx, ...table.columns.map((c) => c.name)]];
+  for (const row of table.rows) {
+    const parts = !table.indexColumns
+      ? [row.index]
+      : row.indexParts
+        ? row.indexParts.map((p) => p.display)
+        : [row.index, ...Array(table.indexColumns.length - 1).fill('')];
+    grid.push([...parts, ...table.columns.map((c) => valueText(row.cells[c.oid]))]);
+  }
+  return grid;
+}
+
+/**
+ * Rows become columns and columns rows. A grid's rows are all as long as its
+ * first, which tableGrid guarantees.
+ *
+ * @param {string[][]} grid
+ * @returns {string[][]}
+ */
+export function transposeGrid(grid) {
+  if (!grid.length) return [];
+  return grid[0].map((_, j) => grid.map((row) => row[j]));
+}
+
+/**
  * The sortable number for a whole raw instance — only when the instance IS a
  * single number.
  *

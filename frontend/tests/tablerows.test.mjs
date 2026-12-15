@@ -5,7 +5,7 @@
 // error, so the cases below are the ones that produce a plausible wrong table.
 import {
   stripDot, matchColumn, buildTableData, withDecodedIndexes, sortRows,
-  buildRowVarbinds, buildDestroyVarbinds,
+  buildRowVarbinds, buildDestroyVarbinds, tableGrid, transposeGrid,
 } from '../src/operations/tableRows.js';
 
 let failures = 0;
@@ -203,6 +203,46 @@ const TABLE = {
     { rowStatusOid: '1.1.4', columns: [{ name: 'n', oid: '1.1.2', syntax: 'DisplayString' }] },
     '7', { '1.1.2': 'x' }, 4);
   check('the SMI name is the fallback', legacy[0].type === 'DisplayString', legacy[0].type);
+}
+
+// The grid the table CSV and "Copy for Word" write, and its transposition.
+// Transposed, the first row is still the header — the entries' indexes — and
+// the first column names each row, so the export reads as the screen does.
+{
+  const text = (c) => (c ? String(c.value) : '');
+  const plain = buildTableData(IF_WALK, IF_COLS);
+  const grid = tableGrid(plain, text, 'Index');
+  check('the header is the index then the columns',
+    JSON.stringify(grid[0]) === JSON.stringify(['Index', 'ifIndex', 'ifDescr', 'ifSpeed']), JSON.stringify(grid[0]));
+  check('a missing cell is empty, not "undefined"', grid[2][3] === '', JSON.stringify(grid[2]));
+
+  const t = transposeGrid(grid);
+  check('transposed, one row per column plus the index',
+    t.length === 4 && t.every((r) => r.length === 3), JSON.stringify(t));
+  check('transposed, the first row is the entries\' indexes',
+    JSON.stringify(t[0]) === JSON.stringify(['Index', '1', '10']), JSON.stringify(t[0]));
+  check('transposed, a row is one column across the entries',
+    JSON.stringify(t[2]) === JSON.stringify(['ifDescr', 'eth0', 'eth9']), JSON.stringify(t[2]));
+  check('transposing twice is the grid', JSON.stringify(transposeGrid(t)) === JSON.stringify(grid));
+  check('an empty grid stays empty', transposeGrid([]).length === 0);
+
+  // Decoded: one index column per INDEX object, and an instance that did not
+  // decode keeps its raw form in the first with the rest empty, so every row
+  // of the grid stays as long as the header and the transposition is whole.
+  const decoded = withDecodedIndexes(plain, [
+    { raw: '1', parts: [{ name: 'a', display: 'x' }, { name: 'b', display: 'y' }] },
+    { raw: '10', error: 'too short' },
+  ], [{ name: 'a', syntax: '' }, { name: 'b', syntax: '' }]);
+  const g2 = tableGrid(decoded, text);
+  check('decoded, the index parts are columns',
+    JSON.stringify(g2[0].slice(0, 2)) === JSON.stringify(['a', 'b']) && g2[1][0] === 'x' && g2[1][1] === 'y',
+    JSON.stringify(g2.slice(0, 2)));
+  check('an undecoded instance keeps its raw form and pads the rest',
+    g2[2][0] === '10' && g2[2][1] === '' && g2.every((r) => r.length === g2[0].length), JSON.stringify(g2[2]));
+  const t2 = transposeGrid(g2);
+  check('decoded and transposed, one row per index part first',
+    JSON.stringify(t2[0]) === JSON.stringify(['a', 'x', '10']) && JSON.stringify(t2[1]) === JSON.stringify(['b', 'y', '']),
+    JSON.stringify(t2.slice(0, 2)));
 }
 
 process.exit(failures ? 1 : 0);

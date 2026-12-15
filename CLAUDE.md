@@ -1005,6 +1005,12 @@ its varbinds, so one-at-a-time asks the agent to accept a row that is incomplete
 one behind when it refuses. Index columns are never written — their value is carried by the instance. A table is
 editable only if it has a `RowStatus` column, because RFC 2579 gives no other way to create or destroy a row.
 
+**A table can be drawn transposed** (`stores/tableView.js`, remembered): one row per column, one column per entry,
+for a table with many columns and few entries. It changes the drawing and nothing it means. The table CSV and "Copy
+for Word" write one grid (`tableGrid`, turned by `transposeGrid`, in `tableRows.js`) the way round the screen shows
+it; the cell menu's "row" is still the table's CONCEPTUAL row, because "delete row" sends destroy(6) for an entry
+whichever way round it is drawn, and a menu that followed the drawing would offer to delete a column.
+
 An OID lookup answers with the closest node it knows (gomib's `LongestPrefixByOID`, as gosmi's `GetNodeByOID` did),
 so an unknown OID resolves to an ancestor. `pkg/mib` checks the kind rather than trusting the lookup.
 

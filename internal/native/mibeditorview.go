@@ -7,10 +7,13 @@ import (
 	"slices"
 	"strings"
 
+	"gioui.org/gesture"
+	"gioui.org/io/event"
 	"gioui.org/io/key"
 	"gioui.org/io/pointer"
 	"gioui.org/layout"
 	"gioui.org/op"
+	"gioui.org/op/clip"
 	"gioui.org/unit"
 	"gioui.org/widget"
 	"gioui.org/widget/material"
@@ -77,6 +80,7 @@ func (u *ui) updateMibEditor(gtx C) {
 	if e.surface.update(gtx) {
 		u.editorChanged()
 	}
+	u.updateSearch(gtx)
 	if e.surface.save {
 		e.surface.save = false
 		if !e.saving && (e.dirty() || e.src.External) {
@@ -404,6 +408,8 @@ func (u *ui) editorMain(gtx C) D {
 	e := &u.editor
 	th, tr := u.th, u.tr
 	c := th.C
+	// problemsMaxHeight: the column less what the editor keeps.
+	e.table.limit = gtx.Constraints.Max.Y - gtx.Dp(180)
 	if e.src == nil {
 		return layout.Center.Layout(gtx, func(gtx C) D {
 			return layout.Flex{Axis: layout.Vertical, Alignment: layout.Middle}.Layout(gtx,
@@ -440,7 +446,12 @@ func (u *ui) editorMain(gtx C) D {
 			gtx.Constraints.Min = gtx.Constraints.Max
 			r := image.Rectangle{Max: gtx.Constraints.Max}
 			kit.Fill(gtx, c.Bg, r, 0)
-			dims := layout.UniformInset(1).Layout(gtx, func(gtx C) D { return e.surface.layout(gtx, th) })
+			dims := layout.UniformInset(1).Layout(gtx, func(gtx C) D {
+				return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
+					layout.Rigid(u.searchPanels),
+					layout.Flexed(1, func(gtx C) D { return e.surface.layout(gtx, th) }),
+				)
+			})
 			kit.Outline(gtx, c.Border, r, gtx.Dp(4), gtx.Dp(1))
 			return dims
 		}),
@@ -715,7 +726,7 @@ func (u *ui) problemTableView(gtx C) D {
 	bar = append(bar, th.Button(&t.copy, kit.Ghost, tr.T("mibEditor.problemTable.copy")).WithIcon("clipboard-list").Smaller().Off(len(shown) == 0).Layout)
 
 	children := []layout.FlexChild{
-		layout.Rigid(layout.Spacer{Height: 8}.Layout),
+		layout.Rigid(u.problemsGrip),
 		layout.Rigid(func(gtx C) D { return kit.Flow(gtx, 6, bar...) }),
 	}
 	if len(e.muted) > 0 {
@@ -734,8 +745,9 @@ func (u *ui) problemTableView(gtx C) D {
 		layout.Rigid(layout.Spacer{Height: 6}.Layout),
 		layout.Rigid(u.problemHead),
 		layout.Rigid(func(gtx C) D {
-			gtx.Constraints.Max.Y = gtx.Dp(180)
+			gtx.Constraints.Max.Y = u.problemsHeight(gtx)
 			gtx.Constraints.Min.Y = gtx.Constraints.Max.Y
+			t.drawnAt = gtx.Constraints.Max.Y
 			if len(shown) == 0 {
 				return layout.Inset{Top: 8, Left: 8}.Layout(gtx, th.Label(12, c.Muted, tr.T("mibEditor.problemTable.none")).Layout)
 			}
@@ -912,6 +924,13 @@ func (u *ui) escapeEditor() bool {
 	case e.symbolsOpen:
 		e.symbolsOpen = false
 		return true
+	case e.search.goingTo:
+		e.search.goingTo = false
+		e.focus = true
+		return true
+	case e.search.open:
+		u.closeSearch()
+		return true
 	}
 	return false
 }
@@ -959,4 +978,94 @@ func (u *ui) snippetLabel(key string) string {
 		return u.tr.T("mibEditor.snippet.module")
 	}
 	return key
+}
+
+// The problem table's height, ProblemTable.svelte's: at least problemsMin,
+// at most what leaves the editor its share, 180 until it is moved.
+const (
+	problemsMin     unit.Dp = 72
+	problemsDefault unit.Dp = 180
+)
+
+// problemsHeight is the rows' height in pixels.
+func (u *ui) problemsHeight(gtx C) int {
+	t := &u.editor.table
+	h := t.height
+	if h == 0 {
+		h = problemsDefault
+	}
+	return gtx.Dp(u.clampProblems(gtx, h))
+}
+
+func (u *ui) clampProblems(gtx C, h unit.Dp) unit.Dp {
+	t := &u.editor.table
+	most := max(problemsMin, unit.Dp(float32(t.limit)/gtx.Metric.PxPerDp))
+	return min(most, max(problemsMin, h))
+}
+
+// problemsGrip is .problems-resize: dragged, or moved by the arrows once it
+// has the focus (Shift for bigger steps), to give the table more of the
+// height and the editor less.
+//
+// The grip moves up as the table grows, and a pointer's position comes in
+// the grip's coordinates as it was last drawn: the height is the one drawn
+// plus how far above where it took the grip the pointer is now.
+func (u *ui) problemsGrip(gtx C) D {
+	t := &u.editor.table
+	c := u.th.C
+	cur := unit.Dp(float32(t.drawnAt) / gtx.Metric.PxPerDp)
+	if t.drawnAt == 0 {
+		cur = problemsDefault
+	}
+	for {
+		ev, ok := t.resize.Update(gtx.Metric, gtx.Source, gesture.Vertical)
+		if !ok {
+			break
+		}
+		switch ev.Kind {
+		case pointer.Press:
+			t.grab = ev.Position.Y
+			gtx.Execute(key.FocusCmd{Tag: &t.resize})
+		case pointer.Drag:
+			t.height = u.clampProblems(gtx, cur+unit.Dp((t.grab-ev.Position.Y)/gtx.Metric.PxPerDp))
+		}
+	}
+	for {
+		ev, ok := gtx.Event(
+			key.FocusFilter{Target: &t.resize},
+			key.Filter{Focus: &t.resize, Name: key.NameUpArrow, Optional: key.ModShift},
+			key.Filter{Focus: &t.resize, Name: key.NameDownArrow, Optional: key.ModShift},
+		)
+		if !ok {
+			break
+		}
+		e, isKey := ev.(key.Event)
+		if !isKey || e.State != key.Press {
+			continue
+		}
+		step := unit.Dp(20)
+		if e.Modifiers.Contain(key.ModShift) {
+			step = 80
+		}
+		if e.Name == key.NameDownArrow {
+			step = -step
+		}
+		cur = u.clampProblems(gtx, cur+step)
+		t.height = cur
+	}
+	size := image.Pt(gtx.Constraints.Max.X, gtx.Dp(8))
+	area := clip.Rect{Max: size}.Push(gtx.Ops)
+	t.resize.Add(gtx.Ops)
+	event.Op(gtx.Ops, &t.resize)
+	pointer.CursorRowResize.Add(gtx.Ops)
+	area.Pop()
+	// .grip: 36 by 3, the border's colour, the accent's while it is held,
+	// pointed at or focused.
+	col := c.Border
+	if t.resize.Dragging() || gtx.Focused(&t.resize) {
+		col = c.Accent
+	}
+	x := (size.X - gtx.Dp(36)) / 2
+	kit.Fill(gtx, col, image.Rect(x, (size.Y-gtx.Dp(3))/2, x+gtx.Dp(36), (size.Y+gtx.Dp(3))/2), gtx.Dp(2))
+	return D{Size: size}
 }

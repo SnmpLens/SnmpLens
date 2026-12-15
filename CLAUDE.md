@@ -425,7 +425,15 @@ does nothing, so a fix that only takes text out goes through `Delete`. The file 
 settings' switch with the file, as the renderer's `renameFile` does. A click that opens a file leaves the keyboard on
 the list, as the webview's button keeps it, so F2, Delete and Shift+F10 are about that row; a menu opened from the
 keyboard opens under the row, which the window knows only from where the pointer last crossed the list
-(`Theme.Origin`). Not there yet: completion, the hover card, search, and the problem table's height, fixed.
+(`Theme.Origin`). What CodeMirror added is here too. Completion is gvcode's `Completion` with a list the kit draws
+(`smicompletion.go`, `symbolCompletions`' rule). The card under a word the pointer rests on is `smihover.go`: the
+symbol, or the diagnostics with the fix and the mute `actionsFor` offers, placed under the line's box — the
+coordinates gvcode gives are the baseline, and a card there hid the underline. Search is `smisearch.go`,
+`SearchQuery`'s matching and replacement ported, F3 and Ctrl+G from the text or the panel and Ctrl+Alt+G to a line.
+gvcode painted a decoration's background over the glyphs and now paints it under them, and `editorcheck.mjs`'s
+Gio counterpart is `TestTheUnderlinesHoldTheirWordOnScreen`, drawn off screen; on Linux in CI it fails rather than
+skips without a GPU. The problem table's grip moves up as the table grows, so its height is the height drawn plus
+the pointer's distance from where it took the grip, as the MIB panel's width is.
 
 **Files come and go through the system's dialogs** (`internal/native/files.go`, `dialog_*.go`, `clip*.go`), which
 `app.Desktop`'s are too: the FileChooser portal on Linux, which is GNOME's or KDE's own dialog and the only one a

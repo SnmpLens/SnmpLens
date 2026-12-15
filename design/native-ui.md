@@ -296,9 +296,16 @@ Proposed on 2026-12-15, the prototype seen.
   Shift+F10, and every action of `FileActions.svelte` with its dialogs — rename and duplicate, delete and restore a
   deleted file, the copies of a file compared or restored into the buffer, the copy shipped compared or restored,
   switched on or off, one version of a module chosen, diagnosed, shown in the tree, its imports and importers,
-  exported with its dependencies, its problems copied, opened and fixed. Left for the second half: completion, the
-  hover card, search, the diagnostic's actions on the underline, the problem table resized, and `editorcheck`
-  against the Gio surface.
+  exported with its dependencies, its problems copied, opened and fixed.
+  Then what CodeMirror added to the surface (`smicompletion.go`, `smihover.go`, `smisearch.go`): completion through
+  gvcode's own interface with a list the kit draws, `symbolCompletions`' rule ported (two letters or Ctrl+Space,
+  never in a string or a comment, fifty names); the card under a word the pointer rests on, the loaded tree's name or
+  the diagnostics under it with the fix and the mute `actionsFor` offers; the search panel over the text,
+  `SearchQuery`'s matching and replacement ported and held to their cases, with F3, Ctrl+G and the go-to-line panel;
+  the problem table's height dragged from its grip or moved by the arrows. gvcode painted a decoration's background
+  over the text, which hid every match, and now paints it under (`SNMPLENS.md`). `editorcheck.mjs` has its Gio
+  counterpart, `TestTheUnderlinesHoldTheirWordOnScreen`: the same MIB, drawn off screen, each squiggle found under
+  its word's glyphs, at the top and after scrolling, which CI on Linux runs rather than skips.
 - [ ] **6. The rest of the pages**: Operations (the table view, the transposition), Traps, Events, History, the MIB
   tree and the Library, Network (discovery, the port map, the topology), the simulator, the settings.
   Traps first (`internal/native/traps.go`, `trapsview.go`): `TrapPanel.svelte` whole. The listener

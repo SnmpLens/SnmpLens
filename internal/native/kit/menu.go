@@ -47,6 +47,9 @@ func (m *Menu) Open(th *Theme) { m.OpenAt(th.pressAt) }
 // opened from the keyboard knows of the widget it is about.
 func (th *Theme) Origin(local image.Point) image.Point { return th.pointerAt.Sub(local) }
 
+// Window is the window's size, as Root last laid it out.
+func (th *Theme) Window() image.Point { return th.window }
+
 // OpenAt opens the menu at p, in the window's coordinates.
 func (m *Menu) OpenAt(p image.Point) {
 	m.open, m.at, m.hot, m.chosen = true, p, -1, 0

@@ -8,7 +8,9 @@ import (
 	"strings"
 	"time"
 
+	"gioui.org/gesture"
 	"gioui.org/layout"
+	"gioui.org/unit"
 	"gioui.org/widget"
 
 	"SnmpLens/internal/app"
@@ -121,6 +123,7 @@ type mibEditor struct {
 	analyseGen, draftGen int
 	drafting             bool
 	surface              *smiSurface
+	search               editorSearch
 	// focus gives the surface the keyboard at the next frame: after a jump.
 	focus bool
 
@@ -181,6 +184,16 @@ type problemTable struct {
 	jump     []widget.Clickable
 	fix      []widget.Clickable
 	mute     []widget.Clickable
+
+	// height is the rows' height, dragged from the grip above the table or
+	// moved by the arrows, 0 until it is: problemsDefault. drawnAt is the
+	// height last drawn and grab where the pointer took the grip; limit is
+	// the most the editor's column allows.
+	height  unit.Dp
+	resize  gesture.Drag
+	drawnAt int
+	grab    float32
+	limit   int
 }
 
 // dirty is isDirty: a file open whose text is not the text read.
@@ -232,7 +245,7 @@ func (u *ui) startEditor() {
 	e.table.list.Axis = layout.Vertical
 	e.fa.start()
 	if e.surface == nil {
-		e.surface = newSMISurface(u.th)
+		e.surface = u.newEditorSurface()
 	}
 	u.editorRefreshFiles()
 	u.refreshSwitches()
@@ -399,7 +412,7 @@ func (u *ui) editorOpenSource(s *mib.Source) {
 func (u *ui) editorShow(s *mib.Source, text string) {
 	e := &u.editor
 	if e.surface == nil {
-		e.surface = newSMISurface(u.th)
+		e.surface = u.newEditorSurface()
 	}
 	e.src, e.buffer, e.checking = s, text, false
 	e.afterLayout = nil
@@ -835,4 +848,22 @@ func matchingSymbols(cat mib.Catalogue, filter string) []mib.Symbol {
 		}
 	}
 	return out
+}
+
+// newEditorSurface is the editor's surface, completing from the names the
+// loaded tree has.
+func (u *ui) newEditorSurface() *smiSurface {
+	e := &u.editor
+	s := newSMISurface(u.th)
+	s.comp.symbols = func() []mib.Symbol { return e.catalogue.Symbols }
+	// actionsFor: a fix where pkg/mib writes one, a mute for advice.
+	s.hover.actions = hoverActions{
+		canFix:   func(d mib.Diagnostic) bool { return mib.QuickFixable[d.Code] && d.Symbol != "" },
+		canMute:  func(d mib.Diagnostic) bool { return mib.Mutable(d.Code) && d.Severity != "error" },
+		fix:      u.editorQuickFix,
+		mute:     u.muteRule,
+		fixWord:  func() string { return u.tr.T("mibEditor.problemTable.fix") },
+		muteWord: func(code string) string { return u.tr.T("mibEditor.cm.mute", "code", code) },
+	}
+	return s
 }

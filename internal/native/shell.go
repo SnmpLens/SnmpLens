@@ -86,6 +86,12 @@ func (u *ui) shortcuts(gtx C, class widthClass) {
 			if e.Name == key.NameEscape {
 				u.mib.clearing = false
 			}
+		case u.sim.open:
+			// Escape steps back: the export's question, what the editor
+			// opened, the editor, then the dialog.
+			if e.Name == key.NameEscape {
+				u.sim.escape()
+			}
 		case u.targets.open:
 			// Escape steps back one thing at a time: the question or the
 			// import over the dialog, an address or a group being named,
@@ -217,6 +223,10 @@ func (u *ui) body(gtx C, f frame, view panelView) D {
 					return u.monitorPage(gtx, f)
 				case tabDashboard:
 					return u.dashboardPage(gtx, f)
+				case tabNetwork:
+					return u.networkPageView(gtx)
+				case tabMIB:
+					return u.mibTabPage(gtx)
 				default:
 					return u.notDrawn(gtx, t)
 				}
@@ -259,6 +269,11 @@ func (u *ui) layout(gtx C) D {
 		// added to it.
 		u.history.shown = false
 	}
+	if tabs[u.tab.Selected].id != tabMIB {
+		// Asked again when it is shown again, as the webview's panel is
+		// when it mounts.
+		u.lib.visible = false
+	}
 	f := u.snapshot()
 	class := classOf(float32(gtx.Constraints.Max.X) / gtx.Metric.PxPerDp)
 	u.update(gtx, f, class)
@@ -287,6 +302,9 @@ func (u *ui) layout(gtx C) D {
 	}
 	if u.targets.open {
 		u.targetsOverlay(gtx, f)
+	}
+	if u.sim.open {
+		u.simulatorOverlay(gtx)
 	}
 	u.mibOverlays(gtx)
 	u.operationsOverlays(gtx)
@@ -318,7 +336,7 @@ func (u *ui) update(gtx C, f frame, class widthClass) {
 		u.openTargets(f.started)
 	}
 	if u.hdr.simulator.Clicked(gtx) {
-		u.notYet(u.tr.T("app.status.simulator"))
+		u.openSimulator()
 	}
 	if u.hdr.settings.Clicked(gtx) {
 		u.openSettings()

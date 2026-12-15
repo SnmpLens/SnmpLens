@@ -144,6 +144,9 @@ type ui struct {
 	events   eventsPage
 	history  historyPage
 	monitor  monitorPage
+	network  networkPage
+	sim      simDialog
+	lib      libraryPage
 
 	// The Dashboard's: one tab per bound session, the one shown, the page's
 	// scrolling and each chart's state.
@@ -165,6 +168,7 @@ func newUI(m *model, n *names, version string, tr *i18n.Catalog, src windowSourc
 	// The webview's first tab.
 	u.tab.Selected = indexOf(tabOperations)
 	u.dress()
+	m.desk.setTranslator(tr)
 	return u
 }
 

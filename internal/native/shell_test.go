@@ -3,6 +3,7 @@ package native
 import (
 	"errors"
 	"image"
+	"maps"
 	"os"
 	"strings"
 	"sync"
@@ -116,6 +117,8 @@ type shell struct {
 	app     *fakeApp
 	// said is every message the window showed, in order.
 	said []string
+	// notes is what the desktop was told.
+	notes *fakeNotifier
 }
 
 // fakeApp is the application as the window asks it, holding its settings in
@@ -149,6 +152,13 @@ type fakeApp struct {
 	fakeTraps
 	fakeJournal
 	fakeMonitor
+	fakeNetwork
+	fakeMibSettings
+	fakePresetLibrary
+	fakeNotify
+	fakeBackup
+	fakeSimulator
+	fakeLibrary
 }
 
 func (f *fakeApp) Targets() *app.TargetBook { return f.book }
@@ -215,8 +225,14 @@ func (f *fakeApp) stateOf(key string) string {
 
 func (f *fakeApp) SetSnmpVersion(v string) error        { f.version <- v; return nil }
 func (f *fakeApp) GeneralSettings() app.GeneralSettings { return f.general }
-func (f *fakeApp) TraySetLabels(show, quit string)      {}
-func (f *fakeApp) MonitorCleanup(int) (int64, error)    { return 12, nil }
+
+func (f *fakeApp) StateLoad() (map[string]string, error) {
+	f.stateMu.Lock()
+	defer f.stateMu.Unlock()
+	return maps.Clone(f.state), nil
+}
+func (f *fakeApp) TraySetLabels(show, quit string)   {}
+func (f *fakeApp) MonitorCleanup(int) (int64, error) { return 12, nil }
 func (f *fakeApp) CheckForUpdate() updater.UpdateInfo {
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -250,6 +266,9 @@ func newShell(t *testing.T, width int) *shell {
 		Groups: []app.TargetGroup{{ID: "default", Name: "Default"}},
 	}}
 	m := newModel(func() {})
+	// No test tells the desktop: one that does reads what it was told.
+	s.notes = &fakeNotifier{}
+	m.desk.out = s.notes
 	s.u = newUI(m, &names{}, "test", tr, s.app, os.DirFS("../../frontend/src/i18n"))
 	s.u.heard = func(text string) { s.said = append(s.said, text) }
 	// No test opens the system's dialogs: one that saves gives its own.
@@ -464,17 +483,25 @@ func TestTheVersionSwitchWritesTheSettings(t *testing.T) {
 	}
 }
 
-// A button for what only the webview has yet says so rather than doing
-// nothing.
-func TestAButtonThisWindowCannotAnswerSaysSo(t *testing.T) {
+// The header's simulator button opens the simulator, the buttons on the way
+// opening their dialogs, which are closed again; and what only the webview
+// has yet — the MIB finder — says so rather than doing nothing.
+func TestTheHeadersSimulatorButtonOpensTheSimulator(t *testing.T) {
 	s := newShell(t, 1400)
-	// The simulator's, across the header: the buttons on the way open
-	// their dialogs, which are closed again.
-	for x := 60; x < s.size.X && s.u.toasts.Len() == 0; x += 4 {
+	for x := 60; x < s.size.X && !s.u.sim.open; x += 4 {
 		s.click(x, headerHeight/2)
 		s.frame()
 		s.u.targets.open, s.u.settings.open = false, false
 	}
+	if !s.u.sim.open {
+		t.Fatal("the header's simulator button opened nothing")
+	}
+	s.press(key.NameEscape, 0)
+	if s.u.sim.open || s.u.toasts.Len() != 0 {
+		t.Fatalf("the simulator is open: %v; %d toasts", s.u.sim.open, s.u.toasts.Len())
+	}
+	s.u.notYet(s.u.tr.T("mibFinder.openTitle"))
+	s.frame()
 	if s.u.toasts.Len() != 1 {
 		t.Fatalf("%d toasts", s.u.toasts.Len())
 	}

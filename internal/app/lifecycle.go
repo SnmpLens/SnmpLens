@@ -11,9 +11,11 @@ import (
 
 	"SnmpLens/pkg/dirlock"
 	"SnmpLens/pkg/mib"
+	"SnmpLens/pkg/portmap"
 	"SnmpLens/pkg/service"
 	"SnmpLens/pkg/snmp"
 	"SnmpLens/pkg/storage"
+	"SnmpLens/pkg/topology"
 )
 
 // Options is what package main hands over: the files embedded in the binary.
@@ -83,6 +85,36 @@ func (l *Lifecycle) SecondInstance() { l.a.RevealWindow() }
 // supervision, its producers before its consumers.
 func (l *Lifecycle) Stop() { l.a.shutdown() }
 
+// MibFolders lists the MIB folder and every folder added again, as the MIB
+// settings do when they open, and says how many files each holds.
+func (l *Lifecycle) MibFolders() ([]MibFolder, error) { return l.a.mibFolders() }
+
+// AddMibFolder adds a folder the MIBs load from, its files switched on.
+func (l *Lifecycle) AddMibFolder(dir string) error { return l.a.addMibFolder(dir) }
+
+// RemoveMibFolder removes a folder added.
+func (l *Lifecycle) RemoveMibFolder(dir string) error { return l.a.removeMibFolder(dir) }
+
+// SwitchMibFolder switches every file found in a folder on or off.
+func (l *Lifecycle) SwitchMibFolder(dir string, on bool) error { return l.a.switchMibFolder(dir, on) }
+
+// SwitchMibFiles switches modules' files on or off, as the Library does, and
+// returns the files no folder of the settings holds.
+func (l *Lifecycle) SwitchMibFiles(list []MibSwitch) ([]string, error) {
+	return l.a.switchMibFiles(list)
+}
+
+// DetectMibFolder lists a folder again, what it newly holds switched on: what
+// the Library does after a fetch wrote into the MIB folder.
+func (l *Lifecycle) DetectMibFolder(dir string) error { return l.a.detectMibFolder(dir) }
+
+// MibSources are the index's sources asked and their order, as the renderer
+// keeps them.
+func (l *Lifecycle) MibSources() MibSourcePrefs { return l.a.keptMibSources() }
+
+// SetMibSources writes them.
+func (l *Lifecycle) SetMibSources(p MibSourcePrefs) error { return l.a.keepMibSources(p) }
+
 // LoadMibs loads the MIBs the person switched on, from the folders they added
 // (the interface's snmplens_paths document): what the webview's mibStore loads,
 // for a window drawn in Go, which has no mibStore.
@@ -110,16 +142,25 @@ func (l *Lifecycle) Settings() WindowSettings { return l.a.windowSettings() }
 
 // SetAutoGet is the Operations tab's Auto GET: a GET each time a scalar or
 // a column is chosen in the tree, kept in the settings document.
-func (l *Lifecycle) SetAutoGet(on bool) error { return l.a.setSetting("autoGetEnabled", on) }
+func (l *Lifecycle) SetAutoGet(on bool) error { return l.a.setSetting(on, "autoGetEnabled") }
 
 // SetAutoFillSet writes whether a GET of a writable object fills the SET
 // form with what it read, the Operations tab's Auto-fill SET.
-func (l *Lifecycle) SetAutoFillSet(on bool) error { return l.a.setSetting("autoFillSetEnabled", on) }
+func (l *Lifecycle) SetAutoFillSet(on bool) error { return l.a.setSetting(on, "autoFillSetEnabled") }
 
 // SkipSetConfirm writes the confirmation's "don't ask again": a SET is then
 // sent without asking, until General's "Confirm before sending a SET" is
 // ticked again.
-func (l *Lifecycle) SkipSetConfirm() error { return l.a.setSetting("skipSetConfirm", true) }
+func (l *Lifecycle) SkipSetConfirm() error { return l.a.setSetting(true, "skipSetConfirm") }
+
+// SetMonitorNotifications is the Monitor form's "system notifications":
+// whether a major or critical event is said on the desktop.
+func (l *Lifecycle) SetMonitorNotifications(on bool) error {
+	return l.a.setSetting(on, "monitor", "systemNotifications")
+}
+
+// SetAlertSound is the Monitor form's "play sound on alert".
+func (l *Lifecycle) SetAlertSound(on bool) error { return l.a.setSetting(on, "monitor", "alertSound") }
 
 // RunOperation sends a GET, GETNEXT, GETBULK or WALK to every enabled
 // target with its own identifiers, as the Operations tab does, and keeps it
@@ -131,7 +172,7 @@ func (l *Lifecycle) RunOperation(op Operation) (Ran, error) { return l.a.runOper
 func (l *Lifecycle) SetSnmpVersion(v string) error {
 	switch v {
 	case "v1", "v2c", "v3":
-		return l.a.setSetting("snmpVersion", v)
+		return l.a.setSetting(v, "snmpVersion")
 	}
 	return fmt.Errorf("no SNMP version %q", v)
 }
@@ -229,6 +270,36 @@ func (l *Lifecycle) ListenForTraps() (snmp.TrapListenerInfo, error) {
 	return l.a.StartTrapListener(snmp.TrapListenerRequest{Port: l.a.windowSettings().TrapPort, Users: trapUsers(ids)})
 }
 
+// Discover scans a network as the Network tab's form does: with the default
+// identifiers, or a profile's, and the timeout chosen.
+func (l *Lifecycle) Discover(cidr, profile string, timeout int) ([]snmp.DiscoveryResult, error) {
+	req, err := l.a.discoverRequest(cidr, profile, timeout)
+	if err != nil {
+		return nil, err
+	}
+	return l.a.SnmpDiscover(req), nil
+}
+
+// MapPorts maps a switch's ports, with the ARP caches of the gateways named,
+// each device asked with its own identifiers.
+func (l *Lifecycle) MapPorts(sw string, gateways []string, resolveNames bool) (portmap.Map, error) {
+	req, err := l.a.portMapRequest(sw, gateways, resolveNames)
+	if err != nil {
+		return portmap.Map{}, err
+	}
+	return l.a.PortMapScan(req)
+}
+
+// MapTopology draws the network from the devices chosen, following their
+// neighbours depth hops.
+func (l *Lifecycle) MapTopology(seeds []string, depth int) (topology.Graph, error) {
+	req, err := l.a.topologyRequest(seeds, depth)
+	if err != nil {
+		return topology.Graph{}, err
+	}
+	return l.a.TopologyScan(req)
+}
+
 // ErrOtherWindow is Claim's answer while another window of this application
 // is open for the same account.
 var ErrOtherWindow = errors.New("SnmpLens is already open in another window: close it first")
@@ -257,6 +328,18 @@ func (l *Lifecycle) Claim() (release func(), err error) {
 // opened; refused when they cannot be.
 func (l *Lifecycle) TargetOverrides(address string) (TargetOverrides, error) {
 	return l.a.targetOverrides(address)
+}
+
+// AddSimulatedTarget makes a simulated device a target, as the webview's
+// "Add as target" does (addDeviceAsTarget).
+func (l *Lifecycle) AddSimulatedTarget(id string) (SimulatedTarget, error) {
+	return l.a.addSimulatedTarget(id)
+}
+
+// RecordSimulatedDevice walks a target with its own identifiers into a
+// simulator model, as the webview's recordRequest asks it.
+func (l *Lifecycle) RecordSimulatedDevice(target, name, description, vendor, category string) (SimulatorModelImportResult, error) {
+	return l.a.recordSimulatedDevice(target, name, description, vendor, category)
 }
 
 // SetTargetOverride replaces a target's overrides, its credentials sealed

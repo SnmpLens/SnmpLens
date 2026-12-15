@@ -1,0 +1,182 @@
+package native
+
+import (
+	"errors"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"sync"
+	"testing"
+
+	"SnmpLens/internal/app"
+	"SnmpLens/pkg/network"
+	"SnmpLens/pkg/portmap"
+	"SnmpLens/pkg/snmp"
+	"SnmpLens/pkg/topology"
+)
+
+// fakeNetwork answers the Network tab: a scan finds two devices and misses
+// one, a ping answers, a traceroute says its hops as it goes.
+type fakeNetwork struct {
+	netMu    sync.Mutex
+	netAsked []string
+	emit     func(name string, data any)
+	ports    portmap.Map
+	graph    topology.Graph
+	netErr   error
+}
+
+func (f *fakeNetwork) note(s string) {
+	f.netMu.Lock()
+	defer f.netMu.Unlock()
+	f.netAsked = append(f.netAsked, s)
+}
+
+func (f *fakeNetwork) netCalls() []string {
+	f.netMu.Lock()
+	defer f.netMu.Unlock()
+	return slices.Clone(f.netAsked)
+}
+
+func (f *fakeNetwork) Discover(cidr, profile string, timeout int) ([]snmp.DiscoveryResult, error) {
+	f.note("discover " + cidr + " " + profile + " " + strings.Repeat("s", timeout))
+	if f.emit != nil {
+		f.emit("discoveryProgress", map[string]any{"current": 2, "total": 3, "ip": "10.0.0.2"})
+	}
+	return []snmp.DiscoveryResult{
+		{IP: "10.0.0.1", SysName: "core", Vendor: "Cisco", SysObjectID: "1.3.6.1.4.1.9.1.1208", SysDescr: "=IOS", SysUpTime: "1d", ResponseTime: 12, Reachable: true},
+		{IP: "10.0.0.2", ResponseTime: 2000, Error: "timeout"},
+		{IP: "10.0.0.9", SysName: "edge", ResponseTime: 30, Reachable: true},
+	}, f.netErr
+}
+
+func (f *fakeNetwork) NetworkPing(target string, count int) (network.PingResult, error) {
+	f.note("ping " + target + " " + strings.Repeat("x", count))
+	if f.netErr != nil {
+		return network.PingResult{}, f.netErr
+	}
+	return network.PingResult{Target: target, Sent: count, Received: count - 1, LossPercent: 25, MinMs: 1.5, AvgMs: 2.25, MaxMs: 3,
+		Replies: []float64{1.5, 2.25, 3}}, nil
+}
+
+func (f *fakeNetwork) NetworkTraceroute(target string) ([]network.TracerouteHop, error) {
+	f.note("trace " + target)
+	hops := []network.TracerouteHop{{Hop: 1, IP: "10.0.0.254", RTT1: "1 ms", RTT2: "1 ms", RTT3: "2 ms"}, {Hop: 2, Timeout: true, RTT1: "*", RTT2: "*", RTT3: "*"}}
+	for _, h := range hops {
+		if f.emit != nil {
+			f.emit("tracerouteProgress", h)
+		}
+	}
+	return hops, f.netErr
+}
+
+func (f *fakeNetwork) MapPorts(sw string, gateways []string, resolveNames bool) (portmap.Map, error) {
+	f.note("ports " + sw + " " + strings.Join(gateways, ",") + " " + map[bool]string{true: "names", false: "-"}[resolveNames])
+	return f.ports, f.netErr
+}
+
+func (f *fakeNetwork) PortMapCancel() { f.note("ports cancel") }
+
+func (f *fakeNetwork) MapTopology(seeds []string, depth int) (topology.Graph, error) {
+	f.note("topology " + strings.Join(seeds, ",") + " " + strings.Repeat("h", depth))
+	return f.graph, f.netErr
+}
+
+func (f *fakeNetwork) TopologyCancel() { f.note("topology cancel") }
+
+func openNetwork(t *testing.T, view int) *shell {
+	t.Helper()
+	s := newShell(t, 1400)
+	s.app.emit = func(name string, data any) { s.u.m.onEvent(name, data) }
+	s.app.book = &app.TargetBook{List: []app.Target{
+		{Address: "10.0.0.1", Label: "core", Enabled: true},
+		{Address: "10.0.0.5", Enabled: true},
+	}, Profiles: []app.ProfileRef{{ID: "p-edge", Name: "Edge", Version: "v2c"}}}
+	s.u.tab.Selected = indexOf(tabNetwork)
+	s.frame()
+	s.u.network.view.Selected = view
+	s.frame()
+	return s
+}
+
+// A scan asks with the identifiers chosen and the timeout, says how far it
+// got and what it found, and a device found is added with the profile it
+// answered to; one the list holds is said to be there.
+func TestADiscoveryScansAndAddsWhatAnswered(t *testing.T) {
+	s := openNetwork(t, netDiscovery)
+	p := &s.u.network
+	p.cidr.SetText("  ")
+	s.push(&p.scan)
+	if said := s.settle("no range", func() bool { return len(s.said) > 0 }); said[0] != "192.168.1.0/24, 2001:db8::/120 or ::1" {
+		t.Errorf("no range: %q", said)
+	}
+	p.cidr.SetText("10.0.0.0/29")
+	p.profile.Selected, p.timeout.Selected = 1, 2
+	s.said = nil
+	s.push(&p.scan)
+	said := s.settle("the scan", func() bool { return len(p.results) == 3 && len(s.said) > 0 })
+	if got := s.app.netCalls(); len(got) != 1 || got[0] != "discover 10.0.0.0/29 p-edge sssss" {
+		t.Errorf("asked %q", got)
+	}
+	if said[0] != "Scan complete: 2 device(s) found out of 3 IPs" {
+		t.Errorf("said %q", said)
+	}
+
+	s.tick(&p.reachableOnly)
+	if n := len(p.shownResults()); n != 2 {
+		t.Errorf("%d rows shown with the reachable alone", n)
+	}
+	s.said = nil
+	s.push(p.add["10.0.0.9"])
+	s.settle("added", func() bool { return len(s.said) > 0 })
+	if i := slices.IndexFunc(s.app.book.List, func(t app.Target) bool { return t.Address == "10.0.0.9" }); i < 0 || s.app.book.Profile("10.0.0.9") != "p-edge" {
+		t.Errorf("the device was added as %v with %q", s.app.book.List, s.app.book.Profile("10.0.0.9"))
+	}
+	s.said = nil
+	s.push(&p.addAll)
+	if said := s.settle("all added", func() bool { return len(s.said) > 0 }); said[0] != "All reachable devices are already in targets" {
+		t.Errorf("adding all again: %q", said)
+	}
+
+	fd := &fakeDialogs{path: filepath.Join(t.TempDir(), "scan.csv")}
+	s.u.files = fd
+	s.push(&p.csv)
+	s.settle("the CSV", func() bool { return slices.Contains(s.said, "Saved to "+fd.path) })
+	csv, _ := os.ReadFile(fd.path)
+	want := "IP,SysName,Vendor,SysObjectID,SysDescr,SysUpTime,ResponseTime(ms),Reachable\n" +
+		"10.0.0.1,core,Cisco,1.3.6.1.4.1.9.1.1208,'=IOS,1d,12,true\n10.0.0.9,edge,,,,,30,true"
+	if string(csv) != want || !strings.HasPrefix(fd.asked[0].DefaultFilename, "discovery-") {
+		t.Errorf("exported %q as %q", csv, fd.asked[0].DefaultFilename)
+	}
+}
+
+// A ping says its statistics, the loss in red; a traceroute lists its hops
+// as they come and as it ends; a failure is said.
+func TestAPingAndATracerouteAreRun(t *testing.T) {
+	s := openNetwork(t, netPing)
+	p := &s.u.network
+	p.pingTarget.SetText("10.0.0.1")
+	p.pingCount.Selected = 1
+	s.push(&p.ping)
+	s.settle("the ping", func() bool { return p.pinged != nil })
+	if r := p.pinged; r.Sent != 8 || r.LossPercent != 25 || len(r.Replies) != 3 {
+		t.Errorf("pinged %+v", r)
+	}
+
+	s.u.network.view.Selected = netTraceroute
+	s.frame()
+	p.traceTarget.SetText("8.8.8.8")
+	s.push(&p.trace)
+	s.settle("the traceroute", func() bool { return !p.tracing && len(p.hops) == 2 })
+	if p.hops[1].Timeout != true || p.hops[0].IP != "10.0.0.254" {
+		t.Errorf("hops %+v", p.hops)
+	}
+
+	s.app.netErr = errors.New("no route")
+	s.said = nil
+	s.push(&p.trace)
+	if said := s.settle("a failure", func() bool { return len(s.said) > 0 }); said[0] != "Traceroute failed" {
+		t.Errorf("said %q", said)
+	}
+}

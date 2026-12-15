@@ -81,6 +81,21 @@ func (f *fakeMonitor) MonitorLoadBuckets(id, from, to string, bucket int) ([]sto
 	}, nil
 }
 
+// SetMonitorNotifications and SetAlertSound remember what was written.
+func (f *fakeMonitor) SetMonitorNotifications(on bool) error {
+	f.monMu.Lock()
+	defer f.monMu.Unlock()
+	f.ranges = append(f.ranges, "notify "+strconv.FormatBool(on))
+	return nil
+}
+
+func (f *fakeMonitor) SetAlertSound(on bool) error {
+	f.monMu.Lock()
+	defer f.monMu.Unlock()
+	f.ranges = append(f.ranges, "sound "+strconv.FormatBool(on))
+	return nil
+}
+
 // asked is what the fake was asked, read under its lock.
 func (f *fakeMonitor) asked(of *[]string) []string {
 	f.monMu.Lock()

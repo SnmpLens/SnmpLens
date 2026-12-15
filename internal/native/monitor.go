@@ -30,6 +30,8 @@ type monitorSource interface {
 	MonitorGetStats(sessionID string) (storage.SessionStats, error)
 	MonitorLoadHistoricalData(sessionID, from, to string) ([]storage.DataPoint, error)
 	MonitorLoadBuckets(sessionID, from, to string, bucketSec int) ([]storage.Bucket, error)
+	SetMonitorNotifications(on bool) error
+	SetAlertSound(on bool) error
 }
 
 // maxPollOIDs is MonitorPanel's MAX_OIDS: as many curves as the colour plan
@@ -148,19 +150,22 @@ type sessionCard struct {
 // monitorPage is the Monitor tab: the form that starts polling and a card per
 // session, every session the supervision holds, bound from a preset or not.
 type monitorPage struct {
-	init       bool
-	name       widget.Editor
-	oids       []*pollOID
-	addOID     widget.Clickable
-	excluded   map[string]bool
-	chips      map[string]*widget.Clickable
-	allOrNone  widget.Clickable
-	version    kit.Select
-	interval   kit.Select
-	start      widget.Clickable
-	stopAll    widget.Clickable
-	starting   bool
-	versionTip kit.Tip
+	init bool
+	// sysNotify and alertSound are the settings' monitor.systemNotifications
+	// and monitor.alertSound, written as they are switched.
+	sysNotify, alertSound widget.Bool
+	name                  widget.Editor
+	oids                  []*pollOID
+	addOID                widget.Clickable
+	excluded              map[string]bool
+	chips                 map[string]*widget.Clickable
+	allOrNone             widget.Clickable
+	version               kit.Select
+	interval              kit.Select
+	start                 widget.Clickable
+	stopAll               widget.Clickable
+	starting              bool
+	versionTip            kit.Tip
 	// book is the targets, read again every few seconds: the Targets dialog
 	// writes them.
 	book   *app.TargetBook
@@ -273,6 +278,30 @@ func cadence(ms int) string {
 func (u *ui) monitorUpdate(gtx C, f frame) {
 	p := &u.monitor
 	p.ensure()
+	// The switches show the settings, and write them when switched: the
+	// header says the change at once, the settings are read again after.
+	for _, sw := range []struct {
+		b     *widget.Bool
+		shown bool
+		write func(bool) error
+		set   func(*deskPrefs, bool)
+	}{
+		{&p.sysNotify, f.head.notify.events, u.app.SetMonitorNotifications, func(n *deskPrefs, on bool) { n.events = on }},
+		{&p.alertSound, f.head.notify.sound, u.app.SetAlertSound, func(n *deskPrefs, on bool) { n.sound = on }},
+	} {
+		if !sw.b.Update(gtx) {
+			sw.b.Value = sw.shown
+			continue
+		}
+		on, write, set := sw.b.Value, sw.write, sw.set
+		u.m.changeNotify(func(n *deskPrefs) { set(n, on) })
+		go func() {
+			if err := write(on); err != nil {
+				u.m.tell(message{text: err.Error()}, kit.StateBad)
+			}
+			u.m.refreshHead()
+		}()
+	}
 	if p.book == nil || gtx.Now.Sub(p.bookAt) > 3*time.Second {
 		p.book, p.bookAt = u.app.Targets(), gtx.Now
 		p.ownFor = "\x00" // the identifiers may have changed with them

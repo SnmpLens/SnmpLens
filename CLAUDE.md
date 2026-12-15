@@ -275,6 +275,21 @@ no tray, opens a new one over the same state. A release newer than this copy is 
 and installed from there; a copy a package manager owns is told what updates it instead (`managedNotice`, the
 managers' names held to `utils/updateManager.js`).
 
+**The other sections act at once, as the webview's do** — MIBs, Presets, Notifications and Backup, each written as it
+is changed, never by Save. MIBs (`mibsettings.go`) changes the selection document `mibPathsStore` writes
+(`internal/app/mibfolders.go`: a folder added, removed, switched whole, every field it does not own kept) and the
+sources the finder asks (`orderedSources`, `setSourceOn` and `moveSource` ported beside a test), and loads the MIBs
+again only when asked, as the webview's Reload does. Presets (`presetsettings.go`) is the library with each preset's
+cost and its problems in the window's words. Notifications (`notifysettings.go`, `notifysink.go`) is the
+destinations, the rules and the delivery log, and the destination's editor beside its message's, previewed by Go
+after a pause in typing, the latest answer alone kept; a field the form does not show is kept as it was read.
+**Backup's renderer half is Go's here** (`internal/app/windowbackup.go`): `collectRendererState` and
+`applyRendererState` over the documents Go keeps — the credentials opened, taken out by `fields()`'s keys
+(`credentialSlots`) and sealed again under this machine's key on the way back, never written in the clear — and,
+since a window drawn by Gio cannot reload as the webview does after a restore, `afterRestore` closes the settings and
+reads again what the window keeps: the theme, the language, the documents (`adoptDocuments`, what the start reads),
+the MIBs and the targets.
+
 **The MIB panel is the webview's** (`mibtree.go`, `mibview.go`): the tree the load returns, searched and filtered by
 `filterTree`'s rule, compact by default, with its breadcrumb, keyboard, favourites and details; what a node offers
 is `utils/mibNode.js`'s lists, held to them by `mibnode_test.go`. The favourites are the webview's document
@@ -330,8 +345,7 @@ counter would read `1.234567e+06`. Two walks are compared as `DiffModal.svelte` 
 order. An entry of the Operations tab's recent list opens the tab on it, as `highlightId` does, with the filters
 emptied: the webview's start empty each time its panel is mounted, these are kept.
 
-**The Monitor tab is the webview's, in part** (`internal/native/monitor.go`, `monitorview.go`; what is left is in
-`design/native-ui.md`, step 6). Its form starts polling through `Lifecycle.StartPolling` (`internal/app/polling.go`),
+**The Monitor tab is the webview's** (`internal/native/monitor.go`, `monitorview.go`). Its form starts polling through `Lifecycle.StartPolling` (`internal/app/polling.go`),
 `pollingStore.startPolling` in Go: each target asked with its own identifiers, a session per set of them named after
 what tells it from the others, the version the form picks applying to the targets on the defaults, a band kept only
 with a bound. The model holds every session — the Dashboard draws those bound from a preset — with each reading's
@@ -345,6 +359,48 @@ window's, and rendered on another. A click that changes what the page is (a char
 the next frame (`model.post`): the frame reading it is already drawing the page as it was. The form and every card's
 view are the webview's own document, `snmpMonitorView` (`monitordoc.go`), read and written in its words with what
 this window does not read kept, so the two windows remember one Monitor.
+
+**The desktop is told as the webview tells it** (`internal/native/notify.go`, `notify_*.go`): a trap while the window
+is not in front, the first of ten seconds at once and the rest as one "and N more"; a major or critical event at most
+every thirty seconds, with the alert sound — `traps.nativeNotifications`, `monitor.systemNotifications` and
+`monitor.alertSound`, the last two the Monitor form's switches. Decided on a goroutine of its own and not in a frame
+(`desk`), since a hidden or closed window draws none and a notification is for exactly then; what reaches the system
+goes through `notificationText`, notifyText.js case for case, since part of it is what a trap's sender wrote. Linux
+asks the desktop's notification server over D-Bus, with a default action so that a click raises this window rather
+than starting the desktop entry; Windows shows a toast under the webview's AppUserModelID and activator, never through
+go-toast's PowerShell fallback; macOS AppleScript's `display notification`, the text as the script's arguments.
+
+**The Network tab is the webview's** (`internal/native/network.go`, `networkview.go`, `portmap.go`, `topology.go`): the
+discovery, ping, traceroute, the port map and the topology, each asked through `Lifecycle` with the request Go builds
+as the renderer builds it (`internal/app/network.go`: the scan's profile, `getEffectiveSettings` per device, the
+template a neighbour nobody listed is asked with). What a scan says of itself arrives as the webview's events
+(`discoveryProgress`, `portmap:progress`, ...), kept by the model (`netProgress`). The port map's rows and CSV are
+`utils/portMap.js`'s and the layout is `utils/topology.js`'s, each held to the renderer by a table both tests read
+(`internal/native/testdata/portrows.json`, `topolayout.json`) — the layout within a hundredth of the map's size, not
+to the bit: Go's sine and cosine differ from V8's in the last bit, and three hundred steps carry it. Each product
+is rounded on its own (`topoHypot`, `float64(a*b)`), because arm64 fuses a product and a sum into one rounding and
+macOS drew a device of a small map a whole unit away. The map's SVG
+is written in Go with the theme's colours.
+
+**The simulator is the webview's** (`internal/native/simulator.go` and the `sim*.go` beside it), opened from the
+header over the bound methods the webview calls. The form is `utils/simulator.js`'s, ported pure (`simdraft.go`:
+`deviceProblems`, `devicePayload`, `previewPayload`) and held to its cases by the tests; "Add as target" and recording
+a device are built in Go as the renderer builds them (`internal/app/simtarget.go`: `addDeviceAsTarget`, through
+`sealedOverride`, which `SetTargetOverride` shares; `recordRequest` from the target's identifiers). A category, a model
+or a parameter names its key at run time, which the key test cannot read, so `TestEverySimulatorKeyBuiltIsTranslated`
+asks `en.json` for every one `pkg/simulator` serves.
+
+**The MIB Library is the webview's** (`internal/native/miblibrary.go`, `miblibraryview.go`, `mibmodule.go`), the MIB
+tab's first view; the Editor is not drawn yet. Every state is Go's, read through `MibLibrarySearch` and
+`MibModuleInfo` as the renderer reads it, and what the panel decides is `utils/mibLibrary.js`'s, ported and held to its
+cases. The dependency diagram is `utils/mibDiagram.js`'s layout in Go (`mibdiagram.go`), held to it EXACTLY by one
+table both tests read (`testdata/mibdiagram.json`): the layout is integer steps and averages, with nothing for the
+last bit of a sine to differ in. A module is switched where the settings keep its file (`Lifecycle.SwitchMibFiles`,
+`folderKeyOf` in `internal/app/mibfolders.go`, which `setSwitched` does in the renderer's store), then the MIBs are
+loaded; a fetch from the sources is `MibIndexFetch` one module after another, then `DetectMibFolder` and a load, and
+its import report (`mibimportreport.go`, `buildImportReport` held to `importReport.js`'s cases) opens when it has
+something to say. Each load's diagnostics are kept by the tree (`mibTree.load`), since the Library and the report both
+read them. The verdicts after a load are asked off the window's goroutine: the first after a load analyses every file.
 
 **Files come and go through the system's dialogs** (`internal/native/files.go`, `dialog_*.go`, `clip*.go`), which
 `app.Desktop`'s are too: the FileChooser portal on Linux, which is GNOME's or KDE's own dialog and the only one a

@@ -118,6 +118,14 @@ func (u *ui) monitorForm(gtx C, f frame) D {
 			layout.Rigid(func(gtx C) D { return u.inlineTop(gtx, tr.T("monitor.targetsToWatch"), 3, u.targetChips) }),
 			gap,
 			layout.Rigid(func(gtx C) D { return u.pollControls(gtx, f) }),
+			gap,
+			// .notification-options: what the desktop is told of an alert.
+			layout.Rigid(func(gtx C) D {
+				return kit.Flow(gtx, 18,
+					th.Checkbox(&p.sysNotify, tr.T("monitor.systemNotifications")).Layout,
+					th.Checkbox(&p.alertSound, tr.T("monitor.alertSound")).Layout,
+				)
+			}),
 		)
 	})
 }

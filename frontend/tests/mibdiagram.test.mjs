@@ -1,5 +1,7 @@
 // The dependency diagram's layout (utils/mibDiagram.js).
 
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { diagramOf, routePath, labelOf, boxWidth, neighbourhood, LAYOUT, MORE, INDEX } from '../src/utils/mibDiagram.js';
 
 let failures = 0;
@@ -153,6 +155,16 @@ check('a hover lights the arrows in and out', lit.edges.size === 3 && lit.nodes.
 check('nothing hovered, nothing lit', neighbourhood(d, '').edges.size === 0);
 
 check('no module, no diagram', diagramOf(vendor, '').nodes.length === 0 && diagramOf(null, 'X').nodes.length === 1);
+
+// internal/native/testdata/mibdiagram.json is what this layout draws for
+// fifteen graphs; mibdiagram_test.go holds the native window's to it. Changed
+// here, the file is written again and the Go follows.
+const shared = JSON.parse(readFileSync(join(process.cwd(), '..', 'internal', 'native', 'testdata', 'mibdiagram.json'), 'utf8'));
+for (const [i, c] of shared.cases.entries()) {
+  const got = diagramOf(c.graph, c.root, c.options);
+  const drawn = { ...got, edges: got.edges.map(({ from, to, back, implied, path }) => ({ from, to, back, implied, path })) };
+  check(`graph ${i} is drawn as the native window's table says`, JSON.stringify(drawn) === JSON.stringify(c.diagram));
+}
 
 if (failures) {
   console.error(`\n${failures} failure(s)`);

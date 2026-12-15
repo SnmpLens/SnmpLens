@@ -201,8 +201,18 @@ Proposed on 2026-12-15, the prototype seen.
     over the same state. Then SNMP (`snmp.go`, `snmpview.go`): the default identifiers, the
     credential profiles with their editor and the connection test, edited as a copy that Save writes; Go reads them
     opened and writes them sealed, and has the sessions and the trap listener follow (`internal/app/snmpsettings.go`,
-    `Lifecycle.SnmpIdentifiers`, `SaveSnmpIdentifiers`). Then MIBs and presets, Notifications,
-    Backup. Left out on purpose: Reset and Debug, and anonymous mode, which masks what the webview shows and nothing
+    `Lifecycle.SnmpIdentifiers`, `SaveSnmpIdentifiers`). Then MIBs (`mibsettings.go`): the verdicts of
+    the loaded files counted, the folders with Open, Remove (asked first) and every file switched on or off, a folder
+    typed, browsed or offered by the system added, Reload, and the MIB index's sources in their order with their
+    names downloaded or removed — written to the webview's documents as its stores write them
+    (`internal/app/mibfolders.go`); the Library's button waits for the Library. Presets (`presetsettings.go`): the
+    library, a preset opened on its cost, its problems and its widgets, files and map backgrounds imported and
+    deleted. Notifications (`notifysettings.go`, `notifysink.go`): the destinations with Test, the rules, the
+    delivery log with its dead letters retried, the destination's editor of each kind beside the template's with
+    its variables and Go's preview, and the rule's editor. Backup (`backupsettings.go`): the export with or without
+    the credentials under a passphrase, a backup chosen or one a restore made first, and the restore, whose
+    renderer half Go does here (`internal/app/windowbackup.go`) and after which the window reads again what it keeps
+    rather than reloading. Left out on purpose: Reset and Debug, and anonymous mode, which masks what the webview shows and nothing
     of this window yet.
   - [x] **d. A target's identifiers resolved in Go** (`internal/app/targets.go`): `getEffectiveSettings` — its
     profile, its overrides or the defaults, then its transport and a port the address names — with the profiles read
@@ -312,7 +322,9 @@ Proposed on 2026-12-15, the prototype seen.
   handle, full screen, the visible window as CSV and the chart as a PNG drawn off screen by Gio's headless renderer;
   a past range read whole up to two hours and in about five hundred buckets beyond, charted and tabled; and the form
   and every card's view kept in the webview's own document (`snmpMonitorView`), so the two windows remember one
-  Monitor. Left: the desktop notifications and the sound.
+  Monitor. Then the desktop's notifications (`notify.go`, `notify_*.go`), as trapStore and eventsStore send them —
+  a trap while the window is not in front, through a gate of ten seconds, a major or critical event every thirty
+  seconds at most with the alert sound — and the form's two switches that ask for them.
   Then the files (`files.go`, `dialog_*.go`, `clip*.go`): the system's own dialogs, which `app.Desktop` asks for too
   — the FileChooser portal on Linux (`pkg/portal`), zenity where no portal answers, the common item dialog on
   Windows, AppleScript's on macOS — and every export of the pages above, written as the webview writes it (the
@@ -320,6 +332,49 @@ Proposed on 2026-12-15, the prototype seen.
   puts the table on the clipboard as HTML beside its text on Windows ("HTML Format") and macOS (the pasteboard,
   through JavaScript for Automation); on Linux Gio holds the clipboard and offers text alone, so the table goes as
   tab-separated lines, which LibreOffice pastes as a table.
+  Then Network (`internal/native/network.go`, `networkview.go`, `portmap.go`, `topology.go`, `topolayout.go`):
+  `DiscoveryPanel.svelte` and its four tools whole, each request built in Go as the renderer builds it
+  (`internal/app/network.go`: `Lifecycle.Discover`, `MapPorts`, `MapTopology`). The discovery scans a range with the
+  defaults or a profile, says how far it got, and adds what answered with the profile it answered to; ping and
+  traceroute show their hops as they come. The port map reads a switch and the ARP caches chosen beside it, says what
+  it is reading, and lists its ports with what is plugged into each — the rows and the CSV `utils/portMap.js`'s, held
+  to it by one table both tests read (`testdata/portrows.json`). The topology walks the devices chosen to the depth
+  chosen and draws them as `utils/topology.js` lays them out (`testdata/topolayout.json`: a small map lands where the
+  webview puts it, a larger one within a hundredth of its size, since Go's sine and cosine differ from V8's in the
+  last bit and three hundred steps carry it); the wheel zooms about the pointer, a drag pans or moves a device, a
+  click describes one and its links, and the SVG is written in Go with the theme's colours, where the webview's copy
+  of its own drawing leaves the stylesheet behind.
+  Then the simulator (`internal/native/simulator.go`, `simulatorview.go`, `simeditor.go`, `simeditorview.go`,
+  `simpicker.go`, `simcabling.go`, `simfaults.go`, `simdraft.go`): `SimulatorModal.svelte` whole, opened from the
+  header. The devices by category, each started, stopped, restarted, duplicated, exported with or without its
+  passwords (asked every time), edited or deleted, sent a notification on request, given its faults on the running
+  device, and added as a target (`Lifecycle.AddSimulatedTarget`, `addDeviceAsTarget` in Go: the target the device's
+  address with its port unless 161, its identifiers the most secure version it answers and the ones that write); the
+  bench's cables, plugged from a free port of one device to a free port of another and unplugged. The editor's five
+  tabs with the problems on the tab they are on (`simdraft.go`: `deviceProblems`, `devicePayload` and
+  `previewPayload` ported, held to the JavaScript's cases by the tests): the model picker with its search, its
+  categories, a custom model exported or deleted, models imported and a device recorded into one
+  (`Lifecycle.RecordSimulatedDevice`, the request built from the target's identifiers as `recordRequest` builds it);
+  the versions, the communities and the users; the destinations and the schedules; the parameters, the values of its
+  own and the preview, asked after a pause and again every five seconds, the latest answer alone kept, with no
+  secret sent; the faults. What Go serves — a category, a model, a parameter — names its key at run time, so a test
+  holds each to `en.json`, the literal ones being the key test's.
+  Then the MIB Library (`internal/native/miblibrary.go`, `miblibraryview.go`, `mibmodule.go`, `mibdiagram.go`,
+  `mibdiagramview.go`, `mibimportreport.go`): the MIB tab's two views, the Editor's said not drawn yet, and
+  `MibLibraryPanel.svelte` whole. The search typed and asked after a pause, the latest answer alone kept, a page at a
+  time; the states with their counts; the scope, the library or the sources too, and one source; the modules a search
+  by name lacked the names of, offered to download. A module chosen is described (`MibModuleInfo`, asked again after
+  every load): its file, its verdict, its identity, what the last load could not import (`dependencyRoll`), its
+  revisions, its imports and importers, its copies in the sources, and its dependencies drawn as
+  `utils/mibDiagram.js` lays them out — ported, and held to the JavaScript by one table both tests read
+  (`testdata/mibdiagram.json`, exactly, which the topology's floating point never allowed). Switched on or off where
+  the settings keep its file (`Lifecycle.SwitchMibFiles`, `folderKeyOf` in Go), something importing it asked about
+  first, then the MIBs loaded; fetched from the sources one module after another, the MIB folder listed again
+  (`Lifecycle.DetectMibFolder`) and the MIBs loaded, and the import report (`buildImportReport` ported, held to
+  `importReport.js`'s cases) opened when there is something to read; diagnosed, exported with what it imports, shown
+  in the tree. The view and the scope are the webview's documents (`snmplens_mib_view`,
+  `snmplens_library_sources`); what a run-time key names — a state, a verdict, a fetch's problem, an import's
+  reason, a diagnosis's stage — is held to `en.json` by a test.
 - [ ] **7. The end.** Wails, Node, Svelte, `wailsjs` and WebKitGTK removed; the tray (`fyne.io/systray`, already
   independent of Wails), single instance, file drops and dialogs, background mode and its close decision done in Go;
   the `.deb`, `.rpm` and Flatpak depend on Gio's libraries instead of WebKitGTK; the site's captures from the

@@ -87,4 +87,15 @@ const csv = P.csvRows(map);
 check('the CSV has a header, a row per station and one per empty port', csv.length === 5 && csv[0][0] === 'port');
 check('the CSV says which port is an uplink, and to whom', csv[4][5] === 'core Te1/1/1' && csv[4][6] === 'yes');
 
+// --- the table the native window reads too ------------------------------------
+// internal/native/testdata/portrows.json is read by portmap_test.go as well, so
+// the two windows keep and write the same rows.
+const shared = JSON.parse(readFileSync(join(process.cwd(), '..', 'internal', 'native', 'testdata', 'portrows.json'), 'utf8'));
+for (const c of shared.cases) {
+  const got = P.portRows(shared.map, c).map((r) => `${r.port.ifIndex}/${r.station ? r.station.mac : '-'}${r.first ? '/first' : ''}`);
+  check(`the shared rows for ${JSON.stringify({ query: c.query, usedOnly: c.usedOnly })}`,
+    JSON.stringify(got) === JSON.stringify(c.rows), JSON.stringify(got));
+}
+check('the shared CSV', JSON.stringify(P.csvRows(shared.map).map((r) => r.map(String))) === JSON.stringify(shared.csv));
+
 process.exit(failures ? 1 : 0);

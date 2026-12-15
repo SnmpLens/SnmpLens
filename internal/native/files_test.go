@@ -130,6 +130,8 @@ type fakeDialogs struct {
 	path  string
 	asked []app.FileDialog
 	err   error
+	// picked is what OpenFiles answers.
+	picked []string
 }
 
 func (f *fakeDialogs) calls() int {
@@ -140,7 +142,10 @@ func (f *fakeDialogs) calls() int {
 
 func (f *fakeDialogs) OpenFile(d app.FileDialog) (string, error) { return "", nil }
 func (f *fakeDialogs) OpenFiles(d app.FileDialog) ([]string, error) {
-	return nil, nil
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.asked = append(f.asked, d)
+	return f.picked, f.err
 }
 func (f *fakeDialogs) OpenDirectory(d app.FileDialog) (string, error) { return "", nil }
 func (f *fakeDialogs) SaveFile(d app.FileDialog) (string, error) {

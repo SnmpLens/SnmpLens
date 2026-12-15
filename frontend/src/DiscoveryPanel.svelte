@@ -113,7 +113,7 @@
         targets: lines.join('\n'),
         targetOverrides: withScanProfile($settingsStore.targetOverrides, added),
       });
-      notificationStore.add(t('discovery.addedMultiple', { values: { count: added } }), 'success');
+      notificationStore.add(t('discovery.addedMultiple', { values: { count: added.length } }), 'success');
     } else {
       notificationStore.add(t('discovery.allAlreadyInTargets'), 'info');
     }

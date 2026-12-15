@@ -82,6 +82,17 @@ type model struct {
 	progress     int
 	progressSaid bool
 
+	// net is what the Network tab's scans said of themselves.
+	net netProgress
+	// sim counts what the simulator said: its devices changed, its models
+	// changed, and how many objects a recording has walked.
+	sim simNews
+	// symbols counts mib:symbols: the sources' object names read, which the
+	// Library's page that said "reading" asks again for.
+	symbols int
+	// desk is what the desktop is told (notify.go).
+	desk *desk
+
 	invalidate func()
 }
 
@@ -93,6 +104,7 @@ func newModel(invalidate func()) *model {
 		mibs:       -1,
 		head:       head{targets: -1, version: "v2c"},
 		refresh:    make(chan struct{}, 1),
+		desk:       newDesk(nil),
 		invalidate: invalidate,
 	}
 }
@@ -397,6 +409,9 @@ func (m *model) onEvent(name string, data ...interface{}) {
 			}
 		}
 		m.mu.Unlock()
+		if t != nil {
+			m.desk.offer(t)
+		}
 		m.refreshHead()
 	case "trapError":
 		if len(data) > 0 {
@@ -412,13 +427,41 @@ func (m *model) onEvent(name string, data ...interface{}) {
 					m.eventsIn = m.eventsIn[len(m.eventsIn)-maxLiveEvents:]
 				}
 				m.mu.Unlock()
+				m.desk.offer(e)
 			} else {
 				log.Printf("native: event:new: %v", err)
 			}
 		}
 		m.refreshHead()
 	case "simulator:changed":
+		m.mu.Lock()
+		m.sim.devices++
+		m.mu.Unlock()
+		m.invalidate()
 		m.refreshHead()
+	case "mib:symbols":
+		m.mu.Lock()
+		m.symbols++
+		m.mu.Unlock()
+		m.invalidate()
+	case "simulator:models":
+		m.mu.Lock()
+		m.sim.models++
+		m.mu.Unlock()
+		m.invalidate()
+	case "simulator:recording":
+		var n int
+		if len(data) == 0 || readJSON(data[0], &n) != nil {
+			return
+		}
+		m.mu.Lock()
+		m.sim.recorded = n
+		m.mu.Unlock()
+		m.invalidate()
+	case "discoveryProgress", "tracerouteProgress", "portmap:progress", "topology:progress":
+		if len(data) > 0 {
+			m.onNetEvent(name, data[0])
+		}
 	case "update:progress":
 		if len(data) == 0 {
 			return
@@ -439,6 +482,25 @@ func (m *model) onEvent(name string, data ...interface{}) {
 		m.mu.Unlock()
 		m.invalidate()
 	}
+}
+
+// simNews is what the simulator said since the window started: a count
+// of each change, which the dialog compares with what it last read.
+type simNews struct {
+	devices, models, recorded int
+}
+
+func (m *model) simNews() simNews {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return m.sim
+}
+
+// symbolsRead counts the times the sources' object names were read.
+func (m *model) symbolsRead() int {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return m.symbols
 }
 
 // takeProgress is how far an update's download has got, when that was said

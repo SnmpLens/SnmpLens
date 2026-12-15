@@ -93,3 +93,10 @@ func Names() []string {
 	sort.Strings(names)
 	return names
 }
+
+// SVG is an icon's inner SVG as Lucide writes it, for a drawing exported as
+// SVG: drawn in a 24-unit box with stroke="currentColor".
+func SVG(name string) (string, bool) {
+	s, ok := sources[name]
+	return s, ok
+}

@@ -2605,7 +2605,9 @@ the fix's two lines until the toolchain `go.mod` names has it. The module is
 13 MB gzipped and reproducible — built without the commit stamped in, a function of the sources alone — named by its
 checksum; each regeneration that changed Go adds that to the history, so it is
 regenerated at a release, not per commit. CI builds it, opens every tab in Chrome (`--check`), and runs
-`pkg/storage`'s and `internal/engine`'s tests under the browser's runtime (`tools/nativedemo/gotest.mjs`).
+`pkg/storage`'s and `internal/engine`'s tests under the browser's runtime (`tools/nativedemo/gotest.mjs`). CodeQL
+leaves the folder out (`codeql.yml`'s `paths-ignore`): what is ours there is a copy of `tools/nativedemo/`, analysed
+where it is written, and the rest is SQLite's and Go's as they ship it.
 
 The captured PNGs are intermediates and are NOT committed: the pages serve WebP at two widths
 (`tools/webp.mjs`, `-preset text` because the photo presets smear the 1 px stems of a 12 px

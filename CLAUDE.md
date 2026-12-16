@@ -247,8 +247,10 @@ be taken for an update.
 `internal/native/interface.go`, `settings/GeneralSettings.svelte`): `InterfaceSet` writes the choice at once,
 `InterfaceRestart` starts this executable again told to wait for this process (`--after-update`, the updater's
 wait: both windows hold a lock an account has one of; then the window's lock itself, `dirlock.WaitFree`) and then
-quits — in a Flatpak through `flatpak-spawn`, a sandbox of its own, since a child of this process dies with this
-sandbox's process namespace and cannot see this process's ID, so it waits for the lock alone — and the report opens
+quits — in a Flatpak through the Flatpak portal's `Spawn` (`flatpak.Spawn`), a sandbox of its own, since a child of
+this process dies with this sandbox's process namespace and cannot see this process's ID, so it waits for the lock
+alone; never `flatpak-spawn`, which waits for what it started and kept the old sandbox up beside the new one — and the
+report opens
 `.github/ISSUE_TEMPLATE/native-window.yml` with the version and the system filled in — and nothing else of the
 machine; `TestTheReportFormHasTheFieldsTheAddressFills` holds the form's ids to the address, since GitHub ignores a
 parameter no field has. The native window introduces itself once (`Lifecycle.Welcomed`, kept in the same file): what

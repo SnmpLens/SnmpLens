@@ -276,7 +276,7 @@ func TestTheNextCopyIsStartedWhereItOutlivesThisOne(t *testing.T) {
 		t.Errorf("outside a sandbox: %q", got)
 	}
 	got := relaunchCommand("/app/bin/snmplens", 2, true)
-	if strings.Join(got, " ") != "flatpak-spawn /app/bin/snmplens "+updater.AfterUpdateFlag {
-		t.Errorf("in a Flatpak: %q; want flatpak-spawn, and no process ID the other sandbox cannot see", got)
+	if strings.Join(got, " ") != "/app/bin/snmplens "+updater.AfterUpdateFlag {
+		t.Errorf("in a Flatpak: %q; want no process ID the other sandbox cannot see", got)
 	}
 }

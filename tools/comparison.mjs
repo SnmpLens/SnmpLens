@@ -1,10 +1,11 @@
 #!/usr/bin/env node
 //
-// Writes the comparison table into the two places that publish it, from the one
-// place that holds it: tools/comparison.json.
+// Writes the comparison table into the places that publish it, from the one
+// place that holds it: tools/comparison.json — whole on docs/comparison.html and
+// in README.md, and as a short table on the five home pages, in their languages.
 //
-//   node tools/comparison.mjs            # write docs/comparison.html and README.md
-//   node tools/comparison.mjs --check    # fail if either is out of date
+//   node tools/comparison.mjs            # write them
+//   node tools/comparison.mjs --check    # fail if any is out of date
 //
 // It exists because the table is published TWICE and its content rots: prices
 // change, a version ships, a vendor rewrites a feature list. Two copies edited
@@ -167,6 +168,72 @@ at, is on [the comparison page](https://snmplens.com/comparison.html).
 ${END}`;
 }
 
+// The home pages carry a short table of their own, in their own language: the
+// rows a visitor deciding between these products reads first, each naming the
+// row of the full table it summarises (data.summary). It is written here, beside
+// the full one, so that a fact changed in the data changes on every page.
+const SUMMARY_START = '<!-- comparison-summary:start -->';
+const SUMMARY_END = '<!-- comparison-summary:end -->';
+const HOMES = [
+  { lang: 'en', file: 'docs/index.html' },
+  { lang: 'fr', file: 'docs/fr/index.html' },
+  { lang: 'de', file: 'docs/de/index.html' },
+  { lang: 'es', file: 'docs/es/index.html' },
+  { lang: 'zh', file: 'docs/zh/index.html' },
+];
+
+/** A string of the summary in one language, refusing one that is missing: a
+ *  page in French with an English cell in it is a gap nobody reports. */
+function said(entry, lang, what) {
+  const text = entry && entry[lang];
+  if (typeof text !== 'string' || !text) throw new Error(`summary: ${what} has no ${lang} text`);
+  return text;
+}
+
+function renderSummary(lang) {
+  const s = data.summary;
+  if (!s) throw new Error('comparison.json has no summary');
+  const head = products
+    .map((p) => `<th scope="col"${p.id === 'snmplens' ? ' data-us' : ''}>${escapeHtml(p.name)}</th>`)
+    .join('\n            ');
+  const body = s.rows
+    .map((r) => {
+      if (!data.rows.some((row) => row.label === r.row)) {
+        throw new Error(`summary: "${r.row}" names no row of the table`);
+      }
+      const cells = products
+        .map((p) => {
+          const key = r.cells[p.id];
+          const word = s.words[key];
+          if (!word) throw new Error(`summary: "${r.row}" gives ${p.id} the unknown word "${key}"`);
+          const us = p.id === 'snmplens' ? ' data-us' : '';
+          return `<td${us}>${escapeHtml(said(word, lang, `the word "${key}"`))}</td>`;
+        })
+        .join('\n            ');
+      return `<tr>\n            <th scope="row">${escapeHtml(said(r.label, lang, `"${r.row}"`))}</th>\n            ${cells}\n          </tr>`;
+    })
+    .join('\n          ');
+  const [before, after] = said(s.note, lang, 'the note').split('{date}');
+  return `${SUMMARY_START}
+    <!-- ${WARNING} -->
+    <div class="h-compare">
+      <table>
+        <caption class="visually-hidden">${escapeHtml(said(s.caption, lang, 'the caption'))}</caption>
+        <thead>
+          <tr>
+            <td></td>
+            ${head}
+          </tr>
+        </thead>
+        <tbody>
+          ${body}
+        </tbody>
+      </table>
+    </div>
+    <p class="h-sources">${escapeHtml(before)}<time datetime="${data.checked}">${data.checked}</time>${escapeHtml(after ?? '')}</p>
+    ${SUMMARY_END}`;
+}
+
 /** A file's content with its line endings normalised, and which kind it used.
  *
  *  Comparing raw bytes was wrong on Windows and silently so. git checks these
@@ -183,14 +250,14 @@ function read(file) {
 
 /** Replace the region between the markers, and refuse a file that has none:
  *  appending the table to a file that lost its markers would publish it twice. */
-function splice(file, block) {
+function splice(file, block, start = START, end = END) {
   const { text } = read(file);
-  const from = text.indexOf(START);
-  const to = text.indexOf(END);
+  const from = text.indexOf(start);
+  const to = text.indexOf(end);
   if (from < 0 || to < 0) {
-    throw new Error(`${file} has no ${START} … ${END} markers`);
+    throw new Error(`${file} has no ${start} … ${end} markers`);
   }
-  return text.slice(0, from) + block + text.slice(to + END.length);
+  return text.slice(0, from) + block + text.slice(to + end.length);
 }
 
 /** The two publications, each with the block it should currently hold.
@@ -200,12 +267,19 @@ export function targets() {
   return [
     { file: PAGE, name: 'docs/comparison.html', block: renderHtml() },
     { file: README, name: 'README.md', block: renderMarkdown() },
+    ...HOMES.map(({ lang, file }) => ({
+      file: join(root, file),
+      name: file,
+      block: renderSummary(lang),
+      start: SUMMARY_START,
+      end: SUMMARY_END,
+    })),
   ];
 }
 
 /** Which publications no longer match the data. Empty means both are current. */
 export function outOfDate() {
-  return targets().filter((t) => splice(t.file, t.block) !== read(t.file).text);
+  return targets().filter((t) => splice(t.file, t.block, t.start, t.end) !== read(t.file).text);
 }
 
 export { data, escapeMd };
@@ -222,7 +296,7 @@ if (invoked) {
     if (check) {
       console.error(`comparison: ${t.name} is out of date`);
     } else {
-      const next = splice(t.file, t.block);
+      const next = splice(t.file, t.block, t.start, t.end);
       // Put the file's own line endings back, so that writing on Windows does
       // not turn a CRLF working copy into an LF one and show every line as
       // changed to whoever opens it next.
@@ -236,8 +310,8 @@ if (invoked) {
       console.error('\nRun: node tools/comparison.mjs');
       process.exit(1);
     }
-    console.log(`comparison: both renderings match tools/comparison.json (checked ${data.checked}).`);
+    console.log(`comparison: every rendering matches tools/comparison.json (checked ${data.checked}).`);
   } else if (!stale.length) {
-    console.log('comparison: both renderings were already up to date.');
+    console.log('comparison: every rendering was already up to date.');
   }
 }

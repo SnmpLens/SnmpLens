@@ -213,5 +213,226 @@
     }
   ],
 
-  "baseline": "None of these replaces Net-SNMP. `snmpwalk`, `snmpget` and `snmptrapd` are the reference implementation, they are already on the machine, and they are scriptable in a way no window is. SnmpLens is what you reach for when you want to read a MIB tree, see a table decoded by its INDEX, watch a value over time or receive a trap without writing a pipeline — not a replacement for the command line."
+  "baseline": "None of these replaces Net-SNMP. `snmpwalk`, `snmpget` and `snmptrapd` are the reference implementation, they are already on the machine, and they are scriptable in a way no window is. SnmpLens is what you reach for when you want to read a MIB tree, see a table decoded by its INDEX, watch a value over time or receive a trap without writing a pipeline — not a replacement for the command line.",
+
+  "summary": {
+    "_comment": [
+      "The short table on the five home pages, in each language they are written in. Each row",
+      "names the row of the full table above that it summarises, by its label, and the tool",
+      "refuses one that names no row: reword a row there and its summary here goes with it.",
+      "A cell names a word below, so that a fact is translated once."
+    ],
+    "rows": [
+      {
+        "row": "The free version may be used at work",
+        "label": {
+          "en": "Use at work",
+          "fr": "Usage en entreprise",
+          "de": "Beruflich nutzbar",
+          "es": "Uso en el trabajo",
+          "zh": "可用于工作"
+        },
+        "cells": {
+          "snmplens": "yes",
+          "ireasoning": "no",
+          "manageengine": "yes",
+          "snmpb": "yes"
+        }
+      },
+      {
+        "row": "SNMPv3 in the version you can use for free",
+        "label": {
+          "en": "SNMPv3",
+          "fr": "SNMPv3",
+          "de": "SNMPv3",
+          "es": "SNMPv3",
+          "zh": "SNMPv3"
+        },
+        "cells": {
+          "snmplens": "yes",
+          "ireasoning": "noFrom495",
+          "manageengine": "yes",
+          "snmpb": "yes"
+        }
+      },
+      {
+        "row": "MIB modules the free version loads",
+        "label": {
+          "en": "MIB modules loaded",
+          "fr": "Modules MIB chargés",
+          "de": "Geladene MIB-Module",
+          "es": "Módulos MIB cargados",
+          "zh": "可加载的 MIB 模块"
+        },
+        "cells": {
+          "snmplens": "noLimit",
+          "ireasoning": "ten",
+          "manageengine": "noStatedLimit",
+          "snmpb": "noStatedLimit"
+        }
+      },
+      {
+        "row": "Monitoring that continues with the window closed",
+        "label": {
+          "en": "Monitoring with the window closed",
+          "fr": "Supervision fenêtre fermée",
+          "de": "Überwachung bei geschlossenem Fenster",
+          "es": "Monitorización con la ventana cerrada",
+          "zh": "关闭窗口后继续监控"
+        },
+        "cells": {
+          "snmplens": "evenAsService",
+          "ireasoning": "enterpriseEdition",
+          "manageengine": "notListed",
+          "snmpb": "notListed"
+        }
+      },
+      {
+        "row": "Alerts routed to syslog, a webhook or email",
+        "label": {
+          "en": "Alerts to syslog, a webhook, email",
+          "fr": "Alertes vers syslog, un webhook, un e-mail",
+          "de": "Alarme an Syslog, Webhook, E-Mail",
+          "es": "Alertas a syslog, webhook, correo",
+          "zh": "告警发往 syslog、Webhook、电子邮件"
+        },
+        "cells": {
+          "snmplens": "allThree",
+          "ireasoning": "emailPaid",
+          "manageengine": "email",
+          "snmpb": "notListed"
+        }
+      },
+      {
+        "row": "Device simulator for testing without hardware",
+        "label": {
+          "en": "Device simulator",
+          "fr": "Simulateur d’équipements",
+          "de": "Gerätesimulator",
+          "es": "Simulador de equipos",
+          "zh": "设备模拟器"
+        },
+        "cells": {
+          "snmplens": "builtIn",
+          "ireasoning": "separateProduct",
+          "manageengine": "notListed",
+          "snmpb": "notListed"
+        }
+      }
+    ],
+    "words": {
+      "yes": {
+        "en": "Yes",
+        "fr": "Oui",
+        "de": "Ja",
+        "es": "Sí",
+        "zh": "是"
+      },
+      "no": {
+        "en": "No",
+        "fr": "Non",
+        "de": "Nein",
+        "es": "No",
+        "zh": "否"
+      },
+      "noFrom495": {
+        "en": "No, from $495",
+        "fr": "Non, à partir de 495 $",
+        "de": "Nein, ab 495 $",
+        "es": "No, desde 495 $",
+        "zh": "否，495 美元起"
+      },
+      "noLimit": {
+        "en": "No limit",
+        "fr": "Aucune limite",
+        "de": "Unbegrenzt",
+        "es": "Sin límite",
+        "zh": "不限"
+      },
+      "ten": {
+        "en": "10",
+        "fr": "10",
+        "de": "10",
+        "es": "10",
+        "zh": "10"
+      },
+      "noStatedLimit": {
+        "en": "No stated limit",
+        "fr": "Aucune limite indiquée",
+        "de": "Keine Grenze angegeben",
+        "es": "Sin límite indicado",
+        "zh": "未说明上限"
+      },
+      "evenAsService": {
+        "en": "Yes, even as a service",
+        "fr": "Oui, même en service",
+        "de": "Ja, auch als Dienst",
+        "es": "Sí, incluso como servicio",
+        "zh": "是，也可作为服务"
+      },
+      "enterpriseEdition": {
+        "en": "Enterprise Edition",
+        "fr": "Édition Enterprise",
+        "de": "Enterprise Edition",
+        "es": "Edición Enterprise",
+        "zh": "企业版"
+      },
+      "notListed": {
+        "en": "Not listed",
+        "fr": "Non mentionné",
+        "de": "Nicht aufgeführt",
+        "es": "No indicado",
+        "zh": "未列出"
+      },
+      "allThree": {
+        "en": "All three",
+        "fr": "Les trois",
+        "de": "Alle drei",
+        "es": "Los tres",
+        "zh": "三者皆可"
+      },
+      "emailPaid": {
+        "en": "Email, paid editions",
+        "fr": "E-mail, éditions payantes",
+        "de": "E-Mail, kostenpflichtige Editionen",
+        "es": "Correo, ediciones de pago",
+        "zh": "电子邮件，付费版"
+      },
+      "email": {
+        "en": "Email",
+        "fr": "E-mail",
+        "de": "E-Mail",
+        "es": "Correo",
+        "zh": "电子邮件"
+      },
+      "builtIn": {
+        "en": "Built in",
+        "fr": "Intégré",
+        "de": "Eingebaut",
+        "es": "Integrado",
+        "zh": "内置"
+      },
+      "separateProduct": {
+        "en": "A separate product",
+        "fr": "Un produit à part",
+        "de": "Ein eigenes Produkt",
+        "es": "Un producto aparte",
+        "zh": "单独的产品"
+      }
+    },
+    "caption": {
+      "en": "SnmpLens compared with three other MIB browsers, in the version each offers for free",
+      "fr": "SnmpLens comparé à trois autres navigateurs de MIB, dans la version que chacun offre gratuitement",
+      "de": "SnmpLens im Vergleich mit drei anderen MIB-Browsern, jeweils in der kostenlosen Version",
+      "es": "SnmpLens comparado con otros tres navegadores de MIB, en la versión que cada uno ofrece gratis",
+      "zh": "SnmpLens 与另外三款 MIB 浏览器的免费版本对比"
+    },
+    "note": {
+      "en": "What each product's own documentation stated on {date}. “Not listed” means it does not mention it.",
+      "fr": "Ce qu’indiquait la documentation de chaque produit le {date}. « Non mentionné » signifie qu’elle n’en parle pas.",
+      "de": "Was die Dokumentation des jeweiligen Produkts am {date} angab. „Nicht aufgeführt“ heißt: Sie erwähnt es nicht.",
+      "es": "Lo que indicaba la documentación de cada producto el {date}. «No indicado» significa que no lo menciona.",
+      "zh": "以上为各产品自身文档在 {date} 的说明。“未列出”表示文档中未提及。"
+    }
+  }
 }

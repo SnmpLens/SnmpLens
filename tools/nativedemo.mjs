@@ -55,7 +55,12 @@ console.log('Building SnmpLens for the browser…');
 const scratch = mkdtempSync(join(tmpdir(), 'snmplens-wasm-'));
 const raw = join(scratch, 'snmplens.wasm');
 const toolchain = mendedToolchain(goroot, scratch);
-const build = spawnSync(toolchain.go, ['build', '-trimpath', '-ldflags=-s -w', '-o', raw, '.'], {
+// Without the commit stamped in (-buildvcs=false), the module is a function of
+// the sources alone: built again from a commit that changed no Go, it is the
+// same file under the same name, and the history does not carry it twice. The
+// stamp is what a window and the service compare (remote.BuildID), and a page
+// has no service.
+const build = spawnSync(toolchain.go, ['build', '-trimpath', '-buildvcs=false', '-ldflags=-s -w', '-o', raw, '.'], {
   cwd: repo,
   stdio: 'inherit',
   env: { ...process.env, GOOS: 'js', GOARCH: 'wasm', ...toolchain.env },
@@ -192,7 +197,9 @@ async function check() {
     '--headless=new', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--no-first-run', '--lang=en-US',
     '--no-default-browser-check', `--user-data-dir=${profile}`, '--remote-debugging-port=0',
     '--window-size=1400,900', 'about:blank',
-  ], { stdio: ['ignore', 'ignore', 'pipe'] });
+    // A group of its own, so that the end of the check ends every process
+    // Chrome started, which go on writing into the profile otherwise.
+  ], { stdio: ['ignore', 'ignore', 'pipe'], detached: process.platform !== 'win32' });
   let tail = '';
   child.stderr.on('data', (c) => { tail = (tail + c).slice(-4000); });
 
@@ -229,7 +236,7 @@ async function check() {
       writeFileSync(shot, Buffer.from(before, 'base64'));
       console.log(`  ${shot}`);
     }
-    const wrong = () => said.filter((l) => /^demo:|panic|fatal error|exception:/.test(l));
+    const wrong = () => said.filter((l) => l.startsWith('demo:') || /panic|fatal error|exception:/.test(l));
     // Every tab is opened, as a visitor opens them: what broke the module the
     // first time was the Monitor's first frame (see mendedToolchain), and the
     // window had drawn the bench without a word before it. The tabs are
@@ -253,13 +260,24 @@ async function check() {
   } catch (err) {
     failed = err.message;
   } finally {
-    // Chrome writes into its profile until it is gone: removed under it,
-    // the directory is not empty again by the time rm reaches its end.
+    // Chrome writes into its profile until it is gone, its helpers too:
+    // removed under them, the directory is not empty again by the time rm
+    // reaches its end. So the whole group is ended, and waited for.
     const gone = child.exitCode !== null ? null : new Promise((r) => child.once('exit', r));
-    child.kill('SIGKILL');
+    try {
+      if (process.platform === 'win32') child.kill('SIGKILL');
+      else process.kill(-child.pid, 'SIGKILL');
+    } catch {
+      // Already gone.
+    }
     await gone;
     server.close();
-    rmSync(profile, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
+    try {
+      rmSync(profile, { recursive: true, force: true, maxRetries: 10, retryDelay: 300 });
+    } catch (err) {
+      // The verdict is the page's; a temporary profile left behind is not.
+      console.warn(`  could not remove ${profile}: ${err.message}`);
+    }
   }
   if (failed) {
     console.error(`The browser build does not work: ${failed}`);
@@ -304,7 +322,8 @@ class CDP {
       this.ws.addEventListener('message', (ev) => {
         const msg = JSON.parse(ev.data);
         if (msg.method) {
-          this.handlers.get(msg.method)?.(msg.params);
+          const handler = this.handlers.get(msg.method);
+          if (typeof handler === 'function') handler(msg.params);
           return;
         }
         const p = this.pending.get(msg.id);

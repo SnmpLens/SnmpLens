@@ -63,10 +63,11 @@ charts on screen (`sessionCardPieces`, `kit.CardPart`, `TestACardIsLaidOutAChart
 
 ## What it costs, and what it does not do
 
-The module is 47 MB, 13 MB gzipped, and the build is reproducible: built twice from one commit, it is the same file,
-named by its checksum (`snmplens.<sha256>.wasm.gz`), so a page never pairs one module with another's `module.json`.
-Each regeneration adds 13 MB to the repository's history: it is regenerated when what it shows changed enough to be
-worth it — a release — not on every commit.
+The module is 47 MB, 13 MB gzipped, and the build is reproducible: built without the commit stamped in, it is a
+function of the sources alone, the same file wherever it is built, named by its checksum (`snmplens.<sha256>.wasm.gz`),
+so a page never pairs one module with another's `module.json`. A regeneration that changed Go adds 13 MB to the
+repository's history: it is regenerated when what it shows changed enough to be worth it — a release — not on every
+commit.
 
 The window is drawn in a canvas: the browser's find, its text selection and a screen reader see none of it, as on the
 desktop until Gio has a screen reader there. Gio hears the keyboard through a hidden text field, so the window's

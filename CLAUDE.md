@@ -2602,7 +2602,8 @@ desktop. Go 1.26 breaks it: on Wasm a nil interface hashes to an untrimmed 64-bi
 of more than 896 entries reads past the map's directory — which Gio does on every frame of a window with that many
 handlers (golang/go#83042, fixed for Go 1.28). `tools/nativedemo.mjs` builds with a copy of the toolchain carrying
 the fix's two lines until the toolchain `go.mod` names has it. The module is
-13 MB gzipped and reproducible, named by its checksum; each regeneration adds that to the history, so it is
+13 MB gzipped and reproducible — built without the commit stamped in, a function of the sources alone — named by its
+checksum; each regeneration that changed Go adds that to the history, so it is
 regenerated at a release, not per commit. CI builds it, opens every tab in Chrome (`--check`), and runs
 `pkg/storage`'s and `internal/engine`'s tests under the browser's runtime (`tools/nativedemo/gotest.mjs`).
 

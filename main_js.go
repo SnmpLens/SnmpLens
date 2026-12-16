@@ -35,9 +35,10 @@ func main() {
 	}
 }
 
-// started makes the demo's bench, then says so to the page: what
-// tools/nativedemo.mjs --check waits for before it looks.
+// started makes the demo's bench on the first visit, then says so to the
+// page: what tools/nativedemo.mjs --check waits for before it looks, and
+// whether the bench was made now or kept from a visit before.
 func started(a *app.App, l *app.Lifecycle) {
-	demo.Seed(a, l)
+	js.Global().Set("snmplensBenchMade", demo.Seed(a, l))
 	js.Global().Set("snmplensStarted", true)
 }

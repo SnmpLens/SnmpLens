@@ -8,9 +8,12 @@ import (
 	"path/filepath"
 	"runtime"
 	"strconv"
+	"sync"
 	"testing"
+	"time"
 
 	"SnmpLens/internal/app"
+	"SnmpLens/pkg/events"
 	"SnmpLens/pkg/simulator/simtest"
 )
 
@@ -41,6 +44,7 @@ func TestTheBenchIsMadeWhole(t *testing.T) {
 		addrs[i] = simtest.OwnAddress(t, 40+i)
 	}
 	port := simtest.FreePort(t, addrs[0])
+	traps := simtest.FreePort(t, "127.0.0.1")
 
 	home := t.TempDir()
 	t.Setenv("HOME", home)
@@ -52,7 +56,8 @@ func TestTheBenchIsMadeWhole(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	l.Start(ctx, desk{})
-	defer l.Stop()
+	stop := sync.OnceFunc(l.Stop)
+	defer stop()
 
 	// The neighbours a walk reaches are asked on the default port, as a
 	// network's are on 161, which this machine keeps for root.
@@ -61,7 +66,8 @@ func TestTheBenchIsMadeWhole(t *testing.T) {
 	if err := l.SaveGeneralSettings(g); err != nil {
 		t.Fatal(err)
 	}
-	if err := Make(a, l, Bench{At: func(i int) (string, int) { return addrs[i], port }}); err != nil {
+	bench := Bench{At: func(i int) (string, int) { return addrs[i], port }, Traps: traps}
+	if err := Make(a, l, bench); err != nil {
 		t.Fatal(err)
 	}
 
@@ -124,5 +130,43 @@ func TestTheBenchIsMadeWhole(t *testing.T) {
 				t.Errorf("%s is not on the map from the core: %v", name, names)
 			}
 		}
+	}
+
+	// The page keeps what the application wrote, and the next visit starts
+	// over it: the bench comes back up as a desktop's does at its next start,
+	// with nothing made again.
+	stop()
+	a, l = app.New(app.Options{MIBs: os.DirFS(root), Presets: os.DirFS(root), Window: "native"})
+	l.Start(ctx, desk{})
+	defer l.Stop()
+	running = 0
+	for _, d := range a.ListSimulatedDevices() {
+		if d.Running {
+			running++
+		}
+	}
+	if running != len(devices) || len(a.ListSimulatedDevices()) != len(devices) {
+		t.Errorf("after a restart, %d device(s) running of %d, want %d", running, len(a.ListSimulatedDevices()), len(devices))
+	}
+	if !l.TrapListenerRunning() {
+		t.Error("after a restart, the trap listener is not running")
+	}
+	if got := len(a.MonitorRunning()); got != len(presets)+1 {
+		t.Errorf("after a restart, %d session(s) running, want %d", got, len(presets)+1)
+	}
+	// Every session's first poll falls within two seconds of its start
+	// (pkg/monitor's startSpreadWindow), and the devices answer it: they start
+	// before the supervision resumes the sessions. Started after it, they were
+	// silent to it in a browser, where eight devices take seconds to start, and
+	// each session said its device had stopped responding at every visit. Here
+	// they start in milliseconds and the old order passed too; this holds the
+	// outcome, and app.startup's order is what decides it.
+	time.Sleep(3 * time.Second)
+	down, err := a.EventsQuery(events.Filter{Kinds: []string{events.KindReachabilityDown}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, e := range down.Items {
+		t.Errorf("after a restart, %s stopped responding to %q", e.Source, e.SessionName)
 	}
 }

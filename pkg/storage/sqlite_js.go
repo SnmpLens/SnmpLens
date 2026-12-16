@@ -6,6 +6,7 @@ import (
 	"database/sql/driver"
 	"errors"
 	"io"
+	"log"
 	"os"
 	"strconv"
 	"strings"
@@ -17,8 +18,13 @@ import (
 // In a browser (design/wasm-demo.md) the database is SQLite as its authors
 // compile it to WebAssembly (@sqlite.org/sqlite-wasm), which the page loads and
 // leaves as globalThis.sqlite3 before Go starts: the same engine, the same
-// schema and queries, in memory, gone with the page. This is the driver over
-// it, registered under the name modernc's goes by on the desktop.
+// schema and queries, in memory. This is the driver over it, registered under
+// the name modernc's goes by on the desktop.
+//
+// The database lives in its file as on the desktop, a step behind: opened, it
+// is read from the file when the file holds one, and it is written back into
+// the file a few seconds after it changed (keep). The page keeps its files
+// between visits (tools/nativedemo/memfs.js), and the database with them.
 //
 // Every connection of the pool opens the same database, as connections to one
 // file do. What SQLite's lock does between them — one writer at a time, readers
@@ -46,8 +52,68 @@ type jsDB struct {
 	db   js.Value // the oo1.DB
 	ptr  js.Value // its sqlite3*, for the C API
 	capi js.Value
+	s3   js.Value
 	turn sync.Mutex
 }
+
+// keepEvery is how often a database is written back into its file when it
+// changed: what a page closed at the wrong moment loses at most.
+const keepEvery = 5 * time.Second
+
+// restore makes the database the one data holds, a file SQLite wrote.
+func (d *jsDB) restore(data []byte) error {
+	buf := js.Global().Get("Uint8Array").New(len(data))
+	js.CopyBytesToJS(buf, data)
+	return catch(func() {
+		// Allocated by SQLite, which frees it with the database and grows
+		// it as the database grows.
+		p := d.s3.Get("wasm").Call("allocFromTypedArray", buf)
+		flags := d.capi.Get("SQLITE_DESERIALIZE_FREEONCLOSE").Int() | d.capi.Get("SQLITE_DESERIALIZE_RESIZEABLE").Int()
+		rc := d.call("sqlite3_deserialize", d.ptr, "main", p, len(data), len(data), flags).Int()
+		if rc != 0 {
+			panic(js.Error{Value: js.ValueOf(map[string]any{"resultCode": rc,
+				"message": d.call("sqlite3_errstr", rc).String()})})
+		}
+	})
+}
+
+// keep writes the database back into its file, at most every keepEvery and
+// only when a row changed, until the file is gone: a database whose file was
+// removed — a test's, at its end — is not written back.
+func (d *jsDB) keep(path string) {
+	written := d.changes()
+	for range time.Tick(keepEvery) {
+		if _, err := os.Stat(path); err != nil {
+			return
+		}
+		if d.changes() == written {
+			continue
+		}
+		// The writer's turn, so that no transaction is half in it.
+		if d.takeTurn() != nil {
+			continue
+		}
+		written = d.changes()
+		var image js.Value
+		err := catch(func() { image = d.call("sqlite3_js_db_export", d.ptr, "main") })
+		d.turn.Unlock()
+		if err == nil {
+			data := make([]byte, image.Get("length").Int())
+			js.CopyBytesToGo(data, image)
+			// Beside it, then in its place: the file is the old database or
+			// the new one, never half of one, whenever the page keeps it.
+			if err = os.WriteFile(path+"~", data, 0o600); err == nil {
+				err = os.Rename(path+"~", path)
+			}
+		}
+		if err != nil {
+			log.Printf("storage: writing %s: %v", path, err)
+		}
+	}
+}
+
+// changes counts the rows written since the database was opened.
+func (d *jsDB) changes() int { return d.call("sqlite3_total_changes", d.ptr).Int() }
 
 func (jsDriver) Open(dsn string) (driver.Conn, error) {
 	path, params, _ := strings.Cut(dsn, "?")
@@ -60,20 +126,36 @@ func (jsDriver) Open(dsn string) (driver.Conn, error) {
 	if s3.IsUndefined() || s3.IsNull() {
 		return nil, errors.New("storage: this page has not loaded SQLite")
 	}
-	// The file is there as the desktop's is, empty: what asks whether a
-	// directory holds a database (engine.StopSessionsAt) is answered alike.
-	if path != "" && path != ":memory:" {
+	// The file is there as the desktop's is: what asks whether a directory
+	// holds a database (engine.StopSessionsAt) is answered alike.
+	file := path != "" && path != ":memory:"
+	var kept []byte
+	if file {
 		f, err := os.OpenFile(path, os.O_RDWR|os.O_CREATE, 0o600)
 		if err != nil {
 			return nil, err
 		}
+		kept, err = io.ReadAll(f)
 		f.Close()
+		if err != nil {
+			return nil, err
+		}
 	}
-	d := &jsDB{capi: s3.Get("capi")}
+	d := &jsDB{capi: s3.Get("capi"), s3: s3}
 	if err := catch(func() { d.db = s3.Get("oo1").Get("DB").New(":memory:", "c") }); err != nil {
 		return nil, err
 	}
 	d.ptr = d.db.Get("pointer")
+	if len(kept) > 0 {
+		if err := d.restore(kept); err != nil {
+			// A file SQLite cannot read starts the database again, as an
+			// empty one; the next write puts a readable one in its place.
+			log.Printf("storage: %s could not be read again, starting empty: %v", path, err)
+		}
+	}
+	if file {
+		go d.keep(path)
+	}
 	// What SQLite refuses reaches the caller as an error; its warning on the
 	// console of each refusal would say it twice.
 	s3.Get("config").Set("warn", js.FuncOf(func(js.Value, []js.Value) any { return nil }))

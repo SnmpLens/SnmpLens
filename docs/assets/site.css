@@ -1374,6 +1374,60 @@ figure.clip > figcaption {
   background: var(--paper-2);
 }
 
+/* Full page: the frame over the whole window, above the sticky header. The
+ * page under it must not scroll, or the wheel inside the application would
+ * scroll the page behind it once the application has nothing left to scroll. */
+.demo-full, .demo-full body { overflow: hidden; }
+
+.demo-full .demo-frame {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  z-index: 100;
+  border: 0;
+}
+
+/* The way out, hanging from the middle of the bottom edge, over the
+ * application's status bar: both windows keep their status on its two ends, so
+ * the middle is the one place it covers nothing. Faint until it is pointed at,
+ * so that it does not read as part of the application; and dark and translucent
+ * whatever the site's theme, as a video player's controls are, since the
+ * application under it has a theme of its own. */
+.demo-bar {
+  position: fixed;
+  z-index: 101;
+  left: 50%;
+  bottom: 0;
+  transform: translateX(-50%);
+  display: flex;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  border-bottom: 0;
+  border-radius: 6px 6px 0 0;
+  overflow: hidden;
+  background: rgba(20, 22, 26, 0.78);
+  opacity: 0.6;
+  transition: opacity 0.12s ease;
+}
+
+.demo-bar:hover, .demo-bar:focus-within { opacity: 1; }
+.demo-bar[hidden], .demo-bar [hidden] { display: none; }
+
+.demo-bar button {
+  font: inherit;
+  font-size: 0.75rem;
+  line-height: 1;
+  padding: 0.35rem 0.7rem;
+  border: 0;
+  background: transparent;
+  color: #fff;
+  cursor: pointer;
+}
+
+.demo-bar button + button { border-left: 1px solid rgba(255, 255, 255, 0.18); }
+.demo-bar button:hover { background: rgba(255, 255, 255, 0.12); }
+
 /* --- a clip that will not play by itself --------------------------------- */
 
 /* Shown when the reader has asked for reduced motion, or when the browser

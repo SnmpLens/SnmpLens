@@ -124,6 +124,12 @@ try {
         <a href="#native" aria-current="true">Native window</a>
         <a href="#classic">Classic window</a>
       </nav>
+      <!-- Hidden until the script below runs: without it the button would do
+           nothing. -->
+      <button type="button" class="btn" id="demo-full" hidden>
+        <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M1 1h5v2H3v3H1V1Zm9 0h5v5h-2V3h-3V1ZM1 10h2v3h3v2H1v-5Zm12 0h2v5h-5v-2h3v-3Z"/></svg>
+        Full page
+      </button>
       <a class="btn btn-primary" href="download.html">Download the real thing</a>
     </div>
    </section>
@@ -133,7 +139,13 @@ try {
        reason and deferring it would show an empty frame first. -->
   <iframe id="demo" class="demo-frame" src="native-demo/index.html"
           title="SnmpLens, running in your browser"
-          allow="clipboard-write"></iframe>
+          allow="clipboard-write; fullscreen"></iframe>
+  <!-- Over the frame while it fills the page: the frame takes the keyboard, so
+       Escape never reaches this page, and the way out has to be on screen. -->
+  <div class="demo-bar" id="demo-bar" hidden>
+    <button type="button" id="demo-screen">Full screen</button>
+    <button type="button" id="demo-leave">Leave full page</button>
+  </div>
   <script>
   /* The window the address names: the native one unless #classic. Read on load
      and on every change of the hash, so Back returns to the window before. */
@@ -150,6 +162,34 @@ try {
     }
     window.addEventListener('hashchange', show);
     show();
+
+    /* Full page: the frame over the whole window, the site's header and this
+       strip out of the way. Full screen is the browser's own, asked of the page
+       rather than the frame, so that the bar stays above the frame in it. */
+    var full = document.getElementById('demo-full');
+    var bar = document.getElementById('demo-bar');
+    var toScreen = document.getElementById('demo-screen');
+    function setFull(on) {
+      document.documentElement.classList.toggle('demo-full', on);
+      bar.hidden = !on;
+      full.setAttribute('aria-pressed', on ? 'true' : 'false');
+      if (!on && document.fullscreenElement) document.exitFullscreen();
+      frame.focus();
+    }
+    full.addEventListener('click', function () { setFull(true); });
+    document.getElementById('demo-leave').addEventListener('click', function () { setFull(false); });
+    if (document.fullscreenEnabled) {
+      toScreen.addEventListener('click', function () {
+        if (document.fullscreenElement) document.exitFullscreen();
+        else document.documentElement.requestFullscreen().catch(function () {});
+      });
+      document.addEventListener('fullscreenchange', function () {
+        toScreen.textContent = document.fullscreenElement ? 'Leave full screen' : 'Full screen';
+      });
+    } else {
+      toScreen.hidden = true;
+    }
+    full.hidden = false;
   })();
   </script>
 

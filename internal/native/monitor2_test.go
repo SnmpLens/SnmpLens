@@ -2,6 +2,7 @@ package native
 
 import (
 	"encoding/json"
+	"fmt"
 	"math"
 	"os"
 	"path/filepath"
@@ -392,5 +393,37 @@ func TestASessionsAlertsAreListed(t *testing.T) {
 	s.frame()
 	if len(c.alerts.items) != 3 || c.alerts.items[0].ID != "e" {
 		t.Errorf("after event:new %+v", c.alerts.items)
+	}
+}
+
+// A card is laid out a chart at a time: a session a preset bound polls tens of
+// readings, and drawn whole, every chart of it was drawn on every frame — 190
+// MB for the first frame of the tab. The list draws the charts on screen.
+func TestACardIsLaidOutAChartAtATime(t *testing.T) {
+	s := openMonitor(t)
+	p := &s.u.monitor
+	now := time.Now()
+	var oids []string
+	series := map[string][]point{}
+	for i := range 40 {
+		oid := fmt.Sprintf("1.3.6.1.2.1.2.2.1.8.%d", i+1)
+		oids = append(oids, oid)
+		series[oid] = []point{{at: now, target: "10.0.0.1", value: ptr(1), typ: "INTEGER"}}
+	}
+	wall := storage.Session{ID: "wall", OID: strings.Join(oids, ","), Targets: []string{"10.0.0.1"}, IntervalMs: 5000, SnmpVersion: "v2c"}
+	showSessions(s, []storage.Session{wall}, map[string]bool{"wall": true}, map[string]map[string][]point{"wall": series})
+
+	if got := len(s.u.sessionCardPieces(s.u.snapshot(), wall)); got != len(oids)+2 {
+		t.Fatalf("%d pieces, want the head, a chart each and the foot", got)
+	}
+	card := p.cards["wall"]
+	drawn := len(card.views)
+	if drawn == 0 || drawn >= len(oids)/2 {
+		t.Errorf("%d charts of %d drawn on one screen", drawn, len(oids))
+	}
+	p.list.Position.First = len(oids)
+	s.frame()
+	if card.views["wall|"+oids[len(oids)-1]] == nil {
+		t.Errorf("scrolled to the end, the last chart is not drawn: %d views", len(card.views))
 	}
 }

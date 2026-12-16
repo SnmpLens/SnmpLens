@@ -3,6 +3,7 @@ package engine
 import (
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 
@@ -17,6 +18,9 @@ import (
 // tokens, the trap users and the listener's engine ID — and a service that has
 // a history of its own keeps it.
 func TestASupervisionMovesWhole(t *testing.T) {
+	if runtime.GOOS == "js" {
+		t.Skip("a browser's SQLite has no file to copy into: what hands a supervision over is the desktop's")
+	}
 	from := New(Options{DataDir: t.TempDir()})
 	if err := from.Open(); err != nil {
 		t.Fatal(err)

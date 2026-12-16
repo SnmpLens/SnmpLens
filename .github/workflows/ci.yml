@@ -307,6 +307,25 @@ jobs:
           node tools/genbridge.mjs tools/screenshot-spec.json
           node tools/editorcheck.mjs
 
+      # SnmpLens also builds for a browser (design/wasm-demo.md), the site's demo:
+      # the same application over an in-page SQLite, file system and network.
+      # Nothing else builds GOOS=js, and code that compiles on every desktop and
+      # not there — a syscall, an import of something with no js port — fails
+      # only when the demo is next regenerated, long after the commit. So the
+      # module is built and opened in Chrome: the bench made, every tab opened,
+      # nothing panicking; and the database and the engine run their own tests
+      # under the browser's runtime, on SQLite's WebAssembly build, since that
+      # driver (pkg/storage/sqlite_js.go) is code no desktop test reaches.
+      - name: The browser build works
+        run: |
+          pkgs=$(GOOS=js GOARCH=wasm go list -deps . | grep '^SnmpLens')
+          GOOS=js GOARCH=wasm go vet $pkgs
+          node tools/nativedemo.mjs --out "$RUNNER_TEMP/site/native-demo" --check
+          for pkg in pkg/storage internal/engine; do
+            GOOS=js GOARCH=wasm go test -c -o "$RUNNER_TEMP/$(basename $pkg).test.wasm" ./$pkg
+            (cd $pkg && node "$GITHUB_WORKSPACE/tools/nativedemo/gotest.mjs" "$RUNNER_TEMP/$(basename $pkg).test.wasm" -test.count=1)
+          done
+
       # GitHub Pages serves the REPOSITORY, and there is no Pages build step, so
       # anything a page under docs/ names has to be committed or it is a 404 on the live
       # site — while rendering perfectly on the machine that made it, because a
@@ -367,6 +386,7 @@ jobs:
           go install honnef.co/go/tools/cmd/staticcheck@v0.8.2
           staticcheck -tags webkit2_41 ./...
           staticcheck -tags nowebview .
+          GOOS=js GOARCH=wasm staticcheck $(GOOS=js GOARCH=wasm go list -deps . | grep '^SnmpLens')
 
       - name: go.mod is tidy
         # A stale go.mod/go.sum means the dependency set CI resolves is not the

@@ -433,5 +433,5 @@ packages without WebKit.
 
 ## Later, if asked
 
-- [ ] **The browser demo in WebAssembly**, if its size is acceptable.
+- [x] **The browser demo in WebAssembly**: the whole application in the site's demo, `design/wasm-demo.md`.
 - [ ] **A screen reader on the desktop**, contributed to Gio if it has not come by then.

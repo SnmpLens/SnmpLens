@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<!-- What is indexed is demo.html, which frames this page. -->
+<meta name="robots" content="noindex">
+<title>SnmpLens in your browser</title>
+<meta name="description" content="SnmpLens itself, compiled to WebAssembly: the native window over a bench of simulated devices, in your browser.">
+<link rel="icon" href="../assets/img/favicon-48.png">
+<style>
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #1e1e1e; }
+  @media (prefers-color-scheme: light) { html, body { background: #ffffff; } }
+  #loading {
+    position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center;
+    gap: 14px; font: 15px/1.5 ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+    color: #c2ccd6; background: inherit; transition: opacity .35s; z-index: 10;
+  }
+  @media (prefers-color-scheme: light) { #loading { color: #3d444d; } }
+  #loading.done { opacity: 0; pointer-events: none; }
+  #loading img { width: 64px; height: 64px; }
+  #track { width: min(320px, 70vw); height: 4px; border-radius: 2px; background: rgba(127,127,127,.25); overflow: hidden; }
+  #bar { width: 0; height: 100%; background: #4493f8; transition: width .15s; }
+  #loading.failed #track { display: none; }
+  #loading small { opacity: .7; max-width: 32em; text-align: center; padding: 0 1em; }
+  #loading a { color: #4493f8; }
+</style>
+</head>
+<body>
+<div id="loading">
+  <img src="../assets/img/SnmpLens.png" alt="">
+  <div id="status">Loading…</div>
+  <div id="track"><div id="bar"></div></div>
+  <small>SnmpLens itself, compiled to WebAssembly. Everything runs in this tab: the devices are simulated and nothing leaves your browser.</small>
+</div>
+<script src="memfs.js"></script>
+<script src="wasm_exec.js"></script>
+<script type="module" src="start.js"></script>
+</body>
+</html>

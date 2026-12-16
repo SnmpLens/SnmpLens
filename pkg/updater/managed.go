@@ -1,7 +1,6 @@
 package updater
 
 import (
-	"os"
 	"strings"
 
 	"SnmpLens/pkg/flatpak"
@@ -82,8 +81,3 @@ const (
 	chocoCommand = "choco upgrade snmplens"
 	brewCommand  = "brew upgrade --cask snmplens"
 )
-
-func dirExists(path string) bool {
-	fi, err := os.Stat(path)
-	return err == nil && fi.IsDir()
-}

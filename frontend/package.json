@@ -12,6 +12,7 @@
     "check": "svelte-check --tsconfig ./jsconfig.json --fail-on-warnings"
   },
   "devDependencies": {
+    "@sqlite.org/sqlite-wasm": "3.55.0-build1",
     "@sveltejs/vite-plugin-svelte": "^7.3.3",
     "acorn": "^8.19.0",
     "esbuild": "^0.28.2",

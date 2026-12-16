@@ -6,7 +6,7 @@
 <meta name="theme-color" content="#1e1e1e" media="(prefers-color-scheme: dark)" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
 <title>SnmpLens demo — try the SNMP MIB browser in your browser</title>
-<meta name="description" content="Try SnmpLens in your browser without installing it: the real interface on fixture data. Walk a device, browse the MIB tree, read a table, watch a chart." />
+<meta name="description" content="Try SnmpLens in your browser without installing it: the application itself, compiled to WebAssembly, over a bench of simulated devices answering SNMP in the tab." />
 <meta name="robots" content="max-image-preview:large" />
 <link rel="canonical" href="https://snmplens.com/demo.html" />
 <link rel="icon" type="image/png" sizes="48x48" href="assets/img/favicon-48.png" />
@@ -17,7 +17,7 @@
 <meta property="og:site_name" content="SnmpLens" />
 <meta property="og:locale" content="en_GB" />
 <meta property="og:title" content="SnmpLens demo — try the SNMP MIB browser in your browser" />
-<meta property="og:description" content="Try SnmpLens in your browser without installing it: the real interface on fixture data. Walk a device, browse the MIB tree, read a table, watch a chart." />
+<meta property="og:description" content="Try SnmpLens in your browser without installing it: the application itself, compiled to WebAssembly, over a bench of simulated devices answering SNMP in the tab." />
 <meta property="og:url" content="https://snmplens.com/demo.html" />
 <meta property="og:image" content="https://snmplens.com/assets/img/og-card.png" />
 <meta property="og:image:width" content="1200" />
@@ -25,7 +25,7 @@
 <meta property="og:image:alt" content="The SnmpLens Operations tab, showing a walk of ifTable as a sortable table." />
 <meta name="twitter:card" content="summary_large_image" />
 <meta name="twitter:title" content="SnmpLens demo — try the SNMP MIB browser in your browser" />
-<meta name="twitter:description" content="Try SnmpLens in your browser without installing it: the real interface on fixture data. Walk a device, browse the MIB tree, read a table, watch a chart." />
+<meta name="twitter:description" content="Try SnmpLens in your browser without installing it: the application itself, compiled to WebAssembly, over a bench of simulated devices answering SNMP in the tab." />
 <meta name="twitter:image" content="https://snmplens.com/assets/img/og-card.png" />
 <meta name="twitter:image:alt" content="The SnmpLens Operations tab, showing a walk of ifTable as a sortable table." />
 <link rel="sitemap" type="application/xml" href="https://snmplens.com/sitemap.xml" />
@@ -112,23 +112,84 @@ try {
            height. -->
       <h1>SnmpLens, running in your browser</h1>
       <p>
-        The same Svelte application the desktop build ships, with the SNMP backend
-        replaced by fixtures. Every device in it is fictional and nothing leaves your
-        browser.
+        The native window is the application itself, compiled to WebAssembly (13 MB),
+        over devices simulated in the tab; the classic one is the Svelte interface on
+        fixtures. Nothing leaves your browser.
       </p>
     </div>
-    <a class="btn btn-primary" href="download.html">Download the real thing</a>
+    <div class="btn-row">
+      <!-- Anchors, so that each window has an address of its own and a reader
+           without scripts still reaches the native one, which the frame loads. -->
+      <nav class="demo-choice" aria-label="Which window">
+        <a href="#native" data-src="native-demo/index.html" aria-current="true">Native window</a>
+        <a href="#classic" data-src="demo/index.html">Classic window</a>
+      </nav>
+      <a class="btn btn-primary" href="download.html">Download the real thing</a>
+    </div>
    </section>
   </div>
 
   <!-- The application. `loading="eager"` on purpose: this page exists for one
        reason and deferring it would show an empty frame first. -->
-  <iframe id="demo" class="demo-frame" src="demo/index.html"
-          title="SnmpLens, running on fixture data"
+  <iframe id="demo" class="demo-frame" src="native-demo/index.html"
+          title="SnmpLens, running in your browser"
           allow="clipboard-write"></iframe>
+  <script>
+  /* The window the address names: the native one unless #classic. Read on load
+     and on every change of the hash, so Back returns to the window before. */
+  (function () {
+    var frame = document.getElementById('demo');
+    var links = document.querySelectorAll('.demo-choice a');
+    function show() {
+      var chosen = location.hash === '#classic' ? links[1] : links[0];
+      for (var i = 0; i < links.length; i++) {
+        links[i].setAttribute('aria-current', links[i] === chosen ? 'true' : 'false');
+      }
+      var src = chosen.getAttribute('data-src');
+      if (frame.getAttribute('src') !== src) frame.setAttribute('src', src);
+    }
+    window.addEventListener('hashchange', show);
+    show();
+  })();
+  </script>
 
   <section class="wrap" style="padding-block:3rem">
-    <h2 style="margin-top:0">What you can do in it</h2>
+    <h2 style="margin-top:0">What you can do in the native window</h2>
+    <div class="grid grid-2">
+      <div>
+        <p>
+          It is the desktop application's own code, built for the browser rather than
+          imitated: the window, the supervision engine, SQLite for the history and eight
+          <strong>simulated devices</strong> cabled to each other — a Catalyst 9300 at the
+          core, two access switches with a phone behind one of them, a Linux server, a
+          router, a UPS and a NAS — answering SNMP on <code>127.0.0.2</code> to
+          <code>127.0.0.9</code> inside the tab.
+        </p>
+        <p>
+          Walk any of them, or <strong>SET</strong> <code>sysContact.0</code> with the write
+          community <code>private</code> and read it back. In <strong>Network</strong>, scan
+          <code>127.0.0.0/28</code> and draw the <strong>topology</strong> from what their
+          LLDP and CDP neighbours say. The <strong>Dashboard</strong> holds four presets
+          bound to the bench, and in <strong>Monitor</strong> the web server's processors
+          cross their threshold and land in <strong>Events</strong>, beside the traps
+          <code>sw-floor-2</code> and the server send about every minute and a half.
+        </p>
+      </div>
+      <div>
+        <p>
+          It reaches nothing outside the tab: the only devices are the simulated ones, an
+          export is a download, and the database is in memory and gone with the page. It
+          needs WebGL, which a browser without a graphics card it trusts may have switched
+          off; the page says so and offers the classic window instead.
+        </p>
+        <p>
+          For your own devices, <a href="download.html">download the application</a> — it
+          is one executable with no runtime to install.
+        </p>
+      </div>
+    </div>
+
+    <h2>What you can do in the classic window</h2>
     <div class="grid grid-2">
       <div>
         <p>

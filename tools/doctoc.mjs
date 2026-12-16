@@ -98,11 +98,22 @@ const attr = (tag, name) => {
 };
 
 // The text of a heading as the menu shows it: tags dropped, white space folded.
-// Entities are left as written, since the result goes back into HTML; a < or >
-// a dropped tag left behind (<scr<b>ipt>) is escaped, so no tag is ever made
-// of what remains.
-const text = (html) => html.replace(/<[^>]*>/g, '').replace(/</g, '&lt;').replace(/>/g, '&gt;')
-  .replace(/\s+/g, ' ').trim();
+// Entities are left as written, since the result goes back into HTML. Read a
+// character at a time rather than by a pattern removing <...>, which leaves a
+// tag behind when a dropped one splits it (<scr<b>ipt>): nothing between a <
+// and its > is kept, nested or not, so no < ever reaches the menu.
+const text = (html) => {
+  let out = '';
+  let depth = 0;
+  for (const c of html) {
+    if (c === '<') depth++;
+    else if (c === '>') {
+      if (depth > 0) depth--;
+      else out += '&gt;';
+    } else if (depth === 0) out += c;
+  }
+  return out.replace(/\s+/g, ' ').trim();
+};
 
 function sectionsOf(file, html) {
   const open = html.indexOf('<div class="doc-body">');

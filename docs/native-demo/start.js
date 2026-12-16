@@ -1,5 +1,6 @@
-// Starts SnmpLens in the page (design/wasm-demo.md): SQLite's WebAssembly
-// build first, since the application opens its database as it starts, then the
+// Starts SnmpLens in the page (design/wasm-demo.md): what the visitor left
+// here on a visit before, put back into the file system; SQLite's WebAssembly
+// build, since the application opens its database as it starts; then the
 // application itself, fetched compressed with its progress shown and
 // decompressed by the browser.
 import sqlite3InitModule from './sqlite/index.mjs';
@@ -49,6 +50,36 @@ function hasWebGL() {
   }
 }
 
+// keeping is the right to keep what changes in this browser: one tab holds it,
+// as one window holds an account's data on the desktop. Two tabs writing the
+// same store would each write over the other. Resolves to false when another
+// tab holds it.
+function keeping() {
+  if (!navigator.locks) return Promise.resolve(true);
+  return new Promise((resolve) => {
+    navigator.locks.request('snmplens-demo', { ifAvailable: true }, (lock) => {
+      resolve(!!lock);
+      // Held until the page goes.
+      return lock ? new Promise(() => {}) : undefined;
+    });
+  });
+}
+
+// another is said when another tab keeps the demo: this one runs without
+// keeping anything, once the visitor says so.
+function another() {
+  say('SnmpLens is open in another tab of this browser, which keeps what you change.');
+  const go = document.createElement('button');
+  go.type = 'button';
+  go.textContent = 'Open it here without keeping anything';
+  status.after(go);
+  return new Promise((resolve) => go.addEventListener('click', () => { go.remove(); resolve(); }, { once: true }));
+}
+
+// HOME is the directory the application's files are under: its configuration
+// directory, and the folders the file picker copies in.
+const HOME = '/home/demo';
+
 async function start() {
   if (!hasWebGL()) {
     loading.classList.add('failed');
@@ -60,8 +91,31 @@ async function start() {
     status.after(link);
     return;
   }
+  globalThis.fs.mkdirSync('/tmp');
+  globalThis.fs.mkdirSync(HOME);
+  // What a visit before left is put back before anything reads it. A
+  // browser that keeps nothing (storage switched off) runs the demo as it
+  // comes, and says so on the console.
+  let keep = false;
+  globalThis.snmplensKept = 0;
+  if (await keeping()) {
+    try {
+      globalThis.snmplensKept = await globalThis.fs.keep.open(HOME);
+      keep = true;
+    } catch (err) {
+      console.warn('SnmpLens: this browser keeps nothing between visits', err);
+    }
+  } else {
+    await another();
+  }
+  // Starting over forgets what was kept and starts again from the bench;
+  // demo.html's button asks it. A tab that keeps nothing simply starts again.
+  globalThis.snmplensStartOver = async () => {
+    if (keep) await globalThis.fs.keep.forget();
+    location.reload();
+  };
   const m = await (await fetch('module.json', { cache: 'no-cache' })).json();
-  say('Starting SQLite…');
+  say(globalThis.snmplensKept ? 'Starting SQLite, with what you left here…' : 'Starting SQLite…');
   globalThis.sqlite3 = await sqlite3InitModule();
   say(`Downloading SnmpLens (${(m.size / 1048576).toFixed(1)} MB)…`);
   const wasm = await fetchModule(m);
@@ -71,12 +125,10 @@ async function start() {
   // The configuration directory is the in-memory file system's (memfs.js);
   // the language is the browser's.
   go.env = {
-    HOME: '/home/demo',
+    HOME,
     TMPDIR: '/tmp',
     LANG: (navigator.language || 'en').replace('-', '_') + '.UTF-8',
   };
-  globalThis.fs.mkdirSync('/tmp');
-  globalThis.fs.mkdirSync('/home/demo');
   const { instance } = await WebAssembly.instantiate(wasm, go.importObject);
   // The window draws its first frame some moments after the module starts;
   // the canvas it draws on is added to the page by Gio.
@@ -88,6 +140,7 @@ async function start() {
     }
   });
   watch.observe(document.body, { childList: true, subtree: true });
+  if (keep) globalThis.fs.keep.start();
   go.run(instance).then(() => {
     say('SnmpLens has stopped. Reload the page to start it again.');
     loading.classList.remove('done');

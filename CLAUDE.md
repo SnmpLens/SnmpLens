@@ -769,6 +769,12 @@ signature against the keys main embeds. The key is the index's own (`pkg/mibinde
 updater's: the key that lets SnmpLens replace itself must not sign a file built from third parties' MIBs.
 `mibindex keygen` writes the private half to a file and never prints it.
 
+**The last eight releases are copied to mib-index's GitHub Pages** (`mib-index-pages.yml`, another reusable workflow
+mib-index calls after each publication), each under its tag, for the one reader that cannot read a release: the
+browser demo. A page reads GitHub's API but not a release's files, which GitHub's storage serves without
+`Access-Control-Allow-Origin`; Pages serves every file to any origin. A copy and never a source: the API still says
+which release and which files (`assetURL`), and every file is checked against the index's key as on the desktop.
+
 **SnmpLens embeds a published index, committed** (`pkg/mibindex/index/`, `Embedded`): the release as SnmpLens/mib-index
 signed it, held to the index's key by `TestTheEmbeddedIndexIsSigned`, and refreshed by `go run ./tools/mibindex take`
 (the latest release, checked, never an older one) in a pull request before each release. A checkout builds, and the
@@ -2626,7 +2632,8 @@ regenerated at a release, not per commit. CI builds it, opens every tab in Chrom
 `pkg/storage`'s and `internal/engine`'s tests under the browser's runtime (`tools/nativedemo/gotest.mjs`). Its
 Internet is the page's `fetch`: the MIB fetch works once the page leaves the User-Agent to the browser
 (`pkg/mibfetch/request_js.go`: set, it costs a preflight raw.githubusercontent.com refuses), and the index's release
-files cannot be read at all, since GitHub's storage serves them to no other origin (`release_js.go`). CodeQL
+files, which GitHub's storage serves to no other origin, are read from their copy on mib-index's Pages
+(`pkg/mibindex/release_js.go`). CodeQL
 leaves the folder out (`codeql.yml`'s `paths-ignore`): what is ours there is a copy of `tools/nativedemo/`, analysed
 where it is written, and the rest is SQLite's and Go's as they ship it.
 

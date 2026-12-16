@@ -83,7 +83,9 @@ what a host lets a page read is what the demo can download, measured in Chrome a
   while Chrome drops the header and never asks. Redirects are refused by `fetch` itself (`js.fetch:redirect`), since
   it follows them before the Client's CheckRedirect would see one.
 - **GitHub's API answers too**, so the sizes of the names files are shown.
-- **The index's own files cannot be read**: a release's files are served from GitHub's storage without
-  `Access-Control-Allow-Origin`, whichever address names them, so updating the index and downloading the names say
-  so (`mibindex.ErrReleaseFilesUnreadable`) instead of failing as a network that is down. The index the page embeds
-  is the one the release embeds, refreshed before each.
+- **The index's own files come from a copy**: a release's files are served from GitHub's storage without
+  `Access-Control-Allow-Origin`, whichever address names them, so a page reads them from the copy of the last eight
+  releases on SnmpLens/mib-index's GitHub Pages (`PagesCopy`, made by `.github/workflows/mib-index-pages.yml`), each
+  checked against the index's key as on the desktop. The API still says which release and which files; the copy
+  serves their bytes. The names of a release older than the eight are no longer there: updating the index first
+  brings the latest, whose names are.

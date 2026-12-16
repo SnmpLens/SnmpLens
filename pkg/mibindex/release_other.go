@@ -2,6 +2,11 @@
 
 package mibindex
 
-// releaseFilesReadable says whether this build can download a release's
-// files: everywhere but in a page (release_js.go).
-const releaseFilesReadable = true
+import "net/http"
+
+// assetURL is where a release's file is downloaded from: the address its
+// release gives. A page reads another (release_js.go).
+func assetURL(_ string, a *ReleaseAsset) string { return a.URL }
+
+// prepare names SnmpLens to the host.
+func prepare(req *http.Request) { req.Header.Set("User-Agent", "SnmpLens-mibindex") }

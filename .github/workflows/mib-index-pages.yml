@@ -1,0 +1,87 @@
+# Copies the last releases of SnmpLens's MIB index to the GitHub Pages of the
+# repository that calls it, SnmpLens/mib-index, for the one reader that cannot
+# read a release: a web page. The browser demo is SnmpLens compiled to
+# WebAssembly, and its downloads are the page's fetch; GitHub's API answers a
+# page from any origin, but a release's files are served from GitHub's storage
+# without Access-Control-Allow-Origin, so the browser hands the page none of
+# their bytes. Pages serves every file with `Access-Control-Allow-Origin: *`.
+#
+# A copy, never a source of its own: the files are the releases' as they were
+# published and signed, the demo checks every one against the index's key as
+# the desktop does (pkg/mibindex), and the releases stay what the desktop reads.
+# Each release under its tag, as the demo asks a release by its tag
+# (pkg/mibindex/release_js.go): the names it downloads belong to the index it
+# holds, which may be the one its build embedded, weeks older than the latest.
+#
+# SnmpLens/mib-index calls it after each run of its publication, and by hand.
+# It holds no secret: the signing key never reaches this workflow.
+name: Copy the MIB index to Pages
+
+on:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  copy:
+    name: Gather the last releases
+    if: github.repository == 'SnmpLens/mib-index'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      # Eight releases, a few weeks of the weekly index: about 21 MB each, the
+      # names files most of it.
+      - name: Download
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          site="$RUNNER_TEMP/site"
+          mkdir -p "$site"
+          tags=$(gh release list --repo "$GITHUB_REPOSITORY" --limit 8 --exclude-drafts --exclude-pre-releases \
+            --json tagName --jq '.[].tagName')
+          if [ -z "$tags" ]; then
+            echo "::error::No release to copy."
+            exit 1
+          fi
+          items=""
+          for tag in $tags; do
+            case "$tag" in index-*) ;; *) echo "::warning::$tag is not an index's tag, left out."; continue ;; esac
+            gh release download "$tag" --repo "$GITHUB_REPOSITORY" --dir "$site/$tag" \
+              --pattern 'mib-index.gz' --pattern 'mib-index.gz.sig' \
+              --pattern 'mib-symbols-*.gz' --pattern 'mib-symbols-*.gz.sig'
+            items="$items<li><a href=\"$tag/\">$tag</a>: $(ls "$site/$tag" | sed 's/.*/<code>&<\/code>/' | paste -sd' ' -)</li>"
+          done
+          cat > "$site/index.html" <<HTML
+          <!doctype html>
+          <html lang="en"><head><meta charset="utf-8"><meta name="robots" content="noindex">
+          <title>SnmpLens MIB index, copies</title></head><body>
+          <p>Copies of the last releases of
+          <a href="https://github.com/SnmpLens/mib-index/releases">SnmpLens's MIB index</a>, for the
+          <a href="https://snmplens.com/demo.html">browser demo</a>, which cannot read GitHub's release storage.
+          Every file is signed; SnmpLens checks each one.</p>
+          <ul>$items</ul></body></html>
+          HTML
+          du -sh "$site"
+
+      - uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
+        with:
+          path: ${{ runner.temp }}/site
+
+  deploy:
+    name: Publish on Pages
+    needs: copy
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - id: deploy
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1

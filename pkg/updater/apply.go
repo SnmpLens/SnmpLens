@@ -13,10 +13,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"strconv"
 	"strings"
-
-	"github.com/minio/selfupdate"
 )
 
 // DownloadAndApply downloads the pending update's asset, verifies its SHA-256
@@ -249,27 +246,6 @@ func parseChecksum(manifest []byte, asset string) (string, error) {
 	return "", fmt.Errorf("no checksum entry for %s", asset)
 }
 
-// applyBinary self-replaces the running executable with the downloaded binary,
-// then relaunches it and quits. Used for the portable/raw-binary distributions.
-func (s *Service) applyBinary(ctx context.Context, binPath string) error {
-	f, err := os.Open(binPath)
-	if err != nil {
-		return err
-	}
-	defer f.Close()
-
-	if err := selfupdate.Apply(f, selfupdate.Options{}); err != nil {
-		// Best-effort rollback of the partial replacement.
-		if rerr := selfupdate.RollbackError(err); rerr != nil {
-			return fmt.Errorf("update failed and rollback also failed: %w", rerr)
-		}
-		return fmt.Errorf("applying update: %w", err)
-	}
-
-	s.relaunch(ctx)
-	return nil
-}
-
 // runInstaller launches the downloaded installer detached, then quits so it can
 // replace the running files. Used for the Windows NSIS distribution.
 func (s *Service) runInstaller(ctx context.Context, installerPath string) error {
@@ -285,21 +261,6 @@ func (s *Service) runInstaller(ctx context.Context, installerPath string) error 
 // AfterUpdateFlag, followed by a process ID, tells a relaunched copy to wait
 // for that process to exit before it opens its window (see internal/cli).
 const AfterUpdateFlag = "--after-update"
-
-// relaunch starts a fresh copy of the (now updated) executable and quits.
-//
-// The fresh copy is told to wait for this one. The single-instance lock is
-// held until this process exits, and a second instance that finds it held
-// hands its arguments over and exits: started without waiting — the copy
-// used to be given 300 ms, and shutting the engine down takes longer — the
-// updated copy vanished at once and, once this one had quit, nothing was
-// running.
-func (s *Service) relaunch(ctx context.Context) {
-	if exe, err := os.Executable(); err == nil {
-		_ = exec.Command(exe, AfterUpdateFlag, strconv.Itoa(os.Getpid())).Start()
-	}
-	s.quitApp()
-}
 
 // cleanupLeftoverOld removes the previous executable a Windows self-replace
 // leaves beside the new one: minio/selfupdate renames the running file aside

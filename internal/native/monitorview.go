@@ -34,16 +34,24 @@ func (u *ui) monitorPage(gtx C, f frame) D {
 		}
 		p.full = nil
 	}
-	items := []layout.Widget{func(gtx C) D { return u.monitorForm(gtx, f) }}
-	if len(f.monitor) == 0 {
-		items = append(items, u.monitorEmpty)
+	gap := func(w layout.Widget) layout.Widget {
+		return func(gtx C) D { return layout.Inset{Bottom: 12}.Layout(gtx, w) }
 	}
+	items := []layout.Widget{gap(func(gtx C) D { return u.monitorForm(gtx, f) })}
+	if len(f.monitor) == 0 {
+		items = append(items, gap(u.monitorEmpty))
+	}
+	// A card is laid out in pieces, a chart each: the list lays out only those
+	// on screen, and a session a preset bound polls a hundred readings — drawn
+	// whole, the first frame of the tab cost 190 MB, and every frame 40 more.
 	for _, s := range f.monitor {
-		items = append(items, func(gtx C) D { return u.sessionCardView(gtx, f, s) })
+		pieces := u.sessionCardPieces(f, s)
+		pieces[len(pieces)-1] = gap(pieces[len(pieces)-1])
+		items = append(items, pieces...)
 	}
 	d := layout.Inset{Top: 12, Left: 16, Right: 16}.Layout(gtx, func(gtx C) D {
 		return material.List(u.th.Material(), &p.list).Layout(gtx, len(items), func(gtx C, i int) D {
-			return layout.Inset{Bottom: 12, Right: 6}.Layout(gtx, items[i])
+			return layout.Inset{Right: 6}.Layout(gtx, items[i])
 		})
 	})
 	u.channelsView(gtx, f)
@@ -313,8 +321,10 @@ func (u *ui) pollControls(gtx C, f frame) D {
 	return kit.Flow(gtx, 12, parts...)
 }
 
-// sessionCardView is .session-card.
-func (u *ui) sessionCardView(gtx C, f frame, s storage.Session) D {
+// sessionCardPieces is .session-card, in the pieces the page's list lays out:
+// the whole card when it shows no charts, else its head with the tiles, a
+// piece per chart, and its foot with the alerts.
+func (u *ui) sessionCardPieces(f frame, s storage.Session) []layout.Widget {
 	p := &u.monitor
 	card := p.card(s.ID)
 	th := u.th
@@ -328,31 +338,40 @@ func (u *ui) sessionCardView(gtx C, f frame, s storage.Session) D {
 			return layout.Inset{Top: 10}.Layout(gtx, func(gtx C) D { return u.overrunBanner(gtx, o, &card.accept, &card.acceptTip) })
 		}))
 	}
-	if !card.collapsed {
-		if card.statsOpen && card.stats != nil {
-			parts = append(parts, layout.Rigid(func(gtx C) D {
-				return layout.Inset{Top: 10}.Layout(gtx, func(gtx C) D { return u.statsPanel(gtx, *card.stats) })
-			}))
-		}
-		parts = append(parts,
-			layout.Rigid(func(gtx C) D {
-				return layout.Inset{Top: 10}.Layout(gtx, func(gtx C) D { return u.historyControls(gtx, card) })
-			}),
-			layout.Rigid(func(gtx C) D { return u.historyBlock(gtx, s, card, byOID) }),
-			layout.Rigid(func(gtx C) D {
-				return layout.Inset{Top: 10}.Layout(gtx, func(gtx C) D {
-					if card.view.Selected == viewTable {
-						return u.sessionTable(gtx, s, card, byOID)
-					}
-					return u.sessionCharts(gtx, s, card, byOID)
-				})
-			}),
-		)
-		if card.view.Selected == viewGraph {
-			parts = append(parts, layout.Rigid(func(gtx C) D { return u.alertTimeline(gtx, s, card, byOID) }))
-		}
+	whole := func(gtx C) D {
+		return th.Card(gtx, 14, func(gtx C) D { return layout.Flex{Axis: layout.Vertical}.Layout(gtx, parts...) })
 	}
-	return th.Card(gtx, 14, func(gtx C) D { return layout.Flex{Axis: layout.Vertical}.Layout(gtx, parts...) })
+	if card.collapsed {
+		return []layout.Widget{whole}
+	}
+	if card.statsOpen && card.stats != nil {
+		parts = append(parts, layout.Rigid(func(gtx C) D {
+			return layout.Inset{Top: 10}.Layout(gtx, func(gtx C) D { return u.statsPanel(gtx, *card.stats) })
+		}))
+	}
+	parts = append(parts,
+		layout.Rigid(func(gtx C) D {
+			return layout.Inset{Top: 10}.Layout(gtx, func(gtx C) D { return u.historyControls(gtx, card) })
+		}),
+		layout.Rigid(func(gtx C) D { return u.historyBlock(gtx, s, card, byOID) }),
+	)
+	if card.view.Selected == viewTable {
+		parts = append(parts, layout.Rigid(func(gtx C) D {
+			return layout.Inset{Top: 10}.Layout(gtx, func(gtx C) D { return u.sessionTable(gtx, s, card, byOID) })
+		}))
+		return []layout.Widget{whole}
+	}
+	tiles, charts := u.sessionCharts(s, card, byOID)
+	parts = append(parts, layout.Rigid(func(gtx C) D { return layout.Inset{Top: 10}.Layout(gtx, tiles) }))
+	pieces := []layout.Widget{func(gtx C) D {
+		return th.CardPart(gtx, 14, kit.CardTop, func(gtx C) D { return layout.Flex{Axis: layout.Vertical}.Layout(gtx, parts...) })
+	}}
+	for _, ch := range charts {
+		pieces = append(pieces, func(gtx C) D { return th.CardPart(gtx, 14, kit.CardMiddle, ch) })
+	}
+	return append(pieces, func(gtx C) D {
+		return th.CardPart(gtx, 14, kit.CardBottom, func(gtx C) D { return u.alertTimeline(gtx, s, card, byOID) })
+	})
 }
 
 // sessionHeader is .session-header: what the session is on the left, what
@@ -554,9 +573,10 @@ func (u *ui) statsPanel(gtx C, st storage.SessionStats) D {
 	return m(dims)
 }
 
-// sessionCharts draws a chart per OID, a line per target, in the reading the
-// mode picks.
-func (u *ui) sessionCharts(gtx C, s storage.Session, card *sessionCard, byOID map[string][]point) D {
+// sessionCharts is what a card draws under its history: the tiles, then a
+// chart per OID, a line per target, in the reading the mode picks — each chart
+// a piece of its own, with the OID's heading before it.
+func (u *ui) sessionCharts(s storage.Session, card *sessionCard, byOID map[string][]point) (layout.Widget, []layout.Widget) {
 	th, tr := u.th, u.tr
 	oids := sessionOIDs(s)
 	stacked := len(oids) > 1 && card.layout.Selected == 1
@@ -567,12 +587,12 @@ func (u *ui) sessionCharts(gtx C, s storage.Session, card *sessionCard, byOID ma
 			card.liveKeys = append(card.liveKeys, lc.key)
 		}
 	}
-	rows := []layout.FlexChild{
-		layout.Rigid(func(gtx C) D {
-			return u.metricTiles(gtx, card, u.tilesOf(s, card, byOID, oids, stacked), len(oids) > 1)
-		}),
+	tiles := func(gtx C) D {
+		return u.metricTiles(gtx, card, u.tilesOf(s, card, byOID, oids, stacked), len(oids) > 1)
 	}
+	var pieces []layout.Widget
 	for i, lc := range charts {
+		var rows []layout.FlexChild
 		if lc.oid != "" && len(oids) > 1 {
 			rows = append(rows, layout.Rigid(func(gtx C) D { return u.oidFacet(gtx, lc.oid, true) }))
 		}
@@ -592,8 +612,9 @@ func (u *ui) sessionCharts(gtx C, s storage.Session, card *sessionCard, byOID ma
 			}
 			return layout.Inset{Top: top}.Layout(gtx, func(gtx C) D { return u.monitorChart(gtx, card, cv, &card.live, lc.ch) })
 		}))
+		pieces = append(pieces, func(gtx C) D { return layout.Flex{Axis: layout.Vertical}.Layout(gtx, rows...) })
 	}
-	return layout.Flex{Axis: layout.Vertical}.Layout(gtx, rows...)
+	return tiles, pieces
 }
 
 // liveChart is one of a card's live charts: its key and the key its options

@@ -4,7 +4,6 @@ import (
 	"crypto/rand"
 	"database/sql"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"log"
 	"os"
@@ -14,8 +13,6 @@ import (
 	"time"
 
 	"SnmpLens/pkg/preset"
-
-	sqlite "modernc.org/sqlite"
 )
 
 // Storage manages SQLite persistence for monitoring data.
@@ -656,25 +653,6 @@ func (s *Storage) flushBatch() {
 // SQLITE_CONSTRAINT, the primary result code every constraint failure extends.
 // A foreign key violation arrives as 787, whose low byte is this.
 const sqliteConstraint = 19
-
-// permanentWrite reports whether a write will fail the same way for ever.
-//
-// Decided on the CODE, never on the text -- the rule pkg/notify already follows
-// for deciding whether a delivery is worth retrying, and for the same reason:
-// the message ends with whatever the engine wrote, and matching on it is how a
-// retryable failure gets discarded or an unretryable one gets retried for ever.
-//
-// A constraint failure is the permanent case: the row will be refused on every
-// attempt. Everything else -- SQLITE_BUSY above all, which is ordinary on a
-// machine where the trap listener and the router are also writing -- is
-// transient, and keeping those points is the whole point of the put-back.
-func permanentWrite(err error) bool {
-	var e *sqlite.Error
-	if !errors.As(err, &e) {
-		return false
-	}
-	return e.Code()&0xff == sqliteConstraint
-}
 
 // writeSalvaging writes a batch one row at a time, dropping only the rows the
 // database refuses permanently, and reports how many of each.

@@ -122,12 +122,31 @@ var (
 // errNoDialogs is what saving answers in a window given no dialogs.
 var errNoDialogs = errors.New("no file dialogs")
 
+// downloader is the dialogs of a window that cannot write a file where the
+// person chooses, a browser's: an export is handed to it whole, and it is the
+// browser that asks where to keep it.
+type downloader interface {
+	Download(name string, filter app.FileFilter, data []byte) error
+}
+
 // saveExport asks where to save e and writes it there, off the frame: the
 // dialog waits for the person. Nothing is written when they dismiss it.
 func (u *ui) saveExport(e export) {
 	dialogs := u.files
 	if dialogs == nil {
 		u.m.tell(message{text: errNoDialogs.Error()}, kit.StateBad)
+		return
+	}
+	if d, ok := dialogs.(downloader); ok {
+		if err := d.Download(e.name, e.filter, e.data); err != nil {
+			u.m.tell(message{text: err.Error()}, kit.StateBad)
+			return
+		}
+		saved := e.saved
+		if saved.key == "" && saved.text == "" {
+			saved = message{key: "common.savedTo", args: []any{"path", e.name}}
+		}
+		u.m.tell(saved, kit.StateGood)
 		return
 	}
 	go func() {

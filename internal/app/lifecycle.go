@@ -35,6 +35,10 @@ type Options struct {
 	// Webview says whether this build carries the webview window: one tagged
 	// nowebview offers the native window alone.
 	Webview bool
+	// Started, when given, runs once the application has started and before
+	// the window reads anything of it: the browser demo makes its devices,
+	// targets and sessions there (internal/demo).
+	Started func(*App, *Lifecycle)
 }
 
 // New makes the application, and the Lifecycle the window running it drives
@@ -61,12 +65,15 @@ func New(opts Options) (*App, *Lifecycle) {
 	a.serviceCfg = svcCfg
 	a.trayIcons = trayIcons{png: opts.TrayPNG, ico: opts.TrayICO}
 	a.window = windowState{running: windowpref.Window(opts.Window), webview: opts.Webview}
-	return a, &Lifecycle{a: a}
+	return a, &Lifecycle{a: a, started: opts.Started}
 }
 
 // Lifecycle is the application as the window running it sees it: started in
 // it, asked what a close means, stopped.
-type Lifecycle struct{ a *App }
+type Lifecycle struct {
+	a       *App
+	started func(*App, *Lifecycle)
+}
 
 // StartHidden says whether the window should open hidden, for a login item
 // that starts to the tray. If no tray materialises, Start shows the window
@@ -76,7 +83,12 @@ func (l *Lifecycle) StartHidden() bool { return l.a.serviceCfg.StartHidden }
 // Start runs the application in the window desk: the MIBs, the secret store,
 // the supervision, the simulated devices, the tray. ctx is the application's
 // for as long as it runs.
-func (l *Lifecycle) Start(ctx context.Context, desk Desktop) { l.a.startup(ctx, desk) }
+func (l *Lifecycle) Start(ctx context.Context, desk Desktop) {
+	l.a.startup(ctx, desk)
+	if l.started != nil {
+		l.started(l.a, l)
+	}
+}
 
 // HideOnClose says whether closing the window should merely hide it: true while
 // background mode is on and the window can be found again, by a tray or, in a

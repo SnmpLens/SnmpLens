@@ -156,6 +156,54 @@ func (th *Theme) Card(gtx C, pad unit.Dp, w layout.Widget) D {
 	return dims
 }
 
+// CardPiece is the part of a card a piece of it draws, when a card is laid out
+// in pieces so that a list lays out only the pieces on screen.
+type CardPiece int
+
+const (
+	CardTop CardPiece = iota
+	CardMiddle
+	CardBottom
+)
+
+// CardPart is a piece of a Card: its part of the fill and the border, rounded
+// at the card's own corners alone, and the card's padding on the edges it has.
+// The pieces of one card, one under another, draw what Card draws.
+func (th *Theme) CardPart(gtx C, pad unit.Dp, piece CardPiece, w layout.Widget) D {
+	in := layout.Inset{Left: pad, Right: pad}
+	switch piece {
+	case CardTop:
+		in.Top = pad
+	case CardBottom:
+		in.Bottom = pad
+	}
+	m := op.Record(gtx.Ops)
+	dims := in.Layout(gtx, w)
+	call := m.Stop()
+	r := image.Rectangle{Max: dims.Size}
+	radius, edge := gtx.Dp(6), gtx.Dp(1)
+	// The card's rectangle carried past the edges the piece shares with the
+	// next, then cut at them: the corners there, and the border across, are
+	// the whole card's and not this piece's.
+	whole, cut := r, image.Rect(-edge, 0, r.Max.X+edge, r.Max.Y)
+	if piece != CardTop {
+		whole.Min.Y -= 2 * radius
+	} else {
+		cut.Min.Y -= edge
+	}
+	if piece != CardBottom {
+		whole.Max.Y += 2 * radius
+	} else {
+		cut.Max.Y += edge
+	}
+	c := clip.Rect(cut).Push(gtx.Ops)
+	Fill(gtx, th.C.Card, whole, radius)
+	Outline(gtx, th.C.Border, whole, radius, edge)
+	c.Pop()
+	call.Add(gtx.Ops)
+	return dims
+}
+
 // Rule is a horizontal line across the width given.
 func (th *Theme) Rule(gtx C) D {
 	h := gtx.Dp(1)

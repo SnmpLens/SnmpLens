@@ -1,0 +1,128 @@
+package demo
+
+import (
+	"context"
+	"fmt"
+	"net"
+	"os"
+	"path/filepath"
+	"runtime"
+	"strconv"
+	"testing"
+
+	"SnmpLens/internal/app"
+	"SnmpLens/pkg/simulator/simtest"
+)
+
+// desk is a window that draws nothing.
+type desk struct{}
+
+func (desk) Emit(string, ...interface{})                  {}
+func (desk) OpenFile(app.FileDialog) (string, error)      { return "", nil }
+func (desk) OpenFiles(app.FileDialog) ([]string, error)   { return nil, nil }
+func (desk) OpenDirectory(app.FileDialog) (string, error) { return "", nil }
+func (desk) SaveFile(app.FileDialog) (string, error)      { return "", nil }
+func (desk) OpenURL(string)                               {}
+func (desk) Show()                                        {}
+func (desk) Hide()                                        {}
+func (desk) Quit()                                        {}
+func (desk) PreferDark(bool)                              {}
+
+// The bench the browser demo opens on is made whole by the application's own
+// methods: every device started and a target, the cables mapped as one
+// network, the presets bound, the server watched, the history begun. The
+// browser's network is in memory; here it is this machine's loopback.
+func TestTheBenchIsMadeWhole(t *testing.T) {
+	if testing.Short() {
+		t.Skip("starts the application and eight devices")
+	}
+	addrs := make([]string, len(devices))
+	for i := range addrs {
+		addrs[i] = simtest.OwnAddress(t, 40+i)
+	}
+	port := simtest.FreePort(t, addrs[0])
+
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("XDG_CONFIG_HOME", filepath.Join(home, ".config"))
+	t.Setenv("AppData", filepath.Join(home, "AppData"))
+	_, file, _, _ := runtime.Caller(0)
+	root := filepath.Join(filepath.Dir(file), "..", "..")
+	a, l := app.New(app.Options{MIBs: os.DirFS(root), Presets: os.DirFS(root), Window: "native"})
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	l.Start(ctx, desk{})
+	defer l.Stop()
+
+	// The neighbours a walk reaches are asked on the default port, as a
+	// network's are on 161, which this machine keeps for root.
+	g := l.GeneralSettings()
+	g.Port = port
+	if err := l.SaveGeneralSettings(g); err != nil {
+		t.Fatal(err)
+	}
+	if err := Make(a, l, Bench{At: func(i int) (string, int) { return addrs[i], port }}); err != nil {
+		t.Fatal(err)
+	}
+
+	running := 0
+	for _, d := range a.ListSimulatedDevices() {
+		if d.Running {
+			running++
+		}
+	}
+	if running != len(devices) {
+		t.Errorf("%d device(s) running, want %d: %+v", running, len(devices), a.ListSimulatedDevices())
+	}
+	if got := len(l.Targets().List); got != len(devices) {
+		t.Errorf("%d target(s), want %d", got, len(devices))
+	}
+	sessions, err := a.MonitorLoadSessions()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(sessions) != len(presets)+1 {
+		t.Errorf("%d session(s), want a preset's per device bound and the server's load", len(sessions))
+	}
+	if h, err := l.RecentHistory(5); err != nil || len(h) < 2 {
+		t.Errorf("history: %d entries, %v", len(h), err)
+	}
+
+	// The targets write: the page says sysContact.0 can be set and read back.
+	ran, err := l.RunOperation(app.Operation{Kind: app.OpSet, OID: "1.3.6.1.2.1.1.4.0", Value: "ops@example.net", ValueType: "DisplayString"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, r := range ran.Results {
+		if r.Error != "" {
+			t.Errorf("SET on %s: %s", r.Target, r.Error)
+		}
+	}
+	ran, err = l.RunOperation(app.Operation{Kind: app.OpGet, OID: "1.3.6.1.2.1.1.4.0"})
+	if err != nil || len(ran.Results) != len(devices) {
+		t.Fatalf("GET after the SET: %v, %d results", err, len(ran.Results))
+	}
+	for _, r := range ran.Results {
+		if r.Result == nil || fmt.Sprint(r.Result.Value) != "ops@example.net" {
+			t.Errorf("sysContact.0 on %s after the SET: %+v %s", r.Target, r.Result, r.Error)
+		}
+	}
+
+	graph, err := l.MapTopology([]string{net.JoinHostPort(addrs[0], strconv.Itoa(port))}, 2)
+	if err != nil {
+		t.Fatal(err)
+	}
+	names := map[string]bool{}
+	for _, n := range graph.Nodes {
+		if n.Managed {
+			names[n.Name] = true
+		}
+	}
+	for _, c := range cables {
+		for _, name := range []string{c[0], c[2]} {
+			if !names[name] {
+				t.Errorf("%s is not on the map from the core: %v", name, names)
+			}
+		}
+	}
+}

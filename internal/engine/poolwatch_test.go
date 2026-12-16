@@ -1,6 +1,7 @@
 package engine
 
 import (
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -42,6 +43,11 @@ func holdPool(t *testing.T, eng *Engine, conns int, for_ time.Duration) {
 }
 
 func TestPoolWaitsAreVisible(t *testing.T) {
+	if runtime.GOOS == "js" {
+		// A browser's database waits for its writer in the driver, not in
+		// database/sql's pool: there is no pool wait to see.
+		t.Skip("the pool's waits are modernc's, on the desktop")
+	}
 	eng := newTestApp(t)
 
 	before, beforeWait := eng.storage.PoolWaits()

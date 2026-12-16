@@ -2,12 +2,16 @@ package storage
 
 import (
 	"path/filepath"
+	"runtime"
 	"testing"
 )
 
 // A snapshot is a database of its own holding what the original held, the
 // samples still waiting in the batch included.
 func TestASnapshotHoldsWhatTheDatabaseHeld(t *testing.T) {
+	if runtime.GOOS == "js" {
+		t.Skip("a browser's SQLite has no file to copy into: what hands a history over is the desktop's")
+	}
 	dir := t.TempDir()
 	s, err := Init(filepath.Join(dir, "monitoring.db"))
 	if err != nil {

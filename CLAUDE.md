@@ -68,7 +68,8 @@ govulncheck -tags webkit2_41 ./...
 
 The same workflow also runs `wails build` on all three platforms and, on Linux, `npm run check` and `npm test` from
 `frontend/`, `node tools/genbridge.mjs tools/screenshot-spec.json && node tools/editorcheck.mjs` (the editor's
-underlines, in Chrome), `node tools/check-assets.mjs` (what `docs/` names is committed),
+underlines, in Chrome), `node tools/nativedemo.mjs --check` with the js build vetted, linted and its storage and
+engine tested (the browser build, see **The project site**), `node tools/check-assets.mjs` (what `docs/` names is committed),
 `node tools/sitemap-lastmod.mjs --check` (the sitemap's dates match git) and `node tools/actionpins.mjs` (one SHA per
 action).
 
@@ -200,7 +201,8 @@ The frontend calls Go through auto-generated bindings in `frontend/wailsjs/`, wh
   engine**), and every method of that interface is bound as if `App` declared it — which is why what the
   application reaches and the renderer must not (`remote.Host`: journalling an event of the window's own, creating
   a preset's session) sits on a second interface that `App` holds as a field and does NOT embed.
-- `main.go` holds only what the binary embeds — `frontend/dist`, `mibs/`, `presets/`, the tray and window artwork — because
+- The root package holds only what the binary embeds — `mibs/`, `presets/`, the translations and the tray artwork in
+  `embeds.go`, `frontend/dist` and the GTK window's icon in `webview.go` — because
   `//go:embed` cannot reach above the directory of the file it sits in, and hands it to `webview.Run` as `fs.FS`, after
   `cli.Run` has had the command line (`--headless`, `--help`). Tests in `internal/app` read the same directories
   from the tree (`repo_test.go`: `repoRoot`, `mibs`, `presets`).
@@ -365,7 +367,9 @@ target, delta and response time, the newest 450 per target, and what `monitor:ov
 it recovers. A chart is a line per target in the order they first answered, coloured by `seriesPlan`'s rule
 (`monitorcharts.go`: by place within an OID, across the OIDs when stacked, eight at most), drawn by the chart the
 Dashboard draws (`plotWith`) under MonitorChart's toolbar: a card's charts share one `scope`, which stops following
-the newest readings when the wheel or a drag zooms and Shift pans, until LIVE. The PNG is the chart drawn again off
+the newest readings when the wheel or a drag zooms and Shift pans, until LIVE. A card is laid out a chart at a time
+(`sessionCardPieces`, `kit.CardPart`), so the page's list lays out the charts on screen: drawn whole, a preset's
+session of tens of readings cost 190 MB on the tab's first frame and 40 MB every frame after. The PNG is the chart drawn again off
 screen by Gio's headless renderer (`chartpng.go`): recorded on the window's goroutine, since the shaper is the
 window's, and rendered on another. A click that changes what the page is (a chart put full screen) takes effect from
 the next frame (`model.post`): the frame reading it is already drawing the page as it was. The form and every card's
@@ -651,7 +655,8 @@ Go's causes by `tests/trapbind.test.mjs`).
   command, but a value starting with `-` IS read as an option — measured, `tracert -d -w 2000 -h` answers "a value
   must be supplied for the option -h". A whitelist (IP literal or RFC 1123 hostname), not a `-` blacklist. macOS ships
   traceroute as IPv4-only with v6 in a separate binary, so an IPv6 target there runs `traceroute6`.
-- `pkg/storage/storage.go` — SQLite (**modernc.org/sqlite**, WAL mode) for monitoring history. Data points are **batch-buffered**: `QueueDataPoints` appends to an in-memory batch flushed by a ticker goroutine, not written per-call. Sessions keyed by generated UUID.
+- `pkg/storage/storage.go` — SQLite (**modernc.org/sqlite**, WAL mode; in a browser, SQLite's WebAssembly build
+  through `sqlite_js.go`) for monitoring history. Data points are **batch-buffered**: `QueueDataPoints` appends to an in-memory batch flushed by a ticker goroutine, not written per-call. Sessions keyed by generated UUID.
 
 Multi-target operations run concurrently with goroutines; one `BulkResult` per target is collected and returned.
 
@@ -2515,14 +2520,15 @@ took none of them.
 ## The project site (`docs/`)
 
 Hand-written static HTML served by GitHub Pages from `main` + `/docs`. No generator and no
-build step for the pages themselves; four commands generate what they show, and the first three
+build step for the pages themselves; five commands generate what they show, and the first four
 drive the REAL application rather than a mock-up, because a picture drawn separately drifts
 from the product the first time anything changes.
 
 ```bash
 node tools/screenshots.mjs          # 46 stills (23 scenes x dark/light) + their WebP
 node tools/record.mjs               # 8 clips (4 x dark/light), MP4
-node tools/demo.mjs                 # the browser demo, into docs/demo/
+node tools/demo.mjs                 # the classic window's demo, into docs/demo/
+node tools/nativedemo.mjs           # the application in WebAssembly, into docs/native-demo/
 node tools/changelog-snapshot.mjs   # bake the release list into changelog.html
 ```
 
@@ -2585,6 +2591,23 @@ device: `screenshots/demoBindings.js` answers them with the catalogue and the be
 scenes that photograph it. What a device does — starting, stopping, saving, the preview — is
 refused, and `tests/simulator.test.mjs` requires every simulator binding to be answered or
 refused, and the scenes' catalogue to be Go's, model for model.
+
+**`docs/native-demo/` is the application itself, compiled to WebAssembly** (`design/wasm-demo.md`), and what
+`demo.html` frames first, the classic window at `#classic`. `main_js.go` runs `internal/app`, the engine and
+`internal/native` as the desktop does, over what a page has: SQLite's own WebAssembly build under a `database/sql`
+driver (`pkg/storage/sqlite_js.go`), an in-memory file system (`tools/nativedemo/memfs.js`), Go's in-memory network,
+on which the simulated devices answer the real client; what reaches the system is `!js` with a js file beside it.
+What it opens on is `internal/demo`'s bench, made through the application's own calls and tested whole on the
+desktop. Go 1.26 breaks it: on Wasm a nil interface hashes to an untrimmed 64-bit seed, and `m[nil]` in a `map[any]`
+of more than 896 entries reads past the map's directory — which Gio does on every frame of a window with that many
+handlers (golang/go#83042, fixed for Go 1.28). `tools/nativedemo.mjs` builds with a copy of the toolchain carrying
+the fix's two lines until the toolchain `go.mod` names has it. The module is
+13 MB gzipped and reproducible — built without the commit stamped in, a function of the sources alone — named by its
+checksum; each regeneration that changed Go adds that to the history, so it is
+regenerated at a release, not per commit. CI builds it, opens every tab in Chrome (`--check`), and runs
+`pkg/storage`'s and `internal/engine`'s tests under the browser's runtime (`tools/nativedemo/gotest.mjs`). CodeQL
+leaves the folder out (`codeql.yml`'s `paths-ignore`): what is ours there is a copy of `tools/nativedemo/`, analysed
+where it is written, and the rest is SQLite's and Go's as they ship it.
 
 The captured PNGs are intermediates and are NOT committed: the pages serve WebP at two widths
 (`tools/webp.mjs`, `-preset text` because the photo presets smear the 1 px stems of a 12 px

@@ -1318,6 +1318,36 @@ figure.clip > figcaption {
 
 .demo-strip p { margin: 0; max-width: 72ch; font-size: 0.9rem; }
 
+/* The words give way to the buttons: wrapped under them, the strip grows by a
+ * row and the frame below, sized against it, runs off the window. */
+.demo-strip-inner > div:first-child { flex: 1 1 24rem; }
+
+/* Which window the frame shows: two links drawn as one control, the one shown
+ * filled as a primary button is. */
+.demo-choice {
+  display: inline-flex;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  overflow: hidden;
+}
+
+.demo-choice a {
+  padding: 0.6rem 1rem;
+  font-weight: 600;
+  font-size: 0.9rem;
+  color: var(--ink-2);
+  background: var(--paper);
+  text-decoration: none;
+}
+
+.demo-choice a + a { border-left: 1px solid var(--line); }
+.demo-choice a:hover { color: var(--ink); }
+
+.demo-choice a[aria-current="true"] {
+  background: var(--accent);
+  color: var(--accent-ink);
+}
+
 /* Scoped down to the strip's own scale. The page needs an h1 — every other page
  * has one, and the sitemap ranks this one level with the documentation — but it
  * is a label above a frame, not a page title, and at the global clamp it would

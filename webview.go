@@ -1,4 +1,4 @@
-//go:build !nowebview
+//go:build !nowebview && !js
 
 package main
 

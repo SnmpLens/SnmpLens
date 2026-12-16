@@ -70,11 +70,22 @@ jobs:
         if: matrix.language == 'go'
         run: bash .github/linux-deps.sh
 
+      # docs/native-demo/ is what tools/nativedemo.mjs writes, and none of it is
+      # code of ours that is not analysed elsewhere: index.html, start.js and
+      # memfs.js are byte-for-byte copies of tools/nativedemo/, which stays in
+      # the analysis, and the rest is third parties' as they ship it — SQLite's
+      # WebAssembly build (@sqlite.org/sqlite-wasm, unminified) and Go's
+      # wasm_exec.js. Findings there are SQLite's and Go's to fix, not ours,
+      # and a copy patched here would be overwritten at the next regeneration.
+      # docs/demo/ needs no entry: its bundle is minified, which CodeQL skips.
       - name: Initialize CodeQL
         uses: github/codeql-action/init@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
         with:
           languages: ${{ matrix.language }}
           queries: security-and-quality
+          config: |
+            paths-ignore:
+              - docs/native-demo
 
       # main.go carries `//go:embed all:frontend/dist`, and frontend/dist is
       # produced by `wails build` and gitignored — so a plain `go build` fails

@@ -33,6 +33,10 @@ const port = parseInt(process.argv[2], 10) || 4173;
 const MIME = {
   '.html': 'text/html; charset=utf-8',
   '.js': 'text/javascript; charset=utf-8',
+  // The native demo's SQLite: a module script is refused under any type that
+  // is not JavaScript's, and WebAssembly's streaming compile wants its own.
+  '.mjs': 'text/javascript; charset=utf-8',
+  '.wasm': 'application/wasm',
   '.css': 'text/css; charset=utf-8',
   '.json': 'application/json; charset=utf-8',
   '.xml': 'application/xml; charset=utf-8',

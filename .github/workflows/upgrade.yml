@@ -50,7 +50,7 @@ jobs:
           package-manager-cache: false
 
       - name: Install Wails CLI
-        run: go install github.com/wailsapp/wails/v2/cmd/wails@v2.17.1
+        run: go install github.com/wailsapp/wails/v2/cmd/wails@v2.17.2
 
       - name: Install NSIS
         # Only when the image lacks it: the Chocolatey feed answering 504 failed

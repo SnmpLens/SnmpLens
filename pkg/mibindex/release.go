@@ -41,6 +41,9 @@ type Release struct {
 // none are given — and decodes it. A release that fails either is refused
 // whole.
 func FetchLatest(ctx context.Context, client *http.Client, api string, keys ...string) (Release, error) {
+	if !releaseFilesReadable {
+		return Release{}, ErrReleaseFilesUnreadable
+	}
 	client = orDefault(client)
 	rel, err := describe(ctx, client, api)
 	if err != nil {
@@ -67,6 +70,11 @@ func FetchLatest(ctx context.Context, client *http.Client, api string, keys ...s
 	}
 	return Release{Tag: rel.Tag, Data: data, Signature: sig, Index: ix}, nil
 }
+
+// ErrReleaseFilesUnreadable is a download a page cannot make
+// (releaseFilesReadable): said as what it is, rather than as the browser's
+// "Failed to fetch", which reads as a network that is down.
+var ErrReleaseFilesUnreadable = errors.New("a web page cannot download the index's files: GitHub serves them without the header that lets a page read them. The desktop application downloads them")
 
 // ReleaseByTag is where the API describes one release of the index, by tag.
 const ReleaseByTag = "https://api.github.com/repos/SnmpLens/mib-index/releases/tags/"
@@ -100,6 +108,9 @@ type SymbolsRelease struct {
 // their counts. A file of symbols belongs to the index it was built with, so
 // one naming another source or another build is refused.
 func FetchSymbols(ctx context.Context, client *http.Client, api, source string, built time.Time, keys ...string) (SymbolsRelease, error) {
+	if !releaseFilesReadable {
+		return SymbolsRelease{}, ErrReleaseFilesUnreadable
+	}
 	client = orDefault(client)
 	rel, err := describe(ctx, client, api)
 	if err != nil {

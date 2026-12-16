@@ -153,7 +153,14 @@
           total += a.download_count || 0;
         });
       });
-      fill(slot, compact(total));
+      // Whole, in the page's language, as the figures beside it are written:
+      // 4,803 on the English page, 4 803 on the French one. The fallback in
+      // the markup is the count rounded down when tools/changelog-snapshot.mjs
+      // last ran, with a +, so that it stays true while it ages.
+      var lang = document.documentElement.lang || 'en';
+      var text;
+      try { text = total.toLocaleString(lang); } catch (e) { text = String(total); }
+      fill(slot, text);
     });
   }
 
@@ -176,8 +183,11 @@
       if (!rel || !rel.tag_name) { hosts.forEach(settle); return; }
 
       hosts.forEach(function (host) {
-        fill($('[data-release="tag"]', host), rel.tag_name);
-        fill($('[data-release="date"]', host), when(rel.published_at));
+        // Every one, not the first: the home page's hero holds a note per
+        // platform, and only the Windows one, first in the markup, was filled,
+        // so macOS and Linux read "latest release" where Windows read v1.12.0.
+        $$('[data-release="tag"]', host).forEach(function (el) { fill(el, rel.tag_name); });
+        $$('[data-release="date"]', host).forEach(function (el) { fill(el, when(rel.published_at)); });
 
         var link = $('[data-release="link"]', host);
         if (link) link.href = rel.html_url || (WEB + '/releases/latest');

@@ -149,7 +149,7 @@ func (f *Fetcher) one(ctx context.Context, l *mibindex.Lookup, m mibindex.Module
 	if err != nil {
 		return nil, problem(ReasonNetwork, "%v", err)
 	}
-	req.Header.Set("User-Agent", "SnmpLens")
+	prepare(req)
 	resp, err := f.Client.Do(req)
 	if err != nil {
 		if ctx.Err() != nil {

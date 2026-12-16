@@ -2623,7 +2623,10 @@ the fix's two lines until the toolchain `go.mod` names has it. The module is
 13 MB gzipped and reproducible — built without the commit stamped in, a function of the sources alone — named by its
 checksum; each regeneration that changed Go adds that to the history, so it is
 regenerated at a release, not per commit. CI builds it, opens every tab in Chrome (`--check`), and runs
-`pkg/storage`'s and `internal/engine`'s tests under the browser's runtime (`tools/nativedemo/gotest.mjs`). CodeQL
+`pkg/storage`'s and `internal/engine`'s tests under the browser's runtime (`tools/nativedemo/gotest.mjs`). Its
+Internet is the page's `fetch`: the MIB fetch works once the page leaves the User-Agent to the browser
+(`pkg/mibfetch/request_js.go`: set, it costs a preflight raw.githubusercontent.com refuses), and the index's release
+files cannot be read at all, since GitHub's storage serves them to no other origin (`release_js.go`). CodeQL
 leaves the folder out (`codeql.yml`'s `paths-ignore`): what is ours there is a copy of `tools/nativedemo/`, analysed
 where it is written, and the rest is SQLite's and Go's as they ship it.
 

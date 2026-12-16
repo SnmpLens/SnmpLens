@@ -73,3 +73,17 @@ The window is drawn in a canvas: the browser's find, its text selection and a sc
 desktop until Gio has a screen reader there. Gio hears the keyboard through a hidden text field, so the window's
 shortcuts work while a field has the focus and not otherwise. A device typed by the visitor is not reached: the page
 has no network beyond its own simulated one. The database is gone with the page.
+
+**The Internet is the browser's fetch, under its rules.** Go's `net/http` on js sends through the page's `fetch`, so
+what a host lets a page read is what the demo can download, measured in Chrome and Firefox on 2026-12-16:
+
+- **The MIB fetch works** (raw.githubusercontent.com answers any origin), once the page leaves the User-Agent to the
+  browser (`pkg/mibfetch/request_js.go`). Set by the page, it is a header no simple request carries, so the browser
+  asks the host's leave first, and raw.githubusercontent.com answers that with 403: every fetch failed in Firefox,
+  while Chrome drops the header and never asks. Redirects are refused by `fetch` itself (`js.fetch:redirect`), since
+  it follows them before the Client's CheckRedirect would see one.
+- **GitHub's API answers too**, so the sizes of the names files are shown.
+- **The index's own files cannot be read**: a release's files are served from GitHub's storage without
+  `Access-Control-Allow-Origin`, whichever address names them, so updating the index and downloading the names say
+  so (`mibindex.ErrReleaseFilesUnreadable`) instead of failing as a network that is down. The index the page embeds
+  is the one the release embeds, refreshed before each.

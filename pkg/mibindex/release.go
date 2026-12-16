@@ -41,9 +41,6 @@ type Release struct {
 // none are given — and decodes it. A release that fails either is refused
 // whole.
 func FetchLatest(ctx context.Context, client *http.Client, api string, keys ...string) (Release, error) {
-	if !releaseFilesReadable {
-		return Release{}, ErrReleaseFilesUnreadable
-	}
 	client = orDefault(client)
 	rel, err := describe(ctx, client, api)
 	if err != nil {
@@ -53,11 +50,11 @@ func FetchLatest(ctx context.Context, client *http.Client, api string, keys ...s
 	if index == nil || signature == nil {
 		return Release{}, fmt.Errorf("release %s has no %s and %s", rel.Tag, IndexAsset, SignatureAsset)
 	}
-	data, err := get(ctx, client, index.URL, MaxDecoded)
+	data, err := get(ctx, client, assetURL(rel.Tag, index), MaxDecoded)
 	if err != nil {
 		return Release{}, err
 	}
-	sig, err := get(ctx, client, signature.URL, 4<<10)
+	sig, err := get(ctx, client, assetURL(rel.Tag, signature), 4<<10)
 	if err != nil {
 		return Release{}, err
 	}
@@ -70,11 +67,6 @@ func FetchLatest(ctx context.Context, client *http.Client, api string, keys ...s
 	}
 	return Release{Tag: rel.Tag, Data: data, Signature: sig, Index: ix}, nil
 }
-
-// ErrReleaseFilesUnreadable is a download a page cannot make
-// (releaseFilesReadable): said as what it is, rather than as the browser's
-// "Failed to fetch", which reads as a network that is down.
-var ErrReleaseFilesUnreadable = errors.New("a web page cannot download the index's files: GitHub serves them without the header that lets a page read them. The desktop application downloads them")
 
 // ReleaseByTag is where the API describes one release of the index, by tag.
 const ReleaseByTag = "https://api.github.com/repos/SnmpLens/mib-index/releases/tags/"
@@ -108,9 +100,6 @@ type SymbolsRelease struct {
 // their counts. A file of symbols belongs to the index it was built with, so
 // one naming another source or another build is refused.
 func FetchSymbols(ctx context.Context, client *http.Client, api, source string, built time.Time, keys ...string) (SymbolsRelease, error) {
-	if !releaseFilesReadable {
-		return SymbolsRelease{}, ErrReleaseFilesUnreadable
-	}
 	client = orDefault(client)
 	rel, err := describe(ctx, client, api)
 	if err != nil {
@@ -120,11 +109,11 @@ func FetchSymbols(ctx context.Context, client *http.Client, api, source string, 
 	if file == nil || signature == nil {
 		return SymbolsRelease{}, fmt.Errorf("release %s: %w for %s", rel.Tag, ErrNoSymbols, source)
 	}
-	data, err := get(ctx, client, file.URL, maxSymbolsDownload)
+	data, err := get(ctx, client, assetURL(rel.Tag, file), maxSymbolsDownload)
 	if err != nil {
 		return SymbolsRelease{}, err
 	}
-	sig, err := get(ctx, client, signature.URL, 4<<10)
+	sig, err := get(ctx, client, assetURL(rel.Tag, signature), 4<<10)
 	if err != nil {
 		return SymbolsRelease{}, err
 	}
@@ -213,13 +202,14 @@ func orDefault(client *http.Client) *http.Client {
 
 // get reads a URL, refusing more than limit bytes. A release's assets are
 // served through a redirect to GitHub's storage, which is followed: what
-// arrives is checked against the signature, wherever it came from.
+// arrives is checked against the signature, wherever it came from — in a page,
+// the copy on Pages (assetURL).
 func get(ctx context.Context, client *http.Client, url string, limit int64) ([]byte, error) {
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
 	if err != nil {
 		return nil, err
 	}
-	req.Header.Set("User-Agent", "SnmpLens-mibindex")
+	prepare(req)
 	resp, err := client.Do(req)
 	if err != nil {
 		return nil, err

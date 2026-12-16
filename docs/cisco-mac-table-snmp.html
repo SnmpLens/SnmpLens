@@ -97,7 +97,62 @@ try {
   </div>
 </header>
 
-<main id="main" class="wrap wrap-narrow" style="padding-block:3.5rem 2rem">
+<main id="main" class="wrap docs">
+
+  <nav class="toc" aria-label="Documentation">
+    <details>
+      <summary>Documentation</summary>
+      <div class="toc-list">
+        <a href="documentation.html">Overview</a>
+
+        <strong>Start</strong>
+        <a href="getting-started.html">Getting started</a>
+
+        <strong>Reading devices</strong>
+        <a href="snmp-operations.html">Operations and versions</a>
+        <a href="targets-and-credentials.html">Targets and credentials</a>
+        <a href="snmp-tables.html">SNMP tables</a>
+
+        <strong>MIBs</strong>
+        <a href="mib-library.html">Managing MIBs</a>
+        <a href="mib-editor.html">Diagnostics and editor</a>
+
+        <strong>Watching</strong>
+        <a href="snmp-trap-receiver.html">Traps and informs</a>
+        <a href="snmp-monitoring.html">Monitoring</a>
+        <a href="snmp-dashboards.html">Dashboards and presets</a>
+
+        <strong>Alerting</strong>
+        <a href="snmp-alerting.html">Events and alerts</a>
+
+        <strong>Simulator</strong>
+        <a href="snmp-simulator.html">Simulated devices</a>
+
+        <strong>Network and reference</strong>
+        <a href="network-discovery.html">Discovery and maps</a>
+        <a href="settings-and-files.html">Settings, files and privacy</a>
+        <a href="troubleshooting.html">Troubleshooting</a>
+
+        <strong>Guides</strong>
+        <a href="snmpv3-errors.html">SNMPv3 errors</a>
+        <a href="snmp-traps-not-received.html">Traps not received</a>
+        <a href="mib-not-loading.html">Why a MIB will not load</a>
+        <a href="cisco-mac-table-snmp.html" aria-current="page">A Cisco MAC table over SNMP</a>
+        <a class="sub" href="#bridge-mib">Where the MAC address table is in SNMP</a>
+        <a class="sub" href="#per-vlan">Cisco serves BRIDGE-MIB once per VLAN</a>
+        <a class="sub" href="#list-vlans">Step 1: list the VLANs</a>
+        <a class="sub" href="#walk-each-vlan">Step 2: walk the table in each VLAN</a>
+        <a class="sub" href="#bridge-port">Step 3: a bridge port is not an ifIndex</a>
+        <a class="sub" href="#snmpv3">With SNMPv3: the context vlan-N</a>
+        <a class="sub" href="#q-bridge">Switches that answer Q-BRIDGE-MIB</a>
+        <a class="sub" href="#checklist">The short version</a>
+        <a class="sub" href="#what-snmplens-does">What SnmpLens does</a>
+        <a href="snmp-counter-wrap.html">Counter wraps</a>
+      </div>
+    </details>
+  </nav>
+
+  <div class="doc-body">
 
   <p class="eyebrow"><a href="documentation.html">Documentation</a> · Guide</p>
   <h1 style="margin-bottom:0.3em">Why a Cisco switch's MAC address table looks empty over SNMP</h1>
@@ -346,6 +401,7 @@ snmp-server user ops OPS v3 auth sha AUTH-PASSPHRASE priv aes 128 PRIV-PASSPHRAS
     <a href="network-discovery.html#port-map">documentation</a>.
   </p>
 
+  </div>
 </main>
 
 

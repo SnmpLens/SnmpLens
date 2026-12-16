@@ -123,43 +123,50 @@ try {
 <main id="main" class="wrap docs">
 
   <nav class="toc" aria-label="Documentation">
-    <strong>Start</strong>
-    <a href="getting-started.html">Getting started</a>
-    
-    <strong>Reading devices</strong>
-    <a href="snmp-operations.html">Operations and versions</a>
-    <a href="targets-and-credentials.html">Targets and credentials</a>
-    <a href="snmp-tables.html">SNMP tables</a>
-    
-    <strong>MIBs</strong>
-    <a href="mib-library.html">Managing MIBs</a>
-    <a href="mib-editor.html">Diagnostics and editor</a>
-    
-    <strong>Watching</strong>
-    <a href="snmp-trap-receiver.html">Traps and informs</a>
-    <a href="snmp-monitoring.html" aria-current="page">Monitoring</a>
-    <a class="sub" href="#monitoring">Sessions and thresholds</a>
-    <a class="sub" href="#background">Running in the background</a>
-    <a class="sub" href="#system-service">The system service</a>
-    <a href="snmp-dashboards.html">Dashboards and presets</a>
-    
-    <strong>Alerting</strong>
-    <a href="snmp-alerting.html">Events and alerts</a>
-    
-    <strong>Simulator</strong>
-    <a href="snmp-simulator.html">Simulated devices</a>
-    
-    <strong>Network and reference</strong>
-    <a href="network-discovery.html">Discovery and maps</a>
-    <a href="settings-and-files.html">Settings, files and privacy</a>
-    <a href="troubleshooting.html">Troubleshooting</a>
+    <details>
+      <summary>Documentation</summary>
+      <div class="toc-list">
+        <a href="documentation.html">Overview</a>
 
-    <strong>Guides</strong>
-    <a href="snmpv3-errors.html">SNMPv3 errors</a>
-    <a href="snmp-traps-not-received.html">Traps not received</a>
-    <a href="mib-not-loading.html">Why a MIB will not load</a>
-    <a href="cisco-mac-table-snmp.html">A Cisco MAC table over SNMP</a>
-    <a href="snmp-counter-wrap.html">Counter wraps</a>
+        <strong>Start</strong>
+        <a href="getting-started.html">Getting started</a>
+
+        <strong>Reading devices</strong>
+        <a href="snmp-operations.html">Operations and versions</a>
+        <a href="targets-and-credentials.html">Targets and credentials</a>
+        <a href="snmp-tables.html">SNMP tables</a>
+
+        <strong>MIBs</strong>
+        <a href="mib-library.html">Managing MIBs</a>
+        <a href="mib-editor.html">Diagnostics and editor</a>
+
+        <strong>Watching</strong>
+        <a href="snmp-trap-receiver.html">Traps and informs</a>
+        <a href="snmp-monitoring.html" aria-current="page">Monitoring</a>
+        <a class="sub" href="#monitoring">Sessions and thresholds</a>
+        <a class="sub" href="#background">Running in the background</a>
+        <a class="sub" href="#system-service">The system service</a>
+        <a href="snmp-dashboards.html">Dashboards and presets</a>
+
+        <strong>Alerting</strong>
+        <a href="snmp-alerting.html">Events and alerts</a>
+
+        <strong>Simulator</strong>
+        <a href="snmp-simulator.html">Simulated devices</a>
+
+        <strong>Network and reference</strong>
+        <a href="network-discovery.html">Discovery and maps</a>
+        <a href="settings-and-files.html">Settings, files and privacy</a>
+        <a href="troubleshooting.html">Troubleshooting</a>
+
+        <strong>Guides</strong>
+        <a href="snmpv3-errors.html">SNMPv3 errors</a>
+        <a href="snmp-traps-not-received.html">Traps not received</a>
+        <a href="mib-not-loading.html">Why a MIB will not load</a>
+        <a href="cisco-mac-table-snmp.html">A Cisco MAC table over SNMP</a>
+        <a href="snmp-counter-wrap.html">Counter wraps</a>
+      </div>
+    </details>
   </nav>
 
   <div class="doc-body">
@@ -170,7 +177,7 @@ try {
 
     <hr />
 
-    <section id="monitoring">
+    <section id="monitoring" data-toc="Sessions and thresholds">
       <h2>Monitoring</h2>
       <p>
         A monitoring session polls a set of OIDs on a set of targets at an interval, stores
@@ -348,35 +355,6 @@ try {
   </div>
 </footer>
 
-<script>
-// Highlight the section currently on screen in the table of contents.
-// Progressive: without it every link still works, it just does not follow you.
-// Only the current page's sections take part: the other links are pages, and the
-// link to this one keeps its aria-current="page".
-(function () {
-  var links = Array.prototype.slice.call(document.querySelectorAll('.toc a.sub'));
-  var map = {};
-  links.forEach(function (a) {
-    var el = document.getElementById(a.hash.slice(1));
-    if (el) map[a.hash.slice(1)] = a;
-  });
-  if (!('IntersectionObserver' in window)) return;
-
-  var seen = {};
-  var io = new IntersectionObserver(function (entries) {
-    entries.forEach(function (e) { seen[e.target.id] = e.isIntersecting; });
-    var current = null;
-    Object.keys(map).forEach(function (id) { if (seen[id] && !current) current = id; });
-    links.forEach(function (a) { a.classList.remove('current'); a.removeAttribute('aria-current'); });
-    if (current && map[current]) {
-      map[current].classList.add('current');
-      map[current].setAttribute('aria-current', 'true');
-    }
-  }, { rootMargin: '-80px 0px -70% 0px' });
-
-  Object.keys(map).forEach(function (id) { io.observe(document.getElementById(id)); });
-})();
-</script>
 <script src="assets/site.js" defer></script>
 </body>
 </html>

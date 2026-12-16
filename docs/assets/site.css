@@ -593,7 +593,7 @@ tbody tr:last-child td { border-bottom: 0; }
   font-weight: 500;
 }
 
-.toc strong:first-child { margin-top: 0; }
+.toc-list > :first-child { margin-top: 0; }
 
 .toc a {
   display: block;
@@ -612,6 +612,45 @@ tbody tr:last-child td { border-bottom: 0; }
    moves between the sections). */
 .toc a[aria-current="page"] { color: var(--ink); font-weight: 600; border-left-color: var(--line); }
 .toc a.sub { padding-left: 1.85rem; font-size: 0.82rem; }
+
+/* The menu is one <details> (tools/doctoc.mjs writes it), so that on a phone it
+ * folds into one line at the top of the page and opens without JavaScript. On a
+ * wide screen it is the column and never folds: the summary is not drawn, and
+ * the content of a closed <details> is shown through ::details-content.
+ *
+ * Behind @supports because a browser without ::details-content cannot show that
+ * content at all — hiding the summary there would hide the whole menu. It keeps
+ * the summary as a button instead, and site.js opens the menu on a wide screen. */
+.toc summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding: 0.65rem 1rem;
+  border-radius: var(--radius);
+  font-weight: 600;
+  color: var(--ink);
+  cursor: pointer;
+  list-style: none;
+}
+.toc summary::-webkit-details-marker { display: none; }
+.toc summary::after {
+  content: "";
+  flex: none;
+  width: 0.45rem;
+  height: 0.45rem;
+  border-right: 2px solid var(--ink-3);
+  border-bottom: 2px solid var(--ink-3);
+  transform: translateY(-25%) rotate(45deg);
+}
+.toc details[open] > summary::after { transform: translateY(25%) rotate(-135deg); }
+
+@supports selector(::details-content) {
+  @media (min-width: 901px) {
+    .toc summary { display: none; }
+    .toc details::details-content { content-visibility: visible; }
+  }
+}
 
 .doc-body > section { scroll-margin-top: 5.5rem; }
 .doc-body h2:first-child { margin-top: 0; }
@@ -659,23 +698,36 @@ tbody tr:last-child td { border-bottom: 0; }
 .doc-index span { display: block; color: var(--ink-2); font-size: 0.92rem; margin-top: 0.15rem; }
 
 @media (max-width: 900px) {
-  .docs { grid-template-columns: 1fr; gap: 2rem; }
+  /* minmax(0, …) as on a wide screen: a bare 1fr is never narrower than the
+     longest unbreakable line in it, and a guide's code pushed the whole page,
+     menu included, past the edge of a phone. */
+  .docs { grid-template-columns: minmax(0, 1fr); gap: 1.75rem; padding-top: 1.5rem; }
+  /* On a phone the menu is one folded line ABOVE the page. Open, it was a screen
+     and a half of links to scroll past before the first sentence, so it once
+     moved below the page instead — where a reader found it only by reaching the
+     end. Folded, it costs one line and is where a menu is looked for. One
+     column, because the sections of the page being read follow its link and two
+     columns would split them from it. */
   .toc {
     position: static;
     max-height: none;
+    overflow: visible;
     border-left: 0;
-    border-bottom: 1px solid var(--line);
     padding-left: 0;
-    padding-bottom: 1.25rem;
-    columns: 2;
+    font-size: 0.95rem;
   }
-  .toc a { margin-left: 0; padding-left: 0; border-left: 0; }
-  /* On a phone the list of pages comes AFTER the page: before it, it was a
-     screen and a half of links to scroll past before the first sentence. One
-     column, because the sections of the page being read follow it and two
-     columns would split them from it. */
-  .toc { columns: 1; order: 2; border-bottom: 0; border-top: 1px solid var(--line); padding-top: 1.25rem; }
-  .toc a.sub { padding-left: 1rem; }
+  .toc details {
+    border: 1px solid var(--line);
+    border-radius: var(--radius);
+  }
+  .toc-list {
+    border-top: 1px solid var(--line-soft);
+    padding: 0.75rem 1rem 1rem;
+  }
+  /* Taller rows than the column's, because they are tapped, not clicked. */
+  .toc a { margin-left: 0; padding: 0.35rem 0; border-left: 0; }
+  .toc a.sub { padding-left: 1rem; font-size: 0.9rem; }
+  .toc strong { margin-top: 1.1rem; }
   .doc-pager { grid-template-columns: 1fr; }
 }
 
@@ -1134,12 +1186,15 @@ p, li, figcaption { text-wrap: pretty; }
 
 /* Arriving on a deep link should CONFIRM that you arrived. The documentation
  * has twenty-three of them and none of it said anything: the page jumped and
- * left you looking at a heading identical to every other heading. */
-.doc-body > section:target > h2 {
+ * left you looking at a heading identical to every other heading. The guides
+ * are written as headings rather than sections, so the heading is the target. */
+.doc-body > section:target > h2,
+.doc-body > h2:target {
   position: relative;
 }
 
-.doc-body > section:target > h2::before {
+.doc-body > section:target > h2::before,
+.doc-body > h2:target::before {
   content: "";
   position: absolute;
   left: -1rem;
@@ -1152,7 +1207,7 @@ p, li, figcaption { text-wrap: pretty; }
 
 /* Only the scrollers that are actually ours. A page-level scrollbar rule
  * overrides a choice the reader made in their operating system. */
-.doc-toc, .copy-wrap pre, .release-notes {
+.toc, .copy-wrap pre, .release-notes {
   scrollbar-width: thin;
   scrollbar-color: var(--line) transparent;
 }

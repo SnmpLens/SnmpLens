@@ -97,7 +97,69 @@ try {
   </div>
 </header>
 
-<main id="main" class="wrap wrap-narrow" style="padding-block:3.5rem 2rem">
+<main id="main" class="wrap docs">
+
+  <nav class="toc" aria-label="Documentation">
+    <details>
+      <summary>Documentation</summary>
+      <div class="toc-list">
+        <a href="documentation.html">Overview</a>
+
+        <strong>Start</strong>
+        <a href="getting-started.html">Getting started</a>
+
+        <strong>Reading devices</strong>
+        <a href="snmp-operations.html">Operations and versions</a>
+        <a href="targets-and-credentials.html">Targets and credentials</a>
+        <a href="snmp-tables.html">SNMP tables</a>
+
+        <strong>MIBs</strong>
+        <a href="mib-library.html">Managing MIBs</a>
+        <a href="mib-editor.html">Diagnostics and editor</a>
+
+        <strong>Watching</strong>
+        <a href="snmp-trap-receiver.html">Traps and informs</a>
+        <a href="snmp-monitoring.html">Monitoring</a>
+        <a href="snmp-dashboards.html">Dashboards and presets</a>
+
+        <strong>Alerting</strong>
+        <a href="snmp-alerting.html">Events and alerts</a>
+
+        <strong>Simulator</strong>
+        <a href="snmp-simulator.html">Simulated devices</a>
+
+        <strong>Network and reference</strong>
+        <a href="network-discovery.html">Discovery and maps</a>
+        <a href="settings-and-files.html">Settings, files and privacy</a>
+        <a href="troubleshooting.html">Troubleshooting</a>
+
+        <strong>Guides</strong>
+        <a href="snmpv3-errors.html" aria-current="page">SNMPv3 errors</a>
+        <a class="sub" href="#usm">How the USM decides</a>
+        <a class="sub" href="#counters">The six usmStats counters</a>
+        <a class="sub" href="#order">What to check, in order</a>
+        <a class="sub" href="#unknown-engine-id">unknownEngineIDs</a>
+        <a class="sub" href="#unknown-user-name">unknownUserNames</a>
+        <a class="sub" href="#unsupported-sec-level">unsupportedSecLevels</a>
+        <a class="sub" href="#wrong-digest">wrongDigests</a>
+        <a class="sub" href="#not-in-time-window">notInTimeWindows</a>
+        <a class="sub" href="#decryption-error">decryptionErrors</a>
+        <a class="sub" href="#authorization-error">authorizationError</a>
+        <a class="sub" href="#timeout">No answer at all</a>
+        <a class="sub" href="#confirm">Confirming with net-snmp and tcpdump</a>
+        <a class="sub" href="#traps">Traps and informs</a>
+        <a class="sub" href="#snmplens">What SnmpLens shows</a>
+        <a class="sub" href="#practise">Practising each error with the simulator</a>
+        <a class="sub" href="#checklist">The short version</a>
+        <a href="snmp-traps-not-received.html">Traps not received</a>
+        <a href="mib-not-loading.html">Why a MIB will not load</a>
+        <a href="cisco-mac-table-snmp.html">A Cisco MAC table over SNMP</a>
+        <a href="snmp-counter-wrap.html">Counter wraps</a>
+      </div>
+    </details>
+  </nav>
+
+  <div class="doc-body">
 
   <p class="eyebrow"><a href="documentation.html">Documentation</a> · Guide</p>
   <h1 style="margin-bottom:0.3em">What each SNMPv3 error means, and what to check first</h1>
@@ -245,7 +307,7 @@ try {
     <li><strong>Access control.</strong> A message that passes all of the above can still be refused by the view-based access control (VACM): that is <a href="#authorization-error"><code>authorizationError</code></a>, not a USM error.</li>
   </ol>
 
-  <h2 id="unknown-engine-id">unknownEngineIDs — "Unknown engine ID"</h2>
+  <h2 id="unknown-engine-id" data-toc="unknownEngineIDs">unknownEngineIDs — "Unknown engine ID"</h2>
   <p>
     The message named an engine ID that is not the receiver's. As part of discovery it is normal
     and invisible: the manager learns the right ID from the Report and goes on. It becomes an
@@ -276,7 +338,7 @@ try {
     until they are configured again.
   </p>
 
-  <h2 id="unknown-user-name">unknownUserNames — "Unknown user name"</h2>
+  <h2 id="unknown-user-name" data-toc="unknownUserNames">unknownUserNames — "Unknown user name"</h2>
   <p>
     The device has no user by that name. Check the spelling and the case, then that the user was
     created on this device: a group or a view that names it is not a user.
@@ -288,7 +350,7 @@ try {
     the user check comes before the level check.
   </p>
 
-  <h2 id="unsupported-sec-level">unsupportedSecLevels — "Unsupported security level"</h2>
+  <h2 id="unsupported-sec-level" data-toc="unsupportedSecLevels">unsupportedSecLevels — "Unsupported security level"</h2>
   <p>
     The request asked for more than the user has: authPriv for a user configured without a
     privacy protocol, or authNoPriv for a user with no authentication. Lower the request to the
@@ -299,7 +361,7 @@ try {
     by access control, as <a href="#authorization-error"><code>authorizationError</code></a>.
   </p>
 
-  <h2 id="wrong-digest">wrongDigests — "Authentication failure"</h2>
+  <h2 id="wrong-digest" data-toc="wrongDigests">wrongDigests — "Authentication failure"</h2>
   <p>
     The message's HMAC does not match what the device computes with its key. This is the
     error most people search for, and net-snmp's wording — <code>Authentication failure
@@ -316,7 +378,7 @@ try {
     last item. From one manager only, it points at that manager's configuration.
   </p>
 
-  <h2 id="not-in-time-window">notInTimeWindows — "Not in time window"</h2>
+  <h2 id="not-in-time-window" data-toc="notInTimeWindows">notInTimeWindows — "Not in time window"</h2>
   <p>
     The message's boots or time are not what the authoritative engine has. Normally this is
     harmless: the Report carries the right boots and time, signed, and the manager resynchronises
@@ -343,7 +405,7 @@ try {
     engine time counts seconds since the last restart.
   </p>
 
-  <h2 id="decryption-error">decryptionErrors — "Decryption error"</h2>
+  <h2 id="decryption-error" data-toc="decryptionErrors">decryptionErrors — "Decryption error"</h2>
   <p>
     The message was authenticated, the clock was right, and the scoped PDU did not decrypt. The
     causes are all on the privacy side:
@@ -396,7 +458,7 @@ try {
     build accepts.
   </p>
 
-  <h2 id="authorization-error">authorizationError — a level below the user's</h2>
+  <h2 id="authorization-error" data-toc="authorizationError">authorizationError — a level below the user's</h2>
   <p>
     Not a USM counter: the message passed every check above, and access control refused it. The
     agent answers a normal Response with error-status <code>authorizationError</code> and nothing
@@ -651,6 +713,7 @@ try {
     <a href="targets-and-credentials.html#profiles">Targets and credentials</a>.
   </p>
 
+  </div>
 </main>
 
 

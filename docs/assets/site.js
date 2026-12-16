@@ -1,7 +1,8 @@
 /* ==========================================================================
    SnmpLens — project site behaviour
    --------------------------------------------------------------------------
-   Two things only: the theme toggle, and a copy button on the code blocks.
+   The theme toggle, a copy button on the code blocks, the zoom on the
+   pictures, the clips, and the documentation menu following the reader.
    Everything else on this site is HTML and CSS, and should stay that way.
 
    Deferred, so it never blocks the first paint. The one piece that CANNOT wait
@@ -359,8 +360,123 @@
     clips.forEach(function (v) { seen.observe(v); });
   }
 
+  /* --- documentation menu ---------------------------------------------- */
+
+  /**
+   * Mark, in the documentation menu, the section of the page on screen.
+   *
+   * The menu lists the page's own sections under its link (tools/doctoc.mjs
+   * writes it). Progressive: without this every link still works, the menu just
+   * does not follow you. It was an IntersectionObserver copied inline into each
+   * page, asking which section crossed a band near the top of the window. The
+   * guides are written as headings, not sections, and a heading crosses such a
+   * band for a moment and leaves it, so between two headings nothing would be
+   * marked. The question now works for both: the last heading or section whose
+   * top has passed a line 30% down the window.
+   */
+  function followSections() {
+    var toc = document.querySelector('.toc');
+    if (!toc) return;
+
+    openWideMenu(toc);
+
+    var marks = [];
+    toc.querySelectorAll('a.sub').forEach(function (a) {
+      var el = document.getElementById(decodeURIComponent(a.hash.slice(1)));
+      if (el) marks.push({ el: el, link: a });
+    });
+
+    /* The column is taller than the window on most pages and scrolls on its
+     * own, and the guides are at the bottom of it: their sections began out of
+     * sight. So the page being read is brought into the column's view, from
+     * its group's heading to its last section, and the marked section kept
+     * there. Only the column's scrollTop moves; scrollIntoView would scroll the
+     * page with it. On a phone the menu does not scroll and this does nothing. */
+    function offset(el) {
+      return el.getBoundingClientRect().top - toc.getBoundingClientRect().top + toc.scrollTop;
+    }
+    function show(from, to) {
+      if (toc.scrollHeight <= toc.clientHeight) return;
+      var top = offset(from);
+      var bottom = offset(to) + to.offsetHeight;
+      if (top < toc.scrollTop) toc.scrollTop = top;
+      else if (bottom > toc.scrollTop + toc.clientHeight) toc.scrollTop = Math.min(top, bottom - toc.clientHeight);
+    }
+
+    var page = toc.querySelector('a[aria-current="page"]');
+    if (page) {
+      var head = page;
+      while (head.previousElementSibling && head.tagName !== 'STRONG') head = head.previousElementSibling;
+      show(head.tagName === 'STRONG' ? head : page, marks.length ? marks[marks.length - 1].link : page);
+    }
+
+    if (!marks.length) return;
+
+    var current = null;
+    var queued = false;
+
+    function update() {
+      queued = false;
+      // Never above 200 px: a link brings a section 11rem down the window (the
+      // page's scroll-padding and the section's scroll-margin together), which
+      // on a short window is below 30% of it, and the section followed would
+      // not be the one marked.
+      var line = Math.max(window.innerHeight * 0.3, 200);
+      var next = null;
+      for (var i = 0; i < marks.length; i++) {
+        if (marks[i].el.getBoundingClientRect().top <= line) next = marks[i];
+        else break;
+      }
+      // The last sections of a page can be too short to ever reach the line;
+      // at the bottom of the page, the last one that is on screen is current.
+      var doc = document.documentElement;
+      if (window.innerHeight + window.pageYOffset >= doc.scrollHeight - 2) {
+        for (var j = marks.length - 1; j >= 0; j--) {
+          if (marks[j].el.getBoundingClientRect().top < window.innerHeight) { next = marks[j]; break; }
+        }
+      }
+      if (next === current) return;
+      if (current) {
+        current.link.classList.remove('current');
+        current.link.removeAttribute('aria-current');
+      }
+      current = next;
+      if (current) {
+        current.link.classList.add('current');
+        current.link.setAttribute('aria-current', 'true');
+        show(current.link, current.link);
+      }
+    }
+
+    function queue() {
+      if (queued) return;
+      queued = true;
+      window.requestAnimationFrame(update);
+    }
+
+    window.addEventListener('scroll', queue, { passive: true });
+    window.addEventListener('resize', queue);
+    update();
+  }
+
+  /* A browser without ::details-content cannot show a closed <details>, so the
+   * stylesheet keeps the summary there (see .toc summary in site.css) and the
+   * column would start folded on a wide screen. Open it while the window is
+   * wide; without JavaScript as well, it is one click away. */
+  function openWideMenu(toc) {
+    var details = toc.querySelector('details');
+    if (!details || !window.matchMedia) return;
+    if (window.CSS && CSS.supports && CSS.supports('selector(::details-content)')) return;
+    var wide = window.matchMedia('(min-width: 901px)');
+    function fit() { details.open = wide.matches; }
+    fit();
+    if (wide.addEventListener) wide.addEventListener('change', fit);
+    else if (wide.addListener) wide.addListener(fit);
+  }
+
   buildToggle();
   addCopyButtons();
   addZoom();
   playVisibleClips();
+  followSections();
 })();

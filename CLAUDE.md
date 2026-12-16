@@ -2630,7 +2630,13 @@ the fix's two lines until the toolchain `go.mod` names has it. The module is
 13 MB gzipped and reproducible — built without the commit stamped in, a function of the sources alone — named by its
 checksum; each regeneration that changed Go adds that to the history, so it is
 regenerated at a release, not per commit. CI builds it, opens every tab in Chrome (`--check`), and runs
-`pkg/storage`'s and `internal/engine`'s tests under the browser's runtime (`tools/nativedemo/gotest.mjs`). Its
+`pkg/storage`'s and `internal/engine`'s tests under the browser's runtime (`tools/nativedemo/gotest.mjs`). What a
+visitor changes is kept (`design/wasm-demo.md`, What it keeps): `memfs.js` writes the files under the home directory to
+IndexedDB a file at a time as they change and puts them back before Go starts, the database is written back into its
+file within five seconds (`sqlite_js.go`), one tab keeps at a time (Web Locks), the bench is made on the first visit
+only (`demo.Seed`) and comes back up as a desktop's does at its next start, and `demo.html`'s Start over forgets it. A
+dialog that opens files is the browser's picker; one that saves answers a file under `/tmp/Downloads/`, which
+`memfs.js` downloads when it is closed. Its
 Internet is the page's `fetch`: the MIB fetch works once the page leaves the User-Agent to the browser
 (`pkg/mibfetch/request_js.go`: set, it costs a preflight raw.githubusercontent.com refuses), and the index's release
 files, which GitHub's storage serves to no other origin, are read from their copy on mib-index's Pages

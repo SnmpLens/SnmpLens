@@ -14,19 +14,47 @@ stands in for the operating system in a page.
 
 | What the desktop has | What the page gives it |
 | --- | --- |
-| SQLite (modernc) | SQLite's own WebAssembly build, `@sqlite.org/sqlite-wasm`, loaded by the page as `globalThis.sqlite3` before Go starts, under a `database/sql` driver of the same name (`pkg/storage/sqlite_js.go`): the same schema and queries, in memory. A statement that writes waits for the writer's turn as `busy_timeout` makes it wait. |
-| The file system | `tools/nativedemo/memfs.js`, the Node-style callbacks `wasm_exec.js` calls on `globalThis.fs`, in memory: the configuration directory, the MIBs extracted, `state/`, the secret store's file. |
+| SQLite (modernc) | SQLite's own WebAssembly build, `@sqlite.org/sqlite-wasm`, loaded by the page as `globalThis.sqlite3` before Go starts, under a `database/sql` driver of the same name (`pkg/storage/sqlite_js.go`): the same schema and queries, in memory, read from its file when the file holds one and written back into it a few seconds after a change. A statement that writes waits for the writer's turn as `busy_timeout` makes it wait. |
+| The file system | `tools/nativedemo/memfs.js`, the Node-style callbacks `wasm_exec.js` calls on `globalThis.fs`, in memory: the configuration directory, the MIBs extracted, `state/`, the secret store's file — kept in IndexedDB between visits (below). |
 | The network | Go's own in-memory network on js (`net_fake.go`): the simulated agents listen on `127.0.0.2` to `127.0.0.9`, port 161, the trap listener on 162, and `pkg/snmp`'s client asks them, unchanged. |
 | The directory lock, the tray, the self-update | `pkg/dirlock/lock_js.go` (one process: a map), `pkg/tray/tray_js.go` (none), `pkg/updater/selfreplace_js.go` (refused: a page is updated by reloading it). |
-| The file dialogs, the browser | An export is a download (`internal/native/browser_js.go`, a Blob and `<a download>`); a link opens a tab; a dialog that opens files answers that the demo cannot (`errBrowserFiles`). |
+| The file dialogs, the browser | An export is a download (`internal/native/browser_js.go`, a Blob and `<a download>`); a link opens a tab; a dialog that opens files is the browser's file picker, what it gives copied into the file system; one that saves answers a file under `/tmp/Downloads/`, which the page hands the browser as a download once it is closed. |
 
-What it holds when it opens is `internal/demo`'s bench, made through the calls a person's clicks make
+What it holds when it first opens is `internal/demo`'s bench, made through the calls a person's clicks make
 (`app.Options.Started`): eight simulated devices — a Catalyst 9300 at the core, a Catalyst 2960 and an Aruba 2930F
 cabled to it, a phone behind the Aruba, a Linux server behind the 2960, an ISR, a UPS and a NAS — added as targets with
 their write community, four presets bound, the server's processors polled against a band they cross, two devices
 sending traps to the listener, a GET and a walk in the history. `internal/demo`'s test makes the same bench on the
 desktop and holds it whole: every device running, the sessions bound, a SET answered by every target, the map drawn
-from the core reaching every cabled device.
+from the core reaching every cabled device, and all of it up again after a restart over the same files.
+
+## What it keeps
+
+The demo is somebody's own once they change it: a MIB written in the editor, a target added, a device recorded, a
+dashboard bound. So what the application writes is kept in the browser and is there on the next visit, until the
+visitor starts over.
+
+- **The files are kept a file at a time** (`memfs.js`, `fs.keep`): each file and directory under the home directory is
+  a record of IndexedDB by its path, written when it changed — every two seconds, and when the page is hidden or left
+  — so a database written back every few seconds does not write the MIBs again with it. They are put back before Go
+  starts, and the application finds them as a desktop finds its configuration directory.
+- **The database lives in its file, a step behind** (`pkg/storage/sqlite_js.go`): opened, it is read from its file when
+  the file holds one (`sqlite3_deserialize`); written to, it is exported into the file within five seconds, holding the
+  writer's turn so that no transaction is half in it, beside the file and then in its place. A page closed in between
+  loses those seconds and nothing else.
+- **The bench is made once** (`demo.Seed`, a file beside the database saying it was), and comes back up at the next
+  visit as a desktop's comes back at its next start: its devices are set to start with SnmpLens, and the bench sets
+  what Settings › Service sets — the trap listener at start, the sessions running when the page was left resumed.
+  `internal/demo`'s test restarts the application over the same files and finds all of it running.
+- **One tab keeps** (`start.js`, the Web Locks API), as one window holds an account's data on the desktop: two tabs
+  writing one store would each write over the other. A second tab says so and, asked, opens the demo without keeping
+  anything.
+- **Starting over** is `demo.html`'s button: the store deleted, the page reloaded, the bench made again.
+- A folder chosen in a dialog is copied under `~/Folders` and kept, since the MIB settings load a folder from where it
+  is; files chosen to open are copied under `/tmp`, which is not, since what opens them imports a copy.
+
+`node tools/nativedemo.mjs --check` opens the page a second time over what the first wrote, and fails when the bench is
+made again or the files, the devices or the database are not there.
 
 ## Two findings it took
 
@@ -60,6 +88,8 @@ charts on screen (`sessionCardPieces`, `kit.CardPart`, `TestACardIsLaidOutAChart
   (`tools/nativedemo/gotest.mjs`); two tests that need a file a page has not (`VACUUM INTO`) or database/sql's pool
   waits are skipped there.
 - [x] **5. Published**: `docs/native-demo/` committed, as `docs/demo/` is, so that Pages serves it from `main`.
+- [x] **6. Kept**: what the visitor changes is there on the next visit, the dialogs open the computer's files, and
+  `demo.html` can start over (see What it keeps).
 
 ## What it costs, and what it does not do
 
@@ -72,7 +102,8 @@ commit.
 The window is drawn in a canvas: the browser's find, its text selection and a screen reader see none of it, as on the
 desktop until Gio has a screen reader there. Gio hears the keyboard through a hidden text field, so the window's
 shortcuts work while a field has the focus and not otherwise. A device typed by the visitor is not reached: the page
-has no network beyond its own simulated one. The database is gone with the page.
+has no network beyond its own simulated one. What is kept is the browser's to keep: a browser short of space, or told
+to forget the site, deletes it.
 
 **The Internet is the browser's fetch, under its rules.** Go's `net/http` on js sends through the page's `fetch`, so
 what a host lets a page read is what the demo can download, measured in Chrome and Firefox on 2026-12-16:

@@ -113,8 +113,8 @@ try {
       <h1>SnmpLens, running in your browser</h1>
       <p>
         The native window is the application itself, compiled to WebAssembly (13 MB),
-        over devices simulated in the tab; the classic one is the Svelte interface on
-        fixtures. Nothing leaves your browser.
+        over devices simulated in the tab, and it keeps what you change in this browser;
+        the classic one is the Svelte interface on fixtures. Nothing leaves your browser.
       </p>
     </div>
     <div class="btn-row">
@@ -130,6 +130,10 @@ try {
         <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M1 1h5v2H3v3H1V1Zm9 0h5v5h-2V3h-3V1ZM1 10h2v3h3v2H1v-5Zm12 0h2v5h-5v-2h3v-3Z"/></svg>
         Full page
       </button>
+      <!-- The native window keeps what is changed in it; this forgets it all and
+           opens the bench again. Hidden with the classic window, which keeps
+           nothing. -->
+      <button type="button" class="btn" id="demo-over" hidden>Start over</button>
       <a class="btn btn-primary" href="download.html">Download the real thing</a>
     </div>
    </section>
@@ -159,7 +163,16 @@ try {
       }
       var src = classic ? 'demo/index.html' : 'native-demo/index.html';
       if (frame.getAttribute('src') !== src) frame.setAttribute('src', src);
+      over.hidden = classic;
     }
+    var over = document.getElementById('demo-over');
+    over.addEventListener('click', function () {
+      if (!window.confirm('Start over? What you changed in the demo is deleted from this browser: '
+        + 'targets, MIBs, settings, devices and history. The demo opens again on its bench.')) return;
+      var w = frame.contentWindow;
+      if (w && typeof w.snmplensStartOver === 'function') w.snmplensStartOver();
+      else frame.setAttribute('src', frame.getAttribute('src'));
+    });
     window.addEventListener('hashchange', show);
     show();
 
@@ -217,8 +230,11 @@ try {
       </div>
       <div>
         <p>
-          It reaches nothing outside the tab: the only devices are the simulated ones, an
-          export is a download, and the database is in memory and gone with the page. It
+          It reaches nothing outside the tab but the MIB sources it fetches modules from:
+          the only devices are the simulated ones. What you change — targets, MIBs and
+          their drafts, settings, devices, the history — is kept in this browser and is
+          there when you come back, until <strong>Start over</strong>. Its dialogs open
+          your computer's files through the browser, and what it saves is downloaded. It
           needs WebGL, which a browser without a graphics card it trusts may have switched
           off; the page says so and offers the classic window instead.
         </p>

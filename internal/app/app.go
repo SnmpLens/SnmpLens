@@ -157,6 +157,21 @@ func (a *App) startup(ctx context.Context, desk Desktop) {
 		log.Printf("Secret storage backend: %s", store.Backend())
 	}
 
+	// The simulated devices are read, and those set to start with the
+	// application are started — after the secret store, which holds their
+	// communities and passphrases, and BEFORE the supervision, which resumes
+	// the sessions polling them: started after it, they were silent to the
+	// first poll of each session, which journalled a device that stopped
+	// responding, at every start, for the notification rules to route. A
+	// notification a device sends as it starts goes out before the trap
+	// listener is up, as on a network whose manager starts after its devices.
+	// The others answer once someone starts them.
+	a.sim = newSimulatorService(filepath.Join(configDir, "SnmpLens"))
+	// Which column is a RowStatus is in the MIBs, and the agents have none: a
+	// row is created and destroyed as the loaded MIBs describe it.
+	a.sim.fleet.RowStatus = a.mibService.RowStatusColumn
+	a.startAutoSimulated()
+
 	// 3. The supervision: the system service's when it runs and lets this
 	// account in, else the window's own — the monitoring database, the
 	// journal, the routes, the poll clock, the trap listener (systemservice.go).
@@ -164,15 +179,6 @@ func (a *App) startup(ctx context.Context, desk Desktop) {
 		a.configDir = filepath.Join(configDir, "SnmpLens")
 	}
 	a.startLink()
-
-	// The simulated devices are read, and those set to start with the
-	// application are started — after the secret store, which holds their
-	// communities and passphrases. The others answer once someone starts them.
-	a.sim = newSimulatorService(filepath.Join(configDir, "SnmpLens"))
-	// Which column is a RowStatus is in the MIBs, and the agents have none: a
-	// row is created and destroyed as the loaded MIBs describe it.
-	a.sim.fleet.RowStatus = a.mibService.RowStatusColumn
-	a.startAutoSimulated()
 
 	// 4. Load core MIBs
 	coreMibs := []string{"SNMPv2-SMI", "SNMPv2-TC"}

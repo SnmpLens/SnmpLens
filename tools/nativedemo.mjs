@@ -216,17 +216,22 @@ async function check() {
     });
     await cdp.send('Runtime.enable');
     await cdp.send('Page.enable');
-    const t0 = Date.now();
-    await cdp.send('Page.navigate', { url: `http://127.0.0.1:${port}/${out.slice(docs.length + 1)}/` });
-    const deadline = Date.now() + 180000;
-    while (Date.now() < deadline) {
-      if (await cdp.value('globalThis.snmplensStarted === true && !!document.querySelector("canvas")')) break;
-      const status = await cdp.value('document.getElementById("status")?.textContent || ""');
-      if (/could not start|has stopped/.test(status)) throw new Error(status);
-      await sleep(250);
-    }
-    if (!await cdp.value('globalThis.snmplensStarted === true')) throw new Error('the bench was never made');
-    console.log(`  started and drawn in ${((Date.now() - t0) / 1000).toFixed(1)} s`);
+    const url = `http://127.0.0.1:${port}/${out.slice(docs.length + 1)}/`;
+    const open = async () => {
+      const t0 = Date.now();
+      await cdp.send('Page.navigate', { url });
+      const deadline = Date.now() + 180000;
+      while (Date.now() < deadline) {
+        if (await cdp.value('globalThis.snmplensStarted === true && !!document.querySelector("canvas")')) break;
+        const status = await cdp.value('document.getElementById("status")?.textContent || ""');
+        if (/could not start|has stopped/.test(status)) throw new Error(status);
+        await sleep(250);
+      }
+      if (!await cdp.value('globalThis.snmplensStarted === true')) throw new Error('the bench was never made');
+      console.log(`  started and drawn in ${((Date.now() - t0) / 1000).toFixed(1)} s`);
+    };
+    await open();
+    if (await cdp.value('globalThis.snmplensBenchMade') !== true) throw new Error('a first visit did not make the bench');
     // A few frames more, for the window to draw what the bench holds.
     await sleep(3000);
     const screen = async () => (await cdp.send('Page.captureScreenshot', { format: 'png' })).data;
@@ -256,6 +261,29 @@ async function check() {
     }
     console.log('  every tab opened');
     if (wrong().length) throw new Error(`the page said:\n${wrong().join('\n')}`);
+
+    // What a visitor leaves is kept: the page is opened again, over what the
+    // first visit wrote, and finds the bench it left rather than making one.
+    // The database is written back into its file within five seconds of a
+    // change (pkg/storage/sqlite_js.go), and the files kept every two.
+    await sleep(6000);
+    await cdp.value('globalThis.fs.keep.flush().then(() => true)');
+    said.length = 0;
+    await open();
+    const cfg = '/home/demo/.config/SnmpLens';
+    const kept = await cdp.value(`(() => ({
+      made: globalThis.snmplensBenchMade,
+      files: globalThis.snmplensKept,
+      devices: JSON.parse(globalThis.fs.readText('${cfg}/simulator.json')).devices.length,
+      database: globalThis.fs.readText('${cfg}/monitoring.db').length,
+    }))()`);
+    if (kept?.made !== false) throw new Error('opened again, the page made the bench again');
+    if (!(kept.files > 0) || kept.devices !== 8 || !(kept.database > 0)) {
+      throw new Error(`opened again, the page did not find what it left: ${JSON.stringify(kept)}`);
+    }
+    await sleep(3000);
+    if (wrong().length) throw new Error(`opened again, the page said:\n${wrong().join('\n')}`);
+    console.log(`  opened again over what it left: ${kept.files} files and directories, ${kept.devices} devices, a database of ${kept.database} bytes`);
     cdp.close();
   } catch (err) {
     failed = err.message;
@@ -346,7 +374,7 @@ class CDP {
   }
 
   async value(expression) {
-    const r = await this.send('Runtime.evaluate', { expression, returnByValue: true });
+    const r = await this.send('Runtime.evaluate', { expression, returnByValue: true, awaitPromise: true });
     return r?.result?.value;
   }
 

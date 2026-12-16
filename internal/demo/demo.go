@@ -14,6 +14,9 @@ import (
 	"errors"
 	"fmt"
 	"log"
+	"os"
+	"path/filepath"
+	"time"
 
 	"SnmpLens/internal/app"
 	"SnmpLens/pkg/simulator"
@@ -37,11 +40,34 @@ var Browser = Bench{
 	Traps: 162,
 }
 
-// Seed is Started for the browser: the bench made on Browser.
-func Seed(a *app.App, l *app.Lifecycle) {
+// Seed is Started for the browser: the bench made on Browser, once. The page
+// keeps what the application writes between visits (design/wasm-demo.md), so
+// a bench made before is there already, as the visitor left it, and comes
+// back up as a desktop's does at its next start: the devices set to start
+// with SnmpLens, the trap listener and the sessions that were running, as
+// Make set them. It says which, for the page's check.
+func Seed(a *app.App, l *app.Lifecycle) (made bool) {
+	marker := filepath.Join(dataDir(), madeName)
+	if _, err := os.Stat(marker); err == nil {
+		return false
+	}
 	if err := Make(a, l, Browser); err != nil {
 		log.Printf("demo: %v", err)
 	}
+	if err := os.WriteFile(marker, []byte(time.Now().UTC().Format(time.RFC3339)+"\n"), 0o600); err != nil {
+		log.Printf("demo: %v", err)
+	}
+	return true
+}
+
+// madeName is the file beside the database that says the bench was made.
+const madeName = "demo-bench-made"
+
+// dataDir is the application's configuration directory, as internal/app
+// finds it.
+func dataDir() string {
+	dir, _ := os.UserConfigDir()
+	return filepath.Join(dir, "SnmpLens")
 }
 
 // device is one device of the bench.
@@ -110,13 +136,23 @@ func Make(a *app.App, l *app.Lifecycle, b Bench) error {
 		_, err := l.ListenForTraps()
 		fail("trap listener", err)
 	}
+	// What a start brings back, as Settings > Service sets it: the trap
+	// listener, and the sessions running when the page was left.
+	cfg := a.ServiceGetConfig()
+	cfg.AutoStartTrapListener = b.Traps != 0
+	if b.Traps != 0 {
+		cfg.TrapPort = b.Traps
+	}
+	cfg.AutoResumeMonitors = true
+	_, err := a.ServiceSetConfig(cfg)
+	fail("service", err)
 
 	ids := map[string]string{}
 	for i, d := range devices {
 		address, port := b.At(i)
 		dev := simulator.Device{Name: d.name, Model: d.model, Address: address, Port: port,
 			Versions: []string{"v1", "v2c"}, Community: "public", WriteCommunity: "private",
-			Location: d.location, Contact: "noc@example.net"}
+			Location: d.location, Contact: "noc@example.net", AutoStart: true}
 		if d.v3 {
 			dev.Versions = append(dev.Versions, "v3")
 			dev.Users = []simulator.User{user}

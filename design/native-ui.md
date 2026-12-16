@@ -420,7 +420,8 @@ Proposed on 2026-12-15, the prototype seen.
 - **The size.** 82 components, 77 modules and 56 test files rewritten — months of work, the largest change the
   repository has had. Two stacks maintained from step 4 to step 7.
 - **Accessibility**: no screen reader on the desktop until Gio wires its semantic tree beyond Android. To check again
-  before step 7; the WebKit window does support one today.
+  before step 7; the WebKit window does support one today, so while one runs the classic window opens whatever the
+  choice says (`internal/screenreader`, 2026-12-16). Step 7 cannot remove the webview before that is answered.
 - **The browser demo and the captures** in their current form. The demo could come back as Gio compiled to
   WebAssembly — a normal browser's WebGL is not WebKitGTK's — at a download several times today's; to be measured.
 - **CodeMirror and Chart.js**, which came for free: search, completion, IME and wide characters in an editor, zoom

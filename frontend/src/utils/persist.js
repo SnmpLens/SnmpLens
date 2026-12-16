@@ -70,7 +70,10 @@ function check(key) {
 }
 
 /**
- * Read every document from Go, once, before anything reads one.
+ * Read every document from Go, once, before anything reads one. Resolves true
+ * when they were read, and what only localStorage held is on its way to Go
+ * (`flush` says when it is there); false when the window runs on localStorage
+ * alone.
  *
  * @param {{ load: () => Promise<Record<string, string> | null>,
  *           save: (key: string, value: string) => Promise<any>,
@@ -84,7 +87,7 @@ export async function loadState(b) {
     // This session runs on localStorage alone, as every version before did,
     // rather than not at all; nothing is written to Go that it could not read.
     console.warn('the interface state could not be read; using this window\'s own:', e);
-    return;
+    return false;
   }
   bridge = b;
   docs = new Map();
@@ -104,6 +107,7 @@ export async function loadState(b) {
       schedule(key, mine);
     }
   }
+  return true;
 }
 
 /** @param {string} key */

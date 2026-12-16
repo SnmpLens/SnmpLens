@@ -116,7 +116,8 @@ await check('Go wins, and what Go lacks is handed over once', async () => {
   });
   const go = fakeGo({ settings: '{"from":"go"}' });
   const p = await fresh();
-  await p.loadState(go);
+  // Read: what follows may rely on the hand-over (main.js, app.HandOverDue).
+  assert.equal(await p.loadState(go), true);
   assert.equal(p.getItem('settings'), '{"from":"go"}');
   assert.equal(p.getItem('snmplens_favorites'), '["x"]');
   await p.flush();
@@ -161,7 +162,8 @@ await check('a Go that cannot be read leaves the window on localStorage', async 
   console.warn = () => {};
   const p = await fresh();
   try {
-    await p.loadState(go);
+    // Not read, so nothing was handed over: the start must not end as if it had.
+    assert.equal(await p.loadState(go), false);
   } finally {
     console.warn = warn;
   }

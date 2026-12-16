@@ -3,13 +3,19 @@ package app
 import (
 	"errors"
 	"fmt"
+	"log"
 	"net/url"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"runtime"
 	"strconv"
+	"strings"
+	"sync/atomic"
+	"time"
 
 	"SnmpLens/internal/windowpref"
+	"SnmpLens/pkg/flatpak"
 	"SnmpLens/pkg/updater"
 )
 
@@ -34,6 +40,11 @@ type windowState struct {
 	webview bool
 	// relaunch starts the copy that follows this one; a test replaces it.
 	relaunch func() error
+	// handOver is a start of the classic window, hidden, for what an earlier
+	// version kept in its localStorage (HandOverDue); handOverEnded is set by
+	// whichever ends it first, the renderer or the patience running out.
+	handOver      bool
+	handOverEnded atomic.Bool
 }
 
 // reportURL is the issue form for the native window, its version and system
@@ -105,12 +116,103 @@ func startAfterThisOne() error {
 	if err != nil {
 		return err
 	}
-	cmd := exec.Command(exe, updater.AfterUpdateFlag, strconv.Itoa(os.Getpid()))
+	argv := relaunchCommand(exe, os.Getpid(), flatpak.Sandboxed())
+	cmd := exec.Command(argv[0], argv[1:]...)
 	if err := cmd.Start(); err != nil {
 		return err
 	}
 	// Not waited for: it outlives this process.
 	return cmd.Process.Release()
+}
+
+// relaunchCommand is the command that starts the copy after this one. In a
+// Flatpak it goes through flatpak-spawn, which asks the portal for a sandbox
+// of its own: a child of this process lives in this sandbox's process
+// namespace, which ends with this process and takes the child with it. The
+// copy in the other sandbox cannot see this process ID, so it is given none
+// and waits for the window's lock instead (internal/cli).
+func relaunchCommand(exe string, pid int, sandboxed bool) []string {
+	if sandboxed {
+		return []string{"flatpak-spawn", exe, updater.AfterUpdateFlag}
+	}
+	return []string{exe, updater.AfterUpdateFlag, strconv.Itoa(pid)}
+}
+
+// HandOverDue says whether a start about to open the native window must open
+// the classic one first, once. Until 1.11 the classic window kept the settings
+// — the targets, their overrides and the credential profiles with them —, the
+// MIB selection, favourites and saved queries in its webview's localStorage,
+// which the native window cannot read; the classic window copies them into
+// state/ when it starts (frontend/src/utils/persist.js). Opened after an update
+// without that, the native window would show none of them, and whatever was
+// entered again would win over them for good. So an installation that has no
+// window.json — one from before the choice existed, as a new one has none
+// either —, that an earlier version used — its MIB folder or its database is
+// there, both made at every start — and whose state/ holds no document yet is
+// handed over first.
+func HandOverDue(dir string) bool {
+	if windowpref.Saved(dir) {
+		return false
+	}
+	if entries, err := os.ReadDir(filepath.Join(dir, "state")); err == nil {
+		for _, e := range entries {
+			if strings.HasSuffix(e.Name(), stateFileSuffix) {
+				return false
+			}
+		}
+	}
+	for _, used := range []string{"mibs", "monitoring.db"} {
+		if _, err := os.Stat(filepath.Join(dir, used)); err == nil {
+			return true
+		}
+	}
+	return false
+}
+
+// handOverPatience is how long a hand-over start stays hidden waiting for the
+// renderer: a renderer that never says is a window that never appears, so the
+// window is shown and stays the classic one this time.
+const handOverPatience = 20 * time.Second
+
+// awaitHandOver shows the window if the renderer has not ended a hand-over
+// start within patience.
+func (a *App) awaitHandOver(patience time.Duration) {
+	if !a.window.handOver {
+		return
+	}
+	time.AfterFunc(patience, func() {
+		if a.window.handOverEnded.CompareAndSwap(false, true) {
+			log.Printf("the classic window did not hand its documents over in %v; showing it", patience)
+			a.RevealWindow()
+		}
+	})
+}
+
+// InterfaceHandedOver is the classic window saying, once it has read its
+// documents from Go and handed over what only its localStorage held, whether
+// it goes on to draw the interface. It does, except on a hand-over start
+// (HandOverDue): that ends by writing the window chosen, so that no later
+// start hands over again, and starting again in the native window, and the
+// renderer stops there. handed is false when Go's documents could not be
+// read, so that nothing was handed over: the window is shown and stays the
+// classic one, and the next start tries again.
+func (a *App) InterfaceHandedOver(handed bool) (bool, error) {
+	if !a.window.handOver || !a.window.handOverEnded.CompareAndSwap(false, true) {
+		return false, nil
+	}
+	if !handed {
+		a.RevealWindow()
+		return false, nil
+	}
+	if err := windowpref.Settle(a.configDir); err != nil {
+		a.RevealWindow()
+		return false, fmt.Errorf("recording the window chosen: %w", err)
+	}
+	if err := a.InterfaceRestart(); err != nil {
+		a.RevealWindow()
+		return false, err
+	}
+	return true, nil
 }
 
 // Welcomed says whether the native window has introduced itself: what it is,

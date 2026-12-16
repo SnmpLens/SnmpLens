@@ -11,6 +11,7 @@ import (
 	"SnmpLens/internal/cli"
 	"SnmpLens/internal/headless"
 	"SnmpLens/internal/native"
+	"SnmpLens/internal/screenreader"
 	"SnmpLens/internal/windowpref"
 )
 
@@ -33,12 +34,30 @@ func main() {
 		TrayPNG: iconPNG,
 		TrayICO: iconICO,
 	}
-	// The window chosen in the settings, unless the arguments name one.
+	// The window chosen in the settings, unless the arguments name one; the
+	// classic one while a screen reader runs, since nothing reads the other
+	// (internal/screenreader).
+	dir, dirErr := headless.DefaultDataDir()
 	chosen := cli.Native
-	if dir, err := headless.DefaultDataDir(); err == nil && windowpref.Load(dir).Window == windowpref.WebView {
+	if dirErr == nil && windowpref.Load(dir).Window == windowpref.WebView {
+		chosen = cli.WebView
+	}
+	if withWebview && chosen == cli.Native && screenreader.Active() {
+		log.Print("a screen reader is running: opening the classic window, which it reads")
 		chosen = cli.WebView
 	}
 	drawn := (cli.Window(os.Args[1:], chosen) == cli.Native || !withWebview) && !generatingBindings
+	// An installation 1.11 or earlier used opens the classic window once,
+	// hidden, for what it kept in localStorage to reach Go, and the native
+	// window after (app.HandOverDue).
+	if drawn && withWebview && dirErr == nil && app.HandOverDue(dir) {
+		log.Print("handing what the classic window kept over before the native window opens")
+		drawn, opts.HandOver = false, true
+	} else if drawn && dirErr == nil {
+		if err := windowpref.Settle(dir); err != nil {
+			log.Printf("WARNING: could not record the window chosen: %v", err)
+		}
+	}
 	opts.Webview, opts.Window = withWebview, string(windowpref.WebView)
 	if drawn {
 		opts.Window = string(windowpref.Native)

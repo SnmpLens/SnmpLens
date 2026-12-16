@@ -16,12 +16,15 @@ import (
 	"io"
 	"os"
 	"os/signal"
+	"path/filepath"
 	"strconv"
 	"syscall"
 	"time"
 
 	"SnmpLens/internal/headless"
 	"SnmpLens/internal/sysvc"
+	"SnmpLens/internal/windowpref"
+	"SnmpLens/pkg/dirlock"
 	"SnmpLens/pkg/updater"
 )
 
@@ -91,16 +94,27 @@ func Run(args []string) (handled bool, code int) {
 		fmt.Fprintf(os.Stdout, usageText, updater.Version)
 		return true, 0
 	case updater.AfterUpdateFlag:
-		// Started by the copy that has just updated itself: it holds the
-		// single-instance lock until it exits, and opening a window before
-		// then would hand over to it and vanish.
+		// Started by the copy that has just updated itself, or that is
+		// starting again in the other window: it holds the single-instance
+		// lock and the window's until it exits, and a window opened before
+		// then would hand over to it and vanish, or find it still open. Its
+		// process when it is named, then its window's lock, which is all of it
+		// a copy started in another Flatpak sandbox can see.
+		deadline := time.Now().Add(afterUpdateWait)
 		if pid, ok := afterUpdatePID(args); ok {
 			updater.WaitForExit(pid, afterUpdateWait)
+		}
+		if dir, err := windowDir(); err == nil {
+			dirlock.WaitFree(filepath.Join(dir, windowpref.LockName), time.Until(deadline))
 		}
 		return false, 0
 	}
 	return false, 0
 }
+
+// windowDir is where the window's lock is: the desktop application's
+// directory. A test points it elsewhere.
+var windowDir = headless.DefaultDataDir
 
 // afterUpdateWait bounds the wait for the copy that started this one: a copy
 // that never exits must not keep the updated one from opening at all.

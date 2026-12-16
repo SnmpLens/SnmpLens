@@ -53,3 +53,28 @@ func TestNoOtherWindowIsWritten(t *testing.T) {
 		t.Error("a refused choice left a file")
 	}
 }
+
+// Settling writes the default where nothing was ever written, and leaves a
+// choice already made alone.
+func TestSettlingKeepsAChoiceAndWritesTheDefaultWhereThereIsNone(t *testing.T) {
+	dir := t.TempDir()
+	if Saved(dir) {
+		t.Fatal("an empty directory holds a choice")
+	}
+	if err := Settle(dir); err != nil {
+		t.Fatal(err)
+	}
+	if !Saved(dir) || Load(dir) != Defaults() {
+		t.Fatalf("settled: saved %v, %+v", Saved(dir), Load(dir))
+	}
+	chosen := Choice{Window: WebView, Welcomed: true}
+	if err := Save(dir, chosen); err != nil {
+		t.Fatal(err)
+	}
+	if err := Settle(dir); err != nil {
+		t.Fatal(err)
+	}
+	if got := Load(dir); got != chosen {
+		t.Fatalf("settling replaced %+v with %+v", chosen, got)
+	}
+}

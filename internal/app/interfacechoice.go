@@ -116,7 +116,11 @@ func startAfterThisOne() error {
 	if err != nil {
 		return err
 	}
-	argv := relaunchCommand(exe, os.Getpid(), flatpak.Sandboxed())
+	sandboxed := flatpak.Sandboxed()
+	argv := relaunchCommand(exe, os.Getpid(), sandboxed)
+	if sandboxed {
+		return flatpak.Spawn(argv)
+	}
 	cmd := exec.Command(argv[0], argv[1:]...)
 	if err := cmd.Start(); err != nil {
 		return err
@@ -126,14 +130,14 @@ func startAfterThisOne() error {
 }
 
 // relaunchCommand is the command that starts the copy after this one. In a
-// Flatpak it goes through flatpak-spawn, which asks the portal for a sandbox
-// of its own: a child of this process lives in this sandbox's process
-// namespace, which ends with this process and takes the child with it. The
-// copy in the other sandbox cannot see this process ID, so it is given none
-// and waits for the window's lock instead (internal/cli).
+// Flatpak the portal starts it, in a sandbox of its own (flatpak.Spawn): a
+// child of this process lives in this sandbox's process namespace, which ends
+// with this process and takes the child with it. The copy in the other sandbox
+// cannot see this process ID, so it is given none and waits for the window's
+// lock instead (internal/cli).
 func relaunchCommand(exe string, pid int, sandboxed bool) []string {
 	if sandboxed {
-		return []string{"flatpak-spawn", exe, updater.AfterUpdateFlag}
+		return []string{exe, updater.AfterUpdateFlag}
 	}
 	return []string{exe, updater.AfterUpdateFlag, strconv.Itoa(pid)}
 }

@@ -158,7 +158,17 @@ jobs:
           mkdir -p dmg-stage
           cp -R build/bin/SnmpLens.app dmg-stage/
           ln -s /Applications dmg-stage/Applications
-          hdiutil create -volname "SnmpLens" -srcfolder dmg-stage -ov -format UDZO SnmpLens-macos-universal.dmg
+          # hdiutil fills a temporary image sized from its own estimate of the
+          # folder, and the estimate can come out short: v1.12.0's first build
+          # failed with "No space left on device" while copying the executable
+          # into it, and the same commit packaged on the next attempt. So the
+          # size is given: the folder's, a fifth more and 16 MB for the file
+          # system. That is the temporary image's size: the .dmg is compressed
+          # (UDZO), and the free space costs next to nothing in it.
+          used=$(du -sm dmg-stage | cut -f1)
+          size=$(( used + used / 5 + 16 ))
+          echo "dmg-stage holds ${used} MB; the image is given ${size} MB"
+          hdiutil create -volname "SnmpLens" -srcfolder dmg-stage -size "${size}m" -ov -format UDZO SnmpLens-macos-universal.dmg
 
       # ── Linux packaging ──
 

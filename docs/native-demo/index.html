@@ -24,6 +24,10 @@
   #loading.failed #track { display: none; }
   #loading small { opacity: .7; max-width: 32em; text-align: center; padding: 0 1em; }
   #loading a { color: #4493f8; }
+  #loading button {
+    font: inherit; padding: 6px 14px; border-radius: 6px; cursor: pointer;
+    border: 1px solid #4493f8; background: transparent; color: #4493f8;
+  }
 </style>
 </head>
 <body>
@@ -31,7 +35,7 @@
   <img src="../assets/img/SnmpLens.png" alt="">
   <div id="status">Loading…</div>
   <div id="track"><div id="bar"></div></div>
-  <small>SnmpLens itself, compiled to WebAssembly. Everything runs in this tab: the devices are simulated and nothing leaves your browser.</small>
+  <small>SnmpLens itself, compiled to WebAssembly. Everything runs in this tab: the devices are simulated, what you change is kept in this browser, and nothing leaves it.</small>
 </div>
 <script src="memfs.js"></script>
 <script src="wasm_exec.js"></script>

@@ -4,7 +4,7 @@ package webview
 
 // Wails reads a MaxWidth or MaxHeight of 0 — no limit — as the size of the
 // monitor the window is on, and imposes THAT as a hard maximum (SetMinMaxSize
-// in internal/frontend/desktop/linux/window.c, Wails v2.17.1). It looks once,
+// in internal/frontend/desktop/linux/window.c, Wails v2.17.2). It looks once,
 // before the window is shown, and never again. On Wayland a surface that has
 // entered no output yet is answered with the monitor at the origin, so the
 // window could not grow past that one wherever it went: a laptop panel at 0,0

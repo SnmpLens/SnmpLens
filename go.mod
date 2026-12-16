@@ -15,7 +15,7 @@ require (
 	github.com/minio/selfupdate v0.6.0
 	github.com/oligo/gvcode v0.8.2
 	github.com/prometheus-community/pro-bing v0.9.1
-	github.com/wailsapp/wails/v2 v2.17.1
+	github.com/wailsapp/wails/v2 v2.17.2
 	golang.org/x/crypto v0.61.0
 	golang.org/x/mod v0.44.0
 	golang.org/x/sys v0.51.0

@@ -11,6 +11,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"time"
 )
 
 // ErrInUse means another process has the directory.
@@ -36,4 +37,27 @@ func LockFile(path string) (release func(), err error) {
 		return nil, err
 	}
 	return lockFile(path)
+}
+
+// WaitFree waits, up to timeout, for no process to hold the lock at path, and
+// says whether none does. It takes nothing: a copy started by the one about to
+// exit waits here for the lock it will claim, which is the only sign of that
+// exit it can see when the two do not share process IDs (two Flatpak
+// sandboxes). A lock that cannot be tried at all holds nobody back.
+func WaitFree(path string, timeout time.Duration) bool {
+	deadline := time.Now().Add(timeout)
+	for {
+		release, err := LockFile(path)
+		if err == nil {
+			release()
+			return true
+		}
+		if !errors.Is(err, ErrInUse) {
+			return true
+		}
+		if time.Now().After(deadline) {
+			return false
+		}
+		time.Sleep(100 * time.Millisecond)
+	}
 }

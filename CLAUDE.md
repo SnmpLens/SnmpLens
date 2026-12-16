@@ -227,12 +227,28 @@ meets a problem in the new one until it is fixed (`design/native-ui.md`). The ch
 webview's `ServiceSetConfig` writes whole — and an absent, unreadable or unknown one is the native window, which every
 build carries; `SnmpLens ui` and `SnmpLens webview` open one this once. `cli.Window` reads which; `main.go` opens it,
 and `webview.go` — the built interface and the GTK window's icon embedded, Wails linked — is left out of a build
-tagged `nowebview`, CI's proof that nothing else needs Wails.
+tagged `nowebview`, CI's proof that nothing else needs Wails. While a screen reader runs, the classic window opens
+whatever the choice says, unless the command line names one (`internal/screenreader`: AT-SPI's
+`ScreenReaderEnabled` on Linux, `SPI_GETSCREENREADER` on Windows, NSWorkspace's VoiceOver on macOS): nothing reads the
+native one, its welcome included, and the webview is read by all of them.
+
+**An update from 1.11 or earlier is handed over first** (`app.HandOverDue`, `InterfaceHandedOver`). Those versions
+kept the interface's documents — the settings with the targets and their credentials, favourites, saved queries —
+in the webview's localStorage, which the native window cannot read, and the classic window copies them into `state/`
+when it starts (`persist.js`). So an installation with no `window.json`, a MIB folder or a database, and nothing in
+`state/` opens the classic window once, HIDDEN (`StartHidden`), and its renderer goes no further than handing over
+— the legacy settings key of a version before 1.5 with it (`handOverLegacyKey`) — before `InterfaceHandedOver` writes
+`window.json` and starts the native window. A renderer that cannot read Go's documents, or says nothing within
+twenty seconds, leaves the classic window shown and the next start tries again. Every native start writes the
+default choice where none was ever written (`windowpref.Settle`), or the second start of a new installation would
+be taken for an update.
 
 **The way back to the classic window is in both windows, and so is the way to report** (`internal/app/interfacechoice.go`,
 `internal/native/interface.go`, `settings/GeneralSettings.svelte`): `InterfaceSet` writes the choice at once,
 `InterfaceRestart` starts this executable again told to wait for this process (`--after-update`, the updater's
-wait: both windows hold a lock an account has one of) and then quits, and the report opens
+wait: both windows hold a lock an account has one of; then the window's lock itself, `dirlock.WaitFree`) and then
+quits — in a Flatpak through `flatpak-spawn`, a sandbox of its own, since a child of this process dies with this
+sandbox's process namespace and cannot see this process's ID, so it waits for the lock alone — and the report opens
 `.github/ISSUE_TEMPLATE/native-window.yml` with the version and the system filled in — and nothing else of the
 machine; `TestTheReportFormHasTheFieldsTheAddressFills` holds the form's ids to the address, since GitHub ignores a
 parameter no field has. The native window introduces itself once (`Lifecycle.Welcomed`, kept in the same file): what

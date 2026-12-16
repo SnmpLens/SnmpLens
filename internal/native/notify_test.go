@@ -2,6 +2,7 @@ package native
 
 import (
 	"os"
+	"sort"
 	"strings"
 	"sync"
 	"testing"
@@ -161,7 +162,11 @@ func TestTheMonitorFormSwitchesTheDesktopNotifications(t *testing.T) {
 	s.tick(&p.sysNotify)
 	s.tick(&p.alertSound)
 	s.settle("the settings written", func() bool { return len(fake.asked(&fake.ranges)) == 2 })
-	if got := fake.asked(&fake.ranges); strings.Join(got, ",") != "notify true,sound true" {
+	// Each switch writes from a goroutine of its own, so either may land
+	// first; Go writes the settings one change at a time (changeSettings).
+	got := fake.asked(&fake.ranges)
+	sort.Strings(got)
+	if strings.Join(got, ",") != "notify true,sound true" {
 		t.Errorf("wrote %v", got)
 	}
 	s.frame()

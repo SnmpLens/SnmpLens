@@ -307,6 +307,25 @@ async function migrateLegacyKey(settings) {
 }
 
 /**
+ * Hand the legacy key over before the interface mounts, from the settings as
+ * Go holds them: the start that hands an older version's localStorage to Go
+ * goes no further, and the native window it opens instead reads none of
+ * localStorage (main.js). Once the key has gone, this reads one item and
+ * returns.
+ *
+ * @param {string | null} settingsText the settings document
+ */
+export async function handOverLegacyKey(settingsText) {
+  let settings = {};
+  try {
+    settings = JSON.parse(settingsText || '{}') || {};
+  } catch {
+    settings = {};
+  }
+  await migrateLegacyKey(settings);
+}
+
+/**
  * Learn the store's state without needing a stored blob to open.
  *
  * decryptSettings only runs when localStorage already holds settings, so on a

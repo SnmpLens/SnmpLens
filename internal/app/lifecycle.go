@@ -39,6 +39,10 @@ type Options struct {
 	// the window reads anything of it: the browser demo makes its devices,
 	// targets and sessions there (internal/demo).
 	Started func(*App, *Lifecycle)
+	// HandOver says this start opens the classic window, hidden, only for it
+	// to hand to Go what an earlier version kept in its localStorage, and then
+	// starts again in the native window (HandOverDue, InterfaceHandedOver).
+	HandOver bool
 }
 
 // New makes the application, and the Lifecycle the window running it drives
@@ -64,7 +68,8 @@ func New(opts Options) (*App, *Lifecycle) {
 	a.configDir = cfgDir
 	a.serviceCfg = svcCfg
 	a.trayIcons = trayIcons{png: opts.TrayPNG, ico: opts.TrayICO}
-	a.window = windowState{running: windowpref.Window(opts.Window), webview: opts.Webview}
+	a.window.running, a.window.webview = windowpref.Window(opts.Window), opts.Webview
+	a.window.handOver = opts.HandOver && opts.Webview
 	return a, &Lifecycle{a: a, started: opts.Started}
 }
 
@@ -78,7 +83,7 @@ type Lifecycle struct {
 // StartHidden says whether the window should open hidden, for a login item
 // that starts to the tray. If no tray materialises, Start shows the window
 // anyway rather than leaving a process nobody can reach.
-func (l *Lifecycle) StartHidden() bool { return l.a.serviceCfg.StartHidden }
+func (l *Lifecycle) StartHidden() bool { return l.a.serviceCfg.StartHidden || l.a.window.handOver }
 
 // Start runs the application in the window desk: the MIBs, the secret store,
 // the supervision, the simulated devices, the tray. ctx is the application's
@@ -88,6 +93,7 @@ func (l *Lifecycle) Start(ctx context.Context, desk Desktop) {
 	if l.started != nil {
 		l.started(l.a, l)
 	}
+	l.a.awaitHandOver(handOverPatience)
 }
 
 // HideOnClose says whether closing the window should merely hide it: true while
@@ -337,7 +343,7 @@ func (l *Lifecycle) MapTopology(seeds []string, depth int) (topology.Graph, erro
 var ErrOtherWindow = errors.New("SnmpLens is already open in another window: close it first")
 
 // windowLock is the file Claim locks, beside the engine's own.
-const windowLock = "window.lock"
+const windowLock = windowpref.LockName
 
 // Claim makes this window the application's one window for this account,
 // until release; a window that cannot claim it must not Start.

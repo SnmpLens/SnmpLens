@@ -50,6 +50,28 @@ func Defaults() Choice { return Choice{Window: Native} }
 // Path is the file in dir.
 func Path(dir string) string { return filepath.Join(dir, FileName) }
 
+// LockName is the file the open window locks in the same directory: one window
+// per account, of either kind (app.Lifecycle.Claim). A copy started by one
+// that is closing waits for it (internal/cli).
+const LockName = "window.lock"
+
+// Saved says whether dir holds a choice at all. A copy from before there was
+// one to make, 1.11 and earlier, never wrote it.
+func Saved(dir string) bool {
+	_, err := os.Stat(Path(dir))
+	return !errors.Is(err, fs.ErrNotExist)
+}
+
+// Settle writes the default choice where none was ever written, so that a
+// later start does not take this installation for one from before the choice
+// existed (app.HandOverDue).
+func Settle(dir string) error {
+	if Saved(dir) {
+		return nil
+	}
+	return Save(dir, Defaults())
+}
+
 // Load reads the choice. A file that is absent, unreadable or names no
 // window is the default: a broken preference must not keep the application
 // from opening, and the native window is the one every build carries.

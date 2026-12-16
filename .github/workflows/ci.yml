@@ -343,6 +343,14 @@ jobs:
       - name: Sitemap dates match git
         run: node tools/sitemap-lastmod.mjs --check
 
+      # Every documentation page carries the same menu, and it was copied into
+      # each by hand: a page added to one copy and not the others looked right
+      # wherever anyone checked. The list of pages is held once, in
+      # tools/doctoc.mjs, each page's sections are read from its headings, and
+      # a page whose menu differs from what the script writes fails here.
+      - name: Documentation menus are current
+        run: node tools/doctoc.mjs --check
+
       # One action, one SHA -- and pinned by commit, never by tag.
       #
       # codeql-action/init writes a configuration file that codeql-action/analyze

@@ -107,9 +107,62 @@ try {
   </div>
 </header>
 
-<main id="main" class="wrap wrap-narrow" style="padding-block:3.5rem 2rem">
+<main id="main" class="wrap docs">
 
-  <p class="eyebrow">Troubleshooting</p>
+  <nav class="toc" aria-label="Documentation">
+    <details>
+      <summary>Documentation</summary>
+      <div class="toc-list">
+        <a href="documentation.html">Overview</a>
+
+        <strong>Start</strong>
+        <a href="getting-started.html">Getting started</a>
+
+        <strong>Reading devices</strong>
+        <a href="snmp-operations.html">Operations and versions</a>
+        <a href="targets-and-credentials.html">Targets and credentials</a>
+        <a href="snmp-tables.html">SNMP tables</a>
+
+        <strong>MIBs</strong>
+        <a href="mib-library.html">Managing MIBs</a>
+        <a href="mib-editor.html">Diagnostics and editor</a>
+
+        <strong>Watching</strong>
+        <a href="snmp-trap-receiver.html">Traps and informs</a>
+        <a href="snmp-monitoring.html">Monitoring</a>
+        <a href="snmp-dashboards.html">Dashboards and presets</a>
+
+        <strong>Alerting</strong>
+        <a href="snmp-alerting.html">Events and alerts</a>
+
+        <strong>Simulator</strong>
+        <a href="snmp-simulator.html">Simulated devices</a>
+
+        <strong>Network and reference</strong>
+        <a href="network-discovery.html">Discovery and maps</a>
+        <a href="settings-and-files.html">Settings, files and privacy</a>
+        <a href="troubleshooting.html">Troubleshooting</a>
+
+        <strong>Guides</strong>
+        <a href="snmpv3-errors.html">SNMPv3 errors</a>
+        <a href="snmp-traps-not-received.html">Traps not received</a>
+        <a href="mib-not-loading.html" aria-current="page">Why a MIB will not load</a>
+        <a class="sub" href="#the-message">Why the message says nothing</a>
+        <a class="sub" href="#not-a-mib">First: is the file actually a MIB?</a>
+        <a class="sub" href="#filename">Second: the file name is not the module name</a>
+        <a class="sub" href="#imports">Third: an IMPORTS clause that cannot be satisfied</a>
+        <a class="sub" href="#loads-and-broken">Fourth: it loaded, and it is still wrong</a>
+        <a class="sub" href="#what-snmplens-reports">What SnmpLens reports instead</a>
+        <a class="sub" href="#checklist">The short version</a>
+        <a href="cisco-mac-table-snmp.html">A Cisco MAC table over SNMP</a>
+        <a href="snmp-counter-wrap.html">Counter wraps</a>
+      </div>
+    </details>
+  </nav>
+
+  <div class="doc-body">
+
+  <p class="eyebrow"><a href="documentation.html">Documentation</a> · Guide</p>
   <h1 style="margin-bottom:0.3em">Why a MIB will not load</h1>
   <p class="lede">
     <code>Could not load module at /path/to/VENDOR-MIB</code> is the same sentence for a missing
@@ -318,6 +371,7 @@ try {
     <a href="mib-library.html#mibs">documentation</a>.
   </p>
 
+  </div>
 </main>
 
 

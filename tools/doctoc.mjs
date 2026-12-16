@@ -98,8 +98,11 @@ const attr = (tag, name) => {
 };
 
 // The text of a heading as the menu shows it: tags dropped, white space folded.
-// Entities are left as written, since the result goes back into HTML.
-const text = (html) => html.replace(/<[^>]*>/g, '').replace(/\s+/g, ' ').trim();
+// Entities are left as written, since the result goes back into HTML; a < or >
+// a dropped tag left behind (<scr<b>ipt>) is escaped, so no tag is ever made
+// of what remains.
+const text = (html) => html.replace(/<[^>]*>/g, '').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+  .replace(/\s+/g, ' ').trim();
 
 function sectionsOf(file, html) {
   const open = html.indexOf('<div class="doc-body">');

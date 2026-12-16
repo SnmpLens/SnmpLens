@@ -474,9 +474,61 @@
     else if (wide.addListener) wide.addListener(fit);
   }
 
+  /* The home page's download button names the visitor's platform. The markup
+   * holds one button per platform and a generic one, which is what shows
+   * without scripts or when the platform cannot be told; github.js then points
+   * each at its asset in the latest release. */
+  function pickPlatform() {
+    var hosts = document.querySelectorAll('[data-pick]');
+    if (!hosts.length) return;
+    var ua = (navigator.userAgent || '') + ' ' + (navigator.platform || '');
+    var plat = null;
+    if (/Android|iPhone|iPad/i.test(ua)) plat = null; // nothing to install there
+    else if (/Win/i.test(ua)) plat = 'windows';
+    else if (/Mac/i.test(ua)) plat = 'macos';
+    else if (/Linux|X11/i.test(ua)) plat = 'linux';
+    if (!plat) return;
+    Array.prototype.forEach.call(hosts, function (h) { h.setAttribute('data-picked', plat); });
+  }
+
+  /* The home page's tour: one panel at a time once a tab strip can choose it.
+   * Without scripts every panel is shown, one after the other. Arrow keys,
+   * Home and End move between the tabs, as the ARIA pattern has them. */
+  function buildTabs() {
+    Array.prototype.forEach.call(document.querySelectorAll('[data-tabs]'), function (box) {
+      var tabs = Array.prototype.slice.call(box.querySelectorAll('[role="tab"]'));
+      if (!tabs.length) return;
+      function select(tab, focus) {
+        tabs.forEach(function (t) {
+          var on = t === tab;
+          t.setAttribute('aria-selected', on ? 'true' : 'false');
+          t.tabIndex = on ? 0 : -1;
+          var panel = document.getElementById(t.getAttribute('aria-controls'));
+          if (panel) panel.hidden = !on;
+        });
+        if (focus) tab.focus();
+      }
+      tabs.forEach(function (t, i) {
+        t.addEventListener('click', function () { select(t, false); });
+        t.addEventListener('keydown', function (e) {
+          var next = null;
+          if (e.key === 'ArrowRight') next = tabs[(i + 1) % tabs.length];
+          else if (e.key === 'ArrowLeft') next = tabs[(i - 1 + tabs.length) % tabs.length];
+          else if (e.key === 'Home') next = tabs[0];
+          else if (e.key === 'End') next = tabs[tabs.length - 1];
+          if (next) { e.preventDefault(); select(next, true); }
+        });
+      });
+      box.classList.add('is-tabbed');
+      select(tabs[0], false);
+    });
+  }
+
   buildToggle();
   addCopyButtons();
   addZoom();
   playVisibleClips();
   followSections();
+  pickPlatform();
+  buildTabs();
 })();

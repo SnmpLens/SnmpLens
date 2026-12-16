@@ -8,7 +8,7 @@
   A modern, cross-platform SNMP MIB browser, MIB editor and monitoring desktop application —
   dashboards drawn from shareable presets, a trap receiver, and alerts routed to syslog, a webhook or email.
   <br />
-  One native binary, built with <a href="https://wails.io/">Wails</a> (Go + Svelte).
+  One binary written in Go for Windows, macOS and Linux, its window drawn with <a href="https://gioui.org/">Gio</a>.
 </p>
 
 <p align="center">
@@ -24,6 +24,7 @@
 <p align="center">
   <a href="https://github.com/SnmpLens/SnmpLens/actions/workflows/ci.yml"><img src="https://github.com/SnmpLens/SnmpLens/actions/workflows/ci.yml/badge.svg" alt="CI" /></a>
   <a href="https://github.com/SnmpLens/SnmpLens/releases"><img src="https://img.shields.io/github/v/release/SnmpLens/SnmpLens?include_prereleases" alt="Release" /></a>
+  <a href="https://github.com/SnmpLens/SnmpLens/releases"><img src="https://img.shields.io/github/downloads/SnmpLens/SnmpLens/total" alt="Downloads" /></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-blue.svg" alt="License" /></a>
   <img src="https://img.shields.io/badge/platform-Windows%20%7C%20macOS%20%7C%20Linux-brightgreen" alt="Platform" />
   <img src="https://img.shields.io/badge/SNMPv1%20%7C%20v2c%20%7C%20v3-supported-orange" alt="SNMP Versions" />
@@ -49,11 +50,26 @@ The same, with screenshots, is on the [documentation site](https://snmplens.com/
 ## Screenshots
 
 <p align="center">
-  <img src="docs/assets/img/operations-dark-1200.webp" alt="SNMP Operations" width="90%" />
-  <br /><em>SNMP Operations — a walk of <code>ifTable</code> pivoted into columns and split by INDEX</em>
+  <img src="docs/assets/img/native-walk-1200.webp" alt="A walk of ifTable on a simulated Catalyst switch" width="90%" />
+  <br /><em>A walk of <code>ifTable</code> on a simulated Catalyst switch, pivoted into columns and split by INDEX</em>
 </p>
 
 <table>
+  <tr>
+    <td width="33%"><img src="docs/assets/img/native-dashboard-1200.webp" alt="A dashboard drawing the front panel of a 24-port switch" width="100%" /><br /><em>A dashboard drawing a switch's front panel, each port coloured by its state</em></td>
+    <td width="33%"><img src="docs/assets/img/native-monitor-1200.webp" alt="The Monitor tab polling a switch" width="100%" /><br /><em>The Monitor tab polling a switch, one chart per OID</em></td>
+    <td width="33%"><img src="docs/assets/img/native-library-1200.webp" alt="The MIB Library" width="100%" /><br /><em>The MIB Library: every module with its verdict, the index's 23,000 too</em></td>
+  </tr>
+</table>
+
+The window above is the one SnmpLens draws itself, the default since v1.12.0. The pictures below are of the
+classic window, a choice away in *Settings › General › Interface*: the pages are the same.
+
+<table>
+  <tr>
+    <td width="50%"><img src="docs/assets/img/operations-dark-1200.webp" alt="SNMP Operations" width="100%" /><br /><em>SNMP Operations — a walk of <code>ifTable</code> pivoted into columns and split by INDEX</em></td>
+    <td width="50%"><img src="docs/assets/img/operations-light-1200.webp" alt="Light Theme" width="100%" /><br /><em>Light theme</em></td>
+  </tr>
   <tr>
     <td width="50%"><img src="docs/assets/img/dashboard-preset-dark-1200.webp" alt="Dashboard drawn from a preset" width="100%" /><br /><em>A dashboard drawn from a preset: tiles, a chart, a wall of port states and a map of the rack</em></td>
     <td width="50%"><img src="docs/assets/img/dashboard-group-dark-1200.webp" alt="One preset across two switches" width="100%" /><br /><em>One preset drawn across two switches of different sizes</em></td>
@@ -76,7 +92,7 @@ The same, with screenshots, is on the [documentation site](https://snmplens.com/
   </tr>
   <tr>
     <td width="50%"><img src="docs/assets/img/anonymous-mode-dark-1200.webp" alt="Anonymous Mode" width="100%" /><br /><em>Anonymous Mode — addresses and credentials masked for safe screenshots</em></td>
-    <td width="50%"><img src="docs/assets/img/operations-light-1200.webp" alt="Light Theme" width="100%" /><br /><em>Light theme</em></td>
+    <td width="50%"><img src="docs/assets/img/mib-library-symbols-dark-1200.webp" alt="MIB Library" width="100%" /><br /><em>The MIB Library searching the sources for <code>temperature</code>, modules found by an object they define</em></td>
   </tr>
   <tr>
     <td width="50%"><img src="docs/assets/img/simulator-dark-1200.webp" alt="Simulated devices" width="100%" /><br /><em>Simulated devices on this machine: a server sending traps, a switch made to misbehave, a UPS</em></td>
@@ -114,7 +130,7 @@ copy and [the one on the site](https://snmplens.com/comparison.html) cannot disa
 | **Alerts routed to syslog, a webhook or email** | All three | Email (Pro) | Email | Not listed |
 | **Device simulator for testing without hardware** | Built in, 17 models, cabled to each other | Separate product | Not listed | Not listed |
 | **Source code available** | Yes, MIT | No | No | Yes, GPLv2 |
-| **Latest release the project itself dates** | v1.11.0, December 2026 | Not dated on the product page | Not dated on the product page | 0.9, June 2019 |
+| **Latest release the project itself dates** | v1.12.0, December 2026 | Not dated on the product page | Not dated on the product page | 0.9, June 2019 |
 
 Every cell about another product is what that product's own documentation stated on **2026-10-13**:
 [ireasoning.com](https://www.ireasoning.com/mibbrowser.shtml), [manageengine.com](https://www.manageengine.com/products/mibbrowser-free-tool/), [sourceforge.net](https://sourceforge.net/projects/snmpb/). "Not listed" means their feature list does not mention it — a fact about their
@@ -176,9 +192,24 @@ at, is on [the comparison page](https://snmplens.com/comparison.html).
 - **Custom MIBs** — load your own MIB files from a persistent directory, and switch any module off
 - **Drag & Drop Import** — drop MIB files or folders anywhere in the app. Recursive folder scanning and duplicate detection
 - **Why a MIB did not load** — the stage it reached, the line and column with an excerpt, the imports that could not be satisfied and the symbols each was needed for, and a plain answer for the files people download by mistake (an HTML page, a PDF, a zip, UTF-16)
-- **Dependency tree** — *Settings → MIBs* shows what imports what, which modules are missing, and which symbols they were needed for
+- **Folders loaded where they are** — any folder of your own, and on Linux net-snmp's, offered when it holds MIBs
 
-### MIB Editor (`Ctrl + 7`)
+### MIB Library (`Ctrl + 7`)
+
+- **Every module in one list** — the ones you have, and the 23,000 an index of four public collections knows (Cisco's,
+  netdisco's, LibreNMS's and pysnmp's), each in one state: loaded, loaded with errors, failed, switched off, built
+  in, missing, or only in a source
+- **Search by name, OID or object** — a dotted OID finds the modules on its path; a word finds the modules named after
+  it, then the modules that define an object by that name, with the object and its OID on the row
+- **Which module defines this OID?** — offered on a walk's row the loaded MIBs cannot name past its parent: fetch one of
+  the modules that define it and the row is named
+- **Fetched with what it imports** — from the commit the index names, every import your library lacks with it, each file
+  held to its size and SHA-256 before it is imported, and nothing imported when one file fails
+- **Dependencies drawn** — what a module imports and what imports it, as a diagram
+- **A signed index** — SnmpLens carries one and checks it against its key; a newer one, and the object names of each
+  source, are downloaded when you ask
+
+### MIB Editor (the MIB tab's second view)
 
 - **Syntax highlighting**, find and replace (`Ctrl + F`), undo and redo grouped by edit rather than by keystroke
 - **Three kinds of checking** — syntax errors with line and column as you type, whether the module loads, and a semantic pass on a pause that catches what loading does not: unknown types, duplicate OIDs, unresolved parents, missing modules in `FROM`, undefined `INDEX` objects
@@ -188,7 +219,7 @@ at, is on [the comparison page](https://snmplens.com/comparison.html).
 
 ### Monitoring
 
-- **Real-time OID Polling** with interactive Chart.js graphs
+- **Real-time OID Polling** with interactive charts: zoom, pan, full screen, CSV and PNG
 - **Multiple View Modes** — raw values, delta, rate (per-second), and latency. Counter wraps are corrected, and rates derived from the time that actually elapsed
 - **Threshold Alerts** — a minimum, a maximum and how long it must be breached for. A value oscillating around its threshold is one incident, not forty; a device that stops answering is its own kind of incident
 - **Runs in the background** — the poll clock lives in the Go backend, so sessions, thresholds and alerts keep running with the window closed. Tray icon, start at login (per-user, never asks for elevation), and sessions resumed at startup
@@ -275,7 +306,8 @@ See the [security policy](SECURITY.md) for how to report a vulnerability.
 - **5 Languages** — English, French, German, Spanish, Chinese (auto-detected)
 - **Resizable Panels** — adjustable MIB browser width (persisted)
 - **Keyboard Shortcuts** — see table below
-- **Browser demo** — the real interface on fixed data, at [snmplens.com/demo.html](https://snmplens.com/demo.html)
+- **Browser demo** — the application itself, compiled to WebAssembly, on a bench of simulated devices, at
+  [snmplens.com/demo.html](https://snmplens.com/demo.html). What you change there is kept in that browser until *Start over*
 
 ---
 
@@ -289,7 +321,7 @@ See the [security policy](SECURITY.md) for how to report a vulnerability.
 | `Ctrl + 4`         | Monitor tab                             |
 | `Ctrl + 5`         | Network / Discovery tab                 |
 | `Ctrl + 6`         | Events tab                              |
-| `Ctrl + 7`         | MIB editor tab                          |
+| `Ctrl + 7`         | MIB tab: the Library and the Editor     |
 | `Ctrl + 8`         | Dashboard tab                           |
 | `Ctrl + ,`         | Open Settings                           |
 | `Ctrl + B`         | Show or hide the MIB panel              |
@@ -308,9 +340,10 @@ On macOS these use the Control key, not Command — except find and replace in t
 | -------- | -------------------------------------------------------------------------- |
 | Window   | [Gio](https://gioui.org/), drawn in Go; the classic window in [Wails v2](https://wails.io/) — both in one binary |
 | Backend  | Go 1.26 — [gosnmp](https://github.com/gosnmp/gosnmp), [gomib](https://github.com/gosnmp/gomib), [SQLite](https://pkg.go.dev/modernc.org/sqlite), [pro-bing](https://github.com/prometheus-community/pro-bing) |
-| Frontend | [Svelte 5](https://svelte.dev/) + [Vite 8](https://vitejs.dev/)          |
-| Charts   | [Chart.js](https://www.chartjs.org/) with date-fns adapter                |
-| i18n     | [svelte-i18n](https://github.com/kaisermann/svelte-i18n)                  |
+| Classic window | [Svelte 5](https://svelte.dev/) + [Vite 8](https://vitejs.dev/), charts by [Chart.js](https://www.chartjs.org/), MIB editor by [CodeMirror 6](https://codemirror.net/) |
+| MIB editor (native window) | [gvcode](https://github.com/oligo/gvcode), patched (`third_party/gvcode`) |
+| i18n     | One set of locale files for both windows (en, fr, de, es, zh)              |
+| Browser demo | The same Go, compiled to WebAssembly, over SQLite's own WebAssembly build |
 | Database | SQLite (embedded, WAL mode)                                                |
 | Credentials | Key held by DPAPI (Windows), the Keychain (macOS) or a protected file (Linux) |
 
@@ -348,7 +381,15 @@ Starts a hot-reload development server with live frontend updates.
 wails build
 ```
 
-The compiled binary is output to `build/bin/`.
+The compiled binary is output to `build/bin/`, with both windows in it.
+
+```bash
+go build -tags nowebview .
+```
+
+Builds the executable without Wails, WebKit or the Svelte interface: it opens the window SnmpLens draws, whatever it
+is asked. On Linux it needs Gio's libraries above and not GTK's or WebKit's; `-tags nowebview,nox11` leaves X11 out
+and runs on Wayland alone.
 
 ### Platform-Specific Builds
 
@@ -408,8 +449,11 @@ go run ./tools/updatersign keygen
 
 ```
 SnmpLens
-├── main.go                     # Wails entry point: the embedded files, handed to internal/app
-├── internal/app/               # The methods the frontend calls, one file per feature
+├── main.go                     # Entry point: the embedded files, then the window settings choose
+├── internal/app/               # The application both windows run, one file per feature
+├── internal/native/            # The window SnmpLens draws, with Gio: kit/ (components), i18n/, icon/
+├── internal/webview/           # The classic window: Wails, its options, the GTK calls
+├── internal/demo/              # The browser demo's bench, made through the application's own calls
 ├── internal/engine/            # The supervision: polling, thresholds, traps, journal, notifications
 ├── internal/remote/            # A window driving an engine in another process (the service)
 ├── internal/sysvc/             # The system service: Windows service, systemd unit
@@ -418,6 +462,10 @@ SnmpLens
 │   ├── snmp/                   # SNMP client: operations, walks, traps and informs, discovery
 │   ├── simulator/              # Simulated SNMP agents: v1/v2c/v3, models, notifications, recordings
 │   ├── mib/                    # MIB loading (gomib), diagnostics, editor analysis, dependency graph
+│   ├── mibindex/ mibfetch/     # The signed index of 23,000 modules, and fetching what it names
+│   ├── enterprise/             # Whose an OID under enterprises is: IANA's registry, reduced
+│   ├── portmap/ topology/      # What is plugged into which port; the network drawn from LLDP and CDP
+│   ├── backup/                 # The backup file: format, passphrase, limits
 │   ├── monitor/                # The poll clock, threshold episodes, counter wraps, overload guardrail
 │   ├── preset/                 # Dashboard presets: validation, cost, discovery, layout, thresholds, maps
 │   ├── imagegate/              # The decode check a map background has to pass
@@ -431,7 +479,7 @@ SnmpLens
 │   └── netaddr/                # Address handling shared by snmp and network (IPv6, zones)
 ├── mibs/                       # Bundled standard MIBs, extracted on first run
 ├── presets/                    # Example dashboard presets, extracted on first run
-└── frontend/src/
+└── frontend/src/               # The classic window's interface (Svelte)
     ├── App.svelte              # Tabbed shell, shortcuts, resizable MIB panel, file drop
     ├── MibPanel.svelte         # MIB tree browser
     ├── OperationsPanel.svelte  # SNMP operations and conceptual tables
@@ -441,14 +489,16 @@ SnmpLens
     ├── DashboardPanel.svelte   # Dashboards drawn from presets
     ├── DiscoveryPanel.svelte   # CIDR discovery, ping, traceroute
     ├── EventsPanel.svelte      # Event journal
-    ├── MibEditorPanel.svelte   # MIB editor
+    ├── MibTabPanel.svelte      # The MIB tab: MibLibraryPanel and MibEditorPanel
     ├── SettingsModal.svelte    # Settings dialog; each section lives in settings/
     ├── stores/                 # Svelte stores (state management)
     ├── utils/                  # Helpers (CSV, formatting, layout, dashboard grouping…)
     └── i18n/                   # Translation files (en, fr, de, es, zh)
 ```
 
-The Go backend exposes methods to the frontend via [Wails bindings](https://wails.io/docs/howdoesitwork). SNMP operations run concurrently using goroutines for multi-target execution. Monitoring runs in Go, one goroutine per session, so it keeps going with the window closed. Data is persisted in an embedded SQLite database with WAL mode. Credentials are sealed with a key held by the operating system, which the frontend never sees.
+Both windows run the same application, `internal/app`: the one SnmpLens draws calls it directly, and the classic one
+through [Wails bindings](https://wails.io/docs/howdoesitwork). The interface's documents — settings, targets,
+favourites — are kept by Go in `state/`, so the two windows share them. SNMP operations run concurrently using goroutines for multi-target execution. Monitoring runs in Go, one goroutine per session, so it keeps going with the window closed. Data is persisted in an embedded SQLite database with WAL mode. Credentials are sealed with a key held by the operating system, which the frontend never sees.
 
 The reasoning behind the less obvious decisions — and the measurements that settled them — is written down in [CLAUDE.md](CLAUDE.md).
 
@@ -456,14 +506,15 @@ The reasoning behind the less obvious decisions — and the measurements that se
 
 ## Configuration
 
-Everything is set in the in-app **Settings** dialog (`Ctrl + ,`), in six sections:
+Everything is set in the in-app **Settings** dialog (`Ctrl + ,`), in seven sections:
 
-- **General** — theme, language, SNMP timeout and retries, confirmation before a SET, data retention, notifications, update checks, Anonymous Mode
-- **MIBs** — the MIB directory, which modules are loaded, missing dependencies and the dependency tree
+- **General** — theme, language, which window opens (the one SnmpLens draws, or the classic one), SNMP timeout and retries, confirmation before a SET, data retention, notifications, update checks, Anonymous Mode
+- **MIBs** — the MIB directory, folders loaded where they are, which sources the MIB finder asks and in what order, and the index: its date, a newer one, and each source's object names
 - **Presets** — the dashboard preset library, what each one costs, and map backgrounds
 - **SNMP** — default community, SNMPv3 credentials, and a connection test
 - **Notifications** — alert destinations, routing rules, message templates and the delivery log
 - **Service** — the system service, background operation, start at login, what to resume at startup, and the SET audit
+- **Backup** — the whole configuration to one file and back, and the configuration as it was before each of the last five restores, one click away
 
 Everything SnmpLens writes lives in the user config directory:
 
@@ -481,8 +532,12 @@ Everything SnmpLens writes lives in the user config directory:
 | `assets/`       | Map backgrounds                                                  |
 | `mib-backups/`  | Backups taken before a bundled MIB is overwritten                |
 | `mib-drafts/`   | Unsaved MIB editor buffers                                       |
+| `mib-index/`    | A newer MIB index than the one SnmpLens carries, and the sources' object names, when downloaded |
+| `state/`        | What you build up in the interface: the settings and targets, favourites, saved queries, the views chosen |
 | `monitoring.db` | SQLite: history, events, sessions, rules, destinations, outbox   |
+| `backups/`      | The configuration as it was before each restore                  |
 | `service.json`  | The few preferences read before the window exists                |
+| `window.json`   | Which window opens: the one SnmpLens draws, or the classic one   |
 | `simulator.json` | Simulated devices (their passwords are in the system keychain)  |
 | `simulator-models/` | Custom simulator models, and their icons                     |
 
@@ -709,11 +764,12 @@ Two rules keep a template safe: substituted text is never scanned again, so a tr
 
 The standard MIBs are bundled and extracted on first run; vendor MIBs are yours to add.
 
-- **Import** — in *Settings → MIBs*, or by dropping the files on the window. A file that is not a MIB at all — an HTML page saved by mistake, a PDF, a ZIP, a file in UTF-16 — is named as such rather than reported as a failed load.
-- **Enable and disable** — any module can be switched off without being deleted; **Enable All** and **Disable All** do the lot. What is loaded is what the MIB tree shows, and what names OIDs everywhere else.
-- **Dependencies** — *Missing dependencies* names each module that one you loaded imports and that is not there, with the symbols that were needed from it; the dependency tree shows what imports what.
+- **Import** — drop the files or a folder on the window. A file that is not a MIB at all — an HTML page saved by mistake, a PDF, a ZIP, a file in UTF-16 — is named as such rather than reported as a failed load. A module is stored once, under the name it declares: a vendor's folder holding several releases of one keeps the newest, and the report says which and lets you take another.
+- **Fetch** — a module you do not have, found in the MIB Library (`Ctrl + 7`) with *With the sources*, or from an OID no loaded MIB names, is downloaded with every module it imports that you lack.
+- **A folder where it is** — *Settings → MIBs* adds a folder that loads in place, without copying anything; on Linux, net-snmp's folders are offered when they hold files.
+- **Switch on and off** — any module can be switched off in the Library without being deleted. What is loaded is what the MIB tree shows, and what names OIDs everywhere else; the Library names a module another one imports and nobody has, and draws what imports what.
 - **Diagnose** — when a MIB does not load, SnmpLens says why: the stage it stopped at (read, content, parse, imports, build, semantic), the line and column with an excerpt, and the chain followed to its root when a dependency fails too. A module can also load *and* be broken — an import you do not have resolves to nothing — which is why **Diagnose** is offered on successes too.
-- **Edit** — the MIB editor (`Ctrl + 7`) edits the MIBs in your directory, or opens one from anywhere and saves it in, with highlighting, syntax and semantic checks as you type, an outline, and fixes for missing IMPORTS. A bundled MIB is backed up before it is overwritten and can be restored.
+- **Edit** — the MIB tab's Editor edits the MIBs in your directory, or opens one from anywhere and saves it in, with highlighting, syntax and semantic checks as you type, an outline, and fixes for missing IMPORTS. A bundled MIB is backed up before it is overwritten and can be restored.
 
 MIBs live in `mibs/` in the configuration directory, which is the single source of truth once SnmpLens has started.
 

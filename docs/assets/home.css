@@ -136,11 +136,15 @@ body.home { background: var(--paper); color: var(--ink); font-family: var(--font
 .home .h-figures { border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); }
 .home .h-figures dl {
   margin-top: 0; margin-bottom: 0; padding-top: 2rem; padding-bottom: 2rem; display: grid; gap: 1.5rem;
-  grid-template-columns: repeat(auto-fit, minmax(13rem, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(11rem, 1fr));
 }
+/* Five figures: in one row where they fit, three and two where they do not,
+   rather than four and one left alone on a row of its own. */
+@media (min-width: 640px) { .home .h-figures dl { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+@media (min-width: 1040px) { .home .h-figures dl { grid-template-columns: repeat(5, minmax(0, 1fr)); } }
 .home .h-figures dd { margin: 0; font-family: var(--font-display); font-size: 1.9rem; font-weight: 600; line-height: 1.2; }
 .home .h-figures dt { font-size: 0.9rem; color: var(--ink-3); }
-.home .h-figures div { display: flex; flex-direction: column-reverse; }
+.home .h-figures div { display: flex; flex-direction: column-reverse; justify-content: flex-end; }
 
 /* --- the tour ------------------------------------------------------------ */
 

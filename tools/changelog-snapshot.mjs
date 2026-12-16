@@ -40,7 +40,9 @@ const esc = (s) => String(s)
 // The whole JSON, filtered here rather than with `gh -q`. A jq expression has to
 // survive the shell, and on Windows `shell: true` splits it on the spaces inside
 // the braces and reports the first field as a command that does not exist.
-const r = spawnSync('gh', ['api', 'repos/SnmpLens/SnmpLens/releases?per_page=20'], {
+// A hundred, which is every release this project has: the page lists the
+// newest twenty, and the downloads below are counted over all of them.
+const r = spawnSync('gh', ['api', 'repos/SnmpLens/SnmpLens/releases?per_page=100'], {
   encoding: 'utf8',
   shell: process.platform === 'win32',
   maxBuffer: 8 << 20,
@@ -51,7 +53,8 @@ if (r.status !== 0) {
   process.exit(1);
 }
 
-const releases = JSON.parse(r.stdout).map((x) => ({
+const fetched = JSON.parse(r.stdout);
+const releases = fetched.slice(0, 20).map((x) => ({
   tag: x.tag_name, name: x.name, at: x.published_at,
   body: x.body, pre: x.prerelease, url: x.html_url,
 }));
@@ -147,4 +150,58 @@ if (!stable) {
     writeFileSync(indexPath, next);
     console.log(`Set index.html softwareVersion to ${version}.`);
   }
+}
+
+// The comparison table's own row, "Latest release the project itself dates",
+// is the one cell about SnmpLens that a release makes wrong: it read v1.11.0
+// on the site and in the README for as long as v1.12.0 was the release. It
+// lives in tools/comparison.json, so it is written there and the publications
+// are generated again by the tool that owns them.
+if (stable) {
+  const month = new Date(stable.at).toLocaleString('en', { month: 'long', year: 'numeric', timeZone: 'UTC' });
+  const dataPath = join(here, 'comparison.json');
+  const data = readFileSync(dataPath, 'utf8');
+  const cell = /("label": "Latest release the project itself dates",\s*"cells": \{\s*"snmplens": ")[^"]*(")/;
+  if (!cell.test(data)) {
+    console.error('comparison.json no longer has the latest-release row; not guessing where it went.');
+    process.exit(1);
+  }
+  const next = data.replace(cell, `$1${stable.tag}, ${month}$2`);
+  if (next !== data) {
+    writeFileSync(dataPath, next);
+    console.log(`Set the comparison's latest release to ${stable.tag}, ${month}.`);
+  }
+  const gen = spawnSync(process.execPath, [join(here, 'comparison.mjs')], { stdio: 'inherit' });
+  if (gen.status !== 0) process.exit(gen.status || 1);
+}
+
+// The downloads figure on the five home pages. assets/github.js writes the
+// exact count from the API; what the markup holds is what a reader without it
+// sees — rate-limited, offline, scripts off, or a crawler. It is the count
+// rounded DOWN to the hundred, with a +, so that it stays true as it ages, and
+// it is counted as github.js counts: the checksums file and its signature are
+// the updater's own traffic and are left out.
+{
+  let total = 0;
+  for (const rel of fetched) {
+    for (const a of rel.assets || []) {
+      const name = a.name || '';
+      if (!/checksums/i.test(name) && !/\.sig$/i.test(name)) total += a.download_count || 0;
+    }
+  }
+  const floor = Math.floor(total / 100) * 100;
+  for (const page of ['index.html', 'fr/index.html', 'de/index.html', 'es/index.html', 'zh/index.html']) {
+    const path = join(here, '..', 'docs', page);
+    const text = readFileSync(path, 'utf8');
+    const lang = (text.match(/<html lang="([^"]+)"/) || [])[1] || 'en';
+    const shown = floor.toLocaleString(lang) + '+';
+    const slot = /(data-stat="downloads" data-fallback=")[^"]*(">)[^<]*(<)/;
+    if (!slot.test(text)) {
+      console.error(`${page} no longer has the downloads figure; not guessing where it went.`);
+      process.exit(1);
+    }
+    const next = text.replace(slot, `$1${shown}$2${shown}$3`);
+    if (next !== text) writeFileSync(path, next);
+  }
+  console.log(`Downloads, without the checksums: ${total}; the pages say ${floor}+.`);
 }

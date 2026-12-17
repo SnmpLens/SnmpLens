@@ -32,7 +32,6 @@ const (
 	CodeIndexUndefined = "index-undefined"
 	CodeRowAccess      = "row-access"
 	CodeDuplicateName  = "duplicate-name"
-	CodeImportLost     = "import-lost"
 )
 
 // Analyse reports every semantic problem it can locate.
@@ -64,7 +63,6 @@ func analyseParsed(content string, module *smiModule, err error, cat Catalogue) 
 	}
 	a.collect()
 	a.checkImportedModules()
-	a.checkLostImports()
 	a.checkSyntaxTypes()
 	a.checkOids()
 	a.checkTables()
@@ -198,27 +196,14 @@ func (a *analysis) checkImportedModules() {
 		}
 		msg := fmt.Sprintf("module %q is not loaded; add its MIB file to SnmpLens or this module will never resolve", mod)
 		if converted {
-			msg = fmt.Sprintf("module %q is not loaded; SnmpLens reads %s from the modules that replaced it, but %s needs %s itself",
-				mod, plural(len(names)-len(needed), "import", "imports"), strings.Join(needed, ", "), mod)
+			verb := "needs"
+			if len(needed) > 1 {
+				verb = "need"
+			}
+			msg = fmt.Sprintf("module %q is not loaded; SnmpLens reads %s from the modules that replaced it, but %s %s %s itself",
+				mod, plural(len(names)-len(needed), "import", "imports"), strings.Join(needed, ", "), verb, mod)
 		}
 		a.add(at(imp.Pos.Line, imp.Pos.Column), SevError, CodeUnknownModule, msg, mod)
-	}
-}
-
-// checkLostImports flags an import SnmpLens reads from a successor that does
-// not define it (implicit.go): it resolves to nothing, and no file but the
-// module named fixes that.
-func (a *analysis) checkLostImports() {
-	for _, imp := range a.module.Imports {
-		lost := lostImports[imp.Module]
-		for _, n := range imp.Names {
-			if !lost[n] {
-				continue
-			}
-			a.add(at(imp.Pos.Line, imp.Pos.Column), SevWarning, CodeImportLost,
-				fmt.Sprintf("SnmpLens reads %s from the module that replaced %s, which does not define it: "+
-					"it resolves to nothing, whichever MIBs are loaded", n, imp.Module), n)
-		}
 	}
 }
 

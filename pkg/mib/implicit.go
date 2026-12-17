@@ -23,7 +23,10 @@ import (
 // (it follows an import re-exported by the module named). Only these names:
 // `ifInOctets FROM RFC1213-MIB` is not one of them and still needs the real
 // RFC1213-MIB, so a module that is merely "one of the SMIv1 ones" is not
-// enough. gomibcontract_test.go holds the list to what gomib resolves.
+// enough. Nor is `ipRouteDest`, which gosmi rewrote to IP-MIB: IP-MIB has no
+// route table, RFC 1213 is the only module that ever defined one, and the
+// file is the remedy for it as for any other name it alone defines.
+// gomibcontract_test.go holds the list to what gomib resolves.
 //
 // The other SMIv1 modules gosmi rewrote from — RFC1155-SMI, RFC1065-SMI,
 // RFC-1212, RFC-1215 — are built into gomib, and loaded with every load.
@@ -41,16 +44,6 @@ var successors = map[string]map[string]string{
 		"tcpConnLocalAddress": "TCP-MIB", "tcpConnLocalPort": "TCP-MIB", "tcpConnRemAddress": "TCP-MIB",
 		"tcpConnRemPort": "TCP-MIB",
 	},
-}
-
-// lostImports are names SnmpLens has always read from a successor that does
-// not define them. `ipRouteDest FROM RFC1213-MIB` went to IP-MIB, which has no
-// route table: RFC 1213 is the only module that ever defined one. The import
-// resolves to nothing whichever MIBs are loaded, short of RFC1213-MIB itself,
-// so the editor says that rather than asking for a file that would change
-// nothing (checkLostImports).
-var lostImports = map[string]map[string]bool{
-	"RFC1213-MIB": set("ipRouteDest"),
 }
 
 // successorPath is the path gomib is given for a module of SnmpLens's own, so
@@ -92,14 +85,6 @@ func successorModule(name string) string {
 // RFC1213-MIB itself when a name it does not forward is imported from it.
 func isSuccessorModule(sourcePath string) bool { return strings.HasPrefix(sourcePath, successorPath) }
 
-func set(names ...string) map[string]bool {
-	out := make(map[string]bool, len(names))
-	for _, n := range names {
-		out[n] = true
-	}
-	return out
-}
-
 // notConverted is what an import from module still needs module itself for.
 // ok is false when SnmpLens reads nothing of it from elsewhere, which makes
 // every name count.
@@ -109,7 +94,7 @@ func notConverted(module string, names []string) (needed []string, ok bool) {
 		return names, false
 	}
 	for _, n := range names {
-		if _, f := forwarded[n]; !f && !lostImports[module][n] {
+		if _, f := forwarded[n]; !f {
 			needed = append(needed, n)
 		}
 	}

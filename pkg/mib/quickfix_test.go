@@ -183,7 +183,7 @@ func TestMutingLeavesErrorsAlone(t *testing.T) {
 		t.Error("the load result itself was changed")
 	}
 	for _, c := range MutableRules() {
-		if c == CodeNoType || c == CodeNoOid || c == CodeImportLost || c == CodeSyntax {
+		if c == CodeNoType || c == CodeNoOid || c == CodeSyntax {
 			t.Errorf("%s is not advice and must not be mutable", c)
 		}
 	}

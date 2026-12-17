@@ -136,18 +136,28 @@ END
 		t.Error("ifInOctets from RFC1213-MIB is not reported")
 	}
 
-	// ipRouteDest is rewritten too, to a module without it: not missing, lost.
-	var lost bool
-	for _, d := range Analyse(mod("DisplayString, ipRouteDest"), cat) {
-		switch d.Code {
-		case CodeUnknownModule:
-			t.Errorf("adding RFC1213-MIB would change nothing for ipRouteDest, yet: %s", d.Message)
-		case CodeImportLost:
-			lost = d.Symbol == "ipRouteDest"
+	// ipRouteDest was rewritten to IP-MIB, which does not define it: like
+	// ifInOctets it needs RFC1213-MIB itself, and the file is the remedy.
+	found = false
+	for _, d := range Analyse(mod("DisplayString, ipRouteDest, egpNeighAddr"), cat) {
+		if d.Code == CodeUnknownModule {
+			found = true
+			if !strings.Contains(d.Message, "ipRouteDest, egpNeighAddr need RFC1213-MIB itself") {
+				t.Errorf("the message should send to RFC1213-MIB for both: %s", d.Message)
+			}
 		}
 	}
-	if !lost {
-		t.Error("ipRouteDest from RFC1213-MIB resolves to nothing and is not reported")
+	if !found {
+		t.Error("ipRouteDest and egpNeighAddr from RFC1213-MIB are not reported")
+	}
+
+	// With the real module loaded, nothing is said of any of them.
+	withReal := cat
+	withReal.Modules = append(append([]string(nil), cat.Modules...), "RFC1213-MIB")
+	for _, d := range Analyse(mod("DisplayString, ifInOctets, ipRouteDest"), withReal) {
+		if d.Severity != SevInfo {
+			t.Errorf("RFC1213-MIB is loaded, yet: %s %s", d.Code, d.Message)
+		}
 	}
 }
 

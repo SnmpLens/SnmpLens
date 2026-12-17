@@ -85,13 +85,10 @@ func TestGomibResolvesExactlyTheImportsSnmpLensForwards(t *testing.T) {
 			probes = append(probes, importProbe{module, name})
 		}
 	}
-	for module, names := range lostImports {
-		for name := range names {
-			probes = append(probes, importProbe{module, name})
-		}
-	}
 	sort.Slice(probes, func(i, j int) bool { return probes[i].module+probes[i].name < probes[j].module+probes[j].name })
-	controls := []importProbe{{"RFC1213-MIB", "ifInOctets"}, {"RFC1213-MIB", "ipInReceives"}}
+	// ipRouteDest among them: gosmi rewrote it to IP-MIB, which does not
+	// define it, so it needs the real module as the others do.
+	controls := []importProbe{{"RFC1213-MIB", "ifInOctets"}, {"RFC1213-MIB", "ipInReceives"}, {"RFC1213-MIB", "ipRouteDest"}}
 	all := append(append([]importProbe{}, probes...), controls...)
 	modules, objects := probeModules(t, dir, all)
 
@@ -106,8 +103,7 @@ func TestGomibResolvesExactlyTheImportsSnmpLensForwards(t *testing.T) {
 		case forwarded && !got:
 			t.Errorf("%s FROM %s is forwarded and does not resolve", p.name, p.module)
 		case !forwarded && got:
-			t.Errorf("%s FROM %s is not forwarded and resolves: list it in successors, or take it out of lostImports",
-				p.name, p.module)
+			t.Errorf("%s FROM %s is not forwarded and resolves: list it in successors", p.name, p.module)
 		}
 	}
 

@@ -1,14 +1,18 @@
 package native
 
 import (
+	"image"
 	"image/color"
+	"io"
 	"log"
 	"math"
+	"runtime"
 	"strings"
 	"unicode"
 	"unicode/utf8"
 
 	"gioui.org/font"
+	"gioui.org/io/clipboard"
 	"gioui.org/io/key"
 	"gioui.org/op/clip"
 	"gioui.org/unit"
@@ -52,10 +56,21 @@ type smiSurface struct {
 	// frame that drew it: a surface no frame has drawn has none, and an
 	// edit placed by offset there lands at the start.
 	fresh bool
+	// wantMenu is the context menu asked for, by a right-click at menuAt
+	// (pressed) or by Shift+F10 at the caret; wantDefinition is F12.
+	wantMenu, pressed, wantDefinition bool
+	menuAt                            int
+	// occurrence is the name highlighted wherever it is written, until the
+	// text changes or Escape: unmark is Escape pressed in the text.
+	occurrence string
+	unmarkKey  bool
 }
 
 // diagnosticSource is the decorations' source: one set, replaced whole.
 const diagnosticSource = "analysis"
+
+// occurrenceSource is the highlighted name's.
+const occurrenceSource = "occurrences"
 
 // maxUnderlines is cmDiagnostics.js's MAX_DIAGNOSTICS: past it a file is
 // unreadable under its underlines, and the table lists the rest.
@@ -118,6 +133,24 @@ func newSMISurface(th *kit.Theme) *smiSurface {
 			return nil
 		})
 	}
+	// The menu's keys: F12 to a definition, Shift+F10 for the menu itself,
+	// and Ctrl+/ comments lines as CodeMirror's toggleComment does — with
+	// Shift allowed, which a layout may need for the slash.
+	s.ed.RegisterCommand(s, key.Filter{Name: key.NameF12}, func(gtx C, _ key.Event) gvcode.EditorEvent {
+		s.wantDefinition = true
+		return nil
+	})
+	s.ed.RegisterCommand(s, key.Filter{Name: key.NameF10, Required: key.ModShift}, func(gtx C, _ key.Event) gvcode.EditorEvent {
+		start, _ := s.ed.Selection()
+		s.wantMenu, s.pressed, s.menuAt = true, false, start
+		return nil
+	})
+	s.ed.RegisterCommand(s, key.Filter{Name: "/", Required: key.ModShortcut, Optional: key.ModShift}, func(gtx C, _ key.Event) gvcode.EditorEvent {
+		if s.toggleComment() {
+			return gvcode.ChangeEvent{}
+		}
+		return nil
+	})
 	s.comp = newSMICompletion(s, th)
 	s.ed.WithOptions(gvcode.WithAutoCompletion(s.comp))
 	s.style(th)
@@ -160,6 +193,7 @@ func (s *smiSurface) style(th *kit.Theme) {
 	s.ed.WithOptions(gvcode.WithColorScheme(cs))
 	s.colour()
 	s.underline(c)
+	s.mark(c)
 }
 
 // lineWash is --hover-overlay, the active line's: white at 5% in the dark
@@ -192,8 +226,10 @@ func (s *smiSurface) setText(text string, th *kit.Theme) {
 	s.hover.hide()
 	s.ed.SetText(text)
 	s.diags = nil
+	s.unmark()
 	s.colour()
 	s.underline(th.C)
+	s.mark(th.C)
 }
 
 func (s *smiSurface) text() string { return s.ed.Text() }
@@ -224,9 +260,14 @@ func (s *smiSurface) update(gtx C) (changed bool) {
 	if s.completed {
 		s.completed, changed = false, true
 	}
+	if s.unmarkKey {
+		s.unmarkKey = false
+		s.unmark()
+	}
 	if changed {
 		s.hover.hide()
 		s.colour()
+		s.unmark()
 	}
 	return changed
 }
@@ -338,10 +379,13 @@ func wordAround(line []rune, at int) int {
 // replaceAll is CodeEditor.replaceAll: the text a fix wrote, brought in as
 // one undoable edit of the part that changed, so that the caret and the
 // scroll stay where they were.
-func (s *smiSurface) replaceAll(next string) {
+func (s *smiSurface) replaceAll(next string) { s.rewrite(next, nil) }
+
+// rewrite is replaceAll with the selection placed by moved, when given.
+func (s *smiSurface) rewrite(next string, moved func(int) int) bool {
 	from, to, insert := changedSpan(s.ed.Text(), next)
 	if from == to && insert == "" {
-		return
+		return false
 	}
 	start, end := s.ed.Selection()
 	s.ed.SetCaret(from, to)
@@ -352,17 +396,121 @@ func (s *smiSurface) replaceAll(next string) {
 	} else {
 		s.ed.Insert(insert)
 	}
-	moved := func(p int) int {
-		switch {
-		case p <= from:
-			return p
-		case p >= to:
-			return p + utf8.RuneCountInString(insert) - (to - from)
+	if moved == nil {
+		moved = func(p int) int {
+			switch {
+			case p <= from:
+				return p
+			case p >= to:
+				return p + utf8.RuneCountInString(insert) - (to - from)
+			}
+			return from + utf8.RuneCountInString(insert)
 		}
-		return from + utf8.RuneCountInString(insert)
 	}
 	s.ed.SetCaret(moved(start), moved(end))
 	s.colour()
+	return true
+}
+
+// toggleComment is Ctrl+/ over the lines the selection covers, one undoable
+// edit, the selection kept on the text it was on.
+func (s *smiSurface) toggleComment() bool {
+	text := []rune(s.ed.Text())
+	start, end := s.ed.Selection()
+	changes, adding := toggleLineComment(text, min(start, end), max(start, end))
+	if len(changes) == 0 {
+		return false
+	}
+	return s.rewrite(applyChanges(text, changes), func(p int) int { return mapThrough(changes, p, adding) })
+}
+
+// copyText is Ctrl+C and Ctrl+X from the menu, as gvcode's keys do them:
+// the selection, or the caret's line whole when nothing is selected.
+func (s *smiSurface) copyText(gtx C, cut bool) bool {
+	text, line := s.ed.SelectedText(), false
+	if text == "" {
+		start, _ := s.ed.Selection()
+		all := []rune(s.ed.Text())
+		from, to := start, start
+		for from > 0 && all[from-1] != '\n' {
+			from--
+		}
+		for to < len(all) && all[to] != '\n' {
+			to++
+		}
+		text, line = string(all[from:to])+"\n", true
+	}
+	clip := text
+	if runtime.GOOS == "windows" {
+		clip = gvcode.ToCRLF(text)
+	}
+	gtx.Execute(clipboard.WriteCmd{Type: "application/text", Data: io.NopCloser(strings.NewReader(clip))})
+	if !cut {
+		return false
+	}
+	if line {
+		return s.ed.DeleteLine() != 0
+	}
+	return s.ed.Delete(1) != 0
+}
+
+// paste asks the clipboard for gvcode, which pastes it as Ctrl+V does.
+func (s *smiSurface) paste(gtx C) { gtx.Execute(clipboard.ReadCmd{Tag: s.ed}) }
+
+func (s *smiSurface) selectAll() { s.ed.SetCaret(0, s.ed.Len()) }
+
+// highlight marks every place a name is written, and says how many. Escape
+// in the text takes the marks off, after the completion's list: gvcode
+// matches the command registered last first.
+func (s *smiSurface) highlight(name string, c kit.Colours) int {
+	s.occurrence = name
+	s.ed.RemoveCommands(&s.occurrence)
+	s.ed.RegisterCommand(&s.occurrence, key.Filter{Name: key.NameEscape}, func(gtx C, _ key.Event) gvcode.EditorEvent {
+		if s.comp.open {
+			s.comp.Cancel()
+		} else {
+			s.unmarkKey = true
+		}
+		return nil
+	})
+	return s.mark(c)
+}
+
+func (s *smiSurface) unmark() {
+	if s.occurrence != "" {
+		s.occurrence = ""
+		s.ed.ClearDecorations(occurrenceSource)
+		s.ed.RemoveCommands(&s.occurrence)
+	}
+}
+
+// mark draws the highlighted name: --accent-subtle, lighter than the
+// selection, under the glyphs.
+func (s *smiSurface) mark(c kit.Colours) int {
+	s.ed.ClearDecorations(occurrenceSource)
+	if s.occurrence == "" {
+		return 0
+	}
+	found := occurrencesOf(s.ed.Text(), s.occurrence)
+	decos := make([]decoration.Decoration, len(found))
+	wash := &decoration.Background{Color: gvcolor.MakeColor(kit.Mix(c.Accent, c.Bg, 0.18))}
+	for i, f := range found {
+		decos[i] = decoration.Decoration{Source: occurrenceSource, Start: f[0], End: f[1], Background: wash}
+	}
+	if err := s.ed.AddDecorations(decos...); err != nil {
+		log.Printf("native: the editor's highlight: %v", err)
+	}
+	return len(found)
+}
+
+// caretBox is where the caret's line is drawn, in the surface's coordinates:
+// the menu opened from the keyboard opens under it.
+func (s *smiSurface) caretBox() image.Point {
+	start, _ := s.ed.Selection()
+	tv := s.ed.TextView()
+	at := tv.RuneCoords(start).Round()
+	box, _ := tv.TextLayout().ClosestToRune(start)
+	return image.Pt(at.X+s.ed.GutterWidth(), at.Y+box.Descent.Ceil())
 }
 
 // insert writes text at the caret, replacing the selection.

@@ -41,8 +41,9 @@ type smiHover struct {
 	cardTag int
 	// at is where the pointer last was over the surface, in its
 	// coordinates; since, when it stopped there; origin, where the surface
-	// is in the window.
+	// is in the window, known once the pointer has crossed it.
 	at, origin image.Point
+	known      bool
 	since      time.Time
 	over       bool
 	overCard   bool
@@ -111,7 +112,7 @@ func (h *smiHover) hide() {
 func (s *smiSurface) trackHover(gtx C, th *kit.Theme) {
 	h := &s.hover
 	for {
-		ev, ok := gtx.Event(pointer.Filter{Target: &h.tag, Kinds: pointer.Move | pointer.Enter | pointer.Leave})
+		ev, ok := gtx.Event(pointer.Filter{Target: &h.tag, Kinds: pointer.Move | pointer.Enter | pointer.Leave | pointer.Press})
 		if !ok {
 			break
 		}
@@ -122,10 +123,29 @@ func (s *smiSurface) trackHover(gtx C, th *kit.Theme) {
 		switch e.Kind {
 		case pointer.Leave:
 			h.over = false
+		case pointer.Press:
+			// A right-click asks for the menu about where it pressed, and
+			// puts the caret there unless it is in the selection, as an IDE
+			// does: gvcode reads the primary button alone.
+			p := e.Position.Round()
+			h.origin, h.known = th.Origin(p), true
+			if e.Buttons != pointer.ButtonSecondary {
+				continue
+			}
+			h.hide()
+			_, _, off := s.ed.TextView().QueryPos(image.Pt(max(p.X-s.ed.GutterWidth(), 0), p.Y))
+			if off < 0 {
+				off = s.ed.Len()
+			}
+			if start, end := s.ed.Selection(); off < min(start, end) || off > max(start, end) {
+				s.ed.SetCaret(off, off)
+			}
+			s.wantMenu, s.pressed, s.menuAt = true, true, off
+			gtx.Execute(op.InvalidateCmd{})
 		default:
 			h.over = true
 			if p := e.Position.Round(); p != h.at {
-				h.at, h.since, h.origin = p, gtx.Now, th.Origin(p)
+				h.at, h.since, h.origin, h.known = p, gtx.Now, th.Origin(p), true
 				gtx.Execute(op.InvalidateCmd{At: gtx.Now.Add(hoverAfter)})
 				if h.shown && !p.In(h.near) && !s.overRange(p) {
 					h.hide()

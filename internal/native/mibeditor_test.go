@@ -232,7 +232,10 @@ func (f *fakeEditor) MibEditorRestoreBundled(name string) (mib.Source, error) {
 }
 
 func (f *fakeEditor) MibEditorSymbols() mib.Catalogue {
-	return mib.Catalogue{Symbols: []mib.Symbol{{Name: "ifIndex", Module: "IF-MIB"}, {Name: "ifDescr", Module: "IF-MIB"}, {Name: "sysDescr", Module: "SNMPv2-MIB"}}}
+	return mib.Catalogue{Symbols: []mib.Symbol{
+		{Name: "ifIndex", Module: "IF-MIB"}, {Name: "ifDescr", Module: "IF-MIB"},
+		{Name: "sysDescr", Module: "SNMPv2-MIB", Oid: "1.3.6.1.2.1.1.1"}, {Name: "acmeTemp", Module: "ACME-MIB"},
+	}}
 }
 
 func (f *fakeEditor) MibEditorFixImports(content string) mib.ImportFix {

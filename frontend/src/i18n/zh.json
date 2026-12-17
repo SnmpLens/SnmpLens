@@ -1402,6 +1402,21 @@
       "diagnostics": "问题",
       "noDiagnostics": "没有问题",
       "mute": "屏蔽 {code}"
+    },
+    "textMenu": {
+      "fix": "修复 {code}",
+      "goToDefinition": "转到定义",
+      "goToDefinitionIn": "转到 {module} 中的定义",
+      "highlight": "高亮所有 {name}",
+      "highlighted": "{count, plural, =0 {{name} 未出现在其他位置} other {# 处出现 {name}}}",
+      "cut": "剪切",
+      "copy": "复制",
+      "paste": "粘贴",
+      "selectAll": "全选",
+      "toggleComment": "注释或取消注释这些行",
+      "noDefinition": "此文件和已加载的 MIB 都未定义 {name}。",
+      "builtIn": "{name} 定义在 {module} 中，该模块由 MIB 引擎内置，没有对应文件。",
+      "noFile": "{name} 定义在 {module} 中，MIB 库中没有文件声明该模块。"
     }
   },
   "mibImport": {

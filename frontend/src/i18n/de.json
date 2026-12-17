@@ -1402,6 +1402,21 @@
       "diagnostics": "Probleme",
       "noDiagnostics": "Keine Probleme",
       "mute": "{code} ausblenden"
+    },
+    "textMenu": {
+      "fix": "{code} beheben",
+      "goToDefinition": "Zur Definition",
+      "goToDefinitionIn": "Zur Definition in {module}",
+      "highlight": "Jedes {name} hervorheben",
+      "highlighted": "{count, plural, =0 {{name} steht nirgends sonst} one {# Stelle enthält {name}} other {# Stellen enthalten {name}}}",
+      "cut": "Ausschneiden",
+      "copy": "Kopieren",
+      "paste": "Einfügen",
+      "selectAll": "Alles auswählen",
+      "toggleComment": "Zeilen aus- oder einkommentieren",
+      "noDefinition": "Weder diese Datei noch die geladenen MIBs definieren {name}.",
+      "builtIn": "{name} ist in {module} definiert, das die MIB-Engine mitbringt und keine Datei enthält.",
+      "noFile": "{name} ist in {module} definiert, und keine Datei der MIB-Bibliothek deklariert es."
     }
   },
   "mibImport": {

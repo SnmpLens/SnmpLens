@@ -806,6 +806,12 @@ func (u *ui) showRootInTree(module, root string) {
 		u.m.tell(message{key: "mib.nodeNotFound", args: []any{"name", module}}, kit.StateBad)
 		return
 	}
+	u.revealNode(n)
+}
+
+// revealNode chooses a node in the MIB tree, unfolded, the panel opened if it
+// was folded.
+func (u *ui) revealNode(n *mib.Node) {
 	u.mib.choose(n, true)
 	p := &u.panel
 	switch p.view(p.class) {

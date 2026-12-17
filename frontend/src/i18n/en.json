@@ -1402,6 +1402,21 @@
       "diagnostics": "Problems",
       "noDiagnostics": "No problems",
       "mute": "Mute {code}"
+    },
+    "textMenu": {
+      "fix": "Fix {code}",
+      "goToDefinition": "Go to definition",
+      "goToDefinitionIn": "Go to definition in {module}",
+      "highlight": "Highlight every {name}",
+      "highlighted": "{count, plural, =0 {{name} is written nowhere else} one {# place holds {name}} other {# places hold {name}}}",
+      "cut": "Cut",
+      "copy": "Copy",
+      "paste": "Paste",
+      "selectAll": "Select all",
+      "toggleComment": "Comment or uncomment the lines",
+      "noDefinition": "Neither this file nor the loaded MIBs define {name}.",
+      "builtIn": "{name} is defined in {module}, which the MIB engine carries and no file holds.",
+      "noFile": "{name} is defined in {module}, and no file of the MIB library declares it."
     }
   },
   "mibImport": {

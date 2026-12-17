@@ -12,8 +12,8 @@ import "sort"
 // and out of the editor's list until it is unmuted.
 //
 // Only advice. An error is never muted, nor a finding that something resolves
-// to nothing (no-type, no-oid, import-lost): those describe the tree the rest
-// of SnmpLens reads, not the style of a file.
+// to nothing (no-type, no-oid): those describe the tree the rest of SnmpLens
+// reads, not the style of a file.
 var mutable = map[string]bool{
 	CodeTabs:          true,
 	CodeLongLine:      true,

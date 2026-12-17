@@ -1290,11 +1290,12 @@ file declares RFC1213-MIB, the library serves a module of SnmpLens's own under t
 `snmplens:RFC1213-MIB`) that defines nothing and IMPORTS each of those names from its successor, and gomib resolves
 an import of it through that import. Only those names: `ifInOctets FROM RFC1213-MIB` still needs the real module,
 and a file declaring it replaces the forwarding. One name gosmi rewrote to a module that does not define it —
-`ipRouteDest` went to IP-MIB, which has no route table — resolves to nothing short of RFC1213-MIB itself, and the
-editor says so (`import-lost`) instead of asking for a file. The forwarding module is in no catalogue and no graph.
+`ipRouteDest` went to IP-MIB, which has no route table — is one of those: the editor used to call it lost "whichever
+MIBs are loaded" and kept it out of the missing module's error, which sent a person away from the one file that
+resolves it, and said so even with that file loaded. The forwarding module is in no catalogue and no graph.
 
 **What this package assumes of an engine is asserted against it.** `gomibcontract_test.go` holds the forwarding to
-gomib: every forwarded name resolves through it; `ipRouteDest`, and names forwarded nowhere, do not; the nodes do not
+gomib: every forwarded name resolves through it; names forwarded nowhere, `ipRouteDest` among them, do not; the nodes do not
 resolve without it (`mib-2` and `transmission` do, as roots gomib knows globally — the day the rest do too, it can
 go); a real RFC1213-MIB replaces it; and gomib loads its base modules with no file at all, which `newWorld` relies
 on. `syntaxcontract_test.go` holds what the editor assumes of gomib's `syntax` package: that `syntax.Parse` says

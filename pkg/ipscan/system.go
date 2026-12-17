@@ -12,6 +12,8 @@ import (
 	"time"
 
 	probing "github.com/prometheus-community/pro-bing"
+
+	"SnmpLens/pkg/netaddr"
 )
 
 // System is the probes this machine sends: an echo through pro-bing, as the
@@ -54,7 +56,7 @@ func (systemProbes) Connect(ctx context.Context, a netip.Addr, port int, timeout
 		c.Close()
 		return Open
 	}
-	if refused(err) {
+	if netaddr.Refused(err) {
 		return Refused
 	}
 	return Silent

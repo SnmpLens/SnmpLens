@@ -252,7 +252,7 @@ at, is on [the comparison page](https://snmplens.com/comparison.html).
 - **A bench of simulated devices, cabled** — plug simulated devices into each other port to port: each names the other in LLDP and CDP at the address it answers on, switches learn what is behind each cable in its VLAN, and the Catalyst 9300 core routes the bench's VLANs, its ARP cache holding every station's address. The network map and the port map can be tried end to end without hardware; a Cisco answers its MAC table per VLAN (`public@10`, context `vlan-10`) as IOS does
 - **Network map** — the devices you list and what their LLDP and CDP neighbours say, drawn as a graph: switches, routers, access points, phones and servers, each link with the ports at both ends. Optionally follows neighbours to their neighbours, up to three hops and 64 devices. Drag, zoom, export to SVG
 - **Port map** — what is plugged into which port of a switch: MAC addresses from BRIDGE-MIB or Q-BRIDGE-MIB (Cisco read VLAN by VLAN), IP addresses from ARP caches, names by reverse DNS, LLDP and CDP neighbours, uplinks marked. Filter by port, MAC (in any notation), IP or name, and export to CSV
-- **Ping** — cross-platform, no elevated privileges required (pure Go)
+- **Ping** — cross-platform, no elevated privileges required (pure Go). In the native window, each echo is listed as it is answered or lost, a set number of times or until stopped, with the interval, the timeout, the size and, on Linux, don't-fragment for MTU tests; or TCP connections timed to a port, for a host whose firewall drops ICMP
 - **Traceroute** — hop-by-hop route tracing, over IPv4 or IPv6
 
 ### Query History

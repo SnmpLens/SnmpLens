@@ -3,6 +3,7 @@ package native
 import (
 	"image"
 	"image/color"
+	"math"
 	"strconv"
 	"strings"
 
@@ -253,60 +254,13 @@ func dashed(s string) string {
 	return s
 }
 
-// pingView is the ping's .tool-section: the target, the count, the run, and
-// the statistics with each echo's round trip.
-func (u *ui) pingView(gtx C) D {
-	p := &u.network
-	th, tr := u.th, u.tr
-	c := th.C
-	counts := make([]string, len(pingCounts))
-	for i, n := range pingCounts {
-		counts[i] = strconv.Itoa(n)
-	}
-	run := tr.T("network.pingRun")
-	if p.pinging {
-		run = tr.T("network.pingRunning")
-	}
-	form := func(gtx C) D {
-		return kit.Flow(gtx, 12,
-			u.toolField(tr.T("network.pingTarget"), &p.pingTarget, "192.168.1.1"),
-			func(gtx C) D {
-				return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
-					layout.Rigid(th.Label(13, c.TextLight, tr.T("network.pingCount")).Layout),
-					layout.Rigid(layout.Spacer{Width: 8}.Layout),
-					layout.Rigid(th.Select(&p.pingCount, counts...).Wide(80).Layout),
-				)
-			},
-			th.Button(&p.ping, kit.Secondary, run).Off(p.pinging || strings.TrimSpace(p.pingTarget.Text()) == "").Layout,
-		)
-	}
-	parts := []layout.FlexChild{layout.Rigid(form)}
-	if r := p.pinged; r != nil {
-		parts = append(parts, layout.Rigid(layout.Spacer{Height: 15}.Layout), layout.Rigid(func(gtx C) D {
-			return th.Card(gtx, 12, func(gtx C) D { return u.pingStats(gtx, r) })
-		}))
-		if len(r.Replies) > 0 {
-			var b strings.Builder
-			for i, ms := range r.Replies {
-				if i > 0 {
-					b.WriteByte('\n')
-				}
-				b.WriteString("reply " + strconv.Itoa(i+1) + ": " + strconv.FormatFloat(ms, 'f', 2, 64) + " ms")
-			}
-			parts = append(parts, layout.Rigid(layout.Spacer{Height: 12}.Layout), layout.Rigid(func(gtx C) D {
-				return th.Card(gtx, 12, th.Code(12, c.TextLight, b.String()).Wrapped(len(r.Replies)).Layout)
-			}))
-		}
-	}
-	return layout.Flex{Axis: layout.Vertical}.Layout(gtx, parts...)
-}
-
 // pingStats is .ping-stats: what was sent and received, the loss in red
 // when there was any, and the round trips.
-func (u *ui) pingStats(gtx C, r *network.PingResult) D {
+func (u *ui) pingStats(gtx C, r network.PingResult) D {
 	th, tr := u.th, u.tr
 	c := th.C
-	num := func(v float64) string { return strconv.FormatFloat(v, 'f', -1, 64) }
+	// A loss to a tenth: 33.3%, 50%, 0%.
+	num := func(v float64) string { return strconv.FormatFloat(math.Round(v*10)/10, 'f', -1, 64) }
 	stat := func(label, value string, bad bool) func(C) D {
 		col := c.Text
 		if bad {
@@ -324,20 +278,25 @@ func (u *ui) pingStats(gtx C, r *network.PingResult) D {
 		stat(tr.T("network.pingSent"), strconv.Itoa(r.Sent), false),
 		stat(tr.T("network.pingReceived"), strconv.Itoa(r.Received), false),
 		stat(tr.T("network.pingLoss"), num(r.LossPercent)+"%", r.LossPercent > 0),
-		stat(tr.T("network.pingMin"), num(r.MinMs)+" ms", false),
-		stat(tr.T("network.pingAvg"), num(r.AvgMs)+" ms", false),
-		stat(tr.T("network.pingMax"), num(r.MaxMs)+" ms", false),
+		stat(tr.T("network.pingMin"), msText(r.MinMs)+" ms", false),
+		stat(tr.T("network.pingAvg"), msText(r.AvgMs)+" ms", false),
+		stat(tr.T("network.pingMax"), msText(r.MaxMs)+" ms", false),
 	)
 }
 
 // toolField is a .form-group of the tools: its label beside its field.
 func (u *ui) toolField(label string, ed *widget.Editor, placeholder string) func(C) D {
+	return u.toolFieldWide(label, ed, placeholder, 220)
+}
+
+// toolFieldWide is a toolField of another width: a port, a size.
+func (u *ui) toolFieldWide(label string, ed *widget.Editor, placeholder string, width unit.Dp) func(C) D {
 	return func(gtx C) D {
 		return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
 			layout.Rigid(u.th.Label(13, u.th.C.TextLight, label).Layout),
 			layout.Rigid(layout.Spacer{Width: 8}.Layout),
 			layout.Rigid(func(gtx C) D {
-				gtx.Constraints.Min.X = gtx.Dp(220)
+				gtx.Constraints.Min.X = gtx.Dp(width)
 				gtx.Constraints.Max.X = gtx.Constraints.Min.X
 				return u.th.Field(ed, placeholder).Code().Layout(gtx)
 			}),

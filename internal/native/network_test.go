@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -59,13 +60,47 @@ func (f *fakeNetwork) Discover(cidr, profile string, timeout int) ([]snmp.Discov
 	}, f.netErr
 }
 
-func (f *fakeNetwork) NetworkPing(target string, count int) (network.PingResult, error) {
-	f.note("ping " + target + " " + strings.Repeat("x", count))
+// Ping answers as a host behind a narrow link does: echoes answered and
+// lost, one too big for it, or a port open; until stopped, an echo every
+// few milliseconds.
+func (f *fakeNetwork) Ping(ctx context.Context, o network.PingOptions, each func(network.PingReply)) (network.PingResult, error) {
+	how := "icmp " + strconv.Itoa(o.Size)
+	if o.DontFragment {
+		how += " df"
+	}
+	if o.Port > 0 {
+		how = "tcp/" + strconv.Itoa(o.Port)
+	}
+	f.note("ping " + o.Target + " " + how + " x" + strconv.Itoa(o.Count) + " " + o.Interval.String() + " " + o.Timeout.String())
 	if f.netErr != nil {
 		return network.PingResult{}, f.netErr
 	}
-	return network.PingResult{Target: target, Sent: count, Received: count - 1, LossPercent: 25, MinMs: 1.5, AvgMs: 2.25, MaxMs: 3,
-		Replies: []float64{1.5, 2.25, 3}}, nil
+	var tally network.PingTally
+	say := func(r network.PingReply) {
+		tally.Add(r)
+		each(r)
+	}
+	if o.Count == 0 {
+		for n := 1; ; n++ {
+			select {
+			case <-ctx.Done():
+				return tally.Result(o.Target), nil
+			case <-time.After(5 * time.Millisecond):
+			}
+			say(network.PingReply{Seq: n, Status: network.PingAnswered, From: o.Target, RttMs: 1})
+		}
+	}
+	if o.Port > 0 {
+		say(network.PingReply{Seq: 1, Status: network.PingAnswered, From: o.Target, RttMs: 3.5})
+		say(network.PingReply{Seq: 2, Status: network.PingRefused, From: o.Target, RttMs: 0.25})
+		return tally.Result(o.Target), nil
+	}
+	// The loss is said when its timeout passes, after the next echo's reply.
+	say(network.PingReply{Seq: 1, Status: network.PingAnswered, From: o.Target, RttMs: 2, TTL: 64, Bytes: o.Size + 8})
+	say(network.PingReply{Seq: 3, Status: network.PingAnswered, From: o.Target, RttMs: 4, TTL: 64, Bytes: o.Size + 8})
+	say(network.PingReply{Seq: 2, Status: network.PingLost})
+	say(network.PingReply{Seq: 4, Status: network.PingFailed, TooBig: true, Err: "message too long"})
+	return tally.Result(o.Target), nil
 }
 
 func (f *fakeNetwork) NetworkTraceroute(target string) ([]network.TracerouteHop, error) {
@@ -190,12 +225,11 @@ func TestADiscoveryScansAndAddsWhatAnswered(t *testing.T) {
 func TestAPingAndATracerouteAreRun(t *testing.T) {
 	s := openNetwork(t, netPing)
 	p := &s.u.network
-	p.pingTarget.SetText("10.0.0.1")
-	p.pingCount.Selected = 1
-	s.push(&p.ping)
-	s.settle("the ping", func() bool { return p.pinged != nil })
-	if r := p.pinged; r.Sent != 8 || r.LossPercent != 25 || len(r.Replies) != 3 {
-		t.Errorf("pinged %+v", r)
+	s.u.network.ping.target.SetText("10.0.0.1")
+	s.push(&p.ping.run)
+	s.settle("the ping", func() bool { return !p.ping.running && len(p.ping.replies) == 4 })
+	if got := p.ping.tally.Result(""); got.Sent != 4 || got.Received != 2 || got.LossPercent != 50 {
+		t.Errorf("pinged %+v", got)
 	}
 
 	s.u.network.view.Selected = netTraceroute

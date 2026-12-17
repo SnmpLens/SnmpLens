@@ -165,5 +165,3 @@ func Ping(target string, count int) (PingResult, error) {
 	res.Replies = rtts
 	return res, err
 }
-
-func millis(d time.Duration) float64 { return float64(d.Microseconds()) / 1000 }

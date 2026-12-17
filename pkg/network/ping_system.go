@@ -252,3 +252,5 @@ func sendError(err error) string {
 	}
 	return err.Error()
 }
+
+func millis(d time.Duration) float64 { return float64(d.Microseconds()) / 1000 }

@@ -3,6 +3,7 @@ package mib
 import (
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -102,7 +103,14 @@ func TestAnSMIv1ModuleLoadsWithEveryTypeResolved(t *testing.T) {
 // Some imports from RFC1213-MIB are read from the modules that replaced it, as
 // gosmi rewrote them (implicit.go). Those are not missing; the others are.
 func TestOnlyWhatIsNotForwardedIsMissing(t *testing.T) {
-	cat := loadedCatalogue(t)
+	withReal := loadedCatalogue(t)
+	if !slices.Contains(withReal.Modules, "RFC1213-MIB") {
+		t.Fatal("RFC1213-MIB is not among the bundled MIBs")
+	}
+	// The forwarding is for a library with no RFC1213-MIB, which the bundled
+	// MIBs are not.
+	cat := withReal
+	cat.Modules = slices.DeleteFunc(slices.Clone(withReal.Modules), func(m string) bool { return m == "RFC1213-MIB" })
 	mod := func(imports string) string {
 		return `EXAMPLE-OLD-MIB DEFINITIONS ::= BEGIN
 IMPORTS enterprises FROM RFC1155-SMI
@@ -152,8 +160,6 @@ END
 	}
 
 	// With the real module loaded, nothing is said of any of them.
-	withReal := cat
-	withReal.Modules = append(append([]string(nil), cat.Modules...), "RFC1213-MIB")
 	for _, d := range Analyse(mod("DisplayString, ifInOctets, ipRouteDest"), withReal) {
 		if d.Severity != SevInfo {
 			t.Errorf("RFC1213-MIB is loaded, yet: %s %s", d.Code, d.Message)

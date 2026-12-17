@@ -78,6 +78,11 @@ func resolved(m *gm.Mib, module, obj string, typed bool) bool {
 // the day gomib rewrites RFC1213-MIB's imports itself, the forwarding can go.
 func TestGomibResolvesExactlyTheImportsSnmpLensForwards(t *testing.T) {
 	dir, _ := corpusCopy(t)
+	// The bundled MIBs carry RFC1213-MIB, and a file declaring it is served
+	// instead of the forwarding: the forwarding is for a library without one.
+	if err := os.Remove(filepath.Join(dir, "RFC1213-MIB")); err != nil {
+		t.Fatal(err)
+	}
 
 	var probes []importProbe
 	for module, names := range successors {

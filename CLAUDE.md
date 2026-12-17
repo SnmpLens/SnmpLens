@@ -1284,7 +1284,7 @@ control characters, not encodings.
 **Some SMIv1 imports resolve without the module they name** (`implicit.go`). gomib carries the SMIv1 modules itself
 — RFC1155-SMI, RFC1065-SMI, RFC-1212, RFC-1215 — and loads them with every load, from no file; the dependency graph
 says "built in" for them (`GraphNode.BuiltIn`), where gosmi's showed them missing while resolving their imports
-anyway. RFC1213-MIB it does not carry, and SnmpLens does not ship it: a vendor MIB importing `DisplayString` or
+anyway. RFC1213-MIB it does not carry, and up to v1.12.0 SnmpLens did not ship it: a vendor MIB importing `DisplayString` or
 `ifIndex FROM RFC1213-MIB` has always had SNMPv2-TC's and IF-MIB's, because gosmi rewrote the import. So when no
 file declares RFC1213-MIB, the library serves a module of SnmpLens's own under that name (`successorModule`, path
 `snmplens:RFC1213-MIB`) that defines nothing and IMPORTS each of those names from its successor, and gomib resolves
@@ -1293,6 +1293,16 @@ and a file declaring it replaces the forwarding. One name gosmi rewrote to a mod
 `ipRouteDest` went to IP-MIB, which has no route table — is one of those: the editor used to call it lost "whichever
 MIBs are loaded" and kept it out of the missing module's error, which sent a person away from the one file that
 resolves it, and said so even with that file loaded. The forwarding module is in no catalogue and no graph.
+
+**RFC1213-MIB is among the standard MIBs** (`mibs/RFC1213-MIB`, netdisco's `rfc/` copy — net-snmp's, which takes
+`ifType` from IANAifType-MIB — as every other bundled file is, held to the index's checksum when it was taken). The
+forwarding resolves the thirty names gosmi rewrote, and 3 361 modules of the index import from RFC1213-MIB: the route
+table, the `at` and `egp` groups and every counter of MIB-II, which only the file defines. So it is extracted with the
+others and loaded unless switched off, and the forwarding is served only to a library without it — a source the index
+reads, the tests of the forwarding (`TestGomibResolvesExactlyTheImportsSnmpLensForwards` takes it out of its copy).
+Loaded beside IF-MIB, IP-MIB, TCP-MIB, UDP-MIB and SNMPv2-MIB it changes none of their nodes: the reference gained
+the `at` and `egp` groups and `ipRouteTable` and lost nothing, `ifType` keeps IANAifType's values, and `FixImports`
+still offers `ifIndex FROM IF-MIB`.
 
 **What this package assumes of an engine is asserted against it.** `gomibcontract_test.go` holds the forwarding to
 gomib: every forwarded name resolves through it; names forwarded nowhere, `ipRouteDest` among them, do not; the nodes do not
@@ -1404,7 +1414,7 @@ the same reason backups are) so it survives closing the window.
 resolved both objects to a nil type and an **empty OID**, with nothing anywhere saying a word: gosmi looked the type
 up, got nothing, broke, and added the object regardless. So `Analyse` checks what the parse (syntax only) does
 not, while typing and before any load: unknown types, duplicate OIDs, unresolved parents,
-missing modules in `FROM`, undefined `INDEX`, readable conceptual rows. The bar is zero errors on the 14 bundled
+missing modules in `FROM`, undefined `INDEX`, readable conceptual rows. The bar is zero errors on the 15 bundled
 MIBs, and that is a test.
 
 Row creation sends the **wire type** `pkg/mib` works out from the column's BASE type, not the SMI or textual-

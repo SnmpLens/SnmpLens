@@ -2,6 +2,7 @@ package native
 
 import (
 	"io"
+	"runtime"
 	"slices"
 	"strings"
 	"testing"
@@ -86,7 +87,12 @@ func TestTheTextMenuEdits(t *testing.T) {
 	// Copy with nothing selected copies the line, as Ctrl+C does.
 	s.textMenuAt(e, 3, 12)
 	s.chooseText(e, "copy")
-	if _, got, ok := s.r.WriteClipboard(); !ok || string(got) != "    SYNTAX Integerr32\n" {
+	// On Windows as the system writes it, as gvcode's Ctrl+C does.
+	line := "    SYNTAX Integerr32\n"
+	if runtime.GOOS == "windows" {
+		line = "    SYNTAX Integerr32\r\n"
+	}
+	if _, got, ok := s.r.WriteClipboard(); !ok || string(got) != line {
 		t.Errorf("copied %q", got)
 	}
 	// Paste asks the clipboard, and gvcode writes what it answers.

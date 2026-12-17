@@ -232,3 +232,47 @@ func TestTheTextMenuKnowsWhatTheMibsSayOfAName(t *testing.T) {
 		return start == 31
 	})
 }
+
+// A right-click past the end of a line, where most of a line's width is,
+// puts the caret at that line's end and scrolls nothing: gvcode says no rune
+// is there, and the caret used to go to the end of the file, the view with it.
+func TestARightClickPastALinesEndStaysOnThatLine(t *testing.T) {
+	s, e := editorShell(t)
+	long := "ACME-MIB DEFINITIONS ::= BEGIN\nacmeTemp OBJECT-TYPE\n" + strings.Repeat("-- filler\n", 200) + "END\n"
+	s.app.edMu.Lock()
+	s.app.edFiles["ACME-MIB"] = long
+	s.app.edMu.Unlock()
+	s.openFile(e, "ACME-MIB")
+	scroll := e.surface.ed.TextView().ScrollOff()
+	at := s.textPoint(e, 39) // the end of acmeTemp OBJECT-TYPE's first word
+	at.X += 400
+	s.r.Queue(
+		pointer.Event{Kind: pointer.Press, Source: pointer.Mouse, Buttons: pointer.ButtonSecondary, Position: at},
+		pointer.Event{Kind: pointer.Release, Source: pointer.Mouse, Position: at},
+	)
+	s.frame()
+	s.frame()
+	if !e.textMenu.menu.IsOpen() {
+		t.Fatal("a right-click past a line's end opened no menu")
+	}
+	if start, end := e.surface.ed.Selection(); start != 51 || end != 51 {
+		t.Errorf("the caret went to %d-%d, not the end of line 2 (51)", start, end)
+	}
+	if got := e.surface.ed.TextView().ScrollOff(); got != scroll {
+		t.Errorf("the view scrolled from %v to %v", scroll, got)
+	}
+
+	// Inside the selection, the selection stays: the menu is about it.
+	s.press(key.NameEscape, 0)
+	e.surface.ed.TextView().SetCaret(39, 31)
+	at = s.textPoint(e, 34)
+	s.r.Queue(
+		pointer.Event{Kind: pointer.Press, Source: pointer.Mouse, Buttons: pointer.ButtonSecondary, Position: at},
+		pointer.Event{Kind: pointer.Release, Source: pointer.Mouse, Position: at},
+	)
+	s.frame()
+	s.frame()
+	if start, end := e.surface.ed.Selection(); start != 39 || end != 31 || !e.textMenu.menu.IsOpen() {
+		t.Errorf("a right-click in the selection left %d-%d, the menu open %v", start, end, e.textMenu.menu.IsOpen())
+	}
+}

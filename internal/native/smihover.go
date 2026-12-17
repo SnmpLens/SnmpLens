@@ -133,12 +133,18 @@ func (s *smiSurface) trackHover(gtx C, th *kit.Theme) {
 				continue
 			}
 			h.hide()
-			_, _, off := s.ed.TextView().QueryPos(image.Pt(max(p.X-s.ed.GutterWidth(), 0), p.Y))
-			if off < 0 {
-				off = s.ed.Len()
-			}
-			if start, end := s.ed.Selection(); off < min(start, end) || off > max(start, end) {
-				s.ed.SetCaret(off, off)
+			// The closest place, as a left-click finds it: past a line's
+			// end is that line's end, which QueryPos calls no place at all.
+			// Placed in the text view, since the editor's SetCaret scrolls
+			// to the caret, and a selection kept may run off screen.
+			tv := s.ed.TextView()
+			start, end := tv.Selection()
+			tv.MoveCoord(image.Pt(max(p.X-s.ed.GutterWidth(), 0), p.Y))
+			off, _ := tv.Selection()
+			if start != end && off >= min(start, end) && off <= max(start, end) {
+				tv.SetCaret(start, end)
+			} else {
+				tv.SetCaret(off, off)
 			}
 			s.wantMenu, s.pressed, s.menuAt = true, true, off
 			gtx.Execute(op.InvalidateCmd{})

@@ -197,6 +197,10 @@ func (t *Table) header(col int) *tableHeader {
 	return h
 }
 
+// Follow keeps the newest rows in view as they are added at the end, unless
+// the list was scrolled away from them: a log, a ping.
+func (t *Table) Follow(on bool) { t.list.ScrollToEnd = on }
+
 // Order is the columns of the model in the order they are shown.
 func (t *Table) Order() []int { return slices.Clone(t.order) }
 

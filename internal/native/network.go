@@ -23,7 +23,7 @@ import (
 // identifiers, and the targets a device found is added to.
 type networkSource interface {
 	Discover(cidr, profile string, timeout int) ([]snmp.DiscoveryResult, error)
-	NetworkPing(target string, count int) (network.PingResult, error)
+	Ping(ctx context.Context, o network.PingOptions, each func(network.PingReply)) (network.PingResult, error)
 	NetworkTraceroute(target string) ([]network.TracerouteHop, error)
 	MapPorts(sw string, gateways []string, resolveNames bool) (portmap.Map, error)
 	PortMapCancel()
@@ -48,9 +48,6 @@ var netViews = []string{"network.discovery", "network.ipScanner", "network.ports
 
 // scanTimeouts are the discovery's timeouts in seconds, 2 s first chosen.
 var scanTimeouts = []int{1, 2, 5}
-
-// pingCounts are how many echoes a ping sends.
-var pingCounts = []int{4, 8, 16}
 
 // networkPage is DiscoveryPanel.svelte: its sub-tabs, the discovery, the
 // ping and the traceroute; the port map and the topology are their own.
@@ -78,13 +75,6 @@ type networkPage struct {
 	table         kit.Table
 	version       int
 
-	// The ping.
-	pingTarget widget.Editor
-	pingCount  kit.Select
-	ping       widget.Clickable
-	pinging    bool
-	pinged     *network.PingResult
-
 	// The traceroute: the hops as they come, then as it ends.
 	traceTarget widget.Editor
 	trace       widget.Clickable
@@ -96,6 +86,7 @@ type networkPage struct {
 	ports portsPage
 	topo  topoPage
 	ips   ipScanPage
+	ping  pingPage
 }
 
 func (p *networkPage) ensure() {
@@ -106,7 +97,6 @@ func (p *networkPage) ensure() {
 	p.cidr.SingleLine, p.cidr.Submit = true, true
 	p.cidr.SetText("192.168.1.0/24")
 	p.timeout.Selected = 1
-	p.pingTarget.SingleLine, p.pingTarget.Submit = true, true
 	p.traceTarget.SingleLine, p.traceTarget.Submit = true, true
 	p.add = map[string]*widget.Clickable{}
 	p.ports.resolveNames.Value, p.ports.usedOnly.Value = true, true
@@ -296,38 +286,6 @@ func (u *ui) saveDiscovery() {
 			","+strconv.FormatInt(r.ResponseTime, 10)+","+strconv.FormatBool(r.Reachable))
 	}
 	u.saveExport(export{name: "discovery-" + fileStamp(time.Now()) + ".csv", filter: csvFilter, data: []byte(strings.Join(lines, "\n"))})
-}
-
-func (u *ui) pingUpdate(gtx C) {
-	p := &u.network
-	submitted := false
-	for {
-		e, ok := p.pingTarget.Update(gtx)
-		if !ok {
-			break
-		}
-		if _, ok := e.(widget.SubmitEvent); ok {
-			submitted = true
-		}
-	}
-	target := strings.TrimSpace(p.pingTarget.Text())
-	if !(p.ping.Clicked(gtx) || submitted) || target == "" || p.pinging {
-		return
-	}
-	p.pinging, p.pinged = true, nil
-	count := pingCounts[p.pingCount.Selected]
-	go func() {
-		res, err := u.app.NetworkPing(target, count)
-		u.m.post(func() {
-			p.pinging = false
-			if err == nil {
-				p.pinged = &res
-			}
-		})
-		if err != nil {
-			u.m.tell(message{key: "network.pingFailed"}, kit.StateBad)
-		}
-	}()
 }
 
 func (u *ui) traceUpdate(gtx C) {

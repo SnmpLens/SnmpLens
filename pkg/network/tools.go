@@ -11,24 +11,9 @@ import (
 	"runtime"
 	"strconv"
 	"strings"
-	"time"
 
 	"SnmpLens/pkg/netaddr"
-
-	probing "github.com/prometheus-community/pro-bing"
 )
-
-// PingResult holds ping statistics from pro-bing.
-type PingResult struct {
-	Target      string    `json:"target"`
-	Sent        int       `json:"sent"`
-	Received    int       `json:"received"`
-	LossPercent float64   `json:"lossPercent"`
-	MinMs       float64   `json:"minMs"`
-	AvgMs       float64   `json:"avgMs"`
-	MaxMs       float64   `json:"maxMs"`
-	Replies     []float64 `json:"replies"`
-}
 
 // TracerouteHop represents a single hop in a traceroute.
 type TracerouteHop struct {
@@ -38,53 +23,6 @@ type TracerouteHop struct {
 	RTT2    string `json:"rtt2"`
 	RTT3    string `json:"rtt3"`
 	Timeout bool   `json:"timeout"`
-}
-
-// Ping uses pro-bing for cross-platform ICMP ping without elevated privileges.
-func Ping(target string, count int) (PingResult, error) {
-	if count <= 0 {
-		count = 4
-	}
-	// A target that names its SNMP port ("10.0.0.5:1161") is still that host.
-	target, _ = netaddr.SplitTarget(target, 0)
-	result := PingResult{Target: target}
-	if err := netaddr.ValidTarget(target); err != nil {
-		return result, err
-	}
-
-	// pro-bing resolves the name and picks ICMPv4 or ICMPv6 from the answer,
-	// so IPv6 needs nothing here beyond an address it can parse.
-	pinger, err := probing.NewPinger(target)
-	if err != nil {
-		return result, fmt.Errorf("resolve target: %w", err)
-	}
-
-	pinger.Count = count
-	pinger.Timeout = time.Duration(count)*time.Second + 5*time.Second
-
-	// On Windows, use privileged mode (uses Windows ICMP API internally)
-	if runtime.GOOS == "windows" {
-		pinger.SetPrivileged(true)
-	}
-
-	// Collect individual RTTs
-	pinger.OnRecv = func(pkt *probing.Packet) {
-		result.Replies = append(result.Replies, float64(pkt.Rtt.Microseconds())/1000.0)
-	}
-
-	if err := pinger.Run(); err != nil {
-		return result, fmt.Errorf("ping failed: %w", err)
-	}
-
-	stats := pinger.Statistics()
-	result.Sent = stats.PacketsSent
-	result.Received = stats.PacketsRecv
-	result.LossPercent = stats.PacketLoss
-	result.MinMs = float64(stats.MinRtt.Microseconds()) / 1000.0
-	result.AvgMs = float64(stats.AvgRtt.Microseconds()) / 1000.0
-	result.MaxMs = float64(stats.MaxRtt.Microseconds()) / 1000.0
-
-	return result, nil
 }
 
 // Traceroute uses system traceroute/tracert command with OS-specific arguments.

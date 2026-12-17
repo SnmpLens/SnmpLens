@@ -419,13 +419,25 @@ is written in Go with the theme's colours.
 **The IP scanner is this window's own** (`internal/native/ipscan.go`, `pkg/ipscan`, `Lifecycle.ScanIPs`), a view of the
 Network tab beside the discovery, which finds what answers SNMP and nothing else: an echo (pro-bing, as the ping) and
 a TCP connection to each port asked, a host there when any is answered — a connection REFUSED included, since only a
-host sends the reset (`refused_*.go`: WSAECONNREFUSED on Windows is not `syscall.ECONNREFUSED`). A system that refuses
+host sends the reset (`netaddr.Refused`: WSAECONNREFUSED on Windows is not `syscall.ECONNREFUSED`). A system that refuses
 the echo's socket is said once and the scan goes on with the connections. The range is counted from the prefix before
 anything is listed (`MaxHosts`, 65 536), the probes in flight are bounded (`maxSockets`, under macOS's 256 open files),
 reverse DNS asks only what answered, and the MACs come from the system's table read once at the end, as each system
 writes it (`/proc/net/arp`, `arp -an`, Windows' `arp -a` without a console), parsed by pure functions held to samples.
 The webview has none of it: nothing is added to the window that step 7 removes. The browser demo answers that a page
 reaches no network of its own (`system_js.go`).
+
+**The ping says each echo as its fate is known** (`internal/native/ping.go`, `pkg/network/ping*.go`,
+`Lifecycle.Ping`): a count of echoes or until Stop, at an interval, each waiting its own timeout, of a size and with DF
+set for an MTU test — or TCP connections timed to a port, for a host behind a firewall that drops ICMP, a reset
+counted as an answer as the IP scanner counts it. pro-bing knows one deadline for the whole ping, so each echo's is
+kept beside it (`echoPing`): a lost echo is said when its timeout passes, and a counted ping ends once every echo has a
+fate rather than at pro-bing's deadline. An echo that cannot leave is a reply and not the ping's failure: pro-bing
+gives up on the first send that fails, retries the same sequence on the next, and with DF a size above the path's is
+`EMSGSIZE`, said as too big to send unfragmented. pro-bing sets DF on Linux alone (`DontFragmentSupported`), so the
+box is not offered elsewhere. The statistics are one rule (`PingTally`) for the window, counting every reply, and the
+table keeps the newest thousand, following the end unless scrolled from it (`Table.Follow`). The classic window's
+`NetworkPing` is the same ping, a second apart, said at the end.
 
 **The simulator is the webview's** (`internal/native/simulator.go` and the `sim*.go` beside it), opened from the
 header over the bound methods the webview calls. The form is `utils/simulator.js`'s, ported pure (`simdraft.go`:
@@ -691,7 +703,7 @@ Go's causes by `tests/trapbind.test.mjs`).
   `utils/targets.js` is the same reading on the renderer's side. `ListenAddress` returns the bare `:port`
   wildcard, which Go opens as a DUAL-STACK socket — `0.0.0.0` behaves identically but reads like a deliberate
   IPv4-only choice, which is how it gets "fixed" into one. `LastAddressIn` parses rather than pattern-matches.
-- `pkg/network/tools.go` — pure-Go ping (**pro-bing**, no elevated privileges) and traceroute through the system's `traceroute`, `traceroute6` or `tracert`. Targets go
+- `pkg/network/` — pure-Go ping (**pro-bing**, no elevated privileges; `ping*.go`) and traceroute through the system's `traceroute`, `traceroute6` or `tracert` (`tools.go`). Targets go
   through `netaddr.ValidTarget` before they become argv: there is no shell, so nothing can be injected as a
   command, but a value starting with `-` IS read as an option — measured, `tracert -d -w 2000 -h` answers "a value
   must be supplied for the option -h". A whitelist (IP literal or RFC 1123 hostname), not a `-` blacklist. macOS ships

@@ -492,7 +492,8 @@ func TestTheVersionSwitchWritesTheSettings(t *testing.T) {
 // opening their dialogs, which are closed again.
 func TestTheHeadersSimulatorButtonOpensTheSimulator(t *testing.T) {
 	s := newShell(t, 1400)
-	for x := 60; x < s.size.X && !s.u.sim.open; x += 4 {
+	x := 60
+	for ; x < s.size.X && !s.u.sim.open; x += 4 {
 		s.click(x, headerHeight/2)
 		s.frame()
 		s.u.targets.open, s.u.settings.open = false, false
@@ -500,8 +501,27 @@ func TestTheHeadersSimulatorButtonOpensTheSimulator(t *testing.T) {
 	if !s.u.sim.open {
 		t.Fatal("the header's simulator button opened nothing")
 	}
+	// It is the middle of the status, which is centred on the window as the
+	// webview's top bar centres it: it was against the settings, on the right.
+	if mid := s.size.X / 2; x < mid-150 || x > mid+150 {
+		t.Errorf("the simulator button starts at %d, in a header %d wide", x, s.size.X)
+	}
 	s.press(key.NameEscape, 0)
 	if s.u.sim.open || s.u.toasts.Len() != 0 {
 		t.Fatalf("the simulator is open: %v; %d toasts", s.u.sim.open, s.u.toasts.Len())
+	}
+}
+
+// The status is centred on the window, short of the controls either side.
+func TestTheStatusIsCentredBetweenTheControls(t *testing.T) {
+	for _, c := range []struct{ width, from, to, w, want int }{
+		{1400, 300, 1100, 400, 500}, // room: centred on the window
+		{1400, 600, 1100, 400, 600}, // the left side is long: as near the centre as it may
+		{1400, 300, 800, 400, 400},  // the right side is long
+		{1000, 400, 600, 400, 400},  // no room: against the left side
+	} {
+		if got := centredBetween(c.width, c.from, c.to, c.w); got != c.want {
+			t.Errorf("centredBetween(%d, %d, %d, %d) = %d, want %d", c.width, c.from, c.to, c.w, got, c.want)
+		}
 	}
 }

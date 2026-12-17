@@ -52,23 +52,26 @@ func (u *ui) header(gtx C, f frame, class widthClass) D {
 		}
 		return u.deco.LayoutMove(gtx, w)
 	}
-	children := []layout.FlexChild{layout.Rigid(layout.Spacer{Width: 12}.Layout)}
+	// Three groups, measured first and then placed: the brand and the
+	// targets on the left, the settings on the right, and the status between
+	// them, centred as the webview's .top-bar centres it.
+	row := func(children ...layout.FlexChild) (op.CallOp, image.Point) {
+		m := op.Record(gtx.Ops)
+		dims := layout.Flex{Alignment: layout.Middle}.Layout(gtx, children...)
+		return m.Stop(), dims.Size
+	}
+	var lead []layout.FlexChild
 	if compact {
-		children = append(children,
+		lead = append(lead,
 			layout.Rigid(u.th.IconButton(&u.hdr.drawer, "book-marked").Layout),
 			layout.Rigid(layout.Spacer{Width: 6}.Layout))
 	}
-	children = append(children,
+	lead = append(lead,
 		layout.Rigid(func(gtx C) D { return move(gtx, func(gtx C) D { return u.brand(gtx, compact) }) }),
 		layout.Rigid(layout.Spacer{Width: 16}.Layout),
 		layout.Rigid(func(gtx C) D { return u.targetsButton(gtx, f.head, compact) }),
-		// What is left between the controls moves the window.
-		layout.Flexed(1, func(gtx C) D {
-			gtx.Constraints.Min = gtx.Constraints.Max
-			return move(gtx, func(gtx C) D { return D{Size: gtx.Constraints.Max} })
-		}),
-		layout.Rigid(func(gtx C) D { return u.statusCluster(gtx, f.head, compact) }),
-		layout.Rigid(layout.Spacer{Width: 8}.Layout),
+	)
+	trail := []layout.FlexChild{
 		layout.Rigid(func(gtx C) D {
 			return u.th.Tip(&u.hdr.reportTip, u.tr.T("native.report")).Layout(gtx, u.th.IconButton(&u.hdr.report, "message-square-warning").Layout)
 		}),
@@ -80,14 +83,53 @@ func (u *ui) header(gtx C, f frame, class widthClass) D {
 			}
 			return u.th.Button(&u.hdr.settings, kit.Primary, label).WithIcon("settings").Layout(gtx)
 		}),
-	)
-	if u.deco != nil {
-		children = append(children, layout.Rigid(layout.Spacer{Width: 8}.Layout), layout.Rigid(u.windowButtons))
-	} else {
-		children = append(children, layout.Rigid(layout.Spacer{Width: 12}.Layout))
 	}
-	layout.Flex{Alignment: layout.Middle}.Layout(gtx, children...)
+	if u.deco != nil {
+		trail = append(trail, layout.Rigid(layout.Spacer{Width: 8}.Layout), layout.Rigid(u.windowButtons))
+	}
+	leftCall, leftSize := row(lead...)
+	rightCall, rightSize := row(trail...)
+	statusCall, statusSize := row(layout.Rigid(func(gtx C) D { return u.statusCluster(gtx, f.head, compact) }))
+
+	edge := gtx.Dp(12)
+	leftEnd := edge + leftSize.X
+	rightAt := width - rightSize.X
+	if u.deco == nil {
+		rightAt -= edge
+	}
+	gap := gtx.Dp(16)
+	statusAt := centredBetween(width, leftEnd+gap, rightAt-gap, statusSize.X)
+
+	// What is left between the controls moves the window.
+	for _, span := range [][2]int{{leftEnd, statusAt}, {statusAt + statusSize.X, rightAt}} {
+		if span[1] <= span[0] {
+			continue
+		}
+		st := op.Offset(image.Pt(span[0], 0)).Push(gtx.Ops)
+		g := gtx
+		g.Constraints = layout.Exact(image.Pt(span[1]-span[0], height))
+		move(g, func(gtx C) D { return D{Size: gtx.Constraints.Max} })
+		st.Pop()
+	}
+	place := func(call op.CallOp, x int, size image.Point) {
+		st := op.Offset(image.Pt(x, (height-size.Y)/2)).Push(gtx.Ops)
+		call.Add(gtx.Ops)
+		st.Pop()
+	}
+	place(leftCall, edge, leftSize)
+	place(statusCall, statusAt, statusSize)
+	place(rightCall, rightAt, rightSize)
 	return D{Size: image.Pt(width, height)}
+}
+
+// centredBetween is where a block w wide goes in a header width wide: centred
+// on the window, unless that would put it over the controls on either side,
+// from and to; then as near the centre as the room between them allows, and
+// against from when there is no room at all.
+func centredBetween(width, from, to, w int) int {
+	x := (width - w) / 2
+	x = min(x, to-w)
+	return max(x, from)
 }
 
 // brand is the mark and the name, which the webview's window title says.

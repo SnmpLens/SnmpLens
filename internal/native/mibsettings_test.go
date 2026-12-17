@@ -189,8 +189,23 @@ func TestTheMibSectionChangesTheFolders(t *testing.T) {
 	}
 	s.push(&f.removeYes)
 	s.settle("removed", func() bool { return len(f.folders) == 3 })
+	// A file put in a folder since the section opened is found by Reload,
+	// which lists every folder again before loading.
+	s.app.mibMu.Lock()
+	s.app.folders[len(s.app.folders)-1].Files = 9
+	s.app.mibMu.Unlock()
+	before := len(s.said)
 	s.push(&f.reload)
 	s.settle("reloaded", func() bool { return !f.loading && slices.Contains(s.app.mibCalls(), "load") })
+	s.frame()
+	if n := f.folders[len(f.folders)-1].Files; n != 9 {
+		t.Errorf("the folders were not listed again: the last holds %d files", n)
+	}
+	// What a reload did is said, as mibStore.load says it: the tree it changes
+	// is behind the dialog.
+	if said := s.said[before:]; !slices.Contains(said, "MIB tree reloaded: 2 modules.") {
+		t.Errorf("Reload said %q", said)
+	}
 
 	src := &f.src
 	s.push(&src.rows["netdisco"].up)

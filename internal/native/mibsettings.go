@@ -396,7 +396,22 @@ func (u *ui) updateMibs(gtx C) {
 	if f.reload.Clicked(gtx) && !f.loading {
 		f.loading = true
 		gen := f.gen
-		u.reloadMibs(func() {
+		reloaded := func() {
+			// Said wherever the window is, as mibStore.load says it: the tree
+			// behind the dialog changes, and nothing in the dialog shows it.
+			loaded, failed := 0, 0
+			for _, d := range u.mib.diagnostics {
+				if d.Success {
+					loaded++
+				} else {
+					failed++
+				}
+			}
+			if failed > 0 {
+				u.m.tell(message{key: "mibEditor.reloadedWithFailures", args: []any{"count", failed}}, kit.StateWarn)
+			} else {
+				u.m.tell(message{key: "mibEditor.reloaded", args: []any{"count", loaded}}, kit.StateGood)
+			}
 			if f.gen != gen {
 				return
 			}
@@ -409,7 +424,24 @@ func (u *ui) updateMibs(gtx C) {
 					}
 				})
 			}()
-		})
+		}
+		go func() {
+			// Every folder listed again first, as the section does when it
+			// opens: a file put in an added folder since then is loaded too,
+			// switched on as any new file is. The load reads the files last
+			// found in an added folder, and they were found when the section
+			// opened.
+			folders, err := src.MibFolders()
+			if err != nil {
+				u.m.tell(message{text: err.Error()}, kit.StateBad)
+			}
+			u.m.post(func() {
+				if err == nil && f.gen == gen {
+					f.folders = folders
+				}
+				u.reloadMibs(reloaded)
+			})
+		}()
 	}
 	if f.removing != "" {
 		if f.removeDlg.Dismissed(gtx) || f.removeNo.Clicked(gtx) {

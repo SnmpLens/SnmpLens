@@ -404,6 +404,9 @@ func cleanupDays(days int) int {
 func (u *ui) generalActions(gtx C, f frame) {
 	g := &u.settings.general
 	u.updateInterface(gtx)
+	// The theme picked is kept by the form and applied on Save, as the
+	// webview's settings.theme is.
+	g.theme.Update(gtx)
 	if g.cleanup.Clicked(gtx) && f.started && !g.cleaning {
 		days, ok := number(&g.retention, app.RetentionLimit)
 		if ok {

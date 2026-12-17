@@ -74,6 +74,23 @@ func TestSavingTheSettingsAppliesThem(t *testing.T) {
 	}
 }
 
+// The theme is chosen by pressing it: the switch was drawn and its clicks
+// never read, so the theme saved was always the one the dialog opened on.
+func TestTheThemeIsChosenByPressingIt(t *testing.T) {
+	s := newShell(t, 1400)
+	s.press(",", key.ModShortcut)
+	s.frame()
+	g := &s.u.settings.general
+	s.push(g.theme.Option(2)) // light
+	if g.theme.Selected != 2 {
+		t.Fatalf("pressing Light left the switch on %d", g.theme.Selected)
+	}
+	s.clickSave()
+	if len(s.app.saved) != 1 || s.app.saved[0].Theme != "light" || s.u.m.dark() {
+		t.Errorf("saved %+v, the window dark %v", s.app.saved, s.u.m.dark())
+	}
+}
+
 // A number out of its limits is marked, and Save does nothing until it is
 // mended.
 func TestSettingsWithABadNumberAreNotSaved(t *testing.T) {

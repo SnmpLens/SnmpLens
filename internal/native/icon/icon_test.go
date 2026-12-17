@@ -1,10 +1,18 @@
 package icon
 
 import (
+	"image/color"
+	"math"
 	"os"
 	"path/filepath"
 	"reflect"
 	"testing"
+	"time"
+
+	"gioui.org/io/input"
+	"gioui.org/layout"
+	gioop "gioui.org/op"
+	"gioui.org/unit"
 )
 
 // lucide_gen.go is icons.js's, the webview's: an icon added there and not here
@@ -88,4 +96,28 @@ func abs(f float64) float64 {
 		return -f
 	}
 	return f
+}
+
+// The spinner turns as .icon-spin turns it, and asks for the next frame while
+// it is drawn; any other icon stays still and asks for nothing.
+func TestTheSpinnerTurns(t *testing.T) {
+	at := time.Unix(1_700_000_000, 0)
+	if a := spinAngle(at); a != 0 {
+		t.Errorf("at a whole turn: %v", a)
+	}
+	if a := spinAngle(at.Add(spinTurn / 4)); math.Abs(float64(a)-math.Pi/2) > 1e-4 {
+		t.Errorf("a quarter of a turn later: %v", a)
+	}
+	for _, c := range []struct {
+		name string
+		wake bool
+	}{{Spinner, true}, {"refresh-cw", false}} {
+		r := new(input.Router)
+		gtx := layout.Context{Ops: new(gioop.Ops), Source: r.Source(), Now: at, Metric: unit.Metric{PxPerDp: 1, PxPerSp: 1}}
+		Layout(gtx, c.name, 16, color.NRGBA{A: 0xff})
+		r.Frame(gtx.Ops)
+		if _, wake := r.WakeupTime(); wake != c.wake {
+			t.Errorf("%s asks for another frame: %v", c.name, wake)
+		}
+	}
 }

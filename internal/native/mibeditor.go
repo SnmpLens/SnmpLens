@@ -99,6 +99,13 @@ func encodingLabel(enc string) string {
 
 type mibEditor struct {
 	started bool
+	// loadSeen is the tree's load the list was read after: a load from
+	// anywhere else — Settings' Reload, the Library, a fetch — changes the
+	// verdicts, and mibStatusStore asks for them again after every one.
+	loadSeen int
+	// listAsked numbers the lists asked for, so that only the latest is kept:
+	// two may be under way, and nothing orders their answers.
+	listAsked int
 
 	files    []mib.FileInfo
 	statuses []app.MibFileStatus
@@ -247,6 +254,7 @@ func (u *ui) startEditor() {
 	if e.surface == nil {
 		e.surface = u.newEditorSurface()
 	}
+	e.loadSeen = u.mib.loads
 	u.editorRefreshFiles()
 	u.refreshSwitches()
 	src := u.app
@@ -264,18 +272,39 @@ func (u *ui) startEditor() {
 
 // editorRefreshFiles is refreshList: the files, and what Go says of each.
 func (u *ui) editorRefreshFiles() {
+	e := &u.editor
+	e.listAsked++
+	mine := e.listAsked
 	src := u.app
 	go func() {
 		files, err := src.MibEditorList()
 		statuses := src.MibFileStatuses()
 		u.m.post(func() {
+			if mine != e.listAsked {
+				return
+			}
 			if err != nil {
 				u.m.tell(message{text: err.Error()}, kit.StateBad)
 				return
 			}
-			u.editor.files, u.editor.statuses = files, statuses
+			e.files, e.statuses = files, statuses
 		})
 	}()
+}
+
+// editorFollowLoad reads again what a load changes and the editor shows: the
+// files and their verdicts, the names it completes, and the open file's
+// analysis, whose imports resolve against the MIBs loaded.
+func (u *ui) editorFollowLoad() {
+	e := &u.editor
+	e.loadSeen = u.mib.loads
+	u.editorRefreshFiles()
+	src := u.app
+	go func() {
+		cat := src.MibEditorSymbols()
+		u.m.post(func() { e.catalogue = cat })
+	}()
+	u.editorAnalyseNow()
 }
 
 // adoptMutedRules gives Go the rules the viewer muted, before any verdict is
@@ -621,6 +650,9 @@ func (u *ui) editorReload() {
 		u.m.post(func() {
 			u.mib.loading = false
 			u.mib.load(mib.MibLoadResponse{Tree: res.Tree, Diagnostics: res.Diagnostics})
+			// What this load changed is read here, once.
+			e.loadSeen = u.mib.loads
+			e.listAsked++
 			if ferr == nil {
 				e.files = files
 			}

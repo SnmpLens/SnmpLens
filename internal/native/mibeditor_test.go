@@ -382,6 +382,22 @@ func TestTheEditorOpensEditsAndSavesAFile(t *testing.T) {
 	}
 }
 
+// A load from anywhere else — Settings' Reload, the Library, a fetch — is
+// followed: a file added to the folder is listed, as mibStatusStore asks again
+// after every load. It was listed once, when the view was first drawn.
+func TestTheEditorFollowsALoadFromElsewhere(t *testing.T) {
+	s, e := editorShell(t)
+	s.app.edMu.Lock()
+	s.app.edFiles["NEW-MIB"] = "NEW-MIB DEFINITIONS ::= BEGIN\nEND\n"
+	s.app.edMu.Unlock()
+	s.frame()
+	if len(e.files) != 2 {
+		t.Fatalf("listed before any load: %d files", len(e.files))
+	}
+	s.u.reloadMibs(nil)
+	s.settle("the new file listed", func() bool { return len(e.files) == 3 })
+}
+
 func TestTheEditorAsksBeforeLosingChanges(t *testing.T) {
 	s, e := editorShell(t)
 	s.openFile(e, "ACME-MIB")

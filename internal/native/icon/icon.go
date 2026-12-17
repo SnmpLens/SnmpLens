@@ -6,11 +6,14 @@ package icon
 import (
 	"image"
 	"image/color"
+	"math"
 	"sort"
 	"sync"
+	"time"
 
 	"gioui.org/f32"
 	"gioui.org/layout"
+	gioop "gioui.org/op"
 	"gioui.org/op/clip"
 	"gioui.org/op/paint"
 	"gioui.org/unit"
@@ -52,12 +55,31 @@ func Has(name string) bool {
 // 24-unit square the icons are drawn on.
 const stroke = 1.75
 
+// Spinner is the icon the webview turns wherever it draws it (.icon-spin in
+// styles/shared.css): what says something is under way. Drawn still, it reads
+// as a mark that stays, and a button working looks like one that has stopped.
+const Spinner = "loader-circle"
+
+// spinTurn is .icon-spin's: a turn every 0.8 s, at a steady speed.
+const spinTurn = 800 * time.Millisecond
+
+// spinAngle is where the spinner is at t, in radians.
+func spinAngle(t time.Time) float32 {
+	return float32(t.UnixNano()%int64(spinTurn)) / float32(spinTurn) * 2 * math.Pi
+}
+
 // Layout draws the icon in a square of side size, in col, and takes that
 // square. An unknown name takes the square and draws nothing, as the webview's
-// Icon does.
+// Icon does. The Spinner turns, and asks for the frame after while it is
+// drawn: a window shows one only while something is under way.
 func Layout(gtx layout.Context, name string, size unit.Dp, col color.NRGBA) layout.Dimensions {
 	side := gtx.Dp(size)
 	scale := float32(side) / 24
+	if name == Spinner {
+		mid := float32(side) / 2
+		defer gioop.Affine(f32.Affine2D{}.Rotate(f32.Pt(mid, mid), spinAngle(gtx.Now))).Push(gtx.Ops).Pop()
+		gtx.Execute(gioop.InvalidateCmd{})
+	}
 	for _, f := range figures(name) {
 		var p clip.Path
 		p.Begin(gtx.Ops)

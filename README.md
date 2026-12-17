@@ -215,6 +215,7 @@ at, is on [the comparison page](https://snmplens.com/comparison.html).
 - **Three kinds of checking** — syntax errors with line and column as you type, whether the module loads, and a semantic pass on a pause that catches what loading does not: unknown types, duplicate OIDs, unresolved parents, missing modules in `FROM`, undefined `INDEX` objects
 - **Fix imports** — works out which symbol comes from which module and edits the IMPORTS clause as text, so comments and alignment survive
 - **Outline** — every definition in the file with its kind, syntax, access and status, filterable, and still there above a syntax error
+- **Context menu in the text** (right-click or `Shift + F10`, in the native window) — go to a definition (`F12`), in the file or in the module that defines it; copy an object's OID, show it in the MIB tree, GET or WALK it; fix or mute the problem under the pointer; highlight a name wherever it is written; comment or uncomment lines (`Ctrl + /`)
 - **Safe to use on standard MIBs** — bundled MIBs are backed up before they are overwritten, can be restored to the shipped version, and the tree is health-checked after a reload. Unsaved work survives closing the window
 
 ### Monitoring

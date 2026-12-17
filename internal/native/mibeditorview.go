@@ -45,6 +45,9 @@ func (u *ui) updateMibEditor(gtx C) {
 	if e.fa.menu.IsOpen() {
 		e.fa.menu.Update(gtx, u.fileMenuItems(e.fa.menuItems))
 	}
+	// The text's menu reads them before the list as well, which keeps the
+	// keyboard after a right-click in the text, and before the text itself.
+	u.updateTextMenu(gtx)
 	shown := shownFiles(e.files, e.filter.Text(), e.onlyProblems, e.verdicts())
 	names := make([]string, len(shown))
 	for i, f := range shown {
@@ -83,6 +86,7 @@ func (u *ui) updateMibEditor(gtx C) {
 	if e.surface.update(gtx) {
 		u.editorChanged()
 	}
+	u.askedOfText()
 	u.updateSearch(gtx)
 	if e.surface.save {
 		e.surface.save = false
@@ -907,6 +911,9 @@ func (u *ui) editorOverlays(gtx C) {
 		if i, ok := e.snippetMenu.Chosen(); ok && i < len(smiSnippets) {
 			u.editorInsert(snippetText(smiSnippets[i]))
 		}
+		if e.surface != nil {
+			u.textMenuOverlay(gtx)
+		}
 	}
 }
 
@@ -933,6 +940,9 @@ func (u *ui) escapeEditor() bool {
 		return true
 	case e.search.open:
 		u.closeSearch()
+		return true
+	case e.surface != nil && e.surface.occurrence != "":
+		e.surface.unmark()
 		return true
 	}
 	return false

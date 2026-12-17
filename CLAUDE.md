@@ -480,6 +480,18 @@ Gio counterpart is `TestTheUnderlinesHoldTheirWordOnScreen`, drawn off screen; o
 skips without a GPU. The problem table's grip moves up as the table grows, so its height is the height drawn plus
 the pointer's distance from where it took the grip, as the MIB panel's width is.
 
+**The text's context menu is this window's own** (`smimenu.go`, `mibeditormenu.go`; the webview's editor has
+CodeMirror's keys and no menu). A right-click in the text or Shift+F10 opens it about the SMI name there
+(`smiWordAt`: a hyphen between two letters is part of a name, and two start a comment), offering only what applies:
+the fix and the mute of a problem there, advice included (`diagsAt`); the definition, in the file by its outline or in
+the file of the module that defines it (`definitionOf`, F12 too; a module outside the MIB folder is found through the
+Library's search); the OID, the tree's node, a GET or a WALK, as the tree's menu offers them; the name highlighted
+wherever it is written, until Escape or an edit; then undo, the clipboard, and Ctrl+/, which is CodeMirror's
+`toggleLineComment` ported and held to its cases. A right-click puts the caret where it pressed unless that is inside
+the selection, since gvcode reads the primary button alone. The menu reads its keys before the file list and the
+text, either of which may hold the keyboard; and Escape meant for the text while something is shown is a gvcode
+command registered for that time, as the search's is, because gvcode reads Escape before the window does.
+
 **The MIB finder is the webview's** (`internal/native/mibfinder.go`, `mibfinderview.go`), opened empty from the MIB
 panel and on an OID from the Operations results that the loaded MIBs name short of an object (`namedShortOfAnObject`,
 `utils/mibFinder.js`'s rules ported and held to their cases). The modules come from `MibIndexFind`, asked with the

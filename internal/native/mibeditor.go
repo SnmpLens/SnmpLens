@@ -148,6 +148,9 @@ type mibEditor struct {
 	symbolRows                                         map[string]*widget.Clickable
 	symbolList                                         widget.List
 
+	// textMenu is the text's context menu (mibeditormenu.go).
+	textMenu textMenuState
+
 	outlineOpen   bool
 	outlineHead   widget.Clickable
 	outlineFilter widget.Editor

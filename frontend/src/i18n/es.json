@@ -595,6 +595,30 @@
     "reachable": "Accesible",
     "unreachable": "Inaccesible"
   },
+  "ipScanner": {
+    "rangeLabel": "Direcciones:",
+    "rangePlaceholder": "192.168.1.0/24, 10.0.0.1-50 o 2001:db8::/120",
+    "rangeMissing": "Introduzca las direcciones que desea escanear",
+    "portsLabel": "Puertos TCP:",
+    "portsPlaceholder": "22,80,443,8000-8010",
+    "names": "Resolver nombres de host",
+    "progress": "{done}/{total} direcciones — {alive} han respondido",
+    "aliveCount": "{alive} host(s) han respondido de {total} direcciones",
+    "addAll": "Añadir todos a los objetivos",
+    "allAlreadyInTargets": "Todos los hosts encontrados ya están en los objetivos",
+    "empty": "Aún no hay ningún escaneo.",
+    "emptyHint": "Encuentra cada host que responde a una solicitud de eco (ping) o a una conexión TCP, hable SNMP o no. El descubrimiento encuentra lo que responde por SNMP.",
+    "noneAlive": "Nada ha respondido en ese rango.",
+    "colName": "Nombre de host",
+    "colMac": "Dirección MAC",
+    "colPing": "Ping",
+    "colTtl": "TTL",
+    "colPorts": "Puertos abiertos",
+    "done": "Escaneo completado: {alive} host(s) han respondido de {total} direcciones",
+    "stopped": "Escaneo detenido: {alive} host(s) han respondido de {scanned} direcciones escaneadas",
+    "failed": "Error en el escaneo: {error}",
+    "noEcho": "No se pudieron enviar solicitudes de eco ({error}): los hosts se encontraron solo por sus puertos TCP."
+  },
   "targets": {
     "title": "Objetivos ({count} activos)",
     "testAll": "Probar todos",
@@ -837,6 +861,7 @@
   },
   "network": {
     "discovery": "Descubrimiento",
+    "ipScanner": "Escáner IP",
     "ping": "Ping",
     "traceroute": "Traceroute",
     "pingTarget": "Destino:",

@@ -28,6 +28,9 @@ import (
 func (u *ui) updateMibEditor(gtx C) {
 	e := &u.editor
 	u.startEditor()
+	if e.loadSeen != u.mib.loads {
+		u.editorFollowLoad()
+	}
 	if e.refresh.Clicked(gtx) {
 		u.editorRefreshFiles()
 	}

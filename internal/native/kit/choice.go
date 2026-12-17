@@ -35,6 +35,10 @@ func (c *Choice) click(i int) *widget.Clickable {
 	return c.clicks[i]
 }
 
+// Option is option i's clickable, for whoever presses it as the keyboard
+// does: a test, which must go through the clicks the way a person does.
+func (c *Choice) Option(i int) *widget.Clickable { return c.click(i) }
+
 // Update says whether an option was chosen since the last frame. Called
 // before the options are laid out, as every Gio widget's Update.
 func (c *Choice) Update(gtx C) bool {

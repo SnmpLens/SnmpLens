@@ -595,6 +595,30 @@
     "reachable": "Reachable",
     "unreachable": "Unreachable"
   },
+  "ipScanner": {
+    "rangeLabel": "Addresses:",
+    "rangePlaceholder": "192.168.1.0/24, 10.0.0.1-50 or 2001:db8::/120",
+    "rangeMissing": "Enter the addresses to scan",
+    "portsLabel": "TCP ports:",
+    "portsPlaceholder": "22,80,443,8000-8010",
+    "names": "Resolve host names",
+    "progress": "{done}/{total} addresses — {alive} answered",
+    "aliveCount": "{alive} host(s) answered out of {total} addresses",
+    "addAll": "Add All to Targets",
+    "allAlreadyInTargets": "Every host found is already in targets",
+    "empty": "No scan yet.",
+    "emptyHint": "Finds every host that answers an echo request (ping) or a TCP connection, whether or not it speaks SNMP. The Discovery finds what answers SNMP.",
+    "noneAlive": "Nothing answered in that range.",
+    "colName": "Host name",
+    "colMac": "MAC address",
+    "colPing": "Ping",
+    "colTtl": "TTL",
+    "colPorts": "Open ports",
+    "done": "Scan complete: {alive} host(s) answered out of {total} addresses",
+    "stopped": "Scan stopped: {alive} host(s) answered out of {scanned} addresses scanned",
+    "failed": "Scan failed: {error}",
+    "noEcho": "Echo requests could not be sent ({error}): the hosts were found by their TCP ports alone."
+  },
   "targets": {
     "title": "Targets ({count} active)",
     "testAll": "Test all",
@@ -837,6 +861,7 @@
   },
   "network": {
     "discovery": "Discovery",
+    "ipScanner": "IP scanner",
     "ping": "Ping",
     "traceroute": "Traceroute",
     "pingTarget": "Target:",

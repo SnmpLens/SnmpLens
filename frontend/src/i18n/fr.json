@@ -595,6 +595,30 @@
     "reachable": "Joignable",
     "unreachable": "Non joignable"
   },
+  "ipScanner": {
+    "rangeLabel": "Adresses :",
+    "rangePlaceholder": "192.168.1.0/24, 10.0.0.1-50 ou 2001:db8::/120",
+    "rangeMissing": "Saisissez les adresses à scanner",
+    "portsLabel": "Ports TCP :",
+    "portsPlaceholder": "22,80,443,8000-8010",
+    "names": "Résoudre les noms d’hôte",
+    "progress": "{done}/{total} adresses — {alive} ont répondu",
+    "aliveCount": "{alive} hôte(s) ont répondu sur {total} adresses",
+    "addAll": "Tout ajouter aux cibles",
+    "allAlreadyInTargets": "Tous les hôtes trouvés sont déjà dans les cibles",
+    "empty": "Aucun scan pour l’instant.",
+    "emptyHint": "Trouve chaque hôte qui répond à une requête d’écho (ping) ou à une connexion TCP, qu’il parle SNMP ou non. La découverte trouve ce qui répond en SNMP.",
+    "noneAlive": "Rien n’a répondu dans cette plage.",
+    "colName": "Nom d’hôte",
+    "colMac": "Adresse MAC",
+    "colPing": "Ping",
+    "colTtl": "TTL",
+    "colPorts": "Ports ouverts",
+    "done": "Scan terminé : {alive} hôte(s) ont répondu sur {total} adresses",
+    "stopped": "Scan arrêté : {alive} hôte(s) ont répondu sur {scanned} adresses scannées",
+    "failed": "Échec du scan : {error}",
+    "noEcho": "Les requêtes d’écho n’ont pas pu être envoyées ({error}) : les hôtes ont été trouvés par leurs ports TCP seulement."
+  },
   "targets": {
     "title": "Cibles ({count} actives)",
     "testAll": "Tester tout",
@@ -837,6 +861,7 @@
   },
   "network": {
     "discovery": "Découverte",
+    "ipScanner": "Scanner IP",
     "ping": "Ping",
     "traceroute": "Traceroute",
     "pingTarget": "Cible :",

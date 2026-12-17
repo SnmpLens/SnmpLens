@@ -1,6 +1,7 @@
 package native
 
 import (
+	"context"
 	"errors"
 	"strconv"
 	"strings"
@@ -10,6 +11,7 @@ import (
 
 	"SnmpLens/internal/app"
 	"SnmpLens/internal/native/kit"
+	"SnmpLens/pkg/ipscan"
 	"SnmpLens/pkg/network"
 	"SnmpLens/pkg/portmap"
 	"SnmpLens/pkg/snmp"
@@ -27,18 +29,22 @@ type networkSource interface {
 	PortMapCancel()
 	MapTopology(seeds []string, depth int) (topology.Graph, error)
 	TopologyCancel()
+	ScanIPs(ctx context.Context, req app.IPScanRequest, found func(ipscan.Host), progress func(done, total int)) (ipscan.Report, error)
+	LocalNetwork() string
 }
 
-// The Network tab's views, DiscoveryPanel.svelte's sub-tabs in its order.
+// The Network tab's views, DiscoveryPanel.svelte's sub-tabs in its order,
+// with this window's IP scanner beside the discovery.
 const (
 	netDiscovery = iota
+	netIPScan
 	netPorts
 	netTopology
 	netPing
 	netTraceroute
 )
 
-var netViews = []string{"network.discovery", "network.ports", "network.topology", "network.ping", "network.traceroute"}
+var netViews = []string{"network.discovery", "network.ipScanner", "network.ports", "network.topology", "network.ping", "network.traceroute"}
 
 // scanTimeouts are the discovery's timeouts in seconds, 2 s first chosen.
 var scanTimeouts = []int{1, 2, 5}
@@ -89,6 +95,7 @@ type networkPage struct {
 
 	ports portsPage
 	topo  topoPage
+	ips   ipScanPage
 }
 
 func (p *networkPage) ensure() {
@@ -135,6 +142,8 @@ func (u *ui) networkUpdate(gtx C) {
 	switch p.view.Selected {
 	case netDiscovery:
 		u.discoveryUpdate(gtx)
+	case netIPScan:
+		u.ipScanUpdate(gtx)
 	case netPorts:
 		u.portsUpdate(gtx, book)
 	case netTopology:
@@ -172,7 +181,7 @@ func (u *ui) discoveryUpdate(gtx C) {
 	}
 	for _, r := range p.results {
 		if b := p.add[r.IP]; b != nil && b.Clicked(gtx) {
-			u.addFound(r.IP)
+			u.addFound(r.IP, p.scanProfile())
 		}
 	}
 }
@@ -233,10 +242,9 @@ func (p *networkPage) shownResults() []snmp.DiscoveryResult {
 }
 
 // addFound is addToTargets: the address at the end of the list, with the
-// profile the scan asked with, since it answered to those identifiers and to
-// nothing else known.
-func (u *ui) addFound(ip string) {
-	profile := u.network.scanProfile()
+// profile the discovery asked with, since it answered to those identifiers
+// and to nothing else known; the IP scanner asks with none, and gives "".
+func (u *ui) addFound(ip, profile string) {
 	err := u.app.ChangeTargets(func(b *app.TargetBook) error { return b.Add(ip, "", "", profile) })
 	u.network.bookAt = time.Time{}
 	switch {

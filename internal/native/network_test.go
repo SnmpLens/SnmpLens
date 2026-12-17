@@ -1,15 +1,19 @@
 package native
 
 import (
+	"context"
 	"errors"
+	"net/netip"
 	"os"
 	"path/filepath"
 	"slices"
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"SnmpLens/internal/app"
+	"SnmpLens/pkg/ipscan"
 	"SnmpLens/pkg/network"
 	"SnmpLens/pkg/portmap"
 	"SnmpLens/pkg/snmp"
@@ -25,6 +29,10 @@ type fakeNetwork struct {
 	ports    portmap.Map
 	graph    topology.Graph
 	netErr   error
+	// ipHold holds an IP scan until it is stopped; echoErr is the system
+	// refusing echoes.
+	ipHold  chan struct{}
+	echoErr string
 }
 
 func (f *fakeNetwork) note(s string) {
@@ -84,6 +92,32 @@ func (f *fakeNetwork) MapTopology(seeds []string, depth int) (topology.Graph, er
 }
 
 func (f *fakeNetwork) TopologyCancel() { f.note("topology cancel") }
+
+// ScanIPs answers as a small network does: the core echoes and has SSH and
+// HTTPS open, the printer answers on 80 alone, the scan is told each as it
+// answers and how far it got. A cancelled scan stops at once.
+func (f *fakeNetwork) ScanIPs(ctx context.Context, req app.IPScanRequest, found func(ipscan.Host), progress func(done, total int)) (ipscan.Report, error) {
+	f.note("ipscan " + req.Addresses + " " + req.Ports + " " + req.Timeout.String() + " " + map[bool]string{true: "names", false: "-"}[req.Names])
+	if f.netErr != nil {
+		return ipscan.Report{}, f.netErr
+	}
+	if f.ipHold != nil {
+		<-ctx.Done()
+		return ipscan.Report{Total: 254, Scanned: 3, Stopped: true}, nil
+	}
+	hosts := []ipscan.Host{
+		{Addr: netip.MustParseAddr("10.0.0.1"), IP: "10.0.0.1", Echoed: true, RTT: 2 * time.Millisecond, TTL: 64, Ports: []int{22, 443}, Name: "core.example"},
+		{Addr: netip.MustParseAddr("10.0.0.20"), IP: "10.0.0.20", Ports: []int{80}},
+	}
+	for i := len(hosts) - 1; i >= 0; i-- {
+		found(hosts[i])
+	}
+	progress(3, 3)
+	hosts[0].MAC = "00:11:22:33:44:55"
+	return ipscan.Report{Hosts: hosts, Scanned: 3, Total: 3, EchoError: f.echoErr}, nil
+}
+
+func (f *fakeNetwork) LocalNetwork() string { return "10.0.0.0/24" }
 
 func openNetwork(t *testing.T, view int) *shell {
 	t.Helper()

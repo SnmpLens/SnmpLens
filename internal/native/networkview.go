@@ -29,6 +29,8 @@ func (u *ui) networkPageView(gtx C) D {
 			layout.Rigid(layout.Spacer{Height: 14}.Layout),
 			layout.Flexed(1, func(gtx C) D {
 				switch p.view.Selected {
+				case netIPScan:
+					return u.ipScanView(gtx)
 				case netPorts:
 					return u.portsView(gtx)
 				case netTopology:

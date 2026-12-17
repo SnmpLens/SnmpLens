@@ -416,6 +416,17 @@ is rounded on its own (`topoHypot`, `float64(a*b)`), because arm64 fuses a produ
 macOS drew a device of a small map a whole unit away. The map's SVG
 is written in Go with the theme's colours.
 
+**The IP scanner is this window's own** (`internal/native/ipscan.go`, `pkg/ipscan`, `Lifecycle.ScanIPs`), a view of the
+Network tab beside the discovery, which finds what answers SNMP and nothing else: an echo (pro-bing, as the ping) and
+a TCP connection to each port asked, a host there when any is answered — a connection REFUSED included, since only a
+host sends the reset (`refused_*.go`: WSAECONNREFUSED on Windows is not `syscall.ECONNREFUSED`). A system that refuses
+the echo's socket is said once and the scan goes on with the connections. The range is counted from the prefix before
+anything is listed (`MaxHosts`, 65 536), the probes in flight are bounded (`maxSockets`, under macOS's 256 open files),
+reverse DNS asks only what answered, and the MACs come from the system's table read once at the end, as each system
+writes it (`/proc/net/arp`, `arp -an`, Windows' `arp -a` without a console), parsed by pure functions held to samples.
+The webview has none of it: nothing is added to the window that step 7 removes. The browser demo answers that a page
+reaches no network of its own (`system_js.go`).
+
 **The simulator is the webview's** (`internal/native/simulator.go` and the `sim*.go` beside it), opened from the
 header over the bound methods the webview calls. The form is `utils/simulator.js`'s, ported pure (`simdraft.go`:
 `deviceProblems`, `devicePayload`, `previewPayload`) and held to its cases by the tests; "Add as target" and recording

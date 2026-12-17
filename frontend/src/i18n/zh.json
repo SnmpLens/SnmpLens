@@ -595,6 +595,30 @@
     "reachable": "可达",
     "unreachable": "不可达"
   },
+  "ipScanner": {
+    "rangeLabel": "地址：",
+    "rangePlaceholder": "192.168.1.0/24、10.0.0.1-50 或 2001:db8::/120",
+    "rangeMissing": "请输入要扫描的地址",
+    "portsLabel": "TCP 端口：",
+    "portsPlaceholder": "22,80,443,8000-8010",
+    "names": "解析主机名",
+    "progress": "{done}/{total} 个地址 — {alive} 个已响应",
+    "aliveCount": "{total} 个地址中有 {alive} 台主机响应",
+    "addAll": "全部添加到目标",
+    "allAlreadyInTargets": "找到的主机都已在目标中",
+    "empty": "尚未扫描。",
+    "emptyHint": "查找响应回显请求（ping）或 TCP 连接的每台主机，无论其是否支持 SNMP。发现功能查找响应 SNMP 的设备。",
+    "noneAlive": "该范围内没有任何响应。",
+    "colName": "主机名",
+    "colMac": "MAC 地址",
+    "colPing": "Ping",
+    "colTtl": "TTL",
+    "colPorts": "开放端口",
+    "done": "扫描完成：{total} 个地址中有 {alive} 台主机响应",
+    "stopped": "扫描已停止：已扫描的 {scanned} 个地址中有 {alive} 台主机响应",
+    "failed": "扫描失败：{error}",
+    "noEcho": "无法发送回显请求（{error}）：仅通过 TCP 端口找到主机。"
+  },
   "targets": {
     "title": "目标（{count} 个活跃）",
     "testAll": "测试全部",
@@ -837,6 +861,7 @@
   },
   "network": {
     "discovery": "发现",
+    "ipScanner": "IP 扫描",
     "ping": "Ping",
     "traceroute": "路由跟踪",
     "pingTarget": "目标：",

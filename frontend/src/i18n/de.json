@@ -595,6 +595,30 @@
     "reachable": "Erreichbar",
     "unreachable": "Nicht erreichbar"
   },
+  "ipScanner": {
+    "rangeLabel": "Adressen:",
+    "rangePlaceholder": "192.168.1.0/24, 10.0.0.1-50 oder 2001:db8::/120",
+    "rangeMissing": "Geben Sie die zu scannenden Adressen ein",
+    "portsLabel": "TCP-Ports:",
+    "portsPlaceholder": "22,80,443,8000-8010",
+    "names": "Hostnamen auflösen",
+    "progress": "{done}/{total} Adressen — {alive} haben geantwortet",
+    "aliveCount": "{alive} Host(s) haben von {total} Adressen geantwortet",
+    "addAll": "Alle zu den Zielen hinzufügen",
+    "allAlreadyInTargets": "Alle gefundenen Hosts sind bereits in den Zielen",
+    "empty": "Noch kein Scan.",
+    "emptyHint": "Findet jeden Host, der auf eine Echo-Anfrage (Ping) oder eine TCP-Verbindung antwortet, ob er SNMP spricht oder nicht. Die Erkennung findet, was über SNMP antwortet.",
+    "noneAlive": "In diesem Bereich hat nichts geantwortet.",
+    "colName": "Hostname",
+    "colMac": "MAC-Adresse",
+    "colPing": "Ping",
+    "colTtl": "TTL",
+    "colPorts": "Offene Ports",
+    "done": "Scan abgeschlossen: {alive} Host(s) haben von {total} Adressen geantwortet",
+    "stopped": "Scan angehalten: {alive} Host(s) haben von {scanned} gescannten Adressen geantwortet",
+    "failed": "Scan fehlgeschlagen: {error}",
+    "noEcho": "Echo-Anfragen konnten nicht gesendet werden ({error}): Die Hosts wurden nur über ihre TCP-Ports gefunden."
+  },
   "targets": {
     "title": "Ziele ({count} aktiv)",
     "testAll": "Alle testen",
@@ -837,6 +861,7 @@
   },
   "network": {
     "discovery": "Erkennung",
+    "ipScanner": "IP-Scanner",
     "ping": "Ping",
     "traceroute": "Traceroute",
     "pingTarget": "Ziel:",

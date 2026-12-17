@@ -133,8 +133,10 @@ END
 
 // The SMIv1 modules gomib carries are loaded with every load, from no file:
 // "built in", where gosmi's graph showed them missing while resolving their
-// imports anyway. A module nobody has, and RFC1213-MIB — whose names SnmpLens
-// forwards and which it does not ship — stay missing.
+// imports anyway. A module nobody has, and RFC1213-MIB in a library holding no
+// file of it — SnmpLens forwards some of its names — stay missing. The graph
+// asks the loaded MIBs, so the test loads its own library first: the world
+// another test left has the bundled MIBs in it, RFC1213-MIB among them.
 func TestTheGraphSaysWhatIsBuiltIn(t *testing.T) {
 	dir := t.TempDir()
 	if err := os.WriteFile(filepath.Join(dir, "ACME-V1-MIB"), []byte(`ACME-V1-MIB DEFINITIONS ::= BEGIN
@@ -147,7 +149,11 @@ END
 `), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	nodes, err := NewService(dir).ModuleGraph()
+	svc := NewService(dir)
+	if _, err := svc.LoadAll(); err != nil {
+		t.Fatal(err)
+	}
+	nodes, err := svc.ModuleGraph()
 	if err != nil {
 		t.Fatal(err)
 	}

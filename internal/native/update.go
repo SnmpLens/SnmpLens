@@ -9,6 +9,7 @@ import (
 	"gioui.org/op"
 	"gioui.org/op/clip"
 	"gioui.org/op/paint"
+	"gioui.org/unit"
 	"gioui.org/widget"
 	"gioui.org/widget/material"
 
@@ -40,6 +41,10 @@ type updateBanner struct {
 	failed                 string
 	toggle, install, later widget.Clickable
 	notesList              widget.List
+	// noteBlocks are the notes read, and noteSource what they were read
+	// from: a check may bring another release's.
+	noteBlocks []noteBlock
+	noteSource string
 }
 
 // managerNames are the package managers' names as they write them, the
@@ -216,9 +221,13 @@ func (u *ui) updateBody(gtx C) D {
 		rows = append(rows, func(gtx C) D {
 			gtx.Constraints.Max.Y = min(gtx.Constraints.Max.Y, gtx.Dp(240))
 			return th.Card(gtx, 10, func(gtx C) D {
+				if b.noteSource != b.info.ReleaseNotes {
+					b.noteBlocks, b.noteSource = parseNotes(b.info.ReleaseNotes), b.info.ReleaseNotes
+				}
+				blocks := b.noteBlocks
 				b.notesList.Axis = layout.Vertical
-				return material.List(th.Material(), &b.notesList).Layout(gtx, 1, func(gtx C, _ int) D {
-					return th.Code(12, c.Text, b.info.ReleaseNotes).Wrapped(0).Layout(gtx)
+				return material.List(th.Material(), &b.notesList).Layout(gtx, len(blocks), func(gtx C, i int) D {
+					return u.noteView(gtx, blocks, i)
 				})
 			})
 		})
@@ -256,4 +265,56 @@ func (u *ui) updateActions(gtx C, managed bool) D {
 		}),
 		layout.Rigid(th.Button(&b.later, kit.Tertiary, tr.T("update.later")).Layout),
 	)
+}
+
+// noteView draws a block of the notes: a heading in bold with room above it,
+// an item behind its mark and indented by its depth, a paragraph, a line of
+// code, a rule.
+func (u *ui) noteView(gtx C, blocks []noteBlock, i int) D {
+	th := u.th
+	c := th.C
+	b := blocks[i]
+	top := unit.Dp(0)
+	if i > 0 {
+		switch {
+		case b.kind == noteHeading:
+			top = 10
+		case b.kind == noteCode && blocks[i-1].kind == noteCode:
+		case b.kind == noteItem && blocks[i-1].kind == noteItem:
+			top = 3
+		default:
+			top = 6
+		}
+	}
+	return layout.Inset{Top: top}.Layout(gtx, func(gtx C) D {
+		switch b.kind {
+		case noteHeading:
+			size := unit.Sp(15)
+			if b.level >= 3 {
+				size = 13.5
+			}
+			spans := make([]kit.Span, len(b.spans))
+			for j, sp := range b.spans {
+				sp.Bold = !sp.Code
+				spans[j] = sp
+			}
+			return th.Rich(size, c.Text, spans...).Layout(gtx)
+		case noteItem:
+			return layout.Inset{Left: unit.Dp(16 * b.level)}.Layout(gtx, func(gtx C) D {
+				return layout.Flex{}.Layout(gtx,
+					layout.Rigid(func(gtx C) D {
+						d := th.Label(13, c.TextLight, itemMark(b)).Layout(gtx)
+						d.Size.X = max(d.Size.X+gtx.Dp(6), gtx.Dp(16))
+						return d
+					}),
+					layout.Flexed(1, th.Rich(13, c.Text, b.spans...).Layout),
+				)
+			})
+		case noteCode:
+			return th.Code(12, c.TextLight, b.code).Layout(gtx)
+		case noteRule:
+			return th.Rule(gtx)
+		}
+		return th.Rich(13, c.Text, b.spans...).Layout(gtx)
+	})
 }

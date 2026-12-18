@@ -305,7 +305,9 @@ decides, as it does for the webview's `OnBeforeClose` — and the tray's "Open S
 no tray, opens a new one over the same state. A release newer than this copy is announced under the header as
 `UpdateBanner.svelte` announces it (`update.go`), looked for at start when the settings ask and from General's button,
 and installed from there; a copy a package manager owns is told what updates it instead (`managedNotice`, the
-managers' names held to `utils/updateManager.js`).
+managers' names held to `utils/updateManager.js`). Its notes are the release's Markdown read as far as notes are
+written (`notes.go`: headings, lists, paragraphs, bold, code, a link as its text) and drawn by `kit.Rich`, a
+paragraph of spans broken where its text has a space; the webview's are still shown as written.
 
 **The other sections act at once, as the webview's do** — MIBs, Presets, Notifications and Backup, each written as it
 is changed, never by Save. MIBs (`mibsettings.go`) changes the selection document `mibPathsStore` writes

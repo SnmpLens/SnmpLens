@@ -22,6 +22,13 @@ func TestTheBannerAnnouncesARelease(t *testing.T) {
 	s.u.checkForUpdate()
 	s.settle("the check", func() bool { return s.u.upd.shown })
 
+	// The notes open read, as GitHub shows them, and not as written.
+	s.push(&s.u.upd.toggle)
+	s.frame()
+	if !s.u.upd.notes || len(s.u.upd.noteBlocks) != 1 || s.u.upd.noteBlocks[0].kind != noteHeading || noteText(s.u.upd.noteBlocks[0]) != "## What's new" {
+		t.Errorf("the notes opened %v as %+v", s.u.upd.notes, s.u.upd.noteBlocks)
+	}
+
 	// The download's progress, as the updater emits it.
 	s.app.mu.Lock()
 	s.app.applyErr = errors.New("the signature does not verify")

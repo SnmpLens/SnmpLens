@@ -220,6 +220,7 @@ func addTools(s *mcp.Server, r *app.AgentReader) {
 		run:         t.modules,
 	})
 	addSurvey(s, r)
+	addPlaces(s, r)
 	addSupervisionTools(s, r)
 }
 

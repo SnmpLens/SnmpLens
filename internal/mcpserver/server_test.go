@@ -147,7 +147,7 @@ func TestTheToolsSayTheyOnlyRead(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(res.Tools) != 11 {
+	if len(res.Tools) != 13 {
 		t.Errorf("%d tools", len(res.Tools))
 	}
 	for _, tool := range res.Tools {
@@ -155,7 +155,7 @@ func TestTheToolsSayTheyOnlyRead(t *testing.T) {
 			t.Errorf("%s does not say what it does", tool.Name)
 			continue
 		}
-		if snmp := strings.HasPrefix(tool.Name, "snmp_"); *tool.Annotations.OpenWorldHint != snmp {
+		if snmp := strings.HasPrefix(tool.Name, "snmp_") || tool.Name == "port_map" || tool.Name == "topology"; *tool.Annotations.OpenWorldHint != snmp {
 			t.Errorf("%s: reaching a device is said %v", tool.Name, !snmp)
 		}
 	}

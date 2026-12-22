@@ -40,7 +40,7 @@ Taken on 2026-12-22.
   target that leaves the list loses its grant.
 - **Off until switched on, and read-only.** Switched off, the server still starts, and every tool answers that it is
   off and where to switch it on: a server that refuses to start is a line in a log nobody reads. Each kind of write
-  will have a switch of its own.
+  will have a switch of its own, and each write be approved in the window.
 - **Every call is recorded in `agent-log.jsonl`**, never with the values returned, and one that cannot be recorded is
   not answered. A file rather than the journal, and it stays one: the journal needs a supervision to write it, and it
   is capped by category, so an agent asking a question a second would push out of it what the devices did.
@@ -64,13 +64,14 @@ Taken on 2026-12-22.
 | `targets` | The granted targets: address, label, group, version, the profile's NAME | 1 |
 | `snmp_get` | Up to 50 objects by name or OID: the value as it came, and what it means (enumeration, duration, the object an OID names) | 1 |
 | `snmp_walk` | A subtree, a page at a time, every row named | 1 |
+| `snmp_survey` | The same objects on several devices at once, only the rows that match | 3 |
 | `snmp_table` | A conceptual table as whole rows, the columns read side by side, the INDEX decoded | 1 |
 | `mib_describe` | A name or an OID: kind, syntax, access, units, enumeration, description, what is below | 1 |
 | `mib_search` | Objects of the loaded MIBs by words of their names and descriptions | 1 |
 | `mib_find_module` | The modules a name or an OID finds, loaded or in the index, with their state | 1 |
 | `events` | The journal: traps, threshold and reachability episodes, by time, kind, source | 2 |
 | `sessions`, `session_data` | The monitoring sessions and the history of their readings | 2 |
-| `port_map`, `topology` | Which port a MAC or an address is behind, and the neighbours | 3 |
+| `port_map`, `topology` | Which port a MAC or an address is behind, and the neighbours | 4 |
 
 **Write**, each ticked on its own: `snmp_set` (all varbinds in one SET, as row creation does), creating, starting
 and stopping sessions and binding a preset, acknowledging events, a discovery within the listed ranges, fetching a
@@ -114,9 +115,41 @@ reading "set ifAdminStatus.1 to down" must not meet an agent allowed to write. H
   - [ ] **2b. Driven by a window.** A window opened on a directory `--headless` holds then DRIVES it instead of
     supervising nothing. Both write the secret store, one file rewritten whole under a lock held in-process: it needs
     a lock between processes first.
-- [ ] **3. Where things are plugged in**: `port_map` and `topology`, bounded in devices and time.
-- [ ] **4. Writing, each kind on its own switch**, each with its test of being refused while it is off.
-- [ ] **5. The site**, how to connect each program and what an agent reading devices risks, then the release.
+- [x] **3. Connecting in one click, and easier questions.** The agents installed are found (`internal/agentcli`) and
+  connected from Settings > Agent; `snmp_survey` puts one question to several devices and keeps the rows that match;
+  four questions ready to ask (MCP prompts); a device that does not answer is said as what it is, a simulated one
+  nobody started included.
+- [ ] **4. Where things are plugged in**: `port_map` and `topology`, bounded in devices and time.
+- [ ] **5. The assistant**, a panel of the native window (see below).
+- [ ] **6. The assistant where the work is**: the MIB editor, a preset, a trap, a result, a chart.
+- [ ] **7. Writing, each kind on its own switch, and each write shown in SnmpLens and approved there**, each with
+  its test of being refused while it is off.
+- [ ] **8. The site**, how to connect each program and what an agent reading devices risks, then the release. Step 2b
+  comes when somebody needs it: it brings the agent nothing.
+
+## The assistant
+
+Decided on 2026-12-22. A panel in which the person asks and the agent they already have answers, with the tools above.
+SnmpLens has no model, no key and no account of its own: it starts the program installed, as its owner, signed in as
+they signed it in.
+
+- **Only a program that can be held to SnmpLens's tools.** What a device sends reaches the agent, and one with a
+  shell could be talked into using it. Claude Code can be: `--tools ""` leaves it none of its own,
+  `--strict-mcp-config` no server but ours, `--setting-sources ""` none of the person's hooks and plugins. Checked on
+  2.1.355, whose session then lists our tools and nothing else; the panel checks that list at every start and ends a
+  session that has more. The Agent Client Protocol, which several agents speak, has no way to say it: "Permission
+  requests are advisory", its security page writes. So a program is added here once it has been seen to obey, one at a
+  time; the others are connected from outside, as in step 3.
+- **It proposes, the person applies.** A MIB corrected or a preset written comes back as a proposal the window shows
+  — a difference in the editor, a preset with its cost and its problems — and nothing is written until it is
+  accepted. The proposal goes through a channel between the agent's process and the window, not through the text of
+  the answer, so an agent connected from outside proposes the same way.
+- **What it is told of the window is what the person sends**: the trap, the rows or the file they ask about, shown
+  above the question before it leaves.
+- **Its name is the Assistant.** The program behind it is named in plain words where it is chosen. Anthropic's pages
+  allow a person to use Claude Code, unmodified, with their own subscription, and forbid a product from routing
+  requests through it on their behalf; none says on which side a desktop program that starts it falls. To be settled
+  with them before a release carries the panel.
 
 Later, if asked:
 

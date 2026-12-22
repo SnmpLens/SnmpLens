@@ -1,6 +1,7 @@
 package native
 
 import (
+	"context"
 	"strconv"
 	"time"
 
@@ -10,6 +11,7 @@ import (
 	"gioui.org/widget/material"
 
 	"SnmpLens/internal/agent"
+	"SnmpLens/internal/agentcli"
 	"SnmpLens/internal/app"
 	"SnmpLens/internal/native/kit"
 )
@@ -24,6 +26,9 @@ type agentSource interface {
 	AgentSettings() app.AgentSettings
 	AllowAgent(on bool) error
 	GrantAgent(addresses []string, on bool) error
+	AgentPrograms(context.Context) (programs []agentcli.Program, seen bool)
+	ConnectAgent(ctx context.Context, id string) error
+	DisconnectAgent(ctx context.Context, id string) error
 }
 
 type agentForm struct {
@@ -39,7 +44,24 @@ type agentForm struct {
 	list                    widget.List
 	all, none               widget.Clickable
 	copyCommand, copyConfig widget.Clickable
+
+	programs agentPrograms
 }
+
+// agentPrograms are the agents installed on this computer.
+type agentPrograms struct {
+	asked, reading bool
+	// read says the list is one that was looked for; seen that there was a
+	// computer to look at, which a Flatpak has not.
+	read, seen bool
+	list       []agentcli.Program
+	// busy is the program being connected or disconnected.
+	busy    string
+	buttons map[string]*programButtons
+	again   widget.Clickable
+}
+
+type programButtons struct{ connect, disconnect widget.Clickable }
 
 // agentEvery is how often the section reads again while it is shown, for the
 // calls made meanwhile.
@@ -100,8 +122,84 @@ func (u *ui) changeAgent(change func(agentSource) error) {
 	}()
 }
 
+// readPrograms looks for the agents installed. Each is started to say its
+// version and what it is configured with, so it is done once, when the section
+// opens, and again when asked.
+func (u *ui) readPrograms() {
+	p := &u.settings.agent.programs
+	p.asked, p.reading = true, true
+	gen, src := u.settings.agent.gen, u.app
+	go func() {
+		list, seen := src.AgentPrograms(context.Background())
+		u.m.post(func() {
+			if u.settings.agent.gen == gen {
+				p.show(list, seen)
+			}
+		})
+	}()
+}
+
+func (p *agentPrograms) show(list []agentcli.Program, seen bool) {
+	p.reading, p.read, p.busy = false, true, ""
+	p.list, p.seen = list, seen
+	if p.buttons == nil {
+		p.buttons = map[string]*programButtons{}
+	}
+	for _, prog := range list {
+		if p.buttons[prog.ID] == nil {
+			p.buttons[prog.ID] = &programButtons{}
+		}
+	}
+}
+
+// changeProgram connects a program, or disconnects it, then shows how each is.
+func (u *ui) changeProgram(prog agentcli.Program, connect bool) {
+	v := &u.settings.agent
+	v.programs.busy = prog.ID
+	gen, src := v.gen, u.app
+	done := u.tr.T("native.agent.disconnected", "name", prog.Name)
+	if connect {
+		done = u.tr.T("native.agent.connected", "name", prog.Name)
+	}
+	go func() {
+		ctx := context.Background()
+		change := src.DisconnectAgent
+		if connect {
+			change = src.ConnectAgent
+		}
+		if err := change(ctx, prog.ID); err != nil {
+			u.m.tell(message{text: prog.Name + ": " + err.Error()}, kit.StateBad)
+		} else {
+			u.m.tell(message{text: done}, kit.StateGood)
+		}
+		list, seen := src.AgentPrograms(ctx)
+		u.m.post(func() {
+			if v.gen == gen {
+				v.programs.show(list, seen)
+			}
+		})
+	}()
+}
+
+func (u *ui) updatePrograms(gtx C) {
+	p := &u.settings.agent.programs
+	if !p.asked || p.again.Clicked(gtx) && !p.reading && p.busy == "" {
+		u.readPrograms()
+	}
+	for _, prog := range p.list {
+		b := p.buttons[prog.ID]
+		if b.connect.Clicked(gtx) && p.busy == "" {
+			u.changeProgram(prog, true)
+		}
+		if b.disconnect.Clicked(gtx) && p.busy == "" {
+			u.changeProgram(prog, false)
+		}
+	}
+}
+
 func (u *ui) updateAgent(gtx C) {
 	v := &u.settings.agent
+	u.updatePrograms(gtx)
 	if !v.reading && !v.saving && gtx.Now.Sub(v.readAt) >= agentEvery {
 		u.readAgent(gtx.Now)
 	}
@@ -158,7 +256,7 @@ func (u *ui) agentSection(gtx C) D {
 		}),
 		gap,
 		layout.Rigid(func(gtx C) D {
-			return u.block(gtx, tr.T("native.agent.connectTitle"), "",
+			return u.block(gtx, tr.T("native.agent.connectTitle"), tr.T("native.agent.programsHint"), u.agentPrograms, u.subhead(tr.T("native.agent.byHand")),
 				u.sub(tr.T("native.agent.claudeCode")), u.toCopy(&v.copyCommand, st.ClaudeCode),
 				u.sub(tr.T("native.agent.config")), u.toCopy(&v.copyConfig, st.Config),
 			)
@@ -213,6 +311,65 @@ func (u *ui) agentTargets(gtx C) D {
 			})
 		},
 	)
+}
+
+// agentPrograms are the agents found, each with how it is connected and the
+// button that changes it.
+func (u *ui) agentPrograms(gtx C) D {
+	v := &u.settings.agent
+	p, th, tr, c := &v.programs, u.th, u.tr, u.th.C
+	if !p.read {
+		return u.sub(tr.T("native.agent.searching"))(gtx)
+	}
+	if !p.seen {
+		return u.sub(tr.T("native.agent.sandboxed"))(gtx)
+	}
+	var rows []layout.Widget
+	if len(p.list) == 0 {
+		rows = append(rows, u.sub(tr.T("native.agent.noPrograms")))
+	}
+	connected := false
+	for _, prog := range p.list {
+		b := p.buttons[prog.ID]
+		state, col := tr.T("native.agent.stateAbsent"), c.Muted
+		connect, label := true, tr.T("native.agent.connect")
+		switch prog.State {
+		case agentcli.Connected:
+			state, col, connect, connected = tr.T("native.agent.stateConnected"), c.Good, false, true
+		case agentcli.Elsewhere:
+			state, col, label = tr.T("native.agent.stateElsewhere"), c.Warn, tr.T("native.agent.reconnect")
+		case agentcli.Unknown:
+			state, col = tr.T("native.agent.stateUnknown"), c.Warn
+		}
+		rows = append(rows, func(gtx C) D {
+			return th.Card(gtx, 10, func(gtx C) D {
+				off := p.busy != "" || p.reading
+				children := []layout.FlexChild{
+					layout.Flexed(1, func(gtx C) D {
+						name := prog.Name
+						if prog.Version != "" {
+							name += "  " + prog.Version
+						}
+						return u.rows(gtx, 2, th.Label(13, c.Text, name).Medium().Layout, th.Label(12, col, state).Layout)
+					}),
+				}
+				switch {
+				case connect:
+					children = append(children, layout.Rigid(th.Button(&b.connect, kit.Primary, label).WithIcon("plug").Smaller().Off(off).Layout))
+				case prog.CanRemove:
+					children = append(children, layout.Rigid(th.Button(&b.disconnect, kit.Secondary, tr.T("native.agent.disconnect")).Smaller().Off(off).Layout))
+				}
+				return layout.Flex{Alignment: layout.Middle}.Layout(gtx, children...)
+			})
+		})
+	}
+	if connected && !v.state.Enabled {
+		rows = append(rows, u.note(tr.T("native.agent.offNote"), true))
+	}
+	again := func(gtx C) D {
+		return layout.Flex{}.Layout(gtx, layout.Rigid(th.Button(&p.again, kit.Secondary, tr.T("native.agent.again")).WithIcon("refresh-cw").Smaller().Off(p.reading || p.busy != "").Layout))
+	}
+	return u.rows(gtx, 8, append(rows, again)...)
 }
 
 // toCopy is text to paste elsewhere, with the button that copies it.

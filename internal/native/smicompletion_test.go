@@ -148,7 +148,9 @@ func TestTheEditorSaysWhatIsUnderThePointer(t *testing.T) {
 	e.catalogue.Symbols[0].Oid, e.catalogue.Symbols[0].Description = "1.3.6.1.2.1.2.2.1.1", "A unique value."
 	e.surface.jumpTo(4, 1)
 	s.typeText(e, "ifIndex ")
-	s.settle("the analysis", func() bool { return len(e.surface.diags) > 0 })
+	// The analysis of what was typed, and not the one the file opened with: it
+	// would come later, over the diagnostics this test puts there.
+	s.settle("the analysis", func() bool { return !e.checking && len(e.surface.diags) > 0 })
 	h := &e.surface.hover
 
 	move := func(p image.Point) {

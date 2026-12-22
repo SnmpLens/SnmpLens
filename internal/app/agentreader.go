@@ -2,9 +2,11 @@ package app
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"log"
+	"net"
 	"os"
 	"path/filepath"
 	"runtime/debug"
@@ -15,6 +17,7 @@ import (
 
 	"SnmpLens/internal/agent"
 	"SnmpLens/pkg/mib"
+	"SnmpLens/pkg/netaddr"
 	"SnmpLens/pkg/secrets"
 	"SnmpLens/pkg/snmp"
 )
@@ -238,7 +241,41 @@ func (r *AgentReader) Get(ctx context.Context, device string, oids []string) (*s
 	if len(res) == 0 {
 		return nil, fmt.Errorf("%s did not answer", device)
 	}
+	if len(res[0].Results) == 0 {
+		if why := r.stoppedDevice(req.Targets[0]); why != nil {
+			return nil, why
+		}
+	}
 	return res[0], nil
+}
+
+// stoppedDevice says so when what did not answer at address is a simulated
+// device that nobody started: SnmpLens knows it, and "connection refused" sends
+// the person looking at a network that has nothing to do with it. nil for any
+// other address, and for one that is running and refused the question.
+func (r *AgentReader) stoppedDevice(address string) error {
+	body, err := os.ReadFile(filepath.Join(r.dir, simulatorFile))
+	if err != nil {
+		return nil
+	}
+	var kept simulatorFileContent
+	if json.Unmarshal(body, &kept) != nil {
+		return nil
+	}
+	host, port := netaddr.SplitTarget(address, snmp.DefaultPort)
+	for _, d := range kept.Devices {
+		if d.Port != port || !strings.EqualFold(strings.TrimSpace(d.Address), host) {
+			continue
+		}
+		// The port taken is a device running, in the window or elsewhere.
+		probe, err := net.ListenPacket("udp", d.Listen())
+		if err != nil {
+			return nil
+		}
+		probe.Close()
+		return fmt.Errorf("this target is a device simulated by SnmpLens, %q, and it is not running: the person starts it in SnmpLens, Simulator", d.Name)
+	}
+	return nil
 }
 
 // Walk reads a page of a granted device's subtree (snmp.Client.WalkPage).
@@ -249,7 +286,18 @@ func (r *AgentReader) Walk(ctx context.Context, device, oid, after string, limit
 	}
 	defer release()
 	req.OID = oid
-	return r.a.snmpClient.WalkPage(ctx, req, after, limit)
+	read, more, err := r.a.snmpClient.WalkPage(ctx, req, after, limit)
+	return read, more, r.unanswered(err, len(read), req)
+}
+
+// unanswered is err, or why nothing came back when SnmpLens knows it.
+func (r *AgentReader) unanswered(err error, read int, req snmp.SnmpRequest) error {
+	if err != nil && read == 0 {
+		if why := r.stoppedDevice(req.Targets[0]); why != nil {
+			return why
+		}
+	}
+	return err
 }
 
 // Table reads a page of a granted device's table (snmp.Client.TableRows).
@@ -259,7 +307,8 @@ func (r *AgentReader) Table(ctx context.Context, device string, columns []string
 		return nil, false, err
 	}
 	defer release()
-	return r.a.snmpClient.TableRows(ctx, req, columns, after, limit)
+	rows, more, err := r.a.snmpClient.TableRows(ctx, req, columns, after, limit)
+	return rows, more, r.unanswered(err, len(rows), req)
 }
 
 // mibCheckEvery bounds how often the disk is looked at for MIBs that changed.

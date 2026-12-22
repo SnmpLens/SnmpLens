@@ -8,6 +8,8 @@ import (
 	"strings"
 
 	"github.com/gosnmp/gosnmp"
+
+	"SnmpLens/pkg/netaddr"
 )
 
 // A Response whose error-status is not noError carries no values: RFC 3416
@@ -85,8 +87,16 @@ func explain(err error) error {
 	if err != nil && strings.Contains(err.Error(), gosnmpNotAuthentic) {
 		return errV3Refused
 	}
+	if netaddr.Refused(err) {
+		return errNothingListens
+	}
 	return err
 }
+
+// errNothingListens is a port the host itself says is closed: an ICMP port
+// unreachable, which the socket reports in the system's words, with this
+// machine's port in them.
+var errNothingListens = errors.New("nothing answers SNMP at this address: the host is reached and its port is closed (connection refused)")
 
 // getFunc is one GET on the wire: gosnmp's, or a test's stand-in for an agent.
 type getFunc func(oids []string) (*gosnmp.SnmpPacket, error)

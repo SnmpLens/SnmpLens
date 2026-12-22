@@ -219,6 +219,7 @@ func addTools(s *mcp.Server, r *app.AgentReader) {
 		asked:       func(in modulesIn) (string, string) { return "", in.Query },
 		run:         t.modules,
 	})
+	addSurvey(s, r)
 	addSupervisionTools(s, r)
 }
 
@@ -415,12 +416,7 @@ func (t tools) table(ctx context.Context, in tableIn) (tableOut, error) {
 		}
 		for _, c := range columns {
 			if cell, ok := r.Cells[c.Oid]; ok {
-				v := shown(mibs, cell)
-				if v.Text != "" {
-					line.Cells[c.Name] = v.Text
-				} else {
-					line.Cells[c.Name] = v.Value
-				}
+				line.Cells[c.Name] = cellOf(mibs, cell)
 			}
 		}
 		if size += sizeOf(line); size > pageBytes && i > 0 {
@@ -431,6 +427,15 @@ func (t tools) table(ctx context.Context, in tableIn) (tableOut, error) {
 	}
 	out.page = pageOf(more, err, func() string { return out.Rows[len(out.Rows)-1].Instance })
 	return out, nil
+}
+
+// cellOf is a value as a row gives it: what it means, or what it is.
+func cellOf(mibs *mib.Service, r *snmp.Result) any {
+	v := shown(mibs, r)
+	if v.Text != "" {
+		return v.Text
+	}
+	return v.Value
 }
 
 // columnsOf are the columns to read: those named, or every one a manager may

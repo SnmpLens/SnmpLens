@@ -2,12 +2,14 @@ package app
 
 import (
 	"context"
+	"errors"
 	"os"
 	"path/filepath"
 	"reflect"
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"SnmpLens/internal/agent"
 	"SnmpLens/pkg/secrets"
@@ -126,7 +128,7 @@ func TestTheAgentSeesTheMIBsAsTheyChange(t *testing.T) {
 	}
 	_ = a.allowAgent(true)
 	r := NewAgentReader(a.configDir)
-	mibs, err := r.MIBs()
+	mibs, err := r.MIBs(context.Background())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -137,11 +139,122 @@ func TestTheAgentSeesTheMIBsAsTheyChange(t *testing.T) {
 		copyMib(t, a, name)
 	}
 	r.checked = r.checked.Add(-mibCheckEvery)
-	if mibs, err = r.MIBs(); err != nil {
+	if mibs, err = r.MIBs(context.Background()); err != nil {
 		t.Fatal(err)
 	}
 	if o, err := mibs.Describe("ifDescr"); err != nil || o.Module != "IF-MIB" {
 		t.Errorf("after IF-MIB was added: %+v, %v", o, err)
+	}
+}
+
+// An import writes a module's new version over the old one, in place: the
+// folder's own time does not move.
+func TestTheAgentSeesAMIBReplacedInPlace(t *testing.T) {
+	a := newBackupApp(t)
+	for _, name := range []string{"SNMPv2-SMI", "SNMPv2-TC", "SNMPv2-CONF"} {
+		copyMib(t, a, name)
+	}
+	_ = a.allowAgent(true)
+	src := filepath.Join(t.TempDir(), "PROBE-MIB")
+	version := func(date, object string) {
+		t.Helper()
+		body := `PROBE-MIB DEFINITIONS ::= BEGIN
+IMPORTS MODULE-IDENTITY, enterprises FROM SNMPv2-SMI;
+probe MODULE-IDENTITY
+    LAST-UPDATED "` + date + `0000Z"
+    ORGANIZATION "x"
+    CONTACT-INFO "x"
+    DESCRIPTION "x"
+    ::= { enterprises 99999 }
+` + object + ` OBJECT IDENTIFIER ::= { probe 1 }
+END
+`
+		if err := os.WriteFile(src, []byte(body), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		if res := a.ImportMibFiles([]string{src}); len(res) != 1 || !res[0].Success || res[0].Skipped {
+			t.Fatalf("importing it: %+v", res)
+		}
+	}
+	version("20200101", "probeBefore")
+	r := NewAgentReader(a.configDir)
+	mibs, err := r.MIBs(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := mibs.OIDOf("probeBefore"); err != nil {
+		t.Fatal(err)
+	}
+	version("20240101", "probeNow")
+	r.checked = r.checked.Add(-mibCheckEvery)
+	if mibs, err = r.MIBs(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := mibs.OIDOf("probeNow"); err != nil {
+		t.Errorf("the version imported over the old one is not loaded: %v", err)
+	}
+}
+
+// A module found is in the state the Library gives it, its file the only one
+// judged.
+func TestAModuleFoundIsJudgedAsTheLibraryJudgesIt(t *testing.T) {
+	a := newBackupApp(t)
+	for _, name := range []string{"SNMPv2-SMI", "SNMPv2-TC", "SNMPv2-CONF", "SNMPv2-MIB", "IANAifType-MIB", "IF-MIB"} {
+		copyMib(t, a, name)
+	}
+	for name, body := range map[string]string{
+		"PART-MIB": `PART-MIB DEFINITIONS ::= BEGIN
+IMPORTS OBJECT-TYPE, enterprises FROM SNMPv2-SMI;
+partOne OBJECT-TYPE SYNTAX Integerr32 MAX-ACCESS read-only STATUS current DESCRIPTION "x" ::= { enterprises 99998 }
+END
+`,
+		"NOTHING-MIB": "NOTHING-MIB DEFINITIONS ::= BEGIN\nthis is not SMI\nEND\n",
+	} {
+		if err := os.WriteFile(filepath.Join(a.persistentMibDir, name), []byte(body), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	_ = a.allowAgent(true)
+	r := NewAgentReader(a.configDir)
+	for _, query := range []string{"IF-MIB", "PART-MIB", "NOTHING-MIB", "CISCO-PROCESS-MIB", "1.3.6.1.2.1.2.2.1.8"} {
+		rows, total, err := r.FindModules(context.Background(), query, 3)
+		if err != nil || len(rows) == 0 || total < len(rows) {
+			t.Fatalf("%s: %d rows of %d, %v", query, len(rows), total, err)
+		}
+		if n := len(r.a.mibStatuses.entries); query == "IF-MIB" && n != 1 {
+			t.Errorf("%d files were judged for one module", n)
+		}
+		page, err := r.a.MibLibrarySearch(MibLibraryQuery{Text: query, Index: true}, r.a.keptMibSources())
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !reflect.DeepEqual(rows, page.Rows[:len(rows)]) {
+			t.Errorf("%s:\n%+v\nin the Library:\n%+v", query, rows, page.Rows[:len(rows)])
+		}
+		t.Logf("%s: %s, %d in all", rows[0].Module, rows[0].State, total)
+		// Judged again from nothing at the next question.
+		r.a.mibStatuses.entries = nil
+	}
+}
+
+// A question ends when its time does, and what it was waiting for goes on.
+func TestAQuestionDoesNotWaitForTheMIBs(t *testing.T) {
+	a := newBackupApp(t)
+	copyMib(t, a, "SNMPv2-SMI")
+	_ = a.allowAgent(true)
+	r := NewAgentReader(a.configDir)
+	r.mibMu.Lock() // a load under way
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Millisecond)
+	defer cancel()
+	if _, _, err := r.FindModules(ctx, "IF-MIB", 5); !errors.Is(err, ErrStillReading) {
+		t.Errorf("while the MIBs are loading: %v", err)
+	}
+	r.mibMu.Unlock()
+	if _, err := r.MIBs(context.Background()); err != nil {
+		t.Error(err)
+	}
+	if _, err := within(context.Background(), func() (int, error) { panic("x") }); err == nil {
+		t.Error("a panic was not an error")
 	}
 }
 

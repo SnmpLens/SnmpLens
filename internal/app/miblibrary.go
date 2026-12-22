@@ -178,6 +178,17 @@ type librarySnapshot struct {
 }
 
 func (a *App) librarySnapshot(prefs MibSourcePrefs, needIndex bool) (*librarySnapshot, error) {
+	s, err := a.libraryListing(prefs, needIndex)
+	if err != nil {
+		return nil, err
+	}
+	s.judge(a.MibFileStatuses())
+	return s, nil
+}
+
+// libraryListing is librarySnapshot before any file is judged: it says which
+// modules there are, and row needs the verdict on a module's file first.
+func (a *App) libraryListing(prefs MibSourcePrefs, needIndex bool) (*librarySnapshot, error) {
 	if a.mibService == nil {
 		return nil, errors.New("the MIBs are not loaded yet")
 	}
@@ -195,9 +206,6 @@ func (a *App) librarySnapshot(prefs MibSourcePrefs, needIndex bool) (*librarySna
 	for _, n := range nodes {
 		s.graph[n.Module] = n
 	}
-	for _, st := range a.MibFileStatuses() {
-		s.statuses[st.Name] = st
-	}
 	l, err := a.mibIndex()
 	if err != nil && needIndex {
 		return nil, err
@@ -207,6 +215,20 @@ func (a *App) librarySnapshot(prefs MibSourcePrefs, needIndex bool) (*librarySna
 		s.asked = prefs.asked(l.Index)
 	}
 	return s, nil
+}
+
+func (s *librarySnapshot) judge(statuses []MibFileStatus) {
+	for _, st := range statuses {
+		s.statuses[st.Name] = st
+	}
+}
+
+// known is whether row describes a module.
+func (s *librarySnapshot) known(module string) bool {
+	if _, ok := s.graph[module]; ok || mib.EngineCarries(module) {
+		return true
+	}
+	return s.lookup != nil && len(s.lookup.Copies(module, s.asked)) > 0
 }
 
 // row describes a module, and says false for one neither the library nor

@@ -7,6 +7,8 @@ import (
 	"log"
 	"os"
 	"path/filepath"
+	"runtime/debug"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -256,13 +258,54 @@ func (r *AgentReader) Table(ctx context.Context, device string, columns []string
 // mibCheckEvery bounds how often the disk is looked at for MIBs that changed.
 const mibCheckEvery = 2 * time.Second
 
+// ErrStillReading is a question about the MIBs whose time ran out first.
+var ErrStillReading = errors.New("SnmpLens is still reading the MIBs: ask again in a moment")
+
+// within answers with what read finds, or ErrStillReading once ctx is done.
+// Reading the MIBs cannot be interrupted and is worth finishing: it goes on,
+// and the next question finds it done.
+func within[T any](ctx context.Context, read func() (T, error)) (T, error) {
+	type answer struct {
+		v   T
+		err error
+	}
+	done := make(chan answer, 1)
+	go func() {
+		var a answer
+		// A panic here ends the process: the caller's recover does not
+		// reach another goroutine.
+		defer func() {
+			if p := recover(); p != nil {
+				log.Printf("agent: reading the MIBs: panic: %v\n%s", p, debug.Stack())
+				a.err = errors.New("SnmpLens failed on reading the MIBs")
+			}
+			done <- a
+		}()
+		a.v, a.err = read()
+	}()
+	select {
+	case a := <-done:
+		return a.v, a.err
+	case <-ctx.Done():
+		var none T
+		if errors.Is(ctx.Err(), context.DeadlineExceeded) {
+			return none, ErrStillReading
+		}
+		return none, ctx.Err()
+	}
+}
+
 // MIBs is the MIB service with the MIBs the window shows loaded: loaded at the
-// first question, and again when the person added, removed or switched one
-// since.
-func (r *AgentReader) MIBs() (*mib.Service, error) {
+// first question, and again when the person added, removed, replaced or
+// switched one since.
+func (r *AgentReader) MIBs(ctx context.Context) (*mib.Service, error) {
 	if err := r.Allowed(); err != nil {
 		return nil, err
 	}
+	return within(ctx, r.readMIBs)
+}
+
+func (r *AgentReader) readMIBs() (*mib.Service, error) {
 	r.mibMu.Lock()
 	defer r.mibMu.Unlock()
 	if r.loaded != "" && time.Since(r.checked) < mibCheckEvery {
@@ -280,8 +323,9 @@ func (r *AgentReader) MIBs() (*mib.Service, error) {
 }
 
 // mibStamp says which MIBs a load would be made from: the selection the window
-// keeps and when each folder last changed, which adding, removing, renaming or
-// saving a file does. Never empty.
+// keeps, and every file of each folder with its size and when it was written.
+// The folder's own time says nothing of a file written over in place, which is
+// how an import replaces a module: the old one went on answering. Never empty.
 func (r *AgentReader) mibStamp() string {
 	p, err := r.a.keptMibPaths()
 	if err != nil {
@@ -290,8 +334,17 @@ func (r *AgentReader) mibStamp() string {
 	var b strings.Builder
 	fmt.Fprintf(&b, "%v", p)
 	for _, dir := range append([]string{r.a.persistentMibDir}, p.CustomPaths...) {
-		if info, err := os.Stat(dir); err == nil {
-			fmt.Fprintf(&b, "\n%s %d", dir, info.ModTime().UnixNano())
+		fmt.Fprintf(&b, "\n%s", dir)
+		entries, err := os.ReadDir(dir)
+		if err != nil {
+			continue
+		}
+		for _, e := range entries {
+			// A link is stamped by the file it names, which is what is read.
+			info, err := os.Stat(filepath.Join(dir, e.Name()))
+			if err == nil && !info.IsDir() {
+				fmt.Fprintf(&b, "\n%q %d %d", e.Name(), info.Size(), info.ModTime().UnixNano())
+			}
 		}
 	}
 	return b.String()
@@ -301,11 +354,27 @@ func (r *AgentReader) mibStamp() string {
 // index's, at most limit, and how many there are. It is the Library's search
 // (MibLibrarySearch) without the sources' object names, which take a few
 // hundred megabytes to read into a process that may live for one question.
-func (r *AgentReader) FindModules(text string, limit int) ([]MibLibraryRow, int, error) {
-	if _, err := r.MIBs(); err != nil {
+//
+// The files of the modules it gives are the only ones judged: the Library
+// judges every file, which it lists, and over a folder of 1 459 MIBs that is
+// longer than a call may take.
+func (r *AgentReader) FindModules(ctx context.Context, text string, limit int) ([]MibLibraryRow, int, error) {
+	if _, err := r.MIBs(ctx); err != nil {
 		return nil, 0, err
 	}
-	s, err := r.a.librarySnapshot(r.a.keptMibSources(), false)
+	type found struct {
+		rows  []MibLibraryRow
+		total int
+	}
+	f, err := within(ctx, func() (f found, err error) {
+		f.rows, f.total, err = r.findModules(text, limit)
+		return f, err
+	})
+	return f.rows, f.total, err
+}
+
+func (r *AgentReader) findModules(text string, limit int) ([]MibLibraryRow, int, error) {
+	s, err := r.a.libraryListing(r.a.keptMibSources(), false)
 	if err != nil {
 		return nil, 0, err
 	}
@@ -316,17 +385,20 @@ func (r *AgentReader) FindModules(text string, limit int) ([]MibLibraryRow, int,
 	} else {
 		names = s.libraryNamed(text, true)
 	}
-	rows := []MibLibraryRow{}
-	total := 0
-	for _, name := range names {
-		row, ok := s.row(r.a.mibService, name)
-		if !ok {
-			continue
+	names = slices.DeleteFunc(names, func(name string) bool { return !s.known(name) })
+	given := names[:min(max(limit, 0), len(names))]
+	files := map[string]bool{}
+	for _, name := range given {
+		if n := s.graph[name]; n.Present {
+			files[n.File] = true
 		}
-		total++
-		if len(rows) < limit {
+	}
+	s.judge(r.a.mibFileStatuses(files))
+	rows := []MibLibraryRow{}
+	for _, name := range given {
+		if row, ok := s.row(r.a.mibService, name); ok {
 			rows = append(rows, row)
 		}
 	}
-	return rows, total, nil
+	return rows, len(names), nil
 }

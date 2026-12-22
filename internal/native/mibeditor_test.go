@@ -369,9 +369,8 @@ func TestTheEditorOpensEditsAndSavesAFile(t *testing.T) {
 	if e.dirty() || e.src.Sha256 != "sha:"+e.buffer {
 		t.Errorf("after the save: dirty %v, sha %q", e.dirty(), e.src.Sha256)
 	}
-	if _, ok := s.app.draft("ACME-MIB"); ok {
-		t.Error("the draft outlived the save")
-	}
+	// Discarded in the background, beside the rebuild and not before it.
+	s.settle("the draft gone", func() bool { _, ok := s.app.draft("ACME-MIB"); return !ok })
 	s.settle("the reload said", func() bool { return len(s.said) > 0 && strings.Contains(strings.Join(s.said, "|"), "3 modules") })
 	_ = said
 	if !strings.Contains(strings.Join(s.said, "|"), "ACME-MIB saved.") {
@@ -421,9 +420,7 @@ func TestTheEditorAsksBeforeLosingChanges(t *testing.T) {
 	s.push(clickOf(e.fileRows, "OTHER-MIB"))
 	s.push(&e.askYes)
 	s.settle("the other file", func() bool { return e.src.Name == "OTHER-MIB" })
-	if _, ok := s.app.draft("ACME-MIB"); ok {
-		t.Error("the changes let go of are still a draft")
-	}
+	s.settle("the changes let go of", func() bool { _, ok := s.app.draft("ACME-MIB"); return !ok })
 
 	// A file changed on disk is overwritten only when the person says so.
 	s.app.conflict = true

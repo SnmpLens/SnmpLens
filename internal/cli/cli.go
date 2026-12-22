@@ -23,6 +23,7 @@ import (
 	"syscall"
 	"time"
 
+	"SnmpLens/internal/agent"
 	"SnmpLens/internal/app"
 	"SnmpLens/internal/headless"
 	"SnmpLens/internal/mcpserver"
@@ -180,6 +181,7 @@ func mcpCommand(args []string, stdin *os.File, stderr io.Writer) int {
 	fs := flag.NewFlagSet("mcp", flag.ContinueOnError)
 	fs.SetOutput(stderr)
 	dataDir := fs.String("data-dir", "", "the data directory (default: the desktop application's)")
+	proposes := fs.Bool(agent.AssistantFlag, false, "started by SnmpLens's own Assistant: offer the tools that propose a change to its window")
 	if err := fs.Parse(args); err != nil {
 		return 2
 	}
@@ -196,7 +198,7 @@ func mcpCommand(args []string, stdin *os.File, stderr io.Writer) int {
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
-	err = mcpserver.Serve(ctx, app.NewAgentReader(dir), updater.Version, stdin, out)
+	err = mcpserver.Serve(ctx, app.NewAgentReader(dir), updater.Version, *proposes, stdin, out)
 	if err != nil && ctx.Err() == nil {
 		fmt.Fprintln(stderr, "SnmpLens:", err)
 		return 1

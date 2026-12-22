@@ -1,0 +1,142 @@
+package mcpserver
+
+import (
+	"encoding/json"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"testing"
+
+	"SnmpLens/pkg/preset"
+)
+
+const brokenMib = `BROKEN-MIB DEFINITIONS ::= BEGIN
+IMPORTS OBJECT-TYPE, enterprises FROM SNMPv2-SMI;
+broken OBJECT IDENTIFIER ::= { enterprises 99999 }
+thing OBJECT-TYPE
+    SYNTAX Integerr32
+    MAX-ACCESS read-only
+    STATUS current
+    DESCRIPTION "A thing."
+    ::= { broken 1 }
+END
+`
+
+func TestAMibIsReadCheckedAndCorrected(t *testing.T) {
+	b := newBench(t)
+	if err := os.WriteFile(filepath.Join(b.dir, "mibs", "BROKEN-MIB"), []byte(brokenMib), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	var src mibSourceOut
+	if err := b.call("mib_source", map[string]any{"file": "BROKEN-MIB"}, &src); err != "" || src.Text != brokenMib || src.Unsaved || src.Next != 0 {
+		t.Fatalf("the source: %s %+v", err, src)
+	}
+	// A long one comes in pages that put end to end are the file.
+	whole, _ := os.ReadFile("../../mibs/IP-MIB")
+	want := strings.ReplaceAll(string(whole), "\r\n", "\n")
+	var parts []string
+	for from, n := 1, 0; from > 0 && n < 50; n++ {
+		if err := b.call("mib_source", map[string]any{"file": "IP-MIB", "from": from}, &src); err != "" {
+			t.Fatal(err)
+		}
+		parts, from = append(parts, src.Text), src.Next
+	}
+	if len(parts) < 2 || strings.Join(parts, "\n") != want {
+		t.Errorf("IP-MIB in %d pages is not the file", len(parts))
+	}
+
+	var c mibCheckOut
+	if err := b.call("mib_check", map[string]any{"file": "BROKEN-MIB"}, &c); err != "" || c.Errors == 0 || c.Problems[0].Severity != "error" || !strings.Contains(c.Problems[0].Message, "Integerr32") || c.Problems[0].Line != 5 {
+		t.Fatalf("as it is: %s %+v", err, c)
+	}
+	fix := []any{map[string]any{"old": "SYNTAX Integerr32", "new": "SYNTAX Integer32"}}
+	if err := b.call("mib_check", map[string]any{"file": "BROKEN-MIB", "edits": fix}, &c); err != "" || c.Errors != 0 || !slices.Equal(c.Missing, []string{"Integer32 FROM SNMPv2-SMI"}) {
+		t.Errorf("corrected: %s %+v", err, c)
+	}
+	if err := b.call("mib_propose", map[string]any{"file": "BROKEN-MIB", "edits": fix, "summary": "the type"}, &c); err != "" || !strings.Contains(c.Note, "shown to the person") {
+		t.Errorf("proposed: %s %+v", err, c)
+	}
+	for what, args := range map[string]map[string]any{
+		"not in the file": {"file": "BROKEN-MIB", "edits": []any{map[string]any{"old": "nothing of it", "new": "x"}}},
+		"2 times":         {"file": "BROKEN-MIB", "edits": []any{map[string]any{"old": "broken", "new": "x"}}},
+		"nothing to":      {"file": "BROKEN-MIB"},
+		"is a path":       {"file": "../monitoring.db", "edits": fix},
+	} {
+		if err := b.call("mib_propose", args, nil); !strings.Contains(err, what) {
+			t.Errorf("%v: %q, want %q", args, err, what)
+		}
+	}
+	if now, _ := os.ReadFile(filepath.Join(b.dir, "mibs", "BROKEN-MIB")); string(now) != brokenMib {
+		t.Error("the file was changed")
+	}
+
+	// The editor's unsaved text is what is read and corrected.
+	if err := os.MkdirAll(filepath.Join(b.dir, "mib-drafts"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(b.dir, "mib-drafts", "BROKEN-MIB.draft"), []byte(strings.ReplaceAll(brokenMib, "Integerr32", "Integer32")), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := b.call("mib_check", map[string]any{"file": "BROKEN-MIB"}, &c); err != "" || c.Errors != 0 {
+		t.Errorf("the draft: %s %+v", err, c)
+	}
+	// Nothing else of the directory is a MIB.
+	if err := b.call("mib_source", map[string]any{"file": "../state/settings.state"}, nil); err == "" {
+		t.Error("a file that is no MIB is read")
+	}
+}
+
+func TestAPresetIsCheckedOnADevice(t *testing.T) {
+	b := newBench(t)
+	if errs := preset.Validate(examplePreset()); len(errs) > 0 {
+		t.Fatalf("the example is not valid: %v", errs)
+	}
+	for _, k := range preset.WidgetKinds() {
+		if !strings.Contains(presetFormat, "- "+k.Kind+": ") {
+			t.Errorf("the format does not say what a %s is", k.Kind)
+		}
+	}
+	for _, s := range preset.ShapeTypes() {
+		if !strings.Contains(presetFormat, s) {
+			t.Errorf("the format does not name the shape %s", s)
+		}
+	}
+	var f presetFormatOut
+	if err := b.call("preset_format", nil, &f); err != "" || len(f.Example.Widgets) == 0 {
+		t.Fatalf("the format: %s %+v", err, f)
+	}
+	asMap := func(p preset.Preset) (m map[string]any) {
+		body, _ := json.Marshal(p)
+		_ = json.Unmarshal(body, &m)
+		return m
+	}
+	var c presetCheckOut
+	// The server has a processor; the Catalyst answers no hrProcessorLoad.
+	if err := b.call("preset_check", map[string]any{"preset": asMap(f.Example), "target": b.linux.Target()}, &c); err != "" || len(c.Problems)+len(c.Missing) > 0 || c.Cost.Requests == 0 || !c.Cost.AtMost {
+		t.Errorf("on the server: %s %+v", err, c)
+	}
+	if err := b.call("preset_check", map[string]any{"preset": asMap(f.Example), "target": b.catalyst.Target()}, &c); err != "" || len(c.Missing) != 1 || !strings.Contains(c.Missing[0], "Processor") {
+		t.Errorf("on the switch: %s %+v", err, c)
+	}
+	p := examplePreset()
+	p.Widgets = append(p.Widgets, preset.Widget{Kind: preset.KindValue, Title: "Nothing", OIDs: []string{"1.3.6.1.2.1.1.99.0"}})
+	if err := b.call("preset_check", map[string]any{"preset": asMap(p), "target": b.linux.Target()}, &c); err != "" || !slices.Equal(c.Missing, []string{`"Nothing": 1.3.6.1.2.1.1.99.0`}) {
+		t.Errorf("an object it has not: %s %+v", err, c)
+	}
+	if err := b.call("preset_check", map[string]any{"preset": asMap(p), "target": b.other.Target()}, nil); !strings.Contains(err, "not one the person granted") {
+		t.Errorf("on a device not granted: %q", err)
+	}
+	if err := b.call("preset_propose", map[string]any{"preset": asMap(p)}, &c); err != "" || c.Note != proposed {
+		t.Errorf("proposed: %s %+v", err, c)
+	}
+	p.Widgets[1].Layout.W = 12
+	if err := b.call("preset_check", map[string]any{"preset": asMap(p)}, &c); err != "" || !slices.ContainsFunc(c.Problems, func(s string) bool {
+		return strings.HasPrefix(s, "widgets[1].layout") && strings.Contains(s, "layout overflow")
+	}) {
+		t.Errorf("past the grid: %s %+v", err, c)
+	}
+	if err := b.call("preset_propose", map[string]any{"preset": asMap(p)}, nil); !strings.Contains(err, "not shown") {
+		t.Errorf("one that is not valid is proposed: %q", err)
+	}
+}

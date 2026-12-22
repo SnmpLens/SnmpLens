@@ -73,7 +73,10 @@ func revealCommand(goos, path string) []string {
 // given, which is right for a name the list supplied and wrong for one typed:
 // "../monitoring.db" would quietly become mibs/monitoring.db. A leading dot
 // would make a file the directory listing hides.
-func newFileName(name string) (string, error) {
+func newFileName(name string) (string, error) { return MibFileName(name) }
+
+// MibFileName is newFileName for the windows and the agent's process.
+func MibFileName(name string) (string, error) {
 	name = strings.TrimSpace(name)
 	switch {
 	case name == "":

@@ -42,6 +42,7 @@ type presetsForm struct {
 	detail      *app.PresetDetail
 	loading     bool
 	add, addBg  widget.Clickable
+	make        widget.Clickable
 	rows        map[string]*presetClicks
 	// widgets is the open preset's table of widgets, version its detail's.
 	widgets kit.Table
@@ -144,6 +145,10 @@ func (u *ui) updatePresets(gtx C) {
 			}()
 		}
 	}
+	if f.make.Clicked(gtx) {
+		u.settings.open = false
+		u.askToMakePreset()
+	}
 	files := u.files
 	if f.add.Clicked(gtx) {
 		go func() {
@@ -205,7 +210,13 @@ func (u *ui) presetsSection(gtx C) D {
 		}
 	}
 	rows := []layout.Widget{head(tr.T("preset.title"), tr.T("preset.intro"),
-		th.Button(&f.add, kit.Primary, tr.T("preset.add")).WithIcon("file-plus").Layout)}
+		func(gtx C) D {
+			add := th.Button(&f.add, kit.Primary, tr.T("preset.add")).WithIcon("file-plus").Layout
+			if !u.m.assist.found {
+				return add(gtx)
+			}
+			return kit.Flow(gtx, 8, th.Button(&f.make, kit.Secondary, tr.T("native.assistant.makeButton")).WithIcon("message-square").Layout, add)
+		})}
 	if len(f.presets) == 0 {
 		rows = append(rows, func(gtx C) D {
 			return th.Card(gtx, 20, func(gtx C) D {

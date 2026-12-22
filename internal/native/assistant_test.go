@@ -14,6 +14,7 @@ import (
 	"SnmpLens/internal/agentcli"
 	"SnmpLens/internal/app"
 	"SnmpLens/internal/assistant"
+	"SnmpLens/pkg/preset"
 )
 
 // fakeAssistant is an agent whose answers the test gives.
@@ -27,6 +28,22 @@ type fakeAssistant struct {
 	heard    []string
 	stopped  int
 	closed   int
+	added    []preset.Preset
+	addErr   error
+}
+
+func (f *fakeAssistant) CheckPreset(p preset.Preset) app.PresetDetail {
+	return app.PresetDetail{Preset: p, Errors: preset.Validate(p), Cost: app.PresetCost{Cost: preset.Estimate(p)}}
+}
+
+func (f *fakeAssistant) AddPreset(p preset.Preset) (string, error) {
+	f.asstMu.Lock()
+	defer f.asstMu.Unlock()
+	if f.addErr != nil {
+		return "", f.addErr
+	}
+	f.added = append(f.added, p)
+	return "mine.json", nil
 }
 
 func (f *fakeAssistant) FindAssistant(context.Context) (agentcli.Program, bool) {

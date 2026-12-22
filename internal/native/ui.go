@@ -167,6 +167,7 @@ type ui struct {
 	// dashAccept is the overrun banner's "keep my cadence" over the
 	// Dashboard.
 	dashAccept    widget.Clickable
+	dashMake      widget.Clickable
 	dashAcceptTip kit.Tip
 	sel           int
 	list          widget.List
@@ -257,8 +258,22 @@ func (u *ui) dashboardPage(gtx C, f frame) D {
 		}
 	}
 	if len(f.sessions) == 0 {
+		if u.dashMake.Clicked(gtx) {
+			u.askToMakePreset()
+		}
 		return layout.Center.Layout(gtx, func(gtx C) D {
-			return u.label(gtx, 14, u.th.C.Muted, u.say(f.status), font.Normal, text.Middle)
+			return layout.Flex{Axis: layout.Vertical, Alignment: layout.Middle}.Layout(gtx,
+				layout.Rigid(func(gtx C) D {
+					return u.label(gtx, 14, u.th.C.Muted, u.say(f.status), font.Normal, text.Middle)
+				}),
+				layout.Rigid(func(gtx C) D {
+					if !u.m.assist.found {
+						return D{}
+					}
+					return layout.Inset{Top: 14}.Layout(gtx,
+						u.th.Button(&u.dashMake, kit.Secondary, u.tr.T("native.assistant.makeButton")).WithIcon("message-square").Layout)
+				}),
+			)
 		})
 	}
 	s := f.sessions[u.sel]

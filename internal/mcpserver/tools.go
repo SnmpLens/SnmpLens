@@ -247,7 +247,7 @@ func (t tools) get(ctx context.Context, in getIn) (getOut, error) {
 	if _, err := t.r.Device(in.Target); err != nil {
 		return out, err
 	}
-	mibs, err := t.r.MIBs()
+	mibs, err := t.r.MIBs(ctx)
 	if err != nil {
 		return out, err
 	}
@@ -306,7 +306,7 @@ func (t tools) walk(ctx context.Context, in walkIn) (walkOut, error) {
 	if _, err := t.r.Device(in.Target); err != nil {
 		return out, err
 	}
-	mibs, err := t.r.MIBs()
+	mibs, err := t.r.MIBs(ctx)
 	if err != nil {
 		return out, err
 	}
@@ -365,7 +365,7 @@ func (t tools) table(ctx context.Context, in tableIn) (tableOut, error) {
 	if _, err := t.r.Device(in.Target); err != nil {
 		return out, err
 	}
-	mibs, err := t.r.MIBs()
+	mibs, err := t.r.MIBs(ctx)
 	if err != nil {
 		return out, err
 	}
@@ -476,8 +476,8 @@ func columnsOf(info *mib.TableInfo, names []string) ([]mib.TableColumn, error) {
 	return out, nil
 }
 
-func (t tools) describe(_ context.Context, in describeIn) (object, error) {
-	mibs, err := t.r.MIBs()
+func (t tools) describe(ctx context.Context, in describeIn) (object, error) {
+	mibs, err := t.r.MIBs(ctx)
 	if err != nil {
 		return object{}, err
 	}
@@ -512,9 +512,9 @@ func objectOf(o mib.ObjectInfo, description int) object {
 	}
 }
 
-func (t tools) search(_ context.Context, in searchIn) (searchOut, error) {
+func (t tools) search(ctx context.Context, in searchIn) (searchOut, error) {
 	out := searchOut{Objects: []object{}}
-	mibs, err := t.r.MIBs()
+	mibs, err := t.r.MIBs(ctx)
 	if err != nil {
 		return out, err
 	}
@@ -532,12 +532,12 @@ func (t tools) search(_ context.Context, in searchIn) (searchOut, error) {
 	return out, nil
 }
 
-func (t tools) modules(_ context.Context, in modulesIn) (modulesOut, error) {
+func (t tools) modules(ctx context.Context, in modulesIn) (modulesOut, error) {
 	out := modulesOut{Modules: []module{}}
 	if strings.TrimSpace(in.Query) == "" {
 		return out, errors.New("give part of a module's name, or an OID")
 	}
-	rows, total, err := t.r.FindModules(in.Query, clamp(in.Limit, searchDefault, searchMax))
+	rows, total, err := t.r.FindModules(ctx, in.Query, clamp(in.Limit, searchDefault, searchMax))
 	if err != nil {
 		return out, err
 	}

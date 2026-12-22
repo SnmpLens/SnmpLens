@@ -695,6 +695,14 @@ and a table stop at a number of rows, at 40 KB or at 45 seconds, with what was r
 is written by whoever configures the device and must read as data. Standard output is the protocol's alone:
 `mcpCommand` keeps the real one for the transport and points `os.Stdout` at stderr before anything else runs.
 
+**The MIBs are the window's as they are now, and judged only as far as asked.** That process loads them at the first
+question and compares every file's size and time with the last load's before the others (`mibStamp`), at most every two
+seconds: the folder's own time does not move when an import writes a module over the old one, and the old one went on
+answering. `mib_find_module` judges the files of the modules it gives and no other (`mibFileStatuses`), with the states
+the Library gives: judging every file is what the first Library search after a load pays, 54 s over 1 459 MIBs, longer
+than a call may take. A load or a judgement cannot be interrupted, so a question whose time runs out is answered
+`ErrStillReading` and the reading goes on for the next (`within`).
+
 Settings > Agent is the native window's alone (`internal/native/agent.go`): the switch, the targets, the command and
 the configuration to paste, the newest calls. It is written as it is ticked, never by Save.
 

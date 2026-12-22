@@ -96,7 +96,12 @@ func (a *App) MibEditorSetMutedRules(codes []string) []string {
 
 // MibFileStatuses gives the verdict on every file in the MIB directory, and on
 // every file the last load read from anywhere else.
-func (a *App) MibFileStatuses() []MibFileStatus {
+func (a *App) MibFileStatuses() []MibFileStatus { return a.mibFileStatuses(nil) }
+
+// mibFileStatuses is MibFileStatuses for the files named alone, the same
+// verdicts for the price of those files; nil is every file.
+func (a *App) mibFileStatuses(only map[string]bool) []MibFileStatus {
+	left := func(name string) bool { return only != nil && !only[name] }
 	names, err := mib.ListMibFiles(a.persistentMibDir)
 	if err != nil {
 		names = nil
@@ -144,6 +149,9 @@ func (a *App) MibFileStatuses() []MibFileStatus {
 		return e, true
 	}
 	for _, name := range names {
+		if left(name) {
+			continue
+		}
 		path, err := mib.SafeMibPath(a.persistentMibDir, name)
 		if err != nil {
 			continue
@@ -167,7 +175,7 @@ func (a *App) MibFileStatuses() []MibFileStatus {
 	// minutes at every call.
 	var elsewhere []string
 	for name := range loads {
-		if _, ok := fresh[name]; !ok {
+		if _, ok := fresh[name]; !ok && !left(name) {
 			elsewhere = append(elsewhere, name)
 		}
 	}
@@ -189,8 +197,16 @@ func (a *App) MibFileStatuses() []MibFileStatus {
 
 	c.mu.Lock()
 	// Files that are gone take their entries with them; a catalogue that moved
-	// on meanwhile makes these analyses stale, and they are not kept.
+	// on meanwhile makes these analyses stale, and they are not kept. The
+	// files left out keep theirs.
 	if c.catalogue == key {
+		if only != nil {
+			for name, e := range c.entries {
+				if _, ok := fresh[name]; !ok {
+					fresh[name] = e
+				}
+			}
+		}
 		c.entries = fresh
 	}
 	c.mu.Unlock()

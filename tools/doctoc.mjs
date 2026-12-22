@@ -62,6 +62,7 @@ const GROUPS = [
   },
   { name: 'Alerting', pages: [['snmp-alerting.html', 'Events and alerts']] },
   { name: 'Simulator', pages: [['snmp-simulator.html', 'Simulated devices']] },
+  { name: 'AI agents', pages: [['ai-agent.html', 'Agents and the Assistant']] },
   {
     name: 'Network and reference',
     pages: [

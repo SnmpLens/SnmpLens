@@ -1,0 +1,396 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)" />
+<meta name="theme-color" content="#1e1e1e" media="(prefers-color-scheme: dark)" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>SNMP for an AI agent: an MCP server and an assistant</title>
+<meta name="description" content="Let Claude Code, Claude Desktop, Codex or Gemini CLI read your SNMP devices and MIBs through SnmpLens, only the devices you grant, or ask the built-in assistant." />
+<meta name="robots" content="max-image-preview:large" />
+<link rel="canonical" href="https://snmplens.com/ai-agent.html" />
+<link rel="icon" type="image/png" sizes="48x48" href="assets/img/favicon-48.png" />
+<link rel="icon" type="image/png" sizes="192x192" href="assets/img/favicon-192.png" />
+<link rel="apple-touch-icon" sizes="180x180" href="assets/img/apple-touch-icon.png" />
+
+<meta property="og:type" content="article" />
+<meta property="og:site_name" content="SnmpLens" />
+<meta property="og:locale" content="en_GB" />
+<meta property="og:title" content="SNMP for an AI agent: an MCP server and an assistant" />
+<meta property="og:description" content="Let Claude Code, Claude Desktop, Codex or Gemini CLI read your SNMP devices and MIBs through SnmpLens, only the devices you grant, or ask the built-in assistant." />
+<meta property="og:url" content="https://snmplens.com/ai-agent.html" />
+<meta property="og:image" content="https://snmplens.com/assets/img/og-card-docs.png" />
+<meta property="og:image:width" content="1200" />
+<meta property="og:image:height" content="630" />
+<meta property="og:image:alt" content="The SnmpLens MIB editor with a vendor MIB open, syntax highlighted and its diagnostics listed." />
+<meta name="twitter:card" content="summary_large_image" />
+<meta name="twitter:title" content="SNMP for an AI agent: an MCP server and an assistant" />
+<meta name="twitter:description" content="Let Claude Code, Claude Desktop, Codex or Gemini CLI read your SNMP devices and MIBs through SnmpLens, only the devices you grant, or ask the built-in assistant." />
+<meta name="twitter:image" content="https://snmplens.com/assets/img/og-card-docs.png" />
+<meta name="twitter:image:alt" content="The SnmpLens MIB editor with a vendor MIB open, syntax highlighted and its diagnostics listed." />
+<link rel="sitemap" type="application/xml" href="https://snmplens.com/sitemap.xml" />
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=Nunito:wght@600;700;800&display=swap" rel="stylesheet" />
+<script>
+/* Stamp the chosen theme on <html> BEFORE the stylesheet is parsed.
+   Synchronous and inline on purpose: anything deferred paints one theme and
+   then corrects it, which is the flash this exists to prevent. Absent or
+   unreadable storage means "follow the system", which is the default the
+   stylesheet already implements — so this does nothing at all for most
+   readers, and that is the correct amount. */
+try {
+  var t = localStorage.getItem('snmplens-theme');
+  if (t === 'light' || t === 'dark') document.documentElement.setAttribute('data-theme', t);
+} catch (e) {}
+</script>
+<link rel="stylesheet" href="assets/site.css" />
+
+<script type="application/ld+json">
+{
+ "@context": "https://schema.org",
+ "@graph": [
+  {
+   "@type": "TechArticle",
+   "@id": "https://snmplens.com/ai-agent.html#article",
+   "headline": "SNMP for an AI agent",
+   "description": "Let Claude Code, Claude Desktop, Codex or Gemini CLI read your SNMP devices and MIBs through SnmpLens, only the devices you grant, or ask the built-in assistant.",
+   "url": "https://snmplens.com/ai-agent.html",
+   "inLanguage": "en",
+   "isPartOf": {
+    "@id": "https://snmplens.com/documentation.html#docs"
+   },
+   "author": {
+    "@type": "Person",
+    "name": "Geoffrey Lecoq"
+   },
+   "about": {
+    "@id": "https://snmplens.com/#app"
+   },
+   "image": "https://snmplens.com/assets/img/og-card-docs.png"
+  },
+  {
+   "@type": "BreadcrumbList",
+   "itemListElement": [
+    {
+     "@type": "ListItem",
+     "position": 1,
+     "name": "SnmpLens",
+     "item": "https://snmplens.com/"
+    },
+    {
+     "@type": "ListItem",
+     "position": 2,
+     "name": "Documentation",
+     "item": "https://snmplens.com/documentation.html"
+    },
+    {
+     "@type": "ListItem",
+     "position": 3,
+     "name": "SNMP for an AI agent",
+     "item": "https://snmplens.com/ai-agent.html"
+    }
+   ]
+  }
+ ]
+}
+</script>
+
+</head>
+<body>
+
+<a class="skip-link" href="#main">Skip to content</a>
+
+<header class="site-header">
+  <div class="wrap">
+    <a class="brand" href="./"><img src="assets/img/favicon-48.png" alt="" width="26" height="26" />SnmpLens</a>
+    <nav class="nav" aria-label="Main">
+      <a href="documentation.html" aria-current="page">Documentation</a>
+      <a href="download.html">Download</a>
+      <a href="demo.html">Demo</a>
+      <a href="comparison.html" class="hide-sm">Comparison</a>
+      <a href="changelog.html" class="hide-sm">Changelog</a>
+      <a href="contributing.html" class="hide-sm">Contributing</a>
+      <a class="gh" href="https://github.com/SnmpLens/SnmpLens">
+        <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27s1.36.09 2 .27c1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8Z"/></svg>
+        GitHub
+      </a>
+      <div data-theme-toggle hidden></div>
+    </nav>
+  </div>
+</header>
+
+<main id="main" class="wrap docs">
+
+  <nav class="toc" aria-label="Documentation">
+    <details>
+      <summary>Documentation</summary>
+      <div class="toc-list">
+        <a href="documentation.html">Overview</a>
+
+        <strong>Start</strong>
+        <a href="getting-started.html">Getting started</a>
+
+        <strong>Reading devices</strong>
+        <a href="snmp-operations.html">Operations and versions</a>
+        <a href="targets-and-credentials.html">Targets and credentials</a>
+        <a href="snmp-tables.html">SNMP tables</a>
+
+        <strong>MIBs</strong>
+        <a href="mib-library.html">Managing MIBs</a>
+        <a href="mib-editor.html">Diagnostics and editor</a>
+
+        <strong>Watching</strong>
+        <a href="snmp-trap-receiver.html">Traps and informs</a>
+        <a href="snmp-monitoring.html">Monitoring</a>
+        <a href="snmp-dashboards.html">Dashboards and presets</a>
+
+        <strong>Alerting</strong>
+        <a href="snmp-alerting.html">Events and alerts</a>
+
+        <strong>Simulator</strong>
+        <a href="snmp-simulator.html">Simulated devices</a>
+
+        <strong>AI agents</strong>
+        <a href="ai-agent.html" aria-current="page">Agents and the Assistant</a>
+        <a class="sub" href="#what">What it does</a>
+        <a class="sub" href="#access">Allowing it</a>
+        <a class="sub" href="#connect">Connecting an agent</a>
+        <a class="sub" href="#tools">What an agent can ask</a>
+        <a class="sub" href="#assistant">The Assistant</a>
+        <a class="sub" href="#risks">What to be careful about</a>
+
+        <strong>Network and reference</strong>
+        <a href="network-discovery.html">Discovery and maps</a>
+        <a href="settings-and-files.html">Settings, files and privacy</a>
+        <a href="troubleshooting.html">Troubleshooting</a>
+
+        <strong>Guides</strong>
+        <a href="snmpv3-errors.html">SNMPv3 errors</a>
+        <a href="snmp-traps-not-received.html">Traps not received</a>
+        <a href="mib-not-loading.html">Why a MIB will not load</a>
+        <a href="cisco-mac-table-snmp.html">A Cisco MAC table over SNMP</a>
+        <a href="snmp-counter-wrap.html">Counter wraps</a>
+      </div>
+    </details>
+  </nav>
+
+  <div class="doc-body">
+
+    <p class="eyebrow"><a href="documentation.html">Documentation</a> · AI agents</p>
+    <h1 style="margin-bottom:0.35em">SNMP for an AI agent</h1>
+    <p class="lede">Ask questions about your network in plain words, and have an agent you already use answer from your devices, their MIBs and what SnmpLens recorded.</p>
+
+    <hr />
+
+    <section id="what">
+      <h2>What it does</h2>
+      <p>
+        SnmpLens has no model of its own. It gives an AI agent you already have a set of tools
+        that read SNMP, over the <a href="https://modelcontextprotocol.io/">Model Context
+        Protocol</a> (MCP). The agent can then answer questions such as <em>which ports are down
+        that should be up</em>, <em>where is 10.0.20.114 plugged in</em> or <em>what does this trap
+        mean</em>, from your devices rather than from memory.
+      </p>
+      <p>There are two ways to use it:</p>
+      <ul>
+        <li><strong>From the agent's own program</strong>: Claude Code, Claude Desktop, Codex, Gemini CLI, opencode, or any other MCP client.</li>
+        <li><strong>From SnmpLens</strong>, in the <a href="#assistant">Assistant</a> panel, when Claude Code is installed.</li>
+      </ul>
+      <p>
+        Both are in the default window; the classic one has neither. Nothing is allowed until you
+        switch it on.
+      </p>
+    </section>
+
+    <hr />
+
+    <section id="access">
+      <h2>Allowing it</h2>
+      <p>In <strong>Settings → Agent</strong>:</p>
+      <ol>
+        <li>Tick <strong>Let an AI agent use SnmpLens</strong>.</li>
+        <li>Tick the targets it may query. No other address can be reached, and one you untick is refused from the next question.</li>
+      </ol>
+      <div class="note">
+        <p style="margin:0">
+          What your devices answer is sent to the agent, and to the service of the model behind
+          it. Grant only the targets whose data may go there.
+        </p>
+      </div>
+    </section>
+
+    <hr />
+
+    <section id="connect">
+      <h2>Connecting an agent</h2>
+      <p>
+        <strong>Settings → Agent</strong> lists the agents it found on this computer. Press
+        <strong>Connect</strong>, then open a new session in the agent.
+      </p>
+      <p>
+        By hand, the same section gives the command and the configuration to copy, with the path
+        of your copy of SnmpLens. For Claude Code:
+      </p>
+<pre><code>claude mcp add --scope user snmplens -- /usr/local/bin/snmplens mcp</code></pre>
+      <p>For Claude Desktop and most other programs:</p>
+<pre><code>{
+  "mcpServers": {
+    "snmplens": {
+      "command": "/usr/local/bin/snmplens",
+      "args": ["mcp"]
+    }
+  }
+}</code></pre>
+      <p>
+        The agent's program starts SnmpLens itself, in the background, and talks to it over its
+        standard input and output. No network port is opened. The window need not be open, except
+        for the traps, events and monitoring sessions: those are asked of the window, the
+        <a href="snmp-monitoring.html#system-service">system service</a> or
+        <code>--headless</code>, whichever is running.
+      </p>
+    </section>
+
+    <hr />
+
+    <section id="tools">
+      <h2>What an agent can ask</h2>
+      <div class="table-scroll">
+        <table>
+          <thead><tr><th>Tool</th><th>What it answers</th></tr></thead>
+          <tbody>
+            <tr><td><code>targets</code></td><td>The devices you granted: address, label, group, version, and the name of their credential profile</td></tr>
+            <tr><td><code>snmp_get</code>, <code>snmp_walk</code></td><td>Objects by name or OID, or a subtree a page at a time, with every value named and decoded</td></tr>
+            <tr><td><code>snmp_table</code></td><td>A table as whole rows, its index decoded</td></tr>
+            <tr><td><code>snmp_survey</code></td><td>The same objects on several devices at once, only the rows that match</td></tr>
+            <tr><td><code>port_map</code>, <code>topology</code></td><td>What is plugged into which port, and how the devices are linked</td></tr>
+            <tr><td><code>events</code></td><td>The journal: traps, thresholds crossed, devices that stopped answering</td></tr>
+            <tr><td><code>sessions</code>, <code>session_data</code></td><td>The monitoring sessions, and the history of their readings</td></tr>
+            <tr><td><code>mib_describe</code>, <code>mib_search</code>, <code>mib_find_module</code></td><td>What an object means, objects by words of their description, and the module that defines an OID</td></tr>
+            <tr><td><code>mib_source</code>, <code>mib_check</code></td><td>The text of a MIB file, and what is wrong with it</td></tr>
+            <tr><td><code>preset_format</code>, <code>preset_check</code></td><td>How a <a href="snmp-dashboards.html">dashboard preset</a> is written, and whether one is valid on a device</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p>
+        It also offers four ready-made questions, which the agent's program lists as prompts:
+        diagnose a device, sum up what happened, find the ports that are down, and explain an OID
+        or a trap.
+      </p>
+    </section>
+
+    <hr />
+
+    <section id="assistant">
+      <h2>The Assistant</h2>
+      <p>
+        <kbd>Ctrl I</kbd>, or its button in the header, opens a panel beside the page. It runs the
+        Claude Code installed on this computer, signed in with your own account, and gives it
+        SnmpLens's tools and none of its own: it cannot run commands or read your files. SnmpLens
+        checks that at the start of every answer and ends a session that has anything more. The
+        conversation is not kept.
+      </p>
+      <p>
+        <strong>Ask the assistant</strong> is also where the question comes up: on a trap, an
+        event, a result, a monitoring session, an object of the MIB tree. What you ask about is
+        shown above the question before it is sent.
+      </p>
+      <h3 id="proposals">What it proposes</h3>
+      <p>The Assistant can propose a change. It appears as a card, and nothing happens until you press its button:</p>
+      <ul>
+        <li><strong>A correction of a MIB</strong>, from the <a href="mib-editor.html">editor</a>. It goes into the editor, unsaved, and Undo takes it back.</li>
+        <li><strong>A dashboard</strong>, from the empty Dashboard tab or <strong>Settings → Presets</strong>. It is tried on the device first, then added to your presets.</li>
+        <li><strong>Values to write to a device</strong>, each shown beside the value the device has now. SnmpLens sends them when you press <strong>Send</strong>, and keeps them in the history.</li>
+      </ul>
+      <p>
+        Writing has a switch of its own in <strong>Settings → Agent</strong>, off by default. An
+        agent connected from outside SnmpLens is never offered any of the three: it only reads.
+      </p>
+    </section>
+
+    <hr />
+
+    <section id="risks">
+      <h2 data-toc="What to be careful about">What to be careful about</h2>
+      <p>
+        <strong>Text from the network reaches the agent.</strong> Anyone who configures a device
+        chooses its <code>sysDescr</code> and its interface descriptions, and anyone who can reach
+        your trap listener can send it a v2c trap. Such a text can be written to steer an agent.
+        In the Assistant the worst it can lead to is a wrong answer or a proposal you refuse. An
+        agent connected from outside keeps the tools its own program gives it, a shell for
+        instance: leave its confirmations on.
+      </p>
+      <p>
+        <strong>An answer can be wrong.</strong> Read the values on a card before you press its
+        button, and check on the device what you are about to act on.
+      </p>
+      <p>
+        <strong>What stays here.</strong> No community, passphrase or SNMPv3 user name is ever
+        given to the agent. Every call is recorded, without the values it returned, and
+        <strong>Settings → Agent</strong> shows the latest.
+        <a href="settings-and-files.html#privacy">Anonymous Mode</a> masks what is on screen, not
+        what the agent reads.
+      </p>
+    </section>
+
+    <hr />
+
+    <nav class="doc-pager" aria-label="Documentation pages">
+      <a class="prev" href="snmp-simulator.html"><span>Previous</span>Simulated devices</a>
+      <a class="next" href="network-discovery.html"><span>Next</span>Discovery and maps</a>
+    </nav>
+
+    <hr />
+
+    <p class="muted">
+      Something missing or wrong here?
+      <a href="https://github.com/SnmpLens/SnmpLens/issues/new">Open an issue</a> — the
+      documentation is part of the repository and takes patches like anything else.
+    </p>
+
+  </div>
+</main>
+
+<footer class="site-footer">
+  <div class="wrap">
+    <div class="footer-grid">
+      <div>
+        <a class="brand" href="./" style="margin-bottom:0.6rem"><img src="assets/img/favicon-48.png" alt="" width="26" height="26" />SnmpLens</a>
+        <p class="muted small" style="max-width:34ch">A desktop SNMP MIB browser, editor and alert router. MIT licensed, built in the open.</p>
+      </div>
+      <div>
+        <h2>Project</h2>
+        <ul>
+          <li><a href="documentation.html">Documentation</a></li>
+          <li><a href="download.html">Download</a></li>
+          <li><a href="changelog.html">Changelog</a></li>
+        </ul>
+      </div>
+      <div>
+        <h2>Contribute</h2>
+        <ul>
+          <li><a href="contributing.html">Contributing guide</a></li>
+          <li><a href="security.html">Security policy</a></li>
+          <li><a href="code-signing.html">Code signing policy</a></li>
+          <li><a href="https://github.com/SnmpLens/SnmpLens/issues">Issue tracker</a></li>
+        </ul>
+      </div>
+      <div>
+        <h2>Source</h2>
+        <ul>
+          <li><a href="https://github.com/SnmpLens/SnmpLens">Repository</a></li>
+          <li><a href="https://github.com/SnmpLens/SnmpLens/releases">Releases</a></li>
+          <li><a href="https://github.com/SnmpLens/SnmpLens/blob/main/LICENSE">MIT licence</a></li>
+        </ul>
+      </div>
+    </div>
+    <div class="colophon">
+      <p>© 2026 Geoffrey Lecoq · Released under the MIT licence.</p>
+      <p>Built with <a href="https://wails.io/">Wails</a>, <a href="https://go.dev/">Go</a> and <a href="https://svelte.dev/">Svelte</a>.</p>
+    </div>
+  </div>
+</footer>
+
+<script src="assets/site.js" defer></script>
+</body>
+</html>

@@ -182,6 +182,12 @@ at, is on [the comparison page](https://snmplens.com/comparison.html).
 - **Your own models** — a JSON file, a package carrying recorded walks, or a real device recorded from SnmpLens
 - **A bench as a file** — devices exported with or without their passwords, and imported on another machine
 
+### AI agents
+
+- **An MCP server** — `SnmpLens mcp` lets Claude Code, Claude Desktop, Codex, Gemini CLI or any MCP client read the devices you grant it, the MIBs, the journal and the monitoring sessions. Off until you allow it, connected in one click from *Settings → Agent*, and it only reads
+- **Assistant** (`Ctrl + I`) — a panel that runs the Claude Code installed on your computer with SnmpLens's tools and none of its own. Ask it about a trap, a result or a MIB
+- **Proposals** — a MIB correction, a dashboard, or values to write to a device: shown as a card, applied only when you press its button
+
 ### MIB Browser
 
 - **Hierarchical Tree** navigation with collapsible nodes

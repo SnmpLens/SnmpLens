@@ -1,6 +1,7 @@
 package native
 
 import (
+	"context"
 	"errors"
 	"slices"
 	"sync"
@@ -8,6 +9,7 @@ import (
 	"time"
 
 	"SnmpLens/internal/agent"
+	"SnmpLens/internal/agentcli"
 	"SnmpLens/internal/app"
 )
 
@@ -17,6 +19,9 @@ type fakeAgent struct {
 	agentMu sync.Mutex
 	agent   app.AgentSettings
 	broken  error
+	// programs are the agents of the computer; changed the changes asked.
+	programs []agentcli.Program
+	changed  []string
 }
 
 func (f *fakeAgent) AgentSettings() app.AgentSettings {
@@ -46,6 +51,60 @@ func (f *fakeAgent) GrantAgent(addresses []string, on bool) error {
 		}
 	}
 	return nil
+}
+
+func (f *fakeAgent) AgentPrograms(context.Context) ([]agentcli.Program, bool) {
+	f.agentMu.Lock()
+	defer f.agentMu.Unlock()
+	return slices.Clone(f.programs), true
+}
+
+func (f *fakeAgent) setProgram(id string, st agentcli.State) error {
+	f.agentMu.Lock()
+	defer f.agentMu.Unlock()
+	f.changed = append(f.changed, id+" "+string(st))
+	if f.broken != nil {
+		return f.broken
+	}
+	for i := range f.programs {
+		if f.programs[i].ID == id {
+			f.programs[i].State = st
+		}
+	}
+	return nil
+}
+
+func (f *fakeAgent) ConnectAgent(_ context.Context, id string) error {
+	return f.setProgram(id, agentcli.Connected)
+}
+
+func (f *fakeAgent) DisconnectAgent(_ context.Context, id string) error {
+	return f.setProgram(id, agentcli.Absent)
+}
+
+// An agent found on the computer is connected by its button and disconnected
+// by the one that takes its place; a failure leaves it as it is.
+func TestAnAgentFoundIsConnectedByItsButton(t *testing.T) {
+	s := newShell(t, 1280)
+	s.app.programs = []agentcli.Program{
+		{ID: agentcli.ClaudeCode, Name: "Claude Code", Version: "2.1.355", State: agentcli.Absent, CanRemove: true},
+		{ID: agentcli.OpenCode, Name: "opencode", Version: "2.5.1", State: agentcli.Elsewhere},
+	}
+	v := s.openAgent()
+	p := &v.programs
+	s.settle("the agents installed", func() bool { return p.read })
+	s.push(&p.buttons[agentcli.ClaudeCode].connect)
+	s.settle("the connection", func() bool { return p.busy == "" && p.list[0].State == agentcli.Connected })
+	s.push(&p.buttons[agentcli.ClaudeCode].disconnect)
+	s.settle("the disconnection", func() bool { return p.busy == "" && p.list[0].State == agentcli.Absent })
+	s.app.agentMu.Lock()
+	s.app.broken = errors.New("no such command")
+	s.app.agentMu.Unlock()
+	s.push(&p.buttons[agentcli.OpenCode].connect)
+	s.settle("the refusal", func() bool { return p.busy == "" })
+	if p.list[1].State != agentcli.Elsewhere || len(s.app.changed) != 3 {
+		t.Errorf("after a failure: %+v, %v", p.list, s.app.changed)
+	}
 }
 
 func (s *shell) openAgent() *agentForm {

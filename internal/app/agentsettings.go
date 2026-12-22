@@ -1,6 +1,7 @@
 package app
 
 import (
+	"context"
 	"encoding/json"
 	"log"
 	"os"
@@ -9,6 +10,7 @@ import (
 	"strings"
 
 	"SnmpLens/internal/agent"
+	"SnmpLens/internal/agentcli"
 	"SnmpLens/pkg/flatpak"
 )
 
@@ -159,6 +161,27 @@ func (a *App) dropGrants() {
 	if _, err := agent.Change(dir, func(acc *agent.Access) { acc.Targets = slices.DeleteFunc(acc.Targets, gone) }); err != nil {
 		log.Printf("agent: the targets removed could not be taken back: %v", err)
 	}
+}
+
+// AgentPrograms are the agents installed for this person, each with whether it
+// starts this copy's server; seen is false in a Flatpak, whose sandbox shows
+// none of the computer's programs. It starts each of them, so it is asked for
+// when the section is opened and not every time the section reads itself.
+func (l *Lifecycle) AgentPrograms(ctx context.Context) (programs []agentcli.Program, seen bool) {
+	if flatpak.Sandboxed() {
+		return nil, false
+	}
+	return agentcli.List(ctx, agentCommand()), true
+}
+
+// ConnectAgent adds this copy's server to the program id.
+func (l *Lifecycle) ConnectAgent(ctx context.Context, id string) error {
+	return agentcli.Connect(ctx, id, agentCommand())
+}
+
+// DisconnectAgent takes it out again.
+func (l *Lifecycle) DisconnectAgent(ctx context.Context, id string) error {
+	return agentcli.Disconnect(ctx, id)
 }
 
 // AgentSettings is the Agent section of the settings, read afresh.

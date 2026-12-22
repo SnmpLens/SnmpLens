@@ -714,8 +714,16 @@ of sources is NO condition, so nothing granted is answered before anything is as
 say so, since an empty journal reads as a quiet network. The calls themselves stay out of the journal, whose caps
 they would fill.
 
-Settings > Agent is the native window's alone (`internal/native/agent.go`): the switch, the targets, the command and
-the configuration to paste, the newest calls. It is written as it is ticked, never by Save.
+Settings > Agent is the native window's alone (`internal/native/agent.go`): the switch, the targets, the agents found
+on the computer, the command and the configuration to paste, the newest calls. It is written as it is ticked, never
+by Save.
+
+**An agent is found, and connected through its own command** (`internal/agentcli`): `claude`, `codex`, `gemini` and
+`opencode` each write their own configuration; Claude Desktop has no command, so its file is rewritten with everything
+else kept, and left alone when it cannot be read. Two things there are not tidiness. A program is one that ANSWERS
+`--version`: an editor's extension leaves a `copilot` behind that only says how to install it. And it is looked for
+beyond the PATH, and run with its own directory on it: an application started from a desktop has none of what a
+shell's profile adds, which is where nvm's node and `~/.local/bin` are. A Flatpak sees none of them and says so.
 
 ## Backend layout (`pkg/`)
 

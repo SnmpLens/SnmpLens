@@ -2311,6 +2311,8 @@
       "done": "Les paramètres sont revenus à leurs valeurs par défaut."
     },
     "assistant": {
+      "ask": "Demander à l’assistant",
+      "explain": "Explique-moi ceci : qu’est-ce que cela signifie, et y a-t-il quelque chose à faire ?",
       "title": "Assistant",
       "open": "Assistant (Ctrl+I)",
       "fresh": "Nouvelle conversation",

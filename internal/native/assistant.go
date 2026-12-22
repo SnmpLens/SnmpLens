@@ -52,7 +52,9 @@ type chatEntry struct {
 	// A call's: its ID, whether it ended, and whether it was refused.
 	id           string
 	done, failed bool
-	copy         widget.Clickable
+	// about is what a question was attached to.
+	about string
+	copy  widget.Clickable
 
 	// blocks are the answer read as Markdown, readFrom what it was read from.
 	blocks   []noteBlock
@@ -76,6 +78,10 @@ type assistantPanel struct {
 	gen                           int
 	starting, answering, stopping bool
 	entries                       []*chatEntry
+
+	// attached is what the next question is about (assistantask.go).
+	attached *attachment
+	detach   widget.Clickable
 
 	question widget.Editor
 	list     widget.List
@@ -170,6 +176,9 @@ func (u *ui) updateAssistant(gtx C) {
 		p.stopping = true
 		p.session.Stop()
 	}
+	if p.detach.Clicked(gtx) {
+		p.attached, p.focus = nil, true
+	}
 	if p.fresh.Clicked(gtx) {
 		p.restart()
 	}
@@ -197,7 +206,7 @@ func (p *assistantPanel) restart() {
 	if s := p.session; s != nil {
 		go s.Close()
 	}
-	p.session, p.entries = nil, nil
+	p.session, p.entries, p.attached = nil, nil, nil
 	p.gen++
 	p.starting, p.answering, p.stopping, p.focus = false, false, false, true
 }
@@ -212,7 +221,12 @@ func (u *ui) askAssistant(question string) {
 		return
 	}
 	p.question.SetText("")
-	p.add(&chatEntry{kind: chatQuestion, text: question})
+	entry := &chatEntry{kind: chatQuestion, text: question}
+	question = withAttached(question, p.attached)
+	if p.attached != nil {
+		entry.about, p.attached = p.attached.label, nil
+	}
+	p.add(entry)
 	p.answering, p.stopping = true, false
 	p.list.Position.BeforeEnd = false
 	u.readAssistantAccess()

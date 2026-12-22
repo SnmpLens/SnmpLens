@@ -493,6 +493,7 @@ const (
 	actWalkTable
 	actAddFavourite
 	actRemoveFavourite
+	actAsk
 )
 
 // menuItems is buildContextMenuItems: copying, then what can be asked of a
@@ -530,6 +531,10 @@ func (u *ui) menuItems(n *mib.Node) ([]kit.MenuItem, []menuAction) {
 		add(actRemoveFavourite, tr.T("mib.contextMenu.removeFavorite"), "star", false)
 	} else {
 		add(actAddFavourite, tr.T("mib.contextMenu.addFavorite"), "star", false)
+	}
+	if u.m.assist.found {
+		line()
+		add(actAsk, tr.T("native.assistant.ask"), "message-square", false)
 	}
 	return items, acts
 }
@@ -571,6 +576,8 @@ func (u *ui) act(gtx C, a menuAction, n *mib.Node) {
 			u.saveFavourites()
 		}
 		u.toasts.Add(u.tr.T("mib.addedFavorite", "name", n.Name), kit.StateGood, gtx.Now)
+	case actAsk:
+		u.askAboutNode(n)
 	case actRemoveFavourite:
 		u.removeFavourite(n.Oid)
 		u.toasts.Add(u.tr.T("mib.removedFavorite", "name", n.Name), kit.StateGood, gtx.Now)

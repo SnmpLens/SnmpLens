@@ -147,6 +147,7 @@ func (u *ui) assistantView(gtx C) D {
 				})
 			}),
 			layout.Rigid(u.assistantAccess),
+			layout.Rigid(u.attachedView),
 			layout.Rigid(layout.Spacer{Height: 8}.Layout),
 			layout.Rigid(u.assistantQuestion),
 		)
@@ -271,7 +272,13 @@ func (u *ui) chatView(gtx C, i int) D {
 		switch e.kind {
 		case chatQuestion:
 			m := op.Record(gtx.Ops)
-			dims := layout.UniformInset(9).Layout(gtx, th.Label(13, c.Text, u.anon.shownText(e.text)).Wrapped(0).Layout)
+			dims := layout.UniformInset(9).Layout(gtx, func(gtx C) D {
+				said := th.Label(13, c.Text, u.anon.shownText(e.text)).Wrapped(0).Layout
+				if e.about == "" {
+					return said(gtx)
+				}
+				return u.rows(gtx, 4, func(gtx C) D { return u.aboutLine(gtx, e.about) }, said)
+			})
 			call := m.Stop()
 			kit.Fill(gtx, c.Cell, image.Rectangle{Max: dims.Size}, gtx.Dp(6))
 			call.Add(gtx.Ops)

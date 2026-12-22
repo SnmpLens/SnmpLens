@@ -75,6 +75,8 @@ type trapItem struct {
 	raw             json.RawMessage
 	open            bool
 	row, copySource widget.Clickable
+	ask             widget.Clickable
+	askTip          kit.Tip
 	messageTip      kit.Tip
 	sourceTip       kit.Tip
 }
@@ -581,6 +583,9 @@ func (u *ui) trapsUpdate(gtx C, f frame) {
 		}
 		if t.copySource.Clicked(gtx) {
 			u.copyAs(gtx, t.source, "Source")
+		}
+		if t.ask.Clicked(gtx) {
+			u.askAboutTrap(t)
 		}
 		if !t.open {
 			continue

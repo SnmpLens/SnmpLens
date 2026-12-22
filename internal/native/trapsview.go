@@ -401,6 +401,7 @@ func (u *ui) trapRow(gtx C, t *trapItem) D {
 					layout.Flexed(1, func(gtx C) D {
 						return th.Tip(&t.messageTip, message).Layout(gtx, th.Label(13, c.Text, message).Layout)
 					}),
+					layout.Rigid(func(gtx C) D { return u.askButton(gtx, &t.ask, &t.askTip) }),
 				)
 			})
 			call := m.Stop()

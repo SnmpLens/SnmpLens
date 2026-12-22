@@ -29,6 +29,9 @@ type Access struct {
 	// Targets are the addresses it may query, as the target list writes them.
 	// One that is not in that list any more gives access to nothing.
 	Targets []string `json:"targets"`
+	// Writes is whether the assistant may propose values to write to them.
+	// Each is shown to the person, and sent by the window when they say so.
+	Writes bool `json:"writes,omitempty"`
 }
 
 // Allows says whether the agent may query address.

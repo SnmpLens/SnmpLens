@@ -1,0 +1,227 @@
+package app
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"strconv"
+	"strings"
+	"time"
+
+	"SnmpLens/internal/agent"
+	"SnmpLens/pkg/mib"
+	"SnmpLens/pkg/snmp"
+)
+
+// A value the assistant proposes to write. Its process says whether it could
+// be written and what it would replace; the window works the same out again
+// for itself, from the proposal alone, shows that and not what the agent says
+// of it, and is the one that sends it when the person presses the button.
+
+// ErrWritesOff is a proposal to write while the person allows none.
+var ErrWritesOff = errors.New("proposing values to write is switched off in SnmpLens: it is switched on in SnmpLens, Settings > Agent, by the person using it")
+
+// maxSet is how many objects one proposal writes, in one request.
+const maxSet = 10
+
+// PlannedSet is one object that would be written.
+type PlannedSet struct {
+	Name, OID string
+	// Value and Type are what is sent; Shown is the value as it reads, an
+	// enumeration's by its name.
+	Value, Type, Shown string
+	// Current is what the device answers now, Absent that it has no such
+	// instance yet.
+	Current string
+	Absent  bool
+}
+
+// SetPlan is what a proposal comes to on its device.
+type SetPlan struct {
+	Target, Label string
+	Changes       []PlannedSet
+}
+
+// writeTo is the device a proposal is for, when writing to it may be proposed.
+func (r *AgentReader) writeTo(name string) (AgentDevice, error) {
+	acc, err := r.access()
+	if err != nil {
+		return AgentDevice{}, err
+	}
+	if !acc.Writes {
+		return AgentDevice{}, ErrWritesOff
+	}
+	return r.Device(name)
+}
+
+// CheckSet is what a proposal comes to, for the agent's process.
+func (r *AgentReader) CheckSet(ctx context.Context, p agent.SetProposal) (SetPlan, error) {
+	dev, err := r.writeTo(p.Target)
+	if err != nil {
+		return SetPlan{}, err
+	}
+	mibs, err := r.MIBs(ctx)
+	if err != nil {
+		return SetPlan{}, err
+	}
+	return planSet(mibs, dev, p.Changes, func(oids []string) (*snmp.MultiResult, error) { return r.Get(ctx, dev.Address, oids) })
+}
+
+// PlanSet is what a proposal comes to, for the window.
+func (l *Lifecycle) PlanSet(p agent.SetProposal) (SetPlan, error) {
+	a := l.a
+	dev, err := (&AgentReader{a: a, dir: a.localDataDir()}).writeTo(p.Target)
+	if err != nil {
+		return SetPlan{}, err
+	}
+	return planSet(a.mibService, dev, p.Changes, func(oids []string) (*snmp.MultiResult, error) {
+		id, err := a.open(targetIdentity(a.loadSettings(), dev.Address))
+		if err != nil {
+			return nil, err
+		}
+		ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+		defer cancel()
+		res := a.snmpClient.GetMany(ctx, []string{dev.Address}, oids, id.Community, id.SnmpVersion, id.Port, id.Timeout, id.Retries, id.v3())
+		if len(res) == 0 {
+			return nil, fmt.Errorf("%s did not answer", dev.Address)
+		}
+		return res[0], nil
+	})
+}
+
+// SendSet writes a plan, in one request the device takes whole or refuses
+// whole. What was allowed when it was shown is asked again.
+func (l *Lifecycle) SendSet(plan SetPlan) error {
+	a := l.a
+	dev, err := (&AgentReader{a: a, dir: a.localDataDir()}).writeTo(plan.Target)
+	if err != nil {
+		return err
+	}
+	if dev.Address != plan.Target || len(plan.Changes) == 0 {
+		return ErrNotGranted
+	}
+	vars := make([]snmp.SetVar, len(plan.Changes))
+	for i, c := range plan.Changes {
+		vars[i] = snmp.SetVar{Oid: c.OID, Value: c.Value, Type: c.Type}
+	}
+	start := time.Now()
+	res, err := a.writeRow(dev.Address, vars)
+	if err != nil {
+		return err
+	}
+	// Kept in the history as a SET made by hand is, an entry an object.
+	version := targetIdentity(a.loadSettings(), dev.Address).SnmpVersion
+	for _, c := range plan.Changes {
+		a.remember(map[string]any{
+			"operation": OpSet, "targets": []string{dev.Address}, "oid": c.OID, "version": version, "value": c.Value, "valueType": c.Type,
+			"results": []*snmp.BulkResult{res}, "success": res.Error == "",
+		}, start)
+	}
+	if res.Error != "" {
+		return errors.New(res.Error)
+	}
+	return nil
+}
+
+func planSet(mibs *mib.Service, dev AgentDevice, changes []agent.SetChange, get func([]string) (*snmp.MultiResult, error)) (SetPlan, error) {
+	plan := SetPlan{Target: dev.Address, Label: dev.Label}
+	switch n := len(changes); {
+	case n == 0:
+		return plan, errors.New("there is nothing to write: give at least one object and its value")
+	case n > maxSet:
+		return plan, fmt.Errorf("%d objects: at most %d are written at once", n, maxSet)
+	}
+	oids := make([]string, len(changes))
+	infos := make([]mib.ObjectInfo, len(changes))
+	for i, c := range changes {
+		o, err := mibs.Describe(c.Object)
+		if err != nil {
+			return plan, err
+		}
+		switch {
+		case o.Kind == "Scalar" && (o.Instance == "" || o.Instance == "0"):
+			o.Instance = "0"
+		case o.Kind == "Column" && o.Instance != "":
+		case o.Kind == "Column":
+			return plan, fmt.Errorf("%s is a table's column: say which row, by its instance (%s.1)", o.Name, o.Name)
+		default:
+			return plan, fmt.Errorf("the loaded MIBs give no object that can be written at %s, only %s", c.Object, o.Name)
+		}
+		if !strings.Contains(strings.ToLower(o.Access), "write") {
+			return plan, fmt.Errorf("%s cannot be written: its MIB says %s", o.Name, o.Access)
+		}
+		s := PlannedSet{Name: o.Name + "." + o.Instance, OID: o.Oid + "." + o.Instance, Type: o.WireType, Value: c.Value}
+		if s.Value, err = enumNumber(o, c.Value); err != nil {
+			return plan, err
+		}
+		if s.Type == "" {
+			return plan, fmt.Errorf("the loaded MIBs do not say what type %s is sent as", o.Name)
+		}
+		if err := snmp.CheckSetValue(s.OID, s.Value, s.Type); err != nil {
+			return plan, fmt.Errorf("%s: %w", s.Name, err)
+		}
+		s.Shown = enumShown(o, s.Value)
+		oids[i], infos[i] = s.OID, o
+		for _, other := range plan.Changes {
+			if other.OID == s.OID {
+				return plan, fmt.Errorf("%s is written twice", s.Name)
+			}
+		}
+		plan.Changes = append(plan.Changes, s)
+	}
+	res, err := get(oids)
+	if err != nil {
+		return plan, err
+	}
+	for i := range plan.Changes {
+		c := &plan.Changes[i]
+		v, ok := res.Results[c.OID]
+		if !ok {
+			return plan, fmt.Errorf("%s could not be read first: %s", c.Name, cmpError(res.Errors[c.OID]))
+		}
+		switch v.Type {
+		case "NoSuchObject", "NoSuchInstance", "EndOfMibView":
+			c.Absent = true
+			continue
+		}
+		c.Current = enumShown(infos[i], fmt.Sprint(v.Value))
+	}
+	return plan, nil
+}
+
+func cmpError(s string) string {
+	if s == "" {
+		return "the device did not answer"
+	}
+	return s
+}
+
+// enumNumber is an enumeration's value by its number, given either by it or
+// by its name; any other object's value as it is.
+func enumNumber(o mib.ObjectInfo, value string) (string, error) {
+	if len(o.EnumValues) == 0 {
+		return value, nil
+	}
+	value = strings.TrimSpace(value)
+	name, _, _ := strings.Cut(value, "(")
+	if n, ok := o.EnumValues[name]; ok {
+		return strconv.FormatInt(n, 10), nil
+	}
+	if n, err := strconv.ParseInt(value, 10, 64); err == nil {
+		for _, v := range o.EnumValues {
+			if v == n {
+				return value, nil
+			}
+		}
+	}
+	return "", fmt.Errorf("%q is not a value of %s: mib_describe gives them", value, o.Name)
+}
+
+func enumShown(o mib.ObjectInfo, value string) string {
+	for name, v := range o.EnumValues {
+		if strconv.FormatInt(v, 10) == value {
+			return name + "(" + value + ")"
+		}
+	}
+	return value
+}

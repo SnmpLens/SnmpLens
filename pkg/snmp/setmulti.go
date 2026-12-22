@@ -86,6 +86,12 @@ func (c *Client) setMultipleSingle(target string, vars []SetVar, community, vers
 // Shared with the single-varbind SET rather than copied: two mappings of MIB
 // syntax to ASN.1 tag are two mappings that drift, and a wrong tag is refused
 // by the agent as wrongType with nothing saying which of the two was used.
+// CheckSetValue says why a value cannot be sent as a type, before anything is.
+func CheckSetValue(oid, value, valueType string) error {
+	_, err := buildPDU(oid, value, valueType)
+	return err
+}
+
 func buildPDU(oid, value, valueType string) (gosnmp.SnmpPDU, error) {
 	pdu := gosnmp.SnmpPDU{Name: oid}
 

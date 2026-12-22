@@ -17,6 +17,7 @@ import (
 const (
 	ToolProposeMib    = "mib_propose"
 	ToolProposePreset = "preset_propose"
+	ToolProposeSet    = "snmp_set_propose"
 )
 
 // AssistantFlag is the option of `SnmpLens mcp` that offers them.
@@ -40,6 +41,19 @@ type MibProposal struct {
 type PresetProposal struct {
 	Preset  preset.Preset `json:"preset" jsonschema:"the preset, as preset_format describes it"`
 	Summary string        `json:"summary,omitempty" jsonschema:"what it shows, in a line, in the person's language"`
+}
+
+// SetChange is one object to write.
+type SetChange struct {
+	Object string `json:"object" jsonschema:"the object with its instance, by name or numeric OID: ifAdminStatus.3, sysContact.0"`
+	Value  string `json:"value" jsonschema:"the value: an enumeration's by its name or number, a number, a text"`
+}
+
+// SetProposal is values to write to one device.
+type SetProposal struct {
+	Target  string      `json:"target" jsonschema:"the device, by its address or label as the targets tool lists it"`
+	Changes []SetChange `json:"changes" jsonschema:"what to write, in one request the device takes whole or refuses whole"`
+	Summary string      `json:"summary,omitempty" jsonschema:"what this does and why, in a line, in the person's language"`
 }
 
 // ApplyEdits is text once each edit is made. One whose passage is not there,

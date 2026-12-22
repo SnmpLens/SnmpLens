@@ -21,12 +21,14 @@ type ObjectInfo struct {
 	Module string
 	// Instance is what of the OID asked for is below the object named: the
 	// "3" of ifDescr.3, or the arcs no loaded MIB names.
-	Instance    string
-	Kind        string
-	Syntax      string
-	Access      string
-	Status      string
-	Units       string
+	Instance string
+	Kind     string
+	Syntax   string
+	Access   string
+	Status   string
+	Units    string
+	// WireType is the ASN.1 type a SET carries it as.
+	WireType    string
 	Description string
 	EnumValues  map[string]int64
 	// Vendor is whose the OID is under enterprises, when no loaded MIB says.
@@ -94,6 +96,7 @@ func describeNode(n *gm.Node) ObjectInfo {
 	}
 	if o := n.Object(); o != nil {
 		info.Syntax, info.Access, info.Units, info.EnumValues = gomibSyntax(o), gomibAccess(o.Access()), o.Units(), gomibEnums(o)
+		info.WireType = gomibWireType(o.Type())
 	}
 	return info
 }

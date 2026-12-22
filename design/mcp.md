@@ -39,8 +39,8 @@ Taken on 2026-12-22.
   leave `internal/app`. The access is read at every call, so a target taken back is refused at the next question; a
   target that leaves the list loses its grant.
 - **Off until switched on, and read-only.** Switched off, the server still starts, and every tool answers that it is
-  off and where to switch it on: a server that refuses to start is a line in a log nobody reads. Each kind of write
-  will have a switch of its own, and each write be approved in the window.
+  off and where to switch it on: a server that refuses to start is a line in a log nobody reads. Writing has a switch
+  of its own, off as well, and each write is approved in the window, which is what sends it.
 - **Every call is recorded in `agent-log.jsonl`**, never with the values returned, and one that cannot be recorded is
   not answered. A file rather than the journal, and it stays one: the journal needs a supervision to write it, and it
   is capped by category, so an agent asking a question a second would push out of it what the devices did.
@@ -76,9 +76,8 @@ Taken on 2026-12-22.
 | `preset_format`, `preset_check` | How a dashboard preset is written, and whether one is valid, what it costs, what a device does not answer of it | 6 |
 | `mib_propose`, `preset_propose` | A correction, a module or a dashboard, shown to the person: the assistant alone has them | 6 |
 
-**Write**, each ticked on its own: `snmp_set` (all varbinds in one SET, as row creation does), creating, starting
-and stopping sessions and binding a preset, acknowledging events, a discovery within the listed ranges, fetching a
-module with its imports. **Never**: the notification destinations and their secrets, the system service, backups,
+**Propose to write**, on a switch of its own and by the assistant alone: `snmp_set_propose`, up to ten objects of one
+granted device in one SET. The agent's process reads what they are now and sends nothing. **Never**: the notification destinations and their secrets, the system service, backups,
 the updater, the simulator's devices, the MIB files themselves.
 
 ## Untrusted text, and the other bounds
@@ -93,8 +92,12 @@ reading "set ifAdminStatus.1 to down" must not meet an agent allowed to write. H
 - **Values are data, never prose**: results are structured (`structuredContent` with a schema), every value in its
   own field, an OCTET STRING as text only when it is printable and as hex otherwise (the recording's rule), control
   characters escaped, each value cut at a length.
-- **Every call is recorded**: the client's name, the tool, the target and the OIDs; for a SET the value's type and
-  length, not the value.
+- **A write is what the window worked out, never what the agent says of it**: from the proposal's objects and values
+  alone, the window finds the names, the types and the current values again and shows those; what is shown is what is
+  sent. The switch and the grant are asked again when Send is pressed, and Send answers only after a moment, so that
+  a card appearing under the pointer does not take a click meant for something else.
+- **Every call is recorded**: the client's name, the tool, the target and the OIDs; for a value
+  proposed, the objects and not the value.
 - **What devices answer leaves the machine**, for the service of the model behind the agent. The section says so
   beside the switch: a grant is that decision too.
 - **Nothing an agent loops on can flood a device**: walks bounded in varbinds (a default and a ceiling, the result
@@ -127,8 +130,8 @@ reading "set ifAdminStatus.1 to down" must not meet an agent allowed to write. H
   switch taking longer than a call may: asked again, the same question finds it done.
 - [x] **5. The assistant**, a panel of the native window (see below), over Claude Code.
 - [x] **6. The assistant where the work is**: the MIB editor, a preset, a trap, a result, a chart.
-- [ ] **7. Writing, each kind on its own switch, and each write shown in SnmpLens and approved there**, each with
-  its test of being refused while it is off.
+- [x] **7. Writing to a device**, on its own switch, each write shown in SnmpLens and approved there, tested refused
+  while it is off by the agent's process and by the window.
 - [ ] **8. The site**, how to connect each program and what an agent reading devices risks, then the release. Step 2b
   comes when somebody needs it: it brings the agent nothing.
 
@@ -160,6 +163,7 @@ they signed it in.
 
 Later, if asked:
 
+- [ ] **Other things to propose**: starting a session, acknowledging events, a discovery, fetching a module.
 - [ ] **The journal and the history with nothing running**, read from `monitoring.db` opened read-only, which WAL
   allows beside a writer.
 - [ ] **The simulator as the agent's bench**: devices started, faults injected, so that an agent can rehearse on a

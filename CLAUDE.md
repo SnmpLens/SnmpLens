@@ -744,10 +744,18 @@ so `mib_propose` and `preset_propose` need no channel back: the agent's process 
 `mib_check` and `preset_check` do, and writes nothing, and the panel draws a call that ended well as a card. Its
 button puts a correction in the editor as one undoable edit, over the text as it is THEN — each passage found exactly
 once or nothing is written — and unsaved; or adds the preset to the library through `Lifecycle.AddPreset`, which
-validates it again and never writes over a file. The two are offered by `mcp --assistant` alone: anywhere else nothing
+validates it again and never writes over a file. The proposing tools are offered by `mcp --assistant` alone: anywhere else nothing
 would show them. The agent reads the editor's DRAFT when there is one (`AgentReader.MibFile`), so the draft is flushed
 before a question goes, and what became of a proposal is said in a line before the next question. `preset_format` is
 prose beside a schema: a test holds it to every widget kind and shape, and its example to `preset.Validate`.
+
+**A value for a device is proposed the same way, and sent by the window alone** (`snmp_set_propose`,
+`internal/app/agentset.go`), on a switch of its own, `Access.Writes`, off until ticked. What a device sends can steer
+an agent, so the card shows nothing the agent says but its summary: the window works the names, the wire types and
+the current values out again from the objects and the values (`Lifecycle.PlanSet`, `planSet`, the rule the agent's
+process answers with), and `SendSet` sends that plan in one SET, after asking for the switch and the grant again. Send
+answers 0.7 s after the card appears (`armAfter`). One that failed is not offered again: whether a device that did not
+answer took it is unknown. It is kept in the history, and a refusal journalled, as a SET made by hand.
 
 **An agent is found, and connected through its own command** (`internal/agentcli`): `claude`, `codex`, `gemini` and
 `opencode` each write their own configuration; Claude Desktop has no command, so its file is rewritten with everything

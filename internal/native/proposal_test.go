@@ -5,8 +5,10 @@ import (
 	"errors"
 	"strings"
 	"testing"
+	"time"
 
 	"SnmpLens/internal/agent"
+	"SnmpLens/internal/app"
 	"SnmpLens/internal/assistant"
 	"SnmpLens/pkg/mib"
 	"SnmpLens/pkg/preset"
@@ -209,5 +211,62 @@ func TestTheAssistantIsAskedFromTheEditorAndThePresets(t *testing.T) {
 	s.push(&s.u.settings.presets.make)
 	if s.u.settings.open || p.attached != nil || !strings.HasPrefix(p.question.Text(), s.u.tr.T("native.assistant.makePreset")) {
 		t.Errorf("a preset: settings open %v, %q", s.u.settings.open, p.question.Text())
+	}
+}
+
+func TestAProposedSetIsSentWhenAccepted(t *testing.T) {
+	s := newShell(t, 1400).allowed()
+	p := s.openAssistant()
+	s.app.plan = app.SetPlan{Target: "10.0.0.1", Label: "Core", Changes: []app.PlannedSet{
+		{Name: "ifAdminStatus.3", OID: "1.3.6.1.2.1.2.2.1.7.3", Value: "2", Type: "Integer", Shown: "down(2)", Current: "up(1)"}}}
+	in := agent.SetProposal{Target: "Core", Summary: "Harmless", Changes: []agent.SetChange{{Object: "ifAdminStatus.3", Value: "down"}}}
+	offered := func() *proposal {
+		pr := s.proposed(p, agent.ToolProposeSet, in, false)
+		s.settle("the plan", func() bool { return pr.state != proposalChecking })
+		s.frame()
+		return pr
+	}
+	pr := offered()
+	if d := s.drawn(); !strings.Contains(d, "ifAdminStatus.3") || !strings.Contains(d, "up(1)") || !strings.Contains(d, "down(2)") || !strings.Contains(d, "Core") {
+		t.Fatalf("the card: %q", d)
+	}
+	// Pressed the moment it appears, it is a click meant for something else.
+	pr.armed = s.gtx.Now.Add(time.Hour)
+	s.frame()
+	pr.apply.Click()
+	s.frame()
+	if len(s.app.fakeAssistant.written) != 0 || pr.state != proposalOffered {
+		t.Fatalf("sent before the button answers: %+v", pr)
+	}
+	pr.armed = time.Time{}
+	s.frame()
+	s.push(&pr.apply)
+	s.settle("sent", func() bool { return pr.state == proposalApplied })
+	if len(s.app.fakeAssistant.written) != 1 || s.app.fakeAssistant.written[0].Changes[0].Value != "2" {
+		t.Errorf("sent %+v", s.app.fakeAssistant.written)
+	}
+	if q := s.lastAsked(p, "well?"); !strings.Contains(q, "the device accepted") {
+		t.Errorf("told %q", q)
+	}
+
+	// Refused by the device: said, and not offered again.
+	s.app.sendErr = errors.New("set failed: notWritable")
+	pr = offered()
+	pr.armed = time.Time{}
+	s.frame()
+	s.push(&pr.apply)
+	s.settle("refused", func() bool { return pr.state == proposalRefused })
+	if !strings.Contains(pr.problem, "notWritable") || !strings.Contains(s.lastAsked(p, "?"), "notWritable") {
+		t.Errorf("refused: %+v", pr)
+	}
+	// Taken back in the settings since: nothing to press.
+	s.app.planErr = app.ErrWritesOff
+	if pr = offered(); pr.state != proposalRefused || pr.problem == "" {
+		t.Errorf("while it is off: %+v", pr)
+	}
+	pr.apply.Click()
+	s.frame()
+	if len(s.app.fakeAssistant.written) != 2 {
+		t.Errorf("%d were sent", len(s.app.fakeAssistant.written))
 	}
 }

@@ -42,6 +42,13 @@ func (f *fakeAgent) AllowAgent(on bool) error {
 	return nil
 }
 
+func (f *fakeAgent) AllowWrites(on bool) error {
+	f.agentMu.Lock()
+	defer f.agentMu.Unlock()
+	f.agent.Writes = on
+	return nil
+}
+
 func (f *fakeAgent) GrantAgent(addresses []string, on bool) error {
 	f.agentMu.Lock()
 	defer f.agentMu.Unlock()
@@ -130,6 +137,11 @@ func TestTheAgentSectionWritesWhatIsTicked(t *testing.T) {
 	if s.app.AgentSettings().Targets[0].Granted {
 		t.Error("the other target was granted with it")
 	}
+
+	s.tick(&v.writes)
+	s.settle("writing allowed", func() bool { return !v.saving && v.state.Writes })
+	s.tick(&v.writes)
+	s.settle("writing taken back", func() bool { return !v.saving && !v.state.Writes })
 
 	s.app.agentMu.Lock()
 	s.app.broken = errors.New("disk full")

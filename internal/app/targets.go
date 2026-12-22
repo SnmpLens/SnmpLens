@@ -641,8 +641,13 @@ func targetIdentity(d settingsDoc, address string) identity {
 	return id
 }
 
-// open opens the identity's sealed credentials with the settings' key.
+// open opens the identity's sealed credentials with the settings' key. An
+// identity holding none sealed — the defaults of settings never saved — needs
+// no key, and asking for one would make it.
 func (a *App) open(id identity) (identity, error) {
+	if !slices.ContainsFunc([]string{id.Community, id.V3.AuthPass, id.V3.PrivPass}, func(s string) bool { return strings.HasPrefix(s, settingsPrefix) }) {
+		return id, nil
+	}
 	plain, err := a.SettingsOpen([]string{id.Community, id.V3.AuthPass, id.V3.PrivPass})
 	if err != nil {
 		return id, fmt.Errorf("the stored identifiers cannot be opened: %w", err)

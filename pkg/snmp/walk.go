@@ -33,6 +33,12 @@ const walkRepetitions = 50
 // so an agent that refuses is not following it; asking for less is what gets
 // the walk done anyway. Bounded: fifty halves to one in six steps.
 func walk(g *gosnmp.GoSNMP, root string, visit gosnmp.WalkFunc) error {
+	return walkFrom(g, root, "", visit)
+}
+
+// walkFrom is walk resumed after the object after, which an earlier part of the
+// same walk ended on; "" starts at root.
+func walkFrom(g *gosnmp.GoSNMP, root, after string, visit gosnmp.WalkFunc) error {
 	if root == "" || root == "." {
 		root = ".1.3.6.1"
 	}
@@ -48,6 +54,12 @@ func walk(g *gosnmp.GoSNMP, root string, visit gosnmp.WalkFunc) error {
 	oid := root
 	first := true // no answer has been read yet
 	leaf := false // root is an object, asked for with a GET
+	if after != "" {
+		oid, first = "."+strings.TrimPrefix(after, "."), false
+		if !strings.HasPrefix(oid, root+".") {
+			return fmt.Errorf("%s is not under %s", after, root)
+		}
+	}
 	for {
 		var packet *gosnmp.SnmpPacket
 		var err error

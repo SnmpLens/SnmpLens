@@ -702,7 +702,8 @@
       "notify": "Notifications",
       "service": "Service",
       "presets": "Presets",
-      "backup": "Sauvegarde"
+      "backup": "Sauvegarde",
+      "agent": "Agent"
     },
     "general": {
       "updatesTitle": "Mises à jour",
@@ -2308,6 +2309,30 @@
     "reset": {
       "confirm": "Remettre tous les paramètres à leur valeur par défaut ? Les cibles, leurs surcharges et les profils d’identifiants partent avec eux, et la clé qui scelle leurs identifiants est oubliée. L’historique de supervision, les événements et les MIB restent.",
       "done": "Les paramètres sont revenus à leurs valeurs par défaut."
+    },
+    "agent": {
+      "title": "Accès d’un agent IA",
+      "hint": "Permet à un programme comme Claude Code ou Claude Desktop d’interroger SnmpLens sur vos équipements : lire des objets, parcourir une branche, lire une table, chercher dans les MIB. Il ne fait que lire, et ne voit jamais une communauté ni un mot de passe.",
+      "enable": "Autoriser un agent IA à utiliser SnmpLens",
+      "privacy": "Ce que répondent vos équipements est transmis à l’agent, et au service du modèle qu’il utilise. N’accordez que les cibles dont les données peuvent y être envoyées.",
+      "targetsTitle": "Cibles qu’il peut interroger",
+      "targetsHint": "Aucune autre adresse n’est accessible. Une cible retirée est refusée dès la question suivante.",
+      "noTargets": "Aucune cible pour l’instant : ajoutez-les dans la fenêtre Cibles.",
+      "all": "Toutes",
+      "none": "Aucune",
+      "granted": "{granted} sur {total}",
+      "connectTitle": "Connecter un agent",
+      "claudeCode": "Claude Code : lancez cette commande une fois, dans un terminal.",
+      "config": "Claude Desktop et la plupart des autres programmes : ajoutez ceci à leur configuration MCP.",
+      "command": "Commande",
+      "configuration": "Configuration",
+      "callsTitle": "Appels récents",
+      "callsHint": "Chaque appel est enregistré, sans les valeurs renvoyées.",
+      "noCalls": "Aucun agent n’a encore rien demandé.",
+      "ok": "Répondu",
+      "error": "Échec",
+      "refused": "Refusé",
+      "problem": "L’accès n’a pas pu être lu, rien n’est donc autorisé : {error}"
     }
   }
 }

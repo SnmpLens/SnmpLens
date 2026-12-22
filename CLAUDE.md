@@ -290,7 +290,8 @@ the version, is written into the settings document with every other field kept (
 sealed credentials are in the same document.
 
 **The settings come to the native window a section at a time** (`settings.go`, Ctrl+, or the header's button): General,
-SNMP (`snmp.go`, a copy written by Save, not offered at all over credentials that cannot be opened) and Service. `internal/app/windowsettings.go` reads the document as `withDefaults` does — a field of the wrong type takes
+SNMP (`snmp.go`, a copy written by Save, not offered at all over credentials that cannot be opened), Service and
+Agent (see **The agent's server (MCP)**). `internal/app/windowsettings.go` reads the document as `withDefaults` does — a field of the wrong type takes
 its default and the rest are kept — and writes only the fields a section owns (`changeSettings`, refused over a
 document it cannot read), within the bounds the webview's inputs have; `TestTheWindowReadsTheWebviewsDefaults` holds
 its defaults to `settingsStore.js`. Two rules of the window are Gio's and easy to break. **Its own keys are read after
@@ -664,6 +665,38 @@ on Linux without `CAP_NET_BIND_SERVICE`, or one Windows reserves or another prog
 used to be "port N is taken" whatever happened, which on Linux sent the operator looking for a program that was not
 there. The Traps tab says the same from the cause the `trapError` event carries (`utils/trapListenerError.js`, held to
 Go's causes by `tests/trapbind.test.mjs`).
+
+## The agent's server (MCP)
+
+`SnmpLens mcp` answers an AI agent — Claude Code, Claude Desktop, any client of the Model Context Protocol — over its
+standard input and output (`design/mcp.md`). The agent's program starts it, in a process of its own beside the window
+or without one, and it only reads: granted targets by GET, walk and table, and the loaded MIBs. Three packages, and
+the order matters. `internal/agent` is the two files both processes share: `agent.json`, the access, and
+`agent-log.jsonl`, what was asked. `internal/app/agentreader.go` is the only way that process reaches a device or a
+credential, so what it refuses is refused whatever tool is called. `internal/mcpserver` names the tools, bounds their
+answers and records each call; with `internal/cli` it is all that may depend on the SDK (`internal/layering`).
+
+**Nothing is allowed by accident.** An absent or damaged `agent.json` allows nothing, and it is read at every call, so
+a target unticked is refused at the next question with nothing to restart. A grant is an address of the target list
+and goes when the target does (`dropGrants`, on every write of the settings document by either window): added again
+one day, it is another target. An address that is not granted is refused before its question is read. A call that
+cannot be recorded is not answered.
+
+**That process writes nothing of the window's.** The secret store's file is rewritten whole on every `Set`, so its
+store refuses writes (`readOnlySecrets`), and `open` asks for the settings' key only when something is sealed, or a
+question would mint one. It opens no engine, which would take the directory's lock from the window. No answer carries
+a credential or a user name — a profile is named by the name the person gave it — and `server_test.go` looks for each
+in every answer.
+
+**An answer is a page.** A program cuts what is too long without saying so (Claude Code at 25 000 tokens), so a walk
+and a table stop at a number of rows, at 40 KB or at 45 seconds, with what was read and where to go on from
+(`pkg/snmp/page.go`). A table is read by its columns side by side and merged by instance: walked, its first page is
+`ifIndex` for every interface and nothing else. Every value is in a field of its own, since a sysDescr or an ifAlias
+is written by whoever configures the device and must read as data. Standard output is the protocol's alone:
+`mcpCommand` keeps the real one for the transport and points `os.Stdout` at stderr before anything else runs.
+
+Settings > Agent is the native window's alone (`internal/native/agent.go`): the switch, the targets, the command and
+the configuration to paste, the newest calls. It is written as it is ticked, never by Save.
 
 ## Backend layout (`pkg/`)
 

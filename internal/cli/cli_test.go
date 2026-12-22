@@ -1,10 +1,15 @@
 package cli
 
 import (
+	"bufio"
+	"encoding/json"
+	"io"
+	"log"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"strconv"
+	"strings"
 	"testing"
 	"time"
 
@@ -100,5 +105,59 @@ func TestTheArgumentsNameTheWindowThisOnce(t *testing.T) {
 				t.Errorf("%q does not open the window chosen", args)
 			}
 		}
+	}
+}
+
+// Standard output is the protocol's alone: what the server answers is JSON,
+// one message a line, and what anything else prints goes to stderr. An agent
+// allowed nothing still connects, and is told why nothing answers.
+func TestTheAgentsServerSpeaksOnStandardOutputOnly(t *testing.T) {
+	in, client, err := os.Pipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	read, out, err := os.Pipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	stdout, logs := os.Stdout, log.Writer()
+	os.Stdout = out
+	defer func() { os.Stdout = stdout; log.SetOutput(logs) }()
+
+	done := make(chan int, 1)
+	go func() {
+		done <- mcpCommand([]string{"--data-dir", t.TempDir()}, in, io.Discard)
+		out.Close()
+	}()
+	answers := bufio.NewScanner(read)
+	ask := func(line, want string) {
+		t.Helper()
+		if _, err := io.WriteString(client, line+"\n"); err != nil {
+			t.Fatal(err)
+		}
+		if want == "" {
+			return
+		}
+		if !answers.Scan() {
+			t.Fatalf("no answer to %s", line)
+		}
+		if !json.Valid(answers.Bytes()) || !strings.Contains(answers.Text(), want) {
+			t.Fatalf("answered %s, want %q in it", answers.Text(), want)
+		}
+	}
+	ask(`{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"t","version":"1"}}}`, `"snmplens"`)
+	ask(`{"jsonrpc":"2.0","method":"notifications/initialized"}`, "")
+	ask(`{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"targets","arguments":{}}}`, "switched off")
+	client.Close()
+	select {
+	case code := <-done:
+		if code != 0 {
+			t.Errorf("it ended with %d when its input ended", code)
+		}
+	case <-time.After(10 * time.Second):
+		t.Fatal("it did not end with its input")
+	}
+	if answers.Scan() {
+		t.Errorf("something else was written: %s", answers.Text())
 	}
 }

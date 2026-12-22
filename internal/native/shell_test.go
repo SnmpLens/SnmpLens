@@ -146,6 +146,7 @@ type fakeApp struct {
 	asked       []snmp.TestRequest
 	bound       []string
 	fakeService
+	fakeAgent
 	fakeSnmp
 	fakeOps
 	fakeOverrides

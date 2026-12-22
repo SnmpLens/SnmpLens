@@ -91,7 +91,13 @@ func (a *App) StateSave(key, value string) error {
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return err
 	}
-	return writeAtomic(filepath.Join(dir, key+stateFileSuffix), []byte(value))
+	if err := writeAtomic(filepath.Join(dir, key+stateFileSuffix), []byte(value)); err != nil {
+		return err
+	}
+	if key == "settings" {
+		a.dropGrants()
+	}
+	return nil
 }
 
 // StateRemove deletes one document; one never kept is no error.
@@ -102,6 +108,9 @@ func (a *App) StateRemove(key string) error {
 	err := os.Remove(filepath.Join(a.stateDir(), key+stateFileSuffix))
 	if errors.Is(err, os.ErrNotExist) {
 		return nil
+	}
+	if err == nil && key == "settings" {
+		a.dropGrants()
 	}
 	return err
 }

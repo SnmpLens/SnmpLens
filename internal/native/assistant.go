@@ -14,6 +14,7 @@ import (
 	"gioui.org/unit"
 	"gioui.org/widget"
 
+	"SnmpLens/internal/agent"
 	"SnmpLens/internal/agentcli"
 	"SnmpLens/internal/app"
 	"SnmpLens/internal/assistant"
@@ -36,6 +37,8 @@ type assistantSource interface {
 	StartAssistant(path, language string, emit func(assistant.Event)) (app.AssistantSession, error)
 	CheckPreset(preset.Preset) app.PresetDetail
 	AddPreset(preset.Preset) (string, error)
+	PlanSet(agent.SetProposal) (app.SetPlan, error)
+	SendSet(app.SetPlan) error
 }
 
 // chatKind is who wrote an entry.

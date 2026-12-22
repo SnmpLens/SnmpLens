@@ -5,8 +5,10 @@ import (
 	"fmt"
 	"strconv"
 	"strings"
+	"time"
 
 	"gioui.org/layout"
+	"gioui.org/op"
 	"gioui.org/widget"
 
 	"SnmpLens/internal/agent"
@@ -38,6 +40,8 @@ const (
 	proposalApplying
 	proposalApplied
 	proposalDeclined
+	// proposalRefused is one that cannot be applied: problem says why.
+	proposalRefused
 )
 
 type proposal struct {
@@ -52,6 +56,12 @@ type proposal struct {
 	preset *preset.Preset
 	detail app.PresetDetail
 	file   string // what it was added as
+
+	set  *agent.SetProposal
+	plan app.SetPlan
+	// armed is when the button that writes to a device answers: a card that
+	// comes under the pointer must not take the click meant for something else.
+	armed time.Time
 
 	all                      bool
 	apply, decline, more, to widget.Clickable
@@ -92,12 +102,36 @@ func proposalOf(tool, input string) *proposal {
 			return nil
 		}
 		return &proposal{preset: &in.Preset, summary: in.Summary}
+	case agent.ToolProposeSet:
+		var in agent.SetProposal
+		if json.Unmarshal([]byte(input), &in) != nil || len(in.Changes) == 0 {
+			return nil
+		}
+		return &proposal{set: &in, summary: in.Summary}
 	}
 	return nil
 }
 
-// offer shows a proposal whose call ended well.
+// armAfter is how long the button that writes to a device waits.
+const armAfter = 700 * time.Millisecond
+
+// offerProposal shows a proposal whose call ended well.
 func (u *ui) offerProposal(pr *proposal) {
+	if pr.set != nil {
+		// Worked out here from the proposal alone, with what the device answers
+		// this window: what is shown is what will be sent.
+		src, in := u.app, *pr.set
+		go func() {
+			plan, err := src.PlanSet(in)
+			u.m.post(func() {
+				pr.plan, pr.state, pr.armed = plan, proposalOffered, time.Now().Add(armAfter)
+				if err != nil {
+					pr.state, pr.problem = proposalRefused, err.Error()
+				}
+			})
+		}()
+		return
+	}
 	if pr.preset != nil {
 		pr.detail = u.app.CheckPreset(*pr.preset)
 		if len(pr.detail.Errors) > 0 {
@@ -131,11 +165,16 @@ func (u *ui) updateProposals(gtx C) {
 			pr.state = proposalDeclined
 			p.tell(pr, "declined")
 		case pr.apply.Clicked(gtx):
-			pr.problem = ""
-			if pr.mib != nil {
+			switch {
+			case pr.mib != nil:
+				pr.problem = ""
 				u.applyMib(pr)
-			} else {
+			case pr.preset != nil:
+				pr.problem = ""
 				u.applyPreset(pr)
+			case !gtx.Now.Before(pr.armed):
+				pr.problem = ""
+				u.sendSet(pr)
 			}
 		}
 	}
@@ -145,6 +184,9 @@ func (u *ui) updateProposals(gtx C) {
 // knows that it was shown.
 func (p *assistantPanel) tell(pr *proposal, what string) {
 	name := "the preset " + strconv.Quote(cmpOr(pr.file, "proposed"))
+	if pr.set != nil {
+		name = "the values proposed for " + strconv.Quote(pr.set.Target)
+	}
 	if pr.mib != nil {
 		name = "the proposal for " + strconv.Quote(pr.mib.File)
 	}
@@ -227,16 +269,38 @@ func (u *ui) applyPreset(pr *proposal) {
 	}()
 }
 
+func (u *ui) sendSet(pr *proposal) {
+	pr.state = proposalApplying
+	src, plan := u.app, pr.plan
+	go func() {
+		err := src.SendSet(plan)
+		u.m.post(func() {
+			if err != nil {
+				// Not offered again: what the device did with a request it did
+				// not answer is unknown, and the values shown may be old.
+				pr.state, pr.problem = proposalRefused, err.Error()
+				u.m.assist.tell(pr, "pressed Send, which ended in the error "+strconv.Quote(err.Error())+", for")
+				return
+			}
+			pr.state = proposalApplied
+			u.m.assist.tell(pr, "sent, and the device accepted,")
+		})
+	}()
+}
+
 // proposalView is the card.
 func (u *ui) proposalView(gtx C, pr *proposal) D {
 	th, tr, c := u.th, u.tr, u.th.C
 	title, glyph := "", "file-plus"
-	if pr.mib != nil {
+	switch {
+	case pr.mib != nil:
 		title = tr.T("native.assistant.correction", "name", pr.mib.File)
 		if pr.mib.Text != "" {
 			title = tr.T("native.assistant.wholeText", "name", pr.mib.File)
 		}
-	} else {
+	case pr.set != nil:
+		title, glyph = tr.T("native.assistant.writeTo", "name", u.anon.shownTarget(map[string]string{pr.plan.Target: pr.plan.Label}, cmpOr(pr.plan.Target, pr.set.Target))), "pencil"
+	default:
 		title, glyph = pr.preset.Name, "layers"
 	}
 	rows := []layout.Widget{func(gtx C) D {
@@ -249,7 +313,8 @@ func (u *ui) proposalView(gtx C, pr *proposal) D {
 	if s := strings.TrimSpace(pr.summary); s != "" {
 		rows = append(rows, th.Label(12.5, c.TextLight, u.anon.shownText(s)).Wrapped(6).Layout)
 	}
-	if pr.mib != nil {
+	switch {
+	case pr.mib != nil:
 		rows = append(rows, func(gtx C) D { return u.proposalDiff(gtx, pr) })
 		if n := len(pr.rows); n > proposalRows {
 			label := tr.T("native.assistant.showAll", "count", n)
@@ -258,7 +323,9 @@ func (u *ui) proposalView(gtx C, pr *proposal) D {
 			}
 			rows = append(rows, th.Button(&pr.more, kit.Tertiary, label).Smaller().Layout)
 		}
-	} else {
+	case pr.set != nil:
+		rows = append(rows, u.proposalSet(pr)...)
+	default:
 		rows = append(rows, u.proposalPreset(pr)...)
 	}
 	if pr.problem != "" {
@@ -270,10 +337,14 @@ func (u *ui) proposalView(gtx C, pr *proposal) D {
 		if pr.preset != nil {
 			said = tr.T("native.assistant.appliedPreset")
 		}
+		if pr.set != nil {
+			said = tr.T("native.assistant.appliedSet")
+		}
 		rows = append(rows, func(gtx C) D { return u.proposalOutcome(gtx, "check", said) })
 		if pr.preset != nil {
 			rows = append(rows, th.Button(&pr.to, kit.Secondary, tr.T("native.assistant.openPresets")).Smaller().Layout)
 		}
+	case proposalRefused:
 	case proposalDeclined:
 		rows = append(rows, func(gtx C) D { return u.proposalOutcome(gtx, "x", tr.T("native.assistant.declined")) })
 	default:
@@ -281,11 +352,18 @@ func (u *ui) proposalView(gtx C, pr *proposal) D {
 		if pr.preset != nil {
 			label = tr.T("native.assistant.addPreset")
 		}
-		off := pr.state != proposalOffered
+		off, kind := pr.state != proposalOffered, kit.Primary
+		if pr.set != nil {
+			label, kind = tr.T("native.assistant.send"), kit.Danger
+			if gtx.Now.Before(pr.armed) {
+				off = true
+				gtx.Execute(op.InvalidateCmd{At: pr.armed})
+			}
+		}
 		rows = append(rows, func(gtx C) D {
 			return kit.Flow(gtx, 8,
-				th.Button(&pr.apply, kit.Primary, label).Smaller().Off(off).Layout,
-				th.Button(&pr.decline, kit.Secondary, tr.T("native.assistant.decline")).Smaller().Off(off).Layout,
+				th.Button(&pr.apply, kind, label).Smaller().Off(off).Layout,
+				th.Button(&pr.decline, kit.Secondary, tr.T("native.assistant.decline")).Smaller().Off(pr.state != proposalOffered).Layout,
 			)
 		})
 	}
@@ -332,6 +410,26 @@ func (u *ui) proposalLine(gtx C, r lineRow) D {
 	}
 	gtx.Constraints.Min.X = gtx.Constraints.Max.X
 	return u.th.Code(11, col, mark+strings.ReplaceAll(r.text, "\t", "    ")).Wrapped(3).Layout(gtx)
+}
+
+// proposalSet is each object that would be written, with what it has now.
+func (u *ui) proposalSet(pr *proposal) []layout.Widget {
+	th, tr, c := u.th, u.tr, u.th.C
+	var rows []layout.Widget
+	for _, ch := range pr.plan.Changes {
+		now := ch.Current
+		if ch.Absent {
+			now = tr.T("native.assistant.absent")
+		}
+		rows = append(rows, func(gtx C) D {
+			return u.rows(gtx, 2,
+				th.Code(12, c.Text, ch.Name).Wrapped(2).Layout,
+				th.Code(12, c.Bad, "− "+u.anon.shownText(now)).Wrapped(3).Layout,
+				th.Code(12, c.Good, "+ "+u.anon.shownText(ch.Shown)).Wrapped(3).Layout,
+			)
+		})
+	}
+	return rows
 }
 
 // proposalPreset is what a preset shows and what it asks of a device.

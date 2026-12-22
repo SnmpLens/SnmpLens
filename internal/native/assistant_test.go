@@ -11,6 +11,7 @@ import (
 	"gioui.org/io/key"
 	"gioui.org/io/pointer"
 
+	"SnmpLens/internal/agent"
 	"SnmpLens/internal/agentcli"
 	"SnmpLens/internal/app"
 	"SnmpLens/internal/assistant"
@@ -30,10 +31,27 @@ type fakeAssistant struct {
 	closed   int
 	added    []preset.Preset
 	addErr   error
+	// plan is what a proposal to write comes to; written what was.
+	plan             app.SetPlan
+	planErr, sendErr error
+	written          []app.SetPlan
 }
 
 func (f *fakeAssistant) CheckPreset(p preset.Preset) app.PresetDetail {
 	return app.PresetDetail{Preset: p, Errors: preset.Validate(p), Cost: app.PresetCost{Cost: preset.Estimate(p)}}
+}
+
+func (f *fakeAssistant) PlanSet(agent.SetProposal) (app.SetPlan, error) {
+	f.asstMu.Lock()
+	defer f.asstMu.Unlock()
+	return f.plan, f.planErr
+}
+
+func (f *fakeAssistant) SendSet(p app.SetPlan) error {
+	f.asstMu.Lock()
+	defer f.asstMu.Unlock()
+	f.written = append(f.written, p)
+	return f.sendErr
 }
 
 func (f *fakeAssistant) AddPreset(p preset.Preset) (string, error) {

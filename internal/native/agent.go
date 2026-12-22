@@ -25,6 +25,7 @@ import (
 type agentSource interface {
 	AgentSettings() app.AgentSettings
 	AllowAgent(on bool) error
+	AllowWrites(on bool) error
 	GrantAgent(addresses []string, on bool) error
 	AgentPrograms(context.Context) (programs []agentcli.Program, seen bool)
 	ConnectAgent(ctx context.Context, id string) error
@@ -39,7 +40,7 @@ type agentForm struct {
 	reading, saving bool
 	readAt          time.Time
 
-	enabled                 widget.Bool
+	enabled, writes         widget.Bool
 	targets                 map[string]*widget.Bool
 	list                    widget.List
 	all, none               widget.Clickable
@@ -88,7 +89,7 @@ func (u *ui) readAgent(now time.Time) {
 
 func (v *agentForm) show(st app.AgentSettings) {
 	v.state = &st
-	v.enabled.Value = st.Enabled
+	v.enabled.Value, v.writes.Value = st.Enabled, st.Writes
 	boxes := map[string]*widget.Bool{}
 	for _, t := range st.Targets {
 		b := v.targets[t.Address]
@@ -211,6 +212,10 @@ func (u *ui) updateAgent(gtx C) {
 		on := v.enabled.Value
 		u.changeAgent(func(src agentSource) error { return src.AllowAgent(on) })
 	}
+	if v.writes.Update(gtx) {
+		on := v.writes.Value
+		u.changeAgent(func(src agentSource) error { return src.AllowWrites(on) })
+	}
 	var every []string
 	for _, t := range v.state.Targets {
 		every = append(every, t.Address)
@@ -249,6 +254,11 @@ func (u *ui) agentSection(gtx C) D {
 			}
 			rows = append(rows, u.note(tr.T("native.agent.privacy"), true))
 			return u.block(gtx, tr.T("native.agent.title"), tr.T("native.agent.hint"), rows...)
+		}),
+		gap,
+		layout.Rigid(func(gtx C) D {
+			return u.block(gtx, tr.T("native.agent.writesTitle"), tr.T("native.agent.writesHint"),
+				th.Checkbox(&v.writes, tr.T("native.agent.writes")).Off(v.saving || !st.Enabled).Layout)
 		}),
 		gap,
 		layout.Rigid(func(gtx C) D {

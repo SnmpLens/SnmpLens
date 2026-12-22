@@ -147,6 +147,44 @@ func addDrafting(s *mcp.Server, r *app.AgentReader, proposes bool) {
 			return out, err
 		},
 	})
+	add(s, r, tool[agent.SetProposal, setOut]{
+		name: agent.ToolProposeSet, title: "Propose values to write", device: true,
+		description: "Shows the person values to write to a device (SNMP SET), beside those it has now; SnmpLens sends them if they agree. Refused unless they allowed it. Only for a change they asked for.",
+		asked: func(in agent.SetProposal) (string, string) {
+			objects := make([]string, len(in.Changes))
+			for i, c := range in.Changes {
+				objects[i] = c.Object
+			}
+			return in.Target, strings.Join(objects, " ")
+		},
+		run: d.set,
+	})
+}
+
+type setOut struct {
+	Target  string      `json:"target"`
+	Changes []setChange `json:"changes"`
+	Note    string      `json:"note"`
+}
+
+type setChange struct {
+	Object  string `json:"object"`
+	OID     string `json:"oid"`
+	Current string `json:"current,omitempty" jsonschema:"what the device answers now"`
+	Absent  bool   `json:"absent,omitempty" jsonschema:"the device has no such instance yet"`
+	New     string `json:"new"`
+}
+
+func (d drafting) set(ctx context.Context, in agent.SetProposal) (setOut, error) {
+	plan, err := d.r.CheckSet(ctx, in)
+	if err != nil {
+		return setOut{}, said(err)
+	}
+	out := setOut{Target: plan.Target, Changes: []setChange{}, Note: proposed}
+	for _, c := range plan.Changes {
+		out.Changes = append(out.Changes, setChange{Object: c.Name, OID: c.OID, Current: cut(c.Current, valueMax), Absent: c.Absent, New: c.Shown})
+	}
+	return out, nil
 }
 
 const proposed = "It is shown to the person, who decides: say in a line what it does, and do not repeat it in the answer."

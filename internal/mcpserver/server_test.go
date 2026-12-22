@@ -148,7 +148,7 @@ func TestTheToolsSayTheyOnlyRead(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(res.Tools) != 19 {
+	if len(res.Tools) != 20 {
 		t.Errorf("%d tools", len(res.Tools))
 	}
 	// Those that propose are the Assistant's: elsewhere nothing would show

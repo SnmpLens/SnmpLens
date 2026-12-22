@@ -22,6 +22,8 @@ import (
 // AgentSettings is what the section shows.
 type AgentSettings struct {
 	Enabled bool
+	// Writes is whether the assistant may propose values to write.
+	Writes bool
 	// Problem is why the access could not be read; nothing is allowed then.
 	Problem string
 	// Targets is the target list, each with whether it is granted.
@@ -47,7 +49,7 @@ const recentCalls = 15
 func (a *App) agentSettings() AgentSettings {
 	dir := a.localDataDir()
 	acc, err := agent.Load(dir)
-	s := AgentSettings{Enabled: acc.Enabled}
+	s := AgentSettings{Enabled: acc.Enabled, Writes: acc.Writes}
 	if err != nil {
 		s.Problem = err.Error()
 	}
@@ -189,6 +191,13 @@ func (l *Lifecycle) AgentSettings() AgentSettings { return l.a.agentSettings() }
 
 // AllowAgent switches the access for AI agents on or off.
 func (l *Lifecycle) AllowAgent(on bool) error { return l.a.allowAgent(on) }
+
+// AllowWrites switches on or off that the assistant may propose values to
+// write.
+func (l *Lifecycle) AllowWrites(on bool) error {
+	_, err := agent.Change(l.a.localDataDir(), func(acc *agent.Access) { acc.Writes = on })
+	return err
+}
 
 // GrantAgent grants targets to the agent, or takes them back.
 func (l *Lifecycle) GrantAgent(addresses []string, on bool) error {

@@ -110,7 +110,8 @@ func bandNumber(s string) *float64 {
 type sessionCard struct {
 	id                                                        string
 	collapse, copyOID, stop, resume, remove, statsBtn, accept widget.Clickable
-	channels, latencyBtn                                      widget.Clickable
+	channels, latencyBtn, ask                                 widget.Clickable
+	askTip                                                    kit.Tip
 	collapsed                                                 bool
 	view, mode, layout                                        kit.Choice
 	// autoMode is whether the first typed reading has been looked at: a
@@ -391,6 +392,9 @@ func (u *ui) monitorUpdate(gtx C, f frame) {
 		u.rangeUpdate(gtx, id, c)
 		if c.copyOID.Clicked(gtx) {
 			u.copyAs(gtx, s.OID, u.tr.T("common.oid"))
+		}
+		if c.ask.Clicked(gtx) {
+			u.askAboutSession(s, f.all[s.ID])
 		}
 		c.view.Update(gtx)
 		c.mode.Update(gtx)

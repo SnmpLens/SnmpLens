@@ -71,6 +71,8 @@ func (f *fakeAssistant) questions() []string {
 	return append([]string(nil), f.heard...)
 }
 
+var doneEvent = assistant.Event{Kind: assistant.Done}
+
 // openAssistant opens the panel on a bench where access is on.
 func (s *shell) openAssistant() *assistantPanel {
 	s.t.Helper()

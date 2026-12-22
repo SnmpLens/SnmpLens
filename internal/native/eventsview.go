@@ -301,6 +301,13 @@ func (u *ui) eventRowView(gtx C, i int) D {
 			share(eventColumns.sum, func(gtx C) D {
 				return th.Tip(&r.sumTip, u.anon.shownText(e.Summary)).Layout(gtx, th.Label(12, c.Text, title).Layout)
 			}),
+			layout.Rigid(func(gtx C) D {
+				if !u.m.assist.found {
+					return D{}
+				}
+				gtx.Constraints.Min.X, gtx.Constraints.Max.X = 0, gtx.Dp(eventColumns.button)
+				return cell(gtx, func(gtx C) D { return u.askButton(gtx, &r.ask, &r.askTip) })
+			}),
 			fixed(eventColumns.button, func(gtx C) D {
 				if e.PayloadSize == 0 {
 					return D{}

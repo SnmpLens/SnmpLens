@@ -2311,6 +2311,8 @@
       "done": "The settings are back to their defaults."
     },
     "assistant": {
+      "ask": "Ask the assistant",
+      "explain": "Explain this to me: what does it mean, and is there something to do?",
       "title": "Assistant",
       "open": "Assistant (Ctrl+I)",
       "fresh": "New conversation",

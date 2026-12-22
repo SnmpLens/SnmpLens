@@ -589,6 +589,9 @@ func (u *ui) entryUpdate(gtx C, e *histEntry) {
 		return
 	}
 	for _, c := range e.shown.cards {
+		if c.ask.Clicked(gtx) {
+			u.askAboutResult(c)
+		}
 		if c.copyOID.Clicked(gtx) && c.res.Result != nil {
 			u.copyAs(gtx, c.res.Result.Oid, u.tr.T("common.oid"))
 		}

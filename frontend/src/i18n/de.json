@@ -2311,6 +2311,8 @@
       "done": "Die Einstellungen sind auf ihre Standardwerte zurückgesetzt."
     },
     "assistant": {
+      "ask": "Den Assistenten fragen",
+      "explain": "Erkläre mir das: Was bedeutet es, und ist etwas zu tun?",
       "title": "Assistent",
       "open": "Assistent (Strg+I)",
       "fresh": "Neue Unterhaltung",

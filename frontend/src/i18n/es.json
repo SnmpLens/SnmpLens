@@ -2311,6 +2311,8 @@
       "done": "Los ajustes han vuelto a sus valores predeterminados."
     },
     "assistant": {
+      "ask": "Preguntar al asistente",
+      "explain": "Explícame esto: ¿qué significa y hay algo que hacer?",
       "title": "Asistente",
       "open": "Asistente (Ctrl+I)",
       "fresh": "Nueva conversación",

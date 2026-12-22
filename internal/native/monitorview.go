@@ -405,6 +405,7 @@ func (u *ui) sessionHeader(gtx C, s storage.Session, card *sessionCard, byOID ma
 		func(gtx C) D {
 			return th.Tip(&card.copyTip, tr.T("common.copy")).Layout(gtx, func(gtx C) D { return u.smallIcon(gtx, &card.copyOID, "copy", c.Muted) })
 		},
+		func(gtx C) D { return u.askButton(gtx, &card.ask, &card.askTip) },
 		func(gtx C) D {
 			if running {
 				return u.pill(gtx, tr.T("monitor.running"), c.Good, kit.Mix(c.Good, c.Card, 0.15))

@@ -85,6 +85,8 @@ func severityColour(c kit.Colours, sev string) (color.NRGBA, bool) {
 // eventRow is what a row of the list keeps between frames.
 type eventRow struct {
 	sel, payload, ack widget.Clickable
+	ask               widget.Clickable
+	askTip            kit.Tip
 	srcTip, oidTip    kit.Tip
 	sumTip, sevTip    kit.Tip
 	payloadTip        kit.Tip
@@ -597,6 +599,9 @@ func (u *ui) eventsUpdate(gtx C) {
 		}
 		if r.ack.Clicked(gtx) && !e.Acked {
 			u.ackEvents([]string{e.ID})
+		}
+		if r.ask.Clicked(gtx) {
+			u.askAboutEvent(e)
 		}
 	}
 	if p.payload != nil && (p.payloadDlg.Dismissed(gtx) || p.payloadDone.Clicked(gtx)) {

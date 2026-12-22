@@ -358,7 +358,12 @@ func (u *ui) layout(gtx C) D {
 	u.operationsOverlays(gtx)
 	u.finderOverlay(gtx)
 	u.welcomeDialog(gtx)
-	u.th.Toasts(&u.toasts).Layout(gtx)
+	said := gtx
+	if p := u.m.assist; p.open && !p.over {
+		// Beside the assistant: its question is written in that corner.
+		said.Constraints.Max.X -= p.drawnAt
+	}
+	u.th.Toasts(&u.toasts).Layout(said)
 	u.shortcuts(gtx, class)
 	return dims
 }

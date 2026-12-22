@@ -145,6 +145,8 @@ type resultCard struct {
 	copyValue   widget.Clickable
 	findOID     widget.Clickable
 	findTip     kit.Tip
+	ask         widget.Clickable
+	askTip      kit.Tip
 	// finds are a walk's rows' finder buttons, by OID; version changes when
 	// the rows are named again, so the table sorts them again.
 	finds   map[string]*widget.Clickable

@@ -734,6 +734,9 @@ of its own under the data directory, because Claude Code brings what it remember
 started from the person's home, it put notes about something else entirely in the conversation. Another agent is added
 once it has been seen to obey. The conversation is the model's, so a window closed in background mode finds it again,
 and is written nowhere; the process ends when its standard input does, so none outlives SnmpLens.
+It is asked about what is on screen as well (`assistantask.go`): a trap, an event, a result, a monitoring session or a
+node of the tree is attached to the question, shown above it by its name and sent with it, 24 KB at most, in a block
+nothing a device wrote can end. The entry is not drawn where no agent was found.
 
 **An agent is found, and connected through its own command** (`internal/agentcli`): `claude`, `codex`, `gemini` and
 `opencode` each write their own configuration; Claude Desktop has no command, so its file is rewritten with everything

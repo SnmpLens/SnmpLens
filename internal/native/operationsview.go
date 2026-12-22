@@ -1,6 +1,7 @@
 package native
 
 import (
+	"image"
 	"io"
 	"strings"
 
@@ -103,6 +104,9 @@ func (u *ui) operationsUpdate(gtx C, f frame) {
 		}
 		if c.copyValue.Clicked(gtx) && c.res.Result != nil {
 			u.copyAs(gtx, rawText(c.res.Result.Value), u.tr.T("common.value"))
+		}
+		if c.ask.Clicked(gtx) {
+			u.askAboutResult(c)
 		}
 		if c.findOID.Clicked(gtx) && c.res.Result != nil {
 			u.openFinder(c.res.Result.Oid)
@@ -326,6 +330,8 @@ func (u *ui) resultCardView(gtx C, c *resultCard) D {
 					return th.Tag(gtx, th.C.Muted, count(int(c.res.ResponseTimeMs))+"ms")
 				})
 			}),
+			layout.Flexed(1, func(gtx C) D { return D{Size: image.Pt(gtx.Constraints.Min.X, 0)} }),
+			layout.Rigid(func(gtx C) D { return u.askButton(gtx, &c.ask, &c.askTip) }),
 		)
 	}}
 	switch {
@@ -476,12 +482,16 @@ func (u *ui) walkTable(gtx C, c *resultCard) D {
 // opMenuItems is a walk row's menu.
 func (u *ui) opMenuItems() []kit.MenuItem {
 	tr := u.tr
-	return []kit.MenuItem{
+	items := []kit.MenuItem{
 		{Label: tr.T("results.useInGet"), Icon: "download"},
 		{Line: true},
 		{Label: tr.T("common.copyOid"), Icon: "copy"},
 		{Label: tr.T("common.copyValue"), Icon: "copy"},
 	}
+	if u.m.assist.found {
+		items = append(items, kit.MenuItem{Line: true}, kit.MenuItem{Label: tr.T("native.assistant.ask"), Icon: "message-square"})
+	}
+	return items
 }
 
 // operationsOverlays draws a walk row's menu over the window, and does what
@@ -517,5 +527,7 @@ func (u *ui) operationsOverlays(gtx C) {
 		u.copyAs(gtx, r.oid, u.tr.T("common.oid"))
 	case 3:
 		u.copyAs(gtx, r.raw, u.tr.T("common.value"))
+	case 5:
+		u.askAboutRow(c, r)
 	}
 }

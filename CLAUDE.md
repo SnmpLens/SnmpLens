@@ -714,6 +714,12 @@ of sources is NO condition, so nothing granted is answered before anything is as
 say so, since an empty journal reads as a quiet network. The calls themselves stay out of the journal, whose caps
 they would fill.
 
+**A map is made for the agent as for the window, and outlives the question** (`internal/app/agentplaces.go`): the port
+map and the topology run the Network tab's scans over granted devices only, following no neighbour, one scan at a
+time. A Cisco switch is read VLAN by VLAN, longer on a large one than a call may take, so the scan goes on when the
+question gives up (`ErrStillScanning`) and is found by the same question asked again; kept two minutes, it is given
+only after the grant has been read again.
+
 Settings > Agent is the native window's alone (`internal/native/agent.go`): the switch, the targets, the agents found
 on the computer, the command and the configuration to paste, the newest calls. It is written as it is ticked, never
 by Save.

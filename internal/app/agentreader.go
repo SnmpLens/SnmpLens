@@ -57,6 +57,9 @@ type AgentReader struct {
 
 	// names holds the addresses the targets named by a host name have.
 	names hostNames
+
+	// scans are the port maps and the maps of the network.
+	scans agentScans
 }
 
 // ErrAgentOff is any question asked while the person allows no agent.

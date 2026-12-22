@@ -78,7 +78,10 @@ func (a *App) TopologyScan(req TopologyRequest) (topology.Graph, error) {
 		a.topologies.cancel = nil
 		a.topologies.mu.Unlock()
 	}()
+	return a.topologyOf(ctx, req)
+}
 
+func (a *App) topologyOf(ctx context.Context, req TopologyRequest) (topology.Graph, error) {
 	walk := func(r snmp.SnmpRequest) (portmap.Walk, error) {
 		var w portmap.Walk
 		err := a.snmpClient.Record(ctx, r, topology.Roots, func(p gosnmp.SnmpPDU) error {

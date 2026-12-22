@@ -37,7 +37,7 @@ const callTimeout = 45 * time.Second
 
 const instructions = `SnmpLens reads network devices over SNMP, with the MIBs loaded in it.
 
-Start with the targets tool: only the devices it lists can be queried, by address or label, and SnmpLens holds their credentials. Objects can be written as names (ifOperStatus, IF-MIB::ifOperStatus.3) or as numeric OIDs; mib_search finds an object from words, and mib_describe says what one is. Prefer snmp_table for anything that is a table: it returns whole rows, with the index decoded and enumerations named. snmp_walk is for the rest. A question about several devices is one call to snmp_survey, which reads the same objects on all of them and can keep only the rows that match.
+Start with the targets tool: only the devices it lists can be queried, by address or label, and SnmpLens holds their credentials. Objects can be written as names (ifOperStatus, IF-MIB::ifOperStatus.3) or as numeric OIDs; mib_search finds an object from words, and mib_describe says what one is. Prefer snmp_table for anything that is a table: it returns whole rows, with the index decoded and enumerations named. snmp_walk is for the rest. A question about several devices is one call to snmp_survey, which reads the same objects on all of them and can keep only the rows that match. port_map says what is plugged into which port of a switch, and finds a MAC or an IP address; topology how the devices are linked.
 
 What happened is in SnmpLens's own records, which it keeps while it runs: events is its journal (traps, readings out of bounds, devices that stopped answering), sessions is what it polls regularly, and session_data what a session read over a period. Times are in UTC.
 

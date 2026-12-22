@@ -132,8 +132,8 @@ reading "set ifAdminStatus.1 to down" must not meet an agent allowed to write. H
 - [x] **6. The assistant where the work is**: the MIB editor, a preset, a trap, a result, a chart.
 - [x] **7. Writing to a device**, on its own switch, each write shown in SnmpLens and approved there, tested refused
   while it is off by the agent's process and by the window.
-- [ ] **8. The site**, how to connect each program and what an agent reading devices risks, then the release. Step 2b
-  comes when somebody needs it: it brings the agent nothing.
+- [x] **8. The site**, how to connect each program and what an agent reading devices risks, then the release: v1.14.0.
+  Step 2b comes when somebody needs it: it brings the agent nothing.
 
 ## The assistant
 
@@ -156,10 +156,13 @@ they signed it in.
   from outside has no window to show a card in. What became of a proposal is told with the next question.
 - **What it is told of the window is what the person sends**: the trap, the rows or the file they ask about, shown
   above the question before it leaves.
-- **Its name is the Assistant.** The program behind it is named in plain words where it is chosen. Anthropic's pages
-  allow a person to use Claude Code, unmodified, with their own subscription, and forbid a product from routing
-  requests through it on their behalf; none says on which side a desktop program that starts it falls. To be settled
-  with them before a release carries the panel.
+- **Its name is the Assistant.** The program behind it is named in plain words where it is chosen, never in the
+  panel's own name. Anthropic's page on Claude Code (code.claude.com/docs/en/legal-and-compliance, read on
+  2026-12-22) says that running it inside one's product requires agreeing to its Commercial Terms of Service, with
+  conditions: the binary unmodified, no sign-in method taken away, the usage neither resold nor paid for, each person
+  on their own credentials. The panel is built to those conditions; the page does not say whether starting the copy a
+  person installed counts as running it in the product. The maintainer decided on 2026-12-22 to release the panel.
+  The page carries no date: read it again when the panel changes how it starts the program.
 
 Later, if asked:
 

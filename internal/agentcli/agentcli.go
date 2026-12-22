@@ -230,7 +230,8 @@ func (m *machine) find(command string) string {
 		for _, name := range names {
 			path := filepath.Join(dir, name)
 			info, err := os.Stat(path)
-			if err == nil && !info.IsDir() && (m.goos == "windows" || info.Mode()&0o111 != 0) {
+			// Windows keeps no such bit, whichever system m stands for.
+			if err == nil && !info.IsDir() && (runtime.GOOS == "windows" || info.Mode()&0o111 != 0) {
 				return path
 			}
 		}

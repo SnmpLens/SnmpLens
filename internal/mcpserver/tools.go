@@ -219,6 +219,7 @@ func addTools(s *mcp.Server, r *app.AgentReader) {
 		asked:       func(in modulesIn) (string, string) { return "", in.Query },
 		run:         t.modules,
 	})
+	addSupervisionTools(s, r)
 }
 
 type tools struct{ r *app.AgentReader }

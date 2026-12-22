@@ -2312,7 +2312,7 @@
     },
     "agent": {
       "title": "AI agent access",
-      "hint": "Lets a program such as Claude Code or Claude Desktop ask SnmpLens about your devices: read objects, walk a subtree, read a table, search the MIBs. It only reads, and it never sees a community or a password.",
+      "hint": "Lets a program such as Claude Code or Claude Desktop ask SnmpLens about your devices: read objects, walk a subtree, read a table, search the MIBs, go through the traps, the events and the monitoring sessions of those devices. It only reads, and it never sees a community or a password.",
       "enable": "Let an AI agent use SnmpLens",
       "privacy": "What your devices answer is sent to the agent, and to the service of the model behind it. Grant only the targets whose data may go there.",
       "targetsTitle": "Targets it may query",

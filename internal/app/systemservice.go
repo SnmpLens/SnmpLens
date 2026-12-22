@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"SnmpLens/internal/engine"
+	"SnmpLens/internal/localctl"
 	"SnmpLens/internal/remote"
 	"SnmpLens/internal/sysvc"
 	"SnmpLens/pkg/events"
@@ -64,6 +65,9 @@ type serviceLink struct {
 	// own supervision. Never both.
 	client *remote.Client
 	eng    *engine.Engine
+	// local answers for eng to the other processes of this account: an AI
+	// agent's (internal/localctl). Closed before eng is.
+	local *remote.Server
 	// reason and detail say why the window does not drive an installed service.
 	reason, detail string
 	// busy is set while this window installs, removes, starts or stops the
@@ -157,16 +161,8 @@ func (a *App) stopLink() {
 		close(a.svc.stop)
 		<-a.svc.done
 	}
-	a.svc.mu.Lock()
-	c, eng := a.svc.client, a.svc.eng
-	a.svc.client, a.svc.eng = nil, nil
-	a.svc.mu.Unlock()
-	if c != nil {
-		c.Close()
-	}
-	if eng != nil {
-		eng.Close()
-	}
+	a.dropService()
+	a.closeLocal()
 }
 
 // newLocalEngine makes the supervision the window runs on its own directory.
@@ -200,8 +196,15 @@ func (a *App) openLocal() {
 	} else {
 		eng.Start()
 	}
+	// Not over a directory this engine could not open: another process holds
+	// it, and answers for it.
+	var local *remote.Server
+	if eng.Storage() != nil {
+		local = remote.NewServer(eng, a.GetAppVersion())
+		localctl.Serve(a.localDataDir(), local)
+	}
 	a.svc.mu.Lock()
-	a.svc.eng, a.svc.idle = eng, idle
+	a.svc.eng, a.svc.idle, a.svc.local = eng, idle, local
 	a.svc.mu.Unlock()
 	a.link.Set(eng)
 	a.refreshTrayStatus()
@@ -211,9 +214,12 @@ func (a *App) openLocal() {
 // service starts, which it would poll beside and fight for the trap port.
 func (a *App) closeLocal() {
 	a.svc.mu.Lock()
-	eng := a.svc.eng
-	a.svc.eng = nil
+	eng, local := a.svc.eng, a.svc.local
+	a.svc.eng, a.svc.local = nil, nil
 	a.svc.mu.Unlock()
+	if local != nil {
+		local.Close()
+	}
 	if eng != nil {
 		eng.Close()
 	}
@@ -250,6 +256,10 @@ func (a *App) setReason(reason, detail string) {
 // dialService connects to the service when it runs and lets this account in. A
 // nil client comes with why not, when the service is installed.
 func (a *App) dialService() (*remote.Client, string, string) {
+	return dialServiceWith(a.forwardServiceEvent)
+}
+
+func dialServiceWith(onEvent func(name string, data []json.RawMessage)) (*remote.Client, string, string) {
 	if !sysvc.Supported() {
 		return nil, "", ""
 	}
@@ -269,7 +279,7 @@ func (a *App) dialService() (*remote.Client, string, string) {
 	case err != nil:
 		return nil, reasonUnreachable, err.Error()
 	}
-	c, err := remote.NewClient(conn, updater.Version, a.forwardServiceEvent)
+	c, err := remote.NewClient(conn, updater.Version, onEvent)
 	var ve *remote.VersionError
 	if errors.As(err, &ve) {
 		return nil, reasonVersion, err.Error()

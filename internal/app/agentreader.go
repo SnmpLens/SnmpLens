@@ -25,6 +25,10 @@ import (
 // window shows. It is the only way the agent's process reaches either, so what
 // it refuses is refused whatever tool is called, and no credential leaves it.
 //
+// What is supervised — the traps, the incidents, the sessions and what they
+// polled — it asks of the supervision that runs, wherever that is
+// (agentsupervision.go).
+//
 // It runs in a process of its own, beside the window or without one. It opens
 // no engine — that would start a supervision as a side effect of a question,
 // and take the directory's lock from the window — and it writes nothing: the
@@ -47,6 +51,9 @@ type AgentReader struct {
 	// however many questions the agent asks at once.
 	busyMu sync.Mutex
 	busy   map[string]chan struct{}
+
+	// names holds the addresses the targets named by a host name have.
+	names hostNames
 }
 
 // ErrAgentOff is any question asked while the person allows no agent.

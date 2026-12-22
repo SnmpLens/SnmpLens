@@ -216,9 +216,32 @@ func buildEventWhere(f events.Filter) (string, []interface{}) {
 		clauses = append(clauses, "source LIKE ?")
 		args = append(args, "%"+f.Source+"%")
 	}
+	if len(f.Sources) > 0 || len(f.TrapSources) > 0 {
+		var either []string
+		if len(f.Sources) > 0 {
+			either = append(either, "source IN ("+placeholders(len(f.Sources))+")")
+			for _, s := range f.Sources {
+				args = append(args, s)
+			}
+		}
+		if len(f.TrapSources) > 0 {
+			either = append(either, "(category = ? AND source IN ("+placeholders(len(f.TrapSources))+"))")
+			args = append(args, events.CategoryTrap)
+			for _, s := range f.TrapSources {
+				args = append(args, s)
+			}
+		}
+		clauses = append(clauses, "("+strings.Join(either, " OR ")+")")
+	}
 	if f.OID != "" {
 		clauses = append(clauses, "oid LIKE ?")
 		args = append(args, f.OID+"%")
+	}
+	if under := strings.Trim(f.Under, "."); under != "" {
+		// A trap's OID is kept as gosnmp writes it, with a leading dot; a
+		// reading's is not.
+		clauses = append(clauses, "(ltrim(oid, '.') = ? OR ltrim(oid, '.') LIKE ?)")
+		args = append(args, under, under+".%")
 	}
 	if f.SessionID != "" {
 		clauses = append(clauses, "session_id = ?")

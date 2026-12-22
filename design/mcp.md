@@ -17,9 +17,9 @@ the default, and what a request needs moved to Go with it: the targets, their ov
 the MIB selection are documents Go keeps (`state/`), and Go resolves a target's identifiers by itself
 (`targetIdentity`). The renderer has nothing left to hand over, which was most of the old step 2.
 
-- **The supervision runs without a window**, in `--headless` and in the system service, and only the service can be
+- **The supervision runs without a window**, in `--headless` and in the system service, and only the service could be
   driven from another process (`internal/remote`, over a pipe or a socket admitting its operators). The window's own
-  engine and `--headless` listen on nothing.
+  engine and `--headless` listened on nothing until step 2.
 - **The secret store can be read by a second process and not written by one**: its file backend rewrites the whole
   file on every `Set`, under a lock held in-process.
 - **Stdout is free on every platform.** The Windows build is a GUI program, and `attachConsole` leaves an output
@@ -31,7 +31,7 @@ Taken on 2026-12-22.
 
 - **A subcommand over stdio**: `SnmpLens mcp`, started by the agent's program. No port opened, so nothing to
   authenticate, and it runs as the person who configured it.
-- **Its process does the SNMP and the MIBs itself, and will ask the supervision for the rest.** A GET or a walk works
+- **Its process does the SNMP and the MIBs itself, and asks the supervision for the rest.** A GET or a walk works
   whether a window is open or not. It opens no engine: that would start a supervision as a side effect of a question
   and take the directory's lock from the window.
 - **The agent queries the targets it is granted, and no other**, ticked in Settings > Agent. The grant is an address
@@ -42,8 +42,14 @@ Taken on 2026-12-22.
   off and where to switch it on: a server that refuses to start is a line in a log nobody reads. Each kind of write
   will have a switch of its own.
 - **Every call is recorded in `agent-log.jsonl`**, never with the values returned, and one that cannot be recorded is
-  not answered. A file rather than the journal, because the journal needs a supervision to write it; the journal comes
-  with step 2.
+  not answered. A file rather than the journal, and it stays one: the journal needs a supervision to write it, and it
+  is capped by category, so an agent asking a question a second would push out of it what the devices did.
+- **The journal and the sessions are given for the granted targets alone**, whatever is asked: an event about no
+  target — the listener, a destination that failed — is not an agent's, and a session is described by its granted
+  targets. A trap names its sender by address and not by port, so one from an address two targets share is given
+  without saying whose.
+- **Nothing answers when nothing runs.** With no window, service or `--headless`, the three tools say so: an empty
+  journal would read as a quiet network.
 - **The section is the native window's alone**: nothing is added to the window that goes.
 - **The SDK** (`github.com/modelcontextprotocol/go-sdk`), pinned and moved by Dependabot. Measured on Linux, stripped:
   41.7 MB without it, 43.8 MB with the whole server, so 2.1 MB.
@@ -98,11 +104,16 @@ reading "set ifAdminStatus.1 to down" must not meet an agent allowed to write. H
 
 - [x] **1. Settings > Agent and `SnmpLens mcp`, reading devices and MIBs.** Tested through the SDK's own client
   against simulated devices.
-- [ ] **2. The supervision: traps, events, sessions, history.** The window's own engine and `--headless` listen like
-  the service, for their own account only: a Unix socket in the data directory (0600, the peer's uid checked, its
-  path held under the 104 bytes macOS allows) or a named pipe whose descriptor admits that user, the server's PID
-  checked by whoever dials. The engine's emitter becomes a fan-out. A window opened on a directory `--headless` holds
-  then DRIVES it instead of supervising nothing. The calls are journalled as events of their own kind.
+- [ ] **2. The supervision: traps, events, sessions, history.** In two pull requests.
+  - [x] **2a. Asked by the agent.** The window's own engine and `--headless` answer their own account
+    (`internal/localctl`): a Unix socket in the data directory, 0600, the peer's uid checked at both ends, its path
+    held under the 104 bytes macOS allows, or a named pipe whose descriptor admits that user and names it the owner,
+    which whoever dials checks. The agent's process asks the system service when the window would drive it, else that
+    channel, on a connection made for each question. The engine's emitter stays the window's: an agent asks and is
+    told nothing by itself, so there is nobody to broadcast to.
+  - [ ] **2b. Driven by a window.** A window opened on a directory `--headless` holds then DRIVES it instead of
+    supervising nothing. Both write the secret store, one file rewritten whole under a lock held in-process: it needs
+    a lock between processes first.
 - [ ] **3. Where things are plugged in**: `port_map` and `topology`, bounded in devices and time.
 - [ ] **4. Writing, each kind on its own switch**, each with its test of being refused while it is off.
 - [ ] **5. The site**, how to connect each program and what an agent reading devices risks, then the release.

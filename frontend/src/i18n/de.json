@@ -2312,7 +2312,7 @@
     },
     "agent": {
       "title": "Zugriff für KI-Agenten",
-      "hint": "Erlaubt einem Programm wie Claude Code oder Claude Desktop, SnmpLens zu Ihren Geräten zu befragen: Objekte lesen, einen Teilbaum durchlaufen, eine Tabelle lesen, die MIBs durchsuchen. Es liest nur und sieht nie eine Community oder ein Passwort.",
+      "hint": "Erlaubt einem Programm wie Claude Code oder Claude Desktop, SnmpLens zu Ihren Geräten zu befragen: Objekte lesen, einen Teilbaum durchlaufen, eine Tabelle lesen, die MIBs durchsuchen, die Traps, Ereignisse und Überwachungssitzungen dieser Geräte einsehen. Es liest nur und sieht nie eine Community oder ein Passwort.",
       "enable": "Einem KI-Agenten die Nutzung von SnmpLens erlauben",
       "privacy": "Was Ihre Geräte antworten, geht an den Agenten und an den Dienst des Modells dahinter. Geben Sie nur Ziele frei, deren Daten dorthin gelangen dürfen.",
       "targetsTitle": "Ziele, die er abfragen darf",

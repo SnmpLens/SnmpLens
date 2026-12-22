@@ -2312,7 +2312,7 @@
     },
     "agent": {
       "title": "Acceso de un agente de IA",
-      "hint": "Permite que un programa como Claude Code o Claude Desktop pregunte a SnmpLens por sus equipos: leer objetos, recorrer una rama, leer una tabla, buscar en las MIB. Solo lee, y nunca ve una comunidad ni una contraseña.",
+      "hint": "Permite que un programa como Claude Code o Claude Desktop pregunte a SnmpLens por sus equipos: leer objetos, recorrer una rama, leer una tabla, buscar en las MIB, consultar los traps, los eventos y las sesiones de supervisión de esos equipos. Solo lee, y nunca ve una comunidad ni una contraseña.",
       "enable": "Permitir que un agente de IA use SnmpLens",
       "privacy": "Lo que responden sus equipos se envía al agente y al servicio del modelo que utiliza. Conceda solo los objetivos cuyos datos puedan enviarse allí.",
       "targetsTitle": "Objetivos que puede consultar",

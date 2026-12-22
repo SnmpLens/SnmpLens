@@ -49,8 +49,17 @@ type Filter struct {
 	To          string   `json:"to,omitempty"`
 	Search      string   `json:"search,omitempty"`
 	UnackedOnly bool     `json:"unackedOnly,omitempty"`
-	Limit       int      `json:"limit,omitempty"`     // default 100, capped at 500
-	BeforeSeq   int64    `json:"beforeSeq,omitempty"` // keyset cursor; 0 = newest page
+	// Sources and TrapSources narrow it to what concerns certain devices, by
+	// their exact source: an event of any kind from one of Sources, or a trap
+	// from one of TrapSources, which names its sender by address alone where
+	// everything else names a target as the target list does.
+	Sources     []string `json:"sources,omitempty"`
+	TrapSources []string `json:"trapSources,omitempty"`
+	// Under keeps what concerns an OID or anything below it, by arcs, where OID
+	// is the beginning of a text being typed.
+	Under     string `json:"under,omitempty"`
+	Limit     int    `json:"limit,omitempty"`     // default 100, capped at 500
+	BeforeSeq int64  `json:"beforeSeq,omitempty"` // keyset cursor; 0 = newest page
 }
 
 // Page is one screenful of journal, newest first.

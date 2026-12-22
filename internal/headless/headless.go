@@ -14,6 +14,7 @@ import (
 	"path/filepath"
 
 	"SnmpLens/internal/engine"
+	"SnmpLens/internal/localctl"
 	"SnmpLens/internal/remote"
 	"SnmpLens/pkg/secrets"
 	"SnmpLens/pkg/service"
@@ -33,7 +34,9 @@ type Options struct {
 	// The system service passes one bound to the computer (secrets.OpenMachine).
 	Secrets secrets.Store
 	// Control, when given, is where windows connect to drive the supervision
-	// (internal/remote): the system service's named pipe.
+	// (internal/remote): the system service's named pipe. Without it, the
+	// supervision answers the other processes of its own account on the
+	// directory's channel (internal/localctl).
 	Control net.Listener
 }
 
@@ -69,11 +72,10 @@ func Start(opts Options) (*Host, error) {
 	}
 	eng := engine.New(engine.Options{DataDir: opts.DataDir, Config: cfg, Emitter: opts.Emitter,
 		Secrets: opts.Secrets, Version: opts.Version})
-	h := &Host{eng: eng}
+	h := &Host{eng: eng, srv: remote.NewServer(eng, opts.Version)}
 	if opts.Control != nil {
 		// The server is the engine's emitter: every window connected is told
 		// what a window running the engine itself would be.
-		h.srv = remote.NewServer(eng, opts.Version)
 		eng.SetEmitter(h.srv)
 	}
 	if err := eng.Open(); err != nil {
@@ -84,8 +86,10 @@ func Start(opts Options) (*Host, error) {
 		return nil, err
 	}
 	eng.Start()
-	if h.srv != nil {
+	if opts.Control != nil {
 		go func() { _ = h.srv.Serve(opts.Control) }()
+	} else {
+		localctl.Serve(opts.DataDir, h.srv)
 	}
 	return h, nil
 }
@@ -96,19 +100,12 @@ func (h *Host) Engine() *engine.Engine { return h.eng }
 // Stop stops the supervision: the windows let go of first, then the trap
 // listener, and the database last.
 func (h *Host) Stop() {
-	if h.srv != nil {
-		h.srv.Close()
-	}
+	h.srv.Close()
 	h.eng.Close()
 }
 
 // Windows is how many windows drive the supervision.
-func (h *Host) Windows() int {
-	if h.srv == nil {
-		return 0
-	}
-	return h.srv.Windows()
-}
+func (h *Host) Windows() int { return h.srv.Windows() }
 
 // Run starts the supervision and stops it when ctx is done.
 func Run(ctx context.Context, opts Options) error {

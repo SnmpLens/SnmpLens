@@ -670,8 +670,8 @@ Go's causes by `tests/trapbind.test.mjs`).
 
 `SnmpLens mcp` answers an AI agent — Claude Code, Claude Desktop, any client of the Model Context Protocol — over its
 standard input and output (`design/mcp.md`). The agent's program starts it, in a process of its own beside the window
-or without one, and it only reads: granted targets by GET, walk and table, and the loaded MIBs. Three packages, and
-the order matters. `internal/agent` is the two files both processes share: `agent.json`, the access, and
+or without one, and it only reads: granted targets by GET, walk and table, the loaded MIBs, and what is supervised of
+those targets. Three packages, and the order matters. `internal/agent` is the two files both processes share: `agent.json`, the access, and
 `agent-log.jsonl`, what was asked. `internal/app/agentreader.go` is the only way that process reaches a device or a
 credential, so what it refuses is refused whatever tool is called. `internal/mcpserver` names the tools, bounds their
 answers and records each call; with `internal/cli` it is all that may depend on the SDK (`internal/layering`).
@@ -702,6 +702,17 @@ answering. `mib_find_module` judges the files of the modules it gives and no oth
 the Library gives: judging every file is what the first Library search after a load pays, 54 s over 1 459 MIBs, longer
 than a call may take. A load or a judgement cannot be interrupted, so a question whose time runs out is answered
 `ErrStillReading` and the reading goes on for the next (`within`).
+
+**The journal and the sessions are asked of the supervision that runs** (`internal/app/agentsupervision.go`): the system
+service when the window would drive it, else the directory's own, the window's engine or `--headless`, which answers
+its account on `internal/localctl` — a socket in the data directory, or a pipe named after it, served over
+`internal/remote` as the service's is and only by whoever holds the directory's lock. The socket's file is left when it
+closes: removed then, it could already be the next supervision's. The connection is made for each question, since the
+supervision moves and a connection kept is sent every sample polled. Only what concerns the granted targets is given,
+by exact source (`events.Filter.Sources`; a trap names its sender by address alone, `TrapSources`), and an empty list
+of sources is NO condition, so nothing granted is answered before anything is asked. With nothing running the tools
+say so, since an empty journal reads as a quiet network. The calls themselves stay out of the journal, whose caps
+they would fill.
 
 Settings > Agent is the native window's alone (`internal/native/agent.go`): the switch, the targets, the command and
 the configuration to paste, the newest calls. It is written as it is ticked, never by Save.

@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"runtime"
 	"strings"
 	"testing"
 
@@ -36,9 +37,25 @@ type bench struct {
 	client          *mcp.ClientSession
 }
 
+// shortDir is a directory in which a supervision's socket has a path a
+// socket's address can hold: macOS's temporary directories are most of its 104
+// bytes already.
+func shortDir(t *testing.T) string {
+	t.Helper()
+	if runtime.GOOS != "darwin" {
+		return t.TempDir()
+	}
+	dir, err := os.MkdirTemp("/tmp", "snmplens-")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { os.RemoveAll(dir) })
+	return dir
+}
+
 func newBench(t *testing.T) *bench {
 	t.Helper()
-	b := &bench{t: t, dir: t.TempDir()}
+	b := &bench{t: t, dir: shortDir(t)}
 	b.catalyst = simtest.Start(t, simulator.Device{Model: "cisco-catalyst-24", Community: community})
 	b.linux = simtest.Start(t, simulator.Device{Versions: []string{"v3"}, Users: []simulator.User{{
 		Name: "ops-user", SecLevel: "AuthPriv", AuthProto: "SHA", AuthPass: authPass, PrivProto: "AES", PrivPass: privPass,
@@ -130,7 +147,7 @@ func TestTheToolsSayTheyOnlyRead(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(res.Tools) != 7 {
+	if len(res.Tools) != 10 {
 		t.Errorf("%d tools", len(res.Tools))
 	}
 	for _, tool := range res.Tools {

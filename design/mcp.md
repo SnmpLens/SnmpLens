@@ -72,6 +72,9 @@ Taken on 2026-12-22.
 | `events` | The journal: traps, threshold and reachability episodes, by time, kind, source | 2 |
 | `sessions`, `session_data` | The monitoring sessions and the history of their readings | 2 |
 | `port_map`, `topology` | Which port a MAC or an address is behind, and the neighbours | 4 |
+| `mib_source`, `mib_check` | A MIB file's text, and what is wrong with it, as it is or with corrections made | 6 |
+| `preset_format`, `preset_check` | How a dashboard preset is written, and whether one is valid, what it costs, what a device does not answer of it | 6 |
+| `mib_propose`, `preset_propose` | A correction, a module or a dashboard, shown to the person: the assistant alone has them | 6 |
 
 **Write**, each ticked on its own: `snmp_set` (all varbinds in one SET, as row creation does), creating, starting
 and stopping sessions and binding a preset, acknowledging events, a discovery within the listed ranges, fetching a
@@ -123,7 +126,7 @@ reading "set ifAdminStatus.1 to down" must not meet an agent allowed to write. H
   followed, since one that is only named was not granted. A scan outlives the question that started it, a large Cisco
   switch taking longer than a call may: asked again, the same question finds it done.
 - [x] **5. The assistant**, a panel of the native window (see below), over Claude Code.
-- [ ] **6. The assistant where the work is**: the MIB editor, a preset, a trap, a result, a chart.
+- [x] **6. The assistant where the work is**: the MIB editor, a preset, a trap, a result, a chart.
 - [ ] **7. Writing, each kind on its own switch, and each write shown in SnmpLens and approved there**, each with
   its test of being refused while it is off.
 - [ ] **8. The site**, how to connect each program and what an agent reading devices risks, then the release. Step 2b
@@ -144,8 +147,10 @@ they signed it in.
   time; the others are connected from outside, as in step 3.
 - **It proposes, the person applies.** A MIB corrected or a preset written comes back as a proposal the window shows
   — a difference in the editor, a preset with its cost and its problems — and nothing is written until it is
-  accepted. The proposal goes through a channel between the agent's process and the window, not through the text of
-  the answer, so an agent connected from outside proposes the same way.
+  accepted. The proposal is a call of a tool, which the window sees go by with everything it was given
+  (`internal/assistant`): the agent's process checks it and writes nothing, and the window draws it as a card whose
+  button applies it. The tools that propose are offered by `SnmpLens mcp --assistant` alone, since an agent connected
+  from outside has no window to show a card in. What became of a proposal is told with the next question.
 - **What it is told of the window is what the person sends**: the trap, the rows or the file they ask about, shown
   above the question before it leaves.
 - **Its name is the Assistant.** The program behind it is named in plain words where it is chosen. Anthropic's pages

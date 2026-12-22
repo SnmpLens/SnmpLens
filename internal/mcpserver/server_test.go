@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"reflect"
 	"runtime"
+	"slices"
 	"strings"
 	"testing"
 
@@ -81,7 +82,7 @@ func newBench(t *testing.T) *bench {
 
 	ctx := context.Background()
 	here, there := mcp.NewInMemoryTransports()
-	server, err := New(app.NewAgentReader(b.dir), "v0.0.0-test").Connect(ctx, there, nil)
+	server, err := New(app.NewAgentReader(b.dir), "v0.0.0-test", true).Connect(ctx, there, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -147,15 +148,31 @@ func TestTheToolsSayTheyOnlyRead(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(res.Tools) != 13 {
+	if len(res.Tools) != 19 {
 		t.Errorf("%d tools", len(res.Tools))
+	}
+	// Those that propose are the Assistant's: elsewhere nothing would show
+	// what they were given.
+	here, there := mcp.NewInMemoryTransports()
+	server, err := New(app.NewAgentReader(b.dir), "v0.0.0-test", false).Connect(context.Background(), there, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	outside, err := mcp.NewClient(&mcp.Implementation{Name: "other", Version: "1"}, nil).Connect(context.Background(), here, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { outside.Close(); server.Wait() }()
+	plain, err := outside.ListTools(context.Background(), nil)
+	if err != nil || len(plain.Tools) != 17 || slices.ContainsFunc(plain.Tools, func(t *mcp.Tool) bool { return strings.Contains(t.Name, "propose") }) {
+		t.Errorf("an agent connected from outside has %d tools (%v)", len(plain.Tools), err)
 	}
 	for _, tool := range res.Tools {
 		if tool.Annotations == nil || !tool.Annotations.ReadOnlyHint || tool.Annotations.OpenWorldHint == nil {
 			t.Errorf("%s does not say what it does", tool.Name)
 			continue
 		}
-		if snmp := strings.HasPrefix(tool.Name, "snmp_") || tool.Name == "port_map" || tool.Name == "topology"; *tool.Annotations.OpenWorldHint != snmp {
+		if snmp := strings.HasPrefix(tool.Name, "snmp_") || tool.Name == "port_map" || tool.Name == "topology" || tool.Name == "preset_check"; *tool.Annotations.OpenWorldHint != snmp {
 			t.Errorf("%s: reaching a device is said %v", tool.Name, !snmp)
 		}
 	}

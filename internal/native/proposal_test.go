@@ -1,0 +1,213 @@
+package native
+
+import (
+	"encoding/json"
+	"errors"
+	"strings"
+	"testing"
+
+	"SnmpLens/internal/agent"
+	"SnmpLens/internal/assistant"
+	"SnmpLens/pkg/mib"
+	"SnmpLens/pkg/preset"
+)
+
+// proposed has the agent call one of its tools that propose, and gives the
+// card.
+func (s *shell) proposed(p *assistantPanel, tool string, in any, failed bool) *proposal {
+	s.t.Helper()
+	body, err := json.Marshal(in)
+	if err != nil {
+		s.t.Fatal(err)
+	}
+	if p.session == nil {
+		s.u.askAssistant("correct it")
+		s.settle("the session", func() bool { return p.session != nil })
+	}
+	id := string(rune('a' + len(p.entries)))
+	s.app.fakeAssistant.says(assistant.Event{Kind: assistant.Call, ID: id, Tool: tool, Input: string(body)})
+	s.frame()
+	pr := p.entries[len(p.entries)-1].proposal
+	if pr == nil || pr.state != proposalChecking {
+		s.t.Fatalf("while it is checked: %+v", pr)
+	}
+	s.app.fakeAssistant.says(assistant.Event{Kind: assistant.CallDone, ID: id, Failed: failed})
+	s.app.fakeAssistant.says(doneEvent)
+	s.frame()
+	s.frame()
+	return pr
+}
+
+// lastAsked asks a question and gives what the agent was sent.
+func (s *shell) lastAsked(p *assistantPanel, q string) string {
+	s.t.Helper()
+	n := len(s.app.questions())
+	s.u.askAssistant(q)
+	s.settle("asked", func() bool { return len(s.app.questions()) == n+1 })
+	s.app.fakeAssistant.says(doneEvent)
+	s.frame()
+	return s.app.questions()[n]
+}
+
+func TestAProposedCorrectionGoesIntoTheEditorWhenAccepted(t *testing.T) {
+	s, e := editorShell(t)
+	s.allowed()
+	s.openFile(e, "OTHER-MIB")
+	before := e.buffer
+	first := strings.SplitN(before, "\n", 2)[0]
+	p := s.openAssistant()
+	fix := agent.MibProposal{File: "OTHER-MIB", Edits: []agent.MibEdit{{Old: first, New: first + " -- corrected"}}, Summary: "A remark"}
+
+	pr := s.proposed(p, agent.ToolProposeMib, fix, false)
+	if e.buffer != before || pr.state != proposalOffered {
+		t.Fatalf("written before it was accepted: %+v", pr)
+	}
+	if d := s.drawn(); !strings.Contains(d, "corrected") || !strings.Contains(d, "A remark") {
+		t.Errorf("the card does not show it: %q", d)
+	}
+	s.push(&pr.decline)
+	if e.buffer != before || pr.state != proposalDeclined {
+		t.Errorf("declined: %+v", pr)
+	}
+	if q := s.lastAsked(p, "another way"); !strings.Contains(q, `the person declined the proposal for "OTHER-MIB"`) || !strings.HasSuffix(q, "another way") {
+		t.Errorf("told %q", q)
+	}
+
+	pr = s.proposed(p, agent.ToolProposeMib, fix, false)
+	s.push(&pr.apply)
+	s.settle("in the editor", func() bool { return e.buffer != before })
+	if pr.state != proposalApplied || !strings.HasPrefix(e.buffer, first+" -- corrected\n") || !e.dirty() {
+		t.Errorf("applied: %+v, %q", pr, e.buffer)
+	}
+	if q := s.lastAsked(p, "and now?"); !strings.Contains(q, "not saved yet") {
+		t.Errorf("told %q", q)
+	}
+	if q := s.lastAsked(p, "again"); q != "again" {
+		t.Errorf("told twice: %q", q)
+	}
+	if !e.surface.undo() || e.surface.text() != before {
+		t.Error("it is not one undo")
+	}
+	s.u.editorChanged()
+
+	// The text changed meanwhile: nothing is written, and it is said.
+	pr = s.proposed(p, agent.ToolProposeMib, agent.MibProposal{File: "OTHER-MIB", Edits: []agent.MibEdit{{Old: "not there", New: "x"}}}, false)
+	s.push(&pr.apply)
+	if pr.state != proposalOffered || pr.problem == "" || e.buffer != before {
+		t.Errorf("over a text that moved: %+v", pr)
+	}
+	// One the tool refused is a call that failed, with nothing to press.
+	if pr = s.proposed(p, agent.ToolProposeMib, fix, true); pr.state != proposalChecking {
+		t.Errorf("a refused proposal is offered: %+v", pr)
+	}
+}
+
+func TestAProposalOpensItsFile(t *testing.T) {
+	s, e := editorShell(t)
+	s.allowed()
+	p := s.openAssistant()
+	pr := s.proposed(p, agent.ToolProposeMib, agent.MibProposal{File: "NEW-MIB", Text: "NEW-MIB DEFINITIONS ::= BEGIN\nEND\n"}, false)
+	s.push(&pr.apply)
+	s.settle("a new file", func() bool { return e.src != nil && e.src.Name == "NEW-MIB" && e.dirty() })
+	if pr.state != proposalApplied || !s.u.lib.editor || !strings.HasPrefix(e.buffer, "NEW-MIB DEF") {
+		t.Errorf("a new module: %+v %q", pr, e.buffer)
+	}
+	// Another file, over changes not saved: asked first.
+	pr = s.proposed(p, agent.ToolProposeMib, agent.MibProposal{File: "OTHER-MIB", Text: "OTHER-MIB DEFINITIONS ::= BEGIN\n-- rewritten\nEND\n"}, false)
+	s.push(&pr.apply)
+	s.settle("the question", func() bool { return e.asking != nil })
+	if pr.state != proposalOffered || e.src.Name != "NEW-MIB" {
+		t.Errorf("before the answer: %+v %s", pr, e.src.Name)
+	}
+	then := e.asking.then
+	e.asking = nil
+	then()
+	s.settle("the other file", func() bool { return e.src.Name == "OTHER-MIB" && e.dirty() })
+
+	pr = s.proposed(p, agent.ToolProposeMib, agent.MibProposal{File: "../service.json", Text: "x"}, false)
+	s.push(&pr.apply)
+	if pr.problem == "" || e.src.Name != "OTHER-MIB" {
+		t.Errorf("a path is taken: %+v", pr)
+	}
+}
+
+func TestAProposedPresetIsAddedWhenAccepted(t *testing.T) {
+	s := newShell(t, 1400).allowed()
+	p := s.openAssistant()
+	in := agent.PresetProposal{Summary: "The uptime", Preset: preset.Preset{FormatVersion: 1, Name: "Core uptime", IntervalSec: 60,
+		Widgets: []preset.Widget{{Kind: preset.KindValue, Title: "Up since", OIDs: []string{"1.3.6.1.2.1.1.3.0"}}}}}
+	pr := s.proposed(p, agent.ToolProposePreset, in, false)
+	if d := s.drawn(); pr.state != proposalOffered || !strings.Contains(d, "Core uptime") || !strings.Contains(d, "Up since") {
+		t.Fatalf("the card: %+v %q", pr, s.drawn())
+	}
+	s.app.addErr = errors.New("the disk is full")
+	s.push(&pr.apply)
+	s.settle("the failure", func() bool { return pr.problem != "" })
+	if pr.state != proposalOffered {
+		t.Errorf("failed: %+v", pr)
+	}
+	s.app.asstMu.Lock()
+	s.app.addErr = nil
+	s.app.asstMu.Unlock()
+	s.frame()
+	s.push(&pr.apply)
+	s.settle("added", func() bool { return pr.state == proposalApplied })
+	if len(s.app.added) != 1 || s.app.added[0].Name != "Core uptime" || pr.problem != "" {
+		t.Errorf("added %+v", s.app.added)
+	}
+	s.frame()
+	s.push(&pr.to)
+	s.frame()
+	if !s.u.settings.open || settingsSections[s.u.settings.nav.Selected].id != "presets" {
+		t.Error("the presets are not opened")
+	}
+	s.u.settings.open = false
+	s.frame()
+	// One that is not valid is not offered, whatever the agent's process said.
+	in.Preset.Widgets[0].OIDs = []string{"sysUpTime.0"}
+	if pr = s.proposed(p, agent.ToolProposePreset, in, false); pr.state != proposalChecking {
+		t.Errorf("offered: %+v", pr)
+	}
+}
+
+func TestTheAssistantIsAskedFromTheEditorAndThePresets(t *testing.T) {
+	s, e := editorShell(t)
+	s.allowed()
+	s.u.m.started = true
+	p := s.u.m.assist
+	s.settle("the agent found", func() bool { return p.found })
+	s.openFile(e, "OTHER-MIB")
+	s.frame()
+	s.push(&e.askFile)
+	if p.attached == nil || p.attached.label != "OTHER-MIB" || !strings.Contains(p.attached.text, "MIB file open") {
+		t.Fatalf("about the file: %+v", p.attached)
+	}
+	p.question.SetText("")
+	s.u.askAboutMib("OTHER-MIB", 0, []mib.Diagnostic{{Line: 1, Severity: "error", Code: "syntax", Message: "wrong here"}})
+	if a := p.attached; !strings.Contains(a.label, "OTHER-MIB") || !strings.Contains(a.text, "line 1, error, syntax: wrong here") || !strings.Contains(a.text, "on line 1") {
+		t.Errorf("about a word: %+v", a)
+	}
+	if p.question.Text() != s.u.tr.T("native.assistant.correct") {
+		t.Errorf("begun: %q", p.question.Text())
+	}
+	offered := false
+	for _, en := range textMenu(textAbout{ask: true}) {
+		offered = offered || en.action == "ask"
+	}
+	if !offered {
+		t.Error("the text's menu does not offer it")
+	}
+	for _, en := range textMenu(textAbout{}) {
+		if en.action == "ask" {
+			t.Error("offered with no agent")
+		}
+	}
+
+	s.u.openSection("presets")
+	s.frame()
+	s.frame()
+	s.push(&s.u.settings.presets.make)
+	if s.u.settings.open || p.attached != nil || !strings.HasPrefix(p.question.Text(), s.u.tr.T("native.assistant.makePreset")) {
+		t.Errorf("a preset: settings open %v, %q", s.u.settings.open, p.question.Text())
+	}
+}

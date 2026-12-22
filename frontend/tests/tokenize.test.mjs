@@ -162,12 +162,19 @@ check('after the closing quote reports false',
 // Cost: the state scan must be far cheaper than tokenising, or the windowing
 // saves nothing.
 const bigDoc = SAMPLES['a whole module'].repeat(600);
-let t = process.hrtime.bigint();
-stringStateAt(bigDoc, bigDoc.length);
-const scanMs = Number(process.hrtime.bigint() - t) / 1e6;
-t = process.hrtime.bigint();
-highlight(bigDoc);
-const fullMs = Number(process.hrtime.bigint() - t) / 1e6;
+// The best of a few runs of each: one alone measures whatever else the machine
+// was doing.
+const best = (run) => {
+  let ms = Infinity;
+  for (let i = 0; i < 5; i++) {
+    const t = process.hrtime.bigint();
+    run();
+    ms = Math.min(ms, Number(process.hrtime.bigint() - t) / 1e6);
+  }
+  return ms;
+};
+const scanMs = best(() => stringStateAt(bigDoc, bigDoc.length));
+const fullMs = best(() => highlight(bigDoc));
 check('the state scan is much cheaper than tokenising', scanMs < fullMs / 3,
   `scan ${scanMs.toFixed(1)} ms vs full ${fullMs.toFixed(1)} ms`);
 

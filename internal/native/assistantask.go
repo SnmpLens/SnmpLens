@@ -53,13 +53,17 @@ func withAttached(question string, a *attachment) string {
 // askAbout opens the panel on a question about something: the question is
 // begun, and the person sends it as it is or writes their own.
 func (u *ui) askAbout(label string, lines []string) {
+	u.askWith(label, lines, u.tr.T("native.assistant.explain"))
+}
+
+// askWith is askAbout with the question it begins.
+func (u *ui) askWith(label string, lines []string, text string) {
 	p := u.m.assist
 	if !p.found {
 		return
 	}
 	p.attached = &attachment{label: label, text: clipped(lines)}
 	if strings.TrimSpace(p.question.Text()) == "" {
-		text := u.tr.T("native.assistant.explain")
 		p.question.SetText(text)
 		// Selected: typing replaces it.
 		p.question.SetCaret(len([]rune(text)), 0)

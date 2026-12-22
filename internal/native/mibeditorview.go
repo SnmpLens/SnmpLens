@@ -100,6 +100,9 @@ func (u *ui) updateMibEditor(gtx C) {
 	if e.redo.Clicked(gtx) && e.surface.redo() {
 		u.editorChanged()
 	}
+	if e.askFile.Clicked(gtx) {
+		u.askAboutMib("", 0, nil)
+	}
 	if e.insert.Clicked(gtx) {
 		e.snippetMenu.Open(u.th)
 	}
@@ -551,6 +554,11 @@ func (u *ui) editorToolbar(gtx C) D {
 		th.IconButton(&e.redo, "redo-2").Off(!e.surface.canRedo()).Layout,
 		th.Button(&e.insert, kit.Secondary, tr.T("mibEditor.insert")).WithIcon("file-plus").Smaller().Layout,
 		th.Button(&e.symbols, kit.Secondary, tr.T("mibEditor.symbols")).WithIcon("book-marked").Smaller().On(e.symbolsOpen).Layout,
+	}
+	if u.m.assist.found {
+		actions = append(actions, func(gtx C) D {
+			return th.Tip(&e.askFileTip, tr.T("native.assistant.ask")).Layout(gtx, th.IconButton(&e.askFile, "message-square").Layout)
+		})
 	}
 	if s.Bundled {
 		actions = append(actions, th.Button(&e.restore, kit.Secondary, tr.T("mibEditor.restore")).Smaller().Layout)

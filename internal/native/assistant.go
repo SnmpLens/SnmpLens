@@ -19,6 +19,7 @@ import (
 	"SnmpLens/internal/assistant"
 	"SnmpLens/internal/native/i18n"
 	"SnmpLens/internal/native/kit"
+	"SnmpLens/pkg/preset"
 )
 
 // The Assistant is a panel at the right of the page (design/mcp.md): the
@@ -33,6 +34,8 @@ import (
 type assistantSource interface {
 	FindAssistant(context.Context) (agentcli.Program, bool)
 	StartAssistant(path, language string, emit func(assistant.Event)) (app.AssistantSession, error)
+	CheckPreset(preset.Preset) app.PresetDetail
+	AddPreset(preset.Preset) (string, error)
 }
 
 // chatKind is who wrote an entry.
@@ -55,6 +58,8 @@ type chatEntry struct {
 	// about is what a question was attached to.
 	about string
 	copy  widget.Clickable
+	// proposal is a call that proposes something (proposal.go).
+	proposal *proposal
 
 	// blocks are the answer read as Markdown, readFrom what it was read from.
 	blocks   []noteBlock
@@ -82,6 +87,8 @@ type assistantPanel struct {
 	// attached is what the next question is about (assistantask.go).
 	attached *attachment
 	detach   widget.Clickable
+	// outcomes is what became of the proposals since the last question.
+	outcomes []string
 
 	question widget.Editor
 	list     widget.List
@@ -195,6 +202,7 @@ func (u *ui) updateAssistant(gtx C) {
 			u.copyAs(gtx, e.text, u.tr.T("native.assistant.title"))
 		}
 	}
+	u.updateProposals(gtx)
 	if p.focus {
 		p.focus = false
 		gtx.Execute(key.FocusCmd{Tag: &p.question})
@@ -206,7 +214,7 @@ func (p *assistantPanel) restart() {
 	if s := p.session; s != nil {
 		go s.Close()
 	}
-	p.session, p.entries, p.attached = nil, nil, nil
+	p.session, p.entries, p.attached, p.outcomes = nil, nil, nil, nil
 	p.gen++
 	p.starting, p.answering, p.stopping, p.focus = false, false, false, true
 }
@@ -223,6 +231,11 @@ func (u *ui) askAssistant(question string) {
 	p.question.SetText("")
 	entry := &chatEntry{kind: chatQuestion, text: question}
 	question = withAttached(question, p.attached)
+	if len(p.outcomes) > 0 {
+		question, p.outcomes = strings.Join(p.outcomes, "\n")+"\n\n"+question, nil
+	}
+	// What the agent reads of the MIB in the editor is its draft.
+	u.editorFlushDraft()
 	if p.attached != nil {
 		entry.about, p.attached = p.attached.label, nil
 	}
@@ -280,10 +293,14 @@ func (u *ui) assistantSaid(gen int, e assistant.Event) {
 			p.add(&chatEntry{kind: chatAnswer, text: text})
 		}
 	case assistant.Call:
-		p.add(&chatEntry{kind: chatCall, id: e.ID, text: callLine(e.Tool, e.Input)})
+		p.add(&chatEntry{kind: chatCall, id: e.ID, text: callLine(e.Tool, e.Input), proposal: proposalOf(e.Tool, e.Input)})
 	case assistant.CallDone:
 		if i := slices.IndexFunc(p.entries, func(c *chatEntry) bool { return c.kind == chatCall && c.id == e.ID }); i >= 0 {
-			p.entries[i].done, p.entries[i].failed = true, e.Failed
+			c := p.entries[i]
+			c.done, c.failed = true, e.Failed
+			if c.proposal != nil && !e.Failed {
+				u.offerProposal(c.proposal)
+			}
 		}
 	case assistant.Done, assistant.Ended:
 		p.answering, p.stopping = false, false

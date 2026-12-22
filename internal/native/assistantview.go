@@ -264,7 +264,7 @@ func (u *ui) chatView(gtx C, i int) D {
 	top := unit.Dp(12)
 	if i == 0 {
 		top = 0
-	} else if e.kind == chatCall && p.entries[i-1].kind == chatCall {
+	} else if e.kind == chatCall && p.entries[i-1].kind == chatCall && e.proposal == nil && p.entries[i-1].proposal == nil {
 		top = 3
 	}
 	return layout.Inset{Top: top, Right: 6}.Layout(gtx, func(gtx C) D {
@@ -284,6 +284,9 @@ func (u *ui) chatView(gtx C, i int) D {
 			call.Add(gtx.Ops)
 			return dims
 		case chatCall:
+			if e.proposal != nil && e.proposal.state != proposalChecking {
+				return u.proposalView(gtx, e.proposal)
+			}
 			glyph, col := "loader-circle", c.Muted
 			switch {
 			case e.failed:

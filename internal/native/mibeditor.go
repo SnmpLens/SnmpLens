@@ -158,6 +158,9 @@ type mibEditor struct {
 	outlineList   widget.List
 
 	table problemTable
+	// askFile asks the assistant about the file.
+	askFile    widget.Clickable
+	askFileTip kit.Tip
 
 	// fa is the file list's selection, menu and dialogs (mibfileactions.go);
 	// keepListFocus leaves the keyboard on the list when a click on it

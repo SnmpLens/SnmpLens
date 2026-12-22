@@ -52,6 +52,8 @@ type textAbout struct {
 	get, walk bool
 	// highlight offers to mark every place the word is written.
 	highlight bool
+	// ask offers the assistant.
+	ask bool
 }
 
 // textMenu is the menu for what it is about.
@@ -103,8 +105,9 @@ func textMenu(a textAbout) []textEntry {
 		{action: "find", key: "mibEditor.cm.find", icon: "search", hint: shortcut("F")},
 		{action: "goToLine", key: "mibEditor.cm.goToLine", icon: "arrow-right-to-line", hint: shortcut("Alt+G")},
 	}
+	ask := []*textEntry{when(a.ask, textEntry{action: "ask", key: "native.assistant.ask", icon: "message-square"})}
 	var out []textEntry
-	for _, g := range [][]*textEntry{problems, word, history, clip, text} {
+	for _, g := range [][]*textEntry{problems, ask, word, history, clip, text} {
 		var items []textEntry
 		for _, e := range g {
 			if e != nil {

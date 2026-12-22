@@ -17,6 +17,7 @@ import (
 // textMenuState is the open menu and what it is about.
 type textMenuState struct {
 	menu    kit.Menu
+	at      int
 	entries []textEntry
 	word    string
 	here    *mib.OutlineItem
@@ -75,6 +76,7 @@ func (u *ui) askedOfText() {
 		word: t.word, here: t.here != nil, in: t.in, oid: t.oid,
 		highlight: t.word != "" && nameRune([]rune(t.word)[0]) && !isDigits(t.word),
 	}
+	t.at, about.ask = s.menuAt, u.m.assist.found
 	about.diags = diagsAt(s.text(), s.menuAt, s.diags)
 	if n := t.node; n != nil {
 		about.inTree, about.get, about.walk = true, canGet(n.MibType), canWalk(n.MibType)
@@ -162,6 +164,10 @@ func (u *ui) textMenuAct(gtx C, en textEntry) {
 	switch en.action {
 	case "fix":
 		u.editorQuickFix(en.code, []string{en.symbol})
+	case "ask":
+		// The question is where the keyboard goes.
+		e.focus = false
+		u.askAboutMib(t.word, t.at, diagsAt(s.text(), t.at, s.diags))
 	case "mute":
 		u.muteRule(en.code)
 	case "definition":

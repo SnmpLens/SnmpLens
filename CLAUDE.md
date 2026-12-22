@@ -738,6 +738,17 @@ It is asked about what is on screen as well (`assistantask.go`): a trap, an even
 node of the tree is attached to the question, shown above it by its name and sent with it, 24 KB at most, in a block
 nothing a device wrote can end. The entry is not drawn where no agent was found.
 
+**What it proposes is a call the window draws, and the window writes** (`internal/agent/propose.go`,
+`internal/mcpserver/drafting.go`, `internal/native/proposal.go`). The panel receives every call with its whole input,
+so `mib_propose` and `preset_propose` need no channel back: the agent's process checks what it is given, as
+`mib_check` and `preset_check` do, and writes nothing, and the panel draws a call that ended well as a card. Its
+button puts a correction in the editor as one undoable edit, over the text as it is THEN — each passage found exactly
+once or nothing is written — and unsaved; or adds the preset to the library through `Lifecycle.AddPreset`, which
+validates it again and never writes over a file. The two are offered by `mcp --assistant` alone: anywhere else nothing
+would show them. The agent reads the editor's DRAFT when there is one (`AgentReader.MibFile`), so the draft is flushed
+before a question goes, and what became of a proposal is said in a line before the next question. `preset_format` is
+prose beside a schema: a test holds it to every widget kind and shape, and its example to `preset.Validate`.
+
 **An agent is found, and connected through its own command** (`internal/agentcli`): `claude`, `codex`, `gemini` and
 `opencode` each write their own configuration; Claude Desktop has no command, so its file is rewritten with everything
 else kept, and left alone when it cannot be read. Two things there are not tidiness. A program is one that ANSWERS

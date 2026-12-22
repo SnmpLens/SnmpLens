@@ -92,6 +92,8 @@ type model struct {
 	symbols int
 	// desk is what the desktop is told (notify.go).
 	desk *desk
+	// assist is the Assistant (assistant.go), touched by the window alone.
+	assist *assistantPanel
 
 	invalidate func()
 }
@@ -105,6 +107,7 @@ func newModel(invalidate func()) *model {
 		head:       head{targets: -1, version: "v2c"},
 		refresh:    make(chan struct{}, 1),
 		desk:       newDesk(nil),
+		assist:     newAssistantPanel(),
 		invalidate: invalidate,
 	}
 }

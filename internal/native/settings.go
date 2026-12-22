@@ -110,6 +110,16 @@ func (u *ui) openSettings() {
 	s.resetting = false
 }
 
+// openSection opens the settings on one of its sections.
+func (u *ui) openSection(id string) {
+	u.openSettings()
+	for i, s := range settingsSections {
+		if s.id == id {
+			u.settings.nav.Selected = i
+		}
+	}
+}
+
 func (g *generalForm) load(v app.GeneralSettings, speaking string) {
 	g.loaded = v
 	for _, f := range []struct {

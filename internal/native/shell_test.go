@@ -147,6 +147,7 @@ type fakeApp struct {
 	bound       []string
 	fakeService
 	fakeAgent
+	fakeAssistant
 	fakeSnmp
 	fakeOps
 	fakeOverrides

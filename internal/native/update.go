@@ -2,6 +2,7 @@ package native
 
 import (
 	"image"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -311,10 +312,67 @@ func (u *ui) noteView(gtx C, blocks []noteBlock, i int) D {
 				)
 			})
 		case noteCode:
-			return th.Code(12, c.TextLight, b.code).Layout(gtx)
+			return th.Code(12, c.TextLight, b.code).Wrapped(8).Layout(gtx)
+		case noteTable:
+			return u.noteTableView(gtx, b.rows)
 		case noteRule:
 			return th.Rule(gtx)
 		}
 		return th.Rich(13, c.Text, b.spans...).Layout(gtx)
 	})
+}
+
+// noteTableView draws a table's rows, each column as wide as what it holds
+// asks for among the others.
+func (u *ui) noteTableView(gtx C, rows [][][]kit.Span) D {
+	th, c := u.th, u.th.C
+	var widths []float32
+	for _, r := range rows {
+		for i, cell := range r {
+			n := 0
+			for _, sp := range cell {
+				n += len([]rune(sp.Text))
+				if sp.Code {
+					// The monospace is wider, and a name is not broken.
+					n += 2 + len([]rune(sp.Text))/4
+				}
+			}
+			if i == len(widths) {
+				widths = append(widths, 4)
+			}
+			widths[i] = max(widths[i], float32(min(n, 32)))
+		}
+	}
+	lines := make([]layout.FlexChild, 0, 2*len(rows))
+	for i, r := range rows {
+		lines = append(lines, layout.Rigid(func(gtx C) D {
+			cells := make([]layout.FlexChild, len(widths))
+			for j := range widths {
+				cells[j] = layout.Flexed(widths[j], func(gtx C) D {
+					gtx.Constraints.Min.X = gtx.Constraints.Max.X
+					if j >= len(r) {
+						return D{Size: image.Pt(gtx.Constraints.Max.X, 0)}
+					}
+					spans, col := r[j], c.Text
+					if i == 0 {
+						col = c.Muted
+						spans = slices.Clone(spans)
+						for k := range spans {
+							spans[k].Bold = !spans[k].Code
+						}
+					}
+					return layout.Inset{Top: 4, Bottom: 4, Right: 8}.Layout(gtx, func(gtx C) D {
+						d := th.Rich(12, col, spans...).Layout(gtx)
+						d.Size.X = gtx.Constraints.Max.X
+						return d
+					})
+				})
+			}
+			return layout.Flex{}.Layout(gtx, cells...)
+		}))
+		if i < len(rows)-1 {
+			lines = append(lines, layout.Rigid(th.Rule))
+		}
+	}
+	return layout.Flex{Axis: layout.Vertical}.Layout(gtx, lines...)
 }

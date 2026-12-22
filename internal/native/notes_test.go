@@ -146,3 +146,18 @@ func TestHeadingsAreReadAsMarkdownReadsThem(t *testing.T) {
 		}
 	}
 }
+
+// A table is read with its cells, and a line of bars alone is text.
+func TestATableIsRead(t *testing.T) {
+	got := parseNotes("Ports:\n| Port | State |\n|:---|---:|\n| `Gi0/1` | up \\| down |\n| Gi0/2 |\nafter\n\n| alone |")
+	if len(got) != 4 || got[1].kind != noteTable || len(got[1].rows) != 3 {
+		t.Fatalf("%+v", got)
+	}
+	r := got[1].rows
+	if spanText(r[1][0]) != "<code>Gi0/1</code>" || spanText(r[1][1]) != "up | down" || len(r[2]) != 1 {
+		t.Errorf("cells: %+v", r)
+	}
+	if noteText(got[2]) != "after" || noteText(got[3]) != "| alone |" {
+		t.Errorf("around it: %+v", got)
+	}
+}

@@ -122,7 +122,7 @@ reading "set ifAdminStatus.1 to down" must not meet an agent allowed to write. H
 - [x] **4. Where things are plugged in**: `port_map` and `topology`, the scans the Network tab runs. No neighbour is
   followed, since one that is only named was not granted. A scan outlives the question that started it, a large Cisco
   switch taking longer than a call may: asked again, the same question finds it done.
-- [ ] **5. The assistant**, a panel of the native window (see below).
+- [x] **5. The assistant**, a panel of the native window (see below), over Claude Code.
 - [ ] **6. The assistant where the work is**: the MIB editor, a preset, a trap, a result, a chart.
 - [ ] **7. Writing, each kind on its own switch, and each write shown in SnmpLens and approved there**, each with
   its test of being refused while it is off.

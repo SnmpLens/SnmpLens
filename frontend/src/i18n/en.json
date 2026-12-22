@@ -2310,6 +2310,27 @@
       "confirm": "Reset every setting to its default? The targets, their overrides and the credential profiles go with them, and the key their credentials are sealed with is forgotten. The monitoring history, the events and the MIBs stay.",
       "done": "The settings are back to their defaults."
     },
+    "assistant": {
+      "title": "Assistant",
+      "open": "Assistant (Ctrl+I)",
+      "fresh": "New conversation",
+      "intro": "Ask about your network. The assistant reads the devices you grant it, their MIBs and what SnmpLens recorded, and changes nothing.",
+      "runs": "It runs {name}, installed on this computer and signed in with your own account, with SnmpLens's tools and none of its own. Your questions and what the devices answer go to its service. The conversation is not kept.",
+      "ready1": "What needs my attention on my devices?",
+      "ready2": "Which ports are down that should be up?",
+      "ready3": "What happened over the last 24 hours?",
+      "ready4": "How are my devices linked to each other?",
+      "placeholder": "Ask a question…",
+      "thinking": "Thinking…",
+      "starting": "Starting {name}…",
+      "stopped": "Stopped.",
+      "accessOff": "Agents may not use SnmpLens yet: switch the access on first.",
+      "noTarget": "No target is granted yet: it can only answer about the MIBs.",
+      "openAccess": "Open Settings › Agent",
+      "signedOut": "Nobody is signed in to {name}: run it once in a terminal, sign in, then ask again.",
+      "otherTools": "This version of {name} kept tools of its own. SnmpLens ended the session: the assistant may only have SnmpLens's.",
+      "noServer": "{name} could not start SnmpLens's server."
+    },
     "agent": {
       "title": "AI agent access",
       "hint": "Lets a program such as Claude Code or Claude Desktop ask SnmpLens about your devices: read objects, walk a subtree, read a table, search the MIBs, go through the traps, the events and the monitoring sessions of those devices. It only reads, and it never sees a community or a password.",

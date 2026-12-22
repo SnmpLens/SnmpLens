@@ -190,7 +190,7 @@
     {
       "label": "Latest release the project itself dates",
       "cells": {
-        "snmplens": "v1.13.0, December 2026",
+        "snmplens": "v1.14.0, December 2026",
         "ireasoning": { "text": "Not dated on the product page", "kind": "unknown" },
         "manageengine": { "text": "Not dated on the product page", "kind": "unknown" },
         "snmpb": "0.9, June 2019"

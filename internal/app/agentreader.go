@@ -1,0 +1,332 @@
+package app
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"log"
+	"os"
+	"path/filepath"
+	"strings"
+	"sync"
+	"time"
+
+	"SnmpLens/internal/agent"
+	"SnmpLens/pkg/mib"
+	"SnmpLens/pkg/secrets"
+	"SnmpLens/pkg/snmp"
+)
+
+// AgentReader is SnmpLens as an AI agent sees it, through the MCP server
+// (internal/mcpserver): the targets the person granted it in Settings > Agent,
+// queried with the identifiers SnmpLens holds for them, and the MIBs the
+// window shows. It is the only way the agent's process reaches either, so what
+// it refuses is refused whatever tool is called, and no credential leaves it.
+//
+// It runs in a process of its own, beside the window or without one. It opens
+// no engine — that would start a supervision as a side effect of a question,
+// and take the directory's lock from the window — and it writes nothing: the
+// secret store is one file rewritten whole, and a second process writing it
+// could undo what the window just kept.
+type AgentReader struct {
+	a   *App
+	dir string
+
+	// openMu guards the secret store, opened at the first request.
+	openMu sync.Mutex
+
+	// mibMu serialises the loads; loaded is what the last one was made from
+	// and checked when that was last compared with the disk.
+	mibMu   sync.Mutex
+	loaded  string
+	checked time.Time
+
+	// busy holds a slot for each target: one request at a time to a device,
+	// however many questions the agent asks at once.
+	busyMu sync.Mutex
+	busy   map[string]chan struct{}
+}
+
+// ErrAgentOff is any question asked while the person allows no agent.
+var ErrAgentOff = errors.New("access for AI agents is switched off in SnmpLens: it is switched on in SnmpLens, Settings > Agent, by the person using it")
+
+// ErrNotGranted is a question about a device the person did not grant.
+var ErrNotGranted = errors.New("this target is not one the person granted: call the targets tool for those that are; others are granted in SnmpLens, Settings > Agent")
+
+// NewAgentReader is the reader over dir, SnmpLens's configuration directory.
+// Nothing is opened yet: an agent's program starts its servers whether or not
+// anything will be asked of them.
+func NewAgentReader(dir string) *AgentReader {
+	a := &App{configDir: dir, persistentMibDir: filepath.Join(dir, "mibs"), snmpClient: snmp.NewClient()}
+	a.mibService = mib.NewService(a.persistentMibDir)
+	return &AgentReader{a: a, dir: dir, busy: map[string]chan struct{}{}}
+}
+
+// Dir is the configuration directory, where the calls are recorded.
+func (r *AgentReader) Dir() string { return r.dir }
+
+// Allowed is ErrAgentOff unless the person allows an agent. The file is read
+// at every question, so what the window takes back is taken back at once.
+func (r *AgentReader) Allowed() error {
+	_, err := r.access()
+	return err
+}
+
+func (r *AgentReader) access() (agent.Access, error) {
+	acc, err := agent.Load(r.dir)
+	if err != nil {
+		log.Printf("agent: %s cannot be read, nothing is allowed: %v", agent.FileName, err)
+	}
+	if !acc.Enabled {
+		return acc, ErrAgentOff
+	}
+	return acc, nil
+}
+
+// AgentDevice is a target the agent may query, as it is described to it:
+// which identifiers are used by the name the person gave them, and never what
+// they are.
+type AgentDevice struct {
+	Address string
+	Label   string
+	Group   string
+	Version string
+	// Identifiers is the credential profile's name; empty for the default
+	// identifiers or the target's own.
+	Identifiers string
+}
+
+// Devices are the granted targets, in the order of the target list. One the
+// list has switched off is among them: that switch is which targets the
+// Operations tab sends to, and the grant is this one's.
+func (r *AgentReader) Devices() ([]AgentDevice, error) {
+	acc, err := r.access()
+	if err != nil {
+		return nil, err
+	}
+	d, err := r.a.readSettings()
+	if err != nil {
+		return nil, err
+	}
+	book := readTargetBook(d)
+	names := map[string]string{}
+	for _, p := range book.Profiles {
+		names[p.ID] = p.Name
+	}
+	groups := map[string]string{}
+	for _, g := range book.Groups {
+		groups[g.ID] = g.Name
+	}
+	out := []AgentDevice{}
+	for _, t := range book.List {
+		if !acc.Allows(t.Address) {
+			continue
+		}
+		dev := AgentDevice{Address: t.Address, Label: t.Label, Version: targetIdentity(d, t.Address).SnmpVersion, Identifiers: names[book.Profile(t.Address)]}
+		if g := book.GroupOf(t.Address); g != defaultGroup {
+			dev.Group = groups[g]
+		}
+		out = append(out, dev)
+	}
+	return out, nil
+}
+
+// Device is the granted target named by its address, or by its label when only
+// one bears it.
+func (r *AgentReader) Device(name string) (AgentDevice, error) {
+	devices, err := r.Devices()
+	if err != nil {
+		return AgentDevice{}, err
+	}
+	name = strings.TrimSpace(name)
+	var labelled []AgentDevice
+	for _, d := range devices {
+		if d.Address == name {
+			return d, nil
+		}
+		if d.Label != "" && strings.EqualFold(d.Label, name) {
+			labelled = append(labelled, d)
+		}
+	}
+	switch len(labelled) {
+	case 0:
+		return AgentDevice{}, ErrNotGranted
+	case 1:
+		return labelled[0], nil
+	}
+	return AgentDevice{}, fmt.Errorf("%d targets are labelled %q: name one by its address", len(labelled), name)
+}
+
+// request is what a granted device is asked with, its credentials opened, and
+// holds the device until release.
+func (r *AgentReader) request(ctx context.Context, name string) (req snmp.SnmpRequest, release func(), err error) {
+	dev, err := r.Device(name)
+	if err != nil {
+		return req, nil, err
+	}
+	if err := r.openSecrets(); err != nil {
+		return req, nil, err
+	}
+	d, err := r.a.readSettings()
+	if err != nil {
+		return req, nil, err
+	}
+	id, err := r.a.open(targetIdentity(d, dev.Address))
+	if err != nil {
+		return req, nil, err
+	}
+	r.busyMu.Lock()
+	slot := r.busy[dev.Address]
+	if slot == nil {
+		slot = make(chan struct{}, 1)
+		r.busy[dev.Address] = slot
+	}
+	r.busyMu.Unlock()
+	select {
+	case slot <- struct{}{}:
+	case <-ctx.Done():
+		return req, nil, ctx.Err()
+	}
+	return snmp.SnmpRequest{
+		Targets: []string{dev.Address}, Community: id.Community, Version: id.SnmpVersion, V3: id.v3(),
+		Port: id.Port, Timeout: id.Timeout, Retries: id.Retries,
+	}, func() { <-slot }, nil
+}
+
+// readOnlySecrets is the store with its writes refused.
+type readOnlySecrets struct{ secrets.Store }
+
+var errReadOnlySecrets = errors.New("the agent's process does not write the secret store")
+
+func (readOnlySecrets) Set(string, string) error { return errReadOnlySecrets }
+func (readOnlySecrets) Delete(string) error      { return errReadOnlySecrets }
+
+// openSecrets opens the store once an agent is allowed and asks something of a
+// device. One that could not be opened — a keychain still locked — is tried
+// again at the next question.
+func (r *AgentReader) openSecrets() error {
+	r.openMu.Lock()
+	defer r.openMu.Unlock()
+	if r.a.secrets != nil {
+		return nil
+	}
+	store, err := secrets.Open(r.dir)
+	if err != nil {
+		return fmt.Errorf("the stored identifiers cannot be opened: %w", err)
+	}
+	r.a.secrets = readOnlySecrets{store}
+	return nil
+}
+
+// Get reads OIDs from a granted device.
+func (r *AgentReader) Get(ctx context.Context, device string, oids []string) (*snmp.MultiResult, error) {
+	req, release, err := r.request(ctx, device)
+	if err != nil {
+		return nil, err
+	}
+	defer release()
+	res := r.a.snmpClient.GetMany(ctx, req.Targets, oids, req.Community, req.Version, req.Port, req.Timeout, req.Retries, req.V3)
+	if len(res) == 0 {
+		return nil, fmt.Errorf("%s did not answer", device)
+	}
+	return res[0], nil
+}
+
+// Walk reads a page of a granted device's subtree (snmp.Client.WalkPage).
+func (r *AgentReader) Walk(ctx context.Context, device, oid, after string, limit int) ([]*snmp.Result, bool, error) {
+	req, release, err := r.request(ctx, device)
+	if err != nil {
+		return nil, false, err
+	}
+	defer release()
+	req.OID = oid
+	return r.a.snmpClient.WalkPage(ctx, req, after, limit)
+}
+
+// Table reads a page of a granted device's table (snmp.Client.TableRows).
+func (r *AgentReader) Table(ctx context.Context, device string, columns []string, after string, limit int) ([]snmp.TableRow, bool, error) {
+	req, release, err := r.request(ctx, device)
+	if err != nil {
+		return nil, false, err
+	}
+	defer release()
+	return r.a.snmpClient.TableRows(ctx, req, columns, after, limit)
+}
+
+// mibCheckEvery bounds how often the disk is looked at for MIBs that changed.
+const mibCheckEvery = 2 * time.Second
+
+// MIBs is the MIB service with the MIBs the window shows loaded: loaded at the
+// first question, and again when the person added, removed or switched one
+// since.
+func (r *AgentReader) MIBs() (*mib.Service, error) {
+	if err := r.Allowed(); err != nil {
+		return nil, err
+	}
+	r.mibMu.Lock()
+	defer r.mibMu.Unlock()
+	if r.loaded != "" && time.Since(r.checked) < mibCheckEvery {
+		return r.a.mibService, nil
+	}
+	now := r.mibStamp()
+	if now != r.loaded {
+		start := time.Now()
+		res := r.a.loadKeptMibs()
+		log.Printf("agent: loaded %d MIB files in %s", len(res.Diagnostics), time.Since(start).Round(time.Millisecond))
+		r.loaded = now
+	}
+	r.checked = time.Now()
+	return r.a.mibService, nil
+}
+
+// mibStamp says which MIBs a load would be made from: the selection the window
+// keeps and when each folder last changed, which adding, removing, renaming or
+// saving a file does. Never empty.
+func (r *AgentReader) mibStamp() string {
+	p, err := r.a.keptMibPaths()
+	if err != nil {
+		log.Printf("agent: %v", err)
+	}
+	var b strings.Builder
+	fmt.Fprintf(&b, "%v", p)
+	for _, dir := range append([]string{r.a.persistentMibDir}, p.CustomPaths...) {
+		if info, err := os.Stat(dir); err == nil {
+			fmt.Fprintf(&b, "\n%s %d", dir, info.ModTime().UnixNano())
+		}
+	}
+	return b.String()
+}
+
+// FindModules lists the modules a name or an OID finds, the library's and the
+// index's, at most limit, and how many there are. It is the Library's search
+// (MibLibrarySearch) without the sources' object names, which take a few
+// hundred megabytes to read into a process that may live for one question.
+func (r *AgentReader) FindModules(text string, limit int) ([]MibLibraryRow, int, error) {
+	if _, err := r.MIBs(); err != nil {
+		return nil, 0, err
+	}
+	s, err := r.a.librarySnapshot(r.a.keptMibSources(), false)
+	if err != nil {
+		return nil, 0, err
+	}
+	text = strings.TrimSpace(text)
+	var names []string
+	if libraryOIDQuery.MatchString(text) {
+		names = r.a.libraryOnPath(s, strings.TrimPrefix(text, "."))
+	} else {
+		names = s.libraryNamed(text, true)
+	}
+	rows := []MibLibraryRow{}
+	total := 0
+	for _, name := range names {
+		row, ok := s.row(r.a.mibService, name)
+		if !ok {
+			continue
+		}
+		total++
+		if len(rows) < limit {
+			rows = append(rows, row)
+		}
+	}
+	return rows, total, nil
+}

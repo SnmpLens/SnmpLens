@@ -31,6 +31,20 @@ var nativeOnly = map[string]bool{
 	"SnmpLens/internal/native/...": true,
 }
 
+// agentOnly lists the packages that may depend on the MCP SDK: the server an
+// AI agent's program starts, and the command line that starts it. What an
+// agent may do is decided below it (internal/app, internal/agent), where a
+// protocol's version changes nothing.
+var agentOnly = map[string]bool{
+	"SnmpLens":                    true,
+	"SnmpLens/internal/cli":       true,
+	"SnmpLens/internal/mcpserver": true,
+}
+
+func TestOnlyTheAgentsServerDependsOnMCP(t *testing.T) {
+	only(t, modulePackages(t), "github.com/modelcontextprotocol/", agentOnly)
+}
+
 func TestOnlyTheWindowDependsOnWails(t *testing.T) {
 	only(t, modulePackages(t), "github.com/wailsapp/", webviewOnly)
 }

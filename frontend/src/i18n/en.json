@@ -702,7 +702,8 @@
       "notify": "Notifications",
       "service": "Service",
       "presets": "Presets",
-      "backup": "Backup"
+      "backup": "Backup",
+      "agent": "Agent"
     },
     "general": {
       "updatesTitle": "Updates",
@@ -2308,6 +2309,30 @@
     "reset": {
       "confirm": "Reset every setting to its default? The targets, their overrides and the credential profiles go with them, and the key their credentials are sealed with is forgotten. The monitoring history, the events and the MIBs stay.",
       "done": "The settings are back to their defaults."
+    },
+    "agent": {
+      "title": "AI agent access",
+      "hint": "Lets a program such as Claude Code or Claude Desktop ask SnmpLens about your devices: read objects, walk a subtree, read a table, search the MIBs. It only reads, and it never sees a community or a password.",
+      "enable": "Let an AI agent use SnmpLens",
+      "privacy": "What your devices answer is sent to the agent, and to the service of the model behind it. Grant only the targets whose data may go there.",
+      "targetsTitle": "Targets it may query",
+      "targetsHint": "No other address can be reached. A target taken back is refused from the next question.",
+      "noTargets": "There is no target yet: add them in the Targets dialog.",
+      "all": "All",
+      "none": "None",
+      "granted": "{granted} of {total}",
+      "connectTitle": "Connecting an agent",
+      "claudeCode": "Claude Code: run this command once, in a terminal.",
+      "config": "Claude Desktop and most other programs: add this to their MCP configuration.",
+      "command": "Command",
+      "configuration": "Configuration",
+      "callsTitle": "Recent calls",
+      "callsHint": "Every call is recorded, without the values it returned.",
+      "noCalls": "No agent has asked anything yet.",
+      "ok": "Answered",
+      "error": "Failed",
+      "refused": "Refused",
+      "problem": "The access could not be read, so nothing is allowed: {error}"
     }
   }
 }

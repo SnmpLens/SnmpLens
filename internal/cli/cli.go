@@ -7,6 +7,7 @@
 //	SnmpLens --headless [--data-dir DIR]
 //	                                  the supervision alone, in the foreground
 //	SnmpLens service <command>        the system service, and managing it
+//	SnmpLens mcp                      the server an AI agent's program starts
 package cli
 
 import (
@@ -14,6 +15,7 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"log"
 	"os"
 	"os/signal"
 	"path/filepath"
@@ -21,7 +23,9 @@ import (
 	"syscall"
 	"time"
 
+	"SnmpLens/internal/app"
 	"SnmpLens/internal/headless"
+	"SnmpLens/internal/mcpserver"
 	"SnmpLens/internal/sysvc"
 	"SnmpLens/internal/windowpref"
 	"SnmpLens/pkg/dirlock"
@@ -61,6 +65,11 @@ Usage:
                                      remove it; --export first writes its
                                      history and credentials into DIR
   SnmpLens service start | stop      start or stop it
+  SnmpLens mcp [--data-dir DIR]      answer an AI agent over its standard input
+                                     and output (Model Context Protocol). The
+                                     agent's program starts it; it reads the
+                                     targets granted in Settings > Agent, and
+                                     answers nothing until that is switched on.
 
 The service is normally installed from Settings > Background, which prepares
 what to hand over and asks for administrator rights itself. Once it runs, the
@@ -89,6 +98,9 @@ func Run(args []string) (handled bool, code int) {
 	case "--headless", "headless":
 		attachConsole()
 		return true, headlessCommand(args[1:], os.Stderr)
+	case "mcp":
+		attachConsole()
+		return true, mcpCommand(args[1:], os.Stdin, os.Stderr)
 	case "--help", "-h", "help", "/?":
 		attachConsole()
 		fmt.Fprintf(os.Stdout, usageText, updater.Version)
@@ -138,18 +150,54 @@ func headlessCommand(args []string, stderr io.Writer) int {
 	if err := fs.Parse(args); err != nil {
 		return 2
 	}
-	dir := *dataDir
-	if dir == "" {
-		d, err := headless.DefaultDataDir()
-		if err != nil {
-			fmt.Fprintln(stderr, "SnmpLens:", err)
-			return 1
-		}
-		dir = d
+	dir, err := dataDirectory(*dataDir)
+	if err != nil {
+		fmt.Fprintln(stderr, "SnmpLens:", err)
+		return 1
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 	if err := headless.Run(ctx, headless.Options{DataDir: dir, Version: updater.Version}); err != nil {
+		fmt.Fprintln(stderr, "SnmpLens:", err)
+		return 1
+	}
+	return 0
+}
+
+// dataDirectory is the directory named, or the desktop application's.
+func dataDirectory(named string) (string, error) {
+	if named != "" {
+		return named, nil
+	}
+	return headless.DefaultDataDir()
+}
+
+// mcpCommand answers an AI agent until its program closes stdin
+// (internal/mcpserver). Standard output is the protocol's and nothing else's:
+// the server is given the real one, and whatever else would print is sent to
+// stderr, which the agent's program keeps as a log.
+func mcpCommand(args []string, stdin *os.File, stderr io.Writer) int {
+	fs := flag.NewFlagSet("mcp", flag.ContinueOnError)
+	fs.SetOutput(stderr)
+	dataDir := fs.String("data-dir", "", "the data directory (default: the desktop application's)")
+	if err := fs.Parse(args); err != nil {
+		return 2
+	}
+	dir, err := dataDirectory(*dataDir)
+	if err != nil {
+		fmt.Fprintln(stderr, "SnmpLens:", err)
+		return 1
+	}
+	out := os.Stdout
+	os.Stdout = os.Stderr
+	log.SetOutput(stderr)
+	if info, err := stdin.Stat(); err == nil && info.Mode()&os.ModeCharDevice != 0 {
+		fmt.Fprintln(stderr, "SnmpLens: this is the server an AI agent's program starts, and it waits for that program on its standard input. Settings > Agent shows how to connect one. Ctrl+C to stop.")
+	}
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+	err = mcpserver.Serve(ctx, app.NewAgentReader(dir), updater.Version, stdin, out)
+	if err != nil && ctx.Err() == nil {
 		fmt.Fprintln(stderr, "SnmpLens:", err)
 		return 1
 	}

@@ -702,7 +702,8 @@
       "notify": "Notificaciones",
       "service": "Servicio",
       "presets": "Presets",
-      "backup": "Copia de seguridad"
+      "backup": "Copia de seguridad",
+      "agent": "Agente"
     },
     "general": {
       "updatesTitle": "Actualizaciones",
@@ -2308,6 +2309,30 @@
     "reset": {
       "confirm": "¿Restablecer todos los ajustes a sus valores predeterminados? Los destinos, sus anulaciones y los perfiles de credenciales se van con ellos, y se olvida la clave con la que se sellan sus credenciales. El historial de monitorización, los eventos y las MIB se conservan.",
       "done": "Los ajustes han vuelto a sus valores predeterminados."
+    },
+    "agent": {
+      "title": "Acceso de un agente de IA",
+      "hint": "Permite que un programa como Claude Code o Claude Desktop pregunte a SnmpLens por sus equipos: leer objetos, recorrer una rama, leer una tabla, buscar en las MIB. Solo lee, y nunca ve una comunidad ni una contraseña.",
+      "enable": "Permitir que un agente de IA use SnmpLens",
+      "privacy": "Lo que responden sus equipos se envía al agente y al servicio del modelo que utiliza. Conceda solo los objetivos cuyos datos puedan enviarse allí.",
+      "targetsTitle": "Objetivos que puede consultar",
+      "targetsHint": "Ninguna otra dirección es accesible. Un objetivo retirado se rechaza desde la siguiente pregunta.",
+      "noTargets": "Todavía no hay objetivos: añádalos en la ventana Objetivos.",
+      "all": "Todos",
+      "none": "Ninguno",
+      "granted": "{granted} de {total}",
+      "connectTitle": "Conectar un agente",
+      "claudeCode": "Claude Code: ejecute este comando una vez, en un terminal.",
+      "config": "Claude Desktop y la mayoría de los demás programas: añada esto a su configuración MCP.",
+      "command": "Comando",
+      "configuration": "Configuración",
+      "callsTitle": "Llamadas recientes",
+      "callsHint": "Cada llamada queda registrada, sin los valores devueltos.",
+      "noCalls": "Ningún agente ha preguntado nada todavía.",
+      "ok": "Respondida",
+      "error": "Fallida",
+      "refused": "Rechazada",
+      "problem": "No se pudo leer el acceso, así que no se permite nada: {error}"
     }
   }
 }

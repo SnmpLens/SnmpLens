@@ -702,7 +702,8 @@
       "notify": "Benachrichtigungen",
       "service": "Dienst",
       "presets": "Vorlagen",
-      "backup": "Sicherung"
+      "backup": "Sicherung",
+      "agent": "Agent"
     },
     "general": {
       "updatesTitle": "Updates",
@@ -2308,6 +2309,30 @@
     "reset": {
       "confirm": "Alle Einstellungen auf ihre Standardwerte zurücksetzen? Die Ziele, ihre Überschreibungen und die Anmeldeprofile werden mit entfernt, und der Schlüssel, mit dem ihre Anmeldedaten versiegelt sind, wird vergessen. Der Überwachungsverlauf, die Ereignisse und die MIBs bleiben erhalten.",
       "done": "Die Einstellungen sind auf ihre Standardwerte zurückgesetzt."
+    },
+    "agent": {
+      "title": "Zugriff für KI-Agenten",
+      "hint": "Erlaubt einem Programm wie Claude Code oder Claude Desktop, SnmpLens zu Ihren Geräten zu befragen: Objekte lesen, einen Teilbaum durchlaufen, eine Tabelle lesen, die MIBs durchsuchen. Es liest nur und sieht nie eine Community oder ein Passwort.",
+      "enable": "Einem KI-Agenten die Nutzung von SnmpLens erlauben",
+      "privacy": "Was Ihre Geräte antworten, geht an den Agenten und an den Dienst des Modells dahinter. Geben Sie nur Ziele frei, deren Daten dorthin gelangen dürfen.",
+      "targetsTitle": "Ziele, die er abfragen darf",
+      "targetsHint": "Keine andere Adresse ist erreichbar. Ein entzogenes Ziel wird ab der nächsten Frage abgelehnt.",
+      "noTargets": "Noch keine Ziele: Fügen Sie sie im Dialog „Ziele“ hinzu.",
+      "all": "Alle",
+      "none": "Keine",
+      "granted": "{granted} von {total}",
+      "connectTitle": "Einen Agenten verbinden",
+      "claudeCode": "Claude Code: Führen Sie diesen Befehl einmal in einem Terminal aus.",
+      "config": "Claude Desktop und die meisten anderen Programme: Fügen Sie dies ihrer MCP-Konfiguration hinzu.",
+      "command": "Befehl",
+      "configuration": "Konfiguration",
+      "callsTitle": "Letzte Aufrufe",
+      "callsHint": "Jeder Aufruf wird aufgezeichnet, ohne die zurückgegebenen Werte.",
+      "noCalls": "Noch hat kein Agent etwas gefragt.",
+      "ok": "Beantwortet",
+      "error": "Fehlgeschlagen",
+      "refused": "Abgelehnt",
+      "problem": "Der Zugriff konnte nicht gelesen werden, daher ist nichts erlaubt: {error}"
     }
   }
 }

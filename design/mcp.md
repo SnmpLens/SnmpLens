@@ -12,80 +12,59 @@ This file is the plan and its progress. Each step is a pull request of its own, 
 
 ## What exists
 
-Read in the code on 2026-12-09.
+Written on 2026-12-09 and read again on 2026-12-22, when the work started. Between the two the native window became
+the default, and what a request needs moved to Go with it: the targets, their overrides, the credential profiles and
+the MIB selection are documents Go keeps (`state/`), and Go resolves a target's identifiers by itself
+(`targetIdentity`). The renderer has nothing left to hand over, which was most of the old step 2.
 
-- **The supervision runs without a window.** `SnmpLens --headless [--data-dir DIR]` runs `internal/engine` — the
-  poll clock, the thresholds, the trap listener, the journal, the routing and delivery of notifications — and so
-  does the system service (Windows, and systemd on Linux; macOS has none). Run on Linux with no `DISPLAY`, it
-  starts, journals and stops cleanly; the binary still links GTK and WebKit, so their libraries must be installed,
-  which the `.deb` and the `.rpm` already require.
-- **Only the system service can be driven from another process.** The engine's half of the bridge is
-  `remote.Backend` (sessions and their history, the journal, notifications, the trap listener), and
-  `internal/remote` carries it as newline-delimited JSON over a `net.Conn`, a hello first that refuses another
-  version or another build. The service listens on a pipe or a socket admitting its operators; `--headless` listens
-  on nothing, and a window opened on its directory runs an engine that answers every call with nothing. The
-  window's own engine listens on nothing either.
-- **Everything else is the window's.** GET, SET, walks, the MIB tree and the Library, discovery, the port map, the
-  topology and the simulator are methods of `App` in `internal/app`, called by the renderer, which builds every
-  request.
-- **Part of what a request needs lives only in the renderer**, in localStorage: the targets, their overrides, the
-  credential profiles and the default identifiers (sealed with a key `pkg/secrets` holds), the MIB folders added
-  and the files switched on (`snmplens_paths`), the sources the Library asks. Go is handed what it needs when it
-  needs it — `SetMibDirectories` before a load, a session's identifiers when it is created (`SessionRef`), the trap
-  listener's users, remembered under `TrapUsersRef()` so that a listener started with no window still has them.
-  CLAUDE.md names moving the credentials themselves to Go as a much larger change.
-- **The secret store can be read by a second process and not written by one.** Its file backend reads the file on
-  every `Get` and rewrites it whole on every `Set`, under a lock held in-process.
+- **The supervision runs without a window**, in `--headless` and in the system service, and only the service can be
+  driven from another process (`internal/remote`, over a pipe or a socket admitting its operators). The window's own
+  engine and `--headless` listen on nothing.
+- **The secret store can be read by a second process and not written by one**: its file backend rewrites the whole
+  file on every `Set`, under a lock held in-process.
 - **Stdout is free on every platform.** The Windows build is a GUI program, and `attachConsole` leaves an output
-  already redirected to a pipe alone, so a client that starts `SnmpLens.exe mcp` with pipes talks to it.
-- **The official Go SDK** is `github.com/modelcontextprotocol/go-sdk`, v1.9.1 of 2026-12-07, Go 1.25. Its module
-  requires golang-jwt, google/jsonschema-go, segmentio/encoding, yosida95/uritemplate, x/oauth2, x/time and x/tools,
-  most of them for the HTTP transports and their authorisation.
+  already redirected to a pipe alone.
 
-## Decisions to take
+## Decisions
 
-Proposed on 2026-12-09, each with what is recommended; none taken yet.
+Taken on 2026-12-22.
 
-- **A subcommand over stdio**: `SnmpLens mcp`, started by the client (`claude mcp add snmplens -- <path> mcp`, or
-  the `mcpServers` of Claude Desktop's configuration). No port opened, so nothing to authenticate, and the agent
-  runs as the person who configured it. An HTTP transport, even on the loopback, waits until someone needs a
-  remote agent.
-- **The MCP process does the SNMP and the MIBs itself, and asks the supervision for the rest.** It has its own
-  `snmp.Client` and loads the same MIBs the window shows, from the same folders, so a GET or a walk works whether a
-  window is open or not. For the journal, the sessions and their history it attaches to whichever process
-  supervises, through `internal/remote`; it never opens an engine of its own, which would start a supervision as a
-  side effect of an agent's question and take the directory's lock from the window. Rejected: everything through the
-  window, which would need it open and turn the renderer into a server.
-- **The agent queries the targets it is granted, and no other.** In Settings → Agent the person ticks the targets
-  the agent may use. The renderer resolves each through `getEffectiveSettings`, as every request is built, and hands
-  the result to Go, which keeps it under `AgentTargetsRef()` in `pkg/secrets` — the trap users' pattern — again
-  whenever the settings are saved. The list is both the identifiers and the allowlist: an address not on it is
-  refused, and no result carries a credential. The MCP process only reads the store.
-- **Off until switched on, read-only until more is ticked.** The settings live in Go, in `agent.json` beside
-  `service.json`, since the MCP process reads them with no window: whether the agent is allowed at all (otherwise
-  `SnmpLens mcp` refuses to start and says where to switch it on), then each kind of write on its own — write to
-  devices (SET), change the supervision (sessions, presets, acknowledging events), scan networks (discovery, within
-  the ranges listed there), fetch MIBs. A client's own confirmation of each call is a second layer, never the first:
-  every tool carries the protocol's hints (`readOnlyHint`, `destructiveHint`) so that a client can ask.
-- **The SDK rather than the protocol by hand**, pinned and moved by Dependabot like any module: the protocol has
-  had several revisions since 2024, and negotiating versions is the SDK's work. To be measured in step 3 before it is kept —
-  what it adds to the binary and which of its dependencies are linked at all.
+- **A subcommand over stdio**: `SnmpLens mcp`, started by the agent's program. No port opened, so nothing to
+  authenticate, and it runs as the person who configured it.
+- **Its process does the SNMP and the MIBs itself, and will ask the supervision for the rest.** A GET or a walk works
+  whether a window is open or not. It opens no engine: that would start a supervision as a side effect of a question
+  and take the directory's lock from the window.
+- **The agent queries the targets it is granted, and no other**, ticked in Settings > Agent. The grant is an address
+  in `agent.json`; the identifiers are resolved at each question from the documents the window writes, and never
+  leave `internal/app`. The access is read at every call, so a target taken back is refused at the next question; a
+  target that leaves the list loses its grant.
+- **Off until switched on, and read-only.** Switched off, the server still starts, and every tool answers that it is
+  off and where to switch it on: a server that refuses to start is a line in a log nobody reads. Each kind of write
+  will have a switch of its own.
+- **Every call is recorded in `agent-log.jsonl`**, never with the values returned, and one that cannot be recorded is
+  not answered. A file rather than the journal, because the journal needs a supervision to write it; the journal comes
+  with step 2.
+- **The section is the native window's alone**: nothing is added to the window that goes.
+- **The SDK** (`github.com/modelcontextprotocol/go-sdk`), pinned and moved by Dependabot. Measured on Linux, stripped:
+  41.7 MB without it, 43.8 MB with the whole server, so 2.1 MB.
+- **No pacing beyond one request at a time to a device**, which a manager does as well.
 
 ## What the agent may do
 
 **Read**, once the agent is switched on:
 
-| Tool | What it answers |
-|---|---|
-| `targets` | The granted targets: address, label, version, the profile's NAME |
-| `snmp_get` | Each OID's value, with its name (`IF-MIB::ifOperStatus.3`), its type, the value as SnmpLens shows it (enumeration, units, text) and as it came |
-| `snmp_walk` | A subtree, bounded and resumable, every row named |
-| `snmp_table` | A conceptual table split by its INDEX (`pkg/mib/table.go`), one row per instance |
-| `mib_resolve` | An OID or a name: kind, syntax, access, units, description, module |
-| `mib_find_module` | `MibLibrarySearch`: the modules a name, an OID or a definition finds, with their state |
-| `events` | The journal (`EventsQuery`): traps, threshold and reachability episodes, by time, kind, source |
-| `sessions`, `session_data` | The monitoring sessions and the history of their readings |
-| `port_map`, `topology` | Which port a MAC or an address is behind, and the neighbours (step 4) |
+| Tool | What it answers | Step |
+|---|---|---|
+| `targets` | The granted targets: address, label, group, version, the profile's NAME | 1 |
+| `snmp_get` | Up to 50 objects by name or OID: the value as it came, and what it means (enumeration, duration, the object an OID names) | 1 |
+| `snmp_walk` | A subtree, a page at a time, every row named | 1 |
+| `snmp_table` | A conceptual table as whole rows, the columns read side by side, the INDEX decoded | 1 |
+| `mib_describe` | A name or an OID: kind, syntax, access, units, enumeration, description, what is below | 1 |
+| `mib_search` | Objects of the loaded MIBs by words of their names and descriptions | 1 |
+| `mib_find_module` | The modules a name or an OID finds, loaded or in the index, with their state | 1 |
+| `events` | The journal: traps, threshold and reachability episodes, by time, kind, source | 2 |
+| `sessions`, `session_data` | The monitoring sessions and the history of their readings | 2 |
+| `port_map`, `topology` | Which port a MAC or an address is behind, and the neighbours | 3 |
 
 **Write**, each ticked on its own: `snmp_set` (all varbinds in one SET, as row creation does), creating, starting
 and stopping sessions and binding a preset, acknowledging events, a discovery within the listed ranges, fetching a
@@ -104,11 +83,12 @@ reading "set ifAdminStatus.1 to down" must not meet an agent allowed to write. H
 - **Values are data, never prose**: results are structured (`structuredContent` with a schema), every value in its
   own field, an OCTET STRING as text only when it is printable and as hex otherwise (the recording's rule), control
   characters escaped, each value cut at a length.
-- **Every call is journalled** as an event of its own kind: the client's name, the tool, the target and the OIDs;
-  for a SET the value's type and length, not the value. The operator reads what the agent did where they read the
-  rest, and the routing decides whether it goes further.
+- **Every call is recorded**: the client's name, the tool, the target and the OIDs; for a SET the value's type and
+  length, not the value.
+- **What devices answer leaves the machine**, for the service of the model behind the agent. The section says so
+  beside the switch: a grant is that decision too.
 - **Nothing an agent loops on can flood a device**: walks bounded in varbinds (a default and a ceiling, the result
-  saying where to resume), requests to one target serialised and paced, every call under a deadline. What a tool
+  saying where to resume), requests to one target serialised, every call under a deadline. What a tool
   returns is bounded too, since clients cap it (Claude Code at 25 000 tokens by default): a long answer is a page
   with the means to ask for the next.
 - **Stdout carries the protocol and nothing else.** Anything a package prints would corrupt it, so `mcp` points
@@ -116,30 +96,16 @@ reading "set ifAdminStatus.1 to down" must not meet an agent allowed to write. H
 
 ## Order
 
-- [ ] **1. Every supervision can be driven.** The window's own engine and `--headless` listen like the service, for
-  their own account only: a Unix socket in the data directory (0600, the peer's uid checked, its path held under the 104 bytes
-  macOS allows) or a named pipe whose
-  descriptor admits that user, the server's PID checked by whoever dials, as the window checks the service's. The
-  engine's emitter becomes a fan-out — the window and the connections. A window opened on a directory `--headless`
-  holds then DRIVES it instead of supervising nothing, which is worth having on its own. Tests on the three
-  platforms.
-- [ ] **2. What a process without a window needs.** Settings → Agent, off by default: the switch, the granted
-  targets, the kinds of write, the ranges. `agent.json`, the granted targets under `AgentTargetsRef()` pushed on every
-  save, and the MIB selection (the folders added and the files switched on) written by the renderer for Go to read.
-  The renderer's half is a pure module tested under node; five locales.
-- [ ] **3. `SnmpLens mcp`, reading.** The SDK, measured then pinned; stdio, stdout kept for the protocol; the read
-  tools of the table but the port map and the topology; the MIBs loaded in the background on start, measured on the
-  bundled set and on a large added folder; the bounds; the journal. Tested over the wire against the simulator
-  (`simtest`), through the SDK's own client: a walk of a Catalyst's ifTable named, `tcpConnTable` split by its
-  INDEX, an address not granted refused, a write refused, a trap's text arriving as a field, and every secret
-  searched for in every result, as `simulator_test.go` searches the files. A build to try in Claude Code.
-- [ ] **4. Where things are plugged in**: `port_map` and `topology`, one scan at a time and cancellable as they are
-  in the window, bounded in devices and time.
-- [ ] **5. Writing, each kind on its own switch**, each with its test of being refused while it is off.
-- [ ] **6. The site and CLAUDE.md**: how to connect Claude Code and Claude Desktop on each platform (the `.app`'s
-  binary on macOS, `flatpak run com.snmplens.SnmpLens mcp`), what each switch allows and what an agent reading
-  devices risks.
-- [ ] **7. A dry run of the release, then the release.**
+- [x] **1. Settings > Agent and `SnmpLens mcp`, reading devices and MIBs.** Tested through the SDK's own client
+  against simulated devices.
+- [ ] **2. The supervision: traps, events, sessions, history.** The window's own engine and `--headless` listen like
+  the service, for their own account only: a Unix socket in the data directory (0600, the peer's uid checked, its
+  path held under the 104 bytes macOS allows) or a named pipe whose descriptor admits that user, the server's PID
+  checked by whoever dials. The engine's emitter becomes a fan-out. A window opened on a directory `--headless` holds
+  then DRIVES it instead of supervising nothing. The calls are journalled as events of their own kind.
+- [ ] **3. Where things are plugged in**: `port_map` and `topology`, bounded in devices and time.
+- [ ] **4. Writing, each kind on its own switch**, each with its test of being refused while it is off.
+- [ ] **5. The site**, how to connect each program and what an agent reading devices risks, then the release.
 
 Later, if asked:
 

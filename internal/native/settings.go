@@ -25,7 +25,8 @@ import (
 // click beside it are Cancel. The sections come to this window one at a time
 // (design/native-ui.md); until one has, it says so.
 
-// settingsSections are the webview's, in its order, with its icons.
+// settingsSections are the webview's, in its order, with its icons, and Agent,
+// which is this window's alone: nothing is added to the window that goes.
 var settingsSections = []struct{ id, key, icon string }{
 	{id: "general", key: "settings.tabs.general", icon: "sliders-horizontal"},
 	{id: "mibs", key: "settings.tabs.mibs", icon: "book-marked"},
@@ -33,6 +34,7 @@ var settingsSections = []struct{ id, key, icon string }{
 	{id: "snmp", key: "settings.tabs.snmp", icon: "globe"},
 	{id: "notify", key: "settings.tabs.notify", icon: "bell"},
 	{id: "service", key: "settings.tabs.service", icon: "server-cog"},
+	{id: "agent", key: "settings.tabs.agent", icon: "plug"},
 	{id: "backup", key: "settings.tabs.backup", icon: "archive"},
 }
 
@@ -51,6 +53,7 @@ type settingsDialog struct {
 	general           generalForm
 	iface             interfaceForm
 	service           serviceForm
+	agent             agentForm
 	snmp              snmpForm
 	mibs              mibsForm
 	presets           presetsForm
@@ -95,6 +98,7 @@ func (u *ui) openSettings() {
 	s.iface = interfaceForm{}
 	s.iface.load(u.app.InterfaceGet())
 	s.service = serviceForm{}
+	s.agent = agentForm{gen: s.agent.gen + 1}
 	s.snmp = snmpForm{}
 	s.mibs = mibsForm{gen: s.mibs.gen + 1}
 	s.presets = presetsForm{gen: s.presets.gen + 1}
@@ -225,6 +229,7 @@ func (u *ui) settingsDialog(gtx C, f frame) {
 		if !s.service.busy && !s.service.saving {
 			s.service = serviceForm{}
 		}
+		s.agent = agentForm{gen: s.agent.gen + 1}
 		s.mibs = mibsForm{gen: s.mibs.gen + 1}
 		s.presets = presetsForm{gen: s.presets.gen + 1}
 		s.notify = notifyForm{gen: s.notify.gen + 1}
@@ -236,6 +241,8 @@ func (u *ui) settingsDialog(gtx C, f frame) {
 	switch section {
 	case "service":
 		u.updateService(gtx, f)
+	case "agent":
+		u.updateAgent(gtx)
 	case "snmp":
 		u.updateSnmp(gtx, f)
 	case "mibs":
@@ -292,6 +299,8 @@ func (u *ui) settingsDialog(gtx C, f frame) {
 							return u.snmpSection(gtx)
 						case "service":
 							return u.serviceSection(gtx)
+						case "agent":
+							return u.agentSection(gtx)
 						case "mibs":
 							return u.mibsSection(gtx)
 						case "presets":

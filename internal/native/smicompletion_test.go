@@ -206,7 +206,9 @@ func TestTheEditorSaysWhatIsUnderThePointer(t *testing.T) {
 	e.surface.setDiagnostics([]mib.Diagnostic{advice}, s.u.th.C)
 	move(wordAt("Integerr32"))
 	s.push(&h.mute[0])
-	s.settle("muted", func() bool { return slices.Contains(e.muted, "unused-import") })
+	// Muting analyses the file again, and the answer closes the card: waited
+	// for, or it closes the one opened next.
+	s.settle("muted", func() bool { return slices.Contains(e.muted, "unused-import") && !e.checking })
 
 	// Typing closes it; so does the pointer leaving the editor.
 	move(wordAt("ifIndex").Add(image.Pt(2, 0)))

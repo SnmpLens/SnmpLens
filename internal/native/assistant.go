@@ -1,0 +1,361 @@
+package native
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"slices"
+	"strings"
+
+	"gioui.org/gesture"
+	"gioui.org/io/key"
+	"gioui.org/layout"
+	"gioui.org/unit"
+	"gioui.org/widget"
+
+	"SnmpLens/internal/agentcli"
+	"SnmpLens/internal/app"
+	"SnmpLens/internal/assistant"
+	"SnmpLens/internal/native/i18n"
+	"SnmpLens/internal/native/kit"
+)
+
+// The Assistant is a panel at the right of the page (design/mcp.md): the
+// person asks, and the agent they already have answers with SnmpLens's tools
+// and no other (internal/assistant). It is offered where such an agent is
+// installed, and nowhere else.
+//
+// The conversation is the window's and is written nowhere. It is held by the
+// model, so that a window closed in background mode and opened again finds
+// it.
+
+type assistantSource interface {
+	FindAssistant(context.Context) (agentcli.Program, bool)
+	StartAssistant(path, language string, emit func(assistant.Event)) (app.AssistantSession, error)
+}
+
+// chatKind is who wrote an entry.
+type chatKind int
+
+const (
+	chatQuestion chatKind = iota
+	chatAnswer
+	chatCall
+	chatProblem
+	chatStopped
+)
+
+type chatEntry struct {
+	kind chatKind
+	text string
+	// A call's: its ID, whether it ended, and whether it was refused.
+	id           string
+	done, failed bool
+	copy         widget.Clickable
+
+	// blocks are the answer read as Markdown, readFrom what it was read from.
+	blocks   []noteBlock
+	readFrom string
+}
+
+type assistantPanel struct {
+	// looked says the agent was looked for; found that there is one.
+	looked, found bool
+	program       agentcli.Program
+
+	open bool
+	// access is what Settings > Agent allows, read when the panel opens, when
+	// the settings close and at each question.
+	access       app.AgentSettings
+	accessRead   bool
+	settingsOpen bool
+
+	session app.AssistantSession
+	// gen tells a session's news from those of the one before it.
+	gen                           int
+	starting, answering, stopping bool
+	entries                       []*chatEntry
+
+	question widget.Editor
+	list     widget.List
+	welcome  widget.List
+	send     widget.Clickable
+	stop     widget.Clickable
+	fresh    widget.Clickable
+	hide     widget.Clickable
+	allow    widget.Clickable
+	ready    [4]widget.Clickable
+	freshTip kit.Tip
+	focus    bool
+
+	width   unit.Dp
+	resize  gesture.Drag
+	drawnAt int
+	grab    float32
+	// over says it is drawn over the page, which has no room beside it.
+	over bool
+}
+
+func newAssistantPanel() *assistantPanel {
+	p := &assistantPanel{}
+	p.question.Submit = true
+	p.list.Axis = layout.Vertical
+	p.list.ScrollToEnd = true
+	return p
+}
+
+// lookForAssistant finds the agent, once, after the window has started: it is
+// a program to run, and nothing waits for it.
+func (u *ui) lookForAssistant() {
+	p := u.m.assist
+	if p.looked {
+		return
+	}
+	p.looked = true
+	src := u.app
+	go func() {
+		prog, ok := src.FindAssistant(context.Background())
+		u.m.post(func() { p.program, p.found = prog, ok })
+	}()
+}
+
+func (u *ui) readAssistantAccess() {
+	p, src := u.m.assist, u.app
+	go func() {
+		s := src.AgentSettings()
+		u.m.post(func() { p.access, p.accessRead = s, true })
+	}()
+}
+
+func (u *ui) toggleAssistant() {
+	p := u.m.assist
+	if !p.found {
+		return
+	}
+	p.open = !p.open
+	if p.open {
+		p.focus = true
+		u.readAssistantAccess()
+	}
+}
+
+// updateAssistant reads the panel's input, before it is laid out.
+func (u *ui) updateAssistant(gtx C) {
+	p := u.m.assist
+	if u.settings.open != p.settingsOpen {
+		if p.settingsOpen = u.settings.open; !p.settingsOpen && p.open {
+			u.readAssistantAccess()
+		}
+	}
+	if u.hdr.assistant.Clicked(gtx) || p.hide.Clicked(gtx) {
+		u.toggleAssistant()
+	}
+	if !p.open {
+		return
+	}
+	for {
+		ev, ok := p.question.Update(gtx)
+		if !ok {
+			break
+		}
+		if _, submit := ev.(widget.SubmitEvent); submit {
+			u.askAssistant(p.question.Text())
+		}
+	}
+	if p.send.Clicked(gtx) {
+		u.askAssistant(p.question.Text())
+	}
+	if p.stop.Clicked(gtx) && p.answering && p.session != nil {
+		p.stopping = true
+		p.session.Stop()
+	}
+	if p.fresh.Clicked(gtx) {
+		p.restart()
+	}
+	if p.allow.Clicked(gtx) {
+		u.openSection("agent")
+	}
+	for i := range p.ready {
+		if p.ready[i].Clicked(gtx) {
+			u.askAssistant(u.readyQuestions()[i])
+		}
+	}
+	for _, e := range p.entries {
+		if e.copy.Clicked(gtx) {
+			u.copyAs(gtx, e.text, u.tr.T("native.assistant.title"))
+		}
+	}
+	if p.focus {
+		p.focus = false
+		gtx.Execute(key.FocusCmd{Tag: &p.question})
+	}
+}
+
+// restart forgets the conversation.
+func (p *assistantPanel) restart() {
+	if s := p.session; s != nil {
+		go s.Close()
+	}
+	p.session, p.entries = nil, nil
+	p.gen++
+	p.starting, p.answering, p.stopping, p.focus = false, false, false, true
+}
+
+func (p *assistantPanel) add(e *chatEntry) { p.entries = append(p.entries, e) }
+
+// ask sends a question, starting the agent when it is the first.
+func (u *ui) askAssistant(question string) {
+	p := u.m.assist
+	question = strings.TrimSpace(question)
+	if question == "" || p.answering || p.accessRead && !p.access.Enabled {
+		return
+	}
+	p.question.SetText("")
+	p.add(&chatEntry{kind: chatQuestion, text: question})
+	p.answering, p.stopping = true, false
+	p.list.Position.BeforeEnd = false
+	u.readAssistantAccess()
+	if p.session != nil {
+		if err := p.session.Ask(question); err != nil {
+			u.assistantSaid(p.gen, assistant.Event{Kind: assistant.Ended, Err: err})
+		}
+		return
+	}
+	p.starting = true
+	p.gen++
+	gen, src, path, language := p.gen, u.app, p.program.Path, i18n.Names[u.tr.Locale()]
+	emit := func(e assistant.Event) { u.m.post(func() { u.assistantSaid(gen, e) }) }
+	go func() {
+		s, err := src.StartAssistant(path, language, emit)
+		if err == nil {
+			err = s.Ask(question)
+		}
+		u.m.post(func() {
+			if p.gen != gen {
+				// Forgotten while it started.
+				if s != nil {
+					go s.Close()
+				}
+				return
+			}
+			p.starting = false
+			if err != nil {
+				if s != nil {
+					go s.Close()
+				}
+				u.assistantSaid(gen, assistant.Event{Kind: assistant.Ended, Err: err})
+				return
+			}
+			p.session = s
+		})
+	}()
+}
+
+// assistantSaid takes what a session says.
+func (u *ui) assistantSaid(gen int, e assistant.Event) {
+	p := u.m.assist
+	if p.gen != gen {
+		return
+	}
+	switch e.Kind {
+	case assistant.Text:
+		if n := len(p.entries); n > 0 && p.entries[n-1].kind == chatAnswer {
+			p.entries[n-1].text += e.Text
+		} else if text := strings.TrimLeft(e.Text, "\n"); text != "" {
+			p.add(&chatEntry{kind: chatAnswer, text: text})
+		}
+	case assistant.Call:
+		p.add(&chatEntry{kind: chatCall, id: e.ID, text: callLine(e.Tool, e.Input)})
+	case assistant.CallDone:
+		if i := slices.IndexFunc(p.entries, func(c *chatEntry) bool { return c.kind == chatCall && c.id == e.ID }); i >= 0 {
+			p.entries[i].done, p.entries[i].failed = true, e.Failed
+		}
+	case assistant.Done, assistant.Ended:
+		p.answering, p.stopping = false, false
+		for _, c := range p.entries {
+			c.done = true
+		}
+		if e.Kind == assistant.Ended {
+			p.session, p.starting = nil, false
+			p.gen++
+		}
+		if e.Stopped {
+			p.add(&chatEntry{kind: chatStopped, text: u.tr.T("native.assistant.stopped")})
+		}
+		if e.Err != nil {
+			p.add(&chatEntry{kind: chatProblem, text: u.assistantProblem(e.Err)})
+		}
+	}
+}
+
+// assistantProblem is what went wrong, in the window's language where it is
+// one of what is known to.
+func (u *ui) assistantProblem(err error) string {
+	switch {
+	case errors.Is(err, assistant.ErrSignedOut):
+		return u.tr.T("native.assistant.signedOut", "name", u.m.assist.program.Name)
+	case errors.Is(err, assistant.ErrTools):
+		return u.tr.T("native.assistant.otherTools", "name", u.m.assist.program.Name)
+	case errors.Is(err, assistant.ErrServer):
+		return u.tr.T("native.assistant.noServer", "name", u.m.assist.program.Name)
+	}
+	return err.Error()
+}
+
+// callLine is a call as the panel shows it: the tool, whom it asks and what.
+func callLine(tool, input string) string {
+	var in map[string]any
+	if json.Unmarshal([]byte(input), &in) != nil {
+		return tool
+	}
+	line := []string{tool}
+	take := func(k string) {
+		switch v := in[k].(type) {
+		case string:
+			line = append(line, v)
+		case []any:
+			for i, x := range v {
+				if i == 4 {
+					line = append(line, "…")
+					break
+				}
+				if s, ok := x.(string); ok {
+					line = append(line, s)
+				}
+			}
+		}
+		delete(in, k)
+	}
+	for _, k := range []string{"target", "targets", "switch", "group", "table", "oid", "oids", "object", "objects", "query", "columns", "find"} {
+		take(k)
+	}
+	rest := make([]string, 0, len(in))
+	for k, v := range in {
+		switch v.(type) {
+		case string, float64, bool:
+			rest = append(rest, fmt.Sprintf("%s=%v", k, v))
+		}
+	}
+	slices.Sort(rest)
+	out := []rune(strings.Join(append(line, rest...), " "))
+	if len(out) > 160 {
+		out = append(out[:160], '…')
+	}
+	return string(out)
+}
+
+func (u *ui) readyQuestions() [4]string {
+	tr := u.tr
+	return [4]string{tr.T("native.assistant.ready1"), tr.T("native.assistant.ready2"), tr.T("native.assistant.ready3"), tr.T("native.assistant.ready4")}
+}
+
+func grantedTargets(s app.AgentSettings) int {
+	n := 0
+	for _, t := range s.Targets {
+		if t.Granted {
+			n++
+		}
+	}
+	return n
+}

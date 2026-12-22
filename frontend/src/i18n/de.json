@@ -2310,6 +2310,27 @@
       "confirm": "Alle Einstellungen auf ihre Standardwerte zurücksetzen? Die Ziele, ihre Überschreibungen und die Anmeldeprofile werden mit entfernt, und der Schlüssel, mit dem ihre Anmeldedaten versiegelt sind, wird vergessen. Der Überwachungsverlauf, die Ereignisse und die MIBs bleiben erhalten.",
       "done": "Die Einstellungen sind auf ihre Standardwerte zurückgesetzt."
     },
+    "assistant": {
+      "title": "Assistent",
+      "open": "Assistent (Strg+I)",
+      "fresh": "Neue Unterhaltung",
+      "intro": "Stellen Sie Fragen zu Ihrem Netzwerk. Der Assistent liest die freigegebenen Geräte, ihre MIBs und was SnmpLens aufgezeichnet hat, und ändert nichts.",
+      "runs": "Er führt {name} aus, auf diesem Computer installiert und mit Ihrem eigenen Konto angemeldet, mit den Werkzeugen von SnmpLens und keinen eigenen. Ihre Fragen und die Antworten der Geräte gehen an dessen Dienst. Die Unterhaltung wird nicht gespeichert.",
+      "ready1": "Was erfordert auf meinen Geräten meine Aufmerksamkeit?",
+      "ready2": "Welche Ports sind ausgefallen, die aktiv sein sollten?",
+      "ready3": "Was ist in den letzten 24 Stunden passiert?",
+      "ready4": "Wie sind meine Geräte miteinander verbunden?",
+      "placeholder": "Eine Frage stellen…",
+      "thinking": "Denkt nach…",
+      "starting": "{name} wird gestartet…",
+      "stopped": "Angehalten.",
+      "accessOff": "Agenten dürfen SnmpLens noch nicht nutzen: Schalten Sie zuerst den Zugriff ein.",
+      "noTarget": "Noch kein Ziel ist freigegeben: Er kann nur über die MIBs antworten.",
+      "openAccess": "Einstellungen › Agent öffnen",
+      "signedOut": "Niemand ist bei {name} angemeldet: Starten Sie es einmal in einem Terminal, melden Sie sich an und fragen Sie erneut.",
+      "otherTools": "Diese Version von {name} hat eigene Werkzeuge behalten. SnmpLens hat die Sitzung beendet: Der Assistent darf nur die von SnmpLens haben.",
+      "noServer": "{name} konnte den Server von SnmpLens nicht starten."
+    },
     "agent": {
       "title": "Zugriff für KI-Agenten",
       "hint": "Erlaubt einem Programm wie Claude Code oder Claude Desktop, SnmpLens zu Ihren Geräten zu befragen: Objekte lesen, einen Teilbaum durchlaufen, eine Tabelle lesen, die MIBs durchsuchen, die Traps, Ereignisse und Überwachungssitzungen dieser Geräte einsehen. Es liest nur und sieht nie eine Community oder ein Passwort.",

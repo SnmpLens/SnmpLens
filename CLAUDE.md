@@ -724,6 +724,17 @@ Settings > Agent is the native window's alone (`internal/native/agent.go`): the 
 on the computer, the command and the configuration to paste, the newest calls. It is written as it is ticked, never
 by Save.
 
+**The Assistant is the person's own agent, held to SnmpLens's tools** (`internal/assistant`, `internal/app/assistant.go`,
+`internal/native/assistant.go`): a panel at the right of the page (Ctrl+I), offered where Claude Code is installed. It
+is started as its owner signed it in, over its stream-json lines, with SnmpLens's MCP server as its only server and
+none of its own tools, since what a device sends reaches it and one with a shell could be talked into using it. The
+command line holds it to that and is not trusted to: each `init` line, which comes before every answer, is checked,
+and a session with any other tool or server is ended before a word of its answer is drawn. It runs from a directory
+of its own under the data directory, because Claude Code brings what it remembers of the directory it is started in:
+started from the person's home, it put notes about something else entirely in the conversation. Another agent is added
+once it has been seen to obey. The conversation is the model's, so a window closed in background mode finds it again,
+and is written nowhere; the process ends when its standard input does, so none outlives SnmpLens.
+
 **An agent is found, and connected through its own command** (`internal/agentcli`): `claude`, `codex`, `gemini` and
 `opencode` each write their own configuration; Claude Desktop has no command, so its file is rewritten with everything
 else kept, and left alone when it cannot be read. Two things there are not tidiness. A program is one that ANSWERS

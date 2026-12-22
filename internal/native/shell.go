@@ -66,6 +66,7 @@ func (u *ui) shortcuts(gtx C, class widthClass) {
 	filters := []event.Filter{
 		key.Filter{Required: key.ModShortcut, Name: "B"},
 		key.Filter{Required: key.ModShortcut, Name: ","},
+		key.Filter{Required: key.ModShortcut, Name: "I"},
 		key.Filter{Required: key.ModShortcut | key.ModShift, Name: "A"},
 		key.Filter{Name: key.NameEscape},
 	}
@@ -152,6 +153,8 @@ func (u *ui) shortcuts(gtx C, class widthClass) {
 			u.panel.drawer = false
 		case e.Name == ",":
 			u.openSettings()
+		case e.Name == "I" && e.Modifiers.Contain(key.ModShortcut):
+			u.toggleAssistant()
 		case e.Name == "B" && e.Modifiers.Contain(key.ModShortcut):
 			u.panel.switchIt(class)
 		case e.Modifiers.Contain(key.ModShortcut):
@@ -242,6 +245,10 @@ func (u *ui) notDrawn(gtx C, t tabID) D {
 // body is the panel and the page beside it, or the page alone with the
 // panel's rail or nothing, as the width decides.
 func (u *ui) body(gtx C, f frame, view panelView) D {
+	return u.withAssistant(gtx, func(gtx C) D { return u.panelAndPage(gtx, f, view) })
+}
+
+func (u *ui) panelAndPage(gtx C, f frame, view panelView) D {
 	page := func(gtx C) D {
 		return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
 			layout.Rigid(layout.Spacer{Height: 4}.Layout),
@@ -359,6 +366,10 @@ func (u *ui) layout(gtx C) D {
 // update reads what the last frame's input asked for.
 func (u *ui) update(gtx C, f frame, class widthClass) {
 	u.updateWelcome(gtx)
+	if f.started {
+		u.lookForAssistant()
+	}
+	u.updateAssistant(gtx)
 	u.updateDebug(gtx)
 	u.keepLayout(gtx)
 	if u.hdr.report.Clicked(gtx) {

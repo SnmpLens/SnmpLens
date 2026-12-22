@@ -2310,6 +2310,27 @@
       "confirm": "将所有设置重置为默认值？目标、其覆盖设置和凭据配置文件将一并删除，用于加密其凭据的密钥也会被遗忘。监控历史、事件和 MIB 将保留。",
       "done": "设置已恢复为默认值。"
     },
+    "assistant": {
+      "title": "助手",
+      "open": "助手 (Ctrl+I)",
+      "fresh": "新对话",
+      "intro": "询问有关您网络的问题。助手会读取您授权的设备、它们的 MIB 以及 SnmpLens 的记录，不会更改任何内容。",
+      "runs": "它运行安装在此计算机上、使用您自己账户登录的 {name}，仅使用 SnmpLens 的工具，不使用其自带工具。您的问题和设备的响应会发送到其服务。对话不会保存。",
+      "ready1": "我的设备上有什么需要关注？",
+      "ready2": "哪些本应启用的端口断开了？",
+      "ready3": "过去 24 小时发生了什么？",
+      "ready4": "我的设备之间是如何连接的？",
+      "placeholder": "提出问题…",
+      "thinking": "思考中…",
+      "starting": "正在启动 {name}…",
+      "stopped": "已停止。",
+      "accessOff": "智能体尚不能使用 SnmpLens：请先开启访问。",
+      "noTarget": "尚未授权任何目标：它只能回答有关 MIB 的问题。",
+      "openAccess": "打开 设置 › 智能体",
+      "signedOut": "尚未登录 {name}：请在终端中运行一次并登录，然后重新提问。",
+      "otherTools": "此版本的 {name} 保留了自带工具。SnmpLens 已结束会话：助手只能使用 SnmpLens 的工具。",
+      "noServer": "{name} 无法启动 SnmpLens 的服务器。"
+    },
     "agent": {
       "title": "AI 智能体访问",
       "hint": "允许 Claude Code、Claude Desktop 等程序通过 SnmpLens 查询您的设备：读取对象、遍历子树、读取表格、搜索 MIB，以及查看这些设备的 Trap、事件和监控会话。它只能读取，且永远看不到团体名或密码。",

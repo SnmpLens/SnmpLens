@@ -23,6 +23,7 @@ const (
 	noteItem
 	noteCode
 	noteRule
+	noteTable
 )
 
 // noteBlock is a heading, an item of a list, a paragraph, a line of a code
@@ -36,11 +37,14 @@ type noteBlock struct {
 	spans []kit.Span
 	// code is a code block's line, as written.
 	code string
+	// rows are a table's, its header first.
+	rows [][][]kit.Span
 }
 
 var (
 	noteHeadingRe = regexp.MustCompile(`^(#{1,6})\s+(.*?)\s*#*\s*$`)
 	noteItemRe    = regexp.MustCompile(`^(\s*)([-*+]|\d{1,9}[.)])\s+(.*)$`)
+	noteTableRe   = regexp.MustCompile(`^\s*\|?\s*:?-+:?\s*(\|\s*:?-+:?\s*)*\|?\s*$`)
 	noteRuleRe    = regexp.MustCompile(`^\s{0,3}([-*_])(\s*[-*_]){2,}\s*$`)
 )
 
@@ -64,7 +68,9 @@ func parseNotes(md string) []noteBlock {
 		}
 		inItem, itemText = false, nil
 	}
-	for _, line := range strings.Split(strings.ReplaceAll(md, "\r\n", "\n"), "\n") {
+	lines := strings.Split(strings.ReplaceAll(md, "\r\n", "\n"), "\n")
+	for i := 0; i < len(lines); i++ {
+		line := lines[i]
 		trimmed := strings.TrimSpace(line)
 		if strings.HasPrefix(trimmed, "```") || strings.HasPrefix(trimmed, "~~~") {
 			end()
@@ -85,6 +91,17 @@ func parseNotes(md string) []noteBlock {
 			end()
 			endItem()
 			out = append(out, noteBlock{kind: noteHeading, level: len(m[1]), spans: noteSpans(m[2])})
+			continue
+		}
+		if strings.HasPrefix(trimmed, "|") && i+1 < len(lines) && noteTableRe.MatchString(lines[i+1]) {
+			end()
+			endItem()
+			b := noteBlock{kind: noteTable, rows: [][][]kit.Span{tableCells(trimmed)}}
+			for i += 2; i < len(lines) && strings.HasPrefix(strings.TrimSpace(lines[i]), "|"); i++ {
+				b.rows = append(b.rows, tableCells(strings.TrimSpace(lines[i])))
+			}
+			i--
+			out = append(out, b)
 			continue
 		}
 		if noteRuleRe.MatchString(line) {
@@ -112,6 +129,20 @@ func parseNotes(md string) []noteBlock {
 	}
 	end()
 	endItem()
+	return out
+}
+
+// tableCells are a table's line cut at its bars, one written \| being text.
+func tableCells(line string) [][]kit.Span {
+	line = strings.TrimPrefix(line, "|")
+	if strings.HasSuffix(line, "|") && !strings.HasSuffix(line, `\|`) {
+		line = strings.TrimSuffix(line, "|")
+	}
+	const bar = "\x00"
+	var out [][]kit.Span
+	for _, cell := range strings.Split(strings.ReplaceAll(line, `\|`, bar), "|") {
+		out = append(out, noteSpans(strings.TrimSpace(strings.ReplaceAll(cell, bar, "|"))))
+	}
 	return out
 }
 

@@ -32,6 +32,9 @@ type header struct {
 	// classic one to go back to.
 	report    widget.Clickable
 	reportTip kit.Tip
+	// assistant opens the Assistant, where there is an agent to run.
+	assistant    widget.Clickable
+	assistantTip kit.Tip
 }
 
 const headerHeight = 48 // dp
@@ -72,6 +75,14 @@ func (u *ui) header(gtx C, f frame, class widthClass) D {
 		layout.Rigid(func(gtx C) D { return u.targetsButton(gtx, f.head, compact) }),
 	)
 	trail := []layout.FlexChild{
+		layout.Rigid(func(gtx C) D {
+			if !u.m.assist.found {
+				return D{}
+			}
+			return layout.Inset{Right: 4}.Layout(gtx, func(gtx C) D {
+				return u.th.Tip(&u.hdr.assistantTip, u.tr.T("native.assistant.open")).Layout(gtx, u.th.IconButton(&u.hdr.assistant, "message-square").On(u.m.assist.open).Layout)
+			})
+		}),
 		layout.Rigid(func(gtx C) D {
 			return u.th.Tip(&u.hdr.reportTip, u.tr.T("native.report")).Layout(gtx, u.th.IconButton(&u.hdr.report, "message-square-warning").Layout)
 		}),

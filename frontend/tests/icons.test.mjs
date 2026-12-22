@@ -86,6 +86,13 @@ check('every literal icon name is in the registry', missing.length === 0, missin
 // chosen by node type lives in the script, as a helper returning 'table' or
 // 'file'. Looking only at the attribute reported five icons as orphans that six
 // components use.
+//
+// Both windows draw from this one registry, so the native one's sources count
+// too: an icon it alone uses is in use.
+const native = join(root, '..', '..', 'internal', 'native');
+for (const entry of readdirSync(native)) {
+  if (entry.endsWith('.go') && !entry.endsWith('_test.go')) allSources.push(readFileSync(join(native, entry), 'utf8'));
+}
 const everywhere = allSources.join('\n');
 const orphans = Object.keys(icons).filter(
   (n) => !everywhere.includes("'" + n + "'") && !everywhere.includes('"' + n + '"'));

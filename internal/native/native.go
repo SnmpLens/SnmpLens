@@ -192,6 +192,7 @@ type windowSource interface {
 	targetSource
 	serviceSource
 	agentSource
+	assistantSource
 	snmpSource
 	operationSource
 	trapSource

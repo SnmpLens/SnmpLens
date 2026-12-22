@@ -2310,6 +2310,27 @@
       "confirm": "Remettre tous les paramètres à leur valeur par défaut ? Les cibles, leurs surcharges et les profils d’identifiants partent avec eux, et la clé qui scelle leurs identifiants est oubliée. L’historique de supervision, les événements et les MIB restent.",
       "done": "Les paramètres sont revenus à leurs valeurs par défaut."
     },
+    "assistant": {
+      "title": "Assistant",
+      "open": "Assistant (Ctrl+I)",
+      "fresh": "Nouvelle conversation",
+      "intro": "Posez vos questions sur votre réseau. L’assistant lit les équipements que vous lui accordez, leurs MIB et ce que SnmpLens a enregistré, et ne modifie rien.",
+      "runs": "Il fait tourner {name}, installé sur cet ordinateur et connecté à votre propre compte, avec les outils de SnmpLens et aucun des siens. Vos questions et les réponses des équipements sont envoyées à son service. La conversation n’est pas conservée.",
+      "ready1": "Qu’est-ce qui demande mon attention sur mes équipements ?",
+      "ready2": "Quels ports sont tombés alors qu’ils devraient être actifs ?",
+      "ready3": "Que s’est-il passé ces dernières 24 heures ?",
+      "ready4": "Comment mes équipements sont-ils reliés entre eux ?",
+      "placeholder": "Posez une question…",
+      "thinking": "Réflexion…",
+      "starting": "Démarrage de {name}…",
+      "stopped": "Arrêté.",
+      "accessOff": "Les agents n’ont pas encore accès à SnmpLens : activez d’abord l’accès.",
+      "noTarget": "Aucune cible n’est accordée : il ne peut répondre que sur les MIB.",
+      "openAccess": "Ouvrir Paramètres › Agent",
+      "signedOut": "Personne n’est connecté à {name} : lancez-le une fois dans un terminal, connectez-vous, puis reposez la question.",
+      "otherTools": "Cette version de {name} a gardé des outils à elle. SnmpLens a mis fin à la session : l’assistant ne doit avoir que ceux de SnmpLens.",
+      "noServer": "{name} n’a pas pu démarrer le serveur de SnmpLens."
+    },
     "agent": {
       "title": "Accès d’un agent IA",
       "hint": "Permet à un programme comme Claude Code ou Claude Desktop d’interroger SnmpLens sur vos équipements : lire des objets, parcourir une branche, lire une table, chercher dans les MIB, consulter les traps, les événements et les sessions de supervision de ces équipements. Il ne fait que lire, et ne voit jamais une communauté ni un mot de passe.",

@@ -2310,6 +2310,27 @@
       "confirm": "¿Restablecer todos los ajustes a sus valores predeterminados? Los destinos, sus anulaciones y los perfiles de credenciales se van con ellos, y se olvida la clave con la que se sellan sus credenciales. El historial de monitorización, los eventos y las MIB se conservan.",
       "done": "Los ajustes han vuelto a sus valores predeterminados."
     },
+    "assistant": {
+      "title": "Asistente",
+      "open": "Asistente (Ctrl+I)",
+      "fresh": "Nueva conversación",
+      "intro": "Pregunte por su red. El asistente lee los equipos que usted le concede, sus MIB y lo que SnmpLens ha registrado, y no cambia nada.",
+      "runs": "Ejecuta {name}, instalado en este equipo y conectado con su propia cuenta, con las herramientas de SnmpLens y ninguna suya. Sus preguntas y lo que responden los equipos se envían a su servicio. La conversación no se guarda.",
+      "ready1": "¿Qué requiere mi atención en mis equipos?",
+      "ready2": "¿Qué puertos están caídos y deberían estar activos?",
+      "ready3": "¿Qué ha pasado en las últimas 24 horas?",
+      "ready4": "¿Cómo están conectados mis equipos entre sí?",
+      "placeholder": "Haga una pregunta…",
+      "thinking": "Pensando…",
+      "starting": "Iniciando {name}…",
+      "stopped": "Detenido.",
+      "accessOff": "Los agentes aún no pueden usar SnmpLens: active primero el acceso.",
+      "noTarget": "Aún no hay ningún destino concedido: solo puede responder sobre las MIB.",
+      "openAccess": "Abrir Ajustes › Agente",
+      "signedOut": "Nadie ha iniciado sesión en {name}: ejecútelo una vez en un terminal, inicie sesión y vuelva a preguntar.",
+      "otherTools": "Esta versión de {name} conservó herramientas propias. SnmpLens terminó la sesión: el asistente solo puede tener las de SnmpLens.",
+      "noServer": "{name} no pudo iniciar el servidor de SnmpLens."
+    },
     "agent": {
       "title": "Acceso de un agente de IA",
       "hint": "Permite que un programa como Claude Code o Claude Desktop pregunte a SnmpLens por sus equipos: leer objetos, recorrer una rama, leer una tabla, buscar en las MIB, consultar los traps, los eventos y las sesiones de supervisión de esos equipos. Solo lee, y nunca ve una comunidad ni una contraseña.",

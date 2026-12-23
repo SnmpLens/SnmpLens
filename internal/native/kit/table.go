@@ -33,7 +33,8 @@ type TableColumn struct {
 	// than the table, they scroll across.
 	Width unit.Dp
 	Grow  float32
-	// End aligns the column's title right, over figures.
+	// End aligns the column right, its title and its figures; a transposed
+	// table, whose columns are rows, keeps them left.
 	End bool
 	// Mono draws the column's text in the monospace: an OID, a value.
 	Mono bool
@@ -957,8 +958,17 @@ func (s TableStyle) place(gtx C, width int) {
 	}
 }
 
-// text draws a cell's text, or what the page draws there.
+// text draws a cell's text, or what the page draws there, at the side its
+// column is read from.
 func (s TableStyle) text(gtx C, row, col int) D {
+	if !s.m.Columns[col].End || s.t.Transposed {
+		return s.content(gtx, row, col)
+	}
+	gtx.Constraints.Min.X = gtx.Constraints.Max.X
+	return layout.E.Layout(gtx, func(gtx C) D { return s.content(gtx, row, col) })
+}
+
+func (s TableStyle) content(gtx C, row, col int) D {
 	if s.m.Cell != nil {
 		return s.m.Cell(gtx, row, col)
 	}
@@ -1180,6 +1190,11 @@ func (s TableStyle) line(gtx C, l laidRow) D {
 		case st.click.Hovered():
 			paint.FillShape(gtx.Ops, c.Hover(), clip.Rect{Max: size}.Op())
 		}
+		// The row's menu holds the cells rather than lying over them: Gio
+		// gives a press to the topmost area and those around it, and a
+		// button in a cell would never see the pointer.
+		defer clip.Rect{Max: size}.Push(gtx.Ops).Pop()
+		event.Op(gtx.Ops, &st.menu)
 		s.draw(gtx, cells, height)
 		if t.Transposed {
 			paint.FillShape(gtx.Ops, c.Cell, clip.Rect{Max: image.Pt(t.head, height)}.Op())
@@ -1187,9 +1202,6 @@ func (s TableStyle) line(gtx C, l laidRow) D {
 			paint.FillShape(gtx.Ops, c.Border, clip.Rect{Min: image.Pt(t.head-gtx.Dp(1), 0), Max: image.Pt(t.head, height)}.Op())
 		}
 		paint.FillShape(gtx.Ops, c.Border, clip.Rect{Min: image.Pt(0, height), Max: size}.Op())
-		area := clip.Rect{Max: size}.Push(gtx.Ops)
-		event.Op(gtx.Ops, &st.menu)
-		area.Pop()
 		return D{Size: size}
 	})
 }

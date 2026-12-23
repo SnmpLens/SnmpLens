@@ -10,6 +10,7 @@ import (
 	"gioui.org/f32"
 	"gioui.org/io/key"
 	"gioui.org/io/pointer"
+	"gioui.org/widget"
 )
 
 // walkTable is a walk's rows — OID, value, type — and the model of a table
@@ -334,5 +335,77 @@ func TestATableDrawsWhatIsOnScreen(t *testing.T) {
 	}
 	if !strings.HasPrefix(tb.Copy(walkOf(3).model()), "OID\tValue\tType\n") {
 		t.Error("the copy has no titles")
+	}
+}
+
+// A column of figures is read from the right, its cells as its title.
+func TestAColumnOfFiguresIsAlignedRight(t *testing.T) {
+	h := newHarness(400)
+	var tb Table
+	var mark widget.Clickable
+	m := walkOf(1).model()
+	m.Columns[2].End = true
+	m.Cell = func(gtx C, i, col int) D {
+		if col != 2 {
+			return D{}
+		}
+		return mark.Layout(gtx, func(C) D { return D{Size: image.Pt(10, 12)} })
+	}
+	pressed := 0
+	draw := func(gtx C) D {
+		for mark.Clicked(gtx) {
+			pressed++
+		}
+		return h.th.Table(&tb, m).Layout(gtx)
+	}
+	h.frame(draw)
+	h.frame(draw)
+	h.click(image.Pt(tb.edges[2]+8+5, 28+10))
+	h.frame(draw)
+	if pressed != 0 {
+		t.Error("the figure is at the left of its column")
+	}
+	h.click(image.Pt(tb.edges[3]-8-5, 28+10))
+	h.frame(draw)
+	if pressed != 1 {
+		t.Error("the figure is not at the right of its column")
+	}
+}
+
+// A button in a cell is pressed with the pointer, and the row's menu still
+// opens over it: the menu's area lay over the cells, and a button there
+// answered the keyboard alone.
+func TestAButtonInACellSeesThePointer(t *testing.T) {
+	h := newHarness(400)
+	var tb Table
+	var button widget.Clickable
+	m := walkOf(1).model()
+	m.Cell = func(gtx C, i, col int) D {
+		if col != 2 {
+			return D{}
+		}
+		return h.th.Button(&button, Ghost, "Add").Smaller().Layout(gtx)
+	}
+	pressed, menus := 0, 0
+	draw := func(gtx C) D {
+		for button.Clicked(gtx) {
+			pressed++
+		}
+		for _, e := range tb.Update(gtx) {
+			if e.Kind == TableMenu {
+				menus++
+			}
+		}
+		return h.th.Table(&tb, m).Layout(gtx)
+	}
+	h.frame(draw)
+	h.frame(draw)
+	at := image.Pt(tb.edges[2]+8+12, rowY(0))
+	h.click(at)
+	h.frame(draw)
+	h.rightClick(at)
+	h.frame(draw)
+	if pressed != 1 || menus != 1 {
+		t.Errorf("pressed %d times, %d menus", pressed, menus)
 	}
 }

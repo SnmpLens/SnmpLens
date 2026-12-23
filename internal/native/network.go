@@ -31,10 +31,12 @@ type networkSource interface {
 	TopologyCancel()
 	ScanIPs(ctx context.Context, req app.IPScanRequest, found func(ipscan.Host), progress func(done, total int)) (ipscan.Report, error)
 	LocalNetwork() string
+	LookupDNS(ctx context.Context, q network.DNSQuery) (network.DNSAnswer, error)
+	Wake(mac, to string) ([]string, error)
 }
 
 // The Network tab's views, DiscoveryPanel.svelte's sub-tabs in its order,
-// with this window's IP scanner beside the discovery.
+// with this window's IP scanner beside the discovery and its tools at the end.
 const (
 	netDiscovery = iota
 	netIPScan
@@ -42,9 +44,10 @@ const (
 	netTopology
 	netPing
 	netTraceroute
+	netTools
 )
 
-var netViews = []string{"network.discovery", "network.ipScanner", "network.ports", "network.topology", "network.ping", "network.traceroute"}
+var netViews = []string{"network.discovery", "network.ipScanner", "network.ports", "network.topology", "network.ping", "network.traceroute", "network.tools"}
 
 // scanTimeouts are the discovery's timeouts in seconds, 2 s first chosen.
 var scanTimeouts = []int{1, 2, 5}
@@ -87,6 +90,7 @@ type networkPage struct {
 	topo  topoPage
 	ips   ipScanPage
 	ping  pingPage
+	tools toolsPage
 }
 
 func (p *networkPage) ensure() {
@@ -142,6 +146,8 @@ func (u *ui) networkUpdate(gtx C) {
 		u.pingUpdate(gtx)
 	case netTraceroute:
 		u.traceUpdate(gtx)
+	case netTools:
+		u.toolsUpdate(gtx)
 	}
 }
 

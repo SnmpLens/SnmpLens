@@ -138,8 +138,8 @@ func Run(opts app.Options, locales fs.FS) error {
 }
 
 // adoptDocuments takes what the window keeps of the interface's documents:
-// the favourites, which way round a table is drawn, the saved queries and
-// the Monitor's view. Read at start, and again after a restore.
+// the favourites, which way round a table is drawn, the saved queries, the
+// Monitor's view and the machines to wake. Read at start, and again after a restore.
 func (u *ui) adoptDocuments(docs map[string]string) {
 	favs := readFavourites(docs[favouritesKey])
 	transposed := docs[tableTransposedKey] == "true"
@@ -147,10 +147,13 @@ func (u *ui) adoptDocuments(docs map[string]string) {
 	monitorDoc := readMonitorDoc(docs[monitorViewKey])
 	editor, sources := docs[mibViewKey] == "editor", docs[librarySourcesKey] == "true"
 	sizes := readNativeLayout(docs[nativeLayoutKey])
+	machines := readWakeMachines(docs[wakeKey])
 	// Go judges every verdict with the muted rules, so it has them first.
 	u.adoptMutedRules(docs[mutedRulesKey])
 	u.m.post(func() {
 		u.adoptLayout(sizes)
+		u.network.tools.wake.list = machines
+		u.network.tools.wake.version++
 		u.monitor.adopt(monitorDoc)
 		u.lib.editor, u.lib.sourcesOn = editor, sources
 		u.mib.favs, u.ops.transposed = favs, transposed

@@ -43,6 +43,8 @@ var stateKeys = map[string]bool{
 	// The native window's own sizes: the webview keeps its pixels in
 	// localStorage and never writes this one.
 	"snmplens_native_layout": true,
+	// The machines its Wake-on-LAN keeps.
+	"snmplens_native_wol": true,
 }
 
 // maxStateBytes bounds one document. The largest is the settings, a few

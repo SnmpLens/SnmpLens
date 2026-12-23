@@ -40,6 +40,8 @@ func (u *ui) networkPageView(gtx C) D {
 					return u.pingView(gtx)
 				case netTraceroute:
 					return u.traceView(gtx)
+				case netTools:
+					return u.toolsView(gtx)
 				}
 				return u.discoveryView(gtx)
 			}),

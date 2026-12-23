@@ -21,6 +21,7 @@ var carriedDocs = map[string]string{
 	"snmplens.mibEditor.mutedRules": "array",
 	"snmplens_mib_sources":          "object",
 	"snmpMonitorView":               "object",
+	"snmplens_native_wol":           "array",
 }
 
 // jsonKind is kindOf, null being an object as typeof says.

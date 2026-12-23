@@ -3,6 +3,7 @@ package native
 import (
 	"fmt"
 	"math"
+	"math/big"
 	"regexp"
 	"sort"
 	"strconv"
@@ -261,6 +262,8 @@ func grouped(v any, num float64, locale string) string {
 		whole = strconv.FormatInt(n, 10)
 	case uint64:
 		whole = strconv.FormatUint(n, 10)
+	case *big.Int:
+		whole = n.String()
 	default:
 		s := strconv.FormatFloat(num, 'f', 3, 64)
 		s = strings.TrimRight(strings.TrimRight(s, "0"), ".")

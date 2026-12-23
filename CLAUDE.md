@@ -450,6 +450,16 @@ box is not offered elsewhere. The statistics are one rule (`PingTally`) for the 
 table keeps the newest thousand, following the end unless scrolled from it (`Table.Follow`). The classic window's
 `NetworkPing` is the same ping, a second apart, said at the end.
 
+**The Network tab's Tools are this window's own** (`internal/native/nettools.go`, `design/network-tools.md`): a DNS
+lookup, Wake-on-LAN and a subnet calculator. The lookup is SnmpLens's own question (`pkg/network/dns_system.go`, built
+with `dnsmessage`: UDP with EDNS, then TCP when the answer is cut), because Go's `net.Resolver` gives neither the TTL,
+nor the server that answered, nor the response code; the system's servers are read by Go itself, through the address a
+`Resolver` hands its `Dial`, so no platform code is ours. A name that does not exist is an answer and not a failure.
+The magic packet goes to the broadcast address of EVERY network of the computer (`Wake`): one to 255.255.255.255
+leaves by a single interface. Nothing answers it, so the window says where it was sent and never that the machine
+woke. A sleeping machine answers no scan, so those kept are a document (`snmplens_native_wol`, carried by a backup),
+and the IP scanner's rows keep one while its MAC is known. The calculator is `pkg/netaddr/subnet.go`, pure.
+
 **The simulator is the webview's** (`internal/native/simulator.go` and the `sim*.go` beside it), opened from the
 header over the bound methods the webview calls. The form is `utils/simulator.js`'s, ported pure (`simdraft.go`:
 `deviceProblems`, `devicePayload`, `previewPayload`) and held to its cases by the tests; "Add as target" and recording

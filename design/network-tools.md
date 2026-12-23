@@ -22,8 +22,8 @@ it does not know. What Go does (polling, routing, sending) serves both.
 
 ## 1. Small tools
 
-A seventh view of the Network tab, **Tools**, with one card per tool. Three more tabs beside the six there would not
-fit a window of 900 dp.
+A seventh view of the Network tab, **Tools**, with a switch between the three, since each has a table that wants the
+height. Three more tabs beside the six there would not fit a window of 900 dp.
 
 **DNS lookup** (`pkg/network/dns.go`). A name or an address, a type (A, AAAA, CNAME, MX, NS, TXT, SOA, SRV, PTR), a
 server or the system's. Go's `net.Resolver` gives neither the TTL, nor the server that answered, nor the response

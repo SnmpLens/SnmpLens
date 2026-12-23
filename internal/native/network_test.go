@@ -154,6 +154,32 @@ func (f *fakeNetwork) ScanIPs(ctx context.Context, req app.IPScanRequest, found 
 
 func (f *fakeNetwork) LocalNetwork() string { return "10.0.0.0/24" }
 
+// LookupDNS answers as a resolver does: two records, a name that does not
+// exist, or nothing until it is stopped.
+func (f *fakeNetwork) LookupDNS(ctx context.Context, q network.DNSQuery) (network.DNSAnswer, error) {
+	f.note("dns " + q.Name + " " + q.Type + " " + q.Server)
+	switch {
+	case f.netErr != nil:
+		return network.DNSAnswer{}, f.netErr
+	case q.Name == "silent.example":
+		<-ctx.Done()
+		return network.DNSAnswer{}, ctx.Err()
+	case q.Name == "nobody.example":
+		return network.DNSAnswer{Question: "nobody.example.", Type: q.Type, Server: "192.0.2.53:53", Code: "NXDOMAIN", Authoritative: true,
+			Authority: []network.DNSRecord{{Name: "example.", Type: "SOA", TTL: 60, Value: "ns1.example. root.example. 1 2 3 4 5"}}}, nil
+	}
+	return network.DNSAnswer{Question: q.Name + ".", Type: q.Type, Server: "192.0.2.53:53", Code: "NOERROR", Took: 12 * time.Millisecond,
+		Records: []network.DNSRecord{{Name: q.Name + ".", Type: "CNAME", TTL: 3600, Value: "web.example."}, {Name: "web.example.", Type: "A", TTL: 95, Value: "192.0.2.7"}}}, nil
+}
+
+func (f *fakeNetwork) Wake(mac, to string) ([]string, error) {
+	f.note("wake " + mac + " " + to)
+	if f.netErr != nil {
+		return nil, f.netErr
+	}
+	return []string{"192.168.1.255", "10.0.0.255"}, nil
+}
+
 func openNetwork(t *testing.T, view int) *shell {
 	t.Helper()
 	s := newShell(t, 1400)

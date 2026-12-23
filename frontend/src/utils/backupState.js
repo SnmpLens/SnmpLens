@@ -20,6 +20,7 @@ export const CARRIED = {
   'snmplens.mibEditor.mutedRules': 'array',
   snmplens_mib_sources: 'object',
   snmpMonitorView: 'object',
+  snmplens_native_wol: 'array',
 };
 
 const RESTORE_REPORT = 'snmplens.restoreReport';

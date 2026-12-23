@@ -743,16 +743,20 @@ func (u *ui) importList() string {
 	return u.tr.T("targets.import.result", "added", added, "skipped", skipped)
 }
 
-// submitted says whether Enter was pressed in a field since the last frame.
-func submitted(gtx C, ed *widget.Editor) bool {
+// submitted reads fields, and says whether Enter was pressed in one of them
+// since the last frame.
+func submitted(gtx C, eds ...*widget.Editor) bool {
 	done := false
-	for {
-		e, ok := ed.Update(gtx)
-		if !ok {
-			return done
-		}
-		if _, ok := e.(widget.SubmitEvent); ok {
-			done = true
+	for _, ed := range eds {
+		for {
+			e, ok := ed.Update(gtx)
+			if !ok {
+				break
+			}
+			if _, ok := e.(widget.SubmitEvent); ok {
+				done = true
+			}
 		}
 	}
+	return done
 }

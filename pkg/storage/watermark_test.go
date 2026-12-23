@@ -128,7 +128,7 @@ func TestTheWatermarkMovesOnlyWithTheDeliveries(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	due, err := st.DueDeliveries(50)
+	due, err := allDue(st, 50)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -249,7 +249,7 @@ func TestReplayingTheSameEventQueuesNothingTwice(t *testing.T) {
 		}
 	}
 
-	due, err := st.DueDeliveries(50)
+	due, err := allDue(st, 50)
 	if err != nil {
 		t.Fatal(err)
 	}

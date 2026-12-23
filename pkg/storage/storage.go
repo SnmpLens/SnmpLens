@@ -328,6 +328,11 @@ func Init(dbPath string) (*Storage, error) {
 	-- same reasoning as the partial index behind the payload cap — the trimmer
 	-- runs on a write path and must not scan the table.
 	CREATE INDEX IF NOT EXISTS idx_ob_dead ON notify_outbox(id) WHERE state = 'dead';
+	-- The same for the ceiling on delivered ones.
+	CREATE INDEX IF NOT EXISTS idx_ob_sent ON notify_outbox(id) WHERE state = 'sent';
+	-- What is due for ONE destination: another's backlog must not be read to
+	-- find it.
+	CREATE INDEX IF NOT EXISTS idx_ob_sink ON notify_outbox(sink_id, next_try_at, id) WHERE state = 'pending';
 
 	-- How far routing has got through the event journal.
 	--

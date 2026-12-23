@@ -3,49 +3,97 @@ package notify
 import (
 	"errors"
 	"fmt"
+	"net"
 	"net/textproto"
+	"slices"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
 	"SnmpLens/pkg/events"
 )
 
+// fakeQueue is an outbox in memory. A row that is sent, given up or put off is
+// not due again, as in the real one.
 type fakeQueue struct {
-	mu      sync.Mutex
-	pending []Queued
-	sent    []int64
-	failed  []struct {
-		id   int64
-		msg  string
-		dead bool
-	}
+	mu        sync.Mutex
+	pending   []Queued
+	sent      []int64
+	discarded []int64
+	failed    []recordedFailure
+	markErr   error // the database refusing every write
 }
 
-func (q *fakeQueue) DueDeliveries(limit int) ([]Queued, error) {
+type recordedFailure struct {
+	id   int64
+	msg  string
+	dead bool
+}
+
+func (q *fakeQueue) DueSinks() ([]string, error) {
 	q.mu.Lock()
 	defer q.mu.Unlock()
-	out := q.pending
-	q.pending = nil
+	var ids []string
+	for _, r := range q.pending {
+		if !slices.Contains(ids, r.SinkID) {
+			ids = append(ids, r.SinkID)
+		}
+	}
+	return ids, nil
+}
+
+func (q *fakeQueue) DueDeliveries(sinkID string, limit int) ([]Queued, error) {
+	q.mu.Lock()
+	defer q.mu.Unlock()
+	var out []Queued
+	for _, r := range q.pending {
+		if r.SinkID == sinkID && len(out) < limit {
+			out = append(out, r)
+		}
+	}
 	return out, nil
 }
 
-func (q *fakeQueue) MarkSent(id int64) error {
+// settle takes a row out of what is due.
+func (q *fakeQueue) settle(id int64, record func()) error {
 	q.mu.Lock()
 	defer q.mu.Unlock()
-	q.sent = append(q.sent, id)
+	if q.markErr != nil {
+		return q.markErr
+	}
+	q.pending = slices.DeleteFunc(q.pending, func(r Queued) bool { return r.ID == id })
+	record()
 	return nil
 }
 
-func (q *fakeQueue) MarkFailed(id int64, msg string, next time.Time, dead bool) error {
+func (q *fakeQueue) MarkSent(id int64) error {
+	return q.settle(id, func() { q.sent = append(q.sent, id) })
+}
+
+func (q *fakeQueue) Discard(id int64) error {
+	return q.settle(id, func() { q.discarded = append(q.discarded, id) })
+}
+
+func (q *fakeQueue) MarkFailed(id int64, msg string, _ time.Time, dead bool) error {
+	return q.settle(id, func() { q.failed = append(q.failed, recordedFailure{id, msg, dead}) })
+}
+
+func (q *fakeQueue) FailDue(sinkID, msg string) (dead int, err error) {
 	q.mu.Lock()
 	defer q.mu.Unlock()
-	q.failed = append(q.failed, struct {
-		id   int64
-		msg  string
-		dead bool
-	}{id, msg, dead})
-	return nil
+	q.pending = slices.DeleteFunc(q.pending, func(r Queued) bool {
+		if r.SinkID != sinkID {
+			return false
+		}
+		last := r.Attempts+1 >= MaxAttempts
+		if last {
+			dead++
+		}
+		q.failed = append(q.failed, recordedFailure{r.ID, msg, last})
+		return true
+	})
+	return dead, nil
 }
 
 type fakeSink struct {
@@ -225,6 +273,117 @@ func TestDrainIsNotReentrant(t *testing.T) {
 	}
 
 	close(release)
+}
+
+// A burst leaves in one go, in the order it was queued, and not twenty rows at
+// a time on a clock.
+func TestABurstLeavesAtOnce(t *testing.T) {
+	q := &fakeQueue{}
+	for i := range 3*batch + 5 {
+		r := queued(int64(i+1), 0)
+		q.pending = append(q.pending, r)
+	}
+	d := NewDispatcher(q, func(string) (Sink, bool) { return &fakeSink{}, true }, time.Hour)
+
+	d.Drain()
+
+	if len(q.sent) != 3*batch+5 || !slices.IsSorted(q.sent) {
+		t.Errorf("sent %v", q.sent)
+	}
+}
+
+// What is queued for a destination while a worker is on it is not left for the
+// next tick, and gets no second worker either.
+func TestWhatArrivesMeanwhileIsSentToo(t *testing.T) {
+	q := &fakeQueue{pending: []Queued{queued(1, 0)}}
+	slow := &blockingSink{started: make(chan struct{}), release: make(chan struct{})}
+	d := NewDispatcher(q, func(string) (Sink, bool) { return slow, true }, time.Hour)
+	d.Start()
+	d.Wake()
+	<-slow.started
+
+	q.mu.Lock()
+	q.pending = append(q.pending, queued(2, 0))
+	q.mu.Unlock()
+	d.Drain() // finds the destination busy
+	close(slow.release)
+
+	for end := time.Now().Add(5 * time.Second); ; time.Sleep(time.Millisecond) {
+		q.mu.Lock()
+		n := len(q.sent)
+		q.mu.Unlock()
+		if n == 2 {
+			break
+		}
+		if time.Now().After(end) {
+			t.Fatalf("%d of 2 were sent", n)
+		}
+	}
+	d.Stop()
+}
+
+// A destination nothing reaches costs two attempts, whatever is waiting for it,
+// and says once how many were lost. One failure alone is that delivery's.
+func TestADeadDestinationIsNotTriedForEveryDelivery(t *testing.T) {
+	noRoute := &net.OpError{Op: "dial", Err: errors.New("no route to host")}
+	var tried atomic.Int32
+	dead := sinkFunc(func(events.Event, string, string) error { tried.Add(1); return noRoute })
+
+	q := &fakeQueue{}
+	for i := range 200 {
+		q.pending = append(q.pending, queued(int64(i+1), MaxAttempts-1-i%2))
+	}
+	d := NewDispatcher(q, func(string) (Sink, bool) { return dead, true }, time.Hour)
+	var lost []GivenUp
+	d.OnGivenUp = func(g GivenUp) { lost = append(lost, g) }
+	d.Drain()
+
+	if tried.Load() != 2 || len(q.failed) != 200 || len(q.pending) != 0 {
+		t.Errorf("%d attempts for 200 deliveries, %d of them recorded", tried.Load(), len(q.failed))
+	}
+	if len(lost) != 1 || lost[0].Count != 100 || lost[0].SinkID != "s1" || !errors.Is(lost[0].Err, noRoute) {
+		t.Errorf("said %+v, want 100 lost, once", lost)
+	}
+
+	// Every other one gets through.
+	var n atomic.Int32
+	moody := sinkFunc(func(events.Event, string, string) error {
+		if n.Add(1)%2 == 0 {
+			return noRoute
+		}
+		return nil
+	})
+	q = &fakeQueue{}
+	for i := range 10 {
+		q.pending = append(q.pending, queued(int64(i+1), 0))
+	}
+	NewDispatcher(q, func(string) (Sink, bool) { return moody, true }, time.Hour).Drain()
+	if len(q.sent) != 5 || len(q.failed) != 5 {
+		t.Errorf("%d sent and %d failed, want 5 and 5", len(q.sent), len(q.failed))
+	}
+}
+
+// A database that takes no write leaves the row due: it is not sent again and
+// again for as long as that lasts.
+func TestADeliveryThatCannotBeRecordedIsNotRepeated(t *testing.T) {
+	q := &fakeQueue{pending: []Queued{queued(1, 0), queued(2, 0)}, markErr: errors.New("database is locked")}
+	sink := &fakeSink{}
+	NewDispatcher(q, func(string) (Sink, bool) { return sink, true }, time.Hour).Drain()
+	if sink.sent != 1 {
+		t.Errorf("sent %d times", sink.sent)
+	}
+}
+
+// A sink with nothing to send is neither a success nor a loss.
+func TestADeliveryWithNothingToSendIsDropped(t *testing.T) {
+	q := &fakeQueue{pending: []Queued{queued(1, 0)}}
+	sink := &fakeSink{err: fmt.Errorf("not there: %w", ErrNothingToSend)}
+	d := NewDispatcher(q, func(string) (Sink, bool) { return sink, true }, time.Hour)
+	d.OnGivenUp = func(g GivenUp) { t.Errorf("said to be lost: %+v", g) }
+	d.Drain()
+	if len(q.discarded) != 1 || len(q.sent)+len(q.failed) != 0 {
+		t.Errorf("%+v", q)
+	}
 }
 
 type blockingSink struct {

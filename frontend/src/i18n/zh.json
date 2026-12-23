@@ -1032,7 +1032,8 @@
       "system.retention_ran": "保留策略删除了 {count} 个事件",
       "operation.failed": "{target} 上的 {operation} 失败",
       "system.info": "服务通知"
-    }
+    },
+    "sinkDeadLetters": "{count} 次投递到 {sink} 在 {attempts} 次尝试后已放弃"
   },
   "notify": {
     "sinksTitle": "目的地",

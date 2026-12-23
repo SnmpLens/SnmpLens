@@ -18,7 +18,7 @@ type blockingQueue struct {
 	done    atomic.Bool
 }
 
-func (q *blockingQueue) DueDeliveries(int) ([]Queued, error) {
+func (q *blockingQueue) DueSinks() ([]string, error) {
 	if q.served.Swap(true) {
 		return nil, nil
 	}
@@ -30,7 +30,10 @@ func (q *blockingQueue) DueDeliveries(int) ([]Queued, error) {
 	return nil, nil
 }
 
-func (q *blockingQueue) MarkSent(int64) error { return nil }
+func (q *blockingQueue) DueDeliveries(string, int) ([]Queued, error) { return nil, nil }
+func (q *blockingQueue) MarkSent(int64) error                        { return nil }
+func (q *blockingQueue) Discard(int64) error                         { return nil }
+func (q *blockingQueue) FailDue(string, string) (int, error)         { return 0, nil }
 func (q *blockingQueue) MarkFailed(int64, string, time.Time, bool) error {
 	return nil
 }
@@ -117,14 +120,15 @@ func TestWakeAfterStopDoesNotDrain(t *testing.T) {
 	}
 }
 
-type countingQueue struct{ onDue func() }
+type countingQueue struct {
+	fakeQueue
+	onDue func()
+}
 
-func (q *countingQueue) DueDeliveries(int) ([]Queued, error) {
+func (q *countingQueue) DueSinks() ([]string, error) {
 	q.onDue()
 	return nil, nil
 }
-func (q *countingQueue) MarkSent(int64) error                            { return nil }
-func (q *countingQueue) MarkFailed(int64, string, time.Time, bool) error { return nil }
 
 // The wait is bounded, or an app that cannot close is the new bug. A relay that
 // has stopped answering holds a send for the sink's whole timeout — 20 seconds
@@ -166,7 +170,7 @@ func TestDrainStopsStartingSendsAfterStop(t *testing.T) {
 	for i := range batch {
 		batch[i] = Queued{ID: int64(i + 1), SinkID: "s", Event: events.Event{ID: "e"}}
 	}
-	q := &scriptedQueue{batch: batch}
+	q := &fakeQueue{pending: batch}
 
 	sink := sinkFunc(func(events.Event, string, string) error {
 		attempted.Add(1)
@@ -191,37 +195,6 @@ func TestDrainStopsStartingSendsAfterStop(t *testing.T) {
 		t.Errorf("%d of %d deliveries were attempted after Stop; want just the one already in flight",
 			n, batchSize)
 	}
-}
-
-type scriptedQueue struct {
-	batch  []Queued
-	served atomic.Bool
-
-	// The drain writes these from several goroutines at once.
-	mu     sync.Mutex
-	sent   []int64
-	failed []recordedFailure
-}
-
-func (q *scriptedQueue) DueDeliveries(int) ([]Queued, error) {
-	if q.served.Swap(true) {
-		return nil, nil
-	}
-	return q.batch, nil
-}
-
-func (q *scriptedQueue) MarkSent(id int64) error {
-	q.mu.Lock()
-	defer q.mu.Unlock()
-	q.sent = append(q.sent, id)
-	return nil
-}
-
-func (q *scriptedQueue) MarkFailed(id int64, msg string, _ time.Time, dead bool) error {
-	q.mu.Lock()
-	defer q.mu.Unlock()
-	q.failed = append(q.failed, recordedFailure{id: id, msg: msg, dead: dead})
-	return nil
 }
 
 type sinkFunc func(events.Event, string, string) error

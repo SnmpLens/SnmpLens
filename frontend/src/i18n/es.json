@@ -1032,7 +1032,8 @@
       "system.retention_ran": "La retención eliminó {count} eventos",
       "operation.failed": "{operation} en {target} ha fallado",
       "system.info": "Aviso del servicio"
-    }
+    },
+    "sinkDeadLetters": "{count} envíos a {sink} abandonados tras {attempts} intentos"
   },
   "notify": {
     "sinksTitle": "Destinos",

@@ -265,9 +265,9 @@ func deadLetterSink(e events.Event) string {
 // version of this test that built the event by hand passed throughout the
 // window in which the guard above was broken, because a hand-written event puts
 // whatever the test author expects into Params.
-func (eng *Engine) deadLetterEvent(q notify.Queued, err error) events.Event {
-	name := eng.sinkName(q.SinkID)
-	return events.Event{
+func (eng *Engine) deadLetterEvent(lost notify.GivenUp) events.Event {
+	name := eng.sinkName(lost.SinkID)
+	e := events.Event{
 		Category: events.CategorySystem,
 		Kind:     events.KindSystemSinkDeadLetter,
 		Severity: events.SevMajor.String(),
@@ -279,12 +279,18 @@ func (eng *Engine) deadLetterEvent(q notify.Queued, err error) events.Event {
 			"sink": name,
 			// And the ID, because the routing guard needs to compare it against
 			// the ids a rule holds.
-			"sinkId":   q.SinkID,
-			"attempts": q.Attempts + 1,
-			"error":    err.Error(),
+			"sinkId":   lost.SinkID,
+			"attempts": lost.Attempts,
+			"error":    lost.Err.Error(),
 		},
-		Summary: "Delivery to " + name + " given up: " + err.Error(),
+		Summary: "Delivery to " + name + " given up: " + lost.Err.Error(),
 	}
+	if lost.Count > 1 {
+		e.TitleKey = "events.sinkDeadLetters"
+		e.Params["count"] = lost.Count
+		e.Summary = fmt.Sprintf("%d deliveries to %s given up: %v", lost.Count, name, lost.Err)
+	}
+	return e
 }
 
 // routedGroupsFor decides where an event goes and renders it for each
@@ -591,13 +597,10 @@ func (eng *Engine) initDispatcher() {
 	}
 
 	d := notify.NewDispatcher(eng.storage, resolve, 15*time.Second)
-	d.OnResult = func(q notify.Queued, err error, dead bool) {
-		if err == nil || !dead {
-			return
-		}
+	d.OnGivenUp = func(lost notify.GivenUp) {
 		// A dead letter is the only signal an operator gets that a
 		// notification never arrived, so it becomes an event of its own.
-		eng.recordEvent(eng.deadLetterEvent(q, err), "")
+		eng.recordEvent(eng.deadLetterEvent(lost), "")
 	}
 	d.Start()
 	eng.dispatcher = d

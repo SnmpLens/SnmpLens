@@ -28,6 +28,13 @@ func Backoff(attempt int) time.Duration {
 	return d
 }
 
+// unreachable reports whether an error is that of a destination nothing got an
+// answer from, rather than of a delivery it answered.
+func unreachable(err error) bool {
+	var netErr net.Error
+	return errors.As(err, &netErr) && !Permanent(err)
+}
+
 // Permanent reports whether an error is worth giving up on immediately rather
 // than retrying six times.
 //
@@ -36,6 +43,11 @@ func Backoff(attempt int) time.Duration {
 func Permanent(err error) bool {
 	if err == nil {
 		return false
+	}
+	// A sink that knows says so.
+	var says interface{ Permanent() bool }
+	if errors.As(err, &says) {
+		return says.Permanent()
 	}
 	// A network error is by definition worth another try.
 	var netErr net.Error

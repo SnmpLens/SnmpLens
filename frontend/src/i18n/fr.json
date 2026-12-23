@@ -1032,7 +1032,8 @@
       "system.retention_ran": "La rétention a supprimé {count} événements",
       "operation.failed": "{operation} sur {target} a échoué",
       "system.info": "Information de service"
-    }
+    },
+    "sinkDeadLetters": "{count} livraisons vers {sink} abandonnées après {attempts} tentatives"
   },
   "notify": {
     "sinksTitle": "Destinations",

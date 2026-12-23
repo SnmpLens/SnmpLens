@@ -2477,6 +2477,12 @@
       "notInFile": "{file} no contiene nada de {name}",
       "saveWalk": "Guardar el walk",
       "walkSavedPart": "Guardado, sin {count, plural, one {# objeto} other {# objetos}} para los que el formato no tiene tipo"
+    },
+    "discovery": {
+      "identifiers": "Credenciales:",
+      "inClear": "Cada equipo que no acepta ninguno de los usuarios SNMPv3 marcados recibe estas {count} comunidades, en claro. Puede notificar las incorrectas (authenticationFailure).",
+      "refused": "Responde a SNMPv3, pero ninguno de estos usuarios puede leerlo",
+      "refusedCount": "{count, plural, one {# responde} other {# responden}} a SNMPv3, pero a ningún usuario marcado"
     }
   }
 }

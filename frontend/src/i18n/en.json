@@ -2477,6 +2477,12 @@
       "notInFile": "{file} holds nothing of {name}",
       "saveWalk": "Save the walk",
       "walkSavedPart": "Saved, without {count, plural, one {# object} other {# objects}} the format has no type for"
+    },
+    "discovery": {
+      "identifiers": "Identifiers:",
+      "inClear": "Each device that accepts none of the SNMPv3 users ticked is sent these {count} communities, in clear. It may report the wrong ones (authenticationFailure).",
+      "refused": "Answers SNMPv3, but none of these users may read it",
+      "refusedCount": "{count, plural, one {# answers} other {# answer}} SNMPv3 but no user ticked"
     }
   }
 }

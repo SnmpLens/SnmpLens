@@ -22,7 +22,7 @@ import (
 // a switch's ports and the network's map, each device asked with its own
 // identifiers, and the targets a device found is added to.
 type networkSource interface {
-	Discover(cidr, profile string, timeout int) ([]snmp.DiscoveryResult, error)
+	Discover(cidr string, profiles []string, timeout int) ([]snmp.DiscoveryResult, error)
 	Ping(ctx context.Context, o network.PingOptions, each func(network.PingReply)) (network.PingResult, error)
 	NetworkTraceroute(target string) ([]network.TracerouteHop, error)
 	MapPorts(sw string, gateways []string, resolveNames bool) (portmap.Map, error)
@@ -62,11 +62,13 @@ type networkPage struct {
 	book   *app.TargetBook
 	bookAt time.Time
 
-	// The discovery: the range, the identifiers asked with ('' the
-	// defaults, or a profile's id), the timeout, and what answered.
+	// The discovery: the range, the identifiers tried, by their profile's
+	// ID and "" for the defaults, the timeout, and what answered. defaults
+	// is the version the default ones are spoken in.
 	cidr          widget.Editor
-	profile       kit.Select
+	asks          map[string]*widget.Bool
 	profiles      []app.ProfileRef
+	defaults      string
 	timeout       kit.Select
 	scan          widget.Clickable
 	scanning      bool
@@ -101,6 +103,7 @@ func (p *networkPage) ensure() {
 	p.cidr.SingleLine, p.cidr.Submit = true, true
 	p.cidr.SetText("192.168.1.0/24")
 	p.timeout.Selected = 1
+	p.asks = map[string]*widget.Bool{"": {Value: true}}
 	p.traceTarget.SingleLine, p.traceTarget.Submit = true, true
 	p.add = map[string]*widget.Clickable{}
 	p.ports.resolveNames.Value, p.ports.usedOnly.Value = true, true
@@ -128,9 +131,10 @@ func (u *ui) networkUpdate(gtx C) {
 	}
 	book := p.book
 	p.profiles = book.Profiles
-	if p.profile.Selected > len(p.profiles) {
-		// The profile chosen was deleted: the defaults, as the webview does.
-		p.profile.Selected = 0
+	for _, pr := range p.profiles {
+		if p.asks[pr.ID] == nil {
+			p.asks[pr.ID] = new(widget.Bool)
+		}
 	}
 	p.view.Update(gtx)
 	switch p.view.Selected {
@@ -177,16 +181,35 @@ func (u *ui) discoveryUpdate(gtx C) {
 	}
 	for _, r := range p.results {
 		if b := p.add[r.IP]; b != nil && b.Clicked(gtx) {
-			u.addFound(r.IP, p.scanProfile())
+			u.addFound(r.IP, r.Credential)
 		}
 	}
 }
 
-// scanProfile is the id of the profile the scan asks with, "" for the
-// defaults.
-func (p *networkPage) scanProfile() string {
-	if i := p.profile.Selected - 1; i >= 0 && i < len(p.profiles) {
-		return p.profiles[i].ID
+// scanProfiles are the identifiers ticked, the defaults first, and how many of
+// them are communities. A profile deleted since is not among them.
+func (p *networkPage) scanProfiles() (ids []string, communities int) {
+	for _, pr := range append([]app.ProfileRef{{Version: p.defaults}}, p.profiles...) {
+		if b := p.asks[pr.ID]; b == nil || !b.Value {
+			continue
+		}
+		ids = append(ids, pr.ID)
+		if pr.Version != "v3" {
+			communities++
+		}
+	}
+	return ids, communities
+}
+
+// identifiersName is what the identifiers a device answered to are called.
+func (u *ui) identifiersName(id string) string {
+	if id == "" {
+		return u.tr.T("profiles.useDefault")
+	}
+	for _, pr := range u.network.profiles {
+		if pr.ID == id {
+			return pr.Name
+		}
 	}
 	return ""
 }
@@ -199,11 +222,15 @@ func (u *ui) startScan() {
 		u.m.tell(message{key: "discovery.cidrPlaceholder"}, kit.StateBad)
 		return
 	}
+	profiles, _ := p.scanProfiles()
+	if len(profiles) == 0 {
+		return
+	}
 	p.scanning, p.results, p.scanned = true, nil, false
 	u.m.clearNetProgress(func(n *netProgress) { n.disc.Current, n.disc.Total, n.disc.IP = 0, 0, "" })
-	profile, timeout := p.scanProfile(), scanTimeouts[p.timeout.Selected]
+	timeout := scanTimeouts[p.timeout.Selected]
 	go func() {
-		results, err := u.app.Discover(cidr, profile, timeout)
+		results, err := u.app.Discover(cidr, profiles, timeout)
 		u.m.post(func() {
 			p.scanning, p.results, p.scanned = false, results, true
 			p.version++
@@ -223,14 +250,14 @@ func (u *ui) startScan() {
 }
 
 // shownResults are the results the table shows: the reachable alone when
-// asked.
+// asked, with the devices that are there and refused every user.
 func (p *networkPage) shownResults() []snmp.DiscoveryResult {
 	if !p.reachableOnly.Value {
 		return p.results
 	}
 	var out []snmp.DiscoveryResult
 	for _, r := range p.results {
-		if r.Reachable {
+		if r.Reachable || r.AnswersV3 {
 			out = append(out, r)
 		}
 	}
@@ -238,8 +265,7 @@ func (p *networkPage) shownResults() []snmp.DiscoveryResult {
 }
 
 // addFound is addToTargets: the address at the end of the list, with the
-// profile the discovery asked with, since it answered to those identifiers
-// and to nothing else known; the IP scanner asks with none, and gives "".
+// profile it answered to, among those the discovery tried; the IP scanner asks with none, and gives "".
 func (u *ui) addFound(ip, profile string) {
 	err := u.app.ChangeTargets(func(b *app.TargetBook) error { return b.Add(ip, "", "", profile) })
 	u.network.bookAt = time.Time{}
@@ -257,14 +283,13 @@ func (u *ui) addFound(ip, profile string) {
 // hold, in one change.
 func (u *ui) addReachable() {
 	p := &u.network
-	profile := p.scanProfile()
 	added := 0
 	err := u.app.ChangeTargets(func(b *app.TargetBook) error {
 		for _, r := range p.results {
 			if !r.Reachable {
 				continue
 			}
-			switch err := b.Add(r.IP, "", "", profile); {
+			switch err := b.Add(r.IP, "", "", r.Credential); {
 			case err == nil:
 				added++
 			case !errors.Is(err, app.ErrDuplicateTarget):
@@ -284,12 +309,17 @@ func (u *ui) addReachable() {
 	}
 }
 
-// saveDiscovery is exportCSV: the rows shown, as the webview writes them.
+// saveDiscovery is exportCSV: the rows shown, as the webview writes them, and
+// the identifiers each answered to.
 func (u *ui) saveDiscovery() {
-	lines := []string{"IP,SysName,Vendor,SysObjectID,SysDescr,SysUpTime,ResponseTime(ms),Reachable"}
+	lines := []string{"IP,SysName,Vendor,SysObjectID,SysDescr,SysUpTime,ResponseTime(ms),Reachable,Identifiers"}
 	for _, r := range u.network.shownResults() {
+		by := ""
+		if r.Reachable {
+			by = u.identifiersName(r.Credential)
+		}
 		lines = append(lines, csvRow(r.IP, r.SysName, r.Vendor, r.SysObjectID, r.SysDescr, r.SysUpTime)+
-			","+strconv.FormatInt(r.ResponseTime, 10)+","+strconv.FormatBool(r.Reachable))
+			","+strconv.FormatInt(r.ResponseTime, 10)+","+strconv.FormatBool(r.Reachable)+","+csvRow(by))
 	}
 	u.saveExport(export{name: "discovery-" + fileStamp(time.Now()) + ".csv", filter: csvFilter, data: []byte(strings.Join(lines, "\n"))})
 }

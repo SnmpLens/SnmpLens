@@ -1,6 +1,7 @@
 package app
 
 import (
+	"errors"
 	"slices"
 	"strings"
 
@@ -42,6 +43,27 @@ func (a *App) discoverRequest(cidr, withProfile string, timeout int) (snmp.Disco
 		CIDR: strings.TrimSpace(cidr), Community: opened.Community, Version: opened.SnmpVersion,
 		Port: opened.Port, Timeout: timeout, V3: opened.v3(),
 	}, nil
+}
+
+// discoverCredentials are the identifiers a scan tries, opened, in the order
+// they are given. A profile that is gone is left out, and not replaced by the
+// defaults: they were not chosen.
+func (a *App) discoverCredentials(cidr string, profiles []string, timeout int) (creds []snmp.DiscoveryCredential, port int, err error) {
+	known := profilesOf(a.loadSettings())
+	for _, id := range profiles {
+		if id != "" && !slices.ContainsFunc(known, func(p profile) bool { return p.ID == id }) {
+			continue
+		}
+		req, err := a.discoverRequest(cidr, id, timeout)
+		if err != nil {
+			return nil, 0, err
+		}
+		creds, port = append(creds, snmp.DiscoveryCredential{ID: id, Community: req.Community, Version: req.Version, V3: req.V3}), req.Port
+	}
+	if len(creds) == 0 {
+		return nil, 0, errors.New("no identifiers to scan with")
+	}
+	return creds, port, nil
 }
 
 // portMapRequest is buildPortMapRequest: the switch and each gateway asked

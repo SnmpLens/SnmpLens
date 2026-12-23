@@ -230,9 +230,9 @@ Steps 1 to 3 depend on nothing and on each other in nothing.
 
 ## Progress
 
-- [ ] 1. Small tools
-- [ ] 2. Operations
-- [ ] 3. Discovery
+- [x] 1. Small tools
+- [x] 2. Operations
+- [x] 3. Discovery
 - [ ] 4. Computed values and port traffic
 - [ ] 5. Device's sheet
 - [ ] 6. Actions on traps

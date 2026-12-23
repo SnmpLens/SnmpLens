@@ -8,6 +8,7 @@ import (
 	"log"
 	"os"
 	"path/filepath"
+	"strings"
 
 	"SnmpLens/internal/windowpref"
 	"SnmpLens/pkg/dirlock"
@@ -308,14 +309,14 @@ func (l *Lifecycle) ListenForTraps() (snmp.TrapListenerInfo, error) {
 	return l.a.StartTrapListener(snmp.TrapListenerRequest{Port: l.a.windowSettings().TrapPort, Users: trapUsers(ids)})
 }
 
-// Discover scans a network as the Network tab's form does: with the default
-// identifiers, or a profile's, and the timeout chosen.
-func (l *Lifecycle) Discover(cidr, profile string, timeout int) ([]snmp.DiscoveryResult, error) {
-	req, err := l.a.discoverRequest(cidr, profile, timeout)
+// Discover scans a network with the identifiers chosen, each profile by its ID
+// and "" for the default ones, and says which each device answered to.
+func (l *Lifecycle) Discover(cidr string, profiles []string, timeout int) ([]snmp.DiscoveryResult, error) {
+	creds, port, err := l.a.discoverCredentials(cidr, profiles, timeout)
 	if err != nil {
 		return nil, err
 	}
-	return l.a.SnmpDiscover(req), nil
+	return l.a.snmpClient.DiscoverWith(strings.TrimSpace(cidr), creds, port, timeout), nil
 }
 
 // MapPorts maps a switch's ports, with the ARP caches of the gateways named,

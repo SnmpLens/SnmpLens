@@ -439,6 +439,14 @@ is rounded on its own (`topoHypot`, `float64(a*b)`), because arm64 fuses a produ
 macOS drew a device of a small map a whole unit away. The map's SVG
 is written in Go with the theme's colours.
 
+**A discovery tries several identifiers in this window** (`snmp.DiscoverWith`, `Lifecycle.Discover`): those the person
+already holds, the defaults and the profiles ticked, and never a list of usual communities. An address is tried in two
+phases, each sent at once since a wrong community is met with silence: the SNMPv3 users, then the communities only where
+no user was accepted, because a community travels in clear and a device that knows a user need not be shown one. The
+first answer is kept after a moment for those before it in the list, and the attempts given up have their socket CLOSED,
+gosnmp not looking at its context while it waits; `scanSockets` bounds what is open. A device that gives its engine ID
+and accepts no user is said to be there (`AnswersV3`). What is added to the targets carries the profile it answered to.
+
 **The IP scanner is this window's own** (`internal/native/ipscan.go`, `pkg/ipscan`, `Lifecycle.ScanIPs`), a view of the
 Network tab beside the discovery, which finds what answers SNMP and nothing else: an echo (pro-bing, as the ping) and
 a TCP connection to each port asked, a host there when any is answered — a connection REFUSED included, since only a

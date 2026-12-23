@@ -17,7 +17,8 @@ import (
 )
 
 // networkPageView is DiscoveryPanel.svelte: its sub-tabs, and the one chosen.
-func (u *ui) networkPageView(gtx C) D {
+func (u *ui) networkPageView(gtx C, f frame) D {
+	u.network.defaults = f.head.version
 	u.networkUpdate(gtx)
 	p := &u.network
 	row := make([]kit.Tab, len(netViews))
@@ -63,7 +64,9 @@ func (u *ui) discoveryView(gtx C) D {
 					return u.inline(gtx, tr.T("discovery.cidrLabel"), th.Field(&p.cidr, tr.T("discovery.cidrPlaceholder")).Code().Layout)
 				}),
 				layout.Rigid(layout.Spacer{Height: 10}.Layout),
-				layout.Rigid(func(gtx C) D { return u.discoveryControls(gtx) }),
+				layout.Rigid(func(gtx C) D { return u.inline(gtx, tr.T("native.discovery.identifiers"), u.discoveryIdentifiers) }),
+				layout.Rigid(layout.Spacer{Height: 10}.Layout),
+				layout.Rigid(u.discoveryControls),
 			)
 		})
 	})}
@@ -90,14 +93,21 @@ func (u *ui) discoveryView(gtx C) D {
 	return layout.Flex{Axis: layout.Vertical}.Layout(gtx, parts...)
 }
 
-// discoveryControls is .form-row: the identifiers, the timeout and Scan.
+// discoveryIdentifiers are the identifiers a scan may try, each ticked or not:
+// the person's own and nothing else, no list of usual communities.
+func (u *ui) discoveryIdentifiers(gtx C) D {
+	p := &u.network
+	checks := []func(C) D{u.th.Checkbox(p.asks[""], u.tr.T("profiles.useDefault")+" · "+p.defaults).Layout}
+	for _, pr := range p.profiles {
+		checks = append(checks, u.th.Checkbox(p.asks[pr.ID], pr.Name+" · "+pr.Version).Layout)
+	}
+	return kit.Flow(gtx, 14, checks...)
+}
+
+// discoveryControls is .form-row: the timeout and Scan.
 func (u *ui) discoveryControls(gtx C) D {
 	p := &u.network
 	th, tr := u.th, u.tr
-	profiles := []string{tr.T("profiles.useDefault")}
-	for _, pr := range p.profiles {
-		profiles = append(profiles, pr.Name+" · "+pr.Version)
-	}
 	timeouts := make([]string, len(scanTimeouts))
 	for i, s := range scanTimeouts {
 		timeouts[i] = strconv.Itoa(s) + "s"
@@ -106,19 +116,20 @@ func (u *ui) discoveryControls(gtx C) D {
 	if p.scanning {
 		scan = tr.T("discovery.scanning")
 	}
-	labelled := func(label string, w layout.Widget) func(C) D {
-		return func(gtx C) D {
-			return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
-				layout.Rigid(th.Label(13, th.C.TextLight, label).Layout),
-				layout.Rigid(layout.Spacer{Width: 8}.Layout),
-				layout.Rigid(w),
+	ids, communities := p.scanProfiles()
+	return u.rows(gtx, 8,
+		func(gtx C) D {
+			return kit.Flow(gtx, 12,
+				u.toolSelect(tr.T("discovery.timeoutLabel"), &p.timeout, 80, timeouts...),
+				th.Button(&p.scan, kit.Primary, scan).WithIcon("search").Off(p.scanning || len(ids) == 0).Layout,
 			)
-		}
-	}
-	return kit.Flow(gtx, 12,
-		labelled(tr.T("profiles.identifiers"), th.Select(&p.profile, profiles...).Wide(180).Layout),
-		labelled(tr.T("discovery.timeoutLabel"), th.Select(&p.timeout, timeouts...).Wide(80).Layout),
-		th.Button(&p.scan, kit.Primary, scan).WithIcon("search").Off(p.scanning).Layout,
+		},
+		func(gtx C) D {
+			if communities < 2 {
+				return D{}
+			}
+			return th.Label(12, th.C.Warn, tr.T("native.discovery.inClear", "count", communities)).Wrapped(3).Layout(gtx)
+		},
 	)
 }
 
@@ -144,14 +155,23 @@ func (u *ui) progressBar(gtx C, done float32, text string) D {
 func (u *ui) discoveryHeader(gtx C) D {
 	p := &u.network
 	th, tr := u.th, u.tr
-	reachable := 0
+	reachable, refused := 0, 0
 	for _, r := range p.results {
 		if r.Reachable {
 			reachable++
 		}
+		if r.AnswersV3 {
+			refused++
+		}
 	}
 	return kit.Flow(gtx, 14,
 		th.Label(13, th.C.Text, tr.T("discovery.reachableCount", "reachable", reachable, "total", len(p.results))).Layout,
+		func(gtx C) D {
+			if refused == 0 {
+				return D{}
+			}
+			return th.Label(13, th.C.Warn, tr.T("native.discovery.refusedCount", "count", refused)).Layout(gtx)
+		},
 		th.Checkbox(&p.reachableOnly, tr.T("discovery.showReachableOnly")).Layout,
 		th.Button(&p.addAll, kit.Tertiary, tr.T("discovery.addAllReachable")).WithIcon("plus").Smaller().Layout,
 		th.Button(&p.csv, kit.Tertiary, tr.T("results.csv")).WithIcon("download").Smaller().Layout,
@@ -185,6 +205,9 @@ func (u *ui) discoveryTable(gtx C) D {
 		case 2:
 			return dashed(u.anon.shownVendor(r.Vendor))
 		case 3:
+			if r.AnswersV3 {
+				return tr.T("native.discovery.refused")
+			}
 			if r.SysDescr == "" && r.Error != "" {
 				return r.Error
 			}
@@ -193,24 +216,30 @@ func (u *ui) discoveryTable(gtx C) D {
 			return dashed(r.SysUpTime)
 		case 5:
 			return strconv.FormatInt(r.ResponseTime, 10) + "ms"
+		case 6:
+			if r.Reachable {
+				return u.identifiersName(r.Credential)
+			}
+			return "-"
 		}
 		return ""
 	}
 	m := kit.TableModel{
 		Columns: []kit.TableColumn{
 			{Title: tr.T("discovery.tableIp"), Width: 120, Mono: true},
-			{Title: tr.T("discovery.tableSysName"), Width: 120, Grow: 1},
-			{Title: tr.T("discovery.tableVendor"), Width: 110, Grow: 1},
-			{Title: tr.T("discovery.tableSysDescr"), Width: 200, Grow: 3},
+			{Title: tr.T("discovery.tableSysName"), Width: 100, Grow: 1},
+			{Title: tr.T("discovery.tableVendor"), Width: 90, Grow: 1},
+			{Title: tr.T("discovery.tableSysDescr"), Width: 130, Grow: 4},
 			{Title: tr.T("discovery.tableSysUpTime"), Width: 110},
-			{Title: tr.T("discovery.tableTime"), Width: 70, End: true},
-			{Title: "", Width: 100, NoSort: true},
+			{Title: tr.T("discovery.tableTime"), Width: 65, End: true},
+			{Title: tr.T("profiles.identifiers"), Width: 105, Grow: 1},
+			{Title: "", Width: 90, NoSort: true},
 		},
 		Rows:    len(rows),
 		Version: p.version,
 		Key:     func(i int) any { return rows[i].IP },
 		Text:    func(i, col int) string { return text(rows[i], col) },
-		Also:    func(i int) []string { return []string{rows[i].IP, rows[i].SysObjectID} },
+		Also:    func(i int) []string { return []string{rows[i].IP, rows[i].SysObjectID, rows[i].Error} },
 		SortKey: func(i, col int) string {
 			if col == 5 {
 				return strconv.FormatInt(1e12+rows[i].ResponseTime, 10)
@@ -219,7 +248,7 @@ func (u *ui) discoveryTable(gtx C) D {
 		},
 		Cell: func(gtx C, i, col int) D {
 			r := rows[i]
-			if col == 6 {
+			if col == 7 {
 				if !r.Reachable {
 					return D{}
 				}
@@ -227,6 +256,8 @@ func (u *ui) discoveryTable(gtx C) D {
 			}
 			col2 := c.Text
 			switch {
+			case r.AnswersV3 && (col == 0 || col == 3):
+				col2 = c.Warn
 			case !r.Reachable:
 				col2 = kit.Mix(c.Text, c.Bg, 0.5)
 			case col == 0:

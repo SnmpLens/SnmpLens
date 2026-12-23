@@ -2477,6 +2477,12 @@
       "notInFile": "{file} ne contient rien de {name}",
       "saveWalk": "Enregistrer le walk",
       "walkSavedPart": "Enregistré, sans {count, plural, one {# objet} other {# objets}} dont le format n’a pas le type"
+    },
+    "discovery": {
+      "identifiers": "Identifiants :",
+      "inClear": "Chaque équipement qui n’accepte aucun des utilisateurs SNMPv3 cochés reçoit ces {count} communautés, en clair. Il peut signaler les mauvaises (authenticationFailure).",
+      "refused": "Répond en SNMPv3, mais aucun de ces utilisateurs ne peut le lire",
+      "refusedCount": "{count, plural, one {# répond} other {# répondent}} en SNMPv3, mais à aucun utilisateur coché"
     }
   }
 }

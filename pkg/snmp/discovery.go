@@ -4,10 +4,14 @@ import (
 	"context"
 	"fmt"
 	"net"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
+
+	"github.com/gosnmp/gosnmp"
 
 	"SnmpLens/pkg/enterprise"
 )
@@ -28,96 +32,212 @@ type DiscoveryResult struct {
 	ResponseTime int64  `json:"responseTime"`
 	Reachable    bool   `json:"reachable"`
 	Error        string `json:"error,omitempty"`
+	// Credential is the ID of the identifiers it answered to, or of those
+	// Error is about.
+	Credential string `json:"credential,omitempty"`
+	// AnswersV3 says that a device not reachable speaks SNMPv3 and accepted
+	// no user it was asked as.
+	AnswersV3 bool `json:"answersV3,omitempty"`
+}
+
+// DiscoveryCredential is one set of identifiers a scan tries, under the ID its
+// caller knows it by.
+type DiscoveryCredential struct {
+	ID, Community, Version string
+	V3                     V3Params
 }
 
 // Discover scans a CIDR range for SNMP-responsive devices.
 func (c *Client) Discover(cidr, community, version string, port, timeoutSec int, v3 V3Params) []DiscoveryResult {
+	return c.DiscoverWith(cidr, []DiscoveryCredential{{Community: community, Version: version, V3: v3}}, port, timeoutSec)
+}
+
+// scanSockets bounds the requests a scan has out at once, under macOS's 256
+// open files, whatever the number of identifiers it tries.
+const scanSockets = 128
+
+// DiscoverWith scans a CIDR range with several identifiers, those a person
+// already holds, and says which each device answered to: the first of creds,
+// when it answers to more than one.
+//
+// An address is tried in two phases. The SNMPv3 users first, all at once, and
+// the communities only where none of them was accepted: a v3 message carries no
+// passphrase, while a community travels in clear, so a device that knows a
+// user is never shown one. And a phase is sent at once because a wrong
+// community is met with silence: tried in turn, each would cost its timeout.
+func (c *Client) DiscoverWith(cidr string, creds []DiscoveryCredential, port, timeoutSec int) []DiscoveryResult {
 	ips, err := expandCIDR(cidr)
 	if err != nil {
 		return []DiscoveryResult{{IP: cidr, Error: err.Error()}}
 	}
+	var users, communities []DiscoveryCredential
+	seen := map[DiscoveryCredential]bool{}
+	for _, cr := range creds {
+		// The same identifiers under two names are sent once.
+		same := cr
+		same.ID = ""
+		switch {
+		case seen[same]:
+		case cr.Version == "v3":
+			users = append(users, cr)
+		default:
+			communities = append(communities, cr)
+		}
+		seen[same] = true
+	}
 
 	var wg sync.WaitGroup
-	resultsChan := make(chan DiscoveryResult, len(ips))
-	sem := make(chan struct{}, 50)
-	total := len(ips)
-
+	var done atomic.Int64
+	results := make([]DiscoveryResult, len(ips))
+	sem := make(chan struct{}, min(50, max(1, scanSockets/max(1, len(users), len(communities)))))
 	for i, ip := range ips {
 		wg.Add(1)
-		go func(ipAddr string, index int) {
+		go func() {
 			defer wg.Done()
 			sem <- struct{}{}
 			defer func() { <-sem }()
-
-			start := time.Now()
-			result := DiscoveryResult{IP: ipAddr}
-
-			g, err := c.newGoSNMP(ipAddr, community, version, port, timeoutSec, 0, v3)
-			if err != nil {
-				result.Error = err.Error()
-				result.ResponseTime = time.Since(start).Milliseconds()
-				resultsChan <- result
-				c.discoveryProgress(index+1, total, ipAddr)
-				return
-			}
-			if err = g.Connect(); err != nil {
-				result.Error = fmt.Sprintf("connect failed: %v", err)
-				result.ResponseTime = time.Since(start).Milliseconds()
-				resultsChan <- result
-				c.discoveryProgress(index+1, total, ipAddr)
-				return
-			}
-			defer g.Conn.Close()
-
-			const (
-				sysDescr    = ".1.3.6.1.2.1.1.1.0"
-				sysName     = ".1.3.6.1.2.1.1.5.0"
-				sysUpTime   = ".1.3.6.1.2.1.1.3.0"
-				sysObjectID = ".1.3.6.1.2.1.1.2.0"
-			)
-			oids := []string{sysDescr, sysName, sysUpTime, sysObjectID}
-			// readOIDs, so that a refusal is not read as a device answering
-			// NULLs, and an SNMPv1 device lacking one of the four is still
-			// found with the other three.
-			values, errs := map[string]*Result{}, map[string]string{}
-			readOIDs(context.Background(), g.Get, oids, values, errs)
-			result.ResponseTime = time.Since(start).Milliseconds()
-
-			if len(values) == 0 {
-				result.Error = errs[sysDescr]
-				resultsChan <- result
-				c.discoveryProgress(index+1, total, ipAddr)
-				return
-			}
-
-			result.Reachable = true
-			text := func(oid string) string {
-				if r := values[oid]; r != nil {
-					return fmt.Sprintf("%v", r.Value)
-				}
-				return ""
-			}
-			result.SysDescr = text(sysDescr)
-			result.SysName = text(sysName)
-			result.SysUpTime = text(sysUpTime)
-			result.SysObjectID = text(sysObjectID)
-			result.Vendor = enterprise.Vendor(result.SysObjectID)
-			resultsChan <- result
-			c.discoveryProgress(index+1, total, ipAddr)
-		}(ip, i)
+			results[i] = c.discoverOne(ip, users, communities, port, timeoutSec)
+			c.discoveryProgress(int(done.Add(1)), len(ips), ip)
+		}()
 	}
-
 	wg.Wait()
-	close(resultsChan)
-
-	results := make([]DiscoveryResult, 0, len(ips))
-	for r := range resultsChan {
-		results = append(results, r)
-	}
 	sort.Slice(results, func(i, j int) bool {
 		return compareIPs(results[i].IP, results[j].IP)
 	})
 	return results
+}
+
+// discoverOne tries the users, then the communities, on one address.
+func (c *Client) discoverOne(ip string, users, communities []DiscoveryCredential, port, timeoutSec int) DiscoveryResult {
+	var tried DiscoveryResult
+	if len(users) > 0 {
+		tried = c.discoverAny(ip, users, port, timeoutSec)
+		// A closed port is closed to a community too.
+		if tried.Reachable || len(communities) == 0 || tried.Error == noListener {
+			return tried
+		}
+	}
+	r := c.discoverAny(ip, communities, port, timeoutSec)
+	if !r.Reachable && tried.AnswersV3 {
+		// More is known of it than that it was silent.
+		return tried
+	}
+	return r
+}
+
+// noListener is how a read says that nothing listens (errNothingListens).
+var noListener = fmt.Sprintf("get failed: %v", errNothingListens)
+
+// discoverAny tries creds on one address at once. The first answer is kept,
+// after a moment for those before it in the list, so that a device answering
+// to two is given the same one at each scan; the others are given up.
+func (c *Client) discoverAny(ip string, creds []DiscoveryCredential, port, timeoutSec int) DiscoveryResult {
+	if len(creds) == 0 {
+		return DiscoveryResult{IP: ip}
+	}
+	ctx, giveUp := context.WithCancel(context.Background())
+	defer giveUp()
+	type answer struct {
+		at int
+		r  DiscoveryResult
+	}
+	// Each attempt ends, given up or not, before this returns: the scan's
+	// bound is on what it has open.
+	answers := make(chan answer, len(creds))
+	for i, cr := range creds {
+		go func() { answers <- answer{i, c.attempt(ctx, ip, cr, port, timeoutSec)} }()
+	}
+	got := make([]*DiscoveryResult, len(creds))
+	best := -1
+	var moment <-chan time.Time
+	for range creds {
+		var a answer
+		select {
+		case a = <-answers:
+		case <-moment:
+			giveUp()
+			a = <-answers
+		}
+		got[a.at] = &a.r
+		if a.r.Reachable && (best < 0 || a.at < best) && ctx.Err() == nil {
+			best = a.at
+			if moment == nil {
+				moment = time.After(min(max(2*time.Duration(a.r.ResponseTime)*time.Millisecond, 100*time.Millisecond), 500*time.Millisecond))
+			}
+		}
+		if best >= 0 && !slices.Contains(got[:best], nil) {
+			giveUp()
+		}
+	}
+	if best >= 0 {
+		return *got[best]
+	}
+	for _, r := range got {
+		if r.AnswersV3 {
+			return *r
+		}
+	}
+	return *got[0]
+}
+
+// attempt asks one address for its system group with one set of identifiers,
+// until it is given up.
+func (c *Client) attempt(ctx context.Context, ip string, cr DiscoveryCredential, port, timeoutSec int) DiscoveryResult {
+	start := time.Now()
+	result := DiscoveryResult{IP: ip, Credential: cr.ID}
+	g, err := c.newGoSNMP(ip, cr.Community, cr.Version, port, timeoutSec, 0, cr.V3)
+	if err != nil {
+		result.Error = err.Error()
+		return result
+	}
+	if err = g.Connect(); err != nil {
+		result.Error = fmt.Sprintf("connect failed: %v", err)
+		return result
+	}
+	// gosnmp looks at its context between two requests and not while it
+	// waits for an answer: closing the socket is what ends that.
+	conn := g.Conn
+	defer conn.Close()
+	stop := context.AfterFunc(ctx, func() { conn.Close() })
+	defer stop()
+
+	const (
+		sysDescr    = ".1.3.6.1.2.1.1.1.0"
+		sysName     = ".1.3.6.1.2.1.1.5.0"
+		sysUpTime   = ".1.3.6.1.2.1.1.3.0"
+		sysObjectID = ".1.3.6.1.2.1.1.2.0"
+	)
+	oids := []string{sysDescr, sysName, sysUpTime, sysObjectID}
+	// readOIDs, so that a refusal is not read as a device answering
+	// NULLs, and an SNMPv1 device lacking one of the four is still
+	// found with the other three.
+	values, errs := map[string]*Result{}, map[string]string{}
+	readOIDs(ctx, g.Get, oids, values, errs)
+	result.ResponseTime = time.Since(start).Milliseconds()
+
+	if len(values) == 0 {
+		result.Error = errs[sysDescr]
+		// Any SNMPv3 agent gives its engine ID to whoever asks (RFC 3414 4),
+		// before it looks at the user: with one, the device is there.
+		if usm, ok := g.SecurityParameters.(*gosnmp.UsmSecurityParameters); ok {
+			result.AnswersV3 = usm.AuthoritativeEngineID != ""
+		}
+		return result
+	}
+
+	result.Reachable = true
+	text := func(oid string) string {
+		if r := values[oid]; r != nil {
+			return fmt.Sprintf("%v", r.Value)
+		}
+		return ""
+	}
+	result.SysDescr = text(sysDescr)
+	result.SysName = text(sysName)
+	result.SysUpTime = text(sysUpTime)
+	result.SysObjectID = text(sysObjectID)
+	result.Vendor = enterprise.Vendor(result.SysObjectID)
+	return result
 }
 
 // discoveryProgress tells a window how far a scan has got. A client with no

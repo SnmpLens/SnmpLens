@@ -2477,6 +2477,12 @@
       "notInFile": "{file} 中没有 {name} 的内容",
       "saveWalk": "保存 Walk",
       "walkSavedPart": "已保存，但格式不支持其类型的 {count, plural, other {# 个对象}}除外"
+    },
+    "discovery": {
+      "identifiers": "凭据：",
+      "inClear": "不接受任何已勾选 SNMPv3 用户的设备都会收到这 {count} 个以明文发送的团体名，并可能上报错误的团体名（authenticationFailure）。",
+      "refused": "响应 SNMPv3，但这些用户均无法读取",
+      "refusedCount": "{count, plural, other {# 台}}响应 SNMPv3，但不接受任何已勾选的用户"
     }
   }
 }

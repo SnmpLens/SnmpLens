@@ -1033,7 +1033,8 @@
       "operation.failed": "{target} 上的 {operation} 失败",
       "system.info": "服务通知"
     },
-    "sinkDeadLetters": "{count} 次投递到 {sink} 在 {attempts} 次尝试后已放弃"
+    "sinkDeadLetters": "{count} 次投递到 {sink} 在 {attempts} 次尝试后已放弃",
+    "sinkNotForwarded": "有一条通知未能转发到 {sink}：{error}"
   },
   "notify": {
     "sinksTitle": "目的地",
@@ -1196,7 +1197,32 @@
     "previewSyslogNoSubject": "Syslog 不携带主题；只发送正文。",
     "xmlValid": "格式良好的 XML · {bytes} 字节",
     "xmlInvalid": "XML 格式不正确",
-    "previewBytes": "{bytes} 字节"
+    "previewBytes": "{bytes} 字节",
+    "addTrap": "SNMP Trap",
+    "trap": {
+      "host": "管理端地址",
+      "needHost": "请填写要转发到的管理端地址。",
+      "needCommunity": "v1 和 v2c 需要团体名。",
+      "needUser": "v3 需要用户名。",
+      "user": "用户",
+      "level": "安全级别",
+      "authProto": "认证",
+      "authPass": "认证口令",
+      "privProto": "加密",
+      "privPass": "加密口令",
+      "informHint": "未收到确认的会重新发送。普通 Trap 丢失时不会有任何提示。",
+      "receiverHint": "如果管理端可以自动应答，请留空。另一个 SnmpLens 不会应答：请复制其 Trap 标签页显示的 Engine ID。",
+      "sentTitle": "该管理端收到的内容",
+      "sentAsIs": "设备发送的原始 Trap，标识和数值都不变。无需编写消息，地址也不会被隐藏。",
+      "sentDevice": "它从这台计算机发出，并附带设备的 IPv4 地址，管理端可据此得知转发的 Trap 来自哪台设备。",
+      "sentOnce": "经由两条路径到达两次的同一条 Trap 只转发一次，并且不会发回其来源：两个管理端可以互相转发。",
+      "sentV1": "v1 无法携带 64 位计数器。包含此类值的 Trap 不会发送，投递记录中会说明。",
+      "ownEngine": "SnmpLens 的 Engine ID",
+      "ownEngineHint": "在管理端用此 Engine ID 添加该用户后，它才会接受这些 Trap。",
+      "engineCopied": "Engine ID 已复制",
+      "onlyTraps": "{sink} 只接收收到的 Trap 和 INFORM。此规则放行的其他事件不会发送到那里。",
+      "editElsewhere": "此类目的地需在新窗口中修改：设置 › 常规 › 界面。"
+    }
   },
   "tray": {
     "show": "打开 SnmpLens",

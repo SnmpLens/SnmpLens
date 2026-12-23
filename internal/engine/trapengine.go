@@ -8,6 +8,8 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+
+	"SnmpLens/pkg/snmp"
 )
 
 // trapEngineFile holds the trap listener's snmpEngineID, in hex, beside
@@ -76,6 +78,7 @@ func (eng *Engine) SetTrapEngineID(id []byte) error {
 		return err
 	}
 	eng.trapEngineID = id
+	eng.trapSender.Store(snmp.NewSenderEngine(id))
 	if eng.snmpClient != nil {
 		eng.snmpClient.SetTrapEngineID(id)
 	}

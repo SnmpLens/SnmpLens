@@ -1033,7 +1033,8 @@
       "operation.failed": "{operation} auf {target} fehlgeschlagen",
       "system.info": "Diensthinweis"
     },
-    "sinkDeadLetters": "{count} Zustellungen an {sink} nach {attempts} Versuchen aufgegeben"
+    "sinkDeadLetters": "{count} Zustellungen an {sink} nach {attempts} Versuchen aufgegeben",
+    "sinkNotForwarded": "Eine Benachrichtigung wurde nicht an {sink} weitergeleitet: {error}"
   },
   "notify": {
     "sinksTitle": "Ziele",
@@ -1196,7 +1197,32 @@
     "previewSyslogNoSubject": "Syslog kennt keinen Betreff; nur der Rumpf wird gesendet.",
     "xmlValid": "wohlgeformtes XML · {bytes} Bytes",
     "xmlInvalid": "kein wohlgeformtes XML",
-    "previewBytes": "{bytes} Bytes"
+    "previewBytes": "{bytes} Bytes",
+    "addTrap": "SNMP-Trap",
+    "trap": {
+      "host": "Adresse des Managers",
+      "needHost": "Geben Sie die Adresse des Managers an, an den weitergeleitet wird.",
+      "needCommunity": "Version 1 und 2c benötigen eine Community.",
+      "needUser": "Version 3 benötigt einen Benutzernamen.",
+      "user": "Benutzer",
+      "level": "Sicherheitsstufe",
+      "authProto": "Authentifizierung",
+      "authPass": "Authentifizierungs-Passphrase",
+      "privProto": "Verschlüsselung",
+      "privPass": "Verschlüsselungs-Passphrase",
+      "informHint": "Ohne Bestätigung wird erneut gesendet. Ein einfacher Trap, der verloren geht, geht lautlos verloren.",
+      "receiverHint": "Leer lassen für einen Manager, der auf Nachfrage antwortet. Ein anderes SnmpLens antwortet nicht: Kopieren Sie die ID aus dessen Reiter Traps.",
+      "sentTitle": "Was dieser Manager empfängt",
+      "sentAsIs": "Den Trap, wie das Gerät ihn gesendet hat, mit derselben Kennung und denselben Werten. Es gibt keine Nachricht zu verfassen, und Adressen werden nicht maskiert.",
+      "sentDevice": "Er kommt von diesem Computer. Die IPv4-Adresse des Geräts wird mitgeschickt, dort, wo ein Manager den Ursprung eines weitergeleiteten Traps sucht.",
+      "sentOnce": "Ein Trap, der zweimal auf zwei Wegen eintrifft, wird einmal weitergeleitet und nie an den Rechner zurück, von dem er kam: Zwei Manager dürfen aneinander weiterleiten.",
+      "sentV1": "Version 1 kann keinen 64-Bit-Zähler übertragen. Ein Trap, der einen enthält, wird nicht gesendet, und das Zustellprotokoll sagt es.",
+      "ownEngine": "Engine-ID von SnmpLens",
+      "ownEngineHint": "Der Manager nimmt diese Traps an, sobald dieser Benutzer dort mit dieser Engine-ID angelegt ist.",
+      "engineCopied": "Engine-ID kopiert",
+      "onlyTraps": "{sink} erhält nur empfangene Traps und INFORMs. Was diese Regel sonst durchlässt, wird nicht dorthin gesendet.",
+      "editElsewhere": "Ein Ziel dieser Art wird im neuen Fenster geändert: Einstellungen › Allgemein › Oberfläche."
+    }
   },
   "tray": {
     "show": "SnmpLens öffnen",

@@ -335,6 +335,9 @@ func formatSnmpValue(variable gosnmp.SnmpPDU) interface{} {
 		// OID values are strings (e.g. ".1.3.6.1.6.3.1.1.5.3") — return as-is
 		return fmt.Sprintf("%v", variable.Value)
 	case gosnmp.IPAddress:
+		if variable.Value == nil {
+			return "" // of no octets
+		}
 		return fmt.Sprintf("%v", variable.Value)
 	case gosnmp.Opaque:
 		// Arbitrary octets, shown as an OCTET STRING's are.

@@ -216,6 +216,11 @@ func TestDestinationDistinguishesWhatItMust(t *testing.T) {
 			Syslog: notify.SyslogConfig{Protocol: proto, Address: addr}}
 	}
 
+	tr := func(host string, port int, version string) notify.SinkConfig {
+		return notify.SinkConfig{Kind: notify.SinkTrap,
+			Trap: notify.TrapConfig{Host: host, Port: port, Version: version}}
+	}
+
 	cases := []struct {
 		name string
 		a, b notify.SinkConfig
@@ -232,6 +237,9 @@ func TestDestinationDistinguishesWhatItMust(t *testing.T) {
 		{"host case does not matter", em("Mail.A", 587, "starttls"), em("mail.a", 587, "starttls"), true},
 		{"a different collector", sl("tls", "a:6514"), sl("tls", "b:6514"), false},
 		{"a different transport", sl("tls", "a:6514"), sl("tcp", "a:6514"), false},
+		{"a different manager", tr("a", 162, "v2c"), tr("b", 162, "v2c"), false},
+		{"a different port of it", tr("a", 162, "v2c"), tr("a", 1162, "v2c"), false},
+		{"the same manager in another version", tr("A", 0, "v2c"), tr("a", 162, "v3"), true},
 		{"the same collector", sl("TLS", "A:6514"), sl("tls", "a:6514"), true},
 	}
 	for _, c := range cases {
@@ -254,7 +262,7 @@ func TestDestinationDistinguishesWhatItMust(t *testing.T) {
 // Every kind Build accepts must have a destination, or a sink added later gets
 // the old behaviour by default: a credential bound to nothing.
 func TestEveryBuildableKindHasADestination(t *testing.T) {
-	for _, kind := range []string{notify.SinkSyslog, notify.SinkWebhook, notify.SinkEmail} {
+	for _, kind := range []string{notify.SinkSyslog, notify.SinkWebhook, notify.SinkEmail, notify.SinkTrap} {
 		cfg := notify.SinkConfig{Kind: kind}
 		if _, ok := notify.Build(cfg, ""); !ok {
 			t.Fatalf("%s is no longer buildable; this test is out of date", kind)

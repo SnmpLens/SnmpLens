@@ -94,7 +94,8 @@ type sinkEditor struct {
 	insecure, plaintext, enabled, redact          widget.Bool
 	clearSecret, test, cancel, save               widget.Clickable
 
-	tpl templateForm
+	tpl  templateForm
+	trap trapSinkForm
 }
 
 // templateForm is TemplateEditor.svelte's state.
@@ -144,6 +145,8 @@ func (u *ui) openSinkEditor(s notify.SinkConfig) {
 		e.serverName.SetText(s.Webhook.ServerName)
 		e.insecure.Value = s.Webhook.InsecureSkipVerify
 		e.secret.Mask = '•'
+	case notify.SinkTrap:
+		e.trap.load(s.Trap)
 	default:
 		e.host.SetText(s.Email.Host)
 		e.port.SetText(strconv.Itoa(s.Email.Port))
@@ -163,6 +166,10 @@ func (u *ui) openSinkEditor(s notify.SinkConfig) {
 	e.tpl.last = &e.tpl.body
 	f := &u.settings.notify
 	f.sink = e
+	if s.Kind == notify.SinkTrap {
+		u.readOwnEngine(e)
+		return
+	}
 	src, gen := u.app, f.gen
 	go func() {
 		vars := src.NotifyTemplateVariables()
@@ -208,6 +215,10 @@ func (e *sinkEditor) sink() notify.SinkConfig {
 		w.Headers = textHeaders(e.headers.Text())
 		w.AllowPlaintextHTTP = e.plaintext.Value
 		w.CACert, w.ServerName, w.InsecureSkipVerify = e.caCert.Text(), e.serverName.Text(), e.insecure.Value
+	case notify.SinkTrap:
+		var typed notify.TrapSecret
+		s.Trap, typed = e.trap.value()
+		s.Secret = typed.String()
 	default:
 		m := &s.Email
 		m.Host, m.Port = e.host.Text(), numberOr(&e.port, m.Port)
@@ -255,7 +266,9 @@ func (u *ui) updateSinkEditor(gtx C) {
 			u.m.post(func() {
 				if f.sink == e {
 					e.hasSecret = false
-					e.secret.SetText("")
+					for _, ed := range []*widget.Editor{&e.secret, &e.trap.community, &e.trap.authPass, &e.trap.privPass} {
+						ed.SetText("")
+					}
 				}
 			})
 			u.m.tell(message{key: "notify.secretCleared"}, kit.StateGood)
@@ -266,9 +279,10 @@ func (u *ui) updateSinkEditor(gtx C) {
 	}
 	if e.save.Clicked(gtx) && !e.saving {
 		cfg := e.sink()
+		e.trap.tried = true
 		if strings.TrimSpace(cfg.Name) == "" {
 			u.m.tell(message{key: "notify.nameRequired"}, kit.StateBad)
-		} else {
+		} else if cfg.Kind != notify.SinkTrap || e.trap.check(e.hasSecret) {
 			// A credential is bound to where it was stored against: pointing
 			// a destination elsewhere unbinds it, and that is said.
 			hadSecret := e.hasSecret && cfg.Secret == ""
@@ -293,6 +307,10 @@ func (u *ui) updateSinkEditor(gtx C) {
 				})
 			}()
 		}
+	}
+	if e.base.Kind == notify.SinkTrap {
+		u.updateTrapSink(gtx, e)
+		return
 	}
 	u.updateTemplate(gtx, e)
 }
@@ -370,17 +388,23 @@ func (u *ui) sinkEditorDialog(gtx C) {
 	if f.testing == "new" {
 		glyph = "loader-circle"
 	}
+	beside, redact := u.templateEditor, func(gtx C) D {
+		return layout.Inset{Right: 14}.Layout(gtx, th.Checkbox(&e.redact, tr.T("notify.redact")).Layout)
+	}
+	if e.base.Kind == notify.SinkTrap {
+		beside, redact = u.trapSinkSends, func(C) D { return D{} }
+	}
 	th.Dialog(&e.dlg, title).WithIcon("bell").Wide(1040).Layout(gtx,
 		func(gtx C) D {
 			return material.List(th.Material(), &e.list).Layout(gtx, 1, func(gtx C, _ int) D {
 				return layout.UniformInset(20).Layout(gtx, func(gtx C) D {
 					if gtx.Metric.PxToDp(gtx.Constraints.Max.X) < 820 {
-						return u.rows(gtx, 16, u.sinkConfig, u.templateEditor)
+						return u.rows(gtx, 16, u.sinkConfig, beside)
 					}
 					return layout.Flex{}.Layout(gtx,
 						layout.Flexed(1, u.sinkConfig),
 						layout.Rigid(layout.Spacer{Width: 20}.Layout),
-						layout.Flexed(1, u.templateEditor),
+						layout.Flexed(1, beside),
 					)
 				})
 			})
@@ -389,8 +413,7 @@ func (u *ui) sinkEditorDialog(gtx C) {
 			return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
 				layout.Rigid(th.Checkbox(&e.enabled, tr.T("notify.enabled")).Layout),
 				layout.Rigid(layout.Spacer{Width: 14}.Layout),
-				layout.Rigid(th.Checkbox(&e.redact, tr.T("notify.redact")).Layout),
-				layout.Rigid(layout.Spacer{Width: 14}.Layout),
+				layout.Rigid(redact),
 				layout.Rigid(th.Button(&e.test, kit.Tertiary, tr.T("notify.test")).WithIcon(glyph).Off(f.testing == "new").Layout),
 				layout.Flexed(1, func(gtx C) D { return D{Size: gtx.Constraints.Min} }),
 				layout.Rigid(th.Button(&e.cancel, kit.Secondary, tr.T("common.cancel")).Layout),
@@ -463,7 +486,11 @@ func (u *ui) sinkConfig(gtx C) D {
 			u.fld(tr.T("notify.serverName"), th.Field(&e.serverName, serverPlaceholder).Layout, tr.T("notify.serverNameHint")),
 		}, insecure()...)
 	}
-	rows := []layout.Widget{u.fld(tr.T("notify.name"), th.Field(&e.name, "NOC syslog").Layout, "")}
+	example := "NOC syslog"
+	if e.base.Kind == notify.SinkTrap {
+		example = "NMS"
+	}
+	rows := []layout.Widget{u.fld(tr.T("notify.name"), th.Field(&e.name, example).Layout, "")}
 	switch e.base.Kind {
 	case "syslog":
 		rows = append(rows, u.grpHead(tr.T("notify.grpConnection")),
@@ -514,6 +541,8 @@ func (u *ui) sinkConfig(gtx C) D {
 		} else {
 			rows = append(rows, trust("hooks.example.com")...)
 		}
+	case notify.SinkTrap:
+		rows = append(rows, u.trapSinkConfig(e, secretHint, clear, onFile)...)
 	default:
 		rows = append(rows, u.grpHead(tr.T("notify.grpSmtp")),
 			func(gtx C) D {

@@ -15,6 +15,7 @@ import (
 	"SnmpLens/internal/engine"
 	"SnmpLens/internal/native/kit"
 	"SnmpLens/pkg/notify"
+	"SnmpLens/pkg/snmp"
 	"SnmpLens/pkg/storage"
 )
 
@@ -39,6 +40,7 @@ type notifySettingsSource interface {
 	NotifyPreviewTemplate(notify.SinkConfig, string) engine.TemplatePreview
 	NotifyDefaultBody(format string) string
 	SecretsBackend() string
+	TrapListenerEngineID() string
 }
 
 type notifyForm struct {
@@ -52,11 +54,11 @@ type notifyForm struct {
 	// testing is the destination being tested, "new" for the editor's.
 	testing string
 
-	addSyslog, addWebhook, addEmail widget.Clickable
-	addRoute, refresh               widget.Clickable
-	filters                         [4]widget.Clickable
-	rows                            map[string]*notifyRowClicks
-	retry                           map[int64]*widget.Clickable
+	addSyslog, addWebhook, addEmail, addTrap widget.Clickable
+	addRoute, refresh                        widget.Clickable
+	filters                                  [4]widget.Clickable
+	rows                                     map[string]*notifyRowClicks
+	retry                                    map[int64]*widget.Clickable
 
 	sink  *sinkEditor
 	route *routeEditor
@@ -84,6 +86,8 @@ func describeSink(s notify.SinkConfig) string {
 		return cmpOr(s.Webhook.URL, "—")
 	case "email":
 		return cmpOr(s.Email.Host, "—") + " → " + cmpOr(strings.Join(s.Email.To, ", "), "—")
+	case notify.SinkTrap:
+		return s.Trap.Version + " → " + s.Trap.Address()
 	}
 	return ""
 }
@@ -104,6 +108,7 @@ func newSink(kind string) notify.SinkConfig {
 		Syslog:  notify.SyslogConfig{Protocol: "udp", Facility: 16, AppName: "SnmpLens", Timeout: 5},
 		Webhook: notify.WebhookConfig{Method: "POST", Headers: map[string]string{}, Timeout: 10, PayloadMode: "envelope", BodyFormat: "json"},
 		Email:   notify.EmailConfig{Port: 587, Format: "text", Encryption: "starttls", AuthMethod: "plain", Timeout: 20},
+		Trap:    notify.TrapConfig{Port: snmp.DefaultTrapPort, Version: "v2c"},
 	}
 }
 
@@ -201,7 +206,7 @@ func (u *ui) updateNotify(gtx C) {
 			u.m.post(u.readNotify)
 		}()
 	}
-	for kind, click := range map[string]*widget.Clickable{"syslog": &f.addSyslog, "webhook": &f.addWebhook, "email": &f.addEmail} {
+	for kind, click := range map[string]*widget.Clickable{"syslog": &f.addSyslog, "webhook": &f.addWebhook, "email": &f.addEmail, notify.SinkTrap: &f.addTrap} {
 		if click.Clicked(gtx) {
 			u.openSinkEditor(newSink(kind))
 		}
@@ -289,7 +294,8 @@ func (u *ui) notifySection(gtx C) D {
 
 	sinks := []layout.Widget{
 		head(h4(tr.T("notify.sinksTitle")), small(&f.addSyslog, "+ Syslog", false),
-			small(&f.addWebhook, "+ Webhook", false), small(&f.addEmail, "+ Email", false)),
+			small(&f.addWebhook, "+ Webhook", false), small(&f.addEmail, "+ Email", false),
+			small(&f.addTrap, "+ "+tr.T("notify.addTrap"), false)),
 		u.sub(tr.T("notify.sinksHint")),
 	}
 	if len(f.sinks) == 0 {
@@ -697,6 +703,13 @@ func (u *ui) routeEditorDialog(gtx C) {
 			return u.chip(gtx, click, s.Name, slices.Contains(e.sinkIDs, s.ID), c.Accent, false, nil)
 		})
 	}
+	deliverTo := func(gtx C) D {
+		rows := []layout.Widget{func(gtx C) D { return kit.Flow(gtx, 6, sinks...) }}
+		if names := onlyTraps(e.categories, e.sinkIDs, f.sinks); names != "" {
+			rows = append(rows, u.note(tr.T("notify.trap.onlyTraps", "sink", names), false))
+		}
+		return u.rows(gtx, 6, rows...)
+	}
 	body := func(gtx C) D {
 		return u.rows(gtx, 14,
 			field(tr.T("notify.name"), th.Field(&e.name, "Critique → NOC").Layout, ""),
@@ -721,7 +734,7 @@ func (u *ui) routeEditorDialog(gtx C) {
 					layout.Rigid(th.Button(&e.clearQuiet, kit.Tertiary, tr.T("common.clear")).Smaller().Layout),
 				)
 			}, tr.T("notify.quietHoursHint")),
-			field(tr.T("notify.deliverTo"), func(gtx C) D { return kit.Flow(gtx, 6, sinks...) }, ""),
+			field(tr.T("notify.deliverTo"), deliverTo, ""),
 			th.Checkbox(&e.enabled, tr.T("notify.enabled")).Layout,
 			th.Checkbox(&e.stop, tr.T("notify.stopAfter")).Layout,
 			u.sub(tr.T("notify.stopHint")),

@@ -1033,7 +1033,8 @@
       "operation.failed": "{operation} on {target} failed",
       "system.info": "Service notice"
     },
-    "sinkDeadLetters": "{count} deliveries to {sink} given up after {attempts} attempts"
+    "sinkDeadLetters": "{count} deliveries to {sink} given up after {attempts} attempts",
+    "sinkNotForwarded": "A notification was not forwarded to {sink}: {error}"
   },
   "notify": {
     "sinksTitle": "Destinations",
@@ -1196,7 +1197,32 @@
     "previewSyslogNoSubject": "Syslog carries no subject; only the body is sent.",
     "xmlValid": "well-formed XML · {bytes} bytes",
     "xmlInvalid": "not well-formed XML",
-    "previewBytes": "{bytes} bytes"
+    "previewBytes": "{bytes} bytes",
+    "addTrap": "SNMP trap",
+    "trap": {
+      "host": "Manager's address",
+      "needHost": "Give the address of the manager to forward to.",
+      "needCommunity": "Version 1 and 2c need a community.",
+      "needUser": "Version 3 needs a user name.",
+      "user": "User",
+      "level": "Security level",
+      "authProto": "Authentication",
+      "authPass": "Authentication passphrase",
+      "privProto": "Privacy",
+      "privPass": "Privacy passphrase",
+      "informHint": "One that is not acknowledged is sent again. A plain trap that gets lost is lost in silence.",
+      "receiverHint": "Leave it empty for a manager that answers when asked. Another SnmpLens does not: copy the one its Traps tab shows.",
+      "sentTitle": "What this manager receives",
+      "sentAsIs": "The trap as the device sent it, with the same identifier and the same values. There is no message to write, and addresses are not masked.",
+      "sentDevice": "It arrives from this computer. The device's IPv4 address goes with it, where a manager looks for the origin of a forwarded trap.",
+      "sentOnce": "A trap that arrives twice, by two paths, is forwarded once, and never back to the machine it came from: two managers may forward to each other.",
+      "sentV1": "Version 1 cannot carry a 64-bit counter. A trap that holds one is not sent, and the delivery log says so.",
+      "ownEngine": "SnmpLens's engine ID",
+      "ownEngineHint": "The manager accepts these traps once this user is declared on it with this engine ID.",
+      "engineCopied": "Engine ID copied",
+      "onlyTraps": "{sink} is sent only the traps and INFORMs received here. Whatever else this rule lets through does not go there.",
+      "editElsewhere": "A destination of this kind is changed in the new window: Settings › General › Interface."
+    }
   },
   "tray": {
     "show": "Open SnmpLens",

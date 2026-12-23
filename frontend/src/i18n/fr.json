@@ -1033,7 +1033,8 @@
       "operation.failed": "{operation} sur {target} a échoué",
       "system.info": "Information de service"
     },
-    "sinkDeadLetters": "{count} livraisons vers {sink} abandonnées après {attempts} tentatives"
+    "sinkDeadLetters": "{count} livraisons vers {sink} abandonnées après {attempts} tentatives",
+    "sinkNotForwarded": "Une notification n'a pas été transmise à {sink} : {error}"
   },
   "notify": {
     "sinksTitle": "Destinations",
@@ -1196,7 +1197,32 @@
     "previewSyslogNoSubject": "Syslog ne porte pas de sujet ; seul le corps est envoyé.",
     "xmlValid": "XML bien formé · {bytes} octets",
     "xmlInvalid": "XML mal formé",
-    "previewBytes": "{bytes} octets"
+    "previewBytes": "{bytes} octets",
+    "addTrap": "Trap SNMP",
+    "trap": {
+      "host": "Adresse du superviseur",
+      "needHost": "Indiquez l'adresse du superviseur à qui transférer.",
+      "needCommunity": "Les versions 1 et 2c ont besoin d'une communauté.",
+      "needUser": "La version 3 a besoin d'un nom d'utilisateur.",
+      "user": "Utilisateur",
+      "level": "Niveau de sécurité",
+      "authProto": "Authentification",
+      "authPass": "Phrase secrète d'authentification",
+      "privProto": "Confidentialité",
+      "privPass": "Phrase secrète de confidentialité",
+      "informHint": "Un envoi dont personne n'accuse réception est refait. Un simple trap perdu l'est en silence.",
+      "receiverHint": "Laissez vide pour un superviseur qui répond quand on le lui demande. Un autre SnmpLens ne répond pas : copiez celui que montre son onglet Traps.",
+      "sentTitle": "Ce que ce superviseur reçoit",
+      "sentAsIs": "Le trap tel que l'appareil l'a envoyé, avec le même identifiant et les mêmes valeurs. Il n'y a pas de message à rédiger, et les adresses ne sont pas masquées.",
+      "sentDevice": "Il arrive depuis cet ordinateur. L'adresse IPv4 de l'appareil l'accompagne, là où un superviseur cherche l'origine d'un trap transféré.",
+      "sentOnce": "Un trap qui arrive deux fois, par deux chemins, n'est transféré qu'une fois, et jamais vers la machine d'où il vient : deux superviseurs peuvent se transférer leurs traps.",
+      "sentV1": "La version 1 ne sait pas transporter un compteur 64 bits. Un trap qui en contient un n'est pas envoyé, et le journal des envois le dit.",
+      "ownEngine": "Engine ID de SnmpLens",
+      "ownEngineHint": "Le superviseur accepte ces traps une fois cet utilisateur déclaré chez lui avec cet engine ID.",
+      "engineCopied": "Engine ID copié",
+      "onlyTraps": "{sink} ne reçoit que les traps et les INFORM reçus. Le reste de ce que cette règle laisse passer n'y est pas envoyé.",
+      "editElsewhere": "Ce type de destination se modifie dans la nouvelle fenêtre : Paramètres › Général › Interface."
+    }
   },
   "tray": {
     "show": "Ouvrir SnmpLens",

@@ -178,18 +178,24 @@ cancelled and by what.
 
 ### Forward
 
-A destination of a new kind, **SNMP trap**: an address, v1 or v2c, a community (a secret, kept as the others are), and
-"wait for an acknowledgement" for an INFORM, whose answer is what makes the delivery sent or retried.
+A destination of a new kind, **SNMP trap**: an address, v1, v2c or v3, a community or an SNMPv3 user (secrets, kept
+as the others are), and "wait for an acknowledgement" for an INFORM, whose answer is what makes the delivery sent or
+retried.
 
 - **It forwards traps, and nothing else.** An alert of SnmpLens's own has no OID to be sent under: SnmpLens has no
   enterprise number and must not borrow one. The rule's editor says so when such a rule is written.
 - **The varbinds go as they came**, types included. The journal keeps a value formatted for reading, which loses the
   octets of a binary string, so the payload also keeps those octets, and the delivery carries them.
-- `snmpTrapAddress.0` carries the device's address (RFC 3584), or the next collector believes SnmpLens sent it.
-- **No loop**: never back to the address it came from, and the same notification (device, OID, uptime, varbinds) is
-  forwarded once in five minutes. Two collectors that forward to each other would otherwise fill both.
-
-SNMPv3 comes after: the sender has never carried a user (`SendTrap`).
+- `snmpTrapAddress.0` carries the device's address (RFC 3584), or the next collector believes SnmpLens sent it. It is
+  an IpAddress: a device heard over IPv6 is forwarded without it.
+- **No loop**: never back to the address it came from, never to SnmpLens's own listener, and the same notification
+  (device, OID, uptime, varbinds) is forwarded once in a minute. Two collectors that forward to each other would
+  otherwise fill both.
+- **In v3 the direction decides**, as for the simulator's notifications: a trap leaves under SnmpLens's own engine ID,
+  which the receiver must be told and the editor shows; an INFORM under the receiver's, discovered when none is given.
+- In v1 a notification holding a Counter64 has no form (RFC 3584) and is given up at once, said in the delivery log.
+- **A burst leaves at once.** The queue read twenty deliveries every fifteen seconds, for all destinations together.
+  Each now has its own worker, which goes on until nothing is due, and writes what it sent down in batches.
 
 ### Run a program
 
@@ -218,14 +224,14 @@ know and would drop on save, so it keeps what it was given.
 ## Order
 
 1. Small tools. 2. Operations. 3. Discovery. 4. Computed values, then the traffic view and its presets. 5. The
-device's sheet, which shows what step 4 computes. 6. Waiting, then forwarding, then programs.
+device's sheet, which shows what step 4 computes. 6. Forwarding, asked for first, then waiting, then programs.
 
 Steps 1 to 3 depend on nothing and on each other in nothing.
 
 ## To decide
 
 1. **Programs.** As above (the service only runs what an administrator placed), or leave them out entirely.
-2. **Forwarding** in v1 and v2c first, v3 later, or all three at once.
+2. **Forwarding** in v1 and v2c first, v3 later, or all three at once: decided on 2026-12-23, all three.
 3. **One release or two**: everything together, or steps 1 to 3 with the MIB import first.
 
 ## Progress
@@ -235,4 +241,4 @@ Steps 1 to 3 depend on nothing and on each other in nothing.
 - [x] 3. Discovery
 - [ ] 4. Computed values and port traffic
 - [ ] 5. Device's sheet
-- [ ] 6. Actions on traps
+- [ ] 6. Actions on traps: forwarding is done; waiting and programs are not

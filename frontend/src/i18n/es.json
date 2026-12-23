@@ -1033,7 +1033,8 @@
       "operation.failed": "{operation} en {target} ha fallado",
       "system.info": "Aviso del servicio"
     },
-    "sinkDeadLetters": "{count} envíos a {sink} abandonados tras {attempts} intentos"
+    "sinkDeadLetters": "{count} envíos a {sink} abandonados tras {attempts} intentos",
+    "sinkNotForwarded": "Una notificación no se reenvió a {sink}: {error}"
   },
   "notify": {
     "sinksTitle": "Destinos",
@@ -1196,7 +1197,32 @@
     "previewSyslogNoSubject": "Syslog no lleva asunto; solo se envía el cuerpo.",
     "xmlValid": "XML bien formado · {bytes} bytes",
     "xmlInvalid": "XML mal formado",
-    "previewBytes": "{bytes} bytes"
+    "previewBytes": "{bytes} bytes",
+    "addTrap": "Trap SNMP",
+    "trap": {
+      "host": "Dirección del gestor",
+      "needHost": "Indique la dirección del gestor al que reenviar.",
+      "needCommunity": "Las versiones 1 y 2c necesitan una comunidad.",
+      "needUser": "La versión 3 necesita un nombre de usuario.",
+      "user": "Usuario",
+      "level": "Nivel de seguridad",
+      "authProto": "Autenticación",
+      "authPass": "Frase de paso de autenticación",
+      "privProto": "Privacidad",
+      "privPass": "Frase de paso de privacidad",
+      "informHint": "Un envío del que nadie acusa recibo se repite. Un simple trap que se pierde, se pierde en silencio.",
+      "receiverHint": "Déjelo vacío para un gestor que responde cuando se le pregunta. Otro SnmpLens no responde: copie el que muestra su pestaña Traps.",
+      "sentTitle": "Lo que recibe este gestor",
+      "sentAsIs": "El trap tal como lo envió el equipo, con el mismo identificador y los mismos valores. No hay mensaje que redactar, y las direcciones no se ocultan.",
+      "sentDevice": "Llega desde este ordenador. La dirección IPv4 del equipo lo acompaña, donde un gestor busca el origen de un trap reenviado.",
+      "sentOnce": "Un trap que llega dos veces, por dos caminos, se reenvía una sola vez, y nunca a la máquina de la que vino: dos gestores pueden reenviarse sus traps.",
+      "sentV1": "La versión 1 no puede transportar un contador de 64 bits. Un trap que contiene uno no se envía, y el registro de envíos lo indica.",
+      "ownEngine": "Engine ID de SnmpLens",
+      "ownEngineHint": "El gestor acepta estos traps una vez declarado en él este usuario con este engine ID.",
+      "engineCopied": "Engine ID copiado",
+      "onlyTraps": "{sink} solo recibe los traps e INFORM recibidos. Lo demás que esta regla deja pasar no se envía allí.",
+      "editElsewhere": "Un destino de este tipo se modifica en la ventana nueva: Configuración › General › Interfaz."
+    }
   },
   "tray": {
     "show": "Abrir SnmpLens",

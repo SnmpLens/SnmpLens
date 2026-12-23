@@ -14,6 +14,7 @@ const (
 	SinkSyslog  = "syslog"
 	SinkWebhook = "webhook"
 	SinkEmail   = "email"
+	SinkTrap    = "trap"
 )
 
 // Sink is one outbound destination.
@@ -36,6 +37,7 @@ type SinkConfig struct {
 	Syslog  SyslogConfig  `json:"syslog,omitzero"`
 	Webhook WebhookConfig `json:"webhook,omitzero"`
 	Email   EmailConfig   `json:"email,omitzero"`
+	Trap    TrapConfig    `json:"trap,omitzero"`
 	// Template customises the subject and body. It lives on SinkConfig rather
 	// than on EmailConfig because the rendered body is also the syslog MSG and
 	// the webhook's body field: one concept, one slot.
@@ -89,6 +91,9 @@ var osHostname = os.Hostname
 //     KEY, which signs and is never transmitted, so this one cannot be
 //     exfiltrated by redirection — it is bound anyway, because a uniform rule
 //     is the one that still holds when a fourth kind is added.
+//   - trap: the host and the port. The community travels in the clear, to that
+//     host and no other; the version is not here, since every one of them goes
+//     to the same place.
 //
 // ok is false for a kind Build would refuse. The caller must treat that as
 // "cannot bind" rather than comparing two empty strings and finding them
@@ -103,6 +108,8 @@ func Destination(cfg SinkConfig) (string, bool) {
 	case SinkEmail:
 		return SinkEmail + "|" + norm(cfg.Email.Host) + "|" +
 			strconv.Itoa(cfg.Email.Port) + "|" + norm(cfg.Email.Encryption), true
+	case SinkTrap:
+		return SinkTrap + "|" + norm(cfg.Trap.Address()), true
 	default:
 		return "", false
 	}
@@ -144,6 +151,8 @@ func Build(cfg SinkConfig, secret string) (Sink, bool) {
 		ec := cfg.Email
 		ec.Password = secret
 		return EmailSink{Config: ec}, true
+	case SinkTrap:
+		return TrapSink{Config: cfg.Trap, Secret: ReadTrapSecret(secret)}, true
 	default:
 		return nil, false
 	}

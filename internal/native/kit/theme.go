@@ -5,16 +5,13 @@
 package kit
 
 import (
-	"embed"
-	"fmt"
-	"gioui.org/io/event"
-	"gioui.org/io/pointer"
-	"gioui.org/op/clip"
 	"image"
 	"image/color"
 
 	"gioui.org/font"
-	"gioui.org/font/opentype"
+	"gioui.org/io/event"
+	"gioui.org/io/pointer"
+	"gioui.org/op/clip"
 	"gioui.org/text"
 	"gioui.org/widget/material"
 )
@@ -187,47 +184,12 @@ func Mix(a, b color.NRGBA, f float64) color.NRGBA {
 	return color.NRGBA{R: m(a.R, b.R), G: m(a.G, b.G), B: m(a.B, b.B), A: 0xff}
 }
 
-// The interface's faces, in the weights the window draws in (fonts/README.md).
-// TrueType: Gio does not read the webview's WOFF2. Kept to the Latin the five
-// languages need; Chinese falls back to the system's fonts, which the shaper
-// loads.
-//
-//go:embed fonts/*.ttf
-var fontFiles embed.FS
-
-const (
-	// Typeface is the interface's: Inter.
-	Typeface = "Inter"
-	// Mono is --font-mono: OIDs, values and identifiers.
-	Mono = "JetBrains Mono"
-)
-
-// Fonts parses the embedded faces.
-func Fonts() ([]font.FontFace, error) {
-	entries, err := fontFiles.ReadDir("fonts")
-	if err != nil {
-		return nil, err
-	}
-	var faces []font.FontFace
-	for _, e := range entries {
-		b, err := fontFiles.ReadFile("fonts/" + e.Name())
-		if err != nil {
-			return nil, err
-		}
-		ff, err := opentype.ParseCollection(b)
-		if err != nil {
-			return nil, fmt.Errorf("%s: %w", e.Name(), err)
-		}
-		faces = append(faces, ff...)
-	}
-	return faces, nil
-}
-
 // Theme is what every component draws with: the shaper and the faces, and the
 // colours of the theme in use.
 type Theme struct {
 	Shaper *text.Shaper
 	C      Colours
+	stacks map[font.Typeface]stack
 	// TextSize is the body's, in sp.
 	TextSize float32
 	// mat is Gio's material theme, for the parts of Gio drawn through it: an
@@ -273,7 +235,7 @@ func NewTheme() *Theme {
 		// Built into the executable: this is a broken build, not a machine.
 		panic("kit: " + err.Error())
 	}
-	th := &Theme{Shaper: text.NewShaper(text.WithCollection(faces)), TextSize: 14}
+	th := &Theme{Shaper: text.NewShaper(text.WithCollection(faces)), stacks: newStacks(faces), TextSize: 14}
 	th.mat = material.NewTheme()
 	th.mat.Shaper = th.Shaper
 	th.mat.Face = Typeface

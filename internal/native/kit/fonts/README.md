@@ -1,13 +1,16 @@
 The window's typefaces, as `frontend/src/style.css` names them (`design/visual-identity.md`), in TrueType: Gio does
-not read the webview's WOFF2. Each under the SIL Open Font License beside it.
+not read the webview's WOFF2. And the Chinese the interface is written in, in OpenType. Each under the SIL Open Font
+License beside it.
 
 - Inter 4.1 (https://github.com/rsms/inter, release `v4.1`, `extras/ttf/`): Regular, Medium and SemiBold, the weights
   the window draws in.
 - JetBrains Mono 2.304 (https://github.com/JetBrains/JetBrainsMono, release `v2.304`, `fonts/ttf/`): Regular, for
   OIDs and names.
+- Noto Sans SC 2.004 (https://github.com/notofonts/noto-cjk, tag `Sans2.004`, `Sans/SubsetOTF/SC/`): Regular, Medium
+  and Bold, cut to the characters of `frontend/src/i18n/zh.json` and named `SnmpLens Han`, since it is not Noto Sans SC
+  any more.
 
-Kept to what the interface's languages draw, as the webview's files are; Chinese falls back to the system's fonts,
-which Gio loads when a glyph is missing:
+The first two are kept to what the interface's languages draw, as the webview's files are:
 
 ```
 python3 -m fontTools.subset Inter-Regular.ttf --layout-features='*' --name-IDs='*' --name-languages='*' \
@@ -16,3 +19,13 @@ python3 -m fontTools.subset Inter-Regular.ttf --layout-features='*' --name-IDs='
 ```
 
 The same for each file.
+
+**A message in Chinese may need a character the last one is not cut to**: `TestEveryLanguageIsDrawnByTheEmbeddedFaces`
+fails and names it. Cut it again, from the three files as published, whose checksums the script holds:
+
+```
+python3 internal/native/kit/fonts/han.py DIR
+```
+
+It gives them Inter's line, so that a label in Chinese is as tall as one in English and its text at the same height.
+Everything past these characters, which a device or a person may write, is drawn by the system's fonts (`faces.go`).

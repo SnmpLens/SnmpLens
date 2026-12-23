@@ -46,8 +46,13 @@ declares at 4.5:1 or more in both themes.
 
 Inter for the interface and JetBrains Mono for every OID, value and identifier (`--font-mono`), both variable fonts
 embedded in Latin and Latin Extended, under the OFL beside the files: the application runs offline and draws the same
-on the three systems. Chinese is drawn by the system's fonts; embedding a CJK face would add about 16 MB. There used
-to be four monospace stacks (`Courier New` among them); there is one token.
+on the three systems. There used to be four monospace stacks (`Courier New` among them); there is one token.
+
+Chinese is drawn by the system's fonts in the webview. The native window carries the characters its interface is
+written in, Noto Sans SC cut to some 900 of them (474 KB, where its three weights whole are 25 MB): left to the
+system's, they were drawn with holes on macOS (#345), in two faces a word on Windows, and not at all in the browser,
+which has none. What else is written in Chinese, or in any script past Latin, is a device's or a person's, and the
+system's fonts draw it.
 
 ## What comes with the native window
 

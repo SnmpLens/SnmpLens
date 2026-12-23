@@ -50,6 +50,8 @@ func TestARecordingReadsBackAsWhatWasSent(t *testing.T) {
 		".1.3.6.1.2.1.4.20.1.1.10.0.0.1": {gosnmp.IPAddress, "10.0.0.1"},
 		".1.3.6.1.2.1.25.1.5.0":          {gosnmp.Gauge32, uint32(3)},
 		".1.3.6.1.4.1.2021.100.1.0":      {gosnmp.Opaque, []byte{0x9f, 0x78, 0x04, 0x41}},
+		// 1.5 in the Opaque net-snmp wraps a Float in, as the device sent it.
+		".1.3.6.1.4.1.2021.100.2.0": {gosnmp.Opaque, []byte{0x9f, 0x78, 4, 0x3f, 0xc0, 0, 0}},
 	}
 	var r Recording
 	for _, pdu := range sent {
@@ -134,5 +136,20 @@ func TestAModelSlugIsAnID(t *testing.T) {
 		if got != want || !customIDPattern.MatchString(got) {
 			t.Errorf("%q makes %q, want %q", name, got, want)
 		}
+	}
+}
+
+// A walk opened to be read gives a decimal back as one, and not as the octets
+// it is wrapped in.
+func TestAWalkFileKeepsADecimal(t *testing.T) {
+	sent := []gosnmp.SnmpPDU{
+		{Name: ".1.3.6.1.4.1.2021.10.1.6.1", Type: gosnmp.OpaqueFloat, Value: float32(0.35)},
+		{Name: ".1.3.6.1.4.1.2021.10.1.6.2", Type: gosnmp.OpaqueDouble, Value: 2.5},
+		{Name: ".1.3.6.1.4.1.2021.10.1.6.3", Type: gosnmp.Opaque, Value: []byte{0x9f, 0x78, 1, 2}},
+	}
+	data, left := WriteSnmprec(sent)
+	w, err := ReadWalk(data)
+	if err != nil || left != 0 || !reflect.DeepEqual(w.PDUs, sent) {
+		t.Errorf("read back as %#v (%d left out, %v)", w.PDUs, left, err)
 	}
 }

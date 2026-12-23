@@ -34,11 +34,16 @@ func ReadWalk(data []byte) (Walk, error) {
 	}
 	w := Walk{PDUs: make([]gosnmp.SnmpPDU, len(f.entries)), Skipped: f.skipped, First: f.first}
 	for i, e := range f.entries {
-		v := e.val
-		if s, ok := v.(string); ok && (e.typ == gosnmp.OctetString || e.typ == gosnmp.Opaque) {
+		typ, v := e.typ, e.val
+		if s, ok := v.(string); ok && (typ == gosnmp.OctetString || typ == gosnmp.Opaque) {
 			v = []byte(s)
 		}
-		w.PDUs[i] = gosnmp.SnmpPDU{Name: e.name, Type: e.typ, Value: v}
+		if b, ok := v.([]byte); ok && typ == gosnmp.Opaque {
+			if t, f, ok := decimalIn(b); ok {
+				typ, v = t, f
+			}
+		}
+		w.PDUs[i] = gosnmp.SnmpPDU{Name: e.name, Type: typ, Value: v}
 	}
 	return w, nil
 }

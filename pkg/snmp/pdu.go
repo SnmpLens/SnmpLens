@@ -2,6 +2,8 @@ package snmp
 
 import (
 	"bytes"
+	"fmt"
+	"strconv"
 
 	"github.com/gosnmp/gosnmp"
 )
@@ -45,6 +47,10 @@ func (r *Result) PDU() (gosnmp.SnmpPDU, bool) {
 		p.Type = gosnmp.Counter64
 	case gosnmp.Uinteger32.String():
 		p.Type = gosnmp.Uinteger32
+	case gosnmp.OpaqueFloat.String():
+		p.Type = gosnmp.OpaqueFloat
+	case gosnmp.OpaqueDouble.String():
+		p.Type = gosnmp.OpaqueDouble
 	default:
 		return gosnmp.SnmpPDU{}, false
 	}
@@ -54,6 +60,15 @@ func (r *Result) PDU() (gosnmp.SnmpPDU, bool) {
 			return gosnmp.SnmpPDU{}, false
 		}
 		p.Value = bytes.Clone(r.octets)
+	case gosnmp.OpaqueFloat, gosnmp.OpaqueDouble:
+		f, err := strconv.ParseFloat(fmt.Sprint(r.Value), 64) // or NaN, in words
+		if err != nil {
+			return gosnmp.SnmpPDU{}, false
+		}
+		p.Value = f
+		if p.Type == gosnmp.OpaqueFloat {
+			p.Value = float32(f)
+		}
 	}
 	return p, true
 }

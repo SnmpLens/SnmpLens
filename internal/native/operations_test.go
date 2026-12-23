@@ -215,6 +215,8 @@ func TestValuesAreWrittenAsTheWebviewWritesThem(t *testing.T) {
 		{uint64(math.MaxUint64), mib.OidInfo{}, "Counter64", "en", "18,446,744,073,709,551,615"},
 		{uint64(9999), mib.OidInfo{}, "Counter32", "en", "9999"},
 		{"12345.6789", mib.OidInfo{}, "OpaqueDouble", "de", "12.345,679"},
+		{12345.6789, mib.OidInfo{}, "OpaqueDouble", "de", "12.345,679"},
+		{0.35, mib.OidInfo{}, "OpaqueFloat", "en", "0.35"},
 		{"12345", mib.OidInfo{}, "OctetString", "en", "12345"},
 		{"GigabitEthernet1/0/1", mib.OidInfo{}, "OctetString", "en", "GigabitEthernet1/0/1"},
 		{"noSuchObject", mib.OidInfo{}, "NoSuchObject", "en", "noSuchObject"},

@@ -320,9 +320,13 @@ func toReading(target, oid string, res *snmp.Result, errMsg string, ms int64) mo
 		return out
 	}
 	lower := strings.ToLower(out.SnmpType)
-	for _, t := range nonNumericTypes {
-		if strings.Contains(lower, t) {
-			return out
+	// An Opaque Float or Double is a number in an Opaque's wrapping: net-snmp's
+	// laLoadFloat, a sensor's decimal reading.
+	if lower != "opaquefloat" && lower != "opaquedouble" {
+		for _, t := range nonNumericTypes {
+			if strings.Contains(lower, t) {
+				return out
+			}
 		}
 	}
 	if v, ok := numericValue(res.Value); ok {

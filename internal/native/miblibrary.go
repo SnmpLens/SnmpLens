@@ -37,6 +37,7 @@ type librarySource interface {
 	MibEditorExportWithDependencies(names []string) (app.MibExportResult, error)
 	ListMibOrigins() ([]app.MibOrigin, error)
 	GetPersistentMibDirectory() string
+	ImportMibFiles(paths []string) []app.MibImportResult
 	SwitchMibFiles(list []app.MibSwitch) ([]string, error)
 	DetectMibFolder(dir string) error
 }

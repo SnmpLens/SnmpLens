@@ -121,6 +121,12 @@ func TestAFiltersPatternsAndExtensions(t *testing.T) {
 	if got := extensionsOf(f); strings.Join(got, "|") != "mib|txt|my" {
 		t.Errorf("extensions %q", got)
 	}
+	if got := typesOf([]app.FileFilter{f}); got != nil {
+		t.Errorf("types %q for a filter that takes any file", got)
+	}
+	if got := typesOf([]app.FileFilter{{Pattern: "*.png;*.jpg"}, {Pattern: "*.gif"}}); strings.Join(got, "|") != "png|jpg|gif" {
+		t.Errorf("types %q", got)
+	}
 }
 
 // fakeDialogs answers a save with a path it chose, and remembers what it was

@@ -34,11 +34,9 @@ func chooseFiles(c choice) ([]string, error) {
 // window wrote, kept to letters and digits.
 func appleScriptFor(c choice) string {
 	var types []string
-	for _, f := range c.filters {
-		for _, ext := range extensionsOf(f) {
-			if strings.Trim(ext, "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789") == "" {
-				types = append(types, `"`+ext+`"`)
-			}
+	for _, ext := range typesOf(c.filters) {
+		if strings.Trim(ext, "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789") == "" {
+			types = append(types, `"`+ext+`"`)
 		}
 	}
 	ofType := ""

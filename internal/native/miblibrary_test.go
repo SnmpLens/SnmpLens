@@ -26,6 +26,7 @@ type fakeLibrary struct {
 	modActs    []string
 	switches   []app.MibSwitch
 	fetchAs    map[string]app.MibFetchResult
+	importAs   map[string][]app.MibImportResult
 	libGraph   []mib.GraphNode
 	// findAs is the index's answer for an OID, which may depend on what
 	// was fetched (moduleCalls).
@@ -115,6 +116,14 @@ func (f *fakeLibrary) MibEditorExportWithDependencies(names []string) (app.MibEx
 
 func (f *fakeLibrary) ListMibOrigins() ([]app.MibOrigin, error) { return nil, nil }
 func (f *fakeLibrary) GetPersistentMibDirectory() string        { return "/mibs" }
+
+// ImportMibFiles answers what importAs holds for the first path.
+func (f *fakeLibrary) ImportMibFiles(paths []string) []app.MibImportResult {
+	f.noteModule("import " + strings.Join(paths, ","))
+	f.modMu.Lock()
+	defer f.modMu.Unlock()
+	return f.importAs[paths[0]]
+}
 
 func (f *fakeLibrary) SwitchMibFiles(list []app.MibSwitch) ([]string, error) {
 	f.modMu.Lock()
@@ -415,7 +424,8 @@ func TestEveryLibraryKeyBuiltIsTranslated(t *testing.T) {
 	for _, code := range append(slices.Clone(repairable), mib.CodeNoType, mib.CodeNoOid) {
 		ask(importWarnKey + code)
 	}
-	for _, reason := range []string{app.ImportErrorBundled, app.ImportErrorTooLarge, app.ImportErrorUnreadable, app.ImportErrorNameConflict, app.ImportErrorWrite} {
+	for _, reason := range []string{app.ImportErrorBundled, app.ImportErrorTooLarge, app.ImportErrorUnreadable, app.ImportErrorNameConflict, app.ImportErrorWrite,
+		app.ImportErrorArchive, app.ImportErrorArchiveSize, app.ImportErrorEncrypted} {
 		ask(importErrorKey + reason)
 	}
 

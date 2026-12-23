@@ -143,17 +143,11 @@ func pickFiles(c choice) ([]js.Value, error) {
 // acceptOf is the picker's accept attribute from the dialog's filters: their
 // extensions, or nothing when one of them takes any file.
 func acceptOf(filters []app.FileFilter) string {
-	var out []string
-	for _, f := range filters {
-		ext := extensionsOf(f)
-		if len(ext) == 0 {
-			return ""
-		}
-		for _, e := range ext {
-			out = append(out, "."+e)
-		}
+	types := typesOf(filters)
+	for i, ext := range types {
+		types[i] = "." + ext
 	}
-	return strings.Join(out, ",")
+	return strings.Join(types, ",")
 }
 
 // copyPicked writes the bytes of a picked file at p.

@@ -158,6 +158,7 @@ type ui struct {
 	network  networkPage
 	sim      simDialog
 	lib      libraryPage
+	imp      mibImport
 	editor   mibEditor
 	finder   mibFinder
 

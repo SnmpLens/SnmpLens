@@ -159,7 +159,7 @@ at, is on [the comparison page](https://snmplens.com/comparison.html).
 ### Dashboards & Presets (`Ctrl + 8`)
 
 - **Presets** — small JSON files describing what to poll on one kind of equipment and how to draw it. Meant to be shared: a preset picks from a fixed vocabulary of widgets and cannot carry anything that executes
-- **Preset library** — *Settings → Presets*: add a preset by file or by dropping it on the window. A preset with problems is kept and listed with them, and cannot be bound until they are fixed
+- **Preset library** — *Settings → Presets*: add a preset file. A preset with problems is kept and listed with them, and cannot be bound until they are fixed
 - **Cost stated before binding** — OIDs, cadence, requests and values a day, how many readings carry a threshold and how many of those can raise an incident
 - **Device detection** — asks an equipment for its `sysObjectID` and puts the presets written for it first
 - **Discovery at bind time** — a widget can name a column to walk instead of listing its instances, so one preset fits a 24-port switch and a 48-port chassis, with every port named the way the equipment names it
@@ -196,7 +196,7 @@ at, is on [the comparison page](https://snmplens.com/comparison.html).
 - **Favorites** — bookmark frequently used OIDs
 - **Node Details** panel with full OID metadata (syntax, access, status, units, parent, description)
 - **Custom MIBs** — load your own MIB files from a persistent directory, and switch any module off
-- **Drag & Drop Import** — drop MIB files or folders anywhere in the app. Recursive folder scanning and duplicate detection
+- **Import** — MIB files, or a ZIP archive holding any number of them, from the MIB Library or *Settings → MIBs*. A module is stored once, whatever the releases and duplicates of it, and a report says what was kept
 - **Why a MIB did not load** — the stage it reached, the line and column with an excerpt, the imports that could not be satisfied and the symbols each was needed for, and a plain answer for the files people download by mistake (an HTML page, a PDF, a zip, UTF-16)
 - **Folders loaded where they are** — any folder of your own, with every folder under it, and on Linux net-snmp's, offered when it holds MIBs
 
@@ -704,7 +704,7 @@ Coordinates are percentages from the top left, 0 to 100, and nothing may run off
 
 ### Adding and binding it
 
-1. *Settings → Presets*: add the file, or drop it on the window. A preset with problems is kept and listed with them — each with the path to its field, such as `widgets[2].layout` — and cannot be bound until they are fixed. The library states what a preset will cost before it runs: OIDs, cadence, requests and values a day, and how many readings carry a threshold.
+1. *Settings → Presets*: add the file. A preset with problems is kept and listed with them — each with the path to its field, such as `widgets[2].layout` — and cannot be bound until they are fixed. The library states what a preset will cost before it runs: OIDs, cadence, requests and values a day, and how many readings carry a threshold.
 2. In the target manager, pick the preset when you add an equipment, or **Bind** it to one already there. **Detect** asks the equipment for its `sysObjectID` and puts the presets whose `match` names it first — advice, not a filter.
 3. Binding starts one monitoring session per equipment, polled with that equipment's own identifiers, and the **Dashboard** (`Ctrl + 8`) draws it. Bind one preset to several equipments and the dashboard can draw them together.
 
@@ -773,7 +773,7 @@ Two rules keep a template safe: substituted text is never scanned again, so a tr
 
 The standard MIBs are bundled and extracted on first run; vendor MIBs are yours to add.
 
-- **Import** — drop the files or a folder on the window. A file that is not a MIB at all — an HTML page saved by mistake, a PDF, a ZIP, a file in UTF-16 — is named as such rather than reported as a failed load. A module is stored once, under the name it declares: a vendor's folder holding several releases of one keeps the newest, and the report says which and lets you take another.
+- **Import** — *Import…* in the MIB Library (`Ctrl + 7`) or in *Settings → MIBs* takes MIB files, or a ZIP archive of them as a vendor ships it, with nothing to extract. The classic window also takes files, folders and archives dropped on it. A file that is not a MIB at all — an HTML page saved by mistake, a PDF, a file in UTF-16 — is named as such rather than reported as a failed load. A module is stored once, under the name it declares: a vendor's archive holding several releases of one keeps the newest, and the report says which and lets you take another.
 - **Fetch** — a module you do not have, found in the MIB Library (`Ctrl + 7`) with *With the sources*, or from an OID no loaded MIB names, is downloaded with every module it imports that you lack.
 - **A folder where it is** — *Settings → MIBs* adds a folder that loads in place, with every folder under it and without copying anything; on Linux, net-snmp's folders are offered when they hold MIBs. What is not a MIB in it is left alone.
 - **Switch on and off** — any module can be switched off in the Library without being deleted. What is loaded is what the MIB tree shows, and what names OIDs everywhere else; the Library names a module another one imports and nobody has, and draws what imports what.

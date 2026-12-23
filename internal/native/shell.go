@@ -95,6 +95,16 @@ func (u *ui) shortcuts(gtx C, class widthClass) {
 			if e.Name == key.NameEscape {
 				u.escapeWelcome()
 			}
+		case u.editor.asking != nil || u.editor.fa.dialogOpen():
+			// The editor's question and the file list's dialogs are
+			// modal: Escape closes the one on top.
+			if e.Name == key.NameEscape {
+				u.escapeEditor()
+			}
+		case u.imp.report != nil:
+			if e.Name == key.NameEscape {
+				u.imp.report = nil
+			}
 		case u.finder.open:
 			// The finder is opened over everything else: Escape closes it,
 			// never while it fetches.
@@ -117,12 +127,6 @@ func (u *ui) shortcuts(gtx C, class widthClass) {
 			// then the dialog.
 			if e.Name == key.NameEscape {
 				u.targets.escape()
-			}
-		case u.editor.asking != nil || u.editor.fa.dialogOpen():
-			// The editor's question and the file list's dialogs are
-			// modal: Escape closes the one on top.
-			if e.Name == key.NameEscape {
-				u.escapeEditor()
 			}
 		case u.ops.destroying != nil || u.ops.newRow != nil:
 			// A row's dialogs are modal: Escape closes them.
@@ -324,6 +328,7 @@ func (u *ui) layout(gtx C) D {
 	class := classOf(float32(gtx.Constraints.Max.X) / gtx.Metric.PxPerDp)
 	u.update(gtx, f, class)
 	u.updateUpdate(gtx)
+	u.updateMibImport(gtx)
 	view := u.panel.view(class)
 
 	// A Flex child is not clipped to its own area, so the background is
@@ -354,9 +359,12 @@ func (u *ui) layout(gtx C) D {
 		u.simulatorOverlay(gtx)
 	}
 	u.mibOverlays(gtx)
-	u.editorOverlays(gtx)
 	u.operationsOverlays(gtx)
 	u.finderOverlay(gtx)
+	u.mibImportOverlay(gtx)
+	// Over the finder and the import's report, which open a file in the
+	// editor: whether the one open there may go is asked over them.
+	u.editorOverlays(gtx)
 	u.welcomeDialog(gtx)
 	said := gtx
 	if p := u.m.assist; p.open && !p.over {

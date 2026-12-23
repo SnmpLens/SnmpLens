@@ -1499,7 +1499,10 @@
       "toolarge": "trop volumineux pour être une MIB",
       "unreadable": "le fichier n’a pas pu être lu",
       "conflict": "un fichier de ce nom contient déjà un autre module",
-      "write": "le dossier des MIB n’a pas pu être écrit"
+      "write": "le dossier des MIB n’a pas pu être écrit",
+      "archive": "l’archive est endommagée et n’a pas pu être lue",
+      "archivesize": "trop de fichiers, ou trop volumineuse une fois extraite : extrayez-la, puis ajoutez le dossier dans Paramètres › MIB",
+      "encrypted": "protégée par un mot de passe : extrayez-la, puis importez les fichiers"
     },
     "kind": {
       "binary": "Fichiers binaires",
@@ -1514,7 +1517,12 @@
     "usingVersion": "Import…",
     "useVersionHint": "Importer cette version à la place de celle gardée ; celle-ci part dans mib-backups",
     "useVersionFailed": "Cette version n’a pas pu être importée",
-    "versionUsed": "La version de {module} que vous avez choisie est désormais celle du dossier des MIB"
+    "versionUsed": "La version de {module} que vous avez choisie est désormais celle du dossier des MIB",
+    "action": "Importer…",
+    "hint": "Des fichiers MIB, ou une archive ZIP qui en contient : ils sont copiés dans le dossier des MIB et chargés.",
+    "choose": "Importer des fichiers MIB ou une archive ZIP",
+    "files": "Fichiers MIB, archives ZIP",
+    "emptyLibrary": "Aucune MIB dans la bibliothèque pour l’instant : importez des fichiers ou une archive ZIP, ou ajoutez un dossier dans Paramètres › MIB."
   },
   "mibFinder": {
     "title": "Trouver la MIB d'un OID",
@@ -1748,7 +1756,8 @@
     "noBackgrounds": "Aucun fond pour l’instant. Une carte sans fond dessine ses formes seules, ce qui reste un dessin tout à fait valable.",
     "backgroundMeta": "{width}×{height} · {kb} Ko",
     "costWatched": "Seuils",
-    "costAlerts": "{alerting} d’entre eux sont évalués et ouvrent un incident en cas de dépassement, que vos règles de notification peuvent ensuite router vers une destination ; les autres ne sont qu’une ligne de repère."
+    "costAlerts": "{alerting} d’entre eux sont évalués et ouvrent un incident en cas de dépassement, que vos règles de notification peuvent ensuite router vers une destination ; les autres ne sont qu’une ligne de repère.",
+    "emptyAdd": "Ajoutez un fichier de preset pour commencer."
   },
   "dashboard": {
     "empty": "Aucun tableau de bord pour l'instant.",

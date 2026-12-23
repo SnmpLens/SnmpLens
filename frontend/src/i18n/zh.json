@@ -1499,7 +1499,10 @@
       "toolarge": "文件过大，不可能是 MIB",
       "unreadable": "无法读取该文件",
       "conflict": "同名文件已包含另一个模块",
-      "write": "无法写入 MIB 目录"
+      "write": "无法写入 MIB 目录",
+      "archive": "压缩包无效，无法读取",
+      "archivesize": "文件过多，或解压后过大：请先解压，再在 设置 › MIB 中添加该文件夹",
+      "encrypted": "受密码保护：请先解压，再导入文件"
     },
     "kind": {
       "binary": "二进制文件",
@@ -1514,7 +1517,12 @@
     "usingVersion": "正在导入…",
     "useVersionHint": "导入此版本以替换保留的版本；被替换的版本移至 mib-backups",
     "useVersionFailed": "无法导入此版本",
-    "versionUsed": "您选择的 {module} 版本现已位于 MIB 文件夹中"
+    "versionUsed": "您选择的 {module} 版本现已位于 MIB 文件夹中",
+    "action": "导入…",
+    "hint": "MIB 文件，或包含它们的 ZIP 压缩包：它们会被复制到 MIB 文件夹并加载。",
+    "choose": "导入 MIB 文件或 ZIP 压缩包",
+    "files": "MIB 文件、ZIP 压缩包",
+    "emptyLibrary": "库中还没有 MIB：导入文件或 ZIP 压缩包，或在 设置 › MIB 中添加文件夹。"
   },
   "mibFinder": {
     "title": "查找 OID 的 MIB",
@@ -1748,7 +1756,8 @@
     "noBackgrounds": "暂无背景。没有背景的地图只画自己的形状，这也是完整的绘图。",
     "backgroundMeta": "{width}×{height} · {kb} KB",
     "costWatched": "阈值",
-    "costAlerts": "其中 {alerting} 个会被评估，越界时开启事件，您的通知规则可将其路由到目的地；其余仅作为参考线绘制。"
+    "costAlerts": "其中 {alerting} 个会被评估，越界时开启事件，您的通知规则可将其路由到目的地；其余仅作为参考线绘制。",
+    "emptyAdd": "请添加一个预设文件。"
   },
   "dashboard": {
     "empty": "尚无仪表板。",

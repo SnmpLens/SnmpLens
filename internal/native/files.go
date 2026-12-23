@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"slices"
 	"strings"
 	"time"
 
@@ -96,6 +97,21 @@ func extensionsOf(f app.FileFilter) []string {
 			continue
 		}
 		out = append(out, ext)
+	}
+	return out
+}
+
+// typesOf is every extension the filters name, for a system whose dialog is
+// given one list of them: none when a filter takes any file, "*" among its
+// patterns, or a file with no extension, as most MIBs, could not be chosen.
+func typesOf(filters []app.FileFilter) []string {
+	var out []string
+	for _, f := range filters {
+		ps, ext := patternsOf(f), extensionsOf(f)
+		if len(ext) == 0 || slices.Contains(ps, "*") || slices.Contains(ps, "*.*") {
+			return nil
+		}
+		out = append(out, ext...)
 	}
 	return out
 }

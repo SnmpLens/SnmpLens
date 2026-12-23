@@ -1,6 +1,7 @@
 package app
 
 import (
+	"errors"
 	"fmt"
 	"io/fs"
 	"log"
@@ -34,8 +35,8 @@ const maxImportBytes = 16 << 20
 
 // MibImportResult is one file's outcome.
 type MibImportResult struct {
-	// FileName is the file as it was dropped, relative to the folder dropped,
-	// so two files of one name in two folders are told apart.
+	// FileName is the file as it was dropped, relative to the folder or the
+	// archive dropped, so two files of one name in two folders are told apart.
 	FileName string `json:"fileName"`
 	Success  bool   `json:"success"`
 	// Skipped is a file that was not written and needed not be: an identical
@@ -65,25 +66,29 @@ type MibImportResult struct {
 	// Date is the version's own LAST-UPDATED or latest REVISION, YYYY-MM-DD,
 	// when it states one.
 	Date string `json:"date,omitempty"`
-	// Source is the file's own path, as it was dropped: the import report
-	// offers to import a version set aside instead of the one kept, and that
-	// is the file it imports. Only a path the renderer handed over, given back.
+	// Source is the file's own path, as it was dropped, through the archive
+	// when one held it: the import report offers to import a version set aside
+	// instead of the one kept, and that is the file it imports. Only a path the
+	// renderer handed over, or one under it, given back.
 	Source string `json:"source,omitempty"`
 }
 
 // What an import did with one file.
 const (
-	ImportOutcomeImported   = "imported"   // written; the module was not in the directory
-	ImportOutcomeReplaced   = "replaced"   // written over another version, which was backed up
-	ImportOutcomePresent    = "present"    // the directory already holds this very version
-	ImportOutcomeSetAside   = "setaside"   // another version of the module in this import was kept
-	ImportOutcomeIgnored    = "ignored"    // not a MIB
-	ImportOutcomeError      = "error"      // a MIB that could not be imported
-	ImportErrorBundled      = "bundled"    // it would replace a module SnmpLens ships
-	ImportErrorTooLarge     = "toolarge"   // over maxImportBytes
-	ImportErrorUnreadable   = "unreadable" // the file could not be read
-	ImportErrorNameConflict = "conflict"   // its file name holds another module
-	ImportErrorWrite        = "write"      // the directory could not be written
+	ImportOutcomeImported   = "imported"    // written; the module was not in the directory
+	ImportOutcomeReplaced   = "replaced"    // written over another version, which was backed up
+	ImportOutcomePresent    = "present"     // the directory already holds this very version
+	ImportOutcomeSetAside   = "setaside"    // another version of the module in this import was kept
+	ImportOutcomeIgnored    = "ignored"     // not a MIB
+	ImportOutcomeError      = "error"       // a MIB that could not be imported
+	ImportErrorBundled      = "bundled"     // it would replace a module SnmpLens ships
+	ImportErrorTooLarge     = "toolarge"    // over maxImportBytes
+	ImportErrorUnreadable   = "unreadable"  // the file could not be read
+	ImportErrorNameConflict = "conflict"    // its file name holds another module
+	ImportErrorWrite        = "write"       // the directory could not be written
+	ImportErrorArchive      = "archive"     // a ZIP that is damaged
+	ImportErrorArchiveSize  = "archivesize" // a ZIP holding more than an import reads
+	ImportErrorEncrypted    = "encrypted"   // a ZIP protected by a password
 )
 
 // importCandidate is one file that passed the gate.
@@ -98,16 +103,17 @@ type importCandidate struct {
 	module  string
 }
 
-// ImportMibFiles copies the given files (or directories, recursively) into the
-// persistent MIB directory, one result per file found.
+// ImportMibFiles copies the given files into the persistent MIB directory, with
+// every file of a directory given, recursively, and of a ZIP archive: one
+// result per file found.
 func (a *App) ImportMibFiles(filePaths []string) []MibImportResult {
 	var results []MibImportResult
 	var cands []*importCandidate
 
-	add := func(src, rel string) {
-		res, c := a.readImportCandidate(src, rel)
-		res.FileName = filepath.ToSlash(rel)
-		res.Source = src
+	add := func(f importFile) {
+		res, c := a.readImportCandidate(f)
+		res.FileName = f.rel
+		res.Source = f.src
 		results = append(results, res)
 		if c != nil {
 			c.index = len(results) - 1
@@ -118,6 +124,11 @@ func (a *App) ImportMibFiles(filePaths []string) []MibImportResult {
 	for _, src := range filePaths {
 		info, err := os.Stat(src)
 		if err != nil {
+			if ar, f, ok := throughArchive(src); ok {
+				add(f)
+				ar.Close()
+				continue
+			}
 			results = append(results, MibImportResult{
 				FileName: filepath.Base(src),
 				Error:    fmt.Sprintf("stat error: %v", err),
@@ -126,7 +137,23 @@ func (a *App) ImportMibFiles(filePaths []string) []MibImportResult {
 			continue
 		}
 		if !info.IsDir() {
-			add(src, filepath.Base(src))
+			ar, err := openMibArchive(src)
+			var refused *archiveError
+			switch {
+			case errors.As(err, &refused):
+				log.Printf("ImportMibFiles: refused %s (%v)", filepath.Base(src), refused)
+				results = append(results, refused.refused(src))
+			case ar == nil:
+				add(fileOnDisk(src, filepath.Base(src)))
+			default:
+				if len(ar.files) == 0 {
+					results = append(results, emptyArchive(src))
+				}
+				for _, f := range ar.files {
+					add(f)
+				}
+				ar.Close()
+			}
 			continue
 		}
 		// Relative to the folder's PARENT, so its own name leads every path.
@@ -139,7 +166,7 @@ func (a *App) ImportMibFiles(filePaths []string) []MibImportResult {
 			if relErr != nil {
 				rel = filepath.Base(path)
 			}
-			add(path, rel)
+			add(fileOnDisk(path, rel))
 			return nil
 		})
 	}
@@ -212,16 +239,16 @@ func (a *App) ImportMibFiles(filePaths []string) []MibImportResult {
 				}
 			}
 			note := fmt.Sprintf("another version of %s in this import was kept, %s, because %s",
-				c.module, filepath.ToSlash(kept.rel), lost.Why)
+				c.module, kept.rel, lost.Why)
 			if c.content == kept.content {
-				note = fmt.Sprintf("an identical copy of %s", filepath.ToSlash(kept.rel))
+				note = fmt.Sprintf("an identical copy of %s", kept.rel)
 				lost.Code = mib.LostIdentical
 			}
 			results[c.index] = MibImportResult{
-				FileName: filepath.ToSlash(c.rel), Success: true, Skipped: true,
+				FileName: c.rel, Success: true, Skipped: true,
 				Module: c.module, StoredAs: results[kept.index].StoredAs, Note: note,
 				Outcome: ImportOutcomeSetAside, Reason: lost.Code,
-				KeptFrom: filepath.ToSlash(kept.rel), Date: dateOf(c.content), Source: c.src,
+				KeptFrom: kept.rel, Date: dateOf(c.content), Source: c.src,
 			}
 		}
 	}
@@ -237,21 +264,21 @@ func dateOf(content string) string {
 }
 
 // readImportCandidate reads one file and says whether it may be imported.
-func (a *App) readImportCandidate(src, rel string) (MibImportResult, *importCandidate) {
-	name := filepath.Base(src)
+func (a *App) readImportCandidate(f importFile) (MibImportResult, *importCandidate) {
+	name := f.base
 
 	// Bounded before it is read. os.ReadFile on a renderer-named path is an
 	// unbounded allocation, so a path to a large file — or to a device that
 	// never ends — is a way to take the process down without sending a single
 	// packet. The largest MIB anyone ships is a couple of megabytes; the
 	// benchmark in pkg/mib uses 185 KB.
-	if info, err := os.Stat(src); err == nil && info.Size() > maxImportBytes {
+	if f.size > maxImportBytes {
 		return MibImportResult{Error: fmt.Sprintf("this file is %d MB; a MIB is text and nothing legitimate is over %d MB",
-			info.Size()/(1<<20), maxImportBytes/(1<<20)), Outcome: ImportOutcomeError, Reason: ImportErrorTooLarge}, nil
+			f.size/(1<<20), maxImportBytes/(1<<20)), Outcome: ImportOutcomeError, Reason: ImportErrorTooLarge}, nil
 	}
-	raw, err := os.ReadFile(src)
+	raw, err := f.read()
 	if err != nil {
-		log.Printf("ImportMibFiles: failed to read %s: %v", src, err)
+		log.Printf("ImportMibFiles: failed to read %s: %v", f.src, err)
 		return MibImportResult{Error: fmt.Sprintf("read error: %v", err), Outcome: ImportOutcomeError, Reason: ImportErrorUnreadable}, nil
 	}
 
@@ -311,7 +338,7 @@ func (a *App) readImportCandidate(src, rel string) (MibImportResult, *importCand
 	}
 
 	return MibImportResult{}, &importCandidate{
-		src: src, rel: rel, depth: strings.Count(filepath.ToSlash(rel), "/"),
+		src: f.src, rel: f.rel, depth: strings.Count(f.rel, "/"),
 		base: name, raw: raw, content: content, module: module,
 	}
 }
@@ -339,7 +366,7 @@ func (a *App) modulesInDirectory() map[string][]string {
 // storeImport writes the kept version of a module, replacing whatever file the
 // directory held for it.
 func (a *App) storeImport(c *importCandidate, held map[string][]string) MibImportResult {
-	res := MibImportResult{FileName: filepath.ToSlash(c.rel), Module: c.module, Date: dateOf(c.content)}
+	res := MibImportResult{FileName: c.rel, Module: c.module, Date: dateOf(c.content)}
 	fail := func(reason, format string, args ...any) MibImportResult {
 		res.Success, res.Skipped = false, false
 		res.Outcome, res.Reason = ImportOutcomeError, reason

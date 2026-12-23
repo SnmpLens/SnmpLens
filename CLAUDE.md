@@ -470,6 +470,15 @@ its import report (`mibimportreport.go`, `buildImportReport` held to `importRepo
 something to say. Each load's diagnostics are kept by the tree (`mibTree.load`), since the Library and the report both
 read them. The verdicts after a load are asked off the window's goroutine: the first after a load analyses every file.
 
+**MIBs are imported by a button here** (`internal/native/mibimport.go`), since Gio delivers no file dropped on the
+window: in the Library and in Settings › MIBs, through the system's dialog, then as `handleFileDrop` does — the
+folder listed again and the MIBs loaded when something was written, a notification, and the report when it needs
+reading, drawn over whatever is open. Any file may be chosen (`Pattern: "*"`): most MIBs have no extension, and a
+system given one list of types — macOS, a browser — is given none when a filter takes any file (`typesOf`), or
+those would be left out. A report lists every module, thousands for an archive, and reads the clicks of the rows it has
+drawn alone (`clicked`). The editor's question is drawn over the finder and the report, which open files in it: under
+them, a file opened from a report over unsaved changes asked where nobody could see.
+
 **The MIB editor is the webview's** (`internal/native/mibeditor.go`, `mibeditorview.go`, `mibproblems.go`), the MIB
 tab's second view, over the bound methods `MibEditorPanel.svelte` calls: the MIB folder's files with their verdicts,
 the file open analysed after a pause in typing and kept as a draft until it is saved (`draftKey`: a file from outside
@@ -876,6 +885,16 @@ already holds, under any name, is replaced with the previous file in `mib-backup
 MODULE, not by file name: `snmpv2-smi.txt` declaring SNMPv2-SMI went in beside the bundled one and, the module map
 being last-wins, replaced it. The report (`utils/importReport.js`, `mib/ImportReport.svelte`) is one row per module
 with Go's verdict on it, and opens only when there is something to read.
+
+**A ZIP archive is imported as the folder it would be once extracted** (`internal/app/mibarchive.go`), with the
+same results file for file: on the whole of netdisco-mibs, 5 278 files, the two leave the same MIB folder. Nothing is
+extracted: each entry is read in memory, faces the gate a file faces, and only a MIB is written, under its module's
+name, so an entry's path decides nothing of where. What the archive DECLARES is bounded before anything is read
+(50 000 files, 512 MB, 16 MB each; `archive/zip` stops at the size an entry declares), and one that is damaged, too
+large or under a password is refused whole, on one line that says why. An entry's `Source` is its path THROUGH the
+archive, `…/pack.zip/1.0/box.mib`, which `ImportMibFiles` takes back (`throughArchive`): that is how "use this version"
+works on a version nothing extracted. An archive inside a folder or another archive is not opened, nor an Office
+document, which is a ZIP holding `[Content_Types].xml`.
 
 Persistent data location (`os.UserConfigDir()` + `SnmpLens/`):
 

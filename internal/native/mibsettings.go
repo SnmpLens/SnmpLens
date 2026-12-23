@@ -626,7 +626,13 @@ func (u *ui) mibFoldersView(gtx C) D {
 	if f.folders == nil {
 		return th.Label(13, c.Muted, tr.T("common.loading")).Layout(gtx)
 	}
-	var rows []layout.Widget
+	rows := []layout.Widget{func(gtx C) D {
+		return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
+			layout.Flexed(1, u.sub(tr.T("mibImport.hint"))),
+			layout.Rigid(layout.Spacer{Width: 12}.Layout),
+			layout.Rigid(u.importButton(&u.imp.settings, kit.Secondary).Layout),
+		)
+	}}
 	for _, d := range f.folders {
 		rows = append(rows, u.folderCard(d))
 	}

@@ -28,14 +28,15 @@ type Queue interface {
 	DueSinks() ([]string, error)
 	// DueDeliveries is what is due for one of them, the longest waiting first.
 	DueDeliveries(sinkID string, limit int) ([]Queued, error)
-	MarkSent(id int64) error
+	// MarkSent closes the deliveries that arrived, in one write.
+	MarkSent(ids ...int64) error
 	MarkFailed(id int64, errMsg string, nextTry time.Time, dead bool) error
 	// FailDue counts one failed attempt against everything due for a
 	// destination, as MarkFailed would one by one, and says how many that was
 	// the last attempt of.
 	FailDue(sinkID, errMsg string) (dead int, err error)
-	// Discard removes a delivery there is nothing to say about (ErrNothingToSend).
-	Discard(id int64) error
+	// Discard removes deliveries there is nothing to say about (ErrNothingToSend).
+	Discard(ids ...int64) error
 }
 
 // ErrNothingToSend is a sink's answer to a delivery that has no business there,
@@ -83,6 +84,8 @@ type Dispatcher struct {
 	// working holds the destinations a worker is on, true for one that was
 	// asked for again meanwhile.
 	working map[string]bool
+	// made is what each destination's worker sent and could not write down.
+	made map[string]*outcomes
 }
 
 // NewDispatcher returns a dispatcher that polls every interval.
@@ -98,6 +101,7 @@ func NewDispatcher(q Queue, resolve SinkResolver, interval time.Duration) *Dispa
 		wake:    make(chan struct{}, 1),
 		done:    make(chan struct{}),
 		working: map[string]bool{},
+		made:    map[string]*outcomes{},
 	}
 }
 
@@ -167,8 +171,19 @@ func (d *Dispatcher) Wake() {
 // dropped.
 func (d *Dispatcher) Drain() { d.start().Wait() }
 
-// batch is how many deliveries a worker reads at a time.
-const batch = 20
+// batch is how many deliveries a worker reads at a time, and writes down at a
+// time when they leave fast enough.
+const batch = 50
+
+// markWithin is how long a delivery that arrived may wait to be written down
+// with the ones after it.
+//
+// One write each was the slowest thing a burst did and slowed the trap listener
+// down with it: SQLite has one writer, and a thousand forwarded traps were a
+// thousand transactions for it to queue behind. A mail or a webhook takes
+// longer than this and is still written down as it arrives, so what an
+// application killed in between sends twice is a few datagrams.
+const markWithin = 100 * time.Millisecond
 
 // start puts a worker on every destination something is due for, unless one is
 // on it already, and returns the ones it started.
@@ -235,6 +250,12 @@ func (d *Dispatcher) sendDue(sinkID string) (again bool) {
 	if d.stopping() {
 		return false
 	}
+	// What an earlier pass sent and could not write down is still due in the
+	// table: until it is written down, reading the table would send it again.
+	done := d.outcomes(sinkID)
+	if !done.write() {
+		return false
+	}
 	queue, err := d.Queue.DueDeliveries(sinkID, batch)
 	if err != nil {
 		log.Printf("notify: reading the outbox failed: %v", err)
@@ -255,14 +276,27 @@ func (d *Dispatcher) sendDue(sinkID string) (again bool) {
 		// Shutdown has begun: start nothing new. The rows stay `pending` and
 		// the next launch picks them up, which is what a durable outbox is for.
 		if d.stopping() {
+			done.write()
 			return false
 		}
-		sendErr, dead, err := d.deliver(q)
-		if err != nil {
-			// Not written down, so the row is still due: sending it again at
-			// once, for as long as the database is busy, is the one thing not
-			// to do.
-			log.Printf("notify: could not record what became of delivery %d: %v", q.ID, err)
+		began := time.Now()
+		sendErr := d.send(q)
+		if sendErr == nil || errors.Is(sendErr, ErrNothingToSend) {
+			unreached = 0
+			if !done.add(q.ID, sendErr == nil, began) {
+				return false
+			}
+			continue
+		}
+
+		// Before the failure is: FailDue counts one against everything still due.
+		if !done.write() {
+			return false
+		}
+		dead := Permanent(sendErr) || q.Attempts+1 >= MaxAttempts
+		next := time.Now().Add(Backoff(q.Attempts + 1))
+		if err := d.Queue.MarkFailed(q.ID, sendErr.Error(), next, dead); err != nil {
+			log.Printf("notify: could not record the failure of delivery %d: %v", q.ID, err)
 			return false
 		}
 		if dead {
@@ -289,7 +323,57 @@ func (d *Dispatcher) sendDue(sinkID string) (again bool) {
 		}
 		return true
 	}
+	return done.write()
+}
+
+// outcomes is the deliveries a worker has made and not written down yet.
+type outcomes struct {
+	queue      Queue
+	sent, moot []int64
+	oldest     time.Time
+}
+
+// add takes one more, whose sending began at began, and writes them all down
+// once the first has waited long enough.
+func (o *outcomes) add(id int64, sent bool, began time.Time) bool {
+	if len(o.sent)+len(o.moot) == 0 {
+		o.oldest = began
+	}
+	if sent {
+		o.sent = append(o.sent, id)
+	} else {
+		o.moot = append(o.moot, id)
+	}
+	return time.Since(o.oldest) < markWithin || o.write()
+}
+
+// write reports whether they are written down. When they are not, the worker
+// leaves: they are kept, and tried first the next time it is asked for.
+func (o *outcomes) write() bool {
+	if len(o.sent) > 0 {
+		if err := o.queue.MarkSent(o.sent...); err != nil {
+			log.Printf("notify: could not record %d deliveries as sent: %v", len(o.sent), err)
+			return false
+		}
+		o.sent = nil
+	}
+	if len(o.moot) > 0 {
+		if err := o.queue.Discard(o.moot...); err != nil {
+			log.Printf("notify: could not discard %d deliveries: %v", len(o.moot), err)
+			return false
+		}
+		o.moot = nil
+	}
 	return true
+}
+
+func (d *Dispatcher) outcomes(sinkID string) *outcomes {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	if d.made[sinkID] == nil {
+		d.made[sinkID] = &outcomes{queue: d.Queue}
+	}
+	return d.made[sinkID]
 }
 
 func (d *Dispatcher) stopping() bool {
@@ -301,38 +385,25 @@ func (d *Dispatcher) stopping() bool {
 	}
 }
 
-// deliver sends one queued delivery and records what happened: why it failed,
-// whether it was given up, and err when that could not be written down.
+// send makes one queued delivery.
 //
 // The recover is not decoration. This runs on a background goroutine, where an
 // unrecovered panic ends the PROCESS — taking the poll clock, the trap listener
 // and the window with it, because one destination's formatting or TLS handling
 // hit a nil. A bug in a sink must cost that delivery and nothing more.
-func (d *Dispatcher) deliver(q Queued) (sendErr error, dead bool, err error) {
+func (d *Dispatcher) send(q Queued) (err error) {
 	sink, ok := d.Resolve(q.SinkID)
 	if !ok {
 		// The sink was deleted or disabled after the event was queued.
 		// Dead-letter it rather than retrying forever against nothing.
-		sendErr, dead = errSinkMissing{q.SinkID}, true
-	} else {
-		sendErr = func() (err error) {
-			defer func() {
-				if r := recover(); r != nil {
-					err = fmt.Errorf("the destination panicked: %v", r)
-				}
-			}()
-			return sink.Send(q.Event, q.Subject, q.Body)
-		}()
-		dead = Permanent(sendErr) || sendErr != nil && q.Attempts+1 >= MaxAttempts
+		return errSinkMissing{q.SinkID}
 	}
-	switch {
-	case sendErr == nil:
-		return nil, false, d.Queue.MarkSent(q.ID)
-	case errors.Is(sendErr, ErrNothingToSend):
-		return nil, false, d.Queue.Discard(q.ID)
-	}
-	next := time.Now().Add(Backoff(q.Attempts + 1))
-	return sendErr, dead, d.Queue.MarkFailed(q.ID, sendErr.Error(), next, dead)
+	defer func() {
+		if r := recover(); r != nil {
+			err = fmt.Errorf("the destination panicked: %v", r)
+		}
+	}()
+	return sink.Send(q.Event, q.Subject, q.Body)
 }
 
 type errSinkMissing struct{ id string }
@@ -340,3 +411,6 @@ type errSinkMissing struct{ id string }
 func (e errSinkMissing) Error() string {
 	return "sink " + e.id + " no longer exists or is disabled"
 }
+
+// Permanent: it is not coming back, and the delivery is kept as lost.
+func (errSinkMissing) Permanent() bool { return true }

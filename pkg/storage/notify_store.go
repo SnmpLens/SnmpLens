@@ -282,14 +282,25 @@ func scanDeliveries(rows *sql.Rows) ([]Delivery, error) {
 	return out, rows.Err()
 }
 
-// MarkSent closes a delivery successfully. Part of notify.Queue.
-func (s *Storage) MarkSent(id int64) error {
-	_, err := s.db.Exec(`UPDATE notify_outbox SET state = 'sent', last_error = NULL, attempts = attempts + 1 WHERE id = ?`, id)
-	s.noteOutboxWrite()
+// MarkSent closes deliveries successfully, in one write. Part of notify.Queue.
+func (s *Storage) MarkSent(ids ...int64) error {
+	if len(ids) == 0 {
+		return nil
+	}
+	which, args := oneOf(ids)
+	_, err := s.db.Exec(`UPDATE notify_outbox SET state = 'sent', last_error = NULL, attempts = attempts + 1 WHERE id IN `+which, args...)
+	s.noteOutboxWrites(len(ids))
 	return err
 }
 
-// noteOutboxWrite trims delivered rows every so often.
+func oneOf(ids []int64) (list string, args []any) {
+	for _, id := range ids {
+		args = append(args, id)
+	}
+	return "(" + placeholders(len(ids)) + ")", args
+}
+
+// noteOutboxWrites trims delivered rows every so often.
 //
 // TrimOutbox existed, was documented as the retention policy, and had NO CALLER
 // anywhere in the app — the event journal has a trimmer, the outbox had none.
@@ -303,10 +314,11 @@ func (s *Storage) MarkSent(id int64) error {
 //
 // The cadence mirrors the event trimmer for the same reason: a DELETE on every
 // delivery is work the delivery path does not need to do.
-func (s *Storage) noteOutboxWrite() {
+func (s *Storage) noteOutboxWrites(n int) {
 	s.mu.Lock()
-	s.outboxWrites++
-	shouldTrim := s.outboxWrites%64 == 0
+	before := s.outboxWrites
+	s.outboxWrites += n
+	shouldTrim := before/64 != s.outboxWrites/64
 	s.mu.Unlock()
 	if shouldTrim {
 		if err := s.TrimOutbox(OutboxRetention); err != nil {
@@ -341,7 +353,7 @@ func (s *Storage) MarkFailed(id int64, errMsg string, nextTry time.Time, dead bo
 	// that did not say so. The trimmer therefore stopped exactly when the
 	// outbox was growing fastest: a sink nothing can reach produces failures
 	// and no MarkSent at all, so nothing ever ran retention again.
-	s.noteOutboxWrite()
+	s.noteOutboxWrites(1)
 	return err
 }
 
@@ -381,13 +393,17 @@ func (s *Storage) FailDue(sinkID, errMsg string) (dead int, err error) {
 	if err := tx.Commit(); err != nil {
 		return 0, err
 	}
-	s.noteOutboxWrite()
+	s.noteOutboxWrites(1)
 	return dead, nil
 }
 
-// Discard removes a delivery that was not to be made. Part of notify.Queue.
-func (s *Storage) Discard(id int64) error {
-	_, err := s.db.Exec(`DELETE FROM notify_outbox WHERE id = ?`, id)
+// Discard removes deliveries that were not to be made. Part of notify.Queue.
+func (s *Storage) Discard(ids ...int64) error {
+	if len(ids) == 0 {
+		return nil
+	}
+	which, args := oneOf(ids)
+	_, err := s.db.Exec(`DELETE FROM notify_outbox WHERE id IN `+which, args...)
 	return err
 }
 

@@ -23,6 +23,7 @@ type fakeQueue struct {
 	discarded []int64
 	failed    []recordedFailure
 	markErr   error // the database refusing every write
+	writes    int   // how many there were
 }
 
 type recordedFailure struct {
@@ -55,28 +56,32 @@ func (q *fakeQueue) DueDeliveries(sinkID string, limit int) ([]Queued, error) {
 	return out, nil
 }
 
-// settle takes a row out of what is due.
-func (q *fakeQueue) settle(id int64, record func()) error {
+// settle takes rows out of what is due.
+func (q *fakeQueue) settle(record func(), ids ...int64) error {
 	q.mu.Lock()
 	defer q.mu.Unlock()
+	if len(ids) == 0 {
+		return nil
+	}
 	if q.markErr != nil {
 		return q.markErr
 	}
-	q.pending = slices.DeleteFunc(q.pending, func(r Queued) bool { return r.ID == id })
+	q.pending = slices.DeleteFunc(q.pending, func(r Queued) bool { return slices.Contains(ids, r.ID) })
+	q.writes++
 	record()
 	return nil
 }
 
-func (q *fakeQueue) MarkSent(id int64) error {
-	return q.settle(id, func() { q.sent = append(q.sent, id) })
+func (q *fakeQueue) MarkSent(ids ...int64) error {
+	return q.settle(func() { q.sent = append(q.sent, ids...) }, ids...)
 }
 
-func (q *fakeQueue) Discard(id int64) error {
-	return q.settle(id, func() { q.discarded = append(q.discarded, id) })
+func (q *fakeQueue) Discard(ids ...int64) error {
+	return q.settle(func() { q.discarded = append(q.discarded, ids...) }, ids...)
 }
 
 func (q *fakeQueue) MarkFailed(id int64, msg string, _ time.Time, dead bool) error {
-	return q.settle(id, func() { q.failed = append(q.failed, recordedFailure{id, msg, dead}) })
+	return q.settle(func() { q.failed = append(q.failed, recordedFailure{id, msg, dead}) }, id)
 }
 
 func (q *fakeQueue) FailDue(sinkID, msg string) (dead int, err error) {
@@ -363,14 +368,66 @@ func TestADeadDestinationIsNotTriedForEveryDelivery(t *testing.T) {
 	}
 }
 
-// A database that takes no write leaves the row due: it is not sent again and
-// again for as long as that lasts.
+// A database that takes no write leaves the rows due, and what was sent is
+// remembered instead: it is written down once it can be, and never sent again.
 func TestADeliveryThatCannotBeRecordedIsNotRepeated(t *testing.T) {
 	q := &fakeQueue{pending: []Queued{queued(1, 0), queued(2, 0)}, markErr: errors.New("database is locked")}
 	sink := &fakeSink{}
-	NewDispatcher(q, func(string) (Sink, bool) { return sink, true }, time.Hour).Drain()
-	if sink.sent != 1 {
-		t.Errorf("sent %d times", sink.sent)
+	d := NewDispatcher(q, func(string) (Sink, bool) { return sink, true }, time.Hour)
+	for range 3 {
+		d.Drain()
+	}
+	if sink.sent != 2 || len(q.sent) != 0 {
+		t.Errorf("sent %d times, recorded %v", sink.sent, q.sent)
+	}
+	q.markErr = nil
+	q.pending = append(q.pending, queued(3, 0))
+	d.Drain()
+	if sink.sent != 3 || !slices.Equal(q.sent, []int64{1, 2, 3}) {
+		t.Errorf("sent %d times, recorded %v", sink.sent, q.sent)
+	}
+}
+
+// A burst is written down a batch at a time, or its writes hold the trap
+// listener's up; what takes long to send is written down as it arrives.
+func TestABurstIsRecordedInBatches(t *testing.T) {
+	q := &fakeQueue{}
+	for i := range 4 * batch {
+		q.pending = append(q.pending, queued(int64(i+1), 0))
+	}
+	NewDispatcher(q, func(string) (Sink, bool) { return &fakeSink{}, true }, time.Hour).Drain()
+	if len(q.sent) != 4*batch || q.writes > batch {
+		t.Errorf("%d sent in %d writes", len(q.sent), q.writes)
+	}
+
+	q = &fakeQueue{pending: []Queued{queued(1, 0), queued(2, 0), queued(3, 0)}}
+	slow := sinkFunc(func(events.Event, string, string) error {
+		time.Sleep(markWithin + 10*time.Millisecond)
+		return nil
+	})
+	NewDispatcher(q, func(string) (Sink, bool) { return slow, true }, time.Hour).Drain()
+	if len(q.sent) != 3 || q.writes != 3 {
+		t.Errorf("%d slow ones sent in %d writes", len(q.sent), q.writes)
+	}
+}
+
+// What was sent before a destination stopped answering is not counted as
+// failed with the rest.
+func TestWhatArrivedIsNotFailedWithTheRest(t *testing.T) {
+	q := &fakeQueue{}
+	for i := range 10 {
+		q.pending = append(q.pending, queued(int64(i+1), 0))
+	}
+	n := 0
+	dying := sinkFunc(func(events.Event, string, string) error {
+		if n++; n > 4 {
+			return &net.OpError{Op: "dial", Err: errors.New("no route to host")}
+		}
+		return nil
+	})
+	NewDispatcher(q, func(string) (Sink, bool) { return dying, true }, time.Hour).Drain()
+	if !slices.Equal(q.sent, []int64{1, 2, 3, 4}) || len(q.failed) != 6 || n != 6 {
+		t.Errorf("%v sent, %d failed, %d tried", q.sent, len(q.failed), n)
 	}
 }
 

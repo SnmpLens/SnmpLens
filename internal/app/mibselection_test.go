@@ -11,10 +11,10 @@ import (
 )
 
 type mibSelectionCase struct {
-	Name   string          `json:"name"`
-	Paths  json.RawMessage `json:"paths"`
-	OnDisk []string        `json:"onDisk"`
-	Want   []string        `json:"want"`
+	Name   string              `json:"name"`
+	Paths  json.RawMessage     `json:"paths"`
+	OnDisk map[string][]string `json:"onDisk"`
+	Want   []string            `json:"want"`
 }
 
 // The table is frontend/tests/mibselection.test.mjs's too: the window drawn

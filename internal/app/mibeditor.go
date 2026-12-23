@@ -44,7 +44,7 @@ func (a *App) resolveMibPath(name string) (string, error) {
 // bundledContent returns the embedded copy of a standard MIB, if there is one.
 func (a *App) bundledContent(name string) (string, bool) {
 	// An fs.FS always uses forward slashes, even on Windows.
-	raw, err := bundledFile(a.mibs, "mibs/"+filepath.Base(name))
+	raw, err := bundledFile(a.mibs, "mibs/"+name)
 	if err != nil {
 		return "", false
 	}
@@ -83,14 +83,14 @@ func (a *App) MibEditorList() ([]mib.FileInfo, error) {
 
 // MibEditorRead opens a MIB from the persistent directory, or, when the
 // directory has no file of that name, the file of that name the last load read
-// from a folder added in the settings.
+// from a folder added in the settings, or from one under it ("cisco/CISCO-SMI").
 func (a *App) MibEditorRead(name string) (mib.Source, error) {
 	path, err := a.resolveMibPath(name)
-	if err != nil {
-		return mib.Source{}, err
+	var raw []byte
+	if err == nil {
+		raw, err = os.ReadFile(path)
 	}
-	raw, err := os.ReadFile(path)
-	if errors.Is(err, fs.ErrNotExist) {
+	if path == "" || errors.Is(err, fs.ErrNotExist) {
 		if src, ok, err := a.readAddedFolderFile(name); ok {
 			return src, err
 		}

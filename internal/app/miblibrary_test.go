@@ -116,6 +116,41 @@ func TestTheLibraryListsEachModuleWithItsState(t *testing.T) {
 	}
 }
 
+// A module of an added folder is given by the folder the settings hold and its
+// file's path below it, which is what switches it, however deep it is.
+func TestTheLibraryGivesAFileByItsPlaceInTheSettings(t *testing.T) {
+	a, mibDir := libraryApp(t)
+	added := t.TempDir()
+	emptyMibs(t, added, "ACME-MIB.my", "poe/v2/ACME-POE-MIB.my")
+	a.SetMibDirectories([]string{added})
+	list := func(load ...string) map[string]MibLibraryRow {
+		t.Helper()
+		a.LoadMibsWithDiagnostics(load)
+		page, err := a.MibLibrarySearch(MibLibraryQuery{}, MibSourcePrefs{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return rowsByModule(page.Rows)
+	}
+	rows := list("EXAMPLE-SMI", "EXAMPLE-USER-MIB", "ACME-MIB.my", "poe/v2/ACME-POE-MIB.my")
+	for module, want := range map[string][2]string{
+		"EXAMPLE-USER-MIB": {mibDir, "EXAMPLE-USER-MIB"}, "ACME-MIB": {added, "ACME-MIB.my"}, "ACME-POE-MIB": {added, "poe/v2/ACME-POE-MIB.my"},
+	} {
+		if r := rows[module]; r.Folder != want[0] || r.File != want[1] {
+			t.Errorf("%s is %q in %q", module, r.File, r.Folder)
+		}
+	}
+
+	// Of two files, the module is the one it was loaded from: with the one
+	// SnmpLens prefers switched off, the other, and not a module that is off.
+	for _, on := range []string{"EXAMPLE-SMI", "EXAMPLE-SMI.txt"} {
+		off := map[string]string{"EXAMPLE-SMI": "EXAMPLE-SMI.txt", "EXAMPLE-SMI.txt": "EXAMPLE-SMI"}[on]
+		if r := list(on)["EXAMPLE-SMI"]; r.State != libraryLoaded || r.File != on || !slices.Equal(r.Others, []string{off}) {
+			t.Errorf("loaded from %s: %+v", on, r)
+		}
+	}
+}
+
 func TestTheLibraryIsSearchedByNameAndByOID(t *testing.T) {
 	a, _ := libraryApp(t)
 

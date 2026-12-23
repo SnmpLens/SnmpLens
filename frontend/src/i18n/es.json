@@ -763,6 +763,8 @@
       "systemHint": "MIB instaladas por otro software, como net-snmp. Una carpeta añadida se carga desde donde está: no se copia nada, y lo que actualiza el gestor de paquetes es lo que se carga.",
       "systemFiles": "{count} archivos",
       "addPlaceholder": "Introduzca o busque una ruta de directorio de MIB",
+      "addHint": "La carpeta se lee con todas sus subcarpetas, desde donde está: no se copia nada.",
+      "partial": "Esta carpeta contiene demasiado para leerla entera: solo se leen las MIB más cercanas a su raíz. Añada en su lugar la carpeta donde están sus MIB.",
       "reloadAll": "Recargar todos los MIBs",
       "reloadingAll": "Cargando MIBs...",
       "reloadHint": "Recargar todos los MIBs activados de todos los directorios",

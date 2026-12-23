@@ -75,21 +75,6 @@ func gomibModuleIdentity(m *gm.Mib, module string) (ModuleIdentity, bool) {
 	return out, true
 }
 
-// ModuleFiles lists, for every module a file of the library declares, the
-// files declaring it, in the order the library reads them: the MIB folder's
-// first, then each added folder's. The first is not always the one loaded —
-// Preferred chooses — and the others are the duplicates.
-func (s *Service) ModuleFiles() map[string][]string {
-	lib := s.library()
-	out := map[string][]string{}
-	for _, name := range lib.order {
-		if module := declaredModule(lib.files[name]); module != "" {
-			out[module] = append(out[module], name)
-		}
-	}
-	return out
-}
-
 // ModulesOnPath lists the loaded modules defining a node on an OID's path,
 // the deepest first: the module of the node the OID is named after, then the
 // modules above it, each once.

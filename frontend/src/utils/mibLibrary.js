@@ -194,13 +194,21 @@ export function smiDate(value) {
 
 /**
  * The file to name beside a module in the list: none when it is the module's
- * name with an extension a MIB is commonly given, which says nothing more.
+ * name with an extension a MIB is commonly given, which says nothing more,
+ * whatever the folder it is in.
  */
 export function shownFile(row) {
   const file = row?.file || '';
   if (!file) return '';
-  const base = file.replace(/\.(my|mib|txt|mi2|smi)$/i, '');
+  const base = file.replace(/^.*\//, '').replace(/\.(my|mib|txt|mi2|smi)$/i, '');
   return base.toLowerCase() === String(row.module || '').toLowerCase() ? '' : file;
+}
+
+/** The folder a row's file is in, which its name says below the settings' one. */
+export function fileFolder(row) {
+  const folder = row?.folder || '';
+  const cut = (row?.file || '').lastIndexOf('/');
+  return folder && cut >= 0 ? `${folder}/${row.file.slice(0, cut)}` : folder;
 }
 
 /**

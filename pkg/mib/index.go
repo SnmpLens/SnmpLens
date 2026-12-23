@@ -25,10 +25,6 @@ import (
 	"SnmpLens/pkg/mibindex"
 )
 
-// maxIndexedFile is the largest file read as a MIB: the largest vendor MIBs
-// are a few megabytes, and a source can hold anything.
-const maxIndexedFile = 16 << 20
-
 // IndexedTree is what IndexTree made of one source.
 type IndexedTree struct {
 	// Modules are the modules the engine read from a file of the source,
@@ -253,20 +249,16 @@ func walkSource(root string, src mibindex.Source, out *IndexedTree, byModule map
 			seen[rel] = true
 			out.Files++
 			info, err := d.Info()
-			if err != nil || info.Size() > maxIndexedFile || info.Size() == 0 {
+			if err != nil || info.Size() > largestMib || info.Size() == 0 {
 				out.Skipped = append(out.Skipped, rel)
 				return nil
 			}
-			if !looksLikeMib(path) {
+			h, _ := readHead(path)
+			if !h.mib || !validModuleName(h.module) {
 				out.NotMibs++
 				return nil
 			}
-			module := declaredModuleName(path)
-			if module == "" || !validModuleName(module) {
-				out.NotMibs++
-				return nil
-			}
-			byModule[module] = append(byModule[module], indexFile{
+			byModule[h.module] = append(byModule[h.module], indexFile{
 				rel: rel, abs: path, order: order, depth: strings.Count(rel, "/"),
 			})
 			return nil

@@ -208,7 +208,43 @@ func TestAnExportCarriesItsDependencies(t *testing.T) {
 	if _, _, err := a.exportClosure([]string{"../monitoring.db"}); err == nil {
 		t.Error("a path out of the directory was exported")
 	}
+	if names := exported(t, a, files); strings.Join(names, ",") != strings.Join(sorted, ",") {
+		t.Errorf("the archive holds %v", names)
+	}
 
+	// The base is in an added folder now, and so is another vendor's file of
+	// the same name: both are exported, neither over the other.
+	added := t.TempDir()
+	for _, sub := range []string{"acme", "example"} {
+		if err := os.Mkdir(filepath.Join(added, sub), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := os.Rename(filepath.Join(dir, "base.mib"), filepath.Join(added, "example", "base.mib")); err != nil {
+		t.Fatal(err)
+	}
+	writeMib(t, added, "acme/Base.mib", "ACME-BASE-MIB DEFINITIONS ::= BEGIN\nEND\n")
+	a.SetMibDirectories([]string{added})
+	files, _, err = a.exportClosure([]string{"vendor.txt", "acme/Base.mib"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if names := exported(t, a, files); strings.Join(names, ",") != "Base.mib,SNMPv2-SMI,SNMPv2-TC,example/base.mib,vendor.txt" {
+		t.Errorf("from an added folder, the archive holds %v", names)
+	}
+
+	// A file is exported as asked, though another one is the module's.
+	writeMib(t, dir, "OLD-BASE", baseMib)
+	for _, name := range []string{"OLD-BASE", "example/base.mib"} {
+		if files, _, err := a.exportClosure([]string{name}); err != nil || strings.Join(files, ",") != name+",SNMPv2-SMI" {
+			t.Errorf("%s exports %v, %v", name, files, err)
+		}
+	}
+}
+
+// exported writes the files as an export does and gives the archive's names.
+func exported(t *testing.T, a *App, files []string) []string {
+	t.Helper()
 	var buf bytes.Buffer
 	if err := a.writeMibZip(&buf, files); err != nil {
 		t.Fatal(err)
@@ -222,9 +258,7 @@ func TestAnExportCarriesItsDependencies(t *testing.T) {
 		names = append(names, f.Name)
 	}
 	sort.Strings(names)
-	if strings.Join(names, ",") != strings.Join(sorted, ",") {
-		t.Errorf("the archive holds %v", names)
-	}
+	return names
 }
 
 // A file is shown selected in its folder, never opened.

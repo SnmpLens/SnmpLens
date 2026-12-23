@@ -71,6 +71,7 @@ func (f *fakeMibSettings) MibFileStatuses() []app.MibFileStatus {
 		{Name: "B", Loaded: true, Verdict: mib.Verdict{Level: "warning"}},
 		{Name: "C", Loaded: true, Verdict: mib.Verdict{Level: "ok"}},
 		{Name: "D", Verdict: mib.Verdict{Level: "failed"}},
+		{Name: "old/A", Loaded: true, Duplicate: true, Verdict: mib.Verdict{Level: "failed"}},
 	}
 }
 
@@ -78,7 +79,8 @@ func (f *fakeMibSettings) OpenFolder(path string) error { f.noteMib("open " + pa
 
 func (f *fakeMibSettings) LoadMibs() mib.MibLoadResponse {
 	f.noteMib("load")
-	return mib.MibLoadResponse{Diagnostics: []mib.MibLoadResult{{Success: true}, {Success: true}}}
+	return mib.MibLoadResponse{Diagnostics: []mib.MibLoadResult{{Success: true}, {Success: true},
+		{Diagnosis: &mib.LoadDiagnosis{Stage: mib.StageDuplicate}}}}
 }
 
 func (f *fakeMibSettings) MibSources() app.MibSourcePrefs {
@@ -192,14 +194,22 @@ func TestTheMibSectionChangesTheFolders(t *testing.T) {
 	// A file put in a folder since the section opened is found by Reload,
 	// which lists every folder again before loading.
 	s.app.mibMu.Lock()
-	s.app.folders[len(s.app.folders)-1].Files = 9
+	last := &s.app.folders[len(s.app.folders)-1]
+	last.Files, last.Partial = 9, true
 	s.app.mibMu.Unlock()
+	partial := s.u.tr.T("settings.mibs.partial")
+	if strings.Contains(s.drawn(), partial) {
+		t.Error("a folder read whole is said to be read in part")
+	}
 	before := len(s.said)
 	s.push(&f.reload)
 	s.settle("reloaded", func() bool { return !f.loading && slices.Contains(s.app.mibCalls(), "load") })
 	s.frame()
 	if n := f.folders[len(f.folders)-1].Files; n != 9 {
 		t.Errorf("the folders were not listed again: the last holds %d files", n)
+	}
+	if !strings.Contains(s.drawn(), partial) {
+		t.Error("a folder read in part is not said to be")
 	}
 	// What a reload did is said, as mibStore.load says it: the tree it changes
 	// is behind the dialog.

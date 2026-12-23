@@ -2,6 +2,7 @@ package native
 
 import (
 	"os"
+	"path/filepath"
 	"regexp"
 	"slices"
 	"strings"
@@ -206,9 +207,16 @@ func TestTheLibrarysRulesAreTheWebviews(t *testing.T) {
 		{app.MibLibraryRow{Module: "ACME-MIB", File: "acme-mib.txt"}, ""},
 		{app.MibLibraryRow{Module: "ACME-POE-MIB", File: "acme-poe.mib"}, "acme-poe.mib"},
 		{app.MibLibraryRow{Module: "RFC-1212"}, ""},
+		{app.MibLibraryRow{Module: "ACME-MIB", File: "acme/v2/ACME-MIB.my"}, ""},
+		{app.MibLibraryRow{Module: "ACME-MIB", File: "acme/base.my"}, "acme/base.my"},
 	} {
 		if got := shownFile(c.row); got != c.want {
 			t.Errorf("shownFile(%s, %s) = %q", c.row.Module, c.row.File, got)
+		}
+	}
+	for file, want := range map[string]string{"ACME-MIB": "/opt/mibs", "acme/v2/ACME-MIB.my": "/opt/mibs/acme/v2"} {
+		if got := fileFolder(app.MibLibraryRow{Folder: "/opt/mibs", File: file}); got != filepath.FromSlash(want) {
+			t.Errorf("%s is in %q", file, got)
 		}
 	}
 	if isLong("The MIB module to describe active system processes.") || !isLong("a\nb\nc\nd\ne\nf\ng") || !isLong(strings.Repeat("x", 500)) {

@@ -57,28 +57,30 @@ func TestOnGnomeTheMissingTrayIsNamed(t *testing.T) {
 	}
 }
 
-func TestOnlyFoldersHoldingFilesAreOffered(t *testing.T) {
+// The folders under one count with it, as they load with it: what Debian's
+// snmp-mibs-downloader fetches is linked under net-snmp's own.
+func TestOnlyFoldersHoldingMibsAreOffered(t *testing.T) {
 	root := t.TempDir()
 	home := t.TempDir()
 	full := filepath.Join(root, "usr", "share", "snmp", "mibs")
-	empty := filepath.Join(root, "usr", "share", "snmp", "mibs", "ietf")
+	empty := filepath.Join(root, "usr", "local", "share", "snmp", "mibs")
 	user := filepath.Join(home, ".snmp", "mibs")
-	for _, dir := range []string{full, empty, user} {
+	for _, dir := range []string{filepath.Join(full, "ietf"), empty, user} {
 		if err := os.MkdirAll(dir, 0o755); err != nil {
 			t.Fatal(err)
 		}
 	}
-	for _, f := range []string{filepath.Join(full, "IF-MIB.txt"), filepath.Join(full, "NET-SNMP-MIB.txt"), filepath.Join(user, "VENDOR-MIB")} {
+	for _, f := range []string{filepath.Join(full, "IF-MIB.txt"), filepath.Join(full, "ietf", "BRIDGE-MIB"), filepath.Join(user, "VENDOR-MIB")} {
 		if err := os.WriteFile(f, []byte("X DEFINITIONS ::= BEGIN END"), 0o644); err != nil {
 			t.Fatal(err)
 		}
 	}
-	// A dot file is not a MIB, here as in the list the settings show.
-	if err := os.WriteFile(filepath.Join(empty, ".keep"), nil, 0o644); err != nil {
+	// What is no MIB is not counted, here as in what the settings show.
+	if err := os.WriteFile(filepath.Join(empty, "README"), []byte("Nothing here."), 0o644); err != nil {
 		t.Fatal(err)
 	}
 
-	got := findMibDirectories([]string{full, empty, filepath.Join(root, "missing"), "~/.snmp/mibs"}, home, false)
+	got := findMibDirectories([]string{full, empty, filepath.Join(root, "missing"), "~/.snmp/mibs"}, home, "", false)
 	want := []SystemMibDirectory{{Path: full, Files: 2}, {Path: user, Files: 1}}
 	if len(got) != len(want) {
 		t.Fatalf("got %+v, want %+v", got, want)
@@ -93,7 +95,7 @@ func TestOnlyFoldersHoldingFilesAreOffered(t *testing.T) {
 // In a Flatpak the host's /usr is under /run/host, and that is the path that
 // loads; the user's folder is the same path inside and out.
 func TestInAFlatpakTheHostsUsrIsUnderRunHost(t *testing.T) {
-	got := findMibDirectories([]string{"/usr/share/snmp/mibs"}, "", true)
+	got := findMibDirectories([]string{"/usr/share/snmp/mibs"}, "", "", true)
 	for _, d := range got {
 		if d.Path != "/run/host/usr/share/snmp/mibs" {
 			t.Errorf("offered %q from inside a sandbox", d.Path)

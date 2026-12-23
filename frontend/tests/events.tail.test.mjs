@@ -42,6 +42,7 @@ export const EventsDelete = (...a) => s.EventsDelete(...a);
 export const EventsClear = (...a) => s.EventsClear(...a);
 export const EventsOn = (...a) => s.EventsOn(...a);
 export const ListMibFiles = async () => [];
+export const ListMibFolders = async () => [];
 export const SettingsKeyStatus = (...a) => s.SettingsKeyStatus(...a);
 export const SettingsSeal = (...a) => s.SettingsSeal(...a);
 export const SettingsOpen = (...a) => s.SettingsOpen(...a);

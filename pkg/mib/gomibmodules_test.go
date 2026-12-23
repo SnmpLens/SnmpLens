@@ -67,14 +67,14 @@ func TestTheCatalogueOffersTheSMIThatReplacedTheOthers(t *testing.T) {
 	}
 	for range 20 {
 		for name, module := range want {
-			if got := cat.index()[name]; got != module {
+			if got := cat.lookup().origin[name]; got != module {
 				t.Fatalf("%s is offered from %q, want %q", name, got, module)
 			}
 		}
 		rand.Shuffle(len(cat.Symbols), func(i, j int) { cat.Symbols[i], cat.Symbols[j] = cat.Symbols[j], cat.Symbols[i] })
 	}
 	for _, root := range []string{"iso", "ccitt", "joint-iso-ccitt"} {
-		if !cat.defined()[root] {
+		if !cat.lookup().defined[root] {
 			t.Errorf("%s is not a name the catalogue knows", root)
 		}
 	}

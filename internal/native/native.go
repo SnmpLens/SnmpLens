@@ -114,12 +114,7 @@ func Run(opts app.Options, locales fs.FS) error {
 		// The MIBs the person switched on, from the folders they added, as the
 		// webview loads them: the names this window shows are that window's.
 		resp := life.LoadMibs()
-		loaded := 0
-		for _, d := range resp.Diagnostics {
-			if d.Success {
-				loaded++
-			}
-		}
+		loaded, _ := countLoads(resp.Diagnostics)
 		m.post(func() { u.mib.load(resp) })
 		m.setMibs(loaded)
 		n.ready(life.NameOIDs)

@@ -109,8 +109,10 @@ func TestOnlyWhatIsNotForwardedIsMissing(t *testing.T) {
 	}
 	// The forwarding is for a library with no RFC1213-MIB, which the bundled
 	// MIBs are not.
-	cat := withReal
-	cat.Modules = slices.DeleteFunc(slices.Clone(withReal.Modules), func(m string) bool { return m == "RFC1213-MIB" })
+	cat := Catalogue{
+		Modules: slices.DeleteFunc(slices.Clone(withReal.Modules), func(m string) bool { return m == "RFC1213-MIB" }),
+		Symbols: withReal.Symbols,
+	}
 	mod := func(imports string) string {
 		return `EXAMPLE-OLD-MIB DEFINITIONS ::= BEGIN
 IMPORTS enterprises FROM RFC1155-SMI

@@ -26,6 +26,59 @@ type Symbol struct {
 type Catalogue struct {
 	Modules []string `json:"modules"`
 	Symbols []Symbol `json:"symbols"`
+
+	// names is what the checks look up in it. A loaded world's comes with it
+	// (world.catalogue): built for every file analysed, it was most of what
+	// judging a large library took. Nil for one made by hand, whose names are
+	// read when they are asked for.
+	names *catalogueNames
+}
+
+// catalogueNames is a catalogue as the checks read it.
+type catalogueNames struct {
+	modules map[string]bool
+	// defined is every name the loaded tree knows, importable or not, and
+	// origin the module each importable one is imported from.
+	//
+	// Two different questions, and conflating them broke both in turn. "Does
+	// this name EXIST?" must include the ASN.1 roots — `org OBJECT IDENTIFIER
+	// ::= { iso 3 }` is how the bundled SNMPv2-SMI begins. "Where do I IMPORT
+	// it from?" must NOT, because the catalogue files them under a
+	// pseudo-module (wellKnownModule): every MIB rooted at { iso 3 6 1 … } was
+	// told it was missing an import of `iso`, and the fix wrote "FROM
+	// <well-known>", which does not parse. The bundled SNMPv2-SMI is one of
+	// them.
+	//
+	// A name several modules define is imported from the first alphabetically,
+	// which is stable rather than arbitrary, or from the SMI that replaced the
+	// others.
+	defined map[string]bool
+	origin  map[string]string
+}
+
+// lookup is the catalogue's names.
+func (c Catalogue) lookup() *catalogueNames {
+	if c.names != nil {
+		return c.names
+	}
+	n := &catalogueNames{
+		modules: make(map[string]bool, len(c.Modules)),
+		defined: make(map[string]bool, len(c.Symbols)),
+		origin:  make(map[string]string, len(c.Symbols)),
+	}
+	for _, m := range c.Modules {
+		n.modules[m] = true
+	}
+	for _, s := range c.Symbols {
+		n.defined[s.Name] = true
+		if s.Module == "" || strings.ContainsAny(s.Module, "<>") {
+			continue
+		}
+		if kept, exists := n.origin[s.Name]; !exists || superseded[s.Module] < superseded[kept] {
+			n.origin[s.Name] = s.Module
+		}
+	}
+	return n
 }
 
 // Symbols lists every name in the loaded MIBs.
@@ -115,46 +168,6 @@ type ImportFix struct {
 	// Content is the whole buffer with the IMPORTS clause repaired, ready to
 	// replace what the editor holds. Empty when there is nothing to fix.
 	Content string `json:"content,omitempty"`
-}
-
-// index maps each symbol name to the module that defines it. A name defined in
-// several modules resolves to the first alphabetically, which is stable rather
-// than arbitrary.
-//
-// Built once per analysis instead of scanned linearly per identifier: a few
-// thousand symbols against a few thousand identifiers is millions of string
-// comparisons for an answer a map gives in one.
-// defined is every name the loaded tree knows, importable or not.
-//
-// Two different questions, and conflating them broke both in turn. "Does this
-// name EXIST?" must include the ASN.1 roots — `org OBJECT IDENTIFIER ::=
-// { iso 3 }` is how the bundled SNMPv2-SMI begins. "Where do I IMPORT it
-// from?" must NOT, because the catalogue files them under a pseudo-module
-// (wellKnownModule) and writing `FROM <well-known>` does not parse.
-func (c Catalogue) defined() map[string]bool {
-	out := make(map[string]bool, len(c.Symbols))
-	for _, s := range c.Symbols {
-		out[s.Name] = true
-	}
-	return out
-}
-
-func (c Catalogue) index() map[string]string {
-	origin := make(map[string]string, len(c.Symbols))
-	for _, s := range c.Symbols {
-		// The ASN.1 roots — iso, ccitt, joint-iso-ccitt — are filed under a
-		// pseudo-module called "<well-known>". They are not importable: every
-		// MIB rooted at { iso 3 6 1 … } was told it was missing an import of
-		// `iso`, and the fix wrote "FROM <well-known>", which does not parse.
-		// The bundled SNMPv2-SMI is one of them.
-		if s.Module == "" || strings.ContainsAny(s.Module, "<>") {
-			continue
-		}
-		if kept, exists := origin[s.Name]; !exists || superseded[s.Module] < superseded[kept] {
-			origin[s.Name] = s.Module
-		}
-	}
-	return origin
 }
 
 // scanIdentifiers walks MIB source and returns every identifier used outside a
@@ -257,7 +270,7 @@ func isIdentPart(c byte) bool {
 // suggest an import for anyway.
 func CheckImports(content string, cat Catalogue) []MissingImport {
 	p := prepare(content)
-	return p.remapImports(checkImportsParsed(p.Text, p.module, p.err, cat.index()))
+	return p.remapImports(checkImportsParsed(p.Text, p.module, p.err, cat.lookup().origin))
 }
 
 // remapImports is remap for the positions of missing imports.

@@ -116,11 +116,12 @@ func stateOfVerdict(level string) string {
 	return map[string]string{"failed": libFailed, "error": libError, "warning": libLoaded, "ok": libLoaded}[level]
 }
 
-// countVerdicts counts the loaded files' verdicts by level.
+// countVerdicts counts the loaded files' verdicts by level, less the files
+// another one declaring the same module was loaded instead of.
 func countVerdicts(statuses []app.MibFileStatus) map[string]int {
 	out := map[string]int{}
 	for _, s := range statuses {
-		if s.Loaded && s.Verdict.Level != "" {
+		if s.Loaded && !s.Duplicate && s.Verdict.Level != "" {
 			out[s.Verdict.Level]++
 		}
 	}
@@ -203,6 +204,20 @@ func megabytes(bytes int64) float64 { return math.Round(float64(bytes)/104857.6)
 
 func day(rfc3339 string) string  { return rfc3339[:min(10, len(rfc3339))] }
 func short(commit string) string { return commit[:min(7, len(commit))] }
+
+// countLoads is how many files of a load were loaded, and how many failed: one
+// another file declaring the same module was loaded instead of did neither.
+func countLoads(results []mib.MibLoadResult) (loaded, failed int) {
+	for i := range results {
+		switch {
+		case results[i].Success:
+			loaded++
+		case !results[i].IsDuplicate():
+			failed++
+		}
+	}
+	return loaded, failed
+}
 
 // readMibs reads what the section shows, when it opens: the folders listed
 // again, then the sources, then the verdicts, which the first time after a
@@ -290,12 +305,7 @@ func (u *ui) reloadMibs(done func()) {
 	u.mib.loading = true
 	go func() {
 		resp := src.LoadMibs()
-		loaded := 0
-		for _, d := range resp.Diagnostics {
-			if d.Success {
-				loaded++
-			}
-		}
+		loaded, _ := countLoads(resp.Diagnostics)
 		u.m.post(func() {
 			u.mib.loading = false
 			u.mib.load(resp)
@@ -399,14 +409,7 @@ func (u *ui) updateMibs(gtx C) {
 		reloaded := func() {
 			// Said wherever the window is, as mibStore.load says it: the tree
 			// behind the dialog changes, and nothing in the dialog shows it.
-			loaded, failed := 0, 0
-			for _, d := range u.mib.diagnostics {
-				if d.Success {
-					loaded++
-				} else {
-					failed++
-				}
-			}
+			loaded, failed := countLoads(u.mib.diagnostics)
 			if failed > 0 {
 				u.m.tell(message{key: "mibEditor.reloadedWithFailures", args: []any{"count", failed}}, kit.StateWarn)
 			} else {
@@ -426,11 +429,8 @@ func (u *ui) updateMibs(gtx C) {
 			}()
 		}
 		go func() {
-			// Every folder listed again first, as the section does when it
-			// opens: a file put in an added folder since then is loaded too,
-			// switched on as any new file is. The load reads the files last
-			// found in an added folder, and they were found when the section
-			// opened.
+			// Every folder listed again, as the section does when it opens: the
+			// load reads them as they are now, and so does what is shown.
 			folders, err := src.MibFolders()
 			if err != nil {
 				u.m.tell(message{text: err.Error()}, kit.StateBad)
@@ -640,7 +640,7 @@ func (u *ui) mibFoldersView(gtx C) D {
 				layout.Rigid(th.Button(&f.add, kit.Primary, tr.T("common.add")).WithIcon("plus").
 					Off(strings.TrimSpace(f.newPath.Text()) == "").Layout),
 			)
-		})
+		}, u.sub(tr.T("settings.mibs.addHint")))
 	var offered []app.SystemMibDirectory
 	for _, d := range f.system {
 		if !slices.ContainsFunc(f.folders, func(m app.MibFolder) bool { return m.Path == d.Path }) {
@@ -701,19 +701,21 @@ func (u *ui) folderCard(d app.MibFolder) layout.Widget {
 			head = append(head, layout.Rigid(layout.Spacer{Width: 6}.Layout),
 				layout.Rigid(th.Button(&cl.remove, kit.Ghost, "").WithIcon("x").Smaller().Layout))
 		}
-		return th.Card(gtx, 12, func(gtx C) D {
-			return u.rows(gtx, 10,
-				func(gtx C) D { return layout.Flex{Alignment: layout.Middle}.Layout(gtx, head...) },
-				func(gtx C) D {
-					return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
-						layout.Flexed(1, th.Label(12, c.Muted, tr.T("settings.mibs.mibsDetected", "count", d.Files)).Layout),
-						layout.Rigid(th.Button(&cl.on, kit.Tertiary, tr.T("common.enableAll")).Smaller().Layout),
-						layout.Rigid(layout.Spacer{Width: 6}.Layout),
-						layout.Rigid(th.Button(&cl.off, kit.Tertiary, tr.T("common.disableAll")).Smaller().Layout),
-					)
-				},
-			)
-		})
+		rows := []layout.Widget{
+			func(gtx C) D { return layout.Flex{Alignment: layout.Middle}.Layout(gtx, head...) },
+			func(gtx C) D {
+				return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
+					layout.Flexed(1, th.Label(12, c.Muted, tr.T("settings.mibs.mibsDetected", "count", d.Files)).Layout),
+					layout.Rigid(th.Button(&cl.on, kit.Tertiary, tr.T("common.enableAll")).Smaller().Layout),
+					layout.Rigid(layout.Spacer{Width: 6}.Layout),
+					layout.Rigid(th.Button(&cl.off, kit.Tertiary, tr.T("common.disableAll")).Smaller().Layout),
+				)
+			},
+		}
+		if d.Partial {
+			rows = append(rows, u.note(tr.T("settings.mibs.partial"), true))
+		}
+		return th.Card(gtx, 12, func(gtx C) D { return u.rows(gtx, 10, rows...) })
 	}
 }
 

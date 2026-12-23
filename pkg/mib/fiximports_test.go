@@ -72,7 +72,7 @@ func TestPseudoModulesAreNotOfferedAsImports(t *testing.T) {
 	}
 	t.Logf("pseudo-module symbols: %v", pseudo)
 
-	index := cat.index()
+	index := cat.lookup().origin
 	for _, name := range pseudo {
 		if module, ok := index[name]; ok {
 			t.Errorf("%s is offered as importable from %q", name, module)

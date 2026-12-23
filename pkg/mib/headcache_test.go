@@ -23,29 +23,26 @@ func TestARememberedHeadIsReadAgainOnceTheFileChanges(t *testing.T) {
 	}
 	then := time.Date(2026, 12, 8, 12, 0, 0, 0, time.UTC)
 	write("A-MIB", then)
-	if got := declaredModule(path); got != "A-MIB" {
+	if got := headOf(path).module; got != "A-MIB" {
 		t.Fatalf("declared %q", got)
 	}
-	if m, imports := headImports(path); m != "A-MIB" || len(imports) != 1 || imports[0] != "SNMPv2-SMI" {
-		t.Fatalf("imports of %q: %v", m, imports)
+	if h := headOf(path); !h.mib || len(h.imports) != 1 || h.imports[0] != "SNMPv2-SMI" {
+		t.Fatalf("read of A-MIB: %+v", h)
 	}
 
 	// The same size, a minute later: read again.
 	write("B-MIB", then.Add(time.Minute))
-	if got := declaredModule(path); got != "B-MIB" {
+	if got := headOf(path).module; got != "B-MIB" {
 		t.Errorf("after a rewrite of the same size: %q", got)
-	}
-	if m, _ := headImports(path); m != "B-MIB" {
-		t.Errorf("imports read from the old text: %q", m)
 	}
 	// Longer, at the same time: read again too.
 	write("LONGER-MIB", then.Add(time.Minute))
-	if got := declaredModule(path); got != "LONGER-MIB" {
+	if got := headOf(path).module; got != "LONGER-MIB" {
 		t.Errorf("after a longer rewrite: %q", got)
 	}
 	// Gone: nothing remembered answers for it.
 	os.Remove(path)
-	if got := declaredModule(path); got != "" {
+	if got := headOf(path).module; got != "" {
 		t.Errorf("a file that is gone still declares %q", got)
 	}
 }

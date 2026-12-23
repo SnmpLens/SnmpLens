@@ -1,7 +1,7 @@
 package mib
 
 import (
-	"io"
+	"cmp"
 	"os"
 	"sort"
 	"strings"
@@ -14,15 +14,15 @@ import (
 // question, which is the one somebody has in front of a folder from a vendor:
 // what does THIS file need, and what does that need in turn.
 //
-// It is cheap, and that is why it can be offered at all. readImports reads the
+// It is cheap, and that is why it can be offered at all. importsIn reads the
 // head of each file as TEXT and stops at the semicolon ending the IMPORTS
 // clause: no parse, and no load.
 
 // GraphNode is one module and what it imports.
 type GraphNode struct {
 	Module string `json:"module"`
-	// File is where it was found, which is not always the module's name: the
-	// file the loader reads the module from, when several declare it.
+	// File is where it was found, which is not always the module's name: when
+	// several declare it, the one it was loaded from, or would be.
 	File    string   `json:"file"`
 	Imports []string `json:"imports"`
 	// Present is whether a file for this module exists in the directory at all.
@@ -54,15 +54,10 @@ type GraphNode struct {
 // Which modules are loaded is read from the world current when it is asked:
 // the scan reads files and holds nothing while it does.
 func (s *Service) ModuleGraph() ([]GraphNode, error) {
-	return s.moduleGraph(gomibLoadedOf(loaded().mib))
-}
-
-// moduleGraph is ModuleGraph with the engine's answer to which of the modules
-// are loaded, asked once for all of them.
-func (s *Service) moduleGraph(loadedOf func(modules []string) map[string]bool) ([]GraphNode, error) {
 	if _, err := os.Stat(s.path); err != nil {
 		return nil, err
 	}
+	w := loaded()
 	lib := s.library()
 	src := newLibrarySource(lib)
 
@@ -77,30 +72,27 @@ func (s *Service) moduleGraph(loadedOf func(modules []string) map[string]bool) (
 	}
 
 	for _, file := range lib.order {
-		path := lib.files[file]
-		module, imports := headImports(path)
-		if module == "" {
-			// No module definition: named after its file rather than dropped,
-			// so that it is in the list at all.
-			module = moduleBase(file)
-		}
+		// No module definition: named after its file rather than dropped, so
+		// that it is in the list at all.
+		module := cmp.Or(lib.files[file].Module, moduleBase(file))
 		if module == "" {
 			continue
 		}
 
+		// The folders can hold several files declaring the same module. The one
+		// it was loaded from is the node — with the preferred one switched off,
+		// that is another — or, not loaded, the one it would be.
 		n := get(module)
-		// A directory can hold two files declaring the same module. The one the
-		// loader reads is the node, rather than the two of them merging into a
-		// node that describes neither.
-		if n.Present {
-			continue
+		chosen, ok := src.chosen[module]
+		if from, loaded := lib.names[w.pathOf(module)]; loaded {
+			chosen = from
 		}
-		if chosen, ok := src.chosen[module]; ok && chosen != file {
+		if n.Present || ok && chosen != file {
 			continue
 		}
 		n.File = file
 		n.Present = true
-		n.Imports = dedupeSorted(imports)
+		n.Imports = dedupeSorted(lib.files[file].Imports)
 
 		for _, dep := range n.Imports {
 			d := get(dep)
@@ -108,18 +100,11 @@ func (s *Service) moduleGraph(loadedOf func(modules []string) map[string]bool) (
 		}
 	}
 
-	modules := make([]string, 0, len(nodes))
-	for module := range nodes {
-		modules = append(modules, module)
-	}
-	loaded := loadedOf(modules)
-	for module, n := range nodes {
-		n.Loaded = loaded[module]
-		n.BuiltIn = n.Loaded && !n.Present
-	}
-
 	out := make([]GraphNode, 0, len(nodes))
 	for _, n := range nodes {
+		mod := w.mib.Module(n.Module)
+		n.Loaded = mod != nil && !isSuccessorModule(mod.SourcePath())
+		n.BuiltIn = n.Loaded && !n.Present
 		n.ImportedBy = dedupeSorted(n.ImportedBy)
 		out = append(out, *n)
 	}
@@ -143,28 +128,10 @@ func dedupeSorted(in []string) []string {
 	return out
 }
 
-// importScanLimit is how far into a file the IMPORTS clause is looked for.
-//
-// It is the first thing after DEFINITIONS ::= BEGIN by grammar, and the
-// largest bundled clause is under 2 KB; 64 KB is far past any real one and
-// still one read.
-const importScanLimit = 64 * 1024
-
-// readImports returns a file's module name and the modules it imports from,
-// reading only the head of the file.
-func readImports(path string) (module string, imports []string) {
-	f, err := os.Open(path)
-	if err != nil {
-		return "", nil
-	}
-	defer f.Close()
-
-	head := make([]byte, importScanLimit)
-	n, _ := io.ReadFull(f, head)
-	if n <= 0 {
-		return "", nil
-	}
-	content, _ := NormaliseSource(head[:n])
+// importsIn returns the module a file declares and the modules it imports from,
+// read from its head as text.
+func importsIn(head []byte) (module string, imports []string) {
+	content, _ := NormaliseSource(head)
 	module = moduleNameOf(content)
 
 	// The clause ends at the first semicolon after IMPORTS.

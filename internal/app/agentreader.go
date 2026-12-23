@@ -381,29 +381,18 @@ func (r *AgentReader) readMIBs() (*mib.Service, error) {
 	return r.a.mibService, nil
 }
 
-// mibStamp says which MIBs a load would be made from: the selection the window
-// keeps, and every file of each folder with its size and when it was written.
-// The folder's own time says nothing of a file written over in place, which is
-// how an import replaces a module: the old one went on answering. Never empty.
+// mibStamp says which MIBs a load would be made from: the files it would be
+// given, and every file of the library with its size and when it was written,
+// one switched off among them, since a module may import it. The folder's own
+// time says nothing of a file written over in place, which is how an import
+// replaces a module: the old one went on answering. Never empty.
 func (r *AgentReader) mibStamp() string {
-	p, err := r.a.keptMibPaths()
-	if err != nil {
-		log.Printf("agent: %v", err)
-	}
 	var b strings.Builder
-	fmt.Fprintf(&b, "%v", p)
-	for _, dir := range append([]string{r.a.persistentMibDir}, p.CustomPaths...) {
-		fmt.Fprintf(&b, "\n%s", dir)
-		entries, err := os.ReadDir(dir)
-		if err != nil {
-			continue
-		}
-		for _, e := range entries {
-			// A link is stamped by the file it names, which is what is read.
-			info, err := os.Stat(filepath.Join(dir, e.Name()))
-			if err == nil && !info.IsDir() {
-				fmt.Fprintf(&b, "\n%q %d %d", e.Name(), info.Size(), info.ModTime().UnixNano())
-			}
+	fmt.Fprintf(&b, "%q", r.a.keptMibFiles())
+	for _, f := range r.a.mibService.Files() {
+		// A link is stamped by the file it names, which is what is read.
+		if info, err := os.Stat(f.Path); err == nil {
+			fmt.Fprintf(&b, "\n%q %d %d", f.Path, info.Size(), info.ModTime().UnixNano())
 		}
 	}
 	return b.String()

@@ -4,27 +4,40 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
 )
 
+// emptyMibs writes a module defining nothing at each path below dir, declared
+// under the file's name.
+func emptyMibs(t *testing.T, dir string, names ...string) {
+	t.Helper()
+	for _, name := range names {
+		path := filepath.Join(dir, filepath.FromSlash(name))
+		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		module := strings.TrimSuffix(filepath.Base(path), filepath.Ext(path))
+		if err := os.WriteFile(path, []byte(module+" DEFINITIONS ::= BEGIN\nEND\n"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
 // The folders are changed as mibPathsStore changes them: a folder added is
-// listed with its files on, what was switched off in it is kept when it is
-// listed again or removed, every file of a folder switches together, and a
-// field the window does not know is written back as it was.
+// listed with the folders under it and its files on, what was switched off in
+// it is kept when it is listed again or removed, every file of a folder
+// switches together, and a field the window does not know is written back as
+// it was.
 func TestTheMibFoldersAreChangedAsTheWebviewChangesThem(t *testing.T) {
 	root := t.TempDir()
 	mibDir, vendor := filepath.Join(root, "mibs"), filepath.Join(root, "vendor")
-	for dir, files := range map[string][]string{mibDir: {"IF-MIB", "SNMPv2-MIB"}, vendor: {"ACME-MIB", "ACME-TC"}} {
-		if err := os.MkdirAll(dir, 0o755); err != nil {
-			t.Fatal(err)
-		}
-		for _, f := range files {
-			if err := os.WriteFile(filepath.Join(dir, f), []byte("x"), 0o644); err != nil {
-				t.Fatal(err)
-			}
-		}
+	emptyMibs(t, mibDir, "IF-MIB", "SNMPv2-MIB")
+	emptyMibs(t, vendor, "ACME-MIB", "poe/ACME-TC.my")
+	if err := os.WriteFile(filepath.Join(vendor, "poe", "README"), []byte("Nothing to load."), 0o644); err != nil {
+		t.Fatal(err)
 	}
 	a := &App{configDir: root, persistentMibDir: mibDir}
 	if err := a.StateSave(mibPathsKey, `{"customPaths":[],"enabledMibs":{"`+jsonEscape(mibDir)+`":{"IF-MIB":false}},"mine":7}`); err != nil {
@@ -45,15 +58,33 @@ func TestTheMibFoldersAreChangedAsTheWebviewChangesThem(t *testing.T) {
 		p.EnabledMibs[vendor]["ACME-MIB"] != true {
 		t.Fatalf("after adding: %+v", p)
 	}
-	if got := enabledMibFiles(p, mibDir, nil); !slices.Equal(got, []string{"SNMPv2-MIB", "ACME-MIB", "ACME-TC"}) {
+	if got := enabledMibFiles(p, mibDir, nil); !slices.Equal(got, []string{"SNMPv2-MIB", "ACME-MIB", "poe/ACME-TC.my"}) {
 		t.Errorf("loaded: %v", got)
+	}
+
+	// The folder under it added as well is listed on its own, and no longer
+	// with the one it is in, until it is removed.
+	poe := filepath.Join(vendor, "poe")
+	if err := a.addMibFolder(poe); err != nil {
+		t.Fatal(err)
+	}
+	p, _ = a.keptMibPaths()
+	if !slices.Equal(p.DetectedMibs[vendor], []string{"ACME-MIB"}) || !slices.Equal(p.DetectedMibs[poe], []string{"ACME-TC.my"}) {
+		t.Errorf("a folder inside another: %+v", p.DetectedMibs)
+	}
+	if err := a.removeMibFolder(poe); err != nil {
+		t.Fatal(err)
+	}
+	p, _ = a.keptMibPaths()
+	if !slices.Equal(p.DetectedMibs[vendor], []string{"ACME-MIB", "poe/ACME-TC.my"}) {
+		t.Errorf("once removed: %+v", p.DetectedMibs)
 	}
 
 	if err := a.switchMibFolder(vendor, false); err != nil {
 		t.Fatal(err)
 	}
 	p, _ = a.keptMibPaths()
-	if p.EnabledMibs[vendor]["ACME-MIB"] != false || p.EnabledMibs[vendor]["ACME-TC"] != false {
+	if p.EnabledMibs[vendor]["ACME-MIB"] != false || p.EnabledMibs[vendor]["poe/ACME-TC.my"] != false {
 		t.Errorf("switched off: %+v", p.EnabledMibs[vendor])
 	}
 	if err := a.removeMibFolder(vendor); err != nil {
@@ -103,30 +134,76 @@ func jsonEscape(s string) string {
 	return string(b[1 : len(b)-1])
 }
 
-// The Library switches a module's file in the folder of the settings it was
-// read from, found as folderKeyOf finds it whatever the separator, and an
-// added folder the settings had not listed is listed with it; a file of a
-// folder the settings do not hold is refused.
-func TestTheLibrarySwitchesAFileWhereTheSettingsKeepIt(t *testing.T) {
+// The folders added are listed as they are now, each under the path the
+// settings hold: one that cannot be read, or is no absolute path, holds none,
+// and never null, which the interface would read as no answer.
+func TestTheAddedFoldersAreListed(t *testing.T) {
 	root := t.TempDir()
-	mibDir, vendor := filepath.Join(root, "mibs"), filepath.Join(root, "vendor")
-	for dir, files := range map[string][]string{mibDir: {"IF-MIB"}, vendor: {"ACME-MIB", "ACME-TC"}} {
-		if err := os.MkdirAll(dir, 0o755); err != nil {
-			t.Fatal(err)
-		}
-		for _, f := range files {
-			if err := os.WriteFile(filepath.Join(dir, f), []byte("x"), 0o644); err != nil {
-				t.Fatal(err)
-			}
-		}
+	vendor := filepath.Join(root, "vendor")
+	emptyMibs(t, vendor, "ACME-MIB", "a/b/DEEP-MIB.txt")
+	a := &App{persistentMibDir: filepath.Join(root, "SnmpLens", "mibs")}
+	gone := filepath.Join(root, "unplugged")
+	got := a.ListMibFolders([]string{vendor + "/", gone, "vendor"})
+	want := []MibFolderFiles{
+		{Path: vendor + "/", Files: []string{"ACME-MIB", "a/b/DEEP-MIB.txt"}},
+		{Path: gone, Files: []string{}},
+		{Path: "vendor", Files: []string{}},
 	}
-	a := &App{configDir: root, persistentMibDir: mibDir}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("listed %+v", got)
+	}
+	if none := a.ListMibFolders(nil); none == nil || len(none) != 0 {
+		t.Errorf("no folder added: %#v", none)
+	}
+}
+
+// A load is given what the folders hold now, not what they held when the
+// settings last listed them, and a file of a folder under an added one by its
+// path below it.
+func TestALoadReadsTheFoldersAsTheyAreNow(t *testing.T) {
+	a, mibDir := newMibApp(t)
+	a.configDir = t.TempDir()
+	vendor := t.TempDir()
+	emptyMibs(t, mibDir, "A-MIB")
+	emptyMibs(t, vendor, "one/ACME-MIB", "two/ACME-MIB", "two/OFF-MIB")
+	doc := `{"customPaths":["` + jsonEscape(vendor) + `"],"detectedMibs":{"` + jsonEscape(vendor) + `":["GONE-MIB"]},` +
+		`"enabledMibs":{"` + jsonEscape(vendor) + `":{"two/OFF-MIB":false}}}`
+	if err := a.StateSave(mibPathsKey, doc); err != nil {
+		t.Fatal(err)
+	}
+	if got := a.keptMibFiles(); !slices.Equal(got, []string{"A-MIB", "one/ACME-MIB", "two/ACME-MIB"}) {
+		t.Fatalf("a load is given %q", got)
+	}
+
+	// Two files of one module: one is loaded, and the other is said to be a
+	// duplicate, which is no failure of the module.
+	a.loadKeptMibs()
+	status := statusesByName(a)
+	one, two := status["one/ACME-MIB"], status["two/ACME-MIB"]
+	if !one.Loaded || !two.Loaded || one.Duplicate == two.Duplicate {
+		t.Errorf("one %+v, two %+v", one, two)
+	}
+	if status["A-MIB"].Duplicate {
+		t.Error("a module of one file has a duplicate")
+	}
+}
+
+// The Library switches a module's file in the folder of the settings it was
+// read from, found as folderKeyOf finds it whatever the separator, by its path
+// below it; a file of a folder the settings do not hold is refused.
+func TestTheLibrarySwitchesAFileWhereTheSettingsKeepIt(t *testing.T) {
+	a, mibDir := newMibApp(t)
+	root := t.TempDir()
+	vendor := filepath.Join(root, "vendor")
+	emptyMibs(t, mibDir, "IF-MIB")
+	emptyMibs(t, vendor, "poe/ACME-MIB", "poe/ACME-TC")
+	a.configDir = root
 	if err := a.StateSave(mibPathsKey, `{"customPaths":["`+jsonEscape(vendor)+`/"],"enabledMibs":{},"detectedMibs":{},"mine":1}`); err != nil {
 		t.Fatal(err)
 	}
 	refused, err := a.switchMibFiles([]MibSwitch{
 		{Folder: mibDir, File: "IF-MIB", On: false},
-		{Folder: vendor, File: "ACME-MIB", On: false},
+		{Folder: vendor, File: "poe/ACME-MIB", On: false},
 		{Folder: filepath.Join(root, "elsewhere"), File: "OTHER-MIB", On: true},
 	})
 	if err != nil || !slices.Equal(refused, []string{"OTHER-MIB"}) {
@@ -134,9 +211,11 @@ func TestTheLibrarySwitchesAFileWhereTheSettingsKeepIt(t *testing.T) {
 	}
 	p, _ := a.keptMibPaths()
 	key := vendor + "/"
-	if p.EnabledMibs[mibDir]["IF-MIB"] != false || p.EnabledMibs[key]["ACME-MIB"] != false || p.EnabledMibs[key]["ACME-TC"] != true ||
-		!slices.Equal(p.DetectedMibs[key], []string{"ACME-MIB", "ACME-TC"}) {
+	if p.EnabledMibs[mibDir]["IF-MIB"] != false || p.EnabledMibs[key]["poe/ACME-MIB"] != false {
 		t.Errorf("after switching: %+v", p)
+	}
+	if got := a.keptMibFiles(); !slices.Equal(got, []string{"poe/ACME-TC"}) {
+		t.Errorf("a load is given %q", got)
 	}
 	docs, _ := a.StateLoad()
 	if !strings.Contains(docs[mibPathsKey], `"mine":1`) {

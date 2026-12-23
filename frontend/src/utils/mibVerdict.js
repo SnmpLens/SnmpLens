@@ -63,6 +63,17 @@ export function countVerdicts(verdicts) {
   return out;
 }
 
+/**
+ * The files of a load that failed. One left out because another file declaring
+ * its module was loaded instead did not: nothing is missing, and a collection
+ * with a folder per release has one for every release but the last.
+ *
+ * @param {Array} diagnostics MibLoadResult[] as a load returns them
+ */
+export function failedLoads(diagnostics) {
+  return (diagnostics || []).filter((d) => !d.success && d.diagnosis?.stage !== 'duplicate');
+}
+
 /** Orders by verdict, worst first; `a` and `b` carry a `level`. */
 export function byVerdict(a, b) {
   return (RANK[a?.level] ?? 4) - (RANK[b?.level] ?? 4);

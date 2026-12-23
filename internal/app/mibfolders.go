@@ -4,6 +4,8 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log"
+	"path/filepath"
 	"slices"
 	"strings"
 
@@ -24,6 +26,44 @@ type MibFolder struct {
 	Path    string
 	Default bool
 	Files   int
+	// Partial is MibFolderFiles.Partial.
+	Partial bool
+}
+
+// MibFolderFiles is what a folder added in the settings holds.
+type MibFolderFiles struct {
+	Path string `json:"path"`
+	// Files are its MIBs and those of the folders under it, each by its path
+	// below it: the name it loads, switches and opens by.
+	Files []string `json:"files"`
+	// Partial says there is more under it than SnmpLens looks at
+	// (mib.ReadFolder): Files are those nearest its top.
+	Partial bool `json:"partial"`
+}
+
+// ListMibFolders lists the MIBs of the folders added in the settings, each
+// with the folders under it; one that cannot be read holds none. All of them
+// in one call, since a folder inside another is listed on its own, and not
+// with the one it is in.
+//
+// List…, so the screenshot bridge answers it with an empty list rather than
+// null (tools/genbridge.mjs).
+func (a *App) ListMibFolders(dirs []string) []MibFolderFiles {
+	out := make([]MibFolderFiles, 0, len(dirs))
+	for _, dir := range dirs {
+		held := MibFolderFiles{Path: dir, Files: []string{}}
+		if filepath.IsAbs(dir) {
+			files, whole, err := mib.ReadFolder(dir, a.persistentMibDir, dirs)
+			for _, f := range files {
+				held.Files = append(held.Files, f.Name)
+			}
+			if held.Partial = err == nil && !whole; held.Partial {
+				log.Printf("MIBs: there is more in %s than SnmpLens looks at: %d MIBs are read, those nearest its top", dir, len(files))
+			}
+		}
+		out = append(out, held)
+	}
+	return out
 }
 
 // changeMibPaths reads the document, applies change and writes it back with
@@ -97,6 +137,16 @@ func listFolder(dir string) []string {
 	return files
 }
 
+// detectAdded lists every folder added again: adding or removing one changes
+// what another holds, when one is inside the other.
+func (a *App) detectAdded(p *mibPaths) []MibFolderFiles {
+	held := a.ListMibFolders(p.CustomPaths)
+	for _, f := range held {
+		p.detect(f.Path, f.Files)
+	}
+	return held
+}
+
 // mibFolders lists the MIB folder and every folder added again, as the
 // section does when it opens, and says what each holds.
 func (a *App) mibFolders() ([]MibFolder, error) {
@@ -104,14 +154,14 @@ func (a *App) mibFolders() ([]MibFolder, error) {
 	var out []MibFolder
 	err := a.changeMibPaths(func(p *mibPaths) error {
 		out = out[:0]
-		for i, dir := range append([]string{mibDir}, p.CustomPaths...) {
-			if i > 0 && dir == mibDir {
-				continue
+		for _, f := range a.detectAdded(p) {
+			if f.Path != mibDir {
+				out = append(out, MibFolder{Path: f.Path, Files: len(f.Files), Partial: f.Partial})
 			}
-			files := listFolder(dir)
-			p.detect(dir, files)
-			out = append(out, MibFolder{Path: dir, Default: i == 0, Files: len(files)})
 		}
+		files := listFolder(mibDir)
+		p.detect(mibDir, files)
+		out = slices.Insert(out, 0, MibFolder{Path: mibDir, Default: true, Files: len(files)})
 		return nil
 	})
 	return out, err
@@ -126,7 +176,7 @@ func (a *App) addMibFolder(dir string) error {
 		if !slices.Contains(p.CustomPaths, dir) {
 			p.CustomPaths = append(p.CustomPaths, dir)
 		}
-		p.detect(dir, listFolder(dir))
+		a.detectAdded(p)
 		return nil
 	})
 }
@@ -137,6 +187,7 @@ func (a *App) removeMibFolder(dir string) error {
 	return a.changeMibPaths(func(p *mibPaths) error {
 		p.CustomPaths = slices.DeleteFunc(p.CustomPaths, func(s string) bool { return s == dir })
 		delete(p.DetectedMibs, dir)
+		a.detectAdded(p)
 		return nil
 	})
 }
@@ -203,8 +254,8 @@ func (a *App) keepMibSources(p MibSourcePrefs) error {
 	return a.StateSave(mibSourcesKey, string(b))
 }
 
-// MibSwitch is one module's file switched on or off in the Library: the
-// folder Go read it from, as MibLibraryRow.Folder names it, and its name.
+// MibSwitch is one module's file switched on or off in the Library: its
+// folder and its name, as MibLibraryRow gives them.
 type MibSwitch struct {
 	Folder string
 	File   string
@@ -212,15 +263,13 @@ type MibSwitch struct {
 }
 
 // switchMibFiles is the Library's setSwitched: each file's flag in the folder
-// of the settings it was read from (folderKeyOf), and an added folder listed
-// again so that the load asks for what it holds. It returns the files no
+// of the settings it was read from (folderKeyOf). It returns the files no
 // folder of the settings holds, which cannot be switched.
 func (a *App) switchMibFiles(list []MibSwitch) ([]string, error) {
 	mibDir := a.GetPersistentMibDirectory()
 	var refused []string
 	err := a.changeMibPaths(func(p *mibPaths) error {
 		refused = refused[:0]
-		added := []string{}
 		for _, s := range list {
 			key := folderKeyOf(s.Folder, mibDir, p.CustomPaths)
 			if key == "" || s.File == "" {
@@ -231,12 +280,6 @@ func (a *App) switchMibFiles(list []MibSwitch) ([]string, error) {
 				p.EnabledMibs[key] = map[string]interface{}{}
 			}
 			p.EnabledMibs[key][s.File] = s.On
-			if key != mibDir && !slices.Contains(added, key) {
-				added = append(added, key)
-			}
-		}
-		for _, dir := range added {
-			p.detect(dir, listFolder(dir))
 		}
 		return nil
 	})

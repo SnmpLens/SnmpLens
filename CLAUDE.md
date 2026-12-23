@@ -831,15 +831,27 @@ gosnmp to both the silence and the wording.
 
 Standard SNMPv2 MIBs are embedded via `//go:embed mibs` in `main.go`. On **every start**, `app.startup` copies whichever of them is missing to the per-user config dir, which is what heals a partial directory, points the core load there (`mib.InitPath`), and loads core modules (`SNMPv2-SMI`, `SNMPv2-TC`). Users add their own MIBs into that same persistent directory (via the import UI / drag-&-drop), so it is the single source of truth at runtime — not the embedded `mibs/`.
 
-**Folders added in the MIB settings load from where they are** (`pkg/mib/library.go`). Their files were listed with
-a switch each and loaded nothing: the renderer sent their NAMES, and every name was looked up in the MIB folder. Go
-now holds the added folders (`SetMibDirectories`, given by `mibStore` before every load) and the MIB engine is
-shown one set of files through the library's `Source` (`loader.go`): the MIB folder first, then each added folder;
-a name an earlier folder holds is shadowed (`Shadowed`). What an added folder holds passes the import gate
-(`ClassifyImport`) before the engine sees it,
-because a load error quotes the file and that folder is not curated: a PDF or a key there is never parsed. The
-editor still writes the MIB folder only (`resolveMibPath`): a file of an added folder opens as one from outside
-(`MibEditorRead` falls back to it by the name the load knows it under, `Service.FilePath`, never a path), and saving
+**Folders added in the MIB settings load from where they are, with every folder under them** (`pkg/mib/library.go`,
+`folder.go`). Go holds the added folders (`SetMibDirectories`, given by `mibStore` before every load) and the MIB
+engine is shown one set of files through the library's `Source` (`loader.go`): the MIB folder first, whose own
+subfolders are not read, then each added folder. Only the files at an added folder's top used to be read, so a
+collection, which is a folder a vendor, loaded next to nothing (#343). A file goes by its path below the added folder,
+with `/` on every system (`cisco/CISCO-SMI.my`): the name it is switched, loaded and opened by, and for a file at the
+top the one it always had. A base name would not do: netdisco-mibs has D-Link's `PriL3mgmt.mib` and Nortel's, two
+modules. A name an earlier folder holds is shadowed (`Shadowed`), and two names declaring one module are settled by
+`Preferred`, as anywhere, the earlier folder's on a tie.
+
+`ReadFolder` alone reads an added folder. It lists the files that pass the import gate (`ClassifyImport`) AND declare a
+module, because a load error quotes the file and that folder is not curated: a PDF or a key there is never parsed, and
+a file that can be no MIB by its extension is not even opened (`neverMib`: a photograph OneDrive keeps online is
+downloaded by whoever reads its first byte). It goes down a level at a time, follows a link once and after the real
+folders, and enters neither the MIB folder nor what is kept beside it — a deleted MIB is in `mib-backups/` — nor
+another added folder, which is read on its own. It stops at 50 000 entries, and a folder cut there is SAID to be
+(`Partial`, in both windows and the log). Every load lists the folders again, so a file put there since is loaded; a
+folder that cannot be read, a disk unplugged, holds nothing and keeps its switches.
+
+The editor still writes the MIB folder only (`resolveMibPath`): a file of an added folder opens as one from outside
+(`MibEditorRead` falls back to it by the name the library knows it under, `Service.FilePath`, never a path), and saving
 writes it into the MIB folder, where it loads ahead of the original — never back into a folder that may be the
 system's.
 
@@ -1018,11 +1030,16 @@ directly, and drawn, those arrows crossed the whole picture. A cycle's closing a
 
 **What the head of a library file says is remembered** (`pkg/mib/headcache.go`): whether the gate lets it in, the
 module it declares and what it imports, while the file keeps its size and modification time. Each question about the
-library reads it again (`Service.library` lists every added folder and gates each file in it), and one per FILE is
-quadratic: `MibFileStatuses` asked `FilePath` for every file loaded from an added folder and analysed each one again,
-and over an added folder of 1 459 MIBs it took more than four minutes at every call. `FilePaths` reads the library once.
-Measured on that folder: the verdicts 15 ms once analysed (the first after a load analyses every file, 54 s there), a
-Library search 60-120 ms instead of 2 s.
+library reads it again (`Service.library` lists every added folder), and one per FILE is quadratic, so what concerns
+several files asks `Service.Files` once and never `FilePath` for each. The head is 64 KB, and 256 of a text that names
+no module in that: three of 3Com's modules in netdisco-mibs open with 13 to 47 KB of licence and history, and declared
+nothing while 8 KB were read. Two more squares went with subfolders, which make a library of thousands ordinary: gomib
+copies its whole list of diagnostics each time it is asked, so they are sorted by module once per world
+(`world.report`), and the catalogue's index is kept with it instead of being made again for each file analysed.
+Measured on the whole of netdisco-mibs added as ONE folder, 4 887 MIBs in 129 folders: listed in 3.6 s the first time
+and 28 ms after; loaded in 19 s, from about 50; the verdicts in 39 s the first time after a load, where they had not
+ended after five minutes, and 45 ms after; a Library search 0.24 s. The native window holds 2.9 GB there. The classic
+one is sent the whole tree as one JSON message, 202 MB, and went past 5 GB; with 2 100 MIBs it takes 2 GB.
 
 ## The port mapper
 
@@ -2136,8 +2153,8 @@ Background Apps, where it can be stopped. Every Background request states `autos
 login entry the portal wrote, so the request carries the entry as it stands.
 
 **MIBs other software installed** (`mibsystem.go`): net-snmp's folders, offered in the MIB settings when they hold
-files, and loaded where they are like any added folder. A Flatpak sees the host's `/usr` under `/run/host`
-(`--filesystem=host-os:ro`).
+MIBs, and loaded where they are like any added folder: the `iana` and `ietf` folders Debian links under the package's
+own come with it. A Flatpak sees the host's `/usr` under `/run/host` (`--filesystem=host-os:ro`).
 
 ## Background mode
 

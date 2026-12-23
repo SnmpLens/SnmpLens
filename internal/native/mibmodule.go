@@ -160,7 +160,7 @@ func (u *ui) updateModuleDetail(gtx C) {
 		}()
 	}
 	if d.folder.Clicked(gtx) && row.Folder != "" {
-		folder := row.Folder
+		folder := fileFolder(*row)
 		src := u.app
 		go func() {
 			if err := src.OpenFolder(folder); err != nil {

@@ -6,6 +6,7 @@ import (
 	"io/fs"
 	"log"
 	"os"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -26,8 +27,9 @@ import (
 //   - what is read: the text decoded as DecodeSource decodes it, then read
 //     leniently (repairSource), so the loader, the diagnosis and the editor
 //     see the same file and the repairs are reported where they were made;
-//   - what is shown at all: the MIB folder first, then each added folder, a
-//     name already taken shadowed, an added folder's files gated (library.go).
+//   - what is shown at all: the MIB folder first, then each added folder and
+//     the folders under it, a name already taken shadowed, an added folder's
+//     files gated (library.go).
 
 // librarySource serves a library to gomib.
 type librarySource struct {
@@ -57,7 +59,7 @@ func newLibrarySource(lib *library) *librarySource {
 	}
 	byModule := map[string][]string{}
 	for _, f := range lib.order {
-		if module := declaredModule(lib.files[f]); module != "" {
+		if module := lib.files[f].Module; module != "" {
 			s.declared[f] = module
 			byModule[module] = append(byModule[module], f)
 		}
@@ -74,27 +76,16 @@ func (s *librarySource) choose(module string, files []string) string {
 		s.chosen[module] = files[0]
 		return files[0]
 	}
-	// The caller's order is the last tie-break: the file named after the
-	// module first, then the later name ("example 1.10" before "example 1.9").
-	files = append([]string(nil), files...)
-	sort.SliceStable(files, func(i, j int) bool {
-		fi, fj := namedAfter(files[i], module), namedAfter(files[j], module)
-		if fi != fj {
-			return fi
-		}
-		return NaturalLess(files[j], files[i])
+	// The order is the last tie-break (LibraryFile.compare).
+	files = slices.Clone(files)
+	slices.SortStableFunc(files, func(a, b string) int {
+		return s.lib.files[a].compare(s.lib.files[b], module)
 	})
-	cands := make([]Candidate, 0, len(files))
-	for _, f := range files {
-		content := ""
-		if path, ok := s.lib.path(f); ok {
-			if raw, err := os.ReadFile(path); err == nil {
-				content, _, _ = DecodeSource(raw)
-			}
-		}
-		cands = append(cands, Candidate{Name: f, Content: content})
+	paths := make([]string, len(files))
+	for i, f := range files {
+		paths[i] = s.lib.files[f].Path
 	}
-	best, reasons := Preferred(cands)
+	best, reasons := preferredFile(paths)
 	s.chosen[module] = files[best]
 	for i, f := range files {
 		s.reasons[f] = reasons[i].Why
@@ -226,8 +217,8 @@ func (s *Service) loadFiles(fileNames []string) (*world, []MibLoadResult) {
 		}
 		r.Success = true
 		r.Warnings = append(r.Warnings, src.repairsOf(f)...)
-		r.Warnings = append(r.Warnings, syntaxWarnings(w.mib, r.ModuleName)...)
-		r.Warnings = append(r.Warnings, gomibModuleQuality(w.mib, r.ModuleName)...)
+		r.Warnings = append(r.Warnings, w.syntaxWarnings(r.ModuleName)...)
+		r.Warnings = append(r.Warnings, w.moduleQuality(r.ModuleName)...)
 		if len(r.Warnings) > len(src.repairsOf(f)) {
 			// The diagnosis is what says WHY: the import that is missing, the
 			// type nothing defines, the line that does not parse.
@@ -275,29 +266,38 @@ func settleDuplicates(src *librarySource, fileNames []string) map[string]MibLoad
 // as a module defining nothing, which is not a MIB that loaded.
 func (w *world) holds(module, path string) bool {
 	mod := w.mib.Module(module)
-	if mod == nil || mod.SourcePath() != path {
+	if mod == nil || w.pathOf(module) != path {
 		return false
 	}
 	if len(mod.Nodes()) > 0 || len(mod.Types()) > 0 {
 		return true
 	}
-	for _, d := range w.mib.Diagnostics() {
-		if d.Module == module && isSyntaxCode(d.Code) && d.Severity.AtLeast(gm.SeverityError) {
+	for _, d := range w.diagnosticsOf(module) {
+		if isSyntaxCode(d.Code) && d.Severity.AtLeast(gm.SeverityError) {
 			return false
 		}
 	}
 	return true
 }
 
+// pathOf is the file w read module from: "" for one it does not hold, or
+// that comes from no file.
+func (w *world) pathOf(module string) string {
+	if mod := w.mib.Module(module); mod != nil {
+		return mod.SourcePath()
+	}
+	return ""
+}
+
 // syntaxWarnings are the places gomib could not parse in a module it loaded
 // anyway. gosmi refused such a file whole; gomib skips to the next definition
 // and loads the rest, so the file is in the tree less what the error took with
 // it — which is what this says, once per line.
-func syntaxWarnings(m *gm.Mib, module string) []Diagnostic {
+func (w *world) syntaxWarnings(module string) []Diagnostic {
 	var out []Diagnostic
 	seen := map[int]bool{}
-	for _, d := range m.Diagnostics() {
-		if d.Module != module || !isSyntaxCode(d.Code) || !d.Severity.AtLeast(gm.SeverityError) || seen[d.Line] {
+	for _, d := range w.diagnosticsOf(module) {
+		if !isSyntaxCode(d.Code) || !d.Severity.AtLeast(gm.SeverityError) || seen[d.Line] {
 			continue
 		}
 		seen[d.Line] = true
@@ -320,10 +320,8 @@ func isSyntaxCode(code string) bool { return gomibSyntaxCodes[code] }
 
 // fileOfPath is the library's name for a file gomib names by its path.
 func fileOfPath(lib *library, path string) string {
-	for name, p := range lib.files {
-		if p == path {
-			return name
-		}
+	if name, ok := lib.names[path]; ok {
+		return name
 	}
 	if strings.HasPrefix(path, successorPath) || strings.HasPrefix(path, "embedded:") {
 		return ""

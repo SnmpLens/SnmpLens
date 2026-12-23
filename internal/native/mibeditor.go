@@ -645,14 +645,7 @@ func (u *ui) editorReload() {
 		files, ferr := src.MibEditorList()
 		statuses := src.MibFileStatuses()
 		cat := src.MibEditorSymbols()
-		loaded, failed := 0, 0
-		for _, d := range res.Diagnostics {
-			if d.Success {
-				loaded++
-			} else {
-				failed++
-			}
-		}
+		loaded, failed := countLoads(res.Diagnostics)
 		u.m.post(func() {
 			u.mib.loading = false
 			u.mib.load(mib.MibLoadResponse{Tree: res.Tree, Diagnostics: res.Diagnostics})

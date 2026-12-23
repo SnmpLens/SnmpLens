@@ -30,29 +30,24 @@ type MibText struct {
 // MibFile reads a file of the library by its name: the editor's unsaved text
 // of it when there is one, else the file.
 func (r *AgentReader) MibFile(ctx context.Context, file string) (MibText, error) {
-	if _, err := r.MIBs(ctx); err != nil {
-		return MibText{}, err
-	}
-	name, err := MibFileName(file)
+	mibs, err := r.MIBs(ctx)
 	if err != nil {
 		return MibText{}, err
 	}
-	path, err := mib.SafeMibPath(r.a.persistentMibDir, name)
-	if err != nil {
-		return MibText{}, err
-	}
-	draft, err := os.ReadFile(filepath.Join(r.dir, mibDraftDirName, name+".draft"))
-	if err == nil && len(draft) > 0 {
-		return MibText{File: name, Text: lines(string(draft)), Unsaved: true}, nil
-	}
-	raw, err := os.ReadFile(path)
-	if errors.Is(err, fs.ErrNotExist) {
-		if added, ok := r.a.mibService.FilePath(name); ok {
-			raw, err = os.ReadFile(added)
-		} else {
-			return MibText{}, fmt.Errorf("SnmpLens has no MIB file named %q: mib_find_module gives the files", name)
+	name := strings.TrimSpace(file)
+	// The editor's text is filed under a name, never a path: the MIB folder's
+	// file, or one not saved yet.
+	if _, err := MibFileName(name); err == nil {
+		draft, err := os.ReadFile(filepath.Join(r.dir, mibDraftDirName, name+".draft"))
+		if err == nil && len(draft) > 0 {
+			return MibText{File: name, Text: lines(string(draft)), Unsaved: true}, nil
 		}
 	}
+	path, ok := mibs.FilePath(name)
+	if !ok {
+		return MibText{}, fmt.Errorf("SnmpLens has no MIB file named %q: mib_find_module gives the files", name)
+	}
+	raw, err := os.ReadFile(path)
 	if err != nil {
 		return MibText{}, err
 	}

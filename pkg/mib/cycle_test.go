@@ -157,12 +157,15 @@ END
 
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
-			module, imports := readImports(write(c.name, c.body))
-			if module != c.module {
-				t.Errorf("module = %q, want %q", module, c.module)
+			h, err := readHead(write(c.name, c.body))
+			if err != nil {
+				t.Fatal(err)
 			}
-			if strings.Join(imports, ",") != strings.Join(c.imports, ",") {
-				t.Errorf("imports = %v, want %v", imports, c.imports)
+			if h.module != c.module {
+				t.Errorf("module = %q, want %q", h.module, c.module)
+			}
+			if strings.Join(h.imports, ",") != strings.Join(c.imports, ",") {
+				t.Errorf("imports = %v, want %v", h.imports, c.imports)
 			}
 		})
 	}

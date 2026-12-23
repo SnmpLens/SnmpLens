@@ -32,6 +32,11 @@ type MibFileStatus struct {
 	// those; the editor's list shows every file in the directory.
 	Loaded  bool        `json:"loaded"`
 	Verdict mib.Verdict `json:"verdict"`
+	// Duplicate is set when another file declaring the same module was loaded
+	// instead. The settings do not count it as failed: nothing is missing, and
+	// a collection with a folder per release has one for every release but the
+	// last.
+	Duplicate bool `json:"duplicate,omitempty"`
 }
 
 type mibAnalysisEntry struct {
@@ -162,17 +167,16 @@ func (a *App) mibFileStatuses(only map[string]bool) []MibFileStatus {
 		}
 		status := MibFileStatus{Name: name, Verdict: mib.JudgeMuted(nil, e.diags, muted)}
 		if load, ok := loads[name]; ok {
-			status.Loaded = true
+			status.Loaded, status.Duplicate = true, load.IsDuplicate()
 			status.Verdict = mib.JudgeMuted(&load, e.diags, muted)
 		}
 		out = append(out, status)
 	}
 	// A file loaded from a folder added in the settings is judged like the
 	// others, read from where it is (pkg/mib/library.go) and cached as they
-	// are; by its load alone when it cannot be read. Its path is asked once
-	// for all of them: FilePath per file read the whole library again each
-	// time, and with the analysis left uncached, a folder of 1 459 MIBs took
-	// minutes at every call.
+	// are; by its load alone when it cannot be read. The library is read once
+	// for all of them: FilePath per file read it again each time, and with the
+	// analysis left uncached, a folder of 1 459 MIBs took minutes at every call.
 	var elsewhere []string
 	for name := range loads {
 		if _, ok := fresh[name]; !ok && !left(name) {
@@ -180,9 +184,11 @@ func (a *App) mibFileStatuses(only map[string]bool) []MibFileStatus {
 		}
 	}
 	sort.Strings(elsewhere)
-	var paths map[string]string
+	paths := map[string]string{}
 	if len(elsewhere) > 0 {
-		paths = a.mibService.FilePaths()
+		for _, f := range a.mibService.Files() {
+			paths[f.Name] = f.Path
+		}
 	}
 	for _, name := range elsewhere {
 		load := loads[name]
@@ -192,7 +198,7 @@ func (a *App) mibFileStatuses(only map[string]bool) []MibFileStatus {
 				diags = e.diags
 			}
 		}
-		out = append(out, MibFileStatus{Name: name, Loaded: true, Verdict: mib.JudgeMuted(&load, diags, muted)})
+		out = append(out, MibFileStatus{Name: name, Loaded: true, Duplicate: load.IsDuplicate(), Verdict: mib.JudgeMuted(&load, diags, muted)})
 	}
 
 	c.mu.Lock()

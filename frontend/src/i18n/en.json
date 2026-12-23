@@ -763,6 +763,8 @@
       "systemHint": "MIBs other software installed, such as net-snmp. Added, a folder loads from where it is: nothing is copied, and what the package manager updates is what loads.",
       "systemFiles": "{count} files",
       "addPlaceholder": "Enter or browse for a MIB directory path",
+      "addHint": "The folder is read with every folder under it, from where it is: nothing is copied.",
+      "partial": "There is too much in this folder to read it all: only the MIBs nearest its top are read. Add the folder your MIBs are in instead.",
       "reloadAll": "Reload All MIBs",
       "reloadingAll": "Loading MIBs...",
       "reloadHint": "Reload all enabled MIBs from all directories",

@@ -53,7 +53,7 @@ func analyseParsed(content string, module *smiModule, err error, cat Catalogue) 
 
 	a := &analysis{
 		module:    module,
-		cat:       cat,
+		names:     cat.lookup(),
 		known:     map[string]bool{},
 		types:     map[string]bool{},
 		imports:   map[string]*importUse{},
@@ -87,7 +87,7 @@ type importUse struct {
 
 type analysis struct {
 	module  *smiModule
-	cat     Catalogue
+	names   *catalogueNames // the loaded MIBs'
 	known   map[string]bool // every name defined or imported
 	types   map[string]bool // names usable as a SYNTAX type
 	imports map[string]*importUse
@@ -96,8 +96,6 @@ type analysis struct {
 	// rawSource is the module's text, because the unused-import check has to
 	// look at what the file actually mentions.
 	rawSource string
-	// catDefined is every name the loaded tree knows, built lazily and once.
-	catDefined map[string]bool
 }
 
 func (a *analysis) add(pos lexerPos, severity, code, message, symbol string) {
@@ -174,16 +172,12 @@ func oidKey(oid *smiOid) string {
 // found. This is the commonest reason a pasted vendor MIB never loads, and the
 // remedy is to fetch that module rather than to edit anything.
 func (a *analysis) checkImportedModules() {
-	if len(a.cat.Modules) == 0 {
+	if len(a.names.modules) == 0 {
 		return
-	}
-	loaded := map[string]bool{}
-	for _, m := range a.cat.Modules {
-		loaded[m] = true
 	}
 	for _, imp := range a.module.Imports {
 		mod := imp.Module
-		if loaded[mod] || mod == a.module.Name {
+		if a.names.modules[mod] || mod == a.module.Name {
 			continue
 		}
 		names := imp.Names
@@ -258,13 +252,8 @@ func (a *analysis) useType(name string, line, column int, node *smiNode) {
 }
 
 // inCatalogue answers "does the loaded tree know this name", which is not the
-// same as "can it be imported" — see Catalogue.defined.
-func (a *analysis) inCatalogue(name string) bool {
-	if a.catDefined == nil {
-		a.catDefined = a.cat.defined()
-	}
-	return a.catDefined[name]
-}
+// same as "can it be imported" (catalogueNames).
+func (a *analysis) inCatalogue(name string) bool { return a.names.defined[name] }
 
 // isBuiltinSyntax covers the spellings the grammar accepts directly.
 func isBuiltinSyntax(name string) bool {
@@ -475,11 +464,10 @@ type Analysis struct {
 // uses; the three functions above remain for callers that want one of them.
 func AnalyseAll(content string, cat Catalogue) Analysis {
 	p := prepare(content)
-	index := cat.index()
-
+	cat.names = cat.lookup()
 	out := Analysis{
 		Diagnostics: validateParsed(content, p),
-		Missing:     p.remapImports(checkImportsParsed(p.Text, p.module, p.err, index)),
+		Missing:     p.remapImports(checkImportsParsed(p.Text, p.module, p.err, cat.names.origin)),
 	}
 	out.Diagnostics = append(out.Diagnostics, p.remap(analyseParsed(p.Text, p.module, p.err, cat))...)
 	out.Outline = outlineOf(p.module)

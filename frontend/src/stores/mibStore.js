@@ -1,6 +1,7 @@
 import { writable, get } from 'svelte/store';
-import { LoadMibsWithDiagnostics, GetPersistentMibDirectory, ListMibFiles, SetMibDirectories } from '../../wailsjs/go/app/App';
+import { LoadMibsWithDiagnostics, GetPersistentMibDirectory, ListMibFiles, ListMibFolders, SetMibDirectories } from '../../wailsjs/go/app/App';
 import { enabledMibFiles } from '../utils/mibSelection.js';
+import { failedLoads } from '../utils/mibVerdict.js';
 import { notificationStore } from './notifications';
 import { mibPathsStore } from './mibPathsStore';
 
@@ -29,17 +30,23 @@ function createMibStore() {
     const pathsState = get(mibPathsStore);
     const defaultPath = await GetPersistentMibDirectory();
 
-    // The DIRECTORY is what is there, not a list detected at start-up.
+    // The DIRECTORIES are what is there, not a list detected at start-up.
     //
     // Reading the cached list meant a MIB the editor had just written — the
     // documented way to import an external one — was never in it, so the
     // reload skipped the new file entirely and still reported success. The
-    // store is consulted only for what has been switched OFF.
-    let onDisk = null;
+    // store is consulted only for what has been switched OFF. A folder whose
+    // listing failed falls back to its cached list rather than loading nothing.
+    const onDisk = {};
     try {
-      onDisk = (await ListMibFiles(defaultPath)) || null;
+      for (const f of (await ListMibFolders(pathsState.customPaths)) || []) onDisk[f.path] = f.files;
     } catch (e) {
-      // Fall back to the cached list rather than loading nothing.
+      console.error('ListMibFolders failed', e);
+    }
+    try {
+      onDisk[defaultPath] = await ListMibFiles(defaultPath);
+    } catch (e) {
+      console.error('ListMibFiles failed', e);
     }
 
     // The folders added in the settings load from where they are: Go is told
@@ -75,7 +82,7 @@ function createMibStore() {
 
       if (!silent) {
         const successCount = diagnostics.filter(d => d.success).length;
-        const failCount = diagnostics.filter(d => !d.success).length;
+        const failCount = failedLoads(diagnostics).length;
 
         if (tree.length > 0) {
           let msg = `${successCount} MIB(s) loaded successfully.`;

@@ -240,6 +240,19 @@ func TestAFileOfAnAddedFolderOpensInTheEditor(t *testing.T) {
 		t.Errorf("reopened as %q, %v", again.Content, err)
 	}
 
+	// So does a file of a folder under it, by its path below it; the MIB
+	// folder's file of that name is another file.
+	if err := os.Mkdir(filepath.Join(added, "poe"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	deep := filepath.Join(added, "poe", "SNMPv2-SMI")
+	if err := os.WriteFile(deep, []byte(twiceMib), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if src, err := a.MibEditorRead("poe/SNMPv2-SMI"); err != nil || !src.External || src.Path != deep || src.Bundled || src.Name != "TWICE-MIB" {
+		t.Errorf("a file of a folder under it opened as %+v, %v", src, err)
+	}
+
 	// A name nothing loaded is still not found, and a path is still refused.
 	if _, err := a.MibEditorRead("nowhere.txt"); err == nil {
 		t.Error("a file no folder holds opened")

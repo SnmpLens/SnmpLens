@@ -2,6 +2,8 @@ package native
 
 import (
 	"cmp"
+	"path"
+	"path/filepath"
 	"regexp"
 	"slices"
 	"strconv"
@@ -753,15 +755,22 @@ func smiDate(value string) string {
 var mibExtension = regexp.MustCompile(`(?i)\.(my|mib|txt|mi2|smi)$`)
 
 // shownFile is the file to name beside a module: none when it is the
-// module's name with an extension a MIB is commonly given.
+// module's name with an extension a MIB is commonly given, whatever the
+// folder it is in.
 func shownFile(r app.MibLibraryRow) string {
 	if r.File == "" {
 		return ""
 	}
-	if strings.EqualFold(mibExtension.ReplaceAllString(r.File, ""), r.Module) {
+	if strings.EqualFold(mibExtension.ReplaceAllString(path.Base(r.File), ""), r.Module) {
 		return ""
 	}
 	return r.File
+}
+
+// fileFolder is the folder a row's file is in, which its name says below the
+// folder of the settings.
+func fileFolder(r app.MibLibraryRow) string {
+	return filepath.Join(r.Folder, filepath.FromSlash(path.Dir(r.File)))
 }
 
 // isLong says a text is folded: more than six lines or 480 characters.

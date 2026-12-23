@@ -763,6 +763,8 @@
       "systemHint": "MIBs, die andere Software installiert hat, etwa net-snmp. Ein hinzugefügter Ordner wird dort geladen, wo er liegt: Nichts wird kopiert, und was die Paketverwaltung aktualisiert, wird geladen.",
       "systemFiles": "{count} Dateien",
       "addPlaceholder": "MIB-Verzeichnispfad eingeben oder durchsuchen",
+      "addHint": "Der Ordner wird mit allen Unterordnern gelesen, dort, wo er liegt: Nichts wird kopiert.",
+      "partial": "Dieser Ordner enthält zu viel, um ganz gelesen zu werden: Nur die MIBs, die der obersten Ebene am nächsten liegen, werden gelesen. Fügen Sie stattdessen den Ordner hinzu, in dem Ihre MIBs liegen.",
       "reloadAll": "Alle MIBs neu laden",
       "reloadingAll": "MIBs werden geladen...",
       "reloadHint": "Alle aktivierten MIBs aus allen Verzeichnissen neu laden",

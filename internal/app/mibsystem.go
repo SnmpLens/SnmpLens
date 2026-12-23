@@ -17,13 +17,11 @@ type SystemMibDirectory struct {
 }
 
 // systemMibDirectories are where net-snmp keeps its MIBs and looks for more:
-// the package's own folder, the iana and ietf ones Debian's
-// snmp-mibs-downloader fills, a /usr/local build's, and the per-user folder.
-// macOS ships net-snmp, and its MIBs, at the first.
+// the package's own folder, with the iana and ietf ones Debian's
+// snmp-mibs-downloader links under it, a /usr/local build's, and the per-user
+// folder. macOS ships net-snmp, and its MIBs, at the first.
 var systemMibDirectories = []string{
 	"/usr/share/snmp/mibs",
-	"/usr/share/snmp/mibs/iana",
-	"/usr/share/snmp/mibs/ietf",
 	"/usr/local/share/snmp/mibs",
 	"~/.snmp/mibs",
 }
@@ -40,13 +38,14 @@ func (a *App) ListSystemMibDirectories() []SystemMibDirectory {
 		return []SystemMibDirectory{}
 	}
 	home, _ := os.UserHomeDir()
-	return findMibDirectories(systemMibDirectories, home, flatpak.Sandboxed())
+	return findMibDirectories(systemMibDirectories, home, a.persistentMibDir, flatpak.Sandboxed())
 }
 
-// findMibDirectories resolves each candidate and keeps those with files. In a
-// Flatpak the host's /usr is under /run/host (--filesystem=host-os), and the
-// path given back is the one that loads there.
-func findMibDirectories(candidates []string, home string, sandboxed bool) []SystemMibDirectory {
+// findMibDirectories resolves each candidate and keeps those with MIBs in them
+// or in a folder under them, as they load once added. In a Flatpak the host's
+// /usr is under /run/host (--filesystem=host-os), and the path given back is
+// the one that loads there.
+func findMibDirectories(candidates []string, home, mibDir string, sandboxed bool) []SystemMibDirectory {
 	found := []SystemMibDirectory{}
 	for _, dir := range candidates {
 		switch {
@@ -58,7 +57,7 @@ func findMibDirectories(candidates []string, home string, sandboxed bool) []Syst
 		case sandboxed && strings.HasPrefix(dir, "/usr/"):
 			dir = "/run/host" + dir
 		}
-		files, err := mib.ListMibFiles(dir)
+		files, _, err := mib.ReadFolder(dir, mibDir, nil)
 		if err != nil || len(files) == 0 {
 			continue
 		}

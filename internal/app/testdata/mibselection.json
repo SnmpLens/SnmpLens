@@ -5,25 +5,25 @@
     {
       "name": "a first run loads every file of the MIB folder",
       "paths": {},
-      "onDisk": ["IF-MIB", "SNMPv2-MIB"],
+      "onDisk": { "/cfg/mibs": ["IF-MIB", "SNMPv2-MIB"] },
       "want": ["IF-MIB", "SNMPv2-MIB"]
     },
     {
       "name": "a file switched off is left out, and one nothing names is on",
       "paths": { "enabledMibs": { "/cfg/mibs": { "IF-MIB": false, "SNMPv2-MIB": true } } },
-      "onDisk": ["IF-MIB", "SNMPv2-MIB", "NEW-MIB"],
+      "onDisk": { "/cfg/mibs": ["IF-MIB", "SNMPv2-MIB", "NEW-MIB"] },
       "want": ["SNMPv2-MIB", "NEW-MIB"]
     },
     {
       "name": "the folder as it is on disk wins over the list kept",
       "paths": { "detectedMibs": { "/cfg/mibs": ["OLD-MIB"] } },
-      "onDisk": ["IF-MIB"],
+      "onDisk": { "/cfg/mibs": ["IF-MIB"] },
       "want": ["IF-MIB"]
     },
     {
       "name": "with no listing, the list kept",
       "paths": { "detectedMibs": { "/cfg/mibs": ["OLD-MIB"] } },
-      "onDisk": null,
+      "onDisk": {},
       "want": ["OLD-MIB"]
     },
     {
@@ -33,7 +33,7 @@
         "detectedMibs": { "/vendor/a": ["A-MIB"], "/vendor/b": ["B-MIB", "B2-MIB"] },
         "enabledMibs": { "/vendor/b": { "B2-MIB": false } }
       },
-      "onDisk": ["IF-MIB"],
+      "onDisk": { "/cfg/mibs": ["IF-MIB"] },
       "want": ["IF-MIB", "B-MIB", "A-MIB"]
     },
     {
@@ -42,7 +42,7 @@
         "customPaths": ["/vendor/a", "/vendor/b"],
         "detectedMibs": { "/vendor/a": ["IF-MIB", "A-MIB"], "/vendor/b": ["A-MIB"] }
       },
-      "onDisk": ["IF-MIB"],
+      "onDisk": { "/cfg/mibs": ["IF-MIB"] },
       "want": ["IF-MIB", "A-MIB"]
     },
     {
@@ -52,19 +52,40 @@
         "detectedMibs": { "/vendor/a": ["IF-MIB"] },
         "enabledMibs": { "/cfg/mibs": { "IF-MIB": false } }
       },
-      "onDisk": ["IF-MIB"],
+      "onDisk": { "/cfg/mibs": ["IF-MIB"] },
       "want": ["IF-MIB"]
     },
     {
       "name": "a folder added and never listed brings nothing",
       "paths": { "customPaths": ["/vendor/a"] },
-      "onDisk": [],
+      "onDisk": { "/cfg/mibs": [] },
       "want": []
+    },
+    {
+      "name": "an added folder as it is on disk wins over the list kept",
+      "paths": { "customPaths": ["/vendor/a"], "detectedMibs": { "/vendor/a": ["OLD-MIB"] } },
+      "onDisk": { "/cfg/mibs": ["IF-MIB"], "/vendor/a": ["A-MIB"] },
+      "want": ["IF-MIB", "A-MIB"]
+    },
+    {
+      "name": "an added folder with nothing left in it brings nothing",
+      "paths": { "customPaths": ["/vendor/a"], "detectedMibs": { "/vendor/a": ["OLD-MIB"] } },
+      "onDisk": { "/cfg/mibs": ["IF-MIB"], "/vendor/a": [] },
+      "want": ["IF-MIB"]
+    },
+    {
+      "name": "a file of a folder under an added one is switched by its path below it",
+      "paths": {
+        "customPaths": ["/vendor/a"],
+        "enabledMibs": { "/vendor/a": { "cisco/A-MIB": false, "B-MIB": false } }
+      },
+      "onDisk": { "/cfg/mibs": ["IF-MIB"], "/vendor/a": ["A-MIB", "cisco/A-MIB", "cisco/B-MIB", "rfc/IF-MIB"] },
+      "want": ["IF-MIB", "A-MIB", "cisco/B-MIB", "rfc/IF-MIB"]
     },
     {
       "name": "only false is off",
       "paths": { "enabledMibs": { "/cfg/mibs": { "IF-MIB": 0, "SNMPv2-MIB": null } } },
-      "onDisk": ["IF-MIB", "SNMPv2-MIB"],
+      "onDisk": { "/cfg/mibs": ["IF-MIB", "SNMPv2-MIB"] },
       "want": ["IF-MIB", "SNMPv2-MIB"]
     }
   ]

@@ -61,7 +61,7 @@ func TestAMibIsReadCheckedAndCorrected(t *testing.T) {
 		"not in the file": {"file": "BROKEN-MIB", "edits": []any{map[string]any{"old": "nothing of it", "new": "x"}}},
 		"2 times":         {"file": "BROKEN-MIB", "edits": []any{map[string]any{"old": "broken", "new": "x"}}},
 		"nothing to":      {"file": "BROKEN-MIB"},
-		"is a path":       {"file": "../monitoring.db", "edits": fix},
+		"no MIB file":     {"file": "../monitoring.db", "edits": fix},
 	} {
 		if err := b.call("mib_propose", args, nil); !strings.Contains(err, what) {
 			t.Errorf("%v: %q, want %q", args, err, what)

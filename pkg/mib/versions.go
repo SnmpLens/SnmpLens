@@ -1,7 +1,9 @@
 package mib
 
 import (
+	"crypto/sha256"
 	"fmt"
+	"os"
 	"strings"
 	"time"
 )
@@ -17,8 +19,8 @@ import (
 // The rule, in order: a text that parses beats one that does not, since a
 // module that cannot load answers nothing; then the newest by LAST-UPDATED or
 // latest REVISION; then the caller's own order, which is the tie-break it knows
-// best (the shallower folder for an import, the file named after the module
-// for a directory). LAST-UPDATED is left unchanged between releases often
+// best (the shallower folder for an import, the folder added first for the
+// library). LAST-UPDATED is left unchanged between releases often
 // enough that the tie is common, which is why the callers' order matters:
 // sorted with NaturalLess, folders "1.9" and "1.10" put the later one first.
 
@@ -87,28 +89,68 @@ type Lost struct {
 // Preferred picks which candidate to keep, and says for every other one why it
 // was not. The entry for the one kept is empty.
 func Preferred(cands []Candidate) (int, []Lost) {
-	if len(cands) == 0 {
+	return prefer(len(cands),
+		func(i, j int) bool { return cands[i].Content == cands[j].Content },
+		func(i int) candidateInfo { return inspectCandidate(cands[i].Content) })
+}
+
+// preferredFile is Preferred for files, by what is remembered of each. The
+// library is asked which file is the module at every question about it, and a
+// folder with a folder in it per release holds copies by the thousand: read
+// and parsed again each time, they are seconds.
+func preferredFile(paths []string) (int, []Lost) {
+	return prefer(len(paths),
+		func(i, j int) bool { return textSums.read(paths[i], textSum) == textSums.read(paths[j], textSum) },
+		func(i int) candidateInfo { return inspections.read(paths[i], inspectFile) })
+}
+
+var (
+	textSums    fileCache[[sha256.Size]byte]
+	inspections fileCache[candidateInfo]
+)
+
+func textSum(path string) (sum [sha256.Size]byte, err error) {
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		return sum, err
+	}
+	content, _, _ := DecodeSource(raw)
+	return sha256.Sum256([]byte(content)), nil
+}
+
+func inspectFile(path string) (candidateInfo, error) {
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		return candidateInfo{}, err
+	}
+	content, _, _ := DecodeSource(raw)
+	return inspectCandidate(content), nil
+}
+
+// prefer is the rule itself, over n texts.
+func prefer(n int, same func(i, j int) bool, inspect func(i int) candidateInfo) (int, []Lost) {
+	if n == 0 {
 		return -1, nil
 	}
-	reasons := make([]Lost, len(cands))
+	reasons := make([]Lost, n)
 	identical := true
-	for _, c := range cands[1:] {
-		identical = identical && c.Content == cands[0].Content
+	for i := 1; i < n && identical; i++ {
+		identical = same(0, i)
 	}
 	if identical {
-		for i := 1; i < len(cands); i++ {
+		for i := 1; i < n; i++ {
 			reasons[i] = Lost{LostIdentical, "the files are identical"}
 		}
 		return 0, reasons
 	}
 
-	infos := make([]candidateInfo, len(cands))
-	for i, c := range cands {
-		infos[i] = inspectCandidate(c.Content)
+	infos := make([]candidateInfo, n)
+	for i := range infos {
+		infos[i] = inspect(i)
 	}
 
 	best := 0
-	for i := 1; i < len(cands); i++ {
+	for i := 1; i < n; i++ {
 		a, b := infos[i], infos[best]
 		switch {
 		case a.parses != b.parses:
@@ -125,7 +167,7 @@ func Preferred(cands []Candidate) (int, []Lost) {
 	for i, info := range infos {
 		switch {
 		case i == best:
-		case cands[i].Content == cands[best].Content:
+		case same(i, best):
 			reasons[i] = Lost{LostIdentical, "the files are identical"}
 		case won.parses && !info.parses:
 			reasons[i] = Lost{LostUnparsable, "this one does not parse"}

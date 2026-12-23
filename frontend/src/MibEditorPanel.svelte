@@ -8,7 +8,7 @@
   import { withoutMuted, MUTABLE, FIXABLE } from './mibeditor/problems';
   import CodeEditor from './mibeditor/CodeEditor.svelte';
   import { mutedRules } from './stores/mutedRules';
-  import { verdictMap } from './utils/mibVerdict';
+  import { verdictMap, failedLoads } from './utils/mibVerdict';
   import { mibStatusStore } from './stores/mibStatusStore';
   import { mibEditorStore } from './stores/mibEditorStore';
   import FileActions from './mibeditor/FileActions.svelte';
@@ -326,7 +326,7 @@
   async function reload() {
     try {
       const res = await MibEditorReload(await enabledMibFiles());
-      const failed = (res.diagnostics || []).filter((d) => !d.success);
+      const failed = failedLoads(res.diagnostics);
       if (res.health && !res.health.ok) {
         notificationStore.add(
           get(_)('mibEditor.treeBroken', { values: { failures: res.health.failures.join(', ') } }), 'error');

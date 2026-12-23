@@ -4,7 +4,6 @@ import (
 	"cmp"
 	"errors"
 	"fmt"
-	"path/filepath"
 	"regexp"
 	"slices"
 	"strings"
@@ -113,9 +112,10 @@ type MibSymbolMatch struct {
 type MibLibraryRow struct {
 	Module string `json:"module"`
 	State  string `json:"state"`
-	// File is the file of the library that is the module, and Folder where
-	// it is: what switching it on or off names. Others are the other files
-	// declaring the module, which the load leaves out.
+	// File is the file of the library that is the module, by its path below
+	// Folder, the folder of the settings it is in: what switching it on or
+	// off names. Others are the other files declaring the module, which the
+	// load leaves out.
 	File   string   `json:"file,omitempty"`
 	Folder string   `json:"folder,omitempty"`
 	Others []string `json:"others,omitempty"`
@@ -167,9 +167,10 @@ var libraryOIDQuery = regexp.MustCompile(`^\.?[0-9]+(\.[0-9]+)+$`)
 type librarySnapshot struct {
 	graph    map[string]mib.GraphNode
 	statuses map[string]MibFileStatus
-	files    map[string][]string
-	// paths are where the library's files are, read once (FilePaths).
-	paths map[string]string
+	// files are the files declaring each module, and folders the folder of
+	// the settings each file is in.
+	files   map[string][]string
+	folders map[string]string
 	// lookup is nil when the index cannot be read: the library is still
 	// listed.
 	lookup  *mibindex.Lookup
@@ -199,9 +200,15 @@ func (a *App) libraryListing(prefs MibSourcePrefs, needIndex bool) (*librarySnap
 	s := &librarySnapshot{
 		graph:    make(map[string]mib.GraphNode, len(nodes)),
 		statuses: map[string]MibFileStatus{},
-		files:    a.mibService.ModuleFiles(),
-		paths:    a.mibService.FilePaths(),
+		files:    map[string][]string{},
+		folders:  map[string]string{},
 		sources:  sourceNames(),
+	}
+	for _, f := range a.mibService.Files() {
+		s.folders[f.Name] = f.Folder
+		if f.Module != "" {
+			s.files[f.Module] = append(s.files[f.Module], f.Name)
+		}
 	}
 	for _, n := range nodes {
 		s.graph[n.Module] = n
@@ -249,10 +256,7 @@ func (s *librarySnapshot) row(svc *mib.Service, module string) (MibLibraryRow, b
 	n, inGraph := s.graph[module]
 	switch {
 	case inGraph && n.Present:
-		r.File = n.File
-		if path, ok := s.paths[n.File]; ok {
-			r.Folder = filepath.Dir(path)
-		}
+		r.File, r.Folder = n.File, s.folders[n.File]
 		for _, f := range s.files[module] {
 			if f != n.File {
 				r.Others = append(r.Others, f)

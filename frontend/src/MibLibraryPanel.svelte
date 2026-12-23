@@ -226,9 +226,7 @@
   const t = (key, values) => get(_)(key, values ? { values } : undefined);
 
   // Switching a file on or off is the settings' flag (mibPathsStore), then a
-  // load: the state shown is the load's, so it is loaded at once. A file of
-  // an added folder the store has not listed yet is listed first, since the
-  // load asks only for what the store lists there.
+  // load: the state shown is the load's, so it is loaded at once.
   async function setSwitched(list, on) {
     const paths = get(mibPathsStore);
     if (!on) {
@@ -237,22 +235,13 @@
         count: imported.length, modules: imported.join(', '),
       }))) return;
     }
-    const added = new Set();
     for (const row of list) {
       const key = folderKeyOf(row.folder, mibFolder, paths.customPaths);
       if (!key) {
         notificationStore.add(t('mibLibrary.notSwitchable', { file: row.file }), 'warning');
         continue;
       }
-      if (key !== mibFolder) added.add(key);
       mibPathsStore.setMibEnabled(key, row.file, on);
-    }
-    for (const key of added) {
-      try {
-        mibPathsStore.setDetectedMibs(key, (await ListMibFiles(key)) || []);
-      } catch (e) {
-        /* the load reads what the store already lists */
-      }
     }
     selected = [];
     await mibStore.load();

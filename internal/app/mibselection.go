@@ -10,44 +10,36 @@ import (
 
 // mibPaths is the interface's snmplens_paths document (stores/mibPathsStore.js):
 // the folders added in the MIB settings, the files last found in each, and the
-// files switched on or off, by folder and name.
+// files switched on or off, by folder and name — in an added folder, a file's
+// path below it.
 type mibPaths struct {
 	CustomPaths  []string                          `json:"customPaths"`
 	DetectedMibs map[string][]string               `json:"detectedMibs"`
 	EnabledMibs  map[string]map[string]interface{} `json:"enabledMibs"`
 }
 
-// enabledMibFiles is what a load is given: every file of the MIB folder as it
-// is on disk, then every file last found in each added folder, less what was
-// switched off — a file nothing says anything about is on — and a name the MIB
-// folder already gave asked for once, since that file shadows the added
-// folder's copy. onDisk is the MIB folder listed now; nil falls back to the
-// list kept in the document.
+// enabledMibFiles is what a load is given: every file of the MIB folder, then
+// every file of each added folder, less what was switched off — a file nothing
+// says anything about is on — and a name an earlier folder already gave asked
+// for once, since that file shadows the later one's. onDisk is what each folder
+// holds now; one it does not say falls back to the list kept in the document.
 //
 // The renderer's rule is utils/mibSelection.js. The two are held to one table
 // of cases, testdata/mibselection.json, which both languages' tests read.
-func enabledMibFiles(p mibPaths, mibDir string, onDisk []string) []string {
-	if onDisk == nil {
-		onDisk = p.DetectedMibs[mibDir]
-	}
-	off := func(dir, name string) bool {
-		v, ok := p.EnabledMibs[dir][name]
-		return ok && v == false
-	}
+func enabledMibFiles(p mibPaths, mibDir string, onDisk map[string][]string) []string {
 	files := []string{}
 	seen := map[string]bool{}
-	for _, name := range onDisk {
-		if !off(mibDir, name) {
-			files = append(files, name)
-			seen[name] = true
+	for _, dir := range append([]string{mibDir}, p.CustomPaths...) {
+		held, ok := onDisk[dir]
+		if !ok {
+			held = p.DetectedMibs[dir]
 		}
-	}
-	for _, dir := range p.CustomPaths {
-		for _, name := range p.DetectedMibs[dir] {
-			if !off(dir, name) && !seen[name] {
-				files = append(files, name)
-				seen[name] = true
+		for _, name := range held {
+			if on, said := p.EnabledMibs[dir][name]; seen[name] || said && on == false {
+				continue
 			}
+			seen[name] = true
+			files = append(files, name)
 		}
 	}
 	return files
@@ -94,9 +86,12 @@ func (a *App) keptMibFiles() []string {
 		log.Printf("MIBs: %v; loading the MIB folder whole", err)
 	}
 	mibDir := a.GetPersistentMibDirectory()
-	onDisk, err := mib.ListMibFiles(mibDir)
-	if err != nil {
-		onDisk = nil
+	onDisk := map[string][]string{}
+	for _, f := range a.ListMibFolders(p.CustomPaths) {
+		onDisk[f.Path] = f.Files
+	}
+	if names, err := mib.ListMibFiles(mibDir); err == nil {
+		onDisk[mibDir] = names
 	}
 	a.mibService.SetDirectories(p.CustomPaths)
 	return enabledMibFiles(p, mibDir, onDisk)

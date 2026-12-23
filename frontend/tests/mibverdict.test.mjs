@@ -2,7 +2,7 @@
 // with it: one map every screen reads, the open file overlaid, counted and
 // ordered worst first.
 
-import { verdictMap, countVerdicts, byVerdict, isProblem, LEVELS, ICONS, FAILED, ERROR, WARNING, OK } from '../src/utils/mibVerdict.js';
+import { verdictMap, countVerdicts, failedLoads, byVerdict, isProblem, LEVELS, ICONS, FAILED, ERROR, WARNING, OK } from '../src/utils/mibVerdict.js';
 import { readFileSync } from 'node:fs';
 
 let failures = 0;
@@ -57,6 +57,20 @@ const statuses = [
   check('worst first', sorted.join() === LEVELS.join(), sorted.join());
   check('ok is not a problem, the rest are', !isProblem(OK) && [FAILED, ERROR, WARNING].every(isProblem));
   check('every level has an icon', LEVELS.every((l) => typeof ICONS[l] === 'string'));
+}
+
+/* --- what a load counts as failed ------------------------------------------ */
+{
+  const failed = failedLoads([
+    { fileName: 'A-MIB', success: true },
+    { fileName: 'B-MIB', success: false, diagnosis: { stage: 'parse' } },
+    { fileName: 'C-MIB', success: false, error: 'refused' },
+    { fileName: 'old/A-MIB', success: false, diagnosis: { stage: 'duplicate' } },
+  ]);
+  check('a file another one was loaded instead of did not fail', failed.map((d) => d.fileName).join() === 'B-MIB,C-MIB', JSON.stringify(failed));
+  check('no load, no failure', failedLoads(null).length === 0);
+  const go = readFileSync(new URL('../../pkg/mib/diagnose.go', import.meta.url), 'utf8');
+  check('the stage is Go\'s', /StageDuplicate\s*=\s*"duplicate"/.test(go));
 }
 
 /* --- the levels are Go's --------------------------------------------------- */

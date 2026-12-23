@@ -216,7 +216,9 @@ func sortNodes(node *Node) {
 	}
 }
 
-// ListMibFiles returns a list of MIB file names in the specified directory.
+// ListMibFiles lists the files of the MIB folder, whatever they are: the
+// folders in it are not entered, since what SnmpLens writes there is a file at
+// its top. A folder added in the settings is read by ReadFolder.
 func ListMibFiles(dirPath string) ([]string, error) {
 	var mibFiles []string
 
@@ -230,15 +232,18 @@ func ListMibFiles(dirPath string) ([]string, error) {
 	}
 
 	for _, entry := range entries {
-		if !entry.IsDir() {
-			name := entry.Name()
-			if name[0] != '.' && name != "README" && name != "LICENSE" && !isTransient(name) {
-				mibFiles = append(mibFiles, name)
-			}
+		if !entry.IsDir() && listed(entry.Name()) {
+			mibFiles = append(mibFiles, entry.Name())
 		}
 	}
 
 	return mibFiles, nil
+}
+
+// listed is whether a file of this name is looked at in a folder of MIBs, and
+// a folder entered.
+func listed(name string) bool {
+	return name[0] != '.' && name != "README" && name != "LICENSE" && !isTransient(name)
 }
 
 // isTransient reports whether a name is an editor or editor-crash artefact

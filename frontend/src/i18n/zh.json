@@ -763,6 +763,8 @@
       "systemHint": "其他软件（如 net-snmp）安装的 MIB。添加后，文件夹将在原位置加载：不会复制任何内容，软件包管理器更新的内容就是加载的内容。",
       "systemFiles": "{count} 个文件",
       "addPlaceholder": "输入或浏览 MIB 目录路径",
+      "addHint": "该文件夹及其所有子文件夹将在原位置读取：不会复制任何内容。",
+      "partial": "此文件夹内容过多，无法全部读取：只读取最靠近根目录的 MIB。请改为添加存放您的 MIB 的文件夹。",
       "reloadAll": "重新加载所有 MIB",
       "reloadingAll": "正在加载 MIB...",
       "reloadHint": "从所有目录重新加载已启用的 MIB",

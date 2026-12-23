@@ -9,7 +9,7 @@
   import { openInLibrary } from '../stores/mibView';
   import Icon from '../Icon.svelte';
   import MibSources from './MibSources.svelte';
-  import { BrowseDialog, ListMibFiles, OpenFolder, ListSystemMibDirectories } from '../../wailsjs/go/app/App';
+  import { BrowseDialog, ListMibFiles, ListMibFolders, OpenFolder, ListSystemMibDirectories } from '../../wailsjs/go/app/App';
   import { countVerdicts, LEVELS, ICONS as VERDICT_ICONS } from '../utils/mibVerdict';
   import { stateOfVerdict } from '../utils/mibLibrary';
 
@@ -22,11 +22,12 @@
   // files is what the single verdict was made to end.
 
   // The verdicts of the loaded files, counted: each count opens the Library
-  // at the modules in that state.
+  // at the modules in that state. A file another one declaring its module was
+  // loaded instead of is no module's.
   $: verdictCounts = countVerdicts(loadedVerdicts($mibStatusStore));
 
   function loadedVerdicts(statuses) {
-    return (Array.isArray(statuses) ? statuses : []).filter((s) => s && s.loaded && s.verdict).map((s) => s.verdict);
+    return (Array.isArray(statuses) ? statuses : []).filter((s) => s && s.loaded && !s.duplicate && s.verdict).map((s) => s.verdict);
   }
 
   let newMibPath = '';
@@ -42,7 +43,7 @@
 
   async function addSystemDir(path) {
     mibPathsStore.addPath(path);
-    await scanPathForMibs(path);
+    await scanAddedFolders();
   }
 
   onMount(() => {
@@ -50,9 +51,7 @@
     if (defaultMibPath) {
       scanPathForMibs(defaultMibPath);
     }
-    for (const path of get(mibPathsStore).customPaths) {
-      scanPathForMibs(path);
-    }
+    scanAddedFolders();
     Promise.resolve(ListSystemMibDirectories())
       .then((dirs) => { systemDirs = dirs || []; })
       .catch(() => { systemDirs = []; });
@@ -76,7 +75,7 @@
   async function handleAddPath() {
     if (newMibPath && newMibPath.trim()) {
       mibPathsStore.addPath(newMibPath.trim());
-      await scanPathForMibs(newMibPath.trim());
+      await scanAddedFolders();
       newMibPath = '';
     }
   }
@@ -88,6 +87,22 @@
     } catch (e) {
       console.error('Failed to scan path for MIBs:', e);
       mibPathsStore.setDetectedMibs(path, []);
+    }
+  }
+
+  // The added folders there is too much in to be read whole.
+  let partial = [];
+
+  // Every added folder, listed with the folders under it. All of them each
+  // time: one inside another is listed on its own, so adding or removing it
+  // changes what the other holds.
+  async function scanAddedFolders() {
+    try {
+      const folders = (await ListMibFolders(get(mibPathsStore).customPaths)) || [];
+      for (const f of folders) mibPathsStore.setDetectedMibs(f.path, f.files);
+      partial = folders.filter((f) => f.partial).map((f) => f.path);
+    } catch (e) {
+      console.error('Failed to list the added folders:', e);
     }
   }
 
@@ -106,6 +121,7 @@
     const t = get(_);
     if (confirm(t('settings.mibs.removeConfirm', { values: { path } }))) {
       mibPathsStore.removePath(path);
+      scanAddedFolders();
     }
   }
 </script>
@@ -174,6 +190,9 @@
           </div>
         </div>
       {/if}
+      {#if partial.includes(customPath)}
+        <p class="partial"><Icon name="triangle-alert" size={13} /> {$_('settings.mibs.partial')}</p>
+      {/if}
     </div>
   {/each}
 
@@ -190,6 +209,7 @@
       <button class="btn secondary" on:click={handleBrowseFolder}><Icon name="folder-open" size={15} /> {$_('common.browse')}</button>
       <button class="btn" on:click={handleAddPath} disabled={!newMibPath.trim()}><Icon name="plus" size={15} /> {$_('common.add')}</button>
     </div>
+    <p class="hint">{$_('settings.mibs.addHint')}</p>
 
     {#if offeredSystemDirs.length > 0}
       <div class="system-dirs">
@@ -331,6 +351,16 @@
     padding: 8px 12px;
     font-size: 0.9em;
     color: var(--text-dimmed);
+  }
+
+  .partial {
+    display: flex;
+    align-items: baseline;
+    gap: 6px;
+    margin: 0;
+    padding: 0 12px 10px;
+    color: var(--warning-color);
+    font-size: 0.85em;
   }
 
   .library-link {

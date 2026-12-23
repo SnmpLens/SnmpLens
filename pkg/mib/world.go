@@ -35,7 +35,43 @@ type world struct {
 
 	catOnce sync.Once
 	cat     Catalogue
+
+	saidOnce sync.Once
+	said     map[string]moduleReport
 }
+
+// moduleReport is what gomib said of one module: its diagnostics, and the
+// names it imports that resolved to nothing.
+type moduleReport struct {
+	diagnostics []gm.Diagnostic
+	unresolved  map[string]bool
+}
+
+// report is gomib's reports sorted by module, once per world. gomib keeps one
+// list for the whole load and hands out a copy of it, which was read whole for
+// every module: the square of what is loaded.
+func (w *world) report(module string) moduleReport {
+	w.saidOnce.Do(func() {
+		w.said = map[string]moduleReport{}
+		for _, d := range w.mib.Diagnostics() {
+			r := w.said[d.Module]
+			r.diagnostics = append(r.diagnostics, d)
+			w.said[d.Module] = r
+		}
+		for _, u := range w.mib.Unresolved() {
+			r := w.said[u.Module]
+			if r.unresolved == nil {
+				r.unresolved = map[string]bool{}
+			}
+			r.unresolved[u.Symbol] = true
+			w.said[u.Module] = r
+		}
+	})
+	return w.said[module]
+}
+
+// diagnosticsOf is what gomib said about a module, in the order it said it.
+func (w *world) diagnosticsOf(module string) []gm.Diagnostic { return w.report(module).diagnostics }
 
 var (
 	// current is the world every reader reads.
@@ -83,7 +119,10 @@ func newWorld(m *gm.Mib, modules []string) *world {
 // is capped with a full-slice expression, so a caller that appends allocates
 // its own array instead of writing into the cache.
 func (w *world) catalogue() Catalogue {
-	w.catOnce.Do(func() { w.cat = gomibSymbols(w.mib) })
+	w.catOnce.Do(func() {
+		w.cat = gomibSymbols(w.mib)
+		w.cat.names = w.cat.lookup()
+	})
 	c := w.cat
 	c.Modules = c.Modules[:len(c.Modules):len(c.Modules)]
 	c.Symbols = c.Symbols[:len(c.Symbols):len(c.Symbols)]

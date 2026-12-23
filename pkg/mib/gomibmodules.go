@@ -50,18 +50,6 @@ func gomibModuleRoot(m *gm.Mib, module string) string {
 	return subtreeRoot(oids, defined)
 }
 
-// gomibLoadedOf is which of modules a gomib load holds, for moduleGraph.
-func gomibLoadedOf(m *gm.Mib) func(modules []string) map[string]bool {
-	return func(modules []string) map[string]bool {
-		loaded := make(map[string]bool, len(modules))
-		for _, module := range modules {
-			mod := m.Module(module)
-			loaded[module] = mod != nil && !isSuccessorModule(mod.SourcePath())
-		}
-		return loaded
-	}
-}
-
 // asn1Roots are the arcs ASN.1 itself names. gomib files iso under SNMPv2-SMI
 // and keeps ccitt and joint-iso-ccitt as unnamed arcs it resolves by name, but
 // no module defines any of the three and none can be imported: the catalogue
@@ -139,16 +127,16 @@ func gomibSymbols(m *gm.Mib) Catalogue {
 	return cat
 }
 
-// gomibModuleQuality is moduleQuality's answer from gomib.
+// moduleQuality is what a module that loaded lost on the way.
 //
 // An object whose type nothing defines is in the module with no type, as it
 // was from gosmi. A definition whose parent nothing defines is not in the
 // module at all: gomib leaves it out and says so in an oid-orphan diagnostic,
 // whose message names it first (orphanName). gosmi kept it with an empty OID
-// outside the module's nodes, where moduleQuality never looked, so the load
-// succeeded and the object was gone without a word; this reports it.
-func gomibModuleQuality(m *gm.Mib, module string) []Diagnostic {
-	mod := m.Module(module)
+// outside the module's nodes, where nothing looked, so the load succeeded and
+// the object was gone without a word; this reports it.
+func (w *world) moduleQuality(module string) []Diagnostic {
+	mod := w.mib.Module(module)
 	if mod == nil {
 		return nil
 	}
@@ -159,8 +147,8 @@ func gomibModuleQuality(m *gm.Mib, module string) []Diagnostic {
 		}
 	}
 	seen := map[string]bool{}
-	for _, d := range m.Diagnostics() {
-		if d.Module != module || d.Code != gomibOidOrphan {
+	for _, d := range w.diagnosticsOf(module) {
+		if d.Code != gomibOidOrphan {
 			continue
 		}
 		if name := orphanName(d); !seen[name] {

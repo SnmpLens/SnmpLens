@@ -6,7 +6,7 @@
   import DependencyDiagram from './DependencyDiagram.svelte';
   import { mibSources } from '../stores/mibSources';
   import { notificationStore } from '../stores/notifications';
-  import { STATE_ICONS, inTree, actionsFor, smiDate, missingEntry, normaliseFolder, isLong } from '../utils/mibLibrary';
+  import { STATE_ICONS, inTree, actionsFor, smiDate, missingEntry, normaliseFolder, fileFolder, isLong } from '../utils/mibLibrary';
   import { ICONS as VERDICT_ICONS } from '../utils/mibVerdict';
   import { symbolsWanted } from '../utils/mibDependencies';
   import { OpenFolder, MibModuleInfo, MibDiagnose, MibDependencyGraph } from '../../wailsjs/go/app/App';
@@ -189,7 +189,7 @@
           <span class="mono">{shown.file}</span>
           {#if addedFolder}<span class="badge">{$_('mibLibrary.addedFolder')}</span>{/if}
           {#if shown.folder}
-            <button class="link" title={shown.folder} on:click={() => openFolder(shown.folder)}>
+            <button class="link" title={fileFolder(shown)} on:click={() => openFolder(fileFolder(shown))}>
               <Icon name="folder-open" size={13} /> {$_('mibLibrary.openFolder')}
             </button>
           {/if}

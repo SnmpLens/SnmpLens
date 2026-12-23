@@ -763,6 +763,8 @@
       "systemHint": "Des MIB installées par d'autres logiciels, comme net-snmp. Ajouté, un dossier se charge là où il est : rien n'est copié, et ce que le gestionnaire de paquets met à jour est ce qui se charge.",
       "systemFiles": "{count} fichiers",
       "addPlaceholder": "Saisissez ou parcourez un chemin de répertoire MIB",
+      "addHint": "Le dossier est lu avec tous ses sous-dossiers, là où il est : rien n’est copié.",
+      "partial": "Ce dossier en contient trop pour être lu en entier : seules les MIB les plus proches de sa racine sont lues. Ajoutez plutôt le dossier où se trouvent vos MIB.",
       "reloadAll": "Recharger tous les MIBs",
       "reloadingAll": "Chargement des MIBs...",
       "reloadHint": "Recharger tous les MIBs activés depuis tous les répertoires",

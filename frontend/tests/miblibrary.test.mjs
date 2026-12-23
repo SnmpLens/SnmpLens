@@ -5,7 +5,7 @@ import { icons } from '../src/icons.js';
 import {
   STATES, STATE_ICONS, LOADED, ERROR, FAILED, OFF, BUILT_IN, INDEX, MISSING,
   libraryQuery, totalOf, mergePage, normaliseFolder, folderKeyOf, switchedOn,
-  inTree, actionsFor, fetchable, fetchSummary, importedAmong, toggled, stateOfVerdict, shownFile, isLong, selectedRows, smiDate, missingEntry,
+  inTree, actionsFor, fetchable, fetchSummary, importedAmong, toggled, stateOfVerdict, shownFile, fileFolder, isLong, selectedRows, smiDate, missingEntry,
   lackingOffers,
 } from '../src/utils/mibLibrary.js';
 import { searchLibrary } from '../screenshots/library.js';
@@ -131,6 +131,13 @@ check('a file named after its module with an extension is not repeated',
 check('whatever its case', shownFile({ module: 'ACME-MIB', file: 'acme-mib.txt' }) === '');
 check('a file named otherwise is named', shownFile({ module: 'ACME-POE-MIB', file: 'acme-poe.mib' }) === 'acme-poe.mib');
 check('a module with no file has none', shownFile({ module: 'RFC-1212' }) === '');
+check('the folder a file is in says nothing more of its name',
+  shownFile({ module: 'ACME-MIB', file: 'acme/v2/ACME-MIB.my' }) === '' && shownFile({ module: 'ACME-MIB', file: 'acme/base.my' }) === 'acme/base.my');
+
+// The folder to open is the file's own, below the one the settings hold.
+check('a file at the top is in the folder itself', fileFolder({ folder: '/opt/mibs', file: 'ACME-MIB' }) === '/opt/mibs');
+check('one under it is in its own', fileFolder({ folder: '/opt/mibs', file: 'acme/v2/ACME-MIB.my' }) === '/opt/mibs/acme/v2');
+check('no folder, nothing to open', fileFolder({ file: 'ACME-MIB' }) === '' && fileFolder(null) === '');
 
 check('a short text is not folded', !isLong('The MIB module to describe active system processes.'));
 check('many lines are', isLong('a\nb\nc\nd\ne\nf\ng'));

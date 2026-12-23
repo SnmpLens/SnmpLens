@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"context"
 	"fmt"
-	"io"
 	"os"
 	"path/filepath"
 	"sort"
@@ -132,7 +131,7 @@ func (s *Service) diagnoseIn(fileName string, w *world, src *librarySource) Load
 func (s *Service) diagnoseVisiting(fileName string, w *world, src *librarySource, visiting map[string]bool) LoadDiagnosis {
 	d := LoadDiagnosis{FileName: fileName, Stage: StageRead}
 
-	path, err := s.resolve(fileName)
+	path, err := s.resolve(src.lib, fileName)
 	if err != nil {
 		d.Summary = err.Error()
 		return d
@@ -185,8 +184,8 @@ func (s *Service) diagnoseVisiting(fileName string, w *world, src *librarySource
 	// What gomib said about the module, worst first: what does not parse,
 	// what it imports from nowhere, and the rest.
 	var syntax, other []gm.Diagnostic
-	for _, gd := range w.mib.Diagnostics() {
-		if gd.Module != d.ModuleName || !gd.Severity.AtLeast(gm.SeverityError) {
+	for _, gd := range w.diagnosticsOf(d.ModuleName) {
+		if !gd.Severity.AtLeast(gm.SeverityError) {
 			continue
 		}
 		switch {
@@ -322,12 +321,7 @@ func quotedAt(msg string, n int) string {
 // missing, which is where ciscoMgmt comes from" is the same fact with the
 // reason this file needs it.
 func (s *Service) missingImports(mod *gm.Module, w *world, src *librarySource, visiting map[string]bool) []MissingModule {
-	unresolved := map[string]bool{}
-	for _, u := range w.mib.Unresolved() {
-		if u.Module == mod.Name() {
-			unresolved[u.Symbol] = true
-		}
-	}
+	unresolved := w.report(mod.Name()).unresolved
 	var out []MissingModule
 	for _, imp := range mod.Imports() {
 		from := w.mib.Module(imp.Module)
@@ -368,19 +362,17 @@ func (s *Service) missingImports(mod *gm.Module, w *world, src *librarySource, v
 	return out
 }
 
-// resolve locates a file inside the MIB directory.
+// resolve locates a file of the library, or one the MIB folder holds and a
+// load never asks for.
 //
-// Through resolveMibPath like every other method here: monitoring.db,
+// Through SafeMibPath like everything else that takes a name: monitoring.db,
 // service.json and the secret store all sit one directory above mibs/.
-func (s *Service) resolve(fileName string) (string, error) {
-	path, err := SafeMibPath(s.path, fileName)
-	if err != nil {
-		return "", fmt.Errorf("%s: %v", fileName, err)
-	}
-	// A file of an added folder, when the MIB folder has none of that name.
-	if _, statErr := os.Stat(path); os.IsNotExist(statErr) {
-		if p, ok := s.library().path(fileName); ok {
-			path = p
+func (s *Service) resolve(lib *library, fileName string) (string, error) {
+	path, ok := lib.path(fileName)
+	if !ok {
+		var err error
+		if path, err = SafeMibPath(s.path, fileName); err != nil {
+			return "", fmt.Errorf("%s is not in the MIB directory", fileName)
 		}
 	}
 	info, err := os.Stat(path)
@@ -529,46 +521,42 @@ func controlRatio(b []byte) float64 {
 	return float64(n) / float64(len(b))
 }
 
-// declaredModuleName reads only the head of a file: the module name is on the
-// first non-comment line, and reading 185 KB of every MIB to find it would
-// turn a diagnosis into a directory scan.
-func declaredModuleName(path string) string {
-	f, err := os.Open(path)
-	if err != nil {
-		return ""
-	}
-	defer f.Close()
-	head := make([]byte, 8192)
-	n, _ := io.ReadFull(f, head)
-	if n <= 0 {
-		return ""
-	}
-	content, _, _ := DecodeSource(head[:n])
-	return moduleNameOf(content)
-}
-
 // moduleNameOf finds the module name without a full parse: the word before
-// the first DEFINITIONS, past the object identifier a module may carry
+// DEFINITIONS, past the object identifier a module may carry
 // (`FOO-MIB { iso 3 6 1 } DEFINITIONS`), on the same line or an earlier one,
-// and first on its line, as every module header is written — so a sentence
-// that happens to say "definitions" names no module.
+// and first on its line, as every module header is written.
 //
 // It was read on the line of DEFINITIONS alone, and a module named on the line
 // above — twelve files of Cisco's and IEEE's in netdisco-mibs — declared
 // nothing. Under gosmi that cost little, since a file was loaded by its path
 // and found by its file name; the library indexes files by the module they
 // declare, so such a file was not a module at all.
+//
+// And DEFINITIONS is followed by "::=", past the way ASN.1 may say types are
+// tagged: "The definitions are in the folder beside" names no module, and
+// neither does the first "Definitions" of an RFC, whose module is further down.
 func moduleNameOf(content string) string {
 	var before []headerToken
+	name := "" // before a DEFINITIONS, until what follows it is read
 	for line := range strings.SplitSeq(content, "\n") {
 		for i, text := range headerTokens(stripComment(line)) {
-			if strings.EqualFold(text, "DEFINITIONS") {
-				return nameBefore(before)
+			switch word := strings.ToUpper(text); {
+			case word == "DEFINITIONS":
+				name = nameBefore(before)
+			case name != "" && strings.HasPrefix(word, "::="):
+				return name
+			case !headerTags[word]:
+				name = ""
 			}
 			before = append(before, headerToken{text: text, first: i == 0})
 		}
 	}
 	return ""
+}
+
+// headerTags are the words that may stand between DEFINITIONS and "::=".
+var headerTags = map[string]bool{
+	"EXPLICIT": true, "IMPLICIT": true, "AUTOMATIC": true, "TAGS": true, "EXTENSIBILITY": true, "IMPLIED": true,
 }
 
 type headerToken struct {
@@ -721,20 +709,25 @@ func plural(n int, one, many string) string {
 	return fmt.Sprintf("%d %s", n, many)
 }
 
-// SafeMibPath maps a file name to a path inside dir, refusing anything that
-// would land outside it.
+// SafeMibPath maps a file name to a path inside dir, refusing anything that is
+// not the name of a file directly in it.
 //
 // One implementation, shared with the editor's bridge methods: these read and
 // write, and monitoring.db, service.json and the secret store all sit one
 // directory above mibs/. Two copies of a containment check are two chances to
 // fix only one of them.
+//
+// A path is refused, where its last element used to be taken: "cisco/CISCO-SMI"
+// is a file of an added folder (LibraryFile.Name), and the file of the MIB
+// folder called CISCO-SMI is another one, which nothing asked to write or
+// delete.
 func SafeMibPath(dir, name string) (string, error) {
-	clean := filepath.Base(strings.TrimSpace(name))
-	if clean == "" || clean == "." || clean == string(filepath.Separator) {
+	clean := strings.TrimSpace(name)
+	if clean == "" || clean == "." || clean != filepath.Base(clean) {
 		return "", fmt.Errorf("invalid MIB file name %q", name)
 	}
 	full := filepath.Join(dir, clean)
-	// Belt and braces: Base should make this impossible, but the check is
+	// Belt and braces: the check above should make this impossible, but it is
 	// cheap and the consequence of being wrong is writing outside the folder.
 	if filepath.Dir(full) != filepath.Clean(dir) {
 		return "", fmt.Errorf("refusing a MIB path outside the MIB directory: %q", name)

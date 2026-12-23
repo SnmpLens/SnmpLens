@@ -195,6 +195,61 @@ END
 	}
 }
 
+// A file of a folder under one added in the settings is read by the name the
+// library gives it, loaded, and loaded again once it changed.
+func TestTheAgentReadsTheFoldersUnderAnAddedOne(t *testing.T) {
+	a := newBackupApp(t)
+	copyMib(t, a, "SNMPv2-SMI")
+	added := t.TempDir()
+	if err := a.StateSave(mibPathsKey, `{"customPaths":["`+jsonEscape(added)+`"]}`); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Mkdir(filepath.Join(added, "poe"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	text := "ACME-MIB DEFINITIONS ::= BEGIN\nIMPORTS enterprises FROM SNMPv2-SMI;\nacme OBJECT IDENTIFIER ::= { enterprises 99999 }\nEND\n"
+	path := filepath.Join(added, "poe", "ACME-MIB")
+	if err := os.WriteFile(path, []byte(text), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	// A module of that name being written in the editor is another file.
+	if err := a.MibEditorSaveDraft("ACME-MIB", "a draft"); err != nil {
+		t.Fatal(err)
+	}
+	_ = a.allowAgent(true)
+	r := NewAgentReader(a.configDir)
+	ctx := context.Background()
+	mibs, err := r.MIBs(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := mibs.OIDOf("acme"); err != nil {
+		t.Errorf("the module is not loaded: %v", err)
+	}
+	if f, err := r.MibFile(ctx, "poe/ACME-MIB"); err != nil || f.Text != text || f.Unsaved {
+		t.Errorf("its file: %+v, %v", f, err)
+	}
+	if f, err := r.MibFile(ctx, "ACME-MIB"); err != nil || f.Text != "a draft" || !f.Unsaved {
+		t.Errorf("the draft: %+v, %v", f, err)
+	}
+	for _, name := range []string{"poe", "poe/../poe/ACME-MIB", path, "../agent.json", ""} {
+		if f, err := r.MibFile(ctx, name); err == nil {
+			t.Errorf("%q is read: %+v", name, f)
+		}
+	}
+
+	if err := os.WriteFile(path, []byte(strings.ReplaceAll(text, "acme ", "acmeNow ")), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	r.checked = r.checked.Add(-mibCheckEvery)
+	if mibs, err = r.MIBs(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := mibs.OIDOf("acmeNow"); err != nil {
+		t.Errorf("its new version is not loaded: %v", err)
+	}
+}
+
 // A module found is in the state the Library gives it, its file the only one
 // judged.
 func TestAModuleFoundIsJudgedAsTheLibraryJudgesIt(t *testing.T) {

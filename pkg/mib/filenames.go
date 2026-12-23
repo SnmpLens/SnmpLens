@@ -31,7 +31,10 @@ func namedAfter(file, module string) bool {
 func NamedAfter(file, module string) bool { return namedAfter(file, module) }
 
 // DeclaredModule is the module a MIB file declares, read from its head.
-func DeclaredModule(path string) string { return declaredModuleName(path) }
+func DeclaredModule(path string) string {
+	h, _ := readHead(path)
+	return h.module
+}
 
 // FileNameFor is the name a file declaring module is stored under: its own if
 // it is named after the module, the module's otherwise, keeping an extension

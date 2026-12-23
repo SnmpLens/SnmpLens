@@ -198,7 +198,7 @@ at, is on [the comparison page](https://snmplens.com/comparison.html).
 - **Custom MIBs** — load your own MIB files from a persistent directory, and switch any module off
 - **Drag & Drop Import** — drop MIB files or folders anywhere in the app. Recursive folder scanning and duplicate detection
 - **Why a MIB did not load** — the stage it reached, the line and column with an excerpt, the imports that could not be satisfied and the symbols each was needed for, and a plain answer for the files people download by mistake (an HTML page, a PDF, a zip, UTF-16)
-- **Folders loaded where they are** — any folder of your own, and on Linux net-snmp's, offered when it holds MIBs
+- **Folders loaded where they are** — any folder of your own, with every folder under it, and on Linux net-snmp's, offered when it holds MIBs
 
 ### MIB Library (`Ctrl + 7`)
 
@@ -775,7 +775,7 @@ The standard MIBs are bundled and extracted on first run; vendor MIBs are yours 
 
 - **Import** — drop the files or a folder on the window. A file that is not a MIB at all — an HTML page saved by mistake, a PDF, a ZIP, a file in UTF-16 — is named as such rather than reported as a failed load. A module is stored once, under the name it declares: a vendor's folder holding several releases of one keeps the newest, and the report says which and lets you take another.
 - **Fetch** — a module you do not have, found in the MIB Library (`Ctrl + 7`) with *With the sources*, or from an OID no loaded MIB names, is downloaded with every module it imports that you lack.
-- **A folder where it is** — *Settings → MIBs* adds a folder that loads in place, without copying anything; on Linux, net-snmp's folders are offered when they hold files.
+- **A folder where it is** — *Settings → MIBs* adds a folder that loads in place, with every folder under it and without copying anything; on Linux, net-snmp's folders are offered when they hold MIBs. What is not a MIB in it is left alone.
 - **Switch on and off** — any module can be switched off in the Library without being deleted. What is loaded is what the MIB tree shows, and what names OIDs everywhere else; the Library names a module another one imports and nobody has, and draws what imports what.
 - **Diagnose** — when a MIB does not load, SnmpLens says why: the stage it stopped at (read, content, parse, imports, build, semantic), the line and column with an excerpt, and the chain followed to its root when a dependency fails too. A module can also load *and* be broken — an import you do not have resolves to nothing — which is why **Diagnose** is offered on successes too.
 - **Edit** — the MIB tab's Editor edits the MIBs in your directory, or opens one from anywhere and saves it in, with highlighting, syntax and semantic checks as you type, an outline, and fixes for missing IMPORTS. A bundled MIB is backed up before it is overwritten and can be restored.

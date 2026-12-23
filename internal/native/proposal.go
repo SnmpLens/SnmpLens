@@ -202,13 +202,9 @@ func (u *ui) proposalFailed(pr *proposal, err error) {
 // nobody has saved yet.
 func (u *ui) applyMib(pr *proposal) {
 	e, in := &u.editor, pr.mib
-	name, err := app.MibFileName(in.File)
-	if err != nil {
-		u.proposalFailed(pr, err)
-		return
-	}
+	name := strings.TrimSpace(in.File)
 	put := func() {
-		text := in.Text
+		text, err := in.Text, error(nil)
 		if len(in.Edits) > 0 {
 			if text, err = agent.ApplyEdits(e.buffer, in.Edits); err != nil {
 				pr.state, pr.problem = proposalOffered, u.tr.T("native.assistant.moved", "name", name)
@@ -229,8 +225,13 @@ func (u *ui) applyMib(pr *proposal) {
 	go func() {
 		_, err := src.MibEditorRead(name)
 		u.m.post(func() {
-			if err != nil && len(in.Edits) > 0 {
-				u.proposalFailed(pr, err)
+			bad := err
+			if err != nil && len(in.Edits) == 0 {
+				// A new module: its name is a file's to be, not a path.
+				_, bad = app.MibFileName(name)
+			}
+			if bad != nil {
+				u.proposalFailed(pr, bad)
 				return
 			}
 			// Asked about first when the file open has changes; answered no,

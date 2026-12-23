@@ -128,7 +128,8 @@ func TestAProposalOpensItsFile(t *testing.T) {
 
 	pr = s.proposed(p, agent.ToolProposeMib, agent.MibProposal{File: "../service.json", Text: "x"}, false)
 	s.push(&pr.apply)
-	if pr.problem == "" || e.src.Name != "OTHER-MIB" {
+	s.settle("the path refused", func() bool { return pr.problem != "" })
+	if pr.state != proposalOffered || e.src.Name != "OTHER-MIB" {
 		t.Errorf("a path is taken: %+v", pr)
 	}
 }

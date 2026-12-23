@@ -6,6 +6,7 @@ import (
 	"io"
 	"os"
 	"os/exec"
+	"path"
 	"path/filepath"
 	"regexp"
 	"runtime"
@@ -435,36 +436,35 @@ func (a *App) MibEditorExportWithDependencies(names []string) (MibExportResult, 
 }
 
 // exportClosure is the files to export for names: each one, and the file of
-// every module they import, transitively, as the directory holds them.
+// every module they import, transitively, as the library holds them.
 func (a *App) exportClosure(names []string) (files, missing []string, err error) {
 	graph, err := a.mibService.ModuleGraph()
 	if err != nil {
 		return nil, nil, err
 	}
 	byModule := map[string]mib.GraphNode{}
-	byFile := map[string]mib.GraphNode{}
 	for _, n := range graph {
 		byModule[n.Module] = n
-		if n.Present {
-			byFile[n.File] = n
-		}
+	}
+	byName := map[string]mib.LibraryFile{}
+	for _, f := range a.mibService.Files() {
+		byName[f.Name] = f
 	}
 	seenFile := map[string]bool{}
 	seenModule := map[string]bool{}
 	var queue []string
 	for _, name := range names {
-		if _, err := a.resolveMibPath(name); err != nil {
-			return nil, nil, err
-		}
-		n, ok := byFile[filepath.Base(name)]
+		f, ok := byName[name]
 		if !ok {
-			return nil, nil, fmt.Errorf("%s is not a MIB in the directory", name)
+			return nil, nil, fmt.Errorf("%s is not a MIB of the library", name)
 		}
-		if !seenFile[n.File] {
-			seenFile[n.File] = true
-			files = append(files, n.File)
+		if !seenFile[name] {
+			seenFile[name] = true
+			files = append(files, name)
 		}
-		queue = append(queue, n.Module)
+		// The module is this file, whichever one is loaded.
+		seenModule[f.Module] = true
+		queue = append(queue, f.Imports...)
 	}
 	for len(queue) > 0 {
 		module := queue[0]
@@ -491,19 +491,27 @@ func (a *App) exportClosure(names []string) (files, missing []string, err error)
 	return files, missing, nil
 }
 
-// writeMibZip writes the files, as they are on disk, under their own names.
+// writeMibZip writes the files, as they are on disk, side by side under their
+// own names. A second file of one name — two vendors have a PriL3mgmt.mib —
+// keeps the folder it is in.
 func (a *App) writeMibZip(w io.Writer, files []string) error {
+	at := map[string]string{}
+	for _, f := range a.mibService.Files() {
+		at[f.Name] = f.Path
+	}
 	zw := zip.NewWriter(w)
+	taken := map[string]bool{}
 	for _, name := range files {
-		path, err := a.resolveMibPath(name)
+		raw, err := os.ReadFile(at[name])
 		if err != nil {
 			return err
 		}
-		raw, err := os.ReadFile(path)
-		if err != nil {
-			return err
+		as := path.Base(name)
+		if taken[strings.ToLower(as)] {
+			as = name
 		}
-		entry, err := zw.Create(filepath.Base(path))
+		taken[strings.ToLower(as)] = true
+		entry, err := zw.Create(as)
 		if err != nil {
 			return err
 		}

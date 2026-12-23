@@ -1,10 +1,11 @@
 package kit
 
 import (
-	"fmt"
 	"os"
 	"path/filepath"
+	"reflect"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -98,23 +99,27 @@ func TestTheColoursAreTheStylesheets(t *testing.T) {
 	_ = coloursOf(lightTokens, false)
 }
 
-func TestTheWindowIsSetInInter(t *testing.T) {
+// The weights the window draws in: Inter in Normal, Medium and SemiBold, the
+// monospace in Normal, and the Chinese in each weight the search for Inter's
+// may ask of it.
+func TestTheEmbeddedFacesAreTheWindows(t *testing.T) {
 	faces, err := Fonts()
 	if err != nil {
 		t.Fatal(err)
 	}
-	weights := map[string]map[string]bool{Typeface: {}, Mono: {}}
+	got := map[string][]string{}
 	for _, f := range faces {
-		w, ok := weights[string(f.Font.Typeface)]
-		if !ok {
-			t.Errorf("a face of %q among the embedded fonts", f.Font.Typeface)
-			continue
-		}
-		w[fmt.Sprint(f.Font.Weight)] = true
+		got[string(f.Font.Typeface)] = append(got[string(f.Font.Typeface)], f.Font.Weight.String())
 	}
-	// The weights the window draws in: Inter in Normal, Medium and SemiBold,
-	// the monospace in Normal.
-	if len(weights[Typeface]) != 3 || len(weights[Mono]) != 1 {
-		t.Errorf("weights %v, want Inter's three and the monospace's one", weights)
+	for family := range got {
+		slices.Sort(got[family])
+	}
+	want := map[string][]string{
+		"Inter":          {"Medium", "Normal", "SemiBold"},
+		"JetBrains Mono": {"Normal"},
+		han:              {"Bold", "Medium", "Normal"},
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("the embedded faces are %v, want %v", got, want)
 	}
 }

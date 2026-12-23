@@ -50,10 +50,9 @@ func (th *Theme) Code(size unit.Sp, col color.NRGBA, s string) LabelStyle {
 }
 
 // Bold is the weight the stylesheet calls bold, Inter's SemiBold: the
-// heaviest face embedded. It asks for 700 and not for SemiBold's 600, which
-// draws the same Latin — the closest face of Inter — while text Inter lacks
-// falls back to the system's bold: asked for 600, Noto Sans CJK, which has a
-// Regular and a Bold, drew no Chinese at all (measured with Gio v0.10.3).
+// heaviest face of Inter embedded. It asks for 700 and not for SemiBold's 600,
+// which draws the same Latin, because 700 is the weight most of the system's
+// fonts have, and the search Gio falls back to takes no other (faces.go).
 func (l LabelStyle) Bold() LabelStyle { l.Weight = font.Bold; return l }
 
 // Medium and Wrapped return the label changed.
@@ -65,8 +64,43 @@ func (l LabelStyle) Wrapped(lines int) LabelStyle {
 func (l LabelStyle) Aligned(a text.Alignment) LabelStyle { l.Align = a; return l }
 
 func (l LabelStyle) Layout(gtx C) D {
+	face := l.th.FaceFor(l.Face, l.Text)
+	if face == l.Face {
+		return l.in(gtx, face)
+	}
+	return l.th.onLine(gtx, l.Face, l.Size, l.MaxLines == 1, func(gtx C) D { return l.in(gtx, face) })
+}
+
+// in lays the text out in a typeface.
+func (l LabelStyle) in(gtx C, face font.Typeface) D {
 	w := widget.Label{Alignment: l.Align, MaxLines: l.MaxLines, Truncator: "…"}
-	return w.Layout(gtx, l.th.Shaper, font.Font{Typeface: l.Face, Weight: l.Weight}, l.Size, l.Text, colourOp(gtx, l.Colour))
+	return w.Layout(gtx, l.th.Shaper, font.Font{Typeface: face, Weight: l.Weight}, l.Size, l.Text, colourOp(gtx, l.Colour))
+}
+
+// onLine lays out w, text the system's fonts may draw, on the line face makes:
+// its first baseline where face's is and, when it is one line, as tall. A
+// font's own line may be half as tall again, and all of it below the text:
+// left to it, the text sat above the middle of a row grown for it.
+func (th *Theme) onLine(gtx C, face font.Typeface, size unit.Sp, one bool, w layout.Widget) D {
+	m := op.Record(gtx.Ops)
+	line := LabelStyle{th: th, Text: "0", Size: size, MaxLines: 1}.in(gtx, face)
+	m.Stop()
+	m = op.Record(gtx.Ops)
+	dims := w(gtx)
+	call := m.Stop()
+
+	base := line.Size.Y - line.Baseline
+	up := base - (dims.Size.Y - dims.Baseline)
+	t := op.Offset(image.Pt(0, up)).Push(gtx.Ops)
+	call.Add(gtx.Ops)
+	t.Pop()
+	dims.Size.Y += up
+	if one {
+		dims.Size.Y = line.Size.Y
+	}
+	dims.Size = gtx.Constraints.Constrain(dims.Size)
+	dims.Baseline = dims.Size.Y - base
+	return dims
 }
 
 // colourOp is the material text is painted with.

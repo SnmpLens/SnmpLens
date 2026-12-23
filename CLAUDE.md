@@ -282,6 +282,14 @@ and shown together by `go run ./internal/native/gallery` (`-shot kit.png` draws 
 by `go run ./internal/native/icon/gen` and held to it by a test. `internal/native/i18n` reads the webview's locale
 files, which `main.go` embeds, as svelte-i18n reads them: a message asked for without values, or one it cannot
 format, is shown as written. Every key the window asks for is a literal, and `keys_test.go` holds each to `en.json`.
+**It carries the Chinese it is written in** (`kit/faces.go`, #345): Noto Sans SC cut to the characters of `zh.json` by
+`kit/fonts/han.py`, to be run again when a message needs another, which a test says. Left to Gio's search of the
+system's fonts, a character at a time and at one exact weight, the interface had holes on macOS, two faces in a word on
+Windows and no Chinese at all in the browser demo. A text with any character past the embedded ones, which a device or a
+person wrote, is drawn whole by the system's families, named in order (`FaceFor`) and set on Inter's line (`onLine`),
+since a font's own line may be half as tall again. A face is cut WITH the space: one after a Chinese word is drawn by
+that word's face, and was a hole as wide as a character. So a text is drawn through `kit`'s labels and fields, never
+with a typeface of its own.
 The shell is the webview's (step 4b): its header as the title bar, its eight tabs and shortcuts, its MIB panel
 folding with the width (`panel.go`: docked from 1200 dp, a rail from 900, a drawer below) and resized from its edge
 within the webview's bounds, by the pointer or the arrows. What the header shows is

@@ -5,10 +5,8 @@ import (
 	"image/color"
 	"unicode"
 
-	"gioui.org/font"
 	"gioui.org/op"
 	"gioui.org/unit"
-	"gioui.org/widget"
 )
 
 // Span is a run of a paragraph's text: plain, bold, or code in the
@@ -97,18 +95,16 @@ func (r RichStyle) Layout(gtx C) D {
 		g := gtx
 		g.Constraints.Min = image.Point{}
 		g.Constraints.Max.X = width
-		f := font.Font{Typeface: Typeface}
-		size := r.Size
-		if w.bold {
-			f.Weight = font.Bold
-		}
+		l := r.th.Label(r.Size, r.Colour, w.text)
 		if w.code {
-			f.Typeface = Mono
-			size = r.Size * 0.92
+			l = r.th.Code(r.Size*0.92, r.Colour, w.text)
 			g.Constraints.Max.X = max(width-2*pad, 0)
 		}
+		if w.bold {
+			l = l.Bold()
+		}
 		m := op.Record(gtx.Ops)
-		dims := widget.Label{MaxLines: 1, Truncator: "…"}.Layout(g, r.th.Shaper, f, size, w.text, colourOp(gtx, r.Colour))
+		dims := l.Layout(g)
 		call := m.Stop()
 		p := placed{call: call, w: dims.Size.X, h: dims.Size.Y, asc: dims.Size.Y - dims.Baseline, code: w.code}
 		if w.code {

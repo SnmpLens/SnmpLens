@@ -4,6 +4,7 @@ import (
 	"strings"
 	"testing"
 
+	"SnmpLens/internal/native/kit"
 	"SnmpLens/pkg/mib"
 )
 
@@ -61,5 +62,29 @@ func TestTheUnderlinesAreTheWebviews(t *testing.T) {
 	}
 	if n := len(underlineSpans("abc", many)); n != maxUnderlines {
 		t.Errorf("%d underlines", n)
+	}
+}
+
+// A file whose comments go past the characters embedded is laid out in the
+// system's faces, and for as long as it holds them.
+func TestAFileInChineseIsLaidOutInTheSystemsFaces(t *testing.T) {
+	s, e := editorShell(t)
+	s.openFile(e, "ACME-MIB")
+	sf, th := e.surface, s.u.th
+	face := func() string {
+		s.frame()
+		return string(sf.ed.TextView().Font.Typeface)
+	}
+	if got := face(); got != kit.Mono {
+		t.Fatalf("a file in ASCII is laid out in %s", got)
+	}
+	doc := "-- 上海浦东机房\n" + sf.text()
+	sf.setText(doc, th)
+	if got, want := face(), string(th.FaceFor(kit.Mono, doc)); got != want || got == kit.Mono {
+		t.Errorf("a file with a comment in Chinese is laid out in %s, want %s", got, want)
+	}
+	sf.setText("-- in English\n", th)
+	if got := face(); got != kit.Mono {
+		t.Errorf("back in ASCII, it is laid out in %s", got)
 	}
 }

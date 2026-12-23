@@ -50,7 +50,9 @@ type smiSurface struct {
 	// asked of the editor waits in the rest for its frame.
 	version                       int
 	wantFind, wantGoto, wantClose bool
-	step                          int
+	// faced is the version the typeface was chosen for.
+	faced int
+	step  int
 	// fresh is a text set and not laid out yet. gvcode places a caret
 	// through its layout of the text, made with the shaper of the last
 	// frame that drew it: a surface no frame has drawn has none, and an
@@ -566,6 +568,12 @@ func (s *smiSurface) changedBy(ok bool) bool {
 
 func (s *smiSurface) layout(gtx C, th *kit.Theme) D {
 	s.style(th)
+	if s.faced != s.version {
+		// The system's faces, for a file with comments in Chinese, and for no
+		// other: naming them takes a large file half as long again to lay out.
+		s.faced = s.version
+		s.ed.WithOptions(gvcode.WithFont(font.Font{Typeface: th.FaceFor(kit.Mono, s.ed.Text())}))
+	}
 	area := clip.Rect{Max: gtx.Constraints.Max}.Push(gtx.Ops)
 	s.trackHover(gtx, th)
 	dims := s.ed.Layout(gtx, th.Shaper)

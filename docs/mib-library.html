@@ -188,19 +188,28 @@ try {
         afterwards: MIBs you add live beside them and are loaded the same way.
       </p>
       <p>
-        Add your own by dropping files — or whole folders — anywhere on the window. Folders
-        are scanned recursively, and a file is stored under the module it declares, whatever
-        it is called. An archive often holds one folder per release with the same file names
-        in each: the import keeps one file per module, one that reads and carries the newest
-        date, says which it kept and why, and lets you import another version instead. The
-        report is one row per module, and opens only when there is something to read.
-      </p>
-      <p>
-        A folder that already holds MIBs — net-snmp's, a vendor's collection — can be added
-        in <em>Settings &gt; MIBs</em> instead, and loads from where it is. A file name two
+        A folder that already holds MIBs — net-snmp's, a vendor's, or a collection with a folder
+        for each vendor — is added in <em>Settings &gt; MIBs</em>, and loads from where it is
+        with every folder under it: nothing is copied, and what is not a MIB is left out. A file
+        in a subfolder is named by its path, <code>cisco/CISCO-SMI.my</code>. A name two added
         folders both hold is read from the first, the MIB directory before any other; when two
         files declare the same module, one is kept — one that parses, then the newer revision —
         and the other is reported as a duplicate, with the reason.
+      </p>
+      <p>
+        A collection of thousands takes time and memory. The 4&nbsp;887 MIBs of netdisco-mibs,
+        added as one folder, load in about 20 seconds and take about 3&nbsp;GB, so add the
+        folders of the vendors you have rather than all of them. A folder holding more than
+        50&nbsp;000 files and folders is read in part, from its top down, and the settings say so.
+      </p>
+      <p>
+        In the classic window, dropping files — or whole folders — anywhere on it copies them
+        into the MIB directory instead. Folders are scanned recursively, and a file is stored
+        under the module it declares, whatever it is called. A download often holds one folder
+        per release with the same file names in each: the import keeps one file per module, one
+        that reads and carries the newest date, says which it kept and why, and lets you import
+        another version instead. The report is one row per module, and opens only when there is
+        something to read.
       </p>
       <div class="note">
         <p style="margin:0">

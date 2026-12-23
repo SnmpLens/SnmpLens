@@ -334,7 +334,8 @@ try {
     SnmpLens does not need your MIBs copied. Open Settings (<kbd>Ctrl ,</kbd>), then
     <em>MIBs</em>; under <em>Add Custom MIB Directory</em>, type the folder's path or
     <em>Browse</em> to it, then <em>Add</em>. The folder <a href="mib-library.html#mibs">loads
-    from where it is</a>: nothing is copied, and there is no limit on what it holds.
+    from where it is</a>, with every folder under it: nothing is copied, and up to 50&nbsp;000
+    files are read.
   </p>
   <p>
     To find yours: iReasoning's Options window lists the MIB files it loads on its
@@ -366,8 +367,8 @@ try {
     </li>
   </ul>
   <p>
-    Dropping files or a folder on the window copies them instead, into SnmpLens's MIB folder,
-    each stored under the module it declares.
+    In the classic window, dropping files or a folder on it copies them instead, into
+    SnmpLens's MIB folder, each stored under the module it declares.
   </p>
   <p>
     When a walk returns an OID that no loaded MIB names down to an object, the row offers

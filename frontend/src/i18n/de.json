@@ -2458,6 +2458,25 @@
       "error": "Fehlgeschlagen",
       "refused": "Abgelehnt",
       "problem": "Der Zugriff konnte nicht gelesen werden, daher ist nichts erlaubt: {error}"
+    },
+    "operations": {
+      "addToGet": "Zum GET hinzufügen",
+      "added": "{name} hinzugefügt: Das GET fragt {count, plural, one {# OID} other {# OIDs}} ab",
+      "oidsPlaceholder": "Eine OID oder mehrere, durch Kommas oder Leerzeichen getrennt",
+      "refresh": "Aktualisieren alle:",
+      "refreshOff": "Aus",
+      "refreshHint": "Liest dies im gewählten Abstand erneut, solange dieser Tab offen ist. Was sich seit dem letzten Lesen geändert hat, wird markiert, und der Verlauf bleibt unverändert.",
+      "readAt": "Gelesen um {time}",
+      "missed": "Keine neuere Antwort, dies sind die zuletzt gelesenen Werte: {error}",
+      "openFile": "Datei öffnen…",
+      "openWalk": "Einen Walk öffnen",
+      "walkOpened": "{file}: {count, plural, one {# Objekt} other {# Objekte}} gelesen",
+      "walkSkipped": "{count, plural, one {# Zeile} other {# Zeilen}} nicht lesbar; die erste: {first}",
+      "walkNotOpened": "Die Datei konnte nicht als Walk geöffnet werden: {error}",
+      "fileHint": "Aus einer Datei gelesen: Kein Gerät wurde gefragt. Wählen Sie im MIB-Baum eine Tabelle, um sie aus dieser Datei zu sehen.",
+      "notInFile": "{file} enthält nichts von {name}",
+      "saveWalk": "Walk speichern",
+      "walkSavedPart": "Gespeichert, ohne {count, plural, one {# Objekt} other {# Objekte}}, für die das Format keinen Typ hat"
     }
   }
 }

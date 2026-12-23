@@ -4,6 +4,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 
 	"gioui.org/io/key"
 	"gioui.org/layout"
@@ -195,6 +196,7 @@ func (u *ui) conceptModel(c *resultCard, t *opTable) kit.TableModel {
 	return kit.TableModel{
 		Columns: cols,
 		Rows:    len(c.rows),
+		Version: c.version,
 		Key:     func(r int) any { return c.rows[r].instance },
 		Text:    text,
 		SortKey: func(r, col int) string {
@@ -234,10 +236,14 @@ func (u *ui) conceptModel(c *resultCard, t *opTable) kit.TableModel {
 			if !ok {
 				return th.Code(size, th.C.Muted, "-").Layout(gtx)
 			}
-			return th.Code(size, th.C.Text, cell.value).Layout(gtx)
+			return u.marked(gtx, c.changed[cell.oid], th.Code(size, th.C.Text, cell.value).Layout)
 		},
 	}
 }
+
+// writable says rows of the table can be created and destroyed: it has a
+// RowStatus, and there is a device behind it.
+func (s *opShown) writable() bool { return s.file == "" && s.table.info.RowStatusOid != "" }
 
 // cellAt is the varbind under column col of row r, and whether there is one.
 func (t *opTable) cellAt(c *resultCard, r, col int) (conceptCell, bool) {
@@ -273,6 +279,8 @@ func (t *opTable) rowText(r conceptRow) string {
 func (u *ui) cellMenuItems(hasCell, rowStatus bool) []kit.MenuItem {
 	tr := u.tr
 	items := []kit.MenuItem{
+		{Label: tr.T("native.operations.addToGet"), Icon: "plus", Off: !hasCell},
+		{Line: true},
 		{Label: tr.T("common.copyValue"), Icon: "copy", Off: !hasCell},
 		{Label: tr.T("common.copyOid"), Icon: "route", Off: !hasCell},
 		{Label: tr.T("results.copyOidValue"), Icon: "copy", Off: !hasCell},
@@ -289,13 +297,14 @@ func (u *ui) cellMenuItems(hasCell, rowStatus bool) []kit.MenuItem {
 
 // The menu's actions, by their place in cellMenuItems.
 const (
-	cellCopyValue    = 0
-	cellCopyOID      = 1
-	cellCopyOIDValue = 2
-	cellCopyRow      = 4
-	cellCopyIndex    = 5
-	cellCopyColumn   = 6
-	cellDeleteRow    = 8
+	cellAddToGet     = 0
+	cellCopyValue    = 2
+	cellCopyOID      = 3
+	cellCopyOIDValue = 4
+	cellCopyRow      = 6
+	cellCopyIndex    = 7
+	cellCopyColumn   = 8
+	cellDeleteRow    = 10
 )
 
 // cellAsk is the cell the menu was opened on.
@@ -456,7 +465,12 @@ func (u *ui) writeRow(target string, vars []snmp.SetVar, label string, destroy b
 		}
 		u.m.post(func() {
 			o.busy = false
-			if ok && again >= 0 {
+			switch {
+			case !ok:
+			case o.shown != nil && o.shown.refresh.period > 0:
+				// It reads itself again: now, and not in a while.
+				o.shown.refresh.next = time.Time{}
+			case again >= 0:
 				u.send(again, u.operation(again))
 			}
 		})
@@ -483,7 +497,7 @@ func (u *ui) tableUpdate(gtx C, ci int, c *resultCard) {
 	if !o.shown.tableView {
 		return
 	}
-	if c.newRowBtn.Clicked(gtx) && t.info.RowStatusOid != "" {
+	if c.newRowBtn.Clicked(gtx) && o.shown.writable() {
 		u.startNewRow(t, c.res.Target)
 	}
 	m := u.conceptModel(c, t)
@@ -532,6 +546,8 @@ func (u *ui) cellChosen(gtx C, i int) {
 	cell, _ := t.cellAt(c, a.row, a.col)
 	tr := u.tr
 	switch i {
+	case cellAddToGet:
+		u.addToGet(cell.oid, t.columnName(a.col, "")+"."+row.instance)
 	case cellCopyValue:
 		u.copyAs(gtx, cell.value, tr.T("common.value"))
 	case cellCopyOID:
@@ -546,7 +562,7 @@ func (u *ui) cellChosen(gtx C, i int) {
 		name := t.columnName(a.col, tr.T("results.index"))
 		u.copyAs(gtx, name, name)
 	case cellDeleteRow:
-		if t.info.RowStatusOid != "" {
+		if o.shown.writable() {
 			o.destroying = &rowWrite{target: c.res.Target, instance: row.instance}
 		}
 	}
@@ -568,7 +584,7 @@ func (u *ui) tableView(gtx C, c *resultCard) D {
 	parts := []layout.Widget{
 		func(gtx C) D { return table.SearchField(gtx, tr.T("results.filterPlaceholder")) },
 	}
-	if t.info.RowStatusOid != "" {
+	if o.shown.writable() {
 		parts = append(parts, func(gtx C) D {
 			return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
 				layout.Rigid(th.Button(&c.newRowBtn, kit.Secondary, tr.T("results.newRow")).WithIcon("plus").Smaller().Off(o.busy).Layout),
@@ -746,7 +762,7 @@ func (u *ui) cellItems() []kit.MenuItem {
 	}
 	c := o.shown.cards[o.cell.card]
 	_, has := o.shown.table.cellAt(c, o.cell.row, o.cell.col)
-	return u.cellMenuItems(has, o.shown.table.info.RowStatusOid != "")
+	return u.cellMenuItems(has, o.shown.writable())
 }
 
 // tableOverlays draws a cell's menu and a row's dialogs over the window, and

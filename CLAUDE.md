@@ -364,6 +364,18 @@ the service's pipe and not every walk ever kept); the comparisons are `ResultsCo
 translucent fill in Gio is blended in linear light, so a `-subtle` colour at a tenth is a third of it to the eye: what
 the stylesheet washes, the window mixes over its background (`kit.Mix`, whose first colour is the one weighed).
 
+**Three things of the Operations tab are this window's own** (`oprefresh.go`, `opfile.go`, `app.Operation`). A GET's
+field may hold several OIDs (`SplitOIDs`), read in one request (`GetMany`) so that they are one instant of the device: a
+list like a walk's, an OID in error a line of type `Error` that costs the others nothing. Put together by hand or with
+"Add to the GET", they are left alone by a click in the tree. A GET or a table reads itself again at the period chosen,
+a period after the last answer ENDED, only while the tab is drawn, and `Quiet`, or it would fill the history. It is
+taken in place, card by card, so the tables keep their order and their search; a round the device misses leaves the last
+values with the reason; and nothing is read, nor taken, while a row's menu is open, since a menu is about a row by its
+PLACE and one of its actions destroys the row. A walk is opened from a file (`Lifecycle.OpenWalk`, the simulator's reader
+with wider bounds) and saved as a `.snmprec`: `snmp.Result` keeps an OCTET STRING's octets in an unexported field for
+that, since what is shown of a binary string cannot be read back. A file has no device, so nothing that would send is
+offered on it (`opShown.file`), and a table chosen in the tree is drawn from the file.
+
 **The Traps tab is the webview's** (`internal/native/traps.go`, `trapsview.go`). The listener starts
 on the settings' port with the users `trapUsers` builds from the settings opened (`Lifecycle.ListenForTraps`), and the
 reception strip marks a user it refused, as after a save of the SNMP section. A notification arrives as the `newTrap`

@@ -2458,6 +2458,25 @@
       "error": "Failed",
       "refused": "Refused",
       "problem": "The access could not be read, so nothing is allowed: {error}"
+    },
+    "operations": {
+      "addToGet": "Add to the GET",
+      "added": "{name} added: the GET asks for {count, plural, one {# OID} other {# OIDs}}",
+      "oidsPlaceholder": "One OID, or several separated by commas or spaces",
+      "refresh": "Refresh every:",
+      "refreshOff": "Off",
+      "refreshHint": "Reads this again at the interval chosen, while this tab is open. What changed since the last reading is marked, and nothing is added to the history.",
+      "readAt": "Read at {time}",
+      "missed": "No newer answer, these are the last values read: {error}",
+      "openFile": "Open a file…",
+      "openWalk": "Open a walk",
+      "walkOpened": "{file}: {count, plural, one {# object} other {# objects}} read",
+      "walkSkipped": "{count, plural, one {# line} other {# lines}} could not be read; the first: {first}",
+      "walkNotOpened": "The file could not be opened as a walk: {error}",
+      "fileHint": "Read from a file: no device was asked. Choose a table in the MIB tree to see it from this file.",
+      "notInFile": "{file} holds nothing of {name}",
+      "saveWalk": "Save the walk",
+      "walkSavedPart": "Saved, without {count, plural, one {# object} other {# objects}} the format has no type for"
     }
   }
 }

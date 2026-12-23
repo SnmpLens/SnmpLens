@@ -49,6 +49,8 @@ type walkFile struct {
 	// the first of them was and why.
 	skipped int
 	first   string
+	// most is how many entries it may have.
+	most int
 }
 
 func (w *walkFile) skip(line int, err error) {
@@ -59,8 +61,8 @@ func (w *walkFile) skip(line int, err error) {
 }
 
 func (w *walkFile) add(e walkEntry) error {
-	if len(w.entries) == MaxRecordedObjects {
-		return fmt.Errorf("the walk records more than %d objects", MaxRecordedObjects)
+	if len(w.entries) == w.most {
+		return fmt.Errorf("the walk records more than %d objects", w.most)
 	}
 	w.entries = append(w.entries, e)
 	return nil
@@ -74,10 +76,15 @@ var (
 	errNamed    = errors.New("the OID is named from a MIB: record the walk with snmpwalk -On")
 )
 
-// readWalk reads a walk in either format.
+// readWalk reads a package's walk, in either format.
 func readWalk(data []byte) (walkFile, error) {
-	if len(data) > MaxWalkBytes {
-		return walkFile{}, fmt.Errorf("a walk is at most %d MB", MaxWalkBytes>>20)
+	return readWalkWithin(data, MaxWalkBytes, MaxRecordedObjects)
+}
+
+// readWalkWithin reads a walk of at most so many bytes and objects.
+func readWalkWithin(data []byte, size, objects int) (walkFile, error) {
+	if len(data) > size {
+		return walkFile{}, fmt.Errorf("a walk is at most %d MB", size>>20)
 	}
 	lines := strings.Split(string(bytes.TrimPrefix(data, bom)), "\n")
 	for i := range lines {
@@ -90,9 +97,9 @@ func readWalk(data []byte) (walkFile, error) {
 		}
 		switch {
 		case snmprecLine.MatchString(l):
-			return readSnmprec(lines)
+			return readSnmprec(lines, objects)
 		case varbindLine.MatchString(l):
-			return readSnmpwalk(lines)
+			return readSnmpwalk(lines, objects)
 		}
 		break
 	}
@@ -101,8 +108,8 @@ func readWalk(data []byte) (walkFile, error) {
 
 // readSnmprec reads snmpsim's format: OID|tag|value, the tag the ASN.1 one in
 // decimal, with an x after it when the value is written in hex.
-func readSnmprec(lines []string) (walkFile, error) {
-	var w walkFile
+func readSnmprec(lines []string, objects int) (walkFile, error) {
+	w := walkFile{most: objects}
 	for n, line := range lines {
 		if strings.TrimSpace(line) == "" || strings.HasPrefix(line, "#") {
 			continue
@@ -223,8 +230,8 @@ func ipv4Of(text string, raw []byte, octets bool) (string, error) {
 // readSnmpwalk reads what net-snmp's snmpwalk prints: OID = TYPE: value, a
 // varbind a line, except a string holding a line break and a Hex-STRING long
 // enough to wrap, which carry on over the lines after.
-func readSnmpwalk(lines []string) (walkFile, error) {
-	var w walkFile
+func readSnmpwalk(lines []string, objects int) (walkFile, error) {
+	w := walkFile{most: objects}
 	var entry []string
 	start, open := 0, false
 	flush := func() error {

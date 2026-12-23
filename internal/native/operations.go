@@ -22,6 +22,7 @@ import (
 // operationSource is what the Operations tab asks of the application.
 type operationSource interface {
 	RunOperation(app.Operation) (app.Ran, error)
+	OpenWalk(path string) (app.OpenedWalk, error)
 	ResolveOids([]string) map[string]mib.OidInfo
 	SetAutoGet(bool) error
 	SetAutoFillSet(bool) error
@@ -71,6 +72,8 @@ type operations struct {
 	fillTip  kit.Tip
 	run      widget.Clickable
 	busy     bool
+	// open asks for a walk's file.
+	open widget.Clickable
 	// node is the node the fields were last filled from.
 	node *mib.Node
 	page widget.List
@@ -129,6 +132,13 @@ type opShown struct {
 	// loads is the MIB load the names were asked after: a later one names
 	// them again, as the webview's results ask ResolveOids on every load.
 	loads int
+	// op is what was sent, and node the node its table was found from, for
+	// refresh to send it again; file is the file a walk was opened from,
+	// which has no device to ask anything of.
+	op      app.Operation
+	node    *mib.Node
+	refresh opRefresh
+	file    string
 }
 
 // resultCard is one target's answer.
@@ -151,7 +161,13 @@ type resultCard struct {
 	// the rows are named again, so the table sorts them again.
 	finds   map[string]*widget.Clickable
 	version int
-	// A walk's or a GETBULK's: its varbinds, in a table.
+	// changed are the OIDs whose value the last refresh found other than
+	// the one before; missed is why it got no answer, what is shown being
+	// the one before.
+	changed map[string]bool
+	missed  string
+	save    widget.Clickable
+	// A walk's, a GETBULK's or several OIDs': its varbinds, in a table.
 	walked []walkRow
 	walk   bool
 	table  kit.Table
@@ -209,9 +225,14 @@ func (u *ui) follow(n *mib.Node) {
 	}
 	if n.MibType == "Table" || n.MibType == "Row" {
 		o.tab.Selected = opWalk
+		u.tableOfFile(n)
 	}
 	with := withInstance(n, o.inst)
 	for k, v := range [5]string{with, with, with, n.Oid, n.Oid} {
+		if k == opGet && o.several() {
+			// Put together by hand: a click in the tree does not undo it.
+			continue
+		}
 		if o.oid[k].Text() == o.filled[k] {
 			o.fill(k, v)
 		} else {
@@ -222,7 +243,7 @@ func (u *ui) follow(n *mib.Node) {
 	// first value, as the webview's selection block sets them.
 	o.set.typ = cmpOr(n.Syntax, "string")
 	o.set.to(n, firstEnumValue(n))
-	if o.autoGet.Value && !o.busy && (n.MibType == "Scalar" || n.MibType == "Column") {
+	if o.autoGet.Value && !o.busy && !o.several() && (n.MibType == "Scalar" || n.MibType == "Column") {
 		u.runOperation(opGet, "")
 	}
 }
@@ -240,6 +261,18 @@ func (u *ui) operate(n *mib.Node, k int) {
 	} else {
 		o.fill(k, n.Oid)
 	}
+}
+
+// several says the GET asks for more than one OID.
+func (o *operations) several() bool { return len(app.SplitOIDs(o.oid[opGet].Text())) > 1 }
+
+// addToGet adds an OID to the GET's, which reads them all in one request.
+func (u *ui) addToGet(oid, name string) {
+	o := &u.ops
+	oids := app.SplitOIDs(o.oid[opGet].Text() + " " + strings.TrimPrefix(oid, "."))
+	o.fill(opGet, strings.Join(oids, ", "))
+	u.tab.Selected, o.tab.Selected = indexOf(tabOperations), opGet
+	u.m.tell(message{key: "native.operations.added", args: []any{"name", name, "count", len(oids)}}, kit.StateValue)
 }
 
 // useOID loads a walk's OID into GET, as a click on its row does in the
@@ -271,7 +304,9 @@ func (u *ui) instanceChanged() {
 	}
 	o.inst = inst
 	if n := o.node; n != nil && n.MibType == "Column" {
-		o.fill(opGet, n.Oid+"."+inst)
+		if !o.several() {
+			o.fill(opGet, n.Oid+"."+inst)
+		}
 		o.fill(opSet, n.Oid+"."+inst)
 	}
 }
@@ -314,11 +349,7 @@ func (u *ui) send(k int, op app.Operation) {
 		ran, err := src.RunOperation(op)
 		var shown *opShown
 		if err == nil {
-			shown = resultCards(k, ran.Results, src.ResolveOids(oidsOf(ran.Results)), targetLabels(src.Targets()), locale)
-			if k == opWalk || k == opGetBulk {
-				shown.table = conceptTable(src, node, shown)
-				shown.tableView = shown.table != nil
-			}
+			shown = shownOf(src, k, op, node, ran, locale)
 		}
 		msg, state := opMessage(k, ran, err)
 		value, filled := "", false
@@ -501,7 +532,8 @@ func (c *resultCard) named(info map[string]mib.OidInfo, locale string) bool {
 	switch vbs, ok := varbindsOf(r.Result); {
 	case r.Error != "" || r.Result == nil:
 	case ok:
-		c.walked = c.walked[:0]
+		// Made anew: a goroutine may be reading the ones there were.
+		c.walked = make([]walkRow, 0, len(vbs))
 		for _, vb := range vbs {
 			i, known := info[vb.Oid]
 			name, vendor := nameOf(i)

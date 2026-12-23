@@ -47,6 +47,10 @@ type Result struct {
 	Oid   string      `json:"oid"`
 	Type  string      `json:"type"`
 	Value interface{} `json:"value"`
+	// octets are what an OCTET STRING or an Opaque was sent as: Value is what
+	// is shown of it, from which they cannot be had back. Unexported, so
+	// nothing that writes a Result carries them.
+	octets []byte
 }
 
 // BulkResult wraps the result of an SNMP operation for a single target.

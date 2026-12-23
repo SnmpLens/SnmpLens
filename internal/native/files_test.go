@@ -140,7 +140,14 @@ func (f *fakeDialogs) calls() int {
 	return len(f.asked)
 }
 
-func (f *fakeDialogs) OpenFile(d app.FileDialog) (string, error) { return "", nil }
+func (f *fakeDialogs) OpenFile(d app.FileDialog) (string, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if len(f.picked) == 0 {
+		return "", f.err
+	}
+	return f.picked[0], f.err
+}
 func (f *fakeDialogs) OpenFiles(d app.FileDialog) ([]string, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()

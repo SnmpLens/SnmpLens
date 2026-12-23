@@ -78,7 +78,7 @@ func (c *Client) setMultipleSingle(target string, vars []SetVar, community, vers
 		return nil, fmt.Errorf("the agent returned no varbinds")
 	}
 	v := packet.Variables[0]
-	return &Result{Oid: v.Name, Type: v.Type.String(), Value: formatSnmpValue(v)}, nil
+	return ResultOf(v), nil
 }
 
 // buildPDU maps a textual value and SMI type onto a varbind.

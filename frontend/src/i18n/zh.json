@@ -2458,6 +2458,25 @@
       "error": "失败",
       "refused": "已拒绝",
       "problem": "无法读取访问设置，因此不允许任何操作：{error}"
+    },
+    "operations": {
+      "addToGet": "添加到 GET",
+      "added": "已添加 {name}：GET 将请求 {count, plural, other {# 个 OID}}",
+      "oidsPlaceholder": "一个 OID，或用逗号或空格分隔的多个 OID",
+      "refresh": "刷新间隔：",
+      "refreshOff": "关闭",
+      "refreshHint": "在此标签页打开期间按所选间隔重新读取。自上次读取后变化的内容会被标出，且不会写入历史记录。",
+      "readAt": "读取于 {time}",
+      "missed": "没有更新的响应，这是最后读取的值：{error}",
+      "openFile": "打开文件…",
+      "openWalk": "打开 Walk 文件",
+      "walkOpened": "{file}：已读取 {count, plural, other {# 个对象}}",
+      "walkSkipped": "{count, plural, other {# 行}}无法读取；第一处：{first}",
+      "walkNotOpened": "无法将该文件作为 Walk 打开：{error}",
+      "fileHint": "从文件读取：未查询任何设备。在 MIB 树中选择一个表，即可查看此文件中的该表。",
+      "notInFile": "{file} 中没有 {name} 的内容",
+      "saveWalk": "保存 Walk",
+      "walkSavedPart": "已保存，但格式不支持其类型的 {count, plural, other {# 个对象}}除外"
     }
   }
 }

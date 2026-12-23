@@ -123,6 +123,9 @@ func autoFilled(n *mib.Node, results []*snmp.BulkResult) (value, said string, ok
 		return "", "", false
 	}
 	raw := results[0].Result.Value
+	if _, many := varbindsOf(results[0].Result); many {
+		return "", "", false
+	}
 	if len(n.EnumValues) == 0 {
 		v := rawText(raw)
 		return v, v, true

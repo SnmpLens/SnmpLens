@@ -2458,6 +2458,25 @@
       "error": "Fallida",
       "refused": "Rechazada",
       "problem": "No se pudo leer el acceso, así que no se permite nada: {error}"
+    },
+    "operations": {
+      "addToGet": "Añadir al GET",
+      "added": "{name} añadido: el GET pide {count, plural, one {# OID} other {# OID}}",
+      "oidsPlaceholder": "Un OID, o varios separados por comas o espacios",
+      "refresh": "Actualizar cada:",
+      "refreshOff": "Nunca",
+      "refreshHint": "Vuelve a leerlo con el intervalo elegido, mientras esta pestaña esté abierta. Lo que cambió desde la última lectura se marca, y no se añade nada al historial.",
+      "readAt": "Leído a las {time}",
+      "missed": "Sin respuesta más reciente, estos son los últimos valores leídos: {error}",
+      "openFile": "Abrir un archivo…",
+      "openWalk": "Abrir un walk",
+      "walkOpened": "{file}: {count, plural, one {# objeto leído} other {# objetos leídos}}",
+      "walkSkipped": "{count, plural, one {# línea no se pudo leer} other {# líneas no se pudieron leer}}; la primera: {first}",
+      "walkNotOpened": "El archivo no se pudo abrir como un walk: {error}",
+      "fileHint": "Leído de un archivo: no se preguntó a ningún equipo. Elija una tabla en el árbol MIB para verla desde este archivo.",
+      "notInFile": "{file} no contiene nada de {name}",
+      "saveWalk": "Guardar el walk",
+      "walkSavedPart": "Guardado, sin {count, plural, one {# objeto} other {# objetos}} para los que el formato no tiene tipo"
     }
   }
 }

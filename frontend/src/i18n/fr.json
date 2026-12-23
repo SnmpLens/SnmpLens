@@ -2458,6 +2458,25 @@
       "error": "Échec",
       "refused": "Refusé",
       "problem": "L’accès n’a pas pu être lu, rien n’est donc autorisé : {error}"
+    },
+    "operations": {
+      "addToGet": "Ajouter au GET",
+      "added": "{name} ajouté : le GET demande {count, plural, one {# OID} other {# OID}}",
+      "oidsPlaceholder": "Un OID, ou plusieurs séparés par des virgules ou des espaces",
+      "refresh": "Actualiser toutes les :",
+      "refreshOff": "Jamais",
+      "refreshHint": "Relit ces valeurs à l’intervalle choisi, tant que cet onglet est ouvert. Ce qui a changé depuis la dernière lecture est marqué, et rien n’est ajouté à l’historique.",
+      "readAt": "Lu à {time}",
+      "missed": "Pas de réponse plus récente, voici les dernières valeurs lues : {error}",
+      "openFile": "Ouvrir un fichier…",
+      "openWalk": "Ouvrir un walk",
+      "walkOpened": "{file} : {count, plural, one {# objet lu} other {# objets lus}}",
+      "walkSkipped": "{count, plural, one {# ligne n’a pas pu être lue} other {# lignes n’ont pas pu être lues}} ; la première : {first}",
+      "walkNotOpened": "Le fichier n’a pas pu être ouvert comme un walk : {error}",
+      "fileHint": "Lu dans un fichier : aucun équipement n’a été interrogé. Choisissez une table dans l’arbre MIB pour la voir depuis ce fichier.",
+      "notInFile": "{file} ne contient rien de {name}",
+      "saveWalk": "Enregistrer le walk",
+      "walkSavedPart": "Enregistré, sans {count, plural, one {# objet} other {# objets}} dont le format n’a pas le type"
     }
   }
 }

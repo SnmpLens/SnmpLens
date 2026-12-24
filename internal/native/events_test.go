@@ -13,10 +13,11 @@ import (
 // fakeJournal is the event journal as the Events tab asks it: in memory,
 // queried newest first by the filter's rules, a page at a time.
 type fakeJournal struct {
-	jMu     sync.Mutex
-	journal []events.Event
-	seq     int64
-	queries int
+	jMu      sync.Mutex
+	journal  []events.Event
+	seq      int64
+	queries  int
+	payloads map[string]string
 }
 
 // add journals an event, as the engine does before it emits "event:new".
@@ -65,6 +66,9 @@ func (f *fakeJournal) EventsQuery(filter events.Filter) (events.Page, error) {
 }
 
 func (f *fakeJournal) EventsPayload(id string) (string, error) {
+	if p := f.payloads[id]; p != "" {
+		return p, nil
+	}
 	return `{"pdu":"` + id + `"}`, nil
 }
 

@@ -5,7 +5,6 @@ import (
 	"SnmpLens/pkg/monitor"
 	"SnmpLens/pkg/notify"
 	"SnmpLens/pkg/secrets"
-	"SnmpLens/pkg/snmp"
 	"SnmpLens/pkg/storage"
 	"crypto/rand"
 	"errors"
@@ -406,7 +405,7 @@ func (eng *Engine) routedGroupsFor(e events.Event) ([]storage.RoutedGroup, error
 	var relayed *relayedTrap // the same for every destination it goes to
 
 	for _, choice := range choices {
-		id, pace := choice.SinkID, choice.Rule.Pace
+		id := choice.SinkID
 		cfg, known := configBySink[id]
 
 		// A sink that is switched off is not written to, and a route naming a
@@ -419,9 +418,10 @@ func (eng *Engine) routedGroupsFor(e events.Event) ([]storage.RoutedGroup, error
 		// sink could not be reached, which is the opposite of what the switch
 		// means. A missing sink took the same path to the same place, having
 		// never had any chance of being delivered.
-		if !known || !cfg.Enabled {
+		if whyNot(cfg, known, e) != "" {
 			continue
 		}
+		pace := paceOf(cfg, choice.Rule)
 
 		// Masking happens BEFORE templating, always. A template can name
 		// fields the built-in rendering never showed — dedupKey, params — so
@@ -439,12 +439,8 @@ func (eng *Engine) routedGroupsFor(e events.Event) ([]storage.RoutedGroup, error
 			}
 		}
 
-		// Another manager is sent the notification itself, and nothing that is
-		// not one.
+		// Another manager is sent the notification itself.
 		if cfg.Kind == notify.SinkTrap {
-			if e.Category != events.CategoryTrap {
-				continue
-			}
 			if relayed == nil {
 				if relayed, err = eng.relay(e); err != nil {
 					return nil, err
@@ -457,9 +453,6 @@ func (eng *Engine) routedGroupsFor(e events.Event) ([]storage.RoutedGroup, error
 				continue
 			}
 			body = relayed.body
-			// It is sent on as it came and when it came: another manager waits
-			// for notifications, not for a list of them.
-			pace = notify.Pace{}
 		}
 
 		key := fmt.Sprintf("%t|%q|%q", cfg.Redact, subject, body)
@@ -1015,16 +1008,7 @@ func (eng *Engine) NotifyTestSink(cfg notify.SinkConfig) error {
 	} else if cfg.Kind == notify.SinkTrap {
 		secret = eng.trapSecretFor(cfg, secret)
 	}
-	sink, ok := eng.buildSink(cfg, secret)
-	if !ok {
-		return fmt.Errorf("unknown sink kind %q", cfg.Kind)
-	}
-	if cfg.Kind == notify.SinkTrap {
-		return sink.Send(events.Event{}, "", snmp.TestRelay())
-	}
 	sample := events.Event{
-		ID:       "test-" + generateEventCorrID(),
-		Ts:       time.Now().UTC().Format(time.RFC3339),
 		Category: events.CategorySystem,
 		Kind:     events.KindSystemListenerStarted,
 		Severity: events.SevInfo.String(),
@@ -1033,15 +1017,14 @@ func (eng *Engine) NotifyTestSink(cfg notify.SinkConfig) error {
 		TitleKey: "events.kind." + events.KindSystemListenerStarted,
 		Summary:  "SnmpLens test notification",
 	}
-	// Render through the SAME path as a real delivery, with the template as it
-	// stands in the form. Otherwise the one button an operator presses to check
-	// a template is the one path that never exercises it.
-	ev := sample
-	if cfg.Redact {
-		ev = notify.RedactEvent(sample)
+	if cfg.Kind == notify.SinkTrap {
+		sample = events.Event{} // it stands for no trap in particular
 	}
-	subject, body := eng.renderForSink(ev, cfg)
-	return sink.Send(ev, subject, body)
+	// Rendered as a real delivery is, with the template as it stands in the
+	// form. Otherwise the one button an operator presses to check a template is
+	// the one path that never exercises it.
+	_, err := eng.sendTest(cfg, secret, sample, "")
+	return err
 }
 
 // NotifyTemplateVariables returns the template vocabulary for the editor.
@@ -1117,7 +1100,12 @@ func (eng *Engine) NotifyPreviewTemplate(cfg notify.SinkConfig, kind string) Tem
 	// receiver rejected a real alert.
 	out.Subject, out.Body = eng.renderForSink(ev, cfg)
 
-	// Then: what does this transport actually put on the wire?
+	return onTheWire(cfg, ev, out)
+}
+
+// onTheWire turns the text rendered for a destination, in out, into what its
+// transport really sends.
+func onTheWire(cfg notify.SinkConfig, ev events.Event, out TemplatePreview) TemplatePreview {
 	switch cfg.Kind {
 	case notify.SinkWebhook:
 		// The REQUEST, not the text inside it. In envelope mode the rendered

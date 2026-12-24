@@ -76,18 +76,44 @@ func Relay(payload, source string) (body, identity string, err error) {
 // documentation, since SnmpLens has none of its own and no vendor's is its to
 // use, with a text saying what it is.
 const (
-	testNotificationOID  = ".1.3.6.1.4.1.32473.0.1"
-	testNotificationText = "SnmpLens test notification"
+	testNotificationOID = ".1.3.6.1.4.1.32473.0.1"
+	testTextOID         = ".1.3.6.1.4.1.32473.1.1.0"
 )
 
-// TestRelay is a notification to try a destination with, as Relay prepares one.
-func TestRelay() string {
-	b, _ := json.Marshal([]Result{
-		{Oid: oidSysUpTimeInstance, Type: gosnmp.TimeTicks.String(), Value: 0},
-		{Oid: oidSnmpTrapOID, Type: gosnmp.ObjectIdentifier.String(), Value: testNotificationOID},
-		{Oid: ".1.3.6.1.4.1.32473.1.1.0", Type: gosnmp.OctetString.String(), Value: testNotificationText},
-	})
-	return string(b)
+// TestRelay is a notification to try a destination with, as Relay prepares
+// one: text says that it is a test and what it stands for.
+//
+// It never has the OID of what it stands for. A manager takes a linkDown for a
+// link that went down whatever else the trap carries, and keeps an alarm open
+// until a linkUp nobody will send. What that one carried, in payload as the
+// journal keeps it, comes after the text.
+func TestRelay(text, payload, source string) (string, error) {
+	out := []keptVarbind{
+		{Result: Result{Oid: oidSysUpTimeInstance, Type: gosnmp.TimeTicks.String(), Value: 0}},
+		{Result: Result{Oid: oidSnmpTrapOID, Type: gosnmp.ObjectIdentifier.String(), Value: testNotificationOID}},
+		{Result: Result{Oid: testTextOID, Type: gosnmp.OctetString.String(), Value: text}},
+	}
+	if payload != "" {
+		relayed, _, err := Relay(payload, source)
+		if err != nil {
+			return "", err
+		}
+		kept, err := readKept(relayed)
+		if err != nil {
+			return "", err
+		}
+		for _, k := range kept {
+			switch {
+			case sameOID(k.Oid, oidSysUpTimeInstance):
+				out[0] = k
+			case sameOID(k.Oid, oidSnmpTrapOID), sameOID(k.Oid, oidSnmpTrapEnterprise):
+			default:
+				out = append(out, k)
+			}
+		}
+	}
+	b, err := json.Marshal(out)
+	return string(b), err
 }
 
 // Forward is where notifications are sent on to, and as whom.

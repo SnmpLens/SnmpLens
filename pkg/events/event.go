@@ -35,6 +35,9 @@ type Event struct {
 	Value       *float64       `json:"value,omitempty"`
 	PayloadSize int            `json:"payloadSize"`
 	Acked       bool           `json:"acked"`
+	// Test is an event nobody journals: it was made to try a rule or a
+	// destination, and whatever is sent of it says so.
+	Test bool `json:"test,omitempty"`
 }
 
 // Filter selects a page of events. An empty field means "no constraint".

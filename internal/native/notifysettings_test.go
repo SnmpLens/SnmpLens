@@ -26,6 +26,17 @@ type fakeNotify struct {
 	ntPreviewed []string
 	ntPrograms  engine.ProgramRules
 	ntRun       engine.ProgramRun
+	// ntRules answers the rule tester: a real engine, since what is tested is
+	// that the window says what the rules do.
+	ntRules *engine.Engine
+}
+
+func (f *fakeNotify) TryRules(t engine.RuleTrial) (engine.TrialOutcome, error) {
+	return f.ntRules.NotifyTryRules(t)
+}
+
+func (f *fakeNotify) SendTrial(t engine.RuleTrial, sinkID string) (engine.ProgramRun, error) {
+	return f.ntRules.NotifySendTrial(t, sinkID)
 }
 
 func (f *fakeNotify) noteNt(s string) {

@@ -12,11 +12,13 @@
 package notify
 
 import (
+	"cmp"
 	"errors"
 	"fmt"
 	"net"
 	"net/netip"
 	"path"
+	"slices"
 	"strings"
 	"time"
 
@@ -56,11 +58,6 @@ type Route struct {
 	Stop bool `json:"stop"`
 	// Pace is what an alert waits for, and how often a message may leave.
 	Pace Pace `json:"pace,omitzero"`
-}
-
-// takes reports whether the rule sends the event.
-func (r Route) takes(e events.Event, now time.Time) bool {
-	return r.Match.Matches(e, now) || r.Pace.Ends && r.Match.Matches(asItBegan(e), now)
 }
 
 // Choice is one destination an event goes to, and the rule that sends it there:
@@ -275,39 +272,59 @@ func ChooseAt(routes []Route, e events.Event, zone *time.Location) []Choice {
 	return Choose(routes, e, RoutingTime(e, zone))
 }
 
-// Matches reports whether the event satisfies the rule at time now.
-func (m RouteMatch) Matches(e events.Event, now time.Time) bool {
-	if !matchesAny(m.Categories, e.Category) {
-		return false
-	}
-	if !matchesAny(m.Kinds, e.Kind) {
-		return false
-	}
-	if !matchesAny(m.SessionIDs, e.SessionID) {
-		return false
-	}
-	if !matchesAny(m.States, e.State) {
-		return false
-	}
-	if m.MinSeverity != "" {
-		if events.ParseSeverity(e.Severity) < events.ParseSeverity(m.MinSeverity) {
-			return false
+// The conditions a rule may hold, by the name that says which was not met.
+const (
+	OnCategory = "category"
+	OnKind     = "kind"
+	OnSession  = "session"
+	OnState    = "state"
+	OnSeverity = "severity"
+	OnSource   = "source"
+	OnOID      = "oid"
+	OnText     = "text"
+	OnQuiet    = "quiet"
+)
+
+// conditions are what a rule asks of an event, all of which must be met. What
+// decides and what explains read the same list, so that a rule is never said to
+// miss for another reason than the one it missed for.
+var conditions = []struct {
+	name string
+	met  func(m *RouteMatch, e *events.Event, now time.Time) bool
+}{
+	{OnCategory, func(m *RouteMatch, e *events.Event, _ time.Time) bool { return matchesAny(m.Categories, e.Category) }},
+	{OnKind, func(m *RouteMatch, e *events.Event, _ time.Time) bool { return matchesAny(m.Kinds, e.Kind) }},
+	{OnSession, func(m *RouteMatch, e *events.Event, _ time.Time) bool { return matchesAny(m.SessionIDs, e.SessionID) }},
+	{OnState, func(m *RouteMatch, e *events.Event, _ time.Time) bool { return matchesAny(m.States, e.State) }},
+	{OnSeverity, func(m *RouteMatch, e *events.Event, _ time.Time) bool {
+		return m.MinSeverity == "" || events.ParseSeverity(e.Severity) >= events.ParseSeverity(m.MinSeverity)
+	}},
+	{OnSource, func(m *RouteMatch, e *events.Event, _ time.Time) bool { return matchesSource(m.Sources, e.Source) }},
+	{OnOID, func(m *RouteMatch, e *events.Event, _ time.Time) bool {
+		return m.OIDPrefix == "" || oidHasPrefix(e.OID, m.OIDPrefix)
+	}},
+	{OnText, func(m *RouteMatch, e *events.Event, _ time.Time) bool {
+		return m.Contains == "" || strings.Contains(strings.ToLower(e.Summary), strings.ToLower(m.Contains))
+	}},
+	// Quiet hours SUPPRESS delivery: inside the window the route does not match.
+	{OnQuiet, func(m *RouteMatch, _ *events.Event, now time.Time) bool { return !inWindow(m.QuietHours, now) }},
+}
+
+// Unmet is every condition the event does not meet at time now, none when the
+// rule matches it.
+func (m RouteMatch) Unmet(e events.Event, now time.Time) []string {
+	var out []string
+	for i := range conditions {
+		if !conditions[i].met(&m, &e, now) {
+			out = append(out, conditions[i].name)
 		}
 	}
-	if !matchesSource(m.Sources, e.Source) {
-		return false
-	}
-	if m.OIDPrefix != "" && !oidHasPrefix(e.OID, m.OIDPrefix) {
-		return false
-	}
-	if m.Contains != "" && !strings.Contains(strings.ToLower(e.Summary), strings.ToLower(m.Contains)) {
-		return false
-	}
-	// Quiet hours SUPPRESS delivery: inside the window the route does not match.
-	if inWindow(m.QuietHours, now) {
-		return false
-	}
-	return true
+	return out
+}
+
+// Matches reports whether the event satisfies the rule at time now.
+func (m RouteMatch) Matches(e events.Event, now time.Time) bool {
+	return len(m.Unmet(e, now)) == 0
 }
 
 // Select is Choose's destinations alone.
@@ -319,37 +336,81 @@ func Select(routes []Route, e events.Event, now time.Time) []string {
 	return out
 }
 
-// Choose returns the sinks an event should be delivered to, deduplicated and in
-// route priority order. Routes are evaluated by ascending Priority, then by ID.
-func Choose(routes []Route, e events.Event, now time.Time) []Choice {
-	ordered := make([]Route, 0, len(routes))
-	ordered = append(ordered, routes...)
-	// Simple insertion sort: rule counts are small and this keeps the ordering
-	// obvious at a glance.
-	for i := 1; i < len(ordered); i++ {
-		for j := i; j > 0; j-- {
-			a, b := ordered[j-1], ordered[j]
-			if a.Priority < b.Priority || (a.Priority == b.Priority && a.ID <= b.ID) {
-				break
-			}
-			ordered[j-1], ordered[j] = b, a
-		}
-	}
+// What became of a rule when an event was read against them all.
+const (
+	RuleTakes  = "takes"  // it matches, and sends
+	RuleMisses = "misses" // something it asks for is not met
+	RuleOff    = "off"    // switched off
+	RuleUnread = "unread" // one before it matched, and stops there
+)
 
-	seen := map[string]bool{}
-	out := []Choice{}
-	for _, r := range ordered {
-		if !r.Enabled || !r.takes(e, now) {
+// RuleReading is what one rule makes of an event.
+type RuleReading struct {
+	Rule Route  `json:"rule"`
+	Fate string `json:"fate"`
+	// Unmet are the conditions in the way, of a rule switched off as well: they
+	// say what switching it on would change.
+	Unmet []string `json:"unmet,omitempty"`
+	// AsEnd is an event taken because it ends one the rule would have taken.
+	AsEnd bool `json:"asEnd,omitempty"`
+	// Sends are the destinations it decides for, and Already those a rule read
+	// before it sends the event to.
+	Sends   []string `json:"sends,omitempty"`
+	Already []string `json:"already,omitempty"`
+}
+
+// ReadRules reads the rules for an event as routing does: by ascending
+// priority, then by ID, each destination being the first one's that names it.
+func ReadRules(routes []Route, e events.Event, now time.Time) []RuleReading {
+	ordered := slices.Clone(routes)
+	slices.SortStableFunc(ordered, func(a, b Route) int {
+		return cmp.Or(cmp.Compare(a.Priority, b.Priority), strings.Compare(a.ID, b.ID))
+	})
+	out := make([]RuleReading, len(ordered))
+	sent := map[string]bool{}
+	stopped := false
+	for i, r := range ordered {
+		read := RuleReading{Rule: r, Fate: RuleUnread}
+		if stopped {
+			out[i] = read
 			continue
 		}
-		for _, sinkID := range r.SinkIDs {
-			if !seen[sinkID] {
-				seen[sinkID] = true
-				out = append(out, Choice{SinkID: sinkID, Rule: r})
-			}
+		// The end of an incident is only information, and a rule may ask for it
+		// all the same.
+		asked := e
+		if r.Pace.Ends {
+			asked = asItBegan(e)
 		}
-		if r.Stop {
-			break
+		read.Unmet = r.Match.Unmet(asked, now)
+		switch {
+		case !r.Enabled:
+			read.Fate = RuleOff
+		case len(read.Unmet) > 0:
+			read.Fate = RuleMisses
+		default:
+			read.Fate, read.AsEnd = RuleTakes, asked.Severity != e.Severity && !r.Match.Matches(e, now)
+			for _, id := range r.SinkIDs {
+				if sent[id] {
+					read.Already = append(read.Already, id)
+					continue
+				}
+				sent[id] = true
+				read.Sends = append(read.Sends, id)
+			}
+			stopped = r.Stop
+		}
+		out[i] = read
+	}
+	return out
+}
+
+// Choose returns the sinks an event should be delivered to, deduplicated and in
+// route priority order.
+func Choose(routes []Route, e events.Event, now time.Time) []Choice {
+	out := []Choice{}
+	for _, read := range ReadRules(routes, e, now) {
+		for _, id := range read.Sends {
+			out = append(out, Choice{SinkID: id, Rule: read.Rule})
 		}
 	}
 	return out

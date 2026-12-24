@@ -129,6 +129,7 @@ var templateVariables = []VariableDoc{
 	{Name: "hostname", Example: "workstation"},
 	{Name: "appVersion", Example: "1.4.1"},
 	{Name: "sinkName", Example: "NOC mail"},
+	{Name: "test", Example: TestMark},
 	{Name: "lb", Example: "{{"},
 }
 
@@ -695,6 +696,11 @@ func resolveVariable(e events.Event, sinkName, name string) (string, bool) {
 		return AppVersion, true
 	case "sinkName":
 		return sinkName, true
+	case "test":
+		if !e.Test {
+			return "", true
+		}
+		return TestMark, true
 	case "lb":
 		return "{{", true
 	default:

@@ -96,7 +96,7 @@ type ProgramInput struct {
 // other destination would be sent.
 func NewProgramInput(e events.Event) ProgramInput {
 	e.OID = bareOID(e.OID)
-	in := ProgramInput{Event: e, Sender: "SnmpLens"}
+	in := ProgramInput{Event: e, Sender: "SnmpLens", Test: e.Test}
 	in.Subject, in.Body = RenderFor(SinkConfig{Kind: SinkProgram}, e)
 	return in
 }
@@ -137,8 +137,6 @@ type ProgramSink struct {
 	// Allowed says why this path is not to be run here, nil when anything the
 	// person chose may be: the system service has rules of its own.
 	Allowed func(path string) error
-	// Test tells the program that nothing happened.
-	Test bool
 }
 
 func (p ProgramSink) Send(e events.Event, subject, body string) error {
@@ -168,7 +166,7 @@ func (p ProgramSink) environment(e events.Event) []string {
 			env = append(env, program.Var(v.env, value))
 		}
 	}
-	if p.Test {
+	if e.Test {
 		env = append(env, program.Var("TEST", "1"))
 	}
 	return env

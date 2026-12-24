@@ -109,6 +109,8 @@ type webhookBody struct {
 	Subject string       `json:"subject"`
 	Body    string       `json:"body"`
 	Sender  string       `json:"sender"`
+	// Test is there when nothing happened (AsTest).
+	Test bool `json:"test,omitempty"`
 }
 
 // isLoopback reports whether the URL points at this machine, where a plaintext
@@ -277,6 +279,9 @@ func (w WebhookSink) Send(e events.Event, subject, body string) (err error) {
 	req.Header.Set("X-SnmpLens-Event-Id", e.ID)
 	for k, v := range w.Config.Headers {
 		req.Header.Set(k, strings.ReplaceAll(v, SecretPlaceholder, w.Config.Token))
+	}
+	if e.Test {
+		req.Header.Set("X-SnmpLens-Test", "1")
 	}
 	if w.Config.Token != "" {
 		req.Header.Set("Authorization", "Bearer "+w.Config.Token)
@@ -450,7 +455,7 @@ func (w WebhookSink) payload(e events.Event, subject, body string) ([]byte, erro
 		}
 		return []byte(trimmed), nil
 	}
-	return json.Marshal(webhookBody{Event: e, Subject: subject, Body: body, Sender: "SnmpLens"})
+	return json.Marshal(webhookBody{Event: e, Subject: subject, Body: body, Sender: "SnmpLens", Test: e.Test})
 }
 
 // Describe names the destination for the delivery log.

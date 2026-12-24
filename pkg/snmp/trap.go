@@ -595,6 +595,23 @@ func ifIndexIn(vars []Result) string {
 	return ""
 }
 
+// describeTrap writes in a trap's event what is read of the trap itself: whose
+// it is, what it says, and what tells it from another.
+func describeTrap(ev *events.Event, source, trapOID string, vars []Result) {
+	ev.Category, ev.State = events.CategoryTrap, events.StateOneshot
+	ev.Source, ev.OID = source, trapOID
+	ev.DedupKey = "trap|" + source + "|" + trapOID
+	ev.Params["source"], ev.Params["trapOid"], ev.Params["varbinds"] = source, trapOID, len(vars)
+	delete(ev.Params, "ifIndex")
+	// Which link went down or came back: what tells one port's linkUp from
+	// another's (notify.IncidentOf).
+	if oid := strings.TrimLeft(trapOID, "."); oid == linkDownTrap || oid == linkUpTrap {
+		if port := ifIndexIn(vars); port != "" {
+			ev.Params["ifIndex"] = port
+		}
+	}
+}
+
 // recordTrap writes a received trap to the event journal. The full varbind list
 // goes to the payload side so listing the journal never reads it.
 //
@@ -620,30 +637,16 @@ func (c *Client) recordTrap(source, ts, pduType string, packet *gosnmp.SnmpPacke
 
 	ev := events.Event{
 		Ts:       ts,
-		Category: events.CategoryTrap,
 		Kind:     kind,
 		Severity: events.SevMinor.String(),
-		State:    events.StateOneshot,
-		Source:   source,
-		OID:      trapOID,
-		DedupKey: "trap|" + source + "|" + trapOID,
 		TitleKey: "events.kind." + kind,
 		Params: map[string]any{
-			"source":   source,
-			"version":  packet.Version.String(),
-			"pduType":  pduType,
-			"varbinds": len(vars),
-			"trapOid":  trapOID,
+			"version": packet.Version.String(),
+			"pduType": pduType,
 		},
 		Summary: summary,
 	}
-	// Which link went down or came back: what tells one port's linkUp from
-	// another's (notify.IncidentOf).
-	if oid := strings.TrimLeft(trapOID, "."); oid == linkDownTrap || oid == linkUpTrap {
-		if port := ifIndexIn(vars); port != "" {
-			ev.Params["ifIndex"] = port
-		}
-	}
+	describeTrap(&ev, source, trapOID, vars)
 	// An SNMPv1 trap's header, which {{params.genericTrap}} and the rest read.
 	if packet.Version == gosnmp.Version1 && packet.PDUType == gosnmp.Trap {
 		for k, v := range v1Header(packet) {

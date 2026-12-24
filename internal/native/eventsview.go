@@ -309,6 +309,11 @@ func (u *ui) eventRowView(gtx C, i int) D {
 				return cell(gtx, func(gtx C) D { return u.askButton(gtx, &r.ask, &r.askTip) })
 			}),
 			fixed(eventColumns.button, func(gtx C) D {
+				return th.Tip(&r.tryTip, tr.T("native.trial.fromEvent")).Layout(gtx, func(gtx C) D {
+					return u.smallIcon(gtx, &r.try, "route", c.Muted)
+				})
+			}),
+			fixed(eventColumns.button, func(gtx C) D {
 				if e.PayloadSize == 0 {
 					return D{}
 				}

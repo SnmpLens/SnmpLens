@@ -5,11 +5,15 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"net/netip"
+	"slices"
 	"strconv"
 	"strings"
 
 	"github.com/gosnmp/gosnmp"
+
+	"SnmpLens/pkg/events"
 )
 
 // keptVarbind is a varbind as the journal keeps it: what is shown of it, and
@@ -146,4 +150,51 @@ func Varbinds(payload string) ([]Varbind, error) {
 		out = append(out, v)
 	}
 	return out, nil
+}
+
+// DescribeTrap completes the event of a trap nobody sent, from the source and
+// the OID it is given and from what it would carry, as one that came is.
+func DescribeTrap(ev events.Event, payload string) (events.Event, error) {
+	var vars []Result
+	if payload != "" {
+		kept, err := readKept(payload)
+		if err != nil {
+			return ev, err
+		}
+		for _, k := range kept {
+			vars = append(vars, k.Result)
+		}
+	}
+	if ev.Params = maps.Clone(ev.Params); ev.Params == nil {
+		ev.Params = map[string]any{}
+	}
+	describeTrap(&ev, ev.Source, ev.OID, vars)
+	return ev, nil
+}
+
+// KeepTrap is what the journal would keep of a trap: its OID, then the objects
+// it carries.
+func KeepTrap(trapOID string, carries []gosnmp.SnmpPDU) (string, error) {
+	vars := make([]Result, 0, len(carries)+2)
+	vars = append(vars,
+		Result{Oid: oidSysUpTimeInstance, Type: gosnmp.TimeTicks.String(), Value: 8640000}, // a day
+		Result{Oid: oidSnmpTrapOID, Type: gosnmp.ObjectIdentifier.String(), Value: trapOID})
+	for _, p := range carries {
+		vars = append(vars, *ResultOf(p))
+	}
+	b, err := keepVarbinds(vars)
+	return string(b), err
+}
+
+// TrapCarries is the objects a journalled trap carried, less what every trap
+// has: its uptime and its OID, and the community a proxy may have appended.
+func TrapCarries(payload string) ([]gosnmp.SnmpPDU, error) {
+	kept, err := readKept(payload)
+	if err != nil {
+		return nil, err
+	}
+	kept = slices.DeleteFunc(kept, func(k keptVarbind) bool {
+		return isTrapCommunity(k.Oid) || sameOID(k.Oid, oidSysUpTimeInstance) || sameOID(k.Oid, oidSnmpTrapOID)
+	})
+	return varbinds(kept)
 }

@@ -165,7 +165,7 @@ func (f *paceForm) pace(oidOf func(string) (string, bool)) (notify.Pace, *messag
 var writtenOID = regexp.MustCompile(`^\.?\d+(\.\d+)+$`)
 
 // oidWritten is the OID of what a person wrote: an OID, or a name the loaded
-// MIBs know.
+// MIBs know, with the instance after it if there is one (ifIndex.3).
 func (u *ui) oidWritten(s string) (string, bool) {
 	if writtenOID.MatchString(s) {
 		return strings.TrimPrefix(s, "."), true
@@ -177,7 +177,11 @@ func (u *ui) oidWritten(s string) (string, bool) {
 	if err != nil || o.Oid == "" {
 		return "", false
 	}
-	return strings.TrimPrefix(o.Oid, "."), true
+	oid := strings.TrimPrefix(o.Oid, ".")
+	if o.Instance != "" {
+		oid += "." + o.Instance
+	}
+	return oid, true
 }
 
 // writtenOf is an OID by its name in the loaded MIBs, when that name says it
@@ -190,10 +194,19 @@ func (u *ui) writtenOf(oid string) string {
 	if err != nil || o.Name == "" {
 		return oid
 	}
-	if back, ok := u.oidWritten(o.Name); !ok || back != strings.TrimPrefix(oid, ".") {
+	name := o.Name
+	if o.Instance != "" {
+		// Only an object has instances: what is below anything else is an OID no
+		// loaded MIB names, and enterprises.9.9.1 says less than the OID.
+		if o.Kind != "Column" && o.Kind != "Scalar" {
+			return oid
+		}
+		name += "." + o.Instance
+	}
+	if back, ok := u.oidWritten(name); !ok || back != strings.TrimPrefix(oid, ".") {
 		return oid
 	}
-	return o.Name
+	return name
 }
 
 // paceView draws the form. forwards names the destinations each trap is sent on

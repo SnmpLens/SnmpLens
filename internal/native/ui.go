@@ -158,6 +158,8 @@ type ui struct {
 	finder   mibFinder
 
 	dash dashPage
+
+	trial *ruleTester // open, or nil
 }
 
 func newUI(m *model, n *names, version string, tr *i18n.Catalog, src windowSource, locales fs.FS) *ui {

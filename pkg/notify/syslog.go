@@ -181,6 +181,9 @@ func FormatRFC5424(cfg SyslogConfig, e events.Event, message string) string {
 		if e.OID != "" {
 			sd += fmt.Sprintf(` oid="%s"`, esc(e.OID))
 		}
+		if e.Test {
+			sd += ` test="1"`
+		}
 		sd += "]"
 	}
 

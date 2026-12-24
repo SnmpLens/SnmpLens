@@ -115,6 +115,10 @@ func (u *ui) shortcuts(gtx C, class widthClass) {
 			if e.Name == key.NameEscape {
 				u.mib.clearing = false
 			}
+		case u.trial != nil:
+			if e.Name == key.NameEscape {
+				u.trial = nil
+			}
 		case u.sim.open:
 			// Escape steps back: the export's question, what the editor
 			// opened, the editor, then the dialog.
@@ -378,6 +382,7 @@ func (u *ui) layout(gtx C) D {
 	}
 	u.mibOverlays(gtx)
 	u.operationsOverlays(gtx)
+	u.ruleTesterOverlay(gtx) // over the settings and the rule being written
 	u.finderOverlay(gtx)
 	u.mibImportOverlay(gtx)
 	// Over the finder and the import's report, which open a file in the

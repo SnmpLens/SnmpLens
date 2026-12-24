@@ -2938,7 +2938,15 @@
       "whole": "Todo el mapa",
       "muted": "{count, plural, one {# seguido sin respuesta} other {# seguidos sin respuesta}}",
       "mutedHint": "Vecinos a los que se preguntó por los suyos y no respondieron: haga clic en uno para saber por qué. Actualizar vuelve a consultarlos.",
-      "mutedNow": "Consultado, sin respuesta: {why}"
+      "mutedNow": "Consultado, sin respuesta: {why}",
+      "links": "Enlaces",
+      "showTables": "Suponer los enlaces que nadie indica",
+      "tablesHint": "Un dispositivo sin LLDP ni CDP se coloca en el puerto en el que su switch ha aprendido su dirección MAC. Las tablas de los switches se leen al pulsar Actualizar y cada media hora como máximo, y solo mientras un dispositivo no tenga enlace.",
+      "readingTables": "Leyendo las tablas MAC: {done} de {total}",
+      "supposed": "supuesto según las tablas MAC",
+      "supposedAlone": "Supuesto: su dirección MAC es la única que el switch ha aprendido en este puerto.",
+      "supposedAmong": "Supuesto: su dirección MAC se ha aprendido en este puerto con {count, plural, one {# más} other {# más}}, así que puede haber algo entre los dos.",
+      "supposedBeyond": "Supuesto: su dirección MAC se ha aprendido en un puerto que lleva hasta aquí."
     }
   }
 }

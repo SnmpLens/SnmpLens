@@ -2938,7 +2938,15 @@
       "whole": "整个地图",
       "muted": "{count} 个已跟踪但未响应",
       "mutedHint": "已向这些邻居查询其自己的邻居，但它们未响应：点击其中一个可查看原因。刷新会再次查询它们。",
-      "mutedNow": "已查询，未响应：{why}"
+      "mutedNow": "已查询，未响应：{why}",
+      "links": "链路",
+      "showTables": "推测无人报告的链路",
+      "tablesHint": "没有 LLDP 或 CDP 的设备会放在其交换机学习到该 MAC 地址的端口上。仅当有设备没有链路时，才会在您点击刷新时读取交换机的 MAC 表，此外最多每半小时读取一次。",
+      "readingTables": "正在读取 MAC 表：{done}/{total}",
+      "supposed": "根据 MAC 表推测",
+      "supposedAlone": "推测：交换机在此端口上只学习到了它的 MAC 地址。",
+      "supposedAmong": "推测：此端口上除它的 MAC 地址外还学习到 {count} 个其他地址，因此两者之间可能还有其他设备。",
+      "supposedBeyond": "推测：它的 MAC 地址是在通往此处的端口上学习到的。"
     }
   }
 }

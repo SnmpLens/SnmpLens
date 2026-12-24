@@ -119,18 +119,12 @@ func (a *App) scanPorts(ctx context.Context, req PortMapRequest) (portmap.Map, e
 	// A Cisco switch answers BRIDGE-MIB one VLAN at a time: without a VLAN it
 	// answers VLAN 1's, so every other VLAN it lists is read in its own context
 	// — and VLAN 1 as well when the default view has nothing, as some do.
-	if portmap.IsCisco(sw) {
-		vlans := portmap.CiscoVLANs(sw)
-		if portmap.HasFDB(sw) {
-			vlans = slices.DeleteFunc(vlans, func(v int) bool { return v == 1 })
-		}
+	if vlans := vlansToRead(sw); len(vlans) > 0 {
 		if len(vlans) > maxCiscoVLANs {
 			warnings = append(warnings, fmt.Sprintf("only the first %d of %d VLANs were read", maxCiscoVLANs, len(vlans)))
 			vlans = vlans[:maxCiscoVLANs]
 		}
-		if len(vlans) > 0 {
-			in.ByVLAN = map[int]portmap.Walk{}
-		}
+		in.ByVLAN = map[int]portmap.Walk{}
 		for i, vlan := range vlans {
 			progress("vlans", i, len(vlans))
 			w, err := walk(inVLAN(req.Switch, vlan), portmap.VLANRoots)
@@ -166,6 +160,19 @@ func (a *App) scanPorts(ctx context.Context, req PortMapRequest) (portmap.Map, e
 		}
 	}
 	return m, nil
+}
+
+// vlansToRead are the VLANs of a Cisco switch to read in their own context,
+// none of another switch's.
+func vlansToRead(sw portmap.Walk) []int {
+	if !portmap.IsCisco(sw) {
+		return nil
+	}
+	vlans := portmap.CiscoVLANs(sw)
+	if portmap.HasFDB(sw) {
+		vlans = slices.DeleteFunc(vlans, func(v int) bool { return v == 1 })
+	}
+	return vlans
 }
 
 // inVLAN is a request for one VLAN's view of a Cisco switch: the community

@@ -117,3 +117,82 @@ func TestADevicesAlertsAreFoundUnderItsAddresses(t *testing.T) {
 		t.Error("acknowledging nobody's alerts acknowledged everybody's")
 	}
 }
+
+// A device that names no neighbour is put on the port its switch has learnt it
+// on, whichever VLAN of a Cisco switch that is in.
+func TestADeviceWithoutNeighboursIsFoundInTheSwitchesTables(t *testing.T) {
+	l := newLiveApp(t)
+	life := &Lifecycle{a: l.App}
+	ctx := context.Background()
+	const own = "00:c0:b7:12:34:56"
+	sw := simtest.Start(t, simulator.Device{Model: "cisco-catalyst-24", Name: "access-1", Overrides: []simulator.Override{
+		{OID: "1.3.6.1.2.1.17.4.3.1.1.0.192.183.18.52.86", Type: "OctetString", Value: own, Hex: true},
+		{OID: "1.3.6.1.2.1.17.4.3.1.2.0.192.183.18.52.86", Type: "Integer", Value: "11"},
+		{OID: "1.3.6.1.2.1.17.4.3.1.3.0.192.183.18.52.86", Type: "Integer", Value: "3"},
+	}}).Target()
+
+	// A station of the switch, on a port with nobody else and in another VLAN
+	// than the first: the address of the second device.
+	pm, err := life.MapPorts(sw, nil, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var station, port string
+	for _, p := range pm.Ports {
+		if p.Neighbour == nil && len(p.Stations) == 1 && p.Stations[0].VLAN > 1 {
+			station, port = p.Stations[0].MAC, p.Name
+			break
+		}
+	}
+	if station == "" {
+		t.Fatal("the simulated switch has no station alone on a port")
+	}
+	mac := func(v string) []simulator.Override {
+		return []simulator.Override{{OID: "1.3.6.1.2.1.2.2.1.6.2", Type: "OctetString", Value: v, Hex: true}}
+	}
+	ups := simtest.Start(t, simulator.Device{Model: "apc-smart-ups", Name: "ups-1", Overrides: mac(own)}).Target()
+	nas := simtest.Start(t, simulator.Device{Model: "synology-nas", Name: "nas-1", Overrides: mac(station)}).Target()
+
+	round := MapRound{Devices: []string{sw, ups, nas}, Links: true}
+	r, err := life.ReadMap(ctx, round, nil)
+	if err != nil || r.Tables {
+		t.Fatalf("tables read without being asked for: %v, %v", r.Tables, err)
+	}
+	told := func(r MapReading) map[string]topology.Link {
+		out := map[string]topology.Link{}
+		g, _ := topology.Draw(r.Seen)
+		for _, k := range g.Links {
+			if k.Supposed {
+				out[k.B] = k
+			}
+		}
+		return out
+	}
+	if got := told(r); len(got) != 0 {
+		t.Errorf("supposed before anything was read: %+v", got)
+	}
+
+	round.Tables = true
+	reading := false
+	if r, err = life.ReadMap(ctx, round, func(p TopologyProgress) { reading = reading || p.Tables }); err != nil || !r.Tables || !reading {
+		t.Fatalf("tables %v, said %v: %v", r.Tables, reading, err)
+	}
+	got := told(r)
+	if k := got["d:"+ups]; k.A != "d:"+sw || k.APort != "Fa0/11" {
+		t.Errorf("the UPS: %+v", k)
+	}
+	if k := got["d:"+nas]; k.A != "d:"+sw || k.APort != port || k.BPort == "" || k.Others != 0 {
+		t.Errorf("the NAS, on %s: %+v", port, k)
+	}
+	for _, s := range r.Seen {
+		if (s.Stations > 0) != (s.Address == sw) {
+			t.Errorf("%s has learnt %d addresses", s.Address, s.Stations)
+		}
+	}
+
+	// Nothing is left to look for on a map whose devices are all joined.
+	round.Devices = []string{sw}
+	if r, err = life.ReadMap(ctx, round, nil); err != nil || r.Tables {
+		t.Errorf("tables read for nobody: %v, %v", r.Tables, err)
+	}
+}

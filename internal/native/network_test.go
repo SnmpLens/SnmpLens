@@ -35,6 +35,8 @@ type fakeNetwork struct {
 	silent   map[string]string
 	wrong    map[string]storage.SourceAlerts
 	netErr   error
+	// tables is how often the switches' tables were asked for.
+	tables int
 	// ipHold holds an IP scan until it is stopped; echoErr is the system
 	// refusing echoes.
 	ipHold  chan struct{}
@@ -158,7 +160,10 @@ func (f *fakeNetwork) ReadMap(ctx context.Context, round app.MapRound, progress 
 	if f.netErr != nil {
 		return app.MapReading{}, f.netErr
 	}
-	r := app.MapReading{Answers: map[string]string{}, Walked: links, Unanswered: map[string]string{}}
+	if round.Tables {
+		f.tables++
+	}
+	r := app.MapReading{Answers: map[string]string{}, Walked: links, Tables: round.Tables, Unanswered: map[string]string{}}
 	for _, d := range devices {
 		r.Answers[d] = f.silent[d]
 	}
@@ -168,6 +173,9 @@ func (f *fakeNetwork) ReadMap(ctx context.Context, round app.MapRound, progress 
 			continue
 		}
 		if why := f.silent[s.Address]; why == "" {
+			if !round.Tables {
+				s.Behind, s.Stations = nil, 0
+			}
 			r.Seen = append(r.Seen, s)
 			progress(app.TopologyProgress{Walked: len(r.Seen)})
 		} else if !asked {

@@ -2938,7 +2938,15 @@
       "whole": "The whole map",
       "muted": "{count} followed without an answer",
       "mutedHint": "Neighbours that were asked for their own and did not answer: click one for why. Refresh asks them again.",
-      "mutedNow": "Asked, and did not answer: {why}"
+      "mutedNow": "Asked, and did not answer: {why}",
+      "links": "Links",
+      "showTables": "Suppose the links nobody names",
+      "tablesHint": "A device without LLDP or CDP is put on the port its switch has learnt its MAC address on. The switches’ tables are read when you press Refresh and every half hour at most, and only while a device has no link.",
+      "readingTables": "Reading the MAC tables: {done} of {total}",
+      "supposed": "supposed from the MAC tables",
+      "supposedAlone": "Supposed: its MAC address is the only one the switch has learnt on this port.",
+      "supposedAmong": "Supposed: its MAC address is learnt on this port with {count, plural, one {# other} other {# others}}, so there may be something in between.",
+      "supposedBeyond": "Supposed: its MAC address is learnt on a port that leads here."
     }
   }
 }

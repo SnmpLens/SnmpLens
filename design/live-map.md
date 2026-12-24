@@ -67,6 +67,27 @@ exchanged, so that a floor's switch is on the side of its floor. A map laid out 
 change, unless somebody placed a device by hand: from then on, a device that is new goes among those of its network, and
 nothing else moves.
 
+## Links nobody names
+
+A device without LLDP or CDP names nobody and is named by nobody: it was on the map with no link. The switches have
+learnt its MAC address all the same, each on the port that leads to it, so the map supposes where it is plugged in.
+
+- **Whose address it is** is what the devices say of themselves (ifPhysAddress, dot1dBaseBridgeAddress). One that two
+  devices give is neither's.
+- **The nearest switch** is the one with no other between it and the device: a switch is between the two when it is on
+  the same port and has learnt them on two ports of its own. Of those that are left, a port that leads to another
+  switch comes last, then the port with the fewest addresses comes first.
+- **Behind a telephone, an access point or a switch that was not asked**, when one is named on that port: the link is
+  from it, and has no port.
+- **Only between parts of the map that no link joins.** What a device says of its neighbours is believed first, and a
+  part with several devices is joined once.
+- Drawn dotted, and the details say how sure it is: alone on the port, or with how many others.
+- The tables are read on Refresh and every half hour at most, and only while some part of the map is apart: a Cisco
+  switch answers its own a VLAN at a time. One that leaves three VLANs in a row unanswered is not asked the others.
+- A place holds until its switch's table is read again without the device. It can be switched off in the map's settings.
+
+Not done: a device that does not answer SNMP gives no address of its own. A router's ARP cache would give it.
+
 ## What is seen changing
 
 A device goes to its place, one that is new appears, one that is gone fades, one that stopped or began to answer is
@@ -89,6 +110,4 @@ takes its shape, and the devices are placed on it by hand.
 - [x] 2. Alerts: orange, the details, acknowledging
 - [x] 3. The picture
 - [x] 4. Networks, their names, following as far as the neighbours go, the search, the motion
-
-Not done: a device that announces nothing (no LLDP, no CDP) is on the map with no link. The tables of the switches that
-learnt its address say which port it is on, as the port map reads them; the map could draw that link as a guess.
+- [x] 5. Links nobody names, supposed from the switches' MAC tables

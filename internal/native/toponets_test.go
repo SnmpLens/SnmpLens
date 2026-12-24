@@ -284,3 +284,91 @@ func TestAMapMoves(t *testing.T) {
 		t.Errorf("still, and moving: %+v", m)
 	}
 }
+
+// A device nobody names is linked to the port its switch has learnt it on,
+// said to be supposed, and the tables are read no more often than they need.
+func TestALinkIsSupposedFromTheSwitchesTables(t *testing.T) {
+	s, p := openMap(t)
+	alone := aRoutedNetwork()
+	for i := range alone {
+		alone[i].Neighbours = nil
+		if alone[i].Address == "10.0.0.5" {
+			alone[i].Behind = &topology.Behind{Switch: "10.0.0.1", Port: "Gi1/0/7", On: "eth0"}
+		} else {
+			alone[i].Stations = 12
+		}
+	}
+	s.app.seen = alone
+	read := func(what string, asked bool) {
+		t.Helper()
+		before := p.round
+		if asked {
+			s.push(&p.refresh)
+		}
+		s.settle(what, func() bool { return p.round > before && p.reading == nil && !p.stale })
+		s.frame()
+	}
+	s.push(&p.refresh)
+	s.settle("the map", func() bool { return p.reading == nil && len(p.graph.Links) == 1 && !p.stale })
+	s.frame()
+	if l := p.graph.Links[0]; !l.Supposed || l.A != coreNode || l.B != accessNode || s.app.tables != 1 {
+		t.Fatalf("%+v, the tables asked for %d times", l, s.app.tables)
+	}
+	s.wants("supposed from the MAC tables")
+	if strings.Contains(s.drawn(), "reported by one end only") {
+		t.Error("a supposed link is said to be reported")
+	}
+	p.selected = accessNode
+	s.frame()
+	s.wants("Gi1/0/7", "Supposed: its MAC address is the only one the switch has learnt on this port.")
+	if svg := p.svgOf(s.u.th.C, &s.u.anon, ""); !strings.Contains(svg, `stroke-dasharray="1.5 5"`) || !strings.Contains(svg, "(MAC)") {
+		t.Errorf("exported:\n%s", svg)
+	}
+
+	// The neighbours read again, and not the tables: the device stays there.
+	p.every.Selected = 1
+	p.walked["1"], p.ended["1"] = time.Now().Add(-time.Hour), time.Now().Add(-time.Hour)
+	read("the neighbours alone", false)
+	if s.app.tables != 1 || len(p.graph.Links) != 1 {
+		t.Errorf("the tables asked for %d times, %d links", s.app.tables, len(p.graph.Links))
+	}
+	p.tabled["1"], p.walked["1"], p.ended["1"] = time.Now().Add(-time.Hour), time.Now().Add(-time.Hour), time.Now().Add(-time.Hour)
+	read("the tables, an hour later", false)
+	if s.app.tables != 2 {
+		t.Errorf("the tables asked for %d times, an hour later", s.app.tables)
+	}
+
+	// Its switch does not say any more, then says it has not learnt it.
+	forget := func(stations int) {
+		s.app.netMu.Lock()
+		defer s.app.netMu.Unlock()
+		for i := range s.app.seen {
+			s.app.seen[i].Behind, s.app.seen[i].Stations = nil, stations
+		}
+	}
+	p.every.Selected = 0
+	forget(0)
+	read("a switch whose table was not read", true)
+	if len(p.graph.Links) != 1 {
+		t.Error("the place is lost because the switch's table was not read")
+	}
+	forget(12)
+	read("a switch that has not learnt it", true)
+	if len(p.graph.Links) != 0 {
+		t.Errorf("still there: %+v", p.graph.Links)
+	}
+
+	// Not wanted: neither read nor drawn.
+	s.app.netMu.Lock()
+	s.app.seen = alone
+	s.app.netMu.Unlock()
+	p.seen["10.0.0.5"].Behind = &topology.Behind{Switch: "10.0.0.1", Port: "Gi1/0/7"}
+	s.push(&p.setup)
+	s.tick(&p.tables)
+	s.frame()
+	asked := s.app.tables
+	read("without the tables", true)
+	if !s.kept().Maps[0].Told || s.app.tables != asked || len(p.graph.Links) != 0 {
+		t.Errorf("kept %v, asked %d times more, %+v", s.kept().Maps[0].Told, s.app.tables-asked, p.graph.Links)
+	}
+}

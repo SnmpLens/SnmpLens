@@ -224,7 +224,9 @@ func (u *ui) mapToolbar(gtx C) D {
 			return th.Button(&p.refresh, kind, tr.T("native.map.refresh")).WithIcon("refresh-cw").Off(len(p.devicesOf(p.shown())) == 0).Layout(gtx)
 		}
 		word := tr.T("native.map.asking")
-		if pr := p.progress; pr != nil {
+		if pr := p.progress; pr != nil && pr.Tables {
+			word = tr.T("native.map.readingTables", "done", pr.Walked, "total", pr.Walked+pr.Pending)
+		} else if pr != nil {
 			word = tr.T("topology.progress", "walked", pr.Walked, "pending", pr.Pending)
 		}
 		return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
@@ -324,6 +326,7 @@ func (u *ui) mapSetup(gtx C) D {
 					return layout.Inset{Top: 7}.Layout(gtx, th.Checkbox(&p.heard, tr.T("native.map.showHeard")).Layout)
 				})
 			}, followed)),
+			line(tr.T("native.map.links"), hinted(th.Checkbox(&p.tables, tr.T("native.map.showTables")).Layout, tr.T("native.map.tablesHint"))),
 			line(tr.T("native.map.networks"), hinted(func(gtx C) D {
 				return kit.Flow(gtx, 20, th.Checkbox(&p.networks, tr.T("native.map.showNetworks")).Layout,
 					th.Checkbox(&p.moves, tr.T("native.map.animate")).Layout)
@@ -370,10 +373,12 @@ func (u *ui) mapLegend(gtx C) D {
 	for i := range p.graph.Nodes {
 		states[p.stateOf(&p.graph.Nodes[i])]++
 	}
-	lost, oneSided := 0, 0
+	lost, oneSided, supposed := 0, 0, 0
 	for _, l := range p.graph.Links {
 		if l.Lost {
 			lost++
+		} else if l.Supposed {
+			supposed++
 		} else if !l.Both {
 			oneSided++
 		}
@@ -399,6 +404,9 @@ func (u *ui) mapLegend(gtx C) D {
 	}
 	if oneSided > 0 {
 		parts = append(parts, legend(line(topology.Link{}), tr.T("topology.oneSided")))
+	}
+	if supposed > 0 {
+		parts = append(parts, legend(line(topology.Link{Supposed: true}), tr.T("native.map.supposed")))
 	}
 	if lost > 0 {
 		parts = append(parts, legend(line(topology.Link{Lost: true}), tr.T("native.map.lost")))
@@ -885,11 +893,13 @@ func (p *topoPage) markOf(n *topology.Node, state mapState) string {
 }
 
 // linkStyle is a link's colour, and its dash and gap when it has one: seen
-// from both ends, from one, or by nobody who answers.
+// from both ends, from one, supposed, or by nobody who answers.
 func linkStyle(l topology.Link, c kit.Colours) (col color.NRGBA, dash, gap float32) {
 	switch {
 	case l.Lost:
 		return c.Bad, 2, 4
+	case l.Supposed:
+		return c.Muted, 1.5, 5
 	case !l.Both:
 		return c.Muted, 5, 4
 	}
@@ -1087,9 +1097,24 @@ func (u *ui) deviceDetails(n *topology.Node) []layout.Widget {
 					)
 				})
 			})
+			if l.link.Supposed {
+				rows = append(rows, th.Label(12, c.Muted, u.supposedWord(l.link)).Wrapped(4).Layout)
+			}
 		}
 		return rows
 	}
+}
+
+// supposedWord is why a link nobody named is drawn, and how sure it is.
+func (u *ui) supposedWord(l topology.Link) string {
+	tr := u.tr
+	switch {
+	case l.APort == "":
+		return tr.T("native.map.supposedBeyond")
+	case l.Others == 0:
+		return tr.T("native.map.supposedAlone")
+	}
+	return tr.T("native.map.supposedAmong", "count", l.Others)
 }
 
 // topoDetails is .details, what is chosen described over the map.
@@ -1266,7 +1291,7 @@ func (p *topoPage) svgOf(c kit.Colours, anon *anonymizer, picture string) string
 			dash = fmt.Sprintf(` stroke-dasharray="%g %g"`, on, off)
 		}
 		title := strings.TrimSpace(p.label(l.A, anon)+" "+l.APort) + " — " + strings.TrimSpace(p.label(l.B, anon)+" "+l.BPort) +
-			" (" + strings.ToUpper(l.Protocol) + ")"
+			" (" + cmpOr(strings.ToUpper(l.Protocol), "MAC") + ")"
 		fmt.Fprintf(&b, `<line x1="%s" y1="%s" x2="%s" y2="%s" stroke="%s" stroke-width="2"%s><title>%s</title></line>`+"\n",
 			num(a.X), num(a.Y), num(z.X), num(z.Y), hex(col), dash, esc(title))
 	}

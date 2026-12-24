@@ -91,6 +91,10 @@ type Link struct {
 	Both bool `json:"both"`
 	// Lost is a link that only devices no longer answering reported.
 	Lost bool `json:"lost,omitempty"`
+	// Supposed is a link nobody reported: A has learnt B's address on APort, or
+	// B is behind A on the port of a switch that has, with Others beside it.
+	Supposed bool `json:"supposed,omitempty"`
+	Others   int  `json:"others,omitempty"`
 }
 
 // Graph is the map.
@@ -121,6 +125,10 @@ type Sighting struct {
 	// IP is what Address resolved to, when it is a name.
 	IP         string  `json:"ip,omitempty"`
 	Neighbours []Heard `json:"neighbours,omitempty"`
+	// Behind is where a switch has learnt it, and Stations how many addresses
+	// it has learnt itself: when the switches' tables were read.
+	Behind   *Behind `json:"behind,omitempty"`
+	Stations int     `json:"stations,omitempty"`
 	// Silent is a device that did not answer the last time it was asked: of
 	// this moment, and not kept.
 	Silent bool `json:"-"`
@@ -322,9 +330,12 @@ func Draw(seen []Sighting) (Graph, []string) {
 		}
 	}
 
+	kinds := make(map[string]string, len(order))
 	for _, id := range order {
 		g.Nodes = append(g.Nodes, *nodes[id])
+		kinds[id] = nodes[id].Kind
 	}
+	suppose(&g, seen, walked, kinds)
 	sort.SliceStable(g.Links, func(i, j int) bool {
 		if g.Links[i].A != g.Links[j].A {
 			return g.Links[i].A < g.Links[j].A

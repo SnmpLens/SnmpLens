@@ -55,6 +55,9 @@ const (
 	// linksEvery is how often the neighbours are walked, however often the
 	// devices are asked: it costs a hundred times the question.
 	linksEvery = 5 * time.Minute
+	// tablesEvery is how often the switches' MAC tables are read, for the
+	// devices no neighbour names: a Cisco switch's is one walk a VLAN.
+	tablesEvery = 30 * time.Minute
 	// alertsPause is the least time between two questions to the journal: a
 	// storm of traps is journalled by the thousand.
 	alertsPause = 2 * time.Second
@@ -84,9 +87,12 @@ type netMap struct {
 	HideHeard bool     `json:"hideHeard,omitempty"`
 	// HideNetworks draws the devices without the network each is in, and
 	// ByNetwork says that their places were given by it.
-	HideNetworks bool   `json:"hideNetworks,omitempty"`
-	ByNetwork    bool   `json:"byNetwork,omitempty"`
-	Picture      string `json:"picture,omitempty"`
+	HideNetworks bool `json:"hideNetworks,omitempty"`
+	ByNetwork    bool `json:"byNetwork,omitempty"`
+	// Told leaves out what the switches' MAC tables tell: only the links the
+	// devices tell of themselves are drawn.
+	Told    bool   `json:"told,omitempty"`
+	Picture string `json:"picture,omitempty"`
 	// Spots are places in a drawing of W by H.
 	W     float64            `json:"w,omitempty"`
 	H     float64            `json:"h,omitempty"`
@@ -196,8 +202,10 @@ type mapsState struct {
 	// read; moved are those a device of which stopped or began to answer
 	// since.
 	ended, walked map[string]time.Time
-	moved         map[string]bool
-	warnings      map[string][]string
+	// tabled is when the switches' tables were last read.
+	tabled   map[string]time.Time
+	moved    map[string]bool
+	warnings map[string][]string
 	// unanswered are the neighbours of each map that did not answer when they
 	// were followed: they are asked again when the person asks.
 	unanswered map[string]map[string]string
@@ -219,6 +227,7 @@ type mapsState struct {
 	seeds                  targetPick
 	depth, picture         kit.Select
 	heard, networks, moves widget.Bool
+	tables                 widget.Bool
 	pictures               []string
 	refresh, stop          widget.Clickable
 	relayout, undo, svg    widget.Clickable
@@ -235,7 +244,7 @@ func (p *mapsState) ensure() {
 	p.init = true
 	p.name.SingleLine = true
 	p.answers, p.moved, p.warnings = map[string]string{}, map[string]bool{}, map[string][]string{}
-	p.ended, p.walked = map[string]time.Time{}, map[string]time.Time{}
+	p.ended, p.walked, p.tabled = map[string]time.Time{}, map[string]time.Time{}, map[string]time.Time{}
 	p.unanswered = map[string]map[string]string{}
 	if p.doc.Maps == nil {
 		p.adoptDoc(readNetMaps(""), map[string]*mapSeen{})
@@ -277,7 +286,7 @@ func (p *mapsState) loadSetup() {
 		p.seeds.on[d] = true
 	}
 	p.depth.Selected, p.heard.Value = m.Depth, !m.HideHeard
-	p.networks.Value, p.moves.Value = !m.HideNetworks, !p.doc.Still
+	p.networks.Value, p.moves.Value, p.tables.Value = !m.HideNetworks, !p.doc.Still, !m.Told
 	p.removing, p.before = false, nil
 	p.loadPicture()
 }
@@ -502,6 +511,10 @@ func (u *ui) mapSetupUpdate(gtx C) {
 		m.HideNetworks, p.fresh = !p.networks.Value, true
 		p.touch(0)
 	}
+	if p.tables.Update(gtx) {
+		m.Told, p.stale = !p.tables.Value, true
+		p.touch(0)
+	}
 	if p.moves.Update(gtx) {
 		p.doc.Still = !p.moves.Value
 		p.touch(0)
@@ -595,6 +608,9 @@ func (p *topoPage) redraw() {
 		}
 		seen[i].Address = address
 		seen[i].Silent = p.answers[address] != ""
+		if m.Told {
+			seen[i].Behind = nil
+		}
 	}
 	g, at := topology.Draw(seen)
 	p.addresses, p.asked, p.was = map[string][]string{}, map[string][]string{}, map[string][]string{}
@@ -764,7 +780,8 @@ func (u *ui) readMap(m *netMap, devices []string, links, asked bool) {
 	if asked {
 		delete(p.unanswered, m.ID)
 	}
-	ask := app.MapRound{Devices: devices, Links: links, Hops: m.Depth, Except: slices.Sorted(maps.Keys(p.unanswered[m.ID]))}
+	ask := app.MapRound{Devices: devices, Links: links, Hops: m.Depth,
+		Tables: links && !m.Told && (asked || time.Since(p.tabled[m.ID]) >= tablesEvery), Except: slices.Sorted(maps.Keys(p.unanswered[m.ID]))}
 	if m.Depth == everyHop {
 		ask.Hops = app.EveryHop
 	}
@@ -834,7 +851,23 @@ func (p *topoPage) took(id string, r app.MapReading) {
 		}
 	}
 	slices.Sort(m.Followed)
+	if r.Tables {
+		p.tabled[id] = now
+	}
+	learnt := map[string]bool{}
 	for _, s := range r.Seen {
+		learnt[s.Address] = s.Stations > 0
+	}
+	for _, s := range r.Seen {
+		// Where it was plugged in still holds when the tables were not read, or
+		// not its switch's.
+		if was := p.seen[s.Address]; was != nil {
+			if !r.Tables {
+				s.Behind, s.Stations = was.Behind, was.Stations
+			} else if s.Behind == nil && was.Behind != nil && !learnt[was.Behind.Switch] {
+				s.Behind = was.Behind
+			}
+		}
 		p.seen[s.Address] = &mapSeen{s, now}
 		p.answers[s.Address] = ""
 		if !slices.Contains(devices, s.Address) {

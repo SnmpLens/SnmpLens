@@ -2938,7 +2938,15 @@
       "whole": "Toute la carte",
       "muted": "{count, plural, one {# suivi sans réponse} other {# suivis sans réponse}}",
       "mutedHint": "Des voisins à qui l’on a demandé les leurs et qui n’ont pas répondu : cliquez sur l’un d’eux pour savoir pourquoi. Actualiser les réinterroge.",
-      "mutedNow": "Interrogé, sans réponse : {why}"
+      "mutedNow": "Interrogé, sans réponse : {why}",
+      "links": "Liens",
+      "showTables": "Supposer les liens que personne ne signale",
+      "tablesHint": "Un équipement sans LLDP ni CDP est placé sur le port où son switch a appris son adresse MAC. Les tables des switches sont lues quand vous cliquez sur Actualiser et toutes les demi-heures au plus, et seulement tant qu’un équipement n’a pas de lien.",
+      "readingTables": "Lecture des tables MAC : {done} sur {total}",
+      "supposed": "supposé d’après les tables MAC",
+      "supposedAlone": "Supposé : son adresse MAC est la seule que le switch a apprise sur ce port.",
+      "supposedAmong": "Supposé : son adresse MAC est apprise sur ce port avec {count, plural, one {# autre} other {# autres}}, il peut donc y avoir quelque chose entre les deux.",
+      "supposedBeyond": "Supposé : son adresse MAC est apprise sur un port qui mène ici."
     }
   }
 }

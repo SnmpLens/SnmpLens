@@ -119,6 +119,10 @@ loaded MIBs are the package's, which keeps its tests serial inside one process. 
 step went from 90 s to 45-69 s on Linux and 106-139 s to 46-81 s on macOS, Windows within noise. If the split
 drifts out of balance, `go test -v ./pkg/mib/` gives the per-test times to move the letter by.
 
+**A test never writes in this account's own configuration.** An `App` with no `configDir` uses the real one, and a test
+that saved a target through one added it to the settings of the SnmpLens installed on the machine. A test's `App` is
+given a `configDir`, and `internal/app`'s `TestMain` points `os.UserConfigDir` elsewhere for one that forgets.
+
 Go unit tests live beside the code they cover (`go test ./...`, run in CI). They target
 the logic that is subtle and easy to break silently — storage pragmas/migrations, aggregation, threshold
 semantics, the poll clock, counter-wrap maths — not coverage for its own sake.
@@ -1267,6 +1271,13 @@ Neighbours are followed as far as they go when asked (`app.EveryHop`), 500 devic
 `Lifecycle.ReadMap` asks nobody but the targets, private addresses and those on a network of a device that answered
 (`near`): the provider's router names the provider's network, and the default community would follow. The classic window's
 map and the agent's keep three hops and 64 devices.
+
+**A device without LLDP or CDP is put where a switch has learnt its MAC address** (`topology.Locate`, `Sighting.Behind`,
+`readTables`): on the switch with no other between the two, one being between when it has learnt them on two ports of its
+own. Every switch of a VLAN has every address, so the first one found would put the whole network on the core. `Draw`
+supposes a link only between parts that no link joins, so what LLDP says is never contradicted, and marks it `Supposed`.
+The tables are read when a part is apart, on Refresh and every half hour at most, a Cisco switch's VLAN by VLAN as the
+port map's.
 
 ## Backup and restore
 

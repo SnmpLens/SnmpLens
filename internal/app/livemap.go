@@ -9,6 +9,7 @@ import (
 	"sync"
 
 	"SnmpLens/pkg/events"
+	"SnmpLens/pkg/portmap"
 	"SnmpLens/pkg/snmp"
 	"SnmpLens/pkg/storage"
 	"SnmpLens/pkg/topology"
@@ -25,6 +26,9 @@ type MapRound struct {
 	// are Hops away: every one that can be reached, when it is EveryHop.
 	Links bool
 	Hops  int
+	// Tables has the switches' MAC tables read as well, for the devices that no
+	// neighbour names: when there are any.
+	Tables bool
 	// Except are neighbours that did not answer the last time, not to be asked
 	// again: each is told a community it may take for an intruder's.
 	Except []string
@@ -44,6 +48,9 @@ type MapReading struct {
 	Walked   bool
 	Seen     []topology.Sighting
 	Warnings []string
+	// Tables says that the switches' tables were read, and Seen where they have
+	// the devices.
+	Tables bool
 	// Unanswered are the neighbours followed that did not answer, and why.
 	Unanswered map[string]string
 }
@@ -99,6 +106,11 @@ func (l *Lifecycle) ReadMap(ctx context.Context, round MapRound, progress func(T
 		}
 		return false
 	})
+	if round.Tables {
+		if out.Tables, err = l.a.readTables(ctx, out.Seen, req, progress); err != nil {
+			return MapReading{}, err
+		}
+	}
 	// A device asked by its name is on a network all the same.
 	var wg sync.WaitGroup
 	for i := range out.Seen {
@@ -111,6 +123,79 @@ func (l *Lifecycle) ReadMap(ctx context.Context, round MapRound, progress func(T
 	}
 	wg.Wait()
 	return out, nil
+}
+
+// silentVLANs is how many VLANs in a row a switch may leave unanswered before
+// the others are not asked: one that does not answer by VLAN is waited for at
+// each of them.
+const silentVLANs = 3
+
+// readTables finds where the devices nobody names are plugged in, from the
+// addresses the switches have learnt, and writes it in what was seen of them.
+// Nothing is read when the neighbours join every device already.
+func (a *App) readTables(ctx context.Context, seen []topology.Sighting, req TopologyRequest, progress func(TopologyProgress)) (bool, error) {
+	g, nodes := topology.Draw(seen)
+	if topology.Parts(g) < 2 {
+		return false, nil
+	}
+	ask := map[string]snmp.SnmpRequest{}
+	for _, r := range append(slices.Clone(req.Known), req.Seeds...) {
+		ask[r.Targets[0]] = r
+	}
+	var once []int // a device seen at two addresses is asked at one
+	for i := range seen {
+		if slices.Index(nodes, nodes[i]) == i {
+			once = append(once, i)
+		}
+	}
+	learnt := make([]topology.Learnt, len(once))
+	var done int
+	var mu sync.Mutex
+	var wg sync.WaitGroup
+	turn := make(chan struct{}, mapWalkParallel)
+	progress(TopologyProgress{Pending: len(once), Tables: true})
+	for k, i := range once {
+		wg.Go(func() {
+			turn <- struct{}{}
+			defer func() { <-turn }()
+			address := seen[i].Address
+			r, known := ask[address]
+			if !known {
+				r = req.Template
+				r.Targets = []string{address}
+			}
+			// What a device that stops half way has said is still true.
+			w, _ := a.walkOf(ctx, r, topology.TableRoots)
+			byVLAN, silent := map[int]portmap.Walk{}, 0
+			vlans := vlansToRead(w)
+			for _, vlan := range vlans[:min(len(vlans), maxCiscoVLANs)] {
+				if silent == silentVLANs || ctx.Err() != nil {
+					break
+				}
+				silent++
+				if in, err := a.walkOf(ctx, inVLAN(r, vlan), portmap.VLANRoots); err == nil {
+					byVLAN[vlan], silent = in, 0
+				}
+			}
+			learnt[k] = topology.Learn(address, w, byVLAN)
+			mu.Lock()
+			defer mu.Unlock()
+			done++
+			progress(TopologyProgress{Walked: done, Pending: len(once) - done, Tables: true})
+		})
+	}
+	wg.Wait()
+	if err := ctx.Err(); err != nil {
+		return false, err
+	}
+	where := topology.Locate(learnt, g)
+	for k, i := range once {
+		seen[i].Stations = learnt[k].Stations
+		if b, ok := where[seen[i].Address]; ok {
+			seen[i].Behind = &b
+		}
+	}
+	return true, nil
 }
 
 // whoAnswers asks each device one question.

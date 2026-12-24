@@ -2938,7 +2938,15 @@
       "whole": "Die ganze Karte",
       "muted": "{count} ohne Antwort verfolgt",
       "mutedHint": "Nachbarn, die nach ihren eigenen gefragt wurden und nicht geantwortet haben: Klicken Sie auf einen, um den Grund zu sehen. Aktualisieren fragt sie erneut ab.",
-      "mutedNow": "Abgefragt, ohne Antwort: {why}"
+      "mutedNow": "Abgefragt, ohne Antwort: {why}",
+      "links": "Verbindungen",
+      "showTables": "Verbindungen vermuten, die niemand meldet",
+      "tablesHint": "Ein Gerät ohne LLDP oder CDP wird an den Port gesetzt, an dem sein Switch die MAC-Adresse gelernt hat. Die Tabellen der Switches werden beim Aktualisieren und höchstens alle halbe Stunde gelesen, und nur solange ein Gerät keine Verbindung hat.",
+      "readingTables": "MAC-Tabellen werden gelesen: {done} von {total}",
+      "supposed": "aus den MAC-Tabellen vermutet",
+      "supposedAlone": "Vermutet: Seine MAC-Adresse ist die einzige, die der Switch an diesem Port gelernt hat.",
+      "supposedAmong": "Vermutet: Seine MAC-Adresse ist an diesem Port zusammen mit {count, plural, one {# anderen} other {# anderen}} gelernt, es kann also etwas dazwischen liegen.",
+      "supposedBeyond": "Vermutet: Seine MAC-Adresse ist an einem Port gelernt, der hierher führt."
     }
   }
 }

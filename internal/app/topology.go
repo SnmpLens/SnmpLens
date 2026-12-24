@@ -40,6 +40,9 @@ type TopologyRequest struct {
 type TopologyProgress struct {
 	Walked  int `json:"walked"`
 	Pending int `json:"pending"`
+	// Tables is the reading of the switches' tables, once every device is
+	// walked.
+	Tables bool `json:"tables,omitempty"`
 }
 
 const (
@@ -104,14 +107,16 @@ func (a *App) topologyOf(ctx context.Context, req TopologyRequest) (topology.Gra
 
 // walkNeighbours walks who a device is and whom it hears.
 func (a *App) walkNeighbours(ctx context.Context) func(snmp.SnmpRequest) (portmap.Walk, error) {
-	return func(r snmp.SnmpRequest) (portmap.Walk, error) {
-		var w portmap.Walk
-		err := a.snmpClient.Record(ctx, r, topology.Roots, func(p gosnmp.SnmpPDU) error {
-			w = append(w, p)
-			return nil
-		})
-		return w, err
-	}
+	return func(r snmp.SnmpRequest) (portmap.Walk, error) { return a.walkOf(ctx, r, topology.Roots) }
+}
+
+func (a *App) walkOf(ctx context.Context, r snmp.SnmpRequest, roots []string) (portmap.Walk, error) {
+	var w portmap.Walk
+	err := a.snmpClient.Record(ctx, r, roots, func(p gosnmp.SnmpPDU) error {
+		w = append(w, p)
+		return nil
+	})
+	return w, err
 }
 
 // TopologyCancel stops the map being drawn, if there is one.

@@ -2,6 +2,7 @@ package engine
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -24,14 +25,23 @@ func listeningEngine(t *testing.T, users ...snmp.V3Params) (*Engine, int) {
 		t.Fatal(err)
 	}
 	t.Cleanup(eng.Close)
-	port := freeUDPPort(t)
-	if _, err := eng.StartTrapListener(snmp.TrapListenerRequest{Port: port, Users: users}); err != nil {
-		t.Fatal(err)
+	// A port found free can be taken by another program before it is listened on.
+	for tries := 1; ; tries++ {
+		port := freeUDPPort(t)
+		if _, err := eng.StartTrapListener(snmp.TrapListenerRequest{Port: port, Users: users}); err != nil {
+			t.Fatal(err)
+		}
+		err := eng.snmpClient.TrapListenerBound(5 * time.Second)
+		if err == nil {
+			return eng, port
+		}
+		var bind *snmp.BindError
+		if tries == 5 || !errors.As(err, &bind) {
+			t.Fatal(err)
+		}
+		t.Logf("%v; another port", err)
+		eng.StopTrapListener()
 	}
-	if err := eng.snmpClient.TrapListenerBound(5 * time.Second); err != nil {
-		t.Fatal(err)
-	}
-	return eng, port
 }
 
 // forwardTo makes eng send every event there is to one manager.

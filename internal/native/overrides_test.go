@@ -68,6 +68,12 @@ func overridesShell(t *testing.T) *shell {
 	nine := 9
 	s.app.own = map[string]app.TargetOverride{"127.0.0.1": {Timeout: &nine}}
 	s.u.openTargets(true)
+	// The first frame opens the target the form is asked for: the answer for
+	// one that is not open is let go of.
+	s.frame()
+	if at := s.u.targets.at; at != "127.0.0.1" {
+		t.Fatalf("the window opened on %q", at)
+	}
 	return s
 }
 

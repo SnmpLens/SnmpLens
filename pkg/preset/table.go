@@ -66,7 +66,7 @@ func (c Column) Reading(instance string) string {
 
 // cellReadings are a table's, line after line.
 func (w Widget) cellReadings() []string {
-	out := make([]string, 0, len(w.Rows)*len(w.Columns))
+	var out []string
 	for _, r := range w.Rows {
 		for _, c := range w.Columns {
 			out = append(out, c.Reading(r.Suffix))

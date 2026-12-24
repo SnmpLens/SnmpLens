@@ -5,7 +5,6 @@ import (
 	"net"
 	"strconv"
 	"strings"
-	"time"
 
 	"github.com/gosnmp/gosnmp"
 )
@@ -27,22 +26,14 @@ type SetVar struct {
 // varbinds apply or none do — which one-at-a-time throws away, leaving half a
 // row behind on the first failure.
 func (c *Client) SetMultiple(targets []string, vars []SetVar, community, version string, port, timeoutSec, retries int, v3 V3Params) []*BulkResult {
-	return concurrentExecute(targets, func(t string) *BulkResult {
-		start := time.Now()
-		res, err := c.setMultipleSingle(t, vars, community, version, port, timeoutSec, retries, v3)
-		elapsed := time.Since(start).Milliseconds()
-		if err != nil {
-			return &BulkResult{Target: t, Error: err.Error(), ResponseTimeMs: elapsed}
-		}
-		return &BulkResult{Target: t, Result: res, ResponseTimeMs: elapsed}
-	})
+	req := SnmpRequest{targets, "", community, version, port, timeoutSec, retries, v3}
+	return c.operate(req, nil, func(_ string, g *gosnmp.GoSNMP) (*Result, error) { return setAll(g, vars) })
 }
 
-func (c *Client) setMultipleSingle(target string, vars []SetVar, community, version string, port, timeoutSec, retries int, v3 V3Params) (*Result, error) {
+func setAll(g *gosnmp.GoSNMP, vars []SetVar) (*Result, error) {
 	if len(vars) == 0 {
 		return nil, fmt.Errorf("no varbinds to set")
 	}
-
 	pdus := make([]gosnmp.SnmpPDU, 0, len(vars))
 	for _, v := range vars {
 		pdu, err := buildPDU(v.Oid, v.Value, v.Type)
@@ -51,15 +42,6 @@ func (c *Client) setMultipleSingle(target string, vars []SetVar, community, vers
 		}
 		pdus = append(pdus, pdu)
 	}
-
-	g, err := c.newGoSNMP(target, community, version, port, timeoutSec, retries, v3)
-	if err != nil {
-		return nil, err
-	}
-	if err = g.Connect(); err != nil {
-		return nil, fmt.Errorf("connect failed: %v", err)
-	}
-	defer g.Conn.Close()
 
 	packet, err := g.Set(pdus)
 	if err != nil {

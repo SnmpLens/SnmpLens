@@ -128,6 +128,9 @@ func (u *ui) saveWalk(c *resultCard) {
 	if u.anon.on {
 		name = "walk"
 	}
+	if c.res.Partial != "" {
+		name += "-incomplete"
+	}
 	name = fileNameUnsafe.Replace(name) + "-" + fileStamp(time.Now()) + ".snmprec"
 	go func() {
 		data, left := app.WalkFile(vbs)

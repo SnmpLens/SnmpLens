@@ -17,15 +17,11 @@ func (c *Client) Record(ctx context.Context, req SnmpRequest, roots []string, ke
 	if len(req.Targets) != 1 {
 		return errors.New("a recording walks one device")
 	}
-	g, err := c.newGoSNMP(req.Targets[0], req.Community, req.Version, req.Port, req.Timeout, req.Retries, req.V3)
+	g, end, err := c.dial(ctx, req.Targets[0], req, nil)
 	if err != nil {
 		return err
 	}
-	g.Context = ctx
-	if err := g.Connect(); err != nil {
-		return fmt.Errorf("connect failed: %v", err)
-	}
-	defer g.Conn.Close()
+	defer end()
 	for _, root := range roots {
 		// walk.go: a refusal is an error, not a subtree with nothing in it —
 		// a port map of a switch that refused every table was an empty map.

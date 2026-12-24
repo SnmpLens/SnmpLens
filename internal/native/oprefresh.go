@@ -32,7 +32,9 @@ type opRefresh struct {
 	next    time.Time
 	at      time.Time
 	running bool
-	tip     kit.Tip
+	// run is the one under way, stopped once nobody looks at it.
+	run *app.OpRun
+	tip kit.Tip
 }
 
 // refreshable says the results can be read again by themselves: a GET's, or
@@ -54,6 +56,9 @@ func (u *ui) refreshUpdate(gtx C) {
 	r := &s.refresh
 	if p := refreshPeriods[r.every.Selected]; p != r.period {
 		r.period, r.next = p, gtx.Now
+		if p == 0 && r.run != nil {
+			r.run.Stop("")
+		}
 	}
 	if r.period == 0 || r.running || u.ops.busy || u.ops.menuOpen() {
 		return
@@ -69,21 +74,22 @@ func (u *ui) refreshUpdate(gtx C) {
 // and their selection. What a person asked for meanwhile replaces it.
 func (u *ui) refresh(s *opShown) {
 	o := &u.ops
-	s.refresh.running = true
+	run := app.NewOpRun()
+	s.refresh.running, s.refresh.run = true, run
 	src, locale, loads := u.app, u.tr.Locale(), u.mib.loads
 	again := s.op
 	again.Quiet = true
 	go func() {
-		ran, err := src.RunOperation(again)
+		ran, err := src.RunOperation(again, run)
 		var next *opShown
 		if err == nil {
 			next = shownOf(src, s.kind, again, s.node, ran, locale)
 		}
 		u.m.post(func() {
 			r := &s.refresh
-			r.running, r.at = false, time.Now()
+			r.running, r.run, r.at = false, nil, time.Now()
 			r.next = r.at.Add(r.period)
-			if o.shown != s || o.menuOpen() {
+			if o.shown != s || o.menuOpen() || r.period == 0 {
 				// A menu is about a row by its place, which what was just read
 				// may have given to another: a row is destroyed from there.
 				return
@@ -109,7 +115,8 @@ func shownOf(src windowSource, k int, sent app.Operation, node *mib.Node, ran ap
 		shown.table = conceptTable(src, node, shown)
 		shown.tableView = shown.table != nil
 	}
-	shown.op, shown.node = sent, node
+	sent.Resume = nil
+	shown.op, shown.node, shown.ran = sent, node, ran
 	shown.refresh.at = time.Now()
 	return shown
 }

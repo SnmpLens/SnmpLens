@@ -14,6 +14,7 @@ import (
 
 	"SnmpLens/internal/native/icon"
 	"SnmpLens/internal/native/kit"
+	"SnmpLens/pkg/snmp"
 )
 
 // operationsPage is the Operations tab: the operations, the form of the one
@@ -24,10 +25,16 @@ func (u *ui) operationsPage(gtx C, f frame) D {
 	u.operationsUpdate(gtx, f)
 	th := u.th
 	parts := []layout.Widget{u.opTabs, u.queriesView, func(gtx C) D { return u.opForm(gtx, f) }}
+	if o.live != nil && o.live.seen != nil {
+		parts = append(parts, u.liveView)
+	}
 	if o.shown != nil && len(o.shown.cards) > 0 {
 		parts = append(parts, u.resultsHeader)
 		if o.shown.file != "" {
 			parts = append(parts, u.fileLine)
+		}
+		if o.shown.ran.Cut() {
+			parts = append(parts, u.cutView)
 		}
 		if o.compareOn && o.shown.cmp != nil {
 			parts = append(parts, func(gtx C) D { return u.compareView(gtx, o.shown.cmp) })
@@ -92,9 +99,15 @@ func (u *ui) operationsUpdate(gtx C, f frame) {
 		}()
 	}
 	u.setUpdate(gtx)
-	if o.run.Clicked(gtx) && u.canRun(f) {
-		u.runOrAsk(k, f.head.version)
+	if o.run.Clicked(gtx) {
+		if o.live != nil && o.live.seen != nil && o.live.asking() {
+			u.stopRun()
+		} else if u.canRun(f) {
+			u.runOrAsk(k, f.head.version)
+		}
 	}
+	u.liveUpdate(gtx)
+	u.cutUpdate(gtx)
 	if o.open.Clicked(gtx) {
 		u.openWalk()
 	}
@@ -279,6 +292,9 @@ func (u *ui) opForm(gtx C, f frame) D {
 			label, glyph = tr.T("common.working"), "loader-circle"
 		}
 		run := th.Button(&o.run, kit.Primary, label).WithIcon(glyph).Off(!u.canRun(f)).Layout
+		if o.live != nil && o.live.seen != nil && o.live.asking() {
+			run = th.Button(&o.run, kit.Danger, tr.T("common.stop")).WithIcon("square").Off(o.live.stopping).Layout
+		}
 		if k != opWalk {
 			return run(gtx)
 		}
@@ -331,8 +347,13 @@ func (u *ui) instanceRow(gtx C) D {
 func (u *ui) resultCardView(gtx C, c *resultCard) D {
 	th, tr := u.th, u.tr
 	state, glyph := kit.StateGood, "circle-check"
-	if c.res.Error != "" {
+	switch {
+	case c.res.Error == snmp.Stopped:
+		state, glyph = kit.StateWarn, "square"
+	case c.res.Error != "":
 		state, glyph = kit.StateBad, "circle-x"
+	case c.res.Partial != "":
+		state, glyph = kit.StateWarn, "triangle-alert"
 	}
 	rows := []layout.Widget{func(gtx C) D {
 		return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
@@ -347,6 +368,14 @@ func (u *ui) resultCardView(gtx C, c *resultCard) D {
 					return th.Tag(gtx, th.C.Muted, count(int(c.res.ResponseTimeMs))+"ms")
 				})
 			}),
+			layout.Rigid(func(gtx C) D {
+				if c.res.Partial == "" {
+					return D{}
+				}
+				return layout.Inset{Left: 10}.Layout(gtx, func(gtx C) D {
+					return th.Tag(gtx, th.C.Warn, tr.T("native.operations.incomplete"))
+				})
+			}),
 			layout.Flexed(1, func(gtx C) D { return D{Size: image.Pt(gtx.Constraints.Min.X, 0)} }),
 			layout.Rigid(func(gtx C) D { return u.askButton(gtx, &c.ask, &c.askTip) }),
 		)
@@ -354,7 +383,12 @@ func (u *ui) resultCardView(gtx C, c *resultCard) D {
 	if c.missed != "" {
 		rows = append(rows, th.Label(13, th.C.Warn, tr.T("native.operations.missed", "error", c.missed)).Wrapped(3).Layout)
 	}
+	if c.res.Partial != "" {
+		rows = append(rows, th.Label(13, th.C.Warn, u.whyCut(opWalk, c.res.Partial)).Wrapped(4).Layout)
+	}
 	switch {
+	case c.res.Error == snmp.Stopped:
+		rows = append(rows, th.Label(13, th.C.Warn, u.whyCut(c.kind, c.res.Error)).Wrapped(4).Layout)
 	case c.res.Error != "":
 		rows = append(rows, func(gtx C) D {
 			return layout.Flex{}.Layout(gtx,

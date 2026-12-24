@@ -380,6 +380,17 @@ with wider bounds) and saved as a `.snmprec`: `snmp.Result` keeps an OCTET STRIN
 that, since what is shown of a binary string cannot be read back. A file has no device, so nothing that would send is
 offered on it (`opShown.file`), and a table chosen in the tree is drawn from the file.
 
+**An operation is followed, and stopped** (`design/operations.md`, `oprun.go` in `internal/app` and `internal/native`,
+`pkg/snmp/watch.go`): past 400 ms the page says what each device is doing, and Execute has become Stop, of one device or
+of all. What was waited for is given up at once because the socket is closed under it (`dial`): gosnmp looks at its
+context between two attempts and not while it waits. A walk that did not reach its end keeps what it read
+(`BulkResult.Partial`, a watched run's only: whoever does not watch would take the part for the whole), says why, and is
+gone on with from each device's last object or discarded; whole, it is one entry of the history. A part is in no
+comparison, where what it did not reach would read as what the device has not. A SET let go of may have been taken all
+the same, and says so. Each operation has a timeout of its own in Settings › General (`operationTimeouts`, empty for the
+general one, a target's own coming first), and a walk a longest time. A table read again by itself is read whole or not
+at all (`Quiet`), and stops being read once something else is asked.
+
 **The Traps tab is the webview's** (`internal/native/traps.go`, `trapsview.go`). The listener starts
 on the settings' port with the users `trapUsers` builds from the settings opened (`Lifecycle.ListenForTraps`), and the
 reception strip marks a user it refused, as after a save of the SNMP section. A notification arrives as the `newTrap`

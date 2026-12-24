@@ -150,6 +150,9 @@ func (u *ui) askAboutResult(c *resultCard) {
 	case c.res.Error != "":
 		lines = append(lines, "error: "+c.res.Error)
 	case c.walk:
+		if c.res.Partial != "" {
+			lines = append(lines, "incomplete, the walk ended early: "+c.res.Partial)
+		}
 		lines = append(lines, fmt.Sprintf("%d objects:", len(c.walked)))
 		for _, r := range c.walked {
 			lines = append(lines, walkLine(r))

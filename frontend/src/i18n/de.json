@@ -2510,7 +2510,11 @@
       "notYet": "Diese Seite wird in diesem Fenster noch nicht gezeichnet. Die klassische Oberfläche bietet sie (Einstellungen › Allgemein › Oberfläche)."
     },
     "settings": {
-      "notYet": "Dieser Abschnitt ist in diesem Fenster noch nicht vorhanden. Die klassische Oberfläche bietet ihn (Einstellungen › Allgemein › Oberfläche)."
+      "notYet": "Dieser Abschnitt ist in diesem Fenster noch nicht vorhanden. Die klassische Oberfläche bietet ihn (Einstellungen › Allgemein › Oberfläche).",
+      "opTimeouts": "Zeitüberschreitung je Operation",
+      "opTimeoutsHint": "In Sekunden, für den Tab Operationen. Ohne Wert gilt die Zeitüberschreitung oben. Ein Gerät mit eigener Zeitüberschreitung behält sie.",
+      "walkMinutes": "Längster WALK (Minuten)",
+      "walkNoLimit": "ohne Grenze"
     },
     "report": "Ein Problem mit der neuen Oberfläche melden",
     "welcome": {
@@ -2630,7 +2634,33 @@
       "fileHint": "Aus einer Datei gelesen: Kein Gerät wurde gefragt. Wählen Sie im MIB-Baum eine Tabelle, um sie aus dieser Datei zu sehen.",
       "notInFile": "{file} enthält nichts von {name}",
       "saveWalk": "Walk speichern",
-      "walkSavedPart": "Gespeichert, ohne {count, plural, one {# Objekt} other {# Objekte}}, für die das Format keinen Typ hat"
+      "walkSavedPart": "Gespeichert, ohne {count, plural, one {# Objekt} other {# Objekte}}, für die das Format keinen Typ hat",
+      "running": "{operation} läuft — {time}",
+      "stopping": "Wird gestoppt…",
+      "preparing": "{count, plural, one {# Objekt wird} other {# Objekte werden}} vorbereitet…",
+      "objectsRead": "{count, plural, one {# Objekt} other {# Objekte}} gelesen, {rate, plural, one {# pro Sekunde} other {# pro Sekunde}}",
+      "objects": "{count, plural, one {# Objekt} other {# Objekte}}",
+      "requests": "{count, plural, one {# Anfrage} other {# Anfragen}}",
+      "devicesDone": "{done} von {total} Geräten fertig",
+      "devicesFailed": "{count, plural, one {# fehlgeschlagen} other {# fehlgeschlagen}}",
+      "moreDevices": "und {count, plural, one {# weiteres Gerät} other {# weitere Geräte}}",
+      "waiting": "Wartet auf eine Antwort",
+      "attempt": "Noch keine Antwort: Versuch {attempt} von {attempts}",
+      "at": "Bei {name}",
+      "done": "Fertig",
+      "lastRead": "Zuletzt gelesene Objekte",
+      "seconds": "{s} s",
+      "minutes": "{m} min {s} s",
+      "stopped": "Vor dem Ende gestoppt.",
+      "setStopped": "Gestoppt, bevor das Gerät geantwortet hat: Es kann den Wert bereits übernommen haben. Lesen Sie ihn, um sicher zu sein.",
+      "outOfTime": "Durch die Höchstdauer eines WALK beendet, eingestellt unter Einstellungen › Allgemein.",
+      "incomplete": "unvollständig",
+      "cut": "Dieser WALK ist nicht bis zum Ende gekommen. {count, plural, one {Das gelesene Objekt bleibt} other {Die # gelesenen Objekte bleiben}} erhalten: Setzen Sie dort fort, oder verwerfen Sie sie.",
+      "walkCut": "Der WALK ist nicht bis zum Ende gekommen: {count, plural, one {# Objekt} other {# Objekte}} gelesen",
+      "goOn": "Fortsetzen",
+      "discard": "Verwerfen",
+      "stopOne": "Dieses Gerät nicht weiter abfragen",
+      "cutCompared": "Einer der beiden WALKs ist nicht bis zum Ende gekommen: Was er nicht gelesen hat, erscheint als fehlend."
     },
     "discovery": {
       "identifiers": "Zugangsdaten:",

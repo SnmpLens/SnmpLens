@@ -40,6 +40,8 @@ type fakeOps struct {
 	history []map[string]any
 	// reply answers in place of the fake's own answers, when it says it does.
 	reply func(app.Operation) (app.Ran, bool)
+	// hold runs an operation in place of the fake, which answers at once.
+	hold func(app.Operation, *app.OpRun) (app.Ran, error)
 	// opened is what a walk's file holds, by path.
 	opened map[string]app.OpenedWalk
 }
@@ -60,7 +62,13 @@ func (f *fakeOps) asked() []app.Operation {
 
 // RunOperation answers op and remembers it in the history, as the
 // application does.
-func (f *fakeOps) RunOperation(op app.Operation) (app.Ran, error) {
+func (f *fakeOps) RunOperation(op app.Operation, run *app.OpRun) (app.Ran, error) {
+	f.opsMu.Lock()
+	hold := f.hold
+	f.opsMu.Unlock()
+	if hold != nil {
+		return hold(op, run)
+	}
 	ran, err := f.answer(op)
 	if op.Quiet {
 		return ran, err

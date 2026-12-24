@@ -226,7 +226,7 @@ func Make(a *app.App, l *app.Lifecycle, b Bench) error {
 		{Kind: app.OpGet, OID: "1.3.6.1.2.1.1.1.0"},
 		{Kind: app.OpWalk, OID: "1.3.6.1.2.1.1"},
 	} {
-		_, err := l.RunOperation(op)
+		_, err := l.RunOperation(op, nil)
 		fail(op.Kind, err)
 	}
 	return errors.Join(errs...)

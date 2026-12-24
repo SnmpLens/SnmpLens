@@ -61,6 +61,9 @@ type BulkResult struct {
 	Result         *Result `json:"result"`
 	Error          string  `json:"error,omitempty"`
 	ResponseTimeMs int64   `json:"responseTimeMs"`
+	// Partial is what ended a walk before its end, whose Result is what was read
+	// until then: Stopped, OutOfTime, or the error. A watched one's only.
+	Partial string `json:"partial,omitempty"`
 }
 
 // DebugEntry represents a single SNMP debug log entry.

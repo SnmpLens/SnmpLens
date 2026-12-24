@@ -18,20 +18,14 @@ import (
 // errPageFull ends a walk whose page is full.
 var errPageFull = errors.New("the page is full")
 
-// one connects to the single device req names, ctx bounding every request.
-func (c *Client) one(ctx context.Context, req SnmpRequest) (*gosnmp.GoSNMP, error) {
+// one connects to the single device req names, ctx bounding every request; end
+// ends the connection.
+func (c *Client) one(ctx context.Context, req SnmpRequest) (g *gosnmp.GoSNMP, end func(), err error) {
 	if len(req.Targets) != 1 {
-		return nil, errors.New("a page is read from one device")
+		return nil, nil, errors.New("a page is read from one device")
 	}
-	g, err := c.newGoSNMP(req.Targets[0], req.Community, req.Version, req.Port, req.Timeout, req.Retries, req.V3)
-	if err != nil {
-		return nil, err
-	}
-	g.Context = ctx
-	if err := g.Connect(); err != nil {
-		return nil, readable(ctx, fmt.Errorf("connect failed: %v", err))
-	}
-	return g, nil
+	g, end, err = c.dial(ctx, req.Targets[0], req, nil)
+	return g, end, readable(ctx, err)
 }
 
 // readable is an error of a page as it is shown: the context's own when it is
@@ -47,11 +41,11 @@ func readable(ctx context.Context, err error) error {
 // ("" for the beginning), and says whether more follow. What was read before an
 // error comes back with it.
 func (c *Client) WalkPage(ctx context.Context, req SnmpRequest, after string, limit int) (page []*Result, more bool, err error) {
-	g, err := c.one(ctx, req)
+	g, end, err := c.one(ctx, req)
 	if err != nil {
 		return nil, false, err
 	}
-	defer g.Conn.Close()
+	defer end()
 	// One more than the page, which is how it is known that more follow.
 	g.MaxRepetitions = uint32(max(1, min(limit+1, walkRepetitions)))
 	err = walkFrom(g, req.OID, after, func(pdu gosnmp.SnmpPDU) error {
@@ -105,11 +99,11 @@ type tableCell struct {
 // a row is given once every column has said what it has next, so a column with
 // no value in a row leaves a hole there and does not shift the rest.
 func (c *Client) TableRows(ctx context.Context, req SnmpRequest, columns []string, after string, limit int) (rows []TableRow, more bool, err error) {
-	g, err := c.one(ctx, req)
+	g, end, err := c.one(ctx, req)
 	if err != nil {
 		return nil, false, err
 	}
-	defer g.Conn.Close()
+	defer end()
 
 	cols := make([]*tableColumn, len(columns))
 	for i, oid := range columns {

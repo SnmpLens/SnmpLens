@@ -51,10 +51,12 @@ func (s WindowSettings) TargetList() []string {
 // GeneralSettings is the settings dialog's General section, named as the
 // document names each field.
 type GeneralSettings struct {
-	Port           int
-	TrapPort       int
-	Timeout        int // seconds
-	Retries        int
+	Port     int
+	TrapPort int
+	Timeout  int // seconds
+	Retries  int
+	// Timeouts are the operations' own.
+	Timeouts       OpTimeouts
 	SkipSetConfirm bool
 	// polling
 	RetentionDays int
@@ -75,10 +77,11 @@ type Limit struct{ Min, Max int }
 
 // The limits the dialog holds its numbers to, and that saving checks again.
 var (
-	PortLimit      = Limit{1, 65535}
-	TimeoutLimit   = Limit{1, 3600}
-	RetriesLimit   = Limit{0, 100}
-	RetentionLimit = Limit{0, 365} // 0 keeps everything
+	PortLimit        = Limit{1, 65535}
+	TimeoutLimit     = Limit{1, 3600}
+	WalkMinutesLimit = Limit{0, 1440}
+	RetriesLimit     = Limit{0, 100}
+	RetentionLimit   = Limit{0, 365} // 0 keeps everything
 )
 
 // Themes are the theme switch's, in its order; Locales the languages the
@@ -206,6 +209,7 @@ func (a *App) generalSettings() GeneralSettings {
 	field(d, &g.TrapPort, "trapPort")
 	field(d, &g.Timeout, "timeout")
 	field(d, &g.Retries, "retries")
+	g.Timeouts = opTimeouts(d)
 	field(d, &g.SkipSetConfirm, "skipSetConfirm")
 	field(d, &g.RetentionDays, "polling", "retentionDays")
 	field(d, &g.AutoResume, "polling", "autoResume")
@@ -216,6 +220,50 @@ func (a *App) generalSettings() GeneralSettings {
 	field(d, &g.Theme, "theme")
 	field(d, &g.Locale, "locale")
 	return g
+}
+
+// OpTimeouts is how long each operation of the Operations tab waits for an
+// answer, in seconds: 0 for as long as anything else does (Timeout). It is this
+// window's own, which the webview keeps and does not read.
+type OpTimeouts struct {
+	Get     int `json:"get,omitempty"`
+	Set     int `json:"set,omitempty"`
+	GetNext int `json:"getNext,omitempty"`
+	GetBulk int `json:"getBulk,omitempty"`
+	Walk    int `json:"walk,omitempty"`
+	// WalkMinutes ends a walk that takes longer, for each device; 0 never.
+	WalkMinutes int `json:"walkMinutes,omitempty"`
+}
+
+// opTimeouts is what the document gives them, one out of its bounds being
+// none.
+func opTimeouts(d settingsDoc) OpTimeouts {
+	var t OpTimeouts
+	field(d, &t, "operationTimeouts")
+	for _, n := range []*int{&t.Get, &t.Set, &t.GetNext, &t.GetBulk, &t.Walk} {
+		if !TimeoutLimit.holds(*n) {
+			*n = 0
+		}
+	}
+	if !WalkMinutesLimit.holds(t.WalkMinutes) {
+		t.WalkMinutes = 0
+	}
+	return t
+}
+
+// of is an operation's own timeout, 0 for none.
+func (t OpTimeouts) of(kind string) int {
+	return map[string]int{OpGet: t.Get, OpSet: t.Set, OpGetNext: t.GetNext, OpGetBulk: t.GetBulk, OpWalk: t.Walk}[kind]
+}
+
+func (t OpTimeouts) check() error {
+	var errs []error
+	for _, n := range []int{t.Get, t.Set, t.GetNext, t.GetBulk, t.Walk} {
+		if n != 0 {
+			errs = append(errs, TimeoutLimit.check("an operation's timeout", n))
+		}
+	}
+	return errors.Join(append(errs, WalkMinutesLimit.check("the longest a walk may take", t.WalkMinutes))...)
 }
 
 func (l Limit) holds(n int) bool { return n >= l.Min && n <= l.Max }
@@ -243,6 +291,7 @@ func (g GeneralSettings) check() error {
 		PortLimit.check("the trap port", g.TrapPort),
 		TimeoutLimit.check("the timeout", g.Timeout),
 		RetriesLimit.check("the retries", g.Retries),
+		g.Timeouts.check(),
 		RetentionLimit.check("the retention", g.RetentionDays),
 		oneOf("the theme", g.Theme, Themes...),
 		// No language is the system's.
@@ -283,6 +332,11 @@ func (a *App) saveGeneralSettings(g GeneralSettings) error {
 		return err
 	}
 	return a.changeSettings(func(d settingsDoc) error {
+		if g.Timeouts != opTimeouts(d) {
+			if err := d.set(g.Timeouts, "operationTimeouts"); err != nil {
+				return err
+			}
+		}
 		for _, f := range []struct {
 			v    any
 			path []string

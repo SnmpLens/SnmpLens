@@ -2510,7 +2510,11 @@
       "notYet": "This page is not drawn in this window yet. The classic interface has it (Settings › General › Interface)."
     },
     "settings": {
-      "notYet": "This section is not in this window yet. The classic interface has it (Settings › General › Interface)."
+      "notYet": "This section is not in this window yet. The classic interface has it (Settings › General › Interface).",
+      "opTimeouts": "Timeout of each operation",
+      "opTimeoutsHint": "In seconds, for the Operations tab. Left empty, an operation waits as long as the timeout above. A device with a timeout of its own keeps it.",
+      "walkMinutes": "Longest walk (minutes)",
+      "walkNoLimit": "no limit"
     },
     "report": "Report a problem with the new interface",
     "welcome": {
@@ -2630,7 +2634,33 @@
       "fileHint": "Read from a file: no device was asked. Choose a table in the MIB tree to see it from this file.",
       "notInFile": "{file} holds nothing of {name}",
       "saveWalk": "Save the walk",
-      "walkSavedPart": "Saved, without {count, plural, one {# object} other {# objects}} the format has no type for"
+      "walkSavedPart": "Saved, without {count, plural, one {# object} other {# objects}} the format has no type for",
+      "running": "{operation} under way — {time}",
+      "stopping": "Stopping…",
+      "preparing": "Preparing {count, plural, one {# object} other {# objects}}…",
+      "objectsRead": "{count, plural, one {# object} other {# objects}} read, {rate, plural, one {# a second} other {# a second}}",
+      "objects": "{count, plural, one {# object} other {# objects}}",
+      "requests": "{count, plural, one {# request} other {# requests}}",
+      "devicesDone": "{done} of {total} devices done",
+      "devicesFailed": "{count, plural, one {# failed} other {# failed}}",
+      "moreDevices": "and {count, plural, one {# other device} other {# other devices}}",
+      "waiting": "Waiting for an answer",
+      "attempt": "No answer yet: attempt {attempt} of {attempts}",
+      "at": "At {name}",
+      "done": "Done",
+      "lastRead": "Last objects read",
+      "seconds": "{s} s",
+      "minutes": "{m} min {s} s",
+      "stopped": "Stopped before it was over.",
+      "setStopped": "Stopped before the device answered: it may already have taken the value. Read it to be sure.",
+      "outOfTime": "Ended by the longest time a walk may take, set in Settings › General.",
+      "incomplete": "incomplete",
+      "cut": "This walk did not reach its end. {count, plural, one {The # object read is kept} other {The # objects read are kept}}: go on from there, or discard them.",
+      "walkCut": "The walk did not reach its end: {count, plural, one {# object} other {# objects}} read",
+      "goOn": "Go on",
+      "discard": "Discard",
+      "stopOne": "Stop asking this device",
+      "cutCompared": "One of the two walks did not reach its end: what it did not read is shown as missing."
     },
     "discovery": {
       "identifiers": "Identifiers:",

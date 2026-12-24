@@ -43,7 +43,7 @@ func TestOperationsAreSentOneRequestPerIdentity(t *testing.T) {
 			"10.0.0.5": map[string]any{"community": sealed[2], "retries": 3},
 		},
 	})
-	reqs, targets, err := a.operationRequests(a.loadSettings(), "1.3.6.1.2.1.1.5.0")
+	reqs, targets, err := a.operationRequests(a.loadSettings(), Operation{Kind: OpGet, OID: "1.3.6.1.2.1.1.5.0"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -73,18 +73,18 @@ func TestAnOperationIsSentAndRemembered(t *testing.T) {
 	d := simtest.Start(t, simulator.Device{Name: "op-target"})
 	saveSettings(t, l.App, map[string]any{"targets": d.Target() + " # lab\n//192.0.2.1", "timeout": 2})
 
-	ran, err := l.runOperation(Operation{Kind: OpGet, OID: "1.3.6.1.2.1.1.5.0"})
+	ran, err := l.runOperation(Operation{Kind: OpGet, OID: "1.3.6.1.2.1.1.5.0"}, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if len(ran.Results) != 1 || ran.Results[0].Error != "" || ran.Results[0].Result.Value != "op-target" {
 		t.Fatalf("GET sysName.0: %+v", ran.Results[0])
 	}
-	walked, err := l.runOperation(Operation{Kind: OpWalk, OID: "1.3.6.1.2.1.1"})
+	walked, err := l.runOperation(Operation{Kind: OpWalk, OID: "1.3.6.1.2.1.1"}, nil)
 	if err != nil || walked.Total < 7 || walked.Results[0].Result.Type != "WalkResponse" {
 		t.Fatalf("WALK system: %d varbinds, %v", walked.Total, err)
 	}
-	bulk, err := l.runOperation(Operation{Kind: OpGetBulk, OID: "1.3.6.1.2.1.2.2.1.2", MaxRepetitions: 3})
+	bulk, err := l.runOperation(Operation{Kind: OpGetBulk, OID: "1.3.6.1.2.1.2.2.1.2", MaxRepetitions: 3}, nil)
 	if err != nil || bulk.Total != 3 {
 		t.Fatalf("GETBULK ifDescr, 3 repetitions: %d varbinds, %v", bulk.Total, err)
 	}
@@ -118,15 +118,15 @@ func TestAnOperationIsSentAndRemembered(t *testing.T) {
 	}
 
 	saveSettings(t, l.App, map[string]any{"targets": "//" + d.Target()})
-	if _, err := l.runOperation(Operation{Kind: OpGet, OID: "1.3.6.1.2.1.1.5.0"}); !errors.Is(err, ErrNoTargets) {
+	if _, err := l.runOperation(Operation{Kind: OpGet, OID: "1.3.6.1.2.1.1.5.0"}, nil); !errors.Is(err, ErrNoTargets) {
 		t.Errorf("every target off: %v", err)
 	}
 	saveSettings(t, l.App, map[string]any{"targets": d.Target(), "snmpVersion": "v1"})
-	if _, err := l.runOperation(Operation{Kind: OpGetBulk, OID: "1.3.6.1.2.1.2"}); !errors.Is(err, ErrBulkInV1) {
+	if _, err := l.runOperation(Operation{Kind: OpGetBulk, OID: "1.3.6.1.2.1.2"}, nil); !errors.Is(err, ErrBulkInV1) {
 		t.Errorf("GETBULK in v1: %v", err)
 	}
 	saveSettings(t, l.App, map[string]any{"targets": d.Target(), "community": "enc:" + strings.Repeat("A", 40)})
-	if _, err := l.runOperation(Operation{Kind: OpGet, OID: "1.3.6.1.2.1.1.5.0"}); err == nil || !strings.Contains(err.Error(), "cannot be opened") {
+	if _, err := l.runOperation(Operation{Kind: OpGet, OID: "1.3.6.1.2.1.1.5.0"}, nil); err == nil || !strings.Contains(err.Error(), "cannot be opened") {
 		t.Errorf("a community that cannot be opened: %v", err)
 	}
 	history, _ = l.LoadHistory()
@@ -144,11 +144,11 @@ func TestASetIsSentRememberedAndAudited(t *testing.T) {
 	d := simtest.Start(t, simulator.Device{Name: "set-target", WriteCommunity: "private"})
 	saveSettings(t, l.App, map[string]any{"targets": d.Target(), "community": "private", "timeout": 2})
 
-	ran, err := l.runOperation(Operation{Kind: OpSet, OID: "1.3.6.1.2.1.1.4.0", Value: "noc@example.net", ValueType: "DisplayString"})
+	ran, err := l.runOperation(Operation{Kind: OpSet, OID: "1.3.6.1.2.1.1.4.0", Value: "noc@example.net", ValueType: "DisplayString"}, nil)
 	if err != nil || len(ran.Results) != 1 || ran.Results[0].Error != "" {
 		t.Fatalf("SET sysContact.0: %+v, %v", ran.Results, err)
 	}
-	read, err := l.runOperation(Operation{Kind: OpGet, OID: "1.3.6.1.2.1.1.4.0"})
+	read, err := l.runOperation(Operation{Kind: OpGet, OID: "1.3.6.1.2.1.1.4.0"}, nil)
 	if err != nil || read.Results[0].Result.Value != "noc@example.net" {
 		t.Fatalf("read back: %+v, %v", read.Results[0], err)
 	}
@@ -163,7 +163,7 @@ func TestASetIsSentRememberedAndAudited(t *testing.T) {
 
 	l.serviceCfg.AuditFailedSets = true
 	saveSettings(t, l.App, map[string]any{"targets": d.Target(), "community": "public", "timeout": 2})
-	refused, err := l.runOperation(Operation{Kind: OpSet, OID: "1.3.6.1.2.1.1.4.0", Value: "secret-value", ValueType: "DisplayString"})
+	refused, err := l.runOperation(Operation{Kind: OpSet, OID: "1.3.6.1.2.1.1.4.0", Value: "secret-value", ValueType: "DisplayString"}, nil)
 	if err != nil || refused.Results[0].Error == "" {
 		t.Fatalf("a SET with the read community: %+v, %v", refused.Results, err)
 	}
@@ -195,7 +195,7 @@ func TestARowIsWrittenToItsTargetAlone(t *testing.T) {
 	if err != nil || res.Error != "" {
 		t.Fatalf("the row: %+v, %v", res, err)
 	}
-	read, err := l.runOperation(Operation{Kind: OpGet, OID: "1.3.6.1.2.1.1.6.0"})
+	read, err := l.runOperation(Operation{Kind: OpGet, OID: "1.3.6.1.2.1.1.6.0"}, nil)
 	if err != nil {
 		t.Fatal(err)
 	}

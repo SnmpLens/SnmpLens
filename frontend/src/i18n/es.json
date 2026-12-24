@@ -2510,7 +2510,11 @@
       "notYet": "Esta página aún no se dibuja en esta ventana. La interfaz clásica la tiene (Ajustes › General › Interfaz)."
     },
     "settings": {
-      "notYet": "Esta sección aún no está en esta ventana. La interfaz clásica la tiene (Ajustes › General › Interfaz)."
+      "notYet": "Esta sección aún no está en esta ventana. La interfaz clásica la tiene (Ajustes › General › Interfaz).",
+      "opTimeouts": "Tiempo de espera de cada operación",
+      "opTimeoutsHint": "En segundos, para la pestaña Operaciones. Si se deja vacío, la operación espera el tiempo indicado arriba. Un equipo con su propio tiempo de espera lo conserva.",
+      "walkMinutes": "WALK más largo (minutos)",
+      "walkNoLimit": "sin límite"
     },
     "report": "Informar de un problema con la nueva interfaz",
     "welcome": {
@@ -2630,7 +2634,33 @@
       "fileHint": "Leído de un archivo: no se preguntó a ningún equipo. Elija una tabla en el árbol MIB para verla desde este archivo.",
       "notInFile": "{file} no contiene nada de {name}",
       "saveWalk": "Guardar el walk",
-      "walkSavedPart": "Guardado, sin {count, plural, one {# objeto} other {# objetos}} para los que el formato no tiene tipo"
+      "walkSavedPart": "Guardado, sin {count, plural, one {# objeto} other {# objetos}} para los que el formato no tiene tipo",
+      "running": "{operation} en curso — {time}",
+      "stopping": "Deteniendo…",
+      "preparing": "Preparando {count, plural, one {# objeto} other {# objetos}}…",
+      "objectsRead": "{count, plural, one {# objeto leído} other {# objetos leídos}}, {rate, plural, one {# por segundo} other {# por segundo}}",
+      "objects": "{count, plural, one {# objeto} other {# objetos}}",
+      "requests": "{count, plural, one {# solicitud} other {# solicitudes}}",
+      "devicesDone": "{done} de {total} equipos terminados",
+      "devicesFailed": "{count, plural, one {# con error} other {# con error}}",
+      "moreDevices": "y {count, plural, one {# equipo más} other {# equipos más}}",
+      "waiting": "Esperando una respuesta",
+      "attempt": "Aún sin respuesta: intento {attempt} de {attempts}",
+      "at": "En {name}",
+      "done": "Terminado",
+      "lastRead": "Últimos objetos leídos",
+      "seconds": "{s} s",
+      "minutes": "{m} min {s} s",
+      "stopped": "Detenido antes de terminar.",
+      "setStopped": "Detenido antes de que el equipo respondiera: puede que ya haya tomado el valor. Léalo para estar seguro.",
+      "outOfTime": "Terminado por la duración máxima de un WALK, definida en Configuración › General.",
+      "incomplete": "incompleto",
+      "cut": "Este WALK no llegó al final. {count, plural, one {Se conserva el objeto leído} other {Se conservan los # objetos leídos}}: continúe desde ahí o descártelos.",
+      "walkCut": "El WALK no llegó al final: {count, plural, one {# objeto leído} other {# objetos leídos}}",
+      "goOn": "Continuar",
+      "discard": "Descartar",
+      "stopOne": "Dejar de consultar este equipo",
+      "cutCompared": "Uno de los dos WALK no llegó al final: lo que no leyó aparece como ausente."
     },
     "discovery": {
       "identifiers": "Credenciales:",

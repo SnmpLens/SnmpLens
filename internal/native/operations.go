@@ -3,6 +3,7 @@ package native
 import (
 	"errors"
 	"fmt"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -21,7 +22,7 @@ import (
 
 // operationSource is what the Operations tab asks of the application.
 type operationSource interface {
-	RunOperation(app.Operation) (app.Ran, error)
+	RunOperation(app.Operation, *app.OpRun) (app.Ran, error)
 	OpenWalk(path string) (app.OpenedWalk, error)
 	ResolveOids([]string) map[string]mib.OidInfo
 	SetAutoGet(bool) error
@@ -72,6 +73,10 @@ type operations struct {
 	fillTip  kit.Tip
 	run      widget.Clickable
 	busy     bool
+	// live is the operation under way, nil for none; cut what may be done of a
+	// walk that did not end.
+	live *liveOp
+	cut  cutBar
 	// open asks for a walk's file.
 	open widget.Clickable
 	// node is the node the fields were last filled from.
@@ -135,8 +140,10 @@ type opShown struct {
 	// op is what was sent, and node the node its table was found from, for
 	// refresh to send it again; file is the file a walk was opened from,
 	// which has no device to ask anything of.
-	op      app.Operation
-	node    *mib.Node
+	op   app.Operation
+	node *mib.Node
+	// ran is what it found, for a walk that was cut to be gone on with.
+	ran     app.Ran
 	refresh opRefresh
 	file    string
 }
@@ -144,6 +151,8 @@ type opShown struct {
 // resultCard is one target's answer.
 type resultCard struct {
 	res *snmp.BulkResult
+	// kind is the operation it answers.
+	kind int
 	// label is the target as the list names it.
 	label string
 	// A GET's: the name the MIBs give the OID, and the value as shown;
@@ -340,14 +349,27 @@ func (u *ui) operation(k int) app.Operation {
 // writable object fills the SET form with what it read, with Auto-fill SET.
 func (u *ui) send(k int, op app.Operation) {
 	o := &u.ops
+	was := o.shown
+	if was != nil && was.refresh.run != nil {
+		// Read again for whoever looks at it, who has asked for something else.
+		was.refresh.run.Stop("")
+	}
 	o.busy, o.shown = true, nil
+	live := &liveOp{run: app.NewOpRun(), kind: k, oid: op.OID, resumes: op.Resume != nil, stops: map[string]*liveStop{}}
+	o.live = live
+	done := make(chan struct{})
+	go u.watch(live, done)
 	src, locale := u.app, u.tr.Locale()
 	node := o.node
 	loads := u.mib.loads
 	fill := k == opGet && o.autoFill.Value && canWrite(node)
 	go func() {
-		ran, err := src.RunOperation(op)
+		defer close(done)
+		ran, err := src.RunOperation(op, live.run)
 		var shown *opShown
+		if live.resumes {
+			shown = was
+		}
 		if err == nil {
 			shown = shownOf(src, k, op, node, ran, locale)
 		}
@@ -361,8 +383,8 @@ func (u *ui) send(k int, op app.Operation) {
 		}
 		u.m.tell(msg, state)
 		u.m.post(func() {
-			o.busy, o.shown = false, shown
-			if shown != nil {
+			o.busy, o.live, o.shown = false, nil, shown
+			if shown != nil && err == nil {
 				shown.loads = loads
 			}
 			if filled {
@@ -422,6 +444,16 @@ func opMessage(k int, ran app.Ran, err error) (message, kit.State) {
 		return message{key: "operations.getFailed", args: args}, kit.StateBad
 	}
 	count := []any{"count", len(ran.Targets)}
+	stopped := func(r *snmp.BulkResult) bool { return r != nil && r.Error == snmp.Stopped }
+	switch {
+	case ran.Cut():
+		return message{key: "native.operations.walkCut", args: []any{"count", ran.Total}}, kit.StateWarn
+	case len(ran.Results) > 0 && !slices.ContainsFunc(ran.Results, func(r *snmp.BulkResult) bool { return !stopped(r) }):
+		if k == opSet {
+			return message{key: "native.operations.setStopped"}, kit.StateWarn
+		}
+		return message{key: "native.operations.stopped"}, kit.StateWarn
+	}
 	switch k {
 	case opSet:
 		// Said whatever each target answered, as the webview says it: a
@@ -513,7 +545,7 @@ func resultCards(k int, results []*snmp.BulkResult, info map[string]mib.OidInfo,
 		if r == nil {
 			continue
 		}
-		c := &resultCard{res: r, label: r.Target}
+		c := &resultCard{res: r, kind: k, label: r.Target}
 		if l := labels[r.Target]; l != "" {
 			c.label = l
 		}

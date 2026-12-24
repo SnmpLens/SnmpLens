@@ -19,6 +19,7 @@ import (
 	"SnmpLens/pkg/network"
 	"SnmpLens/pkg/portmap"
 	"SnmpLens/pkg/snmp"
+	"SnmpLens/pkg/storage"
 	"SnmpLens/pkg/topology"
 	"SnmpLens/pkg/traffic"
 )
@@ -30,7 +31,9 @@ type fakeNetwork struct {
 	netAsked []string
 	emit     func(name string, data any)
 	ports    portmap.Map
-	graph    topology.Graph
+	seen     []topology.Sighting
+	silent   map[string]string
+	wrong    map[string]storage.SourceAlerts
 	netErr   error
 	// ipHold holds an IP scan until it is stopped; echoErr is the system
 	// refusing echoes.
@@ -138,12 +141,57 @@ func (f *fakeNetwork) MapPorts(sw string, gateways []string, resolveNames bool) 
 
 func (f *fakeNetwork) PortMapCancel() { f.note("ports cancel") }
 
-func (f *fakeNetwork) MapTopology(seeds []string, depth int) (topology.Graph, error) {
-	f.note("topology " + strings.Join(seeds, ",") + " " + strings.Repeat("h", depth))
-	return f.graph, f.netErr
+// ReadMap answers as the devices of f.seen do, those of f.silent apart.
+func (f *fakeNetwork) ReadMap(ctx context.Context, devices []string, hops int, links bool, progress func(app.TopologyProgress)) (app.MapReading, error) {
+	f.note("map " + strings.Join(devices, ",") + " " + strings.Repeat("h", hops) + map[bool]string{true: " links", false: ""}[links])
+	f.netMu.Lock()
+	defer f.netMu.Unlock()
+	if f.netErr != nil {
+		return app.MapReading{}, f.netErr
+	}
+	r := app.MapReading{Answers: map[string]string{}, Walked: links}
+	for _, d := range devices {
+		r.Answers[d] = f.silent[d]
+	}
+	for _, s := range f.seen {
+		if links && f.silent[s.Address] == "" && (hops > 0 || slices.Contains(devices, s.Address)) {
+			r.Seen = append(r.Seen, s)
+			progress(app.TopologyProgress{Walked: len(r.Seen)})
+		}
+	}
+	return r, nil
 }
 
-func (f *fakeNetwork) TopologyCancel() { f.note("topology cancel") }
+func (f *fakeNetwork) DeviceAlerts(devices map[string][]string) (map[string]storage.SourceAlerts, error) {
+	f.netMu.Lock()
+	defer f.netMu.Unlock()
+	out := map[string]storage.SourceAlerts{}
+	for device, names := range devices {
+		for _, name := range names {
+			if a, ok := f.wrong[name]; ok {
+				out[device] = a
+			}
+		}
+	}
+	return out, nil
+}
+
+func (f *fakeNetwork) AcknowledgeDevice(names []string, until string) error {
+	f.note("acknowledge " + strings.Join(names, ",") + " " + until)
+	f.netMu.Lock()
+	defer f.netMu.Unlock()
+	for _, name := range names {
+		delete(f.wrong, name)
+	}
+	return nil
+}
+
+// answersAs changes what the devices do from now on.
+func (f *fakeNetwork) answersAs(silent map[string]string, wrong map[string]storage.SourceAlerts) {
+	f.netMu.Lock()
+	defer f.netMu.Unlock()
+	f.silent, f.wrong = silent, wrong
+}
 
 // ScanIPs answers as a small network does: the core echoes and has SSH and
 // HTTPS open, the printer answers on 80 alone, the scan is told each as it

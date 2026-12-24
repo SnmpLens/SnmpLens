@@ -1235,6 +1235,25 @@ of its ends (see **The simulator**, the bench).
 The layout is the renderer's (`utils/topology.js`), a force-directed one that starts every node on a circle in Go's
 order: the same map is drawn the same way every time. Drag, zoom, a node's links on click, SVG export.
 
+**In the native window a map stays** (`internal/native/netmap.go`, `topology.go`, `topoplace.go`;
+`design/live-map.md`): several of them, each with its devices, their places and a picture under them, in a document a
+backup carries (`snmplens_native_maps`), and what every device last said in one it does not
+(`snmplens_native_map_seen`, `topology.Sighting`). `topology.Draw` draws from the sightings alone, so a map opens as it
+was left before anything is asked, and a device that stopped answering keeps its name, its place and its links: a link
+only silent devices reported is `Lost`. `Lifecycle.ReadMap` is a round (`internal/app/livemap.go`): one GET a device,
+and the neighbours walked again every five minutes at most, or when a device stopped or came back. By hand first, then
+at the period chosen, counted from the end of the last round and only while the map is drawn.
+
+A device answers (green), answers with alerts nobody acknowledged (orange, `storage.OpenAlerts`) or does not (red),
+with a mark beside the colour. An alert that ended by itself is none: a linkDown whose port's linkUp followed, a
+reading back in its band. A trap is known by the address it came from, any of the device's, so all those it gives are
+asked for; and acknowledging stops at the newest alert that was read, or one that arrived meanwhile would be
+acknowledged unseen. A place given by hand is never moved by a round: a device that appears is put beside what it is
+linked to (`placeDevices`), and one linked to nothing is `Alone` and moved once, when its first link is known. The
+layout goes over what is linked only, the others in rows, or the devices without LLDP pushed the network into a
+corner. The drawing grows with its devices, what is on it kept as arranged (`grow`), and a name too small to be read is
+not drawn: every target is on a map by default, and hundreds of them are drawn at every frame.
+
 ## Backup and restore
 
 *Settings → Backup* writes the configuration to one file and reads it back (`pkg/backup` for the format,

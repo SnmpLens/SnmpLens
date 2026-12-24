@@ -607,6 +607,9 @@ func (u *ui) picture(name string) *mapPicture {
 	if name == "" {
 		return nil
 	}
+	if u.dash.pictures == nil {
+		u.dash.pictures = map[string]*mapPicture{}
+	}
 	p := u.dash.pictures[name]
 	if p == nil {
 		p = &mapPicture{}

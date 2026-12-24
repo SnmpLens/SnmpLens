@@ -569,6 +569,15 @@ func (eng *Engine) EventsAckAll(filter events.Filter) error {
 	return eng.storage.AckAllEvents(filter)
 }
 
+// OpenAlerts are the alerts of some sources that nobody acknowledged and that
+// did not end by themselves.
+func (eng *Engine) OpenAlerts(sources []string) ([]storage.SourceAlerts, error) {
+	if eng.storage == nil {
+		return []storage.SourceAlerts{}, nil
+	}
+	return eng.storage.OpenAlerts(sources)
+}
+
 // EventsDelete removes events and their payloads.
 func (eng *Engine) EventsDelete(ids []string) error {
 	if eng.storage == nil {

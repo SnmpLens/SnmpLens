@@ -17,7 +17,6 @@ import (
 	"SnmpLens/pkg/service"
 	"SnmpLens/pkg/snmp"
 	"SnmpLens/pkg/storage"
-	"SnmpLens/pkg/topology"
 )
 
 // Options is what package main hands over: the files embedded in the binary.
@@ -327,16 +326,6 @@ func (l *Lifecycle) MapPorts(sw string, gateways []string, resolveNames bool) (p
 		return portmap.Map{}, err
 	}
 	return l.a.PortMapScan(req)
-}
-
-// MapTopology draws the network from the devices chosen, following their
-// neighbours depth hops.
-func (l *Lifecycle) MapTopology(seeds []string, depth int) (topology.Graph, error) {
-	req, err := l.a.topologyRequest(seeds, depth)
-	if err != nil {
-		return topology.Graph{}, err
-	}
-	return l.a.TopologyScan(req)
 }
 
 // ErrOtherWindow is Claim's answer while another window of this application

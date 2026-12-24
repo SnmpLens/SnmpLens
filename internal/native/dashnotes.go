@@ -54,6 +54,7 @@ func (u *ui) eventsMoved() {
 	for _, e := range u.dash.events {
 		e.stale = true
 	}
+	u.network.topo.alertsStale = true
 }
 
 // eventsOf are what an events widget shows, asked for when they are not held.

@@ -403,6 +403,7 @@ func (u *ui) update(gtx C, f frame, class widthClass) {
 	u.updateAssistant(gtx)
 	u.updateDebug(gtx)
 	u.keepLayout(gtx)
+	u.keepMaps(gtx)
 	if u.hdr.report.Clicked(gtx) {
 		u.reportProblem()
 	}

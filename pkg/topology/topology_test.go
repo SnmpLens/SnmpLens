@@ -1,6 +1,8 @@
 package topology
 
 import (
+	"encoding/json"
+	"maps"
 	"net"
 	"strings"
 	"testing"
@@ -170,3 +172,70 @@ func TestADeviceSaysItsVendor(t *testing.T) {
 		}
 	}
 }
+
+// What a device said is kept and drawn again: the same map as the walks', and
+// one that stopped answering stays on it with the links it had. A link is lost
+// when only devices that no longer answer reported it.
+func TestADeviceThatStoppedAnsweringStaysOnTheMap(t *testing.T) {
+	core := Sighting{Address: "10.0.0.1", Name: "core", Kind: "switch",
+		Neighbours: []Heard{{On: "Gi1/0/1", Neighbour: portmap.Neighbour{Name: "access.example.net", Port: "GigabitEthernet0/1", Protocol: "lldp"}}}}
+	access := Sighting{Address: "10.0.0.2", Name: "access", Kind: "switch", Neighbours: []Heard{
+		{On: "Gi0/1", Neighbour: portmap.Neighbour{Name: "core", Port: "Gi1/0/1", Protocol: "lldp"}},
+		{On: "Gi0/2", Neighbour: portmap.Neighbour{Name: "phone", Port: "1", Protocol: "lldp", Kind: "phone"}},
+	}}
+	state := func(seen ...Sighting) map[string]string {
+		t.Helper()
+		raw, err := json.Marshal(seen)
+		if err != nil {
+			t.Fatal(err)
+		}
+		// Through the document it is kept in, which does not keep who is silent.
+		var back []Sighting
+		if err := json.Unmarshal(raw, &back); err != nil {
+			t.Fatal(err)
+		}
+		for i := range back {
+			if back[i].Silent {
+				t.Error("a device is kept as silent")
+			}
+			back[i].Silent = seen[i].Silent
+		}
+		g, at := Draw(back)
+		if len(at) != len(seen) || at[0] != WalkedAs("10.0.0.1") {
+			t.Errorf("nodes of the sightings: %q", at)
+		}
+		out := map[string]string{}
+		for _, n := range g.Nodes {
+			out[n.Name] = map[bool]string{true: "silent", false: "there"}[n.Silent]
+		}
+		for _, l := range g.Links {
+			out[l.APort+" "+l.BPort] = map[bool]string{true: "lost", false: map[bool]string{true: "both", false: "one"}[l.Both]}[l.Lost]
+		}
+		return out
+	}
+	for _, c := range []struct {
+		what string
+		seen []Sighting
+		want map[string]string
+	}{
+		{"both answer", []Sighting{core, access},
+			map[string]string{"core": "there", "access": "there", "phone": "there", "Gi1/0/1 GigabitEthernet0/1": "both", "Gi0/2 1": "one"}},
+		{"the access switch is silent, the core still hears it", []Sighting{core, silent(access)},
+			map[string]string{"core": "there", "access": "silent", "phone": "there", "Gi1/0/1 GigabitEthernet0/1": "both", "Gi0/2 1": "lost"}},
+		{"the core no longer hears it", []Sighting{{Address: "10.0.0.1", Name: "core"}, silent(access)},
+			map[string]string{"core": "there", "access": "silent", "phone": "there", "Gi0/1 Gi1/0/1": "lost", "Gi0/2 1": "lost"}},
+		{"never seen", []Sighting{core, {Address: "10.0.0.9", Silent: true}},
+			map[string]string{"core": "there", "access.example.net": "there", "10.0.0.9": "silent", "Gi1/0/1 GigabitEthernet0/1": "one"}},
+	} {
+		if got := state(c.seen...); !maps.Equal(got, c.want) {
+			t.Errorf("%s:\n%v, want\n%v", c.what, got, c.want)
+		}
+	}
+	// One device at two addresses answers if either does.
+	g, at := Draw([]Sighting{silent(core), {Address: "10.0.0.7", Name: "core"}})
+	if at[0] != at[1] || g.Nodes[0].Silent {
+		t.Errorf("one device at two addresses: %q %+v", at, g.Nodes[0])
+	}
+}
+
+func silent(s Sighting) Sighting { s.Silent = true; return s }

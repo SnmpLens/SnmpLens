@@ -15,7 +15,6 @@ import (
 	"SnmpLens/pkg/network"
 	"SnmpLens/pkg/portmap"
 	"SnmpLens/pkg/snmp"
-	"SnmpLens/pkg/topology"
 	"SnmpLens/pkg/traffic"
 )
 
@@ -28,8 +27,7 @@ type networkSource interface {
 	NetworkTraceroute(target string) ([]network.TracerouteHop, error)
 	MapPorts(sw string, gateways []string, resolveNames bool) (portmap.Map, error)
 	PortMapCancel()
-	MapTopology(seeds []string, depth int) (topology.Graph, error)
-	TopologyCancel()
+	mapSource
 	ScanIPs(ctx context.Context, req app.IPScanRequest, found func(ipscan.Host), progress func(done, total int)) (ipscan.Report, error)
 	LocalNetwork() string
 	LookupDNS(ctx context.Context, q network.DNSQuery) (network.DNSAnswer, error)
@@ -128,7 +126,6 @@ type netProgress struct {
 	}
 	hops  []network.TracerouteHop
 	ports *app.PortMapProgress
-	topo  *app.TopologyProgress
 }
 
 // networkUpdate is what was pressed and typed since the last frame.
@@ -398,11 +395,6 @@ func (m *model) onNetEvent(name string, data any) {
 		var pr app.PortMapProgress
 		if readJSON(data, &pr) == nil {
 			n.ports = &pr
-		}
-	case "topology:progress":
-		var pr app.TopologyProgress
-		if readJSON(data, &pr) == nil {
-			n.topo = &pr
 		}
 	}
 	m.mu.Unlock()

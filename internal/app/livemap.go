@@ -1,0 +1,157 @@
+package app
+
+import (
+	"context"
+	"errors"
+	"maps"
+	"slices"
+	"strings"
+	"sync"
+
+	"SnmpLens/pkg/events"
+	"SnmpLens/pkg/snmp"
+	"SnmpLens/pkg/storage"
+	"SnmpLens/pkg/topology"
+)
+
+// The native window's map that stays (design/live-map.md): whether each device
+// answers, its neighbours walked again from time to time, and what is wrong
+// with it. TopologyScan is the classic window's, drawn once.
+
+// MapReading is one round of a map.
+type MapReading struct {
+	// Answers has every device asked, with "" or why it did not answer.
+	Answers map[string]string
+	// Seen is what the devices walked said, when the links were read: those
+	// chosen, and those their neighbours led to. One that answered and whose
+	// walk failed is not in it, and Warnings says so.
+	Walked   bool
+	Seen     []topology.Sighting
+	Warnings []string
+}
+
+// mapAskParallel is how many devices are asked at once whether they answer:
+// one question each, where a silent one is waited for.
+const mapAskParallel = 32
+
+// mapQuestion is sysUpTime, which every agent has.
+const mapQuestion = "1.3.6.1.2.1.1.3.0"
+
+// ReadMap asks the devices of a map whether they answer and, with links, walks
+// the neighbours of those that do, following them hops further. progress is
+// told of the walks.
+func (l *Lifecycle) ReadMap(ctx context.Context, devices []string, hops int, links bool, progress func(TopologyProgress)) (MapReading, error) {
+	if progress == nil {
+		progress = func(TopologyProgress) {}
+	}
+	if l.a.snmpClient == nil {
+		return MapReading{}, errors.New("SNMP is not ready")
+	}
+	req, err := l.a.topologyRequest(devices, hops)
+	if err != nil {
+		return MapReading{}, err
+	}
+	out := MapReading{Answers: l.a.whoAnswers(ctx, req.Seeds), Walked: links}
+	if err := ctx.Err(); err != nil {
+		return MapReading{}, err
+	}
+	if !links {
+		return out, nil
+	}
+	req.Seeds = slices.DeleteFunc(req.Seeds, func(r snmp.SnmpRequest) bool { return out.Answers[r.Targets[0]] != "" })
+	out.Seen, out.Warnings, err = crawl(ctx, req, l.a.walkNeighbours(ctx), progress)
+	return out, err
+}
+
+// whoAnswers asks each device one question.
+func (a *App) whoAnswers(ctx context.Context, devices []snmp.SnmpRequest) map[string]string {
+	out := make(map[string]string, len(devices))
+	var mu sync.Mutex
+	var wg sync.WaitGroup
+	turn := make(chan struct{}, mapAskParallel)
+	for _, r := range devices {
+		wg.Go(func() {
+			turn <- struct{}{}
+			defer func() { <-turn }()
+			if ctx.Err() != nil {
+				return
+			}
+			why := ""
+			for _, m := range a.snmpClient.GetMany(ctx, r.Targets, []string{mapQuestion}, r.Community, r.Version, r.Port, r.Timeout, r.Retries, r.V3) {
+				why = m.Errors[mapQuestion]
+			}
+			mu.Lock()
+			defer mu.Unlock()
+			out[r.Targets[0]] = why
+		})
+	}
+	wg.Wait()
+	return out
+}
+
+// DeviceAlerts are what is wrong with some devices and nobody acknowledged,
+// by the names the devices are given under. A device goes by several: a trap
+// comes from any of its addresses, and a reading is of the target as the list
+// writes it, whose address is looked for when it is a name.
+func (l *Lifecycle) DeviceAlerts(devices map[string][]string) (map[string]storage.SourceAlerts, error) {
+	out := map[string]storage.SourceAlerts{}
+	if len(devices) == 0 || l.a.host == nil {
+		return out, nil
+	}
+	of := l.a.deviceSources(devices)
+	list, err := l.a.host.OpenAlerts(slices.Sorted(maps.Keys(of)))
+	if err != nil {
+		return nil, err
+	}
+	for _, s := range list {
+		for _, device := range of[s.Source] {
+			d := out[device]
+			d.Source = device
+			d.Total += s.Total
+			d.Newest = append(d.Newest, s.Newest...)
+			out[device] = d
+		}
+	}
+	for _, d := range out {
+		slices.SortFunc(d.Newest, func(a, b storage.Alert) int { return int(b.Event.Seq - a.Event.Seq) })
+	}
+	return out, nil
+}
+
+// deviceSources is every source the devices' events may have, with the devices
+// it is one of.
+func (a *App) deviceSources(devices map[string][]string) map[string][]string {
+	var mu sync.Mutex
+	of := map[string][]string{}
+	var wg sync.WaitGroup
+	for device, names := range devices {
+		for _, name := range names {
+			wg.Go(func() {
+				// Together: a name that does not resolve is waited for.
+				also := a.names.of(context.Background(), name)
+				mu.Lock()
+				defer mu.Unlock()
+				for _, s := range append([]string{name}, also...) {
+					if s = strings.TrimSpace(s); s != "" && !slices.Contains(of[s], device) {
+						of[s] = append(of[s], device)
+					}
+				}
+			})
+		}
+	}
+	wg.Wait()
+	return of
+}
+
+// AcknowledgeDevice acknowledges the alerts of a device, by the names it goes
+// under, up to a time: one that came since has not been read.
+func (l *Lifecycle) AcknowledgeDevice(names []string, until string) error {
+	of := l.a.deviceSources(map[string][]string{"": names})
+	if len(of) == 0 {
+		return nil
+	}
+	return l.a.EventsAckAll(events.Filter{
+		Categories: []string{events.CategoryTrap, events.CategoryThreshold},
+		Sources:    slices.Sorted(maps.Keys(of)), To: until, UnackedOnly: true,
+	})
+}

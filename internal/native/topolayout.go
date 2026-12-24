@@ -20,9 +20,14 @@ type topoPoint struct{ X, Y float64 }
 // differ from V8's in the last bit for some angles, and three hundred steps
 // carry that bit a few units across a large map (topolayout_test.go).
 func topoLayout(g topology.Graph, width, height float64) map[string]*topoPoint {
-	const iterations = 300
 	nodes := g.Nodes
 	n := len(nodes)
+	// A step compares every device with every other: past a few hundred, fewer
+	// of them, or a thousand devices held the window for three seconds.
+	iterations := 300
+	if n > 300 {
+		iterations = max(60, 300*300*300/(n*n))
+	}
 	pos := map[string]*topoPoint{}
 	if n == 0 {
 		return pos
@@ -39,27 +44,31 @@ func topoLayout(g topology.Graph, width, height float64) map[string]*topoPoint {
 		a := (2 * math.Pi * float64(i)) / float64(n)
 		pos[node.ID] = &topoPoint{cx + float64(r*math.Cos(a)), cy + float64(r*math.Sin(a))}
 	}
-	var links []topology.Link
+	// By place in a slice from here: a map of hundreds of devices reads each
+	// of them hundreds of thousands of times.
+	at := make([]*topoPoint, n)
+	place := make(map[string]int, n)
+	for i, node := range nodes {
+		at[i], place[node.ID] = pos[node.ID], i
+	}
+	type pull struct{ a, b int }
+	var links []pull
 	for _, l := range g.Links {
-		if pos[l.A] != nil && pos[l.B] != nil && l.A != l.B {
-			links = append(links, l)
+		a, okA := place[l.A]
+		b, okB := place[l.B]
+		if okA && okB && l.A != l.B {
+			links = append(links, pull{a, b})
 		}
 	}
 	k := math.Sqrt((w*h)/float64(n)) * 0.75
 	t := math.Min(w, h) / 8
-	cool := t / (iterations + 1)
-	ids := make([]string, n)
-	for i, node := range nodes {
-		ids[i] = node.ID
-	}
+	cool := t / float64(iterations+1)
+	disp := make([]topoPoint, n)
 	for it := 0; it < iterations; it++ {
-		disp := map[string]*topoPoint{}
-		for _, id := range ids {
-			disp[id] = &topoPoint{}
-		}
+		clear(disp)
 		for i := 0; i < n; i++ {
 			for j := i + 1; j < n; j++ {
-				a, b := pos[ids[i]], pos[ids[j]]
+				a, b := at[i], at[j]
 				dx, dy := a.X-b.X, a.Y-b.Y
 				d := topoHypot(dx, dy)
 				if d < 0.01 {
@@ -70,25 +79,25 @@ func topoLayout(g topology.Graph, width, height float64) map[string]*topoPoint {
 				}
 				f := (k * k) / d
 				fx, fy := float64((dx/d)*f), float64((dy/d)*f)
-				disp[ids[i]].X += fx
-				disp[ids[i]].Y += fy
-				disp[ids[j]].X -= fx
-				disp[ids[j]].Y -= fy
+				disp[i].X += fx
+				disp[i].Y += fy
+				disp[j].X -= fx
+				disp[j].Y -= fy
 			}
 		}
 		for _, l := range links {
-			a, b := pos[l.A], pos[l.B]
+			a, b := at[l.a], at[l.b]
 			dx, dy := a.X-b.X, a.Y-b.Y
 			d := math.Max(topoHypot(dx, dy), 0.01)
 			f := (d * d) / k
 			fx, fy := float64((dx/d)*f), float64((dy/d)*f)
-			disp[l.A].X -= fx
-			disp[l.A].Y -= fy
-			disp[l.B].X += fx
-			disp[l.B].Y += fy
+			disp[l.a].X -= fx
+			disp[l.a].Y -= fy
+			disp[l.b].X += fx
+			disp[l.b].Y += fy
 		}
-		for _, id := range ids {
-			p, dp := pos[id], disp[id]
+		for i, p := range at {
+			dp := &disp[i]
 			dp.X += (cx - p.X) * 0.02 * k / 10
 			dp.Y += (cy - p.Y) * 0.02 * k / 10
 			d := math.Max(topoHypot(dp.X, dp.Y), 0.01)

@@ -222,6 +222,10 @@ func (s *Switch) MonitorLoadStates(sessionID string, oids []string, from string,
 	return s.Current().MonitorLoadStates(sessionID, oids, from, to, bucketSec, states)
 }
 
+func (s *Switch) OpenAlerts(sources []string) ([]storage.SourceAlerts, error) {
+	return s.Current().OpenAlerts(sources)
+}
+
 func (s *Switch) Journal(e events.Event) {
 	s.Current().Journal(e)
 }

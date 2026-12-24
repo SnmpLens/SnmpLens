@@ -82,7 +82,15 @@ func (a *App) TopologyScan(req TopologyRequest) (topology.Graph, error) {
 }
 
 func (a *App) topologyOf(ctx context.Context, req TopologyRequest) (topology.Graph, error) {
-	walk := func(r snmp.SnmpRequest) (portmap.Walk, error) {
+	progress := func(p TopologyProgress) {
+		a.emit("topology:progress", p)
+	}
+	return crawlTopology(ctx, req, a.walkNeighbours(ctx), progress)
+}
+
+// walkNeighbours walks who a device is and whom it hears.
+func (a *App) walkNeighbours(ctx context.Context) func(snmp.SnmpRequest) (portmap.Walk, error) {
+	return func(r snmp.SnmpRequest) (portmap.Walk, error) {
 		var w portmap.Walk
 		err := a.snmpClient.Record(ctx, r, topology.Roots, func(p gosnmp.SnmpPDU) error {
 			w = append(w, p)
@@ -90,10 +98,6 @@ func (a *App) topologyOf(ctx context.Context, req TopologyRequest) (topology.Gra
 		})
 		return w, err
 	}
-	progress := func(p TopologyProgress) {
-		a.emit("topology:progress", p)
-	}
-	return crawlTopology(ctx, req, walk, progress)
 }
 
 // TopologyCancel stops the map being drawn, if there is one.
@@ -105,9 +109,22 @@ func (a *App) TopologyCancel() {
 	}
 }
 
-// crawlTopology walks the seeds, then the neighbours they name, hop by hop.
+// crawlTopology draws what crawl finds.
 func crawlTopology(ctx context.Context, req TopologyRequest, walk func(snmp.SnmpRequest) (portmap.Walk, error),
 	progress func(TopologyProgress)) (topology.Graph, error) {
+	seen, warnings, err := crawl(ctx, req, walk, progress)
+	if err != nil {
+		return topology.Graph{}, err
+	}
+	g, _ := topology.Draw(seen)
+	g.Warnings = append(g.Warnings, warnings...)
+	return g, nil
+}
+
+// crawl walks the seeds, then the neighbours they name, hop by hop, and says
+// what each device that answered said.
+func crawl(ctx context.Context, req TopologyRequest, walk func(snmp.SnmpRequest) (portmap.Walk, error),
+	progress func(TopologyProgress)) ([]topology.Sighting, []string, error) {
 	depth := min(max(req.Depth, 0), maxTopologyDepth)
 	known := map[string]snmp.SnmpRequest{}
 	for _, r := range req.Known {
@@ -125,7 +142,7 @@ func crawlTopology(ctx context.Context, req TopologyRequest, walk func(snmp.Snmp
 		}
 	}
 
-	var devices []topology.Device
+	var seen []topology.Sighting
 	var warnings []string
 	walked := 0
 	for hop := 0; hop <= depth && len(level) > 0; hop++ {
@@ -144,7 +161,7 @@ func crawlTopology(ctx context.Context, req TopologyRequest, walk func(snmp.Snmp
 		}
 		wg.Wait()
 		if err := ctx.Err(); err != nil {
-			return topology.Graph{}, err
+			return nil, nil, err
 		}
 
 		var next []snmp.SnmpRequest
@@ -155,7 +172,7 @@ func crawlTopology(ctx context.Context, req TopologyRequest, walk func(snmp.Snmp
 				warnings = append(warnings, fmt.Sprintf("%s: %v", address, errs[i]))
 				continue
 			}
-			devices = append(devices, topology.Device{Address: address, Walk: results[i]})
+			seen = append(seen, topology.See(topology.Device{Address: address, Walk: results[i]}))
 			if hop == depth {
 				continue
 			}
@@ -180,9 +197,7 @@ func crawlTopology(ctx context.Context, req TopologyRequest, walk func(snmp.Snmp
 		level = next
 	}
 
-	g := topology.Build(devices)
-	g.Warnings = append(g.Warnings, dedupe(warnings)...)
-	return g, nil
+	return seen, dedupe(warnings), nil
 }
 
 func dedupe(in []string) []string {

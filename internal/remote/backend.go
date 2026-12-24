@@ -108,6 +108,9 @@ type Host interface {
 	// MonitorLoadStates is MonitorLoadSeries for what is a state, or, without
 	// states, for whether the device answered.
 	MonitorLoadStates(sessionID string, oids []string, from, to string, bucketSec int, states bool) ([]storage.StateBucket, error)
+	// OpenAlerts are what is wrong with some devices and nobody acknowledged,
+	// by the source their events have: the native window's map.
+	OpenAlerts(sources []string) ([]storage.SourceAlerts, error)
 	// Journal records an event of the window's own: a refused SET.
 	Journal(e events.Event)
 	// RecordSystemEvent journals a system event: a MIB that did not load.

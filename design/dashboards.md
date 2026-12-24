@@ -123,7 +123,7 @@ arranged together, each finding its own rows.
 
 ## 4. Several devices on one dashboard
 
-- [ ] Merged.
+- [x] Merged (#360).
 
 **No document of its own: every device's session carries its part.** A dashboard is one session, and a session one
 device: the cost, the credentials, the history, the incidents and the guardrail against overruns are each a session's.

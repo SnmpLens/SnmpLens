@@ -239,7 +239,7 @@ func (u *ui) discoveryTable(gtx C) D {
 			{Title: tr.T("discovery.tableSysUpTime"), Width: 110},
 			{Title: tr.T("discovery.tableTime"), Width: 65, End: true},
 			{Title: tr.T("profiles.identifiers"), Width: 105, Grow: 1},
-			{Title: "", Width: 90, NoSort: true},
+			{Title: "", Width: 125, NoSort: true},
 		},
 		Rows:    len(rows),
 		Version: p.version,
@@ -258,7 +258,11 @@ func (u *ui) discoveryTable(gtx C) D {
 				if !r.Reachable {
 					return D{}
 				}
-				return th.Button(p.add[r.IP], kit.Ghost, tr.T("discovery.addToTargets")).Smaller().Layout(gtx)
+				return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
+					layout.Rigid(func(gtx C) D { return u.smallIcon(gtx, clickOf(p.sheets, r.IP), sheetIcon, c.TextLight) }),
+					layout.Rigid(layout.Spacer{Width: 6}.Layout),
+					layout.Rigid(th.Button(p.add[r.IP], kit.Ghost, tr.T("discovery.addToTargets")).Smaller().Layout),
+				)
 			}
 			col2 := c.Text
 			switch {

@@ -207,6 +207,7 @@ type windowSource interface {
 	finderSource
 	editorSource
 	dashSource
+	sheetSource
 }
 
 // loop draws the window until it is destroyed.

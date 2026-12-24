@@ -2,7 +2,6 @@ package native
 
 import (
 	"context"
-	"fmt"
 	"slices"
 	"strconv"
 	"strings"
@@ -51,6 +50,8 @@ type trafficPage struct {
 	every   kit.Select
 	run     widget.Clickable
 	upOnly  widget.Bool
+	// want is a device to read, asked for by its sheet.
+	want string
 
 	// on says the ports of the device of are being read. gen numbers the
 	// readings asked for, so that one given up is not drawn as another's.
@@ -109,6 +110,13 @@ func (u *ui) trafficUpdate(gtx C, book *app.TargetBook) {
 	if p.device.Selected >= len(p.targets) {
 		p.device.Selected = 0
 	}
+	if i := slices.Index(p.targets, p.want); i >= 0 {
+		if p.device.Selected = i; !p.on || p.of != p.want {
+			p.stop()
+			p.start(p.want)
+		}
+	}
+	p.want = ""
 	chosen := ""
 	if len(p.targets) > 0 {
 		chosen = p.targets[p.device.Selected]
@@ -397,18 +405,5 @@ func (u *ui) watchUpdate(gtx C) {
 		DefaultLabel: u.tr.T("profiles.defaultShort"), OwnLabel: u.tr.T("profiles.customShort")}
 	count, shown := len(d.ports), u.anon.shownTarget(p.labels, p.of)
 	clear(p.ticked)
-	src := u.app
-	go func() {
-		started, err := src.StartPolling(form)
-		if err == nil {
-			for _, why := range started.NotStarted {
-				err = fmt.Errorf("%s", why)
-			}
-		}
-		if err != nil {
-			u.m.tell(message{text: err.Error()}, kit.StateBad)
-			return
-		}
-		u.m.tell(message{key: "native.traffic.watched", args: []any{"count", count, "device", shown}}, kit.StateGood)
-	}()
+	u.startWatch(form, message{key: "native.traffic.watched", args: []any{"count", count, "device", shown}})
 }

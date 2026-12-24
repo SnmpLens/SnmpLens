@@ -57,6 +57,9 @@ type topoPage struct {
 	labelW map[string]float64
 	drag   *topoDrag
 	aside  int // the details' handler tag
+	// sheet opens the sheet of the device whose details are shown, at.
+	sheet   widget.Clickable
+	sheetOf string
 }
 
 // topoView is the pan and the zoom: the drawing translated, then scaled.
@@ -116,6 +119,9 @@ func (u *ui) topoUpdate(gtx C, book *app.TargetBook) {
 	}
 	if p.cancel.Clicked(gtx) && p.drawing {
 		go u.app.TopologyCancel()
+	}
+	if p.sheet.Clicked(gtx) && p.sheetOf != "" {
+		u.openSheet(p.sheetOf, "")
 	}
 	if p.relayout.Clicked(gtx) && p.graph != nil {
 		p.fresh = true
@@ -592,6 +598,10 @@ func (u *ui) topoDetails(gtx C, n *topology.Node) D {
 		}
 		if n.Descr != "" {
 			rows = append(rows, gap, layout.Rigid(th.Label(12, c.Muted, u.anon.shownDescr(n.Descr)).Wrapped(6).Layout))
+		}
+		if p.sheetOf = n.Address; n.Address != "" {
+			rows = append(rows, layout.Rigid(layout.Spacer{Height: 10}.Layout),
+				layout.Rigid(th.Button(&p.sheet, kit.Tertiary, tr.T("native.sheet.open")).WithIcon(sheetIcon).Smaller().Layout))
 		}
 		links := topoLinksOf(p.graph, n.ID)
 		if len(links) > 0 {

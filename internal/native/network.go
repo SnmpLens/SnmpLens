@@ -81,8 +81,10 @@ type networkPage struct {
 	reachableOnly widget.Bool
 	addAll, csv   widget.Clickable
 	add           map[string]*widget.Clickable
-	table         kit.Table
-	version       int
+	// sheets open the sheet of a device found, by its address.
+	sheets  map[string]*widget.Clickable
+	table   kit.Table
+	version int
 
 	// The traceroute: the hops as they come, then as it ends.
 	traceTarget widget.Editor
@@ -112,6 +114,7 @@ func (p *networkPage) ensure() {
 	p.asks = map[string]*widget.Bool{"": {Value: true}}
 	p.traceTarget.SingleLine, p.traceTarget.Submit = true, true
 	p.add = map[string]*widget.Clickable{}
+	p.sheets = map[string]*widget.Clickable{}
 	p.ports.resolveNames.Value, p.ports.usedOnly.Value = true, true
 	p.ports.query.SingleLine = true
 }
@@ -188,6 +191,9 @@ func (u *ui) discoveryUpdate(gtx C) {
 		u.saveDiscovery()
 	}
 	for _, r := range p.results {
+		if b := p.sheets[r.IP]; b != nil && b.Clicked(gtx) {
+			u.openSheet(r.IP, r.Credential)
+		}
 		if b := p.add[r.IP]; b != nil && b.Clicked(gtx) {
 			u.addFound(r.IP, r.Credential)
 		}

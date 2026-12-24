@@ -141,6 +141,7 @@ type ui struct {
 	tab      kit.Choice
 	settings settingsDialog
 	targets  targetsDialog
+	sheet    sheetDialog
 	toasts   kit.Toasts
 	mib      mibTree
 	ops      operations

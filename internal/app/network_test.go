@@ -52,3 +52,23 @@ func TestTheNetworkRequestsAreTheRenderers(t *testing.T) {
 		t.Errorf("no seed, a negative depth: %+v", topo)
 	}
 }
+
+// A sheet asks a target with its own identifiers, and a device that is none
+// with the profile a discovery found it with, or the defaults.
+func TestADevicesSheetAsksAsTheDeviceIsKnown(t *testing.T) {
+	a := identifiersApp(t)
+	for _, c := range []struct{ device, answeredTo, community, version string }{
+		{"10.0.0.2", "p-edge01", "s3cr3t", "v2c"},
+		{"10.0.0.7", "p-edge01", "edge-ro", "v2c"},
+		{"10.0.0.7", "", "s3cr3t", "v2c"},
+		{"10.0.0.7", "p-gone", "s3cr3t", "v2c"},
+	} {
+		req, err := a.deviceRequest(c.device, c.answeredTo)
+		if err != nil || req.Community != c.community || req.Version != c.version || len(req.Targets) != 1 || req.Targets[0] != c.device {
+			t.Errorf("%s found by %q: %+v, %v", c.device, c.answeredTo, req, err)
+		}
+	}
+	if req, err := a.deviceRequest("10.0.0.1", "p-edge01"); err != nil || req.Version != "v3" || req.V3.User != "ops" || req.Port != 1161 {
+		t.Errorf("a target with a profile: %+v, %v", req, err)
+	}
+}

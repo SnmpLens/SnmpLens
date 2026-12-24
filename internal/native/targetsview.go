@@ -379,6 +379,9 @@ func (u *ui) targetRowView(gtx C, f frame, t app.Target) D {
 		running := d.status[t.Address] == testRunning
 		children = append(children,
 			layout.Rigid(layout.Spacer{Width: 4}.Layout),
+			layout.Rigid(func(gtx C) D {
+				return th.Tip(&r.sheetTip, u.tr.T("native.sheet.open")).Layout(gtx, th.IconButton(&r.sheet, sheetIcon).Off(!f.started).Layout)
+			}),
 			layout.Rigid(th.IconButton(&r.edit, "pencil").Off(d.editing == t.Address).Layout),
 			layout.Rigid(th.IconButton(&r.preset, "layers").On(d.presetFor == t.Address).Layout),
 			layout.Rigid(th.IconButton(&r.overrides, "sliders-horizontal").On(d.overridesFor == t.Address).Layout),

@@ -1,0 +1,1015 @@
+package native
+
+import (
+	"cmp"
+	"context"
+	"encoding/base64"
+	"encoding/json"
+	"maps"
+	"math"
+	"net/http"
+	"slices"
+	"strconv"
+	"strings"
+	"time"
+
+	"gioui.org/op"
+	"gioui.org/widget"
+
+	"SnmpLens/internal/app"
+	"SnmpLens/internal/native/kit"
+	"SnmpLens/pkg/storage"
+	"SnmpLens/pkg/topology"
+)
+
+// The network maps, which stay (design/live-map.md): each a document's, with
+// its devices, their places and its background; drawn from what every device
+// last said, asked again at the period chosen while the map is shown, and
+// coloured by what is wrong. topology.go draws them.
+
+// mapSource is what the maps ask of the application.
+type mapSource interface {
+	ReadMap(ctx context.Context, round app.MapRound, progress func(app.TopologyProgress)) (app.MapReading, error)
+	DeviceAlerts(devices map[string][]string) (map[string]storage.SourceAlerts, error)
+	AcknowledgeDevice(names []string, until string) error
+}
+
+// The documents: the maps, which a backup carries, and what the devices said
+// last, which is read again.
+const (
+	mapsKey    = "snmplens_native_maps"
+	mapSeenKey = "snmplens_native_map_seen"
+)
+
+const (
+	maxMaps    = 32
+	maxMapName = 60
+	// maxSpots bounds the places a map remembers, those of devices no longer
+	// on it included.
+	maxSpots = 4000
+	// maxNetworks bounds the networks given a name.
+	maxNetworks = 1000
+	// everyHop is the Depth of a map that follows its neighbours as far as
+	// they go.
+	everyHop = 4
+	// linksEvery is how often the neighbours are walked, however often the
+	// devices are asked: it costs a hundred times the question.
+	linksEvery = 5 * time.Minute
+	// tablesEvery is how often the switches' MAC tables are read, for the
+	// devices no neighbour names: a Cisco switch's is one walk a VLAN.
+	tablesEvery = 30 * time.Minute
+	// alertsPause is the least time between two questions to the journal: a
+	// storm of traps is journalled by the thousand.
+	alertsPause = 2 * time.Second
+	// nameSettles is how long a name is left alone before it is written.
+	nameSettles = 600 * time.Millisecond
+	// pictureArea is the drawing under a picture, in units: about the canvas,
+	// so that a device is the same size on it as without one.
+	pictureArea = 1200 * 800
+)
+
+// mapPeriods are how often the devices are asked, the first being never.
+var mapPeriods = []time.Duration{0, 30 * time.Second, time.Minute, 5 * time.Minute, 15 * time.Minute, time.Hour}
+
+// netMap is one map as it is kept.
+type netMap struct {
+	ID string `json:"id"`
+	// Name is empty for the first map until it is given one.
+	Name string `json:"name,omitempty"`
+	// Some says that Devices are the only ones; without it, every target is on
+	// the map, those added later too.
+	Some    bool     `json:"some,omitempty"`
+	Devices []string `json:"devices,omitempty"`
+	// Depth is how far the neighbours are followed, Followed the devices that
+	// were found so.
+	Depth     int      `json:"depth,omitempty"`
+	Followed  []string `json:"followed,omitempty"`
+	HideHeard bool     `json:"hideHeard,omitempty"`
+	// HideNetworks draws the devices without the network each is in, and
+	// ByNetwork says that their places were given by it.
+	HideNetworks bool `json:"hideNetworks,omitempty"`
+	ByNetwork    bool `json:"byNetwork,omitempty"`
+	// Told leaves out what the switches' MAC tables tell: only the links the
+	// devices tell of themselves are drawn.
+	Told    bool   `json:"told,omitempty"`
+	Picture string `json:"picture,omitempty"`
+	// Spots are places in a drawing of W by H.
+	W     float64            `json:"w,omitempty"`
+	H     float64            `json:"h,omitempty"`
+	Spots map[string]mapSpot `json:"spots,omitempty"`
+}
+
+// netMaps is the document.
+type netMaps struct {
+	Every int       `json:"every,omitempty"` // seconds
+	Shown string    `json:"shown,omitempty"`
+	Maps  []*netMap `json:"maps"`
+	// Names are the names given to networks, the same on every map.
+	Names map[string]string `json:"names,omitempty"`
+	// Still draws what changes at once, with no animation.
+	Still bool `json:"still,omitempty"`
+}
+
+// mapSeen is what a device said the last time it answered, and when.
+type mapSeen struct {
+	topology.Sighting
+	At time.Time `json:"at"`
+}
+
+// readNetMaps reads the document, what is out of bounds taken as absent: a
+// backup may have been written by anybody.
+func readNetMaps(raw string) netMaps {
+	var d netMaps
+	if raw == "" || json.Unmarshal([]byte(raw), &d) != nil {
+		d = netMaps{}
+	}
+	if !slices.Contains(mapPeriods, time.Duration(d.Every)*time.Second) {
+		d.Every = 0
+	}
+	ids := map[string]bool{}
+	d.Maps = slices.DeleteFunc(d.Maps, func(m *netMap) bool {
+		if m == nil || m.ID == "" || ids[m.ID] {
+			return true
+		}
+		ids[m.ID] = true
+		return false
+	})
+	d.Maps = d.Maps[:min(len(d.Maps), maxMaps)]
+	for prefix, name := range d.Names {
+		if name = cutName(name); name == "" || len(d.Names) > maxNetworks {
+			delete(d.Names, prefix)
+		} else {
+			d.Names[prefix] = name
+		}
+	}
+	size := func(f float64) bool { return f >= 100 && f <= 1e6 }
+	for _, m := range d.Maps {
+		m.Name = cutName(m.Name)
+		m.Depth = min(max(m.Depth, 0), everyHop)
+		if !size(m.W) || !size(m.H) {
+			m.W, m.H, m.Spots = 0, 0, nil
+		}
+		for id, s := range m.Spots {
+			s.X, s.Y = min(max(s.X, 0), m.W), min(max(s.Y, 0), m.H)
+			m.Spots[id] = s
+		}
+	}
+	if len(d.Maps) == 0 {
+		d.Maps = []*netMap{{ID: "1"}}
+	}
+	return d
+}
+
+// cutName is a name as it is kept.
+func cutName(name string) string {
+	name = strings.TrimSpace(name)
+	if r := []rune(name); len(r) > maxMapName {
+		return strings.TrimSpace(string(r[:maxMapName]))
+	}
+	return name
+}
+
+func readMapSeen(raw string) map[string]*mapSeen {
+	seen := map[string]*mapSeen{}
+	if raw != "" && json.Unmarshal([]byte(raw), &seen) != nil {
+		return map[string]*mapSeen{}
+	}
+	for address, s := range seen {
+		if s == nil {
+			delete(seen, address)
+			continue
+		}
+		s.Address = address
+	}
+	return seen
+}
+
+// mapsState is what the page keeps beside the drawing.
+type mapsState struct {
+	doc  netMaps
+	seen map[string]*mapSeen
+	// adopted says the documents were read: nothing is written before.
+	adopted bool
+	// dirtyAt is when the maps are to be written, zero when they are; the
+	// writes go one after the other.
+	dirtyAt           time.Time
+	seenDirty, saving bool
+
+	// answers has the devices asked since the window opened, with "" or why
+	// each did not answer.
+	answers map[string]string
+	// ended and walked are when each map was last asked about, and its links
+	// read; moved are those a device of which stopped or began to answer
+	// since.
+	ended, walked map[string]time.Time
+	// tabled is when the switches' tables were last read.
+	tabled   map[string]time.Time
+	moved    map[string]bool
+	warnings map[string][]string
+	// unanswered are the neighbours of each map that did not answer when they
+	// were followed: they are asked again when the person asks.
+	unanswered map[string]map[string]string
+	// reading stops the round under way, round tells it from one given up.
+	reading  context.CancelFunc
+	round    int
+	progress *app.TopologyProgress
+
+	alerts                 map[string]storage.SourceAlerts
+	alertsStale, alertsAsk bool
+	alertsNext, visited    time.Time
+
+	// The settings of the map shown, open or folded away.
+	choice, every          kit.Select
+	setup, add, addPicture widget.Clickable
+	remove, yes, no        widget.Clickable
+	open, removing         bool
+	name                   widget.Editor
+	seeds                  targetPick
+	depth, picture         kit.Select
+	heard, networks, moves widget.Bool
+	tables                 widget.Bool
+	pictures               []string
+	refresh, stop          widget.Clickable
+	relayout, undo, svg    widget.Clickable
+	before                 *netMap // as it was before it was laid out again
+	ack, toEvents, sheet   widget.Clickable
+	everyTip               kit.Tip
+	init                   bool
+}
+
+func (p *mapsState) ensure() {
+	if p.init {
+		return
+	}
+	p.init = true
+	p.name.SingleLine = true
+	p.answers, p.moved, p.warnings = map[string]string{}, map[string]bool{}, map[string][]string{}
+	p.ended, p.walked, p.tabled = map[string]time.Time{}, map[string]time.Time{}, map[string]time.Time{}
+	p.unanswered = map[string]map[string]string{}
+	if p.doc.Maps == nil {
+		p.adoptDoc(readNetMaps(""), map[string]*mapSeen{})
+	}
+}
+
+func (p *mapsState) adoptDoc(doc netMaps, seen map[string]*mapSeen) {
+	p.doc, p.seen = doc, seen
+	p.every.Selected = max(0, slices.Index(mapPeriods, time.Duration(doc.Every)*time.Second))
+	p.loadSetup()
+}
+
+// adopt takes the documents read, on the window's goroutine: at start, and
+// again after a restore.
+func (p *topoPage) adopt(doc netMaps, seen map[string]*mapSeen) {
+	p.ensure()
+	p.giveUp()
+	p.adoptDoc(doc, seen)
+	p.adopted, p.stale, p.fresh = true, true, true
+}
+
+// shown is the map shown: there is always one.
+func (p *mapsState) shown() *netMap {
+	for _, m := range p.doc.Maps {
+		if m.ID == p.doc.Shown {
+			return m
+		}
+	}
+	return p.doc.Maps[0]
+}
+
+// loadSetup fills the settings from the map shown.
+func (p *mapsState) loadSetup() {
+	m := p.shown()
+	p.choice.Selected = slices.Index(p.doc.Maps, m)
+	p.name.SetText(m.Name)
+	p.seeds.every, p.seeds.explicit, p.seeds.on = true, m.Some, map[string]bool{}
+	for _, d := range m.Devices {
+		p.seeds.on[d] = true
+	}
+	p.depth.Selected, p.heard.Value = m.Depth, !m.HideHeard
+	p.networks.Value, p.moves.Value, p.tables.Value = !m.HideNetworks, !p.doc.Still, !m.Told
+	p.removing, p.before = false, nil
+	p.loadPicture()
+}
+
+// loadPicture finds the map's background among those there are.
+func (p *mapsState) loadPicture() {
+	m := p.shown()
+	if m.Picture != "" && !slices.Contains(p.pictures, m.Picture) {
+		p.pictures = append(p.pictures, m.Picture)
+	}
+	p.picture.Selected = slices.Index(p.pictures, m.Picture) + 1
+	if m.Picture == "" {
+		p.picture.Selected = 0
+	}
+}
+
+// touch has the maps written, once wait has passed without another change.
+func (p *mapsState) touch(wait time.Duration) { p.dirtyAt = time.Now().Add(wait) }
+
+// keepMaps writes the documents that changed, one write after the other.
+func (u *ui) keepMaps(gtx C) {
+	p := &u.network.topo
+	if !p.adopted || p.saving {
+		return
+	}
+	docs := map[string]any{}
+	if !p.dirtyAt.IsZero() {
+		if gtx.Now.Before(p.dirtyAt) {
+			gtx.Execute(op.InvalidateCmd{At: p.dirtyAt})
+		} else {
+			p.dirtyAt = time.Time{}
+			// Marshalled here: the maps go on changing.
+			if raw, err := json.Marshal(p.doc); err == nil {
+				docs[mapsKey] = json.RawMessage(raw)
+			}
+		}
+	}
+	if p.seenDirty {
+		p.seenDirty = false
+		docs[mapSeenKey] = maps.Clone(p.seen) // each sighting is replaced, never written to
+	}
+	if len(docs) == 0 {
+		return
+	}
+	p.saving = true
+	src := u.app
+	go func() {
+		for key, doc := range docs {
+			raw, err := json.Marshal(doc)
+			if err == nil {
+				err = src.StateSave(key, string(raw))
+			}
+			if err != nil {
+				u.m.tell(message{text: err.Error()}, kit.StateBad)
+			}
+		}
+		u.m.post(func() { p.saving = false })
+	}()
+}
+
+// devicesOf are the devices of a map, in the order of the targets.
+func (p *topoPage) devicesOf(m *netMap) []string {
+	if !m.Some {
+		return slices.Clone(p.targets)
+	}
+	return slices.DeleteFunc(slices.Clone(p.targets), func(t string) bool { return !slices.Contains(m.Devices, t) })
+}
+
+func (u *ui) topoUpdate(gtx C, book *app.TargetBook) {
+	p := &u.network.topo
+	p.ensure()
+	targets, labels := enabledTargets(book)
+	p.known = p.known[:0]
+	for _, t := range book.List {
+		p.known = append(p.known, t.Address)
+	}
+	if !slices.Equal(targets, p.targets) || !maps.Equal(labels, p.labels) {
+		p.targets, p.labels, p.stale = targets, labels, true
+	}
+	u.mapChoice(gtx)
+	if p.open {
+		u.mapSetupUpdate(gtx)
+	}
+	if p.stale || p.graph == nil {
+		p.redraw()
+	}
+	u.mapRounds(gtx)
+	u.mapAlerts(gtx)
+
+	u.mapNetworkUpdate(gtx)
+	u.mapFindUpdate(gtx)
+	n := p.byID[p.selected]
+	if p.addTarget.Clicked(gtx) && n != nil && n.Address != "" {
+		u.addFound(n.Address, "")
+		if m := p.shown(); m.Some {
+			m.Devices = append(m.Devices, n.Address)
+			p.loadSetup()
+			p.mapChanged(m)
+		}
+	}
+	if p.sheet.Clicked(gtx) && n != nil && n.Address != "" {
+		u.openSheet(n.Address, "")
+	}
+	if p.toEvents.Clicked(gtx) && n != nil {
+		u.showEventsOf(n.Address)
+	}
+	if p.ack.Clicked(gtx) && n != nil {
+		u.acknowledgeDevice(n.ID)
+	}
+	if p.relayout.Clicked(gtx) {
+		m := p.shown()
+		p.before = &netMap{W: m.W, H: m.H, Spots: maps.Clone(m.Spots), ByNetwork: m.ByNetwork}
+		m.W, m.H, m.Spots, p.fresh = 0, 0, nil, true
+		p.touch(0)
+	}
+	if p.undo.Clicked(gtx) && p.before != nil {
+		m := p.shown()
+		m.W, m.H, m.Spots, m.ByNetwork = p.before.W, p.before.H, p.before.Spots, p.before.ByNetwork
+		p.before, p.fresh = nil, true
+		p.touch(0)
+	}
+	if p.svg.Clicked(gtx) && p.pos != nil {
+		u.exportMap()
+	}
+}
+
+// showMap goes to another map, and gives up the round of the one left.
+func (p *topoPage) showMap(m *netMap) {
+	p.giveUp()
+	p.doc.Shown = m.ID
+	p.loadSetup()
+	p.selected, p.net, p.drag, p.stale, p.fresh, p.placedIn = "", "", nil, true, true, nil
+	p.touch(0)
+}
+
+func (p *mapsState) giveUp() {
+	if p.reading != nil {
+		p.reading()
+		p.reading, p.progress = nil, nil
+		p.round++
+	}
+}
+
+// mapChoice reads the toolbar: which map, how often, and whether its settings
+// are open.
+func (u *ui) mapChoice(gtx C) {
+	p := &u.network.topo
+	if p.choice.Update(gtx, len(p.doc.Maps)) {
+		p.showMap(p.doc.Maps[p.choice.Selected])
+	}
+	if p.every.Update(gtx, len(mapPeriods)) {
+		p.doc.Every = int(mapPeriods[p.every.Selected] / time.Second)
+		p.touch(0)
+	}
+	if p.setup.Clicked(gtx) {
+		p.open = !p.open
+		if p.open {
+			u.listPictures("")
+		}
+	}
+}
+
+// listPictures reads the backgrounds there are, and has the map take one.
+func (u *ui) listPictures(take string) {
+	p := &u.network.topo
+	src := u.app
+	go func() {
+		list := src.ListMapAssets()
+		u.m.post(func() {
+			p.pictures = nil
+			for _, a := range list {
+				if a.Error == "" {
+					p.pictures = append(p.pictures, a.Name)
+				}
+			}
+			if take != "" && slices.Contains(p.pictures, take) {
+				p.takePicture(take)
+			}
+			p.loadPicture()
+		})
+	}()
+}
+
+func (p *topoPage) takePicture(name string) {
+	if m := p.shown(); m.Picture != name {
+		m.Picture, p.fresh = name, true
+		p.touch(0)
+	}
+}
+
+// mapSetupUpdate reads the settings of the map shown, each written as it is
+// changed.
+func (u *ui) mapSetupUpdate(gtx C) {
+	p := &u.network.topo
+	m := p.shown()
+	if name := cutName(p.name.Text()); name != m.Name {
+		m.Name = name
+		p.touch(nameSettles)
+	}
+	was := p.seeds.list(p.targets)
+	p.seeds.update(gtx, p.targets, false)
+	if now := p.seeds.list(p.targets); !slices.Equal(was, now) {
+		// Every target is every one, those added later too.
+		p.seeds.explicit = len(now) < len(p.targets)
+		m.Some, m.Devices = p.seeds.explicit, nil
+		if m.Some {
+			m.Devices = now
+		}
+		p.mapChanged(m)
+	}
+	if p.depth.Update(gtx, everyHop+1) {
+		if m.Depth = p.depth.Selected; m.Depth == 0 {
+			m.Followed = nil
+		}
+		p.mapChanged(m)
+	}
+	if p.heard.Update(gtx) {
+		m.HideHeard, p.stale = !p.heard.Value, true
+		p.touch(0)
+	}
+	if p.networks.Update(gtx) {
+		m.HideNetworks, p.fresh = !p.networks.Value, true
+		p.touch(0)
+	}
+	if p.tables.Update(gtx) {
+		m.Told, p.stale = !p.tables.Value, true
+		p.touch(0)
+	}
+	if p.moves.Update(gtx) {
+		p.doc.Still = !p.moves.Value
+		p.touch(0)
+	}
+	if p.picture.Update(gtx, len(p.pictures)+1) {
+		name := ""
+		if i := p.picture.Selected; i > 0 {
+			name = p.pictures[i-1]
+		}
+		p.takePicture(name)
+	}
+	if p.addPicture.Clicked(gtx) && u.files != nil {
+		u.addMapPicture()
+	}
+	if p.add.Clicked(gtx) && len(p.doc.Maps) < maxMaps {
+		next := 0
+		for _, o := range p.doc.Maps {
+			n, _ := strconv.Atoi(o.ID)
+			next = max(next, n)
+		}
+		m := &netMap{ID: strconv.Itoa(next + 1), Name: u.tr.T("native.map.numbered", "number", len(p.doc.Maps)+1)}
+		p.doc.Maps = append(p.doc.Maps, m)
+		p.showMap(m)
+		return
+	}
+	if p.remove.Clicked(gtx) {
+		p.removing = true
+	}
+	if p.no.Clicked(gtx) {
+		p.removing = false
+	}
+	if p.yes.Clicked(gtx) && p.removing && len(p.doc.Maps) > 1 {
+		i := slices.Index(p.doc.Maps, m)
+		p.doc.Maps = slices.Delete(p.doc.Maps, i, i+1)
+		p.showMap(p.doc.Maps[max(0, i-1)])
+	}
+}
+
+// mapChanged is a map whose devices are not the same: its links are read at
+// the next round, and the one under way was asked about others.
+func (p *topoPage) mapChanged(m *netMap) {
+	p.giveUp()
+	delete(p.walked, m.ID)
+	delete(p.ended, m.ID)
+	delete(p.unanswered, m.ID)
+	p.stale = true
+	p.touch(0)
+}
+
+func (u *ui) addMapPicture() {
+	files, src := u.files, u.app
+	title := u.tr.T("native.map.addPicture")
+	go func() {
+		paths, err := files.OpenFiles(app.FileDialog{Title: title,
+			Filters: []app.FileFilter{{DisplayName: "PNG, JPEG, GIF", Pattern: "*.png;*.jpg;*.jpeg;*.gif"}}})
+		if err != nil {
+			u.m.tell(message{text: err.Error()}, kit.StateBad)
+			return
+		}
+		take := ""
+		for _, r := range src.ImportMapAssets(paths) {
+			if r.Success {
+				take = r.FileName
+			} else {
+				u.m.tell(message{text: r.FileName + ": " + r.Error}, kit.StateBad)
+			}
+		}
+		if take != "" {
+			u.m.post(func() {
+				u.backgroundsMoved()
+				u.listPictures(take)
+			})
+		}
+	}()
+}
+
+// redraw draws the map shown from what its devices last said.
+func (p *topoPage) redraw() {
+	p.stale = false
+	m := p.shown()
+	devices := p.devicesOf(m)
+	for _, f := range m.Followed {
+		if !slices.Contains(devices, f) {
+			devices = append(devices, f)
+		}
+	}
+	seen := make([]topology.Sighting, len(devices))
+	for i, address := range devices {
+		if k := p.seen[address]; k != nil {
+			seen[i] = k.Sighting
+		}
+		seen[i].Address = address
+		seen[i].Silent = p.answers[address] != ""
+		if m.Told {
+			seen[i].Behind = nil
+		}
+	}
+	g, at := topology.Draw(seen)
+	p.addresses, p.asked, p.was = map[string][]string{}, map[string][]string{}, map[string][]string{}
+	for i, id := range at {
+		p.asked[id] = append(p.asked[id], seen[i].Address)
+		p.addresses[id] = append(append(p.addresses[id], seen[i].Address), seen[i].Addresses...)
+		p.was[id] = append(p.was[id], seen[i].HeardAs()...)
+	}
+	if m.HideHeard {
+		g.Nodes = slices.DeleteFunc(g.Nodes, func(n topology.Node) bool { return !n.Managed })
+		g.Links = slices.DeleteFunc(g.Links, func(l topology.Link) bool { return p.asked[l.A] == nil || p.asked[l.B] == nil })
+	}
+	p.sortNetworks(g, seen, at)
+	p.lanes = lanesOf(g.Links)
+	p.graph, p.byID = &g, make(map[string]*topology.Node, len(g.Nodes))
+	for i := range g.Nodes {
+		n := &g.Nodes[i]
+		p.byID[n.ID] = n
+		if !n.Managed && n.Address != "" {
+			p.was[n.ID] = append(p.was[n.ID], topology.WalkedAs(n.Address))
+		}
+	}
+	p.fresh, p.alertsStale = true, true
+}
+
+// outgrown is how much wider a drawing must have to be before it is made so.
+const outgrown = 1.15
+
+// grow makes the drawing k times as wide and as high, for the devices it did
+// not have when its size was chosen. What is on it stays arranged as it was: in
+// the middle, or at the same spots of the picture.
+func (m *netMap) grow(k float64) {
+	w, h := m.W*k, m.H*k
+	for id, s := range m.Spots {
+		if m.Picture != "" {
+			s.X, s.Y = s.X*k, s.Y*k
+		} else {
+			s.X, s.Y = s.X+(w-m.W)/2, s.Y+(h-m.H)/2
+		}
+		m.Spots[id] = s
+	}
+	m.W, m.H = w, h
+}
+
+// settle gives every device its place, on a drawing of the canvas's size when
+// the map is laid out whole; w and h are the canvas's, in dp.
+func (u *ui) settle(w, h float64) {
+	p := &u.network.topo
+	m := p.shown()
+	p.fresh = false
+	w, h = max(w, 100), max(h, 100)
+	if pic := u.picture(m.Picture); pic != nil && pic.ready {
+		s := pic.src.Src.Size()
+		aspect := float64(s.X) / float64(max(s.Y, 1))
+		w, h = math.Sqrt(pictureArea*aspect), math.Sqrt(pictureArea/aspect)
+		if m.H == 0 || math.Abs(m.W/m.H-aspect) > 1e-6 {
+			nw, nh := mapSize(len(p.graph.Nodes), w, h)
+			for id, s := range m.Spots {
+				s.X, s.Y = s.X*nw/m.W, s.Y*nh/m.H
+				m.Spots[id] = s
+			}
+			m.W, m.H = nw, nh
+			p.touch(0)
+		}
+	} else if pic != nil && !pic.missing {
+		p.fresh = true // once the picture is read
+	}
+	if m.Spots == nil {
+		m.Spots = map[string]mapSpot{}
+	}
+	for _, n := range p.graph.Nodes {
+		if _, ok := m.Spots[n.ID]; ok {
+			continue
+		}
+		for _, was := range p.was[n.ID] {
+			if s, ok := m.Spots[was]; ok {
+				m.Spots[n.ID] = s
+				break
+			}
+		}
+	}
+	of := p.netOf
+	if m.HideNetworks {
+		of = nil
+	}
+	var places map[string]mapSpot
+	if p.anew(m, of) {
+		if m.ByNetwork = of != nil; m.ByNetwork {
+			k := 1.0
+			places, k = layOutNetworks(*p.graph, linkedTo(*p.graph), of, w, h)
+			m.W, m.H = w*k, h*k
+		} else {
+			m.W, m.H = mapSize(len(p.graph.Nodes), w, h)
+			places = layOut(*p.graph, linkedTo(*p.graph), m.W, m.H)
+		}
+		m.Spots, p.hues = map[string]mapSpot{}, nil
+		p.touch(0)
+	} else {
+		missing := slices.ContainsFunc(p.graph.Nodes, func(n topology.Node) bool { _, ok := m.Spots[n.ID]; return !ok })
+		if k := math.Sqrt(mapRoom(len(p.graph.Nodes)) / (m.W * m.H)); missing && k > outgrown {
+			m.grow(k)
+			p.touch(0)
+		}
+		places = placeDevices(*p.graph, m.Spots, of, m.W, m.H)
+	}
+	p.placedIn = of
+	p.w, p.h, p.pos = m.W, m.H, make(map[string]*topoPoint, len(p.graph.Nodes))
+	for id, s := range places {
+		p.pos[id] = &topoPoint{s.X, s.Y}
+		if m.Spots[id] != s {
+			m.Spots[id] = s
+			p.touch(0)
+		}
+	}
+	p.colourNetworks()
+	if len(m.Spots) > maxSpots {
+		maps.DeleteFunc(m.Spots, func(id string, _ mapSpot) bool { return p.byID[id] == nil })
+	}
+}
+
+// moveTo is a device put somewhere by hand.
+func (p *topoPage) moveTo(id string, at topoPoint) {
+	p.pos[id] = &at
+	p.shown().Spots[id] = mapSpot{X: at.X, Y: at.Y, Hand: true}
+	p.before = nil
+	p.touch(0)
+}
+
+// mapRounds asks the devices when it is time to, and when told to.
+func (u *ui) mapRounds(gtx C) {
+	p := &u.network.topo
+	m := p.shown()
+	if p.stop.Clicked(gtx) && p.reading != nil {
+		p.giveUp()
+		p.ended[m.ID] = time.Now()
+	}
+	devices := p.devicesOf(m)
+	if p.refresh.Clicked(gtx) && p.reading == nil && len(devices) > 0 {
+		u.readMap(m, devices, true, true)
+		return
+	}
+	every := mapPeriods[p.every.Selected]
+	if every == 0 || p.reading != nil || len(devices) == 0 || !p.adopted {
+		return
+	}
+	if due := p.ended[m.ID].Add(every); gtx.Now.Before(due) {
+		gtx.Execute(op.InvalidateCmd{At: due})
+		return
+	}
+	u.readMap(m, devices, p.moved[m.ID] || gtx.Now.Sub(p.walked[m.ID]) >= linksEvery, false)
+}
+
+// readMap is a round: every device asked, and with links the neighbours of
+// those that answer walked. asked is one the person asked for.
+func (u *ui) readMap(m *netMap, devices []string, links, asked bool) {
+	p := &u.network.topo
+	if !links {
+		for _, f := range m.Followed {
+			if !slices.Contains(devices, f) {
+				devices = append(devices, f)
+			}
+		}
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	p.reading, p.progress = cancel, nil
+	p.round++
+	if asked {
+		delete(p.unanswered, m.ID)
+	}
+	ask := app.MapRound{Devices: devices, Links: links, Hops: m.Depth,
+		Tables: links && !m.Told && (asked || time.Since(p.tabled[m.ID]) >= tablesEvery), Except: slices.Sorted(maps.Keys(p.unanswered[m.ID]))}
+	if m.Depth == everyHop {
+		ask.Hops = app.EveryHop
+	}
+	round, id, src := p.round, m.ID, u.app
+	go func() {
+		r, err := src.ReadMap(ctx, ask, func(pr app.TopologyProgress) {
+			u.m.post(func() {
+				if p.round == round {
+					p.progress = &pr
+				}
+			})
+		})
+		if err != nil && ctx.Err() == nil {
+			u.m.tell(message{text: err.Error()}, kit.StateBad)
+		}
+		cancel()
+		u.m.post(func() {
+			if p.round != round {
+				return // given up, or another map's
+			}
+			p.reading, p.progress = nil, nil
+			p.ended[id] = time.Now()
+			if err == nil {
+				p.took(id, r)
+				if asked {
+					p.motion.pulseAll(p, time.Now())
+				}
+			}
+		})
+	}()
+}
+
+// took is a round's answers.
+func (p *topoPage) took(id string, r app.MapReading) {
+	now, moved := time.Now(), false
+	for address, why := range r.Answers {
+		if was, asked := p.answers[address]; asked && (was == "") != (why == "") {
+			moved = true
+			p.motion.changed(address)
+		}
+		p.answers[address] = why
+		if k := p.seen[address]; why == "" && k != nil {
+			p.seen[address] = &mapSeen{k.Sighting, now}
+		}
+	}
+	if !r.Walked {
+		p.moved[id] = p.moved[id] || moved
+		p.stale = true
+		return
+	}
+	i := slices.IndexFunc(p.doc.Maps, func(m *netMap) bool { return m.ID == id })
+	if i < 0 {
+		return
+	}
+	m := p.doc.Maps[i]
+	devices, followed := p.devicesOf(m), m.Followed
+	m.Followed = nil
+	if p.unanswered[id] == nil {
+		p.unanswered[id] = map[string]string{}
+	}
+	for address, why := range r.Unanswered {
+		if slices.Contains(followed, address) {
+			// It did once: it is on the map, and does not answer.
+			m.Followed, p.answers[address] = append(m.Followed, address), why
+		} else {
+			p.unanswered[id][address] = why
+		}
+	}
+	slices.Sort(m.Followed)
+	if r.Tables {
+		p.tabled[id] = now
+	}
+	learnt := map[string]bool{}
+	for _, s := range r.Seen {
+		learnt[s.Address] = s.Stations > 0
+	}
+	for _, s := range r.Seen {
+		// Where it was plugged in still holds when the tables were not read, or
+		// not its switch's.
+		if was := p.seen[s.Address]; was != nil {
+			if !r.Tables {
+				s.Behind, s.Stations = was.Behind, was.Stations
+			} else if s.Behind == nil && was.Behind != nil && !learnt[was.Behind.Switch] {
+				s.Behind = was.Behind
+			}
+		}
+		p.seen[s.Address] = &mapSeen{s, now}
+		p.answers[s.Address] = ""
+		if !slices.Contains(devices, s.Address) {
+			m.Followed = append(m.Followed, s.Address)
+		}
+	}
+	p.moved[id], p.walked[id], p.warnings[id] = false, now, r.Warnings
+	// What is neither a target nor followed from a map is forgotten.
+	wanted := map[string]bool{}
+	for _, t := range p.known {
+		wanted[t] = true
+	}
+	for _, o := range p.doc.Maps {
+		for _, f := range o.Followed {
+			wanted[f] = true
+		}
+	}
+	maps.DeleteFunc(p.seen, func(address string, _ *mapSeen) bool { return !wanted[address] })
+	p.stale, p.seenDirty = true, true
+	p.touch(0)
+}
+
+// mapAlerts asks the journal what is wrong with the devices shown, after a
+// round, when something is journalled, and when the map is come back to.
+func (u *ui) mapAlerts(gtx C) {
+	p := &u.network.topo
+	if gtx.Now.Sub(p.visited) > alertsPause {
+		p.alertsStale = true
+	}
+	p.visited = gtx.Now
+	if !p.alertsStale || p.alertsAsk || !p.adopted {
+		return
+	}
+	if gtx.Now.Before(p.alertsNext) {
+		gtx.Execute(op.InvalidateCmd{At: p.alertsNext})
+		return
+	}
+	devices := maps.Clone(p.addresses)
+	p.alertsStale, p.alertsAsk = false, true
+	src, start := u.app, time.Now()
+	go func() {
+		got, err := src.DeviceAlerts(devices)
+		took := time.Since(start)
+		u.m.post(func() {
+			// A journal that takes long to answer is asked less often.
+			p.alertsAsk, p.alertsNext = false, time.Now().Add(max(alertsPause, 10*took))
+			if err == nil {
+				p.alerts = got
+			}
+		})
+	}()
+}
+
+// acknowledgeDevice acknowledges what is wrong with a device, as far as it was
+// read.
+func (u *ui) acknowledgeDevice(id string) {
+	p := &u.network.topo
+	names, until := p.addresses[id], ""
+	for _, a := range p.alerts[id].Newest {
+		until = max(until, a.Event.Ts)
+	}
+	if len(names) == 0 || until == "" {
+		return
+	}
+	src := u.app
+	u.journal(func(eventsSource) error {
+		err := src.AcknowledgeDevice(names, until)
+		u.m.post(func() { p.alertsStale, p.alertsNext = true, time.Time{} })
+		return err
+	}, true)
+}
+
+// mapState is how a device is drawn.
+type mapState int
+
+const (
+	mapHeard   mapState = iota // only named by a neighbour
+	mapUnasked                 // on the map, and not asked since the window opened
+	mapAnswers
+	mapAlerted // with an alert nobody acknowledged
+	mapSilent
+)
+
+func (p *topoPage) stateOf(n *topology.Node) mapState {
+	if !n.Managed {
+		return mapHeard
+	}
+	state := mapUnasked
+	for _, address := range p.asked[n.ID] {
+		why, asked := p.answers[address]
+		switch {
+		case !asked:
+		case why == "":
+			state = mapAnswers
+		case state == mapUnasked:
+			state = mapSilent
+		}
+	}
+	if state != mapSilent && p.alerts[n.ID].Total > 0 {
+		return mapAlerted
+	}
+	return state
+}
+
+// nameOf is a device's name as drawn: the target's label, else what it calls
+// itself, else its address.
+func (p *topoPage) nameOf(n *topology.Node, a *anonymizer) string {
+	for _, address := range p.asked[n.ID] {
+		if label := p.labels[address]; label != "" {
+			return a.shownAs(address, label)
+		}
+	}
+	return a.shownHost(n.Name)
+}
+
+// mapName is a map's name as written, the first having one before it is given
+// any.
+func (u *ui) mapName(m *netMap) string {
+	return cmp.Or(m.Name, u.tr.T("native.map.first"))
+}
+
+// exportMap writes the map as an SVG file, its picture inside.
+func (u *ui) exportMap() {
+	p := &u.network.topo
+	m := p.shown()
+	save := func(picture string) {
+		name := strings.Trim(notFileChars.ReplaceAllString(m.Name, "-"), "-.")
+		u.saveExport(export{name: cmp.Or(name, "network-map") + ".svg", filter: svgFilter, data: []byte(p.svgOf(u.th.C, &u.anon, picture))})
+	}
+	if pic := u.picture(m.Picture); pic == nil || !pic.ready {
+		save("")
+		return
+	}
+	src, file := u.app, m.Picture
+	go func() {
+		data, err := src.MapPicture(file)
+		u.m.post(func() {
+			if err != nil {
+				u.m.tell(message{text: err.Error()}, kit.StateBad)
+				return
+			}
+			save("data:" + http.DetectContentType(data[:min(len(data), 512)]) + ";base64," + base64.StdEncoding.EncodeToString(data))
+		})
+	}()
+}

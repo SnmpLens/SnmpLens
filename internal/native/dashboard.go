@@ -102,7 +102,7 @@ func (p *dashPage) init() {
 	p.list.Axis = layout.Vertical
 	p.tabs, p.accept, p.tips = map[string]*widget.Clickable{}, map[string]*widget.Clickable{}, map[string]*kit.Tip{}
 	p.cards, p.past, p.keys = map[string]*dashCard{}, map[pastKey]*past{}, map[*storage.SessionPreset]string{}
-	p.pictures, p.events = map[string]*mapPicture{}, map[eventsKey]*dashEvents{}
+	p.events = map[eventsKey]*dashEvents{}
 }
 
 func (p *dashPage) keyOf(s *storage.SessionPreset) string {

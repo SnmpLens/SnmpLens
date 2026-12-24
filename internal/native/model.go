@@ -462,7 +462,7 @@ func (m *model) onEvent(name string, data ...interface{}) {
 		m.sim.recorded = n
 		m.mu.Unlock()
 		m.invalidate()
-	case "discoveryProgress", "tracerouteProgress", "portmap:progress", "topology:progress":
+	case "discoveryProgress", "tracerouteProgress", "portmap:progress":
 		if len(data) > 0 {
 			m.onNetEvent(name, data[0])
 		}

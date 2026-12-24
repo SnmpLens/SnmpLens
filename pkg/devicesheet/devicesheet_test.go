@@ -257,11 +257,3 @@ func TestProcessesAndSoftware(t *testing.T) {
 		t.Errorf("%+v", sw)
 	}
 }
-
-func TestMaskBits(t *testing.T) {
-	for mask, want := range map[string]int{"255.255.255.0": 24, "255.255.255.255": 32, "0.0.0.0": 0, "255.255.252.0": 22, "255.0.255.0": -1, "": -1} {
-		if got := maskBits(mask); got != want {
-			t.Errorf("%q is %d, want %d", mask, got, want)
-		}
-	}
-}

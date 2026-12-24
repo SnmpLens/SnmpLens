@@ -21,6 +21,7 @@ export const CARRIED = {
   snmplens_mib_sources: 'object',
   snmpMonitorView: 'object',
   snmplens_native_wol: 'array',
+  snmplens_native_maps: 'object',
 };
 
 const RESTORE_REPORT = 'snmplens.restoreReport';

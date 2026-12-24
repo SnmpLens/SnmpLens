@@ -261,12 +261,9 @@ func TestTheSheetOpensWhereADeviceIsNamed(t *testing.T) {
 	}
 	s.press(key.NameEscape, 0)
 
-	s.app.graph = topology.Graph{Nodes: []topology.Node{{ID: "a", Name: "core", Address: "10.0.0.1", Kind: "switch", Managed: true}}}
 	d.view.Selected = netTopology
-	s.frame()
-	s.push(&d.topo.draw)
-	s.settle("drawn", func() bool { return d.topo.graph != nil })
-	d.topo.selected = "a"
+	s.settle("drawn", func() bool { return d.topo.pos != nil })
+	d.topo.selected = topology.WalkedAs("10.0.0.1")
 	s.frame()
 	s.push(&d.topo.sheet)
 	if !p.open || p.device != "10.0.0.1" {

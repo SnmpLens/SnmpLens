@@ -119,6 +119,10 @@ loaded MIBs are the package's, which keeps its tests serial inside one process. 
 step went from 90 s to 45-69 s on Linux and 106-139 s to 46-81 s on macOS, Windows within noise. If the split
 drifts out of balance, `go test -v ./pkg/mib/` gives the per-test times to move the letter by.
 
+**A test never writes in this account's own configuration.** An `App` with no `configDir` uses the real one, and a test
+that saved a target through one added it to the settings of the SnmpLens installed on the machine. A test's `App` is
+given a `configDir`, and `internal/app`'s `TestMain` points `os.UserConfigDir` elsewhere for one that forgets.
+
 Go unit tests live beside the code they cover (`go test ./...`, run in CI). They target
 the logic that is subtle and easy to break silently — storage pragmas/migrations, aggregation, threshold
 semantics, the poll clock, counter-wrap maths — not coverage for its own sake.
@@ -1234,6 +1238,46 @@ of its ends (see **The simulator**, the bench).
 
 The layout is the renderer's (`utils/topology.js`), a force-directed one that starts every node on a circle in Go's
 order: the same map is drawn the same way every time. Drag, zoom, a node's links on click, SVG export.
+
+**In the native window a map stays** (`internal/native/netmap.go`, `topology.go`, `topoplace.go`;
+`design/live-map.md`): several of them, each with its devices, their places and a picture under them, in a document a
+backup carries (`snmplens_native_maps`), and what every device last said in one it does not
+(`snmplens_native_map_seen`, `topology.Sighting`). `topology.Draw` draws from the sightings alone, so a map opens as it
+was left before anything is asked, and a device that stopped answering keeps its name, its place and its links: a link
+only silent devices reported is `Lost`. `Lifecycle.ReadMap` is a round (`internal/app/livemap.go`): one GET a device,
+and the neighbours walked again every five minutes at most, or when a device stopped or came back. By hand first, then
+at the period chosen, counted from the end of the last round and only while the map is drawn.
+
+A device answers (green), answers with alerts nobody acknowledged (orange, `storage.OpenAlerts`) or does not (red),
+with a mark beside the colour. An alert that ended by itself is none: a linkDown whose port's linkUp followed, a
+reading back in its band. A trap is known by the address it came from, any of the device's, so all those it gives are
+asked for; and acknowledging stops at the newest alert that was read, or one that arrived meanwhile would be
+acknowledged unseen. A place given by hand is never moved by a round: a device that appears is put beside what it is
+linked to (`placeDevices`), and one linked to nothing is `Alone` and moved once, when its first link is known. The
+layout goes over what is linked only, the others in rows, or the devices without LLDP pushed the network into a
+corner. The drawing grows with its devices, what is on it kept as arranged (`grow`), and a name too small to be read is
+not drawn: every target is on a map by default, and hundreds of them are drawn at every frame.
+
+**Its devices are gathered by network** (`topology.Networks`, `toponets.go`, `topogroups.go`). A device is in the network
+of the address it is ASKED at, or heard at, by its own mask, else the narrowest one another device gave around it, else a
+/24 or /64 marked `Assumed`; one asked at loopback, as the simulator's are, goes by its own addresses. The names given are
+the document's, by prefix, and so the same on every map. `layOutNetworks` lays each network out by itself and the
+networks as blocks, and runs again only when `anew` says so: never once a device has been placed by hand (`mapSpot.Hand`).
+What changes is seen moving (`topomotion.go`): `p.pos` is where a device IS and `motion.at` where it is drawn meanwhile,
+so nothing but the drawing reads the second, and a frame is asked for only until `motion.until`. A test holds a map
+`Still`, or what it clicks is on its way.
+
+Neighbours are followed as far as they go when asked (`app.EveryHop`), 500 devices at most, and then
+`Lifecycle.ReadMap` asks nobody but the targets, private addresses and those on a network of a device that answered
+(`near`): the provider's router names the provider's network, and the default community would follow. The classic window's
+map and the agent's keep three hops and 64 devices.
+
+**A device without LLDP or CDP is put where a switch has learnt its MAC address** (`topology.Locate`, `Sighting.Behind`,
+`readTables`): on the switch with no other between the two, one being between when it has learnt them on two ports of its
+own. Every switch of a VLAN has every address, so the first one found would put the whole network on the core. `Draw`
+supposes a link only between parts that no link joins, so what LLDP says is never contradicted, and marks it `Supposed`.
+The tables are read when a part is apart, on Refresh and every half hour at most, a Cisco switch's VLAN by VLAN as the
+port map's.
 
 ## Backup and restore
 

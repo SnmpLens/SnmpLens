@@ -19,6 +19,7 @@ import (
 	"SnmpLens/pkg/network"
 	"SnmpLens/pkg/portmap"
 	"SnmpLens/pkg/snmp"
+	"SnmpLens/pkg/storage"
 	"SnmpLens/pkg/topology"
 	"SnmpLens/pkg/traffic"
 )
@@ -30,8 +31,12 @@ type fakeNetwork struct {
 	netAsked []string
 	emit     func(name string, data any)
 	ports    portmap.Map
-	graph    topology.Graph
+	seen     []topology.Sighting
+	silent   map[string]string
+	wrong    map[string]storage.SourceAlerts
 	netErr   error
+	// tables is how often the switches' tables were asked for.
+	tables int
 	// ipHold holds an IP scan until it is stopped; echoErr is the system
 	// refusing echoes.
 	ipHold  chan struct{}
@@ -138,12 +143,78 @@ func (f *fakeNetwork) MapPorts(sw string, gateways []string, resolveNames bool) 
 
 func (f *fakeNetwork) PortMapCancel() { f.note("ports cancel") }
 
-func (f *fakeNetwork) MapTopology(seeds []string, depth int) (topology.Graph, error) {
-	f.note("topology " + strings.Join(seeds, ",") + " " + strings.Repeat("h", depth))
-	return f.graph, f.netErr
+// ReadMap answers as the devices of f.seen do, those of f.silent apart.
+func (f *fakeNetwork) ReadMap(ctx context.Context, round app.MapRound, progress func(app.TopologyProgress)) (app.MapReading, error) {
+	devices, links := round.Devices, round.Links
+	hops := "all"
+	if round.Hops != app.EveryHop {
+		hops = strings.Repeat("h", round.Hops)
+	}
+	note := "map " + strings.Join(devices, ",") + " " + hops + map[bool]string{true: " links", false: ""}[links]
+	if len(round.Except) > 0 {
+		note += " but " + strings.Join(round.Except, ",")
+	}
+	f.note(note)
+	f.netMu.Lock()
+	defer f.netMu.Unlock()
+	if f.netErr != nil {
+		return app.MapReading{}, f.netErr
+	}
+	if round.Tables {
+		f.tables++
+	}
+	r := app.MapReading{Answers: map[string]string{}, Walked: links, Tables: round.Tables, Unanswered: map[string]string{}}
+	for _, d := range devices {
+		r.Answers[d] = f.silent[d]
+	}
+	for _, s := range f.seen {
+		asked := slices.Contains(devices, s.Address)
+		if !links || !asked && (round.Hops == 0 || slices.Contains(round.Except, s.Address)) {
+			continue
+		}
+		if why := f.silent[s.Address]; why == "" {
+			if !round.Tables {
+				s.Behind, s.Stations = nil, 0
+			}
+			r.Seen = append(r.Seen, s)
+			progress(app.TopologyProgress{Walked: len(r.Seen)})
+		} else if !asked {
+			r.Unanswered[s.Address] = why
+		}
+	}
+	return r, nil
 }
 
-func (f *fakeNetwork) TopologyCancel() { f.note("topology cancel") }
+func (f *fakeNetwork) DeviceAlerts(devices map[string][]string) (map[string]storage.SourceAlerts, error) {
+	f.netMu.Lock()
+	defer f.netMu.Unlock()
+	out := map[string]storage.SourceAlerts{}
+	for device, names := range devices {
+		for _, name := range names {
+			if a, ok := f.wrong[name]; ok {
+				out[device] = a
+			}
+		}
+	}
+	return out, nil
+}
+
+func (f *fakeNetwork) AcknowledgeDevice(names []string, until string) error {
+	f.note("acknowledge " + strings.Join(names, ",") + " " + until)
+	f.netMu.Lock()
+	defer f.netMu.Unlock()
+	for _, name := range names {
+		delete(f.wrong, name)
+	}
+	return nil
+}
+
+// answersAs changes what the devices do from now on.
+func (f *fakeNetwork) answersAs(silent map[string]string, wrong map[string]storage.SourceAlerts) {
+	f.netMu.Lock()
+	defer f.netMu.Unlock()
+	f.silent, f.wrong = silent, wrong
+}
 
 // ScanIPs answers as a small network does: the core echoes and has SSH and
 // HTTPS open, the printer answers on 80 alone, the scan is told each as it

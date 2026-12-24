@@ -72,6 +72,12 @@ var Roots = []string{
 	lldpLocPort, lldpRem, lldpRemManAddr, cdpCache, VTPVlanState,
 }
 
+// TableRoots are what to walk for a switch's forwarding database alone, and
+// the names of its ports.
+var TableRoots = []string{
+	sysObjectID, basePortIfIndex, fdbPort, fdbStatus, qFdbPort, qFdbStatus, ifDescr, ifName, VTPVlanState,
+}
+
 // VLANRoots are what to walk on a Cisco switch in one VLAN's context.
 var VLANRoots = []string{basePortIfIndex, fdbPort, fdbStatus}
 

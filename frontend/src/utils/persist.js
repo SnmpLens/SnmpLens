@@ -49,6 +49,9 @@ export const KEYS = [
   'snmplens_native_layout',
   // The machines the native window's Wake-on-LAN keeps.
   'snmplens_native_wol',
+  // The native window's network maps, and what their devices last said.
+  'snmplens_native_maps',
+  'snmplens_native_map_seen',
 ];
 
 const kept = new Set(KEYS);

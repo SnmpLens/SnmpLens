@@ -15,6 +15,7 @@ import (
 	"SnmpLens/internal/app"
 	"SnmpLens/pkg/events"
 	"SnmpLens/pkg/simulator/simtest"
+	"SnmpLens/pkg/topology"
 )
 
 // desk is a window that draws nothing.
@@ -114,10 +115,11 @@ func TestTheBenchIsMadeWhole(t *testing.T) {
 		}
 	}
 
-	graph, err := l.MapTopology([]string{net.JoinHostPort(addrs[0], strconv.Itoa(port))}, 2)
+	read, err := l.ReadMap(ctx, app.MapRound{Devices: []string{net.JoinHostPort(addrs[0], strconv.Itoa(port))}, Hops: app.EveryHop, Links: true}, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
+	graph, _ := topology.Draw(read.Seen)
 	names := map[string]bool{}
 	for _, n := range graph.Nodes {
 		if n.Managed {

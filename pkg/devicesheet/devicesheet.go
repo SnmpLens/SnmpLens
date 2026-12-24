@@ -22,6 +22,7 @@ import (
 
 	"SnmpLens/pkg/calc"
 	"SnmpLens/pkg/enterprise"
+	"SnmpLens/pkg/netaddr"
 	"SnmpLens/pkg/traffic"
 
 	"github.com/gosnmp/gosnmp"
@@ -573,7 +574,7 @@ func readPorts(a Answer) *Ports {
 		addr, err := netip.ParseAddr(r.Instance)
 		index, ok := r.num(ipAddr + "2")
 		if err == nil && ok {
-			add(int(index), addr, maskBits(r.text(ipAddr+"3")))
+			add(int(index), addr, netaddr.MaskBits(r.text(ipAddr+"3")))
 		}
 	}
 	for _, r := range a.table(2) {
@@ -590,55 +591,9 @@ func readPorts(a Answer) *Ports {
 		if prefix := strings.TrimPrefix(r.text(ipAddress+"5"), "."); prefix != "" && prefix != "0.0" {
 			bits, _ = strconv.Atoi(prefix[strings.LastIndexByte(prefix, '.')+1:])
 		}
-		add(int(index), addressOf(r.Instance), bits)
+		add(int(index), netaddr.OfIndex(r.Instance), bits)
 	}
 	return p
-}
-
-// addressOf reads the index of ipAddressTable: the kind, the length, then the
-// octets, a zone after an address of one interface.
-func addressOf(instance string) netip.Addr {
-	arcs := strings.Split(instance, ".")
-	if len(arcs) < 2 {
-		return netip.Addr{}
-	}
-	n, err := strconv.Atoi(arcs[1])
-	want := map[string]int{"1": 4, "2": 16, "3": 4, "4": 16}[arcs[0]]
-	if err != nil || want == 0 || n < want || len(arcs) != 2+n {
-		return netip.Addr{}
-	}
-	b := make([]byte, want)
-	for i := range b {
-		v, err := strconv.ParseUint(arcs[2+i], 10, 8)
-		if err != nil {
-			return netip.Addr{}
-		}
-		b[i] = byte(v)
-	}
-	addr, _ := netip.AddrFromSlice(b)
-	return addr
-}
-
-// maskBits is the length of a mask's prefix, or -1 for what is none.
-func maskBits(mask string) int {
-	m, err := netip.ParseAddr(mask)
-	if err != nil || !m.Is4() {
-		return -1
-	}
-	bits, ended := 0, false
-	for _, b := range m.As4() {
-		for i := 7; i >= 0; i-- {
-			switch set := b>>i&1 == 1; {
-			case set && ended:
-				return -1
-			case set:
-				bits++
-			default:
-				ended = true
-			}
-		}
-	}
-	return bits
 }
 
 // Process is one that runs on the device.

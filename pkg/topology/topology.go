@@ -23,11 +23,13 @@ package topology
 
 import (
 	"net"
+	"net/netip"
 	"sort"
 	"strings"
 	"unicode"
 
 	"SnmpLens/pkg/enterprise"
+	"SnmpLens/pkg/netaddr"
 	"SnmpLens/pkg/portmap"
 )
 
@@ -36,14 +38,19 @@ const (
 	sysObjectID    = "1.3.6.1.2.1.1.2"
 	sysName        = "1.3.6.1.2.1.1.5"
 	sysServices    = "1.3.6.1.2.1.1.7"
+	ipForwarding   = "1.3.6.1.2.1.4.1"
 	ipAdEntAddr    = "1.3.6.1.2.1.4.20.1.1"
-	lldpLocChassis = "1.0.8802.1.1.2.1.3.1" // subtype .1, then the ID .2
-	lldpLocCapsOn  = "1.0.8802.1.1.2.1.3.6"
+	ipAdEntNetMask = "1.3.6.1.2.1.4.20.1.3"
+	// ipAddressPrefix is in the table that replaced the one above, the only one
+	// some agents answer, and for IPv6 the only one there is.
+	ipAddressPrefix = "1.3.6.1.2.1.4.34.1.5"
+	lldpLocChassis  = "1.0.8802.1.1.2.1.3.1" // subtype .1, then the ID .2
+	lldpLocCapsOn   = "1.0.8802.1.1.2.1.3.6"
 )
 
 // Roots are what to walk on each device: who it is, and whom it hears.
 var Roots = []string{
-	sysDescr, sysObjectID, sysName, sysServices, ipAdEntAddr,
+	sysDescr, sysObjectID, sysName, sysServices, ipForwarding, ipAdEntAddr, ipAdEntNetMask, ipAddressPrefix,
 	"1.0.8802.1.1.2.1.3.1", "1.0.8802.1.1.2.1.3.2", lldpLocCapsOn,
 	"1.3.6.1.2.1.31.1.1.1.1", "1.3.6.1.2.1.2.2.1.2", "1.3.6.1.2.1.17.1.4.1.2",
 	"1.0.8802.1.1.2.1.3.7.1", "1.0.8802.1.1.2.1.4.1.1", "1.0.8802.1.1.2.1.4.2.1",
@@ -69,6 +76,8 @@ type Node struct {
 	Vendor string `json:"vendor,omitempty"`
 	// Managed is a device SnmpLens walked; the others are only named by one.
 	Managed bool `json:"managed"`
+	// Silent is a device that no longer answers, drawn as it was last seen.
+	Silent bool `json:"silent,omitempty"`
 }
 
 // Link is a cable, as the devices at its ends describe it.
@@ -80,6 +89,12 @@ type Link struct {
 	Protocol string `json:"protocol"`
 	// Both is a link both ends reported.
 	Both bool `json:"both"`
+	// Lost is a link that only devices no longer answering reported.
+	Lost bool `json:"lost,omitempty"`
+	// Supposed is a link nobody reported: A has learnt B's address on APort, or
+	// B is behind A on the port of a switch that has, with Others beside it.
+	Supposed bool `json:"supposed,omitempty"`
+	Others   int  `json:"others,omitempty"`
 }
 
 // Graph is the map.
@@ -89,30 +104,80 @@ type Graph struct {
 	Warnings []string `json:"warnings"`
 }
 
-// identity is what a device walked says of itself.
-type identity struct {
-	chassis   string
-	name      string
-	addresses []string
+// Sighting is what a device walked said of itself and of its neighbours: all
+// that is kept of a walk, so that a device that has stopped answering is still
+// drawn, with the links it had.
+type Sighting struct {
+	Address string `json:"address"`
+	// Name is empty when the device gives none, or was never seen.
+	Name     string `json:"name,omitempty"`
+	Kind     string `json:"kind,omitempty"`
+	Descr    string `json:"descr,omitempty"`
+	ObjectID string `json:"objectId,omitempty"`
+	Chassis  string `json:"chassis,omitempty"`
+	// Addresses are those the device answers on, Address not among them.
+	Addresses []string `json:"addresses,omitempty"`
+	// Networks are its addresses with the length of their network's prefix,
+	// "10.0.0.1/24", of those whose mask it gives.
+	Networks []string `json:"networks,omitempty"`
+	// Routes says that it forwards what is not for it.
+	Routes bool `json:"routes,omitempty"`
+	// IP is what Address resolved to, when it is a name.
+	IP         string  `json:"ip,omitempty"`
+	Neighbours []Heard `json:"neighbours,omitempty"`
+	// Behind is where a switch has learnt it, and Stations how many addresses
+	// it has learnt itself: when the switches' tables were read.
+	Behind   *Behind `json:"behind,omitempty"`
+	Stations int     `json:"stations,omitempty"`
+	// Silent is a device that did not answer the last time it was asked: of
+	// this moment, and not kept.
+	Silent bool `json:"-"`
 }
 
-func identityOf(d Device) (identity, Node) {
-	id := identity{addresses: []string{d.Address}}
-	n := Node{Address: d.Address, Managed: true}
+// HeardAs is what the device's node was called while it was only heard of.
+func (s Sighting) HeardAs() []string {
+	var out []string
+	for _, key := range []string{normChassis(s.Chassis), normName(s.Name), s.Address} {
+		if key != "" {
+			out = append(out, heardPrefix+key)
+		}
+	}
+	return out
+}
+
+// WalkedAs is what the node of a device walked at an address is called.
+func WalkedAs(address string) string { return walkedPrefix + address }
+
+// How a node is called: by the address it was walked at, or by what its
+// neighbour says of it.
+const (
+	walkedPrefix = "d:"
+	heardPrefix  = "n:"
+)
+
+// Heard is a neighbour, and the port it was heard on.
+type Heard struct {
+	On string `json:"on,omitempty"`
+	portmap.Neighbour
+}
+
+// See reads a walk.
+func See(d Device) Sighting {
+	s := Sighting{Address: d.Address}
 	var chassisSubtype int
 	var chassisRaw any
 	var services int
 	var caps []byte
+	var masks addressMasks
 	for _, p := range d.Walk {
 		name := strings.TrimPrefix(p.Name, ".")
 		switch {
 		case name == sysName+".0":
-			n.Name = str(p.Value)
+			s.Name = str(p.Value)
 		case name == sysDescr+".0":
-			n.Descr = firstLine(str(p.Value))
+			s.Descr = firstLine(str(p.Value))
 		case name == sysObjectID+".0":
-			n.ObjectID, _ = p.Value.(string)
-			n.Vendor = enterprise.Vendor(n.ObjectID)
+			s.ObjectID, _ = p.Value.(string)
 		case name == sysServices+".0":
 			services = num(p.Value)
 		case name == lldpLocChassis+".0":
@@ -121,25 +186,57 @@ func identityOf(d Device) (identity, Node) {
 			chassisRaw = p.Value
 		case name == lldpLocCapsOn+".0":
 			caps, _ = p.Value.([]byte)
+		case name == ipForwarding+".0":
+			s.Routes = num(p.Value) == 1
 		case strings.HasPrefix(name, ipAdEntAddr+"."):
-			if ip, ok := p.Value.(string); ok && ip != "" && !strings.HasPrefix(ip, "127.") {
-				id.addresses = append(id.addresses, ip)
-			}
+			masks.add(str(p.Value), -1)
+		case strings.HasPrefix(name, ipAdEntNetMask+"."):
+			masks.add(name[len(ipAdEntNetMask)+1:], netaddr.MaskBits(str(p.Value)))
+		case strings.HasPrefix(name, ipAddressPrefix+"."):
+			masks.addRow(name[len(ipAddressPrefix)+1:], str(p.Value))
+		}
+	}
+	for _, a := range masks {
+		if ip := a.addr.String(); ip != d.Address {
+			s.Addresses = append(s.Addresses, ip)
+		}
+		if a.bits > 0 {
+			s.Networks = append(s.Networks, netip.PrefixFrom(a.addr, a.bits).String())
 		}
 	}
 	if chassisRaw != nil {
-		id.chassis = chassisString(chassisSubtype, chassisRaw)
+		s.Chassis = chassisString(chassisSubtype, chassisRaw)
 	}
-	id.name = n.Name
-	n.Kind = kindOf(caps, services)
+	s.Kind = kindOf(caps, services)
+	for _, nb := range portmap.Neighbours(d.Walk) {
+		s.Neighbours = append(s.Neighbours, Heard{On: nb.Port, Neighbour: nb.Neighbour})
+	}
+	return s
+}
+
+func (s Sighting) node() Node {
+	n := Node{ID: walkedPrefix + s.Address, Name: s.Name, Address: s.Address, Kind: s.Kind, Descr: s.Descr, ObjectID: s.ObjectID,
+		Vendor: enterprise.Vendor(s.ObjectID), Managed: true, Silent: s.Silent}
 	if n.Name == "" {
-		n.Name = d.Address
+		n.Name = s.Address
 	}
-	return id, n
+	return n
 }
 
 // Build draws the map of the devices walked.
 func Build(devices []Device) Graph {
+	seen := make([]Sighting, len(devices))
+	for i, d := range devices {
+		seen[i] = See(d)
+	}
+	g, _ := Draw(seen)
+	return g
+}
+
+// Draw draws the map of what was seen, a device that no longer answers as it
+// was last seen, and gives the node each sighting is: a device seen at two
+// addresses is one.
+func Draw(seen []Sighting) (Graph, []string) {
 	g := Graph{Nodes: []Node{}, Links: []Link{}, Warnings: []string{}}
 	nodes := map[string]*Node{}
 	var order []string
@@ -180,22 +277,22 @@ func Build(devices []Device) Graph {
 	}
 
 	// The devices walked first, so a neighbour that IS one of them finds it.
-	walked := make([]string, len(devices))
-	for i, d := range devices {
-		id, n := identityOf(d)
-		if existing := find(id.chassis, id.name, d.Address); existing != "" {
-			walked[i] = existing // the same device, walked at two addresses
-			index(existing, id.chassis, id.name, id.addresses...)
-			continue
+	walked := make([]string, len(seen))
+	for i, s := range seen {
+		id := find(s.Chassis, s.Name, s.Address)
+		if id == "" {
+			id = add(s.node())
+		} else if n := nodes[id]; n.Silent && !s.Silent {
+			// The same device at two addresses, one of which still answers.
+			n.Silent = false
 		}
-		n.ID = "d:" + d.Address
-		walked[i] = add(n)
-		index(n.ID, id.chassis, id.name, id.addresses...)
+		walked[i] = id
+		index(id, s.Chassis, s.Name, append([]string{s.Address}, s.Addresses...)...)
 	}
 
-	for i, d := range devices {
+	for i, s := range seen {
 		from := walked[i]
-		for _, nb := range portmap.Neighbours(d.Walk) {
+		for _, nb := range s.Neighbours {
 			to := find(nb.Chassis, nb.Name, nb.Address)
 			if to == "" {
 				key := normChassis(nb.Chassis)
@@ -212,7 +309,7 @@ func Build(devices []Device) Graph {
 				if name == "" {
 					name = nb.Chassis
 				}
-				to = add(Node{ID: "n:" + key, Name: name, Address: nb.Address, Kind: nb.Kind, Descr: firstLine(nb.Descr)})
+				to = add(Node{ID: heardPrefix + key, Name: name, Address: nb.Address, Kind: nb.Kind, Descr: firstLine(nb.Descr)})
 				index(to, nb.Chassis, nb.Name, nb.Address)
 			} else if n := nodes[to]; !n.Managed {
 				// Heard again: fill in what the first sighting lacked.
@@ -229,20 +326,23 @@ func Build(devices []Device) Graph {
 			if to == from {
 				continue // a device hearing itself, through a loop or a stack
 			}
-			g.Links = mergeLink(g.Links, Link{A: from, APort: nb.Port, B: to, BPort: nb.Neighbour.Port, Protocol: nb.Protocol})
+			g.Links = mergeLink(g.Links, Link{A: from, APort: nb.On, B: to, BPort: nb.Port, Protocol: nb.Protocol, Lost: s.Silent})
 		}
 	}
 
+	kinds := make(map[string]string, len(order))
 	for _, id := range order {
 		g.Nodes = append(g.Nodes, *nodes[id])
+		kinds[id] = nodes[id].Kind
 	}
+	suppose(&g, seen, walked, kinds)
 	sort.SliceStable(g.Links, func(i, j int) bool {
 		if g.Links[i].A != g.Links[j].A {
 			return g.Links[i].A < g.Links[j].A
 		}
 		return g.Links[i].APort < g.Links[j].APort
 	})
-	return g
+	return g, walked
 }
 
 // mergeLink adds l, unless it is a link already there seen from its other end, or
@@ -252,12 +352,14 @@ func mergeLink(links []Link, l Link) []Link {
 		switch {
 		case o.A == l.A && o.B == l.B && samePort(o.APort, l.APort):
 			links[i].Protocol = mergeProtocols(o.Protocol, l.Protocol)
+			links[i].Lost = o.Lost && l.Lost
 			if links[i].BPort == "" {
 				links[i].BPort = l.BPort
 			}
 			return links
 		case o.A == l.B && o.B == l.A && (samePort(o.APort, l.BPort) || samePort(o.BPort, l.APort)):
 			links[i].Both = true
+			links[i].Lost = o.Lost && l.Lost
 			links[i].Protocol = mergeProtocols(o.Protocol, l.Protocol)
 			if links[i].BPort == "" {
 				links[i].BPort = l.APort

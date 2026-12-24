@@ -302,6 +302,12 @@ func (c *Client) MonitorLoadStates(sessionID string, oids []string, from string,
 	return r0, err
 }
 
+func (c *Client) OpenAlerts(sources []string) ([]storage.SourceAlerts, error) {
+	var r0 []storage.SourceAlerts
+	err := c.call("OpenAlerts", []any{sources}, &r0)
+	return r0, err
+}
+
 func (c *Client) Journal(e events.Event) {
 	c.logLost("Journal", c.call("Journal", []any{e}))
 }

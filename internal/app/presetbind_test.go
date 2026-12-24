@@ -34,7 +34,7 @@ func newBindAppWith(t *testing.T, emitter engine.Emitter) (*App, string) {
 		t.Fatal(err)
 	}
 
-	a := &App{secrets: sec, persistentMibDir: mibDir}
+	a := &App{secrets: sec, configDir: filepath.Join(dir, "SnmpLens"), persistentMibDir: mibDir}
 	// A real client, because discovery walks through it. The targets below are
 	// addresses nothing answers on, so no packet ever reaches anything.
 	a.snmpClient = snmp.NewClient()

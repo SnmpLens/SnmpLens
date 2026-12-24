@@ -303,7 +303,9 @@ func TestSnmpLensIdentifiesBindsAndPollsEachSimulatedModel(t *testing.T) {
 func TestThePortsOfASimulatedSwitchAreMeasured(t *testing.T) {
 	l := newLiveApp(t)
 	copyPresets(t, l.presets, "port-traffic.json")
-	d := simtest.Start(t, simulator.Device{Model: "cisco-catalyst-24", Name: "sw", Faults: simulator.Faults{CounterSpeed: 10}})
+	// At their own speed: ten times faster, the server on Fa0/1 goes past the
+	// 100 Mbit/s of its port at its busiest.
+	d := simtest.Start(t, simulator.Device{Model: "cisco-catalyst-24", Name: "sw"})
 	sess, err := l.PresetBind("port-traffic.json", d.Target(), "v2c", engine.MonitorConnection{TimeoutSec: 2, Retries: 1, Community: "public"})
 	if err != nil {
 		t.Fatal(err)

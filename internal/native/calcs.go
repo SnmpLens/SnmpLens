@@ -70,17 +70,21 @@ func (u *ui) measureOf(s storage.Session, oid, typ string, mode int) (string, fu
 var scaledUnits = []string{"bit/s", "b/s", "bps", "B/s", "pkt/s", "pps", "/s", "Hz", "W", "VA"}
 
 // inUnit writes a figure in the unit a person gave it.
-func inUnit(unit string) func(float64) string {
+func inUnit(unit string) func(float64) string { return inUnitTo(unit, nil) }
+
+func inUnitTo(unit string, decimals *int) func(float64) string {
 	return func(v float64) string {
 		switch {
 		case unit == "":
-			return scale(v, 1000, []string{"", "k", "M", "G", "T"}, "", 2)
-		case unit == "%":
+			return scaleTo(v, 1000, []string{"", "k", "M", "G", "T"}, "", 2, decimals)
+		case unit == "%" && decimals == nil:
 			return percent(v)
 		case unit == "B":
-			return scale(v, 1024, []string{"B", "KiB", "MiB", "GiB", "TiB"}, "", 1)
+			return scaleTo(v, 1024, []string{"B", "KiB", "MiB", "GiB", "TiB"}, "", 1, decimals)
 		case slices.Contains(scaledUnits, unit):
-			return scale(v, 1000, []string{"", "k", "M", "G", "T"}, unit, 1)
+			return scaleTo(v, 1000, []string{"", "k", "M", "G", "T"}, unit, 1, decimals)
+		case decimals != nil:
+			return strconv.FormatFloat(v, 'f', *decimals, 64) + " " + unit
 		}
 		return trim(v) + " " + unit
 	}

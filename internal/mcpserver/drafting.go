@@ -379,7 +379,17 @@ calcs are values worked out at each reading, shown beside a widget's OIDs or ins
 
 To take the instances from the device instead of listing them, give discover.walk the numeric OID of a column to walk once when the preset is bound (its values name the instances, so ifDescr or ifName), and write {#} where the instance goes in the OIDs. discover.max bounds how many. A chart takes 8 curves, so in and out octets of 4 interfaces.
 
-threshold {min, max, forSeconds} raises an incident when the reading leaves the band. It compares the RAW reading: never put one on a counter, but on a calc of its rate. Give forSeconds to what fluctuates. Two widgets may not watch one OID with different bands.
+threshold {min, max, forSeconds} raises an incident when the reading leaves the band. It compares the RAW reading: never put one on a counter, but on a calc of its rate. Give forSeconds to what fluctuates. Two widgets may not watch one OID with different bands. warnMin and warnMax, inside the band, are a first level that only changes the colour: a figure turns orange at 80 and red at 90.
+
+states gives a state its colour when its word does not: {"7":"warn"} beside labels {"7":"lowerLayerDown"}. good, warn, bad or none. Words like up, ok, down or failed need none.
+
+view says how a widget is drawn; leave out what suits as it is:
+- size: small, normal or large, on every kind but the map.
+- periodSec, on a chart, a value or a rate: from 300 to 2592000. Absent, sixty readings.
+- a chart: style (area, line or bars), stacked (parts of one whole: the traffic of several ports), log, fromZero and legend (both true unless said), colours (places in a palette of 8, in the order of the readings).
+- a value or a rate: spark (a small curve), trend, stats among avg, min, max and p95.
+- a status or a grid: sort (name, worst or highest; the device's order when absent), problems (only the cells that are not well: right for a wall of 48 ports).
+- decimals, on a figure, a chart or a grid: 0 to 6.
 
 layout {x, y, w, h} places a widget on a 12-column grid, x and y from 0, w and h in cells. x+w is at most 12 and widgets may not overlap. Place every widget: states and figures at the top, charts under them, 6 or 12 wide and 2 high.
 
@@ -388,7 +398,7 @@ unit is written after the value: %, °C, bps. Titles are in the person's languag
 // examplePreset is a preset that is valid, with one of each thing an author
 // asks about.
 func examplePreset() preset.Preset {
-	limit := 90.0
+	warn, limit := 75.0, 90.0
 	return preset.Preset{
 		FormatVersion: 2, Name: "Interfaces and load", Description: "Uptime, the state of every interface, the use of the first four in percent of their speed and the processor.", IntervalSec: 60,
 		Widgets: []preset.Widget{
@@ -402,7 +412,8 @@ func examplePreset() preset.Preset {
 				Layout: &preset.Layout{X: 0, Y: 1, W: 6, H: 2}},
 			{Kind: preset.KindChart, Title: "Processor", Unit: "%", OIDs: []string{"1.3.6.1.2.1.25.3.3.1.2.{#}"},
 				Discover:  &preset.Discover{Walk: "1.3.6.1.2.1.25.3.3.1.2", Max: 8},
-				Threshold: &preset.Threshold{Max: &limit, ForSeconds: 300}, Layout: &preset.Layout{X: 6, Y: 1, W: 6, H: 2}},
+				Threshold: &preset.Threshold{WarnMax: &warn, Max: &limit, ForSeconds: 300}, View: &preset.View{PeriodSec: 21600},
+				Layout: &preset.Layout{X: 6, Y: 1, W: 6, H: 2}},
 		},
 	}
 }

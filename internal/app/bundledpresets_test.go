@@ -170,7 +170,7 @@ func TestANewExampleReachesALibraryAlreadyOffered(t *testing.T) {
 		files = append(files, p.File)
 	}
 	slices.Sort(files)
-	if !slices.Equal(files, []string{"disk-space.json", "port-traffic.json"}) {
+	if !slices.Equal(files, []string{"disk-space.json", "port-traffic.json", "widget-tour.json"}) {
 		t.Fatalf("the library holds %v", files)
 	}
 	if b, err := os.ReadFile(mine); err != nil || string(b) != goodPreset {
@@ -180,7 +180,7 @@ func TestANewExampleReachesALibraryAlreadyOffered(t *testing.T) {
 		t.Fatal(err)
 	}
 	a.ensureBundledPresets()
-	if list := a.ListPresets(); len(list) != 1 {
+	if list := a.ListPresets(); len(list) != 2 {
 		t.Errorf("a deleted example came back: %+v", list)
 	}
 }

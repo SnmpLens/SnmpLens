@@ -24,9 +24,6 @@ import (
 	"SnmpLens/pkg/storage"
 )
 
-// chartWindow is how much time a chart shows.
-const chartWindow = 5 * time.Minute
-
 // chartState is what a chart remembers between frames: where the pointer is,
 // where the plot was drawn and the time it spanned — which a gesture reads
 // before this frame's are known — and a drag under way.
@@ -62,9 +59,26 @@ const minZoom = 5 * time.Second
 
 func layoutPt(p image.Point) f32.Point { return f32.Pt(float32(p.X), float32(p.Y)) }
 
+// sample is one point of a line: a reading, or a step of several.
 type sample struct {
 	at time.Time
 	v  *float64
+	// lo and hi are the lowest and the highest of the n readings a step is
+	// made of, nil for a reading itself.
+	lo, hi *float64
+	n      int
+	// own is the line's figure when it is drawn on top of others, and base
+	// what it stands on.
+	own  *float64
+	base float64
+}
+
+// said is what a sample says of its line, wherever it is drawn.
+func (s sample) said() *float64 {
+	if s.own != nil {
+		return s.own
+	}
+	return s.v
 }
 
 type line struct {
@@ -78,11 +92,17 @@ type line struct {
 
 // plotSpec is how a chart is drawn beyond its lines.
 type plotSpec struct {
-	// window is, without a scope, the most a chart shows: the readings' span
-	// from a minute up to it. The Dashboard's charts are drawn so.
+	// window is a Dashboard chart's: the most it shows while it follows the
+	// newest readings, whose span grows from a minute up to it. Its bands are
+	// then within the range, and the wheel is left to the page.
 	window time.Duration
-	// scope is the window a Monitor chart shows, which its gestures move.
+	// scope is the window shown, which the gestures move.
 	scope *scope
+	// style is preset.StyleArea, the absent one, StyleLine or StyleBars, a bar
+	// being bar wide. stacked lines stand on one another (stackedOn).
+	style   string
+	bar     time.Duration
+	stacked bool
 	// zero starts the vertical axis at zero; log reads it in powers of ten.
 	zero, log bool
 	legend    bool
@@ -102,56 +122,13 @@ type plotAxis struct {
 }
 
 // plotBand is an alert band, on the axis of the OID it watches, labelled with
-// that OID when several share the plot.
+// that OID when several share the plot. warn is a first level, which colours
+// and does not alert.
 type plotBand struct {
 	th    *storage.Thresholds
 	axis  int
 	label string
-}
-
-// chart draws a widget's OIDs as lines over the last chartWindow: a counter as
-// its rate, anything else as its value, the bands the session holds as dashed
-// lines, and what the pointer is over in a tooltip.
-func (u *ui) chart(gtx C, st *chartState, w preset.Widget, s storage.Session, series map[string][]point) {
-	var lines []line
-	for i, oid := range w.OIDs {
-		ps := series[oid]
-		asRate := len(ps) > 0 && isCounter(ps[len(ps)-1].typ)
-		obj, _ := u.names.of(oid)
-		typ := ""
-		if len(ps) > 0 {
-			typ = ps[len(ps)-1].typ
-		}
-		l := line{label: u.names.label(w, oid), colour: palette[i%len(palette)], format: formatter(obj, typ, w.Unit, asRate)}
-		for _, p := range ps {
-			v := p.value
-			if asRate {
-				v = p.rate
-			}
-			if p.err != "" {
-				v = nil
-			}
-			l.points = append(l.points, sample{p.at, v})
-		}
-		lines = append(lines, l)
-	}
-	var bands []*storage.Thresholds
-	for _, oid := range w.OIDs {
-		if th := s.Thresholds[oid]; th != nil {
-			bands = append(bands, th)
-		}
-	}
-	u.plot(gtx, st, lines, bands, chartWindow)
-}
-
-// plot draws lines over at most window, ending at the newest reading, as the
-// Dashboard draws them: from zero, every band within the range.
-func (u *ui) plot(gtx C, st *chartState, lines []line, bands []*storage.Thresholds, window time.Duration) {
-	spec := plotSpec{window: window, zero: true, legend: true}
-	for _, th := range bands {
-		spec.bands = append(spec.bands, plotBand{th: th})
-	}
-	u.plotWith(gtx, st, lines, spec)
+	warn  bool
 }
 
 // plotWith draws lines as spec says: a missing reading breaks a line, the
@@ -167,7 +144,7 @@ func (u *ui) plotWith(gtx C, st *chartState, lines []line, spec plotSpec) {
 
 	// Pointer first, so this frame draws where it is now.
 	if !spec.still {
-		u.chartGestures(gtx, st, spec.scope)
+		u.chartGestures(gtx, st, spec.scope, spec.window == 0)
 	}
 
 	t0, t1 := timeSpan(lines, spec, gtx.Now)
@@ -229,11 +206,11 @@ func (u *ui) plotWith(gtx C, st *chartState, lines []line, spec plotSpec) {
 	}
 
 	// The side of a band that is out of range, tinted under everything else.
-	tint := kit.Mix(c.Bad, c.Card, 0.10)
 	for _, b := range spec.bands {
 		if b.axis >= len(axes) {
 			continue
 		}
+		tint := kit.Mix(b.colour(c), c.Card, 0.10)
 		if b.th.Max != nil {
 			if y := int(yOf(b.axis, *b.th.Max)); y > plot.Min.Y {
 				paint.FillShape(gtx.Ops, tint, clip.Rect{Min: plot.Min, Max: image.Pt(plot.Max.X, min(y, plot.Max.Y))}.Op())
@@ -287,53 +264,18 @@ func (u *ui) plotWith(gtx C, st *chartState, lines []line, spec plotSpec) {
 		u.labelAt(gtx, xx-bw/2, plot.Max.Y+gtx.Dp(3), bw, 10, c.Muted, t.Local().Format(layoutFmt), font.Normal, text.Middle)
 	}
 
-	// The lines, clipped to the plot; a missing reading breaks the line.
+	// The lines, clipped to the plot.
 	clipStack := clip.Rect(plot).Push(gtx.Ops)
-	for _, l := range lines {
-		if l.axis >= len(axes) {
-			continue
-		}
-		var runs [][]f32.Point
-		var run []f32.Point
-		lo, hi := visible(l.points, t0, t1)
-		for _, p := range l.points[lo:hi] {
-			if p.v == nil || (spec.log && *p.v <= 0) {
-				if len(run) > 0 {
-					runs = append(runs, run)
-				}
-				run = nil
-				continue
-			}
-			run = append(run, f32.Pt(xOf(p.at), yOf(l.axis, *p.v)))
-		}
-		if len(run) > 0 {
-			runs = append(runs, run)
-		}
-		// Two paths cannot be recorded at once on one op list: the fill
-		// first, then the line over it.
-		var area clip.Path
-		area.Begin(gtx.Ops)
-		bottom := float32(plot.Max.Y)
-		for _, r := range runs {
-			area.MoveTo(f32.Pt(r[0].X, bottom))
-			for _, pt := range r {
-				area.LineTo(pt)
-			}
-			area.LineTo(f32.Pt(r[len(r)-1].X, bottom))
-			area.Close()
-		}
-		paint.FillShape(gtx.Ops, alpha(l.colour, 0x22), clip.Outline{Path: area.End()}.Op())
-		var path clip.Path
-		path.Begin(gtx.Ops)
-		for _, r := range runs {
-			path.MoveTo(r[0])
-			for _, pt := range r[1:] {
-				path.LineTo(pt)
+	if spec.style == preset.StyleBars {
+		drawBars(gtx, plot, lines, spec, t0, t1, xOf, yOf)
+	} else {
+		for _, l := range lines {
+			if l.axis < len(axes) {
+				drawLine(gtx, plot, l, spec, t0, t1, xOf, yOf)
 			}
 		}
-		paint.FillShape(gtx.Ops, l.colour, clip.Stroke{Path: path.End(), Width: float32(gtx.Dp(1)) * 1.6}.Op())
 	}
-	// The bands' bounds, dashed red rules with what they are.
+	// The bands' bounds, dashed rules with what they are.
 	for _, b := range spec.bands {
 		if b.axis >= len(axes) {
 			continue
@@ -353,7 +295,7 @@ func (u *ui) plotWith(gtx C, st *chartState, lines []line, spec plotSpec) {
 				p.MoveTo(f32.Pt(xx, y))
 				p.LineTo(f32.Pt(min(xx+dash, float32(plot.Max.X)), y))
 			}
-			paint.FillShape(gtx.Ops, c.Bad, clip.Stroke{Path: p.End(), Width: float32(gtx.Dp(1)) * 1.5}.Op())
+			paint.FillShape(gtx.Ops, b.colour(c), clip.Stroke{Path: p.End(), Width: float32(gtx.Dp(1)) * 1.5}.Op())
 			word := "max "
 			ly := int(y) - gtx.Sp(10) - gtx.Dp(4)
 			if i == 1 {
@@ -366,7 +308,7 @@ func (u *ui) plotWith(gtx C, st *chartState, lines []line, spec plotSpec) {
 			if b.label != "" {
 				txt = b.label + " " + txt
 			}
-			u.labelAt(gtx, plot.Min.X+gtx.Dp(4), ly, plot.Dx()-gtx.Dp(8), 10, c.Bad, txt, font.Normal, text.Start)
+			u.labelAt(gtx, plot.Min.X+gtx.Dp(4), ly, plot.Dx()-gtx.Dp(8), 10, b.colour(c), txt, font.Normal, text.Start)
 		}
 	}
 	// The time a drag selects.
@@ -391,19 +333,22 @@ func (u *ui) plotWith(gtx C, st *chartState, lines []line, spec plotSpec) {
 		// Deferred: drawn after everything else, so a card drawn later does
 		// not cover a tooltip that runs past this one's edge.
 		macro := op.Record(gtx.Ops)
-		u.tooltip(gtx, plot, lines, t0, span, xOf, func(l line, v float64) float32 { return yOf(l.axis, v) }, st.pointer)
+		u.tooltip(gtx, plot, lines, t0, span, xOf, func(l line, v float64) float32 { return yOf(l.axis, v) }, st.pointer, spec.style == preset.StyleBars)
 		op.Defer(gtx.Ops, macro.Stop())
 	}
 }
 
 // chartGestures reads the pointer: where it is, and with a scope, the wheel
 // zooming around it, a drag selecting the time to zoom into, and Shift with a
-// drag panning. A gesture hands the window to the person: the scope stops
+// drag panning. Without wheel, the page keeps it to scroll. A gesture hands the window to the person: the scope stops
 // following the newest readings until LIVE is pressed.
-func (u *ui) chartGestures(gtx C, st *chartState, sc *scope) {
+func (u *ui) chartGestures(gtx C, st *chartState, sc *scope, wheel bool) {
 	f := pointer.Filter{Target: st, Kinds: pointer.Enter | pointer.Move | pointer.Leave | pointer.Cancel}
 	if sc != nil {
-		f.Kinds |= pointer.Press | pointer.Drag | pointer.Release | pointer.Scroll
+		f.Kinds |= pointer.Press | pointer.Drag | pointer.Release
+	}
+	if sc != nil && wheel {
+		f.Kinds |= pointer.Scroll
 		f.ScrollY = pointer.ScrollRange{Min: -1 << 20, Max: 1 << 20}
 	}
 	timeAt := func(x float32) time.Time {
@@ -478,10 +423,10 @@ func (sc *scope) zoomTo(from, to time.Time) {
 // live hands the window back to the newest readings.
 func (sc *scope) live() { sc.follow, sc.from, sc.to = true, time.Time{}, time.Time{} }
 
-// timeSpan is the time a chart shows. Without a scope, the readings' span
-// from a minute up to the window — a fixed five minutes drew the first
-// seconds as a sliver at the right; with one, the timebase ending at the
-// newest reading, every reading, or the window chosen.
+// timeSpan is the time a chart shows: the window chosen, or what follows the
+// newest reading. On the Dashboard, the readings' span from a minute up to the
+// window — a fixed five minutes drew the first seconds as a sliver at the
+// right; in the Monitor tab, the timebase, or every reading.
 func timeSpan(lines []line, spec plotSpec, now time.Time) (time.Time, time.Time) {
 	var newest, oldest time.Time
 	for _, l := range lines {
@@ -499,11 +444,11 @@ func timeSpan(lines []line, spec plotSpec, now time.Time) (time.Time, time.Time)
 	}
 	sc := spec.scope
 	switch {
-	case sc == nil:
+	case sc != nil && !sc.follow && sc.to.After(sc.from):
+		return sc.from, sc.to
+	case sc == nil || spec.window > 0:
 		span := min(max(newest.Sub(oldest), time.Minute), spec.window)
 		return newest.Add(-span), newest
-	case !sc.follow && sc.to.After(sc.from):
-		return sc.from, sc.to
 	case sc.window > 0:
 		return newest.Add(-sc.window), newest
 	}
@@ -601,7 +546,7 @@ func (r yRange) ticks() []float64 {
 }
 
 // yRangeOf is the range of axis a: the values its lines show in the window,
-// from zero when asked, and, on the Dashboard, every band.
+// from zero when asked, and, on the Dashboard until it is zoomed, every band.
 func (u *ui) yRangeOf(lines []line, a int, spec plotSpec, t0, t1 time.Time) yRange {
 	lo, hi := math.Inf(1), math.Inf(-1)
 	for _, l := range lines {
@@ -613,13 +558,18 @@ func (u *ui) yRangeOf(lines []line, a int, spec plotSpec, t0, t1 time.Time) yRan
 				continue
 			}
 			lo, hi = math.Min(lo, *p.v), math.Max(hi, *p.v)
+			if spec.spread() && p.lo != nil && p.hi != nil && (!spec.log || *p.lo > 0) {
+				lo, hi = math.Min(lo, *p.lo), math.Max(hi, *p.hi)
+			}
 		}
 	}
-	if spec.scope == nil {
+	if spec.window > 0 && (spec.scope == nil || spec.scope.follow) {
 		for _, b := range spec.bands {
 			for _, v := range []*float64{b.th.Min, b.th.Max} {
 				if b.axis == a && v != nil && (!spec.log || *v > 0) {
-					lo, hi = math.Min(lo, *v), math.Max(hi, *v)
+					// With room past it, or the line is the plot's edge.
+					room := math.Abs(*v) * 0.05
+					lo, hi = math.Min(lo, *v-room), math.Max(hi, *v+room)
 				}
 			}
 		}
@@ -654,7 +604,7 @@ func (u *ui) yRangeOf(lines []line, a int, spec plotSpec, t0, t1 time.Time) yRan
 
 // tooltip marks the samples nearest the pointer's time and lists them.
 func (u *ui) tooltip(gtx C, plot image.Rectangle, lines []line, t0 time.Time, span time.Duration,
-	xOf func(time.Time) float32, yOf func(line, float64) float32, at f32.Point) {
+	xOf func(time.Time) float32, yOf func(line, float64) float32, at f32.Point, bars bool) {
 	t := t0.Add(time.Duration(float64(at.X-float32(plot.Min.X)) / float64(plot.Dx()) * float64(span)))
 	type row struct {
 		l line
@@ -683,7 +633,7 @@ func (u *ui) tooltip(gtx C, plot image.Rectangle, lines []line, t0 time.Time, sp
 	x := xOf(when)
 	paint.FillShape(gtx.Ops, alpha(u.th.C.Text, 0x50), clip.Rect{Min: image.Pt(int(x), plot.Min.Y), Max: image.Pt(int(x)+1, plot.Max.Y)}.Op())
 	for _, r := range rows {
-		if r.s.v == nil {
+		if r.s.v == nil || bars {
 			continue
 		}
 		c := image.Pt(int(x), int(yOf(r.l, *r.s.v)))
@@ -704,15 +654,15 @@ func (u *ui) tooltip(gtx C, plot image.Rectangle, lines []line, t0 time.Time, sp
 	paint.FillShape(gtx.Ops, alpha(u.th.C.Bg, 0xf0), rr.Op(gtx.Ops))
 	paint.FillShape(gtx.Ops, u.th.C.Border, clip.Stroke{Path: rr.Path(gtx.Ops), Width: float32(gtx.Dp(1))}.Op())
 	pad := gtx.Dp(8)
-	u.labelAt(gtx, bx+pad, by+gtx.Dp(5), boxW-2*pad, 11, u.th.C.Muted, when.Local().Format("15:04:05"), font.Normal, text.Start)
+	u.labelAt(gtx, bx+pad, by+gtx.Dp(5), boxW-2*pad, 11, u.th.C.Muted, when.Local().Format(timeIn(span)), font.Normal, text.Start)
 	for i, r := range rows {
 		y := by + gtx.Dp(5) + lineH*(i+1)
 		sw := gtx.Dp(8)
 		paint.FillShape(gtx.Ops, r.l.colour, clip.Rect{Min: image.Pt(bx+pad, y+gtx.Dp(4)), Max: image.Pt(bx+pad+sw, y+gtx.Dp(4)+sw)}.Op())
 		u.labelAt(gtx, bx+pad+sw+gtx.Dp(6), y, boxW*55/100, 11, u.th.C.Text, r.l.label, font.Normal, text.Start)
 		v := "—"
-		if r.s.v != nil {
-			v = r.l.format(*r.s.v)
+		if f := r.s.said(); f != nil {
+			v = r.l.format(*f)
 		}
 		u.labelAt(gtx, bx+boxW*45/100, y, boxW*55/100-pad, 11, u.th.C.Text, v, font.Bold, text.End)
 	}
@@ -740,4 +690,151 @@ func niceRange(lo, hi float64, ticks int) (float64, float64, float64) {
 		}
 	}
 	return math.Floor(lo/step) * step, math.Ceil(hi/step) * step, step
+}
+
+// timeIn is how a time is written within a span: its day once there are
+// several.
+func timeIn(span time.Duration) string {
+	if span > 24*time.Hour {
+		return "02/01 15:04"
+	}
+	return "15:04:05"
+}
+
+// colour is a band's: red for the one that alerts, orange for the first level.
+func (b plotBand) colour(c kit.Colours) color.NRGBA {
+	if b.warn {
+		return c.Warn
+	}
+	return c.Bad
+}
+
+// spread says whether the lowest and the highest of a step are drawn: they say
+// nothing of a curve that stands on another, and a bar has no room for them.
+func (s plotSpec) spread() bool { return !s.stacked && s.style != preset.StyleBars }
+
+// drawLine draws one line, broken where a reading is missing: what is under
+// it, filled down to its base, the lowest and highest of its steps, then the
+// line. A reading alone between two breaks is a dot, or it would not be drawn.
+func drawLine(gtx C, plot image.Rectangle, l line, spec plotSpec, t0, t1 time.Time, xOf func(time.Time) float32, yOf func(int, float64) float32) {
+	type at struct {
+		x, y, lo, hi, base float32
+		spread             bool
+	}
+	var runs [][]at
+	var run []at
+	lo, hi := visible(l.points, t0, t1)
+	for _, p := range l.points[lo:hi] {
+		if p.v == nil || (spec.log && *p.v <= 0) {
+			if len(run) > 0 {
+				runs = append(runs, run)
+			}
+			run = nil
+			continue
+		}
+		a := at{x: xOf(p.at), y: yOf(l.axis, *p.v), base: float32(plot.Max.Y)}
+		if spec.stacked {
+			a.base = yOf(l.axis, p.base)
+		}
+		a.lo, a.hi = a.y, a.y
+		if spec.spread() && p.lo != nil && p.hi != nil && (!spec.log || *p.lo > 0) {
+			a.lo, a.hi, a.spread = yOf(l.axis, *p.lo), yOf(l.axis, *p.hi), true
+		}
+		run = append(run, a)
+	}
+	if len(run) > 0 {
+		runs = append(runs, run)
+	}
+	// A shape between two edges, each a height of the points. Two paths cannot
+	// be recorded at once on one op list, so they come one after the other.
+	between := func(col color.NRGBA, upper, lower func(at) float32) {
+		var area clip.Path
+		area.Begin(gtx.Ops)
+		for _, r := range runs {
+			area.MoveTo(f32.Pt(r[0].x, lower(r[0])))
+			for _, pt := range r {
+				area.LineTo(f32.Pt(pt.x, upper(pt)))
+			}
+			for i := len(r) - 1; i >= 0; i-- {
+				area.LineTo(f32.Pt(r[i].x, lower(r[i])))
+			}
+			area.Close()
+		}
+		paint.FillShape(gtx.Ops, col, clip.Outline{Path: area.End()}.Op())
+	}
+	spread := false
+	for _, r := range runs {
+		for _, pt := range r {
+			spread = spread || pt.spread
+		}
+	}
+	if spec.style != preset.StyleLine {
+		wash := uint8(0x22)
+		if spec.stacked {
+			wash = 0x66
+		}
+		between(alpha(l.colour, wash), func(p at) float32 { return p.y }, func(p at) float32 { return p.base })
+	}
+	if spread {
+		between(alpha(l.colour, 0x33), func(p at) float32 { return p.hi }, func(p at) float32 { return p.lo })
+	}
+	var path clip.Path
+	path.Begin(gtx.Ops)
+	for _, r := range runs {
+		path.MoveTo(f32.Pt(r[0].x, r[0].y))
+		for _, pt := range r[1:] {
+			path.LineTo(f32.Pt(pt.x, pt.y))
+		}
+	}
+	paint.FillShape(gtx.Ops, l.colour, clip.Stroke{Path: path.End(), Width: float32(gtx.Dp(1)) * 1.6}.Op())
+	for _, r := range runs {
+		if len(r) == 1 {
+			d := gtx.Dp(2)
+			c := image.Pt(int(r[0].x), int(r[0].y))
+			paint.FillShape(gtx.Ops, l.colour, clip.Ellipse{Min: c.Sub(image.Pt(d, d)), Max: c.Add(image.Pt(d, d))}.Op(gtx.Ops))
+		}
+	}
+}
+
+// drawBars draws the lines as bars of spec.bar, side by side, or on one
+// another when they are stacked.
+func drawBars(gtx C, plot image.Rectangle, lines []line, spec plotSpec, t0, t1 time.Time, xOf func(time.Time) float32, yOf func(int, float64) float32) {
+	if len(lines) == 0 || spec.bar <= 0 {
+		return
+	}
+	width := xOf(t0.Add(spec.bar)) - xOf(t0)
+	gap := min(width/5, float32(gtx.Dp(6)))
+	each := width - gap
+	if !spec.stacked {
+		each /= float32(len(lines))
+	}
+	for i, l := range lines {
+		lo, hi := visible(l.points, t0, t1)
+		var p clip.Path
+		p.Begin(gtx.Ops)
+		for _, s := range l.points[lo:hi] {
+			if s.v == nil || (spec.log && *s.v <= 0) {
+				continue
+			}
+			left := xOf(s.at) - width/2 + gap/2
+			if !spec.stacked {
+				left += float32(i) * each
+			}
+			// A bar is a pixel wide at least, or a month of hours is nothing.
+			right := left + max(each, 1)
+			top, bottom := yOf(l.axis, *s.v), min(yOf(l.axis, s.base), float32(plot.Max.Y))
+			if spec.log {
+				bottom = float32(plot.Max.Y)
+			}
+			if bottom-top < 1 && bottom >= top {
+				top = bottom - 1 // zero is a reading
+			}
+			p.MoveTo(f32.Pt(left, bottom))
+			p.LineTo(f32.Pt(left, top))
+			p.LineTo(f32.Pt(right, top))
+			p.LineTo(f32.Pt(right, bottom))
+			p.Close()
+		}
+		paint.FillShape(gtx.Ops, alpha(l.colour, 0xd8), clip.Outline{Path: p.End()}.Op())
+	}
 }

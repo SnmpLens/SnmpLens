@@ -188,6 +188,8 @@ type Bucket struct {
 	MinValue   *float64 `json:"minValue"`
 	MaxValue   *float64 `json:"maxValue"`
 	AvgRate    *float64 `json:"avgRate"`
+	MinRate    *float64 `json:"minRate,omitempty"`
+	MaxRate    *float64 `json:"maxRate,omitempty"`
 	AvgLatency *float64 `json:"avgLatency"`
 	Count      int      `json:"count"`
 	ErrorCount int      `json:"errorCount"`
@@ -566,6 +568,33 @@ func (s *Storage) UpdateSessionConn(id, snmpVersion string, conn *SessionConn) e
 	_, err := s.db.Exec(`UPDATE sessions SET conn = ?, snmp_version = COALESCE(NULLIF(?, ''), snmp_version) WHERE id = ?`,
 		nullableString(connJSON), snmpVersion, id)
 	return err
+}
+
+// UpdateSessionPreset replaces the dashboard a session was created from and the
+// bands that come with it. What it polls is in its own columns and stays.
+func (s *Storage) UpdateSessionPreset(id string, bound *SessionPreset, thresholds map[string]*Thresholds) error {
+	if !s.sessionsHavePreset {
+		return fmt.Errorf("this database keeps no dashboard")
+	}
+	presetJSON, err := json.Marshal(bound)
+	if err != nil {
+		return err
+	}
+	var bandsJSON []byte
+	if len(thresholds) > 0 {
+		if bandsJSON, err = json.Marshal(thresholds); err != nil {
+			return err
+		}
+	}
+	res, err := s.db.Exec(`UPDATE sessions SET preset = ?, thresholds = ? WHERE id = ?`,
+		string(presetJSON), nullableString(bandsJSON), id)
+	if err != nil {
+		return err
+	}
+	if n, err := res.RowsAffected(); err == nil && n == 0 {
+		return fmt.Errorf("unknown monitoring session %q", id)
+	}
+	return nil
 }
 
 // DeleteSession removes a session and all its data points (via CASCADE).
@@ -1289,4 +1318,54 @@ func timeFilter(from, to string) string {
 		s += ` AND timestamp <= ?`
 	}
 	return s
+}
+
+// QuerySeries aggregates some of a session's series over a time, in buckets of
+// bucketSec: what a dashboard's charts show past the readings a window holds.
+//
+// The lowest and the highest come with the average, the rate's as the value's:
+// over an hour and a half, an average says nothing of the minute the port was
+// full.
+//
+// One call for every chart of one period, and no index of its own. Measured on
+// 2.9 million readings of 200 series: the scan of the session's rows is most of
+// the 2.5 seconds, whatever the number of series asked. An index by series
+// took it to 1 second, and grew the file by 40 % and an upgrade's first start
+// by 26 seconds.
+func (s *Storage) QuerySeries(sessionID string, oids []string, from, to string, bucketSec int) ([]Bucket, error) {
+	if len(oids) == 0 {
+		return []Bucket{}, nil
+	}
+	bucketSec = max(1, bucketSec)
+	args := []any{bucketSec, bucketSec, sessionID, from, to}
+	for _, o := range oids {
+		args = append(args, o)
+	}
+	rows, err := s.db.Query(`SELECT target, oid, unixepoch(timestamp) / ? * ? AS at,
+		       AVG(value), MIN(value), MAX(value), AVG(rate), MIN(rate), MAX(rate),
+		       COUNT(*), SUM(CASE WHEN error IS NOT NULL AND error != '' THEN 1 ELSE 0 END)
+		FROM data_points WHERE session_id = ? AND timestamp >= ? AND timestamp <= ?
+		AND oid IN (?`+strings.Repeat(", ?", len(oids)-1)+`)
+		GROUP BY target, oid, at ORDER BY at ASC`, args...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := []Bucket{}
+	for rows.Next() {
+		var b Bucket
+		var at int64
+		var n [6]sql.NullFloat64
+		if err := rows.Scan(&b.Target, &b.OID, &at, &n[0], &n[1], &n[2], &n[3], &n[4], &n[5], &b.Count, &b.ErrorCount); err != nil {
+			return nil, err
+		}
+		b.Timestamp = time.Unix(at, 0).UTC().Format(time.RFC3339)
+		for i, into := range []**float64{&b.AvgValue, &b.MinValue, &b.MaxValue, &b.AvgRate, &b.MinRate, &b.MaxRate} {
+			if n[i].Valid {
+				*into = &n[i].Float64
+			}
+		}
+		out = append(out, b)
+	}
+	return out, rows.Err()
 }

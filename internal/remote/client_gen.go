@@ -6,6 +6,7 @@ import (
 	"SnmpLens/internal/engine"
 	"SnmpLens/pkg/events"
 	"SnmpLens/pkg/notify"
+	"SnmpLens/pkg/preset"
 	"SnmpLens/pkg/snmp"
 	"SnmpLens/pkg/storage"
 )
@@ -281,6 +282,18 @@ func (c *Client) MonitorCreate(d engine.SessionDraft) (string, error) {
 func (c *Client) MonitorCreatePresetSession(d engine.SessionDraft) (storage.Session, error) {
 	var r0 storage.Session
 	err := c.call("MonitorCreatePresetSession", []any{d}, &r0)
+	return r0, err
+}
+
+func (c *Client) MonitorSetWidgets(sessionID string, widgets []preset.Widget) (storage.Session, error) {
+	var r0 storage.Session
+	err := c.call("MonitorSetWidgets", []any{sessionID, widgets}, &r0)
+	return r0, err
+}
+
+func (c *Client) MonitorLoadSeries(sessionID string, oids []string, from string, to string, bucketSec int) ([]storage.Bucket, error) {
+	var r0 []storage.Bucket
+	err := c.call("MonitorLoadSeries", []any{sessionID, oids, from, to, bucketSec}, &r0)
 	return r0, err
 }
 

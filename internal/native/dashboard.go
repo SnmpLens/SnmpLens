@@ -1,0 +1,822 @@
+package native
+
+import (
+	"image"
+	"math"
+	"slices"
+	"sort"
+	"strings"
+	"time"
+
+	"gioui.org/font"
+	"gioui.org/io/pointer"
+	"gioui.org/layout"
+	"gioui.org/op"
+	"gioui.org/op/clip"
+	"gioui.org/op/paint"
+	"gioui.org/text"
+	"gioui.org/unit"
+	"gioui.org/widget"
+	"gioui.org/widget/material"
+
+	"SnmpLens/internal/native/kit"
+	"SnmpLens/pkg/preset"
+	"SnmpLens/pkg/storage"
+)
+
+// dashSource is what the Dashboard asks of the application.
+type dashSource interface {
+	SetWidgets(sessionID string, widgets []preset.Widget) (storage.Session, error)
+	LoadSeries(sessionID string, oids []string, from, to string, stepSec int) ([]storage.Bucket, error)
+	MapPicture(name string) ([]byte, error)
+}
+
+// dashPage is the Dashboard's own: which board is shown, over how long, and
+// what each card remembers between frames.
+type dashPage struct {
+	sel    string
+	tabs   map[string]*widget.Clickable
+	accept map[string]*widget.Clickable
+	tips   map[string]*kit.Tip
+	make   widget.Clickable
+	list   widget.List
+	// period, past its first choice, is what every widget shows whatever its
+	// own says: looking back over a day is not setting six widgets.
+	period kit.Select
+	cards  map[string]*dashCard
+	// full is the chart shown alone, "" for none.
+	full string
+	past map[pastKey]*past
+	// pictures are the maps' backgrounds, read once.
+	pictures map[string]*mapPicture
+	form     *widgetForm
+	// keys remembers groupKey, by the snapshot it was worked out of: a
+	// session's is replaced and never written.
+	keys map[*storage.SessionPreset]string
+}
+
+// pastKey is what one reading of the database answers: every curve of a
+// session shown over a period.
+type pastKey struct {
+	session string
+	period  time.Duration
+}
+
+func (p *dashPage) init() {
+	p.list.Axis = layout.Vertical
+	p.tabs, p.accept, p.tips = map[string]*widget.Clickable{}, map[string]*widget.Clickable{}, map[string]*kit.Tip{}
+	p.cards, p.past, p.keys = map[string]*dashCard{}, map[pastKey]*past{}, map[*storage.SessionPreset]string{}
+	p.pictures = map[string]*mapPicture{}
+}
+
+func (p *dashPage) keyOf(s *storage.SessionPreset) string {
+	if s == nil {
+		return ""
+	}
+	k, ok := p.keys[s]
+	if !ok {
+		if len(p.keys) > 512 {
+			clear(p.keys) // of sessions read again and again
+		}
+		k = groupKey(s)
+		p.keys[s] = k
+	}
+	return k
+}
+
+// dashCard is one widget's between frames.
+type dashCard struct {
+	set, live, enlarge, png, csv widget.Clickable
+	setTip, fullTip              kit.Tip
+	st                           chartState
+	scope                        scope
+	// zoom is what was read of the window zoomed into, by session.
+	zoom map[string]*past
+}
+
+func (p *dashPage) card(key string) *dashCard {
+	c := p.cards[key]
+	if c == nil {
+		c = &dashCard{scope: scope{follow: true}, zoom: map[string]*past{}}
+		p.cards[key] = c
+	}
+	return c
+}
+
+// zoomed says whether the card shows a window the person chose.
+func (c *dashCard) zoomed() bool { return !c.scope.follow && c.scope.to.After(c.scope.from) }
+
+// drawing is a widget about to be drawn: what it is, which is what its options
+// are being set to while they are, and what it draws.
+type drawing struct {
+	w        preset.Widget
+	view     preset.View
+	readings []reading
+	several  bool
+	card     *dashCard
+	period   time.Duration
+	// until is the newest reading's time, which from is the period before.
+	until time.Time
+	past  func(sessionID string) *past
+	// trial is the widget its options are being set on.
+	trial bool
+}
+
+func (d drawing) from() time.Time {
+	if d.card.zoomed() {
+		return d.card.scope.from
+	}
+	return d.until.Add(-d.period)
+}
+
+// periods are what a widget may show, in seconds, after its own choice.
+var periods = []int{300, 900, 3600, 6 * 3600, 24 * 3600, 7 * 86400, 30 * 86400}
+
+// periodText is how long that is, in the window's language.
+func (u *ui) periodText(d time.Duration) string {
+	switch {
+	case d >= 48*time.Hour && d%(24*time.Hour) == 0:
+		return u.tr.T("native.dash.days", "count", int(d/(24*time.Hour)))
+	case d >= time.Hour && d%time.Hour == 0:
+		return trim(d.Hours()) + " h"
+	}
+	return trim(math.Round(d.Minutes())) + " min"
+}
+
+// drawingOf is widget i of the board shown, or w in its place.
+func (u *ui) drawingOf(f frame, i int, w *preset.Widget, card *dashCard) drawing {
+	b := f.board
+	d := drawing{w: *w, view: w.Drawn(), readings: b.readings(i, f.series), several: b.several(), card: card}
+	cadence := 0
+	for _, s := range b.sessions {
+		cadence = max(cadence, s.IntervalMs/1000)
+	}
+	d.period = time.Duration(w.Period(cadence)) * time.Second
+	if n := u.dash.period.Selected; n > 0 && n <= len(periods) {
+		d.period = time.Duration(periods[n-1]) * time.Second
+	}
+	for _, r := range d.readings {
+		if n := len(r.points); n > 0 && r.points[n-1].at.After(d.until) {
+			d.until = r.points[n-1].at
+		}
+	}
+	d.past = func(id string) *past {
+		if card.zoomed() {
+			if z := card.zoom[id]; z != nil && z.byOID != nil {
+				return z
+			}
+		}
+		return u.dash.past[pastKey{id, d.period}]
+	}
+	return d
+}
+
+// looksBack says whether a widget draws anything older than its latest
+// reading.
+func (d drawing) looksBack() bool {
+	switch d.w.Kind {
+	case preset.KindChart:
+		return true
+	case preset.KindValue, preset.KindRate:
+		return d.view.Spark || d.view.Trend || len(*d.view.Stats) > 0
+	}
+	return false
+}
+
+// dashboardPage is the Dashboard tab: a tab per session bound from a preset,
+// and one for the devices of each preset bound to several; the one chosen is
+// drawn on the twelve-column grid.
+func (u *ui) dashboardPage(gtx C, f frame) D {
+	p := &u.dash
+	for _, b := range f.boards {
+		if clickOf(p.tabs, b.key).Clicked(gtx) {
+			p.sel, p.full = b.key, ""
+			f = u.snapshot()
+		}
+	}
+	if len(f.boards) == 0 {
+		if p.make.Clicked(gtx) {
+			u.askToMakePreset()
+		}
+		return layout.Center.Layout(gtx, func(gtx C) D {
+			return layout.Flex{Axis: layout.Vertical, Alignment: layout.Middle}.Layout(gtx,
+				layout.Rigid(func(gtx C) D {
+					return u.label(gtx, 14, u.th.C.Muted, u.say(f.status), font.Normal, text.Middle)
+				}),
+				layout.Rigid(func(gtx C) D {
+					if !u.m.assist.found {
+						return D{}
+					}
+					return layout.Inset{Top: 14}.Layout(gtx,
+						u.th.Button(&p.make, kit.Secondary, u.tr.T("native.assistant.makeButton")).WithIcon("message-square").Layout)
+				}),
+			)
+		})
+	}
+	p.period.Update(gtx, len(periods)+1)
+	for _, s := range f.board.sessions {
+		if clickOf(p.accept, s.ID).Clicked(gtx) {
+			go u.app.MonitorAcceptSlow(s.ID)
+		}
+	}
+
+	ws := f.board.widgets()
+	ds := make([]drawing, len(ws))
+	for i := range ws {
+		card := p.card(cardKey(f.board, i))
+		u.cardUpdate(gtx, f, i, card)
+		ds[i] = u.drawingOf(f, i, &ws[i], card)
+	}
+	u.widgetFormUpdate(gtx, f)
+	trial, setting := u.widgetFormDrawing(f)
+	if setting {
+		u.readBack(f, append(slices.Clone(ds), trial))
+	} else {
+		u.readBack(f, ds)
+	}
+
+	dims := layout.Flex{Axis: layout.Vertical}.Layout(gtx,
+		layout.Rigid(func(gtx C) D { return u.boardBar(gtx, f, ds) }),
+		layout.Flexed(1, func(gtx C) D {
+			for i, d := range ds {
+				if p.full == cardKey(f.board, i) && d.w.Kind == preset.KindChart {
+					return u.boardChart(gtx, d)
+				}
+			}
+			view := gtx.Constraints.Max.Y
+			return material.List(u.th.Material(), &p.list).Layout(gtx, 1, func(gtx C, _ int) D {
+				return layout.UniformInset(14).Layout(gtx, func(gtx C) D {
+					top := 0
+					children := []layout.FlexChild{}
+					for _, s := range f.board.sessions {
+						// The guardrail's question, asked over the dashboard
+						// as the webview asks it: the session polls slower
+						// than it was bound to.
+						o, slow := f.overrun[s.ID]
+						if !slow {
+							continue
+						}
+						children = append(children, layout.Rigid(func(gtx C) D {
+							if p.tips[s.ID] == nil {
+								p.tips[s.ID] = &kit.Tip{}
+							}
+							dims := layout.Inset{Bottom: 12}.Layout(gtx, func(gtx C) D {
+								return u.overrunBanner(gtx, o, clickOf(p.accept, s.ID), p.tips[s.ID])
+							})
+							top += dims.Size.Y
+							return dims
+						}))
+					}
+					children = append(children,
+						layout.Rigid(func(gtx C) D {
+							// What is far out of sight is not drawn: forty
+							// charts would be drawn for the three on screen.
+							seen := image.Pt(p.list.Position.Offset-top-view/2, p.list.Position.Offset-top+view*3/2)
+							return u.board(gtx, f, ds, seen)
+						}),
+						layout.Rigid(func(gtx C) D { return u.boardNote(gtx, f.board) }),
+					)
+					return layout.Flex{Axis: layout.Vertical}.Layout(gtx, children...)
+				})
+			})
+		}),
+	)
+	if setting {
+		u.widgetFormView(gtx, f, trial)
+	}
+	return dims
+}
+
+func cardKey(b board, i int) string { return b.key + "/" + trim(float64(i)) }
+
+// boardNote says where the dashboard comes from and what changing the file
+// does, which is nothing.
+func (u *ui) boardNote(gtx C, b board) D {
+	p := b.sessions[0].Preset
+	if p == nil || p.File == "" {
+		return D{}
+	}
+	note := ""
+	if b.several() {
+		note = u.tr.T("dashboard.snapshotNoteGroup", "file", p.File, "count", len(b.sessions))
+	} else if t := b.sessions[0].Targets; len(t) > 0 {
+		note = u.tr.T("dashboard.snapshotNote", "file", p.File, "target", u.anon.shownAddr(t[0]))
+	}
+	return layout.Inset{Top: 12}.Layout(gtx, u.th.Label(11, u.th.C.Muted, note).Wrapped(3).Layout)
+}
+
+// boardBar is the boards, over how long they are looked at, and whether the
+// one shown is polling.
+func (u *ui) boardBar(gtx C, f frame, ds []drawing) D {
+	p := &u.dash
+	th, tr := u.th, u.tr
+	c := th.C
+	return layout.Inset{Left: 12, Right: 12, Top: 4}.Layout(gtx, func(gtx C) D {
+		tabs := make([]func(C) D, len(f.boards))
+		for i, b := range f.boards {
+			tabs[i] = func(gtx C) D { return u.boardTab(gtx, clickOf(p.tabs, b.key), b.key == f.board.key, b) }
+		}
+		state, col := tr.T("monitor.stopped"), c.Muted
+		if slices.ContainsFunc(f.board.sessions, func(s storage.Session) bool { return f.running[s.ID] }) {
+			state, col = tr.T("monitor.running"), c.Good
+		}
+		return layout.Flex{Alignment: layout.Start}.Layout(gtx,
+			layout.Flexed(1, func(gtx C) D {
+				d := kit.Flow(gtx, 0, tabs...)
+				d.Size.X = gtx.Constraints.Max.X
+				return d
+			}),
+			layout.Rigid(func(gtx C) D {
+				if !slices.ContainsFunc(ds, drawing.looksBack) {
+					return D{}
+				}
+				choices := []string{tr.T("native.dash.ownPeriod")}
+				for _, s := range periods {
+					choices = append(choices, u.periodText(time.Duration(s)*time.Second))
+				}
+				return layout.Inset{Top: 4, Left: 10, Right: 10}.Layout(gtx, th.Select(&p.period, choices...).Wide(190).Layout)
+			}),
+			layout.Rigid(func(gtx C) D {
+				return layout.Inset{Top: 11}.Layout(gtx, func(gtx C) D { return u.pill(gtx, state, col, kit.Mix(col, c.Card, 0.15)) })
+			}),
+		)
+	})
+}
+
+// boardTab is one board's: the preset's name and the device, or how many, as a
+// pill under the page's tabs.
+func (u *ui) boardTab(gtx C, click *widget.Clickable, active bool, b board) D {
+	s := b.sessions[0]
+	name, target := cmpOr(s.Preset.Name, s.Name), ""
+	if b.several() {
+		name = u.tr.T("dashboard.allEquipments", "name", name, "count", len(b.sessions))
+	} else if len(s.Targets) > 0 {
+		target = u.anon.shownTarget(targetLabels(u.monitor.book), s.Targets[0])
+	}
+	return layout.Inset{Right: 6, Top: 6, Bottom: 2}.Layout(gtx, func(gtx C) D {
+		return click.Layout(gtx, func(gtx C) D {
+			m := op.Record(gtx.Ops)
+			dims := layout.Inset{Left: 10, Right: 10, Top: 5, Bottom: 5}.Layout(gtx, func(gtx C) D {
+				col := u.th.C.Muted
+				if active || click.Hovered() {
+					col = u.th.C.Text
+				}
+				return layout.Flex{Alignment: layout.Baseline}.Layout(gtx,
+					layout.Rigid(func(gtx C) D { return u.label(gtx, 13, col, name, font.Medium, text.Start) }),
+					layout.Rigid(func(gtx C) D {
+						if target == "" {
+							return D{}
+						}
+						return layout.Inset{Left: unit.Dp(6)}.Layout(gtx, u.th.Code(11, u.th.C.Muted, target).Layout)
+					}),
+				)
+			})
+			call := m.Stop()
+			r := image.Rectangle{Max: dims.Size}
+			switch {
+			case active:
+				kit.Fill(gtx, kit.Wash(u.th.C.Accent, 0.15), r, gtx.Dp(5))
+				kit.Outline(gtx, kit.Wash(u.th.C.Accent, 0.4), r, gtx.Dp(5), gtx.Dp(1))
+			case click.Hovered():
+				kit.Fill(gtx, u.th.C.Hover(), r, gtx.Dp(5))
+			}
+			call.Add(gtx.Ops)
+			if gtx.Focused(click) {
+				kit.FocusRing(gtx, u.th, dims.Size, gtx.Dp(5))
+			}
+			pointer.CursorPointer.Add(gtx.Ops)
+			return dims
+		})
+	})
+}
+
+// cell is a widget's place on the twelve-column grid, in cells.
+type cell struct{ x, y, w, h int }
+
+// place is the CSS grid's placement as the stylesheet asks for it: a widget the
+// preset places goes where it says, the others to the first room in reading
+// order.
+func place(ws []preset.Widget) []cell {
+	taken := map[[2]int]bool{}
+	mark := func(c cell) {
+		for y := c.y; y < c.y+c.h; y++ {
+			for x := c.x; x < c.x+c.w; x++ {
+				taken[[2]int{x, y}] = true
+			}
+		}
+	}
+	free := func(c cell) bool {
+		for y := c.y; y < c.y+c.h; y++ {
+			for x := c.x; x < c.x+c.w; x++ {
+				if taken[[2]int{x, y}] {
+					return false
+				}
+			}
+		}
+		return true
+	}
+	out := make([]cell, len(ws))
+	placed := make([]bool, len(ws))
+	for i, w := range ws {
+		if w.Layout != nil && w.Layout.W > 0 {
+			out[i] = cell{w.Layout.X, w.Layout.Y, w.Layout.W, w.Layout.Height()}
+			placed[i] = true
+			mark(out[i])
+		}
+	}
+	for i, w := range ws {
+		if placed[i] {
+			continue
+		}
+		c := cell{w: 6, h: 1}
+		if w.Kind == preset.KindChart {
+			c.w = 12
+		}
+	search:
+		for y := 0; ; y++ {
+			for x := 0; x+c.w <= 12; x++ {
+				if free(cell{x, y, c.w, c.h}) {
+					c.x, c.y = x, y
+					break search
+				}
+			}
+		}
+		out[i] = c
+		mark(c)
+	}
+	return out
+}
+
+const (
+	cardPad = 10 // dp
+	titleH  = 22 // dp
+	minRowH = 92 // dp
+	gridGap = 12 // dp
+	cellGap = 6  // dp
+)
+
+// board draws the cards of the page between seen.X and seen.Y.
+func (u *ui) board(gtx C, f frame, ds []drawing, seen image.Point) D {
+	ws := make([]preset.Widget, len(ds))
+	for i, d := range ds {
+		ws[i] = d.w
+	}
+	cells := place(ws)
+	W := gtx.Constraints.Max.X
+	gap := gtx.Dp(gridGap)
+	colW := float64(W-11*gap) / 12
+	widthOf := func(c cell) int { return int(math.Round(colW*float64(c.w))) + (c.w-1)*gap }
+
+	rows := 0
+	for _, c := range cells {
+		rows = max(rows, c.y+c.h)
+	}
+	rowH := make([]int, rows)
+	for i := range rowH {
+		rowH[i] = gtx.Dp(minRowH)
+	}
+	// One-row widgets first, then taller ones grow their last row if what
+	// they span is not enough — roughly what a CSS grid's auto rows do.
+	order := make([]int, len(ws))
+	for i := range order {
+		order[i] = i
+	}
+	sort.SliceStable(order, func(a, b int) bool { return cells[order[a]].h < cells[order[b]].h })
+	for _, i := range order {
+		c := cells[i]
+		need := u.natural(gtx, ds[i], widthOf(c))
+		have := (c.h - 1) * gap
+		for r := c.y; r < c.y+c.h; r++ {
+			have += rowH[r]
+		}
+		if need > have {
+			rowH[c.y+c.h-1] += need - have
+		}
+	}
+	tops := make([]int, rows+1)
+	for r := 0; r < rows; r++ {
+		tops[r+1] = tops[r] + rowH[r] + gap
+	}
+
+	for i, d := range ds {
+		c := cells[i]
+		x := int(math.Round(float64(c.x) * (colW + float64(gap))))
+		y := tops[c.y]
+		h := tops[c.y+c.h] - gap - y
+		if y > seen.Y || y+h < seen.X {
+			continue
+		}
+		stack := op.Offset(image.Pt(x, y)).Push(gtx.Ops)
+		g := gtx
+		g.Constraints = layout.Exact(image.Pt(widthOf(c), h))
+		u.card(g, d, true)
+		stack.Pop()
+	}
+	return D{Size: image.Pt(W, max(0, tops[rows]-gap))}
+}
+
+// natural is the height a widget's content needs at a width, in pixels: rows
+// size themselves to their content, the preset's h being a minimum.
+func (u *ui) natural(gtx C, d drawing, width int) int {
+	inner := width - 2*gtx.Dp(cardPad)
+	head := gtx.Dp(cardPad*2 + titleH)
+	switch d.w.Kind {
+	case preset.KindValue, preset.KindRate:
+		return head + u.valuesHeight(gtx, d, inner)
+	case preset.KindStatus, preset.KindGrid:
+		return head + u.cellsHeight(gtx, d, inner)
+	case preset.KindChart:
+		return head + gtx.Dp(chartHeights[d.view.Size])
+	case preset.KindMap:
+		aspect := preset.DefaultMapAspect
+		if d.w.Map != nil {
+			aspect = d.w.Map.AspectOr()
+		}
+		h := head + int(float64(inner)/aspect)
+		if d.several || u.missingPicture(d.w) {
+			h += gtx.Dp(noteH)
+		}
+		return h
+	}
+	return head + gtx.Dp(40)
+}
+
+// card draws a widget in its frame: its title, what sets it, and what it
+// shows. Without tools it is the one being set, shown over its options.
+func (u *ui) card(gtx C, d drawing, tools bool) {
+	size := gtx.Constraints.Min
+	c := u.th.C
+	rr := clip.UniformRRect(image.Rectangle{Max: size}, gtx.Dp(6))
+	paint.FillShape(gtx.Ops, c.Card, rr.Op(gtx.Ops))
+	paint.FillShape(gtx.Ops, c.Border, clip.Stroke{Path: rr.Path(gtx.Ops), Width: float32(gtx.Dp(1))}.Op())
+	defer rr.Push(gtx.Ops).Pop()
+
+	pad := gtx.Dp(cardPad)
+	inner := image.Pt(size.X-2*pad, size.Y-2*pad-gtx.Dp(titleH))
+	right := 0
+	if tools {
+		right = u.cardTools(gtx, d, size.X)
+	}
+	u.labelAt(gtx, pad, pad, max(0, inner.X-right), 12, c.Muted, strings.ToUpper(d.w.Title), font.Bold, text.Start)
+
+	defer op.Offset(image.Pt(pad, pad+gtx.Dp(titleH))).Push(gtx.Ops).Pop()
+	g := gtx
+	g.Constraints = layout.Exact(inner)
+	switch d.w.Kind {
+	case preset.KindValue, preset.KindRate:
+		u.values(g, d)
+	case preset.KindStatus, preset.KindGrid:
+		u.stateCells(g, d)
+	case preset.KindChart:
+		ch := u.dashChart(g, d)
+		u.plotWith(g, &d.card.st, ch.lines, ch.spec)
+	case preset.KindMap:
+		u.drawMap(g, d)
+	default:
+		u.labelAt(g, 0, 0, inner.X, 12, c.Muted, u.tr.T("dashboard.unknownWidget", "kind", d.w.Kind), font.Normal, text.Start)
+	}
+}
+
+// cardTools is what a card offers, at the right of its title: back to the
+// newest readings once zoomed, the chart alone, and its options. It gives back
+// the width it takes.
+func (u *ui) cardTools(gtx C, d drawing, width int) int {
+	c := u.th.C
+	card := d.card
+	var items []layout.FlexChild
+	if loading := d.reading(); loading {
+		items = append(items, layout.Rigid(u.th.Label(11, c.Muted, u.tr.T("common.loading")).Layout), layout.Rigid(layout.Spacer{Width: 6}.Layout))
+	}
+	if card.zoomed() {
+		items = append(items, layout.Rigid(func(gtx C) D { return u.liveButton(gtx, &card.live, false) }), layout.Rigid(layout.Spacer{Width: 4}.Layout))
+	}
+	if d.w.Kind == preset.KindChart {
+		items = append(items, layout.Rigid(func(gtx C) D {
+			return u.th.Tip(&card.fullTip, u.tr.T("monitor.fullscreen")).Layout(gtx, func(gtx C) D { return u.smallIcon(gtx, &card.enlarge, "maximize", c.Muted) })
+		}))
+	}
+	items = append(items, layout.Rigid(func(gtx C) D {
+		return u.th.Tip(&card.setTip, u.tr.T("native.dash.set")).Layout(gtx, func(gtx C) D { return u.smallIcon(gtx, &card.set, "sliders-horizontal", c.Muted) })
+	}))
+	m := op.Record(gtx.Ops)
+	g := gtx
+	g.Constraints = layout.Constraints{Max: image.Pt(width, gtx.Dp(30))}
+	dims := layout.Flex{Alignment: layout.Middle}.Layout(g, items...)
+	call := m.Stop()
+	defer op.Offset(image.Pt(width-dims.Size.X-gtx.Dp(6), gtx.Dp(cardPad+8)-dims.Size.Y/2)).Push(gtx.Ops).Pop()
+	call.Add(gtx.Ops)
+	return dims.Size.X
+}
+
+// reading says whether what a card shows is being read from the database.
+func (d drawing) reading() bool {
+	return slices.ContainsFunc(d.readings, func(r reading) bool {
+		if z := d.card.zoom[r.session.ID]; d.card.zoomed() && z != nil && z.loading {
+			return true
+		}
+		p := d.past(r.session.ID)
+		return p != nil && p.loading && p.byOID == nil
+	})
+}
+
+// cardUpdate reads what was asked of a card.
+func (u *ui) cardUpdate(gtx C, f frame, i int, card *dashCard) {
+	p := &u.dash
+	if card.set.Clicked(gtx) {
+		u.openWidgetForm(f, i)
+	}
+	if card.live.Clicked(gtx) {
+		card.scope.live()
+		clear(card.zoom)
+	}
+	if card.enlarge.Clicked(gtx) {
+		key := cardKey(f.board, i)
+		// From the next frame: this one is already drawing the page.
+		u.m.post(func() {
+			if p.full == key {
+				p.full = ""
+			} else {
+				p.full = key
+			}
+		})
+	}
+}
+
+// boardChart is one chart alone over the page, with what can be done with it.
+func (u *ui) boardChart(gtx C, d drawing) D {
+	th, tr := u.th, u.tr
+	card := d.card
+	return layout.UniformInset(14).Layout(gtx, func(gtx C) D {
+		return th.Card(gtx, 12, func(gtx C) D {
+			ch := u.dashChart(gtx, d)
+			if card.png.Clicked(gtx) {
+				u.chartPicture(gtx, &card.st, ch)
+			}
+			if card.csv.Clicked(gtx) {
+				u.saveExport(export{name: "snmp-monitor-" + ch.mode + ".csv", filter: csvFilter,
+					data:  []byte(visibleCSV(ch.lines, card.st.t0, card.st.t0.Add(card.st.span), ch.mode, ch.unit)),
+					saved: message{key: "monitor.csvExported"}})
+			}
+			return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
+				layout.Rigid(func(gtx C) D {
+					return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
+						layout.Flexed(1, th.Label(14, th.C.Text, d.w.Title).Bold().Layout),
+						layout.Rigid(func(gtx C) D {
+							tools := []func(C) D{}
+							if card.zoomed() {
+								tools = append(tools, func(gtx C) D { return u.liveButton(gtx, &card.live, false) })
+							}
+							tools = append(tools,
+								th.Button(&card.png, kit.Tertiary, "PNG").WithIcon("download").Smaller().Layout,
+								th.Button(&card.csv, kit.Tertiary, "CSV").WithIcon("download").Smaller().Layout,
+								th.Button(&card.set, kit.Tertiary, tr.T("native.dash.set")).WithIcon("sliders-horizontal").Smaller().Layout,
+								func(gtx C) D {
+									return th.Tip(&card.fullTip, tr.T("monitor.fullscreen")).Layout(gtx, func(gtx C) D { return u.smallIcon(gtx, &card.enlarge, "minimize", th.C.Muted) })
+								},
+							)
+							return kit.Flow(gtx, 6, tools...)
+						}),
+					)
+				}),
+				layout.Rigid(layout.Spacer{Height: 8}.Layout),
+				layout.Flexed(1, func(gtx C) D {
+					gtx.Constraints = layout.Exact(gtx.Constraints.Max)
+					u.plotWith(gtx, &card.st, ch.lines, ch.spec)
+					return D{Size: gtx.Constraints.Max}
+				}),
+				layout.Rigid(layout.Spacer{Height: 4}.Layout),
+				layout.Rigid(th.Label(11, th.C.Muted, tr.T("native.dash.zoomHint")).Layout),
+			)
+		})
+	})
+}
+
+// readBack asks the database for what the board's curves show and the window
+// does not hold. One question a session and period, whatever the number of
+// curves: what it costs is going through the session's readings, once.
+func (u *ui) readBack(f frame, ds []drawing) {
+	type want struct {
+		until time.Time
+		oids  []string
+		lack  bool
+	}
+	wants := map[pastKey]*want{}
+	for i, d := range ds {
+		if !d.looksBack() || d.until.IsZero() {
+			continue
+		}
+		for _, r := range d.readings {
+			k := pastKey{r.session.ID, d.period}
+			w := wants[k]
+			if w == nil {
+				w = &want{}
+				wants[k] = w
+			}
+			if d.until.After(w.until) {
+				w.until = d.until
+			}
+			w.oids = append(w.oids, r.oid)
+			step := niceStep(d.period, r.cadence(), maxSteps)
+			w.lack = w.lack || !readsBack(r.points, d.until.Add(-d.period), step)
+		}
+		if d.card.zoomed() && !d.card.st.pressed && !d.trial {
+			u.readZoom(f, i, d)
+		}
+	}
+	for k, w := range wants {
+		if !w.lack {
+			continue
+		}
+		i := slices.IndexFunc(f.board.sessions, func(s storage.Session) bool { return s.ID == k.session })
+		if i < 0 {
+			continue
+		}
+		cadence := time.Duration(f.board.sessions[i].IntervalMs) * time.Millisecond
+		p := u.dash.past[k]
+		if p == nil {
+			p = &past{}
+			u.dash.past[k] = p
+		}
+		slices.Sort(w.oids)
+		w.oids = slices.Compact(w.oids)
+		// Read again before the readings held since stop reaching back to it.
+		fresh := p.byOID != nil && w.until.Sub(p.to) < keepPoints/2*max(cadence, time.Second)
+		if fresh && holdsAll(p.oids, w.oids) {
+			continue
+		}
+		u.loadPast(p, k.session, w.oids, w.until.Add(-k.period), w.until.Add(-unwritten), niceStep(k.period, cadence, maxSteps))
+	}
+}
+
+// unwritten is how long a reading may take to be in the database, which is
+// written every five seconds: asked up to now, it would leave those out and
+// the window would think it has them.
+const unwritten = 15 * time.Second
+
+func holdsAll(have, want []string) bool {
+	for _, w := range want {
+		if _, ok := slices.BinarySearch(have, w); !ok {
+			return false
+		}
+	}
+	return true
+}
+
+// readZoom reads the window zoomed into, finer than the period it is part of.
+func (u *ui) readZoom(f frame, i int, d drawing) {
+	from, to := d.card.scope.from, d.card.scope.to
+	by := map[string][]string{}
+	for _, r := range d.readings {
+		if !readsBack(r.points, from, r.cadence()) {
+			by[r.session.ID] = append(by[r.session.ID], r.oid)
+		}
+	}
+	for _, s := range f.board.sessions {
+		oids := by[s.ID]
+		if len(oids) == 0 {
+			continue
+		}
+		cadence := time.Duration(s.IntervalMs) * time.Millisecond
+		z := d.card.zoom[s.ID]
+		if z == nil || z.window != [2]time.Time{from, to} {
+			z = &past{window: [2]time.Time{from, to}}
+			d.card.zoom[s.ID] = z
+		}
+		if z.byOID != nil && (!z.to.Before(to) || d.until.Sub(z.to) < keepPoints/2*cadence) {
+			continue
+		}
+		until := to
+		if last := d.until.Add(-unwritten); last.Before(until) {
+			until = last
+		}
+		if until.After(from) {
+			slices.Sort(oids)
+			u.loadPast(z, s.ID, oids, from, until, niceStep(to.Sub(from), cadence, maxSteps))
+		}
+	}
+}
+
+// loadPast reads p once, off the window's goroutine. A database that refuses
+// is asked again after a while, and says so once.
+func (u *ui) loadPast(p *past, sessionID string, oids []string, from, to time.Time, step time.Duration) {
+	if p.loading || p.failed && time.Since(p.asked) < pastRetry {
+		return
+	}
+	p.loading, p.asked = true, time.Now()
+	src := u.app
+	go func() {
+		iso := func(t time.Time) string { return t.UTC().Format("2006-01-02T15:04:05.000Z") }
+		steps, err := src.LoadSeries(sessionID, oids, iso(from), iso(to), int(step/time.Second))
+		u.m.post(func() {
+			if p.loading = false; err != nil {
+				if !p.failed {
+					u.m.tell(message{key: "monitor.historyFailed"}, kit.StateBad)
+				}
+				p.failed = true
+				return
+			}
+			p.failed, p.to, p.step, p.oids = false, to, step, oids
+			p.take(steps)
+		})
+	}()
+}

@@ -115,6 +115,15 @@ func (eng *Engine) MonitorLoadBuckets(sessionID, from, to string, bucketSec int)
 	return eng.storage.QueryBuckets(sessionID, from, to, bucketSec)
 }
 
+// MonitorLoadSeries returns some of a session's series over a time, in buckets
+// of bucketSec: what a dashboard's charts show past what a window holds.
+func (eng *Engine) MonitorLoadSeries(sessionID string, oids []string, from, to string, bucketSec int) ([]storage.Bucket, error) {
+	if eng.storage == nil {
+		return []storage.Bucket{}, nil
+	}
+	return eng.storage.QuerySeries(sessionID, oids, from, to, bucketSec)
+}
+
 // MonitorImportLegacyData imports data from localStorage migration.
 func (eng *Engine) MonitorImportLegacyData(sessions []storage.Session, points map[string][]storage.DataPoint) error {
 	if eng.storage == nil {

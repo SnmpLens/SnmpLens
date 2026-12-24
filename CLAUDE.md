@@ -417,6 +417,22 @@ the next frame (`model.post`): the frame reading it is already drawing the page 
 view are the webview's own document, `snmpMonitorView` (`monitordoc.go`), read and written in its words with what
 this window does not read kept, so the two windows remember one Monitor.
 
+**The Dashboard tab is this window's own by now** (`internal/native/dashboard.go`, `dashwidgets.go`, `dashview.go`,
+`dashseries.go`, `dashoptions.go`; `design/dashboards.md`). What a widget draws is a list of `reading`s, each with its
+session, its device and its own widget, and never a list of OIDs: port 3 is one OID on eight switches. The devices of
+one preset are a `board` of their own beside each device's, by `dashboardGroup.js`'s rule (`groupKey`: the file and the
+drawing, options included, OIDs left out). A widget's options are set over it (`widgetForm`), offering what
+`preset.ViewTakes` allows its kind and nothing else, with the card drawn as it would be; a form opened and saved
+untouched writes the widget it was opened on, which a test holds over every bundled preset. Saved over several devices
+it is written to all or to none, since devices drawn differently are no longer one board.
+
+A chart's period past what the window holds (450 readings a target) is read from the database, **one question a
+session and period for every curve** (`readBack`), because what a question costs is going through the session's
+readings once, 2.5 s over 2.9 million. It comes in at most three hundred steps, each an average between its lowest and
+its highest, and the readings since are folded into the last step, which was read half way through (`past.samples`,
+which replaces pointers and never writes through them: the steps are kept). It is read again before the readings held
+stop reaching back to it. The wheel scrolls the page and does not zoom here, where a page is made of charts.
+
 **The desktop is told as the webview tells it** (`internal/native/notify.go`, `notify_*.go`): a trap while the window
 is not in front, the first of ten seconds at once and the rest as one "and N more"; a major or critical event at most
 every thirty seconds, with the alert sound — `traps.nativeNotifications`, `monitor.systemNotifications` and
@@ -2460,6 +2476,19 @@ placed it at the top — which is how a preset is ordinarily edited.
 
 Every shipped preset arranges itself, and that is a test rather than a habit: these are the files somebody copies
 to write their own, and the reflowing fallback looks identical to a layout that failed to load.
+
+### How a widget is drawn, and setting one that is bound
+
+`pkg/preset/view.go` is a frozen vocabulary beside the widget kinds: a size, a period, a chart's style, an order, the
+statistics beside a figure, the colour of each state (`Widget.States`), a first level inside the band
+(`Threshold.WarnMin`, `WarnMax`). An option on a kind that has no use for it is refused, as labels are. The first level
+colours and never alerts: the incident is the band's, one per reading. None of it raises `formatVersion`, since a
+version that does not know an option draws the widget as it did before; the classic window is one.
+
+`MonitorSetWidgets` writes them into the session's SNAPSHOT, never the file, and restarts nothing — a restart throws
+away the samples every delta and rate is worked out from. Every reading a widget names must be one the session has,
+and the bands reach the running session in place (`Scheduler.SetThresholds`). It is on `remote.Host` with
+`MonitorLoadSeries`: the native window's, and not bound.
 
 ### What the preset thinks is too much
 

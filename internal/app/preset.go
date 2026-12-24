@@ -608,7 +608,7 @@ func (a *App) PresetBind(fileName, target, snmpVersion string, conn engine.Monit
 	// true of a percentage on a link the author has never seen, false of what a
 	// preset is mostly written for — a port that is not up(1), a UPS on battery.
 	return a.host.MonitorCreatePresetSession(engine.SessionDraft{Name: name, OIDs: oids, Calcs: calcs, Targets: []string{target},
-		IntervalMs: p.IntervalSec * 1000, SnmpVersion: snmpVersion, Thresholds: presetThresholds(p), Conn: conn,
+		IntervalMs: p.IntervalSec * 1000, SnmpVersion: snmpVersion, Thresholds: engine.BandsOf(p.Widgets), Conn: conn,
 		Preset: &storage.SessionPreset{
 			File:          filepath.Base(path),
 			Name:          p.Name,
@@ -645,29 +645,6 @@ func presetCost(p preset.Preset) PresetCost {
 	// Ceiling: thirty-one OIDs is two requests, not one and a bit.
 	perRound := (c.OIDs + snmp.MaxVarbindsPerGet - 1) / snmp.MaxVarbindsPerGet
 	out.RequestsPerDay = c.PollsPerDay * perRound
-	return out
-}
-
-// presetThresholds turns the bands a preset carries into the map a session
-// stores, keyed by the full OID exactly as MonitorCreateSession's is.
-//
-// Called AFTER discovery, so a widget that watches its ports watches the ports
-// the equipment turned out to have. nil when the preset carries none, which is
-// the same value the column held before presets could carry any — a session
-// with an empty map and one with no map behave identically, and nil is the one
-// storage already knows.
-func presetThresholds(p preset.Preset) map[string]*storage.Thresholds {
-	bands := preset.ThresholdsFor(p)
-	if len(bands) == 0 {
-		return nil
-	}
-	out := make(map[string]*storage.Thresholds, len(bands))
-	for oid, b := range bands {
-		out[oid] = &storage.Thresholds{
-			Min: b.Min, Max: b.Max,
-			ForSeconds: b.ForSeconds, AlertEnabled: b.Alerts(),
-		}
-	}
 	return out
 }
 

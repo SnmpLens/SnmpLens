@@ -360,7 +360,7 @@ func TestTheDashboardAsksToKeepTheCadence(t *testing.T) {
 	s.u.m.onEvent("monitor:overrun", monitor.Overrun{SessionID: "ups", IntervalMs: 1000, CycleMs: 1800, EffectiveMs: 3600})
 	s.u.tab.Selected = indexOf(tabDashboard)
 	s.frame()
-	s.push(&s.u.dashAccept)
+	s.push(clickOf(s.u.dash.accept, "ups"))
 	s.settle("accepted", func() bool { return slices.Equal(fake.asked(&fake.accepted), []string{"ups"}) })
 
 	// Only the sessions bound from a preset are the Dashboard's.

@@ -222,6 +222,9 @@ type Widget struct {
 	// Labels maps an integer reading to a name, for KindStatus and KindGrid.
 	// Nothing else reads it.
 	Labels map[string]string `json:"labels,omitempty"`
+	// States are the colours of those states: good, warn, bad or none. One
+	// absent is read off its word, which only knows English ones.
+	States map[string]string `json:"states,omitempty"`
 	// Discover says where this widget's instances come from, instead of
 	// listing them. See discover.go: the walk happens ONCE, at bind time, and
 	// what is stored afterwards is a plain widget.
@@ -243,6 +246,8 @@ type Widget struct {
 	// cards, and one that places some widgets lets the browser find room for
 	// the rest. See layout.go.
 	Layout *Layout `json:"layout,omitempty"`
+	// View is how it is drawn: the size, the period, the style. See view.go.
+	View *View `json:"view,omitempty"`
 }
 
 // Error is one reason a preset was refused.
@@ -359,13 +364,9 @@ func Validate(p Preset) []Error {
 
 	for i, w := range p.Widgets {
 		at := fmt.Sprintf("widgets[%d]", i)
-		errs = append(errs, checkText(at+".title", w.Title)...)
-		errs = append(errs, checkText(at+".unit", w.Unit)...)
+		errs = append(errs, checkDrawn(at, w)...)
 
 		doc, known := widgetDoc(w.Kind)
-		if !known {
-			errs = append(errs, errf(at+".kind", "unknownKind", map[string]string{"kind": clip(w.Kind)}))
-		}
 		shown := len(w.OIDs) + len(w.Calcs)
 		if shown == 0 {
 			errs = append(errs, errf(at+".oids", "empty", nil))
@@ -384,24 +385,6 @@ func Validate(p Preset) []Error {
 		}
 		errs = append(errs, checkCalcs(at, w)...)
 		errs = append(errs, checkDiscovery(at, w)...)
-		errs = append(errs, checkLayout(at+".layout", w.Layout)...)
-		errs = append(errs, checkThreshold(at+".threshold", w.Kind, w.Threshold)...)
-		errs = append(errs, checkMap(at, w)...)
-
-		if len(w.Labels) > 0 && !kindTakesLabels(w.Kind) {
-			errs = append(errs, errf(at+".labels", "labelsOnlyForStatus", map[string]string{"kind": clip(w.Kind)}))
-		}
-		for k, v := range w.Labels {
-			// The KEY as well as the value. It is author-supplied text that is
-			// interpolated into Error.Field and rendered as the name of the
-			// state it maps, so a newline or a hundred characters in it travel
-			// exactly as far as one in the value would.
-			if _, err := strconv.ParseInt(k, 10, 64); err != nil {
-				errs = append(errs, errf(at+".labels", "labelKey", map[string]string{"key": clip(k)}))
-				continue
-			}
-			errs = append(errs, checkText(at+".labels."+k, v)...)
-		}
 	}
 
 	// After the loop, because both of these are relationships BETWEEN widgets
@@ -486,7 +469,7 @@ func Estimate(p Preset) Cost {
 	// count once, since one widget may watch what another merely draws.
 	watched, alerting := map[string]int{}, map[string]int{}
 	for _, w := range p.Widgets {
-		if w.Threshold == nil {
+		if w.Threshold == nil || !w.Threshold.Bounded() {
 			continue
 		}
 		for _, r := range w.readings() {

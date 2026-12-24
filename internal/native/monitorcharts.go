@@ -224,7 +224,7 @@ func (u *ui) monitorChart(gtx C, card *sessionCard, cv *chartView, sc *scope, ch
 	ch.spec.legend = len(ch.lines) > 1
 	if cv.png.Clicked(gtx) {
 		// The picture is the chart as it is drawn: its window and options.
-		u.chartPicture(gtx, cv, ch)
+		u.chartPicture(gtx, &cv.st, ch)
 	}
 
 	if sc.follow {

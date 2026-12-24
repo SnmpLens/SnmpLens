@@ -205,7 +205,7 @@ func (u *ui) historyLines(s storage.Session, c *sessionCard, oid string, live ma
 			case mode == modeRate && !calc.IsKey(oid):
 				v = b.AvgRate
 			}
-			by[b.Target] = append(by[b.Target], sample{at, v})
+			by[b.Target] = append(by[b.Target], sample{at: at, v: v})
 		}
 		for i, t := range order {
 			ch.lines = append(ch.lines, line{label: u.anon.shownTarget(labels, t), colour: seriesColour(i, dark), format: format, points: by[t]})
@@ -229,7 +229,7 @@ func (u *ui) historyLines(s storage.Session, c *sessionCard, oid string, live ma
 		l := line{label: u.anon.shownTarget(labels, it.target), colour: seriesColour(it.slot, dark), format: format}
 		for _, p := range ps {
 			if p.target == it.target {
-				l.points = append(l.points, sample{p.at, chartValue(p, mode)})
+				l.points = append(l.points, sample{at: p.at, v: chartValue(p, mode)})
 			}
 		}
 		ch.lines = append(ch.lines, l)

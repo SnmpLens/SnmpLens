@@ -1,3 +1,8 @@
+//go:build !js
+
+// A page runs no program (program.Supported), and has no executable of its own
+// to stand for one.
+
 package engine
 
 import (

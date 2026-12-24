@@ -34,8 +34,6 @@ func StatusDir() (string, error) { return "", ErrUnsupported }
 // ProgramsDir has no service's directory to give.
 func ProgramsDir() (string, error) { return "", ErrUnsupported }
 
-func checkOnlyAdministrators(string, string) error { return ErrUnsupported }
-
 // CheckLocation refuses: there is no service to install.
 func CheckLocation(string) error { return ErrUnsupported }
 

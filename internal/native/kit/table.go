@@ -28,6 +28,9 @@ import (
 // TableColumn is one column of a Table.
 type TableColumn struct {
 	Title string
+	// ID is what the width a person gave the column is kept under; empty, its
+	// title is.
+	ID string
 	// Width is the narrowest the column is drawn; Grow is its share of the
 	// width left over when the columns are narrower than the table. Wider
 	// than the table, they scroll across.
@@ -103,8 +106,8 @@ type TableSort struct {
 
 // Table is the state of a table of data drawn for thousands of rows: only
 // what is on screen is laid out. It finds what its search asks for, sorts by
-// a header, keeps the columns in the order they were dragged into, and is
-// drawn transposed — one row per column, one column per row — for a table of
+// a header, keeps the columns in the order they were dragged into and as wide as
+// they were made, and is drawn transposed — one row per column, one column per row — for a table of
 // many columns and few rows. The selection is kept by the rows' keys, so that
 // it survives a sort or a search; what is done to which row is said in the
 // model's own numbering.
@@ -138,6 +141,13 @@ type Table struct {
 	hbar    widget.Scrollbar
 	page    int // lines on screen, for Page Up and Page Down
 
+	// widths is the width given to each column by the line at the end of its
+	// header, by the column's ID; size is the one being set (tablewidth.go).
+	widths map[string]unit.Dp
+	size   resizing
+	// read says that the page has read this frame's events itself.
+	read bool
+
 	drag struct {
 		on     bool
 		col    int // the column of the model dragged
@@ -170,6 +180,10 @@ type tableRow struct {
 type tableHeader struct {
 	click widget.Clickable
 	drag  int
+	// line is the tag of the line at the header's end, and over whether the
+	// pointer is on it.
+	line int
+	over bool
 }
 
 // laidRow is a line of the screen: a row of the model shown at place i, or
@@ -240,8 +254,10 @@ func (t *Table) MoveColumn(col, to int) {
 // Place is where column col of the model is shown, from 0.
 func (t *Table) Place(col int) int { return slices.Index(t.order, col) }
 
-// ResetColumns shows the columns in the model's order again.
+// ResetColumns shows the columns in the model's order again, each as wide as
+// the model says.
 func (t *Table) ResetColumns() {
+	t.widths = nil
 	for i := range t.order {
 		t.order[i] = i
 	}
@@ -500,10 +516,13 @@ func (t *Table) at(x int) int {
 	return t.order[len(t.order)-1]
 }
 
-// Update reads what was done since the last frame.
+// Update reads what was done since the last frame. A page that has nothing to
+// do about it need not call it: the table reads it when it is drawn.
 func (t *Table) Update(gtx C) []TableEvent {
+	t.read = true
 	var out []TableEvent
 	for col, h := range t.headers {
+		t.updateWidth(gtx, col, h)
 		if t.column(col).Tick {
 			if h.click.Clicked(gtx) && len(t.view) > 0 {
 				gtx.Execute(key.FocusCmd{Tag: t})
@@ -970,6 +989,11 @@ func (s TableStyle) SearchField(gtx C, placeholder string) D {
 // Layout draws the headers and the lines on screen.
 func (s TableStyle) Layout(gtx C) D {
 	t, c := s.t, s.th.C
+	if !t.read {
+		t.Update(gtx)
+		t.refresh(s.m)
+	}
+	t.read = false
 	t.laid = t.laid[:0]
 	t.list.Axis = layout.Vertical
 	width := gtx.Constraints.Max.X
@@ -1039,8 +1063,8 @@ func (s TableStyle) Layout(gtx C) D {
 	)
 }
 
-// place works out where each column shown starts: at its width, the width
-// left shared by the columns that grow. Transposed, the first column, the
+// place works out where each column shown starts: at the width it was given, or
+// its own, the width left shared by the columns that grow and were given none. Transposed, the first column, the
 // columns' titles, is 140 dp, and each entry as wide as the widest column.
 func (s TableStyle) place(gtx C, width int) {
 	t := s.t
@@ -1057,9 +1081,12 @@ func (s TableStyle) place(gtx C, width int) {
 	t.head = 0
 	total, grow := 0, float32(0)
 	for _, c := range t.order {
-		col := s.m.Columns[c]
-		total += gtx.Dp(col.Width)
-		grow += col.Grow
+		if w, set := t.widthOf(c); set {
+			total += gtx.Dp(w)
+			continue
+		}
+		total += gtx.Dp(s.m.Columns[c].Width)
+		grow += s.m.Columns[c].Grow
 	}
 	if n := len(t.order); n > 0 && s.m.Columns[t.order[n-1]].End && (t.list.Position.First > 0 || t.list.Position.BeforeEnd) {
 		// The scroll bar is over the end of the lines, where these figures are.
@@ -1070,7 +1097,9 @@ func (s TableStyle) place(gtx C, width int) {
 	for _, c := range t.order {
 		col := s.m.Columns[c]
 		w := gtx.Dp(col.Width)
-		if spare > 0 && col.Grow > 0 {
+		if made, set := t.widthOf(c); set {
+			w = gtx.Dp(made)
+		} else if spare > 0 && col.Grow > 0 {
 			extra := min(int(float32(spare)*col.Grow/grow), spare-given)
 			given += extra
 			w += extra
@@ -1081,7 +1110,7 @@ func (s TableStyle) place(gtx C, width int) {
 	if given < spare && grow > 0 {
 		// What rounding left goes to the last column that grows.
 		for p := len(t.order) - 1; p >= 0; p-- {
-			if s.m.Columns[t.order[p]].Grow > 0 {
+			if _, set := t.widthOf(t.order[p]); !set && s.m.Columns[t.order[p]].Grow > 0 {
 				for q := p + 1; q < len(t.edges); q++ {
 					t.edges[q] += spare - given
 				}
@@ -1286,6 +1315,7 @@ func (s TableStyle) headers(gtx C) D {
 		}
 	}
 	paint.FillShape(gtx.Ops, c.Border, clip.Rect{Min: image.Pt(0, height), Max: whole}.Op())
+	s.lines(gtx, height)
 	return D{Size: whole}
 }
 

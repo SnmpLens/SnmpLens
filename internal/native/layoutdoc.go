@@ -2,6 +2,8 @@ package native
 
 import (
 	"encoding/json"
+	"maps"
+	"slices"
 	"time"
 
 	"gioui.org/op"
@@ -11,7 +13,8 @@ import (
 )
 
 // The sizes a person drags in this window — the MIB panel's width, the
-// problem table's height — are kept from one session to the next, as the
+// problem table's height, the sides of the Targets window and its table's
+// columns — are kept from one session to the next, as the
 // webview keeps its own in localStorage: a document of this window's, which
 // the webview neither reads nor writes, since its pixels are not these.
 
@@ -22,6 +25,16 @@ const nativeLayoutKey = "snmplens_native_layout"
 type nativeLayout struct {
 	MibPanelWidth  float32 `json:"mibPanelWidth,omitempty"`
 	ProblemsHeight float32 `json:"problemsHeight,omitempty"`
+	TargetsSide    float32 `json:"targetsSide,omitempty"`
+	TargetsPane    float32 `json:"targetsPane,omitempty"`
+	// TargetsColumns is the width given to each column of the table of targets,
+	// by targetColumnIDs.
+	TargetsColumns map[string]unit.Dp `json:"targetsColumns,omitempty"`
+}
+
+func (l nativeLayout) equal(o nativeLayout) bool {
+	return l.MibPanelWidth == o.MibPanelWidth && l.ProblemsHeight == o.ProblemsHeight &&
+		l.TargetsSide == o.TargetsSide && l.TargetsPane == o.TargetsPane && maps.Equal(l.TargetsColumns, o.TargetsColumns)
 }
 
 // readNativeLayout reads the document, each size within the bounds its
@@ -37,6 +50,15 @@ func readNativeLayout(raw string) nativeLayout {
 	if h := unit.Dp(l.ProblemsHeight); h < problemsMin || h > 4000 {
 		l.ProblemsHeight = 0
 	}
+	if w := l.TargetsSide; w < minTargetsSide || w > maxTargetsSide {
+		l.TargetsSide = 0
+	}
+	if w := l.TargetsPane; w < minTargetsPane || w > maxTargetsPane {
+		l.TargetsPane = 0
+	}
+	maps.DeleteFunc(l.TargetsColumns, func(id string, w unit.Dp) bool {
+		return !slices.Contains(targetColumnIDs[:], id) || w < kit.MinColumnWidth || w > kit.MaxColumnWidth
+	})
 	return l
 }
 
@@ -58,6 +80,8 @@ const layoutSettle = 600 * time.Millisecond
 func (u *ui) adoptLayout(l nativeLayout) {
 	u.panel.width = unit.Dp(l.MibPanelWidth)
 	u.editor.table.height = unit.Dp(l.ProblemsHeight)
+	u.targets.left.width, u.targets.right.width = unit.Dp(l.TargetsSide), unit.Dp(l.TargetsPane)
+	u.targets.table.SetWidths(l.TargetsColumns)
 	u.layoutDoc = layoutKeeper{read: true, saved: l, pending: l}
 }
 
@@ -67,11 +91,13 @@ func (u *ui) keepLayout(gtx C) {
 	if !k.read {
 		return
 	}
-	cur := nativeLayout{MibPanelWidth: float32(u.panel.width), ProblemsHeight: float32(u.editor.table.height)}
-	if cur == k.saved {
+	d := &u.targets
+	cur := nativeLayout{MibPanelWidth: float32(u.panel.width), ProblemsHeight: float32(u.editor.table.height),
+		TargetsSide: float32(d.left.width), TargetsPane: float32(d.right.width), TargetsColumns: d.table.Widths()}
+	if cur.equal(k.saved) {
 		return
 	}
-	if cur != k.pending {
+	if !cur.equal(k.pending) {
 		k.pending, k.since = cur, gtx.Now
 	}
 	if due := k.since.Add(layoutSettle); gtx.Now.Before(due) {

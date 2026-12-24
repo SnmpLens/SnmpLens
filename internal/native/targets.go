@@ -12,6 +12,7 @@ import (
 
 	"gioui.org/io/key"
 	"gioui.org/layout"
+	"gioui.org/unit"
 	"gioui.org/widget"
 
 	"SnmpLens/internal/app"
@@ -129,6 +130,9 @@ type targetsDialog struct {
 	groupTips                      [3]kit.Tip
 
 	table kit.Table
+	// left is the column of what there is and right the panel, each as
+	// wide as it was made.
+	left, right edged
 	// rows are the targets of the scope, cols the columns shown, version what
 	// tells the table that they changed. stale asks for them to be worked out
 	// again.
@@ -138,6 +142,8 @@ type targetsDialog struct {
 	stale   bool
 	masked  bool
 	room    int // the width the columns were chosen for, in dp
+	// fitted is the widths a person gave them when they were.
+	fitted  map[string]unit.Dp
 	sortBy  int
 	sortEnd bool
 	tally   targetTally
@@ -251,7 +257,11 @@ func targetAddresses(list []app.Target) []string {
 func (u *ui) openTargets(started bool) {
 	d := &u.targets
 	at, by, end, sorted, run := d.at, d.sortBy, d.sortEnd, d.table.Sort.On, d.add.run
+	left, right, widths := d.left.width, d.right.width, d.table.Widths()
 	*d = targetsDialog{open: true, book: u.app.Targets(), at: at, sortBy: by, sortEnd: end, stale: true}
+	// What was arranged stays from one opening to the next.
+	d.left.width, d.right.width = left, right
+	d.table.SetWidths(widths)
 	// A detection the window was closed on never answers this one.
 	d.add.run = run
 	if !sorted {
@@ -585,6 +595,9 @@ func (u *ui) arrangeTargets() {
 // targetColumns is each column's width in dp, in the order they are shown.
 var targetColumns = [...]int{colTick: 40, colState: 96, colName: 130, colAddress: 136, colPlace: 150, colGroup: 112, colAccess: 128}
 
+// targetColumnIDs is what the width a person gives each is kept under.
+var targetColumnIDs = [...]string{colTick: "tick", colState: "state", colName: "name", colAddress: "address", colPlace: "place", colGroup: "group", colAccess: "access"}
+
 // chooseColumns is the columns there is something to say in and room for:
 // width is what the table has, in dp. Those that do not fit go, the least
 // needed first, rather than a table to scroll across: the panel says it all.
@@ -597,13 +610,22 @@ func (d *targetsDialog) chooseColumns(width int) {
 		cols = append(cols, colGroup)
 	}
 	cols = append(cols, colAccess)
+	// One made narrower leaves room for the others; one made wider takes none
+	// of theirs, the table scrolling across then.
+	d.fitted = d.table.Widths()
+	takes := func(c int) int {
+		if w, ok := d.fitted[targetColumnIDs[c]]; ok {
+			return min(targetColumns[c], int(w))
+		}
+		return targetColumns[c]
+	}
 	total := 0
 	for _, c := range cols {
-		total += targetColumns[c]
+		total += takes(c)
 	}
 	for _, c := range []int{colGroup, colAccess, colPlace} {
 		if i := slices.Index(cols, c); width > 0 && total > width && i >= 0 {
-			cols, total = slices.Delete(cols, i, i+1), total-targetColumns[c]
+			cols, total = slices.Delete(cols, i, i+1), total-takes(c)
 		}
 	}
 	d.room, d.cols = width, cols

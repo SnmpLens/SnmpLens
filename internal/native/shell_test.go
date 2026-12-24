@@ -456,7 +456,7 @@ func TestTheMibPanelIsResized(t *testing.T) {
 			t.Errorf("%v %v: width %v, want %v", k.mods, k.name, s.u.panel.width, k.want)
 		}
 	}
-	if w := s.u.panel.widthIn(s.gtx, 10000); w != int(minPanelWidth) {
+	if w := s.u.panel.widthIn(s.gtx, panelWidth, 10000); w != int(minPanelWidth) {
 		t.Errorf("the panel is drawn %d px wide", w)
 	}
 }

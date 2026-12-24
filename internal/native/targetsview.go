@@ -3,6 +3,7 @@ package native
 import (
 	"image"
 	"image/color"
+	"maps"
 	"strconv"
 	"strings"
 	"time"
@@ -26,6 +27,13 @@ import (
 const (
 	targetsSide = 200
 	targetsPane = 340
+	// The two sides are as wide as they are made, within these bounds and what
+	// leaves the table targetsTable.
+	minTargetsSide = 150
+	maxTargetsSide = 420
+	minTargetsPane = 280
+	maxTargetsPane = 720
+	targetsTable   = 420
 	// targetsThree is the narrowest window with its three columns: under it
 	// the left one is a list to pull down. Under targetsTwo the panel covers
 	// the table.
@@ -111,10 +119,27 @@ func (u *ui) targetsBody(gtx C, f frame) D {
 	if d.over && (d.showing || d.adding) {
 		return pane(gtx)
 	}
+	// What the window has for each side, the other being as it is: a window
+	// made smaller takes from them, and gives it back.
+	var left, right int
+	if !d.over {
+		room := size.X - gtx.Dp(targetsTable)
+		if three {
+			room -= d.left.widthIn(gtx, targetsSide, gtx.Dp(maxTargetsSide))
+		}
+		room = max(gtx.Dp(minTargetsPane), room)
+		d.right.update(gtx, targetsPane, minTargetsPane, maxTargetsPane, gtx.Metric.PxToDp(room), true)
+		right = d.right.widthIn(gtx, targetsPane, room)
+	}
+	if three {
+		room := max(gtx.Dp(minTargetsSide), size.X-gtx.Dp(targetsTable)-right)
+		d.left.update(gtx, targetsSide, minTargetsSide, maxTargetsSide, gtx.Metric.PxToDp(room), false)
+		left = d.left.widthIn(gtx, targetsSide, room)
+	}
 	var children []layout.FlexChild
 	if three {
 		children = append(children, layout.Rigid(func(gtx C) D {
-			gtx.Constraints = layout.Exact(image.Pt(gtx.Dp(targetsSide), size.Y))
+			gtx.Constraints = layout.Exact(image.Pt(left, size.Y))
 			return u.targetLists(gtx)
 		}), line)
 	}
@@ -124,11 +149,18 @@ func (u *ui) targetsBody(gtx C, f frame) D {
 	}))
 	if !d.over {
 		children = append(children, line, layout.Rigid(func(gtx C) D {
-			gtx.Constraints = layout.Exact(image.Pt(gtx.Dp(targetsPane), size.Y))
+			gtx.Constraints = layout.Exact(image.Pt(right, size.Y))
 			return pane(gtx)
 		}))
 	}
-	return layout.Flex{}.Layout(gtx, children...)
+	dims := layout.Flex{}.Layout(gtx, children...)
+	if three {
+		d.left.between(gtx, u.th, left, size.Y, left)
+	}
+	if !d.over {
+		d.right.between(gtx, u.th, size.X-right-gtx.Dp(1), size.Y, right)
+	}
+	return dims
 }
 
 // targetPane is the panel on the right: the targets being added, those ticked,
@@ -527,7 +559,8 @@ func (u *ui) groupNameField(gtx C) D {
 func (u *ui) targetTable(gtx C, pull bool) D {
 	d := &u.targets
 	th, tr := u.th, u.tr
-	if room := int(gtx.Metric.PxToDp(gtx.Constraints.Max.X)); room != d.room {
+	if room := int(gtx.Metric.PxToDp(gtx.Constraints.Max.X)); room != d.room ||
+		!d.table.Resizing() && !maps.Equal(d.fitted, d.table.Widths()) {
 		d.chooseColumns(room)
 	}
 	return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
@@ -691,7 +724,7 @@ func (u *ui) placeText(p app.TargetPlace, whole bool) string {
 func (u *ui) targetModel() kit.TableModel {
 	d, tr := &u.targets, u.tr
 	head := func(c int) kit.TableColumn {
-		out := kit.TableColumn{Width: unit.Dp(targetColumns[c])}
+		out := kit.TableColumn{ID: targetColumnIDs[c], Width: unit.Dp(targetColumns[c])}
 		switch c {
 		case colTick:
 			out.Tick, out.NoSort = true, true

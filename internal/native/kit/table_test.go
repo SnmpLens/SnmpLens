@@ -509,3 +509,25 @@ func TestATablesBoxesChooseSeveralRows(t *testing.T) {
 		t.Error("the header's box said nothing")
 	}
 }
+
+// A table whose page reads none of its events sorts, selects and scrolls all
+// the same: its headers say that they are pressed.
+func TestATableNobodyReadsWorks(t *testing.T) {
+	h := newHarness(500)
+	var tb Table
+	w := walkOf(12)
+	draw := h.table(&tb, w)
+	h.frame(draw)
+	h.clickWith(image.Pt(40, 10), 0)
+	h.frame(draw)
+	h.clickWith(image.Pt(40, 10), 0)
+	h.frame(draw)
+	if !tb.Sort.On || !tb.Sort.Desc || tb.Rows()[0] != 11 {
+		t.Errorf("sorted %+v, first row %d", tb.Sort, tb.Rows()[0])
+	}
+	h.clickWith(image.Pt(200, rowY(2)), 0)
+	h.frame(draw)
+	if got := tb.Selection(); !slices.Equal(got, []int{9}) {
+		t.Errorf("selected %v", got)
+	}
+}

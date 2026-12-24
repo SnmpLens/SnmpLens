@@ -365,6 +365,14 @@ section's.
 which the classic window does not show and must keep (`withPlaces` in `utils/targets.js`: it renames and deletes targets
 too). What the device declares, sysLocation, is another thing and is never written over it.
 
+**A width is set by a line** (`internal/native/edged.go`, `kit/tablewidth.go`): `edged` is the handle of the MIB panel
+and of the two sides of the Targets window, and every `kit.Table` has one at the end of each header but the last, whose
+column takes what the others leave. The columns before the one dragged are held as drawn, or one that grows would give up
+its room and move the line away from the pointer; those after it share what is left, then the table scrolls. A width is
+kept by the column's `ID`, or its title, since which columns there are changes. A double press gives the first width back.
+A table whose page calls no `Update` reads its own events when it is drawn: a dozen of them had headers that said they
+were pressed and never sorted.
+
 **The Operations tab is the webview's** (`internal/native/operations.go`, `operationsview.go`, `opset.go`), for GET,
 SET, GETNEXT, GETBULK and WALK so far: sent through `Lifecycle.RunOperation` (`internal/app/operations.go`), one request
 a set of identifiers as the renderer groups the targets, and remembered in the history as the webview remembers it. An
@@ -677,12 +685,12 @@ SNMPv3 user is drawn as a password (`anonMask`). A goroutine reads the mode only
 The exports follow the webview's: History's and the topology's SVG masked, a chart's CSV carrying its masked lines,
 and the comparisons, the port map and discovery written as they were read.
 
-**The settings' footer is the webview's** (`debug.go`, `settings.go`): the SNMP debug panel under the pages, read
-every second while it is on and shown and masked in Anonymous Mode; and Reset, which ASKS first — the webview's acts
-at once, and the targets, the profiles and the key sealing their credentials go with the settings document. The sizes
-dragged in this window (the MIB panel's width, the problem table's height) are a document of its own,
-`snmplens_native_layout` (`layoutdoc.go`), written once a drag has settled and never before the one kept was read; the
-webview keeps its pixels in localStorage and never writes it.
+**The settings' footer is the webview's** (`debug.go`, `settings.go`): the SNMP debug panel under the pages, read every
+second while it is on and shown and masked in Anonymous Mode; and Reset, which ASKS first — the webview's acts at once,
+and the targets, the profiles and the key sealing their credentials go with the settings document. The sizes dragged in
+this window (the MIB panel's width, the problem table's height, the sides and the columns of the Targets window) are a
+document of its own, `snmplens_native_layout` (`layoutdoc.go`), written once a drag has settled and never before the one
+kept was read; the webview keeps its pixels in localStorage and never writes it.
 
 **Files come and go through the system's dialogs** (`internal/native/files.go`, `dialog_*.go`, `clip*.go`), which
 `app.Desktop`'s are too: the FileChooser portal on Linux, which is GNOME's or KDE's own dialog and the only one a

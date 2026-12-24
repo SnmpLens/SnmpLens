@@ -12,12 +12,15 @@ func TestTheSizesKeptAreReadWithinTheirBounds(t *testing.T) {
 	for raw, want := range map[string]nativeLayout{
 		``:  {},
 		`{`: {},
-		`{"mibPanelWidth":420,"problemsHeight":260}`: {MibPanelWidth: 420, ProblemsHeight: 260},
-		`{"mibPanelWidth":90,"problemsHeight":10}`:   {},
-		`{"mibPanelWidth":9000}`:                     {},
-		`{"problemsHeight":72}`:                      {ProblemsHeight: 72},
+		`{"mibPanelWidth":420,"problemsHeight":260}`:              {MibPanelWidth: 420, ProblemsHeight: 260},
+		`{"mibPanelWidth":90,"problemsHeight":10}`:                {},
+		`{"mibPanelWidth":9000}`:                                  {},
+		`{"problemsHeight":72}`:                                   {ProblemsHeight: 72},
+		`{"targetsSide":260,"targetsPane":500}`:                   {TargetsSide: 260, TargetsPane: 500},
+		`{"targetsSide":20,"targetsPane":5000}`:                   {},
+		`{"targetsColumns":{"name":300,"address":3,"other":200}}`: {TargetsColumns: map[string]unit.Dp{"name": 300}},
 	} {
-		if got := readNativeLayout(raw); got != want {
+		if got := readNativeLayout(raw); !got.equal(want) {
 			t.Errorf("readNativeLayout(%q) = %+v, want %+v", raw, got, want)
 		}
 	}
@@ -36,6 +39,8 @@ func TestTheSizesDraggedAreKeptOnceTheySettle(t *testing.T) {
 		t.Fatalf("adopted %v and %v", s.u.panel.width, s.u.editor.table.height)
 	}
 	s.u.panel.width, s.u.editor.table.height = 480, unit.Dp(260)
+	s.u.targets.left.width, s.u.targets.right.width = 260, 500
+	s.u.targets.table.SetWidths(map[string]unit.Dp{"name": 300})
 	s.frame()
 	s.app.stateMu.Lock()
 	_, early := s.app.state[nativeLayoutKey]
@@ -51,7 +56,7 @@ func TestTheSizesDraggedAreKeptOnceTheySettle(t *testing.T) {
 		defer s.app.stateMu.Unlock()
 		return json.Unmarshal([]byte(s.app.state[nativeLayoutKey]), &kept) == nil
 	})
-	if kept != (nativeLayout{MibPanelWidth: 480, ProblemsHeight: 260}) {
+	if !kept.equal(nativeLayout{MibPanelWidth: 480, ProblemsHeight: 260, TargetsSide: 260, TargetsPane: 500, TargetsColumns: map[string]unit.Dp{"name": 300}}) {
 		t.Errorf("kept %+v", kept)
 	}
 }

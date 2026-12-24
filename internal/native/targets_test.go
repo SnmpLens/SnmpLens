@@ -9,7 +9,10 @@ import (
 	"testing"
 	"time"
 
+	"gioui.org/f32"
 	"gioui.org/io/key"
+	"gioui.org/io/pointer"
+	"gioui.org/unit"
 	"gioui.org/widget"
 
 	"SnmpLens/internal/app"
@@ -747,5 +750,87 @@ func TestAddressesSortAsAddresses(t *testing.T) {
 	slices.SortFunc(got, func(a, b string) int { return kit.NaturalCompare(addressOrder(a), addressOrder(b)) })
 	if !slices.Equal(got, want) {
 		t.Errorf("%v", got)
+	}
+}
+
+// The two sides are as wide as they are made, the table keeping its room, and
+// so are its columns; closed and opened again, the window is as it was left.
+func TestTheSidesOfTheTargetsAreResized(t *testing.T) {
+	s, d := openedTargets(t, 1500)
+	drag := func(from, to, y float32) {
+		t.Helper()
+		s.r.Queue(pointer.Event{Kind: pointer.Press, Source: pointer.Mouse, Buttons: pointer.ButtonPrimary, Position: f32.Pt(from, y)})
+		s.frame()
+		for _, x := range []float32{(from + to) / 2, to} {
+			s.r.Queue(pointer.Event{Kind: pointer.Move, Source: pointer.Mouse, Buttons: pointer.ButtonPrimary, Position: f32.Pt(x, y)})
+			s.frame()
+		}
+		s.r.Queue(pointer.Event{Kind: pointer.Release, Source: pointer.Mouse, Buttons: pointer.ButtonPrimary, Position: f32.Pt(to, y)})
+		s.frame()
+	}
+	// The dialog leaves 24 dp around it.
+	const from, to = 24, 1500 - 24
+	drag(from+targetsSide+1, from+targetsSide+61, 700)
+	if d.left.width != targetsSide+60 || d.left.drawnAt != targetsSide+60 {
+		t.Errorf("the left column is %v, drawn %d", d.left.width, d.left.drawnAt)
+	}
+	drag(to-targetsPane, to-targetsPane-100, 700)
+	if d.right.width != targetsPane+100 || d.right.drawnAt != targetsPane+100 {
+		t.Errorf("the panel is %v, drawn %d", d.right.width, d.right.drawnAt)
+	}
+	// What is dragged too far stops where the table has the room it needs.
+	drag(to-targetsPane-100, from, 700)
+	if got := float32(d.right.width); got != maxTargetsPane {
+		t.Errorf("the panel is dragged to %v", got)
+	}
+	drag(from+targetsSide+61, to, 700)
+	if room := unit.Dp(to - from - targetsTable - maxTargetsPane); d.left.width != room {
+		t.Errorf("the left column is dragged to %v, want %v", d.left.width, room)
+	}
+	// From the keyboard, the arrows move the line and not the width.
+	s.gtx.Execute(key.FocusCmd{Tag: &d.right.resize})
+	s.frame()
+	s.press(key.NameRightArrow, 0)
+	s.press(key.NameRightArrow, key.ModShift)
+	if d.right.width != maxTargetsPane-60 {
+		t.Errorf("the arrows made the panel %v", d.right.width)
+	}
+	d.table.SetWidths(map[string]unit.Dp{"name": 222})
+	s.u.closeTargets()
+	s.frame()
+	s.u.openTargets(true)
+	s.frame()
+	if d.right.width != maxTargetsPane-60 || d.table.Widths()["name"] != 222 {
+		t.Errorf("opened again: the panel %v, the columns %v", d.right.width, d.table.Widths())
+	}
+	// A window made smaller takes from the sides without forgetting them.
+	s.size.X = 1000
+	s.frame()
+	if d.right.width != maxTargetsPane-60 || d.right.drawnAt != 1000-48-targetsTable {
+		t.Errorf("in a window of 1000: %v, drawn %d", d.right.width, d.right.drawnAt)
+	}
+}
+
+// A column made narrower leaves room for one that had none; one made wider
+// takes nobody's, the table scrolling across.
+func TestColumnsMadeNarrowerLeaveRoomForOthers(t *testing.T) {
+	s, d := openedTargets(t, 1500)
+	s.app.book.SetPlace("10.0.0.1", app.TargetPlace{Site: "Lyon"})
+	s.u.readTargets(s.app.book)
+	all := []int{colTick, colState, colName, colAddress, colPlace, colGroup, colAccess}
+	d.left.width, d.right.width = 300, 500 // 650 for the table
+	s.frame()
+	if want := []int{colTick, colState, colName, colAddress, colPlace}; !slices.Equal(d.cols, want) {
+		t.Fatalf("columns %v, want %v", d.cols, want)
+	}
+	d.table.SetWidths(map[string]unit.Dp{"name": 60, "address": 90, "access": 90})
+	s.frame()
+	if !slices.Equal(d.cols, all) {
+		t.Errorf("names and addresses narrower: columns %v", d.cols)
+	}
+	d.table.SetWidths(map[string]unit.Dp{"name": 60, "address": 90, "access": 90, "place": 600})
+	s.frame()
+	if !slices.Equal(d.cols, all) {
+		t.Errorf("the location wider: columns %v", d.cols)
 	}
 }

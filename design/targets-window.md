@@ -13,6 +13,11 @@ It is a window over the whole application now, of three columns. The classic win
   location too.
 - **On the right**, the target that is open; or those chosen, from the second one on; or those being added.
 
+The two sides are widened by the line between them and the table, as the MIB panel is, by the pointer or the arrows, and
+the table keeps room for its first columns. Its columns are widened by the line at the end of their header. One made
+narrower leaves room for those that had none; one made wider makes the table scroll. All of it is kept from one session
+to the next.
+
 A click opens a target and a box chooses it, and the two are apart: ticking four must not choose five. A click elsewhere
 lets go of those chosen, and so does Escape.
 

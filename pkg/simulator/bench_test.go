@@ -238,7 +238,7 @@ func TestTheCoreKnowsEveryStationsAddress(t *testing.T) {
 			for i := range b16 {
 				fmt.Sscan(parts[3+i], &b16[i])
 			}
-			v6 = benchPrefix6(30).Contains(netip.AddrFrom16(b16))
+			v6 = benchPrefix6(0, 30).Contains(netip.AddrFrom16(b16))
 		}
 	}
 	if !v4 || !v6 {

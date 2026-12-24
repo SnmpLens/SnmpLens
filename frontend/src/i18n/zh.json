@@ -2089,8 +2089,12 @@
         "latencyJitter": "延迟 {ms} ± {jitter} ms",
         "loss": "丢包 {percent} %",
         "error": "{error} {percent} %",
-        "counters": "计数器 ×{speed}"
-      }
+        "counters": "计数器 ×{speed}",
+        "outage": "每 {minutes} 分钟静默 {seconds} 秒"
+      },
+      "outage": "故障",
+      "outageFor": "秒，每",
+      "outageEvery": "分钟"
     },
     "tab": {
       "identity": "设备",
@@ -2946,7 +2950,59 @@
       "supposed": "根据 MAC 表推测",
       "supposedAlone": "推测：交换机在此端口上只学习到了它的 MAC 地址。",
       "supposedAmong": "推测：此端口上除它的 MAC 地址外还学习到 {count} 个其他地址，因此两者之间可能还有其他设备。",
-      "supposedBeyond": "推测：它的 MAC 地址是在通往此处的端口上学习到的。"
+      "supposedBeyond": "推测：它的 MAC 地址是在通往此处的端口上学习到的。",
+      "tooMany": "已有 {count} 张地图：请先删除一张。"
+    },
+    "simnet": {
+      "title": "网络",
+      "generate": "生成网络…",
+      "formTitle": "生成一个设备网络",
+      "defaultName": "模拟网络",
+      "intro": "路由器、交换机、无线接入点、电话、服务器、打印机和 UPS，彼此连线，并有各自的子网：相当于把整个公司放进 SnmpLens。它们只在本机上响应，每台都可以像手动创建的设备一样打开和修改。",
+      "devices": "设备",
+      "sites": "站点",
+      "memory": "运行时大约占用 {size} MB 内存。",
+      "nameTaken": "已有同名的网络。",
+      "targets": "添加到目标",
+      "targetsHint": "放入以该网络命名的分组，并使用同名的凭据配置。操作会发送到所有已启用的目标：停止的网络，其目标会被搁置；在“目标”对话框中可以一次停用整个分组。",
+      "quiet": "部分设备不向邻居通告自己",
+      "quietHint": "没有 LLDP 或 CDP 的打印机、UPS、探头和存储，这很常见：地图会在交换机的 MAC 表中找到它们。",
+      "outages": "偶尔发生故障",
+      "outagesHint": "十分之一的设备每隔 15 到 45 分钟会停止响应两三分钟。",
+      "traps": "偶尔发送通知",
+      "trapsHint": "整个网络大约每 20 秒一条，发送到本机端口 {port}：请启动 Trap 监听以接收。",
+      "create": "创建并启动",
+      "made": "{name}：已启动 {count} / {total} 台设备",
+      "failed": "{name}：{count, plural, other {# 台设备未启动}}：{error}",
+      "noTargets": "{name}：无法将设备添加到目标：{error}",
+      "targeted": "{name}：{count, plural, other {# 台设备在目标中}}",
+      "deleted": "已删除 {name} 及其设备、目标和地图",
+      "about": "{count, plural, other {# 台设备}}，{sites, plural, other {# 个站点}}",
+      "running": "{count} / {total} 正在运行",
+      "starting": "已启动 {count} / {total}",
+      "startAll": "全部启动",
+      "stopAll": "全部停止",
+      "openMap": "打开其地图",
+      "target": "添加到目标",
+      "find": "查找设备：名称、型号、地址、位置…",
+      "cables": "{count, plural, other {同一生成网络内设备之间的 # 条连线未列出。}}",
+      "quietChip": "不向邻居通告",
+      "use": {
+        "users": "用户",
+        "printers": "打印机",
+        "voice": "电话",
+        "servers": "服务器",
+        "devices": "网络设备"
+      }
+    },
+    "pick": {
+      "of": "{count} / {total}",
+      "find": "查找设备…",
+      "more": "{count, plural, other {另有 # 台：请缩小搜索范围}}"
+    },
+    "targets": {
+      "allOff": "全部停用",
+      "allOn": "全部启用"
     }
   }
 }

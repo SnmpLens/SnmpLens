@@ -1,6 +1,7 @@
 package app
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -167,6 +168,11 @@ type SimulatedDevice struct {
 	// values it answers in place of its model's.
 	Params    map[string]int       `json:"params"`
 	Overrides []simulator.Override `json:"overrides"`
+	// Network is the generated network it is of, if any (simnetwork.go), and
+	// Quiet a device that says nothing to its neighbours.
+	Network string `json:"network"`
+	Site    int    `json:"site"`
+	Quiet   bool   `json:"quiet"`
 }
 
 // SimulatedTraps is what a simulated device sends, as the list shows it: the
@@ -236,6 +242,7 @@ func (s *simulatorService) view(d simulator.Device) SimulatedDevice {
 		Running: running, Packets: stats.Packets, Traps: traps,
 		Location: d.Location, Contact: d.Contact, AutoStart: d.AutoStart, Faults: d.Faults,
 		Params: maps.Clone(d.Params), Overrides: append([]simulator.Override{}, d.Overrides...),
+		Network: d.Network, Site: d.Site, Quiet: d.Quiet,
 	}
 }
 
@@ -373,8 +380,11 @@ func (a *App) SimulatorSaveDevice(d simulator.Device) (SimulatedDevice, error) {
 	} else if i = s.index(d.ID); i < 0 {
 		return SimulatedDevice{}, fmt.Errorf("there is no simulated device %q", d.ID)
 	} else {
-		// The faults too: they are set while the device runs, never in the editor.
-		d.EngineID, d.EngineBoots, d.Faults = s.devices[i].EngineID, s.devices[i].EngineBoots, s.devices[i].Faults
+		// The faults too: they are set while the device runs, never in the editor,
+		// which does not know of a generated network either.
+		was := s.devices[i]
+		d.EngineID, d.EngineBoots, d.Faults = was.EngineID, was.EngineBoots, was.Faults
+		d.Network, d.Site, d.Quiet = was.Network, was.Site, was.Quiet
 	}
 	if err := d.Validate(); err != nil {
 		return SimulatedDevice{}, err
@@ -533,18 +543,30 @@ func (a *App) startAutoSimulated() {
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	started := false
-	for i, d := range s.devices {
-		if !d.AutoStart {
-			continue
+	var ids []string
+	var resting []simulator.Device
+	for _, d := range s.devices {
+		if d.AutoStart {
+			ids = append(ids, d.ID)
+		} else if d.Network != "" {
+			resting = append(resting, d)
 		}
-		if err := a.startSimulatedLocked(s, i); err != nil {
-			log.Printf("simulator: %s did not start with the application: %v", d.Name, err)
-			continue
-		}
-		started = true
 	}
-	if started {
+	if err := a.activateTargets(resting, false); err != nil {
+		log.Printf("simulator: %v", err)
+	}
+	if len(ids) == 0 {
+		return
+	}
+	started, failed := a.startManyLocked(context.Background(), s, ids, nil)
+	for id, err := range failed {
+		name := id
+		if i := s.index(id); i >= 0 {
+			name = s.devices[i].Name
+		}
+		log.Printf("simulator: %s did not start with the application: %v", name, err)
+	}
+	if started > 0 {
 		a.emitSimulatorChanged()
 	}
 }
@@ -593,6 +615,11 @@ func (a *App) simulatorSecrets(id string) (simulator.DeviceSecrets, error) {
 	if err != nil {
 		return out, fmt.Errorf("reading the device's credentials: %w", err)
 	}
+	return readDeviceSecrets(raw)
+}
+
+func readDeviceSecrets(raw string) (simulator.DeviceSecrets, error) {
+	out := simulator.DeviceSecrets{Users: map[string]simulator.UserSecrets{}}
 	if err := json.Unmarshal([]byte(raw), &out); err != nil {
 		return out, fmt.Errorf("reading the device's credentials: %w", err)
 	}

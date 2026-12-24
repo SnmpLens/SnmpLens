@@ -2089,8 +2089,12 @@
         "latencyJitter": "Latenz {ms} ± {jitter} ms",
         "loss": "Verlust {percent} %",
         "error": "{error} {percent} %",
-        "counters": "Zähler ×{speed}"
-      }
+        "counters": "Zähler ×{speed}",
+        "outage": "stumm {seconds} s alle {minutes} min"
+      },
+      "outage": "Ausfälle",
+      "outageFor": "s, alle",
+      "outageEvery": "min"
     },
     "tab": {
       "identity": "Gerät",
@@ -2946,7 +2950,59 @@
       "supposed": "aus den MAC-Tabellen vermutet",
       "supposedAlone": "Vermutet: Seine MAC-Adresse ist die einzige, die der Switch an diesem Port gelernt hat.",
       "supposedAmong": "Vermutet: Seine MAC-Adresse ist an diesem Port zusammen mit {count, plural, one {# anderen} other {# anderen}} gelernt, es kann also etwas dazwischen liegen.",
-      "supposedBeyond": "Vermutet: Seine MAC-Adresse ist an einem Port gelernt, der hierher führt."
+      "supposedBeyond": "Vermutet: Seine MAC-Adresse ist an einem Port gelernt, der hierher führt.",
+      "tooMany": "Es gibt bereits {count} Karten: Löschen Sie zuerst eine."
+    },
+    "simnet": {
+      "title": "Netze",
+      "generate": "Netz erzeugen…",
+      "formTitle": "Ein Netz von Geräten erzeugen",
+      "defaultName": "Simuliertes Netz",
+      "intro": "Router, Switches, Access Points, Telefone, Server, Drucker und USVs, miteinander verkabelt und in eigenen Subnetzen: SnmpLens mit einem ganzen Unternehmen darin. Sie antworten nur auf diesem Rechner, und jedes lässt sich öffnen und ändern wie ein von Hand angelegtes.",
+      "devices": "Geräte",
+      "sites": "Standorte",
+      "memory": "Sie belegen etwa {size} MB Speicher, solange sie laufen.",
+      "nameTaken": "Ein Netz mit diesem Namen gibt es bereits.",
+      "targets": "Zu den Zielen hinzufügen",
+      "targetsHint": "In einer Gruppe und mit einem Zugangsprofil, die nach dem Netz benannt sind. Eine Operation geht an jedes aktive Ziel: Die eines gestoppten Netzes werden beiseitegelegt, und der Dialog „Ziele“ schaltet eine ganze Gruppe ab.",
+      "quiet": "Manche Geräte sagen ihren Nachbarn nichts",
+      "quietHint": "Drucker, USVs, Sonden und Speicher ohne LLDP oder CDP, wie es viele sind: Die Karte findet sie in den MAC-Tabellen der Switches.",
+      "outages": "Ab und zu Ausfälle",
+      "outagesHint": "Eines von zehn Geräten antwortet alle 15 bis 45 Minuten für zwei oder drei Minuten nicht.",
+      "traps": "Ab und zu Benachrichtigungen",
+      "trapsHint": "Etwa eine alle 20 Sekunden für das ganze Netz, an diesen Rechner auf Port {port}: Starten Sie den Trap-Empfänger, um sie zu erhalten.",
+      "create": "Erzeugen und starten",
+      "made": "{name}: {count} von {total} Geräten gestartet",
+      "failed": "{name}: {count, plural, one {# Gerät ist nicht gestartet} other {# Geräte sind nicht gestartet}}: {error}",
+      "noTargets": "{name}: Die Geräte konnten nicht zu den Zielen hinzugefügt werden: {error}",
+      "targeted": "{name}: {count, plural, one {# Gerät unter den Zielen} other {# Geräte unter den Zielen}}",
+      "deleted": "{name} gelöscht, mit seinen Geräten, Zielen und seiner Karte",
+      "about": "{count, plural, one {# Gerät} other {# Geräte}}, {sites, plural, one {# Standort} other {# Standorte}}",
+      "running": "{count} von {total} laufen",
+      "starting": "{count} von {total} gestartet",
+      "startAll": "Alle starten",
+      "stopAll": "Alle stoppen",
+      "openMap": "Karte öffnen",
+      "target": "Zu den Zielen",
+      "find": "Gerät suchen: Name, Modell, Adresse, Ort…",
+      "cables": "{count, plural, one {# Kabel zwischen Geräten eines erzeugten Netzes ist nicht aufgeführt.} other {# Kabel zwischen Geräten desselben erzeugten Netzes sind nicht aufgeführt.}}",
+      "quietChip": "sagt seinen Nachbarn nichts",
+      "use": {
+        "users": "Benutzer",
+        "printers": "Drucker",
+        "voice": "Telefone",
+        "servers": "Server",
+        "devices": "Netzwerkgeräte"
+      }
+    },
+    "pick": {
+      "of": "{count} von {total}",
+      "find": "Gerät suchen…",
+      "more": "{count, plural, one {und # weiteres: Suche verfeinern} other {und # weitere: Suche verfeinern}}"
+    },
+    "targets": {
+      "allOff": "Alle abschalten",
+      "allOn": "Alle einschalten"
     }
   }
 }

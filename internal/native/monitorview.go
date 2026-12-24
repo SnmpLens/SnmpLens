@@ -268,23 +268,12 @@ func (u *ui) targetChips(gtx C) D {
 	if len(avail) == 0 {
 		return th.Label(12, c.Muted, tr.T("monitor.configureTarget")).Layout(gtx)
 	}
-	var chips []func(C) D
-	for _, t := range avail {
-		label := u.anon.shownAs(t.Address, cmpOr(t.Label, t.Address))
-		on := !p.excluded[t.Address]
-		var check func(C) D
-		if on {
-			check = func(gtx C) D { return icon.Layout(gtx, "check", 12, c.Accent) }
-		}
-		chips = append(chips, func(gtx C) D { return u.chip(gtx, p.chips[t.Address], label, on, color.NRGBA{}, false, check) })
-	}
-	all := tr.T("monitor.targetsNone")
-	if len(p.selected()) < len(avail) {
-		all = tr.T("monitor.targetsAll")
-	}
-	chips = append(chips, th.Button(&p.allOrNone, kit.Ghost, all).Smaller().Layout)
+	labels := targetLabels(p.book)
+	chosen := func(t string) bool { return !p.excluded[t] }
 	return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
-		layout.Rigid(func(gtx C) D { return kit.Flow(gtx, 6, chips...) }),
+		layout.Rigid(func(gtx C) D {
+			return u.targetChooserView(gtx, &p.choose, p.book, p.addresses(), func(t string) string { return u.anon.shownTarget(labels, t) }, chosen)
+		}),
 		layout.Rigid(func(gtx C) D {
 			if !p.ownIDs {
 				return D{}

@@ -588,10 +588,16 @@ export function deviceImportReport(results) {
 /** The speeds a device's counters can run at, and the longest latency, as pkg/simulator bounds them. */
 export const COUNTER_SPEEDS = [1, 10, 100, 1000];
 export const MAX_LATENCY_MS = 10000;
+/** The shortest outage and the longest time from one to the next, in seconds. */
+export const MIN_OUTAGE_SEC = 5;
+export const MAX_OUTAGE_EVERY_SEC = 86400;
 
 /** A device doing nothing wrong. */
 export function blankFaults() {
-  return { latencyMs: 0, jitterMs: 0, lossPercent: 0, mute: false, error: '', errorPercent: 0, counterSpeed: 1 };
+  return {
+    latencyMs: 0, jitterMs: 0, lossPercent: 0, mute: false, outageSec: 0, outageEverySec: 0,
+    error: '', errorPercent: 0, counterSpeed: 1,
+  };
 }
 
 /**
@@ -611,11 +617,15 @@ export function editableFaults(f) {
 export function faultsPayload(f) {
   const whole = (v, lo, hi) => Math.min(Math.max(Math.round(Number(v) || 0), lo), hi);
   const error = f.error === 'tooBig' || f.error === 'genErr' ? f.error : '';
+  // The panel has no field for the outages: it sends back what it was given.
+  const outage = Number(f.outageSec) > 0 ? whole(f.outageSec, MIN_OUTAGE_SEC, MAX_OUTAGE_EVERY_SEC / 2) : 0;
   return {
     latencyMs: whole(f.latencyMs, 0, MAX_LATENCY_MS),
     jitterMs: whole(f.jitterMs, 0, MAX_LATENCY_MS),
     lossPercent: whole(f.lossPercent, 0, 100),
     mute: !!f.mute,
+    outageSec: outage,
+    outageEverySec: outage ? whole(f.outageEverySec, 2 * outage, MAX_OUTAGE_EVERY_SEC) : 0,
     error,
     errorPercent: error ? whole(f.errorPercent, 1, 100) : 0,
     counterSpeed: COUNTER_SPEEDS.includes(Number(f.counterSpeed)) ? Number(f.counterSpeed) : 1,
@@ -634,6 +644,9 @@ export function faultChips(f) {
     out.push({ key: f.jitterMs ? 'latencyJitter' : 'latency', values: { ms: f.latencyMs, jitter: f.jitterMs } });
   }
   if (f.lossPercent) out.push({ key: 'loss', values: { percent: f.lossPercent } });
+  if (f.outageSec) {
+    out.push({ key: 'outage', values: { seconds: f.outageSec, minutes: String(Math.round(f.outageEverySec / 0.6) / 100) } });
+  }
   if (f.error) out.push({ key: 'error', values: { error: f.error, percent: f.errorPercent } });
   if (f.counterSpeed > 1) out.push({ key: 'counters', values: { speed: f.counterSpeed } });
   return out;

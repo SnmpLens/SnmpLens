@@ -258,12 +258,16 @@ func (a *App) buildBackup(req BackupExportRequest) ([]byte, BackupContents, erro
 		links := slices.Clone(s.links)
 		modelDir := s.modelDir
 		s.mu.Unlock()
-		for _, d := range devices {
-			if a.secrets == nil {
-				break
+		if a.secrets != nil {
+			refs := make([]string, len(devices))
+			for i, d := range devices {
+				refs[i] = secrets.SimulatorDeviceRef(d.ID)
 			}
-			if raw, err := a.secrets.Get(secrets.SimulatorDeviceRef(d.ID)); err == nil {
-				sec.Devices[d.ID] = raw
+			kept, _ := secrets.GetMany(a.secrets, refs)
+			for i, d := range devices {
+				if raw, ok := kept[refs[i]]; ok {
+					sec.Devices[d.ID] = raw
+				}
 			}
 		}
 		sections[sectionSim] = simulatorSection{Devices: nonNil(devices), Links: links}
@@ -779,6 +783,7 @@ func (a *App) restoreSimulatedDevices(devices []simulator.Device, raw map[string
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	next := slices.Clone(s.devices)
+	stored := map[string]string{}
 	for _, d := range devices {
 		d = d.WithoutSecrets()
 		var ds simulator.DeviceSecrets
@@ -801,10 +806,11 @@ func (a *App) restoreSimulatedDevices(devices []simulator.Device, raw map[string
 			continue
 		}
 		if hasSecrets && a.secrets != nil {
-			if err := a.secrets.Set(secrets.SimulatorDeviceRef(d.ID), raw[d.ID]); err != nil {
-				problems = append(problems, fmt.Sprintf("simulated device %q: its credentials: %v", d.Name, err))
+			if len(raw[d.ID]) > secrets.MaxSecretLen {
+				problems = append(problems, fmt.Sprintf("simulated device %q: its credentials: %v", d.Name, secrets.ErrTooLong))
 				continue
 			}
+			stored[secrets.SimulatorDeviceRef(d.ID)] = raw[d.ID]
 		}
 		if i >= 0 {
 			s.fleet.Stop(d.ID)
@@ -814,6 +820,11 @@ func (a *App) restoreSimulatedDevices(devices []simulator.Device, raw map[string
 			next = append(next, d)
 		}
 		*restored++
+	}
+	if len(stored) > 0 {
+		if err := secrets.SetMany(a.secrets, stored); err != nil {
+			problems = append(problems, fmt.Sprintf("the simulated devices' credentials: %v", err))
+		}
 	}
 	if err := s.write(next); err != nil {
 		return append(problems, fmt.Sprintf("saving the simulated devices: %v", err))

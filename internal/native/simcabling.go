@@ -297,8 +297,18 @@ func (u *ui) cablingView(gtx C) D {
 		u.categoryTitle("plug", tr.T("simulator.cabling.title")),
 		u.sub(tr.T("simulator.cabling.hint")),
 	}
-	cables := cableRows(d.links, d.devices)
-	if len(cables) == 0 {
+	// The cables of a network are as many as its devices, and its map shows them.
+	in := make(map[string]string, len(d.devices))
+	for _, x := range d.devices {
+		in[x.ID] = x.Network
+	}
+	links := slices.DeleteFunc(slices.Clone(d.links), func(l simulator.Link) bool {
+		return in[l.A.Device] != "" && in[l.A.Device] == in[l.B.Device]
+	})
+	cables := cableRows(links, d.devices)
+	if n := len(d.links) - len(links); n > 0 {
+		rows = append(rows, th.Label(12, c.Muted, tr.T("native.simnet.cables", "count", n)).Wrapped(2).Layout)
+	} else if len(cables) == 0 {
 		rows = append(rows, th.Label(13, c.Muted, tr.T("simulator.cabling.none")).Layout)
 	}
 	end := func(e cableEnd) layout.Widget {

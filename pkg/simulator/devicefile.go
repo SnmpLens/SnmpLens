@@ -22,10 +22,10 @@ const (
 	DeviceFileKind = "snmplens-simulated-devices"
 	// DeviceFileFormat is the format version this package reads.
 	DeviceFileFormat = 1
-	// MaxDeviceFileBytes and MaxFileDevices bound a file: a bench is a few
-	// dozen devices at most.
-	MaxDeviceFileBytes = 1 << 20
-	MaxFileDevices     = 64
+	// MaxDeviceFileBytes and MaxFileDevices bound a file: as many devices as a
+	// generated network has.
+	MaxDeviceFileBytes = 4 << 20
+	MaxFileDevices     = MaxNetworkDevices
 )
 
 // What a file of devices says of their secrets.
@@ -79,6 +79,9 @@ type FileDevice struct {
 	Contact        string         `json:"contact,omitempty"`
 	Params         map[string]int `json:"params,omitempty"`
 	Overrides      []Override     `json:"overrides,omitempty"`
+	Network        string         `json:"network,omitempty"`
+	Site           int            `json:"site,omitempty"`
+	Quiet          bool           `json:"quiet,omitempty"`
 }
 
 // ExportDevices is the file holding devices, their secrets in it or not, and
@@ -104,7 +107,8 @@ func ExportDevices(devices []Device, links []Link, withSecrets bool) ([]byte, er
 		f.Devices[i] = FileDevice{Name: d.Name, Model: d.Model, Address: d.Address, Port: d.Port,
 			Versions: slices.Clone(d.Versions), Community: d.Community, WriteCommunity: d.WriteCommunity,
 			Users: slices.Clone(d.Users), Traps: traps,
-			Location: d.Location, Contact: d.Contact, Params: maps.Clone(d.Params), Overrides: slices.Clone(d.Overrides)}
+			Location: d.Location, Contact: d.Contact, Params: maps.Clone(d.Params), Overrides: slices.Clone(d.Overrides),
+			Network: d.Network, Site: d.Site, Quiet: d.Quiet}
 	}
 	place := make(map[string]int, len(devices))
 	for i, d := range devices {
@@ -179,7 +183,8 @@ func (fd FileDevice) Device() Device {
 		Port: fd.Port, Versions: slices.Clone(fd.Versions), Community: fd.Community, WriteCommunity: fd.WriteCommunity,
 		Users: slices.Clone(fd.Users), Traps: fd.Traps.clone(),
 		Location: strings.TrimSpace(fd.Location), Contact: strings.TrimSpace(fd.Contact),
-		Params: maps.Clone(fd.Params), Overrides: slices.Clone(fd.Overrides)}
+		Params: maps.Clone(fd.Params), Overrides: slices.Clone(fd.Overrides),
+		Network: strings.TrimSpace(fd.Network), Site: fd.Site, Quiet: fd.Quiet}
 }
 
 // ValidateWithoutSecrets is Validate for a device whose secrets are yet to be

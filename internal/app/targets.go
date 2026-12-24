@@ -286,6 +286,22 @@ func (b *TargetBook) SetEnabled(address string, on bool) {
 	}
 }
 
+// SetEnabledAll is SetEnabled for several, and says how many it changed.
+func (b *TargetBook) SetEnabledAll(on bool, addresses ...string) int {
+	of := make(map[string]bool, len(addresses))
+	for _, a := range addresses {
+		of[a] = true
+	}
+	changed := 0
+	for i := range b.List {
+		if t := &b.List[i]; of[t.Address] && t.Enabled != on {
+			t.Enabled = on
+			changed++
+		}
+	}
+	return changed
+}
+
 func (b *TargetBook) SetLabel(address, label string) {
 	if i := b.index(address); i >= 0 {
 		b.List[i].Label = strings.TrimSpace(label)

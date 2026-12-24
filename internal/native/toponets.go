@@ -244,6 +244,21 @@ func (a mapArea) top() (x, y float64) {
 	return x / n, y - a.pad
 }
 
+// bottom is the lowest, as top is the highest.
+func (a mapArea) bottom() (x, y float64) {
+	y = math.Inf(-1)
+	for _, q := range a.corners {
+		y = max(y, q.Y)
+	}
+	n := 0.0
+	for _, q := range a.corners {
+		if q.Y > y-1 {
+			x, n = x+q.X, n+1
+		}
+	}
+	return x / n, y + a.pad
+}
+
 // drawAreas draws the networks under the links and the devices.
 func (u *ui) drawAreas(gtx C, areas []mapArea, at func(topoPoint) f32.Point, unit float32) {
 	p := &u.network.topo
@@ -339,7 +354,9 @@ func faded(c color.NRGBA, k float64) color.NRGBA {
 }
 
 // drawTags writes the networks' names on their outlines, readable from as far
-// as the map is seen, with how many of their devices need looking at.
+// as the map is seen, with how many of their devices need looking at. Names that
+// would meet are written shorter, or under their network, or — the smallest
+// networks' first — not at all until the map is seen from nearer.
 func (u *ui) drawTags(gtx C, areas []mapArea, at func(topoPoint) f32.Point, unit float32) {
 	p := &u.network.topo
 	th := u.th
@@ -348,7 +365,21 @@ func (u *ui) drawTags(gtx C, areas []mapArea, at func(topoPoint) f32.Point, unit
 	size := min(max(12.5*unit, float32(gtx.Sp(11))), float32(gtx.Sp(18)))
 	lgtx := gtx
 	lgtx.Constraints = layout.Constraints{Max: image.Pt(1<<20, 1<<20)}
-	for _, a := range areas {
+	order := slices.Clone(areas)
+	rank := func(a mapArea) int {
+		silent, alerted := p.troubles(a.net)
+		switch {
+		case p.net == a.net.Prefix:
+			return 2
+		case silent+alerted > 0:
+			return 1
+		}
+		return 0
+	}
+	slices.SortStableFunc(order, func(a, b mapArea) int {
+		return cmp.Or(rank(b)-rank(a), len(b.net.Nodes)-len(a.net.Nodes))
+	})
+	for _, a := range order {
 		x, y := a.top()
 		o, first := at(topoPoint{x, y}), at(topoPoint{x, y + a.pad - areaDrop})
 		hue := p.hueOf(a.net.Prefix, c)
@@ -383,20 +414,48 @@ func (u *ui) drawTags(gtx C, areas []mapArea, at func(topoPoint) f32.Point, unit
 		if alerted > 0 {
 			write(countUpTo(alerted), c.OnStatus, c.Warn, true, size*0.85)
 		}
-		w, h := gap, 0
+		h := 0
 		pill := int(size * 0.35)
 		for _, d := range pieces {
-			w += d.dims.Size.X + gap
-			if d.fill.A > 0 {
-				w += 2 * pill
-			}
 			h = max(h, d.dims.Size.Y)
 		}
 		h += int(size * 0.35)
 		// Seen from far it is higher than the room it has: over the devices,
 		// and not on them.
-		y0 := min(int(o.Y)-h/2, int(first.Y-20*unit)-h)
-		box := image.Rect(0, 0, w, h).Add(image.Pt(int(o.X)-w/2, y0))
+		over := min(int(o.Y)-h/2, int(first.Y-20*unit)-h)
+		bx, by := a.bottom()
+		under := at(topoPoint{bx, by})
+		boxAt := func(x, y int) image.Rectangle {
+			w := gap
+			for _, d := range pieces {
+				w += d.dims.Size.X + gap
+				if d.fill.A > 0 {
+					w += 2 * pill
+				}
+			}
+			return image.Rect(0, 0, w, h).Add(image.Pt(x-w/2, y))
+		}
+		free := func(box image.Rectangle) bool {
+			return !slices.ContainsFunc(p.tags, func(t netTag) bool { return t.box.Overlaps(box) })
+		}
+		var box image.Rectangle
+		found := false
+		for range 2 {
+			for _, q := range []image.Point{{int(o.X), over}, {int(under.X), int(under.Y) - h/2}} {
+				if box = boxAt(q.X, q.Y); free(box) {
+					found = true
+					break
+				}
+			}
+			if found || name == "" || len(pieces) < 2 {
+				break
+			}
+			pieces = slices.Delete(pieces, 1, 2) // the name without its addresses
+			name = ""
+		}
+		if !found {
+			continue
+		}
 		kit.Fill(gtx, faded(kit.Mix(hue, c.Card, 0.16), a.there), box, h/2)
 		edge := kit.Mix(hue, c.Bg, 0.7)
 		if p.net == a.net.Prefix {

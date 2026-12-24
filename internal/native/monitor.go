@@ -191,9 +191,9 @@ type monitorPage struct {
 	addCalc    widget.Clickable
 	addCalcTip kit.Tip
 	calc       *calcDialog
+	// Every target is polled but those excluded.
 	excluded   map[string]bool
-	chips      map[string]*widget.Clickable
-	allOrNone  widget.Clickable
+	choose     targetChooser
 	version    kit.Select
 	interval   kit.Select
 	start      widget.Clickable
@@ -230,7 +230,7 @@ func (p *monitorPage) ensure() {
 	p.init = true
 	p.name.SingleLine = true
 	p.oids = []*pollOID{newPollOID()}
-	p.excluded, p.chips, p.cards = map[string]bool{}, map[string]*widget.Clickable{}, map[string]*sessionCard{}
+	p.excluded, p.cards = map[string]bool{}, map[string]*sessionCard{}
 	p.version.Selected, p.interval.Selected = 1, 1 // v2c, every 5 s
 	p.list.Axis = 1
 }
@@ -260,6 +260,14 @@ func (p *monitorPage) available() []app.Target {
 		if t.Enabled && t.Address != "" {
 			out = append(out, t)
 		}
+	}
+	return out
+}
+
+func (p *monitorPage) addresses() []string {
+	var out []string
+	for _, t := range p.available() {
+		out = append(out, t.Address)
 	}
 	return out
 }
@@ -349,25 +357,7 @@ func (u *ui) monitorUpdate(gtx C, f frame) {
 		p.oids = append(p.oids, newPollOID())
 	}
 	u.calcUpdate(gtx)
-	for _, t := range p.available() {
-		c := p.chips[t.Address]
-		if c == nil {
-			c = new(widget.Clickable)
-			p.chips[t.Address] = c
-		}
-		if c.Clicked(gtx) {
-			p.excluded[t.Address] = !p.excluded[t.Address]
-		}
-	}
-	if p.allOrNone.Clicked(gtx) {
-		if len(p.selected()) < len(p.available()) {
-			p.excluded = map[string]bool{}
-		} else {
-			for _, t := range p.available() {
-				p.excluded[t.Address] = true
-			}
-		}
-	}
+	p.choose.update(gtx, p.book, p.addresses(), func(t string) bool { return !p.excluded[t] }, func(t string, on bool) { p.excluded[t] = !on })
 	// Asked again only when the selection changes: it reads the settings.
 	if key := strings.Join(p.selected(), "\n"); key != p.ownFor {
 		p.ownFor, p.ownIDs = key, len(key) > 0 && u.app.UsesOwnIdentifiers(p.selected())

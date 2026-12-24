@@ -12,6 +12,7 @@ import (
 	"gioui.org/io/key"
 	"gioui.org/io/pointer"
 
+	"SnmpLens/internal/app"
 	"SnmpLens/pkg/portmap"
 	"SnmpLens/pkg/topology"
 )
@@ -153,6 +154,38 @@ func TestTheNetworksOfAMapAreNamed(t *testing.T) {
 
 // What is typed finds the devices by name, address or network; Return goes
 // from one to the next and Escape lets go.
+// The names of many networks in a small room do not cover each other, and the one
+// chosen is always there.
+func TestTheNamesOfNetworksDoNotMeet(t *testing.T) {
+	s, p := openNetworks(t)
+	var seen []topology.Sighting
+	for n := range 30 {
+		for i := range 3 {
+			at := fmt.Sprintf("10.9.%d.%d", n, i+1)
+			seen = append(seen, topology.Sighting{Address: at, Name: fmt.Sprintf("d-%d-%d", n, i), Networks: []string{at + "/24"}})
+			s.app.book.List = append(s.app.book.List, app.Target{Address: at, Enabled: true})
+		}
+	}
+	s.app.seen = append(s.app.seen, seen...)
+	s.u.network.bookAt = time.Time{}
+	s.frame()
+	s.push(&p.refresh)
+	s.settle("the networks", func() bool { return p.reading == nil && len(p.nets) >= 30 && !p.stale })
+	p.net = "10.9.17.0/24"
+	s.frame()
+	s.frame()
+	if len(p.tags) == 0 || !slices.ContainsFunc(p.tags, func(x netTag) bool { return x.prefix == p.net }) {
+		t.Fatalf("%d names, that of the network chosen missing", len(p.tags))
+	}
+	for i, a := range p.tags {
+		for _, b := range p.tags[i+1:] {
+			if a.box.Overlaps(b.box) {
+				t.Errorf("%s and %s meet: %v, %v", a.prefix, b.prefix, a.box, b.box)
+			}
+		}
+	}
+}
+
 func TestADeviceIsFoundOnTheMap(t *testing.T) {
 	s, p := openNetworks(t)
 	p.doc.Names = map[string]string{floor: "Seventh floor"}

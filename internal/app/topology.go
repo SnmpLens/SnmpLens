@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"net/netip"
+	"slices"
 	"sync"
 
 	"SnmpLens/pkg/netaddr"
@@ -147,10 +148,25 @@ func crawl(ctx context.Context, req TopologyRequest, to reach, walk func(snmp.Sn
 	progress func(TopologyProgress)) (seen []topology.Sighting, unanswered map[string]string, warnings []string, err error) {
 	unanswered = map[string]string{}
 	known := map[string]snmp.SnmpRequest{}
-	for _, r := range req.Known {
+	// A neighbour is given by its address alone, and a target may be written
+	// with a port or as [::1]: where one target is at an address, it is that one.
+	at := map[string][]string{}
+	for _, r := range slices.Concat(req.Known, req.Seeds) {
 		if len(r.Targets) == 1 {
-			known[r.Targets[0]] = r
+			target := r.Targets[0]
+			if _, ok := known[target]; !ok {
+				known[target] = r
+			}
+			if host, _ := netaddr.SplitTarget(target, 0); !slices.Contains(at[host], target) {
+				at[host] = append(at[host], target)
+			}
 		}
+	}
+	targetAt := func(address string) string {
+		if _, ok := known[address]; !ok && len(at[address]) == 1 {
+			return at[address][0]
+		}
+		return address
 	}
 
 	visited := map[string]bool{}
@@ -201,6 +217,7 @@ func crawl(ctx context.Context, req TopologyRequest, to reach, walk func(snmp.Sn
 				continue
 			}
 			for _, hopAddress := range topology.NextHops(results[i]) {
+				hopAddress = targetAt(hopAddress)
 				if visited[hopAddress] {
 					continue
 				}

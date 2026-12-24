@@ -2089,8 +2089,12 @@
         "latencyJitter": "latencia {ms} ± {jitter} ms",
         "loss": "pérdida {percent} %",
         "error": "{error} {percent} %",
-        "counters": "contadores ×{speed}"
-      }
+        "counters": "contadores ×{speed}",
+        "outage": "mudo {seconds} s cada {minutes} min"
+      },
+      "outage": "Averías",
+      "outageFor": "s, cada",
+      "outageEvery": "min"
     },
     "tab": {
       "identity": "Dispositivo",
@@ -2946,7 +2950,59 @@
       "supposed": "supuesto según las tablas MAC",
       "supposedAlone": "Supuesto: su dirección MAC es la única que el switch ha aprendido en este puerto.",
       "supposedAmong": "Supuesto: su dirección MAC se ha aprendido en este puerto con {count, plural, one {# más} other {# más}}, así que puede haber algo entre los dos.",
-      "supposedBeyond": "Supuesto: su dirección MAC se ha aprendido en un puerto que lleva hasta aquí."
+      "supposedBeyond": "Supuesto: su dirección MAC se ha aprendido en un puerto que lleva hasta aquí.",
+      "tooMany": "Ya hay {count} mapas: elimine uno primero."
+    },
+    "simnet": {
+      "title": "Redes",
+      "generate": "Generar una red…",
+      "formTitle": "Generar una red de dispositivos",
+      "defaultName": "Red simulada",
+      "intro": "Routers, switches, puntos de acceso, teléfonos, servidores, impresoras y SAI, cableados entre sí y en sus propias subredes: SnmpLens con toda una empresa dentro. Solo responden en este equipo, y cada uno se abre y se modifica como uno creado a mano.",
+      "devices": "Dispositivos",
+      "sites": "Sedes",
+      "memory": "Ocupan unos {size} MB de memoria mientras funcionan.",
+      "nameTaken": "Ya hay una red con este nombre.",
+      "targets": "Añadirlos a los objetivos",
+      "targetsHint": "En un grupo y con un perfil de credenciales con el nombre de la red. Una operación va a todos los objetivos activos: los de una red detenida se apartan, y el diálogo Objetivos desactiva un grupo entero.",
+      "quiet": "Algunos dispositivos no dicen nada a sus vecinos",
+      "quietHint": "Impresoras, SAI, sondas y almacenamiento sin LLDP ni CDP, como muchos: el mapa los encuentra en las tablas MAC de los switches.",
+      "outages": "Averías de vez en cuando",
+      "outagesHint": "Uno de cada diez dispositivos deja de responder dos o tres minutos, cada 15 a 45 minutos.",
+      "traps": "Notificaciones de vez en cuando",
+      "trapsHint": "Más o menos una cada 20 segundos para toda la red, a este equipo en el puerto {port}: inicie la escucha de traps para recibirlas.",
+      "create": "Crear e iniciar",
+      "made": "{name}: {count} de {total} dispositivos iniciados",
+      "failed": "{name}: {count, plural, one {# dispositivo no se inició} other {# dispositivos no se iniciaron}}: {error}",
+      "noTargets": "{name}: no se pudieron añadir los dispositivos a los objetivos: {error}",
+      "targeted": "{name}: {count, plural, one {# dispositivo entre los objetivos} other {# dispositivos entre los objetivos}}",
+      "deleted": "{name} eliminada, con sus dispositivos, objetivos y mapa",
+      "about": "{count, plural, one {# dispositivo} other {# dispositivos}}, {sites, plural, one {# sede} other {# sedes}}",
+      "running": "{count} de {total} en marcha",
+      "starting": "{count} de {total} iniciados",
+      "startAll": "Iniciar todos",
+      "stopAll": "Detener todos",
+      "openMap": "Abrir su mapa",
+      "target": "Añadir a objetivos",
+      "find": "Buscar un dispositivo: nombre, modelo, dirección, lugar…",
+      "cables": "{count, plural, one {# cable entre dispositivos de una red generada no aparece en la lista.} other {# cables entre dispositivos de una misma red generada no aparecen en la lista.}}",
+      "quietChip": "no dice nada a sus vecinos",
+      "use": {
+        "users": "usuarios",
+        "printers": "impresoras",
+        "voice": "teléfonos",
+        "servers": "servidores",
+        "devices": "equipos de red"
+      }
+    },
+    "pick": {
+      "of": "{count} de {total}",
+      "find": "Buscar un dispositivo…",
+      "more": "{count, plural, one {y # más: afine la búsqueda} other {y # más: afine la búsqueda}}"
+    },
+    "targets": {
+      "allOff": "Desactivar todos",
+      "allOn": "Activar todos"
     }
   }
 }

@@ -121,7 +121,9 @@ func OnNetworkOf(seen []Sighting, address string) bool {
 // A device is in the network of the address it is asked at, or that its
 // neighbours give. One asked at an address that says nothing — a name that did
 // not resolve, this computer's own loopback — is in the one of its networks
-// that most of the others are in. One nobody gives an address of is in none.
+// that most of the switches and routers linked to it are in, since a core has an
+// address in every network and is managed in one, then most of the others. One
+// nobody gives an address of is in none.
 func Networks(g Graph, seen []Sighting, at []string) ([]Network, map[string][]string) {
 	own := map[string][]netip.Prefix{}
 	asked := map[string]netip.Addr{}
@@ -184,13 +186,35 @@ func Networks(g Graph, seen []Sighting, at []string) ([]Network, map[string][]st
 	}
 	// Those of one network first: they say where the others may be.
 	slices.SortStableFunc(later, func(a, b string) int { return len(own[a]) - len(own[b]) })
+	carries := map[string]bool{}
+	for _, n := range g.Nodes {
+		carries[n.ID] = n.Kind == "switch" || n.Kind == "router"
+	}
+	linked := map[string][]string{}
+	for _, l := range g.Links {
+		if carries[l.A] && carries[l.B] && l.A != l.B {
+			linked[l.A], linked[l.B] = append(linked[l.A], l.B), append(linked[l.B], l.A)
+		}
+	}
 	for _, id := range later {
 		if len(own[id]) == 0 {
 			continue
 		}
+		beside := map[netip.Prefix]int{}
+		for _, o := range linked[id] {
+			if p, ok := home[o]; ok {
+				beside[p]++
+			}
+		}
+		others := func(p netip.Prefix) int {
+			if in[p] == nil {
+				return 0
+			}
+			return len(in[p].Nodes)
+		}
 		best := own[id][0]
 		for _, p := range own[id][1:] {
-			if in[p] != nil && (in[best] == nil || len(in[p].Nodes) > len(in[best].Nodes)) {
+			if cmp.Or(beside[p]-beside[best], others(p)-others(best)) > 0 {
 				best = p
 			}
 		}

@@ -23,8 +23,10 @@ var simErrors = []string{"", "genErr", "tooBig"}
 type faultsForm struct {
 	mute                          widget.Bool
 	latency, jitter, loss, errPct widget.Editor
-	errKind, speed                kit.Select
-	closeIt, clear, apply         widget.Clickable
+	// outage is in seconds, every in minutes.
+	outage, every         widget.Editor
+	errKind, speed        kit.Select
+	closeIt, clear, apply widget.Clickable
 }
 
 // load is editableFaults: what the device does wrong, an error's share 100
@@ -37,6 +39,12 @@ func (f *faultsForm) load(v simulator.Faults) {
 	}{{&f.latency, v.LatencyMs}, {&f.jitter, v.JitterMs}, {&f.loss, v.LossPercent}} {
 		single(e.ed, strconv.Itoa(e.n))
 	}
+	every := 15.0
+	if v.OutageSec > 0 {
+		every = float64(v.OutageEverySec) / 60
+	}
+	single(&f.outage, strconv.Itoa(v.OutageSec))
+	single(&f.every, minutes(every))
 	pct := 100
 	if v.Error != "" {
 		pct = v.ErrorPercent
@@ -45,6 +53,9 @@ func (f *faultsForm) load(v simulator.Faults) {
 	f.errKind = kit.Select{Selected: max(0, indexIn(simErrors, v.Error))}
 	f.speed = kit.Select{Selected: max(0, slices.Index(simCounterSpeeds, max(v.CounterSpeed, 1)))}
 }
+
+// minutes writes them so that whole seconds are read back.
+func minutes(m float64) string { return strconv.FormatFloat(math.Round(m*100)/100, 'f', -1, 64) }
 
 // value is faultsPayload: each figure rounded into its bounds.
 func (f *faultsForm) value() simulator.Faults {
@@ -63,6 +74,14 @@ func (f *faultsForm) value() simulator.Faults {
 	if out.Error != "" {
 		out.ErrorPercent = whole(f.errPct.Text(), 1, 100)
 	}
+	if out.OutageSec = whole(f.outage.Text(), 0, simulator.MaxOutageEverySec/2); out.OutageSec > 0 {
+		out.OutageSec = max(out.OutageSec, simulator.MinOutageSec)
+		every := jsNumber(f.every.Text())
+		if math.IsNaN(every) {
+			every = 0
+		}
+		out.OutageEverySec = int(math.Round(min(max(every*60, float64(2*out.OutageSec)), simulator.MaxOutageEverySec)))
+	}
 	return out
 }
 
@@ -76,7 +95,7 @@ type faultChip struct {
 var faultChipKeys = map[string]string{
 	"mute": "simulator.faults.chip.mute", "latency": "simulator.faults.chip.latency",
 	"latencyJitter": "simulator.faults.chip.latencyJitter", "loss": "simulator.faults.chip.loss",
-	"error": "simulator.faults.chip.error", "counters": "simulator.faults.chip.counters",
+	"error": "simulator.faults.chip.error", "counters": "simulator.faults.chip.counters", "outage": "simulator.faults.chip.outage",
 }
 
 // faultChips is faultChips: what a device is made to do wrong, in a word
@@ -95,6 +114,9 @@ func faultChips(f simulator.Faults) []faultChip {
 	}
 	if f.LossPercent != 0 {
 		out = append(out, faultChip{kind: "loss", args: []any{"percent", f.LossPercent}})
+	}
+	if f.OutageSec > 0 {
+		out = append(out, faultChip{kind: "outage", args: []any{"seconds", f.OutageSec, "minutes", minutes(float64(f.OutageEverySec) / 60)}})
 	}
 	if f.Error != "" {
 		out = append(out, faultChip{kind: "error", args: []any{"error", f.Error, "percent", f.ErrorPercent}})
@@ -166,6 +188,7 @@ func (u *ui) faultsLayout(gtx C, f *faultsForm, busy, closable bool) D {
 			return u.formGrid(gtx,
 				line(tr.T("simulator.faults.latency"), figure(&f.latency), unit("ms ±"), figure(&f.jitter), unit("ms")),
 				line(tr.T("simulator.faults.loss"), figure(&f.loss), unit("%")),
+				line(tr.T("simulator.faults.outage"), figure(&f.outage), unit(tr.T("simulator.faults.outageFor")), figure(&f.every), unit(tr.T("simulator.faults.outageEvery"))),
 				line(tr.T("simulator.faults.error"), errorParts...),
 				line(tr.T("simulator.faults.counters"), th.Select(&f.speed, speeds...).Wide(100).Layout),
 			)

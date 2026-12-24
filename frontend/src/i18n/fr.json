@@ -2089,8 +2089,12 @@
         "latencyJitter": "latence {ms} ± {jitter} ms",
         "loss": "perte {percent} %",
         "error": "{error} {percent} %",
-        "counters": "compteurs ×{speed}"
-      }
+        "counters": "compteurs ×{speed}",
+        "outage": "muet {seconds} s toutes les {minutes} min"
+      },
+      "outage": "Pannes",
+      "outageFor": "s, toutes les",
+      "outageEvery": "min"
     },
     "tab": {
       "identity": "Appareil",
@@ -2946,7 +2950,59 @@
       "supposed": "supposé d’après les tables MAC",
       "supposedAlone": "Supposé : son adresse MAC est la seule que le switch a apprise sur ce port.",
       "supposedAmong": "Supposé : son adresse MAC est apprise sur ce port avec {count, plural, one {# autre} other {# autres}}, il peut donc y avoir quelque chose entre les deux.",
-      "supposedBeyond": "Supposé : son adresse MAC est apprise sur un port qui mène ici."
+      "supposedBeyond": "Supposé : son adresse MAC est apprise sur un port qui mène ici.",
+      "tooMany": "Il y a déjà {count} cartes : supprimez-en une d’abord."
+    },
+    "simnet": {
+      "title": "Réseaux",
+      "generate": "Générer un réseau…",
+      "formTitle": "Générer un réseau d’appareils",
+      "defaultName": "Réseau simulé",
+      "intro": "Routeurs, commutateurs, bornes Wi-Fi, téléphones, serveurs, imprimantes et onduleurs, câblés entre eux et sur leurs propres sous-réseaux : SnmpLens avec toute une entreprise dedans. Ils ne répondent que sur cette machine, et chacun s’ouvre et se modifie comme un appareil créé à la main.",
+      "devices": "Appareils",
+      "sites": "Sites",
+      "memory": "Ils occupent environ {size} Mo de mémoire tant qu’ils tournent.",
+      "nameTaken": "Un réseau porte déjà ce nom.",
+      "targets": "Les ajouter aux cibles",
+      "targetsHint": "Dans un groupe et avec un profil d’identifiants au nom du réseau. Une opération part vers toutes les cibles actives : celles d’un réseau arrêté sont mises de côté, et la fenêtre Cibles désactive un groupe entier.",
+      "quiet": "Certains appareils ne disent rien à leurs voisins",
+      "quietHint": "Imprimantes, onduleurs, sondes et stockage sans LLDP ni CDP, comme beaucoup : la carte les retrouve dans les tables MAC des commutateurs.",
+      "outages": "Des pannes de temps en temps",
+      "outagesHint": "Un appareil sur dix cesse de répondre deux ou trois minutes, toutes les 15 à 45 minutes.",
+      "traps": "Des notifications de temps en temps",
+      "trapsHint": "Environ une toutes les 20 secondes pour tout le réseau, vers cette machine sur le port {port} : démarrez l’écoute des traps pour les recevoir.",
+      "create": "Créer et démarrer",
+      "made": "{name} : {count} appareils démarrés sur {total}",
+      "failed": "{name} : {count, plural, one {# appareil n’a pas démarré} other {# appareils n’ont pas démarré}} : {error}",
+      "noTargets": "{name} : les appareils n’ont pas pu être ajoutés aux cibles : {error}",
+      "targeted": "{name} : {count, plural, one {# appareil parmi les cibles} other {# appareils parmi les cibles}}",
+      "deleted": "{name} supprimé, avec ses appareils, ses cibles et sa carte",
+      "about": "{count, plural, one {# appareil} other {# appareils}}, {sites, plural, one {# site} other {# sites}}",
+      "running": "{count} sur {total} en marche",
+      "starting": "{count} démarrés sur {total}",
+      "startAll": "Tout démarrer",
+      "stopAll": "Tout arrêter",
+      "openMap": "Ouvrir sa carte",
+      "target": "Ajouter aux cibles",
+      "find": "Chercher un appareil : nom, modèle, adresse, lieu…",
+      "cables": "{count, plural, one {# câble entre appareils d’un réseau généré n’est pas listé.} other {# câbles entre appareils d’un même réseau généré ne sont pas listés.}}",
+      "quietChip": "ne dit rien à ses voisins",
+      "use": {
+        "users": "utilisateurs",
+        "printers": "imprimantes",
+        "voice": "téléphones",
+        "servers": "serveurs",
+        "devices": "équipements réseau"
+      }
+    },
+    "pick": {
+      "of": "{count} sur {total}",
+      "find": "Chercher un appareil…",
+      "more": "{count, plural, one {et # autre : précisez la recherche} other {et # autres : précisez la recherche}}"
+    },
+    "targets": {
+      "allOff": "Tout désactiver",
+      "allOn": "Tout activer"
     }
   }
 }

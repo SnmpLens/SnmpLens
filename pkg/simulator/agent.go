@@ -151,6 +151,8 @@ type Agent struct {
 	// message; faultMu serialises changing it, which moves the counters' warp.
 	faults  atomic.Pointer[faultState]
 	faultMu sync.Mutex
+	// self tells the device from another, for the moments its outages come at.
+	self uint64
 }
 
 // NewAgent checks cfg and prepares an agent; Start makes it answer.
@@ -159,7 +161,7 @@ func NewAgent(cfg Config) (*Agent, error) {
 	if err != nil {
 		return nil, fmt.Errorf("simulator: %w", err)
 	}
-	a := &Agent{listen: listen, boots: max(cfg.EngineBoots, 1), maxSize: maxMessage}
+	a := &Agent{listen: listen, boots: max(cfg.EngineBoots, 1), maxSize: maxMessage, self: deviceSeed(cfg.Listen)}
 	for _, v := range cfg.Versions {
 		switch v {
 		case "v1":
@@ -384,7 +386,7 @@ func (a *Agent) serve(conn *net.UDPConn, started time.Time, done chan struct{}) 
 			continue
 		}
 		fs := a.faults.Load()
-		if fs != nil && fs.faults.drops(roll()) {
+		if fs != nil && (fs.faults.drops(roll()) || fs.faults.out(time.Now(), a.self)) {
 			// Lost on the way: the agent never sees it, and counts nothing.
 			continue
 		}

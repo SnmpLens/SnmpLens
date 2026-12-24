@@ -96,6 +96,18 @@ func TestDevicesAreSortedIntoTheirNetworks(t *testing.T) {
 			t.Errorf("%s:\n%s, want\n%s", c.what, got, c.want)
 		}
 	}
+	// A core is where the switches are managed, however many stations it routes for.
+	hears := func(name string) []Heard {
+		return []Heard{{On: "Te1", Neighbour: portmap.Neighbour{Name: name, Port: "Gi1"}}}
+	}
+	stations := []Sighting{
+		{Address: "127.0.0.2", Name: "core-01", Kind: "switch", Networks: core.Networks, Routes: true, Neighbours: hears("sw-1")},
+		{Address: "127.0.0.3", Name: "sw-1", Kind: "switch", Networks: []string{"10.1.0.2/24"}, Neighbours: hears("core-01")},
+		{Address: "127.0.0.4", Networks: []string{"10.2.0.3/24"}}, {Address: "127.0.0.5", Networks: []string{"10.2.0.4/24"}},
+	}
+	if got, want := show(stations...), "10.1.0.0/24 d:127.0.0.3,d:127.0.0.2 by d:127.0.0.2; 10.2.0.0/24 d:127.0.0.4,d:127.0.0.5 by d:127.0.0.2"; got != want {
+		t.Errorf("a core asked at the loopback:\n%s, want\n%s", got, want)
+	}
 	g, at := Draw([]Sighting{core})
 	if _, on := Networks(g, []Sighting{core}, at); fmt.Sprint(on["d:10.0.0.1"]) != "[10.0.0.0/22 10.1.0.0/24 10.2.0.0/24]" {
 		t.Errorf("the core is on %q", on["d:10.0.0.1"])

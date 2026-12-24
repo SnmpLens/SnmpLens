@@ -72,7 +72,7 @@ func TestAComputedValueIsAddedToTheForm(t *testing.T) {
 		t.Fatalf("%d computed values", len(p.calcs))
 	}
 	p.calcs[0].max.SetText("90")
-	p.chips["10.0.0.1"].Click()
+	p.choose.chips["10.0.0.1"].Click()
 	s.push(&p.start)
 	s.settle("started", func() bool {
 		return slices.ContainsFunc(s.said, func(m string) bool { return strings.Contains(m, "Polling started for Disk used") })

@@ -34,11 +34,22 @@ type Faults struct {
 	// CounterSpeed runs the counters that many times faster — 1 (or 0), 10, 100
 	// or 1000 — so that a Counter32 wraps in minutes rather than in days.
 	CounterSpeed int `json:"counterSpeed"`
+	// OutageSec is how long the device stops answering, once in every
+	// OutageEverySec seconds, at a moment that is its own and different each
+	// time; 0 is a device that never does.
+	OutageSec      int `json:"outageSec"`
+	OutageEverySec int `json:"outageEverySec"`
 }
 
 // MaxLatencyMs bounds a latency and its jitter: past it, a manager has long
 // since given up.
 const MaxLatencyMs = 10000
+
+// The bounds of an outage: long enough to be seen, and a day between two.
+const (
+	MinOutageSec      = 5
+	MaxOutageEverySec = 86400
+)
 
 // The errors a device can be made to answer with.
 const (
@@ -62,6 +73,10 @@ func (f Faults) Check() error {
 		return errors.New("an error answers 1 to 100 % of the requests")
 	case f.Error == "" && f.ErrorPercent != 0:
 		return errors.New("a share of errors needs an error")
+	case f.OutageSec == 0 && f.OutageEverySec != 0:
+		return errors.New("an outage has a length")
+	case f.OutageSec != 0 && (f.OutageSec < MinOutageSec || f.OutageEverySec > MaxOutageEverySec || f.OutageSec > f.OutageEverySec/2):
+		return fmt.Errorf("an outage lasts %d seconds or more, and at most half the time between two, itself at most %d", MinOutageSec, MaxOutageEverySec)
 	case !slices.Contains(counterSpeeds, f.CounterSpeed):
 		return fmt.Errorf("counters run at 1, 10, 100 or 1000 times their speed, not %d", f.CounterSpeed)
 	}
@@ -73,6 +88,20 @@ func (f Faults) speed() float64 { return float64(max(f.CounterSpeed, 1)) }
 
 // drops reports whether a request is lost, roll being drawn from [0, 100).
 func (f Faults) drops(roll int) bool { return f.Mute || roll < f.LossPercent }
+
+// out reports whether the device is in one of its outages at t. It is worked
+// out from the time alone, and the device: a device restarted, or a program
+// that was closed meanwhile, is where it would have been.
+func (f Faults) out(t time.Time, device uint64) bool {
+	if f.OutageSec <= 0 || f.OutageEverySec <= f.OutageSec {
+		return false
+	}
+	every := int64(f.OutageEverySec)
+	at := t.Unix() + int64(mix(device)%uint64(every))
+	start := int64(unit(device+uint64(at/every)) * float64(every-int64(f.OutageSec)))
+	in := at%every - start
+	return in >= 0 && in < int64(f.OutageSec)
+}
 
 // errs reports whether a request is answered with the error, roll being drawn
 // from [0, 100).

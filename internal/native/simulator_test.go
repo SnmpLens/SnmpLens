@@ -28,6 +28,9 @@ type fakeSimulator struct {
 	simSaved   []simulator.Device
 	simAsked   []string
 	simPreview []simulator.Device
+	// simNetwork is the network a making makes, once simHold is closed.
+	simNetwork []app.SimulatedDevice
+	simHold    chan struct{}
 }
 
 func (f *fakeSimulator) noteSim(s string) {
@@ -462,6 +465,16 @@ func TestTheSimulatorsFaultsAndCablesAreTheWebviews(t *testing.T) {
 	if got := f.value(); got != want {
 		t.Errorf("faults %+v, want %+v", got, want)
 	}
+	single(&f.outage, "2")
+	single(&f.every, "1.5")
+	if got := f.value(); got.OutageSec != simulator.MinOutageSec || got.OutageEverySec != 90 {
+		t.Errorf("an outage too short, every minute and a half: %+v", got)
+	}
+	single(&f.outage, "120")
+	if got := f.value(); got.OutageSec != 120 || got.OutageEverySec != 240 {
+		t.Errorf("an outage longer than its period: %+v", got)
+	}
+	single(&f.outage, "")
 	f.errKind.Selected = 0
 	if got := f.value(); got.ErrorPercent != 0 {
 		t.Errorf("a share of errors without an error: %+v", got)
@@ -469,6 +482,13 @@ func TestTheSimulatorsFaultsAndCablesAreTheWebviews(t *testing.T) {
 	f.load(simulator.Faults{})
 	if f.errPct.Text() != "100" {
 		t.Errorf("an error chosen answers every request until a share is given: %q", f.errPct.Text())
+	}
+	// As it was given, whole seconds of a minute included.
+	for _, v := range []simulator.Faults{{OutageSec: 90, OutageEverySec: 1000, CounterSpeed: 1}, {OutageSec: 7, OutageEverySec: 61, CounterSpeed: 1}} {
+		f.load(v)
+		if got := f.value(); got != v {
+			t.Errorf("an outage read back as %+v, want %+v", got, v)
+		}
 	}
 	f.load(simulator.Faults{Error: "tooBig", ErrorPercent: 30})
 	if f.errPct.Text() != "30" {

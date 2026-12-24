@@ -166,9 +166,11 @@ func (a *App) importDevices(file string, raw []byte) []SimulatorDeviceImportResu
 	}
 	results := make([]SimulatorDeviceImportResult, 0, len(f.Devices))
 	next := slices.Clone(s.devices)
-	var stored []string
+	// The credentials, kept as one once every device is read.
+	stored := map[string]string{}
 	// The new ID of each device of the file, by its place in it, for the cables.
 	made := map[int]string{}
+	come := newNewcomers(s.devices)
 	for place, fd := range f.Devices {
 		d := fd.Device()
 		res := SimulatorDeviceImportResult{Name: d.Name, Warnings: []SimulatorModelWarning{}}
@@ -191,6 +193,10 @@ func (a *App) importDevices(file string, raw []byte) []SimulatorDeviceImportResu
 				d.Traps.Destinations[i].ID = simulator.NewDestinationID()
 			}
 		}
+		if err := come.settle(&d); err != nil {
+			refuse(err)
+			continue
+		}
 		if slices.Contains(taken, d.Listen()) {
 			was := d.Listen()
 			moved := suggestAddress(goruntime.GOOS, taken, canBindUDP)
@@ -212,11 +218,11 @@ func (a *App) importDevices(file string, raw []byte) []SimulatorDeviceImportResu
 				refuse(err)
 				continue
 			}
-			if err := a.secrets.Set(secrets.SimulatorDeviceRef(d.ID), string(sec)); err != nil {
-				refuse(fmt.Errorf("keeping the device's credentials: %w", err))
+			if len(sec) > secrets.MaxSecretLen {
+				refuse(fmt.Errorf("keeping the device's credentials: %w", secrets.ErrTooLong))
 				continue
 			}
-			stored = append(stored, d.ID)
+			stored[secrets.SimulatorDeviceRef(d.ID)] = string(sec)
 		} else if d.Validate() != nil {
 			// Complete without secrets is a device that needs none.
 			res.Warnings = append(res.Warnings, SimulatorModelWarning{Key: "noSecrets"})
@@ -233,6 +239,10 @@ func (a *App) importDevices(file string, raw []byte) []SimulatorDeviceImportResu
 	// The cables between the devices made, each kept only if it fits: a device
 	// refused takes its cables with it.
 	links := slices.Clone(s.links)
+	checker := simulator.NewLinkChecker(next)
+	for _, l := range links {
+		_ = checker.Add(l)
+	}
 	for _, c := range f.Cables {
 		from, okA := made[c.A.Device]
 		to, okB := made[c.B.Device]
@@ -241,14 +251,17 @@ func (a *App) importDevices(file string, raw []byte) []SimulatorDeviceImportResu
 		}
 		l := simulator.Link{ID: simulator.NewLinkID(), A: simulator.LinkEnd{Device: from, Port: c.A.Port},
 			B: simulator.LinkEnd{Device: to, Port: c.B.Port}}
-		if simulator.CheckLinks(next, append(slices.Clone(links), l)) == nil {
+		if checker.Add(l) == nil {
 			links = append(links, l)
 		}
 	}
-	if err := s.writeBench(next, links); err != nil {
-		for _, id := range stored {
-			_ = a.secrets.Delete(secrets.SimulatorDeviceRef(id))
+	err = secrets.SetMany(a.secrets, stored)
+	if err == nil {
+		if err = s.writeBench(next, links); err != nil {
+			forget(a.secrets, stored)
 		}
+	}
+	if err != nil {
 		for i := range results {
 			if results[i].Success {
 				results[i].Success, results[i].ID = false, ""
@@ -260,6 +273,15 @@ func (a *App) importDevices(file string, raw []byte) []SimulatorDeviceImportResu
 	s.devices, s.links = next, links
 	a.emitSimulatorChanged()
 	return results
+}
+
+// forget deletes secrets that were just kept for devices that were not.
+func forget(store secrets.Store, kept map[string]string) {
+	gone := make(map[string]string, len(kept))
+	for ref := range kept {
+		gone[ref] = ""
+	}
+	_ = secrets.SetMany(store, gone)
 }
 
 // SimulatorDuplicateDevice makes a copy of a device under the name given — the
@@ -289,7 +311,8 @@ func (a *App) SimulatorDuplicateDevice(id, name string) (SimulatedDevice, error)
 	if d.EngineID, err = simulator.NewEngineID(d.Model, d.ID); err != nil {
 		return SimulatedDevice{}, err
 	}
-	d.EngineBoots = 0
+	// A copy is not of the network its original was generated with.
+	d.EngineBoots, d.Network, d.Site = 0, "", 0
 	taken := make([]string, len(s.devices))
 	for j, other := range s.devices {
 		taken[j] = other.Listen()

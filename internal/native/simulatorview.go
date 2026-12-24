@@ -2,6 +2,7 @@ package native
 
 import (
 	"image"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -29,6 +30,10 @@ func (u *ui) simulatorOverlay(gtx C) {
 		u.th.Dialog(&d.dlg, title).WithIcon("server-cog").Wide(760).Layout(gtx, u.simEditorBody, u.simEditorActions)
 		return
 	}
+	if d.network != nil {
+		u.th.Dialog(&d.dlg, u.tr.T("native.simnet.formTitle")).WithIcon("workflow").Wide(760).Layout(gtx, u.netFormBody, u.netFormActions)
+		return
+	}
 	u.th.Dialog(&d.dlg, title).WithIcon("server-cog").Wide(760).Layout(gtx, u.simulatorBody, u.simulatorActions)
 }
 
@@ -43,7 +48,7 @@ func (u *ui) simulatorBody(gtx C) D {
 	parts = append(parts, th.Label(13, c.TextLight, tr.T("simulator.intro")).Wrapped(8).Layout)
 	switch {
 	case !d.read:
-	case len(d.devices) == 0:
+	case len(d.devices) == 0 && len(u.nets.jobs) == 0:
 		parts = append(parts, func(gtx C) D {
 			return layout.Inset{Top: 24, Bottom: 24}.Layout(gtx, func(gtx C) D {
 				return layout.Flex{Axis: layout.Vertical, Alignment: layout.Middle}.Layout(gtx,
@@ -57,7 +62,13 @@ func (u *ui) simulatorBody(gtx C) D {
 			})
 		})
 	default:
-		for _, g := range deviceGroups(d.devices, d.models) {
+		if len(d.devices) > pickMany {
+			parts = append(parts, th.Field(&d.find, tr.T("native.simnet.find")).Layout)
+		}
+		nets, others := networksOf(d.devices)
+		parts = append(parts, u.networkParts(nets)...)
+		others = slices.DeleteFunc(others, func(dev app.SimulatedDevice) bool { return !u.simFound(&dev) })
+		for _, g := range deviceGroups(others, d.models) {
 			parts = append(parts, u.categoryTitle(categoryIcon(g.category), u.categoryName(g.category)))
 			for _, dev := range g.devices {
 				parts = append(parts, func(gtx C) D { return u.simDeviceRow(gtx, dev) })
@@ -81,6 +92,8 @@ func (u *ui) simulatorActions(gtx C) D {
 		layout.Rigid(th.Button(&d.exportAll, kit.Tertiary, tr.T("simulator.exportAll")).WithIcon("download").
 			Off(d.benchBusy || len(d.devices) == 0).Layout),
 		layout.Flexed(1, func(gtx C) D { return D{Size: gtx.Constraints.Min} }),
+		layout.Rigid(th.Button(&d.generate, kit.Secondary, tr.T("native.simnet.generate")).WithIcon("workflow").Layout),
+		layout.Rigid(layout.Spacer{Width: 8}.Layout),
 		layout.Rigid(th.Button(&d.newDevice, kit.Primary, tr.T("simulator.new")).WithIcon("plus").Layout),
 	)
 }
@@ -238,6 +251,9 @@ func (u *ui) simDeviceRow(gtx C, dev app.SimulatedDevice) D {
 	for _, f := range faultChips(dev.Faults) {
 		text := tr.T(faultChipKeys[f.kind], f.args...)
 		second = append(second, func(gtx C) D { return u.simChip(gtx, text, true) })
+	}
+	if dev.Quiet {
+		second = append(second, func(gtx C) D { return u.simChip(gtx, tr.T("native.simnet.quietChip"), false) })
 	}
 	if dev.AutoStart {
 		second = append(second, func(gtx C) D { return u.simChip(gtx, tr.T("simulator.autoStartChip"), false) })

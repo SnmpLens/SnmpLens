@@ -86,8 +86,8 @@ func buildCatalyst9300(id Identity) []Object {
 		ifs = append(ifs, iface{index: index, descr: fmt.Sprintf("Vlan%d", v.id), name: fmt.Sprintf("Vl%d", v.id),
 			ifType: ifTypePropVirtual, mtu: 1500, speed: 1_000_000_000, mac: deviceMAC(id.Seed, 0), up: true,
 			inRate: 60_000, outRate: 40_000})
-		addrs = append(addrs, ifAddr{ifIndex: index, prefix: addrIn(benchPrefix(v.id), 1), neighbours: 4})
-		addrs6 = append(addrs6, ifAddr{ifIndex: index, prefix: netip.PrefixFrom(host6In(benchPrefix6(v.id), 1), 64)})
+		addrs = append(addrs, ifAddr{ifIndex: index, prefix: addrIn(benchPrefix(id.Site, v.id), 1), neighbours: 4})
+		addrs6 = append(addrs6, ifAddr{ifIndex: index, prefix: netip.PrefixFrom(host6In(benchPrefix6(id.Site, v.id), 1), 64)})
 		vtp = append(vtp, vtpVLAN{v.id, v.name, index})
 	}
 
@@ -138,13 +138,13 @@ func buildCatalyst9300(id Identity) []Object {
 		ifs:         ifs,
 		addrs:       addrs,
 		addrs6:      addrs6,
-		gateway:     hostIn(benchPrefix(1), 254), // the edge router
+		gateway:     hostIn(benchPrefix(id.Site, 1), 254), // the edge router
 		router:      true,
 		ttl:         255,
 		pps:         400,
 		listen:      []uint16{22, 443},
 		udp:         []uint16{123, 161},
-		sessions:    []session{{22, netip.AddrPortFrom(hostIn(benchPrefix(40), 50), 51234)}},
+		sessions:    []session{{22, netip.AddrPortFrom(hostIn(benchPrefix(id.Site, 40), 50), 51234)}},
 		entity:      entity,
 		physicalARP: true,
 		bridge: &bridgeInfo{
@@ -160,7 +160,7 @@ func buildCatalyst9300(id Identity) []Object {
 	})
 	addCiscoEnv(&o, id.Seed, []envTemp{{"Switch 1 - Inlet Temp Sensor", 28, 33, 56}},
 		[]string{"Switch 1 - FAN 1"}, []string{"Switch 1 - Power Supply A"})
-	addCDP(&o, id.Name, cdpOf(id, ifs, nil))
+	addCDP(&o, id, cdpOf(id, ifs, nil))
 	addVTP(&o, "CAMPUS", vtp)
 	addCiscoConfigHistory(&o)
 	return o

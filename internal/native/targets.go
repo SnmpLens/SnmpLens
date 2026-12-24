@@ -78,6 +78,7 @@ type targetsDialog struct {
 	renameOK, renameCancel widget.Clickable
 
 	testAll, importBtn, deleteShown, addBtn widget.Clickable
+	switchShown                             widget.Clickable
 
 	// The add form.
 	adding         bool
@@ -575,6 +576,15 @@ func (u *ui) updateTargets(gtx C, f frame) {
 		d.importing = true
 		d.importText.SetText("")
 		gtx.Execute(key.FocusCmd{Tag: &d.importText})
+	}
+	if d.switchShown.Clicked(gtx) {
+		shown, on := d.shown(), true
+		at := make([]string, len(shown))
+		for i, t := range shown {
+			at[i] = t.Address
+			on = on && !t.Enabled
+		}
+		_ = u.changeTargets(func(b *app.TargetBook) error { b.SetEnabledAll(on, at...); return nil })
 	}
 	if d.deleteShown.Clicked(gtx) {
 		if shown := d.shown(); len(shown) > 0 {

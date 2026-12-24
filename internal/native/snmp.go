@@ -29,6 +29,7 @@ type snmpSource interface {
 	SaveSnmpIdentifiers(app.SnmpIdentifiers) (app.SnmpSaved, error)
 	SettingsKeyStatus() app.SettingsKeyState
 	TestRequestWith(target, version, community string, v3 app.V3Block, ownTransport bool) snmp.TestRequest
+	TestConnection(snmp.TestRequest) *snmp.BulkResult
 }
 
 // The labels of utils/snmpSecurity.js, by value; snmp_test.go holds them to

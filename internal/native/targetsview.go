@@ -2,9 +2,10 @@ package native
 
 import (
 	"image"
-	"slices"
+	"image/color"
 	"strconv"
 	"strings"
+	"time"
 
 	"gioui.org/io/pointer"
 	"gioui.org/layout"
@@ -20,530 +21,814 @@ import (
 	"SnmpLens/internal/native/kit"
 )
 
-// targetsOverlay reads and draws the Targets dialog, and the dialog it opened
-// over it: the import or the question asked before deleting.
+// The widths of the window's columns, and of the window under which each gives
+// way, in dp.
+const (
+	targetsSide = 200
+	targetsPane = 340
+	// targetsThree is the narrowest window with its three columns: under it
+	// the left one is a list to pull down. Under targetsTwo the panel covers
+	// the table.
+	targetsThree = 1060
+	targetsTwo   = 760
+)
+
+// targetsOverlay reads and draws the Targets window, and the question it asks
+// over itself before deleting.
 func (u *ui) targetsOverlay(gtx C, f frame) {
 	d := &u.targets
 	u.updateTargets(gtx, f)
 	if !d.open {
 		return
 	}
-	title := u.tr.T("targets.title", "count", len(d.book.List))
-	u.th.Dialog(&d.dlg, title).WithIcon("target").Wide(680).Fitted().Layout(gtx, func(gtx C) D {
-		return layout.UniformInset(16).Layout(gtx, func(gtx C) D { return u.targetsBody(gtx, f) })
-	}, nil)
-	if d.importing {
-		u.importDialog(gtx)
-	}
-	if d.question != noQuestion {
+	u.th.Dialog(&d.dlg, u.tr.T("native.targets.title")).WithIcon("target").Large().
+		WithHead(func(gtx C) D { return u.targetsHead(gtx, f) }).
+		Layout(gtx, func(gtx C) D { return u.targetsBody(gtx, f) }, nil)
+	if d.question != nil {
 		u.questionDialog(gtx)
 	}
 }
 
+// targetsHead is the title bar beside the title: how many there are, the
+// search, and what is done to the list.
+func (u *ui) targetsHead(gtx C, f frame) D {
+	d := &u.targets
+	th, tr := u.th, u.tr
+	width := gtx.Metric.PxToDp(gtx.Constraints.Max.X)
+	count := tr.T("native.targets.count", "count", len(d.book.List), "on", d.tally.on)
+	model := u.targetModel()
+	search := func(gtx C) D {
+		return th.Table(&d.table, model).SearchField(gtx, tr.T("native.targets.search"))
+	}
+	testing := u.tests.total > 0
+	button := func(i int, click *widget.Clickable, kind kit.ButtonKind, glyph, label string, off bool) layout.Widget {
+		return func(gtx C) D {
+			return layout.Inset{Left: 8}.Layout(gtx, func(gtx C) D {
+				if width >= 820 {
+					return th.Button(click, kind, label).WithIcon(glyph).Off(off).Layout(gtx)
+				}
+				return th.Tip(&d.headTips[i], label).Layout(gtx, th.IconButton(click, glyph).Off(off).Layout)
+			})
+		}
+	}
+	children := []layout.FlexChild{
+		layout.Flexed(1, func(gtx C) D {
+			if width < 520 {
+				return D{}
+			}
+			return th.Label(13, th.C.Muted, count).Layout(gtx)
+		}),
+		layout.Rigid(func(gtx C) D {
+			// The buttons come first: what they leave is the search's.
+			w := unit.Dp(300)
+			if width < 820 {
+				w = max(90, min(w, width-128-(max(0, min(140, width-400)))))
+			}
+			gtx.Constraints.Max.X = min(gtx.Constraints.Max.X, gtx.Dp(w))
+			return search(gtx)
+		}),
+		layout.Rigid(button(0, &d.importBtn, kit.Secondary, "clipboard-list", tr.T("targets.import.button"), d.add.opening)),
+		layout.Rigid(button(1, &d.testAll, kit.Secondary, "plug", tr.T("targets.testAll"), testing || d.tally.on == 0 || !f.started)),
+		layout.Rigid(button(2, &d.addBtn, kit.Primary, "plus", tr.T("common.add"), false)),
+	}
+	return layout.Flex{Alignment: layout.Middle}.Layout(gtx, children...)
+}
+
+// targetsBody is the window under its title: its columns, or those there is
+// room for.
 func (u *ui) targetsBody(gtx C, f frame) D {
 	d := &u.targets
-	children := []layout.FlexChild{
-		layout.Rigid(u.groupTabs),
+	size := gtx.Constraints.Max
+	width := gtx.Metric.PxToDp(size.X)
+	d.over = width < targetsTwo
+	three := width >= targetsThree
+	line := layout.Rigid(func(gtx C) D {
+		r := image.Rect(0, 0, gtx.Dp(1), size.Y)
+		paint.FillShape(gtx.Ops, u.th.C.Border, clip.Rect(r).Op())
+		return D{Size: r.Max}
+	})
+	pane := func(gtx C) D { return u.targetPane(gtx, f) }
+	if d.over && (d.showing || d.adding) {
+		return pane(gtx)
 	}
-	if d.naming || d.renaming != "" {
-		children = append(children, layout.Rigid(u.groupForm))
+	var children []layout.FlexChild
+	if three {
+		children = append(children, layout.Rigid(func(gtx C) D {
+			gtx.Constraints = layout.Exact(image.Pt(gtx.Dp(targetsSide), size.Y))
+			return u.targetLists(gtx)
+		}), line)
 	}
-	children = append(children,
-		layout.Rigid(layout.Spacer{Height: 10}.Layout),
-		layout.Rigid(func(gtx C) D { return u.targetActions(gtx, f) }),
-	)
-	if d.adding {
-		children = append(children,
-			layout.Rigid(layout.Spacer{Height: 10}.Layout),
-			layout.Rigid(func(gtx C) D { return u.addForm(gtx, f) }))
+	children = append(children, layout.Flexed(1, func(gtx C) D {
+		gtx.Constraints.Min = gtx.Constraints.Max
+		return u.targetTable(gtx, !three)
+	}))
+	if !d.over {
+		children = append(children, line, layout.Rigid(func(gtx C) D {
+			gtx.Constraints = layout.Exact(image.Pt(gtx.Dp(targetsPane), size.Y))
+			return pane(gtx)
+		}))
 	}
-	children = append(children,
-		layout.Rigid(layout.Spacer{Height: 10}.Layout),
-		layout.Rigid(func(gtx C) D { return u.targetList(gtx, f) }))
-	return layout.Flex{Axis: layout.Vertical}.Layout(gtx, children...)
+	return layout.Flex{}.Layout(gtx, children...)
 }
 
-// groupTabs is .group-tabs: All, each group with its count and, but for
-// Default, its ×, and + to make one; a line under them.
-func (u *ui) groupTabs(gtx C) D {
+// targetPane is the panel on the right: the targets being added, those ticked,
+// or the one open.
+func (u *ui) targetPane(gtx C, f frame) D {
 	d := &u.targets
-	tabs := []func(C) D{
-		func(gtx C) D {
-			return u.groupTab(gtx, &d.all, nil, u.tr.T("targets.groups.all"), len(d.book.List), d.group == "")
-		},
+	if d.adding {
+		return u.addingView(gtx, f)
 	}
-	for _, g := range d.book.Groups {
-		t := d.tab(g.ID)
-		var del *widget.Clickable
-		if g.ID != "default" {
-			del = &t.del
-		}
-		tabs = append(tabs, func(gtx C) D { return u.groupTab(gtx, &t.click, del, g.Name, d.countIn(g.ID), d.group == g.ID) })
+	if d.several() {
+		return u.bulkView(gtx, f)
 	}
-	tabs = append(tabs, func(gtx C) D { return u.groupTab(gtx, &d.newGroup, nil, "+", -1, d.naming) })
-	m := op.Record(gtx.Ops)
-	dims := layout.Inset{Bottom: 8}.Layout(gtx, func(gtx C) D { return kit.Flow(gtx, 4, tabs...) })
-	call := m.Stop()
-	dims.Size.X = gtx.Constraints.Max.X
-	call.Add(gtx.Ops)
-	line := gtx.Dp(1)
-	paint.FillShape(gtx.Ops, u.th.C.Border, clip.Rect{Min: image.Pt(0, dims.Size.Y-line), Max: dims.Size}.Op())
-	return dims
+	return u.detailView(gtx, f)
 }
 
-// groupTab is one .group-tab: its name and count, filled in the accent while
-// it is the one shown; count < 0 is the + tab, whose border is dashed in the
-// webview and plain here.
-func (u *ui) groupTab(gtx C, click, del *widget.Clickable, name string, count int, active bool) D {
-	c := u.th.C
-	fg := c.Muted
-	if active {
-		fg = c.OnFill
-	} else if click.Hovered() || (del != nil && del.Hovered()) {
-		fg = c.Text
-	}
-	m := op.Record(gtx.Ops)
-	dims := layout.Flex{Alignment: layout.Middle}.Layout(gtx,
-		layout.Rigid(func(gtx C) D {
-			return click.Layout(gtx, func(gtx C) D {
-				right := unit.Dp(12)
-				if del != nil {
-					right = 4
+// paneLayout is a panel: what it holds, scrolling, over what it ends with.
+func (u *ui) paneLayout(gtx C, list *widget.List, rows []layout.Widget, footer layout.Widget) D {
+	list.Axis = layout.Vertical
+	return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
+		layout.Flexed(1, func(gtx C) D {
+			gtx.Constraints.Min = gtx.Constraints.Max
+			body := material.List(u.th.Material(), list)
+			body.AnchorStrategy = material.Overlay
+			return body.Layout(gtx, len(rows), func(gtx C, i int) D {
+				in := layout.Inset{Left: 16, Right: 16}
+				if i == 0 {
+					in.Top = 14
 				}
-				d := layout.Inset{Left: 12, Right: right, Top: 4, Bottom: 4}.Layout(gtx, func(gtx C) D {
-					return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
-						layout.Rigid(u.th.Label(12, fg, name).Medium().Layout),
-						layout.Rigid(func(gtx C) D {
-							if count < 0 {
-								return D{}
-							}
-							return layout.Inset{Left: 6}.Layout(gtx, func(gtx C) D {
-								m := op.Record(gtx.Ops)
-								d := layout.Inset{Left: 5, Right: 5}.Layout(gtx, u.th.Label(10, fg, strconv.Itoa(count)).Layout)
-								call := m.Stop()
-								kit.Fill(gtx, kit.Wash(blackOrWhite(c.Dark), 0.12), image.Rectangle{Max: d.Size}, d.Size.Y/2)
-								call.Add(gtx.Ops)
-								return d
-							})
-						}),
-					)
-				})
-				pointer.CursorPointer.Add(gtx.Ops)
-				return d
+				if i == len(rows)-1 {
+					in.Bottom = 16
+				}
+				return in.Layout(gtx, rows[i])
 			})
 		}),
 		layout.Rigid(func(gtx C) D {
-			if del == nil {
+			if footer == nil {
 				return D{}
 			}
-			return del.Layout(gtx, func(gtx C) D {
-				d := layout.Inset{Left: 2, Right: 8, Top: 4, Bottom: 4}.Layout(gtx, func(gtx C) D {
-					return icon.Layout(gtx, "x", 12, fg)
-				})
-				pointer.CursorPointer.Add(gtx.Ops)
-				return d
-			})
+			w := gtx.Constraints.Max.X
+			paint.FillShape(gtx.Ops, u.th.C.Border, clip.Rect{Max: image.Pt(w, gtx.Dp(1))}.Op())
+			dims := layout.Inset{Left: 16, Right: 16, Top: 12, Bottom: 12}.Layout(gtx, footer)
+			dims.Size.X = w
+			return dims
 		}),
 	)
-	call := m.Stop()
-	r := image.Rectangle{Max: dims.Size}
-	switch {
-	case active:
-		kit.Fill(gtx, c.Fill, r, gtx.Dp(4))
-	case click.Hovered() || (del != nil && del.Hovered()):
-		kit.Fill(gtx, c.Hover(), r, gtx.Dp(4))
-	}
-	if !active {
-		kit.Outline(gtx, c.Border, r, gtx.Dp(4), gtx.Dp(1))
-	}
-	call.Add(gtx.Ops)
-	return dims
 }
 
-// groupForm is .group-add-form, for a new group or one renamed.
-func (u *ui) groupForm(gtx C) D {
-	d := &u.targets
-	ed, ok, cancel, label := &d.groupName, &d.groupOK, &d.groupCancel, u.tr.T("common.add")
-	if d.renaming != "" {
-		ed, ok, cancel, label = &d.rename, &d.renameOK, &d.renameCancel, u.tr.T("common.save")
-	}
-	return layout.Inset{Top: 8}.Layout(gtx, func(gtx C) D {
-		m := op.Record(gtx.Ops)
-		dims := layout.UniformInset(8).Layout(gtx, func(gtx C) D {
-			return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
-				layout.Flexed(1, u.th.Field(ed, u.tr.T("targets.groups.namePlaceholder")).Layout),
-				layout.Rigid(layout.Spacer{Width: 8}.Layout),
-				layout.Rigid(u.th.Button(ok, kit.Primary, label).Smaller().Off(strings.TrimSpace(ed.Text()) == "").Layout),
-				layout.Rigid(layout.Spacer{Width: 8}.Layout),
-				layout.Rigid(u.th.Button(cancel, kit.Tertiary, u.tr.T("common.cancel")).Smaller().Layout),
-			)
-		})
-		call := m.Stop()
-		kit.Fill(gtx, u.th.C.Bg, image.Rectangle{Max: dims.Size}, gtx.Dp(4))
-		call.Add(gtx.Ops)
-		return dims
-	})
+// spaced is w with room over it.
+func spaced(top unit.Dp, w layout.Widget) layout.Widget {
+	return func(gtx C) D { return layout.Inset{Top: top}.Layout(gtx, w) }
 }
 
-// targetActions is .target-actions, on the right: Test all, Import, Delete
-// all, and Add, which closes the form it opened.
-func (u *ui) targetActions(gtx C, f frame) D {
+// paneTitle is a panel's title, what is put at its end after it.
+func (u *ui) paneTitle(text string, end layout.Widget) layout.Widget {
 	d := &u.targets
-	enabled := 0
-	for _, t := range d.book.List {
-		if t.Enabled {
-			enabled++
-		}
-	}
-	add := u.th.Button(&d.addBtn, kit.Primary, u.tr.T("targets.addButton")).Smaller()
-	if d.adding {
-		add = u.th.Button(&d.addBtn, kit.Primary, "").WithIcon("x").Smaller()
-	}
-	// A group's, switched together: it is set aside in one go.
-	shown := d.shown()
-	all := u.tr.T("native.targets.allOff")
-	if !slices.ContainsFunc(shown, func(t app.Target) bool { return t.Enabled }) {
-		all = u.tr.T("native.targets.allOn")
-	}
-	return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
-		layout.Rigid(func(gtx C) D {
-			if d.group == "" || len(shown) < 2 {
-				return D{}
-			}
-			return u.th.Button(&d.switchShown, kit.Tertiary, all).Smaller().Layout(gtx)
-		}),
-		layout.Flexed(1, func(gtx C) D { return D{Size: gtx.Constraints.Min} }),
-		layout.Rigid(u.th.Button(&d.testAll, kit.Tertiary, u.tr.T("targets.testAll")).WithIcon("plug").Smaller().Off(enabled == 0 || !f.started).Layout),
-		layout.Rigid(layout.Spacer{Width: 8}.Layout),
-		layout.Rigid(u.th.Button(&d.importBtn, kit.Tertiary, u.tr.T("targets.import.button")).WithIcon("clipboard-list").Smaller().Layout),
-		layout.Rigid(layout.Spacer{Width: 8}.Layout),
-		layout.Rigid(u.th.Button(&d.deleteShown, kit.Danger, u.tr.T("targets.deleteAll")).WithIcon("trash-2").Smaller().Off(len(d.shown()) == 0).Layout),
-		layout.Rigid(layout.Spacer{Width: 8}.Layout),
-		layout.Rigid(add.Layout),
-	)
-}
-
-// addForm is .add-form: the address, Detect, the label, the identifiers, the
-// preset, Add; then what Detect found.
-func (u *ui) addForm(gtx C, f frame) D {
-	d := &u.targets
-	th, tr := u.th, u.tr
-	address := strings.TrimSpace(d.address.Text())
-	cells := []func(C) D{
-		th.Field(&d.address, tr.T("targets.addressPlaceholder")).Code().Wide(210).Layout,
-		func(gtx C) D {
-			label := tr.T("targets.presetDetect")
-			if d.identifying {
-				label = tr.T("common.working")
-			}
-			return th.Button(&d.detect, kit.Tertiary, label).Smaller().Off(address == "" || d.identifying || !f.started).Layout(gtx)
-		},
-		th.Field(&d.label, tr.T("targets.labelPlaceholder")).Wide(170).Layout,
-	}
-	if len(d.book.Profiles) > 0 {
-		names := []string{tr.T("profiles.useDefault")}
-		for _, p := range d.book.Profiles {
-			names = append(names, p.Name+" · "+p.Version)
-		}
-		cells = append(cells, th.Select(&d.profile, names...).Wide(200).Layout)
-	}
-	if len(d.presets) > 0 {
-		names := []string{tr.T("targets.presetPick")}
-		for _, p := range d.presets {
-			names = append(names, presetLabel(p))
-		}
-		cells = append(cells, th.Select(&d.preset, names...).Wide(220).Layout)
-	} else {
-		cells = append(cells, func(gtx C) D {
-			return layout.Inset{Top: 7}.Layout(gtx, th.Label(12, th.C.Muted, tr.T("targets.presetNone")).Layout)
-		})
-	}
-	cells = append(cells, func(gtx C) D {
-		label := tr.T("common.add")
-		if d.binding {
-			label = tr.T("common.working")
-		}
-		return th.Button(&d.add, kit.Primary, label).Smaller().Off(address == "" || d.binding).Layout(gtx)
-	})
-	m := op.Record(gtx.Ops)
-	dims := layout.UniformInset(10).Layout(gtx, func(gtx C) D {
-		return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
-			layout.Rigid(func(gtx C) D { return kit.Flow(gtx, 8, cells...) }),
+	return func(gtx C) D {
+		return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
 			layout.Rigid(func(gtx C) D {
-				id := d.identity
-				if id == nil {
+				if !d.over || d.adding {
 					return D{}
 				}
-				text, col := identityText(id, tr, u.anon.on), th.C.Muted
-				if id.Error != "" {
-					text, col = id.Error, th.C.Bad
-				}
-				return layout.Inset{Top: 8}.Layout(gtx, th.Label(12, col, text).Wrapped(3).Layout)
+				return layout.Inset{Right: 6}.Layout(gtx, u.th.IconButton(&d.back, "chevron-left").Layout)
 			}),
-		)
-	})
-	call := m.Stop()
-	dims.Size.X = gtx.Constraints.Max.X
-	kit.Fill(gtx, u.th.C.Bg, image.Rectangle{Max: dims.Size}, gtx.Dp(4))
-	call.Add(gtx.Ops)
-	return dims
-}
-
-// identityText is what Detect found: the vendor and the description, then how
-// many presets claim the device. In Anonymous Mode it says the equipment was
-// identified and no more: the sysObjectID names a make and a model as
-// plainly as sysDescr does.
-func identityText(id *app.DeviceIdentity, tr interface {
-	T(key string, args ...any) string
-}, anon bool) string {
-	var parts []string
-	switch {
-	case anon:
-		parts = append(parts, tr.T("targets.presetDeviceMasked"))
-	case id.SysDescr != "":
-		parts = append(parts, id.Vendor, id.SysDescr)
-	default:
-		parts = append(parts, id.Vendor, id.SysObjectID)
-	}
-	parts = slices.DeleteFunc(parts, func(s string) bool { return s == "" })
-	matched := tr.T("targets.presetNoMatch")
-	if id.Matched > 0 {
-		matched = tr.T("targets.presetMatched", "count", id.Matched)
-	}
-	// A description is prose over several lines; one is enough here.
-	return strings.Join(strings.Fields(strings.Join(parts, " — ")), " ") + "  " + matched
-}
-
-// targetList is .target-list: a row per target of the tab shown, its preset
-// line under it when open, or what to do when there is none.
-func (u *ui) targetList(gtx C, f frame) D {
-	d := &u.targets
-	shown := d.shown()
-	if len(shown) == 0 {
-		return layout.UniformInset(20).Layout(gtx, func(gtx C) D {
-			gtx.Constraints.Min.X = gtx.Constraints.Max.X
-			return layout.Center.Layout(gtx, u.th.Label(13, u.th.C.Muted, u.tr.T("targets.empty")).Wrapped(3).Layout)
-		})
-	}
-	return material.List(u.th.Material(), &d.list).Layout(gtx, len(shown), func(gtx C, i int) D {
-		t := shown[i]
-		return layout.Inset{Bottom: 6}.Layout(gtx, func(gtx C) D {
-			return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
-				layout.Rigid(func(gtx C) D { return u.targetRowView(gtx, f, t) }),
-				layout.Rigid(func(gtx C) D {
-					if d.presetFor != t.Address {
-						return D{}
-					}
-					return u.presetLine(gtx, f)
-				}),
-				layout.Rigid(func(gtx C) D {
-					if d.overridesFor != t.Address {
-						return D{}
-					}
-					return u.overridesView(gtx)
-				}),
-			)
-		})
-	})
-}
-
-// targetRowView is .target-item: on or off, the address and its badges, the
-// label, the test's mark, the group, and the row's buttons; dimmed while off.
-func (u *ui) targetRowView(gtx C, f frame, t app.Target) D {
-	d := &u.targets
-	c, th := u.th.C, u.th
-	r := d.row(t.Address)
-	gtx.Constraints.Min.X = gtx.Constraints.Max.X
-	m := op.Record(gtx.Ops)
-	dims := layout.Inset{Left: 10, Right: 6, Top: 6, Bottom: 6}.Layout(gtx, func(gtx C) D {
-		var dim paint.OpacityStack
-		if !t.Enabled {
-			dim = paint.PushOpacity(gtx.Ops, 0.5)
-		}
-		children := []layout.FlexChild{
-			layout.Rigid(th.Checkbox(&r.enabled, "").Layout),
-			layout.Rigid(layout.Spacer{Width: 10}.Layout),
-		}
-		if d.editing == t.Address {
-			children = append(children,
-				layout.Rigid(th.Field(&d.editAddress, "").Code().Wide(200).Layout),
-				layout.Rigid(th.IconButton(&d.editOK, "check").Layout),
-				layout.Rigid(th.IconButton(&d.editCancel, "x").Layout),
-			)
-		} else {
-			children = append(children, layout.Rigid(func(gtx C) D { return u.targetAddress(gtx, t) }))
-		}
-		children = append(children,
-			layout.Rigid(layout.Spacer{Width: 10}.Layout),
-			layout.Flexed(1, th.Field(&r.label, u.tr.T("targets.labelPlaceholder")).Layout),
-			layout.Rigid(layout.Spacer{Width: 6}.Layout),
-			layout.Rigid(func(gtx C) D { return u.testMark(gtx, d.status[t.Address]) }),
-		)
-		if len(d.book.Groups) > 1 {
-			names := make([]string, len(d.book.Groups))
-			for i, g := range d.book.Groups {
-				names[i] = g.Name
-			}
-			children = append(children,
-				layout.Rigid(layout.Spacer{Width: 6}.Layout),
-				layout.Rigid(th.Select(&r.group, names...).Wide(110).Layout))
-		}
-		running := d.status[t.Address] == testRunning
-		children = append(children,
-			layout.Rigid(layout.Spacer{Width: 4}.Layout),
+			layout.Flexed(1, u.th.Label(17, u.th.C.Text, text).Bold().Layout),
 			layout.Rigid(func(gtx C) D {
-				return th.Tip(&r.sheetTip, u.tr.T("native.sheet.open")).Layout(gtx, th.IconButton(&r.sheet, sheetIcon).Off(!f.started).Layout)
+				if end == nil {
+					return D{}
+				}
+				return end(gtx)
 			}),
-			layout.Rigid(th.IconButton(&r.edit, "pencil").Off(d.editing == t.Address).Layout),
-			layout.Rigid(th.IconButton(&r.preset, "layers").On(d.presetFor == t.Address).Layout),
-			layout.Rigid(th.IconButton(&r.overrides, "sliders-horizontal").On(d.overridesFor == t.Address).Layout),
-			layout.Rigid(th.IconButton(&r.test, "plug").Off(running || !t.Enabled || !f.started).Layout),
-			layout.Rigid(th.IconButton(&r.del, "trash-2").Layout),
 		)
-		dims := layout.Flex{Alignment: layout.Middle}.Layout(gtx, children...)
-		if !t.Enabled {
-			dim.Pop()
+	}
+}
+
+// paneSection names a part of a panel, by its icon and its title.
+func (u *ui) paneSection(glyph, text string, end layout.Widget) layout.Widget {
+	return spaced(20, func(gtx C) D {
+		return layout.Inset{Bottom: 8}.Layout(gtx, func(gtx C) D {
+			return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
+				layout.Rigid(func(gtx C) D { return icon.Layout(gtx, glyph, 15, u.th.C.Accent) }),
+				layout.Rigid(layout.Spacer{Width: 8}.Layout),
+				layout.Flexed(1, u.th.Label(13, u.th.C.Text, text).Bold().Layout),
+				layout.Rigid(func(gtx C) D {
+					if end == nil {
+						return D{}
+					}
+					return end(gtx)
+				}),
+			)
+		})
+	})
+}
+
+// named is a field of a panel under its name, small.
+func (u *ui) named(label string, w layout.Widget) layout.Widget {
+	return func(gtx C) D {
+		return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
+			layout.Rigid(u.th.Label(12, u.th.C.Dimmed, label).Layout),
+			layout.Rigid(layout.Spacer{Height: 5}.Layout),
+			layout.Rigid(w),
+		)
+	}
+}
+
+// abreast lays fields side by side, each as wide.
+func abreast(gap unit.Dp, cells ...layout.Widget) layout.Widget {
+	return func(gtx C) D {
+		var children []layout.FlexChild
+		for i, w := range cells {
+			if i > 0 {
+				children = append(children, layout.Rigid(layout.Spacer{Width: gap}.Layout))
+			}
+			children = append(children, layout.Flexed(1, func(gtx C) D {
+				gtx.Constraints.Min.X = gtx.Constraints.Max.X
+				if w == nil {
+					return D{Size: gtx.Constraints.Min}
+				}
+				return w(gtx)
+			}))
+		}
+		return layout.Flex{}.Layout(gtx, children...)
+	}
+}
+
+// removable is a chip that a press on its × takes away.
+func (u *ui) removable(gtx C, click *widget.Clickable, label string) D {
+	c := u.th.C
+	return boxed(gtx, c.Bg, c.Border, 13, func(gtx C) D {
+		return layout.Inset{Left: 10, Right: 5, Top: 2, Bottom: 2}.Layout(gtx, func(gtx C) D {
+			gtx.Constraints.Min = image.Point{}
+			return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
+				layout.Rigid(func(gtx C) D {
+					gtx.Constraints.Max.X = min(gtx.Constraints.Max.X, gtx.Dp(220))
+					return u.th.Label(12, c.Text, label).Layout(gtx)
+				}),
+				layout.Rigid(layout.Spacer{Width: 3}.Layout),
+				layout.Rigid(func(gtx C) D { return u.smallIcon(gtx, click, "x", c.Muted) }),
+			)
+		})
+	})
+}
+
+// targetMark is a target's state as a mark, which says it by its shape as well
+// as by its colour: a disc when it answers, a cross when it does not, a ring
+// when it was never asked, a dash when it is switched off.
+func (u *ui) targetMark(gtx C, s targetState) D {
+	c := u.th.C
+	side := gtx.Dp(12)
+	box := image.Pt(side, side)
+	switch s {
+	case targetAnswers:
+		r := image.Rectangle{Max: box}.Inset(gtx.Dp(1))
+		kit.Fill(gtx, c.Good, r, r.Dx()/2)
+	case targetSilent:
+		icon.Layout(gtx, "x", 12, c.Bad)
+	case targetUntested:
+		r := image.Rectangle{Max: box}.Inset(gtx.Dp(2))
+		kit.Outline(gtx, c.Muted, r, r.Dx()/2, gtx.Dp(2))
+	case targetAsked:
+		icon.Layout(gtx, "loader-circle", 12, c.Muted)
+	case targetOff:
+		h := gtx.Dp(2)
+		r := image.Rect(gtx.Dp(1), (side-h)/2, side-gtx.Dp(1), (side-h)/2+h)
+		paint.FillShape(gtx.Ops, c.Muted, clip.Rect(r).Op())
+	}
+	return D{Size: box}
+}
+
+// targetLists is the left column: the groups, the states there are targets in,
+// and the sites once one is named.
+func (u *ui) targetLists(gtx C) D {
+	d := &u.targets
+	c, tr := u.th.C, u.tr
+	glyph := func(name string) func(C, bool) D {
+		return func(gtx C, on bool) D {
+			col := c.Muted
+			if on {
+				col = c.Accent
+			}
+			return icon.Layout(gtx, name, 15, col)
+		}
+	}
+	mark := func(s targetState) func(C, bool) D {
+		return func(gtx C, _ bool) D { return u.targetMark(gtx, s) }
+	}
+	title := func(text string, end layout.Widget) layout.Widget {
+		return func(gtx C) D {
+			return u.tall(gtx, 30, layout.Inset{Left: 10, Right: 2}, func(gtx C) D {
+				return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
+					layout.Flexed(1, u.th.Label(12, c.Dimmed, text).Bold().Layout),
+					layout.Rigid(func(gtx C) D {
+						if end == nil {
+							return D{}
+						}
+						return end(gtx)
+					}))
+			})
+		}
+	}
+	rows := []layout.Widget{
+		title(tr.T("native.targets.groups"), func(gtx C) D {
+			return u.th.Tip(&d.groupTips[0], tr.T("targets.groups.addGroup")).Layout(gtx, u.th.IconButton(&d.newGroup, "plus").On(d.naming).Layout)
+		}),
+		u.scopeLine(targetScope{}, tr.T("targets.groups.all"), len(d.book.List), glyph("target")),
+	}
+	for _, g := range d.book.Groups {
+		if d.renaming == g.ID {
+			rows = append(rows, u.groupNameField)
+			continue
+		}
+		rows = append(rows, u.scopeLine(targetScope{scopeGroup, g.ID}, g.Name, d.tally.groups[g.ID], glyph("folder")))
+	}
+	if d.naming {
+		rows = append(rows, u.groupNameField)
+	}
+	rows = append(rows, spaced(12, title(tr.T("native.targets.states"), nil)))
+	for _, s := range []struct {
+		kind  scopeKind
+		state targetState
+		n     int
+	}{{scopeSilent, targetSilent, d.tally.silent}, {scopeUntested, targetUntested, d.tally.untested}, {scopeOff, targetOff, d.tally.off}} {
+		rows = append(rows, u.scopeLine(targetScope{kind: s.kind}, u.scopeName(targetScope{kind: s.kind}), s.n, mark(s.state)))
+	}
+	if d.tally.placed(len(d.book.List)) {
+		rows = append(rows, spaced(12, title(tr.T("native.targets.sites"), nil)))
+		for i, s := range d.tally.sites {
+			rows = append(rows, u.scopeLine(targetScope{scopeSite, s.name}, u.siteName(i, s.name), s.n, glyph("map-pin")))
+		}
+		if d.tally.unplaced > 0 {
+			rows = append(rows, u.scopeLine(targetScope{kind: scopeUnplaced}, tr.T("native.targets.toPlace"), d.tally.unplaced, glyph("circle-dot")))
+		}
+	}
+	list := material.List(u.th.Material(), &d.side)
+	list.AnchorStrategy = material.Overlay
+	return list.Layout(gtx, len(rows), func(gtx C, i int) D {
+		in := layout.Inset{Left: 10, Right: 10}
+		if i == 0 {
+			in.Top = 10
+		}
+		if i == len(rows)-1 {
+			in.Bottom = 10
+		}
+		return in.Layout(gtx, rows[i])
+	})
+}
+
+// siteName is a site as it is shown: its place in the list in Anonymous Mode,
+// where a site says as much as an address.
+func (u *ui) siteName(i int, name string) string {
+	if u.anon.on {
+		return u.tr.T("native.targets.siteNumber", "n", i+1)
+	}
+	return name
+}
+
+// scopeName is what the table shows, in words.
+func (u *ui) scopeName(s targetScope) string {
+	d, tr := &u.targets, u.tr
+	switch s.kind {
+	case scopeGroup:
+		for _, g := range d.book.Groups {
+			if g.ID == s.id {
+				return g.Name
+			}
+		}
+	case scopeSilent:
+		return tr.T("native.targets.silent")
+	case scopeUntested:
+		return tr.T("native.targets.untested")
+	case scopeOff:
+		return tr.T("native.targets.off")
+	case scopeSite:
+		for i, site := range d.tally.sites {
+			if site.name == s.id {
+				return u.siteName(i, site.name)
+			}
+		}
+	case scopeUnplaced:
+		return tr.T("native.targets.toPlace")
+	}
+	return tr.T("targets.groups.all")
+}
+
+// scopeLine is a line of the left column: what it is, its name, how many it
+// holds; and on a group of the operator's shown, its name to change and
+// itself to delete.
+func (u *ui) scopeLine(s targetScope, name string, n int, mark func(C, bool) D) layout.Widget {
+	d := &u.targets
+	if d.lines == nil {
+		d.lines = map[targetScope]*widget.Clickable{}
+	}
+	click := d.lines[s]
+	if click == nil {
+		click = new(widget.Clickable)
+		d.lines[s] = click
+	}
+	on := d.scope == s
+	own := on && s.kind == scopeGroup && s.id != "default"
+	return func(gtx C) D {
+		c := u.th.C
+		m := op.Record(gtx.Ops)
+		dims := layout.Flex{Alignment: layout.Middle}.Layout(gtx,
+			layout.Flexed(1, func(gtx C) D {
+				return click.Layout(gtx, func(gtx C) D {
+					fg := c.TextLight
+					if on {
+						fg = c.Text
+					}
+					label := u.th.Label(13, fg, name)
+					if on {
+						label = label.Bold()
+					}
+					d := u.tall(gtx, 32, layout.Inset{Left: 10, Right: 10}, func(gtx C) D {
+						return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
+							layout.Rigid(func(gtx C) D {
+								gtx.Constraints.Min.X = gtx.Dp(15)
+								return layout.Center.Layout(gtx, func(gtx C) D { return mark(gtx, on) })
+							}),
+							layout.Rigid(layout.Spacer{Width: 9}.Layout),
+							layout.Flexed(1, label.Layout),
+							layout.Rigid(func(gtx C) D {
+								if own {
+									return D{}
+								}
+								return layout.Inset{Left: 6}.Layout(gtx, u.th.Label(12, c.Muted, strconv.Itoa(n)).Medium().Layout)
+							}),
+						)
+					})
+					pointer.CursorPointer.Add(gtx.Ops)
+					return d
+				})
+			}),
+			layout.Rigid(func(gtx C) D {
+				if !own {
+					return D{}
+				}
+				return layout.Inset{Right: 6}.Layout(gtx, func(gtx C) D {
+					return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
+						layout.Rigid(func(gtx C) D {
+							return u.th.Tip(&d.groupTips[1], u.tr.T("native.targets.renameGroup")).Layout(gtx, func(gtx C) D {
+								return u.smallIcon(gtx, &d.editGroup, "pencil", c.Muted)
+							})
+						}),
+						layout.Rigid(func(gtx C) D {
+							return u.th.Tip(&d.groupTips[2], u.tr.T("native.targets.dropGroup")).Layout(gtx, func(gtx C) D {
+								return u.smallIcon(gtx, &d.dropGroup, "trash-2", c.Muted)
+							})
+						}),
+						layout.Rigid(layout.Spacer{Width: 5}.Layout),
+						layout.Rigid(u.th.Label(12, c.Muted, strconv.Itoa(n)).Medium().Layout),
+						layout.Rigid(layout.Spacer{Width: 4}.Layout),
+					)
+				})
+			}),
+		)
+		call := m.Stop()
+		r := image.Rectangle{Max: dims.Size}
+		switch {
+		case on:
+			kit.Fill(gtx, kit.Mix(c.Accent, c.Card, 0.2), r, gtx.Dp(5))
+		case click.Hovered():
+			kit.Fill(gtx, c.Hover(), r, gtx.Dp(5))
+		}
+		call.Add(gtx.Ops)
+		if gtx.Focused(click) {
+			kit.FocusRing(gtx, u.th, dims.Size, gtx.Dp(5))
 		}
 		return dims
-	})
-	call := m.Stop()
-	rect := image.Rectangle{Max: dims.Size}
-	kit.Fill(gtx, c.Bg, rect, gtx.Dp(4))
-	kit.Outline(gtx, c.Border, rect, gtx.Dp(4), gtx.Dp(1))
-	call.Add(gtx.Ops)
-	return dims
+	}
 }
 
-// targetAddress is the address in the monospace, muted while the target is
-// off, with a badge for its overrides and one for its profile.
-func (u *ui) targetAddress(gtx C, t app.Target) D {
+// tall lays w in the middle of a line of that height, across the whole width.
+func (u *ui) tall(gtx C, height unit.Dp, in layout.Inset, w layout.Widget) D {
+	gtx.Constraints.Min = image.Pt(gtx.Constraints.Max.X, gtx.Dp(height))
+	return layout.W.Layout(gtx, func(gtx C) D {
+		return in.Layout(gtx, func(gtx C) D {
+			gtx.Constraints.Min = image.Pt(gtx.Constraints.Max.X, 0)
+			return w(gtx)
+		})
+	})
+}
+
+// groupNameField is where a group is named, in its place in the list.
+func (u *ui) groupNameField(gtx C) D {
 	d := &u.targets
-	c := u.th.C
-	col := c.Text
-	if !t.Enabled {
-		col = c.Muted
+	return layout.Inset{Top: 2, Bottom: 2}.Layout(gtx, func(gtx C) D {
+		return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
+			layout.Flexed(1, u.th.Field(&d.groupName, u.tr.T("targets.groups.namePlaceholder")).Layout),
+			layout.Rigid(u.th.IconButton(&d.groupOK, "check").Off(strings.TrimSpace(d.groupName.Text()) == "").Layout),
+		)
+	})
+}
+
+// targetTable is the middle of the window: the left column as a list to pull
+// down when there is no room for it, the table, and a line under it.
+func (u *ui) targetTable(gtx C, pull bool) D {
+	d := &u.targets
+	th, tr := u.th, u.tr
+	if room := int(gtx.Metric.PxToDp(gtx.Constraints.Max.X)); room != d.room {
+		d.chooseColumns(room)
 	}
-	return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
+	return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
 		layout.Rigid(func(gtx C) D {
-			gtx.Constraints.Max.X = min(gtx.Constraints.Max.X, gtx.Dp(220))
-			return u.th.Code(13, col, u.anon.shownAddr(t.Address)).Medium().Layout(gtx)
-		}),
-		layout.Rigid(func(gtx C) D {
-			if !d.book.HasOverrides(t.Address) {
+			if !pull {
 				return D{}
 			}
-			return layout.Inset{Left: 6}.Layout(gtx, func(gtx C) D { return icon.Layout(gtx, "sliders-horizontal", 11, c.Accent) })
+			return layout.Inset{Left: 12, Right: 12, Top: 10, Bottom: 10}.Layout(gtx, u.scopeSelect)
 		}),
-		layout.Rigid(func(gtx C) D {
-			if d.profileName(t.Address) == "" {
-				return D{}
+		layout.Flexed(1, func(gtx C) D {
+			gtx.Constraints.Min = gtx.Constraints.Max
+			// The title bar's search field has found the rows already.
+			if d.table.Shown() == 0 {
+				text := tr.T("native.targets.noneHere")
+				if len(d.book.List) == 0 {
+					text = tr.T("native.targets.none")
+				}
+				return layout.Center.Layout(gtx, func(gtx C) D {
+					gtx.Constraints.Max.X = min(gtx.Constraints.Max.X, gtx.Dp(360))
+					return th.Label(13, th.C.Muted, text).Wrapped(4).Layout(gtx)
+				})
 			}
-			return layout.Inset{Left: 6}.Layout(gtx, func(gtx C) D { return icon.Layout(gtx, "key-round", 11, c.Accent) })
+			return th.Table(&d.table, u.targetModel()).Layout(gtx)
 		}),
+		layout.Rigid(u.targetStatus),
 	)
 }
 
-// testMark is .target-status: the test running, passed or failed.
-func (u *ui) testMark(gtx C, s testState) D {
-	c := u.th.C
-	size := image.Pt(gtx.Dp(24), gtx.Dp(16))
-	glyph, col := "", c.Muted
-	switch s {
-	case testRunning:
-		glyph = "loader-circle"
-	case testPassed:
-		glyph, col = "circle-check", c.Good
-	case testFailed:
-		glyph, col = "circle-x", c.Bad
+// scopeSelect is the left column in a narrow window.
+func (u *ui) scopeSelect(gtx C) D {
+	d := &u.targets
+	d.offered = append(d.offered[:0], targetScope{})
+	names := []string{u.scopeName(targetScope{}) + " · " + strconv.Itoa(len(d.book.List))}
+	put := func(s targetScope, n int) {
+		d.offered = append(d.offered, s)
+		names = append(names, u.scopeName(s)+" · "+strconv.Itoa(n))
 	}
-	if glyph != "" {
-		defer op.Offset(image.Pt((size.X-gtx.Dp(15))/2, 0)).Push(gtx.Ops).Pop()
-		icon.Layout(gtx, glyph, 15, col)
+	for _, g := range d.book.Groups {
+		put(targetScope{scopeGroup, g.ID}, d.tally.groups[g.ID])
 	}
-	return D{Size: size}
+	put(targetScope{kind: scopeSilent}, d.tally.silent)
+	put(targetScope{kind: scopeUntested}, d.tally.untested)
+	put(targetScope{kind: scopeOff}, d.tally.off)
+	for _, s := range d.tally.sites {
+		put(targetScope{scopeSite, s.name}, s.n)
+	}
+	if d.tally.placed(len(d.book.List)) && d.tally.unplaced > 0 {
+		put(targetScope{kind: scopeUnplaced}, d.tally.unplaced)
+	}
+	if !d.scopes.Open() {
+		d.scopes.Selected = 0
+		for i, s := range d.offered {
+			if s == d.scope {
+				d.scopes.Selected = i
+			}
+		}
+	}
+	return u.th.Select(&d.scopes, names...).Wide(320).Layout(gtx)
 }
 
-// presetLine is .preset-row: the presets that can be bound and Bind, or that
-// there is none; then what is bound to this target already.
-func (u *ui) presetLine(gtx C, f frame) D {
+// targetStatus is the line under the table: what is under way, what is chosen,
+// or what the table answers to.
+func (u *ui) targetStatus(gtx C) D {
 	d := &u.targets
 	th, tr := u.th, u.tr
-	return layout.Inset{Top: 4}.Layout(gtx, func(gtx C) D {
-		m := op.Record(gtx.Ops)
-		dims := layout.Inset{Left: 10, Right: 10, Top: 8, Bottom: 8}.Layout(gtx, func(gtx C) D {
-			var cells []func(C) D
-			if len(d.presets) == 0 {
-				cells = append(cells, th.Label(12, th.C.Muted, tr.T("targets.presetNone")).Layout)
-			} else {
-				names := []string{tr.T("targets.presetPick")}
-				for _, p := range d.presets {
-					names = append(names, presetLabel(p))
+	all, ticks := len(d.book.List), len(d.chosen())
+	text := ""
+	switch {
+	case u.tests.total > 1:
+		text = tr.T("native.targets.testing", "done", u.tests.done, "total", u.tests.total)
+	case all == 0:
+	case ticks > 0:
+		text = tr.T("native.targets.statusChosen", "count", ticks, "total", all)
+	case d.adding:
+		text = tr.T("native.targets.statusAdding", "count", all)
+	case len(d.rows) < all || d.table.Search.Len() > 0:
+		text = tr.T("native.targets.statusSome", "count", min(len(d.rows), d.table.Shown()), "total", all)
+	default:
+		text = tr.T("native.targets.statusAll", "count", all)
+	}
+	line := gtx.Dp(1)
+	paint.FillShape(gtx.Ops, th.C.Border, clip.Rect{Max: image.Pt(gtx.Constraints.Max.X, line)}.Op())
+	return layout.Inset{Left: 16, Right: 16, Top: 10, Bottom: 10}.Layout(gtx, func(gtx C) D {
+		return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
+			layout.Flexed(1, th.Label(12, th.C.Muted, text).Wrapped(2).Layout),
+			layout.Rigid(func(gtx C) D {
+				if !d.over || ticks == 0 {
+					return D{}
 				}
-				label := tr.T("targets.presetBind")
-				if d.rowBinding {
-					label = tr.T("common.working")
-				}
-				cells = append(cells,
-					th.Select(&d.rowPreset, names...).Wide(260).Layout,
-					th.Button(&d.rowBind, kit.Primary, label).Smaller().Off(d.rowPreset.Selected == 0 || d.rowBinding || !f.started).Layout,
-				)
-			}
-			return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
-				layout.Rigid(func(gtx C) D { return kit.Flow(gtx, 8, cells...) }),
-				layout.Rigid(func(gtx C) D {
-					if len(d.bound) == 0 {
-						return D{}
-					}
-					note := tr.T("targets.presetAlreadyBound", "names", strings.Join(d.bound, ", "))
-					return layout.Inset{Top: 6}.Layout(gtx, th.Label(12, th.C.Muted, note).Wrapped(3).Layout)
-				}),
-			)
-		})
-		call := m.Stop()
-		dims.Size.X = gtx.Constraints.Max.X
-		kit.Fill(gtx, th.C.Bg, image.Rectangle{Max: dims.Size}, gtx.Dp(4))
-		call.Add(gtx.Ops)
-		return dims
+				return th.Button(&d.openPane, kit.Secondary, tr.T("native.targets.editChosen", "count", ticks)).Smaller().Layout(gtx)
+			}),
+		)
 	})
 }
 
-// importDialog is the import's own modal: the hint, a list to paste, Import.
-func (u *ui) importDialog(gtx C) {
-	d := &u.targets
-	th, tr := u.th, u.tr
-	th.Dialog(&d.importDlg, tr.T("targets.import.title")).WithIcon("clipboard-list").Wide(520).Fitted().Layout(gtx,
-		func(gtx C) D {
-			return layout.UniformInset(20).Layout(gtx, func(gtx C) D {
-				return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
-					layout.Rigid(th.Label(13, th.C.Muted, tr.T("targets.import.hint")).Wrapped(4).Layout),
-					layout.Rigid(layout.Spacer{Height: 12}.Layout),
-					layout.Rigid(th.Field(&d.importText, tr.T("targets.import.placeholder")).Code().Rows(8).Layout),
-				)
-			})
-		},
-		func(gtx C) D {
-			return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
-				layout.Flexed(1, func(gtx C) D { return D{Size: gtx.Constraints.Min} }),
-				layout.Rigid(th.Button(&d.importCancel, kit.Secondary, tr.T("common.cancel")).Layout),
-				layout.Rigid(layout.Spacer{Width: 10}.Layout),
-				layout.Rigid(th.Button(&d.importOK, kit.Primary, tr.T("targets.import.button")).
-					Off(strings.TrimSpace(d.importText.Text()) == "").Layout),
-			)
-		})
+// stateText is a target's state in a word: how long it took to answer, when it
+// did.
+func (u *ui) stateText(t app.Target) string {
+	tr := u.tr
+	switch u.stateOf(t) {
+	case targetOff:
+		return tr.T("native.targets.stateOff")
+	case targetUntested:
+		return tr.T("native.targets.stateNever")
+	case targetSilent:
+		return tr.T("native.targets.stateSilent")
+	case targetAsked:
+		return tr.T("native.targets.stateAsked")
+	}
+	return tookText(u.checkOf(t.Address).Took)
 }
 
-// questionDialog asks before deleting a group or every target shown, as the
-// webview's confirm() does.
+func tookText(d time.Duration) string { return strconv.FormatInt(max(1, d.Milliseconds()), 10) + " ms" }
+
+// accessText is what a target is asked with, by its name.
+func (u *ui) accessText(a app.TargetAccess) string {
+	name := a.Name
+	switch a.Ref {
+	case "default":
+		name = u.tr.T("native.targets.default")
+	case "":
+		name = u.tr.T("native.targets.own")
+	}
+	return name + " · " + a.Version
+}
+
+// placeText is a place in a line: the site and the two closest things known
+// of it, or the whole of it.
+func (u *ui) placeText(p app.TargetPlace, whole bool) string {
+	tr := u.tr
+	// A number alone does not say what it numbers.
+	say := func(label, v string) string {
+		if v == "" || strings.IndexFunc(v, func(r rune) bool { return r < '0' || r > '9' }) >= 0 {
+			return v
+		}
+		return label + " " + v
+	}
+	unit := p.Unit
+	if unit != "" && unit[0] >= '0' && unit[0] <= '9' {
+		unit = "U" + unit
+	}
+	var in []string
+	for _, s := range []string{
+		say(tr.T("native.targets.building"), p.Building), say(tr.T("native.targets.floor"), p.Floor),
+		say(tr.T("native.targets.room"), p.Room), say(tr.T("native.targets.rack"), p.Rack), unit,
+	} {
+		if s != "" {
+			in = append(in, s)
+		}
+	}
+	if !whole && len(in) > 2 {
+		in = in[len(in)-2:]
+	}
+	if p.Site != "" {
+		in = append([]string{say(tr.T("native.targets.site"), p.Site)}, in...)
+	}
+	return strings.Join(in, " · ")
+}
+
+// targetModel is the table's.
+func (u *ui) targetModel() kit.TableModel {
+	d, tr := &u.targets, u.tr
+	head := func(c int) kit.TableColumn {
+		out := kit.TableColumn{Width: unit.Dp(targetColumns[c])}
+		switch c {
+		case colTick:
+			out.Tick, out.NoSort = true, true
+		case colState:
+			out.Title = tr.T("native.targets.state")
+		case colName:
+			out.Title, out.Grow = tr.T("common.name"), 1
+		case colAddress:
+			out.Title, out.Mono = tr.T("native.targets.address"), true
+		case colPlace:
+			out.Title, out.Grow = tr.T("native.targets.place"), 2.4
+		case colGroup:
+			out.Title, out.Grow = tr.T("native.targets.group"), 0.5
+		case colAccess:
+			out.Title, out.Grow = tr.T("profiles.identifiers"), 0.6
+		}
+		return out
+	}
+	m := kit.TableModel{Rows: len(d.rows), Version: d.version, Key: func(row int) any { return d.rows[row].Address }}
+	for _, c := range d.cols {
+		m.Columns = append(m.Columns, head(c))
+	}
+	m.Text = func(row, col int) string { return u.targetText(d.rows[row], d.cols[col]) }
+	m.SortKey = func(row, col int) string {
+		t := d.rows[row]
+		switch c := d.cols[col]; c {
+		case colState:
+			s := u.stateOf(t)
+			return strconv.Itoa(int(s)) + " " + strconv.FormatInt(u.checkOf(t.Address).Took.Milliseconds(), 10)
+		case colAddress:
+			return addressOrder(t.Address)
+		default:
+			// What says nothing goes after what does.
+			if s := u.targetText(t, c); s != "" {
+				return "0 " + strings.ToLower(s)
+			}
+			return "1 " + addressOrder(t.Address)
+		}
+	}
+	m.Also = func(row int) []string {
+		// What Anonymous Mode hides is not found either.
+		if u.anon.on {
+			return nil
+		}
+		t := d.rows[row]
+		p := d.book.Place(t.Address)
+		c := u.checkOf(t.Address)
+		return []string{t.Label, t.Address, u.groupName(t.Address), u.placeText(p, true), p.Notes, c.Name}
+	}
+	m.Cell = func(gtx C, row, col int) D { return u.targetCell(gtx, d.rows[row], d.cols[col]) }
+	return m
+}
+
+func (u *ui) groupName(address string) string {
+	d := &u.targets
+	id := d.book.GroupOf(address)
+	for _, g := range d.book.Groups {
+		if g.ID == id {
+			return g.Name
+		}
+	}
+	return ""
+}
+
+func (u *ui) targetText(t app.Target, c int) string {
+	d := &u.targets
+	switch c {
+	case colState:
+		return u.stateText(t)
+	case colName:
+		if u.anon.on {
+			return u.anon.shownAddr(t.Address)
+		}
+		return t.Label
+	case colAddress:
+		return u.anon.shownAddr(t.Address)
+	case colPlace:
+		return u.anon.shownSecret(u.placeText(d.book.Place(t.Address), false))
+	case colGroup:
+		return u.groupName(t.Address)
+	case colAccess:
+		return u.accessText(d.book.Access(t.Address))
+	}
+	return ""
+}
+
+// targetCell draws a cell of the table; a target switched off is dimmed.
+func (u *ui) targetCell(gtx C, t app.Target, col int) D {
+	c, th := u.th.C, u.th
+	text := u.targetText(t, col)
+	fg := func(on color.NRGBA) color.NRGBA {
+		if !t.Enabled {
+			return c.Muted
+		}
+		return on
+	}
+	switch col {
+	case colState:
+		s := u.stateOf(t)
+		ink := c.TextLight
+		switch s {
+		case targetSilent:
+			ink = c.Bad
+		case targetOff, targetAsked, targetUntested:
+			ink = c.Muted
+		}
+		return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
+			layout.Rigid(func(gtx C) D { return u.targetMark(gtx, s) }),
+			layout.Rigid(layout.Spacer{Width: 6}.Layout),
+			layout.Flexed(1, th.Label(13, ink, text).Layout),
+		)
+	case colName:
+		return th.Label(13, fg(c.Text), text).Bold().Layout(gtx)
+	case colAddress:
+		return th.Code(13, fg(c.TextLight), text).Layout(gtx)
+	case colPlace:
+		if text == "" {
+			return th.Label(13, c.Muted, u.tr.T("native.targets.unplaced")).Layout(gtx)
+		}
+	}
+	return th.Label(13, fg(c.TextLight), text).Layout(gtx)
+}
+
+// questionDialog asks before deleting a group or targets.
 func (u *ui) questionDialog(gtx C) {
 	d := &u.targets
 	th, tr := u.th, u.tr
 	text := tr.T("targets.groups.deleteConfirm")
-	if d.question == askDeleteShown {
-		text = tr.T("targets.deleteAllConfirm", "count", d.questionCount)
+	switch n := len(d.question.doomed); {
+	case n == 1:
+		text = tr.T("native.targets.deleteOne", "name", u.shownName(d.question.doomed[0]))
+	case n > 1:
+		text = tr.T("native.targets.deleteSeveral", "count", n)
 	}
 	th.Dialog(&d.questionDlg, tr.T("common.confirm")).WithIcon("trash-2").Wide(440).Fitted().Layout(gtx,
 		func(gtx C) D {
-			return layout.UniformInset(20).Layout(gtx, th.Label(14, th.C.Text, text).Wrapped(4).Layout)
+			return layout.UniformInset(20).Layout(gtx, th.Label(14, th.C.Text, text).Wrapped(5).Layout)
 		},
 		func(gtx C) D {
 			return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
@@ -553,4 +838,11 @@ func (u *ui) questionDialog(gtx C) {
 				layout.Rigid(th.Button(&d.yes, kit.Danger, tr.T("common.delete")).WithIcon("trash-2").Layout),
 			)
 		})
+}
+
+// shownName is a target as it is called: its name, else its address; in
+// Anonymous Mode the address's own.
+func (u *ui) shownName(address string) string {
+	t, _ := u.targets.find(address)
+	return u.anon.shownAs(address, cmpOr(t.Label, address))
 }

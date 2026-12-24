@@ -10,7 +10,7 @@
   import { pollingStore } from './stores/pollingStore';
   import { requestTab } from './stores/tabRequest';
   import { buildTestRequest } from './utils/snmpParams';
-  import { getEffectiveSettings } from './utils/targets';
+  import { getEffectiveSettings, withPlaces } from './utils/targets';
   import { assignProfile, findProfile, withProfile } from './utils/credentialProfiles.js';
   import { boundPresetsFor } from './utils/presetBindings';
   import TargetOverrideForm from './TargetOverrideForm.svelte';
@@ -241,7 +241,8 @@
       delete overrides[target.address];
       delete assigns[target.address];
     }
-    settingsStore.save({ ...$settingsStore, targets: serializeTargets(targets), targetOverrides: overrides, targetGroupAssignments: assigns });
+    const places = target ? withPlaces($settingsStore, { [target.address]: null }) : {};
+    settingsStore.save({ ...$settingsStore, targets: serializeTargets(targets), targetOverrides: overrides, targetGroupAssignments: assigns, ...places });
   }
 
   function toggleTarget(id) {
@@ -276,12 +277,13 @@
     }
     const oldAddr = target.address;
     targets = targets.map(t => t.id === target.id ? { ...t, address: newAddr, status: null } : t);
-    // Migrate overrides and group assignment (both keyed by address)
+    // Migrate overrides, group assignment and place (all keyed by address)
     const overrides = { ...($settingsStore.targetOverrides || {}) };
     const assigns = { ...($settingsStore.targetGroupAssignments || {}) };
     if (overrides[oldAddr] !== undefined) { overrides[newAddr] = overrides[oldAddr]; delete overrides[oldAddr]; }
     if (assigns[oldAddr] !== undefined) { assigns[newAddr] = assigns[oldAddr]; delete assigns[oldAddr]; }
-    settingsStore.save({ ...$settingsStore, targets: serializeTargets(targets), targetOverrides: overrides, targetGroupAssignments: assigns });
+    const places = withPlaces($settingsStore, { [oldAddr]: newAddr });
+    settingsStore.save({ ...$settingsStore, targets: serializeTargets(targets), targetOverrides: overrides, targetGroupAssignments: assigns, ...places });
     cancelEditAddress();
   }
 
@@ -297,7 +299,8 @@
     const overrides = { ...($settingsStore.targetOverrides || {}) };
     const assigns = { ...($settingsStore.targetGroupAssignments || {}) };
     for (const addr of addrsToDelete) { delete overrides[addr]; delete assigns[addr]; }
-    settingsStore.save({ ...$settingsStore, targets: serializeTargets(targets), targetOverrides: overrides, targetGroupAssignments: assigns });
+    const places = withPlaces($settingsStore, Object.fromEntries([...addrsToDelete].map((addr) => [addr, null])));
+    settingsStore.save({ ...$settingsStore, targets: serializeTargets(targets), targetOverrides: overrides, targetGroupAssignments: assigns, ...places });
   }
 
   function openImport() {

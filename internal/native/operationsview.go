@@ -81,6 +81,9 @@ func (u *ui) operationsUpdate(gtx C, f frame) {
 			}
 		}
 	}
+	if o.every.Clicked(gtx) {
+		o.only = ""
+	}
 	u.instanceChanged()
 	if o.autoGet.Update(gtx) {
 		on, src := o.autoGet.Value, u.app
@@ -239,7 +242,18 @@ func (u *ui) opForm(gtx C, f frame) D {
 	case opWalk:
 		placeholder = tr.T("operations.walkOidPlaceholder")
 	}
-	rows := []layout.Widget{func(gtx C) D {
+	var rows []layout.Widget
+	if o.only != "" {
+		rows = append(rows, func(gtx C) D {
+			return u.inline(gtx, tr.T("common.target"), func(gtx C) D {
+				return kit.Flow(gtx, 10, func(gtx C) D { return u.removable(gtx, &o.every, u.anon.shownAs(o.only, o.onlyName)) },
+					func(gtx C) D {
+						return layout.Inset{Top: 5}.Layout(gtx, th.Label(12, th.C.Muted, tr.T("native.operations.only")).Wrapped(2).Layout)
+					})
+			})
+		})
+	}
+	rows = append(rows, func(gtx C) D {
 		return u.inline(gtx, tr.T("operations.oidLabel"), func(gtx C) D {
 			return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
 				layout.Flexed(1, th.Field(&o.oid[k], placeholder).Code().Layout),
@@ -262,7 +276,7 @@ func (u *ui) opForm(gtx C, f frame) D {
 				}),
 			)
 		})
-	}}
+	})
 	switch k {
 	case opGet:
 		rows = append(rows, u.instanceRow)

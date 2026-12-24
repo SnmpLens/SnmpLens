@@ -40,6 +40,10 @@ type TableColumn struct {
 	Mono bool
 	// NoSort keeps its header from sorting the table.
 	NoSort bool
+	// Tick makes it the column of boxes that chooses several rows: a press on
+	// one ticks its row, on the header's every row shown. It stays where it is,
+	// and is left out of a copy.
+	Tick bool
 }
 
 // TableModel is what a Table shows: Rows rows of Columns, row i known as
@@ -142,7 +146,11 @@ type Table struct {
 		moving bool
 	}
 
-	selected       map[any]bool
+	selected map[any]bool
+	// ticked says that the rows selected were chosen by their boxes, or with
+	// Ctrl or Shift, and not merely the one a press opened: a press on a box
+	// then starts from nothing, and does not take the row that was open along.
+	ticked         bool
 	cursor, anchor any
 	lastClick      int // the entry a transposed line was last pressed on
 }
@@ -271,9 +279,108 @@ func (t *Table) Cursor() int {
 	return -1
 }
 
+// Ticked says whether the row of that key is chosen by its box.
+func (t *Table) Ticked(key any) bool { return t.ticked && t.selected[key] }
+
+// Ticks is how many rows are ticked, whether the search shows them or not.
+func (t *Table) Ticks() int {
+	if !t.ticked {
+		return 0
+	}
+	return len(t.selected)
+}
+
+// Tick ticks the rows of these keys, beside those that are.
+func (t *Table) Tick(keys ...any) {
+	if !t.ticked || t.selected == nil {
+		t.selected = map[any]bool{}
+	}
+	for _, k := range keys {
+		t.selected[k], t.ticked = true, true
+	}
+}
+
+// Untick takes rows out of those ticked. The last one taken out stays the one
+// pressed, so that a row is always open.
+func (t *Table) Untick(keys ...any) {
+	if !t.ticked {
+		return
+	}
+	for _, k := range keys {
+		delete(t.selected, k)
+	}
+	if len(t.selected) == 0 {
+		t.Release()
+	}
+}
+
+// Release unticks every row; the cursor's stays the one pressed.
+func (t *Table) Release() {
+	t.ticked, t.selected = false, map[any]bool{}
+	if t.cursor != nil {
+		t.selected[t.cursor] = true
+	}
+}
+
+// ticks says whether the table has a column of boxes.
+func (t *Table) ticks() bool {
+	return slices.ContainsFunc(t.cols, func(c TableColumn) bool { return c.Tick })
+}
+
+// tick is a press on the box of the row shown at p: with Shift, every row from
+// the last one ticked to it.
+func (t *Table) tick(p int, mods key.Modifiers) {
+	k := t.keyOf(t.view[p])
+	from := t.place(t.anchor)
+	switch {
+	case mods.Contain(key.ModShift) && t.ticked && from >= 0:
+		for j := min(from, p); j <= max(from, p); j++ {
+			t.selected[t.keyOf(t.view[j])] = true
+		}
+		t.cursor = k
+		return
+	case t.Ticked(k):
+		t.cursor, t.anchor = k, k
+		t.Untick(k)
+	default:
+		t.Tick(k)
+	}
+	t.cursor, t.anchor = k, k
+}
+
+// allTicked is what the header's box says of the rows shown.
+func (t *Table) allTicked() boxState {
+	n := 0
+	for _, r := range t.view {
+		if t.Ticked(t.keyOf(r)) {
+			n++
+		}
+	}
+	switch {
+	case n == 0:
+		return boxEmpty
+	case n == len(t.view):
+		return boxTicked
+	}
+	return boxSome
+}
+
+// tickAll ticks every row shown, or unticks them when they all are.
+func (t *Table) tickAll() {
+	keys := make([]any, len(t.view))
+	for i, r := range t.view {
+		keys[i] = t.keyOf(r)
+	}
+	if t.allTicked() == boxTicked {
+		t.Untick(keys...)
+		return
+	}
+	t.Tick(keys...)
+}
+
 // Select makes the rows of these keys the selection, the first the cursor.
 func (t *Table) Select(keys ...any) {
-	t.selected = map[any]bool{}
+	t.selected, t.ticked = map[any]bool{}, false
 	t.cursor, t.anchor = nil, nil
 	for _, k := range keys {
 		t.selected[k] = true
@@ -287,7 +394,7 @@ func (t *Table) Select(keys ...any) {
 // replaced whole. The sort, the search, the order of the columns and the
 // transposition stay.
 func (t *Table) Forget() {
-	t.rows, t.laid, t.selected = nil, nil, nil
+	t.rows, t.laid, t.selected, t.ticked = nil, nil, nil, false
 	t.cursor, t.anchor = nil, nil
 	t.list.Position = layout.Position{}
 	t.scrollX = 0
@@ -349,7 +456,7 @@ func (t *Table) pick(p int, mods key.Modifiers) {
 		for j := min(a, p); j <= max(a, p); j++ {
 			t.selected[t.keyOf(t.view[j])] = true
 		}
-		t.cursor = k
+		t.cursor, t.ticked = k, t.ticks() && len(t.selected) > 1
 		return
 	case mods.Contain(key.ModShortcut):
 		if t.selected[k] {
@@ -357,8 +464,12 @@ func (t *Table) pick(p int, mods key.Modifiers) {
 		} else {
 			t.selected[k] = true
 		}
+		t.ticked = t.ticks()
+		if t.ticked && len(t.selected) == 0 {
+			t.selected[k], t.ticked = true, false
+		}
 	default:
-		t.selected = map[any]bool{k: true}
+		t.selected, t.ticked = map[any]bool{k: true}, false
 	}
 	t.cursor, t.anchor = k, k
 }
@@ -393,6 +504,14 @@ func (t *Table) at(x int) int {
 func (t *Table) Update(gtx C) []TableEvent {
 	var out []TableEvent
 	for col, h := range t.headers {
+		if t.column(col).Tick {
+			if h.click.Clicked(gtx) && len(t.view) > 0 {
+				gtx.Execute(key.FocusCmd{Tag: t})
+				t.tickAll()
+				out = append(out, TableEvent{Kind: TableClick, Row: -1, Col: col})
+			}
+			continue
+		}
 		moved := false
 		for {
 			ev, ok := gtx.Event(pointer.Filter{Target: &h.drag, Kinds: pointer.Press | pointer.Drag | pointer.Release | pointer.Cancel})
@@ -466,7 +585,10 @@ func (t *Table) Update(gtx C) []TableEvent {
 				continue
 			}
 			kind := TableClick
-			if c.NumClicks > 1 && (!t.Transposed || p == t.lastClick) {
+			if t.column(col).Tick && !t.Transposed {
+				// Two boxes pressed quickly are two boxes, not a double press.
+				t.tick(p, c.Modifiers)
+			} else if c.NumClicks > 1 && (!t.Transposed || p == t.lastClick) {
 				kind = TableDouble
 			} else {
 				t.pick(p, c.Modifiers)
@@ -527,6 +649,7 @@ func (t *Table) Update(gtx C) []TableEvent {
 			key.Filter{Focus: t, Name: key.NameDeleteForward},
 			key.Filter{Focus: t, Required: key.ModShortcut, Name: "A"},
 			key.Filter{Focus: t, Required: key.ModShortcut, Name: "C"},
+			key.Filter{Focus: t, Name: key.NameSpace},
 		)
 		if !ok {
 			break
@@ -538,8 +661,13 @@ func (t *Table) Update(gtx C) []TableEvent {
 		switch e.Name {
 		case key.NameReturn, key.NameEnter, key.NameDeleteForward, "C":
 			out = append(out, TableEvent{Kind: TableKey, Row: t.Cursor(), Col: -1, Name: e.Name})
+		case key.NameSpace:
+			if p := t.place(t.cursor); p >= 0 && t.ticks() {
+				t.tick(p, 0)
+				out = append(out, TableEvent{Kind: TableClick, Row: t.view[p], Col: -1})
+			}
 		case "A":
-			t.selected = map[any]bool{}
+			t.selected, t.ticked = map[any]bool{}, t.ticks()
 			for _, r := range t.view {
 				t.selected[t.keyOf(r)] = true
 			}
@@ -572,6 +700,9 @@ func (t *Table) dropAt(x int) int {
 	x += t.scrollX
 	from := t.Place(t.drag.col)
 	for p := 0; p+1 < len(t.edges); p++ {
+		if t.column(t.order[p]).Tick {
+			continue // the boxes stay first
+		}
 		if x < (t.edges[p]+t.edges[p+1])/2 {
 			if from >= 0 && from < p {
 				return p - 1
@@ -746,13 +877,14 @@ func (t *Table) Grid(m TableModel, rows []int) [][]string {
 	if rows == nil {
 		rows = t.view
 	}
-	order := t.order
+	order := slices.Clone(t.order)
 	if len(order) != len(m.Columns) {
 		order = make([]int, len(m.Columns))
 		for i := range order {
 			order[i] = i
 		}
 	}
+	order = slices.DeleteFunc(order, func(c int) bool { return m.Columns[c].Tick })
 	head := make([]string, len(order))
 	for i, c := range order {
 		head[i] = m.Columns[c].Title
@@ -973,6 +1105,14 @@ func (s TableStyle) text(gtx C, row, col int) D {
 }
 
 func (s TableStyle) content(gtx C, row, col int) D {
+	if s.m.Columns[col].Tick {
+		k := s.m.Key(row)
+		state := boxEmpty
+		if s.t.Ticked(k) {
+			state = boxTicked
+		}
+		return s.th.box(gtx, state, s.t.row(k).click.Hovered())
+	}
 	if s.m.Cell != nil {
 		return s.m.Cell(gtx, row, col)
 	}
@@ -1015,6 +1155,17 @@ func (s TableStyle) title(gtx C, col int) D {
 // asks for its menu.
 func (s TableStyle) header(gtx C, col int) D {
 	h := s.t.header(col)
+	if s.m.Columns[col].Tick {
+		return h.click.Layout(gtx, func(gtx C) D {
+			d := layout.Inset{Left: 8, Right: 8, Top: 6, Bottom: 6}.Layout(gtx, func(gtx C) D {
+				gtx.Constraints.Min = image.Point{}
+				return s.th.box(gtx, s.t.allTicked(), h.click.Hovered())
+			})
+			d.Size.X = gtx.Constraints.Max.X
+			pointer.CursorPointer.Add(gtx.Ops)
+			return d
+		})
+	}
 	m := op.Record(gtx.Ops)
 	var dims D
 	if s.m.Columns[col].NoSort {

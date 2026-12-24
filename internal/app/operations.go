@@ -35,9 +35,13 @@ const (
 	OpWalk    = "WALK"
 )
 
-// Operation is what the Operations tab asks of every enabled target.
+// Operation is what the Operations tab asks of every enabled target, or of
+// Target alone.
 type Operation struct {
 	Kind string
+	// Target, when set, is the only one asked, switched off or not: the person
+	// named it.
+	Target string
 	// OID is what is asked for. A GET's may be several (SplitOIDs), read in
 	// one request.
 	OID            string
@@ -127,9 +131,10 @@ func (r Ran) Cut() bool {
 	return slices.ContainsFunc(r.Results, func(b *snmp.BulkResult) bool { return b != nil && b.Partial != "" })
 }
 
-// operationRequests is groupTargetsByConfig: the enabled targets, one
-// request per identity — the same identifiers and the same transport — in
-// the order its first target is listed, the credentials opened.
+// operationRequests is groupTargetsByConfig: the enabled targets, or the one
+// the operation names, one request per identity — the same identifiers and the
+// same transport — in the order its first target is listed, the credentials
+// opened.
 //
 // A target whose timeout is its own keeps it, whatever the operation's is: one
 // that needs longer needs it for each.
@@ -141,7 +146,7 @@ func (a *App) operationRequests(d settingsDoc, op Operation) ([]snmp.SnmpRequest
 		limit   = opTimeouts(d).of(op.Kind)
 	)
 	for _, t := range readTargetBook(d).List {
-		if !t.Enabled {
+		if op.Target != "" && t.Address != op.Target || op.Target == "" && !t.Enabled {
 			continue
 		}
 		targets = append(targets, t.Address)
@@ -170,9 +175,9 @@ func (a *App) operationRequests(d settingsDoc, op Operation) ([]snmp.SnmpRequest
 	return reqs, targets, nil
 }
 
-// runOperation sends op to every enabled target, a request per identity at
-// once, and keeps it in the history as the webview does: what was asked,
-// in the version the header shows, what came back, and how long it took.
+// runOperation sends op to its targets, a request per identity at once, and
+// keeps it in the history as the webview does: what was asked, in the version
+// the header shows, what came back, and how long it took.
 // run follows it and stops it; nil for one nobody watches.
 func (a *App) runOperation(op Operation, run *OpRun) (Ran, error) {
 	if run == nil {

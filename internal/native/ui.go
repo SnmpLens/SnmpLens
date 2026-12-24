@@ -141,21 +141,25 @@ type ui struct {
 	tab      kit.Choice
 	settings settingsDialog
 	targets  targetsDialog
-	sheet    sheetDialog
-	toasts   kit.Toasts
-	mib      mibTree
-	ops      operations
-	traps    trapsPage
-	events   eventsPage
-	history  historyPage
-	monitor  monitorPage
-	network  networkPage
-	sim      simDialog
-	nets     simNets
-	lib      libraryPage
-	imp      mibImport
-	editor   mibEditor
-	finder   mibFinder
+	// checks is what the last test of each target gave, by its address, and
+	// tests those under way: they outlive the window they are asked from.
+	checks  map[string]*targetCheck
+	tests   targetTests
+	sheet   sheetDialog
+	toasts  kit.Toasts
+	mib     mibTree
+	ops     operations
+	traps   trapsPage
+	events  eventsPage
+	history historyPage
+	monitor monitorPage
+	network networkPage
+	sim     simDialog
+	nets    simNets
+	lib     libraryPage
+	imp     mibImport
+	editor  mibEditor
+	finder  mibFinder
 
 	dash dashPage
 

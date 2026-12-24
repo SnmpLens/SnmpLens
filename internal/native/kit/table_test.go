@@ -409,3 +409,103 @@ func TestAButtonInACellSeesThePointer(t *testing.T) {
 		t.Errorf("pressed %d times, %d menus", pressed, menus)
 	}
 }
+
+// The boxes choose several rows, and are not the row a press opens: ticking
+// one starts from nothing, whatever was open. Shift ticks a run, the header's
+// box every row shown, and the last one unticked stays open.
+func TestATablesBoxesChooseSeveralRows(t *testing.T) {
+	h := newHarness(440)
+	w := walkOf(20)
+	var tab Table
+	model := func() TableModel {
+		m := w.model()
+		m.Columns = append([]TableColumn{{Width: 40, NoSort: true, Tick: true}}, m.Columns...)
+		m.Text = func(i, c int) string {
+			if c == 0 {
+				return ""
+			}
+			return w.rows[i][c-1]
+		}
+		return m
+	}
+	var events []TableEvent
+	page := func(gtx C) D {
+		events = append(events, tab.Update(gtx)...)
+		return h.th.Table(&tab, model()).Layout(gtx)
+	}
+	key0 := func(i int) string { return w.rows[i][0] }
+	ticked := func() []int {
+		var out []int
+		for i := range w.rows {
+			if tab.Ticked(key0(i)) {
+				out = append(out, i)
+			}
+		}
+		return out
+	}
+	step := func(at image.Point, mods key.Modifiers) {
+		h.clickWith(at, mods)
+		h.frame(page)
+		h.frame(page)
+	}
+	want := func(what string, rows ...int) {
+		t.Helper()
+		if got := ticked(); !slices.Equal(got, rows) || tab.Ticks() != len(rows) {
+			t.Fatalf("%s: ticked %v (%d), want %v", what, got, tab.Ticks(), rows)
+		}
+	}
+	h.frame(page)
+	box, value := 16, 200
+	step(image.Pt(value, rowY(0)), 0)
+	want("a press opens a row and ticks none")
+	if tab.Cursor() != 0 || !tab.Selected(key0(0)) {
+		t.Fatalf("the row pressed is not open: %d", tab.Cursor())
+	}
+	step(image.Pt(box, rowY(2)), 0)
+	want("the first box, whatever is open", 2)
+	step(image.Pt(box, rowY(3)), 0)
+	step(image.Pt(box, rowY(5)), 0)
+	want("two more at once after another", 2, 3, 5)
+	step(image.Pt(box, rowY(7)), key.ModShift)
+	want("a run", 2, 3, 5, 6, 7)
+	step(image.Pt(box, rowY(3)), 0)
+	want("one unticked", 2, 5, 6, 7)
+	tab.Search.SetText("Gi1/0/[36]$")
+	h.frame(page)
+	want("the search hides them and keeps them", 2, 5, 6, 7)
+	step(image.Pt(box, 14), 0) // the header's: 3 and 6 shown, both ticked
+	want("every row shown was ticked", 6, 7)
+	step(image.Pt(box, 14), 0)
+	want("and is again", 2, 5, 6, 7)
+	tab.Search.SetText("")
+	h.frame(page)
+	step(image.Pt(value, rowY(1)), key.ModShortcut)
+	want("with Ctrl, as a desktop list", 1, 2, 5, 6, 7)
+	tab.Release()
+	want("released")
+	if tab.Cursor() != 1 || !tab.Selected(key0(1)) {
+		t.Errorf("released, the row last pressed is not open")
+	}
+	tab.Focus(h.gtx)
+	h.frame(page)
+	h.r.Queue(key.Event{Name: key.NameSpace, State: key.Press})
+	h.frame(page)
+	want("Space", 1)
+	step(image.Pt(box, rowY(1)), 0)
+	want("the last one unticked")
+	if !tab.Selected(key0(1)) {
+		t.Error("and it does not stay open")
+	}
+	if g := tab.Grid(model(), []int{0}); len(g[0]) != 3 || g[0][0] != "OID" {
+		t.Errorf("the boxes are copied: %v", g)
+	}
+	// Dragged to the very left, a column stays after the boxes.
+	h.drag(image.Pt(200, 14), image.Pt(4, 14))
+	h.frame(page)
+	if tab.Order()[0] != 0 {
+		t.Errorf("a column went before the boxes: %v", tab.Order())
+	}
+	if !slices.ContainsFunc(events, func(e TableEvent) bool { return e.Kind == TableClick && e.Row == -1 }) {
+		t.Error("the header's box said nothing")
+	}
+}

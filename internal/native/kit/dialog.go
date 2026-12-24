@@ -41,7 +41,15 @@ type DialogStyle struct {
 	// window, nor taller than 88% of it.
 	MaxWidth unit.Dp
 	Fit      bool
+	// Whole makes it as large as the window but for a margin: a page of its own
+	// rather than a question over another.
+	Whole bool
+	// Head is drawn in the header, between the title and the ×.
+	Head layout.Widget
 }
+
+// wholeMargin is what a Whole dialog leaves of the window on each side.
+const wholeMargin = unit.Dp(24)
 
 func (th *Theme) Dialog(d *Dialog, title string) DialogStyle {
 	return DialogStyle{th: th, d: d, Title: title, MaxWidth: 880}
@@ -53,6 +61,12 @@ func (s DialogStyle) Wide(w unit.Dp) DialogStyle       { s.MaxWidth = w; return 
 // Fitted makes the dialog as tall as what it holds, up to 88% of the window:
 // a question and its answers, rather than a page.
 func (s DialogStyle) Fitted() DialogStyle { s.Fit = true; return s }
+
+// Large makes the dialog a page over the window, leaving a margin around it.
+func (s DialogStyle) Large() DialogStyle { s.Whole = true; return s }
+
+// WithHead puts w in the header, after the title.
+func (s DialogStyle) WithHead(w layout.Widget) DialogStyle { s.Head = w; return s }
 
 // Layout draws the dialog over the whole of gtx.Constraints.Max. The body is
 // given the height the header and the actions leave, exactly, and what it
@@ -68,6 +82,13 @@ func (s DialogStyle) Layout(gtx C, body, actions layout.Widget) D {
 	})
 
 	size := image.Pt(min(gtx.Dp(s.MaxWidth), win.X*9/10), win.Y*88/100)
+	if s.Whole {
+		m := gtx.Dp(wholeMargin)
+		if win.X < gtx.Dp(700) {
+			m = gtx.Dp(8)
+		}
+		size = image.Pt(max(0, win.X-2*m), max(0, win.Y-2*m))
+	}
 	g := gtx
 	g.Constraints = layout.Exact(size)
 	middle := layout.Flexed(1, func(gtx C) D {
@@ -99,6 +120,22 @@ func (s DialogStyle) Layout(gtx C, body, actions layout.Widget) D {
 	return D{Size: win}
 }
 
+// title is the dialog's title, and what is drawn beside it.
+func (s DialogStyle) title() layout.FlexChild {
+	title := s.th.Label(20, s.th.C.Text, s.Title).Bold()
+	if s.Head == nil {
+		return layout.Flexed(1, title.Layout)
+	}
+	return layout.Flexed(1, func(gtx C) D {
+		return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
+			layout.Rigid(title.Layout),
+			layout.Rigid(layout.Spacer{Width: 12}.Layout),
+			layout.Flexed(1, s.Head),
+			layout.Rigid(layout.Spacer{Width: 12}.Layout),
+		)
+	})
+}
+
 // card is the dialog's header, body and actions, one above the other.
 func (s DialogStyle) card(gtx C, middle layout.FlexChild, actions layout.Widget) D {
 	c := s.th.C
@@ -114,7 +151,7 @@ func (s DialogStyle) card(gtx C, middle layout.FlexChild, actions layout.Widget)
 						}
 						return layout.Inset{Right: 10}.Layout(gtx, func(gtx C) D { return icon.Layout(gtx, s.Icon, 20, c.Text) })
 					}),
-					layout.Flexed(1, s.th.Label(20, c.Text, s.Title).Bold().Layout),
+					s.title(),
 					layout.Rigid(s.th.IconButton(&s.d.close, "x").Layout),
 				)
 			})

@@ -344,29 +344,44 @@ is `utils/mibNode.js`'s lists, held to them by `mibnode_test.go`. The favourites
 here: the tree reads the arrows once a row has given it the focus, so an open context menu reads them BEFORE the
 tree does (`Menu.Update` early in the panel's frame), or Up and Enter move the tree under the menu.
 
-**The Targets dialog is the webview's** (`internal/native/targets.go`, `targetsview.go`), over `app.TargetBook`: each
-change is written at once through `Lifecycle.ChangeTargets`, which writes the four fields the targets are and keeps
-every override as written, its credentials sealed. Testing, Detect and binding a preset ask with the identifiers Go
-resolves as the renderer does (`Lifecycle.TargetRequest`, `BindPreset`; see **Credential profiles**). A target's
-overrides open under its row (`overrides.go`), read opened and written sealed (`internal/app/targetoverride.go`): a
-field left off is not written, a port the address names is never overridden, and "Save as a profile" is the
-identifiers' save, so the sessions and the trap listener follow it as they do the SNMP section's.
+**The Targets window is this window's own** (`internal/native/targets.go` for its state and what is done,
+`targetsview.go`, `targetdetail.go`, `targetbulk.go`, `targetadd.go`; `design/targets-window.md`), over
+`app.TargetBook`: what there is on the left, the table, and on the right the target open, those ticked or those being
+added. A change is written through `Lifecycle.ChangeTargets`, which writes the fields the targets are and keeps every
+override as written, its credentials sealed. A field of the panel is written when it is LEFT (`updateTargetFields`, read
+before anything that may open another target), and what is done to several only by Apply. **The row open and the rows
+ticked are apart** (`TableColumn.Tick`, in the kit: a row merely pressed is not ticked). `d.rows` is worked out again at
+the end of `updateTargets` alone, since the table's events name rows of the last frame; which columns there are depends
+on the room and on what there is to say, so the sort is kept by column and not by place. A test's result (`u.checks`) is
+the window's and not the document's, and goes when the address or the identifiers change. A target's identifiers are
+resolved in Go (`TargetBook.Access`, `Lifecycle.CheckTarget`, `BindPreset`; see **Credential profiles**), and
+`Lifecycle.DetectTargets` asks addresses not added yet with every one the person keeps, in a discovery's two phases. Its
+own identifiers and transport are edited in its panel (`overrides.go`), read opened and written sealed
+(`internal/app/targetoverride.go`): a field left off is not written, a port the address names is never overridden, and
+"Save as a profile" is the identifiers' save, so the sessions and the trap listener follow it as they do the SNMP
+section's.
+
+**Where a target is** (`internal/app/targetplace.go`, #370) is `targetLocations` in the settings document, by address,
+which the classic window does not show and must keep (`withPlaces` in `utils/targets.js`: it renames and deletes targets
+too). What the device declares, sysLocation, is another thing and is never written over it.
 
 **The Operations tab is the webview's** (`internal/native/operations.go`, `operationsview.go`, `opset.go`), for GET,
-SET, GETNEXT, GETBULK and WALK so far: sent through `Lifecycle.RunOperation` (`internal/app/operations.go`), one
-request a set of identifiers as the renderer groups the targets, and remembered in the history as the webview
-remembers it. The fields follow the node the tree chooses as `OperationsPanel.svelte`'s do, and a value is written as
-`formatValueWithEnum` writes it (`valueText`), grouped as the window's language groups a number. A SET goes through
-`App.SnmpSet`, so a refusal is journalled as the webview's is, as the MIB's syntax and only for an object whose access
-writes; it is confirmed first unless the settings say `skipSetConfirm`, and its value is drawn as the webview draws it
-(a two-valued enumeration as a switch, `isBooleanEnum`'s pairs; any other as a list; a number or a text). A walk of a
-conceptual table is drawn as the table (`optable.go`, `operations/tableRows.js`'s rules), its INDEX decoded in Go, and a
-row is written to the one target whose table it is (`Lifecycle.WriteRow`), never to every target: index 3 of a table on
-another device is another row. The saved queries are the webview's document (`snmplens_saved_queries`, `opqueries.go`);
-the recent history reads the newest entries alone (`Lifecycle.RecentHistory`, a `Host` method, so the five come across
-the service's pipe and not every walk ever kept); the comparisons are `ResultsComparison.svelte`'s (`opcompare.go`). A
-translucent fill in Gio is blended in linear light, so a `-subtle` colour at a tenth is a third of it to the eye: what
-the stylesheet washes, the window mixes over its background (`kit.Mix`, whose first colour is the one weighed).
+SET, GETNEXT, GETBULK and WALK so far: sent through `Lifecycle.RunOperation` (`internal/app/operations.go`), one request
+a set of identifiers as the renderer groups the targets, and remembered in the history as the webview remembers it. An
+operation may be for one target (`app.Operation.Target`, chosen in the Targets window): gone, it is refused and never
+sent to all of them. The fields follow the node the tree chooses as `OperationsPanel.svelte`'s do, and a value is
+written as `formatValueWithEnum` writes it (`valueText`), grouped as the window's language groups a number. A SET goes
+through `App.SnmpSet`, so a refusal is journalled as the webview's is, as the MIB's syntax and only for an object whose
+access writes; it is confirmed first unless the settings say `skipSetConfirm`, and its value is drawn as the webview
+draws it (a two-valued enumeration as a switch, `isBooleanEnum`'s pairs; any other as a list; a number or a text). A
+walk of a conceptual table is drawn as the table (`optable.go`, `operations/tableRows.js`'s rules), its INDEX decoded in
+Go, and a row is written to the one target whose table it is (`Lifecycle.WriteRow`), never to every target: index 3 of a
+table on another device is another row. The saved queries are the webview's document (`snmplens_saved_queries`,
+`opqueries.go`); the recent history reads the newest entries alone (`Lifecycle.RecentHistory`, a `Host` method, so the
+five come across the service's pipe and not every walk ever kept); the comparisons are `ResultsComparison.svelte`'s
+(`opcompare.go`). A translucent fill in Gio is blended in linear light, so a `-subtle` colour at a tenth is a third of
+it to the eye: what the stylesheet washes, the window mixes over its background (`kit.Mix`, whose first colour is the
+one weighed).
 
 **Three things of the Operations tab are this window's own** (`oprefresh.go`, `opfile.go`, `app.Operation`). A GET's
 field may hold several OIDs (`SplitOIDs`), read in one request (`GetMany`) so that they are one instant of the device: a

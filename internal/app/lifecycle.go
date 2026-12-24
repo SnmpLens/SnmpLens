@@ -237,12 +237,17 @@ func (l *Lifecycle) ChangeTargets(change func(*TargetBook) error) error {
 	return l.a.changeTargets(change)
 }
 
-// TargetRequest is the request a target is tested or identified with: its
-// identifiers as the webview resolves them (getEffectiveSettings), opened.
-// With a profile named, that profile's identifiers, for an address not added
-// yet.
-func (l *Lifecycle) TargetRequest(target, profile string) (snmp.TestRequest, error) {
-	return l.a.targetRequest(target, profile)
+// CheckTarget asks a target whether it answers, with its own identifiers, and
+// what it is called and where it says it is.
+func (l *Lifecycle) CheckTarget(ctx context.Context, address string) TargetCheck {
+	return l.a.checkTarget(ctx, address)
+}
+
+// DetectTargets asks addresses what they are, each told as its fate is known:
+// with the identifiers profile names ("" for the defaults), or with every one
+// the person keeps when it is nil.
+func (l *Lifecycle) DetectTargets(ctx context.Context, addresses []string, profile *string, found func(FoundTarget)) error {
+	return l.a.detectTargets(ctx, addresses, profile, found)
 }
 
 // BindPreset binds a preset to a target with the target's identifiers, as

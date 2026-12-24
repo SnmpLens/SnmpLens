@@ -73,6 +73,10 @@ type operations struct {
 	fillTip  kit.Tip
 	run      widget.Clickable
 	busy     bool
+	// only is the one target asked, "" for every enabled one: chosen in the
+	// Targets window, and said above the form, by its name, until it is let go.
+	only, onlyName string
+	every          widget.Clickable
 	// live is the operation under way, nil for none; cut what may be done of a
 	// walk that did not end.
 	live *liveOp
@@ -320,7 +324,13 @@ func (u *ui) instanceChanged() {
 	}
 }
 
-// runOperation sends operation k to every enabled target. version is the
+// operateOn makes the Operations tab ask one target alone, and opens it.
+func (u *ui) operateOn(address, name string) {
+	u.ops.only, u.ops.onlyName = address, name
+	u.tab.Selected = indexOf(tabOperations)
+}
+
+// runOperation sends operation k to its targets. version is the
 // one the header shows, for the GETBULK the form refuses in v1 before Go
 // does.
 func (u *ui) runOperation(k int, version string) {
@@ -334,7 +344,7 @@ func (u *ui) runOperation(k int, version string) {
 // operation is what the form of operation k asks for.
 func (u *ui) operation(k int) app.Operation {
 	o := &u.ops
-	op := app.Operation{Kind: opKinds[k], OID: strings.TrimSpace(o.oid[k].Text())}
+	op := app.Operation{Kind: opKinds[k], Target: o.only, OID: strings.TrimSpace(o.oid[k].Text())}
 	switch k {
 	case opGetBulk:
 		op.MaxRepetitions, _ = number(&o.maxRep, maxRepLimit)
@@ -363,6 +373,7 @@ func (u *ui) send(k int, op app.Operation) {
 	node := o.node
 	loads := u.mib.loads
 	fill := k == opGet && o.autoFill.Value && canWrite(node)
+	only := u.anon.shownAs(op.Target, o.onlyName)
 	go func() {
 		defer close(done)
 		ran, err := src.RunOperation(op, live.run)
@@ -374,6 +385,10 @@ func (u *ui) send(k int, op app.Operation) {
 			shown = shownOf(src, k, op, node, ran, locale)
 		}
 		msg, state := opMessage(k, ran, err)
+		gone := op.Target != "" && errors.Is(err, app.ErrNoTargets)
+		if gone {
+			msg = message{key: "native.operations.onlyGone", args: []any{"target", only}}
+		}
 		value, filled := "", false
 		if fill && err == nil {
 			var said string
@@ -384,6 +399,9 @@ func (u *ui) send(k int, op app.Operation) {
 		u.m.tell(msg, state)
 		u.m.post(func() {
 			o.busy, o.live, o.shown = false, nil, shown
+			if gone && o.only == op.Target {
+				o.only = ""
+			}
 			if shown != nil && err == nil {
 				shown.loads = loads
 			}

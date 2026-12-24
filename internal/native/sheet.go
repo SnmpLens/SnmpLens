@@ -230,7 +230,7 @@ func (u *ui) sheetUpdate(gtx C) {
 // leaveSheetFor goes to a view of the Network tab, about the same device.
 func (u *ui) leaveSheetFor(view int) {
 	u.sheet.close()
-	u.targets.open = false
+	u.closeTargets()
 	u.network.bookAt = time.Time{}
 	u.network.view.Selected = view
 	u.tab.Selected = indexOf(tabNetwork)

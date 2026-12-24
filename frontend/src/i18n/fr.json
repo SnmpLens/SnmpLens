@@ -2770,7 +2770,14 @@
       "wayRate": "Par seconde",
       "wayRaw": "Le compteur lui-même",
       "whatShown": "Ce qu’il montre",
-      "rateLater": "Un débit n’est connu qu’à partir du deuxième relevé."
+      "rateLater": "Un débit n’est connu qu’à partir du deuxième relevé.",
+      "widgetOf": "Appareils",
+      "anotherDevice": "Un autre appareil…",
+      "chooseDevice": "Choisissez au moins un appareil.",
+      "leftBoard": "{device} n’a plus de widget sur ce tableau de bord. Ce qu’il affichait reste dans un tableau de bord à part, arrêté, avec son historique.",
+      "keepShared": "Un preset vaut pour un appareil à la fois : ce tableau de bord en réunit plusieurs.",
+      "deviceHint": "D’autres appareils pourront s’y ajouter ensuite, avec les widgets.",
+      "rowsReadOf": "{count, plural, one {# ligne} other {# lignes}} sur {device}. Chaque autre appareil a les siennes."
     }
   }
 }

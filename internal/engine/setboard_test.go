@@ -240,3 +240,25 @@ func TestAnIncidentEndsWithItsReading(t *testing.T) {
 		t.Errorf("the session deleted: %+v", e)
 	}
 }
+
+// What a device's session is a part of is written with it, and taken away with
+// it.
+func TestASessionIsAPartOfADashboard(t *testing.T) {
+	eng := newTestApp(t)
+	was, b := dashboard(t, eng)
+	b.Shared = "paris"
+	for i := range b.Widgets {
+		b.Widgets[i].Part = i + 3
+	}
+	sess, err := eng.MonitorSetBoard(was.ID, b)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if sess.Preset.Board != "paris" || sess.Preset.Widgets[0].Part != 3 || sess.Preset.File != was.Preset.File {
+		t.Errorf("written: %+v", sess.Preset)
+	}
+	b.Shared = ""
+	if sess, err = eng.MonitorSetBoard(was.ID, b); err != nil || sess.Preset.Board != "" {
+		t.Errorf("taken away: %+v, %v", sess.Preset, err)
+	}
+}

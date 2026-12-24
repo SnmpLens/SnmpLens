@@ -2770,7 +2770,14 @@
       "wayRate": "Pro Sekunde",
       "wayRaw": "Der Zähler selbst",
       "whatShown": "Was es zeigt",
-      "rateLater": "Eine Rate ist erst ab der zweiten Messung bekannt."
+      "rateLater": "Eine Rate ist erst ab der zweiten Messung bekannt.",
+      "widgetOf": "Geräte",
+      "anotherDevice": "Ein anderes Gerät…",
+      "chooseDevice": "Wählen Sie mindestens ein Gerät.",
+      "leftBoard": "{device} hat auf diesem Dashboard kein Widget mehr. Was es zeigte, bleibt als eigenes, angehaltenes Dashboard mit seinem Verlauf erhalten.",
+      "keepShared": "Eine Vorlage gilt für jeweils ein Gerät: Dieses Dashboard umfasst mehrere.",
+      "deviceHint": "Weitere Geräte können später mit den Widgets hinzukommen.",
+      "rowsReadOf": "{count, plural, one {# Zeile} other {# Zeilen}} auf {device}. Jedes andere Gerät hat seine eigenen."
     }
   }
 }

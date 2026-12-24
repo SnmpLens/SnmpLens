@@ -58,7 +58,7 @@ func Unbind(p Preset, values []calc.Value, anywhere bool) Preset {
 		} else {
 			w = w.spelled(by)
 		}
-		w.From = nil
+		w.From, w.Part = nil, 0
 		widgets[i] = w
 	}
 	p.Widgets = widgets

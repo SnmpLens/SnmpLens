@@ -75,13 +75,19 @@ func (p *dashPage) escape() bool {
 }
 
 // boardButtons are what the page offers beside the boards.
-func (u *ui) boardButtons(gtx C) D {
+func (u *ui) boardButtons(gtx C, of board) D {
 	b, tr := &u.dash.bar, u.tr
 	return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
 		layout.Rigid(func(gtx C) D { return u.barIcon(gtx, &b.create, "plus", tr.T("native.dash.newBoard"), false) }),
 		layout.Rigid(func(gtx C) D { return u.barIcon(gtx, &b.edit, "pencil", tr.T("native.dash.arrange"), false) }),
 		layout.Rigid(func(gtx C) D {
-			return u.barIcon(gtx, &b.keep, "file-plus", tr.T("native.dash.keepAsPreset"), false)
+			// A preset is bound to one device at a time.
+			shared := len(of.sessions) > 1 && of.sessions[0].Preset.Board != ""
+			said := tr.T("native.dash.keepAsPreset")
+			if shared {
+				said = tr.T("native.dash.keepShared")
+			}
+			return u.barIcon(gtx, &b.keep, "file-plus", said, shared)
 		}),
 		layout.Rigid(func(gtx C) D {
 			return u.barIcon(gtx, &b.remove, "trash-2", tr.T("native.dash.deleteBoard"), false)
@@ -195,6 +201,10 @@ func (u *ui) newBoardUpdate(gtx C) {
 // newBoardID is the session a new dashboard is of until it is saved.
 const newBoardID = "new"
 
+// isNewBoard says whether a session is one that does not exist yet: a new
+// dashboard's, or a device's that joined one.
+func isNewBoard(id string) bool { return strings.HasPrefix(id, newBoardID) }
+
 // startBoard opens a dashboard that is nowhere yet.
 func (u *ui) startBoard(target string, b engine.Board, then func()) {
 	p := &u.dash
@@ -230,7 +240,7 @@ func (u *ui) newBoardView(gtx C) {
 					starts = append(starts, presetLabel(p))
 				}
 				rows := []layout.Widget{
-					u.fld(tr.T("native.dash.device"), th.Select(&n.device, devices...).Layout, ""),
+					u.fld(tr.T("native.dash.device"), th.Select(&n.device, devices...).Layout, tr.T("native.dash.deviceHint")),
 					u.fld(tr.T("native.dash.startFrom"), th.Select(&n.start, starts...).Layout, tr.T("native.dash.startHint")),
 				}
 				if n.problem != "" {

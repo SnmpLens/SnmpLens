@@ -219,7 +219,7 @@ func (u *ui) snapshot() frame {
 		}
 	}
 	if f.boards = boardsOf(f.sessions, u.dash.keyOf); len(f.boards) > 0 {
-		f.board = f.boards[boardAt(f.boards, u.dash.sel)]
+		f.board = u.dash.whole(f.boards[boardAt(f.boards, u.dash.sel)])
 		f.series = map[string]map[string][]point{}
 		for _, s := range f.board.sessions {
 			f.series[s.ID] = maps.Clone(u.m.series[s.ID])
@@ -250,6 +250,14 @@ func (u *ui) label(gtx C, size unit.Sp, col color.NRGBA, s string, weight font.W
 	l := u.th.Label(size, col, s).Aligned(align)
 	l.Weight = weight
 	return l.Layout(gtx)
+}
+
+// measure is how wide one line of text is.
+func (u *ui) measure(gtx C, size unit.Sp, s string, weight font.Weight) int {
+	m := op.Record(gtx.Ops)
+	defer m.Stop()
+	gtx.Constraints = layout.Constraints{Max: image.Pt(1<<20, gtx.Dp(100))}
+	return u.label(gtx, size, color.NRGBA{A: 255}, s, weight, text.Start).Size.X
 }
 
 // labelAt draws one line of text in a box of the given width at (x, y).

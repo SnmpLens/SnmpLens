@@ -270,6 +270,13 @@ type Widget struct {
 	// From is what its readings were made of. Written by expansion too, and
 	// never read from a file: see bound.go.
 	From *From `json:"from,omitempty"`
+	// Part is its number on a dashboard of several devices, where every
+	// device's session holds the widgets it is in: one number is one widget.
+	// The binding's to say, as From is.
+	Part int `json:"part,omitempty"`
+	// Absent stands for a widget of such a dashboard in the list of a device
+	// that is not in it, while they are side by side. It is never written.
+	Absent bool `json:"-"`
 	// Threshold is the band this widget's readings should stay inside. It is
 	// materialised into the session's own threshold map at bind time and read
 	// by the ordinary evaluator; see threshold.go for what it can and cannot

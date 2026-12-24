@@ -93,7 +93,7 @@ session stopped, is a gap and counts neither way.
 
 ## 3. A dashboard made in the application
 
-- [ ] Merged.
+- [x] Merged (#358).
 
 **The page is arranged as a draft.** "Edit" turns the dashboard shown into one: its widgets are moved by their card
 and sized by their corner, added, duplicated and taken out, and nothing is polled or stored until it is saved; undo
@@ -125,6 +125,20 @@ arranged together, each finding its own rows.
 
 - [ ] Merged.
 
-A dashboard is one session, and a session one device: the cost, the credentials and the guardrail against overruns
-are each a session's. So a dashboard of a site is a document that names readings of several sessions, and draws them.
-The largest step, and the last.
+**No document of its own: every device's session carries its part.** A dashboard is one session, and a session one
+device: the cost, the credentials, the history, the incidents and the guardrail against overruns are each a session's.
+A document naming readings of other sessions would have to make them read what it needs, and would be broken by
+whoever deletes one. So the sessions of a dashboard share its identifier (`SessionPreset.Board`), each holds the
+widgets its device is in, and a widget over several devices is in each of them under one number (`Widget.Part`). Put
+side by side they are the page, by what step 1 already draws for one preset bound to several devices: a widget draws
+readings, each with its session and its device.
+
+**A device comes with a widget.** "Add a widget" says which devices it is of: those of the dashboard, and any other
+target, which joins it then. One widget over several devices compares them; a widget of one says whose it is on its
+card. A device whose last widget goes leaves the dashboard: its session is stopped and stays by itself, with what it
+showed and its history, since saving a page must not delete readings. The devices one preset was bound to stay what
+they are, the same page for each, and take no other device.
+
+**Saved together or not at all**: what was written is put back and what was created is deleted when one of them fails.
+
+**The classic window** draws each device's part as a dashboard of its own.

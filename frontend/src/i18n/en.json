@@ -2770,7 +2770,14 @@
       "wayRate": "Per second",
       "wayRaw": "The counter itself",
       "whatShown": "What it shows",
-      "rateLater": "A rate is known from the second reading on."
+      "rateLater": "A rate is known from the second reading on.",
+      "widgetOf": "Devices",
+      "anotherDevice": "Another device…",
+      "chooseDevice": "Choose at least one device.",
+      "leftBoard": "{device} has no widget left on this dashboard. What it showed before stays as a dashboard of its own, stopped, with its history.",
+      "keepShared": "A preset is for one device at a time: this dashboard is of several.",
+      "deviceHint": "Other devices can join it later, with the widgets you add.",
+      "rowsReadOf": "{count, plural, one {# row} other {# rows}} on {device}. Each other device has its own."
     }
   }
 }

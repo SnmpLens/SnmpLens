@@ -89,10 +89,10 @@ func TestChosenRowsStayTheDevices(t *testing.T) {
 // What it was bound from is the binding's to say, not a file's.
 func TestAFileDoesNotSayWhatItWasBoundFrom(t *testing.T) {
 	p := switchPorts()
-	p.Widgets[0].From = &From{OIDs: []string{"1.3"}}
+	p.Widgets[0].From, p.Widgets[0].Part = &From{OIDs: []string{"1.3"}}, 4
 	data, _ := json.Marshal(p)
-	if got, errs := Parse(data); len(errs) > 0 || got.Widgets[0].From != nil {
-		t.Errorf("read as %+v, %v", got.Widgets[0].From, errs)
+	if got, errs := Parse(data); len(errs) > 0 || got.Widgets[0].From != nil || got.Widgets[0].Part != 0 {
+		t.Errorf("read as %+v, %v", got.Widgets[0], errs)
 	}
 }
 

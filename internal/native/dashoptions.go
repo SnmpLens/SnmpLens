@@ -443,7 +443,7 @@ func (u *ui) saveWidget(f frame, e *widgetForm) {
 		all[k] = slices.Clone(s.Preset.Widgets)
 		set, own := w, all[k][e.index]
 		set.OIDs, set.OIDLabels, set.Calcs, set.Rows, set.Discover, set.From = own.OIDs, own.OIDLabels, own.Calcs, own.Rows, own.Discover, own.From
-		set.Map, set.Layout = own.Map, own.Layout
+		set.Map, set.Layout, set.Part, set.Absent = own.Map, own.Layout, own.Part, own.Absent
 		all[k][e.index] = set
 	}
 	for _, p := range preset.CheckDrawing(all[0]) {
@@ -460,12 +460,15 @@ func (u *ui) saveWidget(f frame, e *widgetForm) {
 		u.dash.form = nil
 		return
 	}
-	changes := make([]boardChange, len(all))
+	var changes []boardChange
 	for k, s := range f.board.sessions {
+		if all[k][e.index].Absent {
+			continue
+		}
 		was := boardWas(s)
 		to := was
-		to.Widgets = all[k]
-		changes[k] = boardChange{s.ID, to, was}
+		to.Widgets = present(all[k])
+		changes = append(changes, boardChange{s.ID, to, was})
 	}
 	e.saving = true
 	u.writeBoards(changes, func(err error) {
@@ -680,7 +683,7 @@ func (u *ui) widgetFields(gtx C, f frame, d drawing) D {
 		rows = append(rows, u.limitRows(&c.valueForm, its)...)
 	}
 	kept := tr.T("native.dash.kept")
-	if n := len(f.board.sessions); n > 1 {
+	if n := len(f.board.having(e.index)); n > 1 {
 		kept = tr.T("native.dash.keptAll", "count", n)
 	}
 	return u.rows(gtx, 14, append(rows, u.sub(kept))...)

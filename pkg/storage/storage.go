@@ -123,6 +123,9 @@ type SessionPreset struct {
 	// older release is recognisable rather than reinterpreted.
 	FormatVersion int    `json:"formatVersion"`
 	BoundAt       string `json:"boundAt,omitempty"`
+	// Board is shared by the sessions of one dashboard of several devices, each
+	// holding the widgets its device is in; "" is a dashboard of its own.
+	Board string `json:"board,omitempty"`
 	// Widgets is the layout, exactly as the file declared it.
 	Widgets []preset.Widget `json:"widgets"`
 }

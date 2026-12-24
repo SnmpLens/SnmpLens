@@ -142,6 +142,15 @@ func (u *ui) useColour(use float64) (color.NRGBA, bool) {
 	return u.th.C.Accent, false
 }
 
+// useBar is a bar as long as a share.
+func (u *ui) useBar(gtx C, size image.Point, use float64, col color.NRGBA) D {
+	kit.Fill(gtx, u.th.C.Border, image.Rectangle{Max: size}, size.Y/2)
+	if w := int(float64(size.X) * min(max(use, 0), 100) / 100); w > 0 {
+		kit.Fill(gtx, col, image.Rectangle{Max: image.Pt(max(w, size.Y), size.Y)}, size.Y/2)
+	}
+	return D{Size: size}
+}
+
 // useCell is a share of the port's speed: a bar as long as it is, and the
 // figure, marked from 70 and 90 %.
 func (u *ui) useCell(gtx C, use *float64, fg color.NRGBA) D {
@@ -154,14 +163,7 @@ func (u *ui) useCell(gtx C, use *float64, fg color.NRGBA) D {
 		label = u.th.Label(13, col, percent(*use)).Bold()
 	}
 	return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
-		layout.Rigid(func(gtx C) D {
-			size := image.Pt(gtx.Dp(54), gtx.Dp(5))
-			kit.Fill(gtx, u.th.C.Border, image.Rectangle{Max: size}, size.Y/2)
-			if w := int(float64(size.X) * min(max(*use, 0), 100) / 100); w > 0 {
-				kit.Fill(gtx, col, image.Rectangle{Max: image.Pt(max(w, size.Y), size.Y)}, size.Y/2)
-			}
-			return D{Size: size}
-		}),
+		layout.Rigid(func(gtx C) D { return u.useBar(gtx, image.Pt(gtx.Dp(54), gtx.Dp(5)), *use, col) }),
 		layout.Rigid(layout.Spacer{Width: 8}.Layout),
 		layout.Rigid(label.Layout),
 	)

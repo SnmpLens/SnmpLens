@@ -3,6 +3,7 @@ package native
 import (
 	"image/color"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"unicode"
@@ -25,14 +26,18 @@ type portsPage struct {
 	resolveNames widget.Bool
 	gateways     targetPick
 	scan, cancel widget.Clickable
-	scanning     bool
-	result       *portmap.Map
-	mapped       string
-	query        widget.Editor
-	usedOnly     widget.Bool
-	csv          widget.Clickable
-	table        kit.Table
-	version      int
+	// want is a switch to map, asked for by its sheet, and sheets the buttons
+	// that open a neighbour's, by its address.
+	want     string
+	sheets   map[string]*widget.Clickable
+	scanning bool
+	result   *portmap.Map
+	mapped   string
+	query    widget.Editor
+	usedOnly widget.Bool
+	csv      widget.Clickable
+	table    kit.Table
+	version  int
 	// shown is the query and the switch the rows were last found for.
 	shownFor string
 	rows     []portRow
@@ -275,6 +280,15 @@ func (u *ui) portsUpdate(gtx C, book *app.TargetBook) {
 	p.targets, p.labels = enabledTargets(book)
 	if p.sw.Selected >= len(p.targets) {
 		p.sw.Selected = 0
+	}
+	if i := slices.Index(p.targets, p.want); i >= 0 && !p.scanning {
+		p.sw.Selected = i
+	}
+	p.want = ""
+	for address, click := range p.sheets {
+		if click.Clicked(gtx) {
+			u.openSheet(address, "")
+		}
 	}
 	p.gateways.update(gtx, p.others(), p.scanning)
 	if p.scan.Clicked(gtx) && !p.scanning && len(p.targets) > 0 {
@@ -551,6 +565,17 @@ func (u *ui) portsTable(gtx C) D {
 					layout.Rigid(th.Label(13, fg, u.anon.shownHost(n.Name)).Layout),
 					layout.Rigid(layout.Spacer{Width: 8}.Layout),
 					layout.Rigid(th.Code(12, c.Muted, n.Port).Layout),
+					layout.Rigid(func(gtx C) D {
+						if n.Address == "" {
+							return D{}
+						}
+						if p.sheets == nil {
+							p.sheets = map[string]*widget.Clickable{}
+						}
+						return layout.Inset{Left: 8}.Layout(gtx, func(gtx C) D {
+							return u.smallIcon(gtx, clickOf(p.sheets, n.Address), sheetIcon, c.Accent)
+						})
+					}),
 				)
 			case col == 3 || col == 4:
 				return th.Code(13, fg, text(r, col)).Layout(gtx)

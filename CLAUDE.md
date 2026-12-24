@@ -539,6 +539,17 @@ leaves by a single interface. Nothing answers it, so the window says where it wa
 woke. A sleeping machine answers no scan, so those kept are a document (`snmplens_native_wol`, carried by a backup),
 and the IP scanner's rows keep one while its MAC is known. The calculator is `pkg/netaddr/subnet.go`, pure.
 
+**A device's sheet is this window's own** (`internal/native/sheet.go`, `sheetview.go`, `pkg/devicesheet`,
+`Lifecycle.ReadDevice`): one page about one device, opened from its row of the targets or of a discovery — with the
+identifiers it answered to there — or from a neighbour on the port map or the network map. It is read a section at a
+time and shown as it comes: what the device is first, and a device silent there is asked for nothing more; the
+interfaces twice, since a rate needs two readings; the processes and the software when their page is opened. A
+section the device does not give is named at the end, or "no disk" would read as an empty one; one that failed half
+way keeps what it gave. `pkg/devicesheet` is pure and says which objects a section asks for. The memory's cache is
+taken out of what is used, net-snmp counting it there. Each share carries the formula a session computes it with, so
+"Keep watching" alerts on the very figure shown (`TestEverySimulatedDeviceHasASheet` holds the two together on every
+model); a share no formula says, a disk past 2^31 blocks, has no box to tick.
+
 **The simulator is the webview's** (`internal/native/simulator.go` and the `sim*.go` beside it), opened from the
 header over the bound methods the webview calls. The form is `utils/simulator.js`'s, ported pure (`simdraft.go`:
 `deviceProblems`, `devicePayload`, `previewPayload`) and held to its cases by the tests; "Add as target" and recording

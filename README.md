@@ -264,6 +264,7 @@ at, is on [the comparison page](https://snmplens.com/comparison.html).
 - **Port map** — what is plugged into which port of a switch: MAC addresses from BRIDGE-MIB or Q-BRIDGE-MIB (Cisco read VLAN by VLAN), IP addresses from ARP caches, names by reverse DNS, LLDP and CDP neighbours, uplinks marked. Filter by port, MAC (in any notation), IP or name, and export to CSV
 - **Ping** — cross-platform, no elevated privileges required (pure Go). In the native window, each echo is listed as it is answered or lost, a set number of times or until stopped, with the interval, the timeout, the size and, on Linux, don't-fragment for MTU tests; or TCP connections timed to a port, for a host whose firewall drops ICMP
 - **Traceroute** — hop-by-hop route tracing, over IPv4 or IPv6
+- **Device sheet** — one page about one device: what it is, its processors, memory and disks, its interfaces with their traffic, its processes and installed software, each when the device gives it. Tick a disk or the memory to have it watched and alerted on; export any of it to CSV. In the native window
 - **DNS lookup, Wake-on-LAN and a subnet calculator** — the records with their TTL and the server that answered; a wake-up packet on every network of this computer, with a list of machines; the range, the masks and the division of an IPv4 or IPv6 network. In the native window
 
 ### Query History

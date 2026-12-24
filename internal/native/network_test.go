@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"SnmpLens/internal/app"
+	"SnmpLens/pkg/devicesheet"
 	"SnmpLens/pkg/ipscan"
 	"SnmpLens/pkg/network"
 	"SnmpLens/pkg/portmap"
@@ -37,6 +38,13 @@ type fakeNetwork struct {
 	echoErr string
 	// traffic is what each reading of a device's ports gives.
 	traffic func(device string, before *traffic.Reading) (*traffic.Reading, error)
+	// device is what a section of a device's sheet gives.
+	device func(ctx context.Context, device string, section devicesheet.Section) (devicesheet.Sheet, error)
+}
+
+func (f *fakeNetwork) ReadDevice(ctx context.Context, device, answeredTo string, section devicesheet.Section) (devicesheet.Sheet, error) {
+	f.note(strings.TrimSpace("device " + device + " " + strconv.Itoa(int(section)) + " " + answeredTo))
+	return f.device(ctx, device, section)
 }
 
 func (f *fakeNetwork) ReadTraffic(_ context.Context, device string, before *traffic.Reading) (*traffic.Reading, error) {

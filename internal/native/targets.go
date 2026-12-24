@@ -136,6 +136,8 @@ type targetRow struct {
 	focused                            bool
 	group                              kit.Select
 	edit, preset, overrides, test, del widget.Clickable
+	sheet                              widget.Clickable
+	sheetTip                           kit.Tip
 }
 
 func (d *targetsDialog) row(address string) *targetRow {
@@ -665,6 +667,9 @@ func (u *ui) updateRow(gtx C, f frame, t app.Target) {
 	}
 	if r.test.Clicked(gtx) && f.started && t.Enabled {
 		u.testTargets(address)
+	}
+	if r.sheet.Clicked(gtx) && f.started {
+		u.openSheet(address, "")
 	}
 	if r.del.Clicked(gtx) {
 		_ = u.changeTargets(func(b *app.TargetBook) error { b.Remove(address); return nil })

@@ -121,6 +121,10 @@ func (u *ui) shortcuts(gtx C, class widthClass) {
 			if e.Name == key.NameEscape {
 				u.sim.escape()
 			}
+		case u.sheet.open:
+			if e.Name == key.NameEscape {
+				u.sheet.escape()
+			}
 		case u.targets.open:
 			// Escape steps back one thing at a time: the question or the
 			// import over the dialog, an address or a group being named,
@@ -368,6 +372,7 @@ func (u *ui) layout(gtx C) D {
 	if u.targets.open {
 		u.targetsOverlay(gtx, f)
 	}
+	u.sheetOverlay(gtx) // over the targets, which open one
 	if u.sim.open {
 		u.simulatorOverlay(gtx)
 	}

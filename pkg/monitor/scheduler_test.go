@@ -264,3 +264,43 @@ func TestIncompleteSpecIsRejected(t *testing.T) {
 		t.Errorf("Running() = %d, want 0", got)
 	}
 }
+
+// A limit moved while a session runs is the next round's, and the session goes
+// on: a restart would lose the reading the next delta is taken from.
+func TestABandIsMovedWithoutARestart(t *testing.T) {
+	c := &collector{}
+	var mu sync.Mutex
+	var judged []float64
+	s := NewScheduler()
+	s.Persist = c.persist
+	s.Evaluate = func(_, _ string, _ []Sample, bands map[string]*Threshold) error {
+		mu.Lock()
+		defer mu.Unlock()
+		if b := bands["1.1"]; b != nil {
+			judged = append(judged, *b.Max)
+		}
+		return nil
+	}
+	defer s.StopAll()
+	s.Start(SessionSpec{ID: "s", OIDs: []string{"1.1"}, Targets: []string{"a"}, Interval: minInterval, Fetch: counterFetch(5),
+		Thresholds: map[string]*Threshold{"1.1": {Max: f64(90)}}})
+	last := func() (n int, v float64) {
+		mu.Lock()
+		defer mu.Unlock()
+		if n = len(judged); n > 0 {
+			v = judged[n-1]
+		}
+		return n, v
+	}
+	waitFor(t, func() bool { n, _ := last(); return n > 0 }, "a first round")
+	s.SetThresholds("s", map[string]*Threshold{"1.1": {Max: f64(95)}})
+	s.SetThresholds("nobody", nil)
+	waitFor(t, func() bool { _, v := last(); return v == 95 }, "a round judged by the new band")
+
+	points, _, _ := c.snapshot()
+	for i, p := range points {
+		if i > 0 && (p.Delta == nil || *p.Delta != 5) {
+			t.Errorf("reading %d lost what it is compared with: %+v", i, p)
+		}
+	}
+}

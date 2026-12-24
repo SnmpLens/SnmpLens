@@ -6,6 +6,7 @@ import (
 	"log"
 	"runtime/debug"
 	"sync"
+	"sync/atomic"
 	"time"
 )
 
@@ -117,6 +118,9 @@ type handle struct {
 	// goroutine. Buffered, and sent to without blocking, because the caller is
 	// a bound method on the Wails thread and must never wait on a poll.
 	accept chan struct{}
+	// bands are the ones the next round is judged by, when they were changed
+	// since the last (SetThresholds).
+	bands atomic.Pointer[map[string]*Threshold]
 }
 
 // NewScheduler returns an idle scheduler.
@@ -249,8 +253,14 @@ func (s *Scheduler) loop(ctx context.Context, h *handle, spec SessionSpec) {
 		}
 	}
 
-	report(guard.observe(s.safeTick(ctx, spec, last)))
-	recadence()
+	round := func() {
+		if b := h.bands.Swap(nil); b != nil {
+			spec.Thresholds = *b
+		}
+		report(guard.observe(s.safeTick(ctx, spec, last)))
+		recadence()
+	}
+	round()
 
 	for {
 		select {
@@ -267,8 +277,7 @@ func (s *Scheduler) loop(ctx context.Context, h *handle, spec SessionSpec) {
 			// pile up overlapping rounds against itself — and that coalescing
 			// is exactly why the guardrail is needed: the loop stops being
 			// idle and nothing about it looks wrong.
-			report(guard.observe(s.safeTick(ctx, spec, last)))
-			recadence()
+			round()
 		}
 	}
 }
@@ -424,6 +433,21 @@ func (s *Scheduler) AcceptSlow(sessionID string) {
 	select {
 	case h.accept <- struct{}{}:
 	default:
+	}
+}
+
+// SetThresholds changes the bands a running session is judged by, from its next
+// round, and does nothing for one that is not running.
+//
+// In place and not by a restart: a restart throws away the samples every delta
+// and every rate is derived from, and somebody moving a limit from 90 to 95 has
+// not asked for a hole in the curve. An incident open under the old band closes
+// at that round when the reading is inside the new one.
+func (s *Scheduler) SetThresholds(sessionID string, bands map[string]*Threshold) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if h := s.running[sessionID]; h != nil {
+		h.bands.Store(&bands)
 	}
 }
 

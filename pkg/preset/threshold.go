@@ -60,6 +60,12 @@ type Threshold struct {
 	// mistake with no symptom.
 	Min *float64 `json:"min,omitempty"`
 	Max *float64 `json:"max,omitempty"`
+	// WarnMin and WarnMax are a first level inside the band: past it a reading
+	// is drawn in the warning colour, and nothing is raised. The incident is
+	// the band's, one per reading; two would be two notifications for every
+	// crossing.
+	WarnMin *float64 `json:"warnMin,omitempty"`
+	WarnMax *float64 `json:"warnMax,omitempty"`
 	// ForSeconds is how long a reading must stay outside the band before it
 	// counts. 0 fires on the first sample, which is right for a state and wrong
 	// for anything that fluctuates.
@@ -75,7 +81,12 @@ type Threshold struct {
 // Alerts reports whether this band is evaluated at all. See AlertEnabled.
 func (t Threshold) Alerts() bool { return t.AlertEnabled == nil || *t.AlertEnabled }
 
-// Equal reports whether two bands say the same thing.
+// Bounded reports whether there is a band at all: a first level alone colours,
+// and is nothing for the session to watch.
+func (t Threshold) Bounded() bool { return t.Min != nil || t.Max != nil }
+
+// Equal reports whether two bands say the same thing to the session, which
+// knows nothing of a first level: that is each widget's own drawing.
 //
 // Needed because a threshold map is keyed by OID and two widgets may show the
 // same reading: identical bands are one band, and different ones are a question
@@ -101,7 +112,7 @@ func (t Threshold) Equal(other Threshold) bool {
 func ThresholdsFor(p Preset) map[string]Threshold {
 	out := map[string]Threshold{}
 	for _, w := range p.Widgets {
-		if w.Threshold == nil {
+		if w.Threshold == nil || !w.Threshold.Bounded() {
 			continue
 		}
 		for _, oid := range w.OIDs {
@@ -124,8 +135,20 @@ func checkThreshold(at string, kind string, t *Threshold) []Error {
 	}
 	var errs []Error
 
-	if t.Min == nil && t.Max == nil {
+	if t.Min == nil && t.Max == nil && t.WarnMin == nil && t.WarnMax == nil {
 		errs = append(errs, errf(at, "thresholdWithoutBound", nil))
+	}
+	// The first level is met before the band, or it is never seen.
+	if t.WarnMax != nil && t.Max != nil && *t.WarnMax > *t.Max {
+		errs = append(errs, errf(at+".warnMax", "warnPastBand", nil))
+	}
+	if t.WarnMin != nil && t.Min != nil && *t.WarnMin < *t.Min {
+		errs = append(errs, errf(at+".warnMin", "warnPastBand", nil))
+	}
+	if t.WarnMin != nil && t.WarnMax != nil && *t.WarnMin > *t.WarnMax {
+		errs = append(errs, errf(at, "thresholdInverted", map[string]string{
+			"min": trimFloat(*t.WarnMin), "max": trimFloat(*t.WarnMax),
+		}))
 	}
 	if t.Min != nil && t.Max != nil && *t.Min > *t.Max {
 		errs = append(errs, errf(at, "thresholdInverted", map[string]string{
@@ -164,7 +187,7 @@ func checkThresholdConflicts(widgets []Widget) []Error {
 	var errs []Error
 
 	for i, w := range widgets {
-		if w.Threshold == nil {
+		if w.Threshold == nil || !w.Threshold.Bounded() {
 			continue
 		}
 		for _, reading := range w.readings() {

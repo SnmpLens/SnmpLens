@@ -14,6 +14,7 @@ import (
 	"SnmpLens/internal/engine"
 	"SnmpLens/pkg/events"
 	"SnmpLens/pkg/notify"
+	"SnmpLens/pkg/preset"
 	"SnmpLens/pkg/snmp"
 	"SnmpLens/pkg/storage"
 )
@@ -100,6 +101,11 @@ type Host interface {
 	// MonitorCreatePresetSession creates and starts the session a preset is
 	// bound as, its OIDs and bands materialised and its snapshot kept.
 	MonitorCreatePresetSession(d engine.SessionDraft) (storage.Session, error)
+	// MonitorSetWidgets writes how a dashboard is drawn into its session, and
+	// MonitorLoadSeries reads its series over a time: the native window's
+	// Dashboard, which the renderer has no part of.
+	MonitorSetWidgets(sessionID string, widgets []preset.Widget) (storage.Session, error)
+	MonitorLoadSeries(sessionID string, oids []string, from, to string, bucketSec int) ([]storage.Bucket, error)
 	// Journal records an event of the window's own: a refused SET.
 	Journal(e events.Event)
 	// RecordSystemEvent journals a system event: a MIB that did not load.

@@ -11,6 +11,7 @@ import (
 	"SnmpLens/pkg/calc"
 	"SnmpLens/pkg/events"
 	"SnmpLens/pkg/monitor"
+	"SnmpLens/pkg/preset"
 	"SnmpLens/pkg/secrets"
 	"SnmpLens/pkg/snmp"
 	"SnmpLens/pkg/storage"
@@ -586,6 +587,77 @@ func (eng *Engine) MonitorCreatePresetSession(d SessionDraft) (storage.Session, 
 		log.Printf("preset session %s created but not started: %v", id, err)
 	}
 	return eng.findSession(id)
+}
+
+// MonitorSetWidgets writes how a dashboard is drawn into the session it is
+// drawn from, and gives back the session as it is then.
+//
+// What is polled does not move, so nothing restarts: every reading a widget
+// names must be one the session has. The bands are the widgets', as they were
+// when the preset was bound, and a running session is judged by them from its
+// next round. The preset's file is not touched.
+func (eng *Engine) MonitorSetWidgets(sessionID string, widgets []preset.Widget) (storage.Session, error) {
+	if eng.storage == nil {
+		return storage.Session{}, fmt.Errorf("storage not initialized")
+	}
+	sess, err := eng.findSession(sessionID)
+	if err != nil {
+		return storage.Session{}, err
+	}
+	if sess.Preset == nil {
+		return storage.Session{}, fmt.Errorf("this session is not a dashboard")
+	}
+	if errs := preset.CheckDrawing(widgets); len(errs) > 0 {
+		return storage.Session{}, fmt.Errorf("this dashboard has %d problem(s): %s", len(errs), errs[0].Error())
+	}
+	has := map[string]bool{}
+	for _, key := range sess.Series() {
+		has[strings.TrimPrefix(key, ".")] = true
+	}
+	for i, w := range widgets {
+		// Computed values stand among the OIDs, by their key, once bound: a
+		// formula here is one nothing would ever compute.
+		if len(w.Calcs) > 0 {
+			return storage.Session{}, fmt.Errorf("widget %d has a formula this session does not compute", i+1)
+		}
+		for _, oid := range w.OIDs {
+			if !has[strings.TrimPrefix(oid, ".")] {
+				return storage.Session{}, fmt.Errorf("widget %d shows %s, which this session does not read", i+1, oid)
+			}
+		}
+	}
+	bound := *sess.Preset
+	bound.Widgets = widgets
+	bands := BandsOf(widgets)
+	if err := eng.storage.UpdateSessionPreset(sessionID, &bound, bands); err != nil {
+		return storage.Session{}, err
+	}
+	if eng.scheduler != nil {
+		eng.scheduler.SetThresholds(sessionID, toMonitorThresholds(bands))
+	}
+	eng.sessionsChanged() // another window on the same service draws it too
+	return eng.findSession(sessionID)
+}
+
+// BandsOf turns the bands widgets carry into the map a session stores, keyed
+// by the full OID exactly as MonitorCreateSession's is, or by a computed
+// value's key.
+//
+// Called AFTER discovery, so a widget that watches its ports watches the ports
+// the equipment turned out to have. nil when they carry none, which is the
+// same value the column held before presets could carry any — a session with an
+// empty map and one with no map behave identically, and nil is the one storage
+// already knows.
+func BandsOf(widgets []preset.Widget) map[string]*storage.Thresholds {
+	bands := preset.ThresholdsFor(preset.Preset{Widgets: widgets})
+	if len(bands) == 0 {
+		return nil
+	}
+	out := make(map[string]*storage.Thresholds, len(bands))
+	for oid, b := range bands {
+		out[oid] = &storage.Thresholds{Min: b.Min, Max: b.Max, ForSeconds: b.ForSeconds, AlertEnabled: b.Alerts()}
+	}
+	return out
 }
 
 // SessionSpec is what the poll clock is handed for sess: its OIDs and interval,

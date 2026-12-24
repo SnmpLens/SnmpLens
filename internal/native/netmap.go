@@ -210,8 +210,11 @@ type mapsState struct {
 	// were followed: they are asked again when the person asks.
 	unanswered map[string]map[string]string
 	// reading stops the round under way, round tells it from one given up.
-	reading  context.CancelFunc
-	round    int
+	reading context.CancelFunc
+	round   int
+	// askNow is a map to be asked about as soon as its devices are among the
+	// targets read.
+	askNow   string
 	progress *app.TopologyProgress
 
 	alerts                 map[string]storage.SourceAlerts
@@ -352,7 +355,11 @@ func (p *topoPage) devicesOf(m *netMap) []string {
 	if !m.Some {
 		return slices.Clone(p.targets)
 	}
-	return slices.DeleteFunc(slices.Clone(p.targets), func(t string) bool { return !slices.Contains(m.Devices, t) })
+	on := make(map[string]bool, len(m.Devices))
+	for _, d := range m.Devices {
+		on[d] = true
+	}
+	return slices.DeleteFunc(slices.Clone(p.targets), func(t string) bool { return !on[t] })
 }
 
 func (u *ui) topoUpdate(gtx C, book *app.TargetBook) {
@@ -487,7 +494,7 @@ func (u *ui) mapSetupUpdate(gtx C) {
 		p.touch(nameSettles)
 	}
 	was := p.seeds.list(p.targets)
-	p.seeds.update(gtx, p.targets, false)
+	p.seeds.read(gtx, u.network.book, p.targets, false)
 	if now := p.seeds.list(p.targets); !slices.Equal(was, now) {
 		// Every target is every one, those added later too.
 		p.seeds.explicit = len(now) < len(p.targets)
@@ -530,12 +537,7 @@ func (u *ui) mapSetupUpdate(gtx C) {
 		u.addMapPicture()
 	}
 	if p.add.Clicked(gtx) && len(p.doc.Maps) < maxMaps {
-		next := 0
-		for _, o := range p.doc.Maps {
-			n, _ := strconv.Atoi(o.ID)
-			next = max(next, n)
-		}
-		m := &netMap{ID: strconv.Itoa(next + 1), Name: u.tr.T("native.map.numbered", "number", len(p.doc.Maps)+1)}
+		m := &netMap{ID: p.nextMapID(), Name: u.tr.T("native.map.numbered", "number", len(p.doc.Maps)+1)}
 		p.doc.Maps = append(p.doc.Maps, m)
 		p.showMap(m)
 		return
@@ -551,6 +553,15 @@ func (u *ui) mapSetupUpdate(gtx C) {
 		p.doc.Maps = slices.Delete(p.doc.Maps, i, i+1)
 		p.showMap(p.doc.Maps[max(0, i-1)])
 	}
+}
+
+func (p *mapsState) nextMapID() string {
+	last := 0
+	for _, m := range p.doc.Maps {
+		n, _ := strconv.Atoi(m.ID)
+		last = max(last, n)
+	}
+	return strconv.Itoa(last + 1)
 }
 
 // mapChanged is a map whose devices are not the same: its links are read at
@@ -748,7 +759,11 @@ func (u *ui) mapRounds(gtx C) {
 		p.ended[m.ID] = time.Now()
 	}
 	devices := p.devicesOf(m)
-	if p.refresh.Clicked(gtx) && p.reading == nil && len(devices) > 0 {
+	now := p.askNow == m.ID && len(devices) > 0 && p.adopted
+	if now {
+		p.askNow = ""
+	}
+	if (p.refresh.Clicked(gtx) || now) && p.reading == nil && len(devices) > 0 {
 		u.readMap(m, devices, true, true)
 		return
 	}

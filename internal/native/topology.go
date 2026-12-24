@@ -320,7 +320,7 @@ func (u *ui) mapSetup(gtx C) D {
 	return th.Card(gtx, 14, func(gtx C) D {
 		return u.rows(gtx, 12,
 			line(tr.T("native.map.name"), named),
-			line(tr.T("native.map.devices"), func(gtx C) D { return u.targetPickView(gtx, &p.seeds, p.targets, p.labels) }),
+			line(tr.T("native.map.devices"), func(gtx C) D { return u.targetPickView(gtx, &p.seeds, u.network.book, p.targets, p.labels) }),
 			line(tr.T("topology.depth"), hinted(func(gtx C) D {
 				return kit.Flow(gtx, 14, th.Select(&p.depth, depths...).Wide(240).Layout, func(gtx C) D {
 					return layout.Inset{Top: 7}.Layout(gtx, th.Checkbox(&p.heard, tr.T("native.map.showHeard")).Layout)

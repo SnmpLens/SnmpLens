@@ -158,109 +158,6 @@ func portCSV(m *portmap.Map) [][]string {
 	return rows
 }
 
-// enabledTargets are the targets getTargetsAsArray gives, with their labels.
-func enabledTargets(book *app.TargetBook) ([]string, map[string]string) {
-	var list []string
-	labels := map[string]string{}
-	for _, t := range book.List {
-		if t.Enabled {
-			list = append(list, t.Address)
-			if t.Label != "" {
-				labels[t.Address] = t.Label
-			}
-		}
-	}
-	return list, labels
-}
-
-// targetPick is TargetChips.svelte: a chip per target, ticked when chosen,
-// and one button for all or none. Until it is touched every target is
-// chosen or none is (every); after, the targets chosen are a list, which a
-// target added later is not on.
-type targetPick struct {
-	every    bool
-	explicit bool
-	on       map[string]bool
-	chips    map[string]*widget.Clickable
-	all      widget.Clickable
-}
-
-func (p *targetPick) chosen(t string) bool {
-	if !p.explicit {
-		return p.every
-	}
-	return p.on[t]
-}
-
-// list is the targets chosen, in the order given.
-func (p *targetPick) list(targets []string) []string {
-	var out []string
-	for _, t := range targets {
-		if p.chosen(t) {
-			out = append(out, t)
-		}
-	}
-	return out
-}
-
-func (p *targetPick) pin(targets []string) {
-	if p.explicit {
-		return
-	}
-	p.on = map[string]bool{}
-	for _, t := range targets {
-		p.on[t] = p.every
-	}
-	p.explicit = true
-}
-
-func (p *targetPick) update(gtx C, targets []string, disabled bool) {
-	if p.chips == nil {
-		p.chips = map[string]*widget.Clickable{}
-	}
-	for _, t := range targets {
-		c := p.chips[t]
-		if c == nil {
-			c = new(widget.Clickable)
-			p.chips[t] = c
-		}
-		if c.Clicked(gtx) && !disabled {
-			p.pin(targets)
-			p.on[t] = !p.on[t]
-		}
-	}
-	if p.all.Clicked(gtx) && !disabled {
-		every := len(p.list(targets)) < len(targets)
-		p.pin(targets)
-		for _, t := range targets {
-			p.on[t] = every
-		}
-	}
-}
-
-func (u *ui) targetPickView(gtx C, p *targetPick, targets []string, labels map[string]string) D {
-	th, tr := u.th, u.tr
-	var chips []func(C) D
-	for _, t := range targets {
-		on, click := p.chosen(t), p.chips[t]
-		if click == nil {
-			continue
-		}
-		var check func(C) D
-		if on {
-			check = func(gtx C) D { return icon.Layout(gtx, "check", 12, th.C.Accent) }
-		}
-		label := u.anon.shownTarget(labels, t)
-		chips = append(chips, func(gtx C) D { return u.chip(gtx, click, label, on, th.C.Accent, false, check) })
-	}
-	all := tr.T("monitor.targetsNone")
-	if len(p.list(targets)) < len(targets) {
-		all = tr.T("monitor.targetsAll")
-	}
-	chips = append(chips, th.Button(&p.all, kit.Ghost, all).Smaller().Layout)
-	return kit.Flow(gtx, 6, chips...)
-}
-
 // notFileChars is what a file name made from a target does not keep.
 var notFileChars = regexp.MustCompile(`[^\w.-]+`)
 
@@ -290,7 +187,7 @@ func (u *ui) portsUpdate(gtx C, book *app.TargetBook) {
 			u.openSheet(address, "")
 		}
 	}
-	p.gateways.update(gtx, p.others(), p.scanning)
+	p.gateways.read(gtx, book, p.others(), p.scanning)
 	if p.scan.Clicked(gtx) && !p.scanning && len(p.targets) > 0 {
 		u.mapPorts()
 	}
@@ -449,7 +346,7 @@ func (u *ui) portsSetup(gtx C) D {
 		rows = append(rows, layout.Rigid(layout.Spacer{Height: 12}.Layout), layout.Rigid(func(gtx C) D {
 			return u.inlineTop(gtx, tr.T("portmap.arp"), 3, func(gtx C) D {
 				return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
-					layout.Rigid(func(gtx C) D { return u.targetPickView(gtx, &p.gateways, others, p.labels) }),
+					layout.Rigid(func(gtx C) D { return u.targetPickView(gtx, &p.gateways, u.network.book, others, p.labels) }),
 					layout.Rigid(layout.Spacer{Height: 6}.Layout),
 					layout.Rigid(th.Label(12, c.Muted, tr.T("portmap.gatewaysHint")).Wrapped(4).Layout),
 				)

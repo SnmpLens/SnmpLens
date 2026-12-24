@@ -151,6 +151,7 @@ type ui struct {
 	monitor  monitorPage
 	network  networkPage
 	sim      simDialog
+	nets     simNets
 	lib      libraryPage
 	imp      mibImport
 	editor   mibEditor

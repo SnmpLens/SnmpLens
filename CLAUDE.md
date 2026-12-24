@@ -560,7 +560,11 @@ header over the bound methods the webview calls. The form is `utils/simulator.js
 a device are built in Go as the renderer builds them (`internal/app/simtarget.go`: `addDeviceAsTarget`, through
 `sealedOverride`, which `SetTargetOverride` shares; `recordRequest` from the target's identifiers). A category, a model
 or a parameter names its key at run time, which the key test cannot read, so `TestEverySimulatorKeyBuiltIsTranslated`
-asks `en.json` for every one `pkg/simulator` serves.
+asks `en.json` for every one `pkg/simulator` serves. Its generated networks are this window's own (see **The simulator**).
+
+**Choosing among many targets is one component** (`targetpick.go`: a map's devices, the port map's gateways, the
+Monitor form). Up to forty, a chip each, as `TargetChips.svelte`; past that a chip a group, which switches it whole, a
+search, and only the chips of what the search finds or of what was chosen one by one.
 
 **The MIB Library is the webview's** (`internal/native/miblibrary.go`, `miblibraryview.go`, `mibmodule.go`), the MIB
 tab's first view. Every state is Go's, read through `MibLibrarySearch` and
@@ -1260,7 +1264,10 @@ not drawn: every target is on a map by default, and hundreds of them are drawn a
 
 **Its devices are gathered by network** (`topology.Networks`, `toponets.go`, `topogroups.go`). A device is in the network
 of the address it is ASKED at, or heard at, by its own mask, else the narrowest one another device gave around it, else a
-/24 or /64 marked `Assumed`; one asked at loopback, as the simulator's are, goes by its own addresses. The names given are
+/24 or /64 marked `Assumed`; one asked at loopback, as the simulator's are, goes by its own addresses, and among several by the
+network most of the switches and routers linked to it are in: a core has an address in every network, and the largest
+one is its users'. Networks' names never meet (`drawTags`): one that would is written without its addresses, or under
+its network, or, the smallest networks' first, not until the map is seen from nearer. The names given are
 the document's, by prefix, and so the same on every map. `layOutNetworks` lays each network out by itself and the
 networks as blocks, and runs again only when `anew` says so: never once a device has been placed by hand (`mapSpot.Hand`).
 What changes is seen moving (`topomotion.go`): `p.pos` is where a device IS and `motion.at` where it is drawn meanwhile,
@@ -2122,6 +2129,20 @@ after it, and a backup's cables were all refused naming a port nobody had asked 
 at a time with each device described once. A bench file carries the cables between the devices it holds, each end by its place in the file; a backup
 carries them all.
 
+**A whole network is made at once** (`network.go`, `internal/app/simnetwork.go`, `internal/native/simnetwork.go`;
+`design/simulated-network.md`): 10 to 500 devices on up to 12 sites, ordinary devices and cables that carry the name of
+their network (`Device.Network`), their site and whether they are `Quiet`. A site is a bench of its own (`Device.Site`,
+0 for devices made by hand): site k's VLAN v is 10.(35+k).v.0/24, `PlanBench` addresses each apart, and a file imported
+beside itself is given other sites and another name (`newcomers`), or two networks would be on one subnet. A
+router's port takes its address on the subnet it is plugged into (`Wiring.LAN`), and a device of a network has only the
+neighbours cabled to it (`Wiring.Only`): those its model invents would each be one more node on the map. A Quiet device speaks neither LLDP nor CDP and its switch names nobody on that port,
+though the MAC is learnt there. **Nothing is done a device at a time**: `secrets.SetMany` and `GetMany` write and read
+the store once (each `Set` rewrites and syncs the whole file: 500 were most of a minute), the bench is planned once and
+the devices start in parallel, under the simulator's lock, which is why the window keeps the job's progress itself
+(`simNets`, outside `simDialog`, which is made anew at each opening) and draws a card before the devices are listed.
+Targets of a stopped network are disabled and those of a started one enabled (`activateTargets`), or every operation
+would wait for hundreds of devices nobody started.
+
 **A Cisco answers BRIDGE-MIB per VLAN** (`Object.VLAN`, `model.vlanContexts`, `Config.Contexts`). The FDB of a
 Catalyst is tagged by VLAN, and `Device.views` cuts it into the default view — VLAN 1's, as IOS answers the bare
 community — and one view per VLAN its tables name, whether or not anything was learnt in it. The agent answers a
@@ -2200,7 +2221,8 @@ and with its passwords; restarting is a stop and a start, so the boots rise and 
 overload guardrail or of the rate across a wrap watches the uptime and counters a restart would reset, so
 `SimulatorSetFaults` goes through `Fleet.SetFaults` to the live agent, and the editor's save KEEPS the faults it does
 not show. Loss and mute drop the datagram before the agent counts anything, as a lossy link would; a mute device still
-sends its notifications. Latency answers through `time.AfterFunc` rather than sleeping in the one serving goroutine,
+sends its notifications. An outage (`OutageSec` every `OutageEverySec`) is a mute that comes and goes, worked out
+from the time and the device alone: a network's devices do not go down together, and one restarted is where it was. Latency answers through `time.AfterFunc` rather than sleeping in the one serving goroutine,
 so a slow device stays slow without becoming a stuck one. An error is injected in `process`, the path v1, v2c and v3
 share, and counted in the snmp group like any answer. Counters sped up run through a WARP carried by the request's
 clock: the counter-seconds at the moment the speed changed, and the new speed from there — so a speed change turns a

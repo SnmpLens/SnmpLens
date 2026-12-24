@@ -45,6 +45,10 @@ type Identity struct {
 	// ports (bench.go). Nil is a device cabled to nothing, answering as its
 	// model always has.
 	Wiring *Wiring
+	// Site is the site of the bench it is at, whose subnets it routes when it
+	// routes them, and Quiet a device that runs neither LLDP nor CDP.
+	Site  int
+	Quiet bool
 }
 
 type model struct {

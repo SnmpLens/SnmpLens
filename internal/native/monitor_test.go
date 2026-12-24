@@ -185,20 +185,20 @@ func TestTheMonitorFormStartsPolling(t *testing.T) {
 	if !p.ownIDs {
 		t.Error("10.0.0.2 has identifiers of its own and nothing says so")
 	}
-	s.push(p.chips["10.0.0.2"])
+	s.push(p.choose.chips["10.0.0.2"])
 	if p.ownIDs || !slices.Equal(p.selected(), []string{"10.0.0.1"}) {
 		t.Errorf("left out: selected %v, own %v", p.selected(), p.ownIDs)
 	}
-	s.push(&p.allOrNone)
+	s.push(&p.choose.all)
 	if len(p.selected()) != 2 {
 		t.Errorf("All selects %v", p.selected())
 	}
-	s.push(&p.allOrNone)
+	s.push(&p.choose.all)
 	s.push(&p.start)
 	if said := s.settle("no target", func() bool { return slices.Contains(s.said, "Select at least one target to monitor.") }); len(said) == 0 {
 		t.Error("nothing said of no target")
 	}
-	s.push(p.chips["10.0.0.1"])
+	s.push(p.choose.chips["10.0.0.1"])
 
 	p.version.Selected, p.interval.Selected = 2, 0
 	fake.split = 2

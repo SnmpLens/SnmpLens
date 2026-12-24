@@ -51,6 +51,7 @@ type simulatorSource interface {
 	SimulatorPorts(id string) ([]simulator.Port, error)
 	SimulatorConnect(l simulator.Link) (simulator.Link, error)
 	SimulatorDisconnect(id string) error
+	networkMaker
 	TrapListenerEngineID() string
 	AddSimulatedTarget(id string) (app.SimulatedTarget, error)
 	RecordSimulatedDevice(target, name, description, vendor, category string) (app.SimulatorModelImportResult, error)
@@ -90,9 +91,14 @@ type simDialog struct {
 	exportWith, exportWithout, exportCancel widget.Clickable
 	benchBusy                               bool
 	importDevices, exportAll, newDevice     widget.Clickable
+	generate                                widget.Clickable
+	// find is looked for among the devices, once there are many.
+	find widget.Editor
 
-	cable  cableForm
-	editor *simEditor
+	cable    cableForm
+	editor   *simEditor
+	network  *netForm // the network being described
+	formList widget.List
 }
 
 type simRow struct {
@@ -121,7 +127,9 @@ func (u *ui) openSimulator() {
 	d := &u.sim
 	*d = simDialog{open: true, gen: d.gen + 1, rows: map[string]*simRow{}, busy: map[string]bool{},
 		icons: map[string]paint.ImageOp{}, seen: u.m.simNews()}
-	d.list.Axis = layout.Vertical
+	d.list.Axis, d.formList.Axis = layout.Vertical, layout.Vertical
+	d.find.SingleLine = true
+	u.nets.confirm = ""
 	d.cable.ports = map[string][]simulator.Port{}
 	u.readSimulator(true)
 }
@@ -135,6 +143,8 @@ func (d *simDialog) escape() {
 	case d.editor != nil && d.editor.escape():
 	case d.editor != nil:
 		d.editor = nil
+	case d.network != nil:
+		d.network = nil
 	default:
 		d.open = false
 	}
@@ -459,9 +469,19 @@ func (u *ui) updateSimulator(gtx C) {
 		u.updateSimEditor(gtx, news)
 		return
 	}
+	if d.network != nil {
+		u.updateNetForm(gtx)
+		return
+	}
 	src, tr := u.app, u.tr
 
-	for _, dev := range d.devices {
+	u.updateNetworks(gtx)
+	for i := range d.devices {
+		// A device in a card that is folded has no row to be pressed on.
+		if !u.simListed(&d.devices[i]) {
+			continue
+		}
+		dev := d.devices[i]
 		r, id := d.row(dev.ID), dev.ID
 		name := dev.Name
 		startFailed := func(err error) message {
@@ -610,6 +630,9 @@ func (u *ui) updateSimulator(gtx C) {
 				}
 			})
 		}()
+	}
+	if d.generate.Clicked(gtx) {
+		u.newNetwork()
 	}
 	if d.newDevice.Clicked(gtx) {
 		u.newSimulated()

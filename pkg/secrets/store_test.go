@@ -56,6 +56,25 @@ func TestEmptySecretDeletes(t *testing.T) {
 	}
 }
 
+// Many at once are what one at a time would have been, the empty ones deleted,
+// and one that is too long keeps none of them.
+func TestManySecretsAtOnce(t *testing.T) {
+	s, _ := newStore(t)
+	if err := s.Set("gone", "x"); err != nil {
+		t.Fatal(err)
+	}
+	if err := SetMany(s, map[string]string{"a": "1", "b": "2", "gone": ""}); err != nil {
+		t.Fatal(err)
+	}
+	if err := SetMany(s, map[string]string{"a": "9", "c": strings.Repeat("x", MaxSecretLen+1)}); !errors.Is(err, ErrTooLong) {
+		t.Errorf("a secret too long: %v", err)
+	}
+	got, err := GetMany(s, []string{"a", "b", "c", "gone"})
+	if err != nil || len(got) != 2 || got["a"] != "1" || got["b"] != "2" {
+		t.Errorf("%v, %v", got, err)
+	}
+}
+
 func TestOversizedSecretRejected(t *testing.T) {
 	s, _ := newStore(t)
 	err := s.Set(SinkRef("abc"), strings.Repeat("x", MaxSecretLen+1))

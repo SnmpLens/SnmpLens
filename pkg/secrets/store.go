@@ -56,6 +56,47 @@ type Store interface {
 	Backend() string
 }
 
+// manyStore is a store that reads or writes many secrets as one. The file is
+// one document, decrypted and written whole each time: the credentials of
+// hundreds of simulated devices, one by one, would be hundreds of rewrites.
+type manyStore interface {
+	getMany(refs []string) (map[string]string, error)
+	setMany(secrets map[string]string) error
+}
+
+// GetMany reads the secrets kept under refs. One that is not kept is not in the
+// answer.
+func GetMany(s Store, refs []string) (map[string]string, error) {
+	if m, ok := s.(manyStore); ok {
+		return m.getMany(refs)
+	}
+	out := make(map[string]string, len(refs))
+	for _, ref := range refs {
+		v, err := s.Get(ref)
+		if errors.Is(err, ErrNotFound) {
+			continue
+		}
+		if err != nil {
+			return nil, err
+		}
+		out[ref] = v
+	}
+	return out, nil
+}
+
+// SetMany keeps secrets by their references, an empty one being deleted.
+func SetMany(s Store, values map[string]string) error {
+	if m, ok := s.(manyStore); ok {
+		return m.setMany(values)
+	}
+	for ref, v := range values {
+		if err := s.Set(ref, v); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
 // SinkRef is the reference shape for a notification sink's credential.
 func SinkRef(sinkID string) string { return "sink/" + sinkID + "/secret" }
 
@@ -293,8 +334,14 @@ func (s *fileStore) Get(ref string) (string, error) {
 // Set stores a secret. An empty secret deletes it, so clearing a password in
 // the UI actually removes it rather than storing "".
 func (s *fileStore) Set(ref, secret string) error {
-	if len(secret) > MaxSecretLen {
-		return ErrTooLong
+	return s.setMany(map[string]string{ref: secret})
+}
+
+func (s *fileStore) setMany(secrets map[string]string) error {
+	for _, secret := range secrets {
+		if len(secret) > MaxSecretLen {
+			return ErrTooLong
+		}
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -302,12 +349,30 @@ func (s *fileStore) Set(ref, secret string) error {
 	if err != nil {
 		return err
 	}
-	if secret == "" {
-		delete(values, ref)
-	} else {
-		values[ref] = secret
+	for ref, secret := range secrets {
+		if secret == "" {
+			delete(values, ref)
+		} else {
+			values[ref] = secret
+		}
 	}
 	return s.save(values)
+}
+
+func (s *fileStore) getMany(refs []string) (map[string]string, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	values, err := s.load()
+	if err != nil {
+		return nil, err
+	}
+	out := make(map[string]string, len(refs))
+	for _, ref := range refs {
+		if v, ok := values[ref]; ok {
+			out[ref] = v
+		}
+	}
+	return out, nil
 }
 
 // Delete removes a secret.

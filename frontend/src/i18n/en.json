@@ -2089,8 +2089,12 @@
         "latencyJitter": "latency {ms} ± {jitter} ms",
         "loss": "loss {percent} %",
         "error": "{error} {percent} %",
-        "counters": "counters ×{speed}"
-      }
+        "counters": "counters ×{speed}",
+        "outage": "silent {seconds} s every {minutes} min"
+      },
+      "outage": "Breakdowns",
+      "outageFor": "s, every",
+      "outageEvery": "min"
     },
     "tab": {
       "identity": "Device",
@@ -2946,7 +2950,59 @@
       "supposed": "supposed from the MAC tables",
       "supposedAlone": "Supposed: its MAC address is the only one the switch has learnt on this port.",
       "supposedAmong": "Supposed: its MAC address is learnt on this port with {count, plural, one {# other} other {# others}}, so there may be something in between.",
-      "supposedBeyond": "Supposed: its MAC address is learnt on a port that leads here."
+      "supposedBeyond": "Supposed: its MAC address is learnt on a port that leads here.",
+      "tooMany": "There are {count} maps already: delete one first."
+    },
+    "simnet": {
+      "title": "Networks",
+      "generate": "Generate a network…",
+      "formTitle": "Generate a network of devices",
+      "defaultName": "Simulated network",
+      "intro": "Routers, switches, access points, telephones, servers, printers and UPSs, cabled to each other and on subnets of their own: SnmpLens with a whole company in it. They answer on this machine only, and each can be opened and changed like one made by hand.",
+      "devices": "Devices",
+      "sites": "Sites",
+      "memory": "They take about {size} MB of memory while they run.",
+      "nameTaken": "There is a network of this name already.",
+      "targets": "Add them to the targets",
+      "targetsHint": "In a group and with a credential profile named after the network. An operation goes to every active target: a stopped network’s are set aside, and the Targets dialog switches a whole group off.",
+      "quiet": "Some devices say nothing to their neighbours",
+      "quietHint": "Printers, UPSs, probes and storage without LLDP or CDP, as many are: the map finds them in the switches’ MAC tables.",
+      "outages": "Breakdowns now and then",
+      "outagesHint": "One device in ten stops answering for two or three minutes, every 15 to 45 minutes.",
+      "traps": "Notifications now and then",
+      "trapsHint": "About one every 20 seconds for the whole network, to this machine on port {port}: start the trap listener to receive them.",
+      "create": "Create and start",
+      "made": "{name}: {count} of {total} devices started",
+      "failed": "{name}: {count, plural, one {# device did not start} other {# devices did not start}}: {error}",
+      "noTargets": "{name}: the devices could not be added to the targets: {error}",
+      "targeted": "{name}: {count, plural, one {# device among the targets} other {# devices among the targets}}",
+      "deleted": "{name} deleted, with its devices, targets and map",
+      "about": "{count, plural, one {# device} other {# devices}}, {sites, plural, one {# site} other {# sites}}",
+      "running": "{count} of {total} running",
+      "starting": "{count} of {total} started",
+      "startAll": "Start all",
+      "stopAll": "Stop all",
+      "openMap": "Open its map",
+      "target": "Add to targets",
+      "find": "Find a device: name, model, address, place…",
+      "cables": "{count, plural, one {# cable between devices of a generated network is not listed.} other {# cables between devices of the same generated network are not listed.}}",
+      "quietChip": "says nothing to its neighbours",
+      "use": {
+        "users": "users",
+        "printers": "printers",
+        "voice": "telephones",
+        "servers": "servers",
+        "devices": "network devices"
+      }
+    },
+    "pick": {
+      "of": "{count} of {total}",
+      "find": "Find a device…",
+      "more": "{count, plural, one {and # more: refine the search} other {and # more: refine the search}}"
+    },
+    "targets": {
+      "allOff": "Switch them all off",
+      "allOn": "Switch them all on"
     }
   }
 }

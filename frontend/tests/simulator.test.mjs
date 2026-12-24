@@ -80,6 +80,8 @@ const {
   editableFaults,
   faultsPayload,
   faultChips,
+  MIN_OUTAGE_SEC,
+  MAX_OUTAGE_EVERY_SEC,
   deviceGroups,
   COUNTER_SPEEDS,
   CUSTOM_CATEGORIES,
@@ -561,9 +563,10 @@ for (const key of ['imported', 'failed']) {
 // errors only with an error, a counter speed Go accepts.
 const faultsGo = readFileSync(new URL('../../pkg/simulator/faults.go', import.meta.url), 'utf8');
 const faultTags = goTags(faultsGo, 'Faults').sort();
+const goConst = (name) => faultsGo.match(new RegExp(`${name}\\s*=\\s*(\\d+)`))?.[1];
 const sentFaults = faultsPayload({ latencyMs: '250.4', jitterMs: 99999, lossPercent: -5, mute: 1, error: 'genErr', errorPercent: 0, counterSpeed: '100' });
 check('the faults sent are what Go reads, and nothing else',
-  faultTags.length === 7 && JSON.stringify(Object.keys(sentFaults).sort()) === JSON.stringify(faultTags),
+  faultTags.length === 9 && JSON.stringify(Object.keys(sentFaults).sort()) === JSON.stringify(faultTags),
   `${Object.keys(sentFaults).sort()} vs ${faultTags}`);
 check('and in bounds',
   sentFaults.latencyMs === 250 && sentFaults.jitterMs === 10000 && sentFaults.lossPercent === 0 && sentFaults.mute === true &&
@@ -571,20 +574,28 @@ check('and in bounds',
 check('no share of errors without an error, and an unknown speed is 1',
   faultsPayload({ ...blankFaults(), errorPercent: 40, error: 'noSuchName', counterSpeed: 7 }).errorPercent === 0 &&
   faultsPayload({ ...blankFaults(), counterSpeed: 7 }).counterSpeed === 1);
+check('the outages of a device are sent back as they were given, in bounds',
+  JSON.stringify([[120, 1200], [0, 1200], [2, 0], [3000, 60], ['', '']].map(([outageSec, outageEverySec]) => {
+    const f = faultsPayload(editableFaults({ ...blankFaults(), outageSec, outageEverySec }));
+    return [f.outageSec, f.outageEverySec];
+  })) === '[[120,1200],[0,0],[5,10],[3000,6000],[0,0]]' &&
+  Number(goConst('MinOutageSec')) === MIN_OUTAGE_SEC && Number(goConst('MaxOutageEverySec')) === MAX_OUTAGE_EVERY_SEC);
 check('the speeds offered are those Go accepts',
   JSON.stringify(COUNTER_SPEEDS) === JSON.stringify([...faultsGo.matchAll(/counterSpeeds = \[\]int\{([^}]*)\}/g)][0][1]
     .split(',').map((s) => Number(s.trim())).filter((n) => n > 0)));
 check('an error chosen in the panel answers every request until a share is given',
   editableFaults({ ...blankFaults(), error: '' }).errorPercent === 100 &&
   editableFaults({ ...blankFaults(), error: 'tooBig', errorPercent: 30 }).errorPercent === 30);
-const chips = faultChips({ latencyMs: 500, jitterMs: 100, lossPercent: 10, mute: true, error: 'tooBig', errorPercent: 20, counterSpeed: 1000 });
+const chips = faultChips({ latencyMs: 500, jitterMs: 100, lossPercent: 10, mute: true, outageSec: 90, outageEverySec: 1000, error: 'tooBig', errorPercent: 20, counterSpeed: 1000 });
 check('a device doing everything wrong says so, fault by fault',
-  chips.map((c) => c.key).join() === 'mute,latencyJitter,loss,error,counters' && faultChips(blankFaults()).length === 0,
+  chips.map((c) => c.key).join() === 'mute,latencyJitter,loss,outage,error,counters' && faultChips(blankFaults()).length === 0,
   JSON.stringify(chips));
 for (const key of ['button', 'hint', 'mute', 'latency', 'jitter', 'loss', 'error', 'errorNone', 'counters', 'apply', 'clear', 'applied', 'cleared']) {
   check(`en.json says simulator.faults.${key}`, Boolean(en.simulator?.faults?.[key]));
 }
-for (const key of ['mute', 'latency', 'latencyJitter', 'loss', 'error', 'counters']) {
+check('an outage says its length in seconds and its period in minutes',
+  JSON.stringify(chips.find((c) => c.key === 'outage').values) === '{"seconds":90,"minutes":"16.67"}');
+for (const key of ['mute', 'latency', 'latencyJitter', 'loss', 'outage', 'error', 'counters']) {
   check(`en.json says simulator.faults.chip.${key}`, Boolean(en.simulator?.faults?.chip?.[key]));
 }
 for (const key of ['location', 'contact', 'modelDefault', 'autoStart']) {

@@ -211,15 +211,28 @@ func (a *App) restoreSimulatorLinks(links []simulator.Link) []string {
 	var problems []string
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	next := slices.Clone(s.links)
-	for _, l := range links {
-		candidate := slices.DeleteFunc(slices.Clone(next), func(o simulator.Link) bool { return o.ID == l.ID })
-		candidate = append(candidate, l)
-		if err := simulator.CheckLinks(s.devices, candidate); err != nil {
-			problems = append(problems, fmt.Sprintf("a cable: %v", err))
-			continue
+	// One checker for all of them, each device being described once: a network
+	// has hundreds of cables. The backup's are put in after those it does not
+	// replace, and what it replaces only where it did not fit.
+	replaced := map[string]simulator.Link{}
+	c, next := simulator.NewLinkChecker(s.devices), []simulator.Link{}
+	for _, l := range s.links {
+		if slices.ContainsFunc(links, func(o simulator.Link) bool { return o.ID == l.ID }) {
+			replaced[l.ID] = l
+		} else if c.Add(l) == nil {
+			next = append(next, l)
 		}
-		next = candidate
+	}
+	for _, l := range links {
+		err := c.Add(l)
+		if err != nil {
+			problems = append(problems, fmt.Sprintf("a cable: %v", err))
+			was, ok := replaced[l.ID]
+			if l = was; !ok || c.Add(was) != nil {
+				continue
+			}
+		}
+		next = append(next, l)
 	}
 	if err := s.writeBench(s.devices, next); err != nil {
 		return append(problems, fmt.Sprintf("saving the simulated devices: %v", err))

@@ -396,7 +396,7 @@ func neighboursOf(s stack, l lldpInfo) []neighbour {
 	}
 	var out []neighbour
 	for _, n := range l.neighbours {
-		if _, cabled := w.Ports[byIndex[n.ifIndex]]; !cabled {
+		if _, cabled := w.Ports[byIndex[n.ifIndex]]; !cabled && !w.Only {
 			out = append(out, n)
 		}
 	}
@@ -406,6 +406,9 @@ func neighboursOf(s stack, l lldpInfo) []neighbour {
 			continue
 		}
 		p := w.Ports[name].Peer
+		if p.Quiet {
+			continue
+		}
 		out = append(out, neighbour{ifIndex: ifIndex, name: p.Name, descr: p.Descr, port: p.Port,
 			portDescr: p.PortDescr, chassis: p.Chassis, caps: p.Caps, addr: p.Addr})
 	}

@@ -27,6 +27,10 @@ import (
 // devices take .2 to .99 and the stations .100 to .249. Its management network is
 // this machine's loopback: LLDP and CDP give a device's address as the one it
 // answers on, since that is where a manager following them must go.
+//
+// A generated network (network.go) has several sites, each routed by itself: site
+// k's VLAN v is 10.(35+k).v.0/24 and fd20:0:k:v::/64, its devices take .2 to .199
+// and its stations the rest, and the router its gateway names is .254.
 
 // The world the models invent when nothing is cabled to them is one world: an
 // access switch hangs from the core every simulated access switch hangs from,
@@ -79,6 +83,13 @@ type Wiring struct {
 	// Hosts are the stations a device that routes can reach, each with its
 	// addresses: what its ARP cache holds for the subnets it is on.
 	Hosts []Station
+	// LAN is the address of each port of a router plugged into a switch, by
+	// ifName, on the subnet of the VLAN it is plugged into. It takes the place
+	// of the private subnet the model has there.
+	LAN map[string]netip.Prefix
+	// Only is a device with nothing on its ports but what is cabled to them:
+	// its model invents no neighbour.
+	Only bool
 }
 
 // Wire is one cabled port: the device at the far end, and every station learnt
@@ -105,6 +116,8 @@ type Peer struct {
 	// CDP is a device that runs CDP, and Platform what CDP calls it.
 	CDP      bool
 	Platform string
+	// Quiet is a device that says nothing of itself in LLDP or in CDP.
+	Quiet bool
 }
 
 // Station is a MAC a switch learns, with the addresses it answers on and the
@@ -133,18 +146,46 @@ func capsFor(router, bridge bool) byte {
 	return c
 }
 
-// benchPrefix is VLAN v's IPv4 subnet on the bench, and benchPrefix6 its IPv6
-// one.
-func benchPrefix(v int) netip.Prefix {
-	return netip.PrefixFrom(netip.AddrFrom4([4]byte{10, byte(20 + v/256), byte(v % 256), 0}), 24)
+// MaxSite is the highest site a device can be on. Site 0 is the bench devices
+// are cabled on one by one.
+const MaxSite = 220
+
+// benchPrefix is VLAN v's IPv4 subnet at a site of the bench, and benchPrefix6
+// its IPv6 one.
+func benchPrefix(site, v int) netip.Prefix {
+	second := 20 + v/256
+	if site > 0 {
+		second = 35 + site
+	}
+	return netip.PrefixFrom(netip.AddrFrom4([4]byte{10, byte(second), byte(v % 256), 0}), 24)
 }
 
-func benchPrefix6(v int) netip.Prefix {
+func benchPrefix6(site, v int) netip.Prefix {
 	var b [16]byte
 	b[0], b[1] = 0xfd, 0x20
+	binary.BigEndian.PutUint16(b[4:], uint16(site))
 	binary.BigEndian.PutUint16(b[6:], uint16(v))
 	return netip.PrefixFrom(netip.AddrFrom16(b), 64)
 }
+
+// SiteSubnet is one subnet of a site of the bench, and what is on it.
+type SiteSubnet struct {
+	Prefix netip.Prefix
+	// Use is "devices" for the network's own, "users", "printers", "voice" or
+	// "servers".
+	Use string
+}
+
+// SiteSubnets are the IPv4 subnets of a site, one a VLAN of its core switch.
+func SiteSubnets(site int) []SiteSubnet {
+	var out []SiteSubnet
+	for _, v := range c9300VLANs {
+		out = append(out, SiteSubnet{Prefix: benchPrefix(site, v.id), Use: siteUses[v.id]})
+	}
+	return out
+}
+
+var siteUses = map[int]string{1: "devices", 10: "users", 20: "printers", 30: "voice", 40: "servers"}
 
 func host6In(p netip.Prefix, n int) netip.Addr {
 	b := p.Masked().Addr().As16()
@@ -152,13 +193,16 @@ func host6In(p netip.Prefix, n int) netip.Addr {
 	return netip.AddrFrom16(b)
 }
 
-// isBench says whether p is one of the bench's subnets.
-func isBench(p netip.Prefix) bool {
+// isBench says whether p is one of the subnets of a site of the bench.
+func isBench(site int, p netip.Prefix) bool {
 	a := p.Masked().Addr()
 	if !a.Is4() || p.Bits() != 24 {
 		return false
 	}
 	b := a.As4()
+	if site > 0 {
+		return b[0] == 10 && int(b[1]) == 35+site && b[2] >= 1
+	}
 	v := (int(b[1])-20)*256 + int(b[2])
 	return b[0] == 10 && b[1] >= 20 && b[1] <= 35 && v >= 1 && v <= 4094
 }
@@ -190,6 +234,8 @@ const (
 // its own: what it is, its ports, and what it learnt on them.
 type benchDevice struct {
 	id, name, descr string
+	site            int
+	quiet, only     bool
 	chassis         net.HardwareAddr
 	caps            byte
 	bridge, router  bool
@@ -203,8 +249,10 @@ type benchDevice struct {
 	// are what it bridges for without a bridge MIB, by port name.
 	learnt   map[string][]Station
 	attached map[string][]net.HardwareAddr
-	// addrs are its IPv4 addresses, 127.0.0.0/8 left out.
+	// addrs are its IPv4 addresses, 127.0.0.0/8 left out, and on the interface
+	// each is on, by ifIndex.
 	addrs []netip.Addr
+	on    map[netip.Addr]int
 }
 
 type benchPort struct {
@@ -235,8 +283,8 @@ func describe(d Device) (*benchDevice, error) {
 	// single view of it.
 	objs := withOverrides(m.build(id), own)
 
-	b := &benchDevice{id: d.ID, byName: map[string]*benchPort{}, learnt: map[string][]Station{},
-		listen: listenAddr(d.Address)}
+	b := &benchDevice{id: d.ID, site: d.Site, quiet: d.Quiet, only: d.Network != "", byName: map[string]*benchPort{},
+		learnt: map[string][]Station{}, on: map[netip.Addr]int{}, listen: listenAddr(d.Address)}
 	if m.attached != nil {
 		b.attached = m.attached(id)
 	}
@@ -306,6 +354,7 @@ func describe(d Device) (*benchDevice, error) {
 		} else if rest, ok := strings.CutPrefix(o.OID, oidIPAdEntIfIndex); ok {
 			if a, err := netip.ParseAddr(rest); err == nil && a.Is4() && !a.IsLoopback() {
 				b.addrs = append(b.addrs, a)
+				b.on[a] = intOf(v)
 			}
 		}
 	}
@@ -469,7 +518,7 @@ func (c *LinkChecker) Add(l Link) error {
 // what refuses it.
 func PlanBench(devices []Device, links []Link) map[string]*Wiring {
 	p := &planner{desc: map[string]*benchDevice{}, adj: map[string]map[string]LinkEnd{},
-		home: map[string]int{}, ip: map[string]netip.Addr{}, ip6: map[string]netip.Addr{}}
+		home: map[string]int{}, ip: map[string]netip.Addr{}, ip6: map[string]netip.Addr{}, lan: map[LinkEnd]netip.Addr{}}
 	byID := map[string]Device{}
 	for _, d := range devices {
 		byID[d.ID] = d
@@ -517,16 +566,22 @@ func PlanBench(devices []Device, links []Link) map[string]*Wiring {
 	out := make(map[string]*Wiring, len(p.members))
 	for _, id := range p.members {
 		b := p.desc[id]
-		w := &Wiring{Ports: map[string]Wire{}, Listen: b.listen}
+		w := &Wiring{Ports: map[string]Wire{}, Listen: b.listen, Only: b.only}
 		for _, port := range sortedKeys(p.adj[id]) {
 			far := p.adj[id][port]
 			w.Ports[port] = Wire{Peer: p.peer(far), Behind: dedupe(p.via(far, map[string]bool{id: true}))}
+			if a, ok := p.lan[LinkEnd{id, port}]; ok {
+				if w.LAN == nil {
+					w.LAN = map[string]netip.Prefix{}
+				}
+				w.LAN[port] = netip.PrefixFrom(a, 24)
+			}
 		}
 		if ip := p.ip[id]; ip.IsValid() && !b.router && len(b.addrs) <= 1 {
 			v := p.home[id]
 			w.Mgmt = netip.PrefixFrom(ip, 24)
-			w.Gateway = hostIn(benchPrefix(v), 1)
-			w.GatewayMAC = p.gatewayMAC(v)
+			w.Gateway = hostIn(benchPrefix(b.site, v), 1)
+			w.GatewayMAC = p.gatewayMAC(b.site, v)
 		}
 		if b.router {
 			var hosts []Station
@@ -550,6 +605,9 @@ type planner struct {
 	// bench gives it, or its own when it routes the bench's subnets itself.
 	home    map[string]int
 	ip, ip6 map[string]netip.Addr
+	// lan are the addresses of the routers' ports plugged into a switch of
+	// their own site.
+	lan map[LinkEnd]netip.Addr
 	// stations are the addresses given to what the members' bridges learnt
 	// and to what they bridge for, by MAC.
 	stations map[string]Station
@@ -571,35 +629,49 @@ func (p *planner) address() {
 			}
 		}
 	}
-	nextHost, nextStation := map[int]int{}, map[int]int{}
+	// How many addresses are taken in each VLAN of each site.
+	type subnet struct{ site, vlan int }
+	nextHost, nextStation, nextRouter := map[subnet]int{}, map[subnet]int{}, map[subnet]int{}
 	for _, id := range p.members {
 		b, v := p.desc[id], p.home[id]
+		in := subnet{b.site, v}
 		// A device routing the bench's subnets keeps its own address in them.
 		for _, a := range b.addrs {
-			if benchPrefix(v).Contains(a) {
+			if benchPrefix(b.site, v).Contains(a) {
 				p.ip[id] = a
-				p.ip6[id] = host6In(benchPrefix6(v), int(a.As4()[3]))
+				p.ip6[id] = host6In(benchPrefix6(b.site, v), int(a.As4()[3]))
 			}
+		}
+		if b.router && !b.bridge {
+			p.lans(id, func(vlan int) netip.Addr {
+				in := subnet{b.site, vlan}
+				nextRouter[in]++
+				if nextRouter[in] > 4 {
+					return netip.Addr{}
+				}
+				return hostIn(benchPrefix(b.site, vlan), 255-nextRouter[in])
+			})
 		}
 		if p.ip[id].IsValid() || b.router || len(b.addrs) > 1 {
 			continue
 		}
-		n := 2 + nextHost[v]
-		if n > 99 {
+		n := 2 + nextHost[in]
+		if n >= firstStation(b.site) {
 			continue
 		}
-		nextHost[v]++
-		p.ip[id], p.ip6[id] = hostIn(benchPrefix(v), n), host6In(benchPrefix6(v), n)
+		nextHost[in]++
+		p.ip[id], p.ip6[id] = hostIn(benchPrefix(b.site, v), n), host6In(benchPrefix6(b.site, v), n)
 	}
 	p.stations = map[string]Station{}
-	give := func(s Station) {
+	give := func(site int, s Station) {
 		key := s.MAC.String()
 		if _, done := p.stations[key]; done {
 			return
 		}
-		if n := 100 + nextStation[s.VLAN]; n <= 249 {
-			nextStation[s.VLAN]++
-			s.IP, s.IP6 = hostIn(benchPrefix(s.VLAN), n), host6In(benchPrefix6(s.VLAN), n)
+		in := subnet{site, s.VLAN}
+		if n := firstStation(site) + nextStation[in]; n <= 249 {
+			nextStation[in]++
+			s.IP, s.IP6 = hostIn(benchPrefix(site, s.VLAN), n), host6In(benchPrefix6(site, s.VLAN), n)
 		}
 		p.stations[key] = s
 	}
@@ -610,7 +682,7 @@ func (p *planner) address() {
 				continue
 			}
 			for _, s := range b.learnt[port] {
-				give(s)
+				give(b.site, s)
 			}
 		}
 		for _, port := range sortedKeys(b.attached) {
@@ -618,8 +690,41 @@ func (p *planner) address() {
 				continue
 			}
 			for _, mac := range b.attached[port] {
-				give(Station{MAC: mac, VLAN: p.home[id]})
+				give(b.site, Station{MAC: mac, VLAN: p.home[id]})
 			}
+		}
+	}
+}
+
+// firstStation is where the stations of a site's subnets begin: a generated
+// site has more devices than a bench cabled by hand.
+func firstStation(site int) int {
+	if site > 0 {
+		return 200
+	}
+	return 100
+}
+
+// lans gives the ports of a router that are plugged into a switch of its site
+// an address there, where the model has a private subnet of its own: the two
+// would otherwise be on one wire and on two networks. A port to a provider, or
+// to another site, keeps the model's.
+func (p *planner) lans(id string, next func(vlan int) netip.Addr) {
+	b := p.desc[id]
+	for _, port := range sortedKeys(p.adj[id]) {
+		far := p.adj[id][port]
+		fb := p.desc[far.Device]
+		if fb == nil || !fb.bridge || fb.site != b.site {
+			continue
+		}
+		for _, a := range b.addrs {
+			if b.on[a] != b.byName[port].index || !a.IsPrivate() {
+				continue
+			}
+			if at := next(fb.byName[far.Port].pvid); at.IsValid() {
+				p.lan[LinkEnd{id, port}] = at
+			}
+			break
 		}
 	}
 }
@@ -658,7 +763,16 @@ func (p *planner) self(end LinkEnd) []Station {
 			{MAC: port.mac, VLAN: 1},
 		}
 	}
-	return []Station{{MAC: port.mac, IP: p.ip[end.Device], IP6: p.ip6[end.Device], VLAN: p.home[end.Device]}}
+	s := Station{MAC: port.mac, IP: p.ip[end.Device], IP6: p.ip6[end.Device], VLAN: p.home[end.Device]}
+	if b.router {
+		// Each port of a router is on a network of its own.
+		s.IP = p.lan[end]
+		far := p.adj[end.Device][end.Port]
+		if fb := p.desc[far.Device]; fb != nil && fb.bridge {
+			s.VLAN = fb.byName[far.Port].pvid
+		}
+	}
+	return []Station{s}
 }
 
 // via is what is learnt through a cable whose far end is end: that device, its
@@ -686,12 +800,13 @@ func (p *planner) peer(end LinkEnd) Peer {
 	b := p.desc[end.Device]
 	port := b.byName[end.Port]
 	return Peer{Name: b.name, Descr: b.descr, Chassis: b.chassis, Port: port.name, PortDescr: port.descr,
-		MAC: port.mac, Caps: b.caps, Addr: b.listen, CDP: b.cdp, Platform: b.platform}
+		MAC: port.mac, Caps: b.caps, Addr: b.listen, CDP: b.cdp, Platform: b.platform, Quiet: b.quiet}
 }
 
-// gatewayMAC is the MAC of the member routing VLAN v at its .1, when one does.
-func (p *planner) gatewayMAC(v int) net.HardwareAddr {
-	gw := hostIn(benchPrefix(v), 1)
+// gatewayMAC is the MAC of the member routing a site's VLAN v at its .1, when
+// one does.
+func (p *planner) gatewayMAC(site, v int) net.HardwareAddr {
+	gw := hostIn(benchPrefix(site, v), 1)
 	for _, id := range p.members {
 		if b := p.desc[id]; b.router && slices.Contains(b.addrs, gw) {
 			return b.chassis

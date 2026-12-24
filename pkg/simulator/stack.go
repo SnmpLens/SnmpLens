@@ -56,6 +56,7 @@ type stack struct {
 	// wiring is where the device sits on the bench (bench.go); nil, it answers
 	// as its model does.
 	wiring *Wiring
+	site   int
 }
 
 // ifAddr is one of the device's addresses, on an interface.
@@ -192,6 +193,10 @@ func addStack(o *objects, id Identity, s stack) {
 	if id.Wiring != nil {
 		s = s.cabled(id, *o)
 	}
+	if id.Quiet {
+		s.lldp = nil
+	}
+	s.site = id.Site
 	addInterfaces(o, s.seed, s.ifs)
 	addIP(o, s)
 	addICMP(o, s.seed)
@@ -241,12 +246,17 @@ func (s stack) cabled(id Identity, built []Object) stack {
 		s.addrs = slices.Clone(s.addrs)
 		s.addrs[0].prefix = w.Mgmt
 		s.gateway = w.Gateway
-		s.sessions = slices.Clone(s.sessions)
-		for i, se := range s.sessions {
-			if a := se.peer.Addr(); a.Is4() && old.Contains(a) {
-				off := binary.BigEndian.Uint32(a.AsSlice()) - binary.BigEndian.Uint32(old.Addr().AsSlice())
-				s.sessions[i].peer = netip.AddrPortFrom(hostIn(w.Mgmt, int(off)), se.peer.Port())
+		s.sessions = moved(s.sessions, old, w.Mgmt)
+	}
+	for i, a := range s.addrs {
+		for _, f := range s.ifs {
+			to, ok := w.LAN[f.ifName()]
+			if !ok || f.index != a.ifIndex || !a.prefix.Addr().IsPrivate() {
+				continue
 			}
+			s.addrs = slices.Clone(s.addrs)
+			s.addrs[i].prefix = to
+			s.sessions = moved(s.sessions, a.prefix.Masked(), to)
 		}
 	}
 	if s.lldp == nil {
@@ -259,6 +269,19 @@ func (s stack) cabled(id Identity, built []Object) stack {
 		s.lldp = &lldpInfo{name: id.Name, descr: descr, caps: capsFor(s.router, s.bridge != nil)}
 	}
 	return s
+}
+
+// moved are sessions once a device's subnet is another: those that ran to a host
+// of the old one run to the host of the same number in the new one.
+func moved(sessions []session, from, to netip.Prefix) []session {
+	out := slices.Clone(sessions)
+	for i, se := range out {
+		if a := se.peer.Addr(); a.Is4() && from.Contains(a) {
+			off := binary.BigEndian.Uint32(a.AsSlice()) - binary.BigEndian.Uint32(from.Addr().AsSlice())
+			out[i].peer = netip.AddrPortFrom(hostIn(to, int(off)), se.peer.Port())
+		}
+	}
+	return out
 }
 
 // addSysOR adds sysORTable, every module there since the agent started.
@@ -443,7 +466,7 @@ func (s stack) neighbours() []arpEntry {
 	var out []arpEntry
 	for i, a := range s.addrs {
 		subnet := a.prefix.Masked()
-		if w := s.wiring; w != nil && (s.router && isBench(subnet) || w.Mgmt.IsValid() && a.prefix == w.Mgmt) {
+		if w := s.wiring; w != nil && (s.router && isBench(s.site, subnet) || w.Mgmt.IsValid() && a.prefix == w.Mgmt) {
 			out = append(out, s.benchNeighbours(a)...)
 			continue
 		}

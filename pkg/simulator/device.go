@@ -58,6 +58,14 @@ type Device struct {
 	// a secret.
 	Params    map[string]int `json:"params,omitempty"`
 	Overrides []Override     `json:"overrides,omitempty"`
+	// Network is the name of the generated network the device is of, and Site
+	// which of the bench's sites it is at (network.go); empty and 0, it was
+	// made by itself.
+	Network string `json:"network,omitempty"`
+	Site    int    `json:"site,omitempty"`
+	// Quiet is a device that says nothing of itself to its neighbours, in LLDP
+	// or in CDP, nor of them: what most printers, UPSes and sensors are.
+	Quiet bool `json:"quiet,omitempty"`
 	// Wiring is where the device sits on the bench (PlanBench). It is worked
 	// out from the cables whenever the device is built, and kept nowhere.
 	Wiring *Wiring `json:"-"`
@@ -141,6 +149,12 @@ func (d Device) Validate() error {
 	}
 	if len(d.Location) > 255 || len(d.Contact) > 255 {
 		return errors.New("a device's location and contact are at most 255 octets")
+	}
+	if utf8.RuneCountInString(d.Network) > MaxDeviceName {
+		return fmt.Errorf("a network's name is at most %d characters", MaxDeviceName)
+	}
+	if d.Site < 0 || d.Site > MaxSite {
+		return fmt.Errorf("a site is 0 to %d", MaxSite)
 	}
 	if err := d.Faults.Check(); err != nil {
 		return fmt.Errorf("faults: %w", err)
@@ -272,7 +286,7 @@ func deviceSeed(deviceID string) uint64 {
 func (d Device) identity() Identity {
 	return Identity{Name: strings.TrimSpace(d.Name), Seed: deviceSeed(d.ID),
 		Location: strings.TrimSpace(d.Location), Contact: strings.TrimSpace(d.Contact), Params: d.Params,
-		Wiring: d.Wiring}
+		Wiring: d.Wiring, Site: d.Site, Quiet: d.Quiet}
 }
 
 // objects is what d answers from: its model built for it, with its parameters,

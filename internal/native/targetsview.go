@@ -199,7 +199,19 @@ func (u *ui) targetActions(gtx C, f frame) D {
 	if d.adding {
 		add = u.th.Button(&d.addBtn, kit.Primary, "").WithIcon("x").Smaller()
 	}
+	// A group's, switched together: it is set aside in one go.
+	shown := d.shown()
+	all := u.tr.T("native.targets.allOff")
+	if !slices.ContainsFunc(shown, func(t app.Target) bool { return t.Enabled }) {
+		all = u.tr.T("native.targets.allOn")
+	}
 	return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
+		layout.Rigid(func(gtx C) D {
+			if d.group == "" || len(shown) < 2 {
+				return D{}
+			}
+			return u.th.Button(&d.switchShown, kit.Tertiary, all).Smaller().Layout(gtx)
+		}),
 		layout.Flexed(1, func(gtx C) D { return D{Size: gtx.Constraints.Min} }),
 		layout.Rigid(u.th.Button(&d.testAll, kit.Tertiary, u.tr.T("targets.testAll")).WithIcon("plug").Smaller().Off(enabled == 0 || !f.started).Layout),
 		layout.Rigid(layout.Spacer{Width: 8}.Layout),

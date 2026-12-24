@@ -20,6 +20,9 @@ type SimulatedTarget struct {
 	Added   bool
 }
 
+// SimulatedTargetOf is a simulated device as a target is written.
+func SimulatedTargetOf(d SimulatedDevice) string { return simTargetOf(d.Address, d.Port) }
+
 // simTargetOf is targetOf: the device's address, with its port unless that
 // is 161, an IPv6 address in brackets.
 func simTargetOf(address string, port int) string {

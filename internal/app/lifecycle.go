@@ -364,6 +364,29 @@ func (l *Lifecycle) AddSimulatedTarget(id string) (SimulatedTarget, error) {
 	return l.a.addSimulatedTarget(id)
 }
 
+// CreateSimulatedNetwork makes a network of simulated devices, cabled to each
+// other, and starts it. Cancelled, it is kept with the devices started so far.
+func (l *Lifecycle) CreateSimulatedNetwork(ctx context.Context, spec SimulatedNetworkSpec, progress func(SimulatedNetworkProgress)) (SimulatedNetworkMade, error) {
+	return l.a.createSimulatedNetwork(ctx, spec, progress)
+}
+
+// StartSimulatedNetwork, StopSimulatedNetwork and DeleteSimulatedNetwork act on
+// every device of a network.
+func (l *Lifecycle) StartSimulatedNetwork(ctx context.Context, name string, progress func(SimulatedNetworkProgress)) error {
+	return l.a.startSimulatedNetwork(ctx, name, progress)
+}
+
+func (l *Lifecycle) StopSimulatedNetwork(name string) error { return l.a.stopSimulatedNetwork(name) }
+func (l *Lifecycle) DeleteSimulatedNetwork(name string) error {
+	return l.a.deleteSimulatedNetwork(name)
+}
+
+// TargetSimulatedNetwork makes the devices of a network targets, those that are
+// not, and returns them all.
+func (l *Lifecycle) TargetSimulatedNetwork(name string) ([]string, error) {
+	return l.a.targetSimulatedNetwork(name)
+}
+
 // RecordSimulatedDevice walks a target with its own identifiers into a
 // simulator model, as the webview's recordRequest asks it.
 func (l *Lifecycle) RecordSimulatedDevice(target, name, description, vendor, category string) (SimulatorModelImportResult, error) {

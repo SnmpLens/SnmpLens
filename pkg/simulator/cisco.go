@@ -195,7 +195,7 @@ func buildCatalyst(id Identity, ports int, sysObjectID, model string) []Object {
 	})
 	addCiscoEnv(&o, id.Seed, []envTemp{{"SW#1, Sensor#1, GREEN ", 36, 41, 60}},
 		[]string{"Switch#1, Fan#1, Normal"}, []string{"Sw1, PS1 Normal, RPS NotExist"})
-	addCDP(&o, id.Name, cdpOf(id, ifs, []cdpNeighbour{
+	addCDP(&o, id, cdpOf(id, ifs, []cdpNeighbour{
 		{ifIndex: uplink, name: fictionalCoreName, addr: hostIn(lan, 1), version: coreDescr,
 			port: "GigabitEthernet1/0/12", platform: "cisco C9300-24T", caps: 0x29, nativeVLAN: 1},
 	}))
@@ -323,7 +323,7 @@ func buildISR4331(id Identity) []Object {
 		{"Temp: Outlet 1", 31, 38, 60},
 		{"Temp: CPU 0", 41, 55, 90},
 	}, []string{"Fan 1", "Fan 2", "Fan 3"}, []string{"PEM Iout: power-supply 0"})
-	addCDP(&o, id.Name, cdpOf(id, ifs, []cdpNeighbour{
+	addCDP(&o, id, cdpOf(id, ifs, []cdpNeighbour{
 		{ifIndex: 2, name: fictionalCoreName, addr: hostIn(lan, 2), version: coreDescr, port: "GigabitEthernet1/0/1",
 			platform: "cisco C9300-24T", caps: 0x29, nativeVLAN: 1},
 	}))
@@ -433,7 +433,7 @@ func cdpOf(id Identity, ifs []iface, invented []cdpNeighbour) []cdpNeighbour {
 	}
 	var out []cdpNeighbour
 	for _, n := range invented {
-		if _, cabled := w.Ports[byIndex[n.ifIndex]]; !cabled {
+		if _, cabled := w.Ports[byIndex[n.ifIndex]]; !cabled && !w.Only {
 			out = append(out, n)
 		}
 	}
@@ -442,7 +442,7 @@ func cdpOf(id Identity, ifs []iface, invented []cdpNeighbour) []cdpNeighbour {
 		ifIndex, ok := byName[name]
 		// CDP's address here is IPv4: a neighbour answering on ::1 alone is
 		// heard by LLDP.
-		if !ok || !p.CDP || !p.Addr.Is4() {
+		if !ok || !p.CDP || p.Quiet || !p.Addr.Is4() {
 			continue
 		}
 		out = append(out, cdpNeighbour{ifIndex: ifIndex, name: p.Name, addr: p.Addr, version: p.Descr,
@@ -472,12 +472,16 @@ func cdpCaps(lldp byte) uint32 {
 
 // addCDP adds CISCO-CDP-MIB: CDP running, and its cache, indexed by the port
 // and a number.
-func addCDP(o *objects, name string, neighbours []cdpNeighbour) {
+func addCDP(o *objects, id Identity, neighbours []cdpNeighbour) {
 	const cdp = "1.3.6.1.4.1.9.9.23.1."
-	o.add(cdp+"3.1.0", gosnmp.Integer, Const(1)) // running
+	running := 1
+	if id.Quiet {
+		running, neighbours = 2, nil
+	}
+	o.add(cdp+"3.1.0", gosnmp.Integer, Const(running))
 	o.add(cdp+"3.2.0", gosnmp.Integer, Const(60))
 	o.add(cdp+"3.3.0", gosnmp.Integer, Const(180))
-	o.add(cdp+"3.4.0", gosnmp.OctetString, Const(name))
+	o.add(cdp+"3.4.0", gosnmp.OctetString, Const(id.Name))
 	for i, n := range neighbours {
 		col := func(c int) string { return fmt.Sprintf(cdp+"2.1.1.%d.%d.%d", c, n.ifIndex, i+1) }
 		addr := n.addr.As4()

@@ -70,6 +70,35 @@ func (c *Client) DiscoverWith(cidr string, creds []DiscoveryCredential, port, ti
 	if err != nil {
 		return []DiscoveryResult{{IP: cidr, Error: err.Error()}}
 	}
+	var done atomic.Int64
+	results := make([]DiscoveryResult, len(ips))
+	c.tryEach(context.Background(), ips, creds, port, timeoutSec, func(i int, r DiscoveryResult) {
+		results[i] = r
+		c.discoveryProgress(int(done.Add(1)), len(ips), ips[i])
+	})
+	sort.Slice(results, func(i, j int) bool {
+		return compareIPs(results[i].IP, results[j].IP)
+	})
+	return results
+}
+
+// FindTargets is DiscoverWith for addresses given one by one — an IP address or
+// a name, with the port it is asked on when it names one — and tells each as
+// its fate is known, one at a time. What ctx ends is not told.
+func (c *Client) FindTargets(ctx context.Context, targets []string, creds []DiscoveryCredential, port, timeoutSec int, found func(DiscoveryResult)) {
+	var mu sync.Mutex
+	c.tryEach(ctx, targets, creds, port, timeoutSec, func(_ int, r DiscoveryResult) {
+		mu.Lock()
+		defer mu.Unlock()
+		if ctx.Err() == nil {
+			found(r)
+		}
+	})
+}
+
+// tryEach tries the identifiers on every address, as DiscoverWith says, and
+// tells what each answered, from several goroutines.
+func (c *Client) tryEach(ctx context.Context, ips []string, creds []DiscoveryCredential, port, timeoutSec int, each func(i int, r DiscoveryResult)) {
 	var users, communities []DiscoveryCredential
 	seen := map[DiscoveryCredential]bool{}
 	for _, cr := range creds {
@@ -87,8 +116,6 @@ func (c *Client) DiscoverWith(cidr string, creds []DiscoveryCredential, port, ti
 	}
 
 	var wg sync.WaitGroup
-	var done atomic.Int64
-	results := make([]DiscoveryResult, len(ips))
 	sem := make(chan struct{}, min(50, max(1, scanSockets/max(1, len(users), len(communities)))))
 	for i, ip := range ips {
 		wg.Add(1)
@@ -96,28 +123,25 @@ func (c *Client) DiscoverWith(cidr string, creds []DiscoveryCredential, port, ti
 			defer wg.Done()
 			sem <- struct{}{}
 			defer func() { <-sem }()
-			results[i] = c.discoverOne(ip, users, communities, port, timeoutSec)
-			c.discoveryProgress(int(done.Add(1)), len(ips), ip)
+			if ctx.Err() == nil {
+				each(i, c.discoverOne(ctx, ip, users, communities, port, timeoutSec))
+			}
 		}()
 	}
 	wg.Wait()
-	sort.Slice(results, func(i, j int) bool {
-		return compareIPs(results[i].IP, results[j].IP)
-	})
-	return results
 }
 
 // discoverOne tries the users, then the communities, on one address.
-func (c *Client) discoverOne(ip string, users, communities []DiscoveryCredential, port, timeoutSec int) DiscoveryResult {
+func (c *Client) discoverOne(ctx context.Context, ip string, users, communities []DiscoveryCredential, port, timeoutSec int) DiscoveryResult {
 	var tried DiscoveryResult
 	if len(users) > 0 {
-		tried = c.discoverAny(ip, users, port, timeoutSec)
+		tried = c.discoverAny(ctx, ip, users, port, timeoutSec)
 		// A closed port is closed to a community too.
 		if tried.Reachable || len(communities) == 0 || tried.Error == noListener {
 			return tried
 		}
 	}
-	r := c.discoverAny(ip, communities, port, timeoutSec)
+	r := c.discoverAny(ctx, ip, communities, port, timeoutSec)
 	if !r.Reachable && tried.AnswersV3 {
 		// More is known of it than that it was silent.
 		return tried
@@ -131,11 +155,11 @@ var noListener = fmt.Sprintf("get failed: %v", errNothingListens)
 // discoverAny tries creds on one address at once. The first answer is kept,
 // after a moment for those before it in the list, so that a device answering
 // to two is given the same one at each scan; the others are given up.
-func (c *Client) discoverAny(ip string, creds []DiscoveryCredential, port, timeoutSec int) DiscoveryResult {
+func (c *Client) discoverAny(parent context.Context, ip string, creds []DiscoveryCredential, port, timeoutSec int) DiscoveryResult {
 	if len(creds) == 0 {
 		return DiscoveryResult{IP: ip}
 	}
-	ctx, giveUp := context.WithCancel(context.Background())
+	ctx, giveUp := context.WithCancel(parent)
 	defer giveUp()
 	type answer struct {
 		at int

@@ -21,11 +21,12 @@ import (
 // getEffectiveSettings, held to it by testdata/effective.json, which both
 // tests read).
 //
-// A change writes the four fields the targets are (targets, targetGroups,
-// targetGroupAssignments, targetOverrides) and nothing else. An override is
-// kept as written — its community and passphrases are sealed — except where
-// a change is about it: moved with its target, removed with it, or given a
-// profile, which drops the credentials of its own as assignProfile does.
+// A change writes the fields the targets are (targets, targetGroups,
+// targetGroupAssignments, targetOverrides, targetLocations) and nothing else.
+// An override is kept as written — its community and passphrases are sealed —
+// except where a change is about it: moved with its target, removed with it, or
+// given a profile, which drops the credentials of its own as assignProfile
+// does.
 
 // Target is one line of the list: "address # label", with "//" ahead when it
 // is switched off.
@@ -62,6 +63,12 @@ type TargetBook struct {
 	Profiles    []ProfileRef
 	// overrides are kept as written: their credentials are sealed.
 	overrides map[string]json.RawMessage
+	// places are where the targets are (targetplace.go).
+	places map[string]TargetPlace
+	// base and profiles are the identifiers a target may be asked with,
+	// sealed: what Access is worked out from.
+	base     identity
+	profiles []profile
 }
 
 func parseTargets(s string) []Target {
@@ -125,13 +132,21 @@ func readTargetBook(d settingsDoc) *TargetBook {
 	if b.overrides == nil {
 		b.overrides = map[string]json.RawMessage{}
 	}
-	for _, p := range profilesOf(d) {
+	b.places = placesOf(d, b.List)
+	b.base, b.profiles = defaultIdentity(d), profilesOf(d)
+	for _, p := range b.profiles {
 		b.Profiles = append(b.Profiles, ProfileRef{ID: p.ID, Name: p.Name, Version: p.Version})
 	}
 	return b
 }
 
 func (b *TargetBook) write(d settingsDoc) error {
+	// A document that never held a place is not given an empty list of them.
+	if _, had := d["targetLocations"]; had || len(b.places) > 0 {
+		if err := d.set(b.places, "targetLocations"); err != nil {
+			return err
+		}
+	}
 	for _, f := range []struct {
 		v   any
 		key string
@@ -247,34 +262,27 @@ func (b *TargetBook) Add(address, label, group, profile string) error {
 // its own community, version and v3 block go, as assignProfile drops them;
 // its port, timeout and retries stay.
 func (b *TargetBook) AssignProfile(address, profile string) {
-	b.maps()
-	ov := b.override(address)
-	if ov == nil {
-		ov = map[string]json.RawMessage{}
-	}
-	if profile != "" {
+	b.editOverride(address, func(ov map[string]json.RawMessage) {
+		if profile == "" {
+			delete(ov, "profile")
+			return
+		}
 		delete(ov, "community")
 		delete(ov, "snmpVersion")
 		delete(ov, "v3")
 		ov["profile"], _ = json.Marshal(profile)
-	} else {
-		delete(ov, "profile")
-	}
-	if len(ov) == 0 {
-		delete(b.overrides, address)
-		return
-	}
-	b.overrides[address], _ = json.Marshal(ov)
+	})
 }
 
-// Remove takes targets out of the list, with their overrides and their
-// place in a group.
+// Remove takes targets out of the list, with their overrides, their place in
+// a group and where they are.
 func (b *TargetBook) Remove(addresses ...string) {
 	gone := map[string]bool{}
 	for _, a := range addresses {
 		gone[a] = true
 		delete(b.overrides, a)
 		delete(b.Assignments, a)
+		delete(b.places, a)
 	}
 	b.List = slices.DeleteFunc(b.List, func(t Target) bool { return gone[t.Address] })
 }
@@ -308,8 +316,9 @@ func (b *TargetBook) SetLabel(address, label string) {
 	}
 }
 
-// Rename changes a target's address, carrying its overrides and its group,
-// both kept by address. The same address, or an empty one, changes nothing.
+// Rename changes a target's address, carrying its overrides, its group and
+// where it is, all kept by address. The same address, or an empty one, changes
+// nothing.
 func (b *TargetBook) Rename(from, to string) error {
 	b.maps()
 	to = strings.TrimSpace(to)
@@ -329,35 +338,11 @@ func (b *TargetBook) Rename(from, to string) error {
 		b.Assignments[to] = g
 		delete(b.Assignments, from)
 	}
+	if p, ok := b.places[from]; ok {
+		b.places[to] = p
+		delete(b.places, from)
+	}
 	return nil
-}
-
-// Import adds one target per line, "address # label", into group; an
-// address the list holds is skipped.
-func (b *TargetBook) Import(text, group string) (added, skipped int) {
-	b.maps()
-	if group == "" {
-		group = defaultGroup
-	}
-	for _, line := range strings.Split(text, "\n") {
-		parts := strings.Split(strings.TrimSpace(line), "#")
-		address := strings.TrimSpace(parts[0])
-		if address == "" {
-			continue
-		}
-		if b.index(address) >= 0 {
-			skipped++
-			continue
-		}
-		label := ""
-		if len(parts) > 1 {
-			label = strings.TrimSpace(parts[1])
-		}
-		b.List = append(b.List, Target{Address: address, Label: label, Enabled: true})
-		b.Assignments[address] = group
-		added++
-	}
-	return added, skipped
 }
 
 // AddGroup makes a group and returns its id.
@@ -623,20 +608,25 @@ func overrideOf(d settingsDoc, address string) map[string]json.RawMessage {
 // place — the target's profile, its own overrides, or the defaults — then
 // its transport, and a port the address names over every other.
 func targetIdentity(d settingsDoc, address string) identity {
-	base := defaultIdentity(d)
+	return resolveIdentity(defaultIdentity(d), profilesOf(d), overrideOf(d, address), address)
+}
+
+// resolveIdentity is targetIdentity over what was read of the document: the
+// default identifiers, the profiles and what the target has of its own.
+func resolveIdentity(base identity, profiles []profile, ov map[string]json.RawMessage, address string) identity {
 	id := base
-	if ov := overrideOf(d, address); ov != nil {
+	if ov != nil {
 		var pid string
 		if raw, ok := ov["profile"]; ok {
 			_ = json.Unmarshal(raw, &pid)
 		}
-		i := slices.IndexFunc(profilesOf(d), func(p profile) bool { return pid != "" && p.ID == pid })
+		i := slices.IndexFunc(profiles, func(p profile) bool { return pid != "" && p.ID == pid })
 		_, community := ov["community"]
 		_, version := ov["snmpVersion"]
 		_, v3 := ov["v3"]
 		switch {
 		case i >= 0:
-			id = profilesOf(d)[i].over(base)
+			id = profiles[i].over(base)
 		case community || version || v3:
 			if community {
 				id.Community = stringOf(ov["community"])
@@ -700,23 +690,10 @@ func (id identity) connection() (string, engine.MonitorConnection) {
 	}
 }
 
-// targetRequest is the request testing or identifying target is sent as,
-// its credentials opened; with a profile named, that profile's identifiers
-// whatever the target's are (withProfile), for a target not added yet.
-func (a *App) targetRequest(target, withProfile string) (snmp.TestRequest, error) {
-	d := a.loadSettings()
-	id := targetIdentity(d, target)
-	if withProfile != "" {
-		base := defaultIdentity(d)
-		if i := slices.IndexFunc(profilesOf(d), func(p profile) bool { return p.ID == withProfile }); i >= 0 {
-			base = profilesOf(d)[i].over(base)
-		}
-		if _, port := netaddr.SplitTarget(target, 0); port != 0 {
-			base.Port = port
-		}
-		id = base
-	}
-	id, err := a.open(id)
+// targetRequest is the request testing target is sent as, its credentials
+// opened.
+func (a *App) targetRequest(target string) (snmp.TestRequest, error) {
+	id, err := a.open(targetIdentity(a.loadSettings(), target))
 	if err != nil {
 		return snmp.TestRequest{}, err
 	}

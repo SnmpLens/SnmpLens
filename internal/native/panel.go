@@ -3,10 +3,7 @@ package native
 import (
 	"image"
 
-	"gioui.org/gesture"
 	"gioui.org/io/event"
-	"gioui.org/io/key"
-	"gioui.org/io/pointer"
 	"gioui.org/layout"
 	"gioui.org/op/clip"
 	"gioui.org/op/paint"
@@ -61,15 +58,9 @@ type panel struct {
 
 	toggle, scrim widget.Clickable
 
-	// width is what the person dragged the panel to, 0 until they did:
-	// panelWidth.
-	width unit.Dp
-	// resize is the handle on the panel's right edge; drawnAt is the width,
-	// in pixels, the panel had when the handle was last drawn, and grab how
-	// far right of that edge the pointer took it.
-	resize  gesture.Drag
-	drawnAt int
-	grab    float32
+	// Its width, panelWidth until it is dragged, and the handle on its right
+	// edge.
+	edged
 }
 
 // The bounds App.svelte's MIN_PANEL and MAX_PANEL give the handle.
@@ -77,106 +68,6 @@ const (
 	minPanelWidth unit.Dp = 250
 	maxPanelWidth unit.Dp = 800
 )
-
-// widthIn is the panel's width in a window max pixels wide: what was dragged
-// or the default, never so wide the page beside it has no room.
-func (p *panel) widthIn(gtx C, max int) int {
-	w := p.width
-	if w == 0 {
-		w = panelWidth
-	}
-	return min(gtx.Dp(w), max)
-}
-
-// resizeUpdate is App.svelte's handle, read before the panel is measured so
-// this frame draws the width it sets: dragged, or moved by the arrows once it
-// has the focus (Shift for bigger steps, Home and End to the bounds). limit
-// is the widest the window allows.
-//
-// A pointer's position comes in the panel's coordinates, which do not move
-// as the handle does: the width is where the pointer is, less how far right
-// of the edge it took the handle. Adding each frame's distance from the press
-// to the width instead counts every move again on the next frame, and the
-// panel ran to its bounds well ahead of the pointer.
-func (u *ui) resizeUpdate(gtx C, limit unit.Dp) {
-	p := &u.panel
-	set := func(w unit.Dp) {
-		p.width = max(minPanelWidth, min(maxPanelWidth, limit, w))
-	}
-	for {
-		ev, ok := p.resize.Update(gtx.Metric, gtx.Source, gesture.Horizontal)
-		if !ok {
-			break
-		}
-		switch ev.Kind {
-		case pointer.Press:
-			p.grab = ev.Position.X - float32(p.drawnAt)
-			gtx.Execute(key.FocusCmd{Tag: &p.resize})
-		case pointer.Drag:
-			set(unit.Dp((ev.Position.X - p.grab) / gtx.Metric.PxPerDp))
-		}
-	}
-	cur := unit.Dp(float32(p.drawnAt) / gtx.Metric.PxPerDp)
-	if p.drawnAt == 0 {
-		cur = panelWidth
-	}
-	for {
-		ev, ok := gtx.Event(
-			key.FocusFilter{Target: &p.resize},
-			key.Filter{Focus: &p.resize, Name: key.NameLeftArrow, Optional: key.ModShift},
-			key.Filter{Focus: &p.resize, Name: key.NameRightArrow, Optional: key.ModShift},
-			key.Filter{Focus: &p.resize, Name: key.NameHome},
-			key.Filter{Focus: &p.resize, Name: key.NameEnd},
-		)
-		if !ok {
-			break
-		}
-		e, isKey := ev.(key.Event)
-		if !isKey || e.State != key.Press {
-			continue
-		}
-		step := unit.Dp(10)
-		if e.Modifiers.Contain(key.ModShift) {
-			step = 50
-		}
-		switch e.Name {
-		case key.NameLeftArrow:
-			set(cur - step)
-		case key.NameRightArrow:
-			set(cur + step)
-		case key.NameHome:
-			set(minPanelWidth)
-		case key.NameEnd:
-			set(maxPanelWidth)
-		}
-		cur = p.width
-	}
-}
-
-// handleWidth is how much of the panel's right edge takes the pointer.
-const handleWidth unit.Dp = 8
-
-// resizeHandle draws .resize-handle on the right edge of a panel of size
-// and takes the pointer there.
-func (u *ui) resizeHandle(gtx C, size image.Point) {
-	p := &u.panel
-	c := u.th.C
-	p.drawnAt = size.X
-	r := image.Rect(size.X-gtx.Dp(handleWidth), 0, size.X, size.Y)
-	area := clip.Rect(r).Push(gtx.Ops)
-	p.resize.Add(gtx.Ops)
-	event.Op(gtx.Ops, &p.resize)
-	pointer.CursorColResize.Add(gtx.Ops)
-	area.Pop()
-	// .resize-handle-inner: a short bar, the border's colour at half, the
-	// accent's while it is held or focused.
-	col, h := kit.Mix(c.Border, c.Card, 0.5), gtx.Dp(60)
-	if p.resize.Dragging() || gtx.Focused(&p.resize) {
-		col, h = c.Accent, gtx.Dp(100)
-	}
-	x := size.X - gtx.Dp(5)
-	kit.Fill(gtx, col, image.Rect(x, (size.Y-h)/2, x+gtx.Dp(3), (size.Y+h)/2), gtx.Dp(2))
-}
 
 // view is how the panel is drawn in a window of class c.
 func (p *panel) view(c widthClass) panelView {
@@ -235,8 +126,8 @@ func (u *ui) mibPanel(gtx C, f frame, closable bool) D {
 		limit = gtx.Constraints.Max.X * 85 / 100
 	}
 	limit = max(gtx.Dp(minPanelWidth), limit)
-	u.resizeUpdate(gtx, unit.Dp(float32(limit)/gtx.Metric.PxPerDp))
-	size := image.Pt(u.panel.widthIn(gtx, limit), gtx.Constraints.Max.Y)
+	u.panel.update(gtx, panelWidth, minPanelWidth, maxPanelWidth, gtx.Metric.PxToDp(limit), false)
+	size := image.Pt(u.panel.widthIn(gtx, panelWidth, limit), gtx.Constraints.Max.Y)
 	gtx.Constraints = layout.Exact(size)
 	paint.FillShape(gtx.Ops, u.th.C.Card, clip.Rect{Max: size}.Op())
 	paint.FillShape(gtx.Ops, u.th.C.Border, clip.Rect{Min: image.Pt(size.X-gtx.Dp(1), 0), Max: size}.Op())
@@ -302,7 +193,7 @@ func (u *ui) mibPanel(gtx C, f frame, closable bool) D {
 			layout.Rigid(u.nodeDetails),
 		)
 	})
-	u.resizeHandle(gtx, size)
+	u.panel.handle(gtx, u.th, image.Rect(size.X-gtx.Dp(handleWidth), 0, size.X, size.Y), size.X-gtx.Dp(5), size.X)
 	return D{Size: size}
 }
 

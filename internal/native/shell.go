@@ -130,11 +130,9 @@ func (u *ui) shortcuts(gtx C, class widthClass) {
 				u.sheet.escape()
 			}
 		case u.targets.open:
-			// Escape steps back one thing at a time: the question or the
-			// import over the dialog, an address or a group being named,
-			// then the dialog.
+			// Escape steps back one thing at a time, then closes the window.
 			if e.Name == key.NameEscape {
-				u.targets.escape()
+				u.escapeTargets(gtx)
 			}
 		case u.ops.destroying != nil || u.ops.newRow != nil:
 			// A row's dialogs are modal: Escape closes them.

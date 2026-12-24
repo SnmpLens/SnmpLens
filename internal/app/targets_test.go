@@ -82,15 +82,10 @@ func TestATargetsSealedIdentifiersAreOpened(t *testing.T) {
 		"10.0.0.2": {Target: "10.0.0.2", Community: "lab-community", Version: "v2c", Port: 161, Timeout: 5,
 			V3: snmp.V3Params{AuthProto: "MD5", PrivProto: "DES", SecLevel: "NoAuthNoPriv"}},
 	} {
-		got, err := a.targetRequest(target, "")
+		got, err := a.targetRequest(target)
 		if err != nil || got != want {
 			t.Errorf("%s: %+v %v\nwant %+v", target, got, err, want)
 		}
-	}
-	// Identifying an address not added yet with a profile picked for it.
-	got, err := a.targetRequest("198.51.100.7:1161", "p-ops1")
-	if err != nil || got.V3.User != "ops" || got.V3.AuthPass != "auth-pass-1" || got.Port != 1161 || got.Community != "" {
-		t.Errorf("with a profile: %+v %v", got, err)
 	}
 	version, conn, err := a.targetConnection("10.0.0.1")
 	if err != nil || version != "v3" || conn.Profile != "p-ops1" || conn.V3.PrivPass != "priv-pass-1" || conn.TimeoutSec != 5 || conn.Retries != 1 {
@@ -99,7 +94,7 @@ func TestATargetsSealedIdentifiersAreOpened(t *testing.T) {
 	// What cannot be opened is said, never sent.
 	other := settingsApp(t)
 	other.configDir = a.configDir
-	if _, err := other.targetRequest("192.0.2.1", ""); err == nil || !strings.Contains(err.Error(), "cannot be opened") {
+	if _, err := other.targetRequest("192.0.2.1"); err == nil || !strings.Contains(err.Error(), "cannot be opened") {
 		t.Errorf("a community sealed under another key: %v", err)
 	}
 }
@@ -116,7 +111,7 @@ func TestTheTargetListIsTheWebviews(t *testing.T) {
 	}
 }
 
-// A change to the targets writes their four fields and keeps everything
+// A change to the targets writes their own fields and keeps everything
 // else as written, the sealed credentials of the overrides included; an
 // override moves and goes with its target.
 func TestChangingTheTargetsKeepsTheRest(t *testing.T) {
@@ -204,9 +199,9 @@ func TestAProfileReplacesATargetsOwnCredentials(t *testing.T) {
 }
 
 // Groups: made, renamed, removed with their targets going back to the
-// default one, which is neither renamed nor removed; import skips what the
-// list holds.
-func TestTheGroupsAndTheImport(t *testing.T) {
+// default one, which is neither renamed nor removed; adding several skips what
+// the list holds.
+func TestTheGroupsAndAddingSeveral(t *testing.T) {
 	b := readTargetBook(settingsDoc{})
 	if len(b.List) != 1 || b.List[0].Address != "127.0.0.1" || len(b.Groups) != 1 {
 		t.Fatalf("the defaults: %+v %+v", b.List, b.Groups)
@@ -218,9 +213,9 @@ func TestTheGroupsAndTheImport(t *testing.T) {
 	if _, err := b.AddGroup("  ", time.Now()); err == nil {
 		t.Error("a group with no name")
 	}
-	added, skipped := b.Import("10.0.0.1 # a\n\n127.0.0.1\n10.0.0.2", id)
-	if added != 2 || skipped != 1 || b.GroupOf("10.0.0.1") != id || b.List[1].Label != "a" {
-		t.Errorf("imported %d skipped %d: %+v", added, skipped, b.List)
+	added := b.AddAll(ParseNewTargets("10.0.0.1 # a\n\n127.0.0.1\n10.0.0.2"), id, TargetPlace{})
+	if len(added) != 2 || b.GroupOf("10.0.0.1") != id || b.List[1].Label != "a" {
+		t.Errorf("added %v: %+v", added, b.List)
 	}
 	b.RenameGroup(id, "Bench")
 	b.RenameGroup(defaultGroup, "Other")

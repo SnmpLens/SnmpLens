@@ -1,6 +1,7 @@
 package native
 
 import (
+	"context"
 	"errors"
 	"image"
 	"maps"
@@ -134,7 +135,6 @@ type fakeApp struct {
 	book     *app.TargetBook
 	presets  []preset.Info
 	sessions []storage.Session
-	identity app.DeviceIdentity
 	// release is what a check for an update finds; applied counts the
 	// installs asked, applyErr is what they answer.
 	release  updater.UpdateInfo
@@ -142,9 +142,15 @@ type fakeApp struct {
 	applyErr error
 	// slowLibrary, when set, holds ListPresets until it is closed.
 	slowLibrary chan struct{}
-	mu          sync.Mutex
-	asked       []snmp.TestRequest
-	bound       []string
+	// checked are the targets tested, and detected the questions asked about
+	// addresses to add; there is what each of those answers. slowCheck and
+	// slowDetect, when set, hold them until they are closed.
+	checked, detected     []string
+	there                 map[string]app.FoundTarget
+	slowCheck, slowDetect chan struct{}
+	mu                    sync.Mutex
+	asked                 []snmp.TestRequest
+	bound                 []string
 	fakeService
 	fakeAgent
 	fakeAssistant
@@ -172,10 +178,48 @@ func (f *fakeApp) ChangeTargets(change func(*app.TargetBook) error) error {
 	return change(f.book)
 }
 
-// TargetRequest names the profile in the community, so a test sees which
-// identifiers were asked for.
-func (f *fakeApp) TargetRequest(target, profile string) (snmp.TestRequest, error) {
-	return snmp.TestRequest{Target: target, Community: "public" + profile, Version: "v2c", Port: 161}, nil
+// CheckTarget fails for 10.9.x.x, as an unreachable device does.
+func (f *fakeApp) CheckTarget(ctx context.Context, address string) app.TargetCheck {
+	f.mu.Lock()
+	f.checked = append(f.checked, address)
+	f.mu.Unlock()
+	if f.slowCheck != nil {
+		select {
+		case <-f.slowCheck:
+		case <-ctx.Done():
+		}
+	}
+	c := app.TargetCheck{At: time.Date(2026, 12, 24, 14, 32, 0, 0, time.Local), Took: 12 * time.Millisecond, Name: "sw-core", Location: "rack A1"}
+	if strings.HasPrefix(address, "10.9.") {
+		c.Name, c.Location, c.Error = "", "", "request timeout"
+	}
+	return c
+}
+
+// DetectTargets answers what the test gave for each address, and says which
+// identifiers it was asked with.
+func (f *fakeApp) DetectTargets(ctx context.Context, addresses []string, profile *string, found func(app.FoundTarget)) error {
+	f.mu.Lock()
+	with := "any"
+	if profile != nil {
+		with = "profile " + *profile
+	}
+	f.detected = append(f.detected, strings.Join(addresses, " ")+" "+with)
+	there := f.there
+	f.mu.Unlock()
+	if f.slowDetect != nil {
+		select {
+		case <-f.slowDetect:
+		case <-ctx.Done():
+			return nil
+		}
+	}
+	for _, a := range addresses {
+		got := there[a]
+		got.IP = a
+		found(got)
+	}
+	return nil
 }
 
 func (f *fakeApp) BindPreset(file, target string) (storage.Session, error) {
@@ -194,13 +238,6 @@ func (f *fakeApp) TestConnection(req snmp.TestRequest) *snmp.BulkResult {
 		return &snmp.BulkResult{Target: req.Target, Error: "request timeout"}
 	}
 	return &snmp.BulkResult{Target: req.Target}
-}
-
-func (f *fakeApp) IdentifyDevice(req snmp.TestRequest) app.DeviceIdentity {
-	f.mu.Lock()
-	f.asked = append(f.asked, req)
-	f.mu.Unlock()
-	return f.identity
 }
 
 func (f *fakeApp) ListPresets() []preset.Info {
@@ -419,7 +456,7 @@ func TestTheMibPanelIsResized(t *testing.T) {
 			t.Errorf("%v %v: width %v, want %v", k.mods, k.name, s.u.panel.width, k.want)
 		}
 	}
-	if w := s.u.panel.widthIn(s.gtx, 10000); w != int(minPanelWidth) {
+	if w := s.u.panel.widthIn(s.gtx, panelWidth, 10000); w != int(minPanelWidth) {
 		t.Errorf("the panel is drawn %d px wide", w)
 	}
 }

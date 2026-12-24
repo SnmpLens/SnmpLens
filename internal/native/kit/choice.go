@@ -337,7 +337,6 @@ func (th *Theme) Checkbox(b *widget.Bool, label string) CheckboxStyle {
 func (cb CheckboxStyle) Off(disabled bool) CheckboxStyle { cb.Disabled = disabled; return cb }
 
 func (cb CheckboxStyle) Layout(gtx C) D {
-	c := cb.th.C
 	if cb.Disabled {
 		gtx = gtx.Disabled()
 		defer paint.PushOpacity(gtx.Ops, 0.5).Pop()
@@ -345,28 +344,15 @@ func (cb CheckboxStyle) Layout(gtx C) D {
 	return cb.b.Layout(gtx, func(gtx C) D {
 		dims := layout.Flex{Alignment: layout.Middle}.Layout(gtx,
 			layout.Rigid(func(gtx C) D {
-				s := gtx.Dp(16)
-				r := image.Rect(0, 0, s, s)
+				state := boxEmpty
 				if cb.b.Value {
-					Fill(gtx, c.Fill, r, gtx.Dp(3))
-					var p clip.Path
-					p.Begin(gtx.Ops)
-					p.MoveTo(f32.Pt(float32(s)*0.24, float32(s)*0.52))
-					p.LineTo(f32.Pt(float32(s)*0.42, float32(s)*0.7))
-					p.LineTo(f32.Pt(float32(s)*0.76, float32(s)*0.32))
-					paint.FillShape(gtx.Ops, c.OnFill, clip.Stroke{Path: p.End(), Width: float32(gtx.Dp(2))}.Op())
-				} else {
-					Fill(gtx, c.Bg, r, gtx.Dp(3))
-					border := c.BorderHover
-					if cb.b.Hovered() {
-						border = c.Accent
-					}
-					Outline(gtx, border, r, gtx.Dp(3), gtx.Dp(1))
+					state = boxTicked
 				}
+				d := cb.th.box(gtx, state, cb.b.Hovered())
 				if gtx.Focused(cb.b) {
-					FocusRing(gtx, cb.th, r.Max, gtx.Dp(3))
+					FocusRing(gtx, cb.th, d.Size, gtx.Dp(3))
 				}
-				return D{Size: r.Max}
+				return d
 			}),
 			layout.Rigid(func(gtx C) D {
 				if cb.Label == "" {
@@ -380,4 +366,46 @@ func (cb CheckboxStyle) Layout(gtx C) D {
 		}
 		return dims
 	})
+}
+
+// boxState is what a box to tick holds: nothing, a tick, or a dash for some of
+// what it stands for.
+type boxState int
+
+const (
+	boxEmpty boxState = iota
+	boxTicked
+	boxSome
+)
+
+// box is a checkbox's box.
+func (th *Theme) box(gtx C, state boxState, hovered bool) D {
+	c := th.C
+	s := gtx.Dp(16)
+	r := image.Rect(0, 0, s, s)
+	at := func(x, y float32) f32.Point { return f32.Pt(float32(s)*x, float32(s)*y) }
+	var p clip.Path
+	switch state {
+	case boxTicked:
+		Fill(gtx, c.Fill, r, gtx.Dp(3))
+		p.Begin(gtx.Ops)
+		p.MoveTo(at(0.24, 0.52))
+		p.LineTo(at(0.42, 0.7))
+		p.LineTo(at(0.76, 0.32))
+	case boxSome:
+		Fill(gtx, c.Fill, r, gtx.Dp(3))
+		p.Begin(gtx.Ops)
+		p.MoveTo(at(0.26, 0.5))
+		p.LineTo(at(0.74, 0.5))
+	default:
+		Fill(gtx, c.Bg, r, gtx.Dp(3))
+		border := c.BorderHover
+		if hovered {
+			border = c.Accent
+		}
+		Outline(gtx, border, r, gtx.Dp(3), gtx.Dp(1))
+		return D{Size: r.Max}
+	}
+	paint.FillShape(gtx.Ops, c.OnFill, clip.Stroke{Path: p.End(), Width: float32(gtx.Dp(2))}.Op())
+	return D{Size: r.Max}
 }

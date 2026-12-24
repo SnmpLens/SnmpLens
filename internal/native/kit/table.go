@@ -28,6 +28,9 @@ import (
 // TableColumn is one column of a Table.
 type TableColumn struct {
 	Title string
+	// ID is what the width a person gave the column is kept under; empty, its
+	// title is.
+	ID string
 	// Width is the narrowest the column is drawn; Grow is its share of the
 	// width left over when the columns are narrower than the table. Wider
 	// than the table, they scroll across.
@@ -40,6 +43,10 @@ type TableColumn struct {
 	Mono bool
 	// NoSort keeps its header from sorting the table.
 	NoSort bool
+	// Tick makes it the column of boxes that chooses several rows: a press on
+	// one ticks its row, on the header's every row shown. It stays where it is,
+	// and is left out of a copy.
+	Tick bool
 }
 
 // TableModel is what a Table shows: Rows rows of Columns, row i known as
@@ -99,8 +106,8 @@ type TableSort struct {
 
 // Table is the state of a table of data drawn for thousands of rows: only
 // what is on screen is laid out. It finds what its search asks for, sorts by
-// a header, keeps the columns in the order they were dragged into, and is
-// drawn transposed — one row per column, one column per row — for a table of
+// a header, keeps the columns in the order they were dragged into and as wide as
+// they were made, and is drawn transposed — one row per column, one column per row — for a table of
 // many columns and few rows. The selection is kept by the rows' keys, so that
 // it survives a sort or a search; what is done to which row is said in the
 // model's own numbering.
@@ -134,6 +141,13 @@ type Table struct {
 	hbar    widget.Scrollbar
 	page    int // lines on screen, for Page Up and Page Down
 
+	// widths is the width given to each column by the line at the end of its
+	// header, by the column's ID; size is the one being set (tablewidth.go).
+	widths map[string]unit.Dp
+	size   resizing
+	// read says that the page has read this frame's events itself.
+	read bool
+
 	drag struct {
 		on     bool
 		col    int // the column of the model dragged
@@ -142,7 +156,11 @@ type Table struct {
 		moving bool
 	}
 
-	selected       map[any]bool
+	selected map[any]bool
+	// ticked says that the rows selected were chosen by their boxes, or with
+	// Ctrl or Shift, and not merely the one a press opened: a press on a box
+	// then starts from nothing, and does not take the row that was open along.
+	ticked         bool
 	cursor, anchor any
 	lastClick      int // the entry a transposed line was last pressed on
 }
@@ -162,6 +180,10 @@ type tableRow struct {
 type tableHeader struct {
 	click widget.Clickable
 	drag  int
+	// line is the tag of the line at the header's end, and over whether the
+	// pointer is on it.
+	line int
+	over bool
 }
 
 // laidRow is a line of the screen: a row of the model shown at place i, or
@@ -232,8 +254,10 @@ func (t *Table) MoveColumn(col, to int) {
 // Place is where column col of the model is shown, from 0.
 func (t *Table) Place(col int) int { return slices.Index(t.order, col) }
 
-// ResetColumns shows the columns in the model's order again.
+// ResetColumns shows the columns in the model's order again, each as wide as
+// the model says.
 func (t *Table) ResetColumns() {
+	t.widths = nil
 	for i := range t.order {
 		t.order[i] = i
 	}
@@ -271,9 +295,108 @@ func (t *Table) Cursor() int {
 	return -1
 }
 
+// Ticked says whether the row of that key is chosen by its box.
+func (t *Table) Ticked(key any) bool { return t.ticked && t.selected[key] }
+
+// Ticks is how many rows are ticked, whether the search shows them or not.
+func (t *Table) Ticks() int {
+	if !t.ticked {
+		return 0
+	}
+	return len(t.selected)
+}
+
+// Tick ticks the rows of these keys, beside those that are.
+func (t *Table) Tick(keys ...any) {
+	if !t.ticked || t.selected == nil {
+		t.selected = map[any]bool{}
+	}
+	for _, k := range keys {
+		t.selected[k], t.ticked = true, true
+	}
+}
+
+// Untick takes rows out of those ticked. The last one taken out stays the one
+// pressed, so that a row is always open.
+func (t *Table) Untick(keys ...any) {
+	if !t.ticked {
+		return
+	}
+	for _, k := range keys {
+		delete(t.selected, k)
+	}
+	if len(t.selected) == 0 {
+		t.Release()
+	}
+}
+
+// Release unticks every row; the cursor's stays the one pressed.
+func (t *Table) Release() {
+	t.ticked, t.selected = false, map[any]bool{}
+	if t.cursor != nil {
+		t.selected[t.cursor] = true
+	}
+}
+
+// ticks says whether the table has a column of boxes.
+func (t *Table) ticks() bool {
+	return slices.ContainsFunc(t.cols, func(c TableColumn) bool { return c.Tick })
+}
+
+// tick is a press on the box of the row shown at p: with Shift, every row from
+// the last one ticked to it.
+func (t *Table) tick(p int, mods key.Modifiers) {
+	k := t.keyOf(t.view[p])
+	from := t.place(t.anchor)
+	switch {
+	case mods.Contain(key.ModShift) && t.ticked && from >= 0:
+		for j := min(from, p); j <= max(from, p); j++ {
+			t.selected[t.keyOf(t.view[j])] = true
+		}
+		t.cursor = k
+		return
+	case t.Ticked(k):
+		t.cursor, t.anchor = k, k
+		t.Untick(k)
+	default:
+		t.Tick(k)
+	}
+	t.cursor, t.anchor = k, k
+}
+
+// allTicked is what the header's box says of the rows shown.
+func (t *Table) allTicked() boxState {
+	n := 0
+	for _, r := range t.view {
+		if t.Ticked(t.keyOf(r)) {
+			n++
+		}
+	}
+	switch {
+	case n == 0:
+		return boxEmpty
+	case n == len(t.view):
+		return boxTicked
+	}
+	return boxSome
+}
+
+// tickAll ticks every row shown, or unticks them when they all are.
+func (t *Table) tickAll() {
+	keys := make([]any, len(t.view))
+	for i, r := range t.view {
+		keys[i] = t.keyOf(r)
+	}
+	if t.allTicked() == boxTicked {
+		t.Untick(keys...)
+		return
+	}
+	t.Tick(keys...)
+}
+
 // Select makes the rows of these keys the selection, the first the cursor.
 func (t *Table) Select(keys ...any) {
-	t.selected = map[any]bool{}
+	t.selected, t.ticked = map[any]bool{}, false
 	t.cursor, t.anchor = nil, nil
 	for _, k := range keys {
 		t.selected[k] = true
@@ -287,7 +410,7 @@ func (t *Table) Select(keys ...any) {
 // replaced whole. The sort, the search, the order of the columns and the
 // transposition stay.
 func (t *Table) Forget() {
-	t.rows, t.laid, t.selected = nil, nil, nil
+	t.rows, t.laid, t.selected, t.ticked = nil, nil, nil, false
 	t.cursor, t.anchor = nil, nil
 	t.list.Position = layout.Position{}
 	t.scrollX = 0
@@ -349,7 +472,7 @@ func (t *Table) pick(p int, mods key.Modifiers) {
 		for j := min(a, p); j <= max(a, p); j++ {
 			t.selected[t.keyOf(t.view[j])] = true
 		}
-		t.cursor = k
+		t.cursor, t.ticked = k, t.ticks() && len(t.selected) > 1
 		return
 	case mods.Contain(key.ModShortcut):
 		if t.selected[k] {
@@ -357,8 +480,12 @@ func (t *Table) pick(p int, mods key.Modifiers) {
 		} else {
 			t.selected[k] = true
 		}
+		t.ticked = t.ticks()
+		if t.ticked && len(t.selected) == 0 {
+			t.selected[k], t.ticked = true, false
+		}
 	default:
-		t.selected = map[any]bool{k: true}
+		t.selected, t.ticked = map[any]bool{k: true}, false
 	}
 	t.cursor, t.anchor = k, k
 }
@@ -389,10 +516,21 @@ func (t *Table) at(x int) int {
 	return t.order[len(t.order)-1]
 }
 
-// Update reads what was done since the last frame.
+// Update reads what was done since the last frame. A page that has nothing to
+// do about it need not call it: the table reads it when it is drawn.
 func (t *Table) Update(gtx C) []TableEvent {
+	t.read = true
 	var out []TableEvent
 	for col, h := range t.headers {
+		t.updateWidth(gtx, col, h)
+		if t.column(col).Tick {
+			if h.click.Clicked(gtx) && len(t.view) > 0 {
+				gtx.Execute(key.FocusCmd{Tag: t})
+				t.tickAll()
+				out = append(out, TableEvent{Kind: TableClick, Row: -1, Col: col})
+			}
+			continue
+		}
 		moved := false
 		for {
 			ev, ok := gtx.Event(pointer.Filter{Target: &h.drag, Kinds: pointer.Press | pointer.Drag | pointer.Release | pointer.Cancel})
@@ -466,7 +604,10 @@ func (t *Table) Update(gtx C) []TableEvent {
 				continue
 			}
 			kind := TableClick
-			if c.NumClicks > 1 && (!t.Transposed || p == t.lastClick) {
+			if t.column(col).Tick && !t.Transposed {
+				// Two boxes pressed quickly are two boxes, not a double press.
+				t.tick(p, c.Modifiers)
+			} else if c.NumClicks > 1 && (!t.Transposed || p == t.lastClick) {
 				kind = TableDouble
 			} else {
 				t.pick(p, c.Modifiers)
@@ -527,6 +668,7 @@ func (t *Table) Update(gtx C) []TableEvent {
 			key.Filter{Focus: t, Name: key.NameDeleteForward},
 			key.Filter{Focus: t, Required: key.ModShortcut, Name: "A"},
 			key.Filter{Focus: t, Required: key.ModShortcut, Name: "C"},
+			key.Filter{Focus: t, Name: key.NameSpace},
 		)
 		if !ok {
 			break
@@ -538,8 +680,13 @@ func (t *Table) Update(gtx C) []TableEvent {
 		switch e.Name {
 		case key.NameReturn, key.NameEnter, key.NameDeleteForward, "C":
 			out = append(out, TableEvent{Kind: TableKey, Row: t.Cursor(), Col: -1, Name: e.Name})
+		case key.NameSpace:
+			if p := t.place(t.cursor); p >= 0 && t.ticks() {
+				t.tick(p, 0)
+				out = append(out, TableEvent{Kind: TableClick, Row: t.view[p], Col: -1})
+			}
 		case "A":
-			t.selected = map[any]bool{}
+			t.selected, t.ticked = map[any]bool{}, t.ticks()
 			for _, r := range t.view {
 				t.selected[t.keyOf(r)] = true
 			}
@@ -572,6 +719,9 @@ func (t *Table) dropAt(x int) int {
 	x += t.scrollX
 	from := t.Place(t.drag.col)
 	for p := 0; p+1 < len(t.edges); p++ {
+		if t.column(t.order[p]).Tick {
+			continue // the boxes stay first
+		}
 		if x < (t.edges[p]+t.edges[p+1])/2 {
 			if from >= 0 && from < p {
 				return p - 1
@@ -746,13 +896,14 @@ func (t *Table) Grid(m TableModel, rows []int) [][]string {
 	if rows == nil {
 		rows = t.view
 	}
-	order := t.order
+	order := slices.Clone(t.order)
 	if len(order) != len(m.Columns) {
 		order = make([]int, len(m.Columns))
 		for i := range order {
 			order[i] = i
 		}
 	}
+	order = slices.DeleteFunc(order, func(c int) bool { return m.Columns[c].Tick })
 	head := make([]string, len(order))
 	for i, c := range order {
 		head[i] = m.Columns[c].Title
@@ -838,6 +989,11 @@ func (s TableStyle) SearchField(gtx C, placeholder string) D {
 // Layout draws the headers and the lines on screen.
 func (s TableStyle) Layout(gtx C) D {
 	t, c := s.t, s.th.C
+	if !t.read {
+		t.Update(gtx)
+		t.refresh(s.m)
+	}
+	t.read = false
 	t.laid = t.laid[:0]
 	t.list.Axis = layout.Vertical
 	width := gtx.Constraints.Max.X
@@ -907,8 +1063,8 @@ func (s TableStyle) Layout(gtx C) D {
 	)
 }
 
-// place works out where each column shown starts: at its width, the width
-// left shared by the columns that grow. Transposed, the first column, the
+// place works out where each column shown starts: at the width it was given, or
+// its own, the width left shared by the columns that grow and were given none. Transposed, the first column, the
 // columns' titles, is 140 dp, and each entry as wide as the widest column.
 func (s TableStyle) place(gtx C, width int) {
 	t := s.t
@@ -925,9 +1081,12 @@ func (s TableStyle) place(gtx C, width int) {
 	t.head = 0
 	total, grow := 0, float32(0)
 	for _, c := range t.order {
-		col := s.m.Columns[c]
-		total += gtx.Dp(col.Width)
-		grow += col.Grow
+		if w, set := t.widthOf(c); set {
+			total += gtx.Dp(w)
+			continue
+		}
+		total += gtx.Dp(s.m.Columns[c].Width)
+		grow += s.m.Columns[c].Grow
 	}
 	if n := len(t.order); n > 0 && s.m.Columns[t.order[n-1]].End && (t.list.Position.First > 0 || t.list.Position.BeforeEnd) {
 		// The scroll bar is over the end of the lines, where these figures are.
@@ -938,7 +1097,9 @@ func (s TableStyle) place(gtx C, width int) {
 	for _, c := range t.order {
 		col := s.m.Columns[c]
 		w := gtx.Dp(col.Width)
-		if spare > 0 && col.Grow > 0 {
+		if made, set := t.widthOf(c); set {
+			w = gtx.Dp(made)
+		} else if spare > 0 && col.Grow > 0 {
 			extra := min(int(float32(spare)*col.Grow/grow), spare-given)
 			given += extra
 			w += extra
@@ -949,7 +1110,7 @@ func (s TableStyle) place(gtx C, width int) {
 	if given < spare && grow > 0 {
 		// What rounding left goes to the last column that grows.
 		for p := len(t.order) - 1; p >= 0; p-- {
-			if s.m.Columns[t.order[p]].Grow > 0 {
+			if _, set := t.widthOf(t.order[p]); !set && s.m.Columns[t.order[p]].Grow > 0 {
 				for q := p + 1; q < len(t.edges); q++ {
 					t.edges[q] += spare - given
 				}
@@ -973,6 +1134,14 @@ func (s TableStyle) text(gtx C, row, col int) D {
 }
 
 func (s TableStyle) content(gtx C, row, col int) D {
+	if s.m.Columns[col].Tick {
+		k := s.m.Key(row)
+		state := boxEmpty
+		if s.t.Ticked(k) {
+			state = boxTicked
+		}
+		return s.th.box(gtx, state, s.t.row(k).click.Hovered())
+	}
 	if s.m.Cell != nil {
 		return s.m.Cell(gtx, row, col)
 	}
@@ -1015,6 +1184,17 @@ func (s TableStyle) title(gtx C, col int) D {
 // asks for its menu.
 func (s TableStyle) header(gtx C, col int) D {
 	h := s.t.header(col)
+	if s.m.Columns[col].Tick {
+		return h.click.Layout(gtx, func(gtx C) D {
+			d := layout.Inset{Left: 8, Right: 8, Top: 6, Bottom: 6}.Layout(gtx, func(gtx C) D {
+				gtx.Constraints.Min = image.Point{}
+				return s.th.box(gtx, s.t.allTicked(), h.click.Hovered())
+			})
+			d.Size.X = gtx.Constraints.Max.X
+			pointer.CursorPointer.Add(gtx.Ops)
+			return d
+		})
+	}
 	m := op.Record(gtx.Ops)
 	var dims D
 	if s.m.Columns[col].NoSort {
@@ -1135,6 +1315,7 @@ func (s TableStyle) headers(gtx C) D {
 		}
 	}
 	paint.FillShape(gtx.Ops, c.Border, clip.Rect{Min: image.Pt(0, height), Max: whole}.Op())
+	s.lines(gtx, height)
 	return D{Size: whole}
 }
 

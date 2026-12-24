@@ -12,6 +12,7 @@ import (
 
 	"gioui.org/io/key"
 
+	"SnmpLens/internal/app"
 	"SnmpLens/pkg/calc"
 	"SnmpLens/pkg/devicesheet"
 	"SnmpLens/pkg/portmap"
@@ -41,7 +42,7 @@ func aServer(_ context.Context, _ string, section devicesheet.Section) (devicesh
 	return devicesheet.Sheet{}, errors.New("not asked")
 }
 
-// openedSheet is the sheet of core, opened from its row of the targets.
+// openedSheet is the sheet of core, opened from its panel in the Targets window.
 func openedSheet(t *testing.T) *shell {
 	t.Helper()
 	s := openNetwork(t, netDiscovery)
@@ -49,9 +50,9 @@ func openedSheet(t *testing.T) *shell {
 	s.u.m.started = true
 	s.u.openTargets(true)
 	s.frame()
-	s.push(&s.u.targets.row("10.0.0.1").sheet)
+	s.push(&s.u.targets.one.sheet)
 	if !s.u.sheet.open {
-		t.Fatal("the row's button opens nothing")
+		t.Fatal("the panel's button opens nothing")
 	}
 	s.settle("read", func() bool { return s.u.sheet.has[devicesheet.Interfaces] })
 	return s
@@ -107,6 +108,24 @@ func TestADevicesSheetIsReadAsItIsShown(t *testing.T) {
 	s.press(key.NameEscape, 0)
 	if p.open || !s.u.targets.open {
 		t.Error("Escape closes the sheet, and the targets stay")
+	}
+}
+
+// Where the person says the device is reads as one line, whole, apart from what
+// the device declares.
+func TestTheSheetSaysWhereTheDeviceIs(t *testing.T) {
+	s := openedSheet(t)
+	if strings.Contains(s.drawn(), "Lyon") {
+		t.Fatal("a place nobody gave")
+	}
+	s.app.book.SetPlace("10.0.0.1", app.TargetPlace{Site: "Lyon", Building: "B", Room: "Lab", Rack: "4", Unit: "38"})
+	s.u.openSheet("10.0.0.1", "")
+	s.settle("read", func() bool { return s.u.sheet.has[devicesheet.Interfaces] })
+	s.wants("Lyon · B · Lab · Rack 4 · U38", "Location declared", "rack A1")
+	s.u.anon.on = true
+	s.frame()
+	if strings.Contains(s.drawn(), "Lyon") {
+		t.Error("the place is drawn in Anonymous Mode")
 	}
 }
 

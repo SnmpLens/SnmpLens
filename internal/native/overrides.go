@@ -14,10 +14,11 @@ import (
 	"SnmpLens/internal/native/kit"
 )
 
-// A target's overrides (TargetOverrideForm.svelte), open under its row in
-// the Targets dialog: where its identity comes from — the defaults, a
-// credential profile, or identifiers of its own — and its transport. Opened
-// and sealed in Go (app.TargetOverrides), written as one change.
+// A target's overrides (TargetOverrideForm.svelte), open in its panel of the
+// Targets window: where its identity comes from — the defaults, a credential
+// profile, or identifiers of its own — and its transport. Opened and sealed in
+// Go (app.TargetOverrides), written as one change by its own Save: a credential
+// is not a thing to write by leaving a field.
 
 // overrideSource is what the form asks of the application.
 type overrideSource interface {
@@ -45,7 +46,8 @@ type overrideForm struct {
 	portEd, timeoutEd, retryEd widget.Editor
 	profileName                widget.Editor
 	profileErr                 string
-	saveAs, clear, save        widget.Clickable
+	saveAs, clear, cancel      widget.Clickable
+	save                       widget.Clickable
 	saveAsTip                  kit.Tip
 	busy                       bool
 }
@@ -211,14 +213,11 @@ func (o *overrideForm) asProfile(name string) app.CredentialProfile {
 	return p.Normalised()
 }
 
-// openOverrides opens the form under a target's row, or closes it when it
-// is that target's already; what is stored is opened first.
-func (u *ui) openOverrides(t app.Target) {
+// openOverrides opens the form in a target's panel, once what is stored is
+// opened: on the identifiers picked, by their place in the list, or on those it
+// has when picked is negative.
+func (u *ui) openOverrides(t app.Target, picked int) {
 	d := &u.targets
-	if d.overridesFor == t.Address {
-		d.overridesFor = ""
-		return
-	}
 	src := u.app
 	go func() {
 		v, err := src.TargetOverrides(t.Address)
@@ -227,7 +226,14 @@ func (u *ui) openOverrides(t app.Target) {
 			return
 		}
 		u.m.post(func() {
+			// Another target may have been opened meanwhile.
+			if d.at != t.Address {
+				return
+			}
 			d.ov.load(t.Address, t.Label, v)
+			if picked >= 0 {
+				d.ov.identity.Selected = min(picked, len(v.Profiles)+1)
+			}
 			d.overridesFor = t.Address
 		})
 	}()
@@ -245,6 +251,10 @@ func (u *ui) updateOverrides(gtx C) {
 	o.level.Update(gtx, len(app.SecLevels)+1)
 	o.auth.Update(gtx, len(app.AuthProtocols)+1)
 	o.priv.Update(gtx, len(app.PrivProtocols)+1)
+	if o.cancel.Clicked(gtx) {
+		d.overridesFor = ""
+		return
+	}
 	if o.clear.Clicked(gtx) {
 		u.writeOverride(app.TargetOverride{}, nil)
 	}
@@ -319,8 +329,12 @@ func (u *ui) writeOverride(ov app.TargetOverride, p *app.CredentialProfile) {
 		}
 		u.m.post(func() {
 			o.busy = false
-			d.book = book
-			if err == nil && d.overridesFor == address {
+			u.readTargets(book)
+			if err != nil {
+				return
+			}
+			u.forgetChecks(address)
+			if d.overridesFor == address {
 				d.overridesFor = ""
 			}
 		})
@@ -328,9 +342,9 @@ func (u *ui) writeOverride(ov app.TargetOverride, p *app.CredentialProfile) {
 	}()
 }
 
-// overridesView is .override-form, under the target's row: where its
-// identity comes from, its own identifiers when it has them, its transport,
-// and Clear and Save.
+// overridesView is .override-form, in the target's panel: where its identity
+// comes from, its own identifiers when it has them, its transport, and Clear,
+// Cancel and Save.
 func (u *ui) overridesView(gtx C) D {
 	o := &u.targets.ov
 	th, tr := u.th, u.tr
@@ -344,23 +358,21 @@ func (u *ui) overridesView(gtx C) D {
 		rows = append(rows, u.asProfileRow)
 	}
 	rows = append(rows, u.transportRow, func(gtx C) D {
-		gtx.Constraints.Min.X = gtx.Constraints.Max.X
-		return layout.E.Layout(gtx, func(gtx C) D {
-			return kit.Flow(gtx, 8,
-				th.Button(&o.clear, kit.Secondary, tr.T("targets.overrides.clear")).Smaller().Off(o.busy).Layout,
-				th.Button(&o.save, kit.Primary, tr.T("common.save")).Smaller().Off(o.busy).Layout,
-			)
-		})
+		return kit.Flow(gtx, 8,
+			th.Button(&o.save, kit.Primary, tr.T("common.save")).Smaller().Off(o.busy).Layout,
+			th.Button(&o.cancel, kit.Secondary, tr.T("common.cancel")).Smaller().Off(o.busy).Layout,
+			th.Button(&o.clear, kit.Tertiary, tr.T("targets.overrides.clear")).Smaller().Off(o.busy).Layout,
+		)
 	})
-	return layout.Inset{Top: 4}.Layout(gtx, func(gtx C) D {
-		m := op.Record(gtx.Ops)
-		dims := layout.UniformInset(12).Layout(gtx, func(gtx C) D { return u.rows(gtx, 12, rows...) })
-		call := m.Stop()
-		dims.Size.X = gtx.Constraints.Max.X
-		kit.Fill(gtx, c.Bg, image.Rectangle{Max: dims.Size}, gtx.Dp(4))
-		call.Add(gtx.Ops)
-		return dims
-	})
+	m := op.Record(gtx.Ops)
+	dims := layout.UniformInset(12).Layout(gtx, func(gtx C) D { return u.rows(gtx, 12, rows...) })
+	call := m.Stop()
+	dims.Size.X = gtx.Constraints.Max.X
+	r := image.Rectangle{Max: dims.Size}
+	kit.Fill(gtx, kit.Mix(c.Bg, c.Card, 0.5), r, gtx.Dp(4))
+	kit.Outline(gtx, c.Border, r, gtx.Dp(4), gtx.Dp(1))
+	call.Add(gtx.Ops)
+	return dims
 }
 
 // identityRow is .identity-row: the choice and a word on what it means.
@@ -381,12 +393,9 @@ func (u *ui) identityRow(gtx C) D {
 	} else if o.identity.Selected == 0 {
 		note = o.loaded.SnmpVersion
 	}
-	return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
-		layout.Rigid(th.Label(13, th.C.TextLight, tr.T("profiles.identifiers")).Layout),
-		layout.Rigid(layout.Spacer{Width: 10}.Layout),
-		layout.Rigid(th.Select(&o.identity, names...).Wide(280).Layout),
-		layout.Rigid(layout.Spacer{Width: 10}.Layout),
-		layout.Flexed(1, th.Code(12, th.C.Muted, note).Layout),
+	return u.rows(gtx, 6,
+		u.named(tr.T("profiles.identifiers"), th.Select(&o.identity, names...).Layout),
+		th.Code(12, th.C.Muted, note).Layout,
 	)
 }
 

@@ -68,6 +68,12 @@ func overridesShell(t *testing.T) *shell {
 	nine := 9
 	s.app.own = map[string]app.TargetOverride{"127.0.0.1": {Timeout: &nine}}
 	s.u.openTargets(true)
+	// The first frame opens the target the form is asked for: the answer for
+	// one that is not open is let go of.
+	s.frame()
+	if at := s.u.targets.at; at != "127.0.0.1" {
+		t.Fatalf("the window opened on %q", at)
+	}
 	return s
 }
 
@@ -77,7 +83,7 @@ func TestATargetsOverridesAreEditedUnderItsRow(t *testing.T) {
 	s := overridesShell(t)
 	d := &s.u.targets
 	t127 := app.Target{Address: "127.0.0.1", Enabled: true}
-	s.u.openOverrides(t127)
+	s.u.openOverrides(t127, -1)
 	s.settle("the overrides", func() bool { return d.overridesFor == "127.0.0.1" })
 	o := &d.ov
 	if o.identity.Selected != 0 || !o.timeout.Value || o.timeoutEd.Text() != "9" || o.port.Value || o.custom() {
@@ -97,7 +103,7 @@ func TestATargetsOverridesAreEditedUnderItsRow(t *testing.T) {
 	}
 
 	// Its own identifiers: only what is switched on and filled in.
-	s.u.openOverrides(t127)
+	s.u.openOverrides(t127, -1)
 	s.settle("the overrides", func() bool { return d.overridesFor == "127.0.0.1" })
 	if o.identity.Selected != 1 {
 		t.Errorf("the profile given is not the one shown: %d", o.identity.Selected)
@@ -120,7 +126,7 @@ func TestATargetsOverridesAreEditedUnderItsRow(t *testing.T) {
 	}
 
 	// A number out of bounds saves nothing; Escape closes the form first.
-	s.u.openOverrides(t127)
+	s.u.openOverrides(t127, -1)
 	s.settle("the overrides", func() bool { return d.overridesFor == "127.0.0.1" })
 	o.retryEd.SetText("1000")
 	s.push(&o.save)
@@ -133,7 +139,7 @@ func TestATargetsOverridesAreEditedUnderItsRow(t *testing.T) {
 	}
 
 	// Clear takes everything away.
-	s.u.openOverrides(t127)
+	s.u.openOverrides(t127, -1)
 	s.settle("the overrides", func() bool { return d.overridesFor == "127.0.0.1" })
 	s.push(&o.clear)
 	s.settle("the clear", func() bool { return d.overridesFor == "" })
@@ -148,7 +154,7 @@ func TestATargetsOverridesAreEditedUnderItsRow(t *testing.T) {
 func TestATargetsIdentifiersAreSavedAsAProfile(t *testing.T) {
 	s := overridesShell(t)
 	d := &s.u.targets
-	s.u.openOverrides(app.Target{Address: "127.0.0.1", Label: "edge", Enabled: true})
+	s.u.openOverrides(app.Target{Address: "127.0.0.1", Label: "edge", Enabled: true}, -1)
 	s.settle("the overrides", func() bool { return d.overridesFor == "127.0.0.1" })
 	o := &d.ov
 	o.identity.Selected = 2
@@ -184,7 +190,7 @@ func TestATargetsIdentifiersAreSavedAsAProfile(t *testing.T) {
 	}
 
 	// A name taken is made unique, as uniqueName makes it.
-	s.u.openOverrides(app.Target{Address: "127.0.0.1", Enabled: true})
+	s.u.openOverrides(app.Target{Address: "127.0.0.1", Enabled: true}, -1)
 	s.settle("the overrides", func() bool { return d.overridesFor == "127.0.0.1" })
 	o.identity.Selected = 2
 	s.frame()
@@ -202,7 +208,10 @@ func TestATargetsIdentifiersAreSavedAsAProfile(t *testing.T) {
 func TestAPortInTheAddressIsNotOffered(t *testing.T) {
 	s := overridesShell(t)
 	d := &s.u.targets
-	s.u.openOverrides(app.Target{Address: "127.0.0.1:1161", Enabled: true})
+	d.at = "127.0.0.1:1161"
+	s.app.book.List[0].Address = d.at
+	s.u.readTargets(s.app.book)
+	s.u.openOverrides(app.Target{Address: d.at, Enabled: true}, -1)
 	s.settle("the overrides", func() bool { return d.overridesFor != "" })
 	o := &d.ov
 	o.port.Value = true

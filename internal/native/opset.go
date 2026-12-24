@@ -160,10 +160,15 @@ func (u *ui) askSet() {
 	var targets []string
 	if b := u.app.Targets(); b != nil {
 		for _, t := range b.List {
-			if t.Enabled {
+			if o.only == "" && t.Enabled || t.Address == o.only {
 				targets = append(targets, t.Address)
 			}
 		}
+	}
+	if len(targets) == 0 && o.only != "" {
+		u.m.tell(message{key: "native.operations.onlyGone", args: []any{"target", u.anon.shownAs(o.only, o.onlyName)}}, kit.StateBad)
+		o.only = ""
+		return
 	}
 	if len(targets) == 0 {
 		u.m.tell(message{key: "operations.enterTarget"}, kit.StateBad)

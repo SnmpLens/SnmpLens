@@ -221,3 +221,24 @@ export function usesOwnIdentifiers(settings, addresses) {
 export function groupTargetsByConfig(settings) {
   return groupTargets(settings, getTargetsAsArray(settings.targets));
 }
+
+/**
+ * Where the targets are (`targetLocations`, by address), which only the native
+ * window shows and changes. This one carries them along: a target given another
+ * address keeps its place, and one removed takes it with it, or the next target
+ * at that address would be said to be there.
+ * @param {object} settings
+ * @param {Record<string, string|null>} moves - from address to address, or null when it is removed
+ * @returns {{ targetLocations?: object }} what to spread over the settings saved
+ */
+export function withPlaces(settings, moves) {
+  const places = settings.targetLocations;
+  if (!places || typeof places !== 'object' || Array.isArray(places)) return {};
+  const out = { ...places };
+  for (const [from, to] of Object.entries(moves)) {
+    if (!Object.hasOwn(places, from)) continue;
+    delete out[from];
+    if (to) out[to] = places[from];
+  }
+  return { targetLocations: out };
+}

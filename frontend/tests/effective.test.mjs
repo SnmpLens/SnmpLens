@@ -13,7 +13,7 @@ import { pathToFileURL } from 'node:url';
 const dir = mkdtempSync(join(tmpdir(), 'snmplens-effective-'));
 const src = (f) => new URL(`../src/utils/${f}`, import.meta.url).pathname.replace(/^[/]([A-Za-z]:)/, '$1');
 writeFileSync(join(dir, 'entry.js'), `
-export { getEffectiveSettings } from ${JSON.stringify(src('targets.js'))};
+export { getEffectiveSettings, withPlaces } from ${JSON.stringify(src('targets.js'))};
 export { normaliseProfiles } from ${JSON.stringify(src('credentialProfiles.js'))};
 export { buildTestRequest } from ${JSON.stringify(src('snmpParams.js'))};
 `);
@@ -47,7 +47,7 @@ globalThis.window = { addEventListener() {}, matchMedia: () => ({ matches: false
 if (!globalThis.navigator) {
   Object.defineProperty(globalThis, 'navigator', { value: { language: 'en' }, configurable: true });
 }
-const { getEffectiveSettings, normaliseProfiles, buildTestRequest } = await import(pathToFileURL(out).href);
+const { getEffectiveSettings, withPlaces, normaliseProfiles, buildTestRequest } = await import(pathToFileURL(out).href);
 
 const table = JSON.parse(readFileSync(
   new URL('../../internal/app/testdata/effective.json', import.meta.url), 'utf8'));
@@ -66,6 +66,20 @@ for (const c of table.cases) {
     failures++;
     console.log(`FAIL ${c.name}\n     ${e.message}`);
   }
+}
+// Where the targets are is the native window's: this one carries it with a
+// target given another address, and drops it with one removed.
+try {
+  const places = { targetLocations: { a: { site: 'HQ' }, b: { room: '2' } } };
+  assert.deepEqual(withPlaces(places, { a: 'c' }), { targetLocations: { b: { room: '2' }, c: { site: 'HQ' } } });
+  assert.deepEqual(withPlaces(places, { a: null, x: null }), { targetLocations: { b: { room: '2' } } });
+  assert.deepEqual(withPlaces(places, { x: 'b' }), places);
+  assert.deepEqual(withPlaces({}, { a: 'c' }), {});
+  assert.deepEqual(places.targetLocations.a, { site: 'HQ' });
+  console.log('ok   a target keeps its place through this window');
+} catch (e) {
+  failures++;
+  console.log(`FAIL a target keeps its place through this window\n     ${e.message}`);
 }
 if (failures) {
   console.log(`\n${failures} failed`);

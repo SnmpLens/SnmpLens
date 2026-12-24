@@ -1,201 +1,197 @@
 package native
 
 import (
+	"cmp"
+	"context"
 	"errors"
+	"net/netip"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
 	"gioui.org/io/key"
 	"gioui.org/layout"
+	"gioui.org/unit"
 	"gioui.org/widget"
 
 	"SnmpLens/internal/app"
 	"SnmpLens/internal/native/kit"
+	"SnmpLens/pkg/netaddr"
 	"SnmpLens/pkg/preset"
-	"SnmpLens/pkg/snmp"
 	"SnmpLens/pkg/storage"
 )
 
-// The Targets dialog is TargetManager.svelte in App.svelte's modal, opened
-// from the header's Target button: the targets by group, each switched on or
-// off, labelled, moved, renamed, tested, given a preset or removed; a form to
-// add one, identifying it first; an import of a list. Everything it changes is
-// written at once through the Lifecycle (app.TargetBook), as the webview
-// writes the settings at each change, and the identifiers a target is asked
-// with are resolved in Go as getEffectiveSettings resolves them, and a
-// target's overrides are opened under its row (overrides.go).
+// The Targets window (design/targets-window.md), opened from the header's
+// Target button: on the left what there is to look at, a group, a state or a
+// site; in the middle the targets themselves, a table that sorts, searches and
+// chooses several; on the right the one that is open (targetdetail.go), what is
+// done to all those ticked (targetbulk.go), or the addresses being added
+// (targetadd.go). Narrow, the left is a list to pull down and the right covers
+// the table.
+//
+// Everything is written at once through the Lifecycle (app.TargetBook), and the
+// identifiers a target is asked with are resolved in Go as
+// getEffectiveSettings resolves them.
 
-// targetSource is what the dialog asks of the application.
+// targetSource is what the window asks of the application.
 type targetSource interface {
 	Targets() *app.TargetBook
 	ChangeTargets(change func(*app.TargetBook) error) error
-	TargetRequest(target, profile string) (snmp.TestRequest, error)
 	BindPreset(file, target string) (storage.Session, error)
-	TestConnection(snmp.TestRequest) *snmp.BulkResult
-	IdentifyDevice(snmp.TestRequest) app.DeviceIdentity
+	CheckTarget(ctx context.Context, address string) app.TargetCheck
+	DetectTargets(ctx context.Context, addresses []string, profile *string, found func(app.FoundTarget)) error
 	ListPresets() []preset.Info
 	MonitorLoadSessions() ([]storage.Session, error)
 	overrideSource
 }
 
-// testState is the mark a target's row carries after a test.
-type testState int
+// targetsAtOnce is how many targets are asked at once whether they answer.
+const targetsAtOnce = 16
+
+// targetCheck is what the last test of a target gave; At is zero while it has
+// had none, and running says that one is under way.
+type targetCheck struct {
+	running bool
+	app.TargetCheck
+}
+
+// targetTests is the tests under way, all those asked for counted together.
+type targetTests struct{ total, done, silent int }
+
+// scopeKind is which of the lists on the left a choice is of.
+type scopeKind int
 
 const (
-	untested testState = iota
-	testRunning
-	testPassed
-	testFailed
+	scopeEvery scopeKind = iota
+	scopeGroup
+	scopeSilent
+	scopeUntested
+	scopeOff
+	scopeSite
+	scopeUnplaced
 )
 
-// confirmKind is the question the dialog asks before deleting.
-type confirmKind int
+// targetScope is what the table shows: every target, those of a group, those
+// in a state, those of a site.
+type targetScope struct {
+	kind scopeKind
+	id   string // the group's ID or the site's name
+}
+
+// targetState is what a target's mark says.
+type targetState int
 
 const (
-	noQuestion confirmKind = iota
-	askDeleteGroup
-	askDeleteShown
+	targetSilent targetState = iota
+	targetUntested
+	targetAnswers
+	targetOff
+	targetAsked // a test is under way
+)
+
+// targetQuestion is what the window asks before deleting: a group, or targets.
+type targetQuestion struct {
+	group  string
+	doomed []string
+}
+
+// The columns of the table, by what they are: which of them are shown depends
+// on what there is to say and on the room.
+const (
+	colTick = iota
+	colState
+	colName
+	colAddress
+	colPlace
+	colGroup
+	colAccess
 )
 
 type targetsDialog struct {
 	open bool
 	dlg  kit.Dialog
 	book *app.TargetBook
-	// group is the tab shown, "" for All.
-	group string
-	all   widget.Clickable
-	tabs  map[string]*groupTab
-	// newGroup is the + tab; naming says its form is open.
-	newGroup             widget.Clickable
-	naming               bool
-	groupName            widget.Editor
-	groupOK, groupCancel widget.Clickable
-	// renaming is the group whose name is being changed, after a double
-	// click on its tab.
-	renaming               string
-	rename                 widget.Editor
-	renameOK, renameCancel widget.Clickable
 
-	testAll, importBtn, deleteShown, addBtn widget.Clickable
-	switchShown                             widget.Clickable
+	scope targetScope
+	lines map[targetScope]*widget.Clickable
+	side  widget.List
+	// scopes is the left column as a list to pull down, in a narrow window,
+	// and offered what it holds.
+	scopes  kit.Select
+	offered []targetScope
 
-	// The add form.
-	adding         bool
-	address, label widget.Editor
-	detect, add    widget.Clickable
-	profile        kit.Select
-	preset         kit.Select
-	identifying    bool
-	identity       *app.DeviceIdentity
-	binding        bool
-	// presets are the library's presets that can be bound, in the order the
-	// last identification gave them.
+	// The groups: a new one being named, or the one shown being renamed.
+	newGroup, editGroup, dropGroup widget.Clickable
+	naming                         bool
+	renaming                       string
+	groupName                      widget.Editor
+	groupOK                        widget.Clickable
+	groupTips                      [3]kit.Tip
+
+	table kit.Table
+	// left is the column of what there is and right the panel, each as
+	// wide as it was made.
+	left, right edged
+	// rows are the targets of the scope, cols the columns shown, version what
+	// tells the table that they changed. stale asks for them to be worked out
+	// again.
+	rows    []app.Target
+	cols    []int
+	version int
+	stale   bool
+	masked  bool
+	room    int // the width the columns were chosen for, in dp
+	// fitted is the widths a person gave them when they were.
+	fitted  map[string]unit.Dp
+	sortBy  int
+	sortEnd bool
+	tally   targetTally
+
+	// at is the target open, and seen the one the table's cursor was on.
+	at, seen string
+	// over says that the window is too narrow for three columns and the right
+	// one covers the table, and showing that it does now.
+	over, showing bool
+	openPane      widget.Clickable
+	back          widget.Clickable
+
+	one    targetDetail
+	many   targetBulk
+	adding bool
+	add    targetAdd
+
+	importBtn, testAll, addBtn widget.Clickable
+	headTips                   [3]kit.Tip
+
+	// presets are the library's presets that can be bound.
 	presets []preset.Info
-
-	list   widget.List
-	rows   map[string]*targetRow
-	status map[string]testState
-	// editing is the target whose address is being changed.
-	editing            string
-	editAddress        widget.Editor
-	editOK, editCancel widget.Clickable
-	// presetFor is the target whose preset line is open, bound what is
-	// already bound to it.
-	presetFor  string
-	rowPreset  kit.Select
-	rowBind    widget.Clickable
-	rowBinding bool
-	bound      []string
-	// overridesFor is the target whose overrides are open under its row.
+	binding bool
+	// overridesFor is the target whose identifiers and transport are being
+	// edited, in its panel.
 	overridesFor string
 	ov           overrideForm
 
-	importing              bool
-	importDlg              kit.Dialog
-	importText             widget.Editor
-	importOK, importCancel widget.Clickable
-
-	// question is asked before deleting: a group, or every target shown
-	// (doomed).
-	question      confirmKind
-	questionGroup string
-	questionCount int
-	doomed        []string
-	questionDlg   kit.Dialog
-	yes, no       widget.Clickable
+	question    *targetQuestion
+	questionDlg kit.Dialog
+	yes, no     widget.Clickable
 }
 
-type groupTab struct{ click, del widget.Clickable }
-
-// targetRow is a row's controls, kept by address.
-type targetRow struct {
-	enabled widget.Bool
-	label   widget.Editor
-	// focused says whether the label had the focus at the last frame: when
-	// it leaves, what was typed is written, as the webview writes on blur.
-	focused                            bool
-	group                              kit.Select
-	edit, preset, overrides, test, del widget.Clickable
-	sheet                              widget.Clickable
-	sheetTip                           kit.Tip
+// targetTally is what the left column counts.
+type targetTally struct {
+	on, silent, untested, off, unplaced int
+	groups                              map[string]int
+	sites                               []siteTally
 }
 
-func (d *targetsDialog) row(address string) *targetRow {
-	r := d.rows[address]
-	if r == nil {
-		r = &targetRow{}
-		r.label.SingleLine, r.label.Submit = true, true
-		d.rows[address] = r
-	}
-	return r
+type siteTally struct {
+	name string
+	n    int
 }
 
-func (d *targetsDialog) tab(id string) *groupTab {
-	t := d.tabs[id]
-	if t == nil {
-		t = &groupTab{}
-		d.tabs[id] = t
-	}
-	return t
-}
-
-// shown is the targets of the tab chosen.
-func (d *targetsDialog) shown() []app.Target {
-	if d.group == "" {
-		return d.book.List
-	}
-	var out []app.Target
-	for _, t := range d.book.List {
-		if d.book.GroupOf(t.Address) == d.group {
-			out = append(out, t)
-		}
-	}
-	return out
-}
-
-// countIn is how many targets a group holds.
-func (d *targetsDialog) countIn(group string) int {
-	n := 0
-	for _, t := range d.book.List {
-		if d.book.GroupOf(t.Address) == group {
-			n++
-		}
-	}
-	return n
-}
-
-// profileName is the name a target's profile goes by, "" when it has none
-// or names one that no longer exists.
-func (d *targetsDialog) profileName(address string) string {
-	id := d.book.Profile(address)
-	for _, p := range d.book.Profiles {
-		if id != "" && p.ID == id {
-			return p.Name
-		}
-	}
-	return ""
-}
+// placed says that somebody said where one target is at least: before that, the
+// window says nothing of places but in a target's own panel.
+func (t targetTally) placed(all int) bool { return t.unplaced < all }
 
 // bindable is the presets a target can be bound to: those without problems.
 func bindable(list []preset.Info) []preset.Info {
@@ -209,232 +205,7 @@ func bindable(list []preset.Info) []preset.Info {
 }
 
 // presetLabel is a preset as the selects name it.
-func presetLabel(p preset.Info) string {
-	if p.Name != "" {
-		return p.Name
-	}
-	return p.File
-}
-
-// openTargets opens the dialog on every group, as the webview's does, and
-// reads the library's presets.
-func (u *ui) openTargets(started bool) {
-	d := &u.targets
-	*d = targetsDialog{
-		open: true, book: u.app.Targets(),
-		tabs: map[string]*groupTab{}, rows: map[string]*targetRow{}, status: map[string]testState{},
-	}
-	d.list.Axis = layout.Vertical
-	for _, ed := range []*widget.Editor{&d.address, &d.label, &d.groupName, &d.rename, &d.editAddress} {
-		ed.SingleLine, ed.Submit = true, true
-	}
-	if !started {
-		return
-	}
-	src := u.app
-	go func() {
-		list := bindable(src.ListPresets())
-		u.m.post(func() {
-			// Detect may have answered first, with the same library in the
-			// order that matches the device: that order stays.
-			if d.identity != nil && len(d.identity.Presets) > 0 {
-				return
-			}
-			chosen := d.chosenPreset()
-			d.presets = list
-			d.preset.Selected = 1 + slices.IndexFunc(list, func(p preset.Info) bool { return p.File == chosen })
-		})
-	}()
-}
-
-// changeTargets writes a change and reads the targets back; the header's
-// count follows. What is refused is said.
-func (u *ui) changeTargets(change func(*app.TargetBook) error) error {
-	d := &u.targets
-	err := u.app.ChangeTargets(change)
-	var dup *app.DuplicateTargetError
-	switch {
-	case errors.As(err, &dup):
-		u.m.tell(message{key: "targets.duplicateAddress", args: []any{"address", dup.Address}}, kit.StateBad)
-	case err != nil:
-		u.m.tell(message{text: err.Error()}, kit.StateBad)
-	default:
-		d.book = u.app.Targets()
-		u.m.refreshHead()
-	}
-	return err
-}
-
-// testTargets tests each address in turn, with its identifiers, and says how
-// each went.
-func (u *ui) testTargets(addresses ...string) {
-	d := &u.targets
-	var todo []string
-	for _, a := range addresses {
-		if d.status[a] != testRunning {
-			d.status[a] = testRunning
-			todo = append(todo, a)
-		}
-	}
-	src := u.app
-	go func() {
-		for _, address := range todo {
-			state, msg := testPassed, message{key: "targets.connectionOk", args: []any{"address", address}}
-			kind := kit.StateGood
-			req, err := src.TargetRequest(address, "")
-			if err == nil {
-				if res := src.TestConnection(req); res == nil {
-					err = errors.New("no response")
-				} else if res.Error != "" {
-					err = errors.New(res.Error)
-				}
-			}
-			if err != nil {
-				state, kind = testFailed, kit.StateBad
-				msg = message{key: "targets.connectionFailed", args: []any{"address", address, "error", err.Error()}}
-			}
-			// Said before it is marked, so that whoever waits for the mark
-			// finds the message already there.
-			u.m.tell(msg, kind)
-			u.m.post(func() {
-				if d.status != nil {
-					d.status[address] = state
-				}
-			})
-		}
-	}()
-}
-
-// identify asks the address typed what it is, with the profile picked for it
-// when there is one, and puts the presets that claim it first.
-func (u *ui) identify() {
-	d := &u.targets
-	address := strings.TrimSpace(d.address.Text())
-	if address == "" || d.identifying {
-		return
-	}
-	d.identifying, d.identity = true, nil
-	profile := d.chosenProfile()
-	src := u.app
-	go func() {
-		var id app.DeviceIdentity
-		if req, err := src.TargetRequest(address, profile); err != nil {
-			id = app.DeviceIdentity{Target: address, Error: err.Error()}
-		} else {
-			id = src.IdentifyDevice(req)
-		}
-		u.m.post(func() {
-			d.identifying, d.identity = false, &id
-			if len(id.Presets) == 0 {
-				return
-			}
-			chosen := d.chosenPreset()
-			d.presets = bindable(id.Presets)
-			// Offer the best match without choosing it for whoever already
-			// chose: they still see which preset is selected before Add.
-			if chosen == "" && id.Matched > 0 && len(d.presets) > 0 {
-				chosen = d.presets[0].File
-			}
-			d.preset.Selected = 1 + slices.IndexFunc(d.presets, func(p preset.Info) bool { return p.File == chosen })
-		})
-	}()
-}
-
-// chosenProfile is the profile the add form names, "" for the defaults.
-func (d *targetsDialog) chosenProfile() string {
-	if i := d.profile.Selected - 1; i >= 0 && i < len(d.book.Profiles) {
-		return d.book.Profiles[i].ID
-	}
-	return ""
-}
-
-// chosenPreset is the preset the add form names, "" for none.
-func (d *targetsDialog) chosenPreset() string {
-	if i := d.preset.Selected - 1; i >= 0 && i < len(d.presets) {
-		return d.presets[i].File
-	}
-	return ""
-}
-
-// addTarget writes the target typed, in the group shown (Default from All),
-// then binds the preset chosen: a bind that fails does not cost the target.
-func (u *ui) addTarget() {
-	d := &u.targets
-	address := strings.TrimSpace(d.address.Text())
-	if address == "" || d.binding {
-		return
-	}
-	group, profile, file := d.group, d.chosenProfile(), d.chosenPreset()
-	if group == "" {
-		group = "default"
-	}
-	err := u.changeTargets(func(b *app.TargetBook) error {
-		return b.Add(address, d.label.Text(), group, profile)
-	})
-	if err != nil {
-		return
-	}
-	d.address.SetText("")
-	d.label.SetText("")
-	d.preset.Selected, d.adding, d.identity = 0, false, nil
-	if file != "" {
-		u.bindPreset(file, address, &d.binding)
-	}
-}
-
-// bindPreset binds file to address with the address's identifiers; done, the
-// Dashboard shows it and the dialog closes, as the webview's does.
-func (u *ui) bindPreset(file, address string, busy *bool) {
-	*busy = true
-	src := u.app
-	go func() {
-		_, err := src.BindPreset(file, address)
-		// Said before the dialog closes, as the SNMP section's save is.
-		if err != nil {
-			u.m.tell(message{text: err.Error()}, kit.StateBad)
-		} else {
-			u.m.tell(message{key: "targets.presetBound", args: []any{"address", address}}, kit.StateGood)
-		}
-		u.m.post(func() {
-			*busy = false
-			if err == nil {
-				u.tab.Selected = indexOf(tabDashboard)
-				u.targets.open = false
-			}
-		})
-	}()
-}
-
-// openPresetRow opens a target's preset line, and reads which presets are
-// already bound to it: each bind is a poll clock of its own, so a second is
-// bound on purpose.
-func (u *ui) openPresetRow(address string) {
-	d := &u.targets
-	if d.presetFor == address {
-		d.presetFor = ""
-		return
-	}
-	d.presetFor, d.bound = address, nil
-	d.rowPreset = kit.Select{}
-	src := u.app
-	go func() {
-		sessions, err := src.MonitorLoadSessions()
-		if err != nil {
-			return
-		}
-		var names []string
-		for _, s := range sessions {
-			if s.Preset != nil && slices.Contains(s.Targets, address) {
-				names = append(names, cmpOr(s.Preset.Name, s.Preset.File))
-			}
-		}
-		u.m.post(func() {
-			if d.presetFor == address {
-				d.bound = names
-			}
-		})
-	}()
-}
+func presetLabel(p preset.Info) string { return cmpOr(p.Name, p.File) }
 
 func cmpOr(a, b string) string {
 	if a != "" {
@@ -443,126 +214,575 @@ func cmpOr(a, b string) string {
 	return b
 }
 
-// saveAddress writes the address being edited, which carries the target's
-// overrides and group along.
-func (u *ui) saveAddress() {
+// find is the target of that address, and whether the list holds one.
+func (d *targetsDialog) find(address string) (app.Target, bool) {
+	if d.book != nil && address != "" {
+		for _, t := range d.book.List {
+			if t.Address == address {
+				return t, true
+			}
+		}
+	}
+	return app.Target{}, false
+}
+
+// chosen are the targets ticked, in the list's order, whether the table shows
+// them or not.
+func (d *targetsDialog) chosen() []app.Target {
+	if d.table.Ticks() == 0 {
+		return nil
+	}
+	var out []app.Target
+	for _, t := range d.book.List {
+		if d.table.Ticked(t.Address) {
+			out = append(out, t)
+		}
+	}
+	return out
+}
+
+// several says that the right column is about those ticked.
+func (d *targetsDialog) several() bool { return !d.adding && d.table.Ticks() > 1 }
+
+func targetAddresses(list []app.Target) []string {
+	out := make([]string, len(list))
+	for i, t := range list {
+		out[i] = t.Address
+	}
+	return out
+}
+
+// openTargets opens the window on every target, sorted as it was and on the
+// target that was open, and reads the library's presets.
+func (u *ui) openTargets(started bool) {
 	d := &u.targets
-	from, to := d.editing, strings.TrimSpace(d.editAddress.Text())
-	if from == "" {
+	at, by, end, sorted, run := d.at, d.sortBy, d.sortEnd, d.table.Sort.On, d.add.run
+	left, right, widths := d.left.width, d.right.width, d.table.Widths()
+	*d = targetsDialog{open: true, book: u.app.Targets(), at: at, sortBy: by, sortEnd: end, stale: true}
+	// What was arranged stays from one opening to the next.
+	d.left.width, d.right.width = left, right
+	d.table.SetWidths(widths)
+	// A detection the window was closed on never answers this one.
+	d.add.run = run
+	if !sorted {
+		d.sortBy = colAddress
+	}
+	d.side.Axis = layout.Vertical
+	d.groupName.SingleLine, d.groupName.Submit = true, true
+	if _, ok := d.find(d.at); !ok {
+		d.at = ""
+	}
+	if len(d.book.List) == 0 {
+		u.startAdding()
+	}
+	if !started {
 		return
 	}
-	if to == "" || to == from {
-		d.editing = ""
+	src := u.app
+	go func() {
+		list := bindable(src.ListPresets())
+		u.m.post(func() { d.presets = list })
+	}()
+}
+
+// closeTargets keeps what was being typed and closes the window.
+func (u *ui) closeTargets() {
+	if !u.targets.open {
 		return
 	}
-	if u.changeTargets(func(b *app.TargetBook) error { return b.Rename(from, to) }) != nil {
+	u.keepTarget()
+	u.targets.add.stop()
+	u.targets.open = false
+}
+
+// changeTargets writes a change and reads the targets back; the header's
+// count follows. What is refused is said.
+func (u *ui) changeTargets(change func(*app.TargetBook) error) error {
+	err := u.app.ChangeTargets(change)
+	var dup *app.DuplicateTargetError
+	switch {
+	case errors.As(err, &dup):
+		u.m.tell(message{key: "targets.duplicateAddress", args: []any{"address", u.anon.shownAddr(dup.Address)}}, kit.StateBad)
+	case err != nil:
+		u.m.tell(message{text: err.Error()}, kit.StateBad)
+	default:
+		u.readTargets(u.app.Targets())
+		u.m.refreshHead()
+	}
+	return err
+}
+
+// readTargets takes the targets as they are now written.
+func (u *ui) readTargets(b *app.TargetBook) {
+	u.targets.book, u.targets.stale = b, true
+}
+
+// checkOf is what the last test of a target gave.
+func (u *ui) checkOf(address string) targetCheck {
+	if c := u.checks[address]; c != nil {
+		return *c
+	}
+	return targetCheck{}
+}
+
+// stateOf is what a target's mark says.
+func (u *ui) stateOf(t app.Target) targetState {
+	c := u.checkOf(t.Address)
+	switch {
+	case !t.Enabled:
+		return targetOff
+	case c.running:
+		return targetAsked
+	case c.At.IsZero():
+		return targetUntested
+	case c.Error != "":
+		return targetSilent
+	}
+	return targetAnswers
+}
+
+// forgetChecks drops what the tests of these targets gave: they are asked
+// another way now, or are another device.
+func (u *ui) forgetChecks(addresses ...string) {
+	for _, a := range addresses {
+		delete(u.checks, a)
+	}
+	u.targets.stale = true
+}
+
+// testTargets asks each of these targets whether it answers, with its own
+// identifiers, several at once.
+func (u *ui) testTargets(addresses ...string) {
+	var todo []string
+	if u.checks == nil {
+		u.checks = map[string]*targetCheck{}
+	}
+	for _, a := range addresses {
+		c := u.checks[a]
+		if c == nil {
+			c = &targetCheck{}
+			u.checks[a] = c
+		}
+		if !c.running {
+			c.running = true
+			todo = append(todo, a)
+		}
+	}
+	if len(todo) == 0 {
 		return
 	}
-	d.editing = ""
-	if s, ok := d.status[from]; ok {
-		d.status[to] = s
-		delete(d.status, from)
+	u.tests.total += len(todo)
+	u.targets.stale = true
+	src := u.app
+	go func() {
+		slots := make(chan struct{}, targetsAtOnce)
+		for _, address := range todo {
+			slots <- struct{}{}
+			go func() {
+				defer func() { <-slots }()
+				got := src.CheckTarget(context.Background(), address)
+				u.m.post(func() { u.targetChecked(address, got) })
+			}()
+		}
+	}()
+}
+
+// targetChecked keeps what a test gave. One alone is said by the target's own
+// line and panel; the last of several says how many answered.
+func (u *ui) targetChecked(address string, got app.TargetCheck) {
+	t := &u.tests
+	t.done++
+	if got.Error != "" {
+		t.silent++
 	}
-	delete(d.rows, from)
-	if d.presetFor == from {
-		d.presetFor = ""
+	// A target removed or renamed meanwhile has no result to keep.
+	if c := u.checks[address]; c != nil {
+		*c = targetCheck{TargetCheck: got}
+	}
+	u.targets.stale = true
+	if t.done < t.total {
+		return
+	}
+	if t.total > 1 {
+		state := kit.StateGood
+		if t.silent > 0 {
+			state = kit.StateWarn
+		}
+		u.m.tell(message{key: "native.targets.tested", args: []any{"answer", t.total - t.silent, "silent", t.silent}}, state)
+	}
+	*t = targetTests{}
+}
+
+// presetBinding is a preset to bind to a target.
+type presetBinding struct{ file, address string }
+
+// bindPresets binds presets one after the other, each with its target's
+// identifiers, and says once what came of them; the window stays open, and the
+// dashboards appear in the targets' panels.
+func (u *ui) bindPresets(list ...presetBinding) {
+	d := &u.targets
+	if len(list) == 0 || d.binding {
+		return
+	}
+	d.binding = true
+	src, address := u.app, u.anon.shownAddr(list[0].address)
+	go func() {
+		var failed int
+		var why error
+		for _, b := range list {
+			if _, err := src.BindPreset(b.file, b.address); err != nil {
+				failed, why = failed+1, cmp.Or(why, err)
+			}
+		}
+		switch {
+		case why != nil && len(list) == 1:
+			u.m.tell(message{text: why.Error()}, kit.StateBad)
+		case why != nil:
+			u.m.tell(message{key: "native.targets.notBound", args: []any{"count", failed, "error", why.Error()}}, kit.StateBad)
+		case len(list) == 1:
+			u.m.tell(message{key: "targets.presetBound", args: []any{"address", address}}, kit.StateGood)
+		default:
+			u.m.tell(message{key: "native.targets.bound", args: []any{"count", len(list)}}, kit.StateGood)
+		}
+		u.m.post(func() { u.targets.binding = false })
+	}()
+}
+
+// targetRenamed follows a target to its new address, wherever the window
+// remembers it.
+func (u *ui) targetRenamed(from, to string) {
+	d := &u.targets
+	u.forgetChecks(from)
+	if d.table.Ticked(from) {
+		d.table.Tick(to)
+		d.table.Untick(from)
+	}
+	if d.at == from {
+		d.at = to
+	}
+	if d.one.of == from {
+		d.one.of = to
+	}
+	if d.overridesFor == from {
+		d.overridesFor = ""
+	}
+	if u.ops.only == from {
+		u.ops.only = to
 	}
 }
 
-// escape closes what is on top: the question, the import, the address or
-// the group being named, else the dialog.
-func (d *targetsDialog) escape() {
+// removeTargets deletes targets, with what is kept of them; the row under the
+// one that was open opens.
+func (u *ui) removeTargets(gone ...string) {
+	d := &u.targets
+	next := d.after(gone)
+	if u.changeTargets(func(b *app.TargetBook) error { b.Remove(gone...); return nil }) != nil {
+		return
+	}
+	for _, a := range gone {
+		delete(u.checks, a)
+		d.table.Untick(a)
+		if u.ops.only == a {
+			u.ops.only = ""
+		}
+	}
+	d.showing = false
+	if slices.Contains(gone, d.at) {
+		d.at, d.one.of, d.overridesFor = next, "", ""
+	}
+}
+
+// after is the target shown under the last of those gone, or over the first of
+// them when there is none.
+func (d *targetsDialog) after(gone []string) string {
+	view := d.table.Rows()
+	last, first := -1, -1
+	for p, r := range view {
+		if r < len(d.rows) && slices.Contains(gone, d.rows[r].Address) {
+			if last = p; first < 0 {
+				first = p
+			}
+		}
+	}
 	switch {
-	case d.question != noQuestion:
-		d.question = noQuestion
-	case d.importing:
-		d.importing = false
-	case d.editing != "":
-		d.editing = ""
+	case last < 0:
+		return ""
+	case last+1 < len(view):
+		return d.rows[view[last+1]].Address
+	case first > 0:
+		return d.rows[view[first-1]].Address
+	}
+	return ""
+}
+
+// inScope says whether the table shows a target.
+func (u *ui) inScope(t app.Target) bool {
+	d := &u.targets
+	switch d.scope.kind {
+	case scopeGroup:
+		return d.book.GroupOf(t.Address) == d.scope.id
+	case scopeSilent:
+		return u.stateOf(t) == targetSilent
+	case scopeUntested:
+		return u.stateOf(t) == targetUntested
+	case scopeOff:
+		return !t.Enabled
+	case scopeSite:
+		return strings.EqualFold(d.book.Place(t.Address).Site, d.scope.id)
+	case scopeUnplaced:
+		return d.book.Place(t.Address).Empty()
+	}
+	return true
+}
+
+// arrangeTargets works out what the window shows, when something changed: the
+// counts on the left, the rows and the columns of the table.
+func (u *ui) arrangeTargets() {
+	d := &u.targets
+	if !d.stale && d.masked == u.anon.on {
+		return
+	}
+	d.stale, d.masked = false, u.anon.on
+	d.version++
+	c := targetTally{groups: map[string]int{}}
+	sites := map[string]int{}
+	for _, t := range d.book.List {
+		c.groups[d.book.GroupOf(t.Address)]++
+		switch u.stateOf(t) {
+		case targetOff:
+			c.off++
+		case targetSilent:
+			c.silent++
+		case targetUntested:
+			c.untested++
+		}
+		if t.Enabled {
+			c.on++
+		}
+		p := d.book.Place(t.Address)
+		if p.Empty() {
+			c.unplaced++
+		}
+		if p.Site != "" {
+			// "Siège" and "siège" are one site, under the first name met.
+			i, ok := sites[strings.ToLower(p.Site)]
+			if !ok {
+				i = len(c.sites)
+				sites[strings.ToLower(p.Site)] = i
+				c.sites = append(c.sites, siteTally{name: p.Site})
+			}
+			c.sites[i].n++
+		}
+	}
+	slices.SortFunc(c.sites, func(a, b siteTally) int { return kit.NaturalCompare(a.name, b.name) })
+	d.tally = c
+	// What was looked at may be gone: a group deleted, a site no longer named.
+	switch k := d.scope; {
+	case k.kind == scopeGroup && !slices.ContainsFunc(d.book.Groups, func(g app.TargetGroup) bool { return g.ID == k.id }),
+		k.kind == scopeSite && !slices.ContainsFunc(c.sites, func(s siteTally) bool { return strings.EqualFold(s.name, k.id) }),
+		k.kind == scopeUnplaced && !c.placed(len(d.book.List)):
+		d.scope = targetScope{}
+	}
+	d.rows = d.rows[:0:0]
+	for _, t := range d.book.List {
+		if u.inScope(t) {
+			d.rows = append(d.rows, t)
+		}
+	}
+	d.chooseColumns(d.room)
+}
+
+// targetColumns is each column's width in dp, in the order they are shown.
+var targetColumns = [...]int{colTick: 40, colState: 96, colName: 130, colAddress: 136, colPlace: 150, colGroup: 112, colAccess: 128}
+
+// targetColumnIDs is what the width a person gives each is kept under.
+var targetColumnIDs = [...]string{colTick: "tick", colState: "state", colName: "name", colAddress: "address", colPlace: "place", colGroup: "group", colAccess: "access"}
+
+// chooseColumns is the columns there is something to say in and room for:
+// width is what the table has, in dp. Those that do not fit go, the least
+// needed first, rather than a table to scroll across: the panel says it all.
+func (d *targetsDialog) chooseColumns(width int) {
+	cols := []int{colTick, colState, colName, colAddress}
+	if d.tally.placed(len(d.book.List)) {
+		cols = append(cols, colPlace)
+	}
+	if len(d.book.Groups) > 1 {
+		cols = append(cols, colGroup)
+	}
+	cols = append(cols, colAccess)
+	// One made narrower leaves room for the others; one made wider takes none
+	// of theirs, the table scrolling across then.
+	d.fitted = d.table.Widths()
+	takes := func(c int) int {
+		if w, ok := d.fitted[targetColumnIDs[c]]; ok {
+			return min(targetColumns[c], int(w))
+		}
+		return targetColumns[c]
+	}
+	total := 0
+	for _, c := range cols {
+		total += takes(c)
+	}
+	for _, c := range []int{colGroup, colAccess, colPlace} {
+		if i := slices.Index(cols, c); width > 0 && total > width && i >= 0 {
+			cols, total = slices.Delete(cols, i, i+1), total-takes(c)
+		}
+	}
+	d.room, d.cols = width, cols
+	by := slices.Index(cols, d.sortBy)
+	d.table.Sort = kit.TableSort{On: true, Col: by, Desc: d.sortEnd}
+	if by < 0 {
+		d.table.Sort = kit.TableSort{On: true, Col: slices.Index(cols, colAddress)}
+	}
+	d.version++
+}
+
+// addressOrder is an address as the table sorts it: IPv4, IPv6, then names,
+// the port last.
+func addressOrder(address string) string {
+	host, port := netaddr.SplitTarget(address, 0)
+	at := " " + strconv.Itoa(int(port))
+	ip, err := netip.ParseAddr(host)
+	switch {
+	case err != nil:
+		return "9 " + strings.ToLower(host) + at
+	case ip.Is4():
+		return "4 " + host + at
+	}
+	return "6 " + ip.StringExpanded() + at
+}
+
+// escapeTargets steps back one thing at a time: the question, the identifiers
+// being edited, the addresses being added, a group being named, a field being
+// typed in, the rows ticked, the panel over the table, then the window.
+func (u *ui) escapeTargets(gtx C) {
+	d := &u.targets
+	switch {
+	case d.question != nil:
+		d.question = nil
 	case d.overridesFor != "":
 		d.overridesFor = ""
-	case d.renaming != "":
-		d.renaming = ""
-	case d.naming:
-		d.naming = false
+	case d.adding && len(d.book.List) > 0:
+		u.stopAdding()
+	case d.naming || d.renaming != "":
+		d.naming, d.renaming = false, ""
+	case d.one.revert(d.book):
+		gtx.Execute(key.FocusCmd{Tag: &d.table})
+	case d.table.Ticks() > 0:
+		d.table.Release()
+	case d.over && d.showing:
+		d.showing = false
 	default:
-		d.open = false
+		u.closeTargets()
 	}
 }
 
-// updateTargets reads what was done in the dialog since the last frame.
+// updateTargets reads what was done in the window since the last frame.
 func (u *ui) updateTargets(gtx C, f frame) {
 	d := &u.targets
-	if d.question != noQuestion {
+	if d.question != nil {
 		u.updateQuestion(gtx)
 		return
 	}
-	if d.importing {
-		u.updateImport(gtx)
-		return
-	}
 	if d.dlg.Dismissed(gtx) {
-		d.open = false
+		u.closeTargets()
 		return
 	}
-
-	// The tabs: a click shows a group, a double click on one of the
-	// operator's renames it.
-	if d.all.Clicked(gtx) {
-		d.group = ""
+	// A field left is written before anything else is read: what comes next
+	// may open another target.
+	u.updateTargetFields(gtx)
+	u.updateScope(gtx)
+	u.updateTargetsHead(gtx, f)
+	u.updateTargetTable(gtx)
+	switch {
+	case d.adding:
+		u.updateAdding(gtx, f)
+	case d.several():
+		u.updateBulk(gtx, f)
+	default:
+		u.updateDetail(gtx, f)
 	}
-	for _, g := range d.book.Groups {
-		t := d.tab(g.ID)
-		for {
-			c, ok := t.click.Update(gtx)
-			if !ok {
-				break
-			}
-			d.group = g.ID
-			if c.NumClicks > 1 && g.ID != "default" {
-				d.renaming = g.ID
-				d.rename.SetText(g.Name)
-				gtx.Execute(key.FocusCmd{Tag: &d.rename})
-			}
+	if d.back.Clicked(gtx) {
+		d.showing = false
+	}
+	if d.openPane.Clicked(gtx) {
+		d.showing = true
+	}
+	if !d.open {
+		return
+	}
+	u.arrangeTargets()
+	u.followTarget()
+}
+
+// updateScope reads the left column.
+func (u *ui) updateScope(gtx C) {
+	d := &u.targets
+	look := func(s targetScope) {
+		if d.scope != s {
+			d.scope, d.stale = s, true
 		}
-		if t.del.Clicked(gtx) && g.ID != "default" {
-			d.question, d.questionGroup = askDeleteGroup, g.ID
+		d.naming, d.renaming = false, ""
+	}
+	for s, c := range d.lines {
+		if c.Clicked(gtx) {
+			look(s)
 		}
+	}
+	if d.scopes.Update(gtx, len(d.offered)) && d.scopes.Selected < len(d.offered) {
+		look(d.offered[d.scopes.Selected])
 	}
 	if d.newGroup.Clicked(gtx) {
-		d.naming = !d.naming
+		d.naming, d.renaming = !d.naming, ""
 		d.groupName.SetText("")
 		if d.naming {
 			gtx.Execute(key.FocusCmd{Tag: &d.groupName})
 		}
 	}
-	if submitted(gtx, &d.groupName) || d.groupOK.Clicked(gtx) {
-		if name := strings.TrimSpace(d.groupName.Text()); name != "" {
-			var id string
-			if u.changeTargets(func(b *app.TargetBook) error {
-				var err error
-				id, err = b.AddGroup(name, time.Now())
-				return err
-			}) == nil {
-				d.naming, d.group = false, id
+	own := d.scope.kind == scopeGroup && d.scope.id != "default"
+	if d.editGroup.Clicked(gtx) && own {
+		d.naming, d.renaming = false, d.scope.id
+		for _, g := range d.book.Groups {
+			if g.ID == d.scope.id {
+				d.groupName.SetText(g.Name)
 			}
 		}
+		d.groupName.SetCaret(d.groupName.Len(), 0)
+		gtx.Execute(key.FocusCmd{Tag: &d.groupName})
 	}
-	if d.groupCancel.Clicked(gtx) {
-		d.naming = false
+	if d.dropGroup.Clicked(gtx) && own {
+		d.question = &targetQuestion{group: d.scope.id}
 	}
-	if submitted(gtx, &d.rename) || d.renameOK.Clicked(gtx) {
-		id, name := d.renaming, d.rename.Text()
-		if strings.TrimSpace(name) != "" {
-			_ = u.changeTargets(func(b *app.TargetBook) error { b.RenameGroup(id, name); return nil })
-		}
-		d.renaming = ""
+	if done, ok := submitted(gtx, &d.groupName), d.groupOK.Clicked(gtx); (done || ok) && (d.naming || d.renaming != "") {
+		u.nameGroup()
 	}
-	if d.renameCancel.Clicked(gtx) {
-		d.renaming = ""
-	}
+}
 
-	// The actions over the list.
+// nameGroup makes the group being named, or gives the one renamed its name.
+func (u *ui) nameGroup() {
+	d := &u.targets
+	name, id := strings.TrimSpace(d.groupName.Text()), d.renaming
+	if name == "" {
+		return
+	}
+	err := u.changeTargets(func(b *app.TargetBook) error {
+		if id != "" {
+			b.RenameGroup(id, name)
+			return nil
+		}
+		var err error
+		id, err = b.AddGroup(name, time.Now())
+		return err
+	})
+	if err == nil {
+		d.naming, d.renaming = false, ""
+		d.scope = targetScope{scopeGroup, id}
+	}
+}
+
+// updateTargetsHead reads the title bar's buttons.
+func (u *ui) updateTargetsHead(gtx C, f frame) {
+	d := &u.targets
 	if d.testAll.Clicked(gtx) && f.started {
 		var on []string
 		for _, t := range d.book.List {
@@ -573,118 +793,92 @@ func (u *ui) updateTargets(gtx C, f frame) {
 		u.testTargets(on...)
 	}
 	if d.importBtn.Clicked(gtx) {
-		d.importing = true
-		d.importText.SetText("")
-		gtx.Execute(key.FocusCmd{Tag: &d.importText})
-	}
-	if d.switchShown.Clicked(gtx) {
-		shown, on := d.shown(), true
-		at := make([]string, len(shown))
-		for i, t := range shown {
-			at[i] = t.Address
-			on = on && !t.Enabled
-		}
-		_ = u.changeTargets(func(b *app.TargetBook) error { b.SetEnabledAll(on, at...); return nil })
-	}
-	if d.deleteShown.Clicked(gtx) {
-		if shown := d.shown(); len(shown) > 0 {
-			d.question, d.questionCount = askDeleteShown, len(shown)
-			d.doomed = d.doomed[:0]
-			for _, t := range shown {
-				d.doomed = append(d.doomed, t.Address)
-			}
-		}
+		u.keepTarget()
+		u.startAdding()
+		u.openTargetList()
 	}
 	if d.addBtn.Clicked(gtx) {
-		d.adding = !d.adding
-		if d.adding {
-			gtx.Execute(key.FocusCmd{Tag: &d.address})
-		}
-	}
-
-	// The add form.
-	if d.profile.Update(gtx, 1+len(d.book.Profiles)) {
-		d.identity = nil
-	}
-	if d.detect.Clicked(gtx) && f.started {
-		u.identify()
-	}
-	if (submitted(gtx, &d.address) || submitted(gtx, &d.label) || d.add.Clicked(gtx)) && d.adding {
-		u.addTarget()
-	}
-
-	// The rows.
-	for _, t := range d.book.List {
-		u.updateRow(gtx, f, t)
-	}
-	if submitted(gtx, &d.editAddress) || d.editOK.Clicked(gtx) {
-		u.saveAddress()
-	}
-	if d.editCancel.Clicked(gtx) {
-		d.editing = ""
-	}
-	u.updateOverrides(gtx)
-	if d.rowBind.Clicked(gtx) && f.started && !d.rowBinding {
-		if i := d.rowPreset.Selected - 1; i >= 0 && i < len(d.presets) && d.presetFor != "" {
-			u.bindPreset(d.presets[i].File, d.presetFor, &d.rowBinding)
+		u.keepTarget()
+		if d.adding && len(d.book.List) > 0 && !d.over {
+			u.stopAdding()
+		} else {
+			u.startAdding()
+			gtx.Execute(key.FocusCmd{Tag: &d.add.text})
 		}
 	}
 }
 
-// updateRow reads what was done to one target's row, and brings its
-// controls to what is written.
-func (u *ui) updateRow(gtx C, f frame, t app.Target) {
+// updateTargetTable reads the table: what is open follows the row pressed or
+// reached with the arrows, and those ticked are what the panel is about.
+func (u *ui) updateTargetTable(gtx C) {
 	d := &u.targets
-	r := d.row(t.Address)
-	address := t.Address
-	if r.enabled.Update(gtx) {
-		on := r.enabled.Value
-		_ = u.changeTargets(func(b *app.TargetBook) error { b.SetEnabled(address, on); return nil })
-	} else {
-		r.enabled.Value = t.Enabled
-	}
-	// The label is written when Enter is pressed or the field is left.
-	focused := gtx.Focused(&r.label)
-	if submitted(gtx, &r.label) {
-		gtx.Execute(key.FocusCmd{})
-		focused = false
-	}
-	if r.focused && !focused && strings.TrimSpace(r.label.Text()) != t.Label {
-		label := r.label.Text()
-		_ = u.changeTargets(func(b *app.TargetBook) error { b.SetLabel(address, label); return nil })
-	} else if !focused && r.label.Text() != t.Label {
-		r.label.SetText(t.Label)
-	}
-	r.focused = focused
-	if len(d.book.Groups) > 1 {
-		if r.group.Update(gtx, len(d.book.Groups)) {
-			g := d.book.Groups[r.group.Selected].ID
-			_ = u.changeTargets(func(b *app.TargetBook) error { b.Move(address, g); return nil })
-		} else if !r.group.Open() {
-			r.group.Selected = max(0, slices.IndexFunc(d.book.Groups, func(g app.TargetGroup) bool { return g.ID == d.book.GroupOf(address) }))
+	for _, ev := range d.table.Update(gtx) {
+		switch ev.Kind {
+		case kit.TableClick, kit.TableDouble:
+			if d.adding && len(d.book.List) > 0 {
+				u.stopAdding()
+			}
+			if ev.Row >= 0 && ev.Col >= 0 && ev.Col < len(d.cols) && d.cols[ev.Col] != colTick {
+				d.showing = true
+			}
+		case kit.TableSorted:
+			d.sortBy, d.sortEnd = d.cols[d.table.Sort.Col], d.table.Sort.Desc
+		case kit.TableKey:
+			switch ev.Name {
+			case key.NameDeleteForward:
+				u.askDelete()
+			case key.NameReturn, key.NameEnter:
+				d.showing = true
+			}
 		}
 	}
-	if r.edit.Clicked(gtx) {
-		d.editing = address
-		d.editAddress.SetText(address)
-		gtx.Execute(key.FocusCmd{Tag: &d.editAddress})
+	if c := d.table.Cursor(); c >= 0 && c < len(d.rows) && d.rows[c].Address != d.seen {
+		d.seen = d.rows[c].Address
+		u.openTarget(d.seen)
 	}
-	if r.preset.Clicked(gtx) {
-		u.openPresetRow(address)
+	// The one left ticked is the one the panel is about.
+	if list := d.chosen(); len(list) == 1 {
+		u.openTarget(list[0].Address)
 	}
-	if r.overrides.Clicked(gtx) {
-		u.openOverrides(t)
+}
+
+// openTarget shows a target in the panel, once what was being typed of the one
+// before is kept.
+func (u *ui) openTarget(address string) {
+	d := &u.targets
+	if d.at == address {
+		return
 	}
-	if r.test.Clicked(gtx) && f.started && t.Enabled {
-		u.testTargets(address)
+	u.keepTarget()
+	d.at, d.overridesFor, d.one.picking = address, "", false
+}
+
+// followTarget makes sure that a target is open when there is one, and that the
+// table shows which.
+func (u *ui) followTarget() {
+	d := &u.targets
+	if _, ok := d.find(d.at); !ok {
+		d.at = ""
+		if view := d.table.Rows(); len(view) > 0 && view[0] < len(d.rows) {
+			d.at = d.rows[view[0]].Address
+		} else if len(d.rows) > 0 {
+			d.at = d.rows[0].Address
+		}
 	}
-	if r.sheet.Clicked(gtx) && f.started {
-		u.openSheet(address, "")
+	if d.at != "" && d.table.Ticks() == 0 && !d.table.Selected(d.at) {
+		d.table.Select(d.at)
+		d.seen = d.at
 	}
-	if r.del.Clicked(gtx) {
-		_ = u.changeTargets(func(b *app.TargetBook) error { b.Remove(address); return nil })
-		delete(d.rows, address)
-		delete(d.status, address)
+	d.one.load(d.book, d.at)
+}
+
+// askDelete asks before deleting what the panel is about.
+func (u *ui) askDelete() {
+	d := &u.targets
+	if list := d.chosen(); len(list) > 0 {
+		d.question = &targetQuestion{doomed: targetAddresses(list)}
+	} else if _, ok := d.find(d.at); ok {
+		d.question = &targetQuestion{doomed: []string{d.at}}
 	}
 }
 
@@ -702,60 +896,14 @@ func (u *ui) updateQuestion(gtx C) {
 func (u *ui) questionAnswered(yes bool) {
 	d := &u.targets
 	q := d.question
-	d.question = noQuestion
-	if !yes {
-		return
+	d.question = nil
+	switch {
+	case !yes || q == nil:
+	case q.group != "":
+		_ = u.changeTargets(func(b *app.TargetBook) error { b.RemoveGroup(q.group); return nil })
+	default:
+		u.removeTargets(q.doomed...)
 	}
-	switch q {
-	case askDeleteGroup:
-		id := d.questionGroup
-		if u.changeTargets(func(b *app.TargetBook) error { b.RemoveGroup(id); return nil }) == nil && d.group == id {
-			d.group = ""
-		}
-	case askDeleteShown:
-		gone := slices.Clone(d.doomed)
-		_ = u.changeTargets(func(b *app.TargetBook) error { b.Remove(gone...); return nil })
-		for _, a := range gone {
-			delete(d.rows, a)
-			delete(d.status, a)
-		}
-	}
-}
-
-// updateImport reads the import dialog.
-func (u *ui) updateImport(gtx C) {
-	d := &u.targets
-	if d.importDlg.Dismissed(gtx) || d.importCancel.Clicked(gtx) {
-		d.importing = false
-		return
-	}
-	if d.importOK.Clicked(gtx) {
-		if said := u.importList(); said != "" {
-			u.toasts.Add(said, kit.StateGood, gtx.Now)
-		}
-	}
-}
-
-// importList adds every line of the import into the group shown, and says
-// how many were added and skipped; "" when nothing was written.
-func (u *ui) importList() string {
-	d := &u.targets
-	text, group := d.importText.Text(), d.group
-	if strings.TrimSpace(text) == "" {
-		return ""
-	}
-	if group == "" {
-		group = "default"
-	}
-	var added, skipped int
-	if u.changeTargets(func(b *app.TargetBook) error {
-		added, skipped = b.Import(text, group)
-		return nil
-	}) != nil {
-		return ""
-	}
-	d.importing = false
-	return u.tr.T("targets.import.result", "added", added, "skipped", skipped)
 }
 
 // submitted reads fields, and says whether Enter was pressed in one of them

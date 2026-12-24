@@ -134,3 +134,29 @@ func TestStoppingDuringTheSpreadIsImmediate(t *testing.T) {
 		t.Errorf("stopping took %v; it waited out the spread instead of cancelling it", d.Round(time.Millisecond))
 	}
 }
+
+// The second round is a whole period after the first, however late the first
+// was. The clock used to start before the spread, and a session whose slot fell
+// at the end of its period asked twice within milliseconds: a rate over those is
+// mostly how long the device took to answer.
+func TestTheSecondRoundIsAPeriodAfterTheFirst(t *testing.T) {
+	const interval = 400 * time.Millisecond
+	id := ""
+	for i := 0; id == ""; i++ {
+		if s := fmt.Sprintf("late-%d", i); startSpread(s, interval) > interval*9/10 {
+			id = s
+		}
+	}
+	asked := make(chan time.Time, 16)
+	s := NewScheduler()
+	s.Start(SessionSpec{ID: id, OIDs: []string{"1.3"}, Targets: []string{"a"}, Interval: interval,
+		Fetch: func(context.Context, []string, []string) []Reading {
+			asked <- time.Now()
+			return nil
+		}})
+	defer s.StopAll()
+	first := <-asked
+	if gap := (<-asked).Sub(first); gap < interval*3/4 {
+		t.Errorf("asked again after %v, with a period of %v", gap, interval)
+	}
+}

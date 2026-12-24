@@ -192,6 +192,36 @@ func (s *Scheduler) loop(ctx context.Context, h *handle, spec SessionSpec) {
 	defer close(h.done)
 
 	last := map[string]lastSample{}
+	// Spread the first poll, then keep the promise of a prompt first point.
+	//
+	// Measured before this existed: twenty sessions started back to back — which
+	// is exactly what resumeActiveSessions does after a reboot — took their
+	// first tick with a spread of 0 ms. Every device asked at once, every insert
+	// arriving at once on a database with one writer and a four-connection pool.
+	//
+	// The offset is DERIVED FROM THE SESSION ID, not drawn at random: a session
+	// lands in the same slot on every restart, so the spread is stable and can
+	// be asserted rather than hoped for. Two sessions can still collide; twenty
+	// cannot all collide.
+	//
+	// Bounded by startSpreadWindow rather than by the interval, because the
+	// comment this replaces was right: waiting a full interval for the first
+	// point makes a slow monitoring look broken, and an hourly session must not
+	// take an hour to show anything.
+	if d := startSpread(spec.ID, spec.Interval); d > 0 {
+		timer := time.NewTimer(d)
+		select {
+		case <-ctx.Done():
+			timer.Stop()
+			return
+		case <-timer.C:
+		}
+	}
+
+	// Started once the first round is due and not before: the second is a period
+	// after it, and sessions resumed together stay spread. Started before, the
+	// two could be milliseconds apart, and a rate over those is mostly how long
+	// the device took to answer.
 	ticker := time.NewTicker(spec.Interval)
 	defer ticker.Stop()
 
@@ -219,31 +249,6 @@ func (s *Scheduler) loop(ctx context.Context, h *handle, spec SessionSpec) {
 		}
 	}
 
-	// Spread the first poll, then keep the promise of a prompt first point.
-	//
-	// Measured before this existed: twenty sessions started back to back — which
-	// is exactly what resumeActiveSessions does after a reboot — took their
-	// first tick with a spread of 0 ms. Every device asked at once, every insert
-	// arriving at once on a database with one writer and a four-connection pool.
-	//
-	// The offset is DERIVED FROM THE SESSION ID, not drawn at random: a session
-	// lands in the same slot on every restart, so the spread is stable and can
-	// be asserted rather than hoped for. Two sessions can still collide; twenty
-	// cannot all collide.
-	//
-	// Bounded by startSpreadWindow rather than by the interval, because the
-	// comment this replaces was right: waiting a full interval for the first
-	// point makes a slow monitoring look broken, and an hourly session must not
-	// take an hour to show anything.
-	if d := startSpread(spec.ID, spec.Interval); d > 0 {
-		timer := time.NewTimer(d)
-		select {
-		case <-ctx.Done():
-			timer.Stop()
-			return
-		case <-timer.C:
-		}
-	}
 	report(guard.observe(s.safeTick(ctx, spec, last)))
 	recadence()
 

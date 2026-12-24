@@ -130,7 +130,7 @@ copy and [the one on the site](https://snmplens.com/comparison.html) cannot disa
 | **Alerts routed to syslog, a webhook or email** | All three | Email (Pro) | Email | Not listed |
 | **Device simulator for testing without hardware** | Built in, 17 models, cabled to each other | Separate product | Not listed | Not listed |
 | **Source code available** | Yes, MIT | No | No | Yes, GPLv2 |
-| **Latest release the project itself dates** | v1.14.1, December 2026 | Not dated on the product page | Not dated on the product page | 0.9, June 2019 |
+| **Latest release the project itself dates** | v1.15.0, December 2026 | Not dated on the product page | Not dated on the product page | 0.9, June 2019 |
 
 Every cell about another product is what that product's own documentation stated on **2026-10-13**:
 [ireasoning.com](https://www.ireasoning.com/mibbrowser.shtml), [manageengine.com](https://www.manageengine.com/products/mibbrowser-free-tool/), [sourceforge.net](https://sourceforge.net/projects/snmpb/). "Not listed" means their feature list does not mention it — a fact about their
@@ -148,6 +148,9 @@ at, is on [the comparison page](https://snmplens.com/comparison.html).
 - **Conceptual tables** — a walk is pivoted into columns and split by INDEX following RFC 2578 §7.7, so `tcpConnTable` reads as four index fields instead of one opaque sub-OID, name-keyed tables show names, and rows sort numerically. Sortable, filterable, exportable to CSV
 - **Row creation and deletion** on tables that define a `RowStatus` column, written as one atomic SET so the agent never sees a half-built row
 - **Smart Value Formatting** — TimeTicks as a readable duration (e.g. `127d 3h 46m`), enumerations as `ethernetCsmacd(6)`, large numbers with thousand separators
+- **Several OIDs in one GET** — one request, so the values are of one instant. *Add to the GET* is in the menus of the MIB tree, the results and the tables. In the native window
+- **Automatic refresh** — a GET or a table read again every 5, 10, 30 or 60 seconds, in place, with what changed marked. In the native window
+- **Walks as files** — save a walk as `.snmprec`, open it again later, or open what `snmpwalk -On` printed: names and tables as for a live one, with no device asked. In the native window
 - **Result Filtering** — regex-capable filter bar on WALK/GETBULK results to search across OIDs, names, types, and values
 - **One-click Copy** — copy any OID, value, or target to clipboard with a single click
 - **Device Comparison** — side-by-side multi-target comparison with delta and percentage differences
@@ -239,8 +242,9 @@ at, is on [the comparison page](https://snmplens.com/comparison.html).
 
 - **Event journal** — traps, threshold episodes opened and resolved, devices that stopped answering, deliveries that failed. Filterable and exportable
 - **Routing rules** — match on category, severity, source and OID prefix, with priorities, a "stop here" flag and quiet hours in your own timezone
-- **Destinations** — syslog (UDP, TCP, or TLS per RFC 5425, with mutual TLS), webhook (bearer token, custom headers), and email (implicit TLS or STARTTLS). Each accepts a CA certificate, so an internal collector can be trusted without turning verification off
+- **Destinations** — syslog (UDP, TCP, or TLS per RFC 5425, with mutual TLS), webhook (bearer token, custom headers), email (implicit TLS or STARTTLS), and another manager as an SNMP trap. The first three accept a CA certificate, so an internal collector can be trusted without turning verification off
 - **Message templates** — per destination, over a fixed list of variables. A webhook can send its own JSON — which is how you talk to Slack, Teams or Alertmanager — with a preview rendered by the same code that sends it
+- **Trap forwarding** — the traps a rule lets through are sent on to another manager in SNMPv1, v2c or v3, as traps or acknowledged INFORMs, with the values they came with and the address of the device they are from. Never back to where they came from, and the same trap once a minute at most, so two managers may forward to each other. Set up in the native window
 - **Durable outbox** — deliveries survive a closed window or an unreachable relay, with retries and backoff. A delivery log shows what was sent, what is waiting, and what was given up on, with a retry button
 
 ### Trap Management
@@ -253,13 +257,14 @@ at, is on [the comparison page](https://snmplens.com/comparison.html).
 
 ### Network Tools
 
-- **CIDR Discovery** — scan IP ranges for SNMP-responsive devices
+- **CIDR Discovery** — scan IP ranges for SNMP-responsive devices. In the native window, one scan tries the default identifiers and every credential profile you tick, says which one each device answered to, and adds it to the targets with it; a community is sent only where no SNMPv3 user was accepted
 - **IP scanner** — every host that answers on a range, whether or not it speaks SNMP: an echo request and a TCP connection to the ports you choose, then its name by reverse DNS, its MAC address, the round trip and TTL, and the ports open. Prefixes, spans (`10.0.0.10-50`) and lists, IPv4 or IPv6, up to 65 536 addresses; add what it found to the targets or export it to CSV. In the native window
 - **A bench of simulated devices, cabled** — plug simulated devices into each other port to port: each names the other in LLDP and CDP at the address it answers on, switches learn what is behind each cable in its VLAN, and the Catalyst 9300 core routes the bench's VLANs, its ARP cache holding every station's address. The network map and the port map can be tried end to end without hardware; a Cisco answers its MAC table per VLAN (`public@10`, context `vlan-10`) as IOS does
 - **Network map** — the devices you list and what their LLDP and CDP neighbours say, drawn as a graph: switches, routers, access points, phones and servers, each link with the ports at both ends. Optionally follows neighbours to their neighbours, up to three hops and 64 devices. Drag, zoom, export to SVG
 - **Port map** — what is plugged into which port of a switch: MAC addresses from BRIDGE-MIB or Q-BRIDGE-MIB (Cisco read VLAN by VLAN), IP addresses from ARP caches, names by reverse DNS, LLDP and CDP neighbours, uplinks marked. Filter by port, MAC (in any notation), IP or name, and export to CSV
 - **Ping** — cross-platform, no elevated privileges required (pure Go). In the native window, each echo is listed as it is answered or lost, a set number of times or until stopped, with the interval, the timeout, the size and, on Linux, don't-fragment for MTU tests; or TCP connections timed to a port, for a host whose firewall drops ICMP
 - **Traceroute** — hop-by-hop route tracing, over IPv4 or IPv6
+- **DNS lookup, Wake-on-LAN and a subnet calculator** — the records with their TTL and the server that answered; a wake-up packet on every network of this computer, with a list of machines; the range, the masks and the division of an IPv4 or IPv6 network. In the native window
 
 ### Query History
 

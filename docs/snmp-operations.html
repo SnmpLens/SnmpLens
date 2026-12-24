@@ -204,6 +204,27 @@ try {
         walk of two hundred.
       </p>
 
+      <h3>Several OIDs, and reading again</h3>
+      <p>
+        In the native window, a GET takes several OIDs, separated by commas or spaces, and reads
+        them in one request, so that the values are of the same instant.
+        <em>Add to the GET</em> is in the menus of the MIB tree, of the results and of the tables.
+      </p>
+      <p>
+        <em>Refresh every</em> reads a GET or a table again every 5, 10, 30 or 60 seconds, while
+        the tab is open. The values change in place, those that moved are marked, and nothing is
+        added to the history. A round the device does not answer leaves the last values, and
+        says so.
+      </p>
+
+      <h3 id="walk-files">A walk as a file</h3>
+      <p>
+        <em>Save the walk</em> writes it as a <code>.snmprec</code> file, which keeps the type of
+        each value. <em>Open a file…</em> reads one back, or what
+        <code>snmpwalk -On</code> printed: a colleague's walk is named by your MIBs and drawn as
+        tables, with no device asked.
+      </p>
+
       <h3>Writing</h3>
       <p>
         SET writes a value with the wire type worked out from the object's base type in the

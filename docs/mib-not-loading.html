@@ -217,9 +217,9 @@ try {
           <td>MIBs are plain text. Extract the module from the document, or find the <code>.mib</code>.</td>
         </tr>
         <tr>
-          <td>A <strong>zip or gzip</strong> nobody extracted</td>
+          <td>A <strong>gzip</strong>, or a zip inside another, nobody extracted</td>
           <td>It starts with <code>PK</code>, or with the two bytes <code>1f 8b</code></td>
-          <td>Extract it and import the files inside.</td>
+          <td>Extract it and import the files inside. A <code>.zip</code> on its own is imported as it is.</td>
         </tr>
         <tr>
           <td><strong>UTF-16</strong> text</td>
@@ -320,7 +320,7 @@ try {
       <thead><tr><th scope="col">Stage</th><th scope="col">What it means</th></tr></thead>
       <tbody>
         <tr><td><code>read</code></td><td>The bytes could not be obtained — missing, unreadable, a directory.</td></tr>
-        <tr><td><code>content</code></td><td>The bytes are not a MIB. This is the PDF, the HTML page, the zip.</td></tr>
+        <tr><td><code>content</code></td><td>The bytes are not a MIB. This is the PDF, the HTML page, the gzip.</td></tr>
         <tr><td><code>parse</code></td><td>The grammar rejected it, with a line and a column.</td></tr>
         <tr><td><code>imports</code></td><td>It needs a module that is not here, named, with the symbols it wanted.</td></tr>
         <tr><td><code>build</code></td><td>Refused for another reason, with whatever the engine actually said.</td></tr>
@@ -354,7 +354,7 @@ try {
   <div class="note">
     <p style="margin:0 0 0.5rem"><strong>Try it against your own file.</strong></p>
     <p style="margin:0">
-      Drop a MIB onto the window, then look at it in the <a href="mib-library.html#mib-library">MIB
+      Import a MIB, then look at it in the <a href="mib-library.html#mib-library">MIB
       Library</a> or the <a href="mib-editor.html#mib-editor">MIB editor</a>.
       There is also a <a href="demo.html">browser demo</a> if you would rather not install anything
       first. <a href="download.html">Download SnmpLens</a> — free, MIT licensed, Windows, macOS and Linux.

@@ -228,11 +228,11 @@ device's sheet, which shows what step 4 computes. 6. Forwarding, asked for first
 
 Steps 1 to 3 depend on nothing and on each other in nothing.
 
-## To decide
+## Decided
 
-1. **Programs.** As above (the service only runs what an administrator placed), or leave them out entirely.
-2. **Forwarding** in v1 and v2c first, v3 later, or all three at once: decided on 2026-12-23, all three.
-3. **One release or two**: everything together, or steps 1 to 3 with the MIB import first.
+1. **Programs**: kept, with the limits above, the service only running what an administrator placed (2026-12-24).
+2. **Forwarding**: v1, v2c and v3 at once (2026-12-23).
+3. **Releases**: steps 1 to 3, forwarding and the MIB import went out first, in v1.15.0; the rest in a later one.
 
 ## Progress
 

@@ -364,6 +364,18 @@ the service's pipe and not every walk ever kept); the comparisons are `ResultsCo
 translucent fill in Gio is blended in linear light, so a `-subtle` colour at a tenth is a third of it to the eye: what
 the stylesheet washes, the window mixes over its background (`kit.Mix`, whose first colour is the one weighed).
 
+**Three things of the Operations tab are this window's own** (`oprefresh.go`, `opfile.go`, `app.Operation`). A GET's
+field may hold several OIDs (`SplitOIDs`), read in one request (`GetMany`) so that they are one instant of the device: a
+list like a walk's, an OID in error a line of type `Error` that costs the others nothing. Put together by hand or with
+"Add to the GET", they are left alone by a click in the tree. A GET or a table reads itself again at the period chosen,
+a period after the last answer ENDED, only while the tab is drawn, and `Quiet`, or it would fill the history. It is
+taken in place, card by card, so the tables keep their order and their search; a round the device misses leaves the last
+values with the reason; and nothing is read, nor taken, while a row's menu is open, since a menu is about a row by its
+PLACE and one of its actions destroys the row. A walk is opened from a file (`Lifecycle.OpenWalk`, the simulator's reader
+with wider bounds) and saved as a `.snmprec`: `snmp.Result` keeps an OCTET STRING's octets in an unexported field for
+that, since what is shown of a binary string cannot be read back. A file has no device, so nothing that would send is
+offered on it (`opShown.file`), and a table chosen in the tree is drawn from the file.
+
 **The Traps tab is the webview's** (`internal/native/traps.go`, `trapsview.go`). The listener starts
 on the settings' port with the users `trapUsers` builds from the settings opened (`Lifecycle.ListenForTraps`), and the
 reception strip marks a user it refused, as after a save of the SNMP section. A notification arrives as the `newTrap`
@@ -427,6 +439,14 @@ is rounded on its own (`topoHypot`, `float64(a*b)`), because arm64 fuses a produ
 macOS drew a device of a small map a whole unit away. The map's SVG
 is written in Go with the theme's colours.
 
+**A discovery tries several identifiers in this window** (`snmp.DiscoverWith`, `Lifecycle.Discover`): those the person
+already holds, the defaults and the profiles ticked, and never a list of usual communities. An address is tried in two
+phases, each sent at once since a wrong community is met with silence: the SNMPv3 users, then the communities only where
+no user was accepted, because a community travels in clear and a device that knows a user need not be shown one. The
+first answer is kept after a moment for those before it in the list, and the attempts given up have their socket CLOSED,
+gosnmp not looking at its context while it waits; `scanSockets` bounds what is open. A device that gives its engine ID
+and accepts no user is said to be there (`AnswersV3`). What is added to the targets carries the profile it answered to.
+
 **The IP scanner is this window's own** (`internal/native/ipscan.go`, `pkg/ipscan`, `Lifecycle.ScanIPs`), a view of the
 Network tab beside the discovery, which finds what answers SNMP and nothing else: an echo (pro-bing, as the ping) and
 a TCP connection to each port asked, a host there when any is answered — a connection REFUSED included, since only a
@@ -449,6 +469,16 @@ gives up on the first send that fails, retries the same sequence on the next, an
 box is not offered elsewhere. The statistics are one rule (`PingTally`) for the window, counting every reply, and the
 table keeps the newest thousand, following the end unless scrolled from it (`Table.Follow`). The classic window's
 `NetworkPing` is the same ping, a second apart, said at the end.
+
+**The Network tab's Tools are this window's own** (`internal/native/nettools.go`, `design/network-tools.md`): a DNS
+lookup, Wake-on-LAN and a subnet calculator. The lookup is SnmpLens's own question (`pkg/network/dns_system.go`, built
+with `dnsmessage`: UDP with EDNS, then TCP when the answer is cut), because Go's `net.Resolver` gives neither the TTL,
+nor the server that answered, nor the response code; the system's servers are read by Go itself, through the address a
+`Resolver` hands its `Dial`, so no platform code is ours. A name that does not exist is an answer and not a failure.
+The magic packet goes to the broadcast address of EVERY network of the computer (`Wake`): one to 255.255.255.255
+leaves by a single interface. Nothing answers it, so the window says where it was sent and never that the machine
+woke. A sleeping machine answers no scan, so those kept are a document (`snmplens_native_wol`, carried by a backup),
+and the IP scanner's rows keep one while its MAC is known. The calculator is `pkg/netaddr/subnet.go`, pure.
 
 **The simulator is the webview's** (`internal/native/simulator.go` and the `sim*.go` beside it), opened from the
 header over the bound methods the webview calls. The form is `utils/simulator.js`'s, ported pure (`simdraft.go`:
@@ -788,7 +818,7 @@ shell's profile adds, which is where nvm's node and `~/.local/bin` are. A Flatpa
   `Estimate`, `PollOIDs`), `load.go` (reading a file off disk, listing a directory, matching a device). Pure: it
   touches no network, no database and no MIB engine. See **Dashboard presets**.
 - `internal/engine/router.go` — the event router: routing runs on its own goroutine in bounded batches, with a durable watermark so a crash replays rather than loses. See **The trap path**.
-- `pkg/events/`, `pkg/notify/`, `pkg/secrets/`, `pkg/service/`, `pkg/tray/`, `pkg/autostart/` — the event journal vocabulary, notification routing (syslog over UDP/TCP/**TLS per RFC5425**, webhook, email, with a durable outbox), OS-protected credential storage, the pre-GUI preference file, the fail-soft system-tray icon, and the per-user login entry (HKCU Run key / LaunchAgent / XDG autostart — never machine-wide, so it never needs elevation).
+- `pkg/events/`, `pkg/notify/`, `pkg/secrets/`, `pkg/service/`, `pkg/tray/`, `pkg/autostart/` — the event journal vocabulary, notification routing (syslog over UDP/TCP/**TLS per RFC5425**, webhook, email, another manager as an SNMP trap, with a durable outbox), OS-protected credential storage, the pre-GUI preference file, the fail-soft system-tray icon, and the per-user login entry (HKCU Run key / LaunchAgent / XDG autostart — never machine-wide, so it never needs elevation).
 - `pkg/updater/`, `pkg/imagegate/` — in-app updates from GitHub Releases, checked against the signed manifest, and left to the package manager that owns a copy (see **Releases**), and the decode that decides whether a file is an image (see **The map**).
 - `pkg/flatpak/` — whether this process is in a Flatpak sandbox (`/.flatpak-info`, never an environment variable). The updater, `pkg/autostart` and `internal/sysvc` each ask it; see **Releases**.
 - `pkg/portal/` — the XDG desktop portals over D-Bus: the Settings portal's color-scheme, the Background portal, and the FileChooser the native window's dialogs are. See **The Linux desktop**.
@@ -2168,7 +2198,7 @@ own come with it. A Flatpak sees the host's `/usr` under `/run/host` (`--filesys
 
 Three preferences are read by `main()` **before** `wails.Run`, so they cannot live in localStorage: they sit in `service.json` next to `monitoring.db` (`pkg/service`). `HideWindowOnClose` is deliberately NOT used — it is fixed before we know whether a tray icon actually appeared, and an app that refuses to close with no tray to quit from is unusable. `OnBeforeClose` makes the same decision later, once `tray.Start` has answered. Everything about `pkg/tray` is fail-soft for that reason, including a readiness timeout: a desktop with no StatusNotifierItem host never calls back rather than returning an error.
 
-All three sinks accept a **CA certificate in PEM** so an
+The three sinks that speak TLS accept a **CA certificate in PEM** so an
 internal collector or relay can be trusted without turning verification off — the email sink previously had only
 `InsecureSkipVerify`, which pushed people to the insecure setting for the exact situation that has a secure
 answer. `pkg/notify` has an in-process SMTP server (`smtpserver_test.go`) so the mail path is tested as a real
@@ -2199,8 +2229,8 @@ URL matters most — Slack, Teams and Discord authenticate by the URL alone, so 
 the credential and there is otherwise no path into `pkg/secrets` at all. Substituted BEFORE the URL is parsed, or
 the braces are percent-encoded and the placeholder is requested literally.
 
-The **outbox** is what makes a notification survive a closed window; five of its rules are load-bearing and each
-one was a lost alert. **Whether to retry is decided by the reply CODE, never the text** — `*textproto.Error` for
+The **outbox** is what makes a notification survive a closed window; its rules are load-bearing and each one was a
+lost alert. **Whether to retry is decided by the reply CODE, never the text** — `*textproto.Error` for
 SMTP (RFC 5321 4.2.1: 4yz transient, 5yz permanent) and a typed `HTTPStatusError` for webhooks, because the error
 text ends with what the peer wrote and a 503 reading "invalid upstream" was being thrown away. An error carrying
 no code is RETRIED: six attempts cost half an hour of backoff, discarding one loses the incident. Scrubbing a
@@ -2208,9 +2238,16 @@ credential out of an error must therefore keep the chain (`scrubbedError` overri
 `Unwrap()`), or the code disappears with it. **A dead letter is never routed back to the sink that produced it**
 (`deadLetterSink` in `internal/engine/journal.go`), or one unreachable collector grows the journal without bound. **A disabled or
 deleted sink is never queued for**, because the dispatcher's only answer is a dead letter and a dead letter is a
-MAJOR event — switching a sink off used to alarm on every event. **The drain is one goroutine per DESTINATION,
-serial within one**: parallel across sinks so an unreachable relay does not hold up a healthy webhook, serial
-within a sink because twenty parallel SMTP conversations is how a sender gets blocked. Each delivery is
+MAJOR event — switching a sink off used to alarm on every event. **One worker per DESTINATION,
+serial within one** (`Dispatcher.work`): parallel across sinks so an unreachable relay does not hold up a healthy
+webhook, serial within a sink because twenty parallel SMTP conversations is how a sender gets blocked, and a linkUp
+must not overtake its linkDown. A worker goes on until nothing is due: the outbox used to be read twenty rows every
+fifteen seconds for every destination together, and the rows of a dead relay, being the oldest, were the twenty.
+**Two deliveries in a row that do not get through are about the destination**, and what else is due for it shares
+that attempt (`FailDue`) instead of waiting out one timeout each; deliveries given up together are one event
+(`GivenUp`), not one each. **What was sent is written down in batches** (`markWithin`): one transaction each queued
+behind SQLite's one writer and slowed the trap listener's insert with it; what could not be written down is kept and
+written before anything else is sent, or it would be sent again every pass. Each delivery is
 `recover`ed — this is a background goroutine, so a panic in one sink ended the process. `Stop` waits for a
 delivery on the wire but BOUNDS the wait (`StopGrace`) and stops starting new ones, because an app that will not
 close is worse than an interrupted POST. Delivered rows are trimmed periodically (`OutboxRetention`); pending and
@@ -2239,8 +2276,21 @@ non-ASCII subject over ~300 characters used to arrive as a bare ellipsis. Redact
 event when the delivery is QUEUED, not only to the rendered text, because the webhook embeds the whole event as
 JSON.
 
+**A trap destination sends on what was received** (`pkg/notify/trap.go`, `pkg/snmp/forward.go`,
+`internal/engine/relay.go`), in v1, v2c or v3, as a trap or an INFORM, and nothing else: an event of SnmpLens's own has
+no OID to go under, so a rule that says everything sends it only `CategoryTrap`. The journal's payload is written for
+reading and loses the octets of a binary string, so it keeps them beside (`kept.go`), and the delivery's body is the
+notification itself: no template and no redaction apply to this kind. `snmpTrapAddress.0` says which device it is from
+(RFC 3584). **It must not go round**: never back to the address it came from or to SnmpLens's own listener, and one
+notification — device, OID, uptime, varbinds — goes out once a minute (`relayMemory`), by event, since the same event
+is routed again when its deliveries could not be written. In v3 a trap leaves under SnmpLens's own engine
+(`SenderEngine`, the trap listener's ID), an INFORM under the receiver's. A v1 destination cannot carry a Counter64:
+given up at once, in the delivery log. Only the native window edits one (`notifytrap.go`); the classic window lists it,
+tests it and refuses to open it, because its editor's last branch would have saved it as an e-mail.
+
 A sink has exactly one secret slot (`SinkConfig.Secret`, write-only), and each kind decides what it holds: the
-SMTP password, the webhook bearer token, or the mutual-TLS **client private key** for syslog. The matching
+SMTP password, the webhook bearer token, the mutual-TLS **client private key** for syslog, or, for a trap destination,
+its community and passphrases together (`TrapSecret`), merged one by one so that typing one keeps the others. The matching
 certificate is public and stays in the config.
 
 Session credentials follow the same rule as sink credentials: `storage.SessionConn` holds only what is safe to read in a copied `monitoring.db`, and the community and v3 passphrases go to `pkg/secrets` under `SessionRef(id)`.

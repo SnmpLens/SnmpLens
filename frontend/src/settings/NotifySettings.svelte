@@ -278,7 +278,20 @@
     if (s.kind === 'syslog') return `${s.syslog?.protocol || 'udp'}://${s.syslog?.address || '—'}`;
     if (s.kind === 'webhook') return s.webhook?.url || '—';
     if (s.kind === 'email') return `${s.email?.host || '—'} → ${(s.email?.to || []).join(', ') || '—'}`;
+    if (s.kind === 'trap') return `${s.trap?.version || 'v2c'} → ${s.trap?.host || '—'}:${s.trap?.port || 162}`;
     return '';
+  }
+
+  // The kinds the editor below has fields for. The native window has one more,
+  // and what is not one of these would be drawn, and saved, as an email.
+  const EDITABLE = ['syslog', 'webhook', 'email'];
+
+  function editSink(s) {
+    if (!EDITABLE.includes(s.kind)) {
+      notificationStore.add(get(_)('notify.trap.editElsewhere'), 'info');
+      return;
+    }
+    editingSink = { ...s, template: { ...(s.template || { subject: '', body: '' }) } };
   }
 </script>
 
@@ -323,7 +336,7 @@
             <button class="btn-copy-small" on:click={() => testSink(s)} title={$_('notify.test')} disabled={testing === s.id}>
               <Icon name={testing === s.id ? 'loader-circle' : 'zap'} size={13} class={testing === s.id ? 'icon-spin' : ''} />
             </button>
-            <button class="btn-copy-small" on:click={() => (editingSink = { ...s, template: { ...(s.template || { subject: '', body: '' }) } })} title={$_('common.edit')}>
+            <button class="btn-copy-small" on:click={() => editSink(s)} title={$_('common.edit')}>
               <Icon name="pencil" size={13} />
             </button>
             <button class="btn-copy-small" on:click={() => removeSink(s.id)} title={$_('common.delete')}>

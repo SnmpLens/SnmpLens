@@ -45,7 +45,7 @@ func (c *Client) getSingle(target, oid, community, version string, port, timeout
 		return nil, fmt.Errorf("no result returned")
 	}
 	v := result.Variables[0]
-	return &Result{Oid: v.Name, Type: v.Type.String(), Value: formatSnmpValue(v)}, nil
+	return ResultOf(v), nil
 }
 
 // GetNext performs a concurrent SNMP GETNEXT operation on multiple targets.
@@ -88,7 +88,7 @@ func (c *Client) getNextSingle(target, oid, community, version string, port, tim
 		return nil, fmt.Errorf("no result returned")
 	}
 	v := result.Variables[0]
-	return &Result{Oid: v.Name, Type: v.Type.String(), Value: formatSnmpValue(v)}, nil
+	return ResultOf(v), nil
 }
 
 // GetBulk performs a concurrent SNMP GETBULK operation on multiple targets.
@@ -131,11 +131,7 @@ func (c *Client) getBulkSingle(target, oid, community, version string, port, tim
 
 	results := make([]*Result, 0, len(result.Variables))
 	for _, variable := range result.Variables {
-		results = append(results, &Result{
-			Oid:   variable.Name,
-			Type:  variable.Type.String(),
-			Value: formatSnmpValue(variable),
-		})
+		results = append(results, ResultOf(variable))
 	}
 
 	iResults := make([]interface{}, len(results))
@@ -188,7 +184,7 @@ func (c *Client) setSingle(target, oid, community, value, valueType, version str
 		return nil, fmt.Errorf("set failed with error: %s", packet.Error.String())
 	}
 	v := packet.Variables[0]
-	return &Result{Oid: v.Name, Type: v.Type.String(), Value: formatSnmpValue(v)}, nil
+	return ResultOf(v), nil
 }
 
 // Walk performs a concurrent SNMP WALK operation on multiple targets.
@@ -217,11 +213,7 @@ func (c *Client) walkSingle(target, oid, community, version string, port, timeou
 
 	results := []*Result{}
 	callback := func(pdu gosnmp.SnmpPDU) error {
-		results = append(results, &Result{
-			Oid:   pdu.Name,
-			Type:  pdu.Type.String(),
-			Value: formatSnmpValue(pdu),
-		})
+		results = append(results, ResultOf(pdu))
 		return nil
 	}
 

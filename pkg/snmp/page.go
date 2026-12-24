@@ -61,7 +61,7 @@ func (c *Client) WalkPage(ctx context.Context, req SnmpRequest, after string, li
 		if len(page) == limit {
 			return errPageFull
 		}
-		page = append(page, &Result{Oid: pdu.Name, Type: pdu.Type.String(), Value: formatSnmpValue(pdu)})
+		page = append(page, ResultOf(pdu))
 		return nil
 	})
 	if errors.Is(err, errPageFull) {
@@ -225,7 +225,7 @@ func readColumns(g *gosnmp.GoSNMP, cols []*tableColumn, reps *uint32, width *int
 			return fmt.Errorf("OID not increasing: %s >= %s", col.last, pdu.Name)
 		}
 		col.last = pdu.Name
-		col.ahead = append(col.ahead, tableCell{instance, &Result{Oid: pdu.Name, Type: pdu.Type.String(), Value: formatSnmpValue(pdu)}})
+		col.ahead = append(col.ahead, tableCell{instance, ResultOf(pdu)})
 	}
 	return nil
 }

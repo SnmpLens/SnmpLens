@@ -206,7 +206,7 @@ func TestAFavouriteIsTheWebviewsDocument(t *testing.T) {
 
 // The menu offers what the webview's does for each kind: GET and SET on an
 // object, SET off when it is read-only, a walk on a subtree and the table
-// walk on a table.
+// walk on a table. n, among them, is this window's own: added to the GET.
 func TestTheMenuOffersWhatTheNodeCanDo(t *testing.T) {
 	s := newShell(t, 1400)
 	u := s.u
@@ -228,10 +228,10 @@ func TestTheMenuOffersWhatTheNodeCanDo(t *testing.T) {
 		return b.String()
 	}
 	for oid, want := range map[string]string{
-		"1.3.6.1.2.1.1.1": "bcd|ef-g|k", // read-only scalar: SET off
-		"1.3.6.1.2.1.1.5": "bcd|efg|k",  // read-write
-		"1.3.6.1.2.1.2.2": "bcd|hij|k",  // table
-		"1.3.6.1.2.1.1":   "bcd|hi|k",   // group
+		"1.3.6.1.2.1.1.1": "bcd|enf-g|k", // read-only scalar: SET off
+		"1.3.6.1.2.1.1.5": "bcd|enfg|k",  // read-write
+		"1.3.6.1.2.1.2.2": "bcd|hij|k",   // table
+		"1.3.6.1.2.1.1":   "bcd|hi|k",    // group
 	} {
 		if got := offered(oid); got != want {
 			t.Errorf("%s offers %s, want %s", oid, got, want)

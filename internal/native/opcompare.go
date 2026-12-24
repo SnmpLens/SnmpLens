@@ -36,6 +36,7 @@ type comparison struct {
 	targets []string
 	labels  []string
 	rows    []compareRow
+	version int
 	table   kit.Table
 	export  widget.Clickable
 }
@@ -72,7 +73,11 @@ func compareNumber(v any) (float64, bool) {
 // result.
 func compareItems(r *snmp.BulkResult) []*snmp.Result {
 	if vbs, ok := varbindsOf(r.Result); ok {
-		return vbs
+		if r.Result.Type != "GetResponse" {
+			return vbs
+		}
+		// An OID of several in error is one the target did not answer.
+		return slices.DeleteFunc(slices.Clone(vbs), func(vb *snmp.Result) bool { return vb.Type == "Error" })
 	}
 	if r.Result != nil {
 		return []*snmp.Result{r.Result}
@@ -218,6 +223,7 @@ func (cmp *comparison) model(th *kit.Theme, tr *i18n.Catalog, a *anonymizer) kit
 	return kit.TableModel{
 		Columns: cols,
 		Rows:    len(cmp.rows),
+		Version: cmp.version,
 		Key:     func(r int) any { return cmp.rows[r].oid },
 		Text:    text,
 		SortKey: func(r, col int) string {
@@ -275,14 +281,15 @@ type matrix struct {
 	cells   [][]string
 	present [][]bool
 	differ  []bool
+	version int
 	table   kit.Table
 	export  widget.Clickable
 }
 
-// buildMatrix is buildComparisonData: nil unless it is a walk or a GETBULK
-// that more than one target answered.
+// buildMatrix is buildComparisonData: nil unless it is a walk, a GETBULK or a
+// GET of several OIDs that more than one target answered.
 func buildMatrix(k int, results []*snmp.BulkResult, info map[string]mib.OidInfo, labels map[string]string, locale string) *matrix {
-	if k != opWalk && k != opGetBulk {
+	if !severalIn(k, results) {
 		return nil
 	}
 	mx := &matrix{}
@@ -292,10 +299,10 @@ func buildMatrix(k int, results []*snmp.BulkResult, info map[string]mib.OidInfo,
 		if r == nil || r.Error != "" {
 			continue
 		}
-		vbs, ok := varbindsOf(r.Result)
-		if !ok {
+		if _, ok := varbindsOf(r.Result); !ok {
 			continue
 		}
+		vbs := compareItems(r)
 		values := map[string]any{}
 		for _, vb := range vbs {
 			values[vb.Oid] = vb.Value
@@ -353,6 +360,7 @@ func (mx *matrix) model(th *kit.Theme, tr *i18n.Catalog, a *anonymizer) kit.Tabl
 	return kit.TableModel{
 		Columns: cols,
 		Rows:    len(mx.oids),
+		Version: mx.version,
 		Key:     func(r int) any { return mx.oids[r] },
 		Text:    text,
 		Cell: func(gtx C, r, col int) D {
@@ -426,6 +434,9 @@ func (u *ui) resultsHeader(gtx C) D {
 		toggles = append(toggles, th.Button(&o.compareBtn, kit.Secondary, tr.T("results.compare")).Smaller().On(o.compareOn).Layout)
 	}
 	toggles = append(toggles, u.opExportButtons()...)
+	if o.shown.refreshable() {
+		toggles = append(toggles, u.refreshView)
+	}
 	return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
 		layout.Flexed(1, th.Label(15, th.C.Text, tr.T("results.title")).Bold().Layout),
 		layout.Rigid(func(gtx C) D { return kit.Flow(gtx, 6, toggles...) }),

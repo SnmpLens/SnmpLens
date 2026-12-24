@@ -162,10 +162,8 @@ func TestTheDeadLetterGuardReadsTheIdNotTheName(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	ev := eng.deadLetterEvent(
-		notify.Queued{ID: 1, SinkID: saved.ID, Attempts: 5},
-		errors.New("webhook returned 503 Service Unavailable"),
-	)
+	ev := eng.deadLetterEvent(notify.GivenUp{SinkID: saved.ID, Count: 1, Attempts: 6,
+		Err: errors.New("webhook returned 503 Service Unavailable")})
 
 	// The operator reads the name...
 	if !strings.Contains(ev.Summary, "NOC webhook") {
@@ -179,6 +177,13 @@ func TestTheDeadLetterGuardReadsTheIdNotTheName(t *testing.T) {
 	if got := deadLetterSink(ev); got != saved.ID {
 		t.Errorf("deadLetterSink = %q, want %q — the loop guard compares this "+
 			"against the ids a route holds, so a name here disables it", got, saved.ID)
+	}
+
+	// Several lost at once are one event, which says how many.
+	many := eng.deadLetterEvent(notify.GivenUp{SinkID: saved.ID, Count: 40, Attempts: 6, Err: errors.New("timeout")})
+	if many.TitleKey != "events.sinkDeadLetters" || many.Params["count"] != 40 ||
+		!strings.HasPrefix(many.Summary, "40 deliveries to NOC webhook") || deadLetterSink(many) != saved.ID {
+		t.Errorf("forty lost read %+v", many)
 	}
 }
 

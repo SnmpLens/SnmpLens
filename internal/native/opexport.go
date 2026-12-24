@@ -18,14 +18,15 @@ type opExports struct {
 	csv, text, tableCSV, word widget.Clickable
 }
 
-// multi says the operation answers several varbinds a target.
+// multi says the operation answers several varbinds a target, whatever is
+// asked; a GET does when it asks for several OIDs (severalIn).
 func multi(k int) bool { return k == opWalk || k == opGetBulk }
 
 // resultsCSV is exportAsCSV: one line a varbind for a walk or a GETBULK, one
 // a target otherwise, a value as the bridge carried it.
 func resultsCSV(k int, results []*snmp.BulkResult) string {
 	var lines []string
-	if multi(k) {
+	if severalIn(k, results) {
 		lines = append(lines, "Target,OID,Type,Value")
 		for _, r := range results {
 			if r.Error != "" {
@@ -60,7 +61,7 @@ func resultsText(k int, results []*snmp.BulkResult) string {
 		switch {
 		case r.Error != "":
 			lines = append(lines, "  Error: "+r.Error)
-		case multi(k) && isList:
+		case isList:
 			for _, vb := range vbs {
 				lines = append(lines, "  "+vb.Oid+" = "+vb.Type+": "+exportText(vb.Value))
 			}

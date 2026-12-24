@@ -3,7 +3,9 @@ package snmp
 import (
 	"fmt"
 	"log"
+	"math"
 	"regexp"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -47,6 +49,10 @@ type Result struct {
 	Oid   string      `json:"oid"`
 	Type  string      `json:"type"`
 	Value interface{} `json:"value"`
+	// octets are what an OCTET STRING or an Opaque was sent as: Value is what
+	// is shown of it, from which they cannot be had back. Unexported, so
+	// nothing that writes a Result carries them.
+	octets []byte
 }
 
 // BulkResult wraps the result of an SNMP operation for a single target.
@@ -329,7 +335,18 @@ func formatSnmpValue(variable gosnmp.SnmpPDU) interface{} {
 		// OID values are strings (e.g. ".1.3.6.1.6.3.1.1.5.3") — return as-is
 		return fmt.Sprintf("%v", variable.Value)
 	case gosnmp.IPAddress:
+		if variable.Value == nil {
+			return "" // of no octets
+		}
 		return fmt.Sprintf("%v", variable.Value)
+	case gosnmp.Opaque:
+		// Arbitrary octets, shown as an OCTET STRING's are.
+		if b, ok := variable.Value.([]byte); ok {
+			return formatOctetString(b)
+		}
+		return fmt.Sprintf("%v", variable.Value)
+	case gosnmp.OpaqueFloat, gosnmp.OpaqueDouble:
+		return floatValue(variable.Value)
 	case gosnmp.NoSuchObject:
 		return "noSuchObject"
 	case gosnmp.NoSuchInstance:
@@ -350,6 +367,31 @@ func formatSnmpValue(variable gosnmp.SnmpPDU) interface{} {
 		// Fallback for extremely large values
 		return bi.String()
 	}
+}
+
+// floatValue is the number an Opaque Float or Double carries. gosnmp's ToBigInt
+// knows integers only and answers 0 for it, so net-snmp's laLoadFloat, and
+// every sensor that reports a decimal, read as 0 and charted a flat line.
+//
+// A Float is given as its shortest decimal, 0.35 and not 0.3499999940395355,
+// from which its 32 bits are had back exactly. What JSON has no number for is
+// said in words: encoding/json refuses a NaN, and the whole answer with it.
+func floatValue(v any) any {
+	bits, f := 64, 0.0
+	switch n := v.(type) {
+	case float32:
+		bits, f = 32, float64(n)
+	case float64:
+		f = n
+	default:
+		return fmt.Sprintf("%v", v)
+	}
+	s := strconv.FormatFloat(f, 'g', -1, bits)
+	if math.IsNaN(f) || math.IsInf(f, 0) {
+		return s
+	}
+	f, _ = strconv.ParseFloat(s, 64)
+	return f
 }
 
 // formatOctetString renders an OCTET STRING as text when it is printable, or as

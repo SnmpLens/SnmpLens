@@ -185,19 +185,41 @@ func (s *Storage) EnqueueDeliveries(e events.Event, sinkIDs []string, subject, b
 	return tx.Commit()
 }
 
-// DueDeliveries returns queued deliveries whose retry time has arrived.
-// It returns notify.Queued so that *Storage satisfies notify.Queue directly.
-func (s *Storage) DueDeliveries(limit int) ([]notify.Queued, error) {
+// DueSinks names the destinations something is due for. Part of notify.Queue.
+func (s *Storage) DueSinks() ([]string, error) {
+	rows, err := s.db.Query(`
+		SELECT DISTINCT sink_id FROM notify_outbox
+		WHERE state = 'pending' AND next_try_at <= ?`, rfc3339Now())
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var ids []string
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		ids = append(ids, id)
+	}
+	return ids, rows.Err()
+}
+
+// DueDeliveries returns one destination's deliveries whose retry time has
+// arrived, in the order they are to leave. Part of notify.Queue.
+//
+// The id settles a tie, and ties are the ordinary case: next_try_at holds whole
+// seconds, and a linkDown and its linkUp are queued within one.
+func (s *Storage) DueDeliveries(sinkID string, limit int) ([]notify.Queued, error) {
 	if limit <= 0 {
 		limit = 20
 	}
-	now := time.Now().UTC().Format(time.RFC3339)
 	rows, err := s.db.Query(`
 		SELECT id, event_id, sink_id, event_json, subject, body, attempts, next_try_at,
 		       COALESCE(last_error, ''), state, created_at
 		FROM notify_outbox
-		WHERE state = 'pending' AND next_try_at <= ?
-		ORDER BY next_try_at LIMIT ?`, now, limit)
+		WHERE state = 'pending' AND sink_id = ? AND next_try_at <= ?
+		ORDER BY next_try_at, id LIMIT ?`, sinkID, rfc3339Now(), limit)
 	if err != nil {
 		return nil, err
 	}
@@ -260,14 +282,25 @@ func scanDeliveries(rows *sql.Rows) ([]Delivery, error) {
 	return out, rows.Err()
 }
 
-// MarkSent closes a delivery successfully. Part of notify.Queue.
-func (s *Storage) MarkSent(id int64) error {
-	_, err := s.db.Exec(`UPDATE notify_outbox SET state = 'sent', last_error = NULL, attempts = attempts + 1 WHERE id = ?`, id)
-	s.noteOutboxWrite()
+// MarkSent closes deliveries successfully, in one write. Part of notify.Queue.
+func (s *Storage) MarkSent(ids ...int64) error {
+	if len(ids) == 0 {
+		return nil
+	}
+	which, args := oneOf(ids)
+	_, err := s.db.Exec(`UPDATE notify_outbox SET state = 'sent', last_error = NULL, attempts = attempts + 1 WHERE id IN `+which, args...)
+	s.noteOutboxWrites(len(ids))
 	return err
 }
 
-// noteOutboxWrite trims delivered rows every so often.
+func oneOf(ids []int64) (list string, args []any) {
+	for _, id := range ids {
+		args = append(args, id)
+	}
+	return "(" + placeholders(len(ids)) + ")", args
+}
+
+// noteOutboxWrites trims delivered rows every so often.
 //
 // TrimOutbox existed, was documented as the retention policy, and had NO CALLER
 // anywhere in the app — the event journal has a trimmer, the outbox had none.
@@ -281,14 +314,18 @@ func (s *Storage) MarkSent(id int64) error {
 //
 // The cadence mirrors the event trimmer for the same reason: a DELETE on every
 // delivery is work the delivery path does not need to do.
-func (s *Storage) noteOutboxWrite() {
+func (s *Storage) noteOutboxWrites(n int) {
 	s.mu.Lock()
-	s.outboxWrites++
-	shouldTrim := s.outboxWrites%64 == 0
+	before := s.outboxWrites
+	s.outboxWrites += n
+	shouldTrim := before/64 != s.outboxWrites/64
 	s.mu.Unlock()
 	if shouldTrim {
 		if err := s.TrimOutbox(OutboxRetention); err != nil {
 			log.Printf("storage: trimming the delivery outbox failed: %v", err)
+		}
+		if _, err := s.TrimDelivered(MaxDelivered); err != nil {
+			log.Printf("storage: capping the delivered list failed: %v", err)
 		}
 		if n, err := s.TrimDeadLetters(MaxDeadLetters); err != nil {
 			log.Printf("storage: capping the dead-letter list failed: %v", err)
@@ -316,9 +353,61 @@ func (s *Storage) MarkFailed(id int64, errMsg string, nextTry time.Time, dead bo
 	// that did not say so. The trimmer therefore stopped exactly when the
 	// outbox was growing fastest: a sink nothing can reach produces failures
 	// and no MarkSent at all, so nothing ever ran retention again.
-	s.noteOutboxWrite()
+	s.noteOutboxWrites(1)
 	return err
 }
+
+// FailDue records one failed attempt for everything due to a destination that
+// cannot be reached, each row by the policy MarkFailed's caller applies to it,
+// and says how many were given up. Part of notify.Queue.
+func (s *Storage) FailDue(sinkID, errMsg string) (dead int, err error) {
+	tx, err := s.db.Begin()
+	if err != nil {
+		return 0, err
+	}
+	defer tx.Rollback()
+	now := time.Now()
+	due := now.UTC().Format(time.RFC3339)
+	// The most tried first: a row moved up a step is then never met again.
+	for tried := notify.MaxAttempts - 1; tried >= 0; tried-- {
+		state, which := "pending", "attempts = ?"
+		if tried == notify.MaxAttempts-1 {
+			state, which = "dead", "attempts >= ?"
+		}
+		res, err := tx.Exec(`
+			UPDATE notify_outbox
+			SET attempts = attempts + 1, last_error = ?, next_try_at = ?, state = ?
+			WHERE state = 'pending' AND sink_id = ? AND next_try_at <= ? AND `+which,
+			errMsg, now.Add(notify.Backoff(tried+1)).UTC().Format(time.RFC3339), state, sinkID, due, tried)
+		if err != nil {
+			return 0, err
+		}
+		if state == "dead" {
+			n, err := res.RowsAffected()
+			if err != nil {
+				return 0, err
+			}
+			dead = int(n)
+		}
+	}
+	if err := tx.Commit(); err != nil {
+		return 0, err
+	}
+	s.noteOutboxWrites(1)
+	return dead, nil
+}
+
+// Discard removes deliveries that were not to be made. Part of notify.Queue.
+func (s *Storage) Discard(ids ...int64) error {
+	if len(ids) == 0 {
+		return nil
+	}
+	which, args := oneOf(ids)
+	_, err := s.db.Exec(`DELETE FROM notify_outbox WHERE id IN `+which, args...)
+	return err
+}
+
+func rfc3339Now() string { return time.Now().UTC().Format(time.RFC3339) }
 
 // RetryDelivery puts a dead letter back in the queue with a clean slate.
 //
@@ -343,6 +432,11 @@ func (s *Storage) RetryDelivery(id int64) error {
 // is an alert still owed, and a dead letter is the only record that one was
 // lost.
 const OutboxRetention = 14 * 24 * time.Hour
+
+// MaxDelivered caps how many delivered rows are kept, whatever their age. Two
+// weeks of alerts are a few hundred rows; two weeks of every trap of a network
+// forwarded to another manager are millions, each with the notification in it.
+const MaxDelivered = 20000
 
 // MaxDeadLetters caps how many given-up deliveries are kept.
 //
@@ -373,15 +467,24 @@ const MaxDeadLetters = 5000
 // Ordered by id rather than created_at: id is AUTOINCREMENT, so it is the
 // insertion order exactly, and created_at is a text timestamp several rows can
 // share to the second.
-func (s *Storage) TrimDeadLetters(keep int) (int64, error) {
+func (s *Storage) TrimDeadLetters(keep int) (int64, error) { return s.keepNewest("dead", keep) }
+
+// TrimDelivered keeps the newest keep delivered rows, as TrimDeadLetters does
+// the dead ones.
+func (s *Storage) TrimDelivered(keep int) (int64, error) { return s.keepNewest("sent", keep) }
+
+// keepNewest is the ceiling on the rows of one state, which must be spelt out:
+// a partial index is used for a condition the query states, not for a value
+// bound to it.
+func (s *Storage) keepNewest(state string, keep int) (int64, error) {
 	if keep < 0 {
 		keep = 0
 	}
 	res, err := s.db.Exec(`
 		DELETE FROM notify_outbox
-		WHERE state = 'dead'
+		WHERE state = '`+state+`'
 		  AND id <= COALESCE(
-		        (SELECT id FROM notify_outbox WHERE state = 'dead'
+		        (SELECT id FROM notify_outbox WHERE state = '`+state+`'
 		          ORDER BY id DESC LIMIT 1 OFFSET ?), -1)`, keep)
 	if err != nil {
 		return 0, err

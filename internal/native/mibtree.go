@@ -494,6 +494,7 @@ const (
 	actAddFavourite
 	actRemoveFavourite
 	actAsk
+	actAddToGet // this window's own: an OID among several (addToGet)
 )
 
 // menuItems is buildContextMenuItems: copying, then what can be asked of a
@@ -516,6 +517,7 @@ func (u *ui) menuItems(n *mib.Node) ([]kit.MenuItem, []menuAction) {
 	line()
 	if canGet(n.MibType) {
 		add(actGet, tr.T("mib.contextMenu.snmpGet"), "download", false)
+		add(actAddToGet, tr.T("native.operations.addToGet"), "plus", false)
 		add(actGetNext, tr.T("mib.contextMenu.snmpGetNext"), "arrow-right-to-line", false)
 		add(actSet, tr.T("mib.contextMenu.snmpSet"), "upload", !writable(n.Access))
 	}
@@ -558,6 +560,8 @@ func (u *ui) act(gtx C, a menuAction, n *mib.Node) {
 	case actGet:
 		u.operate(n, opGet)
 		u.toasts.Add(u.tr.T("mib.readyGet", "name", n.Name), kit.StateValue, gtx.Now)
+	case actAddToGet:
+		u.addToGet(withInstance(n, u.ops.inst), n.Name)
 	case actGetNext:
 		u.operate(n, opGetNext)
 		u.toasts.Add(u.tr.T("mib.readyGetNext", "name", n.Name), kit.StateValue, gtx.Now)

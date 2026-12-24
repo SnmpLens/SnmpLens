@@ -261,6 +261,37 @@ func TestWithoutThePassphraseEverythingButTheSecretsIsRestored(t *testing.T) {
 	}
 }
 
+// A manager to forward to comes back with the credentials it is sent to under,
+// and without the passphrase it comes back lacking them, to be typed again.
+func TestATrapDestinationIsRestored(t *testing.T) {
+	src := newBackupApp(t)
+	secret := notify.TrapSecret{AuthPass: "AUTH-PASS-1", PrivPass: "PRIV-PASS-1"}.String()
+	cfg := notify.TrapConfig{Host: "10.0.0.60", Port: 1162, Version: "v3", User: "fwd",
+		SecLevel: "AuthPriv", AuthProto: "SHA256", PrivProto: "AES"}
+	sink, err := src.NotifySaveSink(notify.SinkConfig{Name: "NMS", Kind: notify.SinkTrap, Enabled: true, Trap: cfg, Secret: secret})
+	if err != nil {
+		t.Fatal(err)
+	}
+	data := exportFrom(t, src, true)
+	if strings.Contains(string(data), "AUTH-PASS-1") {
+		t.Error("a passphrase is in the backup in the clear")
+	}
+	for passphrase, want := range map[string]string{backupPassphrase: secret, "": ""} {
+		dst := newBackupApp(t)
+		sum, _ := dst.holdBackup("x.snmplens", data, "")
+		if _, err := dst.BackupRestore(BackupRestoreRequest{Token: sum.Token, Passphrase: passphrase}); err != nil {
+			t.Fatal(err)
+		}
+		sinks, err := dst.NotifyListSinks()
+		if err != nil || len(sinks) != 1 || sinks[0].Trap != cfg {
+			t.Fatalf("restored %+v, %v", sinks, err)
+		}
+		if got := dst.storedSinkSecret(sink.ID); got != want {
+			t.Errorf("with the passphrase %q its credentials are %q", passphrase, got)
+		}
+	}
+}
+
 // A session that exists is left with its history rather than replaced.
 func TestASessionThatExistsKeepsItsHistory(t *testing.T) {
 	a := newBackupApp(t)

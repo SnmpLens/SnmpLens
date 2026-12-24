@@ -3,6 +3,7 @@ package native
 import (
 	"fmt"
 	"math"
+	"math/big"
 	"regexp"
 	"sort"
 	"strconv"
@@ -186,8 +187,8 @@ var numericTypes = map[string]bool{
 }
 
 // numberOf is JavaScript's Number(value) for the values a result carries:
-// the integers formatSnmpValue gives, and a string read as a decimal, the
-// empty string as 0.
+// the integers and the decimals formatSnmpValue gives, and a string read as a
+// decimal, the empty string as 0.
 func numberOf(v any) (float64, bool) {
 	switch n := v.(type) {
 	case int64:
@@ -196,6 +197,8 @@ func numberOf(v any) (float64, bool) {
 		return float64(n), true
 	case int:
 		return float64(n), true
+	case float64:
+		return n, true
 	case string:
 		s := strings.TrimSpace(n)
 		if s == "" {
@@ -261,6 +264,8 @@ func grouped(v any, num float64, locale string) string {
 		whole = strconv.FormatInt(n, 10)
 	case uint64:
 		whole = strconv.FormatUint(n, 10)
+	case *big.Int:
+		whole = n.String()
 	default:
 		s := strconv.FormatFloat(num, 'f', 3, 64)
 		s = strings.TrimRight(strings.TrimRight(s, "0"), ".")

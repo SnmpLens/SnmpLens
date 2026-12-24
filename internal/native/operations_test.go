@@ -2,6 +2,7 @@ package native
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"maps"
 	"math"
@@ -37,6 +38,18 @@ type fakeOps struct {
 	vendorNamed bool
 	// history is what each operation left, as JSON reads it back.
 	history []map[string]any
+	// reply answers in place of the fake's own answers, when it says it does.
+	reply func(app.Operation) (app.Ran, bool)
+	// opened is what a walk's file holds, by path.
+	opened map[string]app.OpenedWalk
+}
+
+func (f *fakeOps) OpenWalk(path string) (app.OpenedWalk, error) {
+	w, ok := f.opened[path]
+	if !ok {
+		return app.OpenedWalk{}, errors.New("notes.txt: neither a .snmprec nor the output of snmpwalk")
+	}
+	return w, nil
 }
 
 func (f *fakeOps) asked() []app.Operation {
@@ -49,6 +62,9 @@ func (f *fakeOps) asked() []app.Operation {
 // application does.
 func (f *fakeOps) RunOperation(op app.Operation) (app.Ran, error) {
 	ran, err := f.answer(op)
+	if op.Quiet {
+		return ran, err
+	}
 	f.opsMu.Lock()
 	id := fmt.Sprintf("run-%d", len(f.ran))
 	f.opsMu.Unlock()
@@ -75,8 +91,13 @@ func (f *fakeOps) RecentHistory(n int) ([]map[string]any, error) {
 func (f *fakeOps) answer(op app.Operation) (app.Ran, error) {
 	f.opsMu.Lock()
 	f.ran = append(f.ran, op)
-	err := f.opErr
+	err, reply := f.opErr, f.reply
 	f.opsMu.Unlock()
+	if reply != nil && err == nil {
+		if ran, ok := reply(op); ok {
+			return ran, nil
+		}
+	}
 	targets := []string{"127.0.0.1", "10.9.0.1"}
 	if err != nil {
 		return app.Ran{Targets: targets}, err
@@ -194,6 +215,8 @@ func TestValuesAreWrittenAsTheWebviewWritesThem(t *testing.T) {
 		{uint64(math.MaxUint64), mib.OidInfo{}, "Counter64", "en", "18,446,744,073,709,551,615"},
 		{uint64(9999), mib.OidInfo{}, "Counter32", "en", "9999"},
 		{"12345.6789", mib.OidInfo{}, "OpaqueDouble", "de", "12.345,679"},
+		{12345.6789, mib.OidInfo{}, "OpaqueDouble", "de", "12.345,679"},
+		{0.35, mib.OidInfo{}, "OpaqueFloat", "en", "0.35"},
 		{"12345", mib.OidInfo{}, "OctetString", "en", "12345"},
 		{"GigabitEthernet1/0/1", mib.OidInfo{}, "OctetString", "en", "GigabitEthernet1/0/1"},
 		{"noSuchObject", mib.OidInfo{}, "NoSuchObject", "en", "noSuchObject"},

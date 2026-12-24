@@ -76,6 +76,23 @@ for (const field of ['state', 'sinkId', 'attempts', 'lastError', 'createdAt']) {
   check('every delivery key exists in en.json', missing.length === 0, missing.join(', '));
 }
 
+// --- a kind the editor has no fields for is not opened in it ---
+// Its last branch is the e-mail's, whatever the kind: opened and saved, another
+// manager's address would have become a mail server.
+{
+  const sinkGo = readFileSync(new URL('../../pkg/notify/sink.go', import.meta.url), 'utf8');
+  const kinds = [...sinkGo.matchAll(/^\tSink[A-Z]\w*\s*= "(\w+)"/gm)].map((m) => m[1]);
+  const editable = [...(panel.match(/EDITABLE = \[([^\]]*)\]/)?.[1] || '').matchAll(/'(\w+)'/g)].map((m) => m[1]);
+  check('the kinds were found', kinds.length >= 4 && editable.length >= 3, `${kinds} / ${editable}`);
+  for (const kind of editable) {
+    check(`${kind} can be added here`, panel.includes(`newSink('${kind}')`));
+  }
+  check('every row opens through the check', !/on:click=\{\(\) => \(editingSink = \{/.test(panel) && panel.includes('editSink(s)'));
+  for (const kind of kinds) {
+    check(`${kind} is described in the list`, panel.includes(`s.kind === '${kind}'`));
+  }
+}
+
 // The detector must be able to fail.
 check('the detector: an unknown field would be caught', !tags.has('notAFieldName'));
 

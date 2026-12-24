@@ -48,15 +48,16 @@ func (f *fakeNetwork) netCalls() []string {
 	return slices.Clone(f.netAsked)
 }
 
-func (f *fakeNetwork) Discover(cidr, profile string, timeout int) ([]snmp.DiscoveryResult, error) {
-	f.note("discover " + cidr + " " + profile + " " + strings.Repeat("s", timeout))
+func (f *fakeNetwork) Discover(cidr string, profiles []string, timeout int) ([]snmp.DiscoveryResult, error) {
+	f.note("discover " + cidr + " " + strings.Join(profiles, ",") + " " + strings.Repeat("s", timeout))
 	if f.emit != nil {
 		f.emit("discoveryProgress", map[string]any{"current": 2, "total": 3, "ip": "10.0.0.2"})
 	}
 	return []snmp.DiscoveryResult{
 		{IP: "10.0.0.1", SysName: "core", Vendor: "Cisco", SysObjectID: "1.3.6.1.4.1.9.1.1208", SysDescr: "=IOS", SysUpTime: "1d", ResponseTime: 12, Reachable: true},
 		{IP: "10.0.0.2", ResponseTime: 2000, Error: "timeout"},
-		{IP: "10.0.0.9", SysName: "edge", ResponseTime: 30, Reachable: true},
+		{IP: "10.0.0.3", ResponseTime: 40, Error: "get failed: refused", AnswersV3: true},
+		{IP: "10.0.0.9", SysName: "edge", ResponseTime: 30, Reachable: true, Credential: "p-edge"},
 	}, f.netErr
 }
 
@@ -154,6 +155,32 @@ func (f *fakeNetwork) ScanIPs(ctx context.Context, req app.IPScanRequest, found 
 
 func (f *fakeNetwork) LocalNetwork() string { return "10.0.0.0/24" }
 
+// LookupDNS answers as a resolver does: two records, a name that does not
+// exist, or nothing until it is stopped.
+func (f *fakeNetwork) LookupDNS(ctx context.Context, q network.DNSQuery) (network.DNSAnswer, error) {
+	f.note("dns " + q.Name + " " + q.Type + " " + q.Server)
+	switch {
+	case f.netErr != nil:
+		return network.DNSAnswer{}, f.netErr
+	case q.Name == "silent.example":
+		<-ctx.Done()
+		return network.DNSAnswer{}, ctx.Err()
+	case q.Name == "nobody.example":
+		return network.DNSAnswer{Question: "nobody.example.", Type: q.Type, Server: "192.0.2.53:53", Code: "NXDOMAIN", Authoritative: true,
+			Authority: []network.DNSRecord{{Name: "example.", Type: "SOA", TTL: 60, Value: "ns1.example. root.example. 1 2 3 4 5"}}}, nil
+	}
+	return network.DNSAnswer{Question: q.Name + ".", Type: q.Type, Server: "192.0.2.53:53", Code: "NOERROR", Took: 12 * time.Millisecond,
+		Records: []network.DNSRecord{{Name: q.Name + ".", Type: "CNAME", TTL: 3600, Value: "web.example."}, {Name: "web.example.", Type: "A", TTL: 95, Value: "192.0.2.7"}}}, nil
+}
+
+func (f *fakeNetwork) Wake(mac, to string) ([]string, error) {
+	f.note("wake " + mac + " " + to)
+	if f.netErr != nil {
+		return nil, f.netErr
+	}
+	return []string{"192.168.1.255", "10.0.0.255"}, nil
+}
+
 func openNetwork(t *testing.T, view int) *shell {
 	t.Helper()
 	s := newShell(t, 1400)
@@ -181,19 +208,33 @@ func TestADiscoveryScansAndAddsWhatAnswered(t *testing.T) {
 		t.Errorf("no range: %q", said)
 	}
 	p.cidr.SetText("10.0.0.0/29")
-	p.profile.Selected, p.timeout.Selected = 1, 2
+	p.timeout.Selected = 2
+	s.tick(p.asks[""])
+	if ids, _ := p.scanProfiles(); len(ids) != 0 {
+		t.Errorf("with nothing ticked, %q", ids)
+	}
+	s.push(&p.scan)
+	if p.scanning {
+		t.Error("a scan with no identifiers")
+	}
+	s.tick(p.asks[""])
+	s.tick(p.asks["p-edge"])
+	if _, n := p.scanProfiles(); n != 2 || !strings.Contains(s.drawn(), "these 2 communities, in clear") {
+		t.Errorf("%d communities, and nothing says they go in clear", n)
+	}
 	s.said = nil
 	s.push(&p.scan)
-	said := s.settle("the scan", func() bool { return len(p.results) == 3 && len(s.said) > 0 })
-	if got := s.app.netCalls(); len(got) != 1 || got[0] != "discover 10.0.0.0/29 p-edge sssss" {
+	said := s.settle("the scan", func() bool { return len(p.results) == 4 && len(s.said) > 0 })
+	if got := s.app.netCalls(); len(got) != 1 || got[0] != "discover 10.0.0.0/29 ,p-edge sssss" {
 		t.Errorf("asked %q", got)
 	}
-	if said[0] != "Scan complete: 2 device(s) found out of 3 IPs" {
+	if said[0] != "Scan complete: 2 device(s) found out of 4 IPs" {
 		t.Errorf("said %q", said)
 	}
 
 	s.tick(&p.reachableOnly)
-	if n := len(p.shownResults()); n != 2 {
+	// The one that refused every user is there: it is shown with them.
+	if n := len(p.shownResults()); n != 3 || !strings.Contains(s.drawn(), "none of these users may read it") {
 		t.Errorf("%d rows shown with the reachable alone", n)
 	}
 	s.said = nil
@@ -201,6 +242,12 @@ func TestADiscoveryScansAndAddsWhatAnswered(t *testing.T) {
 	s.settle("added", func() bool { return len(s.said) > 0 })
 	if i := slices.IndexFunc(s.app.book.List, func(t app.Target) bool { return t.Address == "10.0.0.9" }); i < 0 || s.app.book.Profile("10.0.0.9") != "p-edge" {
 		t.Errorf("the device was added as %v with %q", s.app.book.List, s.app.book.Profile("10.0.0.9"))
+	}
+	s.said = nil
+	s.push(p.add["10.0.0.1"])
+	s.settle("the other", func() bool { return len(s.said) > 0 })
+	if s.app.book.Profile("10.0.0.1") != "" {
+		t.Error("a device that answered to the defaults was given a profile")
 	}
 	s.said = nil
 	s.push(&p.addAll)
@@ -213,8 +260,8 @@ func TestADiscoveryScansAndAddsWhatAnswered(t *testing.T) {
 	s.push(&p.csv)
 	s.settle("the CSV", func() bool { return slices.Contains(s.said, "Saved to "+fd.path) })
 	csv, _ := os.ReadFile(fd.path)
-	want := "IP,SysName,Vendor,SysObjectID,SysDescr,SysUpTime,ResponseTime(ms),Reachable\n" +
-		"10.0.0.1,core,Cisco,1.3.6.1.4.1.9.1.1208,'=IOS,1d,12,true\n10.0.0.9,edge,,,,,30,true"
+	want := "IP,SysName,Vendor,SysObjectID,SysDescr,SysUpTime,ResponseTime(ms),Reachable,Identifiers\n" +
+		"10.0.0.1,core,Cisco,1.3.6.1.4.1.9.1.1208,'=IOS,1d,12,true,Default identifiers\n10.0.0.3,,,,,,40,false,\n10.0.0.9,edge,,,,,30,true,Edge"
 	if string(csv) != want || !strings.HasPrefix(fd.asked[0].DefaultFilename, "discovery-") {
 		t.Errorf("exported %q as %q", csv, fd.asked[0].DefaultFilename)
 	}

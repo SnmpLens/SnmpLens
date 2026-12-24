@@ -5,6 +5,7 @@ import (
 	"SnmpLens/pkg/monitor"
 	"SnmpLens/pkg/notify"
 	"SnmpLens/pkg/secrets"
+	"SnmpLens/pkg/snmp"
 	"SnmpLens/pkg/storage"
 	"crypto/rand"
 	"errors"
@@ -265,9 +266,9 @@ func deadLetterSink(e events.Event) string {
 // version of this test that built the event by hand passed throughout the
 // window in which the guard above was broken, because a hand-written event puts
 // whatever the test author expects into Params.
-func (eng *Engine) deadLetterEvent(q notify.Queued, err error) events.Event {
-	name := eng.sinkName(q.SinkID)
-	return events.Event{
+func (eng *Engine) deadLetterEvent(lost notify.GivenUp) events.Event {
+	name := eng.sinkName(lost.SinkID)
+	e := events.Event{
 		Category: events.CategorySystem,
 		Kind:     events.KindSystemSinkDeadLetter,
 		Severity: events.SevMajor.String(),
@@ -279,12 +280,18 @@ func (eng *Engine) deadLetterEvent(q notify.Queued, err error) events.Event {
 			"sink": name,
 			// And the ID, because the routing guard needs to compare it against
 			// the ids a rule holds.
-			"sinkId":   q.SinkID,
-			"attempts": q.Attempts + 1,
-			"error":    err.Error(),
+			"sinkId":   lost.SinkID,
+			"attempts": lost.Attempts,
+			"error":    lost.Err.Error(),
 		},
-		Summary: "Delivery to " + name + " given up: " + err.Error(),
+		Summary: "Delivery to " + name + " given up: " + lost.Err.Error(),
 	}
+	if lost.Count > 1 {
+		e.TitleKey = "events.sinkDeadLetters"
+		e.Params["count"] = lost.Count
+		e.Summary = fmt.Sprintf("%d deliveries to %s given up: %v", lost.Count, name, lost.Err)
+	}
+	return e
 }
 
 // routedGroupsFor decides where an event goes and renders it for each
@@ -362,6 +369,7 @@ func (eng *Engine) routedGroupsFor(e events.Event) ([]storage.RoutedGroup, error
 		sinkIDs []string
 	}
 	groups := map[string]*group{}
+	var relayed *relayedTrap // the same for every destination it goes to
 
 	for _, id := range sinkIDs {
 		cfg, known := configBySink[id]
@@ -388,6 +396,26 @@ func (eng *Engine) routedGroupsFor(e events.Event) ([]storage.RoutedGroup, error
 			ev = notify.RedactEvent(e)
 		}
 		subject, body := eng.renderForSink(ev, cfg)
+
+		// Another manager is sent the notification itself, and nothing that is
+		// not one.
+		if cfg.Kind == notify.SinkTrap {
+			if e.Category != events.CategoryTrap {
+				continue
+			}
+			if relayed == nil {
+				if relayed, err = eng.relay(e); err != nil {
+					return nil, err
+				}
+			}
+			if relayed.why != nil {
+				eng.reportNotRelayed(id, e, relayed.why)
+			}
+			if relayed.body == "" {
+				continue
+			}
+			body = relayed.body
+		}
 
 		key := fmt.Sprintf("%t|%q|%q", cfg.Redact, subject, body)
 		g, ok := groups[key]
@@ -585,19 +613,16 @@ func (eng *Engine) initDispatcher() {
 			if !cfg.Enabled {
 				return nil, false
 			}
-			return notify.Build(cfg, eng.sinkSecret(cfg.ID))
+			return eng.buildSink(cfg, eng.sinkSecret(cfg.ID))
 		}
 		return nil, false
 	}
 
 	d := notify.NewDispatcher(eng.storage, resolve, 15*time.Second)
-	d.OnResult = func(q notify.Queued, err error, dead bool) {
-		if err == nil || !dead {
-			return
-		}
+	d.OnGivenUp = func(lost notify.GivenUp) {
 		// A dead letter is the only signal an operator gets that a
 		// notification never arrived, so it becomes an event of its own.
-		eng.recordEvent(eng.deadLetterEvent(q, err), "")
+		eng.recordEvent(eng.deadLetterEvent(lost), "")
 	}
 	d.Start()
 	eng.dispatcher = d
@@ -741,6 +766,14 @@ func (eng *Engine) NotifySaveSink(cfg notify.SinkConfig) (notify.SinkConfig, err
 			return notify.SinkConfig{}, err
 		}
 	}
+	if cfg.Kind == notify.SinkTrap {
+		if err := eng.checkTrapSink(cfg); err != nil {
+			return notify.SinkConfig{}, err
+		}
+		// What is sent is the notification as it came: there is no message to
+		// write, and masking the device would make it somebody else's.
+		cfg.Template, cfg.Redact = notify.MessageTemplate{}, false
+	}
 	if eng.storage == nil {
 		return cfg, fmt.Errorf("storage not initialized")
 	}
@@ -755,6 +788,9 @@ func (eng *Engine) NotifySaveSink(cfg notify.SinkConfig) (notify.SinkConfig, err
 	// previous row BEFORE writing over it.
 	previous, hadRow := eng.storedSink(cfg.ID)
 	rebound := hadRow && !notify.SameDestination(previous, cfg)
+	if cfg.Kind == notify.SinkTrap && incoming != "" {
+		incoming = eng.trapSecretFor(cfg, incoming)
+	}
 
 	saved, err := eng.storage.SaveSink(cfg)
 	if err != nil {
@@ -899,10 +935,15 @@ func (eng *Engine) NotifyTestSink(cfg notify.SinkConfig) error {
 			return err
 		}
 		secret = bound
+	} else if cfg.Kind == notify.SinkTrap {
+		secret = eng.trapSecretFor(cfg, secret)
 	}
-	sink, ok := notify.Build(cfg, secret)
+	sink, ok := eng.buildSink(cfg, secret)
 	if !ok {
 		return fmt.Errorf("unknown sink kind %q", cfg.Kind)
+	}
+	if cfg.Kind == notify.SinkTrap {
+		return sink.Send(events.Event{}, "", snmp.TestRelay())
 	}
 	sample := events.Event{
 		ID:       "test-" + generateEventCorrID(),

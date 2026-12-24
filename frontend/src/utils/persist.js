@@ -47,6 +47,8 @@ export const KEYS = [
   // The native window's sizes, in its own units: listed so Go keeps it, and
   // never written here, since this window's pixels stay in localStorage.
   'snmplens_native_layout',
+  // The machines the native window's Wake-on-LAN keeps.
+  'snmplens_native_wol',
 ];
 
 const kept = new Set(KEYS);

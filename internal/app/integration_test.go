@@ -18,6 +18,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"sync"
 	"testing"
@@ -338,6 +339,81 @@ func TestASimulatedDeviceGoingDownAndComingBackIsJournalled(t *testing.T) {
 	l.awaitEvents(t, events.Filter{Kinds: []string{events.KindReachabilityDown}, SessionID: id}, 15*time.Second, some(1))
 	d.Restart()
 	l.awaitEvents(t, events.Filter{Kinds: []string{events.KindReachabilityUp}, SessionID: id}, 15*time.Second, some(1))
+}
+
+// A switch's notification is sent on to another manager in SNMPv3, which the
+// switch does not speak: it arrives there under the same identifier, with the
+// same objects, and says which switch it is from.
+func TestASimulatedSwitchsNotificationIsForwarded(t *testing.T) {
+	const configChange = ".1.3.6.1.4.1.9.9.43.2.0.1"
+	l, next := newLiveApp(t), newLiveApp(t)
+	address := ownAddress(23)
+	port, nextPort := l.listen(t, nil), next.listen(t, []snmp.V3Params{liveUser})
+
+	sink, err := l.NotifySaveSink(notify.SinkConfig{Name: "NMS", Kind: notify.SinkTrap, Enabled: true,
+		Trap: notify.TrapConfig{Host: "127.0.0.1", Port: nextPort, Version: "v3", User: liveUser.User,
+			SecLevel: liveUser.SecLevel, AuthProto: liveUser.AuthProto, PrivProto: liveUser.PrivProto},
+		Secret: notify.TrapSecret{AuthPass: liveUser.AuthPass, PrivPass: liveUser.PrivPass}.String()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := l.NotifySaveRoute(notify.Route{Name: "to the NMS", Enabled: true, SinkIDs: []string{sink.ID}}); err != nil {
+		t.Fatal(err)
+	}
+	saved, err := l.SimulatorSaveDevice(simulator.Device{
+		Name: "sw-forward", Model: "cisco-catalyst-24", Address: address, Port: simtest.FreePort(t, address),
+		Versions: []string{"v2c"}, Community: "public",
+		Traps: simulator.Traps{Destinations: []simulator.Destination{
+			{Host: "127.0.0.1", Port: port, Version: "v2c", Community: "traps"}}},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := l.SimulatorStartDevice(saved.ID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := l.SimulatorSendTrap(saved.ID, "ciscoConfigManEvent"); err != nil {
+		t.Fatal(err)
+	}
+
+	traps := events.Filter{Categories: []string{events.CategoryTrap}}
+	sent := l.awaitEvents(t, traps, 10*time.Second, some(1))[0]
+	got := next.awaitEvents(t, traps, 10*time.Second, some(1))[0]
+	if got.OID != configChange || got.Params["version"] != "3" {
+		t.Errorf("it arrived as %s in version %s", got.OID, got.Params["version"])
+	}
+	before, err := l.EventsPayload(sent.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	after, err := next.EventsPayload(got.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	type varbind struct {
+		OID   string `json:"oid"`
+		Value any    `json:"value"`
+	}
+	read := func(payload string) map[string]any {
+		var vars []varbind
+		if err := json.Unmarshal([]byte(payload), &vars); err != nil || len(vars) == 0 {
+			t.Fatalf("%v in %s", err, payload)
+		}
+		m := map[string]any{}
+		for _, v := range vars {
+			m[v.OID] = v.Value
+		}
+		return m
+	}
+	was, is := read(before), read(after)
+	for oid, v := range was {
+		if !reflect.DeepEqual(is[oid], v) {
+			t.Errorf("%s left as %v and arrived as %v", oid, v, is[oid])
+		}
+	}
+	if from := is[".1.3.6.1.6.3.18.1.3.0"]; from != address {
+		t.Errorf("it says it is from %v, want %s", from, address)
+	}
 }
 
 // A simulated switch's notifications, in every version, reach the journal as

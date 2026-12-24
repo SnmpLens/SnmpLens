@@ -2,6 +2,7 @@ package storage
 
 import (
 	"fmt"
+	"strings"
 	"testing"
 	"time"
 
@@ -31,12 +32,12 @@ func queueOne(t *testing.T, st *Storage, eventID, sinkID string) notify.Queued {
 	if err := st.EnqueueDeliveries(alertEvent(eventID), []string{sinkID}, "subject", "body"); err != nil {
 		t.Fatalf("EnqueueDeliveries: %v", err)
 	}
-	due, err := st.DueDeliveries(50)
+	due, err := allDue(st, 50)
 	if err != nil {
 		t.Fatalf("DueDeliveries: %v", err)
 	}
 	for _, q := range due {
-		if q.SinkID == sinkID {
+		if q.SinkID == sinkID && q.Event.ID == eventID {
 			return q
 		}
 	}
@@ -55,7 +56,7 @@ func TestAQueuedDeliveryComesBackWhole(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	due, err := st.DueDeliveries(10)
+	due, err := allDue(st, 10)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -83,7 +84,7 @@ func TestEnqueueQueuesOneRowPerSink(t *testing.T) {
 		[]string{"mail", "syslog", "hook"}, "s", "b"); err != nil {
 		t.Fatal(err)
 	}
-	due, err := st.DueDeliveries(10)
+	due, err := allDue(st, 10)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -102,7 +103,7 @@ func TestEnqueueingTheSameEventTwiceQueuesItOnce(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	due, err := st.DueDeliveries(10)
+	due, err := allDue(st, 10)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -121,7 +122,7 @@ func TestADeliveryScheduledForLaterIsNotDue(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	due, err := st.DueDeliveries(10)
+	due, err := allDue(st, 10)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -153,7 +154,7 @@ func TestADeliveryWhoseBackoffHasElapsedIsDueAgain(t *testing.T) {
 	if err := st.MarkFailed(q.ID, "connection refused", time.Now().Add(-time.Minute), false); err != nil {
 		t.Fatal(err)
 	}
-	due, err := st.DueDeliveries(10)
+	due, err := allDue(st, 10)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -175,7 +176,7 @@ func TestADeadLetterIsNeverDueAndIsKept(t *testing.T) {
 	if err := st.MarkFailed(q.ID, "535 authentication failed", time.Now().Add(-time.Hour), true); err != nil {
 		t.Fatal(err)
 	}
-	due, err := st.DueDeliveries(10)
+	due, err := allDue(st, 10)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -202,7 +203,7 @@ func TestMarkSentTakesItOutOfTheQueue(t *testing.T) {
 	if err := st.MarkSent(q.ID); err != nil {
 		t.Fatal(err)
 	}
-	due, err := st.DueDeliveries(10)
+	due, err := allDue(st, 10)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -240,7 +241,7 @@ func TestRetryingADeadLetterRestoresItsAttempts(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	due, err := st.DueDeliveries(10)
+	due, err := allDue(st, 10)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -318,31 +319,137 @@ func TestTrimOutboxRemovesOnlyOldSentRows(t *testing.T) {
 	}
 }
 
+// allDue is what is due for every destination, up to limit each.
+func allDue(st *Storage, limit int) ([]notify.Queued, error) {
+	sinks, err := st.DueSinks()
+	if err != nil {
+		return nil, err
+	}
+	var out []notify.Queued
+	for _, id := range sinks {
+		due, err := st.DueDeliveries(id, limit)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, due...)
+	}
+	return out, nil
+}
+
 // The limit is honoured, and the oldest go first — otherwise a backlog starves
-// the deliveries that have been waiting longest.
+// the deliveries that have been waiting longest. Another destination's backlog
+// is no part of it, and what was queued within one second leaves in order: the
+// time is kept to the second, and a linkUp must not overtake its linkDown.
 func TestDueDeliveriesRespectsTheLimitOldestFirst(t *testing.T) {
 	st := newTestStorage(t)
 
 	for i := 0; i < 5; i++ {
-		q := queueOne(t, st, "evt-lim", fmt.Sprintf("sink-%d", i))
-		// Stagger the retry times so the ordering is defined: sink-0 has been
-		// waiting longest.
+		q := queueOne(t, st, fmt.Sprintf("evt-late-%d", i), "sink-late")
+		// Stagger the retry times so the ordering is defined, the last queued
+		// having waited longest.
 		if err := st.MarkFailed(q.ID, "later",
-			time.Now().Add(-time.Duration(10-i)*time.Minute), false); err != nil {
+			time.Now().Add(-time.Duration(10+i)*time.Minute), false); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for i := 0; i < 5; i++ {
+		e := events.Event{ID: fmt.Sprintf("evt-now-%d", i), Kind: events.KindTrapReceived}
+		if err := st.EnqueueDeliveries(e, []string{"sink-now"}, "s", "b"); err != nil {
 			t.Fatal(err)
 		}
 	}
 
-	due, err := st.DueDeliveries(2)
+	for sink, want := range map[string]string{
+		"sink-late": "evt-late-4 evt-late-3 evt-late-2",
+		"sink-now":  "evt-now-0 evt-now-1 evt-now-2",
+	} {
+		due, err := st.DueDeliveries(sink, 3)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var got []string
+		for _, q := range due {
+			got = append(got, q.Event.ID)
+		}
+		if strings.Join(got, " ") != want {
+			t.Errorf("%s: %v, want %s", sink, got, want)
+		}
+	}
+	if sinks, err := st.DueSinks(); err != nil || len(sinks) != 2 {
+		t.Errorf("destinations due: %v, %v", sinks, err)
+	}
+}
+
+// What is due for a destination nothing reaches is counted one attempt, each
+// row by its own count, and what is not due or is another's is left alone.
+func TestABacklogFailsTogether(t *testing.T) {
+	st := newTestStorage(t)
+	add := func(event, sink string, tried int, next time.Time) {
+		t.Helper()
+		if err := st.EnqueueDeliveries(events.Event{ID: event}, []string{sink}, "s", "b"); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := st.db.Exec(`UPDATE notify_outbox SET attempts = ?, next_try_at = ? WHERE event_id = ?`,
+			tried, next.UTC().Format(time.RFC3339), event); err != nil {
+			t.Fatal(err)
+		}
+	}
+	past, later := time.Now().Add(-time.Minute), time.Now().Add(time.Hour)
+	add("new", "dead", 0, past)
+	add("tried", "dead", 3, past)
+	add("last", "dead", notify.MaxAttempts-1, past)
+	add("waiting", "dead", 1, later)
+	add("other", "alive", 0, past)
+
+	dead, err := st.FailDue("dead", "no route to host")
+	if err != nil || dead != 1 {
+		t.Fatalf("%d given up, %v", dead, err)
+	}
+	rows, err := st.ListDeliveries("", 10)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(due) != 2 {
-		t.Fatalf("%d deliveries returned for a limit of 2", len(due))
+	got := map[string]string{}
+	for _, d := range rows {
+		got[d.EventID] = fmt.Sprintf("%s %d %q", d.State, d.Attempts, d.LastError)
+		next, _ := time.Parse(time.RFC3339, d.NextTryAt)
+		if d.EventID == "tried" && time.Until(next).Round(10*time.Second) != notify.Backoff(4) {
+			t.Errorf("a fourth failure waits %v, want %v", time.Until(next), notify.Backoff(4))
+		}
 	}
-	if due[0].SinkID != "sink-0" || due[1].SinkID != "sink-1" {
-		t.Errorf("the longest-waiting deliveries were not served first: %s, %s",
-			due[0].SinkID, due[1].SinkID)
+	for event, want := range map[string]string{
+		"new":     `pending 1 "no route to host"`,
+		"tried":   `pending 4 "no route to host"`,
+		"last":    `dead 6 "no route to host"`,
+		"waiting": `pending 1 ""`,
+		"other":   `pending 0 ""`,
+	} {
+		if got[event] != want {
+			t.Errorf("%s: %s, want %s", event, got[event], want)
+		}
+	}
+}
+
+// The delivered rows have a ceiling as the dead ones do, and a delivery with
+// nothing to say leaves no row at all.
+func TestDeliveredRowsHaveACeiling(t *testing.T) {
+	st := newTestStorage(t)
+	for i := range 6 {
+		q := queueOne(t, st, fmt.Sprintf("evt-%d", i), "sink")
+		done := st.MarkSent
+		if i == 5 {
+			done = st.Discard
+		}
+		if err := done(q.ID); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := st.TrimDelivered(2); err != nil {
+		t.Fatal(err)
+	}
+	rows, err := st.ListDeliveries("", 10)
+	if err != nil || len(rows) != 2 || rows[0].EventID != "evt-4" || rows[1].EventID != "evt-3" {
+		t.Errorf("kept %+v, %v", rows, err)
 	}
 }
 

@@ -166,7 +166,7 @@ func readOIDs(ctx context.Context, get getFunc, oids []string, results map[strin
 					continue
 				}
 				v := packet.Variables[i]
-				results[oid] = &Result{Oid: v.Name, Type: v.Type.String(), Value: formatSnmpValue(v)}
+				results[oid] = ResultOf(v)
 			}
 		case status == gosnmp.TooBig && len(chunk) > 1:
 			half := len(chunk) / 2

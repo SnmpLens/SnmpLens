@@ -71,6 +71,9 @@ type Engine struct {
 	scheduler  *monitor.Scheduler
 	// trapEngineID is the trap listener's snmpEngineID (trapengine.go).
 	trapEngineID []byte
+	// trapSender is the same engine as the one SNMPv3 traps are sent on as.
+	trapSender atomic.Pointer[snmp.SenderEngine]
+	relays     relayMemory
 	// onSessionsChanged is told when a session starts or stops: the window's
 	// tray counts them.
 	onSessionsChanged func()
@@ -157,6 +160,7 @@ func (eng *Engine) Open() error {
 	// The trap listener's engine ID, before Start can start the listener: a
 	// device sending it SNMPv3 INFORMs is configured with it.
 	eng.trapEngineID = loadTrapEngineID(eng.dataDir)
+	eng.trapSender.Store(snmp.NewSenderEngine(eng.trapEngineID))
 	eng.snmpClient.SetTrapEngineID(eng.trapEngineID)
 
 	// The poll clock lives here so that monitoring, thresholds and the

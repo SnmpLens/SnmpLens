@@ -1,13 +1,17 @@
 package app
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"log"
+	"regexp"
+	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
+	"unicode"
 
 	"SnmpLens/pkg/snmp"
 )
@@ -33,13 +37,72 @@ const (
 
 // Operation is what the Operations tab asks of every enabled target.
 type Operation struct {
-	Kind           string
+	Kind string
+	// OID is what is asked for. A GET's may be several (SplitOIDs), read in
+	// one request.
 	OID            string
 	NonRepeaters   int
 	MaxRepetitions int
 	// Value and ValueType are a SET's: the value as typed, and the type it is
 	// sent as — the MIB's syntax, read by snmp.buildPDU as the webview's is.
 	Value, ValueType string
+	// Quiet leaves the operation out of the history: a table read again
+	// every few seconds would fill it.
+	Quiet bool
+}
+
+// SplitOIDs is the OIDs a GET's field names, separated by commas, semicolons
+// or spaces, each once and in the order they are written.
+func SplitOIDs(s string) []string {
+	var out []string
+	for _, oid := range strings.FieldsFunc(s, func(r rune) bool { return r == ',' || r == ';' || unicode.IsSpace(r) }) {
+		if !slices.Contains(out, oid) {
+			out = append(out, oid)
+		}
+	}
+	return out
+}
+
+var numericOID = regexp.MustCompile(`^\.?[0-9]+(\.[0-9]+)+$`)
+
+// getMany reads several OIDs of each target in one request, so that what
+// comes back is one instant of the device: a list, as a walk's is, an OID in
+// error a line of it that says so. What is no OID is said and not sent, since
+// it would cost the others their request.
+func (a *App) getMany(r snmp.SnmpRequest, oids []string) []*snmp.BulkResult {
+	var asked []string
+	for _, oid := range oids {
+		if numericOID.MatchString(oid) {
+			asked = append(asked, oid)
+		}
+	}
+	var out []*snmp.BulkResult
+	for _, m := range a.snmpClient.GetMany(context.Background(), r.Targets, asked, r.Community, r.Version, r.Port, r.Timeout, r.Retries, r.V3) {
+		b := &snmp.BulkResult{Target: m.Target, ResponseTimeMs: m.ResponseTimeMs}
+		list, silent := make([]*snmp.Result, 0, len(oids)), len(m.Results) == 0
+		why := ""
+		for _, oid := range oids {
+			switch res, msg := m.Results[oid], m.Errors[oid]; {
+			case res != nil:
+				list = append(list, res)
+			case msg != "":
+				// The same of every OID, it is the device's error and not
+				// one of theirs.
+				silent = silent && (why == "" || why == msg)
+				why = msg
+				list = append(list, &snmp.Result{Oid: oid, Type: "Error", Value: msg})
+			default:
+				list = append(list, &snmp.Result{Oid: oid, Type: "Error", Value: "this is not a numeric OID"})
+			}
+		}
+		if silent && why != "" {
+			b.Error = why
+		} else {
+			b.Result = &snmp.Result{Oid: strings.Join(oids, ", "), Type: "GetResponse", Value: list}
+		}
+		out = append(out, b)
+	}
+	return out
 }
 
 // Ran is what an operation found: one result per target, the groups in the
@@ -93,8 +156,14 @@ func (a *App) operationRequests(d settingsDoc, oid string) ([]snmp.SnmpRequest, 
 // once, and keeps it in the history as the webview does: what was asked,
 // in the version the header shows, what came back, and how long it took.
 func (a *App) runOperation(op Operation) (Ran, error) {
+	oids := SplitOIDs(op.OID)
 	send := map[string]func(snmp.SnmpRequest) []*snmp.BulkResult{
-		OpGet:     a.SnmpGet,
+		OpGet: func(r snmp.SnmpRequest) []*snmp.BulkResult {
+			if len(oids) > 1 {
+				return a.getMany(r, oids)
+			}
+			return a.SnmpGet(r)
+		},
 		OpGetNext: a.SnmpGetNext,
 		OpWalk:    a.SnmpWalk,
 		OpGetBulk: func(r snmp.SnmpRequest) []*snmp.BulkResult {
@@ -108,6 +177,9 @@ func (a *App) runOperation(op Operation) (Ran, error) {
 	}[op.Kind]
 	if send == nil {
 		return Ran{}, fmt.Errorf("no operation %q", op.Kind)
+	}
+	if op.Kind == OpGet && len(oids) > 0 {
+		op.OID = strings.Join(oids, ", ")
 	}
 	start := time.Now()
 	d := a.loadSettings()
@@ -126,7 +198,9 @@ func (a *App) runOperation(op Operation) (Ran, error) {
 	}
 	if err != nil {
 		entry["error"], entry["success"] = err.Error(), false
-		a.remember(entry, start)
+		if !op.Quiet {
+			a.remember(entry, start)
+		}
 		return ran, err
 	}
 
@@ -153,7 +227,9 @@ func (a *App) runOperation(op Operation) (Ran, error) {
 	if op.Kind == OpWalk || op.Kind == OpGetBulk {
 		entry["totalResults"] = ran.Total
 	}
-	a.remember(entry, start)
+	if !op.Quiet {
+		a.remember(entry, start)
+	}
 	return ran, nil
 }
 

@@ -1,7 +1,6 @@
 package snmp
 
 import (
-	"encoding/json"
 	"fmt"
 	"log"
 	"net"
@@ -335,6 +334,16 @@ func (c *Client) UpdateTrapUsers(users []V3Params) (TrapListenerInfo, error) {
 	return info, nil
 }
 
+// TrapListenerPort is the port the listener is on, 0 when none runs.
+func (c *Client) TrapListenerPort() int {
+	c.trapMu.Lock()
+	defer c.trapMu.Unlock()
+	if c.trapListener == nil {
+		return 0
+	}
+	return c.trapPort
+}
+
 // TrapListenerRunning reports whether a listener is currently bound.
 func (c *Client) TrapListenerRunning() bool {
 	c.trapMu.Lock()
@@ -496,14 +505,16 @@ func (c *Client) handleTrap(packet *gosnmp.SnmpPacket, addr *net.UDPAddr) {
 	}
 
 	vars := make([]Result, 0, len(pdus))
-	for _, variable := range pdus {
-		r := Result{
-			Oid:   variable.Name,
-			Type:  variable.Type.String(),
-			Value: formatSnmpValue(variable),
+	for i, variable := range pdus {
+		if variable.Type == gosnmp.IPAddress && variable.Value == nil {
+			// An address of no octets, which some devices send. gosnmp reads it
+			// and cannot write it back in an INFORM's acknowledgement, so the
+			// sender went unanswered and sent the same INFORM again and again.
+			pdus[i].Value = []byte{}
 		}
+		r := *ResultOf(variable)
 		if isTrapCommunity(variable.Name) {
-			r.Type, r.Value = gosnmp.OctetString.String(), redacted
+			r.Type, r.Value, r.octets = gosnmp.OctetString.String(), redacted, nil
 		}
 		vars = append(vars, r)
 	}
@@ -579,7 +590,7 @@ func (c *Client) recordTrap(source, ts, pduType string, packet *gosnmp.SnmpPacke
 	// for {{trapOid}} in a message template — is its source plus its trap OID.
 	trapOID := trapOIDFrom(vars)
 
-	payload, err := json.Marshal(vars)
+	payload, err := keepVarbinds(vars)
 	if err != nil {
 		payload = []byte("[]")
 	}

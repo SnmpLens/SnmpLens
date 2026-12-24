@@ -26,6 +26,9 @@ func (u *ui) operationsPage(gtx C, f frame) D {
 	parts := []layout.Widget{u.opTabs, u.queriesView, func(gtx C) D { return u.opForm(gtx, f) }}
 	if o.shown != nil && len(o.shown.cards) > 0 {
 		parts = append(parts, u.resultsHeader)
+		if o.shown.file != "" {
+			parts = append(parts, u.fileLine)
+		}
 		if o.compareOn && o.shown.cmp != nil {
 			parts = append(parts, func(gtx C) D { return u.compareView(gtx, o.shown.cmp) })
 		}
@@ -92,9 +95,13 @@ func (u *ui) operationsUpdate(gtx C, f frame) {
 	if o.run.Clicked(gtx) && u.canRun(f) {
 		u.runOrAsk(k, f.head.version)
 	}
+	if o.open.Clicked(gtx) {
+		u.openWalk()
+	}
 	if o.shown == nil {
 		return
 	}
+	u.refreshUpdate(gtx)
 	u.renameResults()
 	u.compareUpdate(gtx)
 	u.opExportsUpdate(gtx)
@@ -107,6 +114,9 @@ func (u *ui) operationsUpdate(gtx C, f frame) {
 		}
 		if c.ask.Clicked(gtx) {
 			u.askAboutResult(c)
+		}
+		if c.save.Clicked(gtx) {
+			u.saveWalk(c)
 		}
 		if c.findOID.Clicked(gtx) && c.res.Result != nil {
 			u.openFinder(c.res.Result.Oid)
@@ -209,6 +219,8 @@ func (u *ui) opForm(gtx C, f frame) D {
 	k := o.tab.Selected
 	placeholder := tr.T("operations.oidPlaceholder")
 	switch k {
+	case opGet:
+		placeholder = tr.T("native.operations.oidsPlaceholder")
 	case opGetBulk:
 		placeholder = tr.T("operations.getBulkOidPlaceholder")
 	case opWalk:
@@ -266,7 +278,12 @@ func (u *ui) opForm(gtx C, f frame) D {
 		if o.busy {
 			label, glyph = tr.T("common.working"), "loader-circle"
 		}
-		return th.Button(&o.run, kit.Primary, label).WithIcon(glyph).Off(!u.canRun(f)).Layout(gtx)
+		run := th.Button(&o.run, kit.Primary, label).WithIcon(glyph).Off(!u.canRun(f)).Layout
+		if k != opWalk {
+			return run(gtx)
+		}
+		return kit.Flow(gtx, 10, run,
+			th.Button(&o.open, kit.Secondary, tr.T("native.operations.openFile")).WithIcon("folder-open").Off(o.busy).Layout)
 	})
 	return th.Card(gtx, 16, func(gtx C) D { return u.rows(gtx, 12, rows...) })
 }
@@ -291,7 +308,7 @@ func opRunWords(u *ui, k int) (string, string) {
 func (u *ui) instanceRow(gtx C) D {
 	o := &u.ops
 	th, tr := u.th, u.tr
-	if o.node == nil {
+	if o.node == nil || o.several() {
 		return D{}
 	}
 	switch o.node.MibType {
@@ -334,6 +351,9 @@ func (u *ui) resultCardView(gtx C, c *resultCard) D {
 			layout.Rigid(func(gtx C) D { return u.askButton(gtx, &c.ask, &c.askTip) }),
 		)
 	}}
+	if c.missed != "" {
+		rows = append(rows, th.Label(13, th.C.Warn, tr.T("native.operations.missed", "error", c.missed)).Wrapped(3).Layout)
+	}
 	switch {
 	case c.res.Error != "":
 		rows = append(rows, func(gtx C) D {
@@ -413,21 +433,35 @@ func (u *ui) readFields(c *resultCard) layout.Widget {
 					}),
 				)
 			}, nil),
-			u.field(tr.T("common.value"), th.Code(13, th.C.Text, c.value).Wrapped(20).Layout, &c.copyValue),
+			u.field(tr.T("common.value"), func(gtx C) D {
+				return u.marked(gtx, c.changed[r.Oid], th.Code(13, th.C.Text, c.value).Wrapped(20).Layout)
+			}, &c.copyValue),
 		)
 	}
 }
 
-// walkSummary is the walk's base OID and how many varbinds came back.
+// walkSummary is the walk's base OID and how many varbinds came back, and
+// the walk saved as a file. Several OIDs read at once have no base.
 func (u *ui) walkSummary(c *resultCard) layout.Widget {
 	th, tr := u.th, u.tr
 	return func(gtx C) D {
-		return layout.Flex{Alignment: layout.Baseline}.Layout(gtx,
+		found := layout.Rigid(th.Label(12, th.C.Muted, tr.T("results.resultsFound", "count", len(c.walked))).Layout)
+		if c.res.Result.Type == "GetResponse" {
+			return layout.Flex{}.Layout(gtx, found)
+		}
+		return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
 			layout.Rigid(th.Label(12, th.C.Muted, tr.T("results.baseOid")).Bold().Layout),
 			layout.Rigid(layout.Spacer{Width: 6}.Layout),
 			layout.Rigid(th.Code(13, th.C.Text, c.res.Result.Oid).Layout),
 			layout.Rigid(layout.Spacer{Width: 20}.Layout),
-			layout.Rigid(th.Label(12, th.C.Muted, tr.T("results.resultsFound", "count", len(c.walked))).Layout),
+			found,
+			layout.Flexed(1, func(gtx C) D { return D{Size: image.Pt(gtx.Constraints.Min.X, 0)} }),
+			layout.Rigid(func(gtx C) D {
+				if !c.savable() {
+					return D{}
+				}
+				return th.Button(&c.save, kit.Tertiary, tr.T("native.operations.saveWalk")).WithIcon("download").Smaller().Layout(gtx)
+			}),
 		)
 	}
 }
@@ -463,7 +497,10 @@ func (u *ui) walkTable(gtx C, c *resultCard) D {
 		case 2:
 			return th.Label(size, th.C.TextLight, r.typ).Layout(gtx)
 		}
-		return th.Code(size, th.C.Text, r.value).Layout(gtx)
+		if r.typ == "Error" {
+			return th.Label(size, th.C.Bad, r.value).Layout(gtx)
+		}
+		return u.marked(gtx, c.changed[r.oid], th.Code(size, th.C.Text, r.value).Layout)
 	}
 	table := th.Table(&c.table, m)
 	return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
@@ -484,6 +521,7 @@ func (u *ui) opMenuItems() []kit.MenuItem {
 	tr := u.tr
 	items := []kit.MenuItem{
 		{Label: tr.T("results.useInGet"), Icon: "download"},
+		{Label: tr.T("native.operations.addToGet"), Icon: "plus"},
 		{Line: true},
 		{Label: tr.T("common.copyOid"), Icon: "copy"},
 		{Label: tr.T("common.copyValue"), Icon: "copy"},
@@ -523,11 +561,13 @@ func (u *ui) operationsOverlays(gtx C) {
 	switch i {
 	case 0:
 		u.useOID(r.oid)
-	case 2:
-		u.copyAs(gtx, r.oid, u.tr.T("common.oid"))
+	case 1:
+		u.addToGet(r.oid, cmpOr(r.name, r.oid))
 	case 3:
+		u.copyAs(gtx, r.oid, u.tr.T("common.oid"))
+	case 4:
 		u.copyAs(gtx, r.raw, u.tr.T("common.value"))
-	case 5:
+	case 6:
 		u.askAboutRow(c, r)
 	}
 }

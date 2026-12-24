@@ -60,15 +60,17 @@ func offerTraps(t *testing.T, eng *Engine, port, n int, perSecond float64) int {
 		}
 	}
 
-	// Let the handler drain.
-	settled := before
-	for deadline := time.Now().Add(15 * time.Second); time.Now().Before(deadline); {
+	// Let the handler drain: until a whole second brings nothing. One look
+	// 200 ms after another took a disk that paused for that long for the end,
+	// and called what was still in the socket's buffer lost.
+	settled, quiet := before, 0
+	for deadline := time.Now().Add(15 * time.Second); quiet < 5 && time.Now().Before(deadline); {
 		time.Sleep(200 * time.Millisecond)
-		now := countEvents(t, eng)
-		if now == settled {
-			break
+		if now := countEvents(t, eng); now == settled {
+			quiet++
+		} else {
+			settled, quiet = now, 0
 		}
-		settled = now
 	}
 	return countEvents(t, eng) - before
 }

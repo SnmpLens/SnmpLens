@@ -20,6 +20,14 @@ func TestTheNetworkRequestsAreTheRenderers(t *testing.T) {
 		t.Errorf("discovery on the defaults: %+v", disc)
 	}
 
+	creds, port, err := a.discoverCredentials("10.0.0.0/30", []string{"", "p-edge01", "p-gone"}, 1)
+	if err != nil || port != 161 || len(creds) != 2 || creds[0].ID != "" || creds[0].Community != "s3cr3t" || creds[1].ID != "p-edge01" || creds[1].Community != "edge-ro" {
+		t.Errorf("several identifiers: %+v on %d, %v", creds, port, err)
+	}
+	if _, _, err := a.discoverCredentials("10.0.0.0/30", []string{"p-gone"}, 1); err == nil {
+		t.Error("a scan with nothing chosen is sent")
+	}
+
 	pm, err := a.portMapRequest("10.0.0.1", []string{"10.0.0.1", "", "10.0.0.2"}, true)
 	if err != nil {
 		t.Fatal(err)

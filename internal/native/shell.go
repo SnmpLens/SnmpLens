@@ -270,7 +270,7 @@ func (u *ui) panelAndPage(gtx C, f frame, view panelView) D {
 				case tabDashboard:
 					return u.dashboardPage(gtx, f)
 				case tabNetwork:
-					return u.networkPageView(gtx)
+					return u.networkPageView(gtx, f)
 				case tabMIB:
 					return u.mibTabPage(gtx)
 				default:

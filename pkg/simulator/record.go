@@ -2,10 +2,12 @@ package simulator
 
 import (
 	"bytes"
+	"encoding/binary"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"math"
 	"net/netip"
 	"slices"
 	"strings"
@@ -61,6 +63,33 @@ var snmprecTags = map[gosnmp.Asn1BER]int{
 	gosnmp.Integer: 2, gosnmp.OctetString: 4, gosnmp.ObjectIdentifier: 6, gosnmp.IPAddress: 64,
 	gosnmp.Counter32: 65, gosnmp.Gauge32: 66, gosnmp.TimeTicks: 67, gosnmp.Opaque: 68,
 	gosnmp.Counter64: 70, gosnmp.Uinteger32: 66,
+	// Both are an Opaque on the wire, and gosnmp unwraps them (opaqueOf).
+	gosnmp.OpaqueFloat: 68, gosnmp.OpaqueDouble: 68,
+}
+
+// opaqueOf is a decimal as the octets of the Opaque that carries it, the way
+// net-snmp has wrapped one since before SMI had any: the tag 0x9f78 for a
+// Float and 0x9f79 for a Double, the length, the IEEE 754 bits.
+func opaqueOf(v any) ([]byte, bool) {
+	switch n := v.(type) {
+	case float32:
+		return binary.BigEndian.AppendUint32([]byte{0x9f, 0x78, 4}, math.Float32bits(n)), true
+	case float64:
+		return binary.BigEndian.AppendUint64([]byte{0x9f, 0x79, 8}, math.Float64bits(n)), true
+	}
+	return nil, false
+}
+
+// decimalIn is opaqueOf read backwards, and false for an Opaque that wraps
+// anything else.
+func decimalIn(b []byte) (gosnmp.Asn1BER, any, bool) {
+	switch {
+	case len(b) == 7 && bytes.HasPrefix(b, []byte{0x9f, 0x78, 4}):
+		return gosnmp.OpaqueFloat, math.Float32frombits(binary.BigEndian.Uint32(b[3:])), true
+	case len(b) == 11 && bytes.HasPrefix(b, []byte{0x9f, 0x79, 8}):
+		return gosnmp.OpaqueDouble, math.Float64frombits(binary.BigEndian.Uint64(b[3:])), true
+	}
+	return 0, nil, false
 }
 
 // snmprecOf is one varbind as a line of a .snmprec: an OCTET STRING as text
@@ -73,10 +102,13 @@ func snmprecOf(id oid, pdu gosnmp.SnmpPDU) (string, bool) {
 	}
 	name := strings.TrimPrefix(id.String(), ".")
 	switch pdu.Type {
-	case gosnmp.OctetString, gosnmp.Opaque:
+	case gosnmp.OctetString, gosnmp.Opaque, gosnmp.OpaqueFloat, gosnmp.OpaqueDouble:
 		b, ok := pdu.Value.([]byte)
+		if f, isFloat := opaqueOf(pdu.Value); isFloat {
+			b, ok = f, true
+		}
 		if !ok {
-			return "", false // an Opaque gosnmp decoded as a float
+			return "", false
 		}
 		if pdu.Type == gosnmp.OctetString && printable(b) {
 			return fmt.Sprintf("%s|%d|%s", name, tag, b), true

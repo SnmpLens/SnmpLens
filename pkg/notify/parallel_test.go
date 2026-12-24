@@ -33,7 +33,7 @@ func TestASlowSinkDoesNotHoldUpAnother(t *testing.T) {
 		return nil
 	})
 
-	q := &scriptedQueue{batch: []Queued{
+	q := &fakeQueue{pending: []Queued{
 		// The slow one is FIRST, which is the case that used to block.
 		{ID: 1, SinkID: "slow", Event: events.Event{ID: "e1"}},
 		{ID: 2, SinkID: "fast", Event: events.Event{ID: "e2"}},
@@ -80,7 +80,7 @@ func TestDeliveriesToOneSinkStaySerial(t *testing.T) {
 	for i := range batch {
 		batch[i] = Queued{ID: int64(i + 1), SinkID: "relay", Event: events.Event{ID: "e"}}
 	}
-	q := &scriptedQueue{batch: batch}
+	q := &fakeQueue{pending: batch}
 	d := NewDispatcher(q, func(string) (Sink, bool) { return sink, true }, time.Hour)
 
 	d.Drain()
@@ -109,16 +109,14 @@ func TestEveryDeliveryInAParallelBatchIsRecorded(t *testing.T) {
 		}
 		batch[i] = Queued{ID: int64(i + 1), SinkID: sinkID, Event: events.Event{ID: "e"}}
 	}
-	q := &scriptedQueue{batch: batch}
+	q := &fakeQueue{pending: batch}
 
-	var results atomic.Int32
 	d := NewDispatcher(q, func(id string) (Sink, bool) {
 		if id == "bad" {
 			return failing, true
 		}
 		return ok, true
 	}, time.Hour)
-	d.OnResult = func(Queued, error, bool) { results.Add(1) }
 
 	d.Drain()
 
@@ -142,7 +140,7 @@ func TestAPanickingSinkDoesNotKillTheDrain(t *testing.T) {
 		return nil
 	})
 
-	q := &scriptedQueue{batch: []Queued{
+	q := &fakeQueue{pending: []Queued{
 		{ID: 1, SinkID: "boom", Event: events.Event{ID: "e1"}},
 		{ID: 2, SinkID: "ok", Event: events.Event{ID: "e2"}},
 	}}
@@ -161,11 +159,4 @@ func TestAPanickingSinkDoesNotKillTheDrain(t *testing.T) {
 	if len(q.failed) != 1 {
 		t.Errorf("the panicking delivery was not recorded as failed: %+v", q.failed)
 	}
-}
-
-// scriptedQueue records what the drain did, from any goroutine.
-type recordedFailure struct {
-	id   int64
-	msg  string
-	dead bool
 }

@@ -31,7 +31,7 @@ func queueDead(t *testing.T, st *Storage, sinkID string, n int) []int64 {
 		if err := st.EnqueueDeliveries(e, []string{sinkID}, "s", "b"); err != nil {
 			t.Fatal(err)
 		}
-		due, err := st.DueDeliveries(1)
+		due, err := allDue(st, 1)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -122,7 +122,7 @@ func TestTheCeilingTouchesOnlyDeadRows(t *testing.T) {
 	if err := st.EnqueueDeliveries(e, []string{"sink-b"}, "s", "b"); err != nil {
 		t.Fatal(err)
 	}
-	due, err := st.DueDeliveries(1)
+	due, err := allDue(st, 1)
 	if err != nil || len(due) == 0 {
 		t.Fatalf("nothing due: %v", err)
 	}

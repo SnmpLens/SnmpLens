@@ -1,6 +1,7 @@
 package native
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -42,7 +43,8 @@ type ipScanPage struct {
 	timeout                 kit.Select
 	names                   widget.Bool
 	scan, stop, addAll, csv widget.Clickable
-	add                     map[string]*widget.Clickable
+	add, wake               map[string]*widget.Clickable
+	wakeTips                map[string]*kit.Tip
 	// gen numbers the scans, so that nothing of one is taken for another's.
 	gen      int
 	scanning bool
@@ -73,7 +75,7 @@ func (u *ui) ipScanEnsure() {
 	p.ports.SetText(defaultScanPorts)
 	p.timeout.Selected = 2
 	p.names.Value = true
-	p.add = map[string]*widget.Clickable{}
+	p.add, p.wake, p.wakeTips = map[string]*widget.Clickable{}, map[string]*widget.Clickable{}, map[string]*kit.Tip{}
 }
 
 func (u *ui) ipScanUpdate(gtx C) {
@@ -106,6 +108,11 @@ func (u *ui) ipScanUpdate(gtx C) {
 	for _, h := range p.hosts {
 		if b := p.add[h.IP]; b != nil && b.Clicked(gtx) {
 			u.addFound(h.IP, "")
+		}
+		// Kept while it is awake and its MAC is known: asleep, it answers no
+		// scan (nettools.go).
+		if b := p.wake[h.IP]; b != nil && b.Clicked(gtx) {
+			u.keepMachine(wakeMachine{Name: cmp.Or(h.Name, h.IP), MAC: h.MAC})
 		}
 	}
 }
@@ -351,7 +358,7 @@ func (u *ui) ipScanTable(gtx C) D {
 	}
 	for _, h := range rows {
 		if p.add[h.IP] == nil {
-			p.add[h.IP] = new(widget.Clickable)
+			p.add[h.IP], p.wake[h.IP], p.wakeTips[h.IP] = new(widget.Clickable), new(widget.Clickable), new(kit.Tip)
 		}
 	}
 	text := func(h ipscan.Host, col int) string {
@@ -378,11 +385,11 @@ func (u *ui) ipScanTable(gtx C) D {
 		Columns: []kit.TableColumn{
 			{Title: tr.T("discovery.tableIp"), Width: 130, Mono: true},
 			{Title: tr.T("ipScanner.colName"), Width: 150, Grow: 2},
-			{Title: tr.T("ipScanner.colMac"), Width: 140, Mono: true},
+			{Title: tr.T("ipScanner.colMac"), Width: 160, Mono: true},
 			{Title: tr.T("ipScanner.colPing"), Width: 70, End: true},
 			{Title: tr.T("ipScanner.colTtl"), Width: 50, End: true},
 			{Title: tr.T("ipScanner.colPorts"), Width: 140, Grow: 1, Mono: true},
-			{Title: "", Width: 100, NoSort: true},
+			{Title: "", Width: 150, NoSort: true},
 		},
 		Rows:    len(rows),
 		Version: p.version,
@@ -412,7 +419,17 @@ func (u *ui) ipScanTable(gtx C) D {
 		Cell: func(gtx C, i, col int) D {
 			h := rows[i]
 			if col == 6 {
-				return th.Button(p.add[h.IP], kit.Ghost, tr.T("discovery.addToTargets")).Smaller().Layout(gtx)
+				return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
+					layout.Rigid(th.Button(p.add[h.IP], kit.Ghost, tr.T("discovery.addToTargets")).Smaller().Layout),
+					layout.Rigid(func(gtx C) D {
+						if h.MAC == "" {
+							return D{}
+						}
+						return layout.Inset{Left: 4}.Layout(gtx, func(gtx C) D {
+							return th.Tip(p.wakeTips[h.IP], tr.T("netTools.wakeKeepTip")).Layout(gtx, th.IconButton(p.wake[h.IP], "zap").Smaller().Layout)
+						})
+					}),
+				)
 			}
 			if col == 0 {
 				return th.Code(13, c.OID, text(h, col)).Bold().Layout(gtx)

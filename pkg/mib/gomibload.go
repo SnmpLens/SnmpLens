@@ -33,7 +33,7 @@ var errGomibPanic = errors.New("the MIB engine failed")
 // convenience: without them gomib parses every file of the source in
 // goroutines of its own, where no recover of ours can reach a panic, while
 // with them it parses, checks and resolves on the caller's goroutine
-// (loadModulesByName, gomib v0.13.3-0.20261119144159-7184e8af4c20). Measured on
+// (loadModulesByName, gomib v0.13.3-0.20261201120034-1f6eefbb961d). Measured on
 // 4873 vendor MIBs (netdisco-mibs): the same 4871 modules and the same
 // diagnostics either way, in 32 s instead of 18 s. An empty list loads
 // nothing, as everywhere else in pkg/mib.

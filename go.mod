@@ -11,7 +11,7 @@ require (
 	github.com/Microsoft/go-winio v0.6.4
 	github.com/go-text/typesetting v0.3.5
 	github.com/godbus/dbus/v5 v5.2.4
-	github.com/gosnmp/gomib v0.13.3-0.20261119144159-7184e8af4c20
+	github.com/gosnmp/gomib v0.13.3-0.20261201120034-1f6eefbb961d
 	github.com/gosnmp/gosnmp v1.47.0
 	github.com/minio/selfupdate v0.6.0
 	github.com/modelcontextprotocol/go-sdk v1.9.1

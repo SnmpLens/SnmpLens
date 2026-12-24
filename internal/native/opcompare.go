@@ -86,12 +86,13 @@ func compareItems(r *snmp.BulkResult) []*snmp.Result {
 }
 
 // buildComparison is buildEnhancedComparisonData: nil with fewer than two
-// targets that answered.
+// targets that answered, whole: what a walk that was cut did not reach would
+// read as what the device has not.
 func buildComparison(results []*snmp.BulkResult, info map[string]mib.OidInfo, labels map[string]string) *comparison {
 	cmp := &comparison{}
 	at := map[string]int{}
 	for _, r := range results {
-		if r == nil || r.Error != "" {
+		if r == nil || r.Error != "" || r.Partial != "" {
 			continue
 		}
 		if _, seen := at[r.Target]; !seen {
@@ -107,7 +108,7 @@ func buildComparison(results []*snmp.BulkResult, info map[string]mib.OidInfo, la
 	present := map[string][]bool{}
 	var oids []string
 	for _, r := range results {
-		if r == nil || r.Error != "" {
+		if r == nil || r.Error != "" || r.Partial != "" {
 			continue
 		}
 		t := at[r.Target]
@@ -296,7 +297,7 @@ func buildMatrix(k int, results []*snmp.BulkResult, info map[string]mib.OidInfo,
 	data := []map[string]any{}
 	seen := map[string]bool{}
 	for _, r := range results {
-		if r == nil || r.Error != "" {
+		if r == nil || r.Error != "" || r.Partial != "" {
 			continue
 		}
 		if _, ok := varbindsOf(r.Result); !ok {

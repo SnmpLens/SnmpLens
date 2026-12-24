@@ -2510,7 +2510,11 @@
       "notYet": "此窗口尚未绘制此页面。经典界面提供此页面（设置 › 常规 › 界面）。"
     },
     "settings": {
-      "notYet": "此窗口尚不包含此部分。经典界面提供此部分（设置 › 常规 › 界面）。"
+      "notYet": "此窗口尚不包含此部分。经典界面提供此部分（设置 › 常规 › 界面）。",
+      "opTimeouts": "各操作的超时",
+      "opTimeoutsHint": "以秒为单位，用于“操作”选项卡。留空时使用上面的超时。设备若有自己的超时，则保留其设置。",
+      "walkMinutes": "WALK 最长时间（分钟）",
+      "walkNoLimit": "无限制"
     },
     "report": "报告新界面的问题",
     "welcome": {
@@ -2630,7 +2634,33 @@
       "fileHint": "从文件读取：未查询任何设备。在 MIB 树中选择一个表，即可查看此文件中的该表。",
       "notInFile": "{file} 中没有 {name} 的内容",
       "saveWalk": "保存 Walk",
-      "walkSavedPart": "已保存，但格式不支持其类型的 {count, plural, other {# 个对象}}除外"
+      "walkSavedPart": "已保存，但格式不支持其类型的 {count, plural, other {# 个对象}}除外",
+      "running": "{operation} 正在进行 — {time}",
+      "stopping": "正在停止…",
+      "preparing": "正在准备 {count, plural, other {# 个对象}}…",
+      "objectsRead": "已读取 {count, plural, other {# 个对象}}，每秒 {rate, plural, other {# 个}}",
+      "objects": "{count, plural, other {# 个对象}}",
+      "requests": "{count, plural, other {# 个请求}}",
+      "devicesDone": "{total} 台设备中已完成 {done} 台",
+      "devicesFailed": "{count, plural, other {# 台失败}}",
+      "moreDevices": "以及另外 {count, plural, other {# 台设备}}",
+      "waiting": "正在等待响应",
+      "attempt": "尚无响应：第 {attempt} 次尝试，共 {attempts} 次",
+      "at": "位于 {name}",
+      "done": "已完成",
+      "lastRead": "最近读取的对象",
+      "seconds": "{s} 秒",
+      "minutes": "{m} 分 {s} 秒",
+      "stopped": "在完成之前已停止。",
+      "setStopped": "在设备响应之前已停止：设备可能已经接受了该值。请读取该值以确认。",
+      "outOfTime": "已达到 WALK 的最长时间，可在“设置 › 常规”中更改。",
+      "incomplete": "不完整",
+      "cut": "此 WALK 没有到达末尾。已保留读取的 {count, plural, other {# 个对象}}：可以从该处继续，或放弃它们。",
+      "walkCut": "WALK 没有到达末尾：已读取 {count, plural, other {# 个对象}}",
+      "goOn": "继续",
+      "discard": "放弃",
+      "stopOne": "停止查询此设备",
+      "cutCompared": "两个 WALK 中有一个没有到达末尾：它未读取的内容显示为缺失。"
     },
     "discovery": {
       "identifiers": "凭据：",

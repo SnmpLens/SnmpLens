@@ -2510,7 +2510,11 @@
       "notYet": "Cette page n’est pas encore dessinée dans cette fenêtre. L’interface classique l’a (Paramètres › Général › Interface)."
     },
     "settings": {
-      "notYet": "Cette section n’est pas encore dans cette fenêtre. L’interface classique l’a (Paramètres › Général › Interface)."
+      "notYet": "Cette section n’est pas encore dans cette fenêtre. L’interface classique l’a (Paramètres › Général › Interface).",
+      "opTimeouts": "Timeout de chaque opération",
+      "opTimeoutsHint": "En secondes, pour l'onglet Opérations. Sans valeur, une opération attend le timeout ci-dessus. Un appareil qui a son propre timeout le garde.",
+      "walkMinutes": "Durée maximale d'un WALK (minutes)",
+      "walkNoLimit": "sans limite"
     },
     "report": "Signaler un problème avec la nouvelle interface",
     "welcome": {
@@ -2630,7 +2634,33 @@
       "fileHint": "Lu dans un fichier : aucun équipement n’a été interrogé. Choisissez une table dans l’arbre MIB pour la voir depuis ce fichier.",
       "notInFile": "{file} ne contient rien de {name}",
       "saveWalk": "Enregistrer le walk",
-      "walkSavedPart": "Enregistré, sans {count, plural, one {# objet} other {# objets}} dont le format n’a pas le type"
+      "walkSavedPart": "Enregistré, sans {count, plural, one {# objet} other {# objets}} dont le format n’a pas le type",
+      "running": "{operation} en cours — {time}",
+      "stopping": "Arrêt…",
+      "preparing": "Préparation de {count, plural, one {# objet} other {# objets}}…",
+      "objectsRead": "{count, plural, one {# objet lu} other {# objets lus}}, {rate, plural, one {# par seconde} other {# par seconde}}",
+      "objects": "{count, plural, one {# objet} other {# objets}}",
+      "requests": "{count, plural, one {# requête} other {# requêtes}}",
+      "devicesDone": "{done} appareils terminés sur {total}",
+      "devicesFailed": "{count, plural, one {# en échec} other {# en échec}}",
+      "moreDevices": "et {count, plural, one {# autre appareil} other {# autres appareils}}",
+      "waiting": "En attente d'une réponse",
+      "attempt": "Pas encore de réponse : tentative {attempt} sur {attempts}",
+      "at": "À {name}",
+      "done": "Terminé",
+      "lastRead": "Derniers objets lus",
+      "seconds": "{s} s",
+      "minutes": "{m} min {s} s",
+      "stopped": "Arrêté avant la fin.",
+      "setStopped": "Arrêté avant la réponse de l'appareil : il a peut-être déjà pris la valeur. Relisez-la pour en être sûr.",
+      "outOfTime": "Terminé par la durée maximale d'un WALK, réglée dans Paramètres › Général.",
+      "incomplete": "incomplet",
+      "cut": "Ce WALK n'est pas allé jusqu'au bout. {count, plural, one {L'objet lu est gardé} other {Les # objets lus sont gardés}} : reprenez à partir de là, ou abandonnez.",
+      "walkCut": "Le WALK n'est pas allé jusqu'au bout : {count, plural, one {# objet lu} other {# objets lus}}",
+      "goOn": "Continuer",
+      "discard": "Abandonner",
+      "stopOne": "Ne plus interroger cet appareil",
+      "cutCompared": "L'un des deux WALK n'est pas allé jusqu'au bout : ce qu'il n'a pas lu apparaît comme manquant."
     },
     "discovery": {
       "identifiers": "Identifiants :",

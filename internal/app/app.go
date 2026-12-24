@@ -337,7 +337,7 @@ func (a *App) auditFailedSets(req snmp.SetRequest, results []*snmp.BulkResult) {
 		return
 	}
 	for _, r := range results {
-		if r == nil || r.Error == "" {
+		if r == nil || r.Error == "" || r.Error == snmp.Stopped {
 			continue
 		}
 		a.host.Journal(events.Event{

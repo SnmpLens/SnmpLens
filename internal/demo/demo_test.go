@@ -96,7 +96,7 @@ func TestTheBenchIsMadeWhole(t *testing.T) {
 	}
 
 	// The targets write: the page says sysContact.0 can be set and read back.
-	ran, err := l.RunOperation(app.Operation{Kind: app.OpSet, OID: "1.3.6.1.2.1.1.4.0", Value: "ops@example.net", ValueType: "DisplayString"})
+	ran, err := l.RunOperation(app.Operation{Kind: app.OpSet, OID: "1.3.6.1.2.1.1.4.0", Value: "ops@example.net", ValueType: "DisplayString"}, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -105,7 +105,7 @@ func TestTheBenchIsMadeWhole(t *testing.T) {
 			t.Errorf("SET on %s: %s", r.Target, r.Error)
 		}
 	}
-	ran, err = l.RunOperation(app.Operation{Kind: app.OpGet, OID: "1.3.6.1.2.1.1.4.0"})
+	ran, err = l.RunOperation(app.Operation{Kind: app.OpGet, OID: "1.3.6.1.2.1.1.4.0"}, nil)
 	if err != nil || len(ran.Results) != len(devices) {
 		t.Fatalf("GET after the SET: %v, %d results", err, len(ran.Results))
 	}

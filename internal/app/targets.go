@@ -609,19 +609,23 @@ func (p profile) over(base identity) identity {
 	return id
 }
 
+// overrideOf is what a target has of its own, nil for nothing.
+func overrideOf(d settingsDoc, address string) map[string]json.RawMessage {
+	var overrides, ov map[string]json.RawMessage
+	field(d, &overrides, "targetOverrides")
+	if raw, ok := overrides[address]; ok {
+		_ = json.Unmarshal(raw, &ov)
+	}
+	return ov
+}
+
 // targetIdentity is getEffectiveSettings: the identity from exactly one
 // place — the target's profile, its own overrides, or the defaults — then
 // its transport, and a port the address names over every other.
 func targetIdentity(d settingsDoc, address string) identity {
 	base := defaultIdentity(d)
 	id := base
-	var overrides map[string]json.RawMessage
-	field(d, &overrides, "targetOverrides")
-	var ov map[string]json.RawMessage
-	if raw, ok := overrides[address]; ok {
-		_ = json.Unmarshal(raw, &ov)
-	}
-	if ov != nil {
+	if ov := overrideOf(d, address); ov != nil {
 		var pid string
 		if raw, ok := ov["profile"]; ok {
 			_ = json.Unmarshal(raw, &pid)

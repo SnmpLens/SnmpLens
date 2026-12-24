@@ -70,9 +70,13 @@ type generalForm struct {
 	loaded                           app.GeneralSettings
 	port, trapPort, timeout, retries widget.Editor
 	retention                        widget.Editor
-	confirmSet, autoResume           widget.Bool
-	persistTraps, trapNotify         widget.Bool
-	monitorNotify, autoCheck         widget.Bool
+	// opTimeouts are the operations' own, empty for the timeout above, in
+	// OperationTabs.svelte's order, and walkMinutes the longest a walk takes.
+	opTimeouts               [5]widget.Editor
+	walkMinutes              widget.Editor
+	confirmSet, autoResume   widget.Bool
+	persistTraps, trapNotify widget.Bool
+	monitorNotify, autoCheck widget.Bool
 	// anon is Anonymous Mode, which is this window's and never in the
 	// settings: the box opens on what the window shows and Save applies it.
 	anon               widget.Bool
@@ -129,6 +133,13 @@ func (g *generalForm) load(v app.GeneralSettings, speaking string) {
 		f.ed.SingleLine, f.ed.Filter, f.ed.MaxLen = true, "0123456789", 5
 		f.ed.SetText(strconv.Itoa(f.n))
 	}
+	for ed, n := range g.ownTimeouts(&v.Timeouts) {
+		ed.SingleLine, ed.Filter, ed.MaxLen = true, "0123456789", 4
+		ed.SetText("")
+		if *n > 0 {
+			ed.SetText(strconv.Itoa(*n))
+		}
+	}
 	g.confirmSet.Value = !v.SkipSetConfirm
 	g.autoResume.Value = v.AutoResume
 	g.persistTraps.Value = v.PersistTraps
@@ -145,6 +156,31 @@ func (g *generalForm) load(v app.GeneralSettings, speaking string) {
 	// Closed, as a dialog opened again shows nothing left open.
 	g.lang = kit.Select{Selected: max(0, indexIn(i18n.Supported, g.shown))}
 	g.cleaned = -1
+}
+
+// ownTimeouts are the fields of an operation's own timeouts, each with what it
+// is of t.
+func (g *generalForm) ownTimeouts(t *app.OpTimeouts) map[*widget.Editor]*int {
+	return map[*widget.Editor]*int{
+		&g.opTimeouts[opGet]: &t.Get, &g.opTimeouts[opSet]: &t.Set, &g.opTimeouts[opGetNext]: &t.GetNext,
+		&g.opTimeouts[opGetBulk]: &t.GetBulk, &g.opTimeouts[opWalk]: &t.Walk, &g.walkMinutes: &t.WalkMinutes,
+	}
+}
+
+// limitOf is what an own timeout may be, empty being always allowed.
+func (g *generalForm) limitOf(ed *widget.Editor) app.Limit {
+	if ed == &g.walkMinutes {
+		return app.WalkMinutesLimit
+	}
+	return app.TimeoutLimit
+}
+
+// optional reads a field that may be left empty, as 0.
+func optional(ed *widget.Editor, l app.Limit) (int, bool) {
+	if strings.TrimSpace(ed.Text()) == "" {
+		return 0, true
+	}
+	return number(ed, l)
 }
 
 func indexIn(list []string, v string) int {
@@ -178,6 +214,11 @@ func (g *generalForm) read(langChosen bool) (app.GeneralSettings, bool) {
 		n, good := number(f.ed, f.l)
 		ok = ok && good
 		*f.into = n
+	}
+	for ed, into := range g.ownTimeouts(&v.Timeouts) {
+		n, good := optional(ed, g.limitOf(ed))
+		ok = ok && good
+		*into = n
 	}
 	v.SkipSetConfirm = !g.confirmSet.Value
 	v.AutoResume = g.autoResume.Value
@@ -497,6 +538,8 @@ func (u *ui) generalSection(gtx C, f frame) D {
 			})
 		}),
 		layout.Rigid(gap),
+		layout.Rigid(u.ownTimeouts),
+		layout.Rigid(gap),
 		layout.Rigid(func(gtx C) D {
 			return th.Section(gtx, tr.T("settings.general.persistenceTitle"), "database", func(gtx C) D {
 				return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
@@ -620,6 +663,38 @@ func (u *ui) anonActive(gtx C) D {
 
 // numberField is a label over a field taking digits, its border in the error
 // colour while what it holds is outside l.
+// ownTimeouts is how long each operation waits, for those that need longer than
+// the rest: a walk of a large device, a SET that saves a configuration.
+func (u *ui) ownTimeouts(gtx C) D {
+	g := &u.settings.general
+	th, tr := u.th, u.tr
+	field := func(label string, ed *widget.Editor, empty string) layout.Widget {
+		return func(gtx C) D {
+			return u.labelled(gtx, label, func(gtx C) D {
+				_, ok := optional(ed, g.limitOf(ed))
+				return th.Field(ed, empty).Wrong(!ok).Layout(gtx)
+			})
+		}
+	}
+	return th.Section(gtx, tr.T("native.settings.opTimeouts"), "timer", func(gtx C) D {
+		same := strings.TrimSpace(g.timeout.Text())
+		return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
+			layout.Rigid(th.Label(12, th.C.Muted, tr.T("native.settings.opTimeoutsHint")).Wrapped(6).Layout),
+			layout.Rigid(layout.Spacer{Height: 12}.Layout),
+			layout.Rigid(func(gtx C) D {
+				return u.formGrid(gtx,
+					field(tr.T("operations.get"), &g.opTimeouts[opGet], same),
+					field(tr.T("operations.set"), &g.opTimeouts[opSet], same),
+					field(tr.T("operations.getNext"), &g.opTimeouts[opGetNext], same),
+					field(tr.T("operations.getBulk"), &g.opTimeouts[opGetBulk], same),
+					field(tr.T("operations.walk"), &g.opTimeouts[opWalk], same),
+					field(tr.T("native.settings.walkMinutes"), &g.walkMinutes, tr.T("native.settings.walkNoLimit")),
+				)
+			}),
+		)
+	})
+}
+
 func (u *ui) numberField(label string, ed *widget.Editor, l app.Limit) layout.Widget {
 	return func(gtx C) D {
 		return u.labelled(gtx, label, func(gtx C) D {

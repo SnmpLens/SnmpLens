@@ -3,230 +3,157 @@ package snmp
 import (
 	"context"
 	"fmt"
+	"math"
 	"sync"
 	"time"
 
 	"github.com/gosnmp/gosnmp"
 )
 
-// Get performs a concurrent SNMP GET operation on multiple targets.
+// The operations a person asks for. Each has a form that is watched and stopped
+// while it runs (Watch), which the other is, unwatched.
+
+// Get reads one object of each target.
 func (c *Client) Get(targets []string, oid, community, version string, port, timeoutSec, retries int, v3 V3Params) []*BulkResult {
-	return concurrentExecute(targets, func(t string) *BulkResult {
-		start := time.Now()
-		res, err := c.getSingle(t, oid, community, version, port, timeoutSec, retries, v3)
-		elapsed := time.Since(start).Milliseconds()
+	return c.GetWatched(SnmpRequest{targets, oid, community, version, port, timeoutSec, retries, v3}, nil)
+}
+
+func (c *Client) GetWatched(req SnmpRequest, w *Watch) []*BulkResult {
+	return c.operate(req, w, func(_ string, g *gosnmp.GoSNMP) (*Result, error) {
+		result, err := g.Get([]string{req.OID})
 		if err != nil {
-			return &BulkResult{Target: t, Error: err.Error(), ResponseTimeMs: elapsed}
+			return nil, fmt.Errorf("get failed: %v", explain(err))
 		}
-		return &BulkResult{Target: t, Result: res, ResponseTimeMs: elapsed}
+		// The status before the varbind: a refused GET carries the request's
+		// own varbind back, holding NULL (errstatus.go).
+		if result.Error != gosnmp.NoError {
+			return nil, fmt.Errorf("get failed: %v", answered(result.Error))
+		}
+		if len(result.Variables) == 0 {
+			return nil, fmt.Errorf("no result returned")
+		}
+		return ResultOf(result.Variables[0]), nil
 	})
 }
 
-func (c *Client) getSingle(target, oid, community, version string, port, timeoutSec, retries int, v3 V3Params) (*Result, error) {
-	g, err := c.newGoSNMP(target, community, version, port, timeoutSec, retries, v3)
-	if err != nil {
-		return nil, err
-	}
-	if err = g.Connect(); err != nil {
-		return nil, fmt.Errorf("connect failed: %v", err)
-	}
-	defer g.Conn.Close()
-
-	result, err := g.Get([]string{oid})
-	if err != nil {
-		return nil, fmt.Errorf("get failed: %v", explain(err))
-	}
-	// The status before the varbind: a refused GET carries the request's own
-	// varbind back, holding NULL (errstatus.go).
-	if result.Error != gosnmp.NoError {
-		return nil, fmt.Errorf("get failed: %v", answered(result.Error))
-	}
-	if len(result.Variables) == 0 {
-		return nil, fmt.Errorf("no result returned")
-	}
-	v := result.Variables[0]
-	return ResultOf(v), nil
-}
-
-// GetNext performs a concurrent SNMP GETNEXT operation on multiple targets.
+// GetNext reads the object after oid of each target.
 func (c *Client) GetNext(targets []string, oid, community, version string, port, timeoutSec, retries int, v3 V3Params) []*BulkResult {
-	return concurrentExecute(targets, func(t string) *BulkResult {
-		start := time.Now()
-		res, err := c.getNextSingle(t, oid, community, version, port, timeoutSec, retries, v3)
-		elapsed := time.Since(start).Milliseconds()
+	return c.GetNextWatched(SnmpRequest{targets, oid, community, version, port, timeoutSec, retries, v3}, nil)
+}
+
+func (c *Client) GetNextWatched(req SnmpRequest, w *Watch) []*BulkResult {
+	return c.operate(req, w, func(_ string, g *gosnmp.GoSNMP) (*Result, error) {
+		result, err := g.GetNext([]string{req.OID})
 		if err != nil {
-			return &BulkResult{Target: t, Error: err.Error(), ResponseTimeMs: elapsed}
+			return nil, fmt.Errorf("getnext failed: %v", explain(err))
 		}
-		return &BulkResult{Target: t, Result: res, ResponseTimeMs: elapsed}
+		switch result.Error {
+		case gosnmp.NoError:
+		case gosnmp.NoSuchName:
+			// Not a missing object, in a GETNEXT: SNMPv1's end of the MIB view,
+			// which v2c and v3 answer as an endOfMibView value instead.
+			return nil, fmt.Errorf("getnext failed: the agent answered noSuchName (nothing follows this OID in what it serves)")
+		default:
+			return nil, fmt.Errorf("getnext failed: %v", answered(result.Error))
+		}
+		if len(result.Variables) == 0 {
+			return nil, fmt.Errorf("no result returned")
+		}
+		return ResultOf(result.Variables[0]), nil
 	})
 }
 
-func (c *Client) getNextSingle(target, oid, community, version string, port, timeoutSec, retries int, v3 V3Params) (*Result, error) {
-	g, err := c.newGoSNMP(target, community, version, port, timeoutSec, retries, v3)
-	if err != nil {
-		return nil, err
-	}
-	if err = g.Connect(); err != nil {
-		return nil, fmt.Errorf("connect failed: %v", err)
-	}
-	defer g.Conn.Close()
-
-	result, err := g.GetNext([]string{oid})
-	if err != nil {
-		return nil, fmt.Errorf("getnext failed: %v", explain(err))
-	}
-	switch result.Error {
-	case gosnmp.NoError:
-	case gosnmp.NoSuchName:
-		// Not a missing object, in a GETNEXT: SNMPv1's end of the MIB view,
-		// which v2c and v3 answer as an endOfMibView value instead.
-		return nil, fmt.Errorf("getnext failed: the agent answered noSuchName (nothing follows this OID in what it serves)")
-	default:
-		return nil, fmt.Errorf("getnext failed: %v", answered(result.Error))
-	}
-	if len(result.Variables) == 0 {
-		return nil, fmt.Errorf("no result returned")
-	}
-	v := result.Variables[0]
-	return ResultOf(v), nil
-}
-
-// GetBulk performs a concurrent SNMP GETBULK operation on multiple targets.
+// GetBulk sends each target one GETBULK.
 func (c *Client) GetBulk(targets []string, oid, community, version string, port, timeoutSec, retries, nonRepeaters, maxRepetitions int, v3 V3Params) []*BulkResult {
-	return concurrentExecute(targets, func(t string) *BulkResult {
-		start := time.Now()
-		res, err := c.getBulkSingle(t, oid, community, version, port, timeoutSec, retries, nonRepeaters, maxRepetitions, v3)
-		elapsed := time.Since(start).Milliseconds()
-		if err != nil {
-			return &BulkResult{Target: t, Error: err.Error(), ResponseTimeMs: elapsed}
+	return c.GetBulkWatched(GetBulkRequest{SnmpRequest{targets, oid, community, version, port, timeoutSec, retries, v3}, nonRepeaters, maxRepetitions}, nil)
+}
+
+func (c *Client) GetBulkWatched(req GetBulkRequest, w *Watch) []*BulkResult {
+	return c.operate(req.SnmpRequest, w, func(_ string, g *gosnmp.GoSNMP) (*Result, error) {
+		if g.Version == gosnmp.Version1 {
+			return nil, fmt.Errorf("GETBULK is not supported for SNMP v1")
 		}
-		res.ResponseTimeMs = elapsed
-		return res
+		// Refused rather than cut to what the message has room for: 256
+		// non-repeaters went out as none.
+		first, times := req.NonRepeaters, req.MaxRepetitions
+		if first < 0 || first > math.MaxUint8 {
+			return nil, fmt.Errorf("getbulk failed: the non-repeaters go from 0 to %d, not %d", math.MaxUint8, first)
+		}
+		if times < 0 || times > math.MaxInt32 {
+			return nil, fmt.Errorf("getbulk failed: the repetitions go from 0 to %d, not %d", math.MaxInt32, times)
+		}
+		result, err := g.GetBulk([]string{req.OID}, uint8(first), uint32(times))
+		if err != nil {
+			return nil, fmt.Errorf("getbulk failed: %v", explain(err))
+		}
+		// tooBig included: the repetitions are the person's to lower, and the
+		// error says so better than a quietly shorter answer would.
+		if result.Error != gosnmp.NoError {
+			return nil, fmt.Errorf("getbulk failed: %v", answered(result.Error))
+		}
+		results := make([]interface{}, len(result.Variables))
+		for i, variable := range result.Variables {
+			results[i] = ResultOf(variable)
+		}
+		return &Result{Oid: req.OID, Type: "GetBulkResponse", Value: results}, nil
 	})
 }
 
-func (c *Client) getBulkSingle(target, oid, community, version string, port, timeoutSec, retries, nonRepeaters, maxRepetitions int, v3 V3Params) (*BulkResult, error) {
-	g, err := c.newGoSNMP(target, community, version, port, timeoutSec, retries, v3)
-	if err != nil {
-		return nil, err
-	}
-	if err = g.Connect(); err != nil {
-		return nil, fmt.Errorf("connect failed: %v", err)
-	}
-	defer g.Conn.Close()
-
-	if g.Version == gosnmp.Version1 {
-		return nil, fmt.Errorf("GETBULK is not supported for SNMP v1")
-	}
-
-	result, err := g.GetBulk([]string{oid}, uint8(nonRepeaters), uint32(maxRepetitions))
-	if err != nil {
-		return nil, fmt.Errorf("getbulk failed: %v", explain(err))
-	}
-	// tooBig included: the repetitions are the person's to lower, and the
-	// error says so better than a quietly shorter answer would.
-	if result.Error != gosnmp.NoError {
-		return nil, fmt.Errorf("getbulk failed: %v", answered(result.Error))
-	}
-
-	results := make([]*Result, 0, len(result.Variables))
-	for _, variable := range result.Variables {
-		results = append(results, ResultOf(variable))
-	}
-
-	iResults := make([]interface{}, len(results))
-	for i, r := range results {
-		iResults[i] = r
-	}
-
-	return &BulkResult{
-		Target: target,
-		Result: &Result{Oid: oid, Type: "GetBulkResponse", Value: iResults},
-	}, nil
-}
-
-// Set performs a concurrent SNMP SET operation on multiple targets.
+// Set writes one object of each target.
 func (c *Client) Set(targets []string, oid, community, value, valueType, version string, port, timeoutSec, retries int, v3 V3Params) []*BulkResult {
-	return concurrentExecute(targets, func(t string) *BulkResult {
-		start := time.Now()
-		res, err := c.setSingle(t, oid, community, value, valueType, version, port, timeoutSec, retries, v3)
-		elapsed := time.Since(start).Milliseconds()
+	return c.SetWatched(SetRequest{SnmpRequest{targets, oid, community, version, port, timeoutSec, retries, v3}, value, valueType}, nil)
+}
+
+func (c *Client) SetWatched(req SetRequest, w *Watch) []*BulkResult {
+	return c.operate(req.SnmpRequest, w, func(_ string, g *gosnmp.GoSNMP) (*Result, error) {
+		// One mapping of SMI syntax to ASN.1 tag, shared with SetMultiple: two of
+		// them drift, and a wrong tag comes back as wrongType with nothing saying
+		// which mapping produced it.
+		pdu, err := buildPDU(req.OID, req.Value, req.ValueType)
 		if err != nil {
-			return &BulkResult{Target: t, Error: err.Error(), ResponseTimeMs: elapsed}
+			return nil, err
 		}
-		return &BulkResult{Target: t, Result: res, ResponseTimeMs: elapsed}
+		packet, err := g.Set([]gosnmp.SnmpPDU{pdu})
+		if err != nil {
+			return nil, fmt.Errorf("set failed: %v", explain(err))
+		}
+		if packet.Error != gosnmp.NoError {
+			return nil, fmt.Errorf("set failed with error: %s", packet.Error.String())
+		}
+		if len(packet.Variables) == 0 {
+			return nil, fmt.Errorf("the agent returned no varbinds")
+		}
+		return ResultOf(packet.Variables[0]), nil
 	})
 }
 
-func (c *Client) setSingle(target, oid, community, value, valueType, version string, port, timeoutSec, retries int, v3 V3Params) (*Result, error) {
-	g, err := c.newGoSNMP(target, community, version, port, timeoutSec, retries, v3)
-	if err != nil {
-		return nil, err
-	}
-	if err = g.Connect(); err != nil {
-		return nil, fmt.Errorf("connect failed: %v", err)
-	}
-	defer g.Conn.Close()
-
-	// One mapping of SMI syntax to ASN.1 tag, shared with SetMultiple: two of
-	// them drift, and a wrong tag comes back as wrongType with nothing saying
-	// which mapping produced it.
-	pdu, err := buildPDU(oid, value, valueType)
-	if err != nil {
-		return nil, err
-	}
-
-	packet, err := g.Set([]gosnmp.SnmpPDU{pdu})
-	if err != nil {
-		return nil, fmt.Errorf("set failed: %v", explain(err))
-	}
-	if packet.Error != gosnmp.NoError {
-		return nil, fmt.Errorf("set failed with error: %s", packet.Error.String())
-	}
-	v := packet.Variables[0]
-	return ResultOf(v), nil
-}
-
-// Walk performs a concurrent SNMP WALK operation on multiple targets.
+// Walk reads everything each target answers under oid.
 func (c *Client) Walk(targets []string, oid, community, version string, port, timeoutSec, retries int, v3 V3Params) []*BulkResult {
-	return concurrentExecute(targets, func(t string) *BulkResult {
-		start := time.Now()
-		walkResult, err := c.walkSingle(t, oid, community, version, port, timeoutSec, retries, v3)
-		elapsed := time.Since(start).Milliseconds()
-		if err != nil {
-			return &BulkResult{Target: t, Error: err.Error(), ResponseTimeMs: elapsed}
-		}
-		walkResult.ResponseTimeMs = elapsed
-		return walkResult
-	})
+	return c.WalkWatched(SnmpRequest{targets, oid, community, version, port, timeoutSec, retries, v3}, nil, nil)
 }
 
-func (c *Client) walkSingle(target, oid, community, version string, port, timeoutSec, retries int, v3 V3Params) (*BulkResult, error) {
-	g, err := c.newGoSNMP(target, community, version, port, timeoutSec, retries, v3)
-	if err != nil {
-		return nil, err
-	}
-	if err = g.Connect(); err != nil {
-		return nil, fmt.Errorf("connect failed: %v", err)
-	}
-	defer g.Conn.Close()
-
-	results := []*Result{}
-	callback := func(pdu gosnmp.SnmpPDU) error {
-		results = append(results, ResultOf(pdu))
-		return nil
-	}
-
-	// walk.go, not gosnmp's Walk and BulkWalk, which end on an error-status
-	// in silence.
-	if err := walk(g, oid, callback); err != nil {
-		return nil, fmt.Errorf("walk failed: %v", err)
-	}
-
-	return &BulkResult{
-		Target: target,
-		Result: &Result{Oid: oid, Type: "WalkResponse", Value: results},
-	}, nil
+// WalkWatched is Walk, gone on with after the object after names for a target:
+// the last one an earlier walk of it read.
+func (c *Client) WalkWatched(req SnmpRequest, after map[string]string, w *Watch) []*BulkResult {
+	return c.operate(req, w, func(target string, g *gosnmp.GoSNMP) (*Result, error) {
+		results := []*Result{}
+		// walk.go, not gosnmp's Walk and BulkWalk, which end on an error-status
+		// in silence.
+		err := walkFrom(g, req.OID, after[target], func(pdu gosnmp.SnmpPDU) error {
+			r := ResultOf(pdu)
+			results = append(results, r)
+			w.read(target, r)
+			return nil
+		})
+		walked := &Result{Oid: req.OID, Type: "WalkResponse", Value: results}
+		switch {
+		case err == nil:
+			return walked, nil
+		case len(results) == 0:
+			walked = nil
+		}
+		return walked, fmt.Errorf("walk failed: %v", err)
+	})
 }
 
 // MultiResult is one target's answer to a batched GET: one entry per OID that
@@ -283,75 +210,59 @@ const MaxVarbindsPerGet = 30
 // (three chunks) took 12.0 s to stop, and a preset at pkg/preset's sanity bound
 // of 500 OIDs would be seventeen chunks — over a minute of an application that
 // will not close. gosnmp consults the context between retries and for the dial,
-// so the wait is now bounded by ONE request timeout rather than by the whole
-// round.
+// so the wait was then bounded by ONE request timeout rather than by the whole
+// round, and is not waited for at all since the socket is closed (dial).
 func (c *Client) GetMany(ctx context.Context, targets []string, oids []string, community, version string, port, timeoutSec, retries int, v3 V3Params) []*MultiResult {
-	out := make([]*MultiResult, 0, len(targets))
-	if len(oids) == 0 {
-		return out
+	req := SnmpRequest{targets, "", community, version, port, timeoutSec, retries, v3}
+	var w *Watch
+	if ctx != nil {
+		w = &Watch{Context: func(string) context.Context { return ctx }}
 	}
-
-	var mu sync.Mutex
-	var wg sync.WaitGroup
-	for _, target := range targets {
-		wg.Add(1)
-		go func(t string) {
-			defer wg.Done()
-			m := c.getManyOne(ctx, t, oids, community, version, port, timeoutSec, retries, v3)
-			mu.Lock()
-			out = append(out, m)
-			mu.Unlock()
-		}(target)
-	}
-	wg.Wait()
-
-	// Restore the caller's order: the goroutines finish in whatever order the
-	// network allows, and a caller that zips this against its target list would
-	// otherwise attribute one device's readings to another.
-	byTarget := make(map[string]*MultiResult, len(out))
-	for _, m := range out {
-		byTarget[m.Target] = m
-	}
-	ordered := make([]*MultiResult, 0, len(targets))
-	for _, t := range targets {
-		if m, ok := byTarget[t]; ok {
-			ordered = append(ordered, m)
-		}
-	}
-	return ordered
+	return c.GetManyWatched(req, oids, w)
 }
 
-func (c *Client) getManyOne(ctx context.Context, target string, oids []string, community, version string, port, timeoutSec, retries int, v3 V3Params) *MultiResult {
-	start := time.Now()
+// GetManyWatched is GetMany, watched: req's OID is not read.
+func (c *Client) GetManyWatched(req SnmpRequest, oids []string, w *Watch) []*MultiResult {
+	out := make([]*MultiResult, len(req.Targets))
+	if len(oids) == 0 {
+		return out[:0]
+	}
+	// In the caller's order: the goroutines finish in whatever order the network
+	// allows, and a caller that zips this against its target list would otherwise
+	// attribute one device's readings to another.
+	var wg sync.WaitGroup
+	for i, t := range req.Targets {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			out[i] = c.getManyOne(t, req, oids, w)
+		}()
+	}
+	wg.Wait()
+	return out
+}
+
+func (c *Client) getManyOne(target string, req SnmpRequest, oids []string, w *Watch) *MultiResult {
+	start, ctx := time.Now(), w.context(target)
 	m := &MultiResult{
 		Target:  target,
 		Results: make(map[string]*Result, len(oids)),
 		Errors:  make(map[string]string),
 	}
-	failAll := func(err error) *MultiResult {
+	g, end, err := c.dial(ctx, target, req, w)
+	if err != nil {
 		for _, oid := range oids {
 			m.Errors[oid] = err.Error()
 		}
-		m.ResponseTimeMs = time.Since(start).Milliseconds()
-		return m
+	} else {
+		readOIDs(ctx, g.Get, oids, m.Results, m.Errors)
+		end()
 	}
-
-	g, err := c.newGoSNMP(target, community, version, port, timeoutSec, retries, v3)
-	if err != nil {
-		return failAll(err)
+	if why := endedBy(ctx); why != "" {
+		for oid := range m.Errors {
+			m.Errors[oid] = why
+		}
 	}
-	// Before Connect: gosnmp dials with DialContext and defaults the field to
-	// context.Background() inside connect() if it is still nil.
-	if ctx != nil {
-		g.Context = ctx
-	}
-	if err := g.Connect(); err != nil {
-		return failAll(fmt.Errorf("connect failed: %v", err))
-	}
-	defer g.Conn.Close()
-
-	readOIDs(ctx, g.Get, oids, m.Results, m.Errors)
-
 	m.ResponseTimeMs = time.Since(start).Milliseconds()
 	return m
 }

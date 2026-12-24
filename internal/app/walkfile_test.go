@@ -21,7 +21,7 @@ func TestSeveralOIDsAreReadAtOnce(t *testing.T) {
 	l := &Lifecycle{a: live.App}
 	d := simtest.Start(t, simulator.Device{Name: "many"})
 	saveSettings(t, live.App, map[string]any{"targets": d.Target(), "timeout": 1, "retries": 0})
-	ran, err := l.RunOperation(Operation{Kind: OpGet, OID: "1.3.6.1.2.1.1.5.0, sysName  1.3.6.1.2.1.1.99.0;1.3.6.1.2.1.1.7.0 1.3.6.1.2.1.1.5.0"})
+	ran, err := l.RunOperation(Operation{Kind: OpGet, OID: "1.3.6.1.2.1.1.5.0, sysName  1.3.6.1.2.1.1.99.0;1.3.6.1.2.1.1.7.0 1.3.6.1.2.1.1.5.0"}, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -44,7 +44,7 @@ func TestSeveralOIDsAreReadAtOnce(t *testing.T) {
 	}
 
 	// Quiet, it answers as well and leaves nothing.
-	if ran, err := l.RunOperation(Operation{Kind: OpWalk, OID: "1.3.6.1.2.1.1", Quiet: true}); err != nil || ran.Total == 0 {
+	if ran, err := l.RunOperation(Operation{Kind: OpWalk, OID: "1.3.6.1.2.1.1", Quiet: true}, nil); err != nil || ran.Total == 0 {
 		t.Fatalf("quiet: %+v, %v", ran, err)
 	}
 	if entries, _ := l.RecentHistory(5); len(entries) != 1 {
@@ -53,7 +53,7 @@ func TestSeveralOIDsAreReadAtOnce(t *testing.T) {
 
 	// A device that does not answer is in error whole.
 	d.Stop()
-	ran, err = l.RunOperation(Operation{Kind: OpGet, OID: "1.3.6.1.2.1.1.5.0 1.3.6.1.2.1.1.7.0"})
+	ran, err = l.RunOperation(Operation{Kind: OpGet, OID: "1.3.6.1.2.1.1.5.0 1.3.6.1.2.1.1.7.0"}, nil)
 	if err != nil || len(ran.Results) != 1 || ran.Results[0].Error == "" || ran.Results[0].Result != nil {
 		t.Errorf("silent: %+v, %v", ran.Results[0], err)
 	}
@@ -68,7 +68,7 @@ func TestAWalkIsSavedAndOpenedAgain(t *testing.T) {
 	l := &Lifecycle{a: live.App}
 	d := simtest.Start(t, simulator.Device{Model: "cisco-catalyst-24"})
 	saveSettings(t, live.App, map[string]any{"targets": d.Target()})
-	ran, err := l.RunOperation(Operation{Kind: OpWalk, OID: "1.3.6.1.2.1.2"})
+	ran, err := l.RunOperation(Operation{Kind: OpWalk, OID: "1.3.6.1.2.1.2"}, nil)
 	if err != nil || ran.Total < 100 {
 		t.Fatalf("walked %d, %v", ran.Total, err)
 	}

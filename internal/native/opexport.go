@@ -37,6 +37,9 @@ func resultsCSV(k int, results []*snmp.BulkResult) string {
 			for _, vb := range vbs {
 				lines = append(lines, csvRow(r.Target, vb.Oid, vb.Type, exportText(vb.Value)))
 			}
+			if r.Partial != "" {
+				lines = append(lines, csvRow(r.Target, "", "", "Incomplete: "+r.Partial))
+			}
 		}
 		return strings.Join(lines, "\n")
 	}
@@ -66,6 +69,9 @@ func resultsText(k int, results []*snmp.BulkResult) string {
 				lines = append(lines, "  "+vb.Oid+" = "+vb.Type+": "+exportText(vb.Value))
 			}
 			lines = append(lines, "  ("+strconv.Itoa(len(vbs))+" results)")
+			if r.Partial != "" {
+				lines = append(lines, "  Incomplete: "+r.Partial)
+			}
 		case r.Result != nil:
 			lines = append(lines, "  "+r.Result.Oid+" = "+r.Result.Type+": "+exportText(r.Result.Value))
 		}

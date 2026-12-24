@@ -1,7 +1,7 @@
 package app
 
 import (
-	"context"
+	"cmp"
 	"errors"
 	"fmt"
 	"log"
@@ -49,6 +49,9 @@ type Operation struct {
 	// Quiet leaves the operation out of the history: a table read again
 	// every few seconds would fill it.
 	Quiet bool
+	// Resume is a walk that was cut, gone on with: a device is asked for what
+	// follows what it was read of, and one read whole is not asked again.
+	Resume *Ran
 }
 
 // SplitOIDs is the OIDs a GET's field names, separated by commas, semicolons
@@ -69,7 +72,7 @@ var numericOID = regexp.MustCompile(`^\.?[0-9]+(\.[0-9]+)+$`)
 // comes back is one instant of the device: a list, as a walk's is, an OID in
 // error a line of it that says so. What is no OID is said and not sent, since
 // it would cost the others their request.
-func (a *App) getMany(r snmp.SnmpRequest, oids []string) []*snmp.BulkResult {
+func (a *App) getMany(r snmp.SnmpRequest, oids []string, w *snmp.Watch) []*snmp.BulkResult {
 	var asked []string
 	for _, oid := range oids {
 		if numericOID.MatchString(oid) {
@@ -77,7 +80,7 @@ func (a *App) getMany(r snmp.SnmpRequest, oids []string) []*snmp.BulkResult {
 		}
 	}
 	var out []*snmp.BulkResult
-	for _, m := range a.snmpClient.GetMany(context.Background(), r.Targets, asked, r.Community, r.Version, r.Port, r.Timeout, r.Retries, r.V3) {
+	for _, m := range a.snmpClient.GetManyWatched(r, asked, w) {
 		b := &snmp.BulkResult{Target: m.Target, ResponseTimeMs: m.ResponseTimeMs}
 		list, silent := make([]*snmp.Result, 0, len(oids)), len(m.Results) == 0
 		why := ""
@@ -100,6 +103,7 @@ func (a *App) getMany(r snmp.SnmpRequest, oids []string) []*snmp.BulkResult {
 		} else {
 			b.Result = &snmp.Result{Oid: strings.Join(oids, ", "), Type: "GetResponse", Value: list}
 		}
+		w.Done(b)
 		out = append(out, b)
 	}
 	return out
@@ -114,16 +118,27 @@ type Ran struct {
 	// Total is how many varbinds a walk or a GETBULK returned, over every
 	// target.
 	Total int
+	// Entry is what the history keeps it as, "" for one it does not.
+	Entry string
+}
+
+// Cut says a walk ended before its end, for one target at least.
+func (r Ran) Cut() bool {
+	return slices.ContainsFunc(r.Results, func(b *snmp.BulkResult) bool { return b != nil && b.Partial != "" })
 }
 
 // operationRequests is groupTargetsByConfig: the enabled targets, one
 // request per identity — the same identifiers and the same transport — in
 // the order its first target is listed, the credentials opened.
-func (a *App) operationRequests(d settingsDoc, oid string) ([]snmp.SnmpRequest, []string, error) {
+//
+// A target whose timeout is its own keeps it, whatever the operation's is: one
+// that needs longer needs it for each.
+func (a *App) operationRequests(d settingsDoc, op Operation) ([]snmp.SnmpRequest, []string, error) {
 	var (
 		reqs    []snmp.SnmpRequest
 		ids     []identity
 		targets []string
+		limit   = opTimeouts(d).of(op.Kind)
 	)
 	for _, t := range readTargetBook(d).List {
 		if !t.Enabled {
@@ -131,13 +146,16 @@ func (a *App) operationRequests(d settingsDoc, oid string) ([]snmp.SnmpRequest, 
 		}
 		targets = append(targets, t.Address)
 		id := targetIdentity(d, t.Address)
+		if _, own := overrideOf(d, t.Address)["timeout"]; limit > 0 && !own {
+			id.Timeout = limit
+		}
 		i := 0
 		for i < len(ids) && ids[i] != id {
 			i++
 		}
 		if i == len(ids) {
 			ids = append(ids, id)
-			reqs = append(reqs, snmp.SnmpRequest{OID: oid})
+			reqs = append(reqs, snmp.SnmpRequest{OID: op.OID})
 		}
 		reqs[i].Targets = append(reqs[i].Targets, t.Address)
 	}
@@ -155,24 +173,34 @@ func (a *App) operationRequests(d settingsDoc, oid string) ([]snmp.SnmpRequest, 
 // runOperation sends op to every enabled target, a request per identity at
 // once, and keeps it in the history as the webview does: what was asked,
 // in the version the header shows, what came back, and how long it took.
-func (a *App) runOperation(op Operation) (Ran, error) {
+// run follows it and stops it; nil for one nobody watches.
+func (a *App) runOperation(op Operation, run *OpRun) (Ran, error) {
+	if run == nil {
+		run = NewOpRun()
+	}
 	oids := SplitOIDs(op.OID)
-	send := map[string]func(snmp.SnmpRequest) []*snmp.BulkResult{
-		OpGet: func(r snmp.SnmpRequest) []*snmp.BulkResult {
+	after := map[string]string{}
+	send := map[string]func(snmp.SnmpRequest, *snmp.Watch) []*snmp.BulkResult{
+		OpGet: func(r snmp.SnmpRequest, w *snmp.Watch) []*snmp.BulkResult {
 			if len(oids) > 1 {
-				return a.getMany(r, oids)
+				return a.getMany(r, oids, w)
 			}
-			return a.SnmpGet(r)
+			return a.snmpClient.GetWatched(r, w)
 		},
-		OpGetNext: a.SnmpGetNext,
-		OpWalk:    a.SnmpWalk,
-		OpGetBulk: func(r snmp.SnmpRequest) []*snmp.BulkResult {
-			return a.SnmpGetBulk(snmp.GetBulkRequest{SnmpRequest: r, NonRepeaters: op.NonRepeaters, MaxRepetitions: op.MaxRepetitions})
+		OpGetNext: a.snmpClient.GetNextWatched,
+		OpWalk: func(r snmp.SnmpRequest, w *snmp.Watch) []*snmp.BulkResult {
+			return a.snmpClient.WalkWatched(r, after, w)
 		},
-		// SnmpSet journals what a device refused, when the service's
-		// settings ask for it.
-		OpSet: func(r snmp.SnmpRequest) []*snmp.BulkResult {
-			return a.SnmpSet(snmp.SetRequest{SnmpRequest: r, Value: op.Value, ValueType: op.ValueType})
+		OpGetBulk: func(r snmp.SnmpRequest, w *snmp.Watch) []*snmp.BulkResult {
+			return a.snmpClient.GetBulkWatched(snmp.GetBulkRequest{SnmpRequest: r, NonRepeaters: op.NonRepeaters, MaxRepetitions: op.MaxRepetitions}, w)
+		},
+		// What a device refused is journalled, when the service's settings ask
+		// for it.
+		OpSet: func(r snmp.SnmpRequest, w *snmp.Watch) []*snmp.BulkResult {
+			req := snmp.SetRequest{SnmpRequest: r, Value: op.Value, ValueType: op.ValueType}
+			results := a.snmpClient.SetWatched(req, w)
+			a.auditFailedSets(req, results)
+			return results
 		},
 	}[op.Kind]
 	if send == nil {
@@ -184,7 +212,7 @@ func (a *App) runOperation(op Operation) (Ran, error) {
 	start := time.Now()
 	d := a.loadSettings()
 	version := defaultIdentity(d).SnmpVersion
-	reqs, targets, err := a.operationRequests(d, op.OID)
+	reqs, targets, err := a.operationRequests(d, op)
 	ran := Ran{Targets: targets}
 	switch {
 	case len(targets) == 0:
@@ -192,45 +220,119 @@ func (a *App) runOperation(op Operation) (Ran, error) {
 	case op.Kind == OpGetBulk && version == "v1":
 		return ran, ErrBulkInV1
 	}
-	entry := map[string]any{"operation": op.Kind, "targets": targets, "oid": op.OID, "version": version}
+	if op.Resume != nil {
+		ran.Targets = op.Resume.Targets
+		reqs, after = whatIsLeft(reqs, op.Resume.Results)
+	}
+	entry := map[string]any{"operation": op.Kind, "targets": ran.Targets, "oid": op.OID, "version": version}
 	if op.Kind == OpSet {
 		entry["value"], entry["valueType"] = op.Value, op.ValueType
 	}
 	if err != nil {
 		entry["error"], entry["success"] = err.Error(), false
 		if !op.Quiet {
-			a.remember(entry, start)
+			ran.Entry = a.remember(entry, start)
 		}
 		return ran, err
 	}
 
+	var limit time.Duration
+	if op.Kind == OpWalk {
+		limit = time.Duration(opTimeouts(d).WalkMinutes) * time.Minute
+	}
+	watch := run.Ask(reqs, limit, op.Resume)
 	answers := make([][]*snmp.BulkResult, len(reqs))
 	var wg sync.WaitGroup
 	for i, r := range reqs {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			answers[i] = send(r)
+			answers[i] = send(r, watch)
 		}()
 	}
 	wg.Wait()
-	ran.Results = []*snmp.BulkResult{}
-	failed := false
-	for _, rs := range answers {
-		for _, r := range rs {
-			ran.Results = append(ran.Results, r)
-			failed = failed || r.Error != ""
-			ran.Total += varbinds(r)
+	by := map[string]*snmp.BulkResult{}
+	for _, r := range slices.Concat(answers...) {
+		if op.Quiet && r.Partial != "" {
+			// Read again, a table that came back in part has not come back.
+			r.Result, r.Error, r.Partial = nil, r.Partial, ""
 		}
+		by[r.Target] = r
+	}
+	ran.Results = []*snmp.BulkResult{}
+	if op.Resume != nil {
+		for _, was := range op.Resume.Results {
+			ran.Results = append(ran.Results, wentOn(was, by[was.Target]))
+		}
+	} else {
+		for _, r := range reqs {
+			for _, t := range r.Targets {
+				if by[t] != nil {
+					ran.Results = append(ran.Results, by[t])
+				}
+			}
+		}
+	}
+	failed := false
+	for _, r := range ran.Results {
+		failed = failed || r.Error != "" || r.Partial != ""
+		ran.Total += varbinds(r)
 	}
 	entry["results"], entry["success"] = ran.Results, !failed
 	if op.Kind == OpWalk || op.Kind == OpGetBulk {
 		entry["totalResults"] = ran.Total
 	}
 	if !op.Quiet {
-		a.remember(entry, start)
+		ran.Entry = a.remember(entry, start)
+		if op.Resume != nil && op.Resume.Entry != "" && ran.Entry != "" {
+			// One walk is one entry, the whole of it in the place of its part.
+			if err := a.DeleteHistoryEntry(op.Resume.Entry); err != nil {
+				log.Printf("history: %v", err)
+			}
+		}
 	}
 	return ran, nil
+}
+
+// whatIsLeft is what a walk that was cut has still to ask: the targets it was
+// cut for, and the last object each of them gave.
+func whatIsLeft(reqs []snmp.SnmpRequest, results []*snmp.BulkResult) ([]snmp.SnmpRequest, map[string]string) {
+	after := map[string]string{}
+	for _, r := range results {
+		if r == nil || r.Partial == "" || r.Result == nil {
+			continue
+		}
+		if vbs, ok := r.Result.Value.([]*snmp.Result); ok && len(vbs) > 0 {
+			after[r.Target] = vbs[len(vbs)-1].Oid
+		}
+	}
+	var left []snmp.SnmpRequest
+	for _, r := range reqs {
+		r.Targets = slices.DeleteFunc(slices.Clone(r.Targets), func(t string) bool { return after[t] == "" })
+		if len(r.Targets) > 0 {
+			left = append(left, r)
+		}
+	}
+	return left, after
+}
+
+// wentOn is a target's walk with what it was gone on with: as it was when
+// nothing more came, and why.
+func wentOn(was, more *snmp.BulkResult) *snmp.BulkResult {
+	if more == nil {
+		return was
+	}
+	out := *was
+	out.ResponseTimeMs += more.ResponseTimeMs
+	out.Partial = cmp.Or(more.Error, more.Partial)
+	if more.Result != nil {
+		first, _ := was.Result.Value.([]*snmp.Result)
+		rest, _ := more.Result.Value.([]*snmp.Result)
+		walked := *was.Result
+		walked.Value = slices.Concat(first, rest)
+		out.Result = &walked
+	}
+	return &out
 }
 
 // varbinds is how many varbinds a walk's or a GETBULK's result holds, as
@@ -252,15 +354,19 @@ var historySeq atomic.Int64
 
 // remember writes entry into the history, named and dated as
 // historyStore.add names and dates it. A history that cannot be written
-// costs the entry and nothing else, as the webview's fire-and-forget does.
-func (a *App) remember(entry map[string]any, start time.Time) {
+// costs the entry and nothing else, as the webview's fire-and-forget does. What
+// is returned is its ID, "" for one that could not.
+func (a *App) remember(entry map[string]any, start time.Time) string {
 	now := time.Now()
-	entry["id"] = fmt.Sprintf("%d-%d", now.UnixMilli(), historySeq.Add(1)-1)
+	id := fmt.Sprintf("%d-%d", now.UnixMilli(), historySeq.Add(1)-1)
+	entry["id"] = id
 	entry["timestamp"] = now.UTC().Format("2006-01-02T15:04:05.000Z")
 	entry["duration"] = now.Sub(start).Milliseconds()
 	if err := a.SaveHistoryEntry(entry); err != nil {
 		log.Printf("history: %v", err)
+		return ""
 	}
+	return id
 }
 
 // writeRow writes a conceptual row's varbinds in one SET to the one target
@@ -272,7 +378,12 @@ func (a *App) writeRow(target string, vars []snmp.SetVar) (*snmp.BulkResult, err
 	if strings.TrimSpace(target) == "" {
 		return nil, ErrNoTargets
 	}
-	id, err := a.open(targetIdentity(a.loadSettings(), target))
+	d := a.loadSettings()
+	id := targetIdentity(d, target)
+	if _, own := overrideOf(d, target)["timeout"]; !own {
+		id.Timeout = cmp.Or(opTimeouts(d).Set, id.Timeout)
+	}
+	id, err := a.open(id)
 	if err != nil {
 		return nil, err
 	}

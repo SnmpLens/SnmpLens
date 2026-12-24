@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"image/color"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -12,6 +13,7 @@ import (
 	"gioui.org/layout"
 	"gioui.org/widget"
 
+	"SnmpLens/internal/app"
 	"SnmpLens/internal/native/kit"
 	"SnmpLens/pkg/snmp"
 )
@@ -24,8 +26,10 @@ type diffRow struct {
 
 // historyDiff is DiffModal.svelte: two walks, OID by OID.
 type historyDiff struct {
-	a, b      *histEntry
-	rows      []diffRow
+	a, b *histEntry
+	rows []diffRow
+	// cut says one of the two is a walk that did not reach its end.
+	cut       bool
 	identical widget.Bool
 	table     kit.Table
 	dlg       kit.Dialog
@@ -118,7 +122,8 @@ func oidLess(a, b string) bool {
 }
 
 func newHistoryDiff(a, b *histEntry) *historyDiff {
-	return &historyDiff{a: a, b: b, rows: diffRows(oidMap(a.results()), oidMap(b.results()))}
+	ra, rb := a.results(), b.results()
+	return &historyDiff{a: a, b: b, rows: diffRows(oidMap(ra), oidMap(rb)), cut: app.Ran{Results: slices.Concat(ra, rb)}.Cut()}
 }
 
 // visible are the rows shown: the identical ones only when asked for.
@@ -230,6 +235,12 @@ func (u *ui) diffDialog(gtx C) {
 					layout.Rigid(th.Code(12, c.Accent, "A: "+entryLabel(d.a)).Layout),
 					layout.Rigid(layout.Spacer{Height: 4}.Layout),
 					layout.Rigid(th.Code(12, c.Warn, "B: "+entryLabel(d.b)).Layout),
+					layout.Rigid(func(gtx C) D {
+						if !d.cut {
+							return D{}
+						}
+						return layout.Inset{Top: 8}.Layout(gtx, th.Label(13, c.Warn, tr.T("native.operations.cutCompared")).Wrapped(3).Layout)
+					}),
 					layout.Rigid(layout.Spacer{Height: 12}.Layout),
 					layout.Rigid(func(gtx C) D {
 						return layout.Flex{Alignment: layout.Middle}.Layout(gtx,

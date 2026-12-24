@@ -202,8 +202,11 @@ func (l *Lifecycle) SetAlertSound(on bool) error { return l.a.setSetting(on, "mo
 
 // RunOperation sends a GET, GETNEXT, GETBULK or WALK to every enabled
 // target with its own identifiers, as the Operations tab does, and keeps it
-// in the history. ErrNoTargets and ErrBulkInV1 say why nothing was sent.
-func (l *Lifecycle) RunOperation(op Operation) (Ran, error) { return l.a.runOperation(op) }
+// in the history. run follows it and stops it, nil for nobody. ErrNoTargets and
+// ErrBulkInV1 say why nothing was sent.
+func (l *Lifecycle) RunOperation(op Operation, run *OpRun) (Ran, error) {
+	return l.a.runOperation(op, run)
+}
 
 // SetSnmpVersion is the header's version switch: the default SNMP version,
 // written into the settings document with everything else in it kept.

@@ -288,17 +288,14 @@ func TestThePresetBoundIsReachedAcrossWidgets(t *testing.T) {
 	grid, _ := widgetDoc(KindGrid)
 	need := MaxOIDsPerPreset/grid.MaxOIDs + 1 // enough grids to overshoot
 
-	// A DIFFERENT column per widget. Six grids on the same column poll the same
-	// ninety-six OIDs, and the cost deduplicates — so a degenerate fixture would
-	// prove nothing about the bound.
-	columns := []string{"8", "10", "14", "16", "19", "20", "13", "21"}
+	// A DIFFERENT column per widget: what two of them share is polled once.
 	many := valid()
 	many.Widgets = nil
 	found := map[int][]Instance{}
 	for i := 0; i < need; i++ {
 		many.Widgets = append(many.Widgets, Widget{
 			Kind: KindGrid, Title: "Ports",
-			OIDs:     []string{"1.3.6.1.2.1.2.2.1." + columns[i%len(columns)] + ".{#}"},
+			OIDs:     []string{"1.3.6.1.2.1.2.2.1." + strconv.Itoa(i+1) + ".{#}"},
 			Discover: &Discover{Walk: "1.3.6.1.2.1.2.2.1.2"},
 		})
 		found[i] = ports(grid.MaxOIDs)

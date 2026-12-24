@@ -11,6 +11,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"SnmpLens/pkg/calc"
 	"SnmpLens/pkg/events"
 )
 
@@ -623,6 +624,11 @@ func resolveVariable(e events.Event, sinkName, name string) (string, bool) {
 	case "source":
 		return e.Source, true
 	case "oid":
+		if calc.IsKey(e.OID) {
+			// A computed value's key says nothing to who reads the message:
+			// its name does, which the event carries.
+			return stringifyParam(e.Params["oid"]), true
+		}
 		return e.OID, true
 	case "sessionName":
 		return e.SessionName, true

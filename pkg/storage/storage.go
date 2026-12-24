@@ -4,6 +4,7 @@ import (
 	"crypto/rand"
 	"database/sql"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"log"
 	"os"
@@ -12,6 +13,7 @@ import (
 	"sync"
 	"time"
 
+	"SnmpLens/pkg/calc"
 	"SnmpLens/pkg/preset"
 )
 
@@ -35,6 +37,8 @@ type Storage struct {
 	// interface, including the ones still polling. Reading the answer once at
 	// startup costs nothing and bounds that to a missing label.
 	sessionsHavePreset bool
+	// sessionsHaveCalcs is the same answer for the calcs column.
+	sessionsHaveCalcs bool
 }
 
 type Session struct {
@@ -58,6 +62,43 @@ type Session struct {
 	// Preset is the dashboard description this session was created from, if it
 	// was created from one at all. Nil for a session someone built by hand.
 	Preset *SessionPreset `json:"preset,omitempty"`
+	// Calcs are the values computed at each round from what it reads. What
+	// their formulas read is polled whether OID lists it or not, and only OID
+	// says what is shown.
+	Calcs []calc.Value `json:"calcs,omitempty"`
+}
+
+// OIDs are what the session polls and shows, in its order.
+func (s Session) OIDs() []string {
+	var out []string
+	for _, o := range strings.Split(s.OID, ",") {
+		if o = strings.TrimSpace(o); o != "" {
+			out = append(out, o)
+		}
+	}
+	return out
+}
+
+// Series are what the session has readings of, target by target: its OIDs,
+// then the keys of its computed values.
+func (s Session) Series() []string {
+	out := s.OIDs()
+	for _, c := range s.Calcs {
+		out = append(out, c.Key)
+	}
+	return out
+}
+
+// Calc is the computed value whose key oid is.
+func (s Session) Calc(oid string) (calc.Value, bool) {
+	if calc.IsKey(oid) {
+		for _, c := range s.Calcs {
+			if c.Key == oid {
+				return c, true
+			}
+		}
+	}
+	return calc.Value{}, false
 }
 
 // SessionPreset is what a bound preset left behind, and it is a SNAPSHOT.
@@ -377,12 +418,14 @@ func Init(dbPath string) (*Storage, error) {
 	ensureColumn(db, "sessions", "name", "TEXT")
 	ensureColumn(db, "sessions", "conn", "TEXT")
 	havePreset := ensureColumn(db, "sessions", "preset", "TEXT")
+	haveCalcs := ensureColumn(db, "sessions", "calcs", "TEXT")
 
 	s := &Storage{
 		db:                 db,
 		batchTicker:        time.NewTicker(5 * time.Second),
 		done:               make(chan struct{}),
 		sessionsHavePreset: havePreset,
+		sessionsHaveCalcs:  haveCalcs,
 	}
 
 	// Background batch flush goroutine. Close waits for it.
@@ -433,69 +476,67 @@ func (s *Storage) Close() error {
 
 // CreateSession inserts a new monitoring session and returns its UUID.
 func (s *Storage) CreateSession(name, oid string, targets []string, intervalMs int, snmpVersion, startedAt string, thresholds map[string]*Thresholds, conn *SessionConn, bound *SessionPreset) (string, error) {
-	id := generateUUID()
-	targetsJSON, _ := json.Marshal(targets)
-	var thresholdsJSON []byte
-	if len(thresholds) > 0 {
-		thresholdsJSON, _ = json.Marshal(thresholds)
-	}
-	var connJSON []byte
-	if conn != nil {
-		connJSON, _ = json.Marshal(conn)
-	}
-	cols := `(id, name, oid, targets, interval_ms, snmp_version, started_at, thresholds, active, conn)`
-	vals := `VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1, ?)`
-	args := []any{id, nullableString([]byte(name)), oid, string(targetsJSON), intervalMs, snmpVersion, startedAt,
-		nullableString(thresholdsJSON), nullableString(connJSON)}
-	// The snapshot is written only when the column is really there. A session
-	// that loses its layout still polls; a session that could not be INSERTed
-	// at all does not exist.
-	if s.sessionsHavePreset {
-		var presetJSON []byte
-		if bound != nil {
-			presetJSON, _ = json.Marshal(bound)
-		}
-		cols = `(id, name, oid, targets, interval_ms, snmp_version, started_at, thresholds, active, conn, preset)`
-		vals = `VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?)`
-		args = append(args, nullableString(presetJSON))
-	}
-	_, err := s.db.Exec(`INSERT INTO sessions `+cols+` `+vals, args...)
-	if err != nil {
+	return s.AddSession(Session{Name: name, OID: oid, Targets: targets, IntervalMs: intervalMs, SnmpVersion: snmpVersion,
+		StartedAt: startedAt, Thresholds: thresholds, Conn: conn, Preset: bound})
+}
+
+// AddSession inserts sess as a new monitoring session, active, and returns the
+// UUID it was given.
+func (s *Storage) AddSession(sess Session) (string, error) {
+	sess.ID, sess.Active, sess.StoppedAt = generateUUID(), true, ""
+	if err := s.insertSession(sess); err != nil {
 		return "", fmt.Errorf("create session: %w", err)
 	}
-	return id, nil
+	return sess.ID, nil
 }
 
 // InsertSession writes a session as it was, under its own ID and stopped: what a
 // restored backup brings back. Its samples stay on the machine they were taken
 // on, so it starts again with none.
 func (s *Storage) InsertSession(sess Session) error {
+	sess.Active = false
+	if err := s.insertSession(sess); err != nil {
+		return fmt.Errorf("insert session: %w", err)
+	}
+	return nil
+}
+
+func (s *Storage) insertSession(sess Session) error {
 	targetsJSON, _ := json.Marshal(sess.Targets)
-	var thresholdsJSON, connJSON []byte
+	var thresholdsJSON, connJSON, presetJSON, calcsJSON []byte
 	if len(sess.Thresholds) > 0 {
 		thresholdsJSON, _ = json.Marshal(sess.Thresholds)
 	}
 	if sess.Conn != nil {
 		connJSON, _ = json.Marshal(sess.Conn)
 	}
-	cols := `(id, name, oid, targets, interval_ms, snmp_version, started_at, stopped_at, thresholds, active, conn)`
-	vals := `VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?)`
+	active := 0
+	if sess.Active {
+		active = 1
+	}
+	cols := []string{"id", "name", "oid", "targets", "interval_ms", "snmp_version", "started_at", "stopped_at", "thresholds", "active", "conn"}
 	args := []any{sess.ID, nullableString([]byte(sess.Name)), sess.OID, string(targetsJSON), sess.IntervalMs,
 		sess.SnmpVersion, sess.StartedAt, nullableString([]byte(sess.StoppedAt)), nullableString(thresholdsJSON),
-		nullableString(connJSON)}
+		active, nullableString(connJSON)}
+	// The snapshot is written only when the column is really there. A session
+	// that loses its layout still polls; a session that could not be INSERTed
+	// at all does not exist.
 	if s.sessionsHavePreset {
-		var presetJSON []byte
 		if sess.Preset != nil {
 			presetJSON, _ = json.Marshal(sess.Preset)
 		}
-		cols = `(id, name, oid, targets, interval_ms, snmp_version, started_at, stopped_at, thresholds, active, conn, preset)`
-		vals = `VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?)`
-		args = append(args, nullableString(presetJSON))
+		cols, args = append(cols, "preset"), append(args, nullableString(presetJSON))
 	}
-	if _, err := s.db.Exec(`INSERT INTO sessions `+cols+` `+vals, args...); err != nil {
-		return fmt.Errorf("insert session: %w", err)
+	if len(sess.Calcs) > 0 {
+		// Without its formulas it would poll something else than was asked.
+		if !s.sessionsHaveCalcs {
+			return errors.New("this database cannot keep computed values")
+		}
+		calcsJSON, _ = json.Marshal(sess.Calcs)
+		cols, args = append(cols, "calcs"), append(args, nullableString(calcsJSON))
 	}
-	return nil
+	_, err := s.db.Exec(`INSERT INTO sessions (`+strings.Join(cols, ", ")+`) VALUES (?`+strings.Repeat(", ?", len(cols)-1)+`)`, args...)
+	return err
 }
 
 // UpdateSession updates a session's active status and stopped_at timestamp.
@@ -543,8 +584,12 @@ func (s *Storage) ListSessions() ([]Session, error) {
 	if s.sessionsHavePreset {
 		presetCol = "preset"
 	}
+	calcsCol := "NULL"
+	if s.sessionsHaveCalcs {
+		calcsCol = "calcs"
+	}
 	rows, err := s.db.Query(`SELECT id, COALESCE(name, ''), oid, targets, interval_ms, snmp_version, started_at, stopped_at, thresholds, active, conn, ` +
-		presetCol + ` FROM sessions ORDER BY started_at DESC`)
+		presetCol + `, ` + calcsCol + ` FROM sessions ORDER BY started_at DESC`)
 	if err != nil {
 		return nil, err
 	}
@@ -557,10 +602,10 @@ func (s *Storage) ListSessions() ([]Session, error) {
 		var stoppedAt sql.NullString
 		var thresholdsJSON sql.NullString
 		var connJSON sql.NullString
-		var presetJSON sql.NullString
+		var presetJSON, calcsJSON sql.NullString
 		var active int
 
-		if err := rows.Scan(&sess.ID, &sess.Name, &sess.OID, &targetsJSON, &sess.IntervalMs, &sess.SnmpVersion, &sess.StartedAt, &stoppedAt, &thresholdsJSON, &active, &connJSON, &presetJSON); err != nil {
+		if err := rows.Scan(&sess.ID, &sess.Name, &sess.OID, &targetsJSON, &sess.IntervalMs, &sess.SnmpVersion, &sess.StartedAt, &stoppedAt, &thresholdsJSON, &active, &connJSON, &presetJSON, &calcsJSON); err != nil {
 			return nil, err
 		}
 
@@ -593,6 +638,12 @@ func (s *Storage) ListSessions() ([]Session, error) {
 			var bound SessionPreset
 			if json.Unmarshal([]byte(presetJSON.String), &bound) == nil {
 				sess.Preset = &bound
+			}
+		}
+		if calcsJSON.Valid && calcsJSON.String != "" {
+			if err := json.Unmarshal([]byte(calcsJSON.String), &sess.Calcs); err != nil {
+				log.Printf("storage: the computed values of session %s cannot be read: %v", sess.ID, err)
+				sess.Calcs = nil
 			}
 		}
 		sess.Active = active == 1

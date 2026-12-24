@@ -15,6 +15,7 @@ import (
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"SnmpLens/internal/app"
+	"SnmpLens/pkg/calc"
 	"SnmpLens/pkg/events"
 	"SnmpLens/pkg/mib"
 	"SnmpLens/pkg/snmp"
@@ -102,10 +103,12 @@ type session struct {
 }
 
 type sessionObject struct {
-	OID    string      `json:"oid"`
-	Name   string      `json:"name,omitempty"`
-	Units  string      `json:"units,omitempty"`
-	Bounds *thresholds `json:"bounds,omitempty" jsonschema:"what a reading must stay within"`
+	OID   string `json:"oid" jsonschema:"for a value SnmpLens computes, its key instead: calc:…"`
+	Name  string `json:"name,omitempty"`
+	Units string `json:"units,omitempty"`
+	// Formula is what a computed value is made of.
+	Formula string      `json:"formula,omitempty" jsonschema:"what SnmpLens computes it from, at each reading"`
+	Bounds  *thresholds `json:"bounds,omitempty" jsonschema:"what a reading must stay within"`
 }
 
 type thresholds struct {
@@ -118,7 +121,7 @@ type thresholds struct {
 type dataIn struct {
 	Session string `json:"session" jsonschema:"the session, by its ID, or its name when only one bears it"`
 	Target  string `json:"target,omitempty" jsonschema:"only this device, by its address or label"`
-	Object  string `json:"object,omitempty" jsonschema:"only this object or what is below it, by name or numeric OID"`
+	Object  string `json:"object,omitempty" jsonschema:"only this object or what is below it, by name or numeric OID, or a computed value by its name or key"`
 	From    string `json:"from,omitempty" jsonschema:"the start of the period: how long ago (90m, 24h, 7d), or a date or time; the day before its end when left out"`
 	To      string `json:"to,omitempty" jsonschema:"its end, written the same way; the session's last reading when left out"`
 	Points  int    `json:"points,omitempty" jsonschema:"how many points to cut the period in: 24 unless given, 200 at most"`
@@ -335,7 +338,11 @@ func eventOf(mibs *mib.Service, e app.AgentEvent) event {
 	if e.State != events.StateOneshot {
 		out.State = e.State
 	}
-	if out.OID != "" {
+	if calc.IsKey(out.OID) {
+		// The key says nothing: the value's name does.
+		name, _ := e.Params["oid"].(string)
+		out.Object = cut(name, 200)
+	} else if out.OID != "" {
 		out.Object, out.Vendor = notificationOrObject(mibs, out.OID)
 	}
 	if reason, ok := e.Params["error"].(string); ok {
@@ -448,12 +455,33 @@ func sessionOf(mibs *mib.Service, s app.AgentSession) session {
 		}
 		v := named(mibs, oid)
 		o := sessionObject{OID: v.OID, Name: v.Name, Units: v.Units}
+		if c, ok := computed(s, oid); ok {
+			o = sessionObject{OID: oid, Name: cut(c.Name, 200), Units: cut(c.Unit, 40), Formula: formulaText(mibs, c)}
+		}
 		if th := s.Thresholds[oid]; th != nil && (th.Min != nil || th.Max != nil) {
 			o.Bounds = &thresholds{Min: th.Min, Max: th.Max, ForSeconds: th.ForSeconds, Alerts: th.AlertEnabled}
 		}
 		out.Objects = append(out.Objects, o)
 	}
 	return out
+}
+
+// computed is the value of a session whose key oid is.
+func computed(s app.AgentSession, oid string) (calc.Value, bool) {
+	i := slices.IndexFunc(s.Calcs, func(c calc.Value) bool { return c.Key == oid })
+	if i < 0 {
+		return calc.Value{}, false
+	}
+	return s.Calcs[i], true
+}
+
+// formulaText is a formula with the names the loaded MIBs give its OIDs.
+func formulaText(mibs *mib.Service, c calc.Value) string {
+	f, err := calc.Parse(c.Formula)
+	if err != nil {
+		return ""
+	}
+	return f.Show(func(oid string) string { return cmp.Or(named(mibs, oid).Name, oid) })
 }
 
 func (t tools) sessionData(ctx context.Context, in dataIn) (dataOut, error) {
@@ -477,16 +505,26 @@ func (t tools) sessionData(ctx context.Context, in dataIn) (dataOut, error) {
 		return out, err
 	}
 	under := ""
+	var unnamed error
 	if in.Object != "" {
-		if under, err = mibs.OIDOf(in.Object); err != nil {
-			return out, err
-		}
+		// A computed value goes by the name its session gives it, which no MIB
+		// knows: whether it is one is seen once the session is read.
+		under, unnamed = mibs.OIDOf(in.Object)
 	}
 	h, err := t.r.SessionHistory(ctx, in.Session, in.Target, from, to, clamp(in.Points, pointsDefault, pointsMax))
 	if err != nil {
 		return out, err
 	}
 	out.Session, out.Name = h.Session.ID, cut(h.Session.Name, 200)
+	if in.Object != "" {
+		if i := slices.IndexFunc(h.Session.Calcs, func(c calc.Value) bool {
+			return c.Key == in.Object || c.Name != "" && strings.EqualFold(c.Name, strings.TrimSpace(in.Object))
+		}); i >= 0 {
+			under = h.Session.Calcs[i].Key
+		} else if unnamed != nil {
+			return out, unnamed
+		}
+	}
 	out.From, out.To, out.PointSeconds = stamp(h.From), stamp(h.To), h.Bucket.Seconds()
 
 	all := seriesOf(h, under)
@@ -506,7 +544,7 @@ func (t tools) sessionData(ctx context.Context, in dataIn) (dataOut, error) {
 	}
 	more, size, last := false, 0, ""
 	for i, k := range all {
-		line := k.series(mibs)
+		line := k.series(mibs, h.Session)
 		if size += sizeOf(line); size > pageBytes && i > 0 {
 			more = true
 			break
@@ -557,7 +595,7 @@ func seriesOf(h app.AgentHistory, under string) []keyed {
 	return out
 }
 
-func (k keyed) series(mibs *mib.Service) series {
+func (k keyed) series(mibs *mib.Service, s app.AgentSession) series {
 	n := named(mibs, k.oid)
 	out := series{Target: k.target, OID: k.oid, Name: n.Name, Units: n.Units, Points: []point{}}
 	syntax := ""
@@ -568,6 +606,9 @@ func (k keyed) series(mibs *mib.Service) series {
 	// MIB to say which it is, both are given.
 	counter := strings.Contains(syntax, "Counter") && !strings.Contains(syntax, "Gauge")
 	values, rates := !counter, counter || syntax == ""
+	if c, ok := computed(s, k.oid); ok {
+		out.Name, out.Units, rates = cut(c.Name, 200), cut(c.Unit, 40), false
+	}
 	typ := "Integer"
 	if syntax == "TimeTicks" {
 		typ = syntax

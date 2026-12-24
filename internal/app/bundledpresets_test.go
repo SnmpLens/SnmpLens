@@ -3,6 +3,7 @@ package app
 import (
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -67,8 +68,9 @@ func TestEveryBundledPresetIsValid(t *testing.T) {
 		// equipment has, and its estimate is the upper bound it agreed to. The
 		// bar here is that even at that ceiling a shipped example is a
 		// dashboard rather than a stress test — a full 96-port chassis is four
-		// requests a round, and that is fine.
-		const maxRoundsPerPoll = 8
+		// requests a round, and that is fine. A port's use and errors are worked
+		// out from seven counters, which makes 64 ports fifteen requests a minute.
+		const maxRoundsPerPoll = 15
 		rounds := (c.OIDs + snmp.MaxVarbindsPerGet - 1) / snmp.MaxVarbindsPerGet
 		if rounds > maxRoundsPerPoll {
 			t.Errorf("%s polls at most %d OIDs, %d requests a round", e.Name(), c.OIDs, rounds)
@@ -148,6 +150,38 @@ func TestBundledPresetsAreExtractedOnceAndNotRestored(t *testing.T) {
 	a.ensureBundledPresets()
 	if again := a.ListPresets(); len(again) != len(first) {
 		t.Errorf("%d preset(s) after deleting the directory, want %d", len(again), len(first))
+	}
+}
+
+// An example a later version brings reaches a library that was offered the
+// others before it, whatever became of them, and only once.
+func TestANewExampleReachesALibraryAlreadyOffered(t *testing.T) {
+	a, dir := newPresetApp(t)
+	a.presets = presets
+	// As a version up to 1.15 left it: a marker naming nothing, one example
+	// deleted, and a file of the operator's under a name that is now ours.
+	if err := os.WriteFile(filepath.Join(dir, extractedMarker), []byte("The example presets have been extracted once.\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	mine := writeSrc(t, dir, "disk-space.json", goodPreset)
+	a.ensureBundledPresets()
+	var files []string
+	for _, p := range a.ListPresets() {
+		files = append(files, p.File)
+	}
+	slices.Sort(files)
+	if !slices.Equal(files, []string{"disk-space.json", "port-traffic.json"}) {
+		t.Fatalf("the library holds %v", files)
+	}
+	if b, err := os.ReadFile(mine); err != nil || string(b) != goodPreset {
+		t.Error("the operator's own file was written over")
+	}
+	if err := a.DeletePreset("port-traffic.json"); err != nil {
+		t.Fatal(err)
+	}
+	a.ensureBundledPresets()
+	if list := a.ListPresets(); len(list) != 1 {
+		t.Errorf("a deleted example came back: %+v", list)
 	}
 }
 

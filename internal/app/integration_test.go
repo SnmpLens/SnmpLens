@@ -19,12 +19,14 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
 	"time"
 
 	"SnmpLens/internal/engine"
+	"SnmpLens/pkg/calc"
 	"SnmpLens/pkg/events"
 	"SnmpLens/pkg/monitor"
 	"SnmpLens/pkg/notify"
@@ -241,13 +243,13 @@ func ownAddress(n int) string {
 // asks for. A healthy device raises none of the bands those presets carry.
 func TestSnmpLensIdentifiesBindsAndPollsEachSimulatedModel(t *testing.T) {
 	bundled := []string{"interfaces.json", "host-resources.json", "switch-drawing.json",
-		"switch-ports.json", "cisco-generic.json", "ups.json"}
+		"switch-ports.json", "cisco-generic.json", "ups.json", "port-traffic.json", "disk-space.json"}
 	for _, c := range []struct {
 		model   string
 		presets []string
 		first   string // the preset that claims the device, if one does
 	}{
-		{"linux-server", []string{"interfaces.json", "host-resources.json"}, ""},
+		{"linux-server", []string{"interfaces.json", "host-resources.json", "disk-space.json"}, ""},
 		{"windows-server", []string{"host-resources.json"}, ""},
 		{"cisco-catalyst-24", []string{"switch-drawing.json", "switch-ports.json", "cisco-generic.json"}, "cisco-generic.json"},
 		{"cisco-isr-4331", []string{"cisco-generic.json"}, "cisco-generic.json"},
@@ -275,7 +277,7 @@ func TestSnmpLensIdentifiesBindsAndPollsEachSimulatedModel(t *testing.T) {
 				if err != nil {
 					t.Fatalf("%s: %v", file, err)
 				}
-				oids := strings.Split(sess.OID, ",")
+				oids := sess.Series()
 				round := l.await(t, sess.ID, 10*time.Second, func(p []monitor.Point) bool { return len(p) >= len(oids) })
 				for _, p := range round[:len(oids)] {
 					if p.Error != "" {
@@ -291,6 +293,58 @@ func TestSnmpLensIdentifiesBindsAndPollsEachSimulatedModel(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+// What a port uses of its speed is worked out from two readings of its counter,
+// kept under the port's name and nothing else of what it took: neither the
+// counters nor the speed are among what the session shows. A port whose speed
+// is 0 says so rather than 0 %.
+func TestThePortsOfASimulatedSwitchAreMeasured(t *testing.T) {
+	l := newLiveApp(t)
+	copyPresets(t, l.presets, "port-traffic.json")
+	d := simtest.Start(t, simulator.Device{Model: "cisco-catalyst-24", Name: "sw", Faults: simulator.Faults{CounterSpeed: 10}})
+	sess, err := l.PresetBind("port-traffic.json", d.Target(), "v2c", engine.MonitorConnection{TimeoutSec: 2, Retries: 1, Community: "public"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	// A minute a round is more than a test waits for: the same session, faster.
+	if err := l.MonitorStop(sess.ID); err != nil {
+		t.Fatal(err)
+	}
+	id, err := l.host.MonitorCreate(engine.SessionDraft{Name: "fast", Calcs: sess.Calcs, Targets: sess.Targets, IntervalMs: 1000,
+		SnmpVersion: "v2c", Thresholds: sess.Thresholds, Conn: engine.MonitorConnection{TimeoutSec: 2, Retries: 1, Community: "public"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := l.MonitorStart(id); err != nil {
+		t.Fatal(err)
+	}
+	if sess.OID != "" || len(sess.Calcs) == 0 || sess.Preset == nil || sess.Preset.FormatVersion != 2 {
+		t.Fatalf("bound as %+v", sess)
+	}
+	use := sess.Preset.Widgets[0]
+	points := l.await(t, id, 10*time.Second, func(p []monitor.Point) bool { return len(p) >= len(sess.Calcs) })
+	measured := 0
+	for _, p := range points {
+		if _, known := sess.Calc(p.OID); !known || p.SnmpType != calc.Type {
+			t.Fatalf("stored %+v", p)
+		}
+		if !slices.Contains(use.OIDs, p.OID) || p.Value == nil {
+			continue
+		}
+		if *p.Value < 0 || *p.Value > 100 {
+			t.Errorf("%s uses %v %% of its speed", use.OIDLabels[p.OID], *p.Value)
+		}
+		if *p.Value > 0 {
+			measured++
+		}
+	}
+	if measured == 0 {
+		t.Errorf("no port uses anything: %+v", points[:min(len(points), 5)])
+	}
+	if c := sess.Calcs[0]; !strings.HasSuffix(c.Name, " Inbound use") || c.Unit != "%" {
+		t.Errorf("the first is called %+v", c)
 	}
 }
 

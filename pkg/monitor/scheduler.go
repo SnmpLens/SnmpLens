@@ -56,9 +56,11 @@ type Point struct {
 
 // SessionSpec is everything the scheduler needs to run one monitoring.
 type SessionSpec struct {
-	ID         string
-	Name       string
-	OIDs       []string
+	ID   string
+	Name string
+	OIDs []string
+	// Calcs are worked out from each round's readings, in calc.go.
+	Calcs      []Calc
 	Targets    []string
 	Interval   time.Duration
 	Thresholds map[string]*Threshold
@@ -132,7 +134,7 @@ type lastSample struct {
 // Start begins polling a session. Starting one already running is a no-op, so
 // a double click in the UI cannot produce two clocks on the same device.
 func (s *Scheduler) Start(spec SessionSpec) {
-	if spec.ID == "" || spec.Fetch == nil || len(spec.OIDs) == 0 || len(spec.Targets) == 0 {
+	if spec.ID == "" || spec.Fetch == nil || len(spec.OIDs)+len(spec.Calcs) == 0 || len(spec.Targets) == 0 {
 		return
 	}
 	if spec.Interval < minInterval {
@@ -205,12 +207,13 @@ func (s *Scheduler) loop(ctx context.Context, h *handle, spec SessionSpec) {
 			ticker.Reset(effective)
 		}
 	}
+	polled, _ := spec.polled()
 	report := func(o *Overrun) {
 		if o == nil {
 			return
 		}
 		o.SessionID, o.Name = spec.ID, spec.Name
-		o.OIDs, o.Targets = len(spec.OIDs), len(spec.Targets)
+		o.OIDs, o.Targets = len(polled), len(spec.Targets)
 		if s.OnOverrun != nil {
 			s.OnOverrun(*o)
 		}
@@ -312,7 +315,8 @@ func (s *Scheduler) tick(ctx context.Context, spec SessionSpec, last map[string]
 	if ctx.Err() != nil {
 		return stat
 	}
-	readings := spec.Fetch(ctx, spec.OIDs, spec.Targets)
+	oids, hidden := spec.polled()
+	readings := spec.Fetch(ctx, oids, spec.Targets)
 	if ctx.Err() != nil {
 		// A CANCELLED round is not a measurement, and must not be stored.
 		//
@@ -323,6 +327,7 @@ func (s *Scheduler) tick(ctx context.Context, spec SessionSpec, last map[string]
 		// an unreachability alert on a healthy switch.
 		return stat
 	}
+	var byTarget rounds
 	for _, r := range readings {
 		stat.readings++
 		if r.Error != "" {
@@ -361,23 +366,34 @@ func (s *Scheduler) tick(ctx context.Context, spec SessionSpec, last map[string]
 			delete(last, key)
 		}
 
-		points = append(points, p)
+		if len(spec.Calcs) > 0 {
+			byTarget.add(p)
+		}
+		if !hidden[oid] {
+			points = append(points, p)
+		}
+		// A hidden one all the same: whether the device answers is judged on
+		// what was asked of it.
 		samples = append(samples, Sample{
 			Target: r.Target, OID: oid, Timestamp: stamp, Value: r.Value, Error: r.Error,
 		})
 	}
-
-	if len(points) == 0 {
+	if len(samples) == 0 {
 		return stat
 	}
-	if s.Persist != nil {
+	// Not counted in stat: a formula that has nothing to say is no evidence
+	// about the device, nor about the load.
+	computed, judged := spec.compute(byTarget, stamp)
+	points, samples = append(points, computed...), append(samples, judged...)
+
+	if s.Persist != nil && len(points) > 0 {
 		s.Persist(points)
 	}
 	if s.Evaluate != nil {
 		// A detection failure must never stop the clock.
 		_ = s.Evaluate(spec.ID, spec.Name, samples, spec.Thresholds)
 	}
-	if s.Emit != nil {
+	if s.Emit != nil && len(points) > 0 {
 		s.Emit(spec.ID, points)
 	}
 	// Wall clock deliberately, not s.Now: this measures how long the round

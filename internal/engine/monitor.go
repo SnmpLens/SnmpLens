@@ -8,6 +8,7 @@ import (
 	"strings"
 	"time"
 
+	"SnmpLens/pkg/calc"
 	"SnmpLens/pkg/events"
 	"SnmpLens/pkg/monitor"
 	"SnmpLens/pkg/secrets"
@@ -61,6 +62,23 @@ func (c MonitorConnection) split() (*storage.SessionConn, sessionCreds) {
 		}
 }
 
+// SessionDraft is a monitoring session as the application asks for one.
+type SessionDraft struct {
+	Name string
+	// OIDs are what is polled and shown, and Calcs what is computed from what
+	// their formulas read. A session has either, or both.
+	OIDs        []string
+	Calcs       []calc.Value
+	Targets     []string
+	IntervalMs  int
+	SnmpVersion string
+	// Thresholds are the bands, by OID or by a computed value's key.
+	Thresholds map[string]*storage.Thresholds
+	Conn       MonitorConnection
+	// Preset is the snapshot of the dashboard preset it is bound from.
+	Preset *storage.SessionPreset
+}
+
 // MonitorCreateSession creates a persistent monitoring session and returns its
 // UUID.
 //
@@ -68,18 +86,52 @@ func (c MonitorConnection) split() (*storage.SessionConn, sessionCreds) {
 // Go: a session has to be resumable with no window open, and after a restart
 // there is no renderer left to ask for the settings.
 func (eng *Engine) MonitorCreateSession(oid string, targets []string, intervalMs int, snmpVersion string, thresholds map[string]*storage.Thresholds, name string, conn MonitorConnection) (string, error) {
+	return eng.MonitorCreate(SessionDraft{Name: name, OIDs: []string{oid}, Targets: targets, IntervalMs: intervalMs,
+		SnmpVersion: snmpVersion, Thresholds: thresholds, Conn: conn})
+}
+
+// MonitorCreate is MonitorCreateSession for a session that computes values or
+// carries a preset. It does not start it.
+func (eng *Engine) MonitorCreate(d SessionDraft) (string, error) {
 	if eng.storage == nil {
 		return "", fmt.Errorf("storage not initialized")
 	}
-	sessConn, creds := conn.split()
-	// nil: a session built by hand carries no preset snapshot. PresetBind is
-	// the one caller that passes one.
-	id, err := eng.storage.CreateSession(name, oid, targets, intervalMs, snmpVersion, time.Now().UTC().Format(time.RFC3339), thresholds, sessConn, nil)
+	calcs, err := CheckCalcs(d.Calcs)
+	if err != nil {
+		return "", err
+	}
+	conn, creds := d.Conn.split()
+	id, err := eng.storage.AddSession(storage.Session{Name: d.Name, OID: strings.Join(d.OIDs, ","), Calcs: calcs, Targets: d.Targets,
+		IntervalMs: d.IntervalMs, SnmpVersion: d.SnmpVersion, StartedAt: time.Now().UTC().Format(time.RFC3339),
+		Thresholds: d.Thresholds, Conn: conn, Preset: d.Preset})
 	if err != nil {
 		return "", err
 	}
 	eng.saveSessionCreds(id, creds)
 	return id, nil
+}
+
+// CheckCalcs is the computed values of a session with their keys, each once.
+// A formula that cannot be read is refused here, where somebody is there to be
+// told, and not at the first round.
+func CheckCalcs(in []calc.Value) ([]calc.Value, error) {
+	var out []calc.Value
+	seen := map[string]string{}
+	for _, c := range in {
+		if _, err := calc.Parse(c.Formula); err != nil {
+			return nil, fmt.Errorf("computed value %q: %w", c.Name, err)
+		}
+		if !calc.IsKey(c.Key) {
+			c.Key = calc.Key(c.Formula, "")
+		}
+		if formula, taken := seen[c.Key]; !taken {
+			seen[c.Key] = c.Formula
+			out = append(out, c)
+		} else if formula != c.Formula {
+			return nil, fmt.Errorf("computed value %q has the key of another formula", c.Name)
+		}
+	}
+	return out, nil
 }
 
 // saveSessionCreds stores the credentials outside the database.
@@ -382,16 +434,21 @@ func toMonitorThresholds(in map[string]*storage.Thresholds) map[string]*monitor.
 
 // specFor turns a stored session into something the scheduler can run.
 func (eng *Engine) specFor(sess storage.Session) monitor.SessionSpec {
-	oids := []string{}
-	for _, o := range strings.Split(sess.OID, ",") {
-		if o = strings.TrimSpace(o); o != "" {
-			oids = append(oids, o)
+	var calcs []monitor.Calc
+	for _, c := range sess.Calcs {
+		f, err := calc.Parse(c.Formula)
+		if err != nil {
+			// Checked when it was created: a row written by something else.
+			log.Printf("WARNING: session %s: computed value %q is left out: %v", sess.ID, c.Name, err)
+			continue
 		}
+		calcs = append(calcs, monitor.Calc{Key: c.Key, Name: c.Name, Formula: f})
 	}
 	return monitor.SessionSpec{
 		ID:         sess.ID,
 		Name:       sess.Name,
-		OIDs:       oids,
+		OIDs:       sess.OIDs(),
+		Calcs:      calcs,
 		Targets:    sess.Targets,
 		Interval:   time.Duration(sess.IntervalMs) * time.Millisecond,
 		Thresholds: toMonitorThresholds(sess.Thresholds),
@@ -517,18 +574,14 @@ func (eng *Engine) resumeActiveSessions() {
 // A session that cannot start is reported rather than rolled back: it exists
 // and is stored, and deleting it would throw away the binding the operator just
 // made and leave nothing to retry from.
-func (eng *Engine) MonitorCreatePresetSession(name string, oids []string, target string, intervalMs int, snmpVersion string,
-	thresholds map[string]*storage.Thresholds, conn MonitorConnection, snapshot *storage.SessionPreset) (storage.Session, error) {
-	if eng.storage == nil || eng.scheduler == nil {
+func (eng *Engine) MonitorCreatePresetSession(d SessionDraft) (storage.Session, error) {
+	if eng.scheduler == nil {
 		return storage.Session{}, fmt.Errorf("storage not initialized")
 	}
-	sessConn, creds := conn.split()
-	id, err := eng.storage.CreateSession(name, strings.Join(oids, ","), []string{target}, intervalMs, snmpVersion,
-		time.Now().UTC().Format(time.RFC3339), thresholds, sessConn, snapshot)
+	id, err := eng.MonitorCreate(d)
 	if err != nil {
 		return storage.Session{}, err
 	}
-	eng.saveSessionCreds(id, creds)
 	if err := eng.MonitorStart(id); err != nil {
 		log.Printf("preset session %s created but not started: %v", id, err)
 	}

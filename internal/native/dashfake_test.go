@@ -10,6 +10,7 @@ import (
 	"slices"
 	"sync"
 
+	"SnmpLens/pkg/events"
 	"SnmpLens/pkg/preset"
 	"SnmpLens/pkg/storage"
 )
@@ -22,6 +23,8 @@ type fakeDash struct {
 	refuses string // the session that does not take its widgets
 	reads   []string
 	steps   func(oid, from, to string, stepSec int) []storage.Bucket
+	states  func(oid, from, to string, stepSec int) []storage.StateBucket
+	journal []events.Event
 	readErr error
 	picture string
 	// bound are the sessions SetWidgets gives back changed.
@@ -69,6 +72,29 @@ func (f *fakeDash) LoadSeries(id string, oids []string, from, to string, stepSec
 		}
 	}
 	return out, nil
+}
+
+func (f *fakeDash) LoadStates(id string, oids []string, from, to string, stepSec int, states bool) ([]storage.StateBucket, error) {
+	f.dashMu.Lock()
+	defer f.dashMu.Unlock()
+	f.reads = append(f.reads, fmt.Sprintf("%s %v %ds states %v", id, oids, stepSec, states))
+	if f.readErr != nil {
+		return nil, f.readErr
+	}
+	var out []storage.StateBucket
+	if f.states != nil {
+		for _, oid := range oids {
+			out = append(out, f.states(oid, from, to, stepSec)...)
+		}
+	}
+	return out, nil
+}
+
+func (f *fakeDash) DeviceEvents(targets []string, filter events.Filter) (events.Page, error) {
+	f.dashMu.Lock()
+	defer f.dashMu.Unlock()
+	f.reads = append(f.reads, fmt.Sprintf("events of %v %v at most %d", targets, filter.Categories, filter.Limit))
+	return events.Page{Items: f.journal}, f.readErr
 }
 
 func (f *fakeDash) readings() []string {

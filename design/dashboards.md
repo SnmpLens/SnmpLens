@@ -24,7 +24,7 @@ sessions, and each step says what it does with what it does not know.
 
 ## 1. A widget is set where it is drawn
 
-- [ ] Merged.
+- [x] Merged (#356).
 
 **What can be set** is a frozen vocabulary beside the widget kinds (`pkg/preset/view.go`), for the reason the kinds
 are one: a preset is a file somebody else wrote, and it picks from a list. A preset may carry it, so a dashboard set
@@ -72,11 +72,25 @@ draws is a list of readings, each with its device, its name and its band, and no
 
 - [ ] Merged.
 
-A gauge (a figure between two bounds, with its levels), a ranking (the ten busiest ports), a table (one line per
-instance, one column per object: ports with their state, speed, traffic and errors — GETs of instances the discovery
-settled, so not the walk `pkg/preset` refuses as a `table` kind), states over time (when a port went down), the
-availability in percent, the device's latest events and traps, and a text. New kinds are a new `formatVersion`: a
-version that does not know them must say so rather than draw nothing.
+| Kind | What | Options of its own |
+|---|---|---|
+| `gauge` | A figure between two ends, with its levels drawn beside it | `view.shape` (`arc`, `bar`), `view.min`, `view.max`: 0 and 100 for a percentage, else as far as it went |
+| `ranking` | The ten busiest ports, a bar each | `view.top`, `view.by` (`last`, `avg`, `max`, `p95`), `view.sort` |
+| `table` | A line per instance and a column per object: ports with their state, traffic and errors | `columns` (name, OID or formula, unit, decimals, words, colours, band, bar), `rows`, `view.top`, `view.sort`, `view.problems` |
+| `timeline` | What each state was over time: when a port went down | `labels`, `states`, `view.periodSec`, a day unless said |
+| `availability` | How much of the time it was well, in percent | `view.goal`, `view.sort`; without words for its states, whether the device answered |
+| `events` | The device's latest traps and incidents | `view.only` (`traps`, `incidents`), `view.top` |
+| `text` | A few lines, or a heading when there is a title alone | `text` |
+
+They need `formatVersion` 2, the one computed values brought and no release has carried yet: a version that does not
+know a kind must say so rather than draw nothing. The table is made of GETs of instances the discovery settled, and is
+not a walk.
+
+**What a state was is counted, not averaged.** The database answers how many readings said what in each step
+(`MonitorLoadStates`), so a step half up and half down is drawn as both. What nobody read, SnmpLens closed or the
+session stopped, is a gap and counts neither way.
+
+**The classic window** says that the other one draws them, and polls and alerts on them all the same.
 
 ## 3. A dashboard made in the application
 

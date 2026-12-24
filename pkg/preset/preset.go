@@ -46,8 +46,9 @@ import (
 // refused with a sentence rather than a parse error — by a version that has
 // moved on.
 //
-// 2 adds computed values (calcs.go), and a preset with none stays at 1: what
-// it needs is what a version that knows only 1 can do.
+// 2 adds computed values (calcs.go) and the kinds after the first six, and a
+// preset with none stays at 1: what it needs is what a version that knows only
+// 1 can do.
 const FormatVersion = 2
 
 // Bounds. These are sanity checks against a malformed or hostile file, not the
@@ -85,6 +86,8 @@ const (
 	// The control-character rule is unchanged and applies to both: that half is
 	// about what travels into a log line and a syslog collector, not layout.
 	MaxDescriptionLen = 600
+	// MaxBodyLen caps a text widget's: a page of instructions, not a manual.
+	MaxBodyLen = 4000
 )
 
 // Widget kinds. This IS the vocabulary: a preset chooses from here and cannot
@@ -107,17 +110,25 @@ const (
 	// site plan — from a frozen shape vocabulary over an optional background
 	// the OPERATOR supplies. See map.go, and in particular why it is not SVG.
 	KindMap = "map"
+	// KindGauge shows a reading between two ends, with its levels.
+	KindGauge = "gauge"
+	// KindRanking shows the highest of many readings, or the lowest: the ten
+	// busiest ports.
+	KindRanking = "ranking"
+	// KindTable shows a line per instance and a column per object. See
+	// table.go, and in particular why it is no walk.
+	KindTable = "table"
+	// KindTimeline shows a state over time: when a port went down.
+	KindTimeline = "timeline"
+	// KindAvailability shows how much of the time a reading answered and was
+	// not in a bad state.
+	KindAvailability = "availability"
+	// KindEvents shows the device's latest events and traps, from the journal.
+	KindEvents = "events"
+	// KindText is words: a note, or with a title alone a heading over what
+	// comes under it.
+	KindText = "text"
 )
-
-// There is deliberately no "table" kind.
-//
-// A conceptual table is a WALK, and the poll path a preset feeds is GET-only:
-// PollOIDs goes to snmp.GetMany, which sends what it is given as varbinds, and
-// a table's OID GET'd answers noSuchObject. The pivot also needs the column
-// definitions and the INDEX rules out of the MIB (pkg/mib/table.go), which a
-// flat list of numeric OIDs cannot supply. KindGrid is what that want actually
-// reduces to here: the instances named explicitly, which is also what makes
-// the cost of the preset knowable before it runs.
 
 // WidgetDoc describes one kind for the settings UI.
 //
@@ -129,8 +140,10 @@ type WidgetDoc struct {
 	Kind        string `json:"kind"`
 	Description string `json:"description"`
 	// MaxOIDs is how many readings this kind can show. A value tile shows one;
-	// a chart shows several. Zero means no limit beyond the preset's own.
+	// a chart shows several. Zero means it shows none.
 	MaxOIDs int `json:"maxOids"`
+	// since is the format version the kind came with, 0 for the first.
+	since int
 }
 
 var widgetKinds = []WidgetDoc{
@@ -142,15 +155,30 @@ var widgetKinds = []WidgetDoc{
 	// The same bound as a grid: a map is a wall of readings that happens to be
 	// arranged by hand rather than in rows.
 	{Kind: KindMap, MaxOIDs: 96},
+	{Kind: KindGauge, MaxOIDs: 16, since: 2},
+	{Kind: KindRanking, MaxOIDs: MaxDiscoveredPerWidget, since: 2},
+	{Kind: KindTable, MaxOIDs: maxTableCells, since: 2},
+	{Kind: KindTimeline, MaxOIDs: 64, since: 2},
+	{Kind: KindAvailability, MaxOIDs: 64, since: 2},
+	{Kind: KindEvents, since: 2},
+	{Kind: KindText, since: 2},
 }
 
 // kindTakesLabels: a label map turns a number into a state, so it belongs to
-// the two kinds that show a state and nowhere else. On any other kind it is a
+// the kinds that show a state and nowhere else. On any other kind it is a
 // sign the author expected something this vocabulary does not do, and silence
-// would leave them wondering why nothing happened.
+// would leave them wondering why nothing happened. A table's are its columns'.
 func kindTakesLabels(kind string) bool {
-	return kind == KindStatus || kind == KindGrid || kind == KindMap
+	switch kind {
+	case KindStatus, KindGrid, KindMap, KindTimeline, KindAvailability:
+		return true
+	}
+	return false
 }
+
+// TakesReadings reports whether a kind shows readings at all: the journal's
+// events and a text ask nothing of the device.
+func TakesReadings(kind string) bool { return kind != KindEvents && kind != KindText }
 
 // WidgetKinds serves the vocabulary to the UI.
 //
@@ -216,11 +244,17 @@ type Widget struct {
 	// widget has either, or both.
 	OIDs  []string `json:"oids,omitempty"`
 	Calcs []Calc   `json:"calcs,omitempty"`
+	// Columns and Rows are a table's, in their place. The rows are written by
+	// hand, or by the discovery.
+	Columns []Column   `json:"columns,omitempty"`
+	Rows    []Instance `json:"rows,omitempty"`
+	// Text is a text widget's, in the Markdown a release's notes are read in.
+	Text string `json:"text,omitempty"`
 	// Unit is an i18n key suffix when it names one this application knows, and
 	// is otherwise shown as written.
 	Unit string `json:"unit,omitempty"`
-	// Labels maps an integer reading to a name, for KindStatus and KindGrid.
-	// Nothing else reads it.
+	// Labels maps an integer reading to a name, for the kinds that show a
+	// state. Nothing else reads it.
 	Labels map[string]string `json:"labels,omitempty"`
 	// States are the colours of those states: good, warn, bad or none. One
 	// absent is read off its word, which only knows English ones.
@@ -367,8 +401,12 @@ func Validate(p Preset) []Error {
 		errs = append(errs, checkDrawn(at, w)...)
 
 		doc, known := widgetDoc(w.Kind)
-		shown := len(w.OIDs) + len(w.Calcs)
-		if shown == 0 {
+		shown := len(w.readings())
+		switch {
+		case !known || w.Kind == KindTable: // what it is, or its columns, is said
+		case !TakesReadings(w.Kind) && shown > 0:
+			errs = append(errs, errf(at+".oids", "readingsNotForKind", map[string]string{"kind": w.Kind}))
+		case TakesReadings(w.Kind) && shown == 0:
 			errs = append(errs, errf(at+".oids", "empty", nil))
 		}
 		if known && doc.MaxOIDs > 0 && shown > doc.MaxOIDs {
@@ -384,7 +422,14 @@ func Validate(p Preset) []Error {
 			errs = append(errs, checkOID(fmt.Sprintf("%s.oids[%d]", at, j), probe)...)
 		}
 		errs = append(errs, checkCalcs(at, w)...)
+		errs = append(errs, checkLines(at, w)...)
 		errs = append(errs, checkDiscovery(at, w)...)
+		if doc.since > p.FormatVersion && p.FormatVersion >= 1 {
+			errs = append(errs, errf("formatVersion", "kindNeedsVersion", map[string]string{"kind": w.Kind, "needed": fmt.Sprint(doc.since)}))
+		}
+	}
+	if len(p.Widgets) > 0 && !slices.ContainsFunc(p.Widgets, func(w Widget) bool { return TakesReadings(w.Kind) }) {
+		errs = append(errs, errf("widgets", "readsNothing", nil))
 	}
 
 	// After the loop, because both of these are relationships BETWEEN widgets
@@ -469,13 +514,10 @@ func Estimate(p Preset) Cost {
 	// count once, since one widget may watch what another merely draws.
 	watched, alerting := map[string]int{}, map[string]int{}
 	for _, w := range p.Widgets {
-		if w.Threshold == nil || !w.Threshold.Bounded() {
-			continue
-		}
-		for _, r := range w.readings() {
-			key, n, _ := counted(w, r)
+		for _, b := range w.bands() {
+			key, n, _ := counted(w, b.reading)
 			watched[key] = max(watched[key], n)
-			if w.Threshold.Alerts() {
+			if b.band.Alerts() {
 				alerting[key] = max(alerting[key], n)
 			}
 		}
@@ -576,6 +618,20 @@ func normaliseOID(oid string) string { return strings.TrimPrefix(oid, ".") }
 func checkText(field, s string) []Error { return checkBounded(field, s, MaxTextLen) }
 
 func checkProse(field, s string) []Error { return checkBounded(field, s, MaxDescriptionLen) }
+
+// checkBody bounds a text widget's, the one field that has lines.
+func checkBody(at string, w Widget) []Error {
+	if w.Kind != KindText {
+		if w.Text != "" {
+			return []Error{errf(at+".text", "textOnlyForText", map[string]string{"kind": clip(w.Kind)})}
+		}
+		return nil
+	}
+	if strings.TrimSpace(w.Title) == "" && strings.TrimSpace(w.Text) == "" {
+		return []Error{errf(at+".text", "missing", nil)}
+	}
+	return checkBounded(at+".text", strings.NewReplacer("\r\n", " ", "\n", " ", "\t", " ").Replace(w.Text), MaxBodyLen)
+}
 
 func checkBounded(field, s string, max int) []Error {
 	if s == "" {

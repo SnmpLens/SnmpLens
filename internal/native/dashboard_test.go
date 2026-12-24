@@ -115,6 +115,15 @@ func TestAWidgetNobodyTouchedIsWrittenAsItWas(t *testing.T) {
 	check("a rate with nothing beside it", preset.Widget{Kind: preset.KindRate, OIDs: []string{"1.3"}, View: &preset.View{Stats: &none, Spark: true}})
 	check("a wall", preset.Widget{Kind: preset.KindGrid, OIDs: []string{"1.3"}, Labels: map[string]string{"1": "up", "10": "dormant", "2": "down"},
 		States: map[string]string{"10": "warn"}, View: &preset.View{Sort: "worst", Problems: true}})
+	check("a gauge", preset.Widget{Kind: preset.KindGauge, OIDs: []string{"1.3"}, Threshold: &preset.Threshold{WarnMin: ptr(5)},
+		View: &preset.View{Shape: "bar", Min: ptr(-20), Max: ptr(60.5), Decimals: &two}})
+	check("a ranking", preset.Widget{Kind: preset.KindRanking, OIDs: []string{"1.3"}, View: &preset.View{By: "p95", Sort: "lowest", Top: 7, PeriodSec: 900}})
+	check("a table", preset.Widget{Kind: preset.KindTable, Rows: []preset.Instance{{Suffix: "1"}}, OIDs: []string{"1.3.1", "1.4.1"}, View: &preset.View{Top: 12, Sort: "name", Problems: true},
+		Columns: []preset.Column{{Name: "State", OID: "1.3.{#}", Labels: map[string]string{"1": "up"}, States: map[string]string{"3": "bad"}},
+			{Name: "Load", OID: "1.4.{#}", Unit: "%", Decimals: &two, Bar: true, Threshold: &preset.Threshold{Max: ptr(9), ForSeconds: 5, AlertEnabled: &no}}}})
+	check("an availability", preset.Widget{Kind: preset.KindAvailability, OIDs: []string{"1.3"}, View: &preset.View{Goal: ptr(99.95), Sort: "worst"}})
+	check("the events", preset.Widget{Kind: preset.KindEvents, View: &preset.View{Only: "incidents", Top: 3}})
+	check("a text", preset.Widget{Kind: preset.KindText, Text: "# Title\n\n- one\n- two"})
 }
 
 func TestAWidgetIsSetFromItsCard(t *testing.T) {
@@ -158,7 +167,7 @@ func TestOptionsThatCannotBeAreSaid(t *testing.T) {
 	form := s.openOptions(1)
 	single(&form.max, "abc")
 	s.push(&form.save)
-	if len(form.problems) != 1 || form.problems[0] != "A limit is not a number." {
+	if len(form.problems) != 1 || form.problems[0] != "A field that takes a number holds something else." {
 		t.Errorf("said: %q", form.problems)
 	}
 	single(&form.max, "10")
@@ -250,7 +259,10 @@ func TestTheHistoryIsAskedOnceAPeriod(t *testing.T) {
 	s := openDashboard(t, sess)
 	fake := &s.app.fakeDash
 	s.settle("asked", func() bool { return len(fake.readings()) > 0 })
-	s.settle("read", func() bool { p := s.u.dash.past[pastKey{"a", time.Hour}]; return p != nil && p.byOID != nil })
+	s.settle("read", func() bool {
+		p := s.u.dash.past[pastKey{"a", time.Hour, pastFigures}]
+		return p != nil && p.byOID != nil
+	})
 	for range 5 {
 		s.frame()
 	}
@@ -261,7 +273,10 @@ func TestTheHistoryIsAskedOnceAPeriod(t *testing.T) {
 	// The page looked at over a day: every curve again, once.
 	s.u.dash.period.Selected = 1 + slices.Index(periods, 86400)
 	s.frame()
-	s.settle("a day read", func() bool { p := s.u.dash.past[pastKey{"a", 24 * time.Hour}]; return p != nil && p.byOID != nil })
+	s.settle("a day read", func() bool {
+		p := s.u.dash.past[pastKey{"a", 24 * time.Hour, pastFigures}]
+		return p != nil && p.byOID != nil
+	})
 	s.frame()
 	if got := fake.readings(); len(got) != 2 || !strings.HasSuffix(got[1], " 300s") {
 		t.Errorf("asked %q", got)
@@ -277,7 +292,7 @@ func TestADatabaseThatRefusesIsAskedAgainLater(t *testing.T) {
 	showSessions(s, []storage.Session{sess}, nil, map[string]map[string][]point{"a": {loadOID: {{at: now, value: ptr(1), typ: "Gauge32"}}}})
 	s.u.tab.Selected = indexOf(tabDashboard)
 	s.frame()
-	key := pastKey{"a", 10 * time.Minute}
+	key := pastKey{"a", 10 * time.Minute, pastFigures}
 	s.settle("refused", func() bool { p := s.u.dash.past[key]; return p != nil && p.failed })
 	for range 5 {
 		s.frame()

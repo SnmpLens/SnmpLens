@@ -33,14 +33,28 @@ func (c Calc) keyed() string {
 
 // kindTakesCalcs: a computed value is a number, for the kinds that show one. A
 // `rate` widget works out a rate of its own, a state is an integer the device
-// gives, and a map's shape names an OID.
+// gives, a map's shape names an OID, and a table's are its columns'.
 func kindTakesCalcs(kind string) bool {
-	return kind == KindValue || kind == KindChart || kind == KindGrid
+	switch kind {
+	case KindValue, KindChart, KindGrid, KindGauge, KindRanking:
+		return true
+	}
+	return false
 }
 
 // readings are what the widget shows: its OIDs, and its computed values by
 // their key, or by their formula while it is a template.
 func (w Widget) readings() []string {
+	if w.Kind == KindTable && len(w.OIDs) == 0 {
+		if len(w.Rows) > 0 {
+			return w.cellReadings()
+		}
+		out := make([]string, len(w.Columns))
+		for i, c := range w.Columns {
+			out[i] = c.template()
+		}
+		return out
+	}
 	out := append([]string{}, w.OIDs...)
 	for _, c := range w.Calcs {
 		if hasPlaceholder(c.Formula) {
@@ -56,13 +70,37 @@ func (w Widget) readings() []string {
 // computed values are made of.
 func (w Widget) polled() []string {
 	out := append([]string{}, w.OIDs...)
+	from := func(formula string) []string {
+		if f, err := calc.ParseTemplate(formula); err == nil {
+			return f.OIDs()
+		}
+		return nil
+	}
 	for _, c := range w.Calcs {
-		if f, err := calc.ParseTemplate(c.Formula); err == nil {
-			out = append(out, f.OIDs()...)
+		out = append(out, from(c.Formula)...)
+	}
+	for _, c := range w.Columns {
+		read := []string{c.OID}
+		if c.Formula != "" {
+			read = from(c.Formula)
+		}
+		if len(w.Rows) == 0 {
+			out = append(out, read...)
+			continue
+		}
+		for _, r := range w.Rows {
+			for _, oid := range read {
+				out = append(out, strings.ReplaceAll(oid, InstancePlaceholder, r.Suffix))
+			}
 		}
 	}
 	return out
 }
+
+// ReadBy are the readings a widget already bound draws, as the session names
+// them: its OIDs and the keys of its computed values, and a table's by its
+// lines and columns, whatever its list says.
+func ReadBy(w Widget) []string { return append(append([]string{}, w.OIDs...), w.cellReadings()...) }
 
 // PolledBy are the OIDs a widget has read, templates included.
 func PolledBy(w Widget) []string { return w.polled() }
@@ -109,7 +147,21 @@ func Materialise(p Preset) (Preset, []calc.Value) {
 	var values []calc.Value
 	seen := map[string]bool{}
 	widgets := make([]Widget, len(p.Widgets))
+	add := func(v calc.Value) {
+		if !seen[v.Key] {
+			seen[v.Key] = true
+			values = append(values, v)
+		}
+	}
 	for i, w := range p.Widgets {
+		if w.Kind == KindTable {
+			var cells []calc.Value
+			widgets[i], cells = materialiseTable(w)
+			for _, v := range cells {
+				add(v)
+			}
+			continue
+		}
 		calcs := w.Calcs
 		w.Calcs = nil
 		if len(calcs) > 0 {
@@ -132,10 +184,7 @@ func Materialise(p Preset) (Preset, []calc.Value) {
 			if c.of != "" && c.Name == "" {
 				w.OIDLabels[key] = c.of
 			}
-			if !seen[key] {
-				seen[key] = true
-				values = append(values, calc.Value{Key: key, Name: full, Formula: c.Formula, Unit: w.Unit})
-			}
+			add(calc.Value{Key: key, Name: full, Formula: c.Formula, Unit: w.Unit})
 		}
 		widgets[i] = w
 	}
@@ -158,13 +207,18 @@ func checkCalcs(at string, w Widget) []Error {
 		if strings.TrimSpace(c.Name) == "" && len(w.OIDs)+len(w.Calcs) > 1 && c.of == "" {
 			errs = append(errs, errf(field+".name", "missing", nil))
 		}
-		_, err := calc.ParseTemplate(c.Formula)
-		var why *calc.Error
-		if errors.As(err, &why) {
-			// pkg/calc's own words, which the interface translates as it does
-			// these.
-			errs = append(errs, Error{Field: field + ".formula", Message: "calc.err." + why.Code, Args: why.Args})
-		}
+		errs = append(errs, checkFormula(field+".formula", c.Formula)...)
 	}
 	return errs
+}
+
+func checkFormula(field, formula string) []Error {
+	_, err := calc.ParseTemplate(formula)
+	var why *calc.Error
+	if errors.As(err, &why) {
+		// pkg/calc's own words, which the interface translates as it does
+		// these.
+		return []Error{{Field: field, Message: "calc.err." + why.Code, Args: why.Args}}
+	}
+	return nil
 }

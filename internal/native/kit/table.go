@@ -929,6 +929,10 @@ func (s TableStyle) place(gtx C, width int) {
 		total += gtx.Dp(col.Width)
 		grow += col.Grow
 	}
+	if n := len(t.order); n > 0 && s.m.Columns[t.order[n-1]].End && (t.list.Position.First > 0 || t.list.Position.BeforeEnd) {
+		// The scroll bar is over the end of the lines, where these figures are.
+		width -= gtx.Dp(10)
+	}
 	spare := max(0, width-total)
 	x, given := 0, 0
 	for _, c := range t.order {

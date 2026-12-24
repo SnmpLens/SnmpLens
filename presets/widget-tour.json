@@ -6,6 +6,16 @@
   "intervalSec": 15,
   "widgets": [
     {
+      "kind": "text",
+      "title": "Figures and states",
+      "layout": {
+        "x": 0,
+        "y": 0,
+        "w": 12,
+        "h": 1
+      }
+    },
+    {
       "kind": "value",
       "title": "Processor",
       "unit": "%",
@@ -33,7 +43,7 @@
       },
       "layout": {
         "x": 0,
-        "y": 0,
+        "y": 1,
         "w": 4,
         "h": 1
       }
@@ -58,7 +68,7 @@
       },
       "layout": {
         "x": 4,
-        "y": 0,
+        "y": 1,
         "w": 3,
         "h": 1
       }
@@ -76,7 +86,7 @@
       },
       "layout": {
         "x": 7,
-        "y": 0,
+        "y": 1,
         "w": 3,
         "h": 1
       }
@@ -100,8 +110,98 @@
       },
       "layout": {
         "x": 10,
-        "y": 0,
+        "y": 1,
         "w": 2,
+        "h": 1
+      }
+    },
+    {
+      "kind": "gauge",
+      "title": "Processor and memory",
+      "unit": "%",
+      "threshold": {
+        "warnMax": 40,
+        "max": 85,
+        "forSeconds": 300
+      },
+      "calcs": [
+        {
+          "formula": "100 - 1.3.6.1.4.1.2021.11.11.0",
+          "name": "Processor"
+        },
+        {
+          "formula": "(1.3.6.1.4.1.2021.4.5.0 - 1.3.6.1.4.1.2021.4.6.0 - 1.3.6.1.4.1.2021.4.14.0 - 1.3.6.1.4.1.2021.4.15.0) / 1.3.6.1.4.1.2021.4.5.0 * 100",
+          "name": "Memory"
+        }
+      ],
+      "view": {
+        "decimals": 0
+      },
+      "layout": {
+        "x": 0,
+        "y": 2,
+        "w": 4,
+        "h": 1
+      }
+    },
+    {
+      "kind": "gauge",
+      "title": "Load, on a scale of 4",
+      "calcs": [
+        {
+          "formula": "1.3.6.1.4.1.2021.10.1.5.1 / 100"
+        }
+      ],
+      "view": {
+        "min": 0,
+        "max": 4,
+        "decimals": 2,
+        "size": "large"
+      },
+      "layout": {
+        "x": 4,
+        "y": 2,
+        "w": 4,
+        "h": 1
+      }
+    },
+    {
+      "kind": "gauge",
+      "title": "Storage in use, as bars",
+      "unit": "%",
+      "calcs": [
+        {
+          "formula": "1.3.6.1.2.1.25.2.3.1.6.{#} / 1.3.6.1.2.1.25.2.3.1.5.{#} * 100"
+        }
+      ],
+      "discover": {
+        "walk": "1.3.6.1.2.1.25.2.3.1.3",
+        "max": 5
+      },
+      "threshold": {
+        "warnMax": 60,
+        "max": 95,
+        "forSeconds": 900
+      },
+      "view": {
+        "shape": "bar",
+        "decimals": 0,
+        "size": "small"
+      },
+      "layout": {
+        "x": 8,
+        "y": 2,
+        "w": 4,
+        "h": 1
+      }
+    },
+    {
+      "kind": "text",
+      "title": "Charts",
+      "layout": {
+        "x": 0,
+        "y": 3,
+        "w": 12,
         "h": 1
       }
     },
@@ -130,7 +230,7 @@
       },
       "layout": {
         "x": 0,
-        "y": 1,
+        "y": 4,
         "w": 6,
         "h": 2
       }
@@ -156,7 +256,7 @@
       },
       "layout": {
         "x": 6,
-        "y": 1,
+        "y": 4,
         "w": 6,
         "h": 2
       }
@@ -186,7 +286,7 @@
       },
       "layout": {
         "x": 0,
-        "y": 3,
+        "y": 6,
         "w": 4,
         "h": 2
       }
@@ -210,7 +310,7 @@
       },
       "layout": {
         "x": 4,
-        "y": 3,
+        "y": 6,
         "w": 4,
         "h": 2
       }
@@ -235,9 +335,185 @@
       },
       "layout": {
         "x": 8,
-        "y": 3,
+        "y": 6,
         "w": 4,
         "h": 2
+      }
+    },
+    {
+      "kind": "text",
+      "title": "Many things at once",
+      "layout": {
+        "x": 0,
+        "y": 8,
+        "w": 12,
+        "h": 1
+      }
+    },
+    {
+      "kind": "table",
+      "title": "Interfaces, a line each",
+      "discover": {
+        "walk": "1.3.6.1.2.1.31.1.1.1.1",
+        "max": 32
+      },
+      "columns": [
+        {
+          "name": "State",
+          "oid": "1.3.6.1.2.1.2.2.1.8.{#}",
+          "labels": {
+            "1": "up",
+            "2": "down",
+            "3": "testing",
+            "4": "unknown",
+            "5": "dormant",
+            "6": "absent",
+            "7": "lower layer down"
+          },
+          "states": {
+            "1": "good",
+            "2": "bad",
+            "7": "warn",
+            "6": "none"
+          }
+        },
+        {
+          "name": "Received",
+          "formula": "rate(1.3.6.1.2.1.31.1.1.1.6.{#}) * 8",
+          "unit": "bit/s",
+          "bar": true
+        },
+        {
+          "name": "Sent",
+          "formula": "rate(1.3.6.1.2.1.31.1.1.1.10.{#}) * 8",
+          "unit": "bit/s",
+          "bar": true
+        },
+        {
+          "name": "Used",
+          "formula": "max(rate(1.3.6.1.2.1.31.1.1.1.6.{#}), rate(1.3.6.1.2.1.31.1.1.1.10.{#})) * 8 / (1.3.6.1.2.1.31.1.1.1.15.{#} * 1000000) * 100",
+          "unit": "%",
+          "decimals": 1,
+          "threshold": {
+            "warnMax": 70,
+            "max": 90,
+            "forSeconds": 300
+          }
+        },
+        {
+          "name": "Errors",
+          "formula": "rate(1.3.6.1.2.1.2.2.1.14.{#}) + rate(1.3.6.1.2.1.2.2.1.20.{#})",
+          "unit": "/s",
+          "decimals": 2
+        }
+      ],
+      "view": {
+        "sort": "name"
+      },
+      "layout": {
+        "x": 0,
+        "y": 9,
+        "w": 12,
+        "h": 1
+      }
+    },
+    {
+      "kind": "ranking",
+      "title": "Receives the most, now",
+      "unit": "bit/s",
+      "calcs": [
+        {
+          "formula": "rate(1.3.6.1.2.1.31.1.1.1.6.{#}) * 8"
+        }
+      ],
+      "discover": {
+        "walk": "1.3.6.1.2.1.31.1.1.1.1",
+        "max": 32
+      },
+      "view": {
+        "top": 5
+      },
+      "layout": {
+        "x": 0,
+        "y": 10,
+        "w": 3,
+        "h": 1
+      }
+    },
+    {
+      "kind": "ranking",
+      "title": "On average over an hour",
+      "unit": "bit/s",
+      "calcs": [
+        {
+          "formula": "rate(1.3.6.1.2.1.31.1.1.1.6.{#}) * 8"
+        }
+      ],
+      "discover": {
+        "walk": "1.3.6.1.2.1.31.1.1.1.1",
+        "max": 32
+      },
+      "view": {
+        "top": 5,
+        "by": "avg",
+        "periodSec": 3600
+      },
+      "layout": {
+        "x": 3,
+        "y": 10,
+        "w": 3,
+        "h": 1
+      }
+    },
+    {
+      "kind": "ranking",
+      "title": "At their highest",
+      "unit": "bit/s",
+      "calcs": [
+        {
+          "formula": "rate(1.3.6.1.2.1.31.1.1.1.6.{#}) * 8"
+        }
+      ],
+      "discover": {
+        "walk": "1.3.6.1.2.1.31.1.1.1.1",
+        "max": 32
+      },
+      "view": {
+        "top": 5,
+        "by": "max",
+        "periodSec": 3600
+      },
+      "layout": {
+        "x": 6,
+        "y": 10,
+        "w": 3,
+        "h": 1
+      }
+    },
+    {
+      "kind": "ranking",
+      "title": "The least, 95th percentile",
+      "unit": "bit/s",
+      "calcs": [
+        {
+          "formula": "rate(1.3.6.1.2.1.31.1.1.1.6.{#}) * 8"
+        }
+      ],
+      "discover": {
+        "walk": "1.3.6.1.2.1.31.1.1.1.1",
+        "max": 32
+      },
+      "view": {
+        "top": 5,
+        "by": "p95",
+        "sort": "lowest",
+        "periodSec": 3600
+      },
+      "layout": {
+        "x": 9,
+        "y": 10,
+        "w": 3,
+        "h": 1
       }
     },
     {
@@ -254,7 +530,9 @@
         "max": 16
       },
       "threshold": {
-        "warnMax": 60
+        "warnMax": 60,
+        "max": 95,
+        "forSeconds": 900
       },
       "view": {
         "size": "large",
@@ -263,7 +541,7 @@
       },
       "layout": {
         "x": 0,
-        "y": 5,
+        "y": 11,
         "w": 8,
         "h": 2
       }
@@ -298,7 +576,7 @@
       },
       "layout": {
         "x": 8,
-        "y": 5,
+        "y": 11,
         "w": 4,
         "h": 1
       }
@@ -335,8 +613,108 @@
       },
       "layout": {
         "x": 8,
-        "y": 6,
+        "y": 12,
         "w": 4,
+        "h": 1
+      }
+    },
+    {
+      "kind": "text",
+      "title": "What happened",
+      "layout": {
+        "x": 0,
+        "y": 13,
+        "w": 12,
+        "h": 1
+      }
+    },
+    {
+      "kind": "timeline",
+      "title": "The interfaces over a day",
+      "oids": [
+        "1.3.6.1.2.1.2.2.1.8.{#}"
+      ],
+      "labels": {
+        "1": "up",
+        "2": "down",
+        "3": "testing",
+        "4": "unknown",
+        "5": "dormant",
+        "6": "absent",
+        "7": "lower layer down"
+      },
+      "states": {
+        "1": "good",
+        "2": "bad",
+        "7": "warn",
+        "6": "none"
+      },
+      "discover": {
+        "walk": "1.3.6.1.2.1.31.1.1.1.1",
+        "max": 12
+      },
+      "view": {
+        "sort": "worst"
+      },
+      "layout": {
+        "x": 0,
+        "y": 14,
+        "w": 8,
+        "h": 1
+      }
+    },
+    {
+      "kind": "availability",
+      "title": "The server answered",
+      "oids": [
+        "1.3.6.1.2.1.1.3.0"
+      ],
+      "view": {
+        "goal": 99.9,
+        "periodSec": 86400
+      },
+      "layout": {
+        "x": 8,
+        "y": 14,
+        "w": 4,
+        "h": 1
+      }
+    },
+    {
+      "kind": "events",
+      "title": "Its latest traps",
+      "view": {
+        "only": "traps",
+        "top": 8
+      },
+      "layout": {
+        "x": 0,
+        "y": 15,
+        "w": 6,
+        "h": 1
+      }
+    },
+    {
+      "kind": "events",
+      "title": "Its latest alerts",
+      "view": {
+        "only": "incidents",
+        "top": 8
+      },
+      "layout": {
+        "x": 6,
+        "y": 15,
+        "w": 6,
+        "h": 1
+      }
+    },
+    {
+      "kind": "text",
+      "title": "A drawing and a note",
+      "layout": {
+        "x": 0,
+        "y": 16,
+        "w": 12,
         "h": 1
       }
     },
@@ -362,7 +740,7 @@
         "7": "warn"
       },
       "map": {
-        "aspect": 6,
+        "aspect": 5,
         "shapes": [
           {
             "type": "rect",
@@ -418,8 +796,19 @@
       },
       "layout": {
         "x": 0,
-        "y": 7,
-        "w": 12,
+        "y": 17,
+        "w": 8,
+        "h": 2
+      }
+    },
+    {
+      "kind": "text",
+      "title": "About this server",
+      "text": "## Who to call\n\n- **In the day**: the network team, on 1234\n- **At night**: the person on call\n\nIts configuration is in `/etc/snmp/snmpd.conf`.",
+      "layout": {
+        "x": 8,
+        "y": 17,
+        "w": 4,
         "h": 2
       }
     }

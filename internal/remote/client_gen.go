@@ -297,6 +297,12 @@ func (c *Client) MonitorLoadSeries(sessionID string, oids []string, from string,
 	return r0, err
 }
 
+func (c *Client) MonitorLoadStates(sessionID string, oids []string, from string, to string, bucketSec int, states bool) ([]storage.StateBucket, error) {
+	var r0 []storage.StateBucket
+	err := c.call("MonitorLoadStates", []any{sessionID, oids, from, to, bucketSec, states}, &r0)
+	return r0, err
+}
+
 func (c *Client) Journal(e events.Event) {
 	c.logLost("Journal", c.call("Journal", []any{e}))
 }

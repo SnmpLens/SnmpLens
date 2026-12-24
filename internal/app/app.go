@@ -50,6 +50,9 @@ type App struct {
 	// are the engine's, on a client of its own.
 	snmpClient *snmp.Client
 	secrets    secrets.Store
+	// names holds the addresses the targets a dashboard shows the events of
+	// have (dashboards.go).
+	names hostNames
 	// mibStatuses holds what the last load did with each MIB and the analysis
 	// of each, for the one verdict every screen shows (mibstatus.go).
 	mibStatuses mibStatusCache

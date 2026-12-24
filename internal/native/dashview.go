@@ -86,7 +86,7 @@ func groupKey(p *storage.SessionPreset) string {
 	}
 	ws := slices.Clone(p.Widgets)
 	for i := range ws {
-		ws[i].OIDs, ws[i].OIDLabels, ws[i].Calcs, ws[i].Discover = nil, nil, nil, nil
+		ws[i].OIDs, ws[i].OIDLabels, ws[i].Calcs, ws[i].Rows, ws[i].Discover = nil, nil, nil, nil, nil
 	}
 	drawn, err := json.Marshal(ws)
 	if err != nil {

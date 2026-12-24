@@ -36,23 +36,45 @@ type widgetForm struct {
 	// kept as they are.
 	base preset.Widget
 
-	title, unit                                     widget.Editor
-	size, style                                     kit.Choice
-	period, decimals, sort                          kit.Select
-	periods                                         []int
+	title, body                                     widget.Editor
+	size, style, shape                              kit.Choice
+	period, sort, top, by, only                     kit.Select
+	periods, tops                                   []int
+	sorts                                           []string
 	stacked, log, zero, legend, spark, trend, wrong widget.Bool
 	stats                                           map[string]*widget.Clickable
 	statsOn                                         []string
 	colours                                         []int
 	swatches                                        map[string]*widget.Clickable
-	states                                          []stateChoice
-	warnMin, warnMax, min, max, lasting             widget.Editor
-	alert                                           widget.Bool
+	scaleMin, scaleMax, goal                        widget.Editor
+	valueForm
+	// columns are a table's, and column the one whose fields are shown.
+	columns []*columnForm
+	column  kit.Choice
 
 	reset, cancel, save widget.Clickable
 	saving              bool
 	problems            []string
 	card                *dashCard
+}
+
+// valueForm is how one figure is written and judged: a widget's, or a table's
+// column's.
+type valueForm struct {
+	unit                                widget.Editor
+	decimals                            kit.Select
+	states                              []stateChoice
+	warnMin, warnMax, min, max, lasting widget.Editor
+	alert                               widget.Bool
+}
+
+// columnForm is one column of a table. base is the column as it was, whose
+// object is kept.
+type columnForm struct {
+	base preset.Column
+	name widget.Editor
+	bar  widget.Bool
+	valueForm
 }
 
 // stateChoice is the colour given to one state, "" leaving it to its word.
@@ -74,9 +96,6 @@ func (u *ui) openWidgetForm(f frame, i int) {
 	form := &widgetForm{board: f.board.key, index: i, base: ws[i], stats: map[string]*widget.Clickable{},
 		swatches: map[string]*widget.Clickable{}, card: &dashCard{scope: scope{follow: true}, zoom: map[string]*past{}}}
 	form.list.Axis = layout.Vertical
-	for _, ed := range []*widget.Editor{&form.title, &form.unit, &form.warnMin, &form.warnMax, &form.min, &form.max, &form.lasting} {
-		ed.SingleLine = true
-	}
 	form.show(ws[i])
 	u.dash.form = form
 }
@@ -85,60 +104,154 @@ func (u *ui) openWidgetForm(f frame, i int) {
 func (e *widgetForm) show(w preset.Widget) {
 	v := w.Drawn()
 	single(&e.title, w.Title)
-	single(&e.unit, w.Unit)
+	e.body.SetText(w.Text)
 	words := preset.ViewWords()
 	e.size.Selected = pick(words["size"], v.Size)
 	e.style.Selected = pick(words["style"], v.Style)
-	e.sort.Selected = slices.Index(words["sort"], v.Sort) + 1
+	e.shape.Selected = pick(words["shape"], v.Shape)
+	e.by.Selected = pick(words["by"], v.By)
+	e.only.Selected = slices.Index(words["only"], v.Only) + 1
+	e.sorts = preset.SortsOf(w.Kind)
+	if w.Kind != preset.KindRanking {
+		e.sorts = append([]string{""}, e.sorts...) // the device's own order
+	}
+	e.sort.Selected = pick(e.sorts, v.Sort)
+	e.tops = slices.Clone(topChoices)
+	if v.Top > 0 && !slices.Contains(e.tops, v.Top) {
+		e.tops = append(e.tops, v.Top) // the preset's own
+		slices.Sort(e.tops)
+	}
+	if w.Kind == preset.KindTable {
+		e.tops = append([]int{0}, e.tops...) // all of them
+	}
+	e.top.Selected = max(0, slices.Index(e.tops, v.Top))
+	setNumber(&e.scaleMin, v.Min)
+	setNumber(&e.scaleMax, v.Max)
+	setNumber(&e.goal, v.Goal)
 	e.periods = append([]int{0}, periods...)
 	if v.PeriodSec > 0 && !slices.Contains(e.periods, v.PeriodSec) {
 		e.periods = append(e.periods, v.PeriodSec) // the preset's own
 		slices.Sort(e.periods)
 	}
 	e.period.Selected = max(0, slices.Index(e.periods, v.PeriodSec))
-	e.decimals.Selected = 0
-	if v.Decimals != nil {
-		e.decimals.Selected = *v.Decimals + 1
-	}
 	e.stacked.Value, e.log.Value, e.zero.Value, e.legend.Value = v.Stacked, v.Log, *v.FromZero, *v.Legend
 	e.spark.Value, e.trend.Value, e.wrong.Value = v.Spark, v.Trend, v.Problems
 	e.statsOn = slices.Clone(*v.Stats)
 	e.colours = make([]int, min(len(w.OIDs), maxSeries))
 	copy(e.colours, v.Colours)
 
-	keys := slices.Collect(maps.Keys(w.Labels))
-	for k := range w.States {
-		if _, ok := w.Labels[k]; !ok {
+	e.fill(w.Unit, v.Decimals, w.Labels, w.States, w.Threshold)
+	e.columns = make([]*columnForm, len(w.Columns))
+	for i, c := range w.Columns {
+		f := &columnForm{base: c}
+		single(&f.name, c.Name)
+		f.bar.Value = c.Bar
+		f.fill(c.Unit, c.Decimals, c.Labels, c.States, c.Threshold)
+		e.columns[i] = f
+	}
+}
+
+// topChoices are how many lines a widget may be asked to keep to.
+var topChoices = []int{3, 5, 10, 15, 20, 30, 50, 100}
+
+// setNumber fills a field with a number, or with nothing.
+func setNumber(ed *widget.Editor, v *float64) {
+	s := ""
+	if v != nil {
+		s = trimAll(*v)
+	}
+	single(ed, s)
+}
+
+// fill shows how a figure is written and judged.
+func (e *valueForm) fill(unit string, decimals *int, labels, states map[string]string, band *preset.Threshold) {
+	single(&e.unit, unit)
+	e.decimals.Selected = 0
+	if decimals != nil {
+		e.decimals.Selected = *decimals + 1
+	}
+	keys := slices.Collect(maps.Keys(labels))
+	for k := range states {
+		if _, ok := labels[k]; !ok {
 			keys = append(keys, k)
 		}
 	}
 	slices.SortFunc(keys, kit.NaturalCompare)
 	e.states = nil
 	for _, k := range keys {
-		e.states = append(e.states, stateChoice{key: k, word: w.Labels[k],
-			colour: &kit.Select{Selected: slices.Index(stateWords, w.States[k]) + 1}})
+		e.states = append(e.states, stateChoice{key: k, word: labels[k],
+			colour: &kit.Select{Selected: slices.Index(stateWords, states[k]) + 1}})
 	}
 
 	var t preset.Threshold
-	if w.Threshold != nil {
-		t = *w.Threshold
+	if band != nil {
+		t = *band
 	}
-	number := func(ed *widget.Editor, v *float64) {
-		s := ""
-		if v != nil {
-			s = strconv.FormatFloat(*v, 'f', -1, 64)
-		}
-		single(ed, s)
-	}
-	number(&e.warnMin, t.WarnMin)
-	number(&e.warnMax, t.WarnMax)
-	number(&e.min, t.Min)
-	number(&e.max, t.Max)
+	setNumber(&e.warnMin, t.WarnMin)
+	setNumber(&e.warnMax, t.WarnMax)
+	setNumber(&e.min, t.Min)
+	setNumber(&e.max, t.Max)
 	single(&e.lasting, "")
 	if t.ForSeconds > 0 {
 		single(&e.lasting, strconv.Itoa(t.ForSeconds))
 	}
 	e.alert.Value = t.Alerts()
+}
+
+// written are the decimals chosen, nil to leave them to the figure.
+func (e *valueForm) written() *int {
+	if n := e.decimals.Selected - 1; n >= 0 {
+		return &n
+	}
+	return nil
+}
+
+// coloured are the colours given to the states, nil when none was.
+func (e *valueForm) coloured() map[string]string {
+	var out map[string]string
+	for _, s := range e.states {
+		if i := s.colour.Selected; i > 0 {
+			if out == nil {
+				out = map[string]string{}
+			}
+			out[s.key] = stateWords[i-1]
+		}
+	}
+	return out
+}
+
+// numbers reads fields, remembering those that hold something else.
+type numbers struct{ wrong []*widget.Editor }
+
+func (n *numbers) of(ed *widget.Editor) *float64 {
+	v := bandNumber(ed.Text())
+	if v == nil && strings.TrimSpace(ed.Text()) != "" {
+		n.wrong = append(n.wrong, ed)
+	}
+	return v
+}
+
+// limits is the band, nil when there is none.
+func (e *valueForm) limits(n *numbers) *preset.Threshold {
+	t := preset.Threshold{Min: n.of(&e.min), Max: n.of(&e.max), WarnMin: n.of(&e.warnMin), WarnMax: n.of(&e.warnMax)}
+	if t.Bounded() {
+		if s := n.of(&e.lasting); s != nil {
+			t.ForSeconds = int(*s)
+		}
+		if !e.alert.Value {
+			t.AlertEnabled = new(bool)
+		}
+	} else if t.WarnMin == nil && t.WarnMax == nil {
+		return nil
+	}
+	return &t
+}
+
+func (e *valueForm) update(gtx C) {
+	e.decimals.Update(gtx, preset.MaxDecimals+2)
+	for _, s := range e.states {
+		s.colour.Update(gtx, len(stateWords)+1)
+	}
 }
 
 // widget is what the fields say, and the fields that hold no number where they
@@ -148,7 +261,14 @@ func (e *widgetForm) widget() (preset.Widget, []*widget.Editor) {
 	w := e.base
 	words := preset.ViewWords()
 	takes := func(option string) bool { return preset.ViewTakes(w.Kind, option) }
-	w.Title, w.Unit = strings.TrimSpace(e.title.Text()), strings.TrimSpace(e.unit.Text())
+	var n numbers
+	w.Title = strings.TrimSpace(e.title.Text())
+	if takesUnit(w.Kind) {
+		w.Unit = strings.TrimSpace(e.unit.Text())
+	}
+	if w.Kind == preset.KindText {
+		w.Text = strings.TrimSpace(e.body.Text())
+	}
 
 	var v preset.View
 	if w.View != nil {
@@ -162,17 +282,35 @@ func (e *widgetForm) widget() (preset.Widget, []*widget.Editor) {
 	}
 	v.Size = word("size", e.size.Selected, preset.SizeNormal)
 	v.Style = word("style", e.style.Selected, preset.StyleArea)
+	v.Shape = word("shape", e.shape.Selected, preset.GaugeArc)
+	v.By = word("by", e.by.Selected, preset.ByLast)
+	v.Only = ""
+	if i := e.only.Selected; i > 0 {
+		v.Only = word("only", i-1, "")
+	}
+	usual := (preset.Widget{Kind: w.Kind}).Drawn()
 	v.Sort = ""
-	if i := e.sort.Selected; i > 0 {
-		v.Sort = word("sort", i-1, "")
+	if s := e.sorts[e.sort.Selected]; takes("sort") && s != usual.Sort {
+		v.Sort = s
+	}
+	v.Top = 0
+	if t := e.tops[e.top.Selected]; takes("top") && t != usual.Top {
+		v.Top = t
+	}
+	v.Min, v.Max, v.Goal = nil, nil, nil
+	if takes("min") {
+		v.Min, v.Max = n.of(&e.scaleMin), n.of(&e.scaleMax)
+	}
+	if takes("goal") {
+		v.Goal = n.of(&e.goal)
 	}
 	v.PeriodSec = 0
 	if takes("periodSec") {
 		v.PeriodSec = e.periods[min(e.period.Selected, len(e.periods)-1)]
 	}
 	v.Decimals = nil
-	if n := e.decimals.Selected - 1; n >= 0 && takes("decimals") {
-		v.Decimals = &n
+	if takes("decimals") {
+		v.Decimals = e.written()
 	}
 	v.Stacked, v.Log = takes("stacked") && e.stacked.Value, takes("log") && e.log.Value && !e.stacked.Value
 	off := func(option string, on bool) *bool {
@@ -185,7 +323,7 @@ func (e *widgetForm) widget() (preset.Widget, []*widget.Editor) {
 	v.Spark, v.Trend = takes("spark") && e.spark.Value, takes("trend") && e.trend.Value
 	v.Problems = takes("problems") && e.wrong.Value
 	v.Stats = nil
-	if takes("stats") && !slices.Equal(e.statsOn, *(preset.Widget{Kind: w.Kind}).Drawn().Stats) {
+	if takes("stats") && !slices.Equal(e.statsOn, *usual.Stats) {
 		stats := append([]string{}, e.statsOn...)
 		v.Stats = &stats
 	}
@@ -205,40 +343,27 @@ func (e *widgetForm) widget() (preset.Widget, []*widget.Editor) {
 		w.View = nil
 	}
 
-	w.States = nil
-	for _, s := range e.states {
-		if i := s.colour.Selected; i > 0 {
-			if w.States == nil {
-				w.States = map[string]string{}
-			}
-			w.States[s.key] = stateWords[i-1]
-		}
-	}
-
-	var wrong []*widget.Editor
-	number := func(ed *widget.Editor) *float64 {
-		n := bandNumber(ed.Text())
-		if n == nil && strings.TrimSpace(ed.Text()) != "" {
-			wrong = append(wrong, ed)
-		}
-		return n
-	}
+	w.States = e.coloured()
 	if preset.TakesThreshold(w.Kind) {
-		t := preset.Threshold{Min: number(&e.min), Max: number(&e.max), WarnMin: number(&e.warnMin), WarnMax: number(&e.warnMax)}
-		if t.Bounded() {
-			if s := number(&e.lasting); s != nil {
-				t.ForSeconds = int(*s)
-			}
-			if !e.alert.Value {
-				t.AlertEnabled = new(bool)
-			}
-		}
-		w.Threshold = &t
-		if !t.Bounded() && t.WarnMin == nil && t.WarnMax == nil {
-			w.Threshold = nil
-		}
+		w.Threshold = e.limits(&n)
 	}
-	return w, wrong
+	w.Columns = nil
+	for _, c := range e.columns {
+		col := c.base
+		col.Name, col.Unit = strings.TrimSpace(c.name.Text()), strings.TrimSpace(c.unit.Text())
+		col.Bar, col.Decimals, col.States, col.Threshold = c.bar.Value, c.written(), c.coloured(), c.limits(&n)
+		w.Columns = append(w.Columns, col)
+	}
+	return w, n.wrong
+}
+
+// takesUnit says whether a kind writes figures of its readings.
+func takesUnit(kind string) bool {
+	switch kind {
+	case preset.KindValue, preset.KindRate, preset.KindChart, preset.KindGrid, preset.KindGauge, preset.KindRanking:
+		return true
+	}
+	return false
 }
 
 // boardIn is the board a form is over, or false once it is gone.
@@ -258,11 +383,16 @@ func (u *ui) widgetFormUpdate(gtx C, f frame) {
 	}
 	e.size.Update(gtx)
 	e.style.Update(gtx)
+	e.shape.Update(gtx)
+	e.column.Update(gtx)
 	e.period.Update(gtx, len(e.periods))
-	e.decimals.Update(gtx, preset.MaxDecimals+2)
-	e.sort.Update(gtx, len(preset.ViewWords()["sort"])+1)
-	for _, s := range e.states {
-		s.colour.Update(gtx, len(stateWords)+1)
+	e.sort.Update(gtx, len(e.sorts))
+	e.top.Update(gtx, len(e.tops))
+	e.by.Update(gtx, len(byWords))
+	e.only.Update(gtx, len(onlyNames))
+	e.valueForm.update(gtx)
+	for _, c := range e.columns {
+		c.update(gtx)
 	}
 	for _, k := range preset.ViewWords()["stats"] {
 		if clickOf(e.stats, k).Clicked(gtx) {
@@ -289,6 +419,10 @@ func (u *ui) widgetFormUpdate(gtx C, f frame) {
 		// it says.
 		plain, _ := e.widget()
 		plain.View, plain.States = nil, nil
+		for i := range plain.Columns {
+			c := &plain.Columns[i]
+			c.Decimals, c.States, c.Bar = nil, nil, false
+		}
 		e.show(plain)
 	}
 	if e.save.Clicked(gtx) && !e.saving {
@@ -314,7 +448,8 @@ func (u *ui) saveWidget(f frame, e *widgetForm) {
 		ws := slices.Clone(s.Preset.Widgets)
 		own := ws[e.index]
 		set := w
-		set.OIDs, set.OIDLabels, set.Calcs, set.Discover, set.Map, set.Layout = own.OIDs, own.OIDLabels, own.Calcs, own.Discover, own.Map, own.Layout
+		set.OIDs, set.OIDLabels, set.Calcs, set.Rows, set.Discover = own.OIDs, own.OIDLabels, own.Calcs, own.Rows, own.Discover
+		set.Map, set.Layout = own.Map, own.Layout
 		ws[e.index] = set
 		changes = append(changes, change{s.ID, ws, s.Preset.Widgets})
 	}
@@ -376,7 +511,7 @@ func (u *ui) widgetFormDrawing(f frame) (drawing, bool) {
 		cadence = max(cadence, s.IntervalMs/1000)
 	}
 	d.period = time.Duration(w.Period(cadence)) * time.Second
-	d.past = func(id string) *past { return u.dash.past[pastKey{id, d.period}] }
+	d.past = func(id string) *past { return u.dash.past[pastKey{id, d.period, d.asks()}] }
 	return d, true
 }
 
@@ -384,7 +519,11 @@ func (u *ui) widgetFormDrawing(f frame) (drawing, bool) {
 var (
 	sizeNames  = []string{"native.dash.sizeSmall", "native.dash.sizeNormal", "native.dash.sizeLarge"}
 	styleNames = []string{"native.dash.styleArea", "native.dash.styleLine", "native.dash.styleBars"}
-	sortNames  = []string{"native.dash.sortDevice", "native.dash.sortName", "native.dash.sortWorst", "native.dash.sortHighest"}
+	sortNames  = map[string]string{"": "native.dash.sortDevice", preset.SortName: "native.dash.sortName", preset.SortWorst: "native.dash.sortWorst",
+		preset.SortHighest: "native.dash.sortHighest", preset.SortLowest: "native.dash.sortLowest"}
+	shapeNames = []string{"native.dash.shapeArc", "native.dash.shapeBar"}
+	byWords    = []string{"native.dash.byLast", "native.dash.byAvg", "native.dash.byMax", "native.dash.byP95"}
+	onlyNames  = []string{"native.dash.onlyAll", "native.dash.onlyTraps", "native.dash.onlyIncidents"}
 	colourings = []string{"native.dash.stateAuto", "native.dash.stateGood", "native.dash.stateWarn", "native.dash.stateBad", "native.dash.stateNone"}
 )
 
@@ -443,7 +582,7 @@ func (u *ui) widgetFields(gtx C, f frame, d drawing) D {
 	takes := func(option string) bool { return preset.ViewTakes(kind, option) }
 
 	fields := []layout.Widget{u.fld(tr.T("preset.widgetTitle"), th.Field(&e.title, "").Layout, "")}
-	if kind != preset.KindStatus && kind != preset.KindMap {
+	if takesUnit(kind) {
 		fields = append(fields, u.fld(tr.T("native.dash.unit"), th.Field(&e.unit, "").Layout, ""))
 	}
 	if takes("size") {
@@ -451,6 +590,28 @@ func (u *ui) widgetFields(gtx C, f frame, d drawing) D {
 	}
 	if takes("style") {
 		fields = append(fields, u.fld(tr.T("native.dash.style"), th.Segmented(&e.style, u.said(styleNames)...).Layout, ""))
+	}
+	if takes("shape") {
+		fields = append(fields, u.fld(tr.T("native.dash.style"), th.Segmented(&e.shape, u.said(shapeNames)...).Layout, ""),
+			u.optionNumber(tr.T("native.dash.scaleMin"), &e.scaleMin), u.optionNumber(tr.T("native.dash.scaleMax"), &e.scaleMax))
+	}
+	if takes("only") {
+		fields = append(fields, u.fld(tr.T("native.dash.only"), th.Select(&e.only, u.said(onlyNames)...).Layout, ""))
+	}
+	if takes("by") {
+		fields = append(fields, u.fld(tr.T("native.dash.by"), th.Select(&e.by, u.said(byWords)...).Layout, ""))
+	}
+	if takes("top") {
+		choices := make([]string, len(e.tops))
+		for i, n := range e.tops {
+			if choices[i] = strconv.Itoa(n); n == 0 {
+				choices[i] = tr.T("native.dash.topAll")
+			}
+		}
+		fields = append(fields, u.fld(tr.T("native.dash.top"), th.Select(&e.top, choices...).Layout, ""))
+	}
+	if takes("goal") {
+		fields = append(fields, u.optionNumber(tr.T("native.dash.goal"), &e.goal))
 	}
 	if takes("periodSec") {
 		choices := []string{tr.T("native.dash.auto")}
@@ -460,14 +621,14 @@ func (u *ui) widgetFields(gtx C, f frame, d drawing) D {
 		fields = append(fields, u.fld(tr.T("native.dash.period"), th.Select(&e.period, choices...).Layout, ""))
 	}
 	if takes("decimals") {
-		choices := []string{tr.T("native.dash.auto")}
-		for n := 0; n <= preset.MaxDecimals; n++ {
-			choices = append(choices, strconv.Itoa(n))
-		}
-		fields = append(fields, u.fld(tr.T("native.dash.decimals"), th.Select(&e.decimals, choices...).Layout, ""))
+		fields = append(fields, u.decimalsField(&e.valueForm))
 	}
 	if takes("sort") {
-		fields = append(fields, u.fld(tr.T("native.dash.sort"), th.Select(&e.sort, u.said(sortNames)...).Layout, ""))
+		choices := make([]string, len(e.sorts))
+		for i, s := range e.sorts {
+			choices[i] = tr.T(sortNames[s])
+		}
+		fields = append(fields, u.fld(tr.T("native.dash.sort"), th.Select(&e.sort, choices...).Layout, ""))
 	}
 
 	var ticks []func(C) D
@@ -491,6 +652,9 @@ func (u *ui) widgetFields(gtx C, f frame, d drawing) D {
 		rows = append(rows, u.problemLine(problem{text: p, bad: true}))
 	}
 	rows = append(rows, func(gtx C) D { return u.formGrid(gtx, fields...) })
+	if kind == preset.KindText {
+		rows = append(rows, u.fld(tr.T("native.dash.text"), th.Field(&e.body, "").Rows(6).Layout, tr.T("native.dash.textHint")))
+	}
 	if len(ticks) > 0 {
 		rows = append(rows, func(gtx C) D { return kit.Flow(gtx, 16, ticks...) })
 	}
@@ -501,28 +665,79 @@ func (u *ui) widgetFields(gtx C, f frame, d drawing) D {
 		rows = append(rows, u.grpHead(tr.T("native.dash.colours")), func(gtx C) D { return u.colourRows(gtx, d) })
 	}
 	if len(e.states) > 0 && preset.TakesStates(kind) {
-		cells := make([]layout.Widget, len(e.states))
-		for i, s := range e.states {
-			cells[i] = func(gtx C) D {
-				return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
-					layout.Flexed(1, th.Label(13, th.C.Text, strings.TrimSpace(s.key+"  "+s.word)).Layout),
-					layout.Rigid(th.Select(s.colour, u.said(colourings)...).Wide(150).Layout),
-				)
-			}
-		}
-		rows = append(rows, u.grpHead(tr.T("native.dash.states")), func(gtx C) D { return u.formGrid(gtx, cells...) })
+		rows = append(rows, u.stateRows(&e.valueForm)...)
 	}
 	if preset.TakesThreshold(kind) {
-		rows = append(rows, u.grpHead(tr.T("native.dash.levels")), u.levelRows)
-		if slices.ContainsFunc(d.readings, func(r reading) bool { return isCounter(r.typ()) }) {
-			rows = append(rows, u.sub(tr.T("native.dash.levelsCounter")))
+		rows = append(rows, u.limitRows(&e.valueForm, d.readings)...)
+	}
+	if n := len(e.columns); n > 0 {
+		names := make([]string, n)
+		for i, c := range e.columns {
+			names[i] = cmpOr(strings.TrimSpace(c.name.Text()), "—")
 		}
+		at := min(e.column.Selected, n-1)
+		c := e.columns[at]
+		var its []reading
+		for i := at; i < len(d.readings); i += n {
+			its = append(its, d.readings[i])
+		}
+		rows = append(rows, u.grpHead(tr.T("native.dash.columns")), th.Segmented(&e.column, names...).Layout)
+		fields := []layout.Widget{u.fld(tr.T("common.name"), th.Field(&c.name, "").Layout, "")}
+		if len(c.states) == 0 {
+			fields = append(fields, u.fld(tr.T("native.dash.unit"), th.Field(&c.unit, "").Layout, ""), u.decimalsField(&c.valueForm))
+		}
+		rows = append(rows, func(gtx C) D { return u.formGrid(gtx, fields...) })
+		if len(c.states) == 0 {
+			rows = append(rows, th.Checkbox(&c.bar, tr.T("native.dash.bar")).Layout)
+		} else {
+			rows = append(rows, u.stateRows(&c.valueForm)...)
+		}
+		rows = append(rows, u.limitRows(&c.valueForm, its)...)
 	}
 	kept := tr.T("native.dash.kept")
 	if n := len(f.board.sessions); n > 1 {
 		kept = tr.T("native.dash.keptAll", "count", n)
 	}
 	return u.rows(gtx, 14, append(rows, u.sub(kept))...)
+}
+
+func (u *ui) optionNumber(label string, ed *widget.Editor) layout.Widget {
+	return u.fld(label, func(gtx C) D {
+		bad := strings.TrimSpace(ed.Text()) != "" && bandNumber(ed.Text()) == nil
+		return u.th.Field(ed, "").Wrong(bad).Layout(gtx)
+	}, "")
+}
+
+func (u *ui) decimalsField(e *valueForm) layout.Widget {
+	choices := []string{u.tr.T("native.dash.auto")}
+	for n := 0; n <= preset.MaxDecimals; n++ {
+		choices = append(choices, strconv.Itoa(n))
+	}
+	return u.fld(u.tr.T("native.dash.decimals"), u.th.Select(&e.decimals, choices...).Layout, "")
+}
+
+// stateRows are the states and the colour of each.
+func (u *ui) stateRows(e *valueForm) []layout.Widget {
+	th := u.th
+	cells := make([]layout.Widget, len(e.states))
+	for i, s := range e.states {
+		cells[i] = func(gtx C) D {
+			return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
+				layout.Flexed(1, th.Label(13, th.C.Text, strings.TrimSpace(s.key+"  "+s.word)).Layout),
+				layout.Rigid(th.Select(s.colour, u.said(colourings)...).Wide(150).Layout),
+			)
+		}
+	}
+	return []layout.Widget{u.grpHead(u.tr.T("native.dash.states")), func(gtx C) D { return u.formGrid(gtx, cells...) }}
+}
+
+// limitRows are the limits, and what they mean for the readings they are of.
+func (u *ui) limitRows(e *valueForm, of []reading) []layout.Widget {
+	rows := []layout.Widget{u.grpHead(u.tr.T("native.dash.levels")), func(gtx C) D { return u.levelRows(gtx, e) }}
+	if slices.ContainsFunc(of, func(r reading) bool { return isCounter(r.typ()) }) {
+		rows = append(rows, u.sub(u.tr.T("native.dash.levelsCounter")))
+	}
+	return rows
 }
 
 // statChips are the statistics, on or off, in the order they were asked for.
@@ -574,15 +789,9 @@ func (u *ui) colourRows(gtx C, d drawing) D {
 
 // levelRows are the two limits: one that colours, and one that raises an
 // incident.
-func (u *ui) levelRows(gtx C) D {
-	e := u.dash.form
+func (u *ui) levelRows(gtx C, e *valueForm) D {
 	th, tr := u.th, u.tr
-	bound := func(label string, ed *widget.Editor) layout.Widget {
-		return u.fld(label, func(gtx C) D {
-			bad := strings.TrimSpace(ed.Text()) != "" && bandNumber(ed.Text()) == nil
-			return th.Field(ed, "").Wrong(bad).Layout(gtx)
-		}, "")
-	}
+	bound := u.optionNumber
 	level := func(state kit.State, name string, below, above *widget.Editor) layout.Widget {
 		return func(gtx C) D {
 			return layout.Flex{Alignment: layout.End}.Layout(gtx,

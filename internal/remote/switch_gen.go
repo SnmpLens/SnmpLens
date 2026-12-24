@@ -219,6 +219,10 @@ func (s *Switch) MonitorLoadSeries(sessionID string, oids []string, from string,
 	return s.Current().MonitorLoadSeries(sessionID, oids, from, to, bucketSec)
 }
 
+func (s *Switch) MonitorLoadStates(sessionID string, oids []string, from string, to string, bucketSec int, states bool) ([]storage.StateBucket, error) {
+	return s.Current().MonitorLoadStates(sessionID, oids, from, to, bucketSec, states)
+}
+
 func (s *Switch) Journal(e events.Event) {
 	s.Current().Journal(e)
 }

@@ -1,6 +1,7 @@
 package native
 
 import (
+	"errors"
 	"slices"
 	"strconv"
 	"strings"
@@ -9,6 +10,7 @@ import (
 	"time"
 
 	"SnmpLens/internal/app"
+	"SnmpLens/pkg/mib"
 	"SnmpLens/pkg/monitor"
 	"SnmpLens/pkg/storage"
 )
@@ -37,6 +39,23 @@ func (f *fakeMonitor) StartPolling(form app.PollForm) (app.Polling, error) {
 // UsesOwnIdentifiers says 10.0.0.2 has a profile.
 func (f *fakeMonitor) UsesOwnIdentifiers(addresses []string) bool {
 	return slices.Contains(addresses, "10.0.0.2")
+}
+
+// DescribeObject knows two columns of a disk and one of a port, and a scalar.
+func (f *fakeMonitor) DescribeObject(name string) (mib.ObjectInfo, error) {
+	object, instance, _ := strings.Cut(name, ".")
+	for _, o := range []mib.ObjectInfo{
+		{Name: "hrStorageSize", Oid: "1.3.6.1.2.1.25.2.3.1.5", Kind: "Column"},
+		{Name: "hrStorageUsed", Oid: "1.3.6.1.2.1.25.2.3.1.6", Kind: "Column"},
+		{Name: "ifHCInOctets", Oid: "1.3.6.1.2.1.31.1.1.1.6", Kind: "Column"},
+		{Name: "tcpInSegs", Oid: "1.3.6.1.2.1.6.10", Kind: "Scalar"},
+	} {
+		if o.Name == object {
+			o.Instance = instance
+			return o, nil
+		}
+	}
+	return mib.ObjectInfo{}, errors.New("no such object")
 }
 
 func (f *fakeMonitor) record(into *[]string, id string) error {

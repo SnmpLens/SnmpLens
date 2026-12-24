@@ -138,7 +138,15 @@ func (u *ui) shortcuts(gtx C, class widthClass) {
 			if e.Name == key.NameEscape {
 				u.ops.set.asking = nil
 			}
-		case u.monitor.channels != nil:
+		case u.network.traffic.watch != nil && tabs[u.tab.Selected].id == tabNetwork && u.network.view.Selected == netTraffic:
+			if e.Name == key.NameEscape {
+				u.network.traffic.watch = nil
+			}
+		case u.monitor.calc != nil && tabs[u.tab.Selected].id == tabMonitor:
+			if e.Name == key.NameEscape {
+				u.monitor.calc = nil
+			}
+		case u.monitor.channels != nil && tabs[u.tab.Selected].id == tabMonitor:
 			if e.Name == key.NameEscape {
 				u.monitor.channels = nil
 			}

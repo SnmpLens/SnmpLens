@@ -13,6 +13,8 @@ import (
 
 	"SnmpLens/internal/app"
 	"SnmpLens/internal/native/kit"
+	"SnmpLens/pkg/calc"
+	"SnmpLens/pkg/mib"
 	"SnmpLens/pkg/monitor"
 	"SnmpLens/pkg/storage"
 )
@@ -22,6 +24,7 @@ import (
 // sessions' own actions, through the same bound methods.
 type monitorSource interface {
 	StartPolling(app.PollForm) (app.Polling, error)
+	DescribeObject(name string) (mib.ObjectInfo, error)
 	UsesOwnIdentifiers(addresses []string) bool
 	MonitorStart(sessionID string) error
 	MonitorStop(sessionID string) error
@@ -60,25 +63,49 @@ const (
 // pollOID is a row of the form: an OID and the alert band it is watched
 // with.
 type pollOID struct {
-	ed                   widget.Editor
-	remove, band, clear  widget.Clickable
-	bandOpen             bool
-	min, max, forSeconds widget.Editor
-	bandTip, removeTip   kit.Tip
+	pollBand
+	ed        widget.Editor
+	remove    widget.Clickable
+	removeTip kit.Tip
 }
 
 func newPollOID() *pollOID {
 	o := &pollOID{}
-	for _, ed := range []*widget.Editor{&o.ed, &o.min, &o.max, &o.forSeconds} {
-		ed.SingleLine = true
-	}
-	o.forSeconds.SetText("0")
+	o.ed.SingleLine = true
+	o.pollBand.init()
 	return o
 }
 
-// band is the row's band as MonitorCreateSession takes it: nil when it sets
-// no bound.
-func (o *pollOID) threshold() *storage.Thresholds {
+// pollBand is the alert band of a row of the form, an OID or a computed value,
+// and the button that shows it.
+type pollBand struct {
+	band, clear          widget.Clickable
+	bandOpen             bool
+	min, max, forSeconds widget.Editor
+	bandTip              kit.Tip
+}
+
+func (o *pollBand) init() {
+	for _, ed := range []*widget.Editor{&o.min, &o.max, &o.forSeconds} {
+		ed.SingleLine = true
+	}
+	o.forSeconds.SetText("0")
+}
+
+func (o *pollBand) update(gtx C) {
+	if o.band.Clicked(gtx) {
+		o.bandOpen = !o.bandOpen
+	}
+	if o.clear.Clicked(gtx) {
+		o.min.SetText("")
+		o.max.SetText("")
+		o.forSeconds.SetText("0")
+	}
+}
+
+// threshold is the row's band as MonitorCreateSession takes it: nil when it
+// sets no bound.
+func (o *pollBand) threshold() *storage.Thresholds {
 	min, max := bandNumber(o.min.Text()), bandNumber(o.max.Text())
 	if min == nil && max == nil {
 		return nil
@@ -158,15 +185,21 @@ type monitorPage struct {
 	name                  widget.Editor
 	oids                  []*pollOID
 	addOID                widget.Clickable
-	excluded              map[string]bool
-	chips                 map[string]*widget.Clickable
-	allOrNone             widget.Clickable
-	version               kit.Select
-	interval              kit.Select
-	start                 widget.Clickable
-	stopAll               widget.Clickable
-	starting              bool
-	versionTip            kit.Tip
+	// calcs are the values computed beside them, and calc the one being
+	// written.
+	calcs      []*pollCalc
+	addCalc    widget.Clickable
+	addCalcTip kit.Tip
+	calc       *calcDialog
+	excluded   map[string]bool
+	chips      map[string]*widget.Clickable
+	allOrNone  widget.Clickable
+	version    kit.Select
+	interval   kit.Select
+	start      widget.Clickable
+	stopAll    widget.Clickable
+	starting   bool
+	versionTip kit.Tip
 	// book is the targets, read again every few seconds: the Targets dialog
 	// writes them.
 	book   *app.TargetBook
@@ -300,14 +333,7 @@ func (u *ui) monitorUpdate(gtx C, f frame) {
 	// The form.
 	for i := 0; i < len(p.oids); i++ {
 		o := p.oids[i]
-		if o.band.Clicked(gtx) {
-			o.bandOpen = !o.bandOpen
-		}
-		if o.clear.Clicked(gtx) {
-			o.min.SetText("")
-			o.max.SetText("")
-			o.forSeconds.SetText("0")
-		}
+		o.pollBand.update(gtx)
 		if o.remove.Clicked(gtx) && len(p.oids) > 1 {
 			p.oids = slices.Delete(p.oids, i, i+1)
 			i--
@@ -316,6 +342,7 @@ func (u *ui) monitorUpdate(gtx C, f frame) {
 	if p.addOID.Clicked(gtx) && len(p.oids) < maxPollOIDs {
 		p.oids = append(p.oids, newPollOID())
 	}
+	u.calcUpdate(gtx)
 	for _, t := range p.available() {
 		c := p.chips[t.Address]
 		if c == nil {
@@ -504,8 +531,17 @@ func (u *ui) startPolling() {
 			bands[oid] = th
 		}
 	}
+	names := slices.Clone(oids)
+	var calcs []calc.Value
+	for _, c := range p.calcs {
+		v := u.calcValue(c.draft)
+		calcs, names = append(calcs, v), append(names, v.Name)
+		if th := c.threshold(); th != nil {
+			bands[v.Key] = th
+		}
+	}
 	switch {
-	case len(oids) == 0:
+	case len(names) == 0:
 		u.m.tell(message{key: "monitor.enterOid"}, kit.StateBad)
 		return
 	case len(p.available()) == 0:
@@ -518,7 +554,7 @@ func (u *ui) startPolling() {
 	version := pollVersions[min(p.version.Selected, len(pollVersions)-1)]
 	interval := pollIntervals[min(p.interval.Selected, len(pollIntervals)-1)]
 	form := app.PollForm{
-		Name: p.name.Text(), OIDs: oids, Targets: p.selected(), IntervalMs: interval, Version: version,
+		Name: p.name.Text(), OIDs: oids, Calcs: calcs, Targets: p.selected(), IntervalMs: interval, Version: version,
 		Thresholds: bands, DefaultLabel: tr.T("profiles.defaultShort"), OwnLabel: tr.T("profiles.customShort"),
 	}
 	with := ""
@@ -536,7 +572,7 @@ func (u *ui) startPolling() {
 		for _, why := range started.NotStarted {
 			u.m.tell(message{text: why}, kit.StateBad)
 		}
-		u.m.tell(message{key: "monitor.pollingStarted", args: []any{"oid", strings.Join(oids, ", "), "version", version,
+		u.m.tell(message{key: "monitor.pollingStarted", args: []any{"oid", strings.Join(names, ", "), "version", version,
 			"interval", interval / 1000, "thresholds", with}}, kit.StateGood)
 		if len(started.IDs) > 1 {
 			u.m.tell(message{key: "profiles.pollingSplit", args: []any{"count", len(started.IDs)}}, kit.StateValue)

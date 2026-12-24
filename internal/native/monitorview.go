@@ -55,6 +55,7 @@ func (u *ui) monitorPage(gtx C, f frame) D {
 		})
 	})
 	u.channelsView(gtx, f)
+	u.calcView(gtx)
 	return d
 }
 
@@ -163,10 +164,7 @@ func (u *ui) pollOIDRows(gtx C) D {
 				return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
 					layout.Flexed(1, th.Field(&o.ed, tr.T("monitor.oidPlaceholder")).Code().Layout),
 					layout.Rigid(layout.Spacer{Width: 6}.Layout),
-					layout.Rigid(func(gtx C) D {
-						return th.Tip(&o.bandTip, tr.T("monitor.thresholdsHint")).Layout(gtx,
-							th.Button(&o.band, kit.Ghost, tr.T("monitor.thresholds")).WithIcon("triangle-alert").Smaller().On(o.threshold() != nil).Layout)
-					}),
+					layout.Rigid(func(gtx C) D { return u.bandButton(gtx, &o.pollBand) }),
 					layout.Rigid(func(gtx C) D {
 						if len(p.oids) < 2 {
 							return D{}
@@ -181,12 +179,24 @@ func (u *ui) pollOIDRows(gtx C) D {
 			})
 		}))
 		if o.bandOpen {
-			rows = append(rows, layout.Rigid(func(gtx C) D { return u.bandEditor(gtx, o) }))
+			rows = append(rows, layout.Rigid(func(gtx C) D { return u.bandEditor(gtx, &o.pollBand) }))
+		}
+	}
+	for _, v := range p.calcs {
+		rows = append(rows, layout.Rigid(func(gtx C) D { return u.calcRow(gtx, v) }))
+		if v.bandOpen {
+			rows = append(rows, layout.Rigid(func(gtx C) D { return u.bandEditor(gtx, &v.pollBand) }))
 		}
 	}
 	rows = append(rows,
 		layout.Rigid(func(gtx C) D {
-			return th.Button(&p.addOID, kit.Ghost, tr.T("monitor.addOid")).WithIcon("plus").Smaller().Off(len(p.oids) >= maxPollOIDs).Layout(gtx)
+			return kit.Flow(gtx, 8,
+				th.Button(&p.addOID, kit.Ghost, tr.T("monitor.addOid")).WithIcon("plus").Smaller().Off(len(p.oids) >= maxPollOIDs).Layout,
+				func(gtx C) D {
+					return th.Tip(&p.addCalcTip, tr.T("native.calc.addHint")).Layout(gtx,
+						th.Button(&p.addCalc, kit.Ghost, tr.T("native.calc.add")).WithIcon("zap").Smaller().Off(len(p.calcs) >= maxPollOIDs).Layout)
+				},
+			)
 		}),
 		layout.Rigid(layout.Spacer{Height: 4}.Layout),
 		layout.Rigid(th.Label(12, c.Muted, tr.T("monitor.multiOidHint")).Wrapped(2).Layout),
@@ -194,8 +204,14 @@ func (u *ui) pollOIDRows(gtx C) D {
 	return layout.Flex{Axis: layout.Vertical}.Layout(gtx, rows...)
 }
 
-// bandEditor is .threshold-editor: the band an OID is watched with.
-func (u *ui) bandEditor(gtx C, o *pollOID) D {
+// bandButton shows and hides a row's band, marked when it sets one.
+func (u *ui) bandButton(gtx C, o *pollBand) D {
+	return u.th.Tip(&o.bandTip, u.tr.T("monitor.thresholdsHint")).Layout(gtx,
+		u.th.Button(&o.band, kit.Ghost, u.tr.T("monitor.thresholds")).WithIcon("triangle-alert").Smaller().On(o.threshold() != nil).Layout)
+}
+
+// bandEditor is .threshold-editor: the band a reading is watched with.
+func (u *ui) bandEditor(gtx C, o *pollBand) D {
 	th, tr := u.th, u.tr
 	c := th.C
 	field := func(label string, ed *widget.Editor, w unit.Dp, unitText string) layout.FlexChild {

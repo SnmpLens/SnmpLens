@@ -19,6 +19,7 @@ import (
 	"SnmpLens/pkg/portmap"
 	"SnmpLens/pkg/snmp"
 	"SnmpLens/pkg/topology"
+	"SnmpLens/pkg/traffic"
 )
 
 // fakeNetwork answers the Network tab: a scan finds two devices and misses
@@ -34,6 +35,13 @@ type fakeNetwork struct {
 	// refusing echoes.
 	ipHold  chan struct{}
 	echoErr string
+	// traffic is what each reading of a device's ports gives.
+	traffic func(device string, before *traffic.Reading) (*traffic.Reading, error)
+}
+
+func (f *fakeNetwork) ReadTraffic(_ context.Context, device string, before *traffic.Reading) (*traffic.Reading, error) {
+	f.note("traffic " + device)
+	return f.traffic(device, before)
 }
 
 func (f *fakeNetwork) note(s string) {

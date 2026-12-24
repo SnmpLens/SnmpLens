@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"SnmpLens/pkg/backup"
+	"SnmpLens/pkg/calc"
 	"SnmpLens/pkg/notify"
 	"SnmpLens/pkg/secrets"
 	"SnmpLens/pkg/service"
@@ -293,6 +294,44 @@ func TestATrapDestinationIsRestored(t *testing.T) {
 }
 
 // A session that exists is left with its history rather than replaced.
+// A session keeps what it computes across a backup, its band with it, and one
+// whose formula nothing can read is refused by its name.
+func TestABackupKeepsWhatASessionComputes(t *testing.T) {
+	src := newBackupApp(t)
+	formula := "rate(1.3.6.1.2.1.2.2.1.10.1) * 8"
+	key, limit := calc.Key(formula, ""), 1e6
+	st := src.localEngine().Storage()
+	for _, sess := range []storage.Session{
+		{ID: "s-good", Name: "WAN", Calcs: []calc.Value{{Key: key, Name: "WAN in", Formula: formula, Unit: "bit/s"}},
+			Thresholds: map[string]*storage.Thresholds{key: {Max: &limit, ForSeconds: 60, AlertEnabled: true}}},
+		{ID: "s-bad", Name: "damaged", Calcs: []calc.Value{{Key: "calc:0123456789", Name: "x", Formula: "rate(system"}}},
+	} {
+		sess.Targets, sess.IntervalMs, sess.SnmpVersion, sess.StartedAt = []string{"10.0.0.1"}, 5000, "v2c", "2026-11-01T00:00:00Z"
+		if err := st.InsertSession(sess); err != nil {
+			t.Fatal(err)
+		}
+	}
+	dst := newBackupApp(t)
+	sum, err := dst.holdBackup("x.snmplens", exportFrom(t, src, false), "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	res, err := dst.BackupRestore(BackupRestoreRequest{Token: sum.Token})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(res.Problems) != 1 || !strings.Contains(res.Problems[0], "damaged") {
+		t.Errorf("problems: %v", res.Problems)
+	}
+	got, _ := dst.localEngine().Storage().ListSessions()
+	if len(got) != 1 || len(got[0].Calcs) != 1 || got[0].Calcs[0] != (calc.Value{Key: key, Name: "WAN in", Formula: formula, Unit: "bit/s"}) {
+		t.Fatalf("restored %+v", got)
+	}
+	if b := got[0].Thresholds[key]; b == nil || *b.Max != limit || b.ForSeconds != 60 || !b.AlertEnabled {
+		t.Errorf("its band: %+v", b)
+	}
+}
+
 func TestASessionThatExistsKeepsItsHistory(t *testing.T) {
 	a := newBackupApp(t)
 	_, sessionID, _ := fillForBackup(t, a)

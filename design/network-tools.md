@@ -92,12 +92,12 @@ rate(ifHCInOctets.3) * 8 / (ifHighSpeed.3 * 1000000) * 100
 
 Numbers, `+ - * /`, brackets, an OID, and three functions: `rate(x)` per second, `delta(x)` since the last poll,
 `max(x, y)`. Nothing else: no variable, no condition, no text. It is an arithmetic expression, not a language, so it
-is bounded by its length (500 characters) and its number of OIDs (16), always ends, and can be read in a preset
+is bounded by its length (4000 characters, since a row's instance is put in it) and its number of OIDs (16), always ends, and can be read in a preset
 written by a stranger. A person picks from a list first (percent of a total, sum, difference, bits per second) and
 writes one only if none fits.
 
 **It is worked out in Go, on the poll clock** (`pkg/monitor/tick`), after the fetch and before anything is stored.
-The result is a reading under a key of its own, `calc:<id>`, stored as any other. So a threshold, a chart, the CSV,
+The result is a reading under a key of its own, `calc:<hash of the formula>`, stored as any other. So a threshold, a chart, the CSV,
 the minimum and maximum, the agent's `session_data` and the alerts sent with no window open have it with no change of
 their own. Worked out in the window instead, it would stop being watched when the window closes.
 
@@ -239,6 +239,6 @@ Steps 1 to 3 depend on nothing and on each other in nothing.
 - [x] 1. Small tools
 - [x] 2. Operations
 - [x] 3. Discovery
-- [ ] 4. Computed values and port traffic
+- [x] 4. Computed values and port traffic
 - [ ] 5. Device's sheet
 - [ ] 6. Actions on traps: forwarding is done; waiting and programs are not

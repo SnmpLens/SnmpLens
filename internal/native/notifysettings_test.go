@@ -24,6 +24,8 @@ type fakeNotify struct {
 	ntSaved     []notify.SinkConfig
 	ntRoute     []notify.Route
 	ntPreviewed []string
+	ntPrograms  engine.ProgramRules
+	ntRun       engine.ProgramRun
 }
 
 func (f *fakeNotify) noteNt(s string) {
@@ -63,6 +65,25 @@ func (f *fakeNotify) NotifyTestSink(s notify.SinkConfig) error {
 	f.noteNt("test " + s.Name)
 	return nil
 }
+
+func (f *fakeNotify) ProgramRules() engine.ProgramRules {
+	f.ntMu.Lock()
+	defer f.ntMu.Unlock()
+	return f.ntPrograms
+}
+
+func (f *fakeNotify) SaveProgram(s notify.SinkConfig) (notify.SinkConfig, error) {
+	f.noteNt("program saved")
+	return f.NotifySaveSink(s)
+}
+
+func (f *fakeNotify) TestProgram(s notify.SinkConfig) (engine.ProgramRun, error) {
+	f.noteNt("run " + s.Program.Path)
+	f.ntMu.Lock()
+	defer f.ntMu.Unlock()
+	return f.ntRun, nil
+}
+
 func (f *fakeNotify) NotifyClearSinkSecret(id string) error { f.noteNt("clear " + id); return nil }
 
 func (f *fakeNotify) NotifyListRoutes() ([]notify.Route, error) {

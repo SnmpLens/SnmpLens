@@ -1275,6 +1275,25 @@
       "rowWait": "espera {minutes} min",
       "rowEvery": "agrupado en {minutes} min",
       "preview": "Alertas agrupadas"
+    },
+    "program": {
+      "path": "Programa",
+      "browse": "Examinar…",
+      "needPath": "Indique el programa que se debe ejecutar.",
+      "runsAsYou": "Su ruta completa. Se ejecuta desde su propia carpeta, con su cuenta.",
+      "runsAsService": "Lo ejecuta el servicio del sistema, con su propia cuenta. Solo acepta lo que un administrador puso en {folder}, donde nadie más puede modificarlo.",
+      "args": "Argumentos",
+      "argsHint": "Uno por línea, sin comillas. Nunca se les añade nada de la alerta.",
+      "timeout": "Tiempo máximo (segundos)",
+      "timeoutHint": "{max} como máximo. Pasado ese tiempo, el programa se detiene y se vuelve a ejecutar más tarde.",
+      "sentTitle": "Lo que recibe este programa",
+      "sentStdin": "La alerta en JSON por su entrada estándar: el evento, un asunto y un texto, lo que llevaba un trap y cada alerta de un mensaje que agrupa varias.",
+      "sentEnv": "Lo esencial en variables de entorno, suficiente para un script corto:",
+      "sentUntrusted": "Quien pueda enviar un trap a este equipo decide lo que dicen algunos de estos valores. En un script, ponga siempre las variables entre comillas dobles.",
+      "sentResult": "Un programa que termina con un código distinto de 0 se vuelve a ejecutar, cinco veces como máximo, y después se abandona. Lo que imprime se guarda en el registro de envíos.",
+      "testTitle": "Última prueba",
+      "testRan": "El programa se ejecutó en {ms} ms.",
+      "testQuiet": "No imprimió nada."
     }
   },
   "tray": {

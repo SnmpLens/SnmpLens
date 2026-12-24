@@ -575,3 +575,41 @@ func TestAutomaticTrimmingSparesPendingAndDeadRows(t *testing.T) {
 		t.Error("a dead letter was trimmed: the only record that an alert was lost")
 	}
 }
+
+// What a program printed stays with its delivery, the last attempt's in place
+// of the one before; a database whose column could not be added loses that and
+// nothing else.
+func TestWhatWasAnsweredIsKeptWithTheDelivery(t *testing.T) {
+	st := newTestStorage(t)
+	q := queueOne(t, st, "evt-1", "sink-a")
+	output := func() string {
+		t.Helper()
+		all, err := st.ListDeliveries("", 10)
+		if err != nil || len(all) != 1 {
+			t.Fatalf("%d deliveries, %v", len(all), err)
+		}
+		return all[0].Output
+	}
+	if got := output(); got != "" {
+		t.Errorf("before it was sent: %q", got)
+	}
+	for _, said := range []string{"no such queue", "ticket 42\nopened"} {
+		if err := st.KeepOutput(q.ID, said); err != nil {
+			t.Fatal(err)
+		}
+		if got := output(); got != said {
+			t.Errorf("%q, not %q", got, said)
+		}
+	}
+	if err := st.MarkSent(q.ID); err != nil {
+		t.Fatal(err)
+	}
+	if got := output(); got != "ticket 42\nopened" {
+		t.Errorf("once sent: %q", got)
+	}
+
+	st.haveOutput = false
+	if err := st.KeepOutput(q.ID, "x"); err != nil || output() != "" {
+		t.Errorf("without the column: %v", err)
+	}
+}

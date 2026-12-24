@@ -654,6 +654,18 @@ func (a *App) restoreArchive(ar *backup.Archive, sec backupSecrets) BackupRestor
 	} else if ok {
 		for _, s := range n.Sinks {
 			s.Secret = sec.Sinks[s.ID]
+			if s.Kind == notify.SinkProgram {
+				off, err := a.host.NotifyRestoreProgram(s)
+				if err != nil {
+					problem("destination %q: %v", s.Name, err)
+					continue
+				}
+				if off {
+					problem("destination %q runs a program, and was restored switched off: read what it runs, then switch it on", s.Name)
+				}
+				res.Restored.Sinks++
+				continue
+			}
 			if _, err := a.NotifySaveSink(s); err != nil {
 				problem("destination %q: %v", s.Name, err)
 			} else {

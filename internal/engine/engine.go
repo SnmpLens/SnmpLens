@@ -51,6 +51,8 @@ type Options struct {
 	Emitter Emitter
 	// Version is the application's, which notification templates expose.
 	Version string
+	// Programs is what the notifications may run, anything when it is not said.
+	Programs Programs
 }
 
 // Engine is the supervision, open on one data directory.
@@ -70,6 +72,7 @@ type Engine struct {
 	pacer      *pacer
 	incidents  openIncidents
 	secrets    secrets.Store
+	programs   Programs
 	scheduler  *monitor.Scheduler
 	// trapEngineID is the trap listener's snmpEngineID (trapengine.go).
 	trapEngineID []byte
@@ -93,7 +96,7 @@ type Engine struct {
 // New makes an engine; Open opens it.
 func New(opts Options) *Engine {
 	eng := &Engine{dataDir: opts.DataDir, cfg: opts.Config, emitter: opts.Emitter, secrets: opts.Secrets,
-		closing: make(chan struct{})}
+		programs: opts.Programs, closing: make(chan struct{})}
 	// Made here and not in Open, so an engine whose directory is another
 	// process's still answers every call — with nothing — rather than panic.
 	eng.snmpClient = snmp.NewClient()

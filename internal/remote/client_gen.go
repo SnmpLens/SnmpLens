@@ -322,6 +322,30 @@ func (c *Client) TrapListenerRunning() bool {
 	return r0
 }
 
+func (c *Client) NotifyProgramRules() engine.ProgramRules {
+	var r0 engine.ProgramRules
+	c.logLost("NotifyProgramRules", c.call("NotifyProgramRules", []any{}, &r0))
+	return r0
+}
+
+func (c *Client) NotifySaveProgram(cfg notify.SinkConfig) (notify.SinkConfig, error) {
+	var r0 notify.SinkConfig
+	err := c.call("NotifySaveProgram", []any{cfg}, &r0)
+	return r0, err
+}
+
+func (c *Client) NotifyRestoreProgram(cfg notify.SinkConfig) (bool, error) {
+	var r0 bool
+	err := c.call("NotifyRestoreProgram", []any{cfg}, &r0)
+	return r0, err
+}
+
+func (c *Client) NotifyTestProgram(cfg notify.SinkConfig) (engine.ProgramRun, error) {
+	var r0 engine.ProgramRun
+	err := c.call("NotifyTestProgram", []any{cfg}, &r0)
+	return r0, err
+}
+
 func (c *Client) RecentHistory(n int) ([]map[string]interface{}, error) {
 	var r0 []map[string]interface{}
 	err := c.call("RecentHistory", []any{n}, &r0)

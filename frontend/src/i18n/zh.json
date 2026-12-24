@@ -1275,6 +1275,25 @@
       "rowWait": "等待 {minutes} 分钟",
       "rowEvery": "每 {minutes} 分钟合并",
       "preview": "合并告警"
+    },
+    "program": {
+      "path": "程序",
+      "browse": "浏览…",
+      "needPath": "请指定要运行的程序。",
+      "runsAsYou": "完整路径。程序在自己的文件夹中运行，使用您的帐户。",
+      "runsAsService": "由系统服务使用其自己的帐户运行。只接受管理员放在 {folder} 中的程序，其他人无法在那里修改。",
+      "args": "参数",
+      "argsHint": "每行一个，不加引号。绝不会把告警中的任何内容添加进去。",
+      "timeout": "时间限制（秒）",
+      "timeoutHint": "最多 {max}。超过后程序会被停止，稍后再次运行。",
+      "sentTitle": "该程序收到的内容",
+      "sentStdin": "标准输入上的 JSON 告警：事件、主题和正文、Trap 携带的内容，以及合并消息中的每条告警。",
+      "sentEnv": "环境变量中的主要信息，足以编写简短的脚本：",
+      "sentUntrusted": "能够向本机发送 Trap 的任何人都可以决定其中某些值的内容。在脚本中，请始终用双引号括住变量。",
+      "sentResult": "以非 0 代码结束的程序会再次运行，最多五次，然后放弃。其输出保存在投递日志中。",
+      "testTitle": "上次测试",
+      "testRan": "程序运行了 {ms} 毫秒。",
+      "testQuiet": "没有任何输出。"
     }
   },
   "tray": {

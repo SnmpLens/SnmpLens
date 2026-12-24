@@ -908,6 +908,7 @@ shell's profile adds, which is where nvm's node and `~/.local/bin` are. A Flatpa
 - `pkg/events/`, `pkg/notify/`, `pkg/secrets/`, `pkg/service/`, `pkg/tray/`, `pkg/autostart/` — the event journal vocabulary, notification routing (syslog over UDP/TCP/**TLS per RFC5425**, webhook, email, another manager as an SNMP trap, with a durable outbox), OS-protected credential storage, the pre-GUI preference file, the fail-soft system-tray icon, and the per-user login entry (HKCU Run key / LaunchAgent / XDG autostart — never machine-wide, so it never needs elevation).
 - `pkg/updater/`, `pkg/imagegate/` — in-app updates from GitHub Releases, checked against the signed manifest, and left to the package manager that owns a copy (see **Releases**), and the decode that decides whether a file is an image (see **The map**).
 - `pkg/flatpak/` — whether this process is in a Flatpak sandbox (`/.flatpak-info`, never an environment variable). The updater, `pkg/autostart` and `internal/sysvc` each ask it; see **Releases**.
+- `pkg/program/` — running a program of the person's for an alert: checked, bounded, stopped whole, its output kept. See **Background mode**.
 - `pkg/portal/` — the XDG desktop portals over D-Bus: the Settings portal's color-scheme, the Background portal, and the FileChooser the native window's dialogs are. See **The Linux desktop**.
 - `pkg/mibindex/` — the MIB Workshop's index: its format, its signature, the sources it reads, and the index this
   build embeds. `pkg/mibfetch/` fetches the files it names. See **The MIB index**.
@@ -2475,6 +2476,29 @@ is routed again when its deliveries could not be written. In v3 a trap leaves un
 (`SenderEngine`, the trap listener's ID), an INFORM under the receiver's. A v1 destination cannot carry a Counter64:
 given up at once, in the delivery log. Only the native window edits one (`notifytrap.go`); the classic window lists it,
 tests it and refuses to open it, because its editor's last branch would have saved it as an e-mail.
+
+**A destination may run a program** (`pkg/notify/program.go`, `pkg/program`, `internal/engine/program.go`), the one kind
+that can harm the machine, so its limits are the design. **Nothing of an alert is ever in the command line**: the path
+and the arguments are the person's text, there is no shell, and what happened comes as JSON on the standard input
+(`ProgramInput`: the event, a subject and a text, a trap's varbinds, the alerts a message gathers) and in the
+`SNMPLENS_*` variables, taken from the template vocabulary. Whoever sends a trap chooses what some of them say, and a
+`.bat` reads `%SNMPLENS_SUMMARY%` as if it had been typed there, so control characters go everywhere and on Windows the
+characters `cmd.exe` gives a meaning to (`clean`). One runs at a time for a destination, stopped with everything it
+started past its limit (30 s, 300 at most); a code other than 0 is a failure retried like any other, one that cannot run
+is given up at once (`Permanent`), and what it printed, its last 4 KB, is kept with the delivery (`KeepOutput`), without
+the terminal's colours.
+
+**What decides that something is run is never the renderer**, which draws what devices send. `NotifySaveSink`, bound,
+refuses the kind, and `NotifyTestSink` runs only the destination KEPT under that ID, and only if it is on; making,
+changing and trying one are `remote.Host`'s, reached by the native window through `Lifecycle` (`notifyprogram.go`). A
+backup is a file somebody else may have written, so it brings one back switched OFF, and says so, unless the very same
+is there and on. **The system service runs only what an administrator put there** (`internal/sysvc/programs*.go`,
+`engine.Programs`): its account holds every credential, and an operator is an ordinary user, so a path of their choice
+would hand them that account. One folder, `/etc/snmplens/programs` or `%ProgramData%\SnmpLens\programs`, no link
+followed, and nobody but root or the administrators able to write to the file or to any directory above it — asked
+again at each run, since a file may change after its destination was saved. An interpreter does not belong there: the
+arguments are the operator's. On Linux the program runs in the unit's own sandbox. `NotifyListSinks` says why one that
+is on would not run (`Refused`, never stored). There is none in a Flatpak nor in the browser demo (`program.Supported`).
 
 A sink has exactly one secret slot (`SinkConfig.Secret`, write-only), and each kind decides what it holds: the
 SMTP password, the webhook bearer token, the mutual-TLS **client private key** for syslog, or, for a trap destination,

@@ -30,6 +30,9 @@ type notifySettingsSource interface {
 	NotifySaveSink(notify.SinkConfig) (notify.SinkConfig, error)
 	NotifyDeleteSink(id string) error
 	NotifyTestSink(notify.SinkConfig) error
+	ProgramRules() engine.ProgramRules
+	SaveProgram(notify.SinkConfig) (notify.SinkConfig, error)
+	TestProgram(notify.SinkConfig) (engine.ProgramRun, error)
 	NotifyClearSinkSecret(id string) error
 	NotifyListRoutes() ([]notify.Route, error)
 	NotifySaveRoute(notify.Route) (notify.Route, error)
@@ -51,11 +54,13 @@ type notifyForm struct {
 	deliveries []storage.Delivery
 	filter     string
 	backend    string
+	// programs is where a program may be, and whether one may be run at all.
+	programs engine.ProgramRules
 	// testing is the destination being tested, "new" for the editor's.
 	testing string
 
 	addSyslog, addWebhook, addEmail, addTrap widget.Clickable
-	addRoute, refresh                        widget.Clickable
+	addProgram, addRoute, refresh            widget.Clickable
 	filters                                  [6]widget.Clickable
 	rows                                     map[string]*notifyRowClicks
 	retry                                    map[int64]*widget.Clickable
@@ -90,6 +95,8 @@ func describeSink(s notify.SinkConfig) string {
 		return cmpOr(s.Email.Host, "—") + " → " + cmpOr(strings.Join(s.Email.To, ", "), "—")
 	case notify.SinkTrap:
 		return s.Trap.Version + " → " + s.Trap.Address()
+	case notify.SinkProgram:
+		return cmpOr(s.Program.Path, "—")
 	}
 	return ""
 }
@@ -123,12 +130,13 @@ func (u *ui) readNotify() {
 		sinks, err := src.NotifyListSinks()
 		routes, rerr := src.NotifyListRoutes()
 		deliveries, derr := src.NotifyListDeliveries(filter, 100)
+		programs := src.ProgramRules()
 		if err = cmpErr(err, rerr, derr); err != nil {
 			u.m.tell(message{text: err.Error()}, kit.StateBad)
 		}
 		u.m.post(func() {
 			if f.gen == gen {
-				f.sinks, f.routes, f.deliveries = sinks, routes, deliveries
+				f.sinks, f.routes, f.deliveries, f.programs = sinks, routes, deliveries, programs
 			}
 		})
 	}()
@@ -157,6 +165,10 @@ func (u *ui) readDeliveries(state string) {
 // testSink is testSink: a destination sent a test, the verbatim error being
 // the whole point of the button.
 func (u *ui) testSink(cfg notify.SinkConfig, which string) {
+	if cfg.Kind == notify.SinkProgram {
+		u.testProgram(cfg, which)
+		return
+	}
 	f := &u.settings.notify
 	f.testing = which
 	src, gen := u.app, f.gen
@@ -208,7 +220,8 @@ func (u *ui) updateNotify(gtx C) {
 			u.m.post(u.readNotify)
 		}()
 	}
-	for kind, click := range map[string]*widget.Clickable{"syslog": &f.addSyslog, "webhook": &f.addWebhook, "email": &f.addEmail, notify.SinkTrap: &f.addTrap} {
+	for kind, click := range map[string]*widget.Clickable{"syslog": &f.addSyslog, "webhook": &f.addWebhook, "email": &f.addEmail,
+		notify.SinkTrap: &f.addTrap, notify.SinkProgram: &f.addProgram} {
 		if click.Clicked(gtx) {
 			u.openSinkEditor(newSink(kind))
 		}
@@ -294,10 +307,13 @@ func (u *ui) notifySection(gtx C) D {
 		return th.Label(13, c.Muted, s).Wrapped(3).Layout
 	}
 
+	kinds := []layout.Widget{small(&f.addSyslog, "+ Syslog", false), small(&f.addWebhook, "+ Webhook", false),
+		small(&f.addEmail, "+ Email", false), small(&f.addTrap, "+ "+tr.T("notify.addTrap"), false)}
+	if f.programs.Supported {
+		kinds = append(kinds, small(&f.addProgram, "+ "+tr.T("notify.program.path"), false))
+	}
 	sinks := []layout.Widget{
-		head(h4(tr.T("notify.sinksTitle")), small(&f.addSyslog, "+ Syslog", false),
-			small(&f.addWebhook, "+ Webhook", false), small(&f.addEmail, "+ Email", false),
-			small(&f.addTrap, "+ "+tr.T("notify.addTrap"), false)),
+		head(h4(tr.T("notify.sinksTitle")), kinds...),
 		u.sub(tr.T("notify.sinksHint")),
 	}
 	if len(f.sinks) == 0 {
@@ -431,7 +447,11 @@ func (u *ui) sinkRow(s notify.SinkConfig) layout.Widget {
 			th.IconButton(&cl.test, glyph).Off(f.testing == s.ID).Layout,
 			th.IconButton(&cl.edit, "pencil").Layout,
 			th.IconButton(&cl.remove, "trash-2").Layout)...)
-		return layout.Flex{Alignment: layout.Middle}.Layout(gtx, children...)
+		line := func(gtx C) D { return layout.Flex{Alignment: layout.Middle}.Layout(gtx, children...) }
+		if s.Refused == "" {
+			return line(gtx)
+		}
+		return u.rows(gtx, 4, line, th.Label(12, c.Bad, s.Refused).Wrapped(4).Layout)
 	}
 }
 
@@ -535,6 +555,10 @@ func (u *ui) deliveryRow(d storage.Delivery) layout.Widget {
 			rows = append(rows, u.sub(u.droppedText(d.LastError)))
 		case d.LastError != "":
 			rows = append(rows, th.Code(11, c.Bad, d.LastError).Wrapped(3).Layout)
+		}
+		// What a program printed, unless the failure above is all of it.
+		if d.Output != "" && !strings.HasSuffix(d.LastError, d.Output) {
+			rows = append(rows, th.Code(11, c.TextLight, d.Output).Wrapped(4).Layout)
 		}
 		return u.rows(gtx, 4, rows...)
 	}

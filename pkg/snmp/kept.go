@@ -113,3 +113,37 @@ func (k keptVarbind) varbind() (gosnmp.SnmpPDU, error) {
 	}
 	return v, nil
 }
+
+// Varbind is one object a notification carried, for who reads it outside
+// SnmpLens: its OID, and an OID it holds, without a leading dot.
+type Varbind struct {
+	OID   string `json:"oid"`
+	Type  string `json:"type"`
+	Value any    `json:"value"`
+	// Hex is the octets of a value that is not the text it is shown as.
+	Hex string `json:"hex,omitempty"`
+}
+
+// Varbinds is what a journalled notification carried, less the community a
+// proxy may have appended: that one is a credential.
+func Varbinds(payload string) ([]Varbind, error) {
+	kept, err := readKept(payload)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]Varbind, 0, len(kept))
+	for _, k := range kept {
+		if isTrapCommunity(k.Oid) {
+			continue
+		}
+		v := Varbind{OID: strings.TrimLeft(k.Oid, "."), Type: k.Type, Value: k.Value}
+		if s, ok := k.Value.(string); ok && k.Type == gosnmp.ObjectIdentifier.String() {
+			v.Value = strings.TrimLeft(s, ".")
+		}
+		if k.Octets != nil {
+			v.Hex = *k.Octets
+		}
+		out = append(out, v)
+	}
+	return out, nil
+}

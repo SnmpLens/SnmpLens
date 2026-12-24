@@ -15,6 +15,7 @@ const (
 	SinkWebhook = "webhook"
 	SinkEmail   = "email"
 	SinkTrap    = "trap"
+	SinkProgram = "program"
 )
 
 // Sink is one outbound destination.
@@ -38,6 +39,7 @@ type SinkConfig struct {
 	Webhook WebhookConfig `json:"webhook,omitzero"`
 	Email   EmailConfig   `json:"email,omitzero"`
 	Trap    TrapConfig    `json:"trap,omitzero"`
+	Program ProgramConfig `json:"program,omitzero"`
 	// Template customises the subject and body. It lives on SinkConfig rather
 	// than on EmailConfig because the rendered body is also the syslog MSG and
 	// the webhook's body field: one concept, one slot.
@@ -57,6 +59,10 @@ type SinkConfig struct {
 	// HasSecret tells the UI whether a credential is on file, so the form can
 	// show "configured" without ever receiving the value.
 	HasSecret bool `json:"hasSecret"`
+	// Refused is why nothing would be sent to it as things stand, filled in when
+	// destinations are listed and never stored: a program that is gone, or that
+	// the system service does not run.
+	Refused string `json:"refused,omitempty"`
 }
 
 var osHostname = os.Hostname
@@ -94,6 +100,7 @@ var osHostname = os.Hostname
 //   - trap: the host and the port. The community travels in the clear, to that
 //     host and no other; the version is not here, since every one of them goes
 //     to the same place.
+//   - program: the file. It has no credential, and nothing is bound to it.
 //
 // ok is false for a kind Build would refuse. The caller must treat that as
 // "cannot bind" rather than comparing two empty strings and finding them
@@ -110,6 +117,8 @@ func Destination(cfg SinkConfig) (string, bool) {
 			strconv.Itoa(cfg.Email.Port) + "|" + norm(cfg.Email.Encryption), true
 	case SinkTrap:
 		return SinkTrap + "|" + norm(cfg.Trap.Address()), true
+	case SinkProgram:
+		return SinkProgram + "|" + cfg.Program.Path, true
 	default:
 		return "", false
 	}
@@ -153,6 +162,8 @@ func Build(cfg SinkConfig, secret string) (Sink, bool) {
 		return EmailSink{Config: ec}, true
 	case SinkTrap:
 		return TrapSink{Config: cfg.Trap, Secret: ReadTrapSecret(secret)}, true
+	case SinkProgram:
+		return ProgramSink{Name: cfg.Name, Config: cfg.Program}, true
 	default:
 		return nil, false
 	}

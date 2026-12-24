@@ -37,6 +37,15 @@ type Queue interface {
 	FailDue(sinkID, errMsg string) (dead int, err error)
 	// Discard removes deliveries there is nothing to say about (ErrNothingToSend).
 	Discard(ids ...int64) error
+	// KeepOutput keeps what a destination answered to a delivery, whatever became
+	// of it, in place of what it answered to the attempt before.
+	KeepOutput(id int64, output string) error
+}
+
+// talker is a sink whose destination has something to say back: a program that
+// was run. Its output is kept with the delivery.
+type talker interface {
+	SendSaying(e events.Event, subject, body string) (output string, err error)
 }
 
 // ErrNothingToSend is a sink's answer to a delivery that has no business there,
@@ -403,6 +412,13 @@ func (d *Dispatcher) send(q Queued) (err error) {
 			err = fmt.Errorf("the destination panicked: %v", r)
 		}
 	}()
+	if t, ok := sink.(talker); ok {
+		output, err := t.SendSaying(q.Event, q.Subject, q.Body)
+		if kerr := d.Queue.KeepOutput(q.ID, output); kerr != nil {
+			log.Printf("notify: could not keep what delivery %d was answered: %v", q.ID, kerr)
+		}
+		return err
+	}
 	return sink.Send(q.Event, q.Subject, q.Body)
 }
 

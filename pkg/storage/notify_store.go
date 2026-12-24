@@ -26,6 +26,8 @@ type Delivery struct {
 	LastError string `json:"lastError,omitempty"`
 	State     string `json:"state"` // pending | sent | dead, or held back: waiting | held | dropped (pace.go)
 	CreatedAt string `json:"createdAt"`
+	// Output is what the destination answered, a program printed.
+	Output string `json:"output,omitempty"`
 	// Event is the snapshot the sink will render. Stored inline so the
 	// dispatcher never has to read the journal.
 	Event events.Event `json:"event"`
@@ -206,7 +208,7 @@ func (s *Storage) DueDeliveries(sinkID string, limit int) ([]notify.Queued, erro
 	}
 	rows, err := s.db.Query(`
 		SELECT id, event_id, sink_id, event_json, subject, body, attempts, next_try_at,
-		       COALESCE(last_error, ''), state, created_at
+		       COALESCE(last_error, ''), state, created_at, ''
 		FROM notify_outbox
 		WHERE state = 'pending' AND sink_id = ? AND next_try_at <= ?
 		ORDER BY next_try_at, id LIMIT ?`, sinkID, rfc3339Now(), limit)
@@ -248,8 +250,12 @@ func (s *Storage) ListDeliveries(state string, limit int) ([]Delivery, error) {
 		next = `COALESCE(CASE WHEN state = 'held' THEN (SELECT closes_at FROM notify_windows w
 		                 WHERE w.grp = notify_outbox.grp) END, next_try_at)`
 	}
+	output := "output"
+	if !s.haveOutput {
+		output = "NULL"
+	}
 	query := `SELECT id, event_id, sink_id, event_json, subject, body, attempts, ` + next + `,
-	                 COALESCE(last_error, ''), state, created_at FROM notify_outbox`
+	                 COALESCE(last_error, ''), state, created_at, COALESCE(` + output + `, '') FROM notify_outbox`
 	args := []interface{}{}
 	switch state {
 	case "":
@@ -277,7 +283,7 @@ func scanDeliveries(rows *sql.Rows) ([]Delivery, error) {
 		var d Delivery
 		var snapshot string
 		if err := rows.Scan(&d.ID, &d.EventID, &d.SinkID, &snapshot, &d.Subject, &d.Body,
-			&d.Attempts, &d.NextTryAt, &d.LastError, &d.State, &d.CreatedAt); err != nil {
+			&d.Attempts, &d.NextTryAt, &d.LastError, &d.State, &d.CreatedAt, &d.Output); err != nil {
 			return nil, err
 		}
 		json.Unmarshal([]byte(snapshot), &d.Event)
@@ -413,6 +419,16 @@ func (s *Storage) Discard(ids ...int64) error {
 	}
 	which, args := oneOf(ids)
 	_, err := s.db.Exec(`DELETE FROM notify_outbox WHERE id IN `+which, args...)
+	return err
+}
+
+// KeepOutput keeps what a program printed with the delivery it was run for.
+// Part of notify.Queue.
+func (s *Storage) KeepOutput(id int64, output string) error {
+	if !s.haveOutput {
+		return nil
+	}
+	_, err := s.db.Exec(`UPDATE notify_outbox SET output = ? WHERE id = ?`, output, id)
 	return err
 }
 

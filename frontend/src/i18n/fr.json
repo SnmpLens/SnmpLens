@@ -1275,6 +1275,25 @@
       "rowWait": "attend {minutes} min",
       "rowEvery": "regroupé sur {minutes} min",
       "preview": "Alertes regroupées"
+    },
+    "program": {
+      "path": "Programme",
+      "browse": "Parcourir…",
+      "needPath": "Indiquez le programme à lancer.",
+      "runsAsYou": "Son chemin complet. Il est lancé depuis son propre dossier, avec votre compte.",
+      "runsAsService": "C’est le service système qui le lance, avec son propre compte. Il n’accepte que ce qu’un administrateur a placé dans {folder}, où personne d’autre ne peut le modifier.",
+      "args": "Arguments",
+      "argsHint": "Un par ligne, sans guillemets. Rien de l’alerte n’y est jamais ajouté.",
+      "timeout": "Durée maximale (secondes)",
+      "timeoutHint": "{max} au plus. Au-delà, le programme est arrêté et relancé plus tard.",
+      "sentTitle": "Ce que ce programme reçoit",
+      "sentStdin": "L’alerte en JSON sur son entrée standard : l’événement, un sujet et un texte, ce qu’un trap transportait, et chaque alerte d’un message qui en regroupe plusieurs.",
+      "sentEnv": "L’essentiel en variables d’environnement, de quoi écrire un petit script :",
+      "sentUntrusted": "Quiconque peut envoyer un trap à cet ordinateur choisit le contenu de certaines de ces valeurs. Dans un script, mettez toujours les variables entre guillemets doubles.",
+      "sentResult": "Un programme qui se termine avec un code autre que 0 est relancé, cinq fois au plus, puis abandonné. Ce qu’il affiche est gardé dans le journal des envois.",
+      "testTitle": "Dernier test",
+      "testRan": "Le programme s’est exécuté en {ms} ms.",
+      "testQuiet": "Il n’a rien affiché."
     }
   },
   "tray": {

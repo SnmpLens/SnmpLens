@@ -25,6 +25,7 @@ import (
 
 	"SnmpLens/internal/native/i18n"
 	"SnmpLens/internal/native/kit"
+	"SnmpLens/pkg/calc"
 	"SnmpLens/pkg/mib"
 	"SnmpLens/pkg/monitor"
 	"SnmpLens/pkg/preset"
@@ -85,7 +86,7 @@ func (n *names) of(oid string) (object, instance string) {
 // itself, so its labels are the loads at bind time.
 func discovered(w preset.Widget, oid string) string {
 	if l := w.OIDLabels[oid]; l != "" {
-		if _, err := strconv.ParseFloat(l, 64); err != nil {
+		if _, err := strconv.ParseFloat(l, 64); err != nil || calc.IsKey(oid) {
 			return l
 		}
 	}
@@ -577,7 +578,7 @@ func (u *ui) card(gtx C, key string, w preset.Widget, s storage.Session, series 
 	case preset.KindStatus:
 		u.statuses(g, w, series)
 	case preset.KindGrid:
-		u.grid(g, w, series)
+		u.grid(g, w, s, series)
 	case preset.KindChart:
 		st := u.charts[key]
 		if st == nil {
@@ -595,11 +596,11 @@ func (u *ui) card(gtx C, key string, w preset.Widget, s storage.Session, series 
 // reading is what a value or rate tile shows for one OID.
 func (u *ui) reading(w preset.Widget, oid string, series map[string][]point) (string, color.NRGBA) {
 	p := latest(series, oid)
-	if p == nil {
+	if p == nil || p.absent() {
 		return "—", u.th.C.Muted
 	}
 	if p.err != "" {
-		return p.err, u.th.C.Bad
+		return p.why(), u.th.C.Bad
 	}
 	obj, _ := u.names.of(oid)
 	if w.Kind == preset.KindRate {
@@ -639,7 +640,7 @@ func (u *ui) statuses(gtx C, w preset.Widget, series map[string][]point) {
 	}
 }
 
-func (u *ui) grid(gtx C, w preset.Widget, series map[string][]point) {
+func (u *ui) grid(gtx C, w preset.Widget, s storage.Session, series map[string][]point) {
 	width := gtx.Constraints.Max.X
 	gap := gtx.Dp(cellGap)
 	per := max(1, (width+gap)/(gtx.Dp(cellMinW)+gap))
@@ -651,9 +652,26 @@ func (u *ui) grid(gtx C, w preset.Widget, series map[string][]point) {
 		if name == "" {
 			name = instanceOf(oid)
 		}
-		word, kind := stateOf(latest(series, oid), w.Labels)
+		word, kind := cellOf(latest(series, oid), w, s.Thresholds[oid])
 		u.stateCell(gtx, image.Rect(x, y, x+cw, y+gtx.Dp(cellH)), name, word, kind, 12)
 	}
+}
+
+// cellOf is what a grid's cell says: a state's word, or a measurement, which is
+// written in the widget's unit and is bad when it leaves the band an alert is
+// raised for.
+func cellOf(p *point, w preset.Widget, band *storage.Thresholds) (string, kit.State) {
+	word, kind := stateOf(p, w.Labels)
+	if kind != kit.StateValue || w.Labels[strconv.FormatInt(int64(math.Round(*p.value)), 10)] != "" {
+		return word, kind
+	}
+	if w.Unit != "" || p.typ == calc.Type {
+		word = inUnit(w.Unit)(*p.value)
+	}
+	if classify(p.value, band) {
+		kind = kit.StateBad
+	}
+	return word, kind
 }
 
 // stateCell is StatusTile's cell: the colour on the left border only, "a

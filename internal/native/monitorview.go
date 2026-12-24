@@ -77,7 +77,7 @@ func (u *ui) fullChart(gtx C, f frame) (D, bool) {
 		}
 	}
 	if found == nil && c.hist.info != nil {
-		for _, oid := range sessionOIDs(s) {
+		for _, oid := range s.Series() {
 			if c.views["hist|"+oid] == p.full {
 				found, ch, sc = p.full, u.historyLines(s, c, oid, f.all[s.ID], c.mode.Selected), &c.past
 			}
@@ -379,10 +379,13 @@ func (u *ui) sessionCardPieces(f frame, s storage.Session) []layout.Widget {
 func (u *ui) sessionHeader(gtx C, s storage.Session, card *sessionCard, byOID map[string][]point, running bool) D {
 	th, tr := u.th, u.tr
 	c := th.C
-	oids := sessionOIDs(s)
-	names := make([]string, len(oids))
+	oids := s.Series()
+	names, tips := make([]string, len(oids)), make([]string, len(oids))
 	for i, o := range oids {
-		names[i] = u.oidShownFor(o).name
+		names[i], tips[i] = u.shownIn(s, o).name, o
+		if c, ok := s.Calc(o); ok {
+			tips[i] = names[i] + " = " + u.formulaShown(c.Formula)
+		}
 	}
 	chevron := "chevron-down"
 	if card.collapsed {
@@ -400,7 +403,7 @@ func (u *ui) sessionHeader(gtx C, s storage.Session, card *sessionCard, byOID ma
 			if s.Name != "" {
 				col, size = c.Muted, 12
 			}
-			return th.Tip(&card.oidTip, strings.Join(oids, "\n")).Layout(gtx, th.Code(size, col, strings.Join(names, ", ")).Layout)
+			return th.Tip(&card.oidTip, strings.Join(tips, "\n")).Layout(gtx, th.Code(size, col, strings.Join(names, ", ")).Layout)
 		},
 		func(gtx C) D {
 			return th.Tip(&card.copyTip, tr.T("common.copy")).Layout(gtx, func(gtx C) D { return u.smallIcon(gtx, &card.copyOID, "copy", c.Muted) })
@@ -468,7 +471,7 @@ func (u *ui) sessionHeader(gtx C, s storage.Session, card *sessionCard, byOID ma
 // describeThresholds is the band badge's tooltip: one line per OID.
 func (u *ui) describeThresholds(s storage.Session) string {
 	var lines []string
-	for _, oid := range sessionOIDs(s) {
+	for _, oid := range s.Series() {
 		t := s.Thresholds[oid]
 		if t == nil {
 			continue
@@ -483,7 +486,7 @@ func (u *ui) describeThresholds(s storage.Session) string {
 		if t.ForSeconds > 0 {
 			parts = append(parts, strconv.Itoa(t.ForSeconds)+"s")
 		}
-		lines = append(lines, u.oidShownFor(oid).name+" : "+cmpOr(strings.Join(parts, " · "), "—"))
+		lines = append(lines, u.shownIn(s, oid).name+" : "+cmpOr(strings.Join(parts, " · "), "—"))
 	}
 	return strings.Join(lines, "\n")
 }
@@ -579,7 +582,7 @@ func (u *ui) statsPanel(gtx C, st storage.SessionStats) D {
 // a piece of its own, with the OID's heading before it.
 func (u *ui) sessionCharts(s storage.Session, card *sessionCard, byOID map[string][]point) (layout.Widget, []layout.Widget) {
 	th, tr := u.th, u.tr
-	oids := sessionOIDs(s)
+	oids := s.Series()
 	stacked := len(oids) > 1 && card.layout.Selected == 1
 	charts := u.liveCharts(s, card, byOID)
 	card.liveKeys = card.liveKeys[:0]
@@ -595,7 +598,7 @@ func (u *ui) sessionCharts(s storage.Session, card *sessionCard, byOID map[strin
 	for i, lc := range charts {
 		var rows []layout.FlexChild
 		if lc.oid != "" && len(oids) > 1 {
-			rows = append(rows, layout.Rigid(func(gtx C) D { return u.oidFacet(gtx, lc.oid, true) }))
+			rows = append(rows, layout.Rigid(func(gtx C) D { return u.oidFacet(gtx, s, lc.oid, true) }))
 		}
 		if lc.companion != "" {
 			rows = append(rows, layout.Rigid(func(gtx C) D {
@@ -632,7 +635,7 @@ type liveChart struct {
 // one with an axis per OID when stacked, and the response time beside them
 // when asked.
 func (u *ui) liveCharts(s storage.Session, c *sessionCard, byOID map[string][]point) []liveChart {
-	oids := sessionOIDs(s)
+	oids := s.Series()
 	mode := c.mode.Selected
 	dark := u.m.dark()
 	labels := targetLabels(u.monitor.book)
@@ -669,15 +672,14 @@ func (u *ui) liveCharts(s storage.Session, c *sessionCard, byOID map[string][]po
 			if len(drawable) == 0 {
 				continue
 			}
-			obj, _ := u.names.of(oid)
-			label, format := u.unitFor(obj, typeOf(oid), mode)
+			label, format := u.measureOf(s, oid, typeOf(oid), mode)
 			if len(ch.spec.axes) == 0 {
 				ch.unit = label
 			}
 			axis := len(ch.spec.axes)
 			ch.spec.axes = append(ch.spec.axes, plotAxis{colour: seriesColour(drawable[0].slot, dark), format: format})
-			oidName := u.oidShownFor(oid).name
-			if th := s.Thresholds[oid]; th != nil && mode == modeRaw {
+			oidName := u.shownIn(s, oid).name
+			if th := s.Thresholds[oid]; th != nil && bandApplies(oid, mode) {
 				ch.spec.bands = append(ch.spec.bands, plotBand{th: th, axis: axis, label: oidName})
 			}
 			for _, it := range drawable {
@@ -729,8 +731,7 @@ func (u *ui) separateChart(s storage.Session, c *sessionCard, byOID map[string][
 			typ = p.typ
 		}
 	}
-	obj, _ := u.names.of(oid)
-	label, format := u.unitFor(obj, typ, mode)
+	label, format := u.measureOf(s, oid, typ, mode)
 	ch := shownChart{mode: modeNames[mode], unit: label, live: true}
 	for _, it := range seriesPlan(s, byOID, []string{oid}, false) {
 		if it.capped {
@@ -749,7 +750,7 @@ func (u *ui) separateChart(s storage.Session, c *sessionCard, byOID map[string][
 		ch.lines = append(ch.lines, l)
 	}
 	ch.spec.outages = outagesOf(ps)
-	if th := s.Thresholds[oid]; th != nil && mode == modeRaw {
+	if th := s.Thresholds[oid]; th != nil && bandApplies(oid, mode) {
 		ch.spec.bands = []plotBand{{th: th}}
 	}
 	return ch
@@ -762,7 +763,7 @@ func (u *ui) sessionTable(gtx C, s storage.Session, card *sessionCard, byOID map
 	total := pointCount(byOID)
 	return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
 		layout.Rigid(func(gtx C) D {
-			return u.readingsTable(gtx, &card.table, card.version, rows, rowOIDs, len(sessionOIDs(s)) > 1)
+			return u.readingsTable(gtx, s, &card.table, card.version, rows, rowOIDs)
 		}),
 		layout.Rigid(func(gtx C) D {
 			if total <= 100 {
@@ -776,8 +777,9 @@ func (u *ui) sessionTable(gtx C, s storage.Session, card *sessionCard, byOID map
 // readingsTable is .data-table of readings: the time, the target, the OID
 // when the session polls several, the value, its delta and rate, the
 // response time and the error.
-func (u *ui) readingsTable(gtx C, tbl *kit.Table, version int, rows []point, rowOIDs []string, multi bool) D {
+func (u *ui) readingsTable(gtx C, s storage.Session, tbl *kit.Table, version int, rows []point, rowOIDs []string) D {
 	th, tr := u.th, u.tr
+	multi := len(s.Series()) > 1
 	c := th.C
 	labels := targetLabels(u.monitor.book)
 	cols := []kit.TableColumn{
@@ -810,7 +812,7 @@ func (u *ui) readingsTable(gtx C, tbl *kit.Table, version int, rows []point, row
 			p.err,
 		}
 		if multi {
-			cells = append(cells[:2:2], append([]string{u.oidShownFor(rowOIDs[i]).name}, cells[2:]...)...)
+			cells = append(cells[:2:2], append([]string{u.shownIn(s, rowOIDs[i]).name}, cells[2:]...)...)
 		}
 		return cells[col]
 	}
@@ -827,7 +829,7 @@ func (u *ui) readingsTable(gtx C, tbl *kit.Table, version int, rows []point, row
 			return text(i, col)
 		},
 		Tint: func(i int) (color.NRGBA, bool) {
-			if rows[i].err != "" {
+			if rows[i].err != "" && !rows[i].absent() {
 				return kit.Mix(c.Bad, c.Card, 0.1), true
 			}
 			return color.NRGBA{}, false

@@ -1833,7 +1833,9 @@
       "shapeWithoutSize": "This shape has nothing to draw: a box needs a width and a height, a line needs two different ends.",
       "shapeOutsideMap": "This runs off the {axis} edge of the drawing.",
       "shapeOidNotInWidget": "{oid} is not one of this widget’s readings, so nothing would ever colour this shape.",
-      "assetName": "\"{name}\" is not a file name. A background is a file in your own backgrounds folder, named without a path."
+      "assetName": "\"{name}\" is not a file name. A background is a file in your own backgrounds folder, named without a path.",
+      "calcsNotForKind": "A \"{kind}\" widget cannot show a computed value: a value, a chart or a grid can.",
+      "calcsNeedVersion": "Computed values need formatVersion {needed}."
     },
     "costAtMost": "At most — {discovered} of these OIDs are discovered on the equipment when you bind it, so the real figures are known then and can only be lower.",
     "backgrounds": "Map backgrounds",
@@ -1844,6 +1846,20 @@
     "costWatched": "Thresholds",
     "costAlerts": "{alerting} of them are evaluated and raise an incident when breached, which your notification rules may then route to a sink; any others are drawn as a reference line only.",
     "emptyAdd": "Add a preset file to start."
+  },
+  "calc": {
+    "err": {
+      "empty": "The formula is empty.",
+      "tooLong": "The formula has {found} characters; at most {max}.",
+      "tooManyOids": "The formula reads {found} objects; at most {max}.",
+      "noOid": "The formula reads no object of the device.",
+      "notAnOid": "\"{value}\" is neither a number nor a numeric OID.",
+      "name": "No loaded MIB defines \"{value}\".",
+      "unknownFunction": "There is no function \"{name}\": rate, delta and max.",
+      "needsOid": "{name}() takes one object, and nothing else.",
+      "unexpected": "\"{found}\" is not expected at character {at}.",
+      "incomplete": "The formula stops before its end."
+    }
   },
   "dashboard": {
     "empty": "No dashboard yet.",

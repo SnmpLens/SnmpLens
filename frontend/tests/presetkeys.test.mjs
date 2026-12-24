@@ -102,6 +102,34 @@ for (const name of Object.keys(errKeys)) {
     messages.has(name) ? '' : 'orphaned: no errf in pkg/preset sends it');
 }
 
+/* --- a formula's own messages --------------------------------------------- */
+
+// pkg/calc refuses a formula by a code, calc.err.<code>, wherever it was
+// written: a preset, the Monitor form. refuse(ErrX, "name", value, …) gives
+// the placeholders.
+const calcSource = readFileSync(join(root, 'pkg', 'calc', 'calc.go'), 'utf8');
+const codes = new Map([...calcSource.matchAll(/^\s*(Err[A-Z][A-Za-z]*)\s*=\s*"([a-zA-Z]+)"$/gm)].map((m) => [m[1], m[2]]));
+check('pkg/calc yields the codes of its refusals', codes.size >= 10, `${codes.size} found`);
+
+const calcArgs = new Map([...codes.values()].map((c) => [c, new Set()]));
+for (let i = calcSource.indexOf('refuse('); i >= 0; i = calcSource.indexOf('refuse(', i + 1)) {
+  const args = callArgs(calcSource, i + 'refuse('.length);
+  const code = codes.get(args[0]);
+  if (!code) continue;
+  for (let j = 1; j + 1 < args.length; j += 2) calcArgs.get(code).add(args[j].replaceAll('"', ''));
+}
+
+const calcKeys = en.calc?.err || {};
+for (const [code, args] of calcArgs) {
+  const text = calcKeys[code];
+  const unknown = [...(text || '').matchAll(/\{([a-zA-Z]+)\}/g)].map((m) => m[1]).filter((p) => !args.has(p));
+  check(`calc.err.${code} exists and names only placeholders Go sends`, typeof text === 'string' && unknown.length === 0,
+    unknown.length ? `unknown: ${unknown.join(', ')}` : `${[...args].join(', ') || 'no args'}`);
+}
+for (const code of Object.keys(calcKeys)) {
+  check(`calc.err.${code} is a code Go sends`, calcArgs.has(code));
+}
+
 /* --- the widget kinds ----------------------------------------------------- */
 
 const kinds = [...goSource.matchAll(/Kind[A-Z][a-zA-Z]*\s*=\s*"([a-z]+)"/g)].map((m) => m[1]);

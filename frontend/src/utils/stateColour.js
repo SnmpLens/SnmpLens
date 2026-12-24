@@ -11,6 +11,8 @@
 // author gave no word for it. A state nobody named is shown as its number
 // rather than as a guess.
 
+import { isCalc } from './calcs.js';
+
 /** The most recent point for one OID, or null. */
 export function latestFor(oid, points) {
   let best = null;
@@ -28,7 +30,9 @@ export function stateOf(point) {
   if (point.value === null || point.value === undefined) {
     return { key: '', text: '—', kind: 'unknown' };
   }
-  return { key: String(Math.round(point.value)), text: '', kind: 'value' };
+  // A state is a whole number; a computed value is a measurement.
+  const scale = isCalc(point.oid) ? 10 : 1;
+  return { key: String(Math.round(point.value * scale) / scale), text: '', kind: 'value' };
 }
 
 /** The word to show, through the author's own label map. */

@@ -242,17 +242,6 @@ func (p *monitorPage) selected() []string {
 	return out
 }
 
-// sessionOIDs is what a session polls, in its order.
-func sessionOIDs(s storage.Session) []string {
-	var out []string
-	for _, o := range strings.Split(s.OID, ",") {
-		if o = strings.TrimSpace(o); o != "" {
-			out = append(out, o)
-		}
-	}
-	return out
-}
-
 // cadence is formatCadence: a poll period as an operator reads one.
 func cadence(ms int) string {
 	n := float64(ms)
@@ -391,7 +380,11 @@ func (u *ui) monitorUpdate(gtx C, f frame) {
 		}
 		u.rangeUpdate(gtx, id, c)
 		if c.copyOID.Clicked(gtx) {
-			u.copyAs(gtx, s.OID, u.tr.T("common.oid"))
+			copied := s.OIDs()
+			for _, v := range s.Calcs {
+				copied = append(copied, v.Formula)
+			}
+			u.copyAs(gtx, strings.Join(copied, ","), u.tr.T("common.oid"))
 		}
 		if c.ask.Clicked(gtx) {
 			u.askAboutSession(s, f.all[s.ID])
@@ -399,7 +392,7 @@ func (u *ui) monitorUpdate(gtx C, f frame) {
 		c.view.Update(gtx)
 		c.mode.Update(gtx)
 		if !c.autoMode {
-			if typ := firstType(sessionOIDs(s), f.all[s.ID]); typ != "" {
+			if typ := firstType(s.Series(), f.all[s.ID]); typ != "" {
 				c.autoMode = true
 				if isCounter(typ) && c.mode.Selected == modeRaw {
 					c.mode.Selected = modeRate

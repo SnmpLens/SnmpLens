@@ -188,10 +188,10 @@ func (u *ui) askAboutNode(n *mib.Node) {
 const sessionReadings = 30
 
 func (u *ui) askAboutSession(s storage.Session, byOID map[string][]point) {
-	oids := sessionOIDs(s)
+	oids := s.Series()
 	names := make([]string, len(oids))
 	for i, o := range oids {
-		names[i] = u.oidShownFor(o).name
+		names[i] = u.shownIn(s, o).name
 	}
 	lines := []string{"monitoring session of SnmpLens, id " + s.ID, "devices: " + strings.Join(s.Targets, ", "), "polled every " + cadence(s.IntervalMs)}
 	if s.Name != "" {

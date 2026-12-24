@@ -1833,7 +1833,9 @@
       "shapeWithoutSize": "Cette forme n’a rien à dessiner : une boîte a besoin d’une largeur et d’une hauteur, une ligne de deux extrémités distinctes.",
       "shapeOutsideMap": "Ceci dépasse le bord {axis} du dessin.",
       "shapeOidNotInWidget": "{oid} ne fait pas partie des valeurs de ce widget : rien ne colorerait jamais cette forme.",
-      "assetName": "« {name} » n’est pas un nom de fichier. Un fond est un fichier de votre dossier de fonds, nommé sans chemin."
+      "assetName": "« {name} » n’est pas un nom de fichier. Un fond est un fichier de votre dossier de fonds, nommé sans chemin.",
+      "calcsNotForKind": "Un widget « {kind} » ne peut pas afficher une valeur calculée : une valeur, un graphique ou une grille le peuvent.",
+      "calcsNeedVersion": "Les valeurs calculées demandent formatVersion {needed}."
     },
     "costAtMost": "Au plus — {discovered} de ces OID sont découverts sur l'équipement au moment de la liaison : les chiffres réels sont connus à ce moment-là et ne peuvent qu'être inférieurs.",
     "backgrounds": "Fonds de carte",
@@ -1844,6 +1846,20 @@
     "costWatched": "Seuils",
     "costAlerts": "{alerting} d’entre eux sont évalués et ouvrent un incident en cas de dépassement, que vos règles de notification peuvent ensuite router vers une destination ; les autres ne sont qu’une ligne de repère.",
     "emptyAdd": "Ajoutez un fichier de preset pour commencer."
+  },
+  "calc": {
+    "err": {
+      "empty": "La formule est vide.",
+      "tooLong": "La formule compte {found} caractères ; {max} au maximum.",
+      "tooManyOids": "La formule lit {found} objets ; {max} au maximum.",
+      "noOid": "La formule ne lit aucun objet de l’équipement.",
+      "notAnOid": "« {value} » n’est ni un nombre ni un OID numérique.",
+      "name": "Aucune MIB chargée ne définit « {value} ».",
+      "unknownFunction": "La fonction « {name} » n’existe pas : rate, delta et max.",
+      "needsOid": "{name}() prend un objet, et rien d’autre.",
+      "unexpected": "« {found} » n’est pas attendu au caractère {at}.",
+      "incomplete": "La formule s’arrête avant sa fin."
+    }
   },
   "dashboard": {
     "empty": "Aucun tableau de bord pour l'instant.",

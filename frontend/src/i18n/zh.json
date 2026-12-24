@@ -1833,7 +1833,9 @@
       "shapeWithoutSize": "这个形状没有可绘制的内容：矩形需要宽和高，线段需要两个不同的端点。",
       "shapeOutsideMap": "这超出了绘图的 {axis} 边缘。",
       "shapeOidNotInWidget": "{oid} 不是此部件的读数之一，因此这个形状永远不会被着色。",
-      "assetName": "“{name}”不是文件名。背景是您自己背景文件夹中的文件，名称不含路径。"
+      "assetName": "“{name}”不是文件名。背景是您自己背景文件夹中的文件，名称不含路径。",
+      "calcsNotForKind": "“{kind}”部件不能显示计算值：数值、图表或状态网格可以。",
+      "calcsNeedVersion": "计算值需要 formatVersion {needed}。"
     },
     "costAtMost": "至多如此 —— 其中 {discovered} 个 OID 在绑定时于设备上发现，实际数字届时确定，且只会更少。",
     "backgrounds": "地图背景",
@@ -1844,6 +1846,20 @@
     "costWatched": "阈值",
     "costAlerts": "其中 {alerting} 个会被评估，越界时开启事件，您的通知规则可将其路由到目的地；其余仅作为参考线绘制。",
     "emptyAdd": "请添加一个预设文件。"
+  },
+  "calc": {
+    "err": {
+      "empty": "公式为空。",
+      "tooLong": "公式有 {found} 个字符；最多 {max} 个。",
+      "tooManyOids": "公式读取 {found} 个对象；最多 {max} 个。",
+      "noOid": "公式没有读取设备的任何对象。",
+      "notAnOid": "“{value}”既不是数字，也不是数字 OID。",
+      "name": "已加载的 MIB 都没有定义“{value}”。",
+      "unknownFunction": "没有函数“{name}”：只有 rate、delta 和 max。",
+      "needsOid": "{name}() 只接受一个对象。",
+      "unexpected": "第 {at} 个字符处不应出现“{found}”。",
+      "incomplete": "公式不完整。"
+    }
   },
   "dashboard": {
     "empty": "尚无仪表板。",

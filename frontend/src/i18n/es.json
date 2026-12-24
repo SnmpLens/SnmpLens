@@ -1833,7 +1833,9 @@
       "shapeWithoutSize": "Esta forma no tiene nada que dibujar: una caja necesita ancho y alto, y una línea dos extremos distintos.",
       "shapeOutsideMap": "Esto se sale del borde {axis} del dibujo.",
       "shapeOidNotInWidget": "{oid} no es una de las lecturas de este widget, así que nada colorearía nunca esta forma.",
-      "assetName": "«{name}» no es un nombre de archivo. Un fondo es un archivo de su carpeta de fondos, nombrado sin ruta."
+      "assetName": "«{name}» no es un nombre de archivo. Un fondo es un archivo de su carpeta de fondos, nombrado sin ruta.",
+      "calcsNotForKind": "Un widget «{kind}» no puede mostrar un valor calculado: un valor, un gráfico o una rejilla sí.",
+      "calcsNeedVersion": "Los valores calculados necesitan formatVersion {needed}."
     },
     "costAtMost": "Como máximo — {discovered} de estos OID se descubren en el equipo al vincularlo, así que las cifras reales se conocen entonces y solo pueden ser menores.",
     "backgrounds": "Fondos de mapa",
@@ -1844,6 +1846,20 @@
     "costWatched": "Umbrales",
     "costAlerts": "{alerting} de ellos se evalúan y abren un incidente al superarse, que sus reglas de notificación pueden enrutar a un destino; los demás son solo una línea de referencia.",
     "emptyAdd": "Añada un archivo de preset para empezar."
+  },
+  "calc": {
+    "err": {
+      "empty": "La fórmula está vacía.",
+      "tooLong": "La fórmula tiene {found} caracteres; {max} como máximo.",
+      "tooManyOids": "La fórmula lee {found} objetos; {max} como máximo.",
+      "noOid": "La fórmula no lee ningún objeto del equipo.",
+      "notAnOid": "«{value}» no es ni un número ni un OID numérico.",
+      "name": "Ninguna MIB cargada define «{value}».",
+      "unknownFunction": "No existe la función «{name}»: rate, delta y max.",
+      "needsOid": "{name}() toma un objeto y nada más.",
+      "unexpected": "«{found}» no se espera en el carácter {at}.",
+      "incomplete": "La fórmula termina antes de tiempo."
+    }
   },
   "dashboard": {
     "empty": "Aún no hay panel.",

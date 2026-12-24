@@ -1,4 +1,5 @@
 import { findNodeByOid } from './mibTree';
+import { calcName, isCalc } from './calcs.js';
 
 /**
  * Turn a raw OID into something an operator can read.
@@ -46,6 +47,8 @@ export function buildMibPath(node) {
 export function resolveOidDisplay(oid, nodes) {
   const raw = String(oid || '');
   if (!raw) return { node: null, name: '', path: '', index: '', oid: raw };
+  // Not in the cache below: a name can be learnt after the tree was.
+  if (isCalc(raw)) return { node: null, name: calcName(raw), path: '', index: '', oid: raw };
 
   const store = cacheFor(nodes);
   if (store && store.has(raw)) return store.get(raw);

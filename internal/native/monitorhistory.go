@@ -12,6 +12,7 @@ import (
 
 	"SnmpLens/internal/native/icon"
 	"SnmpLens/internal/native/kit"
+	"SnmpLens/pkg/calc"
 	"SnmpLens/pkg/storage"
 )
 
@@ -171,7 +172,6 @@ func (h *historyRange) byOID(first string) map[string][]point {
 // reads them — a line per target, the first eight.
 func (u *ui) historyLines(s storage.Session, c *sessionCard, oid string, live map[string][]point, mode int) shownChart {
 	h := &c.hist
-	obj, _ := u.names.of(oid)
 	labels := targetLabels(u.monitor.book)
 	dark := u.m.dark()
 	ch := shownChart{mode: modeNames[mode]}
@@ -180,7 +180,7 @@ func (u *ui) historyLines(s storage.Session, c *sessionCard, oid string, live ma
 		if ps := live[oid]; len(ps) > 0 {
 			typ = ps[len(ps)-1].typ
 		}
-		label, format := u.unitFor(obj, typ, mode)
+		label, format := u.measureOf(s, oid, typ, mode)
 		ch.unit = label
 		var order []string
 		by := map[string][]sample{}
@@ -199,11 +199,11 @@ func (u *ui) historyLines(s storage.Session, c *sessionCard, oid string, live ma
 				continue
 			}
 			v := b.AvgValue
-			switch mode {
-			case modeRate:
-				v = b.AvgRate
-			case modeLatency:
+			switch {
+			case mode == modeLatency:
 				v = b.AvgLatency
+			case mode == modeRate && !calc.IsKey(oid):
+				v = b.AvgRate
 			}
 			by[b.Target] = append(by[b.Target], sample{at, v})
 		}
@@ -212,14 +212,14 @@ func (u *ui) historyLines(s storage.Session, c *sessionCard, oid string, live ma
 		}
 		return ch
 	}
-	ps := h.byOID(sessionOIDs(s)[0])[oid]
+	ps := h.byOID(s.Series()[0])[oid]
 	typ := ""
 	for _, p := range ps {
 		if p.typ != "" {
 			typ = p.typ
 		}
 	}
-	label, format := u.unitFor(obj, typ, mode)
+	label, format := u.measureOf(s, oid, typ, mode)
 	ch.unit = label
 	for _, it := range seriesPlan(s, live, []string{oid}, false) {
 		if it.capped {
@@ -235,7 +235,7 @@ func (u *ui) historyLines(s storage.Session, c *sessionCard, oid string, live ma
 		ch.lines = append(ch.lines, l)
 	}
 	ch.spec.outages = outagesOf(ps)
-	if th := s.Thresholds[oid]; th != nil && mode == modeRaw {
+	if th := s.Thresholds[oid]; th != nil && bandApplies(oid, mode) {
 		ch.spec.bands = []plotBand{{th: th}}
 	}
 	return ch
@@ -250,7 +250,7 @@ func (u *ui) historyBlock(gtx C, s storage.Session, c *sessionCard, live map[str
 	}
 	th, tr := u.th, u.tr
 	col := th.C
-	oids := sessionOIDs(s)
+	oids := s.Series()
 	title := tr.T("monitor.historicalData")
 	if h.info.aggregated {
 		title += " — " + tr.T("monitor.aggregatedBy", "bucket", h.info.bucketSec)
@@ -273,7 +273,7 @@ func (u *ui) historyBlock(gtx C, s storage.Session, c *sessionCard, live map[str
 	for i, oid := range oids {
 		oid := oid
 		if len(oids) > 1 {
-			rows = append(rows, layout.Rigid(func(gtx C) D { return u.oidFacet(gtx, oid, i > 0) }))
+			rows = append(rows, layout.Rigid(func(gtx C) D { return u.oidFacet(gtx, s, oid, i > 0) }))
 		}
 		rows = append(rows, layout.Rigid(func(gtx C) D {
 			ch := u.historyLines(s, c, oid, live, c.mode.Selected)
@@ -284,7 +284,7 @@ func (u *ui) historyBlock(gtx C, s storage.Session, c *sessionCard, live map[str
 	if h.showTable && len(h.points) > 0 {
 		rows = append(rows, layout.Rigid(func(gtx C) D {
 			return layout.Inset{Top: 10}.Layout(gtx, func(gtx C) D {
-				return u.readingsTable(gtx, &h.table, h.version, h.points, h.oids, len(oids) > 1)
+				return u.readingsTable(gtx, s, &h.table, h.version, h.points, h.oids)
 			})
 		}))
 	}
@@ -296,21 +296,24 @@ func (u *ui) historyBlock(gtx C, s storage.Session, c *sessionCard, live map[str
 }
 
 // oidFacet is .oid-facet-label: which OID the chart under it draws.
-func (u *ui) oidFacet(gtx C, oid string, spaced bool) D {
+func (u *ui) oidFacet(gtx C, s storage.Session, oid string, spaced bool) D {
 	th := u.th
 	c := th.C
 	top := unit.Dp(0)
 	if spaced {
 		top = 12
 	}
-	shown := u.oidShownFor(oid)
+	shown, under := u.shownIn(s, oid), oid
+	if calc.IsKey(oid) {
+		under = shown.tip
+	}
 	return layout.Inset{Top: top, Bottom: 4}.Layout(gtx, func(gtx C) D {
 		return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
 			layout.Rigid(func(gtx C) D { return icon.Layout(gtx, "route", 12, c.Muted) }),
 			layout.Rigid(layout.Spacer{Width: 5}.Layout),
 			layout.Rigid(th.Label(12, c.TextLight, shown.name).Bold().Layout),
 			layout.Rigid(layout.Spacer{Width: 8}.Layout),
-			layout.Rigid(th.Code(11, c.Muted, oid).Layout),
+			layout.Flexed(1, th.Code(11, c.Muted, under).Layout),
 		)
 	})
 }

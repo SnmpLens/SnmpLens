@@ -8,6 +8,7 @@
   import Icon from '../Icon.svelte';
   import { seriesColor, chartChrome, MAX_SERIES, STATUS, seriesPlan } from '../utils/chartPalette';
   import { inferUnit } from '../utils/snmpUnits';
+  import { fieldFor } from '../utils/calcs.js';
   import { anonMode, anonymizeIp } from '../utils/anonymize';
   import { targetLabels } from '../stores/targetLabels';
   import { mibStore } from '../stores/mibStore';
@@ -101,8 +102,6 @@
     dispatch('range', { min: chart.scales.x.min, max: chart.scales.x.max });
   }
 
-  const FIELD = { raw: 'value', delta: 'delta', rate: 'rate', latency: 'responseTimeMs' };
-
   function snmpTypeOf(s) {
     const p = (s?.results || []).find((r) => r.snmpType && (!oid || (r.oid || s?.oid) === oid));
     return p ? p.snmpType : '';
@@ -132,7 +131,6 @@
   function buildStacked(s, m) {
     const dark = theme !== 'light';
     const source = s?.results || [];
-    const field = FIELD[m] || 'value';
     const datasets = [];
     const axes = [];
 
@@ -153,6 +151,7 @@
       if (!drawable.length) return;
 
       const scoped = source.filter((r) => (r.oid || s?.oid) === o);
+      const field = fieldFor(o, m);
       const axisId = 'y' + i;
       const type = (scoped.find((r) => r.snmpType) || {}).snmpType || '';
       axes.push({
@@ -195,7 +194,7 @@
   // Points keep their null holes: a failed poll must BREAK the line, never be
   // bridged — a line interpolated across an outage reads as perfectly healthy.
   function buildDatasets(s, m, override, bucketed) {
-    const field = FIELD[m] || 'value';
+    const field = fieldFor(oid || s?.oid, m);
     const dark = theme !== 'light';
 
     if (bucketed && bucketed.length) {
@@ -207,7 +206,7 @@
           .filter((b) => b.target === target)
           .map((b) => ({
             x: Date.parse(b.timestamp),
-            y: m === 'rate' ? b.avgRate : m === 'latency' ? b.avgLatency : b.avgValue,
+            y: field === 'rate' ? b.avgRate : m === 'latency' ? b.avgLatency : b.avgValue,
           })),
         borderColor: seriesColor(idx, dark),
         backgroundColor: seriesColor(idx, dark),

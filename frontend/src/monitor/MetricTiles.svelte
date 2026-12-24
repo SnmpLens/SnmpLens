@@ -3,6 +3,7 @@
   import Icon from '../Icon.svelte';
   import { seriesColor, seriesPlan } from '../utils/chartPalette';
   import { inferUnit } from '../utils/snmpUnits';
+  import { fieldFor, isCalc } from '../utils/calcs.js';
   import { anonMode, anonymizeIp } from '../utils/anonymize';
   import { targetLabels } from '../stores/targetLabels';
   import { mibStore } from '../stores/mibStore';
@@ -27,7 +28,6 @@
   /** Visible x-window reported by the chart, {min,max} in ms. */
   export let range = null;
 
-  const FIELD = { raw: 'value', delta: 'delta', rate: 'rate', latency: 'responseTimeMs' };
   const SPARK_POINTS = 40;
 
   // Counts are cardinalities, not measurements: they must not wear the metric's
@@ -54,7 +54,6 @@
   // other, and this component already has it.
   function buildTiles(s, m, _hidden, _scope, _range, _stats, _layout, _theme, tree, t) {
     const source = s?.results || [];
-    const field = FIELD[m] || 'value';
     const dark = theme !== 'light';
 
     // Target order per OID mirrors the chart (first appearance in the data).
@@ -80,6 +79,7 @@
           if (!item || item.capped) return;
           if (hiddenSet.has(item.key)) return;
           const colorIdx = item.colorIndex;
+          const field = fieldFor(o, m);
 
           const series = source.filter((r) => r.target === target && (r.oid || s?.oid) === o);
           if (!series.length) return;
@@ -112,7 +112,7 @@
             summary,
             spark: recent,
             trend,
-            failing: !!(lastPoint && (lastPoint.error || lastPoint.value === null)),
+            failing: !!(lastPoint && (lastPoint.error || (lastPoint.value === null && !isCalc(o)))),
             outOfRange,
           });
         });

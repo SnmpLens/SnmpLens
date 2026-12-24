@@ -458,6 +458,10 @@ func (d *settingsDialog) escape() {
 		s.editor.open = false
 	case s.pendingDelete != "":
 		s.pendingDelete = ""
+	case d.notify.sink != nil:
+		d.notify.sink = nil
+	case d.notify.route != nil:
+		d.notify.route = nil
 	default:
 		d.open = false
 	}

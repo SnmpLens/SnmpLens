@@ -124,6 +124,11 @@ type Host interface {
 	NotifySaveProgram(cfg notify.SinkConfig) (notify.SinkConfig, error)
 	NotifyRestoreProgram(cfg notify.SinkConfig) (bool, error)
 	NotifyTestProgram(cfg notify.SinkConfig) (engine.ProgramRun, error)
+	// NotifyTryRules and NotifySendTrial try the rules on an alert that did not
+	// happen, and send it marked as a test: the native window's, and a message
+	// to somebody else is never the renderer's to write.
+	NotifyTryRules(t engine.RuleTrial) (engine.TrialOutcome, error)
+	NotifySendTrial(t engine.RuleTrial, sinkID string) (engine.ProgramRun, error)
 	// RecentHistory is the newest n entries of the query history: the native
 	// window's Operations tab lists five, and reading every entry with every
 	// walk it holds, across the service's pipe, to show five is not a read.

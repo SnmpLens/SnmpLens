@@ -3,6 +3,9 @@ package simulator
 import (
 	"bytes"
 	"fmt"
+	"net/netip"
+	"slices"
+	"strings"
 
 	"github.com/gosnmp/gosnmp"
 )
@@ -67,4 +70,53 @@ func WriteSnmprec(pdus []gosnmp.SnmpPDU) (data []byte, left int) {
 		fmt.Fprintln(&b, line)
 	}
 	return b.Bytes(), left
+}
+
+// SnmpwalkLines writes varbinds as snmpwalk prints them with -On, less the
+// leading dot, for a person to read and to change: ReadWalk reads them back.
+// One it has no form for is left out.
+func SnmpwalkLines(pdus []gosnmp.SnmpPDU) string {
+	var b strings.Builder
+	for _, p := range pdus {
+		if v, ok := snmpwalkValue(p); ok {
+			fmt.Fprintf(&b, "%s = %s\n", strings.TrimPrefix(p.Name, "."), v)
+		}
+	}
+	return strings.TrimSuffix(b.String(), "\n")
+}
+
+func snmpwalkValue(p gosnmp.SnmpPDU) (string, bool) {
+	octets, _ := p.Value.([]byte)
+	if s, ok := p.Value.(string); ok {
+		octets = []byte(s)
+	}
+	switch p.Type {
+	case gosnmp.Integer:
+		return fmt.Sprintf("INTEGER: %v", p.Value), true
+	case gosnmp.Counter32:
+		return fmt.Sprintf("Counter32: %v", p.Value), true
+	case gosnmp.Gauge32, gosnmp.Uinteger32:
+		return fmt.Sprintf("Gauge32: %v", p.Value), true
+	case gosnmp.Counter64:
+		return fmt.Sprintf("Counter64: %v", p.Value), true
+	case gosnmp.TimeTicks:
+		return fmt.Sprintf("Timeticks: (%v)", p.Value), true
+	case gosnmp.ObjectIdentifier:
+		return "OID: " + strings.TrimPrefix(string(octets), "."), true
+	case gosnmp.IPAddress:
+		if a, ok := netip.AddrFromSlice(octets); ok && a.Is4() {
+			return "IpAddress: " + a.String(), true
+		}
+		if a, err := netip.ParseAddr(string(octets)); err == nil && a.Is4() {
+			return "IpAddress: " + a.String(), true
+		}
+	case gosnmp.OctetString:
+		if !slices.ContainsFunc(octets, func(b byte) bool { return b < ' ' || b > '~' }) {
+			return `STRING: "` + string(octets) + `"`, true
+		}
+		return fmt.Sprintf("Hex-STRING: % X", octets), true
+	case gosnmp.Opaque:
+		return fmt.Sprintf("Opaque: % X", octets), true
+	}
+	return "", false
 }

@@ -254,6 +254,14 @@ func (s *Switch) NotifyTestProgram(cfg notify.SinkConfig) (engine.ProgramRun, er
 	return s.Current().NotifyTestProgram(cfg)
 }
 
+func (s *Switch) NotifyTryRules(t engine.RuleTrial) (engine.TrialOutcome, error) {
+	return s.Current().NotifyTryRules(t)
+}
+
+func (s *Switch) NotifySendTrial(t engine.RuleTrial, sinkID string) (engine.ProgramRun, error) {
+	return s.Current().NotifySendTrial(t, sinkID)
+}
+
 func (s *Switch) RecentHistory(n int) ([]map[string]interface{}, error) {
 	return s.Current().RecentHistory(n)
 }

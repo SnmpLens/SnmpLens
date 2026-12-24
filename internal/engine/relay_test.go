@@ -302,7 +302,7 @@ func TestTheTestReachesTheOtherManager(t *testing.T) {
 		t.Fatal(err)
 	}
 	got := journalled(t, next, events.CategoryTrap, 1)[0]
-	if payload, _ := next.EventsPayload(got.ID); !strings.Contains(payload, "SnmpLens test notification") {
+	if payload, _ := next.EventsPayload(got.ID); !strings.Contains(payload, "[TEST] SnmpLens test notification") {
 		t.Errorf("it carries %s", payload)
 	}
 

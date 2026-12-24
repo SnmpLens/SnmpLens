@@ -363,7 +363,11 @@ func TestAnUnansweredInformIsTriedAgain(t *testing.T) {
 		{Version: "v3", V3: alice, ReceiverEngineID: []byte(engineB)},
 	} {
 		f.Host, f.Port, f.Inform, f.Timeout = "127.0.0.1", quiet.LocalAddr().(*net.UDPAddr).Port, true, 50*time.Millisecond
-		err := f.Send(TestRelay(), "")
+		test, err := TestRelay("[TEST] nothing happened", "", "")
+		if err != nil {
+			t.Fatal(err)
+		}
+		err = f.Send(test, "")
 		var p interface{ Permanent() bool }
 		var unanswered net.Error
 		if errors.As(err, &p) || !errors.As(err, &unanswered) || strings.Contains(err.Error(), "\n") {

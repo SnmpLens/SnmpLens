@@ -346,6 +346,18 @@ func (c *Client) NotifyTestProgram(cfg notify.SinkConfig) (engine.ProgramRun, er
 	return r0, err
 }
 
+func (c *Client) NotifyTryRules(t engine.RuleTrial) (engine.TrialOutcome, error) {
+	var r0 engine.TrialOutcome
+	err := c.call("NotifyTryRules", []any{t}, &r0)
+	return r0, err
+}
+
+func (c *Client) NotifySendTrial(t engine.RuleTrial, sinkID string) (engine.ProgramRun, error) {
+	var r0 engine.ProgramRun
+	err := c.call("NotifySendTrial", []any{t, sinkID}, &r0)
+	return r0, err
+}
+
 func (c *Client) RecentHistory(n int) ([]map[string]interface{}, error) {
 	var r0 []map[string]interface{}
 	err := c.call("RecentHistory", []any{n}, &r0)

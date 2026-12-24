@@ -203,6 +203,7 @@ type windowSource interface {
 	mibSettingsSource
 	presetSettingsSource
 	notifySettingsSource
+	ruleTesterSource
 	backupSettingsSource
 	simulatorSource
 	librarySource

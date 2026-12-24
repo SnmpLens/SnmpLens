@@ -2476,6 +2476,17 @@ non-ASCII subject over ~300 characters used to arrive as a bare ellipsis. Redact
 event when the delivery is QUEUED, not only to the rendered text, because the webhook embeds the whole event as
 JSON.
 
+**The rules are tried without anything happening** (`internal/engine/trial.go`, `internal/native/ruletester.go`,
+`design/rule-tester.md`): an alert made up or taken from the journal, what each rule makes of it, what each destination
+would be sent. What explains and what decides are one thing: `conditions` in `route.go` is the table `Matches` and
+`Unmet` both read, `Choose` is `ReadRules` with the rules that take it kept, and `whyNot` and `paceOf` are the router's
+own, so a condition added to a rule is explained the day it is applied. A trial touches neither the journal, the outbox,
+`openIncidents` nor `relayMemory`. **Whatever is sent to try something says it is a test** (`events.Event.Test`,
+`testmark.go`), a destination's Test button included: `RenderTest` marks what is read and what a program reads, and a
+webhook whose template is the whole request and shows the mark nowhere is refused (`ErrNoTestMark`), never sent without
+it. Another manager is sent a trap of SnmpLens's own (`TestRelay`), never the one tried, which it would take for real.
+Both calls are `remote.Host`'s and not bound: one sends a message whose text is the caller's.
+
 **A trap destination sends on what was received** (`pkg/notify/trap.go`, `pkg/snmp/forward.go`,
 `internal/engine/relay.go`), in v1, v2c or v3, as a trap or an INFORM, and nothing else: an event of SnmpLens's own has
 no OID to go under, so a rule that says everything sends it only `CategoryTrap`. The journal's payload is written for

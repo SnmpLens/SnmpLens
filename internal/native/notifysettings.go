@@ -61,6 +61,7 @@ type notifyForm struct {
 
 	addSyslog, addWebhook, addEmail, addTrap widget.Clickable
 	addProgram, addRoute, refresh            widget.Clickable
+	try                                      widget.Clickable
 	filters                                  [6]widget.Clickable
 	rows                                     map[string]*notifyRowClicks
 	retry                                    map[int64]*widget.Clickable
@@ -241,6 +242,9 @@ func (u *ui) updateNotify(gtx C) {
 	if f.addRoute.Clicked(gtx) && len(f.sinks) > 0 {
 		u.openRouteEditor(notify.Route{Enabled: true, Priority: 100, Pace: notify.Pace{Ends: true}})
 	}
+	if f.try.Clicked(gtx) && len(f.routes) > 0 {
+		u.openRuleTester(nil, nil)
+	}
 	for _, r := range f.routes {
 		c, r := row("route:"+r.ID), r
 		if c.edit.Clicked(gtx) {
@@ -323,7 +327,9 @@ func (u *ui) notifySection(gtx C) D {
 	}
 
 	routes := []layout.Widget{
-		head(h4(tr.T("notify.routesTitle")), small(&f.addRoute, "+ "+tr.T("notify.addRoute"), len(f.sinks) == 0)),
+		head(h4(tr.T("notify.routesTitle")),
+			th.Button(&f.try, kit.Secondary, tr.T("native.trial.open")).WithIcon("zap").Smaller().Off(len(f.routes) == 0).Layout,
+			small(&f.addRoute, "+ "+tr.T("notify.addRoute"), len(f.sinks) == 0)),
 		u.sub(tr.T("notify.routesHint")),
 	}
 	switch {
@@ -578,7 +584,7 @@ type routeEditor struct {
 	clearQuiet                                   widget.Clickable
 	enabled, stop                                widget.Bool
 	pace                                         paceForm
-	cancel, save                                 widget.Clickable
+	cancel, save, try                            widget.Clickable
 	saving                                       bool
 }
 
@@ -686,9 +692,10 @@ func (u *ui) updateRouteEditor(gtx C) {
 	}
 	e.severity.Update(gtx, len(routeSeverities)+1)
 	e.pace.update(gtx)
-	if e.save.Clicked(gtx) && !e.saving {
+	save, try := e.save.Clicked(gtx), e.try.Clicked(gtx)
+	if (save || try) && !e.saving {
 		r := e.route()
-		if r.Name == "" {
+		if save && r.Name == "" {
 			u.m.tell(message{key: "notify.nameRequired"}, kit.StateBad)
 			return
 		}
@@ -698,6 +705,10 @@ func (u *ui) updateRouteEditor(gtx C) {
 			return
 		}
 		r.Pace = pace
+		if try {
+			u.openRuleTester(&r, nil)
+			return
+		}
 		e.saving = true
 		src, gen := u.app, f.gen
 		go func() {
@@ -800,6 +811,7 @@ func (u *ui) routeEditorDialog(gtx C) {
 		},
 		func(gtx C) D {
 			return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
+				layout.Rigid(th.Button(&e.try, kit.Tertiary, tr.T("native.trial.try")).WithIcon("zap").Off(e.saving).Layout),
 				layout.Flexed(1, func(gtx C) D { return D{Size: gtx.Constraints.Min} }),
 				layout.Rigid(th.Button(&e.cancel, kit.Secondary, tr.T("common.cancel")).Layout),
 				layout.Rigid(layout.Spacer{Width: 10}.Layout),

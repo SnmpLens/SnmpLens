@@ -7,6 +7,8 @@ import (
 	"sync"
 	"time"
 
+	"github.com/gosnmp/gosnmp"
+
 	"SnmpLens/pkg/events"
 	"SnmpLens/pkg/notify"
 	"SnmpLens/pkg/program"
@@ -110,35 +112,31 @@ func (eng *Engine) NotifyTestProgram(cfg notify.SinkConfig) (ProgramRun, error) 
 	if err := notify.ValidateProgram(cfg.Program); err != nil {
 		return ProgramRun{}, err
 	}
-	sink := notify.ProgramSink{Name: cfg.Name, Config: cfg.Program, Allowed: eng.programs.Check, Test: true}
-	e, in := testProgramInput()
-	began := time.Now()
-	output, err := sink.SendSaying(e, "", in.String())
-	run := ProgramRun{Output: output, TookMs: time.Since(began).Milliseconds()}
+	e, carried, err := testLinkDown()
 	if err != nil {
-		run.Error = err.Error()
+		return ProgramRun{}, err
 	}
-	return run, nil
+	began := time.Now()
+	output, err := eng.sendTest(cfg, "", e, carried)
+	return ranTest(began, output, err), nil
 }
 
-// testProgramInput is a linkDown that did not happen: what a program is most
-// often written for, with the port to read in it.
-func testProgramInput() (events.Event, notify.ProgramInput) {
+// testLinkDown is a linkDown that did not happen, with what it carries: what a
+// program is most often written for, with the port to read in it.
+func testLinkDown() (events.Event, string, error) {
 	e := notify.SampleEvent(events.CategoryTrap)
-	e.ID, e.Seq = "test-"+generateEventCorrID(), 0
-	e.SessionID, e.SessionName = "", ""
+	e.SessionID, e.SessionName, e.CorrID = "", "", ""
 	e.Summary = "SnmpLens test notification"
-	e.Params["ifIndex"], e.Params["varbinds"] = "3", 5
-	in := notify.NewProgramInput(e)
-	in.Test = true
-	in.Varbinds = []snmp.Varbind{
-		{OID: "1.3.6.1.2.1.1.3.0", Type: "TimeTicks", Value: 8640000},
-		{OID: "1.3.6.1.6.3.1.1.4.1.0", Type: "ObjectIdentifier", Value: e.OID},
-		{OID: "1.3.6.1.2.1.2.2.1.1.3", Type: "Integer", Value: 3},
-		{OID: "1.3.6.1.2.1.2.2.1.7.3", Type: "Integer", Value: 1},
-		{OID: "1.3.6.1.2.1.2.2.1.8.3", Type: "Integer", Value: 2},
+	const ifEntry = "1.3.6.1.2.1.2.2.1."
+	carried, err := snmp.KeepTrap(e.OID, []gosnmp.SnmpPDU{
+		{Name: ifEntry + "1.3", Type: gosnmp.Integer, Value: 3},
+		{Name: ifEntry + "7.3", Type: gosnmp.Integer, Value: 1},
+		{Name: ifEntry + "8.3", Type: gosnmp.Integer, Value: 2},
+	})
+	if err == nil {
+		e, err = snmp.DescribeTrap(e, carried)
 	}
-	return e, in
+	return e, carried, err
 }
 
 // testStoredProgram is what the renderer's test button does: it runs the

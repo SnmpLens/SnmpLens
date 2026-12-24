@@ -2,6 +2,7 @@ package monitor
 
 import (
 	"context"
+	"slices"
 	"sync"
 	"testing"
 	"time"
@@ -301,6 +302,63 @@ func TestABandIsMovedWithoutARestart(t *testing.T) {
 	for i, p := range points {
 		if i > 0 && (p.Delta == nil || *p.Delta != 5) {
 			t.Errorf("reading %d lost what it is compared with: %+v", i, p)
+		}
+	}
+}
+
+// A session given something else to poll goes on: what it already read keeps
+// its last samples, what it no longer reads is forgotten, and what is new is
+// read without waiting for a period that may be an hour.
+func TestWhatIsPolledChangesWithoutARestart(t *testing.T) {
+	c := &collector{}
+	var mu sync.Mutex
+	var changes [][2][]string
+	s := NewScheduler()
+	s.Persist = c.persist
+	s.OnChange = func(was, is SessionSpec) {
+		mu.Lock()
+		defer mu.Unlock()
+		changes = append(changes, [2][]string{was.OIDs, is.OIDs})
+	}
+	defer s.StopAll()
+	spec := SessionSpec{ID: "s", OIDs: []string{"1.1", "1.2"}, Targets: []string{"a"}, Interval: minInterval, Fetch: counterFetch(5)}
+	if s.Change(spec) {
+		t.Error("a session that is not running was changed")
+	}
+	s.Start(spec)
+	count := func(oid string) (n int) {
+		points, _, _ := c.snapshot()
+		for _, p := range points {
+			if p.OID == oid {
+				n++
+			}
+		}
+		return n
+	}
+	waitFor(t, func() bool { return count("1.2") > 0 }, "a first round")
+	spec.OIDs = []string{"1.1", "1.3"}
+	spec.Interval = time.Hour
+	if !s.Change(spec) {
+		t.Fatal("a running session was not changed")
+	}
+	waitFor(t, func() bool { return count("1.3") > 0 }, "the new reading, an hour early")
+	mu.Lock()
+	if len(changes) != 1 || !slices.Equal(changes[0][0], []string{"1.1", "1.2"}) || !slices.Equal(changes[0][1], spec.OIDs) {
+		t.Errorf("said %v", changes)
+	}
+	mu.Unlock()
+	gone := count("1.2")
+
+	spec.OIDs, spec.Interval = []string{"1.1", "1.2", "1.3"}, minInterval
+	s.Change(spec)
+	waitFor(t, func() bool { return count("1.2") > gone+1 }, "a reading put back")
+	points, _, _ := c.snapshot()
+	n := map[string]int{}
+	for _, p := range points {
+		n[p.OID]++
+		first := n[p.OID] == 1 || p.OID == "1.2" && n[p.OID] == gone+1
+		if first != (p.Delta == nil) {
+			t.Errorf("reading %d of %s: delta %v", n[p.OID], p.OID, p.Delta)
 		}
 	}
 }

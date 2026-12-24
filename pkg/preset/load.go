@@ -63,6 +63,9 @@ func Parse(data []byte) (Preset, []Error) {
 	if err := json.Unmarshal(data, &p); err != nil {
 		return p, []Error{errf("", "notJson", map[string]string{"detail": clip(err.Error())})}
 	}
+	for i := range p.Widgets {
+		p.Widgets[i].From = nil // the binding's to say
+	}
 	return p, Validate(p)
 }
 

@@ -74,7 +74,14 @@ func (eng *Engine) MonitorDeleteSession(sessionID string) error {
 			return fmt.Errorf("the session was kept: its stored credentials could not be removed: %w", err)
 		}
 	}
-	return eng.storage.DeleteSession(sessionID)
+	was, unknown := eng.findSession(sessionID)
+	if err := eng.storage.DeleteSession(sessionID); err != nil {
+		return err
+	}
+	if unknown == nil {
+		eng.unwatch(eng.specFor(was), monitor.SessionSpec{ID: was.ID, Name: was.Name}) // an incident of it would never end
+	}
+	return nil
 }
 
 // MonitorGetStats returns aggregate statistics for a monitoring session.

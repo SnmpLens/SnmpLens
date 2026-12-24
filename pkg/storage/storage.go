@@ -570,29 +570,42 @@ func (s *Storage) UpdateSessionConn(id, snmpVersion string, conn *SessionConn) e
 	return err
 }
 
-// UpdateSessionPreset replaces the dashboard a session was created from and the
-// bands that come with it. What it polls is in its own columns and stays.
-func (s *Storage) UpdateSessionPreset(id string, bound *SessionPreset, thresholds map[string]*Thresholds) error {
+// UpdateSessionBoard replaces a dashboard: what it is called, what it polls,
+// computes and watches, and how it is drawn. Its samples are kept by the
+// session's ID and by what they are of, so they stay, those of a reading it no
+// longer takes included.
+func (s *Storage) UpdateSessionBoard(sess Session) error {
 	if !s.sessionsHavePreset {
 		return fmt.Errorf("this database keeps no dashboard")
 	}
-	presetJSON, err := json.Marshal(bound)
+	presetJSON, err := json.Marshal(sess.Preset)
 	if err != nil {
 		return err
 	}
-	var bandsJSON []byte
-	if len(thresholds) > 0 {
-		if bandsJSON, err = json.Marshal(thresholds); err != nil {
+	var bandsJSON, calcsJSON []byte
+	if len(sess.Thresholds) > 0 {
+		if bandsJSON, err = json.Marshal(sess.Thresholds); err != nil {
 			return err
 		}
 	}
-	res, err := s.db.Exec(`UPDATE sessions SET preset = ?, thresholds = ? WHERE id = ?`,
-		string(presetJSON), nullableString(bandsJSON), id)
+	set := `name = ?, oid = ?, interval_ms = ?, preset = ?, thresholds = ?`
+	args := []any{nullableString([]byte(sess.Name)), sess.OID, sess.IntervalMs, string(presetJSON), nullableString(bandsJSON)}
+	if s.sessionsHaveCalcs {
+		if len(sess.Calcs) > 0 {
+			if calcsJSON, err = json.Marshal(sess.Calcs); err != nil {
+				return err
+			}
+		}
+		set, args = set+`, calcs = ?`, append(args, nullableString(calcsJSON))
+	} else if len(sess.Calcs) > 0 {
+		return errors.New("this database cannot keep computed values")
+	}
+	res, err := s.db.Exec(`UPDATE sessions SET `+set+` WHERE id = ?`, append(args, sess.ID)...)
 	if err != nil {
 		return err
 	}
 	if n, err := res.RowsAffected(); err == nil && n == 0 {
-		return fmt.Errorf("unknown monitoring session %q", id)
+		return fmt.Errorf("unknown monitoring session %q", sess.ID)
 	}
 	return nil
 }
@@ -915,7 +928,7 @@ func (s *Storage) GetSessionStats(sessionID string) (SessionStats, error) {
 			MAX(value),
 			AVG(value),
 			AVG(response_time_ms),
-			SUM(CASE WHEN error IS NOT NULL AND error != '' THEN 1 ELSE 0 END)
+			COALESCE(SUM(CASE WHEN error IS NOT NULL AND error != '' THEN 1 ELSE 0 END), 0)
 		FROM data_points WHERE session_id = ?
 	`, sessionID).Scan(
 		&stats.TotalPoints,
@@ -959,8 +972,14 @@ func (s *Storage) Cleanup(olderThan time.Duration) (int64, []string, error) {
 // deleteEmptyInactiveSessions removes finished sessions that hold no data, and
 // says which ones it removed. Selected before the delete rather than after, in
 // one transaction, so the list matches what was actually removed.
+//
+// A dashboard is kept, stopped and empty as it is: somebody may have made it
+// here, and it is nowhere else.
 func (s *Storage) deleteEmptyInactiveSessions() ([]string, error) {
-	const where = `active = 0 AND id NOT IN (SELECT DISTINCT session_id FROM data_points)`
+	where := `active = 0 AND id NOT IN (SELECT DISTINCT session_id FROM data_points)`
+	if s.sessionsHavePreset {
+		where += ` AND COALESCE(preset, '') IN ('', 'null')`
+	}
 
 	tx, err := s.db.Begin()
 	if err != nil {

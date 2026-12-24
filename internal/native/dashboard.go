@@ -1,6 +1,7 @@
 package native
 
 import (
+	"context"
 	"image"
 	"math"
 	"slices"
@@ -19,15 +20,23 @@ import (
 	"gioui.org/widget"
 	"gioui.org/widget/material"
 
+	"SnmpLens/internal/app"
+	"SnmpLens/internal/engine"
 	"SnmpLens/internal/native/kit"
 	"SnmpLens/pkg/events"
+	"SnmpLens/pkg/mib"
 	"SnmpLens/pkg/preset"
 	"SnmpLens/pkg/storage"
 )
 
 // dashSource is what the Dashboard asks of the application.
 type dashSource interface {
-	SetWidgets(sessionID string, widgets []preset.Widget) (storage.Session, error)
+	SetBoard(sessionID string, b engine.Board) (storage.Session, error)
+	CreateBoard(target string, b engine.Board) (storage.Session, error)
+	DraftPreset(file, target string) (engine.Board, error)
+	ReadWidget(ctx context.Context, target string, w preset.Widget) (app.WidgetRead, error)
+	FindObjects(text string, limit int) []mib.ObjectInfo
+	TableOf(oid string) (*mib.TableInfo, error)
 	LoadSeries(sessionID string, oids []string, from, to string, stepSec int) ([]storage.Bucket, error)
 	LoadStates(sessionID string, oids []string, from, to string, stepSec int, states bool) ([]storage.StateBucket, error)
 	DeviceEvents(targets []string, f events.Filter) (events.Page, error)
@@ -55,6 +64,14 @@ type dashPage struct {
 	// events are what the boards' events widgets show (dashnotes.go).
 	events map[eventsKey]*dashEvents
 	form   *widgetForm
+	// draft is the board being arranged (dashedit.go), adding the widget being
+	// added to it (dashadd.go), and starting, saving and deleting the dialogs
+	// about a whole board (dashnew.go).
+	draft    *boardDraft
+	adding   *addForm
+	starting *newBoard
+	asking   *boardQuestion
+	bar      struct{ create, edit, keep, remove, begin barButton }
 	// keys remembers groupKey, by the snapshot it was worked out of: a
 	// session's is replaced and never written.
 	keys map[*storage.SessionPreset]string
@@ -104,6 +121,12 @@ func (p *dashPage) keyOf(s *storage.SessionPreset) string {
 type dashCard struct {
 	set, live, enlarge, png, csv widget.Clickable
 	setTip, fullTip              kit.Tip
+	// What its card offers while the board is arranged, how wide that is, and
+	// where the pointer takes it.
+	shows, copy, remove          widget.Clickable
+	showsTip, copyTip, removeTip kit.Tip
+	toolsW                       int
+	over, corner                 byte
 	st                           chartState
 	scope                        scope
 	// zoom is what was read of the window zoomed into, by session.
@@ -170,8 +193,11 @@ func (u *ui) periodText(d time.Duration) string {
 
 // drawingOf is widget i of the board shown, or w in its place.
 func (u *ui) drawingOf(f frame, i int, w *preset.Widget, card *dashCard) drawing {
-	b := f.board
-	d := drawing{w: *w, view: w.Drawn(), readings: b.readings(i, f.series), several: b.several(), card: card, sessions: b.sessions}
+	return u.drawingIn(f.board, f.series, i, w, card)
+}
+
+func (u *ui) drawingIn(b board, series map[string]map[string][]point, i int, w *preset.Widget, card *dashCard) drawing {
+	d := drawing{w: *w, view: w.Drawn(), readings: b.readings(i, series), several: b.several(), card: card, sessions: b.sessions}
 	cadence := 0
 	for _, s := range b.sessions {
 		cadence = max(cadence, s.IntervalMs/1000)
@@ -232,13 +258,21 @@ func (d drawing) asks() pastOf {
 // drawn on the twelve-column grid.
 func (u *ui) dashboardPage(gtx C, f frame) D {
 	p := &u.dash
+	u.targetsNow(gtx)
 	for _, b := range f.boards {
 		if clickOf(p.tabs, b.key).Clicked(gtx) {
 			p.sel, p.full = b.key, ""
 			f = u.snapshot()
 		}
 	}
-	if len(f.boards) == 0 {
+	if u.boardsUpdate(gtx, f) {
+		f = u.snapshot()
+	}
+	if p.draft != nil && u.draftUpdate(gtx, f) {
+		f = u.snapshot()
+	}
+	defer u.boardDialogs(gtx, f)
+	if len(f.boards) == 0 && p.draft == nil {
 		if p.make.Clicked(gtx) {
 			u.askToMakePreset()
 		}
@@ -248,11 +282,11 @@ func (u *ui) dashboardPage(gtx C, f frame) D {
 					return u.label(gtx, 14, u.th.C.Muted, u.say(f.status), font.Normal, text.Middle)
 				}),
 				layout.Rigid(func(gtx C) D {
-					if !u.m.assist.found {
-						return D{}
+					buttons := []func(C) D{u.th.Button(&p.bar.begin.click, kit.Primary, u.tr.T("native.dash.newBoard")).WithIcon("plus").Layout}
+					if u.m.assist.found {
+						buttons = append(buttons, u.th.Button(&p.make, kit.Secondary, u.tr.T("native.assistant.makeButton")).WithIcon("message-square").Layout)
 					}
-					return layout.Inset{Top: 14}.Layout(gtx,
-						u.th.Button(&p.make, kit.Secondary, u.tr.T("native.assistant.makeButton")).WithIcon("message-square").Layout)
+					return layout.Inset{Top: 14}.Layout(gtx, func(gtx C) D { return kit.Flow(gtx, 10, buttons...) })
 				}),
 			)
 		})
@@ -280,7 +314,12 @@ func (u *ui) dashboardPage(gtx C, f frame) D {
 	}
 
 	dims := layout.Flex{Axis: layout.Vertical}.Layout(gtx,
-		layout.Rigid(func(gtx C) D { return u.boardBar(gtx, f, ds) }),
+		layout.Rigid(func(gtx C) D {
+			if p.draft != nil {
+				return u.draftBar(gtx, f)
+			}
+			return u.boardBar(gtx, f, ds)
+		}),
 		layout.Flexed(1, func(gtx C) D {
 			for i, d := range ds {
 				if p.full == cardKey(f.board, i) && d.w.Kind == preset.KindChart {
@@ -315,10 +354,19 @@ func (u *ui) dashboardPage(gtx C, f frame) D {
 						layout.Rigid(func(gtx C) D {
 							// What is far out of sight is not drawn: forty
 							// charts would be drawn for the three on screen.
-							seen := image.Pt(p.list.Position.Offset-top-view/2, p.list.Position.Offset-top+view*3/2)
-							return u.board(gtx, f, ds, seen)
+							from := p.list.Position.Offset - top
+							seen := image.Pt(from-view/2, from+view*3/2)
+							if p.draft != nil {
+								return u.draftBoard(gtx, ds, seen, image.Pt(from, from+view))
+							}
+							return u.board(gtx, ds, seen)
 						}),
-						layout.Rigid(func(gtx C) D { return u.boardNote(gtx, f.board) }),
+						layout.Rigid(func(gtx C) D {
+							if p.draft != nil {
+								return D{}
+							}
+							return u.boardNote(gtx, f.board)
+						}),
 					)
 					return layout.Flex{Axis: layout.Vertical}.Layout(gtx, children...)
 				})
@@ -331,7 +379,14 @@ func (u *ui) dashboardPage(gtx C, f frame) D {
 	return dims
 }
 
-func cardKey(b board, i int) string { return b.key + "/" + trim(float64(i)) }
+// cardKey is by the widget's own number while the board is arranged, when its
+// place among them changes.
+func cardKey(b board, i int) string {
+	if i < len(b.ids) {
+		return b.key + "/w" + trim(float64(b.ids[i]))
+	}
+	return b.key + "/" + trim(float64(i))
+}
 
 // boardNote says where the dashboard comes from and what changing the file
 // does, which is nothing.
@@ -381,8 +436,9 @@ func (u *ui) boardBar(gtx C, f frame, ds []drawing) D {
 				return layout.Inset{Top: 4, Left: 10, Right: 10}.Layout(gtx, th.Select(&p.period, choices...).Wide(190).Layout)
 			}),
 			layout.Rigid(func(gtx C) D {
-				return layout.Inset{Top: 11}.Layout(gtx, func(gtx C) D { return u.pill(gtx, state, col, kit.Mix(col, c.Card, 0.15)) })
+				return layout.Inset{Top: 11, Right: 6}.Layout(gtx, func(gtx C) D { return u.pill(gtx, state, col, kit.Mix(col, c.Card, 0.15)) })
 			}),
+			layout.Rigid(func(gtx C) D { return layout.Inset{Top: 4}.Layout(gtx, u.boardButtons) }),
 		)
 	})
 }
@@ -500,79 +556,75 @@ const (
 	cellGap = 6  // dp
 )
 
-// board draws the cards of the page between seen.X and seen.Y.
-func (u *ui) board(gtx C, f frame, ds []drawing, seen image.Point) D {
-	ws := make([]preset.Widget, len(ds))
-	for i, d := range ds {
-		ws[i] = d.w
-	}
-	cells := place(ws)
-	W := gtx.Constraints.Max.X
+// gridOf lays the cards out: rows size themselves to what is in them, none
+// under what floor says it is.
+func (u *ui) gridOf(gtx C, ds []drawing, cells []cell, floor []int) grid {
 	gap := gtx.Dp(gridGap)
-	colW := float64(W-11*gap) / 12
-	widthOf := func(c cell) int { return int(math.Round(colW*float64(c.w))) + (c.w-1)*gap }
-
-	rows := 0
-	for _, c := range cells {
-		rows = max(rows, c.y+c.h)
-	}
-	rowH := make([]int, rows)
-	for i := range rowH {
-		rowH[i] = gtx.Dp(minRowH)
-	}
-	for r := range rowH {
+	g := grid{cells: cells, gap: gap, colW: float64(gtx.Constraints.Max.X-11*gap) / 12, spare: gtx.Dp(minRowH)}
+	g.rowH = make([]int, bottom(cells))
+	for r := range g.rowH {
 		// Under a heading and nothing else, a row is as high as it.
 		over, headings := 0, 0
 		for i, c := range cells {
 			if c.y <= r && r < c.y+c.h {
 				over++
-				if isHeading(ws[i]) {
+				if isHeading(ds[i].w) {
 					headings++
 				}
 			}
 		}
-		if over > 0 && over == headings {
-			rowH[r] = 0
+		if over == 0 || over > headings {
+			g.rowH[r] = g.spare
+		}
+		if r < len(floor) {
+			g.rowH[r] = max(g.rowH[r], floor[r])
 		}
 	}
 	// One-row widgets first, then taller ones grow their last row if what
 	// they span is not enough — roughly what a CSS grid's auto rows do.
-	order := make([]int, len(ws))
+	order := make([]int, len(ds))
 	for i := range order {
 		order[i] = i
 	}
 	sort.SliceStable(order, func(a, b int) bool { return cells[order[a]].h < cells[order[b]].h })
 	for _, i := range order {
 		c := cells[i]
-		need := u.natural(gtx, ds[i], widthOf(c))
+		need := u.natural(gtx, ds[i], g.widthOf(c.w))
 		have := (c.h - 1) * gap
 		for r := c.y; r < c.y+c.h; r++ {
-			have += rowH[r]
+			have += g.rowH[r]
 		}
 		if need > have {
-			rowH[c.y+c.h-1] += need - have
+			g.rowH[c.y+c.h-1] += need - have
 		}
 	}
-	tops := make([]int, rows+1)
-	for r := 0; r < rows; r++ {
-		tops[r+1] = tops[r] + rowH[r] + gap
+	g.tops = make([]int, len(g.rowH)+1)
+	for r, h := range g.rowH {
+		g.tops[r+1] = g.tops[r] + h + gap
 	}
+	return g
+}
 
+// board draws the cards of the page between seen.X and seen.Y.
+func (u *ui) board(gtx C, ds []drawing, seen image.Point) D {
+	ws := make([]preset.Widget, len(ds))
 	for i, d := range ds {
-		c := cells[i]
-		x := int(math.Round(float64(c.x) * (colW + float64(gap))))
-		y := tops[c.y]
-		h := tops[c.y+c.h] - gap - y
-		if y > seen.Y || y+h < seen.X {
-			continue
-		}
-		stack := op.Offset(image.Pt(x, y)).Push(gtx.Ops)
-		g := gtx
-		g.Constraints = layout.Exact(image.Pt(widthOf(c), h))
-		u.card(g, d, true)
-		stack.Pop()
+		ws[i] = d.w
 	}
-	return D{Size: image.Pt(W, max(0, tops[rows]-gap))}
+	g := u.gridOf(gtx, ds, place(ws), nil)
+	for i, d := range ds {
+		if r := g.rect(g.cells[i]); r.Min.Y <= seen.Y && r.Max.Y >= seen.X {
+			u.cardAt(gtx, d, r, func(gtx C, width int) int { return u.cardTools(gtx, d, width) })
+		}
+	}
+	return D{Size: image.Pt(gtx.Constraints.Max.X, g.height())}
+}
+
+// cardAt draws a card in a rectangle of the board.
+func (u *ui) cardAt(gtx C, d drawing, r image.Rectangle, tools func(C, int) int) {
+	defer op.Offset(r.Min).Push(gtx.Ops).Pop()
+	gtx.Constraints = layout.Exact(r.Size())
+	u.card(gtx, d, tools)
 }
 
 // natural is the height a widget's content needs at a width, in pixels: rows
@@ -619,8 +671,9 @@ func (u *ui) natural(gtx C, d drawing, width int) int {
 }
 
 // card draws a widget in its frame: its title, what sets it, and what it
-// shows. Without tools it is the one being set, shown over its options.
-func (u *ui) card(gtx C, d drawing, tools bool) {
+// shows. tools draws what it offers in a width and says how much of it that
+// takes; there are none on the one being set, shown over its options.
+func (u *ui) card(gtx C, d drawing, tools func(gtx C, width int) int) {
 	size := gtx.Constraints.Min
 	c := u.th.C
 	if isHeading(d.w) {
@@ -635,8 +688,8 @@ func (u *ui) card(gtx C, d drawing, tools bool) {
 	pad := gtx.Dp(cardPad)
 	inner := image.Pt(size.X-2*pad, size.Y-2*pad-gtx.Dp(titleH))
 	right := 0
-	if tools {
-		right = u.cardTools(gtx, d, size.X)
+	if tools != nil {
+		right = tools(gtx, size.X)
 	}
 	u.labelAt(gtx, pad, pad, max(0, inner.X-right), 12, c.Muted, strings.ToUpper(d.w.Title), font.Bold, text.Start)
 
@@ -693,6 +746,12 @@ func (u *ui) cardTools(gtx C, d drawing, width int) int {
 	items = append(items, layout.Rigid(func(gtx C) D {
 		return u.th.Tip(&card.setTip, u.tr.T("native.dash.set")).Layout(gtx, func(gtx C) D { return u.smallIcon(gtx, &card.set, "sliders-horizontal", c.Muted) })
 	}))
+	return u.atTitle(gtx, width, items)
+}
+
+// atTitle draws items at the right of a card's title, and gives back their
+// width.
+func (u *ui) atTitle(gtx C, width int, items []layout.FlexChild) int {
 	m := op.Record(gtx.Ops)
 	g := gtx
 	g.Constraints = layout.Constraints{Max: image.Pt(width, gtx.Dp(30))}
@@ -801,6 +860,9 @@ func (u *ui) readBack(f frame, ds []drawing) {
 			continue
 		}
 		for _, r := range d.readings {
+			if r.session.ID == newBoardID {
+				continue // nothing of it is anywhere yet
+			}
 			k := pastKey{r.session.ID, d.period, d.asks()}
 			w := wants[k]
 			if w == nil {

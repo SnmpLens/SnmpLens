@@ -225,6 +225,15 @@ func (u *ui) snapshot() frame {
 			f.series[s.ID] = maps.Clone(u.m.series[s.ID])
 		}
 	}
+	if d := u.dash.draft; d != nil {
+		for _, s := range d.sessions {
+			if f.series == nil {
+				f.series = map[string]map[string][]point{}
+			}
+			f.series[s.ID] = maps.Clone(u.m.series[s.ID])
+		}
+		d.over(&f)
+	}
 	return f
 }
 

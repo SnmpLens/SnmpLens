@@ -142,15 +142,10 @@ func (u *ui) shortcuts(gtx C, class widthClass) {
 			if e.Name == key.NameEscape {
 				u.network.traffic.watch = nil
 			}
-		case (u.dash.form != nil || u.dash.full != "") && tabs[u.tab.Selected].id == tabDashboard:
-			// The options first, then the chart shown alone.
-			if e.Name != key.NameEscape {
-				continue
-			}
-			if u.dash.form != nil {
-				u.dash.form = nil
-			} else {
-				u.dash.full = ""
+		case (u.dash.modal() || u.dash.full != "") && tabs[u.tab.Selected].id == tabDashboard:
+			// What is over the page first, then the chart shown alone.
+			if e.Name == key.NameEscape {
+				u.dash.escape()
 			}
 		case u.monitor.calc != nil && tabs[u.tab.Selected].id == tabMonitor:
 			if e.Name == key.NameEscape {

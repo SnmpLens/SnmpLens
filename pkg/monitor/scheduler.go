@@ -4,7 +4,9 @@ import (
 	"context"
 	"fmt"
 	"log"
+	"maps"
 	"runtime/debug"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -107,6 +109,11 @@ type Scheduler struct {
 	// goroutine, so a handler that blocks delays that session's next round —
 	// which is why it fires once per episode rather than once per tick.
 	OnOverrun func(o Overrun)
+	// OnChange says that a running session polls something else from its next
+	// round (Change). Called on the poll goroutine, between two rounds: whoever
+	// closes what was open about a reading no longer asked for is not undone by
+	// a round still on its way.
+	OnChange func(was, is SessionSpec)
 	// Now is injectable so tests are not at the mercy of the wall clock.
 	Now func() time.Time
 }
@@ -118,9 +125,12 @@ type handle struct {
 	// goroutine. Buffered, and sent to without blocking, because the caller is
 	// a bound method on the Wails thread and must never wait on a poll.
 	accept chan struct{}
-	// bands are the ones the next round is judged by, when they were changed
-	// since the last (SetThresholds).
-	bands atomic.Pointer[map[string]*Threshold]
+	// spec is what the session was last told to poll, under Scheduler.mu, and
+	// next the same while the loop has not taken it. changed wakes the loop
+	// when what is asked of the device moved, and not only what is made of it.
+	spec    SessionSpec
+	next    atomic.Pointer[SessionSpec]
+	changed chan struct{}
 }
 
 // NewScheduler returns an idle scheduler.
@@ -130,6 +140,7 @@ func NewScheduler() *Scheduler {
 
 // lastSample remembers the previous reading of one series, for delta and rate.
 type lastSample struct {
+	oid   string
 	value float64
 	at    time.Time
 	typ   string
@@ -151,13 +162,17 @@ func (s *Scheduler) Start(spec SessionSpec) {
 		return
 	}
 	ctx, cancel := context.WithCancel(context.Background())
-	h := &handle{cancel: cancel, done: make(chan struct{}), accept: make(chan struct{}, 1)}
+	h := &handle{cancel: cancel, done: make(chan struct{}), accept: make(chan struct{}, 1), spec: spec, changed: make(chan struct{}, 1)}
 	s.running[spec.ID] = h
 	s.mu.Unlock()
 
 	go s.loop(ctx, h, spec)
 	s.notifyStateChange()
 }
+
+// changeGap is how long after a round the next may come early, for a session
+// that was just told to poll something else.
+const changeGap = 5 * time.Second
 
 // startSpreadWindow bounds how late a first poll can be.
 //
@@ -253,10 +268,33 @@ func (s *Scheduler) loop(ctx context.Context, h *handle, spec SessionSpec) {
 		}
 	}
 
-	round := func() {
-		if b := h.bands.Swap(nil); b != nil {
-			spec.Thresholds = *b
+	take := func() {
+		n := h.next.Swap(nil)
+		if n == nil {
+			return
 		}
+		was := spec
+		spec = *n
+		polled, _ = spec.polled()
+		asked := make(map[string]bool, len(polled))
+		for _, oid := range polled {
+			asked[strings.TrimPrefix(oid, ".")] = true
+		}
+		maps.DeleteFunc(last, func(_ string, l lastSample) bool { return !asked[strings.TrimPrefix(l.oid, ".")] })
+		guard.rebase(spec.Interval)
+		if s.OnChange != nil {
+			s.OnChange(was, spec)
+		}
+	}
+	var began time.Time
+	var soon <-chan time.Time
+	round := func() {
+		soon, began = nil, time.Now()
+		select {
+		case <-h.changed: // this round's
+		default:
+		}
+		take()
 		report(guard.observe(s.safeTick(ctx, spec, last)))
 		recadence()
 	}
@@ -266,6 +304,17 @@ func (s *Scheduler) loop(ctx context.Context, h *handle, spec SessionSpec) {
 		select {
 		case <-ctx.Done():
 			return
+		case <-h.changed:
+			// Whoever added a reading is looking for it, and a session may be
+			// read once an hour. Not at once: a rate over the moment since the
+			// last round is mostly how long the device took to answer.
+			gap := min(spec.Interval, changeGap)
+			take()
+			recadence()
+			soon = time.After(min(spec.Interval, gap) - time.Since(began))
+		case <-soon:
+			ticker.Reset(effective)
+			round()
 		case <-h.accept:
 			// Answered while backed off, so the cadence is restored now rather
 			// than at the next round — which can be eight periods away.
@@ -373,7 +422,7 @@ func (s *Scheduler) tick(ctx context.Context, spec SessionSpec, last map[string]
 					}
 				}
 			}
-			last[key] = lastSample{value: *r.Value, at: now, typ: r.SnmpType}
+			last[key] = lastSample{oid: oid, value: *r.Value, at: now, typ: r.SnmpType}
 		} else {
 			// A failed poll breaks the series: the next delta must not
 			// span the outage as though nothing happened.
@@ -447,8 +496,30 @@ func (s *Scheduler) SetThresholds(sessionID string, bands map[string]*Threshold)
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if h := s.running[sessionID]; h != nil {
-		h.bands.Store(&bands)
+		h.spec.Thresholds = bands
+		spec := h.spec
+		h.next.Store(&spec)
 	}
+}
+
+// Change gives a running session something else to poll, in place as
+// SetThresholds does: what it goes on reading keeps its last samples, and every
+// rate its next value. It says whether the session is running.
+func (s *Scheduler) Change(spec SessionSpec) bool {
+	spec.Interval = max(spec.Interval, minInterval)
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	h := s.running[spec.ID]
+	if h == nil {
+		return false
+	}
+	h.spec = spec
+	h.next.Store(&spec)
+	select {
+	case h.changed <- struct{}{}:
+	default:
+	}
+	return true
 }
 
 // Stop ends one session and waits for its goroutine, so a caller that stops

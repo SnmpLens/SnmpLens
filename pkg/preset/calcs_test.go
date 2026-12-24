@@ -85,7 +85,7 @@ func TestAComputedValueIsAWidgetsReading(t *testing.T) {
 
 func TestAComputedValueSharesItsWidget(t *testing.T) {
 	const load, count = "1.3.6.1.2.1.25.3.3.1.2.{#}", "1.3.6.1.2.1.25.1.6.0"
-	w := Widget{Kind: KindChart, Title: "Load", Discover: &Discover{Walk: "1.3.6.1.2.1.25.3.3.1.2"},
+	w := Widget{Kind: KindChart, Title: "Load", Discover: &Discover{Walk: "1.3.6.1.2.1.25.3.2.1.3"},
 		OIDs: []string{load, count}, Calcs: []Calc{{Name: "idle", Formula: "100 - " + load}, {Name: "half", Formula: count + " / 2"}}}
 	// Eight curves, two of them the fixed ones: three rows of two.
 	if n := discoverInstanceLimit(w); n != 3 {
@@ -96,6 +96,13 @@ func TestAComputedValueSharesItsWidget(t *testing.T) {
 	if got := m.Widgets[0]; len(got.OIDs) != 6 || got.OIDs[2] != count || got.OIDLabels[got.OIDs[3]] != "a idle" || got.OIDLabels[got.OIDs[5]] != "half" ||
 		got.OIDLabels["1.3.6.1.2.1.25.3.3.1.2.1"] != "a" {
 		t.Errorf("%v, %v", got.OIDs, got.OIDLabels)
+	}
+
+	// Found by the column it shows, a row is not called by the load it had.
+	w.Discover.Walk = "1.3.6.1.2.1.25.3.3.1.2"
+	e = ExpandWidget(w, []Instance{{Suffix: "1", Label: "12"}, {Suffix: "2", Label: "7"}})
+	if got := e.OIDLabels["1.3.6.1.2.1.25.3.3.1.2.1"]; got != "" {
+		t.Errorf("the first processor is called %q", got)
 	}
 }
 

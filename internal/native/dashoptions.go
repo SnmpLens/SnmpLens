@@ -18,7 +18,6 @@ import (
 
 	"SnmpLens/internal/native/kit"
 	"SnmpLens/pkg/preset"
-	"SnmpLens/pkg/storage"
 )
 
 // The options of a widget, set over the dashboard it is on: a dialog showing
@@ -439,60 +438,46 @@ func (u *ui) saveWidget(f frame, e *widgetForm) {
 		e.problems = []string{u.tr.T("native.dash.notNumber")}
 		return
 	}
-	type change struct {
-		id           string
-		widgets, was []preset.Widget
-	}
-	var changes []change
-	for _, s := range f.board.sessions {
-		ws := slices.Clone(s.Preset.Widgets)
-		own := ws[e.index]
-		set := w
-		set.OIDs, set.OIDLabels, set.Calcs, set.Rows, set.Discover = own.OIDs, own.OIDLabels, own.Calcs, own.Rows, own.Discover
+	all := make([][]preset.Widget, len(f.board.sessions))
+	for k, s := range f.board.sessions {
+		all[k] = slices.Clone(s.Preset.Widgets)
+		set, own := w, all[k][e.index]
+		set.OIDs, set.OIDLabels, set.Calcs, set.Rows, set.Discover, set.From = own.OIDs, own.OIDLabels, own.Calcs, own.Rows, own.Discover, own.From
 		set.Map, set.Layout = own.Map, own.Layout
-		ws[e.index] = set
-		changes = append(changes, change{s.ID, ws, s.Preset.Widgets})
+		all[k][e.index] = set
 	}
-	for _, p := range preset.CheckDrawing(changes[0].widgets) {
+	for _, p := range preset.CheckDrawing(all[0]) {
 		e.problems = append(e.problems, u.tr.T(p.Message, presetArgs(p.Args)...))
 	}
 	if len(e.problems) > 0 {
 		return
 	}
+	if d := u.dash.draft; d != nil {
+		// Written with the rest, when the dashboard is.
+		s := d.step().clone()
+		s.widgets = all
+		d.take(s)
+		u.dash.form = nil
+		return
+	}
+	changes := make([]boardChange, len(all))
+	for k, s := range f.board.sessions {
+		was := boardWas(s)
+		to := was
+		to.Widgets = all[k]
+		changes[k] = boardChange{s.ID, to, was}
+	}
 	e.saving = true
-	src := u.app
-	go func() {
-		var done []storage.Session
-		var err error
-		for i, c := range changes {
-			var s storage.Session
-			if s, err = src.SetWidgets(c.id, c.widgets); err != nil {
-				// All of them or none: devices drawn differently are no
-				// longer one dashboard.
-				done = done[:0]
-				for _, c := range changes[:i] {
-					if s, back := src.SetWidgets(c.id, c.was); back == nil {
-						done = append(done, s)
-					}
-				}
-				break
-			}
-			done = append(done, s)
+	u.writeBoards(changes, func(err error) {
+		e.saving = false
+		if err != nil {
+			e.problems = []string{err.Error()}
+			return
 		}
-		u.m.post(func() {
-			for _, s := range done {
-				u.m.putSession(s)
-			}
-			e.saving = false
-			if err != nil {
-				e.problems = []string{err.Error()}
-				return
-			}
-			if u.dash.form == e {
-				u.dash.form = nil
-			}
-		})
-	}()
+		if u.dash.form == e {
+			u.dash.form = nil
+		}
+	})
 }
 
 // widgetFormDrawing is the widget as the form has it, over the readings of the
@@ -570,7 +555,7 @@ func (u *ui) widgetTrial(gtx C, d drawing) D {
 	w := gtx.Constraints.Max.X
 	h := min(max(u.natural(gtx, d, w), gtx.Dp(minRowH)), gtx.Constraints.Max.Y*45/100)
 	gtx.Constraints = layout.Exact(image.Pt(w, h))
-	u.card(gtx, d, false)
+	u.card(gtx, d, nil)
 	return D{Size: image.Pt(w, h)}
 }
 

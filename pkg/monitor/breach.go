@@ -12,6 +12,7 @@
 package monitor
 
 import (
+	"errors"
 	"fmt"
 	"sync"
 	"time"
@@ -226,6 +227,42 @@ func (e *Evaluator) Ingest(sessionID, sessionName string, samples []Sample, thre
 	}
 
 	return firstErr
+}
+
+// Unwatch closes what is open about the readings a session no longer takes:
+// nothing would ever say they are back in range, and whoever was told of the
+// incident would wait for its end for good. called is what a reading is called.
+func (e *Evaluator) Unwatch(sessionID, sessionName string, watched func(oid string) bool, called func(oid string) string) error {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	var errs []error
+	for key, epi := range e.episodes {
+		if epi.SessionID != sessionID || watched(epi.OID) {
+			continue
+		}
+		if epi.FiredAt != "" {
+			name := called(epi.OID)
+			errs = append(errs, e.Record(events.Event{
+				Ts:          time.Now().UTC().Format(time.RFC3339),
+				Category:    events.CategoryThreshold,
+				Kind:        events.KindThresholdUnwatched,
+				Severity:    events.SevInfo.String(),
+				State:       events.StateResolved,
+				Source:      epi.Target,
+				OID:         epi.OID,
+				SessionID:   sessionID,
+				SessionName: sessionName,
+				DedupKey:    epi.DedupKey,
+				CorrID:      epi.CorrID,
+				TitleKey:    "events.kind." + events.KindThresholdUnwatched,
+				Params:      map[string]any{"target": epi.Target, "oid": name},
+				Summary:     fmt.Sprintf("%s on %s is no longer watched", name, epi.Target),
+			}, ""))
+		}
+		delete(e.episodes, key)
+		errs = append(errs, e.DeleteEpi(key))
+	}
+	return errors.Join(errs...)
 }
 
 func (e *Evaluator) emitThresholdOpened(sessionID, sessionName string, s Sample, epi *EpisodeRecord, bound float64, th *Threshold, heldSeconds int) error {

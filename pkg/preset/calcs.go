@@ -42,6 +42,10 @@ func kindTakesCalcs(kind string) bool {
 	return false
 }
 
+// TakesCalcs says whether a kind shows computed values in its own right, which a
+// table does through its columns.
+func TakesCalcs(kind string) bool { return kindTakesCalcs(kind) }
+
 // readings are what the widget shows: its OIDs, and its computed values by
 // their key, or by their formula while it is a template.
 func (w Widget) readings() []string {

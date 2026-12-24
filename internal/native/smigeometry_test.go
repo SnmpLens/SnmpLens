@@ -174,13 +174,6 @@ func nearColour(c color.Color, want color.NRGBA) bool {
 	return d(r, want.R)+d(g, want.G)+d(b, want.B) < 60
 }
 
-func abs(x int) int {
-	if x < 0 {
-		return -x
-	}
-	return x
-}
-
 func decodePNG(t *testing.T, b []byte) image.Image {
 	img, err := png.Decode(bytes.NewReader(b))
 	if err != nil {

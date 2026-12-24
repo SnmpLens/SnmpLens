@@ -95,9 +95,10 @@ type errNeedsRow string
 
 func (e errNeedsRow) Error() string { return string(e) + " needs a row" }
 
-// resolve is the formula with the OIDs of the objects it names. A scalar is
-// read at its instance, the one it has.
-func (u *ui) resolveCalc(written string) (string, error) {
+// resolveCalc is the formula with the OIDs of the objects it names. A scalar is
+// read at its instance, the one it has; a column needs one, unless it stands
+// for every row, which makes the formula a template.
+func (u *ui) resolveCalc(written string, everyRow bool) (string, error) {
 	var column error
 	src, err := calc.Resolve(written, func(name string) (string, bool) {
 		o, err := u.app.DescribeObject(name)
@@ -109,6 +110,8 @@ func (u *ui) resolveCalc(written string) (string, error) {
 			return o.Oid + "." + o.Instance, true
 		case o.Kind == "Scalar":
 			return o.Oid + ".0", true
+		case o.Kind == "Column" && everyRow:
+			return o.Oid + "." + calc.Instance, true
 		case o.Kind == "Column":
 			column = errNeedsRow(name)
 		}
@@ -117,7 +120,9 @@ func (u *ui) resolveCalc(written string) (string, error) {
 	if err == nil {
 		err = column
 	}
-	if err == nil {
+	if err == nil && everyRow {
+		_, err = calc.ParseTemplate(src)
+	} else if err == nil {
 		_, err = calc.Parse(src)
 	}
 	return src, err
@@ -182,11 +187,14 @@ func (u *ui) calcValue(d calcDraft) calc.Value {
 	return calc.Value{Key: calc.Key(d.Formula, ""), Name: cmpOr(d.Name, u.formulaShown(d.Formula)), Formula: d.Formula, Unit: d.Unit}
 }
 
-// calcDialog is a computed value being written: of is the one it changes, nil
-// for a new one.
+// calcDialog is a computed value being written: changing says it is one there
+// already, and done takes it once it is.
 type calcDialog struct {
-	dlg              kit.Dialog
-	of               *pollCalc
+	dlg      kit.Dialog
+	changing bool
+	done     func(calcDraft)
+	// everyRow lets a column stand for each row of its table.
+	everyRow         bool
 	way              kit.Select
 	a, b, name, unit widget.Editor
 	save, cancel     widget.Clickable
@@ -197,14 +205,13 @@ type calcDialog struct {
 	readFor, formula, problem string
 }
 
-func newCalcDialog(of *pollCalc) *calcDialog {
-	d := &calcDialog{of: of}
+func newCalcDialog(of *calcDraft, done func(calcDraft)) *calcDialog {
+	d := &calcDialog{changing: of != nil, done: done}
 	for _, ed := range []*widget.Editor{&d.a, &d.b, &d.name, &d.unit} {
 		ed.SingleLine, ed.Submit = true, true
 	}
 	d.unit.SetText(calcUnits[calcPercent])
-	if of != nil {
-		w := of.draft
+	if w := of; w != nil {
 		d.way.Selected, d.wayWas = w.way(), w.way()
 		d.a.SetText(w.A)
 		d.b.SetText(w.B)
@@ -226,7 +233,7 @@ func (u *ui) calcUpdate(gtx C) {
 		c := p.calcs[i]
 		c.pollBand.update(gtx)
 		if c.edit.Clicked(gtx) {
-			p.calc = newCalcDialog(c)
+			p.calc = newCalcDialog(&c.draft, func(d calcDraft) { c.draft = d })
 		}
 		if c.remove.Clicked(gtx) {
 			p.calcs = append(p.calcs[:i:i], p.calcs[i+1:]...)
@@ -234,12 +241,15 @@ func (u *ui) calcUpdate(gtx C) {
 		}
 	}
 	if p.addCalc.Clicked(gtx) && len(p.calcs) < maxPollOIDs {
-		p.calc = newCalcDialog(nil)
+		p.calc = newCalcDialog(nil, func(d calcDraft) { p.calcs = append(p.calcs, newPollCalc(d)) })
 	}
-	d := p.calc
-	if d == nil {
-		return
+	if p.calc != nil && u.calcDialogUpdate(gtx, p.calc) {
+		p.calc = nil
 	}
+}
+
+// calcDialogUpdate reads the dialog, and says whether it is over.
+func (u *ui) calcDialogUpdate(gtx C, d *calcDialog) bool {
 	entered := submitted(gtx, &d.a, &d.b, &d.name, &d.unit)
 	if way := d.way.Selected; way != d.wayWas {
 		if was := strings.TrimSpace(d.unit.Text()); was == "" || was == calcUnits[d.wayWas] {
@@ -250,7 +260,7 @@ func (u *ui) calcUpdate(gtx C) {
 	if written := d.draft().written(); written != d.readFor {
 		d.readFor, d.formula, d.problem = written, "", ""
 		if written != "" {
-			if src, err := u.resolveCalc(written); err != nil {
+			if src, err := u.resolveCalc(written, d.everyRow); err != nil {
 				d.problem = u.calcProblem(err)
 			} else {
 				d.formula = src
@@ -258,17 +268,13 @@ func (u *ui) calcUpdate(gtx C) {
 		}
 	}
 	if d.dlg.Dismissed(gtx) || d.cancel.Clicked(gtx) {
-		p.calc = nil
-		return
+		return true
 	}
 	if (d.save.Clicked(gtx) || entered) && d.formula != "" {
-		if d.of != nil {
-			d.of.draft = d.draft()
-		} else {
-			p.calcs = append(p.calcs, newPollCalc(d.draft()))
-		}
-		p.calc = nil
+		d.done(d.draft())
+		return true
 	}
+	return false
 }
 
 // calcRow is a computed value in the form: its name, its formula, its band,
@@ -306,8 +312,7 @@ func (u *ui) calcRow(gtx C, c *pollCalc) D {
 }
 
 // calcView draws the dialog over the page.
-func (u *ui) calcView(gtx C) {
-	d := u.monitor.calc
+func (u *ui) calcView(gtx C, d *calcDialog) {
 	if d == nil {
 		return
 	}
@@ -337,8 +342,14 @@ func (u *ui) calcView(gtx C) {
 		fields = []field{{tr.T("native.calc.own"), "rate(ifHCInOctets.3) * 8 / (ifHighSpeed.3 * 1000000) * 100", &d.a}}
 		hint = tr.T("native.calc.hintFormula")
 	}
+	if d.everyRow {
+		for i := range fields {
+			fields[i].example = strings.NewReplacer(".1", "", ".3", "").Replace(fields[i].example)
+		}
+		hint += " " + tr.T("native.calc.everyRow")
+	}
 	save := tr.T("common.add")
-	if d.of != nil {
+	if d.changing {
 		save = tr.T("common.save")
 	}
 	gap := layout.Rigid(layout.Spacer{Height: 10}.Layout)

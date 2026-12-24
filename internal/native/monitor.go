@@ -296,6 +296,15 @@ func cadence(ms int) string {
 	return fixed(m/60, 1) + " h"
 }
 
+// targetsNow reads the targets again when they were read a while ago, for the
+// Monitor and the Dashboard: whichever is opened first has them.
+func (u *ui) targetsNow(gtx C) {
+	if p := &u.monitor; p.book == nil || gtx.Now.Sub(p.bookAt) > 3*time.Second {
+		p.book, p.bookAt = u.app.Targets(), gtx.Now
+		p.ownFor = "\x00" // the identifiers may have changed with them
+	}
+}
+
 // monitorUpdate reads what was pressed since the last frame, before
 // anything is laid out.
 func (u *ui) monitorUpdate(gtx C, f frame) {
@@ -325,10 +334,7 @@ func (u *ui) monitorUpdate(gtx C, f frame) {
 			u.m.refreshHead()
 		}()
 	}
-	if p.book == nil || gtx.Now.Sub(p.bookAt) > 3*time.Second {
-		p.book, p.bookAt = u.app.Targets(), gtx.Now
-		p.ownFor = "\x00" // the identifiers may have changed with them
-	}
+	u.targetsNow(gtx)
 
 	// The form.
 	for i := 0; i < len(p.oids); i++ {

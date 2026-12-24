@@ -16,7 +16,7 @@ import (
 // modelPresets names the bundled presets each model feeds. Every model is in
 // it: a model added without saying what it answers is one nobody checked.
 var modelPresets = map[string][]string{
-	"linux-server":        {"interfaces.json", "port-traffic.json", "host-resources.json", "disk-space.json"},
+	"linux-server":        {"interfaces.json", "port-traffic.json", "host-resources.json", "disk-space.json", "widget-tour.json"},
 	"windows-server":      {"interfaces.json", "port-traffic.json", "host-resources.json", "disk-space.json"},
 	"cisco-catalyst-24":   {"interfaces.json", "port-traffic.json", "switch-ports.json", "switch-drawing.json", "cisco-generic.json"},
 	"cisco-catalyst-48":   {"interfaces.json", "port-traffic.json", "switch-ports.json", "cisco-generic.json"},

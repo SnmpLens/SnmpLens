@@ -162,3 +162,59 @@ func TestEveryOptionIsForSomeKind(t *testing.T) {
 		t.Error("an option is offered where none is")
 	}
 }
+
+// The tour is where a person sees what a widget can be, so it shows all of it:
+// a kind or an option added here is missing from it until it is put there.
+func TestTheTourShowsEveryKindAndOption(t *testing.T) {
+	raw, err := os.ReadFile(filepath.Join("..", "..", "presets", "widget-tour.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	p, errs := Parse(raw)
+	if len(errs) > 0 {
+		t.Fatal(errs)
+	}
+	kinds, options, words := map[string]bool{}, map[string]bool{}, map[string]bool{}
+	first := false
+	for _, w := range p.Widgets {
+		kinds[w.Kind] = true
+		v := w.viewOf()
+		for _, f := range viewFields {
+			options[f.name] = options[f.name] || f.set(v)
+		}
+		// What is absent is drawn too: a normal size, an area.
+		said := []string{"size " + w.Drawn().Size, "style " + w.Drawn().Style, "sort " + v.Sort}
+		if v.Stats != nil {
+			for _, stat := range *v.Stats {
+				said = append(said, "stats "+stat)
+			}
+		}
+		for _, state := range w.States {
+			said = append(said, "state "+state)
+		}
+		for _, word := range said {
+			words[word] = true
+		}
+		first = first || w.Threshold != nil && w.Threshold.WarnMax != nil && w.Threshold.Max != nil
+	}
+	for _, d := range WidgetKinds() {
+		if !kinds[d.Kind] {
+			t.Errorf("no widget is a %s", d.Kind)
+		}
+	}
+	for _, f := range viewFields {
+		if !options[f.name] {
+			t.Errorf("no widget sets %s", f.name)
+		}
+	}
+	for option, list := range ViewWords() {
+		for _, word := range list {
+			if !words[option+" "+word] {
+				t.Errorf("no widget has %s for its %s", word, option)
+			}
+		}
+	}
+	if !first {
+		t.Error("no widget has a first level and a band")
+	}
+}

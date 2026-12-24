@@ -134,13 +134,23 @@ func (u *ui) valuesHeight(gtx C, d drawing, width int) int {
 		m.Stop()
 	}
 	if len(d.readings) == 1 {
-		h := gtx.Dp(unit.Dp(f.value)*13/10) + gtx.Dp(refH) + stats
+		h := gtx.Dp(unit.Dp(f.value)*13/10) + gtx.Dp(refHeight(d.readings[0])) + stats
 		if d.view.Spark {
 			h += gtx.Dp(f.spark) + gtx.Dp(6)
 		}
 		return h
 	}
 	return len(d.readings)*gtx.Dp(f.line) + stats
+}
+
+// refHeight is the line under a figure alone that says which reading it is:
+// none when that is the card's title over again, as for a computed value the
+// preset gave no name.
+func refHeight(r reading) unit.Dp {
+	if discovered(*r.widget, r.oid) == r.widget.Title {
+		return 0
+	}
+	return refH
 }
 
 // figureShown is a tile's figure: the latest reading, how it stands to its
@@ -201,8 +211,10 @@ func (u *ui) values(gtx C, d drawing) {
 			u.trend(gtx, shown.recent, c.Muted)
 			st.Pop()
 		}
-		u.reference(gtx, 0, y, width, 11, *r.widget, r.oid)
-		y += gtx.Dp(refH)
+		if h := refHeight(r); h > 0 {
+			u.reference(gtx, 0, y, width, 11, *r.widget, r.oid)
+			y += gtx.Dp(h)
+		}
 		if len(*d.view.Stats) > 0 {
 			y += u.statsLine(gtx, y, width, d, shown)
 		}

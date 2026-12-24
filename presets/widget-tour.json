@@ -1,0 +1,427 @@
+{
+  "formatVersion": 2,
+  "name": "Tour of the widgets (Linux server)",
+  "author": "SnmpLens",
+  "description": "Every kind of widget and every option on one page, to see what a dashboard can show and to copy from. It is for a Linux server running net-snmp, and the simulator's Linux server answers all of it; its interfaces and storage are discovered when you bind it. Each card's options say how it is set. The processor turns amber above 40 %, low on purpose so that the colour is seen; it is watched, and raises an alert, above 85 % held for five minutes.",
+  "intervalSec": 15,
+  "widgets": [
+    {
+      "kind": "value",
+      "title": "Processor",
+      "unit": "%",
+      "calcs": [
+        {
+          "formula": "100 - 1.3.6.1.4.1.2021.11.11.0"
+        }
+      ],
+      "threshold": {
+        "warnMax": 40,
+        "max": 85,
+        "forSeconds": 300
+      },
+      "view": {
+        "size": "large",
+        "decimals": 0,
+        "spark": true,
+        "trend": true,
+        "stats": [
+          "avg",
+          "max",
+          "p95"
+        ],
+        "periodSec": 1800
+      },
+      "layout": {
+        "x": 0,
+        "y": 0,
+        "w": 4,
+        "h": 1
+      }
+    },
+    {
+      "kind": "value",
+      "title": "Memory, less the cache",
+      "unit": "%",
+      "calcs": [
+        {
+          "formula": "(1.3.6.1.4.1.2021.4.5.0 - 1.3.6.1.4.1.2021.4.6.0 - 1.3.6.1.4.1.2021.4.14.0 - 1.3.6.1.4.1.2021.4.15.0) / 1.3.6.1.4.1.2021.4.5.0 * 100"
+        }
+      ],
+      "view": {
+        "decimals": 1,
+        "spark": true,
+        "stats": [
+          "min",
+          "max"
+        ],
+        "periodSec": 1800
+      },
+      "layout": {
+        "x": 4,
+        "y": 0,
+        "w": 3,
+        "h": 1
+      }
+    },
+    {
+      "kind": "rate",
+      "title": "IP packets received",
+      "oids": [
+        "1.3.6.1.2.1.4.3.0"
+      ],
+      "view": {
+        "spark": true,
+        "trend": true,
+        "periodSec": 1800
+      },
+      "layout": {
+        "x": 7,
+        "y": 0,
+        "w": 3,
+        "h": 1
+      }
+    },
+    {
+      "kind": "status",
+      "title": "Swap",
+      "oids": [
+        "1.3.6.1.4.1.2021.4.100.0"
+      ],
+      "labels": {
+        "0": "ok",
+        "1": "low"
+      },
+      "states": {
+        "0": "good",
+        "1": "warn"
+      },
+      "view": {
+        "size": "large"
+      },
+      "layout": {
+        "x": 10,
+        "y": 0,
+        "w": 2,
+        "h": 1
+      }
+    },
+    {
+      "kind": "chart",
+      "title": "Processor time, stacked",
+      "unit": "%",
+      "calcs": [
+        {
+          "name": "Programs",
+          "formula": "1.3.6.1.4.1.2021.11.9.0"
+        },
+        {
+          "name": "System",
+          "formula": "1.3.6.1.4.1.2021.11.10.0"
+        }
+      ],
+      "view": {
+        "stacked": true,
+        "colours": [
+          1,
+          4
+        ],
+        "decimals": 0,
+        "periodSec": 1800
+      },
+      "layout": {
+        "x": 0,
+        "y": 1,
+        "w": 6,
+        "h": 2
+      }
+    },
+    {
+      "kind": "chart",
+      "title": "Processor over a day, two levels",
+      "unit": "%",
+      "calcs": [
+        {
+          "formula": "100 - 1.3.6.1.4.1.2021.11.11.0"
+        }
+      ],
+      "threshold": {
+        "warnMax": 40,
+        "max": 85,
+        "forSeconds": 300
+      },
+      "view": {
+        "legend": false,
+        "decimals": 0,
+        "periodSec": 86400
+      },
+      "layout": {
+        "x": 6,
+        "y": 1,
+        "w": 6,
+        "h": 2
+      }
+    },
+    {
+      "kind": "chart",
+      "title": "Load average, as curves",
+      "calcs": [
+        {
+          "name": "1 min",
+          "formula": "1.3.6.1.4.1.2021.10.1.5.1 / 100"
+        },
+        {
+          "name": "5 min",
+          "formula": "1.3.6.1.4.1.2021.10.1.5.2 / 100"
+        },
+        {
+          "name": "15 min",
+          "formula": "1.3.6.1.4.1.2021.10.1.5.3 / 100"
+        }
+      ],
+      "view": {
+        "style": "line",
+        "decimals": 2,
+        "fromZero": false,
+        "periodSec": 3600
+      },
+      "layout": {
+        "x": 0,
+        "y": 3,
+        "w": 4,
+        "h": 2
+      }
+    },
+    {
+      "kind": "chart",
+      "title": "Received, as bars",
+      "unit": "bit/s",
+      "calcs": [
+        {
+          "formula": "rate(1.3.6.1.2.1.31.1.1.1.6.{#}) * 8"
+        }
+      ],
+      "discover": {
+        "walk": "1.3.6.1.2.1.31.1.1.1.1",
+        "max": 4
+      },
+      "view": {
+        "style": "bars",
+        "periodSec": 900
+      },
+      "layout": {
+        "x": 4,
+        "y": 3,
+        "w": 4,
+        "h": 2
+      }
+    },
+    {
+      "kind": "chart",
+      "title": "Sent, logarithmic",
+      "unit": "bit/s",
+      "calcs": [
+        {
+          "formula": "rate(1.3.6.1.2.1.31.1.1.1.10.{#}) * 8"
+        }
+      ],
+      "discover": {
+        "walk": "1.3.6.1.2.1.31.1.1.1.1",
+        "max": 4
+      },
+      "view": {
+        "style": "line",
+        "log": true,
+        "periodSec": 900
+      },
+      "layout": {
+        "x": 8,
+        "y": 3,
+        "w": 4,
+        "h": 2
+      }
+    },
+    {
+      "kind": "grid",
+      "title": "Storage in use, fullest first",
+      "unit": "%",
+      "calcs": [
+        {
+          "formula": "1.3.6.1.2.1.25.2.3.1.6.{#} / 1.3.6.1.2.1.25.2.3.1.5.{#} * 100"
+        }
+      ],
+      "discover": {
+        "walk": "1.3.6.1.2.1.25.2.3.1.3",
+        "max": 16
+      },
+      "threshold": {
+        "warnMax": 60
+      },
+      "view": {
+        "size": "large",
+        "sort": "highest",
+        "decimals": 0
+      },
+      "layout": {
+        "x": 0,
+        "y": 5,
+        "w": 8,
+        "h": 2
+      }
+    },
+    {
+      "kind": "grid",
+      "title": "Interfaces",
+      "oids": [
+        "1.3.6.1.2.1.2.2.1.8.{#}"
+      ],
+      "labels": {
+        "1": "up",
+        "2": "down",
+        "3": "testing",
+        "4": "unknown",
+        "5": "dormant",
+        "6": "absent",
+        "7": "lower layer down"
+      },
+      "states": {
+        "1": "good",
+        "2": "bad",
+        "7": "warn",
+        "6": "none"
+      },
+      "discover": {
+        "walk": "1.3.6.1.2.1.31.1.1.1.1",
+        "max": 12
+      },
+      "view": {
+        "sort": "name"
+      },
+      "layout": {
+        "x": 8,
+        "y": 5,
+        "w": 4,
+        "h": 1
+      }
+    },
+    {
+      "kind": "grid",
+      "title": "Only the interfaces with a problem",
+      "oids": [
+        "1.3.6.1.2.1.2.2.1.8.{#}"
+      ],
+      "labels": {
+        "1": "up",
+        "2": "down",
+        "3": "testing",
+        "4": "unknown",
+        "5": "dormant",
+        "6": "absent",
+        "7": "lower layer down"
+      },
+      "states": {
+        "1": "good",
+        "2": "bad",
+        "7": "warn",
+        "6": "none"
+      },
+      "discover": {
+        "walk": "1.3.6.1.2.1.31.1.1.1.1",
+        "max": 12
+      },
+      "view": {
+        "size": "small",
+        "sort": "worst",
+        "problems": true
+      },
+      "layout": {
+        "x": 8,
+        "y": 6,
+        "w": 4,
+        "h": 1
+      }
+    },
+    {
+      "kind": "map",
+      "title": "A drawing, coloured by the readings",
+      "oids": [
+        "1.3.6.1.2.1.2.2.1.8.1",
+        "1.3.6.1.2.1.2.2.1.8.2"
+      ],
+      "labels": {
+        "1": "up",
+        "2": "down",
+        "3": "testing",
+        "4": "unknown",
+        "5": "dormant",
+        "6": "absent",
+        "7": "lower layer down"
+      },
+      "states": {
+        "1": "good",
+        "2": "bad",
+        "7": "warn"
+      },
+      "map": {
+        "aspect": 6,
+        "shapes": [
+          {
+            "type": "rect",
+            "x": 6,
+            "y": 30,
+            "w": 16,
+            "h": 40,
+            "text": "Network"
+          },
+          {
+            "type": "line",
+            "x": 22,
+            "y": 50,
+            "x2": 56,
+            "y2": 50,
+            "oid": "1.3.6.1.2.1.2.2.1.8.2"
+          },
+          {
+            "type": "label",
+            "x": 39,
+            "y": 34,
+            "text": "first network card"
+          },
+          {
+            "type": "rect",
+            "x": 56,
+            "y": 12,
+            "w": 38,
+            "h": 76
+          },
+          {
+            "type": "label",
+            "x": 75,
+            "y": 26,
+            "text": "This server"
+          },
+          {
+            "type": "dot",
+            "x": 56,
+            "y": 50,
+            "oid": "1.3.6.1.2.1.2.2.1.8.2"
+          },
+          {
+            "type": "rect",
+            "x": 65,
+            "y": 46,
+            "w": 20,
+            "h": 28,
+            "oid": "1.3.6.1.2.1.2.2.1.8.1",
+            "text": "loopback"
+          }
+        ]
+      },
+      "layout": {
+        "x": 0,
+        "y": 7,
+        "w": 12,
+        "h": 2
+      }
+    }
+  ]
+}

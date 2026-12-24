@@ -350,6 +350,57 @@ func TestThePortsOfASimulatedSwitchAreMeasured(t *testing.T) {
 	}
 }
 
+// The tour is offered with the simulator's Linux server, so every card of it has
+// something to draw there, and a healthy server raises no alert.
+func TestTheTourIsAnsweredByTheSimulatedLinuxServer(t *testing.T) {
+	l := newLiveApp(t)
+	copyPresets(t, l.presets, "widget-tour.json")
+	d := simtest.Start(t, simulator.Device{Model: "linux-server", Name: "srv"})
+	conn := engine.MonitorConnection{TimeoutSec: 2, Retries: 1, Community: "public"}
+	sess, err := l.PresetBind("widget-tour.json", d.Target(), "v2c", conn)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// The same session, faster: a rate needs two rounds.
+	if err := l.MonitorStop(sess.ID); err != nil {
+		t.Fatal(err)
+	}
+	id, err := l.host.MonitorCreate(engine.SessionDraft{Name: "fast", OIDs: sess.OIDs(), Calcs: sess.Calcs, Targets: sess.Targets, IntervalMs: 1000,
+		SnmpVersion: "v2c", Thresholds: sess.Thresholds, Conn: conn})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := l.MonitorStart(id); err != nil {
+		t.Fatal(err)
+	}
+	readings := sess.Series()
+	points := l.await(t, id, 10*time.Second, func(p []monitor.Point) bool { return len(p) >= 2*len(readings) })
+	has := map[string]bool{}
+	for _, p := range points {
+		if p.Error != "" {
+			t.Errorf("%s answered %q", p.OID, p.Error)
+		}
+		has[p.OID] = has[p.OID] || p.Value != nil
+	}
+	for _, w := range sess.Preset.Widgets {
+		if len(w.OIDs) == 0 {
+			t.Errorf("%q has nothing to show", w.Title)
+		}
+		for _, oid := range w.OIDs {
+			if !has[oid] {
+				t.Errorf("%q: %s has no value", w.Title, oid)
+			}
+		}
+	}
+	opened, err := l.localEngine().Storage().QueryEvents(events.Filter{Kinds: []string{events.KindThresholdOpened}, SessionID: id})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(opened.Items) != 0 {
+		t.Errorf("a healthy server raised %s", opened.Items[0].Summary)
+	}
+}
+
 // A band crossed on a simulated device is journalled, routed and delivered: the
 // processor load of the Linux model swings from 4 to 55 %, and the band allows 1.
 func TestAThresholdOnASimulatedDeviceReachesAWebhook(t *testing.T) {

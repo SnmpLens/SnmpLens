@@ -95,7 +95,16 @@ func TestAWidgetNobodyTouchedIsWrittenAsItWas(t *testing.T) {
 		if err := json.Unmarshal(raw, &p); err != nil {
 			t.Fatal(err)
 		}
-		for _, w := range p.Widgets {
+		// As a session holds them: found on a device, and with what they
+		// compute among their readings.
+		found := map[int][]preset.Instance{}
+		for i, w := range p.Widgets {
+			if w.Discover != nil {
+				found[i] = []preset.Instance{{Suffix: "1", Label: "eth0"}, {Suffix: "2", Label: "eth1"}}
+			}
+		}
+		bound, _ := preset.Materialise(preset.Expand(p, found))
+		for _, w := range bound.Widgets {
 			check(f, w)
 		}
 	}

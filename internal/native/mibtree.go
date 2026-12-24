@@ -495,6 +495,7 @@ const (
 	actRemoveFavourite
 	actAsk
 	actAddToGet // this window's own: an OID among several (addToGet)
+	actAddToBoard
 )
 
 // menuItems is buildContextMenuItems: copying, then what can be asked of a
@@ -527,6 +528,9 @@ func (u *ui) menuItems(n *mib.Node) ([]kit.MenuItem, []menuAction) {
 	}
 	if canWalkAsTable(n.MibType) {
 		add(actWalkTable, tr.T("mib.walkAsTable"), "table", false)
+	}
+	if canGet(n.MibType) || canWalkAsTable(n.MibType) {
+		add(actAddToBoard, tr.T("native.dash.addToBoard"), "activity", false)
 	}
 	line()
 	if u.mib.isFavourite(n.Oid) {
@@ -562,6 +566,8 @@ func (u *ui) act(gtx C, a menuAction, n *mib.Node) {
 		u.toasts.Add(u.tr.T("mib.readyGet", "name", n.Name), kit.StateValue, gtx.Now)
 	case actAddToGet:
 		u.addToGet(withInstance(n, u.ops.inst), n.Name)
+	case actAddToBoard:
+		u.addToBoard(n.Oid)
 	case actGetNext:
 		u.operate(n, opGetNext)
 		u.toasts.Add(u.tr.T("mib.readyGetNext", "name", n.Name), kit.StateValue, gtx.Now)

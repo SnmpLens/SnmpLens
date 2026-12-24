@@ -153,6 +153,20 @@ func (g *overrunGuard) observe(c cycleStat) *Overrun {
 	return nil
 }
 
+// rebase moves the guardrail to another interval, for a session whose cadence
+// was changed. An overrun being reported goes on until rounds fit the new one,
+// which says so as it always does.
+func (g *overrunGuard) rebase(interval time.Duration) {
+	if interval == g.interval {
+		return
+	}
+	g.interval, g.effective = interval, interval
+	g.over, g.under = 0, 0
+	if g.engaged {
+		g.effective = g.backoff(g.cycle)
+	}
+}
+
 // accept is the operator saying "yes, I know, keep the cadence I chose".
 //
 // It undoes the back-off immediately rather than at the next round, because the

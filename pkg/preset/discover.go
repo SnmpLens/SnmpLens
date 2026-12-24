@@ -2,8 +2,11 @@ package preset
 
 import (
 	"fmt"
+	"slices"
 	"sort"
 	"strings"
+	"unicode"
+	"unicode/utf8"
 
 	"SnmpLens/pkg/calc"
 )
@@ -126,8 +129,19 @@ func ExpandWidget(w Widget, found []Instance) Widget {
 		found = found[:limit]
 	}
 
+	// A column the widget shows gives its rows a value and not a name: the load
+	// a processor had at that moment.
+	column := strings.TrimPrefix(w.Discover.Walk, ".") + "." + InstancePlaceholder
+	if slices.ContainsFunc(w.polled(), func(oid string) bool { return strings.TrimPrefix(oid, ".") == column }) {
+		found = slices.Clone(found)
+		for i := range found {
+			found[i].Label = ""
+		}
+	}
+
 	out := w
 	out.Discover = nil // it has been done; what remains is a plain widget
+	out.From = &From{Discover: *w.Discover, OIDs: w.OIDs, Calcs: w.Calcs}
 	if w.Kind == KindTable {
 		out.Rows = append([]Instance{}, found...)
 		return out
@@ -221,9 +235,24 @@ func InstancesFrom(column string, oids []string, valueOf func(string) string) []
 		if suffix == "" {
 			continue
 		}
-		out = append(out, Instance{Suffix: suffix, Label: valueOf(raw)})
+		out = append(out, Instance{Suffix: suffix, Label: fit(valueOf(raw))})
 	}
 	return out
+}
+
+// fit is what a device calls a row, as a label a preset may hold: what the
+// device answers obeys nobody's bound, and a long ifDescr refused the lot.
+func fit(label string) string {
+	label = strings.TrimSpace(strings.Map(func(r rune) rune {
+		if unicode.IsControl(r) {
+			return ' '
+		}
+		return r
+	}, label))
+	if utf8.RuneCountInString(label) <= MaxTextLen {
+		return label
+	}
+	return string([]rune(label)[:MaxTextLen-1]) + "…"
 }
 
 // checkDiscovery validates a widget's discovery declaration.

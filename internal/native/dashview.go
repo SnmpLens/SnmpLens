@@ -23,6 +23,8 @@ import (
 type board struct {
 	key      string
 	sessions []storage.Session
+	// ids number the widgets of one being arranged.
+	ids []int
 }
 
 // several says whether it is more than one device's.
@@ -86,13 +88,17 @@ func groupKey(p *storage.SessionPreset) string {
 	}
 	ws := slices.Clone(p.Widgets)
 	for i := range ws {
-		ws[i].OIDs, ws[i].OIDLabels, ws[i].Calcs, ws[i].Rows, ws[i].Discover = nil, nil, nil, nil, nil
+		ws[i].OIDs, ws[i].OIDLabels, ws[i].Calcs, ws[i].Rows, ws[i].Discover, ws[i].From = nil, nil, nil, nil, nil, nil
 	}
 	drawn, err := json.Marshal(ws)
 	if err != nil {
 		return ""
 	}
-	return p.File + "\x00" + string(drawn)
+	from := p.File
+	if from == "" {
+		from = "\x00" + p.Name // made here: two of one drawing are two places
+	}
+	return from + "\x00" + string(drawn)
 }
 
 // boardsOf are the Dashboard's entries, in the sessions' order, a group before

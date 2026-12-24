@@ -41,17 +41,32 @@ func (f *fakeMonitor) UsesOwnIdentifiers(addresses []string) bool {
 	return slices.Contains(addresses, "10.0.0.2")
 }
 
-// DescribeObject knows two columns of a disk and one of a port, and a scalar.
+// fakeObjects are the MIBs of the tests: disks, ports and two scalars.
+var fakeObjects = []mib.ObjectInfo{
+	{Name: "hrStorageDescr", Oid: "1.3.6.1.2.1.25.2.3.1.3", Kind: "Column", WireType: "OctetString", Access: "read-only"},
+	{Name: "hrStorageSize", Oid: "1.3.6.1.2.1.25.2.3.1.5", Kind: "Column", WireType: "Integer", Access: "read-only"},
+	{Name: "hrStorageUsed", Oid: "1.3.6.1.2.1.25.2.3.1.6", Kind: "Column", WireType: "Integer", Access: "read-only"},
+	{Name: "ifTable", Oid: "1.3.6.1.2.1.2.2", Kind: "Table", Access: "not-accessible"},
+	{Name: "ifMtu", Oid: "1.3.6.1.2.1.2.2.1.4", Kind: "Column", WireType: "Integer", Access: "read-only"},
+	{Name: "ifOperStatus", Oid: "1.3.6.1.2.1.2.2.1.8", Kind: "Column", WireType: "Integer", Access: "read-only", Module: "IF-MIB",
+		EnumValues: map[string]int64{"up": 1, "down": 2}, Description: "The current operational state"},
+	{Name: "ifHCInOctets", Oid: "1.3.6.1.2.1.31.1.1.1.6", Kind: "Column", WireType: "Counter64", Access: "read-only", Module: "IF-MIB"},
+	{Name: "ifHCOutOctets", Oid: "1.3.6.1.2.1.31.1.1.1.10", Kind: "Column", WireType: "Counter64", Access: "read-only", Module: "IF-MIB"},
+	{Name: "ifAlias", Oid: "1.3.6.1.2.1.31.1.1.1.18", Kind: "Column", WireType: "OctetString", Access: "read-write"},
+	{Name: "tcpInSegs", Oid: "1.3.6.1.2.1.6.10", Kind: "Scalar", WireType: "Counter32", Access: "read-only"},
+	{Name: "tcpCurrEstab", Oid: "1.3.6.1.2.1.6.9", Kind: "Scalar", WireType: "Gauge32", Access: "read-only"},
+}
+
+// DescribeObject knows those, by name and by OID.
 func (f *fakeMonitor) DescribeObject(name string) (mib.ObjectInfo, error) {
 	object, instance, _ := strings.Cut(name, ".")
-	for _, o := range []mib.ObjectInfo{
-		{Name: "hrStorageSize", Oid: "1.3.6.1.2.1.25.2.3.1.5", Kind: "Column"},
-		{Name: "hrStorageUsed", Oid: "1.3.6.1.2.1.25.2.3.1.6", Kind: "Column"},
-		{Name: "ifHCInOctets", Oid: "1.3.6.1.2.1.31.1.1.1.6", Kind: "Column"},
-		{Name: "tcpInSegs", Oid: "1.3.6.1.2.1.6.10", Kind: "Scalar"},
-	} {
+	for _, o := range fakeObjects {
 		if o.Name == object {
 			o.Instance = instance
+			return o, nil
+		}
+		if rest, under := strings.CutPrefix(name+".", o.Oid+"."); under && o.Kind != "Table" || name == o.Oid {
+			o.Instance = strings.TrimSuffix(rest, ".")
 			return o, nil
 		}
 	}

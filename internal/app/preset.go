@@ -517,7 +517,7 @@ func (a *App) discoverFor(p preset.Preset, target, snmpVersion string, conn engi
 				continue
 			}
 			oids = append(oids, r.Oid)
-			values[r.Oid] = fmt.Sprintf("%v", r.Value)
+			values[r.Oid] = rowLabel(r)
 		}
 		byColumn[column] = preset.InstancesFrom(column, oids, func(oid string) string { return values[oid] })
 	}
@@ -558,48 +558,21 @@ func (a *App) PresetBind(fileName, target, snmpVersion string, conn engine.Monit
 		return storage.Session{}, fmt.Errorf("a preset is bound to an equipment; no target was given")
 	}
 
-	path, err := a.resolvePresetPath(fileName)
+	p, err := a.presetOn(fileName, target, snmpVersion, conn)
 	if err != nil {
 		return storage.Session{}, err
 	}
-	p, errs, err := preset.LoadFile(path)
-	if err != nil {
-		return storage.Session{}, err
-	}
-	if len(errs) > 0 {
-		return storage.Session{}, fmt.Errorf(
-			"%s has %d problem(s) and cannot be bound until they are fixed", filepath.Base(path), len(errs))
-	}
-
-	// The walk happens HERE and only here. What is stored afterwards is a plain
-	// preset with concrete OIDs, so the poll path stays GET-only and the cost is
-	// arithmetic before the first tick.
-	if preset.HasDiscovery(p) {
-		expanded, err := a.discoverFor(p, target, snmpVersion, conn)
-		if err != nil {
-			return storage.Session{}, err
-		}
-		// Validated AGAIN, because the walk decides how many OIDs there are: a
-		// device with four hundred interfaces can push a preset past the sanity
-		// bound its author never came close to.
-		if errs := preset.Validate(expanded); len(errs) > 0 {
-			return storage.Session{}, fmt.Errorf(
-				"%s does not fit this equipment: %s (%d problem(s) after discovery)",
-				filepath.Base(path), errs[0].Field, len(errs))
-		}
-		p = expanded
-	}
-
+	fileName = filepath.Base(fileName)
 	version := p.FormatVersion
 	p, calcs := preset.Materialise(p)
 	oids := preset.PollOIDs(p)
 	if len(oids)+len(calcs) == 0 {
-		return storage.Session{}, fmt.Errorf("%s polls nothing", filepath.Base(path))
+		return storage.Session{}, fmt.Errorf("%s polls nothing", fileName)
 	}
 
 	name := strings.TrimSpace(p.Name)
 	if name == "" {
-		name = filepath.Base(path)
+		name = fileName
 	}
 	// The bands the preset carries are materialised into the session's OWN
 	// threshold map — the same one the evaluator reads, editable afterwards like
@@ -610,12 +583,49 @@ func (a *App) PresetBind(fileName, target, snmpVersion string, conn engine.Monit
 	return a.host.MonitorCreatePresetSession(engine.SessionDraft{Name: name, OIDs: oids, Calcs: calcs, Targets: []string{target},
 		IntervalMs: p.IntervalSec * 1000, SnmpVersion: snmpVersion, Thresholds: engine.BandsOf(p.Widgets), Conn: conn,
 		Preset: &storage.SessionPreset{
-			File:          filepath.Base(path),
+			File:          fileName,
 			Name:          p.Name,
 			FormatVersion: version,
 			BoundAt:       time.Now().UTC().Format(time.RFC3339),
 			Widgets:       p.Widgets,
 		}})
+}
+
+// presetOn is a preset of the library with the rows a device has written into
+// it.
+func (a *App) presetOn(fileName, target, snmpVersion string, conn engine.MonitorConnection) (preset.Preset, error) {
+	path, err := a.resolvePresetPath(fileName)
+	if err != nil {
+		return preset.Preset{}, err
+	}
+	p, errs, err := preset.LoadFile(path)
+	if err != nil {
+		return preset.Preset{}, err
+	}
+	if len(errs) > 0 {
+		return preset.Preset{}, fmt.Errorf(
+			"%s has %d problem(s) and cannot be bound until they are fixed", filepath.Base(path), len(errs))
+	}
+
+	// The walk happens HERE and only here. What is stored afterwards is a plain
+	// preset with concrete OIDs, so the poll path stays GET-only and the cost is
+	// arithmetic before the first tick.
+	if preset.HasDiscovery(p) {
+		expanded, err := a.discoverFor(p, target, snmpVersion, conn)
+		if err != nil {
+			return preset.Preset{}, err
+		}
+		// Validated AGAIN, because the walk decides how many OIDs there are: a
+		// device with four hundred interfaces can push a preset past the sanity
+		// bound its author never came close to.
+		if errs := preset.Validate(expanded); len(errs) > 0 {
+			return preset.Preset{}, fmt.Errorf(
+				"%s does not fit this equipment: %s (%d problem(s) after discovery)",
+				filepath.Base(path), errs[0].Field, len(errs))
+		}
+		p = expanded
+	}
+	return p, nil
 }
 
 // DeletePreset removes one preset from the library.

@@ -433,6 +433,18 @@ its highest, and the readings since are folded into the last step, which was rea
 which replaces pointers and never writes through them: the steps are kept). It is read again before the readings held
 stop reaching back to it. The wheel scrolls the page and does not zoom here, where a page is made of charts.
 
+**A dashboard is made and arranged on its own page** (`dashedit.go`, `dasharrange.go`, `dashadd.go`, `dashnew.go`).
+"Edit" opens a `boardDraft`: a list of steps, each never written once it is one, for undo and redo, drawn by the page
+over the readings there are (`over`, in `snapshot`), and written to every device at once by Save, or to none. A card
+held is moved by `dasharrange.go`, pure and tested: what it lands on goes down, worked out each time from where
+everything was when the drag began, or passing over three widgets would scramble them; and the rows keep their heights
+meanwhile, or what is under the pointer would move because of it. The page is laid out from `f`, so whatever changes
+the draft in a frame says so (`boardDraft.rev`) and `f` is taken again: drawn from the one before, a widget just added
+was a cell with no drawing. "Add a widget" (`addForm`) reads the device as objects are chosen (`Lifecycle.ReadWidget`,
+which GETs what is fixed and walks the columns, once), proposes the kind that suits them (`suited`), shows counters by
+the second, and binds the result with the very functions a preset is bound with, for each device drawn together. A
+column found by itself gives its rows no name: the load a processor had at that moment is not what it is called.
+
 **Seven of the thirteen kinds are drawn by this window alone** (`dashgauges.go`, `dashtable.go`, `dashstates.go`,
 `dashnotes.go`): a gauge, a ranking, a table, states over time, an availability, the device's events, a text. What a
 state was is COUNTED a step (`MonitorLoadStates`, one row a step and state) and never averaged, half way between up and
@@ -2501,10 +2513,19 @@ statistics beside a figure, the colour of each state (`Widget.States`), a first 
 colours and never alerts: the incident is the band's, one per reading. None of it raises `formatVersion`, since a
 version that does not know an option draws the widget as it did before; the classic window is one.
 
-`MonitorSetWidgets` writes them into the session's SNAPSHOT, never the file, and restarts nothing — a restart throws
-away the samples every delta and rate is worked out from. Every reading a widget names must be one the session has,
-and the bands reach the running session in place (`Scheduler.SetThresholds`). It is on `remote.Host` with
-`MonitorLoadSeries`: the native window's, and not bound.
+`MonitorSetBoard` writes a dashboard into the session's SNAPSHOT, never the file: its widgets, the values they compute,
+its name and its cadence, put back into a preset and held to `preset.Validate` (`Board.Preset`, `preset.Unbind`), so
+nothing can be made in the window that a file could not hold. What is polled follows the widgets and nothing restarts —
+a restart throws away the samples every delta and rate is worked out from: `Scheduler.Change` hands the running session
+what to ask from its next round and keeps the last samples of what is still polled; when only a limit moved it is
+`SetThresholds`, which brings no round forward. An incident about a reading no
+longer polled would stay open for ever, so it is closed as `threshold.unwatched`, never as back in range
+(`Evaluator.Unwatch`). It is on `remote.Host` with `MonitorLoadSeries`: the native window's, and not bound.
+
+`Widget.From` is what a widget was made of before it was expanded: its templates and the column its rows are found by,
+`Chosen` when a person ticked them. It is what the editor opens again, and what "Save as a preset" writes, so that the
+rows are found again on the next device; one read from a file is dropped, since it is the binding's to say. The retention deletes an ended session that holds no reading, but never one that is a dashboard: made in the
+window, it is nowhere else.
 
 ### What the preset thinks is too much
 

@@ -195,3 +195,36 @@ func TestDisabledThresholdNeverAlerts(t *testing.T) {
 		t.Fatalf("alerted on a disabled threshold: %v", h.kinds())
 	}
 }
+
+// A reading a session no longer takes closes what was open about it, with the
+// opening's correlation; one that was never said, or another session's, is not
+// spoken of.
+func TestAReadingNoLongerWatchedClosesItsEpisode(t *testing.T) {
+	h := newHarness()
+	h.Ingest("s1", "session", sample(0, f(150)), maxThreshold(100, 0)) // fires
+	h.Ingest("s2", "other", sample(0, f(150)), maxThreshold(100, 0))
+	h.Ingest("s1", "session", []Sample{{Target: "10.0.0.1", OID: "oid2", Timestamp: at(0), Value: f(150)}},
+		map[string]*Threshold{"oid2": {Max: f(100), ForSeconds: 600, AlertEnabled: true}}) // out of its band, not yet said
+	h.recorded = nil
+
+	none := func(string) bool { return false }
+	if err := h.Unwatch("s1", "Server", none, func(string) string { return "Load" }); err != nil {
+		t.Fatal(err)
+	}
+	if len(h.recorded) != 1 {
+		t.Fatalf("recorded %v, want one event", h.kinds())
+	}
+	e := h.recorded[0]
+	if e.Kind != events.KindThresholdUnwatched || e.State != events.StateResolved || e.CorrID != "corr-fixed" || e.OID != "oid1" ||
+		e.SessionName != "Server" || e.Params["oid"] != "Load" {
+		t.Errorf("the event: %+v", e)
+	}
+	if len(h.deleted) != 2 {
+		t.Errorf("episodes closed in the store: %v", h.deleted)
+	}
+	h.recorded = nil
+	h.Ingest("s2", "other", sample(5, f(50)), maxThreshold(100, 0))
+	if got := h.kinds(); len(got) != 1 || got[0] != events.KindThresholdResolved {
+		t.Errorf("the other session's incident: %v", got)
+	}
+}

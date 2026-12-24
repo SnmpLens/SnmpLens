@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"log"
+	"slices"
 	"strings"
 	"time"
 
@@ -223,6 +224,7 @@ func (eng *Engine) initScheduler() {
 	}
 
 	s.OnStateChange = eng.sessionsChanged
+	s.OnChange = eng.unwatch
 
 	// The guardrail's report. Two destinations, because the two questions are
 	// different: the journal answers "what happened while I was away" for an
@@ -327,7 +329,7 @@ func (eng *Engine) buildFetch(sess storage.Session) monitor.FetchFunc {
 		readings := make([]monitor.Reading, 0, len(results)*len(oids))
 		for _, m := range results {
 			for _, oid := range oids {
-				readings = append(readings, toReading(m.Target, oid, m.Results[oid], m.Errors[oid], m.ResponseTimeMs))
+				readings = append(readings, ToReading(m.Target, oid, m.Results[oid], m.Errors[oid], m.ResponseTimeMs))
 			}
 		}
 		return readings
@@ -343,14 +345,14 @@ var nonNumericTypes = []string{"octetstring", "objectidentifier", "ipaddress", "
 // value. Treated as readings they would look like real data.
 var errorSentinels = map[string]bool{"noSuchObject": true, "noSuchInstance": true, "endOfMibView": true}
 
-// toReading converts one SNMP answer into a scheduler reading.
+// ToReading converts one SNMP answer into a scheduler reading.
 //
 // Keyed on the pieces rather than on a *BulkResult, because the batched path
 // (GetMany) has no BulkResult and the rules below — the error sentinels, and
 // which SNMP types are not numbers — must not exist twice. A second copy that
 // drifts would show a string OID as a chart point on one path and not the
 // other.
-func toReading(target, oid string, res *snmp.Result, errMsg string, ms int64) monitor.Reading {
+func ToReading(target, oid string, res *snmp.Result, errMsg string, ms int64) monitor.Reading {
 	out := monitor.Reading{
 		Target:         target,
 		OID:            oid,
@@ -589,54 +591,105 @@ func (eng *Engine) MonitorCreatePresetSession(d SessionDraft) (storage.Session, 
 	return eng.findSession(id)
 }
 
-// MonitorSetWidgets writes how a dashboard is drawn into the session it is
-// drawn from, and gives back the session as it is then.
+// Board is what a dashboard is: its widgets, bound to the device, and the
+// values they show that are computed.
+type Board struct {
+	Name       string          `json:"name"`
+	IntervalMs int             `json:"intervalMs"`
+	Widgets    []preset.Widget `json:"widgets"`
+	Calcs      []calc.Value    `json:"calcs,omitempty"`
+}
+
+// Preset is the board as a file would hold it, which is what it is checked by:
+// see preset.Unbind for what anywhere means.
+func (b Board) Preset(anywhere bool) preset.Preset {
+	return preset.Unbind(preset.Preset{FormatVersion: preset.FormatVersion, Name: b.Name, IntervalSec: b.IntervalMs / 1000, Widgets: b.Widgets}, b.Calcs, anywhere)
+}
+
+// Draft is the session a board is polled as: what to ask for and what to judge
+// it by are its widgets' to say. It has no target and no connection yet.
+func (b Board) Draft() (SessionDraft, error) {
+	if errs := preset.Validate(b.Preset(false)); len(errs) > 0 {
+		return SessionDraft{}, fmt.Errorf("this dashboard has %d problem(s): %s", len(errs), errs[0].Error())
+	}
+	widgets, values, err := preset.Settle(b.Widgets, b.Calcs)
+	if err == nil {
+		values, err = CheckCalcs(values)
+	}
+	if err != nil {
+		return SessionDraft{}, err
+	}
+	oids := preset.PollOIDs(preset.Preset{Widgets: widgets})
+	if len(oids)+len(values) == 0 {
+		return SessionDraft{}, fmt.Errorf("this dashboard reads nothing of the device")
+	}
+	return SessionDraft{Name: b.Name, IntervalMs: b.IntervalMs, OIDs: oids, Calcs: values, Thresholds: BandsOf(widgets),
+		Preset: &storage.SessionPreset{Name: b.Name, FormatVersion: preset.FormatVersion, BoundAt: time.Now().UTC().Format(time.RFC3339), Widgets: widgets}}, nil
+}
+
+// MonitorSetBoard writes a dashboard into the session it is drawn from, and
+// gives back the session as it is then.
 //
-// What is polled does not move, so nothing restarts: every reading a widget
-// names must be one the session has. The bands are the widgets', as they were
-// when the preset was bound, and a running session is judged by them from its
-// next round. The preset's file is not touched.
-func (eng *Engine) MonitorSetWidgets(sessionID string, widgets []preset.Widget) (storage.Session, error) {
+// What it polls follows its widgets. The session stays the one it was, with its
+// history, and a running one is told what changed rather than restarted
+// (Scheduler.Change): a restart throws away the samples every delta and every
+// rate is derived from. The preset's file is not touched.
+func (eng *Engine) MonitorSetBoard(sessionID string, b Board) (storage.Session, error) {
 	if eng.storage == nil {
 		return storage.Session{}, fmt.Errorf("storage not initialized")
 	}
-	sess, err := eng.findSession(sessionID)
+	was, err := eng.findSession(sessionID)
 	if err != nil {
 		return storage.Session{}, err
 	}
-	if sess.Preset == nil {
+	if was.Preset == nil {
 		return storage.Session{}, fmt.Errorf("this session is not a dashboard")
 	}
-	if errs := preset.CheckDrawing(widgets); len(errs) > 0 {
-		return storage.Session{}, fmt.Errorf("this dashboard has %d problem(s): %s", len(errs), errs[0].Error())
-	}
-	has := map[string]bool{}
-	for _, key := range sess.Series() {
-		has[strings.TrimPrefix(key, ".")] = true
-	}
-	for i, w := range widgets {
-		// Computed values stand among the OIDs, by their key, once bound: a
-		// formula here is one nothing would ever compute.
-		if len(w.Calcs) > 0 {
-			return storage.Session{}, fmt.Errorf("widget %d has a formula this session does not compute", i+1)
-		}
-		for _, oid := range preset.ReadBy(w) {
-			if !has[strings.TrimPrefix(oid, ".")] {
-				return storage.Session{}, fmt.Errorf("widget %d shows %s, which this session does not read", i+1, oid)
-			}
-		}
-	}
-	bound := *sess.Preset
-	bound.Widgets = widgets
-	bands := BandsOf(widgets)
-	if err := eng.storage.UpdateSessionPreset(sessionID, &bound, bands); err != nil {
+	d, err := b.Draft()
+	if err != nil {
 		return storage.Session{}, err
 	}
-	if eng.scheduler != nil {
-		eng.scheduler.SetThresholds(sessionID, toMonitorThresholds(bands))
+	is := was
+	is.Name, is.OID, is.IntervalMs, is.Calcs, is.Thresholds = d.Name, strings.Join(d.OIDs, ","), d.IntervalMs, d.Calcs, d.Thresholds
+	d.Preset.File, d.Preset.BoundAt = was.Preset.File, was.Preset.BoundAt
+	is.Preset = d.Preset
+	if err := eng.storage.UpdateSessionBoard(is); err != nil {
+		return storage.Session{}, err
+	}
+	spec := eng.specFor(is)
+	same := was.Name == is.Name && was.OID == is.OID && was.IntervalMs == is.IntervalMs && slices.Equal(was.Calcs, is.Calcs)
+	switch {
+	case eng.scheduler != nil && same:
+		eng.scheduler.SetThresholds(sessionID, spec.Thresholds) // no round early for a limit moved
+	case eng.scheduler == nil || !eng.scheduler.Change(spec):
+		eng.unwatch(eng.specFor(was), spec) // stopped, with an incident open perhaps
 	}
 	eng.sessionsChanged() // another window on the same service draws it too
 	return eng.findSession(sessionID)
+}
+
+// unwatch ends the incidents of what a session no longer reads.
+func (eng *Engine) unwatch(was, is monitor.SessionSpec) {
+	if eng.evaluator == nil {
+		return
+	}
+	watched := map[string]bool{}
+	for _, oid := range is.OIDs {
+		watched[strings.TrimPrefix(oid, ".")] = true
+	}
+	for _, c := range is.Calcs {
+		watched[c.Key] = true
+	}
+	if err := eng.evaluator.Unwatch(was.ID, is.Name, func(oid string) bool { return watched[strings.TrimPrefix(oid, ".")] }, func(oid string) string {
+		for _, c := range was.Calcs {
+			if c.Key == oid && c.Name != "" {
+				return c.Name
+			}
+		}
+		return oid
+	}); err != nil {
+		log.Printf("WARNING: session %s: %v", was.ID, err)
+	}
 }
 
 // BandsOf turns the bands widgets carry into the map a session stores, keyed

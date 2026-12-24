@@ -1,11 +1,18 @@
 package app
 
 import (
+	"context"
+	"strings"
 	"testing"
+	"time"
 
+	"SnmpLens/internal/engine"
 	"SnmpLens/internal/sysvc"
 	"SnmpLens/pkg/events"
+	"SnmpLens/pkg/preset"
 	"SnmpLens/pkg/secrets"
+	"SnmpLens/pkg/simulator"
+	"SnmpLens/pkg/simulator/simtest"
 )
 
 // What a dashboard shows of its devices is theirs alone, the traps their
@@ -48,5 +55,99 @@ func TestADashboardShowsItsDevicesEvents(t *testing.T) {
 		if err != nil || len(page.Items) != c.want {
 			t.Errorf("%s: %d events, want %d (%v)", c.name, len(page.Items), c.want, err)
 		}
+	}
+}
+
+// A dashboard made in the window, end to end: what the device answers for the
+// objects chosen, the session that polls them, a widget taken out of it, and
+// the preset another device of the same kind is then given.
+func TestADashboardIsMadeInTheApplication(t *testing.T) {
+	d := simtest.Start(t, simulator.Device{Model: "linux-server", Name: "srv", Params: map[string]int{"cpus": 4}})
+	l := newLiveApp(t)
+	life := &Lifecycle{a: l.App}
+	device := d.Target()
+	saveSettings(t, l.App, map[string]any{"targets": device})
+
+	const load, uptime, descr = "1.3.6.1.2.1.25.3.3.1.2", "1.3.6.1.2.1.1.3.0", "1.3.6.1.2.1.1.1.0"
+	processors := preset.Widget{Kind: preset.KindGauge, Title: "Processors", OIDs: []string{load + ".{#}", uptime}, Unit: "%",
+		Discover: &preset.Discover{Walk: load}, Layout: &preset.Layout{W: 6, H: 1}}
+	read, err := life.ReadWidget(context.Background(), device, processors)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(read.Rows) != 4 || read.More {
+		t.Fatalf("rows: %+v", read.Rows)
+	}
+	for _, r := range read.Rows {
+		if v := read.Values[load+"."+r.Suffix]; v.Number == nil || v.Type != "Integer" && v.Type != "Integer32" {
+			t.Errorf("processor %s: %+v", r.Suffix, v)
+		}
+	}
+	if v := read.Values[uptime]; v.Number == nil {
+		t.Errorf("an object that is no column: %+v", v)
+	}
+	other, err := life.ReadWidget(context.Background(), device, preset.Widget{Kind: preset.KindValue, OIDs: []string{descr, "1.3.6.1.4.1.99999.1.0"}})
+	if err != nil || len(other.Values) != 1 || other.Values[descr].Number != nil || other.Values[descr].Text == "" {
+		t.Errorf("a text, and what the device does not have: %+v, %v", other, err)
+	}
+
+	processors.OIDs = processors.OIDs[:1]
+	bound := preset.ExpandWidget(processors, read.Rows)
+	b := engine.Board{Name: "My server", IntervalMs: 5000, Widgets: []preset.Widget{bound, {Kind: preset.KindValue, Title: "Uptime", OIDs: []string{uptime}, Layout: &preset.Layout{X: 6, W: 6, H: 1}}}}
+	sess, err := life.CreateBoard(device, b)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := strings.Split(sess.OID, ","); len(got) != 5 || sess.Preset == nil || sess.Preset.File != "" || sess.Name != "My server" {
+		t.Errorf("session: %+v", sess)
+	}
+	deadline := time.Now().Add(20 * time.Second)
+	for {
+		pts, err := l.App.MonitorLoadSessionData(sess.ID, 100)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(pts) >= 5 && pts[0].Value != nil {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("nothing was read: %+v", pts)
+		}
+		time.Sleep(50 * time.Millisecond)
+	}
+	b.Widgets = b.Widgets[:1]
+	if sess, err = life.SetBoard(sess.ID, b); err != nil || strings.Contains(sess.OID, uptime) {
+		t.Errorf("after a widget was taken out: %s, %v", sess.OID, err)
+	}
+
+	file, err := life.AddPreset(b.Preset(true))
+	if err != nil {
+		t.Fatal(err)
+	}
+	d2 := simtest.Start(t, simulator.Device{Model: "linux-server", Name: "srv2", Params: map[string]int{"cpus": 2}})
+	saveSettings(t, l.App, map[string]any{"targets": device + "," + d2.Target()})
+	second, err := life.BindPreset(file, d2.Target())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := strings.Split(second.OID, ","); len(got) != 2 {
+		t.Errorf("on a server of two processors: %v", got)
+	}
+
+	// The same preset as a draft: the device's own rows, and nothing polled.
+	before, _ := l.App.MonitorLoadSessions()
+	draft, err := life.DraftPreset(file, d2.Target())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if draft.Name != "My server" || draft.IntervalMs != 5000 || len(draft.Widgets) != 1 || len(draft.Widgets[0].OIDs) != 2 || draft.Widgets[0].From == nil {
+		t.Errorf("the draft: %+v", draft)
+	}
+	if after, _ := l.App.MonitorLoadSessions(); len(after) != len(before) {
+		t.Errorf("a draft made a session: %d, then %d", len(before), len(after))
+	}
+
+	if _, err := life.CreateBoard(" ", b); err == nil {
+		t.Error("a dashboard of no device was made")
 	}
 }

@@ -47,11 +47,10 @@ comes. **The first level colours and does not alert**: the incident stays the ba
 crossing would be two notifications and every route would have to choose between them. `formatVersion` does not move:
 a version that does not know an option draws the widget without it, which is what it did before.
 
-**A change is written into the session's snapshot** (`MonitorSetWidgets`, on `Host`: the renderer cannot reach it),
+**A change is written into the session's snapshot** (`MonitorSetBoard`, on `Host`: the renderer cannot reach it),
 and nothing polled moves, so nothing restarts: a restart throws away the samples the deltas and the rates are worked
-out from. Every reading a widget names must be one the session already has. The bands are the one thing the running
-session is told, in place (`Scheduler.SetThresholds`), and what they open and close follows from the next round. The
-preset's file is not touched, and the snapshot rule stands: what is bound follows neither the file nor another device.
+out from. The bands are the one thing an option tells the running session, in place, and what they open and close
+follows from the next round. The preset's file is not touched, and the snapshot rule stands: what is bound follows neither the file nor another device.
 
 **A period past what the window holds is read from the database**, for the widget's own readings
 (`MonitorLoadSeries`), in at most three hundred steps, each with its average, its lowest and its highest: an average
@@ -70,7 +69,7 @@ draws is a list of readings, each with its device, its name and its band, and no
 
 ## 2. More widgets
 
-- [ ] Merged.
+- [x] Merged (#357).
 
 | Kind | What | Options of its own |
 |---|---|---|
@@ -96,9 +95,31 @@ session stopped, is a gap and counts neither way.
 
 - [ ] Merged.
 
-From nothing or from a preset; the objects picked in the MIB tree; widgets added, removed, moved and sized with the
-mouse, over the twelve columns there are; saved as a preset. What is polled then changes, so this is where a session's
-OIDs are written again without its history being lost.
+**The page is arranged as a draft.** "Edit" turns the dashboard shown into one: its widgets are moved by their card
+and sized by their corner, added, duplicated and taken out, and nothing is polled or stored until it is saved; undo
+goes back a step at a time and leaving gives up the lot. A draft is drawn by the page itself, over the readings there
+are, so what is arranged is what will be seen. While something is moved it pushes down what it lands on, worked out
+each time from where everything was when the drag began, or passing over three widgets would scramble them; a row left
+with nothing on it goes. A new dashboard is a draft over a device, with no session until it is first saved.
+
+**A widget is made of objects and rows.** The object is found by its name, by its OID, or by the node chosen in the
+MIB tree, whose menu adds it too; a computed value is written as in the Monitor form. An object that is a column has
+rows, which are read from the device then: every row, or the ones ticked, each under the name one of the table's
+columns gives it. That is what a preset already says (`discover`, `{#}`), so a widget made here is one, bound to the
+device at once. What it was made of is kept beside it in the snapshot (`Widget.From`), and a preset saved from the
+dashboard finds every row again on the next device, where the ones ticked stay these.
+
+**What is polled follows the widgets, and the history stays.** `MonitorSetBoard` takes the widgets, the values they compute, the name and the cadence, checked by the very rules of a
+preset (`preset.Unbind`, then `Validate`), so no dashboard can be made here that a file could not hold. The session
+keeps its identifier, so its samples; the poll clock is handed what to ask from its next round
+(`Scheduler.Change`), which keeps the last samples of what is still polled, or every rate would lose a round to each
+edit. A threshold whose reading is no longer polled would stay open for ever: it is closed, and said to be no longer
+watched rather than back in range.
+
+**What it costs is said before it is saved**: how many readings, and how often. Several devices drawn together are
+arranged together, each finding its own rows.
+
+**The classic window** draws the result, as it draws any preset's.
 
 ## 4. Several devices on one dashboard
 

@@ -55,7 +55,7 @@ func (u *ui) monitorPage(gtx C, f frame) D {
 		})
 	})
 	u.channelsView(gtx, f)
-	u.calcView(gtx)
+	u.calcView(gtx, u.monitor.calc)
 	return d
 }
 

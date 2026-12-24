@@ -430,3 +430,28 @@ func TestAPanicInAPollDoesNotEndTheProcess(t *testing.T) {
 		t.Errorf("%d round(s); the session stopped polling after the panic", rounds)
 	}
 }
+
+// A cadence changed is what the guardrail judges by from then on, and an
+// overrun it reported ends when rounds fit the new one, saying so: a window
+// goes on showing it until then.
+func TestAnotherIntervalIsJudgedAnew(t *testing.T) {
+	g := newOverrunGuard(time.Second, false)
+	for range overrunStreak {
+		g.observe(fits(1500 * time.Millisecond))
+	}
+	g.rebase(time.Second)
+	if g.effective != 3*time.Second {
+		t.Errorf("the same interval undid the back-off: %v", g.effective)
+	}
+	g.rebase(10 * time.Second)
+	if g.effective != 10*time.Second {
+		t.Errorf("polls every %v of a session read every 10 s", g.effective)
+	}
+	var edge *Overrun
+	for range recoverStreak {
+		edge = g.observe(fits(1500 * time.Millisecond))
+	}
+	if edge == nil || !edge.Recovered || edge.IntervalMs != 10000 {
+		t.Errorf("the overrun did not end: %+v", edge)
+	}
+}

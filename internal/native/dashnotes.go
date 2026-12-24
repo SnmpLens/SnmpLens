@@ -204,12 +204,12 @@ func isHeading(w preset.Widget) bool {
 	return w.Kind == preset.KindText && strings.TrimSpace(w.Text) == ""
 }
 
-func (u *ui) heading(gtx C, d drawing, tools bool) {
+func (u *ui) heading(gtx C, d drawing, tools func(gtx C, width int) int) {
 	c := u.th.C
 	size := gtx.Constraints.Min
 	right := 0
-	if tools {
-		right = u.cardTools(gtx, d, size.X)
+	if tools != nil {
+		right = tools(gtx, size.X)
 	}
 	u.labelAt(gtx, 0, gtx.Dp(6), max(0, size.X-right), 16, c.Text, d.w.Title, font.Bold, text.Start)
 	y := gtx.Dp(headingH) - gtx.Dp(3)

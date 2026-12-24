@@ -267,6 +267,9 @@ type Widget struct {
 	// own name rather than its index. Written by expansion, never by an author:
 	// a hand-written preset titles its own widgets.
 	OIDLabels map[string]string `json:"oidLabels,omitempty"`
+	// From is what its readings were made of. Written by expansion too, and
+	// never read from a file: see bound.go.
+	From *From `json:"from,omitempty"`
 	// Threshold is the band this widget's readings should stay inside. It is
 	// materialised into the session's own threshold map at bind time and read
 	// by the ordinary evaluator; see threshold.go for what it can and cannot

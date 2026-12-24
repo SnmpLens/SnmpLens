@@ -22,6 +22,9 @@ const (
 
 	KindThresholdOpened   = "threshold.opened"
 	KindThresholdResolved = "threshold.resolved"
+	// KindThresholdUnwatched ends an incident whose reading is no longer
+	// polled: nobody knows that it is back in range.
+	KindThresholdUnwatched = "threshold.unwatched"
 
 	KindReachabilityDown = "reachability.down"
 	KindReachabilityUp   = "reachability.up"

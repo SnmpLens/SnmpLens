@@ -165,7 +165,7 @@ const gomibOidOrphan = "oid-orphan"
 
 // orphanName is the definition an oid-orphan diagnostic is about: the first
 // quoted name in its message ("unresolved model.OID: %q references unknown
-// parent %q", gomib v0.13.3-0.20261119144159-7184e8af4c20), or its line when
+// parent %q", gomib v0.13.3-0.20261201120034-1f6eefbb961d), or its line when
 // the message no longer reads so. TestGomibModuleQualityAgainstGosmi pins the
 // form.
 func orphanName(d gm.Diagnostic) string {

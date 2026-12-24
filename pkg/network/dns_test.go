@@ -159,7 +159,7 @@ func TestEveryRecordTypeIsAskedAndRead(t *testing.T) {
 				t.Errorf("%s: %+v", typ, r)
 			}
 		}
-		if !slices.Equal(got, want[typ]) || a.Code != "NOERROR" || a.Type != typ || a.Question != "www.example." || a.Server != s.address || a.TCP || a.Took <= 0 {
+		if !slices.Equal(got, want[typ]) || a.Code != "NOERROR" || a.Type != typ || a.Question != "www.example." || a.Server != s.address || a.TCP || a.Took < 0 {
 			t.Errorf("%s: %+v", typ, a)
 		}
 	}

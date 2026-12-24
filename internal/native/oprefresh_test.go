@@ -287,11 +287,9 @@ func TestAWalkIsSavedAsAFile(t *testing.T) {
 		t.Fatal("a walk just read cannot be saved")
 	}
 	s.push(&c.save)
-	said := s.settle("the file", func() bool { return len(s.said) > 0 })
-	// The fake's strings were never octets, as the history's are not.
-	if len(said) != 1 || !strings.Contains(said[0], "without 4 objects") {
-		t.Errorf("said %q", said)
-	}
+	// The fake's strings were never octets, as the history's are not. The walk
+	// itself said something too, before or after.
+	s.settle("the file", func() bool { return strings.Contains(strings.Join(s.said, "|"), "without 4 objects") })
 	if name := fd.asked[0].DefaultFilename; !strings.HasPrefix(name, "127.0.0.1-") || !strings.HasSuffix(name, ".snmprec") {
 		t.Errorf("named %q", name)
 	}

@@ -120,6 +120,11 @@ var templateVariables = []VariableDoc{
 	{Name: "seq", Example: "1042"},
 	{Name: "ts", Example: "2026-09-01T09:12:44Z"},
 	{Name: "tsLocal", Example: "Tue, 01 Sep 2026 11:12:44 CEST"},
+	{Name: "startedAt", Example: "2026-09-01T09:08:10Z"},
+	{Name: "endedAt", Example: "2026-09-01T09:12:44Z"},
+	{Name: "duration", Example: "4 min 34 s"},
+	{Name: "count", Example: "57"},
+	{Name: "digest", Example: "14:02:11  MAJOR  10.0.0.1 stopped responding", Redacted: true},
 	{Name: "value", Example: "912.5"},
 	{Name: "hostname", Example: "workstation"},
 	{Name: "appVersion", Example: "1.4.1"},
@@ -505,6 +510,9 @@ const DefaultJSONPayload = `{
   "value": "{{value}}",
   "summary": "{{summary}}",
   "time": "{{ts}}",
+  "startedAt": "{{startedAt}}",
+  "endedAt": "{{endedAt}}",
+  "duration": "{{duration}}",
   "eventId": "{{id}}",
   "sender": "SnmpLens"
 }`
@@ -526,6 +534,12 @@ const DefaultHTMLPayload = `<div style="font:14px/1.5 -apple-system,Segoe UI,Rob
     <tr><td style="padding:2px 12px 2px 0;color:#656d76">OID</td><td><code>{{oid}}</code></td></tr>
     <tr><td style="padding:2px 12px 2px 0;color:#656d76">Value</td><td>{{value}}</td></tr>
     <tr><td style="padding:2px 12px 2px 0;color:#656d76">Time</td><td>{{ts}}</td></tr>
+    {{#startedAt}}
+    <tr><td style="padding:2px 12px 2px 0;color:#656d76">Started</td><td>{{startedAt}}</td></tr>
+    {{/startedAt}}
+    {{#duration}}
+    <tr><td style="padding:2px 12px 2px 0;color:#656d76">Lasted</td><td>{{duration}}</td></tr>
+    {{/duration}}
   </table>
   <p style="margin:12px 0 0;font-size:12px;color:#656d76">Sent by SnmpLens &middot; event {{id}}</p>
 </div>`
@@ -652,6 +666,20 @@ func resolveVariable(e events.Event, sinkName, name string) (string, bool) {
 			return parsed.Local().Format(time.RFC1123), true
 		}
 		return e.Ts, true
+	case "startedAt", "endedAt":
+		return stringifyParam(e.Params[name]), true
+	case "duration":
+		return durationOf(e), true
+	case "count":
+		if e.Kind != KindDigest {
+			return "1", true
+		}
+		return stringifyParam(e.Params["count"]), true
+	case "digest":
+		if e.Kind != KindDigest {
+			return "", true
+		}
+		return stringifyParam(e.Params["digest"]), true
 	case "value":
 		if e.Value == nil {
 			return "", true
@@ -856,6 +884,20 @@ func SampleEvent(kind string) events.Event {
 	}
 
 	switch kind {
+	case KindDigest:
+		// What a rule that gathers sends: two devices, one alert said again.
+		at := time.Now().Add(-9 * time.Minute)
+		var d Digest
+		for i, sample := range []string{events.CategoryReachability, events.CategoryTrap, events.CategoryTrap, events.CategoryThreshold} {
+			e := SampleEvent(sample)
+			if sample == events.CategoryTrap {
+				e.Source, e.DedupKey = "10.0.0.7", "trap|10.0.0.7|"+e.OID
+				e.Params["ifIndex"] = "3"
+			}
+			e.Ts = at.Add(time.Duration(i) * 2 * time.Minute).UTC().Format(time.RFC3339)
+			d.Add(e)
+		}
+		return d.Event(base.ID, 0, false)
 	case events.CategoryTrap:
 		base.Category, base.Kind = events.CategoryTrap, events.KindTrapReceived
 		base.Severity, base.State, base.Value = "minor", events.StateOneshot, nil

@@ -67,6 +67,8 @@ type Engine struct {
 	evaluator  *monitor.Evaluator
 	router     *eventRouter
 	dispatcher *notify.Dispatcher
+	pacer      *pacer
+	incidents  openIncidents
 	secrets    secrets.Store
 	scheduler  *monitor.Scheduler
 	// trapEngineID is the trap listener's snmpEngineID (trapengine.go).
@@ -141,6 +143,10 @@ func (eng *Engine) Open() error {
 		// a kill, a flush that could not be written. Done before any producer
 		// starts, so replay and live routing cannot interleave on the watermark.
 		eng.replayUnrouted()
+
+		// What a rule holds back and was due while nothing ran leaves now.
+		eng.pacer = newPacer(eng)
+		eng.pacer.start()
 
 		// Traps are journalled by the SNMP client itself, in its listener
 		// goroutine, before anything is emitted.
@@ -272,6 +278,9 @@ func (eng *Engine) close() {
 	// was actually fine.
 	if eng.scheduler != nil {
 		eng.scheduler.StopAll()
+	}
+	if eng.pacer != nil {
+		eng.pacer.stop()
 	}
 	// The dispatcher BEFORE the storage: it queries the outbox on its own
 	// goroutine, and a drain racing a closed database would log spurious

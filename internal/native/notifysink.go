@@ -40,7 +40,7 @@ var (
 	encryptions     = []string{"starttls", "tls", "none"}
 	authMethods     = []string{"plain", "login", "none"}
 	mailFormats     = []string{"text", "html"}
-	previewKinds    = []string{"threshold", "trap", "reachability"}
+	previewKinds    = []string{"threshold", "trap", "reachability", notify.KindDigest}
 )
 
 // pick is the place of v among the choices, the first when it is none.
@@ -717,7 +717,8 @@ func (u *ui) templatePreview(cfg notify.SinkConfig) layout.Widget {
 			head = append(head, layout.Rigid(th.Label(11, c.Muted, tr.T("notify.previewBytes", "bytes", p.Bytes)).Layout))
 		}
 		head = append(head, layout.Rigid(layout.Spacer{Width: 8}.Layout), layout.Rigid(th.Select(&t.kind,
-			tr.T("events.category.threshold"), tr.T("events.category.trap"), tr.T("events.category.reachability")).Wide(150).Layout))
+			tr.T("events.category.threshold"), tr.T("events.category.trap"), tr.T("events.category.reachability"),
+			tr.T("notify.pace.preview")).Wide(150).Layout))
 		rows := []layout.Widget{func(gtx C) D { return layout.Flex{Alignment: layout.Middle}.Layout(gtx, head...) }}
 		if p != nil {
 			if wire == "text" {

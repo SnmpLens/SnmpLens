@@ -39,6 +39,9 @@ type Storage struct {
 	sessionsHavePreset bool
 	// sessionsHaveCalcs is the same answer for the calcs column.
 	sessionsHaveCalcs bool
+	// canPace says the columns deliveries are held back with are there: without
+	// them every alert leaves at once, as it did before there were any.
+	canPace bool
 }
 
 type Session struct {
@@ -362,7 +365,7 @@ func Init(dbPath string) (*Storage, error) {
 		attempts    INTEGER NOT NULL DEFAULT 0,
 		next_try_at TEXT NOT NULL,
 		last_error  TEXT,
-		state       TEXT NOT NULL DEFAULT 'pending',  -- pending|sent|dead
+		state       TEXT NOT NULL DEFAULT 'pending',  -- pending|sent|dead, and pace.go's
 		created_at  TEXT NOT NULL,
 		UNIQUE(event_id, sink_id)
 	);
@@ -400,6 +403,19 @@ func Init(dbPath string) (*Storage, error) {
 	INSERT OR IGNORE INTO notify_watermark (id, routed_through_seq)
 		SELECT 1, COALESCE(MAX(seq), 0) FROM events;
 
+	-- A group of alerts one message will say (pace.go): when it leaves, and how
+	-- many it holds, the ones past the ceiling counted in over.
+	CREATE TABLE IF NOT EXISTS notify_windows (
+		grp       TEXT PRIMARY KEY,
+		sink_id   TEXT NOT NULL,
+		closes_at TEXT NOT NULL,
+		thread    TEXT NOT NULL,
+		held      INTEGER NOT NULL DEFAULT 0,
+		over      INTEGER NOT NULL DEFAULT 0,
+		every_sec INTEGER NOT NULL,
+		first     INTEGER NOT NULL DEFAULT 0
+	);
+
 	CREATE TABLE IF NOT EXISTS event_episodes (
 		dedup_key  TEXT PRIMARY KEY,
 		kind       TEXT NOT NULL,
@@ -425,8 +441,25 @@ func Init(dbPath string) (*Storage, error) {
 	havePreset := ensureColumn(db, "sessions", "preset", "TEXT")
 	haveCalcs := ensureColumn(db, "sessions", "calcs", "TEXT")
 
+	canPace := ensureColumn(db, "notify_routes", "pace", "TEXT")
+	for _, column := range []string{"incident", "grp", "pace"} {
+		canPace = ensureColumn(db, "notify_outbox", column, "TEXT") && canPace
+	}
+	if canPace {
+		// After the columns, which a database from before them gets above.
+		if _, err := db.Exec(`
+			CREATE INDEX IF NOT EXISTS idx_ob_incident ON notify_outbox(incident, sink_id, id) WHERE incident IS NOT NULL;
+			CREATE INDEX IF NOT EXISTS idx_ob_waiting ON notify_outbox(next_try_at) WHERE state = 'waiting';
+			CREATE INDEX IF NOT EXISTS idx_ob_held ON notify_outbox(grp, id) WHERE state = 'held';
+			CREATE INDEX IF NOT EXISTS idx_ob_grouped ON notify_outbox(id) WHERE state = 'grouped';
+			CREATE INDEX IF NOT EXISTS idx_ob_dropped ON notify_outbox(id) WHERE state = 'dropped';`); err != nil {
+			log.Printf("storage: index the deliveries held back: %v", err)
+		}
+	}
+
 	s := &Storage{
 		db:                 db,
+		canPace:            canPace,
 		batchTicker:        time.NewTicker(5 * time.Second),
 		done:               make(chan struct{}),
 		sessionsHavePreset: havePreset,

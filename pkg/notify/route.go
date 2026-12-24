@@ -54,6 +54,20 @@ type Route struct {
 	// Stop ends evaluation when this route matches, so a broad catch-all can
 	// sit at the bottom without doubling every delivery above it.
 	Stop bool `json:"stop"`
+	// Pace is what an alert waits for, and how often a message may leave.
+	Pace Pace `json:"pace,omitzero"`
+}
+
+// takes reports whether the rule sends the event.
+func (r Route) takes(e events.Event, now time.Time) bool {
+	return r.Match.Matches(e, now) || r.Pace.Ends && r.Match.Matches(asItBegan(e), now)
+}
+
+// Choice is one destination an event goes to, and the rule that sends it there:
+// the first one naming it, whose pace is the one that counts.
+type Choice struct {
+	SinkID string
+	Rule   Route
 }
 
 // matchesAny reports whether value equals one of the listed values. An empty
@@ -256,9 +270,9 @@ func (m RouteMatch) MatchesAt(e events.Event, zone *time.Location) bool {
 	return m.Matches(e, RoutingTime(e, zone))
 }
 
-// SelectAt is Select, evaluated at each event's own time. See RoutingTime.
-func SelectAt(routes []Route, e events.Event, zone *time.Location) []string {
-	return Select(routes, e, RoutingTime(e, zone))
+// ChooseAt is Choose, evaluated at each event's own time. See RoutingTime.
+func ChooseAt(routes []Route, e events.Event, zone *time.Location) []Choice {
+	return Choose(routes, e, RoutingTime(e, zone))
 }
 
 // Matches reports whether the event satisfies the rule at time now.
@@ -296,9 +310,18 @@ func (m RouteMatch) Matches(e events.Event, now time.Time) bool {
 	return true
 }
 
-// Select returns the sinks an event should be delivered to, deduplicated and in
-// route priority order. Routes are evaluated by ascending Priority, then by ID.
+// Select is Choose's destinations alone.
 func Select(routes []Route, e events.Event, now time.Time) []string {
+	out := []string{}
+	for _, c := range Choose(routes, e, now) {
+		out = append(out, c.SinkID)
+	}
+	return out
+}
+
+// Choose returns the sinks an event should be delivered to, deduplicated and in
+// route priority order. Routes are evaluated by ascending Priority, then by ID.
+func Choose(routes []Route, e events.Event, now time.Time) []Choice {
 	ordered := make([]Route, 0, len(routes))
 	ordered = append(ordered, routes...)
 	// Simple insertion sort: rule counts are small and this keeps the ordering
@@ -314,15 +337,15 @@ func Select(routes []Route, e events.Event, now time.Time) []string {
 	}
 
 	seen := map[string]bool{}
-	out := []string{}
+	out := []Choice{}
 	for _, r := range ordered {
-		if !r.Enabled || !r.Match.Matches(e, now) {
+		if !r.Enabled || !r.takes(e, now) {
 			continue
 		}
 		for _, sinkID := range r.SinkIDs {
 			if !seen[sinkID] {
 				seen[sinkID] = true
-				out = append(out, sinkID)
+				out = append(out, Choice{SinkID: sinkID, Rule: r})
 			}
 		}
 		if r.Stop {

@@ -2343,6 +2343,39 @@ close is worse than an interrupted POST. Delivered rows are trimmed periodically
 dead rows never are, since a pending row is an alert still owed and a dead letter is the only record that one was
 lost — and the delivery log in the settings page is where the operator sees them.
 
+**A rule has a pace** (`Route.Pace`, `pkg/notify/pace.go`, `design/alerts.md`): what an alert waits for before it leaves,
+and how often a message may, one a device, one a kind of alert or one for everything, sooner once so many are in it,
+the first at once or not. Only what is SENT is held: the journal has every event as it came. It is held in the outbox
+(`pkg/storage/pace.go`), in states the dispatcher never reads — `waiting`, `held`, then `grouped` for a line of a message
+that left and `dropped` with its reason — so that a window closed loses nothing, and decided in the transaction that
+routes the event, the one the watermark covers. The first rule naming a destination decides, so an alert that must not
+wait has a rule read before.
+
+- **What cannot end does not wait.** `IncidentOf` says what does: an episode by its correlation ID, linkDown and linkUp
+  by the interface they name (`params.ifIndex`, put there by `recordTrap`), and the pairs a rule writes. A link nobody
+  can name waits for nothing, since the end of another would drop it.
+- **An end drops what waits whatever it is sent to** (`incidentsEnded`): a rule asking for major alerts never matches the
+  end, which is information. Two events a few milliseconds apart can be routed in the wrong order, so the router
+  remembers the last end of each incident (`openIncidents.over`); looked for in the journal instead, when the wait was
+  over, fifty alerts took 12 s against the fifty thousand events of a storm. A replay goes in the journal's order.
+- **No address is written in the new columns**: a group and an incident are named by a hash, or a destination that masks
+  addresses would find them in its own delivery.
+- **A batch prepares its statements and writes its window once** (`pacing`): a storm is fifty events of one group, and
+  this transaction holds the write lock against the trap listener's insert.
+- **A transaction that reads before it writes begins with a write** (`beginWrite`, and the watermark first in
+  `EnqueueRouted`): SQLite refuses at once one whose first statement was a read when another wrote meanwhile, and
+  `busy_timeout` does not cover it.
+- **A trap sent on is neither held nor gathered**: a manager waits for notifications, not for a list of them.
+- **Handed to the service, what the window held is dropped there** (`ForgetHeld`): the copy the service took sends it.
+
+`internal/engine/pacer.go` lets go of it, on a timer set by the database (`NextHold`). A gathered message is an event of
+its own, `notify.KindDigest`, in the outbox alone: two hundred lines at most, twenty for syslog, the same alert said again
+on one line. A body template that does not name `{{digest}}` was written for one alert, and SnmpLens's own body is sent
+under its subject; a webhook whose template is the whole request keeps its shape and has the list in `{{summary}}`. The
+end of an incident says when it began and how long it lasted, a linkUp included (`openIncidents`), and the mails of one
+incident share a `References` header. The native window alone edits a pace (`rulepace.go`); the classic one saves the rule
+it was given whole, so it keeps it.
+
 Sinks may carry a **message template** (`pkg/notify/template.go`): `{{variable}}`, `{{variable|default}}` and
 `{{#variable}}…{{/variable}}`, over a frozen vocabulary that `TemplateVariables()` also serves to the settings UI
 so the two cannot drift. Deliberately NOT `text/template` — a fixed vocabulary can be listed, validated at save,

@@ -329,6 +329,14 @@ func buildMessage(cfg EmailConfig, e events.Event, subject, body string) string 
 		b.WriteString("Message-ID: <" + headerValue(e.ID) + "@snmplens>\r\n")
 		b.WriteString("X-SnmpLens-Event-Id: " + headerValue(e.ID) + "\r\n")
 	}
+	// What ties an alert to its end, and to what repeats it, ties the messages:
+	// a client shows those that name one ancestor as one conversation, whether
+	// it has the ancestor or not.
+	if e.CorrID != "" {
+		thread := "<" + headerValue(e.CorrID) + "@snmplens>"
+		b.WriteString("In-Reply-To: " + thread + "\r\n")
+		b.WriteString("References: " + thread + "\r\n")
+	}
 	b.WriteString("\r\n")
 	b.WriteString(normaliseLines(body))
 	b.WriteString("\r\n")

@@ -228,3 +228,33 @@ func TestAReadingNoLongerWatchedClosesItsEpisode(t *testing.T) {
 		t.Errorf("the other session's incident: %v", got)
 	}
 }
+
+// The end of an incident says when it began, and is tied to the event that
+// said so.
+func TestAnEndSaysWhenItBegan(t *testing.T) {
+	h := newHarness()
+	th := maxThreshold(100, 0)
+	h.Ingest("s1", "session", sample(0, f(150)), th)
+	h.Ingest("s1", "session", sample(40, f(50)), th)
+	down := []Sample{{Target: "10.0.0.2", OID: "oid1", Timestamp: at(0), Error: "timeout"}}
+	for range 10 {
+		h.Ingest("s1", "session", down, nil)
+	}
+	h.Ingest("s1", "session", []Sample{{Target: "10.0.0.2", OID: "oid1", Timestamp: at(50), Value: f(1)}}, nil)
+	ends := 0
+	for _, e := range h.recorded {
+		if e.CorrID == "" || e.Params["startedAt"] != at(0) {
+			t.Errorf("%s is tied by %q and began at %v", e.Kind, e.CorrID, e.Params["startedAt"])
+		}
+		if e.State != events.StateResolved {
+			continue
+		}
+		ends++
+		if want := map[string]int{events.KindReachabilityUp: 50, events.KindThresholdResolved: 40}[e.Kind]; e.Params["durationSeconds"] != want {
+			t.Errorf("%s lasted %v s, want %d", e.Kind, e.Params["durationSeconds"], want)
+		}
+	}
+	if ends != 2 {
+		t.Errorf("%d incidents ended, want 2: %v", ends, h.kinds())
+	}
+}

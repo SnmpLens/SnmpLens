@@ -153,12 +153,16 @@
   const DELIVERY_STATES = [
     ['', 'deliveryStateAll'],
     ['pending', 'deliveryStatePending'],
+    ['held', 'deliveryStateHeld'],
     ['sent', 'deliveryStateSent'],
+    ['dropped', 'deliveryStateDropped'],
     ['dead', 'deliveryStateDead'],
   ];
 
   function stateLabel(state) {
-    const found = DELIVERY_STATES.find(([value]) => value === state);
+    // Held back too, for another reason.
+    const listed = state === 'waiting' ? 'held' : state;
+    const found = DELIVERY_STATES.find(([value]) => value === listed);
     return found ? $_('notify.' + found[1]) : state;
   }
 

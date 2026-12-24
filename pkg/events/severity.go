@@ -17,6 +17,10 @@ const (
 	SevCritical Severity = 5
 )
 
+// SevIncident is the severity every incident SnmpLens raises begins with. Its
+// end is info, so a rule that wants both has to be asked about this one.
+const SevIncident = SevMajor
+
 var severityNames = map[Severity]string{
 	SevInfo:     "info",
 	SevWarning:  "warning",

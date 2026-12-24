@@ -388,9 +388,7 @@ func (r *eventRouter) flush(batch *[]events.Event) {
 	// A write got through, so whatever was wrong is not wrong any more.
 	r.backoff = 0
 	r.retryAt = time.Time{}
-	if r.eng.dispatcher != nil {
-		r.eng.dispatcher.Wake()
-	}
+	r.eng.wakeDelivery(groups)
 }
 
 // watchPool reports a database that has become the bottleneck.

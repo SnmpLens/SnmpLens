@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"SnmpLens/pkg/events"
+	"SnmpLens/pkg/notify"
 )
 
 // RoutedGroup is one rendering, and the sinks it goes to.
@@ -20,6 +21,19 @@ type RoutedGroup struct {
 	SinkIDs []string
 	Subject string
 	Body    string
+	// What a rule that holds deliveries back needs to know (pace.go): the rule,
+	// its pace, what it gathers this event with, and what the event says of
+	// something that lasts.
+	RouteID  string
+	Pace     notify.Pace
+	Group    string
+	Incident notify.Incident
+	// Over is set on an alert whose end was routed before it: two events a few
+	// milliseconds apart can be handed over in the wrong order.
+	Over bool
+	// Ended are the incidents this event ends, whatever it is sent to: a rule
+	// that asks for major alerts waits for an end that is only information.
+	Ended []string
 }
 
 // RoutedThrough returns the seq routing has been carried through.
@@ -89,6 +103,19 @@ func (s *Storage) EnqueueRouted(groups []RoutedGroup, watermark int64) error {
 	}
 	defer tx.Rollback()
 
+	// First, and not only because it belongs to the same transaction: a rule
+	// that holds deliveries back reads before it writes, and a transaction whose
+	// first statement is a read is refused when another wrote meanwhile.
+	//
+	// Never backwards. A batch that finishes out of order — the flush covering
+	// seq 100 committing after the one covering seq 120 — must not un-route what
+	// the later one accounted for.
+	if _, err := tx.Exec(`
+		UPDATE notify_watermark SET routed_through_seq = ?
+		WHERE id = 1 AND routed_through_seq < ?`, watermark, watermark); err != nil {
+		return err
+	}
+
 	if len(groups) > 0 {
 		stmt, err := tx.Prepare(`
 			INSERT OR IGNORE INTO notify_outbox
@@ -99,9 +126,24 @@ func (s *Storage) EnqueueRouted(groups []RoutedGroup, watermark int64) error {
 		}
 		defer stmt.Close()
 
-		now := time.Now().UTC().Format(time.RFC3339)
+		at := time.Now()
+		now := stamp(at)
+		p := newPacing(tx, at)
 		for _, g := range groups {
+			if s.canPace {
+				if err := p.end(g.Ended); err != nil {
+					return err
+				}
+			}
 			if len(g.SinkIDs) == 0 {
+				continue
+			}
+			if s.canPace && g.Pace.Holds() {
+				for _, sinkID := range g.SinkIDs {
+					if err := p.enqueue(g, sinkID); err != nil {
+						return err
+					}
+				}
 				continue
 			}
 			snapshot, err := json.Marshal(g.Event)
@@ -115,16 +157,11 @@ func (s *Storage) EnqueueRouted(groups []RoutedGroup, watermark int64) error {
 				}
 			}
 		}
+		if err := p.flush(); err != nil {
+			return err
+		}
 	}
 
-	// Never backwards. A batch that finishes out of order — the flush covering
-	// seq 100 committing after the one covering seq 120 — must not un-route what
-	// the later one accounted for.
-	if _, err := tx.Exec(`
-		UPDATE notify_watermark SET routed_through_seq = ?
-		WHERE id = 1 AND routed_through_seq < ?`, watermark, watermark); err != nil {
-		return err
-	}
 	return tx.Commit()
 }
 

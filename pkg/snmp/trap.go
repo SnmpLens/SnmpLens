@@ -575,6 +575,26 @@ func trapOIDFrom(vars []Result) string {
 	return ""
 }
 
+const (
+	linkDownTrap = "1.3.6.1.6.3.1.1.5.3"
+	linkUpTrap   = "1.3.6.1.6.3.1.1.5.4"
+	// ifEntryOID is IF-MIB's row, whose columns a link's notification carries.
+	ifEntryOID = "1.3.6.1.2.1.2.2.1."
+)
+
+// ifIndexIn is the interface a link's notification is about: the instance of
+// the columns it carries.
+func ifIndexIn(vars []Result) string {
+	for _, v := range vars {
+		if rest, ok := strings.CutPrefix(strings.TrimLeft(v.Oid, "."), ifEntryOID); ok {
+			if _, index, ok := strings.Cut(rest, "."); ok && index != "" && !strings.Contains(index, ".") {
+				return index
+			}
+		}
+	}
+	return ""
+}
+
 // recordTrap writes a received trap to the event journal. The full varbind list
 // goes to the payload side so listing the journal never reads it.
 //
@@ -616,6 +636,13 @@ func (c *Client) recordTrap(source, ts, pduType string, packet *gosnmp.SnmpPacke
 			"trapOid":  trapOID,
 		},
 		Summary: summary,
+	}
+	// Which link went down or came back: what tells one port's linkUp from
+	// another's (notify.IncidentOf).
+	if oid := strings.TrimLeft(trapOID, "."); oid == linkDownTrap || oid == linkUpTrap {
+		if port := ifIndexIn(vars); port != "" {
+			ev.Params["ifIndex"] = port
+		}
 	}
 	// An SNMPv1 trap's header, which {{params.genericTrap}} and the rest read.
 	if packet.Version == gosnmp.Version1 && packet.PDUType == gosnmp.Trap {

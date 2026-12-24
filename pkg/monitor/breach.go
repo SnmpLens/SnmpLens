@@ -74,7 +74,36 @@ type Evaluator struct {
 	mu         sync.Mutex
 	episodes   map[string]*EpisodeRecord
 	restored   bool
-	downStates map[string]bool // session|target -> currently unreachable
+	downStates map[string]outage // session|target -> since when it is unreachable
+}
+
+// outage is a target that does not answer: since when, and what ties the event
+// that says it answers again to the one that said it had stopped.
+type outage struct{ since, corrID string }
+
+// roundTime is when a round read a target, or now.
+func roundTime(target string, samples []Sample) string {
+	for _, s := range samples {
+		if s.Target == target && s.Timestamp != "" {
+			return s.Timestamp
+		}
+	}
+	return time.Now().UTC().Format(time.RFC3339)
+}
+
+// lasted adds to an event's params when its incident began and, for its end,
+// when it ended and how long it lasted.
+func lasted(params map[string]any, began, ended string) map[string]any {
+	from, err := time.Parse(time.RFC3339, began)
+	if err != nil {
+		return params
+	}
+	params["startedAt"] = began
+	if to, err := time.Parse(time.RFC3339, ended); err == nil {
+		params["endedAt"] = ended
+		params["durationSeconds"] = int(max(to.Sub(from), 0).Seconds())
+	}
+	return params
 }
 
 // NewEvaluator returns a ready evaluator. Missing hooks are replaced by no-ops
@@ -86,7 +115,7 @@ func NewEvaluator() *Evaluator {
 		DeleteEpi:  func(string) error { return nil },
 		NewCorrID:  func() string { return fmt.Sprintf("corr-%d", time.Now().UnixNano()) },
 		episodes:   map[string]*EpisodeRecord{},
-		downStates: map[string]bool{},
+		downStates: map[string]outage{},
 	}
 }
 
@@ -159,12 +188,14 @@ func (e *Evaluator) Ingest(sessionID, sessionName string, samples []Sample, thre
 		}
 		key := reachKey(sessionID, target)
 		down := st.failed == st.total
-		if down && !e.downStates[key] {
-			e.downStates[key] = true
-			note(e.emitReachability(sessionID, sessionName, target, false, samples))
-		} else if !down && e.downStates[key] {
+		was, isDown := e.downStates[key]
+		if down && !isDown {
+			was = outage{since: roundTime(target, samples), corrID: e.NewCorrID()}
+			e.downStates[key] = was
+			note(e.emitReachability(sessionID, sessionName, target, false, was, samples))
+		} else if !down && isDown {
 			delete(e.downStates, key)
-			note(e.emitReachability(sessionID, sessionName, target, true, samples))
+			note(e.emitReachability(sessionID, sessionName, target, true, was, samples))
 		}
 	}
 
@@ -271,7 +302,7 @@ func (e *Evaluator) emitThresholdOpened(sessionID, sessionName string, s Sample,
 		Ts:          s.Timestamp,
 		Category:    events.CategoryThreshold,
 		Kind:        events.KindThresholdOpened,
-		Severity:    events.SevMajor.String(),
+		Severity:    events.SevIncident.String(),
 		State:       events.StateOpen,
 		Source:      s.Target,
 		OID:         s.OID,
@@ -280,7 +311,7 @@ func (e *Evaluator) emitThresholdOpened(sessionID, sessionName string, s Sample,
 		DedupKey:    epi.DedupKey,
 		CorrID:      epi.CorrID,
 		TitleKey:    "events.kind." + events.KindThresholdOpened,
-		Params: map[string]any{
+		Params: lasted(map[string]any{
 			"target":      s.Target,
 			"oid":         s.called(),
 			"kind":        epi.Kind,
@@ -288,7 +319,7 @@ func (e *Evaluator) emitThresholdOpened(sessionID, sessionName string, s Sample,
 			"value":       value,
 			"heldSeconds": heldSeconds,
 			"forSeconds":  th.ForSeconds,
-		},
+		}, epi.FirstSeen, ""),
 		Summary: fmt.Sprintf("%s on %s is %s %g (value %g, held %ds)",
 			s.called(), s.Target, epi.Kind, bound, value, heldSeconds),
 		Value: &value,
@@ -311,20 +342,20 @@ func (e *Evaluator) emitThresholdResolved(sessionID, sessionName string, s Sampl
 		DedupKey:    epi.DedupKey,
 		CorrID:      epi.CorrID, // ties this back to the opening event
 		TitleKey:    "events.kind." + events.KindThresholdResolved,
-		Params: map[string]any{
+		Params: lasted(map[string]any{
 			"target": s.Target,
 			"oid":    s.called(),
 			"value":  value,
-		},
+		}, epi.FirstSeen, s.Timestamp),
 		Summary: fmt.Sprintf("%s on %s is back within range (value %g)", s.called(), s.Target, value),
 		Value:   &value,
 	}
 	return e.Record(ev, "")
 }
 
-func (e *Evaluator) emitReachability(sessionID, sessionName, target string, up bool, samples []Sample) error {
+func (e *Evaluator) emitReachability(sessionID, sessionName, target string, up bool, was outage, samples []Sample) error {
 	kind := events.KindReachabilityDown
-	severity := events.SevMajor.String()
+	severity := events.SevIncident.String()
 	state := events.StateOpen
 	summary := target + " stopped responding"
 	if up {
@@ -342,12 +373,10 @@ func (e *Evaluator) emitReachability(sessionID, sessionName, target string, up b
 		}
 	}
 
-	ts := time.Now().UTC().Format(time.RFC3339)
-	for _, s := range samples {
-		if s.Target == target && s.Timestamp != "" {
-			ts = s.Timestamp
-			break
-		}
+	ts := roundTime(target, samples)
+	ended := ""
+	if up {
+		ended = ts
 	}
 
 	ev := events.Event{
@@ -360,8 +389,9 @@ func (e *Evaluator) emitReachability(sessionID, sessionName, target string, up b
 		SessionID:   sessionID,
 		SessionName: sessionName,
 		DedupKey:    reachKey(sessionID, target),
+		CorrID:      was.corrID,
 		TitleKey:    "events.kind." + kind,
-		Params:      map[string]any{"target": target, "error": reason},
+		Params:      lasted(map[string]any{"target": target, "error": reason}, was.since, ended),
 		Summary:     summary,
 	}
 	return e.Record(ev, "")

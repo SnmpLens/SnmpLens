@@ -241,4 +241,4 @@ Steps 1 to 3 depend on nothing and on each other in nothing.
 - [x] 3. Discovery
 - [x] 4. Computed values and port traffic
 - [x] 5. Device's sheet
-- [ ] 6. Actions on traps: forwarding is done; waiting and programs are not
+- [ ] 6. Actions on traps: forwarding and waiting (`alerts.md`) are done; programs are not

@@ -552,9 +552,9 @@ func ValidatePayloadTemplate(cfg SinkConfig) error {
 	// operator needs it to work.
 	for _, kind := range []string{
 		events.CategoryThreshold, events.CategoryTrap,
-		events.CategoryReachability, events.CategorySystem,
+		events.CategoryReachability, events.CategorySystem, KindDigest,
 	} {
-		_, body := RenderWebhookTemplate(cfg.Webhook, SampleEvent(kind), cfg.Name, cfg.Template)
+		_, body := RenderFor(cfg, SampleEvent(kind))
 		if err := cfg.Webhook.wellFormed(strings.TrimSpace(body)); err != nil {
 			return fmt.Errorf("%w — once a %s event is rendered into it", err, kind)
 		}

@@ -150,6 +150,7 @@ try {
         <a class="sub" href="#events">The event journal</a>
         <a class="sub" href="#routes">Rules</a>
         <a class="sub" href="#sinks">Destinations</a>
+        <a class="sub" href="#forward">Forwarding traps</a>
         <a class="sub" href="#templates">Message templates</a>
         <a class="sub" href="#outbox">Delivery and retries</a>
 
@@ -250,7 +251,7 @@ try {
 
     <section id="sinks">
       <h2>Destinations</h2>
-      <div class="grid grid-3" style="margin:1.5rem 0">
+      <div class="grid grid-2" style="margin:1.5rem 0">
         <div class="feature">
           <h3>Syslog</h3>
           <p>
@@ -274,18 +275,25 @@ try {
             sent before the connection is encrypted.
           </p>
         </div>
+        <div class="feature">
+          <h3>SNMP trap</h3>
+          <p>
+            Another manager, sent the traps received here in SNMPv1, v2c or v3, as traps or
+            as acknowledged informs. See <a href="#forward">forwarding traps</a>.
+          </p>
+        </div>
       </div>
 
       <p>
-        All three accept a <strong>CA certificate in PEM</strong>, so an internal collector or
+        Syslog, webhook and email accept a <strong>CA certificate in PEM</strong>, so an internal collector or
         relay can be trusted without turning verification off — the alternative pushes people
         towards the insecure option for the exact situation that has a secure answer.
       </p>
 
       <h3>Credentials in a destination</h3>
       <p>
-        Each destination has one secret: the SMTP password, the webhook bearer token, or the
-        syslog client private key. It is held by the operating system's protection, never
+        Each destination has one secret: the SMTP password, the webhook bearer token, the
+        syslog client private key, or the community and passphrases of an SNMP manager. It is held by the operating system's protection, never
         written with the configuration.
       </p>
       <p>
@@ -316,6 +324,48 @@ try {
           the one delivery that was given up on, with what the relay said and a button to try
           again.</figcaption>
       </figure>
+    </section>
+
+    <section id="forward" data-toc="Forwarding traps">
+      <h2>Forwarding traps to another manager</h2>
+      <p>
+        A destination of the kind <strong>SNMP trap</strong> sends on what the
+        <a href="snmp-trap-receiver.html#traps">trap receiver</a> hears, to a second manager
+        that has to see it too. Create it in <em>Settings &gt; Notifications</em> with the
+        manager's address, then add it to a rule: the rule says which traps go there, by
+        source, severity or OID.
+      </p>
+      <ul>
+        <li>
+          <strong>The trap is not rewritten.</strong> It leaves with the same trap OID and the
+          same values. Message templates and masking do not apply to it.
+        </li>
+        <li>
+          <strong>The device stays known.</strong> The trap arrives from the computer SnmpLens
+          runs on, with the device's IPv4 address in <code>snmpTrapAddress.0</code>, where
+          RFC 3584 puts the origin of a forwarded trap.
+        </li>
+        <li>
+          <strong>It does not go round.</strong> A trap is never sent back to the machine it
+          came from, and the same trap is forwarded once a minute at most, so two managers can
+          forward to each other.
+        </li>
+        <li>
+          <strong>In SNMPv3</strong>, a trap is sent under SnmpLens's own engine ID, shown in
+          the destination: the manager accepts it once the user is declared on it with that
+          engine ID. An inform is sent under the manager's.
+        </li>
+      </ul>
+      <p>
+        Only traps and informs go there, whatever else the rule lets through: a threshold or a
+        device that stopped answering has no trap to forward. SNMPv1 cannot carry a 64-bit
+        counter, so a trap that holds one is not sent to a v1 destination, and the delivery log
+        says so.
+      </p>
+      <p class="muted small">
+        This kind of destination is set up in the native window. The classic one lists it, tests
+        it and delivers to it.
+      </p>
     </section>
 
     <section id="templates">
@@ -368,7 +418,7 @@ try {
         A delivery finally given up on becomes a <strong>dead letter</strong>. It is kept, not
         deleted, because it is the only record that a notification never arrived — and it is
         listed with the relay's own error and a button to try again. Successful deliveries are
-        trimmed after two weeks; pending and dead ones never are.
+        trimmed after two weeks, or past the newest 20,000; pending and dead ones never are.
       </p>
       <p class="muted small">
         One unreachable destination does not delay the others: deliveries run in parallel

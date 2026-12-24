@@ -212,7 +212,7 @@ try {
           <td>
             v1, v2c and v3 traps, and INFORMs acknowledged, with every SNMPv3 user you set up for
             it accepted at once. Each notification is journalled, and rules route it to syslog, a
-            webhook or email.
+            webhook, email, or <a href="snmp-alerting.html#forward">another manager as a trap</a>.
           </td>
         </tr>
         <tr>
@@ -298,8 +298,9 @@ try {
       <strong>Traps that act.</strong> iReasoning's rule engine (Professional and above) can play
       a sound, run a command, send email, issue a GET or a SET, or send a trap, and can hold those
       actions for some minutes so that a clearing trap cancels them; its Trap Receiver can also
-      forward what it receives to another receiver. SnmpLens journals and routes: syslog, a
-      webhook or email, by rule. It runs no command and does not send a trap on as SNMP.
+      forward what it receives to another receiver. SnmpLens journals and routes by rule: syslog, a
+      webhook, email, or the trap sent on to another manager. It runs no command, and it does
+      not hold a trap back to see whether another one clears it.
     </li>
     <li>
       <strong>SNMPv3 administration on the agent.</strong> Managing USM users

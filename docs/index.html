@@ -78,7 +78,7 @@ try {
    "applicationCategory": "UtilitiesApplication",
    "applicationSubCategory": "SNMP MIB browser",
    "operatingSystem": "Windows 10, Windows 11, macOS, Linux",
-   "softwareVersion": "1.14.1",
+   "softwareVersion": "1.15.0",
    "downloadUrl": "https://github.com/SnmpLens/SnmpLens/releases/latest",
    "installUrl": "https://snmplens.com/download.html",
    "releaseNotes": "https://snmplens.com/changelog.html",
@@ -122,8 +122,8 @@ try {
     "A MIB Library listing every module in its state, with its dependencies drawn as a diagram and the imported modules that are missing named with what needed them",
     "The MIB that defines an OID found on this computer in an index of 23 210 modules from four public collections, and fetched with its imports, checked against the index",
     "A module found by an object it defines, among your MIBs and the object names of the collections, downloaded once per collection and searched on this computer",
-    "Alert routing to syslog (UDP, TCP, TLS per RFC 5425), webhook or email",
-    "CIDR network discovery with ping and traceroute, no elevated privileges",
+    "Alert routing to syslog (UDP, TCP, TLS per RFC 5425), webhook or email, and received traps forwarded to another manager in SNMPv1, v2c or v3",
+    "CIDR network discovery with ping, traceroute, DNS lookup, Wake-on-LAN and a subnet calculator, no elevated privileges",
     "Anonymous Mode that masks addresses and credentials for safe screen-sharing",
     "Credential profiles: named communities and SNMPv3 users given to targets instead of the defaults",
     "Simulated SNMP devices on loopback addresses — v1, v2c and v3, seventeen models or your own, cabled to each other, with notifications, faults, writable objects and a live preview"
@@ -435,7 +435,7 @@ try {
       </div>
       <div>
         <h3>Running a NOC</h3>
-        <p>Traps in, alerts out to syslog, a webhook or email. Runs as a Windows service or a systemd unit with nobody signed in.</p>
+        <p>Traps in, alerts out to syslog, a webhook or email, and traps forwarded to another manager. Runs as a Windows service or a systemd unit with nobody signed in.</p>
         <a href="snmp-alerting.html">Alerting →</a>
       </div>
       <div>
@@ -463,7 +463,7 @@ try {
       </details>
       <details>
         <summary>Can I bring the MIBs I already have?</summary>
-        <p>Drop your MIB files, or an archive of them, on the window. Each is stored under the module it declares, and one that will not load says why, at its line.</p>
+        <p>Import your MIB files, or a ZIP archive of them as the vendor ships it. Each is stored under the module it declares, and one that will not load says why, at its line.</p>
       </details>
       <details>
         <summary>Does monitoring stop when I close the window?</summary>

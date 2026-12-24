@@ -187,6 +187,14 @@ try {
         needs elevated privileges.
       </p>
       <p>
+        In the native window, one scan can try several <strong>identifiers</strong>: the default
+        ones and each <a href="targets-and-credentials.html">credential profile</a> you tick. The
+        results say which one each device answered to, and adding it to the targets gives it that
+        profile. A community travels in clear, so it is sent only to a device that accepted none of
+        the SNMPv3 users ticked. A device that answers SNMPv3 and refuses them all is listed as
+        such, rather than missing.
+      </p>
+      <p>
         Each device found is given its vendor: the organisation IANA assigned its sysObjectID's
         enterprise number to, from the registry of Private Enterprise Numbers SnmpLens carries —
         offline, with no MIB needed. The network map and a new target's identity say it too, and
@@ -205,6 +213,33 @@ try {
         On macOS, an IPv6 traceroute runs <code>traceroute6</code>, because the system
         <code>traceroute</code> there is IPv4-only.
       </p>
+      <h3 id="ip-scanner">IP scanner</h3>
+      <p>
+        In the native window, <strong>Network → IP scanner</strong> lists every host that answers on
+        a range, whether or not it speaks SNMP: an echo request and a TCP connection to the ports
+        you choose, then its name, its MAC address and the ports open.
+      </p>
+      <h3 id="tools">DNS, Wake-on-LAN and subnets</h3>
+      <p>
+        <strong>Network → Tools</strong>, in the native window, holds three small tools:
+      </p>
+      <ul>
+        <li>
+          <strong>DNS lookup</strong> asks one server, the system's or the one you name, and shows
+          the records, how long each may be kept, and which server answered. An address is looked
+          up as its name.
+        </li>
+        <li>
+          <strong>Wake-on-LAN</strong> sends the packet a sleeping machine watches for, on every
+          network of this computer or to the address you give, and keeps a list of machines. A host
+          found by the IP scanner can be added to it. Nothing answers such a packet: check with a
+          ping.
+        </li>
+        <li>
+          <strong>Subnet calculator</strong> gives the first and last host, the broadcast address,
+          the masks and the size of an IPv4 or IPv6 network, and divides it into smaller ones.
+        </li>
+      </ul>
       <h3 id="port-map">Port map</h3>
       <p>
         <strong>Network → Port map</strong> says what is plugged into which port of a switch: the

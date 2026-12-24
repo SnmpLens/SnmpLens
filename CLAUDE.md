@@ -433,6 +433,16 @@ its highest, and the readings since are folded into the last step, which was rea
 which replaces pointers and never writes through them: the steps are kept). It is read again before the readings held
 stop reaching back to it. The wheel scrolls the page and does not zoom here, where a page is made of charts.
 
+**Seven of the thirteen kinds are drawn by this window alone** (`dashgauges.go`, `dashtable.go`, `dashstates.go`,
+`dashnotes.go`): a gauge, a ranking, a table, states over time, an availability, the device's events, a text. What a
+state was is COUNTED a step (`MonitorLoadStates`, one row a step and state) and never averaged, half way between up and
+down being no state, and a widget with no words for its states asks only whether the device answered. A time nobody
+read is drawn as a gap and counts neither way: SnmpLens closed is not a port down. A share is cut and never rounded up
+(`shareText`), or 99.996 % would read 100 % beside an outage. The events are asked of the journal by device, again when
+something is journalled and at most every few seconds (`eventsPause`), since a storm of traps is journalled by the
+thousand. A text is the update notes' Markdown (`notes.go`), whose links are their text: a preset is somebody else's
+file, and has nothing to click. A title over no text is a heading.
+
 **The desktop is told as the webview tells it** (`internal/native/notify.go`, `notify_*.go`): a trap while the window
 is not in front, the first of ten seconds at once and the rest as one "and N more"; a major or critical event at most
 every thirty seconds, with the alert sound — `traps.nativeNotifications`, `monitor.systemNotifications` and
@@ -2360,11 +2370,17 @@ a field path, next to real sentences: svelte-i18n falls back silently.
 **OIDs are numeric, never names.** A name would have to be resolved against the loaded MIBs to validate a FILE,
 which would make what a preset polls depend on which MIBs happen to be loaded.
 
-**There is no `table` kind, and that is a correction rather than a gap.** A conceptual table is a WALK, and the
-poll path a preset feeds is GET-only — `PollOIDs` → `snmp.GetMany` → `g.Get`, and a table's OID GET'd answers
-`noSuchObject`. `grid` is what that want reduces to here: one widget, one cell per OID, one label map — a
-switch's port panel. Which instances it has is settled BEFORE the first poll, by hand or by one walk at bind
-time (see **Discovery** below), and that is what keeps the poll path GET-only and the cost knowable.
+**A `table` is no walk of a conceptual table.** That is a WALK, and the poll path a preset feeds is GET-only —
+`PollOIDs` → `snmp.GetMany` → `g.Get`, and a table's OID GET'd answers `noSuchObject`. What a table widget has is
+COLUMNS, each an OID or a formula with `{#}` in it (`pkg/preset/table.go`), over lines settled BEFORE the first poll,
+by hand (`rows`) or by one walk at bind time (see **Discovery** below): lines times columns GETs, so the cost is
+known. The columns stay templates in the session's snapshot, a cell's reading being its column's with the line's
+instance in it (`Column.Reading`), and a band is a column's, on every line. `grid` is the same want with one object:
+one cell per OID, one label map — a switch's port panel.
+
+**A kind the format did not have at first says which version it came with** (`WidgetDoc.since`), and a preset using
+one declares it: a version that does not know the kind refuses the file with a sentence, where it would have drawn
+nothing. The options need no version (see **How a widget is drawn**).
 
 **The cost is stated over a DAY.** `MaxIntervalSec` is 86400, so an hourly base is integer-divided to zero for
 every cadence past 3600 s — a third of the legal range reported "0 requests, 0 varbinds" on the one screen whose
@@ -2672,8 +2688,9 @@ round is not a measurement and is not stored.
 `stores/dashboardStore.js` and not in the component, because `{#if activeTab === …}` destroys the panel on every
 tab switch — the same shell `mibEditorStore` exists because of.
 
-Three of the six kinds are drawn by what already existed (`MetricTiles` for `value` and `rate`, `MonitorChart`
-for `chart`, one sync group per session). `StatusTile` is the one new renderer, and it takes the label map from
+This is the classic window's, which draws the first six kinds and says of the others that the other window draws them
+(`NATIVE_ONLY`). Three of the six are drawn by what already existed (`MetricTiles` for `value` and `rate`,
+`MonitorChart` for `chart`, one sync group per session). `StatusTile` is the one new renderer, and it takes the label map from
 the PRESET rather than from the MIB tree: it names the states in the author's words and works on a device whose
 MIB is not loaded. A cell shows the INSTANCE, because the name is identical on every cell of a grid by
 construction and was the part that survived the ellipsis. A kind this version cannot draw is SAID rather than

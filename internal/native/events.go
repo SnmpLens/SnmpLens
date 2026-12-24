@@ -362,6 +362,9 @@ func contains(list []string, s string) bool {
 // added to the list when the list is the newest page of a filter it matches.
 func (u *ui) eventsArrived(gtx C, in []events.Event) {
 	u.incidentsArrived(in)
+	if len(in) > 0 {
+		u.eventsMoved()
+	}
 	p := &u.events
 	if tabs[u.tab.Selected].id != tabEvents {
 		// Opened again, the tab asks for the newest page again.

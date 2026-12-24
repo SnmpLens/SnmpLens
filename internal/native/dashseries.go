@@ -34,12 +34,14 @@ func niceStep(span, atLeast time.Duration, n int) time.Duration {
 }
 
 // past is what was read of a session's series from the database, a step at a
-// time and up to to; byOID is nil until it was.
+// time and up to to; byOID and states are nil until one was.
 type past struct {
 	to    time.Time
 	step  time.Duration
 	oids  []string
 	byOID map[string][]pastStep
+	// states are byOID for what is a state (dashstates.go).
+	states map[string][]stateStep
 	// window is what a zoom asked for.
 	window [2]time.Time
 	// asked is when, so that a database that refuses is not asked every
@@ -55,6 +57,9 @@ type pastStep struct {
 	n           int
 	value, rate [3]*float64
 }
+
+// read says whether the database has answered.
+func (p *past) read() bool { return p != nil && (p.byOID != nil || p.states != nil) }
 
 // pastRetry is how long after a failure the database is asked again.
 const pastRetry = 30 * time.Second

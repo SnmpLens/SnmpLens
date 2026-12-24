@@ -55,9 +55,15 @@ func (d drawing) bandOf(r reading) *storage.Thresholds {
 }
 
 // isRate says whether a reading is drawn as its rate: what a rate tile is for,
-// and what a counter means on a chart.
+// and what a counter means wherever a figure is compared to others.
 func (d drawing) isRate(r reading) bool {
-	return d.w.Kind == preset.KindRate || d.w.Kind == preset.KindChart && isCounter(r.typ())
+	switch d.w.Kind {
+	case preset.KindRate:
+		return true
+	case preset.KindChart, preset.KindGauge, preset.KindRanking, preset.KindTable:
+		return isCounter(r.typ())
+	}
+	return false
 }
 
 func (r reading) typ() string {
@@ -91,7 +97,7 @@ func (u *ui) nameOf(d drawing, r reading) string {
 	if !d.several {
 		return name
 	}
-	if len(d.w.OIDs) == 1 && d.w.Kind != preset.KindGrid {
+	if len(r.widget.OIDs) == 1 && d.w.Kind != preset.KindGrid {
 		return u.deviceOf(r) // the widget's title says the rest
 	}
 	return u.deviceOf(r) + " · " + name

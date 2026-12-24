@@ -141,7 +141,7 @@ func (u *ui) updatePresets(gtx C) {
 				if err := src.DeleteMapAsset(name); err != nil {
 					u.m.tell(message{text: err.Error()}, kit.StateBad)
 				}
-				u.m.post(u.readPresets)
+				u.m.post(u.backgroundsMoved)
 			}()
 		}
 	}
@@ -188,9 +188,16 @@ func (u *ui) updatePresets(gtx C) {
 					u.m.tell(message{text: r.FileName + ": " + r.Error}, kit.StateBad)
 				}
 			}
-			u.m.post(u.readPresets)
+			u.m.post(u.backgroundsMoved)
 		}()
 	}
+}
+
+// backgroundsMoved reads the library again, and has the maps on the dashboards
+// look for their pictures again.
+func (u *ui) backgroundsMoved() {
+	clear(u.dash.pictures)
+	u.readPresets()
 }
 
 // presetsSection is the section: the library, then the backgrounds.
@@ -361,6 +368,13 @@ func (u *ui) presetDetail(gtx C) D {
 			shown := slices.Clone(w.OIDs)
 			for _, c := range w.Calcs {
 				shown = append(shown, u.formulaShown(c.Formula))
+			}
+			for _, c := range w.Columns {
+				if c.Formula != "" {
+					shown = append(shown, u.formulaShown(c.Formula))
+				} else {
+					shown = append(shown, c.OID)
+				}
 			}
 			return strings.Join(shown, ", ")
 		},

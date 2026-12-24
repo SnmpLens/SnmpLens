@@ -183,7 +183,8 @@ func TestTheTourShowsEveryKindAndOption(t *testing.T) {
 			options[f.name] = options[f.name] || f.set(v)
 		}
 		// What is absent is drawn too: a normal size, an area.
-		said := []string{"size " + w.Drawn().Size, "style " + w.Drawn().Style, "sort " + v.Sort}
+		said := []string{"size " + w.Drawn().Size, "style " + w.Drawn().Style, "sort " + v.Sort, "sort " + w.Drawn().Sort,
+			w.Kind + "'s shape " + w.Drawn().Shape, w.Kind + "'s by " + w.Drawn().By, "only " + v.Only}
 		if v.Stats != nil {
 			for _, stat := range *v.Stats {
 				said = append(said, "stats "+stat)
@@ -208,6 +209,11 @@ func TestTheTourShowsEveryKindAndOption(t *testing.T) {
 		}
 	}
 	for option, list := range ViewWords() {
+		// Every kind has a shape and is made by the latest reading when nothing
+		// says so, and these mean something of theirs alone.
+		if kind := map[string]string{"shape": KindGauge, "by": KindRanking}[option]; kind != "" {
+			option = kind + "'s " + option
+		}
 		for _, word := range list {
 			if !words[option+" "+word] {
 				t.Errorf("no widget has %s for its %s", word, option)

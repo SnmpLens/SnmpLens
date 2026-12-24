@@ -96,7 +96,7 @@ func discoverInstanceLimit(w Widget) int {
 	if doc, known := widgetDoc(w.Kind); known && doc.MaxOIDs > 0 {
 		// The fixed readings of a mixed widget take their share of the kind's room
 		// before the discovered ones get any.
-		room := doc.MaxOIDs - (len(w.OIDs) + len(w.Calcs) - templates)
+		room := doc.MaxOIDs - (len(w.readings()) - templates)
 		if room < 0 {
 			room = 0
 		}
@@ -128,6 +128,10 @@ func ExpandWidget(w Widget, found []Instance) Widget {
 
 	out := w
 	out.Discover = nil // it has been done; what remains is a plain widget
+	if w.Kind == KindTable {
+		out.Rows = append([]Instance{}, found...)
+		return out
+	}
 	out.OIDs = make([]string, 0, len(w.OIDs)*len(found))
 	out.Calcs = expandCalcs(w.Calcs, found)
 	labels := map[string]string{}

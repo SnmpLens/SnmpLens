@@ -112,18 +112,48 @@ func (t Threshold) Equal(other Threshold) bool {
 func ThresholdsFor(p Preset) map[string]Threshold {
 	out := map[string]Threshold{}
 	for _, w := range p.Widgets {
-		if w.Threshold == nil || !w.Threshold.Bounded() {
-			continue
-		}
-		for _, oid := range w.OIDs {
+		for _, b := range w.bands() {
 			// A template is not an OID. Discovery replaces it before this is
 			// ever asked, and a preset bound before that has nothing to watch
 			// here.
-			if hasPlaceholder(oid) {
+			if !hasPlaceholder(b.reading) {
+				out[normaliseOID(b.reading)] = b.band
+			}
+		}
+	}
+	return out
+}
+
+// watched is one reading a widget puts a band on, and which field says so.
+type watched struct {
+	reading, field string
+	band           Threshold
+}
+
+// bands are what a widget has the session watch: each of its readings under
+// its own band, or a table's under its column's.
+func (w Widget) bands() []watched {
+	var out []watched
+	if w.Kind == KindTable {
+		for i, c := range w.Columns {
+			if c.Threshold == nil || !c.Threshold.Bounded() {
 				continue
 			}
-			out[normaliseOID(oid)] = *w.Threshold
+			field := fmt.Sprintf(".columns[%d].threshold", i)
+			if len(w.Rows) == 0 {
+				out = append(out, watched{c.template(), field, *c.Threshold})
+			}
+			for _, r := range w.Rows {
+				out = append(out, watched{c.Reading(r.Suffix), field, *c.Threshold})
+			}
 		}
+		return out
+	}
+	if w.Threshold == nil || !w.Threshold.Bounded() {
+		return nil
+	}
+	for _, r := range w.readings() {
+		out = append(out, watched{r, ".threshold", *w.Threshold})
 	}
 	return out
 }
@@ -161,12 +191,14 @@ func checkThreshold(at string, kind string, t *Threshold) []Error {
 		}))
 	}
 
-	// The one kind that cannot carry a band. `rate` says its OID is a counter,
-	// the evaluator compares the RAW reading, and a counter only goes up: the
-	// episode opens on the first sample and never closes. Refused here because
-	// the author cannot see it — the tile beside it shows the rate they meant.
+	// `rate` says its OID is a counter, the evaluator compares the RAW reading,
+	// and a counter only goes up: the episode opens on the first sample and
+	// never closes. Refused here because the author cannot see it — the tile
+	// beside it shows the rate they meant.
 	if kind == KindRate {
 		errs = append(errs, errf(at, "thresholdOnRate", map[string]string{"kind": kind}))
+	} else if _, known := widgetDoc(kind); known && !TakesThreshold(kind) {
+		errs = append(errs, errf(at, "thresholdNotForKind", map[string]string{"kind": kind}))
 	}
 	return errs
 }
@@ -187,20 +219,17 @@ func checkThresholdConflicts(widgets []Widget) []Error {
 	var errs []Error
 
 	for i, w := range widgets {
-		if w.Threshold == nil || !w.Threshold.Bounded() {
-			continue
-		}
-		for _, reading := range w.readings() {
-			if hasPlaceholder(reading) {
+		for _, b := range w.bands() {
+			if hasPlaceholder(b.reading) {
 				continue
 			}
-			key := normaliseOID(reading)
+			key := normaliseOID(b.reading)
 			held, taken := first[key]
 			if !taken {
-				first[key] = claim{widget: i, band: *w.Threshold}
+				first[key] = claim{widget: i, band: b.band}
 				continue
 			}
-			if held.band.Equal(*w.Threshold) {
+			if held.band.Equal(b.band) {
 				continue // one band said twice is one band
 			}
 			if seen[key] {
@@ -208,7 +237,7 @@ func checkThresholdConflicts(widgets []Widget) []Error {
 			}
 			seen[key] = true
 			errs = append(errs, errf(
-				fmt.Sprintf("widgets[%d].threshold", i), "thresholdConflict",
+				fmt.Sprintf("widgets[%d]%s", i, b.field), "thresholdConflict",
 				map[string]string{"oid": clip(key), "other": fmt.Sprint(held.widget + 1)}))
 		}
 	}

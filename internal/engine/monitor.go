@@ -620,7 +620,7 @@ func (eng *Engine) MonitorSetWidgets(sessionID string, widgets []preset.Widget) 
 		if len(w.Calcs) > 0 {
 			return storage.Session{}, fmt.Errorf("widget %d has a formula this session does not compute", i+1)
 		}
-		for _, oid := range w.OIDs {
+		for _, oid := range preset.ReadBy(w) {
 			if !has[strings.TrimPrefix(oid, ".")] {
 				return storage.Session{}, fmt.Errorf("widget %d shows %s, which this session does not read", i+1, oid)
 			}

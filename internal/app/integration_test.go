@@ -30,6 +30,7 @@ import (
 	"SnmpLens/pkg/events"
 	"SnmpLens/pkg/monitor"
 	"SnmpLens/pkg/notify"
+	"SnmpLens/pkg/preset"
 	"SnmpLens/pkg/simulator"
 	"SnmpLens/pkg/simulator/simtest"
 	"SnmpLens/pkg/snmp"
@@ -383,8 +384,9 @@ func TestTheTourIsAnsweredByTheSimulatedLinuxServer(t *testing.T) {
 		has[p.OID] = has[p.OID] || p.Value != nil
 	}
 	for _, w := range sess.Preset.Widgets {
-		if len(w.OIDs) == 0 {
-			t.Errorf("%q has nothing to show", w.Title)
+		// The journal answers one and nothing the other.
+		if polled := w.Kind != preset.KindEvents && w.Kind != preset.KindText; polled != (len(w.OIDs) > 0) {
+			t.Errorf("%q, a %s, polls %d OIDs", w.Title, w.Kind, len(w.OIDs))
 		}
 		for _, oid := range w.OIDs {
 			if !has[oid] {

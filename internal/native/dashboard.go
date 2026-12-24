@@ -20,6 +20,7 @@ import (
 	"gioui.org/widget/material"
 
 	"SnmpLens/internal/native/kit"
+	"SnmpLens/pkg/events"
 	"SnmpLens/pkg/preset"
 	"SnmpLens/pkg/storage"
 )
@@ -28,6 +29,8 @@ import (
 type dashSource interface {
 	SetWidgets(sessionID string, widgets []preset.Widget) (storage.Session, error)
 	LoadSeries(sessionID string, oids []string, from, to string, stepSec int) ([]storage.Bucket, error)
+	LoadStates(sessionID string, oids []string, from, to string, stepSec int, states bool) ([]storage.StateBucket, error)
+	DeviceEvents(targets []string, f events.Filter) (events.Page, error)
 	MapPicture(name string) ([]byte, error)
 }
 
@@ -49,7 +52,9 @@ type dashPage struct {
 	past map[pastKey]*past
 	// pictures are the maps' backgrounds, read once.
 	pictures map[string]*mapPicture
-	form     *widgetForm
+	// events are what the boards' events widgets show (dashnotes.go).
+	events map[eventsKey]*dashEvents
+	form   *widgetForm
 	// keys remembers groupKey, by the snapshot it was worked out of: a
 	// session's is replaced and never written.
 	keys map[*storage.SessionPreset]string
@@ -60,13 +65,24 @@ type dashPage struct {
 type pastKey struct {
 	session string
 	period  time.Duration
+	of      pastOf
 }
+
+// pastOf is what is read of a series: its figures, its states, or no more than
+// whether it answered.
+type pastOf int
+
+const (
+	pastFigures pastOf = iota
+	pastStates
+	pastAnswers
+)
 
 func (p *dashPage) init() {
 	p.list.Axis = layout.Vertical
 	p.tabs, p.accept, p.tips = map[string]*widget.Clickable{}, map[string]*widget.Clickable{}, map[string]*kit.Tip{}
 	p.cards, p.past, p.keys = map[string]*dashCard{}, map[pastKey]*past{}, map[*storage.SessionPreset]string{}
-	p.pictures = map[string]*mapPicture{}
+	p.pictures, p.events = map[string]*mapPicture{}, map[eventsKey]*dashEvents{}
 }
 
 func (p *dashPage) keyOf(s *storage.SessionPreset) string {
@@ -92,6 +108,13 @@ type dashCard struct {
 	scope                        scope
 	// zoom is what was read of the window zoomed into, by session.
 	zoom map[string]*past
+	// table is a table's, and lines what it shows (dashtable.go).
+	table kit.Table
+	model kit.TableModel
+	lines tableLines
+	// notes are a text's blocks, and open an events widget's lines.
+	notes textBlocks
+	open  map[string]*widget.Clickable
 }
 
 func (p *dashPage) card(key string) *dashCard {
@@ -120,6 +143,8 @@ type drawing struct {
 	past  func(sessionID string) *past
 	// trial is the widget its options are being set on.
 	trial bool
+	// sessions are the board's, for what asks about its devices.
+	sessions []storage.Session
 }
 
 func (d drawing) from() time.Time {
@@ -146,7 +171,7 @@ func (u *ui) periodText(d time.Duration) string {
 // drawingOf is widget i of the board shown, or w in its place.
 func (u *ui) drawingOf(f frame, i int, w *preset.Widget, card *dashCard) drawing {
 	b := f.board
-	d := drawing{w: *w, view: w.Drawn(), readings: b.readings(i, f.series), several: b.several(), card: card}
+	d := drawing{w: *w, view: w.Drawn(), readings: b.readings(i, f.series), several: b.several(), card: card, sessions: b.sessions}
 	cadence := 0
 	for _, s := range b.sessions {
 		cadence = max(cadence, s.IntervalMs/1000)
@@ -162,11 +187,11 @@ func (u *ui) drawingOf(f frame, i int, w *preset.Widget, card *dashCard) drawing
 	}
 	d.past = func(id string) *past {
 		if card.zoomed() {
-			if z := card.zoom[id]; z != nil && z.byOID != nil {
+			if z := card.zoom[id]; z.read() {
 				return z
 			}
 		}
-		return u.dash.past[pastKey{id, d.period}]
+		return u.dash.past[pastKey{id, d.period, d.asks()}]
 	}
 	return d
 }
@@ -179,8 +204,27 @@ func (d drawing) looksBack() bool {
 		return true
 	case preset.KindValue, preset.KindRate:
 		return d.view.Spark || d.view.Trend || len(*d.view.Stats) > 0
+	case preset.KindRanking:
+		return d.view.By != preset.ByLast
+	case preset.KindTimeline, preset.KindAvailability:
+		return true
 	}
 	return false
+}
+
+// asks is what it reads of the database for it: an average says nothing of a
+// state, and each figure of a measurement would be a state of its own.
+func (d drawing) asks() pastOf {
+	switch d.w.Kind {
+	case preset.KindTimeline:
+		return pastStates
+	case preset.KindAvailability:
+		if len(d.w.Labels)+len(d.w.States) > 0 {
+			return pastStates
+		}
+		return pastAnswers
+	}
+	return pastFigures
 }
 
 // dashboardPage is the Dashboard tab: a tab per session bound from a preset,
@@ -429,7 +473,8 @@ func place(ws []preset.Widget) []cell {
 			continue
 		}
 		c := cell{w: 6, h: 1}
-		if w.Kind == preset.KindChart {
+		switch {
+		case w.Kind == preset.KindChart, w.Kind == preset.KindTable, w.Kind == preset.KindTimeline, isHeading(w):
 			c.w = 12
 		}
 	search:
@@ -474,6 +519,21 @@ func (u *ui) board(gtx C, f frame, ds []drawing, seen image.Point) D {
 	rowH := make([]int, rows)
 	for i := range rowH {
 		rowH[i] = gtx.Dp(minRowH)
+	}
+	for r := range rowH {
+		// Under a heading and nothing else, a row is as high as it.
+		over, headings := 0, 0
+		for i, c := range cells {
+			if c.y <= r && r < c.y+c.h {
+				over++
+				if isHeading(ws[i]) {
+					headings++
+				}
+			}
+		}
+		if over > 0 && over == headings {
+			rowH[r] = 0
+		}
 	}
 	// One-row widgets first, then taller ones grow their last row if what
 	// they span is not enough — roughly what a CSS grid's auto rows do.
@@ -523,6 +583,23 @@ func (u *ui) natural(gtx C, d drawing, width int) int {
 	switch d.w.Kind {
 	case preset.KindValue, preset.KindRate:
 		return head + u.valuesHeight(gtx, d, inner)
+	case preset.KindGauge:
+		return head + u.gaugesHeight(gtx, d, inner)
+	case preset.KindRanking:
+		return head + u.rankingHeight(gtx, d)
+	case preset.KindTable:
+		return head + u.tableHeight(gtx, d)
+	case preset.KindTimeline:
+		return head + u.timelineHeight(gtx, d)
+	case preset.KindAvailability:
+		return head + u.availabilityHeight(gtx, d)
+	case preset.KindEvents:
+		return head + u.eventLinesHeight(gtx, d)
+	case preset.KindText:
+		if isHeading(d.w) {
+			return gtx.Dp(headingH)
+		}
+		return head + u.textHeight(gtx, d, inner)
 	case preset.KindStatus, preset.KindGrid:
 		return head + u.cellsHeight(gtx, d, inner)
 	case preset.KindChart:
@@ -546,6 +623,10 @@ func (u *ui) natural(gtx C, d drawing, width int) int {
 func (u *ui) card(gtx C, d drawing, tools bool) {
 	size := gtx.Constraints.Min
 	c := u.th.C
+	if isHeading(d.w) {
+		u.heading(gtx, d, tools)
+		return
+	}
 	rr := clip.UniformRRect(image.Rectangle{Max: size}, gtx.Dp(6))
 	paint.FillShape(gtx.Ops, c.Card, rr.Op(gtx.Ops))
 	paint.FillShape(gtx.Ops, c.Border, clip.Stroke{Path: rr.Path(gtx.Ops), Width: float32(gtx.Dp(1))}.Op())
@@ -572,6 +653,20 @@ func (u *ui) card(gtx C, d drawing, tools bool) {
 		u.plotWith(g, &d.card.st, ch.lines, ch.spec)
 	case preset.KindMap:
 		u.drawMap(g, d)
+	case preset.KindGauge:
+		u.gauges(g, d)
+	case preset.KindRanking:
+		u.ranking(g, d)
+	case preset.KindTable:
+		u.tableOf(g, d)
+	case preset.KindTimeline:
+		u.timeline(g, d)
+	case preset.KindAvailability:
+		u.availability(g, d)
+	case preset.KindEvents:
+		u.eventLines(g, d)
+	case preset.KindText:
+		u.textOf(g, d)
 	default:
 		u.labelAt(g, 0, 0, inner.X, 12, c.Muted, u.tr.T("dashboard.unknownWidget", "kind", d.w.Kind), font.Normal, text.Start)
 	}
@@ -615,7 +710,7 @@ func (d drawing) reading() bool {
 			return true
 		}
 		p := d.past(r.session.ID)
-		return p != nil && p.loading && p.byOID == nil
+		return p != nil && p.loading && !p.read()
 	})
 }
 
@@ -706,7 +801,7 @@ func (u *ui) readBack(f frame, ds []drawing) {
 			continue
 		}
 		for _, r := range d.readings {
-			k := pastKey{r.session.ID, d.period}
+			k := pastKey{r.session.ID, d.period, d.asks()}
 			w := wants[k]
 			if w == nil {
 				w = &want{}
@@ -719,7 +814,7 @@ func (u *ui) readBack(f frame, ds []drawing) {
 			step := niceStep(d.period, r.cadence(), maxSteps)
 			w.lack = w.lack || !readsBack(r.points, d.until.Add(-d.period), step)
 		}
-		if d.card.zoomed() && !d.card.st.pressed && !d.trial {
+		if d.card.zoomed() && !d.card.st.pressed && !d.trial && d.asks() == pastFigures {
 			u.readZoom(f, i, d)
 		}
 	}
@@ -740,11 +835,11 @@ func (u *ui) readBack(f frame, ds []drawing) {
 		slices.Sort(w.oids)
 		w.oids = slices.Compact(w.oids)
 		// Read again before the readings held since stop reaching back to it.
-		fresh := p.byOID != nil && w.until.Sub(p.to) < keepPoints/2*max(cadence, time.Second)
+		fresh := p.read() && w.until.Sub(p.to) < keepPoints/2*max(cadence, time.Second)
 		if fresh && holdsAll(p.oids, w.oids) {
 			continue
 		}
-		u.loadPast(p, k.session, w.oids, w.until.Add(-k.period), w.until.Add(-unwritten), niceStep(k.period, cadence, maxSteps))
+		u.loadPast(p, k.of, k.session, w.oids, w.until.Add(-k.period), w.until.Add(-unwritten), niceStep(k.period, cadence, maxSteps))
 	}
 }
 
@@ -782,7 +877,7 @@ func (u *ui) readZoom(f frame, i int, d drawing) {
 			z = &past{window: [2]time.Time{from, to}}
 			d.card.zoom[s.ID] = z
 		}
-		if z.byOID != nil && (!z.to.Before(to) || d.until.Sub(z.to) < keepPoints/2*cadence) {
+		if z.read() && (!z.to.Before(to) || d.until.Sub(z.to) < keepPoints/2*cadence) {
 			continue
 		}
 		until := to
@@ -791,14 +886,14 @@ func (u *ui) readZoom(f frame, i int, d drawing) {
 		}
 		if until.After(from) {
 			slices.Sort(oids)
-			u.loadPast(z, s.ID, oids, from, until, niceStep(to.Sub(from), cadence, maxSteps))
+			u.loadPast(z, pastFigures, s.ID, oids, from, until, niceStep(to.Sub(from), cadence, maxSteps))
 		}
 	}
 }
 
 // loadPast reads p once, off the window's goroutine. A database that refuses
 // is asked again after a while, and says so once.
-func (u *ui) loadPast(p *past, sessionID string, oids []string, from, to time.Time, step time.Duration) {
+func (u *ui) loadPast(p *past, of pastOf, sessionID string, oids []string, from, to time.Time, step time.Duration) {
 	if p.loading || p.failed && time.Since(p.asked) < pastRetry {
 		return
 	}
@@ -806,7 +901,14 @@ func (u *ui) loadPast(p *past, sessionID string, oids []string, from, to time.Ti
 	src := u.app
 	go func() {
 		iso := func(t time.Time) string { return t.UTC().Format("2006-01-02T15:04:05.000Z") }
-		steps, err := src.LoadSeries(sessionID, oids, iso(from), iso(to), int(step/time.Second))
+		var steps []storage.Bucket
+		var states []storage.StateBucket
+		var err error
+		if of == pastFigures {
+			steps, err = src.LoadSeries(sessionID, oids, iso(from), iso(to), int(step/time.Second))
+		} else {
+			states, err = src.LoadStates(sessionID, oids, iso(from), iso(to), int(step/time.Second), of == pastStates)
+		}
 		u.m.post(func() {
 			if p.loading = false; err != nil {
 				if !p.failed {
@@ -816,7 +918,11 @@ func (u *ui) loadPast(p *past, sessionID string, oids []string, from, to time.Ti
 				return
 			}
 			p.failed, p.to, p.step, p.oids = false, to, step, oids
-			p.take(steps)
+			if of == pastFigures {
+				p.take(steps)
+			} else {
+				p.takeStates(states)
+			}
 		})
 	}()
 }

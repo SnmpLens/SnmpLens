@@ -72,3 +72,48 @@ func TestAWidgetIsSetWithoutARebind(t *testing.T) {
 		t.Error("a session bound from no preset was given widgets")
 	}
 }
+
+// A table bound is its columns over the device's lines: its columns are set,
+// and its lines are the device's.
+func TestATableIsSetWithoutARebind(t *testing.T) {
+	eng := newTestApp(t)
+	f := func(v float64) *float64 { return &v }
+	p := preset.Preset{Widgets: []preset.Widget{{Kind: preset.KindTable, Title: "Ports", Rows: []preset.Instance{{Suffix: "1", Label: "eth0"}, {Suffix: "2"}},
+		Columns: []preset.Column{{Name: "State", OID: "1.3.6.1.2.1.2.2.1.8.{#}"}, {Name: "Load", Formula: "rate(1.3.6.1.2.1.2.2.1.10.{#}) * 8"}}}}}
+	bound, calcs := preset.Materialise(p)
+	id, err := eng.MonitorCreate(SessionDraft{Name: "switch", OIDs: preset.PollOIDs(bound), Calcs: calcs, Targets: []string{"127.0.0.1"}, IntervalMs: 60000, SnmpVersion: "v2c",
+		Preset: &storage.SessionPreset{File: "x.json", Name: "X", FormatVersion: 2, Widgets: bound.Widgets}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	set := func(change func(w *preset.Widget)) (storage.Session, error) {
+		w := bound.Widgets[0]
+		w.Columns = append([]preset.Column(nil), w.Columns...)
+		change(&w)
+		return eng.MonitorSetWidgets(id, []preset.Widget{w})
+	}
+	sess, err := set(func(w *preset.Widget) {
+		w.Columns[1].Name, w.Columns[1].Threshold = "Traffic", &preset.Threshold{Max: f(1e9)}
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	load := bound.Widgets[0].Columns[1]
+	for _, line := range []string{"1", "2"} {
+		if b := sess.Thresholds[load.Reading(line)]; b == nil || *b.Max != 1e9 {
+			t.Errorf("line %s is judged by %+v", line, b)
+		}
+	}
+	if w := sess.Preset.Widgets[0]; w.Columns[1].Name != "Traffic" || len(w.Rows) != 2 || len(w.OIDs) != 4 {
+		t.Errorf("kept %+v", w)
+	}
+	for name, change := range map[string]func(w *preset.Widget){
+		"an object it does not read":         func(w *preset.Widget) { w.Columns[0].OID = "1.3.6.1.2.1.2.2.1.7.{#}" },
+		"a formula it does not compute":      func(w *preset.Widget) { w.Columns[1].Formula = "rate(1.3.6.1.2.1.2.2.1.10.{#})" },
+		"a line the device was not bound to": func(w *preset.Widget) { w.Rows = append(w.Rows, preset.Instance{Suffix: "3"}) },
+	} {
+		if _, err := set(change); err == nil {
+			t.Errorf("%s was accepted", name)
+		}
+	}
+}

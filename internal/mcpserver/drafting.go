@@ -362,7 +362,7 @@ func absent(v *snmp.Result) bool {
 // the fields; this is what they mean, and what is refused.
 const presetFormat = `A preset says what to poll on ONE device, how often, and how to draw it. The person binds it to a device; one session polls each device.
 
-formatVersion is 1, or 2 when a widget has calcs. name is short. intervalSec is between 5 and 86400: 60 suits most things, 300 what moves slowly (storage, temperature). match.sysObjectIdPrefix holds the start of the sysObjectID of the devices it is for, when it is for one vendor.
+formatVersion is 2. name is short. intervalSec is between 5 and 86400: 60 suits most things, 300 what moves slowly (storage, temperature). match.sysObjectIdPrefix holds the start of the sysObjectID of the devices it is for, when it is for one vendor.
 
 OIDs are numeric, never names, and are read by GET: a scalar ends with .0, a table's column with an instance. mib_describe gives an object's OID.
 
@@ -373,9 +373,16 @@ Widget kinds, and how many OIDs each takes:
 - chart: up to 8, curves over time; a counter is drawn as its rate.
 - grid: up to 96, one cell per OID, all sharing labels: the ports of a switch.
 - map: up to 96, a drawing of rect, line, label and dot shapes placed in percent of its box, each shape bound to one of the widget's own OIDs.
-Labels are for status and grid (and map) only.
+- gauge: up to 16, each figure on a scale: a percentage, a temperature, a load.
+- ranking: up to 128, the readings in order with a bar each: the ten busiest ports.
+- table: a line per instance and a column per object, through columns: {name, oid or formula, unit, decimals, labels, states, threshold, bar}, at most 8. Each oid and formula carries {#}; the lines come from discover, or from rows: [{"suffix":"3","label":"Gi0/3"}]. It takes no oids of its own. The best kind for the ports of a switch.
+- timeline: up to 64, the states of each reading over a day, through labels: when a port went down and for how long.
+- availability: up to 64, how much of the time each was up, in percent. With labels, a state that is bad is down; without, only a reading that got no answer is.
+- events: no OID, the device's latest events and traps in the journal.
+- text: no OID, a note in text, written in Markdown (headings, lists, bold, code). Without text, its title is a heading over the widgets under it: use one to part a long dashboard.
+Labels are for status, grid, map, timeline and availability, and a table's columns.
 
-calcs are values worked out at each reading, shown beside a widget's OIDs or instead of them: {name, formula}, on a value, a chart or a grid, counting as OIDs do. A formula is written with numeric OIDs, numbers, + - * / and brackets, and three functions: rate(OID), what a counter moves by in a second; delta(OID), since the last reading; max(a, b). A port's use in %: rate(1.3.6.1.2.1.31.1.1.1.6.{#}) * 8 / (1.3.6.1.2.1.31.1.1.1.15.{#} * 1000000) * 100. A disk's: 1.3.6.1.2.1.25.2.3.1.6.{#} / 1.3.6.1.2.1.25.2.3.1.5.{#} * 100. name tells the values of one widget apart; one alone goes by the title.
+calcs are values worked out at each reading, shown beside a widget's OIDs or instead of them: {name, formula}, on a value, a chart, a grid, a gauge or a ranking, counting as OIDs do. A formula is written with numeric OIDs, numbers, + - * / and brackets, and three functions: rate(OID), what a counter moves by in a second; delta(OID), since the last reading; max(a, b). A port's use in %: rate(1.3.6.1.2.1.31.1.1.1.6.{#}) * 8 / (1.3.6.1.2.1.31.1.1.1.15.{#} * 1000000) * 100. A disk's: 1.3.6.1.2.1.25.2.3.1.6.{#} / 1.3.6.1.2.1.25.2.3.1.5.{#} * 100. name tells the values of one widget apart; one alone goes by the title.
 
 To take the instances from the device instead of listing them, give discover.walk the numeric OID of a column to walk once when the preset is bound (its values name the instances, so ifDescr or ifName), and write {#} where the instance goes in the OIDs. discover.max bounds how many. A chart takes 8 curves, so in and out octets of 4 interfaces.
 
@@ -385,11 +392,17 @@ states gives a state its colour when its word does not: {"7":"warn"} beside labe
 
 view says how a widget is drawn; leave out what suits as it is:
 - size: small, normal or large, on every kind but the map.
-- periodSec, on a chart, a value or a rate: from 300 to 2592000. Absent, sixty readings.
+- periodSec, on a chart, a value, a rate, a ranking, a timeline or an availability: from 300 to 2592000. Absent, sixty readings, and a day for the last two.
 - a chart: style (area, line or bars), stacked (parts of one whole: the traffic of several ports), log, fromZero and legend (both true unless said), colours (places in a palette of 8, in the order of the readings).
 - a value or a rate: spark (a small curve), trend, stats among avg, min, max and p95.
-- a status or a grid: sort (name, worst or highest; the device's order when absent), problems (only the cells that are not well: right for a wall of 48 ports).
-- decimals, on a figure, a chart or a grid: 0 to 6.
+- a status or a grid: sort (name, worst, highest or lowest; the device's order when absent), problems (only the cells that are not well: right for a wall of 48 ports).
+- a table, a timeline or an availability: sort (name or worst); a table or a timeline: problems.
+- a gauge: shape (arc or bar), min and max, the ends of its scale: 0 to 100 for a percentage, else as far as its readings went. Give them to anything that is no percentage.
+- a ranking: by (last, avg, max or p95 over the period), sort (highest or lowest).
+- top, how many lines to keep: 10 of a ranking and of the events, all of a table's unless said.
+- an availability: goal, the percentage to hold, which colours the figure.
+- the events: only (traps, or incidents: readings out of bounds and devices that stopped answering).
+- decimals, on a figure, a chart, a grid, a gauge, a ranking or an availability: 0 to 6.
 
 layout {x, y, w, h} places a widget on a 12-column grid, x and y from 0, w and h in cells. x+w is at most 12 and widgets may not overlap. Place every widget: states and figures at the top, charts under them, 6 or 12 wide and 2 high.
 

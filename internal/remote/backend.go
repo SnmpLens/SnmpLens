@@ -106,6 +106,9 @@ type Host interface {
 	// Dashboard, which the renderer has no part of.
 	MonitorSetWidgets(sessionID string, widgets []preset.Widget) (storage.Session, error)
 	MonitorLoadSeries(sessionID string, oids []string, from, to string, bucketSec int) ([]storage.Bucket, error)
+	// MonitorLoadStates is MonitorLoadSeries for what is a state, or, without
+	// states, for whether the device answered.
+	MonitorLoadStates(sessionID string, oids []string, from, to string, bucketSec int, states bool) ([]storage.StateBucket, error)
 	// Journal records an event of the window's own: a refused SET.
 	Journal(e events.Event)
 	// RecordSystemEvent journals a system event: a MIB that did not load.

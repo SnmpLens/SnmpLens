@@ -641,30 +641,40 @@ func (u *ui) tooltip(gtx C, plot image.Rectangle, lines []line, t0 time.Time, sp
 		paint.FillShape(gtx.Ops, r.l.colour, clip.Ellipse{Min: c.Sub(image.Pt(d, d)), Max: c.Add(image.Pt(d, d))}.Op(gtx.Ops))
 	}
 
+	said := make([]tipRow, len(rows))
+	for i, r := range rows {
+		said[i] = tipRow{r.l.colour, r.l.label, "—"}
+		if f := r.s.said(); f != nil {
+			said[i].value = r.l.format(*f)
+		}
+	}
+	u.tipBox(gtx, int(at.X), plot.Min.Y+gtx.Dp(4), plot.Max.X, when.Local().Format(timeIn(span)), said)
+}
+
+// tipRow is one line of a tooltip: a colour, what it is and its value.
+type tipRow struct {
+	colour      color.NRGBA
+	name, value string
+}
+
+// tipBox draws a tooltip beside x, on its left when right leaves no room.
+func (u *ui) tipBox(gtx C, x, y, right int, title string, rows []tipRow) {
 	lineH := gtx.Dp(17)
 	boxW := gtx.Dp(230)
-	boxH := gtx.Dp(10) + lineH*(len(rows)+1)
-	bx := int(at.X) + gtx.Dp(14)
-	if bx+boxW > plot.Max.X {
-		bx = int(at.X) - gtx.Dp(14) - boxW
+	bx := x + gtx.Dp(14)
+	if bx+boxW > right {
+		bx = x - gtx.Dp(14) - boxW
 	}
-	by := plot.Min.Y + gtx.Dp(4)
-	box := image.Rect(bx, by, bx+boxW, by+boxH)
-	rr := clip.UniformRRect(box, gtx.Dp(4))
+	rr := clip.UniformRRect(image.Rect(bx, y, bx+boxW, y+gtx.Dp(10)+lineH*(len(rows)+1)), gtx.Dp(4))
 	paint.FillShape(gtx.Ops, alpha(u.th.C.Bg, 0xf0), rr.Op(gtx.Ops))
 	paint.FillShape(gtx.Ops, u.th.C.Border, clip.Stroke{Path: rr.Path(gtx.Ops), Width: float32(gtx.Dp(1))}.Op())
-	pad := gtx.Dp(8)
-	u.labelAt(gtx, bx+pad, by+gtx.Dp(5), boxW-2*pad, 11, u.th.C.Muted, when.Local().Format(timeIn(span)), font.Normal, text.Start)
+	pad, sw := gtx.Dp(8), gtx.Dp(8)
+	u.labelAt(gtx, bx+pad, y+gtx.Dp(5), boxW-2*pad, 11, u.th.C.Muted, title, font.Normal, text.Start)
 	for i, r := range rows {
-		y := by + gtx.Dp(5) + lineH*(i+1)
-		sw := gtx.Dp(8)
-		paint.FillShape(gtx.Ops, r.l.colour, clip.Rect{Min: image.Pt(bx+pad, y+gtx.Dp(4)), Max: image.Pt(bx+pad+sw, y+gtx.Dp(4)+sw)}.Op())
-		u.labelAt(gtx, bx+pad+sw+gtx.Dp(6), y, boxW*55/100, 11, u.th.C.Text, r.l.label, font.Normal, text.Start)
-		v := "—"
-		if f := r.s.said(); f != nil {
-			v = r.l.format(*f)
-		}
-		u.labelAt(gtx, bx+boxW*45/100, y, boxW*55/100-pad, 11, u.th.C.Text, v, font.Bold, text.End)
+		y := y + gtx.Dp(5) + lineH*(i+1)
+		paint.FillShape(gtx.Ops, r.colour, clip.Rect{Min: image.Pt(bx+pad, y+gtx.Dp(4)), Max: image.Pt(bx+pad+sw, y+gtx.Dp(4)+sw)}.Op())
+		u.labelAt(gtx, bx+pad+sw+gtx.Dp(6), y, boxW*55/100, 11, u.th.C.Text, r.name, font.Normal, text.Start)
+		u.labelAt(gtx, bx+boxW*45/100, y, boxW*55/100-pad, 11, u.th.C.Text, r.value, font.Bold, text.End)
 	}
 }
 

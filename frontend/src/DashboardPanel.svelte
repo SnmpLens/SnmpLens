@@ -25,6 +25,9 @@
   // Svelte 5 tracks what the EXPRESSION reads, and a store read inside a callee
   // is not a dependency it can see. reactive.test.mjs exists for that.
 
+  // What this window says it does not draw rather than drawing.
+  const NATIVE_ONLY = ['gauge', 'ranking', 'table', 'timeline', 'availability', 'events', 'text'];
+
   $: candidates = dashboardCandidates($pollingStore);
   // The groups come first because the fallback must not be one: landing on a
   // merged view of eight switches, unasked, on a machine that has never opened
@@ -166,7 +169,10 @@
               {#if widget.unit}<span class="unit">{widget.unit}</span>{/if}
             </header>
 
-            {#if !hasData(session, widget)}
+            {#if NATIVE_ONLY.includes(widget.kind)}
+              <!-- Kinds the new window alone draws; polled all the same. -->
+              <p class="unknown-kind">{$_('dashboard.nativeOnly', { values: { kind: $_(`preset.widget.${widget.kind}`) } })}</p>
+            {:else if !hasData(session, widget)}
               <!-- Before the first sample there is nothing to draw, and an
                    empty card with a title on it reads as a broken widget. Said
                    once per widget rather than left blank. -->

@@ -1369,3 +1369,57 @@ func (s *Storage) QuerySeries(sessionID string, oids []string, from, to string, 
 	}
 	return out, rows.Err()
 }
+
+// StateBucket is how many readings of one series were in one state during one
+// step. State is nil for those that held none: an error, counted in Errors, or
+// an answer that is no number.
+type StateBucket struct {
+	Target    string `json:"target"`
+	OID       string `json:"oid"`
+	Timestamp string `json:"timestamp"`
+	State     *int64 `json:"state,omitempty"`
+	Count     int    `json:"count"`
+	Errors    int    `json:"errors,omitempty"`
+}
+
+// QueryStates counts what some of a session's series were over a time, in
+// steps of bucketSec: when a port went down, and how much of the time it was.
+// An average says neither, 1.5 being no state. Without states it only counts
+// what answered, for a series whose value is a measurement: each would be a
+// state of its own.
+func (s *Storage) QueryStates(sessionID string, oids []string, from, to string, bucketSec int, states bool) ([]StateBucket, error) {
+	if len(oids) == 0 {
+		return []StateBucket{}, nil
+	}
+	bucketSec = max(1, bucketSec)
+	args := []any{bucketSec, bucketSec, states, sessionID, from, to}
+	for _, o := range oids {
+		args = append(args, o)
+	}
+	const failed = `error IS NOT NULL AND error != ''`
+	rows, err := s.db.Query(`SELECT target, oid, unixepoch(timestamp) / ? * ? AS at,
+		       CASE WHEN `+failed+` OR NOT ? THEN NULL ELSE CAST(ROUND(value) AS INTEGER) END AS state,
+		       COUNT(*), SUM(CASE WHEN `+failed+` THEN 1 ELSE 0 END)
+		FROM data_points WHERE session_id = ? AND timestamp >= ? AND timestamp <= ?
+		AND oid IN (?`+strings.Repeat(", ?", len(oids)-1)+`)
+		GROUP BY target, oid, at, state ORDER BY at, state`, args...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := []StateBucket{}
+	for rows.Next() {
+		var b StateBucket
+		var at int64
+		var state sql.NullInt64
+		if err := rows.Scan(&b.Target, &b.OID, &at, &state, &b.Count, &b.Errors); err != nil {
+			return nil, err
+		}
+		b.Timestamp = time.Unix(at, 0).UTC().Format(time.RFC3339)
+		if state.Valid {
+			b.State = &state.Int64
+		}
+		out = append(out, b)
+	}
+	return out, rows.Err()
+}

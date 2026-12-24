@@ -339,9 +339,8 @@ func TestALabelKeyIsCheckedAsWellAsItsValue(t *testing.T) {
 
 // The port panel: one widget, one cell per interface, one label map.
 //
-// It replaces the table kind, which the GET-only poll path cannot feed. What
-// makes it work is that the instances are named explicitly — which is also what
-// keeps the cost knowable before the preset runs.
+// What makes it work is that the instances are named explicitly — which is also
+// what keeps the cost knowable before the preset runs.
 func TestAPortPanelIsOneWidget(t *testing.T) {
 	oids := make([]string, 0, 48)
 	for i := 1; i <= 48; i++ {
@@ -355,10 +354,6 @@ func TestAPortPanelIsOneWidget(t *testing.T) {
 	}
 	if c := Estimate(p); c.OIDs != 48 || c.Widgets != 1 {
 		t.Errorf("cost = %d OIDs across %d widgets, want 48 across 1", c.OIDs, c.Widgets)
-	}
-	// And a table kind no longer exists: it would need a walk.
-	if _, known := widgetDoc("table"); known {
-		t.Error("the table kind is still in the vocabulary; the poll path is GET-only")
 	}
 }
 

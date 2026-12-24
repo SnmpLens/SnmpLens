@@ -598,6 +598,8 @@ type Board struct {
 	IntervalMs int             `json:"intervalMs"`
 	Widgets    []preset.Widget `json:"widgets"`
 	Calcs      []calc.Value    `json:"calcs,omitempty"`
+	// Shared is the dashboard this is one device's part of (SessionPreset.Board).
+	Shared string `json:"shared,omitempty"`
 }
 
 // Preset is the board as a file would hold it, which is what it is checked by:
@@ -624,7 +626,7 @@ func (b Board) Draft() (SessionDraft, error) {
 		return SessionDraft{}, fmt.Errorf("this dashboard reads nothing of the device")
 	}
 	return SessionDraft{Name: b.Name, IntervalMs: b.IntervalMs, OIDs: oids, Calcs: values, Thresholds: BandsOf(widgets),
-		Preset: &storage.SessionPreset{Name: b.Name, FormatVersion: preset.FormatVersion, BoundAt: time.Now().UTC().Format(time.RFC3339), Widgets: widgets}}, nil
+		Preset: &storage.SessionPreset{Name: b.Name, FormatVersion: preset.FormatVersion, BoundAt: time.Now().UTC().Format(time.RFC3339), Board: b.Shared, Widgets: widgets}}, nil
 }
 
 // MonitorSetBoard writes a dashboard into the session it is drawn from, and

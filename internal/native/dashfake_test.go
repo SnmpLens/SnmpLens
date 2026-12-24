@@ -62,7 +62,7 @@ func (f *fakeDash) SetBoard(id string, b engine.Board) (storage.Session, error) 
 	}
 	s := f.bound[i]
 	p := *s.Preset
-	p.Name, p.Widgets = b.Name, b.Widgets
+	p.Name, p.Widgets, p.Board = b.Name, b.Widgets, b.Shared
 	s.Preset, s.Name, s.IntervalMs, s.Calcs = &p, b.Name, b.IntervalMs, b.Calcs
 	return s, nil
 }
@@ -74,7 +74,11 @@ func (f *fakeDash) CreateBoard(target string, b engine.Board) (storage.Session, 
 		return storage.Session{}, errors.New("the database is locked")
 	}
 	f.created, f.of = append(f.created, b), append(f.of, target)
-	return storage.Session{ID: "made", Targets: []string{target}}, nil
+	id := "made"
+	if n := len(f.created); n > 1 {
+		id += strconv.Itoa(n)
+	}
+	return storage.Session{ID: id, Targets: []string{target}}, nil
 }
 
 func (f *fakeDash) DraftPreset(file, target string) (engine.Board, error) {

@@ -2770,7 +2770,14 @@
       "wayRate": "每秒",
       "wayRaw": "计数器本身",
       "whatShown": "显示内容",
-      "rateLater": "速率从第二次读取开始才能得出。"
+      "rateLater": "速率从第二次读取开始才能得出。",
+      "widgetOf": "设备",
+      "anotherDevice": "其他设备…",
+      "chooseDevice": "请至少选择一台设备。",
+      "leftBoard": "{device} 在此仪表板上已没有组件。它之前显示的内容保留为单独的仪表板（已停止），历史记录不变。",
+      "keepShared": "预设一次只用于一台设备：此仪表板包含多台设备。",
+      "deviceHint": "之后添加组件时，可以加入其他设备。",
+      "rowsReadOf": "{device} 上有 {count} 行。其他每台设备各有自己的行。"
     }
   }
 }

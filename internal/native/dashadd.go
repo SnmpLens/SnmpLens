@@ -45,6 +45,16 @@ type addForm struct {
 	picked bool
 	kinds  map[string]*widget.Clickable
 
+	// of are the devices the widget is of, by address, and another what adds
+	// one. choice says there is one: the devices of one preset are the same
+	// page for each.
+	of      []string
+	choice  bool
+	devices map[string]*widget.Clickable
+	another kit.Select
+	targets []string // every one there is
+	brought []string // those another gave, ticked or not
+
 	objects []*addObject
 	search  widget.Editor
 	sought  string
@@ -73,6 +83,7 @@ type addForm struct {
 
 	// reads is what each device answered, for what readFor names.
 	reads   []deviceRead
+	readOf  []string // the devices, by address
 	readFor string
 	stop    context.CancelFunc
 	again   widget.Clickable
@@ -191,7 +202,7 @@ func widthOf(w preset.Widget) int {
 }
 
 func newAddForm() *addForm {
-	a := &addForm{at: -1, kinds: map[string]*widget.Clickable{}, finds: map[string]*widget.Clickable{}, ticks: map[string]*widget.Bool{},
+	a := &addForm{at: -1, kinds: map[string]*widget.Clickable{}, finds: map[string]*widget.Clickable{}, devices: map[string]*widget.Clickable{}, ticks: map[string]*widget.Bool{},
 		card: &dashCard{scope: scope{follow: true}, zoom: map[string]*past{}}}
 	a.list.Axis, a.rowList.Axis = layout.Vertical, layout.Vertical
 	for _, ed := range []*widget.Editor{&a.search, &a.title, &a.filter} {
@@ -215,10 +226,66 @@ func (u *ui) openAddForm(i int) {
 		return
 	}
 	a := newAddForm()
-	if ws := d.step().widgets[0]; i >= 0 && i < len(ws) {
-		u.showWidget(a, i, ws[i], d.step().calcs[0])
+	a.choice = d.open
+	for _, t := range u.app.Targets().List {
+		a.targets = append(a.targets, t.Address)
+	}
+	if b := d.board(); i >= 0 && i < len(d.step().ids) {
+		on := b.having(i)
+		a.of = addressesOf(on)
+		u.showWidget(a, i, on[0].Preset.Widgets[i], on[0].Calcs)
+	} else if a.of = d.lastOf; !d.open {
+		a.of = addressesOf(d.sessions)
+	} else if len(a.of) == 0 {
+		a.of = addressesOf(d.devices()[:1])
 	}
 	u.dash.adding = a
+}
+
+func addressesOf(sessions []storage.Session) []string {
+	out := make([]string, len(sessions))
+	for i, s := range sessions {
+		out[i] = s.Targets[0]
+	}
+	return out
+}
+
+// offered are the devices the widget may be of: those of the dashboard and of
+// the widget, to press, and every other target, to choose from.
+func (a *addForm) offered(d *boardDraft) (here, others []string) {
+	here = addressesOf(d.sessions)
+	for _, t := range slices.Concat(a.brought, a.of) {
+		if !slices.Contains(here, t) {
+			here = append(here, t)
+		}
+	}
+	return here, slices.DeleteFunc(slices.Clone(a.targets), func(t string) bool { return slices.Contains(here, t) })
+}
+
+// chosen reads which devices the widget is of.
+func (a *addForm) chosen(gtx C, d *boardDraft) {
+	if !a.choice {
+		return
+	}
+	here, others := a.offered(d)
+	for _, t := range here {
+		if !clickOf(a.devices, t).Clicked(gtx) {
+			continue
+		}
+		if i := slices.Index(a.of, t); i >= 0 {
+			a.of = slices.Delete(slices.Clone(a.of), i, i+1)
+			continue
+		}
+		// In the order they stand in, which the rows ticked are the first's of.
+		on := append(slices.Clone(a.of), t)
+		a.of = slices.DeleteFunc(slices.Clone(here), func(t string) bool { return !slices.Contains(on, t) })
+	}
+	a.another.Update(gtx, len(others)+1)
+	if i := a.another.Selected - 1; i >= 0 && i < len(others) {
+		a.of = append(slices.Clone(a.of), others[i])
+		a.brought = append(a.brought, others[i])
+		a.another.Selected = 0
+	}
 }
 
 // showWidget fills the form with a widget there already.
@@ -555,6 +622,7 @@ func (u *ui) addUpdate(gtx C) {
 			a.kind, a.picked = kind, true
 		}
 	}
+	a.chosen(gtx, d)
 	u.searchObjects(gtx, a)
 	if n := u.mib.sel; a.fromTree.Clicked(gtx) && n != nil {
 		u.addNamed(a, n.Oid)
@@ -581,7 +649,7 @@ func (u *ui) addUpdate(gtx C) {
 	a.naming.Update(gtx, len(a.names))
 	submitted(gtx, &a.title, &a.filter)
 	if a.again.Clicked(gtx) {
-		a.readFor = ""
+		a.readOf = nil
 	}
 	u.makeWidget(gtx, a, d)
 	if a.ok.Clicked(gtx) && len(a.made) > 0 {
@@ -720,9 +788,10 @@ func (u *ui) makeWidget(gtx C, a *addForm, d *boardDraft) {
 	}
 
 	w := a.template(u)
-	if of := fmt.Sprint(preset.PolledBy(w), w.Discover); of != a.readFor {
+	if of := fmt.Sprint(preset.PolledBy(w), w.Discover); of != a.readFor || !slices.Equal(a.of, a.readOf) {
+		same := of == a.readFor
 		a.readFor = of
-		u.readFor(a, d, w)
+		u.readFor(a, w, same)
 	}
 
 	ticked := []string{}
@@ -733,7 +802,7 @@ func (u *ui) makeWidget(gtx C, a *addForm, d *boardDraft) {
 	}
 	slices.Sort(ticked)
 	said, _ := json.Marshal(w)
-	if of := fmt.Sprint(string(said), a.rows.Selected, a.rowsSet, ticked, a.readsNumber, mixed); of != a.madeFor {
+	if of := fmt.Sprint(string(said), a.rows.Selected, a.rowsSet, ticked, a.of, a.readsNumber, mixed); of != a.madeFor {
 		a.madeFor = of
 		a.made, a.problem = u.bindWidget(a, d, w, mixed)
 	}
@@ -764,12 +833,19 @@ func capped64(s string) string {
 	return s
 }
 
-// readFor asks every device for what a widget would show.
-func (u *ui) readFor(a *addForm, d *boardDraft, w preset.Widget) {
+// readFor asks every device for what a widget would show, but those that have
+// just answered the same.
+func (u *ui) readFor(a *addForm, w preset.Widget, same bool) {
 	a.close()
 	a.stop = nil
-	a.reads = make([]deviceRead, len(d.sessions))
+	was, wasOf := a.reads, a.readOf
+	a.reads, a.readOf = make([]deviceRead, len(a.of)), a.of
 	a.readsNumber++
+	for k, target := range a.of {
+		if i := slices.Index(wasOf, target); same && i >= 0 && i < len(was) && was[i].err == "" {
+			a.reads[k] = was[i]
+		}
+	}
 	if len(preset.PolledBy(w)) == 0 {
 		for k := range a.reads {
 			a.reads[k].done = true
@@ -779,8 +855,10 @@ func (u *ui) readFor(a *addForm, d *boardDraft, w preset.Widget) {
 	ctx, stop := context.WithCancel(context.Background())
 	a.stop = stop
 	src, reads := u.app, a.reads
-	for k, s := range d.sessions {
-		target := s.Targets[0]
+	for k, target := range a.of {
+		if reads[k].done {
+			continue
+		}
 		go func() {
 			got, err := src.ReadWidget(ctx, target, w)
 			u.m.post(func() {
@@ -812,6 +890,12 @@ func (u *ui) bindWidget(a *addForm, d *boardDraft, w preset.Widget, mixed string
 	if mixed != "" {
 		return nil, mixed
 	}
+	if a.kind == preset.KindText {
+		return []boundWidget{{widget: w}}, "" // of no device
+	}
+	if len(a.of) == 0 {
+		return nil, u.tr.T("native.dash.chooseDevice")
+	}
 	if w.Kind == preset.KindTable && w.Discover == nil {
 		return nil, u.tr.T("native.dash.tableNeedsColumns")
 	}
@@ -824,7 +908,7 @@ func (u *ui) bindWidget(a *addForm, d *boardDraft, w preset.Widget, mixed string
 		}
 	}
 	labels := targetLabels(u.monitor.book)
-	device := func(k int) string { return u.anon.shownTarget(labels, d.sessions[k].Targets[0]) }
+	device := func(k int) string { return u.anon.shownTarget(labels, a.of[k]) }
 	shown := func(oid string) string {
 		return u.oidShownFor(strings.TrimSuffix(oid, "."+calc.Instance)).name
 	}
@@ -837,8 +921,8 @@ func (u *ui) bindWidget(a *addForm, d *boardDraft, w preset.Widget, mixed string
 			}
 		}
 	}
-	out := make([]boundWidget, len(d.sessions))
-	for k := range d.sessions {
+	out := make([]boundWidget, len(a.of))
+	for k := range a.of {
 		r := a.reads[k]
 		for _, oid := range fixedOf(w) {
 			if v, ok := r.Values[strings.TrimPrefix(oid, ".")]; !ok {
@@ -939,12 +1023,30 @@ func pointsOf(target string, b boundWidget, read app.WidgetRead) map[string]poin
 
 // takeWidget puts what the form came to on the board.
 func (u *ui) takeWidget(gtx C, a *addForm, d *boardDraft) {
-	ws, calcs := make([]preset.Widget, len(a.made)), make([][]calc.Value, len(a.made))
-	for k, b := range a.made {
-		ws[k], calcs[k] = b.widget, b.calcs
-		for oid, p := range pointsOf(d.sessions[k].Targets[0], b, a.reads[k].WidgetRead) {
-			d.read[k][oid] = p
+	var ws []preset.Widget
+	var calcs [][]calc.Value
+	if a.kind == preset.KindText {
+		ws, calcs = make([]preset.Widget, len(d.sessions)), make([][]calc.Value, len(d.sessions))
+		for k := range ws {
+			ws[k] = a.made[0].widget
 		}
+	} else {
+		at := make([]int, len(a.made))
+		for i, target := range a.of {
+			at[i] = d.join(target)
+		}
+		ws, calcs = make([]preset.Widget, len(d.sessions)), make([][]calc.Value, len(d.sessions))
+		for k := range ws {
+			ws[k] = elsewhere(a.made[0].widget)
+		}
+		for i, b := range a.made {
+			k := at[i]
+			ws[k], calcs[k] = b.widget, b.calcs
+			for oid, p := range pointsOf(a.of[i], b, a.reads[i].WidgetRead) {
+				d.read[k][oid] = p
+			}
+		}
+		d.lastOf = a.of
 	}
 	a.close()
 	u.dash.adding = nil
@@ -952,7 +1054,7 @@ func (u *ui) takeWidget(gtx C, a *addForm, d *boardDraft) {
 		d.replace(a.at, ws, calcs)
 		return
 	}
-	d.insert(ws, calcs, widthOf(ws[0]), 1)
+	d.insert(ws, calcs, widthOf(a.made[0].widget), 1)
 	gtx.Execute(key.FocusCmd{Tag: &d.drag})
 }
 
@@ -961,12 +1063,22 @@ func (u *ui) addDrawing(a *addForm, d *boardDraft) (drawing, bool) {
 	if len(a.made) == 0 {
 		return drawing{}, false
 	}
-	b := board{key: d.key, sessions: slices.Clone(d.sessions)}
+	b := board{key: d.key, sessions: make([]storage.Session, len(a.made))}
 	series := map[string]map[string][]point{}
 	for k, m := range a.made {
 		s := &b.sessions[k]
+		if k >= len(a.of) {
+			*s = d.sessions[0] // a text's
+		} else if at := d.device(a.of[k]); at >= 0 {
+			*s = d.sessions[at]
+		} else {
+			*s = storage.Session{ID: newBoardID + " " + a.of[k], Targets: []string{a.of[k]}, IntervalMs: d.interval()}
+		}
 		s.Preset, s.Calcs = &storage.SessionPreset{Widgets: []preset.Widget{m.widget}}, m.calcs
 		series[s.ID] = map[string][]point{}
+		if k >= len(a.reads) {
+			continue
+		}
 		for oid, p := range pointsOf(s.Targets[0], m, a.reads[k].WidgetRead) {
 			series[s.ID][oid] = []point{p}
 		}
@@ -1038,13 +1150,14 @@ func (u *ui) addObjects(gtx C, a *addForm, d *boardDraft) D {
 	if a.kind == preset.KindText {
 		return u.fld(tr.T("native.dash.text"), th.Field(&a.body, "").Rows(8).Layout, tr.T("native.dash.textHint"))(gtx)
 	}
+	rows := u.deviceRows(a, d)
 	if a.kind != "" && !preset.TakesReadings(a.kind) {
-		return th.Label(13, c.Muted, tr.T("native.dash.noObject")).Wrapped(4).Layout(gtx)
+		return u.rows(gtx, 8, append(rows, th.Label(13, c.Muted, tr.T("native.dash.noObject")).Wrapped(4).Layout)...)
 	}
-	rows := []layout.Widget{
+	rows = append(rows,
 		u.grpHead(tr.T("native.dash.objects")),
 		th.Field(&a.search, tr.T("native.dash.searchObject")).WithIcon("search").Layout,
-	}
+	)
 	for _, o := range a.found {
 		rows = append(rows, func(gtx C) D { return u.foundRow(gtx, clickOf(a.finds, o.Oid+"/"+o.Instance), o) })
 	}
@@ -1066,6 +1179,41 @@ func (u *ui) addObjects(gtx C, a *addForm, d *boardDraft) D {
 		rows = append(rows, func(gtx C) D { return u.addRows(gtx, a) })
 	}
 	return u.rows(gtx, 8, rows...)
+}
+
+// deviceRows say which devices the widget is of, once there is more than one to
+// choose from.
+func (u *ui) deviceRows(a *addForm, d *boardDraft) []layout.Widget {
+	if !a.choice {
+		return nil
+	}
+	here, others := a.offered(d)
+	if len(here)+len(others) < 2 {
+		return nil
+	}
+	labels := targetLabels(u.monitor.book)
+	rows := []layout.Widget{
+		u.grpHead(u.tr.T("native.dash.widgetOf")),
+		func(gtx C) D {
+			var tiles []func(C) D
+			for _, t := range here {
+				on, icon := slices.Contains(a.of, t), "plus"
+				if on {
+					icon = "check"
+				}
+				tiles = append(tiles, u.th.Button(clickOf(a.devices, t), kit.Secondary, u.anon.shownTarget(labels, t)).WithIcon(icon).Smaller().On(on).Layout)
+			}
+			return kit.Flow(gtx, 8, tiles...)
+		},
+	}
+	if len(others) > 0 {
+		names := []string{u.tr.T("native.dash.anotherDevice")}
+		for _, t := range others {
+			names = append(names, u.anon.shownTarget(labels, t))
+		}
+		rows = append(rows, u.th.Select(&a.another, names...).Layout)
+	}
+	return rows
 }
 
 // foundRow is one object found, to choose.
@@ -1152,6 +1300,9 @@ func (u *ui) addRows(gtx C, a *addForm) D {
 	})
 	ticking := a.rows.Selected == 1
 	said := tr.T("native.dash.rowsRead", "count", len(all))
+	if len(a.of) > 1 {
+		said = tr.T("native.dash.rowsReadOf", "count", len(all), "device", u.anon.shownTarget(targetLabels(u.monitor.book), a.of[0]))
+	}
 	switch {
 	case len(a.reads) > 0 && !a.reads[0].done:
 		said = tr.T("common.loading")

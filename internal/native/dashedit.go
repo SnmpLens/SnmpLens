@@ -2,6 +2,7 @@ package native
 
 import (
 	"cmp"
+	"crypto/rand"
 	"fmt"
 	"image"
 	"slices"
@@ -39,6 +40,12 @@ type boardDraft struct {
 	key      string
 	sessions []storage.Session
 	fresh    bool
+	// open says other devices may join it, which those of one preset, the same
+	// page for each, do not. shared is what its sessions have in common once
+	// there are several, and lastOf the devices the last widget added was of.
+	open   bool
+	shared string
+	lastOf []string
 
 	name     widget.Editor
 	called   string // as it was opened
@@ -62,6 +69,7 @@ type boardDraft struct {
 	shownAt int
 	detail  app.PresetDetail
 	checked string
+	wrongOf int // the device detail's first error is about
 
 	drag   gesture.Drag
 	move   *boardMove
@@ -119,10 +127,16 @@ func (u *ui) barIcon(gtx C, b *barButton, icon, text string, off bool) D {
 var boardCadences = []int{5000, 10000, 30000, 60000, 300000, 900000, 3600000}
 
 func newDraft(key string, sessions []storage.Session) *boardDraft {
-	d := &boardDraft{key: key, sessions: sessions, shownAt: -1, every: sessions[0].IntervalMs}
+	d := &boardDraft{key: key, sessions: sessions, shownAt: -1, every: sessions[0].IntervalMs, open: len(sessions) == 1}
 	d.called = sessions[0].Name
 	if p := sessions[0].Preset; p != nil {
-		d.called = cmpOr(p.Name, d.called)
+		d.called, d.shared = cmpOr(p.Name, d.called), p.Board
+	}
+	together := d.shared != ""
+	if together {
+		d.open = true
+	} else {
+		d.shared = rand.Text()
 	}
 	single(&d.name, d.called)
 	d.cadences = slices.Clone(boardCadences)
@@ -140,9 +154,13 @@ func newDraft(key string, sessions []storage.Session) *boardDraft {
 		st.widgets, st.calcs = append(st.widgets, ws), append(st.calcs, s.Calcs)
 		d.read = append(d.read, map[string]point{})
 	}
-	for range st.widgets[0] {
-		d.next++
-		st.ids = append(st.ids, d.next)
+	for _, w := range st.widgets[0] {
+		id := d.next + 1
+		if together {
+			id = w.Part // its number for good
+		}
+		st.ids = append(st.ids, id)
+		d.next = max(d.next, id)
 	}
 	st.put(place(st.widgets[0])) // where they are now is where they are said to be
 	d.steps = []draftStep{st}
@@ -282,28 +300,103 @@ func (d *boardDraft) changed() bool {
 	return d.at > 0 || strings.TrimSpace(d.name.Text()) != d.called || d.interval() != d.every
 }
 
-// boardOf is device k's dashboard as it would be written. What was not changed
-// is kept as it is for each: two devices drawn together may be read at two
-// cadences.
-func (d *boardDraft) boardOf(k int) engine.Board {
-	b := boardWas(d.sessions[k])
-	b.Widgets, b.Calcs = d.step().widgets[k], d.step().calcs[k]
-	if name := strings.TrimSpace(d.name.Text()); d.fresh || name != d.called {
+// join is where a device is among the dashboard's, which it is one of from
+// then on. In every step: it was no part of what was done before, and undoing
+// that does not change where the others are.
+func (d *boardDraft) join(target string) int {
+	if k := d.device(target); k >= 0 {
+		return k
+	}
+	d.sessions = append(slices.Clip(d.sessions), storage.Session{ID: newBoardID + " " + target, Name: d.called,
+		Targets: []string{target}, IntervalMs: d.every, Preset: &storage.SessionPreset{}})
+	d.read = append(d.read, map[string]point{})
+	for i := range d.steps {
+		st := &d.steps[i]
+		ws := slices.Clone(st.widgets[0])
+		for j := range ws {
+			ws[j] = elsewhere(ws[j])
+		}
+		st.widgets, st.calcs = append(slices.Clip(st.widgets), ws), append(slices.Clip(st.calcs), nil)
+	}
+	d.rev++
+	return len(d.sessions) - 1
+}
+
+// device is where a device is among the dashboard's, or -1.
+func (d *boardDraft) device(target string) int {
+	return slices.IndexFunc(d.sessions, func(s storage.Session) bool { return len(s.Targets) > 0 && s.Targets[0] == target })
+}
+
+// staying are the devices with a widget of their own: a text is of none. With
+// no widget at all it is the first, whose dashboard is empty.
+func (d *boardDraft) staying() []int {
+	var out []int
+	for k, ws := range d.step().widgets {
+		if slices.ContainsFunc(ws, func(w preset.Widget) bool { return !w.Absent && w.Kind != preset.KindText }) {
+			out = append(out, k)
+		}
+	}
+	if len(out) == 0 {
+		return []int{0}
+	}
+	return out
+}
+
+// devices are the sessions of those staying.
+func (d *boardDraft) devices() []storage.Session {
+	var out []storage.Session
+	for _, k := range d.staying() {
+		out = append(out, d.sessions[k])
+	}
+	return out
+}
+
+// boardOf is device k's part as it would be written, and which widgets are in
+// it. What was not changed is kept as it is for each: two devices drawn
+// together may be read at two cadences.
+func (d *boardDraft) boardOf(k int) (b engine.Board, which []int) {
+	b = boardWas(d.sessions[k])
+	st := d.step()
+	b.Widgets, b.Calcs, b.Shared = nil, st.calcs[k], ""
+	if d.open && len(d.staying()) > 1 {
+		b.Shared = d.shared
+	}
+	for i, w := range st.widgets[k] {
+		if w.Absent && w.Kind != preset.KindText {
+			continue
+		}
+		// A text is every device's: the page keeps it whichever leaves.
+		w.Absent, w.Part = false, 0
+		if b.Shared != "" {
+			w.Part = st.ids[i]
+		}
+		b.Widgets, which = append(b.Widgets, w), append(which, i)
+	}
+	fresh := isNewBoard(d.sessions[k].ID)
+	if name := strings.TrimSpace(d.name.Text()); fresh || name != d.called {
 		b.Name = name
 	}
-	if ms := d.interval(); d.fresh || ms != d.every {
+	if ms := d.interval(); fresh || ms != d.every {
 		b.IntervalMs = ms
 	}
-	return b
+	return b, which
 }
 
 // boardWas is a session's dashboard as it stands.
 func boardWas(s storage.Session) engine.Board {
 	b := engine.Board{Name: s.Name, IntervalMs: s.IntervalMs, Calcs: s.Calcs}
 	if s.Preset != nil {
-		b.Name, b.Widgets = cmpOr(s.Preset.Name, s.Name), s.Preset.Widgets
+		b.Name, b.Widgets, b.Shared = cmpOr(s.Preset.Name, s.Name), present(s.Preset.Widgets), s.Preset.Board
 	}
 	return b
+}
+
+// present are the widgets a device has of those lined up.
+func present(ws []preset.Widget) []preset.Widget {
+	if !slices.ContainsFunc(ws, func(w preset.Widget) bool { return w.Absent }) {
+		return ws
+	}
+	return slices.DeleteFunc(slices.Clone(ws), func(w preset.Widget) bool { return w.Absent })
 }
 
 // board is the draft as the page draws it.
@@ -342,13 +435,33 @@ func (d *boardDraft) over(f *frame) {
 	}
 }
 
-// checkDraft works out what the dashboard costs and what is wrong with it.
+// checkDraft works out what the dashboard costs, over every device, and what is
+// wrong with it.
 func (u *ui) checkDraft(d *boardDraft) app.PresetDetail {
-	b := d.boardOf(0)
-	if now := fmt.Sprint(d.rev, b.IntervalMs, b.Name); now != d.checked {
-		d.checked, d.detail = now, u.app.CheckPreset(b.Preset(false))
+	now := fmt.Sprint(d.rev, d.interval(), d.name.Text())
+	if now == d.checked {
+		return d.detail
 	}
-	return d.detail
+	var all app.PresetDetail
+	for _, k := range d.staying() {
+		b, which := d.boardOf(k)
+		own := u.app.CheckPreset(b.Preset(false))
+		all.Cost.OIDs += own.Cost.OIDs
+		for _, e := range own.Errors {
+			// Its widgets are not all of the page's.
+			var i int
+			if n, _ := fmt.Sscanf(e.Field, "widgets[%d]", &i); n == 1 && i < len(which) {
+				e.Field = strings.Replace(e.Field, fmt.Sprintf("[%d]", i), fmt.Sprintf("[%d]", which[i]), 1)
+			}
+			if len(all.Errors) == 0 {
+				d.wrongOf = k
+			}
+			all.Errors = append(all.Errors, e)
+		}
+	}
+	all.Cost.Widgets = len(d.step().ids)
+	d.checked, d.detail = now, all
+	return all
 }
 
 // draftProblem is what keeps a dashboard from being saved, naming the widget
@@ -358,7 +471,7 @@ func (u *ui) draftProblem(d *boardDraft) string {
 		return d.problem
 	}
 	errs := u.checkDraft(d).Errors
-	ws := d.step().widgets[0]
+	ws := d.board().widgets()
 	if len(errs) == 0 || len(ws) == 0 {
 		return "" // the page says it has none
 	}
@@ -372,6 +485,8 @@ func (u *ui) draftProblem(d *boardDraft) string {
 		if _, err := fmt.Sscanf(e.Field, "widgets[%d]", &i); err == nil && i < len(ws) {
 			return cmp.Or(ws[i].Title, u.kindName(ws[i].Kind)) + ": " + said
 		}
+	case len(d.staying()) > 1:
+		return u.targetsShown(d.sessions[d.wrongOf:d.wrongOf+1]) + ": " + said
 	}
 	return said
 }
@@ -751,7 +866,7 @@ func (u *ui) draftBar(gtx C, f frame) D {
 		if p := u.draftProblem(d); p != "" {
 			said, col = p, c.Bad
 		}
-		about := u.targetsShown(d.sessions)
+		about := u.targetsShown(d.devices())
 		return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
 			layout.Rigid(func(gtx C) D {
 				return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
@@ -795,26 +910,32 @@ type boardChange struct {
 	to, was engine.Board
 }
 
-// writeBoards writes every device's or none: drawn differently, they are no
-// longer one dashboard.
+// setBoards writes every device's or none: drawn differently, they are no
+// longer one dashboard. It gives back the sessions as they are then.
+func setBoards(src windowSource, changes []boardChange) (done []storage.Session, err error) {
+	for i, c := range changes {
+		s, err := src.SetBoard(c.id, c.to)
+		if err != nil {
+			return putBack(src, changes[:i]), err
+		}
+		done = append(done, s)
+	}
+	return done, nil
+}
+
+func putBack(src windowSource, changes []boardChange) (done []storage.Session) {
+	for _, c := range changes {
+		if s, err := src.SetBoard(c.id, c.was); err == nil {
+			done = append(done, s)
+		}
+	}
+	return done
+}
+
 func (u *ui) writeBoards(changes []boardChange, then func(error)) {
 	src := u.app
 	go func() {
-		var done []storage.Session
-		var err error
-		for i, c := range changes {
-			var s storage.Session
-			if s, err = src.SetBoard(c.id, c.to); err != nil {
-				done = done[:0]
-				for _, c := range changes[:i] {
-					if s, back := src.SetBoard(c.id, c.was); back == nil {
-						done = append(done, s)
-					}
-				}
-				break
-			}
-			done = append(done, s)
-		}
+		done, err := setBoards(src, changes)
 		u.m.post(func() {
 			for _, s := range done {
 				u.m.putSession(s)
@@ -824,41 +945,110 @@ func (u *ui) writeBoards(changes []boardChange, then func(error)) {
 	}()
 }
 
-// saveDraft writes the dashboard, or starts polling a new one.
+// saveDraft writes the dashboard: the part of every device it had, one more
+// session for each that joined, polling from then on, and the session of one
+// that is no longer in it left by itself.
 func (u *ui) saveDraft() {
 	d := u.dash.draft
 	if d.saving || len(u.checkDraft(d).Errors) > 0 {
 		return
 	}
 	d.saving, d.problem = true, ""
-	over := func(err error, sel string) {
-		d.saving = false
-		if err != nil {
-			d.problem = err.Error()
-			return
-		}
-		if u.dash.draft == d {
-			u.dash.draft, u.dash.sel = nil, sel
-		}
+	type part struct {
+		target string
+		board  engine.Board
 	}
-	if !d.fresh {
-		changes := make([]boardChange, len(d.sessions))
-		for k, s := range d.sessions {
-			changes[k] = boardChange{s.ID, d.boardOf(k), boardWas(s)}
-		}
-		u.writeBoards(changes, func(err error) { over(err, d.key) })
-		return
-	}
-	src, target, b := u.app, d.sessions[0].Targets[0], d.boardOf(0)
-	go func() {
-		s, err := src.CreateBoard(target, b)
-		if err == nil {
-			if err := u.m.reload(); err != nil {
-				u.m.tell(message{text: err.Error()}, kit.StateBad)
+	var changes []boardChange
+	var joining []part
+	var leaving []storage.Session
+	staying := d.staying()
+	for k, s := range d.sessions {
+		b, _ := d.boardOf(k)
+		was, fresh := boardWas(s), isNewBoard(s.ID)
+		switch stays := slices.Contains(staying, k); {
+		case stays && fresh:
+			joining = append(joining, part{s.Targets[0], b})
+		case stays:
+			changes = append(changes, boardChange{s.ID, b, was})
+		case !fresh:
+			leaving = append(leaving, s)
+			if was.Shared != "" {
+				changes = append(changes, boardChange{s.ID, alone(was), was})
 			}
 		}
-		u.m.post(func() { over(err, s.ID) })
+	}
+	sel := sharedPrefix + d.shared
+	if len(staying) == 1 || !d.open {
+		sel = d.key
+		if s := d.sessions[staying[0]]; d.open {
+			sel = s.ID // "" of a new one, until it has one
+		}
+	}
+	left := make([]string, len(leaving))
+	for i, s := range leaving {
+		left[i] = u.targetsShown([]storage.Session{s})
+	}
+	src := u.app
+	go func() {
+		done, err := setBoards(src, changes)
+		var made []string
+		for _, p := range joining {
+			if err != nil {
+				break
+			}
+			var s storage.Session
+			if s, err = src.CreateBoard(p.target, p.board); err != nil {
+				// Nothing was read by them yet: they are as they never were.
+				for _, id := range made {
+					_ = src.MonitorStop(id)
+					_ = src.MonitorDeleteSession(id)
+				}
+				done = putBack(src, changes)
+				break
+			}
+			made = append(made, s.ID)
+		}
+		if err == nil {
+			for i, s := range leaving {
+				if err := src.MonitorStop(s.ID); err != nil {
+					u.m.tell(message{text: err.Error()}, kit.StateBad)
+				}
+				u.m.tell(message{key: "native.dash.leftBoard", args: []any{"device", left[i]}}, kit.StateValue)
+			}
+			if len(made)+len(leaving) > 0 {
+				if err := u.m.reload(); err != nil {
+					u.m.tell(message{text: err.Error()}, kit.StateBad)
+				}
+			}
+		}
+		u.m.post(func() {
+			d.saving = false
+			if err != nil || len(made)+len(leaving) == 0 {
+				for _, s := range done {
+					u.m.putSession(s)
+				}
+			}
+			if err != nil {
+				d.problem = err.Error()
+				return
+			}
+			if u.dash.draft == d {
+				if isNewBoard(sel) && len(made) > 0 {
+					sel = made[0]
+				}
+				u.dash.draft, u.dash.sel = nil, sel
+			}
+		})
 	}()
+}
+
+// alone is a device's part as a dashboard of its own.
+func alone(b engine.Board) engine.Board {
+	b.Shared, b.Widgets = "", slices.Clone(b.Widgets)
+	for i := range b.Widgets {
+		b.Widgets[i].Part = 0
+	}
+	return b
 }
 
 // leaveDraft gives the draft up, asking first when that loses something.

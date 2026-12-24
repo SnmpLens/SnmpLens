@@ -2770,7 +2770,14 @@
       "wayRate": "Por segundo",
       "wayRaw": "El contador mismo",
       "whatShown": "Lo que muestra",
-      "rateLater": "Una tasa se conoce a partir de la segunda lectura."
+      "rateLater": "Una tasa se conoce a partir de la segunda lectura.",
+      "widgetOf": "Dispositivos",
+      "anotherDevice": "Otro dispositivo…",
+      "chooseDevice": "Elija al menos un dispositivo.",
+      "leftBoard": "{device} ya no tiene ningún widget en este panel. Lo que mostraba queda en un panel propio, detenido, con su historial.",
+      "keepShared": "Un preset es para un dispositivo a la vez: este panel reúne varios.",
+      "deviceHint": "Otros dispositivos podrán añadirse después, con los widgets.",
+      "rowsReadOf": "{count, plural, one {# fila} other {# filas}} en {device}. Cada uno de los demás dispositivos tiene las suyas."
     }
   }
 }

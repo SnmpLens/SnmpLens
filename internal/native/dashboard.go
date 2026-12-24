@@ -75,6 +75,9 @@ type dashPage struct {
 	// keys remembers groupKey, by the snapshot it was worked out of: a
 	// session's is replaced and never written.
 	keys map[*storage.SessionPreset]string
+	// parts are the snapshots sideBySide was last given, and lined what it made
+	// of them.
+	parts, lined []*storage.SessionPreset
 }
 
 // pastKey is what one reading of the database answers: every curve of a
@@ -115,6 +118,25 @@ func (p *dashPage) keyOf(s *storage.SessionPreset) string {
 		p.keys[s] = k
 	}
 	return k
+}
+
+// whole is a board with its devices' parts side by side.
+func (p *dashPage) whole(b board) board {
+	if b.sessions[0].Preset.Board == "" {
+		return b
+	}
+	parts := make([]*storage.SessionPreset, len(b.sessions))
+	for k, s := range b.sessions {
+		parts[k] = s.Preset
+	}
+	if !slices.Equal(parts, p.parts) {
+		p.parts, p.lined = parts, sideBySide(parts)
+	}
+	b.sessions = slices.Clone(b.sessions)
+	for k := range b.sessions {
+		b.sessions[k].Preset = p.lined[k]
+	}
+	return b
 }
 
 // dashCard is one widget's between frames.
@@ -166,8 +188,10 @@ type drawing struct {
 	past  func(sessionID string) *past
 	// trial is the widget its options are being set on.
 	trial bool
-	// sessions are the board's, for what asks about its devices.
+	// sessions are those of the devices it is of, for what asks about them, and
+	// device the one it is of on a board of several.
 	sessions []storage.Session
+	device   string
 }
 
 func (d drawing) from() time.Time {
@@ -197,7 +221,11 @@ func (u *ui) drawingOf(f frame, i int, w *preset.Widget, card *dashCard) drawing
 }
 
 func (u *ui) drawingIn(b board, series map[string]map[string][]point, i int, w *preset.Widget, card *dashCard) drawing {
-	d := drawing{w: *w, view: w.Drawn(), readings: b.readings(i, series), several: b.several(), card: card, sessions: b.sessions}
+	on := b.having(i)
+	d := drawing{w: *w, view: w.Drawn(), readings: b.readings(i, series), several: len(on) > 1, card: card, sessions: on}
+	if b.several() && len(on) == 1 && w.Kind != preset.KindText && len(on[0].Targets) > 0 {
+		d.device = on[0].Targets[0]
+	}
 	cadence := 0
 	for _, s := range b.sessions {
 		cadence = max(cadence, s.IntervalMs/1000)
@@ -392,7 +420,7 @@ func cardKey(b board, i int) string {
 // does, which is nothing.
 func (u *ui) boardNote(gtx C, b board) D {
 	p := b.sessions[0].Preset
-	if p == nil || p.File == "" {
+	if p == nil || p.File == "" || p.Board != "" {
 		return D{}
 	}
 	note := ""
@@ -438,7 +466,9 @@ func (u *ui) boardBar(gtx C, f frame, ds []drawing) D {
 			layout.Rigid(func(gtx C) D {
 				return layout.Inset{Top: 11, Right: 6}.Layout(gtx, func(gtx C) D { return u.pill(gtx, state, col, kit.Mix(col, c.Card, 0.15)) })
 			}),
-			layout.Rigid(func(gtx C) D { return layout.Inset{Top: 4}.Layout(gtx, u.boardButtons) }),
+			layout.Rigid(func(gtx C) D {
+				return layout.Inset{Top: 4}.Layout(gtx, func(gtx C) D { return u.boardButtons(gtx, f.board) })
+			}),
 		)
 	})
 }
@@ -448,7 +478,9 @@ func (u *ui) boardBar(gtx C, f frame, ds []drawing) D {
 func (u *ui) boardTab(gtx C, click *widget.Clickable, active bool, b board) D {
 	s := b.sessions[0]
 	name, target := cmpOr(s.Preset.Name, s.Name), ""
-	if b.several() {
+	if s.Preset.Board != "" {
+		target = u.targetsShown(b.sessions)
+	} else if b.several() {
 		name = u.tr.T("dashboard.allEquipments", "name", name, "count", len(b.sessions))
 	} else if len(s.Targets) > 0 {
 		target = u.anon.shownTarget(targetLabels(u.monitor.book), s.Targets[0])
@@ -691,7 +723,20 @@ func (u *ui) card(gtx C, d drawing, tools func(gtx C, width int) int) {
 	if tools != nil {
 		right = tools(gtx, size.X)
 	}
-	u.labelAt(gtx, pad, pad, max(0, inner.X-right), 12, c.Muted, strings.ToUpper(d.w.Title), font.Bold, text.Start)
+	room := max(0, inner.X-right)
+	if d.device != "" {
+		// Whose it is, which its title does not say.
+		of := u.anon.shownTarget(targetLabels(u.monitor.book), d.device)
+		title := u.measure(gtx, 12, strings.ToUpper(d.w.Title), font.Bold)
+		name := min(u.measure(gtx, 12, of, font.Normal), room/2)
+		at := min(title, max(0, room-name-gtx.Dp(8)))
+		if title > 0 {
+			at += gtx.Dp(8)
+		}
+		u.labelAt(gtx, pad+at, pad, max(0, room-at), 12, c.TextLight, of, font.Normal, text.Start)
+		room = max(0, at-gtx.Dp(8))
+	}
+	u.labelAt(gtx, pad, pad, room, 12, c.Muted, strings.ToUpper(d.w.Title), font.Bold, text.Start)
 
 	defer op.Offset(image.Pt(pad, pad+gtx.Dp(titleH))).Push(gtx.Ops).Pop()
 	g := gtx
@@ -860,7 +905,7 @@ func (u *ui) readBack(f frame, ds []drawing) {
 			continue
 		}
 		for _, r := range d.readings {
-			if r.session.ID == newBoardID {
+			if isNewBoard(r.session.ID) {
 				continue // nothing of it is anywhere yet
 			}
 			k := pastKey{r.session.ID, d.period, d.asks()}

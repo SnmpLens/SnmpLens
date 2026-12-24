@@ -445,6 +445,17 @@ which GETs what is fixed and walks the columns, once), proposes the kind that su
 the second, and binds the result with the very functions a preset is bound with, for each device drawn together. A
 column found by itself gives its rows no name: the load a processor had at that moment is not what it is called.
 
+**A dashboard of several devices is no document: every device's session carries its part of it**
+(`SessionPreset.Board`, the same for each; `Widget.Part`, one number for one widget in each device it is of). A session
+is one device's, with its credentials, its history, its incidents and its guardrail, and a document naming readings of
+other sessions would be broken by whoever deletes one. Side by side (`sideBySide`) the parts are lists of one length, a
+widget a device has not being `Absent` in its own, so everything drawn from a group draws them; what is written leaves
+those out (`present`). A device joins with the widget it is chosen for, in every step of the draft (`join`), and leaves
+with its last (`staying`): its session is stopped and stays by itself, since saving a page must not delete readings. A
+text is every device's, and keeps none. Saving creates the sessions of those that joined after the others are written,
+and undoes both when one fails. The devices ONE preset was bound to are not this: the same page for each, they take no
+other device (`boardDraft.open`).
+
 **Seven of the thirteen kinds are drawn by this window alone** (`dashgauges.go`, `dashtable.go`, `dashstates.go`,
 `dashnotes.go`): a gauge, a ranking, a table, states over time, an availability, the device's events, a text. What a
 state was is COUNTED a step (`MonitorLoadStates`, one row a step and state) and never averaged, half way between up and

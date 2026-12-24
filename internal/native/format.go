@@ -11,6 +11,7 @@ import (
 
 	"SnmpLens/internal/native/kit"
 	"SnmpLens/pkg/mib"
+	"SnmpLens/pkg/preset"
 )
 
 // The rules of frontend/src/utils/snmpUnits.js and stateColour.js, in Go. In
@@ -28,26 +29,38 @@ func isCounter(typ string) bool { return strings.Contains(strings.ToLower(typ), 
 
 // formatter says how to write a reading: from the object's name, its SNMP type
 // and whether it is shown as a rate. unit, when the preset gives one, wins.
-func formatter(object, typ, unit string, rate bool) func(float64) string {
+// decimals, when a widget asks for some, are always that many — a column of
+// figures whose length changes is hard to read; nil leaves each unit its own.
+func formatter(object, typ, unit string, rate bool, decimals *int) func(float64) string {
+	thousand := func(suffix string, digits int) func(float64) string {
+		return func(v float64) string {
+			return scaleTo(v, 1000, []string{"", "k", "M", "G", "T"}, suffix, digits, decimals)
+		}
+	}
 	switch {
 	case !rate && strings.EqualFold(typ, "TimeTicks"):
 		return duration
 	case octetRE.MatchString(object) && rate:
 		// Octets per second read as a link rate, in bits.
-		return func(v float64) string { return scale(v*8, 1000, []string{"", "k", "M", "G", "T"}, "bit/s", 1) }
+		bits := thousand("bit/s", 1)
+		return func(v float64) string { return bits(v * 8) }
 	case octetRE.MatchString(object):
-		return func(v float64) string { return scale(v, 1024, []string{"B", "KiB", "MiB", "GiB", "TiB"}, "", 1) }
+		return inUnitTo("B", decimals)
 	case unit != "":
-		return inUnit(unit)
+		return inUnitTo(unit, decimals)
 	case !rate && percentRE.MatchString(object):
-		return percent
+		return inUnitTo("%", decimals)
 	case rate:
-		return func(v float64) string { return scale(v, 1000, []string{"", "k", "M", "G", "T"}, "/s", 2) }
+		return thousand("/s", 2)
 	}
-	return func(v float64) string { return scale(v, 1000, []string{"", "k", "M", "G", "T"}, "", 1) }
+	return thousand("", 1)
 }
 
 func scale(v, div float64, steps []string, suffix string, digits int) string {
+	return scaleTo(v, div, steps, suffix, digits, nil)
+}
+
+func scaleTo(v, div float64, steps []string, suffix string, digits int, decimals *int) string {
 	sign := ""
 	if v < 0 {
 		sign, v = "-", -v
@@ -57,10 +70,13 @@ func scale(v, div float64, steps []string, suffix string, digits int) string {
 		v /= div
 		i++
 	}
-	shown := strconv.FormatFloat(v, 'f', digits, 64)
-	if i == 0 && v == math.Trunc(v) {
-		shown = strconv.FormatFloat(v, 'f', 0, 64)
+	switch {
+	case decimals != nil:
+		digits = *decimals
+	case i == 0 && v == math.Trunc(v):
+		digits = 0
 	}
+	shown := strconv.FormatFloat(v, 'f', digits, 64)
 	unit := strings.TrimSpace(steps[i] + suffix)
 	if unit == "" {
 		return sign + shown
@@ -95,9 +111,10 @@ func duration(ticks float64) string {
 	return fmt.Sprintf("%ds", s)
 }
 
-// stateOf is the word to show and its kind: read off the WORD the author's
-// label map gives the number, never the number itself.
-func stateOf(p *point, labels map[string]string) (string, kit.State) {
+// stateOf is the word to show and its kind: the colour the widget gives the
+// state, else read off the WORD its label map gives the number, never the
+// number itself.
+func stateOf(p *point, w preset.Widget) (string, kit.State) {
 	switch {
 	case p == nil || p.absent():
 		return "—", kit.StateUnknown
@@ -107,20 +124,34 @@ func stateOf(p *point, labels map[string]string) (string, kit.State) {
 		return "—", kit.StateUnknown
 	}
 	key := strconv.FormatInt(int64(math.Round(*p.value)), 10)
-	word := labels[key]
+	word := w.Labels[key]
 	if word == "" {
-		return key, kit.StateValue
+		word = key
 	}
+	if set, ok := w.States[key]; ok {
+		return word, stateKinds[set]
+	}
+	return word, wordKind(w.Labels[key])
+}
+
+// stateKinds are the colours a widget may give a state.
+var stateKinds = map[string]kit.State{
+	preset.StateGood: kit.StateGood, preset.StateWarn: kit.StateWarn, preset.StateBad: kit.StateBad, preset.StateNone: kit.StateValue,
+}
+
+// wordKind is a state's colour by its word, when the word is one of those most
+// MIBs use: anything else has to be told.
+func wordKind(word string) kit.State {
 	lw := strings.ToLower(word)
 	switch {
 	case goodRE.MatchString(lw):
-		return word, kit.StateGood
+		return kit.StateGood
 	case badRE.MatchString(lw):
-		return word, kit.StateBad
+		return kit.StateBad
 	case warnRE.MatchString(lw):
-		return word, kit.StateWarn
+		return kit.StateWarn
 	}
-	return word, kit.StateValue
+	return kit.StateValue
 }
 
 var portRE = regexp.MustCompile(`^([A-Za-z]+)([0-9][0-9/.:]*)$`)

@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -100,6 +101,19 @@ func TestAPresetIsCheckedOnADevice(t *testing.T) {
 	for _, s := range preset.ShapeTypes() {
 		if !strings.Contains(presetFormat, s) {
 			t.Errorf("the format does not name the shape %s", s)
+		}
+	}
+	view := reflect.TypeFor[preset.View]()
+	for i := range view.NumField() {
+		if name, _, _ := strings.Cut(view.Field(i).Tag.Get("json"), ","); !strings.Contains(presetFormat, name) {
+			t.Errorf("the format does not say what the option %s is", name)
+		}
+	}
+	for option, words := range preset.ViewWords() {
+		for _, w := range words {
+			if !strings.Contains(presetFormat, w) {
+				t.Errorf("the format does not name %s, of %s", w, option)
+			}
 		}
 	}
 	var f presetFormatOut

@@ -5,6 +5,7 @@ import (
 
 	"encoding/json"
 	"log"
+	"slices"
 	"sort"
 	"sync"
 	"time"
@@ -516,11 +517,13 @@ func (m *model) takeProgress() (int, bool) {
 	return m.progress, said
 }
 
-// latest is the most recent reading of oid in a session.
-func latest(byOID map[string][]point, oid string) *point {
-	ps := byOID[oid]
-	if len(ps) == 0 {
-		return nil
+// putSession draws a session as it was just written, without waiting for the
+// sessions to be read again. The slice is replaced, frames holding the old one.
+func (m *model) putSession(s storage.Session) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if i := slices.IndexFunc(m.sessions, func(o storage.Session) bool { return o.ID == s.ID }); i >= 0 {
+		m.sessions = slices.Clone(m.sessions)
+		m.sessions[i] = s
 	}
-	return &ps[len(ps)-1]
 }

@@ -93,14 +93,14 @@ func TestAValueTheDeviceHasNotGotIsNoFailure(t *testing.T) {
 		{computed(now, ptr(97.5), ""), "97.5 %", kit.StateBad},
 	} {
 		limit := 90.0
-		word, kind := cellOf(&c.p, preset.Widget{Kind: preset.KindGrid, Unit: "%"}, &storage.Thresholds{Max: &limit, AlertEnabled: true})
+		word, kind := cellOf(&c.p, preset.Widget{Kind: preset.KindGrid, Unit: "%"}, &storage.Thresholds{Max: &limit, AlertEnabled: true}, nil)
 		if word != c.word || kind != c.kind {
 			t.Errorf("%+v is %q %v, want %q %v", c.p, word, kind, c.word, c.kind)
 		}
 	}
 	// A state keeps the word its author gave it.
 	up := point{at: now, value: ptr(1), typ: "Integer"}
-	if word, kind := cellOf(&up, preset.Widget{Kind: preset.KindGrid, Labels: map[string]string{"1": "up"}}, nil); word != "up" || kind != kit.StateGood {
+	if word, kind := cellOf(&up, preset.Widget{Kind: preset.KindGrid, Labels: map[string]string{"1": "up"}}, nil, nil); word != "up" || kind != kit.StateGood {
 		t.Errorf("a port that is up is %q %v", word, kind)
 	}
 }

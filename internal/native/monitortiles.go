@@ -176,17 +176,7 @@ func (u *ui) tilesOf(s storage.Session, c *sessionCard, byOID map[string][]point
 				}
 			}
 			recent := values[max(0, len(values)-sparkPoints):]
-			row := tileRow{oid: oid, slot: it.slot, stats: statsOf(inScope, mode), spark: recent}
-			if len(recent) >= 4 {
-				prior := recent[:len(recent)-1]
-				sum := 0.0
-				for _, v := range prior {
-					sum += v
-				}
-				if mean := sum / float64(len(prior)); mean != 0 {
-					row.trend = (recent[len(recent)-1] - mean) / math.Abs(mean) * 100
-				}
-			}
+			row := tileRow{oid: oid, slot: it.slot, stats: statsOf(inScope, mode), spark: recent, trend: trendOf(values)}
 			last := series[len(series)-1]
 			row.failing = last.failed()
 			if bandApplies(oid, mode) && len(values) > 0 {

@@ -154,6 +154,7 @@ type fakeApp struct {
 	fakeTraps
 	fakeJournal
 	fakeMonitor
+	fakeDash
 	fakeNetwork
 	fakeMibSettings
 	fakePresetLibrary

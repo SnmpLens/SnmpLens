@@ -235,7 +235,7 @@ func TestTheMonitorViewIsKeptInTheWebviewsDocument(t *testing.T) {
 func TestAChartIsZoomedAndFollowsAgain(t *testing.T) {
 	sc := scope{follow: true, window: 5 * time.Minute}
 	now := time.Now()
-	l := []line{{points: []sample{{now.Add(-10 * time.Minute), ptr(1)}, {now, ptr(2)}}}}
+	l := []line{{points: []sample{{at: now.Add(-10 * time.Minute), v: ptr(1)}, {at: now, v: ptr(2)}}}}
 	from, to := timeSpan(l, plotSpec{scope: &sc}, now)
 	if to.Sub(from) != 5*time.Minute || !to.Equal(now) {
 		t.Errorf("following: %v to %v", from, to)
@@ -294,7 +294,7 @@ func TestAChartIsZoomedAndFollowsAgain(t *testing.T) {
 // window alone.
 func TestTheVisibleWindowIsExported(t *testing.T) {
 	at := time.Date(2026, 12, 15, 9, 0, 0, 0, time.UTC)
-	l := []line{{label: "core", points: []sample{{at, ptr(1.5)}, {at.Add(time.Minute), nil}, {at.Add(time.Hour), ptr(3)}}}}
+	l := []line{{label: "core", points: []sample{{at: at, v: ptr(1.5)}, {at: at.Add(time.Minute)}, {at: at.Add(time.Hour), v: ptr(3)}}}}
 	got := visibleCSV(l, at, at.Add(time.Minute), "rate", "bit/s")
 	want := "timestamp,target,rate,unit\n2026-12-15T09:00:00.000Z,core,1.5,bit/s\n2026-12-15T09:01:00.000Z,core,,bit/s"
 	if got != want {

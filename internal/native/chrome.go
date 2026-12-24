@@ -3,6 +3,7 @@ package native
 import (
 	"image"
 	"image/color"
+	"slices"
 	"strings"
 	"time"
 
@@ -19,6 +20,7 @@ import (
 
 	"SnmpLens/internal/native/kit"
 	"SnmpLens/pkg/preset"
+	"SnmpLens/pkg/storage"
 )
 
 // What the window draws around the page, and that a webview could not:
@@ -142,17 +144,23 @@ func (u *ui) statusBar(gtx C, f frame) D {
 
 // dashboardStatus is what the status bar says of the session shown.
 func (u *ui) dashboardStatus(f frame) (kit.State, string, []string) {
-	if len(f.sessions) == 0 {
+	if len(f.board.sessions) == 0 {
 		return kit.StateUnknown, u.tr.T("dashboard.empty"), nil
 	}
 	var left []string
-	s := f.sessions[u.sel]
+	s := f.board.sessions[0]
 	kind, state := kit.StateGood, u.tr.T("monitor.running")
-	if !s.Active {
+	if !slices.ContainsFunc(f.board.sessions, func(s storage.Session) bool { return s.Active }) {
 		kind, state = kit.StateUnknown, u.tr.T("monitor.stopped")
 	}
-	if len(s.Targets) > 0 {
-		left = append(left, strings.Join(s.Targets, ", "))
+	var targets []string
+	for _, s := range f.board.sessions {
+		for _, t := range s.Targets {
+			targets = append(targets, u.anon.shownAddr(t))
+		}
+	}
+	if len(targets) > 0 {
+		left = append(left, strings.Join(targets, ", "))
 	}
 	if s.SnmpVersion != "" {
 		left = append(left, s.SnmpVersion)
@@ -160,7 +168,13 @@ func (u *ui) dashboardStatus(f frame) (kit.State, string, []string) {
 	if s.IntervalMs > 0 {
 		left = append(left, u.tr.T("native.status.every", "interval", (time.Duration(s.IntervalMs)*time.Millisecond).String()))
 	}
-	if at := lastReading(f.series); !at.IsZero() {
+	var at time.Time
+	for _, byOID := range f.series {
+		if t := lastReading(byOID); t.After(at) {
+			at = t
+		}
+	}
+	if !at.IsZero() {
 		left = append(left, u.tr.T("native.status.lastReading", "time", at.Local().Format("15:04:05")))
 	}
 	return kind, state, left

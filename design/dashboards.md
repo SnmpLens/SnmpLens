@@ -61,7 +61,8 @@ moves, as in the Monitor tab; the wheel scrolls the page, since the page is tall
 charts.
 
 **Several devices bound from one preset are drawn together**, as `dashboardGroup.js` merges them, by the same rule:
-the same file and the same drawing, options included. Setting a widget there sets it on each of them. What a widget
+the same file and the same drawing, options included. Setting a widget there sets it on each of them, or on
+none when one refuses. What a widget
 draws is a list of readings, each with its device, its name and its band, and no longer a list of OIDs, because port
 3 is one OID on eight switches; step 4 needs the same.
 

@@ -22,8 +22,8 @@ import (
 // is the window's; what it records is read and nothing else, so the GPU work
 // and the encoding go to a goroutine of their own. A system with no GPU the
 // renderer can use says so rather than saving nothing.
-func (u *ui) chartPicture(gtx C, cv *chartView, ch shownChart) {
-	size := cv.st.size
+func (u *ui) chartPicture(gtx C, drawn *chartState, ch shownChart) {
+	size := drawn.size
 	if size.X <= 0 || size.Y <= 0 {
 		return
 	}

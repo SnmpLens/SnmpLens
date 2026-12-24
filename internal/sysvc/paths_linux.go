@@ -70,8 +70,7 @@ func CheckLocation(exe string) error {
 		if err != nil {
 			return err
 		}
-		st, ok := fi.Sys().(*syscall.Stat_t)
-		if !ok || st.Uid != 0 || fi.Mode().Perm()&0o022 != 0 {
+		if !rootsAlone(fi) {
 			return fmt.Errorf("the service can only run a copy that only root can change, as an installed "+
 				"package is; %s is not: install SnmpLens's package, or copy it under /usr/local as root", p)
 		}

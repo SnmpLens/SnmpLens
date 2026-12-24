@@ -22,6 +22,7 @@ type fakeQueue struct {
 	sent      []int64
 	discarded []int64
 	failed    []recordedFailure
+	outputs   map[int64]string
 	markErr   error // the database refusing every write
 	writes    int   // how many there were
 }
@@ -78,6 +79,16 @@ func (q *fakeQueue) MarkSent(ids ...int64) error {
 
 func (q *fakeQueue) Discard(ids ...int64) error {
 	return q.settle(func() { q.discarded = append(q.discarded, ids...) }, ids...)
+}
+
+func (q *fakeQueue) KeepOutput(id int64, output string) error {
+	q.mu.Lock()
+	defer q.mu.Unlock()
+	if q.outputs == nil {
+		q.outputs = map[int64]string{}
+	}
+	q.outputs[id] = output
+	return nil
 }
 
 func (q *fakeQueue) MarkFailed(id int64, msg string, _ time.Time, dead bool) error {

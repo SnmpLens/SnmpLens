@@ -20,6 +20,10 @@ func (eng *Engine) buildSink(cfg notify.SinkConfig, secret string) (notify.Sink,
 		t.Engine, t.Listening = eng.trapSender.Load(), eng.snmpClient.TrapListenerPort()
 		return t, ok
 	}
+	if p, isProgram := sink.(notify.ProgramSink); isProgram {
+		p.Allowed = eng.programs.Check
+		return p, ok
+	}
 	return sink, ok
 }
 

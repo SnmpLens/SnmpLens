@@ -1275,6 +1275,25 @@
       "rowWait": "wartet {minutes} min",
       "rowEvery": "gebündelt über {minutes} min",
       "preview": "Gebündelte Meldungen"
+    },
+    "program": {
+      "path": "Programm",
+      "browse": "Durchsuchen…",
+      "needPath": "Geben Sie das auszuführende Programm an.",
+      "runsAsYou": "Der vollständige Pfad. Es läuft in seinem eigenen Ordner, mit Ihrem Konto.",
+      "runsAsService": "Der Systemdienst führt es mit seinem eigenen Konto aus. Er nimmt nur, was ein Administrator in {folder} abgelegt hat, wo es sonst niemand ändern kann.",
+      "args": "Argumente",
+      "argsHint": "Eines pro Zeile, ohne Anführungszeichen. Aus dem Alarm wird nie etwas hinzugefügt.",
+      "timeout": "Zeitlimit (Sekunden)",
+      "timeoutHint": "Höchstens {max}. Danach wird das Programm beendet und später erneut ausgeführt.",
+      "sentTitle": "Was dieses Programm erhält",
+      "sentStdin": "Den Alarm als JSON auf der Standardeingabe: das Ereignis, einen Betreff und einen Text, den Inhalt eines Traps und jeden Alarm einer Sammelnachricht.",
+      "sentEnv": "Das Wesentliche in Umgebungsvariablen, genug für ein kurzes Skript:",
+      "sentUntrusted": "Wer diesem Computer einen Trap senden kann, bestimmt den Inhalt einiger dieser Werte. Setzen Sie die Variablen in einem Skript immer in doppelte Anführungszeichen.",
+      "sentResult": "Endet ein Programm mit einem anderen Code als 0, wird es höchstens fünfmal erneut ausgeführt und dann aufgegeben. Seine Ausgabe steht im Zustellprotokoll.",
+      "testTitle": "Letzter Test",
+      "testRan": "Das Programm lief in {ms} ms.",
+      "testQuiet": "Es hat nichts ausgegeben."
     }
   },
   "tray": {

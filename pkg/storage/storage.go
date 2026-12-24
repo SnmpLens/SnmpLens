@@ -42,6 +42,8 @@ type Storage struct {
 	// canPace says the columns deliveries are held back with are there: without
 	// them every alert leaves at once, as it did before there were any.
 	canPace bool
+	// haveOutput is the same answer for what a program printed.
+	haveOutput bool
 }
 
 type Session struct {
@@ -445,6 +447,7 @@ func Init(dbPath string) (*Storage, error) {
 	for _, column := range []string{"incident", "grp", "pace"} {
 		canPace = ensureColumn(db, "notify_outbox", column, "TEXT") && canPace
 	}
+	haveOutput := ensureColumn(db, "notify_outbox", "output", "TEXT")
 	if canPace {
 		// After the columns, which a database from before them gets above.
 		if _, err := db.Exec(`
@@ -460,6 +463,7 @@ func Init(dbPath string) (*Storage, error) {
 	s := &Storage{
 		db:                 db,
 		canPace:            canPace,
+		haveOutput:         haveOutput,
 		batchTicker:        time.NewTicker(5 * time.Second),
 		done:               make(chan struct{}),
 		sessionsHavePreset: havePreset,

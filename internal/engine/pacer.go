@@ -154,6 +154,9 @@ func (eng *Engine) sendWindow(w *storage.Window, now time.Time) error {
 		message.CorrID = w.Thread
 	}
 	subject, body := eng.renderForSink(message, cfg)
+	if cfg.Kind == notify.SinkProgram {
+		body = gatheredInput(message, w)
+	}
 	return eng.storage.SendWindow(w, &storage.RoutedGroup{Event: message, Subject: subject, Body: body}, now)
 }
 

@@ -15,6 +15,7 @@ const (
 	accessFull   = "FA"
 	accessModify = "0x1301bf"
 	accessRead   = "FR"
+	accessRun    = "0x1200a9" // read and execute
 )
 
 // dirSDDL is the access rules of a directory of the service's: the service
@@ -32,7 +33,11 @@ func dirSDDL(serviceSID string, usersMayRead bool) string {
 
 // secureDir replaces dir's access rules with dirSDDL's.
 func secureDir(dir string, serviceSID string, usersMayRead bool) error {
-	sd, err := windows.SecurityDescriptorFromString(dirSDDL(serviceSID, usersMayRead))
+	return applySDDL(dir, dirSDDL(serviceSID, usersMayRead))
+}
+
+func applySDDL(dir, sddl string) error {
+	sd, err := windows.SecurityDescriptorFromString(sddl)
 	if err != nil {
 		return fmt.Errorf("build the access rules for %s: %w", dir, err)
 	}
@@ -43,6 +48,11 @@ func secureDir(dir string, serviceSID string, usersMayRead bool) error {
 	err = windows.SetNamedSecurityInfo(dir, windows.SE_FILE_OBJECT,
 		windows.DACL_SECURITY_INFORMATION|windows.PROTECTED_DACL_SECURITY_INFORMATION,
 		nil, nil, dacl, nil)
+	// Whoever made the directory owns it, and an owner may change its rules. It
+	// is an administrator's by now, or was made here before the service was.
+	if admins, serr := windows.CreateWellKnownSid(windows.WinBuiltinAdministratorsSid); err == nil && serr == nil {
+		_ = windows.SetNamedSecurityInfo(dir, windows.SE_FILE_OBJECT, windows.OWNER_SECURITY_INFORMATION, admins, nil, nil, nil)
+	}
 	if err != nil {
 		return fmt.Errorf("apply the access rules to %s: %w", dir, err)
 	}

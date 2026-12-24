@@ -117,6 +117,13 @@ type Host interface {
 	RecordSystemEvent(kind, severity, summary string)
 	// TrapListenerRunning reports whether the trap listener is listening.
 	TrapListenerRunning() bool
+	// NotifyProgramRules, NotifySaveProgram, NotifyRestoreProgram and
+	// NotifyTestProgram are the destinations that run a program: what decides
+	// that something is run on this computer is never the renderer.
+	NotifyProgramRules() engine.ProgramRules
+	NotifySaveProgram(cfg notify.SinkConfig) (notify.SinkConfig, error)
+	NotifyRestoreProgram(cfg notify.SinkConfig) (bool, error)
+	NotifyTestProgram(cfg notify.SinkConfig) (engine.ProgramRun, error)
 	// RecentHistory is the newest n entries of the query history: the native
 	// window's Operations tab lists five, and reading every entry with every
 	// walk it holds, across the service's pipe, to show five is not a read.

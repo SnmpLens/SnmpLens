@@ -33,6 +33,7 @@ func (q *blockingQueue) DueSinks() ([]string, error) {
 func (q *blockingQueue) DueDeliveries(string, int) ([]Queued, error) { return nil, nil }
 func (q *blockingQueue) MarkSent(...int64) error                     { return nil }
 func (q *blockingQueue) Discard(...int64) error                      { return nil }
+func (q *blockingQueue) KeepOutput(int64, string) error              { return nil }
 func (q *blockingQueue) FailDue(string, string) (int, error)         { return 0, nil }
 func (q *blockingQueue) MarkFailed(int64, string, time.Time, bool) error {
 	return nil

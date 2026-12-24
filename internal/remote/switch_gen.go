@@ -238,6 +238,22 @@ func (s *Switch) TrapListenerRunning() bool {
 	return s.Current().TrapListenerRunning()
 }
 
+func (s *Switch) NotifyProgramRules() engine.ProgramRules {
+	return s.Current().NotifyProgramRules()
+}
+
+func (s *Switch) NotifySaveProgram(cfg notify.SinkConfig) (notify.SinkConfig, error) {
+	return s.Current().NotifySaveProgram(cfg)
+}
+
+func (s *Switch) NotifyRestoreProgram(cfg notify.SinkConfig) (bool, error) {
+	return s.Current().NotifyRestoreProgram(cfg)
+}
+
+func (s *Switch) NotifyTestProgram(cfg notify.SinkConfig) (engine.ProgramRun, error) {
+	return s.Current().NotifyTestProgram(cfg)
+}
+
 func (s *Switch) RecentHistory(n int) ([]map[string]interface{}, error) {
 	return s.Current().RecentHistory(n)
 }

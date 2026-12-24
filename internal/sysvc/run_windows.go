@@ -88,7 +88,8 @@ func (h *handler) Execute(_ []string, requests <-chan svc.ChangeRequest, status 
 		report(eventFailed, true, "SnmpLens supervises, but windows cannot connect to it: "+err.Error())
 		control = nil
 	}
-	host, err := headless.Start(headless.Options{DataDir: dataDir, Version: h.version, Secrets: store, Control: control})
+	host, err := headless.Start(headless.Options{DataDir: dataDir, Version: h.version, Secrets: store, Control: control,
+		Programs: servicePrograms()})
 	if err != nil {
 		return fail("SnmpLens could not start: " + err.Error())
 	}

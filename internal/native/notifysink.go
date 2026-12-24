@@ -94,8 +94,9 @@ type sinkEditor struct {
 	insecure, plaintext, enabled, redact          widget.Bool
 	clearSecret, test, cancel, save               widget.Clickable
 
-	tpl  templateForm
-	trap trapSinkForm
+	tpl     templateForm
+	trap    trapSinkForm
+	program programForm
 }
 
 // templateForm is TemplateEditor.svelte's state.
@@ -147,6 +148,8 @@ func (u *ui) openSinkEditor(s notify.SinkConfig) {
 		e.secret.Mask = '•'
 	case notify.SinkTrap:
 		e.trap.load(s.Trap)
+	case notify.SinkProgram:
+		e.program.load(s.Program)
 	default:
 		e.host.SetText(s.Email.Host)
 		e.port.SetText(strconv.Itoa(s.Email.Port))
@@ -168,6 +171,9 @@ func (u *ui) openSinkEditor(s notify.SinkConfig) {
 	f.sink = e
 	if s.Kind == notify.SinkTrap {
 		u.readOwnEngine(e)
+		return
+	}
+	if s.Kind == notify.SinkProgram {
 		return
 	}
 	src, gen := u.app, f.gen
@@ -219,6 +225,8 @@ func (e *sinkEditor) sink() notify.SinkConfig {
 		var typed notify.TrapSecret
 		s.Trap, typed = e.trap.value()
 		s.Secret = typed.String()
+	case notify.SinkProgram:
+		s.Program = e.program.value()
 	default:
 		m := &s.Email
 		m.Host, m.Port = e.host.Text(), numberOr(&e.port, m.Port)
@@ -282,13 +290,19 @@ func (u *ui) updateSinkEditor(gtx C) {
 		e.trap.tried = true
 		if strings.TrimSpace(cfg.Name) == "" {
 			u.m.tell(message{key: "notify.nameRequired"}, kit.StateBad)
+		} else if cfg.Kind == notify.SinkProgram && cfg.Program.Path == "" {
+			e.program.noPath = true
 		} else if cfg.Kind != notify.SinkTrap || e.trap.check(e.hasSecret) {
+			save := src.NotifySaveSink
+			if cfg.Kind == notify.SinkProgram {
+				save = src.SaveProgram
+			}
 			// A credential is bound to where it was stored against: pointing
 			// a destination elsewhere unbinds it, and that is said.
 			hadSecret := e.hasSecret && cfg.Secret == ""
 			e.saving = true
 			go func() {
-				saved, err := src.NotifySaveSink(cfg)
+				saved, err := save(cfg)
 				u.m.post(func() {
 					if f.gen != gen || f.sink != e {
 						return
@@ -310,6 +324,10 @@ func (u *ui) updateSinkEditor(gtx C) {
 	}
 	if e.base.Kind == notify.SinkTrap {
 		u.updateTrapSink(gtx, e)
+		return
+	}
+	if e.base.Kind == notify.SinkProgram {
+		u.updateProgramSink(gtx, e)
 		return
 	}
 	u.updateTemplate(gtx, e)
@@ -391,8 +409,11 @@ func (u *ui) sinkEditorDialog(gtx C) {
 	beside, redact := u.templateEditor, func(gtx C) D {
 		return layout.Inset{Right: 14}.Layout(gtx, th.Checkbox(&e.redact, tr.T("notify.redact")).Layout)
 	}
-	if e.base.Kind == notify.SinkTrap {
+	switch e.base.Kind { // these two are given what happened, as it is
+	case notify.SinkTrap:
 		beside, redact = u.trapSinkSends, func(C) D { return D{} }
+	case notify.SinkProgram:
+		beside, redact = u.programSinkGives, func(C) D { return D{} }
 	}
 	th.Dialog(&e.dlg, title).WithIcon("bell").Wide(1040).Layout(gtx,
 		func(gtx C) D {
@@ -487,8 +508,11 @@ func (u *ui) sinkConfig(gtx C) D {
 		}, insecure()...)
 	}
 	example := "NOC syslog"
-	if e.base.Kind == notify.SinkTrap {
+	switch e.base.Kind {
+	case notify.SinkTrap:
 		example = "NMS"
+	case notify.SinkProgram:
+		example = "Ticket"
 	}
 	rows := []layout.Widget{u.fld(tr.T("notify.name"), th.Field(&e.name, example).Layout, "")}
 	switch e.base.Kind {
@@ -543,6 +567,8 @@ func (u *ui) sinkConfig(gtx C) D {
 		}
 	case notify.SinkTrap:
 		rows = append(rows, u.trapSinkConfig(e, secretHint, clear, onFile)...)
+	case notify.SinkProgram:
+		rows = append(rows, u.programSinkConfig(e)...)
 	default:
 		rows = append(rows, u.grpHead(tr.T("notify.grpSmtp")),
 			func(gtx C) D {

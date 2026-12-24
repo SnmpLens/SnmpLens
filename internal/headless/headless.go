@@ -38,6 +38,9 @@ type Options struct {
 	// supervision answers the other processes of its own account on the
 	// directory's channel (internal/localctl).
 	Control net.Listener
+	// Programs is what its notifications may run: the system service says which,
+	// anybody else runs what they chose.
+	Programs engine.Programs
 }
 
 // DefaultDataDir is the desktop application's own directory, so that a
@@ -71,7 +74,7 @@ func Start(opts Options) (*Host, error) {
 		log.Printf("WARNING: could not read %s, using defaults: %v", service.Path(opts.DataDir), err)
 	}
 	eng := engine.New(engine.Options{DataDir: opts.DataDir, Config: cfg, Emitter: opts.Emitter,
-		Secrets: opts.Secrets, Version: opts.Version})
+		Secrets: opts.Secrets, Version: opts.Version, Programs: opts.Programs})
 	h := &Host{eng: eng, srv: remote.NewServer(eng, opts.Version)}
 	if opts.Control != nil {
 		// The server is the engine's emitter: every window connected is told

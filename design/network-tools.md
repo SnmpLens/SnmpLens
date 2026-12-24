@@ -215,6 +215,21 @@ machine, so its limits come before its features:
   `/etc/snmplens/programs`), checked at each run, and the window says so when the service supervises.
 - Not in a Flatpak, whose sandbox would have to be opened to the whole system, and not in the browser demo.
 
+What writing it settled:
+
+- **The classic window cannot make, change or start one.** Its renderer draws what devices send, so the calls it has
+  refuse the kind; its Test button runs the destination that is kept, and only one that is on.
+- **On Windows the variables lose the characters `cmd.exe` acts on** (`" & | < > ^ % ! ( )` and the backtick), and
+  everywhere the control characters: a `.bat` reads a variable as if it had been typed in the script. The JSON on the
+  standard input has every value as it came.
+- **A program is stopped with everything it started** (a process group on Linux and macOS, a job on Windows). One that
+  leaves something running and ends well is a success.
+- **A message that gathers several alerts is one run**, with each of them in `alerts`.
+- **The service's folder takes programs, not interpreters**: the arguments are written by whoever may drive the
+  service, so `python` in it would run whatever they write. On Linux the program is held by the service's own sandbox
+  (no home directories, a file system it cannot write to).
+- A program still running when SnmpLens closes is left to finish, and its delivery is tried again at the next start.
+
 ### What the classic window does
 
 Its destination editor draws any kind it does not know as an e-mail, and saving would write it as one. Before a new
@@ -241,4 +256,4 @@ Steps 1 to 3 depend on nothing and on each other in nothing.
 - [x] 3. Discovery
 - [x] 4. Computed values and port traffic
 - [x] 5. Device's sheet
-- [ ] 6. Actions on traps: forwarding and waiting (`alerts.md`) are done; programs are not
+- [x] 6. Actions on traps: forwarding, waiting (`alerts.md`) and programs

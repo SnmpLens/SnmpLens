@@ -1,6 +1,7 @@
 package snmp
 
 import (
+	"encoding/json"
 	"errors"
 	"net"
 	"reflect"
@@ -428,5 +429,35 @@ func TestTheSenderEngineNeverGoesBack(t *testing.T) {
 	at = 0
 	if b, _ := engine().clock(); b != 1 {
 		t.Errorf("with no date, boots is %d", b)
+	}
+}
+
+// Whoever reads a notification outside SnmpLens finds its octets, and not the
+// community a proxy appended to it.
+func TestVarbindsAreReadOutsideSnmpLens(t *testing.T) {
+	kept, err := keepVarbinds([]Result{
+		{Oid: ".1.3.6.1.6.3.1.1.4.1.0", Type: "ObjectIdentifier", Value: ".1.3.6.1.6.3.1.1.5.3"},
+		{Oid: ".1.3.6.1.2.1.2.2.1.6.3", Type: "OctetString", Value: "00:1a:ff", octets: []byte{0, 0x1a, 0xff}},
+		{Oid: ".1.3.6.1.2.1.2.2.1.2.3", Type: "OctetString", Value: "Gi0/3", octets: []byte("Gi0/3")},
+		{Oid: ".1.3.6.1.2.1.31.1.1.1.6.3", Type: "Counter64", Value: uint64(18446744073709551615)},
+		{Oid: ".1.3.6.1.6.3.18.1.4.0", Type: "OctetString", Value: "a-community"},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := Varbinds(string(kept))
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, _ := json.Marshal(got)
+	want := `[{"oid":"1.3.6.1.6.3.1.1.4.1.0","type":"ObjectIdentifier","value":"1.3.6.1.6.3.1.1.5.3"},` +
+		`{"oid":"1.3.6.1.2.1.2.2.1.6.3","type":"OctetString","value":"00:1a:ff","hex":"001aff"},` +
+		`{"oid":"1.3.6.1.2.1.2.2.1.2.3","type":"OctetString","value":"Gi0/3"},` +
+		`{"oid":"1.3.6.1.2.1.31.1.1.1.6.3","type":"Counter64","value":18446744073709551615}]`
+	if string(b) != want {
+		t.Errorf("%s", b)
+	}
+	if _, err := Varbinds("not JSON"); err == nil {
+		t.Error("what cannot be read is not said")
 	}
 }

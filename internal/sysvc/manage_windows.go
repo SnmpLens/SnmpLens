@@ -175,6 +175,9 @@ func Install(exe, bundlePath, dbPath, operatorSID string) (Result, error) {
 	if err := secureDir(statusDir, sid, true); err != nil {
 		return res, err
 	}
+	if err := makeProgramsDir(sid); err != nil {
+		return res, err
+	}
 	if operatorSID != "" {
 		if _, err := addOperator(dataDir, operatorSID); err != nil {
 			return res, err
@@ -263,7 +266,7 @@ func Uninstall(purge bool, exportDir string) error {
 
 	if purge {
 		if dir, err := DataDir(); err == nil {
-			if err := os.RemoveAll(dir); err != nil {
+			if err := removeDataDir(dir); err != nil {
 				return fmt.Errorf("delete %s: %w", dir, err)
 			}
 		}

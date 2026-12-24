@@ -1275,6 +1275,25 @@
       "rowWait": "waits {minutes} min",
       "rowEvery": "grouped over {minutes} min",
       "preview": "Grouped alerts"
+    },
+    "program": {
+      "path": "Program",
+      "browse": "Browse…",
+      "needPath": "Give the program to run.",
+      "runsAsYou": "Its whole path. It runs from its own folder, with your account.",
+      "runsAsService": "The system service runs it, with its own account. It only takes what an administrator put in {folder}, where nobody else can change it.",
+      "args": "Arguments",
+      "argsHint": "One per line, without quotes. Nothing from the alert is ever added to them.",
+      "timeout": "Time limit (seconds)",
+      "timeoutHint": "{max} at most. Past it, the program is stopped and run again later.",
+      "sentTitle": "What this program receives",
+      "sentStdin": "The alert as JSON on its standard input: the event, a subject and a text, what a trap carried, and each alert of a message that gathers several.",
+      "sentEnv": "The essentials in environment variables, enough for a short script:",
+      "sentUntrusted": "Whoever can send a trap to this computer chooses what some of these values say. In a script, always put the variables between double quotes.",
+      "sentResult": "A program that ends with a code other than 0 is run again, five times at most, then given up. What it prints is kept in the delivery log.",
+      "testTitle": "Last test",
+      "testRan": "The program ran in {ms} ms.",
+      "testQuiet": "It printed nothing."
     }
   },
   "tray": {

@@ -229,6 +229,9 @@ func Install(exe, bundlePath, dbPath, operator string) (Result, error) {
 	if err := chownTree(dataDir, uid, gid); err != nil {
 		return res, fmt.Errorf("give the service its directory: %w", err)
 	}
+	if err := makeProgramsDir(); err != nil {
+		return res, err
+	}
 	if err := os.WriteFile(unitPath, []byte(unitFile(exe)), 0o644); err != nil {
 		return res, fmt.Errorf("write the unit: %w", err)
 	}
@@ -298,6 +301,7 @@ func Uninstall(purge bool, exportDir string) error {
 	if err := systemctl("daemon-reload"); err != nil {
 		return err
 	}
+	removeProgramsDir()
 	if !purge {
 		return nil
 	}
@@ -393,7 +397,8 @@ func Run(version string) error {
 		log.Printf("windows cannot connect to the service: %v", err)
 		control = nil
 	}
-	h, err := headless.Start(headless.Options{DataDir: data, Version: version, Secrets: store, Control: control})
+	h, err := headless.Start(headless.Options{DataDir: data, Version: version, Secrets: store, Control: control,
+		Programs: servicePrograms()})
 	if err != nil {
 		writeStatus(status, Status{State: "stopped", Version: version, Error: err.Error()})
 		return fmt.Errorf("SnmpLens could not start: %w", err)

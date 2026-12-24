@@ -365,8 +365,9 @@ func (eng *Engine) routedGroupsFor(e events.Event) ([]storage.RoutedGroup, error
 
 	// What a trap carries, read from the journal for the one pair of traps that
 	// is told apart by it, and once.
+	carried := eng.carried(e)
 	varbinds := sync.OnceValue(func() []string {
-		payload, err := eng.storage.EventPayload(e.ID)
+		payload, err := carried()
 		if err != nil {
 			return nil
 		}
@@ -431,6 +432,12 @@ func (eng *Engine) routedGroupsFor(e events.Event) ([]storage.RoutedGroup, error
 			ev = notify.RedactEvent(ev)
 		}
 		subject, body := eng.renderForSink(ev, cfg)
+
+		if cfg.Kind == notify.SinkProgram {
+			if body, err = programInput(ev, carried); err != nil {
+				return nil, err
+			}
+		}
 
 		// Another manager is sent the notification itself, and nothing that is
 		// not one.
@@ -778,16 +785,31 @@ func (eng *Engine) NotifyListSinks() ([]notify.SinkConfig, error) {
 	for i := range sinks {
 		sinks[i].Secret = ""
 		sinks[i].HasSecret = eng.sinkSecret(sinks[i].ID) != ""
+		if sinks[i].Kind == notify.SinkProgram && sinks[i].Enabled {
+			if err := eng.checkProgram(sinks[i].Program.Path); err != nil {
+				sinks[i].Refused = err.Error()
+			}
+		}
 	}
 	return sinks, nil
 }
 
-// NotifySaveSink creates or updates a destination.
+// NotifySaveSink creates or updates a destination, of any kind but a program
+// (NotifySaveProgram): the renderer calls this one.
+func (eng *Engine) NotifySaveSink(cfg notify.SinkConfig) (notify.SinkConfig, error) {
+	if cfg.Kind == notify.SinkProgram {
+		return notify.SinkConfig{}, errProgramElsewhere
+	}
+	return eng.saveSink(cfg)
+}
+
+// saveSink writes a destination.
 //
 // The credential is split off and stored separately: SinkConfig.Secret is
 // write-only transport, and the config that reaches the database must never
 // carry it.
-func (eng *Engine) NotifySaveSink(cfg notify.SinkConfig) (notify.SinkConfig, error) {
+func (eng *Engine) saveSink(cfg notify.SinkConfig) (notify.SinkConfig, error) {
+	cfg.Refused = ""
 	// Refuse a broken template here rather than at 03:00. Rendering itself
 	// cannot fail — it runs at enqueue, where an error would lose the alert
 	// instead of spoiling its formatting — so this is the only gate.
@@ -965,6 +987,9 @@ func (eng *Engine) unbindSinkFromRoutes(sinkID string) error {
 // NotifyTestSink sends a synthetic event so the operator can verify a
 // destination without waiting for a real incident.
 func (eng *Engine) NotifyTestSink(cfg notify.SinkConfig) error {
+	if cfg.Kind == notify.SinkProgram {
+		return eng.testStoredProgram(cfg.ID)
+	}
 	// Resolve the stored credential BEFORE building the sink: Build captures
 	// the secret by value, so fetching it afterwards left every test of an
 	// already-saved sink authenticating with nothing. The symptom was the

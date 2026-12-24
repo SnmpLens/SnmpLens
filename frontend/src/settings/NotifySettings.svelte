@@ -283,11 +283,13 @@
     if (s.kind === 'webhook') return s.webhook?.url || '—';
     if (s.kind === 'email') return `${s.email?.host || '—'} → ${(s.email?.to || []).join(', ') || '—'}`;
     if (s.kind === 'trap') return `${s.trap?.version || 'v2c'} → ${s.trap?.host || '—'}:${s.trap?.port || 162}`;
+    if (s.kind === 'program') return s.program?.path || '—';
     return '';
   }
 
-  // The kinds the editor below has fields for. The native window has one more,
-  // and what is not one of these would be drawn, and saved, as an email.
+  // The kinds the editor below has fields for. The native window has two more,
+  // and what is not one of these would be drawn, and saved, as an email. One
+  // that runs a program is refused by Go too, whatever is asked from here.
   const EDITABLE = ['syslog', 'webhook', 'email'];
 
   function editSink(s) {

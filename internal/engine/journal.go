@@ -11,7 +11,9 @@ import (
 	"errors"
 	"fmt"
 	"log"
+	"slices"
 	"strings"
+	"sync"
 	"time"
 )
 
@@ -345,7 +347,7 @@ func (eng *Engine) routedGroupsFor(e events.Event) ([]storage.RoutedGroup, error
 	// cosmetic: every producer writes Ts in UTC while quiet hours are wall-clock
 	// times an operator typed, so comparing them directly rotates every window by
 	// the machine's UTC offset.
-	sinkIDs := notify.SelectAt(routes, e, time.Local)
+	choices := notify.ChooseAt(routes, e, time.Local)
 
 	// A dead letter must never go back to the sink that produced it.
 	//
@@ -358,16 +360,28 @@ func (eng *Engine) routedGroupsFor(e events.Event) ([]storage.RoutedGroup, error
 	// It still goes to the OTHER sinks, which is the useful case: "the mail
 	// relay is down" is exactly what you want to hear over syslog.
 	if failing := deadLetterSink(e); failing != "" {
-		kept := sinkIDs[:0]
-		for _, id := range sinkIDs {
-			if id != failing {
-				kept = append(kept, id)
-			}
-		}
-		sinkIDs = kept
+		choices = slices.DeleteFunc(choices, func(c notify.Choice) bool { return c.SinkID == failing })
 	}
 
-	if len(sinkIDs) == 0 {
+	// What a trap carries, read from the journal for the one pair of traps that
+	// is told apart by it, and once.
+	varbinds := sync.OnceValue(func() []string {
+		payload, err := eng.storage.EventPayload(e.ID)
+		if err != nil {
+			return nil
+		}
+		return notify.VarbindOIDs(payload)
+	})
+	// An event that ends an incident drops what was waiting to say it began, and
+	// does so wherever it goes itself: nowhere, for a rule that asks for major
+	// alerts, since an end is only information.
+	ended := incidentsEnded(routes, e, varbinds)
+	eng.incidents.ended(ended, e)
+
+	if len(choices) == 0 {
+		if len(ended) > 0 {
+			return []storage.RoutedGroup{{Event: e, Ended: ended}}, nil
+		}
 		return nil, nil
 	}
 
@@ -387,16 +401,11 @@ func (eng *Engine) routedGroupsFor(e events.Event) ([]storage.RoutedGroup, error
 	// insert path; grouping by the OUTPUT rather than by a guessed key means a
 	// new template variable can never silently merge two sinks that should
 	// have differed.
-	type group struct {
-		event   events.Event
-		subject string
-		body    string
-		sinkIDs []string
-	}
-	groups := map[string]*group{}
+	groups := map[string]*storage.RoutedGroup{}
 	var relayed *relayedTrap // the same for every destination it goes to
 
-	for _, id := range sinkIDs {
+	for _, choice := range choices {
+		id, pace := choice.SinkID, choice.Rule.Pace
 		cfg, known := configBySink[id]
 
 		// A sink that is switched off is not written to, and a route naming a
@@ -416,9 +425,10 @@ func (eng *Engine) routedGroupsFor(e events.Event) ([]storage.RoutedGroup, error
 		// Masking happens BEFORE templating, always. A template can name
 		// fields the built-in rendering never showed — dedupKey, params — so
 		// masking inside the renderer would leave exactly those uncovered.
-		ev := e
+		incident := notify.IncidentOf(e, pace.Pairs, varbinds)
+		ev := eng.incidents.timed(e, incident)
 		if cfg.Redact {
-			ev = notify.RedactEvent(e)
+			ev = notify.RedactEvent(ev)
 		}
 		subject, body := eng.renderForSink(ev, cfg)
 
@@ -440,22 +450,33 @@ func (eng *Engine) routedGroupsFor(e events.Event) ([]storage.RoutedGroup, error
 				continue
 			}
 			body = relayed.body
+			// It is sent on as it came and when it came: another manager waits
+			// for notifications, not for a list of them.
+			pace = notify.Pace{}
 		}
 
 		key := fmt.Sprintf("%t|%q|%q", cfg.Redact, subject, body)
+		if pace.Holds() {
+			key += "|" + choice.Rule.ID
+		}
 		g, ok := groups[key]
 		if !ok {
-			g = &group{event: ev, subject: subject, body: body}
+			g = &storage.RoutedGroup{Event: ev, Subject: subject, Body: body}
+			if pace.Holds() {
+				g.RouteID, g.Pace, g.Group, g.Incident = choice.Rule.ID, pace, pace.GroupOf(e), incident
+				g.Over = eng.incidents.over(incident, e)
+			}
 			groups[key] = g
 		}
-		g.sinkIDs = append(g.sinkIDs, id)
+		g.SinkIDs = append(g.SinkIDs, id)
 	}
 
-	out := make([]storage.RoutedGroup, 0, len(groups))
+	out := make([]storage.RoutedGroup, 0, len(groups)+1)
+	if len(ended) > 0 {
+		out = append(out, storage.RoutedGroup{Event: e, Ended: ended}) // before what it is sent to
+	}
 	for _, g := range groups {
-		out = append(out, storage.RoutedGroup{
-			Event: g.event, SinkIDs: g.sinkIDs, Subject: g.subject, Body: g.body,
-		})
+		out = append(out, *g)
 	}
 	return out, nil
 }
@@ -471,13 +492,23 @@ func (eng *Engine) routeEvent(e events.Event) {
 		log.Printf("notify: could not route event %s: %v", e.ID, err)
 		return
 	}
-	for _, g := range groups {
-		if err := eng.storage.EnqueueDeliveries(g.Event, g.SinkIDs, g.Subject, g.Body); err != nil {
-			log.Printf("notify: could not queue deliveries: %v", err)
-		}
+	if len(groups) == 0 {
+		return
 	}
+	if err := eng.storage.EnqueueRouted(groups, 0); err != nil {
+		log.Printf("notify: could not queue deliveries: %v", err)
+	}
+	eng.wakeDelivery(groups)
+}
+
+// wakeDelivery says that something was queued, to who sends it and, when a rule
+// holds some of it back, to who lets go of it.
+func (eng *Engine) wakeDelivery(groups []storage.RoutedGroup) {
 	if eng.dispatcher != nil {
 		eng.dispatcher.Wake()
+	}
+	if eng.pacer != nil && slices.ContainsFunc(groups, func(g storage.RoutedGroup) bool { return g.Pace.Holds() }) {
+		eng.pacer.look()
 	}
 }
 
@@ -495,20 +526,7 @@ func (eng *Engine) renderForSink(ev events.Event, cfg notify.SinkConfig) (subjec
 			subject, body = notify.Render(ev, false) // ev is already redacted
 		}
 	}()
-	// The escaping follows the format the body is DECLARED as, because the body
-	// carries values that arrived from the network unauthenticated: one quote in
-	// a trap's OID turns a hand-written JSON payload into a parse error at the
-	// receiver, and one "<" ends a paragraph in an HTML mail and takes the rest
-	// of the message with it.
-	switch {
-	case cfg.Kind == notify.SinkWebhook &&
-		strings.EqualFold(strings.TrimSpace(cfg.Webhook.PayloadMode), notify.PayloadTemplate):
-		return notify.RenderWebhookTemplate(cfg.Webhook, ev, cfg.Name, cfg.Template)
-	case cfg.Kind == notify.SinkEmail &&
-		strings.EqualFold(strings.TrimSpace(cfg.Email.Format), notify.EmailFormatHTML):
-		return notify.RenderHTMLTemplate(ev, cfg.Name, cfg.Template)
-	}
-	return notify.RenderTemplate(ev, cfg.Name, cfg.Template)
+	return notify.RenderFor(cfg, ev)
 }
 
 // EventsQuery returns one page of the journal, newest first.
@@ -1140,6 +1158,9 @@ func (eng *Engine) NotifySaveRoute(r notify.Route) (notify.Route, error) {
 	// nor the rule list said a word. "10.0.0/8" is the typo that does it.
 	if errs := notify.ValidateSourcePatterns(r.Match.Sources); len(errs) > 0 {
 		return r, fmt.Errorf("%s", errs[0])
+	}
+	if err := r.Pace.Validate(); err != nil {
+		return r, err
 	}
 	return eng.storage.SaveRoute(r)
 }

@@ -261,6 +261,10 @@ func StopSessionsAt(dataDir string) error {
 		return err
 	}
 	defer st.Close()
+	// What a rule held back went over with the history.
+	if err := st.ForgetHeld(storage.DroppedMoved); err != nil {
+		return err
+	}
 	sessions, err := st.ListSessions()
 	if err != nil {
 		return err

@@ -222,7 +222,7 @@ func TestTheNotificationSectionChangesWhereAlertsGo(t *testing.T) {
 		t.Errorf("the rule saved as %s", raw)
 	}
 
-	s.push(&f.filters[3])
+	s.push(&f.filters[slices.IndexFunc(deliveryStates, func(x struct{ state, key string }) bool { return x.state == "dead" })])
 	s.settle("the dead letters", func() bool { return f.filter == "dead" && len(f.deliveries) == 1 })
 	s.push(f.retry[7])
 	s.settle("retried", func() bool { return slices.Contains(s.app.ntCalls(), "retry 7") })

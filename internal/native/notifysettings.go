@@ -56,7 +56,7 @@ type notifyForm struct {
 
 	addSyslog, addWebhook, addEmail, addTrap widget.Clickable
 	addRoute, refresh                        widget.Clickable
-	filters                                  [4]widget.Clickable
+	filters                                  [6]widget.Clickable
 	rows                                     map[string]*notifyRowClicks
 	retry                                    map[int64]*widget.Clickable
 
@@ -70,7 +70,9 @@ type notifyRowClicks struct{ test, edit, remove widget.Clickable }
 var deliveryStates = []struct{ state, key string }{
 	{state: "", key: "notify.deliveryStateAll"},
 	{state: "pending", key: "notify.deliveryStatePending"},
+	{state: "held", key: "notify.deliveryStateHeld"},
 	{state: "sent", key: "notify.deliveryStateSent"},
+	{state: "dropped", key: "notify.deliveryStateDropped"},
 	{state: "dead", key: "notify.deliveryStateDead"},
 }
 
@@ -224,7 +226,7 @@ func (u *ui) updateNotify(gtx C) {
 		}
 	}
 	if f.addRoute.Clicked(gtx) && len(f.sinks) > 0 {
-		u.openRouteEditor(notify.Route{Enabled: true, Priority: 100})
+		u.openRouteEditor(notify.Route{Enabled: true, Priority: 100, Pace: notify.Pace{Ends: true}})
 	}
 	for _, r := range f.routes {
 		c, r := row("route:"+r.ID), r
@@ -449,6 +451,9 @@ func (u *ui) routeRow(r notify.Route) layout.Widget {
 		if len(r.Match.Sources) > 0 {
 			detail += " · " + strings.Join(r.Match.Sources, " ")
 		}
+		if s := u.paceSummary(r.Pace); s != "" {
+			detail += " · " + s
+		}
 		var to []string
 		for _, id := range r.SinkIDs {
 			to = append(to, sinkName(id, f.sinks))
@@ -465,7 +470,7 @@ func (u *ui) routeRow(r notify.Route) layout.Widget {
 				return u.strikeName(r.Name, r.Enabled)(gtx)
 			}),
 			layout.Rigid(layout.Spacer{Width: 8}.Layout),
-			layout.Flexed(1, th.Label(12, c.Muted, detail).Layout),
+			layout.Flexed(1, th.Label(12, c.Muted, detail).Wrapped(2).Layout),
 		}
 		if r.Stop {
 			children = append(children, layout.Rigid(th.Badge(tr.T("notify.stops")).WithState(kit.StateUnknown).Layout))
@@ -483,8 +488,12 @@ func (u *ui) deliveryRow(d storage.Delivery) layout.Widget {
 	c := th.C
 	return func(gtx C) D {
 		state, word := kit.StateUnknown, d.State
+		listed := d.State
+		if listed == "waiting" { // held back too, for another reason
+			listed = "held"
+		}
 		for _, s := range deliveryStates {
-			if s.state == d.State && s.state != "" {
+			if s.state == listed && s.state != "" {
 				word = tr.T(s.key)
 			}
 		}
@@ -508,14 +517,23 @@ func (u *ui) deliveryRow(d storage.Delivery) layout.Widget {
 			layout.Rigid(layout.Spacer{Width: 10}.Layout),
 			layout.Flexed(1, th.Label(12, c.Text, d.Subject).Layout),
 			layout.Rigid(layout.Spacer{Width: 10}.Layout),
-			layout.Rigid(th.Label(12, c.Muted, tr.T("notify.deliveryAttempts", "count", d.Attempts)).Layout),
+		}
+		if d.Attempts > 0 || d.State == "pending" {
+			line = append(line, layout.Rigid(th.Label(12, c.Muted, tr.T("notify.deliveryAttempts", "count", d.Attempts)).Layout))
 		}
 		if click := f.retry[d.ID]; d.State == "dead" && click != nil {
 			line = append(line, layout.Rigid(layout.Spacer{Width: 8}.Layout),
 				layout.Rigid(th.Button(click, kit.Secondary, tr.T("notify.deliveryRetry")).Smaller().Layout))
 		}
 		rows := []layout.Widget{func(gtx C) D { return layout.Flex{Alignment: layout.Middle}.Layout(gtx, line...) }}
-		if d.LastError != "" {
+		switch {
+		case d.State == "waiting":
+			rows = append(rows, u.sub(tr.T("notify.heldWait", "time", eventTime(d.NextTryAt))))
+		case d.State == "held":
+			rows = append(rows, u.sub(tr.T("notify.heldGroup", "time", eventTime(d.NextTryAt))))
+		case d.State == "dropped":
+			rows = append(rows, u.sub(u.droppedText(d.LastError)))
+		case d.LastError != "":
 			rows = append(rows, th.Code(11, c.Bad, d.LastError).Wrapped(3).Layout)
 		}
 		return u.rows(gtx, 4, rows...)
@@ -535,6 +553,7 @@ type routeEditor struct {
 	sinkClicks                                   map[string]*widget.Clickable
 	clearQuiet                                   widget.Clickable
 	enabled, stop                                widget.Bool
+	pace                                         paceForm
 	cancel, save                                 widget.Clickable
 	saving                                       bool
 }
@@ -554,6 +573,7 @@ func (u *ui) openRouteEditor(r notify.Route) {
 	e.categories = slices.Clone(r.Match.Categories)
 	e.sinkIDs = slices.Clone(r.SinkIDs)
 	e.enabled.Value, e.stop.Value = r.Enabled, r.Stop
+	e.pace.open(r.Pace, u.writtenOf)
 	u.settings.notify.route = e
 }
 
@@ -641,12 +661,19 @@ func (u *ui) updateRouteEditor(gtx C) {
 		e.to.SetText("")
 	}
 	e.severity.Update(gtx, len(routeSeverities)+1)
+	e.pace.update(gtx)
 	if e.save.Clicked(gtx) && !e.saving {
 		r := e.route()
 		if r.Name == "" {
 			u.m.tell(message{key: "notify.nameRequired"}, kit.StateBad)
 			return
 		}
+		pace, wrong := e.pace.pace(u.oidWritten)
+		if wrong != nil {
+			u.m.tell(*wrong, kit.StateBad)
+			return
+		}
+		r.Pace = pace
 		e.saving = true
 		src, gen := u.app, f.gen
 		go func() {
@@ -735,6 +762,7 @@ func (u *ui) routeEditorDialog(gtx C) {
 				)
 			}, tr.T("notify.quietHoursHint")),
 			field(tr.T("notify.deliverTo"), deliverTo, ""),
+			field(tr.T("notify.pace.title"), u.paceView(&e.pace, onlyTraps(nil, e.sinkIDs, f.sinks)), ""),
 			th.Checkbox(&e.enabled, tr.T("notify.enabled")).Layout,
 			th.Checkbox(&e.stop, tr.T("notify.stopAfter")).Layout,
 			u.sub(tr.T("notify.stopHint")),

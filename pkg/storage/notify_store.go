@@ -24,7 +24,7 @@ type Delivery struct {
 	Attempts  int    `json:"attempts"`
 	NextTryAt string `json:"nextTryAt"`
 	LastError string `json:"lastError,omitempty"`
-	State     string `json:"state"` // pending | sent | dead
+	State     string `json:"state"` // pending | sent | dead, or held back: waiting | held | dropped (pace.go)
 	CreatedAt string `json:"createdAt"`
 	// Event is the snapshot the sink will render. Stored inline so the
 	// dispatcher never has to read the journal.
@@ -85,7 +85,11 @@ func (s *Storage) DeleteSink(id string) error {
 
 // ListRoutes returns every routing rule.
 func (s *Storage) ListRoutes() ([]notify.Route, error) {
-	rows, err := s.db.Query(`SELECT id, name, enabled, priority, stop, match, sink_ids
+	pace := "pace"
+	if !s.canPace {
+		pace = "NULL"
+	}
+	rows, err := s.db.Query(`SELECT id, name, enabled, priority, stop, match, sink_ids, COALESCE(` + pace + `, '')
 	                         FROM notify_routes ORDER BY priority, id`)
 	if err != nil {
 		return nil, err
@@ -96,14 +100,17 @@ func (s *Storage) ListRoutes() ([]notify.Route, error) {
 	for rows.Next() {
 		var r notify.Route
 		var enabled, stop int
-		var matchJSON, sinkJSON string
-		if err := rows.Scan(&r.ID, &r.Name, &enabled, &r.Priority, &stop, &matchJSON, &sinkJSON); err != nil {
+		var matchJSON, sinkJSON, paceJSON string
+		if err := rows.Scan(&r.ID, &r.Name, &enabled, &r.Priority, &stop, &matchJSON, &sinkJSON, &paceJSON); err != nil {
 			return nil, err
 		}
 		r.Enabled = enabled == 1
 		r.Stop = stop == 1
 		json.Unmarshal([]byte(matchJSON), &r.Match)
 		json.Unmarshal([]byte(sinkJSON), &r.SinkIDs)
+		if paceJSON != "" {
+			json.Unmarshal([]byte(paceJSON), &r.Pace)
+		}
 		if r.SinkIDs == nil {
 			r.SinkIDs = []string{}
 		}
@@ -136,6 +143,18 @@ func (s *Storage) SaveRoute(r notify.Route) (notify.Route, error) {
 			match = excluded.match, sink_ids = excluded.sink_ids`,
 		r.ID, r.Name, boolToInt(r.Enabled), r.Priority, boolToInt(r.Stop),
 		string(matchJSON), string(sinkJSON))
+	if err != nil || r.Pace.IsZero() && !s.canPace {
+		return r, err
+	}
+	paceJSON := ""
+	if !r.Pace.IsZero() {
+		b, err := json.Marshal(r.Pace)
+		if err != nil {
+			return r, err
+		}
+		paceJSON = string(b)
+	}
+	_, err = s.db.Exec(`UPDATE notify_routes SET pace = ? WHERE id = ?`, paceJSON, r.ID)
 	return r, err
 }
 
@@ -153,36 +172,7 @@ func (s *Storage) DeleteRoute(id string) error {
 // would otherwise abort the whole publish — losing the EVENT, not merely the
 // duplicate delivery.
 func (s *Storage) EnqueueDeliveries(e events.Event, sinkIDs []string, subject, body string) error {
-	if len(sinkIDs) == 0 {
-		return nil
-	}
-	snapshot, err := json.Marshal(e)
-	if err != nil {
-		return err
-	}
-	now := time.Now().UTC().Format(time.RFC3339)
-
-	tx, err := s.db.Begin()
-	if err != nil {
-		return err
-	}
-	defer tx.Rollback()
-
-	stmt, err := tx.Prepare(`
-		INSERT OR IGNORE INTO notify_outbox
-			(event_id, sink_id, event_json, subject, body, attempts, next_try_at, state, created_at)
-		VALUES (?, ?, ?, ?, ?, 0, ?, 'pending', ?)`)
-	if err != nil {
-		return err
-	}
-	defer stmt.Close()
-
-	for _, sinkID := range sinkIDs {
-		if _, err := stmt.Exec(e.ID, sinkID, string(snapshot), subject, body, now, now); err != nil {
-			return err
-		}
-	}
-	return tx.Commit()
+	return s.EnqueueRouted([]RoutedGroup{{Event: e, SinkIDs: sinkIDs, Subject: subject, Body: body}}, 0)
 }
 
 // DueSinks names the destinations something is due for. Part of notify.Queue.
@@ -244,15 +234,29 @@ func (s *Storage) DueDeliveries(sinkID string, limit int) ([]notify.Queued, erro
 }
 
 // ListDeliveries returns the delivery log, newest first. state may be empty for
-// all, or "pending"/"sent"/"dead".
+// all, or "pending"/"sent"/"dead"/"dropped", or "held" for what a rule holds
+// back, for one reason or the other. A line of a message that left is not one:
+// the message is.
 func (s *Storage) ListDeliveries(state string, limit int) ([]Delivery, error) {
 	if limit <= 0 {
 		limit = 100
 	}
-	query := `SELECT id, event_id, sink_id, event_json, subject, body, attempts, next_try_at,
+	next := "next_try_at"
+	if s.canPace {
+		// What is gathered leaves with its group, which may leave sooner than it
+		// was going to when this one joined it.
+		next = `COALESCE(CASE WHEN state = 'held' THEN (SELECT closes_at FROM notify_windows w
+		                 WHERE w.grp = notify_outbox.grp) END, next_try_at)`
+	}
+	query := `SELECT id, event_id, sink_id, event_json, subject, body, attempts, ` + next + `,
 	                 COALESCE(last_error, ''), state, created_at FROM notify_outbox`
 	args := []interface{}{}
-	if state != "" {
+	switch state {
+	case "":
+		query += ` WHERE state <> 'grouped'`
+	case "held":
+		query += ` WHERE state IN ('held', 'waiting')`
+	default:
 		query += ` WHERE state = ?`
 		args = append(args, state)
 	}
@@ -326,6 +330,11 @@ func (s *Storage) noteOutboxWrites(n int) {
 		}
 		if _, err := s.TrimDelivered(MaxDelivered); err != nil {
 			log.Printf("storage: capping the delivered list failed: %v", err)
+		}
+		for _, state := range []string{"grouped", "dropped"} {
+			if _, err := s.keepNewest(state, MaxDelivered); err != nil {
+				log.Printf("storage: capping the %s deliveries failed: %v", state, err)
+			}
 		}
 		if n, err := s.TrimDeadLetters(MaxDeadLetters); err != nil {
 			log.Printf("storage: capping the dead-letter list failed: %v", err)
@@ -433,6 +442,9 @@ func (s *Storage) RetryDelivery(id int64) error {
 // lost.
 const OutboxRetention = 14 * 24 * time.Hour
 
+// groupedFor is how long the lines of a message that left are kept.
+const groupedFor = 24 * time.Hour
+
 // MaxDelivered caps how many delivered rows are kept, whatever their age. Two
 // weeks of alerts are a few hundred rows; two weeks of every trap of a network
 // forwarded to another manager are millions, each with the notification in it.
@@ -501,6 +513,12 @@ func (s *Storage) keepNewest(state string, keep int) (int64, error) {
 // age is the wrong axis for a record the operator has not read yet.
 func (s *Storage) TrimOutbox(keepSentFor time.Duration) error {
 	cutoff := time.Now().Add(-keepSentFor).UTC().Format(time.RFC3339)
-	_, err := s.db.Exec(`DELETE FROM notify_outbox WHERE state = 'sent' AND created_at < ?`, cutoff)
+	if _, err := s.db.Exec(`DELETE FROM notify_outbox WHERE state IN ('sent', 'dropped') AND created_at < ?`, cutoff); err != nil {
+		return err
+	}
+	// A line of a message that left is kept for a replay to find, and the
+	// message says what it said.
+	_, err := s.db.Exec(`DELETE FROM notify_outbox WHERE state = 'grouped' AND created_at < ?`,
+		stamp(time.Now().Add(-min(keepSentFor, groupedFor))))
 	return err
 }

@@ -35,7 +35,15 @@ func (u *ui) mibTabPage(gtx C) D {
 			return u.editorPage(gtx, views)
 		}
 		return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
-			layout.Rigid(views),
+			layout.Rigid(func(gtx C) D {
+				return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
+					layout.Rigid(views),
+					layout.Flexed(1, layout.Spacer{Width: 8}.Layout),
+					layout.Rigid(func(gtx C) D {
+						return th.Tip(&u.imp.libraryTip, tr.T("mibImport.hint")).Layout(gtx, u.importButton(&u.imp.library, kit.Secondary).Layout)
+					}),
+				)
+			}),
 			layout.Rigid(layout.Spacer{Height: 10}.Layout),
 			layout.Rigid(u.libraryToolbar),
 			layout.Rigid(layout.Spacer{Height: 8}.Layout),
@@ -286,12 +294,16 @@ func (u *ui) libraryList(gtx C) D {
 			return layout.UniformInset(10).Layout(gtx, th.Label(13, c.Bad, tr.T("mibLibrary.searchFailed", "error", p.failure)).Wrapped(4).Layout)
 		})
 	} else if len(p.rows) == 0 && !p.searching {
-		empty := tr.T("mibLibrary.emptyLibrary")
-		if p.text.Text() != "" || p.vendor.Text() != "" || p.state != "" {
-			empty = tr.T("mibLibrary.empty")
-		}
+		filtered := p.text.Text() != "" || p.vendor.Text() != "" || p.state != ""
 		parts = append(parts, func(gtx C) D {
-			return layout.UniformInset(14).Layout(gtx, th.Label(13, c.Muted, empty).Wrapped(4).Layout)
+			return layout.UniformInset(14).Layout(gtx, func(gtx C) D {
+				if filtered {
+					return th.Label(13, c.Muted, tr.T("mibLibrary.empty")).Wrapped(4).Layout(gtx)
+				}
+				return u.rows(gtx, 10,
+					th.Label(13, c.Muted, tr.T("mibImport.emptyLibrary")).Wrapped(4).Layout,
+					u.importButton(&u.imp.empty, kit.Primary).Layout)
+			})
 		})
 		if offers := lackingOffers(p.offered(), p.sources, p.offers); len(offers) > 0 {
 			parts = append(parts, func(gtx C) D {

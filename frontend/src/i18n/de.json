@@ -1585,7 +1585,10 @@
       "toolarge": "zu groß für eine MIB",
       "unreadable": "die Datei konnte nicht gelesen werden",
       "conflict": "eine Datei dieses Namens enthält bereits ein anderes Modul",
-      "write": "das MIB-Verzeichnis konnte nicht beschrieben werden"
+      "write": "das MIB-Verzeichnis konnte nicht beschrieben werden",
+      "archive": "das Archiv ist beschädigt und konnte nicht gelesen werden",
+      "archivesize": "zu viele Dateien oder entpackt zu groß: entpacken und den Ordner in Einstellungen › MIB hinzufügen",
+      "encrypted": "passwortgeschützt: entpacken und die Dateien importieren"
     },
     "kind": {
       "binary": "Binärdateien",
@@ -1600,7 +1603,12 @@
     "usingVersion": "Wird importiert…",
     "useVersionHint": "Diese Fassung anstelle der behaltenen importieren; jene kommt nach mib-backups",
     "useVersionFailed": "Diese Fassung konnte nicht importiert werden",
-    "versionUsed": "Die gewählte Fassung von {module} ist jetzt die im MIB-Ordner"
+    "versionUsed": "Die gewählte Fassung von {module} ist jetzt die im MIB-Ordner",
+    "action": "Importieren…",
+    "hint": "MIB-Dateien oder ein ZIP-Archiv mit MIBs: Sie werden in den MIB-Ordner kopiert und geladen.",
+    "choose": "MIB-Dateien oder ein ZIP-Archiv importieren",
+    "files": "MIB-Dateien, ZIP-Archive",
+    "emptyLibrary": "Noch keine MIB in der Bibliothek: Dateien oder ein ZIP-Archiv importieren oder in Einstellungen › MIB einen Ordner hinzufügen."
   },
   "mibFinder": {
     "title": "MIB zu einer OID finden",
@@ -1834,7 +1842,8 @@
     "noBackgrounds": "Noch keine Hintergründe. Eine Karte ohne einen zeichnet ihre Formen allein, was eine vollwertige Zeichnung ist.",
     "backgroundMeta": "{width}×{height} · {kb} KB",
     "costWatched": "Schwellenwerte",
-    "costAlerts": "{alerting} davon werden ausgewertet und lösen bei Verletzung einen Vorfall aus, den Ihre Benachrichtigungsregeln an ein Ziel weiterleiten können; die übrigen sind nur eine Referenzlinie."
+    "costAlerts": "{alerting} davon werden ausgewertet und lösen bei Verletzung einen Vorfall aus, den Ihre Benachrichtigungsregeln an ein Ziel weiterleiten können; die übrigen sind nur eine Referenzlinie.",
+    "emptyAdd": "Fügen Sie eine Vorlagendatei hinzu, um zu beginnen."
   },
   "dashboard": {
     "empty": "Noch kein Dashboard.",

@@ -220,7 +220,7 @@ func (u *ui) presetsSection(gtx C) D {
 	if len(f.presets) == 0 {
 		rows = append(rows, func(gtx C) D {
 			return th.Card(gtx, 20, func(gtx C) D {
-				return u.rows(gtx, 6, th.Label(13, c.Text, tr.T("preset.empty")).Layout, u.sub(tr.T("preset.emptyHint")))
+				return u.rows(gtx, 6, th.Label(13, c.Text, tr.T("preset.empty")).Layout, u.sub(tr.T("preset.emptyAdd")))
 			})
 		})
 	}

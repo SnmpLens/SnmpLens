@@ -1585,7 +1585,10 @@
       "toolarge": "too large to be a MIB",
       "unreadable": "the file could not be read",
       "conflict": "a file of that name already holds another module",
-      "write": "the MIB directory could not be written"
+      "write": "the MIB directory could not be written",
+      "archive": "the archive is damaged and could not be read",
+      "archivesize": "too many files, or too large once extracted: extract it, then add the folder in Settings › MIB",
+      "encrypted": "protected by a password: extract it, then import the files"
     },
     "kind": {
       "binary": "Binary files",
@@ -1600,7 +1603,12 @@
     "usingVersion": "Importing…",
     "useVersionHint": "Import this version in place of the one kept; that one goes to mib-backups",
     "useVersionFailed": "This version could not be imported",
-    "versionUsed": "The version you chose of {module} is now the one in the MIB folder"
+    "versionUsed": "The version you chose of {module} is now the one in the MIB folder",
+    "action": "Import…",
+    "hint": "MIB files, or a ZIP archive of them: they are copied into the MIB folder and loaded.",
+    "choose": "Import MIB files or a ZIP archive",
+    "files": "MIB files, ZIP archives",
+    "emptyLibrary": "No MIB in the library yet: import files or a ZIP archive, or add a folder in Settings › MIB."
   },
   "mibFinder": {
     "title": "Find the MIB of an OID",
@@ -1834,7 +1842,8 @@
     "noBackgrounds": "No backgrounds yet. A map without one draws its shapes on their own, which is a perfectly good drawing.",
     "backgroundMeta": "{width}×{height} · {kb} KB",
     "costWatched": "Thresholds",
-    "costAlerts": "{alerting} of them are evaluated and raise an incident when breached, which your notification rules may then route to a sink; any others are drawn as a reference line only."
+    "costAlerts": "{alerting} of them are evaluated and raise an incident when breached, which your notification rules may then route to a sink; any others are drawn as a reference line only.",
+    "emptyAdd": "Add a preset file to start."
   },
   "dashboard": {
     "empty": "No dashboard yet.",

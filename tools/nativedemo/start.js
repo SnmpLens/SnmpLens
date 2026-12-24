@@ -26,15 +26,20 @@ async function fetchModule(m) {
     got += value.length;
     bar.style.width = `${Math.min(100, (got / m.size) * 100).toFixed(1)}%`;
   }
-  let bytes = new Blob(chunks);
-  const head = new Uint8Array(await bytes.slice(0, 2).arrayBuffer());
+  // Kept in the page's memory and never in a Blob: Chrome puts a large one on
+  // disk, and with little of it free refuses to read it back, which stopped the
+  // demo at "Failed to fetch".
+  const bytes = new Uint8Array(got);
+  let at = 0;
+  for (const c of chunks) {
+    bytes.set(c, at);
+    at += c.length;
+  }
   // A server that sent it with Content-Encoding: gzip has had the browser
   // decompress it already.
-  if (head[0] === 0x1f && head[1] === 0x8b) {
-    say('Decompressing…');
-    bytes = await new Response(bytes.stream().pipeThrough(new DecompressionStream('gzip'))).blob();
-  }
-  return bytes.arrayBuffer();
+  if (bytes[0] !== 0x1f || bytes[1] !== 0x8b) return bytes.buffer;
+  say('Decompressing…');
+  return new Response(new Response(bytes).body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
 }
 
 // Gio draws through WebGL. A browser that has it switched off — no GPU it

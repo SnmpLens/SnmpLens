@@ -409,7 +409,8 @@ Proposed on 2026-12-15, the prototype seen.
   webview. The last gaps came with it: the MIB finder, Anonymous Mode, the SNMP debug panel, Reset (which asks first,
   where the webview's acts at once), the stage's tooltip in a diagnosis, and the sizes dragged in the window kept
   (`snmplens_native_layout`). What the native window still lacks is a file dropped on it, which Gio does not
-  deliver: an import goes through the dialog.
+  deliver: MIBs are imported by a button, in the Library and in Settings › MIB (`mibimport.go`), which takes a ZIP
+  archive as it is, since the system's dialog chooses files or a folder and never both.
 - [ ] **7. The end.** Wails, Node, Svelte, `wailsjs` and WebKitGTK removed; the tray (`fyne.io/systray`, already
   independent of Wails), single instance, file drops and dialogs, background mode and its close decision done in Go;
   the `.deb`, `.rpm` and Flatpak depend on Gio's libraries instead of WebKitGTK; the site's captures from the

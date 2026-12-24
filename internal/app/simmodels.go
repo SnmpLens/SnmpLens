@@ -363,31 +363,28 @@ type archive struct {
 	unpacked int64
 }
 
-// openArchive lists what a ZIP holds, less its folders, dotfiles and the
+// listArchive lists what a ZIP holds, less its folders, dotfiles and the
 // resource forks macOS adds.
-func openArchive(data []byte) (*archive, error) {
+func listArchive(r io.ReaderAt, size int64) ([]*zip.File, error) {
 	// An entry named ../x is harmless here, since no entry is written by its
 	// name; Go reports one as ErrInsecurePath beside a reader that works.
-	zr, err := zip.NewReader(bytes.NewReader(data), int64(len(data)))
+	zr, err := zip.NewReader(r, size)
 	if err != nil && !errors.Is(err, zip.ErrInsecurePath) {
 		return nil, fmt.Errorf("this ZIP archive cannot be read: %v", err)
 	}
-	ar := &archive{}
+	var files []*zip.File
 	for _, f := range zr.File {
 		base := path.Base(f.Name)
 		if f.FileInfo().IsDir() || strings.HasPrefix(f.Name, "__MACOSX/") || strings.HasPrefix(base, ".") {
 			continue
 		}
-		ar.files = append(ar.files, f)
+		files = append(files, f)
 	}
-	if len(ar.files) > maxArchiveEntries {
-		return nil, fmt.Errorf("the archive holds %d files, and an import reads at most %d", len(ar.files), maxArchiveEntries)
-	}
-	return ar, nil
+	return files, nil
 }
 
-// read unpacks one entry, refusing one that unpacks to more than limit.
-func (ar *archive) read(f *zip.File, limit int64) ([]byte, error) {
+// readEntry unpacks one entry, refusing one that unpacks to more than limit.
+func readEntry(f *zip.File, limit int64) ([]byte, error) {
 	if f.UncompressedSize64 > uint64(limit) {
 		return nil, fmt.Errorf("%s unpacks to more than %d KB", path.Base(f.Name), limit>>10)
 	}
@@ -404,6 +401,27 @@ func (ar *archive) read(f *zip.File, limit int64) ([]byte, error) {
 	}
 	if int64(len(b)) > limit {
 		return nil, fmt.Errorf("%s unpacks to more than %d KB", path.Base(f.Name), limit>>10)
+	}
+	return b, nil
+}
+
+// openArchive lists what an archive of models holds, within an import's bound.
+func openArchive(data []byte) (*archive, error) {
+	files, err := listArchive(bytes.NewReader(data), int64(len(data)))
+	if err != nil {
+		return nil, err
+	}
+	if len(files) > maxArchiveEntries {
+		return nil, fmt.Errorf("the archive holds %d files, and an import reads at most %d", len(files), maxArchiveEntries)
+	}
+	return &archive{files: files}, nil
+}
+
+// read unpacks one entry, and counts it.
+func (ar *archive) read(f *zip.File, limit int64) ([]byte, error) {
+	b, err := readEntry(f, limit)
+	if err != nil {
+		return nil, err
 	}
 	if ar.unpacked += int64(len(b)); ar.unpacked > maxArchiveUnpacked {
 		return nil, fmt.Errorf("the archive unpacks to more than %d MB", maxArchiveUnpacked>>20)

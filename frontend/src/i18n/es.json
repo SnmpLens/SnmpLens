@@ -1585,7 +1585,10 @@
       "toolarge": "demasiado grande para ser una MIB",
       "unreadable": "no se pudo leer el archivo",
       "conflict": "un archivo con ese nombre ya contiene otro módulo",
-      "write": "no se pudo escribir en la carpeta de MIB"
+      "write": "no se pudo escribir en la carpeta de MIB",
+      "archive": "el archivo ZIP está dañado y no se pudo leer",
+      "archivesize": "demasiados archivos, o demasiado grande una vez extraído: extráigalo y añada la carpeta en Configuración › MIB",
+      "encrypted": "protegido con contraseña: extráigalo e importe los archivos"
     },
     "kind": {
       "binary": "Archivos binarios",
@@ -1600,7 +1603,12 @@
     "usingVersion": "Importando…",
     "useVersionHint": "Importar esta versión en lugar de la conservada; esa pasa a mib-backups",
     "useVersionFailed": "No se pudo importar esta versión",
-    "versionUsed": "La versión de {module} que eligió es ahora la de la carpeta de MIB"
+    "versionUsed": "La versión de {module} que eligió es ahora la de la carpeta de MIB",
+    "action": "Importar…",
+    "hint": "Archivos MIB, o un archivo ZIP que los contenga: se copian en la carpeta de MIB y se cargan.",
+    "choose": "Importar archivos MIB o un archivo ZIP",
+    "files": "Archivos MIB, archivos ZIP",
+    "emptyLibrary": "Todavía no hay ninguna MIB en la biblioteca: importe archivos o un ZIP, o añada una carpeta en Configuración › MIB."
   },
   "mibFinder": {
     "title": "Encontrar la MIB de un OID",
@@ -1834,7 +1842,8 @@
     "noBackgrounds": "Aún no hay fondos. Un mapa sin ninguno dibuja sus formas solas, que es un dibujo perfectamente válido.",
     "backgroundMeta": "{width}×{height} · {kb} KB",
     "costWatched": "Umbrales",
-    "costAlerts": "{alerting} de ellos se evalúan y abren un incidente al superarse, que sus reglas de notificación pueden enrutar a un destino; los demás son solo una línea de referencia."
+    "costAlerts": "{alerting} de ellos se evalúan y abren un incidente al superarse, que sus reglas de notificación pueden enrutar a un destino; los demás son solo una línea de referencia.",
+    "emptyAdd": "Añada un archivo de preset para empezar."
   },
   "dashboard": {
     "empty": "Aún no hay panel.",

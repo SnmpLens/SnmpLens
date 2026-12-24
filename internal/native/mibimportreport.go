@@ -26,7 +26,8 @@ import (
 // are not MIBs, grouped by what they are. Each module's state is the verdict
 // every other screen shows; the load adds the warnings and the diagnosis.
 // The Library opens it after a fetch whose import needs reading
-// (miblibrary/FetchResult.svelte).
+// (miblibrary/FetchResult.svelte), and an import of files as a dialog of its
+// own (mibimport.go).
 
 const (
 	importErrorKey = "mibImport.error."
@@ -85,18 +86,7 @@ func outcomeOf(r app.MibImportResult) string {
 
 // buildImportReport is importReport.js's.
 func buildImportReport(results []app.MibImportResult, diagnostics []mib.MibLoadResult, statuses []app.MibFileStatus) importReport {
-	loads := map[string]mib.MibLoadResult{}
-	for _, d := range diagnostics {
-		if d.FileName != "" {
-			loads[d.FileName] = d
-		}
-	}
-	verdicts := map[string]mib.Verdict{}
-	for _, s := range statuses {
-		if s.Name != "" && s.Verdict.Level != "" {
-			verdicts[s.Name] = s.Verdict
-		}
-	}
+	loads, verdicts := reportIndexes(diagnostics, statuses)
 	var rep importReport
 	var order []string
 	rows := map[string]*importRow{}
@@ -146,6 +136,23 @@ func buildImportReport(results []app.MibImportResult, diagnostics []mib.MibLoadR
 	})
 	rep.finish()
 	return rep
+}
+
+// reportIndexes are the load's results and the verdicts, by file.
+func reportIndexes(diagnostics []mib.MibLoadResult, statuses []app.MibFileStatus) (map[string]mib.MibLoadResult, map[string]mib.Verdict) {
+	loads := map[string]mib.MibLoadResult{}
+	for _, d := range diagnostics {
+		if d.FileName != "" {
+			loads[d.FileName] = d
+		}
+	}
+	verdicts := map[string]mib.Verdict{}
+	for _, s := range statuses {
+		if s.Name != "" && s.Verdict.Level != "" {
+			verdicts[s.Name] = s.Verdict
+		}
+	}
+	return loads, verdicts
 }
 
 // loadOf is what a row says about loading: the verdict Go gave the stored
@@ -266,6 +273,11 @@ type fetchReport struct {
 	showIgnored bool
 	ignoredBtn  widget.Clickable
 	diag        map[string]*diagnosisView
+	// use are the "Use this version" buttons by the version's path, and
+	// choosing the one being imported.
+	use      map[string]*widget.Clickable
+	useTips  map[string]*kit.Tip
+	choosing string
 }
 
 func (u *ui) openFetchReport(r *fetchReport) {
@@ -278,6 +290,7 @@ func (u *ui) openReportIn(r *fetchReport) {
 	r.list.Axis = layout.Vertical
 	r.open = map[string]bool{}
 	r.heads, r.editors, r.chips = map[string]*widget.Clickable{}, map[string]*widget.Clickable{}, map[string]*widget.Clickable{}
+	r.use, r.useTips = map[string]*widget.Clickable{}, map[string]*kit.Tip{}
 	if r.report != nil {
 		for _, row := range r.report.modules {
 			if row.load != nil && (row.load.status == "failed" || row.load.status == "error") {
@@ -304,6 +317,13 @@ func (u *ui) updateFetchReport(gtx C) {
 	u.reportClicks(gtx, r, func() { u.lib.result = nil })
 }
 
+// clicked says whether a button that has been drawn was clicked: one never
+// drawn has no entry, and an archive's report has thousands of rows.
+func clicked(gtx C, m map[string]*widget.Clickable, k string) bool {
+	c := m[k]
+	return c != nil && c.Clicked(gtx)
+}
+
 // reportClicks reads what was done in an import report wherever it is
 // drawn: a module unfolded, the files set aside shown, a file opened in the
 // editor, after which done closes what holds the report.
@@ -315,10 +335,15 @@ func (u *ui) reportClicks(gtx C, r *fetchReport, done func()) {
 		return
 	}
 	for _, row := range r.report.modules {
-		if clickOf(r.heads, row.module).Clicked(gtx) {
+		if clicked(gtx, r.heads, row.module) {
 			r.open[row.module] = !r.open[row.module]
 		}
-		if clickOf(r.editors, row.module).Clicked(gtx) {
+		for _, v := range row.setAside {
+			if canChoose(v) && clicked(gtx, r.use, v.path) {
+				u.useVersion(r, row.module, v)
+			}
+		}
+		if clicked(gtx, r.editors, row.module) {
 			// The report closes once the file opens, as ImportReport's
 			// dispatch('close').
 			file := row.storedAs
@@ -616,8 +641,8 @@ func (u *ui) importRowView(gtx C, r *fetchReport, row importRow) D {
 			}
 			return layout.Flex{}.Layout(gtx,
 				layout.Rigid(func(gtx C) D {
-					gtx.Constraints.Min.X = gtx.Dp(110)
-					return th.Label(12, c.Muted, k).Layout(gtx)
+					gtx.Constraints.Min.X = gtx.Dp(130)
+					return layout.Inset{Right: 8}.Layout(gtx, th.Label(12, c.Muted, k).Layout)
 				}),
 				layout.Flexed(1, val.Layout),
 			)
@@ -669,13 +694,18 @@ func (u *ui) importRowView(gtx C, r *fetchReport, row importRow) D {
 		body = append(body, th.Label(12, c.Muted, tr.T("mibImport.detail.setAside")).Bold().Layout)
 		for _, v := range row.setAside {
 			body = append(body, func(gtx C) D {
-				return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
-					layout.Rigid(th.Code(12, c.Text, shortPath(v.source, 2)).Layout),
+				children := []layout.FlexChild{
+					layout.Flexed(1, th.Code(12, c.Text, shortPath(v.source, 2)).Layout),
 					layout.Rigid(layout.Spacer{Width: 8}.Layout),
 					layout.Rigid(th.Label(12, c.Muted, tr.T(importLostKey+v.reason)).Layout),
 					layout.Rigid(layout.Spacer{Width: 8}.Layout),
 					layout.Rigid(th.Label(12, c.Muted, v.date).Layout),
-				)
+				}
+				if canChoose(v) {
+					children = append(children, layout.Rigid(layout.Spacer{Width: 8}.Layout),
+						layout.Rigid(func(gtx C) D { return u.useVersionButton(gtx, r, v) }))
+				}
+				return layout.Flex{Alignment: layout.Middle}.Layout(gtx, children...)
 			})
 		}
 	}
@@ -685,6 +715,21 @@ func (u *ui) importRowView(gtx C, r *fetchReport, row importRow) D {
 	return u.rows(gtx, 6, head, func(gtx C) D {
 		return layout.Inset{Left: 20}.Layout(gtx, func(gtx C) D { return u.stack(gtx, 6, body) })
 	})
+}
+
+// useVersionButton imports a version set aside in place of the one kept.
+func (u *ui) useVersionButton(gtx C, r *fetchReport, v setAsideVersion) D {
+	label := u.tr.T("mibImport.useVersion")
+	if r.choosing == v.path {
+		label = u.tr.T("mibImport.usingVersion")
+	}
+	tip := r.useTips[v.path]
+	if tip == nil {
+		tip = new(kit.Tip)
+		r.useTips[v.path] = tip
+	}
+	return u.th.Tip(tip, u.tr.T("mibImport.useVersionHint")).Layout(gtx,
+		u.th.Button(clickOf(r.use, v.path), kit.Secondary, label).Smaller().Off(r.choosing != "" || u.imp.running || u.mib.loading).Layout)
 }
 
 // diagnosisView is MibDiagnosis.svelte's state: whether the loader's own

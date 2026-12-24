@@ -2914,7 +2914,31 @@
       "more": "and {count} more",
       "events": "Its events",
       "heard": "{count} only named by a neighbour",
-      "refresh": "Refresh"
+      "refresh": "Refresh",
+      "all": "All",
+      "animate": "Animate what changes",
+      "assumed": "No device said how wide this network is: a /{bits} is assumed.",
+      "depthHint": "A neighbour is followed at the management address LLDP or CDP gives, and asked with its own identifiers if it is a target, the default ones otherwise. At most {count} devices.",
+      "everyHop": "As far as they go",
+      "everyHopHint": "Besides the targets, only a private address, or one on a network a device of the map is on, is asked. One that does not answer is asked again when you press Refresh.",
+      "find": "Find a device…",
+      "follow": "{count, plural, one {Follow # neighbour} other {Follow # neighbours}}",
+      "followHint": "Asks the neighbours that gave their address who their own neighbours are: one hop further.",
+      "found": "{count, plural, =0 {none found} one {# found} other {# found}}",
+      "help": "Drag to move the map, a device or a network by its name; scroll to zoom. Click a device for its links, a network to name it.",
+      "netDevices": "{count, plural, one {# device} other {# devices}}",
+      "netEmpty": "No device of the map is on this network any more.",
+      "netName": "Name this network",
+      "networks": "Networks",
+      "networksHint": "Found from the addresses and the masks the devices give. Click one on the map to give it a name of yours: it is the same on every map.",
+      "noNeighbours": "It names no neighbour: LLDP or CDP may be switched off on it, or not readable with these identifiers.",
+      "routedBy": "Routed by",
+      "showIt": "Show it",
+      "showNetworks": "Circle the devices of each network",
+      "whole": "The whole map",
+      "muted": "{count} followed without an answer",
+      "mutedHint": "Neighbours that were asked for their own and did not answer: click one for why. Refresh asks them again.",
+      "mutedNow": "Asked, and did not answer: {why}"
     }
   }
 }

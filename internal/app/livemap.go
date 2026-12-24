@@ -18,6 +18,22 @@ import (
 // answers, its neighbours walked again from time to time, and what is wrong
 // with it. TopologyScan is the classic window's, drawn once.
 
+// MapRound is what a round of a map asks.
+type MapRound struct {
+	Devices []string
+	// Links has the neighbours walked too, and those of their neighbours that
+	// are Hops away: every one that can be reached, when it is EveryHop.
+	Links bool
+	Hops  int
+	// Except are neighbours that did not answer the last time, not to be asked
+	// again: each is told a community it may take for an intruder's.
+	Except []string
+}
+
+// EveryHop follows the neighbours as far as they go, within one's own
+// networks.
+const EveryHop = -1
+
 // MapReading is one round of a map.
 type MapReading struct {
 	// Answers has every device asked, with "" or why it did not answer.
@@ -28,39 +44,73 @@ type MapReading struct {
 	Walked   bool
 	Seen     []topology.Sighting
 	Warnings []string
+	// Unanswered are the neighbours followed that did not answer, and why.
+	Unanswered map[string]string
 }
 
 // mapAskParallel is how many devices are asked at once whether they answer:
 // one question each, where a silent one is waited for.
 const mapAskParallel = 32
 
+// A map that stays may be a whole site's: more devices are found by following
+// neighbours than on one drawn once, and more of them walked at a time.
+const (
+	MaxFollowed     = 500
+	mapWalkParallel = 16
+)
+
 // mapQuestion is sysUpTime, which every agent has.
 const mapQuestion = "1.3.6.1.2.1.1.3.0"
 
 // ReadMap asks the devices of a map whether they answer and, with links, walks
-// the neighbours of those that do, following them hops further. progress is
-// told of the walks.
-func (l *Lifecycle) ReadMap(ctx context.Context, devices []string, hops int, links bool, progress func(TopologyProgress)) (MapReading, error) {
+// the neighbours of those that do. progress is told of the walks.
+func (l *Lifecycle) ReadMap(ctx context.Context, round MapRound, progress func(TopologyProgress)) (MapReading, error) {
 	if progress == nil {
 		progress = func(TopologyProgress) {}
 	}
 	if l.a.snmpClient == nil {
 		return MapReading{}, errors.New("SNMP is not ready")
 	}
-	req, err := l.a.topologyRequest(devices, hops)
+	req, err := l.a.topologyRequest(round.Devices, 0)
 	if err != nil {
 		return MapReading{}, err
 	}
-	out := MapReading{Answers: l.a.whoAnswers(ctx, req.Seeds), Walked: links}
+	out := MapReading{Answers: l.a.whoAnswers(ctx, req.Seeds), Walked: round.Links}
 	if err := ctx.Err(); err != nil {
 		return MapReading{}, err
 	}
-	if !links {
+	if !round.Links {
 		return out, nil
 	}
 	req.Seeds = slices.DeleteFunc(req.Seeds, func(r snmp.SnmpRequest) bool { return out.Answers[r.Targets[0]] != "" })
-	out.Seen, out.Warnings, err = crawl(ctx, req, l.a.walkNeighbours(ctx), progress)
-	return out, err
+	to := reach{hops: min(max(round.Hops, 0), maxTopologyDepth), devices: len(req.Seeds) + MaxFollowed, parallel: mapWalkParallel, except: round.Except}
+	if round.Hops == EveryHop {
+		to.hops, to.near = MaxFollowed, true
+	}
+	if out.Seen, out.Unanswered, out.Warnings, err = crawl(ctx, req, to, l.a.walkNeighbours(ctx), progress); err != nil {
+		return MapReading{}, err
+	}
+	maps.DeleteFunc(out.Unanswered, func(address, _ string) bool { return slices.Contains(round.Devices, address) })
+	out.Warnings = slices.DeleteFunc(out.Warnings, func(w string) bool {
+		for address, why := range out.Unanswered {
+			if w == address+": "+why {
+				return true
+			}
+		}
+		return false
+	})
+	// A device asked by its name is on a network all the same.
+	var wg sync.WaitGroup
+	for i := range out.Seen {
+		wg.Go(func() {
+			s := &out.Seen[i]
+			if ips := l.a.names.of(ctx, s.Address); literalHost(s.Address) == "" && len(ips) > 0 {
+				s.IP = ips[0]
+			}
+		})
+	}
+	wg.Wait()
+	return out, nil
 }
 
 // whoAnswers asks each device one question.

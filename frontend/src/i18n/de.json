@@ -2914,7 +2914,31 @@
       "more": "und {count} weitere",
       "events": "Seine Ereignisse",
       "heard": "{count} nur von einem Nachbarn genannt",
-      "refresh": "Aktualisieren"
+      "refresh": "Aktualisieren",
+      "all": "Alles",
+      "animate": "Änderungen animieren",
+      "assumed": "Kein Gerät hat die Größe dieses Netzes angegeben: /{bits} wird angenommen.",
+      "depthHint": "Einem Nachbarn wird unter der Verwaltungsadresse gefolgt, die LLDP oder CDP angibt; er wird mit seinen eigenen Zugangsdaten abgefragt, wenn er ein Ziel ist, sonst mit den Standarddaten. Höchstens {count} Geräte.",
+      "everyHop": "So weit wie möglich",
+      "everyHopHint": "Außer den Zielen werden nur private Adressen abgefragt oder solche in einem Netz, in dem ein Gerät der Karte ist. Ein Nachbar, der nicht antwortet, wird beim Aktualisieren erneut abgefragt.",
+      "find": "Gerät suchen…",
+      "follow": "{count, plural, one {# Nachbarn folgen} other {# Nachbarn folgen}}",
+      "followHint": "Fragt die Nachbarn, die ihre Adresse angegeben haben, nach ihren eigenen Nachbarn: einen Sprung weiter.",
+      "found": "{count, plural, =0 {keines gefunden} one {# gefunden} other {# gefunden}}",
+      "help": "Ziehen verschiebt die Karte, ein Gerät oder ein Netz an seinem Namen; das Mausrad zoomt. Klicken Sie auf ein Gerät für seine Verbindungen, auf ein Netz, um es zu benennen.",
+      "netDevices": "{count, plural, one {# Gerät} other {# Geräte}}",
+      "netEmpty": "Kein Gerät der Karte ist mehr in diesem Netz.",
+      "netName": "Dieses Netz benennen",
+      "networks": "Netze",
+      "networksHint": "Aus den Adressen und Masken ermittelt, die die Geräte angeben. Klicken Sie auf der Karte auf ein Netz, um ihm einen Namen zu geben: Er gilt auf jeder Karte.",
+      "noNeighbours": "Es nennt keinen Nachbarn: LLDP oder CDP ist dort vielleicht abgeschaltet oder mit diesen Zugangsdaten nicht lesbar.",
+      "routedBy": "Geroutet von",
+      "showIt": "Anzeigen",
+      "showNetworks": "Die Geräte jedes Netzes umranden",
+      "whole": "Die ganze Karte",
+      "muted": "{count} ohne Antwort verfolgt",
+      "mutedHint": "Nachbarn, die nach ihren eigenen gefragt wurden und nicht geantwortet haben: Klicken Sie auf einen, um den Grund zu sehen. Aktualisieren fragt sie erneut ab.",
+      "mutedNow": "Abgefragt, ohne Antwort: {why}"
     }
   }
 }

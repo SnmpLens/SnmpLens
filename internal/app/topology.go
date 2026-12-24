@@ -4,8 +4,10 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"net/netip"
 	"sync"
 
+	"SnmpLens/pkg/netaddr"
 	"SnmpLens/pkg/portmap"
 	"SnmpLens/pkg/snmp"
 	"SnmpLens/pkg/topology"
@@ -45,6 +47,18 @@ const (
 	maxTopologyDevices = 64
 	topologyParallel   = 4
 )
+
+// reach is how far a map goes from the devices it starts with, and how many
+// it asks at once.
+type reach struct {
+	hops, devices, parallel int
+	// near keeps to the addresses of one's own networks: private, or on a
+	// network a device already walked is on. A neighbour may be a provider's,
+	// and the default identifiers are not to be sent there.
+	near bool
+	// except are neighbours not to be asked.
+	except []string
+}
 
 type topologyState struct {
 	mu     sync.Mutex
@@ -109,10 +123,11 @@ func (a *App) TopologyCancel() {
 	}
 }
 
-// crawlTopology draws what crawl finds.
+// crawlTopology draws what crawl finds, within what one map of the classic
+// window or of an agent reads.
 func crawlTopology(ctx context.Context, req TopologyRequest, walk func(snmp.SnmpRequest) (portmap.Walk, error),
 	progress func(TopologyProgress)) (topology.Graph, error) {
-	seen, warnings, err := crawl(ctx, req, walk, progress)
+	seen, _, warnings, err := crawl(ctx, req, reach{hops: min(max(req.Depth, 0), maxTopologyDepth), devices: maxTopologyDevices, parallel: topologyParallel}, walk, progress)
 	if err != nil {
 		return topology.Graph{}, err
 	}
@@ -122,10 +137,10 @@ func crawlTopology(ctx context.Context, req TopologyRequest, walk func(snmp.Snmp
 }
 
 // crawl walks the seeds, then the neighbours they name, hop by hop, and says
-// what each device that answered said.
-func crawl(ctx context.Context, req TopologyRequest, walk func(snmp.SnmpRequest) (portmap.Walk, error),
-	progress func(TopologyProgress)) ([]topology.Sighting, []string, error) {
-	depth := min(max(req.Depth, 0), maxTopologyDepth)
+// what each device that answered said, and why the others did not.
+func crawl(ctx context.Context, req TopologyRequest, to reach, walk func(snmp.SnmpRequest) (portmap.Walk, error),
+	progress func(TopologyProgress)) (seen []topology.Sighting, unanswered map[string]string, warnings []string, err error) {
+	unanswered = map[string]string{}
 	known := map[string]snmp.SnmpRequest{}
 	for _, r := range req.Known {
 		if len(r.Targets) == 1 {
@@ -134,21 +149,24 @@ func crawl(ctx context.Context, req TopologyRequest, walk func(snmp.SnmpRequest)
 	}
 
 	visited := map[string]bool{}
+	left := to.devices
 	var level []snmp.SnmpRequest
 	for _, s := range req.Seeds {
 		if len(s.Targets) == 1 && !visited[s.Targets[0]] {
 			visited[s.Targets[0]] = true
 			level = append(level, s)
+			left--
 		}
 	}
+	for _, address := range to.except {
+		visited[address] = true
+	}
 
-	var seen []topology.Sighting
-	var warnings []string
 	walked := 0
-	for hop := 0; hop <= depth && len(level) > 0; hop++ {
+	for hop := 0; hop <= to.hops && len(level) > 0; hop++ {
 		results := make([]portmap.Walk, len(level))
 		errs := make([]error, len(level))
-		sem := make(chan struct{}, topologyParallel)
+		sem := make(chan struct{}, to.parallel)
 		var wg sync.WaitGroup
 		for i, r := range level {
 			wg.Add(1)
@@ -161,7 +179,7 @@ func crawl(ctx context.Context, req TopologyRequest, walk func(snmp.SnmpRequest)
 		}
 		wg.Wait()
 		if err := ctx.Err(); err != nil {
-			return nil, nil, err
+			return nil, nil, nil, err
 		}
 
 		var next []snmp.SnmpRequest
@@ -170,22 +188,27 @@ func crawl(ctx context.Context, req TopologyRequest, walk func(snmp.SnmpRequest)
 			address := r.Targets[0]
 			if errs[i] != nil {
 				warnings = append(warnings, fmt.Sprintf("%s: %v", address, errs[i]))
+				unanswered[address] = errs[i].Error()
 				continue
 			}
 			seen = append(seen, topology.See(topology.Device{Address: address, Walk: results[i]}))
-			if hop == depth {
+			if hop == to.hops {
 				continue
 			}
 			for _, hopAddress := range topology.NextHops(results[i]) {
 				if visited[hopAddress] {
 					continue
 				}
-				if len(visited) >= maxTopologyDevices {
-					warnings = append(warnings, fmt.Sprintf("the map stops at %d devices", maxTopologyDevices))
+				nr, ok := known[hopAddress]
+				if !ok && to.near && !isPrivate(hopAddress) && !topology.OnNetworkOf(seen, hopAddress) {
+					continue
+				}
+				if left <= 0 {
+					warnings = append(warnings, fmt.Sprintf("the map stops at %d devices", to.devices))
 					break
 				}
 				visited[hopAddress] = true
-				nr, ok := known[hopAddress]
+				left--
 				if !ok {
 					nr = req.Template
 					nr.Targets = []string{hopAddress}
@@ -197,7 +220,15 @@ func crawl(ctx context.Context, req TopologyRequest, walk func(snmp.SnmpRequest)
 		level = next
 	}
 
-	return seen, dedupe(warnings), nil
+	return seen, unanswered, dedupe(warnings), nil
+}
+
+// isPrivate says whether an address is nobody's on the Internet, this
+// computer's own included, where simulated devices are.
+func isPrivate(address string) bool {
+	host, _ := netaddr.SplitTarget(address, 0)
+	a, err := netip.ParseAddr(host)
+	return err == nil && (a.IsPrivate() || a.IsLoopback())
 }
 
 func dedupe(in []string) []string {

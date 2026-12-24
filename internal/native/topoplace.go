@@ -18,6 +18,8 @@ type mapSpot struct {
 	// Alone is a place given to a device none of whose links were known, and
 	// which nobody chose: it is placed again once one is.
 	Alone bool `json:"alone,omitempty"`
+	// Hand is a place somebody chose.
+	Hand bool `json:"hand,omitempty"`
 }
 
 const (
@@ -30,35 +32,57 @@ const (
 	rowStep, rowHeight = 130.0, 90.0
 )
 
-// placeDevices gives each device of a map its place: the one it has, or one
-// near the devices it is linked to. A map where nothing has settled is laid
-// out whole.
-func placeDevices(g topology.Graph, kept map[string]mapSpot, w, h float64) map[string]mapSpot {
+// linkedTo is what each device is linked to.
+func linkedTo(g topology.Graph) map[string][]string {
 	linked := map[string][]string{}
 	for _, l := range g.Links {
 		linked[l.A], linked[l.B] = append(linked[l.A], l.B), append(linked[l.B], l.A)
 	}
-	out := make(map[string]mapSpot, len(g.Nodes))
-	settled := false
-	var waiting []string
+	return linked
+}
+
+// unsettled says whether a map is to be laid out whole: nothing on it has a
+// place that means anything, or most of it is new and nobody has put a device
+// where it is.
+func unsettled(g topology.Graph, kept map[string]mapSpot) bool {
+	linked := linkedTo(g)
+	waiting, settled, hand := 0, false, false
 	for _, n := range g.Nodes {
 		s, ok := kept[n.ID]
 		if !ok || s.Alone && len(linked[n.ID]) > 0 {
-			waiting = append(waiting, n.ID)
+			waiting++
 			continue
 		}
-		out[n.ID] = s
-		settled = settled || !s.Alone
+		settled, hand = settled || !s.Alone, hand || s.Hand
 	}
-	if len(waiting) == 0 {
-		return out
-	}
-	if !settled {
-		return layOut(g, linked, w, h)
+	return waiting > 0 && (!settled || !hand && 2*waiting > len(g.Nodes))
+}
+
+// placeDevices gives each device of a map that has none its place, near the
+// devices it is linked to and, when of says which network each is in, among
+// those of its own and out of the others.
+func placeDevices(g topology.Graph, kept map[string]mapSpot, of map[string]string, w, h float64) map[string]mapSpot {
+	linked := linkedTo(g)
+	out := make(map[string]mapSpot, len(g.Nodes))
+	var waiting []string
+	for _, n := range g.Nodes {
+		if s, ok := kept[n.ID]; ok && !(s.Alone && len(linked[n.ID]) > 0) {
+			out[n.ID] = s
+		} else {
+			waiting = append(waiting, n.ID)
+		}
 	}
 	place := spots{w: w, h: h, taken: map[[2]int][]mapSpot{}}
-	for _, s := range out {
+	members := map[string][]topoPoint{}
+	for id, s := range out {
 		place.take(s)
+		if net := of[id]; net != "" {
+			members[net] = append(members[net], topoPoint{s.X, s.Y})
+		}
+	}
+	lines := make(map[string][]topoPoint, len(members))
+	for net, at := range members {
+		lines[net] = outline(at)
 	}
 	// The device most of whose neighbours have a place goes first, so that a
 	// branch grows from where it is attached.
@@ -77,14 +101,38 @@ func placeDevices(g topology.Graph, kept map[string]mapSpot, w, h float64) map[s
 		}
 		id := waiting[best]
 		waiting = slices.Delete(waiting, best, best+1)
-		var near []mapSpot
+		var near, same []mapSpot
+		net := of[id]
 		for _, o := range linked[id] {
 			if s, ok := out[o]; ok {
 				near = append(near, s)
+				if net != "" && of[o] == net {
+					same = append(same, s)
+				}
 			}
 		}
-		s := place.free(near)
+		// Beside those of its network it is linked to, or else beside any.
+		if len(same) > 0 {
+			near = same
+		} else if at := members[net]; net != "" && len(at) > 0 {
+			near = near[:0]
+			for _, q := range at {
+				near = append(near, mapSpot{X: q.X, Y: q.Y})
+			}
+		}
+		s := place.free(near, func(s mapSpot) bool {
+			for o, line := range lines {
+				if o != net && within(topoPoint{s.X, s.Y}, line, areaPad) {
+					return false
+				}
+			}
+			return true
+		})
 		place.take(s)
+		if net != "" {
+			members[net] = append(members[net], topoPoint{s.X, s.Y})
+			lines[net] = outline(append(slices.Clone(lines[net]), topoPoint{s.X, s.Y}))
+		}
 		s.Alone = len(linked[id]) == 0
 		out[id] = s
 	}
@@ -154,18 +202,20 @@ func (f *spots) clear(s mapSpot) float64 {
 	return d
 }
 
-// free is a place away from every device, as close as there is one to those of
-// near; the least crowded there is when there is none.
-func (f *spots) free(near []mapSpot) mapSpot {
+// free is a place away from every device that ok takes, as close as there is
+// one to those of near; the least crowded there is when there is none.
+func (f *spots) free(near []mapSpot, ok func(mapSpot) bool) mapSpot {
 	in := func(v, side float64) float64 { return min(max(v, spotMargin), max(side-spotMargin, spotMargin)) }
 	best, room := mapSpot{X: f.w / 2, Y: f.h / 2}, -1.0
-	try := func(x, y float64) (mapSpot, bool) {
-		s := mapSpot{X: in(x, f.w), Y: in(y, f.h)}
+	try := func(x, y float64) (s mapSpot, crowded, good bool) {
+		s = mapSpot{X: in(x, f.w), Y: in(y, f.h)}
 		d := f.clear(s)
-		if d > room {
+		crowded = d < spotRoom*0.99
+		good = !crowded && ok(s)
+		if d > room && (crowded || good) {
 			best, room = s, d
 		}
-		return s, d >= spotRoom*0.99
+		return s, crowded, good
 	}
 	if len(near) > 0 {
 		var x, y float64
@@ -176,7 +226,7 @@ func (f *spots) free(near []mapSpot) mapSpot {
 			for i := range 16 {
 				a := 2 * math.Pi * float64(i) / 16
 				r := spotRoom * float64(ring+2) / 2
-				if s, ok := try(x+r*math.Cos(a), y+r*math.Sin(a)); ok {
+				if s, _, good := try(x+r*math.Cos(a), y+r*math.Sin(a)); good {
 					return s
 				}
 			}
@@ -184,9 +234,15 @@ func (f *spots) free(near []mapSpot) mapSpot {
 	}
 	const step = spotRoom / 2
 	across, down := int(max(f.w-2*spotMargin, 0)/step)+1, int(max(f.h-2*spotMargin, 0)/step)+1
-	for ; f.next < across*down; f.next++ {
-		if s, ok := try(spotMargin+float64(f.next%across)*step, spotMargin+float64(f.next/across)*step); ok {
+	passed := true
+	for i := f.next; i < across*down; i++ {
+		s, crowded, good := try(spotMargin+float64(i%across)*step, spotMargin+float64(i/across)*step)
+		if good {
 			return s
+		}
+		// One that is another network's may do for the next device.
+		if passed = passed && crowded; passed {
+			f.next = i + 1
 		}
 	}
 	if room < 0 {

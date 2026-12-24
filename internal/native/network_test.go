@@ -142,21 +142,36 @@ func (f *fakeNetwork) MapPorts(sw string, gateways []string, resolveNames bool) 
 func (f *fakeNetwork) PortMapCancel() { f.note("ports cancel") }
 
 // ReadMap answers as the devices of f.seen do, those of f.silent apart.
-func (f *fakeNetwork) ReadMap(ctx context.Context, devices []string, hops int, links bool, progress func(app.TopologyProgress)) (app.MapReading, error) {
-	f.note("map " + strings.Join(devices, ",") + " " + strings.Repeat("h", hops) + map[bool]string{true: " links", false: ""}[links])
+func (f *fakeNetwork) ReadMap(ctx context.Context, round app.MapRound, progress func(app.TopologyProgress)) (app.MapReading, error) {
+	devices, links := round.Devices, round.Links
+	hops := "all"
+	if round.Hops != app.EveryHop {
+		hops = strings.Repeat("h", round.Hops)
+	}
+	note := "map " + strings.Join(devices, ",") + " " + hops + map[bool]string{true: " links", false: ""}[links]
+	if len(round.Except) > 0 {
+		note += " but " + strings.Join(round.Except, ",")
+	}
+	f.note(note)
 	f.netMu.Lock()
 	defer f.netMu.Unlock()
 	if f.netErr != nil {
 		return app.MapReading{}, f.netErr
 	}
-	r := app.MapReading{Answers: map[string]string{}, Walked: links}
+	r := app.MapReading{Answers: map[string]string{}, Walked: links, Unanswered: map[string]string{}}
 	for _, d := range devices {
 		r.Answers[d] = f.silent[d]
 	}
 	for _, s := range f.seen {
-		if links && f.silent[s.Address] == "" && (hops > 0 || slices.Contains(devices, s.Address)) {
+		asked := slices.Contains(devices, s.Address)
+		if !links || !asked && (round.Hops == 0 || slices.Contains(round.Except, s.Address)) {
+			continue
+		}
+		if why := f.silent[s.Address]; why == "" {
 			r.Seen = append(r.Seen, s)
 			progress(app.TopologyProgress{Walked: len(r.Seen)})
+		} else if !asked {
+			r.Unanswered[s.Address] = why
 		}
 	}
 	return r, nil

@@ -21,23 +21,31 @@ func netOf(devices int, links ...[2]int) topology.Graph {
 	return g
 }
 
+// placed gives the devices their places as a map without networks does.
+func placed(g topology.Graph, kept map[string]mapSpot, w, h float64) map[string]mapSpot {
+	if unsettled(g, kept) {
+		return layOut(g, linkedTo(g), w, h)
+	}
+	return placeDevices(g, kept, nil, w, h)
+}
+
 func TestADeviceKeepsItsPlace(t *testing.T) {
 	const w, h = 1200, 700
-	first := placeDevices(netOf(4), nil, w, h)
+	first := placed(netOf(4), nil, w, h)
 	for id, s := range first {
 		if !s.Alone {
 			t.Errorf("%s has no link and is settled: %+v", id, s)
 		}
 	}
 	// The links are known: laid out whole, since nobody placed anything.
-	drawn := placeDevices(netOf(4, [2]int{0, 1}, [2]int{1, 2}), first, w, h)
+	drawn := placed(netOf(4, [2]int{0, 1}, [2]int{1, 2}), first, w, h)
 	if drawn["d:0"] == first["d:0"] || drawn["d:0"].Alone || !drawn["d:3"].Alone {
 		t.Errorf("once linked: %+v, was %+v", drawn, first)
 	}
 	// One moved by hand; one linked since; two that are new, one behind the
 	// other.
 	drawn["d:0"] = mapSpot{X: 900, Y: 100}
-	after := placeDevices(netOf(6, [2]int{0, 1}, [2]int{1, 2}, [2]int{3, 0}, [2]int{5, 4}, [2]int{4, 0}), drawn, w, h)
+	after := placed(netOf(6, [2]int{0, 1}, [2]int{1, 2}, [2]int{3, 0}, [2]int{5, 4}, [2]int{4, 0}), drawn, w, h)
 	for _, id := range []string{"d:0", "d:1", "d:2"} {
 		if after[id] != drawn[id] {
 			t.Errorf("%s moved from %+v to %+v", id, drawn[id], after[id])
@@ -57,7 +65,7 @@ func TestADeviceKeepsItsPlace(t *testing.T) {
 		}
 	}
 	// Gone and back: the place it had, which the map keeps.
-	if again := placeDevices(netOf(6, [2]int{0, 1}), after, w, h); again["d:5"] != after["d:5"] {
+	if again := placed(netOf(6, [2]int{0, 1}), after, w, h); again["d:5"] != after["d:5"] {
 		t.Errorf("a device that lost its links moved: %+v", again["d:5"])
 	}
 }
@@ -73,12 +81,12 @@ func TestALargeMapIsPlacedAtOnce(t *testing.T) {
 		t.Errorf("the drawing is %v x %v", w, h)
 	}
 	start := time.Now()
-	kept := placeDevices(g, nil, w, h)
+	kept := placed(g, nil, w, h)
 	t.Log("300 devices laid out in", time.Since(start))
 	for i := range 40 {
 		delete(kept, fmt.Sprintf("d:%d", 100+i))
 	}
 	start = time.Now()
-	placeDevices(g, kept, w, h)
+	placed(g, kept, w, h)
 	t.Log("40 added in", time.Since(start))
 }

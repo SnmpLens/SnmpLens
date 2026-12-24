@@ -1254,6 +1254,20 @@ layout goes over what is linked only, the others in rows, or the devices without
 corner. The drawing grows with its devices, what is on it kept as arranged (`grow`), and a name too small to be read is
 not drawn: every target is on a map by default, and hundreds of them are drawn at every frame.
 
+**Its devices are gathered by network** (`topology.Networks`, `toponets.go`, `topogroups.go`). A device is in the network
+of the address it is ASKED at, or heard at, by its own mask, else the narrowest one another device gave around it, else a
+/24 or /64 marked `Assumed`; one asked at loopback, as the simulator's are, goes by its own addresses. The names given are
+the document's, by prefix, and so the same on every map. `layOutNetworks` lays each network out by itself and the
+networks as blocks, and runs again only when `anew` says so: never once a device has been placed by hand (`mapSpot.Hand`).
+What changes is seen moving (`topomotion.go`): `p.pos` is where a device IS and `motion.at` where it is drawn meanwhile,
+so nothing but the drawing reads the second, and a frame is asked for only until `motion.until`. A test holds a map
+`Still`, or what it clicks is on its way.
+
+Neighbours are followed as far as they go when asked (`app.EveryHop`), 500 devices at most, and then
+`Lifecycle.ReadMap` asks nobody but the targets, private addresses and those on a network of a device that answered
+(`near`): the provider's router names the provider's network, and the default community would follow. The classic window's
+map and the agent's keep three hops and 64 devices.
+
 ## Backup and restore
 
 *Settings → Backup* writes the configuration to one file and reads it back (`pkg/backup` for the format,

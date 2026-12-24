@@ -29,7 +29,7 @@ import (
 
 // mapSource is what the maps ask of the application.
 type mapSource interface {
-	ReadMap(ctx context.Context, devices []string, hops int, links bool, progress func(app.TopologyProgress)) (app.MapReading, error)
+	ReadMap(ctx context.Context, round app.MapRound, progress func(app.TopologyProgress)) (app.MapReading, error)
 	DeviceAlerts(devices map[string][]string) (map[string]storage.SourceAlerts, error)
 	AcknowledgeDevice(names []string, until string) error
 }
@@ -47,6 +47,11 @@ const (
 	// maxSpots bounds the places a map remembers, those of devices no longer
 	// on it included.
 	maxSpots = 4000
+	// maxNetworks bounds the networks given a name.
+	maxNetworks = 1000
+	// everyHop is the Depth of a map that follows its neighbours as far as
+	// they go.
+	everyHop = 4
 	// linksEvery is how often the neighbours are walked, however often the
 	// devices are asked: it costs a hundred times the question.
 	linksEvery = 5 * time.Minute
@@ -77,7 +82,11 @@ type netMap struct {
 	Depth     int      `json:"depth,omitempty"`
 	Followed  []string `json:"followed,omitempty"`
 	HideHeard bool     `json:"hideHeard,omitempty"`
-	Picture   string   `json:"picture,omitempty"`
+	// HideNetworks draws the devices without the network each is in, and
+	// ByNetwork says that their places were given by it.
+	HideNetworks bool   `json:"hideNetworks,omitempty"`
+	ByNetwork    bool   `json:"byNetwork,omitempty"`
+	Picture      string `json:"picture,omitempty"`
 	// Spots are places in a drawing of W by H.
 	W     float64            `json:"w,omitempty"`
 	H     float64            `json:"h,omitempty"`
@@ -89,6 +98,10 @@ type netMaps struct {
 	Every int       `json:"every,omitempty"` // seconds
 	Shown string    `json:"shown,omitempty"`
 	Maps  []*netMap `json:"maps"`
+	// Names are the names given to networks, the same on every map.
+	Names map[string]string `json:"names,omitempty"`
+	// Still draws what changes at once, with no animation.
+	Still bool `json:"still,omitempty"`
 }
 
 // mapSeen is what a device said the last time it answered, and when.
@@ -116,23 +129,38 @@ func readNetMaps(raw string) netMaps {
 		return false
 	})
 	d.Maps = d.Maps[:min(len(d.Maps), maxMaps)]
+	for prefix, name := range d.Names {
+		if name = cutName(name); name == "" || len(d.Names) > maxNetworks {
+			delete(d.Names, prefix)
+		} else {
+			d.Names[prefix] = name
+		}
+	}
 	size := func(f float64) bool { return f >= 100 && f <= 1e6 }
 	for _, m := range d.Maps {
-		if r := []rune(m.Name); len(r) > maxMapName {
-			m.Name = string(r[:maxMapName])
-		}
-		m.Depth = min(max(m.Depth, 0), 3)
+		m.Name = cutName(m.Name)
+		m.Depth = min(max(m.Depth, 0), everyHop)
 		if !size(m.W) || !size(m.H) {
 			m.W, m.H, m.Spots = 0, 0, nil
 		}
 		for id, s := range m.Spots {
-			m.Spots[id] = mapSpot{X: min(max(s.X, 0), m.W), Y: min(max(s.Y, 0), m.H), Alone: s.Alone}
+			s.X, s.Y = min(max(s.X, 0), m.W), min(max(s.Y, 0), m.H)
+			m.Spots[id] = s
 		}
 	}
 	if len(d.Maps) == 0 {
 		d.Maps = []*netMap{{ID: "1"}}
 	}
 	return d
+}
+
+// cutName is a name as it is kept.
+func cutName(name string) string {
+	name = strings.TrimSpace(name)
+	if r := []rune(name); len(r) > maxMapName {
+		return strings.TrimSpace(string(r[:maxMapName]))
+	}
+	return name
 }
 
 func readMapSeen(raw string) map[string]*mapSeen {
@@ -170,6 +198,9 @@ type mapsState struct {
 	ended, walked map[string]time.Time
 	moved         map[string]bool
 	warnings      map[string][]string
+	// unanswered are the neighbours of each map that did not answer when they
+	// were followed: they are asked again when the person asks.
+	unanswered map[string]map[string]string
 	// reading stops the round under way, round tells it from one given up.
 	reading  context.CancelFunc
 	round    int
@@ -187,7 +218,7 @@ type mapsState struct {
 	name                   widget.Editor
 	seeds                  targetPick
 	depth, picture         kit.Select
-	heard                  widget.Bool
+	heard, networks, moves widget.Bool
 	pictures               []string
 	refresh, stop          widget.Clickable
 	relayout, undo, svg    widget.Clickable
@@ -205,6 +236,7 @@ func (p *mapsState) ensure() {
 	p.name.SingleLine = true
 	p.answers, p.moved, p.warnings = map[string]string{}, map[string]bool{}, map[string][]string{}
 	p.ended, p.walked = map[string]time.Time{}, map[string]time.Time{}
+	p.unanswered = map[string]map[string]string{}
 	if p.doc.Maps == nil {
 		p.adoptDoc(readNetMaps(""), map[string]*mapSeen{})
 	}
@@ -245,6 +277,7 @@ func (p *mapsState) loadSetup() {
 		p.seeds.on[d] = true
 	}
 	p.depth.Selected, p.heard.Value = m.Depth, !m.HideHeard
+	p.networks.Value, p.moves.Value = !m.HideNetworks, !p.doc.Still
 	p.removing, p.before = false, nil
 	p.loadPicture()
 }
@@ -334,7 +367,17 @@ func (u *ui) topoUpdate(gtx C, book *app.TargetBook) {
 	u.mapRounds(gtx)
 	u.mapAlerts(gtx)
 
+	u.mapNetworkUpdate(gtx)
+	u.mapFindUpdate(gtx)
 	n := p.byID[p.selected]
+	if p.addTarget.Clicked(gtx) && n != nil && n.Address != "" {
+		u.addFound(n.Address, "")
+		if m := p.shown(); m.Some {
+			m.Devices = append(m.Devices, n.Address)
+			p.loadSetup()
+			p.mapChanged(m)
+		}
+	}
 	if p.sheet.Clicked(gtx) && n != nil && n.Address != "" {
 		u.openSheet(n.Address, "")
 	}
@@ -346,13 +389,13 @@ func (u *ui) topoUpdate(gtx C, book *app.TargetBook) {
 	}
 	if p.relayout.Clicked(gtx) {
 		m := p.shown()
-		p.before = &netMap{W: m.W, H: m.H, Spots: maps.Clone(m.Spots)}
+		p.before = &netMap{W: m.W, H: m.H, Spots: maps.Clone(m.Spots), ByNetwork: m.ByNetwork}
 		m.W, m.H, m.Spots, p.fresh = 0, 0, nil, true
 		p.touch(0)
 	}
 	if p.undo.Clicked(gtx) && p.before != nil {
 		m := p.shown()
-		m.W, m.H, m.Spots = p.before.W, p.before.H, p.before.Spots
+		m.W, m.H, m.Spots, m.ByNetwork = p.before.W, p.before.H, p.before.Spots, p.before.ByNetwork
 		p.before, p.fresh = nil, true
 		p.touch(0)
 	}
@@ -366,7 +409,7 @@ func (p *topoPage) showMap(m *netMap) {
 	p.giveUp()
 	p.doc.Shown = m.ID
 	p.loadSetup()
-	p.selected, p.drag, p.stale, p.fresh = "", nil, true, true
+	p.selected, p.net, p.drag, p.stale, p.fresh, p.placedIn = "", "", nil, true, true, nil
 	p.touch(0)
 }
 
@@ -430,11 +473,7 @@ func (p *topoPage) takePicture(name string) {
 func (u *ui) mapSetupUpdate(gtx C) {
 	p := &u.network.topo
 	m := p.shown()
-	name := strings.TrimSpace(p.name.Text())
-	if r := []rune(name); len(r) > maxMapName {
-		name = string(r[:maxMapName])
-	}
-	if name != m.Name {
+	if name := cutName(p.name.Text()); name != m.Name {
 		m.Name = name
 		p.touch(nameSettles)
 	}
@@ -449,7 +488,7 @@ func (u *ui) mapSetupUpdate(gtx C) {
 		}
 		p.mapChanged(m)
 	}
-	if p.depth.Update(gtx, 4) {
+	if p.depth.Update(gtx, everyHop+1) {
 		if m.Depth = p.depth.Selected; m.Depth == 0 {
 			m.Followed = nil
 		}
@@ -457,6 +496,14 @@ func (u *ui) mapSetupUpdate(gtx C) {
 	}
 	if p.heard.Update(gtx) {
 		m.HideHeard, p.stale = !p.heard.Value, true
+		p.touch(0)
+	}
+	if p.networks.Update(gtx) {
+		m.HideNetworks, p.fresh = !p.networks.Value, true
+		p.touch(0)
+	}
+	if p.moves.Update(gtx) {
+		p.doc.Still = !p.moves.Value
 		p.touch(0)
 	}
 	if p.picture.Update(gtx, len(p.pictures)+1) {
@@ -499,6 +546,7 @@ func (p *topoPage) mapChanged(m *netMap) {
 	p.giveUp()
 	delete(p.walked, m.ID)
 	delete(p.ended, m.ID)
+	delete(p.unanswered, m.ID)
 	p.stale = true
 	p.touch(0)
 }
@@ -559,6 +607,8 @@ func (p *topoPage) redraw() {
 		g.Nodes = slices.DeleteFunc(g.Nodes, func(n topology.Node) bool { return !n.Managed })
 		g.Links = slices.DeleteFunc(g.Links, func(l topology.Link) bool { return p.asked[l.A] == nil || p.asked[l.B] == nil })
 	}
+	p.sortNetworks(g, seen, at)
+	p.lanes = lanesOf(g.Links)
 	p.graph, p.byID = &g, make(map[string]*topology.Node, len(g.Nodes))
 	for i := range g.Nodes {
 		n := &g.Nodes[i]
@@ -590,19 +640,21 @@ func (m *netMap) grow(k float64) {
 }
 
 // settle gives every device its place, on a drawing of the canvas's size when
-// the map has none yet; w and h are the canvas's, in dp.
+// the map is laid out whole; w and h are the canvas's, in dp.
 func (u *ui) settle(w, h float64) {
 	p := &u.network.topo
 	m := p.shown()
 	p.fresh = false
+	w, h = max(w, 100), max(h, 100)
 	if pic := u.picture(m.Picture); pic != nil && pic.ready {
 		s := pic.src.Src.Size()
 		aspect := float64(s.X) / float64(max(s.Y, 1))
+		w, h = math.Sqrt(pictureArea*aspect), math.Sqrt(pictureArea/aspect)
 		if m.H == 0 || math.Abs(m.W/m.H-aspect) > 1e-6 {
-			k := max(pictureArea, mapRoom(len(p.graph.Nodes)))
-			nw, nh := math.Sqrt(k*aspect), math.Sqrt(k/aspect)
+			nw, nh := mapSize(len(p.graph.Nodes), w, h)
 			for id, s := range m.Spots {
-				m.Spots[id] = mapSpot{X: s.X * nw / m.W, Y: s.Y * nh / m.H, Alone: s.Alone}
+				s.X, s.Y = s.X*nw/m.W, s.Y*nh/m.H
+				m.Spots[id] = s
 			}
 			m.W, m.H = nw, nh
 			p.touch(0)
@@ -610,15 +662,8 @@ func (u *ui) settle(w, h float64) {
 	} else if pic != nil && !pic.missing {
 		p.fresh = true // once the picture is read
 	}
-	if m.W == 0 {
-		m.W, m.H = mapSize(len(p.graph.Nodes), max(w, 100), max(h, 100))
-	}
 	if m.Spots == nil {
 		m.Spots = map[string]mapSpot{}
-	}
-	if k := math.Sqrt(mapRoom(len(p.graph.Nodes)) / (m.W * m.H)); k > outgrown {
-		m.grow(k)
-		p.touch(0)
 	}
 	for _, n := range p.graph.Nodes {
 		if _, ok := m.Spots[n.ID]; ok {
@@ -631,14 +676,40 @@ func (u *ui) settle(w, h float64) {
 			}
 		}
 	}
+	of := p.netOf
+	if m.HideNetworks {
+		of = nil
+	}
+	var places map[string]mapSpot
+	if p.anew(m, of) {
+		if m.ByNetwork = of != nil; m.ByNetwork {
+			k := 1.0
+			places, k = layOutNetworks(*p.graph, linkedTo(*p.graph), of, w, h)
+			m.W, m.H = w*k, h*k
+		} else {
+			m.W, m.H = mapSize(len(p.graph.Nodes), w, h)
+			places = layOut(*p.graph, linkedTo(*p.graph), m.W, m.H)
+		}
+		m.Spots, p.hues = map[string]mapSpot{}, nil
+		p.touch(0)
+	} else {
+		missing := slices.ContainsFunc(p.graph.Nodes, func(n topology.Node) bool { _, ok := m.Spots[n.ID]; return !ok })
+		if k := math.Sqrt(mapRoom(len(p.graph.Nodes)) / (m.W * m.H)); missing && k > outgrown {
+			m.grow(k)
+			p.touch(0)
+		}
+		places = placeDevices(*p.graph, m.Spots, of, m.W, m.H)
+	}
+	p.placedIn = of
 	p.w, p.h, p.pos = m.W, m.H, make(map[string]*topoPoint, len(p.graph.Nodes))
-	for id, s := range placeDevices(*p.graph, m.Spots, m.W, m.H) {
+	for id, s := range places {
 		p.pos[id] = &topoPoint{s.X, s.Y}
 		if m.Spots[id] != s {
 			m.Spots[id] = s
 			p.touch(0)
 		}
 	}
+	p.colourNetworks()
 	if len(m.Spots) > maxSpots {
 		maps.DeleteFunc(m.Spots, func(id string, _ mapSpot) bool { return p.byID[id] == nil })
 	}
@@ -647,7 +718,7 @@ func (u *ui) settle(w, h float64) {
 // moveTo is a device put somewhere by hand.
 func (p *topoPage) moveTo(id string, at topoPoint) {
 	p.pos[id] = &at
-	p.shown().Spots[id] = mapSpot{X: at.X, Y: at.Y}
+	p.shown().Spots[id] = mapSpot{X: at.X, Y: at.Y, Hand: true}
 	p.before = nil
 	p.touch(0)
 }
@@ -662,7 +733,7 @@ func (u *ui) mapRounds(gtx C) {
 	}
 	devices := p.devicesOf(m)
 	if p.refresh.Clicked(gtx) && p.reading == nil && len(devices) > 0 {
-		u.readMap(m, devices, true)
+		u.readMap(m, devices, true, true)
 		return
 	}
 	every := mapPeriods[p.every.Selected]
@@ -673,12 +744,12 @@ func (u *ui) mapRounds(gtx C) {
 		gtx.Execute(op.InvalidateCmd{At: due})
 		return
 	}
-	u.readMap(m, devices, p.moved[m.ID] || gtx.Now.Sub(p.walked[m.ID]) >= linksEvery)
+	u.readMap(m, devices, p.moved[m.ID] || gtx.Now.Sub(p.walked[m.ID]) >= linksEvery, false)
 }
 
 // readMap is a round: every device asked, and with links the neighbours of
-// those that answer walked.
-func (u *ui) readMap(m *netMap, devices []string, links bool) {
+// those that answer walked. asked is one the person asked for.
+func (u *ui) readMap(m *netMap, devices []string, links, asked bool) {
 	p := &u.network.topo
 	if !links {
 		for _, f := range m.Followed {
@@ -690,9 +761,16 @@ func (u *ui) readMap(m *netMap, devices []string, links bool) {
 	ctx, cancel := context.WithCancel(context.Background())
 	p.reading, p.progress = cancel, nil
 	p.round++
-	round, id, depth, src := p.round, m.ID, m.Depth, u.app
+	if asked {
+		delete(p.unanswered, m.ID)
+	}
+	ask := app.MapRound{Devices: devices, Links: links, Hops: m.Depth, Except: slices.Sorted(maps.Keys(p.unanswered[m.ID]))}
+	if m.Depth == everyHop {
+		ask.Hops = app.EveryHop
+	}
+	round, id, src := p.round, m.ID, u.app
 	go func() {
-		r, err := src.ReadMap(ctx, devices, depth, links, func(pr app.TopologyProgress) {
+		r, err := src.ReadMap(ctx, ask, func(pr app.TopologyProgress) {
 			u.m.post(func() {
 				if p.round == round {
 					p.progress = &pr
@@ -711,6 +789,9 @@ func (u *ui) readMap(m *netMap, devices []string, links bool) {
 			p.ended[id] = time.Now()
 			if err == nil {
 				p.took(id, r)
+				if asked {
+					p.motion.pulseAll(p, time.Now())
+				}
 			}
 		})
 	}()
@@ -722,6 +803,7 @@ func (p *topoPage) took(id string, r app.MapReading) {
 	for address, why := range r.Answers {
 		if was, asked := p.answers[address]; asked && (was == "") != (why == "") {
 			moved = true
+			p.motion.changed(address)
 		}
 		p.answers[address] = why
 		if k := p.seen[address]; why == "" && k != nil {
@@ -738,8 +820,20 @@ func (p *topoPage) took(id string, r app.MapReading) {
 		return
 	}
 	m := p.doc.Maps[i]
-	devices := p.devicesOf(m)
+	devices, followed := p.devicesOf(m), m.Followed
 	m.Followed = nil
+	if p.unanswered[id] == nil {
+		p.unanswered[id] = map[string]string{}
+	}
+	for address, why := range r.Unanswered {
+		if slices.Contains(followed, address) {
+			// It did once: it is on the map, and does not answer.
+			m.Followed, p.answers[address] = append(m.Followed, address), why
+		} else {
+			p.unanswered[id][address] = why
+		}
+	}
+	slices.Sort(m.Followed)
 	for _, s := range r.Seen {
 		p.seen[s.Address] = &mapSeen{s, now}
 		p.answers[s.Address] = ""

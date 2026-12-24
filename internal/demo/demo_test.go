@@ -115,7 +115,7 @@ func TestTheBenchIsMadeWhole(t *testing.T) {
 		}
 	}
 
-	read, err := l.ReadMap(ctx, []string{net.JoinHostPort(addrs[0], strconv.Itoa(port))}, 2, true, nil)
+	read, err := l.ReadMap(ctx, app.MapRound{Devices: []string{net.JoinHostPort(addrs[0], strconv.Itoa(port))}, Hops: app.EveryHop, Links: true}, nil)
 	if err != nil {
 		t.Fatal(err)
 	}

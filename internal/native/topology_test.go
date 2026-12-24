@@ -49,6 +49,9 @@ func openMap(t *testing.T) (*shell, *topoPage) {
 	s.u.adoptDocuments(map[string]string{})
 	p := &s.u.network.topo
 	s.settle("the documents", func() bool { return p.adopted && p.pos != nil })
+	// What is drawn is where it is, at every frame; the motion has a test.
+	p.doc.Still, p.fresh = true, true
+	s.frame()
 	return s, p
 }
 
@@ -58,6 +61,23 @@ func (p *topoPage) states() map[string]mapState {
 		out[p.graph.Nodes[i].ID] = p.stateOf(&p.graph.Nodes[i])
 	}
 	return out
+}
+
+// canvas is where the map's canvas is in the window, and a place beside the
+// devices, a press at which said it.
+func (s *shell) canvas() (corner, probe f32.Point) {
+	s.t.Helper()
+	p := &s.u.network.topo
+	probe = f32.Pt(float32(s.size.X)-60, float32(s.size.Y)-200)
+	s.r.Queue(pointer.Event{Kind: pointer.Press, Source: pointer.Mouse, Buttons: pointer.ButtonPrimary, Position: probe})
+	s.frame()
+	if p.drag == nil || p.drag.node != "" {
+		s.t.Fatalf("a press beside the devices: %+v", p.drag)
+	}
+	local := f32.Pt(p.origin.X+p.fit*float32(p.drag.from.X), p.origin.Y+p.fit*float32(p.drag.from.Y))
+	s.r.Queue(pointer.Event{Kind: pointer.Release, Source: pointer.Mouse, Buttons: pointer.ButtonPrimary, Position: probe})
+	s.frame()
+	return probe.Sub(local), probe
 }
 
 func (s *shell) kept() netMaps {
@@ -98,17 +118,7 @@ func TestANetworkIsMapped(t *testing.T) {
 		}
 	}
 
-	// Where the canvas is in the window: a press beside the devices says.
-	probe := f32.Pt(float32(s.size.X)-60, float32(s.size.Y)-200)
-	s.r.Queue(pointer.Event{Kind: pointer.Press, Source: pointer.Mouse, Buttons: pointer.ButtonPrimary, Position: probe})
-	s.frame()
-	if p.drag == nil || p.drag.node != "" {
-		t.Fatalf("a press beside the devices: %+v", p.drag)
-	}
-	local := f32.Pt(p.origin.X+p.fit*float32(p.drag.from.X), p.origin.Y+p.fit*float32(p.drag.from.Y))
-	corner := probe.Sub(local)
-	s.r.Queue(pointer.Event{Kind: pointer.Release, Source: pointer.Mouse, Buttons: pointer.ButtonPrimary, Position: probe})
-	s.frame()
+	corner, probe := s.canvas()
 	at := func(id string) f32.Point {
 		q := p.pos[id]
 		return corner.Add(f32.Pt(p.origin.X+p.fit*float32(p.view.x+q.X*p.view.scale), p.origin.Y+p.fit*float32(p.view.y+q.Y*p.view.scale)))
@@ -377,7 +387,7 @@ func TestThereAreSeveralMaps(t *testing.T) {
 func TestADocumentOfMapsIsReadWithinBounds(t *testing.T) {
 	d := readNetMaps(`{"every":7,"shown":"x","maps":[null,{"id":""},{"id":"a","depth":9,"w":1e9,"h":5,"spots":{"d:1":{"x":1,"y":1}}},
 		{"id":"a"},{"id":"b","w":800,"h":600,"spots":{"d:1":{"x":-5,"y":9000}}}]}`)
-	if d.Every != 0 || len(d.Maps) != 2 || d.Maps[0].Depth != 3 || d.Maps[0].W != 0 || d.Maps[0].Spots != nil ||
+	if d.Every != 0 || len(d.Maps) != 2 || d.Maps[0].Depth != everyHop || d.Maps[0].W != 0 || d.Maps[0].Spots != nil ||
 		d.Maps[1].Spots["d:1"] != (mapSpot{X: 0, Y: 600}) {
 		t.Errorf("%+v %+v %+v", d, d.Maps[0], d.Maps[1])
 	}

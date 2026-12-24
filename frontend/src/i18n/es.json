@@ -2914,7 +2914,31 @@
       "more": "y {count} más",
       "events": "Sus eventos",
       "heard": "{count, plural, one {# solo nombrado por un vecino} other {# solo nombrados por un vecino}}",
-      "refresh": "Actualizar"
+      "refresh": "Actualizar",
+      "all": "Todo",
+      "animate": "Animar los cambios",
+      "assumed": "Ningún equipo ha dado el tamaño de esta red: se supone un /{bits}.",
+      "depthHint": "Se sigue a un vecino en la dirección de gestión que da LLDP o CDP, y se le consulta con sus propias credenciales si es un destino, o con las predeterminadas si no. {count} equipos como máximo.",
+      "everyHop": "Tan lejos como sea posible",
+      "everyHopHint": "Aparte de los destinos, solo se consultan las direcciones privadas o las de una red en la que esté un equipo del mapa. Un vecino que no responde se vuelve a consultar al pulsar Actualizar.",
+      "find": "Buscar un equipo…",
+      "follow": "{count, plural, one {Seguir # vecino} other {Seguir # vecinos}}",
+      "followHint": "Pregunta a los vecinos que dieron su dirección cuáles son los suyos: un salto más.",
+      "found": "{count, plural, =0 {ninguno encontrado} one {# encontrado} other {# encontrados}}",
+      "help": "Arrastre para mover el mapa, un equipo o una red por su nombre; use la rueda para ampliar. Haga clic en un equipo para ver sus enlaces, en una red para darle un nombre.",
+      "netDevices": "{count, plural, one {# equipo} other {# equipos}}",
+      "netEmpty": "Ya no hay ningún equipo del mapa en esta red.",
+      "netName": "Dar un nombre a esta red",
+      "networks": "Redes",
+      "networksHint": "Se encuentran a partir de las direcciones y máscaras que dan los equipos. Haga clic en una del mapa para darle un nombre: es el mismo en todos los mapas.",
+      "noNeighbours": "No nombra a ningún vecino: puede que LLDP o CDP esté desactivado, o que no se pueda leer con estas credenciales.",
+      "routedBy": "Enrutada por",
+      "showIt": "Mostrarla",
+      "showNetworks": "Rodear los equipos de cada red",
+      "whole": "Todo el mapa",
+      "muted": "{count, plural, one {# seguido sin respuesta} other {# seguidos sin respuesta}}",
+      "mutedHint": "Vecinos a los que se preguntó por los suyos y no respondieron: haga clic en uno para saber por qué. Actualizar vuelve a consultarlos.",
+      "mutedNow": "Consultado, sin respuesta: {why}"
     }
   }
 }

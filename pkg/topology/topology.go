@@ -23,11 +23,13 @@ package topology
 
 import (
 	"net"
+	"net/netip"
 	"sort"
 	"strings"
 	"unicode"
 
 	"SnmpLens/pkg/enterprise"
+	"SnmpLens/pkg/netaddr"
 	"SnmpLens/pkg/portmap"
 )
 
@@ -36,14 +38,19 @@ const (
 	sysObjectID    = "1.3.6.1.2.1.1.2"
 	sysName        = "1.3.6.1.2.1.1.5"
 	sysServices    = "1.3.6.1.2.1.1.7"
+	ipForwarding   = "1.3.6.1.2.1.4.1"
 	ipAdEntAddr    = "1.3.6.1.2.1.4.20.1.1"
-	lldpLocChassis = "1.0.8802.1.1.2.1.3.1" // subtype .1, then the ID .2
-	lldpLocCapsOn  = "1.0.8802.1.1.2.1.3.6"
+	ipAdEntNetMask = "1.3.6.1.2.1.4.20.1.3"
+	// ipAddressPrefix is in the table that replaced the one above, the only one
+	// some agents answer, and for IPv6 the only one there is.
+	ipAddressPrefix = "1.3.6.1.2.1.4.34.1.5"
+	lldpLocChassis  = "1.0.8802.1.1.2.1.3.1" // subtype .1, then the ID .2
+	lldpLocCapsOn   = "1.0.8802.1.1.2.1.3.6"
 )
 
 // Roots are what to walk on each device: who it is, and whom it hears.
 var Roots = []string{
-	sysDescr, sysObjectID, sysName, sysServices, ipAdEntAddr,
+	sysDescr, sysObjectID, sysName, sysServices, ipForwarding, ipAdEntAddr, ipAdEntNetMask, ipAddressPrefix,
 	"1.0.8802.1.1.2.1.3.1", "1.0.8802.1.1.2.1.3.2", lldpLocCapsOn,
 	"1.3.6.1.2.1.31.1.1.1.1", "1.3.6.1.2.1.2.2.1.2", "1.3.6.1.2.1.17.1.4.1.2",
 	"1.0.8802.1.1.2.1.3.7.1", "1.0.8802.1.1.2.1.4.1.1", "1.0.8802.1.1.2.1.4.2.1",
@@ -105,8 +112,15 @@ type Sighting struct {
 	ObjectID string `json:"objectId,omitempty"`
 	Chassis  string `json:"chassis,omitempty"`
 	// Addresses are those the device answers on, Address not among them.
-	Addresses  []string `json:"addresses,omitempty"`
-	Neighbours []Heard  `json:"neighbours,omitempty"`
+	Addresses []string `json:"addresses,omitempty"`
+	// Networks are its addresses with the length of their network's prefix,
+	// "10.0.0.1/24", of those whose mask it gives.
+	Networks []string `json:"networks,omitempty"`
+	// Routes says that it forwards what is not for it.
+	Routes bool `json:"routes,omitempty"`
+	// IP is what Address resolved to, when it is a name.
+	IP         string  `json:"ip,omitempty"`
+	Neighbours []Heard `json:"neighbours,omitempty"`
 	// Silent is a device that did not answer the last time it was asked: of
 	// this moment, and not kept.
 	Silent bool `json:"-"`
@@ -146,6 +160,7 @@ func See(d Device) Sighting {
 	var chassisRaw any
 	var services int
 	var caps []byte
+	var masks addressMasks
 	for _, p := range d.Walk {
 		name := strings.TrimPrefix(p.Name, ".")
 		switch {
@@ -163,10 +178,22 @@ func See(d Device) Sighting {
 			chassisRaw = p.Value
 		case name == lldpLocCapsOn+".0":
 			caps, _ = p.Value.([]byte)
+		case name == ipForwarding+".0":
+			s.Routes = num(p.Value) == 1
 		case strings.HasPrefix(name, ipAdEntAddr+"."):
-			if ip, ok := p.Value.(string); ok && ip != "" && ip != d.Address && !strings.HasPrefix(ip, "127.") {
-				s.Addresses = append(s.Addresses, ip)
-			}
+			masks.add(str(p.Value), -1)
+		case strings.HasPrefix(name, ipAdEntNetMask+"."):
+			masks.add(name[len(ipAdEntNetMask)+1:], netaddr.MaskBits(str(p.Value)))
+		case strings.HasPrefix(name, ipAddressPrefix+"."):
+			masks.addRow(name[len(ipAddressPrefix)+1:], str(p.Value))
+		}
+	}
+	for _, a := range masks {
+		if ip := a.addr.String(); ip != d.Address {
+			s.Addresses = append(s.Addresses, ip)
+		}
+		if a.bits > 0 {
+			s.Networks = append(s.Networks, netip.PrefixFrom(a.addr, a.bits).String())
 		}
 	}
 	if chassisRaw != nil {

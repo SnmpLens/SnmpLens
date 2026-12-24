@@ -25,7 +25,7 @@ func TestAMapFollowsItsDevices(t *testing.T) {
 	}
 	ctx := context.Background()
 
-	r, err := life.ReadMap(ctx, []string{sw, router, gone}, 0, false, nil)
+	r, err := life.ReadMap(ctx, MapRound{Devices: []string{sw, router, gone}}, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -33,7 +33,7 @@ func TestAMapFollowsItsDevices(t *testing.T) {
 		t.Fatalf("asked alone: %+v", r)
 	}
 	walked := 0
-	if r, err = life.ReadMap(ctx, []string{sw, router, gone}, 0, true, func(p TopologyProgress) { walked = p.Walked }); err != nil {
+	if r, err = life.ReadMap(ctx, MapRound{Devices: []string{sw, router, gone}, Links: true}, func(p TopologyProgress) { walked = p.Walked }); err != nil {
 		t.Fatal(err)
 	}
 	if walked != 2 || len(r.Seen) != 2 || len(r.Warnings) != 0 {
@@ -64,7 +64,7 @@ func TestAMapFollowsItsDevices(t *testing.T) {
 
 	stopped, stop := context.WithCancel(ctx)
 	stop()
-	if _, err := life.ReadMap(stopped, []string{sw}, 0, true, nil); err == nil {
+	if _, err := life.ReadMap(stopped, MapRound{Devices: []string{sw}, Links: true}, nil); err == nil {
 		t.Error("a round given up gave an answer")
 	}
 }

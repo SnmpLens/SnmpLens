@@ -1,0 +1,549 @@
+package native
+
+import (
+	"cmp"
+	"maps"
+	"math"
+	"slices"
+	"strings"
+
+	"SnmpLens/pkg/topology"
+)
+
+// The devices of a map gathered by network: each network laid out by itself,
+// round, then the networks by the links between them, none over another.
+
+const (
+	// areaPad is how far a network's outline runs from its devices, and
+	// areaDrop how much lower than them, for the names under them.
+	areaPad, areaDrop = 48.0, 8.0
+	// blockPad is the room of a network past its farthest device, blockGap
+	// between two of them, where the name of one is.
+	blockPad, blockGap = areaPad + areaDrop, 46.0
+)
+
+// block is what is placed as one: a network's devices, or a device in none.
+type block struct {
+	ids []string
+	// at is where each device is from the middle, and r how far the block
+	// reaches around it.
+	at   []topoPoint
+	r    float64
+	x, y float64
+}
+
+// layOutNetworks places a whole map by network. of has the network of each
+// device that is in one. The drawing is made k times as wide and as high as w
+// and h when they do not have the room.
+func layOutNetworks(g topology.Graph, linked map[string][]string, of map[string]string, w, h float64) (map[string]mapSpot, float64) {
+	var blocks []*block
+	var alone []string
+	in, byNet := map[string]int{}, map[string]int{}
+	for _, n := range g.Nodes {
+		net := of[n.ID]
+		i, ok := byNet[net]
+		switch {
+		case net == "" && len(linked[n.ID]) == 0:
+			alone = append(alone, n.ID)
+			continue
+		case net == "" || !ok:
+			i = len(blocks)
+			blocks = append(blocks, &block{})
+			if net != "" {
+				byNet[net] = i
+			}
+		}
+		blocks[i].ids = append(blocks[i].ids, n.ID)
+		in[n.ID] = i
+	}
+	ties := make([]map[int]int, len(blocks))
+	for i := range ties {
+		ties[i] = map[int]int{}
+	}
+	for _, l := range g.Links {
+		a, okA := in[l.A]
+		b, okB := in[l.B]
+		if okA && okB && a != b {
+			ties[a][b]++
+			ties[b][a]++
+		}
+	}
+	for _, b := range blocks {
+		b.arrange(g, linked, of[b.ids[0]] != "")
+	}
+	placeBlocks(blocks, ties, w/h)
+	turnBlocks(blocks, linked, in)
+	if swapInBlocks(blocks, linked, in) {
+		turnBlocks(blocks, linked, in)
+	}
+
+	// What is linked to nothing and in no network is in rows under the rest.
+	minX, minY, maxX, maxY := bounds(blocks)
+	row := max(1, int((max(maxX-minX, w-2*spotMargin))/rowStep))
+	rows := (len(alone) + row - 1) / row
+	k := max(1, (maxX-minX)/w, (maxY-minY+float64(rows)*rowHeight)/h)
+	w, h = w*k, h*k
+	dx, dy := w/2-(minX+maxX)/2, (h-float64(rows)*rowHeight)/2-(minY+maxY)/2
+	out := make(map[string]mapSpot, len(g.Nodes))
+	for _, b := range blocks {
+		for i, id := range b.ids {
+			out[id] = mapSpot{X: b.x + b.at[i].X + dx, Y: b.y + b.at[i].Y + dy, Alone: len(linked[id]) == 0}
+		}
+	}
+	top := maxY + dy
+	for i, id := range alone {
+		n := min(row, len(alone)-i/row*row)
+		out[id] = mapSpot{X: w/2 + (float64(i%row)-float64(n-1)/2)*rowStep, Y: top + (float64(i/row)+0.5)*rowHeight, Alone: true}
+	}
+	return out, k
+}
+
+// arrange places a block's devices around its middle: those linked to each
+// other by the forces between them, the others around, as close as their names
+// allow.
+func (b *block) arrange(g topology.Graph, linked map[string][]string, network bool) {
+	n := len(b.ids)
+	b.at = make([]topoPoint, n)
+	if n == 1 {
+		if b.r = spotRoom * 0.45; network {
+			b.r = blockPad
+		}
+		return
+	}
+	inside := make(map[string]int, n)
+	for i, id := range b.ids {
+		inside[id] = i
+	}
+	sub := topology.Graph{}
+	for _, l := range g.Links {
+		_, okA := inside[l.A]
+		_, okB := inside[l.B]
+		if okA && okB && l.A != l.B {
+			sub.Links = append(sub.Links, l)
+		}
+	}
+	tied := map[int]bool{}
+	for _, l := range sub.Links {
+		tied[inside[l.A]], tied[inside[l.B]] = true, true
+	}
+	var rest []int
+	for i, id := range b.ids {
+		if tied[i] {
+			sub.Nodes = append(sub.Nodes, topology.Node{ID: id})
+		} else {
+			rest = append(rest, i)
+		}
+	}
+	place := spots{taken: map[[2]int][]mapSpot{}}
+	if m := len(sub.Nodes); m > 0 {
+		side := math.Sqrt(mapRoom(m)) + 2*spotMargin
+		at := topoLayout(sub, side, side)
+		// The forces leave two devices as close as their links pull them:
+		// apart enough to read both names, the whole is made wider.
+		near := math.Inf(1)
+		for i, p := range sub.Nodes {
+			for _, q := range sub.Nodes[i+1:] {
+				near = min(near, math.Hypot(at[p.ID].X-at[q.ID].X, at[p.ID].Y-at[q.ID].Y))
+			}
+		}
+		k := min(max(spotRoom*0.95/max(near, 1), 1), 2.5)
+		for _, p := range sub.Nodes {
+			q := topoPoint{(at[p.ID].X - side/2) * k, (at[p.ID].Y - side/2) * k}
+			b.at[inside[p.ID]] = q
+			place.take(mapSpot{X: q.X, Y: q.Y})
+		}
+	}
+	if len(rest) > 0 {
+		for _, p := range lattice(n + 6*len(sub.Nodes)) {
+			if len(rest) == 0 {
+				break
+			}
+			if s := (mapSpot{X: p.X, Y: p.Y}); place.clear(s) >= spotRoom*0.95 {
+				b.at[rest[0]], rest = p, rest[1:]
+				place.take(s)
+			}
+		}
+	}
+	// Its middle is the middle of what it covers.
+	minX, minY, maxX, maxY := math.Inf(1), math.Inf(1), math.Inf(-1), math.Inf(-1)
+	for _, p := range b.at {
+		minX, minY, maxX, maxY = min(minX, p.X), min(minY, p.Y), max(maxX, p.X), max(maxY, p.Y)
+	}
+	for i := range b.at {
+		b.at[i].X -= (minX + maxX) / 2
+		b.at[i].Y -= (minY + maxY) / 2
+		b.r = max(b.r, math.Hypot(b.at[i].X, b.at[i].Y))
+	}
+	b.r += blockPad
+}
+
+// lattice is at least n places a device's room apart from each other, the
+// closest to the middle first.
+func lattice(n int) []topoPoint {
+	reach := int(math.Sqrt(float64(n))) + 2
+	var out []topoPoint
+	for row := -reach; row <= reach; row++ {
+		for col := -reach; col <= reach; col++ {
+			x := float64(col) * spotRoom
+			if row%2 != 0 {
+				x += spotRoom / 2
+			}
+			out = append(out, topoPoint{x, float64(row) * spotRoom * math.Sqrt(3) / 2})
+		}
+	}
+	slices.SortStableFunc(out, func(a, b topoPoint) int {
+		return cmp.Or(cmp.Compare(math.Round(a.X*a.X+a.Y*a.Y), math.Round(b.X*b.X+b.Y*b.Y)), cmp.Compare(a.Y, b.Y), cmp.Compare(a.X, b.X))
+	})
+	return out
+}
+
+// placeBlocks places the blocks by the links between them, on a drawing aspect
+// times as wide as high: from a spiral around the one with the most links,
+// pulled together by their links and pushed apart where they would touch.
+func placeBlocks(blocks []*block, ties []map[int]int, aspect float64) {
+	n := len(blocks)
+	if n < 2 {
+		return
+	}
+	weight := func(i int) int {
+		w := 0
+		for _, c := range ties[i] {
+			w += c
+		}
+		return w
+	}
+	heavier := func(a, b int) int {
+		return cmp.Or(weight(b)-weight(a), len(blocks[b].ids)-len(blocks[a].ids), a-b)
+	}
+	order, seen := make([]int, 0, n), make([]bool, n)
+	starts := make([]int, n)
+	for i := range starts {
+		starts[i] = i
+	}
+	slices.SortFunc(starts, heavier)
+	for _, s := range starts {
+		if seen[s] {
+			continue
+		}
+		seen[s] = true
+		order = append(order, s)
+		for at := len(order) - 1; at < len(order); at++ {
+			next := slices.SortedFunc(maps.Keys(ties[order[at]]), heavier)
+			for _, o := range next {
+				if !seen[o] {
+					seen[o] = true
+					order = append(order, o)
+				}
+			}
+		}
+	}
+	area := 0.0
+	for _, b := range blocks {
+		area += (2*b.r + blockGap) * (2*b.r + blockGap)
+	}
+	spread := math.Sqrt(area / float64(n))
+	wide := math.Sqrt(aspect)
+	for i, o := range order {
+		a, r := float64(i)*2.39996, spread*0.6*math.Sqrt(float64(i))
+		blocks[o].x, blocks[o].y = r*math.Cos(a)*wide, r*math.Sin(a)/wide
+	}
+
+	most := float64(max(weight(starts[0]), 1))
+	steps := 400
+	if n > 100 {
+		steps = max(60, 400*100*100/(n*n))
+	}
+	move := make([]topoPoint, n)
+	for step := range steps {
+		clear(move)
+		heat := spread * 0.5 * (1 - float64(step)/float64(steps))
+		for i := range n {
+			for j := i + 1; j < n; j++ {
+				a, b := blocks[i], blocks[j]
+				dx, dy := a.x-b.x, a.y-b.y
+				d := math.Hypot(dx, dy)
+				if d < 0.01 {
+					dx, dy, d = float64(i-j), 0.5, math.Hypot(float64(i-j), 0.5)
+				}
+				gap := d - a.r - b.r
+				push := 0.0
+				if gap < blockGap {
+					push = (blockGap - gap) / 2
+				} else {
+					push = blockGap * blockGap / gap * 0.5
+				}
+				if c := ties[i][j]; c > 0 && gap > blockGap {
+					push -= (gap - blockGap) * 0.12 * (1 + math.Log(float64(c)))
+				}
+				move[i].X += dx / d * push
+				move[i].Y += dy / d * push
+				move[j].X -= dx / d * push
+				move[j].Y -= dy / d * push
+			}
+		}
+		for i, b := range blocks {
+			// Towards the middle, more so along the drawing's short side, and
+			// for the one the others hang from.
+			pull := 0.03 * (1 + 6*math.Pow(float64(weight(i))/most, 3))
+			m := topoPoint{move[i].X - b.x*pull/wide, move[i].Y - b.y*pull*wide}
+			if d := math.Hypot(m.X, m.Y); d > heat {
+				m.X, m.Y = m.X/d*heat, m.Y/d*heat
+			}
+			b.x += m.X
+			b.y += m.Y
+		}
+	}
+	parted(blocks, 300)
+
+	// The forces make it round: brought to the drawing's shape, as far as the
+	// blocks have room beside each other.
+	hub := blocks[starts[0]]
+	for range 40 {
+		minX, minY, maxX, maxY := bounds(blocks)
+		if (maxX-minX)/(maxY-minY) > aspect*0.95 {
+			break
+		}
+		was, mid := make([]topoPoint, n), topoPoint{hub.x, hub.y}
+		for i, b := range blocks {
+			was[i] = topoPoint{b.x, b.y}
+			b.x, b.y = (b.x-mid.X)*1.01, (b.y-mid.Y)*0.95
+		}
+		if parted(blocks, 60); !fits(blocks, aspect, maxY-minY) {
+			for i, b := range blocks {
+				b.x, b.y = was[i].X, was[i].Y
+			}
+			break
+		}
+	}
+	parted(blocks, 300)
+}
+
+// fits says whether the blocks take less height than they did, and no more of
+// the drawing.
+func fits(blocks []*block, aspect, height float64) bool {
+	minX, minY, maxX, maxY := bounds(blocks)
+	return maxY-minY < height && (maxX-minX)/aspect <= height
+}
+
+// parted pushes apart the blocks that are over each other.
+func parted(blocks []*block, rounds int) {
+	for range rounds {
+		apart := true
+		for i, a := range blocks {
+			for _, b := range blocks[i+1:] {
+				dx, dy := a.x-b.x, a.y-b.y
+				d := max(math.Hypot(dx, dy), 0.01)
+				if over := a.r + b.r + blockGap - d; over > 0.5 {
+					apart = false
+					a.x, a.y = a.x+dx/d*over/2, a.y+dy/d*over/2
+					b.x, b.y = b.x-dx/d*over/2, b.y-dy/d*over/2
+				}
+			}
+		}
+		if apart {
+			return
+		}
+	}
+}
+
+// swapInBlocks exchanges the places of devices linked to the same ones of their
+// block, when what they are linked to outside is nearer that way: the switch of
+// a floor on the side its floor is.
+func swapInBlocks(blocks []*block, linked map[string][]string, in map[string]int) bool {
+	index := map[string]int{}
+	for _, b := range blocks {
+		for i, id := range b.ids {
+			index[id] = i
+		}
+	}
+	any := false
+	for at, b := range blocks {
+		alike := map[string][]int{}
+		out := make([][]topoPoint, len(b.ids))
+		for i, id := range b.ids {
+			var with []string
+			for _, o := range linked[id] {
+				if j, ok := in[o]; ok && j == at {
+					with = append(with, o)
+				} else if ok {
+					q := blocks[j].at[index[o]]
+					out[i] = append(out[i], topoPoint{blocks[j].x + q.X - b.x, blocks[j].y + q.Y - b.y})
+				}
+			}
+			slices.Sort(with)
+			key := strings.Join(slices.Compact(with), " ")
+			alike[key] = append(alike[key], i)
+		}
+		cost := func(i int, p topoPoint) float64 {
+			sum := 0.0
+			for _, q := range out[i] {
+				sum += math.Hypot(p.X-q.X, p.Y-q.Y)
+			}
+			return sum
+		}
+		for _, set := range alike {
+			for range 4 {
+				better := false
+				for x, i := range set {
+					for _, j := range set[x+1:] {
+						p, q := b.at[i], b.at[j]
+						if cost(i, q)+cost(j, p) < cost(i, p)+cost(j, q)-1 {
+							b.at[i], b.at[j] = q, p
+							better, any = true, true
+						}
+					}
+				}
+				if !better {
+					break
+				}
+			}
+		}
+	}
+	return any
+}
+
+// turnBlocks turns each block so that its devices face those of the others they
+// are linked to.
+func turnBlocks(blocks []*block, linked map[string][]string, in map[string]int) {
+	index := map[string]int{}
+	for _, b := range blocks {
+		for i, id := range b.ids {
+			index[id] = i
+		}
+	}
+	const turns = 24
+	for range 2 {
+		for at, b := range blocks {
+			if len(b.ids) < 2 {
+				continue
+			}
+			type out struct {
+				i  int
+				to topoPoint
+			}
+			var links []out
+			for i, id := range b.ids {
+				for _, o := range linked[id] {
+					if j, ok := in[o]; ok && j != at {
+						q := blocks[j].at[index[o]]
+						links = append(links, out{i, topoPoint{blocks[j].x + q.X - b.x, blocks[j].y + q.Y - b.y}})
+					}
+				}
+			}
+			if len(links) == 0 {
+				continue
+			}
+			turned := func(p topoPoint, t int) topoPoint {
+				if t >= turns {
+					p.X = -p.X
+				}
+				s, c := math.Sincos(2 * math.Pi * float64(t%turns) / turns)
+				return topoPoint{p.X*c - p.Y*s, p.X*s + p.Y*c}
+			}
+			best, least := 0, math.Inf(1)
+			for t := range 2 * turns {
+				sum := 0.0
+				for _, l := range links {
+					p := turned(b.at[l.i], t)
+					sum += math.Hypot(p.X-l.to.X, p.Y-l.to.Y)
+				}
+				if sum < least-0.5 {
+					best, least = t, sum
+				}
+			}
+			for i := range b.at {
+				b.at[i] = turned(b.at[i], best)
+			}
+		}
+	}
+}
+
+func bounds(blocks []*block) (minX, minY, maxX, maxY float64) {
+	if len(blocks) == 0 {
+		return 0, 0, 0, 0
+	}
+	minX, minY, maxX, maxY = math.Inf(1), math.Inf(1), math.Inf(-1), math.Inf(-1)
+	for _, b := range blocks {
+		r := b.r + blockGap/2
+		minX, minY, maxX, maxY = min(minX, b.x-r), min(minY, b.y-r), max(maxX, b.x+r), max(maxY, b.y+r)
+	}
+	return minX, minY, maxX, maxY
+}
+
+// outline is the line around some places, as a loop of corners that is
+// everywhere pad away from them once it is drawn with round ones.
+func outline(places []topoPoint) []topoPoint {
+	ps := slices.Clone(places)
+	slices.SortFunc(ps, func(a, b topoPoint) int { return cmp.Or(cmp.Compare(a.X, b.X), cmp.Compare(a.Y, b.Y)) })
+	ps = slices.Compact(ps)
+	if len(ps) < 3 {
+		return ps
+	}
+	half := func(ps []topoPoint) []topoPoint {
+		var out []topoPoint
+		for _, p := range ps {
+			for len(out) > 1 {
+				a, b := out[len(out)-2], out[len(out)-1]
+				if (b.X-a.X)*(p.Y-a.Y)-(b.Y-a.Y)*(p.X-a.X) > 0 {
+					break
+				}
+				out = out[:len(out)-1]
+			}
+			out = append(out, p)
+		}
+		return out[:len(out)-1]
+	}
+	lower := half(ps)
+	slices.Reverse(ps)
+	return append(lower, half(ps)...)
+}
+
+// rounded is the outline drawn pad away from its corners, round them.
+func rounded(corners []topoPoint, pad float64) []topoPoint {
+	n := len(corners)
+	var out []topoPoint
+	arc := func(o topoPoint, from, to float64) {
+		for to < from {
+			to += 2 * math.Pi
+		}
+		steps := max(1, int(math.Ceil((to-from)/(math.Pi/16))))
+		for i := range steps + 1 {
+			s, c := math.Sincos(from + (to-from)*float64(i)/float64(steps))
+			out = append(out, topoPoint{o.X + pad*c, o.Y + pad*s})
+		}
+	}
+	if n == 0 {
+		return nil
+	}
+	if n == 1 {
+		arc(corners[0], 0, 2*math.Pi)
+		return out
+	}
+	// The side a corner is left by is away from the inside by its normal.
+	normal := func(a, b topoPoint) float64 { return math.Atan2(-(b.X - a.X), b.Y-a.Y) }
+	for i, p := range corners {
+		arc(p, normal(corners[(i+n-1)%n], p), normal(p, corners[(i+1)%n]))
+	}
+	return out
+}
+
+// within says whether a place is in an outline drawn pad away from its corners.
+func within(p topoPoint, corners []topoPoint, pad float64) bool {
+	n := len(corners)
+	inside := n > 2
+	for i, a := range corners {
+		b := corners[(i+1)%n]
+		dx, dy := b.X-a.X, b.Y-a.Y
+		if dx*(p.Y-a.Y)-dy*(p.X-a.X) < 0 {
+			inside = false
+		}
+		t := 0.0
+		if d := dx*dx + dy*dy; d > 0 {
+			t = min(max(((p.X-a.X)*dx+(p.Y-a.Y)*dy)/d, 0), 1)
+		}
+		if math.Hypot(p.X-a.X-t*dx, p.Y-a.Y-t*dy) <= pad {
+			return true
+		}
+	}
+	return inside
+}

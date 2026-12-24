@@ -94,10 +94,12 @@ type Backend interface {
 // not: the application holds one, and embeds only its Backend.
 type Host interface {
 	Backend
+	// MonitorCreate creates a session that computes values, and does not start
+	// it: MonitorCreateSession, which the renderer calls, takes OIDs alone.
+	MonitorCreate(d engine.SessionDraft) (string, error)
 	// MonitorCreatePresetSession creates and starts the session a preset is
 	// bound as, its OIDs and bands materialised and its snapshot kept.
-	MonitorCreatePresetSession(name string, oids []string, target string, intervalMs int, snmpVersion string,
-		thresholds map[string]*storage.Thresholds, conn engine.MonitorConnection, snapshot *storage.SessionPreset) (storage.Session, error)
+	MonitorCreatePresetSession(d engine.SessionDraft) (storage.Session, error)
 	// Journal records an event of the window's own: a refused SET.
 	Journal(e events.Event)
 	// RecordSystemEvent journals a system event: a MIB that did not load.

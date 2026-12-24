@@ -151,7 +151,7 @@
   const problemText = (count, t) =>
     count === 0 ? t('preset.noProblems') : t('preset.problems', { values: { count } });
 
-  const oidsOf = (widget) => (widget.oids || []).join(', ');
+  const oidsOf = (widget) => [...(widget.oids || []), ...(widget.calcs || []).map((c) => c.formula)].join(', ');
 </script>
 
 <div class="settings-section">

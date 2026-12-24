@@ -156,7 +156,7 @@ func (u *ui) alertTimeline(gtx C, s storage.Session, c *sessionCard, all map[str
 				}
 				oid := func(gtx C) D { return D{} }
 				if e.OID != "" {
-					oid = th.Code(11, col.OID, u.oidShownFor(e.OID).name).Layout
+					oid = th.Code(11, col.OID, u.eventOID(e).name).Layout
 				}
 				return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
 					fixed(150, th.Label(12, col.Muted, eventTime(e.Ts)).Layout),

@@ -112,7 +112,7 @@ func TestTheTilesSayHowEachSeriesIs(t *testing.T) {
 	showSessions(s, []storage.Session{sess}, nil, map[string]map[string][]point{"t": byOID})
 	c := s.u.monitor.cards["t"]
 	c.mode.Selected = modeRaw
-	tiles := s.u.tilesOf(sess, c, byOID, sessionOIDs(sess), false)
+	tiles := s.u.tilesOf(sess, c, byOID, sess.Series(), false)
 	if len(tiles) != 2 || tiles[0].target != "10.0.0.1" || len(tiles[0].rows) != 2 || len(tiles[1].rows) != 1 {
 		t.Fatalf("tiles %+v", tiles)
 	}
@@ -126,7 +126,7 @@ func TestTheTilesSayHowEachSeriesIs(t *testing.T) {
 		t.Errorf("a flat series is not stable: %+v", r)
 	}
 	c.hidden["10.0.0.1|1.3.6.1.2.1.1.7.0"] = true
-	if tiles = s.u.tilesOf(sess, c, byOID, sessionOIDs(sess), false); len(tiles[0].rows) != 1 {
+	if tiles = s.u.tilesOf(sess, c, byOID, sess.Series(), false); len(tiles[0].rows) != 1 {
 		t.Errorf("a hidden series keeps its row: %+v", tiles[0].rows)
 	}
 	s.frame()

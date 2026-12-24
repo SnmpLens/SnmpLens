@@ -37,10 +37,10 @@ func formatter(object, typ, unit string, rate bool) func(float64) string {
 		return func(v float64) string { return scale(v*8, 1000, []string{"", "k", "M", "G", "T"}, "bit/s", 1) }
 	case octetRE.MatchString(object):
 		return func(v float64) string { return scale(v, 1024, []string{"B", "KiB", "MiB", "GiB", "TiB"}, "", 1) }
-	case unit == "%" || (unit == "" && !rate && percentRE.MatchString(object)):
-		return func(v float64) string { return strconv.FormatFloat(v, 'f', 1, 64) + " %" }
 	case unit != "":
-		return func(v float64) string { return trim(v) + " " + unit }
+		return inUnit(unit)
+	case !rate && percentRE.MatchString(object):
+		return percent
 	case rate:
 		return func(v float64) string { return scale(v, 1000, []string{"", "k", "M", "G", "T"}, "/s", 2) }
 	}
@@ -99,10 +99,10 @@ func duration(ticks float64) string {
 // label map gives the number, never the number itself.
 func stateOf(p *point, labels map[string]string) (string, kit.State) {
 	switch {
-	case p == nil:
+	case p == nil || p.absent():
 		return "—", kit.StateUnknown
 	case p.err != "":
-		return p.err, kit.StateFailed
+		return p.why(), kit.StateFailed
 	case p.value == nil:
 		return "—", kit.StateUnknown
 	}

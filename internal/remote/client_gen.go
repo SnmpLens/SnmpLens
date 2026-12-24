@@ -272,9 +272,15 @@ func (c *Client) StopTrapListener() {
 	c.logLost("StopTrapListener", c.call("StopTrapListener", []any{}))
 }
 
-func (c *Client) MonitorCreatePresetSession(name string, oids []string, target string, intervalMs int, snmpVersion string, thresholds map[string]*storage.Thresholds, conn engine.MonitorConnection, snapshot *storage.SessionPreset) (storage.Session, error) {
+func (c *Client) MonitorCreate(d engine.SessionDraft) (string, error) {
+	var r0 string
+	err := c.call("MonitorCreate", []any{d}, &r0)
+	return r0, err
+}
+
+func (c *Client) MonitorCreatePresetSession(d engine.SessionDraft) (storage.Session, error) {
 	var r0 storage.Session
-	err := c.call("MonitorCreatePresetSession", []any{name, oids, target, intervalMs, snmpVersion, thresholds, conn, snapshot}, &r0)
+	err := c.call("MonitorCreatePresetSession", []any{d}, &r0)
 	return r0, err
 }
 

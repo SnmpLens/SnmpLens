@@ -20,6 +20,7 @@ import (
 
 	"SnmpLens/internal/native/icon"
 	"SnmpLens/internal/native/kit"
+	"SnmpLens/pkg/calc"
 	"SnmpLens/pkg/storage"
 )
 
@@ -122,14 +123,16 @@ func (u *ui) unitFor(object, typ string, mode int) (string, func(float64) string
 // fieldOf is a reading's figure in a mode: FIELD's value, delta, rate or
 // response time. An error has none but its response time.
 func fieldOf(p point, mode int) *float64 {
-	switch mode {
-	case modeDelta:
-		return p.delta
-	case modeRate:
-		return p.rate
-	case modeLatency:
+	switch {
+	case mode == modeLatency:
 		lat := float64(p.latency)
 		return &lat
+	case p.typ == calc.Type:
+		return p.value // the figure it is, in every mode
+	case mode == modeDelta:
+		return p.delta
+	case mode == modeRate:
+		return p.rate
 	}
 	return p.value
 }
@@ -471,7 +474,7 @@ func outagesOf(ps []point) [][2]time.Time {
 			stamps = append(stamps, p.at)
 		}
 		c.total++
-		if p.err != "" || p.value == nil {
+		if p.failed() {
 			c.failed++
 		}
 	}

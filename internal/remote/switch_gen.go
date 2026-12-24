@@ -202,8 +202,12 @@ func (s *Switch) StopTrapListener() {
 	s.Current().StopTrapListener()
 }
 
-func (s *Switch) MonitorCreatePresetSession(name string, oids []string, target string, intervalMs int, snmpVersion string, thresholds map[string]*storage.Thresholds, conn engine.MonitorConnection, snapshot *storage.SessionPreset) (storage.Session, error) {
-	return s.Current().MonitorCreatePresetSession(name, oids, target, intervalMs, snmpVersion, thresholds, conn, snapshot)
+func (s *Switch) MonitorCreate(d engine.SessionDraft) (string, error) {
+	return s.Current().MonitorCreate(d)
+}
+
+func (s *Switch) MonitorCreatePresetSession(d engine.SessionDraft) (storage.Session, error) {
+	return s.Current().MonitorCreatePresetSession(d)
 }
 
 func (s *Switch) Journal(e events.Event) {

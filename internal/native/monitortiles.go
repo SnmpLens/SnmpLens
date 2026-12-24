@@ -47,7 +47,7 @@ func statsOf(ps []point, mode int) seriesStats {
 	var vals []float64
 	errors := 0
 	for _, p := range ps {
-		if p.err != "" || p.value == nil {
+		if p.failed() {
 			errors++
 		}
 		if v := fieldOf(p, mode); v != nil && !math.IsNaN(*v) && (p.err == "" || mode == modeLatency) {
@@ -103,7 +103,7 @@ func classify(v *float64, th *storage.Thresholds) bool {
 
 // tileRow is one OID of a target's tile.
 type tileRow struct {
-	oid       string
+	oid, name string
 	slot      int
 	format    func(float64) string
 	stats     seriesStats
@@ -188,13 +188,13 @@ func (u *ui) tilesOf(s storage.Session, c *sessionCard, byOID map[string][]point
 				}
 			}
 			last := series[len(series)-1]
-			row.failing = last.err != "" || last.value == nil
-			if mode == modeRaw && len(values) > 0 {
+			row.failing = last.failed()
+			if bandApplies(oid, mode) && len(values) > 0 {
 				latest := values[len(values)-1]
 				row.outOfBand = classify(&latest, s.Thresholds[oid])
 			}
-			obj, _ := u.names.of(oid)
-			_, row.format = u.unitFor(obj, last.typ, mode)
+			row.name = u.shownIn(s, oid).name
+			_, row.format = u.measureOf(s, oid, last.typ, mode)
 			t.rows = append(t.rows, row)
 		}
 		if len(t.rows) > 0 {
@@ -299,7 +299,7 @@ func (u *ui) tileBody(gtx C, c *sessionCard, t tile, multi bool) D {
 					if !multi {
 						return D{}
 					}
-					return layout.Inset{Right: 8}.Layout(gtx, th.Code(11, col.OID, u.oidShownFor(r.oid).name).Layout)
+					return layout.Inset{Right: 8}.Layout(gtx, th.Code(11, col.OID, r.name).Layout)
 				}),
 				layout.Rigid(func(gtx C) D {
 					gtx.Constraints.Min.X = gtx.Dp(70)

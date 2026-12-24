@@ -32,6 +32,7 @@ globalThis.__stub = {
     return {
       id: 'preset-sess-1', name: 'Cisco Catalyst',
       oid: '1.3.6.1.2.1.1.3.0,1.3.6.1.2.1.2.2.1.10.1',
+      calcs: [{ key: 'calc:0011223344.1', name: 'Gi0/1 Inbound use', formula: 'rate(1.3.6.1.2.1.31.1.1.1.6.1) * 8', unit: 'bit/s' }],
       targets: [target], intervalMs: 45000, snmpVersion,
       startedAt: '2026-01-01T00:00:00Z', conn,
       preset: { file, formatVersion: 1, widgets: [{ kind: 'value', title: 'Uptime', oids: ['1.3.6.1.2.1.1.3.0'] }] },
@@ -100,7 +101,7 @@ if (!globalThis.navigator) {
   Object.defineProperty(globalThis, 'navigator', { value: { language: 'en' }, configurable: true });
 }
 
-const { pollingStore, normalisePoint, settingsStore, addMessages, initI18n } = await import(pathToFileURL(out).href);
+const { pollingStore, normalisePoint, settingsStore, notificationStore, addMessages, initI18n } = await import(pathToFileURL(out).href);
 const { get } = await import('svelte/store');
 
 let failures = 0;
@@ -309,6 +310,17 @@ check('the session reads as stopped', !!s && s.running === false);
   check('the bound session reached the store',
     !!bound && get(pollingStore).some((x) => x.id === 'preset-sess-1'));
   check('it is running, because Go started it before answering', bound?.running === true);
+
+  // What it computes is drawn beside what it polls, and the device having no
+  // such value is neither a failure nor a value of a type nobody can plot.
+  check('its computed values are among its series', bound?.oids.join() === '1.3.6.1.2.1.1.3.0,1.3.6.1.2.1.2.2.1.10.1,calc:0011223344.1', bound?.oids.join());
+  const said = get(notificationStore).length;
+  handlers['monitor:samples']({ sessionId: 'preset-sess-1', points: [
+    { target: '10.0.0.9', oid: 'calc:0011223344.1', timestamp: '2026-01-01T00:00:45Z', snmpType: 'Computed', error: 'divides by zero' },
+  ] });
+  const drawn = get(pollingStore).find((x) => x.id === 'preset-sess-1').results.at(-1);
+  check('a value the device has not got is an empty cell', drawn.value === null && drawn.error === null);
+  check('and nothing is said of it', get(notificationStore).length === said);
 
   // A target with no override falls back to the global settings rather than to
   // nothing at all.

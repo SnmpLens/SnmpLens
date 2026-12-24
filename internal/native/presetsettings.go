@@ -358,7 +358,11 @@ func (u *ui) presetDetail(gtx C) D {
 			case 1:
 				return tr.T(presetKey("preset.widget.", w.Kind))
 			}
-			return strings.Join(w.OIDs, ", ")
+			shown := slices.Clone(w.OIDs)
+			for _, c := range w.Calcs {
+				shown = append(shown, u.formulaShown(c.Formula))
+			}
+			return strings.Join(shown, ", ")
 		},
 	}
 	rows = append(rows, func(gtx C) D {

@@ -32,9 +32,12 @@ package preset
 import (
 	"fmt"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"unicode/utf8"
+
+	"SnmpLens/pkg/calc"
 )
 
 // FormatVersion is the shape this package writes and understands.
@@ -42,14 +45,19 @@ import (
 // Carried in the file so a preset written today can be recognised — and
 // refused with a sentence rather than a parse error — by a version that has
 // moved on.
-const FormatVersion = 1
+//
+// 2 adds computed values (calcs.go), and a preset with none stays at 1: what
+// it needs is what a version that knows only 1 can do.
+const FormatVersion = 2
 
 // Bounds. These are sanity checks against a malformed or hostile file, not the
 // cost guardrail: see the package comment.
 const (
-	// MaxOIDsPerPreset is far past any real dashboard. A chassis view of a
-	// large switch is tens of OIDs, not hundreds.
-	MaxOIDsPerPreset = 500
+	// MaxOIDsPerPreset is what a preset may poll: past any real dashboard,
+	// which is tens of OIDs, but for what a computed value reads. The share of
+	// a port's packets in error is worked out from eight counters, and a
+	// chassis has ninety ports.
+	MaxOIDsPerPreset = 1500
 	// MaxWidgets bounds the panel, and the render loop that draws it.
 	MaxWidgets = 40
 	// MinIntervalSec floors the declared cadence, and it is a POLICY rather
@@ -202,9 +210,12 @@ type Match struct {
 
 // Widget is one tile.
 type Widget struct {
-	Kind  string   `json:"kind"`
-	Title string   `json:"title"`
-	OIDs  []string `json:"oids"`
+	Kind  string `json:"kind"`
+	Title string `json:"title"`
+	// OIDs are its readings, and Calcs the values computed from others. A
+	// widget has either, or both.
+	OIDs  []string `json:"oids,omitempty"`
+	Calcs []Calc   `json:"calcs,omitempty"`
 	// Unit is an i18n key suffix when it names one this application knows, and
 	// is otherwise shown as written.
 	Unit string `json:"unit,omitempty"`
@@ -346,7 +357,6 @@ func Validate(p Preset) []Error {
 		}))
 	}
 
-	total := 0
 	for i, w := range p.Widgets {
 		at := fmt.Sprintf("widgets[%d]", i)
 		errs = append(errs, checkText(at+".title", w.Title)...)
@@ -356,12 +366,13 @@ func Validate(p Preset) []Error {
 		if !known {
 			errs = append(errs, errf(at+".kind", "unknownKind", map[string]string{"kind": clip(w.Kind)}))
 		}
-		if len(w.OIDs) == 0 {
+		shown := len(w.OIDs) + len(w.Calcs)
+		if shown == 0 {
 			errs = append(errs, errf(at+".oids", "empty", nil))
 		}
-		if known && doc.MaxOIDs > 0 && len(w.OIDs) > doc.MaxOIDs {
+		if known && doc.MaxOIDs > 0 && shown > doc.MaxOIDs {
 			errs = append(errs, errf(at+".oids", "tooManyForKind", map[string]string{
-				"kind": w.Kind, "found": fmt.Sprint(len(w.OIDs)), "max": fmt.Sprint(doc.MaxOIDs),
+				"kind": w.Kind, "found": fmt.Sprint(shown), "max": fmt.Sprint(doc.MaxOIDs),
 			}))
 		}
 		for j, oid := range w.OIDs {
@@ -371,18 +382,11 @@ func Validate(p Preset) []Error {
 			probe := strings.ReplaceAll(oid, InstancePlaceholder, "1")
 			errs = append(errs, checkOID(fmt.Sprintf("%s.oids[%d]", at, j), probe)...)
 		}
+		errs = append(errs, checkCalcs(at, w)...)
 		errs = append(errs, checkDiscovery(at, w)...)
 		errs = append(errs, checkLayout(at+".layout", w.Layout)...)
 		errs = append(errs, checkThreshold(at+".threshold", w.Kind, w.Threshold)...)
 		errs = append(errs, checkMap(at, w)...)
-		// A discovering widget contributes its BOUND, not its template count:
-		// the sanity limit has to hold after the walk, and the walk happens on
-		// equipment nobody has seen yet.
-		if w.Discover != nil {
-			total += len(w.OIDs) * discoverInstanceLimit(w)
-		} else {
-			total += len(w.OIDs)
-		}
 
 		if len(w.Labels) > 0 && !kindTakesLabels(w.Kind) {
 			errs = append(errs, errf(at+".labels", "labelsOnlyForStatus", map[string]string{"kind": clip(w.Kind)}))
@@ -405,9 +409,16 @@ func Validate(p Preset) []Error {
 	errs = append(errs, checkLayoutOverlaps(p.Widgets)...)
 	errs = append(errs, checkThresholdConflicts(p.Widgets)...)
 
-	if total > MaxOIDsPerPreset {
+	if p.FormatVersion == 1 && slices.ContainsFunc(p.Widgets, func(w Widget) bool { return len(w.Calcs) > 0 }) {
+		// A version that knows only 1 would accept the file and show nothing.
+		errs = append(errs, errf("formatVersion", "calcsNeedVersion", map[string]string{"needed": "2"}))
+	}
+
+	// What is polled, once each. A discovering widget counts for its BOUND: the
+	// limit has to hold after the walk, on equipment nobody has seen yet.
+	if polled, _ := countPolled(p); polled > MaxOIDsPerPreset {
 		errs = append(errs, errf("widgets", "tooManyOids", map[string]string{
-			"found": fmt.Sprint(total), "max": fmt.Sprint(MaxOIDsPerPreset),
+			"found": fmt.Sprint(polled), "max": fmt.Sprint(MaxOIDsPerPreset),
 		}))
 	}
 
@@ -469,48 +480,24 @@ const secondsPerDay = 86400
 // Estimate reports what one target bound to this preset will ask for.
 func Estimate(p Preset) Cost {
 	c := Cost{Widgets: len(p.Widgets), IntervalSec: p.IntervalSec}
-	// Two widgets showing the same OID are polled once: the scheduler asks for
-	// a SET, and counting it twice would overstate the cost of exactly the
-	// presets that are well written. The watched set is counted separately
-	// because a band and a reading are different things to deduplicate — one
-	// widget may watch an OID that another merely draws.
-	seen, watched := map[string]bool{}, map[string]bool{}
+	c.OIDs, c.Discovered = countPolled(p)
 
+	// The watched set apart: a band and a reading are different things to
+	// count once, since one widget may watch what another merely draws.
+	watched, alerting := map[string]int{}, map[string]int{}
 	for _, w := range p.Widgets {
-		per := 0
-		if w.Discover != nil {
-			// Not yet walked: the ceiling the preset agreed to, counted once
-			// per template. Deduplication cannot apply — the OIDs do not exist
-			// yet — so this is the only figure available before binding.
-			per = discoverInstanceLimit(w)
+		if w.Threshold == nil {
+			continue
 		}
-		for _, oid := range w.OIDs {
-			n := 1
-			key := normaliseOID(oid)
-			if hasPlaceholder(oid) {
-				if per == 0 {
-					continue
-				}
-				n = per
-				key = "" // a template is never the same reading twice
-			}
-
-			if key == "" || !seen[key] {
-				seen[key] = true
-				c.OIDs += n
-				if key == "" {
-					c.Discovered += n
-				}
-			}
-			if w.Threshold != nil && (key == "" || !watched[key]) {
-				watched[key] = true
-				c.Watched += n
-				if w.Threshold.Alerts() {
-					c.Alerting += n
-				}
+		for _, r := range w.readings() {
+			key, n, _ := counted(w, r)
+			watched[key] = max(watched[key], n)
+			if w.Threshold.Alerts() {
+				alerting[key] = max(alerting[key], n)
 			}
 		}
 	}
+	c.Watched, c.Alerting = sum(watched), sum(alerting)
 
 	if c.IntervalSec <= 0 {
 		return c
@@ -520,8 +507,52 @@ func Estimate(p Preset) Cost {
 	return c
 }
 
-// PollOIDs is the deduplicated set the scheduler should ask for, in a stable
-// order so a bound preset polls the same way on every run.
+// counted is what one reading of w is counted as: under which key, how many
+// readings it stands for, and whether that is a bound rather than a count.
+//
+// A template stands for as many as the walk may find. Two widgets with the same
+// one over the same column read the same rows, so it counts once: a grid of
+// what comes in and one of what goes out both divide by the port's speed.
+func counted(w Widget, reading string) (key string, n int, bound bool) {
+	if !hasPlaceholder(reading) {
+		return normaliseOID(reading), 1, false
+	}
+	walk := ""
+	if w.Discover != nil {
+		walk = normaliseOID(w.Discover.Walk)
+	}
+	return walk + "|" + normaliseOID(reading), discoverInstanceLimit(w), true
+}
+
+// countPolled is how many OIDs a round asks for, and how many of them are a
+// bound: two widgets showing the same OID are polled once.
+func countPolled(p Preset) (oids, discovered int) {
+	fixed, bounds := map[string]int{}, map[string]int{}
+	for _, w := range p.Widgets {
+		for _, oid := range w.polled() {
+			key, n, bound := counted(w, oid)
+			if bound {
+				bounds[key] = max(bounds[key], n)
+			} else {
+				fixed[key] = 1
+			}
+		}
+	}
+	discovered = sum(bounds)
+	return len(fixed) + discovered, discovered
+}
+
+func sum(of map[string]int) (n int) {
+	for _, v := range of {
+		n += v
+	}
+	return n
+}
+
+// PollOIDs is the deduplicated set of what the preset polls and shows, in a
+// stable order so a bound preset polls the same way on every run. What only its
+// computed values read is the session's to ask for (pkg/monitor), since it is
+// neither shown nor stored.
 func PollOIDs(p Preset) []string {
 	seen := map[string]bool{}
 	out := []string{}
@@ -531,7 +562,7 @@ func PollOIDs(p Preset) []string {
 			// so reaching one here means somebody polled an unexpanded preset —
 			// and "1.3.6.1.2.1.2.2.1.8.{#}" on the wire is a failure far from
 			// its cause.
-			if hasPlaceholder(oid) {
+			if hasPlaceholder(oid) || calc.IsKey(oid) {
 				continue
 			}
 			key := normaliseOID(oid)

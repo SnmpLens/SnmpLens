@@ -1,0 +1,105 @@
+{
+  "formatVersion": 2,
+  "name": "Port traffic",
+  "author": "SnmpLens",
+  "description": "How much of its speed each port uses, in and out, and the share of the packets it receives that are in error. The ports are discovered when you bind it, 64 at most. It watches them: an incident is raised when a port stays above 90 % of its speed, or 1 % of errors, for five minutes. It reads the 64-bit counters of IF-MIB; a port whose speed the device does not give has no percentage.",
+  "intervalSec": 60,
+  "widgets": [
+    {
+      "kind": "grid",
+      "title": "Inbound use",
+      "unit": "%",
+      "calcs": [
+        {
+          "formula": "rate(1.3.6.1.2.1.31.1.1.1.6.{#}) * 8 / (1.3.6.1.2.1.31.1.1.1.15.{#} * 1000000) * 100"
+        }
+      ],
+      "discover": {
+        "walk": "1.3.6.1.2.1.31.1.1.1.1",
+        "max": 64
+      },
+      "threshold": {
+        "max": 90,
+        "forSeconds": 300
+      },
+      "layout": {
+        "x": 0,
+        "y": 0,
+        "w": 6,
+        "h": 2
+      }
+    },
+    {
+      "kind": "grid",
+      "title": "Outbound use",
+      "unit": "%",
+      "calcs": [
+        {
+          "formula": "rate(1.3.6.1.2.1.31.1.1.1.10.{#}) * 8 / (1.3.6.1.2.1.31.1.1.1.15.{#} * 1000000) * 100"
+        }
+      ],
+      "discover": {
+        "walk": "1.3.6.1.2.1.31.1.1.1.1",
+        "max": 64
+      },
+      "threshold": {
+        "max": 90,
+        "forSeconds": 300
+      },
+      "layout": {
+        "x": 6,
+        "y": 0,
+        "w": 6,
+        "h": 2
+      }
+    },
+    {
+      "kind": "grid",
+      "title": "Inbound errors",
+      "unit": "%",
+      "calcs": [
+        {
+          "formula": "delta(1.3.6.1.2.1.2.2.1.14.{#}) / max(delta(1.3.6.1.2.1.2.2.1.14.{#}) + delta(1.3.6.1.2.1.31.1.1.1.7.{#}) + delta(1.3.6.1.2.1.31.1.1.1.8.{#}) + delta(1.3.6.1.2.1.31.1.1.1.9.{#}), 1) * 100"
+        }
+      ],
+      "discover": {
+        "walk": "1.3.6.1.2.1.31.1.1.1.1",
+        "max": 64
+      },
+      "threshold": {
+        "max": 1,
+        "forSeconds": 300
+      },
+      "layout": {
+        "x": 0,
+        "y": 2,
+        "w": 6,
+        "h": 2
+      }
+    },
+    {
+      "kind": "chart",
+      "title": "Traffic",
+      "unit": "bit/s",
+      "calcs": [
+        {
+          "name": "in",
+          "formula": "rate(1.3.6.1.2.1.31.1.1.1.6.{#}) * 8"
+        },
+        {
+          "name": "out",
+          "formula": "rate(1.3.6.1.2.1.31.1.1.1.10.{#}) * 8"
+        }
+      ],
+      "discover": {
+        "walk": "1.3.6.1.2.1.31.1.1.1.1"
+      },
+      "layout": {
+        "x": 6,
+        "y": 2,
+        "w": 6,
+        "h": 2
+      }
+    }
+  ]
+}

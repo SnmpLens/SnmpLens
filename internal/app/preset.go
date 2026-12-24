@@ -8,6 +8,7 @@ import (
 	"log"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 
@@ -70,86 +71,107 @@ type PresetDetail struct {
 	Cost   PresetCost     `json:"cost"`
 }
 
-// ensureBundledPresets writes the example presets out, ON FIRST RUN ONLY.
+// ensureBundledPresets writes each example preset out, ONCE.
 //
-// Deliberately NOT the shape ensureStandardMibs has. That one runs on every
-// startup and restores any bundled MIB that is absent, because nearly every
-// other MIB imports from those three and a missing one breaks the tree for
-// everything — self-healing is worth more there than obeying a deletion.
+// Deliberately NOT the shape ensureStandardMibs has. That one restores any
+// bundled MIB that is absent at every start, because nearly every other MIB
+// imports from those: self-healing is worth more there than obeying a deletion.
 //
 // A preset is the opposite: nothing depends on it, and it is a file the
 // operator curates. Restoring one they deleted would be the application
-// arguing with them, once per restart, forever. So the whole extraction is
-// skipped as soon as the directory exists — which also means an operator who
-// wants the examples back can delete the directory rather than hunt for a
-// setting.
+// arguing with them, once per restart, forever. So a marker says which examples
+// this library was offered: one deleted stays deleted, one a later version
+// brings arrives, and deleting the directory brings them all back.
+//
+// The marker and not the directory, which presetDir creates as a SIDE EFFECT of
+// ListPresets: opening the preset settings once would have been enough for the
+// examples never to come.
 func (a *App) ensureBundledPresets() {
 	if a.persistentMibDir == "" {
 		return
 	}
 	dir := filepath.Join(filepath.Dir(a.persistentMibDir), presetSubdir)
-
-	// A MARKER, not the directory.
-	//
-	// "The directory exists" looked like a good proxy for "this machine has a
-	// library" and is not one: presetDir() creates the directory as a SIDE
-	// EFFECT, and it is called by ListPresets — so opening the preset settings
-	// once, on any earlier version, was enough to make every later startup skip
-	// the extraction. Which is exactly what happened: an installation that had
-	// been running for weeks got no examples at all.
-	//
-	// The marker is written after the extraction and is the only thing consulted
-	// afterwards, so an operator who deletes an example keeps it deleted and one
-	// who deletes the whole directory gets them back.
 	marker := filepath.Join(dir, extractedMarker)
-	if _, err := os.Stat(marker); err == nil {
-		return
-	}
-
 	entries, err := bundledDir(a.presets, presetSubdir)
 	if err != nil {
 		log.Printf("WARNING: could not read the embedded presets: %v", err)
+		return
+	}
+	bundled := make([]string, 0, len(entries))
+	for _, e := range entries {
+		if !e.IsDir() {
+			bundled = append(bundled, e.Name())
+		}
+	}
+	offered, marked := offeredPresets(marker, bundled)
+	if marked && !slices.ContainsFunc(bundled, func(name string) bool { return !slices.Contains(offered, name) }) {
 		return
 	}
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		log.Printf("WARNING: could not create the preset directory: %v", err)
 		return
 	}
-
-	// An existing library that predates the marker: leave it alone but record
-	// that this ran, or the examples would land on top of a curated folder.
-	if existing, err := os.ReadDir(dir); err == nil && len(existing) > 0 {
-		writeMarker(marker)
-		return
+	if !marked {
+		// A library that predates the marker: left alone, or the examples would
+		// land on top of a curated folder.
+		if existing, err := os.ReadDir(dir); err == nil && len(existing) > 0 {
+			offered = bundled
+		}
 	}
 
 	written := 0
-	for _, e := range entries {
-		if e.IsDir() {
+	for _, name := range bundled {
+		path := filepath.Join(dir, name)
+		if slices.Contains(offered, name) {
 			continue
 		}
-		data, err := bundledFile(a.presets, presetSubdir+"/"+e.Name())
+		if _, err := os.Lstat(path); err == nil {
+			continue // a file of the operator's own under that name
+		}
+		data, err := bundledFile(a.presets, presetSubdir+"/"+name)
 		if err != nil {
-			log.Printf("WARNING: could not read the embedded preset %s: %v", e.Name(), err)
+			log.Printf("WARNING: could not read the embedded preset %s: %v", name, err)
 			continue
 		}
-		if err := os.WriteFile(filepath.Join(dir, e.Name()), data, 0o600); err != nil {
-			log.Printf("WARNING: could not write the preset %s: %v", e.Name(), err)
+		if err := os.WriteFile(path, data, 0o600); err != nil {
+			log.Printf("WARNING: could not write the preset %s: %v", name, err)
 			continue
 		}
 		written++
 	}
-	writeMarker(marker)
+	writeMarker(marker, bundled)
 	log.Printf("Extracted %d example preset(s) to %s", written, dir)
 }
 
-// extractedMarker records that the examples have been offered once. Dotted, so
+// extractedMarker records which examples have been offered. Dotted, so
 // preset.List skips it the way it skips any dotfile.
 const extractedMarker = ".examples-extracted"
 
-func writeMarker(path string) {
-	if err := os.WriteFile(path, []byte("The example presets have been extracted once.\n"+
-		"Delete this file to have them written again.\n"), 0o600); err != nil {
+// firstExamples are what the marker of a version up to 1.15 stands for: it
+// named none.
+var firstExamples = []string{"cisco-generic.json", "host-resources.json", "interfaces.json", "switch-drawing.json", "switch-ports.json", "ups.json"}
+
+// offeredPresets is which of the bundled presets the marker says were offered,
+// and whether there is a marker at all.
+func offeredPresets(marker string, bundled []string) (offered []string, marked bool) {
+	text, err := os.ReadFile(marker)
+	if err != nil {
+		return nil, false
+	}
+	for _, line := range strings.Split(string(text), "\n") {
+		if name := strings.TrimSpace(line); slices.Contains(bundled, name) {
+			offered = append(offered, name)
+		}
+	}
+	if len(offered) == 0 {
+		return firstExamples, true
+	}
+	return offered, true
+}
+
+func writeMarker(path string, offered []string) {
+	if err := os.WriteFile(path, []byte("The example presets below have been written here once.\n"+
+		"Delete this file to have them written again.\n\n"+strings.Join(offered, "\n")+"\n"), 0o600); err != nil {
 		log.Printf("WARNING: could not record that the presets were extracted: %v", err)
 	}
 }
@@ -568,8 +590,10 @@ func (a *App) PresetBind(fileName, target, snmpVersion string, conn engine.Monit
 		p = expanded
 	}
 
+	version := p.FormatVersion
+	p, calcs := preset.Materialise(p)
 	oids := preset.PollOIDs(p)
-	if len(oids) == 0 {
+	if len(oids)+len(calcs) == 0 {
 		return storage.Session{}, fmt.Errorf("%s polls nothing", filepath.Base(path))
 	}
 
@@ -583,14 +607,15 @@ func (a *App) PresetBind(fileName, target, snmpVersion string, conn engine.Monit
 	// counts as too much is the operator's judgement about their own network:
 	// true of a percentage on a link the author has never seen, false of what a
 	// preset is mostly written for — a port that is not up(1), a UPS on battery.
-	return a.host.MonitorCreatePresetSession(name, oids, target, p.IntervalSec*1000, snmpVersion,
-		presetThresholds(p), conn, &storage.SessionPreset{
+	return a.host.MonitorCreatePresetSession(engine.SessionDraft{Name: name, OIDs: oids, Calcs: calcs, Targets: []string{target},
+		IntervalMs: p.IntervalSec * 1000, SnmpVersion: snmpVersion, Thresholds: presetThresholds(p), Conn: conn,
+		Preset: &storage.SessionPreset{
 			File:          filepath.Base(path),
 			Name:          p.Name,
-			FormatVersion: p.FormatVersion,
+			FormatVersion: version,
 			BoundAt:       time.Now().UTC().Format(time.RFC3339),
 			Widgets:       p.Widgets,
-		})
+		}})
 }
 
 // DeletePreset removes one preset from the library.

@@ -470,6 +470,16 @@ box is not offered elsewhere. The statistics are one rule (`PingTally`) for the 
 table keeps the newest thousand, following the end unless scrolled from it (`Table.Follow`). The classic window's
 `NetworkPing` is the same ping, a second apart, said at the end.
 
+**Traffic is this window's own** (`internal/native/traffic.go`, `pkg/traffic`, `Lifecycle.ReadTraffic`): what goes
+through each port of a device and how much of its speed that is, both ways apart, with the errors as a share of the
+packets. It reads while the view is drawn and stores nothing; a reading long after the last begins again, or the
+average of an hour would be shown under a title that says now. 64-bit counters where the device has them; a speed
+nobody knows gives bits per second and no percentage, never 0 %. **"Keep watching"** makes a session of the ports
+ticked, with the very formulas the view shows (`UseFormula`, `ErrorsFormula`, held to its figures by
+`internal/app/traffic_test.go`) and a band on each: that is when it is a history and an alert. A formula cites only
+the counters the device answered, or it would never have a value. A 32-bit counter goes round in 34 s at 1 Gbit/s, so
+a period that would miss it (`Port.Follows`) is refused before the session starts.
+
 **The Network tab's Tools are this window's own** (`internal/native/nettools.go`, `design/network-tools.md`): a DNS
 lookup, Wake-on-LAN and a subnet calculator. The lookup is SnmpLens's own question (`pkg/network/dns_system.go`, built
 with `dnsmessage`: UDP with EDNS, then TCP when the answer is cut), because Go's `net.Resolver` gives neither the TTL,
@@ -2488,10 +2498,40 @@ a tile and a chart showing the same reading.
 count. That is the same gate the traffic goes through: an evaluated band raises an incident, which the operator's
 own notification rules may route to a sink, so the file reaching outside the machine is said out loud first.
 
-Two of the six shipped presets watch something, and the four interface ones deliberately do not. `ifOperStatus`
-looks like the obvious candidate and is the wrong one: most ports of a real access switch are legitimately down,
-so a band there opens an episode per unused port the moment the preset is bound — and everything those presets
-chart is a counter.
+The shipped presets that show an interface's state or its counters deliberately watch nothing. `ifOperStatus` looks
+like the obvious candidate and is the wrong one: most ports of a real access switch are legitimately down, so a band
+there opens an episode per unused port the moment the preset is bound — and a counter only goes up. "Port traffic" does
+watch: what it computes is a share (see **Computed values**).
+
+### Computed values
+
+A **computed value** is a formula over readings of ONE device (`pkg/calc`): numbers, `+ - * /`, brackets, OIDs,
+`rate`, `delta` and `max`, and nothing else, because a preset somebody else wrote may hold one. It is bounded by its
+length and by what it reads (16 OIDs). A percentage of a link's speed is the case it exists for: every counter was
+drawn raw, and a band on one never resolved.
+
+**It is worked out in Go, on the poll clock** (`pkg/monitor/calc.go`), and stored as a reading under a key of its own,
+`calc:<hash of the formula>[.<instance>]`, which stands wherever a reading's OID does: samples, thresholds, charts,
+CSV, the agent's `session_data`. Worked out in a window it would stop being watched when the window closes. What a
+formula reads is polled and neither stored nor shown unless it is asked for itself (`Session.OIDs`; `Series` adds the computed values). `rate` and `delta` are the corrected ones, so a wrap or a restart reads as it does
+everywhere. Its samples are `Derived` and never count for reachability: a division by a speed of zero is not a device
+that stopped answering, and `calc.Unavailable` tells "the device has no such value" from "it could not be read". A
+value there is none of yet, the first round of a rate, stores nothing.
+
+In a preset a widget lists `calcs` (`{name, formula}`, the unit being the widget's) beside its OIDs or instead of
+them, on `value`, `chart` and `grid`, with `{#}` where the instance goes. **A preset that has one declares
+`formatVersion` 2**: a version that does not know the field would ignore it and draw the raw counters under a title
+that says percent, where a format it does not know is refused with a sentence. `Cost` counts every OID a formula
+reads.
+
+A key says nothing to a person, so an event carries the value's name, and the windows show the name with the formula
+by its objects' names. The name is looked up in ITS session (`internal/native/calcs.go`): one formula may be called
+two things in two sessions. In the native window's Monitor form a person picks what to compute from a list and names
+the objects (`pollcalc.go`), which `calc.Resolve` turns into OIDs once: a session needs no MIB to go on. The classic
+window draws computed values and has nothing to write one with.
+
+The marker saying that the example presets were extracted lists them since these: a new example reaches an existing
+installation, and one its owner deleted does not come back.
 
 ### The map, and why it is not SVG
 

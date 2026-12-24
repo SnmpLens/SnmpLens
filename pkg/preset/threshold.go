@@ -167,11 +167,11 @@ func checkThresholdConflicts(widgets []Widget) []Error {
 		if w.Threshold == nil {
 			continue
 		}
-		for _, oid := range w.OIDs {
-			if hasPlaceholder(oid) {
+		for _, reading := range w.readings() {
+			if hasPlaceholder(reading) {
 				continue
 			}
-			key := normaliseOID(oid)
+			key := normaliseOID(reading)
 			held, taken := first[key]
 			if !taken {
 				first[key] = claim{widget: i, band: *w.Threshold}

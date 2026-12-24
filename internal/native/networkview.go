@@ -25,7 +25,7 @@ func (u *ui) networkPageView(gtx C, f frame) D {
 	for i, key := range netViews {
 		row[i] = kit.Tab{Label: u.tr.T(key)}
 	}
-	return layout.Inset{Top: 8, Left: 16, Right: 16, Bottom: 12}.Layout(gtx, func(gtx C) D {
+	d := layout.Inset{Top: 8, Left: 16, Right: 16, Bottom: 12}.Layout(gtx, func(gtx C) D {
 		return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
 			layout.Rigid(u.th.Tabs(&p.view, row).Layout),
 			layout.Rigid(layout.Spacer{Height: 14}.Layout),
@@ -35,6 +35,8 @@ func (u *ui) networkPageView(gtx C, f frame) D {
 					return u.ipScanView(gtx)
 				case netPorts:
 					return u.portsView(gtx)
+				case netTraffic:
+					return u.trafficView(gtx)
 				case netTopology:
 					return u.topoView(gtx)
 				case netPing:
@@ -48,6 +50,10 @@ func (u *ui) networkPageView(gtx C, f frame) D {
 			}),
 		)
 	})
+	if p.view.Selected == netTraffic {
+		u.watchView(gtx)
+	}
+	return d
 }
 
 // discoveryView is the discovery's .panel: the form, the progress, and what

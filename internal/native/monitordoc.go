@@ -8,6 +8,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"SnmpLens/pkg/calc"
 )
 
 // monitorViewKey is monitorViewStore's document: the Monitor form and how
@@ -22,6 +24,15 @@ type monitorForm struct {
 	PollInterval    int         `json:"pollInterval"`
 	PollVersion     string      `json:"pollVersion"`
 	ExcludedTargets []string    `json:"excludedTargets"`
+	// PollCalcs are this window's own: the webview keeps them as they are, and
+	// starts its form without them.
+	PollCalcs []formCalc `json:"pollCalcs,omitempty"`
+}
+
+// formCalc is a computed value of the form, with its band.
+type formCalc struct {
+	calcDraft
+	Band formBand `json:"band"`
 }
 
 // formBand is a row's band as the webview's inputs hold it: a bound is a
@@ -172,6 +183,23 @@ func bandValue(s string) any {
 	return ""
 }
 
+// form is a row's band in the document's words, and restore reads it back.
+func (o *pollBand) form() formBand {
+	fs := 0.0
+	if v := bandNumber(o.forSeconds.Text()); v != nil {
+		fs = *v
+	}
+	return formBand{Min: bandValue(o.min.Text()), Max: bandValue(o.max.Text()), ForSeconds: fs, Enabled: true}
+}
+
+func (o *pollBand) restore(b formBand) {
+	o.min.SetText(bandText(b.Min))
+	o.max.SetText(bandText(b.Max))
+	if fs := bandText(b.ForSeconds); fs != "" {
+		o.forSeconds.SetText(fs)
+	}
+}
+
 // formOf is the form as the page shows it, in the document's words.
 func (p *monitorPage) formOf() monitorForm {
 	f := monitorForm{
@@ -184,12 +212,11 @@ func (p *monitorPage) formOf() monitorForm {
 	}
 	for _, o := range p.oids {
 		f.PollOids = append(f.PollOids, o.ed.Text())
-		fs := 0.0
-		if v := bandNumber(o.forSeconds.Text()); v != nil {
-			fs = *v
-		}
-		f.PollThresholds = append(f.PollThresholds, &formBand{Min: bandValue(o.min.Text()), Max: bandValue(o.max.Text()),
-			ForSeconds: fs, Enabled: true})
+		b := o.pollBand.form()
+		f.PollThresholds = append(f.PollThresholds, &b)
+	}
+	for _, c := range p.calcs {
+		f.PollCalcs = append(f.PollCalcs, formCalc{c.draft, c.pollBand.form()})
 	}
 	for a, out := range p.excluded {
 		if out {
@@ -213,17 +240,22 @@ func (p *monitorPage) restoreForm(f monitorForm) {
 		o := newPollOID()
 		o.ed.SetText(oid)
 		if i < len(f.PollThresholds) && f.PollThresholds[i] != nil {
-			b := f.PollThresholds[i]
-			o.min.SetText(bandText(b.Min))
-			o.max.SetText(bandText(b.Max))
-			if fs := bandText(b.ForSeconds); fs != "" {
-				o.forSeconds.SetText(fs)
-			}
+			o.pollBand.restore(*f.PollThresholds[i])
 		}
 		p.oids = append(p.oids, o)
 	}
 	if len(p.oids) == 0 {
 		p.oids = []*pollOID{newPollOID()}
+	}
+	p.calcs = nil
+	for _, c := range f.PollCalcs {
+		// One this version cannot read is left out: it could not be polled.
+		if _, err := calc.Parse(c.Formula); err != nil || len(p.calcs) == maxPollOIDs {
+			continue
+		}
+		v := newPollCalc(c.calcDraft)
+		v.pollBand.restore(c.Band)
+		p.calcs = append(p.calcs, v)
 	}
 	if i := slices.Index(pollIntervals, f.PollInterval); i >= 0 {
 		p.interval.Selected = i

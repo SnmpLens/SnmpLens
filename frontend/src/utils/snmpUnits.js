@@ -100,6 +100,12 @@ export function inferUnit(oidName = '', snmpType = '', mode = 'raw', t) {
     return { label: 'ms', format: (v) => (v == null ? '—' : `${Number(v).toFixed(0)} ms`) };
   }
 
+  // A computed value carries its unit in its name, which must not be read as
+  // an object's: "Bytes in use (%)" is no number of bytes.
+  if (/^computed$/i.test(snmpType)) {
+    return { label: '', format: (v) => (v == null ? '—' : scale(v, DECIMAL, 1000, '', 1)) };
+  }
+
   if (/timeticks/i.test(snmpType) && mode === 'raw') {
     return { label: t('monitor.unit.duration'), format: (v) => formatTimeTicks(v, t) };
   }

@@ -282,7 +282,7 @@ func (d drafting) checkPreset(ctx context.Context, in presetCheckIn) (presetChec
 // translate.
 func presetProblem(e preset.Error) string {
 	var words strings.Builder
-	for _, r := range strings.TrimPrefix(e.Message, "preset.err.") {
+	for _, r := range strings.TrimPrefix(strings.TrimPrefix(e.Message, "calc.err."), "preset.err.") {
 		if unicode.IsUpper(r) {
 			words.WriteByte(' ')
 		}
@@ -325,7 +325,7 @@ func (d drafting) try(ctx context.Context, target string, p preset.Preset) (miss
 				continue
 			}
 		}
-		for _, o := range w.OIDs {
+		for _, o := range preset.PolledBy(w) {
 			read := dotless(strings.ReplaceAll(o, preset.InstancePlaceholder, instance))
 			if of[read] == "" {
 				of[read] = fmt.Sprintf("%q: %s", w.Title, o)
@@ -362,7 +362,7 @@ func absent(v *snmp.Result) bool {
 // the fields; this is what they mean, and what is refused.
 const presetFormat = `A preset says what to poll on ONE device, how often, and how to draw it. The person binds it to a device; one session polls each device.
 
-formatVersion is 1. name is short. intervalSec is between 5 and 86400: 60 suits most things, 300 what moves slowly (storage, temperature). match.sysObjectIdPrefix holds the start of the sysObjectID of the devices it is for, when it is for one vendor.
+formatVersion is 1, or 2 when a widget has calcs. name is short. intervalSec is between 5 and 86400: 60 suits most things, 300 what moves slowly (storage, temperature). match.sysObjectIdPrefix holds the start of the sysObjectID of the devices it is for, when it is for one vendor.
 
 OIDs are numeric, never names, and are read by GET: a scalar ends with .0, a table's column with an instance. mib_describe gives an object's OID.
 
@@ -375,9 +375,11 @@ Widget kinds, and how many OIDs each takes:
 - map: up to 96, a drawing of rect, line, label and dot shapes placed in percent of its box, each shape bound to one of the widget's own OIDs.
 Labels are for status and grid (and map) only.
 
+calcs are values worked out at each reading, shown beside a widget's OIDs or instead of them: {name, formula}, on a value, a chart or a grid, counting as OIDs do. A formula is written with numeric OIDs, numbers, + - * / and brackets, and three functions: rate(OID), what a counter moves by in a second; delta(OID), since the last reading; max(a, b). A port's use in %: rate(1.3.6.1.2.1.31.1.1.1.6.{#}) * 8 / (1.3.6.1.2.1.31.1.1.1.15.{#} * 1000000) * 100. A disk's: 1.3.6.1.2.1.25.2.3.1.6.{#} / 1.3.6.1.2.1.25.2.3.1.5.{#} * 100. name tells the values of one widget apart; one alone goes by the title.
+
 To take the instances from the device instead of listing them, give discover.walk the numeric OID of a column to walk once when the preset is bound (its values name the instances, so ifDescr or ifName), and write {#} where the instance goes in the OIDs. discover.max bounds how many. A chart takes 8 curves, so in and out octets of 4 interfaces.
 
-threshold {min, max, forSeconds} raises an incident when the reading leaves the band. It compares the RAW reading: never put one on a counter. Give forSeconds to what fluctuates. Two widgets may not watch one OID with different bands.
+threshold {min, max, forSeconds} raises an incident when the reading leaves the band. It compares the RAW reading: never put one on a counter, but on a calc of its rate. Give forSeconds to what fluctuates. Two widgets may not watch one OID with different bands.
 
 layout {x, y, w, h} places a widget on a 12-column grid, x and y from 0, w and h in cells. x+w is at most 12 and widgets may not overlap. Place every widget: states and figures at the top, charts under them, 6 or 12 wide and 2 high.
 
@@ -388,13 +390,16 @@ unit is written after the value: %, °C, bps. Titles are in the person's languag
 func examplePreset() preset.Preset {
 	limit := 90.0
 	return preset.Preset{
-		FormatVersion: 1, Name: "Interfaces and load", Description: "Uptime, the state of every interface, the traffic of the first four and the processor.", IntervalSec: 60,
+		FormatVersion: 2, Name: "Interfaces and load", Description: "Uptime, the state of every interface, the use of the first four in percent of their speed and the processor.", IntervalSec: 60,
 		Widgets: []preset.Widget{
 			{Kind: preset.KindValue, Title: "Uptime", OIDs: []string{"1.3.6.1.2.1.1.3.0"}, Layout: &preset.Layout{X: 0, Y: 0, W: 3}},
 			{Kind: preset.KindGrid, Title: "Ports", OIDs: []string{"1.3.6.1.2.1.2.2.1.8.{#}"}, Labels: map[string]string{"1": "up", "2": "down"},
 				Discover: &preset.Discover{Walk: "1.3.6.1.2.1.2.2.1.2", Max: 48}, Layout: &preset.Layout{X: 3, Y: 0, W: 9}},
-			{Kind: preset.KindChart, Title: "Traffic", OIDs: []string{"1.3.6.1.2.1.2.2.1.10.{#}", "1.3.6.1.2.1.2.2.1.16.{#}"},
-				Discover: &preset.Discover{Walk: "1.3.6.1.2.1.2.2.1.2", Max: 4}, Layout: &preset.Layout{X: 0, Y: 1, W: 6, H: 2}},
+			{Kind: preset.KindChart, Title: "Use", Unit: "%", Calcs: []preset.Calc{
+				{Name: "in", Formula: "rate(1.3.6.1.2.1.31.1.1.1.6.{#}) * 8 / (1.3.6.1.2.1.31.1.1.1.15.{#} * 1000000) * 100"},
+				{Name: "out", Formula: "rate(1.3.6.1.2.1.31.1.1.1.10.{#}) * 8 / (1.3.6.1.2.1.31.1.1.1.15.{#} * 1000000) * 100"}},
+				Discover: &preset.Discover{Walk: "1.3.6.1.2.1.2.2.1.2", Max: 4}, Threshold: &preset.Threshold{Max: &limit, ForSeconds: 300},
+				Layout: &preset.Layout{X: 0, Y: 1, W: 6, H: 2}},
 			{Kind: preset.KindChart, Title: "Processor", Unit: "%", OIDs: []string{"1.3.6.1.2.1.25.3.3.1.2.{#}"},
 				Discover:  &preset.Discover{Walk: "1.3.6.1.2.1.25.3.3.1.2", Max: 8},
 				Threshold: &preset.Threshold{Max: &limit, ForSeconds: 300}, Layout: &preset.Layout{X: 6, Y: 1, W: 6, H: 2}},

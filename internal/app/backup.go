@@ -17,6 +17,7 @@ import (
 	"sync"
 	"time"
 
+	"SnmpLens/internal/engine"
 	"SnmpLens/pkg/backup"
 	"SnmpLens/pkg/notify"
 	"SnmpLens/pkg/secrets"
@@ -677,7 +678,13 @@ func (a *App) restoreArchive(ar *backup.Archive, sec backupSecrets) BackupRestor
 			if s.ID == "" || have[s.ID] {
 				continue // already here, with its history
 			}
-			if err := a.engineStorage().InsertSession(s); err != nil {
+			// A backup is a file somebody else may have written: what it
+			// computes faces what a session made here does.
+			var err error
+			if s.Calcs, err = engine.CheckCalcs(s.Calcs); err == nil {
+				err = a.engineStorage().InsertSession(s)
+			}
+			if err != nil {
 				problem("monitoring session %q: %v", s.Name, err)
 				continue
 			}

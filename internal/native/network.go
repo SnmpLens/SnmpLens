@@ -16,6 +16,7 @@ import (
 	"SnmpLens/pkg/portmap"
 	"SnmpLens/pkg/snmp"
 	"SnmpLens/pkg/topology"
+	"SnmpLens/pkg/traffic"
 )
 
 // networkSource is what the Network tab asks: a scan, a ping, a traceroute,
@@ -33,21 +34,24 @@ type networkSource interface {
 	LocalNetwork() string
 	LookupDNS(ctx context.Context, q network.DNSQuery) (network.DNSAnswer, error)
 	Wake(mac, to string) ([]string, error)
+	ReadTraffic(ctx context.Context, device string, before *traffic.Reading) (*traffic.Reading, error)
 }
 
 // The Network tab's views, DiscoveryPanel.svelte's sub-tabs in its order,
-// with this window's IP scanner beside the discovery and its tools at the end.
+// with this window's IP scanner beside the discovery, its traffic beside the
+// port map and its tools at the end.
 const (
 	netDiscovery = iota
 	netIPScan
 	netPorts
+	netTraffic
 	netTopology
 	netPing
 	netTraceroute
 	netTools
 )
 
-var netViews = []string{"network.discovery", "network.ipScanner", "network.ports", "network.topology", "network.ping", "network.traceroute", "network.tools"}
+var netViews = []string{"network.discovery", "network.ipScanner", "network.ports", "network.traffic", "network.topology", "network.ping", "network.traceroute", "network.tools"}
 
 // scanTimeouts are the discovery's timeouts in seconds, 2 s first chosen.
 var scanTimeouts = []int{1, 2, 5}
@@ -93,6 +97,8 @@ type networkPage struct {
 	ips   ipScanPage
 	ping  pingPage
 	tools toolsPage
+
+	traffic trafficPage
 }
 
 func (p *networkPage) ensure() {
@@ -144,6 +150,8 @@ func (u *ui) networkUpdate(gtx C) {
 		u.ipScanUpdate(gtx)
 	case netPorts:
 		u.portsUpdate(gtx, book)
+	case netTraffic:
+		u.trafficUpdate(gtx, book)
 	case netTopology:
 		u.topoUpdate(gtx, book)
 	case netPing:

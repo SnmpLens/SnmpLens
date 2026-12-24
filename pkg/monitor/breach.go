@@ -35,6 +35,19 @@ type Sample struct {
 	Timestamp string   `json:"timestamp"`
 	Value     *float64 `json:"value"`
 	Error     string   `json:"error,omitempty"`
+	// Name is what an alert calls a computed value, whose OID is a key.
+	Name string `json:"name,omitempty"`
+	// Derived says it was computed from other readings of the round, which are
+	// what says whether the target answers.
+	Derived bool `json:"derived,omitempty"`
+}
+
+// called is what an event calls what was read.
+func (s Sample) called() string {
+	if s.Name != "" {
+		return s.Name
+	}
+	return s.OID
 }
 
 // EpisodeRecord is an in-progress breach, persisted so a restart resumes it
@@ -129,6 +142,9 @@ func (e *Evaluator) Ingest(sessionID, sessionName string, samples []Sample, thre
 	// would see silence rather than an incident.
 	perTarget := map[string]struct{ total, failed int }{}
 	for _, s := range samples {
+		if s.Derived {
+			continue
+		}
 		st := perTarget[s.Target]
 		st.total++
 		if s.Value == nil || s.Error != "" {
@@ -229,7 +245,7 @@ func (e *Evaluator) emitThresholdOpened(sessionID, sessionName string, s Sample,
 		TitleKey:    "events.kind." + events.KindThresholdOpened,
 		Params: map[string]any{
 			"target":      s.Target,
-			"oid":         s.OID,
+			"oid":         s.called(),
 			"kind":        epi.Kind,
 			"bound":       bound,
 			"value":       value,
@@ -237,7 +253,7 @@ func (e *Evaluator) emitThresholdOpened(sessionID, sessionName string, s Sample,
 			"forSeconds":  th.ForSeconds,
 		},
 		Summary: fmt.Sprintf("%s on %s is %s %g (value %g, held %ds)",
-			s.OID, s.Target, epi.Kind, bound, value, heldSeconds),
+			s.called(), s.Target, epi.Kind, bound, value, heldSeconds),
 		Value: &value,
 	}
 	return e.Record(ev, "")
@@ -260,10 +276,10 @@ func (e *Evaluator) emitThresholdResolved(sessionID, sessionName string, s Sampl
 		TitleKey:    "events.kind." + events.KindThresholdResolved,
 		Params: map[string]any{
 			"target": s.Target,
-			"oid":    s.OID,
+			"oid":    s.called(),
 			"value":  value,
 		},
-		Summary: fmt.Sprintf("%s on %s is back within range (value %g)", s.OID, s.Target, value),
+		Summary: fmt.Sprintf("%s on %s is back within range (value %g)", s.called(), s.Target, value),
 		Value:   &value,
 	}
 	return e.Record(ev, "")

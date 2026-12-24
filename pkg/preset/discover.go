@@ -4,6 +4,8 @@ import (
 	"fmt"
 	"sort"
 	"strings"
+
+	"SnmpLens/pkg/calc"
 )
 
 // Discovery: a preset that works on the equipment in front of you.
@@ -25,7 +27,7 @@ import (
 // which is why a discovered port grid reads "Gi0/1" rather than "8".
 
 // InstancePlaceholder is what a template OID carries where the instance goes.
-const InstancePlaceholder = "{#}"
+const InstancePlaceholder = calc.Instance
 
 // MaxDiscoveredPerWidget bounds one walk when the preset does not.
 //
@@ -86,20 +88,15 @@ func discoverInstanceLimit(w Widget) int {
 		limit = w.Discover.Max
 	}
 
-	templates := 0
-	for _, oid := range w.OIDs {
-		if strings.Contains(oid, InstancePlaceholder) {
-			templates++
-		}
-	}
+	templates := w.templates()
 	if templates == 0 {
 		return 0
 	}
 
 	if doc, known := widgetDoc(w.Kind); known && doc.MaxOIDs > 0 {
-		// The fixed OIDs of a mixed widget take their share of the kind's room
+		// The fixed readings of a mixed widget take their share of the kind's room
 		// before the discovered ones get any.
-		room := doc.MaxOIDs - (len(w.OIDs) - templates)
+		room := doc.MaxOIDs - (len(w.OIDs) + len(w.Calcs) - templates)
 		if room < 0 {
 			room = 0
 		}
@@ -132,6 +129,7 @@ func ExpandWidget(w Widget, found []Instance) Widget {
 	out := w
 	out.Discover = nil // it has been done; what remains is a plain widget
 	out.OIDs = make([]string, 0, len(w.OIDs)*len(found))
+	out.Calcs = expandCalcs(w.Calcs, found)
 	labels := map[string]string{}
 
 	for _, in := range found {
@@ -226,13 +224,7 @@ func InstancesFrom(column string, oids []string, valueOf func(string) string) []
 
 // checkDiscovery validates a widget's discovery declaration.
 func checkDiscovery(at string, w Widget) []Error {
-	templates := 0
-	for _, oid := range w.OIDs {
-		if strings.Contains(oid, InstancePlaceholder) {
-			templates++
-		}
-	}
-
+	templates := w.templates()
 	if w.Discover == nil {
 		if templates > 0 {
 			return []Error{errf(at+".oids", "placeholderWithoutDiscover", nil)}

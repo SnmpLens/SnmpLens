@@ -295,7 +295,7 @@ func (u *ui) eventRowView(gtx C, i int) D {
 				if e.OID == "" {
 					return D{}
 				}
-				s := u.oidShownFor(e.OID)
+				s := u.eventOID(e)
 				return th.Tip(&r.oidTip, s.tip).Layout(gtx, th.Code(11, c.OID, s.name).Layout)
 			}),
 			share(eventColumns.sum, func(gtx C) D {

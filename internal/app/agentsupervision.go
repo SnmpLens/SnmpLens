@@ -15,6 +15,7 @@ import (
 
 	"SnmpLens/internal/localctl"
 	"SnmpLens/internal/remote"
+	"SnmpLens/pkg/calc"
 	"SnmpLens/pkg/events"
 	"SnmpLens/pkg/netaddr"
 	"SnmpLens/pkg/storage"
@@ -295,9 +296,12 @@ func (r *AgentReader) Events(ctx context.Context, device string, f events.Filter
 // AgentSession is a monitoring session as an agent sees it: of its targets,
 // those granted, and nothing of what they are asked with.
 type AgentSession struct {
-	ID, Name   string
-	Targets    []string
+	ID, Name string
+	Targets  []string
+	// OIDs are what it has readings of, the keys of its computed values among
+	// them, and Calcs what those are.
 	OIDs       []string
+	Calcs      []calc.Value
 	Interval   time.Duration
 	Running    bool
 	StartedAt  string
@@ -335,14 +339,10 @@ func sessionsOf(s agentSupervision, devices []AgentDevice) ([]AgentSession, erro
 			continue
 		}
 		a := AgentSession{
-			ID: sess.ID, Name: sess.Name, Targets: targets, OIDs: []string{}, Interval: time.Duration(sess.IntervalMs) * time.Millisecond,
+			ID: sess.ID, Name: sess.Name, Targets: targets, OIDs: []string{}, Interval: time.Duration(sess.IntervalMs) * time.Millisecond, Calcs: sess.Calcs,
 			Running: slices.Contains(running, sess.ID), StartedAt: sess.StartedAt, Thresholds: sess.Thresholds,
 		}
-		for _, oid := range strings.Split(sess.OID, ",") {
-			if oid = strings.TrimSpace(oid); oid != "" {
-				a.OIDs = append(a.OIDs, oid)
-			}
-		}
+		a.OIDs = append(a.OIDs, sess.Series()...)
 		if !a.Running {
 			a.StoppedAt = sess.StoppedAt
 		}

@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	"SnmpLens/pkg/calc"
 	"SnmpLens/pkg/preset"
 
 	"github.com/gosnmp/gosnmp"
@@ -15,23 +16,23 @@ import (
 // modelPresets names the bundled presets each model feeds. Every model is in
 // it: a model added without saying what it answers is one nobody checked.
 var modelPresets = map[string][]string{
-	"linux-server":        {"interfaces.json", "host-resources.json"},
-	"windows-server":      {"interfaces.json", "host-resources.json"},
-	"cisco-catalyst-24":   {"interfaces.json", "switch-ports.json", "switch-drawing.json", "cisco-generic.json"},
-	"cisco-catalyst-48":   {"interfaces.json", "switch-ports.json", "cisco-generic.json"},
-	"cisco-isr-4331":      {"interfaces.json", "cisco-generic.json"},
-	"cisco-catalyst-9300": {"interfaces.json", "switch-ports.json", "cisco-generic.json"},
-	"aruba-2930f-24":      {"interfaces.json", "switch-ports.json"},
-	"ip-phone":            {"interfaces.json"},
-	"synology-nas":        {"interfaces.json", "host-resources.json"},
-	"apc-smart-ups":       {"ups.json", "interfaces.json"},
-	"hp-laserjet":         {"interfaces.json"},
-	"environment-probe":   {"interfaces.json"},
-	"dell-idrac9":         {"interfaces.json"},
-	"mikrotik-rb4011":     {"interfaces.json", "host-resources.json"},
-	"fortigate-60f":       {"interfaces.json"},
-	"unifi-u6-pro":        {"interfaces.json", "host-resources.json"},
-	"apc-rack-pdu":        {"interfaces.json"},
+	"linux-server":        {"interfaces.json", "port-traffic.json", "host-resources.json", "disk-space.json"},
+	"windows-server":      {"interfaces.json", "port-traffic.json", "host-resources.json", "disk-space.json"},
+	"cisco-catalyst-24":   {"interfaces.json", "port-traffic.json", "switch-ports.json", "switch-drawing.json", "cisco-generic.json"},
+	"cisco-catalyst-48":   {"interfaces.json", "port-traffic.json", "switch-ports.json", "cisco-generic.json"},
+	"cisco-isr-4331":      {"interfaces.json", "port-traffic.json", "cisco-generic.json"},
+	"cisco-catalyst-9300": {"interfaces.json", "port-traffic.json", "switch-ports.json", "cisco-generic.json"},
+	"aruba-2930f-24":      {"interfaces.json", "port-traffic.json", "switch-ports.json"},
+	"ip-phone":            {"interfaces.json", "port-traffic.json"},
+	"synology-nas":        {"interfaces.json", "port-traffic.json", "host-resources.json", "disk-space.json"},
+	"apc-smart-ups":       {"ups.json", "interfaces.json", "port-traffic.json"},
+	"hp-laserjet":         {"interfaces.json", "port-traffic.json"},
+	"environment-probe":   {"interfaces.json", "port-traffic.json"},
+	"dell-idrac9":         {"interfaces.json", "port-traffic.json"},
+	"mikrotik-rb4011":     {"interfaces.json", "port-traffic.json", "host-resources.json", "disk-space.json"},
+	"fortigate-60f":       {"interfaces.json", "port-traffic.json"},
+	"unifi-u6-pro":        {"interfaces.json", "port-traffic.json", "host-resources.json", "disk-space.json"},
+	"apc-rack-pdu":        {"interfaces.json", "port-traffic.json"},
 }
 
 type presetFile struct {
@@ -39,8 +40,11 @@ type presetFile struct {
 		SysObjectIDPrefix []string `json:"sysObjectIdPrefix"`
 	} `json:"match"`
 	Widgets []struct {
-		Title    string   `json:"title"`
-		OIDs     []string `json:"oids"`
+		Title string   `json:"title"`
+		OIDs  []string `json:"oids"`
+		Calcs []struct {
+			Formula string `json:"formula"`
+		} `json:"calcs"`
 		Discover *struct {
 			Walk string `json:"walk"`
 		} `json:"discover"`
@@ -106,7 +110,15 @@ func TestEveryModelFeedsItsPresets(t *testing.T) {
 						continue
 					}
 				}
-				for _, template := range w.OIDs {
+				reads := w.OIDs
+				for _, c := range w.Calcs {
+					f, err := calc.ParseTemplate(c.Formula)
+					if err != nil {
+						t.Fatal(err)
+					}
+					reads = append(reads, f.OIDs()...)
+				}
+				for _, template := range reads {
 					for _, instance := range instances {
 						name := strings.ReplaceAll(template, "{#}", instance)
 						if id, err := parseOID(name); err != nil || tr.get(id) == nil {

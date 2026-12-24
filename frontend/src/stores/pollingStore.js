@@ -20,6 +20,7 @@ import { buildMonitorConnection } from '../utils/snmpParams';
 import { getEffectiveSettings, groupTargets } from '../utils/targets';
 import { DEFAULT_REF, changedCredentialRefs, findProfile, profileIdentity } from '../utils/credentialProfiles.js';
 import { getState } from '../utils/crypto';
+import { isCalc, isUnavailable, rememberCalcs } from '../utils/calcs.js';
 
 // In-memory scope buffer, per (target x OID) series. The chart draws a sliding
 // window over this buffer and lets you travel back through it, so it has to be
@@ -55,7 +56,8 @@ export function normalisePoint(p) {
     delta: p.delta ?? null,
     rate: p.rate ?? null,
     responseTimeMs: p.responseTimeMs || 0,
-    error: p.error || null,
+    // A computed value the device has not got is an empty cell, not a failure.
+    error: (isCalc(p.oid) && isUnavailable(p.error) ? null : p.error) || null,
     snmpType: p.snmpType || '',
     oid: p.oid || '',
   };
@@ -112,7 +114,7 @@ function createPollingStore() {
   // an empty chart and leaving the user to guess.
   function warnAboutUngraphableValues(sessionId, points) {
     for (const p of points) {
-      if (p.value !== null || p.error) continue;
+      if (p.value !== null || p.error || isCalc(p.oid)) continue;
       const key = sessionId + '|' + p.oid;
       if (warnedNonNumeric.has(key)) continue;
       warnedNonNumeric.add(key);
@@ -286,7 +288,8 @@ function createPollingStore() {
    * almost correctly.
    */
   function sessionFromBackend(s, results = []) {
-    const oids = (s.oid || '').split(',').map((o) => o.trim()).filter(Boolean);
+    // What the session computes is drawn beside what it polls.
+    const oids = [...(s.oid || '').split(',').map((o) => o.trim()).filter(Boolean), ...rememberCalcs(s.calcs)];
     return {
       id: s.id,
       name: s.name || '',

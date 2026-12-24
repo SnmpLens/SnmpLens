@@ -6,6 +6,8 @@ import (
 	"slices"
 	"strings"
 
+	"SnmpLens/internal/engine"
+	"SnmpLens/pkg/calc"
 	"SnmpLens/pkg/storage"
 )
 
@@ -14,16 +16,18 @@ import (
 type PollForm struct {
 	// Name is the operator's label; a session a split made adds what tells
 	// it from the others.
-	Name    string
-	OIDs    []string
+	Name string
+	OIDs []string
+	// Calcs are the values to compute at each round, keyed (calc.Key).
+	Calcs   []calc.Value
 	Targets []string
 	// IntervalMs is how often every target is asked.
 	IntervalMs int
 	// Version is the version of the targets on the default identifiers: a
 	// profile carries its own, and a target's own overrides may.
 	Version string
-	// Thresholds are the alert bands by OID; one that sets no bound is not a
-	// band.
+	// Thresholds are the alert bands, by OID or by a computed value's key; one
+	// that sets no bound is not a band.
 	Thresholds map[string]*storage.Thresholds
 	// DefaultLabel and OwnLabel end the name of a session a split made, in the
 	// window's language: profiles.defaultShort and profiles.customShort.
@@ -62,7 +66,7 @@ func (a *App) startPolling(f PollForm) (Polling, error) {
 		}
 	}
 	switch {
-	case len(oids) == 0:
+	case len(oids)+len(f.Calcs) == 0:
 		return Polling{}, ErrNoOID
 	case len(targets) == 0:
 		return Polling{}, ErrNoTarget
@@ -123,7 +127,8 @@ func (a *App) startPolling(f PollForm) (Polling, error) {
 			}
 			name = strings.Join(slices.DeleteFunc([]string{name, label}, func(s string) bool { return s == "" }), " · ")
 		}
-		sid, err := a.MonitorCreateSession(strings.Join(oids, ","), groups[i], f.IntervalMs, version, bands, name, conn)
+		sid, err := a.host.MonitorCreate(engine.SessionDraft{Name: name, OIDs: oids, Calcs: f.Calcs, Targets: groups[i],
+			IntervalMs: f.IntervalMs, SnmpVersion: version, Thresholds: bands, Conn: conn})
 		if err != nil {
 			return out, err
 		}

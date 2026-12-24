@@ -53,7 +53,7 @@ func (u *ui) channelsUpdate(gtx C, f frame) {
 		p.channels = nil
 		return
 	}
-	plan := seriesPlan(s, f.all[s.ID], sessionOIDs(s), c.layout.Selected == 1)
+	plan := seriesPlan(s, f.all[s.ID], s.Series(), c.layout.Selected == 1)
 	for _, it := range plan {
 		k := it.key()
 		if clickOf(d.toggles, k).Clicked(gtx) {
@@ -110,7 +110,7 @@ func (u *ui) channelsView(gtx C, f frame) {
 	th, tr := u.th, u.tr
 	col := th.C
 	dark := u.m.dark()
-	oids := sessionOIDs(s)
+	oids := s.Series()
 	plan := seriesPlan(s, f.all[s.ID], oids, c.layout.Selected == 1)
 	labels := targetLabels(p.book)
 	shown := 0
@@ -152,7 +152,7 @@ func (u *ui) channelsView(gtx C, f frame) {
 									layout.Flexed(1, func(gtx C) D {
 										parts := []func(C) D{th.Label(13, textCol, u.anon.shownTarget(labels, it.target)).Layout}
 										if len(oids) > 1 {
-											parts = append(parts, th.Code(11, col.OID, u.oidShownFor(it.oid).name).Layout)
+											parts = append(parts, th.Code(11, col.OID, u.shownIn(s, it.oid).name).Layout)
 										}
 										if it.capped {
 											parts = append(parts, th.Label(11, col.Warn, tr.T("monitor.channelCapped")).Layout)

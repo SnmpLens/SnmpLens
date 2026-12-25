@@ -40,6 +40,7 @@ var mapLayerList = []mapLayer{
 	{layers.Tree, "workflow", layersEvery},
 	{layers.Routes, "route", layersEvery},
 	{layers.Served, "server", 5 * layersEvery},
+	{layers.Plugged, "monitor", 10 * layersEvery},
 	{layers.VPN, "shield", layersEvery},
 }
 
@@ -62,6 +63,8 @@ func (u *ui) layerWords(id string) (name, hint, none string) {
 		return tr.T("native.map.routing"), tr.T("native.map.routingHint"), tr.T("native.map.routingNobody")
 	case layers.Served:
 		return tr.T("native.map.services"), tr.T("native.map.servicesHint"), tr.T("native.map.servicesNobody")
+	case layers.Plugged:
+		return tr.T("native.map.plugged"), tr.T("native.map.pluggedHint"), tr.T("native.map.pluggedNobody")
 	case layers.VPN:
 		return tr.T("native.map.vpn"), tr.T("native.map.vpnHint"), tr.T("native.map.vpnNobody")
 	}
@@ -81,6 +84,8 @@ func (u *ui) layerRows(id string) []layout.Widget {
 		return u.routingLayerRows()
 	case layers.Served:
 		return u.serviceLayerRows()
+	case layers.Plugged:
+		return u.machineLayerRows()
 	case layers.VPN:
 		return u.vpnLayerRows()
 	}
@@ -223,6 +228,7 @@ func (u *ui) layersUpdate(gtx C) {
 		}
 	}
 	p.layerClicks(gtx)
+	u.machinesUpdate(gtx)
 	u.vpnLayerUpdate(gtx)
 	if len(m.Layers) == 0 || p.graph == nil || !p.adopted || p.reading != nil || p.askNow == m.ID || l.stop != nil {
 		return
@@ -439,6 +445,9 @@ func (p *topoPage) drawLayers(g *topology.Graph, devices, at []string) {
 			return k.Services, len(k.Services.Asks) + len(k.Services.Gives)
 		})
 		p.services = topology.AddServices(g, p.served, p.addresses, p.own, !m.HideHeard)
+	}
+	if p.plugged.found, p.plugged.on = nil, nil; m.layer(layers.Plugged) {
+		p.drawMachines(g, devices, at)
 	}
 }
 

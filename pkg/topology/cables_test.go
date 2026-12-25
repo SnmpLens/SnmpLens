@@ -9,9 +9,7 @@ import (
 func cabled(a, b layers.Port, others ...layers.Port) *Cable {
 	g := Graph{Links: []Link{{A: "a", B: "b", APort: a.Name, BPort: b.Name}}}
 	said := map[string]*layers.Ports{"a": {Ports: []layers.Port{a}}, "b": {Ports: []layers.Port{b}}}
-	for _, o := range others {
-		said["a"].Ports = append(said["a"].Ports, o)
-	}
+	said["a"].Ports = append(said["a"].Ports, others...)
 	AddCables(&g, said)
 	return g.Links[0].Cable
 }

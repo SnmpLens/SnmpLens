@@ -683,14 +683,14 @@ func (u *ui) matches(n *topology.Node, text string) bool {
 // the map.
 func (u *ui) lookedFor() (string, []string) {
 	p := &u.network.topo
-	text := strings.ToLower(strings.TrimSpace(p.find.Text()))
+	text := p.findText()
 	if text == "" || p.graph == nil {
 		return "", nil
 	}
 	found := []string{}
 	for i := range p.all.Nodes {
 		// What a switch holds is found on it.
-		if n := &p.all.Nodes[i]; p.drawnAs(n.ID) != "" && u.matches(n, text) {
+		if n := &p.all.Nodes[i]; p.drawnAs(n.ID) != "" && (u.matches(n, text) || u.holdsMachine(n.ID, text)) {
 			found = append(found, n.ID)
 		}
 	}

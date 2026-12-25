@@ -144,8 +144,7 @@ func partsOf(nodes map[string]bool, each func(join func(a, b string))) int {
 	for id := range nodes {
 		up[id] = id
 	}
-	var top func(id string) string
-	top = func(id string) string {
+	top := func(id string) string {
 		for up[id] != id {
 			up[id] = up[up[id]]
 			id = up[id]

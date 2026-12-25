@@ -275,3 +275,44 @@ func TestAMalformedIndexIsSkippedNotMisread(t *testing.T) {
 		t.Errorf("stations = %d", m.Stations)
 	}
 }
+
+// Two cables that work as one are one bridge port, and the neighbour is heard on
+// each cable: the aggregate leads to it.
+func TestAnAggregateLeadsWhereItsCablesDo(t *testing.T) {
+	for _, numbered := range []bool{false, true} { // the cables bridge ports of their own or not
+		sw := append(smallSwitch(),
+			pdu(basePortIfIndex+".50", 5000),
+			pdu(ifName+".5000", []byte("Po1")),
+			pdu(ifName+".10149", []byte("Gi1/0/49")),
+			pdu(ifName+".10150", []byte("Gi1/0/50")),
+			pdu(ifStackStatus+".5000.10149", 1),
+			pdu(ifStackStatus+".5000.10150", 1),
+			pdu(ifStackStatus+".5000.10102", 2), // not in service
+			pdu(ifStackStatus+".1.10101", 1),    // the VLAN's, over a port of its own
+			pdu(ifStackStatus+".0.5000", 1),
+			pdu(lldpRem+".9.0.10150.1", []byte("core-sw")),
+			pdu(lldpRem+".6.0.10150.1", 5),
+			pdu(lldpRem+".7.0.10150.1", []byte("Te1/1/1")),
+			pdu(lldpRem+".12.0.10150.1", []byte{0x28}),
+			pdu(fdbPort+"."+macArcs("00:0c:29:00:00:01"), 50),
+		)
+		if numbered {
+			sw = append(sw, pdu(basePortIfIndex+".49", 10149), pdu(basePortIfIndex+".51", 10150))
+		}
+		m := Build(Input{Switch: sw})
+		var po *Port
+		for i := range m.Ports {
+			if p := &m.Ports[i]; p.Name == "Po1" {
+				po = p
+			} else if p.Neighbour != nil || len(p.Members) > 0 {
+				t.Errorf("%s: %+v", p.Name, p)
+			}
+		}
+		if po == nil || po.Neighbour == nil || po.Neighbour.Name != "core-sw" || !po.Uplink || len(po.Stations) != 1 {
+			t.Fatalf("the aggregate: %+v", po)
+		}
+		if len(po.Members) != 2 || po.Members[0] != 10149 || po.Members[1] != 10150 {
+			t.Errorf("made of %v", po.Members)
+		}
+	}
+}

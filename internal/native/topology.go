@@ -66,10 +66,12 @@ type topoPage struct {
 	speak   []speakers
 	// services is who asks what of whom, served what each device says of it by its
 	// node, and own the addresses of this computer.
-	services              []topology.Service
-	served                map[string]*layers.Services
-	own                   []netip.Addr
-	shared                []topology.Gateway
+	services []topology.Service
+	served   map[string]*layers.Services
+	own      []netip.Addr
+	shared   []topology.Gateway
+	// plugged is everything that is on the switches' ports.
+	plugged               machines
 	byID                  map[string]*topology.Node
 	asked, addresses, was map[string][]string
 	// stale asks for the graph to be drawn again from what was seen, fresh for
@@ -525,6 +527,7 @@ func (u *ui) mapLegend(gtx C) D {
 	parts = append(parts, u.faultLegend(legend)...)
 	parts = append(parts, u.routingLegend(legend)...)
 	parts = append(parts, u.serviceLegend(legend)...)
+	parts = append(parts, u.machineLegend(legend)...)
 	parts = append(parts, u.vpnLegend(legend)...)
 	parts = append(parts, u.trafficLegend(legend)...)
 	if n := len(p.unanswered[p.shown().ID]); n > 0 {
@@ -704,6 +707,11 @@ func (u *ui) topoPointer(gtx C) {
 	p := &u.network.topo
 	f := pointer.Filter{Target: p, Kinds: pointer.Press | pointer.Drag | pointer.Release | pointer.Cancel | pointer.Scroll,
 		ScrollY: pointer.ScrollRange{Min: -1 << 20, Max: 1 << 20}}
+	if len(p.plugged.dots) > 0 {
+		f.Kinds |= pointer.Move | pointer.Leave // which is a frame each time
+	} else {
+		p.plugged.over = nil
+	}
 	for {
 		ev, ok := gtx.Event(f)
 		if !ok {
@@ -715,6 +723,10 @@ func (u *ui) topoPointer(gtx C) {
 		}
 		at := p.unitAt(e.Position)
 		switch e.Kind {
+		case pointer.Move:
+			p.plugged.over = &e.Position
+		case pointer.Leave:
+			p.plugged.over = nil
 		case pointer.Scroll:
 			if e.Scroll.Y == 0 {
 				break
@@ -740,7 +752,9 @@ func (u *ui) topoPointer(gtx C) {
 				}
 				break
 			}
-			if id := p.nodeAt(at); id != "" {
+			if dot := p.plugged.dotAt(e.Position); dot != nil {
+				p.drag = &topoDrag{node: dot.on, from: at}
+			} else if id := p.nodeAt(at); id != "" {
 				p.drag = &topoDrag{node: id, from: at}
 			} else if net := p.tagAt(e.Position); net != "" {
 				p.drag = &topoDrag{net: net, from: at}
@@ -825,6 +839,9 @@ func (u *ui) topoPointer(gtx C) {
 // under is what is drawn at a point of the canvas.
 func (p *topoPage) under(gtx C, pos f32.Point) chosen {
 	at := p.unitAt(pos)
+	if dot := p.plugged.dotAt(pos); dot != nil {
+		return chosen{node: dot.on}
+	}
 	if id := p.nodeAt(at); id != "" {
 		return chosen{node: id}
 	}
@@ -1118,6 +1135,7 @@ func (u *ui) topoDraw(gtx C) {
 	for _, tag := range p.tags {
 		taken = append(taken, tag.box)
 	}
+	taken = u.drawPlugged(gtx, at, unit, taken)
 	taken = u.drawHeld(gtx, at, unit, shown, taken)
 	taken = u.drawLitNames(gtx, lits, at, unit, taken)
 	if !named {
@@ -1132,6 +1150,7 @@ func (u *ui) topoDraw(gtx C) {
 		}
 	}
 	u.drawBeacon(gtx, at, unit)
+	u.drawPointed(gtx, gtx.Constraints.Max)
 }
 
 // drawPorts writes a link's ports on it, each beside the device it is of and
@@ -1398,6 +1417,7 @@ func (u *ui) deviceDetails(n *topology.Node) []layout.Widget {
 		rows = append(rows, u.treeOfDevice(n.ID)...)
 		rows = append(rows, u.routingOfDevice(n.ID)...)
 		rows = append(rows, u.servicesOfDevice(n)...)
+		rows = append(rows, u.machinesOfDevice(n)...)
 		links := topoLinksOf(p.all, n.ID)
 		if quiet := p.saysNoNeighbour(n); quiet {
 			rule()
@@ -1758,6 +1778,7 @@ func (u *ui) svgOf(c kit.Colours, picture string) string {
 		svgCable(&b, look, a, z, faint, esc(title))
 	}
 	u.svgAsked(&b)
+	u.svgPlugged(&b)
 	for _, area := range areas {
 		x, y := area.top()
 		name, prefix := p.networkName(area.net.Prefix, anon), anon.shownNetwork(area.net.Prefix)

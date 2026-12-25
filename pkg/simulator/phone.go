@@ -26,7 +26,7 @@ var ipPhone = model{
 const phoneDescr = "SIP desk phone, firmware 4.2.1 (build 2208)"
 
 // phonePC is the computer plugged into a phone's PC port.
-func phonePC(seed uint64) net.HardwareAddr { return peerMAC(seed, 910) }
+func phonePC(seed uint64) net.HardwareAddr { return stationMAC(seed, 910) }
 
 func buildIPPhone(id Identity) []Object {
 	var o objects

@@ -2,12 +2,14 @@ package app
 
 import (
 	"context"
+	"net/netip"
 	"slices"
 	"strconv"
 	"strings"
 	"testing"
 
 	"SnmpLens/pkg/layers"
+	"SnmpLens/pkg/oui"
 	"SnmpLens/pkg/simulator/simtest"
 	"SnmpLens/pkg/topology"
 )
@@ -292,5 +294,65 @@ func TestTheServicesOfASimulatedNetwork(t *testing.T) {
 		if want := kind == layers.Time || kind == layers.Logs; want != (len(wrong[kind]) == 1 && wrong[kind][0] == adrift[0]) || !want && len(wrong[kind]) > 0 {
 			t.Errorf("%s: wrong for %v", kind, wrong[kind])
 		}
+	}
+}
+
+// What is plugged into the switches of a network, over the wire: each machine on
+// one switch, none of them a device of the map, known by the address its router
+// has for it, and the small switch somebody plugged into a port.
+func TestTheMachinesOfASimulatedNetwork(t *testing.T) {
+	c := newCampus(t, SimulatedNetworkSpec{Devices: 60, Sites: 2, Outages: true}, append([]string{"linux-server", "cisco-isr-4331"}, switches...)...)
+	said := map[string]*layers.Machines{}
+	owned := map[string]bool{}
+	for id, s := range c.read(t, layers.Plugged) {
+		said[id] = s.Machines
+		for _, mac := range s.Machines.Own {
+			owned[mac] = true
+		}
+	}
+	is := map[string]string{}
+	for _, n := range c.graph.Nodes {
+		is[n.ID] = n.Kind
+	}
+	m := topology.MachinesOf(&c.graph, said)
+	once, known, makers := map[string]bool{}, 0, 0
+	for _, x := range m.All {
+		if once[x.MAC] || owned[x.MAC] || is[x.Switch] != "switch" || x.VLAN == 0 || x.Port == "" {
+			t.Errorf("%+v", x)
+		}
+		once[x.MAC] = true
+		if len(x.Addresses) > 0 {
+			known++
+		}
+		if oui.Maker(x.MAC) != "" {
+			makers++
+		}
+		// The one on a telephone's other port is the telephone's.
+		if k := is[x.Node]; x.Node != x.Switch && k != "phone" && k != "ap" && k != "" {
+			t.Errorf("%s has %+v", c.name[x.Node], x)
+		}
+	}
+	if len(m.All) < 20 || known < len(m.All)*3/4 || makers < len(m.All)/2 {
+		t.Errorf("%d machines, %d with an address and %d with a maker", len(m.All), known, makers)
+	}
+	if len(m.Crowds) != 1 || m.Crowds[0].Count != 9 || !m.Crowds[0].Listed {
+		t.Errorf("the ports with several: %+v", m.Crowds)
+	}
+	if len(m.Onwards) < 3 {
+		t.Errorf("the ports between the switches: %v", m.Onwards)
+	}
+}
+
+// A name is looked for, and one there is none of is said to be none.
+func TestTheNamesOfMachines(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	l := &Lifecycle{a: &App{}}
+	if got := l.NameMachines(ctx, []netip.Addr{netip.MustParseAddr("192.0.2.1")}); len(got) != 0 {
+		t.Errorf("given up: %v", got)
+	}
+	local := netip.MustParseAddr("127.0.0.1")
+	if got := l.NameMachines(context.Background(), []netip.Addr{local}); len(got) != 1 {
+		t.Errorf("%v", got)
 	}
 }

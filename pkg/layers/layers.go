@@ -15,12 +15,13 @@ import (
 
 // The layers, as a map keeps them.
 const (
-	VPN    = "vpn"
-	Links  = "links"
-	Vlans  = "vlans"
-	Tree   = "stp"
-	Routes = "routing"
-	Served = "services"
+	VPN     = "vpn"
+	Links   = "links"
+	Vlans   = "vlans"
+	Tree    = "stp"
+	Routes  = "routing"
+	Served  = "services"
+	Plugged = "plugged"
 )
 
 // Said is what a device said for each layer, nil for one it was never asked for.
@@ -31,6 +32,7 @@ type Said struct {
 	Tree     *SpanningTree `json:"stp,omitempty"`
 	Routing  *Routing      `json:"routing,omitempty"`
 	Services *Services     `json:"services,omitempty"`
+	Machines *Machines     `json:"machines,omitempty"`
 }
 
 // Nothing says that a device was asked for a layer, and has none of its tables.
@@ -48,6 +50,8 @@ func (s *Said) Nothing(layer string) bool {
 		return s.Routing != nil && len(s.Routing.Sessions)+len(s.Routing.Shared) == 0
 	case Served:
 		return s.Services != nil && len(s.Services.Asks)+len(s.Services.Gives)+len(s.Services.UDP) == 0
+	case Plugged:
+		return s.Machines != nil && len(s.Machines.Ports)+len(s.Machines.Held) == 0
 	}
 	return false
 }
@@ -67,6 +71,8 @@ func (s *Said) Has(layer string) bool {
 		return s.Routing != nil
 	case Served:
 		return s.Services != nil
+	case Plugged:
+		return s.Machines != nil
 	}
 	return false
 }
@@ -91,6 +97,9 @@ func (s *Said) Take(now Said) {
 	}
 	if now.Services != nil {
 		s.Services = now.Services
+	}
+	if now.Machines != nil {
+		s.Machines = now.Machines
 	}
 }
 

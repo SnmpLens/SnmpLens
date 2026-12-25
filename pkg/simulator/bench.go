@@ -112,6 +112,9 @@ type Wiring struct {
 	Shared *BenchShare
 	// Services are those of its network's servers, nil for a device of none.
 	Services *BenchServices
+	// Crowd is the port of a switch that a small one was plugged into, with crowd
+	// machines more, by ifName.
+	Crowd string
 }
 
 // BenchRoute is a subnet of the bench, the router it is reached through and how
@@ -634,6 +637,7 @@ func PlanBench(devices []Device, links []Link) map[string]*Wiring {
 	}
 	p.negotiate(links)
 	p.spans()
+	crowded := p.crowds(byID)
 	p.address()
 
 	tunnels, pairs := p.tunnels(devices)
@@ -643,7 +647,7 @@ func PlanBench(devices []Device, links []Link) map[string]*Wiring {
 	for _, id := range p.members {
 		b := p.desc[id]
 		w := &Wiring{Ports: map[string]Wire{}, Listen: b.listen, Only: b.only, Tunnels: tunnels[id], Tree: p.tree[id],
-			Services: services[id]}
+			Services: services[id], Crowd: crowded[id]}
 		for _, port := range sortedKeys(p.adj[id]) {
 			far := p.adj[id][port]
 			w.Ports[port] = p.wire(LinkEnd{id, port}, far)
@@ -670,6 +674,34 @@ func PlanBench(devices []Device, links []Link) map[string]*Wiring {
 			w.Routes, w.OSPF, w.Shared = learnt[id], met[id], shared[id]
 		}
 		out[id] = w
+	}
+	return out
+}
+
+// crowd is how many machines a switch nobody manages adds to the port it is
+// plugged into.
+const crowd = 8
+
+// crowds plugs one into a port of each switch nobody looks after: the last with a
+// machine on it, which becomes one of its own.
+func (p *planner) crowds(byID map[string]Device) map[string]string {
+	out := map[string]string{}
+	for _, id := range p.members {
+		b, on := p.desc[id], 0
+		if !byID[id].Old || !b.bridge {
+			continue
+		}
+		for name := range b.learnt {
+			if port := b.byName[name]; p.adj[id][name] == (LinkEnd{}) && port.bridgePort > on {
+				out[id], on = name, port.bridgePort
+			}
+		}
+		if on > 0 {
+			name := out[id]
+			for k := range crowd {
+				b.learnt[name] = append(b.learnt[name], Station{MAC: stationMAC(deviceSeed(id), uint64(1000*on+1+k)), VLAN: b.learnt[name][0].VLAN})
+			}
+		}
 	}
 	return out
 }
@@ -744,13 +776,21 @@ func (p *planner) address() {
 		p.ip[id], p.ip6[id] = hostIn(benchPrefix(b.site, v), n), host6In(benchPrefix6(b.site, v), n)
 	}
 	p.stations = map[string]Station{}
+	// The stations come after the devices, and nearer them where those are few: a
+	// site has more of the ones than of the others.
+	first := func(in subnet) int {
+		if from := firstStation(0); nextHost[in] < from-20 {
+			return from
+		}
+		return firstStation(in.site)
+	}
 	give := func(site int, s Station) {
 		key := s.MAC.String()
 		if _, done := p.stations[key]; done {
 			return
 		}
 		in := subnet{site, s.VLAN}
-		if n := firstStation(site) + nextStation[in]; n <= lastStation(site) {
+		if n := first(in) + nextStation[in]; n <= lastStation(site) {
 			nextStation[in]++
 			s.IP, s.IP6 = hostIn(benchPrefix(site, s.VLAN), n), host6In(benchPrefix6(site, s.VLAN), n)
 		}

@@ -86,7 +86,7 @@ func buildAruba2930F(id Identity) []Object {
 
 	// Cabled to nothing, it hangs from the core every simulated access switch
 	// hangs from, and a desk phone is plugged into its first voice port.
-	phoneMAC, pcMAC := peerMAC(id.Seed, 904), peerMAC(id.Seed, 905)
+	phoneMAC, pcMAC := peerMAC(id.Seed, 904), stationMAC(id.Seed, 905)
 	fixed := map[int][]net.HardwareAddr{25: {fictionalCoreChassis}}
 	invented := []neighbour{{ifIndex: 25, name: fictionalCoreName, descr: coreDescr, port: "Te1/1/2",
 		portDescr: "TenGigabitEthernet1/1/2", chassis: fictionalCoreChassis, caps: capBridge | capRouter,

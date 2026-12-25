@@ -219,37 +219,11 @@ func resolveStationNames(ctx context.Context, m *portmap.Map, progress func(stri
 		return nil
 	}
 
-	names := make(map[string][]string, len(ips))
-	var mu sync.Mutex
-	work := make(chan string)
-	var wg sync.WaitGroup
-	done := 0
-	for range 16 {
-		wg.Add(1)
-		go func() {
-			defer wg.Done()
-			for ip := range work {
-				lookup, cancel := context.WithTimeout(ctx, 1500*time.Millisecond)
-				found, _ := net.DefaultResolver.LookupAddr(lookup, ip)
-				cancel()
-				mu.Lock()
-				names[ip] = found
-				done++
-				if done%16 == 0 || done == len(ips) {
-					progress("names", done, len(ips))
-				}
-				mu.Unlock()
-			}
-		}()
-	}
-	for _, ip := range ips {
-		if ctx.Err() != nil {
-			break
+	names := lookNames(ctx, ips, func(done int) {
+		if done%16 == 0 || done == len(ips) {
+			progress("names", done, len(ips))
 		}
-		work <- ip
-	}
-	close(work)
-	wg.Wait()
+	})
 	if err := ctx.Err(); err != nil {
 		return err
 	}
@@ -276,6 +250,55 @@ func resolveStationNames(ctx context.Context, m *portmap.Map, progress func(stri
 		fill(&m.Unplaced[i])
 	}
 	return nil
+}
+
+// lookNames asks DNS for the names of addresses, a few at a time. A resolver that
+// answers for none of the first is not asked for the others.
+func lookNames(ctx context.Context, ips []string, progress func(done int)) map[string][]string {
+	const parallel, enough = 16, 32
+	names := make(map[string][]string, len(ips))
+	var mu sync.Mutex
+	var wg sync.WaitGroup
+	work := make(chan string)
+	done, answered, silent := 0, false, 0
+	for range parallel {
+		wg.Go(func() {
+			for ip := range work {
+				mu.Lock()
+				given := !answered && silent >= enough
+				mu.Unlock()
+				var found []string
+				var err error
+				if !given {
+					lookup, cancel := context.WithTimeout(ctx, 1500*time.Millisecond)
+					found, err = net.DefaultResolver.LookupAddr(lookup, ip)
+					cancel()
+				}
+				var none *net.DNSError
+				mu.Lock()
+				switch {
+				case given:
+				case err == nil || errors.As(err, &none) && none.IsNotFound:
+					answered = true
+				default:
+					silent++
+				}
+				names[ip] = found
+				done++
+				progress(done)
+				mu.Unlock()
+			}
+		})
+	}
+	for _, ip := range ips {
+		if ctx.Err() != nil {
+			break
+		}
+		work <- ip
+	}
+	close(work)
+	wg.Wait()
+	return names
 }
 
 func trimDot(s string) string {

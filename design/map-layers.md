@@ -139,12 +139,33 @@ knowing it, which are not worth the same:
 - At most four thousand rows of a table of connections are read: a busy server has more, and who is at their end is known
   long before.
 
+## Everything that is plugged in
+
+The computers, the printers and the cameras that answer no SNMP. Three readings put together: the addresses each switch has
+learnt on its ports, the IP addresses the routers' ARP caches have for them, and the names the DNS gives those. The maker of
+the card is in the first half of its address (`pkg/oui`, the IEEE's list), unless the address is one a telephone or a virtual
+machine made up, which is said.
+
+- **A machine is on one port of one switch**: the one where nothing the map knows of is behind that port. Every switch of a
+  VLAN has learnt every address, so what is learnt on a port that leads to another switch is that one's to say, and is not
+  kept.
+- **A map of five thousand computers shows nothing**, so a switch has their count over it, and they are drawn around the one
+  that is chosen, as points on an arc over it. The pointer on one says which it is; the details list them, with the port, the
+  VLAN, the addresses and the maker. The map's search finds one by whatever is known of it, on its switch.
+- **What a device passes on is behind it**: the computer on a telephone's second port, what an access point has on the air,
+  the virtual machines of a server.
+- **A port with a crowd and nothing that says what is at its end** comes first in the panel: a small switch somebody plugged
+  in, an access point nobody reads, a server with many in it. Which of the three it is cannot be told from there, so all three
+  are said.
+- **Nothing is sent to these machines on its own.** "See which answer" sends those of one switch a ping and tries eight usual
+  ports; what they answer is not kept.
+- An aggregate is one port, known by the switch at the end of any of its cables: read cable by cable, LLDP names the neighbour
+  on the members and the addresses are learnt on the aggregate, and everything behind the core looked plugged into it.
+
 ## Next
 
-1. **Everything that is plugged in.** The machines without SNMP, on the port they are on: the switches' MAC tables, the
-   routers' ARP caches, the maker of the card, names by reverse DNS, and when a person ticks it what answers a ping or a
-   few TCP ports. By default a count on each switch, and the machines themselves on one switch at a time: a map of five
-   thousand computers shows nothing.
+Nothing that was planned. What the layers now know could group the devices other than by their network: by site, by VLAN, by
+switch, by what they do.
 
 ## Progress
 
@@ -154,4 +175,4 @@ knowing it, which are not worth the same:
 - [x] Spanning tree
 - [x] Routing
 - [x] Services
-- [ ] Everything that is plugged in
+- [x] Everything that is plugged in

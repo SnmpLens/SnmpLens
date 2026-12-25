@@ -53,6 +53,8 @@ func (p *topoPage) findSpot() {
 			on = p.spotRouting(s.id)
 		case layers.Served:
 			on = p.spotService(s.id)
+		case layers.Plugged:
+			on = p.spotMachines(s.id)
 		}
 	}
 	if on == nil {
@@ -88,6 +90,8 @@ func (u *ui) spotWords() string {
 		return u.routingSpotWords()
 	case layers.Served:
 		return u.serviceSpotWords()
+	case layers.Plugged:
+		return u.machineSpotWords()
 	}
 	return ""
 }

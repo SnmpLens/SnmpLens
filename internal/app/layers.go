@@ -89,6 +89,18 @@ var layerReaders = map[string]func(l *Lifecycle, ctx context.Context, req snmp.S
 		s.Services = said(err, append(w, sockets...), layers.ReadServices)
 		return err
 	},
+	layers.Plugged: func(l *Lifecycle, ctx context.Context, req snmp.SnmpRequest, s *layers.Said) error {
+		w, err := l.a.walkOf(ctx, req, layers.PluggedRoots)
+		if err != nil {
+			return err
+		}
+		held, err := l.a.walkSome(ctx, req, layers.ARPRoots, layers.MaxHeld)
+		if err != nil {
+			return err
+		}
+		s.Machines = layers.ReadMachines(append(w, held...), l.a.tablesByVLAN(ctx, req, w))
+		return nil
+	},
 }
 
 // said reads what was walked, nil when it could not be.

@@ -70,8 +70,9 @@ type Device struct {
 	// VPN is what the device is in the tunnels between the sites of its network
 	// (tunnels.go): VPNHub, VPNSite, VPNDown, or empty when it has none.
 	VPN string `json:"vpn,omitempty"`
-	// Old is a device of a network that nobody told of the server that replaced
-	// another (services.go).
+	// Old is a device of a network that nobody looks after: it was not told of the
+	// server that replaced another (services.go), and a switch has another one
+	// behind it that is on no list (planner.crowds).
 	Old bool `json:"old,omitempty"`
 	// Wiring is where the device sits on the bench (PlanBench). It is worked
 	// out from the cables whenever the device is built, and kept nowhere.

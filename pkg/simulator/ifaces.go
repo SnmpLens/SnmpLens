@@ -176,3 +176,23 @@ func deviceMAC(seed uint64, n uint64) net.HardwareAddr {
 	h := mix(seed ^ (n * 0x100000001B3))
 	return net.HardwareAddr{0x02, byte(h >> 32), byte(h >> 24), byte(h >> 16), byte(h >> 8), byte(h)}
 }
+
+// stationMakers begin the addresses of the computers a switch has learnt: Dell, HP,
+// Lenovo, Intel and Apple make most of them, a printer or a camera is among them,
+// and a telephone or a virtual machine makes its own up.
+var stationMakers = [][3]byte{
+	{0x00, 0x06, 0x5b}, {0x00, 0x68, 0xeb}, {0x10, 0xc5, 0x95}, {0x00, 0x12, 0xf0}, {0x00, 0x03, 0x93},
+	{0x00, 0x06, 0x5b}, {0x10, 0xc5, 0x95}, {0x00, 0x12, 0xf0}, {0x00, 0x40, 0x8c}, {0x02, 0x00, 0x00},
+}
+
+// stationMAC is the address of the n-th machine around a device: of a maker, for
+// what reads them to have something to say, but none that SnmpLens talks to.
+func stationMAC(seed uint64, n uint64) net.HardwareAddr {
+	h := mix(seed ^ 0x5eedc0ffee ^ (n * 0x100000001B3))
+	maker := stationMakers[(h>>40)%uint64(len(stationMakers))]
+	mac := net.HardwareAddr{maker[0], maker[1], maker[2], byte(h >> 16), byte(h >> 8), byte(h)}
+	if maker[0] == 0x02 {
+		mac[1], mac[2] = byte(h>>32), byte(h>>24)
+	}
+	return mac
+}

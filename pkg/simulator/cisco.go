@@ -136,7 +136,7 @@ func buildCatalyst(id Identity, ports int, sysObjectID, model string) []Object {
 	// every simulated access switch hangs from, the access point on port 2 and
 	// the phone on port 3, each learnt on its port as well as named there.
 	core := fictionalCoreChassis
-	apMAC, phoneMAC, pcMAC := peerMAC(id.Seed, 902), peerMAC(id.Seed, 904), peerMAC(id.Seed, 905)
+	apMAC, phoneMAC, pcMAC := peerMAC(id.Seed, 902), peerMAC(id.Seed, 904), stationMAC(id.Seed, 905)
 	fixed := map[int][]net.HardwareAddr{portOf(uplink)[0]: {core}, portOf(2)[0]: {apMAC}}
 	invented := []neighbour{
 		{ifIndex: uplink, name: fictionalCoreName, descr: coreDescr, port: "Gi1/0/12", portDescr: "GigabitEthernet1/0/12",

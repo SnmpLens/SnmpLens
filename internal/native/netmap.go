@@ -19,6 +19,7 @@ import (
 
 	"SnmpLens/internal/app"
 	"SnmpLens/internal/native/kit"
+	"SnmpLens/pkg/ipscan"
 	"SnmpLens/pkg/layers"
 	"SnmpLens/pkg/routes"
 	"SnmpLens/pkg/storage"
@@ -38,6 +39,8 @@ type mapSource interface {
 	RouteTo(ctx context.Context, device string, to netip.Addr) (found []routes.Route, given bool, err error)
 	ReadLayers(ctx context.Context, round app.LayerRound, said func(done, of int)) (map[string]app.LayerReading, error)
 	OwnAddresses() []netip.Addr
+	NameMachines(ctx context.Context, addresses []netip.Addr) map[netip.Addr]string
+	TryMachines(ctx context.Context, addresses []netip.Addr, found func(ipscan.Host)) (ipscan.Report, error)
 	DeviceAlerts(devices map[string][]string) (map[string]storage.SourceAlerts, error)
 	AcknowledgeDevice(names []string, until string) error
 }
@@ -890,6 +893,7 @@ func (u *ui) readMap(m *netMap, devices []string, links, asked bool) {
 	if asked {
 		delete(p.unanswered, m.ID)
 		p.layers.askAgain(m)
+		p.plugged.forget()
 	}
 	ask := app.MapRound{Devices: devices, Links: links, Hops: m.Depth,
 		Tables: links && !m.Told && (asked || time.Since(p.tabled[m.ID]) >= tablesEvery), Except: slices.Sorted(maps.Keys(p.unanswered[m.ID]))}

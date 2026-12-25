@@ -149,7 +149,6 @@ func addBridge(o *objects, s stack, b bridgeInfo) {
 		wires = s.wiring.Ports
 	}
 
-	var station uint64
 	for i, ifIndex := range b.ports {
 		port := i + 1
 		if b.gone[port] != 0 {
@@ -234,6 +233,9 @@ func addBridge(o *objects, s stack, b bridgeInfo) {
 			entries = append(entries, learnt{mac, port, 3, cmp.Or(pvid[port], 1)})
 		}
 		n := b.stations
+		if s.wiring != nil && s.wiring.Crowd == f.ifName() {
+			n += crowd
+		}
 		if port == b.uplink {
 			n = b.uplinkStations
 			entries = append(entries, learnt{peerMAC(s.seed, 0), port, 3, 1})
@@ -241,13 +243,14 @@ func addBridge(o *objects, s stack, b bridgeInfo) {
 				entries = append(entries, learnt{nb.mac, port, 3, 1})
 			}
 		}
-		for k := 0; k < n; k++ {
-			station++
+		// Drawn from the port they are on, and not from how many came before: a cable
+		// put in another port does not change them.
+		for k := range n {
 			vlan := cmp.Or(pvid[port], 1)
 			if port == b.uplink && len(vlanIDs) > 0 {
-				vlan = vlanIDs[int(station)%len(vlanIDs)]
+				vlan = vlanIDs[k%len(vlanIDs)]
 			}
-			entries = append(entries, learnt{peerMAC(s.seed, 1000+station), port, 3, vlan})
+			entries = append(entries, learnt{stationMAC(s.seed, uint64(1000*port+k)), port, 3, vlan})
 		}
 	}
 

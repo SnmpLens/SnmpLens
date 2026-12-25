@@ -115,12 +115,36 @@ func (f *fakeNetwork) ReadLayers(_ context.Context, round app.LayerRound, said f
 				r.Routing = whole.Routing
 			case layers.Served:
 				r.Services = whole.Services
+			case layers.Plugged:
+				r.Machines = whole.Machines
 			}
 		}
 		out[d] = r
 		said(len(out), len(round.Ask))
 	}
 	return out, nil
+}
+
+func (f *fakeNetwork) NameMachines(_ context.Context, addresses []netip.Addr) map[netip.Addr]string {
+	f.note(fmt.Sprintf("names of %d", len(addresses)))
+	out := map[netip.Addr]string{}
+	for _, a := range addresses {
+		out[a] = ""
+		if a.As4()[3] == 51 {
+			out[a] = "printer-hall.example"
+		}
+	}
+	return out
+}
+
+func (f *fakeNetwork) TryMachines(_ context.Context, addresses []netip.Addr, found func(ipscan.Host)) (ipscan.Report, error) {
+	f.note(fmt.Sprintf("try %d", len(addresses)))
+	for _, a := range addresses {
+		if a.As4()[3] == 51 {
+			found(ipscan.Host{Addr: a, Ports: []int{80, 9100}})
+		}
+	}
+	return ipscan.Report{}, nil
 }
 
 func (f *fakeNetwork) OwnAddresses() []netip.Addr {

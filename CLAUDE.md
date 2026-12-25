@@ -989,6 +989,11 @@ shell's profile adds, which is where nvm's node and `~/.local/bin` are. A Flatpa
   `iana-enterprises.yml` runs the script monthly and keeps one issue (`tools/watchissue.mjs`, which
   `tools/gomibwatch.mjs` shares) saying how the registry differs; taking it is running the script and a pull
   request, since the file is what the binary embeds.
+- `pkg/oui/` — who made a network card, by the first half of its address: the IEEE's three registries reduced to prefix and
+  name (`oui.tsv`, embedded, read once on first use), the longest prefix winning. Written by `node tools/oui.mjs` and nothing
+  else, which leaves out the postal address the registries list beside each name, and which is run when a release is
+  prepared; `tests/oui.test.mjs` holds the table to its order and its bounds. `Made` says that an address was made up
+  (its second bit), as a telephone's on Wi-Fi and a virtual machine's are, and those have no maker.
 - `pkg/netaddr/address.go` — address handling shared by `pkg/snmp` and `pkg/network`. `NormaliseTarget` strips
   the brackets people paste around an IPv6 literal, because gosnmp adds its own via `JoinHostPort` and
   `[[::1]]:161` fails naming neither; zones (`fe80::1%eth0`) are kept. `SplitTarget` reads a port the target
@@ -1278,6 +1283,10 @@ bridges for. And the capabilities are read telephone and access point FIRST: a d
 its PC port, and read bridge-first it was a switch, which made its port an uplink. `pkg/topology`'s `kindOf` reads
 them in the same order.
 
+**An aggregate is one port, and its cables are where its neighbour is heard.** The addresses are learnt on the aggregate and
+LLDP speaks on each member, so `ifStackStatus` is read and an aggregate takes its members' neighbour (`Port.Members`):
+without it the port to the core had no neighbour and every station of the building on it.
+
 A switch knows MACs, not IPs, so the ARP caches of devices the person picks — the routers and layer-3 switches that
 route for its stations — are read too, each with its own identifiers (`buildPortMapRequest` goes through
 `getEffectiveSettings`). Reverse DNS runs sixteen at a time, 1.5 s each, at most 1024 addresses.
@@ -1418,6 +1427,16 @@ Kerberos and Zabbix are in no MIB. The time is never known by the port listened 
 tables of connections are bounded (`walkSome`, `snmp.ErrNextRoot`), and RADIUS, which is only counted, needs two readings to
 say that a server stopped (`Services.Against`). A server outside the map is a node (`KindServer`, or `KindSelf` for this
 computer), which `farEnd` keeps out of every count of devices.
+
+**Everything that is plugged in is neither devices nor links** (`pkg/layers/plugged.go`, `topology.MachinesOf`,
+`topoplugged.go`): a list beside the graph of what the switches have learnt and no device of the map is, each machine on the
+one port with nothing known behind it, with the addresses the ARP caches have for it. A count over each switch, and the
+machines themselves around the one chosen, over the map and at a least size (`machinesSeen`), or they would be nobody's to
+read from far. What is learnt on a port that leads to another switch is dropped once the graph has said which those are
+(`Machines.Onwards`), in a copy of what is kept, as `layersRead` does: it is most of what a large network says. Their names
+are asked of the DNS in the background and kept in memory alone (`NameMachines`), and nothing is sent to them but when the
+person asks (`TryMachines`). `leadOf` takes an aggregate for one port, by its members: LLDP names the neighbour on the cables
+and the addresses are learnt on the aggregate.
 
 ## Backup and restore
 
@@ -2280,7 +2299,9 @@ agree on, fibre where each has a cage for a module, the cables that work as one 
 `ports.go` has each switch say it, an aggregate being one bridge port in the place of its own. Its first Linux server watches
 over it and its first Windows server has its directory (`services.go`): the others say in the MIBs they have that they ask
 them, or are connected to them, and with outages one switch was never told that the time server was replaced
-(`Device.Old`). **Nothing is done a device at a time**: `secrets.SetMany` and `GetMany` write and read
+(`Device.Old`) and has on its last port a small switch that says nothing of itself (`Wiring.Crowd`). The stations a switch has
+learnt are drawn from the PORT (`stationMAC`), some with a real maker's prefix, so that what a switch has learnt and what the
+routers' ARP caches have are the same machines whatever is cabled. **Nothing is done a device at a time**: `secrets.SetMany` and `GetMany` write and read
 the store once (each `Set` rewrites and syncs the whole file: 500 were most of a minute), the bench is planned once and
 the devices start in parallel, under the simulator's lock, which is why the window keeps the job's progress itself
 (`simNets`, outside `simDialog`, which is made anew at each opening) and draws a card before the devices are listed.

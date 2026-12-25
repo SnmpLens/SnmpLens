@@ -1,6 +1,7 @@
 package remote
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -113,8 +114,13 @@ func (s *Server) isClosed() bool {
 }
 
 // ServeConn talks to one window until it disconnects.
-func (s *Server) ServeConn(c net.Conn) {
+func (s *Server) ServeConn(c net.Conn) { s.serve(c, json.NewDecoder(c), Guest{}) }
+
+func (s *Server) serve(c net.Conn, dec *json.Decoder, g Guest) {
 	sc := newServerConn(c)
+	sc.guest = g
+	ctx, cancel := context.WithCancel(context.WithValue(context.Background(), guestKey{}, g))
+	defer cancel()
 	// The hello goes first, queued before the connection can receive any
 	// event: a window expects it before anything else.
 	sc.out <- mustEncode(frame{Hello: &s.hello})
@@ -136,26 +142,32 @@ func (s *Server) ServeConn(c net.Conn) {
 
 	go sc.writeLoop()
 
-	dec := json.NewDecoder(c)
 	for {
 		var f frame
 		if err := dec.Decode(&f); err != nil {
 			return
+		}
+		if f.Cancel {
+			sc.giveUp(f.ID)
+			continue
 		}
 		if f.Method == "" || f.ID == 0 {
 			continue
 		}
 		// Each call on its own goroutine: a long history query must not hold up
 		// the counts the same window asks for meanwhile.
+		call := sc.begin(ctx, f.ID)
 		go func(f frame) {
-			sc.send(mustEncode(s.call(f)))
+			resp := s.call(call, sc, f)
+			sc.giveUp(f.ID)
+			sc.send(mustEncode(resp))
 		}(f)
 	}
 }
 
 // call runs one request and builds its response. A panic in the engine is
 // answered as an error: one bad call must not take the supervision down.
-func (s *Server) call(f frame) (resp frame) {
+func (s *Server) call(ctx context.Context, sc *serverConn, f frame) (resp frame) {
 	resp.ID = f.ID
 	defer func() {
 		if r := recover(); r != nil {
@@ -169,15 +181,33 @@ func (s *Server) call(f frame) (resp frame) {
 		resp.Error = fmt.Sprintf("the service has no method %q", f.Method)
 		return resp
 	}
+	if sc.guest.Allow != nil {
+		if err := sc.guest.Allow(f.Method); err != nil {
+			resp.Error = err.Error()
+			return resp
+		}
+	}
 	mt := m.Type()
-	if len(f.Params) != mt.NumIn() {
-		resp.Error = fmt.Sprintf("%s takes %d parameters, not %d", f.Method, mt.NumIn(), len(f.Params))
+	params, wants := f.Params, 0
+	for i := range mt.NumIn() {
+		if !own(mt.In(i)) {
+			wants++
+		}
+	}
+	if len(params) != wants {
+		resp.Error = fmt.Sprintf("%s takes %d parameters, not %d", f.Method, wants, len(params))
 		return resp
 	}
 	args := make([]reflect.Value, mt.NumIn())
 	for i := range args {
+		if own(mt.In(i)) {
+			args[i] = sc.own(ctx, f.ID, mt.In(i))
+			continue
+		}
 		p := reflect.New(mt.In(i))
-		if err := json.Unmarshal(f.Params[i], p.Interface()); err != nil {
+		raw := params[0]
+		params = params[1:]
+		if err := json.Unmarshal(raw, p.Interface()); err != nil {
 			resp.Error = fmt.Sprintf("%s: parameter %d: %v", f.Method, i+1, err)
 			return resp
 		}
@@ -264,7 +294,12 @@ func (s *Server) Close() {
 // serverConn is one window's connection. Everything sent to it goes through one
 // writer, so frames never interleave.
 type serverConn struct {
-	c    net.Conn
+	c     net.Conn
+	guest Guest
+
+	mu    sync.Mutex
+	calls map[uint64]context.CancelFunc
+
 	out  chan []byte
 	done chan struct{}
 	once sync.Once

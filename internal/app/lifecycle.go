@@ -38,6 +38,11 @@ type Options struct {
 	// WebviewReady says whether this computer has what the webview window is
 	// drawn by. nil says it does.
 	WebviewReady func() bool
+	// Server is the server this window is one of several of, nil for an
+	// application of its own; Serves says that this one is that server, and
+	// has no window.
+	Server *ServerAddress
+	Serves bool
 	// Instead is why the native window opens where the webview's was to.
 	Instead windowpref.Instead
 	// Started, when given, runs once the application has started and before
@@ -76,6 +81,7 @@ func New(opts Options) (*App, *Lifecycle) {
 	a.window.running, a.window.webview = windowpref.Window(opts.Window), opts.Webview
 	a.window.ready, a.window.instead = opts.WebviewReady, opts.Instead
 	a.window.handOver = opts.HandOver && opts.Webview
+	a.server, a.serves = opts.Server, opts.Serves
 	return a, &Lifecycle{a: a, started: opts.Started}
 }
 

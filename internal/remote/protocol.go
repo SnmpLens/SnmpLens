@@ -20,6 +20,12 @@ const ProtocolVersion = 1
 //	service → window   {"id":7,"result":[…]}  or  {"id":7,"error":"…"}
 //	service → window   {"event":"event:new","data":[…]}
 //
+// A server for several people is spoken to a little more (team.go):
+//
+//	window → server    {"login":{…}}                       once, first
+//	server → window    {"id":7,"part":…}                   as often as there is
+//	window → server    {"id":7,"cancel":true}
+//
 // Parameters and results are positional, in the order of the method's
 // signature; a trailing error result travels as Error, not in Result.
 type frame struct {
@@ -31,6 +37,10 @@ type frame struct {
 	Error  string            `json:"error,omitempty"`
 	Event  string            `json:"event,omitempty"`
 	Data   []json.RawMessage `json:"data,omitempty"`
+	Login  *Login            `json:"login,omitempty"`
+	// Part is some of what a call gives while it runs, and Cancel gives it up.
+	Part   json.RawMessage `json:"part,omitempty"`
+	Cancel bool            `json:"cancel,omitempty"`
 }
 
 // Hello is what the service says first: who it is, so that the window can

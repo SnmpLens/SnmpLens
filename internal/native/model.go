@@ -2,6 +2,7 @@ package native
 
 import (
 	"SnmpLens/internal/native/kit"
+	"fmt"
 
 	"encoding/json"
 	"log"
@@ -340,6 +341,11 @@ func keepNewest(ps []point, n int) []point {
 // window depends on the same contract as the other and on no Go type behind it.
 func (m *model) onEvent(name string, data ...interface{}) {
 	switch name {
+	case "team:refused":
+		// The prototype says it as the server does.
+		if len(data) > 0 {
+			m.tell(message{text: fmt.Sprint(data[0])}, kit.StateBad)
+		}
 	case "monitor:samples":
 		if len(data) == 0 {
 			return

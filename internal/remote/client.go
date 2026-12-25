@@ -1,6 +1,7 @@
 package remote
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -28,6 +29,10 @@ type Client struct {
 	hello   Hello
 	onEvent func(name string, data []json.RawMessage)
 
+	// OnCall, when set before the first call, is told of each and gives what
+	// is run when it is answered: the prototype's measure.
+	OnCall func(method string) func()
+
 	writeMu sync.Mutex
 
 	// events holds what the service broadcast until onEvent takes it.
@@ -36,8 +41,10 @@ type Client struct {
 	mu      sync.Mutex
 	nextID  uint64
 	pending map[uint64]chan frame
-	err     error
-	done    chan struct{}
+	// parts are what the calls under way take of what they are given.
+	parts map[uint64]func(json.RawMessage)
+	err   error
+	done  chan struct{}
 }
 
 // NewClient takes over conn, reads the service's hello and checks it against
@@ -57,6 +64,11 @@ func NewClient(conn net.Conn, version string, onEvent func(name string, data []j
 		return nil, fmt.Errorf("the service did not introduce itself: %w", err)
 	}
 	_ = conn.SetReadDeadline(time.Time{})
+	if f.Error != "" {
+		// A server for several people refusing a login.
+		conn.Close()
+		return nil, &RemoteError{Message: f.Error}
+	}
 	if f.Hello == nil {
 		conn.Close()
 		return nil, errors.New("the service did not introduce itself")
@@ -81,6 +93,7 @@ func NewClient(conn net.Conn, version string, onEvent func(name string, data []j
 		hello:   h,
 		onEvent: onEvent,
 		pending: map[uint64]chan frame{},
+		parts:   map[uint64]func(json.RawMessage){},
 		done:    make(chan struct{}),
 	}
 	if onEvent != nil {
@@ -139,8 +152,17 @@ func (c *Client) readLoop(dec *json.Decoder) {
 			continue
 		}
 		c.mu.Lock()
+		if f.Part != nil {
+			take := c.parts[f.ID]
+			c.mu.Unlock()
+			if take != nil {
+				take(f.Part)
+			}
+			continue
+		}
 		ch, ok := c.pending[f.ID]
 		delete(c.pending, f.ID)
+		delete(c.parts, f.ID)
 		c.mu.Unlock()
 		if ok {
 			ch <- f
@@ -165,6 +187,16 @@ func (c *Client) eventLoop() {
 // call sends a request and decodes the answer into results, which point at the
 // method's non-error results in order.
 func (c *Client) call(method string, params []any, results ...any) error {
+	return c.Call(context.Background(), nil, method, params, results...)
+}
+
+// Call is call for a method that may be given up, and that gives part of what it
+// finds as it finds it: take is told each, on the goroutine that reads the
+// connection, so it hands it over and does nothing else.
+func (c *Client) Call(ctx context.Context, take func(json.RawMessage), method string, params []any, results ...any) error {
+	if c.OnCall != nil {
+		defer c.OnCall(method)()
+	}
 	raw := make([]json.RawMessage, len(params))
 	for i, p := range params {
 		b, err := json.Marshal(p)
@@ -183,20 +215,19 @@ func (c *Client) call(method string, params []any, results ...any) error {
 	c.nextID++
 	id := c.nextID
 	c.pending[id] = ch
-	c.mu.Unlock()
-
-	b, err := json.Marshal(frame{ID: id, Method: method, Params: raw})
-	if err == nil {
-		c.writeMu.Lock()
-		_, err = c.conn.Write(append(b, '\n'))
-		c.writeMu.Unlock()
+	if take != nil {
+		c.parts[id] = take
 	}
-	if err != nil {
+	c.mu.Unlock()
+	forget := func() {
 		c.mu.Lock()
 		delete(c.pending, id)
+		delete(c.parts, id)
 		c.mu.Unlock()
-		c.shutdown(fmt.Errorf("%w: %v", ErrClosed, err))
-		return ErrClosed
+	}
+	if err := c.write(frame{ID: id, Method: method, Params: raw}); err != nil {
+		forget()
+		return err
 	}
 
 	var f frame
@@ -204,6 +235,10 @@ func (c *Client) call(method string, params []any, results ...any) error {
 	case f = <-ch:
 	case <-c.done:
 		return ErrClosed
+	case <-ctx.Done():
+		forget()
+		_ = c.write(frame{ID: id, Cancel: true})
+		return ctx.Err()
 	}
 	if f.Error != "" {
 		return &RemoteError{Message: f.Error}
@@ -215,6 +250,20 @@ func (c *Client) call(method string, params []any, results ...any) error {
 		if err := json.Unmarshal(f.Result[i], r); err != nil {
 			return fmt.Errorf("%s: result %d: %w", method, i+1, err)
 		}
+	}
+	return nil
+}
+
+func (c *Client) write(f frame) error {
+	b, err := json.Marshal(f)
+	if err == nil {
+		c.writeMu.Lock()
+		_, err = c.conn.Write(append(b, '\n'))
+		c.writeMu.Unlock()
+	}
+	if err != nil {
+		c.shutdown(fmt.Errorf("%w: %v", ErrClosed, err))
+		return ErrClosed
 	}
 	return nil
 }

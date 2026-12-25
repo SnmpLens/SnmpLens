@@ -146,6 +146,12 @@ func (a *App) startLink() {
 	a.link = remote.NewSwitch(a.newLocalEngine())
 	a.host, a.Backend = a.link, a.link
 
+	if a.team != nil {
+		// The server supervises: this window runs nothing beside it.
+		close(a.svc.done)
+		a.link.Set(a.team.client)
+		return
+	}
 	if c, reason, detail := a.dialService(); c != nil {
 		a.useService(c)
 	} else {

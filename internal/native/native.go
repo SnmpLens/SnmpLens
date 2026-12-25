@@ -67,6 +67,9 @@ func Run(opts app.Options, locales fs.FS) error {
 		u.aside.wake = ws.invalidate
 	}
 
+	if err := life.Connect(context.Background(), updater.Version); err != nil {
+		return err
+	}
 	release, err := life.Claim()
 	if err != nil {
 		// The window opens all the same, to say so: started from a menu,

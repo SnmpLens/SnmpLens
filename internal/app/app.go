@@ -48,8 +48,11 @@ type App struct {
 	mibService       *mib.Service
 	// snmpClient sends what a person asks for. Polling and the trap listener
 	// are the engine's, on a client of its own.
-	snmpClient *snmp.Client
-	secrets    secrets.Store
+	snmpClient devices
+	// team is the server several people share, when this window uses one
+	// (teamwindow.go).
+	team    *teamLink
+	secrets secrets.Store
 	// names holds the addresses the targets a dashboard shows the events of
 	// have (dashboards.go).
 	names hostNames
@@ -101,6 +104,10 @@ type App struct {
 	// sim holds and runs the simulated devices (simulator.go).
 	sim *simulatorService
 
+	// server is where the server is, serves that this is one (Options).
+	server *ServerAddress
+	serves bool
+
 	// window is which window runs and which the next start opens
 	// (interfacechoice.go).
 	window windowState
@@ -119,8 +126,12 @@ func NewApp(mibs, presets fs.FS) *App {
 func (a *App) startup(ctx context.Context, desk Desktop) {
 	a.ctx = ctx
 	a.desk = desk
-	a.snmpClient = snmp.NewClient()
-	a.snmpClient.SetEmitter(a.emit)
+	client := snmp.NewClient()
+	client.SetEmitter(a.emit)
+	a.snmpClient = client
+	if a.team != nil {
+		a.snmpClient = far{a.team.client}
+	}
 	a.updater.SetContext(ctx)
 	a.updater.SetHooks(updater.Hooks{Emit: a.emit, OpenURL: a.OpenURL})
 	// An update quits for real: the window's own close hides it to the tray.
@@ -192,6 +203,10 @@ func (a *App) startup(ctx context.Context, desk Desktop) {
 		} else {
 			log.Printf("Successfully loaded core MIB: %s", mibName)
 		}
+	}
+
+	if a.serves {
+		return // no window, so no tray and no theme
 	}
 
 	// 5. Tray and hide-on-close: the tray decides whether closing the window

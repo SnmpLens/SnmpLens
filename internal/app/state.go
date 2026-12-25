@@ -62,6 +62,14 @@ func (a *App) stateDir() string { return filepath.Join(a.localDataDir(), "state"
 // StateLoad returns every document the interface keeps, by key. An empty map
 // is a first run of this version, or a person who has kept nothing yet.
 func (a *App) StateLoad() (map[string]string, error) {
+	docs, err := a.localDocuments()
+	if err != nil || a.team == nil {
+		return docs, err
+	}
+	return a.team.over(docs)
+}
+
+func (a *App) localDocuments() (map[string]string, error) {
 	entries, err := os.ReadDir(a.stateDir())
 	if errors.Is(err, os.ErrNotExist) {
 		return map[string]string{}, nil
@@ -91,6 +99,13 @@ func (a *App) StateSave(key, value string) error {
 	}
 	if len(value) > maxStateBytes {
 		return fmt.Errorf("%s is %d bytes, more than %d", key, len(value), maxStateBytes)
+	}
+	if a.team != nil {
+		mine, err := a.team.save(key, value)
+		if err != nil || mine == "" {
+			return err
+		}
+		value = mine
 	}
 	dir := a.stateDir()
 	if err := os.MkdirAll(dir, 0o700); err != nil {

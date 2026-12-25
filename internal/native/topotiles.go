@@ -156,10 +156,14 @@ func (s *tileSet) covers(m mapPlace, canvas image.Point, of topoPoint) bool {
 	}
 	k := s.unit / m.unit
 	const room = 80 // what an outline goes out of the drawing by
+	// The tiles are those of a map at whole pixels, and this one is where it is: at the
+	// edge of a tile the two are apart by what was rounded, and nobody sees a pixel of
+	// the canvas's edge missing for a sixth of a second.
+	const rounded = 1
 	in := func(from, size int, left float32, whole float64, low, high int) bool {
 		a := max((-float32(from)-left)*k, -room*s.unit)
 		b := min((float32(size-from)-left)*k, float32(whole+room)*s.unit)
-		return a >= b || a >= float32(low*tileSide) && b <= float32(high*tileSide)
+		return a >= b || a >= float32(low*tileSide)-rounded && b <= float32(high*tileSide)+rounded
 	}
 	if !in(m.from.X, canvas.X, m.left.X, of.X, s.area.Min.X, s.area.Max.X) || !in(m.from.Y, canvas.Y, m.left.Y, of.Y, s.area.Min.Y, s.area.Max.Y) {
 		return false

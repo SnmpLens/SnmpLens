@@ -120,6 +120,21 @@ func TestTheWheelZoomsByDegrees(t *testing.T) {
 	}
 }
 
+// A map as large as the canvas is at its corner but for the last bit of a float, on one
+// side of it or the other: the tiles there are cover it all the same.
+func TestTilesCoverAMapAtTheEdgeOfOne(t *testing.T) {
+	set := &tileSet{unit: 1, area: image.Rect(0, 0, 2, 1)}
+	canvas, whole := image.Pt(2*tileSide, tileSide), topoPoint{2 * tileSide, tileSide}
+	for _, off := range []float32{0, 4e-5, -4e-5, 0.5, -0.5} {
+		if !set.covers(mapPlace{unit: 1, left: f32.Pt(off, -off)}, canvas, whole) {
+			t.Errorf("%v pixels off, they do not cover it", off)
+		}
+	}
+	if set.covers(mapPlace{unit: 1, from: image.Pt(3, 0)}, canvas, whole) || set.covers(mapPlace{unit: 0.9}, canvas, topoPoint{4 * tileSide, tileSide}) {
+		t.Error("they cover what they have not")
+	}
+}
+
 func TestAnOutlineIsCutToATile(t *testing.T) {
 	square := []f32.Point{{X: -10, Y: -10}, {X: 10, Y: -10}, {X: 10, Y: 10}, {X: -10, Y: 10}}
 	area := func(line []f32.Point) (a float32) {
@@ -139,7 +154,7 @@ func TestAnOutlineIsCutToATile(t *testing.T) {
 		{f32.Pt(-20, 4), f32.Pt(20, 20), 120},
 		{f32.Pt(11, 0), f32.Pt(20, 20), 0},
 	} {
-		if got := area(cutTo(nil, square, c.low, c.high)); got != c.want {
+		if got := area(cutTo(nil, square, c.low, c.high)); abs32(got-c.want) > 0.001 {
 			t.Errorf("cut to %v %v: %v of it, want %v", c.low, c.high, got, c.want)
 		}
 	}

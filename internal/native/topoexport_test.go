@@ -122,7 +122,10 @@ func TestAPictureInTiles(t *testing.T) {
 		t.Fatal(err)
 	}
 	for i := range whole.Pix {
-		if d := int(whole.Pix[i]) - int(pieces.Pix[i]); (d > 2 || d < -2) && whole.Pix[i|3] > 8 {
+		// One step of what a card writes is several of a colour that is nearly
+		// transparent, and two cards do not round alike.
+		most := 2 * math.Pow(255/max(float64(whole.Pix[i|3]), 1), 1/2.4)
+		if d := int(whole.Pix[i]) - int(pieces.Pix[i]); math.Abs(float64(d)) > most && whole.Pix[i|3] > 8 {
 			t.Fatalf("at %d,%d: %v whole, %v in tiles", i%whole.Stride/4, i/whole.Stride, whole.NRGBAAt(i%whole.Stride/4, i/whole.Stride), pieces.NRGBAAt(i%whole.Stride/4, i/whole.Stride))
 		}
 	}

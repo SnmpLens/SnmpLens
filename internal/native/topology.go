@@ -43,6 +43,7 @@ type topoPage struct {
 	mapChildren
 	mapStart
 	mapFocus
+	out    mapExport
 	motion mapMotion
 	marks  mapMarks
 	trace  mapTrace
@@ -384,7 +385,10 @@ func (u *ui) mapToolbar(gtx C) D {
 				th.Button(&p.weakest, kit.Tertiary, tr.T("native.map.weak")).WithIcon("circle-alert").On(p.board == boardWeak).Smaller().Layout)
 		},
 		th.Button(&p.relayout, kit.Tertiary, tr.T("topology.relayout")).WithIcon("workflow").Smaller().Layout,
-		th.Button(&p.svg, kit.Tertiary, "SVG").WithIcon("download").Smaller().Layout)...)
+		func(gtx C) D {
+			return th.Tip(&p.out.tip, tr.T("native.map.export.hint")).Layout(gtx,
+				th.Button(&p.out.toggle, kit.Tertiary, tr.T("common.export")).WithIcon("download").Off(p.pos == nil).Smaller().Layout)
+		})...)
 }
 
 // mapSetup is what the map shown is made of.
@@ -479,7 +483,11 @@ func (u *ui) mapSetup(gtx C) D {
 
 // mapLegend counts what is drawn, says when it was read, and what each mark
 // means, of those there are.
-func (u *ui) mapLegend(gtx C) D {
+func (u *ui) mapLegend(gtx C) D { return kit.Flow(gtx, 18, u.legendParts(false)...) }
+
+// legendParts are its parts; still leaves out what is there to be pressed, on a
+// picture.
+func (u *ui) legendParts(still bool) []func(C) D {
 	p := &u.network.topo
 	th, tr := u.th, u.tr
 	c := th.C
@@ -552,7 +560,7 @@ func (u *ui) mapLegend(gtx C) D {
 			parts = append(parts, legend(ring(s.state), s.word))
 		}
 	}
-	if n := states[mapAlerted] + states[mapSilent]; n > 0 || p.board == boardProblems {
+	if n := states[mapAlerted] + states[mapSilent]; !still && (n > 0 || p.board == boardProblems) {
 		parts = append(parts, u.problemsButton(n))
 	}
 	if oneSided > 0 {
@@ -583,19 +591,19 @@ func (u *ui) mapLegend(gtx C) D {
 	parts = append(parts, u.machineLegend(legend)...)
 	parts = append(parts, u.vpnLegend(legend)...)
 	parts = append(parts, u.trafficLegend(legend)...)
-	if n := len(p.unanswered[p.shown().ID]); n > 0 {
+	if n := len(p.unanswered[p.shown().ID]); n > 0 && !still {
 		parts = append(parts, func(gtx C) D {
 			return th.Tip(&p.mutedTip, tr.T("native.map.mutedHint")).Layout(gtx,
 				th.Label(13, c.Muted, tr.T("native.map.muted", "count", n)).Layout)
 		})
 	}
-	if n := p.toFollow(); n > 0 && p.reading == nil {
+	if n := p.toFollow(); n > 0 && p.reading == nil && !still {
 		parts = append(parts, func(gtx C) D {
 			return th.Tip(&p.followTip, tr.T("native.map.followHint")).Layout(gtx,
 				th.Button(&p.follow, kit.Tertiary, tr.T("native.map.follow", "count", n)).WithIcon("workflow").Smaller().Layout)
 		})
 	}
-	return kit.Flow(gtx, 18, parts...)
+	return parts
 }
 
 // topoCanvas is .canvas: the map, panned and zoomed by the pointer, its
@@ -1734,23 +1742,49 @@ func svgShape(s deviceShape, r float64) string {
 var svgFilter = app.FileFilter{DisplayName: "SVG", Pattern: "*.svg"}
 
 // svgOf is the map as an SVG file: what the canvas shows, panned and zoomed
-// as it is, in the colours of the theme it is shown in, written out rather
-// than left to a stylesheet the file does not carry.
-//
-// picture is its background, as a data URI. In Anonymous Mode the names are masked, as the webview's export is the
-// drawing it shows.
+// as it is.
 func (u *ui) svgOf(c kit.Colours, picture string) string {
+	p := &u.network.topo
+	return u.svgPaged(c, svgPage{w: p.w, h: p.h, view: p.view, picture: picture})
+}
+
+// svgPage is what of the map is on an SVG file, and with what around it.
+type svgPage struct {
+	w, h float64
+	view topoView
+	// picture is the map's background, as a data URI, and clear leaves the page
+	// itself without one.
+	picture string
+	clear   bool
+	// title is written over the map, with about under it.
+	title, about string
+}
+
+// svgPaged writes it in the colours given, written out rather than left to a
+// stylesheet the file does not carry. In Anonymous Mode the names are masked, as
+// the webview's export is the drawing it shows.
+func (u *ui) svgPaged(c kit.Colours, page svgPage) string {
 	p, anon := &u.network.topo, &u.anon
 	hex := func(col color.NRGBA) string { return fmt.Sprintf("#%02x%02x%02x", col.R, col.G, col.B) }
 	num := func(f float64) string { return strconv.FormatFloat(math.Round(f*100)/100, 'f', -1, 64) }
 	esc := html.EscapeString
 	var b strings.Builder
+	band := 0.0
+	if page.title != "" {
+		band = 52
+	}
 	fmt.Fprintf(&b, `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 %s %s" width="%s" height="%s" font-family="sans-serif">`+"\n",
-		num(p.w), num(p.h), num(p.w), num(p.h))
-	fmt.Fprintf(&b, `<rect width="100%%" height="100%%" fill="%s"/>`+"\n", hex(c.Bg))
-	fmt.Fprintf(&b, `<g transform="translate(%s %s) scale(%s)">`+"\n", num(p.view.x), num(p.view.y), num(p.view.scale))
-	if picture != "" {
-		fmt.Fprintf(&b, `<image href="%s" width="%s" height="%s"/>`+"\n", picture, num(p.w), num(p.h))
+		num(page.w), num(page.h+band), num(page.w), num(page.h+band))
+	if !page.clear {
+		fmt.Fprintf(&b, `<rect width="100%%" height="100%%" fill="%s"/>`+"\n", hex(c.Bg))
+	}
+	if page.title != "" {
+		fmt.Fprintf(&b, `<text x="16" y="24" font-size="16" font-weight="bold" fill="%s">%s</text><text x="16" y="42" font-size="12" fill="%s">%s</text>`+"\n",
+			hex(c.Text), esc(page.title), hex(c.Muted), esc(page.about))
+	}
+	fmt.Fprintf(&b, `<g transform="translate(%s %s) scale(%s)">`+"\n", num(page.view.x), num(page.view.y+band), num(page.view.scale))
+	if page.picture != "" {
+		fmt.Fprintf(&b, `<image href="%s" width="%s" height="%s"/>`+"\n", page.picture, num(p.w), num(p.h))
 	}
 	still := *p
 	still.motion, still.dp = mapMotion{pos: p.pos}, 0

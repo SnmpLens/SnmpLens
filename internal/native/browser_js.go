@@ -221,6 +221,8 @@ func mediaTypeOf(f app.FileFilter) string {
 		return "image/png"
 	case strings.Contains(f.Pattern, "*.svg"):
 		return "image/svg+xml"
+	case strings.Contains(f.Pattern, "*.drawio"):
+		return "application/xml"
 	case strings.Contains(f.Pattern, "*.html"), strings.Contains(f.Pattern, "*.htm"):
 		return "text/html"
 	case strings.Contains(f.Pattern, "*.txt"):

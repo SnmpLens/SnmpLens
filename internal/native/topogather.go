@@ -83,6 +83,13 @@ func (p *topoPage) takeBook(book *app.TargetBook) {
 	if !ofBook(m.Group) && !slices.ContainsFunc(mapGatherings, func(by string) bool { return ofBook(by) && m.partBy(p, by) }) {
 		return
 	}
+	now := bookOf(book)
+	if !maps.Equal(now.sites, p.book.sites) || !maps.Equal(now.in, p.book.in) || !maps.Equal(now.names, p.book.names) || !maps.Equal(now.places, p.book.places) {
+		p.book, p.stale = now, true
+	}
+}
+
+func bookOf(book *app.TargetBook) mapBook {
 	now := mapBook{sites: map[string]string{}, in: map[string]string{}, names: map[string]string{}, places: map[string]topology.Place{}}
 	for _, g := range book.Groups {
 		now.names[g.ID] = g.Name
@@ -97,9 +104,7 @@ func (p *topoPage) takeBook(book *app.TargetBook) {
 			now.places[t.Address] = q
 		}
 	}
-	if !maps.Equal(now.sites, p.book.sites) || !maps.Equal(now.in, p.book.in) || !maps.Equal(now.names, p.book.names) || !maps.Equal(now.places, p.book.places) {
-		p.book, p.stale = now, true
-	}
+	return now
 }
 
 // ofTarget is what the list says of a node, by one of the addresses it is asked at.

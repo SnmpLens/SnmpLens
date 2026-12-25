@@ -244,7 +244,7 @@ func (u *ui) backgroundMenu() {
 	m.rule()
 	m.add("maximize", tr.T("native.map.whole"), func(gtx C) { p.fitWhole(gtx.Now) })
 	m.add("refresh-cw", tr.T("topology.relayout"), func(gtx C) { p.layAnew() })
-	m.add("download", "SVG", func(gtx C) { u.exportMap() })
+	m.add("download", tr.T("native.map.export.menu"), func(gtx C) { u.openExport() })
 }
 
 // unfold draws what a device holds, or puts it back in.

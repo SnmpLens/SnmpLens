@@ -1414,6 +1414,13 @@ coloured on its own side (`topoload.go`, `laned`); packets a port threw away (`F
 is; and a real speed written by hand is the PORT's (`netMaps.Speeds`, by device and port), so the same on every map and in
 the formula "Keep watching" gives a session (`realUseFormula`).
 
+**A map is exported as it is drawn** (`topoexport.go`, `topodrawio.go`, `design/map-export.md`): a PNG of the size
+asked, with or without a background, an SVG, a draw.io diagram or its devices and links as CSV. The preview and the
+picture are `drawSheet` at two sizes, over the canvas's own `topoDraw`, on a copy of the page put back afterwards: whatever
+`topoDraw` keeps from one frame to the next is reset there, or an export changes what the pointer is read against. A
+picture is drawn in tiles, a graphics card having a largest texture, and a transparent one is divided by its opacity in
+linear light, as Gio multiplied it.
+
 **What is on the map and what is drawn of it are two graphs** (`sift` in `topocore.go`): `p.all`, and `p.graph`, which
 leaves out what the infrastructure view folds into a switch (`foldOf`) and what an isolation hides (`topofocus.go`).
 Whatever asks about the network reads the first — paths, weak points, counts, the legend — and whatever draws or points

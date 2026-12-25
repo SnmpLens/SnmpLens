@@ -88,7 +88,7 @@ func TestDevicesAreSortedByPlace(t *testing.T) {
 		{ByRoom, []string{"lyon/// (unsaid): lyon", "paris///server room: core srv", "paris//1/ (unsaid): phone pc printer",
 			"paris//1/network cupboard: sw1", "paris//2/ (unsaid): sw2 ap"}},
 		{ByRack, []string{"lyon//// (unsaid): lyon", "paris///server room/1: core srv", "paris//1// (unsaid): sw1 phone pc printer",
-			 "paris//2// (unsaid): sw2 ap"}},
+			"paris//2// (unsaid): sw2 ap"}},
 	} {
 		got, how, at := placedOn(officeDevices, officeLinks, nil, c.level)
 		if !reflect.DeepEqual(got, c.want) {
@@ -110,13 +110,13 @@ func TestAWrittenPlaceComesFirst(t *testing.T) {
 		"sw1": {Site: "Paris", Floor: "3e étage"}, "printer": {Site: "Paris", Building: "Bât. A", Floor: "03"}, "sw2": {Building: "Paris", Floor: "2"},
 		"lost": {Site: "Paris", Floor: "Attic"},
 	}
-	got, how, _ := placedOn(officeDevices, officeLinks, written, ByRoom)
+	got, _, _ := placedOn(officeDevices, officeLinks, written, ByRoom)
 	want := []string{"lyon/// (unsaid): lyon", "paris///server room: core srv", "paris//2/ (unsaid): sw2 ap", "paris//3/ (unsaid): sw1 phone pc",
 		"paris//attic/ (unsaid): lost", "paris/a/3/ (unsaid): printer"}
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("\n%s\nnot\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
 	}
-	if _, how, _ = placedOn(officeDevices, officeLinks, written, ByFloor); how["sw1"].How != SiteWritten || how["sw2"].How != SiteWritten || how["phone"].How != SiteBeside {
+	if _, how, _ := placedOn(officeDevices, officeLinks, written, ByFloor); how["sw1"].How != SiteWritten || how["sw2"].How != SiteWritten || how["phone"].How != SiteBeside {
 		t.Errorf("known by %+v", how)
 	}
 }

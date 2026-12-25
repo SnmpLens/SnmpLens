@@ -3,11 +3,9 @@ package native
 import (
 	"cmp"
 	"context"
-	"encoding/base64"
 	"encoding/json"
 	"maps"
 	"math"
-	"net/http"
 	"net/netip"
 	"slices"
 	"strconv"
@@ -317,7 +315,7 @@ type mapsState struct {
 	tables                 widget.Bool
 	pictures               []string
 	refresh, stop          widget.Clickable
-	relayout, undo, svg    widget.Clickable
+	relayout, undo         widget.Clickable
 	join                   widget.Clickable
 	joinTip                kit.Tip
 	before                 *netMap // as it was before it was laid out again
@@ -532,8 +530,8 @@ func (u *ui) topoUpdate(gtx C, book *app.TargetBook) {
 		p.before, p.fresh = nil, true
 		p.touch(0)
 	}
-	if p.svg.Clicked(gtx) && p.pos != nil {
-		u.exportMap()
+	if p.out.toggle.Clicked(gtx) {
+		u.openExport()
 	}
 }
 
@@ -1203,33 +1201,4 @@ func (u *ui) mapName(m *netMap) string {
 		return u.partName(m)
 	}
 	return cmp.Or(m.Name, u.tr.T("native.map.first"))
-}
-
-// exportMap writes the map as an SVG file, its picture inside.
-func (u *ui) exportMap() {
-	p := &u.network.topo
-	m := p.shown()
-	save := func(picture string) {
-		called := m.Name
-		if m.Part != nil {
-			called = u.mapName(m)
-		}
-		name := strings.Trim(notFileChars.ReplaceAllString(called, "-"), "-.")
-		u.saveExport(export{name: cmp.Or(name, "network-map") + ".svg", filter: svgFilter, data: []byte(u.svgOf(u.th.C, picture))})
-	}
-	if pic := u.picture(m.Picture); pic == nil || !pic.ready {
-		save("")
-		return
-	}
-	src, file := u.app, m.Picture
-	go func() {
-		data, err := src.MapPicture(file)
-		u.m.post(func() {
-			if err != nil {
-				u.m.tell(message{text: err.Error()}, kit.StateBad)
-				return
-			}
-			save("data:" + http.DetectContentType(data[:min(len(data), 512)]) + ";base64," + base64.StdEncoding.EncodeToString(data))
-		})
-	}()
 }

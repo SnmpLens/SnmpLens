@@ -5,8 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"math"
-	"os"
-	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -162,17 +160,13 @@ func TestANetworkIsMapped(t *testing.T) {
 		t.Errorf("zoomed in a notch: scale %v, the device moved from %v to %v", p.view.scale, under, at(accessNode))
 	}
 
-	fd := &fakeDialogs{path: filepath.Join(t.TempDir(), "m.svg")}
-	s.u.files = fd
-	s.push(&p.svg)
-	s.settle("the SVG", func() bool { return slices.Contains(s.said, "Saved to "+fd.path) })
-	b, _ := os.ReadFile(fd.path)
+	named, b := s.exportAs(p, exportSVG, func(e *mapExport) { e.part.Selected, e.titled.Value = 1, false })
 	svg := string(b)
-	if fd.asked[0].DefaultFilename != "network-map.svg" || !strings.HasPrefix(svg, `<svg xmlns="http://www.w3.org/2000/svg"`) ||
+	if named != "network-map.svg" || !strings.HasPrefix(svg, `<svg xmlns="http://www.w3.org/2000/svg"`) ||
 		strings.Count(svg, `<rect x="-`) != 2 || strings.Count(svg, `<circle r="`) != 2 /* the one chosen has a ring */ || strings.Count(svg, `stroke-dasharray="5 4"`) != 1 ||
 		!strings.Contains(svg, "<title>access-01 Gi0/2 — phone &amp; co Port 1 (LLDP)</title>") ||
 		!strings.Contains(svg, `scale(1.1)`) || !strings.Contains(svg, ">phone &amp; co</text>") {
-		t.Errorf("exported %q:\n%s", fd.asked[0].DefaultFilename, svg)
+		t.Errorf("exported %q:\n%s", named, svg)
 	}
 
 	// A press beside the devices lets go of the one chosen. Laid out again,
@@ -344,12 +338,9 @@ func TestThereAreSeveralMaps(t *testing.T) {
 		raw, _ := json.Marshal(kept)
 		t.Errorf("kept %s", raw)
 	}
-	fd := &fakeDialogs{path: filepath.Join(t.TempDir(), "m.svg")}
-	s.u.files = fd
-	s.push(&p.svg)
-	s.settle("the SVG", func() bool { return slices.Contains(s.said, "Saved to "+fd.path) })
-	if b, _ := os.ReadFile(fd.path); fd.asked[0].DefaultFilename != "Rack-A.svg" || !strings.Contains(string(b), `<image href="data:image/png;base64,`) {
-		t.Errorf("exported %q:\n%.300s", fd.asked[0].DefaultFilename, b)
+	if named, b := s.exportAs(p, exportSVG, nil); named != "Rack-A.svg" || !strings.Contains(string(b), `<image href="data:image/png;base64,`) ||
+		!strings.Contains(string(b), `font-weight="bold" fill="#`+hexOf(s.u.th.C.Text)+`">Rack A</text>`) {
+		t.Errorf("exported %q:\n%.300s", named, b)
 	}
 
 	// All ticked again is every target, one added later too.

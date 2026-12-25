@@ -3415,7 +3415,12 @@
       "backHint": "按 Alt+左箭头也可返回。",
       "partHint": "此地图是“{map}”的一部分：在那里接入的设备会自动出现在这里。设备的位置、分组和图层各自独立。",
       "partGone": "此地图所显示的内容已不在“{map}”上。",
-      "deleteAskAll": "删除“{name}”及由其建立的 {count} 张地图，连同其中设备的位置？"
+      "deleteAskAll": "删除“{name}”及由其建立的 {count} 张地图，连同其中设备的位置？",
+      "start": "起点",
+      "startHere": "从此处开始布局",
+      "startAny": "自动选择起点",
+      "startFound": "布局由此开始：它离其他所有设备最近。",
+      "startChosen": "按照所选，布局由此开始。"
     },
     "simnet": {
       "title": "网络",

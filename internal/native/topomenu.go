@@ -102,6 +102,7 @@ func (u *ui) deviceMenu(n *topology.Node) {
 	if p.only != nil {
 		m.add("maximize", tr.T("native.map.showAll"), func(gtx C) { p.showAll(gtx.Now) })
 	}
+	u.startEntry(id)
 	if held := len(p.holds[id]); held > 0 {
 		m.add("plus", tr.T("native.map.unfold", "count", held), func(gtx C) { p.unfold(id, true) })
 	} else if p.opened[id] {
@@ -200,6 +201,7 @@ func (u *ui) groupMenu(key string) {
 		m.add("maximize", tr.T("native.map.showAll"), func(gtx C) { p.showAll(gtx.Now) })
 	}
 	u.partEntry(partGroup, key)
+	u.startEntry(key)
 	u.foldEntry(m, key)
 	m.rule()
 	if !u.anon.on {

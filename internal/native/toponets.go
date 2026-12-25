@@ -423,6 +423,14 @@ func (u *ui) drawTags(gtx C, areas []mapArea, at func(topoPoint) f32.Point, unit
 		none := color.NRGBA{}
 		// A prefix nobody named is no name.
 		write(name, c.Text, none, own != "" || p.shown().Group != byNetwork, size)
+		if is, chosen := p.starts(a.group.key); is && (chosen || p.shown().Shape != shapeOrganic) {
+			mark := c.Muted
+			if chosen {
+				mark = c.Accent
+			}
+			write(u.tr.T("native.map.start"), mark, none, true, size*0.85)
+		}
+		ownAt := len(pieces)
 		if own != "" {
 			write(own, c.Muted, none, false, size*0.88)
 		}
@@ -473,7 +481,7 @@ func (u *ui) drawTags(gtx C, areas []mapArea, at func(topoPoint) f32.Point, unit
 			if found || own == "" {
 				break
 			}
-			pieces = slices.Delete(pieces, 1, 2) // the name without its addresses
+			pieces = slices.Delete(pieces, ownAt, ownAt+1) // the name without its addresses
 			own = ""
 		}
 		if !found {
@@ -855,6 +863,9 @@ func (u *ui) netDetails(prefix string) []layout.Widget {
 	}
 	if o := p.groupAt[prefix]; o != nil {
 		add(10, u.groupStates(o))
+		if w := u.startRow(prefix); w != nil {
+			add(8, w)
+		}
 	}
 	rule := func() {
 		add(10, func(gtx C) D { return th.Rule(gtx) })

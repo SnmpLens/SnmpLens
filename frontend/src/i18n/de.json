@@ -3415,7 +3415,12 @@
       "backHint": "Alt+Links führt ebenfalls zurück.",
       "partHint": "Diese Karte ist ein Teil von „{map}“: Was dort angeschlossen wird, erscheint hier von selbst. Anordnung, Gruppen und Ebenen sind ihre eigenen.",
       "partGone": "Was diese Karte zeigt, ist nicht mehr auf „{map}“.",
-      "deleteAskAll": "„{name}“ löschen, und {count, plural, one {die daraus erstellte Karte} other {die # daraus erstellten Karten}}, samt der Anordnung ihrer Geräte?"
+      "deleteAskAll": "„{name}“ löschen, und {count, plural, one {die daraus erstellte Karte} other {die # daraus erstellten Karten}}, samt der Anordnung ihrer Geräte?",
+      "start": "Start",
+      "startHere": "Von hier aus anordnen",
+      "startAny": "Start automatisch wählen",
+      "startFound": "Die Zeichnung beginnt hier: Es liegt allem anderen am nächsten.",
+      "startChosen": "Die Zeichnung beginnt hier, wie gewählt."
     },
     "simnet": {
       "title": "Netze",

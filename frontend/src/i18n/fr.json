@@ -3415,7 +3415,12 @@
       "backHint": "Alt+Gauche revient aussi.",
       "partHint": "Cette carte est une partie de « {map} » : ce qui est branché là-bas y apparaît de lui-même. La place des équipements, les regroupements et les couches lui sont propres.",
       "partGone": "Ce que montre cette carte n’est plus sur « {map} ».",
-      "deleteAskAll": "Supprimer « {name} », et {count, plural, one {la carte qui en est tirée} other {les # cartes qui en sont tirées}}, avec la place de leurs équipements ?"
+      "deleteAskAll": "Supprimer « {name} », et {count, plural, one {la carte qui en est tirée} other {les # cartes qui en sont tirées}}, avec la place de leurs équipements ?",
+      "start": "départ",
+      "startHere": "Disposer à partir d’ici",
+      "startAny": "Laisser choisir le départ",
+      "startFound": "Le dessin part d’ici : c’est ce qui est le plus proche de tout le reste.",
+      "startChosen": "Le dessin part d’ici, comme demandé."
     },
     "simnet": {
       "title": "Réseaux",

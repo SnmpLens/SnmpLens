@@ -79,6 +79,14 @@ network. What is let go of settles in under a second. Only what was held is said
 "Join links" draws a line between two networks instead, with how many links it is, how many of them are lost ("12/15"),
 and each of them with its ports in its details. It goes round the networks that are between the two.
 
+**Where it starts can be chosen**: "Lay out from here", in the menu of a device or a group (`topostart.go`), for the core
+the person thinks of, or the router the lines come in by. The map is laid out again from it, in any shape, and Undo brings
+back what was there. The start is marked on the drawing, in the accent colour when it was chosen; one that was found is
+marked in the shapes that show it, and pinned the same way. Each part of the map that no link joins to the others has its
+own, and the last chosen of two that are linked is the one. It is the drawing's and nothing else's: what is behind a device,
+what stops with it and which switch holds what are read from the links, as before. A device in a group has its group start,
+and one a switch holds in the infrastructure view has that switch start.
+
 ## What a network stands on
 
 A switch that stops takes a floor with it, and a telephone takes nothing: they are not drawn alike.

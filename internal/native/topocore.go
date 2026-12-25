@@ -48,6 +48,7 @@ type mapPlaces struct {
 	H     float64            `json:"h,omitempty"`
 	Spots map[string]mapSpot `json:"spots,omitempty"`
 	Shape string             `json:"shape,omitempty"`
+	From  []string           `json:"from,omitempty"`
 }
 
 // viewKey is what the places of a view are kept under: "site", "site core".
@@ -214,14 +215,14 @@ func (p *topoPage) showView(core bool, by string) {
 	if m.Others == nil {
 		m.Others = map[string]*mapPlaces{}
 	}
-	m.Others[viewKey(m.Core, m.Group)] = &mapPlaces{W: m.W, H: m.H, Spots: m.Spots, Shape: m.Shape}
+	m.Others[viewKey(m.Core, m.Group)] = &mapPlaces{W: m.W, H: m.H, Spots: m.Spots, Shape: m.Shape, From: m.From}
 	to := m.Others[viewKey(core, by)]
 	delete(m.Others, viewKey(core, by))
 	switch {
 	case to != nil:
 	case by == byNothing && m.Core == core:
 		// Their outlines alone go.
-		to = &mapPlaces{W: m.W, H: m.H, Spots: maps.Clone(m.Spots), Shape: m.Shape}
+		to = &mapPlaces{W: m.W, H: m.H, Spots: maps.Clone(m.Spots), Shape: m.Shape, From: m.From}
 	default:
 		to = &mapPlaces{Shape: m.Shape}
 	}
@@ -230,7 +231,7 @@ func (p *topoPage) showView(core bool, by string) {
 	}
 	read := m.reads(layers.Vlans)
 	m.Core, m.Group = core, by
-	m.W, m.H, m.Spots, m.Shape = to.W, to.H, to.Spots, to.Shape
+	m.W, m.H, m.Spots, m.Shape, m.From = to.W, to.H, to.Spots, to.Shape, to.From
 	if !read && m.reads(layers.Vlans) {
 		p.layers.ensure()
 		p.askLayer(layers.Vlans)

@@ -108,6 +108,10 @@ type netMap struct {
 	Told bool `json:"told,omitempty"`
 	// Shape is what the map is laid out as, one of mapShapes.
 	Shape string `json:"shape,omitempty"`
+	// Starts are the devices and the groups a person had the map laid out from,
+	// the last chosen at the end, and From what it was laid out from the last time.
+	Starts []string `json:"starts,omitempty"`
+	From   []string `json:"from,omitempty"`
 	// Joined draws the links between two groups as one line.
 	Joined bool `json:"joined,omitempty"`
 	// Folded are the groups drawn as one, by their keys: those of what the
@@ -195,12 +199,14 @@ func readNetMaps(raw string) netMaps {
 		}
 		m.Folded = slices.DeleteFunc(m.Folded, func(key string) bool { return key == "" || len(key) > maxKey })
 		m.Folded = m.Folded[:min(len(m.Folded), maxNetworks)]
+		m.Starts, m.From = readStarts(m.Starts), readStarts(m.From)
 		for key, o := range m.Others {
 			if o == nil || !isView(key) {
 				delete(m.Others, key)
 				continue
 			}
 			o.W, o.H, o.Spots = readSpots(o.W, o.H, o.Spots, len(m.Folded) > 0)
+			o.From = readStarts(o.From)
 			if !slices.Contains(mapShapes, o.Shape) {
 				o.Shape = shapeOrganic
 			}
@@ -210,6 +216,12 @@ func readNetMaps(raw string) netMaps {
 		d.Maps = []*netMap{{ID: "1"}}
 	}
 	return d
+}
+
+// readStarts are what a map is laid out from, those no device can be left out.
+func readStarts(list []string) []string {
+	list = slices.DeleteFunc(list, func(id string) bool { return id == "" || len(id) > maxKey })
+	return list[max(0, len(list)-maxStarts):]
 }
 
 // readSpots are places in a drawing, none when its size is not one.
@@ -466,6 +478,7 @@ func (u *ui) topoUpdate(gtx C, book *app.TargetBook) {
 		u.foldUpdate(gtx)
 		u.tourUpdate(gtx)
 		u.childUpdate(gtx)
+		u.startUpdate(gtx)
 	}
 	u.focusUpdate(gtx)
 	if p.graph != nil {
@@ -514,6 +527,7 @@ func (u *ui) topoUpdate(gtx C, book *app.TargetBook) {
 		m := p.shown()
 		p.sway = nil
 		m.W, m.H, m.Spots, m.Shape = p.before.W, p.before.H, p.before.Spots, p.before.Shape
+		m.Starts, m.From = p.before.Starts, p.before.From
 		p.shape.Selected = max(0, slices.Index(mapShapes, m.Shape))
 		p.before, p.fresh = nil, true
 		p.touch(0)
@@ -531,7 +545,7 @@ func (p *topoPage) layAnew() {
 		p.only, p.stale = nil, true
 	}
 	m := p.shown()
-	p.before = &netMap{W: m.W, H: m.H, Spots: maps.Clone(m.Spots), Shape: m.Shape}
+	p.before = &netMap{W: m.W, H: m.H, Spots: maps.Clone(m.Spots), Shape: m.Shape, Starts: slices.Clone(m.Starts), From: m.From}
 	m.Shape = mapShapes[p.shape.Selected]
 	m.W, m.H, m.Spots, p.fresh = 0, 0, nil, true
 	p.touch(0)
@@ -862,11 +876,12 @@ func (u *ui) settle(w, h float64) {
 	p.foldSpots(m)
 	var places map[string]mapSpot
 	if p.anew(m, of) {
-		if of != nil || m.Shape != shapeOrganic || len(p.graph.Nodes) > crowded {
-			k := 1.0
-			places, k = layOutNetworks(g, linkedTo(g), of, m.Shape, w, h)
-			m.W, m.H = w*k, h*k
+		if start := p.startNodes(); of != nil || m.Shape != shapeOrganic || len(p.graph.Nodes) > crowded || len(start) > 0 {
+			l := layOutNetworks(g, linkedTo(g), of, m.Shape, start, w, h)
+			places, m.W, m.H = l.places, w*l.k, h*l.k
+			p.startedFrom(l.from, l.lost)
 		} else {
+			m.From = nil
 			m.W, m.H = mapSize(len(p.graph.Nodes), w, h)
 			places = layOut(*p.graph, linkedTo(*p.graph), m.W, m.H)
 		}
@@ -888,6 +903,7 @@ func (u *ui) settle(w, h float64) {
 		places = placeDevices(g, m.Spots, of, m.W, m.H)
 	}
 	p.placedIn, p.opening = of, false
+	p.findStarts()
 	p.w, p.h, p.pos = m.W, m.H, make(map[string]*topoPoint, len(p.graph.Nodes))
 	for id, s := range places {
 		p.pos[id] = &topoPoint{s.X, s.Y}

@@ -404,6 +404,9 @@ func (u *ui) groupDetails(key string) []layout.Widget {
 		return kit.Flow(gtx, 8, parts...)
 	})
 	add(10, u.groupStates(o))
+	if w := u.startRow(key); w != nil {
+		add(8, w)
+	}
 	section := func(title string) {
 		add(10, func(gtx C) D { return th.Rule(gtx) })
 		add(6, th.Label(12, c.Muted, title).Layout)

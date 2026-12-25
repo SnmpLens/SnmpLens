@@ -317,6 +317,9 @@ func (u *ui) openPart(part *childPart) {
 	}
 	m := &netMap{ID: p.nextMapID(), Part: part, Group: of.Group, Shape: of.Shape, Joined: of.Joined, Core: of.Core,
 		Traffic: of.Traffic, Layers: slices.Clone(of.Layers)}
+	if part.Kind != partGroup {
+		m.Starts = []string{part.ID} // when it is laid out again
+	}
 	if by, _ := cutKey(part.ID); part.Kind == partGroup && by == bySite {
 		m.Group = byNetwork // one outline around everything says nothing
 	} else {

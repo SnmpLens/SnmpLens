@@ -52,7 +52,7 @@ func ranksOf(g *topology.Graph) ([]linkRank, mapTree) {
 		behind[b.i], depth[b.i], tree.behind[g.Nodes[b.i].ID] = n, d, n
 		return n
 	}
-	for _, t := range trees(blocks, ties) {
+	for _, t := range trees(blocks, ties, nil) {
 		count(t, 0)
 	}
 	out := make([]linkRank, len(g.Links))

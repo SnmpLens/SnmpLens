@@ -3415,7 +3415,12 @@
       "backHint": "Alt+Izquierda también vuelve.",
       "partHint": "Este mapa es una parte de «{map}»: lo que se conecta allí aparece aquí por sí solo. La posición de los equipos, los grupos y las capas son propios.",
       "partGone": "Lo que muestra este mapa ya no está en «{map}».",
-      "deleteAskAll": "¿Eliminar «{name}», y {count, plural, one {el mapa hecho a partir de él} other {los # mapas hechos a partir de él}}, con la posición de sus equipos?"
+      "deleteAskAll": "¿Eliminar «{name}», y {count, plural, one {el mapa hecho a partir de él} other {los # mapas hechos a partir de él}}, con la posición de sus equipos?",
+      "start": "inicio",
+      "startHere": "Disponer desde aquí",
+      "startAny": "Elegir el inicio automáticamente",
+      "startFound": "El dibujo empieza aquí: es lo más cercano a todo lo demás.",
+      "startChosen": "El dibujo empieza aquí, según lo elegido."
     },
     "simnet": {
       "title": "Redes",

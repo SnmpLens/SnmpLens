@@ -27,7 +27,7 @@ type mapBadge struct {
 
 // badgesOf are those of a device, of the layers that are on.
 func (u *ui) badgesOf(n *topology.Node) []mapBadge {
-	return slices.Concat(u.treeBadges(n), u.routingBadges(n), u.serviceBadges(n), u.machineBadges(n))
+	return slices.Concat(u.startBadge(n), u.treeBadges(n), u.routingBadges(n), u.serviceBadges(n), u.machineBadges(n))
 }
 
 // drawBadges writes them over the devices, those of the switches and the routers
@@ -35,7 +35,7 @@ func (u *ui) badgesOf(n *topology.Node) []mapBadge {
 func (u *ui) drawBadges(gtx C, at func(topoPoint) f32.Point, unit float32, shown func(string) float64, taken []image.Rectangle) []image.Rectangle {
 	p := &u.network.topo
 	c := u.th.C
-	if len(p.shown().Layers) == 0 {
+	if m := p.shown(); len(m.Layers) == 0 && len(m.From) == 0 {
 		return taken
 	}
 	size := min(max(10*unit, float32(gtx.Sp(10))), float32(gtx.Sp(14)))

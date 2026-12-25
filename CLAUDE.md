@@ -1399,7 +1399,9 @@ is pulled, and those that would be over another are pushed apart by their outlin
 places, `Hand` for what was held alone. Whatever changes the map or its layout calls it first. The shapes (`toposhape.go`)
 place blocks, networks or devices, from `trees`, whose root is the nearest to all the rest; the organic one starts from the
 star, or its links cross. A joined line (`topothread.go`) is all the links between two networks, and what it is between is
-`threadEnd`: a network, or a device in none.
+`threadEnd`: a network, or a device in none. A start chosen by a person (`netMap.Starts`, `topostart.go`) goes
+to `trees` through the layout alone, never from `ranksOf`, or what is behind a device would change with the drawing; `From`
+is what the last layout really started from, which is what is marked.
 
 **What runs along a link is what its port counts** (`toporates.go`, `Lifecycle.ReadPorts`, `pkg/traffic`): the octets and
 the speed of one end of each link, by its ifIndex, which `topology.Heard` and `Behind` keep for that (`Link.AIndex`,

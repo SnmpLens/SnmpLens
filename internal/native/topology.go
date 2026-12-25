@@ -41,6 +41,7 @@ type topoPage struct {
 	mapFolds
 	mapTour
 	mapChildren
+	mapStart
 	mapFocus
 	motion mapMotion
 	marks  mapMarks
@@ -1449,6 +1450,9 @@ func (u *ui) deviceDetails(n *topology.Node) []layout.Widget {
 			add(8, u.problemSteps(list, p.problemNow(list)))
 		}
 		if w := u.foldedIn(n.ID); w != nil {
+			add(8, w)
+		}
+		if w := u.startRow(n.ID); w != nil {
 			add(8, w)
 		}
 		if own != name && n.Name != n.Address {

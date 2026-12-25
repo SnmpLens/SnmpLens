@@ -3415,7 +3415,12 @@
       "backHint": "Alt+Left goes back too.",
       "partHint": "This map is a part of “{map}”: what is plugged in there is on it by itself. Its places, its groups and its layers are its own.",
       "partGone": "What this map shows is no longer on “{map}”.",
-      "deleteAskAll": "Delete “{name}”, and {count, plural, one {the map made from it} other {the # maps made from it}}, with the places of their devices?"
+      "deleteAskAll": "Delete “{name}”, and {count, plural, one {the map made from it} other {the # maps made from it}}, with the places of their devices?",
+      "start": "start",
+      "startHere": "Lay out from here",
+      "startAny": "Let the start be found",
+      "startFound": "The drawing starts here: it is what is nearest to all the rest.",
+      "startChosen": "The drawing starts here, as chosen."
     },
     "simnet": {
       "title": "Networks",

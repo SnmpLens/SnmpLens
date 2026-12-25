@@ -27,9 +27,10 @@ import (
 
 const (
 	// scanLongest ends a scan nobody will see the end of.
-	scanLongest = 5 * time.Minute
+	scanLongest = 10 * time.Minute
 	// scanKept is how long a map answers for: the next page, and the next
-	// question about the same switch.
+	// question about the same switch. One that was long to make answers for
+	// twice the time it took.
 	scanKept = 2 * time.Minute
 	// scanFresh is how old a map may be for a question that wants a new one:
 	// asked again because the scan was not over, it is that scan's it gets.
@@ -53,9 +54,13 @@ type agentScans struct {
 type agentScan struct {
 	done chan struct{}
 	at   time.Time
+	took time.Duration
 	made any
 	err  error
 }
+
+// spent says that it answers for nothing any more.
+func (s *agentScan) spent() bool { return s.over() && time.Since(s.at) > max(scanKept, 2*s.took) }
 
 func (s *agentScan) over() bool {
 	select {
@@ -75,7 +80,7 @@ func scanned[T any](ctx context.Context, all *agentScans, key string, fresh bool
 		all.byKey = map[string]*agentScan{}
 	}
 	for k, s := range all.byKey {
-		if s.over() && time.Since(s.at) > scanKept {
+		if s.spent() {
 			delete(all.byKey, k)
 		}
 	}
@@ -99,7 +104,9 @@ func scanned[T any](ctx context.Context, all *agentScans, key string, fresh bool
 			defer all.one.Unlock()
 			long, cancel := context.WithTimeout(context.Background(), scanLongest)
 			defer cancel()
+			began := time.Now()
 			made, err := scan(long)
+			s.took = time.Since(began)
 			if errors.Is(err, context.DeadlineExceeded) {
 				err = fmt.Errorf("the devices had not answered in full after %s", scanLongest)
 			}

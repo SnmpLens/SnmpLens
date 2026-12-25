@@ -118,13 +118,13 @@ func (l *Lifecycle) ReadLayers(ctx context.Context, round LayerRound, progress f
 	if progress == nil {
 		progress = func(int, int) {}
 	}
-	d := l.a.loadSettings()
+	identity := identitiesOf(l.a.loadSettings())
 	out := make(map[string]LayerReading, len(round.Ask))
 	var mu sync.Mutex
 	var wg sync.WaitGroup
 	turn := make(chan struct{}, layerParallel)
 	for device, ask := range round.Ask {
-		req, unasked := l.a.snmpRequest(targetIdentity(d, device), []string{device})
+		req, unasked := l.a.snmpRequest(identity(device), []string{device})
 		wg.Go(func() {
 			turn <- struct{}{}
 			defer func() { <-turn }()

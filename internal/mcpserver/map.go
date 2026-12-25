@@ -13,6 +13,7 @@ import (
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"SnmpLens/internal/app"
+	"SnmpLens/pkg/events"
 	"SnmpLens/pkg/layers"
 	"SnmpLens/pkg/routes"
 	"SnmpLens/pkg/topology"
@@ -41,9 +42,9 @@ const (
 type topologyIn struct {
 	Targets []string `json:"targets,omitempty" jsonschema:"the devices to read, by address or label; every granted device when left out"`
 	Layers  []string `json:"layers,omitempty" jsonschema:"what to read beside the devices and their links, each longer to read: links (speed, medium, aggregates, duplex), vlans, stp (spanning tree), routing (OSPF, BGP and EIGRP sessions, shared gateways), vpn (tunnels), services (who asks whom for DNS, NTP, RADIUS and the like), traffic (how full each link is, over ten seconds)"`
-	Around  string   `json:"around,omitempty" jsonschema:"keep only this device, by its address, label or name, and what is linked to it"`
-	Fresh   bool     `json:"fresh,omitempty" jsonschema:"read them again instead of answering from a map made in the last two minutes"`
-	After   string   `json:"after,omitempty" jsonschema:"next of the previous page, to go on from it"`
+	narrowed
+	Fresh bool   `json:"fresh,omitempty" jsonschema:"read them again instead of answering from a map made in the last minutes"`
+	After string `json:"after,omitempty" jsonschema:"next of the previous page, to go on from it"`
 }
 
 type topologyOut struct {
@@ -134,13 +135,17 @@ type way struct {
 }
 
 type mapProblem struct {
-	What   string `json:"what"`
-	Device string `json:"device,omitempty"`
-	Port   string `json:"port,omitempty"`
-	Other  string `json:"other,omitempty" jsonschema:"the device at the other end"`
+	Severity string `json:"severity" jsonschema:"critical, major, minor or warning: what stops people now, what stops some or will, what is not as it should be, what to know"`
+	What     string `json:"what"`
+	Device   string `json:"device,omitempty"`
+	Port     string `json:"port,omitempty"`
+	Other    string `json:"other,omitempty" jsonschema:"the device at the other end"`
 	// OtherPort is the port there.
 	OtherPort string `json:"otherPort,omitempty"`
 	Reading   string `json:"reading,omitempty" jsonschema:"what was read that says so"`
+	Since     string `json:"since,omitempty" jsonschema:"since when, where it is known"`
+	// at is the device's node.
+	at string
 }
 
 type weakPoint struct {
@@ -203,7 +208,11 @@ func addMap(s *mcp.Server, r *app.AgentReader) {
 			if len(in.Layers) > 0 {
 				what += " with " + strings.Join(in.Layers, ", ")
 			}
-			return in.Around, what
+			around := in.Around
+			if in.Around = ""; in.words() != "" {
+				what += ", " + in.words()
+			}
+			return around, what
 		},
 		run: t.topology,
 	})
@@ -228,28 +237,18 @@ func (t tools) topology(ctx context.Context, in topologyIn) (topologyOut, error)
 		return out, err
 	}
 	m := mapWords{got, nodeNames(got)}
-	keep := func(string) bool { return true }
-	if in.Around != "" {
-		at, err := m.Node(in.Around)
-		if err != nil {
-			return out, err
-		}
-		near := map[string]bool{at: true}
-		for _, l := range m.Links {
-			if l.A == at || l.B == at {
-				near[l.A], near[l.B] = true, true
-			}
-		}
-		keep = func(id string) bool { return near[id] }
+	keep, err := m.scope(in.narrowed)
+	if err != nil {
+		return out, err
 	}
 	var nodes, links []int
 	for i := range m.Nodes {
-		if keep(m.Nodes[i].ID) {
+		if keep.node(m.Nodes[i].ID) {
 			nodes = append(nodes, i)
 		}
 	}
 	for i := range m.Links {
-		if keep(m.Links[i].A) && keep(m.Links[i].B) {
+		if keep.link(m.Links[i].A, m.Links[i].B) {
 			links = append(links, i)
 		}
 	}
@@ -266,12 +265,7 @@ func (t tools) topology(ctx context.Context, in topologyIn) (topologyOut, error)
 			networks[id] = n.Prefix
 		}
 	}
-	sites := map[string]string{}
-	for i := range m.Sites {
-		for _, id := range m.Sites[i].Nodes {
-			sites[id] = m.Sites[i].Name
-		}
-	}
+	sites := m.sitesOf()
 	size := sizeOf(out)
 	for i := from; i < len(nodes)+len(links); i++ {
 		var line any
@@ -353,7 +347,7 @@ func wayOf(f traffic.Flow) *way {
 
 // overview is what is said of the map whole. keep leaves out what is not near the
 // device asked about, but for what the network depends on.
-func (m mapWords) overview(out *topologyOut, keep func(string) bool) {
+func (m mapWords) overview(out *topologyOut, keep scope) {
 	out.Total = &mapTotal{Devices: len(m.Nodes), Links: len(m.Links), Parts: topology.Parts(*m.Graph)}
 	out.Warnings = warned(m.Warnings)
 	out.Problems = m.problems(keep)
@@ -417,107 +411,163 @@ func (m mapWords) overview(out *topologyOut, keep func(string) bool) {
 	}
 }
 
-// problems are what is not as it should be, what stops something first.
-func (m mapWords) problems(keep func(string) bool) []mapProblem {
+// problems are what is not as it should be, the most severe first.
+func (m mapWords) problems(keep scope) []mapProblem {
+	const critical, major, minor, warning = "critical", "major", "minor", "warning"
 	var out []mapProblem
 	for i := range m.Nodes {
 		n := &m.Nodes[i]
-		if why := m.Unread[n.ID]; why != "" && keep(n.ID) {
-			what := "did not answer all it was asked"
+		if why := m.Unread[n.ID]; why != "" && keep.node(n.ID) {
+			p := mapProblem{Severity: warning, What: "did not answer all it was asked", Device: m.names[n.ID], Reading: cut(why, readingLength), at: n.ID}
 			if n.Silent {
-				what = "does not answer"
+				if p.What, p.Severity = "does not answer", major; m.Core[n.ID] {
+					p.Severity = critical // what is behind it is cut off, or has lost its second way
+				}
 			}
-			out = append(out, mapProblem{What: what, Device: m.names[n.ID], Reading: cut(why, readingLength)})
+			out = append(out, p)
 		}
 	}
-	// What loses something now, then what will.
-	var later []mapProblem
 	for i := range m.Links {
 		l := &m.Links[i]
-		if l.Lost || !keep(l.A) || !keep(l.B) {
+		if l.Lost || !keep.link(l.A, l.B) {
 			continue
 		}
-		at := func(what, reading string) mapProblem {
-			return mapProblem{What: what, Device: m.names[l.A], Port: cut(l.APort, 100), Other: m.names[l.B], OtherPort: cut(l.BPort, 100), Reading: reading}
+		at := func(severity, what, reading string) mapProblem {
+			return mapProblem{Severity: severity, What: what, Device: m.names[l.A], Port: cut(l.APort, 100), Other: m.names[l.B], OtherPort: cut(l.BPort, 100), Reading: reading, at: l.A}
 		}
 		if t := l.Tunnel; t != nil && (t.Disagree || t.Health == vpn.Partly || t.Health == vpn.Stopped || t.Health == vpn.Unlisted) {
-			out = append(out, at("the VPN tunnel is "+tunnelState(t), ""))
+			p := at(major, "the VPN tunnel is "+tunnelState(t), tunnelNames(t))
+			p.Since = stamp(tunnelGone(t))
+			out = append(out, p)
 		}
 		if e := l.Session; e != nil && (e.Disagree || e.Is == layers.SessionDown || e.Is == layers.SessionForming) {
-			out = append(out, at("the "+strings.ToUpper(e.Protocol)+" session is "+sessionState(e), ""))
+			p := at(major, "the "+strings.ToUpper(e.Protocol)+" session is "+sessionState(e), "")
+			if e.Is == layers.SessionForming {
+				p.Severity = minor // it was only just opened, or never ends opening
+			}
+			p.Reading, p.Since = sessionSaid(e)
+			out = append(out, p)
 		}
 		if c := l.Cable; c != nil {
 			for _, f := range []struct {
-				is      topology.Faults
-				what    string
-				reading string
+				is             topology.Faults
+				severity, what string
+				reading        string
 			}{
-				{topology.DuplexDiffers, "one end is half duplex and the other full: frames are lost as soon as the link is used", ""},
-				{topology.HalfDuplex, "the link is half duplex", ""},
-				{topology.Slow, "the link is slower than its two ports: most often a damaged cable", strconv.Itoa(c.Mbps) + " Mbit/s"},
-				{topology.BundleShort, "the aggregate has lost a link", aggregateWords(c.Bundle)},
-				{topology.BundleOneSided, "the ports are an aggregate at one end alone", aggregateWords(c.Bundle)},
-				{topology.SpeedsDiffer, "the two ports say different speeds: something is between them", ""},
+				{topology.DuplexDiffers, major, "one end is half duplex and the other full: frames are lost as soon as the link is used", ""},
+				{topology.HalfDuplex, minor, "the link is half duplex", ""},
+				{topology.Slow, minor, "the link is slower than its two ports: most often a damaged cable", strconv.Itoa(c.Mbps) + " Mbit/s"},
+				{topology.BundleShort, major, "the aggregate has lost a link", aggregateWords(c.Bundle)},
+				{topology.BundleOneSided, major, "the ports are an aggregate at one end alone", aggregateWords(c.Bundle)},
+				{topology.SpeedsDiffer, minor, "the two ports say different speeds: something is between them", ""},
 			} {
 				if c.Faults&f.is != 0 {
-					out = append(out, at(f.what, f.reading))
+					out = append(out, at(f.severity, f.what, f.reading))
 				}
 			}
 		}
 		if v := l.VLANs; v != nil {
 			if len(v.Cut) > 0 {
-				out = append(out, at("VLANs both devices have are let through by one end alone", "VLANs "+idRanges(v.Cut)))
+				out = append(out, at(major, "VLANs both devices have are let through by one end alone", "VLANs "+idRanges(v.Cut)))
 			}
 			if v.NativeDiffers {
-				out = append(out, at("the two ends of the trunk put what has no tag in different VLANs", untagged(v)))
+				out = append(out, at(minor, "the two ends of the trunk put what has no tag in different VLANs", untagged(v)))
 			}
 		}
 		if l.Branch != nil && l.Branch.Apart {
-			later = append(later, at("the two switches are of different spanning trees: a loop made between them is not stopped", ""))
+			out = append(out, at(warning, "the two switches are of different spanning trees: a loop made between them is not stopped", ""))
 		}
 		if r, ok := m.Rates[i]; ok {
 			for _, f := range []traffic.Flow{r.Out, r.In} {
 				if f.Use != nil && *f.Use >= busyFrom {
-					out = append(out, at("the link is nearly full", fmt.Sprintf("%.1f %% of its speed", *f.Use)))
+					out = append(out, at(minor, "the link is nearly full", fmt.Sprintf("%.1f %% of its speed", *f.Use)))
 				}
 				if f.Dropped != nil && *f.Dropped >= droppedFrom {
-					out = append(out, at("the port throws packets away for want of room", fmt.Sprintf("%.1f packets a second", *f.Dropped)))
+					out = append(out, at(major, "the port throws packets away for want of room", fmt.Sprintf("%.1f packets a second", *f.Dropped)))
 				}
 			}
 		}
 	}
 	for i := range m.Gateways {
 		g := &m.Gateways[i]
-		if len(g.Members) == 0 || !slices.ContainsFunc(g.Members, func(r topology.Member) bool { return keep(r.Node) }) {
+		if len(g.Members) == 0 || !slices.ContainsFunc(g.Members, func(r topology.Member) bool { return keep.node(r.Node) }) {
 			continue
 		}
-		p := mapProblem{Device: m.names[g.Members[0].Node], Reading: fmt.Sprintf("%s, %s group %d", g.Address, strings.ToUpper(g.Protocol), g.Group)}
+		p := mapProblem{Severity: warning, at: g.Members[0].Node, Device: m.names[g.Members[0].Node], Reading: fmt.Sprintf("%s, %s group %d", g.Address, strings.ToUpper(g.Protocol), g.Group)}
 		switch n := g.Active(); {
 		case n > 1:
-			p.What = fmt.Sprintf("%d routers answer for the same shared address", n)
+			p.What, p.Severity = fmt.Sprintf("%d routers answer for the same shared address", n), major
 			out = append(out, p)
 		case n == 0:
 			p.What = "no router that was read answers for the shared address"
-			later = append(later, p)
+			out = append(out, p)
 		case g.Alone():
 			p.What = "no router is there to take the shared address if this one stops"
-			later = append(later, p)
+			out = append(out, p)
 		}
 	}
 	for i := range m.Services {
 		v := &m.Services[i]
 		for j := range v.Clients {
-			if k := &v.Clients[j]; k.Wrong() && (keep(k.Node) || v.Node != "" && keep(v.Node)) {
-				out = append(out, mapProblem{What: "gets no answer from its " + strings.ToUpper(v.Kind) + " server", Device: m.names[k.Node], Other: firstOf(m.names[v.Node], cut(v.Name, nameLength), v.Address), Reading: v.Address})
+			if k := &v.Clients[j]; k.Wrong() && (keep.node(k.Node) || v.Node != "" && keep.node(v.Node)) {
+				out = append(out, mapProblem{Severity: major, at: k.Node, What: "gets no answer from its " + strings.ToUpper(v.Kind) + " server", Device: m.names[k.Node], Other: firstOf(m.names[v.Node], cut(v.Name, nameLength), v.Address), Reading: v.Address})
 			}
 		}
 	}
 	for _, t := range m.Trees {
-		if !t.Chosen && len(t.Nodes) > 1 && (t.At == "" || keep(t.At)) {
-			later = append(later, mapProblem{What: "nobody chose the root of the spanning tree: it is the switch with the lowest address, often the oldest", Device: firstOf(m.names[t.At], t.Root), Reading: fmt.Sprintf("priority %d, %d switches", t.Priority, len(t.Nodes))})
+		if !t.Chosen && len(t.Nodes) > 1 && (t.At == "" || keep.node(t.At)) {
+			out = append(out, mapProblem{Severity: warning, at: t.At, What: "nobody chose the root of the spanning tree: it is the switch with the lowest address, often the oldest", Device: firstOf(m.names[t.At], t.Root), Reading: fmt.Sprintf("priority %d, %d switches", t.Priority, len(t.Nodes))})
 		}
 	}
-	return append(out, later...)
+	worstFirst(out, func(p mapProblem) string { return p.Severity })
+	return out
+}
+
+// worstFirst sorts what is wrong by its severity, and leaves the rest as it was.
+func worstFirst[T any](list []T, severity func(T) string) {
+	slices.SortStableFunc(list, func(a, b T) int {
+		return int(events.ParseSeverity(severity(b)) - events.ParseSeverity(severity(a)))
+	})
+}
+
+// tunnelNames is what the devices call the tunnels of a link, and tunnelGone since when
+// one of them no longer lists them.
+func tunnelNames(t *topology.Tunnel) string {
+	var names []string
+	for _, l := range append(slices.Clone(t.AtA), t.AtB...) {
+		if l.Name != "" && !slices.Contains(names, l.Name) {
+			names = append(names, l.Name)
+		}
+	}
+	return cut(strings.Join(names, ", "), readingLength)
+}
+
+func tunnelGone(t *topology.Tunnel) time.Time {
+	for _, l := range append(slices.Clone(t.AtA), t.AtB...) {
+		if !l.Gone.IsZero() {
+			return l.Gone
+		}
+	}
+	return time.Time{}
+}
+
+// sessionSaid is what an end that has the session down says of it, and since when.
+func sessionSaid(s *topology.Session) (reading, since string) {
+	for _, e := range append(slices.Clone(s.AtA), s.AtB...) {
+		if e.Is == layers.SessionUp || e.Is == layers.SessionAside {
+			continue
+		}
+		reading = strings.TrimSpace(e.State + " with " + e.With.String())
+		if e.Why != "" {
+			reading += ": " + e.Why
+		}
+		at := e.Since
+		if !e.Gone.IsZero() {
+			at = e.Gone
+		}
+		return cut(reading, readingLength), stamp(at)
+	}
+	return "", ""
 }
 
 func aggregateWords(b *topology.Bundle) string {

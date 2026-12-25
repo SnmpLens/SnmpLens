@@ -96,8 +96,9 @@ func (a *App) startPolling(f PollForm) (Polling, error) {
 	}
 	var ids []identity
 	var groups [][]string
+	idOf := identitiesOf(asked)
 	for _, t := range targets {
-		id := targetIdentity(asked, t)
+		id := idOf(t)
 		i := slices.Index(ids, id)
 		if i < 0 {
 			ids, groups = append(ids, id), append(groups, nil)
@@ -146,6 +147,6 @@ func (a *App) startPolling(f PollForm) (Polling, error) {
 // usesOwnIdentifiers is usesOwnIdentifiers: whether any of addresses
 // authenticates with something other than the default identifiers.
 func (a *App) usesOwnIdentifiers(addresses []string) bool {
-	d := a.loadSettings()
-	return slices.ContainsFunc(addresses, func(t string) bool { return targetIdentity(d, t).Ref != "default" })
+	idOf := identitiesOf(a.loadSettings())
+	return slices.ContainsFunc(addresses, func(t string) bool { return idOf(t).Ref != "default" })
 }

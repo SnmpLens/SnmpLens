@@ -887,6 +887,14 @@ and a table stop at a number of rows, at 40 KB or at 45 seconds, with what was r
 is written by whoever configures the device and must read as data. Standard output is the protocol's alone:
 `mcpCommand` keeps the real one for the transport and points `os.Stdout` at stderr before anything else runs.
 
+**A large network is asked a part at a time, and read whole** (`internal/mcpserver/scope.go`, `problems.go`,
+`internal/app/agenthealth.go`). `problems` is every anomaly in one call by severity: what the map's layers find, what
+the devices run on, the alerts nobody acknowledged; what could not be read is in `unknown`, since nothing wrong and
+nothing read look the same. A site, a group or a kind narrows what is SAID, never what is read: a tunnel of one site
+is told by the device at its other end. A reading is kept twice as long as it took and answers for fewer layers. The
+settings document is read once for all the targets (`identitiesOf`): read for each, 500 devices took 44 s to say
+which are at one site, all of it JSON, and take 1.6 s.
+
 **The MIBs are the window's as they are now, and judged only as far as asked.** That process loads them at the first
 question and compares every file's size and time with the last load's before the others (`mibStamp`), at most every two
 seconds: the folder's own time does not move when an import writes a module over the old one, and the old one went on
@@ -941,6 +949,12 @@ node of the tree is attached to the question, shown above it by its name and sen
 nothing a device wrote can end. The entry is not drawn where no agent was found. On the network map it is in
 the menu of a device, a link, a group and the background, and beside what is described (`topoask.go`): it sends what
 the map knows, the real names in Anonymous Mode too, since nothing that leaves the window is masked.
+
+**Where the person is goes with each question** (`assistantscreen.go`): the tab, what is chosen, the filters, the
+period, 6 KB at most, in a `<screen>` block nothing a device wrote can end. The line above the question says it, opens
+on the very text that is sent, and its cross leaves it out until it is put back. **The devices an answer names are
+under it** (`assistantnames.go`), found among the targets and the map's devices as whole words once the answer has
+ended: one leads to the map when it is on screen, else to its sheet, and nothing the agent writes says where.
 
 **What it proposes is a call the window draws, and the window writes** (`internal/agent/propose.go`,
 `internal/mcpserver/drafting.go`, `internal/native/proposal.go`). The panel receives every call with its whole input,

@@ -67,13 +67,13 @@ func trafficCell(value any) traffic.Cell {
 // ifIndex: what a map asks of the ends of its links. before has the reading
 // before of each device. One that did not answer is not in what is returned.
 func (l *Lifecycle) ReadPorts(ctx context.Context, ports map[string][]int, before map[string]*traffic.Reading) (map[string]*traffic.Reading, error) {
-	d := l.a.loadSettings()
+	identity := identitiesOf(l.a.loadSettings())
 	out := make(map[string]*traffic.Reading, len(ports))
 	var mu sync.Mutex
 	var wg sync.WaitGroup
 	turn := make(chan struct{}, mapAskParallel)
 	for device, indexes := range ports {
-		req, err := l.a.snmpRequest(targetIdentity(d, device), []string{device})
+		req, err := l.a.snmpRequest(identity(device), []string{device})
 		if err != nil {
 			return nil, err
 		}

@@ -28,7 +28,7 @@ var prompts = []prompt{
 			return fmt.Sprintf(`Diagnose the device %q with SnmpLens.
 
 1. Read what it is: sysDescr, sysName, sysLocation, sysUpTime, sysObjectID.
-2. With snmp_survey, find the interfaces that are administratively up and operationally down, then those with errors or discards (ifInErrors, ifOutErrors, ifInDiscards, ifOutDiscards not 0).
+2. Read what is wrong with it: problems, with around the device. Then with snmp_survey, find the interfaces that are administratively up and operationally down, then those with errors or discards (ifInErrors, ifOutErrors, ifInDiscards, ifOutDiscards not 0).
 3. Read what its kind of device says of its health when its MIB is loaded (hrProcessorLoad and hrStorageTable for a server, ENTITY-SENSOR-MIB, UPS-MIB, the vendor's own).
 4. Read its events of the last 7 days, and the monitoring sessions that poll it.
 
@@ -70,15 +70,15 @@ An access port nobody is plugged into is down and is no fault: put first the por
 		text: func(site string) string {
 			where := "the granted devices"
 			if site != "" {
-				where = fmt.Sprintf("the devices whose site or group is %q, as the targets tool says", site)
+				where = fmt.Sprintf("the devices of the site, or else of the group, %q", site)
 			}
 			return fmt.Sprintf(`Review the network of %s with SnmpLens.
 
-1. Read the map with topology and the layers links, vlans and stp; add routing when there are routers, and vpn when there are tunnels or several sites. Read every page of it.
-2. Read it once more with the layer traffic, to say which links are nearly full or lose packets.
-3. Read the events of the last 7 days of the devices with a problem, to say since when.
+1. Read what is wrong with problems, every page of it, with site or group when only a part is asked about; then once more about traffic alone, for the links that are nearly full or lose packets.
+2. Read the first page of topology, for what the network depends on, and the devices and the links of what is wrong.
+3. Read the events of the last 7 days of the devices with a severe problem, to say since when and whether it comes back.
 
-Report what is wrong from the worst, each with the devices and the ports, the reading that shows it and what it does to the people who use the network. Then what the network depends on: the devices and the links with no second way, and what stops with them. Then what to do first, in a short list.
+Report what is wrong from the worst, each with the devices and the ports, the reading that shows it, since when, and what it does to the people who use the network. Then what the network depends on: the devices and the links with no second way, and what stops with them. Then what to do first, in a short list.
 
 A device that did not answer, a neighbour that is not granted and a layer a device does not give are not faults: say them apart, for what they leave unknown. A link the spanning tree holds closed is a second way kept ready, as it should be.`, where)
 		},

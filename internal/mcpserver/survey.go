@@ -4,49 +4,68 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"math"
 	"slices"
 	"strconv"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"SnmpLens/internal/app"
 	"SnmpLens/pkg/mib"
+	"SnmpLens/pkg/snmp"
 )
 
 // snmp_survey: the same question put to several devices in one call, the rows
 // that do not matter left out before they are sent. "Which ports are down on
 // my switches" is otherwise a table per switch, in pages, every one of them
-// read by the model to find three rows.
+// read by the model to find three rows. On a network of hundreds, only the devices
+// with something to say are given, and the others counted.
 
 const (
 	surveyObjects  = 20
 	surveyDevices  = 25 // in a page
-	surveyAtOnce   = 8
+	surveyAtOnce   = 16
 	surveyRows     = 50 // given for a device, unless asked otherwise
 	surveyRowsMax  = 200
 	surveyRowsRead = 5000 // read from a device to find them
+	// surveyGoesOn is how long a page goes on looking for devices that match
+	// before it is given with those it has: a call has callTimeout, and the
+	// devices asked last may be waited for.
+	surveyGoesOn = 20 * time.Second
 )
 
 type surveyIn struct {
 	Targets []string    `json:"targets,omitempty" jsonschema:"the devices, by address or label; every granted device when left out"`
 	Group   string      `json:"group,omitempty" jsonschema:"only the devices of this group, as the targets tool gives it"`
+	Site    string      `json:"site,omitempty" jsonschema:"only the devices of this site, as the person wrote it or as the devices say in their sysLocation"`
 	Objects []string    `json:"objects" jsonschema:"up to 20 objects, by name or numeric OID: scalars (sysName, sysUpTime) and columns of tables that share an index (ifDescr, ifAlias, ifOperStatus)"`
 	Where   []condition `json:"where,omitempty" jsonschema:"which rows to keep, every condition holding; all of them when left out"`
-	Rows    int         `json:"rows,omitempty" jsonschema:"rows given for a device: 50 unless given, 200 at most"`
-	After   string      `json:"after,omitempty" jsonschema:"next of the previous page, to go on with the devices after it"`
+	// OnlyMatching leaves out the devices with nothing to say.
+	OnlyMatching bool   `json:"onlyMatching,omitempty" jsonschema:"give only the devices with a row, or a scalar, that meets where, and those that did not answer: on many devices, always"`
+	Count        bool   `json:"count,omitempty" jsonschema:"only how many rows match on each device, in moreRows, and not the rows"`
+	Rows         int    `json:"rows,omitempty" jsonschema:"rows given for a device: 50 unless given, 200 at most"`
+	After        string `json:"after,omitempty" jsonschema:"next of the previous page, to go on with the devices after it"`
 }
 
 type condition struct {
-	Object string   `json:"object" jsonschema:"one of the columns asked for"`
-	Is     []string `json:"is,omitempty" jsonschema:"keep a row whose value is one of these: an enumeration's name or number, or the value itself"`
-	Not    []string `json:"not,omitempty" jsonschema:"leave out a row whose value is one of these"`
+	Object    string   `json:"object" jsonschema:"one of the objects asked for: a column, for the rows to keep, or a scalar, for the devices to keep"`
+	Is        []string `json:"is,omitempty" jsonschema:"keep a row whose value is one of these: an enumeration's name or number, or the value itself"`
+	Not       []string `json:"not,omitempty" jsonschema:"leave out a row whose value is one of these"`
+	Above     *float64 `json:"above,omitempty" jsonschema:"keep a row whose value is more than this"`
+	Below     *float64 `json:"below,omitempty" jsonschema:"keep a row whose value is less than this"`
+	PercentOf string   `json:"percentOf,omitempty" jsonschema:"another object asked for that this one is a part of: above and below are then in percent of it. hrStorageUsed, percentOf hrStorageSize, above 90"`
 }
+
+// bounded says whether it compares numbers.
+func (c condition) bounded() bool { return c.Above != nil || c.Below != nil }
 
 type surveyOut struct {
 	Devices []surveyed `json:"devices"`
 	Total   int        `json:"total" jsonschema:"how many devices the question is about, on every page"`
+	LeftOut int        `json:"leftOut,omitempty" jsonschema:"how many devices were looked at for this page and left out, having nothing that matches"`
 	page
 }
 
@@ -58,6 +77,8 @@ type surveyed struct {
 	RowsRead int     `json:"rowsRead,omitempty" jsonschema:"how many rows the device has of what was asked"`
 	MoreRows int     `json:"moreRows,omitempty" jsonschema:"how many more rows match than are given"`
 	Error    string  `json:"error,omitempty" jsonschema:"why the device did not answer, or not in full"`
+	// matched says that something of it meets every condition.
+	matched bool
 }
 
 func addSurvey(s *mcp.Server, r *app.AgentReader) {
@@ -68,7 +89,7 @@ func addSurvey(s *mcp.Server, r *app.AgentReader) {
 		asked: func(in surveyIn) (string, string) {
 			who := strings.Join(in.Targets, " ")
 			if who == "" {
-				who = strings.TrimSpace("every device " + in.Group)
+				who = asked("every device", in.Site, in.Group)
 			}
 			return "", asked(strings.Join(in.Objects, " "), "on", who)
 		},
@@ -82,12 +103,17 @@ type surveyPlan struct {
 	scalars []string
 	columns []mib.TableColumn
 	table   string
-	where   []condition
-	rows    int
+	// where are the conditions on the rows, whose objects are the columns' OIDs, and
+	// device those on the device's own objects.
+	where, device []condition
+	rows          int
 }
 
 func planSurvey(mibs *mib.Service, in surveyIn) (surveyPlan, error) {
 	p := surveyPlan{rows: clamp(in.Rows, surveyRows, surveyRowsMax)}
+	if in.Count {
+		p.rows = 0
+	}
 	if len(in.Objects) == 0 {
 		return p, errors.New("name at least one object")
 	}
@@ -131,27 +157,52 @@ func planSurvey(mibs *mib.Service, in surveyIn) (surveyPlan, error) {
 			p.columns = append(p.columns, cols[0])
 		}
 	}
-	for _, w := range in.Where {
-		short := strings.TrimPrefix(strings.TrimSpace(w.Object), ".")
+	// find is the OID of an object asked for, and whether it is a column.
+	find := func(name string) (oid string, column bool, err error) {
+		short := strings.TrimPrefix(strings.TrimSpace(name), ".")
 		if _, after, ok := strings.Cut(short, "::"); ok {
 			short = after
 		}
-		i := slices.IndexFunc(p.columns, func(c mib.TableColumn) bool { return c.Name == short || c.Oid == short })
-		if i < 0 {
-			return p, fmt.Errorf("where names %q, which is not one of the columns asked for", w.Object)
+		if i := slices.IndexFunc(p.columns, func(c mib.TableColumn) bool { return c.Name == short || c.Oid == short }); i >= 0 {
+			return p.columns[i].Oid, true, nil
 		}
-		if len(w.Is) == 0 && len(w.Not) == 0 {
-			return p, fmt.Errorf("where names %s and no value: give is or not", short)
+		if oid, err := instanceOf(mibs, name); err == nil && slices.Contains(p.scalars, oid) {
+			return oid, false, nil
 		}
-		w.Object = p.columns[i].Name
-		p.where = append(p.where, w)
+		return "", false, fmt.Errorf("where names %q, which is not one of the objects asked for", name)
+	}
+	for _, w := range in.Where {
+		oid, column, err := find(w.Object)
+		if err != nil {
+			return p, err
+		}
+		if len(w.Is) == 0 && len(w.Not) == 0 && !w.bounded() {
+			return p, fmt.Errorf("where names %s and no value: give is or not, above or below", w.Object)
+		}
+		w.Object = oid
+		if w.PercentOf != "" {
+			whole, also, err := find(w.PercentOf)
+			if err != nil {
+				return p, err
+			}
+			if also != column {
+				return p, fmt.Errorf("%s is no part of %s: one is a column and the other is not", w.Object, w.PercentOf)
+			}
+			w.PercentOf = whole
+		}
+		if column {
+			p.where = append(p.where, w)
+		} else {
+			p.device = append(p.device, w)
+		}
 	}
 	return p, nil
 }
 
 func (t tools) survey(ctx context.Context, in surveyIn) (surveyOut, error) {
 	out := surveyOut{Devices: []surveyed{}}
-	devices, err := t.surveyDevices(in)
+	began := time.Now()
+	devices, err := t.surveyDevices(ctx, in)
 	if err != nil {
 		return out, err
 	}
@@ -167,39 +218,52 @@ func (t tools) survey(ctx context.Context, in surveyIn) (surveyOut, error) {
 	if after := strings.TrimSpace(in.After); after != "" {
 		i := slices.IndexFunc(devices, func(d app.AgentDevice) bool { return d.Address == after })
 		if i < 0 {
-			return out, errors.New("the device the previous page ended on is not one of them any more: start again without after")
+			return out, errPageGone
 		}
 		devices = devices[i+1:]
 	}
-	more := len(devices) > surveyDevices
-	devices = devices[:min(len(devices), surveyDevices)]
-
-	read := make([]surveyed, len(devices))
-	slots := make(chan struct{}, surveyAtOnce)
-	var wg sync.WaitGroup
-	for i, d := range devices {
-		wg.Go(func() {
-			slots <- struct{}{}
-			defer func() { <-slots }()
-			read[i] = t.surveyOne(ctx, mibs, plan, d)
-		})
-	}
-	wg.Wait()
-	size := 0
-	for i, s := range read {
-		if size += sizeOf(s); size > pageBytes && i > 0 {
-			more = true
+	size, last, more := 0, "", false
+pages:
+	for len(devices) > 0 {
+		some := devices[:min(len(devices), surveyDevices)]
+		read := make([]surveyed, len(some))
+		slots := make(chan struct{}, surveyAtOnce)
+		var wg sync.WaitGroup
+		for i, d := range some {
+			wg.Go(func() {
+				slots <- struct{}{}
+				defer func() { <-slots }()
+				read[i] = t.surveyOne(ctx, mibs, plan, d)
+			})
+		}
+		wg.Wait()
+		for _, s := range read {
+			if (in.OnlyMatching || len(plan.device) > 0) && !s.matched && s.Error == "" {
+				out.LeftOut++
+				last = s.Target
+				continue
+			}
+			if size += sizeOf(s); size > pageBytes && len(out.Devices) > 0 {
+				more = true
+				break pages
+			}
+			out.Devices = append(out.Devices, s)
+			last = s.Target
+		}
+		devices = devices[len(some):]
+		// Those left out make room for others, as long as there is time for them.
+		if len(out.Devices) >= surveyDevices || out.LeftOut == 0 || time.Since(began) > surveyGoesOn {
+			more = len(devices) > 0
 			break
 		}
-		out.Devices = append(out.Devices, s)
 	}
-	out.page = pageOf(more, nil, func() string { return out.Devices[len(out.Devices)-1].Target })
+	out.page = pageOf(more, nil, func() string { return last })
 	return out, nil
 }
 
 // surveyDevices are the devices a survey is about. One named that is not
 // granted refuses the whole question, as it does everywhere.
-func (t tools) surveyDevices(in surveyIn) ([]app.AgentDevice, error) {
+func (t tools) surveyDevices(ctx context.Context, in surveyIn) ([]app.AgentDevice, error) {
 	all, err := t.r.Devices()
 	if err != nil {
 		return nil, err
@@ -214,6 +278,16 @@ func (t tools) surveyDevices(in surveyIn) ([]app.AgentDevice, error) {
 			if !slices.Contains(all, d) {
 				all = append(all, d)
 			}
+		}
+	}
+	if in.Site != "" {
+		there, err := t.r.InSite(ctx, in.Site)
+		if err != nil {
+			return nil, err
+		}
+		all = slices.DeleteFunc(all, func(d app.AgentDevice) bool { return !slices.Contains(there, d) })
+		if len(all) == 0 {
+			return nil, fmt.Errorf("none of these devices is in %s", in.Site)
 		}
 	}
 	if group := strings.TrimSpace(in.Group); group != "" {
@@ -252,8 +326,12 @@ func (t tools) surveyOne(ctx context.Context, mibs *mib.Service, p surveyPlan, d
 		if len(res.Results) == 0 {
 			return out
 		}
+		if !kept(mibs, res.Results, p.device) {
+			return out
+		}
 	}
 	if len(p.columns) == 0 {
+		out.matched = true
 		return out
 	}
 	oids := make([]string, len(p.columns))
@@ -275,9 +353,10 @@ func (t tools) surveyOne(ctx context.Context, mibs *mib.Service, p surveyPlan, d
 				line.Cells[c.Name] = cellOf(mibs, cell)
 			}
 		}
-		if !kept(line, p.where) {
+		if !kept(mibs, r.Cells, p.where) {
 			continue
 		}
+		out.matched = true
 		if len(out.Rows) == p.rows {
 			out.MoreRows++
 			continue
@@ -297,16 +376,42 @@ func (t tools) surveyOne(ctx context.Context, mibs *mib.Service, p surveyPlan, d
 	return out
 }
 
-// kept says whether a row meets every condition. A column it has no value in
-// is none of the values named.
-func kept(r row, where []condition) bool {
+// kept says whether what was read, by its OID, meets every condition. An object with no
+// value is none of the values named, nor above or below anything.
+func kept(mibs *mib.Service, read map[string]*snmp.Result, where []condition) bool {
 	for _, w := range where {
-		is := func(want string) bool { return matches(r.Cells[w.Object], want) }
+		have := read[w.Object]
+		var cell any
+		if have != nil {
+			cell = cellOf(mibs, have)
+		}
+		is := func(want string) bool { return matches(cell, want) }
 		if len(w.Is) > 0 && !slices.ContainsFunc(w.Is, is) || slices.ContainsFunc(w.Not, is) {
+			return false
+		}
+		if !w.bounded() {
+			continue
+		}
+		n, ok := numberIn(have)
+		if w.PercentOf != "" {
+			whole, known := numberIn(read[w.PercentOf])
+			ok = ok && known && whole > 0
+			n = n / whole * 100
+		}
+		if !ok || w.Above != nil && n <= *w.Above || w.Below != nil && n >= *w.Below {
 			return false
 		}
 	}
 	return true
+}
+
+// numberIn is a value as a number: one the device wrote as text is one too.
+func numberIn(r *snmp.Result) (float64, bool) {
+	if r == nil || r.Value == nil {
+		return 0, false
+	}
+	n, err := strconv.ParseFloat(strings.TrimSpace(fmt.Sprint(r.Value)), 64)
+	return n, err == nil && !math.IsNaN(n) && !math.IsInf(n, 0)
 }
 
 // matches compares a cell with a value as an agent writes it: "down", "2" and

@@ -65,7 +65,12 @@ type agentMapRead struct {
 	MapReading
 	said  map[string]LayerReading
 	rates map[string]map[int]traffic.Rate
+	// of and asked are the devices read, and the layers asked of them.
+	of, asked []string
 }
+
+// maxAgentMap is how many devices one map reads.
+const maxAgentMap = 2000
 
 // Map is the map of the granted devices named, or of all of them, with the layers
 // asked for.
@@ -94,8 +99,8 @@ func (r *AgentReader) Map(ctx context.Context, devices, ask []string, fresh bool
 	if len(all) == 0 {
 		return nil, errors.New("the person has granted no target yet: it is done in SnmpLens, Settings > Agent")
 	}
-	if len(all) > MaxFollowed {
-		return nil, fmt.Errorf("%d devices are more than one map reads: name at most %d", len(all), MaxFollowed)
+	if len(all) > maxAgentMap {
+		return nil, fmt.Errorf("%d devices are more than one map reads: name at most %d", len(all), maxAgentMap)
 	}
 	if err := r.openSecrets(); err != nil {
 		return nil, err
@@ -106,9 +111,10 @@ func (r *AgentReader) Map(ctx context.Context, devices, ask []string, fresh bool
 	}
 	slices.Sort(addresses)
 	ask = slices.Compact(slices.Sorted(slices.Values(ask)))
-	key := fmt.Sprintf("map %q %q", ask, addresses)
+	reads := r.scans.reading(addresses, ask, fresh)
+	key := fmt.Sprintf("map %q %q", reads, addresses)
 	read, at, err := scanned(ctx, &r.scans, key, fresh, func(ctx context.Context) (agentMapRead, error) {
-		return r.readMap(ctx, addresses, ask)
+		return r.readMap(ctx, addresses, reads)
 	})
 	if err != nil {
 		return nil, err
@@ -129,10 +135,29 @@ func (r *AgentReader) Map(ctx context.Context, devices, ask []string, fresh bool
 	return m, nil
 }
 
+// reading is what to read of some devices to answer for some layers: those, or those
+// of a map just made of the same devices that has them all, which is drawn without the
+// others.
+func (all *agentScans) reading(devices, ask []string, fresh bool) []string {
+	all.mu.Lock()
+	defer all.mu.Unlock()
+	best := ask
+	var newest time.Time
+	for _, s := range all.byKey {
+		if !s.over() || s.err != nil || s.spent() || fresh && time.Since(s.at) > scanFresh || s.at.Before(newest) {
+			continue
+		}
+		if m, ok := s.made.(agentMapRead); ok && slices.Equal(m.of, devices) && !slices.ContainsFunc(ask, func(l string) bool { return !slices.Contains(m.asked, l) }) {
+			best, newest = m.asked, s.at
+		}
+	}
+	return best
+}
+
 // readMap asks the devices. No neighbour is followed: it was not granted.
 func (r *AgentReader) readMap(ctx context.Context, addresses, ask []string) (agentMapRead, error) {
 	l := &Lifecycle{a: r.a}
-	var out agentMapRead
+	out := agentMapRead{of: addresses, asked: ask}
 	var err error
 	if out.MapReading, err = l.ReadMap(ctx, MapRound{Devices: addresses, Links: true, Tables: true}, nil); err != nil {
 		return out, err

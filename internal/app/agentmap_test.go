@@ -2,6 +2,9 @@ package app
 
 import (
 	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
 	"slices"
 	"strings"
 	"testing"
@@ -63,6 +66,46 @@ func TestTheAgentsMapOfASimulatedNetwork(t *testing.T) {
 	}
 	if len(m.Places) == 0 {
 		t.Error("no device says where it is")
+	}
+
+	// What was just read answers for a part of it, drawn without the rest.
+	fewer, err := r.Map(context.Background(), nil, []string{layers.Links}, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !fewer.Read.Equal(m.Read) || len(fewer.VLANs) > 0 || slices.ContainsFunc(fewer.Links, func(l topology.Link) bool { return l.Tunnel != nil }) {
+		t.Errorf("the cables alone, read at %v and not %v: %d VLANs", fewer.Read, m.Read, len(fewer.VLANs))
+	}
+	// A site is what the devices say it is, on the map as in the list.
+	for _, site := range m.Sites {
+		in, err := r.InSite(context.Background(), strings.ToUpper(site.Name))
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, d := range in {
+			if id, _ := m.Node(d.Address); !slices.Contains(site.Nodes, id) {
+				t.Errorf("%s is in %s for the list alone", d.Address, site.Name)
+			}
+		}
+		if len(in) == 0 {
+			t.Errorf("nothing is in %s", site.Name)
+		}
+	}
+	health, err := r.Health(context.Background(), c.devices, false)
+	if err != nil || len(health) != len(c.devices) {
+		t.Fatalf("what %d of %d devices run on: %v", len(health), len(c.devices), err)
+	}
+	disks := 0
+	for _, h := range health {
+		if h.Hardware != nil {
+			disks += len(h.Hardware.Disks)
+		}
+	}
+	if disks == 0 {
+		t.Error("no server has a disk")
+	}
+	if _, err := r.Health(context.Background(), []string{"203.0.113.1"}, false); !errors.Is(err, ErrNotGranted) {
+		t.Errorf("of a device not granted: %v", err)
 	}
 
 	// The way from a site to another is through the tunnels, and inside one needs none.
@@ -130,5 +173,41 @@ func TestTheAgentsMapOfASimulatedNetwork(t *testing.T) {
 	}
 	if _, _, err := r.Path(context.Background(), c.devices[len(c.devices)-1], "10.0.0.1", false); err == nil && c.devices[len(c.devices)-1] != core {
 		t.Error("a path from a device that is not granted")
+	}
+}
+
+// The document is read once for all the targets: read for each of them, two thousand
+// took five seconds, at every question of the agent's.
+func TestManyTargetsAreReadAtOnce(t *testing.T) {
+	const many = 2000
+	var list strings.Builder
+	overrides := map[string]any{}
+	for i := range many {
+		a := fmt.Sprintf("10.0.%d.%d", i/250, i%250+1)
+		fmt.Fprintln(&list, a)
+		overrides[a] = map[string]any{"community": "c" + a, "snmpVersion": "v1"}
+	}
+	a := &App{configDir: t.TempDir()}
+	body, _ := json.Marshal(map[string]any{"targets": list.String(), "targetOverrides": overrides})
+	if err := a.StateSave("settings", string(body)); err != nil {
+		t.Fatal(err)
+	}
+	if err := a.allowAgent(true); err != nil {
+		t.Fatal(err)
+	}
+	granted := make([]string, 0, many)
+	for address := range overrides {
+		granted = append(granted, address)
+	}
+	if err := a.grantAgent(granted, true); err != nil {
+		t.Fatal(err)
+	}
+	began := time.Now()
+	all, err := NewAgentReader(a.configDir).Devices()
+	if err != nil || len(all) != many || all[many-1].Version != "v1" {
+		t.Fatalf("%d devices, %v", len(all), err)
+	}
+	if took := time.Since(began); took > 2*time.Second {
+		t.Errorf("%d targets took %v", many, took)
 	}
 }

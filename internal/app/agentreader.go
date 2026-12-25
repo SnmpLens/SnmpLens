@@ -60,6 +60,9 @@ type AgentReader struct {
 
 	// scans are the port maps and the maps of the network.
 	scans agentScans
+	// where is what the devices say of where they are, asked apart: a map being
+	// made would hold it up.
+	where agentScans
 }
 
 // ErrAgentOff is any question asked while the person allows no agent.
@@ -135,12 +138,13 @@ func (r *AgentReader) Devices() ([]AgentDevice, error) {
 	for _, g := range book.Groups {
 		groups[g.ID] = g.Name
 	}
+	identity := identitiesOf(d)
 	out := []AgentDevice{}
 	for _, t := range book.List {
 		if !acc.Allows(t.Address) {
 			continue
 		}
-		dev := AgentDevice{Address: t.Address, Label: t.Label, Version: targetIdentity(d, t.Address).SnmpVersion, Identifiers: names[book.Profile(t.Address)]}
+		dev := AgentDevice{Address: t.Address, Label: t.Label, Version: identity(t.Address).SnmpVersion, Identifiers: names[book.Profile(t.Address)]}
 		if g := book.GroupOf(t.Address); g != defaultGroup {
 			dev.Group = groups[g]
 		}

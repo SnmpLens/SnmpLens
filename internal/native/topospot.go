@@ -1,8 +1,12 @@
 package native
 
 import (
+	"strconv"
 	"strings"
 
+	"gioui.org/layout"
+
+	"SnmpLens/internal/native/kit"
 	"SnmpLens/pkg/layers"
 	"SnmpLens/pkg/topology"
 )
@@ -43,6 +47,8 @@ func (p *topoPage) findSpot() {
 		switch s.layer {
 		case layers.Vlans:
 			on = p.spotVLAN(s.id)
+		case layers.Tree:
+			on = p.spotTree(s.id)
 		}
 	}
 	if on == nil {
@@ -72,8 +78,44 @@ func (u *ui) spotWords() string {
 	switch p.layers.spot.layer {
 	case layers.Vlans:
 		return u.vlanSpotWords()
+	case layers.Tree:
+		return u.treeSpotWords()
 	}
 	return ""
+}
+
+// spotLine is one thing of a layer in the list, to be pressed: its mark, its name,
+// how it is and how many devices it is on.
+func (u *ui) spotLine(gtx C, layer, id string, mark func(gtx C) D, name, word string, state kit.State, count int) D {
+	p := &u.network.topo
+	th := u.th
+	c := th.C
+	click, on := clickOf(p.layers.rows, layer+" "+id), p.layers.spot == spotlight{layer, id}
+	return click.Layout(gtx, func(gtx C) D {
+		return u.mapRow(gtx, click, chosen{}, func(gtx C) D {
+			title := th.Label(13, c.Text, name).Wrapped(2)
+			if on {
+				title = title.Bold()
+			}
+			lines := []layout.FlexChild{layout.Rigid(title.Layout)}
+			switch {
+			case word == "":
+			case state == kit.StateUnknown:
+				lines = append(lines, layout.Rigid(th.Label(12, c.Muted, word).Wrapped(2).Layout))
+			default:
+				lines = append(lines, layout.Rigid(func(gtx C) D { return th.Stated(gtx, state, word, 12) }))
+			}
+			var parts []layout.FlexChild
+			if mark != nil {
+				parts = append(parts, layout.Rigid(mark), layout.Rigid(layout.Spacer{Width: 8}.Layout))
+			}
+			parts = append(parts, layout.Flexed(1, func(gtx C) D { return layout.Flex{Axis: layout.Vertical}.Layout(gtx, lines...) }),
+				layout.Rigid(th.Label(12, c.TextLight, strconv.Itoa(count)).Bold().Layout),
+				layout.Rigid(layout.Spacer{Width: 6}.Layout),
+				layout.Rigid(u.eyeMark(on)))
+			return layout.Flex{Alignment: layout.Middle}.Layout(gtx, parts...)
+		})
+	})
 }
 
 // spotRow reads a press on a thing of a layer in the lists: "vlans 10".

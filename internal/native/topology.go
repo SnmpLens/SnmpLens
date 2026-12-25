@@ -25,6 +25,7 @@ import (
 	"SnmpLens/internal/native/icon"
 	"SnmpLens/internal/native/kit"
 	"SnmpLens/pkg/events"
+	"SnmpLens/pkg/layers"
 	"SnmpLens/pkg/storage"
 	"SnmpLens/pkg/topology"
 	"SnmpLens/pkg/traffic"
@@ -53,8 +54,11 @@ type topoPage struct {
 	bySpeed bool      // a link is as wide as it is fast
 	// vlans are those of the map, and lit what has to do with the one thing of a
 	// layer that is shown, nil when the whole map is.
-	vlans                 []topology.VLANUse
-	lit                   *spotted
+	vlans []topology.VLANUse
+	lit   *spotted
+	// trees are its spanning trees, and treeSaid what each switch says of its own.
+	trees                 []topology.Spanning
+	treeSaid              map[string]*layers.SpanningTree
 	byID                  map[string]*topology.Node
 	asked, addresses, was map[string][]string
 	// stale asks for the graph to be drawn again from what was seen, fresh for
@@ -494,6 +498,7 @@ func (u *ui) mapLegend(gtx C) D {
 	}
 	parts = append(parts, u.cableLegend(legend)...)
 	parts = append(parts, u.vlanLegend(legend)...)
+	parts = append(parts, u.treeLegend(legend)...)
 	parts = append(parts, u.faultLegend(legend)...)
 	parts = append(parts, u.vpnLegend(legend)...)
 	parts = append(parts, u.trafficLegend(legend)...)
@@ -939,6 +944,7 @@ func (u *ui) topoDraw(gtx C) {
 	cores.draw(gtx)
 	busy.draw(gtx)
 	u.drawBundles(gtx, at, unit, shown)
+	u.drawBars(gtx, at, unit, shown)
 	tubes.draw(gtx)
 	for _, i := range chosen {
 		l := p.graph.Links[i]
@@ -1079,6 +1085,7 @@ func (u *ui) topoDraw(gtx C) {
 		taken = u.drawCoreNames(gtx, at, unit, shown, lits, taken)
 	}
 	taken = u.drawLoads(gtx, at, unit, u.drawCounts(gtx, unit, append(taken, names...)))
+	taken = u.drawBadges(gtx, at, unit, shown, taken)
 	taken = u.drawNotes(gtx, at, unit, named, shown, taken)
 	if named {
 		for _, i := range chosen {
@@ -1349,6 +1356,7 @@ func (u *ui) deviceDetails(n *topology.Node) []layout.Widget {
 			}
 		}
 		rows = append(rows, u.vlansOfDevice(n.ID)...)
+		rows = append(rows, u.treeOfDevice(n.ID)...)
 		links := topoLinksOf(p.all, n.ID)
 		if quiet := p.saysNoNeighbour(n); quiet {
 			rule()
@@ -1566,7 +1574,8 @@ var svgFilter = app.FileFilter{DisplayName: "SVG", Pattern: "*.svg"}
 //
 // picture is its background, as a data URI. In Anonymous Mode the names are masked, as the webview's export is the
 // drawing it shows.
-func (p *topoPage) svgOf(c kit.Colours, anon *anonymizer, picture string) string {
+func (u *ui) svgOf(c kit.Colours, picture string) string {
+	p, anon := &u.network.topo, &u.anon
 	hex := func(col color.NRGBA) string { return fmt.Sprintf("#%02x%02x%02x", col.R, col.G, col.B) }
 	num := func(f float64) string { return strconv.FormatFloat(math.Round(f*100)/100, 'f', -1, 64) }
 	esc := html.EscapeString
@@ -1689,6 +1698,9 @@ func (p *topoPage) svgOf(c kit.Colours, anon *anonymizer, picture string) string
 			}
 			continue
 		}
+		if l.Branch.Closed() {
+			title += " · " + u.closedWords(&p.graph.Links[i])
+		}
 		svgCable(&b, look, a, z, faint, esc(title))
 	}
 	for _, area := range areas {
@@ -1726,6 +1738,7 @@ func (p *topoPage) svgOf(c kit.Colours, anon *anonymizer, picture string) string
 			num(-side/2), num(-side/2), num(side), num(side), hex(c.Text), glyph)
 		fmt.Fprintf(&b, `<text y="%s" font-size="12" text-anchor="middle" fill="%s" stroke="%s" stroke-width="3" paint-order="stroke">%s</text>`,
 			num(r+nameUnder), hex(c.Text), hex(c.Bg), esc(p.nameOf(n, anon)))
+		u.svgBadges(&b, n, r)
 		if mark := p.markOf(n, state); mark != "" {
 			w := 8 + 7*len(mark)
 			fmt.Fprintf(&b, `<rect x="%s" y="%s" width="%d" height="15" rx="7.5" fill="%s"/><text x="%s" y="%s" font-size="10" font-weight="bold" text-anchor="middle" fill="%s">%s</text>`,

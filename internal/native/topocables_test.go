@@ -154,7 +154,7 @@ func TestTheCablingLayer(t *testing.T) {
 	s.wants("duplex mismatch", "half duplex", "As srv says it")
 
 	// The drawing in a file is the one of the window.
-	svg := p.svgOf(c, &s.u.anon, "")
+	svg := s.u.svgOf(c, "")
 	if n := strings.Count(svg, "10 Gbit/s"); n != 2 || !strings.Contains(svg, "stroke=\"#"+hexOf(mediumColour(layers.Fibre, c))+"\"") {
 		t.Errorf("%d links at 10 Gbit/s in the file", n)
 	}

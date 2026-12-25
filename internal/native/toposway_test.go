@@ -284,14 +284,14 @@ func TestLinksAreJoined(t *testing.T) {
 		t.Fatalf("clicked at %v: %q", at, p.thread)
 	}
 	s.wants("9 links between", "10.2.1.0/24", "10.2.20.0/24", "sw-2-0", "phone-2-0-0", "Fa0/2")
-	svg := p.svgOf(s.u.th.C, &s.u.anon, "")
+	svg := s.u.svgOf(s.u.th.C, "")
 	if strings.Count(svg, "<polyline") != len(p.threads) || strings.Count(svg, "</title></line>") != inside || !strings.Contains(svg, ">9</text>") {
 		t.Errorf("exported with %d lines and %d links", strings.Count(svg, "<polyline"), strings.Count(svg, "</title></line>"))
 	}
 	s.u.anon.on = true
 	s.frame()
 	for _, said := range []string{"sw-2-0", "10.2.1"} {
-		if strings.Contains(s.drawn(), said) || strings.Contains(p.svgOf(s.u.th.C, &s.u.anon, ""), said) {
+		if strings.Contains(s.drawn(), said) || strings.Contains(s.u.svgOf(s.u.th.C, ""), said) {
 			t.Errorf("Anonymous Mode says %q", said)
 		}
 	}

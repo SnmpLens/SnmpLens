@@ -4,6 +4,7 @@ import (
 	"context"
 	"slices"
 	"strconv"
+	"strings"
 	"testing"
 
 	"SnmpLens/pkg/layers"
@@ -147,5 +148,33 @@ func TestTheVLANsOfASimulatedNetwork(t *testing.T) {
 	use := topology.VLANsOf(&c.graph, said)
 	if len(use) < 5 || !slices.ContainsFunc(use, func(u topology.VLANUse) bool { return u.Cut == 1 }) {
 		t.Errorf("%+v", use)
+	}
+}
+
+// The spanning tree of a network over the wire: its root is the core, which was
+// given a priority for it, and the ring has one of its links closed.
+func TestTheSpanningTreeOfASimulatedNetwork(t *testing.T) {
+	c := newCampus(t, SimulatedNetworkSpec{Devices: 60, Sites: 1}, append([]string{"linux-server"}, switches...)...)
+	said := map[string]*layers.SpanningTree{}
+	for id, s := range c.read(t, layers.Tree) {
+		said[id] = s.Tree
+	}
+	topology.AddTree(&c.graph, said)
+	trees := topology.TreesOf(&c.graph, said)
+	if len(trees) != 1 || !strings.HasSuffix(c.name[trees[0].At], "core") || !trees[0].Chosen || len(trees[0].Nodes) < 4 || len(trees[0].Closed) != 1 {
+		t.Fatalf("%+v", trees)
+	}
+	shut := c.graph.Links[trees[0].Closed[0]]
+	if !shut.Branch.Closed() || shut.A == trees[0].At && shut.Branch.ClosedAtA || shut.B == trees[0].At && shut.Branch.ClosedAtB {
+		t.Errorf("closed: %+v, %+v", shut, shut.Branch)
+	}
+	up := map[string]bool{}
+	for _, l := range c.graph.Links {
+		if b := l.Branch; b != nil && b.ToRoot != "" {
+			up[b.ToRoot] = true
+		}
+	}
+	if len(up) != len(trees[0].Nodes)-1 {
+		t.Errorf("%d switches of %d reach the root", len(up), len(trees[0].Nodes)-1)
 	}
 }

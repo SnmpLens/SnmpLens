@@ -78,7 +78,7 @@ func TestTheInfrastructureAlone(t *testing.T) {
 	if d := s.kept().Maps[0]; !d.Core || d.Other == nil || len(d.Other.Spots) != whole {
 		t.Errorf("kept %+v", d)
 	}
-	svg := p.svgOf(s.u.th.C, &s.u.anon, "")
+	svg := s.u.svgOf(s.u.th.C, "")
 	if !strings.Contains(svg, ">+9<") || !strings.Contains(svg, `rect x="`) || strings.Contains(svg, "phone-2-0-0") {
 		t.Error("the file is not what the canvas shows")
 	}
@@ -226,7 +226,7 @@ func TestWhatIsLostWithADevice(t *testing.T) {
 		t.Errorf("%q falls, %d with it", p.falls, len(p.cut))
 	}
 	s.wants("If core-2 stops, 30 devices are cut off")
-	if svg := p.svgOf(s.u.th.C, &s.u.anon, ""); strings.Count(svg, `opacity="0.3"`) < len(p.graph.Nodes)-31 {
+	if svg := s.u.svgOf(s.u.th.C, ""); strings.Count(svg, `opacity="0.3"`) < len(p.graph.Nodes)-31 {
 		t.Error("in the file, what stays does not stand back")
 	}
 	s.press(key.NameEscape, 0)

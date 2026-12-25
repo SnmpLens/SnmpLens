@@ -115,7 +115,7 @@ func TestTheVLANLayer(t *testing.T) {
 	s.u.anon.on = false
 
 	// In the file a trunk has its strands too.
-	svg := p.svgOf(c, &s.u.anon, "")
+	svg := s.u.svgOf(c, "")
 	if n := strings.Count(svg, "#"+hexOf(p.vlanColour(30, c))); n != 3 {
 		t.Errorf("VLAN 30 is drawn %d times", n)
 	}

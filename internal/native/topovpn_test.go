@@ -243,12 +243,12 @@ func TestATunnelIsDescribed(t *testing.T) {
 			t.Errorf("%s is shown", secret)
 		}
 	}
-	svg := p.svgOf(s.u.th.C, &s.u.anon, "")
+	svg := s.u.svgOf(s.u.th.C, "")
 	if strings.Contains(svg, "192.0.2.80") || strings.Contains(svg, "to-lyon") {
 		t.Error("the file has the names")
 	}
 	s.u.anon.on = false
-	if svg = p.svgOf(s.u.th.C, &s.u.anon, ""); strings.Count(svg, "(VPN)") != 5 || !strings.Contains(svg, "hq-fw — lyon-rtr (VPN) · to-lyon") {
+	if svg = s.u.svgOf(s.u.th.C, ""); strings.Count(svg, "(VPN)") != 5 || !strings.Contains(svg, "hq-fw — lyon-rtr (VPN) · to-lyon") {
 		t.Errorf("%d tunnels in the file", strings.Count(svg, "(VPN)"))
 	}
 }

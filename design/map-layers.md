@@ -87,19 +87,29 @@ A Cisco says it in its own tables, which trunk lets what through (CISCO-VTP-MIB)
 With the cabling as well, the colours are the VLANs' and the widths the speeds': a link has one colour, that of what is the
 matter with it, then its VLANs, then what it is made of.
 
+## Spanning tree
+
+BRIDGE-MIB gives the tree of VLAN 1 on a Cisco and the only one on the others; CISCO-STP-EXTENSIONS-MIB what each port is in
+the tree of every VLAN.
+
+- **The root is named on the map**, over the device, and the links that lead to it are lit.
+- **A link that is closed is dashed**, with a bar at the end that closes it, whatever the other layers say of it: nothing goes
+  through it, and it is there if another falls. One closed for some VLANs only keeps its look, and says for which.
+- **What is said first** is a tree that changed within the hour, then a root nobody chose: with the priority every switch
+  comes with, the lowest address wins, and that is often the oldest switch.
+- Two ends that do not have the same root are said and not marked: it is how a routed link between two switches is.
+
 ## Next
 
 In this order, each on its own and each off until asked for:
 
-1. **Spanning tree.** The root, and the links that are there and blocked: BRIDGE-MIB dot1dStpPortState and
-   dot1dStpDesignatedRoot, by VLAN on a Cisco. A blocked link carries nothing, and is no hot spot.
-2. **Routing.** OSPF neighbours and BGP sessions with their state (OSPF-MIB, BGP4-MIB), and the address two routers share
+1. **Routing.** OSPF neighbours and BGP sessions with their state (OSPF-MIB, BGP4-MIB), and the address two routers share
    with which of them has it (VRRP-MIB, CISCO-HSRP-MIB).
-3. **Services.** Who asks whom for the time, for names, for the right to connect, who is told of the traps and who
+2. **Services.** Who asks whom for the time, for names, for the right to connect, who is told of the traps and who
    supervises: CISCO-NTP-MIB, RADIUS-AUTH-CLIENT-MIB, SNMP-TARGET-MIB, and the connections and the ports listened on of the servers
    that answer SNMP (TCP-MIB, UDP-MIB, HOST-RESOURCES-MIB). LDAP and Zabbix are in no MIB: they are known by their ports,
    and said to be known that way.
-4. **Everything that is plugged in.** The machines without SNMP, on the port they are on: the switches' MAC tables, the
+3. **Everything that is plugged in.** The machines without SNMP, on the port they are on: the switches' MAC tables, the
    routers' ARP caches, the maker of the card, names by reverse DNS, and when a person ticks it what answers a ping or a
    few TCP ports. By default a count on each switch, and the machines themselves on one switch at a time: a map of five
    thousand computers shows nothing.
@@ -109,7 +119,7 @@ In this order, each on its own and each off until asked for:
 - [x] The panel, and the VPN layer
 - [x] What a link is
 - [x] VLANs
-- [ ] Spanning tree
+- [x] Spanning tree
 - [ ] Routing
 - [ ] Services
 - [ ] Everything that is plugged in

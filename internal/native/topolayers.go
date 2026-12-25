@@ -22,7 +22,8 @@ import (
 
 // The layers of a map (design/map-layers.md): what is drawn over the links, each
 // asked of the devices for as long as it is on, and only then. Each has a file of
-// its own: topocables.go, topovlans.go, topovpn.go.
+// its own: topocables.go, topovlans.go,
+// topotree.go, topovpn.go.
 
 // mapLayer is one of them.
 type mapLayer struct {
@@ -35,6 +36,7 @@ type mapLayer struct {
 var mapLayerList = []mapLayer{
 	{layers.Links, "network", 5 * layersEvery},
 	{layers.Vlans, "tag", 5 * layersEvery},
+	{layers.Tree, "workflow", layersEvery},
 	{layers.VPN, "shield", layersEvery},
 }
 
@@ -51,6 +53,8 @@ func (u *ui) layerWords(id string) (name, hint, none string) {
 		return tr.T("native.map.links"), tr.T("native.map.linksHint"), tr.T("native.map.linksNobody")
 	case layers.Vlans:
 		return tr.T("native.map.vlans"), tr.T("native.map.vlansHint"), tr.T("native.map.vlansNobody")
+	case layers.Tree:
+		return tr.T("native.map.tree"), tr.T("native.map.treeHint"), tr.T("native.map.treeNobody")
 	case layers.VPN:
 		return tr.T("native.map.vpn"), tr.T("native.map.vpnHint"), tr.T("native.map.vpnNobody")
 	}
@@ -64,6 +68,8 @@ func (u *ui) layerRows(id string) []layout.Widget {
 		return u.cableLayerRows()
 	case layers.Vlans:
 		return u.vlanLayerRows()
+	case layers.Tree:
+		return u.treeLayerRows()
 	case layers.VPN:
 		return u.vpnLayerRows()
 	}
@@ -369,6 +375,16 @@ func (p *topoPage) drawLayers(g *topology.Graph, devices, at []string) {
 		})
 		topology.AddVLANs(g, said)
 		p.vlans = topology.VLANsOf(g, said)
+	}
+	if p.trees, p.treeSaid = nil, nil; m.layer(layers.Tree) {
+		p.treeSaid = saidOf(p, devices, at, func(k *mapSeen) (*layers.SpanningTree, int) {
+			if k.Tree == nil {
+				return nil, 0
+			}
+			return k.Tree, len(k.Tree.Root)
+		})
+		topology.AddTree(g, p.treeSaid)
+		p.trees = topology.TreesOf(g, p.treeSaid)
 	}
 	if m.layer(layers.VPN) {
 		topology.AddTunnels(g, saidOf(p, devices, at, func(k *mapSeen) (*vpn.Summary, int) {

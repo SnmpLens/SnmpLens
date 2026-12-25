@@ -1110,7 +1110,7 @@ func (u *ui) exportMap() {
 	m := p.shown()
 	save := func(picture string) {
 		name := strings.Trim(notFileChars.ReplaceAllString(m.Name, "-"), "-.")
-		u.saveExport(export{name: cmp.Or(name, "network-map") + ".svg", filter: svgFilter, data: []byte(p.svgOf(u.th.C, &u.anon, picture))})
+		u.saveExport(export{name: cmp.Or(name, "network-map") + ".svg", filter: svgFilter, data: []byte(u.svgOf(u.th.C, picture))})
 	}
 	if pic := u.picture(m.Picture); pic == nil || !pic.ready {
 		save("")

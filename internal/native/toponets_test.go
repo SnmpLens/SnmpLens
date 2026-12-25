@@ -128,7 +128,7 @@ func TestTheNetworksOfAMapAreNamed(t *testing.T) {
 	}
 	s.u.network.view.Selected = netTopology
 
-	svg := p.svgOf(s.u.th.C, &s.u.anon, "")
+	svg := s.u.svgOf(s.u.th.C, "")
 	if strings.Count(svg, "<polygon") != 2 || !strings.Contains(svg, "Floor 7</tspan> "+floor) {
 		t.Errorf("exported:\n%s", svg)
 	}
@@ -137,7 +137,7 @@ func TestTheNetworksOfAMapAreNamed(t *testing.T) {
 	s.u.anon.on = true
 	s.frame()
 	for _, said := range []string{"Floor 7", floor, "10.0.7"} {
-		if strings.Contains(s.drawn(), said) || strings.Contains(p.svgOf(s.u.th.C, &s.u.anon, ""), said) {
+		if strings.Contains(s.drawn(), said) || strings.Contains(s.u.svgOf(s.u.th.C, ""), said) {
 			t.Errorf("Anonymous Mode says %q", said)
 		}
 	}
@@ -356,7 +356,7 @@ func TestALinkIsSupposedFromTheSwitchesTables(t *testing.T) {
 	p.selected = accessNode
 	s.frame()
 	s.wants("Gi1/0/7", "Supposed: its MAC address is the only one the switch has learnt on this port.")
-	if svg := p.svgOf(s.u.th.C, &s.u.anon, ""); !strings.Contains(svg, `stroke-dasharray="1.5 5"`) || !strings.Contains(svg, "(MAC)") {
+	if svg := s.u.svgOf(s.u.th.C, ""); !strings.Contains(svg, `stroke-dasharray="1.5 5"`) || !strings.Contains(svg, "(MAC)") {
 		t.Errorf("exported:\n%s", svg)
 	}
 

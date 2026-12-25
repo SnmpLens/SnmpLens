@@ -18,13 +18,15 @@ const (
 	VPN   = "vpn"
 	Links = "links"
 	Vlans = "vlans"
+	Tree  = "stp"
 )
 
 // Said is what a device said for each layer, nil for one it was never asked for.
 type Said struct {
-	VPN   *vpn.Summary `json:"vpn,omitempty"`
-	Ports *Ports       `json:"ports,omitempty"`
-	VLANs *VLANs       `json:"vlans,omitempty"`
+	VPN   *vpn.Summary  `json:"vpn,omitempty"`
+	Ports *Ports        `json:"ports,omitempty"`
+	VLANs *VLANs        `json:"vlans,omitempty"`
+	Tree  *SpanningTree `json:"stp,omitempty"`
 }
 
 // Nothing says that a device was asked for a layer, and has none of its tables.
@@ -36,6 +38,8 @@ func (s *Said) Nothing(layer string) bool {
 		return s.Ports != nil && len(s.Ports.Ports) == 0
 	case Vlans:
 		return s.VLANs != nil && len(s.VLANs.Ports) == 0
+	case Tree:
+		return s.Tree != nil && s.Tree.Root == ""
 	}
 	return false
 }
@@ -49,6 +53,8 @@ func (s *Said) Has(layer string) bool {
 		return s.Ports != nil
 	case Vlans:
 		return s.VLANs != nil
+	case Tree:
+		return s.Tree != nil
 	}
 	return false
 }
@@ -64,6 +70,9 @@ func (s *Said) Take(now Said) {
 	}
 	if now.VLANs != nil {
 		s.VLANs = now.VLANs
+	}
+	if now.Tree != nil {
+		s.Tree = now.Tree
 	}
 }
 

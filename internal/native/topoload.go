@@ -591,6 +591,7 @@ func (u *ui) linkDetails(l topology.Link) []layout.Widget {
 	}
 	rows = append(rows, u.cableDetails(l)...)
 	rows = append(rows, u.vlanDetails(l)...)
+	rows = append(rows, u.treeDetails(l)...)
 	_, _, _, watchable := p.watchable(l)
 	add(10, func(gtx C) D {
 		parts := []func(C) D{

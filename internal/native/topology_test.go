@@ -200,7 +200,7 @@ func TestANetworkIsMapped(t *testing.T) {
 			t.Errorf("Anonymous Mode shows %q", name)
 		}
 	}
-	if svg := p.svgOf(s.u.th.C, &s.u.anon, ""); strings.Contains(svg, "access-01") {
+	if svg := s.u.svgOf(s.u.th.C, ""); strings.Contains(svg, "access-01") {
 		t.Error("Anonymous Mode exports a name")
 	}
 }

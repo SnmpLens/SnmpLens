@@ -145,14 +145,7 @@ func ReadVLANs(w portmap.Walk) *VLANs {
 			own.Index, ports[port] = port, &own
 		}
 	}
-	name := map[int]string{}
-	numbered(w, ifDescr, func(i int, v any) { name[i] = text(v) })
-	numbered(w, ifName, func(i int, v any) {
-		if s := text(v); s != "" {
-			name[i] = s
-		}
-	})
-	out := &VLANs{}
+	name, out := namesOf(w), &VLANs{}
 	for _, i := range sorted(ports) {
 		if p := ports[i]; len(out.Ports) < maxPorts && (p.Untagged != 0 || len(p.Tagged) > 0) {
 			p.Name = name[i]

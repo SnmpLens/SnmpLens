@@ -36,15 +36,16 @@ type lineLook struct {
 
 // lookOf is how a link that is a cable is drawn. Several layers may have a colour
 // for it, and it has one: what is the matter with it, the VLANs, what it is made
-// of, then the network it goes to.
+// of, the spanning tree, then the network it goes to. One the tree closes is
+// dashed whatever they say.
 func (p *topoPage) lookOf(i int, c kit.Colours) lineLook {
 	l, m := &p.graph.Links[i], p.shown()
 	var k lineLook
 	k.first, k.last = p.widthsOf(i)
 	k.col, k.dash, k.gap = linkStyle(*l, c)
-	cabling, vlans := m.layer(layers.Links), m.layer(layers.Vlans)
+	cabling, vlans, tree := m.layer(layers.Links), m.layer(layers.Vlans), m.layer(layers.Tree)
 	switch {
-	case !cabling && !vlans:
+	case !p.dressed():
 		k.col = p.tinted(k.col, p.farNet(i), c)
 	case l.Lost:
 	case vlans && p.vlanLook(&k, l, c):
@@ -54,6 +55,10 @@ func (p *topoPage) lookOf(i int, c kit.Colours) lineLook {
 		} else if l.Cable.Medium == layers.Fibre {
 			k.core = kit.Mix(k.col, kit.RGB(0xffffff), 0.3)
 		}
+	case tree && treeLook(&k, l, c):
+	}
+	if tree && !l.Lost && l.Branch.Closed() {
+		k.shut(c)
 	}
 	return k
 }
@@ -61,7 +66,7 @@ func (p *topoPage) lookOf(i int, c kit.Colours) lineLook {
 // dressed says that the colours of the links are a layer's.
 func (p *topoPage) dressed() bool {
 	m := p.shown()
-	return m.layer(layers.Links) || m.layer(layers.Vlans)
+	return m.layer(layers.Links) || m.layer(layers.Vlans) || m.layer(layers.Tree)
 }
 
 func mediumColour(m layers.Medium, c kit.Colours) color.NRGBA {
@@ -213,7 +218,7 @@ func (u *ui) cableFaults(b *topology.Cable) []linkFault {
 
 // faultsOf is all that is not as it should be on a link, whatever layer says it.
 func (u *ui) faultsOf(l *topology.Link) []linkFault {
-	return append(u.cableFaults(l.Cable), u.vlanFaults(l.VLANs)...)
+	return append(append(u.cableFaults(l.Cable), u.vlanFaults(l.VLANs)...), u.treeFaults(l.Branch)...)
 }
 
 // harmOf is the most that is wrong with a link.
@@ -531,10 +536,6 @@ const rowsListed = 40
 
 // faultRow is a link something is wrong with, in the list.
 func (u *ui) faultRow(l *topology.Link, faults []linkFault) layout.Widget {
-	p := &u.network.topo
-	th := u.th
-	key := linkKey(*l)
-	click := clickOf(p.layers.rows, "link "+key)
 	var words []string
 	for _, f := range faults {
 		words = append(words, f.word)
@@ -543,13 +544,22 @@ func (u *ui) faultRow(l *topology.Link, faults []linkFault) layout.Widget {
 	if harmOf(faults) == harmless {
 		state = kit.StateUnknown
 	}
+	return u.linkRow(l, strings.Join(words, " · "), state)
+}
+
+// linkRow is a link in the list of a layer, to be gone to, and what is said of it.
+func (u *ui) linkRow(l *topology.Link, words string, state kit.State) layout.Widget {
+	p := &u.network.topo
+	th := u.th
+	key := linkKey(*l)
+	click := clickOf(p.layers.rows, "link "+key)
 	end := func(id, port string) string { return strings.TrimSpace(p.label(id, &u.anon) + " " + port) }
 	return func(gtx C) D {
 		return click.Layout(gtx, func(gtx C) D {
 			return u.mapRow(gtx, click, chosen{link: key}, func(gtx C) D {
 				return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
 					layout.Rigid(th.Label(13, th.C.Text, end(l.A, l.APort)+" — "+end(l.B, l.BPort)).Wrapped(2).Layout),
-					layout.Rigid(func(gtx C) D { return th.Stated(gtx, state, strings.Join(words, " · "), 12) }))
+					layout.Rigid(func(gtx C) D { return th.Stated(gtx, state, words, 12) }))
 			})
 		})
 	}

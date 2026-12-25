@@ -188,34 +188,14 @@ func (u *ui) vlanLayerRows() []layout.Widget {
 	rows = append(rows, layout.Spacer{Height: 8}.Layout, th.Label(12, c.Muted, tr.T("native.map.vlansPick")).Wrapped(3).Layout, layout.Spacer{Height: 2}.Layout)
 	for i := range p.vlans {
 		v := &p.vlans[i]
-		key := layers.Vlans + " " + strconv.Itoa(v.ID)
-		click, on := clickOf(p.layers.rows, key), p.layers.spot == spotlight{layers.Vlans, strconv.Itoa(v.ID)}
 		rows = append(rows, func(gtx C) D {
-			return click.Layout(gtx, func(gtx C) D {
-				return u.mapRow(gtx, click, chosen{}, func(gtx C) D {
-					return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
-						layout.Rigid(u.vlanDot(v.ID)),
-						layout.Rigid(layout.Spacer{Width: 8}.Layout),
-						layout.Flexed(1, func(gtx C) D {
-							name := th.Label(13, c.Text, u.vlanName(v.ID))
-							if on {
-								name = name.Bold()
-							}
-							lines := []layout.FlexChild{layout.Rigid(name.Layout)}
-							if v.Cut > 0 {
-								lines = append(lines, layout.Rigid(func(gtx C) D {
-									return th.Stated(gtx, kit.StateWarn, tr.T("native.map.vlanStopped", "count", v.Cut), 12)
-								}))
-							} else if v.Parts > 1 {
-								lines = append(lines, layout.Rigid(th.Label(12, c.Muted, tr.T("native.map.vlanParts", "count", v.Parts)).Layout))
-							}
-							return layout.Flex{Axis: layout.Vertical}.Layout(gtx, lines...)
-						}),
-						layout.Rigid(th.Label(12, c.TextLight, strconv.Itoa(len(v.Nodes))).Bold().Layout),
-						layout.Rigid(layout.Spacer{Width: 6}.Layout),
-						layout.Rigid(u.eyeMark(on)))
-				})
-			})
+			word, state := "", kit.StateUnknown
+			if v.Cut > 0 {
+				word, state = tr.T("native.map.vlanStopped", "count", v.Cut), kit.StateWarn
+			} else if v.Parts > 1 {
+				word = tr.T("native.map.vlanParts", "count", v.Parts)
+			}
+			return u.spotLine(gtx, layers.Vlans, strconv.Itoa(v.ID), u.vlanDot(v.ID), u.vlanName(v.ID), word, state, len(v.Nodes))
 		})
 	}
 	return rows

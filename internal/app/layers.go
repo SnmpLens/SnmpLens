@@ -70,6 +70,11 @@ var layerReaders = map[string]func(l *Lifecycle, ctx context.Context, req snmp.S
 		s.VLANs = said(err, w, layers.ReadVLANs)
 		return err
 	},
+	layers.Tree: func(l *Lifecycle, ctx context.Context, req snmp.SnmpRequest, s *layers.Said) error {
+		w, err := l.a.walkOf(ctx, req, layers.TreeRoots)
+		s.Tree = said(err, w, func(w portmap.Walk) *layers.SpanningTree { return layers.ReadTree(w, time.Now()) })
+		return err
+	},
 }
 
 // said reads what was walked, nil when it could not be.

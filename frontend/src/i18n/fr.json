@@ -3396,11 +3396,16 @@
       "foldTitle": "Replier",
       "foldHint": "Dessine un groupe comme une seule bulle, avec le nombre de ses équipements et leur état. Double-cliquez sur une bulle, ou sur le nom de son groupe, pour l’ouvrir ou la replier. F9 fait de même avec le groupe choisi, Maj+F9 avec tous.",
       "foldAll": "Replier tous les groupes",
-      "foldSound": "Replier ceux où tout va bien",
+      "foldSound": "Replier les groupes où tout va bien",
       "openAll": "Ouvrir tous les groupes",
       "foldGroup": "Replier ce groupe",
       "openGroup": "Ouvrir ce groupe",
-      "foldedIn": "Son groupe est replié : {group}"
+      "foldedIn": "Son groupe est replié : {group}",
+      "problems": "Problèmes",
+      "problemsNone": "Tous les équipements interrogés répondent, et aucune alerte n’attend.",
+      "problemsCount": "{count, plural, one {# problème} other {# problèmes}}",
+      "problemAt": "Problème {at} sur {count}",
+      "problemKeys": "F8 va au problème suivant de la carte, Maj+F8 au précédent."
     },
     "simnet": {
       "title": "Réseaux",

@@ -65,12 +65,20 @@ leave the bubble, one line for all those that go to the same place, as when link
 - **What is folded is kept with the map**, for every gathering, in the infrastructure view as in the whole one.
 - **The devices keep their places**, from each other, while the bubble is moved. Opened, a group is as it was left, where the
   bubble is now, and what is around makes room for it.
-- **"Fold those where all is well"** leaves open whatever has a device that does not answer, one with an alert, and one
+- **"Fold the groups where all is well"** leaves open whatever has a device that does not answer, one with an alert, and one
   that was never asked or is only named by a neighbour: it is not known to be well.
 - A part of the map seen alone is seen open, but for what is behind a device, which may be most of the map.
 - A device in no group, and a group of one, are not folded.
 
 The traffic of the links within a folded group is not asked for: nothing of it is drawn.
+
+## The problems, one after the other
+
+The button that counts them, beside the states, lists the devices that do not answer, then those with alerts nobody
+acknowledged, a switch before what hangs from it (`topoproblems.go`). F8 goes to the next and Shift+F8 to the one before,
+the list open or not; one in a folded group is shown by its bubble. One that is well again by the time of the next press is
+followed by what has its place in the list, not by the first. What depends on a device (weak points) and what is about to be
+full (hot spots) are other questions and stay lists of their own.
 
 ## The networks as a layer
 

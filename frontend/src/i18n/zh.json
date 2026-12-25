@@ -3400,7 +3400,12 @@
       "openAll": "展开所有分组",
       "foldGroup": "折叠此分组",
       "openGroup": "展开此分组",
-      "foldedIn": "其分组已折叠：{group}"
+      "foldedIn": "其分组已折叠：{group}",
+      "problems": "问题",
+      "problemsNone": "所有已查询的设备均有响应，没有待确认的告警。",
+      "problemsCount": "{count, plural, other {# 个问题}}",
+      "problemAt": "第 {at} 个问题，共 {count} 个",
+      "problemKeys": "F8 前往地图上的下一个问题，Shift+F8 返回上一个。"
     },
     "simnet": {
       "title": "网络",

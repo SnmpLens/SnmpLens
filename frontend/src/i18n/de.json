@@ -3400,7 +3400,12 @@
       "openAll": "Alle Gruppen öffnen",
       "foldGroup": "Diese Gruppe einklappen",
       "openGroup": "Diese Gruppe öffnen",
-      "foldedIn": "Seine Gruppe ist eingeklappt: {group}"
+      "foldedIn": "Seine Gruppe ist eingeklappt: {group}",
+      "problems": "Probleme",
+      "problemsNone": "Alle abgefragten Geräte antworten, und kein Alarm ist offen.",
+      "problemsCount": "{count, plural, one {# Problem} other {# Probleme}}",
+      "problemAt": "Problem {at} von {count}",
+      "problemKeys": "F8 springt zum nächsten Problem der Karte, Umschalt+F8 zum vorherigen."
     },
     "simnet": {
       "title": "Netze",

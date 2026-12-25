@@ -1354,7 +1354,8 @@ again before anything is drawn: `m.reads` says what is asked, `m.layer` what is 
 `drawnAs`; `p.all`, and what is worked out from it, does not change. The links keep the devices they are between: `laid()` is
 the graph with their ends at the bubbles, for the layout, `ends()` where one is drawn, and `endsOf` has their threads leave from
 the bubble. Its devices keep their places in `Spots`, moved with it (`followFolds`), so opening is taking the key out. Under the
-pointer a bubble is its GROUP and never a device (`nodeAt`).
+pointer a bubble is its GROUP and never a device (`nodeAt`). The map's keys are function keys (`mapKey`: F8 the next problem, F9 a
+fold), since a letter with no focus filter also arrives while a field is typed in.
 
 **The networks are found from the addresses** (`topology.Networks`, `toponets.go`, `topogroups.go`). A device is in the network
 of the address it is ASKED at, or heard at, by its own mask, else the narrowest one another device gave around it, else a

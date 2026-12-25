@@ -458,6 +458,7 @@ func (u *ui) topoUpdate(gtx C, book *app.TargetBook) {
 	u.mapMenuUpdate(gtx)
 	if p.graph != nil {
 		u.foldUpdate(gtx)
+		u.tourUpdate(gtx)
 	}
 	u.focusUpdate(gtx)
 	if p.graph != nil {

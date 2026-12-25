@@ -3396,11 +3396,16 @@
       "foldTitle": "Plegar",
       "foldHint": "Dibuja un grupo como una sola burbuja, con el número de sus equipos y su estado. Haga doble clic en una burbuja, o en el nombre de su grupo, para abrirla o plegarla. F9 hace lo mismo con el grupo elegido, Mayús+F9 con todos.",
       "foldAll": "Plegar todos los grupos",
-      "foldSound": "Plegar aquellos donde todo va bien",
+      "foldSound": "Plegar los grupos donde todo va bien",
       "openAll": "Abrir todos los grupos",
       "foldGroup": "Plegar este grupo",
       "openGroup": "Abrir este grupo",
-      "foldedIn": "Su grupo está plegado: {group}"
+      "foldedIn": "Su grupo está plegado: {group}",
+      "problems": "Problemas",
+      "problemsNone": "Todos los equipos consultados responden y no hay alertas pendientes.",
+      "problemsCount": "{count, plural, one {# problema} other {# problemas}}",
+      "problemAt": "Problema {at} de {count}",
+      "problemKeys": "F8 va al siguiente problema del mapa, Mayús+F8 al anterior."
     },
     "simnet": {
       "title": "Redes",

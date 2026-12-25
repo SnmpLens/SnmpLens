@@ -290,15 +290,16 @@ func (p *topoPage) fell(id string) {
 type mapBoard int
 
 const (
-	boardNone   mapBoard = iota
-	boardWeak            // the devices something depends on
-	boardLoad            // the links that carry the most
-	boardLayers          // what else is drawn, and what it found
+	boardNone     mapBoard = iota
+	boardWeak              // the devices something depends on
+	boardLoad              // the links that carry the most
+	boardLayers            // what else is drawn, and what it found
+	boardProblems          // the devices something is wrong with
 )
 
 // showBoard opens a list, or closes it when it is the one that is open.
 func (p *topoPage) showBoard(b mapBoard) {
-	if p.board == b && p.byID[p.selected] == nil && p.net == "" && p.threadNow() == nil && !p.linkNamed() {
+	if p.board == b && !p.named() {
 		b = boardNone // it is what is shown
 	}
 	p.openBoard(b)

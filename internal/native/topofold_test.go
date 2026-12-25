@@ -139,7 +139,7 @@ func TestAllTheGroupsAreFolded(t *testing.T) {
 	delete(p.answers, strings.TrimPrefix(never.nodes[0], "d:"))
 	p.menu.items, p.menu.acts = nil, nil
 	s.u.foldEntries(&p.menu)
-	if got := menuLabels(&p.menu); !slices.Equal(got, []string{"Fold all the groups", "Fold those where all is well", "Open all the groups"}) {
+	if got := menuLabels(&p.menu); !slices.Equal(got, []string{"Fold all the groups", "Fold the groups where all is well", "Open all the groups"}) {
 		t.Fatalf("the menu offers %v", got)
 	}
 	p.fold(true, p.foldWhich(true, true)...)

@@ -39,6 +39,7 @@ type topoPage struct {
 	mapNets
 	mapCore
 	mapFolds
+	mapTour
 	mapFocus
 	motion mapMotion
 	marks  mapMarks
@@ -522,6 +523,9 @@ func (u *ui) mapLegend(gtx C) D {
 			parts = append(parts, legend(ring(s.state), s.word))
 		}
 	}
+	if n := states[mapAlerted] + states[mapSilent]; n > 0 || p.board == boardProblems {
+		parts = append(parts, u.problemsButton(n))
+	}
 	if oneSided > 0 {
 		parts = append(parts, legend(line(topology.Link{}), tr.T("topology.oneSided")))
 	}
@@ -659,6 +663,8 @@ func (u *ui) topoCanvas(gtx C) D {
 				return u.boardLoadRows()
 			case p.board == boardLayers:
 				return u.boardLayersRows()
+			case p.board == boardProblems:
+				return u.boardProblemsRows()
 			}
 			return u.traceDetails()
 		}())
@@ -1410,6 +1416,10 @@ func (u *ui) deviceDetails(n *topology.Node) []layout.Widget {
 			return append(rows, u.farDetails(n)...)
 		}
 		add(8, u.mapStateLine(n, state))
+		if state >= mapAlerted {
+			list := u.mapProblems()
+			add(8, u.problemSteps(list, p.problemNow(list)))
+		}
 		if w := u.foldedIn(n.ID); w != nil {
 			add(8, w)
 		}

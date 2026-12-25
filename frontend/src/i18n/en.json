@@ -3396,11 +3396,16 @@
       "foldTitle": "Fold",
       "foldHint": "Draws a group as one bubble, with how many devices it is and how they are. Click a bubble twice, or its group’s name, to open it or to fold it. F9 does the same to the group chosen, Shift+F9 to all of them.",
       "foldAll": "Fold all the groups",
-      "foldSound": "Fold those where all is well",
+      "foldSound": "Fold the groups where all is well",
       "openAll": "Open all the groups",
       "foldGroup": "Fold this group",
       "openGroup": "Open this group",
-      "foldedIn": "Its group is folded: {group}"
+      "foldedIn": "Its group is folded: {group}",
+      "problems": "Problems",
+      "problemsNone": "Every device asked answers, and no alert is waiting.",
+      "problemsCount": "{count, plural, one {# problem} other {# problems}}",
+      "problemAt": "Problem {at} of {count}",
+      "problemKeys": "F8 goes to the next problem of the map, Shift+F8 to the one before."
     },
     "simnet": {
       "title": "Networks",

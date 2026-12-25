@@ -32,6 +32,21 @@ func OfIndex(instance string) netip.Addr {
 	return addr
 }
 
+// IndexOf is an address as an index writes it, OfIndex's other way: an
+// InetAddressType, the length and the octets.
+func IndexOf(a netip.Addr) string {
+	octets := a.AsSlice()
+	kind := "1"
+	if len(octets) > 4 {
+		kind = "2"
+	}
+	parts := []string{kind, strconv.Itoa(len(octets))}
+	for _, o := range octets {
+		parts = append(parts, strconv.Itoa(int(o)))
+	}
+	return strings.Join(parts, ".")
+}
+
 // MaskBits is the length of a mask's prefix, or -1 for what is none.
 func MaskBits(mask string) int {
 	m, err := netip.ParseAddr(mask)

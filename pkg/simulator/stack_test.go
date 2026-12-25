@@ -62,6 +62,7 @@ func TestTheStandardMIBsAgree(t *testing.T) {
 				"ipNetToMediaIfIndex":  "1.3.6.1.2.1.4.22.1.1",
 				"ipAddressIfIndex":     "1.3.6.1.2.1.4.34.1.3",
 				"ipCidrRouteIfIndex":   "1.3.6.1.2.1.4.24.4.1.5",
+				"inetCidrRouteIfIndex": "1.3.6.1.2.1.4.24.7.1.7",
 				"dot1dBasePortIfIndex": "1.3.6.1.2.1.17.1.4.1.2",
 				"dot3StatsIndex":       "1.3.6.1.2.1.10.7.2.1.1",
 				"hrNetworkIfIndex":     "1.3.6.1.2.1.25.3.4.1.1",
@@ -114,6 +115,11 @@ func TestTheStandardMIBsAgree(t *testing.T) {
 			}
 			if n, routes := whole(scalar("1.3.6.1.2.1.4.24.3.0")), len(column(tr, "1.3.6.1.2.1.4.24.4.1.1")); n != routes {
 				t.Errorf("ipCidrRouteNumber is %d, and the table has %d route(s)", n, routes)
+			}
+			if rows := len(column(tr, "1.3.6.1.2.1.4.24.7.1.7")); rows > 0 {
+				if n, older := whole(scalar("1.3.6.1.2.1.4.24.6.0")), len(column(tr, "1.3.6.1.2.1.4.24.4.1.1")); n != rows || rows < older {
+					t.Errorf("inetCidrRouteNumber is %d, the table has %d route(s) and the older one %d", n, rows, older)
+				}
 			}
 			if running := column(tr, "1.3.6.1.2.1.25.4.2.1.1"); len(running) > 0 {
 				if n := whole(scalar("1.3.6.1.2.1.25.1.6.0")); n != len(running) {

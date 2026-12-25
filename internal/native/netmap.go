@@ -8,6 +8,7 @@ import (
 	"maps"
 	"math"
 	"net/http"
+	"net/netip"
 	"slices"
 	"strconv"
 	"strings"
@@ -18,8 +19,10 @@ import (
 
 	"SnmpLens/internal/app"
 	"SnmpLens/internal/native/kit"
+	"SnmpLens/pkg/routes"
 	"SnmpLens/pkg/storage"
 	"SnmpLens/pkg/topology"
+	"SnmpLens/pkg/traffic"
 )
 
 // The network maps, which stay (design/live-map.md): each a document's, with
@@ -29,7 +32,9 @@ import (
 
 // mapSource is what the maps ask of the application.
 type mapSource interface {
+	ReadPorts(ctx context.Context, ports map[string][]int, before map[string]*traffic.Reading) (map[string]*traffic.Reading, error)
 	ReadMap(ctx context.Context, round app.MapRound, progress func(app.TopologyProgress)) (app.MapReading, error)
+	RouteTo(ctx context.Context, device string, to netip.Addr) (found []routes.Route, given bool, err error)
 	DeviceAlerts(devices map[string][]string) (map[string]storage.SourceAlerts, error)
 	AcknowledgeDevice(names []string, until string) error
 }
@@ -91,8 +96,18 @@ type netMap struct {
 	ByNetwork    bool `json:"byNetwork,omitempty"`
 	// Told leaves out what the switches' MAC tables tell: only the links the
 	// devices tell of themselves are drawn.
-	Told    bool   `json:"told,omitempty"`
-	Picture string `json:"picture,omitempty"`
+	Told bool `json:"told,omitempty"`
+	// Shape is what the map is laid out as, one of mapShapes.
+	Shape string `json:"shape,omitempty"`
+	// Joined draws the links between two networks as one line.
+	Joined bool `json:"joined,omitempty"`
+	// Traffic has the ports of the links read, for what goes through them.
+	Traffic bool `json:"traffic,omitempty"`
+	// Core draws the switches and the routers alone, and Other has the places
+	// of the view that is not shown.
+	Core    bool       `json:"core,omitempty"`
+	Other   *mapPlaces `json:"other,omitempty"`
+	Picture string     `json:"picture,omitempty"`
 	// Spots are places in a drawing of W by H.
 	W     float64            `json:"w,omitempty"`
 	H     float64            `json:"h,omitempty"`
@@ -108,6 +123,9 @@ type netMaps struct {
 	Names map[string]string `json:"names,omitempty"`
 	// Still draws what changes at once, with no animation.
 	Still bool `json:"still,omitempty"`
+	// Speeds are the real speeds of the links whose ports could carry more, by
+	// the address and the port of a device that is asked.
+	Speeds map[string]mapSpeed `json:"speeds,omitempty"`
 }
 
 // mapSeen is what a device said the last time it answered, and when.
@@ -142,22 +160,41 @@ func readNetMaps(raw string) netMaps {
 			d.Names[prefix] = name
 		}
 	}
-	size := func(f float64) bool { return f >= 100 && f <= 1e6 }
+	maps.DeleteFunc(d.Speeds, func(_ string, s mapSpeed) bool {
+		mbps := func(v float64) bool { return v >= 0 && v <= maxMbps }
+		return len(d.Speeds) > maxSpeeds || !mbps(s.Out) || !mbps(s.In) || s.Out+s.In == 0
+	})
 	for _, m := range d.Maps {
 		m.Name = cutName(m.Name)
 		m.Depth = min(max(m.Depth, 0), everyHop)
-		if !size(m.W) || !size(m.H) {
-			m.W, m.H, m.Spots = 0, 0, nil
+		if !slices.Contains(mapShapes, m.Shape) {
+			m.Shape = shapeOrganic
 		}
-		for id, s := range m.Spots {
-			s.X, s.Y = min(max(s.X, 0), m.W), min(max(s.Y, 0), m.H)
-			m.Spots[id] = s
+		m.W, m.H, m.Spots = readSpots(m.W, m.H, m.Spots)
+		if o := m.Other; o != nil {
+			o.W, o.H, o.Spots = readSpots(o.W, o.H, o.Spots)
+			if !slices.Contains(mapShapes, o.Shape) {
+				o.Shape = shapeOrganic
+			}
 		}
 	}
 	if len(d.Maps) == 0 {
 		d.Maps = []*netMap{{ID: "1"}}
 	}
 	return d
+}
+
+// readSpots are places in a drawing, none when its size is not one.
+func readSpots(w, h float64, spots map[string]mapSpot) (float64, float64, map[string]mapSpot) {
+	size := func(f float64) bool { return f >= 100 && f <= 1e6 }
+	if !size(w) || !size(h) {
+		return 0, 0, nil
+	}
+	for id, s := range spots {
+		s.X, s.Y = min(max(s.X, 0), w), min(max(s.Y, 0), h)
+		spots[id] = s
+	}
+	return w, h, spots
 }
 
 // cutName is a name as it is kept.
@@ -228,12 +265,14 @@ type mapsState struct {
 	open, removing         bool
 	name                   widget.Editor
 	seeds                  targetPick
-	depth, picture         kit.Select
+	depth, picture, shape  kit.Select
 	heard, networks, moves widget.Bool
 	tables                 widget.Bool
 	pictures               []string
 	refresh, stop          widget.Clickable
 	relayout, undo, svg    widget.Clickable
+	join                   widget.Clickable
+	joinTip                kit.Tip
 	before                 *netMap // as it was before it was laid out again
 	ack, toEvents, sheet   widget.Clickable
 	everyTip               kit.Tip
@@ -289,6 +328,7 @@ func (p *mapsState) loadSetup() {
 		p.seeds.on[d] = true
 	}
 	p.depth.Selected, p.heard.Value = m.Depth, !m.HideHeard
+	p.shape.Selected = max(0, slices.Index(mapShapes, m.Shape))
 	p.networks.Value, p.moves.Value, p.tables.Value = !m.HideNetworks, !p.doc.Still, !m.Told
 	p.removing, p.before = false, nil
 	p.loadPicture()
@@ -377,14 +417,22 @@ func (u *ui) topoUpdate(gtx C, book *app.TargetBook) {
 	if p.open {
 		u.mapSetupUpdate(gtx)
 	}
+	u.watchUpdate(gtx)
+	u.mapMenuUpdate(gtx)
+	u.focusUpdate(gtx)
+	if p.graph != nil {
+		u.loadUpdate(gtx)
+	}
 	if p.stale || p.graph == nil {
 		p.redraw()
 	}
 	u.mapRounds(gtx)
+	u.trafficRounds(gtx)
 	u.mapAlerts(gtx)
 
 	u.mapNetworkUpdate(gtx)
 	u.mapFindUpdate(gtx)
+	u.mapPathUpdate(gtx)
 	n := p.byID[p.selected]
 	if p.addTarget.Clicked(gtx) && n != nil && n.Address != "" {
 		u.addFound(n.Address, "")
@@ -403,15 +451,18 @@ func (u *ui) topoUpdate(gtx C, book *app.TargetBook) {
 	if p.ack.Clicked(gtx) && n != nil {
 		u.acknowledgeDevice(n.ID)
 	}
-	if p.relayout.Clicked(gtx) {
-		m := p.shown()
-		p.before = &netMap{W: m.W, H: m.H, Spots: maps.Clone(m.Spots), ByNetwork: m.ByNetwork}
-		m.W, m.H, m.Spots, p.fresh = 0, 0, nil, true
+	if shaped := p.shape.Update(gtx, len(mapShapes)); p.relayout.Clicked(gtx) || shaped {
+		p.layAnew()
+	}
+	if p.join.Clicked(gtx) {
+		p.shown().Joined = !p.shown().Joined
 		p.touch(0)
 	}
 	if p.undo.Clicked(gtx) && p.before != nil {
 		m := p.shown()
-		m.W, m.H, m.Spots, m.ByNetwork = p.before.W, p.before.H, p.before.Spots, p.before.ByNetwork
+		p.sway = nil
+		m.W, m.H, m.Spots, m.ByNetwork, m.Shape = p.before.W, p.before.H, p.before.Spots, p.before.ByNetwork, p.before.Shape
+		p.shape.Selected = max(0, slices.Index(mapShapes, m.Shape))
 		p.before, p.fresh = nil, true
 		p.touch(0)
 	}
@@ -420,12 +471,32 @@ func (u *ui) topoUpdate(gtx C, book *app.TargetBook) {
 	}
 }
 
+// layAnew lays the whole map out again, in the shape chosen.
+func (p *topoPage) layAnew() {
+	p.rest()
+	p.sway = nil
+	if p.only != nil {
+		p.only, p.stale = nil, true
+	}
+	m := p.shown()
+	p.before = &netMap{W: m.W, H: m.H, Spots: maps.Clone(m.Spots), ByNetwork: m.ByNetwork, Shape: m.Shape}
+	m.Shape = mapShapes[p.shape.Selected]
+	m.W, m.H, m.Spots, p.fresh = 0, 0, nil, true
+	p.touch(0)
+}
+
 // showMap goes to another map, and gives up the round of the one left.
 func (p *topoPage) showMap(m *netMap) {
 	p.giveUp()
+	p.trace.forget()
+	p.rest()
+	p.sway = nil
+	p.flow.forget()
 	p.doc.Shown = m.ID
 	p.loadSetup()
-	p.selected, p.net, p.drag, p.stale, p.fresh, p.placedIn = "", "", nil, true, true, nil
+	p.choose(chosen{})
+	p.only, p.falls, p.opened = nil, "", nil
+	p.drag, p.stale, p.fresh, p.placedIn = nil, true, true, nil
 	p.touch(0)
 }
 
@@ -635,16 +706,17 @@ func (p *topoPage) redraw() {
 		g.Links = slices.DeleteFunc(g.Links, func(l topology.Link) bool { return p.asked[l.A] == nil || p.asked[l.B] == nil })
 	}
 	p.sortNetworks(g, seen, at)
-	p.lanes = lanesOf(g.Links)
-	p.graph, p.byID = &g, make(map[string]*topology.Node, len(g.Nodes))
+	p.graph = p.sift(&g)
+	p.lanes = lanesOf(p.graph.Links)
+	p.findCuts()
 	for i := range g.Nodes {
 		n := &g.Nodes[i]
-		p.byID[n.ID] = n
 		if !n.Managed && n.Address != "" {
 			p.was[n.ID] = append(p.was[n.ID], topology.WalkedAs(n.Address))
 		}
 	}
-	p.fresh, p.alertsStale = true, true
+	p.fresh, p.alertsStale, p.flow.stale = true, true, true
+	p.layTrace()
 }
 
 // outgrown is how much wider a drawing must have to be before it is made so.
@@ -709,9 +781,9 @@ func (u *ui) settle(w, h float64) {
 	}
 	var places map[string]mapSpot
 	if p.anew(m, of) {
-		if m.ByNetwork = of != nil; m.ByNetwork {
+		if m.ByNetwork = of != nil; m.ByNetwork || m.Shape != shapeOrganic || len(p.graph.Nodes) > crowded {
 			k := 1.0
-			places, k = layOutNetworks(*p.graph, linkedTo(*p.graph), of, w, h)
+			places, k = layOutNetworks(*p.graph, linkedTo(*p.graph), of, m.Shape, w, h)
 			m.W, m.H = w*k, h*k
 		} else {
 			m.W, m.H = mapSize(len(p.graph.Nodes), w, h)
@@ -735,6 +807,9 @@ func (u *ui) settle(w, h float64) {
 			m.Spots[id] = s
 			p.touch(0)
 		}
+	}
+	if p.sway != nil && p.sway.w == p.w && p.sway.h == p.h {
+		p.sway.put(p) // a round that ends while something is held does not put it back
 	}
 	p.colourNetworks()
 	if len(m.Spots) > maxSpots {

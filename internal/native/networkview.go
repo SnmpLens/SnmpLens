@@ -37,6 +37,8 @@ func (u *ui) networkPageView(gtx C, f frame) D {
 					return u.portsView(gtx)
 				case netTraffic:
 					return u.trafficView(gtx)
+				case netRoutes:
+					return u.routesView(gtx)
 				case netTopology:
 					return u.topoView(gtx)
 				case netPing:
@@ -50,7 +52,7 @@ func (u *ui) networkPageView(gtx C, f frame) D {
 			}),
 		)
 	})
-	if p.view.Selected == netTraffic {
+	if p.view.Selected == netTraffic || p.view.Selected == netTopology {
 		u.watchView(gtx)
 	}
 	return d

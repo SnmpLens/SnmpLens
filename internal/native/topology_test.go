@@ -169,7 +169,7 @@ func TestANetworkIsMapped(t *testing.T) {
 	b, _ := os.ReadFile(fd.path)
 	svg := string(b)
 	if fd.asked[0].DefaultFilename != "network-map.svg" || !strings.HasPrefix(svg, `<svg xmlns="http://www.w3.org/2000/svg"`) ||
-		strings.Count(svg, "<circle") != 3 || strings.Count(svg, `stroke-dasharray="5 4"`) != 1 ||
+		strings.Count(svg, `<rect x="-`) != 2 || strings.Count(svg, `<circle r="`) != 2 /* the one chosen has a ring */ || strings.Count(svg, `stroke-dasharray="5 4"`) != 1 ||
 		!strings.Contains(svg, "<title>access-01 Gi0/2 — phone &amp; co Port 1 (LLDP)</title>") ||
 		!strings.Contains(svg, `scale(1.1)`) || !strings.Contains(svg, ">phone &amp; co</text>") {
 		t.Errorf("exported %q:\n%s", fd.asked[0].DefaultFilename, svg)

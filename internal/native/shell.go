@@ -144,9 +144,14 @@ func (u *ui) shortcuts(gtx C, class widthClass) {
 			if e.Name == key.NameEscape {
 				u.ops.set.asking = nil
 			}
-		case u.network.traffic.watch != nil && tabs[u.tab.Selected].id == tabNetwork && u.network.view.Selected == netTraffic:
+		case u.network.traffic.watch != nil && tabs[u.tab.Selected].id == tabNetwork && (u.network.view.Selected == netTraffic || u.network.view.Selected == netTopology):
 			if e.Name == key.NameEscape {
 				u.network.traffic.watch = nil
+			}
+		case u.network.topo.partly() && tabs[u.tab.Selected].id == tabNetwork && u.network.view.Selected == netTopology:
+			// The whole map again.
+			if e.Name == key.NameEscape {
+				u.network.topo.showAll(gtx.Now)
 			}
 		case (u.dash.modal() || u.dash.full != "") && tabs[u.tab.Selected].id == tabDashboard:
 			// What is over the page first, then the chart shown alone.
@@ -380,6 +385,7 @@ func (u *ui) layout(gtx C) D {
 	}
 	u.mibOverlays(gtx)
 	u.operationsOverlays(gtx)
+	u.mapMenuOverlay(gtx)
 	u.ruleTesterOverlay(gtx) // over the settings and the rule being written
 	u.finderOverlay(gtx)
 	u.mibImportOverlay(gtx)

@@ -92,17 +92,17 @@ func TestADeviceIsOnTheNearestSwitch(t *testing.T) {
 	b.cable("hub", "b", "cam-2", "")
 	got := Locate(b.learnt(), Graph{})
 	for device, want := range map[string]Behind{
-		"ups": {"sw1", "7", "eth0", 0}, "nas": {"sw2", "8", "eth0", 0}, "printer": {"sw3", "9", "eth0", 0},
+		"ups": {"sw1", "7", "eth0", 0, 0}, "nas": {"sw2", "8", "eth0", 0, 0}, "printer": {"sw3", "9", "eth0", 0, 0},
 		// Both on the port, and nobody can tell what is in between.
-		"cam-1": {"sw3", "2", "eth0", 1}, "cam-2": {"sw3", "2", "eth0", 1},
-		"sw1": {"sw2", "24", "1", 1}, "sw3": {"sw2", "23", "24", 3},
+		"cam-1": {"sw3", "2", "eth0", 1, 0}, "cam-2": {"sw3", "2", "eth0", 1, 0},
+		"sw1": {"sw2", "24", "1", 1, 0}, "sw3": {"sw2", "23", "24", 3, 0},
 	} {
 		if got[device] != want {
 			t.Errorf("%s: %+v, not %+v", device, got[device], want)
 		}
 	}
 	// The one in the middle is next to both, and fewer are behind it from here.
-	if m := got["sw2"]; (m != Behind{"sw3", "24", "23", 3}) {
+	if m := got["sw2"]; (m != Behind{"sw3", "24", "23", 3, 0}) {
 		t.Errorf("sw2: %+v", m)
 	}
 }

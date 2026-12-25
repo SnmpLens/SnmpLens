@@ -3,11 +3,14 @@ package app
 import (
 	"context"
 	"fmt"
+	"maps"
+	"net/netip"
 	"os"
 	"slices"
 	"strings"
 	"testing"
 
+	"SnmpLens/pkg/routes"
 	"SnmpLens/pkg/simulator"
 	"SnmpLens/pkg/simulator/simtest"
 	"SnmpLens/pkg/topology"
@@ -94,6 +97,36 @@ func TestANetworkIsMadeMappedAndDeleted(t *testing.T) {
 		if !n.Managed || !joined[n.ID] {
 			t.Errorf("%s: managed %v, joined %v", n.Name, n.Managed, joined[n.ID])
 		}
+	}
+
+	// From a device of one site to one of the other, by the routes each device on
+	// the way is asked for: its core, and the router between the two at least.
+	owners, at := routes.Owners{}, map[string]string{}
+	for _, s := range r.Seen {
+		at[s.Name] = s.Address
+		for _, a := range s.Addresses {
+			owners.Know(s.Address, netip.MustParseAddr(a))
+		}
+	}
+	ends := map[int]string{}
+	for _, d := range l.ListSimulatedDevices() {
+		switch d.Model {
+		case "cisco-catalyst-9300", "cisco-isr-4331", "fortigate-60f":
+		default:
+			if d.Site > 0 {
+				ends[d.Site] = at[d.Name]
+			}
+		}
+	}
+	if len(ends) != 2 {
+		t.Fatalf("a device of each site: %v", ends)
+	}
+	sites := slices.Sorted(maps.Keys(ends))
+	goal := slices.IndexFunc(r.Seen, func(s topology.Sighting) bool { return s.Address == ends[sites[0]] })
+	p := routes.Follow(ctx, ends[sites[1]], netip.MustParseAddr(r.Seen[goal].Addresses[0]), life.RouteTo,
+		func(_ string, a netip.Addr) []string { return owners.Of(a) }, func(routes.Path) {})
+	if last := p.Ends(); len(last) != 1 || last[0].Ways[0].End != routes.Arrives || last[0].Ways[0].Next != ends[sites[0]] || len(p.Hops) < 3 {
+		t.Errorf("from one site to the other: %+v", p)
 	}
 
 	// Stopped, its targets are set aside: an operation does not wait for forty

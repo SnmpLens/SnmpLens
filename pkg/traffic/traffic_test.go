@@ -161,3 +161,32 @@ func TestTheFormulasSayWhatTheViewShows(t *testing.T) {
 		}
 	}
 }
+
+// Packets thrown away for want of room are a figure of their own, per second,
+// and the formula of a session says the same.
+func TestThePacketsAPortThrowsAway(t *testing.T) {
+	row := func(in, out float64) Row {
+		r := wide(3, "Gi0/3", 1000, 1e9, 1e9, 100, 0)
+		r.Cells[ifInDiscards], r.Cells[ifOutDiscards] = n(in), n(out)
+		return r
+	}
+	a := Read([]Row{row(5, 100)}, start, nil)
+	b := Read([]Row{row(5, 600)}, start.Add(10*time.Second), a)
+	r := Between(a, b)[0]
+	if !near(r.In.Dropped, 0) || !near(r.Out.Dropped, 50) {
+		t.Errorf("dropped in %v, out %v", r.In.Dropped, r.Out.Dropped)
+	}
+	if f := r.DroppedFormula(true); f != "rate("+ifOutDiscards+".3)" {
+		t.Errorf("formula %q", f)
+	} else if _, err := calc.Parse(f); err != nil {
+		t.Error(err)
+	}
+	if f := Read([]Row{wide(3, "Gi0/3", 1000, 1, 1, 1, 0)}, start, nil).Ports[0].DroppedFormula(false); f != "" {
+		t.Errorf("a port that does not count them: %q", f)
+	}
+	for _, c := range [][]string{Columns(nil), OctetColumns(nil)} {
+		if !slices.Contains(c, ifInDiscards) != !slices.Contains(c, ifOutDiscards) {
+			t.Errorf("one way alone is read: %v", c)
+		}
+	}
+}

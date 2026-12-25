@@ -118,10 +118,10 @@ func TestTheSheetSaysWhereTheDeviceIs(t *testing.T) {
 	if strings.Contains(s.drawn(), "Lyon") {
 		t.Fatal("a place nobody gave")
 	}
-	s.app.book.SetPlace("10.0.0.1", app.TargetPlace{Site: "Lyon", Building: "B", Room: "Lab", Rack: "4", Unit: "38"})
+	s.app.book.SetPlace("10.0.0.1", app.TargetPlace{Site: "Lyon", Building: "B", Room: "Lab", Rack: "4", Unit: "38", Notes: "Ask before restarting."})
 	s.u.openSheet("10.0.0.1", "")
 	s.settle("read", func() bool { return s.u.sheet.has[devicesheet.Interfaces] })
-	s.wants("Lyon · B · Lab · Rack 4 · U38", "Location declared", "rack A1")
+	s.wants("Lyon · B · Lab · Rack 4 · U38", "Location declared", "rack A1", "Ask before restarting.")
 	s.u.anon.on = true
 	s.frame()
 	if strings.Contains(s.drawn(), "Lyon") {

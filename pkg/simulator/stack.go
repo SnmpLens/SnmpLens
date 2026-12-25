@@ -51,6 +51,10 @@ type stack struct {
 	// ipNetToMediaTable: the ARP cache in the table that replaced it, which
 	// holds the IPv6 neighbours as well.
 	physicalARP bool
+	// inetRoutes is an agent answering IP-FORWARD-MIB's inetCidrRouteTable beside
+	// ipCidrRouteTable: the same routes in the table that replaced it, which
+	// holds the IPv6 ones as well.
+	inetRoutes bool
 	// addrs6 are the device's IPv6 addresses.
 	addrs6 []ifAddr
 	// wiring is where the device sits on the bench (bench.go); nil, it answers
@@ -248,15 +252,38 @@ func (s stack) cabled(id Identity, built []Object) stack {
 		s.gateway = w.Gateway
 		s.sessions = moved(s.sessions, old, w.Mgmt)
 	}
-	for i, a := range s.addrs {
-		for _, f := range s.ifs {
-			to, ok := w.LAN[f.ifName()]
-			if !ok || f.index != a.ifIndex || !a.prefix.Addr().IsPrivate() {
-				continue
+	for _, f := range s.ifs {
+		to, ok := w.LAN[f.ifName()]
+		if !ok {
+			continue
+		}
+		s.addrs = slices.Clone(s.addrs)
+		i := slices.IndexFunc(s.addrs, func(a ifAddr) bool { return a.ifIndex == f.index && a.prefix.Addr().IsPrivate() })
+		if i < 0 {
+			s.addrs = append(s.addrs, ifAddr{ifIndex: f.index, prefix: to})
+			continue
+		}
+		old := s.addrs[i].prefix.Masked()
+		s.addrs[i].prefix = to
+		s.sessions = moved(s.sessions, old, to)
+		// What was behind a router of the old subnet is behind nobody.
+		s.routes = slices.DeleteFunc(slices.Clone(s.routes), func(r route) bool { return old.Contains(r.nextHop) })
+	}
+	// Every site has such a router: the loopback and the management address the
+	// model gives are each site's own.
+	if s.router && id.Site > 0 {
+		s.addrs = slices.Clone(s.addrs)
+		for i, a := range s.addrs {
+			if own := a.prefix.Addr(); own.IsPrivate() && !w.routed(id.Site, a.prefix.Masked()) {
+				b := own.As4()
+				b[3] += byte(id.Site)
+				s.addrs[i].prefix = netip.PrefixFrom(netip.AddrFrom4(b), a.prefix.Bits())
 			}
-			s.addrs = slices.Clone(s.addrs)
-			s.addrs[i].prefix = to
-			s.sessions = moved(s.sessions, a.prefix.Masked(), to)
+		}
+	}
+	for _, r := range w.Routes {
+		if i := s.ifIndexFor(r.Via); i != 0 {
+			s.routes = append(slices.Clip(s.routes), route{dest: r.Dest, nextHop: r.Via, ifIndex: i, proto: protoOSPF, metric: 10 * r.Hops})
 		}
 	}
 	if s.lldp == nil {
@@ -449,6 +476,45 @@ func addIP(o *objects, s stack) {
 		}
 		o.add(col(16), gosnmp.Integer, Const(1)) // active
 	}
+	if s.inetRoutes {
+		addInetRoutes(o, s, routes)
+	}
+}
+
+// addInetRoutes adds inetCidrRouteTable: routes, and the networks of the IPv6
+// addresses, each indexed by its destination and its length, a policy that says
+// nothing, and the next hop.
+func addInetRoutes(o *objects, s stack, routes []route) {
+	const table = "1.3.6.1.2.1.4.24."
+	seen := map[netip.Prefix]bool{}
+	for _, a := range s.addrs6 {
+		if subnet := a.prefix.Masked(); !seen[subnet] {
+			seen[subnet] = true
+			routes = append(slices.Clip(routes), route{dest: subnet, ifIndex: a.ifIndex, proto: protoLocal})
+		}
+	}
+	o.add(table+"6.0", gosnmp.Gauge32, Const(uint32(len(routes))))
+	for _, r := range routes {
+		hop, kind := r.nextHop, 4 // remote
+		if !hop.IsValid() {
+			hop, kind = netip.IPv4Unspecified(), 3 // local: the subnet itself
+			if r.dest.Addr().Is6() {
+				hop = netip.IPv6Unspecified()
+			}
+		}
+		inst := fmt.Sprintf("%s.%d.2.0.0.%s", inetIndex(r.dest.Addr()), r.dest.Bits(), inetIndex(hop))
+		col := func(c int) string { return fmt.Sprintf(table+"7.1.%d.%s", c, inst) }
+		o.add(col(7), gosnmp.Integer, Const(r.ifIndex))
+		o.add(col(8), gosnmp.Integer, Const(kind))
+		o.add(col(9), gosnmp.Integer, Const(r.proto))
+		o.add(col(10), gosnmp.Gauge32, routeSeconds{})
+		o.add(col(11), gosnmp.Gauge32, Const(uint32(r.as)))
+		o.add(col(12), gosnmp.Integer, Const(r.metric))
+		for c := 13; c <= 16; c++ {
+			o.add(col(c), gosnmp.Integer, Const(-1))
+		}
+		o.add(col(17), gosnmp.Integer, Const(1)) // active
+	}
 }
 
 // arpEntry is a neighbour in the ARP cache.
@@ -466,7 +532,7 @@ func (s stack) neighbours() []arpEntry {
 	var out []arpEntry
 	for i, a := range s.addrs {
 		subnet := a.prefix.Masked()
-		if w := s.wiring; w != nil && (s.router && isBench(s.site, subnet) || w.Mgmt.IsValid() && a.prefix == w.Mgmt) {
+		if w := s.wiring; w != nil && (s.router && w.routed(s.site, subnet) || w.Mgmt.IsValid() && a.prefix == w.Mgmt) {
 			out = append(out, s.benchNeighbours(a)...)
 			continue
 		}

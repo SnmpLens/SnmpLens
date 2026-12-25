@@ -344,3 +344,15 @@ func (engineSeconds) check(t gosnmp.Asn1BER) error {
 	}
 	return nil
 }
+
+// routeSeconds is the same as a Gauge32, how inetCidrRouteAge counts.
+type routeSeconds struct{}
+
+func (routeSeconds) read(c clock) any { return uint32(c.now.Sub(c.started) / time.Second) }
+
+func (routeSeconds) check(t gosnmp.Asn1BER) error {
+	if t != gosnmp.Gauge32 {
+		return fmt.Errorf("inetCidrRouteAge is a Gauge32, not a %v", t)
+	}
+	return nil
+}

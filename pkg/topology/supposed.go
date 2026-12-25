@@ -38,6 +38,8 @@ type Behind struct {
 	// Others is how many other addresses are learnt on the port: none, and the
 	// device is most likely plugged into it.
 	Others int `json:"others,omitempty"`
+	// Index is the switch's port's ifIndex.
+	Index int `json:"index,omitempty"`
 }
 
 // Learnt is a device's own hardware addresses, and those it has learnt when it
@@ -48,6 +50,8 @@ type Learnt struct {
 	Own map[string]string
 	// Ports is what is learnt on each port, by its name.
 	Ports map[string][]string
+	// Index is the ifIndex of each of them.
+	Index map[string]int
 	// Stations is how many addresses it has learnt.
 	Stations int
 }
@@ -55,7 +59,7 @@ type Learnt struct {
 // Learn reads a walk of TableRoots, byVLAN being a Cisco switch's tables of its
 // other VLANs.
 func Learn(address string, walk portmap.Walk, byVLAN map[int]portmap.Walk) Learnt {
-	l := Learnt{Address: address, Own: map[string]string{}, Ports: map[string][]string{}}
+	l := Learnt{Address: address, Own: map[string]string{}, Ports: map[string][]string{}, Index: map[string]int{}}
 	names, descrs := map[string]string{}, map[string]string{}
 	for _, p := range walk {
 		oid := strings.TrimPrefix(p.Name, ".")
@@ -83,6 +87,9 @@ func Learn(address string, walk portmap.Walk, byVLAN map[int]portmap.Walk) Learn
 		}
 	}
 	for _, p := range portmap.Build(portmap.Input{Switch: walk, ByVLAN: byVLAN}).Ports {
+		if len(p.Stations) > 0 {
+			l.Index[p.Name] = p.IfIndex
+		}
 		for _, s := range p.Stations {
 			if !slices.Contains(l.Ports[p.Name], s.MAC) {
 				l.Ports[p.Name] = append(l.Ports[p.Name], s.MAC)
@@ -157,7 +164,7 @@ func Locate(list []Learnt, g Graph) map[string]Behind {
 			}
 			for d, n := range mine {
 				put(sw.Address, d, port)
-				found[d] = append(found[d], spot{Behind: Behind{Switch: sw.Address, Port: port, Others: len(macs) - n}})
+				found[d] = append(found[d], spot{Behind: Behind{Switch: sw.Address, Port: port, Index: sw.Index[port], Others: len(macs) - n}})
 			}
 		}
 	}
@@ -289,10 +296,10 @@ func suppose(g *Graph, seen []Sighting, nodes []string, kinds map[string]string)
 		if parts.root(nodes[sw]) == parts.root(nodes[i]) {
 			continue
 		}
-		l := Link{A: nodes[sw], APort: b.Port, B: nodes[i], BPort: b.On, Supposed: true, Others: b.Others,
+		l := Link{A: nodes[sw], APort: b.Port, AIndex: b.Index, B: nodes[i], BPort: b.On, Supposed: true, Others: b.Others,
 			Lost: seen[sw].Silent || seen[i].Silent}
 		if n := beyond(g.Links[:heard], nodes[sw], b.Port, kinds); n != "" {
-			l.A, l.APort = n, ""
+			l.A, l.APort, l.AIndex = n, "", 0
 		}
 		g.Links = append(g.Links, l)
 		parts.join(l.A, l.B)

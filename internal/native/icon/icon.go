@@ -74,15 +74,51 @@ func spinAngle(t time.Time) float32 {
 // drawn: a window shows one only while something is under way.
 func Layout(gtx layout.Context, name string, size unit.Dp, col color.NRGBA) layout.Dimensions {
 	side := gtx.Dp(size)
-	scale := float32(side) / 24
 	if name == Spinner {
 		mid := float32(side) / 2
 		defer gioop.Affine(f32.Affine2D{}.Rotate(f32.Pt(mid, mid), spinAngle(gtx.Now))).Push(gtx.Ops).Pop()
 		gtx.Execute(gioop.InvalidateCmd{})
 	}
+	paint.ColorOp{Color: col}.Add(gtx.Ops)
+	shapeOf(name, side).Add(gtx.Ops)
+	return layout.Dimensions{Size: image.Pt(side, side)}
+}
+
+// shape is an icon at a size, in operations of its own: Gio knows what it has
+// drawn by where it was recorded, and an icon recorded again at every frame was
+// worked out again at every frame, each of its strokes.
+type shape struct {
+	name string
+	side int
+}
+
+var (
+	shapesMu sync.Mutex
+	shapes   = map[shape]gioop.CallOp{}
+)
+
+// shapesKept bounds the sizes kept: a map that is zoomed goes through hundreds.
+const shapesKept = 1024
+
+func shapeOf(name string, side int) gioop.CallOp {
+	shapesMu.Lock()
+	defer shapesMu.Unlock()
+	key := shape{name, side}
+	if call, ok := shapes[key]; ok {
+		return call
+	}
+	if len(shapes) >= shapesKept {
+		clear(shapes)
+	}
+	ops, scale := new(gioop.Ops), float32(side)/24
+	m := gioop.Record(ops)
+	fill := func(o clip.Op) {
+		defer o.Push(ops).Pop()
+		paint.PaintOp{}.Add(ops)
+	}
 	for _, f := range figures(name) {
 		var p clip.Path
-		p.Begin(gtx.Ops)
+		p.Begin(ops)
 		at := func(q pt) f32.Point { return f32.Pt(float32(q.x)*scale, float32(q.y)*scale) }
 		for _, o := range f.ops {
 			switch o.kind {
@@ -98,11 +134,13 @@ func Layout(gtx layout.Context, name string, size unit.Dp, col color.NRGBA) layo
 		}
 		spec := p.End()
 		if f.filled {
-			paint.FillShape(gtx.Ops, col, clip.Outline{Path: spec}.Op())
+			fill(clip.Outline{Path: spec}.Op())
 		}
-		paint.FillShape(gtx.Ops, col, clip.Stroke{Path: spec, Width: stroke * scale}.Op())
+		fill(clip.Stroke{Path: spec, Width: stroke * scale}.Op())
 	}
-	return layout.Dimensions{Size: image.Pt(side, side)}
+	call := m.Stop()
+	shapes[key] = call
+	return call
 }
 
 // Names are the icons there are, in alphabetical order: the gallery shows

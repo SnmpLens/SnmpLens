@@ -147,6 +147,7 @@ func buildCatalyst9300(id Identity) []Object {
 		sessions:    []session{{22, netip.AddrPortFrom(hostIn(benchPrefix(id.Site, 40), 50), 51234)}},
 		entity:      entity,
 		physicalARP: true,
+		inetRoutes:  true,
 		bridge: &bridgeInfo{
 			ports: bridged, vlans: vlans,
 			stations: 1, perVLAN: true,

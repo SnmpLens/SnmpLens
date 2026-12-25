@@ -50,11 +50,12 @@ func buildLinuxServer(id Identity) []Object {
 			{index: 3, descr: "eth1", alias: "spare", ifType: ifTypeEthernet, mtu: 1500, speed: 1_000_000_000,
 				mac: deviceMAC(id.Seed, 2)},
 		},
-		addrs:   []ifAddr{{ifIndex: 2, prefix: addrIn(lan, 10+int(id.Seed%40)), neighbours: 6}},
-		gateway: hostIn(lan, 1),
-		pps:     1400,
-		listen:  []uint16{22, 80, 443, 5432, 9100},
-		udp:     []uint16{123, 161},
+		addrs:      []ifAddr{{ifIndex: 2, prefix: addrIn(lan, 10+int(id.Seed%40)), neighbours: 6}},
+		gateway:    hostIn(lan, 1),
+		inetRoutes: true,
+		pps:        1400,
+		listen:     []uint16{22, 80, 443, 5432, 9100},
+		udp:        []uint16{123, 161},
 		sessions: []session{
 			{22, peer(50, 51844)},   // someone logged in
 			{5432, peer(21, 43210)}, // the application server

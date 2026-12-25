@@ -85,7 +85,8 @@ func TestTheNetworksOfAMapAreNamed(t *testing.T) {
 		t.Errorf("names kept: %v", got)
 	}
 
-	// Dragged by its name, its devices go with it and nobody else.
+	// Dragged by its name, its devices go with it, and what is linked to it a
+	// part of the way.
 	from, was, core := tag(floor), *p.pos[phoneNode], *p.pos[coreNode]
 	step := float32(30)
 	if was.X > p.w/2 {
@@ -96,7 +97,8 @@ func TestTheNetworksOfAMapAreNamed(t *testing.T) {
 	}
 	s.frame()
 	s.frame()
-	if math.Abs(p.pos[phoneNode].X-was.X-float64(step/p.fit)) > 0.01 || *p.pos[coreNode] != core || !p.shown().Spots[phoneNode].Hand {
+	if math.Abs(p.pos[phoneNode].X-was.X-float64(step/p.fit)) > 0.01 || math.Hypot(p.pos[coreNode].X-core.X, p.pos[coreNode].Y-core.Y) > math.Abs(float64(step/p.fit)) ||
+		!p.shown().Spots[phoneNode].Hand || p.shown().Spots[coreNode].Hand {
 		t.Errorf("dragged by its name: %+v from %+v, the core at %+v", p.pos[phoneNode], was, p.pos[coreNode])
 	}
 

@@ -95,6 +95,10 @@ type Link struct {
 	// B is behind A on the port of a switch that has, with Others beside it.
 	Supposed bool `json:"supposed,omitempty"`
 	Others   int  `json:"others,omitempty"`
+	// AIndex and BIndex are the ports' ifIndexes, 0 when the device at that end
+	// has not said.
+	AIndex int `json:"-"`
+	BIndex int `json:"-"`
 }
 
 // Graph is the map.
@@ -158,6 +162,8 @@ const (
 // Heard is a neighbour, and the port it was heard on.
 type Heard struct {
 	On string `json:"on,omitempty"`
+	// Index is its ifIndex.
+	Index int `json:"index,omitempty"`
 	portmap.Neighbour
 }
 
@@ -209,7 +215,7 @@ func See(d Device) Sighting {
 	}
 	s.Kind = kindOf(caps, services)
 	for _, nb := range portmap.Neighbours(d.Walk) {
-		s.Neighbours = append(s.Neighbours, Heard{On: nb.Port, Neighbour: nb.Neighbour})
+		s.Neighbours = append(s.Neighbours, Heard{On: nb.Port, Index: nb.IfIndex, Neighbour: nb.Neighbour})
 	}
 	return s
 }
@@ -326,7 +332,7 @@ func Draw(seen []Sighting) (Graph, []string) {
 			if to == from {
 				continue // a device hearing itself, through a loop or a stack
 			}
-			g.Links = mergeLink(g.Links, Link{A: from, APort: nb.On, B: to, BPort: nb.Port, Protocol: nb.Protocol, Lost: s.Silent})
+			g.Links = mergeLink(g.Links, Link{A: from, APort: nb.On, AIndex: nb.Index, B: to, BPort: nb.Port, Protocol: nb.Protocol, Lost: s.Silent})
 		}
 	}
 
@@ -356,6 +362,9 @@ func mergeLink(links []Link, l Link) []Link {
 			if links[i].BPort == "" {
 				links[i].BPort = l.BPort
 			}
+			if o.AIndex == 0 {
+				links[i].AIndex = l.AIndex
+			}
 			return links
 		case o.A == l.B && o.B == l.A && (samePort(o.APort, l.BPort) || samePort(o.BPort, l.APort)):
 			links[i].Both = true
@@ -363,6 +372,9 @@ func mergeLink(links []Link, l Link) []Link {
 			links[i].Protocol = mergeProtocols(o.Protocol, l.Protocol)
 			if links[i].BPort == "" {
 				links[i].BPort = l.APort
+			}
+			if o.BIndex == 0 {
+				links[i].BIndex = l.AIndex
 			}
 			return links
 		}

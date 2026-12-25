@@ -71,13 +71,7 @@ func (l *Lifecycle) ReadDevice(ctx context.Context, device, answeredTo string, s
 func sheetRows(rows []snmp.TableRow) []devicesheet.Row {
 	out := make([]devicesheet.Row, len(rows))
 	for i, row := range rows {
-		cells := make(map[string]gosnmp.SnmpPDU, len(row.Cells))
-		for col, r := range row.Cells {
-			if p, ok := r.PDU(); ok {
-				cells[col] = p
-			}
-		}
-		out[i] = devicesheet.Row{Instance: row.Instance, Cells: cells}
+		out[i] = devicesheet.Row{Instance: row.Instance, Cells: cellPDUs(row)}
 	}
 	return out
 }

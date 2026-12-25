@@ -557,6 +557,15 @@ box is not offered elsewhere. The statistics are one rule (`PingTally`) for the 
 table keeps the newest thousand, following the end unless scrolled from it (`Table.Follow`). The classic window's
 `NetworkPing` is the same ping, a second apart, said at the end.
 
+**Routes, and the path on the map, are this window's own** (`internal/native/routes.go`, `topopath.go`, `pkg/routes`,
+`Lifecycle.ReadRoutes` and `RouteTo`, `design/routes.md`). The view reads whole tables, the newest of three first, and an
+older one only while no IPv4 route was found. The path never reads a table: the index of each begins with the destination,
+so `RouteTo` asks a GETNEXT for every prefix the address is in (`routes.Question`), a few requests on a router of a hundred
+thousand routes. `ipRouteTable` is indexed without the mask, so what comes just before a destination is asked, and the mask
+read says which prefix it is. `routes.Follow` is pure: which device has an address is the map's to say, the nearest one
+when several do, and an end is `Lost` only when a device said so; one that does not answer is where knowledge ends. A
+path names a device by the address it is asked at, since a node's ID changes when a neighbour becomes a target.
+
 **Traffic is this window's own** (`internal/native/traffic.go`, `pkg/traffic`, `Lifecycle.ReadTraffic`): what goes
 through each port of a device and how much of its speed that is, both ways apart, with the errors as a share of the
 packets. It reads while the view is drawn and stores nothing; a reading long after the last begins again, or the
@@ -1320,6 +1329,38 @@ own. Every switch of a VLAN has every address, so the first one found would put 
 supposes a link only between parts that no link joins, so what LLDP says is never contradicted, and marks it `Supposed`.
 The tables are read when a part is apart, on Refresh and every half hour at most, a Cisco switch's VLAN by VLAN as the
 port map's.
+
+**Three hundred devices are drawn at every frame**, so how they are drawn is measured, not assumed: 160 ms over an empty
+page before, 11 after (2560×1400, an integrated card). Gio has the card go over a shape's whole rectangle, so one path a
+link went over the window a hundred times: `topoLines` draws the lines of one colour that are near each other as one
+shape, each cut in pieces. A device is a picture made once per look and drawn as an image (`toposprite.go`), except past
+`topoLarge`, where making the picture costs more. An icon keeps its operations (`icon/lines.go`). Whatever is added per
+device or per link is added to one of those, and a colour or an opacity is rounded, or each is a shape of its own.
+
+**A network is moved as a body among others** (`toposway.go`): what is held is where the pointer is, what is linked to it
+is pulled, and those that would be over another are pushed apart by their outlines. `p.rest()` ends it: it settles, writes the
+places, `Hand` for what was held alone. Whatever changes the map or its layout calls it first. The shapes (`toposhape.go`)
+place blocks, networks or devices, from `trees`, whose root is the nearest to all the rest; the organic one starts from the
+star, or its links cross. A joined line (`topothread.go`) is all the links between two networks, and what it is between is
+`threadEnd`: a network, or a device in none.
+
+**What runs along a link is what its port counts** (`toporates.go`, `Lifecycle.ReadPorts`, `pkg/traffic`): the octets and
+the speed of one end of each link, by its ifIndex, which `topology.Heard` and `Behind` keep for that (`Link.AIndex`,
+`BIndex`, not sent to the classic window); the end that counts nothing is left for the other (`mute`). Nothing is animated
+that was not read. Frames are asked for thirty times a second (`flows`), and only while something runs. Each way is
+coloured on its own side (`topoload.go`, `laned`); packets a port threw away (`Flow.Dropped`) are red whatever the share
+is; and a real speed written by hand is the PORT's (`netMaps.Speeds`, by device and port), so the same on every map and in
+the formula "Keep watching" gives a session (`realUseFormula`).
+
+**What is on the map and what is drawn of it are two graphs** (`sift` in `topocore.go`): `p.all`, and `p.graph`, which
+leaves out what the infrastructure view folds into a switch (`foldOf`) and what an isolation hides (`topofocus.go`).
+Whatever asks about the network reads the first — paths, weak points, counts, the legend — and whatever draws or points
+the second, `drawnAs` giving the device that stands for one not drawn. The infrastructure has places of its own
+(`netMap.Other`, exchanged by `showCore`), or arranging it would undo the whole map; an isolation has none, and writes no
+place. What stops with a device (`cutsOf`) is what no longer reaches the largest part left, by the links known and not
+lost. The right button both moves the map and opens its menu (`topomenu.go`), told apart when it is let go of. The menu
+is drawn by the shell and not by the page: a `kit.Menu` places itself in the window, where the pointer pressed. What is
+chosen, gone to or under the pointer in a list is lit by one file (`topomark.go`).
 
 ## Backup and restore
 
@@ -2170,7 +2211,9 @@ their network (`Device.Network`), their site and whether they are `Quiet`. A sit
 0 for devices made by hand): site k's VLAN v is 10.(35+k).v.0/24, `PlanBench` addresses each apart, and a file imported
 beside itself is given other sites and another name (`newcomers`), or two networks would be on one subnet. A
 router's port takes its address on the subnet it is plugged into (`Wiring.LAN`), and a device of a network has only the
-neighbours cabled to it (`Wiring.Only`): those its model invents would each be one more node on the map. A Quiet device speaks neither LLDP nor CDP and its switch names nobody on that port,
+neighbours cabled to it (`Wiring.Only`): those its model invents would each be one more node on the map. Its routers
+have each other's subnets as OSPF would give them (`Wiring.Routes`, `routing.go`), a port cabled to another site's switch
+taking an address there, so that an address is followed from one site to another. A Quiet device speaks neither LLDP nor CDP and its switch names nobody on that port,
 though the MAC is learnt there. **Nothing is done a device at a time**: `secrets.SetMany` and `GetMany` write and read
 the store once (each `Set` rewrites and syncs the whole file: 500 were most of a minute), the bench is planned once and
 the devices start in parallel, under the simulator's lock, which is why the window keeps the job's progress itself

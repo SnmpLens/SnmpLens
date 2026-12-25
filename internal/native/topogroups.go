@@ -2,7 +2,6 @@ package native
 
 import (
 	"cmp"
-	"maps"
 	"math"
 	"slices"
 	"strings"
@@ -32,10 +31,14 @@ type block struct {
 	x, y float64
 }
 
-// layOutNetworks places a whole map by network. of has the network of each
-// device that is in one. The drawing is made k times as wide and as high as w
+// crowded is how many devices are too many for layOut, which has nowhere to put
+// them but against the edges of the drawing.
+const crowded = 60
+
+// layOutNetworks places a whole map by network, in a shape. of has the network of
+// each device that is in one. The drawing is made k times as wide and as high as w
 // and h when they do not have the room.
-func layOutNetworks(g topology.Graph, linked map[string][]string, of map[string]string, w, h float64) (map[string]mapSpot, float64) {
+func layOutNetworks(g topology.Graph, linked map[string][]string, of map[string]string, shape string, w, h float64) (map[string]mapSpot, float64) {
 	var blocks []*block
 	var alone []string
 	in, byNet := map[string]int{}, map[string]int{}
@@ -71,7 +74,15 @@ func layOutNetworks(g topology.Graph, linked map[string][]string, of map[string]
 	for _, b := range blocks {
 		b.arrange(g, linked, of[b.ids[0]] != "")
 	}
-	placeBlocks(blocks, ties, w/h)
+	gap := blockGap
+	if len(byNet) == 0 {
+		gap = 14 // devices, which have their room around them already
+	}
+	if shape == shapeOrganic {
+		placeBlocks(blocks, ties, w/h, gap)
+	} else {
+		shapeBlocks(shape, blocks, ties, w, h, gap)
+	}
 	turnBlocks(blocks, linked, in)
 	if swapInBlocks(blocks, linked, in) {
 		turnBlocks(blocks, linked, in)
@@ -81,6 +92,7 @@ func layOutNetworks(g topology.Graph, linked map[string][]string, of map[string]
 	minX, minY, maxX, maxY := bounds(blocks)
 	row := max(1, int((max(maxX-minX, w-2*spotMargin))/rowStep))
 	rows := (len(alone) + row - 1) / row
+	minY -= 0.03 * (maxY - minY) // for the names, which are over their networks
 	k := max(1, (maxX-minX)/w, (maxY-minY+float64(rows)*rowHeight)/h)
 	w, h = w*k, h*k
 	dx, dy := w/2-(minX+maxX)/2, (h-float64(rows)*rowHeight)/2-(minY+maxY)/2
@@ -198,9 +210,9 @@ func lattice(n int) []topoPoint {
 }
 
 // placeBlocks places the blocks by the links between them, on a drawing aspect
-// times as wide as high: from a spiral around the one with the most links,
-// pulled together by their links and pushed apart where they would touch.
-func placeBlocks(blocks []*block, ties []map[int]int, aspect float64) {
+// times as wide as high: from a star, where no link crosses another that need
+// not, pulled together by their links and pushed apart where they would touch.
+func placeBlocks(blocks []*block, ties []map[int]int, aspect, blockGap float64) {
 	n := len(blocks)
 	if n < 2 {
 		return
@@ -212,29 +224,10 @@ func placeBlocks(blocks []*block, ties []map[int]int, aspect float64) {
 		}
 		return w
 	}
-	heavier := func(a, b int) int {
-		return cmp.Or(weight(b)-weight(a), len(blocks[b].ids)-len(blocks[a].ids), a-b)
-	}
-	order, seen := make([]int, 0, n), make([]bool, n)
-	starts := make([]int, n)
-	for i := range starts {
-		starts[i] = i
-	}
-	slices.SortFunc(starts, heavier)
-	for _, s := range starts {
-		if seen[s] {
-			continue
-		}
-		seen[s] = true
-		order = append(order, s)
-		for at := len(order) - 1; at < len(order); at++ {
-			next := slices.SortedFunc(maps.Keys(ties[order[at]]), heavier)
-			for _, o := range next {
-				if !seen[o] {
-					seen[o] = true
-					order = append(order, o)
-				}
-			}
+	hub, most := blocks[0], 1.0
+	for i, b := range blocks {
+		if w := float64(weight(i)); w > most {
+			hub, most = b, w
 		}
 	}
 	area := 0.0
@@ -243,12 +236,14 @@ func placeBlocks(blocks []*block, ties []map[int]int, aspect float64) {
 	}
 	spread := math.Sqrt(area / float64(n))
 	wide := math.Sqrt(aspect)
-	for i, o := range order {
-		a, r := float64(i)*2.39996, spread*0.6*math.Sqrt(float64(i))
-		blocks[o].x, blocks[o].y = r*math.Cos(a)*wide, r*math.Sin(a)/wide
+	shapeBlocks(shapeStar, blocks, ties, aspect, 1, blockGap)
+	// About its middle, and no larger than the blocks in it need: the star has
+	// more room between its branches than they do.
+	minX, minY, maxX, maxY := bounds(blocks)
+	for _, b := range blocks {
+		b.x, b.y = b.x-(minX+maxX)/2, b.y-(minY+maxY)/2
 	}
 
-	most := float64(max(weight(starts[0]), 1))
 	steps := 400
 	if n > 100 {
 		steps = max(60, 400*100*100/(n*n))
@@ -256,7 +251,7 @@ func placeBlocks(blocks []*block, ties []map[int]int, aspect float64) {
 	move := make([]topoPoint, n)
 	for step := range steps {
 		clear(move)
-		heat := spread * 0.5 * (1 - float64(step)/float64(steps))
+		heat := spread * 0.25 * (1 - float64(step)/float64(steps))
 		for i := range n {
 			for j := i + 1; j < n; j++ {
 				a, b := blocks[i], blocks[j]
@@ -293,11 +288,10 @@ func placeBlocks(blocks []*block, ties []map[int]int, aspect float64) {
 			b.y += m.Y
 		}
 	}
-	parted(blocks, 300)
+	parted(blocks, 300, blockGap)
 
 	// The forces make it round: brought to the drawing's shape, as far as the
 	// blocks have room beside each other.
-	hub := blocks[starts[0]]
 	for range 40 {
 		minX, minY, maxX, maxY := bounds(blocks)
 		if (maxX-minX)/(maxY-minY) > aspect*0.95 {
@@ -308,14 +302,14 @@ func placeBlocks(blocks []*block, ties []map[int]int, aspect float64) {
 			was[i] = topoPoint{b.x, b.y}
 			b.x, b.y = (b.x-mid.X)*1.01, (b.y-mid.Y)*0.95
 		}
-		if parted(blocks, 60); !fits(blocks, aspect, maxY-minY) {
+		if parted(blocks, 60, blockGap); !fits(blocks, aspect, maxY-minY) {
 			for i, b := range blocks {
 				b.x, b.y = was[i].X, was[i].Y
 			}
 			break
 		}
 	}
-	parted(blocks, 300)
+	parted(blocks, 300, blockGap)
 }
 
 // fits says whether the blocks take less height than they did, and no more of
@@ -326,7 +320,7 @@ func fits(blocks []*block, aspect, height float64) bool {
 }
 
 // parted pushes apart the blocks that are over each other.
-func parted(blocks []*block, rounds int) {
+func parted(blocks []*block, rounds int, blockGap float64) {
 	for range rounds {
 		apart := true
 		for i, a := range blocks {

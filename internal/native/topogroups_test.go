@@ -41,40 +41,71 @@ func aCampus(floors, phones int) (topology.Graph, map[string]string) {
 	return g, of
 }
 
-// Every network is by itself: no device is in the outline of another, no two
+// In every shape, every network is by itself: no device is in the outline of another, no two
 // are on each other, and all are on the drawing.
 func TestNetworksAreLaidOutApart(t *testing.T) {
 	const w, h = 1300, 700
-	for _, size := range [][2]int{{0, 0}, {1, 1}, {2, 3}, {4, 12}, {9, 40}, {40, 10}} {
-		g, of := aCampus(size[0], size[1])
-		start := time.Now()
-		at, k := layOutNetworks(g, linkedTo(g), of, w, h)
-		took := time.Since(start)
-		t.Logf("%d devices: %.2f times the size, %v", len(g.Nodes), k, took)
-		if len(at) != len(g.Nodes) || k < 1 || took > 5*time.Second {
-			t.Fatalf("%d of %d placed, %v times the size, in %v", len(at), len(g.Nodes), k, took)
-		}
-		members := map[string][]topoPoint{}
-		for id, s := range at {
-			if s.X < 20 || s.Y < 20 || s.X > w*k-20 || s.Y > h*k-20 {
-				t.Errorf("%s is off the drawing: %+v of %vx%v", id, s, w*k, h*k)
+	for _, shape := range mapShapes {
+		for _, size := range [][2]int{{0, 0}, {1, 1}, {2, 3}, {4, 12}, {9, 40}, {40, 10}} {
+			g, of := aCampus(size[0], size[1])
+			start := time.Now()
+			at, k := layOutNetworks(g, linkedTo(g), of, shape, w, h)
+			took := time.Since(start)
+			t.Logf("%s, %d devices: %.2f times the size, %v", shape, len(g.Nodes), k, took)
+			if len(at) != len(g.Nodes) || k < 1 || took > 5*time.Second {
+				t.Fatalf("%d of %d placed, %v times the size, in %v", len(at), len(g.Nodes), k, took)
 			}
-			if net := of[id]; net != "" {
-				members[net] = append(members[net], topoPoint{s.X, s.Y})
+			members := map[string][]topoPoint{}
+			for id, s := range at {
+				if s.X < 20 || s.Y < 20 || s.X > w*k-20 || s.Y > h*k-20 {
+					t.Errorf("%s is off the drawing: %+v of %vx%v", id, s, w*k, h*k)
+				}
+				if net := of[id]; net != "" {
+					members[net] = append(members[net], topoPoint{s.X, s.Y})
+				}
+				for other, o := range at {
+					if d := math.Hypot(s.X-o.X, s.Y-o.Y); id < other && d < 60 {
+						t.Errorf("%s and %s are %.0f apart", id, other, d)
+					}
+				}
+			}
+			for net, places := range members {
+				line := outline(places)
+				for id, s := range at {
+					if in := within(topoPoint{s.X, s.Y}, line, areaPad); in != (of[id] == net) {
+						t.Errorf("%v: %s of %q, inside the outline of %s: %v", size, id, of[id], net, in)
+					}
+				}
+			}
+		}
+	}
+}
+
+// Without the networks the devices are placed by the same shapes, none on
+// another, and the same map is laid out the same way twice.
+func TestDevicesAreLaidOutInEveryShape(t *testing.T) {
+	g, _ := aCampus(9, 20)
+	for _, shape := range mapShapes {
+		at, k := layOutNetworks(g, linkedTo(g), nil, shape, 1300, 700)
+		again, _ := layOutNetworks(g, linkedTo(g), nil, shape, 1300, 700)
+		if len(at) != len(g.Nodes) || k > 6 {
+			t.Errorf("%q: %d of %d placed, on %.1f times the drawing", shape, len(at), len(g.Nodes), k)
+		}
+		for id, s := range at {
+			if s != again[id] {
+				t.Fatalf("%q: %s is at %+v, then at %+v", shape, id, s, again[id])
+			}
+			if s.X < 20 || s.Y < 20 || s.X > 1300*k-20 || s.Y > 700*k-20 {
+				t.Errorf("%q: %s is off the drawing: %+v", shape, id, s)
 			}
 			for other, o := range at {
 				if d := math.Hypot(s.X-o.X, s.Y-o.Y); id < other && d < 60 {
-					t.Errorf("%s and %s are %.0f apart", id, other, d)
+					t.Errorf("%q: %s and %s are %.0f apart", shape, id, other, d)
 				}
 			}
 		}
-		for net, places := range members {
-			line := outline(places)
-			for id, s := range at {
-				if in := within(topoPoint{s.X, s.Y}, line, areaPad); in != (of[id] == net) {
-					t.Errorf("%v: %s of %q, inside the outline of %s: %v", size, id, of[id], net, in)
-				}
-			}
+		if shape == shapeTree && at["core"].Y >= at["sw-3"].Y || shape == shapeTree && at["sw-3"].Y >= at["phone-3-1"].Y {
+			t.Errorf("a tree that is not from the top down: %+v %+v %+v", at["core"], at["sw-3"], at["phone-3-1"])
 		}
 	}
 }
@@ -123,7 +154,7 @@ func TestAnOutlineGoesRoundItsDevices(t *testing.T) {
 // all the outlines, on a map somebody arranged.
 func TestANewDeviceJoinsItsNetwork(t *testing.T) {
 	g, of := aCampus(3, 4)
-	at, k := layOutNetworks(g, linkedTo(g), of, 1300, 700)
+	at, k := layOutNetworks(g, linkedTo(g), of, shapeOrganic, 1300, 700)
 	w, h := 1300*k*1.3, 700*k*1.3
 	for i := range 6 {
 		id := fmt.Sprintf("new-%d", i)

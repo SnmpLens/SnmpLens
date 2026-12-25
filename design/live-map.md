@@ -67,6 +67,83 @@ exchanged, so that a floor's switch is on the side of its floor. A map laid out 
 change, unless somebody placed a device by hand: from then on, a device that is new goes among those of its network, and
 nothing else moves.
 
+**The shapes.** The same map as a star, a tree or rings instead, for whoever looks for something else in it: what hangs
+from what, how far from the middle a floor is. The one everything hangs from is the nearest to all the others. A shape
+is the map's, and is undone as laying out again is.
+
+**Moved by hand.** A network is taken from anywhere in its circle, and what is linked to it follows a part of the way,
+as if by a spring; the others make room, and none is left over another. A device alone does the same among those of its
+network. What is let go of settles in under a second. Only what was held is said to be placed by hand.
+
+**One line instead of many.** Fifteen telephones on a switch of another network are fifteen lines saying one thing.
+"Join links" draws a line between two networks instead, with how many links it is, how many of them are lost ("12/15"),
+and each of them with its ports in its details. It goes round the networks that are between the two.
+
+## What a network stands on
+
+A switch that stops takes a floor with it, and a telephone takes nothing: they are not drawn alike.
+
+- **Shapes**: a diamond for a router, a square for a switch, a disc for everything else, whatever its colour says.
+- **Sizes**: a switch or a router is as large as what is behind it, on a scale that is not the count's: one with 200
+  devices is half as large again as one with 5. Seen from far it is never smaller than what can be pointed at.
+- **Names**: those of the switches and the routers are written from as far as the map is seen, the one with the most
+  behind it first, where the names of the others would be a grey mass.
+- **Infrastructure** draws them alone, each with how many devices it holds ("+15"), in the colour of the worst of them:
+  a telephone that does not answer is seen there all the same. The devices of one of them can be drawn among the others.
+  A search, or an alert, finds what is held where it is held. This view has places and a shape of its own: arranged by
+  hand, it takes nothing from the whole map, and the other way round.
+
+## What a right click offers
+
+The button that moves the map, pressed and let go of in the same place, opens a menu about what is under it.
+
+- **A device**: centre on it, only what it is linked to, only what is behind it, the path from it or to it, what is lost
+  if it stops, its sheet, a ping, its events, its own devices shown or hidden.
+- **A link**: centre on it, alone, keep watching it, its ports and its real speed.
+- **A network**: alone, its name, look for other devices.
+- **The map**: fit it, the infrastructure, the weak points, lay out again.
+
+**A part alone** keeps every place: it is the same map with the rest not drawn, and a bar says so with how many devices
+there are. Escape, or "Show all", brings the rest back. It is not kept: a map opened the next day is whole.
+
+**What is lost if it stops** colours what no other way leads to, as it would be, and the rest stands back. **Weak
+points** lists the devices that would cut others off, the one that would cut off the most first. Both are worked out
+from the links of the map: what is counted is what no longer reaches the largest part that is left, a link that is lost
+is no way, and one that nobody reported is not known. The list says so.
+
+## What a line says
+
+- **Its width**: how many devices are behind it. It thins out as the network branches, and is narrower at the end that
+  is farther from the middle.
+- **Its colour**: the network it goes to. A link that is lost is red whatever it goes to.
+- **Its dashes**: whole when both ends told of it, dashed when one did, dotted when nobody did and it is supposed.
+- **What runs along it**: what goes through it, when "Traffic" is on.
+
+**Traffic.** Read as a road map is: a link has two sides, one a direction, each in the colour of how full it is, green,
+amber from half of its speed and red from 80 %, which is then written on it. Lights run along each side, few and quick
+when it is free, close together and slow when it is full. It is what the ports count and nothing else: where nothing
+was read, nothing runs.
+
+- The octets and the speed of the ports at the ends of the links, every 15 seconds, only while the map is shown. A link
+  is asked at one end, that of the device with the most links, so that a switch answers for all that is plugged into it;
+  at the other when this one counts nothing.
+- Off at first: with it a map asks every switch four times a minute.
+- **Packets thrown away** (ifInDiscards, ifOutDiscards) are red whatever the share is: a port drops them when more
+  comes than it can send on, and a burst does it on a link that is a quarter full on average.
+- **Hot spots** lists the links that drop packets, then the fullest, with the highest share each reached since the
+  traffic is shown, and when. A click goes to the link.
+- **The real speed** of a link is written by hand, each way: a 100 Mbit/s subscription behind a port of 1 Gbit/s is
+  full at 10 % of what its port says. It is the port's, so the same on every map.
+- **Keep watching** makes a monitoring session of a link, of its real speed when it has one: the map shows what goes
+  through now and keeps nothing, a session has a history and alerts.
+- Links that were not drawn are read at once when they appear, not at the next round.
+- A device's details, a link's and a joined line's have the figures.
+- A map kept from before has no port numbers, and reads its links once more.
+
+**The path** of an address is a light that goes along it, from where it leaves to where it arrives.
+
+With the animations switched off the path has arrows, and the lights stand still.
+
 ## Links nobody names
 
 A device without LLDP or CDP names nobody and is named by nobody: it was on the map with no link. The switches have
@@ -94,6 +171,18 @@ A device goes to its place, one that is new appears, one that is gone fades, one
 ringed, and so is every device that was read once Refresh was pressed. Under a second, and nothing is drawn again once
 it is over. It can be switched off.
 
+## What is lit
+
+- **What is chosen**: a device has a glow and a ring of its own outside the one that says its state, and its name in
+  full, however far the map is seen. A link has a glow along it, and its two ends are ringed and named. A network has its
+  outline.
+- **What the map goes to**, from the weak points, the hot spots, the search or "Centre on it", is shown for two seconds:
+  a ring closes on it while the map moves, others leave it once there, and the rest stands back. With the motion off it
+  is lit as long and nothing runs.
+- **What a row of a list is about** is lit while the pointer is on the row, and the map does not move.
+
+Nothing else is dimmed for as long as something is chosen: a device that stops meanwhile must be seen.
+
 ## Finding one's way
 
 A field finds devices by name, address, vendor or network: the others stand back, and Return goes from one to the next.
@@ -111,3 +200,8 @@ takes its shape, and the devices are placed on it by hand.
 - [x] 3. The picture
 - [x] 4. Networks, their names, following as far as the neighbours go, the search, the motion
 - [x] 5. Links nobody names, supposed from the switches' MAC tables
+- [x] 6. The shapes, networks moved by hand, joined links
+- [x] 7. Widths and colours of the links, their traffic, the path in motion
+- [x] 8. The infrastructure: shapes, sizes, names, and alone
+- [x] 9. The menu, a part alone, what is lost with a device
+- [x] 10. Traffic as a road map: hot spots, dropped packets, real speeds, a link watched

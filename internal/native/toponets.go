@@ -126,7 +126,13 @@ func (p *topoPage) colourNetworks() {
 // or its networks are not those its places were given by, and nobody has put a
 // device where it is.
 func (p *topoPage) anew(m *netMap, of map[string]string) bool {
-	if m.W == 0 || unsettled(*p.graph, m.Spots) {
+	if m.W == 0 {
+		return true
+	}
+	if p.only != nil {
+		return false // the others keep their places
+	}
+	if unsettled(*p.graph, m.Spots) {
 		return true
 	}
 	if of == nil {
@@ -210,9 +216,9 @@ func (p *topoPage) areas(now time.Time) []mapArea {
 			}
 		}
 		if left := p.motion.fading(now); left > 0 {
-			for _, g := range p.motion.gone {
-				if g.net == n.Prefix {
-					add(g.at, left)
+			for i := range p.motion.gone {
+				if g := &p.motion.gone[i]; g.net == n.Prefix {
+					add(p.motion.leaving(g, now), left)
 				}
 			}
 		}
@@ -224,7 +230,7 @@ func (p *topoPage) areas(now time.Time) []mapArea {
 			at[j] = topoPoint{mid.X + (q.X-mid.X)*there[j], mid.Y + (q.Y-mid.Y)*there[j] + areaDrop}
 		}
 		k := p.motion.there(netKey(n.Prefix), now)
-		out = append(out, mapArea{net: n, corners: outline(at), pad: areaPad * (0.5 + 0.5*k), there: k})
+		out = append(out, mapArea{net: n, corners: p.soften(n.Prefix, outline(at)), pad: areaPad * (0.5 + 0.5*k), there: k})
 	}
 	return out
 }
@@ -287,7 +293,7 @@ func (u *ui) drawAreas(gtx C, areas []mapArea, at func(topoPoint) f32.Point, uni
 		if c.Dark {
 			wash = 0.03
 		}
-		if p.net == a.net.Prefix {
+		if p.net == a.net.Prefix || p.marks.pointed.net == a.net.Prefix {
 			wash *= 2
 		}
 		paint.FillShape(gtx.Ops, kit.Wash(hue, wash*a.there), clip.Outline{Path: path.End()}.Op())
@@ -300,51 +306,25 @@ func (u *ui) drawAreas(gtx C, areas []mapArea, at func(topoPoint) f32.Point, uni
 		if a.net.Assumed {
 			on, off = max(7*unit, 4*k), max(5*unit, 3*k)
 		}
-		strokeLoop(gtx, points, width, faded(kit.Mix(hue, c.Bg, 0.7), a.there), on, off)
-	}
-}
-
-// strokeLoop strokes a closed line, dashed when on is not zero.
-func strokeLoop(gtx C, points []f32.Point, width float32, col color.NRGBA, on, off float32) {
-	if len(points) < 2 {
-		return
-	}
-	var path clip.Path
-	path.Begin(gtx.Ops)
-	if on <= 0 {
-		path.MoveTo(points[0])
-		for _, q := range points[1:] {
-			path.LineTo(q)
+		col := kit.Mix(hue, c.Bg, 0.7)
+		if p.net == a.net.Prefix {
+			strokeLoop(gtx, points, max(11*unit, 6*k), faded(hue, 0.22*a.there), 0, 0)
+			col = hue
 		}
-		path.Close()
-	} else {
-		drawing, left := true, on
-		path.MoveTo(points[0])
-		for i, a := range points {
-			b := points[(i+1)%len(points)]
-			d := b.Sub(a)
-			length := float32(math.Hypot(float64(d.X), float64(d.Y)))
-			for done := float32(0); length-done > 0; {
-				step := min(left, length-done)
-				done, left = done+step, left-step
-				q := a.Add(d.Mul(done / length))
-				if drawing {
-					path.LineTo(q)
-				} else {
-					path.MoveTo(q)
-				}
-				if left <= 0 {
-					if drawing = !drawing; drawing {
-						left = on
-						path.MoveTo(q)
-					} else {
-						left = off
-					}
-				}
+		strokeLoop(gtx, points, width, faded(col, a.there), on, off)
+		if p.marks.gone.net == a.net.Prefix {
+			for _, w := range p.waves(gtx.Now) {
+				strokeLoop(gtx, points, (3+30*float32(w.far))*k, waving(c, 0.5*w.k), 0, 0)
 			}
 		}
 	}
-	paint.FillShape(gtx.Ops, col, clip.Stroke{Path: path.End(), Width: width}.Op())
+}
+
+// strokeLoop draws a closed line, dashed when on is not zero.
+func strokeLoop(gtx C, points []f32.Point, width float32, col color.NRGBA, on, off float32) {
+	l := topoLines{seen: layout.FPt(gtx.Constraints.Max)}
+	l.loop(points, width, col, on, off)
+	l.draw(gtx)
 }
 
 // faded is a colour as much there as k says.
@@ -520,9 +500,27 @@ func (p *topoPage) netUnder(at topoPoint, now time.Time) string {
 	return best
 }
 
+// fills says whether a network is all there is to see: there is nothing beside
+// it to move the map by.
+func (p *topoPage) fills(prefix string, now time.Time) bool {
+	size := layout.FPt(p.canvas)
+	for _, a := range p.areas(now) {
+		if a.net.Prefix != prefix {
+			continue
+		}
+		for _, q := range []f32.Point{{}, {X: size.X}, {Y: size.Y}, size} {
+			if !within(p.placeAt(p.unitAt(q)), a.corners, a.pad) {
+				return false
+			}
+		}
+		return true
+	}
+	return false
+}
+
 // chooseNetwork describes a network beside the map.
 func (p *topoPage) chooseNetwork(prefix string) {
-	p.net, p.selected = prefix, ""
+	p.choose(chosen{net: prefix})
 }
 
 // scannable says whether every address of a network can be asked: an IPv6 one
@@ -562,8 +560,11 @@ func (u *ui) mapNetworkUpdate(gtx C) {
 	}
 	if p.net != "" {
 		if p.search.Clicked(gtx) {
-			u.network.cidr.SetText(p.net)
-			u.network.view.Selected = netDiscovery
+			u.discoverIn(p.net)
+		}
+		if p.toName {
+			p.toName = false
+			gtx.Execute(key.FocusCmd{Tag: &p.netName})
 		}
 		if p.scan.Clicked(gtx) {
 			u.ipScanEnsure()
@@ -575,9 +576,9 @@ func (u *ui) mapNetworkUpdate(gtx C) {
 		}
 	}
 	for id, click := range p.rows {
-		if click.Clicked(gtx) && p.pos[id] != nil {
-			p.selected, p.net = id, ""
-			p.flyToDevice(gtx.Now, id)
+		if click.Clicked(gtx) && p.byID[id] != nil {
+			p.choose(chosen{node: id})
+			p.flyToDevice(gtx.Now, p.drawnAs(id))
 		}
 	}
 	for prefix, click := range p.toNets {
@@ -593,7 +594,7 @@ func (u *ui) mapNetworkUpdate(gtx C) {
 		p.zoomAbout(gtx.Now, 1/1.5)
 	}
 	if p.whole.Clicked(gtx) {
-		p.flyTo(gtx.Now, 0, 0, p.w, p.h, 1)
+		p.fitWhole(gtx.Now)
 	}
 	if m := p.shown(); p.follow.Clicked(gtx) && p.reading == nil && m.Depth < everyHop {
 		m.Depth++
@@ -617,6 +618,7 @@ func (p *topoPage) zoomAbout(now time.Time, by float64) {
 
 func (p *topoPage) flyToDevice(now time.Time, id string) {
 	if q := p.pos[id]; q != nil {
+		p.show(now, chosen{node: id})
 		p.flyTo(now, q.X-spotRoom, q.Y-spotRoom, q.X+spotRoom, q.Y+spotRoom, max(p.view.scale, 1.2*p.readable()))
 	}
 }
@@ -634,6 +636,7 @@ func (p *topoPage) flyToNetwork(now time.Time, prefix string) {
 	}
 	if minX <= maxX {
 		const room = 1.6 * areaPad
+		p.show(now, chosen{net: prefix})
 		p.flyTo(now, minX-room, minY-room, maxX+room, maxY+room, 1.6*p.readable())
 	}
 }
@@ -653,8 +656,8 @@ func (p *topoPage) toFollow() int {
 	if m.Depth >= everyHop || p.walked[m.ID].IsZero() {
 		return 0
 	}
-	for i := range p.graph.Nodes {
-		if o := &p.graph.Nodes[i]; !o.Managed && o.Address != "" && p.unanswered[m.ID][o.Address] == "" {
+	for i := range p.all.Nodes {
+		if o := &p.all.Nodes[i]; !o.Managed && o.Address != "" && p.unanswered[m.ID][o.Address] == "" {
 			n++
 		}
 	}
@@ -685,8 +688,9 @@ func (u *ui) lookedFor() (string, []string) {
 		return "", nil
 	}
 	found := []string{}
-	for i := range p.graph.Nodes {
-		if n := &p.graph.Nodes[i]; u.matches(n, text) {
+	for i := range p.all.Nodes {
+		// What a switch holds is found on it.
+		if n := &p.all.Nodes[i]; p.drawnAs(n.ID) != "" && u.matches(n, text) {
 			found = append(found, n.ID)
 		}
 	}
@@ -724,8 +728,8 @@ func (u *ui) mapFindUpdate(gtx C) {
 	}
 	if _, found := u.lookedFor(); len(found) > 0 {
 		p.found = found[(slices.Index(found, p.found)+1)%len(found)]
-		p.selected, p.net = p.found, ""
-		p.flyToDevice(gtx.Now, p.found)
+		p.choose(chosen{node: p.found})
+		p.flyToDevice(gtx.Now, p.drawnAs(p.found))
 	}
 }
 
@@ -826,7 +830,7 @@ func (u *ui) mapDeviceRow(id string) layout.Widget {
 	ring, _ := ringColours(p.stateOf(n), c)
 	return func(gtx C) D {
 		return click.Layout(gtx, func(gtx C) D {
-			return u.mapRow(gtx, click, func(gtx C) D {
+			return u.mapRow(gtx, click, chosen{node: id}, func(gtx C) D {
 				return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
 					layout.Rigid(func(gtx C) D { return th.Mark(gtx, ring, 8) }),
 					layout.Rigid(layout.Spacer{Width: 8}.Layout),
@@ -855,7 +859,7 @@ func (u *ui) mapNetworkRow(prefix string) layout.Widget {
 	}
 	return func(gtx C) D {
 		return click.Layout(gtx, func(gtx C) D {
-			return u.mapRow(gtx, click, func(gtx C) D {
+			return u.mapRow(gtx, click, chosen{net: prefix}, func(gtx C) D {
 				children := []layout.FlexChild{
 					layout.Rigid(func(gtx C) D { return th.Mark(gtx, hue, 8) }),
 					layout.Rigid(layout.Spacer{Width: 8}.Layout),
@@ -873,7 +877,10 @@ func (u *ui) mapNetworkRow(prefix string) layout.Widget {
 }
 
 // mapRow is a line that is clicked, washed under the pointer.
-func (u *ui) mapRow(gtx C, click *widget.Clickable, w layout.Widget) D {
+func (u *ui) mapRow(gtx C, click *widget.Clickable, about chosen, w layout.Widget) D {
+	if click.Hovered() {
+		u.network.topo.marks.pointing = about
+	}
 	gtx.Constraints.Min.X = gtx.Constraints.Max.X
 	m := op.Record(gtx.Ops)
 	dims := layout.Inset{Top: 3, Bottom: 3, Left: 4, Right: 4}.Layout(gtx, w)

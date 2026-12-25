@@ -26,7 +26,9 @@ const (
 	ifSpeed       = ifEntry + "5"
 	ifAdminStatus = ifEntry + "7"
 	ifOperStatus  = ifEntry + "8"
+	ifInDiscards  = ifEntry + "13"
 	ifInErrors    = ifEntry + "14"
+	ifOutDiscards = ifEntry + "19"
 	ifOutErrors   = ifEntry + "20"
 	ifName        = ifXEntry + "1"
 	ifHighSpeed   = ifXEntry + "15"
@@ -97,6 +99,9 @@ type Port struct {
 type direction struct {
 	octets, errors, packets *float64
 	counted                 []string
+	// dropped are the packets thrown away though nothing was wrong with them:
+	// there was no room left to keep them until their turn.
+	dropped *float64
 }
 
 // Reading is every port of a device at one instant.
@@ -129,6 +134,27 @@ func Columns(before *Reading) []string {
 	}
 	return out
 }
+
+// OctetColumns are the columns that say how much goes through a port and how
+// much it throws away, for whoever asks many devices for a port or two: those
+// Columns gives, without the packets, the errors and the states.
+func OctetColumns(before *Reading) []string {
+	wide, narrow := []string{wideIn.octets, wideOut.octets}, []string{narrowIn.octets, narrowOut.octets}
+	always := []string{ifName, ifHighSpeed, ifSpeed, ifInDiscards, ifOutDiscards}
+	if before == nil || before.again {
+		return slices.Concat(always, wide, narrow)
+	}
+	if slices.ContainsFunc(before.Ports, func(p Port) bool { return p.Wide }) {
+		always = append(always, wide...)
+	}
+	if slices.ContainsFunc(before.Ports, func(p Port) bool { return !p.Wide }) {
+		always = append(always, narrow...)
+	}
+	return always
+}
+
+// Counted says that a port's octets were read, one way at least.
+func (p Port) Counted() bool { return p.in.octets != nil || p.out.octets != nil }
 
 // Read makes a reading of the rows read at at, the columns being those
 // Columns(before) gave.
@@ -163,20 +189,23 @@ func Read(rows []Row, at time.Time, before *Reading) *Reading {
 		if _, p.Wide = row.num(wideIn.octets); p.Wide {
 			in, out = wideIn, wideOut
 		}
-		p.in, p.out = row.direction(in, ifInErrors), row.direction(out, ifOutErrors)
+		p.in, p.out = row.direction(in, ifInErrors, ifInDiscards), row.direction(out, ifOutErrors, ifOutDiscards)
 		r.Ports = append(r.Ports, p)
 	}
 	slices.SortStableFunc(r.Ports, func(a, b Port) int { return a.Index - b.Index })
 	return r
 }
 
-func (r Row) direction(c counters, errors string) direction {
+func (r Row) direction(c counters, errors, discards string) direction {
 	var d direction
 	if v, ok := r.num(c.octets); ok {
 		d.octets = &v
 	}
 	if v, ok := r.num(errors); ok {
 		d.errors = &v
+	}
+	if v, ok := r.num(discards); ok {
+		d.dropped = &v
 	}
 	total := 0.0
 	for _, col := range c.packets {
@@ -206,6 +235,10 @@ type Flow struct {
 	// Bits are per second; Use is their share of the port's speed and Errors
 	// the share of the packets in error, both in percent.
 	Bits, Use, Errors *float64
+	// Dropped are the packets thrown away per second for want of room: a link
+	// drops them while its average is far from its speed, when it is full for
+	// an instant.
+	Dropped *float64
 }
 
 // Rate is a port and what went through it between two readings.
@@ -255,6 +288,10 @@ func (p Port) flow(old, now direction, dt float64) Flow {
 			use := bits / p.Speed * 100
 			f.Use = &use
 		}
+	}
+	if d := since(old.dropped, now.dropped, "Counter32"); d != nil {
+		per := *d / dt
+		f.Dropped = &per
 	}
 	// The errors are counted on 32 bits whatever the port. The packets are the
 	// sum of several counters, of which one going round is a gap.
@@ -307,6 +344,19 @@ func (p Port) UseFormula(out bool) string {
 // BitsFormula is its bits per second one way.
 func (p Port) BitsFormula(out bool) string {
 	return fmt.Sprintf("rate(%s.%d) * 8", p.columns(out).octets, p.Index)
+}
+
+// DroppedFormula is the packets it throws away per second one way, "" when it
+// does not count them.
+func (p Port) DroppedFormula(out bool) string {
+	d, column := p.in, ifInDiscards
+	if out {
+		d, column = p.out, ifOutDiscards
+	}
+	if d.dropped == nil {
+		return ""
+	}
+	return fmt.Sprintf("rate(%s.%d)", column, p.Index)
 }
 
 // ErrorsFormula is the share of its packets in error one way, "" when it does

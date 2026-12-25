@@ -4,11 +4,13 @@ import (
 	"context"
 	"strings"
 	"testing"
+	"time"
 
 	"SnmpLens/pkg/events"
 	"SnmpLens/pkg/simulator"
 	"SnmpLens/pkg/simulator/simtest"
 	"SnmpLens/pkg/topology"
+	"SnmpLens/pkg/traffic"
 )
 
 // A map's round over the wire: who answers, asked alone or with the walks of
@@ -40,6 +42,42 @@ func TestAMapFollowsItsDevices(t *testing.T) {
 		t.Fatalf("walked %d, saw %d, %q", walked, len(r.Seen), r.Warnings)
 	}
 	live, _ := topology.Draw(r.Seen)
+	// The ports of the links are known by their numbers, and can be asked.
+	ports := map[string][]int{}
+	for _, k := range live.Links {
+		if device, own := strings.CutPrefix(k.A, "d:"); own {
+			if k.AIndex == 0 {
+				t.Errorf("%s has no number for %q", device, k.APort)
+			}
+			ports[device] = append(ports[device], k.AIndex)
+		}
+	}
+	first, err := life.ReadPorts(ctx, ports, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	time.Sleep(1100 * time.Millisecond)
+	ports[gone] = []int{1}
+	second, err := life.ReadPorts(ctx, ports, first)
+	if err != nil {
+		t.Fatal(err)
+	}
+	busy := 0
+	for _, device := range []string{sw, router} {
+		if second[device] == nil {
+			t.Fatalf("%s is not among those read", device)
+		}
+		for _, rate := range traffic.Between(first[device], second[device]) {
+			if !rate.Counted() || rate.Speed <= 0 || rate.In.Bits == nil || rate.Name == "" {
+				t.Errorf("%s: %+v", device, rate)
+			} else if *rate.In.Bits > 0 {
+				busy++
+			}
+		}
+	}
+	if len(ports) != 3 || len(second) != 2 || busy == 0 {
+		t.Errorf("asked %v, read of %d devices, %d ports in use", ports, len(second), busy)
+	}
 	for i := range r.Seen {
 		r.Seen[i].Silent = r.Seen[i].Address == router
 	}

@@ -30,27 +30,38 @@ type lineLook struct {
 	dash, gap   float32
 	// core is a lighter line along the middle of it, transparent for none.
 	core color.NRGBA
+	// strands are what it is made of, side by side: a trunk's VLANs.
+	strands []color.NRGBA
 }
 
-// lookOf is how a link that is a cable is drawn.
+// lookOf is how a link that is a cable is drawn. Several layers may have a colour
+// for it, and it has one: what is the matter with it, the VLANs, what it is made
+// of, then the network it goes to.
 func (p *topoPage) lookOf(i int, c kit.Colours) lineLook {
-	l := &p.graph.Links[i]
+	l, m := &p.graph.Links[i], p.shown()
 	var k lineLook
 	k.first, k.last = p.widthsOf(i)
 	k.col, k.dash, k.gap = linkStyle(*l, c)
-	if !p.shown().layer(layers.Links) {
+	cabling, vlans := m.layer(layers.Links), m.layer(layers.Vlans)
+	switch {
+	case !cabling && !vlans:
 		k.col = p.tinted(k.col, p.farNet(i), c)
-		return k
-	}
-	if l.Lost || l.Cable == nil {
-		return k
-	}
-	if k.col = mediumColour(l.Cable.Medium, c); l.Cable.Faults.Bad() {
-		k.col = c.Warn
-	} else if l.Cable.Medium == layers.Fibre {
-		k.core = kit.Mix(k.col, kit.RGB(0xffffff), 0.3)
+	case l.Lost:
+	case vlans && p.vlanLook(&k, l, c):
+	case cabling && l.Cable != nil:
+		if k.col = mediumColour(l.Cable.Medium, c); l.Cable.Faults.Bad() {
+			k.col = c.Warn
+		} else if l.Cable.Medium == layers.Fibre {
+			k.core = kit.Mix(k.col, kit.RGB(0xffffff), 0.3)
+		}
 	}
 	return k
+}
+
+// dressed says that the colours of the links are a layer's.
+func (p *topoPage) dressed() bool {
+	m := p.shown()
+	return m.layer(layers.Links) || m.layer(layers.Vlans)
 }
 
 func mediumColour(m layers.Medium, c kit.Colours) color.NRGBA {
@@ -94,6 +105,9 @@ func speedWidth(mbps int) float64 {
 func (k *lineLook) put(lines, cores *topoLines, a, b f32.Point, unit, thick float32, there float64) {
 	there = math.Round(there*16) / 16 // or each link that appears would be a shape of its own
 	first, last := float32(k.first)*thick, float32(k.last)*thick
+	if k.putStrands(lines, a, b, first, k.dash*unit, k.gap*unit, there) {
+		return
+	}
 	lines.taper(a, b, first, last, faded(k.col, there), k.dash*unit, k.gap*unit)
 	if k.core.A > 0 && first >= 3*thick && first > 3 {
 		cores.taper(a, b, first*0.36, last*0.36, faded(k.core, there), k.dash*unit, k.gap*unit)
@@ -103,14 +117,14 @@ func (k *lineLook) put(lines, cores *topoLines, a, b f32.Point, unit, thick floa
 // spread leaves room between the links that join the same two devices, when they
 // are wider than what is between them.
 func (p *topoPage) spread() {
-	if p.bySpeed = p.shown().layer(layers.Links); !p.bySpeed {
+	if p.bySpeed = p.shown().layer(layers.Links); !p.dressed() {
 		return
 	}
 	widest := map[[2]string]float64{}
 	of := func(l *topology.Link) [2]string { return [2]string{min(l.A, l.B), max(l.A, l.B)} }
 	for i := range p.graph.Links {
 		l := &p.graph.Links[i]
-		w, _ := p.widthsOf(i)
+		w := p.lookOf(i, kit.Colours{}).first
 		widest[of(l)] = max(widest[of(l)], w)
 	}
 	for i := range p.lanes {
@@ -148,23 +162,43 @@ func (u *ui) mediumWord(m layers.Medium) string {
 	return tr.T("native.map.mediumUntold")
 }
 
-// cableFault is what is not as it should be on a cable, in a few words and in
-// full, the worst first.
-type cableFault struct{ word, why string }
+// linkFault is what is not as it should be on a link, in a few words and in full.
+type linkFault struct {
+	word, why string
+	harm      harm
+}
 
-func (u *ui) cableFaults(b *topology.Cable) []cableFault {
+// harm is how much one matters.
+type harm int
+
+const (
+	// harmless is worth knowing.
+	harmless harm = iota
+	// harmSome is less than there could be, harmMuch what is missing, and harmMost
+	// what loses or mixes what goes through while all seems well.
+	harmSome
+	harmMuch
+	harmMost
+)
+
+// cableFaults are those of a cable, the worst first.
+func (u *ui) cableFaults(b *topology.Cable) []linkFault {
+	if b == nil {
+		return nil
+	}
 	tr := u.tr
-	var out []cableFault
+	var out []linkFault
 	for _, f := range []struct {
 		is        topology.Faults
+		harm      harm
 		word, why string
 	}{
-		{topology.DuplexDiffers, tr.T("native.map.duplexDiffers"), tr.T("native.map.duplexDiffersWhy")},
-		{topology.BundleOneSided, tr.T("native.map.bundleOneSided"), tr.T("native.map.bundleOneSidedWhy")},
-		{topology.BundleShort, tr.T("native.map.bundleShort"), ""},
-		{topology.Slow, tr.T("native.map.linkSlow"), tr.T("native.map.linkSlowWhy", "speed", speedText(b.Mbps))},
-		{topology.HalfDuplex, tr.T("native.map.halfDuplex"), tr.T("native.map.halfDuplexWhy")},
-		{topology.SpeedsDiffer, tr.T("native.map.speedsDiffer"), tr.T("native.map.speedsDifferWhy")},
+		{topology.DuplexDiffers, harmMost, tr.T("native.map.duplexDiffers"), tr.T("native.map.duplexDiffersWhy")},
+		{topology.BundleOneSided, harmMost, tr.T("native.map.bundleOneSided"), tr.T("native.map.bundleOneSidedWhy")},
+		{topology.BundleShort, harmMuch, tr.T("native.map.bundleShort"), ""},
+		{topology.Slow, harmMuch, tr.T("native.map.linkSlow"), tr.T("native.map.linkSlowWhy", "speed", speedText(b.Mbps))},
+		{topology.HalfDuplex, harmSome, tr.T("native.map.halfDuplex"), tr.T("native.map.halfDuplexWhy")},
+		{topology.SpeedsDiffer, harmless, tr.T("native.map.speedsDiffer"), tr.T("native.map.speedsDifferWhy")},
 	} {
 		if b.Faults&f.is == 0 {
 			continue
@@ -172,29 +206,67 @@ func (u *ui) cableFaults(b *topology.Cable) []cableFault {
 		if f.is == topology.BundleShort {
 			f.why = tr.T("native.map.bundleShortWhy", "up", b.Bundle.Up, "count", b.Bundle.Ports)
 		}
-		out = append(out, cableFault{f.word, f.why})
+		out = append(out, linkFault{f.word, f.why, f.harm})
 	}
 	return out
 }
 
-// cablesOf are the places of the links something is wrong with, the worst first.
-func cablesOf(g *topology.Graph) []int {
-	var out []int
-	for i := range g.Links {
-		if b := g.Links[i].Cable; b != nil && b.Faults != 0 {
-			out = append(out, i)
+// faultsOf is all that is not as it should be on a link, whatever layer says it.
+func (u *ui) faultsOf(l *topology.Link) []linkFault {
+	return append(u.cableFaults(l.Cable), u.vlanFaults(l.VLANs)...)
+}
+
+// harmOf is the most that is wrong with a link.
+func harmOf(faults []linkFault) harm {
+	h := harmless
+	for _, f := range faults {
+		h = max(h, f.harm)
+	}
+	return h
+}
+
+// faultRows are the links something is wrong with, what harms first, and what is
+// said when there is none.
+func (u *ui) faultRows(of func(*topology.Link) []linkFault, fine string) []layout.Widget {
+	p := &u.network.topo
+	th := u.th
+	type wrong struct {
+		l      *topology.Link
+		faults []linkFault
+	}
+	var all []wrong
+	for i := range p.all.Links {
+		if faults := of(&p.all.Links[i]); len(faults) > 0 {
+			all = append(all, wrong{&p.all.Links[i], faults})
 		}
 	}
-	rank := func(f topology.Faults) int {
-		for i, worst := range []topology.Faults{topology.DuplexDiffers | topology.BundleOneSided, topology.BundleShort | topology.Slow, topology.HalfDuplex} {
-			if f&worst != 0 {
-				return i
-			}
-		}
-		return 3
+	slices.SortStableFunc(all, func(a, b wrong) int { return int(harmOf(b.faults) - harmOf(a.faults)) })
+	var rows []layout.Widget
+	if len(all) == 0 || harmOf(all[0].faults) == harmless {
+		rows = append(rows, layout.Spacer{Height: 8}.Layout, func(gtx C) D { return th.Stated(gtx, kit.StateGood, fine, 13) })
 	}
-	slices.SortStableFunc(out, func(i, j int) int { return rank(g.Links[i].Cable.Faults) - rank(g.Links[j].Cable.Faults) })
-	return out
+	for _, w := range all[:min(len(all), rowsListed)] {
+		rows = append(rows, layout.Spacer{Height: 2}.Layout, u.faultRow(w.l, w.faults))
+	}
+	if more := len(all) - rowsListed; more > 0 {
+		rows = append(rows, layout.Spacer{Height: 6}.Layout, th.Label(12, th.C.Muted, u.tr.T("native.map.more", "count", more)).Layout)
+	}
+	return rows
+}
+
+// faultWords is what is wrong with a link, in full, for its details.
+func (u *ui) faultWords(faults []linkFault) []layout.Widget {
+	th := u.th
+	var rows []layout.Widget
+	for _, f := range faults {
+		state := kit.StateWarn
+		if f.harm == harmless {
+			state = kit.StateUnknown
+		}
+		rows = append(rows, layout.Spacer{Height: 6}.Layout, func(gtx C) D { return th.Stated(gtx, state, f.word, 13) },
+			layout.Spacer{Height: 2}.Layout, th.Label(12, th.C.TextLight, f.why).Wrapped(6).Layout)
+	}
+	return rows
 }
 
 // bundled are the links drawn that work as one, together: an aggregate whose
@@ -250,7 +322,7 @@ func (u *ui) drawBundles(gtx C, at func(topoPoint) f32.Point, unit float32, show
 		for _, i := range links {
 			la, lb := beside(p.motion.at(p.graph.Links[i].A, gtx.Now), p.motion.at(p.graph.Links[i].B, gtx.Now), p.lanes[i])
 			q := at(la).Add(at(lb)).Sub(a).Sub(b).Mul(0.5)
-			w, _ := p.widthsOf(i)
+			w := p.lookOf(i, c).first
 			off, half := q.X*aside.X+q.Y*aside.Y, float32(w)/2*thick
 			low, high = min(low, off-half), max(high, off+half)
 		}
@@ -273,12 +345,13 @@ func (u *ui) drawBundles(gtx C, at func(topoPoint) f32.Point, unit float32, show
 	lines.draw(gtx)
 }
 
-// drawSpeeds writes how fast the links between switches and routers are, those
-// something is wrong with first and however far the map is.
-func (u *ui) drawSpeeds(gtx C, at func(topoPoint) f32.Point, unit float32, close bool, shown func(string) float64, taken []image.Rectangle) []image.Rectangle {
+// drawNotes writes on the links what the layers have to say of them: what is wrong
+// first, however far the map is, then how fast those between switches and routers
+// are and which VLANs go through them.
+func (u *ui) drawNotes(gtx C, at func(topoPoint) f32.Point, unit float32, close bool, shown func(string) float64, taken []image.Rectangle) []image.Rectangle {
 	p := &u.network.topo
 	c := u.th.C
-	if !p.shown().layer(layers.Links) {
+	if !p.dressed() {
 		return taken
 	}
 	of := map[int][]int{}
@@ -290,37 +363,52 @@ func (u *ui) drawSpeeds(gtx C, at func(topoPoint) f32.Point, unit float32, close
 	said := map[int]bool{}
 	write := func(i int, wrong bool) {
 		l := &p.graph.Links[i]
-		b := l.Cable
-		if b == nil || l.Lost || said[i] || p.threaded[i] || p.pos[l.A] == nil || p.pos[l.B] == nil || b.Faults.Bad() != wrong ||
-			min(shown(l.A), shown(l.B)) < 0.5 {
+		if l.Lost || !l.Wired() || said[i] || p.threaded[i] || p.pos[l.A] == nil || p.pos[l.B] == nil || min(shown(l.A), shown(l.B), p.linkThere(*l)) < 0.5 {
 			return
 		}
-		if !wrong && (!close || !p.core[l.A] || !p.core[l.B] || b.Mbps == 0) {
+		faults := u.faultsOf(l)
+		if faults = slices.DeleteFunc(faults, func(f linkFault) bool { return f.harm == harmless }); (len(faults) > 0) != wrong {
 			return
 		}
-		text, edge := speedShort(b.Mbps), c.Border
-		if b.Mbps == 0 {
-			text = "?"
+		if !wrong && (!close || !p.core[l.A] || !p.core[l.B]) {
+			return
 		}
-		if n := b.Bundle; n != nil && n.Ports > 1 {
-			text = strconv.Itoa(n.Ports) + "×" + text
-			for _, j := range of[i] {
-				said[j] = true
+		var notes []string
+		if b := l.Cable; b != nil && b.Mbps > 0 {
+			speed := speedShort(b.Mbps)
+			if n := b.Bundle; n != nil && n.Ports > 1 {
+				speed = strconv.Itoa(n.Ports) + "×" + speed
+				for _, j := range of[i] {
+					said[j] = true
+				}
 			}
+			notes = append(notes, speed)
 		}
+		edge := c.Border
 		if wrong {
-			text, edge = text+" · "+u.cableFaults(b)[0].word, c.Warn
+			notes, edge = append(notes, faults[0].word), c.Warn
 			if !close {
-				text = "!"
+				notes = nil
+			}
+			notes = append([]string{strings.Join(notes, " · ")}, "!")
+		} else if note := u.vlanNote(l.VLANs); note != "" {
+			notes = append(notes, note)
+			if len(notes) == 2 {
+				notes = []string{notes[0] + " · " + notes[1], notes[0]}
 			}
 		}
 		a, z := beside(p.motion.at(l.A, gtx.Now), p.motion.at(l.B, gtx.Now), p.lanes[i])
 		line := []f32.Point{at(a), at(z)}
-		box, all := u.linePill(gtx, line, text, edge, unit, taken)
-		if box.Empty() && wrong && text != "!" {
-			_, all = u.linePill(gtx, line, "!", edge, unit, taken)
+		// What there is no room for whole is said shorter.
+		for _, text := range notes {
+			if text == "" {
+				continue
+			}
+			var box image.Rectangle
+			if box, taken = u.linePill(gtx, line, text, edge, unit, taken); !box.Empty() {
+				break
+			}
 		}
-		taken = all
 	}
 	for i := range p.graph.Links {
 		write(i, true)
@@ -334,7 +422,6 @@ func (u *ui) drawSpeeds(gtx C, at func(topoPoint) f32.Point, unit float32, close
 // cableMark is a piece of a link of a medium and a speed, for the legend.
 func (u *ui) cableMark(medium layers.Medium, mbps int, faults topology.Faults) func(gtx C) D {
 	return func(gtx C) D {
-		w, h, k := gtx.Dp(24), gtx.Dp(16), float32(gtx.Dp(1))
 		c := u.th.C
 		look := lineLook{first: speedWidth(mbps), last: speedWidth(mbps), col: mediumColour(medium, c)}
 		if faults != 0 {
@@ -342,11 +429,7 @@ func (u *ui) cableMark(medium layers.Medium, mbps int, faults topology.Faults) f
 		} else if medium == layers.Fibre {
 			look.core = kit.Mix(look.col, kit.RGB(0xffffff), 0.3)
 		}
-		lines, cores := topoLines{seen: f32.Pt(float32(w), float32(h))}, topoLines{seen: f32.Pt(float32(w), float32(h))}
-		look.put(&lines, &cores, f32.Pt(k, float32(h)/2), f32.Pt(float32(w)-k, float32(h)/2), k, k, 1)
-		lines.draw(gtx)
-		cores.draw(gtx)
-		return D{Size: image.Pt(w, h)}
+		return lineMark(gtx, look)
 	}
 }
 
@@ -356,15 +439,12 @@ type cableKind struct {
 	medium layers.Medium
 }
 
-func cableKinds(g *topology.Graph) (kinds []cableKind, count map[cableKind]int, wrong int) {
+func cableKinds(g *topology.Graph) (kinds []cableKind, count map[cableKind]int) {
 	count = map[cableKind]int{}
 	for i := range g.Links {
 		l := &g.Links[i]
 		if l.Cable == nil || l.Lost {
 			continue
-		}
-		if l.Cable.Faults.Bad() {
-			wrong++
 		}
 		k := cableKind{l.Cable.Mbps, l.Cable.Medium}
 		if count[k]++; count[k] == 1 {
@@ -374,7 +454,7 @@ func cableKinds(g *topology.Graph) (kinds []cableKind, count map[cableKind]int, 
 	slices.SortFunc(kinds, func(a, b cableKind) int {
 		return cmp.Or(b.mbps-a.mbps, strings.Compare(string(b.medium), string(a.medium)))
 	})
-	return kinds, count, wrong
+	return kinds, count
 }
 
 // cableLegend is what the colours and the widths of the links mean, of those
@@ -384,7 +464,7 @@ func (u *ui) cableLegend(legend func(mark func(gtx C) D, text string) func(C) D)
 	if !p.shown().layer(layers.Links) {
 		return nil
 	}
-	kinds, _, wrong := cableKinds(p.all)
+	kinds, _ := cableKinds(p.all)
 	var out []func(C) D
 	var speeds []int
 	seen := map[layers.Medium]bool{}
@@ -400,10 +480,22 @@ func (u *ui) cableLegend(legend func(mark func(gtx C) D, text string) func(C) D)
 	for _, s := range speeds[:min(len(speeds), 5)] {
 		out = append(out, legend(u.cableMark("", s, 0), speedShort(s)))
 	}
-	if wrong > 0 {
-		out = append(out, legend(u.cableMark("", 1000, topology.HalfDuplex), u.tr.T("native.map.linksWrong", "count", wrong)))
-	}
 	return out
+}
+
+// faultLegend is how many links something is wrong with.
+func (u *ui) faultLegend(legend func(mark func(gtx C) D, text string) func(C) D) []func(C) D {
+	p := &u.network.topo
+	wrong := 0
+	for i := range p.all.Links {
+		if harmOf(u.faultsOf(&p.all.Links[i])) > harmless {
+			wrong++
+		}
+	}
+	if wrong == 0 {
+		return nil
+	}
+	return []func(C) D{legend(u.cableMark("", 1000, topology.HalfDuplex), u.tr.T("native.map.linksWrong", "count", wrong))}
 }
 
 // cableLayerRows is what the layer found: the links something is wrong with, then
@@ -412,21 +504,11 @@ func (u *ui) cableLayerRows() []layout.Widget {
 	p := &u.network.topo
 	th, tr := u.th, u.tr
 	c := th.C
-	var rows []layout.Widget
+	rows := u.faultRows(func(l *topology.Link) []linkFault { return u.cableFaults(l.Cable) }, tr.T("native.map.linksFine"))
 	add := func(space unit.Dp, w layout.Widget) {
 		rows = append(rows, layout.Spacer{Height: space}.Layout, w)
 	}
-	wrong := cablesOf(p.all)
-	if len(wrong) == 0 {
-		add(8, func(gtx C) D { return th.Stated(gtx, kit.StateGood, tr.T("native.map.linksFine"), 13) })
-	}
-	for _, i := range wrong[:min(len(wrong), rowsListed)] {
-		add(2, u.cableRow(&p.all.Links[i]))
-	}
-	if more := len(wrong) - rowsListed; more > 0 {
-		add(6, th.Label(12, c.Muted, tr.T("native.map.more", "count", more)).Layout)
-	}
-	kinds, count, _ := cableKinds(p.all)
+	kinds, count := cableKinds(p.all)
 	add(4, layout.Spacer{}.Layout)
 	for _, k := range kinds {
 		speed := tr.T("native.map.speedUntold")
@@ -447,18 +529,18 @@ func (u *ui) cableLayerRows() []layout.Widget {
 // rowsListed is how many links, devices or the like a layer lists.
 const rowsListed = 40
 
-// cableRow is a link something is wrong with, in the list.
-func (u *ui) cableRow(l *topology.Link) layout.Widget {
+// faultRow is a link something is wrong with, in the list.
+func (u *ui) faultRow(l *topology.Link, faults []linkFault) layout.Widget {
 	p := &u.network.topo
 	th := u.th
 	key := linkKey(*l)
 	click := clickOf(p.layers.rows, "link "+key)
 	var words []string
-	for _, f := range u.cableFaults(l.Cable) {
+	for _, f := range faults {
 		words = append(words, f.word)
 	}
 	state := kit.StateWarn
-	if !l.Cable.Faults.Bad() {
+	if harmOf(faults) == harmless {
 		state = kit.StateUnknown
 	}
 	end := func(id, port string) string { return strings.TrimSpace(p.label(id, &u.anon) + " " + port) }
@@ -499,14 +581,7 @@ func (u *ui) cableDetails(l topology.Link) []layout.Widget {
 			layout.Rigid(layout.Spacer{Width: 8}.Layout),
 			layout.Flexed(1, th.Label(13, c.Text, head+" · "+u.mediumWord(b.Medium)).Bold().Wrapped(2).Layout))
 	})
-	for _, f := range u.cableFaults(b) {
-		state := kit.StateWarn
-		if !b.Faults.Bad() {
-			state = kit.StateUnknown
-		}
-		add(6, func(gtx C) D { return th.Stated(gtx, state, f.word, 13) })
-		add(2, th.Label(12, c.TextLight, f.why).Wrapped(5).Layout)
-	}
+	rows = append(rows, u.faultWords(u.cableFaults(b))...)
 	for i, port := range []*layers.Port{b.AtA, b.AtB} {
 		id := []string{l.A, l.B}[i]
 		add(8, th.Label(12, c.Muted, tr.T("native.vpn.saidBy", "device", p.label(id, &u.anon))).Wrapped(2).Layout)
@@ -561,6 +636,20 @@ func svgCable(b *strings.Builder, k lineLook, a, z topoPoint, faint, title strin
 	line := func(col color.NRGBA, width float64, inside string) {
 		fmt.Fprintf(b, `<line x1="%s" y1="%s" x2="%s" y2="%s" stroke="#%02x%02x%02x" stroke-width="%s"%s%s>%s</line>`+"\n",
 			num(a.X), num(a.Y), num(z.X), num(z.Y), col.R, col.G, col.B, num(width), dash, faint, inside)
+	}
+	if n := float64(len(k.strands)); n > 1 {
+		// The title is that of a line that is not seen, as wide as them all.
+		each, d := k.first/n, math.Hypot(z.X-a.X, z.Y-a.Y)
+		fmt.Fprintf(b, `<line x1="%s" y1="%s" x2="%s" y2="%s" stroke="#000" stroke-opacity="0" stroke-width="%s"><title>%s</title></line>`+"\n",
+			num(a.X), num(a.Y), num(z.X), num(z.Y), num(k.first), title)
+		x, y := -(z.Y-a.Y)/max(d, 1)*each, (z.X-a.X)/max(d, 1)*each
+		from, to := a, z
+		for i, col := range k.strands {
+			off := float64(i) - (n-1)/2
+			a, z = topoPoint{from.X + x*off, from.Y + y*off}, topoPoint{to.X + x*off, to.Y + y*off}
+			line(col, each*0.82, "")
+		}
+		return
 	}
 	line(k.col, (k.first+k.last)/2, "<title>"+title+"</title>")
 	if k.core.A > 0 && k.first >= 3 {

@@ -109,3 +109,43 @@ func TestTheCablesOfASimulatedNetwork(t *testing.T) {
 		t.Errorf("what is wrong: %v of %d", wrong, len(c.graph.Links))
 	}
 }
+
+// The VLANs of a network over the wire, a Cisco's told by its own tables and an
+// Aruba's by Q-BRIDGE-MIB: every trunk carries them all but the one a switch does
+// not let through, and each access port the one it is in.
+func TestTheVLANsOfASimulatedNetwork(t *testing.T) {
+	c := newCampus(t, SimulatedNetworkSpec{Devices: 60, Sites: 1, Outages: true}, append([]string{"linux-server", "windows-server"}, switches...)...)
+	said := map[string]*layers.VLANs{}
+	for id, s := range c.read(t, layers.Vlans) {
+		said[id] = s.VLANs
+	}
+	topology.AddVLANs(&c.graph, said)
+	between := map[string]bool{}
+	for id, s := range said {
+		between[id] = len(s.List) > 1
+	}
+	trunks, cut := 0, 0
+	for _, l := range c.graph.Links {
+		v := l.VLANs
+		switch {
+		case v == nil:
+			t.Errorf("nothing is said of %s %s to %s %s", c.name[l.A], l.APort, c.name[l.B], l.BPort)
+		case between[l.A] && between[l.B]:
+			if trunks++; !v.Trunk || v.AtA == nil || v.AtB == nil || v.NativeDiffers || len(v.IDs) < 3-len(v.Cut) {
+				t.Errorf("%s %s to %s %s: %+v, %+v, %+v", c.name[l.A], l.APort, c.name[l.B], l.BPort, v, v.AtA, v.AtB)
+			}
+			if len(v.Cut) > 0 {
+				cut++
+			}
+		case v.Trunk != (len(v.IDs) > 1) || len(v.IDs) == 0:
+			t.Errorf("%s %s to %s %s: %+v", c.name[l.A], l.APort, c.name[l.B], l.BPort, v)
+		}
+	}
+	if trunks < 5 || cut != 1 {
+		t.Errorf("%d trunks, %d of them stopping a VLAN", trunks, cut)
+	}
+	use := topology.VLANsOf(&c.graph, said)
+	if len(use) < 5 || !slices.ContainsFunc(use, func(u topology.VLANUse) bool { return u.Cut == 1 }) {
+		t.Errorf("%+v", use)
+	}
+}

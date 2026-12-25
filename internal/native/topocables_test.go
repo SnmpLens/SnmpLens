@@ -2,6 +2,7 @@ package native
 
 import (
 	"image/color"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -120,7 +121,7 @@ func TestTheCablingLayer(t *testing.T) {
 	if k := look(aggregated); k.first != speedWidth(10_000) || k.first != k.last || k.col != mediumColour(layers.Fibre, c) || k.core.A == 0 {
 		t.Errorf("fibre at 10 Gbit/s: %+v", k)
 	}
-	if k := look(routed); k.first != speedWidth(1000) || k.col != mediumColour(layers.Copper, c) || k.core.A != 0 || k == before {
+	if k := look(routed); k.first != speedWidth(1000) || k.col != mediumColour(layers.Copper, c) || k.core.A != 0 || k.col == before.col {
 		t.Errorf("copper at 1 Gbit/s: %+v", k)
 	}
 	if look(slow).col != c.Warn || look(served).col != c.Warn {
@@ -164,7 +165,7 @@ func TestTheCablingLayer(t *testing.T) {
 	s.tick(p.layers.on[layers.Links])
 	s.frame()
 	s.frame()
-	if p.lookOf(routed, c) != before || len(p.rings) != 0 || p.graph.Links[aggregated].Cable != nil {
+	if !reflect.DeepEqual(p.lookOf(routed, c), before) || len(p.rings) != 0 || p.graph.Links[aggregated].Cable != nil {
 		t.Errorf("off: %+v, %v", p.lookOf(routed, c), p.rings)
 	}
 }

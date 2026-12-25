@@ -387,7 +387,12 @@ func (u *ui) focusUpdate(gtx C) {
 		p.findCuts()
 	}
 	if p.barClose.Clicked(gtx) {
-		p.showAll(gtx.Now)
+		if p.partly() {
+			p.showAll(gtx.Now)
+		} else {
+			p.layers.spot = spotlight{}
+			p.findSpot()
+		}
 	}
 	for _, w := range p.weak {
 		if clickOf(p.weakRows, w.id).Clicked(gtx) {
@@ -429,7 +434,9 @@ func (u *ui) focusBar(gtx C, size image.Point) {
 	case p.only != nil:
 		text = tr.T("native.map.alone", "what", u.aloneName(), "count", len(p.graph.Nodes))
 	default:
-		return
+		if text = u.spotWords(); text == "" {
+			return
+		}
 	}
 	m := op.Record(gtx.Ops)
 	gtx.Constraints = layout.Constraints{Max: image.Pt(max(size.X-2*gtx.Dp(mapInset), 0), size.Y)}

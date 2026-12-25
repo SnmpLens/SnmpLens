@@ -17,12 +17,14 @@ import (
 const (
 	VPN   = "vpn"
 	Links = "links"
+	Vlans = "vlans"
 )
 
 // Said is what a device said for each layer, nil for one it was never asked for.
 type Said struct {
 	VPN   *vpn.Summary `json:"vpn,omitempty"`
 	Ports *Ports       `json:"ports,omitempty"`
+	VLANs *VLANs       `json:"vlans,omitempty"`
 }
 
 // Nothing says that a device was asked for a layer, and has none of its tables.
@@ -32,6 +34,8 @@ func (s *Said) Nothing(layer string) bool {
 		return s.VPN != nil && s.VPN.Family == ""
 	case Links:
 		return s.Ports != nil && len(s.Ports.Ports) == 0
+	case Vlans:
+		return s.VLANs != nil && len(s.VLANs.Ports) == 0
 	}
 	return false
 }
@@ -43,6 +47,8 @@ func (s *Said) Has(layer string) bool {
 		return s.VPN != nil
 	case Links:
 		return s.Ports != nil
+	case Vlans:
+		return s.VLANs != nil
 	}
 	return false
 }
@@ -55,6 +61,9 @@ func (s *Said) Take(now Said) {
 	}
 	if now.Ports != nil {
 		s.Ports = now.Ports
+	}
+	if now.VLANs != nil {
+		s.VLANs = now.VLANs
 	}
 }
 

@@ -68,22 +68,38 @@ the ports that work as one (IEEE8023-LAG-MIB, Cisco's PAgP, IF-MIB's own stack).
 On a simulated network with breakdowns, one cable is of each of the first two sorts, and an access switch has two cables
 to the core that work as one.
 
+## VLANs
+
+A Cisco says it in its own tables, which trunk lets what through (CISCO-VTP-MIB) and which VLAN a port is in
+(CISCO-VLAN-MEMBERSHIP-MIB); the others in Q-BRIDGE-MIB, what is so now before what they were told.
+
+- **A link has the colour of its VLAN**, and a trunk a strand for each, five at most. A number is always beside the colour.
+- **One pressed is lit wherever it goes**, its machines with it, the rest of the map standing back: in the list, on a
+  link's details or a device's.
+- **What goes through a link is what both of its ends let through.** A VLAN both switches have and one end stops is
+  orange: what is in it on one side does not reach the other that way. One that a single switch has ends there, and
+  nothing is wrong.
+- **Two native VLANs on a trunk are orange** too: the two are one there. Between two ports that are each of one VLAN it is
+  only said: a switch left on its VLAN 1 behind a port of another is how many are plugged in.
+- A VLAN in several pieces says so. On separate sites it is as it should be; on one site something stops it, or a switch
+  between the two does not have it.
+
+With the cabling as well, the colours are the VLANs' and the widths the speeds': a link has one colour, that of what is the
+matter with it, then its VLANs, then what it is made of.
+
 ## Next
 
 In this order, each on its own and each off until asked for:
 
-1. **VLANs.** Trunk or access at each end, one VLAN chosen and lit wherever it goes, and where it is cut: allowed on one
-   end of a trunk and not on the other, or two native VLANs on one cable. Q-BRIDGE-MIB (dot1qVlanCurrentEgressPorts,
-   dot1qPvid), Cisco's vlanTrunkPortTable and vmVlan.
-2. **Spanning tree.** The root, and the links that are there and blocked: BRIDGE-MIB dot1dStpPortState and
+1. **Spanning tree.** The root, and the links that are there and blocked: BRIDGE-MIB dot1dStpPortState and
    dot1dStpDesignatedRoot, by VLAN on a Cisco. A blocked link carries nothing, and is no hot spot.
-3. **Routing.** OSPF neighbours and BGP sessions with their state (OSPF-MIB, BGP4-MIB), and the address two routers share
+2. **Routing.** OSPF neighbours and BGP sessions with their state (OSPF-MIB, BGP4-MIB), and the address two routers share
    with which of them has it (VRRP-MIB, CISCO-HSRP-MIB).
-4. **Services.** Who asks whom for the time, for names, for the right to connect, who is told of the traps and who
+3. **Services.** Who asks whom for the time, for names, for the right to connect, who is told of the traps and who
    supervises: CISCO-NTP-MIB, RADIUS-AUTH-CLIENT-MIB, SNMP-TARGET-MIB, and the connections and the ports listened on of the servers
    that answer SNMP (TCP-MIB, UDP-MIB, HOST-RESOURCES-MIB). LDAP and Zabbix are in no MIB: they are known by their ports,
    and said to be known that way.
-5. **Everything that is plugged in.** The machines without SNMP, on the port they are on: the switches' MAC tables, the
+4. **Everything that is plugged in.** The machines without SNMP, on the port they are on: the switches' MAC tables, the
    routers' ARP caches, the maker of the card, names by reverse DNS, and when a person ticks it what answers a ping or a
    few TCP ports. By default a count on each switch, and the machines themselves on one switch at a time: a map of five
    thousand computers shows nothing.
@@ -92,7 +108,7 @@ In this order, each on its own and each off until asked for:
 
 - [x] The panel, and the VPN layer
 - [x] What a link is
-- [ ] VLANs
+- [x] VLANs
 - [ ] Spanning tree
 - [ ] Routing
 - [ ] Services

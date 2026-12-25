@@ -345,7 +345,7 @@ func (u *ui) drawThreads(gtx C, areas []mapArea, at func(topoPoint) f32.Point, u
 		k, there := 0.0, 0.0
 		for _, j := range t.links {
 			l := p.graph.Links[j]
-			k = max(k, min(shown(l.A), shown(l.B)))
+			k = max(k, min(shown(l.A), shown(l.B), p.linkThere(l)))
 			there = max(there, p.motion.there(linkKey(l), gtx.Now))
 		}
 		k *= there

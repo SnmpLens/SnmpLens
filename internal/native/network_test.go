@@ -100,11 +100,16 @@ func (f *fakeNetwork) ReadLayers(_ context.Context, round app.LayerRound, said f
 		r := f.layered(d)
 		// What it was not asked is not said.
 		whole := r.Said
-		if r.Said = (layers.Said{}); slices.Contains(ask, layers.VPN) {
-			r.VPN = whole.VPN
-		}
-		if slices.Contains(ask, layers.Links) {
-			r.Ports = whole.Ports
+		r.Said = layers.Said{}
+		for _, layer := range ask {
+			switch layer {
+			case layers.VPN:
+				r.VPN = whole.VPN
+			case layers.Links:
+				r.Ports = whole.Ports
+			case layers.Vlans:
+				r.VLANs = whole.VLANs
+			}
 		}
 		out[d] = r
 		said(len(out), len(round.Ask))

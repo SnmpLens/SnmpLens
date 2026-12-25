@@ -25,7 +25,6 @@ import (
 	"SnmpLens/internal/native/icon"
 	"SnmpLens/internal/native/kit"
 	"SnmpLens/pkg/events"
-	"SnmpLens/pkg/layers"
 	"SnmpLens/pkg/storage"
 	"SnmpLens/pkg/topology"
 	"SnmpLens/pkg/traffic"
@@ -48,10 +47,14 @@ type topoPage struct {
 	// graph is what is drawn, of the map shown; by its nodes' IDs, the
 	// addresses each was asked at, those it answers on, and what else it may
 	// have been called when it was given its place.
-	graph                 *topology.Graph
-	lanes                 []float64 // of its links, those between the same two devices beside each other
-	rings                 [][]int   // the links that work as one, together
-	bySpeed               bool      // a link is as wide as it is fast
+	graph   *topology.Graph
+	lanes   []float64 // of its links, those between the same two devices beside each other
+	rings   [][]int   // the links that work as one, together
+	bySpeed bool      // a link is as wide as it is fast
+	// vlans are those of the map, and lit what has to do with the one thing of a
+	// layer that is shown, nil when the whole map is.
+	vlans                 []topology.VLANUse
+	lit                   *spotted
 	byID                  map[string]*topology.Node
 	asked, addresses, was map[string][]string
 	// stale asks for the graph to be drawn again from what was seen, fresh for
@@ -490,6 +493,8 @@ func (u *ui) mapLegend(gtx C) D {
 		parts = append(parts, legend(line(topology.Link{Lost: true}), tr.T("native.map.lost")))
 	}
 	parts = append(parts, u.cableLegend(legend)...)
+	parts = append(parts, u.vlanLegend(legend)...)
+	parts = append(parts, u.faultLegend(legend)...)
 	parts = append(parts, u.vpnLegend(legend)...)
 	parts = append(parts, u.trafficLegend(legend)...)
 	if n := len(p.unanswered[p.shown().ID]); n > 0 {
@@ -843,7 +848,7 @@ func (u *ui) topoDraw(gtx C) {
 			if id != p.falls && !p.cut[id] {
 				return back
 			}
-		case p.trace.on != nil && !way[id]:
+		case p.trace.on != nil && !way[id], p.lit != nil && !p.lit.nodes[id]:
 			return back
 		}
 		return aside(id)
@@ -916,7 +921,7 @@ func (u *ui) topoDraw(gtx C) {
 		}
 		a, b := beside(p.motion.at(l.A, now), p.motion.at(l.B, now), p.lanes[i])
 		first, last := p.widthsOf(i)
-		k := p.motion.there(linkKey(l), now) * min(shown(l.A), shown(l.B))
+		k := p.motion.there(linkKey(l), now) * min(shown(l.A), shown(l.B), p.linkThere(l))
 		if l.Tunnel != nil {
 			tunnel(&tubes, i, &p.graph.Links[i], at(a), at(b), k)
 			continue
@@ -945,7 +950,7 @@ func (u *ui) topoDraw(gtx C) {
 			continue
 		}
 		look := p.lookOf(i, c)
-		if !l.Lost && !p.shown().layer(layers.Links) {
+		if !l.Lost && !p.dressed() {
 			look.col = c.Accent
 		}
 		first, last := look.first, look.last
@@ -1074,7 +1079,7 @@ func (u *ui) topoDraw(gtx C) {
 		taken = u.drawCoreNames(gtx, at, unit, shown, lits, taken)
 	}
 	taken = u.drawLoads(gtx, at, unit, u.drawCounts(gtx, unit, append(taken, names...)))
-	taken = u.drawSpeeds(gtx, at, unit, named, shown, taken)
+	taken = u.drawNotes(gtx, at, unit, named, shown, taken)
 	if named {
 		for _, i := range chosen {
 			taken = u.drawPorts(gtx, i, at, unit, taken)
@@ -1343,6 +1348,7 @@ func (u *ui) deviceDetails(n *topology.Node) []layout.Widget {
 				add(2, u.mapNetworkRow(prefix))
 			}
 		}
+		rows = append(rows, u.vlansOfDevice(n.ID)...)
 		links := topoLinksOf(p.all, n.ID)
 		if quiet := p.saysNoNeighbour(n); quiet {
 			rule()

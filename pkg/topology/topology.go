@@ -106,8 +106,10 @@ type Link struct {
 	// tunnel then goes through what is drawn already, and is no other way.
 	Tunnel *Tunnel `json:"-"`
 	Over   bool    `json:"-"`
-	// Cable is what the ports at its ends are, when they were asked.
+	// Cable is what the ports at its ends are, and VLANs what they let through,
+	// when they were asked.
 	Cable *Cable `json:"-"`
+	VLANs *VLANs `json:"-"`
 }
 
 // Wired says that a link is a cable, or a radio: what is drawn over those is

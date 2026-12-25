@@ -59,12 +59,15 @@ func (f Faults) Bad() bool { return f&^SpeedsDiffer != 0 }
 // AddCables says what the links of a map are. said is what each node says of its
 // ports.
 func AddCables(g *Graph, said map[string]*layers.Ports) {
-	at := map[string]*portsAt{}
+	at := map[string]portsAt{}
 	for id, p := range said {
 		at[id] = indexed(p)
 	}
 	for i := range g.Links {
 		l := &g.Links[i]
+		if !l.Wired() {
+			continue
+		}
 		a, b := at[l.A].port(l.AIndex, l.APort), at[l.B].port(l.BIndex, l.BPort)
 		if a == nil && b == nil {
 			continue
@@ -113,11 +116,11 @@ func AddCables(g *Graph, said map[string]*layers.Ports) {
 
 // bundleOf is the aggregate two ports are of, by the end that says it: a device
 // that lists the ports of its aggregates without their state has them all up.
-func bundleOf(a, b *layers.Port, atA, atB *portsAt) *Bundle {
+func bundleOf(a, b *layers.Port, atA, atB portsAt) *Bundle {
 	n := &Bundle{}
 	for _, end := range []struct {
 		p    *layers.Port
-		at   *portsAt
+		at   portsAt
 		name *string
 	}{{a, atA, &n.AtA}, {b, atB, &n.AtB}} {
 		if end.p == nil || end.p.Into == 0 {
@@ -141,39 +144,52 @@ func bundleOf(a, b *layers.Port, atA, atB *portsAt) *Bundle {
 	return n
 }
 
-// portsAt are the ports of a device, by what a link names them by.
-type portsAt struct {
-	index map[int]*layers.Port
-	name  map[string]*layers.Port
-	into  map[int][]*layers.Port
-	// aggregates says that the device has some: one that lists none may have no
-	// table that says so.
-	aggregates bool
+// endsAt are the ports of a device as a layer reads them, by what a link names
+// them by.
+type endsAt[P any] struct {
+	index map[int]*P
+	name  map[string]*P
 }
 
-func indexed(p *layers.Ports) *portsAt {
-	at := &portsAt{index: map[int]*layers.Port{}, name: map[string]*layers.Port{}, into: map[int][]*layers.Port{}}
-	for i := range p.Ports {
-		x := &p.Ports[i]
-		at.index[x.Index], at.name[portKey(x.Name)] = x, x
-		if x.Into != 0 {
-			at.into[x.Into], at.aggregates = append(at.into[x.Into], x), true
-		}
+func endsOf[P any](ports []P, called func(*P) (index int, name string)) *endsAt[P] {
+	at := &endsAt[P]{index: map[int]*P{}, name: map[string]*P{}}
+	for i := range ports {
+		index, name := called(&ports[i])
+		at.index[index], at.name[portKey(name)] = &ports[i], &ports[i]
 	}
 	return at
 }
 
-func (at *portsAt) port(index int, name string) *layers.Port {
+func (at *endsAt[P]) port(index int, name string) *P {
 	if at == nil {
 		return nil
 	}
-	if p := at.index[index]; p != nil {
+	if p := at.index[index]; p != nil && index > 0 {
 		return p
 	}
 	if name == "" {
 		return nil
 	}
 	return at.name[portKey(name)]
+}
+
+// portsAt are those of the cabling, with the aggregates they make.
+type portsAt struct {
+	*endsAt[layers.Port]
+	into map[int][]*layers.Port
+	// aggregates says that the device has some: one that lists none may have no
+	// table that says so.
+	aggregates bool
+}
+
+func indexed(p *layers.Ports) portsAt {
+	at := portsAt{endsAt: endsOf(p.Ports, func(x *layers.Port) (int, string) { return x.Index, x.Name }), into: map[int][]*layers.Port{}}
+	for i := range p.Ports {
+		if x := &p.Ports[i]; x.Into != 0 {
+			at.into[x.Into], at.aggregates = append(at.into[x.Into], x), true
+		}
+	}
+	return at
 }
 
 // couldDo is the speed a port has in its name, 0 for one whose name says none.

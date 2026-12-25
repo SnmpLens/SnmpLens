@@ -1402,7 +1402,8 @@ leave for the Internet (`routes.Tunnels`).
 says what is walked, and `mapLayerList` with `layerWords` and `layerRows` what the panel shows. The cabling is the second
 (`pkg/layers/links.go`, `topology.AddCables`, `topocables.go`): what a cable is comes from whichever end says it, never
 guessed. `p.lookOf` is the one place that says how a link is drawn, for the canvas and the SVG alike; the order in which
-the layers colour it is there.
+the layers colour it is there. What is wrong with a link is a `linkFault` whatever layer says it, listed by `harm`, and
+`topospot.go` lights the one thing of a layer that is asked for, a VLAN, the rest standing back.
 
 ## Backup and restore
 

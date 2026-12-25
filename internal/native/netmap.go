@@ -723,6 +723,7 @@ func (p *topoPage) redraw() {
 	p.drawLayers(&g, devices, at)
 	p.sortNetworks(g, seen, at)
 	p.graph = p.sift(&g)
+	p.findSpot()
 	p.lanes = lanesOf(p.graph.Links)
 	p.spread()
 	p.rings = p.bundled()

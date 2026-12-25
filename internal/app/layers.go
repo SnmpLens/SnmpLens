@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"SnmpLens/pkg/layers"
+	"SnmpLens/pkg/portmap"
 	"SnmpLens/pkg/snmp"
 	"SnmpLens/pkg/vpn"
 )
@@ -64,14 +65,27 @@ var layerReaders = map[string]func(l *Lifecycle, ctx context.Context, req snmp.S
 		s.Ports = layers.ReadPorts(w)
 		return nil
 	},
+	layers.Vlans: func(l *Lifecycle, ctx context.Context, req snmp.SnmpRequest, s *layers.Said) error {
+		w, err := l.a.walkOf(ctx, req, layers.VLANRoots)
+		s.VLANs = said(err, w, layers.ReadVLANs)
+		return err
+	},
 }
 
-// ReadLayers asks the devices of a map for what its layers show. said is told
+// said reads what was walked, nil when it could not be.
+func said[T any](err error, w portmap.Walk, read func(portmap.Walk) *T) *T {
+	if err != nil {
+		return nil
+	}
+	return read(w)
+}
+
+// ReadLayers asks the devices of a map for what its layers show. progress is told
 // how many were read. One that did not answer is no error of the others', and what
 // it said before that is kept.
-func (l *Lifecycle) ReadLayers(ctx context.Context, round LayerRound, said func(done, of int)) (map[string]LayerReading, error) {
-	if said == nil {
-		said = func(int, int) {}
+func (l *Lifecycle) ReadLayers(ctx context.Context, round LayerRound, progress func(done, of int)) (map[string]LayerReading, error) {
+	if progress == nil {
+		progress = func(int, int) {}
 	}
 	d := l.a.loadSettings()
 	out := make(map[string]LayerReading, len(round.Ask))
@@ -104,7 +118,7 @@ func (l *Lifecycle) ReadLayers(ctx context.Context, round LayerRound, said func(
 			mu.Lock()
 			defer mu.Unlock()
 			out[device] = r
-			said(len(out), len(round.Ask))
+			progress(len(out), len(round.Ask))
 		})
 	}
 	wg.Wait()

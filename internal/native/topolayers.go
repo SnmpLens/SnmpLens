@@ -2,6 +2,7 @@ package native
 
 import (
 	"context"
+	"image"
 	"maps"
 	"slices"
 	"strings"
@@ -21,7 +22,7 @@ import (
 
 // The layers of a map (design/map-layers.md): what is drawn over the links, each
 // asked of the devices for as long as it is on, and only then. Each has a file of
-// its own: topovpn.go, topocables.go.
+// its own: topocables.go, topovlans.go, topovpn.go.
 
 // mapLayer is one of them.
 type mapLayer struct {
@@ -33,6 +34,7 @@ type mapLayer struct {
 
 var mapLayerList = []mapLayer{
 	{layers.Links, "network", 5 * layersEvery},
+	{layers.Vlans, "tag", 5 * layersEvery},
 	{layers.VPN, "shield", layersEvery},
 }
 
@@ -47,6 +49,8 @@ func (u *ui) layerWords(id string) (name, hint, none string) {
 	switch id {
 	case layers.Links:
 		return tr.T("native.map.links"), tr.T("native.map.linksHint"), tr.T("native.map.linksNobody")
+	case layers.Vlans:
+		return tr.T("native.map.vlans"), tr.T("native.map.vlansHint"), tr.T("native.map.vlansNobody")
 	case layers.VPN:
 		return tr.T("native.map.vpn"), tr.T("native.map.vpnHint"), tr.T("native.map.vpnNobody")
 	}
@@ -58,6 +62,8 @@ func (u *ui) layerRows(id string) []layout.Widget {
 	switch id {
 	case layers.Links:
 		return u.cableLayerRows()
+	case layers.Vlans:
+		return u.vlanLayerRows()
 	case layers.VPN:
 		return u.vpnLayerRows()
 	}
@@ -101,7 +107,9 @@ type mapLayers struct {
 	first bool
 
 	// rows are the links, the devices and the rest listed, by what they are.
-	rows              map[string]*widget.Clickable
+	rows map[string]*widget.Clickable
+	// spot is the one thing of a layer that is shown, the rest standing back.
+	spot              spotlight
 	vpnGo, vpnAlone   widget.Clickable
 	vpnView, vpnBoard widget.Clickable
 }
@@ -352,6 +360,16 @@ func (p *topoPage) drawLayers(g *topology.Graph, devices, at []string) {
 			return k.Ports, len(k.Ports.Ports)
 		}))
 	}
+	if p.vlans = nil; m.layer(layers.Vlans) {
+		said := saidOf(p, devices, at, func(k *mapSeen) (*layers.VLANs, int) {
+			if k.VLANs == nil {
+				return nil, 0
+			}
+			return k.VLANs, len(k.VLANs.Ports)
+		})
+		topology.AddVLANs(g, said)
+		p.vlans = topology.VLANsOf(g, said)
+	}
 	if m.layer(layers.VPN) {
 		topology.AddTunnels(g, saidOf(p, devices, at, func(k *mapSeen) (*vpn.Summary, int) {
 			if k.VPN == nil {
@@ -383,6 +401,9 @@ func saidOf[T any](p *topoPage, devices, at []string, of func(*mapSeen) (*T, int
 func (p *topoPage) layerClicks(gtx C) {
 	for key, click := range p.layers.rows {
 		if !click.Clicked(gtx) {
+			continue
+		}
+		if p.spotRow(key) {
 			continue
 		}
 		what, id, _ := strings.Cut(key, " ")
@@ -464,6 +485,16 @@ func (u *ui) layerTitle(y mapLayer, name string, on bool) layout.Widget {
 				}
 				return th.Button(fold, kit.Tertiary, "").WithIcon(way).Smaller().Layout(gtx)
 			}))
+	}
+}
+
+// eyeMark says beside a thing of a layer that it is the one shown.
+func (u *ui) eyeMark(on bool) func(gtx C) D {
+	return func(gtx C) D {
+		if !on {
+			return D{Size: image.Pt(gtx.Dp(14), gtx.Dp(14))}
+		}
+		return icon.Layout(gtx, "eye", 14, u.th.C.Accent)
 	}
 }
 

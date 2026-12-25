@@ -148,24 +148,11 @@ func ReadPorts(w portmap.Walk) *Ports {
 	})
 	readModules(w, ports)
 
-	// The aggregates, from the table that says it best: one that a table leaves
-	// alone may be in the next.
-	into := func(i, whole int) {
-		if p := ports[i]; p != nil && p.Into == 0 && whole != i && whole > 0 && !cabled[kind[whole]] {
+	for i, whole := range aggregates(w, func(i int) bool { return !cabled[kind[i]] }) {
+		if p := ports[i]; p != nil {
 			p.Into = whole
 		}
 	}
-	for _, root := range []string{lagAttached, lagSelected, pagpGroup} {
-		numbered(w, root, func(i int, v any) { into(i, number(v)) })
-	}
-	column(w, ifStackStatus, func(instance string, _ any) {
-		over, under, _ := strings.Cut(instance, ".")
-		higher, _ := strconv.Atoi(over)
-		lower, _ := strconv.Atoi(under)
-		if kind[higher] == lagType {
-			into(lower, higher)
-		}
-	})
 
 	out := &Ports{}
 	for _, i := range sorted(ports) {
@@ -186,6 +173,34 @@ func ReadPorts(w portmap.Walk) *Ports {
 		}
 		out.Ports = append(out.Ports, *p)
 	}
+	return out
+}
+
+// aggregateRoots are the columns that say which ports work as one.
+var aggregateRoots = []string{ifType, ifStackStatus, lagAttached, lagSelected, pagpGroup}
+
+// aggregates is the ifIndex of the aggregate each port is of, from the table that
+// says it best: one that a table leaves alone may be in the next. could says
+// whether an interface may be one.
+func aggregates(w portmap.Walk, could func(whole int) bool) map[int]int {
+	out, lag := map[int]int{}, map[int]bool{}
+	into := func(i, whole int) {
+		if out[i] == 0 && whole != i && whole > 0 && could(whole) {
+			out[i] = whole
+		}
+	}
+	for _, root := range []string{lagAttached, lagSelected, pagpGroup} {
+		numbered(w, root, func(i int, v any) { into(i, number(v)) })
+	}
+	numbered(w, ifType, func(i int, v any) { lag[i] = number(v) == lagType })
+	column(w, ifStackStatus, func(instance string, _ any) {
+		over, under, _ := strings.Cut(instance, ".")
+		higher, _ := strconv.Atoi(over)
+		lower, _ := strconv.Atoi(under)
+		if lag[higher] {
+			into(lower, higher)
+		}
+	})
 	return out
 }
 

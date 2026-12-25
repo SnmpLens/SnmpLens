@@ -239,3 +239,19 @@ func TestADeviceThatStoppedAnsweringStaysOnTheMap(t *testing.T) {
 }
 
 func silent(s Sighting) Sighting { s.Silent = true; return s }
+
+// sysServices says layer 3 on many a machine that forwards nothing.
+func TestAMachineThatForwardsNothingIsNoRouter(t *testing.T) {
+	for _, c := range []struct {
+		services, forwarding int
+		kind                 string
+	}{{76, 2, "host"}, {76, 1, "router"}, {78, 1, "router"}, {72, 2, "host"}, {76, 0, "router"}, {6, 2, "switch"}, {2, 2, "switch"}} {
+		w := portmap.Walk{pdu(sysServices+".0", c.services)}
+		if c.forwarding != 0 {
+			w = append(w, pdu(ipForwarding+".0", c.forwarding))
+		}
+		if got := See(Device{Address: "10.0.0.9", Walk: w}).Kind; got != c.kind {
+			t.Errorf("sysServices %d, ipForwarding %d: %q", c.services, c.forwarding, got)
+		}
+	}
+}

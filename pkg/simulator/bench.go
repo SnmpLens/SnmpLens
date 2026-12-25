@@ -47,6 +47,12 @@ type Link struct {
 	ID string  `json:"id"`
 	A  LinkEnd `json:"a"`
 	B  LinkEnd `json:"b"`
+	// Bundle has the cables between the same two switches that say so work as one:
+	// an aggregate, an EtherChannel, a trunk of ports.
+	Bundle bool `json:"bundle,omitempty"`
+	// Fault is what is wrong with it: "", CableHalf, CableSlow, CableCut or
+	// CableMTU.
+	Fault string `json:"fault,omitempty"`
 }
 
 // LinkEnd is one end of a cable: a device, by ID, and one of its ports by the
@@ -92,9 +98,23 @@ type Wiring struct {
 	// Routes are what a device that routes has learnt from the others: the
 	// bench's subnets it is not on.
 	Routes []BenchRoute
+	// Tunnels are those the device has with other sites.
+	Tunnels []BenchTunnel
 	// Only is a device with nothing on its ports but what is cabled to them:
 	// its model invents no neighbour.
 	Only bool
+	// Tree is a switch's place in the spanning tree of those it is cabled to, nil
+	// for one that is cabled to none.
+	Tree *Tree
+	// OSPF are the subnets a device that routes speaks it on, and Shared the
+	// address it has with the other router of its site, nil when there is none.
+	OSPF   []BenchArea
+	Shared *BenchShare
+	// Services are those of its network's servers, nil for a device of none.
+	Services *BenchServices
+	// Crowd is the port of a switch that a small one was plugged into, with crowd
+	// machines more, by ifName.
+	Crowd string
 }
 
 // BenchRoute is a subnet of the bench, the router it is reached through and how
@@ -103,6 +123,8 @@ type BenchRoute struct {
 	Dest netip.Prefix
 	Via  netip.Addr
 	Hops int
+	// Tunnel is the tunnel it is reached through, in the place of a router.
+	Tunnel string
 }
 
 // Wire is one cabled port: the device at the far end, and every station learnt
@@ -110,6 +132,15 @@ type BenchRoute struct {
 type Wire struct {
 	Peer   Peer
 	Behind []Station
+	// Mbps is what the two ends agreed on, Half that this one fell to half
+	// duplex, and Fibre that the cable is one.
+	Mbps  uint64
+	Half  bool
+	Fibre bool
+	// Group is the number of the aggregate the port is of, 0 for none.
+	Group int
+	// Cut is a VLAN this end does not let through.
+	Cut int
 }
 
 // Peer is the device at the far end of a cable, as LLDP and CDP describe it.
@@ -131,6 +162,10 @@ type Peer struct {
 	Platform string
 	// Quiet is a device that says nothing of itself in LLDP or in CDP.
 	Quiet bool
+	// Switch is a device that has a spanning tree, Priority and Cost what it says
+	// there of itself and of its way to the root.
+	Switch         bool
+	Priority, Cost int
 }
 
 // Station is a MAC a switch learns, with the addresses it answers on and the
@@ -234,13 +269,17 @@ const (
 	oidLLDPChassis      = "1.0.8802.1.1.2.1.3.2.0"
 	oidLLDPCapsEnabled  = "1.0.8802.1.1.2.1.3.6.0"
 	oidBasePortIfIndex  = "1.3.6.1.2.1.17.1.4.1.2."
+	oidStpPriority      = "1.3.6.1.2.1.17.2.2.0"
 	oidStpRootPort      = "1.3.6.1.2.1.17.2.7.0"
 	oidFdbPort          = "1.3.6.1.2.1.17.4.3.1.2."
 	oidFdbStatus        = "1.3.6.1.2.1.17.4.3.1.3."
 	oidPvid             = "1.3.6.1.2.1.17.7.1.4.5.1.1."
 	oidCDPRun           = "1.3.6.1.4.1.9.9.23.1.3.1.0"
+	oidEntContainedIn   = "1.3.6.1.2.1.47.1.1.1.1.4."
 	oidEntPhysicalClass = "1.3.6.1.2.1.47.1.1.1.1.5."
 	oidEntPhysicalModel = "1.3.6.1.2.1.47.1.1.1.1.13."
+	oidEntAlias         = "1.3.6.1.2.1.47.1.3.2.1.2."
+	oidIfIndex          = ".1.3.6.1.2.1.2.2.1.1."
 )
 
 // benchDevice is a device as the bench sees it, read from its model built on
@@ -253,7 +292,9 @@ type benchDevice struct {
 	caps            byte
 	bridge, router  bool
 	cdp             bool
+	vrrp            bool // it has VRRP-MIB
 	platform        string
+	priority        int // in a spanning tree
 	listen          netip.Addr
 	ports           []benchPort
 	byName          map[string]*benchPort
@@ -275,6 +316,8 @@ type benchPort struct {
 	speedMbps   uint64
 	bridgePort  int
 	pvid        int
+	// cage is a port a module goes into: fibre, when the other end is one too.
+	cage bool
 }
 
 // describe reads d — built on its own, cabled to nothing — as the bench sees it.
@@ -318,6 +361,7 @@ func describe(d Device) (*benchDevice, error) {
 	status := map[string]int{}
 	classes := map[int]int{}
 	modelNames := map[int]string{}
+	within, partOf := map[int]int{}, map[int]int{} // by part: what it is in, and its interface
 	rootPort := 0
 	for _, o := range objs {
 		v := valueAtStart(o)
@@ -338,6 +382,8 @@ func describe(d Device) (*benchDevice, error) {
 			}
 		case o.OID == oidCDPRun:
 			b.cdp = intOf(v) == 1
+		case o.OID == oidStpPriority:
+			b.priority = intOf(v)
 		case o.OID == oidStpRootPort:
 			rootPort = intOf(v)
 		}
@@ -358,6 +404,12 @@ func describe(d Device) (*benchDevice, error) {
 			classes[i] = intOf(v)
 		} else if i, ok := indexAfter(o.OID, oidEntPhysicalModel); ok {
 			modelNames[i] = textOf(v)
+		} else if i, ok := indexAfter(o.OID, oidEntContainedIn); ok {
+			within[i] = intOf(v)
+		} else if rest, ok := strings.CutPrefix(o.OID, oidEntAlias); ok {
+			part, _, _ := strings.Cut(rest, ".")
+			i, _ := strconv.Atoi(part)
+			partOf[i], _ = indexAfter(textOf(v), oidIfIndex)
 		} else if rest, ok := strings.CutPrefix(o.OID, oidFdbPort); ok {
 			if mac, ok := macFromArcs(rest); ok {
 				fdb = append(fdb, learnt{mac, intOf(v), o.VLAN})
@@ -383,6 +435,11 @@ func describe(d Device) (*benchDevice, error) {
 			}
 		}
 	}
+	for part, ifIndex := range partOf {
+		for in := within[part]; in != 0 && !port(ifIndex).cage; in = within[in] {
+			port(ifIndex).cage = classes[in] == classContainer
+		}
+	}
 	for i, p := range byIndex {
 		if types[i] != ifTypeEthernet || p.name == "" {
 			continue
@@ -403,6 +460,7 @@ func describe(d Device) (*benchDevice, error) {
 	if b.caps == 0 {
 		b.caps = capsFor(b.router, b.bridge)
 	}
+	b.vrrp = m.ID == isr4331.ID
 	// What CDP calls it, which only a device running CDP is called.
 	for i, class := range classes {
 		if b.cdp && class == 3 && modelNames[i] != "" { // its chassis
@@ -496,6 +554,9 @@ func (c *LinkChecker) Add(l Link) error {
 	if l.A.Device == l.B.Device {
 		return errors.New("a cable joins two devices, not two ports of one")
 	}
+	if !slices.Contains([]string{"", CableHalf, CableSlow, CableCut, CableMTU}, l.Fault) {
+		return fmt.Errorf("%q is not something that goes wrong with a cable", l.Fault)
+	}
 	ends := []LinkEnd{l.A, l.B}
 	for _, end := range ends {
 		d, ok := c.byID[end.Device]
@@ -574,16 +635,22 @@ func PlanBench(devices []Device, links []Link) map[string]*Wiring {
 			p.members = append(p.members, d.ID)
 		}
 	}
+	p.negotiate(links)
+	p.spans()
+	crowded := p.crowds(byID)
 	p.address()
 
-	learnt := p.routes()
+	tunnels, pairs := p.tunnels(devices)
+	learnt, met := p.routes(pairs)
+	shared, services := p.share(), p.services(devices)
 	out := make(map[string]*Wiring, len(p.members))
 	for _, id := range p.members {
 		b := p.desc[id]
-		w := &Wiring{Ports: map[string]Wire{}, Listen: b.listen, Only: b.only}
+		w := &Wiring{Ports: map[string]Wire{}, Listen: b.listen, Only: b.only, Tunnels: tunnels[id], Tree: p.tree[id],
+			Services: services[id], Crowd: crowded[id]}
 		for _, port := range sortedKeys(p.adj[id]) {
 			far := p.adj[id][port]
-			w.Ports[port] = Wire{Peer: p.peer(far), Behind: dedupe(p.via(far, map[string]bool{id: true}))}
+			w.Ports[port] = p.wire(LinkEnd{id, port}, far)
 			if a, ok := p.lan[LinkEnd{id, port}]; ok {
 				if w.LAN == nil {
 					w.LAN = map[string]netip.Prefix{}
@@ -604,9 +671,37 @@ func PlanBench(devices []Device, links []Link) map[string]*Wiring {
 			}
 			hosts = append(hosts, p.local(id)...)
 			w.Hosts = dedupe(hosts)
-			w.Routes = learnt[id]
+			w.Routes, w.OSPF, w.Shared = learnt[id], met[id], shared[id]
 		}
 		out[id] = w
+	}
+	return out
+}
+
+// crowd is how many machines a switch nobody manages adds to the port it is
+// plugged into.
+const crowd = 8
+
+// crowds plugs one into a port of each switch nobody looks after: the last with a
+// machine on it, which becomes one of its own.
+func (p *planner) crowds(byID map[string]Device) map[string]string {
+	out := map[string]string{}
+	for _, id := range p.members {
+		b, on := p.desc[id], 0
+		if !byID[id].Old || !b.bridge {
+			continue
+		}
+		for name := range b.learnt {
+			if port := b.byName[name]; p.adj[id][name] == (LinkEnd{}) && port.bridgePort > on {
+				out[id], on = name, port.bridgePort
+			}
+		}
+		if on > 0 {
+			name := out[id]
+			for k := range crowd {
+				b.learnt[name] = append(b.learnt[name], Station{MAC: stationMAC(deviceSeed(id), uint64(1000*on+1+k)), VLAN: b.learnt[name][0].VLAN})
+			}
+		}
 	}
 	return out
 }
@@ -622,6 +717,10 @@ type planner struct {
 	ip, ip6 map[string]netip.Addr
 	// lan are the addresses of the routers' ports plugged into a switch.
 	lan map[LinkEnd]netip.Addr
+	// cables are what each is, by both of its ends, and tree the place of each
+	// switch in its spanning tree.
+	cables map[LinkEnd]*cable
+	tree   map[string]*Tree
 	// stations are the addresses given to what the members' bridges learnt
 	// and to what they bridge for, by MAC.
 	stations map[string]Station
@@ -677,13 +776,21 @@ func (p *planner) address() {
 		p.ip[id], p.ip6[id] = hostIn(benchPrefix(b.site, v), n), host6In(benchPrefix6(b.site, v), n)
 	}
 	p.stations = map[string]Station{}
+	// The stations come after the devices, and nearer them where those are few: a
+	// site has more of the ones than of the others.
+	first := func(in subnet) int {
+		if from := firstStation(0); nextHost[in] < from-20 {
+			return from
+		}
+		return firstStation(in.site)
+	}
 	give := func(site int, s Station) {
 		key := s.MAC.String()
 		if _, done := p.stations[key]; done {
 			return
 		}
 		in := subnet{site, s.VLAN}
-		if n := firstStation(site) + nextStation[in]; n <= lastStation(site) {
+		if n := first(in) + nextStation[in]; n <= lastStation(site) {
 			nextStation[in]++
 			s.IP, s.IP6 = hostIn(benchPrefix(site, s.VLAN), n), host6In(benchPrefix6(site, s.VLAN), n)
 		}
@@ -808,7 +915,7 @@ func (p *planner) via(end LinkEnd, visited map[string]bool) []Station {
 	}
 	for _, port := range sortedKeys(p.adj[end.Device]) {
 		far := p.adj[end.Device][port]
-		if port == end.Port || visited[far.Device] {
+		if port == end.Port || visited[far.Device] || p.cables[far].blocked != (LinkEnd{}) {
 			continue
 		}
 		out = append(out, p.via(far, visited)...)
@@ -816,11 +923,32 @@ func (p *planner) via(end LinkEnd, visited map[string]bool) []Station {
 	return out
 }
 
+// wire is what is cabled to a port: the end of the cable that is here, and the
+// one that is there.
+func (p *planner) wire(here, far LinkEnd) Wire {
+	c := p.cables[here]
+	w := Wire{Peer: p.peer(far), Mbps: c.mbps, Fibre: c.fibre, Half: c.half == here, Group: c.group[c.end(here)]}
+	if c.blocked == (LinkEnd{}) {
+		w.Behind = dedupe(p.via(far, map[string]bool{here.Device: true}))
+	}
+	if c.cut != 0 {
+		w.Behind = slices.DeleteFunc(w.Behind, func(s Station) bool { return s.VLAN == c.cut })
+		if p.desc[here.Device].priority <= p.desc[far.Device].priority {
+			w.Cut = c.cut
+		}
+	}
+	return w
+}
+
 // peer is the device at end as LLDP and CDP describe it.
 func (p *planner) peer(end LinkEnd) Peer {
 	b := p.desc[end.Device]
 	port := b.byName[end.Port]
-	return Peer{Name: b.name, Descr: b.descr, Chassis: b.chassis, Port: port.name, PortDescr: port.descr,
+	cost := 0
+	if t := p.tree[end.Device]; t != nil {
+		cost = t.Cost
+	}
+	return Peer{Switch: b.bridge, Priority: b.priority, Cost: cost, Name: b.name, Descr: b.descr, Chassis: b.chassis, Port: port.name, PortDescr: port.descr,
 		MAC: port.mac, Caps: b.caps, Addr: b.listen, CDP: b.cdp, Platform: b.platform, Quiet: b.quiet}
 }
 

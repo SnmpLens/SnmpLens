@@ -3,6 +3,7 @@ package native
 import (
 	"encoding/json"
 	"fmt"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -63,6 +64,8 @@ type proposal struct {
 	// comes under the pointer must not take the click meant for something else.
 	armed time.Time
 
+	view *agent.MapViewProposal
+
 	all                      bool
 	apply, decline, more, to widget.Clickable
 }
@@ -108,6 +111,12 @@ func proposalOf(tool, input string) *proposal {
 			return nil
 		}
 		return &proposal{set: &in, summary: in.Summary}
+	case agent.ToolProposeView:
+		var in agent.MapViewProposal
+		if json.Unmarshal([]byte(input), &in) != nil || in.Check() != nil {
+			return nil
+		}
+		return &proposal{view: &in, summary: in.Summary}
 	}
 	return nil
 }
@@ -172,6 +181,9 @@ func (u *ui) updateProposals(gtx C) {
 			case pr.preset != nil:
 				pr.problem = ""
 				u.applyPreset(pr)
+			case pr.view != nil:
+				pr.problem = ""
+				u.applyView(pr)
 			case !gtx.Now.Before(pr.armed):
 				pr.problem = ""
 				u.sendSet(pr)
@@ -186,6 +198,9 @@ func (p *assistantPanel) tell(pr *proposal, what string) {
 	name := "the preset " + strconv.Quote(cmpOr(pr.file, "proposed"))
 	if pr.set != nil {
 		name = "the values proposed for " + strconv.Quote(pr.set.Target)
+	}
+	if pr.view != nil {
+		name = "the view of the map proposed"
 	}
 	if pr.mib != nil {
 		name = "the proposal for " + strconv.Quote(pr.mib.File)
@@ -301,6 +316,8 @@ func (u *ui) proposalView(gtx C, pr *proposal) D {
 		}
 	case pr.set != nil:
 		title, glyph = tr.T("native.assistant.writeTo", "name", u.anon.shownTarget(map[string]string{pr.plan.Target: pr.plan.Label}, cmpOr(pr.plan.Target, pr.set.Target))), "pencil"
+	case pr.view != nil:
+		title, glyph = u.viewTitle(pr.view), "network"
 	default:
 		title, glyph = pr.preset.Name, "layers"
 	}
@@ -326,6 +343,8 @@ func (u *ui) proposalView(gtx C, pr *proposal) D {
 		}
 	case pr.set != nil:
 		rows = append(rows, u.proposalSet(pr)...)
+	case pr.view != nil:
+		rows = append(rows, u.proposalLook(pr)...)
 	default:
 		rows = append(rows, u.proposalPreset(pr)...)
 	}
@@ -341,6 +360,9 @@ func (u *ui) proposalView(gtx C, pr *proposal) D {
 		if pr.set != nil {
 			said = tr.T("native.assistant.appliedSet")
 		}
+		if pr.view != nil {
+			said = tr.T("native.assistant.appliedView")
+		}
 		rows = append(rows, func(gtx C) D { return u.proposalOutcome(gtx, "check", said) })
 		if pr.preset != nil {
 			rows = append(rows, th.Button(&pr.to, kit.Secondary, tr.T("native.assistant.openPresets")).Smaller().Layout)
@@ -352,6 +374,9 @@ func (u *ui) proposalView(gtx C, pr *proposal) D {
 		label := tr.T("native.assistant.putInEditor")
 		if pr.preset != nil {
 			label = tr.T("native.assistant.addPreset")
+		}
+		if pr.view != nil {
+			label = tr.T("native.assistant.showView")
 		}
 		off, kind := pr.state != proposalOffered, kit.Primary
 		if pr.set != nil {
@@ -429,6 +454,40 @@ func (u *ui) proposalSet(pr *proposal) []layout.Widget {
 				th.Code(12, c.Good, "+ "+u.anon.shownText(ch.Shown)).Wrapped(3).Layout,
 			)
 		})
+	}
+	return rows
+}
+
+// viewTitle is what a view of the map proposed is called.
+func (u *ui) viewTitle(in *agent.MapViewProposal) string {
+	if in.View != "" {
+		name, _ := u.viewWords(in.View)
+		return u.tr.T("native.assistant.viewOf", "name", name)
+	}
+	return u.tr.T("native.assistant.viewMap")
+}
+
+// proposalLook is what it sets: how the map would be drawn, and where it goes.
+func (u *ui) proposalLook(pr *proposal) []layout.Widget {
+	p, th, c := &u.network.topo, u.th, u.th.C
+	var rows []layout.Widget
+	if v, change := p.proposedView(pr.view); change {
+		says := u.viewSays(v)
+		if v.ready != "" && pr.view.View != "" {
+			_, says = u.viewWords(v.ready)
+		} else if pr.view.Shape != "" {
+			says += " · " + u.shapeWords()[max(0, slices.Index(mapShapes, v.Shape))]
+		}
+		rows = append(rows, th.Label(12, c.Text, says).Wrapped(4).Layout)
+	}
+	if in := pr.view.Device; in != "" {
+		name := in
+		if id := p.namedDevice(in); id != "" {
+			name = p.label(id, &u.anon)
+		} else {
+			name = u.anon.shownText(name)
+		}
+		rows = append(rows, th.Label(12, c.Text, u.tr.T("native.assistant.viewGoes", "name", name)).Wrapped(2).Layout)
 	}
 	return rows
 }

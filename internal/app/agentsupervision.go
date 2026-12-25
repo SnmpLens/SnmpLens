@@ -39,6 +39,7 @@ import (
 type agentSupervision interface {
 	EventsQuery(filter events.Filter) (events.Page, error)
 	EventsPayload(id string) (string, error)
+	OpenAlerts(sources []string) ([]storage.SourceAlerts, error)
 	MonitorLoadSessions() ([]storage.Session, error)
 	MonitorLoadSessionData(sessionID string, limit int) ([]storage.DataPoint, error)
 	MonitorLoadBuckets(sessionID, from, to string, bucketSec int) ([]storage.Bucket, error)

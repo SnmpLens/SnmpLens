@@ -30,6 +30,8 @@ func (s *shell) textAt(text string) image.Rectangle {
 // what is clicked in it is what is drawn there.
 func TestTheMapsMenuOpensUnderThePointer(t *testing.T) {
 	s, p := openLarge(t)
+	s.size.Y += 400 // with room under the lowest of them for the whole of it
+	s.frame()
 	head, _ := s.canvas()
 	if head.X < 100 || head.Y < 100 {
 		t.Fatalf("the map is at %v: nothing would be seen of a menu placed in the page", head)
@@ -63,7 +65,7 @@ func TestTheMapsMenuOpensUnderThePointer(t *testing.T) {
 // then as it was; a row the pointer is on lights what it is about.
 func TestWhatTheMapGoesToIsShown(t *testing.T) {
 	s, p := openLarge(t)
-	s.push(&p.weakest)
+	s.fromPanel(p, panelStudy, &p.weakest)
 	s.frame()
 	row := s.textAt("core-2")
 	s.r.Queue(pointer.Event{Kind: pointer.Move, Source: pointer.Mouse, Position: f32.Pt(float32(row.Min.X+4), float32(row.Min.Y+4))})
@@ -114,7 +116,7 @@ func TestWhatTheMapGoesToIsShown(t *testing.T) {
 		t.Errorf("a link lights %+v", lits)
 	}
 	phone := p.graph.Nodes[len(p.graph.Nodes)-1].ID
-	s.push(&p.coreOnly)
+	s.fromPanel(p, panelLook, &p.coreOnly)
 	s.frame()
 	p.choose(chosen{node: phone})
 	if lits := p.litNow(time.Now()); len(lits) != 1 || !lits[p.held[phone]].own {

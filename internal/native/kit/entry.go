@@ -1,0 +1,182 @@
+package kit
+
+import (
+	"image"
+
+	"gioui.org/io/pointer"
+	"gioui.org/layout"
+	"gioui.org/op"
+	"gioui.org/op/clip"
+	"gioui.org/op/paint"
+	"gioui.org/unit"
+	"gioui.org/widget"
+
+	"SnmpLens/internal/native/icon"
+)
+
+// Pressed is what a press is read from: a widget.Clickable, or a widget.Bool.
+type Pressed interface {
+	Layout(gtx C, w layout.Widget) D
+	Hovered() bool
+}
+
+// entryPad is on either side of a line of a panel.
+const entryPad = unit.Dp(8)
+
+// EntryStyle is a line of a panel, pressed as a whole: what it does, what that is
+// in a quieter voice, and at its end whether it is on, or how many there are.
+type EntryStyle struct {
+	th    *Theme
+	click Pressed
+	Icon  string
+	Label string
+	Hint  string
+	End   layout.Widget
+	// Disabled is a line drawn faded that takes no input.
+	Disabled bool
+}
+
+func (th *Theme) Entry(click Pressed, icon, label string) EntryStyle {
+	return EntryStyle{th: th, click: click, Icon: icon, Label: label}
+}
+
+func (e EntryStyle) Saying(hint string) EntryStyle     { e.Hint = hint; return e }
+func (e EntryStyle) Ending(w layout.Widget) EntryStyle { e.End = w; return e }
+func (e EntryStyle) Off(disabled bool) EntryStyle      { e.Disabled = disabled; return e }
+func (e EntryStyle) Switched(on bool) EntryStyle       { return e.Ending(e.th.switchMark(on)) }
+
+func (e EntryStyle) Layout(gtx C) D {
+	if e.Disabled {
+		gtx = gtx.Disabled()
+		defer paint.PushOpacity(gtx.Ops, 0.5).Pop()
+	}
+	c := e.th.C
+	return e.click.Layout(gtx, func(gtx C) D {
+		gtx.Constraints.Min.X = gtx.Constraints.Max.X
+		m := op.Record(gtx.Ops)
+		dims := layout.Inset{Left: entryPad, Right: entryPad, Top: 7, Bottom: 7}.Layout(gtx, func(gtx C) D {
+			gtx.Constraints.Min.X = gtx.Constraints.Max.X
+			return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
+				layout.Rigid(func(gtx C) D {
+					if e.Icon == "" {
+						return D{}
+					}
+					return layout.Inset{Right: 10}.Layout(gtx, func(gtx C) D { return icon.Layout(gtx, e.Icon, 16, c.TextLight) })
+				}),
+				layout.Flexed(1, func(gtx C) D {
+					return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
+						layout.Rigid(e.th.Label(unit.Sp(e.th.TextSize-1), c.Text, e.Label).Medium().Wrapped(2).Layout),
+						layout.Rigid(func(gtx C) D {
+							if e.Hint == "" {
+								return D{}
+							}
+							return e.th.Label(12, c.Muted, e.Hint).Wrapped(3).Layout(gtx)
+						}))
+				}),
+				layout.Rigid(func(gtx C) D {
+					if e.End == nil {
+						return D{}
+					}
+					return layout.Inset{Left: 12}.Layout(gtx, e.End)
+				}))
+		})
+		call := m.Stop()
+		r := image.Rectangle{Max: dims.Size}
+		if e.click.Hovered() && !e.Disabled {
+			Fill(gtx, c.Hover(), r, gtx.Dp(6))
+		}
+		call.Add(gtx.Ops)
+		if gtx.Focused(e.click) {
+			FocusRing(gtx, e.th, dims.Size, gtx.Dp(6))
+		}
+		if !e.Disabled {
+			pointer.CursorPointer.Add(gtx.Ops)
+		}
+		return dims
+	})
+}
+
+// switchMark is what says that something is on, or not: a knob at one end.
+func (th *Theme) switchMark(on bool) layout.Widget {
+	return func(gtx C) D {
+		c := th.C
+		size := image.Pt(gtx.Dp(32), gtx.Dp(18))
+		track, knob, x := c.ControlHover, c.TextLight, 0
+		if on {
+			track, knob, x = c.Fill, c.OnFill, size.X-size.Y
+		}
+		Fill(gtx, track, image.Rectangle{Max: size}, size.Y/2)
+		in := gtx.Dp(3)
+		at := image.Rect(x+in, in, x+size.Y-in, size.Y-in)
+		paint.FillShape(gtx.Ops, knob, clip.Ellipse(at).Op(gtx.Ops))
+		return D{Size: size}
+	}
+}
+
+// ChipStyle is one of several ways to have something, filled when it is the one.
+type ChipStyle struct {
+	th       *Theme
+	click    *widget.Clickable
+	Label    string
+	Icon     string
+	Active   bool
+	Disabled bool
+}
+
+func (th *Theme) Chip(click *widget.Clickable, label string) ChipStyle {
+	return ChipStyle{th: th, click: click, Label: label}
+}
+
+func (s ChipStyle) On(active bool) ChipStyle       { s.Active = active; return s }
+func (s ChipStyle) WithIcon(name string) ChipStyle { s.Icon = name; return s }
+
+func (s ChipStyle) Layout(gtx C) D {
+	c := s.th.C
+	return s.click.Layout(gtx, func(gtx C) D {
+		fg := c.Text
+		if s.Active {
+			fg = c.OnFill
+		}
+		m := op.Record(gtx.Ops)
+		gtx.Constraints.Min = image.Point{}
+		dims := layout.Inset{Left: 11, Right: 11, Top: 5, Bottom: 5}.Layout(gtx, func(gtx C) D {
+			return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
+				layout.Rigid(func(gtx C) D {
+					if s.Icon == "" {
+						return D{}
+					}
+					return layout.Inset{Right: 5}.Layout(gtx, func(gtx C) D { return icon.Layout(gtx, s.Icon, 13, fg) })
+				}),
+				layout.Rigid(s.th.Label(13, fg, s.Label).Medium().Layout))
+		})
+		call := m.Stop()
+		r := image.Rectangle{Max: dims.Size}
+		round := dims.Size.Y / 2
+		switch {
+		case s.Active:
+			Fill(gtx, c.Fill, r, round)
+		case s.click.Hovered():
+			Fill(gtx, c.Hover(), r, round)
+			Outline(gtx, c.BorderHover, r, round, gtx.Dp(1))
+		default:
+			Outline(gtx, c.Border, r, round, gtx.Dp(1))
+		}
+		call.Add(gtx.Ops)
+		if gtx.Focused(s.click) {
+			FocusRing(gtx, s.th, dims.Size, round)
+		}
+		pointer.CursorPointer.Add(gtx.Ops)
+		return dims
+	})
+}
+
+// Chips are the options of a choice, as chips on as many rows as they need.
+func (th *Theme) Chips(c *Choice, options ...string) layout.Widget {
+	return func(gtx C) D {
+		chips := make([]func(C) D, len(options))
+		for i, label := range options {
+			chips[i] = th.Chip(c.click(i), label).On(c.Selected == i).Layout
+		}
+		return Flow(gtx, 6, chips...)
+	}
+}

@@ -4,6 +4,8 @@ import (
 	"encoding/json"
 	"strings"
 	"unicode"
+
+	"SnmpLens/pkg/topology"
 )
 
 // TargetPlace is where a target is, as the person who looks after it says:
@@ -30,6 +32,11 @@ const (
 
 // Empty says that nothing is known of where the target is.
 func (p TargetPlace) Empty() bool { return p == TargetPlace{} }
+
+// OnMap is the place as a map sorts its devices by.
+func (p TargetPlace) OnMap() topology.Place {
+	return topology.Place{Site: p.Site, Building: p.Building, Floor: p.Floor, Room: p.Room, Rack: p.Rack, Unit: p.Unit}
+}
 
 // clean is p as it is kept: each field on one line, trimmed and cut; the notes
 // keep their lines.

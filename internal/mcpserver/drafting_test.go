@@ -154,3 +154,27 @@ func TestAPresetIsCheckedOnADevice(t *testing.T) {
 		t.Errorf("one that is not valid is proposed: %q", err)
 	}
 }
+
+// A view of the map is held to what there is, and shown by the window alone.
+func TestAViewOfTheMapIsProposed(t *testing.T) {
+	b := newBench(t)
+	var out viewOut
+	for _, in := range []map[string]any{
+		{"view": "racks", "summary": "where they are"}, {"group": "site", "layers": []string{"vpn", "traffic"}, "infrastructure": true}, {"device": "core-sw-01"},
+	} {
+		if err := b.call("map_view_propose", in, &out); err != "" || out.Note != proposed {
+			t.Errorf("%v: %s %+v", in, err, out)
+		}
+	}
+	for what, in := range map[string]map[string]any{
+		"no view":      {"view": "everything"},
+		"no group":     {"group": "colour"},
+		"no layer":     {"layers": []string{"weather"}},
+		"not both":     {"view": "racks", "shape": "tree"},
+		"nothing to s": {"summary": "x"},
+	} {
+		if err := b.call("map_view_propose", in, nil); !strings.Contains(err, what) {
+			t.Errorf("%v: %q", in, err)
+		}
+	}
+}

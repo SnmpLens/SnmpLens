@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"net/netip"
 	"os"
 	"path/filepath"
@@ -17,6 +18,7 @@ import (
 	"SnmpLens/internal/app"
 	"SnmpLens/pkg/devicesheet"
 	"SnmpLens/pkg/ipscan"
+	"SnmpLens/pkg/layers"
 	"SnmpLens/pkg/network"
 	"SnmpLens/pkg/portmap"
 	"SnmpLens/pkg/routes"
@@ -24,6 +26,7 @@ import (
 	"SnmpLens/pkg/storage"
 	"SnmpLens/pkg/topology"
 	"SnmpLens/pkg/traffic"
+	"SnmpLens/pkg/vpn"
 )
 
 // fakeNetwork answers the Network tab: a scan finds two devices and misses
@@ -49,6 +52,10 @@ type fakeNetwork struct {
 	counted func(ports map[string][]int, before map[string]*traffic.Reading) map[string]*traffic.Reading
 	// routed is what a device's routing table gives.
 	routed func(ctx context.Context, device string, said func(int)) (*routes.Table, error)
+	// tunnelled is what a device answers of its VPNs.
+	tunnelled func(ctx context.Context, device string, said func(int)) (*vpn.Table, error)
+	// layered is what a device answers for the layers of a map.
+	layered func(device string) app.LayerReading
 	// ways are the routes of the devices a path goes through.
 	ways map[string][]routes.Route
 	// device is what a section of a device's sheet gives.
@@ -79,6 +86,69 @@ func (f *fakeNetwork) ReadPorts(_ context.Context, ports map[string][]int, befor
 func (f *fakeNetwork) ReadRoutes(ctx context.Context, device string, said func(int)) (*routes.Table, error) {
 	f.note("routes " + device)
 	return f.routed(ctx, device, said)
+}
+
+func (f *fakeNetwork) ReadVPN(ctx context.Context, device string, said func(int)) (*vpn.Table, error) {
+	f.note("vpn " + device)
+	return f.tunnelled(ctx, device, said)
+}
+
+func (f *fakeNetwork) ReadLayers(_ context.Context, round app.LayerRound, said func(done, of int)) (map[string]app.LayerReading, error) {
+	f.note("layers of " + strings.Join(slices.Sorted(maps.Keys(round.Ask)), ","))
+	out := map[string]app.LayerReading{}
+	for d, ask := range round.Ask {
+		r := f.layered(d)
+		// What it was not asked is not said.
+		whole := r.Said
+		r.Said = layers.Said{}
+		for _, layer := range ask {
+			switch layer {
+			case layers.VPN:
+				r.VPN = whole.VPN
+			case layers.Links:
+				r.Ports = whole.Ports
+			case layers.Vlans:
+				r.VLANs = whole.VLANs
+			case layers.Tree:
+				r.Tree = whole.Tree
+			case layers.Routes:
+				r.Routing = whole.Routing
+			case layers.Served:
+				r.Services = whole.Services
+			case layers.Plugged:
+				r.Machines = whole.Machines
+			}
+		}
+		out[d] = r
+		said(len(out), len(round.Ask))
+	}
+	return out, nil
+}
+
+func (f *fakeNetwork) NameMachines(_ context.Context, addresses []netip.Addr) map[netip.Addr]string {
+	f.note(fmt.Sprintf("names of %d", len(addresses)))
+	out := map[netip.Addr]string{}
+	for _, a := range addresses {
+		out[a] = ""
+		if a.As4()[3] == 51 {
+			out[a] = "printer-hall.example"
+		}
+	}
+	return out
+}
+
+func (f *fakeNetwork) TryMachines(_ context.Context, addresses []netip.Addr, found func(ipscan.Host)) (ipscan.Report, error) {
+	f.note(fmt.Sprintf("try %d", len(addresses)))
+	for _, a := range addresses {
+		if a.As4()[3] == 51 {
+			found(ipscan.Host{Addr: a, Ports: []int{80, 9100}})
+		}
+	}
+	return ipscan.Report{}, nil
+}
+
+func (f *fakeNetwork) OwnAddresses() []netip.Addr {
+	return []netip.Addr{netip.MustParseAddr("10.0.0.77")}
 }
 
 func (f *fakeNetwork) RouteTo(_ context.Context, device string, to netip.Addr) ([]routes.Route, bool, error) {

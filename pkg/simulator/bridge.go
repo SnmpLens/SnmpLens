@@ -31,6 +31,11 @@ type bridgeInfo struct {
 	// MAC is root. No uplink makes this switch the root.
 	uplink int
 	root   net.HardwareAddr
+	// priority is its own in the spanning tree, 32768 when it is not given.
+	priority int
+	// gone are the ports that are of an aggregate, by number, and the port that
+	// aggregate is.
+	gone map[int]int
 	// fixed are MACs learnt on a port besides its stations, by bridge port:
 	// the devices the model's LLDP and CDP invent, which a switch hears from
 	// as well as about.
@@ -81,19 +86,37 @@ func addBridge(o *objects, s stack, b bridgeInfo) {
 	bridgeID := func(mac net.HardwareAddr, priority int) []byte {
 		return append([]byte{byte(priority >> 8), byte(priority)}, mac...)
 	}
-	self := bridgeID(own, 32768)
+	priority := cmp.Or(b.priority, 32768)
+	self := bridgeID(own, priority)
 	root, rootCost := self, 0
 	if b.uplink > 0 {
 		root = bridgeID(b.root, 24576)
 		rootCost = pathCost(byIndex[b.ports[b.uplink-1]].speed)
 	}
+	// On the bench, the tree of the switches it is cabled to: a port by name is
+	// the aggregate it is of.
+	blocked := map[int]bool{}
+	if s.wiring != nil && s.wiring.Tree != nil {
+		t := s.wiring.Tree
+		named := func(name string) int {
+			p := 1 + slices.IndexFunc(b.ports, func(i int) bool { return byIndex[i].ifName() == name })
+			return cmp.Or(b.gone[p], p)
+		}
+		root, rootCost, b.uplink = bridgeID(t.Root, t.Priority), t.Cost, 0
+		if t.Port != "" {
+			b.uplink = named(t.Port)
+		}
+		for _, name := range t.Blocked {
+			blocked[named(name)] = true
+		}
+	}
 
 	o.add(br+"1.1.0", gosnmp.OctetString, Const([]byte(own)))
-	o.add(br+"1.2.0", gosnmp.Integer, Const(len(b.ports)))
+	o.add(br+"1.2.0", gosnmp.Integer, Const(len(b.ports)-len(b.gone)))
 	o.add(br+"1.3.0", gosnmp.Integer, Const(2)) // transparent-only
 	// dot1dStp: IEEE 802.1D, with its default timers in hundredths.
 	o.add(br+"2.1.0", gosnmp.Integer, Const(3))
-	o.add(br+"2.2.0", gosnmp.Integer, Const(32768))
+	o.add(br+"2.2.0", gosnmp.Integer, Const(priority))
 	o.add(br+"2.3.0", gosnmp.TimeTicks, Uptime()) // no change since it came up
 	o.add(br+"2.4.0", gosnmp.Counter32, Const(uint32(1)))
 	o.add(br+"2.5.0", gosnmp.OctetString, Const(root))
@@ -126,9 +149,11 @@ func addBridge(o *objects, s stack, b bridgeInfo) {
 		wires = s.wiring.Ports
 	}
 
-	var station uint64
 	for i, ifIndex := range b.ports {
 		port := i + 1
+		if b.gone[port] != 0 {
+			continue
+		}
 		f := byIndex[ifIndex]
 		up := f.up && !f.adminDown
 		base := func(c int) string { return fmt.Sprintf(br+"1.4.1.%d.%d", c, port) }
@@ -146,13 +171,23 @@ func addBridge(o *objects, s stack, b bridgeInfo) {
 			state, enable = 1, 2 // disabled
 		case !up:
 			state = 1 // disabled: no link
+		case blocked[port]:
+			state = 2
 		}
 		designatedBridge, designatedCost := self, rootCost
-		if port == b.uplink {
+		wire, cabled := wires[f.ifName()]
+		if len(f.under) > 0 {
+			wire, cabled = wires[byIndex[f.under[0]].ifName()]
+		}
+		switch {
+		case port != b.uplink && !blocked[port]:
+		case cabled && wire.Peer.Switch:
+			designatedBridge, designatedCost = bridgeID(wire.Peer.Chassis, wire.Peer.Priority), wire.Peer.Cost
+		default:
 			designatedBridge, designatedCost = root, 0
 		}
 		transitions := uint32(0)
-		if up {
+		if up && !blocked[port] {
 			transitions = 1
 		}
 		stp := func(c int) string { return fmt.Sprintf(br+"2.15.1.%d.%d", c, port) }
@@ -188,7 +223,7 @@ func addBridge(o *objects, s stack, b bridgeInfo) {
 		if !up {
 			continue
 		}
-		if wire, cabled := wires[f.ifName()]; cabled {
+		if cabled {
 			for _, st := range wire.Behind {
 				entries = append(entries, learnt{st.MAC, port, 3, cmp.Or(st.VLAN, 1)})
 			}
@@ -198,6 +233,9 @@ func addBridge(o *objects, s stack, b bridgeInfo) {
 			entries = append(entries, learnt{mac, port, 3, cmp.Or(pvid[port], 1)})
 		}
 		n := b.stations
+		if s.wiring != nil && s.wiring.Crowd == f.ifName() {
+			n += crowd
+		}
 		if port == b.uplink {
 			n = b.uplinkStations
 			entries = append(entries, learnt{peerMAC(s.seed, 0), port, 3, 1})
@@ -205,13 +243,14 @@ func addBridge(o *objects, s stack, b bridgeInfo) {
 				entries = append(entries, learnt{nb.mac, port, 3, 1})
 			}
 		}
-		for k := 0; k < n; k++ {
-			station++
+		// Drawn from the port they are on, and not from how many came before: a cable
+		// put in another port does not change them.
+		for k := range n {
 			vlan := cmp.Or(pvid[port], 1)
 			if port == b.uplink && len(vlanIDs) > 0 {
-				vlan = vlanIDs[int(station)%len(vlanIDs)]
+				vlan = vlanIDs[k%len(vlanIDs)]
 			}
-			entries = append(entries, learnt{peerMAC(s.seed, 1000+station), port, 3, vlan})
+			entries = append(entries, learnt{stationMAC(s.seed, uint64(1000*port+k)), port, 3, vlan})
 		}
 	}
 
@@ -261,8 +300,12 @@ func addBridge(o *objects, s stack, b bridgeInfo) {
 		o.add(col(5), gosnmp.Integer, Const(1)) // active
 	}
 	for i := range b.ports {
-		port := i + 1
-		o.add(fmt.Sprintf(q+"4.5.1.1.%d", port), gosnmp.Gauge32, Const(uint32(cmp.Or(pvid[port], 1))))
+		if port := i + 1; b.gone[port] == 0 {
+			o.add(fmt.Sprintf(q+"4.5.1.1.%d", port), gosnmp.Gauge32, Const(uint32(cmp.Or(pvid[port], 1))))
+		}
+	}
+	if b.perVLAN {
+		addCiscoPorts(o, b, byIndex, blocked)
 	}
 
 	// dot1qTpFdbTable: the same stations by VLAN — its filtering database is

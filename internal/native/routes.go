@@ -1,7 +1,6 @@
 package native
 
 import (
-	"context"
 	"net/netip"
 	"slices"
 	"strconv"
@@ -19,25 +18,8 @@ import (
 // which route of each takes an address (design/routes.md). Read when asked, and
 // kept nowhere. This window's alone.
 
-// routesAtOnce is how many devices are read side by side.
-const routesAtOnce = 8
-
 type routesPage struct {
-	init            bool
-	book            *app.TargetBook
-	targets         []string
-	labels          map[string]string
-	pick            targetPick
-	run, again, csv widget.Clickable
-
-	// devices are those read or being read, in the targets' order; left is how
-	// many are, and cancel gives them up.
-	devices []*routesOf
-	left    int
-	cancel  context.CancelFunc
-	// only is the device shown alone, "" for all of them.
-	only  string
-	chips map[string]*widget.Clickable
+	reads[routes.Table]
 
 	// find is the address looked for, onlyHits leaving the routes that take it
 	// alone, and origin the protocol shown among origins.
@@ -47,24 +29,13 @@ type routesPage struct {
 	origins  []routes.Proto
 
 	table   kit.Table
-	changed int
 	made    routesMade
 	found   routesFound
 	version int
 }
 
 // routesOf is a device's routes, and where their reading is.
-type routesOf struct {
-	device  string
-	reading bool
-	// count is how many are read so far.
-	count int
-	table *routes.Table
-	// failed is why the last reading did not end, stopped that it was given up.
-	failed  string
-	stopped bool
-	at      time.Time
-}
+type routesOf = readOf[routes.Table]
 
 // routesMade is what the rows shown were found from.
 type routesMade struct {
@@ -99,119 +70,18 @@ type routeRow struct {
 	hit bool
 }
 
-func (p *routesPage) ensure() {
-	if p.init {
-		return
-	}
-	p.init = true
-	p.pick.every = true
-	p.onlyHits.Value = true
-	p.find.SingleLine = true
-	p.chips = map[string]*widget.Clickable{}
-}
-
 func (u *ui) routesUpdate(gtx C, book *app.TargetBook) {
 	p := &u.network.routes
-	p.ensure()
-	p.book = book
-	p.targets, p.labels = enabledTargets(book)
-	p.pick.read(gtx, book, p.targets, p.left > 0)
-	if p.run.Clicked(gtx) {
-		if p.left > 0 {
-			p.cancel()
-		} else if chosen := p.pick.list(p.targets); len(chosen) > 0 {
-			p.devices, p.only = p.among(chosen), ""
-			u.readRoutes(p.devices)
-		}
+	if p.ensure() {
+		p.onlyHits.Value = true
+		p.find.SingleLine = true
 	}
-	if p.again.Clicked(gtx) && p.left == 0 {
-		u.readRoutes(p.shown())
-	}
-	for _, d := range p.devices {
-		if clickOf(p.chips, d.device).Clicked(gtx) {
-			if p.only == d.device {
-				p.only = ""
-			} else {
-				p.only = d.device
-			}
-		}
-	}
+	p.update(gtx, u, book, u.app.ReadRoutes, func(t *routes.Table) int { return len(t.Routes) })
 	submitted(gtx, &p.find)
 	p.onlyHits.Update(gtx)
 	p.look()
 	if p.csv.Clicked(gtx) {
 		u.saveRoutes()
-	}
-}
-
-// among are the devices to read: what one read before said stays on screen until
-// it answers again.
-func (p *routesPage) among(chosen []string) []*routesOf {
-	out := make([]*routesOf, len(chosen))
-	for i, device := range chosen {
-		if at := slices.IndexFunc(p.devices, func(d *routesOf) bool { return d.device == device }); at >= 0 {
-			out[i] = p.devices[at]
-		} else {
-			out[i] = &routesOf{device: device}
-		}
-	}
-	return out
-}
-
-// shown are the devices whose routes are on screen.
-func (p *routesPage) shown() []*routesOf {
-	if p.only == "" {
-		return p.devices
-	}
-	var out []*routesOf
-	for _, d := range p.devices {
-		if d.device == p.only {
-			out = append(out, d)
-		}
-	}
-	return out
-}
-
-// readRoutes reads the devices given, a few at once. Given up, each keeps what
-// it had said.
-func (u *ui) readRoutes(devices []*routesOf) {
-	p := &u.network.routes
-	ctx, cancel := context.WithCancel(context.Background())
-	p.cancel, p.left = cancel, len(devices)
-	p.changed++
-	slots, src := make(chan struct{}, routesAtOnce), u.app
-	for _, d := range devices {
-		d.reading, d.count, d.failed, d.stopped = true, 0, "", false
-		device := d.device
-		go func() {
-			var t *routes.Table
-			var err error
-			select {
-			case slots <- struct{}{}:
-				t, err = src.ReadRoutes(ctx, device, func(read int) {
-					u.m.post(func() { d.count = read })
-				})
-				<-slots
-			case <-ctx.Done():
-				err = ctx.Err()
-			}
-			at, stopped := time.Now(), ctx.Err() != nil
-			u.m.post(func() {
-				d.reading, d.stopped = false, stopped && err != nil
-				if err != nil && !d.stopped {
-					d.failed = err.Error()
-				}
-				// What was read before it failed is worth more than nothing, and
-				// less than the whole of what was read before.
-				if t != nil && (err == nil || len(t.Routes) > 0 && d.table == nil) {
-					d.table, d.at = t, at
-				}
-				p.changed++
-				if p.left--; p.left == 0 {
-					cancel()
-				}
-			})
-		}()
 	}
 }
 

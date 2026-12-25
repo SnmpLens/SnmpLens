@@ -23,6 +23,10 @@
 // ifIndex on most switches, a bridge port on others. It is resolved through
 // lldpLocPortTable by the interface name when the agent names it so, then as an
 // ifIndex, then as a bridge port.
+//
+// And cables that work as one are one bridge port, the aggregate's, while LLDP
+// and CDP hear the neighbour on each cable: ifStackTable says which ports are the
+// aggregate's.
 package portmap
 
 import (
@@ -50,6 +54,7 @@ const (
 	ifName          = "1.3.6.1.2.1.31.1.1.1.1"
 	ifHighSpeed     = "1.3.6.1.2.1.31.1.1.1.15"
 	ifAlias         = "1.3.6.1.2.1.31.1.1.1.18"
+	ifStackStatus   = "1.3.6.1.2.1.31.1.2.1.3"
 	arpMedia        = "1.3.6.1.2.1.4.22.1.2"
 	arpPhysical     = "1.3.6.1.2.1.4.35.1.4"
 	lldpLocPort     = "1.0.8802.1.1.2.1.3.7.1"
@@ -68,14 +73,14 @@ const (
 // Roots are what to walk on the switch.
 var Roots = []string{
 	sysObjectID, basePortIfIndex, fdbPort, fdbStatus, qFdbPort, qFdbStatus, qPvid,
-	ifDescr, ifOperStatus, ifName, ifHighSpeed, ifAlias, arpMedia, arpPhysical,
+	ifDescr, ifOperStatus, ifName, ifHighSpeed, ifAlias, ifStackStatus, arpMedia, arpPhysical,
 	lldpLocPort, lldpRem, lldpRemManAddr, cdpCache, VTPVlanState,
 }
 
 // TableRoots are what to walk for a switch's forwarding database alone, and
 // the names of its ports.
 var TableRoots = []string{
-	sysObjectID, basePortIfIndex, fdbPort, fdbStatus, qFdbPort, qFdbStatus, ifDescr, ifName, VTPVlanState,
+	sysObjectID, basePortIfIndex, fdbPort, fdbStatus, qFdbPort, qFdbStatus, ifDescr, ifName, ifStackStatus, VTPVlanState,
 }
 
 // VLANRoots are what to walk on a Cisco switch in one VLAN's context.
@@ -121,6 +126,8 @@ type Port struct {
 	// access point or a phone is a neighbour and not an uplink.
 	Uplink   bool      `json:"uplink"`
 	Stations []Station `json:"stations"`
+	// Members are the interfaces that work as one in this one.
+	Members []int `json:"-"`
 }
 
 // Station is one address learnt on a port.
@@ -365,8 +372,19 @@ func Build(in Input) Map {
 		}
 	}
 
+	into := aggregates(sw, ifs)
+	for member, whole := range into {
+		ifs[whole].Members = append(ifs[whole].Members, member)
+	}
+	for _, p := range ports {
+		slices.Sort(p.Members)
+	}
 	for _, n := range neighbours(sw, ifByName, ifs, byBridge) {
-		if p := ifs[n.ifIndex]; p != nil && p.Neighbour == nil {
+		p := ifs[n.ifIndex]
+		if whole := into[n.ifIndex]; whole != 0 {
+			p = ifs[whole]
+		}
+		if p != nil && p.Neighbour == nil {
 			nb := n.Neighbour
 			p.Neighbour = &nb
 		}
@@ -399,6 +417,27 @@ func Build(in Input) Map {
 		m.Ports = append(m.Ports, *p)
 	}
 	return m
+}
+
+// aggregates are the interfaces that are one of several in a bridge port, and
+// which. A switch that numbers those as ports too has learnt nothing on them; and
+// an interface over ports that have, as a VLAN's is, is no aggregate.
+func aggregates(w Walk, ifs map[int]*Port) map[int]int {
+	out := map[int]int{}
+	for _, p := range w {
+		a := arcsAfter(trim(p.Name), ifStackStatus)
+		if len(a) != 2 || a[0] == 0 || a[1] == 0 || asInt(p.Value) != 1 {
+			continue
+		}
+		whole, member := ifs[a[0]], ifs[a[1]]
+		if whole == nil || whole.BridgePort == 0 {
+			continue
+		}
+		if member == nil || member.BridgePort == 0 || len(member.Stations) == 0 && len(whole.Stations) > 0 {
+			out[a[1]] = a[0]
+		}
+	}
+	return out
 }
 
 // arpTable is MAC → IP addresses, from every ARP cache walked.

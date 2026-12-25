@@ -130,6 +130,23 @@ func (l *Lifecycle) ReadMap(ctx context.Context, round MapRound, progress func(T
 // each of them.
 const silentVLANs = 3
 
+// tablesByVLAN reads what a Cisco switch has learnt in each of its other VLANs,
+// which it says of one at a time. w is what it said without one.
+func (a *App) tablesByVLAN(ctx context.Context, r snmp.SnmpRequest, w portmap.Walk) map[int]portmap.Walk {
+	out, silent := map[int]portmap.Walk{}, 0
+	vlans := vlansToRead(w)
+	for _, vlan := range vlans[:min(len(vlans), maxCiscoVLANs)] {
+		if silent == silentVLANs || ctx.Err() != nil {
+			break
+		}
+		silent++
+		if in, err := a.walkOf(ctx, inVLAN(r, vlan), portmap.VLANRoots); err == nil {
+			out[vlan], silent = in, 0
+		}
+	}
+	return out
+}
+
 // readTables finds where the devices nobody names are plugged in, from the
 // addresses the switches have learnt, and writes it in what was seen of them.
 // Nothing is read when the neighbours join every device already.
@@ -166,18 +183,7 @@ func (a *App) readTables(ctx context.Context, seen []topology.Sighting, req Topo
 			}
 			// What a device that stops half way has said is still true.
 			w, _ := a.walkOf(ctx, r, topology.TableRoots)
-			byVLAN, silent := map[int]portmap.Walk{}, 0
-			vlans := vlansToRead(w)
-			for _, vlan := range vlans[:min(len(vlans), maxCiscoVLANs)] {
-				if silent == silentVLANs || ctx.Err() != nil {
-					break
-				}
-				silent++
-				if in, err := a.walkOf(ctx, inVLAN(r, vlan), portmap.VLANRoots); err == nil {
-					byVLAN[vlan], silent = in, 0
-				}
-			}
-			learnt[k] = topology.Learn(address, w, byVLAN)
+			learnt[k] = topology.Learn(address, w, a.tablesByVLAN(ctx, r, w))
 			mu.Lock()
 			defer mu.Unlock()
 			done++

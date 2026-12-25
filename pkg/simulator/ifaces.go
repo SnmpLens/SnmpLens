@@ -18,6 +18,7 @@ const (
 	ifTypePropVirtual      = 53
 	ifTypeIEEE80211        = 71
 	ifTypeTunnel           = 131
+	ifTypeLAG              = 161
 	ifTypeBridge           = 209
 )
 
@@ -33,6 +34,15 @@ type iface struct {
 	adminDown, up      bool
 	inRate, outRate    float64 // octets per second, while up
 	errorRate          float64 // input errors per second, while up
+	// cage is a port a module goes into, and either one that has a copper socket
+	// beside it. fibre is what the cable in it is.
+	cage, either, fibre bool
+	// half is a link in half duplex.
+	half bool
+	// under are the interfaces an aggregate is made of, and into the aggregate one
+	// is of, by ifIndex.
+	under []int
+	into  int
 }
 
 // ifName is the interface's short name: its description when it has none of
@@ -145,9 +155,16 @@ func addInterfaces(o *objects, seed uint64, ifs []iface) {
 		o.add(ext(19), gosnmp.TimeTicks, zero)
 
 		// ifStackTable: every interface directly on the wire, with nothing
-		// stacked on it.
-		o.add(fmt.Sprintf("1.3.6.1.2.1.31.1.2.1.3.0.%d", f.index), gosnmp.Integer, Const(1))
-		o.add(fmt.Sprintf("1.3.6.1.2.1.31.1.2.1.3.%d.0", f.index), gosnmp.Integer, Const(1))
+		// stacked on it but an aggregate on its own.
+		if f.into == 0 {
+			o.add(fmt.Sprintf("1.3.6.1.2.1.31.1.2.1.3.0.%d", f.index), gosnmp.Integer, Const(1))
+		}
+		if len(f.under) == 0 {
+			o.add(fmt.Sprintf("1.3.6.1.2.1.31.1.2.1.3.%d.0", f.index), gosnmp.Integer, Const(1))
+		}
+		for _, i := range f.under {
+			o.add(fmt.Sprintf("1.3.6.1.2.1.31.1.2.1.3.%d.%d", f.index, i), gosnmp.Integer, Const(1))
+		}
 	}
 	o.add("1.3.6.1.2.1.31.1.5.0", gosnmp.TimeTicks, zero) // ifTableLastChange
 	o.add("1.3.6.1.2.1.31.1.6.0", gosnmp.TimeTicks, zero) // ifStackLastChange
@@ -158,4 +175,24 @@ func addInterfaces(o *objects, seed uint64, ifs []iface) {
 func deviceMAC(seed uint64, n uint64) net.HardwareAddr {
 	h := mix(seed ^ (n * 0x100000001B3))
 	return net.HardwareAddr{0x02, byte(h >> 32), byte(h >> 24), byte(h >> 16), byte(h >> 8), byte(h)}
+}
+
+// stationMakers begin the addresses of the computers a switch has learnt: Dell, HP,
+// Lenovo, Intel and Apple make most of them, a printer or a camera is among them,
+// and a telephone or a virtual machine makes its own up.
+var stationMakers = [][3]byte{
+	{0x00, 0x06, 0x5b}, {0x00, 0x68, 0xeb}, {0x10, 0xc5, 0x95}, {0x00, 0x12, 0xf0}, {0x00, 0x03, 0x93},
+	{0x00, 0x06, 0x5b}, {0x10, 0xc5, 0x95}, {0x00, 0x12, 0xf0}, {0x00, 0x40, 0x8c}, {0x02, 0x00, 0x00},
+}
+
+// stationMAC is the address of the n-th machine around a device: of a maker, for
+// what reads them to have something to say, but none that SnmpLens talks to.
+func stationMAC(seed uint64, n uint64) net.HardwareAddr {
+	h := mix(seed ^ 0x5eedc0ffee ^ (n * 0x100000001B3))
+	maker := stationMakers[(h>>40)%uint64(len(stationMakers))]
+	mac := net.HardwareAddr{maker[0], maker[1], maker[2], byte(h >> 16), byte(h >> 8), byte(h)}
+	if maker[0] == 0x02 {
+		mac[1], mac[2] = byte(h>>32), byte(h>>24)
+	}
+	return mac
 }

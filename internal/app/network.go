@@ -93,6 +93,7 @@ func (a *App) portMapRequest(sw string, gateways []string, resolveNames bool) (P
 // is one; the defaults for one that is not; and the depth, within 0 to 3.
 func (a *App) topologyRequest(seeds []string, depth int) (TopologyRequest, error) {
 	d := a.loadSettings()
+	identity := identitiesOf(d)
 	req := TopologyRequest{Depth: min(max(depth, 0), 3), Seeds: []snmp.SnmpRequest{}, Known: []snmp.SnmpRequest{}}
 	var err error
 	if req.Template, err = a.snmpRequest(defaultIdentity(d), []string{}); err != nil {
@@ -102,7 +103,7 @@ func (a *App) topologyRequest(seeds []string, depth int) (TopologyRequest, error
 		if s == "" {
 			continue
 		}
-		r, err := a.snmpRequest(targetIdentity(d, s), []string{s})
+		r, err := a.snmpRequest(identity(s), []string{s})
 		if err != nil {
 			return TopologyRequest{}, err
 		}
@@ -113,7 +114,7 @@ func (a *App) topologyRequest(seeds []string, depth int) (TopologyRequest, error
 			// getTargetsAsArray leaves a target switched off out.
 			continue
 		}
-		r, err := a.snmpRequest(targetIdentity(d, t.Address), []string{t.Address})
+		r, err := a.snmpRequest(identity(t.Address), []string{t.Address})
 		if err != nil {
 			return TopologyRequest{}, err
 		}

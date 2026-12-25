@@ -6,23 +6,17 @@ import (
 	"slices"
 	"strconv"
 	"strings"
-	"time"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"SnmpLens/internal/app"
 	"SnmpLens/pkg/portmap"
-	"SnmpLens/pkg/topology"
 )
 
-// The tools that say where things are: what is plugged into which port, and
-// which devices are linked to which.
+// What is plugged into which port of a switch. How the devices are linked is
+// map.go's.
 
-const (
-	portStations = 30 // of a port, unless it is what was looked for
-	mapNodes     = 200
-	mapLinks     = 300
-)
+const portStations = 30 // of a port, unless it is what was looked for
 
 type portMapIn struct {
 	Switch  string   `json:"switch" jsonschema:"the switch, by its address or label as the targets tool lists it"`
@@ -75,38 +69,6 @@ type station struct {
 	Names []string `json:"names,omitempty"`
 }
 
-type topologyIn struct {
-	Targets []string `json:"targets,omitempty" jsonschema:"the devices to read, by address or label; every granted device when left out"`
-	Fresh   bool     `json:"fresh,omitempty" jsonschema:"read them again instead of answering from a map made in the last two minutes"`
-}
-
-type topologyOut struct {
-	Read      string   `json:"read"`
-	Devices   []node   `json:"devices"`
-	Links     []link   `json:"links"`
-	MoreNodes int      `json:"moreDevices,omitempty"`
-	MoreLinks int      `json:"moreLinks,omitempty"`
-	Warnings  []string `json:"warnings,omitempty" jsonschema:"what could not be read"`
-}
-
-type node struct {
-	Name    string `json:"name"`
-	Address string `json:"address,omitempty"`
-	Kind    string `json:"kind,omitempty"`
-	Vendor  string `json:"vendor,omitempty"`
-	Descr   string `json:"description,omitempty"`
-	Read    bool   `json:"read" jsonschema:"whether it was read, or is only named by a device that was"`
-}
-
-type link struct {
-	From     string `json:"from"`
-	FromPort string `json:"fromPort,omitempty"`
-	To       string `json:"to"`
-	ToPort   string `json:"toPort,omitempty"`
-	Protocol string `json:"protocol,omitempty"`
-	Both     bool   `json:"both" jsonschema:"whether both ends say so"`
-}
-
 func addPlaces(s *mcp.Server, r *app.AgentReader) {
 	t := tools{r}
 	add(s, r, tool[portMapIn, portMapOut]{
@@ -114,17 +76,6 @@ func addPlaces(s *mcp.Server, r *app.AgentReader) {
 		description: "What is behind each port of a switch: the MAC addresses learnt on it, their IP addresses, the neighbour LLDP or CDP names. Finds the port a MAC or an IP address is on. A large switch takes a few minutes: ask again when told to.",
 		asked:       func(in portMapIn) (string, string) { return in.Switch, in.Find },
 		run:         t.portMap,
-	})
-	add(s, r, tool[topologyIn, topologyOut]{
-		name: "topology", title: "How the devices are linked", device: true,
-		description: "The network as its devices describe it: each device read, each neighbour it names by LLDP or CDP, and the ports they are linked by.",
-		asked: func(in topologyIn) (string, string) {
-			if len(in.Targets) == 0 {
-				return "", "every device"
-			}
-			return "", strings.Join(in.Targets, " ")
-		},
-		run: t.topology,
 	})
 }
 
@@ -230,53 +181,6 @@ func warned(all []string) []string {
 	var out []string
 	for _, w := range all[:min(len(all), 20)] {
 		out = append(out, cut(w, 300))
-	}
-	return out
-}
-
-func (t tools) topology(ctx context.Context, in topologyIn) (topologyOut, error) {
-	out := topologyOut{Devices: []node{}, Links: []link{}}
-	g, at, err := t.r.Topology(ctx, in.Targets, in.Fresh)
-	if err != nil {
-		return out, err
-	}
-	out.Read, out.Warnings = stamp(at.Truncate(time.Second)), warned(g.Warnings)
-	names := nodeNames(g.Nodes)
-	for i, n := range g.Nodes {
-		if i == mapNodes {
-			out.MoreNodes = len(g.Nodes) - mapNodes
-			break
-		}
-		out.Devices = append(out.Devices, node{Name: names[n.ID], Address: n.Address, Kind: n.Kind, Vendor: n.Vendor, Descr: cut(n.Descr, 120), Read: n.Managed})
-	}
-	for i, l := range g.Links {
-		if i == mapLinks {
-			out.MoreLinks = len(g.Links) - mapLinks
-			break
-		}
-		out.Links = append(out.Links, link{From: names[l.A], FromPort: cut(l.APort, 100), To: names[l.B], ToPort: cut(l.BPort, 100), Protocol: l.Protocol, Both: l.Both})
-	}
-	return out, nil
-}
-
-// nodeNames is what each device is called, by its ID: its name, with its
-// address or its ID when another device has the same one.
-func nodeNames(nodes []topology.Node) map[string]string {
-	count := map[string]int{}
-	for _, n := range nodes {
-		count[n.Name]++
-	}
-	out := map[string]string{}
-	for _, n := range nodes {
-		name := cut(n.Name, 200)
-		if n.Name == "" || count[n.Name] > 1 {
-			other := n.Address
-			if other == "" {
-				other = n.ID
-			}
-			name = strings.TrimSpace(name + " (" + cut(other, 200) + ")")
-		}
-		out[n.ID] = name
 	}
 	return out
 }

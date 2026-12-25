@@ -61,9 +61,9 @@ func buildAruba2930F(id Identity) []Object {
 	var trunks []int
 	for p := 25; p <= 28; p++ {
 		f := iface{index: p, descr: fmt.Sprint(p), ifType: ifTypeEthernet, mtu: 1500, speed: 10_000_000_000,
-			mac: deviceMAC(id.Seed, uint64(p))}
+			mac: deviceMAC(id.Seed, uint64(p)), cage: true}
 		if p == 25 {
-			f.up, f.alias, f.inRate, f.outRate = true, "uplink core-sw-01", 5_200_000, 2_100_000
+			f.up, f.fibre, f.alias, f.inRate, f.outRate = true, true, "uplink core-sw-01", 5_200_000, 2_100_000
 		}
 		ifs = append(ifs, f)
 		trunks = append(trunks, p)
@@ -86,7 +86,7 @@ func buildAruba2930F(id Identity) []Object {
 
 	// Cabled to nothing, it hangs from the core every simulated access switch
 	// hangs from, and a desk phone is plugged into its first voice port.
-	phoneMAC, pcMAC := peerMAC(id.Seed, 904), peerMAC(id.Seed, 905)
+	phoneMAC, pcMAC := peerMAC(id.Seed, 904), stationMAC(id.Seed, 905)
 	fixed := map[int][]net.HardwareAddr{25: {fictionalCoreChassis}}
 	invented := []neighbour{{ifIndex: 25, name: fictionalCoreName, descr: coreDescr, port: "Te1/1/2",
 		portDescr: "TenGigabitEthernet1/1/2", chassis: fictionalCoreChassis, caps: capBridge | capRouter,

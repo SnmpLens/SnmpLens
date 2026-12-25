@@ -104,21 +104,24 @@ func (s DialogStyle) Layout(gtx C, body, actions layout.Widget) D {
 	call := rec.Stop()
 
 	defer op.Offset(image.Pt((win.X-size.X)/2, (win.Y-size.Y)/2)).Push(gtx.Ops).Pop()
-	radius := gtx.Dp(8)
+	radius := gtx.Dp(dialogRound)
 	r := image.Rectangle{Max: size}
 	// A soft edge under the card, as its box-shadow.
 	for i := 1; i <= 4; i++ {
 		e := gtx.Dp(unit.Dp(i * 2))
 		Fill(gtx, Wash(RGB(0), 0.06), image.Rect(-e/2, -e/4, size.X+e/2, size.Y+e), radius+e)
 	}
-	cut := clip.UniformRRect(r, radius).Push(gtx.Ops)
-	defer cut.Pop()
+	// Its corners are round because nothing is drawn in them (Corners).
+	Fill(gtx, c.Card, r, radius)
+	defer clip.Rect(r).Push(gtx.Ops).Pop()
 	// The card takes the pointer: a click in it does not reach the backdrop.
 	event.Op(gtx.Ops, s.d)
-	paint.FillShape(gtx.Ops, c.Card, clip.Rect(r).Op())
 	call.Add(gtx.Ops)
 	return D{Size: win}
 }
+
+// dialogRound is the radius of a dialog's corners.
+const dialogRound = 8
 
 // title is the dialog's title, and what is drawn beside it.
 func (s DialogStyle) title() layout.FlexChild {
@@ -169,7 +172,11 @@ func (s DialogStyle) card(gtx C, middle layout.FlexChild, actions layout.Widget)
 				return actions(gtx)
 			})
 			call := m.Stop()
-			paint.FillShape(gtx.Ops, c.Cell, clip.Rect{Max: dims.Size}.Op())
+			foot, radius := image.Rectangle{Max: dims.Size}, gtx.Dp(dialogRound)
+			cut := clip.Rect(foot).Push(gtx.Ops)
+			foot.Min.Y -= radius
+			Fill(gtx, c.Cell, foot, radius)
+			cut.Pop()
 			paint.FillShape(gtx.Ops, c.Border, clip.Rect{Max: image.Pt(dims.Size.X, line)}.Op())
 			call.Add(gtx.Ops)
 			return dims

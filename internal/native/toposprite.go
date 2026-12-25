@@ -4,10 +4,10 @@ import (
 	"image"
 	"image/color"
 	"math"
+	"sync"
 
 	"gioui.org/f32"
 	"gioui.org/op"
-	"gioui.org/op/clip"
 	"gioui.org/op/paint"
 
 	"SnmpLens/internal/native/icon"
@@ -99,7 +99,6 @@ func (s *topoPictures) draw(gtx C, o f32.Point, shape deviceShape, r, width, das
 	pic.used = s.frame
 	at := image.Pt(int(math.Round(float64(o.X)-float64(pic.side)/2)), int(math.Round(float64(o.Y)-float64(pic.side)/2)))
 	defer op.Offset(at).Push(gtx.Ops).Pop()
-	defer clip.Rect{Max: image.Pt(pic.side, pic.side)}.Push(gtx.Ops).Pop()
 	pic.img.Add(gtx.Ops)
 	paint.PaintOp{}.Add(gtx.Ops)
 }
@@ -143,14 +142,18 @@ func (l topoLook) paint() *image.RGBA {
 
 func length(p f32.Point) float32 { return float32(math.Hypot(float64(p.X), float64(p.Y))) }
 
-// picture is a square being painted, its colours linear and multiplied by how
+// picture is a rectangle being painted, its colours linear and multiplied by how
 // opaque they are, as Gio blends what is on a window.
 type picture struct {
-	side int
-	px   [][4]float32
+	wide, high int
+	px         [][4]float32
 }
 
-func newPicture(side int) *picture { return &picture{side: side, px: make([][4]float32, side*side)} }
+func newPicture(side int) *picture { return newCanvas(side, side) }
+
+func newCanvas(wide, high int) *picture {
+	return &picture{wide: wide, high: high, px: make([][4]float32, wide*high)}
+}
 
 // over lays a colour over a pixel, of which it covers a part.
 func (c *picture) over(i int, col [3]float32, a float32) {
@@ -164,10 +167,10 @@ func (c *picture) over(i int, col [3]float32, a float32) {
 // cover paints what is inside a shape, given how far inside it a point is.
 func (c *picture) cover(inside func(f32.Point) float32, col color.NRGBA, there float32) {
 	lin, a := linear(col), float32(col.A)/255*there
-	for y := range c.side {
-		for x := range c.side {
+	for y := range c.high {
+		for x := range c.wide {
 			if k := min(max(inside(f32.Pt(float32(x)+0.5, float32(y)+0.5))+0.5, 0), 1); k > 0 {
-				c.over(y*c.side+x, lin, a*k)
+				c.over(y*c.wide+x, lin, a*k)
 			}
 		}
 	}
@@ -186,15 +189,15 @@ func (c *picture) stroke(lines [][]f32.Point, width float32, col color.NRGBA, th
 			d := b.Sub(a)
 			square := d.X*d.X + d.Y*d.Y
 			reach := half + 1
-			x0, x1 := max(int(min(a.X, b.X)-reach), 0), min(int(max(a.X, b.X)+reach), c.side-1)
-			y0, y1 := max(int(min(a.Y, b.Y)-reach), 0), min(int(max(a.Y, b.Y)+reach), c.side-1)
+			x0, x1 := max(int(min(a.X, b.X)-reach), 0), min(int(max(a.X, b.X)+reach), c.wide-1)
+			y0, y1 := max(int(min(a.Y, b.Y)-reach), 0), min(int(max(a.Y, b.Y)+reach), c.high-1)
 			for y := y0; y <= y1; y++ {
 				for x := x0; x <= x1; x++ {
 					p := f32.Pt(float32(x)+0.5, float32(y)+0.5).Sub(a)
 					if square > 0 {
 						p = p.Sub(d.Mul(min(max((p.X*d.X+p.Y*d.Y)/square, 0), 1)))
 					}
-					k := &covered[y*c.side+x]
+					k := &covered[y*c.wide+x]
 					*k = max(*k, min(half-length(p)+0.5, 1)*faint)
 				}
 			}
@@ -210,15 +213,22 @@ func (c *picture) stroke(lines [][]f32.Point, width float32, col color.NRGBA, th
 
 // image is the picture as Gio takes one: sRGB of the multiplied colours.
 func (c *picture) image() *image.RGBA {
-	out := image.NewRGBA(image.Rect(0, 0, c.side, c.side))
+	out := image.NewRGBA(image.Rect(0, 0, c.wide, c.high))
+	bytes := srgb8()
+	var was [4]float32
+	var is [4]uint8
 	for i, p := range c.px {
 		if p[3] == 0 {
 			continue
 		}
-		for k := range 3 {
-			out.Pix[4*i+k] = uint8(toSRGB(p[k])*255 + 0.5)
+		if p != was { // most are as the one before
+			was = p
+			for k := range 3 {
+				is[k] = bytes[int(min(max(p[k], 0), 1)*(srgbSteps-1)+0.5)]
+			}
+			is[3] = uint8(p[3]*255 + 0.5)
 		}
-		out.Pix[4*i+3] = uint8(p[3]*255 + 0.5)
+		copy(out.Pix[4*i:4*i+4], is[:])
 	}
 	return out
 }
@@ -233,6 +243,18 @@ func linear(c color.NRGBA) [3]float32 {
 	}
 	return [3]float32{f(c.R), f(c.G), f(c.B)}
 }
+
+const srgbSteps = 1 << 14
+
+// srgb8 is toSRGB in bytes, read from a table: a picture has as many as four times its
+// pixels, and a power takes long.
+var srgb8 = sync.OnceValue(func() *[srgbSteps]uint8 {
+	var t [srgbSteps]uint8
+	for i := range t {
+		t[i] = uint8(toSRGB(float32(i)/(srgbSteps-1))*255 + 0.5)
+	}
+	return &t
+})
 
 func toSRGB(v float32) float32 {
 	switch {

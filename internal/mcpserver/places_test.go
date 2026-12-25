@@ -49,31 +49,3 @@ func TestAStationIsFoundOnItsPort(t *testing.T) {
 		t.Errorf("taken back: %q", msg)
 	}
 }
-
-func TestTheMapIsOfTheGrantedDevices(t *testing.T) {
-	b := newBench(t)
-	var out topologyOut
-	b.must("topology", nil, &out)
-	read := 0
-	for _, n := range out.Devices {
-		if n.Read {
-			read++
-		}
-		if n.Address == b.other.Target() {
-			t.Error("a device that is not granted was read")
-		}
-	}
-	if read != 2 || len(out.Devices) == read || len(out.Links) == 0 {
-		t.Errorf("%d devices read, %d in all, %d links", read, len(out.Devices), len(out.Links))
-	}
-	for _, l := range out.Links {
-		for _, end := range []string{l.From, l.To} {
-			if !slices.ContainsFunc(out.Devices, func(n node) bool { return n.Name == end }) {
-				t.Errorf("a link ends on %q, which is no device of the map", end)
-			}
-		}
-	}
-	if msg := b.call("topology", map[string]any{"targets": []string{b.other.Target()}}, nil); !strings.Contains(msg, "granted") {
-		t.Errorf("one that is not granted: %q", msg)
-	}
-}

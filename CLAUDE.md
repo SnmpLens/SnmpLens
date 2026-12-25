@@ -583,6 +583,13 @@ read says which prefix it is. `routes.Follow` is pure: which device has an addre
 when several do, and an end is `Lost` only when a device said so; one that does not answer is where knowledge ends. A
 path names a device by the address it is asked at, since a node's ID changes when a neighbour becomes a target.
 
+**So is the VPN view** (`internal/native/vpn.go`, `vpnview.go`, `vpndetail.go`, `pkg/vpn`, `Lifecycle.ReadVPN`,
+`design/vpn.md`), which reads several devices as Routes does, through the same code (`devicereads.go`, `reads[T]`).
+`pkg/vpn` is pure: which tables each make has, Cisco's flow monitor and FortiGate's, and what their rows mean. Each value is
+shown under what the device gives it FOR: of one SA it gives the direction, the SPI, the protocol and the status, and the
+algorithms, the counters and the age are its tunnel's. What is not given is named, a number the MIB has no name for is
+shown alone, and a Cisco lists a tunnel only while it is up, which is said, or an empty list would read as all being well.
+
 **Traffic is this window's own** (`internal/native/traffic.go`, `pkg/traffic`, `Lifecycle.ReadTraffic`): what goes
 through each port of a device and how much of its speed that is, both ways apart, with the errors as a share of the
 packets. It reads while the view is drawn and stores nothing; a reading long after the last begins again, or the
@@ -880,6 +887,14 @@ and a table stop at a number of rows, at 40 KB or at 45 seconds, with what was r
 is written by whoever configures the device and must read as data. Standard output is the protocol's alone:
 `mcpCommand` keeps the real one for the transport and points `os.Stdout` at stderr before anything else runs.
 
+**A large network is asked a part at a time, and read whole** (`internal/mcpserver/scope.go`, `problems.go`,
+`internal/app/agenthealth.go`). `problems` is every anomaly in one call by severity: what the map's layers find, what
+the devices run on, the alerts nobody acknowledged; what could not be read is in `unknown`, since nothing wrong and
+nothing read look the same. A site, a group or a kind narrows what is SAID, never what is read: a tunnel of one site
+is told by the device at its other end. A reading is kept twice as long as it took and answers for fewer layers. The
+settings document is read once for all the targets (`identitiesOf`): read for each, 500 devices took 44 s to say
+which are at one site, all of it JSON, and take 1.6 s.
+
 **The MIBs are the window's as they are now, and judged only as far as asked.** That process loads them at the first
 question and compares every file's size and time with the last load's before the others (`mibStamp`), at most every two
 seconds: the folder's own time does not move when an import writes a module over the old one, and the old one went on
@@ -899,11 +914,21 @@ of sources is NO condition, so nothing granted is answered before anything is as
 say so, since an empty journal reads as a quiet network. The calls themselves stay out of the journal, whose caps
 they would fill.
 
-**A map is made for the agent as for the window, and outlives the question** (`internal/app/agentplaces.go`): the port
-map and the topology run the Network tab's scans over granted devices only, following no neighbour, one scan at a
-time. A Cisco switch is read VLAN by VLAN, longer on a large one than a call may take, so the scan goes on when the
-question gives up (`ErrStillScanning`) and is found by the same question asked again; kept two minutes, it is given
-only after the grant has been read again.
+**A port map is made for the agent as for the window, and outlives the question** (`internal/app/agentplaces.go`):
+the Network tab's scan, over granted devices only, one at a time. A Cisco switch is read VLAN by VLAN, longer on a
+large one than a call may take, so the scan goes on when the question gives up (`ErrStillScanning`) and is found by
+the same question asked again; kept two minutes, it is given only after the grant has been read again.
+
+**The network map the agent is given is the window's, said** (`internal/app/agentmap.go`,
+`internal/mcpserver/map.go`): drawn by `topology.Draw` and the layers' own functions from the granted devices alone,
+a neighbour that is not one being only named; where each device is; what is wrong with any of it, with the reading
+that shows it; and what the network depends on (`topology.WeakPoints`, which the window's list is too). A layer is
+read when it is asked for, since each is a round of the devices, and what a layer says of a link sits on that link
+and never in a list beside it. A link the spanning tree holds closed is said to be as it should be, or an agent
+reports it as the fault. The notes of a target are not given: they are written for the person themselves.
+`network_path` is `routes.Follow`, as the map's path is, and stops where it reaches a device that was not granted.
+What both say of the map belongs in `pkg/topology`, never in the window: a rule written twice is a map that says one
+thing and an agent that says another.
 
 Settings > Agent is the native window's alone (`internal/native/agent.go`): the switch, the targets, the agents found
 on the computer, the command and the configuration to paste, the newest calls. It is written as it is ticked, never
@@ -921,7 +946,15 @@ once it has been seen to obey. The conversation is the model's, so a window clos
 and is written nowhere; the process ends when its standard input does, so none outlives SnmpLens.
 It is asked about what is on screen as well (`assistantask.go`): a trap, an event, a result, a monitoring session or a
 node of the tree is attached to the question, shown above it by its name and sent with it, 24 KB at most, in a block
-nothing a device wrote can end. The entry is not drawn where no agent was found.
+nothing a device wrote can end. The entry is not drawn where no agent was found. On the network map it is in
+the menu of a device, a link, a group and the background, and beside what is described (`topoask.go`): it sends what
+the map knows, the real names in Anonymous Mode too, since nothing that leaves the window is masked.
+
+**Where the person is goes with each question** (`assistantscreen.go`): the tab, what is chosen, the filters, the
+period, 6 KB at most, in a `<screen>` block nothing a device wrote can end. The line above the question says it, opens
+on the very text that is sent, and its cross leaves it out until it is put back. **The devices an answer names are
+under it** (`assistantnames.go`), found among the targets and the map's devices as whole words once the answer has
+ended: one leads to the map when it is on screen, else to its sheet, and nothing the agent writes says where.
 
 **What it proposes is a call the window draws, and the window writes** (`internal/agent/propose.go`,
 `internal/mcpserver/drafting.go`, `internal/native/proposal.go`). The panel receives every call with its whole input,
@@ -929,8 +962,11 @@ so `mib_propose` and `preset_propose` need no channel back: the agent's process 
 `mib_check` and `preset_check` do, and writes nothing, and the panel draws a call that ended well as a card. Its
 button puts a correction in the editor as one undoable edit, over the text as it is THEN — each passage found exactly
 once or nothing is written — and unsaved; or adds the preset to the library through `Lifecycle.AddPreset`, which
-validates it again and never writes over a file. The proposing tools are offered by `mcp --assistant` alone: anywhere else nothing
-would show them. The agent reads the editor's DRAFT when there is one (`AgentReader.MibFile`), so the draft is flushed
+validates it again and never writes over a file; or has the map looked at another way (`map_view_propose`, a ready
+view or its settings and a device to go to), which is the person's to accept too: the map is theirs, and a view
+changes what they were looking at. The words it may use are `agent.MapViews` and its neighbours, held to the window's
+own lists by a test. The proposing tools are offered by `mcp --assistant` alone: anywhere else nothing would show
+them. The agent reads the editor's DRAFT when there is one (`AgentReader.MibFile`), so the draft is flushed
 before a question goes, and what became of a proposal is said in a line before the next question. `preset_format` is
 prose beside a schema: a test holds it to every widget kind and shape, and its example to `preset.Validate`.
 
@@ -982,6 +1018,11 @@ shell's profile adds, which is where nvm's node and `~/.local/bin` are. A Flatpa
   `iana-enterprises.yml` runs the script monthly and keeps one issue (`tools/watchissue.mjs`, which
   `tools/gomibwatch.mjs` shares) saying how the registry differs; taking it is running the script and a pull
   request, since the file is what the binary embeds.
+- `pkg/oui/` — who made a network card, by the first half of its address: the IEEE's three registries reduced to prefix and
+  name (`oui.tsv`, embedded, read once on first use), the longest prefix winning. Written by `node tools/oui.mjs` and nothing
+  else, which leaves out the postal address the registries list beside each name, and which is run when a release is
+  prepared; `tests/oui.test.mjs` holds the table to its order and its bounds. `Made` says that an address was made up
+  (its second bit), as a telephone's on Wi-Fi and a virtual machine's are, and those have no maker.
 - `pkg/netaddr/address.go` — address handling shared by `pkg/snmp` and `pkg/network`. `NormaliseTarget` strips
   the brackets people paste around an IPv6 literal, because gosnmp adds its own via `JoinHostPort` and
   `[[::1]]:161` fails naming neither; zones (`fe80::1%eth0`) are kept. `SplitTarget` reads a port the target
@@ -1271,6 +1312,10 @@ bridges for. And the capabilities are read telephone and access point FIRST: a d
 its PC port, and read bridge-first it was a switch, which made its port an uplink. `pkg/topology`'s `kindOf` reads
 them in the same order.
 
+**An aggregate is one port, and its cables are where its neighbour is heard.** The addresses are learnt on the aggregate and
+LLDP speaks on each member, so `ifStackStatus` is read and an aggregate takes its members' neighbour (`Port.Members`):
+without it the port to the core had no neighbour and every station of the building on it.
+
 A switch knows MACs, not IPs, so the ARP caches of devices the person picks — the routers and layer-3 switches that
 route for its stations — are read too, each with its own identifiers (`buildPortMapRequest` goes through
 `getEffectiveSettings`). Reverse DNS runs sixteen at a time, 1.5 s each, at most 1024 addresses.
@@ -1323,14 +1368,49 @@ layout goes over what is linked only, the others in rows, or the devices without
 corner. The drawing grows with its devices, what is on it kept as arranged (`grow`), and a name too small to be read is
 not drawn: every target is on a map by default, and hundreds of them are drawn at every frame.
 
-**Its devices are gathered by network** (`topology.Networks`, `toponets.go`, `topogroups.go`). A device is in the network
+**Its devices are gathered by one thing at a time** (`topogather.go`, `netMap.Group`, `design/map-groups.md`): their network,
+their site, their VLAN, the switch they hang from, their role, the group of their target, or nothing. `p.groups`, `groupAt`
+and `groupOf` are what the outlines are drawn around, by a key: a network's is its prefix, any other's is `mapKey(by, id)`,
+so a name given to a site is kept beside the networks'. `p.nets`, `netAt` and `netOf` stay the true networks, which the
+paths, the search and their layer read. Each gathering has places of its own (`netMap.Others`, exchanged by `showView`),
+the infrastructure's apart. A site is read by `topology.Sites`: written on the target, else sysLocation, free text in which
+the cables say which end names the site (`siteIsLast`), else what the device is plugged into. A device whose group changed
+is given a place again (`strays`), unless a hand put it there. Gathered by VLAN, the VLANs are read and taken off the links
+again before anything is drawn: `m.reads` says what is asked, `m.layer` what is drawn.
+
+**A group is folded into one bubble, and only the drawing knows** (`topofold.go`, `netMap.Folded`). `sift` puts a node of kind
+`foldKind` in `p.graph` for it, its devices `held` by that, so whatever flies to a device or draws from one goes through
+`drawnAs`; `p.all`, and what is worked out from it, does not change. The links keep the devices they are between: `laid()` is
+the graph with their ends at the bubbles, for the layout, `ends()` where one is drawn, and `endsOf` has their threads leave from
+the bubble. Its devices keep their places in `Spots`, moved with it (`followFolds`), so opening is taking the key out. Under the
+pointer a bubble is its GROUP and never a device (`nodeAt`). The map's keys are function keys (`mapKey`: F8 the next problem, F9 a
+fold), since a letter with no focus filter also arrives while a field is typed in.
+
+**A map may be a part of another** (`topochild.go`, `design/linked-maps.md`): it keeps which part, never which devices, and
+`partOf` finds them on the graph of the map it comes from at every `redraw`, before the layers are drawn, which are then cut
+to it (`cutOut`). `devicesOf` answers for the map shown alone when that is a part. What decides who is on it is the whole
+map's: `Told`, `HideHeard`, `Followed`, and the whole graph for the sites, since where a device is is read from the others.
+What asks for the map's settings asks `lineage(m)[0]` for those.
+
+`p.all` is the map shown and `p.entire` the outermost one, layers included: a path is followed over the second and drawn on the
+first, which `p.byID` and `p.node` tell apart. A map gone to by a cable, a path or a search is gone to with `jump`, which
+remembers the one left (`mapCame`), and never with `showMap` alone; one that goes to a map after the frame's `redraw` has the
+graph of the last one placed on it unless it is drawn again there. `farPart` is the map of a device a cable leads to: the
+outermost one on which the two ends are apart, or a floor of Paris would have a map for one device of Lyon. A search reads the
+other maps on a page of its own (`readPage`, a copy of `topoPage`), 4 ms a frame, so what `partOf` and `gather` write must stay in
+the page's own fields.
+
+**The maps are written as they are changed** (`topokeep.go`): a write that failed is tried again and the line under the map says
+so, and `keepMapsNow` writes on the window's goroutine at its `DestroyEvent`, after the write under way, since `os.Exit` follows.
+
+**The networks are found from the addresses** (`topology.Networks`, `toponets.go`, `topogroups.go`). A device is in the network
 of the address it is ASKED at, or heard at, by its own mask, else the narrowest one another device gave around it, else a
 /24 or /64 marked `Assumed`; one asked at loopback, as the simulator's are, goes by its own addresses, and among several by the
 network most of the switches and routers linked to it are in: a core has an address in every network, and the largest
 one is its users'. Networks' names never meet (`drawTags`): one that would is written without its addresses, or under
 its network, or, the smallest networks' first, not until the map is seen from nearer. The names given are
-the document's, by prefix, and so the same on every map. `layOutNetworks` lays each network out by itself and the
-networks as blocks, and runs again only when `anew` says so: never once a device has been placed by hand (`mapSpot.Hand`).
+the document's, by key, and so the same on every map. `layOutNetworks` lays each group out by itself, a large one in fans
+around what its devices hang from (`fans`), and the groups as blocks, and runs again only when `anew` says so: never once a device has been placed by hand (`mapSpot.Hand`).
 What changes is seen moving (`topomotion.go`): `p.pos` is where a device IS and `motion.at` where it is drawn meanwhile,
 so nothing but the drawing reads the second, and a frame is asked for only until `motion.until`. A test holds a map
 `Still`, or what it clicks is on its way.
@@ -1354,12 +1434,28 @@ shape, each cut in pieces. A device is a picture made once per look and drawn as
 `topoLarge`, where making the picture costs more. An icon keeps its operations (`icon/lines.go`). Whatever is added per
 device or per link is added to one of those, and a colour or an opacity is rounded, or each is a shape of its own.
 
+**What is under the devices is on tiles** (`topotiles.go`), as a road map's: with five hundred devices, working the outlines
+and the links out again was two thirds of the card's time at every frame. A tile is known by a sum of all that is in it,
+drawn as shapes when it is new, then painted by a goroutine as Gio would draw it and put as a picture. That holds only if
+the map moved is the same to the last bit, so it moves by whole pixels (`mapPlace`) and what goes on a tile is given from
+the map's corner (`on`), never from the canvas (`at`). The wheel goes to its zoom by degrees (`zoomBy`): the tiles there
+are, or those painted ahead for where it is going (`paintAhead`), are stretched meanwhile, and only while nothing else moves.
+In a page nothing is painted, a page having one thread. **Nothing large is drawn in a round clip**: Gio masks everything in
+one on its own, through a picture of its own. A dialog or a card is a rounded fill (`kit.Fill`, by its corners when it is
+large) under a plain clip, and what would reach its corners is covered (`kit.Corners`).
+
 **A network is moved as a body among others** (`toposway.go`): what is held is where the pointer is, what is linked to it
 is pulled, and those that would be over another are pushed apart by their outlines. `p.rest()` ends it: it settles, writes the
-places, `Hand` for what was held alone. Whatever changes the map or its layout calls it first. The shapes (`toposhape.go`)
+places, `Hand` for what was held alone. What was placed by hand is `fixed`: only what is held moves it, until it is let go of,
+and what is dropped over it is what `yields`. Whatever changes the map or its layout calls it first. The shapes (`toposhape.go`)
 place blocks, networks or devices, from `trees`, whose root is the nearest to all the rest; the organic one starts from the
 star, or its links cross. A joined line (`topothread.go`) is all the links between two networks, and what it is between is
 `threadEnd`: a network, or a device in none.
+Where a device is in its site (`topology.Places`, `topofloor.go`) is three more groupings, floor, room and rack: what nobody
+says is a group of its own, never a guess, and a rack is a block the layout leaves as it is (`block.stacked`). A start chosen
+by a person (`netMap.Starts`, `topostart.go`) goes
+to `trees` through the layout alone, never from `ranksOf`, or what is behind a device would change with the drawing; `From`
+is what the last layout really started from, which is what is marked.
 
 **What runs along a link is what its port counts** (`toporates.go`, `Lifecycle.ReadPorts`, `pkg/traffic`): the octets and
 the speed of one end of each link, by its ifIndex, which `topology.Heard` and `Behind` keep for that (`Link.AIndex`,
@@ -1369,15 +1465,86 @@ coloured on its own side (`topoload.go`, `laned`); packets a port threw away (`F
 is; and a real speed written by hand is the PORT's (`netMaps.Speeds`, by device and port), so the same on every map and in
 the formula "Keep watching" gives a session (`realUseFormula`).
 
+**The map can be in a window of its own** (`mapwindow.go`, `design/map-window.md`), and is drawn in one at a time: the tab
+says where it went. Both windows lay out the one `ui`, each from its own goroutine and under `ui.frames`, and the map's
+swaps in a theme of its own (`Theme.Twin`), since what a theme knows of the pointer and the size is one window's. Nothing
+is asked of a window under that lock (`mapWindow.ask`, done by the window's goroutine once the frame is over): on macOS
+Gio's `Perform` waits for the main thread, which may be giving the other window its frame. Whether the map is part of what
+is being laid out is `mapHere`, never the tab chosen. What the map opens elsewhere (a sheet, the events) opens in the main
+window, which is raised where a program may do so. A browser page has one canvas, and no such button.
+
+**The map's toolbar is one line and three panels** (`topobar.go`, `design/map-toolbar.md`): how it is drawn, what is drawn
+over the links, what is asked of it, and a gear for the rest. Something new goes in the panel whose question it answers,
+never beside them: a button that comes and goes moves the map. A layer's colours are explained under its switch
+(`legendOfLayer`), the whole legend being for a picture and a map alone on a screen (`wholeLegend`); what a layer finds
+wrong is on the line under the map (`statusParts`), whose height does not depend on what it says. A panel is
+`kit.Popover`, which leaves the bar out of the area whose press closes it.
+
+**A view is a name for how a map is looked at** (`topoviews.go`, `design/map-views.md`): the grouping, the infrastructure
+alone or not, the shape, the layers, the traffic, joined links and folds, never which devices there are nor where. Ten are
+in the program (`readyViews`), a person's own in `netMaps.Views`. `look` goes through `showView`, `setLayer` and `setTraffic`,
+as the buttons do, so each grouping keeps its arrangement; whatever a new setting of the map adds belongs in `mapView`,
+`viewNow` and `is`, or a view kept with it comes back without it.
+
+**A map is exported as it is drawn** (`topoexport.go`, `topodrawio.go`, `design/map-export.md`): a PNG of the size
+asked, with or without a background, an SVG, a draw.io diagram or its devices and links as CSV. The preview and the
+picture are `drawSheet` at two sizes, over the canvas's own `topoDraw`, on a copy of the page put back afterwards: whatever
+`topoDraw` keeps from one frame to the next is reset there, or an export changes what the pointer is read against. A
+picture is drawn in tiles, a graphics card having a largest texture, and a transparent one is divided by its opacity in
+linear light, as Gio multiplied it.
+
 **What is on the map and what is drawn of it are two graphs** (`sift` in `topocore.go`): `p.all`, and `p.graph`, which
 leaves out what the infrastructure view folds into a switch (`foldOf`) and what an isolation hides (`topofocus.go`).
 Whatever asks about the network reads the first — paths, weak points, counts, the legend — and whatever draws or points
 the second, `drawnAs` giving the device that stands for one not drawn. The infrastructure has places of its own
-(`netMap.Other`, exchanged by `showCore`), or arranging it would undo the whole map; an isolation has none, and writes no
+(`netMap.Others`, exchanged by `showView`), or arranging it would undo the whole map; an isolation has none, and writes no
 place. What stops with a device (`cutsOf`) is what no longer reaches the largest part left, by the links known and not
 lost. The right button both moves the map and opens its menu (`topomenu.go`), told apart when it is let go of. The menu
 is drawn by the shell and not by the page: a `kit.Menu` places itself in the window, where the pointer pressed. What is
 chosen, gone to or under the pointer in a list is lit by one file (`topomark.go`).
+
+**A layer is something else drawn over the same map** (`topolayers.go`, `Lifecycle.ReadLayers`, `design/map-layers.md`),
+switched on map by map (`netMap.Layers`), off until asked for, and nothing is asked of a device for one that is off. The
+first is the VPN tunnels (`topovpn.go`, `topology.AddTunnels`, `vpn.Summary`). A tunnel is a `Link` with a `Tunnel` and
+is no cable: whatever counts, sizes, colours or joins links leaves it out. `Link.Passable` says that something goes
+through a link, which one that is down does not let; and `Link.Over` that cables already join its two ends, so it is no
+second way: the weak points and what stops with a device read both. Which device is at the other end is the one with the
+address, else the one whose networks are this one's the other way round, when there is one alone; never the first found.
+A Cisco drops a tunnel from its tables when it falls, so what was listed is remembered (`Summary`, `Unlisted`). A path
+goes through a tunnel by its interface or, for a crypto map, which no routing table shows, where the address would
+leave for the Internet (`routes.Tunnels`).
+
+**A layer has the same four parts**: `pkg/layers` reads a walk into what is kept of a device (`Said`, a pointer a layer,
+`Nothing` when it has none of the tables), a file of `pkg/topology` joins what two ends say with the graph, `layerReaders`
+says what is walked, and `mapLayerList` with `layerWords` and `layerRows` what the panel shows. The cabling is the second
+(`pkg/layers/links.go`, `topology.AddCables`, `topocables.go`): what a cable is comes from whichever end says it, never
+guessed. `p.lookOf` is the one place that says how a link is drawn, for the canvas and the SVG alike; the order in which
+the layers colour it is there. What is wrong with a link is a `linkFault` whatever layer says it, listed by `harm`;
+`topospot.go` lights the one thing of a layer that is asked for, a VLAN or a spanning tree, the rest standing back; and
+`topobadge.go` writes over a device what the layers say it is. A link the spanning tree closes is dashed whatever colour
+another layer gives it (`shut`). A routing session (`topology.AddSessions`, `toporouting.go`) is, like a tunnel, a
+`Link` that is no cable, so what counts or sizes cables asks `Link.Wired`, never whether it is a tunnel; it is drawn on an
+arc, and `p.lineOf` is the one place that says where a link runs, for what draws it and for what finds it under the
+pointer. OSPF and EIGRP drop a neighbour they lost from their tables, so it is remembered a week as a Cisco's tunnels are
+(`Routing.Remember`).
+
+**The services are no links** (`pkg/layers/services.go`, `topology.AddServices`, `toposervices.go`): who asks what of whom is
+a list beside the graph, a badge over each server, and lines for the one service or the one device chosen (`askedLines`).
+What a device was configured with and what is seen by its sockets are kept apart (`Ask.Seen`), and the words follow: LDAP,
+Kerberos and Zabbix are in no MIB. The time is never known by the port listened on, since every client listens on 123. The
+tables of connections are bounded (`walkSome`, `snmp.ErrNextRoot`), and RADIUS, which is only counted, needs two readings to
+say that a server stopped (`Services.Against`). A server outside the map is a node (`KindServer`, or `KindSelf` for this
+computer), which `farEnd` keeps out of every count of devices.
+
+**Everything that is plugged in is neither devices nor links** (`pkg/layers/plugged.go`, `topology.MachinesOf`,
+`topoplugged.go`): a list beside the graph of what the switches have learnt and no device of the map is, each machine on the
+one port with nothing known behind it, with the addresses the ARP caches have for it. A count over each switch, and the
+machines themselves around the one chosen, over the map and at a least size (`machinesSeen`), or they would be nobody's to
+read from far. What is learnt on a port that leads to another switch is dropped once the graph has said which those are
+(`Machines.Onwards`), in a copy of what is kept, as `layersRead` does: it is most of what a large network says. Their names
+are asked of the DNS in the background and kept in memory alone (`NameMachines`), and nothing is sent to them but when the
+person asks (`TryMachines`). `leadOf` takes an aggregate for one port, by its members: LLDP names the neighbour on the cables
+and the addresses are learnt on the aggregate.
 
 ## Backup and restore
 
@@ -2229,9 +2396,20 @@ their network (`Device.Network`), their site and whether they are `Quiet`. A sit
 beside itself is given other sites and another name (`newcomers`), or two networks would be on one subnet. A
 router's port takes its address on the subnet it is plugged into (`Wiring.LAN`), and a device of a network has only the
 neighbours cabled to it (`Wiring.Only`): those its model invents would each be one more node on the map. Its routers
-have each other's subnets as OSPF would give them (`Wiring.Routes`, `routing.go`), a port cabled to another site's switch
+have each other's subnets as OSPF would give them (`Wiring.Routes`, `routing.go`) and the OSPF, BGP and VRRP tables that go with them (`ospf.go`: a branch of thirty devices or
+more has a second router, and with outages one cable has an MTU at one end that is not the other's), a port cabled to another site's switch
 taking an address there, so that an address is followed from one site to another. A Quiet device speaks neither LLDP nor CDP and its switch names nobody on that port,
-though the MAC is learnt there. **Nothing is done a device at a time**: `secrets.SetMany` and `GetMany` write and read
+though the MAC is learnt there. With `NetworkSpec.VPN` some sites are joined to the head office by a tunnel
+(`Device.VPN`, `tunnels.go`), one in three by nothing else: `PlanBench` works out both ends of each, so that they say
+the same thing, and its routes. **What a cable comes to is worked out from both of its ends** (`cabling.go`): the speed they
+agree on, fibre where each has a cage for a module, the cables that work as one (`Link.Bundle`), what is wrong with it
+(`Link.Fault`), and a spanning tree over the switches, so that a ring has one end closed where nothing is learnt.
+`ports.go` has each switch say it, an aggregate being one bridge port in the place of its own. Its first Linux server watches
+over it and its first Windows server has its directory (`services.go`): the others say in the MIBs they have that they ask
+them, or are connected to them, and with outages one switch was never told that the time server was replaced
+(`Device.Old`) and has on its last port a small switch that says nothing of itself (`Wiring.Crowd`). The stations a switch has
+learnt are drawn from the PORT (`stationMAC`), some with a real maker's prefix, so that what a switch has learnt and what the
+routers' ARP caches have are the same machines whatever is cabled. **Nothing is done a device at a time**: `secrets.SetMany` and `GetMany` write and read
 the store once (each `Set` rewrites and syncs the whole file: 500 were most of a minute), the bench is planned once and
 the devices start in parallel, under the simulator's lock, which is why the window keeps the job's progress itself
 (`simNets`, outside `simDialog`, which is made anew at each opening) and draws a card before the devices are listed.

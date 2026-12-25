@@ -75,9 +75,27 @@ is the map's, and is undone as laying out again is.
 as if by a spring; the others make room, and none is left over another. A device alone does the same among those of its
 network. What is let go of settles in under a second. Only what was held is said to be placed by hand.
 
+**What somebody placed stays there.** Dropped over a device or a network placed by hand, what was held is put beside it,
+and the other does not move: arranging thirty devices one by one moved those done first. What goes by still pushes it, for
+as long as it is held there. Two things move it: laying the map out again, which Undo brings back, and opening a folded
+group that was itself placed by hand, which has to have the room.
+
+**What is arranged is kept, and the map says so** (`topokeep.go`). The line under it says "Saved", "Saving…" when that
+takes more than a second, and "Not saved" with why and "Try again" when a write failed: it is tried again every ten
+seconds by itself, and said aloud once. What is not written yet when the window closes is written then, after the write
+under way.
+
 **One line instead of many.** Fifteen telephones on a switch of another network are fifteen lines saying one thing.
 "Join links" draws a line between two networks instead, with how many links it is, how many of them are lost ("12/15"),
 and each of them with its ports in its details. It goes round the networks that are between the two.
+
+**Where it starts can be chosen**: "Lay out from here", in the menu of a device or a group (`topostart.go`), for the core
+the person thinks of, or the router the lines come in by. The map is laid out again from it, in any shape, and Undo brings
+back what was there. The start is marked on the drawing, in the accent colour when it was chosen; one that was found is
+marked in the shapes that show it, and pinned the same way. Each part of the map that no link joins to the others has its
+own, and the last chosen of two that are linked is the one. It is the drawing's and nothing else's: what is behind a device,
+what stops with it and which switch holds what are read from the links, as before. A device in a group has its group start,
+and one a switch holds in the infrastructure view has that switch start.
 
 ## What a network stands on
 
@@ -188,6 +206,11 @@ Nothing else is dimmed for as long as something is chosen: a device that stops m
 A field finds devices by name, address, vendor or network: the others stand back, and Return goes from one to the next.
 A device chosen has its links in the accent colour with the port at each end. Buttons zoom, for whoever has no wheel.
 
+## Layers
+
+What is not a cable, such as the VPN tunnels between two sites, is drawn over the map when a person asks for it:
+`map-layers.md`.
+
 ## One's own picture
 
 A PNG, JPEG or GIF of the backgrounds folder, through the gate the dashboards' pictures face (`pkg/imagegate`). The map
@@ -205,3 +228,4 @@ takes its shape, and the devices are placed on it by hand.
 - [x] 8. The infrastructure: shapes, sizes, names, and alone
 - [x] 9. The menu, a part alone, what is lost with a device
 - [x] 10. Traffic as a road map: hot spots, dropped packets, real speeds, a link watched
+- [x] 11. The layers, the VPN tunnels first (`map-layers.md`)

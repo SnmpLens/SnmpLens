@@ -60,13 +60,17 @@ type chatEntry struct {
 	done, failed bool
 	// about is what a question was attached to.
 	about string
-	copy  widget.Clickable
+	// screen is where the person was when they asked, "" when it was not sent.
+	screen string
+	copy   widget.Clickable
 	// proposal is a call that proposes something (proposal.go).
 	proposal *proposal
 
 	// blocks are the answer read as Markdown, readFrom what it was read from.
 	blocks   []noteBlock
 	readFrom string
+	// names are the devices the answer names, looked for once it is whole.
+	names []*namedDevice
 }
 
 type assistantPanel struct {
@@ -90,6 +94,8 @@ type assistantPanel struct {
 	// attached is what the next question is about (assistantask.go).
 	attached *attachment
 	detach   widget.Clickable
+	// screen is what goes with every question (assistantscreen.go).
+	screen screenSeen
 	// outcomes is what became of the proposals since the last question.
 	outcomes []string
 
@@ -186,6 +192,7 @@ func (u *ui) updateAssistant(gtx C) {
 		p.stopping = true
 		p.session.Stop()
 	}
+	u.screenUpdate(gtx)
 	if p.detach.Clicked(gtx) {
 		p.attached, p.focus = nil, true
 	}
@@ -205,6 +212,7 @@ func (u *ui) updateAssistant(gtx C) {
 			u.copyAs(gtx, e.text, u.tr.T("native.assistant.title"))
 		}
 	}
+	u.namesUpdate(gtx)
 	u.updateProposals(gtx)
 	if p.focus {
 		p.focus = false
@@ -234,6 +242,8 @@ func (u *ui) askAssistant(question string) {
 	p.question.SetText("")
 	entry := &chatEntry{kind: chatQuestion, text: question}
 	question = withAttached(question, p.attached)
+	screen, seen := u.screenSent()
+	question, entry.screen = withScreen(question, screen), seen
 	if len(p.outcomes) > 0 {
 		question, p.outcomes = strings.Join(p.outcomes, "\n")+"\n\n"+question, nil
 	}
@@ -308,6 +318,9 @@ func (u *ui) assistantSaid(gen int, e assistant.Event) {
 	case assistant.Done, assistant.Ended:
 		p.answering, p.stopping = false, false
 		for _, c := range p.entries {
+			if c.kind == chatAnswer && !c.done {
+				c.names = u.devicesIn(c.text)
+			}
 			c.done = true
 		}
 		if e.Kind == assistant.Ended {

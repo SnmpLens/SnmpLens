@@ -61,20 +61,24 @@ Taken on 2026-12-22.
 
 | Tool | What it answers | Step |
 |---|---|---|
-| `targets` | The granted targets: address, label, group, version, the profile's NAME | 1 |
+| `targets` | The granted targets: address, label, group, version, the profile's NAME; by name, site or group, in pages | 1, 10 |
+| `problems` | What is wrong in the whole network, the most severe first: the devices, the reading that shows it, since when | 10 |
 | `snmp_get` | Up to 50 objects by name or OID: the value as it came, and what it means (enumeration, duration, the object an OID names) | 1 |
 | `snmp_walk` | A subtree, a page at a time, every row named | 1 |
-| `snmp_survey` | The same objects on several devices at once, only the rows that match | 3 |
+| `snmp_survey` | The same objects on several devices at once, only the rows and the devices that match, numbers compared, counted | 3, 10 |
 | `snmp_table` | A conceptual table as whole rows, the columns read side by side, the INDEX decoded | 1 |
 | `mib_describe` | A name or an OID: kind, syntax, access, units, enumeration, description, what is below | 1 |
 | `mib_search` | Objects of the loaded MIBs by words of their names and descriptions | 1 |
 | `mib_find_module` | The modules a name or an OID finds, loaded or in the index, with their state | 1 |
 | `events` | The journal: traps, threshold and reachability episodes, by time, kind, source | 2 |
 | `sessions`, `session_data` | The monitoring sessions and the history of their readings | 2 |
-| `port_map`, `topology` | Which port a MAC or an address is behind, and the neighbours | 4 |
+| `port_map` | Which port a MAC or an address is behind | 4 |
+| `topology` | The network map: devices and where they are, links and what the layers asked for say of them, what is wrong, what the network depends on | 4, 9 |
+| `network_path` | The way an address takes from a device, by the routing tables, through the tunnels when asked | 9 |
 | `mib_source`, `mib_check` | A MIB file's text, and what is wrong with it, as it is or with corrections made | 6 |
 | `preset_format`, `preset_check` | How a dashboard preset is written, and whether one is valid, what it costs, what a device does not answer of it | 6 |
 | `mib_propose`, `preset_propose` | A correction, a module or a dashboard, shown to the person: the assistant alone has them | 6 |
+| `map_view_propose` | A way to look at the network map, and a device to go to: the assistant alone has it | 9 |
 
 **Propose to write**, on a switch of its own and by the assistant alone: `snmp_set_propose`, up to ten objects of one
 granted device in one SET. The agent's process reads what they are now and sends nothing. **Never**: the notification destinations and their secrets, the system service, backups,
@@ -134,6 +138,37 @@ reading "set ifAdminStatus.1 to down" must not meet an agent allowed to write. H
   while it is off by the agent's process and by the window.
 - [x] **8. The site**, how to connect each program and what an agent reading devices risks, then the release: v1.14.0.
   Step 2b comes when somebody needs it: it brings the agent nothing.
+- [x] **9. The network map as it has become** (`map-layers.md`, `map-groups.md`, `map-views.md`). The agent is given
+  what the window draws: the layers a question needs, the places, the problems with the reading that shows each, the
+  weak points, and the way an address takes. The Assistant is asked about a device, a link, a group, a path or the
+  whole map from where they are drawn, and proposes a view, which a button shows. A fifth question ready to ask
+  reviews the network.
+  - A layer costs a round of the devices, so none is read unasked, and traffic, two readings ten seconds apart, is a
+    layer like the others.
+  - What is plugged into each switch is not one of its layers: `port_map` says it, a switch at a time, with names.
+  - The exports, the window of the map and the views kept under a name are not tools: they are how a person looks
+    at the map, and an agent has the map itself.
+  - The notes a person wrote about a device are not given; the site, the floor, the room and the rack are.
+- [x] **10. A large network, and what the person sees.** Asked for on 2026-12-25 by the Assistant itself, used on a
+  simulated network of 502 devices: it had been refused the map of more than 500, had read the beginning of a list of
+  66 KB, and did not know what "here" was.
+  - **`problems` is one call.** What the layers of the map find, what the devices run on (disks, memory, processors,
+    a UPS on its battery) and the alerts nobody acknowledged, in one list by severity, with a summary that counts and
+    `unknown` that says what could not be read: an empty list beside a journal nobody keeps is no good news. Traffic
+    is two readings ten seconds apart, so it is there when it is asked for.
+  - **A part is asked by where, by group or by kind** (`internal/mcpserver/scope.go`), and the whole network is read
+    all the same: what is wrong with a site may be told by a device of another. A site is what the map calls one, the
+    place written in SnmpLens and else the device's own sysLocation; one that does not exist is answered with those
+    that do.
+  - **Up to 2 000 devices.** What was read is kept twice as long as it took, two minutes at least, and answers for a
+    question that asks fewer layers.
+  - **What is on screen goes with each question**, and is shown above it, where it can be read whole and left out.
+  - **The devices an answer names are buttons under it**, looked for among those SnmpLens knows: nothing the agent
+    writes says where a button leads.
+
+Not done, of what it asked for: what is EXPECTED of a port or a link (free, a backup, critical), so that a port down
+on purpose is not reported; what changed since a date, which needs the map to be kept over time; and how errors
+evolve, where only totals and a rate over ten seconds are read.
 
 ## The assistant
 
@@ -155,7 +190,8 @@ they signed it in.
   button applies it. The tools that propose are offered by `SnmpLens mcp --assistant` alone, since an agent connected
   from outside has no window to show a card in. What became of a proposal is told with the next question.
 - **What it is told of the window is what the person sends**: the trap, the rows or the file they ask about, shown
-  above the question before it leaves.
+  above the question before it leaves. And where they are — the tab, what is chosen, the filters, the period — in one
+  line that opens on the very text sent, with a cross that leaves it out from then on.
 - **Its name is the Assistant.** The program behind it is named in plain words where it is chosen, never in the
   panel's own name. Anthropic's page on Claude Code (code.claude.com/docs/en/legal-and-compliance, read on
   2026-12-22) says that running it inside one's product requires agreeing to its Commercial Terms of Service, with

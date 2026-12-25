@@ -31,8 +31,8 @@ func aSimulatedNetwork(t *testing.T, name string, devices, sites int) []app.Simu
 }
 
 func (f *fakeSimulator) CreateSimulatedNetwork(ctx context.Context, spec app.SimulatedNetworkSpec, progress func(app.SimulatedNetworkProgress)) (app.SimulatedNetworkMade, error) {
-	f.noteSim(fmt.Sprintf("network %s %d on %d quiet %v outages %v traps %v targets %v auto %v",
-		spec.Name, spec.Devices, spec.Sites, spec.Quiet, spec.Outages, spec.Traps, spec.Targets, spec.AutoStart))
+	f.noteSim(fmt.Sprintf("network %s %d on %d quiet %v outages %v vpn %v traps %v targets %v auto %v",
+		spec.Name, spec.Devices, spec.Sites, spec.Quiet, spec.Outages, spec.VPN, spec.Traps, spec.Targets, spec.AutoStart))
 	progress(app.SimulatedNetworkProgress{Done: 3, Total: spec.Devices})
 	if f.simHold != nil {
 		select {
@@ -123,16 +123,17 @@ func TestANetworkIsMadeAndDrivenFromItsCard(t *testing.T) {
 		t.Fatal("the form did not open")
 	}
 	s.wants(s.u.tr.T("native.simnet.formTitle"), s.u.tr.T("native.simnet.memory", "size", 40))
-	if !f.targets.Value || f.traps.Value || f.outages.Value {
+	if !f.targets.Value || f.traps.Value || f.vpn.Value || f.outages.Value {
 		t.Errorf("what a new network asks for: %+v", f.spec())
 	}
 	f.name.SetText("Lab")
 	f.size.Selected, f.want = slices.Index(netSizes, 50), 2
 	s.tick(&f.traps)
+	s.tick(&f.vpn)
 	s.frame()
 	s.push(&f.create)
 	s.settle("its progress", func() bool { j := s.u.nets.jobs["Lab"]; return j != nil && j.done == 3 && j.total == 50 })
-	if d.network != nil || !slices.Contains(s.app.simCalls(), "network Lab 50 on 2 quiet true outages false traps true targets true auto false") {
+	if d.network != nil || !slices.Contains(s.app.simCalls(), "network Lab 50 on 2 quiet true outages false vpn true traps true targets true auto false") {
 		t.Errorf("asked %q", s.app.simCalls())
 	}
 	s.frame()

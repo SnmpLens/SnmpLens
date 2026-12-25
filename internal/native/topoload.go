@@ -265,6 +265,34 @@ func (u *ui) wayParts(word string, f traffic.Flow) []func(C) D {
 	return parts
 }
 
+// mapLoads is how many links there are, of how many the traffic is known, and how many
+// are busy, nearly full or losing packets.
+type mapLoads struct{ cables, known, busy, full, losing int }
+
+func (p *topoPage) loads() (n mapLoads) {
+	rates := p.ratesNow()
+	for i := range rates {
+		r := &rates[i]
+		if !p.graph.Links[i].Wired() {
+			continue
+		}
+		n.cables++
+		if !r.known {
+			continue
+		}
+		n.known++
+		switch use := r.use(); {
+		case r.drops() >= dropsFrom:
+			n.losing++
+		case use >= fullUse:
+			n.full++
+		case use >= busyUse:
+			n.busy++
+		}
+	}
+	return n
+}
+
 // trafficLegend says what is read of the links, and what the colours mean, of
 // those there are.
 func (u *ui) trafficLegend(legend func(mark func(gtx C) D, text string) func(C) D) []func(C) D {
@@ -274,23 +302,7 @@ func (u *ui) trafficLegend(legend func(mark func(gtx C) D, text string) func(C) 
 	if !p.shown().Traffic || len(p.graph.Links) == 0 {
 		return nil
 	}
-	rates := p.ratesNow()
-	known, busy, full, losing := 0, 0, 0, 0
-	for i := range rates {
-		r := &rates[i]
-		if !r.known {
-			continue
-		}
-		known++
-		switch use := r.use(); {
-		case r.drops() >= dropsFrom:
-			losing++
-		case use >= fullUse:
-			full++
-		case use >= busyUse:
-			busy++
-		}
-	}
+	n := p.loads()
 	mark := func(use float64) func(gtx C) D {
 		return func(gtx C) D {
 			w, h, k := gtx.Dp(22), gtx.Dp(16), p.dp
@@ -300,27 +312,21 @@ func (u *ui) trafficLegend(legend func(mark func(gtx C) D, text string) func(C) 
 	}
 	var out []func(C) D
 	switch {
-	case known > 0:
-		out = append(out, legend(mark(busyUse-1), tr.T("native.map.trafficRead", "count", known, "total", len(rates), "time", p.flow.at.Format("15:04:05"))))
+	case n.known > 0:
+		out = append(out, legend(mark(busyUse-1), tr.T("native.map.trafficRead", "count", n.known, "total", n.cables, "time", p.flow.at.Format("15:04:05"))))
 	case p.flow.stop != nil || p.reading != nil || !p.flow.next.IsZero() && len(p.flow.rates) > 0 && p.flow.next.Sub(p.flow.at) <= trafficFirst:
 		out = append(out, th.Label(13, c.Muted, tr.T("native.map.trafficWaiting")).Layout)
 	default:
 		out = append(out, th.Label(13, c.Muted, tr.T("native.map.trafficNone")).Layout)
 	}
-	if busy > 0 {
-		out = append(out, legend(mark(busyUse), tr.T("native.map.trafficBusy", "count", busy)))
+	if n.busy > 0 {
+		out = append(out, legend(mark(busyUse), tr.T("native.map.trafficBusy", "count", n.busy)))
 	}
-	if full > 0 {
-		out = append(out, legend(mark(fullUse), tr.T("native.map.trafficFull", "count", full)))
+	if n.full > 0 {
+		out = append(out, legend(mark(fullUse), tr.T("native.map.trafficFull", "count", n.full)))
 	}
-	if losing > 0 {
-		out = append(out, legend(mark(fullUse), tr.T("native.map.trafficDrops", "count", losing)))
-	}
-	if known > 0 {
-		out = append(out, func(gtx C) D {
-			return th.Tip(&p.flow.hotTip, tr.T("native.map.hotTip")).Layout(gtx,
-				th.Button(&p.flow.hot, kit.Tertiary, tr.T("native.map.hot")).WithIcon("trending-up").On(p.board == boardLoad).Smaller().Layout)
-		})
+	if n.losing > 0 {
+		out = append(out, legend(mark(fullUse), tr.T("native.map.trafficDrops", "count", n.losing)))
 	}
 	return out
 }
@@ -342,10 +348,11 @@ func (u *ui) drawLoads(gtx C, at func(topoPoint) f32.Point, unit float32, taken 
 	for i := range rates {
 		r := &rates[i]
 		l := p.graph.Links[i]
-		if !r.known || !r.full() || p.threaded[i] || p.pos[l.A] == nil || p.pos[l.B] == nil {
+		from, to, ok := p.ends(&l, gtx.Now)
+		if !r.known || !r.full() || p.threaded[i] || !ok {
 			continue
 		}
-		a, b := beside(p.motion.at(l.A, gtx.Now), p.motion.at(l.B, gtx.Now), p.lanes[i])
+		a, b := beside(from, to, p.lanes[i])
 		line := []f32.Point{at(a), at(b)}
 		box, all := u.linePill(gtx, line, u.loadText(r), u.th.C.Bad, unit, taken)
 		if box.Empty() {
@@ -364,7 +371,7 @@ func (p *topoPage) hottest(most int, of func(topology.Link) bool) []int {
 	rates := p.ratesNow()
 	var out []int
 	for i := range rates {
-		if rates[i].known && of(p.graph.Links[i]) {
+		if rates[i].known && p.graph.Links[i].Wired() && of(p.graph.Links[i]) {
 			out = append(out, i)
 		}
 	}
@@ -465,6 +472,7 @@ func (u *ui) loadUpdate(gtx C) {
 	p := &u.network.topo
 	t := &p.flow
 	if t.hot.Clicked(gtx) {
+		p.setTraffic(true) // which it is about
 		p.showBoard(boardLoad)
 	}
 	if !p.shown().Traffic && p.board == boardLoad {
@@ -545,6 +553,7 @@ func (u *ui) watchLink(l topology.Link) {
 	t := &u.network.traffic
 	t.ensure()
 	t.watch = newWatch(device, cmp.Or(p.labels[device], device), []traffic.Port{port})
+	t.watch.aside = u.aside.drawing
 	if s, given := p.realSpeed(l); given {
 		if !from {
 			s[0], s[1] = s[1], s[0]
@@ -555,6 +564,12 @@ func (u *ui) watchLink(l topology.Link) {
 
 // linkDetails is a link: its ends, what goes through it, and its real speed.
 func (u *ui) linkDetails(l topology.Link) []layout.Widget {
+	if l.Tunnel != nil {
+		return u.tunnelDetails(l)
+	}
+	if l.Session != nil {
+		return u.sessionDetails(l)
+	}
 	p := &u.network.topo
 	t := &p.flow
 	th, tr := u.th, u.tr
@@ -563,14 +578,17 @@ func (u *ui) linkDetails(l topology.Link) []layout.Widget {
 	add := func(space unit.Dp, w layout.Widget) {
 		rows = append(rows, layout.Spacer{Height: space}.Layout, w)
 	}
+	var far []func(C) D
 	for _, end := range [][2]string{{l.A, l.APort}, {l.B, l.BPort}} {
-		row := u.mapDeviceRow(end[0])
-		add(0, func(gtx C) D {
-			return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
-				layout.Flexed(1, row),
-				layout.Rigid(layout.Spacer{Width: 8}.Layout),
-				layout.Rigid(th.Code(12, c.Text, cmp.Or(end[1], "?")).Layout))
-		})
+		for _, w := range u.endRows(end[0], end[1]) {
+			add(0, w)
+		}
+		if w := u.farButton(end[0]); w != nil {
+			far = append(far, w)
+		}
+	}
+	if len(far) > 0 {
+		add(4, func(gtx C) D { return kit.Flow(gtx, 8, far...) })
 	}
 	switch {
 	case l.Lost:
@@ -582,6 +600,9 @@ func (u *ui) linkDetails(l topology.Link) []layout.Widget {
 	default:
 		add(6, th.Label(12, c.Muted, strings.ToUpper(l.Protocol)).Layout)
 	}
+	rows = append(rows, u.cableDetails(l)...)
+	rows = append(rows, u.vlanDetails(l)...)
+	rows = append(rows, u.treeDetails(l)...)
 	_, _, _, watchable := p.watchable(l)
 	add(10, func(gtx C) D {
 		parts := []func(C) D{
@@ -591,7 +612,7 @@ func (u *ui) linkDetails(l topology.Link) []layout.Widget {
 		if watchable {
 			parts = append(parts, th.Button(&t.watch, kit.Tertiary, tr.T("native.traffic.watch")).WithIcon("activity").Smaller().Layout)
 		}
-		return kit.Flow(gtx, 8, parts...)
+		return kit.Flow(gtx, 8, append(parts, u.askChip()...)...)
 	})
 	add(10, func(gtx C) D { return th.Rule(gtx) })
 	names := [2]string{p.label(l.A, &u.anon), p.label(l.B, &u.anon)}

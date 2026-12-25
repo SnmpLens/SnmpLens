@@ -33,6 +33,10 @@ type FieldStyle struct {
 	Lines int
 	// Disabled draws it faded, and it takes no input.
 	Disabled bool
+	// Said is at its end, about what is typed: how many it finds.
+	Said string
+	// InBar is as high as what stands in a bar of one line.
+	InBar bool
 }
 
 // Field is a one-line text field over ed, which keeps what is typed.
@@ -46,6 +50,8 @@ func (f FieldStyle) Code() FieldStyle                { f.Mono = true; return f }
 func (f FieldStyle) Wrong(bad bool) FieldStyle       { f.Invalid = bad; return f }
 func (f FieldStyle) Wide(w unit.Dp) FieldStyle       { f.Width = w; return f }
 func (f FieldStyle) Off(disabled bool) FieldStyle    { f.Disabled = disabled; return f }
+func (f FieldStyle) Saying(s string) FieldStyle      { f.Said = s; return f }
+func (f FieldStyle) Tall() FieldStyle                { f.InBar = true; return f }
 
 // Rows makes it a field of several lines, the webview's <textarea>, showing
 // at least n of them; Enter starts a new line.
@@ -114,9 +120,20 @@ func (f FieldStyle) Layout(gtx C) D {
 					return f.ed.Layout(gtx, f.th.Shaper, typed, size, colourOp(gtx, c.Text), colourOp(gtx, selection))
 				})
 			}),
+			layout.Rigid(func(gtx C) D {
+				if f.Said == "" {
+					return D{}
+				}
+				gtx.Constraints.Min = image.Point{}
+				return layout.Inset{Left: 8}.Layout(gtx, f.th.Label(size-1, c.Muted, f.Said).Layout)
+			}),
 		)
 	})
 	call := m.Stop()
+	inner := dims.Size
+	if f.InBar {
+		dims.Size.Y = max(dims.Size.Y, gtx.Dp(BarHeight))
+	}
 	r := image.Rectangle{Max: dims.Size}
 	radius := gtx.Dp(4)
 	Fill(gtx, c.Bg, r, radius)
@@ -128,7 +145,7 @@ func (f FieldStyle) Layout(gtx C) D {
 		border = c.Accent
 	}
 	Outline(gtx, border, r, radius, gtx.Dp(1))
-	call.Add(gtx.Ops)
+	middle(gtx, call, inner, dims.Size)
 	// The whole box is the editor's: a click on its padding focuses it too.
 	defer clip.Rect(r).Push(gtx.Ops).Pop()
 	pointer.CursorText.Add(gtx.Ops)

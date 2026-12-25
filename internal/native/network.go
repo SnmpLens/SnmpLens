@@ -17,6 +17,7 @@ import (
 	"SnmpLens/pkg/routes"
 	"SnmpLens/pkg/snmp"
 	"SnmpLens/pkg/traffic"
+	"SnmpLens/pkg/vpn"
 )
 
 // networkSource is what the Network tab asks: a scan, a ping, a traceroute,
@@ -35,24 +36,26 @@ type networkSource interface {
 	Wake(mac, to string) ([]string, error)
 	ReadTraffic(ctx context.Context, device string, before *traffic.Reading) (*traffic.Reading, error)
 	ReadRoutes(ctx context.Context, device string, said func(read int)) (*routes.Table, error)
+	ReadVPN(ctx context.Context, device string, said func(read int)) (*vpn.Table, error)
 }
 
 // The Network tab's views, DiscoveryPanel.svelte's sub-tabs in its order,
-// with this window's IP scanner beside the discovery, its traffic and its routes
-// beside the port map and its tools at the end.
+// with this window's IP scanner beside the discovery, its traffic, its routes and
+// its VPNs beside the port map and its tools at the end.
 const (
 	netDiscovery = iota
 	netIPScan
 	netPorts
 	netTraffic
 	netRoutes
+	netVPN
 	netTopology
 	netPing
 	netTraceroute
 	netTools
 )
 
-var netViews = []string{"network.discovery", "network.ipScanner", "network.ports", "network.traffic", "network.routes", "network.topology", "network.ping", "network.traceroute", "network.tools"}
+var netViews = []string{"network.discovery", "network.ipScanner", "network.ports", "network.traffic", "network.routes", "network.vpn", "network.topology", "network.ping", "network.traceroute", "network.tools"}
 
 // scanTimeouts are the discovery's timeouts in seconds, 2 s first chosen.
 var scanTimeouts = []int{1, 2, 5}
@@ -103,6 +106,7 @@ type networkPage struct {
 
 	traffic trafficPage
 	routes  routesPage
+	vpn     vpnPage
 }
 
 func (p *networkPage) ensure() {
@@ -132,14 +136,20 @@ type netProgress struct {
 	ports *app.PortMapProgress
 }
 
+// networkBook is the target list, read again every few seconds.
+func (u *ui) networkBook(gtx C) *app.TargetBook {
+	p := &u.network
+	if p.book == nil || p.bookAt.IsZero() || gtx.Now.Sub(p.bookAt) > 3*time.Second {
+		p.book, p.bookAt = u.app.Targets(), gtx.Now
+	}
+	return p.book
+}
+
 // networkUpdate is what was pressed and typed since the last frame.
 func (u *ui) networkUpdate(gtx C) {
 	p := &u.network
 	p.ensure()
-	if p.book == nil || p.bookAt.IsZero() || gtx.Now.Sub(p.bookAt) > 3*time.Second {
-		p.book, p.bookAt = u.app.Targets(), gtx.Now
-	}
-	book := p.book
+	book := u.networkBook(gtx)
 	p.profiles = book.Profiles
 	for _, pr := range p.profiles {
 		if p.asks[pr.ID] == nil {
@@ -158,8 +168,12 @@ func (u *ui) networkUpdate(gtx C) {
 		u.trafficUpdate(gtx, book)
 	case netRoutes:
 		u.routesUpdate(gtx, book)
+	case netVPN:
+		u.vpnUpdate(gtx, book)
 	case netTopology:
-		u.topoUpdate(gtx, book)
+		if !u.aside.open {
+			u.topoUpdate(gtx, book)
+		}
 	case netPing:
 		u.pingUpdate(gtx)
 	case netTraceroute:

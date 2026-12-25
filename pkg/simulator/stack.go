@@ -118,6 +118,7 @@ var (
 	moduleHostResources = sysOR{".1.3.6.1.2.1.25.7.1", "The MIB module for managing host systems."}
 	moduleEntity        = sysOR{".1.3.6.1.2.1.47", "The MIB module for representing multiple logical entities supported by a single SNMP agent."}
 	moduleBridge        = sysOR{".1.3.6.1.2.1.17", "The Bridge MIB module for managing devices that support IEEE 802.1D."}
+	moduleMAU           = sysOR{".1.3.6.1.2.1.26.6", "Management information for 802.3 MAUs."}
 	moduleLLDP          = sysOR{".1.0.8802.1.1.2", "Management Information Base module for LLDP configuration, statistics, local system data and remote systems data components."}
 )
 
@@ -196,6 +197,9 @@ func (s stack) ifIndexFor(a netip.Addr) int {
 func addStack(o *objects, id Identity, s stack) {
 	if id.Wiring != nil {
 		s = s.cabled(id, *o)
+		if v := id.Wiring.Services; v != nil {
+			s = s.serving(v)
+		}
 	}
 	if id.Quiet {
 		s.lldp = nil
@@ -207,15 +211,24 @@ func addStack(o *objects, id Identity, s stack) {
 	addTCP(o, s)
 	addUDP(o, s)
 	addEtherLike(o, s.seed, s.ifs)
+	addAggregates(o, s)
 	modules := slices.Concat(standardModules, s.modules)
 	if len(s.entity) > 0 {
-		addEntity(o, s.entity)
+		addEntity(o, withModules(s.entity, s.ifs))
 		modules = append(modules, moduleEntity)
 	}
 	if s.bridge != nil {
 		addBridge(o, s, *s.bridge)
-		modules = append(modules, moduleBridge)
+		addMAU(o, s.ifs)
+		modules = append(modules, moduleBridge, moduleMAU)
 	}
+	if s.wiring != nil && len(s.wiring.OSPF) > 0 {
+		addOSPF(o, s)
+	}
+	if s.wiring != nil && s.wiring.Shared != nil {
+		addVRRP(o, s)
+	}
+	addServices(o, id, s)
 	if s.lldp != nil {
 		addLLDP(o, s, *s.lldp)
 		modules = append(modules, moduleLLDP)
@@ -244,6 +257,16 @@ func (s stack) cabled(id Identity, built []Object) stack {
 			f.inRate = 20_000 + 200_000*unit(s.seed+7700+n)
 			f.outRate = 20_000 + 200_000*unit(s.seed+7800+n)
 		}
+		if f.fibre, f.half = wire.Fibre, wire.Half; wire.Mbps > 0 {
+			f.speed = min(f.speed, wire.Mbps*1_000_000)
+		}
+		if wire.Half {
+			f.errorRate = max(f.errorRate, 1.5)
+		}
+	}
+	s.bundled()
+	if s.bridge != nil {
+		s.bridge = s.bridge.cabled(s.ifs, w)
 	}
 	if w.Mgmt.IsValid() && len(s.addrs) == 1 && len(s.routes) == 0 && !s.router {
 		old := s.addrs[0].prefix.Masked()
@@ -275,13 +298,19 @@ func (s stack) cabled(id Identity, built []Object) stack {
 		s.addrs = slices.Clone(s.addrs)
 		for i, a := range s.addrs {
 			if own := a.prefix.Addr(); own.IsPrivate() && !w.routed(id.Site, a.prefix.Masked()) {
-				b := own.As4()
-				b[3] += byte(id.Site)
-				s.addrs[i].prefix = netip.PrefixFrom(netip.AddrFrom4(b), a.prefix.Bits())
+				s.addrs[i].prefix = netip.PrefixFrom(id.ownOf(own), a.prefix.Bits())
 			}
 		}
 	}
 	for _, r := range w.Routes {
+		if r.Tunnel != "" {
+			// A tunnel that is an interface has routes; one a router's keys take the
+			// addresses into has none, and the way out is the default route's.
+			if i := slices.IndexFunc(s.ifs, func(f iface) bool { return f.ifType == ifTypeTunnel && f.ifName() == r.Tunnel }); i >= 0 {
+				s.routes = append(slices.Clip(s.routes), route{dest: r.Dest, ifIndex: s.ifs[i].index, proto: protoStatic, metric: 10})
+			}
+			continue
+		}
 		if i := s.ifIndexFor(r.Via); i != 0 {
 			s.routes = append(slices.Clip(s.routes), route{dest: r.Dest, nextHop: r.Via, ifIndex: i, proto: protoOSPF, metric: 10 * r.Hops})
 		}
@@ -736,12 +765,20 @@ func addEtherLike(o *objects, seed uint64, ifs []iface) {
 			fcs = Counter(f.errorRate*0.6, 0, Swing{Depth: 0.9, Period: 11 * time.Minute, Seed: seed + uint64(f.index)*16 + 3})
 		}
 		o.add(col(3), gosnmp.Counter32, fcs)
-		for _, c := range []int{4, 5, 6, 7, 8, 9, 10, 11, 13, 16, 18} {
+		for _, c := range []int{4, 5, 6, 7, 9, 10, 11, 13, 16, 18} {
 			o.add(col(c), gosnmp.Counter32, zero)
 		}
 		duplex := 1 // unknown: no link
-		if up {
+		switch {
+		case up && f.half:
+			duplex = 2
+			// Late collisions: what a cable set full duplex at its other end makes.
+			o.add(col(8), gosnmp.Counter32, Counter(0.9, 0, Swing{Depth: 0.8, Period: 9 * time.Minute, Seed: seed + uint64(f.index)*16 + 5}))
+		case up:
 			duplex = 3 // full
+		}
+		if !up || !f.half {
+			o.add(col(8), gosnmp.Counter32, zero)
 		}
 		o.add(col(19), gosnmp.Integer, Const(duplex))
 	}

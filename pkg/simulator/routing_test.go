@@ -84,7 +84,7 @@ func TestTheSitesOfANetworkReachEachOther(t *testing.T) {
 				out = append(out, t.Routes[i])
 			}
 			return out, len(t.Routes) > 0, nil
-		}, func(_ string, a netip.Addr) []string { return owners.Of(a) }, func(routes.Path) {})
+		}, func(_ string, a netip.Addr) []string { return owners.Of(a) }, nil, func(routes.Path) {})
 	}
 	longest := 0
 	for i := 0; i < len(n.Devices); i += 7 {
@@ -106,5 +106,65 @@ func TestTheSitesOfANetworkReachEachOther(t *testing.T) {
 	}
 	if longest < 4 || longest > 6 {
 		t.Errorf("the longest path is %s devices", strconv.Itoa(longest))
+	}
+}
+
+// Two routers of a subnet say the same of each other, the one that does not agree
+// on how long a packet may be exchanges nothing, and a large site has two of them
+// for one address.
+func TestTheRoutersOfANetworkMeet(t *testing.T) {
+	n := made(t, NetworkSpec{Name: "Campus", Devices: 200, Sites: 4, Outages: true, Seed: 3})
+	plan := PlanBench(n.Devices, n.Links)
+	const nbr, vrrp = "1.3.6.1.2.1.14.10.1.", "1.3.6.1.2.1.68.1.3.1."
+	states, own, stuck, shared := map[string]map[string]any{}, map[string]string{}, 0, map[string][]any{}
+	for i := range n.Devices {
+		d := &n.Devices[i]
+		if d.Wiring = plan[d.ID]; len(d.Wiring.OSPF) == 0 {
+			continue
+		}
+		v := viewOf(t, *d, "")
+		states[d.Name] = under(v, nbr+"6")
+		for a := range under(v, "1.3.6.1.2.1.14.7.1.1") {
+			if own[a] != "" {
+				t.Errorf("%s and %s are both at %s", d.Name, own[a], a)
+			}
+			own[a] = d.Name
+		}
+		for at, state := range under(v, vrrp+"3") {
+			shared[under(v, vrrp+"7")[at].(string)] = append(shared[under(v, vrrp+"7")[at].(string)], state)
+		}
+	}
+	for name, met := range states {
+		if len(met) == 0 {
+			t.Errorf("%s meets nobody", name)
+		}
+		for a, state := range met {
+			other := own[a]
+			if other == "" {
+				t.Errorf("%s meets %s, which is nobody", name, a)
+				continue
+			}
+			back := false
+			for b, s := range states[other] {
+				back = back || own[b] == name && s == state
+			}
+			if !back {
+				t.Errorf("%s says %v of %s, which says %v", name, state, other, states[other])
+			}
+			if state == ospfExStart {
+				stuck++
+			}
+		}
+	}
+	if stuck == 0 {
+		t.Error("none is stuck")
+	}
+	if len(shared) == 0 {
+		t.Error("no site has two routers")
+	}
+	for a, s := range shared {
+		if len(s) != 2 || s[0] == s[1] {
+			t.Errorf("%s: %v", a, s)
+		}
 	}
 }

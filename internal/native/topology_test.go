@@ -5,8 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"math"
-	"os"
-	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -83,7 +81,7 @@ func (s *shell) canvas() (corner, probe f32.Point) {
 func (s *shell) kept() netMaps {
 	s.t.Helper()
 	p := &s.u.network.topo
-	s.settle("the maps written", func() bool { return p.dirtyAt.IsZero() && !p.seenDirty && !p.saving })
+	s.settle("the maps written", func() bool { return p.dirtyAt.IsZero() && !p.seenDirty && p.keeping.writing == nil })
 	return readNetMaps(s.app.stateOf(mapsKey))
 }
 
@@ -97,7 +95,7 @@ func TestANetworkIsMapped(t *testing.T) {
 		t.Fatalf("before anything is read: %+v, asked %q", p.states(), s.app.netCalls())
 	}
 	s.wants("core", "10.0.0.5", "Not read yet: Refresh asks the devices.")
-	s.push(&p.setup)
+	s.fromPanel(p, panelMore, &p.setup)
 	p.depth.Choose(2)
 	s.frame()
 	s.push(&p.refresh)
@@ -105,7 +103,7 @@ func TestANetworkIsMapped(t *testing.T) {
 	if got := s.app.netCalls(); len(got) != 1 || got[0] != "map 10.0.0.1,10.0.0.5 hh links" {
 		t.Errorf("asked %q", got)
 	}
-	s.push(&p.setup)
+	s.fromPanel(p, panelMore, &p.setup)
 	want := map[string]mapState{coreNode: mapAnswers, accessNode: mapAnswers, phoneNode: mapHeard}
 	if got := p.states(); len(got) != 3 || got[coreNode] != want[coreNode] || got[accessNode] != want[accessNode] || got[phoneNode] != want[phoneNode] {
 		t.Errorf("states %v, want %v", got, want)
@@ -162,17 +160,13 @@ func TestANetworkIsMapped(t *testing.T) {
 		t.Errorf("zoomed in a notch: scale %v, the device moved from %v to %v", p.view.scale, under, at(accessNode))
 	}
 
-	fd := &fakeDialogs{path: filepath.Join(t.TempDir(), "m.svg")}
-	s.u.files = fd
-	s.push(&p.svg)
-	s.settle("the SVG", func() bool { return slices.Contains(s.said, "Saved to "+fd.path) })
-	b, _ := os.ReadFile(fd.path)
+	named, b := s.exportAs(p, exportSVG, func(e *mapExport) { e.part.Selected, e.titled.Value = 1, false })
 	svg := string(b)
-	if fd.asked[0].DefaultFilename != "network-map.svg" || !strings.HasPrefix(svg, `<svg xmlns="http://www.w3.org/2000/svg"`) ||
+	if named != "network-map.svg" || !strings.HasPrefix(svg, `<svg xmlns="http://www.w3.org/2000/svg"`) ||
 		strings.Count(svg, `<rect x="-`) != 2 || strings.Count(svg, `<circle r="`) != 2 /* the one chosen has a ring */ || strings.Count(svg, `stroke-dasharray="5 4"`) != 1 ||
 		!strings.Contains(svg, "<title>access-01 Gi0/2 — phone &amp; co Port 1 (LLDP)</title>") ||
 		!strings.Contains(svg, `scale(1.1)`) || !strings.Contains(svg, ">phone &amp; co</text>") {
-		t.Errorf("exported %q:\n%s", fd.asked[0].DefaultFilename, svg)
+		t.Errorf("exported %q:\n%s", named, svg)
 	}
 
 	// A press beside the devices lets go of the one chosen. Laid out again,
@@ -182,11 +176,11 @@ func TestANetworkIsMapped(t *testing.T) {
 		t.Errorf("a press beside the devices kept %q", p.selected)
 	}
 	put := *p.pos[coreNode]
-	s.push(&p.relayout)
+	s.fromPanel(p, panelLook, &p.relayout)
 	if *p.pos[coreNode] == put {
 		t.Error("laid out again, and the core stayed where it was put")
 	}
-	s.push(&p.undo)
+	s.fromPanel(p, panelLook, &p.undo)
 	if *p.pos[coreNode] != put || p.before != nil {
 		t.Errorf("undone: at %+v, was put at %+v", *p.pos[coreNode], put)
 	}
@@ -200,7 +194,7 @@ func TestANetworkIsMapped(t *testing.T) {
 			t.Errorf("Anonymous Mode shows %q", name)
 		}
 	}
-	if svg := p.svgOf(s.u.th.C, &s.u.anon, ""); strings.Contains(svg, "access-01") {
+	if svg := s.u.svgOf(s.u.th.C, ""); strings.Contains(svg, "access-01") {
 		t.Error("Anonymous Mode exports a name")
 	}
 }
@@ -253,7 +247,8 @@ func TestAMapIsReadAgain(t *testing.T) {
 	}
 	p.selected = accessNode
 	s.frame()
-	s.wants("access-01", "Does not answer", "request timeout", "Last answer:", "1 not answering", "lost link")
+	s.wants("access-01", "Does not answer", "request timeout", "Last answer:", "1 not answering")
+	s.panelWants(p, panelLayers, "lost link")
 
 	again()
 	if got := calls(4); got[3] != "map 10.0.0.1,10.0.0.5  links" {
@@ -322,7 +317,7 @@ func TestAMapShowsWhatIsNotAcknowledged(t *testing.T) {
 func TestThereAreSeveralMaps(t *testing.T) {
 	s, p := openMap(t)
 	s.app.picture = "rack.png"
-	s.push(&p.setup)
+	s.fromPanel(p, panelMore, &p.setup)
 	s.settle("the pictures", func() bool { return slices.Contains(p.pictures, "rack.png") })
 	first := p.shown().ID
 	s.push(&p.add)
@@ -344,12 +339,9 @@ func TestThereAreSeveralMaps(t *testing.T) {
 		raw, _ := json.Marshal(kept)
 		t.Errorf("kept %s", raw)
 	}
-	fd := &fakeDialogs{path: filepath.Join(t.TempDir(), "m.svg")}
-	s.u.files = fd
-	s.push(&p.svg)
-	s.settle("the SVG", func() bool { return slices.Contains(s.said, "Saved to "+fd.path) })
-	if b, _ := os.ReadFile(fd.path); fd.asked[0].DefaultFilename != "Rack-A.svg" || !strings.Contains(string(b), `<image href="data:image/png;base64,`) {
-		t.Errorf("exported %q:\n%.300s", fd.asked[0].DefaultFilename, b)
+	if named, b := s.exportAs(p, exportSVG, nil); named != "Rack-A.svg" || !strings.Contains(string(b), `<image href="data:image/png;base64,`) ||
+		!strings.Contains(string(b), `font-weight="bold" fill="#`+hexOf(s.u.th.C.Text)+`">Rack A</text>`) {
+		t.Errorf("exported %q:\n%.300s", named, b)
 	}
 
 	// All ticked again is every target, one added later too.

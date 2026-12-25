@@ -26,7 +26,12 @@ import (
 // to say; it fails the test after ten seconds.
 func (s *shell) settle(what string, done func() bool) (said []string) {
 	s.t.Helper()
-	deadline := time.Now().Add(10 * time.Second)
+	return s.settleIn(10*time.Second, what, done)
+}
+
+func (s *shell) settleIn(most time.Duration, what string, done func() bool) (said []string) {
+	s.t.Helper()
+	deadline := time.Now().Add(most)
 	from := len(s.said)
 	for {
 		s.frame()

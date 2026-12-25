@@ -1,7 +1,6 @@
 package native
 
 import (
-	"cmp"
 	"image"
 	"image/color"
 	"math"
@@ -47,6 +46,11 @@ func threadEndOf(id string, of map[string]string) threadEnd {
 
 func (e threadEnd) key() string { return e.net + "|" + e.node }
 
+// is says whether a device is at that end.
+func (e threadEnd) is(id string, of map[string]string) bool {
+	return e.node == id || e.node == "" && of[id] == e.net
+}
+
 func (t *mapThread) key() string { return t.a.key() + "|" + t.b.key() }
 
 // threadHit is where a thread is drawn on the canvas, to be clicked.
@@ -57,13 +61,14 @@ type threadHit struct {
 }
 
 // threadsOf are the links that leave a network, those that go to the same place
-// together. Those within a network, or between devices in none, are in no thread.
+// together. Those within a network, or between devices in none, are in no
+// thread, and nor is a tunnel or a session, which is not of the cables it goes through.
 func threadsOf(links []topology.Link, of map[string]string) []mapThread {
 	at := map[[2]threadEnd]int{}
 	var all []mapThread
 	for i, l := range links {
 		a, b := threadEndOf(l.A, of), threadEndOf(l.B, of)
-		if a == b || a.net == "" && b.net == "" {
+		if a == b || a.net == "" && b.net == "" || !l.Wired() {
 			continue
 		}
 		if a.key() > b.key() {
@@ -95,18 +100,19 @@ func (t *mapThread) from(l topology.Link, of map[string]string) bool {
 	return l.A == t.a.node
 }
 
-// joinLinks works out the threads of the map as it is now.
+// joinLinks works out the threads of the map as it is now: those of the links
+// of a folded group are, joined or not.
 func (p *topoPage) joinLinks() {
 	p.threads, p.threaded = nil, nil
-	if m := p.shown(); m.Joined && !m.HideNetworks {
-		p.threads, p.threaded = threadsOf(p.graph.Links, p.netOf), map[int]bool{}
+	if p.endOf = p.endsOf(); len(p.endOf) > 0 {
+		p.threads, p.threaded = threadsOf(p.graph.Links, p.endOf), map[int]bool{}
 		for j := range p.threads {
 			t, down := &p.threads[j], 0
 			for _, i := range t.links {
 				p.threaded[i] = true
 				rank := p.ranks[i]
 				t.behind += rank.behind
-				if rank.down == t.from(p.graph.Links[i], p.netOf) {
+				if rank.down == t.from(p.graph.Links[i], p.endOf) {
 					down += rank.behind
 				} else {
 					down -= rank.behind
@@ -313,7 +319,7 @@ func threadStyle(t *mapThread, c kit.Colours) (col color.NRGBA, dash, gap float3
 
 // drawThreads draws the threads under the devices, those of what is chosen over
 // the others.
-func (u *ui) drawThreads(gtx C, areas []mapArea, at func(topoPoint) f32.Point, unit float32, tiny bool, shown func(string) float64, lights *topoLines) {
+func (u *ui) drawThreads(gtx C, areas []mapArea, unit float32, tiny bool, shown func(string) float64, lights *topoLines) {
 	p := &u.network.topo
 	c := u.th.C
 	p.hits = p.hits[:0]
@@ -322,15 +328,14 @@ func (u *ui) drawThreads(gtx C, areas []mapArea, at func(topoPoint) f32.Point, u
 	}
 	byNet := make(map[string]mapArea, len(areas))
 	for _, a := range areas {
-		byNet[a.net.Prefix] = a
+		byNet[a.group.key] = a
 	}
 	described := p.threadNow()
 	if p.selected != "" || p.net != "" {
 		described = nil
 	}
 	rates := p.ratesNow()
-	seen := layout.FPt(gtx.Constraints.Max)
-	halo, plain, over := topoLines{seen: seen}, topoLines{seen: seen}, topoLines{seen: seen}
+	halo, plain, over := p.lines(gtx), p.lines(gtx), p.lines(gtx)
 	for i := range p.threads {
 		t := &p.threads[i]
 		a, b, ok := p.threadEnds(t, byNet, gtx.Now)
@@ -338,13 +343,15 @@ func (u *ui) drawThreads(gtx C, areas []mapArea, at func(topoPoint) f32.Point, u
 			continue
 		}
 		hit := threadHit{key: t.key()}
+		var line []f32.Point
 		for _, q := range threadLine(t, byNet, a, b, p.bent(gtx, hit.key, bendOf(t, byNet, a, b, topoPoint{p.w, p.h}, sideOf(i)))) {
-			hit.line = append(hit.line, at(q))
+			line = append(line, p.place.on(q))
+			hit.line = append(hit.line, p.place.at(q))
 		}
 		k, there := 0.0, 0.0
 		for _, j := range t.links {
 			l := p.graph.Links[j]
-			k = max(k, min(shown(l.A), shown(l.B)))
+			k = max(k, min(shown(l.A), shown(l.B), p.linkThere(l)))
 			there = max(there, p.motion.there(linkKey(l), gtx.Now))
 		}
 		k *= there
@@ -367,16 +374,16 @@ func (u *ui) drawThreads(gtx C, areas []mapArea, at func(topoPoint) f32.Point, u
 			if own {
 				lit = 1
 			}
-			u.glowLine(gtx, &halo, hit.line, float32(first)*thick, float32(last)*thick, thick, lit, hit.key == p.marks.gone.thread)
+			u.glowLine(gtx, &halo, line, float32(first)*thick, float32(last)*thick, thick, lit, hit.key == p.marks.gone.thread)
 		} else if lines == &over {
-			halo.narrows(hit.line, float32(first+5)*thick, float32(last+5)*thick, faded(c.Accent, 0.28*k), 0, 0)
+			halo.narrows(line, float32(first+5)*thick, float32(last+5)*thick, faded(c.Accent, 0.28*k), 0, 0)
 		}
 		if all := p.threadRate(t, rates); all.known {
-			u.laned(&plain, &over, hit.line, float32(first)*thick, float32(last)*thick, all, k)
-			u.runRate(lights, hit.key, hit.line, float32(first)*thick, float32(last)*thick, all, unit, k)
+			u.laned(&plain, &over, line, float32(first)*thick, float32(last)*thick, all, k)
+			u.runRate(lights, hit.key, line, float32(first)*thick, float32(last)*thick, all, unit, k)
 			continue
 		}
-		lines.narrows(hit.line, float32(first)*thick, float32(last)*thick, faded(col, math.Round(k*16)/16), dash*width/2*unit, gap*width/2*unit)
+		lines.narrows(line, float32(first)*thick, float32(last)*thick, faded(col, math.Round(k*16)/16), dash*width/2*unit, gap*width/2*unit)
 	}
 	halo.draw(gtx)
 	plain.draw(gtx)
@@ -510,13 +517,27 @@ func (u *ui) threadDetails(t *mapThread) []layout.Widget {
 	rows = append(rows, layout.Spacer{Height: 8}.Layout)
 	for _, e := range []threadEnd{t.a, t.b} {
 		if e.net != "" {
-			rows = append(rows, u.mapNetworkRow(e.net))
+			rows = append(rows, u.mapGroupRow(e.net))
 		} else {
 			rows = append(rows, u.mapDeviceRow(e.node))
 		}
 		if all := p.threadRate(t, p.ratesNow()); all.known && e == t.a && len(t.links) > 1 {
 			rows = append(rows, u.rateLine(all, false))
 		}
+	}
+	// The maps of the places it leads to, each once.
+	var far []func(C) D
+	led := map[string]bool{}
+	for _, i := range t.links {
+		for _, id := range []string{p.graph.Links[i].A, p.graph.Links[i].B} {
+			if part, _ := p.farPart(id); part != nil && !led[part.ID] {
+				led[part.ID] = true
+				far = append(far, u.farButton(id))
+			}
+		}
+	}
+	if len(far) > 0 {
+		rows = append(rows, layout.Spacer{Height: 6}.Layout, func(gtx C) D { return kit.Flow(gtx, 8, far...) })
 	}
 	links := slices.Clone(t.links)
 	slices.SortStableFunc(links, func(i, j int) int {
@@ -532,18 +553,12 @@ func (u *ui) threadDetails(t *mapThread) []layout.Widget {
 		l := p.graph.Links[i]
 		// From the first of the two networks to the other, all the same way.
 		from, fromPort, to, toPort := l.A, l.APort, l.B, l.BPort
-		if !t.from(l, p.netOf) {
+		if !t.from(l, p.endOf) {
 			from, fromPort, to, toPort = to, toPort, from, fromPort
 		}
 		rows = append(rows, layout.Spacer{Height: 6}.Layout, func(gtx C) D { return th.Rule(gtx) }, layout.Spacer{Height: 4}.Layout)
 		for j, end := range [][2]string{{from, fromPort}, {to, toPort}} {
-			row := u.mapDeviceRow(end[0])
-			rows = append(rows, func(gtx C) D {
-				return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
-					layout.Flexed(1, row),
-					layout.Rigid(layout.Spacer{Width: 8}.Layout),
-					layout.Rigid(th.Code(12, c.Text, cmp.Or(end[1], "?")).Layout))
-			})
+			rows = append(rows, u.endRows(end[0], end[1])...)
 			if r, ok := p.rateOf(l); ok && j == 0 {
 				rows = append(rows, u.rateLine(r, from != l.A))
 			}

@@ -36,8 +36,8 @@ type SimulatorRecordRequest struct {
 }
 
 // recordRoots are the subtrees a device answers in: LLDP-MIB lives under
-// 1.0.8802, outside .1.3.6.1.
-var recordRoots = []string{".1.3.6.1", ".1.0.8802"}
+// 1.0.8802, outside .1.3.6.1, and IEEE8023-LAG-MIB under 1.2.840.10006.
+var recordRoots = []string{".1.3.6.1", ".1.0.8802", ".1.2.840.10006"}
 
 // recordProgressEvery is how many objects pass between two progress events.
 const recordProgressEvery = 250

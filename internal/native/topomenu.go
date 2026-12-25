@@ -42,13 +42,16 @@ func (u *ui) openMapMenu(about chosen) {
 	case about.node != "":
 		u.deviceMenu(p.byID[about.node])
 	case about.net != "":
-		u.networkMenu(about.net)
+		u.groupMenu(about.net)
 	case about.thread != "":
 		u.threadMenu(about.thread)
 	case about.link != "":
 		u.linkMenu(about.link)
 	default:
 		u.backgroundMenu()
+	}
+	if len(m.items) > 0 && about.thread == "" {
+		u.askEntry(about)
 	}
 	if n := len(m.items); n > 0 && m.items[n-1].Line {
 		m.items, m.acts = m.items[:n-1], m.acts[:n-1]
@@ -61,10 +64,11 @@ func (u *ui) openMapMenu(about chosen) {
 // mapMenuOverlay draws the menu. It is the window that does and not the page:
 // a menu opens where the pointer pressed in the window.
 func (u *ui) mapMenuOverlay(gtx C) {
-	n := &u.network
-	m := &n.topo.menu
-	if tabs[u.tab.Selected].id != tabNetwork || n.view.Selected != netTopology {
-		m.Close()
+	m := &u.network.topo.menu
+	if !u.mapHere() {
+		if !u.aside.open {
+			m.Close()
+		}
 		return
 	}
 	u.th.Menu(&m.Menu, m.items).Layout(gtx)
@@ -91,13 +95,21 @@ func (u *ui) deviceMenu(n *topology.Node) {
 	m.add(topoKindIcon(n.Kind), p.nameOf(n, &u.anon), nil)
 	m.rule()
 	m.add("target", tr.T("native.map.centre"), func(gtx C) { p.flyToDevice(gtx.Now, id) })
+	if n.Kind == topology.KindSelf {
+		return
+	}
 	m.add("eye", tr.T("native.map.isolateLinks"), func(gtx C) { p.isolate(isolation{kind: aloneLinks, id: id}) })
 	if behind := len(p.tree.under(id)) - 1; behind > 0 && p.tree.up[id] != "" {
 		m.add("eye", tr.T("native.map.isolateBehind", "count", behind), func(gtx C) { p.isolate(isolation{kind: aloneBehind, id: id}) })
+		u.partEntry(partBehind, id)
 	}
 	if p.only != nil {
 		m.add("maximize", tr.T("native.map.showAll"), func(gtx C) { p.showAll(gtx.Now) })
 	}
+	if part, o := p.farPart(id); part != nil {
+		m.add("arrow-right-to-line", u.farWord(part, o), func(gtx C) { u.goFar(id) })
+	}
+	u.startEntry(id)
 	if held := len(p.holds[id]); held > 0 {
 		m.add("plus", tr.T("native.map.unfold", "count", held), func(gtx C) { p.unfold(id, true) })
 	} else if p.opened[id] {
@@ -116,6 +128,10 @@ func (u *ui) deviceMenu(n *topology.Node) {
 	}
 	address := n.Address
 	m.rule()
+	if n.Kind == topology.KindGateway || n.Kind == topology.KindPeer || n.Kind == topology.KindServer {
+		m.add("activity", tr.T("native.map.ping"), func(gtx C) { u.pingDevice(address) })
+		return
+	}
 	m.add(sheetIcon, tr.T("native.sheet.open"), func(gtx C) { u.openSheet(address, "") })
 	m.add("activity", tr.T("native.map.ping"), func(gtx C) { u.pingDevice(address) })
 	m.add("bell", tr.T("native.map.events"), func(gtx C) { u.showEventsOf(address) })
@@ -137,6 +153,16 @@ func (u *ui) linkMenu(key string) {
 		m.add("maximize", tr.T("native.map.showAll"), func(gtx C) { p.showAll(gtx.Now) })
 	}
 	m.rule()
+	if l.Tunnel != nil {
+		m.add("shield", tr.T("native.map.vpnOpen"), func(gtx C) { u.showVPNOf(l) })
+		m.add("layers", tr.T("native.map.layers"), func(gtx C) { p.openBoard(boardLayers) })
+		return
+	}
+	if l.Session != nil {
+		m.add("route", tr.T("native.map.linkMore"), func(gtx C) { p.choose(chosen{link: key}) })
+		m.add("layers", tr.T("native.map.layers"), func(gtx C) { p.openBoard(boardLayers) })
+		return
+	}
 	m.add("settings", tr.T("native.map.linkMore"), func(gtx C) { p.choose(chosen{link: key}) })
 	if _, _, _, ok := p.watchable(l); ok {
 		m.add("activity", tr.T("native.traffic.watch"), func(gtx C) { u.watchLink(l) })
@@ -167,32 +193,32 @@ func (u *ui) threadMenu(key string) {
 	}
 }
 
-func (u *ui) networkMenu(prefix string) {
+func (u *ui) groupMenu(key string) {
 	p := &u.network.topo
 	m, tr := &p.menu, u.tr
-	if p.netAt[prefix] == nil {
+	if p.groupAt[key] == nil {
 		return
 	}
-	name := p.networkName(prefix, &u.anon)
-	if name == "" {
-		name = u.anon.shownNetwork(prefix)
-	}
-	m.add("network", name, nil)
+	by, _ := cutKey(key)
+	m.add(gatherIcon(by), u.groupTitle(key), nil)
 	m.rule()
-	m.add("target", tr.T("native.map.centre"), func(gtx C) { p.flyToNetwork(gtx.Now, prefix) })
-	m.add("eye", tr.T("native.map.isolate"), func(gtx C) { p.isolate(isolation{kind: aloneNet, id: prefix}) })
+	m.add("target", tr.T("native.map.centre"), func(gtx C) { p.flyToGroup(gtx.Now, key) })
+	m.add("eye", tr.T("native.map.isolate"), func(gtx C) { p.isolate(isolation{kind: aloneNet, id: key}) })
 	if p.only != nil {
 		m.add("maximize", tr.T("native.map.showAll"), func(gtx C) { p.showAll(gtx.Now) })
 	}
+	u.partEntry(partGroup, key)
+	u.startEntry(key)
+	u.foldEntry(m, key)
 	m.rule()
 	if !u.anon.on {
 		m.add("tag", tr.T("native.map.rename"), func(gtx C) {
-			p.chooseNetwork(prefix)
+			p.chooseGroup(key)
 			p.toName = true
 		})
 	}
-	if scannable(prefix) {
-		m.add("search", tr.T("native.map.netSearch"), func(gtx C) { u.discoverIn(prefix) })
+	if scannable(key) {
+		m.add("search", tr.T("native.map.netSearch"), func(gtx C) { u.discoverIn(key) })
 	}
 }
 
@@ -203,19 +229,33 @@ func (u *ui) backgroundMenu() {
 		m.add("maximize", tr.T("native.map.showAll"), func(gtx C) { p.showAll(gtx.Now) })
 		m.rule()
 	}
-	if p.shown().Core {
-		m.add("network", tr.T("native.map.coreOff"), func(gtx C) { p.showCore(false) })
-	} else {
-		m.add("network", tr.T("native.map.coreOn"), func(gtx C) { p.showCore(true) })
+	if to := p.backTo(); to != nil {
+		m.add("chevron-left", tr.T("native.map.backTo", "map", u.mapName(to)), func(gtx C) { p.goBack() })
+		m.rule()
 	}
+	if p.shown().Core {
+		m.add("network", tr.T("native.map.coreOff"), func(gtx C) { p.showView(false, p.shown().Group) })
+	} else {
+		m.add("network", tr.T("native.map.coreOn"), func(gtx C) { p.showView(true, p.shown().Group) })
+	}
+	m.add("sliders-horizontal", tr.T("native.map.view.title"), func(gtx C) { p.openPanel(panelLook) })
+	m.add("triangle-alert", tr.T("native.map.problems"), func(gtx C) { p.openBoard(boardProblems) })
 	m.add("circle-alert", tr.T("native.map.weak"), func(gtx C) { p.openBoard(boardWeak) })
+	m.add("layers", tr.T("native.map.layers"), func(gtx C) { p.openPanel(panelLayers) })
 	if p.shown().Traffic {
 		m.add("trending-up", tr.T("native.map.hot"), func(gtx C) { p.openBoard(boardLoad) })
+	}
+	if p.shown().gathered() && len(p.groups) > 0 {
+		m.rule()
+		u.foldEntries(m)
 	}
 	m.rule()
 	m.add("maximize", tr.T("native.map.whole"), func(gtx C) { p.fitWhole(gtx.Now) })
 	m.add("refresh-cw", tr.T("topology.relayout"), func(gtx C) { p.layAnew() })
-	m.add("download", "SVG", func(gtx C) { u.exportMap() })
+	m.add("download", tr.T("native.map.export.menu"), func(gtx C) { u.openExport() })
+	if u.aside.begin != nil && !u.aside.open {
+		m.add("monitor", tr.T("native.map.window.detach"), func(gtx C) { u.detachMap() })
+	}
 }
 
 // unfold draws what a device holds, or puts it back in.
@@ -287,7 +327,7 @@ func (p *topoPage) fitWhole(now time.Time) {
 func (p *topoPage) flyToDevices(now time.Time, ids []string) {
 	minX, minY, maxX, maxY := math.Inf(1), math.Inf(1), math.Inf(-1), math.Inf(-1)
 	for _, id := range ids {
-		if q := p.pos[id]; q != nil {
+		if q := p.pos[p.drawnAs(id)]; q != nil {
 			minX, minY, maxX, maxY = min(minX, q.X), min(minY, q.Y), max(maxX, q.X), max(maxY, q.Y)
 		}
 	}
@@ -300,17 +340,21 @@ func (p *topoPage) flyToDevices(now time.Time, ids []string) {
 func (p *topoPage) linkUnder(gtx C, unit float32, pos topoPoint) string {
 	best, near := "", 6*float64(p.dp)/float64(max(unit, 1e-6))
 	for i, l := range p.graph.Links {
-		if p.pos[l.A] == nil || p.pos[l.B] == nil || p.threaded[i] {
+		from, to, ok := p.ends(&l, gtx.Now)
+		if !ok || p.threaded[i] {
 			continue
 		}
-		a, b := beside(p.motion.at(l.A, gtx.Now), p.motion.at(l.B, gtx.Now), p.lanes[i])
-		dx, dy := b.X-a.X, b.Y-a.Y
-		t := 0.0
-		if whole := dx*dx + dy*dy; whole > 0 {
-			t = min(max(((pos.X-a.X)*dx+(pos.Y-a.Y)*dy)/whole, 0), 1)
-		}
-		if away := math.Hypot(pos.X-a.X-dx*t, pos.Y-a.Y-dy*t); away < near {
-			best, near = linkKey(l), away
+		line := p.lineOf(i, from, to)
+		for j := 1; j < len(line); j++ {
+			a, b := line[j-1], line[j]
+			dx, dy := b.X-a.X, b.Y-a.Y
+			t := 0.0
+			if whole := dx*dx + dy*dy; whole > 0 {
+				t = min(max(((pos.X-a.X)*dx+(pos.Y-a.Y)*dy)/whole, 0), 1)
+			}
+			if away := math.Hypot(pos.X-a.X-dx*t, pos.Y-a.Y-dy*t); away < near {
+				best, near = linkKey(l), away
+			}
 		}
 	}
 	return best

@@ -113,11 +113,95 @@ func colourOp(gtx C, col color.NRGBA) op.CallOp {
 
 // Fill paints a rectangle, rounded by r.
 func Fill(gtx C, col color.NRGBA, r image.Rectangle, radius int) {
-	paint.FillShape(gtx.Ops, col, clip.UniformRRect(r, radius).Op(gtx.Ops))
+	if !byCorners(r, radius) {
+		paint.FillShape(gtx.Ops, col, clip.UniformRRect(r, radius).Op(gtx.Ops))
+		return
+	}
+	in := r.Inset(radius)
+	for _, c := range [4]clip.RRect{
+		{Rect: image.Rectangle{Min: r.Min, Max: in.Min}, NW: radius},
+		{Rect: image.Rect(in.Max.X, r.Min.Y, r.Max.X, in.Min.Y), NE: radius},
+		{Rect: image.Rectangle{Min: in.Max, Max: r.Max}, SE: radius},
+		{Rect: image.Rect(r.Min.X, in.Max.Y, in.Min.X, r.Max.Y), SW: radius},
+	} {
+		paint.FillShape(gtx.Ops, col, c.Op(gtx.Ops))
+	}
+	for _, c := range [3]image.Rectangle{
+		image.Rect(in.Min.X, r.Min.Y, in.Max.X, in.Min.Y),
+		image.Rect(r.Min.X, in.Min.Y, r.Max.X, in.Max.Y),
+		image.Rect(in.Min.X, in.Max.Y, in.Max.X, r.Max.Y),
+	} {
+		paint.FillShape(gtx.Ops, col, clip.Rect(c).Op())
+	}
+}
+
+// byCorners says that a rounded rectangle is drawn as its corners and plain
+// rectangles between them. Gio works a shape out in a picture as large as it is, then
+// goes over it again to draw it, where a plain rectangle is only drawn: a card the size
+// of the window took as long as all there was in it.
+func byCorners(r image.Rectangle, radius int) bool {
+	return radius > 0 && r.Dy() > 2*radius && r.Dx() > 2*radius && r.Dx()*r.Dy() > 1<<15
+}
+
+// Corners covers what is out of a rectangle's round corners with the colour of what is
+// around it. It is how a large picture is cut to them: Gio masks all that is drawn in a
+// round clip one thing at a time, each through a picture of its own, and what is drawn
+// in a plain rectangle costs nothing more.
+func Corners(gtx C, around color.NRGBA, r image.Rectangle, radius int) {
+	const c = 1 - 0.55228475
+	x0, y0, x1, y1, q := float32(r.Min.X), float32(r.Min.Y), float32(r.Max.X), float32(r.Max.Y), float32(radius)
+	for _, at := range [4]struct{ x, y, dx, dy float32 }{{x0, y0, q, q}, {x1, y0, -q, q}, {x1, y1, -q, -q}, {x0, y1, q, -q}} {
+		var p clip.Path
+		p.Begin(gtx.Ops)
+		p.MoveTo(f32.Pt(at.x, at.y))
+		p.LineTo(f32.Pt(at.x+at.dx, at.y))
+		p.CubeTo(f32.Pt(at.x+at.dx*c, at.y), f32.Pt(at.x, at.y+at.dy*c), f32.Pt(at.x, at.y+at.dy))
+		p.Close()
+		paint.FillShape(gtx.Ops, around, clip.Outline{Path: p.End()}.Op())
+	}
 }
 
 // Outline strokes a rectangle's edge, rounded by r, inside it.
 func Outline(gtx C, col color.NRGBA, r image.Rectangle, radius int, width int) {
+	if !byCorners(r, radius+width) {
+		outline(gtx, col, r, radius, width)
+		return
+	}
+	// Its corners, then its sides, which are plain rectangles.
+	in, out := r.Inset(radius), r.Inset(-width/2-1)
+	for _, c := range [4]image.Rectangle{
+		{Min: out.Min, Max: in.Min},
+		image.Rect(in.Max.X, out.Min.Y, out.Max.X, in.Min.Y),
+		{Min: in.Max, Max: out.Max},
+		image.Rect(out.Min.X, in.Max.Y, in.Min.X, out.Max.Y),
+	} {
+		cut := clip.Rect(c).Push(gtx.Ops)
+		outline(gtx, col, r, radius, width)
+		cut.Pop()
+	}
+	side := func(col color.NRGBA, from, to int) { // so far from the edge, inwards
+		for _, c := range [4]image.Rectangle{
+			image.Rect(in.Min.X, r.Min.Y+from, in.Max.X, r.Min.Y+to),
+			image.Rect(in.Min.X, r.Max.Y-to, in.Max.X, r.Max.Y-from),
+			image.Rect(r.Min.X+from, in.Min.Y, r.Min.X+to, in.Max.Y),
+			image.Rect(r.Max.X-to, in.Min.Y, r.Max.X-from, in.Max.Y),
+		} {
+			paint.FillShape(gtx.Ops, col, clip.Rect(c).Op())
+		}
+	}
+	half := width / 2
+	if half > 0 {
+		side(col, -half, half)
+	}
+	if width%2 == 1 { // half of a pixel more on each hand
+		part := col
+		part.A = uint8((int(col.A) + 1) / 2)
+		side(part, -half-1, -half)
+		side(part, half, half+1)
+	}
+}
+
+func outline(gtx C, col color.NRGBA, r image.Rectangle, radius int, width int) {
 	// Two edges, one going round and the other back, and what is between them
 	// filled: asked to stroke, Gio works the outline out again at every frame.
 	half := float32(width) / 2

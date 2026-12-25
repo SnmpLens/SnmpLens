@@ -20,6 +20,9 @@ It is the native window's. The classic one lists the devices like any others.
   They are in the switches' MAC tables, which is where the map finds them.
 - **Breakdowns**, when asked: one device in ten stops answering for 90 to 180 seconds every 15 to 45 minutes. It is a
   fault like the others (`outageSec`, `outageEverySec`), so any simulated device can be given one.
+- **Sites joined by a VPN**, when asked: IPsec tunnels between the head office's firewall and the routers of two sites in
+  three, one of the two reached by nothing else. Both ends say the same of a tunnel, and the routing tables go through it.
+  With the breakdowns, one of them is down. The map opens with its VPN layer on (`map-layers.md`).
 - **Notifications**, when asked: about one every 20 seconds for the whole network whatever its size, to the port the
   Traps tab listens on. One a device a minute would be five hundred.
 

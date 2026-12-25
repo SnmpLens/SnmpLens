@@ -23,6 +23,8 @@ const (
 	walkMax        = 500
 	tableDefault   = 25
 	tableMax       = 200
+	targetsDefault = 100
+	targetsMax     = 500
 	searchDefault  = 20
 	searchMax      = 100
 	pageBytes      = 40 << 10
@@ -41,9 +43,21 @@ func clamp(asked, byDefault, most int) int {
 
 type none struct{}
 
+type targetsIn struct {
+	Search string `json:"search,omitempty" jsonschema:"only those with this in their label or address"`
+	Site   string `json:"site,omitempty" jsonschema:"only those of this site, as the person wrote it or as the devices say in their sysLocation, which they are then asked"`
+	Group  string `json:"group,omitempty" jsonschema:"only those of this group"`
+	After  string `json:"after,omitempty" jsonschema:"next of the previous page, to go on from it"`
+	Limit  int    `json:"limit,omitempty" jsonschema:"devices in a page: 100 unless given, 500 at most"`
+}
+
 type targetsOut struct {
-	Targets []target `json:"targets"`
-	Note    string   `json:"note,omitempty"`
+	Targets []target       `json:"targets"`
+	Total   int            `json:"total" jsonschema:"how many there are, on every page"`
+	Groups  map[string]int `json:"groups,omitempty" jsonschema:"the groups and how many of them are in each, on the first page"`
+	Sites   map[string]int `json:"sites,omitempty" jsonschema:"the sites the person wrote, likewise. Where devices say they are themselves is on the map: topology"`
+	Note    string         `json:"note,omitempty"`
+	page
 }
 
 type target struct {
@@ -52,6 +66,7 @@ type target struct {
 	Group       string `json:"group,omitempty"`
 	Version     string `json:"version" jsonschema:"the SNMP version it is queried in"`
 	Identifiers string `json:"identifiers,omitempty" jsonschema:"the name of the credential profile used, when it has one"`
+	place
 }
 
 type getIn struct {
@@ -176,9 +191,10 @@ type module struct {
 
 func addTools(s *mcp.Server, r *app.AgentReader) {
 	t := tools{r}
-	add(s, r, tool[none, targetsOut]{
-		name: "targets", title: "List the devices",
-		description: "The devices that can be queried, with their labels. Call it first: no other device can be reached.",
+	add(s, r, tool[targetsIn, targetsOut]{
+		name: "targets", title: "List the devices", device: true, // for a site, where they say they are
+		description: "The devices that can be queried, with their labels: no other can be reached. On a large network, look for those a question names, or keep one site or one group, rather than reading them all.",
+		asked:       func(in targetsIn) (string, string) { return "", asked(in.Search, in.Site, in.Group) },
 		run:         t.targets,
 	})
 	add(s, r, tool[getIn, getOut]{
@@ -221,22 +237,64 @@ func addTools(s *mcp.Server, r *app.AgentReader) {
 	})
 	addSurvey(s, r)
 	addPlaces(s, r)
+	addMap(s, r)
+	addProblems(s, r)
 	addSupervisionTools(s, r)
 }
 
 type tools struct{ r *app.AgentReader }
 
-func (t tools) targets(context.Context, none) (targetsOut, error) {
-	devices, err := t.r.Devices()
+func (t tools) targets(ctx context.Context, in targetsIn) (targetsOut, error) {
 	out := targetsOut{Targets: []target{}}
-	for _, d := range devices {
-		out.Targets = append(out.Targets, target{Address: d.Address, Label: d.Label, Group: d.Group, Version: d.Version, Identifiers: d.Identifiers})
+	all, err := t.r.Devices()
+	if err != nil {
+		return out, err
 	}
-	if err == nil && len(devices) == 0 {
+	if len(all) == 0 {
 		out.Note = "The person has granted no target yet: it is done in SnmpLens, Settings > Agent."
+		return out, nil
 	}
-	return out, err
+	if in.Site != "" {
+		if all, err = t.r.InSite(ctx, in.Site); err != nil {
+			return out, err
+		}
+	}
+	group, search := strings.TrimSpace(in.Group), strings.ToLower(strings.TrimSpace(in.Search))
+	all = slices.DeleteFunc(all, func(d app.AgentDevice) bool {
+		return group != "" && !strings.EqualFold(d.Group, group) || !strings.Contains(strings.ToLower(d.Label+" "+d.Address), search)
+	})
+	out.Total = len(all)
+	from := 0
+	if after := strings.TrimSpace(in.After); after != "" {
+		if from = 1 + slices.IndexFunc(all, func(d app.AgentDevice) bool { return d.Address == after }); from == 0 {
+			return out, errPageGone
+		}
+	} else {
+		out.Groups, out.Sites = map[string]int{}, map[string]int{}
+		for _, d := range all {
+			if d.Group != "" {
+				out.Groups[cut(d.Group, nameLength)]++
+			}
+			if d.Place.Site != "" {
+				out.Sites[cut(d.Place.Site, nameLength)]++
+			}
+		}
+	}
+	limit, size, more := clamp(in.Limit, targetsDefault, targetsMax), sizeOf(out), false
+	for _, d := range all[from:] {
+		line := target{Address: d.Address, Label: d.Label, Group: d.Group, Version: d.Version, Identifiers: d.Identifiers, place: placeOf(d.Place.Site, d.Place.OnMap())}
+		if size += sizeOf(line); len(out.Targets) > 0 && (len(out.Targets) == limit || size > pageBytes) {
+			more = true
+			break
+		}
+		out.Targets = append(out.Targets, line)
+	}
+	out.page = pageOf(more, nil, func() string { return out.Targets[len(out.Targets)-1].Address })
+	return out, nil
 }
+
+// errPageGone is a page whose last device is not in the list any more.
+var errPageGone = errors.New("the device the previous page ended on is not one of them any more: start again without after")
 
 func (t tools) get(ctx context.Context, in getIn) (getOut, error) {
 	out := getOut{Target: in.Target, Values: []value{}}

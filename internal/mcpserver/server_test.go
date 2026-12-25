@@ -57,8 +57,8 @@ func shortDir(t *testing.T) string {
 func newBench(t *testing.T) *bench {
 	t.Helper()
 	b := &bench{t: t, dir: shortDir(t)}
-	b.catalyst = simtest.Start(t, simulator.Device{Model: "cisco-catalyst-24", Community: community})
-	b.linux = simtest.Start(t, simulator.Device{Versions: []string{"v3"}, Users: []simulator.User{{
+	b.catalyst = simtest.Start(t, simulator.Device{Model: "cisco-catalyst-24", Community: community, Location: "Paris, rack 4"})
+	b.linux = simtest.Start(t, simulator.Device{Location: "Madrid, rack 1", Versions: []string{"v3"}, Users: []simulator.User{{
 		Name: "ops-user", SecLevel: "AuthPriv", AuthProto: "SHA", AuthPass: authPass, PrivProto: "AES", PrivPass: privPass,
 	}}})
 	b.other = simtest.Start(t, simulator.Device{Community: community})
@@ -148,7 +148,7 @@ func TestTheToolsSayTheyOnlyRead(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(res.Tools) != 20 {
+	if len(res.Tools) != 23 {
 		t.Errorf("%d tools", len(res.Tools))
 	}
 	// Those that propose are the Assistant's: elsewhere nothing would show
@@ -164,7 +164,7 @@ func TestTheToolsSayTheyOnlyRead(t *testing.T) {
 	}
 	defer func() { outside.Close(); server.Wait() }()
 	plain, err := outside.ListTools(context.Background(), nil)
-	if err != nil || len(plain.Tools) != 17 || slices.ContainsFunc(plain.Tools, func(t *mcp.Tool) bool { return strings.Contains(t.Name, "propose") }) {
+	if err != nil || len(plain.Tools) != 19 || slices.ContainsFunc(plain.Tools, func(t *mcp.Tool) bool { return strings.Contains(t.Name, "propose") }) {
 		t.Errorf("an agent connected from outside has %d tools (%v)", len(plain.Tools), err)
 	}
 	for _, tool := range res.Tools {
@@ -172,7 +172,7 @@ func TestTheToolsSayTheyOnlyRead(t *testing.T) {
 			t.Errorf("%s does not say what it does", tool.Name)
 			continue
 		}
-		if snmp := strings.HasPrefix(tool.Name, "snmp_") || tool.Name == "port_map" || tool.Name == "topology" || tool.Name == "preset_check"; *tool.Annotations.OpenWorldHint != snmp {
+		if snmp := strings.HasPrefix(tool.Name, "snmp_") || tool.Name == "port_map" || tool.Name == "targets" || tool.Name == "problems" || tool.Name == "topology" || tool.Name == "network_path" || tool.Name == "preset_check"; *tool.Annotations.OpenWorldHint != snmp {
 			t.Errorf("%s: reaching a device is said %v", tool.Name, !snmp)
 		}
 	}

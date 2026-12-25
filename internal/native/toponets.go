@@ -15,8 +15,6 @@ import (
 	"gioui.org/io/key"
 	"gioui.org/layout"
 	"gioui.org/op"
-	"gioui.org/op/clip"
-	"gioui.org/op/paint"
 	"gioui.org/unit"
 	"gioui.org/widget"
 
@@ -27,8 +25,9 @@ import (
 	"SnmpLens/pkg/topology"
 )
 
-// The networks on a map: found from the devices' addresses, drawn around them,
-// given a name; and finding a device among the others.
+// The groups on a map: its networks, found from the devices' addresses, or what
+// else they are gathered by, drawn around them and given a name; and finding a
+// device among the others.
 
 // mapNets is what the page keeps of them.
 type mapNets struct {
@@ -38,13 +37,27 @@ type mapNets struct {
 	netAt  map[string]*topology.Network
 	netOf  map[string]string
 	onNets map[string][]string
-	// placedIn is netOf when the devices were given their places.
+	// groups are what the outlines are drawn around, the networks or not, and
+	// groupOf the one each device is in.
+	groups  []mapGroup
+	groupAt map[string]*mapGroup
+	groupOf map[string]string
+	// book is what the target list says of the devices, and sites how the site of
+	// each is known, when they are gathered by one.
+	book  mapBook
+	sites map[string]topology.SiteOf
+	// places is where in its site each device is, on a map gathered by that.
+	places map[string]topology.Place
+	// siteWrite writes a site on its targets.
+	siteWrite widget.Clickable
+	siteTip   kit.Tip
+	// placedIn is groupOf when the devices were given their places.
 	placedIn map[string]string
-	// hues are the colours given, by network: one keeps its own as others come,
-	// until the map is laid out again.
-	hues map[string]int
-	// net is the network chosen, by its prefix, and netName its name as it is
-	// written; tags are where the names were drawn.
+	// hues are the colours given, by group: one keeps its own as others come,
+	// until the map is laid out again. tints are the networks' on their layer.
+	hues, tints map[string]int
+	// net is the group or the network chosen, by its key, and netName its name as
+	// it is written; tags are where the names were drawn.
 	net, naming  string
 	netName      widget.Editor
 	tags         []netTag
@@ -61,10 +74,10 @@ type mapNets struct {
 	followTip, wholeTip, mutedTip             kit.Tip
 }
 
-// netTag is the name of a network, where it is on the canvas.
+// netTag is the name of a group, where it is on the canvas.
 type netTag struct {
-	prefix string
-	box    image.Rectangle
+	key string
+	box image.Rectangle
 }
 
 // sortNetworks sorts the devices drawn into their networks.
@@ -80,34 +93,37 @@ func (p *topoPage) sortNetworks(g topology.Graph, seen []topology.Sighting, at [
 	}
 }
 
-// colourNetworks gives every network that has no colour yet the one that is
-// farthest from it on the map.
-func (p *topoPage) colourNetworks() {
+// colourGroups gives every group that has no colour yet the one that is farthest
+// from it on the map.
+func (p *topoPage) colourGroups() {
 	if p.hues == nil {
 		p.hues = map[string]int{}
 	}
-	mid := func(n *topology.Network) (m topoPoint, ok bool) {
+	mid := func(o *mapGroup) (m topoPoint, ok bool) {
+		if q := p.pos[foldID(o.key)]; q != nil {
+			return *q, true
+		}
 		k := 0.0
-		for _, id := range n.Nodes {
+		for _, id := range o.nodes {
 			if q := p.pos[id]; q != nil {
 				m.X, m.Y, k = m.X+q.X, m.Y+q.Y, k+1
 			}
 		}
 		return topoPoint{m.X / max(k, 1), m.Y / max(k, 1)}, k > 0
 	}
-	for i := range p.nets {
-		n := &p.nets[i]
-		at, ok := mid(n)
-		if _, has := p.hues[n.Prefix]; has || !ok {
+	for i := range p.groups {
+		o := &p.groups[i]
+		at, ok := mid(o)
+		if _, has := p.hues[o.key]; has || !ok {
 			continue
 		}
 		near := make([]float64, len(darkNets))
 		for h := range near {
 			near[h] = math.Inf(1)
 		}
-		for j := range p.nets {
-			if h, has := p.hues[p.nets[j].Prefix]; has {
-				if q, ok := mid(&p.nets[j]); ok {
+		for j := range p.groups {
+			if h, has := p.hues[p.groups[j].key]; has {
+				if q, ok := mid(&p.groups[j]); ok {
 					near[h] = min(near[h], math.Hypot(q.X-at.X, q.Y-at.Y))
 				}
 			}
@@ -118,12 +134,12 @@ func (p *topoPage) colourNetworks() {
 				best = h
 			}
 		}
-		p.hues[n.Prefix] = best
+		p.hues[o.key] = best
 	}
 }
 
 // anew says whether the map is to be laid out whole: nothing on it has settled,
-// or its networks are not those its places were given by, and nobody has put a
+// or its groups are not those its places were given by, and nobody has put a
 // device where it is.
 func (p *topoPage) anew(m *netMap, of map[string]string) bool {
 	if m.W == 0 {
@@ -143,16 +159,34 @@ func (p *topoPage) anew(m *netMap, of map[string]string) bool {
 			return false
 		}
 	}
-	if !m.ByNetwork {
-		return true
+	if m.Group != byNetwork {
+		// What they are gathered by was read after they were given their places, as
+		// the VLANs are, or many are elsewhere now.
+		return 4*len(p.strays(m, of)) > len(of)
 	}
 	for id, net := range of {
-		// One is no more once a device has said how wide it really is.
-		if was := p.placedIn[id]; was != "" && was != net && p.netAt[was] == nil {
+		// One is no more once a device has said how wide its network really is.
+		if was := p.placedIn[id]; was != "" && was != net && p.groupAt[was] == nil {
 			return true
 		}
 	}
 	return false
+}
+
+// strays are the devices that are in another group than when they were given their
+// places, and that nobody has put where they are: a site written on a target takes
+// it out of the outline of the one it was in.
+func (p *topoPage) strays(m *netMap, of map[string]string) []string {
+	if p.placedIn == nil || p.only != nil || m.Group == byNetwork {
+		return nil
+	}
+	var out []string
+	for _, n := range p.all.Nodes { // those of a folded group too: it may be opened
+		if s, placed := m.Spots[n.ID]; placed && !s.Hand && p.placedIn[n.ID] != of[n.ID] {
+			out = append(out, n.ID)
+		}
+	}
+	return out
 }
 
 // The colours of the networks, none of them one a device's state is said in.
@@ -161,21 +195,12 @@ var (
 	lightNets = []color.NRGBA{rgb(0x2a6fc4), rgb(0x6d4fd0), rgb(0x0b8a8a), rgb(0xb8408a), rgb(0x5b6a7d)}
 )
 
-func (p *topoPage) hueOf(prefix string, c kit.Colours) color.NRGBA {
+func (p *topoPage) hueOf(key string, c kit.Colours) color.NRGBA {
 	list := lightNets
 	if c.Dark {
 		list = darkNets
 	}
-	return list[p.hues[prefix]%len(list)]
-}
-
-// networkName is the name given to a network, or none; in Anonymous Mode none
-// is said.
-func (p *topoPage) networkName(prefix string, a *anonymizer) string {
-	if a.on {
-		return ""
-	}
-	return p.doc.Names[prefix]
+	return list[p.hues[key]%len(list)]
 }
 
 func (a *anonymizer) shownNetwork(prefix string) string {
@@ -185,23 +210,31 @@ func (a *anonymizer) shownNetwork(prefix string) string {
 	return prefix
 }
 
-// mapArea is a network's outline on the drawing, as far as it has appeared.
+// mapArea is a group's outline on the drawing, as far as it has appeared.
 type mapArea struct {
-	net     *topology.Network
+	group   *mapGroup
 	corners []topoPoint
 	pad     float64
 	there   float64
+	// fold is the group as it is drawn folded, nil when it is open.
+	fold *mapFold
 }
 
-// areas are the networks to draw: around their devices where those are now,
+// areas are the outlines to draw: around their devices where those are now,
 // one that is coming or going drawing the line out from the others.
 func (p *topoPage) areas(now time.Time) []mapArea {
-	if p.shown().HideNetworks {
-		return nil
-	}
-	out := make([]mapArea, 0, len(p.nets))
-	for i := range p.nets {
-		n := &p.nets[i]
+	out := make([]mapArea, 0, len(p.groups))
+	for i := range p.groups {
+		o := &p.groups[i]
+		if id := foldID(o.key); p.folds[id] != nil && p.pos[id] != nil {
+			unit := float64(p.fit) * p.view.scale
+			pad := p.radiusOf(id)
+			if unit > 0 {
+				pad = float64(p.drawnRadius(id, float32(unit))) / unit
+			}
+			out = append(out, mapArea{group: o, corners: []topoPoint{p.motion.at(id, now)}, pad: pad, there: p.motion.there(id, now), fold: p.folds[id]})
+			continue
+		}
 		var at []topoPoint
 		var there []float64
 		var mid topoPoint
@@ -210,14 +243,14 @@ func (p *topoPage) areas(now time.Time) []mapArea {
 			at, there = append(at, q), append(there, k)
 			mid.X, mid.Y, weight = mid.X+q.X*k, mid.Y+q.Y*k, weight+k
 		}
-		for _, id := range n.Nodes {
+		for _, id := range o.nodes {
 			if q := p.pos[id]; q != nil {
 				add(p.motion.at(id, now), max(p.motion.there(id, now), 0.001))
 			}
 		}
 		if left := p.motion.fading(now); left > 0 {
 			for i := range p.motion.gone {
-				if g := &p.motion.gone[i]; g.net == n.Prefix {
+				if g := &p.motion.gone[i]; g.net == o.key {
 					add(p.motion.leaving(g, now), left)
 				}
 			}
@@ -229,8 +262,8 @@ func (p *topoPage) areas(now time.Time) []mapArea {
 		for j, q := range at {
 			at[j] = topoPoint{mid.X + (q.X-mid.X)*there[j], mid.Y + (q.Y-mid.Y)*there[j] + areaDrop}
 		}
-		k := p.motion.there(netKey(n.Prefix), now)
-		out = append(out, mapArea{net: n, corners: p.soften(n.Prefix, outline(at)), pad: areaPad * (0.5 + 0.5*k), there: k})
+		k := p.motion.there(netKey(o.key), now)
+		out = append(out, mapArea{group: o, corners: p.soften(o.key, outline(at)), pad: areaPad * (0.5 + 0.5*k), there: k})
 	}
 	return out
 }
@@ -265,58 +298,55 @@ func (a mapArea) bottom() (x, y float64) {
 	return x / n, y + a.pad
 }
 
-// drawAreas draws the networks under the links and the devices.
-func (u *ui) drawAreas(gtx C, areas []mapArea, at func(topoPoint) f32.Point, unit float32) {
+// drawAreas draws the outlines under the links and the devices.
+func (u *ui) drawAreas(gtx C, areas []mapArea, unit float32) {
 	p := &u.network.topo
 	c := u.th.C
 	k := float32(gtx.Dp(1))
 	for _, a := range areas {
-		hue := p.hueOf(a.net.Prefix, c)
+		if a.fold != nil {
+			continue // drawn over the links, as a device is
+		}
+		hue := p.hueOf(a.group.key, c)
 		line := rounded(a.corners, a.pad)
 		points := make([]f32.Point, len(line))
 		for i, q := range line {
-			points[i] = at(q)
+			points[i] = p.place.on(q)
 		}
-		var path clip.Path
-		path.Begin(gtx.Ops)
-		for i, q := range points {
-			if i == 0 {
-				path.MoveTo(q)
-			} else {
-				path.LineTo(q)
-			}
-		}
-		path.Close()
 		// Blended in linear light, where a tenth of a light colour is a third
 		// of it to the eye over the dark background.
 		wash := 0.13
 		if c.Dark {
 			wash = 0.03
 		}
-		if p.net == a.net.Prefix || p.marks.pointed.net == a.net.Prefix {
+		if p.net == a.group.key || p.marks.pointed.net == a.group.key {
 			wash *= 2
 		}
-		paint.FillShape(gtx.Ops, kit.Wash(hue, wash*a.there), clip.Outline{Path: path.End()}.Op())
+		p.tiles.fill(points, kit.Wash(hue, wash*a.there))
+		edge := p.lines(gtx)
 		width := max(1.2*unit, 0.8*k)
-		if p.net == a.net.Prefix {
+		if p.net == a.group.key {
 			width = max(2.4*unit, 1.6*k)
 		}
-		// Dashed when nobody has said how wide the network is.
+		// Dashed when nobody has said how wide the network is, or what site it is.
 		on, off := float32(0), float32(0)
-		if a.net.Assumed {
+		if a.group.guessed {
 			on, off = max(7*unit, 4*k), max(5*unit, 3*k)
 		}
 		col := kit.Mix(hue, c.Bg, 0.7)
-		if p.net == a.net.Prefix {
-			strokeLoop(gtx, points, max(11*unit, 6*k), faded(hue, 0.22*a.there), 0, 0)
+		if p.net == a.group.key {
+			edge.loop(points, max(11*unit, 6*k), faded(hue, 0.22*a.there), 0, 0)
 			col = hue
 		}
-		strokeLoop(gtx, points, width, faded(col, a.there), on, off)
-		if p.marks.gone.net == a.net.Prefix {
+		edge.loop(points, width, faded(col, a.there), on, off)
+		if p.marks.gone.net == a.group.key {
+			waves := p.glowing(gtx)
 			for _, w := range p.waves(gtx.Now) {
-				strokeLoop(gtx, points, (3+30*float32(w.far))*k, waving(c, 0.5*w.k), 0, 0)
+				waves.loop(points, (3+30*float32(w.far))*k, waving(c, 0.5*w.k), 0, 0)
 			}
+			waves.draw(gtx)
 		}
+		edge.draw(gtx)
 	}
 }
 
@@ -333,10 +363,10 @@ func faded(c color.NRGBA, k float64) color.NRGBA {
 	return c
 }
 
-// drawTags writes the networks' names on their outlines, readable from as far
+// drawTags writes the groups' names on their outlines, readable from as far
 // as the map is seen, with how many of their devices need looking at. Names that
-// would meet are written shorter, or under their network, or — the smallest
-// networks' first — not at all until the map is seen from nearer.
+// would meet are written shorter, or under their outline, or — the smallest
+// groups' first — not at all until the map is seen from nearer.
 func (u *ui) drawTags(gtx C, areas []mapArea, at func(topoPoint) f32.Point, unit float32) {
 	p := &u.network.topo
 	th := u.th
@@ -345,26 +375,34 @@ func (u *ui) drawTags(gtx C, areas []mapArea, at func(topoPoint) f32.Point, unit
 	size := min(max(12.5*unit, float32(gtx.Sp(11))), float32(gtx.Sp(18)))
 	lgtx := gtx
 	lgtx.Constraints = layout.Constraints{Max: image.Pt(1<<20, 1<<20)}
-	order := slices.Clone(areas)
-	rank := func(a mapArea) int {
-		silent, alerted := p.troubles(a.net)
-		switch {
-		case p.net == a.net.Prefix:
-			return 2
-		case silent+alerted > 0:
-			return 1
-		}
-		return 0
+	type tagged struct {
+		mapArea
+		silent, alerted, rank int
 	}
-	slices.SortStableFunc(order, func(a, b mapArea) int {
-		return cmp.Or(rank(b)-rank(a), len(b.net.Nodes)-len(a.net.Nodes))
+	order := make([]tagged, len(areas))
+	for i, a := range areas {
+		t := tagged{mapArea: a}
+		t.silent, t.alerted = p.troubles(a.group)
+		switch {
+		case p.net == a.group.key:
+			t.rank = 2
+		case t.silent+t.alerted > 0:
+			t.rank = 1
+		}
+		order[i] = t
+	}
+	slices.SortStableFunc(order, func(a, b tagged) int {
+		return cmp.Or(b.rank-a.rank, len(b.group.nodes)-len(a.group.nodes))
 	})
 	for _, a := range order {
 		x, y := a.top()
 		o, first := at(topoPoint{x, y}), at(topoPoint{x, y + a.pad - areaDrop})
-		hue := p.hueOf(a.net.Prefix, c)
-		name, prefix := p.networkName(a.net.Prefix, &u.anon), u.anon.shownNetwork(a.net.Prefix)
-		silent, alerted := p.troubles(a.net)
+		hue := p.hueOf(a.group.key, c)
+		name, own := u.groupWords(a.group.key)
+		silent, alerted := a.silent, a.alerted
+		if a.fold != nil {
+			silent, alerted = 0, 0 // said on it
+		}
 		gap := int(size * 0.5)
 		type piece struct {
 			call op.CallOp
@@ -382,11 +420,18 @@ func (u *ui) drawTags(gtx C, areas []mapArea, at func(topoPoint) f32.Point, unit
 			pieces = append(pieces, piece{m.Stop(), dims, fill})
 		}
 		none := color.NRGBA{}
-		if name != "" {
-			write(name, c.Text, none, true, size)
-			write(prefix, c.Muted, none, false, size*0.88)
-		} else {
-			write(prefix, c.Text, none, false, size)
+		// A prefix nobody named is no name.
+		write(name, c.Text, none, own != "" || p.shown().Group != byNetwork, size)
+		if is, chosen := p.starts(a.group.key); is && (chosen || p.shown().Shape != shapeOrganic) {
+			mark := c.Muted
+			if chosen {
+				mark = c.Accent
+			}
+			write(u.tr.T("native.map.start"), mark, none, true, size*0.85)
+		}
+		ownAt := len(pieces)
+		if own != "" {
+			write(own, c.Muted, none, false, size*0.88)
 		}
 		if silent > 0 {
 			write("! "+countUpTo(silent), c.OnStatus, c.Bad, true, size*0.85)
@@ -405,6 +450,11 @@ func (u *ui) drawTags(gtx C, areas []mapArea, at func(topoPoint) f32.Point, unit
 		over := min(int(o.Y)-h/2, int(first.Y-20*unit)-h)
 		bx, by := a.bottom()
 		under := at(topoPoint{bx, by})
+		places := []image.Point{{int(o.X), over}, {int(under.X), int(under.Y) - h/2}}
+		if a.fold != nil {
+			away := gtx.Dp(5)
+			places = []image.Point{{int(under.X), int(under.Y) + away}, {int(o.X), int(o.Y) - h - 3*away}}
+		}
 		boxAt := func(x, y int) image.Rectangle {
 			w := gap
 			for _, d := range pieces {
@@ -421,24 +471,24 @@ func (u *ui) drawTags(gtx C, areas []mapArea, at func(topoPoint) f32.Point, unit
 		var box image.Rectangle
 		found := false
 		for range 2 {
-			for _, q := range []image.Point{{int(o.X), over}, {int(under.X), int(under.Y) - h/2}} {
+			for _, q := range places {
 				if box = boxAt(q.X, q.Y); free(box) {
 					found = true
 					break
 				}
 			}
-			if found || name == "" || len(pieces) < 2 {
+			if found || own == "" {
 				break
 			}
-			pieces = slices.Delete(pieces, 1, 2) // the name without its addresses
-			name = ""
+			pieces = slices.Delete(pieces, ownAt, ownAt+1) // the name without its addresses
+			own = ""
 		}
 		if !found {
 			continue
 		}
 		kit.Fill(gtx, faded(kit.Mix(hue, c.Card, 0.16), a.there), box, h/2)
 		edge := kit.Mix(hue, c.Bg, 0.7)
-		if p.net == a.net.Prefix {
+		if p.net == a.group.key {
 			edge = hue
 		}
 		kit.Outline(gtx, faded(edge, a.there), box, h/2, max(gtx.Dp(1), 1))
@@ -458,14 +508,14 @@ func (u *ui) drawTags(gtx C, areas []mapArea, at func(topoPoint) f32.Point, unit
 				left += pill
 			}
 		}
-		p.tags = append(p.tags, netTag{a.net.Prefix, box})
+		p.tags = append(p.tags, netTag{a.group.key, box})
 	}
 }
 
 // troubles counts the devices of a network that do not answer, and those with
 // an alert.
-func (p *topoPage) troubles(n *topology.Network) (silent, alerted int) {
-	for _, id := range n.Nodes {
+func (p *topoPage) troubles(o *mapGroup) (silent, alerted int) {
+	for _, id := range o.nodes {
 		if node := p.byID[id]; node != nil {
 			switch p.stateOf(node) {
 			case mapSilent:
@@ -478,34 +528,34 @@ func (p *topoPage) troubles(n *topology.Network) (silent, alerted int) {
 	return silent, alerted
 }
 
-// tagAt is the network whose name is at a point of the canvas.
+// tagAt is the group whose name is at a point of the canvas.
 func (p *topoPage) tagAt(pos f32.Point) string {
 	for i := len(p.tags) - 1; i >= 0; i-- {
 		if pos.Round().In(p.tags[i].box) {
-			return p.tags[i].prefix
+			return p.tags[i].key
 		}
 	}
 	return ""
 }
 
-// netUnder is the network drawn at a place of the drawing, the smallest when
+// netUnder is the group drawn at a place of the drawing, the smallest when
 // there are several.
 func (p *topoPage) netUnder(at topoPoint, now time.Time) string {
 	best, corners := "", 0
 	for _, a := range p.areas(now) {
-		if within(at, a.corners, a.pad) && (best == "" || len(a.net.Nodes) < corners) {
-			best, corners = a.net.Prefix, len(a.net.Nodes)
+		if within(at, a.corners, a.pad) && (best == "" || len(a.group.nodes) < corners) {
+			best, corners = a.group.key, len(a.group.nodes)
 		}
 	}
 	return best
 }
 
-// fills says whether a network is all there is to see: there is nothing beside
+// fills says whether a group is all there is to see: there is nothing beside
 // it to move the map by.
-func (p *topoPage) fills(prefix string, now time.Time) bool {
+func (p *topoPage) fills(key string, now time.Time) bool {
 	size := layout.FPt(p.canvas)
 	for _, a := range p.areas(now) {
-		if a.net.Prefix != prefix {
+		if a.group.key != key {
 			continue
 		}
 		for _, q := range []f32.Point{{}, {X: size.X}, {Y: size.Y}, size} {
@@ -518,9 +568,9 @@ func (p *topoPage) fills(prefix string, now time.Time) bool {
 	return false
 }
 
-// chooseNetwork describes a network beside the map.
-func (p *topoPage) chooseNetwork(prefix string) {
-	p.choose(chosen{net: prefix})
+// chooseGroup describes a group beside the map.
+func (p *topoPage) chooseGroup(key string) {
+	p.choose(chosen{net: key})
 }
 
 // scannable says whether every address of a network can be asked: an IPv6 one
@@ -559,6 +609,13 @@ func (u *ui) mapNetworkUpdate(gtx C) {
 		}
 	}
 	if p.net != "" {
+		if p.siteWrite.Clicked(gtx) {
+			if by, _ := cutKey(p.net); by == bySite {
+				u.writeSite(p.net)
+			} else {
+				u.placeOnTargets(p.net)
+			}
+		}
 		if p.search.Clicked(gtx) {
 			u.discoverIn(p.net)
 		}
@@ -572,7 +629,7 @@ func (u *ui) mapNetworkUpdate(gtx C) {
 			u.network.view.Selected = netIPScan
 		}
 		if p.goTo.Clicked(gtx) {
-			p.flyToNetwork(gtx.Now, p.net)
+			p.flyToGroup(gtx.Now, p.net)
 		}
 	}
 	for id, click := range p.rows {
@@ -583,8 +640,8 @@ func (u *ui) mapNetworkUpdate(gtx C) {
 	}
 	for prefix, click := range p.toNets {
 		if click.Clicked(gtx) {
-			p.chooseNetwork(prefix)
-			p.flyToNetwork(gtx.Now, prefix)
+			p.chooseGroup(prefix)
+			p.flyToGroup(gtx.Now, prefix)
 		}
 	}
 	if p.zoomIn.Clicked(gtx) {
@@ -596,7 +653,8 @@ func (u *ui) mapNetworkUpdate(gtx C) {
 	if p.whole.Clicked(gtx) {
 		p.fitWhole(gtx.Now)
 	}
-	if m := p.shown(); p.follow.Clicked(gtx) && p.reading == nil && m.Depth < everyHop {
+	if m := p.shown(); p.follow.Clicked(gtx) && (p.reading == nil || !p.byHand) && m.Depth < everyHop {
+		p.giveUp()
 		m.Depth++
 		p.depth.Selected = m.Depth
 		p.touch(0)
@@ -607,6 +665,7 @@ func (u *ui) mapNetworkUpdate(gtx C) {
 // zoomAbout zooms about the middle of the canvas.
 func (p *topoPage) zoomAbout(now time.Time, by float64) {
 	from := p.view
+	p.views.refit = false
 	if f := p.motion.flight; f != nil {
 		from = f.to
 	}
@@ -618,25 +677,25 @@ func (p *topoPage) zoomAbout(now time.Time, by float64) {
 
 func (p *topoPage) flyToDevice(now time.Time, id string) {
 	if q := p.pos[id]; q != nil {
-		p.show(now, chosen{node: id})
+		c := chosen{node: id}
+		if f := p.folds[id]; f != nil {
+			c = chosen{net: f.key}
+		}
+		p.show(now, c)
 		p.flyTo(now, q.X-spotRoom, q.Y-spotRoom, q.X+spotRoom, q.Y+spotRoom, max(p.view.scale, 1.2*p.readable()))
 	}
 }
 
-func (p *topoPage) flyToNetwork(now time.Time, prefix string) {
-	n := p.netAt[prefix]
-	if n == nil {
-		return
-	}
+func (p *topoPage) flyToGroup(now time.Time, key string) {
 	minX, minY, maxX, maxY := math.Inf(1), math.Inf(1), math.Inf(-1), math.Inf(-1)
-	for _, id := range n.Nodes {
-		if q := p.pos[id]; q != nil {
+	for _, id := range p.nodesOf(key) {
+		if q := p.pos[p.drawnAs(id)]; q != nil {
 			minX, minY, maxX, maxY = min(minX, q.X), min(minY, q.Y), max(maxX, q.X), max(maxY, q.Y)
 		}
 	}
 	if minX <= maxX {
 		const room = 1.6 * areaPad
-		p.show(now, chosen{net: prefix})
+		p.show(now, chosen{net: key})
 		p.flyTo(now, minX-room, minY-room, maxX+room, maxY+room, 1.6*p.readable())
 	}
 }
@@ -653,11 +712,11 @@ func (p *topoPage) readable() float64 {
 // followed nor silent when they were.
 func (p *topoPage) toFollow() int {
 	m, n := p.shown(), 0
-	if m.Depth >= everyHop || p.walked[m.ID].IsZero() {
+	if m.Part != nil || m.Depth >= everyHop || p.walked[m.ID].IsZero() {
 		return 0
 	}
 	for i := range p.all.Nodes {
-		if o := &p.all.Nodes[i]; !o.Managed && o.Address != "" && p.unanswered[m.ID][o.Address] == "" {
+		if o := &p.all.Nodes[i]; !o.Managed && !topology.FarEnd(o.Kind) && o.Address != "" && p.unanswered[m.ID][o.Address] == "" {
 			n++
 		}
 	}
@@ -665,9 +724,12 @@ func (p *topoPage) toFollow() int {
 }
 
 // matches says whether a device is one looked for: by its names, its
-// addresses, its network, its vendor or what it says it is.
+// addresses, where it is, its network, its vendor or what it says it is.
 func (u *ui) matches(n *topology.Node, text string) bool {
-	p := &u.network.topo
+	return u.matchesOn(&u.network.topo, n, text)
+}
+
+func (u *ui) matchesOn(p *topoPage, n *topology.Node, text string) bool {
 	has := func(s string) bool { return s != "" && strings.Contains(strings.ToLower(s), text) }
 	if has(p.nameOf(n, &u.anon)) || has(u.anon.shownAddr(n.Address)) {
 		return true
@@ -675,22 +737,23 @@ func (u *ui) matches(n *topology.Node, text string) bool {
 	if u.anon.on {
 		return false
 	}
-	net := p.netOf[n.ID]
-	return has(n.Name) || has(n.Vendor) || has(n.Descr) || slices.ContainsFunc(p.addresses[n.ID], has) || has(net) || has(p.doc.Names[net])
+	net, in := p.netOf[n.ID], p.groupOf[n.ID]
+	return has(n.Name) || has(n.Vendor) || has(n.Descr) || slices.ContainsFunc(p.addresses[n.ID], has) || has(net) || has(p.doc.Names[net]) ||
+		has(n.Location) || in != net && in != "" && has(u.groupTitle(in))
 }
 
 // lookedFor is what is typed to find, and the devices it finds in the order of
 // the map.
 func (u *ui) lookedFor() (string, []string) {
 	p := &u.network.topo
-	text := strings.ToLower(strings.TrimSpace(p.find.Text()))
+	text := p.findText()
 	if text == "" || p.graph == nil {
 		return "", nil
 	}
 	found := []string{}
 	for i := range p.all.Nodes {
 		// What a switch holds is found on it.
-		if n := &p.all.Nodes[i]; p.drawnAs(n.ID) != "" && u.matches(n, text) {
+		if n := &p.all.Nodes[i]; p.drawnAs(n.ID) != "" && (u.matches(n, text) || u.holdsMachine(n.ID, text)) {
 			found = append(found, n.ID)
 		}
 	}
@@ -698,10 +761,12 @@ func (u *ui) lookedFor() (string, []string) {
 }
 
 // mapFindUpdate goes from one device found to the next with Return, and lets go
-// of what is looked for with Escape.
+// of what is looked for with Escape. What the map shown has not is gone to on
+// another.
 func (u *ui) mapFindUpdate(gtx C) {
 	p := &u.network.topo
 	p.find.SingleLine, p.find.Submit = true, true
+	u.awayUpdate(gtx)
 	next := false
 	for {
 		e, ok := p.find.Update(gtx)
@@ -726,10 +791,49 @@ func (u *ui) mapFindUpdate(gtx C) {
 	if !next {
 		return
 	}
-	if _, found := u.lookedFor(); len(found) > 0 {
-		p.found = found[(slices.Index(found, p.found)+1)%len(found)]
-		p.choose(chosen{node: p.found})
-		p.flyToDevice(gtx.Now, p.drawnAs(p.found))
+	_, found := u.lookedFor()
+	if len(found) == 0 {
+		if away := u.foundAway(gtx); len(away) > 0 {
+			var m *netMap
+			if len(away[0].maps) > 0 {
+				m = away[0].maps[0]
+			}
+			u.goAway(away[0], m)
+		}
+		return
+	}
+	p.found = found[(slices.Index(found, p.found)+1)%len(found)]
+	p.choose(chosen{node: p.found})
+	p.flyToDevice(gtx.Now, p.drawnAs(p.found))
+}
+
+// groupTitleRow is the head of what describes a group: what is put in its circle,
+// and its name.
+func (u *ui) groupTitleRow(key, glyph string) layout.Widget {
+	th := u.th
+	c := th.C
+	hue := u.network.topo.keyHue(key, c)
+	title, own := u.groupWords(key)
+	return func(gtx C) D {
+		return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
+			layout.Rigid(func(gtx C) D {
+				s := gtx.Dp(30)
+				kit.Fill(gtx, kit.Mix(hue, c.Card, 0.16), image.Rectangle{Max: image.Pt(s, s)}, s/2)
+				kit.Outline(gtx, hue, image.Rectangle{Max: image.Pt(s, s)}, s/2, gtx.Dp(1))
+				off := op.Offset(image.Pt((s-gtx.Dp(16))/2, (s-gtx.Dp(16))/2)).Push(gtx.Ops)
+				icon.Layout(gtx, glyph, 16, c.Text)
+				off.Pop()
+				return D{Size: image.Pt(s, s)}
+			}),
+			layout.Rigid(layout.Spacer{Width: 10}.Layout),
+			layout.Flexed(1, func(gtx C) D {
+				lines := []layout.FlexChild{layout.Rigid(th.Label(14, c.Text, title).Bold().Wrapped(2).Layout)}
+				if own != "" {
+					lines = append(lines, layout.Rigid(th.Code(12, c.Muted, own).Layout))
+				}
+				return layout.Flex{Axis: layout.Vertical}.Layout(gtx, lines...)
+			}),
+		)
 	}
 }
 
@@ -740,31 +844,7 @@ func (u *ui) netDetails(prefix string) []layout.Widget {
 	th, tr := u.th, u.tr
 	c := th.C
 	n := p.netAt[prefix]
-	title := cmp.Or(p.networkName(prefix, &u.anon), u.anon.shownNetwork(prefix))
-	hue := c.Muted
-	if n != nil {
-		hue = p.hueOf(prefix, c)
-	}
-	rows := []layout.Widget{func(gtx C) D {
-		return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
-			layout.Rigid(func(gtx C) D {
-				s := gtx.Dp(30)
-				kit.Fill(gtx, kit.Mix(hue, c.Card, 0.16), image.Rectangle{Max: image.Pt(s, s)}, s/2)
-				kit.Outline(gtx, hue, image.Rectangle{Max: image.Pt(s, s)}, s/2, gtx.Dp(1))
-				off := op.Offset(image.Pt((s-gtx.Dp(16))/2, (s-gtx.Dp(16))/2)).Push(gtx.Ops)
-				icon.Layout(gtx, "globe", 16, c.Text)
-				off.Pop()
-				return D{Size: image.Pt(s, s)}
-			}),
-			layout.Rigid(layout.Spacer{Width: 10}.Layout),
-			layout.Flexed(1, func(gtx C) D {
-				return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
-					layout.Rigid(th.Label(14, c.Text, title).Bold().Wrapped(2).Layout),
-					layout.Rigid(th.Code(12, c.Muted, u.anon.shownNetwork(prefix)).Layout),
-				)
-			}),
-		)
-	}}
+	rows := []layout.Widget{u.groupTitleRow(prefix, "globe")}
 	add := func(space unit.Dp, w layout.Widget) {
 		rows = append(rows, layout.Spacer{Height: space}.Layout, w)
 	}
@@ -784,6 +864,12 @@ func (u *ui) netDetails(prefix string) []layout.Widget {
 			if n != nil {
 				parts = append(parts, th.Button(&p.goTo, kit.Tertiary, tr.T("native.map.showIt")).WithIcon("maximize").Smaller().Layout)
 			}
+			if w := u.foldButton(prefix); w != nil {
+				parts = append(parts, w)
+			}
+			if p.groupAt[prefix] != nil {
+				parts = append(parts, u.ownButton(prefix))
+			}
 			if can {
 				parts = append(parts, th.Button(&p.search, kit.Tertiary, tr.T("network.discovery")).WithIcon("search").Smaller().Layout,
 					th.Button(&p.scan, kit.Tertiary, tr.T("network.ipScanner")).WithIcon("search").Smaller().Layout)
@@ -793,6 +879,12 @@ func (u *ui) netDetails(prefix string) []layout.Widget {
 	}
 	if n == nil {
 		return rows
+	}
+	if o := p.groupAt[prefix]; o != nil {
+		add(10, u.groupStates(o))
+		if w := u.startRow(prefix); w != nil {
+			add(8, w)
+		}
 	}
 	rule := func() {
 		add(10, func(gtx C) D { return th.Rule(gtx) })
@@ -843,32 +935,36 @@ func (u *ui) mapDeviceRow(id string) layout.Widget {
 	}
 }
 
-// mapNetworkRow is a network a device is on, which goes to it.
-func (u *ui) mapNetworkRow(prefix string) layout.Widget {
+// mapGroupRow is a network or another group in a list, which goes to it.
+func (u *ui) mapGroupRow(key string) layout.Widget {
 	p := &u.network.topo
 	th := u.th
 	c := th.C
 	if p.toNets == nil {
 		p.toNets = map[string]*widget.Clickable{}
 	}
-	click := clickOf(p.toNets, prefix)
-	name := p.networkName(prefix, &u.anon)
-	hue := c.Muted
-	if p.netAt[prefix] != nil {
-		hue = p.hueOf(prefix, c)
+	click := clickOf(p.toNets, key)
+	name, own := u.groupWords(key)
+	by, _ := cutKey(key)
+	mark := func(gtx C) D { return th.Mark(gtx, p.keyHue(key, c), 8) }
+	if by == byNetwork && p.shown().Group != byNetwork && !p.netsDrawn() {
+		mark = func(gtx C) D { return icon.Layout(gtx, "globe", 12, c.Muted) } // it has no colour on the map
 	}
 	return func(gtx C) D {
 		return click.Layout(gtx, func(gtx C) D {
-			return u.mapRow(gtx, click, chosen{net: prefix}, func(gtx C) D {
+			return u.mapRow(gtx, click, chosen{net: key}, func(gtx C) D {
 				children := []layout.FlexChild{
-					layout.Rigid(func(gtx C) D { return th.Mark(gtx, hue, 8) }),
+					layout.Rigid(mark),
 					layout.Rigid(layout.Spacer{Width: 8}.Layout),
 				}
-				if name != "" {
+				switch {
+				case own != "":
 					children = append(children, layout.Flexed(1, th.Label(13, c.Text, name).Layout), layout.Rigid(layout.Spacer{Width: 8}.Layout),
-						layout.Rigid(th.Code(11, c.Muted, prefix).Layout))
-				} else {
-					children = append(children, layout.Flexed(1, th.Code(12, c.Text, u.anon.shownNetwork(prefix)).Layout))
+						layout.Rigid(th.Code(11, c.Muted, own).Layout))
+				case by == byNetwork:
+					children = append(children, layout.Flexed(1, th.Code(12, c.Text, name).Layout))
+				default:
+					children = append(children, layout.Flexed(1, th.Label(13, c.Text, name).Layout))
 				}
 				return layout.Flex{Alignment: layout.Middle}.Layout(gtx, children...)
 			})
@@ -893,7 +989,7 @@ func (u *ui) mapRow(gtx C, click *widget.Clickable, about chosen, w layout.Widge
 }
 
 // lanesOf puts the links between two devices beside each other: how far each
-// is from the line between them, in lanes.
+// is from the line between them, in lanes. A session is on an arc instead.
 func lanesOf(links []topology.Link) []float64 {
 	type pair struct{ a, b string }
 	of := func(l topology.Link) pair {
@@ -904,10 +1000,16 @@ func lanesOf(links []topology.Link) []float64 {
 	}
 	count, at := map[pair]int{}, map[pair]int{}
 	for _, l := range links {
-		count[of(l)]++
+		if l.Session == nil {
+			count[of(l)]++
+		}
 	}
 	out := make([]float64, len(links))
+	bends(links, out)
 	for i, l := range links {
+		if l.Session != nil {
+			continue
+		}
 		k := of(l)
 		lane := float64(at[k]) - float64(count[k]-1)/2
 		if l.A > l.B {
@@ -919,14 +1021,16 @@ func lanesOf(links []topology.Link) []float64 {
 	return out
 }
 
+// laneApart is how far one link is from the next, in units.
+const laneApart = 5.0
+
 // beside is a link's two ends moved to its lane.
 func beside(a, b topoPoint, lane float64) (topoPoint, topoPoint) {
 	d := math.Hypot(b.X-a.X, b.Y-a.Y)
 	if lane == 0 || d == 0 {
 		return a, b
 	}
-	const apart = 5
-	x, y := -(b.Y-a.Y)/d*lane*apart, (b.X-a.X)/d*lane*apart
+	x, y := -(b.Y-a.Y)/d*lane*laneApart, (b.X-a.X)/d*lane*laneApart
 	return topoPoint{a.X + x, a.Y + y}, topoPoint{b.X + x, b.Y + y}
 }
 

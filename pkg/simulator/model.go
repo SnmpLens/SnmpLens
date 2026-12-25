@@ -3,6 +3,7 @@ package simulator
 import (
 	"cmp"
 	"net"
+	"net/netip"
 	"slices"
 
 	"github.com/gosnmp/gosnmp"
@@ -49,6 +50,8 @@ type Identity struct {
 	// routes them, and Quiet a device that runs neither LLDP nor CDP.
 	Site  int
 	Quiet bool
+	// Receivers are who the device sends its notifications to.
+	Receivers []netip.AddrPort
 }
 
 type model struct {

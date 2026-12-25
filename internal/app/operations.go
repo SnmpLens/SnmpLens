@@ -145,13 +145,14 @@ func (a *App) operationRequests(d settingsDoc, op Operation) ([]snmp.SnmpRequest
 		targets []string
 		limit   = opTimeouts(d).of(op.Kind)
 	)
+	idOf, overrides := identitiesOf(d), overridesOf(d)
 	for _, t := range readTargetBook(d).List {
 		if op.Target != "" && t.Address != op.Target || op.Target == "" && !t.Enabled {
 			continue
 		}
 		targets = append(targets, t.Address)
-		id := targetIdentity(d, t.Address)
-		if _, own := overrideOf(d, t.Address)["timeout"]; limit > 0 && !own {
+		id := idOf(t.Address)
+		if _, own := overrides(t.Address)["timeout"]; limit > 0 && !own {
 			id.Timeout = limit
 		}
 		i := 0

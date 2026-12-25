@@ -7,17 +7,16 @@ import (
 	"log"
 	"runtime/debug"
 	"slices"
-	"strings"
 	"sync"
 	"time"
 
 	"SnmpLens/pkg/portmap"
 	"SnmpLens/pkg/snmp"
-	"SnmpLens/pkg/topology"
 )
 
 // Where things are plugged in, for the agent: the port map of a granted switch
-// and the map of the granted devices, made by the scans the Network tab runs.
+// and the map of the granted devices (agentmap.go), made by the scans the Network
+// tab runs.
 //
 // Two differences with the window. No neighbour is followed: what a granted
 // device names is on the map, and is not asked anything, since it was not
@@ -28,9 +27,10 @@ import (
 
 const (
 	// scanLongest ends a scan nobody will see the end of.
-	scanLongest = 5 * time.Minute
+	scanLongest = 10 * time.Minute
 	// scanKept is how long a map answers for: the next page, and the next
-	// question about the same switch.
+	// question about the same switch. One that was long to make answers for
+	// twice the time it took.
 	scanKept = 2 * time.Minute
 	// scanFresh is how old a map may be for a question that wants a new one:
 	// asked again because the scan was not over, it is that scan's it gets.
@@ -54,9 +54,13 @@ type agentScans struct {
 type agentScan struct {
 	done chan struct{}
 	at   time.Time
+	took time.Duration
 	made any
 	err  error
 }
+
+// spent says that it answers for nothing any more.
+func (s *agentScan) spent() bool { return s.over() && time.Since(s.at) > max(scanKept, 2*s.took) }
 
 func (s *agentScan) over() bool {
 	select {
@@ -76,7 +80,7 @@ func scanned[T any](ctx context.Context, all *agentScans, key string, fresh bool
 		all.byKey = map[string]*agentScan{}
 	}
 	for k, s := range all.byKey {
-		if s.over() && time.Since(s.at) > scanKept {
+		if s.spent() {
 			delete(all.byKey, k)
 		}
 	}
@@ -100,7 +104,9 @@ func scanned[T any](ctx context.Context, all *agentScans, key string, fresh bool
 			defer all.one.Unlock()
 			long, cancel := context.WithTimeout(context.Background(), scanLongest)
 			defer cancel()
+			began := time.Now()
 			made, err := scan(long)
+			s.took = time.Since(began)
 			if errors.Is(err, context.DeadlineExceeded) {
 				err = fmt.Errorf("the devices had not answered in full after %s", scanLongest)
 			}
@@ -192,45 +198,4 @@ func (r *AgentReader) PortMap(ctx context.Context, sw string, routers []string, 
 		return m, err
 	})
 	return m, when, err
-}
-
-// Topology is the map of the granted devices named, or of all of them.
-func (r *AgentReader) Topology(ctx context.Context, devices []string, fresh bool) (topology.Graph, time.Time, error) {
-	var none topology.Graph
-	all, err := r.Devices()
-	if err != nil {
-		return none, time.Time{}, err
-	}
-	if len(devices) > 0 {
-		all = nil
-		for _, name := range devices {
-			d, err := r.Device(name)
-			if err != nil {
-				return none, time.Time{}, err
-			}
-			if !slices.Contains(all, d) {
-				all = append(all, d)
-			}
-		}
-	}
-	if len(all) == 0 {
-		return none, time.Time{}, errors.New("the person has granted no target yet: it is done in SnmpLens, Settings > Agent")
-	}
-	if len(all) > maxTopologyDevices {
-		return none, time.Time{}, fmt.Errorf("%d devices are more than one map reads: name at most %d", len(all), maxTopologyDevices)
-	}
-	req := TopologyRequest{}
-	var addresses []string
-	for _, d := range all {
-		s, err := r.identified(d.Address)
-		if err != nil {
-			return none, time.Time{}, err
-		}
-		req.Seeds = append(req.Seeds, s)
-		addresses = append(addresses, d.Address)
-	}
-	slices.Sort(addresses)
-	return scanned(ctx, &r.scans, "map "+strings.Join(addresses, " "), fresh, func(ctx context.Context) (topology.Graph, error) {
-		return r.a.topologyOf(ctx, req)
-	})
 }

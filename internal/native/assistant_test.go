@@ -100,10 +100,32 @@ func (c fakeConversation) Close() {
 	c.f.closed++
 }
 
+// questions are what was asked, without what was on screen.
 func (f *fakeAssistant) questions() []string {
 	f.asstMu.Lock()
 	defer f.asstMu.Unlock()
-	return append([]string(nil), f.heard...)
+	var out []string
+	for _, q := range f.heard {
+		if _, after, ok := strings.Cut(q, "\n</screen>\n\n"); ok {
+			before, _, _ := strings.Cut(q, "<screen>\n")
+			q = before + after
+		}
+		out = append(out, q)
+	}
+	return out
+}
+
+// screens are what went with them of the screen, "" where nothing did.
+func (f *fakeAssistant) screens() []string {
+	f.asstMu.Lock()
+	defer f.asstMu.Unlock()
+	var out []string
+	for _, q := range f.heard {
+		_, q, _ = strings.Cut(q, "<screen>\n")
+		q, _, _ = strings.Cut(q, "\n</screen>\n\n")
+		out = append(out, q)
+	}
+	return out
 }
 
 var doneEvent = assistant.Event{Kind: assistant.Done}

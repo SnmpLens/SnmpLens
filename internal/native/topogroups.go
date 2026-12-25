@@ -29,6 +29,8 @@ type block struct {
 	at   []topoPoint
 	r    float64
 	x, y float64
+	// stacked is a rack: its devices are where they are in it.
+	stacked bool
 }
 
 // crowded is how many devices are too many for layOut, which has nowhere to put
@@ -38,7 +40,10 @@ const crowded = 60
 // layOutNetworks places a whole map by network, in a shape. of has the network of
 // each device that is in one. The drawing is made k times as wide and as high as w
 // and h when they do not have the room.
-func layOutNetworks(g topology.Graph, linked map[string][]string, of map[string]string, shape string, w, h float64) (map[string]mapSpot, float64) {
+//
+// start has the nodes a person had it start from, the last chosen having the
+// highest number, and racked how far from the top of its rack each device is.
+func layOutNetworks(g topology.Graph, linked map[string][]string, of map[string]string, shape string, start, racked map[string]int, w, h float64) mapLaid {
 	var blocks []*block
 	var alone []string
 	in, byNet := map[string]int{}, map[string]int{}
@@ -66,22 +71,38 @@ func layOutNetworks(g topology.Graph, linked map[string][]string, of map[string]
 	for _, l := range g.Links {
 		a, okA := in[l.A]
 		b, okB := in[l.B]
-		if okA && okB && a != b {
+		if okA && okB && a != b && !l.Over {
 			ties[a][b]++
 			ties[b][a]++
 		}
 	}
 	for _, b := range blocks {
+		if racked[b.ids[0]] > 0 {
+			slices.SortStableFunc(b.ids, func(a, b string) int { return racked[a] - racked[b] })
+			b.stack()
+			continue
+		}
 		b.arrange(g, linked, of[b.ids[0]] != "")
+	}
+	for _, n := range g.Nodes {
+		if isFold(n.ID) {
+			blocks[in[n.ID]].r = foldRadius(n.Many) + 14
+		}
+	}
+	first := make([]int, len(blocks))
+	for id, n := range start {
+		if i, ok := in[id]; ok {
+			first[i] = max(first[i], n)
+		}
 	}
 	gap := blockGap
 	if len(byNet) == 0 {
 		gap = 14 // devices, which have their room around them already
 	}
 	if shape == shapeOrganic {
-		placeBlocks(blocks, ties, w/h, gap)
+		placeBlocks(blocks, ties, first, w/h, gap)
 	} else {
-		shapeBlocks(shape, blocks, ties, w, h, gap)
+		shapeBlocks(shape, blocks, ties, first, w, h, gap)
 	}
 	turnBlocks(blocks, linked, in)
 	if swapInBlocks(blocks, linked, in) {
@@ -107,7 +128,37 @@ func layOutNetworks(g topology.Graph, linked map[string][]string, of map[string]
 		n := min(row, len(alone)-i/row*row)
 		out[id] = mapSpot{X: w/2 + (float64(i%row)-float64(n-1)/2)*rowStep, Y: top + (float64(i/row)+0.5)*rowHeight, Alone: true}
 	}
-	return out, k
+	laid := mapLaid{places: out, k: k}
+	roots := map[int]bool{}
+	for _, r := range trees(blocks, ties, first) {
+		roots[r.i] = true
+		if len(r.kids) == 0 {
+			continue // alone, it starts nothing
+		}
+		id := blocks[r.i].ids[0]
+		if key := of[id]; key != "" {
+			id = key
+		} else if isFold(id) {
+			id = id[len(foldID("")):]
+		}
+		laid.from = append(laid.from, id)
+	}
+	laid.from = laid.from[:min(len(laid.from), maxStarts)]
+	for id, n := range start {
+		if i, ok := in[id]; ok && (!roots[i] || first[i] != n) {
+			laid.lost = append(laid.lost, id)
+		}
+	}
+	return laid
+}
+
+// mapLaid is a map laid out: the places, how many times larger the drawing is
+// than what it was to be on, the devices and the groups it starts from, and those
+// it was to start from and does not, as another chosen since is linked to them.
+type mapLaid struct {
+	places     map[string]mapSpot
+	k          float64
+	from, lost []string
 }
 
 // arrange places a block's devices around its middle: those linked to each
@@ -130,7 +181,7 @@ func (b *block) arrange(g topology.Graph, linked map[string][]string, network bo
 	for _, l := range g.Links {
 		_, okA := inside[l.A]
 		_, okB := inside[l.B]
-		if okA && okB && l.A != l.B {
+		if okA && okB && l.A != l.B && !l.Over {
 			sub.Links = append(sub.Links, l)
 		}
 	}
@@ -147,7 +198,12 @@ func (b *block) arrange(g topology.Graph, linked map[string][]string, network bo
 		}
 	}
 	place := spots{taken: map[[2]int][]mapSpot{}}
-	if m := len(sub.Nodes); m > 0 {
+	if at := fans(sub); at != nil {
+		for id, q := range at {
+			b.at[inside[id]] = q
+			place.take(mapSpot{X: q.X, Y: q.Y})
+		}
+	} else if m := len(sub.Nodes); m > 0 {
 		side := math.Sqrt(mapRoom(m)) + 2*spotMargin
 		at := topoLayout(sub, side, side)
 		// The forces leave two devices as close as their links pull them:
@@ -189,6 +245,97 @@ func (b *block) arrange(g topology.Graph, linked map[string][]string, network bo
 	b.r += blockPad
 }
 
+// fanned is how many devices linked to each other are too many for the forces
+// between them, which leave most against the edges of what they are given.
+const fanned = 20
+
+// fans places many devices linked to each other: what hangs from one alone is
+// around it, and these are placed by the links between them. It has nothing to say
+// of a few, nor when hardly any hangs from another.
+func fans(g topology.Graph) map[string]topoPoint {
+	if len(g.Nodes) <= fanned {
+		return nil
+	}
+	near := make(map[string]map[string]bool, len(g.Nodes))
+	for _, l := range g.Links {
+		for _, e := range [][2]string{{l.A, l.B}, {l.B, l.A}} {
+			if near[e[0]] == nil {
+				near[e[0]] = map[string]bool{}
+			}
+			near[e[0]][e[1]] = true
+		}
+	}
+	from := map[string]string{}
+	for _, n := range g.Nodes {
+		for o := range near[n.ID] {
+			if len(near[n.ID]) == 1 && len(near[o]) > 1 {
+				from[n.ID] = o
+			}
+		}
+	}
+	if 2*len(from) < len(g.Nodes) {
+		return nil
+	}
+	var blocks []*block
+	in := map[string]int{}
+	for _, n := range g.Nodes {
+		if from[n.ID] == "" {
+			in[n.ID] = len(blocks)
+			blocks = append(blocks, &block{ids: []string{n.ID}})
+		}
+	}
+	for _, n := range g.Nodes {
+		if hub := from[n.ID]; hub != "" {
+			b := blocks[in[hub]]
+			b.ids = append(b.ids, n.ID)
+		}
+	}
+	for _, b := range blocks {
+		b.fan()
+	}
+	ties := make([]map[int]int, len(blocks))
+	for i := range ties {
+		ties[i] = map[int]int{}
+	}
+	for _, l := range g.Links {
+		a, okA := in[l.A]
+		b, okB := in[l.B]
+		if okA && okB && a != b {
+			ties[a][b]++
+			ties[b][a]++
+		}
+	}
+	placeBlocks(blocks, ties, nil, 1, spotRoom*0.2)
+	out := make(map[string]topoPoint, len(g.Nodes))
+	for _, b := range blocks {
+		for i, id := range b.ids {
+			out[id] = topoPoint{b.x + b.at[i].X, b.y + b.at[i].Y}
+		}
+	}
+	return out
+}
+
+// fan places a block's devices around its first, in as many rings as keep it
+// small, each device before the gap between two of the ring inside.
+func (b *block) fan() {
+	b.at, b.r = make([]topoPoint, len(b.ids)), spotRoom*0.45
+	n := len(b.ids) - 1
+	if n == 0 {
+		return
+	}
+	rings := max(1, int(math.Round(math.Sqrt(float64(n)/9))))
+	places := (n + rings - 1) / rings * rings
+	first := spotRoom
+	if places/rings > 6 {
+		first = spotRoom / (2 * math.Sin(math.Pi*float64(rings)/float64(places)))
+	}
+	for i := range n {
+		at, r := 2*math.Pi*float64(i)/float64(places)-math.Pi/2, first+float64(i%rings)*spotRoom*0.96
+		b.at[i+1] = topoPoint{r * math.Cos(at), r * math.Sin(at)}
+	}
+	b.r += first + float64(rings-1)*spotRoom*0.96
+}
+
 // lattice is at least n places a device's room apart from each other, the
 // closest to the middle first.
 func lattice(n int) []topoPoint {
@@ -212,7 +359,7 @@ func lattice(n int) []topoPoint {
 // placeBlocks places the blocks by the links between them, on a drawing aspect
 // times as wide as high: from a star, where no link crosses another that need
 // not, pulled together by their links and pushed apart where they would touch.
-func placeBlocks(blocks []*block, ties []map[int]int, aspect, blockGap float64) {
+func placeBlocks(blocks []*block, ties []map[int]int, first []int, aspect, blockGap float64) {
 	n := len(blocks)
 	if n < 2 {
 		return
@@ -230,13 +377,20 @@ func placeBlocks(blocks []*block, ties []map[int]int, aspect, blockGap float64) 
 			hub, most = b, w
 		}
 	}
+	// How much each is held in the middle: as much as the rest hangs from it, or
+	// the one that was chosen and no other.
+	middle := func(i int) float64 { return float64(weight(i)) / most }
+	if last := slices.Max(append([]int{0}, first...)); last > 0 {
+		hub = blocks[slices.Index(first, last)]
+		middle = func(i int) float64 { return float64(min(first[i], 1)) }
+	}
 	area := 0.0
 	for _, b := range blocks {
 		area += (2*b.r + blockGap) * (2*b.r + blockGap)
 	}
 	spread := math.Sqrt(area / float64(n))
 	wide := math.Sqrt(aspect)
-	shapeBlocks(shapeStar, blocks, ties, aspect, 1, blockGap)
+	shapeBlocks(shapeStar, blocks, ties, first, aspect, 1, blockGap)
 	// About its middle, and no larger than the blocks in it need: the star has
 	// more room between its branches than they do.
 	minX, minY, maxX, maxY := bounds(blocks)
@@ -279,7 +433,7 @@ func placeBlocks(blocks []*block, ties []map[int]int, aspect, blockGap float64) 
 		for i, b := range blocks {
 			// Towards the middle, more so along the drawing's short side, and
 			// for the one the others hang from.
-			pull := 0.03 * (1 + 6*math.Pow(float64(weight(i))/most, 3))
+			pull := 0.03 * (1 + 6*math.Pow(middle(i), 3))
 			m := topoPoint{move[i].X - b.x*pull/wide, move[i].Y - b.y*pull*wide}
 			if d := math.Hypot(m.X, m.Y); d > heat {
 				m.X, m.Y = m.X/d*heat, m.Y/d*heat
@@ -352,6 +506,9 @@ func swapInBlocks(blocks []*block, linked map[string][]string, in map[string]int
 	}
 	any := false
 	for at, b := range blocks {
+		if b.stacked {
+			continue
+		}
 		alike := map[string][]int{}
 		out := make([][]topoPoint, len(b.ids))
 		for i, id := range b.ids {
@@ -408,7 +565,7 @@ func turnBlocks(blocks []*block, linked map[string][]string, in map[string]int) 
 	const turns = 24
 	for range 2 {
 		for at, b := range blocks {
-			if len(b.ids) < 2 {
+			if len(b.ids) < 2 || b.stacked {
 				continue
 			}
 			type out struct {

@@ -65,7 +65,6 @@ type mapTraffic struct {
 
 	hot     widget.Clickable
 	hotRows map[string]*widget.Clickable
-	hotTip  kit.Tip
 	// The link described: its real speed as it is written, and what is asked
 	// of it.
 	speedOf            string
@@ -198,22 +197,30 @@ func (t *mapTraffic) forget() {
 	t.readings, t.rates, t.links, t.run, t.peaks, t.next, t.at, t.stale = nil, nil, nil, nil, nil, time.Time{}, time.Time{}, true
 }
 
+// setTraffic has what goes through the links of the map shown read, or not.
+func (p *topoPage) setTraffic(on bool) {
+	if m := p.shown(); m.Traffic != on {
+		m.Traffic = on
+		p.touch(0)
+		p.flow.forget()
+		p.flow.mute, p.flow.tried = nil, nil
+	}
+}
+
 // trafficRounds reads the ports when it is time to, for as long as the map is
 // drawn.
 func (u *ui) trafficRounds(gtx C) {
 	p := &u.network.topo
 	t, m := &p.flow, p.shown()
 	if t.toggle.Clicked(gtx) {
-		m.Traffic = !m.Traffic
-		p.touch(0)
-		t.forget()
-		t.mute, t.tried = nil, nil
+		p.setTraffic(!m.Traffic)
 	}
 	if !m.Traffic || p.graph == nil {
 		return
 	}
 	if !t.drawn.IsZero() && gtx.Now.Sub(t.drawn) > trafficOld {
 		t.forget() // the average of an hour is not what goes through now
+		p.layers.forgetCounts()
 	}
 	t.drawn = gtx.Now
 	if t.stop != nil {
@@ -317,6 +324,12 @@ func (p *topoPage) ratesNow() []linkRate {
 	t.stale, t.links = false, make([]linkRate, len(p.graph.Links))
 	ends, also := p.portsOf()
 	for i, e := range ends {
+		if l := &p.graph.Links[i]; l.Tunnel != nil {
+			t.links[i] = p.tunnelRate(l)
+			continue
+		} else if l.Session != nil {
+			continue
+		}
 		r, ok := t.rates[e.device][e.index]
 		if !ok {
 			continue
@@ -358,7 +371,7 @@ func (p *topoPage) threadRate(t *mapThread, rates []linkRate) (all linkRate) {
 			continue
 		}
 		r := rates[i]
-		if !t.from(p.graph.Links[i], p.netOf) {
+		if !t.from(p.graph.Links[i], p.endOf) {
 			r.there, r.back = r.back, r.there
 		}
 		a, b := r.bits()

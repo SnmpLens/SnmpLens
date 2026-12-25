@@ -32,6 +32,8 @@ type SimulatedNetworkSpec struct {
 	// stop answering now and then, and Traps has them send notifications to
 	// this machine's listener.
 	Quiet, Outages, Traps bool
+	// VPN joins some of the sites by IPsec tunnels.
+	VPN bool
 	// Targets adds the devices to the targets, in a group and with a
 	// credential profile of the network's name.
 	Targets bool
@@ -116,7 +118,7 @@ func (s *simulatorService) generateLocked(store secrets.Store, spec SimulatedNet
 	}
 	free := freeSites(s.devices)
 	n, err := simulator.GenerateNetwork(simulator.NetworkSpec{Name: spec.Name, Devices: spec.Devices, Sites: spec.Sites,
-		Quiet: spec.Quiet, Outages: spec.Outages, Free: free, Taken: names, Seed: rand.Uint64()})
+		Quiet: spec.Quiet, Outages: spec.Outages, VPN: spec.VPN, Free: free, Taken: names, Seed: rand.Uint64()})
 	if err != nil {
 		return none, nil, err
 	}

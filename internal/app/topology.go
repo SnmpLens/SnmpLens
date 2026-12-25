@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net/netip"
 	"slices"
+	"strings"
 	"sync"
 
 	"SnmpLens/pkg/netaddr"
@@ -115,6 +116,28 @@ func (a *App) walkOf(ctx context.Context, r snmp.SnmpRequest, roots []string) (p
 	var w portmap.Walk
 	err := a.snmpClient.Record(ctx, r, roots, func(p gosnmp.SnmpPDU) error {
 		w = append(w, p)
+		return nil
+	})
+	return w, err
+}
+
+// walkSome is walkOf with no more than most rows under each root: the connections
+// of a busy server are thousands, and are read for who is at their end.
+func (a *App) walkSome(ctx context.Context, r snmp.SnmpRequest, roots []string, most int) (portmap.Walk, error) {
+	var w portmap.Walk
+	root, read := "", 0
+	err := a.snmpClient.Record(ctx, r, roots, func(p gosnmp.SnmpPDU) error {
+		if !strings.HasPrefix(strings.TrimPrefix(p.Name, "."), root+".") || root == "" {
+			i := slices.IndexFunc(roots, func(o string) bool { return strings.HasPrefix(strings.TrimPrefix(p.Name, "."), o+".") })
+			if i < 0 {
+				return nil
+			}
+			root, read = roots[i], 0
+		}
+		w = append(w, p)
+		if read++; read >= most {
+			return snmp.ErrNextRoot
+		}
 		return nil
 	})
 	return w, err

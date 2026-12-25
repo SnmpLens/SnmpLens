@@ -36,8 +36,14 @@ type NetworkSpec struct {
 	// Quiet leaves some of the devices without LLDP and CDP, as many are:
 	// printers, UPSes, sensors, storage.
 	Quiet bool
-	// Outages has one device in ten stop answering now and then.
+	// Outages has one device in ten stop answering now and then, and something
+	// wrong with a few of the cables: one in half duplex, one at 100 Mbit/s, and a
+	// VLAN that does not go through. One of its switches asks the time of a server
+	// that is no more.
 	Outages bool
+	// VPN joins some of the sites to the head office by an IPsec tunnel: some of
+	// them by nothing else, others beside their cable.
+	VPN bool
 	// Free are the sites of the bench nobody is at, and Taken the names of the
 	// devices there are: no site is named as one of theirs.
 	Free  []int
@@ -106,11 +112,13 @@ var networkPorts = map[string]string{"windows-server": "ethernet_32768", "hp-las
 
 // GenerateNetwork makes the devices of a network and the cables between them.
 //
-// Each site has a router and a core switch, the head office's a firewall. The
+// Each site has a router and a core switch, the head office's a firewall, and a
+// large one has a second router for when the first one falls. The
 // other sites' routers are cabled to the head office's core, beside their port to
-// the Internet. A small site has
-// its devices on the core; a larger one has access switches, some of them
-// behind another.
+// the Internet, or joined to its firewall through it. A small site has
+// its devices on the core; a larger one has access switches, some of them behind
+// another, one of them on two cables that work as one, and a second way to one
+// more that the spanning tree keeps closed.
 func GenerateNetwork(spec NetworkSpec) (Network, error) {
 	if spec.Devices < MinNetworkDevices || spec.Devices > MaxNetworkDevices {
 		return Network{}, fmt.Errorf("a network has %d to %d devices", MinNetworkDevices, MaxNetworkDevices)
@@ -136,8 +144,23 @@ func GenerateNetwork(spec NetworkSpec) (Network, error) {
 			continue
 		}
 		g.site("cisco-isr-4331", n, 0)
-		router := g.out.Devices[len(g.out.Devices)-n]
-		g.cable(LinkEnd{router.ID, "Gi0/0/2"}, g.corePort(office))
+		router := &g.out.Devices[len(g.out.Devices)-n]
+		if spec.VPN && i%3 != 0 {
+			g.out.Devices[0].VPN, router.VPN = VPNHub, VPNSite
+			if i%3 == 1 {
+				continue // by the tunnel alone
+			}
+			// Beside a cable, one that is down is seen by nobody.
+			if spec.Outages && i == 2 {
+				router.VPN = VPNDown
+			}
+		}
+		// The last of several does not agree with the others on how long a packet
+		// may be.
+		l := g.cable(LinkEnd{router.ID, "Gi0/0/2"}, g.corePort(office))
+		if spec.Outages && router.VPN == "" && i == sites-1 && sites > 2 {
+			l.Fault = CableMTU
+		}
 	}
 	if g.err != nil {
 		return Network{}, g.err
@@ -195,7 +218,7 @@ func (g *generator) device(model, where string) string {
 	kind := networkNames[model]
 	g.counts[kind]++
 	d.Name = Slug(g.at.Name, "site") + "-" + kind
-	if kind != "core" && kind != "rtr" && kind != "fw" {
+	if kind != "core" && kind != "rtr" && kind != "fw" || g.counts[kind] > 1 {
 		d.Name += fmt.Sprintf("-%d", g.counts[kind])
 	}
 	d.Quiet = g.spec.Quiet && slices.Contains(quietModels, model)
@@ -206,15 +229,16 @@ func (g *generator) device(model, where string) string {
 	return d.ID
 }
 
-func (g *generator) cable(a, b LinkEnd) {
+func (g *generator) cable(a, b LinkEnd) *Link {
 	for _, end := range []LinkEnd{a, b} {
 		if end.Port == "" || g.used[end] {
 			g.err = cmp.Or(g.err, fmt.Errorf("the network does not fit: no port left for %s", end.Port))
-			return
+			return &Link{}
 		}
 	}
 	g.used[a], g.used[b] = true, true
 	g.out.Links = append(g.out.Links, Link{ID: NewLinkID(), A: a, B: b})
+	return &g.out.Links[len(g.out.Links)-1]
 }
 
 // free is the first port of a device nothing is in, of those named.
@@ -245,21 +269,31 @@ func (g *generator) corePort(core string) LinkEnd {
 // portOf is where the cable goes into a device at the end of the line.
 func portOf(model string) string { return cmp.Or(networkPorts[model], "eth0") }
 
+// twoRouters is how many devices a site has for its router to have another beside
+// it.
+const twoRouters = 30
+
 // site makes one of n devices, keeping ports of its core for routers, and
 // returns its core switch.
 func (g *generator) site(edge string, n, routers int) string {
-	router := g.device(edge, "network room")
-	core := g.device("cisco-catalyst-9300", "network room")
+	// What carries the site is in one rack, and what stands beside it in another.
+	router := g.device(edge, "network room, rack 1, U42")
+	core := g.device("cisco-catalyst-9300", "network room, rack 1, U40")
 	lan := "Gi0/0/1"
 	if edge == "fortigate-60f" {
 		lan = "internal"
 	}
 	g.cable(LinkEnd{router, lan}, LinkEnd{core, "Te1/1/1"})
 	left := n - 2
+	if edge == "cisco-isr-4331" && n >= twoRouters {
+		// Beside the first one, on a port of the network's own VLAN.
+		g.cable(LinkEnd{g.device(edge, "network room, rack 1, U38"), lan}, LinkEnd{core, "Te1/1/2"})
+		left, routers = left-1, routers+1
+	}
 
 	room := min(max(left/9, 1), len(roomDevices))
 	for i := range room {
-		id := g.device(roomDevices[i], "network room")
+		id := g.device(roomDevices[i], fmt.Sprintf("network room, rack 2, U%d", 40-3*i))
 		at := g.free(core, numbered("Gi1/0/", 1, 4)...)
 		if at.Port == "" {
 			at = g.corePort(core)
@@ -269,11 +303,11 @@ func (g *generator) site(edge string, n, routers int) string {
 	left -= room
 
 	next := g.rand.IntN(len(edgeDevices))
-	place := func(where string, at func(model string) LinkEnd) {
+	place := func(where string, at func(model string) LinkEnd) (string, *Link) {
 		model := edgeDevices[next%len(edgeDevices)]
 		next++
 		id := g.device(model, where)
-		g.cable(LinkEnd{id, portOf(model)}, at(model))
+		return model, g.cable(LinkEnd{id, portOf(model)}, at(model))
 	}
 	const onCore = 12
 	if left <= onCore {
@@ -288,6 +322,11 @@ func (g *generator) site(edge string, n, routers int) string {
 	switches := (left + perSwitch) / (perSwitch + 1)
 	spare := 24 + 3 - max(room, 4) - routers
 	left -= switches
+	// What is left once each has its cable to the core is for a second one.
+	second := spare - (switches - switches/4)
+	toCore := func() LinkEnd {
+		return g.free(core, slices.Concat(numbered("Te1/1/", 2, 4), numbered("Gi1/0/", 5, 24))...)
+	}
 	type access struct{ id, model string }
 	var made []access
 	for i := range switches {
@@ -306,15 +345,34 @@ func (g *generator) site(edge string, n, routers int) string {
 				}
 			}
 		} else {
-			at := g.free(core, slices.Concat(numbered("Te1/1/", 2, 4), numbered("Gi1/0/", 5, 24))...)
-			g.cable(up, at)
+			l := g.cable(up, toCore())
 			spare--
+			switch {
+			case i == 1 && second > 0:
+				l.Bundle = true
+				g.cable(LinkEnd{id, "27"}, toCore()).Bundle = true
+				spare, second = spare-1, second-1
+			case i == 0 && g.spec.Outages && switches > 1:
+				l.Fault = CableCut
+			case i == 2 && g.spec.Outages:
+				l.Fault = CableSlow
+			}
 		}
 		made = append(made, access{id, model})
 	}
+	switch {
+	case switches > 3 && second > 0:
+		g.cable(LinkEnd{made[3].id, downlinkOf(made[3].model)}, toCore())
+	case switches == 2 || switches == 3:
+		g.cable(LinkEnd{made[0].id, downlinkOf(made[0].model)}, LinkEnd{made[1].id, downlinkOf(made[1].model)})
+	}
+	worn := !g.spec.Outages
 	for i := range left {
 		on := made[i%len(made)]
-		place(fmt.Sprintf("floor %d", i%len(made)+1), func(model string) LinkEnd { return g.accessPort(on.id, on.model, model) })
+		model, l := place(fmt.Sprintf("floor %d", i%len(made)+1), func(model string) LinkEnd { return g.accessPort(on.id, on.model, model) })
+		if !worn && (model == "linux-server" || model == "windows-server") {
+			l.Fault, worn = CableHalf, true
+		}
 	}
 	return core
 }
@@ -353,6 +411,12 @@ func (g *generator) accessPort(id, on, model string) LinkEnd {
 // outages has one device in ten stop answering now and then: never a router
 // or a core switch, which would take their site with them.
 func (g *generator) outages() {
+	for i := len(g.out.Devices) - 1; i > 0; i-- {
+		if g.out.Devices[i].Model == "cisco-catalyst-24" {
+			g.out.Devices[i].Old = true
+			break
+		}
+	}
 	for i := range g.out.Devices {
 		d := &g.out.Devices[i]
 		if d.Model == "cisco-catalyst-9300" || d.Model == "cisco-isr-4331" || d.Model == "fortigate-60f" {

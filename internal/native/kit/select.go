@@ -151,6 +151,11 @@ type SelectStyle struct {
 	// Disabled is a select drawn faded that takes no input: a protocol the
 	// security level does not use.
 	Disabled bool
+	// Icon is before the option chosen.
+	Icon string
+	// InBar is as high as what stands in a bar of one line, and Halved the second
+	// half of a button, whose list is as wide as it needs.
+	InBar, Halved bool
 }
 
 func (th *Theme) Select(s *Select, options ...string) SelectStyle {
@@ -159,6 +164,9 @@ func (th *Theme) Select(s *Select, options ...string) SelectStyle {
 
 func (st SelectStyle) Wide(w unit.Dp) SelectStyle    { st.Width = w; return st }
 func (st SelectStyle) Off(disabled bool) SelectStyle { st.Disabled = disabled; return st }
+func (st SelectStyle) WithIcon(n string) SelectStyle { st.Icon = n; return st }
+func (st SelectStyle) Tall() SelectStyle             { st.InBar = true; return st }
+func (st SelectStyle) Half() SelectStyle             { st.Halved = true; return st }
 
 func (st SelectStyle) Layout(gtx C) D {
 	c := st.th.C
@@ -188,22 +196,48 @@ func (st SelectStyle) Layout(gtx C) D {
 		m := op.Record(gtx.Ops)
 		dims := layout.Inset{Left: 10, Right: 8, Top: 7, Bottom: 7}.Layout(gtx, func(gtx C) D {
 			gtx.Constraints.Min.X = gtx.Constraints.Max.X
+			shown := st.th.Label(size, c.Text, label)
+			if st.Halved {
+				shown = shown.Medium()
+			}
 			return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
-				layout.Flexed(1, st.th.Label(size, c.Text, label).Layout),
+				layout.Rigid(func(gtx C) D {
+					if st.Icon == "" {
+						return D{}
+					}
+					return layout.Inset{Right: 8}.Layout(gtx, func(gtx C) D { return icon.Layout(gtx, st.Icon, 14, c.TextLight) })
+				}),
+				layout.Flexed(1, shown.Layout),
 				layout.Rigid(func(gtx C) D { return icon.Layout(gtx, "chevron-down", 14, c.Muted) }),
 			)
 		})
 		call := m.Stop()
+		inner := dims.Size
+		if st.InBar {
+			dims.Size.Y = max(dims.Size.Y, gtx.Dp(BarHeight))
+		}
 		r := image.Rectangle{Max: dims.Size}
-		Fill(gtx, c.Bg, r, gtx.Dp(4))
 		border := c.Border
 		if s.open || gtx.Focused(&s.button) {
 			border = c.Accent
 		} else if s.button.Hovered() {
 			border = c.BorderHover
 		}
-		Outline(gtx, border, r, gtx.Dp(4), gtx.Dp(1))
-		call.Add(gtx.Ops)
+		if st.Halved {
+			bg := c.Control
+			if s.open || s.button.Hovered() {
+				bg = c.ControlHover
+			}
+			fillHalf(gtx, bg, r, gtx.Dp(4), false)
+			Fill(gtx, c.Bg, image.Rect(0, 0, gtx.Dp(1), r.Max.Y), 0)
+			if gtx.Focused(&s.button) {
+				FocusRing(gtx, st.th, r.Max, gtx.Dp(4))
+			}
+		} else {
+			Fill(gtx, c.Bg, r, gtx.Dp(4))
+			Outline(gtx, border, r, gtx.Dp(4), gtx.Dp(1))
+		}
+		middle(gtx, call, inner, dims.Size)
 		pointer.CursorPointer.Add(gtx.Ops)
 		return dims
 	})
@@ -234,7 +268,11 @@ func (st SelectStyle) list(gtx C, field image.Point) {
 		above = s.at.Y - gap - margin
 		height = max(min(height, max(below, above)), field.Y)
 	}
-	gtx.Constraints = layout.Constraints{Min: image.Pt(field.X, 0), Max: image.Pt(field.X, height)}
+	wide := field.X
+	if st.Halved {
+		wide = max(wide, gtx.Dp(130))
+	}
+	gtx.Constraints = layout.Constraints{Min: image.Pt(wide, 0), Max: image.Pt(wide, height)}
 	m := op.Record(gtx.Ops)
 	dims := layout.UniformInset(4).Layout(gtx, func(gtx C) D {
 		s.scroll.Axis = layout.Vertical
@@ -280,7 +318,7 @@ func (st SelectStyle) list(gtx C, field image.Point) {
 	if s.placed && dims.Size.Y > below && above > below {
 		y = -gap - dims.Size.Y
 	}
-	defer op.Offset(image.Pt(0, y)).Push(gtx.Ops).Pop()
+	defer op.Offset(image.Pt(field.X-wide, y)).Push(gtx.Ops).Pop()
 	r := image.Rectangle{Max: dims.Size}
 	Fill(gtx, Wash(RGB(0), 0.15), r.Add(image.Pt(0, gtx.Dp(2))), gtx.Dp(6))
 	Fill(gtx, c.Card, r, gtx.Dp(6))

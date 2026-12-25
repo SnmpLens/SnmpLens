@@ -20,14 +20,15 @@ const (
 var mapShapes = []string{shapeOrganic, shapeStar, shapeTree, shapeRing}
 
 // branch is a block with those that hang from it: what is linked is read as a
-// tree from the block that is nearest to all the others.
+// tree from the block that is nearest to all the others, or the one chosen.
 type branch struct {
 	i    int
 	kids []*branch
 }
 
-// trees are what is linked, each from its middle, the largest first.
-func trees(blocks []*block, ties []map[int]int) []*branch {
+// trees are what is linked, each from its middle, the largest first. first has,
+// for those a person chose to start from, how recently: nil when there is none.
+func trees(blocks []*block, ties []map[int]int, first []int) []*branch {
 	n := len(blocks)
 	near := make([][]int, n)
 	for i, t := range ties {
@@ -61,9 +62,16 @@ func trees(blocks []*block, ties []map[int]int) []*branch {
 			continue
 		}
 		part := walk(i)
-		root, least := i, math.MaxInt
+		root, least, last := i, math.MaxInt, 0
 		for _, c := range part {
-			done[c] = true
+			if done[c] = true; first != nil && first[c] > last {
+				root, last = c, first[c]
+			}
+		}
+		for _, c := range part {
+			if last > 0 {
+				break
+			}
 			sum := 0
 			for _, o := range walk(c) {
 				sum += far[o] * len(blocks[o].ids)
@@ -90,11 +98,11 @@ func trees(blocks []*block, ties []map[int]int) []*branch {
 
 // shapeBlocks places the blocks in a shape, on a drawing w by h or one of its
 // proportions. gap is the room between two of them.
-func shapeBlocks(shape string, blocks []*block, ties []map[int]int, w, h, gap float64) {
+func shapeBlocks(shape string, blocks []*block, ties []map[int]int, first []int, w, h, gap float64) {
 	if len(blocks) < 2 {
 		return
 	}
-	roots := trees(blocks, ties)
+	roots := trees(blocks, ties, first)
 	switch shape {
 	case shapeTree:
 		// As many columns of leaves under each as make the whole the largest.

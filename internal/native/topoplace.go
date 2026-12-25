@@ -36,6 +36,9 @@ const (
 func linkedTo(g topology.Graph) map[string][]string {
 	linked := map[string][]string{}
 	for _, l := range g.Links {
+		if l.Over {
+			continue // the cables say who is beside whom
+		}
 		linked[l.A], linked[l.B] = append(linked[l.A], l.B), append(linked[l.B], l.A)
 	}
 	return linked
@@ -143,7 +146,7 @@ func placeDevices(g topology.Graph, kept map[string]mapSpot, of map[string]strin
 // them, those that are not in rows under them.
 func layOut(g topology.Graph, linked map[string][]string, w, h float64) map[string]mapSpot {
 	out := make(map[string]mapSpot, len(g.Nodes))
-	net := topology.Graph{Links: g.Links}
+	net := topology.Graph{Links: slices.DeleteFunc(slices.Clone(g.Links), func(l topology.Link) bool { return l.Over })}
 	var alone []string
 	for _, n := range g.Nodes {
 		if len(linked[n.ID]) > 0 {

@@ -44,6 +44,8 @@ type Way struct {
 	Next string
 	End  End
 	Why  string
+	// Tunnel is the VPN tunnel that takes it there, "" when none does.
+	Tunnel string
 }
 
 // Hop is a device on the way.
@@ -67,6 +69,12 @@ var ErrUnasked = errors.New("not a device to ask")
 // device gives its routes at all.
 type Ask func(ctx context.Context, device string, to netip.Addr) (found []Route, given bool, err error)
 
+// Tunnels gives the device at the other end of the tunnel that takes an address
+// out of a device, and what the tunnel is called, "" when none does. port is the
+// interface of the route, for a tunnel that is one: "" asks for a tunnel that
+// takes the address by a network of its own, whatever its route is.
+type Tunnels func(device, port string, to netip.Addr) (next, name string)
+
 const (
 	// maxHops is how many devices a path is followed through.
 	maxHops = 64
@@ -75,8 +83,9 @@ const (
 )
 
 // Follow follows an address from a device. owner gives the devices an address is
-// of, seen from one of them, and said is told of the path as it is found.
-func Follow(ctx context.Context, from string, to netip.Addr, ask Ask, owner func(from string, a netip.Addr) []string, said func(Path)) Path {
+// of, seen from one of them, tunnels may be nil, and said is told of the path as
+// it is found.
+func Follow(ctx context.Context, from string, to netip.Addr, ask Ask, owner func(from string, a netip.Addr) []string, tunnels Tunnels, said func(Path)) Path {
 	to = to.Unmap().WithZone("")
 	p := Path{From: from, To: to, Hops: []Hop{{Device: from}}}
 	for i := 0; i < len(p.Hops); i++ {
@@ -86,6 +95,9 @@ func Follow(ctx context.Context, from string, to netip.Addr, ask Ask, owner func
 			break
 		}
 		ways := waysOut(ctx, device, to, ask, owner)
+		if tunnels != nil {
+			ways = throughTunnels(ways, device, to, owner, tunnels)
+		}
 		for w := range ways {
 			next := ways[w].Next
 			if ways[w].End != Goes || slices.ContainsFunc(p.Hops, func(h Hop) bool { return h.Device == next }) {
@@ -165,6 +177,32 @@ func waysOut(ctx context.Context, device string, to netip.Addr, ask Ask, owner f
 	return out
 }
 
+// throughTunnels sends into its tunnel what a route gives to one, and what a
+// tunnel takes on its way out to where no device is known. A tunnel for every
+// address is the route's to say: it takes what is routed into it alone.
+func throughTunnels(ways []Way, device string, to netip.Addr, owner func(string, netip.Addr) []string, tunnels Tunnels) []Way {
+	var out []Way
+	for _, w := range ways {
+		next, name := "", ""
+		if w.Route != nil && w.Route.Port != "" && !w.End.Lost() {
+			next, name = tunnels(device, w.Route.Port, to)
+		}
+		if next == "" && (w.End == Leaves || w.End == Delivered) {
+			next, name = tunnels(device, "", to)
+		}
+		if next != "" && next != device {
+			w.Next, w.Tunnel, w.End = next, name, Goes
+			if slices.Contains(owner(next, to), next) {
+				w.End = Arrives
+			}
+		}
+		if !slices.ContainsFunc(out, func(o Way) bool { return o.Next == w.Next && o.Gateway == w.Gateway && o.End == w.End }) {
+			out = append(out, w)
+		}
+	}
+	return out
+}
+
 // through finds the address on the wire of a route whose next hop is not on a
 // network of the device: BGP's is often a router several hops away, reached by
 // another route.
@@ -230,4 +268,32 @@ func (p Path) Ends() []Hop {
 		}
 	}
 	return out
+}
+
+// Nearest are those of devices that are the fewest links away from one: an
+// address given twice is, for each, the one beside it.
+func Nearest(links map[string][]string, from string, devices []string) []string {
+	if len(devices) < 2 {
+		return devices
+	}
+	seen := map[string]bool{from: true}
+	for at := []string{from}; len(at) > 0; {
+		var found, next []string
+		for _, d := range at {
+			if slices.Contains(devices, d) {
+				found = append(found, d)
+			}
+			for _, o := range links[d] {
+				if !seen[o] {
+					seen[o] = true
+					next = append(next, o)
+				}
+			}
+		}
+		if len(found) > 0 {
+			return found
+		}
+		at = next
+	}
+	return devices
 }

@@ -43,6 +43,11 @@ the links on the way stand out, and the panel says each one's route.
 What it does not say: whether a firewall lets the packet through, what an address translation makes of it, or what a policy
 decides beside the table.
 
+## Through a tunnel
+
+With the map's VPN layer on, a path goes through a tunnel to the device at its other end (`map-layers.md`): where a route
+leaves by the tunnel's interface, and where an address the tunnel is for would otherwise leave for the Internet.
+
 ## Simulated networks
 
 The routers of a generated network share their routes, as OSPF would have it, so a path crosses from one site to another

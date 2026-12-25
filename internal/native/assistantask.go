@@ -2,6 +2,7 @@ package native
 
 import (
 	"fmt"
+	"image/color"
 	"slices"
 	"strconv"
 	"strings"
@@ -30,10 +31,12 @@ type attachment struct{ label, text string }
 const maxAttached = 24 << 10
 
 // clipped is lines joined, as many as fit, saying how many were left out.
-func clipped(lines []string) string {
+func clipped(lines []string) string { return clippedAt(lines, maxAttached) }
+
+func clippedAt(lines []string, most int) string {
 	size := 0
 	for i, l := range lines {
-		if size += len(l) + 1; size > maxAttached && i > 0 {
+		if size += len(l) + 1; size > most && i > 0 {
 			return strings.Join(lines[:i], "\n") + fmt.Sprintf("\n(%d more lines are not attached)", len(lines)-i)
 		}
 	}
@@ -92,18 +95,17 @@ func (u *ui) attachedView(gtx C) D {
 	}
 	return layout.Inset{Top: 8}.Layout(gtx, func(gtx C) D {
 		return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
-			layout.Flexed(1, func(gtx C) D { return u.aboutLine(gtx, p.attached.label) }),
+			layout.Flexed(1, func(gtx C) D { return u.aboutLine(gtx, "clipboard-list", u.th.C.Accent, p.attached.label) }),
 			layout.Rigid(th.IconButton(&p.detach, "x").Smaller().Layout),
 		)
 	})
 }
 
-func (u *ui) aboutLine(gtx C, label string) D {
-	c := u.th.C
+func (u *ui) aboutLine(gtx C, glyph string, col color.NRGBA, label string) D {
 	return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
-		layout.Rigid(func(gtx C) D { return icon.Layout(gtx, "clipboard-list", 13, c.Accent) }),
+		layout.Rigid(func(gtx C) D { return icon.Layout(gtx, glyph, 13, col) }),
 		layout.Rigid(layout.Spacer{Width: 6}.Layout),
-		layout.Flexed(1, u.th.Label(12, c.TextLight, u.anon.shownText(label)).Layout),
+		layout.Flexed(1, u.th.Label(12, u.th.C.TextLight, u.anon.shownText(label)).Layout),
 	)
 }
 

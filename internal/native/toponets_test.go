@@ -51,19 +51,16 @@ func openNetworks(t *testing.T) (*shell, *topoPage) {
 // finds its devices.
 func TestTheNetworksOfAMapAreNamed(t *testing.T) {
 	s, p := openNetworks(t)
-	if len(p.nets) != 2 || p.netOf[coreNode] != backbone || p.netOf[accessNode] != backbone || p.netOf[phoneNode] != floor {
-		t.Fatalf("networks %+v", p.netOf)
+	if len(p.groups) != 2 || p.groupOf[coreNode] != backbone || p.groupOf[accessNode] != backbone || p.groupOf[phoneNode] != floor {
+		t.Fatalf("networks %+v", p.groupOf)
 	}
 	s.wants(backbone, floor)
-	if m := p.shown(); !m.ByNetwork {
-		t.Error("the map is not laid out by network")
-	}
 
 	// A click on its name describes it.
 	corner, probe := s.canvas()
 	tag := func(prefix string) f32.Point {
 		for _, tag := range p.tags {
-			if tag.prefix == prefix {
+			if tag.key == prefix {
 				return corner.Add(f32.Pt(float32(tag.box.Min.X+tag.box.Max.X)/2, float32(tag.box.Min.Y+tag.box.Max.Y)/2))
 			}
 		}
@@ -128,7 +125,7 @@ func TestTheNetworksOfAMapAreNamed(t *testing.T) {
 	}
 	s.u.network.view.Selected = netTopology
 
-	svg := p.svgOf(s.u.th.C, &s.u.anon, "")
+	svg := s.u.svgOf(s.u.th.C, "")
 	if strings.Count(svg, "<polygon") != 2 || !strings.Contains(svg, "Floor 7</tspan> "+floor) {
 		t.Errorf("exported:\n%s", svg)
 	}
@@ -137,7 +134,7 @@ func TestTheNetworksOfAMapAreNamed(t *testing.T) {
 	s.u.anon.on = true
 	s.frame()
 	for _, said := range []string{"Floor 7", floor, "10.0.7"} {
-		if strings.Contains(s.drawn(), said) || strings.Contains(p.svgOf(s.u.th.C, &s.u.anon, ""), said) {
+		if strings.Contains(s.drawn(), said) || strings.Contains(s.u.svgOf(s.u.th.C, ""), said) {
 			t.Errorf("Anonymous Mode says %q", said)
 		}
 	}
@@ -146,10 +143,9 @@ func TestTheNetworksOfAMapAreNamed(t *testing.T) {
 	// Not wanted: the devices alone, where they are.
 	p.net = ""
 	put := *p.pos[phoneNode]
-	s.push(&p.setup)
-	s.tick(&p.networks)
+	p.showView(false, byNothing)
 	s.frame()
-	if strings.Contains(s.drawn(), "Floor 7") || !p.shown().HideNetworks || *p.pos[phoneNode] != put {
+	if strings.Contains(s.drawn(), "Floor 7") || len(p.areas(time.Now())) > 0 || *p.pos[phoneNode] != put {
 		t.Errorf("the networks hidden: the phone at %+v, was at %+v", *p.pos[phoneNode], put)
 	}
 }
@@ -172,17 +168,17 @@ func TestTheNamesOfNetworksDoNotMeet(t *testing.T) {
 	s.u.network.bookAt = time.Time{}
 	s.frame()
 	s.push(&p.refresh)
-	s.settle("the networks", func() bool { return p.reading == nil && len(p.nets) >= 30 && !p.stale })
+	s.settle("the networks", func() bool { return p.reading == nil && len(p.groups) >= 30 && !p.stale })
 	p.net = "10.9.17.0/24"
 	s.frame()
 	s.frame()
-	if len(p.tags) == 0 || !slices.ContainsFunc(p.tags, func(x netTag) bool { return x.prefix == p.net }) {
+	if len(p.tags) == 0 || !slices.ContainsFunc(p.tags, func(x netTag) bool { return x.key == p.net }) {
 		t.Fatalf("%d names, that of the network chosen missing", len(p.tags))
 	}
 	for i, a := range p.tags {
 		for _, b := range p.tags[i+1:] {
 			if a.box.Overlaps(b.box) {
-				t.Errorf("%s and %s meet: %v, %v", a.prefix, b.prefix, a.box, b.box)
+				t.Errorf("%s and %s meet: %v, %v", a.key, b.key, a.box, b.box)
 			}
 		}
 	}
@@ -204,13 +200,15 @@ func TestADeviceIsFoundOnTheMap(t *testing.T) {
 	}
 	p.find.SetText("seventh")
 	s.frame()
-	s.wants("2 found")
+	if _, found := s.u.lookedFor(); len(found) != 2 {
+		t.Errorf("found %v", found)
+	}
 	s.gtx.Execute(key.FocusCmd{Tag: &p.find})
 	s.frame()
 	s.press(key.NameReturn, 0)
 	first := p.selected
 	s.press(key.NameReturn, 0)
-	if first == "" || p.selected == first || p.netOf[p.selected] != floor {
+	if first == "" || p.selected == first || p.groupOf[p.selected] != floor {
 		t.Errorf("Return went to %q, then to %q", first, p.selected)
 	}
 	s.press(key.NameEscape, 0)
@@ -252,7 +250,7 @@ func TestNeighboursAreFollowedFromTheMap(t *testing.T) {
 	}
 	p.every.Choose(0)
 	s.frame()
-	s.push(&p.setup)
+	s.fromPanel(p, panelMore, &p.setup)
 	p.depth.Choose(everyHop)
 	s.frame()
 	s.wants("As far as they go", "At most 500 devices.")
@@ -295,6 +293,7 @@ func TestAMapMoves(t *testing.T) {
 	}
 	time.Sleep(time.Until(m.until))
 	s.frame()
+	s.r.WakeupTime() // what is under the devices is painted at the next one
 	s.frame()
 	if at, again := s.r.WakeupTime(); again && time.Until(at) < 50*time.Millisecond {
 		t.Errorf("drawn again in %v, though nothing moves", time.Until(at))
@@ -314,7 +313,7 @@ func TestAMapMoves(t *testing.T) {
 
 	// Without animation, at once.
 	p.doc.Still = true
-	s.push(&p.relayout)
+	s.fromPanel(p, panelLook, &p.relayout)
 	if len(m.from)+len(m.born)+len(m.gone) != 0 {
 		t.Errorf("still, and moving: %+v", m)
 	}
@@ -349,6 +348,8 @@ func TestALinkIsSupposedFromTheSwitchesTables(t *testing.T) {
 	if l := p.graph.Links[0]; !l.Supposed || l.A != coreNode || l.B != accessNode || s.app.tables != 1 {
 		t.Fatalf("%+v, the tables asked for %d times", l, s.app.tables)
 	}
+	p.openPanel(panelLayers)
+	s.frame()
 	s.wants("supposed from the MAC tables")
 	if strings.Contains(s.drawn(), "reported by one end only") {
 		t.Error("a supposed link is said to be reported")
@@ -356,7 +357,7 @@ func TestALinkIsSupposedFromTheSwitchesTables(t *testing.T) {
 	p.selected = accessNode
 	s.frame()
 	s.wants("Gi1/0/7", "Supposed: its MAC address is the only one the switch has learnt on this port.")
-	if svg := p.svgOf(s.u.th.C, &s.u.anon, ""); !strings.Contains(svg, `stroke-dasharray="1.5 5"`) || !strings.Contains(svg, "(MAC)") {
+	if svg := s.u.svgOf(s.u.th.C, ""); !strings.Contains(svg, `stroke-dasharray="1.5 5"`) || !strings.Contains(svg, "(MAC)") {
 		t.Errorf("exported:\n%s", svg)
 	}
 
@@ -398,7 +399,7 @@ func TestALinkIsSupposedFromTheSwitchesTables(t *testing.T) {
 	s.app.seen = alone
 	s.app.netMu.Unlock()
 	p.seen["10.0.0.5"].Behind = &topology.Behind{Switch: "10.0.0.1", Port: "Gi1/0/7"}
-	s.push(&p.setup)
+	s.fromPanel(p, panelMore, &p.setup)
 	s.tick(&p.tables)
 	s.frame()
 	asked := s.app.tables

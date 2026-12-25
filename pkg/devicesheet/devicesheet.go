@@ -38,9 +38,11 @@ const (
 	Interfaces
 	Processes
 	Software
+	// Power is a UPS's, and on no page of the sheet: it is asked by itself.
+	Power
 )
 
-// Sections are all of them, in the order they are read.
+// Sections are those of the sheet, in the order they are read.
 var Sections = []Section{System, Hardware, Interfaces, Processes, Software}
 
 // The tables read, by their entries.
@@ -150,6 +152,8 @@ func Asks(s Section) Question {
 		return Question{Tables: []Table{{append(columns(hrRun, 2, 4, 5, 6, 7), columns(hrPerf, 1, 2)...), 5000}}}
 	case Software:
 		return Question{Tables: []Table{{columns(hrInstalled, 2, 4, 5), 10000}}}
+	case Power:
+		return Question{Objects: supplyObjects}
 	}
 	return Question{}
 }
@@ -186,6 +190,7 @@ type Sheet struct {
 	Interfaces *Ports
 	Processes  []Process
 	Software   []Package
+	Power      *Supply
 	// More are the sections longer than what was read of them.
 	More map[Section]bool
 }
@@ -204,6 +209,8 @@ func (s Sheet) Has(section Section) bool {
 		return len(s.Processes) > 0
 	case Software:
 		return len(s.Software) > 0
+	case Power:
+		return s.Power != nil
 	}
 	return false
 }
@@ -221,6 +228,8 @@ func (s *Sheet) Take(section Section, part Sheet) {
 		s.Processes = part.Processes
 	case Software:
 		s.Software = part.Software
+	case Power:
+		s.Power = part.Power
 	}
 	if s.More == nil {
 		s.More = map[Section]bool{}
@@ -242,6 +251,8 @@ func Read(section Section, a Answer) Sheet {
 		s.Processes = readProcesses(a.table(0))
 	case Software:
 		s.Software = readSoftware(a.table(0))
+	case Power:
+		s.Power = readSupply(a.Objects)
 	}
 	return s
 }

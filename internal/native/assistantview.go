@@ -147,6 +147,7 @@ func (u *ui) assistantView(gtx C) D {
 				})
 			}),
 			layout.Rigid(u.assistantAccess),
+			layout.Rigid(u.screenView),
 			layout.Rigid(u.attachedView),
 			layout.Rigid(layout.Spacer{Height: 8}.Layout),
 			layout.Rigid(u.assistantQuestion),
@@ -274,10 +275,14 @@ func (u *ui) chatView(gtx C, i int) D {
 			m := op.Record(gtx.Ops)
 			dims := layout.UniformInset(9).Layout(gtx, func(gtx C) D {
 				said := th.Label(13, c.Text, u.anon.shownText(e.text)).Wrapped(0).Layout
-				if e.about == "" {
-					return said(gtx)
+				var over []layout.Widget
+				if e.screen != "" {
+					over = append(over, func(gtx C) D { return u.aboutLine(gtx, "eye", c.Muted, e.screen) })
 				}
-				return u.rows(gtx, 4, func(gtx C) D { return u.aboutLine(gtx, e.about) }, said)
+				if e.about != "" {
+					over = append(over, func(gtx C) D { return u.aboutLine(gtx, "clipboard-list", c.Accent, e.about) })
+				}
+				return u.rows(gtx, 4, append(over, said)...)
 			})
 			call := m.Stop()
 			kit.Fill(gtx, c.Cell, image.Rectangle{Max: dims.Size}, gtx.Dp(6))
@@ -314,6 +319,7 @@ func (u *ui) chatView(gtx C, i int) D {
 			rows = append(rows, layout.Rigid(func(gtx C) D { return u.noteView(gtx, e.blocks, j) }))
 		}
 		if !p.answering || i < len(p.entries)-1 {
+			rows = append(rows, layout.Rigid(func(gtx C) D { return u.namesView(gtx, e) }))
 			rows = append(rows, layout.Rigid(func(gtx C) D {
 				return layout.Inset{Top: 6}.Layout(gtx, th.Button(&e.copy, kit.Tertiary, tr.T("common.copy")).WithIcon("copy").Smaller().Layout)
 			}))

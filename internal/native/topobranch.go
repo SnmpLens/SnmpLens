@@ -18,6 +18,9 @@ type linkRank struct {
 	behind int
 	// down says that they are on the side of B.
 	down bool
+	// tunnel is a VPN tunnel and session a routing one, as wide whatever is behind
+	// them.
+	tunnel, session bool
 }
 
 // ranksOf are the ranks of the links, and the tree they are read from, seen from
@@ -31,7 +34,7 @@ func ranksOf(g *topology.Graph) ([]linkRank, mapTree) {
 	for _, l := range g.Links {
 		a, okA := at[l.A]
 		b, okB := at[l.B]
-		if okA && okB && a != b {
+		if okA && okB && a != b && !l.Over {
 			ties[a][b]++
 			ties[b][a]++
 		}
@@ -49,7 +52,7 @@ func ranksOf(g *topology.Graph) ([]linkRank, mapTree) {
 		behind[b.i], depth[b.i], tree.behind[g.Nodes[b.i].ID] = n, d, n
 		return n
 	}
-	for _, t := range trees(blocks, ties) {
+	for _, t := range trees(blocks, ties, nil) {
 		count(t, 0)
 	}
 	out := make([]linkRank, len(g.Links))
@@ -61,9 +64,10 @@ func ranksOf(g *topology.Graph) ([]linkRank, mapTree) {
 		}
 		// A second way to the same place has the rank of the lesser of its ends.
 		down := depth[b] > depth[a] || depth[b] == depth[a] && behind[b] <= behind[a]
-		if out[i] = (linkRank{behind[a], false}); down {
-			out[i] = linkRank{behind[b], true}
+		if out[i] = (linkRank{behind: behind[a]}); down {
+			out[i] = linkRank{behind: behind[b], down: true}
 		}
+		out[i].tunnel, out[i].session = l.Tunnel != nil, l.Session != nil
 	}
 	return out, tree
 }
@@ -80,28 +84,41 @@ const branchFrom, branchTo = 1.2, 0.7
 // telling its trunk from its twigs, where its lines would all be a pixel wide.
 func (p *topoPage) thick(unit float32) float32 { return max(unit, 0.55*p.dp) }
 
-// tinted is a plain link's colour in the network it goes to: what says that it
+// tinted is a plain link's colour in the group it goes to: what says that it
 // is lost, or that part of it is, stays as it is.
 func (p *topoPage) tinted(col color.NRGBA, net string, c kit.Colours) color.NRGBA {
-	if col != c.Muted || net == "" || p.shown().HideNetworks || p.netAt[net] == nil {
+	if col != c.Muted || net == "" || !p.shown().gathered() || p.groupAt[net] == nil {
 		return col
 	}
 	return kit.Mix(p.hueOf(net, c), c.Muted, 0.6)
 }
 
-// farNet is the network a link goes to.
+// farNet is the group a link goes to.
 func (p *topoPage) farNet(i int) string {
 	l := p.graph.Links[i]
 	if i < len(p.ranks) && !p.ranks[i].down {
-		return p.netOf[l.A]
+		return p.groupOf[l.A]
 	}
-	return p.netOf[l.B]
+	return p.groupOf[l.B]
 }
 
 // widthsOf are how wide a link is at its two ends.
 func (p *topoPage) widthsOf(i int) (a, b float64) {
 	if i >= len(p.ranks) {
 		return 2, 2
+	}
+	if p.ranks[i].session {
+		return arcWide, arcWide
+	}
+	if p.ranks[i].tunnel {
+		return tubeWide, tubeWide
+	}
+	if p.bySpeed {
+		w := speedWidth(0)
+		if b := p.graph.Links[i].Cable; b != nil {
+			w = speedWidth(b.Mbps)
+		}
+		return w, w
 	}
 	w := rankWidth(p.ranks[i].behind)
 	if p.ranks[i].down {

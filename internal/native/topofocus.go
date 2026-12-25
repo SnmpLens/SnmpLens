@@ -1,9 +1,7 @@
 package native
 
 import (
-	"cmp"
 	"image"
-	"slices"
 	"time"
 
 	"gioui.org/io/event"
@@ -29,15 +27,17 @@ type mapFocus struct {
 	falls string
 	cut   map[string]bool
 	board mapBoard
-	weak  []weakPoint
+	weak  []topology.WeakPoint
 	// link is the link chosen, by its key.
 	link string
 
 	coreOnly, weakest, boardClose, barClose widget.Clickable
-	coreTip, weakTip                        kit.Tip
-	weakRows                                map[string]*widget.Clickable
-	barTag                                  int
-	toName                                  bool // the name of the network chosen is to be written
+	// ask asks the assistant about what is described beside the map.
+	ask, askMap     widget.Clickable
+	coreTip         kit.Tip
+	weakRows        map[string]*widget.Clickable
+	barTag, busyTag int
+	toName          bool // the name of the network chosen is to be written
 	// makeRoom is a device whose own have just been drawn: what they are over
 	// goes aside.
 	makeRoom string
@@ -62,8 +62,10 @@ type isolation struct {
 	// thread is between.
 	id   string
 	a, b threadEnd
-	of   map[string]string // the network of each device
-	back topoView
+	of   map[string]string // the group of each device
+	// groups are those, for a part of a map.
+	groups map[string]*mapGroup
+	back   topoView
 }
 
 // has says whether a link is of what is seen alone.
@@ -79,8 +81,7 @@ func (o *isolation) has(l topology.Link) bool {
 	case aloneLink:
 		return linkKey(l) == o.id
 	case aloneThread:
-		a, b := threadEndOf(l.A, o.of), threadEndOf(l.B, o.of)
-		return a == o.a && b == o.b || a == o.b && b == o.a
+		return o.a.is(l.A, o.of) && o.b.is(l.B, o.of) || o.a.is(l.B, o.of) && o.b.is(l.A, o.of)
 	}
 	return true
 }
@@ -92,7 +93,17 @@ func (p *topoPage) isolated() map[string]bool {
 	if o == nil {
 		return nil
 	}
-	o.of = p.netOf
+	o.of = p.groupOf
+	out := p.within(o)
+	if len(out) == 0 {
+		p.only = nil
+		return nil
+	}
+	return out
+}
+
+// within are the devices of a part of the map.
+func (p *topoPage) within(o *isolation) map[string]bool {
 	out := map[string]bool{}
 	switch o.kind {
 	case aloneBehind:
@@ -102,8 +113,8 @@ func (p *topoPage) isolated() map[string]bool {
 			}
 		}
 	case aloneNet:
-		if n := p.netAt[o.id]; n != nil {
-			for _, id := range n.Nodes {
+		if n := p.groupAt[o.id]; n != nil {
+			for _, id := range n.nodes {
 				out[id] = true
 			}
 		}
@@ -118,10 +129,6 @@ func (p *topoPage) isolated() map[string]bool {
 				out[l.A], out[l.B] = true, true
 			}
 		}
-	}
-	if len(out) == 0 {
-		p.only = nil
-		return nil
 	}
 	return out
 }
@@ -163,99 +170,6 @@ func (p *topoPage) fitDrawn(now time.Time) {
 	p.flyToDevices(now, ids)
 }
 
-// weakPoint is a device something depends on: how many devices are cut off when
-// it stops, and how many of them are switches or routers.
-type weakPoint struct {
-	id        string
-	cut, core int
-}
-
-// mapCuts works out what is cut off when a device stops: what no link leads to
-// any more, seen from the largest part of what is left.
-type mapCuts struct {
-	ids  []string
-	at   map[string]int
-	near [][]int
-	seen []int // the last round each was reached in
-	turn int
-}
-
-func cutsOf(g *topology.Graph) *mapCuts {
-	c := &mapCuts{at: make(map[string]int, len(g.Nodes)), near: make([][]int, len(g.Nodes)), seen: make([]int, len(g.Nodes))}
-	for i, n := range g.Nodes {
-		c.ids = append(c.ids, n.ID)
-		c.at[n.ID] = i
-	}
-	for _, l := range g.Links {
-		a, okA := c.at[l.A]
-		b, okB := c.at[l.B]
-		if okA && okB && a != b && !l.Lost {
-			c.near[a], c.near[b] = append(c.near[a], b), append(c.near[b], a)
-		}
-	}
-	return c
-}
-
-// without are the devices cut off when one stops.
-func (c *mapCuts) without(id string) []string {
-	at, ok := c.at[id]
-	if !ok {
-		return nil
-	}
-	c.turn++
-	c.seen[at] = c.turn
-	var parts [][]int
-	largest := 0
-	for _, from := range c.near[at] {
-		if c.seen[from] == c.turn {
-			continue
-		}
-		c.seen[from] = c.turn
-		part := []int{from}
-		for i := 0; i < len(part); i++ {
-			for _, o := range c.near[part[i]] {
-				if c.seen[o] != c.turn {
-					c.seen[o] = c.turn
-					part = append(part, o)
-				}
-			}
-		}
-		if parts = append(parts, part); len(part) > len(parts[largest]) {
-			largest = len(parts) - 1
-		}
-	}
-	var out []string
-	for i, part := range parts {
-		if i == largest {
-			continue
-		}
-		for _, o := range part {
-			out = append(out, c.ids[o])
-		}
-	}
-	return out
-}
-
-// weakOf are the devices of a map something depends on, the one that cuts off
-// the most first.
-func weakOf(g *topology.Graph, core map[string]bool) []weakPoint {
-	c := cutsOf(g)
-	var out []weakPoint
-	for _, id := range c.ids {
-		w := weakPoint{id: id}
-		for _, o := range c.without(id) {
-			if w.cut++; core[o] {
-				w.core++
-			}
-		}
-		if w.cut > 0 {
-			out = append(out, w)
-		}
-	}
-	slices.SortStableFunc(out, func(a, b weakPoint) int { return cmp.Or(b.cut-a.cut, b.core-a.core) })
-	return out
-}
-
 // findCuts brings what is said of the devices that stop up to date with the
 // map.
 func (p *topoPage) findCuts() {
@@ -265,12 +179,12 @@ func (p *topoPage) findCuts() {
 	}
 	if p.falls != "" {
 		p.cut = map[string]bool{}
-		for _, id := range cutsOf(p.all).without(p.falls) {
+		for _, id := range topology.CutsOf(p.all).Without(p.falls) {
 			p.cut[id] = true
 		}
 	}
 	if p.board == boardWeak {
-		p.weak = weakOf(p.all, p.core)
+		p.weak = topology.WeakPoints(p.all, p.core)
 	}
 }
 
@@ -284,14 +198,16 @@ func (p *topoPage) fell(id string) {
 type mapBoard int
 
 const (
-	boardNone mapBoard = iota
-	boardWeak          // the devices something depends on
-	boardLoad          // the links that carry the most
+	boardNone     mapBoard = iota
+	boardWeak              // the devices something depends on
+	boardLoad              // the links that carry the most
+	boardLayers            // what else is drawn, and what it found
+	boardProblems          // the devices something is wrong with
 )
 
 // showBoard opens a list, or closes it when it is the one that is open.
 func (p *topoPage) showBoard(b mapBoard) {
-	if p.board == b && p.byID[p.selected] == nil && p.net == "" && p.threadNow() == nil && !p.linkNamed() {
+	if p.board == b && !p.named() {
 		b = boardNone // it is what is shown
 	}
 	p.openBoard(b)
@@ -299,6 +215,7 @@ func (p *topoPage) showBoard(b mapBoard) {
 
 func (p *topoPage) openBoard(b mapBoard) {
 	p.board, p.falls = b, ""
+	p.bar.pop.Close()
 	p.choose(chosen{})
 	p.findCuts()
 }
@@ -318,18 +235,18 @@ func (u *ui) boardWeakRows() []layout.Widget {
 	}
 	const listed = 40
 	for _, w := range p.weak[:min(len(p.weak), listed)] {
-		click := clickOf(p.weakRows, w.id)
-		n := p.byID[w.id]
+		click := clickOf(p.weakRows, w.ID)
+		n := p.byID[w.ID]
 		rows = append(rows, layout.Spacer{Height: 2}.Layout, func(gtx C) D {
 			return click.Layout(gtx, func(gtx C) D {
-				return u.mapRow(gtx, click, chosen{node: w.id}, func(gtx C) D {
+				return u.mapRow(gtx, click, chosen{node: w.ID}, func(gtx C) D {
 					col := c.Text
-					if p.falls == w.id {
+					if p.falls == w.ID {
 						col = c.Bad
 					}
-					said := tr.T("native.map.cutCount", "count", w.cut)
-					if w.core > 0 {
-						said += " · " + tr.T("native.map.cutCore", "count", w.core)
+					said := tr.T("native.map.cutCount", "count", w.Cut)
+					if w.Core > 0 {
+						said += " · " + tr.T("native.map.cutCore", "count", w.Core)
 					}
 					return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
 						layout.Rigid(func(gtx C) D { return icon.Layout(gtx, topoKindIcon(n.Kind), 14, c.Muted) }),
@@ -368,8 +285,9 @@ func (u *ui) focusUpdate(gtx C) {
 	if p.weakRows == nil {
 		p.weakRows = map[string]*widget.Clickable{}
 	}
+	u.askChipUpdate(gtx)
 	if p.coreOnly.Clicked(gtx) {
-		p.showCore(!p.shown().Core)
+		p.showView(!p.shown().Core, p.shown().Group)
 	}
 	if p.weakest.Clicked(gtx) {
 		p.showBoard(boardWeak)
@@ -379,12 +297,17 @@ func (u *ui) focusUpdate(gtx C) {
 		p.findCuts()
 	}
 	if p.barClose.Clicked(gtx) {
-		p.showAll(gtx.Now)
+		if p.partly() {
+			p.showAll(gtx.Now)
+		} else {
+			p.layers.spot = spotlight{}
+			p.findSpot()
+		}
 	}
 	for _, w := range p.weak {
-		if clickOf(p.weakRows, w.id).Clicked(gtx) {
-			p.fell(w.id)
-			p.flyToDevice(gtx.Now, p.drawnAs(w.id))
+		if clickOf(p.weakRows, w.ID).Clicked(gtx) {
+			p.fell(w.ID)
+			p.flyToDevice(gtx.Now, p.drawnAs(w.ID))
 			break // the list is another one now
 		}
 	}
@@ -400,25 +323,30 @@ func (u *ui) focusBar(gtx C, size image.Point) {
 	case p.falls != "":
 		glyph, tint = "circle-x", c.Bad
 		name := p.label(p.falls, &u.anon)
-		if len(p.cut) == 0 {
-			tint = c.Good
-			text = tr.T("native.map.fallNothing", "device", name)
-			break
-		}
-		core := 0
+		cut, core := 0, 0
 		for id := range p.cut {
+			if n := p.byID[id]; n != nil && !topology.FarEnd(n.Kind) {
+				cut++
+			}
 			if p.core[id] {
 				core++
 			}
 		}
-		text = tr.T("native.map.fall", "device", name, "count", len(p.cut))
+		if cut == 0 {
+			tint = c.Good
+			text = tr.T("native.map.fallNothing", "device", name)
+			break
+		}
+		text = tr.T("native.map.fall", "device", name, "count", cut)
 		if core > 0 {
 			text += " · " + tr.T("native.map.cutCore", "count", core)
 		}
 	case p.only != nil:
-		text = tr.T("native.map.alone", "what", u.aloneName(), "count", len(p.graph.Nodes))
+		text = tr.T("native.map.alone", "what", u.aloneName(), "count", p.standing(nil))
 	default:
-		return
+		if text = u.spotWords(); text == "" {
+			return
+		}
 	}
 	m := op.Record(gtx.Ops)
 	gtx.Constraints = layout.Constraints{Max: image.Pt(max(size.X-2*gtx.Dp(mapInset), 0), size.Y)}
@@ -434,6 +362,17 @@ func (u *ui) focusBar(gtx C, size image.Point) {
 				return th.Label(13, c.Text, text).Wrapped(2).Layout(gtx)
 			}),
 			layout.Rigid(layout.Spacer{Width: 10}.Layout),
+			layout.Rigid(func(gtx C) D {
+				part := p.partNow()
+				if part == nil || p.falls != "" {
+					return D{}
+				}
+				label := tr.T("native.map.ownKeep")
+				if p.ownMap(part) != nil {
+					label = tr.T("native.map.ownOpen")
+				}
+				return layout.Inset{Right: 8}.Layout(gtx, th.Button(&p.keep, kit.Tertiary, label).WithIcon("arrow-right-to-line").Smaller().Layout)
+			}),
 			layout.Rigid(th.Button(&p.barClose, kit.Secondary, tr.T("native.map.showAll")).Smaller().Layout))
 	})
 	call := m.Stop()
@@ -459,7 +398,7 @@ func (u *ui) aloneName() string {
 	o := p.only
 	name := func(e threadEnd) string {
 		if e.net != "" {
-			return cmp.Or(p.networkName(e.net, &u.anon), u.anon.shownNetwork(e.net))
+			return u.groupTitle(e.net)
 		}
 		return p.label(e.node, &u.anon)
 	}

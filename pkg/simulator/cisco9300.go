@@ -74,7 +74,7 @@ func buildCatalyst9300(id Identity) []Object {
 	for u := 1; u <= 4; u++ {
 		ifs = append(ifs, iface{index: c9300Uplink(u), descr: fmt.Sprintf("TenGigabitEthernet1/1/%d", u),
 			name: fmt.Sprintf("Te1/1/%d", u), ifType: ifTypeEthernet, mtu: 1500, speed: 10_000_000_000,
-			mac: deviceMAC(id.Seed, uint64(40+u))})
+			mac: deviceMAC(id.Seed, uint64(40+u)), cage: true})
 		uplinks = append(uplinks, c9300Uplink(u))
 	}
 	// A VLAN interface for each VLAN routed, with the switch's base MAC — the
@@ -150,7 +150,7 @@ func buildCatalyst9300(id Identity) []Object {
 		inetRoutes:  true,
 		bridge: &bridgeInfo{
 			ports: bridged, vlans: vlans,
-			stations: 1, perVLAN: true,
+			stations: 1, perVLAN: true, priority: 24576,
 		},
 		lldp: &lldpInfo{name: id.Name, descr: coreDescr, caps: capBridge | capRouter},
 	})

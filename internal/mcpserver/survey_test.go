@@ -146,3 +146,52 @@ func TestTheReadyQuestionsNameRealTools(t *testing.T) {
 		}
 	}
 }
+
+// Only the devices with something to say, and numbers compared.
+func TestTheDevicesThatMatchAreGivenAlone(t *testing.T) {
+	b := newBench(t)
+	core, linux := b.catalyst.Target(), b.linux.Target()
+	var all, out surveyOut
+	b.must("snmp_survey", map[string]any{"objects": []string{"hrStorageDescr", "hrStorageSize", "hrStorageUsed"}, "rows": 200}, &all)
+	want := 0
+	for _, r := range all.Devices[1].Rows {
+		used, _ := r.Cells["hrStorageUsed"].(float64)
+		if size, _ := r.Cells["hrStorageSize"].(float64); size > 0 && used/size > 0.5 {
+			want++
+		}
+	}
+	if want == 0 || want == len(all.Devices[1].Rows) {
+		t.Fatalf("%d of %d stores are half full: the test shows nothing", want, len(all.Devices[1].Rows))
+	}
+	half := []map[string]any{{"object": "hrStorageUsed", "percentOf": "HOST-RESOURCES-MIB::hrStorageSize", "above": 50}}
+	ask := map[string]any{"objects": []string{"hrStorageDescr", "hrStorageSize", "hrStorageUsed"}, "where": half, "onlyMatching": true}
+	b.must("snmp_survey", ask, &out)
+	if len(out.Devices) != 1 || out.Devices[0].Target != linux || len(out.Devices[0].Rows) != want || out.LeftOut != 1 || out.Total != 2 || out.More {
+		t.Errorf("more than half full: %+v", out)
+	}
+	ask["count"] = true
+	b.must("snmp_survey", ask, &out)
+	if len(out.Devices) != 1 || len(out.Devices[0].Rows) != 0 || out.Devices[0].MoreRows != want {
+		t.Errorf("counted: %+v", out)
+	}
+	// A device's own object says which devices are kept, whether or not it is asked.
+	for args, target := range map[string]string{"Paris, rack 4": core, "Madrid, rack 1": linux} {
+		b.must("snmp_survey", map[string]any{"objects": []string{"sysLocation", "ifDescr"}, "where": []map[string]any{{"object": "sysLocation", "is": []string{args}}}}, &out)
+		if len(out.Devices) != 1 || out.Devices[0].Target != target || len(out.Devices[0].Rows) == 0 || out.LeftOut != 1 {
+			t.Errorf("%s: %+v", args, out)
+		}
+	}
+	b.must("snmp_survey", map[string]any{"objects": []string{"sysName"}, "site": "Madrid"}, &out)
+	if out.Total != 1 || out.Devices[0].Target != linux {
+		t.Errorf("a site: %+v", out)
+	}
+	for want, where := range map[string]map[string]any{
+		"above or below": {"object": "hrStorageUsed"},
+		"no part of":     {"object": "hrStorageUsed", "percentOf": "sysUpTime", "above": 1},
+		"not one of":     {"object": "hrStorageUsed", "percentOf": "ifSpeed", "above": 1},
+	} {
+		if msg := b.call("snmp_survey", map[string]any{"objects": []string{"hrStorageUsed", "sysUpTime"}, "where": []map[string]any{where}}, nil); !strings.Contains(msg, want) {
+			t.Errorf("%v: %q", where, msg)
+		}
+	}
+}

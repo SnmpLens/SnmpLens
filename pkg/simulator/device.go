@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"maps"
 	"net"
+	"net/netip"
 	"slices"
 	"strconv"
 	"strings"
@@ -66,6 +67,13 @@ type Device struct {
 	// Quiet is a device that says nothing of itself to its neighbours, in LLDP
 	// or in CDP, nor of them: what most printers, UPSes and sensors are.
 	Quiet bool `json:"quiet,omitempty"`
+	// VPN is what the device is in the tunnels between the sites of its network
+	// (tunnels.go): VPNHub, VPNSite, VPNDown, or empty when it has none.
+	VPN string `json:"vpn,omitempty"`
+	// Old is a device of a network that nobody looks after: it was not told of the
+	// server that replaced another (services.go), and a switch has another one
+	// behind it that is on no list (planner.crowds).
+	Old bool `json:"old,omitempty"`
 	// Wiring is where the device sits on the bench (PlanBench). It is worked
 	// out from the cables whenever the device is built, and kept nowhere.
 	Wiring *Wiring `json:"-"`
@@ -155,6 +163,9 @@ func (d Device) Validate() error {
 	}
 	if d.Site < 0 || d.Site > MaxSite {
 		return fmt.Errorf("a site is 0 to %d", MaxSite)
+	}
+	if d.VPN != "" && d.VPN != VPNHub && d.VPN != VPNSite && d.VPN != VPNDown {
+		return fmt.Errorf("%q is nothing a device is in a VPN", d.VPN)
 	}
 	if err := d.Faults.Check(); err != nil {
 		return fmt.Errorf("faults: %w", err)
@@ -276,6 +287,23 @@ func NewEngineID(modelID, deviceID string) (string, error) {
 	return hex.EncodeToString(id), nil
 }
 
+// notifications are those of the device's model, about the provider its site has.
+func (d Device) notifications(m model) []Notification {
+	all := m.catalogue()
+	if d.Site == 0 {
+		return all
+	}
+	for i, n := range all {
+		all[i].Objects = slices.Clone(n.Objects)
+		for k, oid := range n.Objects {
+			if col, ok := strings.CutSuffix(oid, "."+bgpPeers[0].remote); ok {
+				all[i].Objects[k] = col + "." + wanPrefix(d.Site).Addr().Prev().String()
+			}
+		}
+	}
+	return all
+}
+
 // deviceSeed is where a device's values take their motion from.
 func deviceSeed(deviceID string) uint64 {
 	h := sha256.Sum256([]byte(deviceID))
@@ -286,7 +314,18 @@ func deviceSeed(deviceID string) uint64 {
 func (d Device) identity() Identity {
 	return Identity{Name: strings.TrimSpace(d.Name), Seed: deviceSeed(d.ID),
 		Location: strings.TrimSpace(d.Location), Contact: strings.TrimSpace(d.Contact), Params: d.Params,
-		Wiring: d.Wiring, Site: d.Site, Quiet: d.Quiet}
+		Wiring: d.Wiring, Site: d.Site, Quiet: d.Quiet, Receivers: d.Traps.receivers()}
+}
+
+// receivers are the destinations given as an address.
+func (t Traps) receivers() []netip.AddrPort {
+	var out []netip.AddrPort
+	for _, d := range t.Destinations {
+		if a, err := netip.ParseAddr(strings.TrimSpace(d.Host)); err == nil && d.Port > 0 && d.Port <= 65535 {
+			out = append(out, netip.AddrPortFrom(a.Unmap().WithZone(""), uint16(d.Port)))
+		}
+	}
+	return out
 }
 
 // objects is what d answers from: its model built for it, with its parameters,
@@ -380,7 +419,7 @@ func (d Device) config() (Config, error) {
 		EngineBoots:    d.EngineBoots,
 		Objects:        objs,
 		Contexts:       contexts,
-		Notifications:  m.catalogue(),
+		Notifications:  d.notifications(m),
 		Traps:          d.Traps.clone(),
 		Faults:         d.Faults,
 	}, nil

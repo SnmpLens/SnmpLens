@@ -60,7 +60,7 @@ func TestTheInfrastructureAlone(t *testing.T) {
 	s, p := openLarge(t)
 	whole, all := len(p.graph.Nodes), p.all
 	was := *p.pos["d:10.2.1.1"]
-	s.push(&p.coreOnly)
+	s.fromPanel(p, panelLook, &p.coreOnly)
 	s.frame()
 	if len(p.all.Nodes) != whole || len(p.graph.Nodes) >= whole/2 {
 		t.Fatalf("%d drawn of %d", len(p.graph.Nodes), len(p.all.Nodes))
@@ -75,10 +75,10 @@ func TestTheInfrastructureAlone(t *testing.T) {
 		t.Errorf("sw-2-0 holds %v", p.holds[sw])
 	}
 	s.wants("+9", "sw-2-0", "shown")
-	if d := s.kept().Maps[0]; !d.Core || d.Other == nil || len(d.Other.Spots) != whole {
+	if d := s.kept().Maps[0]; !d.Core || d.Others[viewKey(false, byNetwork)] == nil || len(d.Others[viewKey(false, byNetwork)].Spots) != whole {
 		t.Errorf("kept %+v", d)
 	}
-	svg := p.svgOf(s.u.th.C, &s.u.anon, "")
+	svg := s.u.svgOf(s.u.th.C, "")
 	if !strings.Contains(svg, ">+9<") || !strings.Contains(svg, `rect x="`) || strings.Contains(svg, "phone-2-0-0") {
 		t.Error("the file is not what the canvas shows")
 	}
@@ -107,7 +107,7 @@ func TestTheInfrastructureAlone(t *testing.T) {
 	if len(p.holds[sw]) != 9 {
 		t.Errorf("folded again: %v", p.holds[sw])
 	}
-	s.push(&p.coreOnly)
+	s.fromPanel(p, panelLook, &p.coreOnly)
 	s.frame()
 	if len(p.graph.Nodes) != whole || *p.pos["d:10.2.1.1"] != was {
 		t.Errorf("%d drawn of %d, the core at %+v, was %+v", len(p.graph.Nodes), whole, *p.pos["d:10.2.1.1"], was)
@@ -155,7 +155,7 @@ func TestTheMapsMenu(t *testing.T) {
 	s.frame()
 	s.chooseEntry("Show it alone")
 	for _, n := range p.graph.Nodes {
-		if p.netOf[n.ID] != "10.2.20.0/24" && !p.core[n.ID] {
+		if p.groupOf[n.ID] != "10.2.20.0/24" && !p.core[n.ID] {
 			t.Errorf("%s is drawn", n.Name)
 		}
 	}
@@ -178,7 +178,7 @@ func TestTheMapsMenu(t *testing.T) {
 		t.Errorf("a link alone: %d devices, %d links", len(p.graph.Nodes), len(p.graph.Links))
 	}
 	// Laid out again, it is the whole map that is.
-	s.push(&p.relayout)
+	s.fromPanel(p, panelLook, &p.relayout)
 	s.frame()
 	if p.only != nil || len(p.graph.Nodes) != whole || len(p.shown().Spots) != whole {
 		t.Errorf("%d devices, %d places", len(p.graph.Nodes), len(p.shown().Spots))
@@ -194,7 +194,7 @@ func TestWhatIsLostWithADevice(t *testing.T) {
 		g.Nodes = append(g.Nodes, topology.Node{ID: id})
 	}
 	cut := func(id string) []string {
-		out := cutsOf(g).without(id)
+		out := topology.CutsOf(g).Without(id)
 		slices.Sort(out)
 		return out
 	}
@@ -209,14 +209,14 @@ func TestWhatIsLostWithADevice(t *testing.T) {
 		t.Errorf("c cuts off %v", got)
 	}
 	core := map[string]bool{"d": true}
-	if got := weakOf(g, core); len(got) != 2 || got[0].cut < got[1].cut {
+	if got := topology.WeakPoints(g, core); len(got) != 2 || got[0].Cut < got[1].Cut {
 		t.Errorf("weak points %+v", got)
 	}
 
 	s, p := openLarge(t)
-	s.push(&p.weakest)
+	s.fromPanel(p, panelStudy, &p.weakest)
 	s.frame()
-	if len(p.weak) == 0 || p.weak[0].id != "d:10.1.1.1" {
+	if len(p.weak) == 0 || p.weak[0].ID != "d:10.1.1.1" {
 		t.Fatalf("weak points: %+v", p.weak)
 	}
 	s.wants("cuts off 92 devices", "11 of them switches or routers")
@@ -226,7 +226,7 @@ func TestWhatIsLostWithADevice(t *testing.T) {
 		t.Errorf("%q falls, %d with it", p.falls, len(p.cut))
 	}
 	s.wants("If core-2 stops, 30 devices are cut off")
-	if svg := p.svgOf(s.u.th.C, &s.u.anon, ""); strings.Count(svg, `opacity="0.3"`) < len(p.graph.Nodes)-31 {
+	if svg := s.u.svgOf(s.u.th.C, ""); strings.Count(svg, `opacity="0.3"`) < len(p.graph.Nodes)-31 {
 		t.Error("in the file, what stays does not stand back")
 	}
 	s.press(key.NameEscape, 0)
@@ -282,7 +282,7 @@ func TestLoadIsReadAsARoadMap(t *testing.T) {
 		}
 		return out
 	}
-	s.push(&p.flow.toggle)
+	s.fromPanel(p, panelLayers, &p.flow.toggle)
 	s.settle("the first reading", func() bool { return p.flow.stop == nil && len(p.flow.readings) > 0 })
 	p.flow.next = time.Time{}
 	s.settle("the rates", func() bool { return p.flow.stop == nil && p.ratesNow()[uplink].known })
@@ -290,11 +290,12 @@ func TestLoadIsReadAsARoadMap(t *testing.T) {
 	if r := p.ratesNow()[losing]; math.Abs(r.drops()-7) > 0.01 || !r.full() {
 		t.Errorf("lost: %v", r.drops())
 	}
-	s.wants("1 link drops packets", "Hot spots")
+	s.wants("1 link drops packets")
+	s.panelWants(p, panelStudy, "Hot spots")
 	if got := p.hottest(3, func(topology.Link) bool { return true }); len(got) != 3 || got[0] != losing || got[1] != uplink {
 		t.Errorf("the hottest: %v, not %d then %d", got, losing, uplink)
 	}
-	s.push(&p.flow.hot)
+	s.fromPanel(p, panelStudy, &p.flow.hot)
 	s.frame()
 	s.wants("7 packets dropped/s", "peak 9.1 % at")
 
@@ -371,13 +372,15 @@ func droppingRows(r *traffic.Reading, index int, dropped float64) []traffic.Row 
 // its drawing.
 func TestWhatADocumentSaysOfTheViewsIsHeldToBounds(t *testing.T) {
 	d := readNetMaps(`{"speeds":{"a|1":{"out":100},"b|1":{"out":-5},"c|1":{"in":1e12},"d|1":{}},
-		"maps":[{"id":"1","core":true,"other":{"w":1000,"h":500,"shape":"spiral","spots":{"x":{"x":5000,"y":-2}}}},{"id":"2","other":{"w":1e99,"h":2,"spots":{"x":{"x":1,"y":1}}}}]}`)
+		"maps":[{"id":"1","core":true,"others":{"network":{"w":1000,"h":500,"shape":"spiral","spots":{"x":{"x":5000,"y":-2}}},"planet":{"w":1000,"h":500},"site":null}},
+		{"id":"2","group":"planet","others":{"site core":{"w":1e99,"h":2,"spots":{"x":{"x":1,"y":1}}}}}]}`)
 	if len(d.Speeds) != 1 || d.Speeds["a|1"].Out != 100 {
 		t.Errorf("speeds %+v", d.Speeds)
 	}
-	o := d.Maps[0].Other
-	if o.Shape != shapeOrganic || o.Spots["x"].X != 1000 || o.Spots["x"].Y != 0 || len(d.Maps[1].Other.Spots) != 0 {
-		t.Errorf("%+v, %+v", o, d.Maps[1].Other)
+	o, second := d.Maps[0].Others["network"], d.Maps[1]
+	if len(d.Maps[0].Others) != 1 || o.Shape != shapeOrganic || o.Spots["x"].X != 1000 || o.Spots["x"].Y != 0 ||
+		second.Group != byNetwork || len(second.Others["site core"].Spots) != 0 {
+		t.Errorf("%+v, %+v", o, second)
 	}
 }
 

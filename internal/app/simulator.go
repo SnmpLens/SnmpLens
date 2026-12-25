@@ -173,6 +173,9 @@ type SimulatedDevice struct {
 	Network string `json:"network"`
 	Site    int    `json:"site"`
 	Quiet   bool   `json:"quiet"`
+	// VPN is what it is in the tunnels between the sites of its network, empty
+	// when it has none.
+	VPN string `json:"vpn"`
 }
 
 // SimulatedTraps is what a simulated device sends, as the list shows it: the
@@ -242,7 +245,7 @@ func (s *simulatorService) view(d simulator.Device) SimulatedDevice {
 		Running: running, Packets: stats.Packets, Traps: traps,
 		Location: d.Location, Contact: d.Contact, AutoStart: d.AutoStart, Faults: d.Faults,
 		Params: maps.Clone(d.Params), Overrides: append([]simulator.Override{}, d.Overrides...),
-		Network: d.Network, Site: d.Site, Quiet: d.Quiet,
+		Network: d.Network, Site: d.Site, Quiet: d.Quiet, VPN: d.VPN,
 	}
 }
 
@@ -384,7 +387,7 @@ func (a *App) SimulatorSaveDevice(d simulator.Device) (SimulatedDevice, error) {
 		// which does not know of a generated network either.
 		was := s.devices[i]
 		d.EngineID, d.EngineBoots, d.Faults = was.EngineID, was.EngineBoots, was.Faults
-		d.Network, d.Site, d.Quiet = was.Network, was.Site, was.Quiet
+		d.Network, d.Site, d.Quiet, d.VPN, d.Old = was.Network, was.Site, was.Quiet, was.VPN, was.Old
 	}
 	if err := d.Validate(); err != nil {
 		return SimulatedDevice{}, err

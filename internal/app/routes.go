@@ -46,12 +46,8 @@ func (l *Lifecycle) ReadRoutes(ctx context.Context, device string, said func(rea
 			break
 		}
 	}
-	for _, columns := range routes.AddressColumns {
-		rows, _, err := l.a.snmpClient.TableRows(ctx, req, columns, "", maxRoutePorts)
-		t.AddAddresses(routeRows(rows))
-		if err != nil {
-			return t, fmt.Errorf("%s: %w", device, err)
-		}
+	if err := l.readAddresses(ctx, req, t); err != nil {
+		return t, fmt.Errorf("%s: %w", device, err)
 	}
 	if len(t.Routes) == 0 {
 		return t, nil
@@ -76,6 +72,19 @@ func (l *Lifecycle) ReadRoutes(ctx context.Context, device string, said func(rea
 		return t, fmt.Errorf("%s: %w", device, err)
 	}
 	return t, nil
+}
+
+// readAddresses reads a device's own addresses, which say whose the other end of
+// a route or of a tunnel is.
+func (l *Lifecycle) readAddresses(ctx context.Context, req snmp.SnmpRequest, t *routes.Table) error {
+	for _, columns := range routes.AddressColumns {
+		rows, _, err := l.a.snmpClient.TableRows(ctx, req, columns, "", maxRoutePorts)
+		t.AddAddresses(routeRows(rows))
+		if err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // RouteTo asks a device which of its routes take an address, the best first,

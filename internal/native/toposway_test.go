@@ -62,7 +62,7 @@ func openLarge(t *testing.T) (*shell, *topoPage) {
 
 // apart says how much the outlines of the networks are over each other.
 func apart(p *topoPage) (worst float64) {
-	p.grab("", p.nets[0].Prefix, true)
+	p.grab("", p.groups[0].key, true)
 	s := p.sway
 	p.sway = nil
 	s.close = map[[2]int]float64{}
@@ -76,12 +76,12 @@ func apart(p *topoPage) (worst float64) {
 func TestANetworkIsDraggedAmongTheOthers(t *testing.T) {
 	s, p := openLarge(t)
 	const net, tied = "10.2.1.0/24", "10.2.20.0/24"
-	if p.areas(time.Now()); p.netAt[net] == nil || p.netAt[tied] == nil {
-		t.Fatalf("networks %+v", p.netAt)
+	if p.areas(time.Now()); p.groupAt[net] == nil || p.groupAt[tied] == nil {
+		t.Fatalf("networks %+v", p.groupAt)
 	}
 	middle := func(prefix string) topoPoint {
 		for _, a := range p.areas(time.Now()) {
-			if a.net.Prefix == prefix {
+			if a.group.key == prefix {
 				return a.middle()
 			}
 		}
@@ -149,8 +149,8 @@ func TestANetworkIsDraggedAmongTheOthers(t *testing.T) {
 			hands++
 		}
 	}
-	if hands != len(p.netAt[net].Nodes) {
-		t.Errorf("%d devices put by hand, the network has %d", hands, len(p.netAt[net].Nodes))
+	if hands != len(p.groupAt[net].nodes) {
+		t.Errorf("%d devices put by hand, the network has %d", hands, len(p.groupAt[net].nodes))
 	}
 }
 
@@ -159,7 +159,7 @@ func TestANetworkIsDraggedAmongTheOthers(t *testing.T) {
 func TestADeviceIsDraggedAmongItsNetwork(t *testing.T) {
 	s, p := openLarge(t)
 	id, other := "", ""
-	for n, net := range p.netOf {
+	for n, net := range p.groupOf {
 		if net == "10.3.20.0/24" {
 			if id == "" {
 				id = n
@@ -170,7 +170,7 @@ func TestADeviceIsDraggedAmongItsNetwork(t *testing.T) {
 	}
 	far := map[string]topoPoint{}
 	for n, q := range p.pos {
-		if p.netOf[n] != p.netOf[id] {
+		if p.groupOf[n] != p.groupOf[id] {
 			far[n] = *q
 		}
 	}
@@ -199,10 +199,10 @@ func TestADeviceIsDraggedAmongItsNetwork(t *testing.T) {
 // chosen.
 func TestTheOtherButtonMovesTheMap(t *testing.T) {
 	s, p := openLarge(t)
-	p.chooseNetwork("10.2.1.0/24")
+	p.chooseGroup("10.2.1.0/24")
 	s.frame()
 	head, _ := s.canvas()
-	p.chooseNetwork("10.2.1.0/24")
+	p.chooseGroup("10.2.1.0/24")
 	s.frame()
 	q := p.pos["d:10.3.1.1"]
 	from := head.Add(f32.Pt(p.origin.X+p.fit*float32(q.X), p.origin.Y+p.fit*float32(q.Y)))
@@ -222,7 +222,7 @@ func TestAMapIsGivenAShape(t *testing.T) {
 	s, p := openLarge(t)
 	was := *p.pos[coreOf(1)]
 	p.shape.Selected = 2
-	s.push(&p.relayout)
+	s.fromPanel(p, panelLook, &p.relayout)
 	s.frame()
 	head, below := p.pos[coreOf(1)], p.pos[coreOf(3)]
 	if p.shown().Shape != shapeTree || head.Y >= below.Y {
@@ -231,7 +231,7 @@ func TestAMapIsGivenAShape(t *testing.T) {
 	if got := s.kept().Maps[0].Shape; got != shapeTree {
 		t.Errorf("kept as %q", got)
 	}
-	s.push(&p.undo)
+	s.fromPanel(p, panelLook, &p.undo)
 	s.frame()
 	if p.shown().Shape != shapeOrganic || p.shape.Selected != 0 || *p.pos[coreOf(1)] != was {
 		t.Errorf("undone: %q, the core at %+v, was %+v", p.shown().Shape, *p.pos[coreOf(1)], was)
@@ -250,14 +250,14 @@ func TestLinksAreJoined(t *testing.T) {
 	if len(p.threads) != 0 {
 		t.Fatal("joined before it is asked")
 	}
-	s.push(&p.join)
+	s.fromPanel(p, panelLook, &p.join)
 	s.frame()
 	if len(p.threads) != 3*4+3 || !s.kept().Maps[0].Joined {
 		t.Fatalf("%d lines, kept %v", len(p.threads), s.kept().Maps[0].Joined)
 	}
 	inside := 0
 	for i, l := range p.graph.Links {
-		if p.threaded[i] == (p.netOf[l.A] == p.netOf[l.B]) {
+		if p.threaded[i] == (p.groupOf[l.A] == p.groupOf[l.B]) {
 			t.Errorf("%+v is in a line: %v", l, p.threaded[i])
 		}
 		if !p.threaded[i] {
@@ -284,14 +284,14 @@ func TestLinksAreJoined(t *testing.T) {
 		t.Fatalf("clicked at %v: %q", at, p.thread)
 	}
 	s.wants("9 links between", "10.2.1.0/24", "10.2.20.0/24", "sw-2-0", "phone-2-0-0", "Fa0/2")
-	svg := p.svgOf(s.u.th.C, &s.u.anon, "")
+	svg := s.u.svgOf(s.u.th.C, "")
 	if strings.Count(svg, "<polyline") != len(p.threads) || strings.Count(svg, "</title></line>") != inside || !strings.Contains(svg, ">9</text>") {
 		t.Errorf("exported with %d lines and %d links", strings.Count(svg, "<polyline"), strings.Count(svg, "</title></line>"))
 	}
 	s.u.anon.on = true
 	s.frame()
 	for _, said := range []string{"sw-2-0", "10.2.1"} {
-		if strings.Contains(s.drawn(), said) || strings.Contains(p.svgOf(s.u.th.C, &s.u.anon, ""), said) {
+		if strings.Contains(s.drawn(), said) || strings.Contains(s.u.svgOf(s.u.th.C, ""), said) {
 			t.Errorf("Anonymous Mode says %q", said)
 		}
 	}
@@ -302,7 +302,7 @@ func TestLinksAreJoined(t *testing.T) {
 		t.Errorf("a press beside kept %q", p.thread)
 	}
 	// Nothing to join between networks that are not drawn.
-	p.shown().HideNetworks = true
+	p.showView(false, byNothing)
 	s.frame()
 	if len(p.threads) != 0 {
 		t.Error("joined without the networks")
@@ -333,7 +333,7 @@ func TestAJoinedLinkSaysWhatIsLost(t *testing.T) {
 // the drawing than that.
 func TestAJoinedLinkGoesRound(t *testing.T) {
 	area := func(name string, x, y float64) mapArea {
-		return mapArea{net: &topology.Network{Prefix: name}, pad: 40, there: 1,
+		return mapArea{group: &mapGroup{key: name}, pad: 40, there: 1,
 			corners: outline([]topoPoint{{x - 50, y - 50}, {x + 50, y - 50}, {x + 50, y + 50}, {x - 50, y + 50}})}
 	}
 	areas := map[string]mapArea{"A": area("A", 200, 400), "B": area("B", 800, 400)}
@@ -414,5 +414,45 @@ func TestLinesAreDrawnTogether(t *testing.T) {
 	}
 	if n := len(lines.of[c.Bad]); n < 80 || n > 90 {
 		t.Errorf("%d dashes", n)
+	}
+}
+
+// What somebody placed by hand stays there: it is what is dropped over it that is put
+// beside, a device or a whole network, and what goes by moves it for that time alone.
+func TestWhatIsPlacedByHandStays(t *testing.T) {
+	s, p := openLarge(t)
+	nodes := p.groups[0].nodes
+	placed, dropped := nodes[0], nodes[1]
+	at := topoPoint{p.pos[placed].X + 40, p.pos[placed].Y + 30}
+	p.moveTo(placed, at)
+	p.doc.Still = false
+	s.frame()
+	drop := func(id, net string, to topoPoint) {
+		t.Helper()
+		p.grab(id, net, true)
+		p.sway.move(to.X, to.Y)
+		s.settle("it is pushed by what is held over it", func() bool {
+			q := *p.pos[placed]
+			return math.Hypot(q.X-at.X, q.Y-at.Y) > 1
+		})
+		p.sway.held = false
+		s.settle("all at rest", func() bool { return p.sway == nil })
+		if q := *p.pos[placed]; math.Hypot(q.X-at.X, q.Y-at.Y) > 0.5 {
+			t.Errorf("placed at %+v, it is at %+v", at, q)
+		}
+	}
+	drop(dropped, "", topoPoint{at.X + 5, at.Y + 5})
+	if q := *p.pos[dropped]; math.Hypot(q.X-at.X, q.Y-at.Y) < 60 {
+		t.Errorf("dropped on it, the other is over it at %+v", q)
+	}
+	if !p.shown().Spots[placed].Hand || !p.shown().Spots[dropped].Hand {
+		t.Error("neither is known to have been placed by hand")
+	}
+	other := p.groups[1]
+	drop("", other.key, at)
+	for _, id := range other.nodes {
+		if q := *p.pos[id]; math.Hypot(q.X-at.X, q.Y-at.Y) < 40 {
+			t.Errorf("%s of the network dropped there is over it", id)
+		}
 	}
 }

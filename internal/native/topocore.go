@@ -1,7 +1,9 @@
 package native
 
 import (
+	"cmp"
 	"image"
+	"maps"
 	"math"
 	"slices"
 	"strconv"
@@ -11,6 +13,7 @@ import (
 	"gioui.org/op"
 
 	"SnmpLens/internal/native/kit"
+	"SnmpLens/pkg/layers"
 	"SnmpLens/pkg/topology"
 )
 
@@ -37,14 +40,28 @@ type mapCore struct {
 	linkAt map[string]int
 }
 
-// mapPlaces are the places of the devices in the view that is not shown: the
-// whole map and its infrastructure are laid out each on its own.
+// mapPlaces are the places of the devices in a view that is not shown: the whole
+// map and its infrastructure are laid out each on its own, for each thing the
+// devices are gathered by.
 type mapPlaces struct {
-	W         float64            `json:"w,omitempty"`
-	H         float64            `json:"h,omitempty"`
-	Spots     map[string]mapSpot `json:"spots,omitempty"`
-	ByNetwork bool               `json:"byNetwork,omitempty"`
-	Shape     string             `json:"shape,omitempty"`
+	W     float64            `json:"w,omitempty"`
+	H     float64            `json:"h,omitempty"`
+	Spots map[string]mapSpot `json:"spots,omitempty"`
+	Shape string             `json:"shape,omitempty"`
+	From  []string           `json:"from,omitempty"`
+}
+
+// viewKey is what the places of a view are kept under: "site", "site core".
+func viewKey(core bool, by string) string {
+	key := cmp.Or(by, "network")
+	if core {
+		key += " core"
+	}
+	return key
+}
+
+func isView(key string) bool {
+	return slices.ContainsFunc(mapGatherings, func(by string) bool { return key == viewKey(false, by) || key == viewKey(true, by) })
 }
 
 // mapTree is the map read as a tree, from the device that is nearest to all the
@@ -65,51 +82,26 @@ func (t mapTree) under(id string) []string {
 	return out
 }
 
-// coreDevices are the devices a network stands on: what says it is a switch or a
-// router, and what says nothing and has several others on it.
-func coreDevices(g *topology.Graph) map[string]bool {
-	const several = 3
-	beside := map[string]map[string]bool{}
-	see := func(a, b string) {
-		if beside[a] == nil {
-			beside[a] = map[string]bool{}
-		}
-		beside[a][b] = true
-	}
-	for _, l := range g.Links {
-		if l.A != l.B {
-			see(l.A, l.B)
-			see(l.B, l.A)
-		}
-	}
-	out := map[string]bool{}
-	for _, n := range g.Nodes {
-		switch n.Kind {
-		case "switch", "router":
-			out[n.ID] = true
-		case "":
-			if len(beside[n.ID]) >= several {
-				out[n.ID] = true
-			}
-		}
-	}
-	return out
-}
-
 // foldOf has, for each device at the end of the network, the switch or the
 // router it hangs from: what is between two of those stays, and so does what
 // hangs from none.
 func foldOf(g *topology.Graph, tree mapTree, core, opened map[string]bool) map[string]string {
 	held := map[string]string{}
+	stays := make(map[string]bool, len(core))
 	for _, n := range g.Nodes {
-		if core[n.ID] {
+		// So does what a site has its tunnels or its sessions with, or asks.
+		stays[n.ID] = core[n.ID] || n.Kind == topology.KindGateway || n.Kind == topology.KindGateways || n.Kind == topology.KindPeer ||
+			n.Kind == topology.KindServer || n.Kind == topology.KindSelf
+	}
+	for _, n := range g.Nodes {
+		if stays[n.ID] {
 			continue
 		}
 		on := tree.up[n.ID]
 		for on != "" && !core[on] {
 			on = tree.up[on]
 		}
-		if on == "" || opened[on] || slices.ContainsFunc(tree.under(n.ID), func(id string) bool { return core[id] }) {
+		if on == "" || opened[on] || slices.ContainsFunc(tree.under(n.ID), func(id string) bool { return stays[id] }) {
 			continue
 		}
 		held[n.ID] = on
@@ -117,16 +109,20 @@ func foldOf(g *topology.Graph, tree mapTree, core, opened map[string]bool) map[s
 	return held
 }
 
-// sift takes what is on the map, and gives what is drawn of it.
-func (p *topoPage) sift(all *topology.Graph) *topology.Graph {
+// rank takes what is on the map, and what of it carries the rest.
+func (p *topoPage) rank(all *topology.Graph) {
 	p.all = all
 	p.ties, p.tree = ranksOf(all)
-	p.core = coreDevices(all)
-	p.held, p.holds = map[string]string{}, map[string][]string{}
+	p.core = topology.Core(all)
 	p.byID = make(map[string]*topology.Node, len(all.Nodes))
 	for i := range all.Nodes {
 		p.byID[all.Nodes[i].ID] = &all.Nodes[i]
 	}
+}
+
+// sift gives what is drawn of what is on the map.
+func (p *topoPage) sift(all *topology.Graph) *topology.Graph {
+	p.held, p.holds = map[string]string{}, map[string][]string{}
 	if p.shown().Core {
 		p.held = foldOf(all, p.tree, p.core, p.opened)
 		for _, n := range all.Nodes {
@@ -136,6 +132,7 @@ func (p *topoPage) sift(all *topology.Graph) *topology.Graph {
 		}
 	}
 	only := p.isolated()
+	p.foldGroups(only)
 	drawn := func(id string) bool { return p.held[id] == "" && (only == nil || only[id]) }
 	g := &topology.Graph{}
 	for _, n := range all.Nodes {
@@ -143,9 +140,18 @@ func (p *topoPage) sift(all *topology.Graph) *topology.Graph {
 			g.Nodes = append(g.Nodes, n)
 		}
 	}
+	for _, o := range p.groups {
+		if f := p.folds[foldID(o.key)]; f != nil {
+			g.Nodes = append(g.Nodes, f.node)
+		}
+	}
 	p.ranks, p.linkAt = nil, map[string]int{}
 	for i, l := range all.Links {
-		if drawn(l.A) && drawn(l.B) && p.only.has(l) {
+		a, b := p.standIn(l.A), p.standIn(l.B)
+		if a == b && a != l.A {
+			continue // within a folded group
+		}
+		if (drawn(l.A) || isFold(a)) && (drawn(l.B) || isFold(b)) && p.only.has(l) {
 			p.linkAt[linkKey(l)] = len(g.Links)
 			g.Links, p.ranks = append(g.Links, l), append(p.ranks, p.ties[i])
 		}
@@ -153,36 +159,55 @@ func (p *topoPage) sift(all *topology.Graph) *topology.Graph {
 	return g
 }
 
-// drawnAs is the device that stands for another on the map: itself, or the one
-// that holds it. It is empty when neither is drawn.
+// drawnAs is what stands for a device on the map: itself, the one that holds
+// it, or the bubble of its group when that is folded. It is empty when none is
+// drawn.
 func (p *topoPage) drawnAs(id string) string {
-	if p.pos[id] == nil {
+	for range 3 {
+		if p.pos[id] != nil {
+			return id
+		}
 		id = p.held[id]
 	}
-	if p.pos[id] == nil {
-		return ""
-	}
-	return id
+	return ""
 }
 
-// showCore goes from the whole map to its infrastructure and back, each as it
-// was left.
-func (p *topoPage) showCore(on bool) {
+// showView goes to the whole map or to its infrastructure, its devices gathered by
+// one thing or another, each view as it was left.
+func (p *topoPage) showView(core bool, by string) {
 	m := p.shown()
-	if m.Core == on {
+	if m.Core == core && m.Group == by {
 		return
 	}
 	p.rest()
-	p.sway, p.before = nil, nil
-	was := &mapPlaces{W: m.W, H: m.H, Spots: m.Spots, ByNetwork: m.ByNetwork, Shape: m.Shape}
-	to := m.Other
-	if to == nil {
+	p.sway, p.before, p.only = nil, nil, nil
+	if m.Others == nil {
+		m.Others = map[string]*mapPlaces{}
+	}
+	m.Others[viewKey(m.Core, m.Group)] = &mapPlaces{W: m.W, H: m.H, Spots: m.Spots, Shape: m.Shape, From: m.From}
+	to := m.Others[viewKey(core, by)]
+	delete(m.Others, viewKey(core, by))
+	switch {
+	case to != nil:
+	case by == byNothing && m.Core == core:
+		// Their outlines alone go.
+		to = &mapPlaces{W: m.W, H: m.H, Spots: maps.Clone(m.Spots), Shape: m.Shape, From: m.From}
+	default:
 		to = &mapPlaces{Shape: m.Shape}
 	}
-	m.Core, m.Other = on, was
-	m.W, m.H, m.Spots, m.ByNetwork, m.Shape = to.W, to.H, to.Spots, to.ByNetwork, to.Shape
-	p.shape.Selected = max(0, slices.Index(mapShapes, m.Shape))
+	if m.Group != by {
+		p.net, p.hues = "", nil
+	}
+	read := m.reads(layers.Vlans)
+	m.Core, m.Group = core, by
+	m.W, m.H, m.Spots, m.Shape, m.From = to.W, to.H, to.Spots, to.Shape, to.From
+	if !read && m.reads(layers.Vlans) {
+		p.layers.ensure()
+		p.askLayer(layers.Vlans)
+	}
+	p.shape.Selected, p.by.Selected = max(0, slices.Index(mapShapes, m.Shape)), slices.Index(mapGatherings, by)
 	p.opened, p.placedIn, p.stale, p.flow.soon = nil, nil, true, true
+	p.opening, p.views.folds = false, foldsAsIs
 	p.touch(0)
 }
 
@@ -199,6 +224,8 @@ const (
 func (p *topoPage) radiusOf(id string) float64 {
 	n := p.byID[id]
 	switch {
+	case n != nil && n.Kind == foldKind:
+		return foldRadius(n.Many)
 	case p.core[id]:
 		// In steps: each size is another picture.
 		return min(20+2*math.Round(0.9*math.Log2(float64(max(p.tree.behind[id], 1)))), coreRadius)
@@ -214,6 +241,8 @@ func (p *topoPage) drawnRadius(id string, unit float32) float32 {
 	r := float32(p.radiusOf(id)) * unit
 	if p.core[id] {
 		r = max(r, 6.5*p.dp)
+	} else if f := p.folds[id]; f != nil {
+		r = p.foldDrawn(f, unit)
 	}
 	return r
 }

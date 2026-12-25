@@ -5,6 +5,7 @@ import (
 	"maps"
 	"net"
 	"slices"
+	"strconv"
 	"strings"
 
 	"SnmpLens/pkg/portmap"
@@ -52,6 +53,8 @@ type Learnt struct {
 	Ports map[string][]string
 	// Index is the ifIndex of each of them.
 	Index map[string]int
+	// Members are the interfaces that work as one in a port, by their names.
+	Members map[string][]string
 	// Stations is how many addresses it has learnt.
 	Stations int
 }
@@ -59,7 +62,7 @@ type Learnt struct {
 // Learn reads a walk of TableRoots, byVLAN being a Cisco switch's tables of its
 // other VLANs.
 func Learn(address string, walk portmap.Walk, byVLAN map[int]portmap.Walk) Learnt {
-	l := Learnt{Address: address, Own: map[string]string{}, Ports: map[string][]string{}, Index: map[string]int{}}
+	l := Learnt{Address: address, Own: map[string]string{}, Ports: map[string][]string{}, Index: map[string]int{}, Members: map[string][]string{}}
 	names, descrs := map[string]string{}, map[string]string{}
 	for _, p := range walk {
 		oid := strings.TrimPrefix(p.Name, ".")
@@ -89,6 +92,10 @@ func Learn(address string, walk portmap.Walk, byVLAN map[int]portmap.Walk) Learn
 	for _, p := range portmap.Build(portmap.Input{Switch: walk, ByVLAN: byVLAN}).Ports {
 		if len(p.Stations) > 0 {
 			l.Index[p.Name] = p.IfIndex
+			for _, m := range p.Members {
+				i := strconv.Itoa(m)
+				l.Members[p.Name] = append(l.Members[p.Name], cmp.Or(names[i], descrs[i]))
+			}
 		}
 		for _, s := range p.Stations {
 			if !slices.Contains(l.Ports[p.Name], s.MAC) {
@@ -194,7 +201,9 @@ func Locate(list []Learnt, g Graph) map[string]Behind {
 			if at.between(s.Switch, key, d.Address) {
 				continue
 			}
-			s.onwards = onwards[[2]string{s.Switch, key}]
+			s.onwards = onwards[[2]string{s.Switch, key}] || slices.ContainsFunc(learnt[s.Switch].Members[s.Port], func(m string) bool {
+				return onwards[[2]string{s.Switch, portKey(m)}]
+			})
 			if best == nil || cmp.Or(cmp.Compare(truth(s.onwards), truth(best.onwards)), cmp.Compare(s.Others, best.Others),
 				cmp.Compare(s.Switch, best.Switch), cmp.Compare(s.Port, best.Port)) < 0 {
 				best = s

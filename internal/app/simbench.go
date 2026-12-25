@@ -250,7 +250,7 @@ func (a *App) importDevices(file string, raw []byte) []SimulatorDeviceImportResu
 			continue
 		}
 		l := simulator.Link{ID: simulator.NewLinkID(), A: simulator.LinkEnd{Device: from, Port: c.A.Port},
-			B: simulator.LinkEnd{Device: to, Port: c.B.Port}}
+			B: simulator.LinkEnd{Device: to, Port: c.B.Port}, Bundle: c.Bundle, Fault: c.Fault}
 		if checker.Add(l) == nil {
 			links = append(links, l)
 		}

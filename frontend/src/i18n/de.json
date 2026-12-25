@@ -3356,7 +3356,10 @@
         "switch": "Switch",
         "role": "Rolle",
         "targets": "Gruppe der Ziele",
-        "nothing": "Nichts"
+        "nothing": "Nichts",
+        "floor": "Etage",
+        "room": "Raum",
+        "rack": "Rack"
       },
       "byHint": "Wonach die Geräte auf der Karte zusammengefasst werden. IP-Netz: nach den Adressen und Masken, die sie angeben. Standort: nach dem an den Zielen eingetragenen Ort, sonst nach dem, den die Geräte angeben, sonst nach dem, woran sie angeschlossen sind. Jede Gruppierung behält ihre eigene Anordnung, und eine Gruppe kann einen Namen erhalten.",
       "byNone": "Noch sagt nichts, wie diese Geräte so zu gruppieren sind",
@@ -3420,7 +3423,20 @@
       "startHere": "Von hier aus anordnen",
       "startAny": "Start automatisch wählen",
       "startFound": "Die Zeichnung beginnt hier: Es liegt allem anderen am nächsten.",
-      "startChosen": "Die Zeichnung beginnt hier, wie gewählt."
+      "startChosen": "Die Zeichnung beginnt hier, wie gewählt.",
+      "place": {
+        "building": "Gebäude {name}",
+        "floor": "Etage {name}",
+        "room": "Raum {name}",
+        "rack": "Rack {name}",
+        "noFloor": "Etage nicht angegeben",
+        "noRoom": "Raum nicht angegeben",
+        "noRack": "Rack nicht angegeben",
+        "unit": "Position im Rack: {name}",
+        "unsaid": "Für diese Geräte ist das nirgends angegeben: weder im Standort, den Sie bei den Zielen eingetragen haben, noch in dem, den sie selbst melden.",
+        "write": "{count, plural, one {Beim Ziel eintragen} other {Bei # Zielen eintragen}}",
+        "writeHint": "Öffnet das Fenster der Ziele mit diesen Geräten, wo der Standort eingetragen wird"
+      }
     },
     "simnet": {
       "title": "Netze",

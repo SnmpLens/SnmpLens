@@ -569,7 +569,7 @@ func (u *ui) mapLegend(gtx C) D {
 	case len(p.all.Nodes) == 0 || by == byNetwork || by == byNothing:
 	case p.shown().Core && (by == bySwitch || by == byVLAN):
 		parts = append(parts, th.Label(13, c.Muted, tr.T("native.map.byEnds")).Layout)
-	case len(p.groups) == 0 && p.layers.stop == nil:
+	case p.nothingSaid() && p.layers.stop == nil:
 		parts = append(parts, th.Label(13, c.Warn, tr.T("native.map.byNone")).Layout)
 	}
 	if p.netsDrawn() && len(p.nets) > 0 {

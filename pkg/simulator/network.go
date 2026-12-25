@@ -276,8 +276,9 @@ const twoRouters = 30
 // site makes one of n devices, keeping ports of its core for routers, and
 // returns its core switch.
 func (g *generator) site(edge string, n, routers int) string {
-	router := g.device(edge, "network room")
-	core := g.device("cisco-catalyst-9300", "network room")
+	// What carries the site is in one rack, and what stands beside it in another.
+	router := g.device(edge, "network room, rack 1, U42")
+	core := g.device("cisco-catalyst-9300", "network room, rack 1, U40")
 	lan := "Gi0/0/1"
 	if edge == "fortigate-60f" {
 		lan = "internal"
@@ -286,13 +287,13 @@ func (g *generator) site(edge string, n, routers int) string {
 	left := n - 2
 	if edge == "cisco-isr-4331" && n >= twoRouters {
 		// Beside the first one, on a port of the network's own VLAN.
-		g.cable(LinkEnd{g.device(edge, "network room"), lan}, LinkEnd{core, "Te1/1/2"})
+		g.cable(LinkEnd{g.device(edge, "network room, rack 1, U38"), lan}, LinkEnd{core, "Te1/1/2"})
 		left, routers = left-1, routers+1
 	}
 
 	room := min(max(left/9, 1), len(roomDevices))
 	for i := range room {
-		id := g.device(roomDevices[i], "network room")
+		id := g.device(roomDevices[i], fmt.Sprintf("network room, rack 2, U%d", 40-3*i))
 		at := g.free(core, numbered("Gi1/0/", 1, 4)...)
 		if at.Port == "" {
 			at = g.corePort(core)

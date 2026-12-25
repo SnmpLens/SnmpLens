@@ -320,9 +320,10 @@ func (u *ui) openPart(part *childPart) {
 	if part.Kind != partGroup {
 		m.Starts = []string{part.ID} // when it is laid out again
 	}
-	if by, _ := cutKey(part.ID); part.Kind == partGroup && by == bySite {
-		m.Group = byNetwork // one outline around everything says nothing
-	} else {
+	if by, _ := cutKey(part.ID); part.Kind == partGroup && slices.Contains(byPlaces, by) {
+		m.Group = p.finer(by, p.nodesOf(part.ID)) // one outline around everything says nothing
+	}
+	if m.Group == of.Group {
 		m.W, m.H, m.Spots = p.spotsOf(p.within(alone))
 	}
 	// After the map it is of, and the others made from it.

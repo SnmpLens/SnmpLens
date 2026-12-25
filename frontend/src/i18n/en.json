@@ -3356,7 +3356,10 @@
         "switch": "Switch",
         "role": "Role",
         "targets": "Target group",
-        "nothing": "Nothing"
+        "nothing": "Nothing",
+        "floor": "Floor",
+        "room": "Room",
+        "rack": "Rack"
       },
       "byHint": "What the devices are gathered by on the map. IP network: by the addresses and masks they give. Site: by the location written on the targets, or else by the one the devices give, or by what they are plugged into. Each has its own arrangement, and a group can be given a name.",
       "byNone": "Nothing says yet how to group these devices this way",
@@ -3420,7 +3423,20 @@
       "startHere": "Lay out from here",
       "startAny": "Let the start be found",
       "startFound": "The drawing starts here: it is what is nearest to all the rest.",
-      "startChosen": "The drawing starts here, as chosen."
+      "startChosen": "The drawing starts here, as chosen.",
+      "place": {
+        "building": "Building {name}",
+        "floor": "Floor {name}",
+        "room": "Room {name}",
+        "rack": "Rack {name}",
+        "noFloor": "Floor not said",
+        "noRoom": "Room not said",
+        "noRack": "Rack not said",
+        "unit": "Position in the rack: {name}",
+        "unsaid": "Nothing says it of these devices: neither the location you wrote on their targets nor the one they give.",
+        "write": "{count, plural, one {Write it on its target} other {Write it on # targets}}",
+        "writeHint": "Opens the Targets window on them, where the location is filled in"
+      }
     },
     "simnet": {
       "title": "Networks",

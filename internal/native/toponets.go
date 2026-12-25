@@ -48,6 +48,8 @@ type mapNets struct {
 	// each is known, when they are gathered by one.
 	book  mapBook
 	sites map[string]topology.SiteOf
+	// places is where in its site each device is, on a map gathered by that.
+	places map[string]topology.Place
 	// siteWrite writes a site on its targets.
 	siteWrite widget.Clickable
 	siteTip   kit.Tip
@@ -611,7 +613,11 @@ func (u *ui) mapNetworkUpdate(gtx C) {
 	}
 	if p.net != "" {
 		if p.siteWrite.Clicked(gtx) {
-			u.writeSite(p.net)
+			if by, _ := cutKey(p.net); by == bySite {
+				u.writeSite(p.net)
+			} else {
+				u.placeOnTargets(p.net)
+			}
 		}
 		if p.search.Clicked(gtx) {
 			u.discoverIn(p.net)

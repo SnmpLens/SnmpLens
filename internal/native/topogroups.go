@@ -29,6 +29,8 @@ type block struct {
 	at   []topoPoint
 	r    float64
 	x, y float64
+	// stacked is a rack: its devices are where they are in it.
+	stacked bool
 }
 
 // crowded is how many devices are too many for layOut, which has nowhere to put
@@ -40,8 +42,8 @@ const crowded = 60
 // and h when they do not have the room.
 //
 // start has the nodes a person had it start from, the last chosen having the
-// highest number.
-func layOutNetworks(g topology.Graph, linked map[string][]string, of map[string]string, shape string, start map[string]int, w, h float64) mapLaid {
+// highest number, and racked how far from the top of its rack each device is.
+func layOutNetworks(g topology.Graph, linked map[string][]string, of map[string]string, shape string, start, racked map[string]int, w, h float64) mapLaid {
 	var blocks []*block
 	var alone []string
 	in, byNet := map[string]int{}, map[string]int{}
@@ -75,6 +77,11 @@ func layOutNetworks(g topology.Graph, linked map[string][]string, of map[string]
 		}
 	}
 	for _, b := range blocks {
+		if racked[b.ids[0]] > 0 {
+			slices.SortStableFunc(b.ids, func(a, b string) int { return racked[a] - racked[b] })
+			b.stack()
+			continue
+		}
 		b.arrange(g, linked, of[b.ids[0]] != "")
 	}
 	for _, n := range g.Nodes {
@@ -499,6 +506,9 @@ func swapInBlocks(blocks []*block, linked map[string][]string, in map[string]int
 	}
 	any := false
 	for at, b := range blocks {
+		if b.stacked {
+			continue
+		}
 		alike := map[string][]int{}
 		out := make([][]topoPoint, len(b.ids))
 		for i, id := range b.ids {
@@ -555,7 +565,7 @@ func turnBlocks(blocks []*block, linked map[string][]string, in map[string]int) 
 	const turns = 24
 	for range 2 {
 		for at, b := range blocks {
-			if len(b.ids) < 2 {
+			if len(b.ids) < 2 || b.stacked {
 				continue
 			}
 			type out struct {

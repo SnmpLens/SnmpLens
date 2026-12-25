@@ -1399,7 +1399,10 @@ is pulled, and those that would be over another are pushed apart by their outlin
 places, `Hand` for what was held alone. Whatever changes the map or its layout calls it first. The shapes (`toposhape.go`)
 place blocks, networks or devices, from `trees`, whose root is the nearest to all the rest; the organic one starts from the
 star, or its links cross. A joined line (`topothread.go`) is all the links between two networks, and what it is between is
-`threadEnd`: a network, or a device in none. A start chosen by a person (`netMap.Starts`, `topostart.go`) goes
+`threadEnd`: a network, or a device in none.
+Where a device is in its site (`topology.Places`, `topofloor.go`) is three more groupings, floor, room and rack: what nobody
+says is a group of its own, never a guess, and a rack is a block the layout leaves as it is (`block.stacked`). A start chosen
+by a person (`netMap.Starts`, `topostart.go`) goes
 to `trees` through the layout alone, never from `ranksOf`, or what is behind a device would change with the drawing; `From`
 is what the last layout really started from, which is what is marked.
 

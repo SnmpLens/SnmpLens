@@ -49,7 +49,7 @@ func TestNetworksAreLaidOutApart(t *testing.T) {
 		for _, size := range [][2]int{{0, 0}, {1, 1}, {2, 3}, {4, 12}, {9, 40}, {40, 10}} {
 			g, of := aCampus(size[0], size[1])
 			start := time.Now()
-			l := layOutNetworks(g, linkedTo(g), of, shape, nil, w, h)
+			l := layOutNetworks(g, linkedTo(g), of, shape, nil, nil, w, h)
 			at, k := l.places, l.k
 			took := time.Since(start)
 			t.Logf("%s, %d devices: %.2f times the size, %v", shape, len(g.Nodes), k, took)
@@ -87,9 +87,9 @@ func TestNetworksAreLaidOutApart(t *testing.T) {
 func TestDevicesAreLaidOutInEveryShape(t *testing.T) {
 	g, _ := aCampus(9, 20)
 	for _, shape := range mapShapes {
-		l := layOutNetworks(g, linkedTo(g), nil, shape, nil, 1300, 700)
+		l := layOutNetworks(g, linkedTo(g), nil, shape, nil, nil, 1300, 700)
 		at, k := l.places, l.k
-		again := layOutNetworks(g, linkedTo(g), nil, shape, nil, 1300, 700).places
+		again := layOutNetworks(g, linkedTo(g), nil, shape, nil, nil, 1300, 700).places
 		if len(at) != len(g.Nodes) || k > 6 {
 			t.Errorf("%q: %d of %d placed, on %.1f times the drawing", shape, len(at), len(g.Nodes), k)
 		}
@@ -156,7 +156,7 @@ func TestAnOutlineGoesRoundItsDevices(t *testing.T) {
 // all the outlines, on a map somebody arranged.
 func TestANewDeviceJoinsItsNetwork(t *testing.T) {
 	g, of := aCampus(3, 4)
-	l := layOutNetworks(g, linkedTo(g), of, shapeOrganic, nil, 1300, 700)
+	l := layOutNetworks(g, linkedTo(g), of, shapeOrganic, nil, nil, 1300, 700)
 	at, k := l.places, l.k
 	w, h := 1300*k*1.3, 700*k*1.3
 	for i := range 6 {

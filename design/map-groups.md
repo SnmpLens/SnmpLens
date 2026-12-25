@@ -37,6 +37,25 @@ The native window's alone.
 The panel says how many of its devices are there by which of the three, and writes the site on its targets in one press,
 under the name given to the group. That fills in the Targets window's field where it is empty, and nothing else.
 
+**Floor, room, rack.** Where in its site a device is (`pkg/topology/places.go`, `topofloor.go`), from the same two places:
+the fields of the target's location, part by part, then what sysLocation says that the site was not in. "2e étage", "2nd
+floor" and "floor 02" are one floor; "Server room" is a room by its name; a rack is counted in its row; "U38" is a position.
+A person who wrote another floor than the device says is right about the floor, and the room it says is of where it was. A
+rack whose room one device alone says is in that room for the others, unless two rooms have a rack of that number.
+
+What a telephone is plugged into says its floor, and neither its room nor its rack: the switch is in a cupboard and it is
+not. A device nobody says the floor of is in a group that says so, in dashes, one for each site, and those that are targets
+are opened in the Targets window from there, ticked, where the place is written on all of them at once. It is not guessed
+from the core switch, whose cables go to every floor.
+
+A title says what tells a group from the others: on the map of one site, "Floor 2" and not "Paris · Floor 2". A rack is
+drawn as one: its devices under each other from the top unit down, eight to a column, and the layout neither turns it nor
+exchanges what is in it. The rack's units are places in a list and not to scale: a map says what is where, and a drawing of
+a rack is another tool.
+
+The map a site is given (`design/linked-maps.md`) opens on its floors, a floor's on its rooms, a room's on its racks: the
+next of them that tells some of its devices from the others.
+
 **VLAN.** The VLAN of the port a device is plugged into: where what it sends without a tag goes, or the voice VLAN for a
 telephone. Switches and routers carry several and are in none.
 
@@ -95,4 +114,4 @@ from one device alone is now around it, in rings, and these fans are placed by t
 
 - Two switches of one number of VLAN at two sites that nothing joins are two VLANs. They are one group here, as they are one
   line in the layer, which says that it is in parts.
-- A group in a group: a site and its floors.
+- A group drawn in a group, a site around its floors: a site is given a map of its own instead, which opens on them.

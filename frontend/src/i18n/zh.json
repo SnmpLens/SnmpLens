@@ -3356,7 +3356,10 @@
         "switch": "交换机",
         "role": "角色",
         "targets": "目标分组",
-        "nothing": "不分组"
+        "nothing": "不分组",
+        "floor": "楼层",
+        "room": "房间",
+        "rack": "机柜"
       },
       "byHint": "地图上设备的归类依据。IP 网络：按设备报告的地址和掩码。站点：按目标上填写的位置，其次按设备自报的位置，再次按其所连接的设备。每种分组保留各自的布局，也可以为分组命名。",
       "byNone": "尚无信息可按此方式对这些设备分组",
@@ -3420,7 +3423,20 @@
       "startHere": "从此处开始布局",
       "startAny": "自动选择起点",
       "startFound": "布局由此开始：它离其他所有设备最近。",
-      "startChosen": "按照所选，布局由此开始。"
+      "startChosen": "按照所选，布局由此开始。",
+      "place": {
+        "building": "{name} 号楼",
+        "floor": "{name} 层",
+        "room": "{name} 房间",
+        "rack": "{name} 号机柜",
+        "noFloor": "未注明楼层",
+        "noRoom": "未注明房间",
+        "noRack": "未注明机柜",
+        "unit": "机柜内位置：{name}",
+        "unsaid": "这些设备没有任何相关信息：您在目标上填写的位置和设备自身声明的位置都未注明。",
+        "write": "{count, plural, other {写入 # 个目标}}",
+        "writeHint": "打开目标窗口并选中这些设备，可在其中填写位置"
+      }
     },
     "simnet": {
       "title": "网络",

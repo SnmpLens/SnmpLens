@@ -877,7 +877,7 @@ func (u *ui) settle(w, h float64) {
 	var places map[string]mapSpot
 	if p.anew(m, of) {
 		if start := p.startNodes(); of != nil || m.Shape != shapeOrganic || len(p.graph.Nodes) > crowded || len(start) > 0 {
-			l := layOutNetworks(g, linkedTo(g), of, m.Shape, start, w, h)
+			l := layOutNetworks(g, linkedTo(g), of, m.Shape, start, p.racked(), w, h)
 			places, m.W, m.H = l.places, w*l.k, h*l.k
 			p.startedFrom(l.from, l.lost)
 		} else {

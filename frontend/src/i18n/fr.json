@@ -3356,7 +3356,10 @@
         "switch": "Switch",
         "role": "Rôle",
         "targets": "Groupe de cibles",
-        "nothing": "Rien"
+        "nothing": "Rien",
+        "floor": "Étage",
+        "room": "Salle",
+        "rack": "Baie"
       },
       "byHint": "Ce qui rassemble les équipements sur la carte. Réseau IP : d’après les adresses et les masques qu’ils donnent. Site : d’après le lieu écrit sur les cibles, sinon celui que déclarent les équipements, sinon ce à quoi ils sont branchés. Chacun garde sa propre disposition, et un groupe peut recevoir un nom.",
       "byNone": "Rien ne dit encore comment regrouper ainsi ces équipements",
@@ -3420,7 +3423,20 @@
       "startHere": "Disposer à partir d’ici",
       "startAny": "Laisser choisir le départ",
       "startFound": "Le dessin part d’ici : c’est ce qui est le plus proche de tout le reste.",
-      "startChosen": "Le dessin part d’ici, comme demandé."
+      "startChosen": "Le dessin part d’ici, comme demandé.",
+      "place": {
+        "building": "Bâtiment {name}",
+        "floor": "Étage {name}",
+        "room": "Salle {name}",
+        "rack": "Baie {name}",
+        "noFloor": "Étage non précisé",
+        "noRoom": "Salle non précisée",
+        "noRack": "Baie non précisée",
+        "unit": "Position dans la baie : {name}",
+        "unsaid": "Rien ne le dit pour ces équipements : ni le lieu écrit sur leurs cibles, ni celui qu’ils déclarent.",
+        "write": "{count, plural, one {L’écrire sur sa cible} other {L’écrire sur # cibles}}",
+        "writeHint": "Ouvre la fenêtre des cibles sur ces équipements, où le lieu se remplit"
+      }
     },
     "simnet": {
       "title": "Réseaux",

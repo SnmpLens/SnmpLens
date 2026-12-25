@@ -3356,7 +3356,10 @@
         "switch": "Switch",
         "role": "Función",
         "targets": "Grupo de destinos",
-        "nothing": "Nada"
+        "nothing": "Nada",
+        "floor": "Planta",
+        "room": "Sala",
+        "rack": "Rack"
       },
       "byHint": "Lo que reúne los equipos en el mapa. Red IP: según las direcciones y máscaras que dan. Sede: según la ubicación escrita en los destinos, si no la que declaran los equipos, y si no aquello a lo que están conectados. Cada agrupación conserva su propia disposición, y un grupo puede recibir un nombre.",
       "byNone": "Nada dice todavía cómo agrupar así estos equipos",
@@ -3420,7 +3423,20 @@
       "startHere": "Disponer desde aquí",
       "startAny": "Elegir el inicio automáticamente",
       "startFound": "El dibujo empieza aquí: es lo más cercano a todo lo demás.",
-      "startChosen": "El dibujo empieza aquí, según lo elegido."
+      "startChosen": "El dibujo empieza aquí, según lo elegido.",
+      "place": {
+        "building": "Edificio {name}",
+        "floor": "Planta {name}",
+        "room": "Sala {name}",
+        "rack": "Rack {name}",
+        "noFloor": "Planta sin indicar",
+        "noRoom": "Sala sin indicar",
+        "noRack": "Rack sin indicar",
+        "unit": "Posición en el rack: {name}",
+        "unsaid": "Nada lo indica para estos equipos: ni la ubicación escrita en sus destinos ni la que ellos declaran.",
+        "write": "{count, plural, one {Escribirlo en su destino} other {Escribirlo en # destinos}}",
+        "writeHint": "Abre la ventana de destinos con estos equipos, donde se rellena la ubicación"
+      }
     },
     "simnet": {
       "title": "Redes",

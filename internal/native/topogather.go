@@ -31,7 +31,7 @@ const (
 	byNothing = "nothing"
 )
 
-var mapGatherings = []string{byNetwork, bySite, byVLAN, bySwitch, byRole, byTargets, byNothing}
+var mapGatherings = []string{byNetwork, bySite, byFloor, byRoom, byRack, byVLAN, bySwitch, byRole, byTargets, byNothing}
 
 // mapGroup is what one outline is drawn around.
 type mapGroup struct {
@@ -44,6 +44,10 @@ type mapGroup struct {
 	// guessed is a network nobody gave the width of, or a site nobody named.
 	guessed bool
 	nodes   []string
+	// place is where in its site, and same the parts of it every group has: they are
+	// not in its title.
+	place *topology.PlaceGroup
+	same  []bool
 }
 
 func mapKey(by, id string) string { return "@" + by + " " + id }
@@ -67,27 +71,33 @@ func (m *netMap) reads(layer string) bool {
 }
 
 // mapBook is what a map needs of the target list: the site a person wrote for each
-// target, and the group each is in.
+// target, all they wrote of where it is, and the group each is in.
 type mapBook struct {
 	sites, in, names map[string]string
+	places           map[string]topology.Place
 }
 
 // takeBook reads the target list, when the devices are gathered by what it says.
 func (p *topoPage) takeBook(book *app.TargetBook) {
-	if m := p.shown(); m.Group != bySite && m.Group != byTargets && !m.partBy(p, bySite) && !m.partBy(p, byTargets) {
+	m := p.shown()
+	if !ofBook(m.Group) && !slices.ContainsFunc(mapGatherings, func(by string) bool { return ofBook(by) && m.partBy(p, by) }) {
 		return
 	}
-	now := mapBook{sites: map[string]string{}, in: map[string]string{}, names: map[string]string{}}
+	now := mapBook{sites: map[string]string{}, in: map[string]string{}, names: map[string]string{}, places: map[string]topology.Place{}}
 	for _, g := range book.Groups {
 		now.names[g.ID] = g.Name
 	}
 	for _, t := range book.List {
 		now.in[t.Address] = book.GroupOf(t.Address)
-		if at := book.Place(t.Address); at.Site+at.Building != "" {
-			now.sites[t.Address] = cmp.Or(at.Site, at.Building)
+		at := book.Place(t.Address)
+		if site := cmp.Or(at.Site, at.Building); site != "" {
+			now.sites[t.Address] = site
+		}
+		if q := writtenPlace(at); q != (topology.Place{}) {
+			now.places[t.Address] = q
 		}
 	}
-	if !maps.Equal(now.sites, p.book.sites) || !maps.Equal(now.in, p.book.in) || !maps.Equal(now.names, p.book.names) {
+	if !maps.Equal(now.sites, p.book.sites) || !maps.Equal(now.in, p.book.in) || !maps.Equal(now.names, p.book.names) || !maps.Equal(now.places, p.book.places) {
 		p.book, p.stale = now, true
 	}
 }
@@ -106,7 +116,7 @@ func (p *topoPage) ofTarget(id string, said map[string]string) string {
 // is all there is, of which g may be a part: where a device is, is read from what
 // all the others say.
 func (p *topoPage) gather(g, whole *topology.Graph, by string) {
-	p.groups, p.sites = nil, nil
+	p.groups, p.sites, p.places = nil, nil, nil
 	switch by {
 	case byNetwork:
 		for _, n := range p.nets {
@@ -129,6 +139,8 @@ func (p *topoPage) gather(g, whole *topology.Graph, by string) {
 			}
 			p.groups = append(p.groups, mapGroup{key: mapKey(bySite, o.Key), name: o.Name, around: o.Around, guessed: o.Around != "", nodes: o.Nodes})
 		}
+	case byFloor, byRoom, byRack:
+		p.gatherPlaces(g, whole, by)
 	case byVLAN:
 		p.gatherBy(g, by, vlansOfDevices(g, p.core))
 		for i := range p.groups {
@@ -277,7 +289,8 @@ func (u *ui) roleWord(role string) string {
 // gatherWords are the choices, in the order of mapGatherings.
 func (u *ui) gatherWords() []string {
 	tr := u.tr
-	return []string{tr.T("native.map.by.network"), tr.T("native.map.by.site"), tr.T("native.map.by.vlan"), tr.T("native.map.by.switch"),
+	return []string{tr.T("native.map.by.network"), tr.T("native.map.by.site"), tr.T("native.map.by.floor"), tr.T("native.map.by.room"),
+		tr.T("native.map.by.rack"), tr.T("native.map.by.vlan"), tr.T("native.map.by.switch"),
 		tr.T("native.map.by.role"), tr.T("native.map.by.targets"), tr.T("native.map.by.nothing")}
 }
 
@@ -315,6 +328,10 @@ func (u *ui) groupOwn(key string) string {
 		return u.roleWord(id)
 	case o == nil:
 		return ""
+	case o.place != nil && u.anon.on:
+		return nth()
+	case o.place != nil:
+		return u.placeTitle(o)
 	case by == byVLAN && (o.name == "" || u.anon.on):
 		return tr.T("native.map.vlanNumber", "id", id)
 	case by == byVLAN:
@@ -356,6 +373,10 @@ func gatherIcon(by string) string {
 	switch by {
 	case bySite:
 		return "map-pin"
+	case byFloor, byRoom:
+		return "columns-3"
+	case byRack:
+		return "server"
 	case byVLAN:
 		return "tag"
 	case bySwitch:
@@ -390,10 +411,15 @@ func (u *ui) groupDetails(key string) []layout.Widget {
 	if !u.anon.on {
 		add(10, th.Field(&p.netName, tr.T("native.map.groupName")).WithIcon("tag").Layout)
 	}
-	if by == bySite {
-		for _, w := range u.siteNotes(o) {
-			add(8, w)
-		}
+	var notes []layout.Widget
+	switch {
+	case by == bySite:
+		notes = u.siteNotes(o)
+	case o.place != nil:
+		notes = u.placeNotes(o)
+	}
+	for _, w := range notes {
+		add(8, w)
 	}
 	add(10, func(gtx C) D {
 		parts := []func(C) D{th.Button(&p.goTo, kit.Tertiary, tr.T("native.map.showIt")).WithIcon("maximize").Smaller().Layout}
@@ -435,12 +461,10 @@ func (p *topoPage) netsIn(nodes []string) []string {
 	return out
 }
 
-// siteNotes say how the devices of a site are known to be there, and offer to write
-// it once and for all on those that are targets.
-func (u *ui) siteNotes(o *mapGroup) []layout.Widget {
-	p := &u.network.topo
-	th, tr := u.th, u.tr
-	c := th.C
+// knownBy says how the devices of a site, or of a place in one, are known to be
+// there.
+func (u *ui) knownBy(o *mapGroup) string {
+	p, tr := &u.network.topo, u.tr
 	known := map[int]int{}
 	for _, id := range o.nodes {
 		known[p.sites[id].How]++
@@ -456,11 +480,20 @@ func (u *ui) siteNotes(o *mapGroup) []layout.Widget {
 			said = append(said, k.text)
 		}
 	}
+	return strings.Join(said, " · ")
+}
+
+// siteNotes say how the devices of a site are known to be there, and offer to write
+// it once and for all on those that are targets.
+func (u *ui) siteNotes(o *mapGroup) []layout.Widget {
+	p := &u.network.topo
+	th, tr := u.th, u.tr
+	c := th.C
 	var rows []layout.Widget
 	if o.around != "" {
 		rows = append(rows, th.Label(12, c.Muted, tr.T("native.map.siteUnsaid")).Wrapped(5).Layout)
 	} else {
-		rows = append(rows, th.Label(12, c.Muted, strings.Join(said, " · ")).Wrapped(4).Layout)
+		rows = append(rows, th.Label(12, c.Muted, u.knownBy(o)).Wrapped(4).Layout)
 	}
 	if name, targets := p.toWrite(o); name != "" && len(targets) > 0 && !u.anon.on {
 		rows = append(rows, func(gtx C) D {
@@ -537,6 +570,9 @@ func (u *ui) placeRows(n *topology.Node) []layout.Widget {
 	}
 	if note != "" {
 		rows = append(rows, layout.Spacer{Height: 2}.Layout, th.Label(12, c.Muted, note).Wrapped(3).Layout)
+	}
+	if unit := p.places[n.ID].Unit; unit != "" && by == byRack && !u.anon.on {
+		rows = append(rows, layout.Spacer{Height: 2}.Layout, th.Label(12, c.Muted, tr.T("native.map.place.unit", "name", unit)).Layout)
 	}
 	return rows
 }

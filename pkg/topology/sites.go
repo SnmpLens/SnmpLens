@@ -214,21 +214,7 @@ func siteIsLast(parts, linked map[string][]string) bool {
 var (
 	sitePosition  = regexp.MustCompile(`\[[^\]]*\]|\([-+0-9.,;° ]*\)`)
 	siteSeparator = regexp.MustCompile(`[,;/\\|>»\r\n]+|\s[-–—]+\s`)
-	// siteAttached is a detail and its number in one word: "rack12", "U4".
-	siteAttached = regexp.MustCompile(`^(rack|baie|bay|room|salle|floor|row|bat|bât|bldg|r|u|b)[-#.]?\d+[a-z]?$`)
 )
-
-// siteDetails are the words for a place in a site, in the languages SnmpLens
-// speaks. An office is none: it is what many call a site.
-var siteDetails = func() map[string]bool {
-	out := map[string]bool{}
-	for _, w := range strings.Fields(`rack racks baie armoire coffret schrank armario cabinet closet cupboard placard bay row rangée rangee reihe fila room salle local
-		raum sala cuarto floor étage etage stock stockwerk planta piso level niveau ebene nivel shelf unit building bldg bâtiment batiment bât bat
-		gebäude gebaeude edificio u`) {
-		out[w] = true
-	}
-	return out
-}()
 
 // siteUnsaid is what is there when nobody wrote anything.
 var siteUnsaid = func() map[string]bool {
@@ -252,12 +238,13 @@ func siteParts(said string) []string {
 		words := strings.Fields(strings.Trim(strings.TrimSpace(part), `"'.:_-`))
 		cut, detail := len(words), false
 		for i, w := range words {
-			w = strings.Trim(strings.ToLower(w), ".:#")
+			w = detailWord(w)
+			attached, _ := attachedDetail(w)
 			numbered := i+1 < len(words) && isCode(words[i+1])
 			switch {
-			case siteAttached.MatchString(w):
+			case attached != 0:
 				cut = min(cut, i)
-			case !siteDetails[w]:
+			case siteDetails[w] == 0:
 				continue
 			case i > 0 && words[i-1][0] >= '0' && words[i-1][0] <= '9': // "3rd floor"
 				cut = min(cut, i-1)

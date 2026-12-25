@@ -35,11 +35,11 @@ func TestADrawingStartsFromTheOneChosen(t *testing.T) {
 	other := chainOf([]string{"x", "y", "z"}, 2)
 	g.Nodes, g.Links = append(g.Nodes, other.Nodes...), append(g.Links, other.Links...)
 	for _, shape := range mapShapes {
-		found := layOutNetworks(g, linkedTo(g), nil, shape, nil, 1300, 700)
+		found := layOutNetworks(g, linkedTo(g), nil, shape, nil, nil, 1300, 700)
 		if !slices.Equal(found.from, []string{"c", "y"}) || found.lost != nil {
 			t.Errorf("%s: found %v, lost %v", shape, found.from, found.lost)
 		}
-		l := layOutNetworks(g, linkedTo(g), nil, shape, map[string]int{"a": 2, "d": 1, "z": 3}, 1300, 700)
+		l := layOutNetworks(g, linkedTo(g), nil, shape, map[string]int{"a": 2, "d": 1, "z": 3}, nil, 1300, 700)
 		if !slices.Equal(l.from, []string{"a", "z"}) || !slices.Equal(l.lost, []string{"d"}) {
 			t.Errorf("%s: from %v, lost %v", shape, l.from, l.lost)
 		}

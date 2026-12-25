@@ -110,6 +110,8 @@ type Wiring struct {
 	// address it has with the other router of its site, nil when there is none.
 	OSPF   []BenchArea
 	Shared *BenchShare
+	// Services are those of its network's servers, nil for a device of none.
+	Services *BenchServices
 }
 
 // BenchRoute is a subnet of the bench, the router it is reached through and how
@@ -636,11 +638,12 @@ func PlanBench(devices []Device, links []Link) map[string]*Wiring {
 
 	tunnels, pairs := p.tunnels(devices)
 	learnt, met := p.routes(pairs)
-	shared := p.share()
+	shared, services := p.share(), p.services(devices)
 	out := make(map[string]*Wiring, len(p.members))
 	for _, id := range p.members {
 		b := p.desc[id]
-		w := &Wiring{Ports: map[string]Wire{}, Listen: b.listen, Only: b.only, Tunnels: tunnels[id], Tree: p.tree[id]}
+		w := &Wiring{Ports: map[string]Wire{}, Listen: b.listen, Only: b.only, Tunnels: tunnels[id], Tree: p.tree[id],
+			Services: services[id]}
 		for _, port := range sortedKeys(p.adj[id]) {
 			far := p.adj[id][port]
 			w.Ports[port] = p.wire(LinkEnd{id, port}, far)

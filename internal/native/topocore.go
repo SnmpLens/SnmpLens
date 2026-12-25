@@ -103,8 +103,9 @@ func foldOf(g *topology.Graph, tree mapTree, core, opened map[string]bool) map[s
 	held := map[string]string{}
 	stays := make(map[string]bool, len(core))
 	for _, n := range g.Nodes {
-		// So does what a site has its tunnels or its sessions with.
-		stays[n.ID] = core[n.ID] || n.Kind == topology.KindGateway || n.Kind == topology.KindGateways || n.Kind == topology.KindPeer
+		// So does what a site has its tunnels or its sessions with, or asks.
+		stays[n.ID] = core[n.ID] || n.Kind == topology.KindGateway || n.Kind == topology.KindGateways || n.Kind == topology.KindPeer ||
+			n.Kind == topology.KindServer || n.Kind == topology.KindSelf
 	}
 	for _, n := range g.Nodes {
 		if stays[n.ID] {

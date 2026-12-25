@@ -38,7 +38,8 @@ type NetworkSpec struct {
 	Quiet bool
 	// Outages has one device in ten stop answering now and then, and something
 	// wrong with a few of the cables: one in half duplex, one at 100 Mbit/s, and a
-	// VLAN that does not go through.
+	// VLAN that does not go through. One of its switches asks the time of a server
+	// that is no more.
 	Outages bool
 	// VPN joins some of the sites to the head office by an IPsec tunnel: some of
 	// them by nothing else, others beside their cable.
@@ -409,6 +410,12 @@ func (g *generator) accessPort(id, on, model string) LinkEnd {
 // outages has one device in ten stop answering now and then: never a router
 // or a core switch, which would take their site with them.
 func (g *generator) outages() {
+	for i := len(g.out.Devices) - 1; i > 0; i-- {
+		if g.out.Devices[i].Model == "cisco-catalyst-24" {
+			g.out.Devices[i].Old = true
+			break
+		}
+	}
 	for i := range g.out.Devices {
 		d := &g.out.Devices[i]
 		if d.Model == "cisco-catalyst-9300" || d.Model == "cisco-isr-4331" || d.Model == "fortigate-60f" {

@@ -37,6 +37,7 @@ type mapSource interface {
 	ReadMap(ctx context.Context, round app.MapRound, progress func(app.TopologyProgress)) (app.MapReading, error)
 	RouteTo(ctx context.Context, device string, to netip.Addr) (found []routes.Route, given bool, err error)
 	ReadLayers(ctx context.Context, round app.LayerRound, said func(done, of int)) (map[string]app.LayerReading, error)
+	OwnAddresses() []netip.Addr
 	DeviceAlerts(devices map[string][]string) (map[string]storage.SourceAlerts, error)
 	AcknowledgeDevice(names []string, until string) error
 }
@@ -1087,7 +1088,7 @@ func (p *topoPage) stateOf(n *topology.Node) mapState {
 // nameOf is a device's name as drawn: the target's label, else what it calls
 // itself, else its address.
 func (p *topoPage) nameOf(n *topology.Node, a *anonymizer) string {
-	if n.Many > 0 && p.farName != nil {
+	if (n.Many > 0 || n.Kind == topology.KindSelf) && p.farName != nil {
 		return p.farName(n)
 	}
 	for _, address := range p.asked[n.ID] {

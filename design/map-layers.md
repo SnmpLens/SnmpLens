@@ -117,15 +117,31 @@ and CISCO-HSRP-MIB the addresses several of them share.
   once, then nobody that does, then one with nobody to take over.
 - A session stuck in ExStart or in Init says what that usually is: two MTUs, or a filter on the way.
 
+## Services
+
+Who asks whom for the time, for names, for the right to connect, who is told of what happens and who supervises. Two ways of
+knowing it, which are not worth the same:
+
+- **What a device was configured with**: CISCO-NTP-MIB and NTPv4-MIB, CISCO-DNS-CLIENT-MIB, RADIUS-AUTH-CLIENT-MIB,
+  CISCO-AAA-SERVER-MIB, CISCO-SYSLOG-MIB, SNMP-TARGET-MIB.
+- **What is seen by its ports and its connections** (TCP-MIB, UDP-MIB): LDAP, Kerberos and Zabbix are in no MIB. It is said to
+  be known that way, since a connection at the moment of the reading is all there is.
+
+- **A server has a badge** with what it gives. **The lines are drawn for the one service or the one device chosen**, from each
+  that asks to the server, wider where it arrives: drawn for all, there would be nothing else to see.
+- **What is wrong** comes first: a clock nobody sets, a server that does not answer, and a server that lists the ports it
+  listens on without the one it is asked on. A RADIUS server is only counted, so it is two readings that say it stopped: its
+  timeouts grew and its answers did not.
+- **Listening for the time says nothing**: whoever asks for it listens on the same port. Listening for the rest does, but not
+  on a router or a switch, which listen for more than they are asked.
+- **A server that is not on the map is drawn**, as a provider's router is, and so is this computer when devices send it their
+  notifications.
+- At most four thousand rows of a table of connections are read: a busy server has more, and who is at their end is known
+  long before.
+
 ## Next
 
-In this order, each on its own and each off until asked for:
-
-1. **Services.** Who asks whom for the time, for names, for the right to connect, who is told of the traps and who
-   supervises: CISCO-NTP-MIB, RADIUS-AUTH-CLIENT-MIB, SNMP-TARGET-MIB, and the connections and the ports listened on of the servers
-   that answer SNMP (TCP-MIB, UDP-MIB, HOST-RESOURCES-MIB). LDAP and Zabbix are in no MIB: they are known by their ports,
-   and said to be known that way.
-2. **Everything that is plugged in.** The machines without SNMP, on the port they are on: the switches' MAC tables, the
+1. **Everything that is plugged in.** The machines without SNMP, on the port they are on: the switches' MAC tables, the
    routers' ARP caches, the maker of the card, names by reverse DNS, and when a person ticks it what answers a ping or a
    few TCP ports. By default a count on each switch, and the machines themselves on one switch at a time: a map of five
    thousand computers shows nothing.
@@ -137,5 +153,5 @@ In this order, each on its own and each off until asked for:
 - [x] VLANs
 - [x] Spanning tree
 - [x] Routing
-- [ ] Services
+- [x] Services
 - [ ] Everything that is plugged in

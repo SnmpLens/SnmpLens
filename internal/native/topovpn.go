@@ -107,10 +107,14 @@ func (p *topoPage) tunnelRate(l *topology.Link) linkRate {
 	return out
 }
 
-// farEnd says that a node is what a tunnel or a session leads to, and no device
-// of the map.
+// farEnd says that a node is what a tunnel or a session leads to, or a server that
+// others ask, and no device of the map.
 func farEnd(kind string) bool {
-	return kind == topology.KindPeer || kind == topology.KindGateway || kind == topology.KindClients || kind == topology.KindGateways
+	switch kind {
+	case topology.KindPeer, topology.KindGateway, topology.KindClients, topology.KindGateways, topology.KindServer, topology.KindSelf:
+		return true
+	}
+	return false
 }
 
 // nameFar is the name of a node several are drawn as.
@@ -120,6 +124,8 @@ func (u *ui) nameFar(n *topology.Node) string {
 		return u.tr.T("native.map.vpnClients", "count", n.Many)
 	case topology.KindGateways:
 		return u.tr.T("native.map.vpnGateways", "count", n.Many)
+	case topology.KindSelf:
+		return u.tr.T("native.map.self")
 	}
 	return n.Name
 }
@@ -396,7 +402,10 @@ func (u *ui) farDetails(n *topology.Node) []layout.Widget {
 		topology.KindGateways: tr.T("native.map.vpnFars"),
 		topology.KindClients:  tr.T("native.map.vpnPeople"),
 		topology.KindPeer:     tr.T("native.map.peerIs"),
+		topology.KindServer:   tr.T("native.map.serverIs"),
+		topology.KindSelf:     tr.T("native.map.selfIs"),
 	}[n.Kind]).Wrapped(5).Layout}
+	rows = append(rows, u.servicesOfDevice(n)...)
 	for i := range p.all.Links {
 		l := &p.all.Links[i]
 		if l.Wired() || l.A != n.ID && l.B != n.ID {

@@ -27,7 +27,7 @@ type mapBadge struct {
 
 // badgesOf are those of a device, of the layers that are on.
 func (u *ui) badgesOf(n *topology.Node) []mapBadge {
-	return slices.Concat(u.treeBadges(n), u.routingBadges(n))
+	return slices.Concat(u.treeBadges(n), u.routingBadges(n), u.serviceBadges(n))
 }
 
 // drawBadges writes them over the devices, those of the switches and the routers

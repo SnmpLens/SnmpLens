@@ -1411,6 +1411,14 @@ arc, and `p.lineOf` is the one place that says where a link runs, for what draws
 pointer. OSPF and EIGRP drop a neighbour they lost from their tables, so it is remembered a week as a Cisco's tunnels are
 (`Routing.Remember`).
 
+**The services are no links** (`pkg/layers/services.go`, `topology.AddServices`, `toposervices.go`): who asks what of whom is
+a list beside the graph, a badge over each server, and lines for the one service or the one device chosen (`askedLines`).
+What a device was configured with and what is seen by its sockets are kept apart (`Ask.Seen`), and the words follow: LDAP,
+Kerberos and Zabbix are in no MIB. The time is never known by the port listened on, since every client listens on 123. The
+tables of connections are bounded (`walkSome`, `snmp.ErrNextRoot`), and RADIUS, which is only counted, needs two readings to
+say that a server stopped (`Services.Against`). A server outside the map is a node (`KindServer`, or `KindSelf` for this
+computer), which `farEnd` keeps out of every count of devices.
+
 ## Backup and restore
 
 *Settings → Backup* writes the configuration to one file and reads it back (`pkg/backup` for the format,
@@ -2269,7 +2277,10 @@ though the MAC is learnt there. With `NetworkSpec.VPN` some sites are joined to 
 the same thing, and its routes. **What a cable comes to is worked out from both of its ends** (`cabling.go`): the speed they
 agree on, fibre where each has a cage for a module, the cables that work as one (`Link.Bundle`), what is wrong with it
 (`Link.Fault`), and a spanning tree over the switches, so that a ring has one end closed where nothing is learnt.
-`ports.go` has each switch say it, an aggregate being one bridge port in the place of its own. **Nothing is done a device at a time**: `secrets.SetMany` and `GetMany` write and read
+`ports.go` has each switch say it, an aggregate being one bridge port in the place of its own. Its first Linux server watches
+over it and its first Windows server has its directory (`services.go`): the others say in the MIBs they have that they ask
+them, or are connected to them, and with outages one switch was never told that the time server was replaced
+(`Device.Old`). **Nothing is done a device at a time**: `secrets.SetMany` and `GetMany` write and read
 the store once (each `Set` rewrites and syncs the whole file: 500 were most of a minute), the bench is planned once and
 the devices start in parallel, under the simulator's lock, which is why the window keeps the job's progress itself
 (`simNets`, outside `simDialog`, which is made anew at each opening) and draws a card before the devices are listed.

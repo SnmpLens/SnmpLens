@@ -91,6 +91,9 @@ func (u *ui) deviceMenu(n *topology.Node) {
 	m.add(topoKindIcon(n.Kind), p.nameOf(n, &u.anon), nil)
 	m.rule()
 	m.add("target", tr.T("native.map.centre"), func(gtx C) { p.flyToDevice(gtx.Now, id) })
+	if n.Kind == topology.KindSelf {
+		return
+	}
 	m.add("eye", tr.T("native.map.isolateLinks"), func(gtx C) { p.isolate(isolation{kind: aloneLinks, id: id}) })
 	if behind := len(p.tree.under(id)) - 1; behind > 0 && p.tree.up[id] != "" {
 		m.add("eye", tr.T("native.map.isolateBehind", "count", behind), func(gtx C) { p.isolate(isolation{kind: aloneBehind, id: id}) })
@@ -116,7 +119,7 @@ func (u *ui) deviceMenu(n *topology.Node) {
 	}
 	address := n.Address
 	m.rule()
-	if n.Kind == topology.KindGateway || n.Kind == topology.KindPeer {
+	if n.Kind == topology.KindGateway || n.Kind == topology.KindPeer || n.Kind == topology.KindServer {
 		m.add("activity", tr.T("native.map.ping"), func(gtx C) { u.pingDevice(address) })
 		return
 	}

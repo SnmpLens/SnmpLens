@@ -4,6 +4,7 @@ import (
 	"context"
 	"image"
 	"maps"
+	"net/netip"
 	"slices"
 	"strings"
 	"time"
@@ -23,7 +24,7 @@ import (
 // The layers of a map (design/map-layers.md): what is drawn over the links, each
 // asked of the devices for as long as it is on, and only then. Each has a file of
 // its own: topocables.go, topovlans.go,
-// topotree.go, toporouting.go, topovpn.go.
+// topotree.go, toporouting.go, toposervices.go, topovpn.go.
 
 // mapLayer is one of them.
 type mapLayer struct {
@@ -38,6 +39,7 @@ var mapLayerList = []mapLayer{
 	{layers.Vlans, "tag", 5 * layersEvery},
 	{layers.Tree, "workflow", layersEvery},
 	{layers.Routes, "route", layersEvery},
+	{layers.Served, "server", 5 * layersEvery},
 	{layers.VPN, "shield", layersEvery},
 }
 
@@ -58,6 +60,8 @@ func (u *ui) layerWords(id string) (name, hint, none string) {
 		return tr.T("native.map.tree"), tr.T("native.map.treeHint"), tr.T("native.map.treeNobody")
 	case layers.Routes:
 		return tr.T("native.map.routing"), tr.T("native.map.routingHint"), tr.T("native.map.routingNobody")
+	case layers.Served:
+		return tr.T("native.map.services"), tr.T("native.map.servicesHint"), tr.T("native.map.servicesNobody")
 	case layers.VPN:
 		return tr.T("native.map.vpn"), tr.T("native.map.vpnHint"), tr.T("native.map.vpnNobody")
 	}
@@ -75,6 +79,8 @@ func (u *ui) layerRows(id string) []layout.Widget {
 		return u.treeLayerRows()
 	case layers.Routes:
 		return u.routingLayerRows()
+	case layers.Served:
+		return u.serviceLayerRows()
 	case layers.VPN:
 		return u.vpnLayerRows()
 	}
@@ -95,6 +101,7 @@ type mapLayers struct {
 	toggle widget.Clickable
 	tip    kit.Tip
 	on     map[string]*widget.Bool
+	tips   map[string]*kit.Tip
 	// folds hides what a layer found in the list of them, folded those hidden.
 	folds  map[string]*widget.Clickable
 	folded map[string]bool
@@ -136,8 +143,9 @@ func (l *mapLayers) ensure() {
 		return
 	}
 	l.on, l.read, l.now, l.under = map[string]*widget.Bool{}, map[layerOf]time.Time{}, map[layerOf]bool{}, map[layerOf]bool{}
+	l.tips = map[string]*kit.Tip{}
 	for _, y := range mapLayerList {
-		l.on[y.id] = new(widget.Bool)
+		l.on[y.id], l.tips[y.id] = new(widget.Bool), new(kit.Tip)
 	}
 	l.counts, l.rates, l.wrong = map[string]app.LayerReading{}, map[string]map[string]vpn.Rate{}, map[string]string{}
 	l.rows, l.folds, l.folded = map[string]*widget.Clickable{}, map[string]*widget.Clickable{}, map[string]bool{}
@@ -205,6 +213,13 @@ func (u *ui) layersUpdate(gtx C) {
 		}
 		if c := l.folds[y.id]; c != nil && c.Clicked(gtx) {
 			l.folded[y.id] = !l.folded[y.id]
+		}
+	}
+	if m.layer(layers.Served) && p.own == nil {
+		if p.own = u.app.OwnAddresses(); len(p.own) > 0 {
+			p.stale = true
+		} else {
+			p.own = []netip.Addr{}
 		}
 	}
 	p.layerClicks(gtx)
@@ -348,6 +363,9 @@ func (p *topoPage) layersRead(got map[string]app.LayerReading) {
 		if k != nil && r.Routing != nil {
 			r.Routing.Remember(k.Routing, r.At)
 		}
+		if k != nil && r.Services != nil {
+			r.Services.Against(k.Services)
+		}
 		if k != nil {
 			now := *k
 			now.Take(r.Said)
@@ -413,6 +431,15 @@ func (p *topoPage) drawLayers(g *topology.Graph, devices, at []string) {
 		topology.AddSessions(g, p.routing, p.addresses, !m.HideHeard)
 		p.speak, p.shared = speakersOf(g), topology.GatewaysOf(g, p.routing)
 	}
+	if p.served, p.services = nil, nil; m.layer(layers.Served) {
+		p.served = saidOf(p, devices, at, func(k *mapSeen) (*layers.Services, int) {
+			if k.Services == nil {
+				return nil, 0
+			}
+			return k.Services, len(k.Services.Asks) + len(k.Services.Gives)
+		})
+		p.services = topology.AddServices(g, p.served, p.addresses, p.own, !m.HideHeard)
+	}
 }
 
 // saidOf is what each device of a map said of one thing, by its node: a device
@@ -462,7 +489,9 @@ func (u *ui) boardLayersRows() []layout.Widget {
 	rows := []layout.Widget{
 		u.boardTitle("layers", tr.T("native.map.layers")),
 		layout.Spacer{Height: 8}.Layout,
-		th.Label(12, c.Muted, tr.T("native.map.layersHint")).Wrapped(6).Layout,
+	}
+	if len(p.shown().Layers) == 0 {
+		rows = append(rows, th.Label(12, c.Muted, tr.T("native.map.layersHint")).Wrapped(6).Layout)
 	}
 	if l.stop != nil {
 		rows = append(rows, layout.Spacer{Height: 8}.Layout,
@@ -473,15 +502,25 @@ func (u *ui) boardLayersRows() []layout.Widget {
 			th.Label(12, c.Warn, tr.T("native.map.layersUnread", "count", len(quiet), "device", u.anon.shownTarget(p.labels, quiet[0]),
 				"why", u.anon.shownText(l.wrong[quiet[0]]))).Wrapped(4).Layout)
 	}
+	rows = append(rows, layout.Spacer{Height: 8}.Layout)
+	some := len(p.shown().Layers) > 0
 	for _, y := range mapLayerList {
-		on := p.shown().layer(y.id)
-		name, hint, none := u.layerWords(y.id)
-		rows = append(rows, layout.Spacer{Height: 12}.Layout, func(gtx C) D { return th.Rule(gtx) }, layout.Spacer{Height: 10}.Layout,
-			u.layerTitle(y, name, on))
-		if !on || l.folded[y.id] {
-			if !on {
-				rows = append(rows, layout.Spacer{Height: 4}.Layout, th.Label(12, c.Muted, hint).Wrapped(8).Layout)
-			}
+		name, hint, _ := u.layerWords(y.id)
+		rows = append(rows, u.layerBox(y, name, hint))
+		if !some {
+			// What each draws is said while the person chooses, and by its tip alone
+			// after: what the layers found is what matters then.
+			rows = append(rows, th.Label(12, c.Muted, hint).Wrapped(3).Layout, layout.Spacer{Height: 8}.Layout)
+		}
+	}
+	for _, y := range mapLayerList {
+		if !p.shown().layer(y.id) {
+			continue
+		}
+		name, _, none := u.layerWords(y.id)
+		rows = append(rows, layout.Spacer{Height: 10}.Layout, func(gtx C) D { return th.Rule(gtx) }, layout.Spacer{Height: 6}.Layout,
+			u.layerTitle(y, name))
+		if l.folded[y.id] {
 			continue
 		}
 		asked, having := p.layerAnswers(y.id)
@@ -492,7 +531,7 @@ func (u *ui) boardLayersRows() []layout.Widget {
 			rows = append(rows, layout.Spacer{Height: 6}.Layout, th.Label(12, c.Muted, none).Wrapped(4).Layout)
 		}
 		if at := l.read[layerOf{p.shown().ID, y.id}]; !at.IsZero() && l.stop == nil {
-			rows = append(rows, layout.Spacer{Height: 4}.Layout,
+			rows = append(rows, layout.Spacer{Height: 2}.Layout,
 				th.Label(12, c.Muted, tr.T("native.operations.readAt", "time", at.Format("15:04:05"))).Layout)
 		}
 		if having > 0 {
@@ -502,18 +541,31 @@ func (u *ui) boardLayersRows() []layout.Widget {
 	return rows
 }
 
-// layerTitle is a layer in the list: its box, and what folds what it found.
-func (u *ui) layerTitle(y mapLayer, name string, on bool) layout.Widget {
+// layerBox switches a layer, and says what it draws when the pointer rests on it.
+func (u *ui) layerBox(y mapLayer, name, hint string) layout.Widget {
+	l := &u.network.topo.layers
+	th := u.th
+	box := func(gtx C) D {
+		return layout.Inset{Top: 3, Bottom: 3}.Layout(gtx, func(gtx C) D {
+			return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
+				layout.Flexed(1, th.Checkbox(l.on[y.id], name).Layout),
+				layout.Rigid(func(gtx C) D { return icon.Layout(gtx, y.icon, 16, th.C.Muted) }))
+		})
+	}
+	return func(gtx C) D { return th.Tip(l.tips[y.id], hint).Layout(gtx, box) }
+}
+
+// layerTitle is over what a layer found, which it folds.
+func (u *ui) layerTitle(y mapLayer, name string) layout.Widget {
 	l := &u.network.topo.layers
 	th := u.th
 	fold := clickOf(l.folds, y.id)
 	return func(gtx C) D {
 		return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
-			layout.Flexed(1, th.Checkbox(l.on[y.id], name).Layout),
+			layout.Rigid(func(gtx C) D { return icon.Layout(gtx, y.icon, 16, th.C.Accent) }),
+			layout.Rigid(layout.Spacer{Width: 8}.Layout),
+			layout.Flexed(1, th.Label(14, th.C.Text, name).Bold().Layout),
 			layout.Rigid(func(gtx C) D {
-				if !on {
-					return icon.Layout(gtx, y.icon, 16, th.C.Muted)
-				}
 				way := "chevron-down"
 				if l.folded[y.id] {
 					way = "chevron-right"

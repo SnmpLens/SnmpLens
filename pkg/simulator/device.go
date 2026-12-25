@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"maps"
 	"net"
+	"net/netip"
 	"slices"
 	"strconv"
 	"strings"
@@ -69,6 +70,9 @@ type Device struct {
 	// VPN is what the device is in the tunnels between the sites of its network
 	// (tunnels.go): VPNHub, VPNSite, VPNDown, or empty when it has none.
 	VPN string `json:"vpn,omitempty"`
+	// Old is a device of a network that nobody told of the server that replaced
+	// another (services.go).
+	Old bool `json:"old,omitempty"`
 	// Wiring is where the device sits on the bench (PlanBench). It is worked
 	// out from the cables whenever the device is built, and kept nowhere.
 	Wiring *Wiring `json:"-"`
@@ -309,7 +313,18 @@ func deviceSeed(deviceID string) uint64 {
 func (d Device) identity() Identity {
 	return Identity{Name: strings.TrimSpace(d.Name), Seed: deviceSeed(d.ID),
 		Location: strings.TrimSpace(d.Location), Contact: strings.TrimSpace(d.Contact), Params: d.Params,
-		Wiring: d.Wiring, Site: d.Site, Quiet: d.Quiet}
+		Wiring: d.Wiring, Site: d.Site, Quiet: d.Quiet, Receivers: d.Traps.receivers()}
+}
+
+// receivers are the destinations given as an address.
+func (t Traps) receivers() []netip.AddrPort {
+	var out []netip.AddrPort
+	for _, d := range t.Destinations {
+		if a, err := netip.ParseAddr(strings.TrimSpace(d.Host)); err == nil && d.Port > 0 && d.Port <= 65535 {
+			out = append(out, netip.AddrPortFrom(a.Unmap().WithZone(""), uint16(d.Port)))
+		}
+	}
+	return out
 }
 
 // objects is what d answers from: its model built for it, with its parameters,

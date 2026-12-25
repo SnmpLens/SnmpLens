@@ -80,6 +80,15 @@ var layerReaders = map[string]func(l *Lifecycle, ctx context.Context, req snmp.S
 		s.Routing = said(err, w, func(w portmap.Walk) *layers.Routing { return layers.ReadRouting(w, time.Now()) })
 		return err
 	},
+	layers.Served: func(l *Lifecycle, ctx context.Context, req snmp.SnmpRequest, s *layers.Said) error {
+		w, err := l.a.walkOf(ctx, req, layers.ServiceRoots)
+		if err != nil {
+			return err
+		}
+		sockets, err := l.a.walkSome(ctx, req, layers.SocketRoots, layers.MaxSockets)
+		s.Services = said(err, append(w, sockets...), layers.ReadServices)
+		return err
+	},
 }
 
 // said reads what was walked, nil when it could not be.

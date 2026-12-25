@@ -6,6 +6,7 @@ import (
 	"image"
 	"image/color"
 	"math"
+	"net/netip"
 	"slices"
 	"strconv"
 	"strings"
@@ -61,8 +62,13 @@ type topoPage struct {
 	treeSaid map[string]*layers.SpanningTree
 	// routing is what each router says of the others, speak those that exchange
 	// routes together, and shared the addresses several of them have.
-	routing               map[string]*layers.Routing
-	speak                 []speakers
+	routing map[string]*layers.Routing
+	speak   []speakers
+	// services is who asks what of whom, served what each device says of it by its
+	// node, and own the addresses of this computer.
+	services              []topology.Service
+	served                map[string]*layers.Services
+	own                   []netip.Addr
 	shared                []topology.Gateway
 	byID                  map[string]*topology.Node
 	asked, addresses, was map[string][]string
@@ -144,6 +150,10 @@ func topoKindIcon(kind string) string {
 		return "shield"
 	case topology.KindPeer:
 		return "route"
+	case topology.KindServer:
+		return "server"
+	case topology.KindSelf:
+		return "monitor"
 	case topology.KindClients:
 		return "monitor"
 	}
@@ -167,6 +177,10 @@ func topoKindKey(kind string) string {
 		return "native.map.vpnEnd"
 	case topology.KindPeer:
 		return "native.map.peer"
+	case topology.KindServer:
+		return "native.map.serverFar"
+	case topology.KindSelf:
+		return "native.map.selfKind"
 	}
 	return "topology.kind.unknown"
 }
@@ -510,6 +524,7 @@ func (u *ui) mapLegend(gtx C) D {
 	parts = append(parts, u.treeLegend(legend)...)
 	parts = append(parts, u.faultLegend(legend)...)
 	parts = append(parts, u.routingLegend(legend)...)
+	parts = append(parts, u.serviceLegend(legend)...)
 	parts = append(parts, u.vpnLegend(legend)...)
 	parts = append(parts, u.trafficLegend(legend)...)
 	if n := len(p.unanswered[p.shown().ID]); n > 0 {
@@ -997,6 +1012,7 @@ func (u *ui) topoDraw(gtx C) {
 		over.draw(gtx)
 		core.draw(gtx)
 	}
+	u.drawAsked(gtx, at, unit, thick)
 	lights.draw(gtx)
 	if len(lights.order) > 0 && !p.doc.Still {
 		flows(gtx)
@@ -1320,7 +1336,7 @@ func (u *ui) deviceDetails(n *topology.Node) []layout.Widget {
 			if n.Address != "" && name != n.Address {
 				add(6, th.Code(12, c.Text, u.anon.shownAddr(n.Address)).Layout)
 			}
-			if n.Address != "" && !slices.Contains(p.known, n.Address) {
+			if n.Address != "" && n.Kind != topology.KindSelf && !slices.Contains(p.known, n.Address) {
 				add(8, th.Button(&p.addTarget, kit.Tertiary, tr.T("discovery.addToTargets")).Smaller().Layout)
 			}
 			rows = append(rows, layout.Spacer{Height: 8}.Layout)
@@ -1381,6 +1397,7 @@ func (u *ui) deviceDetails(n *topology.Node) []layout.Widget {
 		rows = append(rows, u.vlansOfDevice(n.ID)...)
 		rows = append(rows, u.treeOfDevice(n.ID)...)
 		rows = append(rows, u.routingOfDevice(n.ID)...)
+		rows = append(rows, u.servicesOfDevice(n)...)
 		links := topoLinksOf(p.all, n.ID)
 		if quiet := p.saysNoNeighbour(n); quiet {
 			rule()
@@ -1740,6 +1757,7 @@ func (u *ui) svgOf(c kit.Colours, picture string) string {
 		}
 		svgCable(&b, look, a, z, faint, esc(title))
 	}
+	u.svgAsked(&b)
 	for _, area := range areas {
 		x, y := area.top()
 		name, prefix := p.networkName(area.net.Prefix, anon), anon.shownNetwork(area.net.Prefix)

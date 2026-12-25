@@ -387,7 +387,7 @@ func (a *App) SimulatorSaveDevice(d simulator.Device) (SimulatedDevice, error) {
 		// which does not know of a generated network either.
 		was := s.devices[i]
 		d.EngineID, d.EngineBoots, d.Faults = was.EngineID, was.EngineBoots, was.Faults
-		d.Network, d.Site, d.Quiet, d.VPN = was.Network, was.Site, was.Quiet, was.VPN
+		d.Network, d.Site, d.Quiet, d.VPN, d.Old = was.Network, was.Site, was.Quiet, was.VPN, was.Old
 	}
 	if err := d.Validate(); err != nil {
 		return SimulatedDevice{}, err

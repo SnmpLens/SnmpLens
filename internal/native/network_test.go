@@ -113,12 +113,18 @@ func (f *fakeNetwork) ReadLayers(_ context.Context, round app.LayerRound, said f
 				r.Tree = whole.Tree
 			case layers.Routes:
 				r.Routing = whole.Routing
+			case layers.Served:
+				r.Services = whole.Services
 			}
 		}
 		out[d] = r
 		said(len(out), len(round.Ask))
 	}
 	return out, nil
+}
+
+func (f *fakeNetwork) OwnAddresses() []netip.Addr {
+	return []netip.Addr{netip.MustParseAddr("10.0.0.77")}
 }
 
 func (f *fakeNetwork) RouteTo(_ context.Context, device string, to netip.Addr) ([]routes.Route, bool, error) {

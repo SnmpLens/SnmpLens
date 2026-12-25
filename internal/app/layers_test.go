@@ -236,3 +236,61 @@ func TestTheRoutingOfASimulatedNetwork(t *testing.T) {
 		}
 	}
 }
+
+// Every switch of the network asks its two servers, which say who is connected to
+// them: but for the one nobody told that the time server was replaced.
+func TestTheServicesOfASimulatedNetwork(t *testing.T) {
+	c := newCampus(t, SimulatedNetworkSpec{Devices: 160, Sites: 4, Outages: true}, "cisco-catalyst-9300", "cisco-catalyst-24", "cisco-isr-4331", "aruba-2930f-24",
+		"linux-server", "windows-server", "synology-nas")
+	said, own := map[string]*layers.Services{}, map[string][]string{}
+	var adrift []string
+	for id, s := range c.read(t, layers.Served) {
+		if said[id] = s.Services; s.Services == nil || s.Nothing(layers.Served) {
+			t.Fatalf("%s: %+v", c.name[id], s.Services)
+		}
+		if s.Services.Clock == layers.ClockAdrift {
+			adrift = append(adrift, id)
+		}
+	}
+	for i := range c.seen {
+		own[c.at[i]] = c.seen[i].Addresses
+	}
+	// The one that listens for the traps, and the one that has the directory.
+	gives := map[string]string{}
+	for id, s := range said {
+		for _, g := range s.Gives {
+			switch g.Kind {
+			case layers.Traps:
+				gives[id] = "linux"
+			case layers.Directory:
+				gives[id] = "windows"
+			}
+		}
+	}
+	devices := len(c.graph.Nodes)
+	is := map[string]topology.Service{}
+	wrong := map[string][]string{}
+	for _, v := range topology.AddServices(&c.graph, said, own, nil, true) {
+		if _, ok := is[v.Kind]; !ok {
+			is[v.Kind] = v
+		}
+		for i := range v.Clients {
+			if v.Clients[i].Wrong() {
+				wrong[v.Kind] = append(wrong[v.Kind], v.Clients[i].Node)
+			}
+		}
+	}
+	if len(adrift) != 1 || len(c.graph.Nodes) != devices+1 || c.graph.Nodes[devices].Kind != topology.KindServer {
+		t.Fatalf("%d with a clock of its own, drawn: %+v", len(adrift), c.graph.Nodes[devices:])
+	}
+	for kind, server := range map[string]string{layers.Time: "linux", layers.Traps: "linux", layers.Zabbix: "linux", layers.Logs: "linux",
+		layers.Names: "windows", layers.Radius: "windows", layers.Directory: "windows"} {
+		v := is[kind]
+		if on := gives[v.Node]; on != server || !v.Listens && kind != layers.Time || len(v.Clients) < 6 {
+			t.Errorf("%s: %s (%s) for %d", kind, c.name[v.Node], on, len(v.Clients))
+		}
+		if want := kind == layers.Time || kind == layers.Logs; want != (len(wrong[kind]) == 1 && wrong[kind][0] == adrift[0]) || !want && len(wrong[kind]) > 0 {
+			t.Errorf("%s: wrong for %v", kind, wrong[kind])
+		}
+	}
+}

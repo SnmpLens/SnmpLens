@@ -197,6 +197,9 @@ func (s stack) ifIndexFor(a netip.Addr) int {
 func addStack(o *objects, id Identity, s stack) {
 	if id.Wiring != nil {
 		s = s.cabled(id, *o)
+		if v := id.Wiring.Services; v != nil {
+			s = s.serving(v)
+		}
 	}
 	if id.Quiet {
 		s.lldp = nil
@@ -225,6 +228,7 @@ func addStack(o *objects, id Identity, s stack) {
 	if s.wiring != nil && s.wiring.Shared != nil {
 		addVRRP(o, s)
 	}
+	addServices(o, id, s)
 	if s.lldp != nil {
 		addLLDP(o, s, *s.lldp)
 		modules = append(modules, moduleLLDP)

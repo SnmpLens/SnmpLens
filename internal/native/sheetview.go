@@ -292,7 +292,7 @@ func (u *ui) factLines(gtx C, facts []fact) D {
 					layout.Rigid(func(gtx C) D {
 						w := gtx.Dp(155)
 						gtx.Constraints.Min.X, gtx.Constraints.Max.X = w, w
-						return th.Label(13, th.C.Muted, f.name).Layout(gtx)
+						return layout.Inset{Right: 8}.Layout(gtx, th.Label(13, th.C.Muted, f.name).Wrapped(3).Layout)
 					}),
 					layout.Flexed(1, th.Label(13, th.C.Text, f.value).Wrapped(4).Layout),
 				)

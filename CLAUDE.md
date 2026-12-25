@@ -583,6 +583,13 @@ read says which prefix it is. `routes.Follow` is pure: which device has an addre
 when several do, and an end is `Lost` only when a device said so; one that does not answer is where knowledge ends. A
 path names a device by the address it is asked at, since a node's ID changes when a neighbour becomes a target.
 
+**So is the VPN view** (`internal/native/vpn.go`, `vpnview.go`, `vpndetail.go`, `pkg/vpn`, `Lifecycle.ReadVPN`,
+`design/vpn.md`), which reads several devices as Routes does, through the same code (`devicereads.go`, `reads[T]`).
+`pkg/vpn` is pure: which tables each make has, Cisco's flow monitor and FortiGate's, and what their rows mean. Each value is
+shown under what the device gives it FOR: of one SA it gives the direction, the SPI, the protocol and the status, and the
+algorithms, the counters and the age are its tunnel's. What is not given is named, a number the MIB has no name for is
+shown alone, and a Cisco lists a tunnel only while it is up, which is said, or an empty list would read as all being well.
+
 **Traffic is this window's own** (`internal/native/traffic.go`, `pkg/traffic`, `Lifecycle.ReadTraffic`): what goes
 through each port of a device and how much of its speed that is, both ways apart, with the errors as a share of the
 packets. It reads while the view is drawn and stores nothing; a reading long after the last begins again, or the

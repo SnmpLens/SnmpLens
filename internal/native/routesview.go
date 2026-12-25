@@ -9,7 +9,6 @@ import (
 	"gioui.org/layout"
 	"gioui.org/unit"
 
-	"SnmpLens/internal/native/icon"
 	"SnmpLens/internal/native/kit"
 	"SnmpLens/pkg/routes"
 )
@@ -29,13 +28,7 @@ func (u *ui) routesView(gtx C) D {
 	parts := []layout.FlexChild{layout.Rigid(u.routesSetup)}
 	if len(p.devices) == 0 {
 		parts = append(parts, gap, layout.Rigid(func(gtx C) D {
-			return th.Card(gtx, 28, func(gtx C) D {
-				return layout.Flex{Axis: layout.Vertical, Alignment: layout.Middle}.Layout(gtx,
-					layout.Rigid(th.Label(14, c.TextLight, tr.T("native.routes.empty")).Wrapped(2).Layout),
-					layout.Rigid(layout.Spacer{Height: 6}.Layout),
-					layout.Rigid(th.Label(12, c.Muted, tr.T("native.routes.emptyHint")).Wrapped(3).Layout),
-				)
-			})
+			return u.nothingRead(gtx, tr.T("native.routes.empty"), tr.T("native.routes.emptyHint"))
 		}))
 		return layout.Flex{Axis: layout.Vertical}.Layout(gtx, parts...)
 	}
@@ -57,106 +50,25 @@ func (u *ui) routesView(gtx C) D {
 
 func (u *ui) routesSetup(gtx C) D {
 	p := &u.network.routes
-	th, tr := u.th, u.tr
-	run := th.Button(&p.run, kit.Primary, tr.T("native.routes.read")).WithIcon("play").Off(len(p.pick.list(p.targets)) == 0)
-	if p.left > 0 {
-		run = th.Button(&p.run, kit.Secondary, tr.T("common.stop")).WithIcon("square")
-	}
-	return th.Card(gtx, 14, func(gtx C) D {
-		gtx.Constraints.Min.X = gtx.Constraints.Max.X
-		return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
-			layout.Rigid(func(gtx C) D {
-				return u.inlineTop(gtx, tr.T("native.routes.devices"), 4, func(gtx C) D {
-					return u.targetPickView(gtx, &p.pick, p.book, p.targets, p.labels)
-				})
-			}),
-			layout.Rigid(layout.Spacer{Height: 10}.Layout),
-			layout.Rigid(func(gtx C) D {
-				return kit.Flow(gtx, 12, run.Layout, func(gtx C) D {
-					if p.left == 0 {
-						return D{}
-					}
-					read := 0
-					for _, d := range p.devices {
-						if d.reading {
-							read += d.count
-						}
-					}
-					return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
-						layout.Rigid(func(gtx C) D { return icon.Layout(gtx, "loader-circle", 14, th.C.Muted) }),
-						layout.Rigid(layout.Spacer{Width: 6}.Layout),
-						layout.Rigid(th.Label(13, th.C.Muted, tr.T("native.routes.reading", "devices", p.left, "routes", read)).Layout),
-					)
-				})
-			}),
-		)
-	})
+	tr := u.tr
+	return p.setup(gtx, u, tr.T("native.routes.devices"), tr.T("native.routes.read"), tr.T("native.routes.reading", "devices", p.left, "routes", p.counted()))
 }
 
-// routesDevices is a chip a device read: how many routes it has, or that it gave
-// none, and only its own when it is pressed.
 func (u *ui) routesDevices(gtx C) D {
-	p := &u.network.routes
-	th, tr := u.th, u.tr
-	c := th.C
-	chips := make([]func(C) D, len(p.devices))
-	for i, d := range p.devices {
-		chips[i] = func(gtx C) D {
-			name, col := "circle-check", c.Good
-			label := u.anon.shownTarget(p.labels, d.device)
-			switch {
-			case d.reading:
-				name, col = "loader-circle", c.Muted
-			case d.failed != "" && d.table == nil:
-				name, col = "circle-x", c.Bad
-			case d.failed != "" || d.stopped || d.table.More || d.table.Unread > 0:
-				name, col = "triangle-alert", c.Warn
-			case len(d.table.Routes) == 0:
-				name, col = "circle-dot", c.Muted
-			}
-			if d.table != nil {
-				label += " · " + tr.T("native.routes.count", "count", len(d.table.Routes))
-			}
-			return u.chip(gtx, clickOf(p.chips, d.device), label, p.only == d.device, c.Accent, false, func(gtx C) D {
-				return icon.Layout(gtx, name, 12, col)
-			})
-		}
-	}
-	return kit.Flow(gtx, 6, chips...)
-}
-
-// maxNamed is how many devices a note names, and how many of those that failed
-// say why.
-const maxNamed = 5
-
-// deviceNames are devices as a note lists them.
-func (u *ui) deviceNames(devices []string) string {
-	p := &u.network.routes
-	names := make([]string, 0, maxNamed+1)
-	for i, d := range devices {
-		if i == maxNamed {
-			names = append(names, u.tr.T("native.sheet.others", "count", len(devices)-maxNamed))
-			break
-		}
-		names = append(names, u.anon.shownTarget(p.labels, d))
-	}
-	return strings.Join(names, ", ")
+	return u.network.routes.chipsView(gtx, u, func(t *routes.Table) (string, bool, bool) {
+		return u.tr.T("native.routes.count", "count", len(t.Routes)), !t.More && t.Unread == 0, len(t.Routes) > 0
+	})
 }
 
 // routesNotes say what is missing of the devices shown.
 func (u *ui) routesNotes() []layout.Widget {
 	p := &u.network.routes
 	tr := u.tr
-	var out []layout.Widget
-	var none, failed []string
+	out := p.failures(u)
+	var none []string
 	for _, d := range p.shown() {
 		if d.reading {
 			continue
-		}
-		if d.failed != "" {
-			if failed = append(failed, d.device); len(failed) <= maxNamed {
-				out = append(out, u.note(u.anon.shownTarget(p.labels, d.device)+": "+u.anon.shownText(d.failed), true))
-			}
 		}
 		switch t := d.table; {
 		case t == nil:
@@ -171,11 +83,8 @@ func (u *ui) routesNotes() []layout.Widget {
 			out = append(out, u.note(tr.T("native.routes.unread", "count", d.table.Unread, "device", u.anon.shownTarget(p.labels, d.device)), true))
 		}
 	}
-	if more := len(failed) - maxNamed; more > 0 {
-		out = append(out, u.note(tr.T("native.routes.failed", "count", more), true))
-	}
 	if len(none) > 0 {
-		out = append(out, u.note(tr.T("native.routes.none", "count", len(none), "devices", u.deviceNames(none)), false))
+		out = append(out, u.note(tr.T("native.routes.none", "count", len(none), "devices", u.deviceNames(p.labels, none)), false))
 	}
 	return out
 }
@@ -218,17 +127,18 @@ func (u *ui) routesToolbar(gtx C) D {
 // addressNotes say whose the address looked for is, and which devices have no
 // route to it.
 func (u *ui) addressNotes() []layout.Widget {
-	f := &u.network.routes.found
+	p := &u.network.routes
+	f := &p.found
 	if !f.address.IsValid() {
 		return nil
 	}
 	shown := u.anon.shownAddr(f.address.String())
 	var out []layout.Widget
 	if len(f.owners) > 0 {
-		out = append(out, u.note(u.tr.T("native.routes.owned", "address", shown, "devices", u.deviceNames(f.owners)), false))
+		out = append(out, u.note(u.tr.T("native.routes.owned", "address", shown, "devices", u.deviceNames(p.labels, f.owners)), false))
 	}
 	if len(f.without) > 0 {
-		out = append(out, u.note(u.tr.T("native.routes.noRoute", "address", shown, "devices", u.deviceNames(f.without)), true))
+		out = append(out, u.note(u.tr.T("native.routes.noRoute", "address", shown, "devices", u.deviceNames(p.labels, f.without)), true))
 	}
 	return out
 }
@@ -311,7 +221,7 @@ func (u *ui) routesTable(gtx C) D {
 		if r.Kind != routes.Via || len(r.via) == 0 {
 			return ""
 		}
-		if name := u.deviceNames(r.via); name != where(r) {
+		if name := u.deviceNames(p.labels, r.via); name != where(r) {
 			return name
 		}
 		return ""

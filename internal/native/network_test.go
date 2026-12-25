@@ -24,6 +24,7 @@ import (
 	"SnmpLens/pkg/storage"
 	"SnmpLens/pkg/topology"
 	"SnmpLens/pkg/traffic"
+	"SnmpLens/pkg/vpn"
 )
 
 // fakeNetwork answers the Network tab: a scan finds two devices and misses
@@ -49,6 +50,8 @@ type fakeNetwork struct {
 	counted func(ports map[string][]int, before map[string]*traffic.Reading) map[string]*traffic.Reading
 	// routed is what a device's routing table gives.
 	routed func(ctx context.Context, device string, said func(int)) (*routes.Table, error)
+	// tunnelled is what a device answers of its VPNs.
+	tunnelled func(ctx context.Context, device string, said func(int)) (*vpn.Table, error)
 	// ways are the routes of the devices a path goes through.
 	ways map[string][]routes.Route
 	// device is what a section of a device's sheet gives.
@@ -79,6 +82,11 @@ func (f *fakeNetwork) ReadPorts(_ context.Context, ports map[string][]int, befor
 func (f *fakeNetwork) ReadRoutes(ctx context.Context, device string, said func(int)) (*routes.Table, error) {
 	f.note("routes " + device)
 	return f.routed(ctx, device, said)
+}
+
+func (f *fakeNetwork) ReadVPN(ctx context.Context, device string, said func(int)) (*vpn.Table, error) {
+	f.note("vpn " + device)
+	return f.tunnelled(ctx, device, said)
 }
 
 func (f *fakeNetwork) RouteTo(_ context.Context, device string, to netip.Addr) ([]routes.Route, bool, error) {

@@ -13,8 +13,7 @@ import (
 // with no FortiSwitch behind it; and the SSL VPN tunnel. It routes, which its
 // IP-MIB and routing table say, and FORTINET-FORTIGATE-MIB gives what a
 // FortiGate is watched by: processor, memory, disk and sessions, the VDOM, the
-// HA mode, the firewall policies' counters and two IPsec tunnels, one up and one
-// not. FORTINET-CORE-MIB gives the serial number its notifications carry. Its
+// HA mode, the firewall policies' counters and its IPsec tunnels (ipsec.go). FORTINET-CORE-MIB gives the serial number its notifications carry. Its
 // sysObjectID is fgt60F, under fgModel, which is how a monitoring tool
 // recognises a FortiGate.
 var fortiGate60F = model{
@@ -55,7 +54,6 @@ func buildFortiGate60F(id Identity) []Object {
 	internal.up, internal.inRate, internal.outRate = true, 1_300_000, 5_200_000
 	isp := netip.MustParsePrefix("198.51.100.32/29")
 	lan := lanPrefix(id.Seed)
-	dmzNet := netip.MustParsePrefix("172.16.10.0/24")
 	sslvpn := netip.MustParsePrefix("10.212.134.0/24")
 	addStack(&o, id, stack{
 		seed: id.Seed,
@@ -159,48 +157,6 @@ func buildFortiGate60F(id Identity) []Object {
 	o.add(ha(11), gosnmp.OctetString, Const(id.Name))
 	o.add(ha(12), gosnmp.Integer, Const(1)) // synchronised
 
-	// fgVpnTunTable: two site-to-site tunnels, indexed by tunnel and phase-2.
-	for i, t := range []struct {
-		phase1, phase2, remote string
-		local, remoteNet       netip.Prefix
-		up                     bool
-		rate                   float64
-	}{
-		{"to-hq", "to-hq-p2", "203.0.113.77", lan, netip.MustParsePrefix("10.0.0.0/16"), true, 180_000},
-		{"to-store-12", "to-store-12-p2", "192.0.2.144", lan, netip.MustParsePrefix("10.12.0.0/24"), false, 0},
-	} {
-		row := i + 1
-		col := func(c int) string { return fmt.Sprintf(fg+"12.2.2.1.%d.%d.1", c, row) }
-		n := 60 + uint64(i)*4
-		s := Swing{Depth: 0.6, Period: 11 * time.Minute, Seed: id.Seed + 32000 + n}
-		status := 1 // down
-		var in, out Reading = Const(uint64(0)), Const(uint64(0))
-		if t.up {
-			status = 2
-			in = Counter64(t.rate, uint64(1e8*unit(id.Seed+32100+n)), s)
-			out = Counter64(t.rate*0.4, uint64(1e8*unit(id.Seed+32101+n)), s)
-		}
-		last := func(p netip.Prefix) string { return hostIn(p, (1<<(32-p.Bits()))-1).String() }
-		o.add(col(2), gosnmp.OctetString, Const(t.phase1))
-		o.add(col(3), gosnmp.OctetString, Const(t.phase2))
-		o.add(col(4), gosnmp.IPAddress, Const(t.remote))
-		o.add(col(5), gosnmp.Integer, Const(500))
-		o.add(col(6), gosnmp.IPAddress, Const(hostIn(isp, 2).String()))
-		o.add(col(7), gosnmp.Integer, Const(500))
-		o.add(col(8), gosnmp.IPAddress, Const(t.local.Masked().Addr().String()))
-		o.add(col(9), gosnmp.IPAddress, Const(last(t.local)))
-		o.add(col(10), gosnmp.Integer, Const(0))
-		o.add(col(11), gosnmp.IPAddress, Const(t.remoteNet.Masked().Addr().String()))
-		o.add(col(12), gosnmp.IPAddress, Const(last(t.remoteNet)))
-		o.add(col(13), gosnmp.Integer, Const(0))
-		o.add(col(14), gosnmp.Integer, Const(0))
-		o.add(col(15), gosnmp.Gauge32, Const(uint32(43200)))
-		o.add(col(16), gosnmp.Gauge32, Const(uint32(0)))
-		o.add(col(17), gosnmp.Gauge32, Const(uint32(43200)))
-		o.add(col(18), gosnmp.Counter64, in)
-		o.add(col(19), gosnmp.Counter64, out)
-		o.add(col(20), gosnmp.Integer, Const(status))
-		o.add(col(21), gosnmp.Integer, Const(1)) // VDOM root
-	}
+	addFortinetIPSec(&o, id.Seed, lan)
 	return o
 }

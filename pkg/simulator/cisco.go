@@ -328,6 +328,7 @@ func buildISR4331(id Identity) []Object {
 			platform: "cisco C9300-24T", caps: 0x29, nativeVLAN: 1},
 	}))
 	addBGP(&o, id.Seed)
+	addCiscoIPSec(&o, id.Seed)
 	addCiscoConfigHistory(&o)
 	return o
 }

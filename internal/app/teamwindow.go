@@ -3,627 +3,690 @@ package app
 import (
 	"context"
 	"crypto/sha256"
-	"crypto/subtle"
-	"crypto/tls"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
-	"fmt"
+	"io/fs"
 	"log"
-	"maps"
 	"net"
-	"slices"
+	"net/netip"
+	"os"
+	"path/filepath"
+	"reflect"
+	"runtime"
 	"strconv"
 	"strings"
 	"sync"
 	"time"
 
-	"github.com/gosnmp/gosnmp"
-
+	"SnmpLens/internal/accounts"
 	"SnmpLens/internal/remote"
+	"SnmpLens/internal/team"
+	"SnmpLens/pkg/netaddr"
+	"SnmpLens/pkg/secrets"
 	"SnmpLens/pkg/snmp"
+	"SnmpLens/pkg/updater"
 )
 
-// A window that is one of several of a server (design/server.md). Three things
-// go there and nothing else: the supervision, as a system service's does; the
-// documents a team shares, a copy of which is kept here so that nothing waits
-// for the network to be drawn; and what is asked of the devices.
+// This window as one of several of a server (design/server.md). Three things are the
+// server's and nothing else: the supervision, as a system service's is; the documents
+// a team shares, of which a copy is kept in memory so that nothing drawn waits for
+// the network; and what is asked of the devices. The MIBs, the names and what is a
+// person's own stay with the window.
 
-// ServerAddress is where the server is and who is there.
-type ServerAddress struct {
-	Address, User, Password string
-	// Fingerprint is the SHA-256 of the server's certificate, in hex: a server
-	// makes its own, and no authority knows it.
-	Fingerprint string
-	// Delay is added to each way: the prototype's distance.
-	Delay time.Duration
-	// OnCall is told of each call: the prototype's measure.
-	OnCall func(method string) func()
+// connection is the server a window works on, as the configuration directory keeps
+// it: beside service.json, since it is read before there is a window. The token that
+// brings it back is with the other credentials.
+type connection struct {
+	Address string `json:"address"`
+	User    string `json:"user"`
+	// Keep says that the person stays signed in here.
+	Keep bool `json:"keep,omitempty"`
+	// Trust is the server's certificate, when it was compared by the person.
+	Trust []byte `json:"trust,omitempty"`
+	// ID and Name are what the server says of itself.
+	ID   string `json:"id"`
+	Name string `json:"name,omitempty"`
 }
 
-type teamLink struct {
+// connectionFile is its name.
+const connectionFile = "connection.json"
+
+// CanJoin says whether a window of this build can work on a server: one in a page
+// reaches nothing but what its browser does.
+const CanJoin = runtime.GOOS != "js"
+
+func (c connection) keep(dir string) error {
+	raw, err := json.MarshalIndent(c, "", "  ")
+	if err != nil {
+		return err
+	}
+	return writeAtomic(filepath.Join(dir, connectionFile), raw)
+}
+
+// loadConnection is the server there is, false for none.
+func loadConnection(dir string) (c connection, ok bool) {
+	raw, err := os.ReadFile(filepath.Join(dir, connectionFile))
+	if errors.Is(err, fs.ErrNotExist) {
+		return c, false
+	}
+	if err == nil {
+		err = json.Unmarshal(raw, &c)
+	}
+	if err == nil && c.Address == "" {
+		err = errors.New("it names no server")
+	}
+	if err != nil {
+		log.Printf("WARNING: %s cannot be read, and this window works on its own: %v", connectionFile, err)
+		return connection{}, false
+	}
+	return c, true
+}
+
+// What the window is told of its server: that where the connection is has changed,
+// that documents were changed by somebody else, and that the server did not make a
+// change that was shown.
+const (
+	teamStateEvent     = "team:state"
+	teamDocumentsEvent = "team:documents"
+	teamRefusedEvent   = "team:refused"
+)
+
+// teamWindow is the server's side of this window.
+type teamWindow struct {
 	a      *App
+	link   *team.Link
+	shared *team.Shared
+	// dial reaches the server, for a test to put a distance there.
+	dial func(ctx context.Context, address string) (net.Conn, error)
+
+	mu     sync.Mutex
+	at     connection
 	client *remote.Client
-	Far    *remote.FarConn
-
-	mu      sync.Mutex
-	version int
-	docs    map[string]string
-	// sending are the changes made here that the server has not answered yet:
-	// what is shown has them already, so that nothing waits to be drawn.
-	sending []sentChange
-	send    chan struct{}
-	// refused is told what the server would not have.
-	refused func(error)
+	own    []netip.Addr
+	joined map[string]joinedText
+	say    func(code string) string
 }
 
-type sentChange struct {
-	key string
-	docChange
-}
+// joinedText is a document put together, and what it was made of.
+type joinedText struct{ team, own, of, whole string }
 
-// ErrOtherCertificate is a server that is not the one that was trusted.
-type ErrOtherCertificate struct{ Seen string }
-
-func (e ErrOtherCertificate) Error() string {
-	return "the server's certificate is not the one expected; its fingerprint is " + e.Seen
-}
-
-// Connect joins the server the options name, before Start. Nothing is done
-// without one.
-func (l *Lifecycle) Connect(ctx context.Context, version string) error {
-	s := l.a.server
-	if s == nil {
-		return nil
-	}
-	raw, err := (&net.Dialer{Timeout: 10 * time.Second}).DialContext(ctx, "tcp", s.Address)
-	if err != nil {
-		return err
-	}
-	far := remote.Far(raw, s.Delay)
-	conn := tls.Client(far, &tls.Config{
-		MinVersion: tls.VersionTLS13,
-		// Checked below, against the one certificate this server has.
-		InsecureSkipVerify: true,
-		VerifyConnection: func(cs tls.ConnectionState) error {
-			sum := sha256.Sum256(cs.PeerCertificates[0].Raw)
-			seen := hex.EncodeToString(sum[:])
-			if subtle.ConstantTimeCompare([]byte(seen), []byte(strings.ToLower(strings.ReplaceAll(s.Fingerprint, ":", "")))) != 1 {
-				return ErrOtherCertificate{seen}
-			}
-			return nil
+func newTeamWindow(a *App, at connection) *teamWindow {
+	t := &teamWindow{a: a, at: at, client: remote.Gone(team.Away), joined: map[string]joinedText{}}
+	t.shared = &team.Shared{
+		Send: func(ctx context.Context, key string, edits []team.Edit) (version int, err error) {
+			err = t.Call(ctx, nil, "TeamChange", []any{key, edits}, &version)
+			return version, err
 		},
-	})
-	if err := conn.HandshakeContext(ctx); err != nil {
-		raw.Close()
-		return err
+		Read: func(ctx context.Context) (docs team.Documents, err error) {
+			err = t.Call(ctx, nil, "TeamDocuments", nil, &docs)
+			return docs, err
+		},
+		Changed: func(keys []string) { a.emit(teamDocumentsEvent, keys) },
+		Refused: func(key string, err error) { a.emit(teamRefusedEvent, key, err.Error()) },
+		Shapes:  map[string]team.Shape{},
 	}
-	if err := remote.SayLogin(conn, remote.Login{User: s.User, Password: s.Password}); err != nil {
-		raw.Close()
-		return err
+	for key, d := range teamDocuments {
+		t.shared.Shapes[key] = d.shape
 	}
-	t := &teamLink{a: l.a, Far: far, send: make(chan struct{}, 1), refused: func(err error) { l.a.emit("team:refused", err.Error()) }}
-	t.client, err = remote.NewClient(conn, version, func(name string, data []json.RawMessage) {
-		if name == "team:documents" {
-			if err := t.read(); err != nil {
-				log.Printf("server: %v", err)
+	t.link = &team.Link{
+		Version: updater.Version,
+		Event:   t.event,
+		Arrived: t.arrived,
+		Changed: func(s team.State) {
+			a.emit(teamStateEvent)
+			if s.Connected {
+				a.emitBackendChanged()
 			}
-		}
-		l.a.forwardServiceEvent(name, data)
-	})
-	if err != nil {
-		return err
+		},
+		Kept: t.keepToken,
+		Say:  t.words,
 	}
-	t.client.OnCall = s.OnCall
-	if err := t.read(); err != nil {
-		return err
-	}
-	l.a.team, l.a.shared = t, t
-	go t.sendChanges()
-	return nil
+	return t
 }
 
-// Traffic is what came from the server and went to it, in octets.
-func (l *Lifecycle) Traffic() (in, out int64) {
-	if l.a.team == nil {
-		return 0, 0
-	}
-	return l.a.team.Far.Counts()
-}
-
-func (t *teamLink) read() error {
-	var got TeamDocuments
-	if err := t.client.Call(context.Background(), nil, "TeamDocuments", nil, &got); err != nil {
-		return err
-	}
+// open begins to connect, with what there is to come in with.
+func (t *teamWindow) open() {
 	t.mu.Lock()
-	defer t.mu.Unlock()
-	if got.Version >= t.version {
-		t.version, t.docs = got.Version, got.Docs
-	}
-	return nil
-}
-
-func (t *teamLink) get(key string) (string, bool, error) {
-	mine, ok, err := localDocuments{t.a}.get(key)
-	if err != nil || !slices.Contains(teamDocs, key) {
-		return mine, ok, err
-	}
-	docs, err := t.over(map[string]string{key: mine})
-	text, ok := docs[key]
-	return text, ok, err
-}
-
-func (t *teamLink) save(key, _, is string) error {
-	mine, err := t.share(key, is)
-	if err != nil || mine == "" {
-		return err
-	}
-	return localDocuments{t.a}.save(key, "", mine)
-}
-
-func (t *teamLink) remove(key string) error { return localDocuments{t.a}.remove(key) }
-
-func (t *teamLink) settle(key string) error { return localDocuments{t.a}.settle(key) }
-
-// over is docs with the team's in the place of this computer's, what is
-// personal in the settings staying this computer's.
-func (t *teamLink) over(docs map[string]string) (map[string]string, error) {
-	shared, err := t.shown()
-	if err != nil {
-		return nil, err
-	}
-	for _, key := range teamDocs {
-		mine := docs[key]
-		delete(docs, key)
-		theirs, ok := shared[key]
-		if key != "settings" {
-			if ok {
-				docs[key] = theirs
-			}
-			continue
-		}
-		var a, b map[string]json.RawMessage
-		_ = json.Unmarshal([]byte(mine), &a)
-		if ok {
-			if err := json.Unmarshal([]byte(theirs), &b); err != nil {
-				return nil, err
-			}
-		}
-		if b == nil {
-			b = map[string]json.RawMessage{}
-		}
-		for _, k := range personal {
-			delete(b, k)
-			if v, ok := a[k]; ok {
-				b[k] = v
-			}
-		}
-		raw, err := json.Marshal(b)
-		if err != nil {
-			return nil, err
-		}
-		docs[key] = string(raw)
-	}
-	return docs, nil
-}
-
-// shown are the server's documents with the changes on their way to it.
-func (t *teamLink) shown() (map[string]string, error) {
-	t.mu.Lock()
-	defer t.mu.Unlock()
-	docs := maps.Clone(t.docs)
-	if docs == nil {
-		docs = map[string]string{}
-	}
-	for _, c := range t.sending {
-		is, err := c.on(docs[c.key])
-		if err != nil {
-			return nil, err
-		}
-		docs[c.key] = is
-	}
-	return docs, nil
-}
-
-// share has what changed in key sent to the server when it is the team's, and
-// gives what is to be written here: the settings whole, for what is personal in
-// them.
-func (t *teamLink) share(key, value string) (mine string, err error) {
-	if !slices.Contains(teamDocs, key) {
-		return value, nil
-	}
-	is := value
-	if key == "settings" {
-		if is, err = shareable(value); err != nil {
-			return "", err
-		}
-		mine = value
-	}
-	docs, err := t.shown()
-	if err != nil {
-		return "", err
-	}
-	c := changeOf(docs[key], is)
-	if c.nothing() {
-		return mine, nil // or something personal alone
-	}
-	t.mu.Lock()
-	t.sending = append(t.sending, sentChange{key, c})
+	at := t.at
 	t.mu.Unlock()
-	select {
-	case t.send <- struct{}{}:
-	default:
-	}
-	return mine, nil
-}
-
-// sendChanges sends them one after another, each kept until what the server says
-// has it, or taken back when it is refused.
-func (t *teamLink) sendChanges() {
-	for {
-		select {
-		case <-t.send:
-		case <-t.client.Done():
-			return
+	s := team.Server{Address: at.Address, Trust: at.Trust, User: at.User, Keep: at.Keep, From: computerName(), Dial: t.dial}
+	if t.a.secrets != nil {
+		if token, err := t.a.secrets.Get(secrets.ServerTokenRef()); err != nil {
+			log.Printf("server: the way back in cannot be read, and the password is asked for: %v", err)
+		} else {
+			s.Token = token
 		}
-		for {
-			t.mu.Lock()
-			if len(t.sending) == 0 {
-				t.mu.Unlock()
-				break
-			}
-			c := t.sending[0]
-			t.mu.Unlock()
-			var now int
-			err := t.client.Call(context.Background(), nil, "TeamChange", []any{c.key, c.docChange}, &now)
-			if err == nil {
-				err = t.read()
-			}
-			t.mu.Lock()
-			t.sending = t.sending[1:]
-			t.mu.Unlock()
-			if err != nil {
-				t.refused(err)
-			}
+		if !at.Keep {
+			// Kept for the start that followed the signing in, and no other.
+			_ = t.a.secrets.Delete(secrets.ServerTokenRef())
 		}
 	}
+	t.link.Open(s)
 }
 
-// far asks the devices from the server. What it cannot do there it does
-// nowhere: asked from here, a device would be asked by another computer, as
-// nobody.
-type far struct{ c *remote.Client }
+func computerName() string {
+	name, _ := os.Hostname()
+	return cutRunes(name, 60)
+}
 
-var _ devices = far{}
-
-var errNotFar = errors.New("this is not asked through a server yet")
-
-// question is how one device is asked: the identifiers of a request are blank
-// here, but for the VLAN a Cisco's community or context names (inVLAN).
-func question(r snmp.SnmpRequest, target string) DeviceQuestion {
-	q := DeviceQuestion{Target: target, OID: r.OID, Timeout: r.Timeout, Retries: r.Retries}
-	if _, vlan, ok := strings.Cut(r.Community, "@"); ok {
-		q.VLAN, _ = strconv.Atoi(vlan)
-	} else if vlan, ok := strings.CutPrefix(r.V3.ContextName, "vlan-"); ok {
-		q.VLAN, _ = strconv.Atoi(vlan)
+func (t *teamWindow) words(code string) string {
+	t.mu.Lock()
+	say := t.say
+	t.mu.Unlock()
+	if say == nil {
+		return ""
 	}
-	return q
+	return say(code)
 }
 
-// each runs do for every target at once, and gives the answers in their order.
-func each[T any](targets []string, do func(target string) T) []T {
-	out := make([]T, len(targets))
-	var wg sync.WaitGroup
-	for i, t := range targets {
-		wg.Go(func() { out[i] = do(t) })
+func (t *teamWindow) keepToken(token string) {
+	t.mu.Lock()
+	keep := t.at.Keep
+	t.mu.Unlock()
+	if t.a.secrets == nil || !keep && token != "" {
+		return
 	}
-	wg.Wait()
-	return out
-}
-
-func (f far) GetManyWatched(r snmp.SnmpRequest, oids []string, w *snmp.Watch) []*snmp.MultiResult {
-	return each(r.Targets, func(target string) *snmp.MultiResult {
-		ctx := context.Background()
-		if w != nil && w.Context != nil {
-			ctx = w.Context(target)
-		}
-		m := &snmp.MultiResult{Target: target, Results: map[string]*snmp.Result{}, Errors: map[string]string{}}
-		var got DeviceValues
-		if err := f.c.Call(ctx, nil, "DeviceMany", []any{question(r, target), oids}, &got); err != nil {
-			for _, oid := range oids {
-				m.Errors[oid] = err.Error()
-			}
-			return m
-		}
-		m.ResponseTimeMs = got.TookMs
-		for oid, v := range got.Results {
-			m.Results[oid] = v.Result()
-		}
-		maps.Copy(m.Errors, got.Errors)
-		return m
-	})
-}
-
-func (f far) GetMany(ctx context.Context, targets []string, oids []string, community, version string, port, timeoutSec, retries int, v3 snmp.V3Params) []*snmp.MultiResult {
-	r := snmp.SnmpRequest{Targets: targets, Community: community, Version: version, Port: port, Timeout: timeoutSec, Retries: retries, V3: v3}
-	return f.GetManyWatched(r, oids, &snmp.Watch{Context: func(string) context.Context { return ctx }})
-}
-
-func one(r snmp.SnmpRequest) (string, error) {
-	if len(r.Targets) != 1 {
-		return "", errors.New("one device is asked at a time")
+	var err error
+	if token == "" {
+		err = t.a.secrets.Delete(secrets.ServerTokenRef())
+	} else {
+		err = t.a.secrets.Set(secrets.ServerTokenRef(), token)
 	}
-	return r.Targets[0], nil
-}
-
-func (p DevicePart) err() error {
-	if p.Why == "" {
-		return nil
-	}
-	return errors.New(p.Why)
-}
-
-func (f far) TableRows(ctx context.Context, r snmp.SnmpRequest, columns []string, after string, limit int) ([]snmp.TableRow, bool, error) {
-	target, err := one(r)
 	if err != nil {
-		return nil, false, err
+		log.Printf("server: the way back in cannot be kept, and the password will be asked for: %v", err)
 	}
-	var got DevicePart
-	if err := f.c.Call(ctx, nil, "DeviceRows", []any{question(r, target), columns, after, limit}, &got); err != nil {
-		return nil, false, err
-	}
-	rows := make([]snmp.TableRow, len(got.Rows))
-	for i, row := range got.Rows {
-		rows[i] = snmp.TableRow{Instance: row.Instance, Cells: make(map[string]*snmp.Result, len(row.Cells))}
-		for k, v := range row.Cells {
-			rows[i].Cells[k] = v.Result()
-		}
-	}
-	return rows, got.More, got.err()
 }
 
-func results(list []*snmp.Wire) []*snmp.Result {
-	out := make([]*snmp.Result, len(list))
-	for i, w := range list {
-		out[i] = w.Result()
+// arrived is a new connection: it is the one everything goes through from now on, and
+// the documents are read again.
+func (t *teamWindow) arrived(ctx context.Context, c *remote.Client, w team.Welcome) error {
+	t.mu.Lock()
+	t.client, t.own = c, nil
+	was := t.at
+	t.at.ID, t.at.Name, t.at.User = w.ID, w.Server, w.Name
+	at := t.at
+	t.mu.Unlock()
+	if !reflect.DeepEqual(at, was) {
+		if err := at.keep(t.a.dataDir); err != nil {
+			log.Printf("server: %s cannot be written: %v", connectionFile, err)
+		}
 	}
-	return out
+	t.a.link.Set(c)
+	return t.shared.Arrive(ctx)
 }
 
-func (f far) WalkPage(ctx context.Context, r snmp.SnmpRequest, after string, limit int) ([]*snmp.Result, bool, error) {
-	target, err := one(r)
-	if err != nil {
-		return nil, false, err
+func (t *teamWindow) event(name string, data []json.RawMessage) {
+	if name != team.EventEdited {
+		t.a.forwardServiceEvent(name, data)
+		return
 	}
-	var got DevicePart
-	if err := f.c.Call(ctx, nil, "DevicePage", []any{question(r, target), after, limit}, &got); err != nil {
-		return nil, false, err
+	var e team.Edited
+	if len(data) == 0 || json.Unmarshal(data[0], &e) != nil {
+		return
 	}
-	return results(got.List), got.More, got.err()
+	t.shared.Edited(e)
 }
 
-func (f far) NextOf(ctx context.Context, r snmp.SnmpRequest, oids []string) ([]*snmp.Result, error) {
-	target, err := one(r)
-	if err != nil {
-		return nil, err
-	}
-	var got []*snmp.Wire
-	err = f.c.Call(ctx, nil, "DeviceNext", []any{question(r, target), oids}, &got)
-	return results(got), err
-}
-
-func (f far) Record(ctx context.Context, r snmp.SnmpRequest, roots []string, keep func(gosnmp.SnmpPDU) error) error {
-	target, err := one(r)
-	if err != nil {
-		return err
-	}
-	ctx, cancel := context.WithCancelCause(ctx)
-	defer cancel(nil)
-	// Enough of a root is not said to the server, which goes on with it: its
-	// next varbinds are left out here.
-	skipped := ""
-	var broken error
-	err = f.c.Call(ctx, func(raw json.RawMessage) {
-		var part []snmp.WirePDU
-		if broken != nil {
-			return
-		}
-		if broken = json.Unmarshal(raw, &part); broken != nil {
-			cancel(broken)
-			return
-		}
-		for _, w := range part {
-			p := w.PDU()
-			name := strings.TrimPrefix(p.Name, ".")
-			if skipped != "" && strings.HasPrefix(name, skipped) {
-				continue
-			}
-			err := keep(p)
-			if errors.Is(err, snmp.ErrNextRoot) {
-				for _, root := range roots {
-					if root = strings.TrimPrefix(root, ".") + "."; strings.HasPrefix(name, root) {
-						skipped = root
-					}
-				}
-			} else if err != nil {
-				broken = err
-				cancel(err)
-				return
-			}
-		}
-	}, "DeviceRecord", []any{question(r, target), roots})
-	if broken != nil {
-		return broken
+// Call asks the server, over the connection there is.
+func (t *teamWindow) Call(ctx context.Context, take func(json.RawMessage), method string, params []any, results ...any) error {
+	t.mu.Lock()
+	c := t.client
+	t.mu.Unlock()
+	err := c.Call(ctx, take, method, params, results...)
+	if errors.Is(err, team.Away) {
+		return t.link.Words(team.Away)
 	}
 	return err
 }
 
-func (f far) ask(r snmp.SnmpRequest, op func(target string) DeviceOp, w *snmp.Watch) []*snmp.BulkResult {
-	return each(r.Targets, func(target string) *snmp.BulkResult {
-		ctx := context.Background()
-		if w != nil && w.Context != nil {
-			ctx = w.Context(target)
+func (t *teamWindow) person() team.Person { return t.link.State().Person }
+
+// --- The documents ---
+
+// teamDocs are the documents of a team's window: the server's with what is the
+// person's own put back in, and this computer's for the others.
+type teamDocs struct{ t *teamWindow }
+
+// ofServer is the file of what is the person's of a document, on this server.
+func (d teamDocs) ofServer(key string) string {
+	d.t.mu.Lock()
+	id := d.t.at.ID
+	d.t.mu.Unlock()
+	// Never a name that came from elsewhere.
+	sum := sha256.Sum256([]byte(id))
+	return filepath.Join(d.t.a.dataDir, "servers", hex.EncodeToString(sum[:8]), key+stateFileSuffix)
+}
+
+func (d teamDocs) local() localDocuments { return localDocuments{d.t.a} }
+
+// texts are what a document is made of.
+func (d teamDocs) texts(key string) (j joinedText, err error) {
+	j.team, _ = d.t.shared.Text(key)
+	if key == settingsKey {
+		if j.own, _, err = d.local().get(key); err != nil {
+			return j, err
 		}
-		// The news come on the goroutine that reads the connection, which goes
-		// on for a moment after an operation is given up.
-		var mu sync.Mutex
-		var read []*snmp.Result
-		news := func(raw json.RawMessage) {
-			mu.Lock()
-			defer mu.Unlock()
-			var n DeviceNews
-			if json.Unmarshal(raw, &n) != nil {
-				return
-			}
-			for range n.Sent {
-				if w != nil && w.Sent != nil {
-					w.Sent(target)
-				}
-			}
-			if n.Answered > 0 && w != nil && w.Answered != nil {
-				w.Answered(target)
-			}
-			for _, x := range n.Read {
-				v := x.Result()
-				read = append(read, v)
-				if w != nil && w.Read != nil {
-					w.Read(target, v)
-				}
-			}
+	}
+	j.of, _, err = d.t.a.files.get(d.ofServer(key))
+	return j, err
+}
+
+func (d teamDocs) get(key string) (string, bool, error) {
+	doc, shared := teamDocuments[key]
+	switch {
+	case key == mapSeenKey:
+		return "", false, nil // the server knows it (teammap.go)
+	case key == monitorViewKey:
+		return d.t.a.files.get(d.ofServer(key))
+	case !shared:
+		return d.local().get(key)
+	}
+	j, err := d.texts(key)
+	if err != nil {
+		return "", false, err
+	}
+	d.t.mu.Lock()
+	was, ok := d.t.joined[key]
+	d.t.mu.Unlock()
+	if ok && was.team == j.team && was.own == j.own && was.of == j.of {
+		return was.whole, was.whole != "", nil
+	}
+	if j.team != "" || j.own != "" || j.of != "" {
+		var p parts
+		if p.team, err = team.Read(j.team); err != nil {
+			return "", false, err
 		}
-		out := &snmp.BulkResult{Target: target}
-		var got DeviceAnswer
-		o := op(target)
-		err := f.c.Call(ctx, news, "DeviceAsk", []any{question(r, target), o}, &got)
-		mu.Lock()
-		walked := slices.Clone(read)
-		mu.Unlock()
+		if p.of, err = team.Read(j.of); err != nil {
+			return "", false, err
+		}
+		if j.own != "" {
+			mine, err := team.Read(j.own)
+			if err != nil {
+				return "", false, err
+			}
+			p.own = doc.split(mine).own
+		}
+		if j.whole, err = team.Write(doc.join(p)); err != nil {
+			return "", false, err
+		}
+	}
+	d.t.mu.Lock()
+	d.t.joined[key] = j
+	d.t.mu.Unlock()
+	return j.whole, j.whole != "", nil
+}
+
+func (d teamDocs) save(key, was, is string) error {
+	doc, shared := teamDocuments[key]
+	switch {
+	case key == mapSeenKey:
+		return nil
+	case key == monitorViewKey:
+		return d.keep(d.ofServer(key), key, is)
+	case !shared:
+		return d.local().save(key, was, is)
+	}
+	before, err := splitText(doc, was)
+	if err != nil {
+		return err
+	}
+	after, err := splitText(doc, is)
+	if err != nil {
+		return err
+	}
+	if !reflect.DeepEqual(before.own, after.own) {
+		if err := d.saveOwn(after.own); err != nil {
+			return err
+		}
+	}
+	if !reflect.DeepEqual(before.of, after.of) {
+		text, err := team.Write(after.of)
 		if err != nil {
-			out.Error = err.Error()
-			if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
-				// What was read until then is here: the server is told to stop,
-				// and not waited for.
-				stopped := snmp.Stopped
-				if errors.Is(err, context.DeadlineExceeded) {
-					stopped = snmp.OutOfTime
-				}
-				if o.Kind == OpWalk && len(walked) > 0 {
-					out.Error, out.Partial = "", stopped
-					out.Result = &snmp.Result{Oid: r.OID, Type: "WalkResponse", Value: walked}
-				} else {
-					out.Error = stopped
-				}
-			}
+			return err
+		}
+		if err := d.keep(d.ofServer(key), key, text); err != nil {
+			return err
+		}
+	}
+	from, err := team.Write(before.team)
+	if err != nil {
+		return err
+	}
+	to, err := team.Write(after.team)
+	if err != nil {
+		return err
+	}
+	return d.t.shared.Change(key, from, to)
+}
+
+func splitText(doc teamDocument, text string) (parts, error) {
+	whole, err := team.Read(text)
+	if err != nil {
+		return parts{}, err
+	}
+	return doc.split(whole), nil
+}
+
+// keep writes a file of this computer.
+func (d teamDocs) keep(path, key, text string) error {
+	d.t.a.files.put(path, document{text: text, ok: true, kept: func(err error) { d.t.a.documentKept(key, err) }})
+	return nil
+}
+
+// saveOwn writes what is the person's wherever they work into this computer's own
+// settings, and leaves the rest of them alone.
+func (d teamDocs) saveOwn(own map[string]any) error {
+	was, _, err := d.local().get(settingsKey)
+	if err != nil {
+		return err
+	}
+	doc, err := team.Read(was)
+	if err != nil {
+		return err
+	}
+	for _, path := range ownSettings {
+		if v, ok := lookUp(own, path); ok {
+			putIn(doc, path, v)
 		} else {
-			out.Error, out.Partial, out.ResponseTimeMs, out.Result = got.Error, got.Partial, got.TookMs, got.Result.Result()
-			if o.Kind == OpWalk && out.Result != nil {
-				out.Result.Value = walked
-			}
+			takeOut(doc, path)
 		}
-		if w != nil && w.Done != nil {
-			w.Done(out)
-		}
-		return out
-	})
+	}
+	is, err := team.Write(doc)
+	if err != nil || is == was {
+		return err
+	}
+	return d.local().save(settingsKey, was, is)
 }
 
-func only(kind string) func(string) DeviceOp {
-	return func(string) DeviceOp { return DeviceOp{Kind: kind} }
+func (d teamDocs) remove(key string) error {
+	if _, shared := teamDocuments[key]; shared {
+		return d.t.link.Words(team.NotHere)
+	}
+	return d.local().remove(key)
 }
 
-func (f far) GetWatched(r snmp.SnmpRequest, w *snmp.Watch) []*snmp.BulkResult {
-	return f.ask(r, only(OpGet), w)
+func (d teamDocs) settle(key string) error {
+	_, shared := teamDocuments[key]
+	if !shared && key != monitorViewKey {
+		return d.local().settle(key)
+	}
+	err := d.t.a.files.settle(d.ofServer(key))
+	if key == settingsKey {
+		err = errors.Join(err, d.local().settle(key))
+	}
+	return err
 }
 
-func (f far) GetNextWatched(r snmp.SnmpRequest, w *snmp.Watch) []*snmp.BulkResult {
-	return f.ask(r, only(OpGetNext), w)
+// --- The place identifiers are kept in and devices are asked from ---
+
+func (t *teamWindow) saveIdentifiers(next SnmpIdentifiers) (out SnmpSaved, err error) {
+	err = t.Call(context.Background(), nil, "TeamSaveIdentifiers", []any{next}, &out)
+	return out, err
 }
 
-func (f far) GetBulkWatched(r snmp.GetBulkRequest, w *snmp.Watch) []*snmp.BulkResult {
-	return f.ask(r.SnmpRequest, func(string) DeviceOp {
-		return DeviceOp{Kind: OpGetBulk, NonRepeaters: r.NonRepeaters, MaxRepetitions: r.MaxRepetitions}
-	}, w)
+func (t *teamWindow) setOverride(address string, o TargetOverride) error {
+	return t.Call(context.Background(), nil, "TeamSetOverride", []any{address, o})
 }
 
-func (f far) WalkWatched(r snmp.SnmpRequest, after map[string]string, w *snmp.Watch) []*snmp.BulkResult {
-	return f.ask(r, func(target string) DeviceOp { return DeviceOp{Kind: OpWalk, After: after[target]} }, w)
+func (t *teamWindow) saveAsProfile(address string, p CredentialProfile, transport TargetOverride) (out SnmpSaved, err error) {
+	err = t.Call(context.Background(), nil, "TeamSaveAsProfile", []any{address, p, transport}, &out)
+	return out, err
 }
 
-func plainRequest(targets []string, oid, community, version string, port, timeoutSec, retries int, v3 snmp.V3Params) snmp.SnmpRequest {
-	return snmp.SnmpRequest{Targets: targets, OID: oid, Community: community, Version: version, Port: port, Timeout: timeoutSec, Retries: retries, V3: v3}
-}
-
-func (f far) Get(targets []string, oid, community, version string, port, timeoutSec, retries int, v3 snmp.V3Params) []*snmp.BulkResult {
-	return f.GetWatched(plainRequest(targets, oid, community, version, port, timeoutSec, retries, v3), nil)
-}
-
-func (f far) GetNext(targets []string, oid, community, version string, port, timeoutSec, retries int, v3 snmp.V3Params) []*snmp.BulkResult {
-	return f.GetNextWatched(plainRequest(targets, oid, community, version, port, timeoutSec, retries, v3), nil)
-}
-
-func (f far) GetBulk(targets []string, oid, community, version string, port, timeoutSec, retries, nonRepeaters, maxRepetitions int, v3 snmp.V3Params) []*snmp.BulkResult {
-	return f.GetBulkWatched(snmp.GetBulkRequest{SnmpRequest: plainRequest(targets, oid, community, version, port, timeoutSec, retries, v3),
-		NonRepeaters: nonRepeaters, MaxRepetitions: maxRepetitions}, nil)
-}
-
-func (f far) Walk(targets []string, oid, community, version string, port, timeoutSec, retries int, v3 snmp.V3Params) []*snmp.BulkResult {
-	return f.WalkWatched(plainRequest(targets, oid, community, version, port, timeoutSec, retries, v3), nil, nil)
-}
-
-func refusedAll(targets []string) []*snmp.BulkResult {
-	return each(targets, func(t string) *snmp.BulkResult { return &snmp.BulkResult{Target: t, Error: errNotFar.Error()} })
-}
-
-func (f far) SetWatched(r snmp.SetRequest, w *snmp.Watch) []*snmp.BulkResult {
-	out := refusedAll(r.Targets)
-	for _, b := range out {
-		if w != nil && w.Done != nil {
-			w.Done(b)
-		}
+func (t *teamWindow) keyStatus() (out SettingsKeyState) {
+	if err := t.Call(context.Background(), nil, "TeamKeyStatus", nil, &out); err != nil {
+		out.Error = err.Error()
 	}
 	return out
 }
 
-func (f far) Set(targets []string, _, _, _, _, _ string, _, _, _ int, _ snmp.V3Params) []*snmp.BulkResult {
-	return refusedAll(targets)
+func (t *teamWindow) test(ctx context.Context, i TestedIdentifiers) *snmp.BulkResult {
+	var got team.DeviceAnswer
+	if err := t.Call(ctx, nil, "TeamTest", []any{i}, &got); err != nil {
+		return &snmp.BulkResult{Target: i.Target, Error: err.Error()}
+	}
+	return &snmp.BulkResult{Target: i.Target, Result: got.Result.Result(), Error: got.Error, ResponseTimeMs: got.TookMs}
 }
 
-func (f far) SetMultiple(targets []string, _ []snmp.SetVar, _, _ string, _, _, _ int, _ snmp.V3Params) []*snmp.BulkResult {
-	return refusedAll(targets)
-}
-
-func (f far) Discover(string, string, string, int, int, snmp.V3Params) []snmp.DiscoveryResult {
-	return nil
-}
-
-func (f far) DiscoverWith(string, []snmp.DiscoveryCredential, int, int) []snmp.DiscoveryResult {
-	return nil
-}
-
-func (f far) FindTargets(_ context.Context, targets []string, _ []snmp.DiscoveryCredential, _, _ int, found func(snmp.DiscoveryResult)) {
-	for _, t := range targets {
-		found(snmp.DiscoveryResult{IP: t, Error: errNotFar.Error()})
+// parted reads the parts of an answer as they come, in order.
+func parted[T any](take func(T)) func(json.RawMessage) {
+	return func(raw json.RawMessage) {
+		var v T
+		if json.Unmarshal(raw, &v) == nil {
+			take(v)
+		}
 	}
 }
 
-func (f far) SendTrap(string, int, string, string, string, []snmp.TrapVariable) error {
-	return errNotFar
+func (t *teamWindow) find(ctx context.Context, addresses, profiles []string, found func(snmp.DiscoveryResult)) error {
+	return t.Call(ctx, parted(found), "TeamFind", []any{addresses, profiles})
 }
 
-func (f far) SendInform(string, int, string, string, string, []snmp.TrapVariable) snmp.InformResult {
-	return snmp.InformResult{Error: errNotFar.Error()}
-}
-
-func (f far) SetDebugMode(bool)              {}
-func (f far) GetDebugLog() []snmp.DebugEntry { return nil }
-func (f far) ClearDebugLog()                 {}
-
-// ParseServer reads "user@host:port".
-func ParseServer(s string) (ServerAddress, error) {
-	user, addr, ok := strings.Cut(s, "@")
-	if _, _, err := net.SplitHostPort(addr); !ok || user == "" || err != nil {
-		return ServerAddress{}, fmt.Errorf("%q is not user@host:port", s)
+func (t *teamWindow) scan(ctx context.Context, cidr string, profiles []string, timeout int, progress func(snmp.Scanned)) (out []snmp.DiscoveryResult, err error) {
+	if progress == nil {
+		progress = func(snmp.Scanned) {}
 	}
-	return ServerAddress{User: user, Address: addr}, nil
+	err = t.Call(ctx, parted(progress), "TeamDiscover", []any{cidr, profiles, timeout}, &out)
+	return out, err
+}
+
+func (t *teamWindow) listen() (out snmp.TrapListenerInfo, err error) {
+	err = t.Call(context.Background(), nil, "TeamListen", nil, &out)
+	return out, err
+}
+
+func (t *teamWindow) readings(ctx context.Context, most int, of []string, each func(team.SessionCurves)) error {
+	return t.Call(ctx, parted(each), "TeamReadings", []any{most, of})
+}
+
+func (t *teamWindow) addresses() []netip.Addr {
+	t.mu.Lock()
+	own := t.own
+	t.mu.Unlock()
+	if own != nil {
+		return own
+	}
+	var list []string
+	if err := t.Call(context.Background(), nil, "TeamAddresses", nil, &list); err != nil {
+		return nil
+	}
+	own = []netip.Addr{}
+	for _, s := range list {
+		if a, err := netip.ParseAddr(s); err == nil {
+			own = append(own, a)
+		}
+	}
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	t.own = own
+	return own
+}
+
+// farDevices are the server's devices, and from this computer what is no device of
+// it: a notification sent to try something.
+type farDevices struct {
+	team.Devices
+	own *snmp.Client
+}
+
+var _ devices = farDevices{}
+
+// DiscoverWith and FindTargets are asked of the server otherwise (place): they are
+// given identifiers, and this window has none.
+func (farDevices) DiscoverWith(context.Context, string, []snmp.DiscoveryCredential, int, int, func(snmp.Scanned)) []snmp.DiscoveryResult {
+	return nil
+}
+func (farDevices) FindTargets(context.Context, []string, []snmp.DiscoveryCredential, int, int, func(snmp.DiscoveryResult)) {
+}
+
+func (d farDevices) SendTrap(target string, port int, community, version, trapOid string, variables []snmp.TrapVariable) error {
+	return d.own.SendTrap(target, port, community, version, trapOid, variables)
+}
+func (d farDevices) SendInform(target string, port int, community, version, trapOid string, variables []snmp.TrapVariable) snmp.InformResult {
+	return d.own.SendInform(target, port, community, version, trapOid, variables)
+}
+func (d farDevices) SetDebugMode(on bool)           { d.own.SetDebugMode(on) }
+func (d farDevices) GetDebugLog() []snmp.DebugEntry { return d.own.GetDebugLog() }
+func (d farDevices) ClearDebugLog()                 { d.own.ClearDebugLog() }
+
+// --- What a window drawn in Go asks of it ---
+
+// TeamState is where this window is with its server.
+type TeamState struct {
+	// Joined says that it works on one: every window that does not is its own, and
+	// may do anything.
+	Joined bool
+	// Address is the server's, Fingerprint that of the certificate a person
+	// compared, "" for one an authority vouches for.
+	Address, Fingerprint string
+	// User is who was signed in last.
+	User string
+	team.State
+	// Waiting is how many changes made here the server has not answered for.
+	Waiting int
+}
+
+// May says that whoever is here has a role that covers least.
+func (s TeamState) May(least accounts.Role) bool { return !s.Joined || s.Role.Covers(least) }
+
+// MayWrite says that they may write to a device.
+func (s TeamState) MayWrite() bool { return !s.Joined || s.Writes }
+
+// Team is where this window is with its server.
+func (l *Lifecycle) Team() TeamState {
+	t := l.a.team
+	if t == nil {
+		return TeamState{}
+	}
+	t.mu.Lock()
+	at := t.at
+	t.mu.Unlock()
+	s := TeamState{Joined: true, Address: at.Address, User: at.User, State: t.link.State(), Waiting: t.shared.Waiting()}
+	if at.Trust != nil {
+		s.Fingerprint = team.Fingerprint(at.Trust)
+	}
+	if s.Server == "" {
+		s.Server = at.Name
+	}
+	return s
+}
+
+// TeamWords gives the window's words for what a server refuses, by its code.
+func (l *Lifecycle) TeamWords(say func(code string) string) {
+	if t := l.a.team; t != nil {
+		t.mu.Lock()
+		defer t.mu.Unlock()
+		t.say = say
+	}
+}
+
+// ServerLogin is how somebody comes to a server.
+type ServerLogin struct {
+	// Address is its host, with a port when it is not DefaultServerPort.
+	Address, User, Password string
+	Keep                    bool
+	// Trust is the certificate it is known by, once compared.
+	Trust []byte
+}
+
+// DefaultServerPort is where a server listens.
+const DefaultServerPort = 7161
+
+// JoinServer comes to a server, once, and has the next start of this window work on
+// it: the documents, the pages and what they keep are read once, at the start. A
+// certificate nobody has vouched for is a *team.Untrusted, which a person compares.
+// say gives the words of a refusal by its code.
+func (l *Lifecycle) JoinServer(ctx context.Context, s ServerLogin, say func(code string) string) error {
+	address, err := serverAddress(s.Address)
+	if err != nil {
+		return err
+	}
+	ctx, cancel := context.WithTimeout(ctx, 45*time.Second)
+	defer cancel()
+	c, w, err := team.Server{Address: address, Trust: s.Trust, User: s.User, Password: s.Password, Keep: s.Keep, From: computerName(), Dial: l.a.dialServer}.
+		Come(ctx, updater.Version, nil, say)
+	if err != nil {
+		return err
+	}
+	defer c.Close()
+	if l.a.secrets == nil {
+		return errors.New("this computer cannot keep what brings this window back to the server")
+	}
+	if err := l.a.secrets.Set(secrets.ServerTokenRef(), w.Token); err != nil {
+		return err
+	}
+	return connection{Address: address, User: w.Name, Keep: s.Keep, Trust: s.Trust, ID: w.ID, Name: w.Server}.keep(l.a.dataDir)
+}
+
+// LeaveServer has the next start of this window work on its own again. The server is
+// told, when it can be, that this computer is no longer signed in.
+func (l *Lifecycle) LeaveServer(ctx context.Context) error {
+	if t := l.a.team; t != nil {
+		ctx, cancel := context.WithTimeout(ctx, 3*time.Second)
+		defer cancel()
+		_ = t.Call(ctx, nil, "SignOut", nil)
+	}
+	if l.a.secrets != nil {
+		_ = l.a.secrets.Delete(secrets.ServerTokenRef())
+	}
+	err := os.Remove(filepath.Join(l.a.dataDir, connectionFile))
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil
+	}
+	return err
+}
+
+// SignIn comes back to the server with a password: the one of whoever is there now.
+func (l *Lifecycle) SignIn(user, password string, keep bool) {
+	if t := l.a.team; t != nil {
+		t.mu.Lock()
+		t.at.Keep = keep
+		t.mu.Unlock()
+		t.link.SignIn(user, password, keep)
+	}
+}
+
+// TrustServer takes the certificate a server shows now for its own.
+func (l *Lifecycle) TrustServer(certificate []byte) {
+	if t := l.a.team; t != nil {
+		t.mu.Lock()
+		t.at.Trust = certificate
+		at := t.at
+		t.mu.Unlock()
+		if err := at.keep(l.a.dataDir); err != nil {
+			log.Printf("server: %s cannot be written: %v", connectionFile, err)
+		}
+		t.link.Trust(certificate)
+	}
+}
+
+// RetryServer tries to come back now.
+func (l *Lifecycle) RetryServer() {
+	if t := l.a.team; t != nil {
+		t.link.Retry()
+	}
+}
+
+// SaveDocument writes a document a page has a copy of: was is what it read or wrote
+// last, so that what others changed since stays.
+func (l *Lifecycle) SaveDocument(key, was, is string) error {
+	if err := checkDocument(key, is); err != nil {
+		return err
+	}
+	docs := l.a.documents()
+	if err := docs.save(key, was, is); err != nil {
+		return err
+	}
+	return docs.settle(key)
+}
+
+// serverAddress is an address as somebody writes it, with the port a server listens
+// on when they give none.
+func serverAddress(s string) (string, error) {
+	host, port := netaddr.SplitTarget(strings.TrimSpace(s), DefaultServerPort)
+	if err := netaddr.ValidTarget(host); err != nil {
+		return "", err
+	}
+	return net.JoinHostPort(host, strconv.Itoa(port)), nil
 }

@@ -8,6 +8,7 @@
 //	                                  the supervision alone, in the foreground
 //	SnmpLens service <command>        the system service, and managing it
 //	SnmpLens mcp                      the server an AI agent's program starts
+//	SnmpLens server <command>         one SnmpLens for several people (server.go)
 package cli
 
 import (
@@ -72,6 +73,8 @@ Usage:
                                      agent's program starts it; it reads the
                                      targets granted in Settings > Agent, and
                                      answers nothing until that is switched on.
+  SnmpLens server [...]              one SnmpLens for several people, reached
+                                     from their windows: SnmpLens server --help
 
 The service is normally installed from Settings > Background, which prepares
 what to hand over and asks for administrator rights itself. Once it runs, the
@@ -81,8 +84,8 @@ notifications.
 
 // Run handles args when they are not the desktop application's. handled is
 // false when the desktop application should start, in the window Window
-// names.
-func Run(args []string) (handled bool, code int) {
+// names. files are what the binary carries, which a server needs.
+func Run(args []string, files app.Options) (handled bool, code int) {
 	// Started by the service manager: nothing else applies.
 	if sysvc.IsService() {
 		if err := sysvc.Run(updater.Version); err != nil {
@@ -103,6 +106,10 @@ func Run(args []string) (handled bool, code int) {
 	case "mcp":
 		attachConsole()
 		return true, mcpCommand(args[1:], os.Stdin, os.Stderr)
+	case "server":
+		attachConsole()
+		c := serverCommand{files: files, in: os.Stdin, out: os.Stdout, errs: os.Stderr, read: terminal(os.Stdout)}
+		return true, c.run(args[1:])
 	case "--help", "-h", "help", "/?":
 		attachConsole()
 		fmt.Fprintf(os.Stdout, usageText, updater.Version)
@@ -124,6 +131,12 @@ func Run(args []string) (handled bool, code int) {
 		return false, 0
 	}
 	return false, 0
+}
+
+// terminal says that f is a person's to read and not a file or a pipe.
+func terminal(f *os.File) bool {
+	info, err := f.Stat()
+	return err == nil && info.Mode()&os.ModeCharDevice != 0
 }
 
 // windowDir is where the window's lock is: the desktop application's
@@ -195,7 +208,7 @@ func mcpCommand(args []string, stdin *os.File, stderr io.Writer) int {
 	out := os.Stdout
 	os.Stdout = os.Stderr
 	log.SetOutput(stderr)
-	if info, err := stdin.Stat(); err == nil && info.Mode()&os.ModeCharDevice != 0 {
+	if terminal(stdin) {
 		fmt.Fprintln(stderr, "SnmpLens: this is the server an AI agent's program starts, and it waits for that program on its standard input. Settings > Agent shows how to connect one. Ctrl+C to stop.")
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)

@@ -1,0 +1,311 @@
+package server
+
+import (
+	"encoding/json"
+	"fmt"
+	"strings"
+
+	"SnmpLens/internal/accounts"
+	"SnmpLens/internal/app"
+	"SnmpLens/internal/engine"
+	"SnmpLens/internal/team"
+	"SnmpLens/pkg/events"
+	"SnmpLens/pkg/notify"
+)
+
+// right is who may call a method, and what is written down of it. A method that is
+// not in the table is refused to everybody (rights_test.go).
+type right struct {
+	// least is the role it takes; writes asks for the right to write to devices
+	// instead, which no role has.
+	least  accounts.Role
+	writes bool
+	// plain says that nothing in it is of a target. Every other one below an
+	// administrator's is answered by the application's Answerer, of the targets that
+	// this person sees.
+	plain bool
+	// did is what is written down of it, by the name a window has words for, "" for
+	// what changes nothing; about says what it was done to.
+	did   string
+	about func(s *Server, params []json.RawMessage) string
+}
+
+func (r right) allows(p team.Person) error {
+	if r.writes && !p.Writes || !r.writes && !p.Role.Covers(r.least) {
+		return team.NotYours
+	}
+	return nil
+}
+
+const didSignIn = "signIn"
+
+const (
+	reader   = accounts.Reader
+	operator = accounts.Operator
+	admin    = accounts.Admin
+)
+
+var rights = map[string]right{
+	// What there is to see.
+	"MonitorRunning":            {least: reader},
+	"MonitorLoadSessions":       {least: reader},
+	"MonitorLoadSessionData":    {least: reader},
+	"MonitorLoadHistoricalData": {least: reader},
+	"MonitorGetStats":           {least: reader},
+	"MonitorLoadBuckets":        {least: reader},
+	"MonitorLoadSeries":         {least: reader},
+	"MonitorLoadStates":         {least: reader},
+	"OpenAlerts":                {least: reader},
+	"EventsQuery":               {least: reader},
+	"EventsPayload":             {least: reader},
+	"EventsCounts":              {least: reader},
+	"SaveHistoryEntry":          {least: reader}, // what they did themselves
+	"LoadHistory":               {least: reader},
+	"RecentHistory":             {least: reader},
+	"TrapListenerRunning":       {least: reader, plain: true},
+	"TrapListenerEngineID":      {least: reader, plain: true},
+	"TeamDocuments":             {least: reader},
+	"TeamReadings":              {least: reader},
+	"TeamMap":                   {least: reader},
+	"TeamAddresses":             {least: reader},
+	"DeviceMany":                {least: reader},
+	"DeviceRows":                {least: reader},
+	"DevicePage":                {least: reader},
+	"DeviceNext":                {least: reader},
+	"DeviceRecord":              {least: reader},
+	"DeviceAsk":                 {least: reader},
+	// One's own, which the application holds them to.
+	"DeleteHistoryEntry":   {least: reader, did: "history.delete", about: count("")},
+	"DeleteHistoryEntries": {least: reader, did: "history.delete", about: count("")},
+	"SignOut":              {least: reader, plain: true, did: "signOut"},
+	"OwnPassword":          {least: reader, plain: true, did: "account.ownPassword"},
+
+	// What is done of an evening.
+	"EventsAck":                  {least: operator, did: "events.ack", about: count("")},
+	"EventsAckAll":               {least: operator, did: "events.ack", about: aboutFilter},
+	"EventsTake":                 {least: operator, did: "events.take", about: aboutFilter},
+	"MonitorCreate":              {least: operator, did: "session.make", about: aboutDraft},
+	"MonitorCreatePresetSession": {least: operator, did: "session.make", about: aboutDraft},
+	"MonitorStart":               {least: operator, did: "session.start", about: aboutSession},
+	"MonitorStop":                {least: operator, did: "session.stop", about: aboutSession},
+	"MonitorSetBoard":            {least: operator, did: "session.board", about: aboutSession},
+	"MonitorAcceptSlow":          {least: operator, did: "session.slow", about: aboutSession},
+	"TeamChange":                 {least: operator, did: "change", about: aboutChange},
+
+	"DeviceSet": {writes: true, did: "device.set", about: aboutSet},
+
+	// What it is made of.
+	"MonitorDeleteSession":    {least: admin, did: "session.delete", about: aboutSession},
+	"MonitorCleanup":          {least: admin, did: "history.clean", about: given(0)},
+	"EventsDelete":            {least: admin, did: "events.delete", about: count("")},
+	"EventsClear":             {least: admin, did: "events.clear"},
+	"ClearHistory":            {least: admin, did: "history.clear"},
+	"NotifyListSinks":         {least: admin},
+	"NotifySaveSink":          {least: admin, did: "destination.save", about: aboutSink},
+	"NotifyClearSinkSecret":   {least: admin, did: "destination.save", about: aboutSinkID},
+	"NotifyDeleteSink":        {least: admin, did: "destination.delete", about: aboutSinkID},
+	"NotifyTestSink":          {least: admin, did: "destination.test", about: aboutSink},
+	"NotifyValidateTemplate":  {least: admin},
+	"NotifyPreviewTemplate":   {least: admin},
+	"NotifyTemplateVariables": {least: admin},
+	"NotifyDefaultBody":       {least: admin},
+	"NotifyListRoutes":        {least: admin},
+	"NotifySaveRoute":         {least: admin, did: "rule.save", about: aboutRoute},
+	"NotifyDeleteRoute":       {least: admin, did: "rule.delete", about: aboutRouteID},
+	"NotifyListDeliveries":    {least: admin},
+	"NotifyRetryDelivery":     {least: admin, did: "destination.retry", about: given(0)},
+	"NotifyProgramRules":      {least: admin},
+	"NotifySaveProgram":       {least: admin, did: "destination.save", about: aboutSink},
+	"NotifyTestProgram":       {least: admin, did: "destination.test", about: aboutSink},
+	"NotifyTryRules":          {least: admin},
+	"NotifySendTrial":         {least: admin, did: "destination.test", about: aboutTrial},
+	"StopTrapListener":        {least: admin, did: "listener.stop"},
+	"TeamListen":              {least: admin, did: "listener.start"},
+	"TeamKeyStatus":           {least: admin},
+	"TeamSaveIdentifiers":     {least: admin, did: "identifiers.save", about: aboutIdentifiers},
+	"TeamSetOverride":         {least: admin, did: "target.identifiers", about: given(0)},
+	"TeamSaveAsProfile":       {least: admin, did: "target.identifiers", about: given(0)},
+	"TeamTest":                {least: admin, did: "device.test", about: aboutTest},
+	"TeamFind":                {least: admin, did: "device.find", about: list(0)},
+	"TeamDiscover":            {least: admin, did: "network.scan", about: given(0)},
+
+	// Who comes in.
+	"Accounts":           {least: admin},
+	"AccountsHere":       {least: admin},
+	"AccountAdd":         {least: admin, did: "account.add", about: aboutRights(2)},
+	"AccountSetRights":   {least: admin, did: "account.rights", about: aboutRights(1)},
+	"AccountSetPassword": {least: admin, did: "account.password", about: given(0)},
+	"AccountRemove":      {least: admin, did: "account.remove", about: given(0)},
+	"Record":             {least: admin},
+}
+
+// refused are the methods of the supervision that no window calls: what is written in
+// the journal is the server's to say, whom a session is asked as as well, and the rest
+// goes by another name here.
+var refused = map[string]string{
+	"Journal":                 "the journal is the server's to write",
+	"RecordSystemEvent":       "the journal is the server's to write",
+	"EventsAckBy":             "EventsAckAll says who",
+	"EventsCountsOf":          "EventsCounts says of what",
+	"StartTrapListener":       "TeamListen: its users are the server's",
+	"UpdateTrapUsers":         "TeamSaveIdentifiers has them follow",
+	"MonitorCreateSession":    "MonitorCreate: the identifiers are the server's",
+	"MonitorUpdateConnection": "TeamSaveIdentifiers has the sessions follow",
+	"MonitorUpdateSession":    "MonitorStart and MonitorStop",
+	"MonitorSaveDataPoints":   "the server polls",
+	"MonitorImportLegacyData": "the classic window's",
+	"ImportHistoryEntries":    "the classic window's",
+	"CountHistory":            "asked by nothing",
+	"NotifyRestoreProgram":    "a backup is restored on the server itself",
+}
+
+// --- What a call is about, never with a value ---
+
+// param is a parameter of a call, as nothing when it cannot be read: the call itself
+// says why.
+func param[T any](params []json.RawMessage, i int) (v T) {
+	if i < len(params) {
+		_ = json.Unmarshal(params[i], &v)
+	}
+	return v
+}
+
+// some names a few of a list, and how many more there are.
+func some(list []string) string {
+	const shown = 8
+	if len(list) <= shown {
+		return strings.Join(list, ", ")
+	}
+	return fmt.Sprintf("%s and %d more", strings.Join(list[:shown], ", "), len(list)-shown)
+}
+
+func given(i int) func(*Server, []json.RawMessage) string {
+	return func(_ *Server, p []json.RawMessage) string { return fmt.Sprint(param[any](p, i)) }
+}
+
+func list(i int) func(*Server, []json.RawMessage) string {
+	return func(_ *Server, p []json.RawMessage) string { return some(param[[]string](p, i)) }
+}
+
+// count is how many are named, or the one that is.
+func count(of string) func(*Server, []json.RawMessage) string {
+	return func(_ *Server, p []json.RawMessage) string {
+		if n := len(param[[]string](p, 0)); n > 1 {
+			return strings.TrimSpace(fmt.Sprintf("%d %s", n, of))
+		}
+		return ""
+	}
+}
+
+func aboutSession(s *Server, p []json.RawMessage) string {
+	return s.team.SessionName(param[string](p, 0))
+}
+
+func aboutDraft(_ *Server, p []json.RawMessage) string {
+	d := param[engine.SessionDraft](p, 0)
+	return strings.TrimSpace(d.Name + " " + some(d.Targets))
+}
+
+func aboutFilter(_ *Server, p []json.RawMessage) string {
+	f := param[events.Filter](p, 0)
+	switch {
+	case len(f.IDs) > 0:
+		return fmt.Sprint(len(f.IDs))
+	case len(f.Sources) > 0:
+		return some(f.Sources)
+	}
+	return f.Source
+}
+
+// aboutChange says what of a document an edit is of, by the way to it.
+func aboutChange(_ *Server, p []json.RawMessage) string {
+	var ways []string
+	for _, e := range param[[]team.Edit](p, 1) {
+		way := make([]string, len(e.Path))
+		for i, s := range e.Path {
+			if way[i] = s.Field; s.Element != "" {
+				way[i] = s.Element
+			}
+		}
+		ways = append(ways, strings.Join(way, "/"))
+	}
+	return param[string](p, 0) + ": " + some(ways)
+}
+
+func aboutSet(_ *Server, p []json.RawMessage) string {
+	w := param[team.DeviceWrite](p, 1)
+	oids := make([]string, len(w.Vars))
+	for i, v := range w.Vars {
+		oids[i] = v.Oid
+	}
+	return param[team.DeviceQuestion](p, 0).Target + " " + some(oids)
+}
+
+func sinkName(c notify.SinkConfig) string {
+	if c.Name != "" {
+		return c.Name
+	}
+	return c.ID
+}
+
+func aboutSink(_ *Server, p []json.RawMessage) string {
+	return sinkName(param[notify.SinkConfig](p, 0))
+}
+
+func aboutSinkID(s *Server, p []json.RawMessage) string {
+	id := param[string](p, 0)
+	list, _ := s.team.Destinations()
+	for _, c := range list {
+		if c.ID == id {
+			return sinkName(c)
+		}
+	}
+	return id
+}
+
+func aboutTrial(s *Server, p []json.RawMessage) string { return aboutSinkID(s, p[min(1, len(p)):]) }
+
+func aboutRoute(_ *Server, p []json.RawMessage) string { return param[notify.Route](p, 0).Name }
+
+func aboutRouteID(s *Server, p []json.RawMessage) string {
+	id := param[string](p, 0)
+	list, _ := s.team.Rules()
+	for _, r := range list {
+		if r.ID == id && r.Name != "" {
+			return r.Name
+		}
+	}
+	return id
+}
+
+// aboutIdentifiers says which profiles there are, and whose identifiers they are is
+// not said.
+func aboutIdentifiers(_ *Server, p []json.RawMessage) string {
+	ids := param[app.SnmpIdentifiers](p, 0)
+	names := make([]string, len(ids.Profiles))
+	for i, pr := range ids.Profiles {
+		names[i] = pr.Name
+	}
+	return some(names)
+}
+
+func aboutTest(_ *Server, p []json.RawMessage) string {
+	return param[app.TestedIdentifiers](p, 0).Target
+}
+
+func aboutRights(at int) func(*Server, []json.RawMessage) string {
+	return func(_ *Server, p []json.RawMessage) string {
+		r := param[accounts.Rights](p, at)
+		what := []string{string(r.Role)}
+		if r.Writes {
+			what = append(what, "writes")
+		}
+		if r.Disabled {
+			what = append(what, "off")
+		}
+		if len(r.Groups) > 0 {
+			what = append(what, "groups "+some(r.Groups))
+		}
+		return param[string](p, 0) + ": " + strings.Join(what, ", ")
+	}
+}

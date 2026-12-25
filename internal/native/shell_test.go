@@ -24,7 +24,6 @@ import (
 	"SnmpLens/internal/native/i18n"
 	"SnmpLens/pkg/events"
 	"SnmpLens/pkg/preset"
-	"SnmpLens/pkg/snmp"
 	"SnmpLens/pkg/storage"
 	"SnmpLens/pkg/updater"
 )
@@ -149,7 +148,6 @@ type fakeApp struct {
 	there                 map[string]app.FoundTarget
 	slowCheck, slowDetect chan struct{}
 	mu                    sync.Mutex
-	asked                 []snmp.TestRequest
 	bound                 []string
 	fakeService
 	fakeAgent
@@ -227,17 +225,6 @@ func (f *fakeApp) BindPreset(file, target string) (storage.Session, error) {
 	defer f.mu.Unlock()
 	f.bound = append(f.bound, file+"@"+target)
 	return storage.Session{}, nil
-}
-
-// TestConnection fails for 10.9.x.x, as an unreachable device does.
-func (f *fakeApp) TestConnection(req snmp.TestRequest) *snmp.BulkResult {
-	f.mu.Lock()
-	f.asked = append(f.asked, req)
-	f.mu.Unlock()
-	if strings.HasPrefix(req.Target, "10.9.") {
-		return &snmp.BulkResult{Target: req.Target, Error: "request timeout"}
-	}
-	return &snmp.BulkResult{Target: req.Target}
 }
 
 func (f *fakeApp) ListPresets() []preset.Info {

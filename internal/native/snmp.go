@@ -1,6 +1,7 @@
 package native
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"reflect"
@@ -27,9 +28,8 @@ import (
 type snmpSource interface {
 	SnmpIdentifiers() (app.SnmpIdentifiers, error)
 	SaveSnmpIdentifiers(app.SnmpIdentifiers) (app.SnmpSaved, error)
-	SettingsKeyStatus() app.SettingsKeyState
-	TestRequestWith(target, version, community string, v3 app.V3Block, ownTransport bool) snmp.TestRequest
-	TestConnection(snmp.TestRequest) *snmp.BulkResult
+	IdentifiersKey() app.SettingsKeyState
+	TestIdentifiers(context.Context, app.TestedIdentifiers) *snmp.BulkResult
 }
 
 // The labels of utils/snmpSecurity.js, by value; snmp_test.go holds them to
@@ -171,7 +171,7 @@ func (u *ui) readSnmp() {
 	s.reading = true
 	src := u.app
 	go func() {
-		key := src.SettingsKeyStatus()
+		key := src.IdentifiersKey()
 		ids, err := src.SnmpIdentifiers()
 		book := src.Targets()
 		u.m.post(func() {
@@ -482,7 +482,7 @@ func (u *ui) testSection() {
 	if i := t.identity.Selected - 1; i >= 0 && i < len(s.profiles) {
 		version, community, v3 = s.profiles[i].p.Identity()
 	}
-	u.runTest(&t.run, u.app.TestRequestWith(target, version, community, v3, false), true)
+	u.runTest(&t.run, app.TestedIdentifiers{Target: target, Version: version, Community: community, V3: v3}, true)
 }
 
 // testDraft tests the draft on a target, with that target's own port and
@@ -494,16 +494,16 @@ func (u *ui) testDraft() {
 		return
 	}
 	version, community, v3 := e.draft().Normalised().Identity()
-	u.runTest(&e.run, u.app.TestRequestWith(target, version, community, v3, true), false)
+	u.runTest(&e.run, app.TestedIdentifiers{Target: target, Version: version, Community: community, V3: v3, OwnTransport: true}, false)
 }
 
-// runTest sends req on a goroutine, and says what came back under the test
+// runTest asks the device on a goroutine, and says what came back under the test
 // and, for the section's, in a notification.
-func (u *ui) runTest(run *snmpRun, req snmp.TestRequest, announce bool) {
+func (u *ui) runTest(run *snmpRun, tested app.TestedIdentifiers, announce bool) {
 	*run = snmpRun{testing: true}
 	src := u.app
 	go func() {
-		res := src.TestConnection(req)
+		res := src.TestIdentifiers(context.Background(), tested)
 		var err error
 		switch {
 		case res == nil:
@@ -520,7 +520,7 @@ func (u *ui) runTest(run *snmpRun, req snmp.TestRequest, announce bool) {
 		case err != nil:
 			u.m.tell(message{key: "settings.snmp.testFailed", args: []any{"error", err.Error()}}, kit.StateBad)
 		default:
-			u.m.tell(message{key: "settings.snmp.testSuccess", args: []any{"target", req.Target}}, kit.StateGood)
+			u.m.tell(message{key: "settings.snmp.testSuccess", args: []any{"target", tested.Target}}, kit.StateGood)
 		}
 		u.m.post(func() {
 			*run = snmpRun{shown: true, failed: err != nil, answer: "sysDescr: " + answer, descr: answer}

@@ -214,28 +214,52 @@ func (p CredentialProfile) Identity() (version, community string, v3 V3Block) {
 	return p.Version, p.Community, V3Block{SecLevel: "NoAuthNoPriv"}
 }
 
-// testRequestWith is the request testing target is sent as with identifiers
-// not saved yet, given opened: over the defaults' transport, as the
-// section's test sends { ...settings, snmpVersion }, or over the target's
-// own, as the profile editor's sends getEffectiveSettings(target) with the
-// draft's identity. A port the address names wins either way.
-func (a *App) testRequestWith(target, version, community string, v3 V3Block, ownTransport bool) snmp.TestRequest {
+// TestedIdentifiers are identifiers a device is asked with before they are saved,
+// given opened.
+type TestedIdentifiers struct {
+	Target, Version, Community string
+	V3                         V3Block
+	// OwnTransport asks with the port, the timeout and the retries of the target,
+	// as the profile editor does, and not with the default ones, as the section
+	// does. A port the address names wins either way.
+	OwnTransport bool
+}
+
+func (a *App) testRequest(t TestedIdentifiers) snmp.TestRequest {
 	d := a.loadSettings()
 	id := defaultIdentity(d)
-	if ownTransport {
-		id = targetIdentity(d, target)
-	} else if _, port := netaddr.SplitTarget(target, 0); port != 0 {
+	if t.OwnTransport {
+		id = targetIdentity(d, t.Target)
+	} else if _, port := netaddr.SplitTarget(t.Target, 0); port != 0 {
 		id.Port = port
 	}
-	id.SnmpVersion, id.Community, id.V3 = version, community, v3
-	return id.request(target)
+	id.SnmpVersion, id.Community, id.V3 = t.Version, t.Community, t.V3
+	return id.request(t.Target)
 }
 
 // snmpIdentifiers reads the section's fields and opens them with the
 // settings' key. Opening that fails is an error: the window must then edit
 // nothing, since saving blanks would overwrite the credentials sealed.
 func (a *App) snmpIdentifiers() (SnmpIdentifiers, error) {
-	d := a.loadSettings()
+	ids := sealedIdentifiers(a.loadSettings())
+	if err := a.openIdentifiers(&ids); err != nil {
+		return SnmpIdentifiers{}, err
+	}
+	return ids, nil
+}
+
+func (a *App) openIdentifiers(ids *SnmpIdentifiers) error {
+	sealed := ids.secrets()
+	plain, err := a.SettingsOpen(sealed.values())
+	if err != nil {
+		return fmt.Errorf("the stored identifiers cannot be opened: %w", err)
+	}
+	sealed.put(plain)
+	return nil
+}
+
+// sealedIdentifiers are the section's fields as the document holds them.
+func sealedIdentifiers(d settingsDoc) SnmpIdentifiers {
 	def := defaultIdentity(d)
 	ids := SnmpIdentifiers{Community: def.Community, V3: def.V3, AcceptDefaultUser: true, Assigned: map[string]string{}}
 	var accept *bool
@@ -246,46 +270,72 @@ func (a *App) snmpIdentifiers() (SnmpIdentifiers, error) {
 	for _, p := range profilesOf(d) {
 		ids.Profiles = append(ids.Profiles, CredentialProfile(p))
 	}
-	sealed := ids.secrets()
-	plain, err := a.SettingsOpen(sealed.values())
-	if err != nil {
-		return SnmpIdentifiers{}, fmt.Errorf("the stored identifiers cannot be opened: %w", err)
-	}
-	sealed.put(plain)
 	book := readTargetBook(d)
 	for _, t := range book.List {
 		if pid := book.Profile(t.Address); pid != "" && slices.ContainsFunc(ids.Profiles, func(p CredentialProfile) bool { return p.ID == pid }) {
 			ids.Assigned[t.Address] = pid
 		}
 	}
-	return ids, nil
+	return ids
+}
+
+// secretSlot is one sensitive field, by whose it is: a profile's go by its ID,
+// wherever it is in the list.
+type secretSlot struct {
+	of string
+	at *string
 }
 
 // secretSlots are the sensitive fields of ids, in one order, to seal or open
 // in one batch.
-type secretSlots []*string
+type secretSlots []secretSlot
 
 func (s secretSlots) values() []string {
 	out := make([]string, len(s))
 	for i, p := range s {
-		out[i] = *p
+		out[i] = *p.at
 	}
 	return out
 }
 
 func (s secretSlots) put(values []string) {
 	for i, p := range s {
-		*p = values[i]
+		*p.at = values[i]
 	}
 }
 
 func (ids *SnmpIdentifiers) secrets() secretSlots {
-	slots := secretSlots{&ids.Community, &ids.V3.AuthPass, &ids.V3.PrivPass}
+	slots := secretSlots{{"community", &ids.Community}, {"authPass", &ids.V3.AuthPass}, {"privPass", &ids.V3.PrivPass}}
 	for i := range ids.Profiles {
 		p := &ids.Profiles[i]
-		slots = append(slots, &p.Community, &p.V3.AuthPass, &p.V3.PrivPass)
+		slots = append(slots, secretSlot{p.ID + " community", &p.Community}, secretSlot{p.ID + " authPass", &p.V3.AuthPass}, secretSlot{p.ID + " privPass", &p.V3.PrivPass})
 	}
 	return slots
+}
+
+// sealIdentifiers seals next, but for what is as it was: that stays sealed as it is
+// in was, so that a save changes in the document what the person changed, and those
+// a server tells of it are told of no more.
+func (a *App) sealIdentifiers(next, before, was *SnmpIdentifiers) error {
+	type kept struct{ plain, sealed string }
+	held := map[string]kept{}
+	sealed := was.secrets()
+	for i, s := range before.secrets() {
+		held[s.of] = kept{*s.at, *sealed[i].at}
+	}
+	slots := next.secrets()
+	values := slots.values()
+	out, err := a.SettingsSeal(values)
+	if err != nil {
+		return fmt.Errorf("the identifiers cannot be sealed, so nothing was saved: %w", err)
+	}
+	for i, s := range slots {
+		if k, ok := held[s.of]; ok && k.plain == values[i] && a.sealedNow(k.sealed) {
+			out[i] = k.sealed
+		}
+	}
+	slots.put(out)
+	return nil
 }
 
 // ErrProfileInvalid is a profile saving refuses, its first error named.
@@ -327,8 +377,10 @@ type storedV3 struct {
 // the new ones, keeping their transport, and the trap listener the users it
 // now accepts.
 func (a *App) saveSnmpIdentifiers(next SnmpIdentifiers) (SnmpSaved, error) {
-	before, err := a.snmpIdentifiers()
-	if err != nil {
+	was := sealedIdentifiers(a.loadSettings())
+	before := was
+	before.Profiles = slices.Clone(was.Profiles)
+	if err := a.openIdentifiers(&before); err != nil {
 		return SnmpSaved{}, err
 	}
 	saved := next
@@ -365,14 +417,11 @@ func (a *App) saveSnmpIdentifiers(next SnmpIdentifiers) (SnmpSaved, error) {
 
 	sealed := saved
 	sealed.Profiles = slices.Clone(saved.Profiles)
-	slots := sealed.secrets()
-	out, err := a.SettingsSeal(slots.values())
-	if err != nil {
-		return SnmpSaved{}, fmt.Errorf("the identifiers cannot be sealed, so nothing was saved: %w", err)
+	if err := a.sealIdentifiers(&sealed, &before, &was); err != nil {
+		return SnmpSaved{}, err
 	}
-	slots.put(out)
 
-	err = a.changeSettings(func(d settingsDoc) error {
+	err := a.changeSettings(func(d settingsDoc) error {
 		if err := d.set(sealed.Community, "community"); err != nil {
 			return err
 		}

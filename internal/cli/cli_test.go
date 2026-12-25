@@ -13,6 +13,7 @@ import (
 	"testing"
 	"time"
 
+	"SnmpLens/internal/app"
 	"SnmpLens/internal/windowpref"
 	"SnmpLens/pkg/dirlock"
 	"SnmpLens/pkg/updater"
@@ -60,7 +61,7 @@ func TestAfterUpdateStartsTheDesktopApplication(t *testing.T) {
 		t.Fatal(err)
 	}
 	start := time.Now()
-	if handled, _ := Run([]string{updater.AfterUpdateFlag, strconv.Itoa(gone.Process.Pid)}); handled {
+	if handled, _ := Run([]string{updater.AfterUpdateFlag, strconv.Itoa(gone.Process.Pid)}, app.Options{}); handled {
 		t.Fatal("--after-update was taken for a command; the window would never open")
 	}
 	if time.Since(start) > 5*time.Second {
@@ -79,7 +80,7 @@ func TestACopyStartedAgainWaitsForTheWindowItReplaces(t *testing.T) {
 	let := time.AfterFunc(400*time.Millisecond, release)
 	defer let.Stop()
 	start := time.Now()
-	if handled, _ := Run([]string{updater.AfterUpdateFlag}); handled {
+	if handled, _ := Run([]string{updater.AfterUpdateFlag}, app.Options{}); handled {
 		t.Fatal("--after-update was taken for a command")
 	}
 	if waited := time.Since(start); waited < 350*time.Millisecond || waited > 10*time.Second {
@@ -89,7 +90,7 @@ func TestACopyStartedAgainWaitsForTheWindowItReplaces(t *testing.T) {
 
 func TestTheArgumentsNameTheWindowThisOnce(t *testing.T) {
 	for _, arg := range []string{"ui", "webview"} {
-		if handled, _ := Run([]string{arg}); handled {
+		if handled, _ := Run([]string{arg}, app.Options{}); handled {
 			t.Fatalf("%s was handled as a command; it opens the desktop application", arg)
 		}
 	}

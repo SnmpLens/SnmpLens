@@ -1,142 +1,295 @@
 package app
 
 import (
-	"encoding/json"
-	"fmt"
-	"reflect"
+	"maps"
 	"slices"
+	"strings"
+
+	"SnmpLens/internal/team"
 )
 
-// What changed in a document is what is sent, never the document: two people who
-// change two targets at once each send their own, and neither writes over the
-// other's. It is a merge patch (RFC 7386) — an object holding what is new, null
-// for what is gone — but for the target list, which the settings keep as one text:
-// a line of it is a target, and changes alone, in its place.
+// Two of the interface's documents are a team's (design/server.md): the settings
+// and the network maps. Not all of them: a theme, a language, how one looks at a
+// map are a person's, wherever they work, and which targets their operations go
+// to, the map they have on screen are theirs of one server. A window works on the
+// document whole, as it does alone, and it is divided here, where it is kept.
 
-// docChange is a change of one document.
-type docChange struct {
-	Patch   map[string]any `json:"patch,omitempty"`
-	Targets []lineChange   `json:"targets,omitempty"`
+const (
+	settingsKey    = "settings"
+	mapsKey        = "snmplens_native_maps"
+	mapSeenKey     = "snmplens_native_map_seen"
+	monitorViewKey = "snmpMonitorView"
+)
+
+// parts are what a document is divided into, each with the fields that are its.
+type parts struct {
+	// team is the server's, own the person's wherever they work, and of theirs
+	// on this server.
+	team, own, of map[string]any
 }
 
-// lineChange is a target's line as it now is, "" for one taken away.
-type lineChange struct {
-	Address string `json:"address"`
-	Line    string `json:"line,omitempty"`
+// teamDocument is how one document is divided, and put together again.
+type teamDocument struct {
+	shape team.Shape
+	split func(whole map[string]any) parts
+	join  func(p parts) (whole map[string]any)
 }
 
-func (c docChange) nothing() bool { return len(c.Patch) == 0 && len(c.Targets) == 0 }
-
-func object(raw string) map[string]any {
-	m := map[string]any{}
-	_ = json.Unmarshal([]byte(raw), &m)
-	return m
+var teamDocuments = map[string]teamDocument{
+	settingsKey: {
+		shape: team.Shape{Lines: map[string]func(string) string{"targets": lineAddress}},
+		split: splitSettings, join: joinSettings,
+	},
+	mapsKey: {
+		// The x of a place without its y is nobody's place.
+		shape: team.Shape{Records: [][]string{{"maps", "*", "others", "*", "spots", "*"}, {"speeds", "*"}, {"maps", "*", "part"}}},
+		split: splitMaps, join: joinMaps,
+	},
 }
 
-// changeOf is what was done to was to give is.
-func changeOf(was, is string) docChange {
-	a, b := object(was), object(is)
-	var c docChange
-	ta, _ := a["targets"].(string)
-	if tb, ok := b["targets"].(string); ok {
-		la, lb := parseTargets(ta), parseTargets(tb)
-		for _, t := range lb {
-			if !slices.Contains(la, t) {
-				c.Targets = append(c.Targets, lineChange{t.Address, serializeTargets([]Target{t})})
-			}
-		}
-		for _, t := range la {
-			if !slices.ContainsFunc(lb, func(x Target) bool { return x.Address == t.Address }) {
-				c.Targets = append(c.Targets, lineChange{Address: t.Address})
-			}
-		}
-		delete(a, "targets")
-		delete(b, "targets")
+func lineAddress(line string) string {
+	if list := parseTargets(line); len(list) == 1 {
+		return list[0].Address
 	}
-	c.Patch = patchOf(a, b)
-	return c
+	return ""
 }
 
-func patchOf(a, b map[string]any) map[string]any {
-	p := map[string]any{}
-	for k := range a {
-		if _, ok := b[k]; !ok {
-			p[k] = nil
+// ownSettings are the fields of the settings that are a person's, wherever they
+// work.
+var ownSettings = [][]string{
+	{"theme"}, {"locale"}, {"autoGetEnabled"}, {"autoFillSetEnabled"}, {"skipSetConfirm"}, {"operationTimeouts"}, {"updates"},
+	{"traps", "nativeNotifications"}, {"monitor", "systemNotifications"}, {"monitor", "alertSound"},
+}
+
+// takeOut takes what is at path out of doc, and gives it.
+func takeOut(doc map[string]any, path []string) (any, bool) {
+	for _, k := range path[:len(path)-1] {
+		next, ok := doc[k].(map[string]any)
+		if !ok {
+			return nil, false
+		}
+		doc = next
+	}
+	k := path[len(path)-1]
+	v, ok := doc[k]
+	delete(doc, k)
+	return v, ok
+}
+
+func putIn(doc map[string]any, path []string, v any) {
+	for _, k := range path[:len(path)-1] {
+		next, ok := doc[k].(map[string]any)
+		if !ok {
+			next = map[string]any{}
+			doc[k] = next
+		}
+		doc = next
+	}
+	doc[path[len(path)-1]] = v
+}
+
+// splitSettings leaves to the team neither what is ownSettings nor which targets
+// are switched off: that says where one's own operations go, and one person's
+// choice would be another's surprise.
+func splitSettings(whole map[string]any) parts {
+	p := parts{team: whole, own: map[string]any{}, of: map[string]any{}}
+	for _, path := range ownSettings {
+		if v, ok := takeOut(whole, path); ok {
+			putIn(p.own, path, v)
 		}
 	}
-	for k, v := range b {
-		old, had := a[k]
-		if had && reflect.DeepEqual(old, v) || !had && holdsNothing(v) {
-			continue
+	text, ok := whole["targets"].(string)
+	if !ok {
+		return p
+	}
+	list, off := parseTargets(text), []any{}
+	for i := range list {
+		if !list[i].Enabled {
+			off = append(off, list[i].Address)
+			list[i].Enabled = true
 		}
-		x, ok1 := old.(map[string]any)
-		y, ok2 := v.(map[string]any)
-		if ok1 && ok2 {
-			v = patchOf(x, y)
-		}
-		p[k] = v
+	}
+	whole["targets"] = serializeTargets(list)
+	if len(off) > 0 {
+		p.of["off"] = off
 	}
 	return p
 }
 
-// holdsNothing says a field written for the first time says no more than its
-// absence did: every writing of the targets writes their overrides, none of them
-// included.
-func holdsNothing(v any) bool {
-	switch v := v.(type) {
-	case nil:
-		return true
-	case map[string]any:
-		return len(v) == 0
-	case []any:
-		return len(v) == 0
+// lookUp is what is at path in doc.
+func lookUp(doc map[string]any, path []string) (any, bool) {
+	for _, k := range path[:len(path)-1] {
+		doc, _ = doc[k].(map[string]any)
 	}
-	return false
+	v, ok := doc[path[len(path)-1]]
+	return v, ok
 }
 
-// on is the document with the change made to it.
-func (c docChange) on(raw string) (string, error) {
-	m := object(raw)
-	applyPatch(m, c.Patch)
-	if len(c.Targets) > 0 {
-		t, _ := m["targets"].(string)
-		list := parseTargets(t)
-		for _, x := range c.Targets {
-			i := slices.IndexFunc(list, func(t Target) bool { return t.Address == x.Address })
-			now := parseTargets(x.Line)
-			switch {
-			case len(now) > 1 || len(now) == 1 && now[0].Address != x.Address:
-				return "", fmt.Errorf("%q is not the line of %q", x.Line, x.Address)
-			case len(now) == 0 && i >= 0:
-				list = slices.Delete(list, i, i+1)
-			case len(now) == 1 && i >= 0:
-				list[i] = now[0]
-			case len(now) == 1:
-				list = append(list, now[0])
+func joinSettings(p parts) map[string]any {
+	whole := p.team
+	for _, path := range ownSettings {
+		if v, ok := lookUp(p.own, path); ok {
+			putIn(whole, path, v)
+		}
+	}
+	text, ok := whole["targets"].(string)
+	if off, _ := p.of["off"].([]any); ok && len(off) > 0 {
+		list := parseTargets(text)
+		for i := range list {
+			list[i].Enabled = !slices.Contains(off, any(list[i].Address))
+		}
+		whole["targets"] = serializeTargets(list)
+	}
+	return whole
+}
+
+// MapViewKey is what the places of a view of a map are kept under: "site",
+// "site core".
+func MapViewKey(core bool, by string) string {
+	if by == "" {
+		by = "network"
+	}
+	if core {
+		by += " core"
+	}
+	return by
+}
+
+// OwnMapFields are the fields of a map that are how one person looks at it, and
+// OwnMapsFields those of the document. The places of the view shown are kept with
+// the map itself, as those of the others are kept under theirs (mapView): a team
+// has them all under theirs, since each person shows another.
+var (
+	OwnMapFields  = []string{"group", "core", "joined", "folded", "traffic", "layers"}
+	OwnMapsFields = []string{"shown", "still"}
+	MapViewFields = []string{"w", "h", "spots", "shape", "from"}
+)
+
+func mapViewKeyOf(own map[string]any) string {
+	core, _ := own["core"].(bool)
+	by, _ := own["group"].(string)
+	return MapViewKey(core, by)
+}
+
+func splitMaps(whole map[string]any) parts {
+	p := parts{team: whole, own: map[string]any{}, of: map[string]any{}}
+	for _, k := range OwnMapsFields {
+		if v, ok := takeOut(whole, []string{k}); ok {
+			p.of[k] = v
+		}
+	}
+	looks := map[string]any{}
+	list, _ := whole["maps"].([]any)
+	for _, m := range list {
+		m, ok := m.(map[string]any)
+		id, _ := m["id"].(string)
+		if !ok || id == "" {
+			continue
+		}
+		own := map[string]any{}
+		for _, k := range OwnMapFields {
+			if v, ok := takeOut(m, []string{k}); ok {
+				own[k] = v
 			}
 		}
-		m["targets"] = serializeTargets(list)
+		if len(own) > 0 {
+			looks[id] = own
+		}
+		places := map[string]any{}
+		for _, k := range MapViewFields {
+			if v, ok := takeOut(m, []string{k}); ok {
+				places[k] = v
+			}
+		}
+		if len(places) > 0 {
+			putIn(m, []string{"others", mapViewKeyOf(own)}, places)
+		}
 	}
-	b, err := json.Marshal(m)
-	return string(b), err
+	if len(looks) > 0 {
+		p.of["looks"] = looks
+	}
+	return p
 }
 
-func applyPatch(m, p map[string]any) {
-	for k, v := range p {
-		if v == nil {
-			delete(m, k)
-			continue
+func joinMaps(p parts) map[string]any {
+	whole := p.team
+	for _, k := range OwnMapsFields {
+		if v, ok := p.of[k]; ok {
+			whole[k] = v
 		}
-		sub, ok := v.(map[string]any)
-		if !ok {
-			m[k] = v
-			continue
-		}
-		into, ok := m[k].(map[string]any)
-		if !ok {
-			into = map[string]any{}
-			m[k] = into
-		}
-		applyPatch(into, sub)
 	}
+	looks, _ := p.of["looks"].(map[string]any)
+	list, _ := whole["maps"].([]any)
+	for _, m := range list {
+		m, ok := m.(map[string]any)
+		if !ok {
+			continue
+		}
+		id, _ := m["id"].(string)
+		own, _ := looks[id].(map[string]any)
+		maps.Copy(m, own)
+		others, _ := m["others"].(map[string]any)
+		if places, ok := takeOut(m, []string{"others", mapViewKeyOf(own)}); ok {
+			if places, ok := places.(map[string]any); ok {
+				maps.Copy(m, places)
+			}
+			if len(others) == 0 {
+				delete(m, "others")
+			}
+		}
+	}
+	return whole
+}
+
+// teamPart is a document less what is a person's.
+func teamPart(key, text string) (string, error) {
+	doc, err := team.Read(text)
+	if err != nil {
+		return "", err
+	}
+	return team.Write(teamDocuments[key].split(doc).team)
+}
+
+// arrangesTargets are the fields of the settings that name and arrange the targets
+// and do nothing else: an operator's to change. Every other one says who is asked,
+// how or as whom.
+var arrangesTargets = []string{"targetGroups", "targetGroupAssignments", "targetLocations"}
+
+// arranges says that an edit of a team's document only names or arranges. listed
+// says which addresses are targets: a line is named again, never added, taken away
+// or given another address, or whoever may name could have the server ask their own
+// computer and be sent the community it uses.
+func arranges(key string, e team.Edit, listed func(address string) bool) bool {
+	if key != settingsKey {
+		return true
+	}
+	if len(e.Path) == 0 {
+		return false
+	}
+	if e.Path[0].Field == "targets" {
+		if e.Order != nil {
+			return len(e.Path) == 1
+		}
+		return len(e.Path) == 2 && e.Value != nil && listed(e.Path[1].Element)
+	}
+	return slices.Contains(arrangesTargets, e.Path[0].Field)
+}
+
+// personal says that an edit is of something a team does not share.
+func personal(key string, e team.Edit) bool {
+	fields := make([]string, len(e.Path))
+	for i, s := range e.Path {
+		fields[i] = s.Field
+	}
+	at := strings.Join(fields, "/") + "/"
+	if key == settingsKey {
+		return slices.ContainsFunc(ownSettings, func(p []string) bool { return strings.HasPrefix(at, strings.Join(p, "/")+"/") })
+	}
+	switch {
+	case len(fields) == 0:
+		return false
+	case fields[0] == "maps" && len(fields) > 2:
+		return slices.Contains(OwnMapFields, fields[2]) || slices.Contains(MapViewFields, fields[2])
+	}
+	return slices.Contains(OwnMapsFields, fields[0])
 }

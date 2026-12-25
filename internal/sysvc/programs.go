@@ -17,8 +17,10 @@ import (
 // that account. An interpreter put there would as well, since the arguments are
 // theirs to write.
 
-// servicePrograms is that rule as the engine applies it.
-func servicePrograms() engine.Programs {
+// ServicePrograms is that rule as the engine applies it. A server for several people
+// (internal/server) is held to it too: those who set its destinations have no account
+// on its computer.
+func ServicePrograms() engine.Programs {
 	dir, err := ProgramsDir()
 	if err != nil {
 		return engine.Programs{Check: func(string) error { return err }}

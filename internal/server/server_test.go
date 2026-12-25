@@ -1,0 +1,559 @@
+package server
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"log"
+	"net"
+	"os"
+	"slices"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	"SnmpLens/internal/accounts"
+	"SnmpLens/internal/app"
+	"SnmpLens/internal/engine"
+	"SnmpLens/internal/remote"
+	"SnmpLens/internal/team"
+	"SnmpLens/pkg/events"
+	"SnmpLens/pkg/simulator"
+	"SnmpLens/pkg/simulator/simtest"
+	"SnmpLens/pkg/snmp"
+)
+
+// TestMain keeps the tests out of the configuration of whoever runs them.
+func TestMain(m *testing.M) {
+	dir, err := os.MkdirTemp("", "snmplens-tests")
+	if err != nil {
+		log.Fatal(err)
+	}
+	for _, name := range []string{"XDG_CONFIG_HOME", "APPDATA"} {
+		if err := os.Setenv(name, dir); err != nil {
+			log.Fatal(err)
+		}
+	}
+	checkEvery = 50 * time.Millisecond
+	code := m.Run()
+	os.RemoveAll(dir)
+	os.Exit(code)
+}
+
+const password = "correct horse battery"
+
+// served is a server that runs for a test.
+type served struct {
+	*Server
+	t    *testing.T
+	dir  string
+	book *accounts.Book
+	life *app.Lifecycle
+}
+
+var files = app.Options{MIBs: os.DirFS("../.."), Presets: os.DirFS("../..")}
+
+// serve runs a server these people have an account of, all with the same password.
+func serve(t *testing.T, people map[string]accounts.Rights) *served {
+	t.Helper()
+	dir := t.TempDir()
+	r := &served{t: t, dir: dir, book: accounts.Open(dir)}
+	for name, may := range people {
+		if err := errors.Join(r.book.Add(name, may.Role, password), r.book.SetRights(name, may)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	r.open("127.0.0.1:0")
+	return r
+}
+
+func (r *served) open(at string) {
+	r.t.Helper()
+	s, err := Start(Options{DataDir: r.dir, Listen: at, Version: "v2.0.0", App: files,
+		Started: func(_ *app.App, l *app.Lifecycle) { r.life = l }})
+	if err != nil {
+		r.t.Fatal(err)
+	}
+	r.Server = s
+	r.t.Cleanup(sync.OnceFunc(s.Stop))
+}
+
+// targets makes these the server's, asked with a community of which the first is the
+// default one's.
+func (r *served) targets(community, lines string) {
+	r.t.Helper()
+	ids, err := r.life.SnmpIdentifiers()
+	if err != nil {
+		r.t.Fatal(err)
+	}
+	ids.Community = community
+	if _, err := r.life.SaveSnmpIdentifiers(ids); err != nil {
+		r.t.Fatal(err)
+	}
+	if err := r.life.SetSnmpVersion("v2c"); err != nil {
+		r.t.Fatal(err)
+	}
+	if err := r.life.ChangeTargets(func(b *app.TargetBook) error {
+		b.List = nil
+		for l := range strings.Lines(lines) {
+			address, label, _ := strings.Cut(strings.TrimSpace(l), " # ")
+			b.List = append(b.List, app.Target{Address: address, Label: label, Enabled: true})
+		}
+		return nil
+	}); err != nil {
+		r.t.Fatal(err)
+	}
+}
+
+// at is how a person comes to it.
+func (r *served) at(name string) team.Server {
+	return team.Server{Address: r.Addr().String(), Trust: r.shown.kept.Certificate[0], User: name, Password: password, From: "a test"}
+}
+
+// caller is somebody who calls the server without a window.
+type caller struct {
+	*remote.Client
+	team.Welcome
+	t *testing.T
+
+	mu    sync.Mutex
+	heard []string
+}
+
+func (r *served) come(name string) *caller {
+	r.t.Helper()
+	c := &caller{t: r.t}
+	var err error
+	c.Client, c.Welcome, err = r.at(name).Come(r.t.Context(), "v2.0.0", func(event string, data []json.RawMessage) {
+		c.mu.Lock()
+		defer c.mu.Unlock()
+		for _, d := range data {
+			event += " " + string(d)
+		}
+		c.heard = append(c.heard, event)
+	}, nil)
+	if err != nil {
+		r.t.Fatal(err)
+	}
+	r.t.Cleanup(c.Close)
+	return c
+}
+
+func (c *caller) ask(method string, params []any, out ...any) error {
+	c.t.Helper()
+	return c.Call(c.t.Context(), func(json.RawMessage) {}, method, params, out...)
+}
+
+func (c *caller) hears(what string) bool {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return slices.ContainsFunc(c.heard, func(s string) bool { return strings.Contains(s, what) })
+}
+
+func eventually(t *testing.T, what string, ok func() bool) {
+	t.Helper()
+	for end := time.Now().Add(10 * time.Second); time.Now().Before(end); time.Sleep(10 * time.Millisecond) {
+		if ok() {
+			return
+		}
+	}
+	t.Fatalf("never: %s", what)
+}
+
+// Who comes in, and who does not.
+func TestComingIn(t *testing.T) {
+	t.Parallel()
+	r := serve(t, map[string]accounts.Rights{"alice": {Role: operator}, "bob": {Role: reader}, "carol": {Role: admin}})
+	refused := func(what string, s team.Server, want error) {
+		t.Helper()
+		c, _, err := s.Come(t.Context(), "v2.0.0", nil, nil)
+		if err == nil {
+			c.Close()
+		}
+		if !errors.Is(err, want) {
+			t.Errorf("%s: %v", what, err)
+		}
+	}
+	wrong := r.at("alice")
+	wrong.Password = "correct horse batterie"
+	refused("a wrong password", wrong, team.Refused)
+	nobody := r.at("dave")
+	refused("a name nobody has", nobody, team.Refused)
+	if err := r.book.SetRights("bob", accounts.Rights{Role: reader, Disabled: true}); err != nil {
+		t.Fatal(err)
+	}
+	refused("an account switched off", r.at("bob"), team.Disabled)
+
+	alice := r.come("alice")
+	if alice.Role != operator || alice.ID == "" || alice.Token == "" || alice.Until.IsZero() {
+		t.Errorf("alice is told %+v", alice.Welcome)
+	}
+	by := r.at("alice")
+	by.User, by.Password, by.Token = "", "", alice.Token
+	c, w, err := by.Come(t.Context(), "v2.0.0", nil, nil)
+	if err != nil || w.Name != "alice" || w.Token != "" || w.ID != alice.ID {
+		t.Fatalf("by the token: %+v, %v", w, err)
+	}
+	c.Close()
+
+	// Signed out, the token is worth nothing, and this connection ends.
+	if err := alice.ask("SignOut", nil); err != nil {
+		t.Fatal(err)
+	}
+	refused("a token given back", by, team.SignedOut)
+	select {
+	case <-alice.Done():
+	case <-time.After(5 * time.Second):
+		t.Error("whoever signed out stays")
+	}
+
+	// What is guessed is heard less and less.
+	guess := r.at("carol")
+	guess.Password = "correct horse"
+	var last error
+	for range addressTries + 1 {
+		c, _, err := guess.Come(t.Context(), "v2.0.0", nil, nil)
+		if last = err; err == nil {
+			c.Close()
+		}
+	}
+	if !errors.Is(last, team.TooMany) {
+		t.Errorf("the last guess: %v", last)
+	}
+	list, err := r.record.Newest(100, func(d Done) bool { return d.Error != "" })
+	if err != nil || len(list) < 5 || !slices.ContainsFunc(list, func(d Done) bool { return d.Who == "dave" && d.From == "127.0.0.1" }) {
+		t.Errorf("what is written of them: %+v, %v", list, err)
+	}
+	for _, d := range list {
+		if strings.Contains(d.Who+d.About+d.Error, "horse") {
+			t.Errorf("a password is written down: %+v", d)
+		}
+	}
+}
+
+// A window of another version is told which this server runs, once it is known who is
+// there, and nothing else.
+func TestAWindowOfAnotherVersion(t *testing.T) {
+	t.Parallel()
+	r := serve(t, map[string]accounts.Rights{"alice": {Role: admin}})
+	conn, err := net.Dial("tcp", r.Addr().String())
+	if err != nil {
+		t.Fatal(err)
+	}
+	conn.Close()
+	g, err := r.enter(json.RawMessage(`{"team":0,"user":"alice","password":"`+password+`","of":"another year"}`), "here")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if w := g.Greeting.(team.Welcome); w.Team != team.Number || w.ID != "" || w.Name != "" || w.Token != "" {
+		t.Errorf("they are told %+v", w)
+	}
+	if _, ok := g.Hears("event:new", []any{events.Event{}}); ok || g.Before != nil {
+		t.Error("they hear what happens, or may ask")
+	}
+	if _, err := r.enter(json.RawMessage(`{"team":0,"user":"alice","password":"another"}`), "here"); !errors.Is(err, team.Refused) {
+		t.Errorf("whoever does not say who they are: %v", err)
+	}
+}
+
+// What an administrator takes away is taken away at once, by a window or by the
+// command line, and what they give is there when the window comes back.
+func TestRightsAreThoseOfNow(t *testing.T) {
+	t.Parallel()
+	r := serve(t, map[string]accounts.Rights{"alice": {Role: operator}, "carol": {Role: admin}})
+	alice, carol := r.come("alice"), r.come("carol")
+	if err := alice.ask("EventsClear", nil); !errors.Is(err, team.NotYours) {
+		t.Errorf("an operator empties the journal: %v", err)
+	}
+	if err := alice.ask("Journal", []any{events.Event{}}); !errors.Is(err, team.NotHere) {
+		t.Errorf("a window writes in the journal: %v", err)
+	}
+	if err := carol.ask("AccountSetRights", []any{"alice", accounts.Rights{Role: admin}}); err != nil {
+		t.Fatal(err)
+	}
+	gone := func(c *caller, what string) {
+		t.Helper()
+		select {
+		case <-c.Done():
+		case <-time.After(5 * time.Second):
+			t.Errorf("%s: they stay", what)
+		}
+	}
+	gone(alice, "another role")
+	by := r.at("alice")
+	by.Password, by.Token = "", alice.Token
+	c, w, err := by.Come(t.Context(), "v2.0.0", nil, nil)
+	if err != nil || w.Role != admin {
+		t.Fatalf("back with the token: %+v, %v", w, err)
+	}
+	// The command line, which is another process.
+	if err := accounts.Open(r.dir).Remove("alice"); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case <-c.Done():
+	case <-time.After(5 * time.Second):
+		t.Error("somebody without an account stays")
+	}
+	if _, _, err := by.Come(t.Context(), "v2.0.0", nil, nil); !errors.Is(err, team.SignedOut) {
+		t.Errorf("and comes back: %v", err)
+	}
+
+	// A password that is changed signs its owner out everywhere but here.
+	other := r.come("carol")
+	var again team.Welcome
+	if err := carol.ask("OwnPassword", []any{"not hers", "another horse battery"}, &again); !errors.Is(err, team.Refused) {
+		t.Errorf("without the one she had: %v", err)
+	}
+	if err := carol.ask("OwnPassword", []any{password, "short"}, &again); err == nil {
+		t.Error("a password of five letters")
+	}
+	if err := carol.ask("OwnPassword", []any{password, "another horse battery"}, &again); err != nil || again.Token == "" {
+		t.Fatalf("%+v, %v", again, err)
+	}
+	gone(other, "a password that was changed")
+	time.Sleep(3 * checkEvery)
+	var list []accounts.Account
+	if err := carol.ask("Accounts", nil, &list); err != nil || len(list) != 1 {
+		t.Errorf("carol is out as well: %v, %v", list, err)
+	}
+	by = r.at("carol")
+	by.Password, by.Token = "", again.Token
+	if c, _, err := by.Come(t.Context(), "v2.0.0", nil, nil); err != nil {
+		t.Errorf("by what she was given: %v", err)
+	} else {
+		c.Close()
+	}
+	raw, _ := json.Marshal(list)
+	if strings.Contains(string(raw), `"hash":"`) || strings.Contains(string(raw), `"salt":"`) {
+		t.Errorf("what proves who people are leaves the server: %s", raw)
+	}
+}
+
+// Nobody has the server ask an address of their own, which would be given the
+// community: not by naming it, nor by a session, nor by making it a target.
+func TestTheServerAsksItsTargetsAlone(t *testing.T) {
+	t.Parallel()
+	const secret = "not-for-anybody"
+	dev, thief := simtest.Start(t, simulator.Device{Community: secret}), simtest.Start(t, simulator.Device{Community: "anything"})
+	r := serve(t, map[string]accounts.Rights{"alice": {Role: operator, Writes: true}, "bob": {Role: reader}, "carol": {Role: admin}})
+	r.targets(secret, dev.Target())
+	const name = "1.3.6.1.2.1.1.5.0"
+	mine := thief.Target()
+	for _, who := range []string{"alice", "bob", "carol"} {
+		c := r.come(who)
+		var got team.DeviceValues
+		if err := c.ask("DeviceMany", []any{team.DeviceQuestion{Target: dev.Target()}, []string{name}}, &got); err != nil || got.Results[name] == nil {
+			t.Errorf("%s asks a target: %+v, %v", who, got, err)
+		}
+		for method, params := range map[string][]any{
+			"DeviceMany": {team.DeviceQuestion{Target: mine}, []string{name}}, "DeviceRows": {team.DeviceQuestion{Target: mine}, []string{name}, "", 10},
+			"DevicePage": {team.DeviceQuestion{Target: mine, OID: "1.3"}, "", 10}, "DeviceNext": {team.DeviceQuestion{Target: mine}, []string{name}},
+			"DeviceRecord": {team.DeviceQuestion{Target: mine}, []string{"1.3"}}, "DeviceAsk": {team.DeviceQuestion{Target: mine, OID: name}, team.DeviceOp{Kind: team.Get}},
+		} {
+			if err := c.ask(method, params); !errors.Is(err, team.NotListed) {
+				t.Errorf("%s by %s: %v", method, who, err)
+			}
+		}
+	}
+	alice := r.come("alice")
+	if err := alice.ask("DeviceSet", []any{team.DeviceQuestion{Target: mine}, team.DeviceWrite{Vars: []snmp.SetVar{{Oid: name, Type: "string", Value: "x"}}}}); !errors.Is(err, team.NotListed) {
+		t.Errorf("DeviceSet: %v", err)
+	}
+	draft := engine.SessionDraft{Name: "x", OIDs: []string{"1.3.6.1.2.1.1.3.0"}, Targets: []string{mine}, IntervalMs: 1000}
+	if err := alice.ask("MonitorCreate", []any{draft}); !errors.Is(err, team.NotListed) {
+		t.Errorf("a session: %v", err)
+	}
+	draft.Targets = []string{dev.Target(), mine}
+	if err := alice.ask("MonitorCreatePresetSession", []any{draft}); !errors.Is(err, team.NotListed) {
+		t.Errorf("a dashboard: %v", err)
+	}
+	var round app.MapReading
+	if err := alice.ask("TeamMap", []any{app.MapRound{Devices: []string{mine, dev.Target()}, Links: true, Hops: app.EveryHop}}, &round); err != nil || round.Answers[mine] != team.NotListed.Text || round.Answers[dev.Target()] != "" {
+		t.Errorf("a map: %+v, %v", round, err)
+	}
+	line := func(e string) []team.Step { return []team.Step{{Field: "targets"}, {Element: e}} }
+	for what, e := range map[string]team.Edit{
+		"added":            {Path: line(mine), Value: json.RawMessage(`"` + mine + `"`)},
+		"disguised":        {Path: line(dev.Target()), Value: json.RawMessage(`"` + mine + `"`)},
+		"removed":          {Path: line(dev.Target())},
+		"its port":         {Path: []team.Step{{Field: "targetOverrides"}, {Field: dev.Target()}}, Value: json.RawMessage(`{"port":5}`)},
+		"the port":         {Path: []team.Step{{Field: "port"}}, Value: json.RawMessage(`5`)},
+		"the community":    {Path: []team.Step{{Field: "community"}}, Value: json.RawMessage(`"public"`)},
+		"the server's own": {Path: []team.Step{{Field: "server"}}, Value: json.RawMessage(`{"follow":true}`)},
+		"all of it":        {Value: json.RawMessage(`{"targets":"` + mine + `"}`)},
+	} {
+		if err := alice.ask("TeamChange", []any{"settings", []team.Edit{e}}); err == nil {
+			t.Errorf("%s: taken from an operator", what)
+		}
+	}
+	if got := r.life.Targets().List; len(got) != 1 || got[0].Address != dev.Target() {
+		t.Errorf("the targets are now %v", got)
+	}
+	if n := thief.Stats().Packets; n != 0 {
+		t.Errorf("the thief was asked %d times", n)
+	}
+}
+
+// --- A window, whole ---
+
+type window struct {
+	*app.App
+	*app.Lifecycle
+	dir string
+}
+
+func open(t *testing.T, dir string, say func(string, ...any)) *window {
+	t.Helper()
+	o := files
+	o.DataDir, o.Window = dir, "native"
+	w := &window{dir: dir}
+	w.App, w.Lifecycle = app.New(o)
+	w.Start(t.Context(), app.NoDesktop{Say: say})
+	return w
+}
+
+// window is one of name's that works on the server.
+func (r *served) window(name string, say func(string, ...any)) *window {
+	r.t.Helper()
+	dir := r.t.TempDir()
+	alone := open(r.t, dir, nil)
+	err := alone.JoinServer(r.t.Context(), app.ServerLogin{Address: r.Addr().String(), User: name, Password: password, Trust: r.shown.kept.Certificate[0]}, nil)
+	alone.Stop()
+	if err != nil {
+		r.t.Fatal(err)
+	}
+	w := open(r.t, dir, say)
+	r.t.Cleanup(sync.OnceFunc(w.Stop))
+	eventually(r.t, name+"'s window is connected", func() bool { return w.Team().Connected })
+	return w
+}
+
+// Two windows of one server: each sees what the other changes, a device is asked with
+// identifiers neither is given, and a role goes no further than it goes.
+func TestTwoWindowsOfAServer(t *testing.T) {
+	t.Parallel()
+	const secret, write = "not-for-the-window", "nor-this-one"
+	dev := simtest.Start(t, simulator.Device{Community: secret, WriteCommunity: write, Location: "Paris / rack 4"})
+	r := serve(t, map[string]accounts.Rights{"alice": {Role: operator}, "bob": {Role: reader}})
+	r.targets(secret, dev.Target()+" # a server")
+	refused := make(chan string, 10)
+	alice := r.window("alice", nil)
+	bob := r.window("bob", func(event string, data ...any) {
+		if event == "team:refused" {
+			refused <- data[1].(string)
+		}
+	})
+
+	for who, w := range map[string]*window{"alice": alice, "bob": bob} {
+		if c := w.CheckTarget(context.Background(), dev.Target()); c.Error != "" || c.Location != "Paris / rack 4" {
+			t.Errorf("%s asks the device: %+v", who, c)
+		}
+		ran, err := w.RunOperation(app.Operation{Kind: app.OpWalk, OID: "1.3.6.1.2.1.2.2"}, nil)
+		if err != nil || len(ran.Results) != 1 || ran.Results[0].Error != "" || ran.Total < 40 {
+			t.Errorf("%s walks: %v %+v", who, err, ran)
+		}
+		docs, err := w.StateLoad()
+		if err != nil {
+			t.Fatal(err)
+		}
+		if raw, _ := json.Marshal(docs); strings.Contains(string(raw), secret) || strings.Contains(string(raw), "enc:") {
+			t.Errorf("a credential comes to %s's window: %s", who, raw)
+		}
+	}
+
+	name := func(w *window) string { return w.Targets().List[0].Label }
+	if err := alice.ChangeTargets(func(b *app.TargetBook) error { b.List[0].Label = "core"; return nil }); err != nil {
+		t.Fatal(err)
+	}
+	if name(alice) != "core" {
+		t.Error("alice waits for the server to see what she wrote")
+	}
+	eventually(t, "bob sees the name alice gave", func() bool { return name(bob) == "core" })
+	if err := bob.ChangeTargets(func(b *app.TargetBook) error { b.List[0].Label = "mine"; return nil }); err != nil {
+		t.Fatal(err)
+	}
+	eventually(t, "bob's name is taken back", func() bool { return name(bob) == "core" })
+	if why := <-refused; why != team.NotYours.Text {
+		t.Errorf("bob is told %q", why)
+	}
+	if got := r.life.Targets().List[0].Label; got != "core" {
+		t.Errorf("the server has %q", got)
+	}
+	// Switching a target off is one's own: it says where one's operations go.
+	if err := bob.ChangeTargets(func(b *app.TargetBook) error { b.List[0].Enabled = false; return nil }); err != nil {
+		t.Fatal(err)
+	}
+	time.Sleep(100 * time.Millisecond)
+	if !alice.Targets().List[0].Enabled || !r.life.Targets().List[0].Enabled || bob.Targets().List[0].Enabled {
+		t.Error("a target bob switched off is off for the others, or is not for him")
+	}
+	if ids, err := r.life.SnmpIdentifiers(); err != nil || ids.Community != secret {
+		t.Errorf("the server's community after what windows changed: %q, %v", ids.Community, err)
+	}
+
+	// A session alice makes is polled by the server; bob reads it, and does not end it.
+	made, err := alice.StartPolling(app.PollForm{Name: "uptime", OIDs: []string{"1.3.6.1.2.1.1.3.0"}, Targets: []string{dev.Target()}, IntervalMs: 1000})
+	if err != nil || len(made.IDs) != 1 || len(made.NotStarted) != 0 {
+		t.Fatalf("%+v, %v", made, err)
+	}
+	session := made.IDs[0]
+	eventually(t, "bob reads the session", func() bool {
+		pts, err := bob.MonitorLoadSessionData(session, 10)
+		return err == nil && len(pts) > 0 && pts[0].Value != nil
+	})
+	if err := bob.MonitorStop(session); !errors.Is(err, team.NotYours) {
+		t.Errorf("a reader stops a session: %v", err)
+	}
+	if err := alice.MonitorDeleteSession(session); !errors.Is(err, team.NotYours) {
+		t.Errorf("an operator deletes a session: %v", err)
+	}
+	if err := alice.MonitorStop(session); err != nil {
+		t.Error(err)
+	}
+	list, _ := r.record.Newest(100, func(d Done) bool { return d.What == "session.stop" })
+	if len(list) != 2 || list[0].Who != "alice" || list[0].About != "uptime" || list[0].Error != "" || list[1].Who != "bob" || list[1].Error == "" {
+		t.Errorf("what is written of it: %+v", list)
+	}
+}
+
+// What a person takes in charge, the others see at once.
+func TestAnEventIsTakenInCharge(t *testing.T) {
+	t.Parallel()
+	dev := simtest.Start(t, simulator.Device{})
+	r := serve(t, map[string]accounts.Rights{"alice": {Role: operator, Writes: true}, "bob": {Role: reader}})
+	r.targets("public", dev.Target())
+	alice, bob := r.come("alice"), r.come("bob")
+	// A SET the device refuses, which the server journals whoever sent it.
+	var said team.DeviceAnswer
+	if err := alice.ask("DeviceSet", []any{team.DeviceQuestion{Target: dev.Target()}, team.DeviceWrite{Vars: []snmp.SetVar{{Oid: "1.3.6.1.2.1.1.5.0", Type: "string", Value: "the value"}}}}, &said); err != nil || said.Error == "" {
+		t.Fatalf("a device nobody may write to: %+v, %v", said, err)
+	}
+	eventually(t, "bob hears of it", func() bool { return bob.hears("event:new") })
+	if bob.hears("the value") {
+		t.Error("what was to be written is in the journal")
+	}
+	var page events.Page
+	if err := bob.ask("EventsQuery", []any{events.Filter{Categories: []string{events.CategoryOperation}, Limit: 10}}, &page); err != nil || len(page.Items) != 1 {
+		t.Fatalf("%+v, %v", page, err)
+	}
+	one := events.Filter{IDs: []string{page.Items[0].ID}}
+	if err := bob.ask("EventsTake", []any{one, "bob"}); !errors.Is(err, team.NotYours) {
+		t.Errorf("a reader takes it: %v", err)
+	}
+	// By her, whatever name she gives.
+	if err := alice.ask("EventsTake", []any{one, "bob"}); err != nil {
+		t.Fatal(err)
+	}
+	eventually(t, "bob is told", func() bool { return bob.hears("event:changed") })
+	if err := bob.ask("EventsQuery", []any{one}, &page); err != nil || page.Items[0].TakenBy != "alice" || page.Items[0].TakenAt == "" || page.Items[0].AckedBy != "" {
+		t.Errorf("%+v, %v", page.Items, err)
+	}
+	if err := alice.ask("EventsAck", []any{one.IDs}); err != nil {
+		t.Fatal(err)
+	}
+	if err := bob.ask("EventsQuery", []any{one}, &page); err != nil || page.Items[0].AckedBy != "alice" || !page.Items[0].Acked {
+		t.Errorf("%+v, %v", page.Items, err)
+	}
+}

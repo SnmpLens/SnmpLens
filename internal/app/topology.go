@@ -61,6 +61,8 @@ type reach struct {
 	// network a device already walked is on. A neighbour may be a provider's,
 	// and the default identifiers are not to be sent there.
 	near bool
+	// known keeps to the devices there is a request for.
+	known bool
 	// except are neighbours not to be asked.
 	except []string
 }
@@ -156,7 +158,7 @@ func (a *App) TopologyCancel() {
 // window or of an agent reads.
 func crawlTopology(ctx context.Context, req TopologyRequest, walk func(snmp.SnmpRequest) (portmap.Walk, error),
 	progress func(TopologyProgress)) (topology.Graph, error) {
-	seen, _, warnings, err := crawl(ctx, req, reach{hops: min(max(req.Depth, 0), maxTopologyDepth), devices: maxTopologyDevices, parallel: topologyParallel}, walk, progress)
+	seen, _, warnings, err := crawl(ctx, req, reach{hops: min(max(req.Depth, 0), maxTopologyDepth), devices: maxTopologyDevices, parallel: topologyParallel}, looking(walk), progress)
 	if err != nil {
 		return topology.Graph{}, err
 	}
@@ -165,9 +167,26 @@ func crawlTopology(ctx context.Context, req TopologyRequest, walk func(snmp.Snmp
 	return g, nil
 }
 
-// crawl walks the seeds, then the neighbours they name, hop by hop, and says
+// looked is what a device that was walked says: what it is, and where its
+// neighbours are.
+type looked struct {
+	topology.Sighting
+	next []string
+}
+
+func looking(walk func(snmp.SnmpRequest) (portmap.Walk, error)) func(snmp.SnmpRequest) (looked, error) {
+	return func(r snmp.SnmpRequest) (looked, error) {
+		w, err := walk(r)
+		if err != nil {
+			return looked{}, err
+		}
+		return looked{topology.See(topology.Device{Address: r.Targets[0], Walk: w}), topology.NextHops(w)}, nil
+	}
+}
+
+// crawl looks at the seeds, then at the neighbours they name, hop by hop, and says
 // what each device that answered said, and why the others did not.
-func crawl(ctx context.Context, req TopologyRequest, to reach, walk func(snmp.SnmpRequest) (portmap.Walk, error),
+func crawl(ctx context.Context, req TopologyRequest, to reach, look func(snmp.SnmpRequest) (looked, error),
 	progress func(TopologyProgress)) (seen []topology.Sighting, unanswered map[string]string, warnings []string, err error) {
 	unanswered = map[string]string{}
 	known := map[string]snmp.SnmpRequest{}
@@ -208,7 +227,7 @@ func crawl(ctx context.Context, req TopologyRequest, to reach, walk func(snmp.Sn
 
 	walked := 0
 	for hop := 0; hop <= to.hops && len(level) > 0; hop++ {
-		results := make([]portmap.Walk, len(level))
+		results := make([]looked, len(level))
 		errs := make([]error, len(level))
 		sem := make(chan struct{}, to.parallel)
 		var wg sync.WaitGroup
@@ -218,7 +237,7 @@ func crawl(ctx context.Context, req TopologyRequest, to reach, walk func(snmp.Sn
 				defer wg.Done()
 				sem <- struct{}{}
 				defer func() { <-sem }()
-				results[i], errs[i] = walk(r)
+				results[i], errs[i] = look(r)
 			}()
 		}
 		wg.Wait()
@@ -235,17 +254,17 @@ func crawl(ctx context.Context, req TopologyRequest, to reach, walk func(snmp.Sn
 				unanswered[address] = errs[i].Error()
 				continue
 			}
-			seen = append(seen, topology.See(topology.Device{Address: address, Walk: results[i]}))
+			seen = append(seen, results[i].Sighting)
 			if hop == to.hops {
 				continue
 			}
-			for _, hopAddress := range topology.NextHops(results[i]) {
+			for _, hopAddress := range results[i].next {
 				hopAddress = targetAt(hopAddress)
 				if visited[hopAddress] {
 					continue
 				}
 				nr, ok := known[hopAddress]
-				if !ok && to.near && !isPrivate(hopAddress) && !topology.OnNetworkOf(seen, hopAddress) {
+				if !ok && (to.known || to.near && !isPrivate(hopAddress) && !topology.OnNetworkOf(seen, hopAddress)) {
 					continue
 				}
 				if left <= 0 {

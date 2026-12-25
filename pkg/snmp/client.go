@@ -121,10 +121,9 @@ type Client struct {
 	// recorder durably journals received traps. Defaults to events.Nop so a
 	// trap listener goroutine can always call it without a nil check.
 	recorder events.Recorder
-	// emitter is where the client says what happened — a scan's progress, a
-	// trap received — to whatever shows it. Nil says nothing: a test, the
-	// supervision engine's client. The package knows no window: whichever
-	// one the application runs in hands its own (internal/app's Desktop).
+	// emitter is where the trap listener says what it heard, and that it could
+	// not listen, to whatever shows it. Nil says nothing: a test, a client that
+	// only asks. The package knows no window: the engine hands its own.
 	emitter func(name string, data ...interface{})
 }
 

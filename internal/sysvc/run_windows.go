@@ -89,7 +89,7 @@ func (h *handler) Execute(_ []string, requests <-chan svc.ChangeRequest, status 
 		control = nil
 	}
 	host, err := headless.Start(headless.Options{DataDir: dataDir, Version: h.version, Secrets: store, Control: control,
-		Programs: servicePrograms()})
+		Programs: ServicePrograms()})
 	if err != nil {
 		return fail("SnmpLens could not start: " + err.Error())
 	}

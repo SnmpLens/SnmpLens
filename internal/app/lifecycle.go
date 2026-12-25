@@ -7,8 +7,8 @@ import (
 	"io/fs"
 	"log"
 	"path/filepath"
-	"strings"
 
+	"SnmpLens/internal/engine"
 	"SnmpLens/internal/windowpref"
 	"SnmpLens/pkg/datadir"
 	"SnmpLens/pkg/dirlock"
@@ -40,11 +40,12 @@ type Options struct {
 	// WebviewReady says whether this computer has what the webview window is
 	// drawn by. nil says it does.
 	WebviewReady func() bool
-	// Server is the server this window is one of several of, nil for an
-	// application of its own; Serves says that this one is that server, and
-	// has no window.
-	Server *ServerAddress
+	// Serves says that this is a server several people share, with no window
+	// (internal/server).
 	Serves bool
+	// Programs says which programs a notification may run, any when it has no rule. A
+	// server given none runs nothing.
+	Programs engine.Programs
 	// Instead is why the native window opens where the webview's was to.
 	Instead windowpref.Instead
 	// Started, when given, runs once the application has started and before
@@ -83,10 +84,23 @@ func New(opts Options) (*App, *Lifecycle) {
 	a.dataDir = dir
 	a.serviceCfg = svcCfg
 	a.trayIcons = trayIcons{png: opts.TrayPNG, ico: opts.TrayICO}
+	a.programs = opts.Programs
 	a.window.running, a.window.webview = windowpref.Window(opts.Window), opts.Webview
 	a.window.ready, a.window.instead = opts.WebviewReady, opts.Instead
 	a.window.handOver = opts.HandOver && opts.Webview
-	a.server, a.serves = opts.Server, opts.Serves
+	switch {
+	case opts.Serves:
+		a.serves, a.shared = true, &served{localDocuments: localDocuments{a}}
+		if a.programs.Check == nil {
+			a.programs.Check = func(string) error { return errors.New("this server runs no program") }
+		}
+	case a.window.running == windowpref.Native && CanJoin:
+		// The classic window works on this computer's own documents, always.
+		if at, ok := loadConnection(dir); ok {
+			a.team = newTeamWindow(a, at)
+			a.shared = teamDocs{a.team}
+		}
+	}
 	return a, &Lifecycle{a: a, started: opts.Started}
 }
 
@@ -260,13 +274,6 @@ func (l *Lifecycle) CheckTarget(ctx context.Context, address string) TargetCheck
 	return l.a.checkTarget(ctx, address)
 }
 
-// DetectTargets asks addresses what they are, each told as its fate is known:
-// with the identifiers profile names ("" for the defaults), or with every one
-// the person keeps when it is nil.
-func (l *Lifecycle) DetectTargets(ctx context.Context, addresses []string, profile *string, found func(FoundTarget)) error {
-	return l.a.detectTargets(ctx, addresses, profile, found)
-}
-
 // BindPreset binds a preset to a target with the target's identifiers, as
 // pollingStore.bindPreset does.
 func (l *Lifecycle) BindPreset(file, target string) (storage.Session, error) {
@@ -275,25 +282,6 @@ func (l *Lifecycle) BindPreset(file, target string) (storage.Session, error) {
 		return storage.Session{}, err
 	}
 	return l.a.PresetBind(file, target, version, conn)
-}
-
-// SnmpIdentifiers is the SNMP section of the settings, opened: the default
-// identifiers, the credential profiles and which targets each is given. An
-// error when the stored credentials cannot be opened, and the window then
-// edits none of them: saving blanks would overwrite what is sealed.
-func (l *Lifecycle) SnmpIdentifiers() (SnmpIdentifiers, error) { return l.a.snmpIdentifiers() }
-
-// SaveSnmpIdentifiers writes them sealed, every profile held to CheckProfile,
-// and has the sessions and the trap listener follow them.
-func (l *Lifecycle) SaveSnmpIdentifiers(ids SnmpIdentifiers) (SnmpSaved, error) {
-	return l.a.saveSnmpIdentifiers(ids)
-}
-
-// TestRequestWith is the request testing target is sent as with identifiers
-// not saved yet, given opened: over the defaults' transport, or the
-// target's own when ownTransport.
-func (l *Lifecycle) TestRequestWith(target, version, community string, v3 V3Block, ownTransport bool) snmp.TestRequest {
-	return l.a.testRequestWith(target, version, community, v3, ownTransport)
 }
 
 // StartPolling starts what the Monitor tab's form asks for, as the webview's
@@ -319,28 +307,6 @@ func (l *Lifecycle) RecentHistory(n int) ([]map[string]any, error) {
 // listening for notifications, which the header shows.
 func (l *Lifecycle) TrapListenerRunning() bool {
 	return l.a.host != nil && l.a.host.TrapListenerRunning()
-}
-
-// ListenForTraps starts the trap listener of the supervision this window
-// drives, as the Traps tab's button does: on the settings' port, hearing the
-// SNMPv3 users they accept (trapUsers), opened. Identifiers that cannot be
-// opened refuse it, rather than starting a listener deaf to every v3 device.
-func (l *Lifecycle) ListenForTraps() (snmp.TrapListenerInfo, error) {
-	ids, err := l.a.snmpIdentifiers()
-	if err != nil {
-		return snmp.TrapListenerInfo{}, err
-	}
-	return l.a.StartTrapListener(snmp.TrapListenerRequest{Port: l.a.windowSettings().TrapPort, Users: trapUsers(ids)})
-}
-
-// Discover scans a network with the identifiers chosen, each profile by its ID
-// and "" for the default ones, and says which each device answered to.
-func (l *Lifecycle) Discover(cidr string, profiles []string, timeout int) ([]snmp.DiscoveryResult, error) {
-	creds, port, err := l.a.discoverCredentials(cidr, profiles, timeout)
-	if err != nil {
-		return nil, err
-	}
-	return l.a.snmpClient.DiscoverWith(strings.TrimSpace(cidr), creds, port, timeout), nil
 }
 
 // MapPorts maps a switch's ports, with the ARP caches of the gateways named,
@@ -377,12 +343,6 @@ func (l *Lifecycle) Claim() (release func(), err error) {
 	return release, err
 }
 
-// TargetOverrides is what a target's overrides form shows, its credentials
-// opened; refused when they cannot be.
-func (l *Lifecycle) TargetOverrides(address string) (TargetOverrides, error) {
-	return l.a.targetOverrides(address)
-}
-
 // AddSimulatedTarget makes a simulated device a target, as the webview's
 // "Add as target" does (addDeviceAsTarget).
 func (l *Lifecycle) AddSimulatedTarget(id string) (SimulatedTarget, error) {
@@ -416,18 +376,6 @@ func (l *Lifecycle) TargetSimulatedNetwork(name string) ([]string, error) {
 // simulator model, as the webview's recordRequest asks it.
 func (l *Lifecycle) RecordSimulatedDevice(target, name, description, vendor, category string) (SimulatorModelImportResult, error) {
 	return l.a.recordSimulatedDevice(target, name, description, vendor, category)
-}
-
-// SetTargetOverride replaces a target's overrides, its credentials sealed
-// before anything is written.
-func (l *Lifecycle) SetTargetOverride(address string, o TargetOverride) error {
-	return l.a.setTargetOverride(address, o)
-}
-
-// SaveTargetAsProfile makes a credential profile of what a target
-// authenticates with and gives it the target, with transport as its own.
-func (l *Lifecycle) SaveTargetAsProfile(address string, p CredentialProfile, transport TargetOverride) (SnmpSaved, error) {
-	return l.a.saveTargetAsProfile(address, p, transport)
 }
 
 // WriteRow writes a conceptual row's varbinds in one SET to the one target

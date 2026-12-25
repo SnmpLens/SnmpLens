@@ -1,4 +1,4 @@
-//go:build bindings && !nowebview
+//go:build bindings && !nowebview && !serveronly
 
 package main
 

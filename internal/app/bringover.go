@@ -28,8 +28,8 @@ func (a *App) InterfaceBringOver(before map[string]string) (bool, error) {
 	if !windowpref.Load(a.dataDir).Owed {
 		return false, nil
 	}
-	settingsMu.Lock()
-	defer settingsMu.Unlock()
+	a.settingsMu.Lock()
+	defer a.settingsMu.Unlock()
 	held, err := a.StateLoad()
 	if err != nil {
 		return false, err

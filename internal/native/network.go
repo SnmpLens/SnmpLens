@@ -24,7 +24,7 @@ import (
 // a switch's ports and the network's map, each device asked with its own
 // identifiers, and the targets a device found is added to.
 type networkSource interface {
-	Discover(cidr string, profiles []string, timeout int) ([]snmp.DiscoveryResult, error)
+	Discover(ctx context.Context, cidr string, profiles []string, timeout int, progress func(snmp.Scanned)) ([]snmp.DiscoveryResult, error)
 	Ping(ctx context.Context, o network.PingOptions, each func(network.PingReply)) (network.PingResult, error)
 	NetworkTraceroute(target string) ([]network.TracerouteHop, error)
 	MapPorts(sw string, gateways []string, resolveNames bool) (portmap.Map, error)
@@ -128,10 +128,7 @@ func (p *networkPage) ensure() {
 // netProgress is what the scans running say of themselves, as their events
 // arrive: kept by the model, read by the page.
 type netProgress struct {
-	disc struct {
-		Current, Total int
-		IP             string
-	}
+	disc  snmp.Scanned
 	hops  []network.TracerouteHop
 	ports *app.PortMapProgress
 }
@@ -258,10 +255,17 @@ func (u *ui) startScan() {
 		return
 	}
 	p.scanning, p.results, p.scanned = true, nil, false
-	u.m.clearNetProgress(func(n *netProgress) { n.disc.Current, n.disc.Total, n.disc.IP = 0, 0, "" })
+	u.m.setNetProgress(func(n *netProgress) { n.disc = snmp.Scanned{} })
 	timeout := scanTimeouts[p.timeout.Selected]
 	go func() {
-		results, err := u.app.Discover(cidr, profiles, timeout)
+		results, err := u.app.Discover(context.Background(), cidr, profiles, timeout, func(s snmp.Scanned) {
+			u.m.setNetProgress(func(n *netProgress) {
+				// Said from several goroutines: the count never goes back.
+				if s.Current >= n.disc.Current {
+					n.disc = s
+				}
+			})
+		})
 		u.m.post(func() {
 			p.scanning, p.results, p.scanned = false, results, true
 			p.version++
@@ -380,7 +384,7 @@ func (u *ui) traceUpdate(gtx C) {
 	}
 	p.tracing, p.hops = true, nil
 	p.hopVersion++
-	u.m.clearNetProgress(func(n *netProgress) { n.hops = nil })
+	u.m.setNetProgress(func(n *netProgress) { n.hops = nil })
 	go func() {
 		hops, err := u.app.NetworkTraceroute(target)
 		u.m.post(func() {
@@ -404,8 +408,6 @@ func (m *model) onNetEvent(name string, data any) {
 	m.mu.Lock()
 	n := &m.net
 	switch name {
-	case "discoveryProgress":
-		_ = readJSON(data, &n.disc)
 	case "tracerouteProgress":
 		var hop network.TracerouteHop
 		if readJSON(data, &hop) == nil {
@@ -430,9 +432,11 @@ func (m *model) netProgressNow() netProgress {
 	return n
 }
 
-// clearNetProgress forgets what a scan said before it starts again.
-func (m *model) clearNetProgress(f func(*netProgress)) {
+// setNetProgress changes what the scans say of themselves: what one says as it goes, or
+// nothing before it starts again.
+func (m *model) setNetProgress(f func(*netProgress)) {
 	m.mu.Lock()
 	f(&m.net)
 	m.mu.Unlock()
+	m.invalidate()
 }

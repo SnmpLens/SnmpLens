@@ -1,7 +1,9 @@
 package snmp
 
 import (
+	"context"
 	"strings"
+	"sync/atomic"
 	"testing"
 
 	"SnmpLens/pkg/simulator"
@@ -75,13 +77,16 @@ func TestDiscoveryFindsTheSimulatedDevices(t *testing.T) {
 	simtest.Start(t, simulator.Device{Address: server, Port: port, Name: "scan-server"})
 	simtest.Start(t, simulator.Device{Address: sw, Port: port, Name: "scan-switch", Model: "cisco-catalyst-24"})
 
-	// Headless: the scan reports its progress to a window only when there is one.
-	c := NewClient()
 	found := map[string]DiscoveryResult{}
-	for _, r := range c.Discover("127.0.0.0/29", "public", "v2c", port, 1, V3Params{}) {
+	var said atomic.Int64
+	for _, r := range NewClient().DiscoverWith(context.Background(), "127.0.0.0/29", []DiscoveryCredential{{Community: "public", Version: "v2c"}}, port, 1,
+		func(s Scanned) { said.Add(1) }) {
 		if r.Reachable {
 			found[r.IP] = r
 		}
+	}
+	if said.Load() != 6 {
+		t.Errorf("a scan of 6 addresses said %d", said.Load())
 	}
 	// The vendor is the sysObjectID's enterprise, named by IANA's registry.
 	for ip, want := range map[string][3]string{

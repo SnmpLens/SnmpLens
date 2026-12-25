@@ -83,11 +83,25 @@ func execStartPath(s string) string {
 	return ""
 }
 
-// unitFile is the service's unit: its own system user, the right to listen on
-// ports below 1024 — the trap port, 162 — and nothing else, and the rest of
-// the system out of reach.
-func unitFile(exe string) string {
-	return fmt.Sprintf(`# Written by SnmpLens (service install). Installing again rewrites it.
+// unit is a service of SnmpLens's as systemd runs it: a system user of its own, the
+// right to listen on ports below 1024 — the trap port, 162 — and nothing else, and the
+// rest of the system out of reach.
+type unit struct {
+	// about is what systemd calls it, by the command that writes it.
+	about, by string
+	// command is what it runs, already quoted.
+	command string
+	user    string
+	// state is its directory below /var/lib, and run the one below /run, "" for none.
+	state, run string
+}
+
+func (u unit) file() string {
+	run := ""
+	if u.run != "" {
+		run = "RuntimeDirectory=" + u.run + "\nRuntimeDirectoryMode=0755\nRuntimeDirectoryPreserve=yes\n"
+	}
+	return fmt.Sprintf(`# Written by SnmpLens (%s). Installing again rewrites it.
 [Unit]
 Description=%s
 Documentation=https://github.com/SnmpLens/SnmpLens
@@ -96,15 +110,12 @@ After=network-online.target
 
 [Service]
 Type=exec
-ExecStart=%s service run
+ExecStart=%s
 User=%s
 Group=%s
-StateDirectory=snmplens
+StateDirectory=%s
 StateDirectoryMode=0700
-RuntimeDirectory=snmplens
-RuntimeDirectoryMode=0755
-RuntimeDirectoryPreserve=yes
-AmbientCapabilities=CAP_NET_BIND_SERVICE
+%sAmbientCapabilities=CAP_NET_BIND_SERVICE
 CapabilityBoundingSet=CAP_NET_BIND_SERVICE
 NoNewPrivileges=yes
 ProtectSystem=strict
@@ -123,7 +134,13 @@ RestartSec=5
 
 [Install]
 WantedBy=multi-user.target
-`, DisplayName, quoteExec(exe), serviceUser, serviceUser)
+`, u.by, u.about, u.command, u.user, u.user, u.state, run)
+}
+
+// unitFile is the service's.
+func unitFile(exe string) string {
+	return unit{about: DisplayName, by: "service install", command: quoteExec(exe) + " service run",
+		user: serviceUser, state: "snmplens", run: "snmplens"}.file()
 }
 
 // quoteExec quotes a path for ExecStart when it needs it.
@@ -142,20 +159,20 @@ func systemctl(args ...string) error {
 	return nil
 }
 
-// ensureUser creates the service's system account if it is not there yet.
-func ensureUser() (uid, gid int, err error) {
-	if _, err := user.Lookup(serviceUser); err != nil {
+// ensureUser creates a service's system account if it is not there yet.
+func ensureUser(name, home string) (uid, gid int, err error) {
+	if _, err := user.Lookup(name); err != nil {
 		var unknown user.UnknownUserError
 		if !errors.As(err, &unknown) {
 			return 0, 0, err
 		}
 		out, err := exec.Command("useradd", "--system", "--user-group", "--no-create-home",
-			"--home-dir", dataDir, "--shell", "/usr/sbin/nologin", serviceUser).CombinedOutput()
+			"--home-dir", home, "--shell", "/usr/sbin/nologin", name).CombinedOutput()
 		if err != nil {
-			return 0, 0, fmt.Errorf("create the %s account: %v: %s", serviceUser, err, strings.TrimSpace(string(out)))
+			return 0, 0, fmt.Errorf("create the %s account: %v: %s", name, err, strings.TrimSpace(string(out)))
 		}
 	}
-	u, err := user.Lookup(serviceUser)
+	u, err := user.Lookup(name)
 	if err != nil {
 		return 0, 0, err
 	}
@@ -192,7 +209,7 @@ func Install(exe, bundlePath, dbPath, operator string) (Result, error) {
 	if err != nil {
 		return res, err
 	}
-	uid, gid, err := ensureUser()
+	uid, gid, err := ensureUser(serviceUser, dataDir)
 	if err != nil {
 		return res, err
 	}
@@ -309,9 +326,13 @@ func Uninstall(purge bool, exportDir string) error {
 		return err
 	}
 	_ = os.RemoveAll(runDir)
-	if out, err := exec.Command("userdel", serviceUser).CombinedOutput(); err != nil &&
+	return removeUser(serviceUser)
+}
+
+func removeUser(name string) error {
+	if out, err := exec.Command("userdel", name).CombinedOutput(); err != nil &&
 		!strings.Contains(string(out), "does not exist") {
-		return fmt.Errorf("remove the %s account: %v: %s", serviceUser, err, strings.TrimSpace(string(out)))
+		return fmt.Errorf("remove the %s account: %v: %s", name, err, strings.TrimSpace(string(out)))
 	}
 	return nil
 }
@@ -398,7 +419,7 @@ func Run(version string) error {
 		control = nil
 	}
 	h, err := headless.Start(headless.Options{DataDir: data, Version: version, Secrets: store, Control: control,
-		Programs: servicePrograms()})
+		Programs: ServicePrograms()})
 	if err != nil {
 		writeStatus(status, Status{State: "stopped", Version: version, Error: err.Error()})
 		return fmt.Errorf("SnmpLens could not start: %w", err)

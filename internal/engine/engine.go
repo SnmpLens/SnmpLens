@@ -102,9 +102,7 @@ func New(opts Options) *Engine {
 	eng.snmpClient = snmp.NewClient()
 	eng.snmpClient.SetEmitter(eng.emit)
 	if opts.Version != "" {
-		// The template vocabulary exposes the version; pkg/notify keeps it in a
-		// package var rather than importing pkg/updater for one string.
-		notify.AppVersion = opts.Version
+		notify.SetAppVersion(opts.Version) // the template vocabulary has it
 	}
 	return eng
 }

@@ -173,11 +173,9 @@ func (f *fakeNetwork) netCalls() []string {
 	return slices.Clone(f.netAsked)
 }
 
-func (f *fakeNetwork) Discover(cidr string, profiles []string, timeout int) ([]snmp.DiscoveryResult, error) {
+func (f *fakeNetwork) Discover(_ context.Context, cidr string, profiles []string, timeout int, progress func(snmp.Scanned)) ([]snmp.DiscoveryResult, error) {
 	f.note("discover " + cidr + " " + strings.Join(profiles, ",") + " " + strings.Repeat("s", timeout))
-	if f.emit != nil {
-		f.emit("discoveryProgress", map[string]any{"current": 2, "total": 3, "ip": "10.0.0.2"})
-	}
+	progress(snmp.Scanned{Current: 2, Total: 3, IP: "10.0.0.2"})
 	return []snmp.DiscoveryResult{
 		{IP: "10.0.0.1", SysName: "core", Vendor: "Cisco", SysObjectID: "1.3.6.1.4.1.9.1.1208", SysDescr: "=IOS", SysUpTime: "1d", ResponseTime: 12, Reachable: true},
 		{IP: "10.0.0.2", ResponseTime: 2000, Error: "timeout"},

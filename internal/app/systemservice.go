@@ -65,6 +65,8 @@ type serviceLink struct {
 	// own supervision. Never both.
 	client *remote.Client
 	eng    *engine.Engine
+	// failed is why eng opened nothing.
+	failed error
 	// local answers for eng to the other processes of this account: an AI
 	// agent's (internal/localctl). Closed before eng is.
 	local *remote.Server
@@ -141,6 +143,13 @@ func (a *App) startLink() {
 		// The server supervises: this window runs nothing beside it.
 		close(a.svc.done)
 		a.link.Set(a.team.client)
+		a.team.open()
+		return
+	}
+	if a.serves {
+		// It is the supervision, whatever else runs on this computer.
+		close(a.svc.done)
+		a.openLocal()
 		return
 	}
 	if c, reason, detail := a.dialService(); c != nil {
@@ -154,6 +163,9 @@ func (a *App) startLink() {
 
 // stopLink lets go of whatever the window drives, as it closes.
 func (a *App) stopLink() {
+	if a.team != nil {
+		a.team.link.Close()
+	}
 	if a.svc.stop != nil {
 		close(a.svc.stop)
 		<-a.svc.done
@@ -170,6 +182,8 @@ func (a *App) newLocalEngine() *engine.Engine {
 		Config:  a.serviceCfg,
 		Emitter: windowEmitter{a},
 		Version: a.GetAppVersion(),
+
+		Programs: a.programs,
 	})
 	eng.OnSessionsChanged(a.refreshTrayStatus)
 	return eng
@@ -180,8 +194,9 @@ func (a *App) newLocalEngine() *engine.Engine {
 // reason last set (ownsSupervision).
 func (a *App) openLocal() {
 	eng := a.newLocalEngine()
-	if err := eng.Open(); err != nil {
-		log.Printf("WARNING: %v", err)
+	failed := eng.Open()
+	if failed != nil {
+		log.Printf("WARNING: %v", failed)
 	}
 	a.svc.mu.Lock()
 	reason := a.svc.reason
@@ -201,7 +216,7 @@ func (a *App) openLocal() {
 		localctl.Serve(a.dataDir, local)
 	}
 	a.svc.mu.Lock()
-	a.svc.eng, a.svc.idle, a.svc.local = eng, idle, local
+	a.svc.eng, a.svc.failed, a.svc.idle, a.svc.local = eng, failed, idle, local
 	a.svc.mu.Unlock()
 	a.link.Set(eng)
 	a.refreshTrayStatus()

@@ -1016,7 +1016,7 @@ func (u *ui) saveDraft() {
 				u.m.tell(message{key: "native.dash.leftBoard", args: []any{"device", left[i]}}, kit.StateValue)
 			}
 			if len(made)+len(leaving) > 0 {
-				if err := u.m.reload(); err != nil {
+				if err := u.m.reload(false); err != nil {
 					u.m.tell(message{text: err.Error()}, kit.StateBad)
 				}
 			}

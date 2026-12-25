@@ -1,11 +1,13 @@
 package native
 
 import (
+	"context"
 	"errors"
 	"os"
 	"path/filepath"
 	"regexp"
 	"slices"
+	"strings"
 	"sync"
 	"testing"
 
@@ -40,18 +42,22 @@ func (f *fakeSnmp) SaveSnmpIdentifiers(ids app.SnmpIdentifiers) (app.SnmpSaved, 
 	return app.SnmpSaved{SessionsUpdated: 2, Trap: snmp.TrapListenerInfo{Users: 1, Restarted: true}}, nil
 }
 
-func (f *fakeSnmp) SettingsKeyStatus() app.SettingsKeyState { return f.keyState }
+func (f *fakeSnmp) IdentifiersKey() app.SettingsKeyState { return f.keyState }
 
-// TestRequestWith says, in the request's community, what it was built from.
-func (f *fakeSnmp) TestRequestWith(target, version, community string, v3 app.V3Block, own bool) snmp.TestRequest {
+// TestIdentifiers fails for 10.9.x.x, as an unreachable device does, and keeps what it
+// was asked with.
+func (f *fakeSnmp) TestIdentifiers(_ context.Context, t app.TestedIdentifiers) *snmp.BulkResult {
 	f.snmpMu.Lock()
 	defer f.snmpMu.Unlock()
 	how := "defaults"
-	if own {
+	if t.OwnTransport {
 		how = "own"
 	}
-	f.withAsked = append(f.withAsked, target+" "+version+" "+community+v3.User+" "+how)
-	return snmp.TestRequest{Target: target, Version: version, Community: community, Port: 161}
+	f.withAsked = append(f.withAsked, t.Target+" "+t.Version+" "+t.Community+t.V3.User+" "+how)
+	if strings.HasPrefix(t.Target, "10.9.") {
+		return &snmp.BulkResult{Target: t.Target, Error: "request timeout"}
+	}
+	return &snmp.BulkResult{Target: t.Target}
 }
 
 func (f *fakeSnmp) saves() []app.SnmpIdentifiers {

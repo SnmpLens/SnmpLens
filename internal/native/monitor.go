@@ -447,7 +447,7 @@ func (u *ui) monitorUpdate(gtx C, f frame) {
 				if err := u.app.MonitorDeleteSession(id); err != nil {
 					u.m.tell(message{text: err.Error()}, kit.StateBad)
 				}
-				if err := u.m.reload(); err != nil {
+				if err := u.m.reload(false); err != nil {
 					u.m.tell(message{text: err.Error()}, kit.StateBad)
 				}
 				u.m.post(func() {

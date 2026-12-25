@@ -6,486 +6,191 @@ import (
 	"errors"
 	"fmt"
 	"log"
-	"net"
 	"slices"
 	"strings"
 	"sync"
 	"time"
 
-	"github.com/gosnmp/gosnmp"
-
 	"SnmpLens/internal/accounts"
 	"SnmpLens/internal/engine"
 	"SnmpLens/internal/remote"
+	"SnmpLens/internal/team"
+	"SnmpLens/pkg/events"
+	"SnmpLens/pkg/monitor"
+	"SnmpLens/pkg/notify"
+	"SnmpLens/pkg/service"
 	"SnmpLens/pkg/snmp"
 	"SnmpLens/pkg/storage"
 )
 
-// The server several people share (design/server.md): this same application with
-// no window, which supervises, holds the identifiers and asks the devices, and
-// answers the windows that log in. A window names a target; who it is asked as
-// is worked out here, and no identifiers ever leave.
+// The server several people share (design/server.md): this same application with no
+// window, which supervises, holds the identifiers and asks the devices, and answers
+// the windows of those it let in. A window names a target; whom it is asked as is
+// worked out here, and no identifiers ever leave.
+//
+// internal/server lets people in and says who may call what. What is answered to
+// whom is decided here: somebody held to some groups of targets is answered of
+// those and of nothing else, whatever they ask.
 
-// personal are the fields of the settings document that are a person's and not
-// the team's: they stay on their computer.
-var personal = []string{"theme", "locale", "autoGetEnabled", "autoFillSetEnabled", "skipSetConfirm", "monitor", "traps", "updates"}
+// TeamServer is the application as a server.
+type TeamServer struct {
+	a     *App
+	docs  *served
+	names keptNames
+	say   func(event string, data ...any)
+	stop  chan struct{}
+	// working are the goroutines Stop ends.
+	working sync.WaitGroup
 
-// teamDocs are the documents a team shares: the settings, less what is personal
-// and with no credential, and the network maps.
-var teamDocs = []string{"settings", "snmplens_native_maps"}
-
-// needs is the least role each method asks for. A method that is not here is
-// refused to everybody, whatever is added to the server later.
-var needs = map[string]accounts.Role{
-	"MonitorRunning": accounts.Reader, "MonitorLoadSessions": accounts.Reader, "MonitorLoadSessionData": accounts.Reader,
-	"MonitorLoadHistoricalData": accounts.Reader, "MonitorGetStats": accounts.Reader, "MonitorLoadBuckets": accounts.Reader,
-	"MonitorLoadSeries": accounts.Reader, "MonitorLoadStates": accounts.Reader, "OpenAlerts": accounts.Reader,
-	"EventsQuery": accounts.Reader, "EventsPayload": accounts.Reader, "EventsCounts": accounts.Reader,
-	"LoadHistory": accounts.Reader, "RecentHistory": accounts.Reader, "CountHistory": accounts.Reader,
-	"NotifyListSinks": accounts.Reader, "NotifyListRoutes": accounts.Reader, "NotifyListDeliveries": accounts.Reader,
-	"NotifyTemplateVariables": accounts.Reader, "NotifyDefaultBody": accounts.Reader, "NotifyProgramRules": accounts.Reader,
-	"NotifyValidateTemplate": accounts.Reader, "TrapListenerRunning": accounts.Reader, "TrapListenerEngineID": accounts.Reader,
-	"TeamDocuments": accounts.Reader,
-	"DeviceMany":    accounts.Reader, "DeviceRows": accounts.Reader, "DevicePage": accounts.Reader, "DeviceNext": accounts.Reader,
-	"DeviceRecord": accounts.Reader, "DeviceAsk": accounts.Reader,
-
-	"EventsAck": accounts.Operator, "EventsAckAll": accounts.Operator, "SaveHistoryEntry": accounts.Operator,
-	"DeleteHistoryEntry": accounts.Operator, "Journal": accounts.Operator,
-	"MonitorCreateSession": accounts.Operator, "MonitorCreate": accounts.Operator, "MonitorCreatePresetSession": accounts.Operator,
-	"MonitorStart": accounts.Operator, "MonitorStop": accounts.Operator, "MonitorSetBoard": accounts.Operator,
-	"MonitorAcceptSlow": accounts.Operator, "MonitorUpdateConnection": accounts.Operator, "TeamChange": accounts.Operator,
-
-	"MonitorDeleteSession": accounts.Admin, "MonitorCleanup": accounts.Admin, "EventsDelete": accounts.Admin, "EventsClear": accounts.Admin,
-	"DeleteHistoryEntries": accounts.Admin, "ClearHistory": accounts.Admin,
-	"NotifySaveSink": accounts.Admin, "NotifyClearSinkSecret": accounts.Admin, "NotifyDeleteSink": accounts.Admin,
-	"NotifyTestSink": accounts.Admin, "NotifyPreviewTemplate": accounts.Admin, "NotifySaveRoute": accounts.Admin,
-	"NotifyDeleteRoute": accounts.Admin, "NotifyRetryDelivery": accounts.Admin, "NotifyTryRules": accounts.Admin, "NotifySendTrial": accounts.Admin,
-	changesWhoIsAsked:   accounts.Admin,
-	"StartTrapListener": accounts.Admin, "UpdateTrapUsers": accounts.Admin, "StopTrapListener": accounts.Admin,
+	mu sync.Mutex
+	// sessions has the targets of each monitoring session, which never change.
+	sessions map[string][]string
+	scopes   scopes
+	rounds   mapRounds
 }
 
-// changesWhoIsAsked is no method: it is the right to say which addresses are
-// asked and with which identifiers. Somebody who may add an address may add
-// their own computer's, and is then sent the community the server uses.
-const changesWhoIsAsked = "changes who is asked"
-
-// arranged are the fields of the settings that name and arrange the targets and
-// do nothing else; every other one is an administrator's.
-var arranged = []string{"targetGroups", "targetGroupAssignments", "targetLocations"}
-
-// ErrNotListed is a device asked that is not one of the team's targets.
-var ErrNotListed = errors.New("this address is not one of the server's targets")
-
-// listed says target is one of them. Any other address would be asked with the
-// default identifiers, which is to give them to whoever answers there.
-func listed(d settingsDoc, target string) bool {
-	var list string
-	field(d, &list, "targets")
-	return slices.ContainsFunc(parseTargets(list), func(t Target) bool { return t.Address == target })
+// serverSettings are the fields of the settings that are the server's own.
+type serverSettings struct {
+	// Name is what the administrators call it.
+	Name string `json:"name,omitempty"`
+	// Follow lets a map ask the neighbours that are no target, with the default
+	// identifiers.
+	Follow bool `json:"follow,omitempty"`
 }
 
-// ErrNotYours is a call a role does not go as far as.
-var ErrNotYours = errors.New("your account may not do this")
+// maxServerName is how long a server's name may be, in characters.
+const maxServerName = 60
 
-// Team is what a server answers beside the supervision's own methods: the
-// documents a team shares, and the devices.
-type Team struct {
-	a   *App
-	say func(name string, data ...any)
-
-	mu      sync.Mutex
-	version int
+func (t *TeamServer) settings() serverSettings {
+	var s serverSettings
+	field(t.a.loadSettings(), &s, "server")
+	s.Name = cutRunes(strings.TrimSpace(s.Name), maxServerName)
+	return s
 }
 
-// TeamDocuments are the documents shared, and which writing of them they are.
-type TeamDocuments struct {
-	Version int               `json:"version"`
-	Docs    map[string]string `json:"docs"`
-}
+// Name is what the administrators call the server, "" when they have not said.
+func (t *TeamServer) Name() string { return t.settings().Name }
 
-func (t *Team) TeamDocuments() (TeamDocuments, error) {
-	t.mu.Lock()
-	defer t.mu.Unlock()
-	docs, err := t.a.StateLoad()
+// Serve makes a server of an application started with Options.Serves: its documents
+// are the team's, its trap listener listens, and what is past its retention goes.
+// say tells the windows of something.
+func (l *Lifecycle) Serve(say func(event string, data ...any)) (*TeamServer, error) {
+	a := l.a
+	docs, ok := a.shared.(*served)
+	if !ok {
+		return nil, errors.New("this application was not started as a server")
+	}
+	a.svc.mu.Lock()
+	failed := a.svc.failed
+	a.svc.mu.Unlock()
+	if failed != nil {
+		return nil, fmt.Errorf("nothing can be supervised here: %w", failed)
+	}
+	names, err := a.keptNames()
 	if err != nil {
-		return TeamDocuments{}, err
+		// Without it the identifiers cannot be read either, and nothing could be
+		// asked of anything.
+		return nil, fmt.Errorf("the identifiers cannot be kept here: %w", err)
 	}
-	out := TeamDocuments{Version: t.version, Docs: map[string]string{}}
-	for _, key := range teamDocs {
-		raw, ok := docs[key]
-		if !ok {
-			continue
-		}
-		if key == "settings" {
-			if raw, err = shareable(raw); err != nil {
-				return out, err
-			}
-		}
-		out.Docs[key] = raw
+	if err := docs.adopt(); err != nil {
+		return nil, fmt.Errorf("the server's documents cannot be used: %w", err)
 	}
-	return out, nil
-}
-
-// shareable is the settings with no credential and nothing personal.
-func shareable(raw string) (string, error) {
-	var m map[string]any
-	if err := json.Unmarshal([]byte(raw), &m); err != nil {
-		return "", err
-	}
-	for _, s := range credentialSlots(m) {
-		s.set("")
-	}
-	for _, k := range personal {
-		delete(m, k)
-	}
-	b, err := json.Marshal(m)
-	return string(b), err
-}
-
-// TeamChange makes a change to one of them, and says which writing it now is.
-// No credential is changed so, nor anything personal.
-func (t *Team) TeamChange(ctx context.Context, key string, c docChange) (int, error) {
-	if !slices.Contains(teamDocs, key) {
-		return 0, fmt.Errorf("%q is not a document a team shares", key)
-	}
-	t.mu.Lock()
-	defer t.mu.Unlock()
-	docs, err := t.a.StateLoad()
-	if err != nil {
-		return t.version, err
-	}
-	if key == "settings" {
-		for _, k := range personal {
-			delete(c.Patch, k)
-		}
-		reaches := slices.ContainsFunc(c.Targets, func(x lineChange) bool { return x.Line == "" || !listed(t.a.loadSettings(), x.Address) })
-		for k := range c.Patch {
-			reaches = reaches || !slices.Contains(arranged, k)
-		}
-		if reaches {
-			if err := remote.GuestOf(ctx).Allow(changesWhoIsAsked); err != nil {
-				return t.version, ErrNotYours
-			}
-		}
-		for _, s := range credentialSlots(c.Patch) {
-			if s.get() != nil {
-				return t.version, errors.New("identifiers are not changed through this")
-			}
-		}
-	}
-	value, err := c.on(docs[key])
-	if err != nil {
-		return t.version, err
-	}
-	if err := t.a.StateSave(key, value); err != nil {
-		return t.version, err
-	}
-	t.version++
-	t.say("team:documents", t.version)
-	return t.version, nil
-}
-
-// DeviceQuestion is what a window may say of how a device is asked: which one,
-// how long, how many times, and in which VLAN's context. Not as whom.
-type DeviceQuestion struct {
-	Target  string `json:"target"`
-	OID     string `json:"oid,omitempty"`
-	Timeout int    `json:"timeout,omitempty"`
-	Retries int    `json:"retries"`
-	VLAN    int    `json:"vlan,omitempty"`
-}
-
-func (t *Team) request(q DeviceQuestion) (snmp.SnmpRequest, error) {
-	d := t.a.loadSettings()
-	if !listed(d, q.Target) {
-		return snmp.SnmpRequest{}, fmt.Errorf("%s: %w", q.Target, ErrNotListed)
-	}
-	r, err := t.a.snmpRequest(targetIdentity(d, q.Target), []string{q.Target})
-	if err != nil {
-		return r, err
-	}
-	r.OID, r.Retries = q.OID, q.Retries
-	if q.Timeout > 0 {
-		r.Timeout = q.Timeout
-	}
-	if q.VLAN > 0 {
-		r = inVLAN(r, q.VLAN)
-	}
-	return r, nil
-}
-
-// DeviceValues are the objects asked of one device.
-type DeviceValues struct {
-	Results map[string]*snmp.Wire `json:"results"`
-	Errors  map[string]string     `json:"errors,omitempty"`
-	TookMs  int64                 `json:"tookMs"`
-}
-
-func (t *Team) DeviceMany(ctx context.Context, q DeviceQuestion, oids []string) (DeviceValues, error) {
-	r, err := t.request(q)
-	if err != nil {
-		return DeviceValues{}, err
-	}
-	out := DeviceValues{Results: map[string]*snmp.Wire{}}
-	for _, m := range t.a.snmpClient.GetMany(ctx, r.Targets, oids, r.Community, r.Version, r.Port, r.Timeout, r.Retries, r.V3) {
-		out.Errors, out.TookMs = m.Errors, m.ResponseTimeMs
-		for oid, v := range m.Results {
-			out.Results[oid] = snmp.ToWire(v)
-		}
-	}
-	return out, nil
-}
-
-// DeviceRow is a row of a table.
-type DeviceRow struct {
-	Instance string                `json:"i"`
-	Cells    map[string]*snmp.Wire `json:"c"`
-}
-
-// DevicePart is what was read before what stopped it, which comes with it: an
-// error alone would lose the rest.
-type DevicePart struct {
-	Rows []DeviceRow  `json:"rows,omitempty"`
-	List []*snmp.Wire `json:"list,omitempty"`
-	More bool         `json:"more,omitempty"`
-	Why  string       `json:"why,omitempty"`
-}
-
-func why(err error) string {
+	t := &TeamServer{a: a, docs: docs, names: names, say: say, stop: make(chan struct{}), sessions: map[string][]string{}}
+	t.rounds.load(docs.localDocuments)
+	docs.mu.Lock()
+	docs.tell = func(r *rewritten) { say(team.EventEdited, r) }
+	docs.mu.Unlock()
+	// The listener has started with the users it was last given.
+	ids, err := a.snmpIdentifiers()
 	if err == nil {
-		return ""
+		_, err = a.UpdateTrapUsers(trapUsers(ids))
 	}
-	return err.Error()
-}
-
-func (t *Team) DeviceRows(ctx context.Context, q DeviceQuestion, columns []string, after string, limit int) (DevicePart, error) {
-	r, err := t.request(q)
 	if err != nil {
-		return DevicePart{}, err
+		log.Printf("server: the SNMPv3 users notifications are heard from could not be given: %v", err)
 	}
-	rows, more, err := t.a.snmpClient.TableRows(ctx, r, columns, after, limit)
-	out := DevicePart{More: more, Why: why(err)}
-	for _, row := range rows {
-		cells := make(map[string]*snmp.Wire, len(row.Cells))
-		for k, v := range row.Cells {
-			cells[k] = snmp.ToWire(v)
-		}
-		out.Rows = append(out.Rows, DeviceRow{row.Instance, cells})
-	}
-	return out, nil
+	t.working.Go(t.cleanUp)
+	t.working.Go(t.keep)
+	return t, nil
 }
 
-func (t *Team) DevicePage(ctx context.Context, q DeviceQuestion, after string, limit int) (DevicePart, error) {
-	r, err := t.request(q)
-	if err != nil {
-		return DevicePart{}, err
-	}
-	list, more, err := t.a.snmpClient.WalkPage(ctx, r, after, limit)
-	return DevicePart{List: wires(list), More: more, Why: why(err)}, nil
+// serverConfig is what a server supervises with: it is there for what nobody is
+// there for.
+func (a *App) serverConfig() service.Config {
+	c := a.serviceCfg
+	c.RunInBackground, c.StartHidden = false, false
+	c.AutoStartTrapListener, c.AutoResumeMonitors, c.AuditFailedSets = true, true, true
+	c.TrapPort = a.windowSettings().TrapPort
+	return c
 }
 
-func (t *Team) DeviceNext(ctx context.Context, q DeviceQuestion, oids []string) ([]*snmp.Wire, error) {
-	r, err := t.request(q)
-	if err != nil {
-		return nil, err
-	}
-	list, err := t.a.snmpClient.NextOf(ctx, r, oids)
-	return wires(list), err
+// Stop ends what it does by itself. The application is stopped as any other.
+func (t *TeamServer) Stop() {
+	close(t.stop)
+	t.working.Wait()
+	t.keepRounds()
 }
 
-func wires(list []*snmp.Result) []*snmp.Wire {
-	out := make([]*snmp.Wire, len(list))
-	for i, r := range list {
-		out[i] = snmp.ToWire(r)
-	}
-	return out
-}
-
-// perPart is how many varbinds of a walk go together.
-const perPart = 200
-
-// DeviceRecord walks roots, no more than most varbinds under each when most is
-// not 0, and gives them as they come.
-func (t *Team) DeviceRecord(ctx context.Context, q DeviceQuestion, roots []string, part func([]snmp.WirePDU)) error {
-	r, err := t.request(q)
-	if err != nil {
-		return err
-	}
-	var held []snmp.WirePDU
-	err = t.a.snmpClient.Record(ctx, r, roots, func(p gosnmp.SnmpPDU) error {
-		if held = append(held, snmp.ToWirePDU(p)); len(held) == perPart {
-			part(held)
-			held = nil
-		}
-		return nil
-	})
-	if len(held) > 0 {
-		part(held)
-	}
-	return err
-}
-
-// DeviceOp is an operation of the Operations tab asked of one device.
-type DeviceOp struct {
-	Kind           string `json:"kind"`
-	After          string `json:"after,omitempty"`
-	NonRepeaters   int    `json:"nonRepeaters,omitempty"`
-	MaxRepetitions int    `json:"maxRepetitions,omitempty"`
-}
-
-// DeviceNews is where it is: how many requests left and were answered since the
-// last, and what a walk read.
-type DeviceNews struct {
-	Sent, Answered int
-	Read           []*snmp.Wire
-}
-
-// DeviceAnswer is what it gave.
-type DeviceAnswer struct {
-	Result  *snmp.Wire `json:"result,omitempty"`
-	Error   string     `json:"error,omitempty"`
-	TookMs  int64      `json:"tookMs"`
-	Partial string     `json:"partial,omitempty"`
-}
-
-// newsEvery is how often a window is told where an operation is: a walk of
-// forty thousand objects is as many calls of Read.
-const newsEvery = 100 * time.Millisecond
-
-// DeviceAsk runs a GET, a GETNEXT, a GETBULK or a walk. A SET is no part of it.
-func (t *Team) DeviceAsk(ctx context.Context, q DeviceQuestion, op DeviceOp, news func(DeviceNews)) (DeviceAnswer, error) {
-	r, err := t.request(q)
-	if err != nil {
-		return DeviceAnswer{}, err
-	}
-	var (
-		mu   sync.Mutex
-		n    DeviceNews
-		last time.Time
-	)
-	tell := func(change func()) {
-		mu.Lock()
-		defer mu.Unlock()
-		change()
-		if now := time.Now(); now.Sub(last) >= newsEvery {
-			news(n)
-			n, last = DeviceNews{}, now
+// keep writes from time to time what the devices of the maps said last.
+func (t *TeamServer) keep() {
+	for {
+		select {
+		case <-t.stop:
+			return
+		case <-time.After(mapKeepEvery):
+			t.keepRounds()
 		}
 	}
-	w := &snmp.Watch{
-		Context:  func(string) context.Context { return ctx },
-		Sent:     func(string) { tell(func() { n.Sent++ }) },
-		Answered: func(string) { tell(func() { n.Answered++ }) },
-	}
-	var got []*snmp.BulkResult
-	switch op.Kind {
-	case OpGet:
-		got = t.a.snmpClient.GetWatched(r, w)
-	case OpGetNext:
-		got = t.a.snmpClient.GetNextWatched(r, w)
-	case OpGetBulk:
-		got = t.a.snmpClient.GetBulkWatched(snmp.GetBulkRequest{SnmpRequest: r, NonRepeaters: op.NonRepeaters, MaxRepetitions: op.MaxRepetitions}, w)
-	case OpWalk:
-		// What is read goes with the news, once: the answer says only how it
-		// ended.
-		w.Read = func(_ string, x *snmp.Result) { tell(func() { n.Read = append(n.Read, snmp.ToWire(x)) }) }
-		got = t.a.snmpClient.WalkWatched(r, map[string]string{q.Target: op.After}, w)
-	default:
-		return DeviceAnswer{}, fmt.Errorf("no operation %q", op.Kind)
-	}
-	mu.Lock()
-	news(n)
-	mu.Unlock()
-	if len(got) != 1 {
-		return DeviceAnswer{}, errors.New("the device was not asked")
-	}
-	a := DeviceAnswer{Error: got[0].Error, TookMs: got[0].ResponseTimeMs, Partial: got[0].Partial, Result: snmp.ToWire(got[0].Result)}
-	if op.Kind == OpWalk && a.Result != nil {
-		a.Result.List = nil
-	}
-	return a, nil
 }
 
-// teamHost is the supervision as a window may drive it: what it makes is polled
-// with the identifiers kept here.
-type teamHost struct {
-	remote.Host
-	a *App
-}
-
-func (h teamHost) identify(targets []string, version *string, conn *engine.MonitorConnection) error {
-	if len(targets) == 0 {
-		return ErrNoTargets
-	}
-	d := h.a.loadSettings()
-	for _, t := range targets {
-		if !listed(d, t) {
-			return fmt.Errorf("%s: %w", t, ErrNotListed)
-		}
-	}
-	of := identitiesOf(d)
-	id := of(targets[0])
-	for _, t := range targets[1:] {
-		if x := of(t); x.Ref != id.Ref {
-			return errors.New("a session is asked with one set of identifiers")
-		}
-	}
-	id, err := h.a.open(id)
-	if err != nil {
-		return err
-	}
-	*version, *conn = id.connection()
-	return nil
-}
-
-func (h teamHost) MonitorCreate(d engine.SessionDraft) (string, error) {
-	if err := h.identify(d.Targets, &d.SnmpVersion, &d.Conn); err != nil {
-		return "", err
-	}
-	return h.Host.MonitorCreate(d)
-}
-
-func (h teamHost) MonitorCreatePresetSession(d engine.SessionDraft) (storage.Session, error) {
-	if err := h.identify(d.Targets, &d.SnmpVersion, &d.Conn); err != nil {
-		return storage.Session{}, err
-	}
-	return h.Host.MonitorCreatePresetSession(d)
-}
-
-// ServeTeam answers the windows that log in on l, until it is closed.
-func (l *Lifecycle) ServeTeam(listener net.Listener, book *accounts.Book, version string) error {
-	srv := remote.NewServer(teamHost{l.a.host, l.a}, version)
-	srv.Also(&Team{a: l.a, say: srv.Emit})
-	l.a.desk = teamDesk{l.a.desk, srv}
-	return srv.ServeTeam(listener, func(who remote.Login) (remote.Guest, error) {
-		role, err := book.Enter(who.User, who.Password)
-		if err != nil {
-			log.Printf("server: %q was refused", strings.ToValidUTF8(who.User, "?"))
-			return remote.Guest{}, err
-		}
-		log.Printf("server: %s came in, %s", who.User, role)
-		return remote.Guest{Name: who.User, Allow: func(method string) error {
-			if least, ok := needs[method]; !ok || !role.Covers(least) {
-				return fmt.Errorf("%s: %w", method, ErrNotYours)
+// cleanUp deletes what is older than the settings keep, at start and then each day:
+// a window does it when somebody asks, and a server runs for months.
+func (t *TeamServer) cleanUp() {
+	for {
+		if days := t.a.generalSettings().RetentionDays; days > 0 {
+			if n, err := t.a.host.MonitorCleanup(days); err != nil {
+				log.Printf("server: what is older than %d days could not be deleted: %v", days, err)
+			} else if n > 0 {
+				log.Printf("server: %d readings older than %d days were deleted", n, days)
 			}
-			return nil
-		}}, nil
-	})
+		}
+		select {
+		case <-t.stop:
+			return
+		case <-time.After(24 * time.Hour):
+		}
+	}
 }
 
-// teamDesk is the server's window: what the supervision says goes to those that
-// are connected.
-type teamDesk struct {
-	Desktop
-	srv *remote.Server
+// ServerEvents says which of the events of an application its windows are told:
+// what a person at a server's own window would see of the supervision, and never how
+// far a scan of somebody else is.
+func ServerEvents(event string) bool {
+	switch event {
+	case eventNewTrap, eventTrapError:
+		return true
+	}
+	return strings.HasPrefix(event, "monitor:") || strings.HasPrefix(event, "event:") || strings.HasPrefix(event, "team:")
 }
 
-func (d teamDesk) Emit(name string, data ...interface{}) { d.srv.Emit(name, data...) }
+const (
+	eventNewTrap   = "newTrap"
+	eventTrapError = "trapError"
+	// eventsChanged says that events were acknowledged, taken in charge or
+	// deleted, by whomever.
+	eventsChanged = "event:changed"
+)
 
-// NoDesktop is the window of an application that has none.
-type NoDesktop struct{}
+// NoDesktop is the window of an application that has none: Say, when there is one, is
+// told what the application would tell its window.
+type NoDesktop struct {
+	Say func(event string, data ...any)
+}
 
-func (NoDesktop) Emit(string, ...interface{})              {}
+func (d NoDesktop) Emit(event string, data ...any) {
+	if d.Say != nil {
+		d.Say(event, data...)
+	}
+}
 func (NoDesktop) OpenFile(FileDialog) (string, error)      { return "", nil }
 func (NoDesktop) OpenFiles(FileDialog) ([]string, error)   { return nil, nil }
 func (NoDesktop) OpenDirectory(FileDialog) (string, error) { return "", nil }
@@ -495,3 +200,643 @@ func (NoDesktop) Show()                                    {}
 func (NoDesktop) Hide()                                    {}
 func (NoDesktop) Quit()                                    {}
 func (NoDesktop) PreferDark(bool)                          {}
+
+// Hears says what of an event somebody is told, false for nothing of it.
+func (t *TeamServer) Hears(p team.Person, event string, data []any) ([]any, bool) {
+	if !ServerEvents(event) {
+		return nil, false
+	}
+	if event == team.EventEdited {
+		r, ok := data[0].(*rewritten)
+		if !ok {
+			return nil, false
+		}
+		return []any{t.told(r, sightOf(p))}, true
+	}
+	if !p.Scoped() {
+		return nil, true
+	}
+	s := t.scope(p)
+	if len(data) == 0 {
+		return nil, true // that something changed, and not what
+	}
+	switch d := data[0].(type) {
+	case monitor.Overrun:
+		return nil, s.hasAll(t.targetsOf(d.SessionID))
+	case events.Event:
+		return nil, s.concerns(d.Category, d.Source)
+	case map[string]any:
+		if event == eventNewTrap {
+			source, _ := d["source"].(string)
+			return nil, s.concerns(events.CategoryTrap, source)
+		}
+		session, _ := d["sessionId"].(string)
+		return nil, session != "" && s.hasAll(t.targetsOf(session))
+	}
+	return nil, false
+}
+
+// targetsOf are the devices a session asks, nil for one there is not.
+func (t *TeamServer) targetsOf(session string) []string {
+	t.mu.Lock()
+	of, ok := t.sessions[session]
+	t.mu.Unlock()
+	if ok {
+		return of
+	}
+	list, err := t.a.host.MonitorLoadSessions()
+	if err != nil {
+		return nil
+	}
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	for _, s := range list {
+		t.sessions[s.ID] = s.Targets
+	}
+	return t.sessions[session]
+}
+
+// SessionName is what a session is called, for whoever writes down what was done to
+// it.
+func (t *TeamServer) SessionName(id string) string {
+	list, _ := t.a.host.MonitorLoadSessions()
+	for _, s := range list {
+		if s.ID == id {
+			if s.Name != "" {
+				return s.Name
+			}
+			return s.OID + " " + strings.Join(s.Targets, ", ")
+		}
+	}
+	return id
+}
+
+// Destinations and Rules are the server's own, for the same.
+func (t *TeamServer) Destinations() ([]notify.SinkConfig, error) { return t.a.host.NotifyListSinks() }
+func (t *TeamServer) Rules() ([]notify.Route, error)             { return t.a.host.NotifyListRoutes() }
+
+// For answers somebody: who says who they are and what they may do, at each call.
+func (t *TeamServer) For(who func() team.Person) *Answerer {
+	return &Answerer{Host: t.a.host, t: t, who: who}
+}
+
+// Answerer is what one person's window calls: the supervision's own methods, those it
+// answers otherwise than the supervision would, and the team's. Whether somebody may
+// call one is not asked here.
+type Answerer struct {
+	remote.Host
+	t   *TeamServer
+	who func() team.Person
+}
+
+// ErrOneIdentity is a session over devices that are not asked alike.
+var ErrOneIdentity = errors.New("a session is asked with one set of identifiers")
+
+func (x *Answerer) scope() *scope {
+	p := x.who()
+	if !p.Scoped() {
+		return nil
+	}
+	return x.t.scope(p)
+}
+
+// listed is the settings, when every one of these is a target of the server that
+// this person sees. Any other address would be asked with the default identifiers,
+// which is to give them to whoever answers there.
+func (x *Answerer) listed(targets ...string) (settingsDoc, error) {
+	if len(targets) == 0 {
+		return nil, ErrNoTargets
+	}
+	d, err := x.t.a.readSettings()
+	if err != nil {
+		return nil, err
+	}
+	list := x.seesOf(d)
+	for _, t := range targets {
+		if !list[t] {
+			return nil, team.NotListed
+		}
+	}
+	return d, nil
+}
+
+// seesOf are the targets of the settings that this person sees.
+func (x *Answerer) seesOf(d settingsDoc) map[string]bool {
+	s := x.scope()
+	list := map[string]bool{}
+	for _, t := range readTargetBook(d).List {
+		if s == nil || s.targets[t.Address] {
+			list[t.Address] = true
+		}
+	}
+	return list
+}
+
+// --- The sessions ---
+
+// theirs refuses a session that asks a device this person does not see.
+func (x *Answerer) theirs(session string) error {
+	if s := x.scope(); s != nil && !s.hasAll(x.t.targetsOf(session)) {
+		return team.NotYours
+	}
+	return nil
+}
+
+func (x *Answerer) MonitorLoadSessions() ([]storage.Session, error) {
+	list, err := x.Host.MonitorLoadSessions()
+	if err != nil {
+		return nil, err
+	}
+	if s := x.scope(); s != nil {
+		list = slices.DeleteFunc(list, func(one storage.Session) bool { return !s.hasAll(one.Targets) })
+	}
+	if x.who().Role != accounts.Admin {
+		for i, s := range list {
+			if s.Conn != nil {
+				c := *s.Conn
+				c.V3User, c.V3ContextName = "", ""
+				list[i].Conn = &c
+			}
+		}
+	}
+	return list, nil
+}
+
+func (x *Answerer) MonitorRunning() []string {
+	ids := x.Host.MonitorRunning()
+	if x.scope() == nil {
+		return ids
+	}
+	return slices.DeleteFunc(slices.Clone(ids), func(id string) bool { return x.theirs(id) != nil })
+}
+
+func (x *Answerer) MonitorLoadSessionData(session string, limit int) ([]storage.DataPoint, error) {
+	if err := x.theirs(session); err != nil {
+		return nil, err
+	}
+	return x.Host.MonitorLoadSessionData(session, limit)
+}
+
+func (x *Answerer) MonitorLoadHistoricalData(session, from, to string) ([]storage.DataPoint, error) {
+	if err := x.theirs(session); err != nil {
+		return nil, err
+	}
+	return x.Host.MonitorLoadHistoricalData(session, from, to)
+}
+
+func (x *Answerer) MonitorGetStats(session string) (storage.SessionStats, error) {
+	if err := x.theirs(session); err != nil {
+		return storage.SessionStats{}, err
+	}
+	return x.Host.MonitorGetStats(session)
+}
+
+func (x *Answerer) MonitorLoadBuckets(session, from, to string, seconds int) ([]storage.Bucket, error) {
+	if err := x.theirs(session); err != nil {
+		return nil, err
+	}
+	return x.Host.MonitorLoadBuckets(session, from, to, seconds)
+}
+
+func (x *Answerer) MonitorLoadSeries(session string, oids []string, from, to string, seconds int) ([]storage.Bucket, error) {
+	if err := x.theirs(session); err != nil {
+		return nil, err
+	}
+	return x.Host.MonitorLoadSeries(session, oids, from, to, seconds)
+}
+
+func (x *Answerer) MonitorLoadStates(session string, oids []string, from, to string, seconds int, states bool) ([]storage.StateBucket, error) {
+	if err := x.theirs(session); err != nil {
+		return nil, err
+	}
+	return x.Host.MonitorLoadStates(session, oids, from, to, seconds, states)
+}
+
+func (x *Answerer) MonitorStart(session string) error {
+	if err := x.theirs(session); err != nil {
+		return err
+	}
+	return x.Host.MonitorStart(session)
+}
+
+func (x *Answerer) MonitorStop(session string) error {
+	if err := x.theirs(session); err != nil {
+		return err
+	}
+	return x.Host.MonitorStop(session)
+}
+
+func (x *Answerer) MonitorAcceptSlow(session string) {
+	if x.theirs(session) == nil {
+		x.Host.MonitorAcceptSlow(session)
+	}
+}
+
+func (x *Answerer) MonitorSetBoard(session string, b engine.Board) (storage.Session, error) {
+	if err := x.theirs(session); err != nil {
+		return storage.Session{}, err
+	}
+	return x.Host.MonitorSetBoard(session, b)
+}
+
+// identify gives a session that is about to be made the identifiers of its targets:
+// those of the server, whatever the window says.
+func (x *Answerer) identify(d *engine.SessionDraft) error {
+	doc, err := x.listed(d.Targets...)
+	if err != nil {
+		return err
+	}
+	of := identitiesOf(doc)
+	id := of(d.Targets[0])
+	for _, t := range d.Targets[1:] {
+		if other := of(t); other.Ref != id.Ref || id.Ref == "" {
+			return ErrOneIdentity
+		}
+	}
+	// The default identifiers are spoken in the version the person picks.
+	if id.Ref == "default" && slices.Contains(ProfileVersions, d.SnmpVersion) {
+		id.SnmpVersion = d.SnmpVersion
+	}
+	if id, err = x.t.a.open(id); err != nil {
+		return err
+	}
+	d.SnmpVersion, d.Conn = id.connection()
+	return nil
+}
+
+func (x *Answerer) MonitorCreate(d engine.SessionDraft) (string, error) {
+	if err := x.identify(&d); err != nil {
+		return "", err
+	}
+	return x.Host.MonitorCreate(d)
+}
+
+func (x *Answerer) MonitorCreatePresetSession(d engine.SessionDraft) (storage.Session, error) {
+	if err := x.identify(&d); err != nil {
+		return storage.Session{}, err
+	}
+	return x.Host.MonitorCreatePresetSession(d)
+}
+
+// TeamReadings are the newest of some sessions, of those this person sees, no more than
+// most of each curve, a session at a time.
+func (x *Answerer) TeamReadings(ctx context.Context, most int, of []string, part func(team.SessionCurves)) error {
+	return newestReadings(ctx, x, min(max(most, 1), maxReadings), of, part)
+}
+
+// maxReadings is how many of a curve a window may ask for at once.
+const maxReadings = 2000
+
+// --- The journal ---
+
+// within holds a question about the journal to what this person sees. There is
+// nothing to ask when it says false: a filter that names no source is no condition.
+func (x *Answerer) within(f events.Filter) (events.Filter, bool) {
+	s := x.scope()
+	if s == nil {
+		return f, true
+	}
+	of := func(address string) bool { return s.targets[address] }
+	sends := s.sendersNow(context.Background())
+	from := func(address string) bool { return s.targets[address] || slices.Contains(sends, address) }
+	if len(f.Sources)+len(f.TrapSources) == 0 {
+		f.Sources, f.TrapSources = s.list, sends
+	} else {
+		both := slices.Concat(f.Sources, f.TrapSources)
+		f.Sources, f.TrapSources = only(f.Sources, of), only(both, from)
+	}
+	return f, len(f.Sources)+len(f.TrapSources) > 0
+}
+
+func only(list []string, keep func(string) bool) []string {
+	out := []string{}
+	for _, v := range list {
+		if keep(v) && !slices.Contains(out, v) {
+			out = append(out, v)
+		}
+	}
+	return out
+}
+
+func (x *Answerer) EventsQuery(f events.Filter) (events.Page, error) {
+	f, ok := x.within(f)
+	if !ok {
+		return events.Page{Items: []events.Event{}}, nil
+	}
+	return x.Host.EventsQuery(f)
+}
+
+func (x *Answerer) EventsPayload(id string) (string, error) {
+	if x.scope() != nil {
+		page, err := x.EventsQuery(events.Filter{IDs: []string{id}, Limit: 1})
+		if err != nil {
+			return "", err
+		}
+		if len(page.Items) == 0 {
+			return "", team.NotYours
+		}
+	}
+	return x.Host.EventsPayload(id)
+}
+
+func (x *Answerer) EventsCounts() (events.Counts, error) {
+	f, ok := x.within(events.Filter{})
+	if !ok {
+		return events.Counts{UnackedBySev: map[string]int{}, UnackedByCatego: map[string]int{}}, nil
+	}
+	return x.EventsCountsOf(f)
+}
+
+// changed tells the windows that something was done to events.
+func (x *Answerer) changed(err error) error {
+	if err == nil {
+		x.t.say(eventsChanged)
+	}
+	return err
+}
+
+func (x *Answerer) EventsAck(ids []string) error {
+	if len(ids) == 0 {
+		return nil
+	}
+	return x.EventsAckAll(events.Filter{IDs: ids})
+}
+
+func (x *Answerer) EventsAckAll(f events.Filter) error {
+	f, ok := x.within(f)
+	if !ok {
+		return nil
+	}
+	return x.changed(x.EventsAckBy(f, x.who().Name))
+}
+
+// EventsTake has this person see to the events, or nobody: by says which, and not
+// who.
+func (x *Answerer) EventsTake(f events.Filter, by string) error {
+	f, ok := x.within(f)
+	if !ok {
+		return nil
+	}
+	if by != "" {
+		by = x.who().Name
+	}
+	return x.changed(x.Host.EventsTake(f, by))
+}
+
+func (x *Answerer) EventsDelete(ids []string) error { return x.changed(x.Host.EventsDelete(ids)) }
+func (x *Answerer) EventsClear() error              { return x.changed(x.Host.EventsClear()) }
+
+func (x *Answerer) OpenAlerts(sources []string) ([]storage.SourceAlerts, error) {
+	if s := x.scope(); s != nil {
+		sends := s.sendersNow(context.Background())
+		sources = only(sources, func(a string) bool { return s.targets[a] || slices.Contains(sends, a) })
+	}
+	return x.Host.OpenAlerts(sources)
+}
+
+// --- The history of the operations ---
+
+const (
+	// historyBy is the field of an entry that says whose it is.
+	historyBy = "by"
+	// maxHistoryEntry bounds one, as the server keeps it: a walk of fifty thousand
+	// objects is below it.
+	maxHistoryEntry = 16 << 20
+)
+
+// SaveHistoryEntry keeps an operation under its author's name, which begins its ID as
+// well: nobody writes over somebody else's.
+func (x *Answerer) SaveHistoryEntry(entry map[string]any) error {
+	id, _ := entry["id"].(string)
+	if id == "" || len(id) > 200 {
+		return errors.New("a history entry has an id")
+	}
+	if raw, err := json.Marshal(entry); err != nil || len(raw) > maxHistoryEntry {
+		return errors.New("this is too long for the history")
+	}
+	name := x.who().Name
+	if !strings.HasPrefix(id, name+"/") {
+		entry["id"] = name + "/" + id
+	}
+	entry[historyBy] = name
+	return x.Host.SaveHistoryEntry(entry)
+}
+
+// seen leaves out the entries about a device this person does not see.
+func (x *Answerer) seen(list []map[string]any, err error) ([]map[string]any, error) {
+	s := x.scope()
+	if err != nil || s == nil {
+		return list, err
+	}
+	return slices.DeleteFunc(list, func(e map[string]any) bool {
+		of, _ := e["targets"].([]any)
+		targets := make([]string, len(of))
+		for i, t := range of {
+			targets[i], _ = t.(string)
+		}
+		return !s.hasAll(targets)
+	}), nil
+}
+
+func (x *Answerer) LoadHistory() ([]map[string]any, error) { return x.seen(x.Host.LoadHistory()) }
+
+func (x *Answerer) RecentHistory(n int) ([]map[string]any, error) {
+	if x.scope() == nil {
+		return x.Host.RecentHistory(n)
+	}
+	list, err := x.LoadHistory()
+	return list[:min(max(n, 0), len(list))], err
+}
+
+func (x *Answerer) DeleteHistoryEntry(id string) error { return x.DeleteHistoryEntries([]string{id}) }
+
+// DeleteHistoryEntries deletes anybody's for an administrator, and one's own.
+func (x *Answerer) DeleteHistoryEntries(ids []string) error {
+	p := x.who()
+	if p.Role != accounts.Admin && slices.ContainsFunc(ids, func(id string) bool { return !strings.HasPrefix(id, p.Name+"/") }) {
+		return team.NotYours
+	}
+	return x.Host.DeleteHistoryEntries(ids)
+}
+
+// --- The documents ---
+
+// TeamDocuments are the documents the team shares, as this person sees them.
+func (x *Answerer) TeamDocuments() (team.Documents, error) {
+	version, docs, err := x.t.docs.all()
+	if err != nil {
+		return team.Documents{}, err
+	}
+	out := team.Documents{Version: version, Docs: map[string]string{}}
+	for key, text := range docs {
+		if out.Docs[key], err = x.t.see(key, text, docs[settingsKey], sightOf(x.who())); err != nil {
+			return team.Documents{}, err
+		}
+	}
+	return out, nil
+}
+
+// TeamChange makes changes to a document, all of them or none, and gives the writing
+// it made. Anybody who may call it may name and arrange; the rest is an
+// administrator's, and somebody held to some groups arranges what is of theirs.
+func (x *Answerer) TeamChange(key string, edits []team.Edit) (int, error) {
+	d, shared := teamDocuments[key]
+	if !shared {
+		return 0, fmt.Errorf("%q is not a document a team shares", key)
+	}
+	t, p, s := x.t, x.who(), x.scope()
+	t.a.settingsMu.Lock()
+	defer t.a.settingsMu.Unlock()
+	was, _, err := t.docs.get(key)
+	if err != nil {
+		return 0, err
+	}
+	settings, err := t.a.readSettings()
+	if err != nil {
+		return 0, err
+	}
+	book := readTargetBook(settings)
+	listed := func(address string) bool { return book.index(address) >= 0 && (s == nil || s.targets[address]) }
+	for _, e := range edits {
+		if personal(key, e) {
+			return 0, fmt.Errorf("%q has something of a person's own", key)
+		}
+		if p.Role != accounts.Admin && !arranges(key, e, listed) || s != nil && !withinScope(key, e, s, book) {
+			return 0, team.NotYours
+		}
+	}
+	is, err := d.shape.Apply(was, edits)
+	if err != nil {
+		return 0, err
+	}
+	if key == settingsKey {
+		if is, err = t.names.kept(was, is); err != nil {
+			return 0, err
+		}
+	}
+	if err := checkDocument(key, is); err != nil {
+		return 0, err
+	}
+	return t.docs.write(key, is)
+}
+
+// kept is a document that was changed, holding the credentials it has the names of.
+func (k keptNames) kept(was, is string) (string, error) {
+	a, err := team.Read(was)
+	if err != nil {
+		return "", err
+	}
+	b, err := team.Read(is)
+	if err != nil {
+		return "", err
+	}
+	if err := k.keep(a, b); err != nil {
+		return "", err
+	}
+	return team.Write(b)
+}
+
+// --- The identifiers, for whoever may choose whom the devices are asked as ---
+
+// opened puts in the place of the names a window has the credentials they stand for,
+// opened. What was typed there instead is left as it is.
+func (x *Answerer) opened(slots ...*string) error {
+	text, _, err := x.t.docs.get(settingsKey)
+	if err != nil {
+		return err
+	}
+	sealed, err := x.t.names.sealed(text)
+	if err != nil {
+		return err
+	}
+	var at []*string
+	var values []string
+	for _, s := range slots {
+		if s == nil || !KeptByServer(*s) {
+			continue
+		}
+		v, ok := sealed[*s]
+		if !ok {
+			return errors.New("the server no longer has these identifiers: read them again")
+		}
+		at, values = append(at, s), append(values, v)
+	}
+	plain, err := x.t.a.SettingsOpen(values)
+	if err != nil {
+		return err
+	}
+	for i, p := range at {
+		*p = plain[i]
+	}
+	return nil
+}
+
+func (o *TargetOverride) slots() []*string {
+	out := []*string{o.Community}
+	if o.V3 != nil {
+		out = append(out, &o.V3.AuthPass, &o.V3.PrivPass)
+	}
+	return out
+}
+
+func (x *Answerer) TeamSaveIdentifiers(next SnmpIdentifiers) (SnmpSaved, error) {
+	var slots []*string
+	for _, s := range next.secrets() {
+		slots = append(slots, s.at)
+	}
+	if err := x.opened(slots...); err != nil {
+		return SnmpSaved{}, err
+	}
+	return x.t.a.saveSnmpIdentifiers(next)
+}
+
+func (x *Answerer) TeamSetOverride(address string, o TargetOverride) error {
+	if _, err := x.listed(address); err != nil {
+		return err
+	}
+	if err := x.opened(o.slots()...); err != nil {
+		return err
+	}
+	return x.t.a.setTargetOverride(address, o)
+}
+
+func (x *Answerer) TeamSaveAsProfile(address string, p CredentialProfile, transport TargetOverride) (SnmpSaved, error) {
+	if _, err := x.listed(address); err != nil {
+		return SnmpSaved{}, err
+	}
+	if err := x.opened(&p.Community, &p.V3.AuthPass, &p.V3.PrivPass); err != nil {
+		return SnmpSaved{}, err
+	}
+	return x.t.a.saveTargetAsProfile(address, p, transport)
+}
+
+func (x *Answerer) TeamKeyStatus() SettingsKeyState { return x.t.a.SettingsKeyStatus() }
+
+// TeamTest asks an address who it is with identifiers that are not saved.
+func (x *Answerer) TeamTest(ctx context.Context, i TestedIdentifiers) (team.DeviceAnswer, error) {
+	if err := x.opened(&i.Community, &i.V3.AuthPass, &i.V3.PrivPass); err != nil {
+		return team.DeviceAnswer{}, err
+	}
+	return answerOf(x.t.a.place().test(ctx, i)), nil
+}
+
+// TeamFind and TeamDiscover ask addresses that are not targets yet.
+func (x *Answerer) TeamFind(ctx context.Context, addresses, profiles []string, found func(snmp.DiscoveryResult)) error {
+	return x.t.a.place().find(ctx, addresses, profiles, found)
+}
+
+func (x *Answerer) TeamDiscover(ctx context.Context, cidr string, profiles []string, timeout int, progress func(snmp.Scanned)) ([]snmp.DiscoveryResult, error) {
+	return x.t.a.place().scan(ctx, cidr, profiles, timeout, progress)
+}
+
+// TeamListen starts the trap listener with the port and the users of the settings.
+func (x *Answerer) TeamListen() (snmp.TrapListenerInfo, error) { return x.t.a.place().listen() }
+
+// TeamAddresses are those the devices know the server by.
+func (x *Answerer) TeamAddresses() []string {
+	out := []string{}
+	for _, a := range x.t.a.place().addresses() {
+		out = append(out, a.String())
+	}
+	return out
+}

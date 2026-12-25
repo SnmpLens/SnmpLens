@@ -1,6 +1,7 @@
 package snmp
 
 import (
+	"context"
 	"net"
 	"strings"
 	"sync"
@@ -38,7 +39,7 @@ func TestAScanTriesSeveralIdentifiers(t *testing.T) {
 	}
 	start := time.Now()
 	found := map[string]DiscoveryResult{}
-	for _, r := range NewClient().DiscoverWith("127.0.0.0/29", creds, port, 1) {
+	for _, r := range NewClient().DiscoverWith(context.Background(), "127.0.0.0/29", creds, port, 1, nil) {
 		found[r.IP] = r
 	}
 	// Two phases of a second each, whatever the number of identifiers.
@@ -87,7 +88,7 @@ func TestCommunitiesAreTriedTogether(t *testing.T) {
 	}()
 	creds := []DiscoveryCredential{{ID: "a", Community: "alpha", Version: "v2c"}, {ID: "b", Community: "bravo", Version: "v2c"}}
 	start := time.Now()
-	r := NewClient().DiscoverWith("127.0.0.1", creds, port, 1)
+	r := NewClient().DiscoverWith(context.Background(), "127.0.0.1", creds, port, 1, nil)
 	if took := time.Since(start); took > 1900*time.Millisecond {
 		t.Errorf("two communities took %v: they were tried in turn", took)
 	}
@@ -95,5 +96,27 @@ func TestCommunitiesAreTriedTogether(t *testing.T) {
 	defer mu.Unlock()
 	if len(r) != 1 || r[0].Reachable || r[0].AnswersV3 || r[0].Error == "" || !heard["alpha"] || !heard["bravo"] {
 		t.Errorf("%+v, heard %v", r, heard)
+	}
+}
+
+// A scan ends with whoever asked for it, and says what it found by then.
+func TestAScanEndsWithItsContext(t *testing.T) {
+	silent, err := net.ListenPacket("udp4", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer silent.Close()
+	ctx, cancel := context.WithCancel(context.Background())
+	time.AfterFunc(200*time.Millisecond, cancel)
+	start := time.Now()
+	got := NewClient().DiscoverWith(ctx, "127.0.0.0/24", []DiscoveryCredential{{Community: "public", Version: "v2c"}},
+		silent.LocalAddr().(*net.UDPAddr).Port, 5, nil)
+	if took := time.Since(start); took > 3*time.Second {
+		t.Errorf("it took %v to end", took)
+	}
+	for _, r := range got {
+		if r.IP == "" {
+			t.Fatalf("an address nobody asked is among the %d results", len(got))
+		}
 	}
 }

@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"time"
 
 	"SnmpLens/pkg/events"
 	"SnmpLens/pkg/portmap"
@@ -32,6 +33,9 @@ type MapRound struct {
 	// Except are neighbours that did not answer the last time, not to be asked
 	// again: each is told a community it may take for an intruder's.
 	Except []string
+	// Oldest is how old what is given may be, zero for nothing that was read
+	// before: a server has read it for another window (teammap.go).
+	Oldest time.Duration
 }
 
 // EveryHop follows the neighbours as far as they go, within one's own
@@ -53,6 +57,43 @@ type MapReading struct {
 	Tables bool
 	// Unanswered are the neighbours followed that did not answer, and why.
 	Unanswered map[string]string
+	// Last is what a server knows of the devices that do not answer, from when
+	// they did.
+	Last []MapSeen
+}
+
+// MapSeen is what a device said the last time it answered, and when.
+type MapSeen struct {
+	topology.Sighting
+	At time.Time `json:"at"`
+}
+
+// mapAsks are the questions of a round: whether a device answers, what it says of
+// itself and its neighbours, and what it has learnt on its ports.
+type mapAsks interface {
+	answers(ctx context.Context, r snmp.SnmpRequest) (why string)
+	looks(ctx context.Context, r snmp.SnmpRequest) (looked, error)
+	learns(ctx context.Context, r snmp.SnmpRequest) topology.Learnt
+}
+
+// asksNow asks the device each time.
+type asksNow struct{ a *App }
+
+func (q asksNow) answers(ctx context.Context, r snmp.SnmpRequest) string {
+	for _, m := range q.a.snmpClient.GetMany(ctx, r.Targets, []string{mapQuestion}, r.Community, r.Version, r.Port, r.Timeout, r.Retries, r.V3) {
+		return m.Errors[mapQuestion]
+	}
+	return ""
+}
+
+func (q asksNow) looks(ctx context.Context, r snmp.SnmpRequest) (looked, error) {
+	return looking(q.a.walkNeighbours(ctx))(r)
+}
+
+func (q asksNow) learns(ctx context.Context, r snmp.SnmpRequest) topology.Learnt {
+	// What a device that stops half way has said is still true.
+	w, _ := q.a.walkOf(ctx, r, topology.TableRoots)
+	return topology.Learn(r.Targets[0], w, q.a.tablesByVLAN(ctx, r, w))
 }
 
 // mapAskParallel is how many devices are asked at once whether they answer:
@@ -69,20 +110,25 @@ const (
 // mapQuestion is sysUpTime, which every agent has.
 const mapQuestion = "1.3.6.1.2.1.1.3.0"
 
-// ReadMap asks the devices of a map whether they answer and, with links, walks
-// the neighbours of those that do. progress is told of the walks.
-func (l *Lifecycle) ReadMap(ctx context.Context, round MapRound, progress func(TopologyProgress)) (MapReading, error) {
-	if progress == nil {
-		progress = func(TopologyProgress) {}
-	}
-	if l.a.snmpClient == nil {
+// readMap is Lifecycle.ReadMap's, from this computer.
+func (a *App) readMap(ctx context.Context, round MapRound, progress func(TopologyProgress)) (MapReading, error) {
+	if a.snmpClient == nil {
 		return MapReading{}, errors.New("SNMP is not ready")
 	}
-	req, err := l.a.topologyRequest(round.Devices, 0)
+	req, err := a.topologyRequest(round.Devices, 0)
 	if err != nil {
 		return MapReading{}, err
 	}
-	out := MapReading{Answers: l.a.whoAnswers(ctx, req.Seeds), Walked: round.Links}
+	return a.mapRound(ctx, round, req, asksNow{a}, false, progress)
+}
+
+// mapRound is a round of the devices req has requests for. known has no neighbour
+// followed that is not one of them.
+func (a *App) mapRound(ctx context.Context, round MapRound, req TopologyRequest, asks mapAsks, known bool, progress func(TopologyProgress)) (MapReading, error) {
+	if progress == nil {
+		progress = func(TopologyProgress) {}
+	}
+	out := MapReading{Answers: whoAnswers(ctx, req.Seeds, asks), Walked: round.Links}
 	if err := ctx.Err(); err != nil {
 		return MapReading{}, err
 	}
@@ -90,11 +136,13 @@ func (l *Lifecycle) ReadMap(ctx context.Context, round MapRound, progress func(T
 		return out, nil
 	}
 	req.Seeds = slices.DeleteFunc(req.Seeds, func(r snmp.SnmpRequest) bool { return out.Answers[r.Targets[0]] != "" })
-	to := reach{hops: min(max(round.Hops, 0), maxTopologyDepth), devices: len(req.Seeds) + MaxFollowed, parallel: mapWalkParallel, except: round.Except}
+	to := reach{hops: min(max(round.Hops, 0), maxTopologyDepth), devices: len(req.Seeds) + MaxFollowed, parallel: mapWalkParallel, except: round.Except, known: known}
 	if round.Hops == EveryHop {
 		to.hops, to.near = MaxFollowed, true
 	}
-	if out.Seen, out.Unanswered, out.Warnings, err = crawl(ctx, req, to, l.a.walkNeighbours(ctx), progress); err != nil {
+	var err error
+	look := func(r snmp.SnmpRequest) (looked, error) { return asks.looks(ctx, r) }
+	if out.Seen, out.Unanswered, out.Warnings, err = crawl(ctx, req, to, look, progress); err != nil {
 		return MapReading{}, err
 	}
 	maps.DeleteFunc(out.Unanswered, func(address, _ string) bool { return slices.Contains(round.Devices, address) })
@@ -107,7 +155,7 @@ func (l *Lifecycle) ReadMap(ctx context.Context, round MapRound, progress func(T
 		return false
 	})
 	if round.Tables {
-		if out.Tables, err = l.a.readTables(ctx, out.Seen, req, progress); err != nil {
+		if out.Tables, err = readTables(ctx, out.Seen, req, asks, progress); err != nil {
 			return MapReading{}, err
 		}
 	}
@@ -116,7 +164,7 @@ func (l *Lifecycle) ReadMap(ctx context.Context, round MapRound, progress func(T
 	for i := range out.Seen {
 		wg.Go(func() {
 			s := &out.Seen[i]
-			if ips := l.a.names.of(ctx, s.Address); literalHost(s.Address) == "" && len(ips) > 0 {
+			if ips := a.names.of(ctx, s.Address); literalHost(s.Address) == "" && len(ips) > 0 {
 				s.IP = ips[0]
 			}
 		})
@@ -150,7 +198,7 @@ func (a *App) tablesByVLAN(ctx context.Context, r snmp.SnmpRequest, w portmap.Wa
 // readTables finds where the devices nobody names are plugged in, from the
 // addresses the switches have learnt, and writes it in what was seen of them.
 // Nothing is read when the neighbours join every device already.
-func (a *App) readTables(ctx context.Context, seen []topology.Sighting, req TopologyRequest, progress func(TopologyProgress)) (bool, error) {
+func readTables(ctx context.Context, seen []topology.Sighting, req TopologyRequest, asks mapAsks, progress func(TopologyProgress)) (bool, error) {
 	g, nodes := topology.Draw(seen)
 	if topology.Parts(g) < 2 {
 		return false, nil
@@ -181,9 +229,7 @@ func (a *App) readTables(ctx context.Context, seen []topology.Sighting, req Topo
 				r = req.Template
 				r.Targets = []string{address}
 			}
-			// What a device that stops half way has said is still true.
-			w, _ := a.walkOf(ctx, r, topology.TableRoots)
-			learnt[k] = topology.Learn(address, w, a.tablesByVLAN(ctx, r, w))
+			learnt[k] = asks.learns(ctx, r)
 			mu.Lock()
 			defer mu.Unlock()
 			done++
@@ -205,7 +251,7 @@ func (a *App) readTables(ctx context.Context, seen []topology.Sighting, req Topo
 }
 
 // whoAnswers asks each device one question.
-func (a *App) whoAnswers(ctx context.Context, devices []snmp.SnmpRequest) map[string]string {
+func whoAnswers(ctx context.Context, devices []snmp.SnmpRequest, asks mapAsks) map[string]string {
 	out := make(map[string]string, len(devices))
 	var mu sync.Mutex
 	var wg sync.WaitGroup
@@ -217,10 +263,7 @@ func (a *App) whoAnswers(ctx context.Context, devices []snmp.SnmpRequest) map[st
 			if ctx.Err() != nil {
 				return
 			}
-			why := ""
-			for _, m := range a.snmpClient.GetMany(ctx, r.Targets, []string{mapQuestion}, r.Community, r.Version, r.Port, r.Timeout, r.Retries, r.V3) {
-				why = m.Errors[mapQuestion]
-			}
+			why := asks.answers(ctx, r)
 			mu.Lock()
 			defer mu.Unlock()
 			out[r.Targets[0]] = why

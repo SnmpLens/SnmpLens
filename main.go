@@ -1,4 +1,4 @@
-//go:build !js
+//go:build !js && !serveronly
 
 package main
 
@@ -23,13 +23,9 @@ func main() {
 	// before anything is written, and cli.Run attaches a console as it did.
 	log.SetOutput(os.Stderr)
 
-	if len(os.Args) > 1 && os.Args[1] == "server" {
-		os.Exit(serve(os.Args[2:]))
-	}
-
-	// The supervision with no window, and the help: before anything of the
-	// desktop application exists.
-	if handled, code := cli.Run(os.Args[1:]); handled {
+	// The supervision with no window, the server, the help: before anything of
+	// the desktop application exists.
+	if handled, code := cli.Run(os.Args[1:], app.Options{MIBs: mibs, Presets: presets}); handled {
 		os.Exit(code)
 	}
 	if err := open(); err != nil {
@@ -45,10 +41,6 @@ func open() error {
 		Presets: presets,
 		TrayPNG: iconPNG,
 		TrayICO: iconICO,
-	}
-	var err error
-	if opts.Server, err = joined(os.Args[1:]); err != nil {
-		return err
 	}
 	tr, err := fs.Sub(locales, "frontend/src/i18n")
 	if err != nil {

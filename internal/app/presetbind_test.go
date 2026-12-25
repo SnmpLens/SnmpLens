@@ -37,7 +37,7 @@ func newBindAppWith(t *testing.T, emitter engine.Emitter) (*App, string) {
 	a := &App{secrets: sec, dataDir: filepath.Join(dir, "SnmpLens")}
 	// A real client, because discovery walks through it. The targets below are
 	// addresses nothing answers on, so no packet ever reaches anything.
-	a.snmpClient = snmp.NewClient()
+	a.snmpClient = ownDevices{snmp.NewClient(), a}
 	// The engine PresetBind starts the session in, on a client of its own.
 	testEngine(t, a, dir, emitter)
 

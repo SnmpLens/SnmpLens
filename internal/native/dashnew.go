@@ -329,7 +329,7 @@ func (u *ui) questionUpdate(gtx C, f frame) {
 					break
 				}
 			}
-			if rerr := u.m.reload(); err == nil {
+			if rerr := u.m.reload(false); err == nil {
 				err = rerr
 			}
 			u.m.post(func() {

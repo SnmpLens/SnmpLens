@@ -1,16 +1,16 @@
 package native
 
 import (
-	"SnmpLens/internal/native/kit"
-	"fmt"
-
+	"context"
 	"encoding/json"
+	"fmt"
 	"log"
 	"slices"
-	"sort"
 	"sync"
 	"time"
 
+	"SnmpLens/internal/native/kit"
+	"SnmpLens/internal/team"
 	"SnmpLens/pkg/events"
 	"SnmpLens/pkg/monitor"
 	"SnmpLens/pkg/storage"
@@ -37,8 +37,8 @@ type point struct {
 // the supervision this application drives, its own engine's or the service's.
 type source interface {
 	MonitorLoadSessions() ([]storage.Session, error)
-	MonitorLoadSessionData(id string, limit int) ([]storage.DataPoint, error)
 	MonitorRunning() []string
+	Readings(ctx context.Context, most int, of []string, each func(team.SessionCurves)) error
 }
 
 // model is what the window draws: the monitoring sessions, oldest first,
@@ -53,8 +53,10 @@ type model struct {
 	// its cadence, until it says it keeps it again.
 	overrun map[string]monitor.Overrun
 	// series holds each session's readings by OID, every target's, oldest
-	// first.
+	// first, and read the sessions whose stored ones are among them (reload.go).
 	series map[string]map[string][]point
+	read   map[string]bool
+	reads  reloads
 	// status says what the window is waiting for, or what went wrong.
 	status message
 	// theme is the settings' "system", "dark" or "light", and desktopDark
@@ -103,6 +105,7 @@ type model struct {
 func newModel(invalidate func()) *model {
 	return &model{
 		series:     map[string]map[string][]point{},
+		read:       map[string]bool{},
 		overrun:    map[string]monitor.Overrun{},
 		status:     message{key: "native.status.starting"},
 		mibs:       -1,
@@ -121,7 +124,7 @@ func (m *model) setSource(src source) {
 	m.src = src
 	m.started = true
 	m.mu.Unlock()
-	if err := m.reload(); err != nil {
+	if err := m.reload(true); err != nil {
 		m.setStatus(message{text: err.Error()})
 	}
 }
@@ -255,64 +258,6 @@ func (m *model) setStatus(s message) {
 	m.invalidate()
 }
 
-// reload reads the sessions and their recent history again: at start, and
-// whenever one starts or stops.
-func (m *model) reload() error {
-	m.mu.Lock()
-	src := m.src
-	m.mu.Unlock()
-	if src == nil {
-		return nil
-	}
-	all, err := src.MonitorLoadSessions()
-	if err != nil {
-		return err
-	}
-	sort.SliceStable(all, func(i, j int) bool { return all[i].StartedAt < all[j].StartedAt })
-	running := map[string]bool{}
-	for _, id := range src.MonitorRunning() {
-		running[id] = true
-	}
-	loaded := map[string]map[string][]point{}
-	for _, s := range all {
-		pts, err := src.MonitorLoadSessionData(s.ID, keepPoints*64*max(1, len(s.Targets)))
-		if err != nil {
-			return err
-		}
-		byOID := map[string][]point{}
-		for _, p := range pts {
-			byOID[p.OID] = append(byOID[p.OID], fromStored(p))
-		}
-		for oid, ps := range byOID {
-			byOID[oid] = keepNewest(ps, len(s.Targets))
-		}
-		loaded[s.ID] = byOID
-	}
-	m.mu.Lock()
-	m.sessions, m.running = all, running
-	for id := range m.overrun {
-		if !running[id] {
-			delete(m.overrun, id)
-		}
-	}
-	// A sample that arrived while the history was being read is newer than
-	// anything in it: keep it.
-	for id, byOID := range m.series {
-		if l, ok := loaded[id]; ok {
-			for oid, ps := range byOID {
-				if len(ps) > 0 && (len(l[oid]) == 0 || ps[len(ps)-1].at.After(l[oid][len(l[oid])-1].at)) {
-					l[oid] = append(l[oid], ps[len(ps)-1])
-				}
-			}
-		}
-	}
-	m.series = loaded
-	m.status = message{key: "native.status.noDashboard"}
-	m.mu.Unlock()
-	m.invalidate()
-	return nil
-}
-
 // readJSON reads an event's payload as the renderer reads it: through its
 // JSON.
 func readJSON(payload any, into any) error {
@@ -321,19 +266,6 @@ func readJSON(payload any, into any) error {
 		return err
 	}
 	return json.Unmarshal(raw, into)
-}
-
-func fromStored(p storage.DataPoint) point {
-	t, _ := time.Parse(time.RFC3339Nano, p.Timestamp)
-	return point{at: t, target: p.Target, value: p.Value, delta: p.Delta, rate: p.Rate, latency: p.ResponseTimeMs, err: p.Error, typ: p.SnmpType}
-}
-
-// keepNewest keeps the newest keepPoints readings of each of n targets.
-func keepNewest(ps []point, n int) []point {
-	if limit := keepPoints * max(1, n); len(ps) > limit {
-		return ps[len(ps)-limit:]
-	}
-	return ps
 }
 
 // onEvent takes what the application emits, by the names the renderer listens
@@ -366,25 +298,7 @@ func (m *model) onEvent(name string, data ...interface{}) {
 			log.Printf("native: monitor:samples: %v", err)
 			return
 		}
-		m.mu.Lock()
-		byOID := m.series[msg.SessionID]
-		if byOID == nil {
-			byOID = map[string][]point{}
-			m.series[msg.SessionID] = byOID
-		}
-		targets := 1
-		for _, s := range m.sessions {
-			if s.ID == msg.SessionID {
-				targets = len(s.Targets)
-			}
-		}
-		for _, p := range msg.Points {
-			t, _ := time.Parse(time.RFC3339Nano, p.Timestamp)
-			byOID[p.OID] = keepNewest(append(byOID[p.OID], point{at: t, target: p.Target, value: p.Value, delta: p.Delta,
-				rate: p.Rate, latency: p.ResponseTimeMs, err: p.Error, typ: p.SnmpType}), targets)
-		}
-		m.mu.Unlock()
-		m.invalidate()
+		m.takeSamples(msg.SessionID, msg.Points)
 	case "monitor:overrun":
 		var o monitor.Overrun
 		if len(data) == 0 || readJSON(data[0], &o) != nil || o.SessionID == "" {
@@ -399,11 +313,8 @@ func (m *model) onEvent(name string, data ...interface{}) {
 		m.mu.Unlock()
 		m.invalidate()
 	case "monitor:state", "backend:changed":
-		go func() {
-			if err := m.reload(); err != nil {
-				log.Printf("native: reloading the sessions: %v", err)
-			}
-		}()
+		// Another supervision, or one that was away, has readings of its own.
+		m.reloadSoon(name == "backend:changed")
 		m.refreshHead()
 	case "newTrap":
 		var t *trapItem
@@ -472,7 +383,7 @@ func (m *model) onEvent(name string, data ...interface{}) {
 		m.sim.recorded = n
 		m.mu.Unlock()
 		m.invalidate()
-	case "discoveryProgress", "tracerouteProgress", "portmap:progress":
+	case "tracerouteProgress", "portmap:progress":
 		if len(data) > 0 {
 			m.onNetEvent(name, data[0])
 		}

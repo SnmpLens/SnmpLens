@@ -2,16 +2,16 @@ package app
 
 import (
 	"context"
-	"fmt"
 	"io/fs"
 	"log"
+	"net"
 	"os"
 	"path/filepath"
 	"sync"
 
 	"SnmpLens/internal/engine"
 	"SnmpLens/internal/remote"
-	"SnmpLens/pkg/events"
+	"SnmpLens/internal/team"
 	"SnmpLens/pkg/mib"
 	"SnmpLens/pkg/network"
 	"SnmpLens/pkg/secrets"
@@ -49,16 +49,24 @@ type App struct {
 	dataDir string
 	// files are the interface's documents as this computer keeps them, and
 	// shared the ones of a server's window (documents.go).
-	files      documentFiles
-	shared     documents
+	files  documentFiles
+	shared documents
+	// settingsMu serialises a read, change and write of the settings by a
+	// window drawn in Go, or by those of a server. The webview writes them
+	// whole from the renderer, and the two windows are never open at once
+	// (Lifecycle.Claim).
+	settingsMu sync.Mutex
 	mibService *mib.Service
 	// snmpClient sends what a person asks for. Polling and the trap listener
 	// are the engine's, on a client of its own.
 	snmpClient devices
 	// team is the server several people share, when this window uses one
 	// (teamwindow.go).
-	team    *teamLink
-	secrets secrets.Store
+	team *teamWindow
+	// dialServer reaches a server, the network when nil: a test puts a distance
+	// there.
+	dialServer func(ctx context.Context, address string) (net.Conn, error)
+	secrets    secrets.Store
 	// names holds the addresses the targets a dashboard shows the events of
 	// have (dashboards.go).
 	names hostNames
@@ -108,9 +116,10 @@ type App struct {
 	// sim holds and runs the simulated devices (simulator.go).
 	sim *simulatorService
 
-	// server is where the server is, serves that this is one (Options).
-	server *ServerAddress
-	serves bool
+	// serves says that this is a server several people share, and programs which ones a
+	// notification may run (Options).
+	serves   bool
+	programs engine.Programs
 
 	// window is which window runs and which the next start opens
 	// (interfacechoice.go).
@@ -130,11 +139,12 @@ func NewApp(mibs, presets fs.FS) *App {
 func (a *App) startup(ctx context.Context, desk Desktop) {
 	a.ctx = ctx
 	a.desk = desk
-	client := snmp.NewClient()
-	client.SetEmitter(a.emit)
-	a.snmpClient = client
+	a.snmpClient = ownDevices{snmp.NewClient(), a}
 	if a.team != nil {
-		a.snmpClient = far{a.team.client}
+		a.snmpClient = farDevices{Devices: team.Devices{Asker: a.team}, own: snmp.NewClient()}
+	}
+	if a.serves {
+		a.serviceCfg = a.serverConfig()
 	}
 	a.updater.SetContext(ctx)
 	a.updater.SetHooks(updater.Hooks{Emit: a.emit, OpenURL: a.OpenURL})
@@ -338,36 +348,7 @@ func (a *App) SnmpGet(req snmp.SnmpRequest) []*snmp.BulkResult {
 
 // SnmpSet performs a concurrent SNMP SET operation.
 func (a *App) SnmpSet(req snmp.SetRequest) []*snmp.BulkResult {
-	results := a.snmpClient.Set(req.Targets, req.OID, req.Community, req.Value, req.ValueType, req.Version, req.Port, req.Timeout, req.Retries, req.V3)
-	a.auditFailedSets(req, results)
-	return results
-}
-
-// auditFailedSets journals SETs that were refused.
-//
-// A SET is the one operation that CHANGES a device, so a refused one is worth
-// keeping: it is either a permissions problem or someone attempting a change
-// they should not. Only failures are recorded, and never the value that was
-// being written — an audit trail must not become somewhere passwords or
-// community strings accumulate in the clear.
-func (a *App) auditFailedSets(req snmp.SetRequest, results []*snmp.BulkResult) {
-	if !a.serviceCfg.AuditFailedSets || a.host == nil {
-		return
-	}
-	for _, r := range results {
-		if r == nil || r.Error == "" || r.Error == snmp.Stopped {
-			continue
-		}
-		a.host.Journal(events.Event{
-			Category: events.CategoryOperation,
-			Kind:     events.KindOperationFailed,
-			Severity: "warning",
-			Source:   r.Target,
-			OID:      req.OID,
-			TitleKey: "events.kind." + events.KindOperationFailed,
-			Summary:  fmt.Sprintf("SET %s on %s was refused: %s", req.OID, r.Target, r.Error),
-		})
-	}
+	return a.snmpClient.Set(req.Targets, req.OID, req.Community, req.Value, req.ValueType, req.Version, req.Port, req.Timeout, req.Retries, req.V3)
 }
 
 // SnmpGetNext performs a concurrent SNMP GETNEXT operation.
@@ -396,7 +377,9 @@ func (a *App) TestConnection(req snmp.TestRequest) *snmp.BulkResult {
 
 // SnmpDiscover scans a CIDR range for SNMP-responsive devices.
 func (a *App) SnmpDiscover(req snmp.DiscoverRequest) []snmp.DiscoveryResult {
-	return a.snmpClient.Discover(req.CIDR, req.Community, req.Version, req.Port, req.Timeout, req.V3)
+	creds := []snmp.DiscoveryCredential{{Community: req.Community, Version: req.Version, V3: req.V3}}
+	return a.snmpClient.DiscoverWith(context.Background(), req.CIDR, creds, req.Port, req.Timeout,
+		func(s snmp.Scanned) { a.emit("discoveryProgress", s) })
 }
 
 // SnmpSetMultiple writes several varbinds in a single SET.
@@ -406,15 +389,7 @@ func (a *App) SnmpDiscover(req snmp.DiscoverRequest) []snmp.DiscoveryResult {
 // one at a time asks the agent to accept a row that is incomplete at every
 // step, and leaves half of one behind when it refuses.
 func (a *App) SnmpSetMultiple(req snmp.SetMultiRequest) []*snmp.BulkResult {
-	results := a.snmpClient.SetMultiple(req.Targets, req.Vars, req.Community, req.Version, req.Port, req.Timeout, req.Retries, req.V3)
-	if len(req.Vars) > 0 {
-		// One audit entry per refused request, not per varbind: the SET is
-		// atomic, so a dozen entries would describe one event a dozen times.
-		audit := snmp.SetRequest{SnmpRequest: req.SnmpRequest}
-		audit.OID = req.Vars[0].Oid
-		a.auditFailedSets(audit, results)
-	}
-	return results
+	return a.snmpClient.SetMultiple(req.Targets, req.Vars, req.Community, req.Version, req.Port, req.Timeout, req.Retries, req.V3)
 }
 
 // MibDiagnose explains why a MIB file does or does not load.

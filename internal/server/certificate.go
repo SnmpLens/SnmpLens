@@ -1,0 +1,124 @@
+package server
+
+import (
+	"crypto/ecdsa"
+	"crypto/elliptic"
+	"crypto/rand"
+	"crypto/tls"
+	"crypto/x509"
+	"crypto/x509/pkix"
+	"encoding/pem"
+	"errors"
+	"io/fs"
+	"log"
+	"math/big"
+	"os"
+	"path/filepath"
+	"sync"
+	"time"
+
+	"SnmpLens/internal/team"
+)
+
+// The certificate a server shows. It makes its own the first time, which a person
+// compares once by its fingerprint; one from an authority takes its place in the same
+// two files, and is read again when they change, since those last weeks.
+const (
+	CertificateFile = "server.crt"
+	KeyFile         = "server.key"
+)
+
+// ownName is the name a certificate made here is of: a window that was shown its
+// fingerprint expects that name, whatever address it reaches the server at.
+const ownName = "snmplens-server"
+
+type certificate struct {
+	cert, key string
+
+	mu         sync.Mutex
+	kept       *tls.Certificate
+	from, with time.Time // the files' times when it was read
+}
+
+func openCertificate(dir string) (*certificate, error) {
+	c := &certificate{cert: filepath.Join(dir, CertificateFile), key: filepath.Join(dir, KeyFile)}
+	if _, err := os.Stat(c.cert); errors.Is(err, fs.ErrNotExist) {
+		if err := c.make(); err != nil {
+			return nil, err
+		}
+	}
+	return c, c.read()
+}
+
+// read reads the files when they have changed, or says why they cannot be.
+func (c *certificate) read() error {
+	a, err := os.Stat(c.cert)
+	if err != nil {
+		return err
+	}
+	b, err := os.Stat(c.key)
+	if err != nil {
+		return err
+	}
+	if c.kept != nil && a.ModTime().Equal(c.from) && b.ModTime().Equal(c.with) {
+		return nil
+	}
+	got, err := tls.LoadX509KeyPair(c.cert, c.key)
+	if err != nil {
+		return err
+	}
+	c.kept, c.from, c.with = &got, a.ModTime(), b.ModTime()
+	return nil
+}
+
+// get is what is shown now. Files that are being replaced, one of the two already,
+// leave the one there was.
+func (c *certificate) get(*tls.ClientHelloInfo) (*tls.Certificate, error) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if err := c.read(); err != nil {
+		log.Printf("server: the certificate cannot be read again, and the one there was is still shown: %v", err)
+	}
+	return c.kept, nil
+}
+
+// Fingerprint is that of the certificate the server of a directory shows, which is made
+// when there is none yet.
+func Fingerprint(dir string) (string, error) {
+	c, err := openCertificate(dir)
+	if err != nil {
+		return "", err
+	}
+	return c.fingerprint(), nil
+}
+
+func (c *certificate) fingerprint() string {
+	k, _ := c.get(nil)
+	return team.Fingerprint(k.Certificate[0])
+}
+
+func (c *certificate) make() error {
+	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	if err != nil {
+		return err
+	}
+	serial, err := rand.Int(rand.Reader, new(big.Int).Lsh(big.NewInt(1), 120))
+	if err != nil {
+		return err
+	}
+	x := &x509.Certificate{SerialNumber: serial, Subject: pkix.Name{CommonName: "SnmpLens server"}, DNSNames: []string{ownName},
+		NotBefore: time.Now().Add(-time.Hour), NotAfter: time.Now().AddDate(10, 0, 0),
+		KeyUsage: x509.KeyUsageDigitalSignature, ExtKeyUsage: []x509.ExtKeyUsage{x509.ExtKeyUsageServerAuth}}
+	der, err := x509.CreateCertificate(rand.Reader, x, x, &key.PublicKey, key)
+	if err != nil {
+		return err
+	}
+	raw, err := x509.MarshalPKCS8PrivateKey(key)
+	if err != nil {
+		return err
+	}
+	if err := os.WriteFile(c.key, pem.EncodeToMemory(&pem.Block{Type: "PRIVATE KEY", Bytes: raw}), 0o600); err != nil {
+		return err
+	}
+	return os.WriteFile(c.cert, pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: der}), 0o644)
+}

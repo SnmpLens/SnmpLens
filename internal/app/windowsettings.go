@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"log"
 	"strings"
-	"sync"
 )
 
 // A window drawn in Go reads and writes the settings document the webview
@@ -115,21 +114,27 @@ func (a *App) readSettings() (settingsDoc, error) {
 
 // settingsOf reads them out of docs, and gives the text they were read from.
 func settingsOf(docs documents) (settingsDoc, string, error) {
-	raw, ok, err := docs.get("settings")
+	raw, _, err := docs.get("settings")
 	if err != nil {
 		return nil, "", err
 	}
+	doc, err := settingsText(raw)
+	return doc, raw, err
+}
+
+// settingsText reads the document, "" being one that says nothing.
+func settingsText(raw string) (settingsDoc, error) {
 	doc := settingsDoc{}
-	if !ok {
-		return doc, "", nil
+	if raw == "" {
+		return doc, nil
 	}
 	if err := json.Unmarshal([]byte(raw), &doc); err != nil {
-		return nil, "", fmt.Errorf("the settings cannot be read: %w", err)
+		return nil, fmt.Errorf("the settings cannot be read: %w", err)
 	}
 	if doc == nil {
-		return nil, "", errors.New("the settings cannot be read: they are null")
+		return nil, errors.New("the settings cannot be read: they are null")
 	}
-	return doc, raw, nil
+	return doc, nil
 }
 
 // field decodes the value at path into *into, and leaves it as it was when
@@ -304,16 +309,11 @@ func (g GeneralSettings) check() error {
 	)
 }
 
-// settingsMu serialises a read, change and write of the settings document by
-// a window drawn in Go. The webview writes it whole from the renderer, and
-// the two windows are never open at once (Lifecycle.Claim).
-var settingsMu sync.Mutex
-
 // changeSettings reads the document, lets change write into it, and saves it. It
 // is called from the frame that changes something, and waits for no disk.
 func (a *App) changeSettings(change func(settingsDoc) error) error {
-	settingsMu.Lock()
-	defer settingsMu.Unlock()
+	a.settingsMu.Lock()
+	defer a.settingsMu.Unlock()
 	d, was, err := settingsOf(a.documents())
 	if err != nil {
 		// Writing over a document that cannot be read would lose it.

@@ -34,6 +34,10 @@ const (
 // ErrUnsupported is returned where there is no service to install.
 var ErrUnsupported = errors.New("the system service is available on Windows and on Linux with systemd; elsewhere, run SnmpLens --headless under the platform's service manager")
 
+// ErrServerByHand is returned where the server for several people is not installed as a
+// service.
+var ErrServerByHand = errors.New("SnmpLens installs its server on Linux with systemd; elsewhere, run SnmpLens server under the platform's service manager")
+
 // ErrCancelled means the user declined the administrator prompt.
 var ErrCancelled = errors.New("the administrator prompt was declined")
 

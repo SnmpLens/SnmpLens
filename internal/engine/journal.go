@@ -175,12 +175,21 @@ func (eng *Engine) LoadHistory() ([]map[string]interface{}, error) {
 	return eng.storage.LoadHistory()
 }
 
-// RecentHistory returns the newest n query-history entries, newest first.
+// RecentHistory lists the newest n query-history entries, newest first, all of them
+// when n is negative: a long one without its results (storage.HistoryCut).
 func (eng *Engine) RecentHistory(n int) ([]map[string]interface{}, error) {
 	if eng.storage == nil {
 		return []map[string]interface{}{}, nil
 	}
 	return eng.storage.RecentHistory(n)
+}
+
+// HistoryEntry is one query-history entry, whole, nil when it is no longer kept.
+func (eng *Engine) HistoryEntry(id string) (map[string]interface{}, error) {
+	if eng.storage == nil {
+		return nil, nil
+	}
+	return eng.storage.HistoryEntry(id)
 }
 
 // DeleteHistoryEntry removes a single query-history entry by id.

@@ -379,3 +379,9 @@ func (c *Client) RecentHistory(n int) ([]map[string]interface{}, error) {
 	err := c.call("RecentHistory", []any{n}, &r0)
 	return r0, err
 }
+
+func (c *Client) HistoryEntry(id string) (map[string]interface{}, error) {
+	var r0 map[string]interface{}
+	err := c.call("HistoryEntry", []any{id}, &r0)
+	return r0, err
+}

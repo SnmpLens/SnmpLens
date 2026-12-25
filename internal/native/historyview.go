@@ -422,6 +422,8 @@ func (u *ui) entryDetails(gtx C, e *histEntry) D {
 		for _, card := range e.shown.cards {
 			rows = append(rows, func(gtx C) D { return u.resultCardView(gtx, card) })
 		}
+	} else if e.reading {
+		rows = append(rows, th.Label(13, c.Muted, tr.T("common.loading")).Layout)
 	}
 	return layout.Inset{Left: 32, Right: 16, Top: 8, Bottom: 14}.Layout(gtx, func(gtx C) D {
 		return u.rows(gtx, 8, rows...)

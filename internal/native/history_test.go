@@ -10,12 +10,6 @@ import (
 
 // The history as the History tab asks it, over what the operations left.
 
-func (f *fakeOps) LoadHistory() ([]map[string]any, error) {
-	f.opsMu.Lock()
-	defer f.opsMu.Unlock()
-	return slices.Clone(f.history), nil
-}
-
 func (f *fakeOps) DeleteHistoryEntry(id string) error {
 	return f.DeleteHistoryEntries([]string{id})
 }
@@ -282,10 +276,8 @@ func TestTwoWalksAreCompared(t *testing.T) {
 	}
 	s.frame()
 	s.push(&p.compareBtn)
+	s.settle("the comparison", func() bool { return p.diff != nil })
 	d := p.diff
-	if d == nil {
-		t.Fatal("no comparison")
-	}
 	var got []string
 	for _, r := range d.rows {
 		got = append(got, r.status+" "+r.oid+" "+r.a+">"+r.b)

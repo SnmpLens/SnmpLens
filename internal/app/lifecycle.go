@@ -294,13 +294,22 @@ func (l *Lifecycle) UsesOwnIdentifiers(addresses []string) bool {
 	return l.a.usesOwnIdentifiers(addresses)
 }
 
-// RecentHistory is the newest n entries of the query history, from the
-// supervision this window drives: nothing when there is none.
+// RecentHistory lists the newest n entries of the query history, all of them when n
+// is negative, from the supervision this window drives: nothing when there is none.
+// A long one comes without its results, which HistoryEntry reads.
 func (l *Lifecycle) RecentHistory(n int) ([]map[string]any, error) {
 	if l.a.host == nil {
 		return nil, nil
 	}
 	return l.a.host.RecentHistory(n)
+}
+
+// HistoryEntry is one entry, whole.
+func (l *Lifecycle) HistoryEntry(id string) (map[string]any, error) {
+	if l.a.host == nil {
+		return nil, nil
+	}
+	return l.a.host.HistoryEntry(id)
 }
 
 // TrapListenerRunning says whether the supervision this window drives is

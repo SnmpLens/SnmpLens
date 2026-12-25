@@ -98,9 +98,13 @@ func TestTheHistoryIsExportedAsTheWebviewExportsIt(t *testing.T) {
 	if x == nil {
 		t.Fatal("no dialog")
 	}
-	s.frame()
+	// The walk was listed without what it found: it is read before it is written.
+	if !p.entry("b").cut {
+		t.Fatal("the walk is listed whole")
+	}
+	s.settle("the entries", func() bool { return x.text != "" })
 	var all []map[string]any
-	if err := json.Unmarshal([]byte(x.text), &all); err != nil || len(all) != 3 || all[1]["id"] != "get" {
+	if err := json.Unmarshal([]byte(x.text), &all); err != nil || len(all) != 3 || all[1]["id"] != "get" || all[0]["results"] == nil || all[0]["cut"] != nil {
 		t.Fatalf("every entry as JSON (%v):\n%s", err, x.text)
 	}
 
@@ -142,7 +146,7 @@ func TestTheHistoryIsExportedAsTheWebviewExportsIt(t *testing.T) {
 	fd := &fakeDialogs{path: filepath.Join(dir, "h.json")}
 	s.u.files = fd
 	s.push(&p.exportBtn)
-	s.frame()
+	s.settle("the entries", func() bool { return p.export.text != "" })
 	s.push(&p.export.download)
 	s.settle("the file", func() bool { return slices.Contains(s.said, s.u.tr.T("history.downloaded")) })
 	if b, _ := os.ReadFile(fd.path); !strings.HasPrefix(string(b), "[\n  {") {

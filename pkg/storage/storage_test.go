@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -241,6 +242,42 @@ func TestTheRecentHistoryIsTheNewestEntries(t *testing.T) {
 	}
 	if got, _ := st.RecentHistory(50); len(got) != 7 {
 		t.Errorf("fewer than asked: %d entries", len(got))
+	}
+	if got, _ := st.RecentHistory(-1); len(got) != 7 {
+		t.Errorf("all of them listed: %d entries", len(got))
+	}
+}
+
+// A walk is listed without what it found, and read whole when it is asked for.
+func TestALongEntryIsListedWithoutItsResults(t *testing.T) {
+	st := newTestStorage(t)
+	results := []any{map[string]any{"target": "10.0.0.1", "result": map[string]any{"value": strings.Repeat("x", 2*historyWhole)}}}
+	for _, e := range []map[string]any{
+		{"id": "walk", "operation": "WALK", "totalResults": 812, "results": results, "success": true},
+		{"id": "get", "operation": "GET", "results": results}, // it says how many by its results alone
+		{"id": "small", "operation": "WALK", "totalResults": 1, "results": []any{map[string]any{"target": "10.0.0.2"}}},
+	} {
+		if err := st.SaveHistory(e); err != nil {
+			t.Fatal(err)
+		}
+	}
+	got, err := st.RecentHistory(-1)
+	if err != nil || len(got) != 3 {
+		t.Fatalf("%d entries, %v", len(got), err)
+	}
+	small, get, walk := got[0], got[1], got[2]
+	if walk["results"] != nil || walk[HistoryCut] != true || walk["totalResults"] != 812.0 || walk["success"] != true {
+		t.Errorf("a long walk is listed as %v", walk)
+	}
+	if get["results"] == nil || small["results"] == nil || get[HistoryCut] != nil || small[HistoryCut] != nil {
+		t.Errorf("listed without their results: %v, %v", get, small)
+	}
+	whole, err := st.HistoryEntry("walk")
+	if err != nil || !reflect.DeepEqual(whole["results"], any(results)) || whole[HistoryCut] != nil {
+		t.Errorf("read whole: %v, %v", whole[HistoryCut], err)
+	}
+	if e, err := st.HistoryEntry("none"); e != nil || err != nil {
+		t.Errorf("one there is not: %v, %v", e, err)
 	}
 }
 

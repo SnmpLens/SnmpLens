@@ -135,8 +135,10 @@ type Host interface {
 	// to somebody else is never the renderer's to write.
 	NotifyTryRules(t engine.RuleTrial) (engine.TrialOutcome, error)
 	NotifySendTrial(t engine.RuleTrial, sinkID string) (engine.ProgramRun, error)
-	// RecentHistory is the newest n entries of the query history: the native
-	// window's Operations tab lists five, and reading every entry with every
-	// walk it holds, across the service's pipe, to show five is not a read.
+	// RecentHistory lists the newest n entries of the query history, all of them
+	// when n is negative, the long ones without their results: every walk ever kept
+	// would otherwise cross to show how many objects each found. HistoryEntry is one
+	// of them, whole.
 	RecentHistory(n int) ([]map[string]interface{}, error)
+	HistoryEntry(id string) (map[string]interface{}, error)
 }

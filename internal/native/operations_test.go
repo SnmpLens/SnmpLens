@@ -19,6 +19,7 @@ import (
 	"SnmpLens/internal/native/kit"
 	"SnmpLens/pkg/mib"
 	"SnmpLens/pkg/snmp"
+	"SnmpLens/pkg/storage"
 )
 
 // fakeOps answers the Operations tab as a switch and an unreachable device
@@ -90,10 +91,33 @@ func (f *fakeOps) RunOperation(op app.Operation, run *app.OpRun) (app.Ran, error
 	return ran, err
 }
 
+// RecentHistory lists every walk without its results, as the history lists a long one.
 func (f *fakeOps) RecentHistory(n int) ([]map[string]any, error) {
 	f.opsMu.Lock()
 	defer f.opsMu.Unlock()
-	return slices.Clone(f.history[:min(n, len(f.history))]), nil
+	if n < 0 {
+		n = len(f.history)
+	}
+	list := slices.Clone(f.history[:min(n, len(f.history))])
+	for i, e := range list {
+		if e["totalResults"] != nil {
+			list[i] = maps.Clone(e)
+			delete(list[i], "results")
+			list[i][storage.HistoryCut] = true
+		}
+	}
+	return list, nil
+}
+
+func (f *fakeOps) HistoryEntry(id string) (map[string]any, error) {
+	f.opsMu.Lock()
+	defer f.opsMu.Unlock()
+	for _, e := range f.history {
+		if e["id"] == id {
+			return e, nil
+		}
+	}
+	return nil, nil
 }
 
 func (f *fakeOps) answer(op app.Operation) (app.Ran, error) {

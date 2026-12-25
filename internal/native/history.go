@@ -1,11 +1,14 @@
 package native
 
 import (
+	"cmp"
 	"encoding/json"
 	"math"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"gioui.org/io/key"
@@ -14,12 +17,15 @@ import (
 	"SnmpLens/internal/native/kit"
 	"SnmpLens/pkg/mib"
 	"SnmpLens/pkg/snmp"
+	"SnmpLens/pkg/storage"
 )
 
 // historySource is what the History tab asks of the history: the methods
-// historyStore calls, by the same names.
+// historyStore calls, by the same names, but that the list has the long entries
+// without their results, each read when it is opened, compared or exported.
 type historySource interface {
-	LoadHistory() ([]map[string]interface{}, error)
+	RecentHistory(n int) ([]map[string]interface{}, error)
+	HistoryEntry(id string) (map[string]interface{}, error)
 	DeleteHistoryEntry(id string) error
 	DeleteHistoryEntries(ids []string) error
 	ClearHistory() error
@@ -30,6 +36,8 @@ const (
 	historyPageSize = 20
 	// flashFor is how long an entry opened from the recent list is marked.
 	flashFor = 2400 * time.Millisecond
+	// historyReads is how many entries are read whole at a time.
+	historyReads = 6
 )
 
 // The history's operations, as its filter lists them.
@@ -48,7 +56,9 @@ var historySorts = []struct{ key, label string }{
 // histEntry is an entry of the history as the tab reads it, with what its
 // row keeps between frames.
 type histEntry struct {
-	raw                                   map[string]any
+	raw map[string]any
+	// cut says that raw has no results: they are read when they are wanted.
+	cut                                   bool
 	id, op, oid, ts, version, err         string
 	value, valueType                      string
 	targets                               []string
@@ -56,7 +66,7 @@ type histEntry struct {
 	success                               bool
 	total                                 int
 	first                                 any // a GET's, a SET's or a GETNEXT's value, nil for none
-	open                                  bool
+	open, reading                         bool
 	head, del, copyOID, copyValue         widget.Clickable
 	nameTip, badgeTip, delTip, targetsTip kit.Tip
 	shown                                 *opShown
@@ -67,7 +77,7 @@ type histEntry struct {
 func readHistory(entries []map[string]any) []*histEntry {
 	out := make([]*histEntry, 0, len(entries))
 	for _, e := range entries {
-		h := &histEntry{raw: e, id: rawOr(e["id"]), op: rawOr(e["operation"]), oid: rawOr(e["oid"]),
+		h := &histEntry{raw: e, cut: e[storage.HistoryCut] == true, id: rawOr(e["id"]), op: rawOr(e["operation"]), oid: rawOr(e["oid"]),
 			ts: rawOr(e["timestamp"]), version: rawOr(e["version"]), err: rawOr(e["error"]),
 			value: rawOr(e["value"]), valueType: rawOr(e["valueType"]), success: e["success"] == true}
 		if ts, ok := e["targets"].([]any); ok {
@@ -115,12 +125,47 @@ func readHistory(entries []map[string]any) []*histEntry {
 	return out
 }
 
-// results are what the entry kept of each target's answer, read back as
+// withResults has then happen once these entries have what they answered, reading it
+// for those that were listed without.
+func (u *ui) withResults(entries []*histEntry, then func()) {
+	cut := slices.DeleteFunc(slices.Clone(entries), func(e *histEntry) bool { return !e.cut })
+	if len(cut) == 0 {
+		then()
+		return
+	}
+	src := u.app
+	go func() {
+		got, failed := make([]map[string]any, len(cut)), make([]error, len(cut))
+		var wg sync.WaitGroup
+		turn := make(chan struct{}, historyReads)
+		for i, e := range cut {
+			turn <- struct{}{}
+			wg.Go(func() {
+				defer func() { <-turn }()
+				got[i], failed[i] = src.HistoryEntry(e.id)
+			})
+		}
+		wg.Wait()
+		u.m.post(func() {
+			for i, e := range cut {
+				if got[i] != nil {
+					e.raw, e.cut = got[i], false
+				}
+			}
+			if err := cmp.Or(failed...); err != nil {
+				u.m.tell(message{text: err.Error()}, kit.StateBad)
+			}
+			then()
+		})
+	}()
+}
+
+// resultsOf are what an entry kept of each target's answer, read back as
 // the operation returned them: a walk's varbinds as results, and a number
 // JSON wrote as the integer it was.
-func (h *histEntry) results() []*snmp.BulkResult {
+func resultsOf(entry map[string]any) []*snmp.BulkResult {
 	var rs []*snmp.BulkResult
-	raw, err := json.Marshal(h.raw["results"])
+	raw, err := json.Marshal(entry["results"])
 	if err == nil {
 		err = json.Unmarshal(raw, &rs)
 	}
@@ -210,7 +255,7 @@ func (u *ui) loadHistory() {
 	gen, src := p.gen, u.app
 	p.loading = true
 	go func() {
-		entries, err := src.LoadHistory()
+		entries, err := src.RecentHistory(-1)
 		u.m.post(func() {
 			if gen != p.gen {
 				return
@@ -375,20 +420,23 @@ func durationText(ms int64) string {
 // named by the loaded MIBs.
 func (u *ui) openEntry(e *histEntry) {
 	e.open = true
-	if e.shown != nil {
+	if e.shown != nil || e.reading {
 		return
 	}
-	rs := e.results()
-	src := u.app
-	labels := targetLabels(u.app.Targets())
-	locale := u.tr.Locale()
-	go func() {
-		shown := resultCards(kindOf(e.op), rs, src.ResolveOids(oidsOf(rs)), labels, locale)
-		for _, c := range shown.cards {
-			c.plain = true
-		}
-		u.m.post(func() { e.shown = shown })
-	}()
+	e.reading = true
+	u.withResults([]*histEntry{e}, func() {
+		src, raw, kind := u.app, e.raw, kindOf(e.op)
+		labels := targetLabels(u.app.Targets())
+		locale := u.tr.Locale()
+		go func() {
+			rs := resultsOf(raw)
+			shown := resultCards(kind, rs, src.ResolveOids(oidsOf(rs)), labels, locale)
+			for _, c := range shown.cards {
+				c.plain = true
+			}
+			u.m.post(func() { e.shown, e.reading = shown, false })
+		}()
+	})
 }
 
 // kindOf is the Operations tab's index of an operation, by its name.
@@ -485,7 +533,12 @@ func (u *ui) historyUpdate(gtx C) {
 		}
 	}
 	if p.compareBtn.Clicked(gtx) && p.diffA != nil && p.diffB != nil {
-		p.diff = newHistoryDiff(p.diffA, p.diffB)
+		a, b := p.diffA, p.diffB
+		u.withResults([]*histEntry{a, b}, func() {
+			if p.diffA == a && p.diffB == b {
+				p.diff = newHistoryDiff(a, b)
+			}
+		})
 	}
 	if p.selectAll.Clicked(gtx) {
 		p.selected = map[string]bool{}

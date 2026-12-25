@@ -277,3 +277,7 @@ func (s *Switch) NotifySendTrial(t engine.RuleTrial, sinkID string) (engine.Prog
 func (s *Switch) RecentHistory(n int) ([]map[string]interface{}, error) {
 	return s.Current().RecentHistory(n)
 }
+
+func (s *Switch) HistoryEntry(id string) (map[string]interface{}, error) {
+	return s.Current().HistoryEntry(id)
+}

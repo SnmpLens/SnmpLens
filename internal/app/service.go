@@ -238,9 +238,10 @@ func (a *App) initBackgroundModeTrayOnly() {
 }
 
 // recordSystemEvent writes a system-category entry, ignoring the error: this is
-// used on paths that are already reporting a problem.
+// used on paths that are already reporting a problem. What happens to one window of
+// a server is not for its journal.
 func (a *App) recordSystemEvent(kind, severity, summary string) {
-	if a.host != nil {
+	if a.host != nil && a.team == nil {
 		a.host.RecordSystemEvent(kind, severity, summary)
 	}
 }

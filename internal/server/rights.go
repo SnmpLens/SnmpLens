@@ -62,6 +62,7 @@ var rights = map[string]right{
 	"SaveHistoryEntry":          {least: reader}, // what they did themselves
 	"LoadHistory":               {least: reader},
 	"RecentHistory":             {least: reader},
+	"HistoryEntry":              {least: reader},
 	"TrapListenerRunning":       {least: reader, plain: true},
 	"TrapListenerEngineID":      {least: reader, plain: true},
 	"TeamDocuments":             {least: reader},

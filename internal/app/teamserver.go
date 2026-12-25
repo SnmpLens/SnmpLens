@@ -644,8 +644,23 @@ func (x *Answerer) RecentHistory(n int) ([]map[string]any, error) {
 	if x.scope() == nil {
 		return x.Host.RecentHistory(n)
 	}
-	list, err := x.LoadHistory()
-	return list[:min(max(n, 0), len(list))], err
+	list, err := x.seen(x.Host.RecentHistory(-1))
+	if n >= 0 {
+		list = list[:min(n, len(list))]
+	}
+	return list, err
+}
+
+func (x *Answerer) HistoryEntry(id string) (map[string]any, error) {
+	e, err := x.Host.HistoryEntry(id)
+	if err != nil || e == nil {
+		return nil, err
+	}
+	list, err := x.seen([]map[string]any{e}, nil)
+	if err != nil || len(list) == 0 {
+		return nil, team.NotYours
+	}
+	return e, nil
 }
 
 func (x *Answerer) DeleteHistoryEntry(id string) error { return x.DeleteHistoryEntries([]string{id}) }

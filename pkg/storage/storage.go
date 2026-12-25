@@ -1167,18 +1167,35 @@ func (s *Storage) SaveHistory(entry map[string]interface{}) error {
 // LoadHistory returns all persisted history entries, newest first, decoded
 // from their JSON blobs.
 func (s *Storage) LoadHistory() ([]map[string]interface{}, error) {
-	return s.history(-1)
+	return s.history(`SELECT data FROM query_history ORDER BY rowid DESC`)
 }
 
-// RecentHistory is the newest n entries of the history, newest first: what
-// the Operations tab lists, read without decoding every walk ever kept.
+// HistoryCut is the field that says an entry was listed without its results.
+const HistoryCut = "cut"
+
+// historyWhole is how long an entry is listed whole, in bytes.
+const historyWhole = 4096
+
+// RecentHistory lists the newest n entries of the history, newest first, all of them
+// when n is negative. One that is long and says how many results it has comes without
+// them, marked HistoryCut: a list shows none, and a walk's are megabytes.
 func (s *Storage) RecentHistory(n int) ([]map[string]interface{}, error) {
-	return s.history(max(n, 0))
+	return s.history(`SELECT CASE WHEN length(data) > ? AND json_valid(data) AND json_extract(data, '$.totalResults') IS NOT NULL
+			THEN json_set(json_remove(data, '$.results'), '$.`+HistoryCut+`', json('true')) ELSE data END
+		FROM query_history ORDER BY rowid DESC LIMIT ?`, historyWhole, n)
 }
 
-// history is the newest n entries, or all of them when n is negative.
-func (s *Storage) history(n int) ([]map[string]interface{}, error) {
-	rows, err := s.db.Query(`SELECT data FROM query_history ORDER BY rowid DESC LIMIT ?`, n)
+// HistoryEntry is one entry of the history, whole, nil when it is no longer kept.
+func (s *Storage) HistoryEntry(id string) (map[string]interface{}, error) {
+	list, err := s.history(`SELECT data FROM query_history WHERE id = ?`, id)
+	if err != nil || len(list) == 0 {
+		return nil, err
+	}
+	return list[0], nil
+}
+
+func (s *Storage) history(query string, args ...any) ([]map[string]interface{}, error) {
+	rows, err := s.db.Query(query, args...)
 	if err != nil {
 		return nil, err
 	}

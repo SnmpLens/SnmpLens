@@ -349,6 +349,11 @@ func (d teamDocs) save(key, was, is string) error {
 			return err
 		}
 	}
+	if key == mapsKey && !d.t.person().Role.Covers(accounts.Operator) {
+		// A map lays itself out as it is drawn: theirs is on their screen, and the
+		// team's is as it was.
+		return nil
+	}
 	from, err := team.Write(before.team)
 	if err != nil {
 		return err

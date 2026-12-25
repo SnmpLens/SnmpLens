@@ -4,11 +4,14 @@ import (
 	"image"
 	"slices"
 	"strings"
+	"time"
 
 	"gioui.org/io/key"
+	"gioui.org/io/system"
 	"gioui.org/layout"
 	"gioui.org/widget"
 
+	"SnmpLens/internal/agent"
 	"SnmpLens/internal/native/icon"
 	"SnmpLens/internal/native/kit"
 	"SnmpLens/pkg/layers"
@@ -100,6 +103,10 @@ type mapViews struct {
 	// refit has the map brought into the canvas again once its layers were read, for
 	// what they add to it, unless it was moved meanwhile.
 	refit bool
+	// goTo is a device to go to once the map is as a view says.
+	goTo string
+	// wanted is a view the assistant proposed and the person asked to see.
+	wanted *proposal
 }
 
 type viewRow struct{ open, rename, remove widget.Clickable }
@@ -202,9 +209,15 @@ func (p *topoPage) look(v mapView) {
 
 // lookOn ends what a view asked for has begun: the groups folded or open, once what
 // gathers them was read, and the map brought into the canvas.
-func (p *topoPage) lookOn() {
+func (p *topoPage) lookOn(now time.Time) {
 	if p.views.refit && !p.stale && p.layers.stop == nil && len(p.layers.now) == 0 {
 		p.views.refit, p.toFit = false, true
+	}
+	if id := p.views.goTo; id != "" && !p.stale && p.byID[id] != nil {
+		p.views.goTo, p.toFit, p.views.refit = "", false, false
+		p.board = boardNone
+		p.choose(chosen{node: id})
+		p.flyToDevice(now, p.drawnAs(id))
 	}
 	if p.views.folds == foldsAsIs || p.stale || len(p.groups) == 0 {
 		return
@@ -439,4 +452,79 @@ func (u *ui) viewSays(v mapView) string {
 		}
 	}
 	return strings.Join(said, " · ")
+}
+
+// shapeWords are the shapes in words, in the order of mapShapes.
+func (u *ui) shapeWords() []string {
+	tr := u.tr
+	return []string{tr.T("native.map.shapeOrganic"), tr.T("native.map.shapeStar"), tr.T("native.map.shapeTree"), tr.T("native.map.shapeRing")}
+}
+
+// proposedView is the view the assistant proposes, and whether it proposes one: it may
+// name a device alone.
+func (p *topoPage) proposedView(in *agent.MapViewProposal) (v mapView, change bool) {
+	if i := slices.IndexFunc(readyViews, func(v mapView) bool { return v.ready == in.View }); in.View != "" && i >= 0 {
+		return readyViews[i], true
+	}
+	if in.Group == "" && in.Shape == "" && len(in.Layers) == 0 && !in.Core && !in.Joined {
+		return mapView{}, false
+	}
+	v = mapView{Core: in.Core, Group: in.Group, Shape: in.Shape, Joined: in.Joined}
+	if v.Group == "network" {
+		v.Group = byNetwork
+	}
+	if v.Shape == "organic" || v.Shape == "" {
+		v.Shape = shapeOrganic
+	}
+	for _, id := range in.Layers {
+		if id == agent.MapTraffic {
+			v.Traffic = true
+		} else {
+			v.Layers = append(v.Layers, id)
+		}
+	}
+	v.Layers = readLayers(v.Layers)
+	if in.Shape == "" {
+		v.ready = "proposed" // as the map was arranged, whatever its shape
+	}
+	return v, true
+}
+
+// applyView has the map looked at as the assistant proposes, wherever it is: in its tab
+// or in its own window.
+func (u *ui) applyView(pr *proposal) {
+	if u.aside.open {
+		u.aside.ask(func(w asideGio) { w.Perform(system.ActionRaise) })
+	} else {
+		u.tab.Selected = indexOf(tabNetwork)
+		u.network.ensure()
+		u.network.view.Selected = netTopology
+	}
+	pr.state = proposalApplying
+	u.network.topo.views.wanted = pr
+}
+
+// lookProposed does it, once the map is there: its tab may never have been opened.
+func (u *ui) lookProposed() {
+	p := &u.network.topo
+	pr := p.views.wanted
+	if pr == nil || !p.adopted || p.all == nil {
+		return
+	}
+	p.views.wanted = nil
+	v, change := p.proposedView(pr.view)
+	if name := pr.view.Device; name != "" {
+		if p.views.goTo = p.namedDevice(name); p.views.goTo == "" {
+			pr.problem = u.tr.T("native.assistant.viewNobody", "name", u.anon.shownText(name))
+			if !change {
+				pr.state = proposalOffered // there is nothing else to show
+				return
+			}
+		}
+	}
+	if change {
+		p.look(v)
+	}
+	pr.state = proposalApplied
+	u.m.assist.tell(pr, "looked at")
 }

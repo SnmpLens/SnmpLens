@@ -163,7 +163,7 @@ func TestARackIsStacked(t *testing.T) {
 // What a target's place is reaches the map whole.
 func TestAWrittenPlaceIsWhole(t *testing.T) {
 	at := app.TargetPlace{Site: "a", Building: "b", Floor: "c", Room: "d", Rack: "e", Unit: "f", Notes: "g"}
-	if got := writtenPlace(at); got != (topology.Place{Site: "a", Building: "b", Floor: "c", Room: "d", Rack: "e", Unit: "f"}) {
+	if got := at.OnMap(); got != (topology.Place{Site: "a", Building: "b", Floor: "c", Room: "d", Rack: "e", Unit: "f"}) {
 		t.Errorf("%+v", got)
 	}
 }

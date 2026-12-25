@@ -157,10 +157,10 @@ func TestAPathIsMasked(t *testing.T) {
 // An address used at two sites is, for each device, the one nearest to it.
 func TestTheNearestOfTwoIsMeant(t *testing.T) {
 	links := map[string][]string{"a": {"b"}, "b": {"a", "c"}, "c": {"b", "d"}, "d": {"c"}}
-	if got := nearest(links, "a", []string{"d", "b"}); !slices.Equal(got, []string{"b"}) {
+	if got := routes.Nearest(links, "a", []string{"d", "b"}); !slices.Equal(got, []string{"b"}) {
 		t.Error(got)
 	}
-	if got := nearest(links, "a", []string{"x", "y"}); len(got) != 2 {
+	if got := routes.Nearest(links, "a", []string{"x", "y"}); len(got) != 2 {
 		t.Error(got)
 	}
 	if got := wayBetween(links, "a", "d"); !slices.Equal(got, []string{"a", "b", "c", "d"}) {

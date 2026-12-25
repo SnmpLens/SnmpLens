@@ -1,7 +1,6 @@
 package native
 
 import (
-	"cmp"
 	"context"
 	"image/color"
 	"math"
@@ -23,7 +22,6 @@ import (
 	"SnmpLens/pkg/netaddr"
 	"SnmpLens/pkg/routes"
 	"SnmpLens/pkg/topology"
-	"SnmpLens/pkg/vpn"
 )
 
 // The way an address takes over the map: from a device, each one on the way is
@@ -246,9 +244,12 @@ func (u *ui) tracePath() {
 		a, b := p.traceKey(l.A), p.traceKey(l.B)
 		links[a], links[b] = append(links[a], b), append(links[b], a)
 	}
-	owner := func(from string, a netip.Addr) []string { return nearest(links, from, owners.Of(a)) }
+	owner := func(from string, a netip.Addr) []string { return routes.Nearest(links, from, owners.Of(a)) }
 
-	tunnels := p.traceTunnels()
+	var tunnels routes.Tunnels // what the VPN layer shows, when it is on
+	if p.shown().layer(layers.VPN) {
+		tunnels = topology.TakenBy(p.all.Links, p.traceKey)
+	}
 
 	ctx, cancel := context.WithCancel(context.Background())
 	t.stop = cancel
@@ -283,68 +284,6 @@ func (u *ui) tracePath() {
 		}, owner, tunnels, func(found routes.Path) { show(found, false) })
 		show(found, true)
 	}()
-}
-
-// traceTunnels says which tunnel takes an address out of a device, from what the
-// VPN layer shows, nil when it is off. One that is down takes nothing.
-func (p *topoPage) traceTunnels() routes.Tunnels {
-	if !p.shown().layer(layers.VPN) {
-		return nil
-	}
-	type end struct {
-		far   string
-		lines []vpn.Line
-	}
-	of := map[string][]end{}
-	for _, l := range p.all.Links {
-		if t := l.Tunnel; t != nil && !l.Lost {
-			a, b := p.traceKey(l.A), p.traceKey(l.B)
-			of[a], of[b] = append(of[a], end{b, t.AtA}), append(of[b], end{a, t.AtB})
-		}
-	}
-	return func(device, port string, to netip.Addr) (next, name string) {
-		for _, e := range of[device] {
-			for i := range e.lines {
-				l := &e.lines[i]
-				if h := l.Health(); h == vpn.Stopped || h == vpn.Unlisted {
-					continue
-				}
-				_, named := l.Carries(to)
-				if port == "" && named || port != "" && l.Name == port {
-					return e.far, cmp.Or(l.Name, l.RemoteName, l.Remote.String())
-				}
-			}
-		}
-		return "", ""
-	}
-}
-
-// nearest are those of devices that are the fewest links away from one: an
-// address given twice is, for each, the one beside it.
-func nearest(links map[string][]string, from string, devices []string) []string {
-	if len(devices) < 2 {
-		return devices
-	}
-	seen := map[string]bool{from: true}
-	for at := []string{from}; len(at) > 0; {
-		var found, next []string
-		for _, d := range at {
-			if slices.Contains(devices, d) {
-				found = append(found, d)
-			}
-			for _, o := range links[d] {
-				if !seen[o] {
-					seen[o] = true
-					next = append(next, o)
-				}
-			}
-		}
-		if len(found) > 0 {
-			return found
-		}
-		at = next
-	}
-	return devices
 }
 
 // layTrace finds where the path goes on the map: the routing tables name the
@@ -629,10 +568,14 @@ func (u *ui) traceDetails() []layout.Widget {
 			add(4, u.mapDeviceRow(t.at[w.Next]))
 		}
 	}
-	if t.stop == nil && p.canGoBack() {
-		add(12, func(gtx C) D {
-			return kit.Flow(gtx, 8, th.Button(&t.back, kit.Tertiary, tr.T("native.map.pathBack")).WithIcon("refresh-cw").Smaller().Layout)
-		})
+	if t.stop == nil {
+		parts := u.askChip()
+		if p.canGoBack() {
+			parts = append([]func(C) D{th.Button(&t.back, kit.Tertiary, tr.T("native.map.pathBack")).WithIcon("refresh-cw").Smaller().Layout}, parts...)
+		}
+		if len(parts) > 0 {
+			add(12, func(gtx C) D { return kit.Flow(gtx, 8, parts...) })
+		}
 	}
 	return rows
 }
@@ -720,4 +663,12 @@ func (u *ui) endWord(name func(string) string, h routes.Hop) string {
 		return tr.T("native.map.pathCut", "count", len(u.network.topo.trace.path.Hops))
 	}
 	return tr.T("native.map.pathUnread", "device", device, "why", u.anon.shownText(w.Why))
+}
+
+// endAsked is how a way goes on or ends, for the assistant.
+var endAsked = map[routes.End]string{
+	routes.Goes: "goes to", routes.Arrives: "arrives at", routes.Delivered: "delivered on a network of the device's, to a host the map does not know",
+	routes.Leaves: "goes to an address of no device of the map", routes.Loops: "comes back to, and goes round,", routes.Refused: "refused by the route",
+	routes.Dropped: "dropped by the route", routes.NoRoute: "lost, there is no route to it", routes.Untold: "the device does not give its routing table",
+	routes.Unread: "the device did not answer", routes.Unasked: "not a target, so its routes were not asked", routes.Cut: "not followed further",
 }

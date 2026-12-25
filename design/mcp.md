@@ -71,10 +71,13 @@ Taken on 2026-12-22.
 | `mib_find_module` | The modules a name or an OID finds, loaded or in the index, with their state | 1 |
 | `events` | The journal: traps, threshold and reachability episodes, by time, kind, source | 2 |
 | `sessions`, `session_data` | The monitoring sessions and the history of their readings | 2 |
-| `port_map`, `topology` | Which port a MAC or an address is behind, and the neighbours | 4 |
+| `port_map` | Which port a MAC or an address is behind | 4 |
+| `topology` | The network map: devices and where they are, links and what the layers asked for say of them, what is wrong, what the network depends on | 4, 9 |
+| `network_path` | The way an address takes from a device, by the routing tables, through the tunnels when asked | 9 |
 | `mib_source`, `mib_check` | A MIB file's text, and what is wrong with it, as it is or with corrections made | 6 |
 | `preset_format`, `preset_check` | How a dashboard preset is written, and whether one is valid, what it costs, what a device does not answer of it | 6 |
 | `mib_propose`, `preset_propose` | A correction, a module or a dashboard, shown to the person: the assistant alone has them | 6 |
+| `map_view_propose` | A way to look at the network map, and a device to go to: the assistant alone has it | 9 |
 
 **Propose to write**, on a switch of its own and by the assistant alone: `snmp_set_propose`, up to ten objects of one
 granted device in one SET. The agent's process reads what they are now and sends nothing. **Never**: the notification destinations and their secrets, the system service, backups,
@@ -134,6 +137,17 @@ reading "set ifAdminStatus.1 to down" must not meet an agent allowed to write. H
   while it is off by the agent's process and by the window.
 - [x] **8. The site**, how to connect each program and what an agent reading devices risks, then the release: v1.14.0.
   Step 2b comes when somebody needs it: it brings the agent nothing.
+- [x] **9. The network map as it has become** (`map-layers.md`, `map-groups.md`, `map-views.md`). The agent is given
+  what the window draws: the layers a question needs, the places, the problems with the reading that shows each, the
+  weak points, and the way an address takes. The Assistant is asked about a device, a link, a group, a path or the
+  whole map from where they are drawn, and proposes a view, which a button shows. A fifth question ready to ask
+  reviews the network.
+  - A layer costs a round of the devices, so none is read unasked, and traffic, two readings ten seconds apart, is a
+    layer like the others.
+  - What is plugged into each switch is not one of its layers: `port_map` says it, a switch at a time, with names.
+  - The exports, the window of the map and the views kept under a name are not tools: they are how a person looks
+    at the map, and an agent has the map itself.
+  - The notes a person wrote about a device are not given; the site, the floor, the room and the rack are.
 
 ## The assistant
 

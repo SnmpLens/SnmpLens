@@ -606,7 +606,7 @@ func (u *ui) linkDetails(l topology.Link) []layout.Widget {
 		if watchable {
 			parts = append(parts, th.Button(&t.watch, kit.Tertiary, tr.T("native.traffic.watch")).WithIcon("activity").Smaller().Layout)
 		}
-		return kit.Flow(gtx, 8, parts...)
+		return kit.Flow(gtx, 8, append(parts, u.askChip()...)...)
 	})
 	add(10, func(gtx C) D { return th.Rule(gtx) })
 	names := [2]string{p.label(l.A, &u.anon), p.label(l.B, &u.anon)}

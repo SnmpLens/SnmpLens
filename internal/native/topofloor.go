@@ -8,7 +8,6 @@ import (
 
 	"gioui.org/layout"
 
-	"SnmpLens/internal/app"
 	"SnmpLens/internal/native/kit"
 	"SnmpLens/pkg/topology"
 )
@@ -28,10 +27,6 @@ var placeLevels = map[string]topology.PlaceLevel{byFloor: topology.ByFloor, byRo
 
 // ofBook says that a map is gathered by what the target list says.
 func ofBook(by string) bool { return by == byTargets || slices.Contains(byPlaces, by) }
-
-func writtenPlace(at app.TargetPlace) topology.Place {
-	return topology.Place{Site: at.Site, Building: at.Building, Floor: at.Floor, Room: at.Room, Rack: at.Rack, Unit: at.Unit}
-}
 
 // placesOf sorts the devices of a map by where they are.
 func (p *topoPage) placesOf(g *topology.Graph, level topology.PlaceLevel) ([]topology.PlaceGroup, map[string]topology.SiteOf, map[string]topology.Place) {

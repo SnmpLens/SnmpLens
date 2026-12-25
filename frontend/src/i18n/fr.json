@@ -2597,7 +2597,14 @@
       "moved": "{name} a changé depuis cette proposition, et le texte à corriger n'y est plus. Redemandez.",
       "signedOut": "Personne n’est connecté à {name} : lancez-le une fois dans un terminal, connectez-vous, puis reposez la question.",
       "otherTools": "Cette version de {name} a gardé des outils à elle. SnmpLens a mis fin à la session : l’assistant ne doit avoir que ceux de SnmpLens.",
-      "noServer": "{name} n’a pas pu démarrer le serveur de SnmpLens."
+      "noServer": "{name} n’a pas pu démarrer le serveur de SnmpLens.",
+      "reviewMap": "Passe ce réseau en revue : qu’est-ce qui ne va pas, de quoi dépend-il, et que faut-il faire en premier ?",
+      "viewOf": "Vue de la carte : {name}",
+      "viewMap": "Vue de la carte",
+      "viewGoes": "Va à {name}",
+      "viewNobody": "Aucun appareil de la carte affichée ne s’appelle {name}.",
+      "showView": "L’afficher",
+      "appliedView": "Affichée sur la carte. « Vues » la garde sous un nom si vous la voulez encore."
     },
     "agent": {
       "title": "Accès d’un agent IA",

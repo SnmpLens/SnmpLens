@@ -109,6 +109,9 @@ type AgentDevice struct {
 	// Identifiers is the credential profile's name; empty for the default
 	// identifiers or the target's own.
 	Identifiers string
+	// Place is where the person wrote that it is, without their notes, which are
+	// written for themselves.
+	Place TargetPlace
 }
 
 // Devices are the granted targets, in the order of the target list. One the
@@ -141,6 +144,8 @@ func (r *AgentReader) Devices() ([]AgentDevice, error) {
 		if g := book.GroupOf(t.Address); g != defaultGroup {
 			dev.Group = groups[g]
 		}
+		dev.Place = book.Place(t.Address)
+		dev.Place.Notes = ""
 		out = append(out, dev)
 	}
 	return out, nil

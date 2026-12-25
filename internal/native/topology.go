@@ -370,8 +370,7 @@ func (u *ui) mapToolbar(gtx C) D {
 		func(gtx C) D {
 			return th.Tip(&p.byTip, tr.T("native.map.byHint")).Layout(gtx, u.toolSelect(tr.T("native.map.by.title"), &p.by, 170, u.gatherWords()...))
 		},
-		u.toolSelect(tr.T("native.map.shape"), &p.shape, 120,
-			tr.T("native.map.shapeOrganic"), tr.T("native.map.shapeStar"), tr.T("native.map.shapeTree"), tr.T("native.map.shapeRing")),
+		u.toolSelect(tr.T("native.map.shape"), &p.shape, 120, u.shapeWords()...),
 		func(gtx C) D {
 			return th.Tip(&p.foldTip, tr.T("native.map.foldHint")).Layout(gtx,
 				th.Button(&p.foldMenu, kit.Tertiary, tr.T("native.map.foldTitle")).WithIcon("chevrons-down-up").On(len(p.folds) > 0).
@@ -530,12 +529,12 @@ func (u *ui) legendParts(still bool) []func(C) D {
 	states := map[mapState]int{}
 	devices := 0
 	for i := range p.all.Nodes {
-		if n := &p.all.Nodes[i]; !farEnd(n.Kind) {
+		if n := &p.all.Nodes[i]; !topology.FarEnd(n.Kind) {
 			devices++
 			states[p.stateOf(n)]++
 		}
 	}
-	drawn := p.standing(func(kind string) bool { return !farEnd(kind) })
+	drawn := p.standing(func(kind string) bool { return !topology.FarEnd(kind) })
 	links, lost, oneSided, supposed := 0, 0, 0, 0
 	for _, l := range p.all.Links {
 		if !l.Wired() {
@@ -1456,7 +1455,7 @@ func (u *ui) deviceDetails(n *topology.Node) []layout.Widget {
 			add(10, func(gtx C) D { return th.Rule(gtx) })
 			rows = append(rows, layout.Spacer{Height: 4}.Layout)
 		}
-		if farEnd(n.Kind) {
+		if topology.FarEnd(n.Kind) {
 			if n.Address != "" && name != n.Address {
 				add(6, th.Code(12, c.Text, u.anon.shownAddr(n.Address)).Layout)
 			}
@@ -1505,7 +1504,7 @@ func (u *ui) deviceDetails(n *topology.Node) []layout.Widget {
 				if p.addressOf(n).IsValid() {
 					parts = append(parts, th.Button(&p.trace.toHere, kit.Tertiary, tr.T("native.map.pathToHere")).WithIcon("route").Smaller().Layout)
 				}
-				return kit.Flow(gtx, 8, parts...)
+				return kit.Flow(gtx, 8, append(parts, u.askChip()...)...)
 			})
 		}
 		if a := p.alerts[n.ID]; a.Total > 0 && n.Managed {

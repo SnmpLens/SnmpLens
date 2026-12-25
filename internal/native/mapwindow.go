@@ -154,10 +154,12 @@ func (u *ui) detachButton(gtx C) D {
 type mainShown struct {
 	tab, view                                 int
 	sheet, targets, settings, simulator, asst bool
+	// about is what the assistant is asked about.
+	about *attachment
 }
 
 func (u *ui) mainShows() mainShown {
-	return mainShown{u.tab.Selected, u.network.view.Selected, u.sheet.open, u.targets.open, u.settings.open, u.sim.open, u.m.assist.open}
+	return mainShown{u.tab.Selected, u.network.view.Selected, u.sheet.open, u.targets.open, u.settings.open, u.sim.open, u.m.assist.open, u.m.assist.attached}
 }
 
 // asideFrame lays out the map's window.

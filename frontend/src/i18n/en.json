@@ -2597,7 +2597,14 @@
       "moved": "{name} has changed since this was proposed, and the text to correct is no longer there. Ask again.",
       "signedOut": "Nobody is signed in to {name}: run it once in a terminal, sign in, then ask again.",
       "otherTools": "This version of {name} kept tools of its own. SnmpLens ended the session: the assistant may only have SnmpLens's.",
-      "noServer": "{name} could not start SnmpLens's server."
+      "noServer": "{name} could not start SnmpLens's server.",
+      "reviewMap": "Review this network: what is wrong, what it depends on, and what should be done first?",
+      "viewOf": "View of the map: {name}",
+      "viewMap": "View of the map",
+      "viewGoes": "Goes to {name}",
+      "viewNobody": "No device of the map shown is called {name}.",
+      "showView": "Show it",
+      "appliedView": "Shown on the map. Views keeps it under a name if you want it again."
     },
     "agent": {
       "title": "AI agent access",

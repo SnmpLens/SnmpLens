@@ -194,7 +194,7 @@ func TestWhatIsLostWithADevice(t *testing.T) {
 		g.Nodes = append(g.Nodes, topology.Node{ID: id})
 	}
 	cut := func(id string) []string {
-		out := cutsOf(g).without(id)
+		out := topology.CutsOf(g).Without(id)
 		slices.Sort(out)
 		return out
 	}
@@ -209,14 +209,14 @@ func TestWhatIsLostWithADevice(t *testing.T) {
 		t.Errorf("c cuts off %v", got)
 	}
 	core := map[string]bool{"d": true}
-	if got := weakOf(g, core); len(got) != 2 || got[0].cut < got[1].cut {
+	if got := topology.WeakPoints(g, core); len(got) != 2 || got[0].Cut < got[1].Cut {
 		t.Errorf("weak points %+v", got)
 	}
 
 	s, p := openLarge(t)
 	s.push(&p.weakest)
 	s.frame()
-	if len(p.weak) == 0 || p.weak[0].id != "d:10.1.1.1" {
+	if len(p.weak) == 0 || p.weak[0].ID != "d:10.1.1.1" {
 		t.Fatalf("weak points: %+v", p.weak)
 	}
 	s.wants("cuts off 92 devices", "11 of them switches or routers")

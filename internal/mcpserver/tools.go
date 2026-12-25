@@ -52,6 +52,7 @@ type target struct {
 	Group       string `json:"group,omitempty"`
 	Version     string `json:"version" jsonschema:"the SNMP version it is queried in"`
 	Identifiers string `json:"identifiers,omitempty" jsonschema:"the name of the credential profile used, when it has one"`
+	place
 }
 
 type getIn struct {
@@ -221,6 +222,7 @@ func addTools(s *mcp.Server, r *app.AgentReader) {
 	})
 	addSurvey(s, r)
 	addPlaces(s, r)
+	addMap(s, r)
 	addSupervisionTools(s, r)
 }
 
@@ -230,7 +232,7 @@ func (t tools) targets(context.Context, none) (targetsOut, error) {
 	devices, err := t.r.Devices()
 	out := targetsOut{Targets: []target{}}
 	for _, d := range devices {
-		out.Targets = append(out.Targets, target{Address: d.Address, Label: d.Label, Group: d.Group, Version: d.Version, Identifiers: d.Identifiers})
+		out.Targets = append(out.Targets, target{Address: d.Address, Label: d.Label, Group: d.Group, Version: d.Version, Identifiers: d.Identifiers, place: placeOf(d.Place.Site, d.Place.OnMap())})
 	}
 	if err == nil && len(devices) == 0 {
 		out.Note = "The person has granted no target yet: it is done in SnmpLens, Settings > Agent."

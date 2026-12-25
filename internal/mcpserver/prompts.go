@@ -65,6 +65,25 @@ An access port nobody is plugged into is down and is no fault: put first the por
 		},
 	},
 	{
+		name: "review_network", title: "Review the network", description: "The map of the granted devices: what is wrong, what everything depends on, what to do first",
+		argument: "site", about: "only the devices of this site or this group",
+		text: func(site string) string {
+			where := "the granted devices"
+			if site != "" {
+				where = fmt.Sprintf("the devices whose site or group is %q, as the targets tool says", site)
+			}
+			return fmt.Sprintf(`Review the network of %s with SnmpLens.
+
+1. Read the map with topology and the layers links, vlans and stp; add routing when there are routers, and vpn when there are tunnels or several sites. Read every page of it.
+2. Read it once more with the layer traffic, to say which links are nearly full or lose packets.
+3. Read the events of the last 7 days of the devices with a problem, to say since when.
+
+Report what is wrong from the worst, each with the devices and the ports, the reading that shows it and what it does to the people who use the network. Then what the network depends on: the devices and the links with no second way, and what stops with them. Then what to do first, in a short list.
+
+A device that did not answer, a neighbour that is not granted and a layer a device does not give are not faults: say them apart, for what they leave unknown. A link the spanning tree holds closed is a second way kept ready, as it should be.`, where)
+		},
+	},
+	{
 		name: "explain", title: "Explain an OID or a trap", description: "What an object or a notification means, and which module defines it",
 		argument: "object", about: "its name or its numeric OID", required: true,
 		text: func(object string) string {

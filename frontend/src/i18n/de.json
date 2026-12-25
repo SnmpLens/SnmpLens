@@ -2597,7 +2597,14 @@
       "moved": "{name} hat sich seit diesem Vorschlag geändert, und der zu korrigierende Text ist nicht mehr da. Bitte erneut fragen.",
       "signedOut": "Niemand ist bei {name} angemeldet: Starten Sie es einmal in einem Terminal, melden Sie sich an und fragen Sie erneut.",
       "otherTools": "Diese Version von {name} hat eigene Werkzeuge behalten. SnmpLens hat die Sitzung beendet: Der Assistent darf nur die von SnmpLens haben.",
-      "noServer": "{name} konnte den Server von SnmpLens nicht starten."
+      "noServer": "{name} konnte den Server von SnmpLens nicht starten.",
+      "reviewMap": "Prüfe dieses Netzwerk: Was stimmt nicht, wovon hängt es ab, und was sollte zuerst getan werden?",
+      "viewOf": "Kartenansicht: {name}",
+      "viewMap": "Kartenansicht",
+      "viewGoes": "Geht zu {name}",
+      "viewNobody": "Kein Gerät der angezeigten Karte heißt {name}.",
+      "showView": "Anzeigen",
+      "appliedView": "Auf der Karte angezeigt. Unter „Ansichten“ lässt sie sich unter einem Namen behalten."
     },
     "agent": {
       "title": "Zugriff für KI-Agenten",

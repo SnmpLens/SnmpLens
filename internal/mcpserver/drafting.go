@@ -159,6 +159,20 @@ func addDrafting(s *mcp.Server, r *app.AgentReader, proposes bool) {
 		},
 		run: d.set,
 	})
+	add(s, r, tool[agent.MapViewProposal, viewOut]{
+		name: agent.ToolProposeView, title: "Propose a view of the network map",
+		description: "Shows the person a button that sets SnmpLens's network map to look at what the answer is about: a view, or what the devices are gathered by and what is drawn over the links, and a device to go to. It changes how the map is drawn and nothing else.",
+		asked: func(in agent.MapViewProposal) (string, string) {
+			return "", strings.TrimSpace(strings.Join(append([]string{in.View, in.Group, in.Shape, in.Device}, in.Layers...), " "))
+		},
+		run: func(_ context.Context, in agent.MapViewProposal) (viewOut, error) {
+			return viewOut{Note: proposed}, in.Check()
+		},
+	})
+}
+
+type viewOut struct {
+	Note string `json:"note"`
 }
 
 type setOut struct {

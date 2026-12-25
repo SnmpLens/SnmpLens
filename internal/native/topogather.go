@@ -100,7 +100,7 @@ func bookOf(book *app.TargetBook) mapBook {
 		if site := cmp.Or(at.Site, at.Building); site != "" {
 			now.sites[t.Address] = site
 		}
-		if q := writtenPlace(at); q != (topology.Place{}) {
+		if q := at.OnMap(); q != (topology.Place{}) {
 			now.places[t.Address] = q
 		}
 	}
@@ -253,7 +253,7 @@ func rolesOf(g *topology.Graph, tree mapTree, core map[string]bool) map[string]s
 	out := map[string]string{}
 	for _, n := range g.Nodes {
 		switch {
-		case farEnd(n.Kind):
+		case topology.FarEnd(n.Kind):
 		case n.Kind == "router":
 			out[n.ID] = n.Kind
 		case core[n.ID]:

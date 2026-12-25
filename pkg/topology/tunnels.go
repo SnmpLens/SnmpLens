@@ -279,3 +279,35 @@ func together(lines []vpn.Line) vpn.Health {
 	}
 	return vpn.Partly
 }
+
+// TakenBy says which tunnel takes an address out of a device, and the device at its
+// other end, from the links AddTunnels has drawn (routes.Tunnels). One that is down
+// takes nothing. key is what a node goes by.
+func TakenBy(links []Link, key func(id string) string) func(device, port string, to netip.Addr) (next, name string) {
+	type end struct {
+		far   string
+		lines []vpn.Line
+	}
+	of := map[string][]end{}
+	for _, l := range links {
+		if t := l.Tunnel; t != nil && !l.Lost {
+			a, b := key(l.A), key(l.B)
+			of[a], of[b] = append(of[a], end{b, t.AtA}), append(of[b], end{a, t.AtB})
+		}
+	}
+	return func(device, port string, to netip.Addr) (next, name string) {
+		for _, e := range of[device] {
+			for i := range e.lines {
+				l := &e.lines[i]
+				if h := l.Health(); h == vpn.Stopped || h == vpn.Unlisted {
+					continue
+				}
+				_, named := l.Carries(to)
+				if port == "" && named || port != "" && l.Name == port {
+					return e.far, cmp.Or(l.Name, l.RemoteName, l.Remote.String())
+				}
+			}
+		}
+		return "", ""
+	}
+}

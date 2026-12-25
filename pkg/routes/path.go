@@ -269,3 +269,31 @@ func (p Path) Ends() []Hop {
 	}
 	return out
 }
+
+// Nearest are those of devices that are the fewest links away from one: an
+// address given twice is, for each, the one beside it.
+func Nearest(links map[string][]string, from string, devices []string) []string {
+	if len(devices) < 2 {
+		return devices
+	}
+	seen := map[string]bool{from: true}
+	for at := []string{from}; len(at) > 0; {
+		var found, next []string
+		for _, d := range at {
+			if slices.Contains(devices, d) {
+				found = append(found, d)
+			}
+			for _, o := range links[d] {
+				if !seen[o] {
+					seen[o] = true
+					next = append(next, o)
+				}
+			}
+		}
+		if len(found) > 0 {
+			return found
+		}
+		at = next
+	}
+	return devices
+}

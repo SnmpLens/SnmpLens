@@ -107,16 +107,6 @@ func (p *topoPage) tunnelRate(l *topology.Link) linkRate {
 	return out
 }
 
-// farEnd says that a node is what a tunnel or a session leads to, or a server that
-// others ask, and no device of the map.
-func farEnd(kind string) bool {
-	switch kind {
-	case topology.KindPeer, topology.KindGateway, topology.KindClients, topology.KindGateways, topology.KindServer, topology.KindSelf:
-		return true
-	}
-	return false
-}
-
 // nameFar is the name of a node several are drawn as.
 func (u *ui) nameFar(n *topology.Node) string {
 	switch n.Kind {

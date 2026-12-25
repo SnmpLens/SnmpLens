@@ -2597,7 +2597,14 @@
       "moved": "{name} ha cambiado desde esta propuesta y el texto que corregir ya no está. Vuelva a preguntar.",
       "signedOut": "Nadie ha iniciado sesión en {name}: ejecútelo una vez en un terminal, inicie sesión y vuelva a preguntar.",
       "otherTools": "Esta versión de {name} conservó herramientas propias. SnmpLens terminó la sesión: el asistente solo puede tener las de SnmpLens.",
-      "noServer": "{name} no pudo iniciar el servidor de SnmpLens."
+      "noServer": "{name} no pudo iniciar el servidor de SnmpLens.",
+      "reviewMap": "Revisa esta red: ¿qué va mal, de qué depende y qué habría que hacer primero?",
+      "viewOf": "Vista del mapa: {name}",
+      "viewMap": "Vista del mapa",
+      "viewGoes": "Va a {name}",
+      "viewNobody": "Ningún dispositivo del mapa mostrado se llama {name}.",
+      "showView": "Mostrarla",
+      "appliedView": "Mostrada en el mapa. «Vistas» la guarda con un nombre si la quiere de nuevo."
     },
     "agent": {
       "title": "Acceso de un agente de IA",

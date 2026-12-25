@@ -1,9 +1,7 @@
 package native
 
 import (
-	"cmp"
 	"image"
-	"slices"
 	"time"
 
 	"gioui.org/io/event"
@@ -29,15 +27,17 @@ type mapFocus struct {
 	falls string
 	cut   map[string]bool
 	board mapBoard
-	weak  []weakPoint
+	weak  []topology.WeakPoint
 	// link is the link chosen, by its key.
 	link string
 
 	coreOnly, weakest, boardClose, barClose widget.Clickable
-	coreTip, weakTip                        kit.Tip
-	weakRows                                map[string]*widget.Clickable
-	barTag                                  int
-	toName                                  bool // the name of the network chosen is to be written
+	// ask asks the assistant about what is described beside the map.
+	ask              widget.Clickable
+	coreTip, weakTip kit.Tip
+	weakRows         map[string]*widget.Clickable
+	barTag           int
+	toName           bool // the name of the network chosen is to be written
 	// makeRoom is a device whose own have just been drawn: what they are over
 	// goes aside.
 	makeRoom string
@@ -168,106 +168,6 @@ func (p *topoPage) fitDrawn(now time.Time) {
 	p.flyToDevices(now, ids)
 }
 
-// weakPoint is a device something depends on: how many devices are cut off when
-// it stops, and how many of them are switches or routers.
-type weakPoint struct {
-	id        string
-	cut, core int
-}
-
-// mapCuts works out what is cut off when a device stops: what no link leads to
-// any more, seen from the largest part of what is left.
-type mapCuts struct {
-	ids  []string
-	at   map[string]int
-	near [][]int
-	seen []int // the last round each was reached in
-	turn int
-}
-
-func cutsOf(g *topology.Graph) *mapCuts {
-	c := &mapCuts{at: make(map[string]int, len(g.Nodes)), near: make([][]int, len(g.Nodes)), seen: make([]int, len(g.Nodes))}
-	for i, n := range g.Nodes {
-		c.ids = append(c.ids, n.ID)
-		c.at[n.ID] = i
-	}
-	for _, l := range g.Links {
-		a, okA := c.at[l.A]
-		b, okB := c.at[l.B]
-		if okA && okB && a != b && l.Passable() {
-			c.near[a], c.near[b] = append(c.near[a], b), append(c.near[b], a)
-		}
-	}
-	return c
-}
-
-// without are the devices cut off when one stops.
-func (c *mapCuts) without(id string) []string {
-	at, ok := c.at[id]
-	if !ok {
-		return nil
-	}
-	c.turn++
-	c.seen[at] = c.turn
-	var parts [][]int
-	largest := 0
-	for _, from := range c.near[at] {
-		if c.seen[from] == c.turn {
-			continue
-		}
-		c.seen[from] = c.turn
-		part := []int{from}
-		for i := 0; i < len(part); i++ {
-			for _, o := range c.near[part[i]] {
-				if c.seen[o] != c.turn {
-					c.seen[o] = c.turn
-					part = append(part, o)
-				}
-			}
-		}
-		if parts = append(parts, part); len(part) > len(parts[largest]) {
-			largest = len(parts) - 1
-		}
-	}
-	var out []string
-	for i, part := range parts {
-		if i == largest {
-			continue
-		}
-		for _, o := range part {
-			out = append(out, c.ids[o])
-		}
-	}
-	return out
-}
-
-// weakOf are the devices of a map something depends on, the one that cuts off
-// the most first.
-func weakOf(g *topology.Graph, core map[string]bool) []weakPoint {
-	c := cutsOf(g)
-	far := map[string]bool{}
-	for i := range g.Nodes {
-		far[g.Nodes[i].ID] = farEnd(g.Nodes[i].Kind)
-	}
-	var out []weakPoint
-	for _, id := range c.ids {
-		w := weakPoint{id: id}
-		for _, o := range c.without(id) {
-			if far[o] {
-				continue // no device of the map
-			}
-			if w.cut++; core[o] {
-				w.core++
-			}
-		}
-		if w.cut > 0 {
-			out = append(out, w)
-		}
-	}
-	slices.SortStableFunc(out, func(a, b weakPoint) int { return cmp.Or(b.cut-a.cut, b.core-a.core) })
-	return out
-}
-
 // findCuts brings what is said of the devices that stop up to date with the
 // map.
 func (p *topoPage) findCuts() {
@@ -277,12 +177,12 @@ func (p *topoPage) findCuts() {
 	}
 	if p.falls != "" {
 		p.cut = map[string]bool{}
-		for _, id := range cutsOf(p.all).without(p.falls) {
+		for _, id := range topology.CutsOf(p.all).Without(p.falls) {
 			p.cut[id] = true
 		}
 	}
 	if p.board == boardWeak {
-		p.weak = weakOf(p.all, p.core)
+		p.weak = topology.WeakPoints(p.all, p.core)
 	}
 }
 
@@ -333,18 +233,18 @@ func (u *ui) boardWeakRows() []layout.Widget {
 	}
 	const listed = 40
 	for _, w := range p.weak[:min(len(p.weak), listed)] {
-		click := clickOf(p.weakRows, w.id)
-		n := p.byID[w.id]
+		click := clickOf(p.weakRows, w.ID)
+		n := p.byID[w.ID]
 		rows = append(rows, layout.Spacer{Height: 2}.Layout, func(gtx C) D {
 			return click.Layout(gtx, func(gtx C) D {
-				return u.mapRow(gtx, click, chosen{node: w.id}, func(gtx C) D {
+				return u.mapRow(gtx, click, chosen{node: w.ID}, func(gtx C) D {
 					col := c.Text
-					if p.falls == w.id {
+					if p.falls == w.ID {
 						col = c.Bad
 					}
-					said := tr.T("native.map.cutCount", "count", w.cut)
-					if w.core > 0 {
-						said += " · " + tr.T("native.map.cutCore", "count", w.core)
+					said := tr.T("native.map.cutCount", "count", w.Cut)
+					if w.Core > 0 {
+						said += " · " + tr.T("native.map.cutCore", "count", w.Core)
 					}
 					return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
 						layout.Rigid(func(gtx C) D { return icon.Layout(gtx, topoKindIcon(n.Kind), 14, c.Muted) }),
@@ -383,6 +283,7 @@ func (u *ui) focusUpdate(gtx C) {
 	if p.weakRows == nil {
 		p.weakRows = map[string]*widget.Clickable{}
 	}
+	u.askChipUpdate(gtx)
 	if p.coreOnly.Clicked(gtx) {
 		p.showView(!p.shown().Core, p.shown().Group)
 	}
@@ -402,9 +303,9 @@ func (u *ui) focusUpdate(gtx C) {
 		}
 	}
 	for _, w := range p.weak {
-		if clickOf(p.weakRows, w.id).Clicked(gtx) {
-			p.fell(w.id)
-			p.flyToDevice(gtx.Now, p.drawnAs(w.id))
+		if clickOf(p.weakRows, w.ID).Clicked(gtx) {
+			p.fell(w.ID)
+			p.flyToDevice(gtx.Now, p.drawnAs(w.ID))
 			break // the list is another one now
 		}
 	}
@@ -422,7 +323,7 @@ func (u *ui) focusBar(gtx C, size image.Point) {
 		name := p.label(p.falls, &u.anon)
 		cut, core := 0, 0
 		for id := range p.cut {
-			if n := p.byID[id]; n != nil && !farEnd(n.Kind) {
+			if n := p.byID[id]; n != nil && !topology.FarEnd(n.Kind) {
 				cut++
 			}
 			if p.core[id] {

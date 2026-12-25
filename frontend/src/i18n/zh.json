@@ -2597,7 +2597,14 @@
       "moved": "{name} 在提议之后已更改，要修正的文本已不存在。请重新提问。",
       "signedOut": "尚未登录 {name}：请在终端中运行一次并登录，然后重新提问。",
       "otherTools": "此版本的 {name} 保留了自带工具。SnmpLens 已结束会话：助手只能使用 SnmpLens 的工具。",
-      "noServer": "{name} 无法启动 SnmpLens 的服务器。"
+      "noServer": "{name} 无法启动 SnmpLens 的服务器。",
+      "reviewMap": "检查此网络：有哪些问题，它依赖什么，首先应该做什么？",
+      "viewOf": "拓扑图视图：{name}",
+      "viewMap": "拓扑图视图",
+      "viewGoes": "定位到 {name}",
+      "viewNobody": "当前拓扑图中没有名为 {name} 的设备。",
+      "showView": "显示",
+      "appliedView": "已在拓扑图上显示。如需再次使用，可在“视图”中命名保存。"
     },
     "agent": {
       "title": "AI 智能体访问",

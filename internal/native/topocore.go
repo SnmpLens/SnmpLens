@@ -82,37 +82,6 @@ func (t mapTree) under(id string) []string {
 	return out
 }
 
-// coreDevices are the devices a network stands on: what says it is a switch or a
-// router, and what says nothing and has several others on it.
-func coreDevices(g *topology.Graph) map[string]bool {
-	const several = 3
-	beside := map[string]map[string]bool{}
-	see := func(a, b string) {
-		if beside[a] == nil {
-			beside[a] = map[string]bool{}
-		}
-		beside[a][b] = true
-	}
-	for _, l := range g.Links {
-		if l.A != l.B && l.Wired() {
-			see(l.A, l.B)
-			see(l.B, l.A)
-		}
-	}
-	out := map[string]bool{}
-	for _, n := range g.Nodes {
-		switch n.Kind {
-		case "switch", "router":
-			out[n.ID] = true
-		case "":
-			if len(beside[n.ID]) >= several {
-				out[n.ID] = true
-			}
-		}
-	}
-	return out
-}
-
 // foldOf has, for each device at the end of the network, the switch or the
 // router it hangs from: what is between two of those stays, and so does what
 // hangs from none.
@@ -144,7 +113,7 @@ func foldOf(g *topology.Graph, tree mapTree, core, opened map[string]bool) map[s
 func (p *topoPage) rank(all *topology.Graph) {
 	p.all = all
 	p.ties, p.tree = ranksOf(all)
-	p.core = coreDevices(all)
+	p.core = topology.Core(all)
 	p.byID = make(map[string]*topology.Node, len(all.Nodes))
 	for i := range all.Nodes {
 		p.byID[all.Nodes[i].ID] = &all.Nodes[i]

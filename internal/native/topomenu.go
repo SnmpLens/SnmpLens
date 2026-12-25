@@ -50,6 +50,9 @@ func (u *ui) openMapMenu(about chosen) {
 	default:
 		u.backgroundMenu()
 	}
+	if len(m.items) > 0 && about.thread == "" {
+		u.askEntry(about)
+	}
 	if n := len(m.items); n > 0 && m.items[n-1].Line {
 		m.items, m.acts = m.items[:n-1], m.acts[:n-1]
 	}

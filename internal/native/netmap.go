@@ -489,7 +489,11 @@ func (u *ui) topoUpdate(gtx C, book *app.TargetBook) {
 	if p.stale || p.graph == nil {
 		p.redraw()
 	}
-	p.lookOn()
+	u.lookProposed()
+	if p.stale {
+		p.redraw()
+	}
+	p.lookOn(gtx.Now)
 	u.mapRounds(gtx)
 	u.trafficRounds(gtx)
 	u.mapAlerts(gtx)

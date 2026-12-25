@@ -334,15 +334,15 @@ func TestATunnelOverACableIsNoOtherWay(t *testing.T) {
 	if !slices.Equal(with[:3], without) || tree.up["c"] != plain.up["c"] {
 		t.Errorf("%+v, without it %+v", with, without)
 	}
-	if got := weakOf(&g, nil); len(got) != 2 || got[0].id != "b" && got[0].id != "c" {
+	if got := topology.WeakPoints(&g, nil); len(got) != 2 || got[0].ID != "b" && got[0].ID != "c" {
 		t.Errorf("%+v", got)
 	}
 	g.Links = append(g.Links[:1:1], topology.Link{A: "a", B: "c", Tunnel: &topology.Tunnel{Health: vpn.Works}}, g.Links[2])
-	if got := cutsOf(&g).without("c"); !slices.Equal(got, []string{"d"}) {
+	if got := topology.CutsOf(&g).Without("c"); !slices.Equal(got, []string{"d"}) {
 		t.Errorf("without c: %v", got)
 	}
 	g.Links[1].Tunnel.Health = vpn.Stopped
-	if got := cutsOf(&g).without("c"); len(got) != 0 {
+	if got := topology.CutsOf(&g).Without("c"); len(got) != 0 {
 		t.Errorf("a tunnel that is down leads nowhere: %v", got)
 	}
 }

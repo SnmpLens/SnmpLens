@@ -906,11 +906,21 @@ of sources is NO condition, so nothing granted is answered before anything is as
 say so, since an empty journal reads as a quiet network. The calls themselves stay out of the journal, whose caps
 they would fill.
 
-**A map is made for the agent as for the window, and outlives the question** (`internal/app/agentplaces.go`): the port
-map and the topology run the Network tab's scans over granted devices only, following no neighbour, one scan at a
-time. A Cisco switch is read VLAN by VLAN, longer on a large one than a call may take, so the scan goes on when the
-question gives up (`ErrStillScanning`) and is found by the same question asked again; kept two minutes, it is given
-only after the grant has been read again.
+**A port map is made for the agent as for the window, and outlives the question** (`internal/app/agentplaces.go`):
+the Network tab's scan, over granted devices only, one at a time. A Cisco switch is read VLAN by VLAN, longer on a
+large one than a call may take, so the scan goes on when the question gives up (`ErrStillScanning`) and is found by
+the same question asked again; kept two minutes, it is given only after the grant has been read again.
+
+**The network map the agent is given is the window's, said** (`internal/app/agentmap.go`,
+`internal/mcpserver/map.go`): drawn by `topology.Draw` and the layers' own functions from the granted devices alone,
+a neighbour that is not one being only named; where each device is; what is wrong with any of it, with the reading
+that shows it; and what the network depends on (`topology.WeakPoints`, which the window's list is too). A layer is
+read when it is asked for, since each is a round of the devices, and what a layer says of a link sits on that link
+and never in a list beside it. A link the spanning tree holds closed is said to be as it should be, or an agent
+reports it as the fault. The notes of a target are not given: they are written for the person themselves.
+`network_path` is `routes.Follow`, as the map's path is, and stops where it reaches a device that was not granted.
+What both say of the map belongs in `pkg/topology`, never in the window: a rule written twice is a map that says one
+thing and an agent that says another.
 
 Settings > Agent is the native window's alone (`internal/native/agent.go`): the switch, the targets, the agents found
 on the computer, the command and the configuration to paste, the newest calls. It is written as it is ticked, never
@@ -928,7 +938,9 @@ once it has been seen to obey. The conversation is the model's, so a window clos
 and is written nowhere; the process ends when its standard input does, so none outlives SnmpLens.
 It is asked about what is on screen as well (`assistantask.go`): a trap, an event, a result, a monitoring session or a
 node of the tree is attached to the question, shown above it by its name and sent with it, 24 KB at most, in a block
-nothing a device wrote can end. The entry is not drawn where no agent was found.
+nothing a device wrote can end. The entry is not drawn where no agent was found. On the network map it is in
+the menu of a device, a link, a group and the background, and beside what is described (`topoask.go`): it sends what
+the map knows, the real names in Anonymous Mode too, since nothing that leaves the window is masked.
 
 **What it proposes is a call the window draws, and the window writes** (`internal/agent/propose.go`,
 `internal/mcpserver/drafting.go`, `internal/native/proposal.go`). The panel receives every call with its whole input,
@@ -936,8 +948,11 @@ so `mib_propose` and `preset_propose` need no channel back: the agent's process 
 `mib_check` and `preset_check` do, and writes nothing, and the panel draws a call that ended well as a card. Its
 button puts a correction in the editor as one undoable edit, over the text as it is THEN — each passage found exactly
 once or nothing is written — and unsaved; or adds the preset to the library through `Lifecycle.AddPreset`, which
-validates it again and never writes over a file. The proposing tools are offered by `mcp --assistant` alone: anywhere else nothing
-would show them. The agent reads the editor's DRAFT when there is one (`AgentReader.MibFile`), so the draft is flushed
+validates it again and never writes over a file; or has the map looked at another way (`map_view_propose`, a ready
+view or its settings and a device to go to), which is the person's to accept too: the map is theirs, and a view
+changes what they were looking at. The words it may use are `agent.MapViews` and its neighbours, held to the window's
+own lists by a test. The proposing tools are offered by `mcp --assistant` alone: anywhere else nothing would show
+them. The agent reads the editor's DRAFT when there is one (`AgentReader.MibFile`), so the draft is flushed
 before a question goes, and what became of a proposal is said in a line before the next question. `preset_format` is
 prose beside a schema: a test holds it to every widget kind and shape, and its example to `preset.Validate`.
 

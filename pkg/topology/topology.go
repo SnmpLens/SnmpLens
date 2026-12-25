@@ -106,7 +106,13 @@ type Link struct {
 	// tunnel then goes through what is drawn already, and is no other way.
 	Tunnel *Tunnel `json:"-"`
 	Over   bool    `json:"-"`
+	// Cable is what the ports at its ends are, when they were asked.
+	Cable *Cable `json:"-"`
 }
+
+// Wired says that a link is a cable, or a radio: what is drawn over those is
+// something that goes through them.
+func (l *Link) Wired() bool { return l.Tunnel == nil }
 
 // Graph is the map.
 type Graph struct {
@@ -182,6 +188,7 @@ func See(d Device) Sighting {
 	var services int
 	var caps []byte
 	var masks addressMasks
+	hostOnly := false
 	for _, p := range d.Walk {
 		name := strings.TrimPrefix(p.Name, ".")
 		switch {
@@ -200,7 +207,7 @@ func See(d Device) Sighting {
 		case name == lldpLocCapsOn+".0":
 			caps, _ = p.Value.([]byte)
 		case name == ipForwarding+".0":
-			s.Routes = num(p.Value) == 1
+			s.Routes, hostOnly = num(p.Value) == 1, num(p.Value) == 2
 		case strings.HasPrefix(name, ipAdEntAddr+"."):
 			masks.add(str(p.Value), -1)
 		case strings.HasPrefix(name, ipAdEntNetMask+"."):
@@ -219,6 +226,11 @@ func See(d Device) Sighting {
 	}
 	if chassisRaw != nil {
 		s.Chassis = chassisString(chassisSubtype, chassisRaw)
+	}
+	if hostOnly && services&64 != 0 {
+		// A machine that offers applications and forwards nothing is no router,
+		// though many a NAS says the layer 3 as well (76).
+		services &^= 4
 	}
 	s.Kind = kindOf(caps, services)
 	for _, nb := range portmap.Neighbours(d.Walk) {

@@ -4,6 +4,7 @@ import (
 	"context"
 	"maps"
 	"slices"
+	"strings"
 	"time"
 
 	"gioui.org/layout"
@@ -11,19 +12,57 @@ import (
 	"gioui.org/widget"
 
 	"SnmpLens/internal/app"
+	"SnmpLens/internal/native/icon"
 	"SnmpLens/internal/native/kit"
+	"SnmpLens/pkg/layers"
 	"SnmpLens/pkg/topology"
 	"SnmpLens/pkg/vpn"
 )
 
 // The layers of a map (design/map-layers.md): what is drawn over the links, each
-// asked of the devices for as long as it is on, and only then. topovpn.go is the
-// first of them.
+// asked of the devices for as long as it is on, and only then. Each has a file of
+// its own: topovpn.go, topocables.go.
 
-// The layers, as a map keeps them.
-const layerVPN = "vpn"
+// mapLayer is one of them.
+type mapLayer struct {
+	id, icon string
+	// every is the least time between two readings of it with the map's rounds:
+	// what is plugged where moves less than what is up.
+	every time.Duration
+}
 
-var mapLayerIDs = []string{layerVPN}
+var mapLayerList = []mapLayer{
+	{layers.Links, "network", 5 * layersEvery},
+	{layers.VPN, "shield", layersEvery},
+}
+
+func isLayer(id string) bool {
+	return slices.ContainsFunc(mapLayerList, func(y mapLayer) bool { return y.id == id })
+}
+
+// layerWords are a layer's name, what it draws, and what is said when no device
+// of the map has any of it.
+func (u *ui) layerWords(id string) (name, hint, none string) {
+	tr := u.tr
+	switch id {
+	case layers.Links:
+		return tr.T("native.map.links"), tr.T("native.map.linksHint"), tr.T("native.map.linksNobody")
+	case layers.VPN:
+		return tr.T("native.map.vpn"), tr.T("native.map.vpnHint"), tr.T("native.map.vpnNobody")
+	}
+	return id, "", ""
+}
+
+// layerRows is what a layer found, and what of it needs looking at.
+func (u *ui) layerRows(id string) []layout.Widget {
+	switch id {
+	case layers.Links:
+		return u.cableLayerRows()
+	case layers.VPN:
+		return u.vpnLayerRows()
+	}
+	return nil
+}
 
 const (
 	// layersEvery is the least time between two readings of the layers, however
@@ -39,16 +78,19 @@ type mapLayers struct {
 	toggle widget.Clickable
 	tip    kit.Tip
 	on     map[string]*widget.Bool
+	// folds hides what a layer found in the list of them, folded those hidden.
+	folds  map[string]*widget.Clickable
+	folded map[string]bool
 
 	stop  context.CancelFunc
 	round int
 	// done and total are how far the reading under way is.
 	done, total int
-	// now is a map whose layers are asked for by the person: every device is,
-	// those that had nothing to say too.
-	now string
-	// read is when each map's were last read.
-	read map[string]time.Time
+	// now are the layers asked for by the person: every device is asked, those
+	// that had nothing to say too. under are those being read.
+	now, under map[layerOf]bool
+	// read is when each was last read.
+	read map[layerOf]time.Time
 	// counts has the last reading of each device, rates what went through each
 	// of its tunnels since the one before, and wrong why it did not answer.
 	counts map[string]app.LayerReading
@@ -58,10 +100,14 @@ type mapLayers struct {
 	// through it comes with the next reading.
 	first bool
 
-	vpnRows           map[string]*widget.Clickable
+	// rows are the links, the devices and the rest listed, by what they are.
+	rows              map[string]*widget.Clickable
 	vpnGo, vpnAlone   widget.Clickable
 	vpnView, vpnBoard widget.Clickable
 }
+
+// layerOf is a layer of a map.
+type layerOf struct{ m, layer string }
 
 // layer says whether a map shows one.
 func (m *netMap) layer(id string) bool { return slices.Contains(m.Layers, id) }
@@ -70,12 +116,12 @@ func (l *mapLayers) ensure() {
 	if l.on != nil {
 		return
 	}
-	l.on, l.read = map[string]*widget.Bool{}, map[string]time.Time{}
-	for _, id := range mapLayerIDs {
-		l.on[id] = new(widget.Bool)
+	l.on, l.read, l.now, l.under = map[string]*widget.Bool{}, map[layerOf]time.Time{}, map[layerOf]bool{}, map[layerOf]bool{}
+	for _, y := range mapLayerList {
+		l.on[y.id] = new(widget.Bool)
 	}
 	l.counts, l.rates, l.wrong = map[string]app.LayerReading{}, map[string]map[string]vpn.Rate{}, map[string]string{}
-	l.vpnRows = map[string]*widget.Clickable{}
+	l.rows, l.folds, l.folded = map[string]*widget.Clickable{}, map[string]*widget.Clickable{}, map[string]bool{}
 }
 
 // giveUp ends the reading under way.
@@ -86,6 +132,15 @@ func (l *mapLayers) giveUp() {
 	}
 	l.round++
 	l.done, l.total = 0, 0
+	clear(l.under)
+}
+
+// askAgain has every layer of a map read, for the person asked.
+func (l *mapLayers) askAgain(m *netMap) {
+	l.ensure()
+	for _, id := range m.Layers {
+		l.now[layerOf{m.ID, id}] = true
+	}
 }
 
 // setLayer shows a layer, or does not any more.
@@ -94,13 +149,21 @@ func (p *topoPage) setLayer(id string, on bool) {
 	if m.layer(id) == on {
 		return
 	}
-	p.layers.giveUp()
+	l := &p.layers
+	l.ensure()
+	// Those being read are begun again with it.
+	maps.Copy(l.now, l.under)
+	l.giveUp()
+	key := layerOf{m.ID, id}
 	if m.Layers = slices.DeleteFunc(m.Layers, func(o string) bool { return o == id }); on {
 		m.Layers = append(m.Layers, id)
-		p.layers.now = m.ID
+		l.now[key] = true
+		delete(l.folded, id)
 		if p.reading == nil && !slices.ContainsFunc(p.devicesOf(m), func(d string) bool { return p.seen[d] != nil }) {
 			p.askNow = m.ID // nothing is known of the devices a layer is drawn on
 		}
+	} else {
+		delete(l.now, key)
 	}
 	p.stale, p.flow.stale = true, true
 	p.touch(0)
@@ -115,54 +178,72 @@ func (u *ui) layersUpdate(gtx C) {
 	if l.toggle.Clicked(gtx) {
 		p.showBoard(boardLayers)
 	}
-	for _, id := range mapLayerIDs {
-		if b := l.on[id]; b.Update(gtx) {
-			p.setLayer(id, b.Value)
+	for _, y := range mapLayerList {
+		if b := l.on[y.id]; b.Update(gtx) {
+			p.setLayer(y.id, b.Value)
 		} else {
-			b.Value = m.layer(id)
+			b.Value = m.layer(y.id)
+		}
+		if c := l.folds[y.id]; c != nil && c.Clicked(gtx) {
+			l.folded[y.id] = !l.folded[y.id]
 		}
 	}
+	p.layerClicks(gtx)
 	u.vpnLayerUpdate(gtx)
 	if len(m.Layers) == 0 || p.graph == nil || !p.adopted || p.reading != nil || p.askNow == m.ID || l.stop != nil {
 		return
 	}
-	last, asked, counted := l.read[m.ID], l.now == m.ID, false
-	due := last.Add(layersEvery)
-	switch {
-	case asked:
-		due = time.Time{}
-	case p.ended[m.ID].After(last):
-	case m.Traffic:
-		if counted = !last.IsZero(); counted {
-			if due = last.Add(countsEvery); l.first {
+	ask := map[string][]string{}
+	var next time.Time
+	for _, y := range mapLayerList {
+		if !m.layer(y.id) {
+			continue
+		}
+		key := layerOf{m.ID, y.id}
+		last, asked, counted := l.read[key], l.now[key], false
+		due := last.Add(y.every)
+		switch {
+		case asked:
+			due = time.Time{}
+		case p.ended[m.ID].After(last):
+		case m.Traffic && y.id == layers.VPN && !last.IsZero():
+			if counted, due = true, last.Add(countsEvery); l.first {
 				due = last.Add(trafficFirst)
 			}
+		default:
+			continue
 		}
-	default:
-		return
-	}
-	if gtx.Now.Before(due) {
-		gtx.Execute(op.InvalidateCmd{At: due})
-		return
-	}
-	devices := p.layerDevices(m, asked, counted)
-	if asked {
-		l.now = ""
-	}
-	if len(devices) == 0 {
-		if l.read[m.ID] = gtx.Now; counted {
-			// Nothing counts what it carries: the map's rounds are enough.
-			l.read[m.ID] = gtx.Now.Add(layersEvery)
+		if gtx.Now.Before(due) {
+			if next.IsZero() || due.Before(next) {
+				next = due
+			}
+			continue
 		}
-		return
+		devices := p.layerDevices(m, y.id, asked, counted)
+		if delete(l.now, key); len(devices) == 0 {
+			if l.read[key] = gtx.Now; counted {
+				// Nothing counts what it carries: the map's rounds are enough.
+				l.read[key] = gtx.Now.Add(y.every)
+			}
+			continue
+		}
+		l.under[key] = true
+		for _, d := range devices {
+			ask[d] = append(ask[d], y.id)
+		}
 	}
-	u.readLayers(m, devices)
+	switch {
+	case len(ask) > 0:
+		u.readLayers(ask)
+	case !next.IsZero():
+		gtx.Execute(op.InvalidateCmd{At: next})
+	}
 }
 
-// layerDevices are the devices to ask for the layers of a map: not those that
-// did not answer the map, nor, unless the person asks, those that have nothing
-// to say. counted leaves those that count what they carry.
-func (p *topoPage) layerDevices(m *netMap, all, counted bool) []string {
+// layerDevices are the devices to ask for a layer of a map: not those that did
+// not answer the map, nor, unless the person asks, those that have nothing to say
+// of it. counted leaves those that count what their tunnels carry.
+func (p *topoPage) layerDevices(m *netMap, layer string, all, counted bool) []string {
 	devices := p.devicesOf(m)
 	for _, f := range m.Followed {
 		if !slices.Contains(devices, f) {
@@ -174,13 +255,10 @@ func (p *topoPage) layerDevices(m *netMap, all, counted bool) []string {
 			return true
 		}
 		k := p.seen[d]
-		if k == nil || k.VPN == nil {
-			return counted
-		}
 		if counted {
-			return !countsTunnels(k.VPN)
+			return k == nil || k.VPN == nil || !countsTunnels(k.VPN)
 		}
-		return !all && k.VPN.Family == ""
+		return !all && k != nil && k.Nothing(layer)
 	})
 }
 
@@ -189,16 +267,15 @@ func countsTunnels(s *vpn.Summary) bool {
 	return slices.ContainsFunc(s.Lines, func(l vpn.Line) bool { return l.In != nil && l.Out != nil && l.Gone.IsZero() })
 }
 
-func (u *ui) readLayers(m *netMap, devices []string) {
+func (u *ui) readLayers(ask map[string][]string) {
 	p := &u.network.topo
 	l := &p.layers
-	l.giveUp()
+	l.round++
 	ctx, cancel := context.WithCancel(context.Background())
-	l.stop, l.total = cancel, len(devices)
-	round, id, src := l.round, m.ID, u.app
-	ask := app.LayerRound{Devices: devices, VPN: m.layer(layerVPN)}
+	l.stop, l.done, l.total = cancel, 0, len(ask)
+	round, src := l.round, u.app
 	go func() {
-		got, err := src.ReadLayers(ctx, ask, func(done, _ int) {
+		got, err := src.ReadLayers(ctx, app.LayerRound{Ask: ask}, func(done, _ int) {
 			u.m.post(func() {
 				if l.round == round {
 					l.done = done
@@ -211,7 +288,10 @@ func (u *ui) readLayers(m *netMap, devices []string) {
 				return // given up, or another map's
 			}
 			l.stop, l.done, l.total = nil, 0, 0
-			l.read[id] = time.Now()
+			for key := range l.under {
+				l.read[key] = time.Now()
+			}
+			clear(l.under)
 			if err != nil {
 				u.m.tell(message{text: err.Error()}, kit.StateBad)
 				return
@@ -221,29 +301,35 @@ func (u *ui) readLayers(m *netMap, devices []string) {
 	}()
 }
 
-// layersRead is what the devices said for the layers.
+// layersRead is what the devices said for the layers. What one did not answer
+// stays as it was last said.
 func (p *topoPage) layersRead(got map[string]app.LayerReading) {
 	l := &p.layers
 	l.first = false
 	for device, r := range got {
-		if r.VPN == nil {
+		if delete(l.wrong, device); r.Wrong != "" {
 			l.wrong[device] = r.Wrong
-			continue
 		}
-		delete(l.wrong, device)
-		was, before := l.counts[device]
-		delete(l.rates, device)
-		if between := r.At.Sub(was.At); before && between < 3*layersEvery {
-			if rates := r.VPN.Rates(was.VPN, between); len(rates) > 0 {
-				l.rates[device] = rates
+		k := p.seen[device]
+		if r.VPN != nil {
+			was, before := l.counts[device]
+			delete(l.rates, device)
+			if between := r.At.Sub(was.At); before && between < 3*layersEvery {
+				if rates := r.VPN.Rates(was.VPN, between); len(rates) > 0 {
+					l.rates[device] = rates
+				}
+			} else if countsTunnels(r.VPN) {
+				l.first = true
 			}
-		} else if countsTunnels(r.VPN) {
-			l.first = true
+			l.counts[device] = r
+			if k != nil {
+				r.VPN.Since(k.VPN, r.At)
+			}
 		}
-		l.counts[device] = r
-		if k := p.seen[device]; k != nil {
-			r.VPN.Since(k.VPN, r.At)
-			p.seen[device] = &mapSeen{k.Sighting, k.At, r.VPN}
+		if k != nil {
+			now := *k
+			now.Take(r.Said)
+			p.seen[device] = &now
 			p.seenDirty = true
 		}
 	}
@@ -258,15 +344,55 @@ func (l *mapLayers) forgetCounts() { clear(l.counts); clear(l.rates) }
 // the order they were asked in.
 func (p *topoPage) drawLayers(g *topology.Graph, devices, at []string) {
 	m := p.shown()
-	if m.layer(layerVPN) {
-		said := map[string]*vpn.Summary{}
-		for i, id := range at {
-			// A device asked at two addresses says it twice.
-			if k := p.seen[devices[i]]; k != nil && k.VPN != nil && (said[id] == nil || len(k.VPN.Lines) > len(said[id].Lines)) {
-				said[id] = k.VPN
+	if m.layer(layers.Links) {
+		topology.AddCables(g, saidOf(p, devices, at, func(k *mapSeen) (*layers.Ports, int) {
+			if k.Ports == nil {
+				return nil, 0
 			}
+			return k.Ports, len(k.Ports.Ports)
+		}))
+	}
+	if m.layer(layers.VPN) {
+		topology.AddTunnels(g, saidOf(p, devices, at, func(k *mapSeen) (*vpn.Summary, int) {
+			if k.VPN == nil {
+				return nil, 0
+			}
+			return k.VPN, len(k.VPN.Lines)
+		}), p.addresses, !m.HideHeard)
+	}
+}
+
+// saidOf is what each device of a map said of one thing, by its node: a device
+// asked at two addresses says it twice, and the longest is kept.
+func saidOf[T any](p *topoPage, devices, at []string, of func(*mapSeen) (*T, int)) map[string]*T {
+	said, long := map[string]*T{}, map[string]int{}
+	for i, id := range at {
+		k := p.seen[devices[i]]
+		if k == nil {
+			continue
 		}
-		topology.AddTunnels(g, said, p.addresses, !m.HideHeard)
+		if t, n := of(k); t != nil && (said[id] == nil || n > long[id]) {
+			said[id], long[id] = t, n
+		}
+	}
+	return said
+}
+
+// layerClicks reads the lists of what the layers found: a row goes to the link or
+// to the device it is about.
+func (p *topoPage) layerClicks(gtx C) {
+	for key, click := range p.layers.rows {
+		if !click.Clicked(gtx) {
+			continue
+		}
+		what, id, _ := strings.Cut(key, " ")
+		if _, drawn := p.linkAt[id]; what == "link" && drawn {
+			p.choose(chosen{link: id})
+			p.flyToLink(gtx.Now, id)
+		} else if what == "node" && p.byID[id] != nil {
+			p.choose(chosen{node: id})
+			p.flyToDevice(gtx.Now, id)
+		}
 	}
 }
 
@@ -281,19 +407,84 @@ func (u *ui) boardLayersRows() []layout.Widget {
 		u.boardTitle("layers", tr.T("native.map.layers")),
 		layout.Spacer{Height: 8}.Layout,
 		th.Label(12, c.Muted, tr.T("native.map.layersHint")).Wrapped(6).Layout,
-		layout.Spacer{Height: 12}.Layout,
-		th.Checkbox(l.on[layerVPN], tr.T("native.map.vpn")).Layout,
-		layout.Spacer{Height: 4}.Layout,
-		th.Label(12, c.Muted, tr.T("native.map.vpnHint")).Wrapped(8).Layout,
 	}
 	if l.stop != nil {
 		rows = append(rows, layout.Spacer{Height: 8}.Layout,
 			th.Label(12, c.TextLight, tr.T("native.map.layersReading", "done", l.done, "total", l.total)).Layout)
 	}
-	if p.shown().layer(layerVPN) {
-		rows = append(rows, u.vpnLayerRows()...)
+	if quiet := p.silentLayers(); len(quiet) > 0 {
+		rows = append(rows, layout.Spacer{Height: 8}.Layout,
+			th.Label(12, c.Warn, tr.T("native.map.layersUnread", "count", len(quiet), "device", u.anon.shownTarget(p.labels, quiet[0]),
+				"why", u.anon.shownText(l.wrong[quiet[0]]))).Wrapped(4).Layout)
+	}
+	for _, y := range mapLayerList {
+		on := p.shown().layer(y.id)
+		name, hint, none := u.layerWords(y.id)
+		rows = append(rows, layout.Spacer{Height: 12}.Layout, func(gtx C) D { return th.Rule(gtx) }, layout.Spacer{Height: 10}.Layout,
+			u.layerTitle(y, name, on))
+		if !on || l.folded[y.id] {
+			if !on {
+				rows = append(rows, layout.Spacer{Height: 4}.Layout, th.Label(12, c.Muted, hint).Wrapped(8).Layout)
+			}
+			continue
+		}
+		asked, having := p.layerAnswers(y.id)
+		switch {
+		case asked == 0 && l.stop == nil:
+			rows = append(rows, layout.Spacer{Height: 6}.Layout, th.Label(12, c.Muted, tr.T("native.map.layersNever")).Wrapped(3).Layout)
+		case asked > 0 && having == 0:
+			rows = append(rows, layout.Spacer{Height: 6}.Layout, th.Label(12, c.Muted, none).Wrapped(4).Layout)
+		}
+		if at := l.read[layerOf{p.shown().ID, y.id}]; !at.IsZero() && l.stop == nil {
+			rows = append(rows, layout.Spacer{Height: 4}.Layout,
+				th.Label(12, c.Muted, tr.T("native.operations.readAt", "time", at.Format("15:04:05"))).Layout)
+		}
+		if having > 0 {
+			rows = append(rows, u.layerRows(y.id)...)
+		}
 	}
 	return rows
+}
+
+// layerTitle is a layer in the list: its box, and what folds what it found.
+func (u *ui) layerTitle(y mapLayer, name string, on bool) layout.Widget {
+	l := &u.network.topo.layers
+	th := u.th
+	fold := clickOf(l.folds, y.id)
+	return func(gtx C) D {
+		return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
+			layout.Flexed(1, th.Checkbox(l.on[y.id], name).Layout),
+			layout.Rigid(func(gtx C) D {
+				if !on {
+					return icon.Layout(gtx, y.icon, 16, th.C.Muted)
+				}
+				way := "chevron-down"
+				if l.folded[y.id] {
+					way = "chevron-right"
+				}
+				return th.Button(fold, kit.Tertiary, "").WithIcon(way).Smaller().Layout(gtx)
+			}))
+	}
+}
+
+// layerAnswers is how many devices of the map were asked for a layer, and how
+// many had something to say.
+func (p *topoPage) layerAnswers(id string) (asked, having int) {
+	for i := range p.all.Nodes {
+		said, has := false, false
+		for _, address := range p.asked[p.all.Nodes[i].ID] {
+			if k := p.seen[address]; k != nil && k.Has(id) {
+				said, has = true, has || !k.Nothing(id)
+			}
+		}
+		if said {
+			asked++
+		}
+		if has {
+			having++
+		}
+	}
+	return asked, having
 }
 
 // silentLayers are the devices that did not answer for the layers of the map

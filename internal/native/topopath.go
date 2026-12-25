@@ -19,6 +19,7 @@ import (
 
 	"SnmpLens/internal/native/icon"
 	"SnmpLens/internal/native/kit"
+	"SnmpLens/pkg/layers"
 	"SnmpLens/pkg/netaddr"
 	"SnmpLens/pkg/routes"
 	"SnmpLens/pkg/topology"
@@ -287,7 +288,7 @@ func (u *ui) tracePath() {
 // traceTunnels says which tunnel takes an address out of a device, from what the
 // VPN layer shows, nil when it is off. One that is down takes nothing.
 func (p *topoPage) traceTunnels() routes.Tunnels {
-	if !p.shown().layer(layerVPN) {
+	if !p.shown().layer(layers.VPN) {
 		return nil
 	}
 	type end struct {

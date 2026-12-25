@@ -18,6 +18,7 @@ const (
 	ifTypePropVirtual      = 53
 	ifTypeIEEE80211        = 71
 	ifTypeTunnel           = 131
+	ifTypeLAG              = 161
 	ifTypeBridge           = 209
 )
 
@@ -33,6 +34,15 @@ type iface struct {
 	adminDown, up      bool
 	inRate, outRate    float64 // octets per second, while up
 	errorRate          float64 // input errors per second, while up
+	// cage is a port a module goes into, and either one that has a copper socket
+	// beside it. fibre is what the cable in it is.
+	cage, either, fibre bool
+	// half is a link in half duplex.
+	half bool
+	// under are the interfaces an aggregate is made of, and into the aggregate one
+	// is of, by ifIndex.
+	under []int
+	into  int
 }
 
 // ifName is the interface's short name: its description when it has none of
@@ -145,9 +155,16 @@ func addInterfaces(o *objects, seed uint64, ifs []iface) {
 		o.add(ext(19), gosnmp.TimeTicks, zero)
 
 		// ifStackTable: every interface directly on the wire, with nothing
-		// stacked on it.
-		o.add(fmt.Sprintf("1.3.6.1.2.1.31.1.2.1.3.0.%d", f.index), gosnmp.Integer, Const(1))
-		o.add(fmt.Sprintf("1.3.6.1.2.1.31.1.2.1.3.%d.0", f.index), gosnmp.Integer, Const(1))
+		// stacked on it but an aggregate on its own.
+		if f.into == 0 {
+			o.add(fmt.Sprintf("1.3.6.1.2.1.31.1.2.1.3.0.%d", f.index), gosnmp.Integer, Const(1))
+		}
+		if len(f.under) == 0 {
+			o.add(fmt.Sprintf("1.3.6.1.2.1.31.1.2.1.3.%d.0", f.index), gosnmp.Integer, Const(1))
+		}
+		for _, i := range f.under {
+			o.add(fmt.Sprintf("1.3.6.1.2.1.31.1.2.1.3.%d.%d", f.index, i), gosnmp.Integer, Const(1))
+		}
 	}
 	o.add("1.3.6.1.2.1.31.1.5.0", gosnmp.TimeTicks, zero) // ifTableLastChange
 	o.add("1.3.6.1.2.1.31.1.6.0", gosnmp.TimeTicks, zero) // ifStackLastChange

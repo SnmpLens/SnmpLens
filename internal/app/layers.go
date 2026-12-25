@@ -5,17 +5,19 @@ import (
 	"sync"
 	"time"
 
+	"SnmpLens/pkg/layers"
+	"SnmpLens/pkg/snmp"
 	"SnmpLens/pkg/vpn"
 )
 
 // The layers of a map (design/map-layers.md): what its devices are asked beside
-// their neighbours, for the layers switched on and for no other.
+// their neighbours, for the layers switched on and for no other. What is asked for
+// each, and how the answer is read, is pkg/layers'.
 
 // LayerRound is what the devices of a map are asked for its layers.
 type LayerRound struct {
-	Devices []string
-	// VPN has the tunnels of each read.
-	VPN bool
+	// Ask are the layers each device is read for.
+	Ask map[string][]string
 }
 
 // LayerReading is what a device said: nil what it was not asked, or did not
@@ -23,8 +25,8 @@ type LayerRound struct {
 type LayerReading struct {
 	// At is when it began to be read: what it counts is compared with the
 	// reading before.
-	At    time.Time
-	VPN   *vpn.Summary
+	At time.Time
+	layers.Said
 	Wrong string
 }
 
@@ -36,18 +38,47 @@ const (
 	maxMapTunnels = 5_000
 )
 
+// layerReaders read one layer of one device.
+var layerReaders = map[string]func(l *Lifecycle, ctx context.Context, req snmp.SnmpRequest, s *layers.Said) error{
+	layers.VPN: func(l *Lifecycle, ctx context.Context, req snmp.SnmpRequest, s *layers.Said) error {
+		t := &vpn.Table{}
+		if err := l.readTunnels(ctx, req, t, func(s vpn.Source) []string { return s.Brief }, maxMapTunnels, func(int) {}); err != nil {
+			return err
+		}
+		t.Arrange()
+		s.VPN = t.Summary()
+		return nil
+	},
+	layers.Links: func(l *Lifecycle, ctx context.Context, req snmp.SnmpRequest, s *layers.Said) error {
+		w, err := l.a.walkOf(ctx, req, layers.PortRoots)
+		if err != nil {
+			return err
+		}
+		if layers.SaysParts(w) {
+			parts, err := l.a.walkOf(ctx, req, layers.PartRoots)
+			if err != nil {
+				return err
+			}
+			w = append(w, parts...)
+		}
+		s.Ports = layers.ReadPorts(w)
+		return nil
+	},
+}
+
 // ReadLayers asks the devices of a map for what its layers show. said is told
-// how many were read. One that did not answer is no error of the others'.
+// how many were read. One that did not answer is no error of the others', and what
+// it said before that is kept.
 func (l *Lifecycle) ReadLayers(ctx context.Context, round LayerRound, said func(done, of int)) (map[string]LayerReading, error) {
 	if said == nil {
 		said = func(int, int) {}
 	}
 	d := l.a.loadSettings()
-	out := make(map[string]LayerReading, len(round.Devices))
+	out := make(map[string]LayerReading, len(round.Ask))
 	var mu sync.Mutex
 	var wg sync.WaitGroup
 	turn := make(chan struct{}, layerParallel)
-	for _, device := range round.Devices {
+	for device, ask := range round.Ask {
 		req, unasked := l.a.snmpRequest(targetIdentity(d, device), []string{device})
 		wg.Go(func() {
 			turn <- struct{}{}
@@ -56,22 +87,24 @@ func (l *Lifecycle) ReadLayers(ctx context.Context, round LayerRound, said func(
 				return
 			}
 			r := LayerReading{At: time.Now()}
-			switch {
-			case unasked != nil: // its credentials cannot be opened
-				r.Wrong = unasked.Error()
-			case round.VPN:
-				t := &vpn.Table{}
-				if err := l.readTunnels(ctx, req, t, func(s vpn.Source) []string { return s.Brief }, maxMapTunnels, func(int) {}); err != nil {
+			if unasked != nil { // its credentials cannot be opened
+				r.Wrong, ask = unasked.Error(), nil
+			}
+			for _, layer := range ask {
+				read := layerReaders[layer]
+				if read == nil {
+					continue
+				}
+				if err := read(l, ctx, req, &r.Said); err != nil {
+					// A device that stopped answering is not waited for again.
 					r.Wrong = err.Error()
-				} else {
-					t.Arrange()
-					r.VPN = t.Summary()
+					break
 				}
 			}
 			mu.Lock()
 			defer mu.Unlock()
 			out[device] = r
-			said(len(out), len(round.Devices))
+			said(len(out), len(round.Ask))
 		})
 	}
 	wg.Wait()

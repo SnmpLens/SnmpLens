@@ -36,7 +36,9 @@ type NetworkSpec struct {
 	// Quiet leaves some of the devices without LLDP and CDP, as many are:
 	// printers, UPSes, sensors, storage.
 	Quiet bool
-	// Outages has one device in ten stop answering now and then.
+	// Outages has one device in ten stop answering now and then, and something
+	// wrong with a few of the cables: one in half duplex, one at 100 Mbit/s, and a
+	// VLAN that does not go through.
 	Outages bool
 	// VPN joins some of the sites to the head office by an IPsec tunnel: some of
 	// them by nothing else, others beside their cable.
@@ -112,8 +114,9 @@ var networkPorts = map[string]string{"windows-server": "ethernet_32768", "hp-las
 // Each site has a router and a core switch, the head office's a firewall. The
 // other sites' routers are cabled to the head office's core, beside their port to
 // the Internet, or joined to its firewall through it. A small site has
-// its devices on the core; a larger one has access switches, some of them
-// behind another.
+// its devices on the core; a larger one has access switches, some of them behind
+// another, one of them on two cables that work as one, and a second way to one
+// more that the spanning tree keeps closed.
 func GenerateNetwork(spec NetworkSpec) (Network, error) {
 	if spec.Devices < MinNetworkDevices || spec.Devices > MaxNetworkDevices {
 		return Network{}, fmt.Errorf("a network has %d to %d devices", MinNetworkDevices, MaxNetworkDevices)
@@ -219,15 +222,16 @@ func (g *generator) device(model, where string) string {
 	return d.ID
 }
 
-func (g *generator) cable(a, b LinkEnd) {
+func (g *generator) cable(a, b LinkEnd) *Link {
 	for _, end := range []LinkEnd{a, b} {
 		if end.Port == "" || g.used[end] {
 			g.err = cmp.Or(g.err, fmt.Errorf("the network does not fit: no port left for %s", end.Port))
-			return
+			return &Link{}
 		}
 	}
 	g.used[a], g.used[b] = true, true
 	g.out.Links = append(g.out.Links, Link{ID: NewLinkID(), A: a, B: b})
+	return &g.out.Links[len(g.out.Links)-1]
 }
 
 // free is the first port of a device nothing is in, of those named.
@@ -282,11 +286,11 @@ func (g *generator) site(edge string, n, routers int) string {
 	left -= room
 
 	next := g.rand.IntN(len(edgeDevices))
-	place := func(where string, at func(model string) LinkEnd) {
+	place := func(where string, at func(model string) LinkEnd) (string, *Link) {
 		model := edgeDevices[next%len(edgeDevices)]
 		next++
 		id := g.device(model, where)
-		g.cable(LinkEnd{id, portOf(model)}, at(model))
+		return model, g.cable(LinkEnd{id, portOf(model)}, at(model))
 	}
 	const onCore = 12
 	if left <= onCore {
@@ -301,6 +305,11 @@ func (g *generator) site(edge string, n, routers int) string {
 	switches := (left + perSwitch) / (perSwitch + 1)
 	spare := 24 + 3 - max(room, 4) - routers
 	left -= switches
+	// What is left once each has its cable to the core is for a second one.
+	second := spare - (switches - switches/4)
+	toCore := func() LinkEnd {
+		return g.free(core, slices.Concat(numbered("Te1/1/", 2, 4), numbered("Gi1/0/", 5, 24))...)
+	}
 	type access struct{ id, model string }
 	var made []access
 	for i := range switches {
@@ -319,15 +328,34 @@ func (g *generator) site(edge string, n, routers int) string {
 				}
 			}
 		} else {
-			at := g.free(core, slices.Concat(numbered("Te1/1/", 2, 4), numbered("Gi1/0/", 5, 24))...)
-			g.cable(up, at)
+			l := g.cable(up, toCore())
 			spare--
+			switch {
+			case i == 1 && second > 0:
+				l.Bundle = true
+				g.cable(LinkEnd{id, "27"}, toCore()).Bundle = true
+				spare, second = spare-1, second-1
+			case i == 0 && g.spec.Outages && switches > 1:
+				l.Fault = CableCut
+			case i == 2 && g.spec.Outages:
+				l.Fault = CableSlow
+			}
 		}
 		made = append(made, access{id, model})
 	}
+	switch {
+	case switches > 3 && second > 0:
+		g.cable(LinkEnd{made[3].id, downlinkOf(made[3].model)}, toCore())
+	case switches == 2 || switches == 3:
+		g.cable(LinkEnd{made[0].id, downlinkOf(made[0].model)}, LinkEnd{made[1].id, downlinkOf(made[1].model)})
+	}
+	worn := !g.spec.Outages
 	for i := range left {
 		on := made[i%len(made)]
-		place(fmt.Sprintf("floor %d", i%len(made)+1), func(model string) LinkEnd { return g.accessPort(on.id, on.model, model) })
+		model, l := place(fmt.Sprintf("floor %d", i%len(made)+1), func(model string) LinkEnd { return g.accessPort(on.id, on.model, model) })
+		if !worn && (model == "linux-server" || model == "windows-server") {
+			l.Fault, worn = CableHalf, true
+		}
 	}
 	return core
 }

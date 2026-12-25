@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"SnmpLens/pkg/layers"
 	"SnmpLens/pkg/simulator"
 	"SnmpLens/pkg/simulator/simtest"
 	"SnmpLens/pkg/topology"
@@ -112,6 +113,14 @@ func TestADeviceWithNoVPN(t *testing.T) {
 	}
 }
 
+func askLayers(layer string, devices ...string) LayerRound {
+	r := LayerRound{Ask: map[string][]string{}}
+	for _, d := range devices {
+		r.Ask[d] = []string{layer}
+	}
+	return r
+}
+
 // What a map asks of several devices for its VPN layer: in short, and one that
 // does not answer keeps none of the others from it.
 func TestTheVPNsOfAMap(t *testing.T) {
@@ -123,7 +132,7 @@ func TestTheVPNsOfAMap(t *testing.T) {
 	router, firewall, server, nobody := of("cisco-isr-4331"), of("fortigate-60f"), of("linux-server"), "127.0.0.1:9"
 	saveSettings(t, l.App, map[string]any{"targets": strings.Join([]string{router, firewall, server, nobody}, "\n"), "snmpVersion": "v2c", "timeout": 1, "retries": 0})
 	told := 0
-	got, err := life.ReadLayers(context.Background(), LayerRound{Devices: []string{router, firewall, server, nobody}, VPN: true}, func(done, of int) {
+	got, err := life.ReadLayers(context.Background(), askLayers(layers.VPN, router, firewall, server, nobody), func(done, of int) {
 		if told++; done != told || of != 4 {
 			t.Errorf("told of %d of %d", done, of)
 		}
@@ -156,7 +165,7 @@ func TestTheVPNsOfAMap(t *testing.T) {
 	}
 	ctx, stop := context.WithCancel(context.Background())
 	stop()
-	if got, err := life.ReadLayers(ctx, LayerRound{Devices: []string{router}, VPN: true}, func(int, int) {}); err == nil || len(got) != 0 {
+	if got, err := life.ReadLayers(ctx, askLayers(layers.VPN, router), func(int, int) {}); err == nil || len(got) != 0 {
 		t.Errorf("given up: %+v, %v", got, err)
 	}
 }
@@ -185,7 +194,7 @@ func TestTheTunnelsOfASimulatedNetwork(t *testing.T) {
 	if err != nil || len(r.Seen) != len(seeds) {
 		t.Fatalf("%d of %d devices: %v, %v", len(r.Seen), len(seeds), r.Unanswered, err)
 	}
-	read, err := life.ReadLayers(ctx, LayerRound{Devices: seeds, VPN: true}, nil)
+	read, err := life.ReadLayers(ctx, askLayers(layers.VPN, seeds...), nil)
 	if err != nil {
 		t.Fatal(err)
 	}

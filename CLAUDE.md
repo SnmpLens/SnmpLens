@@ -1397,6 +1397,13 @@ A Cisco drops a tunnel from its tables when it falls, so what was listed is reme
 goes through a tunnel by its interface or, for a crypto map, which no routing table shows, where the address would
 leave for the Internet (`routes.Tunnels`).
 
+**A layer has the same four parts**: `pkg/layers` reads a walk into what is kept of a device (`Said`, a pointer a layer,
+`Nothing` when it has none of the tables), a file of `pkg/topology` joins what two ends say with the graph, `layerReaders`
+says what is walked, and `mapLayerList` with `layerWords` and `layerRows` what the panel shows. The cabling is the second
+(`pkg/layers/links.go`, `topology.AddCables`, `topocables.go`): what a cable is comes from whichever end says it, never
+guessed. `p.lookOf` is the one place that says how a link is drawn, for the canvas and the SVG alike; the order in which
+the layers colour it is there.
+
 ## Backup and restore
 
 *Settings → Backup* writes the configuration to one file and reads it back (`pkg/backup` for the format,
@@ -2251,7 +2258,10 @@ have each other's subnets as OSPF would give them (`Wiring.Routes`, `routing.go`
 taking an address there, so that an address is followed from one site to another. A Quiet device speaks neither LLDP nor CDP and its switch names nobody on that port,
 though the MAC is learnt there. With `NetworkSpec.VPN` some sites are joined to the head office by a tunnel
 (`Device.VPN`, `tunnels.go`), one in three by nothing else: `PlanBench` works out both ends of each, so that they say
-the same thing, and its routes. **Nothing is done a device at a time**: `secrets.SetMany` and `GetMany` write and read
+the same thing, and its routes. **What a cable comes to is worked out from both of its ends** (`cabling.go`): the speed they
+agree on, fibre where each has a cage for a module, the cables that work as one (`Link.Bundle`), what is wrong with it
+(`Link.Fault`), and a spanning tree over the switches, so that a ring has one end closed where nothing is learnt.
+`ports.go` has each switch say it, an aggregate being one bridge port in the place of its own. **Nothing is done a device at a time**: `secrets.SetMany` and `GetMany` write and read
 the store once (each `Set` rewrites and syncs the whole file: 500 were most of a minute), the bench is planned once and
 the devices start in parallel, under the simulator's lock, which is why the window keeps the job's progress itself
 (`simNets`, outside `simDialog`, which is made anew at each opening) and draws a card before the devices are listed.

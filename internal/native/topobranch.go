@@ -109,6 +109,13 @@ func (p *topoPage) widthsOf(i int) (a, b float64) {
 	if p.ranks[i].tunnel {
 		return tubeWide, tubeWide
 	}
+	if p.bySpeed {
+		w := speedWidth(0)
+		if b := p.graph.Links[i].Cable; b != nil {
+			w = speedWidth(b.Mbps)
+		}
+		return w, w
+	}
 	w := rankWidth(p.ranks[i].behind)
 	if p.ranks[i].down {
 		return w * branchFrom, w * branchTo

@@ -49,26 +49,41 @@ Read by what the VPN view reads (`vpn.md`), in fewer columns: Cisco's IPsec tabl
 router of two sites in three, one of the two reached by nothing else. With the breakdowns, the first tunnel beside a cable
 is down, which nobody would notice without the layer.
 
+## What a link is
+
+Read by whatever says it, since no single MIB says it all and most devices answer one of them: MAU-MIB for what the port
+is, ENTITY-MIB for the module in it, EtherLike-MIB for how it was negotiated, IF-MIB for its speed, and three tables for
+the ports that work as one (IEEE8023-LAG-MIB, Cisco's PAgP, IF-MIB's own stack).
+
+- **As wide as it is fast**, whatever is behind it, from 100 Mbit/s to 100 Gbit/s; the speed is written on the links
+  between switches and routers.
+- **Of the colour of what it is made of**: copper, fibre with a light core, grey when neither end says. One end's word
+  stands for both; two ends that contradict each other have something between them, and that is said.
+- **Those that work as one have a ring round them**, as on a network drawing, with how many they are.
+- **Orange is what loses packets or capacity**: one end half duplex and the other full; a link at 100 Mbit/s between two
+  gigabit ports, most often a broken pair; an aggregate that lost a port, or that the other end does not know of. An
+  aggregate is judged by all of its ports, those with no neighbour included.
+- The hardware tables are walked only on a device that says which part is which port: a chassis has thousands of parts.
+
+On a simulated network with breakdowns, one cable is of each of the first two sorts, and an access switch has two cables
+to the core that work as one.
+
 ## Next
 
 In this order, each on its own and each off until asked for:
 
-1. **What a link is.** Its speed (ifHighSpeed) as its look, from 100 Mbit/s to 100 Gbit/s; copper or fibre and the module in
-   the port (MAU-MIB ifMauType, ENTITY-MIB); links that are one aggregate drawn as one (IEEE8023-LAG-MIB, by
-   dot3adAggPortAttachedAggID); half duplex (EtherLike-MIB) in orange, two ends that do not agree on the speed too. Many
-   devices do not say copper or fibre: unknown is then what is written.
-2. **VLANs.** Trunk or access at each end, one VLAN chosen and lit wherever it goes, and where it is cut: allowed on one
+1. **VLANs.** Trunk or access at each end, one VLAN chosen and lit wherever it goes, and where it is cut: allowed on one
    end of a trunk and not on the other, or two native VLANs on one cable. Q-BRIDGE-MIB (dot1qVlanCurrentEgressPorts,
    dot1qPvid), Cisco's vlanTrunkPortTable and vmVlan.
-3. **Spanning tree.** The root, and the links that are there and blocked: BRIDGE-MIB dot1dStpPortState and
+2. **Spanning tree.** The root, and the links that are there and blocked: BRIDGE-MIB dot1dStpPortState and
    dot1dStpDesignatedRoot, by VLAN on a Cisco. A blocked link carries nothing, and is no hot spot.
-4. **Routing.** OSPF neighbours and BGP sessions with their state (OSPF-MIB, BGP4-MIB), and the address two routers share
+3. **Routing.** OSPF neighbours and BGP sessions with their state (OSPF-MIB, BGP4-MIB), and the address two routers share
    with which of them has it (VRRP-MIB, CISCO-HSRP-MIB).
-5. **Services.** Who asks whom for the time, for names, for the right to connect, who is told of the traps and who
+4. **Services.** Who asks whom for the time, for names, for the right to connect, who is told of the traps and who
    supervises: CISCO-NTP-MIB, RADIUS-AUTH-CLIENT-MIB, SNMP-TARGET-MIB, and the connections and the ports listened on of the servers
    that answer SNMP (TCP-MIB, UDP-MIB, HOST-RESOURCES-MIB). LDAP and Zabbix are in no MIB: they are known by their ports,
    and said to be known that way.
-6. **Everything that is plugged in.** The machines without SNMP, on the port they are on: the switches' MAC tables, the
+5. **Everything that is plugged in.** The machines without SNMP, on the port they are on: the switches' MAC tables, the
    routers' ARP caches, the maker of the card, names by reverse DNS, and when a person ticks it what answers a ping or a
    few TCP ports. By default a count on each switch, and the machines themselves on one switch at a time: a map of five
    thousand computers shows nothing.
@@ -76,7 +91,7 @@ In this order, each on its own and each off until asked for:
 ## Progress
 
 - [x] The panel, and the VPN layer
-- [ ] What a link is
+- [x] What a link is
 - [ ] VLANs
 - [ ] Spanning tree
 - [ ] Routing

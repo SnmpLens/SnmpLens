@@ -15,6 +15,7 @@ import (
 
 	"SnmpLens/internal/native/icon"
 	"SnmpLens/internal/native/kit"
+	"SnmpLens/pkg/layers"
 	"SnmpLens/pkg/topology"
 	"SnmpLens/pkg/traffic"
 	"SnmpLens/pkg/vpn"
@@ -192,48 +193,17 @@ func (u *ui) vpnLegend(legend func(mark func(gtx C) D, text string) func(C) D) [
 // tunnels.
 func (u *ui) vpnLayerRows() []layout.Widget {
 	p := &u.network.topo
-	l := &p.layers
 	th, tr := u.th, u.tr
 	c := th.C
 	var rows []layout.Widget
 	add := func(space unit.Dp, w layout.Widget) {
 		rows = append(rows, layout.Spacer{Height: space}.Layout, w)
 	}
-	having, asked := 0, 0
-	for i := range p.all.Nodes {
-		said := false
-		for _, address := range p.asked[p.all.Nodes[i].ID] {
-			if k := p.seen[address]; k != nil && k.VPN != nil {
-				if said = true; k.VPN.Family != "" {
-					having++
-					break
-				}
-			}
-		}
-		if said {
-			asked++
-		}
-	}
 	found := tunnelsOf(p.all)
-	switch {
-	case asked == 0 && l.stop == nil:
-		add(8, th.Label(12, c.Muted, tr.T("native.map.layersNever")).Wrapped(3).Layout)
-	case asked > 0 && having == 0:
-		add(8, th.Label(12, c.Muted, tr.T("native.map.vpnNobody")).Wrapped(4).Layout)
-	case asked > 0 && len(found) == 0:
-		add(8, th.Label(12, c.Muted, tr.T("native.map.vpnNone", "count", having)).Wrapped(4).Layout)
-	}
-	if at := l.read[p.shown().ID]; !at.IsZero() && l.stop == nil {
-		add(6, th.Label(12, c.Muted, tr.T("native.operations.readAt", "time", at.Format("15:04:05"))).Layout)
-	}
-	if quiet := p.silentLayers(); len(quiet) > 0 {
-		add(6, th.Label(12, c.Warn, tr.T("native.map.layersUnread", "count", len(quiet), "device", u.anon.shownTarget(p.labels, quiet[0]),
-			"why", u.anon.shownText(l.wrong[quiet[0]]))).Wrapped(4).Layout)
-	}
 	if len(found) == 0 {
-		return rows
+		_, having := p.layerAnswers(layers.VPN)
+		add(6, th.Label(12, c.Muted, tr.T("native.map.vpnNone", "count", having)).Wrapped(4).Layout)
 	}
-	add(10, func(gtx C) D { return th.Rule(gtx) })
 	for _, i := range found[:min(len(found), tunnelsListed)] {
 		add(2, u.tunnelRow(&p.all.Links[i]))
 	}
@@ -249,7 +219,7 @@ func (u *ui) tunnelRow(l *topology.Link) layout.Widget {
 	th := u.th
 	c := th.C
 	key := linkKey(*l)
-	click := clickOf(p.layers.vpnRows, key)
+	click := clickOf(p.layers.rows, "link "+key)
 	word, state := u.vpnState(l.Tunnel.Health)
 	if l.Lost {
 		word, state = u.tr.T("native.map.lost"), kit.StateBad
@@ -265,19 +235,10 @@ func (u *ui) tunnelRow(l *topology.Link) layout.Widget {
 	}
 }
 
-// vpnLayerUpdate reads the list of the tunnels, and what is asked of the one
-// described.
+// vpnLayerUpdate reads what is asked of the tunnel described.
 func (u *ui) vpnLayerUpdate(gtx C) {
 	p := &u.network.topo
 	l := &p.layers
-	for key, click := range l.vpnRows {
-		if click.Clicked(gtx) {
-			if _, drawn := p.linkAt[key]; drawn {
-				p.choose(chosen{link: key})
-				p.flyToLink(gtx.Now, key)
-			}
-		}
-	}
 	link, _, ok := p.linkNow()
 	if !ok || link.Tunnel == nil {
 		return

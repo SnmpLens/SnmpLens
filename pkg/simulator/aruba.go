@@ -61,9 +61,9 @@ func buildAruba2930F(id Identity) []Object {
 	var trunks []int
 	for p := 25; p <= 28; p++ {
 		f := iface{index: p, descr: fmt.Sprint(p), ifType: ifTypeEthernet, mtu: 1500, speed: 10_000_000_000,
-			mac: deviceMAC(id.Seed, uint64(p))}
+			mac: deviceMAC(id.Seed, uint64(p)), cage: true}
 		if p == 25 {
-			f.up, f.alias, f.inRate, f.outRate = true, "uplink core-sw-01", 5_200_000, 2_100_000
+			f.up, f.fibre, f.alias, f.inRate, f.outRate = true, true, "uplink core-sw-01", 5_200_000, 2_100_000
 		}
 		ifs = append(ifs, f)
 		trunks = append(trunks, p)

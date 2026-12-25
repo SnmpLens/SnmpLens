@@ -43,7 +43,7 @@ func TestANetworkOfAnySizeFitsTogether(t *testing.T) {
 			slot <- struct{}{}
 			defer func() { <-slot }()
 			n := made(t, NetworkSpec{Name: "Campus", Devices: s.devices, Sites: s.sites, Quiet: true, Outages: true, Seed: uint64(i)})
-			if len(n.Devices) != s.devices || len(n.Links) != s.devices-1 || len(n.Sites) != NetworkSites(s.devices, s.sites) {
+			if len(n.Devices) != s.devices || len(n.Links) < s.devices-1 || len(n.Sites) != NetworkSites(s.devices, s.sites) {
 				t.Errorf("%+v: %d devices, %d cables, %d sites", s, len(n.Devices), len(n.Links), len(n.Sites))
 			}
 			names := map[string]bool{}
@@ -59,7 +59,7 @@ func TestANetworkOfAnySizeFitsTogether(t *testing.T) {
 			if err := CheckLinks(n.Devices, n.Links); err != nil {
 				t.Errorf("%+v: %v", s, err)
 			}
-			// One tree: as many cables as devices but one, and every device in it.
+			// All of them together, and every device in it.
 			if plan := PlanBench(n.Devices, n.Links); len(plan) != s.devices {
 				t.Errorf("%+v: %d devices are cabled", s, len(plan))
 			}

@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"net/netip"
 	"os"
 	"path/filepath"
@@ -17,6 +18,7 @@ import (
 	"SnmpLens/internal/app"
 	"SnmpLens/pkg/devicesheet"
 	"SnmpLens/pkg/ipscan"
+	"SnmpLens/pkg/layers"
 	"SnmpLens/pkg/network"
 	"SnmpLens/pkg/portmap"
 	"SnmpLens/pkg/routes"
@@ -92,11 +94,20 @@ func (f *fakeNetwork) ReadVPN(ctx context.Context, device string, said func(int)
 }
 
 func (f *fakeNetwork) ReadLayers(_ context.Context, round app.LayerRound, said func(done, of int)) (map[string]app.LayerReading, error) {
-	f.note("layers of " + strings.Join(slices.Sorted(slices.Values(round.Devices)), ","))
+	f.note("layers of " + strings.Join(slices.Sorted(maps.Keys(round.Ask)), ","))
 	out := map[string]app.LayerReading{}
-	for i, d := range round.Devices {
-		out[d] = f.layered(d)
-		said(i+1, len(round.Devices))
+	for d, ask := range round.Ask {
+		r := f.layered(d)
+		// What it was not asked is not said.
+		whole := r.Said
+		if r.Said = (layers.Said{}); slices.Contains(ask, layers.VPN) {
+			r.VPN = whole.VPN
+		}
+		if slices.Contains(ask, layers.Links) {
+			r.Ports = whole.Ports
+		}
+		out[d] = r
+		said(len(out), len(round.Ask))
 	}
 	return out, nil
 }

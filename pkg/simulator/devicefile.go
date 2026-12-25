@@ -52,6 +52,9 @@ type DeviceFile struct {
 type FileCable struct {
 	A FileCableEnd `json:"a"`
 	B FileCableEnd `json:"b"`
+	// Bundle and Fault are Link's.
+	Bundle bool   `json:"bundle,omitempty"`
+	Fault  string `json:"fault,omitempty"`
 }
 
 // FileCableEnd is one end of a cable: a device, by its place in the file from 0,
@@ -119,7 +122,8 @@ func ExportDevices(devices []Device, links []Link, withSecrets bool) ([]byte, er
 		a, okA := place[l.A.Device]
 		b, okB := place[l.B.Device]
 		if okA && okB {
-			f.Cables = append(f.Cables, FileCable{A: FileCableEnd{a, l.A.Port}, B: FileCableEnd{b, l.B.Port}})
+			f.Cables = append(f.Cables, FileCable{A: FileCableEnd{a, l.A.Port}, B: FileCableEnd{b, l.B.Port},
+				Bundle: l.Bundle, Fault: l.Fault})
 		}
 	}
 	raw, err := json.MarshalIndent(f, "", "  ")

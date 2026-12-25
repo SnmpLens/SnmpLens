@@ -1,0 +1,111 @@
+package app
+
+import (
+	"context"
+	"slices"
+	"strconv"
+	"testing"
+
+	"SnmpLens/pkg/layers"
+	"SnmpLens/pkg/simulator/simtest"
+	"SnmpLens/pkg/topology"
+)
+
+// campus is a simulated network that runs, and its map: the devices of the
+// models asked for, each with its node.
+type campus struct {
+	life    *Lifecycle
+	graph   topology.Graph
+	devices []string
+	// node is where a device is on the map, and name what a node is called.
+	node, name map[string]string
+}
+
+func newCampus(t *testing.T, spec SimulatedNetworkSpec, models ...string) campus {
+	t.Helper()
+	simtest.OwnAddress(t, 40)
+	l := newLiveApp(t)
+	c := campus{life: &Lifecycle{a: l.App}, node: map[string]string{}, name: map[string]string{}}
+	spec.Name, spec.Targets = "Campus", true
+	if _, err := c.life.CreateSimulatedNetwork(context.Background(), spec, nil); err != nil {
+		t.Fatal(err)
+	}
+	for _, d := range l.ListSimulatedDevices() {
+		if slices.Contains(models, d.Model) {
+			c.devices = append(c.devices, d.Address+":"+strconv.Itoa(d.Port))
+		}
+	}
+	r, err := c.life.ReadMap(context.Background(), MapRound{Devices: c.devices, Links: true}, nil)
+	if err != nil || len(r.Seen) != len(c.devices) {
+		t.Fatalf("%d of %d devices: %v, %v", len(r.Seen), len(c.devices), r.Unanswered, err)
+	}
+	g, at := topology.Draw(r.Seen)
+	c.graph = g
+	for i, s := range r.Seen {
+		c.node[s.Address] = at[i]
+	}
+	for _, n := range g.Nodes {
+		c.name[n.ID] = n.Name
+	}
+	return c
+}
+
+// read asks the devices for a layer, and gives what each node said.
+func (c campus) read(t *testing.T, layer string) map[string]layers.Said {
+	t.Helper()
+	got, err := c.life.ReadLayers(context.Background(), askLayers(layer, c.devices...), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	out := map[string]layers.Said{}
+	for device, r := range got {
+		if r.Wrong != "" || !r.Has(layer) {
+			t.Errorf("%s: %+v", device, r)
+		}
+		out[c.node[device]] = r.Said
+	}
+	return out
+}
+
+var switches = []string{"cisco-catalyst-9300", "cisco-catalyst-24", "aruba-2930f-24"}
+
+// The cables of a network by what the ports at their ends say of them, over the
+// wire: fibre between the switches that have modules, copper to the others, two
+// that work as one, and what is wrong with three of them.
+func TestTheCablesOfASimulatedNetwork(t *testing.T) {
+	c := newCampus(t, SimulatedNetworkSpec{Devices: 60, Sites: 1, Outages: true}, append([]string{"linux-server", "windows-server"}, switches...)...)
+	said := map[string]*layers.Ports{}
+	for id, s := range c.read(t, layers.Links) {
+		said[id] = s.Ports
+	}
+	topology.AddCables(&c.graph, said)
+	bundled, wrong := 0, map[topology.Faults]int{}
+	media := map[layers.Medium]int{}
+	for _, l := range c.graph.Links {
+		b := l.Cable
+		if b == nil {
+			t.Errorf("nothing is said of %s %s to %s %s", c.name[l.A], l.APort, c.name[l.B], l.BPort)
+			continue
+		}
+		media[b.Medium]++
+		wrong[b.Faults]++
+		if b.Bundle != nil {
+			bundled++
+			if n := *b.Bundle; n.Ports != 2 || n.Up != 2 || n.Mbps != 20_000 || n.OneSided || min(n.AtA, n.AtB) != "Po1" || max(n.AtA, n.AtB) != "Trk1" {
+				t.Errorf("the aggregate %+v", n)
+			}
+			if b.Medium != layers.Fibre || b.Mbps != 10_000 || b.AtA.Module == "" || b.AtB.Module == "" {
+				t.Errorf("a cable of the aggregate: %+v, %+v, %+v", b, b.AtA, b.AtB)
+			}
+		}
+		if b.Faults&topology.Slow != 0 && b.Mbps != 100 {
+			t.Errorf("slow at %d Mbit/s", b.Mbps)
+		}
+	}
+	if bundled != 2 || media[layers.Fibre] < 3 || media[layers.Copper] == 0 || media[""] != 0 {
+		t.Errorf("%d cables of an aggregate, media %v", bundled, media)
+	}
+	if wrong[topology.DuplexDiffers] != 1 || wrong[topology.Slow] != 1 || wrong[0] != len(c.graph.Links)-2 {
+		t.Errorf("what is wrong: %v of %d", wrong, len(c.graph.Links))
+	}
+}

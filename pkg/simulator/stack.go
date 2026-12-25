@@ -118,6 +118,7 @@ var (
 	moduleHostResources = sysOR{".1.3.6.1.2.1.25.7.1", "The MIB module for managing host systems."}
 	moduleEntity        = sysOR{".1.3.6.1.2.1.47", "The MIB module for representing multiple logical entities supported by a single SNMP agent."}
 	moduleBridge        = sysOR{".1.3.6.1.2.1.17", "The Bridge MIB module for managing devices that support IEEE 802.1D."}
+	moduleMAU           = sysOR{".1.3.6.1.2.1.26.6", "Management information for 802.3 MAUs."}
 	moduleLLDP          = sysOR{".1.0.8802.1.1.2", "Management Information Base module for LLDP configuration, statistics, local system data and remote systems data components."}
 )
 
@@ -207,14 +208,16 @@ func addStack(o *objects, id Identity, s stack) {
 	addTCP(o, s)
 	addUDP(o, s)
 	addEtherLike(o, s.seed, s.ifs)
+	addAggregates(o, s)
 	modules := slices.Concat(standardModules, s.modules)
 	if len(s.entity) > 0 {
-		addEntity(o, s.entity)
+		addEntity(o, withModules(s.entity, s.ifs))
 		modules = append(modules, moduleEntity)
 	}
 	if s.bridge != nil {
 		addBridge(o, s, *s.bridge)
-		modules = append(modules, moduleBridge)
+		addMAU(o, s.ifs)
+		modules = append(modules, moduleBridge, moduleMAU)
 	}
 	if s.lldp != nil {
 		addLLDP(o, s, *s.lldp)
@@ -244,6 +247,16 @@ func (s stack) cabled(id Identity, built []Object) stack {
 			f.inRate = 20_000 + 200_000*unit(s.seed+7700+n)
 			f.outRate = 20_000 + 200_000*unit(s.seed+7800+n)
 		}
+		if f.fibre, f.half = wire.Fibre, wire.Half; wire.Mbps > 0 {
+			f.speed = min(f.speed, wire.Mbps*1_000_000)
+		}
+		if wire.Half {
+			f.errorRate = max(f.errorRate, 1.5)
+		}
+	}
+	s.bundled()
+	if s.bridge != nil {
+		s.bridge = s.bridge.cabled(s.ifs, w)
 	}
 	if w.Mgmt.IsValid() && len(s.addrs) == 1 && len(s.routes) == 0 && !s.router {
 		old := s.addrs[0].prefix.Masked()
@@ -744,12 +757,20 @@ func addEtherLike(o *objects, seed uint64, ifs []iface) {
 			fcs = Counter(f.errorRate*0.6, 0, Swing{Depth: 0.9, Period: 11 * time.Minute, Seed: seed + uint64(f.index)*16 + 3})
 		}
 		o.add(col(3), gosnmp.Counter32, fcs)
-		for _, c := range []int{4, 5, 6, 7, 8, 9, 10, 11, 13, 16, 18} {
+		for _, c := range []int{4, 5, 6, 7, 9, 10, 11, 13, 16, 18} {
 			o.add(col(c), gosnmp.Counter32, zero)
 		}
 		duplex := 1 // unknown: no link
-		if up {
+		switch {
+		case up && f.half:
+			duplex = 2
+			// Late collisions: what a cable set full duplex at its other end makes.
+			o.add(col(8), gosnmp.Counter32, Counter(0.9, 0, Swing{Depth: 0.8, Period: 9 * time.Minute, Seed: seed + uint64(f.index)*16 + 5}))
+		case up:
 			duplex = 3 // full
+		}
+		if !up || !f.half {
+			o.add(col(8), gosnmp.Counter32, zero)
 		}
 		o.add(col(19), gosnmp.Integer, Const(duplex))
 	}

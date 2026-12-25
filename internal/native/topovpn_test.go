@@ -12,6 +12,7 @@ import (
 
 	"SnmpLens/internal/app"
 	"SnmpLens/internal/native/kit"
+	"SnmpLens/pkg/layers"
 	"SnmpLens/pkg/netaddr"
 	"SnmpLens/pkg/portmap"
 	"SnmpLens/pkg/routes"
@@ -51,7 +52,7 @@ func vpnBench(read map[string]int) func(string) app.LayerReading {
 	return func(device string) app.LayerReading {
 		n := read[device]
 		read[device]++
-		r := app.LayerReading{At: began.Add(time.Duration(n) * 10 * time.Second), VPN: &vpn.Summary{}}
+		r := app.LayerReading{At: began.Add(time.Duration(n) * 10 * time.Second), Said: layers.Said{VPN: &vpn.Summary{}}}
 		counted := func(l vpn.Line, in, out uint64) vpn.Line {
 			in, out = 1e9+in*uint64(n), 1e9+out*uint64(n)
 			l.In, l.Out = &in, &out
@@ -122,12 +123,19 @@ func (p *topoPage) tunnels() map[string]topology.Link {
 	return out
 }
 
-func (s *shell) layerOn(p *topoPage) {
+func (s *shell) layerOn(p *topoPage) { s.withLayer(p, layers.VPN) }
+
+// withLayer switches a layer of the map on, and waits for what it says.
+func (s *shell) withLayer(p *topoPage, layer string) {
 	s.t.Helper()
-	s.push(&p.layers.toggle)
-	s.frame()
-	s.tick(p.layers.on[layerVPN])
-	s.settle("the tunnels", func() bool { return p.layers.stop == nil && len(p.layers.read) > 0 && !p.stale })
+	if p.board != boardLayers {
+		s.push(&p.layers.toggle)
+		s.frame()
+	}
+	s.tick(p.layers.on[layer])
+	s.settle("the layer "+layer, func() bool {
+		return p.layers.stop == nil && !p.layers.read[layerOf{p.shown().ID, layer}].IsZero() && !p.stale
+	})
 	s.frame()
 }
 
@@ -170,14 +178,14 @@ func TestTheVPNLayerOfAMap(t *testing.T) {
 	if n := p.toFollow(); n != 0 {
 		t.Errorf("%d neighbours to follow: a gateway is none", n)
 	}
-	if m := s.kept().Maps[0]; !slices.Equal(m.Layers, []string{layerVPN}) {
+	if m := s.kept().Maps[0]; !slices.Equal(m.Layers, []string{layers.VPN}) {
 		t.Errorf("kept %+v", m.Layers)
 	}
 
 	// The devices that have no such tables are not asked again with the rounds,
 	// and are when the person refreshes the map.
 	calls := len(s.app.netCalls())
-	p.layers.read[p.shown().ID] = time.Now().Add(-2 * layersEvery)
+	p.layers.read[layerOf{p.shown().ID, layers.VPN}] = time.Now().Add(-2 * layersEvery)
 	s.settle("the next reading", func() bool { return len(s.app.netCalls()) > calls && p.layers.stop == nil })
 	if last := s.app.netCalls()[len(s.app.netCalls())-1]; last != "layers of 10.0.0.1,10.1.0.1,10.3.0.1" {
 		t.Errorf("with a round: %q", last)
@@ -191,7 +199,7 @@ func TestTheVPNLayerOfAMap(t *testing.T) {
 
 	// Off, nothing of it is left, nor asked.
 	calls = len(s.app.netCalls())
-	s.tick(p.layers.on[layerVPN])
+	s.tick(p.layers.on[layers.VPN])
 	s.frame()
 	s.frame()
 	if len(p.tunnels()) != 0 || len(p.graph.Nodes) != nodes || len(s.app.netCalls()) != calls {
@@ -270,7 +278,7 @@ func TestWhatATunnelCarries(t *testing.T) {
 	s.app.counted = counting(func(string, int) (float64, float64) { return -1, -1 })
 	s.layerOn(p)
 	s.push(&p.flow.toggle)
-	p.layers.read[p.shown().ID] = time.Now().Add(-time.Hour)
+	p.layers.read[layerOf{p.shown().ID, layers.VPN}] = time.Now().Add(-time.Hour)
 	key := "v:" + hqNode + "|" + lyonNode
 	s.settle("the rates", func() bool {
 		i, ok := p.linkAt[key]

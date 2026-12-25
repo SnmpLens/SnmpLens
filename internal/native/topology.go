@@ -25,6 +25,7 @@ import (
 	"SnmpLens/internal/native/icon"
 	"SnmpLens/internal/native/kit"
 	"SnmpLens/pkg/events"
+	"SnmpLens/pkg/layers"
 	"SnmpLens/pkg/storage"
 	"SnmpLens/pkg/topology"
 	"SnmpLens/pkg/traffic"
@@ -49,6 +50,8 @@ type topoPage struct {
 	// have been called when it was given its place.
 	graph                 *topology.Graph
 	lanes                 []float64 // of its links, those between the same two devices beside each other
+	rings                 [][]int   // the links that work as one, together
+	bySpeed               bool      // a link is as wide as it is fast
 	byID                  map[string]*topology.Node
 	asked, addresses, was map[string][]string
 	// stale asks for the graph to be drawn again from what was seen, fresh for
@@ -486,6 +489,7 @@ func (u *ui) mapLegend(gtx C) D {
 	if lost > 0 {
 		parts = append(parts, legend(line(topology.Link{Lost: true}), tr.T("native.map.lost")))
 	}
+	parts = append(parts, u.cableLegend(legend)...)
 	parts = append(parts, u.vpnLegend(legend)...)
 	parts = append(parts, u.trafficLegend(legend)...)
 	if n := len(p.unanswered[p.shown().ID]); n > 0 {
@@ -858,14 +862,12 @@ func (u *ui) topoDraw(gtx C) {
 	// strokes.
 	tiny := unit < 0.45*p.dp
 	lines, busy, thick := topoLines{seen: seen}, topoLines{seen: seen}, p.thick(unit)
-	link := func(l topology.Link, a, b topoPoint, net string, first, last, k float64) {
-		col, dash, gap := linkStyle(l, c)
-		col = p.tinted(col, net, c)
-		if tiny && dash > 0 {
-			dash, gap, k = 0, 0, k*0.55
+	cores := topoLines{seen: seen} // over all the lines
+	link := func(look lineLook, a, b topoPoint, k float64) {
+		if tiny && look.dash > 0 {
+			look.dash, look.gap, k = 0, 0, k*0.55
 		}
-		// In sixteenths, or each link that appears would be a shape of its own.
-		lines.taper(at(a), at(b), float32(first)*thick, float32(last)*thick, faded(col, math.Round(k*16)/16), dash*unit, gap*unit)
+		look.put(&lines, &cores, at(a), at(b), unit, thick, k)
 	}
 	rates := p.ratesNow()
 	lights, tubes := topoLines{seen: seen}, topoLines{seen: seen}
@@ -887,7 +889,9 @@ func (u *ui) topoDraw(gtx C) {
 		if len(p.threads) > 0 && p.netOf[g.l.A] != p.netOf[g.l.B] {
 			continue // it was in a thread
 		}
-		link(g.l, g.a, g.b, "", 2, 2, left)
+		look := lineLook{first: 2, last: 2}
+		look.col, look.dash, look.gap = linkStyle(g.l, c)
+		link(look, g.a, g.b, left)
 	}
 	var chosen []int
 	halo := topoLines{seen: seen}
@@ -923,11 +927,13 @@ func (u *ui) topoDraw(gtx C) {
 			u.runRate(&lights, linkKey(l), line, from, to, rates[i], unit, k)
 			continue
 		}
-		link(l, a, b, p.farNet(i), first, last, k)
+		link(p.lookOf(i, c), a, b, k)
 	}
 	halo.draw(gtx)
 	lines.draw(gtx)
+	cores.draw(gtx)
 	busy.draw(gtx)
+	u.drawBundles(gtx, at, unit, shown)
 	tubes.draw(gtx)
 	for _, i := range chosen {
 		l := p.graph.Links[i]
@@ -938,12 +944,12 @@ func (u *ui) topoDraw(gtx C) {
 			over.draw(gtx)
 			continue
 		}
-		col, dash, gap := linkStyle(l, c)
-		if !l.Lost {
-			col = c.Accent
+		look := p.lookOf(i, c)
+		if !l.Lost && !p.shown().layer(layers.Links) {
+			look.col = c.Accent
 		}
-		first, last := p.widthsOf(i)
-		over := topoLines{seen: seen}
+		first, last := look.first, look.last
+		over, core := topoLines{seen: seen}, topoLines{seen: seen}
 		if rates != nil && rates[i].known {
 			line, from, to := []f32.Point{at(a), at(b)}, float32(first)*thick, float32(last)*thick
 			ways := topoLines{seen: seen}
@@ -952,8 +958,10 @@ func (u *ui) topoDraw(gtx C) {
 			u.runRate(&lights, linkKey(l), line, from, to, rates[i], unit, 1)
 			continue
 		}
-		over.taper(at(a), at(b), float32(first+1)*thick, float32(last+1)*thick, col, dash*unit, gap*unit)
+		look.first, look.last = first+1, last+1
+		look.put(&over, &core, at(a), at(b), unit, thick, 1)
 		over.draw(gtx)
+		core.draw(gtx)
 	}
 	lights.draw(gtx)
 	if len(lights.order) > 0 && !p.doc.Still {
@@ -1066,6 +1074,7 @@ func (u *ui) topoDraw(gtx C) {
 		taken = u.drawCoreNames(gtx, at, unit, shown, lits, taken)
 	}
 	taken = u.drawLoads(gtx, at, unit, u.drawCounts(gtx, unit, append(taken, names...)))
+	taken = u.drawSpeeds(gtx, at, unit, named, shown, taken)
 	if named {
 		for _, i := range chosen {
 			taken = u.drawPorts(gtx, i, at, unit, taken)
@@ -1364,6 +1373,17 @@ func (u *ui) deviceDetails(n *topology.Node) []layout.Widget {
 								layout.Rigid(th.Label(12, c.Text, p.label(l.other, &u.anon)).Layout),
 								layout.Rigid(layout.Spacer{Width: 6}.Layout),
 								layout.Rigid(th.Code(12, c.Muted, l.remotePort).Layout),
+								layout.Rigid(func(gtx C) D {
+									b := l.link.Cable
+									if b == nil || b.Mbps == 0 {
+										return D{}
+									}
+									col := c.TextLight
+									if b.Faults.Bad() {
+										col = c.Warn
+									}
+									return layout.Inset{Left: 8}.Layout(gtx, th.Label(12, col, speedShort(b.Mbps)).Bold().Layout)
+								}),
 							)
 						}),
 					)
@@ -1637,15 +1657,13 @@ func (p *topoPage) svgOf(c kit.Colours, anon *anonymizer, picture string) string
 			svgTube(&b, &p.graph.Links[i], a, z, c, faintly(l.A, l.B), title)
 			continue
 		}
-		col, on, off := linkStyle(l, c)
-		col = p.tinted(col, p.farNet(i), c)
-		first, last := p.widthsOf(i)
-		dash := ""
-		if on > 0 {
-			dash = fmt.Sprintf(` stroke-dasharray="%g %g"`, on, off)
-		}
+		look := p.lookOf(i, c)
+		first, last := look.first, look.last
 		title := strings.TrimSpace(p.label(l.A, anon)+" "+l.APort) + " — " + strings.TrimSpace(p.label(l.B, anon)+" "+l.BPort) +
 			" (" + cmpOr(strings.ToUpper(l.Protocol), "MAC") + ")"
+		if b := l.Cable; b != nil && b.Mbps > 0 {
+			title += " · " + speedText(b.Mbps)
+		}
 		faint := faintly(l.A, l.B)
 		if rates != nil && rates[i].known {
 			// Each way on its own side, as on the canvas.
@@ -1665,8 +1683,7 @@ func (p *topoPage) svgOf(c kit.Colours, anon *anonymizer, picture string) string
 			}
 			continue
 		}
-		fmt.Fprintf(&b, `<line x1="%s" y1="%s" x2="%s" y2="%s" stroke="%s" stroke-width="%s"%s%s><title>%s</title></line>`+"\n",
-			num(a.X), num(a.Y), num(z.X), num(z.Y), hex(col), num((first+last)/2), dash, faint, esc(title))
+		svgCable(&b, look, a, z, faint, esc(title))
 	}
 	for _, area := range areas {
 		x, y := area.top()

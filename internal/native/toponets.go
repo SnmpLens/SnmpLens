@@ -919,14 +919,16 @@ func lanesOf(links []topology.Link) []float64 {
 	return out
 }
 
+// laneApart is how far one link is from the next, in units.
+const laneApart = 5.0
+
 // beside is a link's two ends moved to its lane.
 func beside(a, b topoPoint, lane float64) (topoPoint, topoPoint) {
 	d := math.Hypot(b.X-a.X, b.Y-a.Y)
 	if lane == 0 || d == 0 {
 		return a, b
 	}
-	const apart = 5
-	x, y := -(b.Y-a.Y)/d*lane*apart, (b.X-a.X)/d*lane*apart
+	x, y := -(b.Y-a.Y)/d*lane*laneApart, (b.X-a.X)/d*lane*laneApart
 	return topoPoint{a.X + x, a.Y + y}, topoPoint{b.X + x, b.Y + y}
 }
 

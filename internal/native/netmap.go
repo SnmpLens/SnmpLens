@@ -19,11 +19,11 @@ import (
 
 	"SnmpLens/internal/app"
 	"SnmpLens/internal/native/kit"
+	"SnmpLens/pkg/layers"
 	"SnmpLens/pkg/routes"
 	"SnmpLens/pkg/storage"
 	"SnmpLens/pkg/topology"
 	"SnmpLens/pkg/traffic"
-	"SnmpLens/pkg/vpn"
 )
 
 // The network maps, which stay (design/live-map.md): each a document's, with
@@ -105,7 +105,7 @@ type netMap struct {
 	Joined bool `json:"joined,omitempty"`
 	// Traffic has the ports of the links read, for what goes through them.
 	Traffic bool `json:"traffic,omitempty"`
-	// Layers are what is drawn over the links, some of mapLayerIDs.
+	// Layers are what is drawn over the links, some of mapLayerList.
 	Layers []string `json:"layers,omitempty"`
 	// Core draws the switches and the routers alone, and Other has the places
 	// of the view that is not shown.
@@ -136,8 +136,8 @@ type netMaps struct {
 type mapSeen struct {
 	topology.Sighting
 	At time.Time `json:"at"`
-	// VPN is what it says of its tunnels, nil when it was never asked.
-	VPN *vpn.Summary `json:"vpn,omitempty"`
+	// Said is what it says for the layers it was asked for.
+	layers.Said
 }
 
 // readNetMaps reads the document, what is out of bounds taken as absent: a
@@ -174,7 +174,7 @@ func readNetMaps(raw string) netMaps {
 		m.Name = cutName(m.Name)
 		m.Depth = min(max(m.Depth, 0), everyHop)
 		slices.Sort(m.Layers)
-		m.Layers = slices.DeleteFunc(slices.Compact(m.Layers), func(id string) bool { return !slices.Contains(mapLayerIDs, id) })
+		m.Layers = slices.DeleteFunc(slices.Compact(m.Layers), func(id string) bool { return !isLayer(id) })
 		if !slices.Contains(mapShapes, m.Shape) {
 			m.Shape = shapeOrganic
 		}
@@ -724,6 +724,8 @@ func (p *topoPage) redraw() {
 	p.sortNetworks(g, seen, at)
 	p.graph = p.sift(&g)
 	p.lanes = lanesOf(p.graph.Links)
+	p.spread()
+	p.rings = p.bundled()
 	p.findCuts()
 	for i := range g.Nodes {
 		n := &g.Nodes[i]
@@ -885,7 +887,7 @@ func (u *ui) readMap(m *netMap, devices []string, links, asked bool) {
 	p.round++
 	if asked {
 		delete(p.unanswered, m.ID)
-		p.layers.now = m.ID
+		p.layers.askAgain(m)
 	}
 	ask := app.MapRound{Devices: devices, Links: links, Hops: m.Depth,
 		Tables: links && !m.Told && (asked || time.Since(p.tabled[m.ID]) >= tablesEvery), Except: slices.Sorted(maps.Keys(p.unanswered[m.ID]))}
@@ -931,7 +933,7 @@ func (p *topoPage) took(id string, r app.MapReading) {
 		}
 		p.answers[address] = why
 		if k := p.seen[address]; why == "" && k != nil {
-			p.seen[address] = &mapSeen{k.Sighting, now, k.VPN}
+			p.seen[address] = &mapSeen{k.Sighting, now, k.Said}
 		}
 	}
 	if !r.Walked {
@@ -968,16 +970,16 @@ func (p *topoPage) took(id string, r app.MapReading) {
 	for _, s := range r.Seen {
 		// Where it was plugged in still holds when the tables were not read, or
 		// not its switch's.
-		var tunnels *vpn.Summary
+		var said layers.Said
 		if was := p.seen[s.Address]; was != nil {
-			tunnels = was.VPN
+			said = was.Said
 			if !r.Tables {
 				s.Behind, s.Stations = was.Behind, was.Stations
 			} else if s.Behind == nil && was.Behind != nil && !learnt[was.Behind.Switch] {
 				s.Behind = was.Behind
 			}
 		}
-		p.seen[s.Address] = &mapSeen{s, now, tunnels}
+		p.seen[s.Address] = &mapSeen{s, now, said}
 		p.answers[s.Address] = ""
 		if !slices.Contains(devices, s.Address) {
 			m.Followed = append(m.Followed, s.Address)

@@ -17,6 +17,7 @@ import (
 	"SnmpLens/internal/app"
 	"SnmpLens/internal/native/icon"
 	"SnmpLens/internal/native/kit"
+	"SnmpLens/pkg/layers"
 	"SnmpLens/pkg/simulator"
 )
 
@@ -432,7 +433,7 @@ func (u *ui) mapSimulated(n *simNetwork, targets []string) {
 		}
 		m := &netMap{ID: p.nextMapID(), Name: name, Some: true, Devices: targets}
 		if slices.ContainsFunc(n.devices, func(d app.SimulatedDevice) bool { return d.VPN != "" }) {
-			m.Layers = []string{layerVPN} // without it, some of the sites are apart
+			m.Layers = []string{layers.VPN} // without it, some of the sites are apart
 		}
 		p.doc.Maps = append(p.doc.Maps, m)
 		i = len(p.doc.Maps) - 1

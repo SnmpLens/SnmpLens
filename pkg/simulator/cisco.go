@@ -107,9 +107,10 @@ func buildCatalyst(id Identity, ports int, sysObjectID, model string) []Object {
 	ifs = append(ifs,
 		iface{index: uplink, descr: "GigabitEthernet0/1", name: "Gi0/1", alias: "uplink core-sw-01",
 			ifType: ifTypeEthernet, mtu: 1500, speed: 1_000_000_000, mac: deviceMAC(id.Seed, uint64(uplink)),
-			up: true, inRate: 6_500_000, outRate: 2_800_000, errorRate: 0.001},
+			cage: true, either: true, fibre: true, up: true, inRate: 6_500_000, outRate: 2_800_000, errorRate: 0.001},
 		iface{index: spare, descr: "GigabitEthernet0/2", name: "Gi0/2", alias: "spare uplink",
-			ifType: ifTypeEthernet, mtu: 1500, speed: 1_000_000_000, mac: deviceMAC(id.Seed, uint64(spare))},
+			ifType: ifTypeEthernet, mtu: 1500, speed: 1_000_000_000, mac: deviceMAC(id.Seed, uint64(spare)),
+			cage: true, either: true},
 		// VLAN 1 carries the switch's own address, and its base MAC — the one
 		// its engine ID carries too.
 		iface{index: vlan1, descr: "Vlan1", name: "Vl1", ifType: ifTypePropVirtual, mtu: 1500,

@@ -44,6 +44,7 @@ type topoPage struct {
 	mapStart
 	mapFocus
 	out    mapExport
+	views  mapViews
 	motion mapMotion
 	marks  mapMarks
 	trace  mapTrace
@@ -351,6 +352,10 @@ func (u *ui) mapToolbar(gtx C) D {
 		parts = append(parts, th.Button(&p.undo, kit.Tertiary, tr.T("mibEditor.undo")).WithIcon("undo-2").Smaller().Layout)
 	}
 	return kit.Flow(gtx, 12, append(parts,
+		func(gtx C) D {
+			return th.Tip(&p.views.tip, tr.T("native.map.view.hint")).Layout(gtx,
+				th.Button(&p.views.toggle, kit.Tertiary, tr.T("native.map.view.title")).WithIcon("sliders-horizontal").On(p.board == boardViews).Smaller().Layout)
+		},
 		func(gtx C) D {
 			return th.Tip(&p.coreTip, tr.T("native.map.coreHint")).Layout(gtx,
 				th.Button(&p.coreOnly, kit.Tertiary, tr.T("native.map.core")).WithIcon("network").On(p.shown().Core).Smaller().Layout)
@@ -702,6 +707,8 @@ func (u *ui) topoCanvas(gtx C) D {
 				return u.boardLayersRows()
 			case p.board == boardProblems:
 				return u.boardProblemsRows()
+			case p.board == boardViews:
+				return u.boardViewsRows()
 			}
 			return u.traceDetails()
 		}())
@@ -797,7 +804,7 @@ func (u *ui) topoPointer(gtx C) {
 			// A notch is about ten units and zooms by a tenth, as a wheel
 			// event does in the webview; down zooms out. The point under
 			// the pointer stays under it.
-			p.motion.flight = nil
+			p.motion.flight, p.views.refit = nil, false
 			steps := math.Max(-3, math.Min(3, float64(e.Scroll.Y)/10))
 			scale := math.Min(mapZoomIn, math.Max(mapZoomOut, p.view.scale*math.Pow(1.1, -steps)))
 			p.view = topoView{
@@ -806,7 +813,7 @@ func (u *ui) topoPointer(gtx C) {
 				scale: scale,
 			}
 		case pointer.Press:
-			p.motion.flight = nil
+			p.motion.flight, p.views.refit = nil, false
 			if e.Buttons != pointer.ButtonPrimary {
 				// Another button moves the map wherever it is pressed: over a
 				// network that is all there is to see, too.

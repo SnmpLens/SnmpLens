@@ -301,6 +301,7 @@ const (
 	boardLoad              // the links that carry the most
 	boardLayers            // what else is drawn, and what it found
 	boardProblems          // the devices something is wrong with
+	boardViews             // the ways to look at the map
 )
 
 // showBoard opens a list, or closes it when it is the one that is open.

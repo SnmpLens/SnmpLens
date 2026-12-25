@@ -198,16 +198,23 @@ func (t *mapTraffic) forget() {
 	t.readings, t.rates, t.links, t.run, t.peaks, t.next, t.at, t.stale = nil, nil, nil, nil, nil, time.Time{}, time.Time{}, true
 }
 
+// setTraffic has what goes through the links of the map shown read, or not.
+func (p *topoPage) setTraffic(on bool) {
+	if m := p.shown(); m.Traffic != on {
+		m.Traffic = on
+		p.touch(0)
+		p.flow.forget()
+		p.flow.mute, p.flow.tried = nil, nil
+	}
+}
+
 // trafficRounds reads the ports when it is time to, for as long as the map is
 // drawn.
 func (u *ui) trafficRounds(gtx C) {
 	p := &u.network.topo
 	t, m := &p.flow, p.shown()
 	if t.toggle.Clicked(gtx) {
-		m.Traffic = !m.Traffic
-		p.touch(0)
-		t.forget()
-		t.mute, t.tried = nil, nil
+		p.setTraffic(!m.Traffic)
 	}
 	if !m.Traffic || p.graph == nil {
 		return

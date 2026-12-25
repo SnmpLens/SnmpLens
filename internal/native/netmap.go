@@ -138,6 +138,8 @@ type netMaps struct {
 	// Names are the names given to networks and to the other groups, the same on
 	// every map.
 	Names map[string]string `json:"names,omitempty"`
+	// Views are the ways to look at a map a person kept, the same on every map.
+	Views []mapView `json:"views,omitempty"`
 	// Still draws what changes at once, with no animation.
 	Still bool `json:"still,omitempty"`
 	// Speeds are the real speeds of the links whose ports could carry more, by
@@ -179,6 +181,7 @@ func readNetMaps(raw string) netMaps {
 			d.Names[prefix] = name
 		}
 	}
+	d.Views = readViews(d.Views)
 	maps.DeleteFunc(d.Speeds, func(_ string, s mapSpeed) bool {
 		mbps := func(v float64) bool { return v >= 0 && v <= maxMbps }
 		return len(d.Speeds) > maxSpeeds || !mbps(s.Out) || !mbps(s.In) || s.Out+s.In == 0
@@ -186,8 +189,7 @@ func readNetMaps(raw string) netMaps {
 	for _, m := range d.Maps {
 		m.Name = cutName(m.Name)
 		m.Depth = min(max(m.Depth, 0), everyHop)
-		slices.Sort(m.Layers)
-		m.Layers = slices.DeleteFunc(slices.Compact(m.Layers), func(id string) bool { return !isLayer(id) })
+		m.Layers = readLayers(m.Layers)
 		if !slices.Contains(mapShapes, m.Shape) {
 			m.Shape = shapeOrganic
 		}
@@ -483,9 +485,11 @@ func (u *ui) topoUpdate(gtx C, book *app.TargetBook) {
 		u.loadUpdate(gtx)
 	}
 	u.layersUpdate(gtx)
+	u.viewsUpdate(gtx)
 	if p.stale || p.graph == nil {
 		p.redraw()
 	}
+	p.lookOn()
 	u.mapRounds(gtx)
 	u.trafficRounds(gtx)
 	u.mapAlerts(gtx)

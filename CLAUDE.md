@@ -1414,6 +1414,12 @@ coloured on its own side (`topoload.go`, `laned`); packets a port threw away (`F
 is; and a real speed written by hand is the PORT's (`netMaps.Speeds`, by device and port), so the same on every map and in
 the formula "Keep watching" gives a session (`realUseFormula`).
 
+**A view is a name for how a map is looked at** (`topoviews.go`, `design/map-views.md`): the grouping, the infrastructure
+alone or not, the shape, the layers, the traffic, joined links and folds, never which devices there are nor where. Ten are
+in the program (`readyViews`), a person's own in `netMaps.Views`. `look` goes through `showView`, `setLayer` and `setTraffic`,
+as the buttons do, so each grouping keeps its arrangement; whatever a new setting of the map adds belongs in `mapView`,
+`viewNow` and `is`, or a view kept with it comes back without it.
+
 **A map is exported as it is drawn** (`topoexport.go`, `topodrawio.go`, `design/map-export.md`): a PNG of the size
 asked, with or without a background, an SVG, a draw.io diagram or its devices and links as CSV. The preview and the
 picture are `drawSheet` at two sizes, over the canvas's own `topoDraw`, on a copy of the page put back afterwards: whatever

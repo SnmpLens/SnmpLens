@@ -238,7 +238,7 @@ func (p *topoPage) showView(core bool, by string) {
 	}
 	p.shape.Selected, p.by.Selected = max(0, slices.Index(mapShapes, m.Shape)), slices.Index(mapGatherings, by)
 	p.opened, p.placedIn, p.stale, p.flow.soon = nil, nil, true, true
-	p.opening = false
+	p.opening, p.views.folds = false, foldsAsIs
 	p.touch(0)
 }
 

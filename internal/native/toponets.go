@@ -667,6 +667,7 @@ func (u *ui) mapNetworkUpdate(gtx C) {
 // zoomAbout zooms about the middle of the canvas.
 func (p *topoPage) zoomAbout(now time.Time, by float64) {
 	from := p.view
+	p.views.refit = false
 	if f := p.motion.flight; f != nil {
 		from = f.to
 	}

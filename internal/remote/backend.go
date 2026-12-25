@@ -111,6 +111,12 @@ type Host interface {
 	// OpenAlerts are what is wrong with some devices and nobody acknowledged,
 	// by the source their events have: the native window's map.
 	OpenAlerts(sources []string) ([]storage.SourceAlerts, error)
+	// EventsAckBy, EventsTake and EventsCountsOf are what several people who share
+	// a server do: acknowledge under their name, say who sees to an event, and
+	// count what one of them sees.
+	EventsAckBy(filter events.Filter, by string) error
+	EventsTake(filter events.Filter, by string) error
+	EventsCountsOf(filter events.Filter) (events.Counts, error)
 	// Journal records an event of the window's own: a refused SET.
 	Journal(e events.Event)
 	// RecordSystemEvent journals a system event: a MIB that did not load.

@@ -144,7 +144,7 @@ func TestAckAndCounts(t *testing.T) {
 	a, _ := st.InsertEvent(sampleEvent(events.KindTrapReceived, events.CategoryTrap, "minor", "10.0.0.1"), "")
 	_, _ = st.InsertEvent(sampleEvent(events.KindThresholdOpened, events.CategoryThreshold, "major", "10.0.0.2"), "")
 
-	counts, err := st.EventCounts()
+	counts, err := st.EventCounts(events.Filter{})
 	if err != nil {
 		t.Fatalf("EventCounts: %v", err)
 	}
@@ -155,15 +155,15 @@ func TestAckAndCounts(t *testing.T) {
 	if err := st.AckEvents([]string{a.ID}); err != nil {
 		t.Fatalf("AckEvents: %v", err)
 	}
-	counts, _ = st.EventCounts()
+	counts, _ = st.EventCounts(events.Filter{})
 	if counts.Unacked != 1 {
 		t.Errorf("after ack: unacked = %d, want 1", counts.Unacked)
 	}
 
-	if err := st.AckAllEvents(events.Filter{}); err != nil {
+	if err := st.AckAllEvents(events.Filter{}, ""); err != nil {
 		t.Fatalf("AckAllEvents: %v", err)
 	}
-	counts, _ = st.EventCounts()
+	counts, _ = st.EventCounts(events.Filter{})
 	if counts.Unacked != 0 {
 		t.Errorf("after ack-all: unacked = %d, want 0", counts.Unacked)
 	}
@@ -301,5 +301,59 @@ func TestSinkConfigNeverPersistsCredentials(t *testing.T) {
 	// just as surely as leaking the key would compromise it.
 	if !strings.Contains(back[0].Syslog.ClientCert, "PUBLIC") {
 		t.Errorf("the client certificate was lost: %q", back[0].Syslog.ClientCert)
+	}
+}
+
+// Who acknowledged an event and who sees to it are kept with it, for the events
+// asked for and no other, and an acknowledgement stays whoever's it was.
+func TestAnEventKeepsWhoActedOnIt(t *testing.T) {
+	st := newTestStorage(t)
+	var ids []string
+	for _, source := range []string{"10.0.0.1", "10.0.0.2", "10.0.0.3"} {
+		e, err := st.InsertEvent(events.Event{Category: events.CategoryTrap, Kind: events.KindTrapReceived, Severity: "major",
+			TitleKey: "events.kind.trap.received", Source: source}, "")
+		if err != nil {
+			t.Fatal(err)
+		}
+		ids = append(ids, e.ID)
+	}
+	mine := events.Filter{IDs: ids[:2], Sources: []string{"10.0.0.2", "10.0.0.3"}}
+	if err := st.TakeEvents(mine, "alice"); err != nil {
+		t.Fatal(err)
+	}
+	if err := st.AckAllEvents(mine, "alice"); err != nil {
+		t.Fatal(err)
+	}
+	if err := st.AckAllEvents(events.Filter{IDs: ids[1:]}, "bob"); err != nil {
+		t.Fatal(err)
+	}
+	page, err := st.QueryEvents(events.Filter{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	of := map[string]events.Event{}
+	for _, e := range page.Items {
+		of[e.ID] = e
+	}
+	if e := of[ids[0]]; e.Acked || e.AckedBy != "" || e.TakenBy != "" {
+		t.Errorf("one she does not see: %+v", e)
+	}
+	if e := of[ids[1]]; !e.Acked || e.AckedBy != "alice" || e.AckedAt == "" || e.TakenBy != "alice" || e.TakenAt == "" {
+		t.Errorf("hers: %+v", e)
+	}
+	if e := of[ids[2]]; e.AckedBy != "bob" || e.TakenBy != "" {
+		t.Errorf("his: %+v", e)
+	}
+	if err := st.TakeEvents(mine, ""); err != nil {
+		t.Fatal(err)
+	}
+	if page, _ = st.QueryEvents(events.Filter{IDs: ids[1:2]}); len(page.Items) != 1 || page.Items[0].TakenBy != "" || page.Items[0].TakenAt != "" {
+		t.Errorf("let go of: %+v", page.Items)
+	}
+	if n, err := st.EventCounts(events.Filter{Sources: []string{"10.0.0.1"}}); err != nil || n.Unacked != 1 {
+		t.Errorf("counts of what one sees: %+v, %v", n, err)
+	}
+	if n, err := st.EventCounts(events.Filter{Sources: []string{"10.0.0.3"}}); err != nil || n.Unacked != 0 {
+		t.Errorf("counts of what is acknowledged: %+v, %v", n, err)
 	}
 }

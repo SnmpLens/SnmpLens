@@ -263,6 +263,12 @@ func buildEventWhere(f events.Filter) (string, []interface{}) {
 	if f.UnackedOnly {
 		clauses = append(clauses, "acked = 0")
 	}
+	if len(f.IDs) > 0 {
+		clauses = append(clauses, "id IN ("+placeholders(len(f.IDs))+")")
+		for _, id := range f.IDs {
+			args = append(args, id)
+		}
+	}
 
 	if len(clauses) == 0 {
 		return "", args
@@ -305,10 +311,7 @@ func (s *Storage) QueryEvents(f events.Filter) (events.Page, error) {
 		return page, err
 	}
 
-	query := `SELECT seq, id, ts, category, kind, severity, state, source, oid,
-	                 session_id, session_name, dedup_key, corr_id, title_key,
-	                 params, summary, value, payload_size, acked
-	          FROM events` + where
+	query := `SELECT ` + s.eventColumns() + ` FROM events` + where
 	pageArgs := append([]interface{}{}, args...)
 	if f.BeforeSeq > 0 {
 		if where == "" {
@@ -343,6 +346,17 @@ func (s *Storage) QueryEvents(f events.Filter) (events.Page, error) {
 	return page, nil
 }
 
+// eventColumns are those scanEvent reads. Who acknowledged and who took are
+// named only where the database has them.
+func (s *Storage) eventColumns() string {
+	const all = `seq, id, ts, category, kind, severity, state, source, oid,
+		session_id, session_name, dedup_key, corr_id, title_key, params, summary, value, payload_size, acked, `
+	if s.authors {
+		return all + `acked_by, acked_at, taken_by, taken_at`
+	}
+	return all + `NULL, NULL, NULL, NULL`
+}
+
 type rowScanner interface {
 	Scan(dest ...interface{}) error
 }
@@ -351,17 +365,19 @@ func scanEvent(rows rowScanner) (events.Event, error) {
 	var e events.Event
 	var sev, acked int
 	var source, oid, sessionID, sessionName, dedupKey, corrID sql.NullString
+	var ackedBy, ackedAt, takenBy, takenAt sql.NullString
 	var params string
 	var value sql.NullFloat64
 
 	if err := rows.Scan(&e.Seq, &e.ID, &e.Ts, &e.Category, &e.Kind, &sev, &e.State,
 		&source, &oid, &sessionID, &sessionName, &dedupKey, &corrID, &e.TitleKey,
-		&params, &e.Summary, &value, &e.PayloadSize, &acked); err != nil {
+		&params, &e.Summary, &value, &e.PayloadSize, &acked, &ackedBy, &ackedAt, &takenBy, &takenAt); err != nil {
 		return e, err
 	}
 
 	e.Severity = events.Severity(sev).String()
 	e.Acked = acked == 1
+	e.AckedBy, e.AckedAt, e.TakenBy, e.TakenAt = ackedBy.String, ackedAt.String, takenBy.String, takenAt.String
 	e.Source = source.String
 	e.OID = oid.String
 	e.SessionID = sessionID.String
@@ -388,13 +404,16 @@ func (s *Storage) EventPayload(id string) (string, error) {
 	return body, err
 }
 
-// EventCounts feeds the unacknowledged badge without fetching rows.
-func (s *Storage) EventCounts() (events.Counts, error) {
+// EventCounts feeds the unacknowledged badge without fetching rows: over what a
+// filter keeps.
+func (s *Storage) EventCounts(f events.Filter) (events.Counts, error) {
 	counts := events.Counts{
 		UnackedBySev:    map[string]int{},
 		UnackedByCatego: map[string]int{},
 	}
-	rows, err := s.db.Query(`SELECT category, severity, COUNT(*) FROM events WHERE acked = 0 GROUP BY category, severity`)
+	f.UnackedOnly = true
+	where, args := buildEventWhere(f)
+	rows, err := s.db.Query(`SELECT category, severity, COUNT(*) FROM events`+where+` GROUP BY category, severity`, args...)
 	if err != nil {
 		return counts, err
 	}
@@ -418,10 +437,31 @@ func (s *Storage) AckEvents(ids []string) error {
 }
 
 // AckAllEvents acknowledges everything matching a filter — the "clear the badge"
-// action, which must not require paging through thousands of rows.
-func (s *Storage) AckAllEvents(f events.Filter) error {
+// action, which must not require paging through thousands of rows. by is who
+// does, "" where one person has the application to themselves; one acknowledged
+// already stays whoever's it was.
+func (s *Storage) AckAllEvents(f events.Filter, by string) error {
+	f.UnackedOnly = true
 	where, args := buildEventWhere(f)
-	_, err := s.db.Exec(`UPDATE events SET acked = 1`+where, args...)
+	set := `acked = 1`
+	if s.authors && by != "" {
+		set, args = `acked = 1, acked_by = ?, acked_at = ?`, append([]any{by, time.Now().UTC().Format(time.RFC3339)}, args...)
+	}
+	_, err := s.db.Exec(`UPDATE events SET `+set+where, args...)
+	return err
+}
+
+// TakeEvents writes who sees to what matches a filter, or that nobody does.
+func (s *Storage) TakeEvents(f events.Filter, by string) error {
+	if !s.authors {
+		return errors.New("this database cannot keep who sees to an event")
+	}
+	where, args := buildEventWhere(f)
+	var who, at any
+	if by != "" {
+		who, at = by, time.Now().UTC().Format(time.RFC3339)
+	}
+	_, err := s.db.Exec(`UPDATE events SET taken_by = ?, taken_at = ?`+where, append([]any{who, at}, args...)...)
 	return err
 }
 

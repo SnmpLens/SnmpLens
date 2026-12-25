@@ -550,7 +550,31 @@ func (eng *Engine) EventsCounts() (events.Counts, error) {
 	if eng.storage == nil {
 		return events.Counts{UnackedBySev: map[string]int{}, UnackedByCatego: map[string]int{}}, nil
 	}
-	return eng.storage.EventCounts()
+	return eng.storage.EventCounts(events.Filter{})
+}
+
+// EventsCountsOf is EventsCounts over what a filter keeps.
+func (eng *Engine) EventsCountsOf(filter events.Filter) (events.Counts, error) {
+	if eng.storage == nil {
+		return eng.EventsCounts()
+	}
+	return eng.storage.EventCounts(filter)
+}
+
+// EventsAckBy is EventsAckAll, said by whom.
+func (eng *Engine) EventsAckBy(filter events.Filter, by string) error {
+	if eng.storage == nil {
+		return fmt.Errorf("storage not initialized")
+	}
+	return eng.storage.AckAllEvents(filter, by)
+}
+
+// EventsTake writes who sees to the events matching a filter, "" for nobody.
+func (eng *Engine) EventsTake(filter events.Filter, by string) error {
+	if eng.storage == nil {
+		return fmt.Errorf("storage not initialized")
+	}
+	return eng.storage.TakeEvents(filter, by)
 }
 
 // EventsAck acknowledges specific events.
@@ -566,7 +590,7 @@ func (eng *Engine) EventsAckAll(filter events.Filter) error {
 	if eng.storage == nil {
 		return fmt.Errorf("storage not initialized")
 	}
-	return eng.storage.AckAllEvents(filter)
+	return eng.storage.AckAllEvents(filter, "")
 }
 
 // OpenAlerts are the alerts of some sources that nobody acknowledged and that

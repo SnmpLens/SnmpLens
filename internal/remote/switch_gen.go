@@ -226,6 +226,18 @@ func (s *Switch) OpenAlerts(sources []string) ([]storage.SourceAlerts, error) {
 	return s.Current().OpenAlerts(sources)
 }
 
+func (s *Switch) EventsAckBy(filter events.Filter, by string) error {
+	return s.Current().EventsAckBy(filter, by)
+}
+
+func (s *Switch) EventsTake(filter events.Filter, by string) error {
+	return s.Current().EventsTake(filter, by)
+}
+
+func (s *Switch) EventsCountsOf(filter events.Filter) (events.Counts, error) {
+	return s.Current().EventsCountsOf(filter)
+}
+
 func (s *Switch) Journal(e events.Event) {
 	s.Current().Journal(e)
 }

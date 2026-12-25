@@ -308,6 +308,22 @@ func (c *Client) OpenAlerts(sources []string) ([]storage.SourceAlerts, error) {
 	return r0, err
 }
 
+func (c *Client) EventsAckBy(filter events.Filter, by string) error {
+	err := c.call("EventsAckBy", []any{filter, by})
+	return err
+}
+
+func (c *Client) EventsTake(filter events.Filter, by string) error {
+	err := c.call("EventsTake", []any{filter, by})
+	return err
+}
+
+func (c *Client) EventsCountsOf(filter events.Filter) (events.Counts, error) {
+	var r0 events.Counts
+	err := c.call("EventsCountsOf", []any{filter}, &r0)
+	return r0, err
+}
+
 func (c *Client) Journal(e events.Event) {
 	c.logLost("Journal", c.call("Journal", []any{e}))
 }

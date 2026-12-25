@@ -44,6 +44,9 @@ type Storage struct {
 	canPace bool
 	// haveOutput is the same answer for what a program printed.
 	haveOutput bool
+	// authors is the same answer for who acknowledged an event and who sees to
+	// it.
+	authors bool
 }
 
 type Session struct {
@@ -448,6 +451,10 @@ func Init(dbPath string) (*Storage, error) {
 		canPace = ensureColumn(db, "notify_outbox", column, "TEXT") && canPace
 	}
 	haveOutput := ensureColumn(db, "notify_outbox", "output", "TEXT")
+	authors := true
+	for _, column := range []string{"acked_by", "acked_at", "taken_by", "taken_at"} {
+		authors = ensureColumn(db, "events", column, "TEXT") && authors
+	}
 	if canPace {
 		// After the columns, which a database from before them gets above.
 		if _, err := db.Exec(`
@@ -464,6 +471,7 @@ func Init(dbPath string) (*Storage, error) {
 		db:                 db,
 		canPace:            canPace,
 		haveOutput:         haveOutput,
+		authors:            authors,
 		batchTicker:        time.NewTicker(5 * time.Second),
 		done:               make(chan struct{}),
 		sessionsHavePreset: havePreset,

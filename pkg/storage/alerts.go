@@ -107,9 +107,7 @@ func (s *Storage) OpenAlerts(sources []string) ([]SourceAlerts, error) {
 	if list, err = json.Marshal(seqs); err != nil {
 		return nil, err
 	}
-	rows, err = s.db.Query(`SELECT seq, id, ts, category, kind, severity, state, source, oid,
-	       session_id, session_name, dedup_key, corr_id, title_key, params, summary, value, payload_size, acked
-	FROM events WHERE seq IN (SELECT value FROM json_each(?))`, string(list))
+	rows, err = s.db.Query(`SELECT `+s.eventColumns()+` FROM events WHERE seq IN (SELECT value FROM json_each(?))`, string(list))
 	if err != nil {
 		return nil, err
 	}

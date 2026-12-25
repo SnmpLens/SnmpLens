@@ -35,6 +35,12 @@ type Event struct {
 	Value       *float64       `json:"value,omitempty"`
 	PayloadSize int            `json:"payloadSize"`
 	Acked       bool           `json:"acked"`
+	// AckedBy is who acknowledged it, and TakenBy who said they see to it, where
+	// several people share a server; At is when.
+	AckedBy string `json:"ackedBy,omitempty"`
+	AckedAt string `json:"ackedAt,omitempty"`
+	TakenBy string `json:"takenBy,omitempty"`
+	TakenAt string `json:"takenAt,omitempty"`
 	// Test is an event nobody journals: it was made to try a rule or a
 	// destination, and whatever is sent of it says so.
 	Test bool `json:"test,omitempty"`
@@ -52,6 +58,8 @@ type Filter struct {
 	To          string   `json:"to,omitempty"`
 	Search      string   `json:"search,omitempty"`
 	UnackedOnly bool     `json:"unackedOnly,omitempty"`
+	// IDs are certain events, and no other.
+	IDs []string `json:"ids,omitempty"`
 	// Sources and TrapSources narrow it to what concerns certain devices, by
 	// their exact source: an event of any kind from one of Sources, or a trap
 	// from one of TrapSources, which names its sender by address alone where

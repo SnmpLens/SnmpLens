@@ -4,7 +4,6 @@ import (
 	"context"
 	"net/netip"
 	"slices"
-	"strconv"
 	"strings"
 	"testing"
 
@@ -186,7 +185,7 @@ func TestTheTunnelsOfASimulatedNetwork(t *testing.T) {
 	for _, d := range l.ListSimulatedDevices() {
 		switch d.Model {
 		case "fortigate-60f", "cisco-isr-4331", "cisco-catalyst-9300":
-			seeds = append(seeds, d.Address+":"+strconv.Itoa(d.Port))
+			seeds = append(seeds, SimulatedTargetOf(d))
 			models[d.Name] = d.Model
 		}
 	}

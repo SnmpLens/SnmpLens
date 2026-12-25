@@ -3,6 +3,11 @@
 # lines, and folded in reviews, since nobody reads 67,000 lines of a diff.
 pkg/enterprise/enterprises.tsv text eol=lf linguist-generated=true
 
+# The IEEE's registry of the makers of network cards (tools/oui.mjs) and IANA's
+# types of ports, embedded too: the same bytes in every build.
+pkg/oui/oui.tsv text eol=lf linguist-generated=true
+pkg/layers/mautypes.tsv text eol=lf
+
 # The MIB index SnmpLens embeds, as SnmpLens/mib-index published and signed it
 # (go run ./tools/mibindex take): the bytes the signature covers, untouched.
 pkg/mibindex/index/mib-index.gz binary

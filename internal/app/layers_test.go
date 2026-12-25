@@ -4,7 +4,6 @@ import (
 	"context"
 	"net/netip"
 	"slices"
-	"strconv"
 	"strings"
 	"testing"
 
@@ -39,7 +38,7 @@ func newCampus(t *testing.T, spec SimulatedNetworkSpec, models ...string) campus
 	alwaysThere(t, l.App)
 	for _, d := range l.ListSimulatedDevices() {
 		if slices.Contains(models, d.Model) {
-			c.devices = append(c.devices, d.Address+":"+strconv.Itoa(d.Port))
+			c.devices = append(c.devices, SimulatedTargetOf(d))
 		}
 	}
 	r, err := c.life.ReadMap(context.Background(), MapRound{Devices: c.devices, Links: true}, nil)

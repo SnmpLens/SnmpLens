@@ -322,7 +322,7 @@ var mauText string
 var mauTypes = sync.OnceValue(func() map[int]mauType {
 	out := map[int]mauType{}
 	for line := range strings.Lines(mauText) {
-		f := append(strings.Split(strings.TrimRight(line, "\n"), "\t"), "", "")
+		f := append(strings.Split(strings.TrimRight(line, "\r\n"), "\t"), "", "")
 		n, _ := strconv.Atoi(f[0])
 		out[n] = mauType{name: f[1], medium: Medium(f[2]), half: f[3] == "half"}
 	}

@@ -119,8 +119,12 @@ type mapLayers struct {
 
 	stop  context.CancelFunc
 	round int
-	// done and total are how far the reading under way is.
-	done, total int
+	// done and total are how far the reading under way is, began when it did,
+	// byHand that a person asked for it, and unheard that nothing was said of
+	// one of them before.
+	done, total     int
+	began           time.Time
+	byHand, unheard bool
 	// now are the layers asked for by the person: every device is asked, those
 	// that had nothing to say too. under are those being read.
 	now, under map[layerOf]bool
@@ -169,7 +173,7 @@ func (l *mapLayers) giveUp() {
 		l.stop = nil
 	}
 	l.round++
-	l.done, l.total = 0, 0
+	l.done, l.total, l.unheard = 0, 0, false
 	clear(l.under)
 }
 
@@ -255,6 +259,7 @@ func (u *ui) layersUpdate(gtx C) {
 		return
 	}
 	ask := map[string][]string{}
+	byHand, unheard := false, false
 	var next time.Time
 	for _, y := range mapLayerList {
 		if y.every == 0 || !m.reads(y.id) {
@@ -289,12 +294,14 @@ func (u *ui) layersUpdate(gtx C) {
 			continue
 		}
 		l.under[key] = true
+		byHand, unheard = byHand || asked, unheard || last.IsZero()
 		for _, d := range devices {
 			ask[d] = append(ask[d], y.id)
 		}
 	}
 	switch {
 	case len(ask) > 0:
+		l.byHand, l.unheard = byHand, unheard
 		u.readLayers(ask)
 	case !next.IsZero():
 		gtx.Execute(op.InvalidateCmd{At: next})
@@ -333,7 +340,7 @@ func (u *ui) readLayers(ask map[string][]string) {
 	l := &p.layers
 	l.round++
 	ctx, cancel := context.WithCancel(context.Background())
-	l.stop, l.done, l.total = cancel, 0, len(ask)
+	l.stop, l.done, l.total, l.began = cancel, 0, len(ask), time.Now()
 	round, src := l.round, u.app
 	go func() {
 		got, err := src.ReadLayers(ctx, app.LayerRound{Ask: ask}, func(done, _ int) {
@@ -348,7 +355,7 @@ func (u *ui) readLayers(ask map[string][]string) {
 			if l.round != round {
 				return // given up, or another map's
 			}
-			l.stop, l.done, l.total = nil, 0, 0
+			l.stop, l.done, l.total, l.unheard = nil, 0, 0, false
 			for key := range l.under {
 				l.read[key] = time.Now()
 			}
@@ -519,10 +526,6 @@ func (u *ui) boardLayersRows() []layout.Widget {
 	if len(p.shown().Layers) == 0 {
 		rows = append(rows, th.Label(12, c.Muted, tr.T("native.map.layersHint")).Wrapped(6).Layout)
 	}
-	if l.stop != nil {
-		rows = append(rows, layout.Spacer{Height: 8}.Layout,
-			th.Label(12, c.TextLight, tr.T("native.map.layersReading", "done", l.done, "total", l.total)).Layout)
-	}
 	if quiet := p.silentLayers(); len(quiet) > 0 {
 		rows = append(rows, layout.Spacer{Height: 8}.Layout,
 			th.Label(12, c.Warn, tr.T("native.map.layersUnread", "count", len(quiet), "device", u.anon.shownTarget(p.labels, quiet[0]),
@@ -556,7 +559,7 @@ func (u *ui) boardLayersRows() []layout.Widget {
 		case asked > 0 && having == 0:
 			rows = append(rows, layout.Spacer{Height: 6}.Layout, th.Label(12, c.Muted, none).Wrapped(4).Layout)
 		}
-		if at := l.read[layerOf{p.shown().ID, y.id}]; !at.IsZero() && l.stop == nil {
+		if at := l.read[layerOf{p.shown().ID, y.id}]; !at.IsZero() {
 			rows = append(rows, layout.Spacer{Height: 2}.Layout,
 				th.Label(12, c.Muted, tr.T("native.operations.readAt", "time", at.Format("15:04:05"))).Layout)
 		}

@@ -656,7 +656,8 @@ func (u *ui) mapNetworkUpdate(gtx C) {
 	if p.whole.Clicked(gtx) {
 		p.fitWhole(gtx.Now)
 	}
-	if m := p.shown(); p.follow.Clicked(gtx) && p.reading == nil && m.Depth < everyHop {
+	if m := p.shown(); p.follow.Clicked(gtx) && (p.reading == nil || !p.byHand) && m.Depth < everyHop {
+		p.giveUp()
 		m.Depth++
 		p.depth.Selected = m.Depth
 		p.touch(0)

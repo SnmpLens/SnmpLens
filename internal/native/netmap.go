@@ -294,6 +294,9 @@ type mapsState struct {
 	// reading stops the round under way, round tells it from one given up.
 	reading context.CancelFunc
 	round   int
+	// began is when it did, byHand that a person asked for it.
+	began  time.Time
+	byHand bool
 	// askNow is a map to be asked about as soon as its devices are among the
 	// targets read.
 	askNow   string
@@ -952,7 +955,9 @@ func (u *ui) mapRounds(gtx C) {
 	if now {
 		p.askNow = ""
 	}
-	if (p.refresh.Clicked(gtx) || now) && p.reading == nil && len(devices) > 0 {
+	// One the period began gives way to the one asked for.
+	if (p.refresh.Clicked(gtx) || now) && (p.reading == nil || !p.byHand) && len(devices) > 0 {
+		p.giveUp()
 		u.readMap(m, devices, true, true)
 		return
 	}
@@ -980,15 +985,18 @@ func (u *ui) readMap(m *netMap, devices []string, links, asked bool) {
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	p.reading, p.progress = cancel, nil
+	p.began, p.byHand = time.Now(), asked
 	p.round++
-	if asked {
-		delete(p.unanswered, m.ID)
+	var except []string
+	if !asked {
+		except = slices.Sorted(maps.Keys(p.unanswered[m.ID]))
+	} else {
 		p.layers.askAgain(m)
 		p.plugged.forget()
 	}
 	ask := app.MapRound{Devices: devices, Links: links, Hops: m.Depth,
 		// A few of the switches would put what hangs from the others on them.
-		Tables: links && !m.Told && m.Part == nil && (asked || time.Since(p.tabled[m.ID]) >= tablesEvery), Except: slices.Sorted(maps.Keys(p.unanswered[m.ID]))}
+		Tables: links && !m.Told && m.Part == nil && (asked || time.Since(p.tabled[m.ID]) >= tablesEvery), Except: except}
 	if m.Depth == everyHop {
 		ask.Hops = app.EveryHop
 	}
@@ -1012,6 +1020,9 @@ func (u *ui) readMap(m *netMap, devices []string, links, asked bool) {
 			p.reading, p.progress = nil, nil
 			p.ended[id] = time.Now()
 			if err == nil {
+				if asked {
+					delete(p.unanswered, id) // everyone was asked again
+				}
 				p.took(id, r)
 				if asked {
 					p.motion.pulseAll(p, time.Now())

@@ -314,25 +314,18 @@ func (u *ui) mapToolbar(gtx C) D {
 			words = append(words, strconv.Itoa(int(d/time.Minute))+" min")
 		}
 	}
+	// It is one button whatever is being read, and where it was: what is read is
+	// said on the map (mapBusy).
 	round := func(gtx C) D {
-		if p.reading == nil {
-			kind := kit.Secondary
-			if p.ended[p.shown().ID].IsZero() {
-				kind = kit.Primary
-			}
-			return th.Button(&p.refresh, kind, tr.T("native.map.refresh")).WithIcon("refresh-cw").Off(len(p.devicesOf(p.shown())) == 0).Layout(gtx)
+		kind, glyph := kit.Secondary, "refresh-cw"
+		if p.ended[p.shown().ID].IsZero() {
+			kind = kit.Primary
 		}
-		word := tr.T("native.map.asking")
-		if pr := p.progress; pr != nil && pr.Tables {
-			word = tr.T("native.map.readingTables", "done", pr.Walked, "total", pr.Walked+pr.Pending)
-		} else if pr != nil {
-			word = tr.T("topology.progress", "walked", pr.Walked, "pending", pr.Pending)
+		if p.reading != nil {
+			glyph = "loader-circle"
 		}
-		return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
-			layout.Rigid(th.Button(&p.stop, kit.Secondary, tr.T("topology.cancel")).WithIcon("square").Layout),
-			layout.Rigid(layout.Spacer{Width: 10}.Layout),
-			layout.Rigid(th.Label(13, c.Muted, word).Layout),
-		)
+		return th.Button(&p.refresh, kind, tr.T("native.map.refresh")).WithIcon(glyph).
+			Off(len(p.devicesOf(p.shown())) == 0 || p.reading != nil && p.byHand).Layout(gtx)
 	}
 	parts := []func(C) D{
 		u.toolSelect(tr.T("native.map.choose"), &p.choice, 200, names...),
@@ -354,10 +347,7 @@ func (u *ui) mapToolbar(gtx C) D {
 				}))
 		})
 	}
-	if p.before != nil {
-		parts = append(parts, th.Button(&p.undo, kit.Tertiary, tr.T("mibEditor.undo")).WithIcon("undo-2").Smaller().Layout)
-	}
-	return kit.Flow(gtx, 12, append(parts,
+	parts = append(parts,
 		func(gtx C) D {
 			return th.Tip(&p.views.tip, tr.T("native.map.view.hint")).Layout(gtx,
 				th.Button(&p.views.toggle, kit.Tertiary, tr.T("native.map.view.title")).WithIcon("sliders-horizontal").On(p.board == boardViews).Smaller().Layout)
@@ -399,7 +389,12 @@ func (u *ui) mapToolbar(gtx C) D {
 			return th.Tip(&p.out.tip, tr.T("native.map.export.hint")).Layout(gtx,
 				th.Button(&p.out.toggle, kit.Tertiary, tr.T("common.export")).WithIcon("download").Off(p.pos == nil).Smaller().Layout)
 		},
-		u.detachButton)...)
+		u.detachButton)
+	if p.before != nil {
+		// Last, for it comes and goes.
+		parts = append(parts, th.Button(&p.undo, kit.Tertiary, tr.T("mibEditor.undo")).WithIcon("undo-2").Smaller().Layout)
+	}
+	return kit.Flow(gtx, 12, parts...)
 }
 
 // mapSetup is what the map shown is made of.
@@ -506,7 +501,7 @@ func (u *ui) legendParts(still bool) []func(C) D {
 		return func(gtx C) D {
 			return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
 				layout.Rigid(mark), layout.Rigid(layout.Spacer{Width: 6}.Layout),
-				layout.Rigid(th.Label(13, c.Muted, text).Layout))
+				layout.Rigid(u.timed(th.Label(13, c.Muted, text))))
 		}
 	}
 	ring := func(state mapState) func(gtx C) D {
@@ -557,7 +552,7 @@ func (u *ui) legendParts(still bool) []func(C) D {
 	}
 	// Another map may have asked these devices, and this one none yet.
 	if at := p.ended[p.shown().ID]; !at.IsZero() {
-		parts = append(parts, th.Label(13, c.Muted, tr.T("native.operations.readAt", "time", at.Format("15:04:05"))).Layout)
+		parts = append(parts, u.timed(th.Label(13, c.Muted, tr.T("native.operations.readAt", "time", at.Format("15:04:05")))))
 	} else if states[mapAnswers]+states[mapAlerted]+states[mapSilent] == 0 {
 		parts = append(parts, th.Label(13, c.Muted, tr.T("native.map.never")).Layout)
 	}
@@ -588,7 +583,7 @@ func (u *ui) legendParts(still bool) []func(C) D {
 	case len(p.all.Nodes) == 0 || by == byNetwork || by == byNothing:
 	case p.shown().Core && (by == bySwitch || by == byVLAN):
 		parts = append(parts, th.Label(13, c.Muted, tr.T("native.map.byEnds")).Layout)
-	case p.nothingSaid() && p.layers.stop == nil:
+	case p.nothingSaid() && !p.layers.unheard:
 		parts = append(parts, th.Label(13, c.Warn, tr.T("native.map.byNone")).Layout)
 	}
 	if p.netsDrawn() && len(p.nets) > 0 {
@@ -608,10 +603,10 @@ func (u *ui) legendParts(still bool) []func(C) D {
 				th.Label(13, c.Muted, tr.T("native.map.muted", "count", n)).Layout)
 		})
 	}
-	if n := p.toFollow(); n > 0 && p.reading == nil && !still {
+	if n := p.toFollow(); n > 0 && !still {
 		parts = append(parts, func(gtx C) D {
 			return th.Tip(&p.followTip, tr.T("native.map.followHint")).Layout(gtx,
-				th.Button(&p.follow, kit.Tertiary, tr.T("native.map.follow", "count", n)).WithIcon("workflow").Smaller().Layout)
+				th.Button(&p.follow, kit.Tertiary, tr.T("native.map.follow", "count", n)).WithIcon("workflow").Off(p.reading != nil && p.byHand).Smaller().Layout)
 		})
 	}
 	return parts
@@ -1308,7 +1303,8 @@ func (u *ui) drawPorts(gtx C, i int, at func(topoPoint) f32.Point, unit float32,
 	return taken
 }
 
-// mapZoom is the canvas's own buttons: closer, farther, and all of it.
+// mapZoom is the canvas's own buttons: closer, farther, and all of it; then what
+// is being read.
 func (u *ui) mapZoom(gtx C, size image.Point) {
 	p := &u.network.topo
 	th := u.th
@@ -1325,8 +1321,10 @@ func (u *ui) mapZoom(gtx C, size image.Point) {
 		}),
 	)
 	call := m.Stop()
-	defer op.Offset(image.Pt(gtx.Dp(10), size.Y-dims.Size.Y-gtx.Dp(10))).Push(gtx.Ops).Pop()
+	at := op.Offset(image.Pt(gtx.Dp(10), size.Y-dims.Size.Y-gtx.Dp(10))).Push(gtx.Ops)
 	call.Add(gtx.Ops)
+	at.Pop()
+	u.mapBusy(gtx, size, dims.Size.X+gtx.Dp(20))
 }
 
 // markOf is the mark at the corner of a device: how many alerts it has, or

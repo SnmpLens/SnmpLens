@@ -36,7 +36,7 @@ type mapFocus struct {
 	ask              widget.Clickable
 	coreTip, weakTip kit.Tip
 	weakRows         map[string]*widget.Clickable
-	barTag           int
+	barTag, busyTag  int
 	toName           bool // the name of the network chosen is to be written
 	// makeRoom is a device whose own have just been drawn: what they are over
 	// goes aside.

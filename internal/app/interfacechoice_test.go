@@ -280,3 +280,57 @@ func TestTheNextCopyIsStartedWhereItOutlivesThisOne(t *testing.T) {
 		t.Errorf("in a Flatpak: %q; want no process ID the other sandbox cannot see", got)
 	}
 }
+
+// The native window opened in the classic one's place: kept, it is the one
+// opened from then on; and the classic one is tried again only when asked.
+func TestWhatOpenedInsteadIsKeptOrNot(t *testing.T) {
+	dir := t.TempDir()
+	restarted := 0
+	a := &App{configDir: dir, desk: &quitDesk{}, window: windowState{running: windowpref.Native, webview: true, instead: windowpref.NotHandedOver}}
+	a.window.relaunch = func() error { restarted++; return nil }
+	l := &Lifecycle{a: a}
+	if l.Instead() != "notHandedOver" {
+		t.Errorf("Instead() = %q", l.Instead())
+	}
+	if err := windowpref.Owe(dir); err != nil {
+		t.Fatal(err)
+	}
+	// Whatever this window writes meanwhile, what is owed is still due.
+	if err := a.StateSave("snmplens_favorites", "[]"); err != nil {
+		t.Fatal(err)
+	}
+	if !HandOverDue(dir) {
+		t.Fatal("a document written in the native window ended what was owed")
+	}
+	if err := l.TryClassicAgain(); err != nil || restarted != 1 {
+		t.Fatalf("tried again: %v, %d starts", err, restarted)
+	}
+	if c := windowpref.Load(dir); c.Window != windowpref.Native || !HandOverDue(dir) {
+		t.Errorf("trying the hand-over again chose the classic window: %+v", c)
+	}
+	if err := l.GoOnWithout(); err != nil {
+		t.Fatal(err)
+	}
+	if HandOverDue(dir) || windowpref.Load(dir).Window != windowpref.Native {
+		t.Errorf("gone on without: %+v", windowpref.Load(dir))
+	}
+	if err := l.TryClassicAgain(); err != nil || restarted != 2 || windowpref.Load(dir).Window != windowpref.WebView {
+		t.Errorf("the classic window tried again: %v, %d starts, %+v", err, restarted, windowpref.Load(dir))
+	}
+}
+
+func TestTheChoiceSaysWhetherTheClassicWindowWouldOpen(t *testing.T) {
+	ready := false
+	a := &App{configDir: t.TempDir(), window: windowState{webview: true, ready: func() bool { return ready }}}
+	if a.InterfaceGet().Ready {
+		t.Error("ready without what draws it")
+	}
+	ready = true
+	if !a.InterfaceGet().Ready {
+		t.Error("not ready with it")
+	}
+	a.window.webview = false
+	if a.InterfaceGet().Ready {
+		t.Error("ready in a build without it")
+	}
+}

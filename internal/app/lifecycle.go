@@ -35,6 +35,11 @@ type Options struct {
 	// Webview says whether this build carries the webview window: one tagged
 	// nowebview offers the native window alone.
 	Webview bool
+	// WebviewReady says whether this computer has what the webview window is
+	// drawn by. nil says it does.
+	WebviewReady func() bool
+	// Instead is why the native window opens where the webview's was to.
+	Instead windowpref.Instead
 	// Started, when given, runs once the application has started and before
 	// the window reads anything of it: the browser demo makes its devices,
 	// targets and sessions there (internal/demo).
@@ -69,6 +74,7 @@ func New(opts Options) (*App, *Lifecycle) {
 	a.serviceCfg = svcCfg
 	a.trayIcons = trayIcons{png: opts.TrayPNG, ico: opts.TrayICO}
 	a.window.running, a.window.webview = windowpref.Window(opts.Window), opts.Webview
+	a.window.ready, a.window.instead = opts.WebviewReady, opts.Instead
 	a.window.handOver = opts.HandOver && opts.Webview
 	return a, &Lifecycle{a: a, started: opts.Started}
 }

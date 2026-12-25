@@ -17,6 +17,7 @@ import (
 	"SnmpLens/internal/app"
 	"SnmpLens/internal/native/i18n"
 	"SnmpLens/internal/windowid"
+	"SnmpLens/internal/windowpref"
 	"SnmpLens/pkg/updater"
 
 	gioapp "gioui.org/app"
@@ -107,7 +108,10 @@ func Run(opts app.Options, locales fs.FS) error {
 		u.loadRecent()
 		// The first time this window is the one SnmpLens opens, it says what
 		// it is and where the classic one is.
-		if !life.Welcomed() {
+		if why := windowpref.Instead(life.Instead()); why != "" {
+			ready := a.InterfaceGet().Ready
+			m.post(func() { u.openInstead(why, ready) })
+		} else if !life.Welcomed() {
 			webview := a.InterfaceGet().Webview
 			m.post(func() { u.welcome.open, u.welcome.webview = true, webview })
 		}

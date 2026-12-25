@@ -28,50 +28,83 @@ func main() {
 	if handled, code := cli.Run(os.Args[1:]); handled {
 		os.Exit(code)
 	}
+	if err := open(); err != nil {
+		println("Error:", err.Error())
+	}
+}
+
+// open opens the desktop application's window and returns once it has exited,
+// or says why it could not.
+func open() error {
 	opts := app.Options{
 		MIBs:    mibs,
 		Presets: presets,
 		TrayPNG: iconPNG,
 		TrayICO: iconICO,
 	}
+	tr, err := fs.Sub(locales, "frontend/src/i18n")
+	if err != nil {
+		return err // a broken build
+	}
 	// The window chosen in the settings, unless the arguments name one; the
 	// classic one while a screen reader runs, since nothing reads the other
-	// (internal/screenreader).
+	// (internal/screenreader); and the native one wherever the classic one
+	// would not open (internal/windowpref, Decide).
 	dir, dirErr := headless.DefaultDataDir()
-	chosen := cli.Native
-	if dirErr == nil && windowpref.Load(dir).Window == windowpref.WebView {
-		chosen = cli.WebView
+	if dirErr != nil {
+		log.Printf("WARNING: no configuration directory: %v", dirErr)
 	}
-	if withWebview && chosen == cli.Native && screenreader.Active() {
-		log.Print("a screen reader is running: opening the classic window, which it reads")
-		chosen = cli.WebView
+	o := decide(dir, dirErr == nil)
+	opts.Webview, opts.WebviewReady = withWebview, webviewReady
+	if o.Window == windowpref.WebView {
+		opts.Window, opts.HandOver = string(windowpref.WebView), o.HandOver
+		opened := func() {}
+		if dirErr == nil && !generatingBindings {
+			opened = windowpref.Open(dir)
+		}
+		started, err := runWebview(opts, tr, opened)
+		if err == nil || started || generatingBindings {
+			return err
+		}
+		// Refused before there was a window: nothing of the application ran.
+		log.Printf("the classic window did not open: %v", err)
+		opened()
+		o, opts.HandOver = o.Refused(), false
 	}
-	drawn := (cli.Window(os.Args[1:], chosen) == cli.Native || !withWebview) && !generatingBindings
-	// An installation 1.11 or earlier used opens the classic window once,
-	// hidden, for what it kept in localStorage to reach Go, and the native
-	// window after (app.HandOverDue).
-	if drawn && withWebview && dirErr == nil && app.HandOverDue(dir) {
-		log.Print("handing what the classic window kept over before the native window opens")
-		drawn, opts.HandOver = false, true
-	} else if drawn && dirErr == nil {
-		if err := windowpref.Settle(dir); err != nil {
+	if dirErr == nil {
+		keep := windowpref.Settle
+		if o.Instead == windowpref.NotHandedOver {
+			keep = windowpref.Owe
+		}
+		if err := keep(dir); err != nil {
 			log.Printf("WARNING: could not record the window chosen: %v", err)
 		}
 	}
-	opts.Webview, opts.Window = withWebview, string(windowpref.WebView)
-	if drawn {
-		opts.Window = string(windowpref.Native)
+	if o.Instead != "" {
+		log.Printf("opening the native window instead of the classic one: %s", o.Instead)
 	}
-	var err error
-	if drawn {
-		var tr fs.FS
-		if tr, err = fs.Sub(locales, "frontend/src/i18n"); err == nil {
-			err = native.Run(opts, tr)
-		}
-	} else {
-		err = runWebview(opts)
+	opts.Window, opts.Instead = string(windowpref.Native), o.Instead
+	return native.Run(opts, tr)
+}
+
+// decide says which window this start opens. known says whether there is a
+// configuration directory to read a choice in.
+func decide(dir string, known bool) windowpref.Opening {
+	if generatingBindings {
+		return windowpref.Opening{Window: windowpref.WebView}
 	}
-	if err != nil {
-		println("Error:", err.Error())
+	s := windowpref.Start{
+		Named:   cli.Window(os.Args[1:]),
+		Chosen:  windowpref.Native,
+		Carried: withWebview,
+		Reader:  screenreader.Active,
+		Ready:   webviewReady,
+		Failed:  func() bool { return known && windowpref.DidNotOpen(dir) },
+		Due:     func() bool { return known && app.HandOverDue(dir) },
+		Kept:    webviewKept,
 	}
+	if known {
+		s.Chosen = windowpref.Load(dir).Window
+	}
+	return windowpref.Decide(s)
 }

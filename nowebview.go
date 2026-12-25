@@ -2,7 +2,12 @@
 
 package main
 
-import "SnmpLens/internal/app"
+import (
+	"errors"
+	"io/fs"
+
+	"SnmpLens/internal/app"
+)
 
 // withWebview says this build was made without the webview: no Wails, no
 // WebKit, no frontend/dist to build first. The window is the native one
@@ -11,4 +16,9 @@ import "SnmpLens/internal/app"
 // then, the build that proves nothing else still needs it.
 const withWebview = false
 
-func runWebview(app.Options) error { panic("unreachable: built without the webview") }
+func webviewReady() bool { return false }
+func webviewKept() bool  { return false }
+
+func runWebview(app.Options, fs.FS, func()) (bool, error) {
+	return false, errors.New("this build has no classic window")
+}

@@ -41,6 +41,11 @@ type Choice struct {
 	// Welcomed says the native window has said once what it is, where the
 	// classic one is and how to report a problem.
 	Welcomed bool `json:"welcomed,omitempty"`
+	// Owed says that what a version 1.11 or earlier kept in the classic
+	// window's storage could not be handed over yet, that window not opening
+	// (NotHandedOver): later starts try again until it is, or until the person
+	// goes on without it.
+	Owed bool `json:"owed,omitempty"`
 }
 
 // Defaults is a fresh installation's choice, and an upgraded one's: the
@@ -64,12 +69,25 @@ func Saved(dir string) bool {
 
 // Settle writes the default choice where none was ever written, so that a
 // later start does not take this installation for one from before the choice
-// existed (app.HandOverDue).
+// existed (app.HandOverDue). It is also what ends a hand-over that was owed.
 func Settle(dir string) error {
-	if Saved(dir) {
+	c := Load(dir)
+	if Saved(dir) && !c.Owed {
 		return nil
 	}
-	return Save(dir, Defaults())
+	c.Owed = false
+	return Save(dir, c)
+}
+
+// Owe records that an installation is still to be handed over, whatever is
+// written in it meanwhile.
+func Owe(dir string) error {
+	c := Load(dir)
+	if c.Owed {
+		return nil
+	}
+	c.Owed = true
+	return Save(dir, c)
 }
 
 // Load reads the choice. A file that is absent, unreadable or names no

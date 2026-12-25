@@ -4,6 +4,7 @@ package main
 
 import (
 	"embed"
+	"io/fs"
 
 	"SnmpLens/internal/app"
 	"SnmpLens/internal/webview"
@@ -21,6 +22,13 @@ var assets embed.FS
 //go:embed build/linux/snmplens.png
 var iconWindow []byte
 
-func runWebview(opts app.Options) error {
-	return webview.Run(webview.Options{App: opts, Assets: assets, WindowIcon: iconWindow})
+// webviewReady says whether this computer has what the window is drawn by, and
+// webviewKept whether one kept anything here before.
+func webviewReady() bool { return webview.Ready() }
+func webviewKept() bool  { return webview.Kept() }
+
+// runWebview runs the application in the classic window; started is false when
+// that window never opened. opened is called once it has drawn its page.
+func runWebview(opts app.Options, tr fs.FS, opened func()) (started bool, err error) {
+	return webview.Run(webview.Options{App: opts, Assets: assets, WindowIcon: iconWindow, Locales: tr, Opened: opened})
 }

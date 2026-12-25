@@ -2527,6 +2527,26 @@
       "classic": "Usar la interfaz clásica",
       "ok": "Continuar"
     },
+    "classic": {
+      "missingTitle": "La ventana clásica necesita WebView2",
+      "missingBody": "SnmpLens abre su ventana nueva en su lugar. La clásica la dibuja Microsoft Edge WebView2, que falta en este equipo o es demasiado antiguo. La nueva no necesita nada más y tiene los mismos ajustes, objetivos, historial y MIB.",
+      "missingHow": "Para usar de todos modos la ventana clásica, instale WebView2 desde la página de Microsoft. Para un equipo sin acceso a Internet, descargue allí el «Evergreen Standalone Installer» desde otro equipo y ejecútelo en este.",
+      "failedTitle": "La ventana clásica no se abrió",
+      "failedBody": "La última vez se cerró antes de mostrar nada, así que SnmpLens abrió su ventana nueva. Los ajustes, los objetivos, el historial y las MIB son los mismos.",
+      "failedHow": "Puede intentarlo de nuevo o quedarse con esta ventana.",
+      "leaving": "La ventana clásica se retirará en una versión posterior. Si algo le retiene en ella, díganoslo.",
+      "owedTitle": "Ajustes de una versión anterior",
+      "owedBody": "Hasta la versión 1.11, SnmpLens guardaba los ajustes, los objetivos y sus credenciales en el almacenamiento de la ventana clásica. Esa ventana no pudo abrirse en este equipo, así que todavía no están aquí. No se han perdido.",
+      "owedHow": "Instale WebView2 desde la página de Microsoft e inténtelo de nuevo: SnmpLens los recupera por sí solo. Lo que configure aquí mientras tanto se conserva y no se reemplaza.",
+      "owedAgain": "Inténtelo de nuevo: SnmpLens los recupera por sí solo. Lo que configure aquí mientras tanto se conserva y no se reemplaza.",
+      "get": "Obtener WebView2",
+      "again": "Reintentar",
+      "keep": "Conservar esta ventana",
+      "without": "Seguir sin ellos",
+      "stillMissing": "WebView2 sigue sin encontrarse en este equipo.",
+      "readerInstall": "Hay un lector de pantalla activo, así que SnmpLens abre su ventana clásica, que los lectores de pantalla pueden leer. Necesita Microsoft Edge WebView2, que falta en este equipo o es demasiado antiguo.\n\nPulse Aceptar para descargarlo de Microsoft e instalarlo. Sin acceso a Internet, pulse Cancelar e instálelo con el «Evergreen Standalone Installer» de Microsoft, descargado en otro equipo.",
+      "readerFailed": "No se pudo instalar WebView2. SnmpLens abre su ventana nueva, que los lectores de pantalla aún no pueden leer. Para instalar WebView2 usted mismo: https://developer.microsoft.com/microsoft-edge/webview2/"
+    },
     "reset": {
       "confirm": "¿Restablecer todos los ajustes a sus valores predeterminados? Los destinos, sus anulaciones y los perfiles de credenciales se van con ellos, y se olvida la clave con la que se sellan sus credenciales. El historial de monitorización, los eventos y las MIB se conservan.",
       "done": "Los ajustes han vuelto a sus valores predeterminados."

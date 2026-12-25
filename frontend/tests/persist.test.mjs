@@ -125,6 +125,8 @@ await check('Go wins, and what Go lacks is handed over once', async () => {
   // The window's own copy is left as it was: another copy's settings, which
   // going back to that copy finds again.
   assert.equal(globalThis.localStorage.getItem('settings'), '{"from":"this window"}');
+  // And offered, for a hand-over that came late: what Go took is not.
+  assert.deepEqual(p.earlier(), { settings: '{"from":"this window"}' });
 });
 
 await check('writes reach Go in order, the latest of each winning, and flush waits', async () => {

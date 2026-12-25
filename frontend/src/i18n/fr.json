@@ -2527,6 +2527,26 @@
       "classic": "Utiliser l’interface classique",
       "ok": "Continuer"
     },
+    "classic": {
+      "missingTitle": "La fenêtre classique a besoin de WebView2",
+      "missingBody": "SnmpLens ouvre sa nouvelle fenêtre à la place. La fenêtre classique est dessinée par Microsoft Edge WebView2, absent de cet ordinateur ou trop ancien. La nouvelle n'a besoin de rien d'autre et reprend les mêmes réglages, cibles, historique et MIB.",
+      "missingHow": "Pour utiliser quand même la fenêtre classique, installez WebView2 depuis la page de Microsoft. Pour un ordinateur sans accès à Internet, téléchargez-y l'« Evergreen Standalone Installer » depuis un autre ordinateur, puis lancez-le sur celui-ci.",
+      "failedTitle": "La fenêtre classique ne s'est pas ouverte",
+      "failedBody": "La dernière fois, elle s'est fermée avant d'avoir rien affiché : SnmpLens a donc ouvert sa nouvelle fenêtre. Les réglages, les cibles, l'historique et les MIB sont les mêmes.",
+      "failedHow": "Vous pouvez réessayer, ou garder cette fenêtre.",
+      "leaving": "La fenêtre classique sera retirée dans une prochaine version. Si quelque chose vous y retient, dites-le-nous.",
+      "owedTitle": "Réglages d'une version précédente",
+      "owedBody": "Jusqu'à la version 1.11, SnmpLens gardait les réglages, les cibles et leurs identifiants dans le stockage de la fenêtre classique. Elle n'a pas pu s'ouvrir sur cet ordinateur : ils ne sont donc pas encore ici. Ils ne sont pas perdus.",
+      "owedHow": "Installez WebView2 depuis la page de Microsoft, puis réessayez : SnmpLens les reprend tout seul. Ce que vous réglez ici d'ici là est conservé et n'est pas remplacé.",
+      "owedAgain": "Réessayez : SnmpLens les reprend tout seul. Ce que vous réglez ici d'ici là est conservé et n'est pas remplacé.",
+      "get": "Obtenir WebView2",
+      "again": "Réessayer",
+      "keep": "Garder cette fenêtre",
+      "without": "Continuer sans eux",
+      "stillMissing": "WebView2 est toujours introuvable sur cet ordinateur.",
+      "readerInstall": "Un lecteur d'écran est actif : SnmpLens ouvre donc sa fenêtre classique, que les lecteurs d'écran peuvent lire. Elle a besoin de Microsoft Edge WebView2, absent de cet ordinateur ou trop ancien.\n\nAppuyez sur OK pour le télécharger chez Microsoft et l'installer. Sans accès à Internet, appuyez sur Annuler, puis installez-le avec l'« Evergreen Standalone Installer » de Microsoft, téléchargé sur un autre ordinateur.",
+      "readerFailed": "WebView2 n'a pas pu être installé. SnmpLens ouvre sa nouvelle fenêtre, que les lecteurs d'écran ne peuvent pas encore lire. Pour installer WebView2 vous-même : https://developer.microsoft.com/microsoft-edge/webview2/"
+    },
     "reset": {
       "confirm": "Remettre tous les paramètres à leur valeur par défaut ? Les cibles, leurs surcharges et les profils d’identifiants partent avec eux, et la clé qui scelle leurs identifiants est oubliée. L’historique de supervision, les événements et les MIB restent.",
       "done": "Les paramètres sont revenus à leurs valeurs par défaut."

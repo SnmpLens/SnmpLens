@@ -90,6 +90,10 @@ func (u *ui) shortcuts(gtx C, class widthClass) {
 			continue
 		}
 		switch {
+		case u.instead.reason != "":
+			if e.Name == key.NameEscape {
+				u.instead.reason = ""
+			}
 		case u.welcome.open:
 			// Over everything, at start: Escape is Continue.
 			if e.Name == key.NameEscape {
@@ -393,6 +397,7 @@ func (u *ui) layout(gtx C) D {
 	// editor: whether the one open there may go is asked over them.
 	u.editorOverlays(gtx)
 	u.welcomeDialog(gtx)
+	u.insteadDialog(gtx)
 	said := gtx
 	if p := u.m.assist; p.open && !p.over {
 		// Beside the assistant: its question is written in that corner.
@@ -405,6 +410,7 @@ func (u *ui) layout(gtx C) D {
 
 // update reads what the last frame's input asked for.
 func (u *ui) update(gtx C, f frame, class widthClass) {
+	u.updateInstead(gtx)
 	u.updateWelcome(gtx)
 	if f.started {
 		u.lookForAssistant()

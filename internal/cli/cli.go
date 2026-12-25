@@ -206,28 +206,16 @@ func mcpCommand(args []string, stdin *os.File, stderr io.Writer) int {
 	return 0
 }
 
-// Desktop is a window the desktop application can open.
-type Desktop int
-
-const (
-	// Native is the interface SnmpLens draws itself: the default.
-	Native Desktop = iota
-	// WebView is the classic interface, drawn in a webview, kept while the
-	// native one is new (design/native-ui.md).
-	WebView
-)
-
-// Window says which window the desktop application opens for args, when Run
-// did not handle them: the one the arguments name, this once, or the one
-// chosen in the settings.
-func Window(args []string, chosen Desktop) Desktop {
+// Window is the window args name for this once, when Run did not handle them:
+// "" where they name none, and the start decides (windowpref.Decide).
+func Window(args []string) windowpref.Window {
 	if len(args) > 0 {
 		switch args[0] {
 		case "ui":
-			return Native
+			return windowpref.Native
 		case "webview":
-			return WebView
+			return windowpref.WebView
 		}
 	}
-	return chosen
+	return ""
 }

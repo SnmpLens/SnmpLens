@@ -5,6 +5,7 @@ import (
 	"io/fs"
 
 	"SnmpLens/internal/app"
+	"SnmpLens/internal/native/i18n"
 	"SnmpLens/internal/windowid"
 
 	"github.com/wailsapp/wails/v2"
@@ -25,20 +26,27 @@ type Options struct {
 	// and the tray's 508x517 is — measured under Xwayland, the window then had
 	// no _NET_WM_ICON at all.
 	WindowIcon []byte
+	// Locales holds the translations (frontend/src/i18n/*.json), for what is
+	// said before there is a page to say it.
+	Locales fs.FS
+	// Opened is called once the window has drawn its page.
+	Opened func()
 }
 
 // Run starts SnmpLens in its webview window and returns once it has exited.
+// started says whether the application ran in it at all: an error without it
+// is a window that never was, and another may be opened in its place.
 //
 // What is bound to the renderer is App and nothing else: the lifecycle goes
 // through the Lifecycle New returns, which Wails never sees.
-func Run(opts Options) error {
+func Run(opts Options) (started bool, err error) {
 	a, life := app.New(opts.App)
 	var release func()
 
 	// Before GTK starts, for X11's WM_CLASS (gtk_linux.go).
 	setProgramName(windowid.Name())
 
-	return wails.Run(&options.App{
+	window := &options.App{
 		Title:  "SnmpLens",
 		Width:  1024,
 		Height: 768,
@@ -60,6 +68,7 @@ func Run(opts Options) error {
 			WebviewGpuPolicy: linux.WebviewGpuPolicyNever,
 		},
 		OnStartup: func(ctx context.Context) {
+			started = true
 			// Wails has already sent a second launch of this window to the
 			// first; what can hold the claim here is the other window.
 			r, err := life.Claim()
@@ -74,6 +83,11 @@ func Run(opts Options) error {
 			}
 			release = r
 			life.Start(ctx, desktop{ctx})
+		},
+		OnDomReady: func(context.Context) {
+			if opts.Opened != nil {
+				opts.Opened()
+			}
 		},
 		OnShutdown: func(context.Context) {
 			// Nothing started without the claim, so nothing is stopped.
@@ -110,5 +124,14 @@ func Run(opts Options) error {
 		Bind: []interface{}{
 			a,
 		},
+	}
+	platformOptions(window, func(key string) string {
+		tr, err := i18n.Load(opts.Locales, i18n.Choose(life.Locale(), i18n.System()))
+		if err != nil {
+			return key
+		}
+		return tr.T(key)
 	})
+	err = wails.Run(window)
+	return started, err
 }

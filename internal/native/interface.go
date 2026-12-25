@@ -8,6 +8,7 @@ import (
 
 	"SnmpLens/internal/app"
 	"SnmpLens/internal/native/kit"
+	"SnmpLens/internal/windowpref"
 )
 
 // This window is the default, and the classic one is kept beside it for
@@ -24,6 +25,10 @@ type interfaceSource interface {
 	// per account.
 	Welcomed() bool
 	SetWelcomed() error
+	// GoOnWithout and TryClassicAgain answer what Instead says: this window
+	// opened in the classic one's place (instead.go).
+	GoOnWithout() error
+	TryClassicAgain() error
 }
 
 // interfaceForm is Settings › General's Interface section.
@@ -85,7 +90,13 @@ func (u *ui) restartInterface() {
 func (u *ui) updateInterface(gtx C) {
 	f := &u.settings.iface
 	if f.pick.Update(gtx) {
-		u.chooseInterface(interfaceWindows[f.pick.Selected])
+		if w := interfaceWindows[f.pick.Selected]; w == "webview" && !u.app.InterfaceGet().Ready {
+			// Chosen, it would not open: what it needs is said instead.
+			f.pick.Selected = 0
+			u.openInstead(windowpref.Missing, false)
+		} else {
+			u.chooseInterface(w)
+		}
 	}
 	if f.restart.Clicked(gtx) && !f.busy {
 		u.restartInterface()
@@ -165,10 +176,7 @@ func (u *ui) updateWelcome(gtx C) {
 		done()
 	case w.classic.Clicked(gtx):
 		done()
-		u.chooseInterface("webview")
-		if u.settings.iface.choice.Window == "webview" {
-			u.restartInterface()
-		}
+		u.goClassic()
 	case w.ok.Clicked(gtx), w.dlg.Dismissed(gtx):
 		done()
 	}

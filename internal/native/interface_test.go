@@ -18,6 +18,38 @@ type fakeInterface struct {
 	welcomed   bool
 	restarts   int
 	restartErr error
+	// noRuntime is a computer without what the classic window is drawn by,
+	// goneOn and tried what the dialog that says so was answered.
+	noRuntime     bool
+	goneOn, tried int
+}
+
+func (f *fakeInterface) GoOnWithout() error {
+	f.ifaceMu.Lock()
+	defer f.ifaceMu.Unlock()
+	f.goneOn++
+	f.window = "native"
+	return nil
+}
+
+func (f *fakeInterface) TryClassicAgain() error {
+	f.ifaceMu.Lock()
+	defer f.ifaceMu.Unlock()
+	f.tried++
+	return nil
+}
+
+func (f *fakeInterface) answered() (goneOn, tried int) {
+	f.ifaceMu.Lock()
+	defer f.ifaceMu.Unlock()
+	return f.goneOn, f.tried
+}
+
+// installRuntime is the runtime arriving while the window is open.
+func (f *fakeInterface) installRuntime() {
+	f.ifaceMu.Lock()
+	defer f.ifaceMu.Unlock()
+	f.noRuntime = false
 }
 
 func (f *fakeInterface) InterfaceGet() app.InterfaceChoice {
@@ -27,7 +59,7 @@ func (f *fakeInterface) InterfaceGet() app.InterfaceChoice {
 	if w == "" || f.noWebview {
 		w = "native"
 	}
-	return app.InterfaceChoice{Window: w, Running: "native", Webview: !f.noWebview, Report: "https://github.com/SnmpLens/SnmpLens/issues/new?template=native-window.yml"}
+	return app.InterfaceChoice{Window: w, Running: "native", Webview: !f.noWebview, Ready: !f.noWebview && !f.noRuntime, Report: "https://github.com/SnmpLens/SnmpLens/issues/new?template=native-window.yml"}
 }
 
 func (f *fakeInterface) InterfaceSet(window string) (app.InterfaceChoice, error) {

@@ -236,6 +236,19 @@ whatever the choice says, unless the command line names one (`internal/screenrea
 `ScreenReaderEnabled` on Linux, `SPI_GETSCREENREADER` on Windows, NSWorkspace's VoiceOver on macOS): nothing reads the
 native one, its welcome included, and the webview is read by all of them.
 
+**The classic window is opened only where it would open** (`internal/windowpref/opening.go`, `Decide`, pure and tested;
+#377). On Windows it needs the WebView2 runtime, and Wails, not finding it, offers to download it and ends the process
+when that fails: offline, SnmpLens closed at every start without a word. So `main.go` asks first (`webview.Ready`, the
+loader's own answer, its oldest version held to Wails's by a test), opens the native window instead and has it say why
+(`app.Options.Instead`, `internal/native/instead.go`), once a start until the person keeps this one; the settings do
+not let it be chosen where it would not open. A runtime that is there and does not start ends the process too, so
+`windowpref.Open` leaves `classic.opening` in the configuration directory, under a lock that a process gives up by
+dying, until the page is drawn (`OnDomReady`): found with the lock free, the last start did not open one. A screen
+reader is the exception: it reads the classic window alone, which opens whatever is known of it, and Wails's question,
+a system dialog a reader reads, is asked in the application's words. `tools/upgradetest/classic.ps1` hides, breaks and
+puts back the runtime on a Windows runner (`upgrade.yml`). No offline package carries the runtime: that window goes at
+step 7.
+
 **An update from 1.11 or earlier is handed over first** (`app.HandOverDue`, `InterfaceHandedOver`). Those versions
 kept the interface's documents — the settings with the targets and their credentials, favourites, saved queries —
 in the webview's localStorage, which the native window cannot read, and the classic window copies them into `state/`
@@ -245,7 +258,11 @@ when it starts (`persist.js`). So an installation with no `window.json`, a MIB f
 `window.json` and starts the native window. A renderer that cannot read Go's documents, or says nothing within
 twenty seconds, leaves the classic window shown and the next start tries again. Every native start writes the
 default choice where none was ever written (`windowpref.Settle`), or the second start of a new installation would
-be taken for an update.
+be taken for an update. Where the classic window would not open, the hand-over is OWED (`windowpref.Owe`, in
+`window.json`) and tried again at each start: the native window has written documents of its own by then, which win over
+the webview's, so the two are laid together once (`InterfaceBringOver`, `internal/app/bringover.go`) or the earlier
+targets would stay behind for good. With nothing in WebView2's folder (`webview.Kept`), `--headless` having made the
+directory, nothing is owed.
 
 **The way back to the classic window is in both windows, and so is the way to report** (`internal/app/interfacechoice.go`,
 `internal/native/interface.go`, `settings/GeneralSettings.svelte`): `InterfaceSet` writes the choice at once,

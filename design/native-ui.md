@@ -411,6 +411,11 @@ Proposed on 2026-12-15, the prototype seen.
   (`snmplens_native_layout`). What the native window still lacks is a file dropped on it, which Gio does not
   deliver: MIBs are imported by a button, in the Library and in Settings › MIB (`mibimport.go`), which takes a ZIP
   archive as it is, since the system's dialog chooses files or a folder and never both.
+- [x] **6c. The classic window only where it would open** (#377, 2026-12-25). Chosen, or needed for the hand-over from
+  1.11, on a Windows computer without WebView2 and without Internet access, it closed SnmpLens at every start. The
+  native window opens instead and says why; a hand-over that could not happen is owed, and tried again. No package
+  carries the runtime for a computer without Internet access: the classic window is only there in case the native one
+  does not do everything it should, and goes at step 7.
 - [ ] **7. The end.** Wails, Node, Svelte, `wailsjs` and WebKitGTK removed; the tray (`fyne.io/systray`, already
   independent of Wails), single instance, file drops and dialogs, background mode and its close decision done in Go;
   the `.deb`, `.rpm` and Flatpak depend on Gio's libraries instead of WebKitGTK; the site's captures from the

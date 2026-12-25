@@ -62,7 +62,7 @@ func openLarge(t *testing.T) (*shell, *topoPage) {
 
 // apart says how much the outlines of the networks are over each other.
 func apart(p *topoPage) (worst float64) {
-	p.grab("", p.nets[0].Prefix, true)
+	p.grab("", p.groups[0].key, true)
 	s := p.sway
 	p.sway = nil
 	s.close = map[[2]int]float64{}
@@ -76,12 +76,12 @@ func apart(p *topoPage) (worst float64) {
 func TestANetworkIsDraggedAmongTheOthers(t *testing.T) {
 	s, p := openLarge(t)
 	const net, tied = "10.2.1.0/24", "10.2.20.0/24"
-	if p.areas(time.Now()); p.netAt[net] == nil || p.netAt[tied] == nil {
-		t.Fatalf("networks %+v", p.netAt)
+	if p.areas(time.Now()); p.groupAt[net] == nil || p.groupAt[tied] == nil {
+		t.Fatalf("networks %+v", p.groupAt)
 	}
 	middle := func(prefix string) topoPoint {
 		for _, a := range p.areas(time.Now()) {
-			if a.net.Prefix == prefix {
+			if a.group.key == prefix {
 				return a.middle()
 			}
 		}
@@ -149,8 +149,8 @@ func TestANetworkIsDraggedAmongTheOthers(t *testing.T) {
 			hands++
 		}
 	}
-	if hands != len(p.netAt[net].Nodes) {
-		t.Errorf("%d devices put by hand, the network has %d", hands, len(p.netAt[net].Nodes))
+	if hands != len(p.groupAt[net].nodes) {
+		t.Errorf("%d devices put by hand, the network has %d", hands, len(p.groupAt[net].nodes))
 	}
 }
 
@@ -159,7 +159,7 @@ func TestANetworkIsDraggedAmongTheOthers(t *testing.T) {
 func TestADeviceIsDraggedAmongItsNetwork(t *testing.T) {
 	s, p := openLarge(t)
 	id, other := "", ""
-	for n, net := range p.netOf {
+	for n, net := range p.groupOf {
 		if net == "10.3.20.0/24" {
 			if id == "" {
 				id = n
@@ -170,7 +170,7 @@ func TestADeviceIsDraggedAmongItsNetwork(t *testing.T) {
 	}
 	far := map[string]topoPoint{}
 	for n, q := range p.pos {
-		if p.netOf[n] != p.netOf[id] {
+		if p.groupOf[n] != p.groupOf[id] {
 			far[n] = *q
 		}
 	}
@@ -199,10 +199,10 @@ func TestADeviceIsDraggedAmongItsNetwork(t *testing.T) {
 // chosen.
 func TestTheOtherButtonMovesTheMap(t *testing.T) {
 	s, p := openLarge(t)
-	p.chooseNetwork("10.2.1.0/24")
+	p.chooseGroup("10.2.1.0/24")
 	s.frame()
 	head, _ := s.canvas()
-	p.chooseNetwork("10.2.1.0/24")
+	p.chooseGroup("10.2.1.0/24")
 	s.frame()
 	q := p.pos["d:10.3.1.1"]
 	from := head.Add(f32.Pt(p.origin.X+p.fit*float32(q.X), p.origin.Y+p.fit*float32(q.Y)))
@@ -257,7 +257,7 @@ func TestLinksAreJoined(t *testing.T) {
 	}
 	inside := 0
 	for i, l := range p.graph.Links {
-		if p.threaded[i] == (p.netOf[l.A] == p.netOf[l.B]) {
+		if p.threaded[i] == (p.groupOf[l.A] == p.groupOf[l.B]) {
 			t.Errorf("%+v is in a line: %v", l, p.threaded[i])
 		}
 		if !p.threaded[i] {
@@ -302,7 +302,7 @@ func TestLinksAreJoined(t *testing.T) {
 		t.Errorf("a press beside kept %q", p.thread)
 	}
 	// Nothing to join between networks that are not drawn.
-	p.shown().HideNetworks = true
+	p.showView(false, byNothing)
 	s.frame()
 	if len(p.threads) != 0 {
 		t.Error("joined without the networks")
@@ -333,7 +333,7 @@ func TestAJoinedLinkSaysWhatIsLost(t *testing.T) {
 // the drawing than that.
 func TestAJoinedLinkGoesRound(t *testing.T) {
 	area := func(name string, x, y float64) mapArea {
-		return mapArea{net: &topology.Network{Prefix: name}, pad: 40, there: 1,
+		return mapArea{group: &mapGroup{key: name}, pad: 40, there: 1,
 			corners: outline([]topoPoint{{x - 50, y - 50}, {x + 50, y - 50}, {x + 50, y + 50}, {x - 50, y + 50}})}
 	}
 	areas := map[string]mapArea{"A": area("A", 200, 400), "B": area("B", 800, 400)}

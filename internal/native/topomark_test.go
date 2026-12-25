@@ -30,6 +30,8 @@ func (s *shell) textAt(text string) image.Rectangle {
 // what is clicked in it is what is drawn there.
 func TestTheMapsMenuOpensUnderThePointer(t *testing.T) {
 	s, p := openLarge(t)
+	s.size.Y += 400 // with room under the lowest of them for the whole of it
+	s.frame()
 	head, _ := s.canvas()
 	if head.X < 100 || head.Y < 100 {
 		t.Fatalf("the map is at %v: nothing would be seen of a menu placed in the page", head)

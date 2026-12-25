@@ -75,7 +75,7 @@ func TestTheInfrastructureAlone(t *testing.T) {
 		t.Errorf("sw-2-0 holds %v", p.holds[sw])
 	}
 	s.wants("+9", "sw-2-0", "shown")
-	if d := s.kept().Maps[0]; !d.Core || d.Other == nil || len(d.Other.Spots) != whole {
+	if d := s.kept().Maps[0]; !d.Core || d.Others[viewKey(false, byNetwork)] == nil || len(d.Others[viewKey(false, byNetwork)].Spots) != whole {
 		t.Errorf("kept %+v", d)
 	}
 	svg := s.u.svgOf(s.u.th.C, "")
@@ -155,7 +155,7 @@ func TestTheMapsMenu(t *testing.T) {
 	s.frame()
 	s.chooseEntry("Show it alone")
 	for _, n := range p.graph.Nodes {
-		if p.netOf[n.ID] != "10.2.20.0/24" && !p.core[n.ID] {
+		if p.groupOf[n.ID] != "10.2.20.0/24" && !p.core[n.ID] {
 			t.Errorf("%s is drawn", n.Name)
 		}
 	}
@@ -371,13 +371,15 @@ func droppingRows(r *traffic.Reading, index int, dropped float64) []traffic.Row 
 // its drawing.
 func TestWhatADocumentSaysOfTheViewsIsHeldToBounds(t *testing.T) {
 	d := readNetMaps(`{"speeds":{"a|1":{"out":100},"b|1":{"out":-5},"c|1":{"in":1e12},"d|1":{}},
-		"maps":[{"id":"1","core":true,"other":{"w":1000,"h":500,"shape":"spiral","spots":{"x":{"x":5000,"y":-2}}}},{"id":"2","other":{"w":1e99,"h":2,"spots":{"x":{"x":1,"y":1}}}}]}`)
+		"maps":[{"id":"1","core":true,"others":{"network":{"w":1000,"h":500,"shape":"spiral","spots":{"x":{"x":5000,"y":-2}}},"planet":{"w":1000,"h":500},"site":null}},
+		{"id":"2","group":"planet","others":{"site core":{"w":1e99,"h":2,"spots":{"x":{"x":1,"y":1}}}}}]}`)
 	if len(d.Speeds) != 1 || d.Speeds["a|1"].Out != 100 {
 		t.Errorf("speeds %+v", d.Speeds)
 	}
-	o := d.Maps[0].Other
-	if o.Shape != shapeOrganic || o.Spots["x"].X != 1000 || o.Spots["x"].Y != 0 || len(d.Maps[1].Other.Spots) != 0 {
-		t.Errorf("%+v, %+v", o, d.Maps[1].Other)
+	o, second := d.Maps[0].Others["network"], d.Maps[1]
+	if len(d.Maps[0].Others) != 1 || o.Shape != shapeOrganic || o.Spots["x"].X != 1000 || o.Spots["x"].Y != 0 ||
+		second.Group != byNetwork || len(second.Others["site core"].Spots) != 0 {
+		t.Errorf("%+v, %+v", o, second)
 	}
 }
 

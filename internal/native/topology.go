@@ -148,6 +148,10 @@ func topoKindIcon(kind string) string {
 		return "phone"
 	case "host":
 		return "server"
+	case "printer":
+		return "printer"
+	case "ups":
+		return "battery-charging"
 	case topology.KindGateway, topology.KindGateways:
 		return "shield"
 	case topology.KindPeer:
@@ -175,6 +179,10 @@ func topoKindKey(kind string) string {
 		return "topology.kind.phone"
 	case "host":
 		return "topology.kind.host"
+	case "printer":
+		return "topology.kind.printer"
+	case "ups":
+		return "topology.kind.ups"
 	case topology.KindGateway, topology.KindGateways, topology.KindClients:
 		return "native.map.vpnEnd"
 	case topology.KindPeer:
@@ -333,13 +341,16 @@ func (u *ui) mapToolbar(gtx C) D {
 				th.Button(&p.coreOnly, kit.Tertiary, tr.T("native.map.core")).WithIcon("network").On(p.shown().Core).Smaller().Layout)
 		},
 		th.Button(&p.trace.toggle, kit.Tertiary, tr.T("native.map.path")).WithIcon("route").On(p.trace.open).Smaller().Layout,
+		func(gtx C) D {
+			return th.Tip(&p.byTip, tr.T("native.map.byHint")).Layout(gtx, u.toolSelect(tr.T("native.map.by.title"), &p.by, 170, u.gatherWords()...))
+		},
 		u.toolSelect(tr.T("native.map.shape"), &p.shape, 120,
 			tr.T("native.map.shapeOrganic"), tr.T("native.map.shapeStar"), tr.T("native.map.shapeTree"), tr.T("native.map.shapeRing")),
 		func(gtx C) D {
-			// Nothing to join when no network is drawn.
+			// Nothing to join when no outline is drawn.
 			return th.Tip(&p.joinTip, tr.T("native.map.joinHint")).Layout(gtx,
-				th.Button(&p.join, kit.Tertiary, tr.T("native.map.join")).WithIcon("minimize").On(p.shown().Joined && !p.shown().HideNetworks).
-					Off(p.shown().HideNetworks).Smaller().Layout)
+				th.Button(&p.join, kit.Tertiary, tr.T("native.map.join")).WithIcon("minimize").On(p.shown().Joined && p.shown().gathered()).
+					Off(!p.shown().gathered()).Smaller().Layout)
 		},
 		func(gtx C) D {
 			return th.Tip(&p.flow.tip, tr.T("native.map.trafficHint")).Layout(gtx,
@@ -421,10 +432,7 @@ func (u *ui) mapSetup(gtx C) D {
 				})
 			}, followed)),
 			line(tr.T("native.map.links"), hinted(th.Checkbox(&p.tables, tr.T("native.map.showTables")).Layout, tr.T("native.map.tablesHint"))),
-			line(tr.T("native.map.networks"), hinted(func(gtx C) D {
-				return kit.Flow(gtx, 20, th.Checkbox(&p.networks, tr.T("native.map.showNetworks")).Layout,
-					th.Checkbox(&p.moves, tr.T("native.map.animate")).Layout)
-			}, tr.T("native.map.networksHint"))),
+			line(tr.T("native.map.drawing"), th.Checkbox(&p.moves, tr.T("native.map.animate")).Layout),
 			line(tr.T("native.map.picture"), hinted(func(gtx C) D {
 				return kit.Flow(gtx, 10, th.Select(&p.picture, pictures...).Wide(240).Layout,
 					th.Button(&p.addPicture, kit.Tertiary, tr.T("native.map.addPicture")).WithIcon("image").Layout)
@@ -522,6 +530,16 @@ func (u *ui) mapLegend(gtx C) D {
 		parts = append(parts, legend(line(topology.Link{Lost: true}), tr.T("native.map.lost")))
 	}
 	parts = append(parts, u.cableLegend(legend)...)
+	switch by := p.shown().Group; {
+	case len(p.all.Nodes) == 0 || by == byNetwork || by == byNothing:
+	case p.shown().Core && (by == bySwitch || by == byVLAN):
+		parts = append(parts, th.Label(13, c.Muted, tr.T("native.map.byEnds")).Layout)
+	case len(p.groups) == 0 && p.layers.stop == nil:
+		parts = append(parts, th.Label(13, c.Warn, tr.T("native.map.byNone")).Layout)
+	}
+	if p.netsDrawn() && len(p.nets) > 0 {
+		parts = append(parts, legend(func(gtx C) D { return th.Mark(gtx, p.netTint(p.nets[0].Prefix, c), 14) }, tr.T("native.map.networksHalo")))
+	}
 	parts = append(parts, u.vlanLegend(legend)...)
 	parts = append(parts, u.treeLegend(legend)...)
 	parts = append(parts, u.faultLegend(legend)...)
@@ -580,7 +598,7 @@ func (u *ui) topoCanvas(gtx C) D {
 	fitted()
 	if p.makeRoom != "" {
 		// What was there makes room for what has just come out.
-		p.grab("", p.netOf[p.makeRoom], false)
+		p.grab("", p.groupOf[p.makeRoom], false)
 		if p.sway == nil {
 			p.grab(p.makeRoom, "", false)
 		}
@@ -627,7 +645,7 @@ func (u *ui) topoCanvas(gtx C) D {
 			case n != nil:
 				return u.deviceDetails(n)
 			case p.net != "":
-				return u.netDetails(p.net)
+				return u.groupDetails(p.net)
 			case p.threadNow() != nil:
 				return u.threadDetails(p.threadNow())
 			case p.linkNamed():
@@ -820,12 +838,12 @@ func (u *ui) topoPointer(gtx C) {
 			case d.link != "":
 				p.choose(chosen{link: d.link})
 			case d.net != "":
-				p.chooseNetwork(d.net)
+				p.chooseGroup(d.net)
 			case d.thread != "":
 				p.chooseThread(d.thread)
 			default:
 				if net := p.netUnder(p.placeAt(at), gtx.Now); net != "" {
-					p.chooseNetwork(net)
+					p.chooseGroup(net)
 				}
 			}
 		case pointer.Cancel:
@@ -904,7 +922,7 @@ func (u *ui) topoDraw(gtx C) {
 	p.looks.next()
 	areas := p.areas(now)
 	for i := range areas {
-		if a := &areas[i]; p.falls != "" && !slices.ContainsFunc(a.net.Nodes, func(id string) bool { return id == p.falls || p.cut[id] }) {
+		if a := &areas[i]; p.falls != "" && !slices.ContainsFunc(a.group.nodes, func(id string) bool { return id == p.falls || p.cut[id] }) {
 			a.there *= 0.35
 		}
 	}
@@ -942,7 +960,7 @@ func (u *ui) topoDraw(gtx C) {
 			arc(&tubes, &g.l, c, onCanvas(bowed(g.a, g.b, 1), at), unit, thick, 0, tiny, left)
 			continue
 		}
-		if len(p.threads) > 0 && p.netOf[g.l.A] != p.netOf[g.l.B] {
+		if len(p.threads) > 0 && p.groupOf[g.l.A] != p.groupOf[g.l.B] {
 			continue // it was in a thread
 		}
 		look := lineLook{first: 2, last: 2}
@@ -1070,6 +1088,11 @@ func (u *ui) topoDraw(gtx C) {
 		side := r * iconPart
 		if side < 5*p.dp {
 			side = 0
+		}
+		if col, ok := p.haloOf(n.ID, c); ok {
+			wide := r + max(haloWide*unit, 3*p.dp)*grow
+			at := image.Rect(int(o.X-wide), int(o.Y-wide), int(o.X+wide), int(o.Y+wide))
+			kit.Fill(gtx, faded(kit.Mix(col, c.Bg, 0.45), k), at, at.Dx()/2)
 		}
 		ring, inside := ringColours(state, c)
 		p.looks.draw(gtx, o, shapeOf(n.Kind), r, width, dash, side, topoKindIcon(n.Kind), ring, inside, c.Text, k)
@@ -1374,6 +1397,9 @@ func (u *ui) deviceDetails(n *topology.Node) []layout.Widget {
 		if n.Descr != "" {
 			add(6, th.Label(12, c.Muted, u.anon.shownDescr(n.Descr)).Wrapped(4).Layout)
 		}
+		if n.Location != "" {
+			add(6, th.Label(12, c.Muted, tr.T("native.map.saysAt", "place", u.anon.shownDescr(n.Location))).Wrapped(3).Layout)
+		}
 		if n.Address != "" {
 			known := n.Managed || slices.Contains(p.known, n.Address)
 			add(10, func(gtx C) D {
@@ -1406,11 +1432,12 @@ func (u *ui) deviceDetails(n *topology.Node) []layout.Widget {
 					th.Button(&p.toEvents, kit.Tertiary, tr.T("native.map.events")).Smaller().Layout)
 			})
 		}
+		rows = append(rows, u.placeRows(n)...)
 		if on := p.onNets[n.ID]; len(on) > 0 {
 			rule()
 			add(2, th.Label(12, c.Muted, tr.T("native.map.networks")).Layout)
 			for _, prefix := range on {
-				add(2, u.mapNetworkRow(prefix))
+				add(2, u.mapGroupRow(prefix))
 			}
 		}
 		rows = append(rows, u.vlansOfDevice(n.ID)...)
@@ -1659,8 +1686,8 @@ func (u *ui) svgOf(c kit.Colours, picture string) string {
 	still.motion = mapMotion{pos: p.pos}
 	areas := still.areas(time.Time{})
 	for _, area := range areas {
-		hue, dash := p.hueOf(area.net.Prefix, c), ""
-		if area.net.Assumed {
+		hue, dash := p.hueOf(area.group.key, c), ""
+		if area.group.guessed {
 			dash = ` stroke-dasharray="7 5"`
 		}
 		var points strings.Builder
@@ -1672,12 +1699,12 @@ func (u *ui) svgOf(c kit.Colours, picture string) string {
 	}
 	byNet := map[string]mapArea{}
 	for _, area := range areas {
-		byNet[area.net.Prefix] = area
+		byNet[area.group.key] = area
 	}
 	still.joinLinks()
 	ending := func(e threadEnd) string {
 		if e.net != "" {
-			return cmpOr(p.networkName(e.net, anon), anon.shownNetwork(e.net))
+			return u.groupTitle(e.net)
 		}
 		return p.label(e.node, anon)
 	}
@@ -1781,12 +1808,12 @@ func (u *ui) svgOf(c kit.Colours, picture string) string {
 	u.svgPlugged(&b)
 	for _, area := range areas {
 		x, y := area.top()
-		name, prefix := p.networkName(area.net.Prefix, anon), anon.shownNetwork(area.net.Prefix)
-		if name != "" {
-			name = `<tspan font-weight="bold">` + esc(name) + "</tspan> "
+		name, own := u.groupWords(area.group.key)
+		if name = esc(name); own != "" {
+			name = `<tspan font-weight="bold">` + name + "</tspan> " + esc(own)
 		}
-		fmt.Fprintf(&b, `<text x="%s" y="%s" font-size="12" text-anchor="middle" fill="%s" stroke="%s" stroke-width="4" paint-order="stroke">%s%s</text>`+"\n",
-			num(x), num(y+4), hex(c.Text), hex(c.Bg), name, esc(prefix))
+		fmt.Fprintf(&b, `<text x="%s" y="%s" font-size="12" text-anchor="middle" fill="%s" stroke="%s" stroke-width="4" paint-order="stroke">%s</text>`+"\n",
+			num(x), num(y+4), hex(c.Text), hex(c.Bg), name)
 	}
 	for i := range p.graph.Nodes {
 		n := &p.graph.Nodes[i]
@@ -1805,6 +1832,9 @@ func (u *ui) svgOf(c kit.Colours, picture string) string {
 		}
 		glyph, _ := icon.SVG(topoKindIcon(n.Kind))
 		fmt.Fprintf(&b, `<g transform="translate(%s %s)"%s>`, num(q.X), num(q.Y), faintly(n.ID))
+		if col, ok := p.haloOf(n.ID, c); ok {
+			fmt.Fprintf(&b, `<circle r="%.2f" fill="%s"><title>%s</title></circle>`, r+haloWide, hex(kit.Mix(col, c.Bg, 0.45)), esc(u.groupTitle(p.netOf[n.ID])))
+		}
 		fmt.Fprintf(&b, `<%s fill="%s" stroke="%s" stroke-width="%s"%s/>`, svgShape(shapeOf(n.Kind), r), hex(inside), hex(ring), width, dash)
 		if p.drawnAs(p.selected) == n.ID {
 			fmt.Fprintf(&b, `<%s fill="none" stroke="%s" stroke-width="2.6"/>`, svgShape(shapeOf(n.Kind), r+4.5), hex(c.Accent))

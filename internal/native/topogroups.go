@@ -147,7 +147,12 @@ func (b *block) arrange(g topology.Graph, linked map[string][]string, network bo
 		}
 	}
 	place := spots{taken: map[[2]int][]mapSpot{}}
-	if m := len(sub.Nodes); m > 0 {
+	if at := fans(sub); at != nil {
+		for id, q := range at {
+			b.at[inside[id]] = q
+			place.take(mapSpot{X: q.X, Y: q.Y})
+		}
+	} else if m := len(sub.Nodes); m > 0 {
 		side := math.Sqrt(mapRoom(m)) + 2*spotMargin
 		at := topoLayout(sub, side, side)
 		// The forces leave two devices as close as their links pull them:
@@ -187,6 +192,97 @@ func (b *block) arrange(g topology.Graph, linked map[string][]string, network bo
 		b.r = max(b.r, math.Hypot(b.at[i].X, b.at[i].Y))
 	}
 	b.r += blockPad
+}
+
+// fanned is how many devices linked to each other are too many for the forces
+// between them, which leave most against the edges of what they are given.
+const fanned = 20
+
+// fans places many devices linked to each other: what hangs from one alone is
+// around it, and these are placed by the links between them. It has nothing to say
+// of a few, nor when hardly any hangs from another.
+func fans(g topology.Graph) map[string]topoPoint {
+	if len(g.Nodes) <= fanned {
+		return nil
+	}
+	near := make(map[string]map[string]bool, len(g.Nodes))
+	for _, l := range g.Links {
+		for _, e := range [][2]string{{l.A, l.B}, {l.B, l.A}} {
+			if near[e[0]] == nil {
+				near[e[0]] = map[string]bool{}
+			}
+			near[e[0]][e[1]] = true
+		}
+	}
+	from := map[string]string{}
+	for _, n := range g.Nodes {
+		for o := range near[n.ID] {
+			if len(near[n.ID]) == 1 && len(near[o]) > 1 {
+				from[n.ID] = o
+			}
+		}
+	}
+	if 2*len(from) < len(g.Nodes) {
+		return nil
+	}
+	var blocks []*block
+	in := map[string]int{}
+	for _, n := range g.Nodes {
+		if from[n.ID] == "" {
+			in[n.ID] = len(blocks)
+			blocks = append(blocks, &block{ids: []string{n.ID}})
+		}
+	}
+	for _, n := range g.Nodes {
+		if hub := from[n.ID]; hub != "" {
+			b := blocks[in[hub]]
+			b.ids = append(b.ids, n.ID)
+		}
+	}
+	for _, b := range blocks {
+		b.fan()
+	}
+	ties := make([]map[int]int, len(blocks))
+	for i := range ties {
+		ties[i] = map[int]int{}
+	}
+	for _, l := range g.Links {
+		a, okA := in[l.A]
+		b, okB := in[l.B]
+		if okA && okB && a != b {
+			ties[a][b]++
+			ties[b][a]++
+		}
+	}
+	placeBlocks(blocks, ties, 1, spotRoom*0.2)
+	out := make(map[string]topoPoint, len(g.Nodes))
+	for _, b := range blocks {
+		for i, id := range b.ids {
+			out[id] = topoPoint{b.x + b.at[i].X, b.y + b.at[i].Y}
+		}
+	}
+	return out
+}
+
+// fan places a block's devices around its first, in as many rings as keep it
+// small, each device before the gap between two of the ring inside.
+func (b *block) fan() {
+	b.at, b.r = make([]topoPoint, len(b.ids)), spotRoom*0.45
+	n := len(b.ids) - 1
+	if n == 0 {
+		return
+	}
+	rings := max(1, int(math.Round(math.Sqrt(float64(n)/9))))
+	places := (n + rings - 1) / rings * rings
+	first := spotRoom
+	if places/rings > 6 {
+		first = spotRoom / (2 * math.Sin(math.Pi*float64(rings)/float64(places)))
+	}
+	for i := range n {
+		at, r := 2*math.Pi*float64(i)/float64(places)-math.Pi/2, first+float64(i%rings)*spotRoom*0.96
+		b.at[i+1] = topoPoint{r * math.Cos(at), r * math.Sin(at)}
+	}
+	b.r += first + float64(rings-1)*spotRoom*0.96
 }
 
 // lattice is at least n places a device's room apart from each other, the

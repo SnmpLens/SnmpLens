@@ -51,19 +51,16 @@ func openNetworks(t *testing.T) (*shell, *topoPage) {
 // finds its devices.
 func TestTheNetworksOfAMapAreNamed(t *testing.T) {
 	s, p := openNetworks(t)
-	if len(p.nets) != 2 || p.netOf[coreNode] != backbone || p.netOf[accessNode] != backbone || p.netOf[phoneNode] != floor {
-		t.Fatalf("networks %+v", p.netOf)
+	if len(p.groups) != 2 || p.groupOf[coreNode] != backbone || p.groupOf[accessNode] != backbone || p.groupOf[phoneNode] != floor {
+		t.Fatalf("networks %+v", p.groupOf)
 	}
 	s.wants(backbone, floor)
-	if m := p.shown(); !m.ByNetwork {
-		t.Error("the map is not laid out by network")
-	}
 
 	// A click on its name describes it.
 	corner, probe := s.canvas()
 	tag := func(prefix string) f32.Point {
 		for _, tag := range p.tags {
-			if tag.prefix == prefix {
+			if tag.key == prefix {
 				return corner.Add(f32.Pt(float32(tag.box.Min.X+tag.box.Max.X)/2, float32(tag.box.Min.Y+tag.box.Max.Y)/2))
 			}
 		}
@@ -146,10 +143,9 @@ func TestTheNetworksOfAMapAreNamed(t *testing.T) {
 	// Not wanted: the devices alone, where they are.
 	p.net = ""
 	put := *p.pos[phoneNode]
-	s.push(&p.setup)
-	s.tick(&p.networks)
+	p.showView(false, byNothing)
 	s.frame()
-	if strings.Contains(s.drawn(), "Floor 7") || !p.shown().HideNetworks || *p.pos[phoneNode] != put {
+	if strings.Contains(s.drawn(), "Floor 7") || len(p.areas(time.Now())) > 0 || *p.pos[phoneNode] != put {
 		t.Errorf("the networks hidden: the phone at %+v, was at %+v", *p.pos[phoneNode], put)
 	}
 }
@@ -172,17 +168,17 @@ func TestTheNamesOfNetworksDoNotMeet(t *testing.T) {
 	s.u.network.bookAt = time.Time{}
 	s.frame()
 	s.push(&p.refresh)
-	s.settle("the networks", func() bool { return p.reading == nil && len(p.nets) >= 30 && !p.stale })
+	s.settle("the networks", func() bool { return p.reading == nil && len(p.groups) >= 30 && !p.stale })
 	p.net = "10.9.17.0/24"
 	s.frame()
 	s.frame()
-	if len(p.tags) == 0 || !slices.ContainsFunc(p.tags, func(x netTag) bool { return x.prefix == p.net }) {
+	if len(p.tags) == 0 || !slices.ContainsFunc(p.tags, func(x netTag) bool { return x.key == p.net }) {
 		t.Fatalf("%d names, that of the network chosen missing", len(p.tags))
 	}
 	for i, a := range p.tags {
 		for _, b := range p.tags[i+1:] {
 			if a.box.Overlaps(b.box) {
-				t.Errorf("%s and %s meet: %v, %v", a.prefix, b.prefix, a.box, b.box)
+				t.Errorf("%s and %s meet: %v, %v", a.key, b.key, a.box, b.box)
 			}
 		}
 	}
@@ -210,7 +206,7 @@ func TestADeviceIsFoundOnTheMap(t *testing.T) {
 	s.press(key.NameReturn, 0)
 	first := p.selected
 	s.press(key.NameReturn, 0)
-	if first == "" || p.selected == first || p.netOf[p.selected] != floor {
+	if first == "" || p.selected == first || p.groupOf[p.selected] != floor {
 		t.Errorf("Return went to %q, then to %q", first, p.selected)
 	}
 	s.press(key.NameEscape, 0)

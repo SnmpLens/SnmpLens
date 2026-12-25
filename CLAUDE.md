@@ -1339,14 +1339,24 @@ layout goes over what is linked only, the others in rows, or the devices without
 corner. The drawing grows with its devices, what is on it kept as arranged (`grow`), and a name too small to be read is
 not drawn: every target is on a map by default, and hundreds of them are drawn at every frame.
 
-**Its devices are gathered by network** (`topology.Networks`, `toponets.go`, `topogroups.go`). A device is in the network
+**Its devices are gathered by one thing at a time** (`topogather.go`, `netMap.Group`, `design/map-groups.md`): their network,
+their site, their VLAN, the switch they hang from, their role, the group of their target, or nothing. `p.groups`, `groupAt`
+and `groupOf` are what the outlines are drawn around, by a key: a network's is its prefix, any other's is `mapKey(by, id)`,
+so a name given to a site is kept beside the networks'. `p.nets`, `netAt` and `netOf` stay the true networks, which the
+paths, the search and their layer read. Each gathering has places of its own (`netMap.Others`, exchanged by `showView`),
+the infrastructure's apart. A site is read by `topology.Sites`: written on the target, else sysLocation, free text in which
+the cables say which end names the site (`siteIsLast`), else what the device is plugged into. A device whose group changed
+is given a place again (`strays`), unless a hand put it there. Gathered by VLAN, the VLANs are read and taken off the links
+again before anything is drawn: `m.reads` says what is asked, `m.layer` what is drawn.
+
+**The networks are found from the addresses** (`topology.Networks`, `toponets.go`, `topogroups.go`). A device is in the network
 of the address it is ASKED at, or heard at, by its own mask, else the narrowest one another device gave around it, else a
 /24 or /64 marked `Assumed`; one asked at loopback, as the simulator's are, goes by its own addresses, and among several by the
 network most of the switches and routers linked to it are in: a core has an address in every network, and the largest
 one is its users'. Networks' names never meet (`drawTags`): one that would is written without its addresses, or under
 its network, or, the smallest networks' first, not until the map is seen from nearer. The names given are
-the document's, by prefix, and so the same on every map. `layOutNetworks` lays each network out by itself and the
-networks as blocks, and runs again only when `anew` says so: never once a device has been placed by hand (`mapSpot.Hand`).
+the document's, by key, and so the same on every map. `layOutNetworks` lays each group out by itself, a large one in fans
+around what its devices hang from (`fans`), and the groups as blocks, and runs again only when `anew` says so: never once a device has been placed by hand (`mapSpot.Hand`).
 What changes is seen moving (`topomotion.go`): `p.pos` is where a device IS and `motion.at` where it is drawn meanwhile,
 so nothing but the drawing reads the second, and a frame is asked for only until `motion.until`. A test holds a map
 `Still`, or what it clicks is on its way.
@@ -1389,7 +1399,7 @@ the formula "Keep watching" gives a session (`realUseFormula`).
 leaves out what the infrastructure view folds into a switch (`foldOf`) and what an isolation hides (`topofocus.go`).
 Whatever asks about the network reads the first — paths, weak points, counts, the legend — and whatever draws or points
 the second, `drawnAs` giving the device that stands for one not drawn. The infrastructure has places of its own
-(`netMap.Other`, exchanged by `showCore`), or arranging it would undo the whole map; an isolation has none, and writes no
+(`netMap.Others`, exchanged by `showView`), or arranging it would undo the whole map; an isolation has none, and writes no
 place. What stops with a device (`cutsOf`) is what no longer reaches the largest part left, by the links known and not
 lost. The right button both moves the map and opens its menu (`topomenu.go`), told apart when it is let go of. The menu
 is drawn by the shell and not by the page: a `kit.Menu` places itself in the window, where the pointer pressed. What is

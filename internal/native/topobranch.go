@@ -84,22 +84,22 @@ const branchFrom, branchTo = 1.2, 0.7
 // telling its trunk from its twigs, where its lines would all be a pixel wide.
 func (p *topoPage) thick(unit float32) float32 { return max(unit, 0.55*p.dp) }
 
-// tinted is a plain link's colour in the network it goes to: what says that it
+// tinted is a plain link's colour in the group it goes to: what says that it
 // is lost, or that part of it is, stays as it is.
 func (p *topoPage) tinted(col color.NRGBA, net string, c kit.Colours) color.NRGBA {
-	if col != c.Muted || net == "" || p.shown().HideNetworks || p.netAt[net] == nil {
+	if col != c.Muted || net == "" || !p.shown().gathered() || p.groupAt[net] == nil {
 		return col
 	}
 	return kit.Mix(p.hueOf(net, c), c.Muted, 0.6)
 }
 
-// farNet is the network a link goes to.
+// farNet is the group a link goes to.
 func (p *topoPage) farNet(i int) string {
 	l := p.graph.Links[i]
 	if i < len(p.ranks) && !p.ranks[i].down {
-		return p.netOf[l.A]
+		return p.groupOf[l.A]
 	}
-	return p.netOf[l.B]
+	return p.groupOf[l.B]
 }
 
 // widthsOf are how wide a link is at its two ends.

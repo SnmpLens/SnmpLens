@@ -62,7 +62,7 @@ type isolation struct {
 	// thread is between.
 	id   string
 	a, b threadEnd
-	of   map[string]string // the network of each device
+	of   map[string]string // the group of each device
 	back topoView
 }
 
@@ -92,7 +92,7 @@ func (p *topoPage) isolated() map[string]bool {
 	if o == nil {
 		return nil
 	}
-	o.of = p.netOf
+	o.of = p.groupOf
 	out := map[string]bool{}
 	switch o.kind {
 	case aloneBehind:
@@ -102,8 +102,8 @@ func (p *topoPage) isolated() map[string]bool {
 			}
 		}
 	case aloneNet:
-		if n := p.netAt[o.id]; n != nil {
-			for _, id := range n.Nodes {
+		if n := p.groupAt[o.id]; n != nil {
+			for _, id := range n.nodes {
 				out[id] = true
 			}
 		}
@@ -377,7 +377,7 @@ func (u *ui) focusUpdate(gtx C) {
 		p.weakRows = map[string]*widget.Clickable{}
 	}
 	if p.coreOnly.Clicked(gtx) {
-		p.showCore(!p.shown().Core)
+		p.showView(!p.shown().Core, p.shown().Group)
 	}
 	if p.weakest.Clicked(gtx) {
 		p.showBoard(boardWeak)
@@ -477,7 +477,7 @@ func (u *ui) aloneName() string {
 	o := p.only
 	name := func(e threadEnd) string {
 		if e.net != "" {
-			return cmp.Or(p.networkName(e.net, &u.anon), u.anon.shownNetwork(e.net))
+			return u.groupTitle(e.net)
 		}
 		return p.label(e.node, &u.anon)
 	}

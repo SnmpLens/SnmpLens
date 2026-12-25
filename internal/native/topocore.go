@@ -1,7 +1,9 @@
 package native
 
 import (
+	"cmp"
 	"image"
+	"maps"
 	"math"
 	"slices"
 	"strconv"
@@ -11,6 +13,7 @@ import (
 	"gioui.org/op"
 
 	"SnmpLens/internal/native/kit"
+	"SnmpLens/pkg/layers"
 	"SnmpLens/pkg/topology"
 )
 
@@ -37,14 +40,27 @@ type mapCore struct {
 	linkAt map[string]int
 }
 
-// mapPlaces are the places of the devices in the view that is not shown: the
-// whole map and its infrastructure are laid out each on its own.
+// mapPlaces are the places of the devices in a view that is not shown: the whole
+// map and its infrastructure are laid out each on its own, for each thing the
+// devices are gathered by.
 type mapPlaces struct {
-	W         float64            `json:"w,omitempty"`
-	H         float64            `json:"h,omitempty"`
-	Spots     map[string]mapSpot `json:"spots,omitempty"`
-	ByNetwork bool               `json:"byNetwork,omitempty"`
-	Shape     string             `json:"shape,omitempty"`
+	W     float64            `json:"w,omitempty"`
+	H     float64            `json:"h,omitempty"`
+	Spots map[string]mapSpot `json:"spots,omitempty"`
+	Shape string             `json:"shape,omitempty"`
+}
+
+// viewKey is what the places of a view are kept under: "site", "site core".
+func viewKey(core bool, by string) string {
+	key := cmp.Or(by, "network")
+	if core {
+		key += " core"
+	}
+	return key
+}
+
+func isView(key string) bool {
+	return slices.ContainsFunc(mapGatherings, func(by string) bool { return key == viewKey(false, by) || key == viewKey(true, by) })
 }
 
 // mapTree is the map read as a tree, from the device that is nearest to all the
@@ -123,16 +139,20 @@ func foldOf(g *topology.Graph, tree mapTree, core, opened map[string]bool) map[s
 	return held
 }
 
-// sift takes what is on the map, and gives what is drawn of it.
-func (p *topoPage) sift(all *topology.Graph) *topology.Graph {
+// rank takes what is on the map, and what of it carries the rest.
+func (p *topoPage) rank(all *topology.Graph) {
 	p.all = all
 	p.ties, p.tree = ranksOf(all)
 	p.core = coreDevices(all)
-	p.held, p.holds = map[string]string{}, map[string][]string{}
 	p.byID = make(map[string]*topology.Node, len(all.Nodes))
 	for i := range all.Nodes {
 		p.byID[all.Nodes[i].ID] = &all.Nodes[i]
 	}
+}
+
+// sift gives what is drawn of what is on the map.
+func (p *topoPage) sift(all *topology.Graph) *topology.Graph {
+	p.held, p.holds = map[string]string{}, map[string][]string{}
 	if p.shown().Core {
 		p.held = foldOf(all, p.tree, p.core, p.opened)
 		for _, n := range all.Nodes {
@@ -171,23 +191,40 @@ func (p *topoPage) drawnAs(id string) string {
 	return id
 }
 
-// showCore goes from the whole map to its infrastructure and back, each as it
-// was left.
-func (p *topoPage) showCore(on bool) {
+// showView goes to the whole map or to its infrastructure, its devices gathered by
+// one thing or another, each view as it was left.
+func (p *topoPage) showView(core bool, by string) {
 	m := p.shown()
-	if m.Core == on {
+	if m.Core == core && m.Group == by {
 		return
 	}
 	p.rest()
-	p.sway, p.before = nil, nil
-	was := &mapPlaces{W: m.W, H: m.H, Spots: m.Spots, ByNetwork: m.ByNetwork, Shape: m.Shape}
-	to := m.Other
-	if to == nil {
+	p.sway, p.before, p.only = nil, nil, nil
+	if m.Others == nil {
+		m.Others = map[string]*mapPlaces{}
+	}
+	m.Others[viewKey(m.Core, m.Group)] = &mapPlaces{W: m.W, H: m.H, Spots: m.Spots, Shape: m.Shape}
+	to := m.Others[viewKey(core, by)]
+	delete(m.Others, viewKey(core, by))
+	switch {
+	case to != nil:
+	case by == byNothing && m.Core == core:
+		// Their outlines alone go.
+		to = &mapPlaces{W: m.W, H: m.H, Spots: maps.Clone(m.Spots), Shape: m.Shape}
+	default:
 		to = &mapPlaces{Shape: m.Shape}
 	}
-	m.Core, m.Other = on, was
-	m.W, m.H, m.Spots, m.ByNetwork, m.Shape = to.W, to.H, to.Spots, to.ByNetwork, to.Shape
-	p.shape.Selected = max(0, slices.Index(mapShapes, m.Shape))
+	if m.Group != by {
+		p.net, p.hues = "", nil
+	}
+	read := m.reads(layers.Vlans)
+	m.Core, m.Group = core, by
+	m.W, m.H, m.Spots, m.Shape = to.W, to.H, to.Spots, to.Shape
+	if !read && m.reads(layers.Vlans) {
+		p.layers.ensure()
+		p.askLayer(layers.Vlans)
+	}
+	p.shape.Selected, p.by.Selected = max(0, slices.Index(mapShapes, m.Shape)), slices.Index(mapGatherings, by)
 	p.opened, p.placedIn, p.stale, p.flow.soon = nil, nil, true, true
 	p.touch(0)
 }

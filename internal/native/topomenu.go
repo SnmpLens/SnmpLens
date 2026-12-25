@@ -42,7 +42,7 @@ func (u *ui) openMapMenu(about chosen) {
 	case about.node != "":
 		u.deviceMenu(p.byID[about.node])
 	case about.net != "":
-		u.networkMenu(about.net)
+		u.groupMenu(about.net)
 	case about.thread != "":
 		u.threadMenu(about.thread)
 	case about.link != "":
@@ -184,32 +184,29 @@ func (u *ui) threadMenu(key string) {
 	}
 }
 
-func (u *ui) networkMenu(prefix string) {
+func (u *ui) groupMenu(key string) {
 	p := &u.network.topo
 	m, tr := &p.menu, u.tr
-	if p.netAt[prefix] == nil {
+	if p.groupAt[key] == nil {
 		return
 	}
-	name := p.networkName(prefix, &u.anon)
-	if name == "" {
-		name = u.anon.shownNetwork(prefix)
-	}
-	m.add("network", name, nil)
+	by, _ := cutKey(key)
+	m.add(gatherIcon(by), u.groupTitle(key), nil)
 	m.rule()
-	m.add("target", tr.T("native.map.centre"), func(gtx C) { p.flyToNetwork(gtx.Now, prefix) })
-	m.add("eye", tr.T("native.map.isolate"), func(gtx C) { p.isolate(isolation{kind: aloneNet, id: prefix}) })
+	m.add("target", tr.T("native.map.centre"), func(gtx C) { p.flyToGroup(gtx.Now, key) })
+	m.add("eye", tr.T("native.map.isolate"), func(gtx C) { p.isolate(isolation{kind: aloneNet, id: key}) })
 	if p.only != nil {
 		m.add("maximize", tr.T("native.map.showAll"), func(gtx C) { p.showAll(gtx.Now) })
 	}
 	m.rule()
 	if !u.anon.on {
 		m.add("tag", tr.T("native.map.rename"), func(gtx C) {
-			p.chooseNetwork(prefix)
+			p.chooseGroup(key)
 			p.toName = true
 		})
 	}
-	if scannable(prefix) {
-		m.add("search", tr.T("native.map.netSearch"), func(gtx C) { u.discoverIn(prefix) })
+	if scannable(key) {
+		m.add("search", tr.T("native.map.netSearch"), func(gtx C) { u.discoverIn(key) })
 	}
 }
 
@@ -221,9 +218,9 @@ func (u *ui) backgroundMenu() {
 		m.rule()
 	}
 	if p.shown().Core {
-		m.add("network", tr.T("native.map.coreOff"), func(gtx C) { p.showCore(false) })
+		m.add("network", tr.T("native.map.coreOff"), func(gtx C) { p.showView(false, p.shown().Group) })
 	} else {
-		m.add("network", tr.T("native.map.coreOn"), func(gtx C) { p.showCore(true) })
+		m.add("network", tr.T("native.map.coreOn"), func(gtx C) { p.showView(true, p.shown().Group) })
 	}
 	m.add("circle-alert", tr.T("native.map.weak"), func(gtx C) { p.openBoard(boardWeak) })
 	m.add("layers", tr.T("native.map.layers"), func(gtx C) { p.openBoard(boardLayers) })

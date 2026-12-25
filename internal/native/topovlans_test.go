@@ -89,12 +89,12 @@ func TestTheVLANLayer(t *testing.T) {
 
 	// Folded into its switch, a server lights it still.
 	press()
-	p.showCore(true)
+	p.showView(true, p.shown().Group)
 	s.settle("the core", func() bool { return !p.stale })
 	if p.lit == nil || !p.lit.nodes[floorB] || p.linkAt[linkKey(p.graph.Links[0])] != 0 {
 		t.Errorf("in the infrastructure: %+v", p.lit)
 	}
-	p.showCore(false)
+	p.showView(false, p.shown().Group)
 	s.settle("all of it", func() bool { return !p.stale })
 	press()
 

@@ -164,8 +164,7 @@ machine made up, which is said.
 
 ## Next
 
-Nothing that was planned. What the layers now know could group the devices other than by their network: by site, by VLAN, by
-switch, by what they do.
+Nothing that was planned. What the layers know gathers the devices as well, other than by their network: `map-groups.md`.
 
 ## Progress
 

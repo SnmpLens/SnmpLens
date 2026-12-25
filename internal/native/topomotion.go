@@ -26,11 +26,11 @@ const (
 
 // mapMotion is what is moving, and the map as it was before it changed.
 type mapMotion struct {
-	shown string // the map's ID
-	graph *topology.Graph
-	pos   map[string]*topoPoint
-	netOf map[string]string
-	held  map[string]string
+	shown   string // the map's ID
+	graph   *topology.Graph
+	pos     map[string]*topoPoint
+	groupOf map[string]string
+	held    map[string]string
 
 	// from is where each device that moves was, and began when it left.
 	from  map[string]topoPoint
@@ -102,7 +102,7 @@ func (m *mapMotion) lasts(to time.Time) {
 // of the drawing before is on this one, whose size may be another.
 func (m *mapMotion) arrive(p *topoPage, now time.Time, was func(topoPoint) topoPoint) {
 	defer func() {
-		m.shown, m.graph, m.pos, m.netOf, m.held = p.shown().ID, p.graph, p.pos, p.netOf, p.held
+		m.shown, m.graph, m.pos, m.groupOf, m.held = p.shown().ID, p.graph, p.pos, p.groupOf, p.held
 	}()
 	if p.doc.Still {
 		*m = mapMotion{flight: m.flight}
@@ -123,8 +123,8 @@ func (m *mapMotion) arrive(p *topoPage, now time.Time, was func(topoPoint) topoP
 		for _, l := range p.graph.Links {
 			born[linkKey(l)] = later(born[l.A], born[l.B])
 		}
-		for _, n := range p.nets {
-			born[netKey(n.Prefix)] = now
+		for _, n := range p.groups {
+			born[netKey(n.key)] = now
 		}
 		*m = mapMotion{from: from, born: born, pulses: map[string]time.Time{}, answered: m.answered, flight: m.flight}
 		m.lasts(now.Add(mapTurns + mapAppears))
@@ -160,7 +160,7 @@ func (m *mapMotion) arrive(p *topoPage, now time.Time, was func(topoPoint) topoP
 	gone, goneLinks := []goneDevice(nil), []goneLink(nil)
 	for _, n := range m.graph.Nodes {
 		if !stayed[n.ID] && m.pos[n.ID] != nil {
-			gone = append(gone, goneDevice{n: n, at: was(m.at(n.ID, now)), net: m.netOf[n.ID], into: p.held[n.ID]})
+			gone = append(gone, goneDevice{n: n, at: was(m.at(n.ID, now)), net: m.groupOf[n.ID], into: p.held[n.ID]})
 		}
 	}
 	links := map[string]bool{}
@@ -181,11 +181,11 @@ func (m *mapMotion) arrive(p *topoPage, now time.Time, was func(topoPoint) topoP
 		}
 	}
 	nets := map[string]bool{}
-	for _, prefix := range m.netOf {
-		nets[prefix] = true
+	for _, group := range m.groupOf {
+		nets[group] = true
 	}
-	for _, n := range p.nets {
-		if key := netKey(n.Prefix); nets[n.Prefix] {
+	for _, n := range p.groups {
+		if key := netKey(n.key); nets[n.key] {
 			keep(key)
 		} else {
 			born[key] = now

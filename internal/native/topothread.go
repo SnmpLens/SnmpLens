@@ -99,15 +99,15 @@ func (t *mapThread) from(l topology.Link, of map[string]string) bool {
 // joinLinks works out the threads of the map as it is now.
 func (p *topoPage) joinLinks() {
 	p.threads, p.threaded = nil, nil
-	if m := p.shown(); m.Joined && !m.HideNetworks {
-		p.threads, p.threaded = threadsOf(p.graph.Links, p.netOf), map[int]bool{}
+	if m := p.shown(); m.Joined && m.gathered() {
+		p.threads, p.threaded = threadsOf(p.graph.Links, p.groupOf), map[int]bool{}
 		for j := range p.threads {
 			t, down := &p.threads[j], 0
 			for _, i := range t.links {
 				p.threaded[i] = true
 				rank := p.ranks[i]
 				t.behind += rank.behind
-				if rank.down == t.from(p.graph.Links[i], p.netOf) {
+				if rank.down == t.from(p.graph.Links[i], p.groupOf) {
 					down += rank.behind
 				} else {
 					down -= rank.behind
@@ -323,7 +323,7 @@ func (u *ui) drawThreads(gtx C, areas []mapArea, at func(topoPoint) f32.Point, u
 	}
 	byNet := make(map[string]mapArea, len(areas))
 	for _, a := range areas {
-		byNet[a.net.Prefix] = a
+		byNet[a.group.key] = a
 	}
 	described := p.threadNow()
 	if p.selected != "" || p.net != "" {
@@ -511,7 +511,7 @@ func (u *ui) threadDetails(t *mapThread) []layout.Widget {
 	rows = append(rows, layout.Spacer{Height: 8}.Layout)
 	for _, e := range []threadEnd{t.a, t.b} {
 		if e.net != "" {
-			rows = append(rows, u.mapNetworkRow(e.net))
+			rows = append(rows, u.mapGroupRow(e.net))
 		} else {
 			rows = append(rows, u.mapDeviceRow(e.node))
 		}
@@ -533,7 +533,7 @@ func (u *ui) threadDetails(t *mapThread) []layout.Widget {
 		l := p.graph.Links[i]
 		// From the first of the two networks to the other, all the same way.
 		from, fromPort, to, toPort := l.A, l.APort, l.B, l.BPort
-		if !t.from(l, p.netOf) {
+		if !t.from(l, p.groupOf) {
 			from, fromPort, to, toPort = to, toPort, from, fromPort
 		}
 		rows = append(rows, layout.Spacer{Height: 6}.Layout, func(gtx C) D { return th.Rule(gtx) }, layout.Spacer{Height: 4}.Layout)

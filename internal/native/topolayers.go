@@ -30,11 +30,13 @@ import (
 type mapLayer struct {
 	id, icon string
 	// every is the least time between two readings of it with the map's rounds:
-	// what is plugged where moves less than what is up.
+	// what is plugged where moves less than what is up. It is 0 for what the map
+	// knows without asking.
 	every time.Duration
 }
 
 var mapLayerList = []mapLayer{
+	{layerNets, "globe", 0},
 	{layers.Links, "network", 5 * layersEvery},
 	{layers.Vlans, "tag", 5 * layersEvery},
 	{layers.Tree, "workflow", layersEvery},
@@ -53,6 +55,8 @@ func isLayer(id string) bool {
 func (u *ui) layerWords(id string) (name, hint, none string) {
 	tr := u.tr
 	switch id {
+	case layerNets:
+		return tr.T("native.map.networks"), tr.T("native.map.networksLayer"), tr.T("native.map.networksNobody")
 	case layers.Links:
 		return tr.T("native.map.links"), tr.T("native.map.linksHint"), tr.T("native.map.linksNobody")
 	case layers.Vlans:
@@ -74,6 +78,8 @@ func (u *ui) layerWords(id string) (name, hint, none string) {
 // layerRows is what a layer found, and what of it needs looking at.
 func (u *ui) layerRows(id string) []layout.Widget {
 	switch id {
+	case layerNets:
+		return u.netLayerRows()
 	case layers.Links:
 		return u.cableLayerRows()
 	case layers.Vlans:
@@ -170,8 +176,10 @@ func (l *mapLayers) giveUp() {
 // askAgain has every layer of a map read, for the person asked.
 func (l *mapLayers) askAgain(m *netMap) {
 	l.ensure()
-	for _, id := range m.Layers {
-		l.now[layerOf{m.ID, id}] = true
+	for _, y := range mapLayerList {
+		if y.every > 0 && m.reads(y.id) {
+			l.now[layerOf{m.ID, y.id}] = true
+		}
 	}
 }
 
@@ -189,16 +197,25 @@ func (p *topoPage) setLayer(id string, on bool) {
 	key := layerOf{m.ID, id}
 	if m.Layers = slices.DeleteFunc(m.Layers, func(o string) bool { return o == id }); on {
 		m.Layers = append(m.Layers, id)
-		l.now[key] = true
+		p.askLayer(id)
 		delete(l.folded, id)
-		if p.reading == nil && !slices.ContainsFunc(p.devicesOf(m), func(d string) bool { return p.seen[d] != nil }) {
-			p.askNow = m.ID // nothing is known of the devices a layer is drawn on
-		}
-	} else {
+	} else if !m.reads(id) {
 		delete(l.now, key)
 	}
 	p.stale, p.flow.stale = true, true
 	p.touch(0)
+}
+
+// askLayer has a layer of the map shown read now.
+func (p *topoPage) askLayer(id string) {
+	m := p.shown()
+	if id == layerNets {
+		return
+	}
+	p.layers.now[layerOf{m.ID, id}] = true
+	if p.reading == nil && !slices.ContainsFunc(p.devicesOf(m), func(d string) bool { return p.seen[d] != nil }) {
+		p.askNow = m.ID // nothing is known of the devices a layer is drawn on
+	}
 }
 
 // layersUpdate reads the list of the layers, then the devices when it is time
@@ -230,13 +247,13 @@ func (u *ui) layersUpdate(gtx C) {
 	p.layerClicks(gtx)
 	u.machinesUpdate(gtx)
 	u.vpnLayerUpdate(gtx)
-	if len(m.Layers) == 0 || p.graph == nil || !p.adopted || p.reading != nil || p.askNow == m.ID || l.stop != nil {
+	if !slices.ContainsFunc(mapLayerList, func(y mapLayer) bool { return y.every > 0 && m.reads(y.id) }) || p.graph == nil || !p.adopted || p.reading != nil || p.askNow == m.ID || l.stop != nil {
 		return
 	}
 	ask := map[string][]string{}
 	var next time.Time
 	for _, y := range mapLayerList {
-		if !m.layer(y.id) {
+		if y.every == 0 || !m.reads(y.id) {
 			continue
 		}
 		key := layerOf{m.ID, y.id}
@@ -398,7 +415,7 @@ func (p *topoPage) drawLayers(g *topology.Graph, devices, at []string) {
 			return k.Ports, len(k.Ports.Ports)
 		}))
 	}
-	if p.vlans = nil; m.layer(layers.Vlans) {
+	if p.vlans = nil; m.reads(layers.Vlans) {
 		said := saidOf(p, devices, at, func(k *mapSeen) (*layers.VLANs, int) {
 			if k.VLANs == nil {
 				return nil, 0
@@ -513,7 +530,7 @@ func (u *ui) boardLayersRows() []layout.Widget {
 	}
 	rows = append(rows, layout.Spacer{Height: 8}.Layout)
 	some := len(p.shown().Layers) > 0
-	for _, y := range mapLayerList {
+	for _, y := range p.shown().offered() {
 		name, hint, _ := u.layerWords(y.id)
 		rows = append(rows, u.layerBox(y, name, hint))
 		if !some {
@@ -522,7 +539,7 @@ func (u *ui) boardLayersRows() []layout.Widget {
 			rows = append(rows, th.Label(12, c.Muted, hint).Wrapped(3).Layout, layout.Spacer{Height: 8}.Layout)
 		}
 	}
-	for _, y := range mapLayerList {
+	for _, y := range p.shown().offered() {
 		if !p.shown().layer(y.id) {
 			continue
 		}
@@ -597,6 +614,9 @@ func (u *ui) eyeMark(on bool) func(gtx C) D {
 // layerAnswers is how many devices of the map were asked for a layer, and how
 // many had something to say.
 func (p *topoPage) layerAnswers(id string) (asked, having int) {
+	if id == layerNets {
+		return len(p.all.Nodes), len(p.nets)
+	}
 	for i := range p.all.Nodes {
 		said, has := false, false
 		for _, address := range p.asked[p.all.Nodes[i].ID] {

@@ -62,8 +62,8 @@ const (
 // network, or among the networks when it is in none.
 func (p *topoPage) grab(node, net string, held bool) {
 	p.rest()
-	of := p.netOf
-	if p.shown().HideNetworks {
+	of := p.groupOf
+	if !p.shown().gathered() {
 		of = nil
 	}
 	s := &mapSway{close: map[[2]int]float64{}, net: net, held: held, w: p.w, h: p.h, hand: -1}
@@ -374,7 +374,7 @@ func (p *topoPage) rest() {
 	p.touch(0)
 	// A device put out of its network makes it larger, over another perhaps.
 	if s.net == "" {
-		if net := p.netOf[s.bodies[s.hand].ids[0]]; net != "" && !p.shown().HideNetworks {
+		if net := p.groupOf[s.bodies[s.hand].ids[0]]; net != "" && p.shown().gathered() {
 			p.grab("", net, false)
 		}
 	}

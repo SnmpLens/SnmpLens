@@ -43,8 +43,10 @@ func (p *topoPage) findSpot() {
 		return
 	}
 	var on *spotted
-	if p.shown().layer(s.layer) {
+	if p.shown().layer(s.layer) && (s.layer != layerNets || p.netsDrawn()) {
 		switch s.layer {
+		case layerNets:
+			on = p.spotNet(s.id)
 		case layers.Vlans:
 			on = p.spotVLAN(s.id)
 		case layers.Tree:
@@ -82,6 +84,8 @@ func (p *topoPage) linkThere(l topology.Link) float64 {
 func (u *ui) spotWords() string {
 	p := &u.network.topo
 	switch p.layers.spot.layer {
+	case layerNets:
+		return u.netSpotWords()
 	case layers.Vlans:
 		return u.vlanSpotWords()
 	case layers.Tree:

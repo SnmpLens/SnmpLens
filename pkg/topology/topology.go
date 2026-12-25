@@ -37,6 +37,7 @@ const (
 	sysDescr       = "1.3.6.1.2.1.1.1"
 	sysObjectID    = "1.3.6.1.2.1.1.2"
 	sysName        = "1.3.6.1.2.1.1.5"
+	sysLocation    = "1.3.6.1.2.1.1.6"
 	sysServices    = "1.3.6.1.2.1.1.7"
 	ipForwarding   = "1.3.6.1.2.1.4.1"
 	ipAdEntAddr    = "1.3.6.1.2.1.4.20.1.1"
@@ -46,11 +47,15 @@ const (
 	ipAddressPrefix = "1.3.6.1.2.1.4.34.1.5"
 	lldpLocChassis  = "1.0.8802.1.1.2.1.3.1" // subtype .1, then the ID .2
 	lldpLocCapsOn   = "1.0.8802.1.1.2.1.3.6"
+	// What a printer alone and a UPS alone have, one row each: how many times it
+	// was configured, and who made it. LLDP has no word for either.
+	prtConfigChanges = "1.3.6.1.2.1.43.5.1.1.1"
+	upsManufacturer  = "1.3.6.1.2.1.33.1.1.1"
 )
 
 // Roots are what to walk on each device: who it is, and whom it hears.
 var Roots = []string{
-	sysDescr, sysObjectID, sysName, sysServices, ipForwarding, ipAdEntAddr, ipAdEntNetMask, ipAddressPrefix,
+	sysDescr, sysObjectID, sysName, sysLocation, sysServices, prtConfigChanges, upsManufacturer, ipForwarding, ipAdEntAddr, ipAdEntNetMask, ipAddressPrefix,
 	"1.0.8802.1.1.2.1.3.1", "1.0.8802.1.1.2.1.3.2", lldpLocCapsOn,
 	"1.3.6.1.2.1.31.1.1.1.1", "1.3.6.1.2.1.2.2.1.2", "1.3.6.1.2.1.17.1.4.1.2",
 	"1.0.8802.1.1.2.1.3.7.1", "1.0.8802.1.1.2.1.4.1.1", "1.0.8802.1.1.2.1.4.2.1",
@@ -78,6 +83,8 @@ type Node struct {
 	Managed bool `json:"managed"`
 	// Silent is a device that no longer answers, drawn as it was last seen.
 	Silent bool `json:"silent,omitempty"`
+	// Location is what the device says of where it is.
+	Location string `json:"-"`
 	// Many is how many a node drawn for several stands for: tunnels.go.
 	Many int `json:"-"`
 }
@@ -136,6 +143,8 @@ type Sighting struct {
 	Kind     string `json:"kind,omitempty"`
 	Descr    string `json:"descr,omitempty"`
 	ObjectID string `json:"objectId,omitempty"`
+	// Location is where it says it is.
+	Location string `json:"location,omitempty"`
 	Chassis  string `json:"chassis,omitempty"`
 	// Addresses are those the device answers on, Address not among them.
 	Addresses []string `json:"addresses,omitempty"`
@@ -193,7 +202,7 @@ func See(d Device) Sighting {
 	var services int
 	var caps []byte
 	var masks addressMasks
-	hostOnly := false
+	hostOnly, is := false, ""
 	for _, p := range d.Walk {
 		name := strings.TrimPrefix(p.Name, ".")
 		switch {
@@ -203,8 +212,14 @@ func See(d Device) Sighting {
 			s.Descr = firstLine(str(p.Value))
 		case name == sysObjectID+".0":
 			s.ObjectID, _ = p.Value.(string)
+		case name == sysLocation+".0":
+			s.Location = oneLine(str(p.Value), 255)
 		case name == sysServices+".0":
 			services = num(p.Value)
+		case strings.HasPrefix(name, prtConfigChanges+"."):
+			is = "printer"
+		case strings.HasPrefix(name, upsManufacturer+"."):
+			is = "ups"
 		case name == lldpLocChassis+".0":
 			chassisSubtype = num(p.Value)
 		case name == "1.0.8802.1.1.2.1.3.2.0":
@@ -237,15 +252,26 @@ func See(d Device) Sighting {
 		// though many a NAS says the layer 3 as well (76).
 		services &^= 4
 	}
-	s.Kind = kindOf(caps, services)
+	if s.Kind = kindOf(caps, services); is != "" && s.Kind != "router" {
+		s.Kind = is
+	}
 	for _, nb := range portmap.Neighbours(d.Walk) {
 		s.Neighbours = append(s.Neighbours, Heard{On: nb.Port, Index: nb.IfIndex, Neighbour: nb.Neighbour})
 	}
 	return s
 }
 
+// oneLine is a text without its line breaks, of so many characters at most.
+func oneLine(s string, most int) string {
+	s = strings.Join(strings.Fields(s), " ")
+	if r := []rune(s); len(r) > most {
+		s = string(r[:most])
+	}
+	return s
+}
+
 func (s Sighting) node() Node {
-	n := Node{ID: walkedPrefix + s.Address, Name: s.Name, Address: s.Address, Kind: s.Kind, Descr: s.Descr, ObjectID: s.ObjectID,
+	n := Node{ID: walkedPrefix + s.Address, Name: s.Name, Address: s.Address, Kind: s.Kind, Descr: s.Descr, ObjectID: s.ObjectID, Location: s.Location,
 		Vendor: enterprise.Vendor(s.ObjectID), Managed: true, Silent: s.Silent}
 	if n.Name == "" {
 		n.Name = s.Address

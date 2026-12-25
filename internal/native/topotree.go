@@ -45,7 +45,7 @@ func (u *ui) drawBars(gtx C, at func(topoPoint) f32.Point, unit float32, shown f
 		return
 	}
 	c := u.th.C
-	lines, thick := topoLines{seen: layout.FPt(gtx.Constraints.Max)}, p.thick(unit)
+	lines, thick := p.lines(gtx), p.thick(unit)
 	for i := range p.graph.Links {
 		l := &p.graph.Links[i]
 		b := l.Branch

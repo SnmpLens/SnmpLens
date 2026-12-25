@@ -311,7 +311,7 @@ func (p *topoPage) bundled() [][]int {
 func (u *ui) drawBundles(gtx C, at func(topoPoint) f32.Point, unit float32, shown func(string) float64) {
 	p := &u.network.topo
 	c := u.th.C
-	lines, thick := topoLines{seen: layout.FPt(gtx.Constraints.Max)}, p.thick(unit)
+	lines, thick := p.lines(gtx), p.thick(unit)
 	for _, links := range p.rings {
 		first := &p.graph.Links[links[0]]
 		if p.pos[first.A] == nil || p.pos[first.B] == nil || p.threaded[links[0]] {

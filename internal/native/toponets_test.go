@@ -293,6 +293,7 @@ func TestAMapMoves(t *testing.T) {
 	}
 	time.Sleep(time.Until(m.until))
 	s.frame()
+	s.r.WakeupTime() // what is under the devices is painted at the next one
 	s.frame()
 	if at, again := s.r.WakeupTime(); again && time.Until(at) < 50*time.Millisecond {
 		t.Errorf("drawn again in %v, though nothing moves", time.Until(at))

@@ -15,8 +15,6 @@ import (
 	"gioui.org/io/key"
 	"gioui.org/layout"
 	"gioui.org/op"
-	"gioui.org/op/clip"
-	"gioui.org/op/paint"
 	"gioui.org/unit"
 	"gioui.org/widget"
 
@@ -301,7 +299,7 @@ func (a mapArea) bottom() (x, y float64) {
 }
 
 // drawAreas draws the outlines under the links and the devices.
-func (u *ui) drawAreas(gtx C, areas []mapArea, at func(topoPoint) f32.Point, unit float32) {
+func (u *ui) drawAreas(gtx C, areas []mapArea, unit float32) {
 	p := &u.network.topo
 	c := u.th.C
 	k := float32(gtx.Dp(1))
@@ -313,18 +311,8 @@ func (u *ui) drawAreas(gtx C, areas []mapArea, at func(topoPoint) f32.Point, uni
 		line := rounded(a.corners, a.pad)
 		points := make([]f32.Point, len(line))
 		for i, q := range line {
-			points[i] = at(q)
+			points[i] = p.place.on(q)
 		}
-		var path clip.Path
-		path.Begin(gtx.Ops)
-		for i, q := range points {
-			if i == 0 {
-				path.MoveTo(q)
-			} else {
-				path.LineTo(q)
-			}
-		}
-		path.Close()
 		// Blended in linear light, where a tenth of a light colour is a third
 		// of it to the eye over the dark background.
 		wash := 0.13
@@ -334,7 +322,8 @@ func (u *ui) drawAreas(gtx C, areas []mapArea, at func(topoPoint) f32.Point, uni
 		if p.net == a.group.key || p.marks.pointed.net == a.group.key {
 			wash *= 2
 		}
-		paint.FillShape(gtx.Ops, kit.Wash(hue, wash*a.there), clip.Outline{Path: path.End()}.Op())
+		p.tiles.fill(points, kit.Wash(hue, wash*a.there))
+		edge := p.lines(gtx)
 		width := max(1.2*unit, 0.8*k)
 		if p.net == a.group.key {
 			width = max(2.4*unit, 1.6*k)
@@ -346,15 +335,18 @@ func (u *ui) drawAreas(gtx C, areas []mapArea, at func(topoPoint) f32.Point, uni
 		}
 		col := kit.Mix(hue, c.Bg, 0.7)
 		if p.net == a.group.key {
-			strokeLoop(gtx, points, max(11*unit, 6*k), faded(hue, 0.22*a.there), 0, 0)
+			edge.loop(points, max(11*unit, 6*k), faded(hue, 0.22*a.there), 0, 0)
 			col = hue
 		}
-		strokeLoop(gtx, points, width, faded(col, a.there), on, off)
+		edge.loop(points, width, faded(col, a.there), on, off)
 		if p.marks.gone.net == a.group.key {
+			waves := p.glowing(gtx)
 			for _, w := range p.waves(gtx.Now) {
-				strokeLoop(gtx, points, (3+30*float32(w.far))*k, waving(c, 0.5*w.k), 0, 0)
+				waves.loop(points, (3+30*float32(w.far))*k, waving(c, 0.5*w.k), 0, 0)
 			}
+			waves.draw(gtx)
 		}
+		edge.draw(gtx)
 	}
 }
 
@@ -383,26 +375,31 @@ func (u *ui) drawTags(gtx C, areas []mapArea, at func(topoPoint) f32.Point, unit
 	size := min(max(12.5*unit, float32(gtx.Sp(11))), float32(gtx.Sp(18)))
 	lgtx := gtx
 	lgtx.Constraints = layout.Constraints{Max: image.Pt(1<<20, 1<<20)}
-	order := slices.Clone(areas)
-	rank := func(a mapArea) int {
-		silent, alerted := p.troubles(a.group)
+	type tagged struct {
+		mapArea
+		silent, alerted, rank int
+	}
+	order := make([]tagged, len(areas))
+	for i, a := range areas {
+		t := tagged{mapArea: a}
+		t.silent, t.alerted = p.troubles(a.group)
 		switch {
 		case p.net == a.group.key:
-			return 2
-		case silent+alerted > 0:
-			return 1
+			t.rank = 2
+		case t.silent+t.alerted > 0:
+			t.rank = 1
 		}
-		return 0
+		order[i] = t
 	}
-	slices.SortStableFunc(order, func(a, b mapArea) int {
-		return cmp.Or(rank(b)-rank(a), len(b.group.nodes)-len(a.group.nodes))
+	slices.SortStableFunc(order, func(a, b tagged) int {
+		return cmp.Or(b.rank-a.rank, len(b.group.nodes)-len(a.group.nodes))
 	})
 	for _, a := range order {
 		x, y := a.top()
 		o, first := at(topoPoint{x, y}), at(topoPoint{x, y + a.pad - areaDrop})
 		hue := p.hueOf(a.group.key, c)
 		name, own := u.groupWords(a.group.key)
-		silent, alerted := p.troubles(a.group)
+		silent, alerted := a.silent, a.alerted
 		if a.fold != nil {
 			silent, alerted = 0, 0 // said on it
 		}

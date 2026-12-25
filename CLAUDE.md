@@ -1423,6 +1423,16 @@ shape, each cut in pieces. A device is a picture made once per look and drawn as
 `topoLarge`, where making the picture costs more. An icon keeps its operations (`icon/lines.go`). Whatever is added per
 device or per link is added to one of those, and a colour or an opacity is rounded, or each is a shape of its own.
 
+**What is under the devices is on tiles** (`topotiles.go`), as a road map's: with five hundred devices, working the outlines
+and the links out again was two thirds of the card's time at every frame. A tile is known by a sum of all that is in it,
+drawn as shapes when it is new, then painted by a goroutine as Gio would draw it and put as a picture. That holds only if
+the map moved is the same to the last bit, so it moves by whole pixels (`mapPlace`) and what goes on a tile is given from
+the map's corner (`on`), never from the canvas (`at`). The wheel goes to its zoom by degrees (`zoomBy`): the tiles there
+are, or those painted ahead for where it is going (`paintAhead`), are stretched meanwhile, and only while nothing else moves.
+In a page nothing is painted, a page having one thread. **Nothing large is drawn in a round clip**: Gio masks everything in
+one on its own, through a picture of its own. A dialog or a card is a rounded fill (`kit.Fill`, by its corners when it is
+large) under a plain clip, and what would reach its corners is covered (`kit.Corners`).
+
 **A network is moved as a body among others** (`toposway.go`): what is held is where the pointer is, what is linked to it
 is pulled, and those that would be over another are pushed apart by their outlines. `p.rest()` ends it: it settles, writes the
 places, `Hand` for what was held alone. Whatever changes the map or its layout calls it first. The shapes (`toposhape.go`)

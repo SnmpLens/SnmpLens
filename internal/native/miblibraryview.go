@@ -223,9 +223,10 @@ func (u *ui) libraryPane(gtx C, w layout.Widget) D {
 	gtx.Constraints.Min = gtx.Constraints.Max
 	r := image.Rectangle{Max: gtx.Constraints.Max}
 	kit.Fill(gtx, c.Card, r, gtx.Dp(6))
-	st := clip.UniformRRect(r, gtx.Dp(6)).Push(gtx.Ops)
+	st := clip.Rect(r).Push(gtx.Ops)
 	w(gtx)
 	st.Pop()
+	kit.Corners(gtx, c.Bg, r, gtx.Dp(6))
 	kit.Outline(gtx, c.Border, r, gtx.Dp(6), gtx.Dp(1))
 	return D{Size: r.Max}
 }

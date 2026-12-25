@@ -14,7 +14,6 @@ import (
 	"gioui.org/layout"
 	"gioui.org/op"
 	"gioui.org/op/clip"
-	"gioui.org/op/paint"
 	"gioui.org/text"
 	"gioui.org/unit"
 	"gioui.org/widget"
@@ -712,10 +711,10 @@ func (u *ui) card(gtx C, d drawing, tools func(gtx C, width int) int) {
 		u.heading(gtx, d, tools)
 		return
 	}
-	rr := clip.UniformRRect(image.Rectangle{Max: size}, gtx.Dp(6))
-	paint.FillShape(gtx.Ops, c.Card, rr.Op(gtx.Ops))
-	paint.FillShape(gtx.Ops, c.Border, clip.Stroke{Path: rr.Path(gtx.Ops), Width: float32(gtx.Dp(1))}.Op())
-	defer rr.Push(gtx.Ops).Pop()
+	r := image.Rectangle{Max: size}
+	kit.Fill(gtx, c.Card, r, gtx.Dp(6))
+	kit.Outline(gtx, c.Border, r, gtx.Dp(6), gtx.Dp(1))
+	defer clip.Rect(r).Push(gtx.Ops).Pop()
 
 	pad := gtx.Dp(cardPad)
 	inner := image.Pt(size.X-2*pad, size.Y-2*pad-gtx.Dp(titleH))

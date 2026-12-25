@@ -1,11 +1,13 @@
 package native
 
 import (
+	"image"
 	"image/color"
 	"math"
 
 	"gioui.org/f32"
 	"gioui.org/layout"
+	"gioui.org/op"
 	"gioui.org/op/clip"
 	"gioui.org/op/paint"
 )
@@ -19,7 +21,60 @@ type topoLines struct {
 	seen  f32.Point // the size of what is drawn on; what is out of it is not
 	order []color.NRGBA
 	of    map[color.NRGBA][]lineRun
+	// from is where they are given from, on what is drawn on.
+	from image.Point
+	// tiles are what they are drawn on, nil for the window itself.
+	tiles *mapTiles
 }
+
+// lines are lines under the devices, given from where the map is (mapPlace.on).
+func (p *topoPage) lines(gtx C) topoLines {
+	return topoLines{seen: layout.FPt(gtx.Constraints.Max), from: p.place.from, tiles: &p.tiles}
+}
+
+// moving are lines over those, which are elsewhere at the next frame.
+func (p *topoPage) moving(gtx C) topoLines {
+	return topoLines{seen: layout.FPt(gtx.Constraints.Max), from: p.place.from}
+}
+
+// glowing are what is lit for a moment: under the devices, and still moving when the
+// tiles are those of before.
+func (p *topoPage) glowing(gtx C) topoLines {
+	if p.tiles.stretched != nil {
+		return p.moving(gtx)
+	}
+	return p.lines(gtx)
+}
+
+// mapPlace is where the map is drawn. It is moved by whole pixels, and what is on
+// it is on sixteenths of one from its corner: moved, it is the same to the last
+// bit, and nothing of it is worked out again.
+type mapPlace struct {
+	from image.Point // where the corner of the map is on the canvas
+	left f32.Point   // what is not whole of it, while the map goes somewhere by itself
+	unit float32
+}
+
+func (p *topoPage) placed() mapPlace {
+	k := p.fit * float32(p.view.scale)
+	x, y := float64(p.origin.X)+float64(p.fit)*p.view.x, float64(p.origin.Y)+float64(p.fit)*p.view.y
+	from := image.Pt(int(math.Round(x)), int(math.Round(y)))
+	m := mapPlace{from: from, unit: k}
+	if p.motion.flight != nil {
+		m.left = f32.Pt(float32(x-float64(from.X)), float32(y-float64(from.Y))) // slow at its end, a whole pixel would show
+	}
+	return m
+}
+
+// on is a place of the map from its corner, in pixels.
+func (m mapPlace) on(q topoPoint) f32.Point {
+	return f32.Pt(sixteenth(q.X*float64(m.unit)), sixteenth(q.Y*float64(m.unit))).Add(m.left)
+}
+
+// at is the same on the canvas.
+func (m mapPlace) at(q topoPoint) f32.Point { return m.on(q).Add(layout.FPt(m.from)) }
+
+func sixteenth(px float64) float32 { return float32(math.Round(px*16) / 16) }
 
 // lineRun is a stretch of a line, drawn as a rectangle along it.
 // side and end are half its width across it, where it begins and where it ends.
@@ -41,7 +96,7 @@ func (l *topoLines) add(a, b f32.Point, width float32, col color.NRGBA, dash, ga
 func (l *topoLines) taper(a, b f32.Point, width, last float32, col color.NRGBA, dash, gap float32) {
 	d := b.Sub(a)
 	whole := length(d)
-	if whole == 0 || col.A == 0 {
+	if whole == 0 || col.A == 0 || l.tiles != nil && l.tiles.stretched != nil {
 		return
 	}
 	u := d.Mul(1 / whole)
@@ -136,8 +191,12 @@ func (l *topoLines) narrows(points []f32.Point, first, last float32, col color.N
 // within is the stretch of a line that is on what is drawn on.
 func (l *topoLines) within(a, u f32.Point, whole, width float32) (from, to float32, ok bool) {
 	from, to = 0, whole
-	for _, s := range []struct{ at, dir, size float32 }{{a.X, u.X, l.seen.X}, {a.Y, u.Y, l.seen.Y}} {
-		low, high := -width-s.at, s.size+width-s.at
+	least, most := layout.FPt(l.from).Mul(-1), l.seen.Sub(layout.FPt(l.from))
+	if l.tiles != nil {
+		least, most = l.tiles.seen()
+	}
+	for _, s := range []struct{ at, dir, low, high float32 }{{a.X, u.X, least.X, most.X}, {a.Y, u.Y, least.Y, most.Y}} {
+		low, high := s.low-width-s.at, s.high+width-s.at
 		if s.dir == 0 {
 			if low > 0 || high < 0 {
 				return 0, 0, false
@@ -151,13 +210,22 @@ func (l *topoLines) within(a, u f32.Point, whole, width float32) (from, to float
 }
 
 func (l *topoLines) draw(gtx C) {
+	if l.tiles != nil {
+		for _, col := range l.order {
+			l.tiles.lines(l.of[col], col)
+		}
+		return
+	}
+	if l.from != (image.Point{}) {
+		defer op.Offset(l.from).Push(gtx.Ops).Pop()
+	}
 	for _, col := range l.order {
 		// Those near each other as one shape: of what is in two corners of the
 		// map, the card would go over all there is between.
 		near := map[[2]int][]lineRun{}
 		var order [][2]int
 		for _, r := range l.of[col] {
-			cell := [2]int{int((r.a.X + r.b.X) / 2 / lineCell), int((r.a.Y + r.b.Y) / 2 / lineCell)}
+			cell := [2]int{int(floor32((r.a.X + r.b.X) / 2 / lineCell)), int(floor32((r.a.Y + r.b.Y) / 2 / lineCell))}
 			if near[cell] == nil {
 				order = append(order, cell)
 			}
@@ -177,6 +245,8 @@ func (l *topoLines) draw(gtx C) {
 		}
 	}
 }
+
+func floor32(v float32) float32 { return float32(math.Floor(float64(v))) }
 
 func abs32(v float32) float32 { return max(v, -v) }
 

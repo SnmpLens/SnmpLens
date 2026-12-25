@@ -35,6 +35,8 @@ import (
 // topoPage is the network maps (netmap.go) and the drawing of the one shown.
 type topoPage struct {
 	looks topoPictures
+	tiles mapTiles
+	place mapPlace
 	mapsState
 	mapNets
 	mapCore
@@ -438,7 +440,9 @@ func (u *ui) topoCanvas(gtx C) D {
 	r := image.Rectangle{Max: size}
 	radius := gtx.Dp(6)
 	func() {
-		defer clip.UniformRRect(r, radius).Push(gtx.Ops).Pop()
+		// Its round corners are drawn over it: a round clip would have every line
+		// and every device masked on its own.
+		defer clip.Rect(r).Push(gtx.Ops).Pop()
 		paint.Fill(gtx.Ops, c.Bg)
 		u.topoPicture(gtx)
 		u.topoDraw(gtx)
@@ -449,6 +453,7 @@ func (u *ui) topoCanvas(gtx C) D {
 			pointer.CursorGrab.Add(gtx.Ops)
 		}
 	}()
+	kit.Corners(gtx, c.Bg, r, radius)
 	kit.Outline(gtx, c.Border, r, radius, gtx.Dp(1))
 	u.mapZoom(gtx, size)
 	u.focusBar(gtx, size)
@@ -572,14 +577,7 @@ func (u *ui) topoPointer(gtx C) {
 			// A notch is about ten units and zooms by a tenth, as a wheel
 			// event does in the webview; down zooms out. The point under
 			// the pointer stays under it.
-			p.motion.flight, p.views.refit = nil, false
-			steps := math.Max(-3, math.Min(3, float64(e.Scroll.Y)/10))
-			scale := math.Min(mapZoomIn, math.Max(mapZoomOut, p.view.scale*math.Pow(1.1, -steps)))
-			p.view = topoView{
-				x:     at.X - (at.X-p.view.x)*scale/p.view.scale,
-				y:     at.Y - (at.Y-p.view.y)*scale/p.view.scale,
-				scale: scale,
-			}
+			p.zoomBy(gtx, at, math.Pow(1.1, -math.Max(-3, math.Min(3, float64(e.Scroll.Y)/10))))
 		case pointer.Press:
 			p.motion.flight, p.views.refit = nil, false
 			if e.Buttons != pointer.ButtonPrimary {
@@ -701,11 +699,9 @@ func (u *ui) topoDraw(gtx C) {
 	th := u.th
 	c := th.C
 	now := gtx.Now
-	s, fit := float32(p.view.scale), p.fit
-	at := func(q topoPoint) f32.Point {
-		return f32.Pt(p.origin.X+fit*(float32(p.view.x)+float32(q.X)*s), p.origin.Y+fit*(float32(p.view.y)+float32(q.Y)*s))
-	}
-	unit := fit * s // pixels a unit of the drawing, zoomed
+	p.place = p.placed()
+	at := p.place.at
+	unit := p.place.unit // pixels a unit of the drawing, zoomed
 	// A name too small to be read is not drawn: a thousand of them, shaped
 	// again at every frame, take longer than all the rest.
 	named := 12*unit >= float32(gtx.Sp(45))/10
@@ -750,136 +746,24 @@ func (u *ui) topoDraw(gtx C) {
 	}
 
 	p.looks.next()
-	areas := p.areas(now)
-	for i := range areas {
-		if a := &areas[i]; p.falls != "" && a.fold == nil && !slices.ContainsFunc(a.group.nodes, func(id string) bool { return id == p.falls || p.cut[id] }) {
-			a.there *= 0.35
-		}
-	}
-	u.drawAreas(gtx, areas, at, unit)
-	left := p.motion.fading(now)
-	// Dashes no longer than they are wide are a grey line, and thousands of
-	// strokes.
-	tiny := unit < 0.45*p.dp
-	lines, busy, thick := topoLines{seen: seen}, topoLines{seen: seen}, p.thick(unit)
-	cores := topoLines{seen: seen} // over all the lines
-	link := func(look lineLook, a, b topoPoint, k float64) {
-		if tiny && look.dash > 0 {
-			look.dash, look.gap, k = 0, 0, k*0.55
-		}
-		look.put(&lines, &cores, at(a), at(b), unit, thick, k)
-	}
-	rates := p.ratesNow()
-	lights, tubes := topoLines{seen: seen}, topoLines{seen: seen}
-	// tunnel draws a link that is no cable, with what goes through it.
-	tunnel := func(on *topoLines, i int, l *topology.Link, a, b f32.Point, k float64) {
-		tube(on, l, c, a, b, unit, thick, math.Round(k*16)/16)
-		if rates != nil && i >= 0 && rates[i].known {
-			u.runRate(&lights, linkKey(*l), []f32.Point{a, b}, tubeWide*0.8*thick, tubeWide*0.8*thick, rates[i], unit, k)
+	p.tiles.begin()
+	flight := p.motion.flight
+	zooming := flight != nil && flight.from.scale != flight.to.scale
+	p.tiles.over(p.place, gtx.Constraints.Max)
+	if zooming && tilesPainted && p.sway == nil && !now.Before(p.motion.until) { // nothing else moves
+		whole := topoPoint{p.w, p.h}
+		p.tiles.stretch(gtx.Constraints.Max, whole)
+		if u.paintAhead(gtx, flight, shown) {
+			p.tiles.over(p.place, gtx.Constraints.Max)
+			p.tiles.stretch(gtx.Constraints.Max, whole)
 		}
 	}
 	p.flow.step = float32(min(max(now.Sub(p.flow.last).Seconds(), 0), 0.1))
 	p.flow.last = now
-	u.drawThreads(gtx, areas, at, unit, tiny, shown, &lights)
-	for _, g := range p.motion.goneLinks {
-		if g.l.Tunnel != nil {
-			tunnel(&tubes, -1, &g.l, at(g.a), at(g.b), left)
-			continue
-		}
-		if g.l.Session != nil {
-			arc(&tubes, &g.l, c, onCanvas(bowed(g.a, g.b, 1), at), unit, thick, 0, tiny, left)
-			continue
-		}
-		if len(p.threads) > 0 && p.groupOf[g.l.A] != p.groupOf[g.l.B] {
-			continue // it was in a thread
-		}
-		look := lineLook{first: 2, last: 2}
-		look.col, look.dash, look.gap = linkStyle(g.l, c)
-		link(look, g.a, g.b, left)
-	}
-	var chosen []int
-	halo := topoLines{seen: seen}
-	for i, l := range p.graph.Links {
-		from, to, ok := p.ends(&l, now)
-		if !ok {
-			continue
-		}
-		if k, ofChosen := p.linkLit(l, now); k > 0 || ofChosen {
-			chosen = append(chosen, i)
-			line := onCanvas(p.lineOf(i, from, to), at)
-			first, last := p.widthsOf(i)
-			if k > 0 {
-				u.glowLine(gtx, &halo, line, float32(first)*thick, float32(last)*thick, thick, k, linkKey(l) == p.marks.gone.link)
-			} else {
-				halo.narrows(line, float32(first+5)*thick, float32(last+5)*thick, faded(c.Accent, 0.28), 0, 0)
-			}
-			continue
-		}
-		if p.threaded[i] {
-			continue
-		}
-		a, b := beside(from, to, p.lanes[i])
-		first, last := p.widthsOf(i)
-		k := p.motion.there(linkKey(l), now) * min(shown(l.A), shown(l.B), p.linkThere(l))
-		if l.Tunnel != nil {
-			tunnel(&tubes, i, &p.graph.Links[i], at(a), at(b), k)
-			continue
-		}
-		if l.Session != nil {
-			arc(&tubes, &p.graph.Links[i], c, onCanvas(p.lineOf(i, from, to), at), unit, thick, 0, tiny, k)
-			continue
-		}
-		if rates != nil && rates[i].known {
-			line, from, to := []f32.Point{at(a), at(b)}, float32(first)*thick, float32(last)*thick
-			u.laned(&lines, &busy, line, from, to, rates[i], k)
-			u.runRate(&lights, linkKey(l), line, from, to, rates[i], unit, k)
-			continue
-		}
-		link(p.lookOf(i, c), a, b, k)
-	}
-	halo.draw(gtx)
-	lines.draw(gtx)
-	cores.draw(gtx)
-	busy.draw(gtx)
-	u.drawBundles(gtx, at, unit, shown)
-	u.drawBars(gtx, at, unit, shown)
-	tubes.draw(gtx)
-	for _, i := range chosen {
-		l := p.graph.Links[i]
-		from, to, _ := p.ends(&l, now)
-		a, b := beside(from, to, p.lanes[i])
-		if l.Tunnel != nil {
-			over := topoLines{seen: seen}
-			tunnel(&over, i, &p.graph.Links[i], at(a), at(b), 1)
-			over.draw(gtx)
-			continue
-		}
-		if l.Session != nil {
-			over := topoLines{seen: seen}
-			arc(&over, &p.graph.Links[i], c, onCanvas(p.lineOf(i, from, to), at), unit, thick, 1, false, 1)
-			over.draw(gtx)
-			continue
-		}
-		look := p.lookOf(i, c)
-		if !l.Lost && !p.dressed() {
-			look.col = c.Accent
-		}
-		first, last := look.first, look.last
-		over, core := topoLines{seen: seen}, topoLines{seen: seen}
-		if rates != nil && rates[i].known {
-			line, from, to := []f32.Point{at(a), at(b)}, float32(first)*thick, float32(last)*thick
-			ways := topoLines{seen: seen}
-			u.laned(&ways, &ways, line, from, to, rates[i], 1)
-			ways.draw(gtx)
-			u.runRate(&lights, linkKey(l), line, from, to, rates[i], unit, 1)
-			continue
-		}
-		look.first, look.last = first+1, last+1
-		look.put(&over, &core, at(a), at(b), unit, thick, 1)
-		over.draw(gtx)
-		core.draw(gtx)
-	}
-	u.drawAsked(gtx, at, unit, thick)
+	areas := p.areasNow(now)
+	lights := p.moving(gtx)
+	chosen := u.drawUnder(gtx, areas, shown, &lights)
+	p.tiles.draw(gtx, zooming)
 	lights.draw(gtx)
 	if len(lights.order) > 0 && !p.doc.Still {
 		flows(gtx)
@@ -917,7 +801,7 @@ func (u *ui) topoDraw(gtx C) {
 			topoCircle(gtx, o, r+20*float32(eased(t))*unit, 2.5*unit, faded(ring, 0.7*(1-t)*k))
 		}
 		dash := 3 * unit
-		if tiny {
+		if p.tiny(unit) {
 			dash = 0
 		}
 		if state != mapHeard {
@@ -982,6 +866,7 @@ func (u *ui) topoDraw(gtx C) {
 			at.Pop()
 		}
 	}
+	left := p.motion.fading(now)
 	for i := range p.motion.gone {
 		g := &p.motion.gone[i]
 		if g.fold != nil {
@@ -1017,6 +902,185 @@ func (u *ui) topoDraw(gtx C) {
 	u.drawBeacon(gtx, at, unit)
 	u.drawPointed(gtx, gtx.Constraints.Max)
 }
+
+// drawUnder draws what is under the devices, as shown says it is: the outlines, the
+// links over them, and those that are lit over the others, which it gives. The lights
+// that run along them are drawn after.
+func (u *ui) drawUnder(gtx C, areas []mapArea, shown func(string) float64, lights *topoLines) (chosen []int) {
+	p := &u.network.topo
+	c := u.th.C
+	now := gtx.Now
+	on, unit := p.place.on, p.place.unit
+	u.drawAreas(gtx, areas, unit)
+	left := p.motion.fading(now)
+	tiny := p.tiny(unit)
+	lines, busy, thick := p.lines(gtx), p.lines(gtx), p.thick(unit)
+	cores := p.lines(gtx) // over all the lines
+	link := func(look lineLook, a, b topoPoint, k float64) {
+		if tiny && look.dash > 0 {
+			look.dash, look.gap, k = 0, 0, k*0.55
+		}
+		look.put(&lines, &cores, on(a), on(b), unit, thick, k)
+	}
+	rates := p.ratesNow()
+	tubes := p.lines(gtx)
+	// tunnel draws a link that is no cable, with what goes through it.
+	tunnel := func(on *topoLines, i int, l *topology.Link, a, b f32.Point, k float64) {
+		tube(on, l, c, a, b, unit, thick, math.Round(k*16)/16)
+		if rates != nil && i >= 0 && rates[i].known {
+			u.runRate(lights, linkKey(*l), []f32.Point{a, b}, tubeWide*0.8*thick, tubeWide*0.8*thick, rates[i], unit, k)
+		}
+	}
+	u.drawThreads(gtx, areas, unit, tiny, shown, lights)
+	for _, g := range p.motion.goneLinks {
+		if g.l.Tunnel != nil {
+			tunnel(&tubes, -1, &g.l, on(g.a), on(g.b), left)
+			continue
+		}
+		if g.l.Session != nil {
+			arc(&tubes, &g.l, c, onCanvas(bowed(g.a, g.b, 1), on), unit, thick, 0, tiny, left)
+			continue
+		}
+		if len(p.threads) > 0 && p.groupOf[g.l.A] != p.groupOf[g.l.B] {
+			continue // it was in a thread
+		}
+		look := lineLook{first: 2, last: 2}
+		look.col, look.dash, look.gap = linkStyle(g.l, c)
+		link(look, g.a, g.b, left)
+	}
+	halo := p.glowing(gtx)
+	for i, l := range p.graph.Links {
+		from, to, ok := p.ends(&l, now)
+		if !ok {
+			continue
+		}
+		if k, ofChosen := p.linkLit(l, now); k > 0 || ofChosen {
+			chosen = append(chosen, i)
+			line := onCanvas(p.lineOf(i, from, to), on)
+			first, last := p.widthsOf(i)
+			if k > 0 {
+				u.glowLine(gtx, &halo, line, float32(first)*thick, float32(last)*thick, thick, k, linkKey(l) == p.marks.gone.link)
+			} else {
+				halo.narrows(line, float32(first+5)*thick, float32(last+5)*thick, faded(c.Accent, 0.28), 0, 0)
+			}
+			continue
+		}
+		if p.threaded[i] {
+			continue
+		}
+		a, b := beside(from, to, p.lanes[i])
+		first, last := p.widthsOf(i)
+		k := p.motion.there(linkKey(l), now) * min(shown(l.A), shown(l.B), p.linkThere(l))
+		if l.Tunnel != nil {
+			tunnel(&tubes, i, &p.graph.Links[i], on(a), on(b), k)
+			continue
+		}
+		if l.Session != nil {
+			arc(&tubes, &p.graph.Links[i], c, onCanvas(p.lineOf(i, from, to), on), unit, thick, 0, tiny, k)
+			continue
+		}
+		if rates != nil && rates[i].known {
+			line, from, to := []f32.Point{on(a), on(b)}, float32(first)*thick, float32(last)*thick
+			u.laned(&lines, &busy, line, from, to, rates[i], k)
+			u.runRate(lights, linkKey(l), line, from, to, rates[i], unit, k)
+			continue
+		}
+		link(p.lookOf(i, c), a, b, k)
+	}
+	halo.draw(gtx)
+	lines.draw(gtx)
+	cores.draw(gtx)
+	busy.draw(gtx)
+	u.drawBundles(gtx, on, unit, shown)
+	u.drawBars(gtx, on, unit, shown)
+	tubes.draw(gtx)
+	for _, i := range chosen {
+		l := p.graph.Links[i]
+		from, to, _ := p.ends(&l, now)
+		a, b := beside(from, to, p.lanes[i])
+		if l.Tunnel != nil {
+			over := p.lines(gtx)
+			tunnel(&over, i, &p.graph.Links[i], on(a), on(b), 1)
+			over.draw(gtx)
+			continue
+		}
+		if l.Session != nil {
+			over := p.lines(gtx)
+			arc(&over, &p.graph.Links[i], c, onCanvas(p.lineOf(i, from, to), on), unit, thick, 1, false, 1)
+			over.draw(gtx)
+			continue
+		}
+		look := p.lookOf(i, c)
+		if !l.Lost && !p.dressed() {
+			look.col = c.Accent
+		}
+		first, last := look.first, look.last
+		over, core := p.lines(gtx), p.lines(gtx)
+		if rates != nil && rates[i].known {
+			line, from, to := []f32.Point{on(a), on(b)}, float32(first)*thick, float32(last)*thick
+			ways := p.lines(gtx)
+			u.laned(&ways, &ways, line, from, to, rates[i], 1)
+			ways.draw(gtx)
+			u.runRate(lights, linkKey(l), line, from, to, rates[i], unit, 1)
+			continue
+		}
+		look.first, look.last = first+1, last+1
+		look.put(&over, &core, on(a), on(b), unit, thick, 1)
+		over.draw(gtx)
+		core.draw(gtx)
+	}
+	u.drawAsked(gtx, on, unit, thick)
+	return chosen
+}
+
+// tiny says that dashes would be no longer than they are wide: a grey line, and
+// thousands of strokes.
+func (p *topoPage) tiny(unit float32) bool { return unit < 0.45*p.dp }
+
+// areasNow are the outlines of the groups.
+func (p *topoPage) areasNow(now time.Time) []mapArea {
+	areas := p.areas(now)
+	for i := range areas {
+		if a := &areas[i]; p.falls != "" && a.fold == nil && !slices.ContainsFunc(a.group.nodes, func(id string) bool { return id == p.falls || p.cut[id] }) {
+			a.there *= 0.35
+		}
+	}
+	return areas
+}
+
+// paintAhead has what is under the devices painted as it will be where the view is
+// going: it is there when the view is, and is what is shrunk meanwhile when the map is
+// zoomed out of.
+func (u *ui) paintAhead(gtx C, f *mapFlight, shown func(string) float64) bool {
+	p := &u.network.topo
+	wait := aheadAfter
+	if f.wheel && p.tiles.stretched != nil {
+		wait = wheelStops
+	}
+	if f.ahead || gtx.Now.Sub(f.began) < wait {
+		return false
+	}
+	f.ahead, p.tiles.stretched = true, nil
+	view, step := p.view, p.flow.step
+	p.view, p.motion.flight, p.flow.step = f.to, nil, 0
+	p.place = p.placed()
+	p.tiles.over(p.place, gtx.Constraints.Max)
+	none := p.moving(gtx)
+	u.drawUnder(gtx, p.areasNow(gtx.Now), shown, &none)
+	p.tiles.next = p.tiles.set(gtx, true)
+	p.view, p.motion.flight, p.flow.step = view, f, step
+	p.place = p.placed()
+	return true
+}
+
+// aheadAfter is how long a view has been on its way before what it is going to is
+// painted: under two fingers it goes elsewhere at every frame. wheelStops is the same
+// for the wheel while there is something to draw meanwhile, a turn of it being many
+// notches.
+const (
+	aheadAfter = 20 * time.Millisecond
+	wheelStops = 60 * time.Millisecond
+)
 
 // drawPorts writes a link's ports on it, each beside the device it is of and
 // as far from it as it takes not to be on another; one that has no room is in
@@ -1139,7 +1203,12 @@ func ringColours(state mapState, c kit.Colours) (ring, inside color.NRGBA) {
 }
 
 func unit2dp(gtx C, px float32) unit.Dp { return unit.Dp(px / gtx.Metric.PxPerDp) }
-func unit2sp(gtx C, px float32) unit.Sp { return unit.Sp(px / gtx.Metric.PxPerSp) }
+
+// unit2sp is the size of a text on the map, in half pixels: a text is shaped again at
+// every size it is asked in, and a zoom goes through all of them.
+func unit2sp(gtx C, px float32) unit.Sp {
+	return unit.Sp(float32(math.Round(float64(px)*2)/2) / gtx.Metric.PxPerSp)
+}
 
 // topoCircle strokes a circle.
 func topoCircle(gtx C, o f32.Point, r, width float32, col color.NRGBA) {
@@ -1392,7 +1461,7 @@ func (u *ui) topoDetails(gtx C, rows []layout.Widget) D {
 	})
 	call := m.Stop()
 	r := image.Rectangle{Max: dims.Size}
-	defer clip.UniformRRect(r, gtx.Dp(6)).Push(gtx.Ops).Pop()
+	defer clip.Rect(r).Push(gtx.Ops).Pop()
 	// Its own handler, so that a press on it is not one on the map beneath.
 	event.Op(gtx.Ops, &p.aside)
 	for {
@@ -1401,7 +1470,7 @@ func (u *ui) topoDetails(gtx C, rows []layout.Widget) D {
 			break
 		}
 	}
-	paint.Fill(gtx.Ops, c.Card)
+	kit.Fill(gtx, c.Card, r, gtx.Dp(6))
 	call.Add(gtx.Ops)
 	kit.Outline(gtx, c.Border, r, gtx.Dp(6), gtx.Dp(1))
 	return dims

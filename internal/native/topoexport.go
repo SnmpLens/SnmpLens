@@ -80,9 +80,10 @@ type mapExport struct {
 	// writes its name, the date and the legend.
 	clear, under, titled widget.Bool
 	wide, high           widget.Editor
-	// looks are the devices' pictures at the preview's size: the canvas's are of
-	// another, and each would put the other's out.
+	// looks are the devices' pictures at the preview's size, and tiles what is
+	// under them: the canvas's are of another, and each would put the other's out.
 	looks topoPictures
+	tiles mapTiles
 }
 
 // mapSheet is what of the map goes on a picture, and how.
@@ -173,10 +174,10 @@ func (u *ui) drawSheet(gtx C, s mapSheet) {
 	low, high := u.mapSpan(s.under)
 	was := *p
 	defer func() {
-		was.out.looks = p.looks
+		was.out.looks, was.out.tiles = p.looks, p.tiles
 		*p = was
 	}()
-	p.motion, p.marks, p.looks = mapMotion{pos: p.pos}, mapMarks{}, p.out.looks
+	p.motion, p.marks, p.looks, p.tiles = mapMotion{pos: p.pos}, mapMarks{}, p.out.looks, p.out.tiles
 	p.choose(chosen{})
 	p.doc.Still = true
 	// What the canvas keeps of its last frame is not written over.

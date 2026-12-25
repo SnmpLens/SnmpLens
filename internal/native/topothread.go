@@ -320,7 +320,7 @@ func threadStyle(t *mapThread, c kit.Colours) (col color.NRGBA, dash, gap float3
 
 // drawThreads draws the threads under the devices, those of what is chosen over
 // the others.
-func (u *ui) drawThreads(gtx C, areas []mapArea, at func(topoPoint) f32.Point, unit float32, tiny bool, shown func(string) float64, lights *topoLines) {
+func (u *ui) drawThreads(gtx C, areas []mapArea, unit float32, tiny bool, shown func(string) float64, lights *topoLines) {
 	p := &u.network.topo
 	c := u.th.C
 	p.hits = p.hits[:0]
@@ -336,8 +336,7 @@ func (u *ui) drawThreads(gtx C, areas []mapArea, at func(topoPoint) f32.Point, u
 		described = nil
 	}
 	rates := p.ratesNow()
-	seen := layout.FPt(gtx.Constraints.Max)
-	halo, plain, over := topoLines{seen: seen}, topoLines{seen: seen}, topoLines{seen: seen}
+	halo, plain, over := p.lines(gtx), p.lines(gtx), p.lines(gtx)
 	for i := range p.threads {
 		t := &p.threads[i]
 		a, b, ok := p.threadEnds(t, byNet, gtx.Now)
@@ -345,8 +344,10 @@ func (u *ui) drawThreads(gtx C, areas []mapArea, at func(topoPoint) f32.Point, u
 			continue
 		}
 		hit := threadHit{key: t.key()}
+		var line []f32.Point
 		for _, q := range threadLine(t, byNet, a, b, p.bent(gtx, hit.key, bendOf(t, byNet, a, b, topoPoint{p.w, p.h}, sideOf(i)))) {
-			hit.line = append(hit.line, at(q))
+			line = append(line, p.place.on(q))
+			hit.line = append(hit.line, p.place.at(q))
 		}
 		k, there := 0.0, 0.0
 		for _, j := range t.links {
@@ -374,16 +375,16 @@ func (u *ui) drawThreads(gtx C, areas []mapArea, at func(topoPoint) f32.Point, u
 			if own {
 				lit = 1
 			}
-			u.glowLine(gtx, &halo, hit.line, float32(first)*thick, float32(last)*thick, thick, lit, hit.key == p.marks.gone.thread)
+			u.glowLine(gtx, &halo, line, float32(first)*thick, float32(last)*thick, thick, lit, hit.key == p.marks.gone.thread)
 		} else if lines == &over {
-			halo.narrows(hit.line, float32(first+5)*thick, float32(last+5)*thick, faded(c.Accent, 0.28*k), 0, 0)
+			halo.narrows(line, float32(first+5)*thick, float32(last+5)*thick, faded(c.Accent, 0.28*k), 0, 0)
 		}
 		if all := p.threadRate(t, rates); all.known {
-			u.laned(&plain, &over, hit.line, float32(first)*thick, float32(last)*thick, all, k)
-			u.runRate(lights, hit.key, hit.line, float32(first)*thick, float32(last)*thick, all, unit, k)
+			u.laned(&plain, &over, line, float32(first)*thick, float32(last)*thick, all, k)
+			u.runRate(lights, hit.key, line, float32(first)*thick, float32(last)*thick, all, unit, k)
 			continue
 		}
-		lines.narrows(hit.line, float32(first)*thick, float32(last)*thick, faded(col, math.Round(k*16)/16), dash*width/2*unit, gap*width/2*unit)
+		lines.narrows(line, float32(first)*thick, float32(last)*thick, faded(col, math.Round(k*16)/16), dash*width/2*unit, gap*width/2*unit)
 	}
 	halo.draw(gtx)
 	plain.draw(gtx)

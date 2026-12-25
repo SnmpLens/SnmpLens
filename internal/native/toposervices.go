@@ -226,7 +226,7 @@ func (u *ui) drawAsked(gtx C, at func(topoPoint) f32.Point, unit, thick float32)
 	if len(list) == 0 {
 		return
 	}
-	lines := topoLines{seen: layout.FPt(gtx.Constraints.Max)}
+	lines := p.lines(gtx)
 	for i := range list {
 		l := &list[i]
 		col, dash, gap := askedStyle(l, u.th.C)

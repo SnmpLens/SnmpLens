@@ -1,6 +1,7 @@
 package native
 
 import (
+	"cmp"
 	"math"
 	"time"
 
@@ -69,6 +70,9 @@ type goneLink struct {
 type mapFlight struct {
 	from, to topoView
 	began    time.Time
+	lasts    time.Duration // mapFlies when it is not said
+	wheel    bool          // the wheel's, which goes on from where it goes
+	ahead    bool          // where it goes is being painted
 }
 
 func linkKey(l topology.Link) string {
@@ -300,7 +304,7 @@ func (m *mapMotion) step(gtx C, p *topoPage) {
 	}
 	m.answered = nil
 	if f := m.flight; f != nil {
-		t := part(now, f.began, mapFlies)
+		t := part(now, f.began, cmp.Or(f.lasts, mapFlies))
 		if t >= 1 || p.doc.Still {
 			p.view, m.flight = f.to, nil
 		} else {
@@ -330,6 +334,30 @@ func (p *topoPage) flyTo(now time.Time, minX, minY, maxX, maxY, scale float64) {
 	k = min(max(k, mapZoomOut), mapZoomIn)
 	p.motion.flight = &mapFlight{from: p.view, began: now, to: topoView{
 		x: (w/2-float64(p.origin.X))/fit - k*(minX+maxX)/2, y: (h/2-float64(p.origin.Y))/fit - k*(minY+maxY)/2, scale: k}}
+}
+
+// wheelLasts is how long a notch of the wheel takes to zoom the map.
+const wheelLasts = 160 * time.Millisecond
+
+// zoomBy zooms the map, what is at a point of the canvas staying there.
+func (p *topoPage) zoomBy(gtx C, at topoPoint, by float64) {
+	from := p.view
+	if f := p.motion.flight; f != nil && f.wheel {
+		from = f.to
+	}
+	scale := math.Min(mapZoomIn, math.Max(mapZoomOut, from.scale*by))
+	to := topoView{
+		x:     at.X - (at.X-from.x)*scale/from.scale,
+		y:     at.Y - (at.Y-from.y)*scale/from.scale,
+		scale: scale,
+	}
+	p.views.refit = false
+	if p.doc.Still {
+		p.view, p.motion.flight = to, nil
+		return
+	}
+	p.motion.flight = &mapFlight{from: p.view, to: to, began: gtx.Now, lasts: wheelLasts, wheel: true}
+	gtx.Execute(op.InvalidateCmd{})
 }
 
 // described says that something is told beside the map: the device or the

@@ -47,6 +47,9 @@ type connection struct {
 	// ID and Name are what the server says of itself.
 	ID   string `json:"id"`
 	Name string `json:"name,omitempty"`
+	// Off says that the window works on its own for now: what it takes to come back
+	// is kept, but the password.
+	Off bool `json:"off,omitempty"`
 }
 
 // connectionFile is its name.
@@ -64,8 +67,14 @@ func (c connection) keep(dir string) error {
 	return writeAtomic(filepath.Join(dir, connectionFile), raw)
 }
 
-// loadConnection is the server there is, false for none.
-func loadConnection(dir string) (c connection, ok bool) {
+// loadConnection is the server this window works on, false for none.
+func loadConnection(dir string) (connection, bool) {
+	c, ok := lastConnection(dir)
+	return c, ok && !c.Off
+}
+
+// lastConnection is the server there was last, whether or not it is worked on.
+func lastConnection(dir string) (c connection, ok bool) {
 	raw, err := os.ReadFile(filepath.Join(dir, connectionFile))
 	if errors.Is(err, fs.ErrNotExist) {
 		return c, false
@@ -624,10 +633,20 @@ func (l *Lifecycle) JoinServer(ctx context.Context, s ServerLogin, say func(code
 	return connection{Address: address, User: w.Name, Keep: s.Keep, Trust: s.Trust, ID: w.ID, Name: w.Server}.keep(l.a.dataDir)
 }
 
-// LeaveServer has the next start of this window work on its own again. The server is
-// told, when it can be, that this computer is no longer signed in.
+// LeaveServer has the next start of this window work on its own again. What was
+// changed here is sent first, and the server is told that this computer is no longer
+// signed in, when it can be.
 func (l *Lifecycle) LeaveServer(ctx context.Context) error {
+	c, ok := lastConnection(l.a.dataDir)
+	if !ok {
+		return nil
+	}
+	c.Off = true
+	if err := c.keep(l.a.dataDir); err != nil {
+		return err
+	}
 	if t := l.a.team; t != nil {
+		t.settle(ctx)
 		ctx, cancel := context.WithTimeout(ctx, 3*time.Second)
 		defer cancel()
 		_ = t.Call(ctx, nil, "SignOut", nil)
@@ -635,11 +654,14 @@ func (l *Lifecycle) LeaveServer(ctx context.Context) error {
 	if l.a.secrets != nil {
 		_ = l.a.secrets.Delete(secrets.ServerTokenRef())
 	}
-	err := os.Remove(filepath.Join(l.a.dataDir, connectionFile))
-	if errors.Is(err, fs.ErrNotExist) {
-		return nil
-	}
-	return err
+	return nil
+}
+
+// LastServer is how this window came to its server the last time, without the
+// password: false when it never did.
+func (l *Lifecycle) LastServer() (ServerLogin, bool) {
+	c, ok := lastConnection(l.a.dataDir)
+	return ServerLogin{Address: c.Address, User: c.User, Keep: c.Keep, Trust: c.Trust}, ok
 }
 
 // SignIn comes back to the server with a password: the one of whoever is there now.
@@ -666,11 +688,37 @@ func (l *Lifecycle) TrustServer(certificate []byte) {
 	}
 }
 
+// settleWithin is how long what was changed here is given to reach the server before
+// the window is gone.
+const settleWithin = 3 * time.Second
+
+// settle waits for the server to have what was changed here, while there is one to
+// answer.
+func (t *teamWindow) settle(ctx context.Context) {
+	if !t.link.State().Connected {
+		return
+	}
+	ctx, cancel := context.WithTimeout(ctx, settleWithin)
+	defer cancel()
+	if left := t.shared.Settle(ctx); left > 0 {
+		log.Printf("server: %d changes made here had not reached it", left)
+	}
+}
+
 // RetryServer tries to come back now.
 func (l *Lifecycle) RetryServer() {
 	if t := l.a.team; t != nil {
 		t.link.Retry()
 	}
+}
+
+// Document is one of the interface's documents as it is shown, "" for none.
+func (l *Lifecycle) Document(key string) (string, error) {
+	if err := checkDocument(key, ""); err != nil {
+		return "", err
+	}
+	text, _, err := l.a.documents().get(key)
+	return text, err
 }
 
 // SaveDocument writes a document a page has a copy of: was is what it read or wrote

@@ -402,6 +402,7 @@ type window struct {
 	*app.App
 	*app.Lifecycle
 	dir string
+	end func()
 }
 
 func open(t *testing.T, dir string, say func(string, ...any)) *window {
@@ -425,7 +426,8 @@ func (r *served) window(name string, say func(string, ...any)) *window {
 		r.t.Fatal(err)
 	}
 	w := open(r.t, dir, say)
-	r.t.Cleanup(sync.OnceFunc(w.Stop))
+	w.end = sync.OnceFunc(w.Stop)
+	r.t.Cleanup(w.end)
 	eventually(r.t, name+"'s window is connected", func() bool { return w.Team().Connected })
 	return w
 }

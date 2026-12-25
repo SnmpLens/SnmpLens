@@ -1,6 +1,7 @@
 package app
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -164,6 +165,7 @@ func (a *App) startLink() {
 // stopLink lets go of whatever the window drives, as it closes.
 func (a *App) stopLink() {
 	if a.team != nil {
+		a.team.settle(context.Background())
 		a.team.link.Close()
 	}
 	if a.svc.stop != nil {

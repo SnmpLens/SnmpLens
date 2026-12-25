@@ -541,8 +541,8 @@ func (a *App) SimulatorSetFaults(id string, f simulator.Faults) error {
 // stopped, and the others start.
 func (a *App) startAutoSimulated() {
 	s := a.sim
-	if s == nil {
-		return
+	if s == nil || a.team != nil {
+		return // a server does not reach what answers on this computer
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()

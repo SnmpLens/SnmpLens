@@ -112,6 +112,24 @@ func (s *Shared) Waiting() int {
 	return len(s.sending)
 }
 
+// Settle waits until the server has answered for every change, or for ctx, and says how
+// many it has not.
+func (s *Shared) Settle(ctx context.Context) int {
+	t := time.NewTicker(10 * time.Millisecond)
+	defer t.Stop()
+	for {
+		left := s.Waiting()
+		if left == 0 {
+			return 0
+		}
+		select {
+		case <-ctx.Done():
+			return left
+		case <-t.C:
+		}
+	}
+}
+
 // start sends what there is to send, one change after another: the order they
 // were made in is the order they mean something in.
 func (s *Shared) start() {

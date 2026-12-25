@@ -1,0 +1,92 @@
+package app
+
+import (
+	"context"
+	"errors"
+
+	"SnmpLens/internal/accounts"
+	"SnmpLens/internal/team"
+	"SnmpLens/pkg/events"
+)
+
+// What a window asks its server of the people who come to it: an administrator's of
+// everybody, and anybody's of themselves. Who may is the server's to say.
+
+// ErrNoServer is a question only a server answers, asked of a window that works on its
+// own.
+var ErrNoServer = errors.New("this window works on its own, without a server")
+
+func (l *Lifecycle) askTeam(method string, params []any, results ...any) error {
+	t := l.a.team
+	if t == nil {
+		return ErrNoServer
+	}
+	return t.Call(context.Background(), nil, method, params, results...)
+}
+
+// Accounts are the people who have an account on the server.
+func (l *Lifecycle) Accounts() (list []accounts.Account, err error) {
+	err = l.askTeam("Accounts", nil, &list)
+	return list, err
+}
+
+// AccountAdd gives somebody an account.
+func (l *Lifecycle) AccountAdd(name, password string, r accounts.Rights) error {
+	return l.askTeam("AccountAdd", []any{name, password, r})
+}
+
+// AccountSetRights changes what somebody may do. Their windows come back by
+// themselves, as they are from then on.
+func (l *Lifecycle) AccountSetRights(name string, r accounts.Rights) error {
+	return l.askTeam("AccountSetRights", []any{name, r})
+}
+
+// AccountSetPassword gives somebody another password, and signs them out everywhere.
+func (l *Lifecycle) AccountSetPassword(name, password string) error {
+	return l.askTeam("AccountSetPassword", []any{name, password})
+}
+
+// AccountRemove takes an account away.
+func (l *Lifecycle) AccountRemove(name string) error {
+	return l.askTeam("AccountRemove", []any{name})
+}
+
+// AccountsHere are the windows that are connected now.
+func (l *Lifecycle) AccountsHere() (list []team.Here, err error) {
+	err = l.askTeam("AccountsHere", nil, &list)
+	return list, err
+}
+
+// ServerRecord is who did what on the server, the newest first.
+func (l *Lifecycle) ServerRecord(q team.RecordQuestion) (list []team.Done, err error) {
+	err = l.askTeam("Record", []any{q}, &list)
+	return list, err
+}
+
+// OwnPassword changes the password of whoever is here, who gives the one they had, and
+// signs them out everywhere else.
+func (l *Lifecycle) OwnPassword(was, is string) error {
+	var w team.Welcome
+	if err := l.askTeam("OwnPassword", []any{was, is}, &w); err != nil {
+		return err
+	}
+	// What this window came in by is worth nothing any more.
+	l.a.team.link.ComeBackBy(w.Token)
+	return nil
+}
+
+// TakeEvents has whoever is here see to some events, or nobody when mine is false.
+func (l *Lifecycle) TakeEvents(ids []string, mine bool) error {
+	t := l.a.team
+	if t == nil {
+		return ErrNoServer
+	}
+	if len(ids) == 0 {
+		return nil // no condition is every event
+	}
+	by := ""
+	if mine {
+		by = t.person().Name
+	}
+	return l.a.host.EventsTake(events.Filter{IDs: ids}, by)
+}

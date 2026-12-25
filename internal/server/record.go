@@ -12,6 +12,8 @@ import (
 	"strconv"
 	"sync"
 	"time"
+
+	"SnmpLens/internal/team"
 )
 
 // Record is who did what: who came in, what was changed, what was written to a device,
@@ -35,19 +37,7 @@ const (
 )
 
 // Done is one thing somebody did, or was refused.
-type Done struct {
-	At time.Time `json:"at"`
-	// Who is the account, as it was typed when nobody has it, and From where they
-	// were.
-	Who  string `json:"who,omitempty"`
-	From string `json:"from,omitempty"`
-	// What is what they did, by the name a window has words for ("session.stop"),
-	// and About what it was done to.
-	What  string `json:"what"`
-	About string `json:"about,omitempty"`
-	// Error is why it was not done.
-	Error string `json:"error,omitempty"`
-}
+type Done = team.Done
 
 // maxRecord is the size past which another file is begun, and keptRecords how many of
 // those before it stay.

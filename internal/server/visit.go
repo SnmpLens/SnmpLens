@@ -294,38 +294,22 @@ func (g *guest) AccountSetPassword(name, password string) error {
 // AccountRemove takes an account away.
 func (g *guest) AccountRemove(name string) error { return g.v.s.book.Remove(name) }
 
-// Here is one window that is connected.
-type Here struct {
-	Name  string    `json:"name"`
-	From  string    `json:"from"`
-	What  string    `json:"what,omitempty"` // what the computer calls itself
-	Since time.Time `json:"since"`
-}
-
 // AccountsHere are the windows that are connected now.
-func (g *guest) AccountsHere() []Here {
-	out := []Here{}
+func (g *guest) AccountsHere() []team.Here {
+	out := []team.Here{}
 	for _, v := range g.v.s.here() {
 		v.mu.Lock()
-		out = append(out, Here{Name: v.account.Name, From: v.from, What: v.token.From, Since: v.since})
+		out = append(out, team.Here{Name: v.account.Name, From: v.from, What: v.token.From, Since: v.since})
 		v.mu.Unlock()
 	}
 	return out
-}
-
-// RecordQuestion is what is asked of the record: the newest Most, of one person when
-// Who says so, of what holds Text.
-type RecordQuestion struct {
-	Most int    `json:"most"`
-	Who  string `json:"who,omitempty"`
-	Text string `json:"text,omitempty"`
 }
 
 // maxAsked is how much of the record is given at once.
 const maxAsked = 1000
 
 // Record is who did what, the newest first.
-func (g *guest) Record(q RecordQuestion) ([]Done, error) {
+func (g *guest) Record(q team.RecordQuestion) ([]Done, error) {
 	text := strings.ToLower(q.Text)
 	return g.v.s.record.Newest(min(max(cmp.Or(q.Most, 200), 1), maxAsked), func(d Done) bool {
 		if q.Who != "" && d.Who != q.Who {

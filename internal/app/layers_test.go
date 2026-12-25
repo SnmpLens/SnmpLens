@@ -203,7 +203,8 @@ func TestTheSpanningTreeOfASimulatedNetwork(t *testing.T) {
 // its core, the sites with each other, the providers they have, one that is stuck,
 // and the address two of them share.
 func TestTheRoutingOfASimulatedNetwork(t *testing.T) {
-	c := newCampus(t, SimulatedNetworkSpec{Devices: 160, Sites: 4, Outages: true}, "cisco-catalyst-9300", "cisco-isr-4331", "fortigate-60f", "aruba-2930f-24")
+	// Enough devices for a site to have two routers, however they are shared out.
+	c := newCampus(t, SimulatedNetworkSpec{Devices: 220, Sites: 4, Outages: true}, "cisco-catalyst-9300", "cisco-isr-4331", "fortigate-60f", "aruba-2930f-24")
 	said, own := map[string]*layers.Routing{}, map[string][]string{}
 	for id, s := range c.read(t, layers.Routes) {
 		said[id] = s.Routing

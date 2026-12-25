@@ -13,6 +13,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"gioui.org/op"
 	"gioui.org/op/clip"
@@ -33,7 +34,8 @@ func (s *shell) exportAs(p *topoPage, format int, set func(e *mapExport)) (strin
 	}
 	s.frame()
 	s.push(&p.out.save)
-	s.settle("the export", func() bool { return slices.Contains(s.said, "Saved to "+fd.path) })
+	// A page of paper is nine million pixels, which the race detector makes long to write.
+	s.settleIn(time.Minute, "the export", func() bool { return slices.Contains(s.said, "Saved to "+fd.path) })
 	b, err := os.ReadFile(fd.path)
 	if err != nil || p.out.open {
 		s.t.Fatalf("exported: %v, still open: %v", err, p.out.open)

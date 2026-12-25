@@ -3,6 +3,7 @@
 package main
 
 import (
+	"errors"
 	"io/fs"
 
 	"SnmpLens/internal/app"
@@ -19,5 +20,5 @@ func webviewReady() bool { return false }
 func webviewKept() bool  { return false }
 
 func runWebview(app.Options, fs.FS, func()) (bool, error) {
-	panic("unreachable: built without the webview")
+	return false, errors.New("this build has no classic window")
 }

@@ -2609,7 +2609,10 @@
       "screenRead": "随问题一起发送，以便理解“这里”或“这台设备”。单击可查看发送的内容。",
       "screenLeave": "不发送屏幕上的内容",
       "screenOff": "不会发送屏幕上的内容",
-      "screenBack": "发送"
+      "screenBack": "发送",
+      "openSheet": "打开此设备的详情",
+      "goOnMap": "在地图上转到此设备",
+      "moreNamed": "另外 {count} 个"
     },
     "agent": {
       "title": "AI 智能体访问",

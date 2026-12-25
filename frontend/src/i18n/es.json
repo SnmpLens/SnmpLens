@@ -2609,7 +2609,10 @@
       "screenRead": "Va con su pregunta, para que se entienda «aquí» o «este dispositivo». Haga clic para leer lo que se envía.",
       "screenLeave": "No enviar lo que hay en pantalla",
       "screenOff": "No se envía lo que hay en pantalla",
-      "screenBack": "Enviarlo"
+      "screenBack": "Enviarlo",
+      "openSheet": "Abrir la ficha de este dispositivo",
+      "goOnMap": "Ir a este dispositivo en el mapa",
+      "moreNamed": "+{count} más"
     },
     "agent": {
       "title": "Acceso de un agente de IA",

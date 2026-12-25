@@ -2609,7 +2609,10 @@
       "screenRead": "Part avec votre question, pour que « ici » ou « cet équipement » soit compris. Cliquez pour lire ce qui est envoyé.",
       "screenLeave": "Ne pas envoyer ce qui est à l’écran",
       "screenOff": "Ce qui est à l’écran n’est pas envoyé",
-      "screenBack": "L’envoyer"
+      "screenBack": "L’envoyer",
+      "openSheet": "Ouvrir la fiche de cet équipement",
+      "goOnMap": "Aller à cet équipement sur la carte",
+      "moreNamed": "+{count} autres"
     },
     "agent": {
       "title": "Accès d’un agent IA",

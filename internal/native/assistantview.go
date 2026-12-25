@@ -319,6 +319,7 @@ func (u *ui) chatView(gtx C, i int) D {
 			rows = append(rows, layout.Rigid(func(gtx C) D { return u.noteView(gtx, e.blocks, j) }))
 		}
 		if !p.answering || i < len(p.entries)-1 {
+			rows = append(rows, layout.Rigid(func(gtx C) D { return u.namesView(gtx, e) }))
 			rows = append(rows, layout.Rigid(func(gtx C) D {
 				return layout.Inset{Top: 6}.Layout(gtx, th.Button(&e.copy, kit.Tertiary, tr.T("common.copy")).WithIcon("copy").Smaller().Layout)
 			}))

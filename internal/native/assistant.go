@@ -69,6 +69,8 @@ type chatEntry struct {
 	// blocks are the answer read as Markdown, readFrom what it was read from.
 	blocks   []noteBlock
 	readFrom string
+	// names are the devices the answer names, looked for once it is whole.
+	names []*namedDevice
 }
 
 type assistantPanel struct {
@@ -210,6 +212,7 @@ func (u *ui) updateAssistant(gtx C) {
 			u.copyAs(gtx, e.text, u.tr.T("native.assistant.title"))
 		}
 	}
+	u.namesUpdate(gtx)
 	u.updateProposals(gtx)
 	if p.focus {
 		p.focus = false
@@ -315,6 +318,9 @@ func (u *ui) assistantSaid(gen int, e assistant.Event) {
 	case assistant.Done, assistant.Ended:
 		p.answering, p.stopping = false, false
 		for _, c := range p.entries {
+			if c.kind == chatAnswer && !c.done {
+				c.names = u.devicesIn(c.text)
+			}
 			c.done = true
 		}
 		if e.Kind == assistant.Ended {

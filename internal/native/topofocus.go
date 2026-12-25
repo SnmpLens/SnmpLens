@@ -92,6 +92,16 @@ func (p *topoPage) isolated() map[string]bool {
 		return nil
 	}
 	o.of = p.groupOf
+	out := p.within(o)
+	if len(out) == 0 {
+		p.only = nil
+		return nil
+	}
+	return out
+}
+
+// within are the devices of a part of the map.
+func (p *topoPage) within(o *isolation) map[string]bool {
 	out := map[string]bool{}
 	switch o.kind {
 	case aloneBehind:
@@ -117,10 +127,6 @@ func (p *topoPage) isolated() map[string]bool {
 				out[l.A], out[l.B] = true, true
 			}
 		}
-	}
-	if len(out) == 0 {
-		p.only = nil
-		return nil
 	}
 	return out
 }
@@ -452,6 +458,17 @@ func (u *ui) focusBar(gtx C, size image.Point) {
 				return th.Label(13, c.Text, text).Wrapped(2).Layout(gtx)
 			}),
 			layout.Rigid(layout.Spacer{Width: 10}.Layout),
+			layout.Rigid(func(gtx C) D {
+				part := p.partNow()
+				if part == nil || p.falls != "" {
+					return D{}
+				}
+				label := tr.T("native.map.ownKeep")
+				if p.ownMap(part) != nil {
+					label = tr.T("native.map.ownOpen")
+				}
+				return layout.Inset{Right: 8}.Layout(gtx, th.Button(&p.keep, kit.Tertiary, label).WithIcon("arrow-right-to-line").Smaller().Layout)
+			}),
 			layout.Rigid(th.Button(&p.barClose, kit.Secondary, tr.T("native.map.showAll")).Smaller().Layout))
 	})
 	call := m.Stop()

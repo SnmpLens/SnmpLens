@@ -3405,7 +3405,17 @@
       "problemsNone": "所有已查询的设备均有响应，没有待确认的告警。",
       "problemsCount": "{count, plural, other {# 个问题}}",
       "problemAt": "第 {at} 个问题，共 {count} 个",
-      "problemKeys": "F8 前往地图上的下一个问题，Shift+F8 返回上一个。"
+      "problemKeys": "F8 前往地图上的下一个问题，Shift+F8 返回上一个。",
+      "behindOf": "{device} 之后",
+      "linksOf": "{device} 的链路",
+      "ownMake": "为其建立地图",
+      "ownOpen": "打开其地图",
+      "ownKeep": "保存为地图",
+      "backTo": "返回 {map}",
+      "backHint": "按 Alt+左箭头也可返回。",
+      "partHint": "此地图是“{map}”的一部分：在那里接入的设备会自动出现在这里。设备的位置、分组和图层各自独立。",
+      "partGone": "此地图所显示的内容已不在“{map}”上。",
+      "deleteAskAll": "删除“{name}”及由其建立的 {count} 张地图，连同其中设备的位置？"
     },
     "simnet": {
       "title": "网络",

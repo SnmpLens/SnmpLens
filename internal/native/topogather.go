@@ -74,8 +74,7 @@ type mapBook struct {
 
 // takeBook reads the target list, when the devices are gathered by what it says.
 func (p *topoPage) takeBook(book *app.TargetBook) {
-	by := p.shown().Group
-	if by != bySite && by != byTargets {
+	if m := p.shown(); m.Group != bySite && m.Group != byTargets && !m.partBy(p, bySite) && !m.partBy(p, byTargets) {
 		return
 	}
 	now := mapBook{sites: map[string]string{}, in: map[string]string{}, names: map[string]string{}}
@@ -103,26 +102,35 @@ func (p *topoPage) ofTarget(id string, said map[string]string) string {
 	return ""
 }
 
-// gather sorts the devices of a map into what its outlines are drawn around.
-func (p *topoPage) gather(g *topology.Graph) {
+// gather sorts the devices of a map into what its outlines are drawn around. whole
+// is all there is, of which g may be a part: where a device is, is read from what
+// all the others say.
+func (p *topoPage) gather(g, whole *topology.Graph, by string) {
 	p.groups, p.sites = nil, nil
-	switch p.shown().Group {
+	switch by {
 	case byNetwork:
 		for _, n := range p.nets {
 			p.groups = append(p.groups, mapGroup{key: n.Prefix, guessed: n.Assumed, nodes: n.Nodes})
 		}
 	case bySite:
 		written := map[string]string{}
-		for i := range g.Nodes {
-			written[g.Nodes[i].ID] = p.ofTarget(g.Nodes[i].ID, p.book.sites)
+		for i := range whole.Nodes {
+			written[whole.Nodes[i].ID] = p.ofTarget(whole.Nodes[i].ID, p.book.sites)
 		}
 		var found []topology.Group
-		found, p.sites = topology.Sites(g, written)
+		found, p.sites = topology.Sites(whole, written)
+		on := map[string]bool{}
+		for i := range g.Nodes {
+			on[g.Nodes[i].ID] = true
+		}
 		for _, o := range found {
+			if o.Nodes = slices.DeleteFunc(o.Nodes, func(id string) bool { return !on[id] }); len(o.Nodes) == 0 {
+				continue
+			}
 			p.groups = append(p.groups, mapGroup{key: mapKey(bySite, o.Key), name: o.Name, around: o.Around, guessed: o.Around != "", nodes: o.Nodes})
 		}
 	case byVLAN:
-		p.gatherBy(g, vlansOfDevices(g, p.core))
+		p.gatherBy(g, by, vlansOfDevices(g, p.core))
 		for i := range p.groups {
 			_, id := cutKey(p.groups[i].key)
 			n, _ := strconv.Atoi(id)
@@ -131,25 +139,22 @@ func (p *topoPage) gather(g *topology.Graph) {
 			}
 		}
 	case bySwitch:
-		if p.shown().Core {
-			break // each would be alone in its own
-		}
 		on := foldOf(g, p.tree, p.core, nil)
 		for _, id := range slices.Collect(maps.Values(on)) {
 			on[id] = id
 		}
-		p.gatherBy(g, on)
+		p.gatherBy(g, by, on)
 		for i := range p.groups {
 			_, p.groups[i].around = cutKey(p.groups[i].key)
 		}
 	case byRole:
-		p.gatherBy(g, rolesOf(g, p.tree, p.core))
+		p.gatherBy(g, by, rolesOf(g, p.tree, p.core))
 	case byTargets:
 		in := map[string]string{}
 		for i := range g.Nodes {
 			in[g.Nodes[i].ID] = p.ofTarget(g.Nodes[i].ID, p.book.in)
 		}
-		p.gatherBy(g, in)
+		p.gatherBy(g, by, in)
 		for i := range p.groups {
 			_, id := cutKey(p.groups[i].key)
 			p.groups[i].name = p.book.names[id]
@@ -167,7 +172,7 @@ func (p *topoPage) gather(g *topology.Graph) {
 
 // gatherBy makes the groups of what is said of each device, in the order of the
 // map.
-func (p *topoPage) gatherBy(g *topology.Graph, of map[string]string) {
+func (p *topoPage) gatherBy(g *topology.Graph, by string, of map[string]string) {
 	at := map[string]int{}
 	for i := range g.Nodes {
 		id := g.Nodes[i].ID
@@ -179,7 +184,7 @@ func (p *topoPage) gatherBy(g *topology.Graph, of map[string]string) {
 		if !ok {
 			j = len(p.groups)
 			at[in] = j
-			p.groups = append(p.groups, mapGroup{key: mapKey(p.shown().Group, in)})
+			p.groups = append(p.groups, mapGroup{key: mapKey(by, in)})
 		}
 		p.groups[j].nodes = append(p.groups[j].nodes, id)
 	}
@@ -395,6 +400,7 @@ func (u *ui) groupDetails(key string) []layout.Widget {
 		if w := u.foldButton(key); w != nil {
 			parts = append(parts, w)
 		}
+		parts = append(parts, u.ownButton(key))
 		return kit.Flow(gtx, 8, parts...)
 	})
 	add(10, u.groupStates(o))

@@ -3405,7 +3405,17 @@
       "problemsNone": "Every device asked answers, and no alert is waiting.",
       "problemsCount": "{count, plural, one {# problem} other {# problems}}",
       "problemAt": "Problem {at} of {count}",
-      "problemKeys": "F8 goes to the next problem of the map, Shift+F8 to the one before."
+      "problemKeys": "F8 goes to the next problem of the map, Shift+F8 to the one before.",
+      "behindOf": "Behind {device}",
+      "linksOf": "Links of {device}",
+      "ownMake": "Make a map of it",
+      "ownOpen": "Open its map",
+      "ownKeep": "Keep as a map",
+      "backTo": "Back to {map}",
+      "backHint": "Alt+Left goes back too.",
+      "partHint": "This map is a part of “{map}”: what is plugged in there is on it by itself. Its places, its groups and its layers are its own.",
+      "partGone": "What this map shows is no longer on “{map}”.",
+      "deleteAskAll": "Delete “{name}”, and {count, plural, one {the map made from it} other {the # maps made from it}}, with the places of their devices?"
     },
     "simnet": {
       "title": "Networks",

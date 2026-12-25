@@ -97,6 +97,7 @@ func (u *ui) deviceMenu(n *topology.Node) {
 	m.add("eye", tr.T("native.map.isolateLinks"), func(gtx C) { p.isolate(isolation{kind: aloneLinks, id: id}) })
 	if behind := len(p.tree.under(id)) - 1; behind > 0 && p.tree.up[id] != "" {
 		m.add("eye", tr.T("native.map.isolateBehind", "count", behind), func(gtx C) { p.isolate(isolation{kind: aloneBehind, id: id}) })
+		u.partEntry(partBehind, id)
 	}
 	if p.only != nil {
 		m.add("maximize", tr.T("native.map.showAll"), func(gtx C) { p.showAll(gtx.Now) })
@@ -198,6 +199,7 @@ func (u *ui) groupMenu(key string) {
 	if p.only != nil {
 		m.add("maximize", tr.T("native.map.showAll"), func(gtx C) { p.showAll(gtx.Now) })
 	}
+	u.partEntry(partGroup, key)
 	u.foldEntry(m, key)
 	m.rule()
 	if !u.anon.on {
@@ -216,6 +218,10 @@ func (u *ui) backgroundMenu() {
 	m, tr := &p.menu, u.tr
 	if p.only != nil || p.falls != "" {
 		m.add("maximize", tr.T("native.map.showAll"), func(gtx C) { p.showAll(gtx.Now) })
+		m.rule()
+	}
+	if way := p.lineage(p.shown()); len(way) > 1 {
+		m.add("chevron-left", tr.T("native.map.backTo", "map", u.mapName(way[len(way)-2])), func(gtx C) { p.toParent() })
 		m.rule()
 	}
 	if p.shown().Core {

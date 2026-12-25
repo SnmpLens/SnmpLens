@@ -3405,7 +3405,17 @@
       "problemsNone": "Tous les équipements interrogés répondent, et aucune alerte n’attend.",
       "problemsCount": "{count, plural, one {# problème} other {# problèmes}}",
       "problemAt": "Problème {at} sur {count}",
-      "problemKeys": "F8 va au problème suivant de la carte, Maj+F8 au précédent."
+      "problemKeys": "F8 va au problème suivant de la carte, Maj+F8 au précédent.",
+      "behindOf": "Derrière {device}",
+      "linksOf": "Liens de {device}",
+      "ownMake": "En faire une carte",
+      "ownOpen": "Ouvrir sa carte",
+      "ownKeep": "Garder comme carte",
+      "backTo": "Retour à {map}",
+      "backHint": "Alt+Gauche revient aussi.",
+      "partHint": "Cette carte est une partie de « {map} » : ce qui est branché là-bas y apparaît de lui-même. La place des équipements, les regroupements et les couches lui sont propres.",
+      "partGone": "Ce que montre cette carte n’est plus sur « {map} ».",
+      "deleteAskAll": "Supprimer « {name} », et {count, plural, one {la carte qui en est tirée} other {les # cartes qui en sont tirées}}, avec la place de leurs équipements ?"
     },
     "simnet": {
       "title": "Réseaux",

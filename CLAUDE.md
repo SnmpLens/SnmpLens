@@ -1357,6 +1357,12 @@ the bubble. Its devices keep their places in `Spots`, moved with it (`followFold
 pointer a bubble is its GROUP and never a device (`nodeAt`). The map's keys are function keys (`mapKey`: F8 the next problem, F9 a
 fold), since a letter with no focus filter also arrives while a field is typed in.
 
+**A map may be a part of another** (`topochild.go`, `design/linked-maps.md`): it keeps which part, never which devices, and
+`partOf` finds them on the graph of the map it comes from at every `redraw`, before the layers are drawn, which are then cut
+to it (`cutOut`). `devicesOf` answers for the map shown alone when that is a part. What decides who is on it is the whole
+map's: `Told`, `HideHeard`, `Followed`, and the whole graph for the sites, since where a device is is read from the others.
+What asks for the map's settings asks `lineage(m)[0]` for those.
+
 **The networks are found from the addresses** (`topology.Networks`, `toponets.go`, `topogroups.go`). A device is in the network
 of the address it is ASKED at, or heard at, by its own mask, else the narrowest one another device gave around it, else a
 /24 or /64 marked `Assumed`; one asked at loopback, as the simulator's are, goes by its own addresses, and among several by the

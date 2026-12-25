@@ -3405,7 +3405,17 @@
       "problemsNone": "Todos los equipos consultados responden y no hay alertas pendientes.",
       "problemsCount": "{count, plural, one {# problema} other {# problemas}}",
       "problemAt": "Problema {at} de {count}",
-      "problemKeys": "F8 va al siguiente problema del mapa, Mayús+F8 al anterior."
+      "problemKeys": "F8 va al siguiente problema del mapa, Mayús+F8 al anterior.",
+      "behindOf": "Detrás de {device}",
+      "linksOf": "Enlaces de {device}",
+      "ownMake": "Hacer un mapa con ello",
+      "ownOpen": "Abrir su mapa",
+      "ownKeep": "Guardar como mapa",
+      "backTo": "Volver a {map}",
+      "backHint": "Alt+Izquierda también vuelve.",
+      "partHint": "Este mapa es una parte de «{map}»: lo que se conecta allí aparece aquí por sí solo. La posición de los equipos, los grupos y las capas son propios.",
+      "partGone": "Lo que muestra este mapa ya no está en «{map}».",
+      "deleteAskAll": "¿Eliminar «{name}», y {count, plural, one {el mapa hecho a partir de él} other {los # mapas hechos a partir de él}}, con la posición de sus equipos?"
     },
     "simnet": {
       "title": "Redes",

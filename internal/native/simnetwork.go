@@ -488,6 +488,7 @@ func (p *topoPage) forgetSimulated(n *simNetwork) {
 		m.Devices = slices.DeleteFunc(m.Devices, func(t string) bool { return gone[t] })
 		return had > 0 && len(m.Devices) == 0
 	})
+	p.doc.Maps = readParts(p.doc.Maps) // nor what was made from them
 	if len(p.doc.Maps) == 0 {
 		p.doc.Maps = []*netMap{{ID: "1"}}
 	}

@@ -247,6 +247,10 @@ func (u *ui) layersUpdate(gtx C) {
 	p.layerClicks(gtx)
 	u.machinesUpdate(gtx)
 	u.vpnLayerUpdate(gtx)
+	if p.stale {
+		gtx.Execute(op.InvalidateCmd{}) // whom to ask is what is about to be drawn
+		return
+	}
 	if !slices.ContainsFunc(mapLayerList, func(y mapLayer) bool { return y.every > 0 && m.reads(y.id) }) || p.graph == nil || !p.adopted || p.reading != nil || p.askNow == m.ID || l.stop != nil {
 		return
 	}
@@ -407,6 +411,7 @@ func (l *mapLayers) forgetCounts() { clear(l.counts); clear(l.rates) }
 // the order they were asked in.
 func (p *topoPage) drawLayers(g *topology.Graph, devices, at []string) {
 	m := p.shown()
+	heard := !p.lineage(m)[0].HideHeard
 	if m.layer(layers.Links) {
 		topology.AddCables(g, saidOf(p, devices, at, func(k *mapSeen) (*layers.Ports, int) {
 			if k.Ports == nil {
@@ -416,12 +421,7 @@ func (p *topoPage) drawLayers(g *topology.Graph, devices, at []string) {
 		}))
 	}
 	if p.vlans = nil; m.reads(layers.Vlans) {
-		said := saidOf(p, devices, at, func(k *mapSeen) (*layers.VLANs, int) {
-			if k.VLANs == nil {
-				return nil, 0
-			}
-			return k.VLANs, len(k.VLANs.Ports)
-		})
+		said := saidOf(p, devices, at, saidVLANs)
 		topology.AddVLANs(g, said)
 		p.vlans = topology.VLANsOf(g, said)
 	}
@@ -441,7 +441,7 @@ func (p *topoPage) drawLayers(g *topology.Graph, devices, at []string) {
 				return nil, 0
 			}
 			return k.VPN, len(k.VPN.Lines)
-		}), p.addresses, !m.HideHeard)
+		}), p.addresses, heard)
 	}
 	// Last: a provider's router may be what a tunnel leads to.
 	if p.routing, p.shared, p.speak = nil, nil, nil; m.layer(layers.Routes) {
@@ -451,7 +451,7 @@ func (p *topoPage) drawLayers(g *topology.Graph, devices, at []string) {
 			}
 			return k.Routing, len(k.Routing.Sessions) + len(k.Routing.Shared)
 		})
-		topology.AddSessions(g, p.routing, p.addresses, !m.HideHeard)
+		topology.AddSessions(g, p.routing, p.addresses, heard)
 		p.speak, p.shared = speakersOf(g), topology.GatewaysOf(g, p.routing)
 	}
 	if p.served, p.services = nil, nil; m.layer(layers.Served) {
@@ -461,7 +461,7 @@ func (p *topoPage) drawLayers(g *topology.Graph, devices, at []string) {
 			}
 			return k.Services, len(k.Services.Asks) + len(k.Services.Gives)
 		})
-		p.services = topology.AddServices(g, p.served, p.addresses, p.own, !m.HideHeard)
+		p.services = topology.AddServices(g, p.served, p.addresses, p.own, heard)
 	}
 	if p.plugged.found, p.plugged.on = nil, nil; m.layer(layers.Plugged) {
 		p.drawMachines(g, devices, at)
@@ -474,7 +474,7 @@ func saidOf[T any](p *topoPage, devices, at []string, of func(*mapSeen) (*T, int
 	said, long := map[string]*T{}, map[string]int{}
 	for i, id := range at {
 		k := p.seen[devices[i]]
-		if k == nil {
+		if k == nil || p.part != nil && !p.part[id] {
 			continue
 		}
 		if t, n := of(k); t != nil && (said[id] == nil || n > long[id]) {

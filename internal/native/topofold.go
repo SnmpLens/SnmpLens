@@ -669,13 +669,17 @@ func (u *ui) foldUpdate(gtx C) {
 
 // mapKeys are what the map answers to on the keyboard: function keys, which are
 // nothing that is typed in a field.
-var mapKeys = []event.Filter{key.Filter{Name: key.NameF8, Optional: key.ModShift}, key.Filter{Name: key.NameF9, Optional: key.ModShift}}
+var mapKeys = []event.Filter{key.Filter{Name: key.NameF8, Optional: key.ModShift}, key.Filter{Name: key.NameF9, Optional: key.ModShift}, backKey}
 
 // mapKey does what one of them asks for, when the map is what is looked at.
 func (u *ui) mapKey(gtx C, e key.Event) bool {
 	p := &u.network.topo
-	if e.Name != key.NameF8 && e.Name != key.NameF9 || tabs[u.tab.Selected].id != tabNetwork || u.network.view.Selected != netTopology || p.graph == nil {
+	back := e.Name == backKey.Name && e.Modifiers.Contain(backKey.Required)
+	if e.Name != key.NameF8 && e.Name != key.NameF9 && !back || tabs[u.tab.Selected].id != tabNetwork || u.network.view.Selected != netTopology || p.graph == nil {
 		return false
+	}
+	if back {
+		return p.toParent()
 	}
 	if e.Name == key.NameF8 {
 		step := 1

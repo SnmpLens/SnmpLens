@@ -40,6 +40,7 @@ type topoPage struct {
 	mapCore
 	mapFolds
 	mapTour
+	mapChildren
 	mapFocus
 	motion mapMotion
 	marks  mapMarks
@@ -216,6 +217,9 @@ func (u *ui) topoView(gtx C) D {
 	m := p.shown()
 	gap := layout.Spacer{Height: 10}.Layout
 	parts := []layout.Widget{u.mapToolbar}
+	if m.Part != nil {
+		parts = append(parts, gap, u.crumbBar)
+	}
 	if p.open {
 		parts = append(parts, gap, u.mapSetup)
 	}
@@ -240,7 +244,11 @@ func (u *ui) topoView(gtx C) D {
 	}
 	canvas := -1
 	if len(p.all.Nodes) == 0 {
-		parts = append(parts, gap, card(tr.T("native.map.noDevices")))
+		why := tr.T("native.map.noDevices")
+		if m.Part != nil {
+			why = tr.T("native.map.partGone", "map", u.mapName(p.lineage(m)[0]))
+		}
+		parts = append(parts, gap, card(why))
 	} else {
 		canvas = len(parts) + 3
 		parts = append(parts, gap, u.mapLegend, gap, u.topoCanvas,
@@ -285,6 +293,9 @@ func (u *ui) mapToolbar(gtx C) D {
 	names := make([]string, len(p.doc.Maps))
 	for i, m := range p.doc.Maps {
 		names[i] = u.mapName(m)
+		if p.choice.Open() {
+			names[i] = strings.Repeat("    ", len(p.lineage(m))-1) + names[i] // under the one it is a part of
+		}
 	}
 	words := []string{tr.T("native.operations.refreshOff")}
 	for _, d := range mapPeriods[1:] {
@@ -414,7 +425,11 @@ func (u *ui) mapSetup(gtx C) D {
 		if p.removing {
 			return kit.Flow(gtx, 10,
 				func(gtx C) D {
-					return layout.Inset{Top: 7}.Layout(gtx, th.Label(13, c.Text, tr.T("native.map.deleteAsk", "name", u.mapName(p.shown()))).Wrapped(3).Layout)
+					ask := tr.T("native.map.deleteAsk", "name", u.mapName(p.shown()))
+					if n := len(p.descendants(p.shown())); n > 0 {
+						ask = tr.T("native.map.deleteAskAll", "name", u.mapName(p.shown()), "count", n)
+					}
+					return layout.Inset{Top: 7}.Layout(gtx, th.Label(13, c.Text, ask).Wrapped(3).Layout)
 				},
 				th.Button(&p.yes, kit.Danger, tr.T("common.delete")).Layout,
 				th.Button(&p.no, kit.Secondary, tr.T("common.cancel")).Layout)
@@ -423,13 +438,31 @@ func (u *ui) mapSetup(gtx C) D {
 			func(gtx C) D {
 				gtx.Constraints.Max.X = min(gtx.Constraints.Max.X, gtx.Dp(260))
 				gtx.Constraints.Min.X = gtx.Constraints.Max.X
-				return th.Field(&p.name, tr.T("native.map.first")).Layout(gtx)
+				hint := tr.T("native.map.first")
+				if m := p.shown(); m.Part != nil {
+					hint = u.partName(m)
+				}
+				return th.Field(&p.name, hint).Layout(gtx)
 			},
 			th.Button(&p.add, kit.Tertiary, tr.T("native.map.new")).WithIcon("plus").Off(len(p.doc.Maps) >= maxMaps).Layout,
-			th.Button(&p.remove, kit.Tertiary, tr.T("native.map.delete")).WithIcon("trash-2").Off(len(p.doc.Maps) < 2).Layout)
+			th.Button(&p.remove, kit.Tertiary, tr.T("native.map.delete")).WithIcon("trash-2").Off(!p.removable(p.shown())).Layout)
 	}
 	pictures := append([]string{tr.T("native.map.noPicture")}, p.pictures...)
+	drawing := line(tr.T("native.map.drawing"), th.Checkbox(&p.moves, tr.T("native.map.animate")).Layout)
+	picture := line(tr.T("native.map.picture"), hinted(func(gtx C) D {
+		return kit.Flow(gtx, 10, th.Select(&p.picture, pictures...).Wide(240).Layout,
+			th.Button(&p.addPicture, kit.Tertiary, tr.T("native.map.addPicture")).WithIcon("image").Layout)
+	}, tr.T("native.map.pictureHint")))
 	return th.Card(gtx, 14, func(gtx C) D {
+		if m := p.shown(); m.Part != nil {
+			return u.rows(gtx, 12,
+				line(tr.T("native.map.name"), named),
+				line(tr.T("native.map.devices"), func(gtx C) D {
+					way := p.lineage(m)
+					return layout.Inset{Top: 7}.Layout(gtx, th.Label(13, c.Muted, tr.T("native.map.partHint", "map", u.mapName(way[len(way)-2]))).Wrapped(4).Layout)
+				}),
+				drawing, picture)
+		}
 		return u.rows(gtx, 12,
 			line(tr.T("native.map.name"), named),
 			line(tr.T("native.map.devices"), func(gtx C) D { return u.targetPickView(gtx, &p.seeds, u.network.book, p.targets, p.labels) }),
@@ -439,12 +472,7 @@ func (u *ui) mapSetup(gtx C) D {
 				})
 			}, followed)),
 			line(tr.T("native.map.links"), hinted(th.Checkbox(&p.tables, tr.T("native.map.showTables")).Layout, tr.T("native.map.tablesHint"))),
-			line(tr.T("native.map.drawing"), th.Checkbox(&p.moves, tr.T("native.map.animate")).Layout),
-			line(tr.T("native.map.picture"), hinted(func(gtx C) D {
-				return kit.Flow(gtx, 10, th.Select(&p.picture, pictures...).Wide(240).Layout,
-					th.Button(&p.addPicture, kit.Tertiary, tr.T("native.map.addPicture")).WithIcon("image").Layout)
-			}, tr.T("native.map.pictureHint"))),
-		)
+			drawing, picture)
 	})
 }
 

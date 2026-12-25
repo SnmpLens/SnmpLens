@@ -699,7 +699,7 @@ func (p *topoPage) readable() float64 {
 // followed nor silent when they were.
 func (p *topoPage) toFollow() int {
 	m, n := p.shown(), 0
-	if m.Depth >= everyHop || p.walked[m.ID].IsZero() {
+	if m.Part != nil || m.Depth >= everyHop || p.walked[m.ID].IsZero() {
 		return 0
 	}
 	for i := range p.all.Nodes {
@@ -839,6 +839,9 @@ func (u *ui) netDetails(prefix string) []layout.Widget {
 			}
 			if w := u.foldButton(prefix); w != nil {
 				parts = append(parts, w)
+			}
+			if p.groupAt[prefix] != nil {
+				parts = append(parts, u.ownButton(prefix))
 			}
 			if can {
 				parts = append(parts, th.Button(&p.search, kit.Tertiary, tr.T("network.discovery")).WithIcon("search").Smaller().Layout,

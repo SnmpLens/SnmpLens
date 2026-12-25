@@ -3405,7 +3405,17 @@
       "problemsNone": "Alle abgefragten Geräte antworten, und kein Alarm ist offen.",
       "problemsCount": "{count, plural, one {# Problem} other {# Probleme}}",
       "problemAt": "Problem {at} von {count}",
-      "problemKeys": "F8 springt zum nächsten Problem der Karte, Umschalt+F8 zum vorherigen."
+      "problemKeys": "F8 springt zum nächsten Problem der Karte, Umschalt+F8 zum vorherigen.",
+      "behindOf": "Hinter {device}",
+      "linksOf": "Verbindungen von {device}",
+      "ownMake": "Eigene Karte daraus machen",
+      "ownOpen": "Eigene Karte öffnen",
+      "ownKeep": "Als Karte behalten",
+      "backTo": "Zurück zu {map}",
+      "backHint": "Alt+Links führt ebenfalls zurück.",
+      "partHint": "Diese Karte ist ein Teil von „{map}“: Was dort angeschlossen wird, erscheint hier von selbst. Anordnung, Gruppen und Ebenen sind ihre eigenen.",
+      "partGone": "Was diese Karte zeigt, ist nicht mehr auf „{map}“.",
+      "deleteAskAll": "„{name}“ löschen, und {count, plural, one {die daraus erstellte Karte} other {die # daraus erstellten Karten}}, samt der Anordnung ihrer Geräte?"
     },
     "simnet": {
       "title": "Netze",

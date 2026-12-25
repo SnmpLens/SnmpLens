@@ -53,7 +53,7 @@ const (
 )
 
 const (
-	maxMaps    = 32
+	maxMaps    = 64
 	maxMapName = 60
 	// maxSpots bounds the places a map remembers, those of devices no longer
 	// on it included.
@@ -89,6 +89,9 @@ type netMap struct {
 	ID string `json:"id"`
 	// Name is empty for the first map until it is given one.
 	Name string `json:"name,omitempty"`
+	// Part is what of another map this one is, nil for a whole one. Which devices
+	// are on it is then that map's to say, and Some to HideHeard are of no use.
+	Part *childPart `json:"part,omitempty"`
 	// Some says that Devices are the only ones; without it, every target is on
 	// the map, those added later too.
 	Some    bool     `json:"some,omitempty"`
@@ -166,7 +169,7 @@ func readNetMaps(raw string) netMaps {
 		ids[m.ID] = true
 		return false
 	})
-	d.Maps = d.Maps[:min(len(d.Maps), maxMaps)]
+	d.Maps = readParts(d.Maps[:min(len(d.Maps), maxMaps)])
 	for prefix, name := range d.Names {
 		if name = cutName(name); name == "" || len(d.Names) > maxNetworks {
 			delete(d.Names, prefix)
@@ -425,6 +428,9 @@ func (u *ui) keepMaps(gtx C) {
 
 // devicesOf are the devices of a map, in the order of the targets.
 func (p *topoPage) devicesOf(m *netMap) []string {
+	if m.Part != nil {
+		return slices.Clone(p.partAsks) // the map shown: no other is asked about
+	}
 	if !m.Some {
 		return slices.Clone(p.targets)
 	}
@@ -459,6 +465,7 @@ func (u *ui) topoUpdate(gtx C, book *app.TargetBook) {
 	if p.graph != nil {
 		u.foldUpdate(gtx)
 		u.tourUpdate(gtx)
+		u.childUpdate(gtx)
 	}
 	u.focusUpdate(gtx)
 	if p.graph != nil {
@@ -478,7 +485,7 @@ func (u *ui) topoUpdate(gtx C, book *app.TargetBook) {
 	n := p.byID[p.selected]
 	if p.addTarget.Clicked(gtx) && n != nil && n.Address != "" {
 		u.addFound(n.Address, "")
-		if m := p.shown(); m.Some {
+		if m := p.lineage(p.shown())[0]; m.Some {
 			m.Devices = append(m.Devices, n.Address)
 			p.loadSetup()
 			p.mapChanged(m)
@@ -540,10 +547,12 @@ func (p *topoPage) showMap(m *netMap) {
 	p.layers.giveUp()
 	p.layers.forgetCounts()
 	p.doc.Shown = m.ID
+	p.asOf(m)
 	p.loadSetup()
 	p.choose(chosen{})
-	p.only, p.falls, p.opened = nil, "", nil
+	p.only, p.falls, p.opened, p.partAsks = nil, "", nil, nil
 	p.drag, p.stale, p.fresh, p.placedIn = nil, true, true, nil
+	p.toFit = m.Part != nil // its drawing is as large as what shows it, however few they are
 	p.touch(0)
 }
 
@@ -662,11 +671,14 @@ func (u *ui) mapSetupUpdate(gtx C) {
 	if p.no.Clicked(gtx) {
 		p.removing = false
 	}
-	if p.yes.Clicked(gtx) && p.removing && len(p.doc.Maps) > 1 {
-		i := slices.Index(p.doc.Maps, m)
-		p.doc.Maps = slices.Delete(p.doc.Maps, i, i+1)
-		p.showMap(p.doc.Maps[max(0, i-1)])
+	if p.yes.Clicked(gtx) && p.removing && p.removable(m) {
+		p.dropMap(m)
 	}
+}
+
+// removable says that a map is left once one is taken away with those made from it.
+func (p *mapsState) removable(m *netMap) bool {
+	return len(p.doc.Maps) > 1+len(p.descendants(m))
 }
 
 func (p *mapsState) nextMapID() string {
@@ -721,8 +733,9 @@ func (u *ui) addMapPicture() {
 func (p *topoPage) redraw() {
 	p.stale = false
 	m := p.shown()
-	devices := p.devicesOf(m)
-	for _, f := range m.Followed {
+	from := p.lineage(m)[0] // whose devices it is made of
+	devices := p.devicesOf(from)
+	for _, f := range from.Followed {
 		if !slices.Contains(devices, f) {
 			devices = append(devices, f)
 		}
@@ -734,7 +747,7 @@ func (p *topoPage) redraw() {
 		}
 		seen[i].Address = address
 		seen[i].Silent = p.answers[address] != ""
-		if m.Told {
+		if from.Told {
 			seen[i].Behind = nil
 		}
 	}
@@ -745,14 +758,24 @@ func (p *topoPage) redraw() {
 		p.addresses[id] = append(append(p.addresses[id], seen[i].Address), seen[i].Addresses...)
 		p.was[id] = append(p.was[id], seen[i].HeardAs()...)
 	}
-	if m.HideHeard {
+	if from.HideHeard {
 		g.Nodes = slices.DeleteFunc(g.Nodes, func(n topology.Node) bool { return !n.Managed })
 		g.Links = slices.DeleteFunc(g.Links, func(l topology.Link) bool { return p.asked[l.A] == nil || p.asked[l.B] == nil })
 	}
-	p.drawLayers(&g, devices, at)
 	p.sortNetworks(g, seen, at)
+	p.part = p.partOf(m, g, devices, at)
+	p.drawLayers(&g, devices, at)
+	p.sortNetworks(g, seen, at) // with whoever the layers lead to
+	whole := g
+	if p.part != nil {
+		p.cutOut(&g)
+	}
 	p.rank(&g)
-	p.gather(&g)
+	by := m.Group
+	if by == bySwitch && m.Core {
+		by = byNothing // each would be alone in its own
+	}
+	p.gather(&g, &whole, by)
 	if !m.layer(layers.Vlans) {
 		for i := range g.Links {
 			g.Links[i].VLANs = nil // read for what they are gathered by, and not drawn
@@ -923,7 +946,7 @@ func (u *ui) mapRounds(gtx C) {
 // those that answer walked. asked is one the person asked for.
 func (u *ui) readMap(m *netMap, devices []string, links, asked bool) {
 	p := &u.network.topo
-	if !links {
+	if !links && m.Part == nil {
 		for _, f := range m.Followed {
 			if !slices.Contains(devices, f) {
 				devices = append(devices, f)
@@ -939,7 +962,8 @@ func (u *ui) readMap(m *netMap, devices []string, links, asked bool) {
 		p.plugged.forget()
 	}
 	ask := app.MapRound{Devices: devices, Links: links, Hops: m.Depth,
-		Tables: links && !m.Told && (asked || time.Since(p.tabled[m.ID]) >= tablesEvery), Except: slices.Sorted(maps.Keys(p.unanswered[m.ID]))}
+		// A few of the switches would put what hangs from the others on them.
+		Tables: links && !m.Told && m.Part == nil && (asked || time.Since(p.tabled[m.ID]) >= tablesEvery), Except: slices.Sorted(maps.Keys(p.unanswered[m.ID]))}
 	if m.Depth == everyHop {
 		ask.Hops = app.EveryHop
 	}
@@ -985,8 +1009,12 @@ func (p *topoPage) took(id string, r app.MapReading) {
 			p.seen[address] = &mapSeen{k.Sighting, now, k.Said}
 		}
 	}
+	if m := p.mapByID(id); m != nil && moved {
+		for _, o := range p.lineage(m) {
+			p.moved[o.ID] = true // theirs are the same devices
+		}
+	}
 	if !r.Walked {
-		p.moved[id] = p.moved[id] || moved
 		p.stale = true
 		return
 	}
@@ -996,6 +1024,11 @@ func (p *topoPage) took(id string, r app.MapReading) {
 	}
 	m := p.doc.Maps[i]
 	devices, followed := p.devicesOf(m), m.Followed
+	if m.Part != nil {
+		for _, s := range r.Seen {
+			devices = append(devices, s.Address)
+		}
+	}
 	m.Followed = nil
 	if p.unanswered[id] == nil {
 		p.unanswered[id] = map[string]string{}
@@ -1150,6 +1183,9 @@ func (p *topoPage) nameOf(n *topology.Node, a *anonymizer) string {
 // mapName is a map's name as written, the first having one before it is given
 // any.
 func (u *ui) mapName(m *netMap) string {
+	if m.Name == "" && m.Part != nil {
+		return u.partName(m)
+	}
 	return cmp.Or(m.Name, u.tr.T("native.map.first"))
 }
 
@@ -1158,7 +1194,11 @@ func (u *ui) exportMap() {
 	p := &u.network.topo
 	m := p.shown()
 	save := func(picture string) {
-		name := strings.Trim(notFileChars.ReplaceAllString(m.Name, "-"), "-.")
+		called := m.Name
+		if m.Part != nil {
+			called = u.mapName(m)
+		}
+		name := strings.Trim(notFileChars.ReplaceAllString(called, "-"), "-.")
 		u.saveExport(export{name: cmp.Or(name, "network-map") + ".svg", filter: svgFilter, data: []byte(u.svgOf(u.th.C, picture))})
 	}
 	if pic := u.picture(m.Picture); pic == nil || !pic.ready {

@@ -25,7 +25,10 @@ type Family struct {
 type Source struct {
 	Name    string
 	Columns []string
-	entry   string
+	// Brief are those a Summary is made of, none when it needs nothing of the
+	// table.
+	Brief []string
+	entry string
 	// read turns a row into what the table gains, false for one that says
 	// nothing.
 	read func(t *Table, r row) bool
@@ -54,6 +57,14 @@ func source(name, entry string, read func(*Table, row) bool, columns ...int) Sou
 	return s
 }
 
+// brief names the columns a Summary needs.
+func brief(s Source, columns ...int) Source {
+	for _, c := range columns {
+		s.Brief = append(s.Brief, s.entry+strconv.Itoa(c))
+	}
+	return s
+}
+
 func older(s Source, instead string) Source {
 	s.instead = instead
 	return s
@@ -78,17 +89,18 @@ const (
 // Families are the makes read, each table after those its rows belong to.
 var Families = []Family{
 	{Name: "Cisco", Root: ciscoRoot, UpOnly: true, Sources: []Source{
-		source("cikeTunnelTable", cikeTunnel, readCiscoIKE, 2, 3, 4, 6, 7, 8, 10, 11, 12, 13, 14, 15, 16, 18, 19, 20, 21, 27, 28, 29, 35),
-		source("cipSecTunnelTable", cipSecTunnel, readCiscoTunnel, 2, 4, 5, 6, 7, 8, 9, 10, 13, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25,
-			26, 27, 28, 32, 33, 34, 36, 38, 39, 40, 41, 45, 46, 48, 50, 51),
-		source("cipSecEndPtTable", cipSecEndPt, readCiscoEndPoint, 3, 4, 5, 6, 7, 9, 10, 11, 13),
+		brief(source("cikeTunnelTable", cikeTunnel, readCiscoIKE, 2, 3, 4, 6, 7, 8, 10, 11, 12, 13, 14, 15, 16, 18, 19, 20, 21, 27, 28, 29, 35),
+			4, 6, 7, 8, 16, 35),
+		brief(source("cipSecTunnelTable", cipSecTunnel, readCiscoTunnel, 2, 4, 5, 6, 7, 8, 9, 10, 13, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25,
+			26, 27, 28, 32, 33, 34, 36, 38, 39, 40, 41, 45, 46, 48, 50, 51), 2, 4, 5, 10, 26, 27, 28, 39, 40, 41, 51),
+		brief(source("cipSecEndPtTable", cipSecEndPt, readCiscoEndPoint, 3, 4, 5, 6, 7, 9, 10, 11, 13), 3, 4, 5, 6, 7, 9, 10, 11, 13),
 		source("cipSecSpiTable", cipSecSpi, readCiscoSPI, 2, 3, 4, 5),
 	}},
 	{Name: "Fortinet", Root: fortinetRoot, Sources: []Source{
-		source("fgVpn2TunTable", fgVpn2Tun, readFortinetTunnel(fortinetTunnel2), fortinetTunnel2.columns()...),
-		older(source("fgVpnTunTable", fgVpnTun, readFortinetTunnel(fortinetTunnel1), fortinetTunnel1.columns()...), "fgVpn2TunTable"),
-		source("fgVpn2DialupTable", fgVpn2Dialup, readFortinetDialup2, 3, 4, 5, 7, 9, 11, 13, 14, 15, 16, 17),
-		older(source("fgVpnDialupTable", fgVpnDialup, readFortinetDialup, 2, 3, 4, 5, 6, 7, 8, 9, 10), "fgVpn2DialupTable"),
+		brief(source("fgVpn2TunTable", fgVpn2Tun, readFortinetTunnel(fortinetTunnel2), fortinetTunnel2.columns()...), fortinetTunnel2.brief()...),
+		older(brief(source("fgVpnTunTable", fgVpnTun, readFortinetTunnel(fortinetTunnel1), fortinetTunnel1.columns()...), fortinetTunnel1.brief()...), "fgVpn2TunTable"),
+		brief(source("fgVpn2DialupTable", fgVpn2Dialup, readFortinetDialup2, 3, 4, 5, 7, 9, 11, 13, 14, 15, 16, 17), 3, 7, 9, 11, 13, 14, 15, 16),
+		older(brief(source("fgVpnDialupTable", fgVpnDialup, readFortinetDialup, 2, 3, 4, 5, 6, 7, 8, 9, 10), 2, 5, 6, 7, 9, 10), "fgVpn2DialupTable"),
 		source("fgVdTable", fgVirtualEntry, readVirtualDomain, 2),
 	}},
 }

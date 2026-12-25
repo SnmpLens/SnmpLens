@@ -123,7 +123,7 @@ func (p *topoPage) grab(node, net string, held bool) {
 		if a > b {
 			a, b = b, a
 		}
-		if !okA || !okB || a == b || tied[[2]int{a, b}] {
+		if !okA || !okB || a == b || l.Over || tied[[2]int{a, b}] {
 			continue
 		}
 		tied[[2]int{a, b}] = true

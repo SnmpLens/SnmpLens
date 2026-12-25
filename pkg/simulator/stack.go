@@ -282,6 +282,14 @@ func (s stack) cabled(id Identity, built []Object) stack {
 		}
 	}
 	for _, r := range w.Routes {
+		if r.Tunnel != "" {
+			// A tunnel that is an interface has routes; one a router's keys take the
+			// addresses into has none, and the way out is the default route's.
+			if i := slices.IndexFunc(s.ifs, func(f iface) bool { return f.ifType == ifTypeTunnel && f.ifName() == r.Tunnel }); i >= 0 {
+				s.routes = append(slices.Clip(s.routes), route{dest: r.Dest, ifIndex: s.ifs[i].index, proto: protoStatic, metric: 10})
+			}
+			continue
+		}
 		if i := s.ifIndexFor(r.Via); i != 0 {
 			s.routes = append(slices.Clip(s.routes), route{dest: r.Dest, nextHop: r.Via, ifIndex: i, proto: protoOSPF, metric: 10 * r.Hops})
 		}

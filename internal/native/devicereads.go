@@ -35,8 +35,8 @@ type reads[T any] struct {
 	// only is the device shown alone, "" for all of them.
 	only  string
 	chips map[string]*widget.Clickable
-	// changed says that what was read did.
-	changed int
+	// changed says that what was read did, and round which reading is the last.
+	changed, round int
 }
 
 // readOf is what a device gave, and where its reading is.
@@ -126,6 +126,8 @@ func (p *reads[T]) start(u *ui, devices []*readOf[T], read reader[T], rows func(
 	ctx, cancel := context.WithCancel(context.Background())
 	p.cancel, p.left = cancel, len(devices)
 	p.changed++
+	p.round++
+	round := p.round
 	slots := make(chan struct{}, readsAtOnce)
 	for _, d := range devices {
 		d.reading, d.count, d.failed, d.stopped = true, 0, "", false
@@ -136,7 +138,11 @@ func (p *reads[T]) start(u *ui, devices []*readOf[T], read reader[T], rows func(
 			select {
 			case slots <- struct{}{}:
 				t, err = read(ctx, device, func(read int) {
-					u.m.post(func() { d.count = read })
+					u.m.post(func() {
+						if p.round == round {
+							d.count = read
+						}
+					})
 				})
 				<-slots
 			case <-ctx.Done():
@@ -144,6 +150,9 @@ func (p *reads[T]) start(u *ui, devices []*readOf[T], read reader[T], rows func(
 			}
 			at, stopped := time.Now(), ctx.Err() != nil
 			u.m.post(func() {
+				if p.round != round {
+					return // others were asked for since
+				}
 				d.reading, d.stopped = false, stopped && err != nil
 				if err != nil && !d.stopped {
 					d.failed = err.Error()

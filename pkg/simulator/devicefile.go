@@ -82,6 +82,7 @@ type FileDevice struct {
 	Network        string         `json:"network,omitempty"`
 	Site           int            `json:"site,omitempty"`
 	Quiet          bool           `json:"quiet,omitempty"`
+	VPN            string         `json:"vpn,omitempty"`
 }
 
 // ExportDevices is the file holding devices, their secrets in it or not, and
@@ -108,7 +109,7 @@ func ExportDevices(devices []Device, links []Link, withSecrets bool) ([]byte, er
 			Versions: slices.Clone(d.Versions), Community: d.Community, WriteCommunity: d.WriteCommunity,
 			Users: slices.Clone(d.Users), Traps: traps,
 			Location: d.Location, Contact: d.Contact, Params: maps.Clone(d.Params), Overrides: slices.Clone(d.Overrides),
-			Network: d.Network, Site: d.Site, Quiet: d.Quiet}
+			Network: d.Network, Site: d.Site, Quiet: d.Quiet, VPN: d.VPN}
 	}
 	place := make(map[string]int, len(devices))
 	for i, d := range devices {
@@ -184,7 +185,7 @@ func (fd FileDevice) Device() Device {
 		Users: slices.Clone(fd.Users), Traps: fd.Traps.clone(),
 		Location: strings.TrimSpace(fd.Location), Contact: strings.TrimSpace(fd.Contact),
 		Params: maps.Clone(fd.Params), Overrides: slices.Clone(fd.Overrides),
-		Network: strings.TrimSpace(fd.Network), Site: fd.Site, Quiet: fd.Quiet}
+		Network: strings.TrimSpace(fd.Network), Site: fd.Site, Quiet: fd.Quiet, VPN: fd.VPN}
 }
 
 // ValidateWithoutSecrets is Validate for a device whose secrets are yet to be

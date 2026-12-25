@@ -61,7 +61,10 @@ func (w Word) String() string {
 }
 
 // Range is one side of a selector: the addresses between two, both included.
-type Range struct{ From, To netip.Addr }
+type Range struct {
+	From netip.Addr `json:"from,omitzero"`
+	To   netip.Addr `json:"to,omitzero"`
+}
 
 // Prefix is the network the range is, when it is one.
 func (r Range) Prefix() (netip.Prefix, bool) {
@@ -98,9 +101,17 @@ func (r Range) String() string {
 // Selector is a pair of networks a tunnel carries the traffic of. Protocol and
 // the ports are 0 for any.
 type Selector struct {
-	Local, Remote         Range
-	Protocol              int
-	LocalPort, RemotePort int
+	Local      Range `json:"local,omitzero"`
+	Remote     Range `json:"remote,omitzero"`
+	Protocol   int   `json:"protocol,omitempty"`
+	LocalPort  int   `json:"localPort,omitempty"`
+	RemotePort int   `json:"remotePort,omitempty"`
+}
+
+// All says that a range is every address there is.
+func (r Range) All() bool {
+	p, ok := r.Prefix()
+	return ok && p.Bits() == 0
 }
 
 // Fact is one more thing the MIB has about a row, Given saying whether the

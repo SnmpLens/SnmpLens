@@ -275,9 +275,13 @@ func (u *ui) trafficLegend(legend func(mark func(gtx C) D, text string) func(C) 
 		return nil
 	}
 	rates := p.ratesNow()
-	known, busy, full, losing := 0, 0, 0, 0
+	known, busy, full, losing, cables := 0, 0, 0, 0, 0
 	for i := range rates {
 		r := &rates[i]
+		if p.graph.Links[i].Tunnel != nil {
+			continue
+		}
+		cables++
 		if !r.known {
 			continue
 		}
@@ -301,7 +305,7 @@ func (u *ui) trafficLegend(legend func(mark func(gtx C) D, text string) func(C) 
 	var out []func(C) D
 	switch {
 	case known > 0:
-		out = append(out, legend(mark(busyUse-1), tr.T("native.map.trafficRead", "count", known, "total", len(rates), "time", p.flow.at.Format("15:04:05"))))
+		out = append(out, legend(mark(busyUse-1), tr.T("native.map.trafficRead", "count", known, "total", cables, "time", p.flow.at.Format("15:04:05"))))
 	case p.flow.stop != nil || p.reading != nil || !p.flow.next.IsZero() && len(p.flow.rates) > 0 && p.flow.next.Sub(p.flow.at) <= trafficFirst:
 		out = append(out, th.Label(13, c.Muted, tr.T("native.map.trafficWaiting")).Layout)
 	default:
@@ -364,7 +368,7 @@ func (p *topoPage) hottest(most int, of func(topology.Link) bool) []int {
 	rates := p.ratesNow()
 	var out []int
 	for i := range rates {
-		if rates[i].known && of(p.graph.Links[i]) {
+		if rates[i].known && p.graph.Links[i].Tunnel == nil && of(p.graph.Links[i]) {
 			out = append(out, i)
 		}
 	}
@@ -555,6 +559,9 @@ func (u *ui) watchLink(l topology.Link) {
 
 // linkDetails is a link: its ends, what goes through it, and its real speed.
 func (u *ui) linkDetails(l topology.Link) []layout.Widget {
+	if l.Tunnel != nil {
+		return u.tunnelDetails(l)
+	}
 	p := &u.network.topo
 	t := &p.flow
 	th, tr := u.th, u.tr

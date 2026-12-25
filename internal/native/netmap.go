@@ -23,6 +23,7 @@ import (
 	"SnmpLens/pkg/storage"
 	"SnmpLens/pkg/topology"
 	"SnmpLens/pkg/traffic"
+	"SnmpLens/pkg/vpn"
 )
 
 // The network maps, which stay (design/live-map.md): each a document's, with
@@ -35,6 +36,7 @@ type mapSource interface {
 	ReadPorts(ctx context.Context, ports map[string][]int, before map[string]*traffic.Reading) (map[string]*traffic.Reading, error)
 	ReadMap(ctx context.Context, round app.MapRound, progress func(app.TopologyProgress)) (app.MapReading, error)
 	RouteTo(ctx context.Context, device string, to netip.Addr) (found []routes.Route, given bool, err error)
+	ReadLayers(ctx context.Context, round app.LayerRound, said func(done, of int)) (map[string]app.LayerReading, error)
 	DeviceAlerts(devices map[string][]string) (map[string]storage.SourceAlerts, error)
 	AcknowledgeDevice(names []string, until string) error
 }
@@ -103,6 +105,8 @@ type netMap struct {
 	Joined bool `json:"joined,omitempty"`
 	// Traffic has the ports of the links read, for what goes through them.
 	Traffic bool `json:"traffic,omitempty"`
+	// Layers are what is drawn over the links, some of mapLayerIDs.
+	Layers []string `json:"layers,omitempty"`
 	// Core draws the switches and the routers alone, and Other has the places
 	// of the view that is not shown.
 	Core    bool       `json:"core,omitempty"`
@@ -132,6 +136,8 @@ type netMaps struct {
 type mapSeen struct {
 	topology.Sighting
 	At time.Time `json:"at"`
+	// VPN is what it says of its tunnels, nil when it was never asked.
+	VPN *vpn.Summary `json:"vpn,omitempty"`
 }
 
 // readNetMaps reads the document, what is out of bounds taken as absent: a
@@ -167,6 +173,8 @@ func readNetMaps(raw string) netMaps {
 	for _, m := range d.Maps {
 		m.Name = cutName(m.Name)
 		m.Depth = min(max(m.Depth, 0), everyHop)
+		slices.Sort(m.Layers)
+		m.Layers = slices.DeleteFunc(slices.Compact(m.Layers), func(id string) bool { return !slices.Contains(mapLayerIDs, id) })
 		if !slices.Contains(mapShapes, m.Shape) {
 			m.Shape = shapeOrganic
 		}
@@ -405,6 +413,9 @@ func (p *topoPage) devicesOf(m *netMap) []string {
 func (u *ui) topoUpdate(gtx C, book *app.TargetBook) {
 	p := &u.network.topo
 	p.ensure()
+	if p.farName == nil {
+		p.farName = u.nameFar
+	}
 	targets, labels := enabledTargets(book)
 	p.known = p.known[:0]
 	for _, t := range book.List {
@@ -423,6 +434,7 @@ func (u *ui) topoUpdate(gtx C, book *app.TargetBook) {
 	if p.graph != nil {
 		u.loadUpdate(gtx)
 	}
+	u.layersUpdate(gtx)
 	if p.stale || p.graph == nil {
 		p.redraw()
 	}
@@ -492,6 +504,8 @@ func (p *topoPage) showMap(m *netMap) {
 	p.rest()
 	p.sway = nil
 	p.flow.forget()
+	p.layers.giveUp()
+	p.layers.forgetCounts()
 	p.doc.Shown = m.ID
 	p.loadSetup()
 	p.choose(chosen{})
@@ -639,6 +653,7 @@ func (p *mapsState) nextMapID() string {
 // the next round, and the one under way was asked about others.
 func (p *topoPage) mapChanged(m *netMap) {
 	p.giveUp()
+	p.layers.giveUp()
 	delete(p.walked, m.ID)
 	delete(p.ended, m.ID)
 	delete(p.unanswered, m.ID)
@@ -705,6 +720,7 @@ func (p *topoPage) redraw() {
 		g.Nodes = slices.DeleteFunc(g.Nodes, func(n topology.Node) bool { return !n.Managed })
 		g.Links = slices.DeleteFunc(g.Links, func(l topology.Link) bool { return p.asked[l.A] == nil || p.asked[l.B] == nil })
 	}
+	p.drawLayers(&g, devices, at)
 	p.sortNetworks(g, seen, at)
 	p.graph = p.sift(&g)
 	p.lanes = lanesOf(p.graph.Links)
@@ -869,6 +885,7 @@ func (u *ui) readMap(m *netMap, devices []string, links, asked bool) {
 	p.round++
 	if asked {
 		delete(p.unanswered, m.ID)
+		p.layers.now = m.ID
 	}
 	ask := app.MapRound{Devices: devices, Links: links, Hops: m.Depth,
 		Tables: links && !m.Told && (asked || time.Since(p.tabled[m.ID]) >= tablesEvery), Except: slices.Sorted(maps.Keys(p.unanswered[m.ID]))}
@@ -914,7 +931,7 @@ func (p *topoPage) took(id string, r app.MapReading) {
 		}
 		p.answers[address] = why
 		if k := p.seen[address]; why == "" && k != nil {
-			p.seen[address] = &mapSeen{k.Sighting, now}
+			p.seen[address] = &mapSeen{k.Sighting, now, k.VPN}
 		}
 	}
 	if !r.Walked {
@@ -951,14 +968,16 @@ func (p *topoPage) took(id string, r app.MapReading) {
 	for _, s := range r.Seen {
 		// Where it was plugged in still holds when the tables were not read, or
 		// not its switch's.
+		var tunnels *vpn.Summary
 		if was := p.seen[s.Address]; was != nil {
+			tunnels = was.VPN
 			if !r.Tables {
 				s.Behind, s.Stations = was.Behind, was.Stations
 			} else if s.Behind == nil && was.Behind != nil && !learnt[was.Behind.Switch] {
 				s.Behind = was.Behind
 			}
 		}
-		p.seen[s.Address] = &mapSeen{s, now}
+		p.seen[s.Address] = &mapSeen{s, now, tunnels}
 		p.answers[s.Address] = ""
 		if !slices.Contains(devices, s.Address) {
 			m.Followed = append(m.Followed, s.Address)
@@ -1065,6 +1084,9 @@ func (p *topoPage) stateOf(n *topology.Node) mapState {
 // nameOf is a device's name as drawn: the target's label, else what it calls
 // itself, else its address.
 func (p *topoPage) nameOf(n *topology.Node, a *anonymizer) string {
+	if n.Many > 0 && p.farName != nil {
+		return p.farName(n)
+	}
 	for _, address := range p.asked[n.ID] {
 		if label := p.labels[address]; label != "" {
 			return a.shownAs(address, label)

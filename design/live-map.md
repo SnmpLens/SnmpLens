@@ -188,6 +188,11 @@ Nothing else is dimmed for as long as something is chosen: a device that stops m
 A field finds devices by name, address, vendor or network: the others stand back, and Return goes from one to the next.
 A device chosen has its links in the accent colour with the port at each end. Buttons zoom, for whoever has no wheel.
 
+## Layers
+
+What is not a cable, such as the VPN tunnels between two sites, is drawn over the map when a person asks for it:
+`map-layers.md`.
+
 ## One's own picture
 
 A PNG, JPEG or GIF of the backgrounds folder, through the gate the dashboards' pictures face (`pkg/imagegate`). The map
@@ -205,3 +210,4 @@ takes its shape, and the devices are placed on it by hand.
 - [x] 8. The infrastructure: shapes, sizes, names, and alone
 - [x] 9. The menu, a part alone, what is lost with a device
 - [x] 10. Traffic as a road map: hot spots, dropped packets, real speeds, a link watched
+- [x] 11. The layers, the VPN tunnels first (`map-layers.md`)

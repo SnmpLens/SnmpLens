@@ -66,7 +66,7 @@ func layOutNetworks(g topology.Graph, linked map[string][]string, of map[string]
 	for _, l := range g.Links {
 		a, okA := in[l.A]
 		b, okB := in[l.B]
-		if okA && okB && a != b {
+		if okA && okB && a != b && !l.Over {
 			ties[a][b]++
 			ties[b][a]++
 		}
@@ -130,7 +130,7 @@ func (b *block) arrange(g topology.Graph, linked map[string][]string, network bo
 	for _, l := range g.Links {
 		_, okA := inside[l.A]
 		_, okB := inside[l.B]
-		if okA && okB && l.A != l.B {
+		if okA && okB && l.A != l.B && !l.Over {
 			sub.Links = append(sub.Links, l)
 		}
 	}

@@ -29,29 +29,8 @@ func (l *Lifecycle) ReadVPN(ctx context.Context, device string, said func(read i
 	}
 	t := &vpn.Table{}
 	defer t.Arrange()
-	// One GETNEXT says which make's MIB the device has, before any table is read:
-	// a device with none is told from one whose tables are empty.
-	roots := make([]string, len(vpn.Families))
-	for i, f := range vpn.Families {
-		roots[i] = f.Root
-	}
-	next, err := l.a.snmpClient.NextOf(ctx, req, roots)
-	if err != nil {
-		return nil, fmt.Errorf("%s: %w", device, err)
-	}
-	for i, f := range vpn.Families {
-		if next[i] == nil || !strings.HasPrefix(strings.TrimPrefix(next[i].Oid, "."), f.Root+".") {
-			continue
-		}
-		t.Family = f.Name
-		for _, s := range f.Sources {
-			if !t.Wants(s) {
-				continue
-			}
-			if err := l.readVPNTable(ctx, req, t, s, said); err != nil {
-				return t, fmt.Errorf("%s: %w", device, err)
-			}
-		}
+	if err := l.readTunnels(ctx, req, t, func(s vpn.Source) []string { return s.Columns }, maxVPNRows, said); err != nil {
+		return t, fmt.Errorf("%s: %w", device, err)
 	}
 	if t.Family == "" {
 		return t, nil
@@ -65,10 +44,39 @@ func (l *Lifecycle) ReadVPN(ctx context.Context, device string, said func(read i
 	return t, nil
 }
 
-func (l *Lifecycle) readVPNTable(ctx context.Context, req snmp.SnmpRequest, t *vpn.Table, s vpn.Source, said func(int)) error {
+// readTunnels reads the tables of the makes a device has, the columns given of
+// each: none leaves a table alone.
+func (l *Lifecycle) readTunnels(ctx context.Context, req snmp.SnmpRequest, t *vpn.Table, columns func(vpn.Source) []string, most int, said func(int)) error {
+	// One GETNEXT says which make's MIB the device has, before any table is read:
+	// a device with none is told from one whose tables are empty.
+	roots := make([]string, len(vpn.Families))
+	for i, f := range vpn.Families {
+		roots[i] = f.Root
+	}
+	next, err := l.a.snmpClient.NextOf(ctx, req, roots)
+	if err != nil {
+		return err
+	}
+	for i, f := range vpn.Families {
+		if next[i] == nil || !strings.HasPrefix(strings.TrimPrefix(next[i].Oid, "."), f.Root+".") {
+			continue
+		}
+		t.Family = f.Name
+		for _, s := range f.Sources {
+			if asked := columns(s); len(asked) > 0 && t.Wants(s) {
+				if err := l.readVPNTable(ctx, req, t, s, asked, most, said); err != nil {
+					return err
+				}
+			}
+		}
+	}
+	return nil
+}
+
+func (l *Lifecycle) readVPNTable(ctx context.Context, req snmp.SnmpRequest, t *vpn.Table, s vpn.Source, columns []string, most int, said func(int)) error {
 	after, read := "", 0
 	for {
-		rows, more, err := l.a.snmpClient.TableRows(ctx, req, s.Columns, after, min(vpnPage, maxVPNRows-read))
+		rows, more, err := l.a.snmpClient.TableRows(ctx, req, columns, after, min(vpnPage, most-read))
 		page := make([]vpn.Row, len(rows))
 		for i, row := range rows {
 			page[i] = vpn.Row{Instance: row.Instance, Cells: cellPDUs(row)}
@@ -81,7 +89,7 @@ func (l *Lifecycle) readVPNTable(ctx context.Context, req snmp.SnmpRequest, t *v
 		if err != nil || !more {
 			return err
 		}
-		if read >= maxVPNRows {
+		if read >= most {
 			t.More = true
 			return nil
 		}

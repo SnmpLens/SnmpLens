@@ -78,6 +78,8 @@ type Node struct {
 	Managed bool `json:"managed"`
 	// Silent is a device that no longer answers, drawn as it was last seen.
 	Silent bool `json:"silent,omitempty"`
+	// Many is how many a node drawn for several stands for: tunnels.go.
+	Many int `json:"-"`
 }
 
 // Link is a cable, as the devices at its ends describe it.
@@ -99,6 +101,11 @@ type Link struct {
 	// has not said.
 	AIndex int `json:"-"`
 	BIndex int `json:"-"`
+	// Tunnel is what the two devices say of the tunnels between them, for a
+	// link that is no cable, and Over says that cables join them too: the
+	// tunnel then goes through what is drawn already, and is no other way.
+	Tunnel *Tunnel `json:"-"`
+	Over   bool    `json:"-"`
 }
 
 // Graph is the map.

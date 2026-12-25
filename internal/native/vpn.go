@@ -119,6 +119,25 @@ func (u *ui) vpnUpdate(gtx C, book *app.TargetBook) {
 	}
 }
 
+// readVPNOf goes to the page and reads the devices given.
+func (u *ui) readVPNOf(devices []string) {
+	p := &u.network.vpn
+	if p.ensure() {
+		p.onlyHits.Value = true
+		p.find.SingleLine = true
+	}
+	if p.left > 0 {
+		p.cancel()
+	}
+	p.pick.explicit, p.pick.on = true, map[string]bool{}
+	for _, d := range devices {
+		p.pick.on[d] = true
+	}
+	p.devices, p.only = p.among(devices), ""
+	p.start(u, p.devices, u.app.ReadVPN, func(t *vpn.Table) int { return len(t.Entries) })
+	u.network.view.Selected = netVPN
+}
+
 // look finds the rows to show, when what they come from changed.
 func (p *vpnPage) look() {
 	now := vpnMade{changed: p.changed, only: p.only, address: strings.TrimSpace(p.find.Text()), onlyHits: p.onlyHits.Value, kind: p.kinds.Selected}

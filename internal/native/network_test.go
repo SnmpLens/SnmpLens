@@ -52,6 +52,8 @@ type fakeNetwork struct {
 	routed func(ctx context.Context, device string, said func(int)) (*routes.Table, error)
 	// tunnelled is what a device answers of its VPNs.
 	tunnelled func(ctx context.Context, device string, said func(int)) (*vpn.Table, error)
+	// layered is what a device answers for the layers of a map.
+	layered func(device string) app.LayerReading
 	// ways are the routes of the devices a path goes through.
 	ways map[string][]routes.Route
 	// device is what a section of a device's sheet gives.
@@ -87,6 +89,16 @@ func (f *fakeNetwork) ReadRoutes(ctx context.Context, device string, said func(i
 func (f *fakeNetwork) ReadVPN(ctx context.Context, device string, said func(int)) (*vpn.Table, error) {
 	f.note("vpn " + device)
 	return f.tunnelled(ctx, device, said)
+}
+
+func (f *fakeNetwork) ReadLayers(_ context.Context, round app.LayerRound, said func(done, of int)) (map[string]app.LayerReading, error) {
+	f.note("layers of " + strings.Join(slices.Sorted(slices.Values(round.Devices)), ","))
+	out := map[string]app.LayerReading{}
+	for i, d := range round.Devices {
+		out[d] = f.layered(d)
+		said(i+1, len(round.Devices))
+	}
+	return out, nil
 }
 
 func (f *fakeNetwork) RouteTo(_ context.Context, device string, to netip.Addr) ([]routes.Route, bool, error) {

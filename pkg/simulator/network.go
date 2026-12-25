@@ -38,6 +38,9 @@ type NetworkSpec struct {
 	Quiet bool
 	// Outages has one device in ten stop answering now and then.
 	Outages bool
+	// VPN joins some of the sites to the head office by an IPsec tunnel: some of
+	// them by nothing else, others beside their cable.
+	VPN bool
 	// Free are the sites of the bench nobody is at, and Taken the names of the
 	// devices there are: no site is named as one of theirs.
 	Free  []int
@@ -108,7 +111,7 @@ var networkPorts = map[string]string{"windows-server": "ethernet_32768", "hp-las
 //
 // Each site has a router and a core switch, the head office's a firewall. The
 // other sites' routers are cabled to the head office's core, beside their port to
-// the Internet. A small site has
+// the Internet, or joined to its firewall through it. A small site has
 // its devices on the core; a larger one has access switches, some of them
 // behind another.
 func GenerateNetwork(spec NetworkSpec) (Network, error) {
@@ -136,7 +139,17 @@ func GenerateNetwork(spec NetworkSpec) (Network, error) {
 			continue
 		}
 		g.site("cisco-isr-4331", n, 0)
-		router := g.out.Devices[len(g.out.Devices)-n]
+		router := &g.out.Devices[len(g.out.Devices)-n]
+		if spec.VPN && i%3 != 0 {
+			g.out.Devices[0].VPN, router.VPN = VPNHub, VPNSite
+			if i%3 == 1 {
+				continue // by the tunnel alone
+			}
+			// Beside a cable, one that is down is seen by nobody.
+			if spec.Outages && i == 2 {
+				router.VPN = VPNDown
+			}
+		}
 		g.cable(LinkEnd{router.ID, "Gi0/0/2"}, g.corePort(office))
 	}
 	if g.err != nil {

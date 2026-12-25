@@ -142,11 +142,11 @@ var netSizes = func() []int {
 }()
 
 type netForm struct {
-	name                                      widget.Editor
-	size, sites                               kit.Select
-	want                                      int // sites
-	quiet, outages, traps, targets, autoStart widget.Bool
-	create, cancel                            widget.Clickable
+	name                                           widget.Editor
+	size, sites                                    kit.Select
+	want                                           int // sites
+	quiet, outages, vpn, traps, targets, autoStart widget.Bool
+	create, cancel                                 widget.Clickable
 }
 
 func (u *ui) newNetwork() {
@@ -182,7 +182,7 @@ func (f *netForm) siteChoices() []string {
 
 func (f *netForm) spec() app.SimulatedNetworkSpec {
 	return app.SimulatedNetworkSpec{Name: strings.TrimSpace(f.name.Text()), Devices: f.devices(), Sites: simulator.NetworkSites(f.devices(), f.want),
-		Quiet: f.quiet.Value, Outages: f.outages.Value, Traps: f.traps.Value, Targets: f.targets.Value, AutoStart: f.autoStart.Value}
+		Quiet: f.quiet.Value, Outages: f.outages.Value, VPN: f.vpn.Value, Traps: f.traps.Value, Targets: f.targets.Value, AutoStart: f.autoStart.Value}
 }
 
 func (u *ui) updateNetForm(gtx C) {
@@ -192,7 +192,7 @@ func (u *ui) updateNetForm(gtx C) {
 	if f.sites.Update(gtx, len(choices)) {
 		f.want, _ = strconv.Atoi(choices[f.sites.Selected])
 	}
-	for _, b := range []*widget.Bool{&f.quiet, &f.outages, &f.traps, &f.targets, &f.autoStart} {
+	for _, b := range []*widget.Bool{&f.quiet, &f.outages, &f.vpn, &f.traps, &f.targets, &f.autoStart} {
 		b.Update(gtx)
 	}
 	if f.cancel.Clicked(gtx) {
@@ -247,6 +247,7 @@ func (u *ui) netFormBody(gtx C) D {
 		option(&f.targets, tr.T("native.simnet.targets"), tr.T("native.simnet.targetsHint")),
 		option(&f.quiet, tr.T("native.simnet.quiet"), tr.T("native.simnet.quietHint")),
 		option(&f.outages, tr.T("native.simnet.outages"), tr.T("native.simnet.outagesHint")),
+		option(&f.vpn, tr.T("native.simnet.vpn"), tr.T("native.simnet.vpnHint")),
 		option(&f.traps, tr.T("native.simnet.traps"), tr.T("native.simnet.trapsHint", "port", strconv.Itoa(u.trapPort()))),
 		option(&f.autoStart, tr.T("simulator.field.autoStart"), ""),
 	}
@@ -429,7 +430,11 @@ func (u *ui) mapSimulated(n *simNetwork, targets []string) {
 			u.m.tell(message{key: "native.map.tooMany", args: []any{"count", maxMaps}}, kit.StateBad)
 			return
 		}
-		p.doc.Maps = append(p.doc.Maps, &netMap{ID: p.nextMapID(), Name: name, Some: true, Devices: targets})
+		m := &netMap{ID: p.nextMapID(), Name: name, Some: true, Devices: targets}
+		if slices.ContainsFunc(n.devices, func(d app.SimulatedDevice) bool { return d.VPN != "" }) {
+			m.Layers = []string{layerVPN} // without it, some of the sites are apart
+		}
+		p.doc.Maps = append(p.doc.Maps, m)
 		i = len(p.doc.Maps) - 1
 	}
 	if p.doc.Names == nil {

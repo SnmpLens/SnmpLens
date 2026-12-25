@@ -52,28 +52,34 @@ func buildFortiGate60F(id Identity) []Object {
 	dmz.up, dmz.inRate, dmz.outRate = true, 600_000, 2_100_000
 	internal := port(4, "internal", "LAN")
 	internal.up, internal.inRate, internal.outRate = true, 1_300_000, 5_200_000
-	isp := netip.MustParsePrefix("198.51.100.32/29")
+	wan := id.wanOf(netip.MustParsePrefix("198.51.100.34/29"))
 	lan := lanPrefix(id.Seed)
 	sslvpn := netip.MustParsePrefix("10.212.134.0/24")
+	ifs := []iface{
+		wan1,
+		port(2, "wan2", "ISP backup"),
+		dmz,
+		internal,
+		port(5, "fortilink", ""),
+		// A tunnel has no speed of its own.
+		{index: 6, descr: "ssl.root", alias: "SSL VPN", ifType: ifTypeTunnel, mtu: 1500, up: true,
+			inRate: 45_000, outRate: 110_000},
+	}
+	// Each tunnel with a site is an interface, which the routes there go by.
+	sites, _ := id.tunnels()
+	for i, t := range sites {
+		ifs = append(ifs, iface{index: 20 + i, descr: t.Name, ifType: ifTypeTunnel, mtu: 1420, up: t.Up, inRate: t.In, outRate: t.Out})
+	}
 	addStack(&o, id, stack{
 		seed: id.Seed,
-		ifs: []iface{
-			wan1,
-			port(2, "wan2", "ISP backup"),
-			dmz,
-			internal,
-			port(5, "fortilink", ""),
-			// A tunnel has no speed of its own.
-			{index: 6, descr: "ssl.root", alias: "SSL VPN", ifType: ifTypeTunnel, mtu: 1500, up: true,
-				inRate: 45_000, outRate: 110_000},
-		},
+		ifs:  ifs,
 		addrs: []ifAddr{
 			{ifIndex: 4, prefix: addrIn(lan, 1), neighbours: 16},
-			{ifIndex: 1, prefix: addrIn(isp, 2)},
+			{ifIndex: 1, prefix: wan},
 			{ifIndex: 3, prefix: addrIn(dmzNet, 1), neighbours: 3},
 			{ifIndex: 6, prefix: addrIn(sslvpn, 1)},
 		},
-		gateway: hostIn(isp, 1),
+		gateway: wan.Addr().Prev(),
 		router:  true,
 		ttl:     255,
 		pps:     500,
@@ -157,6 +163,6 @@ func buildFortiGate60F(id Identity) []Object {
 	o.add(ha(11), gosnmp.OctetString, Const(id.Name))
 	o.add(ha(12), gosnmp.Integer, Const(1)) // synchronised
 
-	addFortinetIPSec(&o, id.Seed, lan)
+	addFortinetIPSec(&o, id, wan.Addr(), lan)
 	return o
 }

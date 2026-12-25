@@ -48,6 +48,10 @@ The MIBs do not give everything for everything, and a view that filled the gaps 
   MIBs and against the simulated ISR 4331 and FortiGate 60F, which hold the two ends of one tunnel.
 - Not tried on a device at hand.
 
+## On the map
+
+*Topology → Layers → VPN tunnels* draws them between the devices: `map-layers.md`.
+
 ## Later
 
 - SSL VPN sessions, and other makes: Juniper, HPE, Huawei, Stormshield, each with a MIB of its own.

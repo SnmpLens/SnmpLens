@@ -189,7 +189,7 @@ func cutsOf(g *topology.Graph) *mapCuts {
 	for _, l := range g.Links {
 		a, okA := c.at[l.A]
 		b, okB := c.at[l.B]
-		if okA && okB && a != b && !l.Lost {
+		if okA && okB && a != b && l.Passable() {
 			c.near[a], c.near[b] = append(c.near[a], b), append(c.near[b], a)
 		}
 	}
@@ -240,10 +240,17 @@ func (c *mapCuts) without(id string) []string {
 // the most first.
 func weakOf(g *topology.Graph, core map[string]bool) []weakPoint {
 	c := cutsOf(g)
+	far := map[string]bool{}
+	for i := range g.Nodes {
+		far[g.Nodes[i].ID] = farEnd(g.Nodes[i].Kind)
+	}
 	var out []weakPoint
 	for _, id := range c.ids {
 		w := weakPoint{id: id}
 		for _, o := range c.without(id) {
+			if far[o] {
+				continue // no device of the map
+			}
 			if w.cut++; core[o] {
 				w.core++
 			}
@@ -284,9 +291,10 @@ func (p *topoPage) fell(id string) {
 type mapBoard int
 
 const (
-	boardNone mapBoard = iota
-	boardWeak          // the devices something depends on
-	boardLoad          // the links that carry the most
+	boardNone   mapBoard = iota
+	boardWeak            // the devices something depends on
+	boardLoad            // the links that carry the most
+	boardLayers          // what else is drawn, and what it found
 )
 
 // showBoard opens a list, or closes it when it is the one that is open.
@@ -400,18 +408,21 @@ func (u *ui) focusBar(gtx C, size image.Point) {
 	case p.falls != "":
 		glyph, tint = "circle-x", c.Bad
 		name := p.label(p.falls, &u.anon)
-		if len(p.cut) == 0 {
-			tint = c.Good
-			text = tr.T("native.map.fallNothing", "device", name)
-			break
-		}
-		core := 0
+		cut, core := 0, 0
 		for id := range p.cut {
+			if n := p.byID[id]; n != nil && !farEnd(n.Kind) {
+				cut++
+			}
 			if p.core[id] {
 				core++
 			}
 		}
-		text = tr.T("native.map.fall", "device", name, "count", len(p.cut))
+		if cut == 0 {
+			tint = c.Good
+			text = tr.T("native.map.fallNothing", "device", name)
+			break
+		}
+		text = tr.T("native.map.fall", "device", name, "count", cut)
 		if core > 0 {
 			text += " · " + tr.T("native.map.cutCore", "count", core)
 		}

@@ -1,6 +1,7 @@
 package native
 
 import (
+	"cmp"
 	"context"
 	"image/color"
 	"math"
@@ -21,6 +22,7 @@ import (
 	"SnmpLens/pkg/netaddr"
 	"SnmpLens/pkg/routes"
 	"SnmpLens/pkg/topology"
+	"SnmpLens/pkg/vpn"
 )
 
 // The way an address takes over the map: from a device, each one on the way is
@@ -199,6 +201,7 @@ func (u *ui) tracePath() {
 	p := &u.network.topo
 	t, tr := &p.trace, u.tr
 	t.forget()
+	p.board = boardNone // the path is told where the board is
 	from := u.deviceCalled(&t.from)
 	if from == nil {
 		t.wrong = tr.T("native.map.pathNobody", "name", t.from.text())
@@ -236,10 +239,15 @@ func (u *ui) tracePath() {
 		}
 	}
 	for _, l := range p.all.Links {
+		if l.Over {
+			continue
+		}
 		a, b := p.traceKey(l.A), p.traceKey(l.B)
 		links[a], links[b] = append(links[a], b), append(links[b], a)
 	}
 	owner := func(from string, a netip.Addr) []string { return nearest(links, from, owners.Of(a)) }
+
+	tunnels := p.traceTunnels()
 
 	ctx, cancel := context.WithCancel(context.Background())
 	t.stop = cancel
@@ -271,9 +279,43 @@ func (u *ui) tracePath() {
 				return nil, false, routes.ErrUnasked
 			}
 			return src.RouteTo(ctx, device, to)
-		}, owner, func(found routes.Path) { show(found, false) })
+		}, owner, tunnels, func(found routes.Path) { show(found, false) })
 		show(found, true)
 	}()
+}
+
+// traceTunnels says which tunnel takes an address out of a device, from what the
+// VPN layer shows, nil when it is off. One that is down takes nothing.
+func (p *topoPage) traceTunnels() routes.Tunnels {
+	if !p.shown().layer(layerVPN) {
+		return nil
+	}
+	type end struct {
+		far   string
+		lines []vpn.Line
+	}
+	of := map[string][]end{}
+	for _, l := range p.all.Links {
+		if t := l.Tunnel; t != nil && !l.Lost {
+			a, b := p.traceKey(l.A), p.traceKey(l.B)
+			of[a], of[b] = append(of[a], end{b, t.AtA}), append(of[b], end{a, t.AtB})
+		}
+	}
+	return func(device, port string, to netip.Addr) (next, name string) {
+		for _, e := range of[device] {
+			for i := range e.lines {
+				l := &e.lines[i]
+				if h := l.Health(); h == vpn.Stopped || h == vpn.Unlisted {
+					continue
+				}
+				_, named := l.Carries(to)
+				if port == "" && named || port != "" && l.Name == port {
+					return e.far, cmp.Or(l.Name, l.RemoteName, l.Remote.String())
+				}
+			}
+		}
+		return "", ""
+	}
 }
 
 // nearest are those of devices that are the fewest links away from one: an
@@ -322,7 +364,7 @@ func (p *topoPage) layTrace() {
 		}
 	}
 	for _, l := range p.all.Links {
-		if !l.Lost {
+		if l.Passable() {
 			links[l.A], links[l.B] = append(links[l.A], l.B), append(links[l.B], l.A)
 		}
 	}
@@ -348,6 +390,10 @@ func (p *topoPage) layTrace() {
 				continue
 			}
 			t.on[b] = true
+			if w.Tunnel != "" {
+				add(traceLeg{a, b, true})
+				continue
+			}
 			way := wayBetween(links, a, b)
 			if way == nil {
 				add(traceLeg{a, b, false})
@@ -617,6 +663,9 @@ func (u *ui) wayLine(w routes.Way, between []string) layout.Widget {
 	}
 	if r.Proto > routes.ProtoLocal {
 		words = append(words, "· "+u.originName(r.Proto))
+	}
+	if w.Tunnel != "" {
+		words = append(words, "· "+tr.T("native.map.pathTunnel", "name", u.anon.shownHost(w.Tunnel)))
 	}
 	var through []string
 	for _, id := range between {

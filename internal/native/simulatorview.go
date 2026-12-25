@@ -255,6 +255,9 @@ func (u *ui) simDeviceRow(gtx C, dev app.SimulatedDevice) D {
 	if dev.Quiet {
 		second = append(second, func(gtx C) D { return u.simChip(gtx, tr.T("native.simnet.quietChip"), false) })
 	}
+	if dev.VPN != "" {
+		second = append(second, func(gtx C) D { return u.simChip(gtx, "VPN", false) })
+	}
 	if dev.AutoStart {
 		second = append(second, func(gtx C) D { return u.simChip(gtx, tr.T("simulator.autoStartChip"), false) })
 	}

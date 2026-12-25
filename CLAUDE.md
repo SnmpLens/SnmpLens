@@ -1386,6 +1386,17 @@ lost. The right button both moves the map and opens its menu (`topomenu.go`), to
 is drawn by the shell and not by the page: a `kit.Menu` places itself in the window, where the pointer pressed. What is
 chosen, gone to or under the pointer in a list is lit by one file (`topomark.go`).
 
+**A layer is something else drawn over the same map** (`topolayers.go`, `Lifecycle.ReadLayers`, `design/map-layers.md`),
+switched on map by map (`netMap.Layers`), off until asked for, and nothing is asked of a device for one that is off. The
+first is the VPN tunnels (`topovpn.go`, `topology.AddTunnels`, `vpn.Summary`). A tunnel is a `Link` with a `Tunnel` and
+is no cable: whatever counts, sizes, colours or joins links leaves it out. `Link.Passable` says that something goes
+through a link, which one that is down does not let; and `Link.Over` that cables already join its two ends, so it is no
+second way: the weak points and what stops with a device read both. Which device is at the other end is the one with the
+address, else the one whose networks are this one's the other way round, when there is one alone; never the first found.
+A Cisco drops a tunnel from its tables when it falls, so what was listed is remembered (`Summary`, `Unlisted`). A path
+goes through a tunnel by its interface or, for a crypto map, which no routing table shows, where the address would
+leave for the Internet (`routes.Tunnels`).
+
 ## Backup and restore
 
 *Settings → Backup* writes the configuration to one file and reads it back (`pkg/backup` for the format,
@@ -2238,7 +2249,9 @@ router's port takes its address on the subnet it is plugged into (`Wiring.LAN`),
 neighbours cabled to it (`Wiring.Only`): those its model invents would each be one more node on the map. Its routers
 have each other's subnets as OSPF would give them (`Wiring.Routes`, `routing.go`), a port cabled to another site's switch
 taking an address there, so that an address is followed from one site to another. A Quiet device speaks neither LLDP nor CDP and its switch names nobody on that port,
-though the MAC is learnt there. **Nothing is done a device at a time**: `secrets.SetMany` and `GetMany` write and read
+though the MAC is learnt there. With `NetworkSpec.VPN` some sites are joined to the head office by a tunnel
+(`Device.VPN`, `tunnels.go`), one in three by nothing else: `PlanBench` works out both ends of each, so that they say
+the same thing, and its routes. **Nothing is done a device at a time**: `secrets.SetMany` and `GetMany` write and read
 the store once (each `Set` rewrites and syncs the whole file: 500 were most of a minute), the bench is planned once and
 the devices start in parallel, under the simulator's lock, which is why the window keeps the job's progress itself
 (`simNets`, outside `simDialog`, which is made anew at each opening) and draws a card before the devices are listed.

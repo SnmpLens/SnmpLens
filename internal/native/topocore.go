@@ -77,7 +77,7 @@ func coreDevices(g *topology.Graph) map[string]bool {
 		beside[a][b] = true
 	}
 	for _, l := range g.Links {
-		if l.A != l.B {
+		if l.A != l.B && l.Tunnel == nil {
 			see(l.A, l.B)
 			see(l.B, l.A)
 		}
@@ -101,15 +101,20 @@ func coreDevices(g *topology.Graph) map[string]bool {
 // hangs from none.
 func foldOf(g *topology.Graph, tree mapTree, core, opened map[string]bool) map[string]string {
 	held := map[string]string{}
+	stays := make(map[string]bool, len(core))
 	for _, n := range g.Nodes {
-		if core[n.ID] {
+		// So does what a site has its tunnels with.
+		stays[n.ID] = core[n.ID] || n.Kind == topology.KindGateway || n.Kind == topology.KindGateways
+	}
+	for _, n := range g.Nodes {
+		if stays[n.ID] {
 			continue
 		}
 		on := tree.up[n.ID]
 		for on != "" && !core[on] {
 			on = tree.up[on]
 		}
-		if on == "" || opened[on] || slices.ContainsFunc(tree.under(n.ID), func(id string) bool { return core[id] }) {
+		if on == "" || opened[on] || slices.ContainsFunc(tree.under(n.ID), func(id string) bool { return stays[id] }) {
 			continue
 		}
 		held[n.ID] = on

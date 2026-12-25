@@ -16,7 +16,9 @@ type net4 map[string]struct {
 	addresses, routes []string
 }
 
-func (n net4) follow(from, to string) Path {
+func (n net4) follow(from, to string) Path { return n.followBy(from, to, nil) }
+
+func (n net4) followBy(from, to string, tunnels Tunnels) Path {
 	owners := Owners{}
 	tables := map[string]*Table{}
 	for name, d := range n {
@@ -35,6 +37,8 @@ func (n net4) follow(from, to string) Path {
 					r.Kind = Reject
 				case "drop":
 					r.Kind = Blackhole
+				case "port":
+					r.Port = f[i+1]
 				case "metric":
 					fmt.Sscan(f[i+1], &r.Metric)
 				}
@@ -58,7 +62,7 @@ func (n net4) follow(from, to string) Path {
 		return out, len(t.Routes) > 0, nil
 	}
 	return Follow(context.Background(), from, netip.MustParseAddr(to), ask,
-		func(_ string, a netip.Addr) []string { return owners.Of(a) }, func(Path) {})
+		func(_ string, a netip.Addr) []string { return owners.Of(a) }, tunnels, func(Path) {})
 }
 
 // words is a path as "device: end next, …" for each device.
@@ -170,5 +174,44 @@ func TestTheQuestionsAboutAnAddress(t *testing.T) {
 	q := Sources[1].Questions(netip.MustParseAddr("10.0.0.5"))[8]
 	if !q.Holds("10.0.0.0.255.255.255.0.0.10.0.0.1") || q.Holds("10.0.0.0.255.255.255.00") {
 		t.Errorf("%+v", q)
+	}
+}
+
+// Two sites that nothing joins but their tunnels: one of a make whose tunnels
+// take networks whatever the route is, the other of one whose tunnel is an
+// interface.
+func TestAPathThroughATunnel(t *testing.T) {
+	n := net4{
+		"paris":  {[]string{"198.51.100.1", "10.0.0.1"}, []string{"10.0.0.0/24", "192.168.0.0/16 via 10.0.0.7", "0.0.0.0/0 via 198.51.100.254"}},
+		"inside": {[]string{"10.0.0.7"}, []string{"10.0.0.0/24", "192.168.0.0/16"}},
+		"lyon":   {[]string{"203.0.113.1", "10.1.0.1"}, []string{"10.1.0.0/24", "10.0.0.0/24 port to-paris", "0.0.0.0/0 via 203.0.113.254"}},
+		"nas":    {[]string{"10.1.0.9"}, nil},
+	}
+	tunnels := func(device, port string, to netip.Addr) (string, string) {
+		in := func(s string) bool { return netip.MustParsePrefix(s).Contains(to) }
+		switch {
+		case device == "paris" && port == "" && (in("10.1.0.0/24") || in("192.168.0.0/16")):
+			return "lyon", "map-10"
+		case device == "paris" && port == "" && in("172.16.0.0/16"):
+			return "heard", "partner"
+		case device == "lyon" && port == "to-paris":
+			return "paris", "to-paris"
+		}
+		return "", ""
+	}
+	for _, c := range []struct{ from, to, want, tunnel string }{
+		{"paris", "10.1.0.9", "paris: goes lyon; lyon: arrives nas", "map-10"},
+		{"paris", "10.1.0.1", "paris: arrives lyon", "map-10"},
+		{"paris", "10.1.0.50", "paris: goes lyon; lyon: delivered", "map-10"},
+		{"lyon", "10.0.0.7", "lyon: goes paris; paris: arrives inside", "to-paris"},
+		// Only what a tunnel takes on its way out: this has a route inside.
+		{"paris", "192.168.4.4", "paris: goes inside; inside: delivered", ""},
+		{"paris", "172.16.0.1", "paris: goes heard; heard: unasked", "partner"},
+		{"paris", "192.0.2.1", "paris: leaves", ""},
+	} {
+		p := n.followBy(c.from, c.to, tunnels)
+		if got := p.words(); got != c.want || p.Hops[0].Ways[0].Tunnel != c.tunnel {
+			t.Errorf("%s to %s: %q by %q, not %q by %q", c.from, c.to, got, p.Hops[0].Ways[0].Tunnel, c.want, c.tunnel)
+		}
 	}
 }

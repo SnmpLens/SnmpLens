@@ -84,7 +84,7 @@ func TestTheSitesOfANetworkReachEachOther(t *testing.T) {
 				out = append(out, t.Routes[i])
 			}
 			return out, len(t.Routes) > 0, nil
-		}, func(_ string, a netip.Addr) []string { return owners.Of(a) }, func(routes.Path) {})
+		}, func(_ string, a netip.Addr) []string { return owners.Of(a) }, nil, func(routes.Path) {})
 	}
 	longest := 0
 	for i := 0; i < len(n.Devices); i += 7 {

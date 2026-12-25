@@ -92,6 +92,8 @@ type Wiring struct {
 	// Routes are what a device that routes has learnt from the others: the
 	// bench's subnets it is not on.
 	Routes []BenchRoute
+	// Tunnels are those the device has with other sites.
+	Tunnels []BenchTunnel
 	// Only is a device with nothing on its ports but what is cabled to them:
 	// its model invents no neighbour.
 	Only bool
@@ -103,6 +105,8 @@ type BenchRoute struct {
 	Dest netip.Prefix
 	Via  netip.Addr
 	Hops int
+	// Tunnel is the tunnel it is reached through, in the place of a router.
+	Tunnel string
 }
 
 // Wire is one cabled port: the device at the far end, and every station learnt
@@ -576,11 +580,12 @@ func PlanBench(devices []Device, links []Link) map[string]*Wiring {
 	}
 	p.address()
 
-	learnt := p.routes()
+	tunnels, pairs := p.tunnels(devices)
+	learnt := p.routes(pairs)
 	out := make(map[string]*Wiring, len(p.members))
 	for _, id := range p.members {
 		b := p.desc[id]
-		w := &Wiring{Ports: map[string]Wire{}, Listen: b.listen, Only: b.only}
+		w := &Wiring{Ports: map[string]Wire{}, Listen: b.listen, Only: b.only, Tunnels: tunnels[id]}
 		for _, port := range sortedKeys(p.adj[id]) {
 			far := p.adj[id][port]
 			w.Ports[port] = Wire{Peer: p.peer(far), Behind: dedupe(p.via(far, map[string]bool{id: true}))}

@@ -66,6 +66,9 @@ type Device struct {
 	// Quiet is a device that says nothing of itself to its neighbours, in LLDP
 	// or in CDP, nor of them: what most printers, UPSes and sensors are.
 	Quiet bool `json:"quiet,omitempty"`
+	// VPN is what the device is in the tunnels between the sites of its network
+	// (tunnels.go): VPNHub, VPNSite, VPNDown, or empty when it has none.
+	VPN string `json:"vpn,omitempty"`
 	// Wiring is where the device sits on the bench (PlanBench). It is worked
 	// out from the cables whenever the device is built, and kept nowhere.
 	Wiring *Wiring `json:"-"`
@@ -155,6 +158,9 @@ func (d Device) Validate() error {
 	}
 	if d.Site < 0 || d.Site > MaxSite {
 		return fmt.Errorf("a site is 0 to %d", MaxSite)
+	}
+	if d.VPN != "" && d.VPN != VPNHub && d.VPN != VPNSite && d.VPN != VPNDown {
+		return fmt.Errorf("%q is nothing a device is in a VPN", d.VPN)
 	}
 	if err := d.Faults.Check(); err != nil {
 		return fmt.Errorf("faults: %w", err)
@@ -276,6 +282,23 @@ func NewEngineID(modelID, deviceID string) (string, error) {
 	return hex.EncodeToString(id), nil
 }
 
+// notifications are those of the device's model, about the provider its site has.
+func (d Device) notifications(m model) []Notification {
+	all := m.catalogue()
+	if d.Site == 0 {
+		return all
+	}
+	for i, n := range all {
+		all[i].Objects = slices.Clone(n.Objects)
+		for k, oid := range n.Objects {
+			if col, ok := strings.CutSuffix(oid, "."+bgpPeers[0].remote); ok {
+				all[i].Objects[k] = col + "." + wanPrefix(d.Site).Addr().Prev().String()
+			}
+		}
+	}
+	return all
+}
+
 // deviceSeed is where a device's values take their motion from.
 func deviceSeed(deviceID string) uint64 {
 	h := sha256.Sum256([]byte(deviceID))
@@ -380,7 +403,7 @@ func (d Device) config() (Config, error) {
 		EngineBoots:    d.EngineBoots,
 		Objects:        objs,
 		Contexts:       contexts,
-		Notifications:  m.catalogue(),
+		Notifications:  d.notifications(m),
 		Traps:          d.Traps.clone(),
 		Faults:         d.Faults,
 	}, nil

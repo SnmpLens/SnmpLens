@@ -657,7 +657,7 @@ func (p *topoPage) toFollow() int {
 		return 0
 	}
 	for i := range p.all.Nodes {
-		if o := &p.all.Nodes[i]; !o.Managed && o.Address != "" && p.unanswered[m.ID][o.Address] == "" {
+		if o := &p.all.Nodes[i]; !o.Managed && !farEnd(o.Kind) && o.Address != "" && p.unanswered[m.ID][o.Address] == "" {
 			n++
 		}
 	}

@@ -30,8 +30,10 @@ type ciscoSA struct {
 	// the MIB names.
 	encrypt, dh int
 	since       time.Duration
-	rate        float64
-	networks    []ciscoEndPoint
+	// rate is what comes in, in octets a second, and sent what goes out: half as
+	// much when it is not given.
+	rate, sent float64
+	networks   []ciscoEndPoint
 	// rekeying keeps the pair of SAs before the present one, expiring.
 	rekeying bool
 }
@@ -71,14 +73,16 @@ func part(t gosnmp.Asn1BER, of Reading, f func(float64) float64) Reading {
 
 // addCiscoIPSec gives a router two IKE SAs and the tunnels under them. As the MIB
 // has it, only what is up is listed.
-func addCiscoIPSec(o *objects, seed uint64) {
+func addCiscoIPSec(o *objects, id Identity, wan netip.Addr) {
 	const flow = "1.3.6.1.4.1.9.9.171.1."
-	ikes := []struct {
+	seed := id.Seed
+	type ike struct {
 		index  int
 		remote netip.Addr
 		since  time.Duration
 		aes    int
-	}{{1001, fortiGateWAN, 53 * time.Hour, 6}, {1002, storeGateway, 7 * time.Hour, 4}}
+	}
+	ikes := []ike{{1001, fortiGateWAN, 53 * time.Hour, 6}, {1002, storeGateway, 7 * time.Hour, 4}}
 	tunnels := []ciscoSA{
 		{index: 2001, ike: 1001, remote: fortiGateWAN, encrypt: 6, dh: 6, since: 53 * time.Hour, rate: 72_000, rekeying: true,
 			networks: []ciscoEndPoint{{local: hqNet, remote: dmzNet}}},
@@ -89,6 +93,18 @@ func addCiscoIPSec(o *objects, seed uint64) {
 		{index: 2003, ike: 990, remote: netip.MustParseAddr("192.0.2.200"), transport: true, encrypt: 3, dh: 3, since: 31 * time.Minute, rate: 700,
 			networks: []ciscoEndPoint{{local: netip.PrefixFrom(isrWAN, 32), remote: netip.MustParsePrefix("192.0.2.200/32"), protocol: 47}}},
 	}
+	if own, none := id.tunnels(); !none {
+		ikes, tunnels = nil, nil
+		for i, t := range own {
+			if !t.Up {
+				continue
+			}
+			since := time.Duration(2+unit(t.Seed+2)*300) * time.Hour
+			ikes = append(ikes, ike{1001 + i, t.Remote, since, 6})
+			tunnels = append(tunnels, ciscoSA{index: 2001 + i, ike: 1001 + i, remote: t.Remote, encrypt: 6, dh: 6, since: since,
+				rate: t.In, sent: t.Out, networks: []ciscoEndPoint{{local: t.Local, remote: t.Far}}})
+		}
+	}
 	o.add(flow+"2.1.1.0", gosnmp.Gauge32, Const(uint32(len(ikes))))    // cikeGlobalActiveTunnels
 	o.add(flow+"3.1.1.0", gosnmp.Gauge32, Const(uint32(len(tunnels)))) // cipSecGlobalActiveTunnels
 
@@ -97,8 +113,8 @@ func addCiscoIPSec(o *objects, seed uint64) {
 		s := Swing{Depth: 0.3, Period: 20 * time.Minute, Seed: seed + 41000 + uint64(i)}
 		in, out := Counter(3, 40_000, s), Counter(3, 39_000, s)
 		o.add(col(2), gosnmp.Integer, Const(1)) // ipAddrPeer
-		o.add(col(3), gosnmp.OctetString, Const(isrWAN.String()))
-		o.add(col(4), gosnmp.OctetString, octets(isrWAN))
+		o.add(col(3), gosnmp.OctetString, Const(wan.String()))
+		o.add(col(4), gosnmp.OctetString, octets(wan))
 		o.add(col(5), gosnmp.OctetString, Const(""))
 		o.add(col(6), gosnmp.Integer, Const(1))
 		o.add(col(7), gosnmp.OctetString, Const(k.remote.String()))
@@ -122,11 +138,11 @@ func addCiscoIPSec(o *objects, seed uint64) {
 		o.add(col(35), gosnmp.Integer, Const(1)) // active
 	}
 	for i, t := range tunnels {
-		addCiscoTunnel(o, seed+42000+100*uint64(i), t)
+		addCiscoTunnel(o, seed+42000+100*uint64(i), wan, t)
 	}
 }
 
-func addCiscoTunnel(o *objects, seed uint64, t ciscoSA) {
+func addCiscoTunnel(o *objects, seed uint64, wan netip.Addr, t ciscoSA) {
 	const phase2 = "1.3.6.1.4.1.9.9.171.1.3."
 	col := func(c int) string { return fmt.Sprintf(phase2+"2.1.%d.%d", c, t.index) }
 	mode := 1 // tunnel
@@ -143,7 +159,7 @@ func addCiscoTunnel(o *objects, seed uint64, t ciscoSA) {
 		alive = 2 // false: its IKE SA ended
 	}
 	o.add(col(3), gosnmp.Integer, Const(alive))
-	o.add(col(4), gosnmp.OctetString, octets(isrWAN))
+	o.add(col(4), gosnmp.OctetString, octets(wan))
 	o.add(col(5), gosnmp.OctetString, octets(t.remote))
 	o.add(col(6), gosnmp.Integer, Const(1)) // ike
 	o.add(col(7), gosnmp.Integer, Const(mode))
@@ -164,7 +180,13 @@ func addCiscoTunnel(o *objects, seed uint64, t ciscoSA) {
 	}
 	for k, first := range []int{26, 39} {
 		s := Swing{Depth: 0.6, Period: 11 * time.Minute, Seed: seed + uint64(k)}
-		start, rate := uint64(t.rate*t.since.Seconds()*(0.6+0.6*unit(seed+10+uint64(k)))), t.rate/float64(1+k)
+		rate := t.rate
+		if k == 1 {
+			if rate = t.sent; rate == 0 {
+				rate = t.rate / 2
+			}
+		}
+		start := uint64(max(rate, t.rate) * t.since.Seconds() * (0.6 + 0.6*unit(seed+10+uint64(k))))
 		carried := Counter64(rate, start, s)
 		packets := part(gosnmp.Counter32, carried, func(n float64) float64 { return math.Mod(n/620, 1<<32) })
 		wraps := part(gosnmp.Counter32, carried, func(n float64) float64 { return n / (1 << 32) })
@@ -229,8 +251,9 @@ func mask4(bits int) [4]byte {
 
 // addFortinetIPSec gives a FortiGate its site-to-site tunnels, one phase 1 with
 // two phase 2 and one that is down, and a router that dialled in.
-func addFortinetIPSec(o *objects, seed uint64, lan netip.Prefix) {
+func addFortinetIPSec(o *objects, id Identity, wan netip.Addr, lan netip.Prefix) {
 	const vpn = "1.3.6.1.4.1.12356.101.12."
+	seed := id.Seed
 	last := func(p netip.Prefix) string { return hostIn(p, (1<<(32-p.Bits()))-1).String() }
 	first := func(p netip.Prefix) string { return p.Masked().Addr().String() }
 	// left is what remains of the present keys.
@@ -239,19 +262,31 @@ func addFortinetIPSec(o *objects, seed uint64, lan netip.Prefix) {
 			return uint32(life - int(elapsed(c)+unit(seed+32200)*float64(life))%life)
 		}}
 	}
-	up := 0
-	for i, t := range []struct {
+	type phase2 struct {
 		tunnel, phase2 int
 		name, part     string
 		remote         netip.Addr
 		local, far     netip.Prefix
 		up             bool
-		rate           float64
-	}{
-		{1, 1, "to-hq", "to-hq-p2", isrWAN, lan, hqNet, true, 180_000},
-		{1, 2, "to-hq", "to-hq-dmz", isrWAN, dmzNet, hqNet, true, 36_000},
-		{2, 1, "to-store-12", "to-store-12-p2", storeGateway, lan, storeNet, false, 0},
-	} {
+		rate, sent     float64
+	}
+	tunnels := []phase2{
+		{1, 1, "to-hq", "to-hq-p2", isrWAN, lan, hqNet, true, 180_000, 72_000},
+		{1, 2, "to-hq", "to-hq-dmz", isrWAN, dmzNet, hqNet, true, 36_000, 14_400},
+		{2, 1, "to-store-12", "to-store-12-p2", storeGateway, lan, storeNet, false, 0, 0},
+	}
+	if own, none := id.tunnels(); !none {
+		if tunnels = nil; len(own) == 0 {
+			o.add(vpn+"1.1.0", gosnmp.Integer, Const(0)) // fgVpnTunnelUpCount
+			return
+		}
+		lan = sitePrefix(id.Site)
+		for i, t := range own {
+			tunnels = append(tunnels, phase2{i + 1, 1, t.Name, t.Name + "-p2", t.Remote, t.Local, t.Far, t.Up, t.In, t.Out})
+		}
+	}
+	up := 0
+	for i, t := range tunnels {
 		col := func(c int) string { return fmt.Sprintf(vpn+"2.2.1.%d.%d.%d", c, t.tunnel, t.phase2) } // fgVpnTunTable
 		n := 60 + uint64(i)*4
 		s := Swing{Depth: 0.6, Period: 11 * time.Minute, Seed: seed + 32000 + n}
@@ -261,14 +296,14 @@ func addFortinetIPSec(o *objects, seed uint64, lan netip.Prefix) {
 			up++
 			status = 2
 			in = Counter64(t.rate, uint64(1e8*unit(seed+32100+n)), s)
-			out = Counter64(t.rate*0.4, uint64(1e8*unit(seed+32101+n)), s)
+			out = Counter64(t.sent, uint64(1e8*unit(seed+32101+n)), s)
 			keys = left(43_200)
 		}
 		o.add(col(2), gosnmp.OctetString, Const(t.name))
 		o.add(col(3), gosnmp.OctetString, Const(t.part))
 		o.add(col(4), gosnmp.IPAddress, Const(t.remote.String()))
 		o.add(col(5), gosnmp.Integer, Const(500))
-		o.add(col(6), gosnmp.IPAddress, Const(fortiGateWAN.String()))
+		o.add(col(6), gosnmp.IPAddress, Const(wan.String()))
 		o.add(col(7), gosnmp.Integer, Const(500))
 		o.add(col(8), gosnmp.IPAddress, Const(first(t.local)))
 		o.add(col(9), gosnmp.IPAddress, Const(last(t.local)))

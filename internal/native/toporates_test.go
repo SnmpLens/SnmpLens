@@ -191,7 +191,7 @@ func TestLinksNarrowAsTheyBranch(t *testing.T) {
 	g.Links = []topology.Link{{A: "core", B: "a"}, {A: "b", B: "core"}, {A: "a", B: "p1"}, {A: "p2", B: "a"}, {A: "b", B: "p3"}, {A: "a", B: "gone"}}
 	ranks, _ := ranksOf(&g)
 	// The core, or its first switch, is where it is all seen from.
-	if ranks[2] != (linkRank{1, true}) || ranks[3] != (linkRank{1, false}) || ranks[4] != (linkRank{1, true}) || ranks[5] != (linkRank{}) {
+	if ranks[2] != (linkRank{behind: 1, down: true}) || ranks[3] != (linkRank{behind: 1}) || ranks[4] != (linkRank{behind: 1, down: true}) || ranks[5] != (linkRank{}) {
 		t.Errorf("the ends: %+v", ranks)
 	}
 	if ranks[0].behind < 3 && ranks[1].behind < 2 {

@@ -214,6 +214,7 @@ func (u *ui) trafficRounds(gtx C) {
 	}
 	if !t.drawn.IsZero() && gtx.Now.Sub(t.drawn) > trafficOld {
 		t.forget() // the average of an hour is not what goes through now
+		p.layers.forgetCounts()
 	}
 	t.drawn = gtx.Now
 	if t.stop != nil {
@@ -317,6 +318,10 @@ func (p *topoPage) ratesNow() []linkRate {
 	t.stale, t.links = false, make([]linkRate, len(p.graph.Links))
 	ends, also := p.portsOf()
 	for i, e := range ends {
+		if l := &p.graph.Links[i]; l.Tunnel != nil {
+			t.links[i] = p.tunnelRate(l)
+			continue
+		}
 		r, ok := t.rates[e.device][e.index]
 		if !ok {
 			continue

@@ -124,7 +124,7 @@ func TestANetworkIsMadeMappedAndDeleted(t *testing.T) {
 	sites := slices.Sorted(maps.Keys(ends))
 	goal := slices.IndexFunc(r.Seen, func(s topology.Sighting) bool { return s.Address == ends[sites[0]] })
 	p := routes.Follow(ctx, ends[sites[1]], netip.MustParseAddr(r.Seen[goal].Addresses[0]), life.RouteTo,
-		func(_ string, a netip.Addr) []string { return owners.Of(a) }, func(routes.Path) {})
+		func(_ string, a netip.Addr) []string { return owners.Of(a) }, nil, func(routes.Path) {})
 	if last := p.Ends(); len(last) != 1 || last[0].Ways[0].End != routes.Arrives || last[0].Ways[0].Next != ends[sites[0]] || len(p.Hops) < 3 {
 		t.Errorf("from one site to the other: %+v", p)
 	}

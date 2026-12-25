@@ -37,6 +37,10 @@ func (c fortinetTunnel) columns() []int {
 		c.protocol, c.seconds, c.bytes, c.timeout, c.in, c.out, c.status, c.domain}
 }
 
+func (c fortinetTunnel) brief() []int {
+	return []int{c.phase1, c.phase2, c.remote, c.local, c.srcFrom, c.srcTo, c.dstFrom, c.dstTo, c.protocol, c.in, c.out, c.status}
+}
+
 func readFortinetTunnel(c fortinetTunnel) func(*Table, row) bool {
 	return func(t *Table, r row) bool {
 		// One number before February 2021, the phase 2's beside it since.

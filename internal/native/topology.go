@@ -77,6 +77,8 @@ type topoPage struct {
 	ranks    []linkRank // of the links, in their order
 	softs    map[string]softHull
 	flow     mapTraffic
+	layers   mapLayers
+	farName  func(*topology.Node) string // of a node several are drawn as
 	thread   string
 	sway     *mapSway // what moves with what is dragged
 	aside    int      // the details' handler tag
@@ -123,6 +125,10 @@ func topoKindIcon(kind string) string {
 		return "phone"
 	case "host":
 		return "server"
+	case topology.KindGateway, topology.KindGateways:
+		return "shield"
+	case topology.KindClients:
+		return "monitor"
 	}
 	return "circle-dot"
 }
@@ -140,6 +146,8 @@ func topoKindKey(kind string) string {
 		return "topology.kind.phone"
 	case "host":
 		return "topology.kind.host"
+	case topology.KindGateway, topology.KindGateways, topology.KindClients:
+		return "native.map.vpnEnd"
 	}
 	return "topology.kind.unknown"
 }
@@ -303,6 +311,10 @@ func (u *ui) mapToolbar(gtx C) D {
 				th.Button(&p.flow.toggle, kit.Tertiary, tr.T("native.map.traffic")).WithIcon("activity").On(p.shown().Traffic).Smaller().Layout)
 		},
 		func(gtx C) D {
+			return th.Tip(&p.layers.tip, tr.T("native.map.layersTip")).Layout(gtx,
+				th.Button(&p.layers.toggle, kit.Tertiary, tr.T("native.map.layers")).WithIcon("layers").On(len(p.shown().Layers) > 0 || p.board == boardLayers).Smaller().Layout)
+		},
+		func(gtx C) D {
 			return th.Tip(&p.weakTip, tr.T("native.map.weakTip")).Layout(gtx,
 				th.Button(&p.weakest, kit.Tertiary, tr.T("native.map.weak")).WithIcon("circle-alert").On(p.board == boardWeak).Smaller().Layout)
 		},
@@ -417,11 +429,24 @@ func (u *ui) mapLegend(gtx C) D {
 		}
 	}
 	states := map[mapState]int{}
+	devices, drawn := 0, 0
 	for i := range p.all.Nodes {
-		states[p.stateOf(&p.all.Nodes[i])]++
+		if n := &p.all.Nodes[i]; !farEnd(n.Kind) {
+			devices++
+			states[p.stateOf(n)]++
+		}
 	}
-	lost, oneSided, supposed := 0, 0, 0
+	for i := range p.graph.Nodes {
+		if !farEnd(p.graph.Nodes[i].Kind) {
+			drawn++
+		}
+	}
+	links, lost, oneSided, supposed := 0, 0, 0, 0
 	for _, l := range p.all.Links {
+		if l.Tunnel != nil {
+			continue
+		}
+		links++
 		if l.Lost {
 			lost++
 		} else if l.Supposed {
@@ -431,10 +456,10 @@ func (u *ui) mapLegend(gtx C) D {
 		}
 	}
 	parts := []func(C) D{
-		th.Label(13, c.Text, tr.T("topology.summary", "nodes", len(p.all.Nodes), "links", len(p.all.Links))).Bold().Layout,
+		th.Label(13, c.Text, tr.T("topology.summary", "nodes", devices, "links", links)).Bold().Layout,
 	}
-	if n := len(p.graph.Nodes); n < len(p.all.Nodes) {
-		parts = append(parts, th.Label(13, c.Accent, tr.T("native.map.drawn", "count", n)).Layout)
+	if drawn < devices {
+		parts = append(parts, th.Label(13, c.Accent, tr.T("native.map.drawn", "count", drawn)).Layout)
 	}
 	// Another map may have asked these devices, and this one none yet.
 	if at := p.ended[p.shown().ID]; !at.IsZero() {
@@ -461,6 +486,7 @@ func (u *ui) mapLegend(gtx C) D {
 	if lost > 0 {
 		parts = append(parts, legend(line(topology.Link{Lost: true}), tr.T("native.map.lost")))
 	}
+	parts = append(parts, u.vpnLegend(legend)...)
 	parts = append(parts, u.trafficLegend(legend)...)
 	if n := len(p.unanswered[p.shown().ID]); n > 0 {
 		parts = append(parts, func(gtx C) D {
@@ -569,6 +595,8 @@ func (u *ui) topoCanvas(gtx C) D {
 				return u.boardWeakRows()
 			case p.board == boardLoad:
 				return u.boardLoadRows()
+			case p.board == boardLayers:
+				return u.boardLayersRows()
 			}
 			return u.traceDetails()
 		}())
@@ -840,11 +868,22 @@ func (u *ui) topoDraw(gtx C) {
 		lines.taper(at(a), at(b), float32(first)*thick, float32(last)*thick, faded(col, math.Round(k*16)/16), dash*unit, gap*unit)
 	}
 	rates := p.ratesNow()
-	lights := topoLines{seen: seen}
+	lights, tubes := topoLines{seen: seen}, topoLines{seen: seen}
+	// tunnel draws a link that is no cable, with what goes through it.
+	tunnel := func(on *topoLines, i int, l *topology.Link, a, b f32.Point, k float64) {
+		tube(on, l, c, a, b, unit, thick, math.Round(k*16)/16)
+		if rates != nil && i >= 0 && rates[i].known {
+			u.runRate(&lights, linkKey(*l), []f32.Point{a, b}, tubeWide*0.8*thick, tubeWide*0.8*thick, rates[i], unit, k)
+		}
+	}
 	p.flow.step = float32(min(max(now.Sub(p.flow.last).Seconds(), 0), 0.1))
 	p.flow.last = now
 	u.drawThreads(gtx, areas, at, unit, tiny, shown, &lights)
 	for _, g := range p.motion.goneLinks {
+		if g.l.Tunnel != nil {
+			tunnel(&tubes, -1, &g.l, at(g.a), at(g.b), left)
+			continue
+		}
 		if len(p.threads) > 0 && p.netOf[g.l.A] != p.netOf[g.l.B] {
 			continue // it was in a thread
 		}
@@ -874,6 +913,10 @@ func (u *ui) topoDraw(gtx C) {
 		a, b := beside(p.motion.at(l.A, now), p.motion.at(l.B, now), p.lanes[i])
 		first, last := p.widthsOf(i)
 		k := p.motion.there(linkKey(l), now) * min(shown(l.A), shown(l.B))
+		if l.Tunnel != nil {
+			tunnel(&tubes, i, &p.graph.Links[i], at(a), at(b), k)
+			continue
+		}
 		if rates != nil && rates[i].known {
 			line, from, to := []f32.Point{at(a), at(b)}, float32(first)*thick, float32(last)*thick
 			u.laned(&lines, &busy, line, from, to, rates[i], k)
@@ -885,9 +928,16 @@ func (u *ui) topoDraw(gtx C) {
 	halo.draw(gtx)
 	lines.draw(gtx)
 	busy.draw(gtx)
+	tubes.draw(gtx)
 	for _, i := range chosen {
 		l := p.graph.Links[i]
 		a, b := beside(p.motion.at(l.A, now), p.motion.at(l.B, now), p.lanes[i])
+		if l.Tunnel != nil {
+			over := topoLines{seen: seen}
+			tunnel(&over, i, &p.graph.Links[i], at(a), at(b), 1)
+			over.draw(gtx)
+			continue
+		}
 		col, dash, gap := linkStyle(l, c)
 		if !l.Lost {
 			col = c.Accent
@@ -1222,6 +1272,16 @@ func (u *ui) deviceDetails(n *topology.Node) []layout.Widget {
 			add(10, func(gtx C) D { return th.Rule(gtx) })
 			rows = append(rows, layout.Spacer{Height: 4}.Layout)
 		}
+		if farEnd(n.Kind) {
+			if n.Address != "" && name != n.Address {
+				add(6, th.Code(12, c.Text, u.anon.shownAddr(n.Address)).Layout)
+			}
+			if n.Address != "" && !slices.Contains(p.known, n.Address) {
+				add(8, th.Button(&p.addTarget, kit.Tertiary, tr.T("discovery.addToTargets")).Smaller().Layout)
+			}
+			rows = append(rows, layout.Spacer{Height: 8}.Layout)
+			return append(rows, u.farDetails(n)...)
+		}
 		add(8, u.mapStateLine(n, state))
 		if own != name && n.Name != n.Address {
 			add(6, th.Label(12, c.Text, own).Layout)
@@ -1286,7 +1346,16 @@ func (u *ui) deviceDetails(n *topology.Node) []layout.Widget {
 			rows = append(rows, func(gtx C) D {
 				return layout.Inset{Top: 3, Bottom: 3}.Layout(gtx, func(gtx C) D {
 					return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
-						layout.Rigid(th.Code(12, c.Text, cmpOr(l.port, "?")).Layout),
+						layout.Rigid(func(gtx C) D {
+							if t := l.link.Tunnel; t != nil {
+								_, state := u.vpnState(t.Health)
+								return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
+									layout.Rigid(func(gtx C) D { return th.Mark(gtx, c.Kind(state), 7) }),
+									layout.Rigid(layout.Spacer{Width: 6}.Layout),
+									layout.Rigid(th.Label(12, vpnColour(c), "VPN").Bold().Layout))
+							}
+							return th.Code(12, c.Text, cmpOr(l.port, "?")).Layout(gtx)
+						}),
 						layout.Rigid(layout.Spacer{Width: 6}.Layout),
 						layout.Rigid(func(gtx C) D { return icon.Layout(gtx, "chevron-right", 12, c.Muted) }),
 						layout.Rigid(layout.Spacer{Width: 6}.Layout),
@@ -1560,6 +1629,14 @@ func (p *topoPage) svgOf(c kit.Colours, anon *anonymizer, picture string) string
 			continue
 		}
 		a, z := beside(*p.pos[l.A], *p.pos[l.B], p.lanes[i])
+		if l.Tunnel != nil {
+			title := p.label(l.A, anon) + " — " + p.label(l.B, anon) + " (VPN)"
+			if name := tunnelName(l.Tunnel); name != "" {
+				title += " · " + anon.shownHost(name)
+			}
+			svgTube(&b, &p.graph.Links[i], a, z, c, faintly(l.A, l.B), title)
+			continue
+		}
 		col, on, off := linkStyle(l, c)
 		col = p.tinted(col, p.farNet(i), c)
 		first, last := p.widthsOf(i)

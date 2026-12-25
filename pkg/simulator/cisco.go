@@ -242,7 +242,7 @@ func buildISR4331(id Identity) []Object {
 		return iface{index: index, descr: descr, name: name, alias: alias, ifType: ifTypeEthernet, mtu: 1500,
 			speed: 1_000_000_000, mac: deviceMAC(id.Seed, uint64(index))}
 	}
-	wan := gig(1, "GigabitEthernet0/0/0", "Gi0/0/0", "WAN transit 203.0.113.0/30")
+	wan := gig(1, "GigabitEthernet0/0/0", "Gi0/0/0", "WAN transit "+id.wanOf(netip.MustParsePrefix("203.0.113.2/30")).Masked().String())
 	wan.up, wan.inRate, wan.outRate, wan.errorRate = true, 3_200_000, 900_000, 0.002
 	lanPort := gig(2, "GigabitEthernet0/0/1", "Gi0/0/1", "LAN")
 	lanPort.up, lanPort.inRate, lanPort.outRate = true, 850_000, 3_000_000
@@ -258,8 +258,8 @@ func buildISR4331(id Identity) []Object {
 			speed: 8_000_000_000, up: true},
 	}
 	lan := lanPrefix(id.Seed)
-	transit := netip.MustParsePrefix(bgpPeers[0].remote + "/30")
-	provider := netip.MustParseAddr(bgpPeers[0].remote)
+	transit := id.wanOf(netip.MustParsePrefix(bgpPeers[0].local + "/30"))
+	provider := transit.Addr().Prev()
 	serial := fmt.Sprintf("FDO%04dA%03d", 2100+int(unit(id.Seed+63)*200), int(unit(id.Seed+64)*1000))
 
 	// What the established peer sent, learnt by BGP from its AS.
@@ -291,7 +291,7 @@ func buildISR4331(id Identity) []Object {
 		seed: id.Seed,
 		ifs:  ifs,
 		addrs: []ifAddr{
-			{ifIndex: 1, prefix: netip.PrefixFrom(netip.MustParseAddr(bgpPeers[0].local), transit.Bits())},
+			{ifIndex: 1, prefix: transit},
 			{ifIndex: 2, prefix: addrIn(lan, 1), neighbours: 20},
 			{ifIndex: 4, prefix: netip.MustParsePrefix("192.168.255.4/24")},
 			{ifIndex: 6, prefix: netip.MustParsePrefix("10.255.0.1/32")},
@@ -327,8 +327,8 @@ func buildISR4331(id Identity) []Object {
 		{ifIndex: 2, name: fictionalCoreName, addr: hostIn(lan, 2), version: coreDescr, port: "GigabitEthernet1/0/1",
 			platform: "cisco C9300-24T", caps: 0x29, nativeVLAN: 1},
 	}))
-	addBGP(&o, id.Seed)
-	addCiscoIPSec(&o, id.Seed)
+	addBGP(&o, id.Seed, transit)
+	addCiscoIPSec(&o, id, transit.Addr())
 	addCiscoConfigHistory(&o)
 	return o
 }
@@ -576,11 +576,15 @@ func bgpNotification(name string, n int, peer string) Notification {
 
 // addBGP adds BGP4-MIB's scalars and its peer table, indexed by the peer's
 // address.
-func addBGP(o *objects, seed uint64) {
+func addBGP(o *objects, seed uint64, transit netip.Prefix) {
 	o.add("1.3.6.1.2.1.15.1.0", gosnmp.OctetString, Const([]byte{0x10})) // bgpVersion: 4
 	o.add("1.3.6.1.2.1.15.2.0", gosnmp.Integer, Const(65010))            // bgpLocalAs
 	o.add("1.3.6.1.2.1.15.4.0", gosnmp.IPAddress, Const("10.255.0.1"))   // bgpIdentifier: Loopback0
 	for i, p := range bgpPeers {
+		if p.established {
+			p.local, p.remote = transit.Addr().String(), transit.Addr().Prev().String()
+			p.identifier = p.remote
+		}
 		col := func(c int) string { return fmt.Sprintf("1.3.6.1.2.1.15.3.1.%d.%s", c, p.remote) }
 		n := uint64(i) * 8
 		swing := Swing{Depth: 0.3, Period: 20 * time.Minute, Seed: seed + 60000 + n}

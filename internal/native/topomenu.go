@@ -116,6 +116,10 @@ func (u *ui) deviceMenu(n *topology.Node) {
 	}
 	address := n.Address
 	m.rule()
+	if n.Kind == topology.KindGateway {
+		m.add("activity", tr.T("native.map.ping"), func(gtx C) { u.pingDevice(address) })
+		return
+	}
 	m.add(sheetIcon, tr.T("native.sheet.open"), func(gtx C) { u.openSheet(address, "") })
 	m.add("activity", tr.T("native.map.ping"), func(gtx C) { u.pingDevice(address) })
 	m.add("bell", tr.T("native.map.events"), func(gtx C) { u.showEventsOf(address) })
@@ -137,6 +141,11 @@ func (u *ui) linkMenu(key string) {
 		m.add("maximize", tr.T("native.map.showAll"), func(gtx C) { p.showAll(gtx.Now) })
 	}
 	m.rule()
+	if l.Tunnel != nil {
+		m.add("shield", tr.T("native.map.vpnOpen"), func(gtx C) { u.showVPNOf(l) })
+		m.add("layers", tr.T("native.map.layers"), func(gtx C) { p.openBoard(boardLayers) })
+		return
+	}
 	m.add("settings", tr.T("native.map.linkMore"), func(gtx C) { p.choose(chosen{link: key}) })
 	if _, _, _, ok := p.watchable(l); ok {
 		m.add("activity", tr.T("native.traffic.watch"), func(gtx C) { u.watchLink(l) })
@@ -209,6 +218,7 @@ func (u *ui) backgroundMenu() {
 		m.add("network", tr.T("native.map.coreOn"), func(gtx C) { p.showCore(true) })
 	}
 	m.add("circle-alert", tr.T("native.map.weak"), func(gtx C) { p.openBoard(boardWeak) })
+	m.add("layers", tr.T("native.map.layers"), func(gtx C) { p.openBoard(boardLayers) })
 	if p.shown().Traffic {
 		m.add("trending-up", tr.T("native.map.hot"), func(gtx C) { p.openBoard(boardLoad) })
 	}

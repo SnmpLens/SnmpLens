@@ -182,6 +182,9 @@ func Networks(g Graph, seen []Sighting, at []string) ([]Network, map[string][]st
 			continue
 		}
 		p, assumed := of(n.ID, a)
+		if assumed && n.Kind == KindGateway {
+			continue // on the Internet: nothing is known of what is beside it
+		}
 		put(n.ID, p, assumed)
 	}
 	// Those of one network first: they say where the others may be.

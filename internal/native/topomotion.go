@@ -69,7 +69,12 @@ type mapFlight struct {
 	began    time.Time
 }
 
-func linkKey(l topology.Link) string { return "l:" + l.A + "|" + l.APort + "|" + l.B + "|" + l.BPort }
+func linkKey(l topology.Link) string {
+	if l.Tunnel != nil {
+		return "v:" + l.A + "|" + l.B
+	}
+	return "l:" + l.A + "|" + l.APort + "|" + l.B + "|" + l.BPort
+}
 
 // netKey is a network's among what is born: a device's ID starts with d: or n:.
 func netKey(prefix string) string { return "a:" + prefix }

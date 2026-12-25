@@ -274,6 +274,9 @@
     "status": "Status:",
     "units": "Units:",
     "parent": "Parent:",
+    "modules": "Defined in:",
+    "index": "Index:",
+    "inIndex": "Part of the row's INDEX",
     "children": "Children:",
     "description": "Description:",
     "nNodes": "{count} node(s)"

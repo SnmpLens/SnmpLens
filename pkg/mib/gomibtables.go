@@ -81,7 +81,6 @@ func gomibTableInfo(m *gm.Mib, oid string) (*TableInfo, error) {
 	// EffectiveIndexes follows AUGMENTS, IMPLIED included: gosmi's Table.Implied
 	// did not, and SnmpLens had to read the flag off the augmented row itself.
 	indexes := row.EffectiveIndexes()
-	indexNames := make(map[string]bool, len(indexes))
 	for i, idx := range indexes {
 		part := IndexPart{}
 		if idx.Object != nil {
@@ -94,13 +93,13 @@ func gomibTableInfo(m *gm.Mib, oid string) (*TableInfo, error) {
 		part.Implied = idx.Implied && i == len(indexes)-1
 		info.Implied = info.Implied || part.Implied
 		info.Index = append(info.Index, part)
-		indexNames[part.Name] = true
 	}
 
+	inIndex := indexNames(row)
 	for _, col := range row.Columns() {
 		c := TableColumn{
 			Name: col.Name(), Oid: col.OID().String(), Access: gomibAccess(col.Access()),
-			IsIndex: indexNames[col.Name()], Syntax: gomibSyntax(col), WireType: gomibWireType(col.Type()),
+			IsIndex: inIndex[col.Name()], Syntax: gomibSyntax(col), WireType: gomibWireType(col.Type()),
 			EnumValues: gomibEnums(col),
 		}
 		switch col.Access() {
@@ -116,6 +115,22 @@ func gomibTableInfo(m *gm.Mib, oid string) (*TableInfo, error) {
 		return nil, fmt.Errorf("%s has no columns", oid)
 	}
 	return info, nil
+}
+
+// indexNames are the names in a row's INDEX, AUGMENTS followed. The table view
+// and the MIB tree both ask it which columns are in the INDEX: each with a rule
+// of its own, they could answer differently for one column.
+func indexNames(row *gm.Object) map[string]bool {
+	indexes := row.EffectiveIndexes()
+	names := make(map[string]bool, len(indexes))
+	for _, idx := range indexes {
+		if idx.Object != nil {
+			names[idx.Object.Name()] = true
+		} else {
+			names[idx.TypeName] = true
+		}
+	}
+	return names
 }
 
 // gomibIndexType is what decoding and encoding an index object need to know of

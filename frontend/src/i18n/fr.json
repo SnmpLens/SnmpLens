@@ -274,6 +274,9 @@
     "status": "Statut :",
     "units": "Unités :",
     "parent": "Parent :",
+    "modules": "Défini dans :",
+    "index": "Index :",
+    "inIndex": "Fait partie de l'INDEX de la ligne",
     "children": "Enfants :",
     "description": "Description :",
     "nNodes": "{count} nœud(s)"

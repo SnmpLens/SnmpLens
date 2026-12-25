@@ -204,6 +204,31 @@ func TestAFavouriteIsTheWebviewsDocument(t *testing.T) {
 	}
 }
 
+// The details name every module that defines the node, the one in use first,
+// and say INDEX of a column that is in it and of nothing else.
+func TestTheDetailsSayTheModulesAndTheIndex(t *testing.T) {
+	u := newShell(t, 1400).u
+	value := func(n *mib.Node, label string) string {
+		for _, r := range u.detailRows(n) {
+			if r.label == label {
+				return r.value
+			}
+		}
+		return ""
+	}
+	ifIndex := &mib.Node{Name: "ifIndex", MibType: "Column", Modules: []string{"IF-MIB", "RFC1213-MIB"}, IsIndex: true}
+	if got := value(ifIndex, "nodeDetails.modules"); got != "IF-MIB, RFC1213-MIB" {
+		t.Errorf("ifIndex is defined in %q", got)
+	}
+	if value(ifIndex, "nodeDetails.index") == "" {
+		t.Error("nothing says ifIndex is in the INDEX")
+	}
+	ifDescr := &mib.Node{Name: "ifDescr", MibType: "Column", Modules: []string{"IF-MIB"}}
+	if got := value(ifDescr, "nodeDetails.index"); got != "" {
+		t.Errorf("ifDescr is not in the INDEX, and the details say %q", got)
+	}
+}
+
 // The menu offers what the webview's does for each kind: GET and SET on an
 // object, SET off when it is read-only, a walk on a subtree and the table
 // walk on a table. n and o, among them, are this window's own: added to the

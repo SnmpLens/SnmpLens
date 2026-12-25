@@ -3505,6 +3505,18 @@
         "joined": "Enlaces unidos",
         "folded": "Grupos plegados",
         "keep": "Guardar esta vista…"
+      },
+      "window": {
+        "detach": "Ventana propia",
+        "hint": "Pone el mapa en su propia ventana, para otra pantalla o un panel mural. Conserva sus ajustes, y al cerrar la ventana vuelve aquí.",
+        "away": "«{map}» está en su propia ventana",
+        "show": "Mostrarla",
+        "back": "Traerlo aquí",
+        "there": "Abierto en la ventana principal de SnmpLens",
+        "bare": "Ocultar la barra de herramientas",
+        "tools": "Mostrar la barra de herramientas",
+        "full": "Pantalla completa",
+        "windowed": "Salir de pantalla completa"
       }
     },
     "simnet": {

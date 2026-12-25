@@ -3505,6 +3505,18 @@
         "joined": "Verbindungen gebündelt",
         "folded": "Gruppen eingeklappt",
         "keep": "Ansicht behalten …"
+      },
+      "window": {
+        "detach": "Eigenes Fenster",
+        "hint": "Öffnet die Karte in einem eigenen Fenster, für einen anderen Bildschirm oder eine Wandanzeige. Die Einstellungen bleiben, und beim Schließen kehrt sie zurück.",
+        "away": "„{map}“ ist in einem eigenen Fenster",
+        "show": "Anzeigen",
+        "back": "Hierher zurückholen",
+        "there": "Im Hauptfenster von SnmpLens geöffnet",
+        "bare": "Werkzeugleiste ausblenden",
+        "tools": "Werkzeugleiste einblenden",
+        "full": "Vollbild",
+        "windowed": "Vollbild verlassen"
       }
     },
     "simnet": {

@@ -235,7 +235,15 @@ func NewTheme() *Theme {
 		// Built into the executable: this is a broken build, not a machine.
 		panic("kit: " + err.Error())
 	}
-	th := &Theme{Shaper: text.NewShaper(text.WithCollection(faces)), stacks: newStacks(faces), TextSize: 14}
+	return newTheme(text.NewShaper(text.WithCollection(faces)), newStacks(faces))
+}
+
+// Twin is a theme for a second window, whose text is shaped by the first one's shaper:
+// the two are never laid out at once, and the shapes kept are the same.
+func (th *Theme) Twin() *Theme { return newTheme(th.Shaper, th.stacks) }
+
+func newTheme(shaper *text.Shaper, s map[font.Typeface]stack) *Theme {
+	th := &Theme{Shaper: shaper, stacks: s, TextSize: 14}
 	th.mat = material.NewTheme()
 	th.mat.Shaper = th.Shaper
 	th.mat.Face = Typeface

@@ -3505,6 +3505,18 @@
         "joined": "Liens réunis",
         "folded": "Groupes repliés",
         "keep": "Garder cette vue…"
+      },
+      "window": {
+        "detach": "Fenêtre à part",
+        "hint": "Met la carte dans sa propre fenêtre, pour un autre écran ou un affichage mural. Elle garde vos réglages, et fermer la fenêtre la ramène ici.",
+        "away": "« {map} » est dans sa propre fenêtre",
+        "show": "L’afficher",
+        "back": "La ramener ici",
+        "there": "Ouvert dans la fenêtre principale de SnmpLens",
+        "bare": "Masquer la barre d’outils",
+        "tools": "Afficher la barre d’outils",
+        "full": "Plein écran",
+        "windowed": "Quitter le plein écran"
       }
     },
     "simnet": {

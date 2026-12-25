@@ -136,14 +136,20 @@ type netProgress struct {
 	ports *app.PortMapProgress
 }
 
+// networkBook is the target list, read again every few seconds.
+func (u *ui) networkBook(gtx C) *app.TargetBook {
+	p := &u.network
+	if p.book == nil || p.bookAt.IsZero() || gtx.Now.Sub(p.bookAt) > 3*time.Second {
+		p.book, p.bookAt = u.app.Targets(), gtx.Now
+	}
+	return p.book
+}
+
 // networkUpdate is what was pressed and typed since the last frame.
 func (u *ui) networkUpdate(gtx C) {
 	p := &u.network
 	p.ensure()
-	if p.book == nil || p.bookAt.IsZero() || gtx.Now.Sub(p.bookAt) > 3*time.Second {
-		p.book, p.bookAt = u.app.Targets(), gtx.Now
-	}
-	book := p.book
+	book := u.networkBook(gtx)
 	p.profiles = book.Profiles
 	for _, pr := range p.profiles {
 		if p.asks[pr.ID] == nil {
@@ -165,7 +171,9 @@ func (u *ui) networkUpdate(gtx C) {
 	case netVPN:
 		u.vpnUpdate(gtx, book)
 	case netTopology:
-		u.topoUpdate(gtx, book)
+		if !u.aside.open {
+			u.topoUpdate(gtx, book)
+		}
 	case netPing:
 		u.pingUpdate(gtx)
 	case netTraceroute:

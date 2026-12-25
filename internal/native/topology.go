@@ -219,11 +219,15 @@ func (u *ui) topoView(gtx C) D {
 	}
 	m := p.shown()
 	gap := layout.Spacer{Height: 10}.Layout
+	bare := u.aside.drawing && u.aside.bare
 	parts := []layout.Widget{u.mapToolbar}
+	if bare {
+		parts = nil
+	}
 	if m.Part != nil {
 		parts = append(parts, gap, u.crumbBar)
 	}
-	if p.open {
+	if p.open && !bare {
 		parts = append(parts, gap, u.mapSetup)
 	}
 	if p.trace.open {
@@ -254,8 +258,10 @@ func (u *ui) topoView(gtx C) D {
 		parts = append(parts, gap, card(why))
 	} else {
 		canvas = len(parts) + 3
-		parts = append(parts, gap, u.mapLegend, gap, u.topoCanvas,
-			layout.Spacer{Height: 8}.Layout, th.Label(12, c.Muted, tr.T("native.map.help")).Layout)
+		parts = append(parts, gap, u.mapLegend, gap, u.topoCanvas)
+		if !bare {
+			parts = append(parts, layout.Spacer{Height: 8}.Layout, th.Label(12, c.Muted, tr.T("native.map.help")).Layout)
+		}
 	}
 	// The drawing has the height the rest leaves, and the page scrolls when
 	// that is not enough to read it.
@@ -393,7 +399,8 @@ func (u *ui) mapToolbar(gtx C) D {
 		func(gtx C) D {
 			return th.Tip(&p.out.tip, tr.T("native.map.export.hint")).Layout(gtx,
 				th.Button(&p.out.toggle, kit.Tertiary, tr.T("common.export")).WithIcon("download").Off(p.pos == nil).Smaller().Layout)
-		})...)
+		},
+		u.detachButton)...)
 }
 
 // mapSetup is what the map shown is made of.

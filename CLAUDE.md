@@ -1414,6 +1414,14 @@ coloured on its own side (`topoload.go`, `laned`); packets a port threw away (`F
 is; and a real speed written by hand is the PORT's (`netMaps.Speeds`, by device and port), so the same on every map and in
 the formula "Keep watching" gives a session (`realUseFormula`).
 
+**The map can be in a window of its own** (`mapwindow.go`, `design/map-window.md`), and is drawn in one at a time: the tab
+says where it went. Both windows lay out the one `ui`, each from its own goroutine and under `ui.frames`, and the map's
+swaps in a theme of its own (`Theme.Twin`), since what a theme knows of the pointer and the size is one window's. Nothing
+is asked of a window under that lock (`mapWindow.ask`, done by the window's goroutine once the frame is over): on macOS
+Gio's `Perform` waits for the main thread, which may be giving the other window its frame. Whether the map is part of what
+is being laid out is `mapHere`, never the tab chosen. What the map opens elsewhere (a sheet, the events) opens in the main
+window, which is raised where a program may do so. A browser page has one canvas, and no such button.
+
 **A view is a name for how a map is looked at** (`topoviews.go`, `design/map-views.md`): the grouping, the infrastructure
 alone or not, the shape, the layers, the traffic, joined links and folds, never which devices there are nor where. Ten are
 in the program (`readyViews`), a person's own in `netMaps.Views`. `look` goes through `showView`, `setLayer` and `setTraffic`,

@@ -124,7 +124,7 @@ func (u *ui) shortcuts(gtx C, class widthClass) {
 			if e.Name == key.NameEscape {
 				u.trial = nil
 			}
-		case u.network.topo.out.open:
+		case u.network.topo.out.open && !u.aside.open:
 			if e.Name == key.NameEscape {
 				u.network.topo.out.escape()
 			}
@@ -153,11 +153,11 @@ func (u *ui) shortcuts(gtx C, class widthClass) {
 			if e.Name == key.NameEscape {
 				u.ops.set.asking = nil
 			}
-		case u.network.traffic.watch != nil && tabs[u.tab.Selected].id == tabNetwork && (u.network.view.Selected == netTraffic || u.network.view.Selected == netTopology):
+		case u.watchHere():
 			if e.Name == key.NameEscape {
 				u.network.traffic.watch = nil
 			}
-		case u.network.topo.partly() && !u.settings.open && tabs[u.tab.Selected].id == tabNetwork && u.network.view.Selected == netTopology:
+		case u.network.topo.partly() && !u.settings.open && u.mapHere():
 			// The whole map again.
 			if e.Name == key.NameEscape {
 				u.network.topo.showAll(gtx.Now)
@@ -333,6 +333,9 @@ func (u *ui) panelAndPage(gtx C, f frame, view panelView) D {
 // announce shows a toast, and tells a test listening what it said.
 func (u *ui) announce(gtx C, text string, state kit.State) {
 	u.toasts.Add(text, state, gtx.Now)
+	if u.aside.open {
+		u.aside.toasts.Add(text, state, gtx.Now)
+	}
 	if u.heard != nil {
 		u.heard(text)
 	}
@@ -342,12 +345,7 @@ func (u *ui) announce(gtx C, text string, state kit.State) {
 // bar, and the drawer over them on a narrow window.
 func (u *ui) layout(gtx C) D {
 	defer u.th.Root(gtx).Pop()
-	for _, f := range u.m.takePosted() {
-		f()
-	}
-	for _, t := range u.m.takeTold() {
-		u.announce(gtx, u.say(t.msg), t.state)
-	}
+	u.takeMessages(gtx)
 	u.trapsArrived(gtx, u.m.takeTraps())
 	u.eventsArrived(gtx, u.m.takeEvents())
 	if tabs[u.tab.Selected].id != tabHistory {
@@ -398,7 +396,9 @@ func (u *ui) layout(gtx C) D {
 	u.mibOverlays(gtx)
 	u.operationsOverlays(gtx)
 	u.mapMenuOverlay(gtx)
-	u.exportOverlay(gtx)
+	if !u.aside.open {
+		u.exportOverlay(gtx)
+	}
 	u.ruleTesterOverlay(gtx) // over the settings and the rule being written
 	u.finderOverlay(gtx)
 	u.mibImportOverlay(gtx)

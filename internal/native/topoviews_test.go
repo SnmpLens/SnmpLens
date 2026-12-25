@@ -18,7 +18,9 @@ func TestAViewIsWhatItSays(t *testing.T) {
 	for _, v := range readyViews {
 		s.push(&p.views.row(v.ready).open)
 		// Brought into the canvas too, once what its layers add is known.
-		s.settle(v.ready, func() bool { return !p.stale && p.layers.stop == nil && p.flow.stop == nil && !p.views.refit && !p.toFit })
+		s.settle(v.ready, func() bool {
+			return !p.stale && p.layers.stop == nil && p.flow.stop == nil && !p.views.refit && !p.toFit
+		})
 		m := p.shown()
 		if m.Core != v.Core || m.Group != v.Group || m.Joined != v.Joined || m.Traffic != v.Traffic || len(m.Layers) != len(v.Layers) {
 			t.Errorf("%s: %+v", v.ready, p.viewNow())

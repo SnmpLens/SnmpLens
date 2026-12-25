@@ -22,8 +22,10 @@ type gioWindow interface {
 // none — and what is asked of it from other goroutines: the tray's, the
 // application's.
 type windows struct {
-	mu       sync.Mutex
-	w        gioWindow
+	mu sync.Mutex
+	w  gioWindow
+	// aside is the map's own window while there is one (mapwindow.go).
+	aside    gioWindow
 	quitting bool
 	// reveal asks for a window while none is open, or to quit.
 	reveal chan struct{}
@@ -51,10 +53,22 @@ func (ws *windows) current() gioWindow {
 	return ws.w
 }
 
-// invalidate draws the window again, if there is one.
+func (ws *windows) setAside(w gioWindow) {
+	ws.mu.Lock()
+	ws.aside = w
+	ws.mu.Unlock()
+}
+
+// invalidate draws the windows there are again.
 func (ws *windows) invalidate() {
-	if w := ws.current(); w != nil {
+	ws.mu.Lock()
+	w, aside := ws.w, ws.aside
+	ws.mu.Unlock()
+	if w != nil {
 		w.Invalidate()
+	}
+	if aside != nil {
+		aside.Invalidate()
 	}
 }
 

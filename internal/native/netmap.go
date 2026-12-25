@@ -537,6 +537,9 @@ func (u *ui) topoUpdate(gtx C, book *app.TargetBook) {
 	if p.out.toggle.Clicked(gtx) {
 		u.openExport()
 	}
+	if u.aside.detach.Clicked(gtx) {
+		u.m.post(u.detachMap) // this frame still draws it here
+	}
 }
 
 // layAnew lays the whole map out again, in the shape chosen.

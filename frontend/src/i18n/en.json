@@ -3505,6 +3505,18 @@
         "joined": "Links joined",
         "folded": "Groups folded",
         "keep": "Keep this view…"
+      },
+      "window": {
+        "detach": "Own window",
+        "hint": "Puts the map in a window of its own, for another screen or a wall display. It keeps what is chosen here, and closing the window brings it back.",
+        "away": "“{map}” is in its own window",
+        "show": "Show it",
+        "back": "Bring it back here",
+        "there": "Opened in SnmpLens’s main window",
+        "bare": "Hide the toolbar",
+        "tools": "Show the toolbar",
+        "full": "Full screen",
+        "windowed": "Leave full screen"
       }
     },
     "simnet": {

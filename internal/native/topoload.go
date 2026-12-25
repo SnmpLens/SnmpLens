@@ -550,6 +550,7 @@ func (u *ui) watchLink(l topology.Link) {
 	t := &u.network.traffic
 	t.ensure()
 	t.watch = newWatch(device, cmp.Or(p.labels[device], device), []traffic.Port{port})
+	t.watch.aside = u.aside.drawing
 	if s, given := p.realSpeed(l); given {
 		if !from {
 			s[0], s[1] = s[1], s[0]

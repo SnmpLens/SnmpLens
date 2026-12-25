@@ -296,6 +296,16 @@ func (u *ui) trafficTable(gtx C) D {
 	return th.Table(&p.table, m).Layout(gtx)
 }
 
+// watchHere says that the dialog is open, in this window and on what is shown of it.
+func (u *ui) watchHere() bool {
+	w := u.network.traffic.watch
+	if w == nil || w.aside && u.aside.open {
+		return false
+	}
+	v := u.network.view.Selected
+	return tabs[u.tab.Selected].id == tabNetwork && (v == netTraffic || v == netTopology)
+}
+
 // watchView draws the dialog that makes a session of the ports ticked.
 func (u *ui) watchView(gtx C) {
 	p := &u.network.traffic

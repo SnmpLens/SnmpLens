@@ -61,10 +61,11 @@ func (u *ui) openMapMenu(about chosen) {
 // mapMenuOverlay draws the menu. It is the window that does and not the page:
 // a menu opens where the pointer pressed in the window.
 func (u *ui) mapMenuOverlay(gtx C) {
-	n := &u.network
-	m := &n.topo.menu
-	if tabs[u.tab.Selected].id != tabNetwork || n.view.Selected != netTopology {
-		m.Close()
+	m := &u.network.topo.menu
+	if !u.mapHere() {
+		if !u.aside.open {
+			m.Close()
+		}
 		return
 	}
 	u.th.Menu(&m.Menu, m.items).Layout(gtx)
@@ -246,6 +247,9 @@ func (u *ui) backgroundMenu() {
 	m.add("maximize", tr.T("native.map.whole"), func(gtx C) { p.fitWhole(gtx.Now) })
 	m.add("refresh-cw", tr.T("topology.relayout"), func(gtx C) { p.layAnew() })
 	m.add("download", tr.T("native.map.export.menu"), func(gtx C) { u.openExport() })
+	if u.aside.begin != nil && !u.aside.open {
+		m.add("monitor", tr.T("native.map.window.detach"), func(gtx C) { u.detachMap() })
+	}
 }
 
 // unfold draws what a device holds, or puts it back in.

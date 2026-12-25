@@ -13,6 +13,7 @@ import (
 	"io/fs"
 	"log"
 	"os"
+	"runtime"
 
 	"SnmpLens/internal/app"
 	"SnmpLens/internal/native/i18n"
@@ -60,6 +61,11 @@ func Run(opts app.Options, locales fs.FS) error {
 	}
 	n := &names{}
 	u := newUI(m, n, updater.Version, tr, appOf{a, life}, locales)
+	if runtime.GOOS != "js" { // a page has one canvas
+		u.aside.begin = func(title string) { ws.openAside(u, title) }
+		u.aside.raise = func() { go ws.show() } // never while a frame is laid out: the other window waits for it
+		u.aside.wake = ws.invalidate
+	}
 
 	release, err := life.Claim()
 	if err != nil {
@@ -230,27 +236,40 @@ func loop(w *gioapp.Window, u *ui) error {
 		switch e := w.Event().(type) {
 		case gioapp.DestroyEvent:
 			u.m.desk.setFocused(false)
+			u.frames.Lock()
 			u.editorClosing()
+			u.view = nil
+			u.frames.Unlock()
 			return e.Err
 		case gioapp.ViewEvent:
 			// What a file dialog is made modal to.
 			takeView(e)
+			u.frames.Lock()
+			u.view = e
+			u.frames.Unlock()
 		case gioapp.ConfigEvent:
 			// A trap is said on the desktop while the window is not in front.
 			u.m.desk.setFocused(e.Config.Focused)
+			if e.Config.Focused && u.view != nil {
+				takeView(u.view)
+			}
 			platformDecorates = e.Config.Decorated
 			deco.Maximized = e.Config.Mode == gioapp.Maximized
 		case gioapp.FrameEvent:
 			gtx := gioapp.NewContext(&ops, e)
-			u.dress()
-			u.deco = nil
 			if !platformDecorates {
 				if a := deco.Update(gtx); a != 0 {
 					w.Perform(a)
 				}
+			}
+			u.frames.Lock()
+			u.dress()
+			u.deco = nil
+			if !platformDecorates {
 				u.deco = &deco
 			}
 			u.layout(gtx)
+			u.frames.Unlock()
 			e.Frame(gtx.Ops)
 		}
 	}

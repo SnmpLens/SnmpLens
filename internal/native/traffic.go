@@ -79,7 +79,9 @@ type trafficPage struct {
 
 // watchDialog asks what a session of the ports ticked alerts on.
 type watchDialog struct {
-	dlg       kit.Dialog
+	dlg kit.Dialog
+	// aside is one opened from the map's own window, and drawn there.
+	aside     bool
 	of, label string // the device
 	ports     []traffic.Port
 	// speeds are those given to ports that can carry more than they do, out and

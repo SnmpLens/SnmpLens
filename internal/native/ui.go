@@ -8,6 +8,7 @@ import (
 	"strconv"
 	"sync"
 
+	gioapp "gioui.org/app"
 	"gioui.org/font"
 	"gioui.org/layout"
 	"gioui.org/op"
@@ -101,7 +102,14 @@ func (n *names) label(w preset.Widget, oid string) string {
 }
 
 type ui struct {
-	th *kit.Theme
+	// frames is held while a frame is laid out: the map's own window lays out this
+	// same ui, from a goroutine of its own. Nothing is asked of a window under it, since
+	// the other may be waiting for it.
+	frames sync.Mutex
+	aside  mapWindow
+	// view is the window's handle, for the dialogs modal to it.
+	view gioapp.ViewEvent
+	th   *kit.Theme
 	// welcome is said the first time this window is the one SnmpLens opens.
 	welcome welcome
 	instead instead

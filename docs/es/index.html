@@ -176,6 +176,7 @@ try {
         <button type="button" role="tab" id="tab-ops" aria-controls="panel-ops" aria-selected="true">Operaciones SNMP</button>
         <button type="button" role="tab" id="tab-mon" aria-controls="panel-mon" aria-selected="false">Monitor</button>
         <button type="button" role="tab" id="tab-dash" aria-controls="panel-dash" aria-selected="false">Panel</button>
+        <button type="button" role="tab" id="tab-net" aria-controls="panel-net" aria-selected="false">Red</button>
         <button type="button" role="tab" id="tab-mib" aria-controls="panel-mib" aria-selected="false">Biblioteca MIB</button>
       </div>
       <div class="t-panel" role="tabpanel" id="panel-ops" aria-labelledby="tab-ops">
@@ -216,8 +217,8 @@ try {
       </div>
       <div class="t-panel" role="tabpanel" id="panel-dash" aria-labelledby="tab-dash">
         <div class="t-text">
-          <h3>Un panel por equipo, desde un archivo.</h3>
-          <p>Asocia un preset al añadir un equipo y su panel se dibuja solo: indicadores, gráficos, un muro de estados de puertos.</p>
+          <h3>Un panel para cada equipo.</h3>
+          <p>Parte de un preset o añade widgets uno a uno: gráficos, medidores, clasificaciones, tablas, un muro de estados de puertos.</p>
           <ul>
             <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5 10 17 19 7"/></svg><span>Presets en JSON que puedes compartir</span></li>
             <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5 10 17 19 7"/></svg><span>Puertos descubiertos con un solo walk</span></li>
@@ -230,6 +231,24 @@ try {
                srcset="../assets/img/native-dashboard-1200.webp 1200w, ../assets/img/native-dashboard-2000.webp 2000w"
                sizes="(max-width: 900px) 100vw, 760px"
                alt="Un panel con el frontal de un switch de 24 puertos" width="2800" height="1720" loading="lazy" decoding="async" />
+        </figure>
+      </div>
+      <div class="t-panel" role="tabpanel" id="panel-net" aria-labelledby="tab-net">
+        <div class="t-text">
+          <h3>Mira cómo encaja todo.</h3>
+          <p>Un mapa de tus equipos, dibujado con lo que dicen de sus vecinos y agrupado por sede, red o VLAN.</p>
+          <ul>
+            <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5 10 17 19 7"/></svg><span>Túneles VPN, VLAN, enrutamiento y cableado por capas</span></li>
+            <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5 10 17 19 7"/></svg><span>El tráfico de los enlaces y los puntos débiles</span></li>
+            <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5 10 17 19 7"/></svg><span>El camino hasta una dirección, equipo a equipo</span></li>
+          </ul>
+          <a href="../network-discovery.html#network-map" hreflang="en">Cómo funciona →</a>
+        </div>
+        <figure class="t-shot">
+          <img src="../assets/img/native-map-light-1200.webp"
+               srcset="../assets/img/native-map-light-1200.webp 1200w, ../assets/img/native-map-light-2000.webp 2000w"
+               sizes="(max-width: 900px) 100vw, 760px"
+               alt="El mapa de la red: 160 equipos simulados en cuatro sedes, con los túneles VPN que las unen" width="2800" height="1720" loading="lazy" decoding="async" />
         </figure>
       </div>
       <div class="t-panel" role="tabpanel" id="panel-mib" aria-labelledby="tab-mib">

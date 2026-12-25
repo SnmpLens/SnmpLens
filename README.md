@@ -62,6 +62,11 @@ The same, with screenshots, is on the [documentation site](https://snmplens.com/
   </tr>
 </table>
 
+<p align="center">
+  <img src="docs/assets/img/native-map-light-1200.webp" alt="The network map of 160 simulated devices on four sites" width="90%" />
+  <br /><em>The network map: a simulated network of 160 devices, gathered by site, with the VPN tunnels between them</em>
+</p>
+
 The window above is the one SnmpLens draws itself, the default since v1.12.0. The pictures below are of the
 classic window, a choice away in *Settings › General › Interface*: the pages are the same.
 
@@ -130,7 +135,7 @@ copy and [the one on the site](https://snmplens.com/comparison.html) cannot disa
 | **Alerts routed to syslog, a webhook or email** | All three | Email (Pro) | Email | Not listed |
 | **Device simulator for testing without hardware** | Built in, 17 models, cabled to each other | Separate product | Not listed | Not listed |
 | **Source code available** | Yes, MIT | No | No | Yes, GPLv2 |
-| **Latest release the project itself dates** | v1.15.0, December 2026 | Not dated on the product page | Not dated on the product page | 0.9, June 2019 |
+| **Latest release the project itself dates** | v1.16.0, December 2026 | Not dated on the product page | Not dated on the product page | 0.9, June 2019 |
 
 Every cell about another product is what that product's own documentation stated on **2026-10-13**:
 [ireasoning.com](https://www.ireasoning.com/mibbrowser.shtml), [manageengine.com](https://www.manageengine.com/products/mibbrowser-free-tool/), [sourceforge.net](https://sourceforge.net/projects/snmpb/). "Not listed" means their feature list does not mention it — a fact about their
@@ -151,6 +156,7 @@ at, is on [the comparison page](https://snmplens.com/comparison.html).
 - **Several OIDs in one GET** — one request, so the values are of one instant. *Add to the GET* is in the menus of the MIB tree, the results and the tables. In the native window
 - **Automatic refresh** — a GET or a table read again every 5, 10, 30 or 60 seconds, in place, with what changed marked. In the native window
 - **Walks as files** — save a walk as `.snmprec`, open it again later, or open what `snmpwalk -On` printed: names and tables as for a live one, with no device asked. In the native window
+- **Progress, and a real Stop** — what each device is doing, and a stop for one device or all of them. A walk that was stopped or failed keeps what it read and goes on from there. A timeout per operation, and a longest time for a walk. In the native window
 - **Result Filtering** — regex-capable filter bar on WALK/GETBULK results to search across OIDs, names, types, and values
 - **One-click Copy** — copy any OID, value, or target to clipboard with a single click
 - **Device Comparison** — side-by-side multi-target comparison with delta and percentage differences
@@ -161,6 +167,10 @@ at, is on [the comparison page](https://snmplens.com/comparison.html).
 
 ### Dashboards & Presets (`Ctrl + 8`)
 
+- **Made in the window** — start from an empty page or a preset, add a widget from an object of the MIBs with the device's own values shown, then move, resize, duplicate and undo. One dashboard can hold several devices, and one made for a device can be saved as a preset. In the native window
+- **Thirteen kinds of widget** — latest value, per-second rate, chart, state, grid of states (a switch's port panel), gauge, ranking, table, timeline of states, availability against a goal, the device's events, text, and a **map**. The classic window draws six of them
+- **Options on each widget** — size, a period from 5 minutes to 30 days, how a chart is drawn, the order, the colour of each state, and two limits: one that only colours, one that can alert. In the native window
+- **Computed values** — a formula over what the device answers, such as a port's traffic in percent of its speed or how full a disk is, drawn and held to a limit like any reading
 - **Presets** — small JSON files describing what to poll on one kind of equipment and how to draw it. Meant to be shared: a preset picks from a fixed vocabulary of widgets and cannot carry anything that executes
 - **Preset library** — *Settings → Presets*: add a preset file. A preset with problems is kept and listed with them, and cannot be bound until they are fixed
 - **Cost stated before binding** — OIDs, cadence, requests and values a day, how many readings carry a threshold and how many of those can raise an incident
@@ -168,11 +178,10 @@ at, is on [the comparison page](https://snmplens.com/comparison.html).
 - **Discovery at bind time** — a widget can name a column to walk instead of listing its instances, so one preset fits a 24-port switch and a 48-port chassis, with every port named the way the equipment names it
 - **Layout** — widgets placed on a twelve-column grid, collapsing to one column on a narrow window
 - **Thresholds carried by the preset** — materialised into the monitoring session when it is bound, and editable afterwards like any other
-- **Six widget kinds** — latest value, per-second rate, chart, state tile, grid of states (a switch's port panel), and a **map**
 - **Maps** — boxes, lines, labels and dots bound to OIDs and coloured by what each reading is doing, drawn over a picture of your rack or site. Backgrounds are yours: PNG, JPEG or GIF, checked by decoding them; SVG is deliberately refused
 - **Several equipments on one dashboard** — one monitoring session per equipment, drawn together as a group
 - **A snapshot, not a link** — editing or deleting a preset never changes a dashboard already bound; binding again adopts the new version
-- **Six example presets** — IF-MIB interfaces, switch ports, Cisco, a HOST-RESOURCES server, a UPS (RFC 1628), and a 24-port switch drawn as its front panel
+- **Nine example presets** — IF-MIB interfaces, switch ports, port traffic, disk space, Cisco, a HOST-RESOURCES server, a UPS (RFC 1628), a 24-port switch drawn as its front panel, and a tour of every widget
 
 ### Simulator
 
@@ -182,14 +191,16 @@ at, is on [the comparison page](https://snmplens.com/comparison.html).
 - **Writable** — a write community, or SNMPv3 users allowed to SET; `RowStatus` rows created and destroyed as the loaded MIBs describe them
 - **Faults** — latency, loss, a device that goes silent, `genErr` or `tooBig`, and counters running up to 1000× faster
 - **Shaped data** — a model's size (ports, disks, outlets, processors), values of its own OID by OID, and a live preview of what it answers
+- **A whole network in one press** — 10 to 500 devices on up to 12 sites: routers, switches, access points, telephones, servers, printers and UPSs, cabled, on subnets of their own, among the targets and with their map. VPN tunnels, breakdowns and notifications if you want them. In the native window
+- **Devices cabled to each other** — port to port: each names the other in LLDP and CDP, switches learn what is behind each cable, and the Catalyst 9300 core routes the bench's VLANs, so the network map and the port map can be tried without hardware
 - **Your own models** — a JSON file, a package carrying recorded walks, or a real device recorded from SnmpLens
 - **A bench as a file** — devices exported with or without their passwords, and imported on another machine
 
 ### AI agents
 
-- **An MCP server** — `SnmpLens mcp` lets Claude Code, Claude Desktop, Codex, Gemini CLI or any MCP client read the devices you grant it, the MIBs, the journal and the monitoring sessions. Off until you allow it, connected in one click from *Settings → Agent*, and it only reads
-- **Assistant** (`Ctrl + I`) — a panel that runs the Claude Code installed on your computer with SnmpLens's tools and none of its own. Ask it about a trap, a result or a MIB
-- **Proposals** — a MIB correction, a dashboard, or values to write to a device: shown as a card, applied only when you press its button
+- **An MCP server** — `SnmpLens mcp` lets Claude Code, Claude Desktop, Codex, Gemini CLI or any MCP client read the devices you grant it, the MIBs, the journal, the monitoring sessions and the network map with its layers, follow a path, and list everything that is wrong in one call. Off until you allow it, connected in one click from *Settings → Agent*, and it only reads
+- **Assistant** (`Ctrl + I`) — a panel that runs the Claude Code installed on your computer with SnmpLens's tools and none of its own. Ask it about a trap, a result, a MIB or a device of the map. It is told what is on your screen, which you can read and leave out
+- **Proposals** — a MIB correction, a dashboard, a view of the map, or values to write to a device: shown as a card, applied only when you press its button
 
 ### MIB Browser
 
@@ -232,6 +243,7 @@ at, is on [the comparison page](https://snmplens.com/comparison.html).
 - **Real-time OID Polling** with interactive charts: zoom, pan, full screen, CSV and PNG
 - **Multiple View Modes** — raw values, delta, rate (per-second), and latency. Counter wraps are corrected, and rates derived from the time that actually elapsed
 - **Threshold Alerts** — a minimum, a maximum and how long it must be breached for. A value oscillating around its threshold is one incident, not forty; a device that stops answering is its own kind of incident
+- **Computed values** — a percentage of a total, bits per second, a sum, a difference or your own formula, stored, charted and held to a threshold like a reading. Added in the native window
 - **Runs in the background** — the poll clock lives in the Go backend, so sessions, thresholds and alerts keep running with the window closed. Tray icon, start at login (per-user, never asks for elevation), and sessions resumed at startup
 - **Runs as a system service** — from boot, with nobody signed in: a Windows service under its own virtual account, or a systemd unit with only the right to bind port 162. Installed from *Settings → Background* or by the installer, it takes over the window's sessions, destinations, trap users and history, and the window drives it while it runs; removing it brings them back. `SnmpLens --headless` runs the same supervision in a terminal or under any service manager
 - **Overload guardrail** — when a round no longer fits inside its cadence, the session widens its own period and says so, instead of polling the device flat out. *Keep my cadence* overrides it
@@ -242,9 +254,12 @@ at, is on [the comparison page](https://snmplens.com/comparison.html).
 
 - **Event journal** — traps, threshold episodes opened and resolved, devices that stopped answering, deliveries that failed. Filterable and exportable
 - **Routing rules** — match on category, severity, source and OID prefix, with priorities, a "stop here" flag and quiet hours in your own timezone
+- **Fewer messages** — a rule can wait before alerting, so what ends by itself is never sent, and gather its alerts in one message, by device, by kind of alert or all together, sent sooner once it holds so many. Set up in the native window
+- **Try the rules** — give an example or an event of the journal: which rules take it, why the others do not, and the message each destination would get. Nothing leaves unless you press *Send a test*, and every test says it is one. In the native window
 - **Destinations** — syslog (UDP, TCP, or TLS per RFC 5425, with mutual TLS), webhook (bearer token, custom headers), email (implicit TLS or STARTTLS), and another manager as an SNMP trap. The first three accept a CA certificate, so an internal collector can be trusted without turning verification off
 - **Message templates** — per destination, over a fixed list of variables. A webhook can send its own JSON — which is how you talk to Slack, Teams or Alertmanager — with a preview rendered by the same code that sends it
 - **Trap forwarding** — the traps a rule lets through are sent on to another manager in SNMPv1, v2c or v3, as traps or acknowledged INFORMs, with the values they came with and the address of the device they are from. Never back to where they came from, and the same trap once a minute at most, so two managers may forward to each other. Set up in the native window
+- **A program of yours** — run for an alert with a time limit, the alert given to it as JSON and environment variables, never in the command line. As a system service, SnmpLens runs only what an administrator put in its programs folder. Set up in the native window, not in the Flatpak
 - **Durable outbox** — deliveries survive a closed window or an unreachable relay, with retries and backoff. A delivery log shows what was sent, what is waiting, and what was given up on, with a retry button
 
 ### Trap Management
@@ -259,9 +274,12 @@ at, is on [the comparison page](https://snmplens.com/comparison.html).
 
 - **CIDR Discovery** — scan IP ranges for SNMP-responsive devices. In the native window, one scan tries the default identifiers and every credential profile you tick, says which one each device answered to, and adds it to the targets with it; a community is sent only where no SNMPv3 user was accepted
 - **IP scanner** — every host that answers on a range, whether or not it speaks SNMP: an echo request and a TCP connection to the ports you choose, then its name by reverse DNS, its MAC address, the round trip and TTL, and the ports open. Prefixes, spans (`10.0.0.10-50`) and lists, IPv4 or IPv6, up to 65 536 addresses; add what it found to the targets or export it to CSV. In the native window
-- **A whole simulated network in one click** — 25 to 500 devices on up to 12 sites, routers, switches, access points, telephones, servers, printers and UPSs, already cabled and on subnets of their own, started and among the targets, with their map. Breakdowns and notifications now and then if you want them, to try a map, alerts or a dashboard at the scale of a company
-- **A bench of simulated devices, cabled** — plug simulated devices into each other port to port: each names the other in LLDP and CDP at the address it answers on, switches learn what is behind each cable in its VLAN, and the Catalyst 9300 core routes the bench's VLANs, its ARP cache holding every station's address. The network map and the port map can be tried end to end without hardware; a Cisco answers its MAC table per VLAN (`public@10`, context `vlan-10`) as IOS does
-- **Network map** — the devices you list and what their LLDP and CDP neighbours say, drawn as a graph: switches, routers, access points, phones and servers, each link with the ports at both ends. Optionally follows neighbours to their neighbours, up to three hops and 64 devices. Drag, zoom, export to SVG
+- **Network map** — your devices and what LLDP and CDP say of their neighbours, kept from one session to the next, each device coloured by whether it answers and has open alerts. A device without LLDP is placed where a switch has learnt its MAC address
+  - *Groups and maps* — by network, site, floor, room, rack, VLAN, switch or role; a group folds into one bubble, and a site, a floor or what is behind a switch opens as a map of its own
+  - *Layers* — VPN tunnels, cabling, VLANs, spanning tree, routing, services, and everything plugged into the switches. Each is off until you switch it on
+  - *Questions* — traffic on the links, weak points, and the path from a device to an address through the routing tables
+  - *Export* — PNG, SVG, draw.io or CSV, and the map in a window of its own. All of this is in the native window; the classic one draws a map when asked, up to three hops and 64 devices, and exports it to SVG
+- **Traffic, routes and VPN** — the use of each port of a device in percent of its speed, with its errors; routing tables of up to 100,000 routes, and the route an address takes; the IPsec tunnels of Cisco and FortiGate devices. In the native window
 - **Port map** — what is plugged into which port of a switch: MAC addresses from BRIDGE-MIB or Q-BRIDGE-MIB (Cisco read VLAN by VLAN), IP addresses from ARP caches, names by reverse DNS, LLDP and CDP neighbours, uplinks marked. Filter by port, MAC (in any notation), IP or name, and export to CSV
 - **Ping** — cross-platform, no elevated privileges required (pure Go). In the native window, each echo is listed as it is answered or lost, a set number of times or until stopped, with the interval, the timeout, the size and, on Linux, don't-fragment for MTU tests; or TCP connections timed to a port, for a host whose firewall drops ICMP
 - **Traceroute** — hop-by-hop route tracing, over IPv4 or IPv6
@@ -277,6 +295,9 @@ at, is on [the comparison page](https://snmplens.com/comparison.html).
 ### Target Management
 
 - Multiple targets with comma or newline separation
+- **A window for them** — groups, states and sites on the left, a table to search and sort, and the target you open on the right. Change the group, identifiers, location or dashboard of several at once. In the native window
+- **Locations** — site, building, floor, room, rack and position, used to group devices on the network map
+- **Adding with detection** — paste addresses or open a file: each device is asked who it is, and its name, the identifiers it accepts and a dashboard are proposed
 - **Target Groups** for organizing devices
 - **Labels** — a device's label appears in operations, traps, history and events, with the address on hover
 - **Per-target Overrides** — custom SNMP version, community, port per device
@@ -338,6 +359,8 @@ See the [security policy](SECURITY.md) for how to report a vulnerability.
 | `Ctrl + 6`         | Events tab                              |
 | `Ctrl + 7`         | MIB tab: the Library and the Editor     |
 | `Ctrl + 8`         | Dashboard tab                           |
+| `Ctrl + I`         | The Assistant                           |
+| `F8`               | The next problem on the network map     |
 | `Ctrl + ,`         | Open Settings                           |
 | `Ctrl + B`         | Show or hide the MIB panel              |
 | `Ctrl + Shift + A` | Toggle Anonymous Mode                   |
@@ -480,12 +503,16 @@ SnmpLens
 │   ├── mibindex/ mibfetch/     # The signed index of 23,000 modules, and fetching what it names
 │   ├── enterprise/             # Whose an OID under enterprises is: IANA's registry, reduced
 │   ├── portmap/ topology/      # What is plugged into which port; the network drawn from LLDP and CDP
+│   ├── layers/ routes/ vpn/    # What the map draws over the cables, the routing tables, the tunnels
+│   ├── traffic/ devicesheet/   # The use of each port; one page about one device
+│   ├── calc/                   # The formulas of computed values
+│   ├── program/                # Running a program of yours for an alert
 │   ├── backup/                 # The backup file: format, passphrase, limits
 │   ├── monitor/                # The poll clock, threshold episodes, counter wraps, overload guardrail
 │   ├── preset/                 # Dashboard presets: validation, cost, discovery, layout, thresholds, maps
 │   ├── imagegate/              # The decode check a map background has to pass
 │   ├── events/                 # The event journal vocabulary
-│   ├── notify/                 # Alert routing: syslog, webhook, email, templates, durable outbox
+│   ├── notify/                 # Alert routing: syslog, webhook, email, program, templates, durable outbox
 │   ├── storage/                # SQLite (WAL): history, sessions, events, rules, outbox
 │   ├── secrets/                # Credential store held by the operating system
 │   ├── updater/                # Signed-manifest auto-update
@@ -522,13 +549,14 @@ The reasoning behind the less obvious decisions — and the measurements that se
 
 ## Configuration
 
-Everything is set in the in-app **Settings** dialog (`Ctrl + ,`), in seven sections:
+Everything is set in the in-app **Settings** dialog (`Ctrl + ,`), in eight sections:
 
 - **General** — theme, language, which window opens (the one SnmpLens draws, or the classic one), SNMP timeout and retries, confirmation before a SET, data retention, notifications, update checks, Anonymous Mode
 - **MIBs** — the MIB directory, folders loaded where they are, which sources the MIB finder asks and in what order, and the index: its date, a newer one, and each source's object names
 - **Presets** — the dashboard preset library, what each one costs, and map backgrounds
 - **SNMP** — default community, SNMPv3 credentials, and a connection test
 - **Notifications** — alert destinations, routing rules, message templates and the delivery log
+- **Agent** — whether an AI agent may read, which targets, and what it asked
 - **Service** — the system service, background operation, start at login, what to resume at startup, and the SET audit
 - **Backup** — the whole configuration to one file and back, and the configuration as it was before each of the last five restores, one click away
 
@@ -603,7 +631,7 @@ Transport stays per target: the port, the timeout and the retries are never part
 
 ## Writing a Dashboard Preset
 
-A **preset** is one JSON file describing what to poll on one kind of equipment and how to draw it. It picks from a fixed vocabulary — six widget kinds, four map shapes, numeric OIDs — and cannot describe anything of its own, which is what makes a preset written by someone else safe to open. The six examples SnmpLens writes out on first run are in [`presets/`](presets/); reading one is the quickest way to start your own.
+A **preset** is one JSON file describing what to poll on one kind of equipment and how to draw it. It picks from a fixed vocabulary — thirteen widget kinds, four map shapes, numeric OIDs — and cannot describe anything of its own, which is what makes a preset written by someone else safe to open. The nine examples that come with SnmpLens are in [`presets/`](presets/). The quickest way to write one is to make the dashboard in the native window and save it as a preset.
 
 This one watches an access switch: two tiles on the left, a wall of its ports — discovered when it is bound — beside them, and the uplink traffic across the bottom.
 
@@ -634,7 +662,7 @@ This one watches an access switch: two tiles on the left, a wall of its ports �
 
 | Field | Required | What it is |
 | ----- | -------- | ---------- |
-| `formatVersion` | yes | Always `1`. A file from a newer version is refused with a sentence rather than misread |
+| `formatVersion` | yes | `1`, or `2` for computed values and the kinds marked * below. A version of SnmpLens that does not know a format refuses the file rather than misread it |
 | `name` | yes | What the library shows, up to 120 characters |
 | `author`, `description` | no | The description can run to 600 characters |
 | `match` | no | `vendor` and `sysObjectIdPrefix`: the equipment it is written for, which **Detect** uses to put it first |
@@ -645,13 +673,16 @@ This one watches an access switch: two tiles on the left, a wall of its ports �
 
 | Field | What it is |
 | ----- | ---------- |
-| `kind` | One of the six below |
+| `kind` | One of the thirteen below |
 | `title`, `unit` | What the widget is called, and what its readings are in — `bit/s`, `%` |
 | `oids` | Numeric OIDs, never names — at most 500 across the whole preset |
-| `labels` | A state number to a word, for `status`, `grid` and `map`: `{"1": "up", "2": "down"}` |
+| `calcs` | Values computed at each reading, beside the OIDs or instead of them: `name` and `formula` — see below |
+| `labels` | A state number to a word, for the kinds that show states: `{"1": "up", "2": "down"}` |
+| `states` | The colour of a state whose word does not say it: `good`, `warn`, `bad` or `none` |
+| `view` | How it is drawn: `size`, `periodSec`, `style`, `sort` and the other options |
 | `discover` | `walk`, the column to walk, and optionally `max`; the OIDs then carry `{#}` where the instance goes |
 | `layout` | `x` 0–11, `y` 0–64, `w` 1–12 and `h` 1–12, in cells of a twelve-column grid; `h` defaults to 1 |
-| `threshold` | `min`, `max`, `forSeconds` and `alertEnabled` — see below |
+| `threshold` | `min`, `max`, `warnMin`, `warnMax`, `forSeconds` and `alertEnabled` — see below |
 | `map` | The drawing, for a `map` widget only — see below |
 
 | Kind | Draws | Readings |
@@ -662,10 +693,29 @@ This one watches an access switch: two tiles on the left, a wall of its ports �
 | `status` | One reading as a state, named by the labels | 1 |
 | `grid` | One cell per reading — a switch's port panel | 96 |
 | `map` | A drawing whose shapes are readings | 96 |
+| `gauge` * | A figure on a dial or a bar, with its limits marked | 16 |
+| `ranking` * | The highest or the lowest first, each with a bar | 128 |
+| `table` * | A line per instance and a column per object, through `columns` | 8 columns |
+| `timeline` * | What each state was over a day, a week or a month | 64 |
+| `availability` * | The share of the time something was in a good state, against a goal | 64 |
+| `events` * | The device's latest traps and incidents | none |
+| `text` * | A heading or a note | none |
+
+\* Needs `"formatVersion": 2`, and is drawn by the native window. [`presets/widget-tour.json`](presets/widget-tour.json) uses every kind and every option.
 
 **Discovery.** A widget can say *where* its instances come from instead of listing them: its OIDs carry `{#}`, and `discover.walk` names the column to walk — usually `ifDescr`. The walk happens once, when the preset is bound, and also names each instance, so a discovered port reads `Gi0/1` rather than `8`. A discovering widget takes at most 128 instances, or as many as its kind can draw, whichever is smaller. If the walk fails — the wrong community, an access list — the bind is refused and the message names the column.
 
 **Layout.** Widgets are placed on a twelve-column grid, which divides into halves, thirds and quarters; widgets that are not placed find room on their own. A layout past the twelfth column, or two widgets on the same cells, is refused. Below 900 pixels the dashboard collapses to one column, in the author's order: top to bottom, then left to right.
+
+**Computed values.** A formula holds numeric OIDs, numbers, `+ - * /`, brackets, `rate()` per second, `delta()` since the last reading and `max()`. It is worked out each time the device is read, then stored and compared with its limits like a reading:
+
+```json
+{ "kind": "chart", "title": "Use of the ports", "unit": "%",
+  "calcs": [{ "name": "in",
+    "formula": "rate(1.3.6.1.2.1.31.1.1.1.6.{#}) * 8 / (1.3.6.1.2.1.31.1.1.1.15.{#} * 1000000) * 100" }],
+  "discover": { "walk": "1.3.6.1.2.1.31.1.1.1.1", "max": 8 },
+  "threshold": { "max": 90, "forSeconds": 300 } }
+```
 
 **Thresholds.** A widget can carry a band, and binding the preset fills it in on the monitoring session as if you had typed it — yours to edit afterwards:
 
@@ -680,7 +730,7 @@ This one watches an access switch: two tiles on the left, a wall of its ports �
   "threshold": { "min": 30, "forSeconds": 300 } }
 ```
 
-The first is true on the first sample; the second has to hold for five minutes, so a UPS self-test raises nothing. With `alertEnabled` left out a band is evaluated; set to `false`, it is only drawn as a reference line. A band cannot go on a `rate` widget — it is compared with the raw reading, and a counter only goes up — and a reading carries one band at most.
+The first is true on the first sample; the second has to hold for five minutes, so a UPS self-test raises nothing. With `alertEnabled` left out a band is evaluated; set to `false`, it is only drawn as a reference line. `warnMin` and `warnMax`, inside the band, only change the colour. A band cannot go on a `rate` widget — it is compared with the raw reading, and a counter only goes up: put it on a computed value instead — and a reading carries one band at most.
 
 **Maps.** A map is a drawing whose parts are readings — boxes, lines, labels and dots, placed in percentages of the widget, each optionally bound to one of the widget's own OIDs and coloured by what it reads. Deliberately not SVG: a preset picks among four shapes and cannot draw anything else.
 
@@ -748,6 +798,9 @@ Each alert destination (*Settings → Notifications*) can carry its own subject 
 | `ts`, `tsLocal` | The time in UTC (ISO 8601), and in this machine's time zone | `2026-09-01T09:12:44Z` |
 | `hostname`, `appVersion` | The machine running SnmpLens, and its version | `workstation` |
 | `sinkName` | The destination this message is going to | `NOC mail` |
+| `startedAt`, `endedAt`, `duration` | When an alert that is over began and ended, and how long it lasted | `4 min 34 s` |
+| `digest`, `count` | The list of alerts in a grouped message, and how many it holds | `57` |
+| `test` | A mark on a message sent to try the rules or a destination, nothing otherwise | `[TEST]` |
 
 A subject and a body for email:
 

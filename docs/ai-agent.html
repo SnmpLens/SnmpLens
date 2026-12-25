@@ -263,7 +263,9 @@ try {
             <tr><td><code>snmp_get</code>, <code>snmp_walk</code></td><td>Objects by name or OID, or a subtree a page at a time, with every value named and decoded</td></tr>
             <tr><td><code>snmp_table</code></td><td>A table as whole rows, its index decoded</td></tr>
             <tr><td><code>snmp_survey</code></td><td>The same objects on several devices at once, only the rows that match</td></tr>
-            <tr><td><code>port_map</code>, <code>topology</code></td><td>What is plugged into which port, and how the devices are linked</td></tr>
+            <tr><td><code>port_map</code></td><td>What is plugged into which port of a switch</td></tr>
+            <tr><td><code>topology</code>, <code>network_path</code></td><td>The network map with its layers, where each device is, and the way an address takes through the routing tables</td></tr>
+            <tr><td><code>problems</code></td><td>Everything that is wrong in one call, by severity: devices, links, tunnels, routing, open alerts</td></tr>
             <tr><td><code>events</code></td><td>The journal: traps, thresholds crossed, devices that stopped answering</td></tr>
             <tr><td><code>sessions</code>, <code>session_data</code></td><td>The monitoring sessions, and the history of their readings</td></tr>
             <tr><td><code>mib_describe</code>, <code>mib_search</code>, <code>mib_find_module</code></td><td>What an object means, objects by words of their description, and the module that defines an OID</td></tr>
@@ -292,8 +294,14 @@ try {
       </p>
       <p>
         <strong>Ask the assistant</strong> is also where the question comes up: on a trap, an
-        event, a result, a monitoring session, an object of the MIB tree. What you ask about is
-        shown above the question before it is sent.
+        event, a result, a monitoring session, an object of the MIB tree, a device or a link of
+        the network map. What you ask about is shown above the question before it is sent.
+      </p>
+      <p>
+        Each question also says where you are in SnmpLens: the tab, what is selected and the
+        filters. A line above the question shows exactly what is sent, and its cross leaves it
+        out. The devices an answer names are listed under it, and lead to the map or to their
+        sheet.
       </p>
       <h3 id="proposals">What it proposes</h3>
       <p>The Assistant can propose a change. It appears as a card, and nothing happens until you press its button:</p>
@@ -301,10 +309,11 @@ try {
         <li><strong>A correction of a MIB</strong>, from the <a href="mib-editor.html">editor</a>. It goes into the editor, unsaved, and Undo takes it back.</li>
         <li><strong>A dashboard</strong>, from the empty Dashboard tab or <strong>Settings → Presets</strong>. It is tried on the device first, then added to your presets.</li>
         <li><strong>Values to write to a device</strong>, each shown beside the value the device has now. SnmpLens sends them when you press <strong>Send</strong>, and keeps them in the history.</li>
+        <li><strong>A view of the network map</strong>: how the devices are grouped, what is drawn over the links, and a device to go to.</li>
       </ul>
       <p>
         Writing has a switch of its own in <strong>Settings → Agent</strong>, off by default. An
-        agent connected from outside SnmpLens is never offered any of the three: it only reads.
+        agent connected from outside SnmpLens is never offered any of these: it only reads.
       </p>
     </section>
 

@@ -6,7 +6,7 @@
 <meta name="theme-color" content="#1e1e1e" media="(prefers-color-scheme: dark)" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
 <title>SNMP network discovery, switch port map and LLDP/CDP topology</title>
-<meta name="description" content="Scan a subnet for SNMP devices, see what is plugged into each switch port, and draw the network from what LLDP and CDP neighbours report." />
+<meta name="description" content="Scan a subnet for SNMP devices, see what is plugged into each switch port, and map the network with its VPN tunnels, VLANs, routing and traffic." />
 <meta name="robots" content="max-image-preview:large" />
 <link rel="canonical" href="https://snmplens.com/network-discovery.html" />
 <link rel="icon" type="image/png" sizes="48x48" href="assets/img/favicon-48.png" />
@@ -17,7 +17,7 @@
 <meta property="og:site_name" content="SnmpLens" />
 <meta property="og:locale" content="en_GB" />
 <meta property="og:title" content="SNMP network discovery, switch port map and LLDP/CDP topology" />
-<meta property="og:description" content="Scan a subnet for SNMP devices, see what is plugged into each switch port, and draw the network from what LLDP and CDP neighbours report." />
+<meta property="og:description" content="Scan a subnet for SNMP devices, see what is plugged into each switch port, and map the network with its VPN tunnels, VLANs, routing and traffic." />
 <meta property="og:url" content="https://snmplens.com/network-discovery.html" />
 <meta property="og:image" content="https://snmplens.com/assets/img/og-card-docs.png" />
 <meta property="og:image:width" content="1200" />
@@ -25,7 +25,7 @@
 <meta property="og:image:alt" content="The SnmpLens MIB editor with a vendor MIB open, syntax highlighted and its diagnostics listed." />
 <meta name="twitter:card" content="summary_large_image" />
 <meta name="twitter:title" content="SNMP network discovery, switch port map and LLDP/CDP topology" />
-<meta name="twitter:description" content="Scan a subnet for SNMP devices, see what is plugged into each switch port, and draw the network from what LLDP and CDP neighbours report." />
+<meta name="twitter:description" content="Scan a subnet for SNMP devices, see what is plugged into each switch port, and map the network with its VPN tunnels, VLANs, routing and traffic." />
 <meta name="twitter:image" content="https://snmplens.com/assets/img/og-card-docs.png" />
 <meta name="twitter:image:alt" content="The SnmpLens MIB editor with a vendor MIB open, syntax highlighted and its diagnostics listed." />
 <link rel="sitemap" type="application/xml" href="https://snmplens.com/sitemap.xml" />
@@ -54,7 +54,7 @@ try {
    "@type": "TechArticle",
    "@id": "https://snmplens.com/network-discovery.html#article",
    "headline": "Discovery and network maps",
-   "description": "Scan a subnet for SNMP devices, see what is plugged into each switch port, and draw the network from what LLDP and CDP neighbours report.",
+   "description": "Scan a subnet for SNMP devices, see what is plugged into each switch port, and map the network with its VPN tunnels, VLANs, routing and traffic.",
    "url": "https://snmplens.com/network-discovery.html",
    "inLanguage": "en",
    "isPartOf": {
@@ -157,6 +157,9 @@ try {
         <strong>Network and reference</strong>
         <a href="network-discovery.html" aria-current="page">Discovery and maps</a>
         <a class="sub" href="#discovery">Discovery and network tools</a>
+        <a class="sub" href="#network-map">The network map</a>
+        <a class="sub" href="#traffic">Traffic, routes and VPN</a>
+        <a class="sub" href="#device-sheet">A device's sheet</a>
         <a href="settings-and-files.html">Settings, files and privacy</a>
         <a href="troubleshooting.html">Troubleshooting</a>
 
@@ -174,7 +177,7 @@ try {
 
     <p class="eyebrow"><a href="documentation.html">Documentation</a> · Network and reference</p>
     <h1 style="margin-bottom:0.35em">Discovery and network maps</h1>
-    <p class="lede">Find the SNMP devices on a subnet, what is plugged into each switch port, and how the network is cabled.</p>
+    <p class="lede">Find the SNMP devices on a subnet, what is plugged into each switch port, how the network is cabled, and what runs over it.</p>
 
     <hr />
 
@@ -251,16 +254,6 @@ try {
         however many stations are behind it. Filter by port, MAC in any notation, IP or name, and
         export to CSV.
       </p>
-      <h3 id="network-map">Network map</h3>
-      <p>
-        <strong>Network → Topology</strong> draws the devices you list and the neighbours their
-        LLDP and CDP name: a node for each, a line for each cable with the ports at both ends, dashed
-        when only one end reported it. It can follow the neighbours to theirs, at the management
-        address they give, up to three hops and 64 devices — a neighbour that is one of your
-        targets is asked with its own identifiers, any other with the defaults. Drag, zoom, click a
-        device for its links, export to SVG. Both tools can be tried end to end on a
-        <a href="snmp-simulator.html#simulator">cabled bench of simulated devices</a>.
-      </p>
           <figure class="shot" style="margin-top:1.5rem">
         <img class="shot-light" src="assets/img/network-discovery-light-1200.webp"
              srcset="assets/img/network-discovery-light-1200.webp 1200w, assets/img/network-discovery-light-2000.webp 2000w"
@@ -274,6 +267,141 @@ try {
              loading="lazy" decoding="async" />
         <figcaption>A sweep of one subnet: each device named, with its vendor and the sysDescr it actually returned.</figcaption>
       </figure>
+    </section>
+
+    <hr />
+
+    <section id="network-map" data-toc="The network map">
+      <h2>The network map</h2>
+      <p>
+        <strong>Network → Topology</strong> draws your targets and the neighbours their LLDP and
+        CDP name: a node for each device, a line for each cable with the ports at both ends. The
+        map is kept from one session to the next. Read it by hand with <em>Refresh</em>, or every
+        30 seconds to an hour while it is on screen.
+      </p>
+      <figure class="shot" style="margin:1.5rem 0">
+        <img class="shot-light" src="assets/img/native-map-light-1200.webp"
+             srcset="assets/img/native-map-light-1200.webp 1200w, assets/img/native-map-light-2000.webp 2000w"
+             sizes="(max-width: 900px) 100vw, 820px"
+             alt="The SnmpLens network map of 160 simulated devices gathered by site: Paris, London, Madrid and Berlin, with the VPN tunnels between them, one of them down." width="2800" height="1720"
+             loading="lazy" decoding="async" />
+        <img class="shot-dark" src="assets/img/native-map-dark-1200.webp"
+             srcset="assets/img/native-map-dark-1200.webp 1200w, assets/img/native-map-dark-2000.webp 2000w"
+             sizes="(max-width: 900px) 100vw, 820px"
+             alt="The SnmpLens network map of 160 simulated devices gathered by site: Paris, London, Madrid and Berlin, with the VPN tunnels between them, one of them down." width="2800" height="1720"
+             loading="lazy" decoding="async" />
+        <figcaption>A simulated network of 160 devices, gathered by site, with the VPN layer on. The dashed red tunnel is down.</figcaption>
+      </figure>
+      <p>
+        A device is green when it answers, orange when it has alerts nobody acknowledged, and red
+        when it does not answer. One that stops answering keeps its place, its name and its links.
+        <kbd>F8</kbd> goes from one problem to the next.
+      </p>
+
+      <h3>What is on it</h3>
+      <ul>
+        <li>
+          <strong>Your targets, and their neighbours.</strong> Neighbours can be followed to
+          theirs, as far as they go: 500 devices at most, and only your targets, private addresses
+          and the networks of your devices are asked.
+        </li>
+        <li>
+          <strong>Devices without LLDP or CDP</strong> are placed where a switch has learnt their
+          MAC address, on a dotted link. The panel says how sure that is.
+        </li>
+        <li>
+          <strong>Several maps</strong>, each with its devices, their places and a picture under
+          them if you want one: a rack, a floor, a site plan.
+        </li>
+      </ul>
+
+      <h3>Groups, and a map for each place</h3>
+      <p>
+        <em>View</em> gathers the devices by IP network, site, floor, room, rack, VLAN, switch,
+        role or group of targets. A place comes from the
+        <a href="targets-and-credentials.html#targets">location written on the target</a>, then
+        from what the device declares. A group folds into one bubble that says how many devices it
+        holds and how many have a problem.
+      </p>
+      <p>
+        A site, a floor or what is behind a switch can be opened as a map of its own. The trail
+        above the map leads back up. Selecting a link shows the device, the port and the location
+        at both ends, and opens the map the other end is on. The search looks on every map.
+      </p>
+
+      <h3 id="map-layers">Layers</h3>
+      <p>
+        <em>Layers</em> draws something else over the same map. Each is off until you switch it
+        on, and nothing is asked of the devices for one that is off.
+      </p>
+      <div class="table-scroll">
+        <table>
+          <caption class="visually-hidden">The layers of the network map and what each one shows</caption>
+          <thead><tr><th scope="col">Layer</th><th scope="col">Shows</th></tr></thead>
+          <tbody>
+            <tr><td>VPN tunnels</td><td>IPsec tunnels of Cisco and FortiGate devices, up or down</td></tr>
+            <tr><td>Cabling</td><td>Speed, copper or fibre, aggregates, duplex mismatches, ports short of their speed</td></tr>
+            <tr><td>VLANs</td><td>Where each VLAN goes, and where it stops on the way</td></tr>
+            <tr><td>Spanning tree</td><td>The root, the links in use and those kept closed</td></tr>
+            <tr><td>Routing</td><td>OSPF, BGP and EIGRP neighbours, and the router that answers for a shared gateway</td></tr>
+            <tr><td>Services</td><td>Who asks which server for the time, names, sign-in or logs, and who gets no answer</td></tr>
+            <tr><td>Everything plugged in</td><td>The computers, printers and phones on the ports of each switch, with their address and maker</td></tr>
+          </tbody>
+        </table>
+      </div>
+
+      <h3>What to ask of it</h3>
+      <ul>
+        <li><strong>Traffic</strong> on the links, each way on its own side, with the hot spots and the ports that drop packets.</li>
+        <li><strong>Weak points</strong>: the devices that would cut others off if they stopped.</li>
+        <li><strong>A path</strong> from a device to an address, followed from one routing table to the next. It says where it stops, and why.</li>
+        <li><strong>An export</strong> to PNG, SVG, draw.io or CSV, and the map in a window of its own for a wall display.</li>
+      </ul>
+      <p class="muted small">
+        This is the native window's map. The classic window draws one when asked, follows
+        neighbours up to three hops and 64 devices, and exports it to SVG. The layers, the traffic
+        and the paths were tested on simulated devices. Try them on a
+        <a href="snmp-simulator.html#simulated-network">simulated network</a>.
+      </p>
+    </section>
+
+    <hr />
+
+    <section id="traffic" data-toc="Traffic, routes and VPN">
+      <h2>Traffic, routes and VPN</h2>
+      <p>Three views of the Network tab, in the native window. None of them writes to a device.</p>
+      <ul>
+        <li>
+          <strong>Traffic</strong> reads the ports of a device every 5 to 60 seconds while it is on
+          screen: in and out, the share of the port's speed in use, and the errors. Tick ports and
+          press <em>Keep watching</em> to have a history and alerts in the
+          <a href="snmp-monitoring.html#monitoring">Monitor</a> tab.
+        </li>
+        <li>
+          <strong>Routes</strong> reads the routing tables of one or several devices, IPv4 and
+          IPv6, up to 100,000 routes each. Type an address to see which route it takes on each
+          device.
+        </li>
+        <li>
+          <strong>VPN</strong> lists the IKE associations, the IPsec tunnels and their security
+          associations on Cisco and FortiGate devices. Type an address to see which tunnel carries
+          it. A Cisco lists a tunnel only while it is up, so one that is down is missing rather
+          than shown as down.
+        </li>
+      </ul>
+      <p>All three export to CSV, and say what a device did not give rather than showing a zero.</p>
+    </section>
+
+    <hr />
+
+    <section id="device-sheet" data-toc="A device's sheet">
+      <h2>A device's sheet</h2>
+      <p>
+        One page about one device: what it is, its processors, memory and disks, its interfaces
+        with their traffic and addresses, its processes and its installed software. It opens from
+        the targets, a discovery, the port map or the network map, and names what the device does
+        not give. Tick a disk or the memory to keep watching it.
+      </p>
     </section>
 
     <hr />

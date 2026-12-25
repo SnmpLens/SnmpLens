@@ -17,6 +17,7 @@ require (
 	github.com/modelcontextprotocol/go-sdk v1.9.1
 	github.com/oligo/gvcode v0.8.2
 	github.com/prometheus-community/pro-bing v0.9.1
+	github.com/wailsapp/go-webview2 v1.0.22
 	github.com/wailsapp/wails/v2 v2.17.2
 	golang.org/x/crypto v0.61.0
 	golang.org/x/image v0.47.0
@@ -59,7 +60,6 @@ require (
 	github.com/tkrajina/go-reflector v0.5.8 // indirect
 	github.com/valyala/bytebufferpool v1.0.0 // indirect
 	github.com/valyala/fasttemplate v1.2.2 // indirect
-	github.com/wailsapp/go-webview2 v1.0.22 // indirect
 	github.com/yosida95/uritemplate/v3 v3.0.2 // indirect
 	golang.org/x/exp v0.0.0-20261014143641-f0251eb4aa3e // indirect
 	golang.org/x/exp/shiny v0.0.0-20261014143641-f0251eb4aa3e // indirect

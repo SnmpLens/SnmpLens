@@ -29,6 +29,9 @@ type InterfaceChoice struct {
 	// Webview says whether this build carries the classic window at all: a
 	// build tagged nowebview has the native one alone.
 	Webview bool `json:"webview"`
+	// Ready says whether this computer has what the classic window is drawn
+	// by: on Windows, the WebView2 runtime.
+	Ready bool `json:"ready"`
 	// Report is where a problem with the native window is reported: a new
 	// issue on GitHub, its form told this copy's version and system.
 	Report string `json:"report"`
@@ -38,6 +41,10 @@ type InterfaceChoice struct {
 type windowState struct {
 	running windowpref.Window
 	webview bool
+	// ready says whether the computer has what the classic window needs, and
+	// instead why the native one opened in its place, when it did.
+	ready   func() bool
+	instead windowpref.Instead
 	// relaunch starts the copy that follows this one; a test replaces it.
 	relaunch func() error
 	// handOver is a start of the classic window, hidden, for what an earlier
@@ -72,6 +79,7 @@ func (a *App) InterfaceGet() InterfaceChoice {
 		Window:  string(chosen.Window),
 		Running: string(running),
 		Webview: a.window.webview,
+		Ready:   a.window.webview && (a.window.ready == nil || a.window.ready()),
 		Report:  reportURL(updater.Version),
 	}
 }
@@ -85,6 +93,12 @@ func (a *App) InterfaceSet(window string) (InterfaceChoice, error) {
 	}
 	if w == windowpref.WebView && !a.window.webview {
 		return a.InterfaceGet(), errors.New("this build carries the native interface alone")
+	}
+	if w == windowpref.WebView {
+		// Chosen again, it is tried again, whatever became of it before.
+		if err := windowpref.TryAgain(a.configDir); err != nil {
+			return a.InterfaceGet(), err
+		}
 	}
 	c := windowpref.Load(a.configDir)
 	c.Window = w
@@ -153,10 +167,12 @@ func relaunchCommand(exe string, pid int, sandboxed bool) []string {
 // window.json — one from before the choice existed, as a new one has none
 // either —, that an earlier version used — its MIB folder or its database is
 // there, both made at every start — and whose state/ holds no document yet is
-// handed over first.
+// handed over first. So is one whose hand-over is owed (windowpref.Owe),
+// whatever has been written since: the classic window hands over only the
+// documents Go does not hold.
 func HandOverDue(dir string) bool {
 	if windowpref.Saved(dir) {
-		return false
+		return windowpref.Load(dir).Owed
 	}
 	if entries, err := os.ReadDir(filepath.Join(dir, "state")); err == nil {
 		for _, e := range entries {
@@ -217,6 +233,39 @@ func (a *App) InterfaceHandedOver(handed bool) (bool, error) {
 		return false, err
 	}
 	return true, nil
+}
+
+// Instead is why this window opened where the classic one was to: "missing",
+// "failed", "notHandedOver" (windowpref.Instead), or "".
+func (l *Lifecycle) Instead() string { return string(l.a.window.instead) }
+
+// GoOnWithout ends what Instead said: this window is the one the next starts
+// open, and what an earlier version kept where only the classic one reads is
+// left there.
+func (l *Lifecycle) GoOnWithout() error {
+	dir := l.a.configDir
+	if err := windowpref.TryAgain(dir); err != nil {
+		return err
+	}
+	if err := windowpref.Settle(dir); err != nil {
+		return err
+	}
+	_, err := l.a.InterfaceSet(string(windowpref.Native))
+	return err
+}
+
+// TryClassicAgain starts SnmpLens again in the classic window, or to hand over
+// what it kept, although it did not open the last time.
+func (l *Lifecycle) TryClassicAgain() error {
+	if err := windowpref.TryAgain(l.a.configDir); err != nil {
+		return err
+	}
+	if !windowpref.Load(l.a.configDir).Owed {
+		if _, err := l.a.InterfaceSet(string(windowpref.WebView)); err != nil {
+			return err
+		}
+	}
+	return l.a.InterfaceRestart()
 }
 
 // Welcomed says whether the native window has introduced itself: what it is,

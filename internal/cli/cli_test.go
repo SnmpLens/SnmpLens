@@ -93,17 +93,15 @@ func TestTheArgumentsNameTheWindowThisOnce(t *testing.T) {
 			t.Fatalf("%s was handled as a command; it opens the desktop application", arg)
 		}
 	}
-	for _, chosen := range []Desktop{Native, WebView} {
-		if Window([]string{"ui"}, chosen) != Native {
-			t.Error("ui does not open the native window")
-		}
-		if Window([]string{"webview"}, chosen) != WebView {
-			t.Error("webview does not open the classic window")
-		}
-		for _, args := range [][]string{nil, {}, {updater.AfterUpdateFlag, "1"}} {
-			if Window(args, chosen) != chosen {
-				t.Errorf("%q does not open the window chosen", args)
-			}
+	if Window([]string{"ui"}) != windowpref.Native {
+		t.Error("ui does not open the native window")
+	}
+	if Window([]string{"webview"}) != windowpref.WebView {
+		t.Error("webview does not open the classic window")
+	}
+	for _, args := range [][]string{nil, {}, {updater.AfterUpdateFlag, "1"}} {
+		if w := Window(args); w != "" {
+			t.Errorf("%q names the window %q, and the settings would not be asked", args, w)
 		}
 	}
 }

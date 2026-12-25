@@ -6,6 +6,10 @@ name: Upgrade
 # or the updater meets is the old release's files, registry and choices — which
 # no other test sees. tools/upgradetest/upgrade.ps1 says what each scenario
 # installs and checks.
+#
+# The same build is then started on a machine whose WebView2 is hidden, broken
+# and put back, which the classic window needs and SnmpLens must not
+# (tools/upgradetest/classic.ps1).
 
 on:
   pull_request:
@@ -14,6 +18,10 @@ on:
       - pkg/updater/**
       - internal/sysvc/**
       - internal/cli/**
+      - internal/webview/**
+      - internal/windowpref/**
+      - main.go
+      - webview.go
       - tools/upgradetest/**
       - .github/workflows/upgrade.yml
       - .github/workflows/release.yml
@@ -115,3 +123,21 @@ jobs:
           path: ${{ runner.temp }}/upgrade-screens/
           if-no-files-found: ignore
           retention-days: 7
+
+  classic:
+    name: Without WebView2
+    needs: build
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: next
+          path: next
+
+      - name: Start it with WebView2 missing, broken and back
+        shell: pwsh
+        run: ./tools/upgradetest/classic.ps1 -Exe "$PWD\next\SnmpLens.exe"

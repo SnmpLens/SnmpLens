@@ -104,6 +104,7 @@ type ui struct {
 	th *kit.Theme
 	// welcome is said the first time this window is the one SnmpLens opens.
 	welcome welcome
+	instead instead
 	// browse opens a web address in the person's browser; a test records it.
 	browse func(url string)
 	// debug is the SNMP debug panel under the pages.

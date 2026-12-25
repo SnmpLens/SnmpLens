@@ -2527,6 +2527,26 @@
       "classic": "Use the classic interface",
       "ok": "Continue"
     },
+    "classic": {
+      "missingTitle": "The classic window needs WebView2",
+      "missingBody": "SnmpLens opens its new window instead. The classic one is drawn by Microsoft Edge WebView2, which is missing from this computer or too old. The new window needs nothing else, and has the same settings, targets, history and MIBs.",
+      "missingHow": "To use the classic window all the same, install WebView2 from Microsoft's page. For a computer without Internet access, download the Evergreen Standalone Installer from that page on another computer, then run it on this one.",
+      "failedTitle": "The classic window did not open",
+      "failedBody": "The last time, it closed before drawing anything, so SnmpLens opened its new window instead. The settings, targets, history and MIBs are the same.",
+      "failedHow": "You can try it again, or keep this window.",
+      "leaving": "The classic window will be removed in a later version. If something keeps you on it, please tell us.",
+      "owedTitle": "Settings from an earlier version",
+      "owedBody": "SnmpLens 1.11 and earlier kept the settings, the targets and their credentials in the classic window's storage. That window could not open on this computer, so they are not here yet. They are not lost.",
+      "owedHow": "Install WebView2 from Microsoft's page, then try again: SnmpLens brings them over by itself. What you set up here in the meantime is kept and is not replaced.",
+      "owedAgain": "Try again: SnmpLens brings them over by itself. What you set up here in the meantime is kept and is not replaced.",
+      "get": "Get WebView2",
+      "again": "Try again",
+      "keep": "Keep this window",
+      "without": "Go on without them",
+      "stillMissing": "WebView2 is still not found on this computer.",
+      "readerInstall": "A screen reader is running, so SnmpLens opens its classic window, which screen readers can read. It needs Microsoft Edge WebView2, which is missing from this computer or too old.\n\nPress OK to download it from Microsoft and install it. Without Internet access, press Cancel, then install it with Microsoft's Evergreen Standalone Installer, downloaded on another computer.",
+      "readerFailed": "WebView2 could not be installed. SnmpLens opens its new window, which screen readers cannot read yet. To install WebView2 yourself: https://developer.microsoft.com/microsoft-edge/webview2/"
+    },
     "reset": {
       "confirm": "Reset every setting to its default? The targets, their overrides and the credential profiles go with them, and the key their credentials are sealed with is forgotten. The monitoring history, the events and the MIBs stay.",
       "done": "The settings are back to their defaults."

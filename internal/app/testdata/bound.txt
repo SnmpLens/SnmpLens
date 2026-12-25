@@ -33,6 +33,7 @@ ImportPresetDialog() ([]app.PresetImportResult, error)
 ImportPresetFiles([]string) []app.PresetImportResult
 ImportSimulatedDevicesDialog() ([]app.SimulatorDeviceImportResult, error)
 ImportSimulatorModelsDialog() ([]app.SimulatorModelImportResult, error)
+InterfaceBringOver(map[string]string) (bool, error)
 InterfaceGet() app.InterfaceChoice
 InterfaceHandedOver(bool) (bool, error)
 InterfaceRestart() error

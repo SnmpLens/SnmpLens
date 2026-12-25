@@ -3,8 +3,8 @@ import './styles/shared.css'
 import { setupI18n } from './i18n/index.js'
 import { mount } from 'svelte'
 import { EventsOn } from '../wailsjs/runtime/runtime'
-import { StateLoad, StateSave, StateRemove, InterfaceHandedOver } from '../wailsjs/go/app/App'
-import { loadState, flush, getItem } from './utils/persist.js'
+import { StateLoad, StateSave, StateRemove, InterfaceBringOver, InterfaceHandedOver } from '../wailsjs/go/app/App'
+import { loadState, flush, getItem, earlier } from './utils/persist.js'
 
 // `new App({ target })` was the Svelte 3 and 4 way and Svelte 5 refuses it
 // outright (`component_api_invalid_new`). A component is no longer a class, so
@@ -26,7 +26,12 @@ import { loadState, flush, getItem } from './utils/persist.js'
 // window cannot read it (app.HandOverDue): once it has, with the settings key
 // a version before 1.5 kept there too, Go starts the native window instead and
 // this one goes no further.
-loadState({ load: StateLoad, save: StateSave, remove: StateRemove })
+//
+// Where that window could not open at that start, the native one was used and
+// wrote documents of its own: what this one kept is laid under them, once
+// (InterfaceBringOver, which does nothing at any other start).
+const go = { load: StateLoad, save: StateSave, remove: StateRemove }
+loadState(go)
   .then(handOver)
   .then((leaving) => {
     if (leaving) return
@@ -45,7 +50,9 @@ async function handOver(read) {
     if (read) {
       await flush()
       const { handOverLegacyKey } = await import('./utils/crypto.js')
-      await handOverLegacyKey(getItem('settings'))
+      const before = earlier()
+      await handOverLegacyKey(before.settings ?? getItem('settings'))
+      if (await InterfaceBringOver(before)) await loadState(go)
     }
     return await InterfaceHandedOver(read)
   } catch (e) {

@@ -115,6 +115,29 @@ export async function loadState(b) {
   return true;
 }
 
+/**
+ * The documents this window's localStorage holds otherwise than Go does. They
+ * matter once: where a version before 1.12 kept them and the classic window
+ * could not open to hand them over before Go had some of its own
+ * (InterfaceBringOver in internal/app/bringover.go).
+ *
+ * @returns {Record<string, string>}
+ */
+export function earlier() {
+  const out = {};
+  if (!docs) return out;
+  for (const key of KEYS) {
+    let mine = null;
+    try {
+      mine = local()?.getItem(key) ?? null;
+    } catch {
+      // Nothing to bring from a storage that cannot be read.
+    }
+    if (mine !== null && mine !== docs.get(key)) out[key] = mine;
+  }
+  return out;
+}
+
 /** @param {string} key */
 export function getItem(key) {
   check(key);

@@ -2527,6 +2527,26 @@
       "classic": "使用经典界面",
       "ok": "继续"
     },
+    "classic": {
+      "missingTitle": "经典窗口需要 WebView2",
+      "missingBody": "SnmpLens 改为打开新窗口。经典窗口由 Microsoft Edge WebView2 绘制，而此计算机上没有它，或版本过旧。新窗口不需要其他任何东西，设置、目标、历史记录和 MIB 都相同。",
+      "missingHow": "如果仍要使用经典窗口，请从 Microsoft 的页面安装 WebView2。对于无法访问互联网的计算机，请在另一台计算机上从该页面下载 Evergreen Standalone Installer，然后在此计算机上运行。",
+      "failedTitle": "经典窗口未能打开",
+      "failedBody": "上次它在显示任何内容之前就关闭了，因此 SnmpLens 打开了新窗口。设置、目标、历史记录和 MIB 都相同。",
+      "failedHow": "您可以重试，或保留此窗口。",
+      "leaving": "经典窗口将在以后的版本中移除。如果您仍然需要它，请告诉我们原因。",
+      "owedTitle": "来自以前版本的设置",
+      "owedBody": "SnmpLens 1.11 及以前的版本将设置、目标及其凭据保存在经典窗口的存储中。该窗口无法在此计算机上打开，因此它们还不在这里，但没有丢失。",
+      "owedHow": "请从 Microsoft 的页面安装 WebView2，然后重试：SnmpLens 会自动导入它们。在此期间您在这里的设置会保留，不会被替换。",
+      "owedAgain": "请重试：SnmpLens 会自动导入它们。在此期间您在这里的设置会保留，不会被替换。",
+      "get": "获取 WebView2",
+      "again": "重试",
+      "keep": "保留此窗口",
+      "without": "不使用它们继续",
+      "stillMissing": "在此计算机上仍未找到 WebView2。",
+      "readerInstall": "读屏软件正在运行，因此 SnmpLens 打开读屏软件可以读取的经典窗口。它需要 Microsoft Edge WebView2，而此计算机上没有它，或版本过旧。\n\n按“确定”从 Microsoft 下载并安装。如果无法访问互联网，请按“取消”，然后使用在另一台计算机上下载的 Microsoft Evergreen Standalone Installer 进行安装。",
+      "readerFailed": "无法安装 WebView2。SnmpLens 将打开新窗口，读屏软件还不能读取它。自行安装 WebView2：https://developer.microsoft.com/microsoft-edge/webview2/"
+    },
     "reset": {
       "confirm": "将所有设置重置为默认值？目标、其覆盖设置和凭据配置文件将一并删除，用于加密其凭据的密钥也会被遗忘。监控历史、事件和 MIB 将保留。",
       "done": "设置已恢复为默认值。"

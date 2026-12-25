@@ -23,6 +23,7 @@ import (
 // frame of a zoom or of an appearance would have pictures of its own for each.
 type topoLook struct {
 	icon                     string
+	shape                    deviceShape
 	radius, width, dash, box int
 	there                    int
 	ring, inside, ink        color.NRGBA
@@ -62,12 +63,12 @@ func (s *topoPictures) next() {
 
 func quarters(px float32) int { return int(math.Round(float64(px) * 4)) }
 
-// draw puts a device's picture at o: a disc of radius r in the colours given,
-// its ring dashed when dash is not zero, and the icon in a box of side box when
-// that is not zero.
-func (s *topoPictures) draw(gtx C, o f32.Point, r, width, dash, box float32, name string, ring, inside, ink color.NRGBA, there float64) {
+// draw puts a device's picture at o: its shape, of radius r, in the colours
+// given, its ring dashed when dash is not zero, and the icon in a box of side
+// box when that is not zero.
+func (s *topoPictures) draw(gtx C, o f32.Point, shape deviceShape, r, width, dash, box float32, name string, ring, inside, ink color.NRGBA, there float64) {
 	look := topoLook{
-		icon: name, radius: quarters(r), width: max(quarters(width), 1), dash: quarters(dash), box: quarters(box),
+		icon: name, shape: shape, radius: quarters(r), width: max(quarters(width), 1), dash: quarters(dash), box: quarters(box),
 		there: int(math.Round(min(max(there, 0), 1) * 16)), ring: ring, inside: inside, ink: ink,
 	}
 	if look.box == 0 {
@@ -79,7 +80,7 @@ func (s *topoPictures) draw(gtx C, o f32.Point, r, width, dash, box float32, nam
 	if r > topoLarge {
 		// Seen from so near there are few of them, and a picture that size takes
 		// longer to draw than they do.
-		topoDisc(gtx, o, r, width, dash, dash, faded(ring, there), faded(inside, there))
+		topoShape(gtx, o, shape, r, width, dash, dash, faded(ring, there), faded(inside, there))
 		if side := int(box); look.box > 0 {
 			defer op.Offset(image.Pt(int(o.X)-side/2, int(o.Y)-side/2)).Push(gtx.Ops).Pop()
 			icon.Layout(gtx, name, unit2dp(gtx, box), faded(ink, there))
@@ -106,30 +107,23 @@ func (s *topoPictures) draw(gtx C, o f32.Point, r, width, dash, box float32, nam
 // paint draws the picture.
 func (l topoLook) paint() *image.RGBA {
 	r, width := float32(l.radius)/4, float32(l.width)/4
-	side := 2 * (int(math.Ceil(float64(r+width/2))) + 1)
+	reach := r
+	if l.shape == shapeDiamond {
+		reach *= diamondReach
+	}
+	side := 2 * (int(math.Ceil(float64(reach+width/2))) + 1)
 	mid := f32.Pt(float32(side)/2, float32(side)/2)
 	there := float32(l.there) / 16
 	c := newPicture(side)
 
-	c.cover(func(p f32.Point) float32 { return r - length(p.Sub(mid)) }, l.inside, there)
+	c.cover(func(p f32.Point) float32 { return inShape(l.shape, p.Sub(mid), r) }, l.inside, there)
 
 	if l.dash == 0 {
 		c.cover(func(p f32.Point) float32 {
-			return width/2 - float32(math.Abs(float64(length(p.Sub(mid))-r)))
+			return width/2 - float32(math.Abs(float64(inShape(l.shape, p.Sub(mid), r))))
 		}, l.ring, there)
 	} else {
-		dash := float64(l.dash) / 4
-		n := max(int(2*math.Pi*float64(r)/(2*dash)), 1)
-		var dashes [][]f32.Point
-		for i := range n {
-			var one []f32.Point
-			for j := range 4 {
-				sin, cos := math.Sincos(2*math.Pi*float64(i)/float64(n) + dash/float64(r)*float64(j)/3)
-				one = append(one, mid.Add(f32.Pt(r*float32(cos), r*float32(sin))))
-			}
-			dashes = append(dashes, one)
-		}
-		c.stroke(dashes, width, l.ring, there)
+		c.stroke(dashesOf(shapeLine(l.shape, mid, r), float32(l.dash)/4, float32(l.dash)/4), width, l.ring, there)
 	}
 
 	if l.icon != "" {

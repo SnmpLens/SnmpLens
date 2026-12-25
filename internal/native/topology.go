@@ -27,6 +27,7 @@ import (
 	"SnmpLens/pkg/events"
 	"SnmpLens/pkg/storage"
 	"SnmpLens/pkg/topology"
+	"SnmpLens/pkg/traffic"
 )
 
 // topoPage is the network maps (netmap.go) and the drawing of the one shown.
@@ -34,6 +35,8 @@ type topoPage struct {
 	looks topoPictures
 	mapsState
 	mapNets
+	mapCore
+	mapFocus
 	motion mapMotion
 	trace  mapTrace
 	// targets are the ones switched on, known every address of the list.
@@ -95,12 +98,15 @@ type topoDrag struct {
 	net  string
 	// thread is the one it was pressed on: dragged, it moves the map.
 	thread string
+	link   string
 	from   topoPoint
 	view   topoView
 	off    topoPoint // from the pointer to the middle of what is held
 	moved  bool
-	again  bool // it was taken hold of already, and is again
-	pan    bool // by the button that only moves the map
+	again  bool      // it was taken hold of already, and is again
+	pan    bool      // by a button that only moves the map
+	menu   bool      // by the one that opens the menu, when it moves nothing
+	press  f32.Point // where, on the canvas
 }
 
 // topoKindIcon is kindIcon: a device's kind as its icon.
@@ -179,7 +185,7 @@ func (u *ui) topoView(gtx C) D {
 		}
 	}
 	canvas := -1
-	if len(p.graph.Nodes) == 0 {
+	if len(p.all.Nodes) == 0 {
 		parts = append(parts, gap, card(tr.T("native.map.noDevices")))
 	} else {
 		canvas = len(parts) + 3
@@ -278,6 +284,10 @@ func (u *ui) mapToolbar(gtx C) D {
 		parts = append(parts, th.Button(&p.undo, kit.Tertiary, tr.T("mibEditor.undo")).WithIcon("undo-2").Smaller().Layout)
 	}
 	return kit.Flow(gtx, 12, append(parts,
+		func(gtx C) D {
+			return th.Tip(&p.coreTip, tr.T("native.map.coreHint")).Layout(gtx,
+				th.Button(&p.coreOnly, kit.Tertiary, tr.T("native.map.core")).WithIcon("network").On(p.shown().Core).Smaller().Layout)
+		},
 		th.Button(&p.trace.toggle, kit.Tertiary, tr.T("native.map.path")).WithIcon("route").On(p.trace.open).Smaller().Layout,
 		u.toolSelect(tr.T("native.map.shape"), &p.shape, 120,
 			tr.T("native.map.shapeOrganic"), tr.T("native.map.shapeStar"), tr.T("native.map.shapeTree"), tr.T("native.map.shapeRing")),
@@ -290,6 +300,10 @@ func (u *ui) mapToolbar(gtx C) D {
 		func(gtx C) D {
 			return th.Tip(&p.flow.tip, tr.T("native.map.trafficHint")).Layout(gtx,
 				th.Button(&p.flow.toggle, kit.Tertiary, tr.T("native.map.traffic")).WithIcon("activity").On(p.shown().Traffic).Smaller().Layout)
+		},
+		func(gtx C) D {
+			return th.Tip(&p.weakTip, tr.T("native.map.weakTip")).Layout(gtx,
+				th.Button(&p.weakest, kit.Tertiary, tr.T("native.map.weak")).WithIcon("circle-alert").On(p.board == boardWeak).Smaller().Layout)
 		},
 		th.Button(&p.relayout, kit.Tertiary, tr.T("topology.relayout")).WithIcon("workflow").Smaller().Layout,
 		th.Button(&p.svg, kit.Tertiary, "SVG").WithIcon("download").Smaller().Layout)...)
@@ -402,11 +416,11 @@ func (u *ui) mapLegend(gtx C) D {
 		}
 	}
 	states := map[mapState]int{}
-	for i := range p.graph.Nodes {
-		states[p.stateOf(&p.graph.Nodes[i])]++
+	for i := range p.all.Nodes {
+		states[p.stateOf(&p.all.Nodes[i])]++
 	}
 	lost, oneSided, supposed := 0, 0, 0
-	for _, l := range p.graph.Links {
+	for _, l := range p.all.Links {
 		if l.Lost {
 			lost++
 		} else if l.Supposed {
@@ -416,7 +430,10 @@ func (u *ui) mapLegend(gtx C) D {
 		}
 	}
 	parts := []func(C) D{
-		th.Label(13, c.Text, tr.T("topology.summary", "nodes", len(p.graph.Nodes), "links", len(p.graph.Links))).Bold().Layout,
+		th.Label(13, c.Text, tr.T("topology.summary", "nodes", len(p.all.Nodes), "links", len(p.all.Links))).Bold().Layout,
+	}
+	if n := len(p.graph.Nodes); n < len(p.all.Nodes) {
+		parts = append(parts, th.Label(13, c.Accent, tr.T("native.map.drawn", "count", n)).Layout)
 	}
 	// Another map may have asked these devices, and this one none yet.
 	if at := p.ended[p.shown().ID]; !at.IsZero() {
@@ -492,6 +509,21 @@ func (u *ui) topoCanvas(gtx C) D {
 		})
 	}
 	fitted()
+	if p.makeRoom != "" {
+		// What was there makes room for what has just come out.
+		p.grab("", p.netOf[p.makeRoom], false)
+		if p.sway == nil {
+			p.grab(p.makeRoom, "", false)
+		}
+		if p.sway != nil {
+			clear(p.sway.close)
+		}
+		p.makeRoom = ""
+	}
+	if p.toFit {
+		p.toFit = false
+		p.fitDrawn(gtx.Now)
+	}
 	p.joinLinks()
 	u.topoPointer(gtx)
 	p.swayOn(gtx)
@@ -513,6 +545,7 @@ func (u *ui) topoCanvas(gtx C) D {
 	}()
 	kit.Outline(gtx, c.Border, r, radius, gtx.Dp(1))
 	u.mapZoom(gtx, size)
+	u.focusBar(gtx, size)
 	if n := p.byID[p.selected]; p.described() {
 		inset := gtx.Dp(mapInset)
 		w := min(gtx.Dp(mapDetails), size.X-2*inset)
@@ -527,6 +560,13 @@ func (u *ui) topoCanvas(gtx C) D {
 				return u.netDetails(p.net)
 			case p.threadNow() != nil:
 				return u.threadDetails(p.threadNow())
+			case p.linkNamed():
+				l, _, _ := p.linkNow()
+				return u.linkDetails(l)
+			case p.board == boardWeak:
+				return u.boardWeakRows()
+			case p.board == boardLoad:
+				return u.boardLoadRows()
 			}
 			return u.traceDetails()
 		}())
@@ -578,10 +618,11 @@ func (p *topoPage) nodeAt(at topoPoint) string {
 			continue
 		}
 		dx, dy := at.X-(p.view.x+q.X*s), at.Y-(p.view.y+q.Y*s)
-		if math.Hypot(dx, dy) <= 18*s {
+		r := float64(p.drawnRadius(id, p.fit*float32(s)) / p.fit)
+		if math.Hypot(dx, dy) <= r {
 			return id
 		}
-		if math.Abs(dx) <= max(p.labelW[id], 18)*s && dy >= 18*s && dy <= 40*s {
+		if math.Abs(dx) <= max(p.labelW[id]*s, r) && dy >= r && dy <= r+(nameUnder+6)*s {
 			return id
 		}
 	}
@@ -625,7 +666,7 @@ func (u *ui) topoPointer(gtx C) {
 				// Another button moves the map wherever it is pressed: over a
 				// network that is all there is to see, too.
 				if e.Buttons == pointer.ButtonSecondary || e.Buttons == pointer.ButtonTertiary {
-					p.drag = &topoDrag{from: at, view: p.view, pan: true}
+					p.drag = &topoDrag{from: at, view: p.view, pan: true, menu: e.Buttons == pointer.ButtonSecondary, press: e.Position}
 				}
 				break
 			}
@@ -635,10 +676,15 @@ func (u *ui) topoPointer(gtx C) {
 				p.drag = &topoDrag{net: net, from: at}
 			} else if key := p.threadUnder(e.Position); key != "" {
 				p.drag = &topoDrag{thread: key, from: at, view: p.view}
-			} else if net := p.netUnder(p.placeAt(at), gtx.Now); net != "" && !p.fills(net, gtx.Now) {
-				p.drag = &topoDrag{net: net, from: at}
 			} else {
-				p.drag, p.selected, p.net, p.thread = &topoDrag{from: at, view: p.view}, "", "", ""
+				// A link is chosen by a click, and what it is drawn on is moved.
+				d := &topoDrag{from: at, view: p.view, link: p.linkUnder(gtx, p.fit*float32(p.view.scale), p.placeAt(at))}
+				if net := p.netUnder(p.placeAt(at), gtx.Now); net != "" && !p.fills(net, gtx.Now) {
+					d.net = net
+				} else if d.link == "" {
+					p.choose(chosen{})
+				}
+				p.drag = d
 			}
 		case pointer.Drag:
 			d := p.drag
@@ -646,6 +692,9 @@ func (u *ui) topoPointer(gtx C) {
 				break
 			}
 			dx, dy := (at.X-d.from.X)/p.view.scale, (at.Y-d.from.Y)/p.view.scale
+			if d.menu && !d.moved && length(e.Position.Sub(d.press)) < 4*p.dp {
+				break // a hand that shakes asks for the menu all the same
+			}
 			if math.Abs(dx)+math.Abs(dy) > 2 {
 				d.moved = true
 			}
@@ -678,10 +727,14 @@ func (u *ui) topoPointer(gtx C) {
 				p.sway.held = false
 			}
 			switch {
+			case d.menu && !d.moved:
+				u.openMapMenu(p.under(gtx, e.Position))
 			case d.moved || d.pan:
 			case d.node != "":
-				p.selected, p.net = d.node, ""
+				p.choose(chosen{node: d.node})
 				p.uncover(gtx.Now, d.node)
+			case d.link != "":
+				p.choose(chosen{link: d.link})
 			case d.net != "":
 				p.chooseNetwork(d.net)
 			case d.thread != "":
@@ -697,6 +750,24 @@ func (u *ui) topoPointer(gtx C) {
 			}
 		}
 	}
+}
+
+// under is what is drawn at a point of the canvas.
+func (p *topoPage) under(gtx C, pos f32.Point) chosen {
+	at := p.unitAt(pos)
+	if id := p.nodeAt(at); id != "" {
+		return chosen{node: id}
+	}
+	if net := p.tagAt(pos); net != "" {
+		return chosen{net: net}
+	}
+	if key := p.threadUnder(pos); key != "" {
+		return chosen{thread: key}
+	}
+	if key := p.linkUnder(gtx, p.fit*float32(p.view.scale), p.placeAt(at)); key != "" {
+		return chosen{link: key}
+	}
+	return chosen{net: p.netUnder(p.placeAt(at), gtx.Now)}
 }
 
 // topoDraw draws the networks, the links over them, then the devices.
@@ -719,11 +790,24 @@ func (u *ui) topoDraw(gtx C) {
 	text, found := u.lookedFor()
 	is := make(map[string]bool, len(found))
 	for _, id := range found {
-		is[id] = true
+		is[p.drawnAs(id)] = true
 	}
 	const back = 0.2
+	way := map[string]bool{}
+	for id := range p.trace.on {
+		way[p.drawnAs(id)] = true
+	}
 	shown := func(id string) float64 {
-		if text != "" && !is[id] || text == "" && p.trace.on != nil && !p.trace.on[id] {
+		switch {
+		case text != "":
+			if !is[id] {
+				return back
+			}
+		case p.falls != "":
+			if id != p.falls && !p.cut[id] {
+				return back
+			}
+		case p.trace.on != nil && !way[id]:
 			return back
 		}
 		return 1
@@ -731,12 +815,17 @@ func (u *ui) topoDraw(gtx C) {
 
 	p.looks.next()
 	areas := p.areas(now)
+	for i := range areas {
+		if a := &areas[i]; p.falls != "" && !slices.ContainsFunc(a.net.Nodes, func(id string) bool { return id == p.falls || p.cut[id] }) {
+			a.there *= 0.35
+		}
+	}
 	u.drawAreas(gtx, areas, at, unit)
 	left := p.motion.fading(now)
 	// Dashes no longer than they are wide are a grey line, and thousands of
 	// strokes.
 	tiny := unit < 0.45*p.dp
-	lines, thick := topoLines{seen: seen}, p.thick(unit)
+	lines, busy, thick := topoLines{seen: seen}, topoLines{seen: seen}, p.thick(unit)
 	link := func(l topology.Link, a, b topoPoint, net string, first, last, k float64) {
 		col, dash, gap := linkStyle(l, c)
 		col = p.tinted(col, net, c)
@@ -762,7 +851,7 @@ func (u *ui) topoDraw(gtx C) {
 		if p.pos[l.A] == nil || p.pos[l.B] == nil {
 			continue
 		}
-		if p.selected != "" && (l.A == p.selected || l.B == p.selected) {
+		if p.selected != "" && (l.A == p.selected || l.B == p.selected) || p.link != "" && linkKey(l) == p.link {
 			chosen = append(chosen, i)
 			continue
 		}
@@ -772,12 +861,16 @@ func (u *ui) topoDraw(gtx C) {
 		a, b := beside(p.motion.at(l.A, now), p.motion.at(l.B, now), p.lanes[i])
 		first, last := p.widthsOf(i)
 		k := p.motion.there(linkKey(l), now) * min(shown(l.A), shown(l.B))
-		link(l, a, b, p.farNet(i), first, last, k)
-		if rates != nil {
-			u.runRate(gtx, &lights, linkKey(l), []f32.Point{at(a), at(b)}, rates[i], unit, k)
+		if rates != nil && rates[i].known {
+			line, from, to := []f32.Point{at(a), at(b)}, float32(first)*thick, float32(last)*thick
+			u.laned(&lines, &busy, line, from, to, rates[i], k)
+			u.runRate(&lights, linkKey(l), line, from, to, rates[i], unit, k)
+			continue
 		}
+		link(l, a, b, p.farNet(i), first, last, k)
 	}
 	lines.draw(gtx)
+	busy.draw(gtx)
 	for _, i := range chosen {
 		l := p.graph.Links[i]
 		a, b := beside(p.motion.at(l.A, now), p.motion.at(l.B, now), p.lanes[i])
@@ -787,11 +880,18 @@ func (u *ui) topoDraw(gtx C) {
 		}
 		first, last := p.widthsOf(i)
 		over := topoLines{seen: seen}
+		if rates != nil && rates[i].known {
+			line, from, to := []f32.Point{at(a), at(b)}, float32(first)*thick, float32(last)*thick
+			over.narrows(line, from+6*thick, to+6*thick, faded(c.Accent, 0.35), 0, 0)
+			over.draw(gtx)
+			ways := topoLines{seen: seen}
+			u.laned(&ways, &ways, line, from, to, rates[i], 1)
+			ways.draw(gtx)
+			u.runRate(&lights, linkKey(l), line, from, to, rates[i], unit, 1)
+			continue
+		}
 		over.taper(at(a), at(b), float32(first+1)*thick, float32(last+1)*thick, col, dash*unit, gap*unit)
 		over.draw(gtx)
-		if rates != nil {
-			u.runRate(gtx, &lights, linkKey(l), []f32.Point{at(a), at(b)}, rates[i], unit, 1)
-		}
 	}
 	lights.draw(gtx)
 	if len(lights.order) > 0 && !p.doc.Still {
@@ -800,22 +900,30 @@ func (u *ui) topoDraw(gtx C) {
 
 	u.drawTrace(gtx, at, unit)
 
+	var names []image.Rectangle // of the switches and the routers
 	device := func(n *topology.Node, q topoPoint, k float64, state mapState) {
 		o := at(q)
+		if p.falls == n.ID || p.cut[n.ID] {
+			state = mapSilent // as it would be
+		}
 		if room := 60 * unit; o.X < -room || o.Y < -room || o.X > seen.X+room || o.Y > seen.Y+room {
 			return
 		}
 		// It comes out of a point, and is there at once for whoever looks for it.
 		k0 := k
 		k *= shown(n.ID)
-		grown := unit * float32(0.4+0.6*k0)
+		grow := float32(0.4 + 0.6*k0)
+		grown, r := unit*grow, p.drawnRadius(n.ID, unit)*grow
 		width := 2 * grown
+		if p.core[n.ID] {
+			width = max(2.4*grown, 1.5*p.dp)
+		}
 		if p.selected == n.ID {
-			width = 3.5 * grown
+			width *= 1.75
 		}
 		if t := p.motion.pulse(n.ID, now); t < 1 {
 			ring, _ := ringColours(state, c)
-			topoCircle(gtx, o, (18+20*float32(eased(t)))*unit, 2.5*unit, faded(ring, 0.7*(1-t)*k))
+			topoCircle(gtx, o, r+20*float32(eased(t))*unit, 2.5*unit, faded(ring, 0.7*(1-t)*k))
 		}
 		dash := 3 * unit
 		if tiny {
@@ -824,12 +932,12 @@ func (u *ui) topoDraw(gtx C) {
 		if state != mapHeard {
 			dash = 0
 		}
-		side := 18 * grown
+		side := r * iconPart
 		if side < 5*p.dp {
 			side = 0
 		}
 		ring, inside := ringColours(state, c)
-		p.looks.draw(gtx, o, 18*grown, width, dash, side, topoKindIcon(n.Kind), ring, inside, c.Text, k)
+		p.looks.draw(gtx, o, shapeOf(n.Kind), r, width, dash, side, topoKindIcon(n.Kind), ring, inside, c.Text, k)
 
 		lgtx := gtx
 		lgtx.Constraints = layout.Constraints{Max: image.Pt(1<<20, 1<<20)}
@@ -842,15 +950,18 @@ func (u *ui) topoDraw(gtx C) {
 			if unit > 0 {
 				p.labelW[n.ID] = float64(float32(dims.Size.X) / 2 / unit)
 			}
-			top := int(o.Y+34*unit) - (dims.Size.Y - dims.Baseline)
+			top := int(o.Y+r+nameUnder*unit) - (dims.Size.Y - dims.Baseline)
 			left := int(o.X) - dims.Size.X/2
 			pad := int(math.Ceil(float64(1.5 * unit)))
 			round := pad
 			if round < 3 {
 				round = 0 // which nobody sees, and a rectangle costs next to nothing
 			}
-			kit.Fill(gtx, faded(kit.Wash(c.Bg, 0.85), k),
-				image.Rect(left-pad, top, left+dims.Size.X+pad, top+dims.Size.Y), round)
+			box := image.Rect(left-pad, top, left+dims.Size.X+pad, top+dims.Size.Y)
+			kit.Fill(gtx, faded(kit.Wash(c.Bg, 0.85), k), box, round)
+			if p.core[n.ID] {
+				names = append(names, box)
+			}
 			off := op.Offset(image.Pt(left, top)).Push(gtx.Ops)
 			call.Add(gtx.Ops)
 			off.Pop()
@@ -858,6 +969,7 @@ func (u *ui) topoDraw(gtx C) {
 
 		// What is wrong, said by a mark and not by the colour alone.
 		if mark := p.markOf(n, state); mark != "" {
+			off := r * 0.72
 			col := c.Kind(kit.StateBad)
 			if state == mapAlerted {
 				col = c.Kind(kit.StateWarn)
@@ -867,16 +979,16 @@ func (u *ui) topoDraw(gtx C) {
 			call := m.Stop()
 			h := int(15 * unit)
 			w := max(h, dims.Size.X+int(7*unit))
-			box := image.Rect(0, 0, w, h).Add(image.Pt(int(o.X+13*unit)-h/2, int(o.Y-13*unit)-h/2))
+			box := image.Rect(0, 0, w, h).Add(image.Pt(int(o.X+off)-h/2, int(o.Y-off)-h/2))
 			kit.Fill(gtx, faded(col, k), box, h/2)
-			off := op.Offset(box.Min.Add(image.Pt((w-dims.Size.X)/2, (h-dims.Size.Y)/2))).Push(gtx.Ops)
+			at := op.Offset(box.Min.Add(image.Pt((w-dims.Size.X)/2, (h-dims.Size.Y)/2))).Push(gtx.Ops)
 			call.Add(gtx.Ops)
-			off.Pop()
+			at.Pop()
 		}
 	}
 	for i := range p.motion.gone {
 		g := &p.motion.gone[i]
-		device(&g.n, g.at, left, mapHeard)
+		device(&g.n, p.motion.leaving(g, now), left, mapHeard)
 	}
 	for i := range p.graph.Nodes {
 		if n := &p.graph.Nodes[i]; p.pos[n.ID] != nil {
@@ -888,7 +1000,11 @@ func (u *ui) topoDraw(gtx C) {
 	for _, tag := range p.tags {
 		taken = append(taken, tag.box)
 	}
-	taken = u.drawLoads(gtx, at, unit, u.drawCounts(gtx, unit, taken))
+	taken = u.drawHeld(gtx, at, unit, shown, taken)
+	if !named {
+		taken = u.drawCoreNames(gtx, at, unit, shown, taken)
+	}
+	taken = u.drawLoads(gtx, at, unit, u.drawCounts(gtx, unit, append(taken, names...)))
 	if named {
 		for _, i := range chosen {
 			taken = u.drawPorts(gtx, i, at, unit, taken)
@@ -1017,12 +1133,7 @@ func unit2sp(gtx C, px float32) unit.Sp { return unit.Sp(px / gtx.Metric.PxPerSp
 
 // topoCircle strokes a circle.
 func topoCircle(gtx C, o f32.Point, r, width float32, col color.NRGBA) {
-	points := make([]f32.Point, int(min(max(r, 12), 72)))
-	for i := range points {
-		sin, cos := math.Sincos(2 * math.Pi * float64(i) / float64(len(points)))
-		points[i] = o.Add(f32.Pt(r*float32(cos), r*float32(sin)))
-	}
-	strokeLoop(gtx, points, width, col, 0, 0)
+	strokeLoop(gtx, shapeLine(shapeDisc, o, r), width, col, 0, 0)
 }
 
 // topoRing is a device's circle, in the colours of its state and as much there
@@ -1032,42 +1143,33 @@ func topoRing(gtx C, o f32.Point, r, width float32, state mapState, c kit.Colour
 		dash = 0
 	}
 	col, inside := ringColours(state, c)
-	topoDisc(gtx, o, r, width, dash, gap, faded(col, there), faded(inside, there))
+	topoShape(gtx, o, shapeDisc, r, width, dash, gap, faded(col, there), faded(inside, there))
 }
 
-// topoDisc is a disc with its ring, dashed when dash is not zero.
-func topoDisc(gtx C, o f32.Point, r, width, dash, gap float32, col, inside color.NRGBA) {
-	box := image.Rect(int(o.X-r), int(o.Y-r), int(math.Ceil(float64(o.X+r))), int(math.Ceil(float64(o.Y+r))))
-	paint.FillShape(gtx.Ops, inside, clip.Ellipse(box).Op(gtx.Ops))
+// topoShape is a device's shape with its ring, dashed when dash is not zero.
+func topoShape(gtx C, o f32.Point, shape deviceShape, r, width, dash, gap float32, col, inside color.NRGBA) {
+	line := shapeLine(shape, o, r)
+	var area clip.Path
+	area.Begin(gtx.Ops)
+	for i, q := range line {
+		if i == 0 {
+			area.MoveTo(q)
+		} else {
+			area.LineTo(q)
+		}
+	}
+	area.Close()
+	paint.FillShape(gtx.Ops, inside, clip.Outline{Path: area.End()}.Op())
+	if dash <= 0 {
+		strokeLoop(gtx, line, width, col, 0, 0)
+		return
+	}
 	var path clip.Path
 	path.Begin(gtx.Ops)
-	circumference := 2 * math.Pi * float64(r)
-	if dash <= 0 {
-		steps := int(min(max(r, 12), 48))
-		for i := 0; i <= steps; i++ {
-			a := 2 * math.Pi * float64(i) / float64(steps)
-			pt := f32.Pt(o.X+r*float32(math.Cos(a)), o.Y+r*float32(math.Sin(a)))
-			if i == 0 {
-				path.MoveTo(pt)
-			} else {
-				path.LineTo(pt)
-			}
-		}
-		path.Close()
-	} else {
-		n := int(circumference / float64(dash+gap))
-		for i := 0; i < n; i++ {
-			from := 2 * math.Pi * float64(i) / float64(n)
-			span := 2 * math.Pi * float64(dash) / circumference
-			for j := 0; j <= 3; j++ {
-				a := from + span*float64(j)/3
-				pt := f32.Pt(o.X+r*float32(math.Cos(a)), o.Y+r*float32(math.Sin(a)))
-				if j == 0 {
-					path.MoveTo(pt)
-				} else {
-					path.LineTo(pt)
-				}
-			}
+	for _, one := range dashesOf(line, dash, gap) {
+		path.MoveTo(one[0])
+		for _, q := range one[1:] {
+			path.LineTo(q)
 		}
 	}
 	paint.FillShape(gtx.Ops, col, clip.Stroke{Path: path.End(), Width: width}.Op())
@@ -1160,7 +1262,7 @@ func (u *ui) deviceDetails(n *topology.Node) []layout.Widget {
 				add(2, u.mapNetworkRow(prefix))
 			}
 		}
-		links := topoLinksOf(p.graph, n.ID)
+		links := topoLinksOf(p.all, n.ID)
 		if quiet := p.saysNoNeighbour(n); quiet {
 			rule()
 			add(4, th.Label(12, c.Muted, tr.T("native.map.noNeighbours")).Wrapped(4).Layout)
@@ -1186,7 +1288,7 @@ func (u *ui) deviceDetails(n *topology.Node) []layout.Widget {
 					)
 				})
 			})
-			if r, ok := p.rateOf(l.i); ok {
+			if r, ok := p.rateOf(l.link); ok {
 				rows = append(rows, u.rateLine(r, l.link.A != n.ID))
 			}
 			if l.link.Supposed {
@@ -1336,6 +1438,18 @@ func (p *topoPage) label(id string, a *anonymizer) string {
 	return ""
 }
 
+// svgShape is a device's shape as an element of an SVG file, around its origin.
+func svgShape(s deviceShape, r float64) string {
+	side, corner, turn := squareSide*r, squareCorner*r, ""
+	switch s {
+	case shapeDisc:
+		return fmt.Sprintf(`circle r="%.2f"`, r)
+	case shapeDiamond:
+		side, corner, turn = diamondSide*r, diamondCorner*r, ` transform="rotate(45)"`
+	}
+	return fmt.Sprintf(`rect x="%.2f" y="%.2f" width="%.2f" height="%.2f" rx="%.2f"%s`, -side, -side, 2*side, 2*side, corner, turn)
+}
+
 // svgFilter is the dialog's filter for the map.
 var svgFilter = app.FileFilter{DisplayName: "SVG", Pattern: "*.svg"}
 
@@ -1383,6 +1497,13 @@ func (p *topoPage) svgOf(c kit.Colours, anon *anonymizer, picture string) string
 		}
 		return p.label(e.node, anon)
 	}
+	// What stays when a device stops stands back, as on the canvas.
+	faintly := func(ids ...string) string {
+		if p.falls == "" || slices.ContainsFunc(ids, func(id string) bool { return id == p.falls || p.cut[id] }) {
+			return ""
+		}
+		return ` opacity="0.3"`
+	}
 	for i := range still.threads {
 		t := &still.threads[i]
 		a, z, ok := still.threadEnds(t, byNet, time.Time{})
@@ -1409,14 +1530,19 @@ func (p *topoPage) svgOf(c kit.Colours, anon *anonymizer, picture string) string
 		if t.lost > 0 {
 			count = strconv.Itoa(len(t.links)-t.lost) + "/" + count
 		}
-		fmt.Fprintf(&b, `<polyline points="%s" fill="none" stroke="%s" stroke-width="%s"%s><title>%s</title></polyline>`+"\n",
-			strings.TrimSpace(points.String()), hex(col), num(width), dash, esc(ending(t.a)+" — "+ending(t.b)))
+		var ends []string
+		for _, i := range t.links {
+			ends = append(ends, p.graph.Links[i].A, p.graph.Links[i].B)
+		}
+		fmt.Fprintf(&b, `<polyline points="%s" fill="none" stroke="%s" stroke-width="%s"%s%s><title>%s</title></polyline>`+"\n",
+			strings.TrimSpace(points.String()), hex(col), num(width), dash, faintly(ends...), esc(ending(t.a)+" — "+ending(t.b)))
 		if len(t.links) < 2 {
 			continue
 		}
 		fmt.Fprintf(&b, `<text x="%s" y="%s" font-size="11" font-weight="bold" text-anchor="middle" fill="%s" stroke="%s" stroke-width="4" paint-order="stroke">%s</text>`+"\n",
 			num(mid.X), num(mid.Y+4), hex(c.Text), hex(c.Bg), count)
 	}
+	rates := p.ratesNow()
 	for i, l := range p.graph.Links {
 		if p.pos[l.A] == nil || p.pos[l.B] == nil || still.threaded[i] {
 			continue
@@ -1431,8 +1557,27 @@ func (p *topoPage) svgOf(c kit.Colours, anon *anonymizer, picture string) string
 		}
 		title := strings.TrimSpace(p.label(l.A, anon)+" "+l.APort) + " — " + strings.TrimSpace(p.label(l.B, anon)+" "+l.BPort) +
 			" (" + cmpOr(strings.ToUpper(l.Protocol), "MAC") + ")"
-		fmt.Fprintf(&b, `<line x1="%s" y1="%s" x2="%s" y2="%s" stroke="%s" stroke-width="%s"%s><title>%s</title></line>`+"\n",
-			num(a.X), num(a.Y), num(z.X), num(z.Y), hex(col), num((first+last)/2), dash, esc(title))
+		faint := faintly(l.A, l.B)
+		if rates != nil && rates[i].known {
+			// Each way on its own side, as on the canvas.
+			for _, way := range []struct {
+				f    traffic.Flow
+				a, b topoPoint
+			}{{rates[i].there, a, z}, {rates[i].back, z, a}} {
+				width := max((first+last)/2*0.62, 1.2)
+				line := aside([]f32.Point{f32.Pt(float32(way.a.X), float32(way.a.Y)), f32.Pt(float32(way.b.X), float32(way.b.Y))}, float32(width/2+0.4))
+				said := title
+				if way.f.Use != nil {
+					said += " · " + strconv.FormatFloat(*way.f.Use, 'f', 1, 64) + " %"
+				}
+				fmt.Fprintf(&b, `<line x1="%s" y1="%s" x2="%s" y2="%s" stroke="%s" stroke-width="%s"%s><title>%s</title></line>`+"\n",
+					num(float64(line[0].X)), num(float64(line[0].Y)), num(float64(line[1].X)), num(float64(line[1].Y)),
+					hex(loadColour(useOf(way.f), dropsOf(way.f), c)), num(width), faint, esc(said))
+			}
+			continue
+		}
+		fmt.Fprintf(&b, `<line x1="%s" y1="%s" x2="%s" y2="%s" stroke="%s" stroke-width="%s"%s%s><title>%s</title></line>`+"\n",
+			num(a.X), num(a.Y), num(z.X), num(z.Y), hex(col), num((first+last)/2), dash, faint, esc(title))
 	}
 	for _, area := range areas {
 		x, y := area.top()
@@ -1450,8 +1595,11 @@ func (p *topoPage) svgOf(c kit.Colours, anon *anonymizer, picture string) string
 			continue
 		}
 		state := p.stateOf(n)
+		if p.falls == n.ID || p.cut[n.ID] {
+			state = mapSilent
+		}
 		ring, inside := ringColours(state, c)
-		dash, width := "", "2"
+		dash, width, r := "", "2", p.radiusOf(n.ID)
 		if state == mapHeard {
 			dash = ` stroke-dasharray="3 3"`
 		}
@@ -1459,16 +1607,23 @@ func (p *topoPage) svgOf(c kit.Colours, anon *anonymizer, picture string) string
 			width = "3.5"
 		}
 		glyph, _ := icon.SVG(topoKindIcon(n.Kind))
-		fmt.Fprintf(&b, `<g transform="translate(%s %s)">`, num(q.X), num(q.Y))
-		fmt.Fprintf(&b, `<circle r="18" fill="%s" stroke="%s" stroke-width="%s"%s/>`, hex(inside), hex(ring), width, dash)
-		fmt.Fprintf(&b, `<svg x="-9" y="-9" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="%s" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">%s</svg>`,
-			hex(c.Text), glyph)
-		fmt.Fprintf(&b, `<text y="34" font-size="12" text-anchor="middle" fill="%s" stroke="%s" stroke-width="3" paint-order="stroke">%s</text>`,
-			hex(c.Text), hex(c.Bg), esc(p.nameOf(n, anon)))
+		fmt.Fprintf(&b, `<g transform="translate(%s %s)"%s>`, num(q.X), num(q.Y), faintly(n.ID))
+		fmt.Fprintf(&b, `<%s fill="%s" stroke="%s" stroke-width="%s"%s/>`, svgShape(shapeOf(n.Kind), r), hex(inside), hex(ring), width, dash)
+		side := r * iconPart
+		fmt.Fprintf(&b, `<svg x="%s" y="%s" width="%s" height="%s" viewBox="0 0 24 24" fill="none" stroke="%s" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">%s</svg>`,
+			num(-side/2), num(-side/2), num(side), num(side), hex(c.Text), glyph)
+		fmt.Fprintf(&b, `<text y="%s" font-size="12" text-anchor="middle" fill="%s" stroke="%s" stroke-width="3" paint-order="stroke">%s</text>`,
+			num(r+nameUnder), hex(c.Text), hex(c.Bg), esc(p.nameOf(n, anon)))
 		if mark := p.markOf(n, state); mark != "" {
 			w := 8 + 7*len(mark)
-			fmt.Fprintf(&b, `<rect x="6" y="-20" width="%d" height="15" rx="7.5" fill="%s"/><text x="%s" y="-9" font-size="10" font-weight="bold" text-anchor="middle" fill="%s">%s</text>`,
-				w, hex(ring), num(6+float64(w)/2), hex(c.OnStatus), mark)
+			fmt.Fprintf(&b, `<rect x="%s" y="%s" width="%d" height="15" rx="7.5" fill="%s"/><text x="%s" y="%s" font-size="10" font-weight="bold" text-anchor="middle" fill="%s">%s</text>`,
+				num(r/3), num(-r-2), w, hex(ring), num(r/3+float64(w)/2), num(9-r), hex(c.OnStatus), mark)
+		}
+		if held := p.holds[n.ID]; len(held) > 0 {
+			many := "+" + strconv.Itoa(len(held))
+			w := 8 + 7*len(many)
+			fmt.Fprintf(&b, `<rect x="%s" y="%s" width="%d" height="14" rx="7" fill="%s" stroke="%s"/><text x="%s" y="%s" font-size="10" font-weight="bold" text-anchor="middle" fill="%s">%s</text>`,
+				num(r*0.75), num(r*0.8-7), w, hex(c.Card), hex(c.Kind(p.heldColour(held, c))), num(r*0.75+float64(w)/2), num(r*0.8+3.5), hex(c.Text), many)
 		}
 		b.WriteString("</g>\n")
 	}

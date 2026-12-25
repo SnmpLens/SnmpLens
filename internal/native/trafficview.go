@@ -320,9 +320,15 @@ func (u *ui) watchView(gtx C) {
 			rows := []layout.FlexChild{
 				layout.Rigid(th.Label(13, c.TextLight, tr.T("native.traffic.watchHint")).Wrapped(3).Layout), gap,
 				layout.Rigid(func(gtx C) D {
-					return kit.Flow(gtx, 8, said(tr.T("native.traffic.limitUse")), field(&d.use, 64), said(tr.T("native.traffic.ofSpeed")),
-						said(tr.T("native.traffic.limitErrors")), field(&d.errors, 64), said(tr.T("native.traffic.ofErrors")),
-						said(tr.T("native.traffic.for")), field(&d.forSeconds, 64), said("s"))
+					line := []func(C) D{said(tr.T("native.traffic.limitUse")), field(&d.use, 64), said(tr.T("native.traffic.ofSpeed"))}
+					// What none of the ports counts is not asked about.
+					if d.counts(func(p traffic.Port) string { return p.ErrorsFormula(false) }) {
+						line = append(line, said(tr.T("native.traffic.limitErrors")), field(&d.errors, 64), said(tr.T("native.traffic.ofErrors")))
+					}
+					if d.counts(func(p traffic.Port) string { return p.DroppedFormula(false) + p.DroppedFormula(true) }) {
+						line = append(line, said(tr.T("native.traffic.limitDropped")), field(&d.dropped, 64), said(tr.T("native.traffic.ofDropped")))
+					}
+					return kit.Flow(gtx, 8, append(line, said(tr.T("native.traffic.for")), field(&d.forSeconds, 64), said("s"))...)
 				}), gap,
 				layout.Rigid(func(gtx C) D {
 					return kit.Flow(gtx, 14, u.toolSelect(tr.T("native.traffic.every"), &d.every, 90, durations(watchPeriods)...),

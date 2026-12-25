@@ -79,11 +79,12 @@ func TestTheTrafficOfTheLinks(t *testing.T) {
 	s.settle("the rates", func() bool { return p.flow.stop == nil && p.ratesNow()[uplink].known })
 	r := p.ratesNow()[uplink]
 	there, home := r.bits()
-	if math.Abs(there-900e6) > 1e3 || math.Abs(home-20e6) > 1e3 || math.Abs(r.use()-90) > 0.01 || r.speed != 1e9 {
+	if math.Abs(there-900e6) > 1e3 || math.Abs(home-20e6) > 1e3 || math.Abs(r.use()-90) > 0.01 || r.speed != [2]float64{1e9, 1e9} {
 		t.Errorf("from the core %v, to it %v, %v %%", there, home, r.use())
 	}
 	// Each link by one end, the switches being those with the most links.
-	asked, ends := 0, p.portsOf()
+	asked := 0
+	ends, _ := p.portsOf()
 	for i, e := range ends {
 		if e.device != "" {
 			asked++
@@ -127,10 +128,10 @@ func TestTheTrafficOfTheLinks(t *testing.T) {
 	lights := topoLines{seen: f32.Pt(2000, 2000)}
 	line := []f32.Point{{X: 100, Y: 100}, {X: 900, Y: 100}}
 	p.doc.Still, p.flow.step = false, 0.05
-	s.u.runRate(s.gtx, &lights, "a line", line, r, 1, 1)
+	s.u.runRate(&lights, "a line", line, 3, 3, r, 1, 1)
 	first := *p.flow.run["a line"]
-	s.u.runRate(s.gtx, &lights, "a line", line, r, 1, 1)
-	if second := *p.flow.run["a line"]; second == first || len(lights.order) < 2 {
+	s.u.runRate(&lights, "a line", line, 3, 3, r, 1, 1)
+	if second := *p.flow.run["a line"]; second == first || len(lights.order) != 1 {
 		t.Errorf("%v then %v, in %d colours", first, second, len(lights.order))
 	}
 	above, below := false, false
@@ -188,7 +189,7 @@ func TestLinksNarrowAsTheyBranch(t *testing.T) {
 		g.Nodes = append(g.Nodes, topology.Node{ID: id})
 	}
 	g.Links = []topology.Link{{A: "core", B: "a"}, {A: "b", B: "core"}, {A: "a", B: "p1"}, {A: "p2", B: "a"}, {A: "b", B: "p3"}, {A: "a", B: "gone"}}
-	ranks := ranksOf(&g)
+	ranks, _ := ranksOf(&g)
 	// The core, or its first switch, is where it is all seen from.
 	if ranks[2] != (linkRank{1, true}) || ranks[3] != (linkRank{1, false}) || ranks[4] != (linkRank{1, true}) || ranks[5] != (linkRank{}) {
 		t.Errorf("the ends: %+v", ranks)

@@ -367,7 +367,7 @@ func TestAJoinedLinkGoesRound(t *testing.T) {
 // not drawn any more is let go of.
 func TestDevicesThatLookAlikeShareAPicture(t *testing.T) {
 	s, p := openLarge(t)
-	if n := len(p.looks.of); n == 0 || n > 8 {
+	if n := len(p.looks.of); n == 0 || n > 10 {
 		t.Errorf("%d pictures for %d devices", n, len(p.graph.Nodes))
 	}
 	first := p.looks.of
@@ -383,7 +383,7 @@ func TestDevicesThatLookAlikeShareAPicture(t *testing.T) {
 	}
 	c := s.u.th.C
 	for i := range topoKept * 6 {
-		p.looks.draw(s.gtx, f32.Pt(50, 50), 8+float32(i)/20, 2, 0, 0, "phone", c.Good, c.Card, c.Text, 1)
+		p.looks.draw(s.gtx, f32.Pt(50, 50), shapeDisc, 8+float32(i)/20, 2, 0, 0, "phone", c.Good, c.Card, c.Text, 1)
 	}
 	p.looks.next()
 	p.looks.next()

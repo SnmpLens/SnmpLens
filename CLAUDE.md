@@ -1347,7 +1347,18 @@ star, or its links cross. A joined line (`topothread.go`) is all the links betwe
 **What runs along a link is what its port counts** (`toporates.go`, `Lifecycle.ReadPorts`, `pkg/traffic`): the octets and
 the speed of one end of each link, by its ifIndex, which `topology.Heard` and `Behind` keep for that (`Link.AIndex`,
 `BIndex`, not sent to the classic window); the end that counts nothing is left for the other (`mute`). Nothing is animated
-that was not read. Frames are asked for thirty times a second (`flows`), and only while something runs.
+that was not read. Frames are asked for thirty times a second (`flows`), and only while something runs. Each way is
+coloured on its own side (`topoload.go`, `laned`); packets a port threw away (`Flow.Dropped`) are red whatever the share
+is; and a real speed written by hand is the PORT's (`netMaps.Speeds`, by device and port), so the same on every map and in
+the formula "Keep watching" gives a session (`realUseFormula`).
+
+**What is on the map and what is drawn of it are two graphs** (`sift` in `topocore.go`): `p.all`, and `p.graph`, which
+leaves out what the infrastructure view folds into a switch (`foldOf`) and what an isolation hides (`topofocus.go`).
+Whatever asks about the network reads the first — paths, weak points, counts, the legend — and whatever draws or points
+the second, `drawnAs` giving the device that stands for one not drawn. The infrastructure has places of its own
+(`netMap.Other`, exchanged by `showCore`), or arranging it would undo the whole map; an isolation has none, and writes no
+place. What stops with a device (`cutsOf`) is what no longer reaches the largest part left, by the links known and not
+lost. The right button both moves the map and opens its menu (`topomenu.go`), told apart when it is let go of.
 
 ## Backup and restore
 

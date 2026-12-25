@@ -79,9 +79,14 @@ type trafficPage struct {
 
 // watchDialog asks what a session of the ports ticked alerts on.
 type watchDialog struct {
-	dlg          kit.Dialog
-	ports        []traffic.Port
+	dlg       kit.Dialog
+	of, label string // the device
+	ports     []traffic.Port
+	// speeds are those given to ports that can carry more than they do, out and
+	// in, in bits per second.
+	speeds       map[int][2]float64
 	use, errors  widget.Editor
+	dropped      widget.Editor
 	forSeconds   widget.Editor
 	every        kit.Select
 	save, cancel widget.Clickable
@@ -155,7 +160,7 @@ func (u *ui) trafficUpdate(gtx C, book *app.TargetBook) {
 		u.saveTraffic()
 	}
 	if p.keep.Clicked(gtx) && len(p.ticked) > 0 {
-		p.watch = p.newWatch()
+		p.watch = newWatch(p.of, cmpOr(p.labels[p.of], p.of), p.tickedPorts())
 	}
 	u.watchUpdate(gtx)
 	u.readTraffic(gtx)
@@ -295,21 +300,32 @@ func stateOfPort(p traffic.Port) int {
 	return 2
 }
 
-func (p *trafficPage) newWatch() *watchDialog {
-	d := &watchDialog{}
-	for _, ed := range []*widget.Editor{&d.use, &d.errors, &d.forSeconds} {
+func (p *trafficPage) tickedPorts() []traffic.Port {
+	var ports []traffic.Port
+	for _, r := range p.rates {
+		if p.ticked[portKey(r.Port)] {
+			ports = append(ports, r.Port)
+		}
+	}
+	return ports
+}
+
+func newWatch(of, label string, ports []traffic.Port) *watchDialog {
+	d := &watchDialog{of: of, label: label, ports: ports}
+	for _, ed := range []*widget.Editor{&d.use, &d.errors, &d.dropped, &d.forSeconds} {
 		ed.SingleLine, ed.Submit = true, true
 	}
 	d.use.SetText(strconv.Itoa(fullFrom))
 	d.errors.SetText("1")
+	d.dropped.SetText("1")
 	d.forSeconds.SetText("300")
 	d.every.Selected = 2
-	for _, r := range p.rates {
-		if p.ticked[portKey(r.Port)] {
-			d.ports = append(d.ports, r.Port)
-		}
-	}
 	return d
+}
+
+// counts says whether one of the ports has something a formula reads.
+func (d *watchDialog) counts(formula func(traffic.Port) string) bool {
+	return slices.ContainsFunc(d.ports, func(p traffic.Port) bool { return formula(p) != "" })
 }
 
 // cannotFollow is a port whose counters go round between two polls at its
@@ -359,11 +375,22 @@ func (u *ui) watchValues(d *watchDialog) ([]calc.Value, map[string]*storage.Thre
 			if out {
 				name = u.tr.T("native.traffic.seriesOut", "port", p.Name)
 			}
-			if f := p.UseFormula(out); f != "" {
+			real := d.speeds[p.Index][1]
+			if out {
+				real = d.speeds[p.Index][0]
+			}
+			if f := p.UseFormula(out); real > 0 && p.BitsFormula(out) != "" {
+				add(realUseFormula(p, out, real), name, "%", bandNumber(d.use.Text()))
+			} else if f != "" {
 				add(f, name, "%", bandNumber(d.use.Text()))
 			} else {
 				add(p.BitsFormula(out), name, "bit/s", nil)
 			}
+			dropped := u.tr.T("native.traffic.seriesDroppedIn", "port", p.Name)
+			if out {
+				dropped = u.tr.T("native.traffic.seriesDroppedOut", "port", p.Name)
+			}
+			add(p.DroppedFormula(out), dropped, "/s", bandNumber(d.dropped.Text()))
 		}
 		add(p.ErrorsFormula(false), u.tr.T("native.traffic.seriesErrors", "port", p.Name), "%", bandNumber(d.errors.Text()))
 	}
@@ -389,7 +416,7 @@ func (u *ui) watchUpdate(gtx C) {
 	if d == nil {
 		return
 	}
-	entered := submitted(gtx, &d.use, &d.errors, &d.forSeconds)
+	entered := submitted(gtx, &d.use, &d.errors, &d.dropped, &d.forSeconds)
 	if d.dlg.Dismissed(gtx) || d.cancel.Clicked(gtx) {
 		p.watch = nil
 		return
@@ -399,11 +426,10 @@ func (u *ui) watchUpdate(gtx C) {
 	}
 	p.watch = nil
 	values, bands := u.watchValues(d)
-	device := cmpOr(p.labels[p.of], p.of)
-	form := app.PollForm{Name: u.tr.T("native.traffic.session", "device", device), Calcs: values, Targets: []string{p.of},
+	form := app.PollForm{Name: u.tr.T("native.traffic.session", "device", d.label), Calcs: values, Targets: []string{d.of},
 		IntervalMs: int(watchPeriods[d.every.Selected] / time.Millisecond), Thresholds: bands,
 		DefaultLabel: u.tr.T("profiles.defaultShort"), OwnLabel: u.tr.T("profiles.customShort")}
-	count, shown := len(d.ports), u.anon.shownTarget(p.labels, p.of)
+	count, shown := len(d.ports), u.anon.shownTarget(map[string]string{d.of: d.label}, d.of)
 	clear(p.ticked)
 	u.startWatch(form, message{key: "native.traffic.watched", args: []any{"count", count, "device", shown}})
 }

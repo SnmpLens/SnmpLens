@@ -30,6 +30,7 @@ type mapMotion struct {
 	graph *topology.Graph
 	pos   map[string]*topoPoint
 	netOf map[string]string
+	held  map[string]string
 
 	// from is where each device that moves was, and began when it left.
 	from  map[string]topoPoint
@@ -54,6 +55,8 @@ type goneDevice struct {
 	n   topology.Node
 	at  topoPoint
 	net string
+	// into is the device that holds it now, where it goes.
+	into string
 }
 
 type goneLink struct {
@@ -91,7 +94,7 @@ func (m *mapMotion) lasts(to time.Time) {
 // of the drawing before is on this one, whose size may be another.
 func (m *mapMotion) arrive(p *topoPage, now time.Time, was func(topoPoint) topoPoint) {
 	defer func() {
-		m.shown, m.graph, m.pos, m.netOf = p.shown().ID, p.graph, p.pos, p.netOf
+		m.shown, m.graph, m.pos, m.netOf, m.held = p.shown().ID, p.graph, p.pos, p.netOf, p.held
 	}()
 	if p.doc.Still {
 		*m = mapMotion{flight: m.flight}
@@ -134,6 +137,9 @@ func (m *mapMotion) arrive(p *topoPage, now time.Time, was func(topoPoint) topoP
 		}
 		if m.pos[id] == nil {
 			born[n.ID] = now
+			if on := m.held[n.ID]; m.pos[on] != nil {
+				from[n.ID] = was(m.at(on, now)) // it comes out of what held it
+			}
 			continue
 		}
 		stayed[id] = true
@@ -146,7 +152,7 @@ func (m *mapMotion) arrive(p *topoPage, now time.Time, was func(topoPoint) topoP
 	gone, goneLinks := []goneDevice(nil), []goneLink(nil)
 	for _, n := range m.graph.Nodes {
 		if !stayed[n.ID] && m.pos[n.ID] != nil {
-			gone = append(gone, goneDevice{n: n, at: was(m.at(n.ID, now)), net: m.netOf[n.ID]})
+			gone = append(gone, goneDevice{n: n, at: was(m.at(n.ID, now)), net: m.netOf[n.ID], into: p.held[n.ID]})
 		}
 	}
 	links := map[string]bool{}
@@ -231,6 +237,16 @@ func (m *mapMotion) fading(now time.Time) float64 {
 	return 1 - eased(part(now, m.left, mapFades))
 }
 
+// leaving is where what is gone is: it goes into what holds it, if anything
+// does.
+func (m *mapMotion) leaving(g *goneDevice, now time.Time) topoPoint {
+	if m.pos[g.into] == nil {
+		return g.at
+	}
+	to, k := m.at(g.into, now), 1-m.fading(now)
+	return topoPoint{g.at.X + (to.X-g.at.X)*k, g.at.Y + (to.Y-g.at.Y)*k}
+}
+
 // changed has the device at an address marked: it stopped or began to answer.
 func (m *mapMotion) changed(address string) { m.answered = append(m.answered, address) }
 
@@ -309,7 +325,7 @@ func (p *topoPage) flyTo(now time.Time, minX, minY, maxX, maxY, scale float64) {
 // described says that something is told beside the map: the device or the
 // network chosen, else the path.
 func (p *topoPage) described() bool {
-	return p.net != "" || p.byID[p.selected] != nil || p.trace.path != nil || p.threadNow() != nil
+	return p.net != "" || p.byID[p.selected] != nil || p.trace.path != nil || p.threadNow() != nil || p.linkNamed() || p.board != boardNone
 }
 
 // freeWidth is the pixels of the canvas the details leave.

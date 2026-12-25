@@ -97,16 +97,12 @@ func (u *ui) mapPathUpdate(gtx C) {
 			t.forget()
 		}
 	}
-	n, run := p.byID[p.selected], false
-	for _, here := range []struct {
-		click *widget.Clickable
-		end   *traceEnd
-	}{{&t.fromHere, &t.from}, {&t.toHere, &t.to}} {
-		if here.click.Clicked(gtx) && n != nil {
-			t.open, t.wrong = true, ""
-			here.end.set(n.ID, p.nameOf(n, &u.anon))
-			run = t.from.text() != "" && t.to.text() != ""
-		}
+	run := false
+	if t.fromHere.Clicked(gtx) {
+		u.pathBy(&t.from, p.selected)
+	}
+	if t.toHere.Clicked(gtx) {
+		u.pathBy(&t.to, p.selected)
 	}
 	// A name chosen on the map follows Anonymous Mode, as it does there.
 	for _, e := range []*traceEnd{&t.from, &t.to} {
@@ -152,8 +148,8 @@ func (u *ui) deviceCalled(e *traceEnd) *topology.Node {
 		return nil
 	}
 	var found []*topology.Node
-	for i := range p.graph.Nodes {
-		n := &p.graph.Nodes[i]
+	for i := range p.all.Nodes {
+		n := &p.all.Nodes[i]
 		is := func(s string) bool { return strings.EqualFold(s, text) }
 		if is(p.nameOf(n, &u.anon)) || is(n.Name) || slices.ContainsFunc(p.addresses[n.ID], is) || is(n.Address) {
 			return n
@@ -228,18 +224,18 @@ func (u *ui) tracePath() {
 	// What the map knows as it is now: whose each address is, who may be asked,
 	// and who is linked to whom.
 	owners, asks, links := routes.Owners{}, map[string]bool{}, map[string][]string{}
-	for i := range p.graph.Nodes {
-		id := p.graph.Nodes[i].ID
+	for i := range p.all.Nodes {
+		id := p.all.Nodes[i].ID
 		key := p.traceKey(id)
 		asks[key] = len(p.asked[id]) > 0
-		for _, s := range append(slices.Clone(p.addresses[id]), p.graph.Nodes[i].Address) {
+		for _, s := range append(slices.Clone(p.addresses[id]), p.all.Nodes[i].Address) {
 			host, _ := netaddr.SplitTarget(s, 0)
 			if a, err := netip.ParseAddr(host); err == nil && !a.IsLoopback() && !a.IsLinkLocalUnicast() {
 				owners.Know(key, a.Unmap())
 			}
 		}
 	}
-	for _, l := range p.graph.Links {
+	for _, l := range p.all.Links {
 		a, b := p.traceKey(l.A), p.traceKey(l.B)
 		links[a], links[b] = append(links[a], b), append(links[b], a)
 	}
@@ -253,7 +249,8 @@ func (u *ui) tracePath() {
 	}
 	t.path = &routes.Path{From: start, To: to, Hops: []routes.Hop{{Device: start}}}
 	p.layTrace()
-	p.selected, p.net = "", ""
+	p.choose(chosen{})
+	p.showAll(time.Now())
 	show := func(found routes.Path, ended bool) {
 		u.m.post(func() {
 			if t.round != round {
@@ -312,19 +309,19 @@ func nearest(links map[string][]string, from string, devices []string) []string 
 func (p *topoPage) layTrace() {
 	t := &p.trace
 	t.legs, t.on, t.between, t.ends = nil, nil, nil, nil
-	if t.path == nil || p.graph == nil {
+	if t.path == nil || p.all == nil {
 		return
 	}
 	t.at, t.on, t.between, t.ends = map[string]string{}, map[string]bool{}, map[string][]string{}, map[string]routes.End{}
 	links := map[string][]string{}
-	for i := range p.graph.Nodes {
-		id := p.graph.Nodes[i].ID
+	for i := range p.all.Nodes {
+		id := p.all.Nodes[i].ID
 		t.at[id] = id
 		for _, address := range p.asked[id] {
 			t.at[address] = id
 		}
 	}
-	for _, l := range p.graph.Links {
+	for _, l := range p.all.Links {
 		if !l.Lost {
 			links[l.A], links[l.B] = append(links[l.A], l.B), append(links[l.B], l.A)
 		}
@@ -424,7 +421,9 @@ func (u *ui) drawTrace(gtx C, at func(topoPoint) f32.Point, unit float32) {
 	come := map[string]float32{}
 	var heads []traceLeg
 	for _, leg := range p.trace.legs {
-		if p.pos[leg.a] == nil || p.pos[leg.b] == nil {
+		// What a switch holds is where the switch is.
+		leg.a, leg.b = p.drawnAs(leg.a), p.drawnAs(leg.b)
+		if leg.a == "" || leg.b == "" || leg.a == leg.b {
 			continue
 		}
 		var dash float32
@@ -452,8 +451,8 @@ func (u *ui) drawTrace(gtx C, at func(topoPoint) f32.Point, unit float32) {
 		flows(gtx)
 	}
 	for id, end := range p.trace.ends {
-		if p.pos[id] != nil {
-			topoCircle(gtx, at(p.motion.at(id, gtx.Now)), 24*unit, 3*unit, c.Kind(endState(end)))
+		if id = p.drawnAs(id); id != "" {
+			topoCircle(gtx, at(p.motion.at(id, gtx.Now)), p.drawnRadius(id, unit)+6*unit, 3*unit, c.Kind(endState(end)))
 		}
 	}
 }

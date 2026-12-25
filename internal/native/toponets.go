@@ -126,7 +126,13 @@ func (p *topoPage) colourNetworks() {
 // or its networks are not those its places were given by, and nobody has put a
 // device where it is.
 func (p *topoPage) anew(m *netMap, of map[string]string) bool {
-	if m.W == 0 || unsettled(*p.graph, m.Spots) {
+	if m.W == 0 {
+		return true
+	}
+	if p.only != nil {
+		return false // the others keep their places
+	}
+	if unsettled(*p.graph, m.Spots) {
 		return true
 	}
 	if of == nil {
@@ -210,9 +216,9 @@ func (p *topoPage) areas(now time.Time) []mapArea {
 			}
 		}
 		if left := p.motion.fading(now); left > 0 {
-			for _, g := range p.motion.gone {
-				if g.net == n.Prefix {
-					add(g.at, left)
+			for i := range p.motion.gone {
+				if g := &p.motion.gone[i]; g.net == n.Prefix {
+					add(p.motion.leaving(g, now), left)
 				}
 			}
 		}
@@ -504,7 +510,7 @@ func (p *topoPage) fills(prefix string, now time.Time) bool {
 
 // chooseNetwork describes a network beside the map.
 func (p *topoPage) chooseNetwork(prefix string) {
-	p.net, p.selected = prefix, ""
+	p.choose(chosen{net: prefix})
 }
 
 // scannable says whether every address of a network can be asked: an IPv6 one
@@ -544,8 +550,11 @@ func (u *ui) mapNetworkUpdate(gtx C) {
 	}
 	if p.net != "" {
 		if p.search.Clicked(gtx) {
-			u.network.cidr.SetText(p.net)
-			u.network.view.Selected = netDiscovery
+			u.discoverIn(p.net)
+		}
+		if p.toName {
+			p.toName = false
+			gtx.Execute(key.FocusCmd{Tag: &p.netName})
 		}
 		if p.scan.Clicked(gtx) {
 			u.ipScanEnsure()
@@ -557,9 +566,9 @@ func (u *ui) mapNetworkUpdate(gtx C) {
 		}
 	}
 	for id, click := range p.rows {
-		if click.Clicked(gtx) && p.pos[id] != nil {
-			p.selected, p.net = id, ""
-			p.flyToDevice(gtx.Now, id)
+		if click.Clicked(gtx) && p.byID[id] != nil {
+			p.choose(chosen{node: id})
+			p.flyToDevice(gtx.Now, p.drawnAs(id))
 		}
 	}
 	for prefix, click := range p.toNets {
@@ -575,7 +584,7 @@ func (u *ui) mapNetworkUpdate(gtx C) {
 		p.zoomAbout(gtx.Now, 1/1.5)
 	}
 	if p.whole.Clicked(gtx) {
-		p.flyTo(gtx.Now, 0, 0, p.w, p.h, 1)
+		p.fitWhole(gtx.Now)
 	}
 	if m := p.shown(); p.follow.Clicked(gtx) && p.reading == nil && m.Depth < everyHop {
 		m.Depth++
@@ -635,8 +644,8 @@ func (p *topoPage) toFollow() int {
 	if m.Depth >= everyHop || p.walked[m.ID].IsZero() {
 		return 0
 	}
-	for i := range p.graph.Nodes {
-		if o := &p.graph.Nodes[i]; !o.Managed && o.Address != "" && p.unanswered[m.ID][o.Address] == "" {
+	for i := range p.all.Nodes {
+		if o := &p.all.Nodes[i]; !o.Managed && o.Address != "" && p.unanswered[m.ID][o.Address] == "" {
 			n++
 		}
 	}
@@ -667,8 +676,9 @@ func (u *ui) lookedFor() (string, []string) {
 		return "", nil
 	}
 	found := []string{}
-	for i := range p.graph.Nodes {
-		if n := &p.graph.Nodes[i]; u.matches(n, text) {
+	for i := range p.all.Nodes {
+		// What a switch holds is found on it.
+		if n := &p.all.Nodes[i]; p.drawnAs(n.ID) != "" && u.matches(n, text) {
 			found = append(found, n.ID)
 		}
 	}
@@ -706,8 +716,8 @@ func (u *ui) mapFindUpdate(gtx C) {
 	}
 	if _, found := u.lookedFor(); len(found) > 0 {
 		p.found = found[(slices.Index(found, p.found)+1)%len(found)]
-		p.selected, p.net = p.found, ""
-		p.flyToDevice(gtx.Now, p.found)
+		p.choose(chosen{node: p.found})
+		p.flyToDevice(gtx.Now, p.drawnAs(p.found))
 	}
 }
 

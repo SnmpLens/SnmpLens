@@ -1,0 +1,302 @@
+package native
+
+import (
+	"math"
+	"slices"
+	"time"
+
+	"SnmpLens/internal/native/kit"
+	"SnmpLens/pkg/netaddr"
+	"SnmpLens/pkg/topology"
+)
+
+// The map's context menu: what can be done with the device, the link or the
+// network under the pointer, or with the map when nothing is.
+
+// mapMenu is the menu, with what it offered when it was opened: a round that
+// ends while it is open does not move what is about to be chosen.
+type mapMenu struct {
+	kit.Menu
+	items []kit.MenuItem
+	acts  []func(gtx C)
+}
+
+func (m *mapMenu) add(glyph, label string, do func(gtx C)) {
+	m.items, m.acts = append(m.items, kit.MenuItem{Label: label, Icon: glyph, Off: do == nil}), append(m.acts, do)
+}
+
+// rule separates two groups, and is not drawn at the top or twice.
+func (m *mapMenu) rule() {
+	if n := len(m.items); n > 0 && !m.items[n-1].Line {
+		m.items, m.acts = append(m.items, kit.MenuItem{Line: true}), append(m.acts, nil)
+	}
+}
+
+// openMapMenu offers what can be done with what was pressed; about nothing, it
+// is with the map.
+func (u *ui) openMapMenu(about chosen) {
+	p := &u.network.topo
+	m := &p.menu
+	m.items, m.acts = nil, nil
+	switch {
+	case about.node != "":
+		u.deviceMenu(p.byID[about.node])
+	case about.net != "":
+		u.networkMenu(about.net)
+	case about.thread != "":
+		u.threadMenu(about.thread)
+	case about.link != "":
+		u.linkMenu(about.link)
+	default:
+		u.backgroundMenu()
+	}
+	if n := len(m.items); n > 0 && m.items[n-1].Line {
+		m.items, m.acts = m.items[:n-1], m.acts[:n-1]
+	}
+	if len(m.items) > 0 {
+		m.Open(u.th)
+	}
+}
+
+// mapMenuUpdate does what was chosen in the menu.
+func (u *ui) mapMenuUpdate(gtx C) {
+	m := &u.network.topo.menu
+	if m.IsOpen() {
+		m.Update(gtx, m.items)
+	}
+	if i, ok := m.Chosen(); ok && i < len(m.acts) && m.acts[i] != nil {
+		m.acts[i](gtx)
+	}
+}
+
+func (u *ui) deviceMenu(n *topology.Node) {
+	p := &u.network.topo
+	m, tr := &p.menu, u.tr
+	if n == nil {
+		return
+	}
+	id := n.ID
+	m.add(topoKindIcon(n.Kind), p.nameOf(n, &u.anon), nil)
+	m.rule()
+	m.add("target", tr.T("native.map.centre"), func(gtx C) { p.flyToDevice(gtx.Now, id) })
+	m.add("eye", tr.T("native.map.isolateLinks"), func(gtx C) { p.isolate(isolation{kind: aloneLinks, id: id}) })
+	if behind := len(p.tree.under(id)) - 1; behind > 0 && p.tree.up[id] != "" {
+		m.add("eye", tr.T("native.map.isolateBehind", "count", behind), func(gtx C) { p.isolate(isolation{kind: aloneBehind, id: id}) })
+	}
+	if p.only != nil {
+		m.add("maximize", tr.T("native.map.showAll"), func(gtx C) { p.showAll(gtx.Now) })
+	}
+	if held := len(p.holds[id]); held > 0 {
+		m.add("plus", tr.T("native.map.unfold", "count", held), func(gtx C) { p.unfold(id, true) })
+	} else if p.opened[id] {
+		m.add("minimize", tr.T("native.map.fold"), func(gtx C) { p.unfold(id, false) })
+	}
+	m.rule()
+	if len(p.asked[id]) > 0 {
+		m.add("route", tr.T("native.map.pathFromHere"), func(gtx C) { u.pathBy(&p.trace.from, id) })
+	}
+	if p.addressOf(n).IsValid() {
+		m.add("route", tr.T("native.map.pathToHere"), func(gtx C) { u.pathBy(&p.trace.to, id) })
+	}
+	m.add("circle-x", tr.T("native.map.ifItStops"), func(gtx C) { p.fell(id) })
+	if n.Address == "" {
+		return
+	}
+	address := n.Address
+	m.rule()
+	m.add(sheetIcon, tr.T("native.sheet.open"), func(gtx C) { u.openSheet(address, "") })
+	m.add("activity", tr.T("native.map.ping"), func(gtx C) { u.pingDevice(address) })
+	m.add("bell", tr.T("native.map.events"), func(gtx C) { u.showEventsOf(address) })
+}
+
+func (u *ui) linkMenu(key string) {
+	p := &u.network.topo
+	m, tr := &p.menu, u.tr
+	i, ok := p.linkAt[key]
+	if !ok {
+		return
+	}
+	l := p.graph.Links[i]
+	m.add("network", p.label(l.A, &u.anon)+" — "+p.label(l.B, &u.anon), nil)
+	m.rule()
+	m.add("target", tr.T("native.map.centre"), func(gtx C) { p.flyToDevices(gtx.Now, []string{l.A, l.B}) })
+	m.add("eye", tr.T("native.map.isolate"), func(gtx C) { p.isolate(isolation{kind: aloneLink, id: key}) })
+	if p.only != nil {
+		m.add("maximize", tr.T("native.map.showAll"), func(gtx C) { p.showAll(gtx.Now) })
+	}
+	m.rule()
+	m.add("settings", tr.T("native.map.linkMore"), func(gtx C) { p.choose(chosen{link: key}) })
+	if _, _, _, ok := p.watchable(l); ok {
+		m.add("activity", tr.T("native.traffic.watch"), func(gtx C) { u.watchLink(l) })
+	}
+}
+
+func (u *ui) threadMenu(key string) {
+	p := &u.network.topo
+	m, tr := &p.menu, u.tr
+	i := slices.IndexFunc(p.threads, func(t mapThread) bool { return t.key() == key })
+	if i < 0 {
+		return
+	}
+	t := p.threads[i]
+	var ends []string
+	for _, j := range t.links {
+		ends = append(ends, p.graph.Links[j].A, p.graph.Links[j].B)
+	}
+	m.add("network", tr.T("native.map.linkCount", "count", len(t.links)), nil)
+	m.rule()
+	m.add("target", tr.T("native.map.centre"), func(gtx C) { p.flyToDevices(gtx.Now, ends) })
+	m.add("eye", tr.T("native.map.isolate"), func(gtx C) { p.isolate(isolation{kind: aloneThread, a: t.a, b: t.b}) })
+	if p.only != nil {
+		m.add("maximize", tr.T("native.map.showAll"), func(gtx C) { p.showAll(gtx.Now) })
+	}
+}
+
+func (u *ui) networkMenu(prefix string) {
+	p := &u.network.topo
+	m, tr := &p.menu, u.tr
+	if p.netAt[prefix] == nil {
+		return
+	}
+	name := p.networkName(prefix, &u.anon)
+	if name == "" {
+		name = u.anon.shownNetwork(prefix)
+	}
+	m.add("network", name, nil)
+	m.rule()
+	m.add("target", tr.T("native.map.centre"), func(gtx C) { p.flyToNetwork(gtx.Now, prefix) })
+	m.add("eye", tr.T("native.map.isolate"), func(gtx C) { p.isolate(isolation{kind: aloneNet, id: prefix}) })
+	if p.only != nil {
+		m.add("maximize", tr.T("native.map.showAll"), func(gtx C) { p.showAll(gtx.Now) })
+	}
+	m.rule()
+	if !u.anon.on {
+		m.add("tag", tr.T("native.map.rename"), func(gtx C) {
+			p.chooseNetwork(prefix)
+			p.toName = true
+		})
+	}
+	if scannable(prefix) {
+		m.add("search", tr.T("native.map.netSearch"), func(gtx C) { u.discoverIn(prefix) })
+	}
+}
+
+func (u *ui) backgroundMenu() {
+	p := &u.network.topo
+	m, tr := &p.menu, u.tr
+	if p.only != nil || p.falls != "" {
+		m.add("maximize", tr.T("native.map.showAll"), func(gtx C) { p.showAll(gtx.Now) })
+		m.rule()
+	}
+	if p.shown().Core {
+		m.add("network", tr.T("native.map.coreOff"), func(gtx C) { p.showCore(false) })
+	} else {
+		m.add("network", tr.T("native.map.coreOn"), func(gtx C) { p.showCore(true) })
+	}
+	m.add("circle-alert", tr.T("native.map.weak"), func(gtx C) { p.openBoard(boardWeak) })
+	if p.shown().Traffic {
+		m.add("trending-up", tr.T("native.map.hot"), func(gtx C) { p.openBoard(boardLoad) })
+	}
+	m.rule()
+	m.add("maximize", tr.T("native.map.whole"), func(gtx C) { p.fitWhole(gtx.Now) })
+	m.add("refresh-cw", tr.T("topology.relayout"), func(gtx C) { p.layAnew() })
+	m.add("download", "SVG", func(gtx C) { u.exportMap() })
+}
+
+// unfold draws what a device holds, or puts it back in.
+func (p *topoPage) unfold(id string, on bool) {
+	if p.opened == nil {
+		p.opened = map[string]bool{}
+	}
+	if p.opened[id] = on; !on {
+		delete(p.opened, id)
+	}
+	p.stale, p.flow.soon = true, true
+	if on {
+		p.makeRoom = id
+	}
+}
+
+// pathBy has a path leave from a device, or go to it, and follows it once both
+// ends are known.
+func (u *ui) pathBy(end *traceEnd, id string) {
+	p := &u.network.topo
+	t := &p.trace
+	n := p.byID[id]
+	if n == nil {
+		return
+	}
+	t.open, t.wrong = true, ""
+	end.set(id, p.nameOf(n, &u.anon))
+	if t.from.text() != "" && t.to.text() != "" {
+		u.tracePath()
+	}
+}
+
+// pingDevice goes to the ping, and starts it.
+func (u *ui) pingDevice(address string) {
+	p := &u.network.ping
+	p.ensure()
+	if p.running && p.cancel != nil {
+		p.cancel()
+	}
+	host, _ := netaddr.SplitTarget(address, 0)
+	p.target.SetText(host)
+	u.network.view.Selected = netPing
+	u.startPing()
+}
+
+// discoverIn goes to the discovery, to look for the other devices of a network.
+func (u *ui) discoverIn(prefix string) {
+	u.network.cidr.SetText(prefix)
+	u.network.view.Selected = netDiscovery
+}
+
+// fitWhole brings all there is to see into the canvas: the whole drawing, or
+// what is seen alone of it.
+func (p *topoPage) fitWhole(now time.Time) {
+	if p.only != nil {
+		p.fitDrawn(now)
+		return
+	}
+	// What was pushed to the edge has its network's name past it.
+	const room = areaPad + areaDrop + 14
+	minX, minY, maxX, maxY := 0.0, 0.0, p.w, p.h
+	for _, q := range p.pos {
+		minX, minY, maxX, maxY = min(minX, q.X-room), min(minY, q.Y-room), max(maxX, q.X+room), max(maxY, q.Y+room)
+	}
+	p.flyTo(now, minX, minY, maxX, maxY, 1)
+}
+
+// flyToDevices brings several devices into the canvas.
+func (p *topoPage) flyToDevices(now time.Time, ids []string) {
+	minX, minY, maxX, maxY := math.Inf(1), math.Inf(1), math.Inf(-1), math.Inf(-1)
+	for _, id := range ids {
+		if q := p.pos[id]; q != nil {
+			minX, minY, maxX, maxY = min(minX, q.X), min(minY, q.Y), max(maxX, q.X), max(maxY, q.Y)
+		}
+	}
+	if minX <= maxX {
+		p.flyTo(now, minX-spotRoom, minY-spotRoom, maxX+spotRoom, maxY+spotRoom, 1.6*p.readable())
+	}
+}
+
+// linkUnder is the link drawn at a point of the canvas.
+func (p *topoPage) linkUnder(gtx C, unit float32, pos topoPoint) string {
+	best, near := "", 6*float64(p.dp)/float64(max(unit, 1e-6))
+	for i, l := range p.graph.Links {
+		if p.pos[l.A] == nil || p.pos[l.B] == nil || p.threaded[i] {
+			continue
+		}
+		a, b := beside(p.motion.at(l.A, gtx.Now), p.motion.at(l.B, gtx.Now), p.lanes[i])
+		dx, dy := b.X-a.X, b.Y-a.Y
+		t := 0.0
+		if whole := dx*dx + dy*dy; whole > 0 {
+			t = min(max(((pos.X-a.X)*dx+(pos.Y-a.Y)*dy)/whole, 0), 1)
+		}
+		if away := math.Hypot(pos.X-a.X-dx*t, pos.Y-a.Y-dy*t); away < near {
+			best, near = linkKey(l), away
+		}
+	}
+	return best
+}

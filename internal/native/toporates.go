@@ -2,15 +2,10 @@ package native
 
 import (
 	"context"
-	"image"
-	"image/color"
-	"math"
 	"slices"
-	"strconv"
 	"time"
 
 	"gioui.org/f32"
-	"gioui.org/layout"
 	"gioui.org/op"
 	"gioui.org/widget"
 
@@ -19,8 +14,7 @@ import (
 )
 
 // What goes through the links of the map: the counters of the ports at their
-// ends, read while it is asked for, and lights that run along each link as fast
-// as it carries, both ways apart. Where nothing was read, nothing runs.
+// ends, read while it is asked for. topoload.go shows it.
 
 const (
 	// trafficEvery is how often the ports are read: many devices bring their
@@ -35,6 +29,9 @@ const (
 	busyUse, fullUse = 50.0, 80.0
 	// idleBits is what the devices say to each other on a link nobody uses.
 	idleBits = 1000.0
+	// dropsFrom is the packets lost a second from which a link is too full: a
+	// few are lost whenever two devices find out how fast they can go.
+	dropsFrom = 1.0
 )
 
 // mapTraffic is what is known of it.
@@ -62,14 +59,35 @@ type mapTraffic struct {
 	run   map[string]*[2]float32
 	drawn time.Time
 	last  time.Time // the last frame
+	soon  bool      // other links are drawn than those that were read
+	// peaks are the most each link carried, by its key, since the map is shown.
+	peaks map[string]linkPeak
+
+	hot     widget.Clickable
+	hotRows map[string]*widget.Clickable
+	hotTip  kit.Tip
+	// The link described: its real speed as it is written, and what is asked
+	// of it.
+	speedOf            string
+	speeds             [2]widget.Editor
+	goTo, alone, watch widget.Clickable
+}
+
+// linkPeak is the most a link carried, as a share of its speed, and when.
+type linkPeak struct {
+	use float64
+	at  time.Time
 }
 
 // linkRate is what goes through a link, from A to B and back.
 type linkRate struct {
 	known       bool
 	there, back traffic.Flow
-	speed       float64
-	tooFast     bool
+	// speed is each way's; given says that somebody wrote it, for a link that
+	// carries less than its port could.
+	speed   [2]float64
+	given   bool
+	tooFast bool
 }
 
 // bits are what goes each way, 0 when it is not known.
@@ -94,6 +112,26 @@ func (r *linkRate) use() float64 {
 	return use
 }
 
+// drops are the packets lost a second on the way that loses the most.
+func (r *linkRate) drops() float64 { return max(dropsOf(r.there), dropsOf(r.back)) }
+
+func dropsOf(f traffic.Flow) float64 {
+	if f.Dropped == nil {
+		return 0
+	}
+	return *f.Dropped
+}
+
+func useOf(f traffic.Flow) float64 {
+	if f.Use == nil {
+		return -1
+	}
+	return *f.Use
+}
+
+// full says that a link has no room left, or loses what it has none for.
+func (r *linkRate) full() bool { return r.use() >= fullUse || r.drops() >= dropsFrom }
+
 // portEnd is an end of a link that can be asked: a device, and its port.
 type portEnd struct {
 	device string
@@ -102,16 +140,17 @@ type portEnd struct {
 	from bool
 }
 
-// portOf is the end of each link to ask for what goes through it, false when
+// portsOf is the end of each link to ask for what goes through it, none when
 // neither can be: one is enough, as what comes in at one end went out of the
-// other. The device with the most links, so that fewer are asked.
-func (p *topoPage) portsOf() []portEnd {
+// other. The device with the most links, so that fewer are asked. What the other
+// end throws away it alone knows: also has it where it is asked in any case.
+func (p *topoPage) portsOf() (ends, also []portEnd) {
 	count := map[string]int{}
 	for _, l := range p.graph.Links {
 		count[l.A]++
 		count[l.B]++
 	}
-	out := make([]portEnd, len(p.graph.Links))
+	ends, also = make([]portEnd, len(p.graph.Links)), make([]portEnd, len(p.graph.Links))
 	for i, l := range p.graph.Links {
 		if l.Lost {
 			continue
@@ -122,18 +161,31 @@ func (p *topoPage) portsOf() []portEnd {
 			index int
 			from  bool
 		}{{l.A, l.AIndex, true}, {l.B, l.BIndex, false}} {
-			if end.index <= 0 || count[end.node] <= best {
+			if end.index <= 0 {
 				continue
 			}
 			for _, address := range p.asked[end.node] {
 				if why, asked := p.answers[address]; asked && why == "" && !p.flow.mute[address][end.index] {
-					out[i], best = portEnd{address, end.index, end.from}, count[end.node]
+					e := portEnd{address, end.index, end.from}
+					if count[end.node] > best {
+						e, ends[i], best = ends[i], e, count[end.node]
+					}
+					also[i] = e
 					break
 				}
 			}
 		}
 	}
-	return out
+	read := map[string]bool{}
+	for _, e := range ends {
+		read[e.device] = true
+	}
+	for i, e := range also {
+		if !read[e.device] {
+			also[i] = portEnd{}
+		}
+	}
+	return ends, also
 }
 
 // forget leaves what was read: another map's, or too long ago to say anything.
@@ -143,7 +195,7 @@ func (t *mapTraffic) forget() {
 		t.stop = nil
 	}
 	t.round++
-	t.readings, t.rates, t.links, t.run, t.next, t.at, t.stale = nil, nil, nil, nil, time.Time{}, time.Time{}, true
+	t.readings, t.rates, t.links, t.run, t.peaks, t.next, t.at, t.stale = nil, nil, nil, nil, nil, time.Time{}, time.Time{}, true
 }
 
 // trafficRounds reads the ports when it is time to, for as long as the map is
@@ -167,12 +219,21 @@ func (u *ui) trafficRounds(gtx C) {
 	if t.stop != nil {
 		return
 	}
+	// Links that were not drawn are not waited for, unless they were read
+	// already.
+	if t.soon && !p.stale && p.reading == nil {
+		t.soon = false
+		if p.unread() {
+			t.next = time.Time{}
+		}
+	}
 	if gtx.Now.Before(t.next) {
 		gtx.Execute(op.InvalidateCmd{At: t.next})
 		return
 	}
 	ports := map[string][]int{}
-	for _, e := range p.portsOf() {
+	ends, also := p.portsOf()
+	for _, e := range slices.Concat(ends, also) {
 		if e.device != "" && !slices.Contains(ports[e.device], e.index) {
 			ports[e.device] = append(ports[e.device], e.index)
 		}
@@ -209,6 +270,15 @@ func (u *ui) trafficRounds(gtx C) {
 	}()
 }
 
+// unread says that a link drawn has a port to ask that never was.
+func (p *topoPage) unread() bool {
+	ends, _ := p.portsOf()
+	return len(p.flow.readings) > 0 && slices.ContainsFunc(ends, func(e portEnd) bool {
+		r := p.flow.readings[e.device]
+		return e.device != "" && (r == nil || !slices.ContainsFunc(r.Ports, func(o traffic.Port) bool { return o.Index == e.index }))
+	})
+}
+
 // took is a reading of the ports.
 func (t *mapTraffic) took(before, got map[string]*traffic.Reading, now time.Time) {
 	rates := map[string]map[int]traffic.Rate{}
@@ -216,13 +286,13 @@ func (t *mapTraffic) took(before, got map[string]*traffic.Reading, now time.Time
 		t.mute = map[string]map[int]bool{}
 	}
 	for device, r := range got {
-		if before[device] == nil {
-			t.next = now.Add(trafficFirst)
-		}
 		rates[device] = map[int]traffic.Rate{}
 		for _, rate := range traffic.Between(before[device], r) {
 			if rate.Counted() {
 				rates[device][rate.Index] = rate
+				if rate.In.Bits == nil && rate.Out.Bits == nil && !rate.TooFast {
+					t.next = now.Add(trafficFirst) // read for the first time
+				}
 				continue
 			}
 			if t.mute[device] == nil {
@@ -245,16 +315,31 @@ func (p *topoPage) ratesNow() []linkRate {
 		return t.links
 	}
 	t.stale, t.links = false, make([]linkRate, len(p.graph.Links))
-	for i, e := range p.portsOf() {
+	ends, also := p.portsOf()
+	for i, e := range ends {
 		r, ok := t.rates[e.device][e.index]
 		if !ok {
 			continue
 		}
-		l := linkRate{known: r.In.Bits != nil || r.Out.Bits != nil, there: r.Out, back: r.In, speed: r.Speed, tooFast: r.TooFast}
+		l := linkRate{known: r.In.Bits != nil || r.Out.Bits != nil, there: r.Out, back: r.In, speed: [2]float64{r.Speed, r.Speed}, tooFast: r.TooFast}
+		if o, ok := t.rates[also[i].device][also[i].index]; ok {
+			// What comes in there went out of here.
+			l.there.Dropped, l.back.Dropped = plus(l.there.Dropped, o.In.Dropped), plus(l.back.Dropped, o.Out.Dropped)
+		}
 		if !e.from {
 			l.there, l.back = l.back, l.there
 		}
+		if s, ok := p.realSpeed(p.graph.Links[i]); ok {
+			l.speed, l.given = s, true
+			l.there, l.back = useAt(l.there, s[0]), useAt(l.back, s[1])
+		}
 		t.links[i] = l
+		if use, key := l.use(), linkKey(p.graph.Links[i]); use >= 0 && use >= t.peaks[key].use {
+			if t.peaks == nil {
+				t.peaks = map[string]linkPeak{}
+			}
+			t.peaks[key] = linkPeak{use, t.at}
+		}
 	}
 	// The lights of what is no longer drawn.
 	if len(t.run) > 2*(len(p.graph.Links)+len(p.threads)) {
@@ -281,73 +366,33 @@ func (p *topoPage) threadRate(t *mapThread, rates []linkRate) (all linkRate) {
 		if use := r.use(); use > fullest {
 			fullest, all.there.Use, all.back.Use = use, r.there.Use, r.back.Use
 		}
+		all.there.Dropped, all.back.Dropped = plus(all.there.Dropped, r.there.Dropped), plus(all.back.Dropped, r.back.Dropped)
 		all.known = true
 	}
 	all.there.Bits, all.back.Bits = &there, &back
 	return all
 }
 
-// loadColour is how full something is, in colour.
-func loadColour(use float64, c kit.Colours) color.NRGBA {
+// plus adds what is known.
+func plus(a, b *float64) *float64 {
 	switch {
-	case use >= fullUse:
-		return c.Kind(kit.StateBad)
-	case use >= busyUse:
-		return c.Kind(kit.StateWarn)
+	case a == nil:
+		return b
+	case b == nil:
+		return a
 	}
-	return kit.Mix(c.Text, c.Accent, 0.5)
+	sum := *a + *b
+	return &sum
 }
 
-// runRate has the lights of a line run: each way on its own side, as cars do.
-func (u *ui) runRate(gtx C, lights *topoLines, key string, line []f32.Point, r linkRate, unit float32, there float64) {
-	p := &u.network.topo
-	if !r.known || there < 0.05 {
-		return
+// useAt is a flow and the share it is of a speed, unknown when that is 0.
+func useAt(f traffic.Flow, speed float64) traffic.Flow {
+	f.Use = nil
+	if f.Bits != nil && speed > 0 {
+		use := *f.Bits / speed * 100
+		f.Use = &use
 	}
-	t, c := &p.flow, u.th.C
-	if t.run == nil {
-		t.run = map[string]*[2]float32{}
-	}
-	gone := t.run[key]
-	if gone == nil {
-		gone = new([2]float32)
-		// Not all at once.
-		for _, b := range []byte(key) {
-			gone[0] = float32(math.Mod(float64(gone[0]*31+float32(b)), 997))
-		}
-		gone[1] = gone[0] * 1.7
-		t.run[key] = gone
-	}
-	width := max(3.4*unit, 2.4*p.dp)
-	there2, back := r.bits()
-	for way, bits := range []float64{there2, back} {
-		if bits < idleBits {
-			continue
-		}
-		flow, side := r.there, line
-		if way == 1 {
-			flow, side = r.back, slices.Clone(line)
-			slices.Reverse(side)
-		}
-		use := -1.0
-		if flow.Use != nil {
-			use = *flow.Use
-		}
-		every := 96 * p.dp
-		if unit < 0.45*p.dp {
-			every *= 1.7 // seen from far, the links are close to each other
-		}
-		light := runner{every: every, long: 22 * p.dp, width: width, col: faded(loadColour(use, c), math.Round(there*8)/8)}
-		if p.doc.Still {
-			gone[way] = light.every / 2
-		} else {
-			// Ten times as much goes a step faster, from a kilobit to ten gigabits.
-			speed := 14 + 20*float32(min(math.Log10(bits/idleBits), 7))
-			gone[way] = float32(math.Mod(float64(gone[way]+speed*p.dp*t.step), float64(light.every)))
-		}
-		light.at = gone[way]
-		lights.run(aside(side, width*0.75), light)
-	}
+	return f
 }
 
 // aside is a line so far to its right.
@@ -366,118 +411,3 @@ func aside(line []f32.Point, by float32) []f32.Point {
 
 // bitsText is so many bits per second.
 func bitsText(v float64) string { return scale(v, 1000, []string{"", "k", "M", "G", "T"}, "bit/s", 1) }
-
-// rateLine is what goes through a link, out and in seen from one of its ends.
-func (u *ui) rateLine(r linkRate, reversed bool) layout.Widget {
-	th, c := u.th, u.th.C
-	if r.tooFast {
-		return th.Label(12, c.Muted, u.tr.T("native.map.trafficTooFast")).Wrapped(2).Layout
-	}
-	out, in := r.there, r.back
-	if reversed {
-		out, in = in, out
-	}
-	way := func(word string, f traffic.Flow) []func(C) D {
-		if f.Bits == nil {
-			return nil
-		}
-		text, use := bitsText(*f.Bits), -1.0
-		if f.Use != nil {
-			use = *f.Use
-			text += " (" + percent(use) + ")"
-		}
-		col := c.Text
-		if use >= busyUse {
-			col = loadColour(use, c)
-		}
-		return []func(C) D{func(gtx C) D {
-			return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
-				layout.Rigid(th.Label(12, c.Muted, word).Layout),
-				layout.Rigid(layout.Spacer{Width: 4}.Layout),
-				layout.Rigid(th.Label(12, col, text).Layout))
-		}}
-	}
-	parts := append(way(u.tr.T("native.traffic.out"), out), way(u.tr.T("native.traffic.in"), in)...)
-	if r.speed > 0 {
-		parts = append(parts, th.Label(12, c.Muted, bitsText(r.speed)).Layout)
-	}
-	return func(gtx C) D { return kit.Flow(gtx, 10, parts...) }
-}
-
-// trafficLegend says what is read of the links, and what the colours mean, of
-// those there are.
-func (u *ui) trafficLegend(legend func(mark func(gtx C) D, text string) func(C) D) []func(C) D {
-	p := &u.network.topo
-	th, tr := u.th, u.tr
-	c := th.C
-	if !p.shown().Traffic || len(p.graph.Links) == 0 {
-		return nil
-	}
-	rates := p.ratesNow()
-	known, busy, full := 0, 0, 0
-	for _, r := range rates {
-		if !r.known {
-			continue
-		}
-		known++
-		if use := r.use(); use >= fullUse {
-			full++
-		} else if use >= busyUse {
-			busy++
-		}
-	}
-	mark := func(use float64) func(gtx C) D {
-		return func(gtx C) D {
-			w, h, k := gtx.Dp(26), gtx.Dp(16), p.dp
-			lights := topoLines{seen: f32.Pt(float32(w), float32(h))}
-			lights.run([]f32.Point{f32.Pt(0, float32(h)/2), f32.Pt(float32(w)-3*k, float32(h)/2)},
-				runner{every: 100 * k, long: 20 * k, width: 4 * k, at: 22 * k, col: loadColour(use, c)})
-			lights.draw(gtx)
-			return D{Size: f32.Pt(float32(w), float32(h)).Round()}
-		}
-	}
-	var out []func(C) D
-	switch {
-	case known > 0:
-		out = append(out, legend(mark(0), tr.T("native.map.trafficRead", "count", known, "total", len(rates), "time", p.flow.at.Format("15:04:05"))))
-	case p.flow.stop != nil || p.reading != nil || !p.flow.next.IsZero() && len(p.flow.rates) > 0 && p.flow.next.Sub(p.flow.at) <= trafficFirst:
-		out = append(out, th.Label(13, c.Muted, tr.T("native.map.trafficWaiting")).Layout)
-	default:
-		out = append(out, th.Label(13, c.Muted, tr.T("native.map.trafficNone")).Layout)
-	}
-	if busy > 0 {
-		out = append(out, legend(mark(busyUse), tr.T("native.map.trafficBusy", "count", busy)))
-	}
-	if full > 0 {
-		out = append(out, legend(mark(fullUse), tr.T("native.map.trafficFull", "count", full)))
-	}
-	return out
-}
-
-// rateOf is what goes through a link of the map, false when there is nothing to
-// say of it.
-func (p *topoPage) rateOf(i int) (linkRate, bool) {
-	if rates := p.ratesNow(); i < len(rates) {
-		return rates[i], rates[i].known || rates[i].tooFast
-	}
-	return linkRate{}, false
-}
-
-// fullText is how full a link is, as it is written on it.
-func fullText(use float64) string { return strconv.Itoa(int(use)) + " %" }
-
-// drawLoads writes how full a link is, on those that nearly are: what matters
-// most is not said by a colour alone.
-func (u *ui) drawLoads(gtx C, at func(topoPoint) f32.Point, unit float32, taken []image.Rectangle) []image.Rectangle {
-	p := &u.network.topo
-	for i, r := range p.ratesNow() {
-		use := r.use()
-		l := p.graph.Links[i]
-		if !r.known || use < fullUse || p.threaded[i] || p.pos[l.A] == nil || p.pos[l.B] == nil {
-			continue
-		}
-		a, b := beside(p.motion.at(l.A, gtx.Now), p.motion.at(l.B, gtx.Now), p.lanes[i])
-		_, taken = u.linePill(gtx, []f32.Point{at(a), at(b)}, fullText(use), loadColour(use, u.th.C), unit, taken)
-	}
-	return taken
-}

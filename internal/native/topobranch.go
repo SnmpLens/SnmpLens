@@ -20,9 +20,9 @@ type linkRank struct {
 	down bool
 }
 
-// ranksOf are the ranks of the links, seen from the device that is nearest to
-// all the others.
-func ranksOf(g *topology.Graph) []linkRank {
+// ranksOf are the ranks of the links, and the tree they are read from, seen from
+// the device that is nearest to all the others.
+func ranksOf(g *topology.Graph) ([]linkRank, mapTree) {
 	at := make(map[string]int, len(g.Nodes))
 	blocks, ties := make([]*block, len(g.Nodes)), make([]map[int]int, len(g.Nodes))
 	for i, n := range g.Nodes {
@@ -37,13 +37,16 @@ func ranksOf(g *topology.Graph) []linkRank {
 		}
 	}
 	behind, depth := make([]int, len(blocks)), make([]int, len(blocks))
+	tree := mapTree{behind: map[string]int{}, up: map[string]string{}, kids: map[string][]string{}}
 	var count func(b *branch, d int) int
 	count = func(b *branch, d int) int {
 		n := 1
 		for _, k := range b.kids {
 			n += count(k, d+1)
+			id, kid := g.Nodes[b.i].ID, g.Nodes[k.i].ID
+			tree.up[kid], tree.kids[id] = id, append(tree.kids[id], kid)
 		}
-		behind[b.i], depth[b.i] = n, d
+		behind[b.i], depth[b.i], tree.behind[g.Nodes[b.i].ID] = n, d, n
 		return n
 	}
 	for _, t := range trees(blocks, ties) {
@@ -62,7 +65,7 @@ func ranksOf(g *topology.Graph) []linkRank {
 			out[i] = linkRank{behind[b], true}
 		}
 	}
-	return out
+	return out, tree
 }
 
 // rankWidth is how wide the link to so many devices is, on the drawing.

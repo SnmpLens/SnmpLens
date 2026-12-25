@@ -37,6 +37,14 @@ type mapThread struct {
 
 type threadEnd struct{ net, node string }
 
+// threadEndOf is what a device is of: its network, or itself when it is in none.
+func threadEndOf(id string, of map[string]string) threadEnd {
+	if net := of[id]; net != "" {
+		return threadEnd{net: net}
+	}
+	return threadEnd{node: id}
+}
+
 func (e threadEnd) key() string { return e.net + "|" + e.node }
 
 func (t *mapThread) key() string { return t.a.key() + "|" + t.b.key() }
@@ -51,16 +59,10 @@ type threadHit struct {
 // threadsOf are the links that leave a network, those that go to the same place
 // together. Those within a network, or between devices in none, are in no thread.
 func threadsOf(links []topology.Link, of map[string]string) []mapThread {
-	end := func(id string) threadEnd {
-		if net := of[id]; net != "" {
-			return threadEnd{net: net}
-		}
-		return threadEnd{node: id}
-	}
 	at := map[[2]threadEnd]int{}
 	var all []mapThread
 	for i, l := range links {
-		a, b := end(l.A), end(l.B)
+		a, b := threadEndOf(l.A, of), threadEndOf(l.B, of)
 		if a == b || a.net == "" && b.net == "" {
 			continue
 		}
@@ -327,7 +329,8 @@ func (u *ui) drawThreads(gtx C, areas []mapArea, at func(topoPoint) f32.Point, u
 		described = nil
 	}
 	rates := p.ratesNow()
-	plain, over := topoLines{seen: layout.FPt(gtx.Constraints.Max)}, topoLines{seen: layout.FPt(gtx.Constraints.Max)}
+	seen := layout.FPt(gtx.Constraints.Max)
+	halo, plain, over := topoLines{seen: seen}, topoLines{seen: seen}, topoLines{seen: seen}
 	for i := range p.threads {
 		t := &p.threads[i]
 		a, b, ok := p.threadEnds(t, byNet, gtx.Now)
@@ -358,12 +361,18 @@ func (u *ui) drawThreads(gtx C, areas []mapArea, at func(topoPoint) f32.Point, u
 		}
 		first, last := t.ends()
 		width, thick := float32(first+last)/2, p.thick(unit)
-		lines.narrows(hit.line, float32(first)*thick, float32(last)*thick, faded(col, math.Round(k*16)/16), dash*width/2*unit, gap*width/2*unit)
 		p.hits = append(p.hits, hit)
-		if rates != nil {
-			u.runRate(gtx, lights, hit.key, hit.line, p.threadRate(t, rates), unit, k)
+		if all := p.threadRate(t, rates); all.known {
+			if lines == &over {
+				halo.narrows(hit.line, float32(first+6)*thick, float32(last+6)*thick, faded(c.Accent, 0.35*k), 0, 0)
+			}
+			u.laned(&plain, &over, hit.line, float32(first)*thick, float32(last)*thick, all, k)
+			u.runRate(lights, hit.key, hit.line, float32(first)*thick, float32(last)*thick, all, unit, k)
+			continue
 		}
+		lines.narrows(hit.line, float32(first)*thick, float32(last)*thick, faded(col, math.Round(k*16)/16), dash*width/2*unit, gap*width/2*unit)
 	}
+	halo.draw(gtx)
 	plain.draw(gtx)
 	over.draw(gtx)
 }
@@ -379,7 +388,7 @@ func (u *ui) drawCounts(gtx C, unit float32, taken []image.Rectangle) []image.Re
 		j := slices.IndexFunc(p.threads, func(t mapThread) bool { return t.key() == h.key })
 		t := &p.threads[j]
 		all := p.threadRate(t, rates)
-		full := all.use() >= fullUse
+		full := all.known && all.full()
 		if len(t.links) < 2 && !full {
 			continue
 		}
@@ -390,10 +399,10 @@ func (u *ui) drawCounts(gtx C, unit float32, taken []image.Rectangle) []image.Re
 		line, _, _ := threadStyle(t, c)
 		line = p.tinted(line, t.far(), c)
 		if full {
-			if line = loadColour(all.use(), c); len(t.links) < 2 {
-				text = fullText(all.use())
+			if line = c.Bad; len(t.links) < 2 {
+				text = u.loadText(&all)
 			} else {
-				text += " · " + fullText(all.use())
+				text += " · " + u.loadText(&all)
 			}
 		}
 		h.box, taken = u.linePill(gtx, h.line, text, line, unit, taken)
@@ -456,23 +465,30 @@ func (p *topoPage) threadUnder(pos f32.Point) string {
 		if pos.Round().In(h.box) {
 			return h.key
 		}
-		for i := 1; i < len(h.line); i++ {
-			a := h.line[i-1]
-			d := h.line[i].Sub(a)
-			t := float32(0)
-			if whole := d.X*d.X + d.Y*d.Y; whole > 0 {
-				t = min(max(((pos.X-a.X)*d.X+(pos.Y-a.Y)*d.Y)/whole, 0), 1)
-			}
-			if away := float64(length(pos.Sub(a.Add(d.Mul(t))))); away < near {
-				best, near = h.key, away
-			}
+		if away := awayFrom(pos, h.line); away < near {
+			best, near = h.key, away
 		}
 	}
 	return best
 }
 
+// awayFrom is how far a point is from a line.
+func awayFrom(pos f32.Point, line []f32.Point) float64 {
+	near := math.Inf(1)
+	for i := 1; i < len(line); i++ {
+		a := line[i-1]
+		d := line[i].Sub(a)
+		t := float32(0)
+		if whole := d.X*d.X + d.Y*d.Y; whole > 0 {
+			t = min(max(((pos.X-a.X)*d.X+(pos.Y-a.Y)*d.Y)/whole, 0), 1)
+		}
+		near = min(near, float64(length(pos.Sub(a.Add(d.Mul(t))))))
+	}
+	return near
+}
+
 // chooseThread describes a thread beside the map.
-func (p *topoPage) chooseThread(key string) { p.thread, p.net, p.selected = key, "", "" }
+func (p *topoPage) chooseThread(key string) { p.choose(chosen{thread: key}) }
 
 // threadDetails is what a thread is made of: each of its links, those that are
 // lost first.
@@ -522,7 +538,7 @@ func (u *ui) threadDetails(t *mapThread) []layout.Widget {
 					layout.Rigid(layout.Spacer{Width: 8}.Layout),
 					layout.Rigid(th.Code(12, c.Text, cmp.Or(end[1], "?")).Layout))
 			})
-			if r, ok := p.rateOf(i); ok && j == 0 {
+			if r, ok := p.rateOf(l); ok && j == 0 {
 				rows = append(rows, u.rateLine(r, from != l.A))
 			}
 		}

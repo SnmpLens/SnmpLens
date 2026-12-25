@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync/atomic"
 	"testing"
 
 	"SnmpLens/internal/native/kit"
@@ -165,15 +166,18 @@ func TestRoutesThatCouldNotBeRead(t *testing.T) {
 	s.frame()
 	s.wants("2 devices give no routing table: core, 10.0.0.5.")
 
-	// Stopped, each is given up at once.
+	// Stopped, each is given up at once, with what it had read; one that had
+	// not begun is not asked.
+	var begun atomic.Int32
 	s.app.routed = func(ctx context.Context, device string, said func(int)) (*routes.Table, error) {
+		begun.Add(1)
 		<-ctx.Done()
 		return coreRoutes(), ctx.Err()
 	}
 	p.devices = nil
 	s.frame()
 	s.push(&p.run)
-	s.frame()
+	s.settle("both asked", func() bool { return begun.Load() == 2 })
 	s.push(&p.run)
 	s.settle("stopped", func() bool { return p.left == 0 && p.found.total == 8 })
 	s.frame()

@@ -79,7 +79,7 @@ jobs:
       # and a copy patched here would be overwritten at the next regeneration.
       # docs/demo/ needs no entry: its bundle is minified, which CodeQL skips.
       - name: Initialize CodeQL
-        uses: github/codeql-action/init@819595899d1cfe1cc8699600736abce75d59edb3 # v4.39.6
+        uses: github/codeql-action/init@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
         with:
           languages: ${{ matrix.language }}
           queries: security-and-quality
@@ -112,6 +112,6 @@ jobs:
         run: go build -tags webkit2_41 ./...
 
       - name: Perform CodeQL analysis
-        uses: github/codeql-action/analyze@819595899d1cfe1cc8699600736abce75d59edb3 # v4.39.6
+        uses: github/codeql-action/analyze@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
         with:
           category: /language:${{ matrix.language }}

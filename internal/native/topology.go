@@ -220,6 +220,7 @@ func (u *ui) topoView(gtx C) D {
 	m := p.shown()
 	gap := layout.Spacer{Height: 10}.Layout
 	bare := u.aside.drawing && u.aside.bare
+	p.bar.room = gtx.Constraints.Max.Y
 	parts := []layout.Widget{u.mapToolbar}
 	if bare {
 		parts = nil
@@ -257,11 +258,8 @@ func (u *ui) topoView(gtx C) D {
 		}
 		parts = append(parts, gap, card(why))
 	} else {
-		canvas = len(parts) + 3
-		parts = append(parts, gap, u.mapLegend, gap, u.topoCanvas)
-		if !bare {
-			parts = append(parts, layout.Spacer{Height: 8}.Layout, th.Label(12, c.Muted, tr.T("native.map.help")).Layout)
-		}
+		canvas = len(parts) + 1
+		parts = append(parts, gap, u.topoCanvas, layout.Spacer{Height: 4}.Layout, u.mapStatus)
 	}
 	// The drawing has the height the rest leaves, and the page scrolls when
 	// that is not enough to read it.
@@ -291,110 +289,6 @@ func (u *ui) topoView(gtx C) D {
 		pieces[i].call.Add(gtx.Ops)
 		return pieces[i].dims
 	})
-}
-
-// mapToolbar is the map shown, its settings, how often it is read again and
-// when it was, and what is done with the drawing.
-func (u *ui) mapToolbar(gtx C) D {
-	p := &u.network.topo
-	th, tr := u.th, u.tr
-	c := th.C
-	names := make([]string, len(p.doc.Maps))
-	for i, m := range p.doc.Maps {
-		names[i] = u.mapName(m)
-		if p.choice.Open() {
-			names[i] = strings.Repeat("    ", len(p.lineage(m))-1) + names[i] // under the one it is a part of
-		}
-	}
-	words := []string{tr.T("native.operations.refreshOff")}
-	for _, d := range mapPeriods[1:] {
-		if d < time.Minute {
-			words = append(words, strconv.Itoa(int(d/time.Second))+" s")
-		} else {
-			words = append(words, strconv.Itoa(int(d/time.Minute))+" min")
-		}
-	}
-	// It is one button whatever is being read, and where it was: what is read is
-	// said on the map (mapBusy).
-	round := func(gtx C) D {
-		kind, glyph := kit.Secondary, "refresh-cw"
-		if p.ended[p.shown().ID].IsZero() {
-			kind = kit.Primary
-		}
-		if p.reading != nil {
-			glyph = "loader-circle"
-		}
-		return th.Button(&p.refresh, kind, tr.T("native.map.refresh")).WithIcon(glyph).
-			Off(len(p.devicesOf(p.shown())) == 0 || p.reading != nil && p.byHand).Layout(gtx)
-	}
-	parts := []func(C) D{
-		u.toolSelect(tr.T("native.map.choose"), &p.choice, 200, names...),
-		th.Button(&p.setup, kit.Tertiary, tr.T("native.map.setup")).WithIcon("settings").On(p.open).Layout,
-		func(gtx C) D {
-			return th.Tip(&p.everyTip, tr.T("native.map.everyHint")).Layout(gtx, u.toolSelect(tr.T("native.operations.refresh"), &p.every, 90, words...))
-		},
-		round,
-	}
-	if text, found := u.lookedFor(); true {
-		parts = append(parts, func(gtx C) D {
-			return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
-				layout.Rigid(th.Field(&p.find, tr.T("native.map.find")).WithIcon("search").Wide(190).Layout),
-				layout.Rigid(func(gtx C) D {
-					if text == "" {
-						return D{}
-					}
-					return layout.Inset{Left: 8}.Layout(gtx, th.Label(13, c.Muted, tr.T("native.map.found", "count", len(found))).Layout)
-				}))
-		})
-	}
-	parts = append(parts,
-		func(gtx C) D {
-			return th.Tip(&p.views.tip, tr.T("native.map.view.hint")).Layout(gtx,
-				th.Button(&p.views.toggle, kit.Tertiary, tr.T("native.map.view.title")).WithIcon("sliders-horizontal").On(p.board == boardViews).Smaller().Layout)
-		},
-		func(gtx C) D {
-			return th.Tip(&p.coreTip, tr.T("native.map.coreHint")).Layout(gtx,
-				th.Button(&p.coreOnly, kit.Tertiary, tr.T("native.map.core")).WithIcon("network").On(p.shown().Core).Smaller().Layout)
-		},
-		th.Button(&p.trace.toggle, kit.Tertiary, tr.T("native.map.path")).WithIcon("route").On(p.trace.open).Smaller().Layout,
-		func(gtx C) D {
-			return th.Tip(&p.byTip, tr.T("native.map.byHint")).Layout(gtx, u.toolSelect(tr.T("native.map.by.title"), &p.by, 170, u.gatherWords()...))
-		},
-		u.toolSelect(tr.T("native.map.shape"), &p.shape, 120, u.shapeWords()...),
-		func(gtx C) D {
-			return th.Tip(&p.foldTip, tr.T("native.map.foldHint")).Layout(gtx,
-				th.Button(&p.foldMenu, kit.Tertiary, tr.T("native.map.foldTitle")).WithIcon("chevrons-down-up").On(len(p.folds) > 0).
-					Off(!p.shown().gathered()).Smaller().Layout)
-		},
-		func(gtx C) D {
-			// Nothing to join when no outline is drawn.
-			return th.Tip(&p.joinTip, tr.T("native.map.joinHint")).Layout(gtx,
-				th.Button(&p.join, kit.Tertiary, tr.T("native.map.join")).WithIcon("minimize").On(p.shown().Joined && p.shown().gathered()).
-					Off(!p.shown().gathered()).Smaller().Layout)
-		},
-		func(gtx C) D {
-			return th.Tip(&p.flow.tip, tr.T("native.map.trafficHint")).Layout(gtx,
-				th.Button(&p.flow.toggle, kit.Tertiary, tr.T("native.map.traffic")).WithIcon("activity").On(p.shown().Traffic).Smaller().Layout)
-		},
-		func(gtx C) D {
-			return th.Tip(&p.layers.tip, tr.T("native.map.layersTip")).Layout(gtx,
-				th.Button(&p.layers.toggle, kit.Tertiary, tr.T("native.map.layers")).WithIcon("layers").On(len(p.shown().Layers) > 0 || p.board == boardLayers).Smaller().Layout)
-		},
-		func(gtx C) D {
-			return th.Tip(&p.weakTip, tr.T("native.map.weakTip")).Layout(gtx,
-				th.Button(&p.weakest, kit.Tertiary, tr.T("native.map.weak")).WithIcon("circle-alert").On(p.board == boardWeak).Smaller().Layout)
-		},
-		th.Button(&p.relayout, kit.Tertiary, tr.T("topology.relayout")).WithIcon("workflow").Smaller().Layout,
-		func(gtx C) D {
-			return th.Tip(&p.out.tip, tr.T("native.map.export.hint")).Layout(gtx,
-				th.Button(&p.out.toggle, kit.Tertiary, tr.T("common.export")).WithIcon("download").Off(p.pos == nil).Smaller().Layout)
-		},
-		u.detachButton)
-	if p.before != nil {
-		// Last, for it comes and goes.
-		parts = append(parts, th.Button(&p.undo, kit.Tertiary, tr.T("mibEditor.undo")).WithIcon("undo-2").Smaller().Layout)
-	}
-	return kit.Flow(gtx, 12, parts...)
 }
 
 // mapSetup is what the map shown is made of.
@@ -485,131 +379,6 @@ func (u *ui) mapSetup(gtx C) D {
 			line(tr.T("native.map.links"), hinted(th.Checkbox(&p.tables, tr.T("native.map.showTables")).Layout, tr.T("native.map.tablesHint"))),
 			drawing, picture)
 	})
-}
-
-// mapLegend counts what is drawn, says when it was read, and what each mark
-// means, of those there are.
-func (u *ui) mapLegend(gtx C) D { return kit.Flow(gtx, 18, u.legendParts(false)...) }
-
-// legendParts are its parts; still leaves out what is there to be pressed, on a
-// picture.
-func (u *ui) legendParts(still bool) []func(C) D {
-	p := &u.network.topo
-	th, tr := u.th, u.tr
-	c := th.C
-	legend := func(mark func(gtx C) D, text string) func(C) D {
-		return func(gtx C) D {
-			return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
-				layout.Rigid(mark), layout.Rigid(layout.Spacer{Width: 6}.Layout),
-				layout.Rigid(u.timed(th.Label(13, c.Muted, text))))
-		}
-	}
-	ring := func(state mapState) func(gtx C) D {
-		return func(gtx C) D {
-			s := gtx.Dp(16)
-			k := float32(gtx.Dp(1))
-			topoRing(gtx, f32.Pt(float32(s)/2, float32(s)/2), 6*k, 2*k, state, c, 2.5*k, 2*k, 1)
-			return D{Size: image.Pt(s, s)}
-		}
-	}
-	line := func(l topology.Link) func(gtx C) D {
-		return func(gtx C) D {
-			w, h := gtx.Dp(22), gtx.Dp(16)
-			k := float32(gtx.Dp(1))
-			col, dash, gap := linkStyle(l, c)
-			topoLine(gtx, f32.Pt(k, float32(h)/2), f32.Pt(float32(w)-k, float32(h)/2), 2*k, col, dash*k, gap*k)
-			return D{Size: image.Pt(w, h)}
-		}
-	}
-	states := map[mapState]int{}
-	devices := 0
-	for i := range p.all.Nodes {
-		if n := &p.all.Nodes[i]; !topology.FarEnd(n.Kind) {
-			devices++
-			states[p.stateOf(n)]++
-		}
-	}
-	drawn := p.standing(func(kind string) bool { return !topology.FarEnd(kind) })
-	links, lost, oneSided, supposed := 0, 0, 0, 0
-	for _, l := range p.all.Links {
-		if !l.Wired() {
-			continue
-		}
-		links++
-		if l.Lost {
-			lost++
-		} else if l.Supposed {
-			supposed++
-		} else if !l.Both {
-			oneSided++
-		}
-	}
-	parts := []func(C) D{
-		th.Label(13, c.Text, tr.T("topology.summary", "nodes", devices, "links", links)).Bold().Layout,
-	}
-	if drawn < devices {
-		parts = append(parts, th.Label(13, c.Accent, tr.T("native.map.drawn", "count", drawn)).Layout)
-	}
-	// Another map may have asked these devices, and this one none yet.
-	if at := p.ended[p.shown().ID]; !at.IsZero() {
-		parts = append(parts, u.timed(th.Label(13, c.Muted, tr.T("native.operations.readAt", "time", at.Format("15:04:05")))))
-	} else if states[mapAnswers]+states[mapAlerted]+states[mapSilent] == 0 {
-		parts = append(parts, th.Label(13, c.Muted, tr.T("native.map.never")).Layout)
-	}
-	for _, s := range []struct {
-		state mapState
-		word  string
-	}{{mapAnswers, tr.T("native.map.answers", "count", states[mapAnswers])}, {mapAlerted, tr.T("native.map.alerted", "count", states[mapAlerted])},
-		{mapSilent, tr.T("native.map.silent", "count", states[mapSilent])}, {mapUnasked, tr.T("native.map.unasked", "count", states[mapUnasked])},
-		{mapHeard, tr.T("native.map.heard", "count", states[mapHeard])}} {
-		if states[s.state] > 0 {
-			parts = append(parts, legend(ring(s.state), s.word))
-		}
-	}
-	if n := states[mapAlerted] + states[mapSilent]; !still && (n > 0 || p.board == boardProblems) {
-		parts = append(parts, u.problemsButton(n))
-	}
-	if oneSided > 0 {
-		parts = append(parts, legend(line(topology.Link{}), tr.T("topology.oneSided")))
-	}
-	if supposed > 0 {
-		parts = append(parts, legend(line(topology.Link{Supposed: true}), tr.T("native.map.supposed")))
-	}
-	if lost > 0 {
-		parts = append(parts, legend(line(topology.Link{Lost: true}), tr.T("native.map.lost")))
-	}
-	parts = append(parts, u.cableLegend(legend)...)
-	switch by := p.shown().Group; {
-	case len(p.all.Nodes) == 0 || by == byNetwork || by == byNothing:
-	case p.shown().Core && (by == bySwitch || by == byVLAN):
-		parts = append(parts, th.Label(13, c.Muted, tr.T("native.map.byEnds")).Layout)
-	case p.nothingSaid() && !p.layers.unheard:
-		parts = append(parts, th.Label(13, c.Warn, tr.T("native.map.byNone")).Layout)
-	}
-	if p.netsDrawn() && len(p.nets) > 0 {
-		parts = append(parts, legend(func(gtx C) D { return th.Mark(gtx, p.netTint(p.nets[0].Prefix, c), 14) }, tr.T("native.map.networksHalo")))
-	}
-	parts = append(parts, u.vlanLegend(legend)...)
-	parts = append(parts, u.treeLegend(legend)...)
-	parts = append(parts, u.faultLegend(legend)...)
-	parts = append(parts, u.routingLegend(legend)...)
-	parts = append(parts, u.serviceLegend(legend)...)
-	parts = append(parts, u.machineLegend(legend)...)
-	parts = append(parts, u.vpnLegend(legend)...)
-	parts = append(parts, u.trafficLegend(legend)...)
-	if n := len(p.unanswered[p.shown().ID]); n > 0 && !still {
-		parts = append(parts, func(gtx C) D {
-			return th.Tip(&p.mutedTip, tr.T("native.map.mutedHint")).Layout(gtx,
-				th.Label(13, c.Muted, tr.T("native.map.muted", "count", n)).Layout)
-		})
-	}
-	if n := p.toFollow(); n > 0 && !still {
-		parts = append(parts, func(gtx C) D {
-			return th.Tip(&p.followTip, tr.T("native.map.followHint")).Layout(gtx,
-				th.Button(&p.follow, kit.Tertiary, tr.T("native.map.follow", "count", n)).WithIcon("workflow").Off(p.reading != nil && p.byHand).Smaller().Layout)
-		})
-	}
-	return parts
 }
 
 // topoCanvas is .canvas: the map, panned and zoomed by the pointer, its
@@ -708,8 +477,6 @@ func (u *ui) topoCanvas(gtx C) D {
 				return u.boardLayersRows()
 			case p.board == boardProblems:
 				return u.boardProblemsRows()
-			case p.board == boardViews:
-				return u.boardViewsRows()
 			}
 			return u.traceDetails()
 		}())

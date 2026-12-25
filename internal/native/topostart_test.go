@@ -73,7 +73,7 @@ func TestTheMapStartsFromWhatIsChosen(t *testing.T) {
 	const core, sw = "d:10.1.1.1", "d:10.2.1.10"
 	s.gather(p, byNothing)
 	p.shape.Selected = slices.Index(mapShapes, shapeTree)
-	s.push(&p.relayout)
+	s.fromPanel(p, panelLook, &p.relayout)
 	s.frame()
 	m := p.shown()
 	if !slices.Equal(m.From, []string{core}) {
@@ -120,7 +120,7 @@ func TestTheMapStartsFromWhatIsChosen(t *testing.T) {
 	if !slices.Equal(m.Starts, []string{core}) {
 		t.Errorf("chosen %v", m.Starts)
 	}
-	s.push(&p.undo)
+	s.fromPanel(p, panelLook, &p.undo)
 	s.frame()
 	if !slices.Equal(m.Starts, []string{sw}) || !slices.Equal(m.From, []string{sw}) {
 		t.Errorf("undone: %v, %v", m.Starts, m.From)

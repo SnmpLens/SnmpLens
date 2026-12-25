@@ -25,7 +25,7 @@ func (s *shell) exportAs(p *topoPage, format int, set func(e *mapExport)) (strin
 	s.t.Helper()
 	fd := &fakeDialogs{path: filepath.Join(s.t.TempDir(), "map")}
 	s.u.files = fd
-	s.push(&p.out.toggle)
+	s.fromPanel(p, panelMore, &p.out.toggle)
 	s.frame()
 	s.push(p.out.format.Option(format))
 	if set != nil {
@@ -136,7 +136,7 @@ func TestAPictureInTiles(t *testing.T) {
 // saved.
 func TestTheDimensionsOfAPicture(t *testing.T) {
 	s, p := openLarge(t)
-	s.push(&p.out.toggle)
+	s.fromPanel(p, panelMore, &p.out.toggle)
 	e := &p.out
 	low, high := s.u.mapSpan(true)
 	ratio := (high.X - low.X) / (high.Y - low.Y)

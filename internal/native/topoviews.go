@@ -1,7 +1,6 @@
 package native
 
 import (
-	"image"
 	"slices"
 	"strings"
 	"time"
@@ -12,7 +11,6 @@ import (
 	"gioui.org/widget"
 
 	"SnmpLens/internal/agent"
-	"SnmpLens/internal/native/icon"
 	"SnmpLens/internal/native/kit"
 	"SnmpLens/pkg/layers"
 )
@@ -90,9 +88,8 @@ func (u *ui) viewWords(id string) (name, hint string) {
 
 // mapViews is what the page keeps of them.
 type mapViews struct {
-	toggle, add, save, cancel widget.Clickable
-	tip                       kit.Tip
-	name                      widget.Editor
+	add, save, cancel widget.Clickable
+	name              widget.Editor
 	// adding says that a name is being written: for what is shown now, or for the
 	// view renaming names.
 	adding   bool
@@ -183,7 +180,7 @@ func (v mapView) is(now mapView) bool {
 // look shows the map as a view says. What a person arranged in it stays where it is,
 // unless the view is theirs and has another shape: the map can then be put back.
 func (p *topoPage) look(v mapView) {
-	p.board = boardViews
+	p.board = boardNone
 	p.only, p.falls = nil, ""
 	p.layers.spot = spotlight{}
 	p.showView(v.Core, v.Group)
@@ -203,7 +200,7 @@ func (p *topoPage) look(v mapView) {
 		p.layAnew()
 	}
 	p.views.folds, p.stale = v.Folds, true
-	p.toFit, p.views.refit = true, true // beside the list, which is over the map
+	p.toFit, p.views.refit = true, true
 	p.touch(0)
 }
 
@@ -269,9 +266,6 @@ func (v *mapViews) done() {
 func (u *ui) viewsUpdate(gtx C) {
 	p := &u.network.topo
 	w := &p.views
-	if w.toggle.Clicked(gtx) {
-		p.showBoard(boardViews)
-	}
 	if w.add.Clicked(gtx) {
 		w.done()
 		w.adding = true
@@ -303,6 +297,16 @@ func (u *ui) viewsUpdate(gtx C) {
 			break // the list is another one now
 		}
 	}
+	for w.adding {
+		// Before the panel it is written in, which Escape closes.
+		e, ok := gtx.Event(key.Filter{Focus: &w.name, Name: key.NameEscape})
+		if !ok {
+			break
+		}
+		if e, ok := e.(key.Event); ok && e.State == key.Press {
+			w.done()
+		}
+	}
 	for {
 		e, ok := w.name.Update(gtx)
 		if !ok {
@@ -318,36 +322,6 @@ func (u *ui) viewsUpdate(gtx C) {
 	if w.cancel.Clicked(gtx) {
 		w.done()
 	}
-}
-
-// boardViewsRows is the list of the views.
-func (u *ui) boardViewsRows() []layout.Widget {
-	p := &u.network.topo
-	w := &p.views
-	th, tr := u.th, u.tr
-	c := th.C
-	now := p.viewNow()
-	rows := []layout.Widget{u.boardTitle("sliders-horizontal", tr.T("native.map.view.title")), layout.Spacer{Height: 8}.Layout}
-	if w.adding {
-		rows = append(rows, u.viewForm()...)
-	} else {
-		rows = append(rows, func(gtx C) D {
-			gtx.Constraints.Min = image.Point{}
-			return th.Button(&w.add, kit.Tertiary, tr.T("native.map.view.keep")).WithIcon("star").Smaller().Layout(gtx)
-		})
-	}
-	rows = append(rows, layout.Spacer{Height: 8}.Layout)
-	if len(p.doc.Views) > 0 {
-		for _, v := range p.doc.Views {
-			rows = append(rows, u.viewLine(w.row("own "+v.Name), "star", v.Name, u.viewSays(v), v.is(now), true))
-		}
-		rows = append(rows, layout.Spacer{Height: 6}.Layout, func(gtx C) D { return th.Rule(gtx) }, layout.Spacer{Height: 6}.Layout)
-	}
-	for _, v := range readyViews {
-		name, hint := u.viewWords(v.ready)
-		rows = append(rows, u.viewLine(w.row(v.ready), v.icon, name, hint, v.is(now), false))
-	}
-	return append(rows, layout.Spacer{Height: 8}.Layout, th.Label(12, c.Muted, tr.T("native.map.view.hint")).Wrapped(6).Layout)
 }
 
 // viewForm keeps what is shown under a name.
@@ -382,47 +356,6 @@ func (u *ui) viewForm() []layout.Widget {
 				th.Button(&w.save, kit.Primary, label).WithIcon("check").Off(off).Smaller().Layout,
 				th.Button(&w.cancel, kit.Tertiary, tr.T("common.cancel")).Smaller().Layout)
 		},
-	}
-}
-
-// viewLine is one view: pressed, the map is looked at so.
-func (u *ui) viewLine(r *viewRow, glyph, name, says string, on, own bool) layout.Widget {
-	th := u.th
-	c := th.C
-	return func(gtx C) D {
-		line := func(gtx C) D {
-			return r.open.Layout(gtx, func(gtx C) D {
-				return u.mapRow(gtx, &r.open, chosen{}, func(gtx C) D {
-					tint, label := c.Muted, th.Label(13, c.Text, name)
-					if on {
-						tint, label = c.Accent, label.Bold()
-					}
-					return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
-						layout.Rigid(func(gtx C) D { return icon.Layout(gtx, glyph, 15, tint) }),
-						layout.Rigid(layout.Spacer{Width: 10}.Layout),
-						layout.Flexed(1, func(gtx C) D {
-							return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
-								layout.Rigid(label.Layout),
-								layout.Rigid(th.Label(12, c.Muted, says).Wrapped(3).Layout))
-						}),
-						layout.Rigid(func(gtx C) D {
-							if !on {
-								return D{}
-							}
-							return icon.Layout(gtx, "check", 15, c.Accent)
-						}))
-				})
-			})
-		}
-		if !own {
-			return line(gtx)
-		}
-		return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
-			layout.Flexed(1, line),
-			layout.Rigid(layout.Spacer{Width: 6}.Layout),
-			layout.Rigid(th.Button(&r.rename, kit.Tertiary, "").WithIcon("pencil").Smaller().Layout),
-			layout.Rigid(layout.Spacer{Width: 4}.Layout),
-			layout.Rigid(th.Button(&r.remove, kit.Tertiary, "").WithIcon("trash-2").Smaller().Layout))
 	}
 }
 

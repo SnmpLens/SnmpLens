@@ -12,7 +12,7 @@ import (
 // the one marked.
 func TestAViewIsWhatItSays(t *testing.T) {
 	s, p := openSites(t)
-	s.push(&p.views.toggle)
+	s.push(&p.bar.opens[panelLook])
 	s.frame()
 	s.wants("Views", "Overview", "Redundancy", "Keep this view…")
 	for _, v := range readyViews {
@@ -67,7 +67,7 @@ func TestAViewKeepsThePlaces(t *testing.T) {
 func TestAViewIsKept(t *testing.T) {
 	s, p := openSites(t)
 	w := &p.views
-	s.push(&w.toggle)
+	p.openPanel(panelLook)
 	s.gather(p, bySite)
 	p.shape.Selected = slices.Index(mapShapes, shapeStar)
 	p.layAnew()
@@ -89,7 +89,7 @@ func TestAViewIsKept(t *testing.T) {
 		t.Errorf("kept as %+v", v)
 	}
 	s.frame()
-	s.wants("Monday’s round", "Site · Groups folded · Cabling")
+	s.wants("Monday’s round")
 
 	p.look(readyViews[0])
 	s.settle("the overview", func() bool { return !p.stale && p.layers.stop == nil })

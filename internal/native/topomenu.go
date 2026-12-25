@@ -235,10 +235,10 @@ func (u *ui) backgroundMenu() {
 	} else {
 		m.add("network", tr.T("native.map.coreOn"), func(gtx C) { p.showView(true, p.shown().Group) })
 	}
-	m.add("sliders-horizontal", tr.T("native.map.view.title"), func(gtx C) { p.openBoard(boardViews) })
+	m.add("sliders-horizontal", tr.T("native.map.view.title"), func(gtx C) { p.openPanel(panelLook) })
 	m.add("triangle-alert", tr.T("native.map.problems"), func(gtx C) { p.openBoard(boardProblems) })
 	m.add("circle-alert", tr.T("native.map.weak"), func(gtx C) { p.openBoard(boardWeak) })
-	m.add("layers", tr.T("native.map.layers"), func(gtx C) { p.openBoard(boardLayers) })
+	m.add("layers", tr.T("native.map.layers"), func(gtx C) { p.openPanel(panelLayers) })
 	if p.shown().Traffic {
 		m.add("trending-up", tr.T("native.map.hot"), func(gtx C) { p.openBoard(boardLoad) })
 	}

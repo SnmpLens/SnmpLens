@@ -1437,6 +1437,13 @@ Gio's `Perform` waits for the main thread, which may be giving the other window 
 is being laid out is `mapHere`, never the tab chosen. What the map opens elsewhere (a sheet, the events) opens in the main
 window, which is raised where a program may do so. A browser page has one canvas, and no such button.
 
+**The map's toolbar is one line and three panels** (`topobar.go`, `design/map-toolbar.md`): how it is drawn, what is drawn
+over the links, what is asked of it, and a gear for the rest. Something new goes in the panel whose question it answers,
+never beside them: a button that comes and goes moves the map. A layer's colours are explained under its switch
+(`legendOfLayer`), the whole legend being for a picture and a map alone on a screen (`wholeLegend`); what a layer finds
+wrong is on the line under the map (`statusParts`), whose height does not depend on what it says. A panel is
+`kit.Popover`, which leaves the bar out of the area whose press closes it.
+
 **A view is a name for how a map is looked at** (`topoviews.go`, `design/map-views.md`): the grouping, the infrastructure
 alone or not, the shape, the layers, the traffic, joined links and folds, never which devices there are nor where. Ten are
 in the program (`readyViews`), a person's own in `netMaps.Views`. `look` goes through `showView`, `setLayer` and `setTraffic`,

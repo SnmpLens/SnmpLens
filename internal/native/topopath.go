@@ -94,6 +94,7 @@ func (u *ui) mapPathUpdate(gtx C) {
 	p := &u.network.topo
 	t := &p.trace
 	if t.toggle.Clicked(gtx) {
+		p.bar.pop.Close()
 		if t.open = !t.open; !t.open {
 			t.forget()
 		}

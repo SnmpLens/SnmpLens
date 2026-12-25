@@ -39,7 +39,9 @@ func TestTheProblemsAreGoneThrough(t *testing.T) {
 		t.Fatalf("the problems are %v, want %v", got, want)
 	}
 	s.frame()
-	s.wants("4 problems")
+	if b := s.u.panelButtons(barFits[0])[panelStudy]; b.Alarm != 4 {
+		t.Errorf("the button says %d", b.Alarm)
+	}
 	// Described one after the other, round and round.
 	for i, id := range append(slices.Clone(want), want[0]) {
 		s.press(key.NameF8, 0)
@@ -64,7 +66,7 @@ func TestTheProblemsAreGoneThrough(t *testing.T) {
 	p.answers[host[2:]] = "request timeout"
 
 	// The list, over a map whose groups are folded where all is well.
-	s.push(&p.tour)
+	s.fromPanel(p, panelStudy, &p.tour)
 	s.frame()
 	s.wants("Problems", "1 alert to acknowledge · 10.1.1.0/24", "2 alerts to acknowledge · 10.3.20.0/24")
 	s.push(&p.foldWell)

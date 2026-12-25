@@ -60,7 +60,7 @@ func TestTheInfrastructureAlone(t *testing.T) {
 	s, p := openLarge(t)
 	whole, all := len(p.graph.Nodes), p.all
 	was := *p.pos["d:10.2.1.1"]
-	s.push(&p.coreOnly)
+	s.fromPanel(p, panelLook, &p.coreOnly)
 	s.frame()
 	if len(p.all.Nodes) != whole || len(p.graph.Nodes) >= whole/2 {
 		t.Fatalf("%d drawn of %d", len(p.graph.Nodes), len(p.all.Nodes))
@@ -107,7 +107,7 @@ func TestTheInfrastructureAlone(t *testing.T) {
 	if len(p.holds[sw]) != 9 {
 		t.Errorf("folded again: %v", p.holds[sw])
 	}
-	s.push(&p.coreOnly)
+	s.fromPanel(p, panelLook, &p.coreOnly)
 	s.frame()
 	if len(p.graph.Nodes) != whole || *p.pos["d:10.2.1.1"] != was {
 		t.Errorf("%d drawn of %d, the core at %+v, was %+v", len(p.graph.Nodes), whole, *p.pos["d:10.2.1.1"], was)
@@ -178,7 +178,7 @@ func TestTheMapsMenu(t *testing.T) {
 		t.Errorf("a link alone: %d devices, %d links", len(p.graph.Nodes), len(p.graph.Links))
 	}
 	// Laid out again, it is the whole map that is.
-	s.push(&p.relayout)
+	s.fromPanel(p, panelLook, &p.relayout)
 	s.frame()
 	if p.only != nil || len(p.graph.Nodes) != whole || len(p.shown().Spots) != whole {
 		t.Errorf("%d devices, %d places", len(p.graph.Nodes), len(p.shown().Spots))
@@ -214,7 +214,7 @@ func TestWhatIsLostWithADevice(t *testing.T) {
 	}
 
 	s, p := openLarge(t)
-	s.push(&p.weakest)
+	s.fromPanel(p, panelStudy, &p.weakest)
 	s.frame()
 	if len(p.weak) == 0 || p.weak[0].ID != "d:10.1.1.1" {
 		t.Fatalf("weak points: %+v", p.weak)
@@ -282,7 +282,7 @@ func TestLoadIsReadAsARoadMap(t *testing.T) {
 		}
 		return out
 	}
-	s.push(&p.flow.toggle)
+	s.fromPanel(p, panelLayers, &p.flow.toggle)
 	s.settle("the first reading", func() bool { return p.flow.stop == nil && len(p.flow.readings) > 0 })
 	p.flow.next = time.Time{}
 	s.settle("the rates", func() bool { return p.flow.stop == nil && p.ratesNow()[uplink].known })
@@ -290,11 +290,12 @@ func TestLoadIsReadAsARoadMap(t *testing.T) {
 	if r := p.ratesNow()[losing]; math.Abs(r.drops()-7) > 0.01 || !r.full() {
 		t.Errorf("lost: %v", r.drops())
 	}
-	s.wants("1 link drops packets", "Hot spots")
+	s.wants("1 link drops packets")
+	s.panelWants(p, panelStudy, "Hot spots")
 	if got := p.hottest(3, func(topology.Link) bool { return true }); len(got) != 3 || got[0] != losing || got[1] != uplink {
 		t.Errorf("the hottest: %v, not %d then %d", got, losing, uplink)
 	}
-	s.push(&p.flow.hot)
+	s.fromPanel(p, panelStudy, &p.flow.hot)
 	s.frame()
 	s.wants("7 packets dropped/s", "peak 9.1 % at")
 

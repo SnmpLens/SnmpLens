@@ -62,6 +62,10 @@ func (u *ui) askChip() []func(C) D {
 
 func (u *ui) askChipUpdate(gtx C) {
 	p := &u.network.topo
+	if p.askMap.Clicked(gtx) {
+		p.bar.pop.Close()
+		u.askAboutMap(chosen{})
+	}
 	if !p.ask.Clicked(gtx) {
 		return
 	}

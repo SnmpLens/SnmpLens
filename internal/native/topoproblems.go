@@ -209,13 +209,6 @@ func (u *ui) problemSteps(list []mapProblem, at int) layout.Widget {
 	}
 }
 
-// problemsButton opens the list, beside what counts the devices in each state.
-func (u *ui) problemsButton(count int) layout.Widget {
-	p := &u.network.topo
-	return u.th.Button(&p.tour, kit.Tertiary, u.tr.T("native.map.problemsCount", "count", count)).
-		WithIcon("triangle-alert").On(p.board == boardProblems && !p.named()).Smaller().Layout
-}
-
 // tourUpdate reads the list and what goes through it.
 func (u *ui) tourUpdate(gtx C) {
 	p := &u.network.topo

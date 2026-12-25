@@ -50,7 +50,6 @@ type mapWindow struct {
 
 	detach, show, back widget.Clickable
 	tools, screen      widget.Clickable
-	detachTip          kit.Tip
 	toolsTip           kit.Tip
 	screenTip          kit.Tip
 }
@@ -83,6 +82,7 @@ func (u *ui) detachMap() {
 		return
 	}
 	a.open, a.full, a.bare, a.asked = true, false, false, nil
+	u.network.topo.bar.pop.Close()
 	a.toasts = kit.Toasts{}
 	if a.th == nil {
 		a.th = u.th.Twin()
@@ -96,6 +96,7 @@ func (u *ui) detachMap() {
 func (u *ui) attachMap() {
 	a := &u.aside
 	a.open, a.drawing, a.asked = false, false, nil
+	u.network.topo.bar.pop.Close()
 	u.network.topo.menu.Close()
 }
 
@@ -137,16 +138,6 @@ func (u *ui) awayView(gtx C) D {
 // that to the person.
 func canRaise() bool {
 	return runtime.GOOS != "linux" || os.Getenv("WAYLAND_DISPLAY") == ""
-}
-
-// detachButton is in the map's toolbar.
-func (u *ui) detachButton(gtx C) D {
-	a := &u.aside
-	if a.begin == nil || a.open {
-		return D{}
-	}
-	return u.th.Tip(&a.detachTip, u.tr.T("native.map.window.hint")).Layout(gtx,
-		u.th.Button(&a.detach, kit.Tertiary, u.tr.T("native.map.window.detach")).WithIcon("monitor").Smaller().Layout)
 }
 
 // mainShown is what the main window shows, to know that something pressed on the map

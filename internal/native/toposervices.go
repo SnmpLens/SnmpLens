@@ -381,6 +381,19 @@ func (u *ui) serviceLayerRows() []layout.Widget {
 	return rows
 }
 
+// unserved is how many devices are without a service they ask.
+func (p *topoPage) unserved() int {
+	missing := map[string]bool{}
+	for i := range p.services {
+		for j := range p.services[i].Clients {
+			if k := &p.services[i].Clients[j]; k.Wrong() {
+				missing[k.Node] = true
+			}
+		}
+	}
+	return len(missing)
+}
+
 // serviceLegend is the colour of the lines that are drawn, and how many devices
 // do not get what they ask for.
 func (u *ui) serviceLegend(legend func(mark func(gtx C) D, text string) func(C) D) []func(C) D {
@@ -399,16 +412,8 @@ func (u *ui) serviceLegend(legend func(mark func(gtx C) D, text string) func(C) 
 			out = append(out, legend(func(gtx C) D { return arcMark(gtx, serviceColour(kind, c), 0, 0) }, u.serviceName(kind)))
 		}
 	}
-	missing := map[string]bool{}
-	for i := range p.services {
-		for j := range p.services[i].Clients {
-			if k := &p.services[i].Clients[j]; k.Wrong() {
-				missing[k.Node] = true
-			}
-		}
-	}
-	if len(missing) > 0 {
-		out = append(out, legend(func(gtx C) D { return arcMark(gtx, c.Bad, 5, 4) }, u.tr.T("native.map.servicesMissing", "count", len(missing))))
+	if n := p.unserved(); n > 0 {
+		out = append(out, legend(func(gtx C) D { return arcMark(gtx, c.Bad, 5, 4) }, u.tr.T("native.map.servicesMissing", "count", n)))
 	}
 	return out
 }

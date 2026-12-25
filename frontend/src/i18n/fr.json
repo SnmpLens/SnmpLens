@@ -3011,7 +3011,6 @@
       "rowsReadOf": "{count, plural, one {# ligne} other {# lignes}} sur {device}. Chaque autre appareil a les siennes."
     },
     "map": {
-      "choose": "Carte :",
       "first": "Réseau",
       "numbered": "Carte {number}",
       "setup": "Réglages de la carte",
@@ -3052,7 +3051,6 @@
       "find": "Trouver un équipement…",
       "follow": "{count, plural, one {Suivre # voisin} other {Suivre # voisins}}",
       "followHint": "Demande aux voisins qui ont donné leur adresse quels sont leurs propres voisins : un saut plus loin.",
-      "found": "{count, plural, =0 {aucun trouvé} one {# trouvé} other {# trouvés}}",
       "help": "Glissez un équipement ou un groupe pour le déplacer, les autres lui font de la place ; glissez le fond, ou avec le bouton droit, pour déplacer la carte ; molette pour zoomer. Cliquez sur un équipement, un lien ou un groupe pour en savoir plus ; clic droit pour ce que l’on peut en faire.",
       "netDevices": "{count, plural, one {# équipement} other {# équipements}}",
       "netEmpty": "Plus aucun équipement de la carte n’est sur ce réseau.",
@@ -3074,7 +3072,6 @@
       "supposedAmong": "Supposé : son adresse MAC est apprise sur ce port avec {count, plural, one {# autre} other {# autres}}, il peut donc y avoir quelque chose entre les deux.",
       "supposedBeyond": "Supposé : son adresse MAC est apprise sur un port qui mène ici.",
       "tooMany": "Il y a déjà {count} cartes : supprimez-en une d’abord.",
-      "path": "Chemin",
       "pathFrom": "De",
       "pathTo": "Vers",
       "pathStart": "Un équipement",
@@ -3102,7 +3099,6 @@
       "pathUnasked": "{device} n’est pas une cible : ses routes ne sont pas demandées.",
       "pathUnread": "{device} n’a pas pu répondre : {why}",
       "pathCut": "Suivi à travers {count} équipements, pas au-delà.",
-      "shape": "Forme :",
       "shapeOrganic": "Organique",
       "shapeStar": "Étoile",
       "shapeTree": "Arbre",
@@ -3152,7 +3148,6 @@
       "realSpeedHint": "Quand le lien porte moins que son port ne le pourrait, comme un abonnement à 100 Mbit/s derrière un port à 1 Gbit/s. Vide, la vitesse du port est prise.",
       "realSpeedWrong": "Un nombre de mégabits par seconde est attendu.",
       "hot": "Points chauds",
-      "hotTip": "Les liens les plus proches de leur limite.",
       "hotHint": "Les plus chargés d’abord, et avant eux ceux qui perdent des paquets : un port en jette quand il en arrive plus qu’il ne peut en envoyer. Le pic est la plus haute part lue depuis que le trafic de cette carte est affiché.",
       "hotNone": "Aucun lien ne dépasse la moitié de sa vitesse.",
       "peak": "pic {use} à {time}",
@@ -3356,7 +3351,6 @@
       "machineAnswers": "répond",
       "machineMute": "ne répond pas",
       "by": {
-        "title": "Regrouper par :",
         "network": "Réseau IP",
         "site": "Site",
         "vlan": "VLAN",
@@ -3403,7 +3397,6 @@
       "networksPick": "Appuyez sur un réseau pour voir tous ses équipements.",
       "networksHalo": "Halo : son réseau IP",
       "byEnds": "Ce qui se regroupe ainsi est replié dans les switchs ici",
-      "foldTitle": "Replier",
       "foldHint": "Dessine un groupe comme une seule bulle, avec le nombre de ses équipements et leur état. Double-cliquez sur une bulle, ou sur le nom de son groupe, pour l’ouvrir ou la replier. F9 fait de même avec le groupe choisi, Maj+F9 avec tous.",
       "foldAll": "Replier tous les groupes",
       "foldSound": "Replier les groupes où tout va bien",
@@ -3481,7 +3474,6 @@
       },
       "view": {
         "title": "Vues",
-        "hint": "Des façons de regarder la carte, une par question. Une vue change ce qui est dessiné et ce qui regroupe les équipements, jamais les équipements eux-mêmes, et chaque regroupement garde ses places.",
         "whole": "Vue d’ensemble",
         "wholeHint": "Tous les équipements, par réseau",
         "infra": "Infrastructure",
@@ -3515,7 +3507,6 @@
       },
       "window": {
         "detach": "Fenêtre à part",
-        "hint": "Met la carte dans sa propre fenêtre, pour un autre écran ou un affichage mural. Elle garde vos réglages, et fermer la fenêtre la ramène ici.",
         "away": "« {map} » est dans sa propre fenêtre",
         "show": "L’afficher",
         "back": "La ramener ici",
@@ -3524,6 +3515,28 @@
         "tools": "Afficher la barre d’outils",
         "full": "Plein écran",
         "windowed": "Quitter le plein écran"
+      },
+      "bar": {
+        "look": "Affichage",
+        "lookTip": "Comment la carte est dessinée : une vue toute prête, ce qui rassemble les équipements, la forme.",
+        "study": "Analyser",
+        "studyTip": "Le chemin vers une adresse, ce qui ne va pas, et ce dont dépend le réseau.",
+        "moreTip": "Export, fenêtre à part, réglages de la carte",
+        "group": "Regrouper par",
+        "shape": "Forme",
+        "core": "Infrastructure seule",
+        "coreHint": "Les switchs et les routeurs, sans ce qui y est branché",
+        "joinHint": "Un seul fil entre deux groupes",
+        "fold": "Replier les groupes",
+        "foldHint": "Une bulle par groupe",
+        "details": "Détails",
+        "path": "Chemin…",
+        "pathHint": "D’un équipement à un autre",
+        "problemsHint": "Ce qui ne répond pas, et les alertes : F8 passe de l’un à l’autre",
+        "hotHint": "Les liens les plus chargés, et ceux qui perdent des paquets",
+        "askHint": "À propos de ce qui est affiché",
+        "windowHint": "Pour un autre écran, ou un affichage mural",
+        "setupHint": "Son nom, ses équipements, son image de fond"
       }
     },
     "simnet": {

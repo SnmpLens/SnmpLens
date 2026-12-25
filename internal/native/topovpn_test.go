@@ -108,7 +108,7 @@ func openTunnels(t *testing.T) (*shell, *topoPage) {
 	s.settle("the targets", func() bool { return len(p.targets) == 6 })
 	s.push(&p.refresh)
 	s.settle("the map", func() bool { return p.reading == nil && len(p.graph.Links) == 2 && !p.stale })
-	s.push(&p.relayout)
+	s.fromPanel(p, panelLook, &p.relayout)
 	s.frame()
 	return s, p
 }
@@ -128,11 +128,10 @@ func (s *shell) layerOn(p *topoPage) { s.withLayer(p, layers.VPN) }
 // withLayer switches a layer of the map on, and waits for what it says.
 func (s *shell) withLayer(p *topoPage, layer string) {
 	s.t.Helper()
-	if p.board != boardLayers {
-		s.push(&p.layers.toggle)
-		s.frame()
-	}
+	p.openPanel(panelLayers)
+	s.frame()
 	s.tick(p.layers.on[layer])
+	p.openBoard(boardLayers) // what it found
 	s.settle("the layer "+layer, func() bool {
 		return p.layers.stop == nil && !p.layers.read[layerOf{p.shown().ID, layer}].IsZero() && !p.stale
 	})
@@ -174,7 +173,8 @@ func TestTheVPNLayerOfAMap(t *testing.T) {
 		}
 	}
 	// What is not a device is not counted as one.
-	s.wants("6 devices, 2 links", "3 VPN tunnels up", "1 VPN up in part", "1 VPN down", "3 remote users", "192.0.2.80", "hq-fw — brest-rtr")
+	s.wants("6 devices, 2 links", "1 VPN down", "3 remote users", "192.0.2.80", "hq-fw — brest-rtr")
+	s.panelWants(p, panelLayers, "3 VPN tunnels up", "1 VPN up in part", "1 VPN down")
 	if n := p.toFollow(); n != 0 {
 		t.Errorf("%d neighbours to follow: a gateway is none", n)
 	}
@@ -199,6 +199,8 @@ func TestTheVPNLayerOfAMap(t *testing.T) {
 
 	// Off, nothing of it is left, nor asked.
 	calls = len(s.app.netCalls())
+	p.openPanel(panelLayers)
+	s.frame()
 	s.tick(p.layers.on[layers.VPN])
 	s.frame()
 	s.frame()
@@ -277,7 +279,7 @@ func TestWhatATunnelCarries(t *testing.T) {
 	s, p := openTunnels(t)
 	s.app.counted = counting(func(string, int) (float64, float64) { return -1, -1 })
 	s.layerOn(p)
-	s.push(&p.flow.toggle)
+	s.fromPanel(p, panelLayers, &p.flow.toggle)
 	p.layers.read[layerOf{p.shown().ID, layers.VPN}] = time.Now().Add(-time.Hour)
 	key := "v:" + hqNode + "|" + lyonNode
 	s.settle("the rates", func() bool {
@@ -304,7 +306,7 @@ func TestAPathThroughATunnelOfTheMap(t *testing.T) {
 		"10.0.0.1": {way("10.0.0.0/24", "", "lan"), way("0.0.0.0/0", "198.51.100.254", "wan")},
 		"10.1.0.1": {way("10.1.0.0/24", "", "Gi0/1"), way("0.0.0.0/0", "203.0.113.254", "Gi0/0")},
 	}
-	s.push(&p.trace.toggle)
+	s.fromPanel(p, panelStudy, &p.trace.toggle)
 	s.path(p, "hq-fw", "10.1.0.77")
 	if ends := p.trace.path.Ends(); ends[0].Ways[0].End != routes.Leaves {
 		t.Fatalf("without the layer: %+v", ends)

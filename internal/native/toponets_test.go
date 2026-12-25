@@ -200,7 +200,9 @@ func TestADeviceIsFoundOnTheMap(t *testing.T) {
 	}
 	p.find.SetText("seventh")
 	s.frame()
-	s.wants("2 found")
+	if _, found := s.u.lookedFor(); len(found) != 2 {
+		t.Errorf("found %v", found)
+	}
 	s.gtx.Execute(key.FocusCmd{Tag: &p.find})
 	s.frame()
 	s.press(key.NameReturn, 0)
@@ -248,7 +250,7 @@ func TestNeighboursAreFollowedFromTheMap(t *testing.T) {
 	}
 	p.every.Choose(0)
 	s.frame()
-	s.push(&p.setup)
+	s.fromPanel(p, panelMore, &p.setup)
 	p.depth.Choose(everyHop)
 	s.frame()
 	s.wants("As far as they go", "At most 500 devices.")
@@ -310,7 +312,7 @@ func TestAMapMoves(t *testing.T) {
 
 	// Without animation, at once.
 	p.doc.Still = true
-	s.push(&p.relayout)
+	s.fromPanel(p, panelLook, &p.relayout)
 	if len(m.from)+len(m.born)+len(m.gone) != 0 {
 		t.Errorf("still, and moving: %+v", m)
 	}
@@ -345,6 +347,8 @@ func TestALinkIsSupposedFromTheSwitchesTables(t *testing.T) {
 	if l := p.graph.Links[0]; !l.Supposed || l.A != coreNode || l.B != accessNode || s.app.tables != 1 {
 		t.Fatalf("%+v, the tables asked for %d times", l, s.app.tables)
 	}
+	p.openPanel(panelLayers)
+	s.frame()
 	s.wants("supposed from the MAC tables")
 	if strings.Contains(s.drawn(), "reported by one end only") {
 		t.Error("a supposed link is said to be reported")
@@ -394,7 +398,7 @@ func TestALinkIsSupposedFromTheSwitchesTables(t *testing.T) {
 	s.app.seen = alone
 	s.app.netMu.Unlock()
 	p.seen["10.0.0.5"].Behind = &topology.Behind{Switch: "10.0.0.1", Port: "Gi1/0/7"}
-	s.push(&p.setup)
+	s.fromPanel(p, panelMore, &p.setup)
 	s.tick(&p.tables)
 	s.frame()
 	asked := s.app.tables

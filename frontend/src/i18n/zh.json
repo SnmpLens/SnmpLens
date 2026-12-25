@@ -3011,7 +3011,6 @@
       "rowsReadOf": "{device} 上有 {count} 行。其他每台设备各有自己的行。"
     },
     "map": {
-      "choose": "地图：",
       "first": "网络",
       "numbered": "地图 {number}",
       "setup": "地图设置",
@@ -3052,7 +3051,6 @@
       "find": "查找设备…",
       "follow": "{count, plural, other {跟踪 # 个邻居}}",
       "followHint": "向给出地址的邻居查询它们自己的邻居：再远一跳。",
-      "found": "{count, plural, =0 {未找到} other {找到 # 个}}",
       "help": "拖动设备或分组可移动它，其他会让出位置；拖动背景，或用右键拖动，可移动地图；滚动可缩放。点击设备、链路或分组可查看详细信息；右键点击可查看可用的操作。",
       "netDevices": "{count, plural, other {# 台设备}}",
       "netEmpty": "地图上已没有设备位于此网络。",
@@ -3074,7 +3072,6 @@
       "supposedAmong": "推测：此端口上除它的 MAC 地址外还学习到 {count} 个其他地址，因此两者之间可能还有其他设备。",
       "supposedBeyond": "推测：它的 MAC 地址是在通往此处的端口上学习到的。",
       "tooMany": "已有 {count} 张地图：请先删除一张。",
-      "path": "路径",
       "pathFrom": "从",
       "pathTo": "到",
       "pathStart": "一台设备",
@@ -3102,7 +3099,6 @@
       "pathUnasked": "{device} 不是目标，不询问它的路由。",
       "pathUnread": "无法询问 {device}：{why}",
       "pathCut": "已跟踪 {count} 台设备，不再继续。",
-      "shape": "形状：",
       "shapeOrganic": "自然",
       "shapeStar": "放射形",
       "shapeTree": "树形",
@@ -3152,7 +3148,6 @@
       "realSpeedHint": "当链路的速度低于其端口时填写，例如 1 Gbit/s 端口后面的 100 Mbit/s 线路。留空则使用端口的速度。",
       "realSpeedWrong": "请输入数字，单位为 Mbit/s。",
       "hot": "满载链路",
-      "hotTip": "最接近满载的链路。",
       "hotHint": "最满的排在前面，丢弃数据包的链路排在最前：当到达的数据多于端口能发送的数据时，端口就会丢弃。最高值是自显示此地图的流量以来读取到的最高比例。",
       "hotNone": "没有链路超过一半。",
       "peak": "最高 {use}，{time}",
@@ -3356,7 +3351,6 @@
       "machineAnswers": "有应答",
       "machineMute": "无应答",
       "by": {
-        "title": "分组方式：",
         "network": "IP 网络",
         "site": "站点",
         "vlan": "VLAN",
@@ -3403,7 +3397,6 @@
       "networksPick": "点击某个网络可查看其所有设备。",
       "networksHalo": "光环：所在 IP 网络",
       "byEnds": "按此方式分组的设备在此视图中已收入交换机",
-      "foldTitle": "折叠",
       "foldHint": "将一个分组画为一个气泡，显示其设备数量和状态。双击气泡或分组名称即可展开或折叠。F9 对所选分组执行相同操作，Shift+F9 对所有分组。",
       "foldAll": "折叠所有分组",
       "foldSound": "折叠一切正常的分组",
@@ -3481,7 +3474,6 @@
       },
       "view": {
         "title": "视图",
-        "hint": "查看拓扑图的不同方式，每种对应一个问题。视图只改变绘制内容和分组依据，不改变设备本身，每种分组都保留各自的布局。",
         "whole": "总览",
         "wholeHint": "所有设备，按网络分组",
         "infra": "基础设施",
@@ -3515,7 +3507,6 @@
       },
       "window": {
         "detach": "独立窗口",
-        "hint": "在独立窗口中显示拓扑图，适合其他屏幕或墙面显示。设置保持不变，关闭窗口后返回此处。",
         "away": "“{map}”正在独立窗口中显示",
         "show": "显示窗口",
         "back": "移回此处",
@@ -3524,6 +3515,28 @@
         "tools": "显示工具栏",
         "full": "全屏",
         "windowed": "退出全屏"
+      },
+      "bar": {
+        "look": "显示",
+        "lookTip": "拓扑图的绘制方式：现成视图、设备分组依据和形状。",
+        "study": "分析",
+        "studyTip": "到某个地址的路径、存在的问题以及网络的依赖关系。",
+        "moreTip": "导出、独立窗口、拓扑图设置",
+        "group": "分组依据",
+        "shape": "形状",
+        "core": "仅基础设施",
+        "coreHint": "只显示交换机和路由器，不显示所连接的设备",
+        "joinHint": "两个分组之间只画一条线",
+        "fold": "折叠分组",
+        "foldHint": "每个分组显示为一个点",
+        "details": "详情",
+        "path": "路径…",
+        "pathHint": "从一台设备到另一台设备",
+        "problemsHint": "无应答的设备和告警：按 F8 依次查看",
+        "hotHint": "最接近上限的链路和丢包的链路",
+        "askHint": "关于当前显示的内容",
+        "windowHint": "用于另一块屏幕或墙面显示",
+        "setupHint": "名称、设备、背景图片"
       }
     },
     "simnet": {

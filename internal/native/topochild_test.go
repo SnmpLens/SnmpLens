@@ -123,7 +123,7 @@ func TestAPartOfAMapIsAMap(t *testing.T) {
 	}
 
 	// A part of the part, and all of them gone with the whole.
-	s.push(&p.setup)
+	s.fromPanel(p, panelMore, &p.setup)
 	s.push(&p.add)
 	other := p.shown()
 	p.showMap(m)

@@ -40,6 +40,9 @@ type ButtonStyle struct {
 	Disabled bool
 	// Active draws a toggle's on state, as .active does.
 	Active bool
+	// InBar is as high as what stands in a bar of one line, and Halved the first
+	// half of a button whose other half is a Select.
+	InBar, Halved bool
 }
 
 // Button is a button of the kind given.
@@ -56,6 +59,8 @@ func (b ButtonStyle) WithIcon(name string) ButtonStyle { b.Icon = name; return b
 func (b ButtonStyle) Smaller() ButtonStyle             { b.Small = true; return b }
 func (b ButtonStyle) Off(disabled bool) ButtonStyle    { b.Disabled = disabled; return b }
 func (b ButtonStyle) On(active bool) ButtonStyle       { b.Active = active; return b }
+func (b ButtonStyle) Tall() ButtonStyle                { b.InBar = true; return b }
+func (b ButtonStyle) Half() ButtonStyle                { b.Halved = true; return b }
 
 // colours are the fill, the border and the text, as the pointer finds it.
 func (b ButtonStyle) colours() (bg, border, fg color.NRGBA) {
@@ -135,15 +140,24 @@ func (b ButtonStyle) draw(gtx C) D {
 		return layout.Flex{Alignment: layout.Middle}.Layout(gtx, children...)
 	})
 	call := m.Stop()
+	inner := dims.Size
+	if high := gtx.Dp(BarHeight); b.InBar && inner.Y < high {
+		if dims.Size.Y = high; b.Label == "" {
+			dims.Size.X = max(inner.X, high)
+		}
+	}
 	r := image.Rectangle{Max: dims.Size}
 	radius := gtx.Dp(4)
-	if bg.A > 0 {
+	switch {
+	case bg.A > 0 && b.Halved:
+		fillHalf(gtx, bg, r, radius, true)
+	case bg.A > 0:
 		Fill(gtx, bg, r, radius)
 	}
 	if border.A > 0 {
 		Outline(gtx, border, r, radius, gtx.Dp(1))
 	}
-	call.Add(gtx.Ops)
+	middle(gtx, call, inner, dims.Size)
 	if gtx.Focused(b.click) {
 		FocusRing(gtx, b.th, dims.Size, radius)
 	}

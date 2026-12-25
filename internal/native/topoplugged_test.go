@@ -94,7 +94,8 @@ func TestTheMachinesLayer(t *testing.T) {
 	if got := p.drawnMachines()[floorB]; len(got) != 10 || p.lit == nil || !p.lit.nodes[floorB] || p.lit.nodes[floorA] {
 		t.Fatalf("lit: %d, %+v", len(got), p.lit)
 	}
-	s.wants("sw-b: 10 machines around it", "machine plugged in")
+	s.wants("sw-b: 10 machines around it")
+	s.panelWants(p, panelLayers, "machine plugged in")
 	if svg := s.u.svgOf(c, ""); strings.Count(svg, "· Fa0/9</title>") != 9 {
 		t.Error("the file does not have them")
 	}

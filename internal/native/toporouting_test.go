@@ -79,7 +79,8 @@ func TestTheRoutingLayer(t *testing.T) {
 		t.Errorf("one that is down: %v", col)
 	}
 	s.wants(fmt.Sprintf("%d devices, %d links", devices, cables), "OSPF · area 0", "BGP · AS 64500", "10.0.0.254", "VRRP · rtr answers", "BGP · down: Active",
-		"OSPF: 1 session", "BGP: 1 session", "1 session down", "VRRP active", "VRRP standby")
+		"1 session down", "VRRP active", "VRRP standby")
+	s.panelWants(p, panelLayers, "OSPF: 1 session", "BGP: 1 session", "1 session down")
 
 	s.push(p.layers.rows["routing ospf 0.0.0.0"])
 	s.frame()

@@ -155,7 +155,7 @@ func TestAllTheGroupsAreFolded(t *testing.T) {
 	if got := foldMarks(p.countOf(p.folds[foldID(bad)].ids)); len(got) != 1 || got[0].text != "1" || got[0].state != mapAlerted {
 		t.Errorf("what is wrong in %s is said %+v", bad, got)
 	}
-	s.push(&p.relayout)
+	s.fromPanel(p, panelLook, &p.relayout)
 	s.frame()
 	s.press(key.NameF9, key.ModShift)
 	s.frame()

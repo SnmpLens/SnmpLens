@@ -3011,7 +3011,6 @@
       "rowsReadOf": "{count, plural, one {# Zeile} other {# Zeilen}} auf {device}. Jedes andere Gerät hat seine eigenen."
     },
     "map": {
-      "choose": "Karte:",
       "first": "Netzwerk",
       "numbered": "Karte {number}",
       "setup": "Karteneinstellungen",
@@ -3052,7 +3051,6 @@
       "find": "Gerät suchen…",
       "follow": "{count, plural, one {# Nachbarn folgen} other {# Nachbarn folgen}}",
       "followHint": "Fragt die Nachbarn, die ihre Adresse angegeben haben, nach ihren eigenen Nachbarn: einen Sprung weiter.",
-      "found": "{count, plural, =0 {keines gefunden} one {# gefunden} other {# gefunden}}",
       "help": "Ziehen Sie ein Gerät oder eine Gruppe, um sie zu verschieben, die anderen machen Platz; ziehen Sie den Hintergrund oder mit der rechten Taste, um die Karte zu verschieben; Mausrad zum Zoomen. Klicken Sie auf ein Gerät, eine Verbindung oder eine Gruppe für mehr; Rechtsklick für das, was damit getan werden kann.",
       "netDevices": "{count, plural, one {# Gerät} other {# Geräte}}",
       "netEmpty": "Kein Gerät der Karte ist mehr in diesem Netz.",
@@ -3074,7 +3072,6 @@
       "supposedAmong": "Vermutet: Seine MAC-Adresse ist an diesem Port zusammen mit {count, plural, one {# anderen} other {# anderen}} gelernt, es kann also etwas dazwischen liegen.",
       "supposedBeyond": "Vermutet: Seine MAC-Adresse ist an einem Port gelernt, der hierher führt.",
       "tooMany": "Es gibt bereits {count} Karten: Löschen Sie zuerst eine.",
-      "path": "Weg",
       "pathFrom": "Von",
       "pathTo": "Nach",
       "pathStart": "Ein Gerät",
@@ -3102,7 +3099,6 @@
       "pathUnasked": "{device} ist kein Ziel: Seine Routen werden nicht abgefragt.",
       "pathUnread": "{device} konnte nicht gefragt werden: {why}",
       "pathCut": "Über {count} Geräte verfolgt, nicht weiter.",
-      "shape": "Form:",
       "shapeOrganic": "Organisch",
       "shapeStar": "Stern",
       "shapeTree": "Baum",
@@ -3152,7 +3148,6 @@
       "realSpeedHint": "Wenn die Verbindung weniger trägt, als ihr Port könnte, etwa ein Anschluss mit 100 Mbit/s hinter einem Port mit 1 Gbit/s. Leer gilt die Geschwindigkeit des Ports.",
       "realSpeedWrong": "Erwartet wird eine Zahl in Megabit pro Sekunde.",
       "hot": "Engpässe",
-      "hotTip": "Die Verbindungen, die ihrer Grenze am nächsten sind.",
       "hotHint": "Die vollsten zuerst, und davor jene, die Pakete verwerfen: Ein Port tut das, wenn mehr ankommt, als er weitersenden kann. Die Spitze ist der höchste Anteil, der gelesen wurde, seit der Verkehr dieser Karte angezeigt wird.",
       "hotNone": "Keine Verbindung ist mehr als halb voll.",
       "peak": "Spitze {use} um {time}",
@@ -3356,7 +3351,6 @@
       "machineAnswers": "antwortet",
       "machineMute": "antwortet nicht",
       "by": {
-        "title": "Gruppieren nach:",
         "network": "IP-Netz",
         "site": "Standort",
         "vlan": "VLAN",
@@ -3403,7 +3397,6 @@
       "networksPick": "Drücken Sie auf ein Netz, um alle seine Geräte zu sehen.",
       "networksHalo": "Hof: sein IP-Netz",
       "byEnds": "Was so gruppiert wird, ist hier in den Switches zusammengefaltet",
-      "foldTitle": "Einklappen",
       "foldHint": "Zeichnet eine Gruppe als eine einzige Blase mit der Anzahl ihrer Geräte und deren Zustand. Doppelklicken Sie auf eine Blase oder auf den Namen ihrer Gruppe, um sie zu öffnen oder einzuklappen. F9 tut dasselbe mit der gewählten Gruppe, Umschalt+F9 mit allen.",
       "foldAll": "Alle Gruppen einklappen",
       "foldSound": "Gruppen ohne Problem einklappen",
@@ -3481,7 +3474,6 @@
       },
       "view": {
         "title": "Ansichten",
-        "hint": "Arten, die Karte zu betrachten, eine für jede Frage. Eine Ansicht ändert, was gezeichnet wird und wonach die Geräte gruppiert sind, nie die Geräte selbst, und jede Gruppierung behält ihre Plätze.",
         "whole": "Gesamtansicht",
         "wholeHint": "Alle Geräte, nach Netz",
         "infra": "Infrastruktur",
@@ -3515,7 +3507,6 @@
       },
       "window": {
         "detach": "Eigenes Fenster",
-        "hint": "Öffnet die Karte in einem eigenen Fenster, für einen anderen Bildschirm oder eine Wandanzeige. Die Einstellungen bleiben, und beim Schließen kehrt sie zurück.",
         "away": "„{map}“ ist in einem eigenen Fenster",
         "show": "Anzeigen",
         "back": "Hierher zurückholen",
@@ -3524,6 +3515,28 @@
         "tools": "Werkzeugleiste einblenden",
         "full": "Vollbild",
         "windowed": "Vollbild verlassen"
+      },
+      "bar": {
+        "look": "Ansicht",
+        "lookTip": "Wie die Karte gezeichnet wird: eine fertige Ansicht, was die Geräte zusammenfasst, die Form.",
+        "study": "Analysieren",
+        "studyTip": "Der Weg zu einer Adresse, was nicht stimmt und wovon das Netzwerk abhängt.",
+        "moreTip": "Export, eigenes Fenster, Einstellungen der Karte",
+        "group": "Gruppieren nach",
+        "shape": "Form",
+        "core": "Nur Infrastruktur",
+        "coreHint": "Switches und Router, ohne das, was daran angeschlossen ist",
+        "joinHint": "Eine einzige Linie zwischen zwei Gruppen",
+        "fold": "Gruppen einklappen",
+        "foldHint": "Eine Blase je Gruppe",
+        "details": "Details",
+        "path": "Weg…",
+        "pathHint": "Von einem Gerät zu einem anderen",
+        "problemsHint": "Was nicht antwortet, und die Alarme: F8 geht zum nächsten",
+        "hotHint": "Die am stärksten ausgelasteten Links und solche, die Pakete verlieren",
+        "askHint": "Zu dem, was angezeigt wird",
+        "windowHint": "Für einen anderen Bildschirm oder eine Wandanzeige",
+        "setupHint": "Name, Geräte, Hintergrundbild"
       }
     },
     "simnet": {

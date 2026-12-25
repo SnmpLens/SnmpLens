@@ -265,6 +265,34 @@ func (u *ui) wayParts(word string, f traffic.Flow) []func(C) D {
 	return parts
 }
 
+// mapLoads is how many links there are, of how many the traffic is known, and how many
+// are busy, nearly full or losing packets.
+type mapLoads struct{ cables, known, busy, full, losing int }
+
+func (p *topoPage) loads() (n mapLoads) {
+	rates := p.ratesNow()
+	for i := range rates {
+		r := &rates[i]
+		if !p.graph.Links[i].Wired() {
+			continue
+		}
+		n.cables++
+		if !r.known {
+			continue
+		}
+		n.known++
+		switch use := r.use(); {
+		case r.drops() >= dropsFrom:
+			n.losing++
+		case use >= fullUse:
+			n.full++
+		case use >= busyUse:
+			n.busy++
+		}
+	}
+	return n
+}
+
 // trafficLegend says what is read of the links, and what the colours mean, of
 // those there are.
 func (u *ui) trafficLegend(legend func(mark func(gtx C) D, text string) func(C) D) []func(C) D {
@@ -274,27 +302,7 @@ func (u *ui) trafficLegend(legend func(mark func(gtx C) D, text string) func(C) 
 	if !p.shown().Traffic || len(p.graph.Links) == 0 {
 		return nil
 	}
-	rates := p.ratesNow()
-	known, busy, full, losing, cables := 0, 0, 0, 0, 0
-	for i := range rates {
-		r := &rates[i]
-		if !p.graph.Links[i].Wired() {
-			continue
-		}
-		cables++
-		if !r.known {
-			continue
-		}
-		known++
-		switch use := r.use(); {
-		case r.drops() >= dropsFrom:
-			losing++
-		case use >= fullUse:
-			full++
-		case use >= busyUse:
-			busy++
-		}
-	}
+	n := p.loads()
 	mark := func(use float64) func(gtx C) D {
 		return func(gtx C) D {
 			w, h, k := gtx.Dp(22), gtx.Dp(16), p.dp
@@ -304,27 +312,21 @@ func (u *ui) trafficLegend(legend func(mark func(gtx C) D, text string) func(C) 
 	}
 	var out []func(C) D
 	switch {
-	case known > 0:
-		out = append(out, legend(mark(busyUse-1), tr.T("native.map.trafficRead", "count", known, "total", cables, "time", p.flow.at.Format("15:04:05"))))
+	case n.known > 0:
+		out = append(out, legend(mark(busyUse-1), tr.T("native.map.trafficRead", "count", n.known, "total", n.cables, "time", p.flow.at.Format("15:04:05"))))
 	case p.flow.stop != nil || p.reading != nil || !p.flow.next.IsZero() && len(p.flow.rates) > 0 && p.flow.next.Sub(p.flow.at) <= trafficFirst:
 		out = append(out, th.Label(13, c.Muted, tr.T("native.map.trafficWaiting")).Layout)
 	default:
 		out = append(out, th.Label(13, c.Muted, tr.T("native.map.trafficNone")).Layout)
 	}
-	if busy > 0 {
-		out = append(out, legend(mark(busyUse), tr.T("native.map.trafficBusy", "count", busy)))
+	if n.busy > 0 {
+		out = append(out, legend(mark(busyUse), tr.T("native.map.trafficBusy", "count", n.busy)))
 	}
-	if full > 0 {
-		out = append(out, legend(mark(fullUse), tr.T("native.map.trafficFull", "count", full)))
+	if n.full > 0 {
+		out = append(out, legend(mark(fullUse), tr.T("native.map.trafficFull", "count", n.full)))
 	}
-	if losing > 0 {
-		out = append(out, legend(mark(fullUse), tr.T("native.map.trafficDrops", "count", losing)))
-	}
-	if known > 0 {
-		out = append(out, func(gtx C) D {
-			return th.Tip(&p.flow.hotTip, tr.T("native.map.hotTip")).Layout(gtx,
-				th.Button(&p.flow.hot, kit.Tertiary, tr.T("native.map.hot")).WithIcon("trending-up").On(p.board == boardLoad).Smaller().Layout)
-		})
+	if n.losing > 0 {
+		out = append(out, legend(mark(fullUse), tr.T("native.map.trafficDrops", "count", n.losing)))
 	}
 	return out
 }
@@ -470,6 +472,7 @@ func (u *ui) loadUpdate(gtx C) {
 	p := &u.network.topo
 	t := &p.flow
 	if t.hot.Clicked(gtx) {
+		p.setTraffic(true) // which it is about
 		p.showBoard(boardLoad)
 	}
 	if !p.shown().Traffic && p.board == boardLoad {

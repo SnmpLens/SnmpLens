@@ -65,7 +65,6 @@ type mapTraffic struct {
 
 	hot     widget.Clickable
 	hotRows map[string]*widget.Clickable
-	hotTip  kit.Tip
 	// The link described: its real speed as it is written, and what is asked
 	// of it.
 	speedOf            string

@@ -1,6 +1,7 @@
 package native
 
 import (
+	"image"
 	"slices"
 	"strings"
 	"testing"
@@ -14,16 +15,16 @@ import (
 	"SnmpLens/internal/native/kit"
 )
 
-// above is the size of each part of the toolbar and of the legend, in order:
-// the same twice, and nothing over the map moved.
+// above is the size of the toolbar, of its panels' buttons and of the line under the
+// map: the same twice, and nothing around the map moved.
 func (s *shell) above() []D {
 	var out []D
 	gtx := layout.Context{Ops: new(op.Ops), Metric: unit.Metric{PxPerDp: 1, PxPerSp: 1}, Constraints: layout.Constraints{Max: s.size}, Now: time.Now()}
-	for _, w := range []layout.Widget{s.u.mapToolbar, s.u.mapLegend} {
+	for _, w := range []layout.Widget{s.u.mapToolbar, s.u.mapStatus} {
 		out = append(out, w(gtx))
 	}
-	for _, w := range s.u.legendParts(false) {
-		out = append(out, w(gtx))
+	for _, b := range s.u.panelButtons(barFits[0]) {
+		out = append(out, D{Size: image.Pt(b.Width(gtx), 0)})
 	}
 	return out
 }
@@ -37,7 +38,7 @@ func TestNothingMovesWhileAMapIsRead(t *testing.T) {
 	same := func(what string) {
 		t.Helper()
 		if now := s.above(); !slices.Equal(still, now) {
-			t.Errorf("%s: the toolbar and the legend were\n%v and are\n%v", what, still, now)
+			t.Errorf("%s: the toolbar and the line under the map were\n%v and are\n%v", what, still, now)
 		}
 	}
 	s.app.netMu.Lock() // nothing answers
@@ -65,7 +66,6 @@ func TestNothingMovesWhileAMapIsRead(t *testing.T) {
 	}
 	same("a round asked for")
 	s.wants("Asking the devices")
-	before = p.round
 	s.push(&p.stop)
 	if p.reading != nil {
 		t.Error("it goes on")

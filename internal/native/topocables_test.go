@@ -54,7 +54,7 @@ func openFloor(t *testing.T, said func(device string) layers.Said) (*shell, *top
 	s.settle("the targets", func() bool { return len(p.targets) == len(seen) })
 	s.push(&p.refresh)
 	s.settle("the map", func() bool { return p.reading == nil && len(p.graph.Links) == len(floorCables) && !p.stale })
-	s.push(&p.relayout)
+	s.fromPanel(p, panelLook, &p.relayout)
 	s.frame()
 	return s, p
 }
@@ -144,7 +144,7 @@ func TestTheCablingLayer(t *testing.T) {
 	p.choose(chosen{link: linkKey(l)})
 	s.frame()
 	s.wants("2 links as one, 20 Gbit/s · fibre", "As core says it", "As sw-a says it", "SFP-10G-SR", "in Po1", "in Trk1", "full duplex")
-	s.push(&p.layers.toggle)
+	p.openBoard(boardLayers)
 	s.frame()
 	s.push(p.layers.rows["link "+linkKey(p.graph.Links[served])])
 	s.frame()
@@ -160,7 +160,7 @@ func TestTheCablingLayer(t *testing.T) {
 	}
 
 	// Off, the map is as it was.
-	s.push(&p.layers.toggle)
+	p.openPanel(panelLayers)
 	s.frame()
 	s.tick(p.layers.on[layers.Links])
 	s.frame()

@@ -122,7 +122,7 @@ func TestTheVLANLayer(t *testing.T) {
 
 	// Off, what was lit is let go of.
 	press()
-	s.push(&p.layers.toggle)
+	p.openPanel(panelLayers)
 	s.frame()
 	s.tick(p.layers.on[layers.Vlans])
 	s.frame()

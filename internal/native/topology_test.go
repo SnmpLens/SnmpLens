@@ -95,7 +95,7 @@ func TestANetworkIsMapped(t *testing.T) {
 		t.Fatalf("before anything is read: %+v, asked %q", p.states(), s.app.netCalls())
 	}
 	s.wants("core", "10.0.0.5", "Not read yet: Refresh asks the devices.")
-	s.push(&p.setup)
+	s.fromPanel(p, panelMore, &p.setup)
 	p.depth.Choose(2)
 	s.frame()
 	s.push(&p.refresh)
@@ -103,7 +103,7 @@ func TestANetworkIsMapped(t *testing.T) {
 	if got := s.app.netCalls(); len(got) != 1 || got[0] != "map 10.0.0.1,10.0.0.5 hh links" {
 		t.Errorf("asked %q", got)
 	}
-	s.push(&p.setup)
+	s.fromPanel(p, panelMore, &p.setup)
 	want := map[string]mapState{coreNode: mapAnswers, accessNode: mapAnswers, phoneNode: mapHeard}
 	if got := p.states(); len(got) != 3 || got[coreNode] != want[coreNode] || got[accessNode] != want[accessNode] || got[phoneNode] != want[phoneNode] {
 		t.Errorf("states %v, want %v", got, want)
@@ -176,11 +176,11 @@ func TestANetworkIsMapped(t *testing.T) {
 		t.Errorf("a press beside the devices kept %q", p.selected)
 	}
 	put := *p.pos[coreNode]
-	s.push(&p.relayout)
+	s.fromPanel(p, panelLook, &p.relayout)
 	if *p.pos[coreNode] == put {
 		t.Error("laid out again, and the core stayed where it was put")
 	}
-	s.push(&p.undo)
+	s.fromPanel(p, panelLook, &p.undo)
 	if *p.pos[coreNode] != put || p.before != nil {
 		t.Errorf("undone: at %+v, was put at %+v", *p.pos[coreNode], put)
 	}
@@ -247,7 +247,8 @@ func TestAMapIsReadAgain(t *testing.T) {
 	}
 	p.selected = accessNode
 	s.frame()
-	s.wants("access-01", "Does not answer", "request timeout", "Last answer:", "1 not answering", "lost link")
+	s.wants("access-01", "Does not answer", "request timeout", "Last answer:", "1 not answering")
+	s.panelWants(p, panelLayers, "lost link")
 
 	again()
 	if got := calls(4); got[3] != "map 10.0.0.1,10.0.0.5  links" {
@@ -316,7 +317,7 @@ func TestAMapShowsWhatIsNotAcknowledged(t *testing.T) {
 func TestThereAreSeveralMaps(t *testing.T) {
 	s, p := openMap(t)
 	s.app.picture = "rack.png"
-	s.push(&p.setup)
+	s.fromPanel(p, panelMore, &p.setup)
 	s.settle("the pictures", func() bool { return slices.Contains(p.pictures, "rack.png") })
 	first := p.shown().ID
 	s.push(&p.add)

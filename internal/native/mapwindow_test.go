@@ -43,7 +43,7 @@ func besides(t *testing.T) (*asideShell, *topoPage) {
 	s.u.aside.begin = func(title string) { begun = title }
 	s.u.aside.raise = func() { w.raised++ }
 	s.frame()
-	s.push(&s.u.aside.detach)
+	s.fromPanel(p, panelMore, &s.u.aside.detach)
 	if s.frame(); !s.u.aside.open || begun != "Network — SnmpLens" {
 		t.Fatalf("opened as %q", begun)
 	}
@@ -85,8 +85,8 @@ func TestTheMapHasItsOwnWindow(t *testing.T) {
 		t.Error("the map is still in the tab")
 	}
 	node := p.graph.Nodes[0].ID
-	w.asidePush(&p.views.toggle)
-	if p.board != boardViews {
+	w.asidePush(&p.bar.opens[panelLook])
+	if !p.panelOpen(panelLook) {
 		t.Error("the toolbar does nothing in the window")
 	}
 	w.asidePush(&p.views.row("infra").open)
@@ -141,6 +141,7 @@ func TestWhatTheMapOpensIsInTheMainWindow(t *testing.T) {
 // at a time.
 func TestTheKeysOfTheMapsWindow(t *testing.T) {
 	w, p := besides(t)
+	w.asidePush(&p.bar.opens[panelMore])
 	w.asidePush(&p.out.toggle)
 	if !p.out.open {
 		t.Fatal("the export is not open")

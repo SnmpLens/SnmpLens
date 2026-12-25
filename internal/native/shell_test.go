@@ -346,6 +346,26 @@ func (s *shell) push(c *widget.Clickable) {
 	s.frame()
 }
 
+// fromPanel presses what one of the panels of the map's toolbar holds, and closes it.
+func (s *shell) fromPanel(p *topoPage, which barPanel, c *widget.Clickable) {
+	s.t.Helper()
+	p.openPanel(which)
+	s.frame()
+	s.push(c)
+	p.bar.pop.Close()
+	s.frame()
+}
+
+// panelWants opens one of these panels for what it says, and closes it.
+func (s *shell) panelWants(p *topoPage, which barPanel, texts ...string) {
+	s.t.Helper()
+	p.openPanel(which)
+	s.frame()
+	s.wants(texts...)
+	p.bar.pop.Close()
+	s.frame()
+}
+
 func (s *shell) click(x, y int) {
 	p := f32.Pt(float32(x), float32(y))
 	s.r.Queue(

@@ -313,13 +313,14 @@ type mapsState struct {
 	open, removing         bool
 	name                   widget.Editor
 	seeds                  targetPick
-	depth, picture, shape  kit.Select
-	by                     kit.Select
+	depth, picture         kit.Select
+	by, shape              kit.Choice
 	byTip                  kit.Tip
 	heard, moves           widget.Bool
 	tables                 widget.Bool
 	pictures               []string
 	refresh, stop          widget.Clickable
+	bar                    mapBar
 	relayout, undo         widget.Clickable
 	join                   widget.Clickable
 	joinTip                kit.Tip
@@ -471,6 +472,7 @@ func (u *ui) topoUpdate(gtx C, book *app.TargetBook) {
 		p.targets, p.labels, p.stale = targets, labels, true
 	}
 	p.takeBook(book)
+	u.barUpdate(gtx)
 	u.mapChoice(gtx)
 	if p.open {
 		u.mapSetupUpdate(gtx)
@@ -522,10 +524,10 @@ func (u *ui) topoUpdate(gtx C, book *app.TargetBook) {
 	if p.ack.Clicked(gtx) && n != nil {
 		u.acknowledgeDevice(n.ID)
 	}
-	if p.by.Update(gtx, len(mapGatherings)) {
+	if p.by.Update(gtx) {
 		p.showView(p.shown().Core, mapGatherings[p.by.Selected])
 	}
-	if shaped := p.shape.Update(gtx, len(mapShapes)); p.relayout.Clicked(gtx) || shaped {
+	if shaped := p.shape.Update(gtx); p.relayout.Clicked(gtx) || shaped {
 		p.layAnew()
 	}
 	if p.join.Clicked(gtx) {
@@ -603,6 +605,7 @@ func (u *ui) mapChoice(gtx C) {
 	}
 	if p.setup.Clicked(gtx) {
 		p.open = !p.open
+		p.bar.pop.Close()
 		if p.open {
 			u.listPictures("")
 		}

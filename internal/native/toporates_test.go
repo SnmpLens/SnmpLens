@@ -72,9 +72,9 @@ func TestTheTrafficOfTheLinks(t *testing.T) {
 	if p.ratesNow() != nil {
 		t.Error("read before it was asked for")
 	}
-	s.push(&p.flow.toggle)
+	s.fromPanel(p, panelLayers, &p.flow.toggle)
 	s.settle("the first reading", func() bool { return p.flow.stop == nil && len(p.flow.readings) > 0 })
-	s.wants("Traffic: the first rates are coming")
+	s.panelWants(p, panelLayers, "Traffic: the first rates are coming")
 	p.flow.next = time.Time{}
 	s.settle("the rates", func() bool { return p.flow.stop == nil && p.ratesNow()[uplink].known })
 	r := p.ratesNow()[uplink]
@@ -109,13 +109,14 @@ func TestTheTrafficOfTheLinks(t *testing.T) {
 	p.view = topoView{scale: 1}
 	s.frame()
 	s.frame()
-	s.wants("2 links nearly full", "read at", "85 %")
+	s.wants("2 links nearly full", "85 %")
+	s.panelWants(p, panelLayers, "2 links nearly full", "read at")
 	p.selected = "d:" + sw
 	s.frame()
 	s.wants("900.0 Mbit/s", "20.0 Mbit/s", "1.0 Gbit/s")
 	p.selected = ""
 	// Joined, the thread says it.
-	s.push(&p.join)
+	s.fromPanel(p, panelLook, &p.join)
 	s.frame()
 	s.wants("85 %")
 	key := p.threads[slices.IndexFunc(p.threads, func(t mapThread) bool { return slices.Contains(t.links, across) })].key()
@@ -148,7 +149,7 @@ func TestTheTrafficOfTheLinks(t *testing.T) {
 	if !s.kept().Maps[0].Traffic {
 		t.Error("not kept")
 	}
-	s.push(&p.flow.toggle)
+	s.fromPanel(p, panelLayers, &p.flow.toggle)
 	count := len(s.app.netCalls())
 	p.flow.next = time.Time{}
 	s.frame()
@@ -165,7 +166,7 @@ func TestAMapWithoutPortNumbersReadsItsLinks(t *testing.T) {
 	s.push(&p.refresh)
 	s.settle("the map", func() bool { return p.reading == nil && len(p.graph.Links) > 0 && !p.stale })
 	count := len(s.app.netCalls())
-	s.push(&p.flow.toggle)
+	s.fromPanel(p, panelLayers, &p.flow.toggle)
 	s.settle("the links", func() bool { return len(s.app.netCalls()) > count && p.reading == nil && !p.stale })
 	for range 4 {
 		s.frame()
@@ -179,7 +180,7 @@ func TestAMapWithoutPortNumbersReadsItsLinks(t *testing.T) {
 	if links != 1 {
 		t.Errorf("the links read %d times: %q", links, s.app.netCalls()[count:])
 	}
-	s.wants("No device gives the traffic of a link.")
+	s.panelWants(p, panelLayers, "No device gives the traffic of a link.")
 }
 
 // A link is as wide as what is behind it, and narrows towards the end.

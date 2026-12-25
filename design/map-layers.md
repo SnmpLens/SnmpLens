@@ -9,7 +9,7 @@ The native window's alone, like the map that stays (`live-map.md`).
 
 ## The rules
 
-- **Off until asked for**, map by map, and kept with the map. *Layers* in the toolbar opens the list: each one says what
+- **Off until asked for**, map by map, and kept with the map. *Layers* in the toolbar opens the panel: each one says what
   it draws and from which devices it comes.
 - **Nothing is asked of a device for a layer that is off.** One that is on is read when it is switched on, on Refresh,
   then with the rounds of the map, once a minute at most.

@@ -70,7 +70,6 @@ var drawioFilter = app.FileFilter{DisplayName: "draw.io", Pattern: "*.drawio"}
 // mapExport is the dialog, and what was chosen in it last.
 type mapExport struct {
 	toggle, save, cancel widget.Clickable
-	tip                  kit.Tip
 	open, known          bool
 	dlg                  kit.Dialog
 	form                 widget.List
@@ -210,7 +209,7 @@ func (u *ui) drawSheet(gtx C, s mapSheet) {
 				layout.Rigid(layout.Spacer{Height: 3}.Layout),
 				layout.Rigid(th.Label(12, c.Muted, s.about).Layout))
 		})
-		legend, below := strip(func(gtx C) D { return kit.Flow(gtx, 18, u.legendParts(true)...) })
+		legend, below := strip(func(gtx C) D { return kit.Flow(gtx, 18, u.pictureLegend()...) })
 		put(head, pad)
 		put(legend, s.size.Y-pad-below)
 		room.Min.Y, room.Max.Y = 2*pad+over, s.size.Y-2*pad-below
@@ -330,7 +329,7 @@ func (u *ui) exportTitle() (title, about string) {
 	m := p.shown()
 	parts := []string{}
 	if m.gathered() {
-		parts = append(parts, tr.T("native.map.by.title")+" "+u.gatherWords()[max(0, slices.Index(mapGatherings, m.Group))])
+		parts = append(parts, tr.T("native.map.bar.group")+": "+u.gatherWords()[max(0, slices.Index(mapGatherings, m.Group))])
 	}
 	if m.Core {
 		parts = append(parts, tr.T("native.map.core"))

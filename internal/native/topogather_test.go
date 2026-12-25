@@ -53,7 +53,7 @@ func TestAMapIsGatheredByWhatIsChosen(t *testing.T) {
 	s, p := openSites(t)
 	s.app.book.Groups = []app.TargetGroup{{ID: "a", Name: "Site A"}, {ID: "b", Name: "Lab"}}
 	s.app.book.Assignments = map[string]string{"10.0.0.1": "a", "10.0.0.2": "a", "10.0.0.3": "b", "10.0.0.4": "b", "10.0.0.5": "a"}
-	s.wants("Group by:", "IP network", "10.0.0.0/24")
+	s.wants("IP network", "10.0.0.0/24")
 	network := *p.pos[floorCore]
 	asked := len(s.app.netCalls())
 	for _, c := range []struct{ by, want string }{
@@ -104,7 +104,7 @@ func TestAMapIsGatheredByVLAN(t *testing.T) {
 	if p.shown().layer(layers.Vlans) || len(p.vlans) > 0 {
 		t.Error("the layer was put on")
 	}
-	s.push(&p.coreOnly)
+	s.fromPanel(p, panelLook, &p.coreOnly)
 	s.settle("the infrastructure", func() bool { return p.shown().Core && !p.stale })
 	s.frame()
 	s.wants("is folded into the switches here")
@@ -202,7 +202,7 @@ func (p *topoPage) asIs(address string) string {
 // and all of one shown at once.
 func TestTheNetworksAreALayer(t *testing.T) {
 	s, p := openSites(t)
-	s.push(&p.layers.toggle)
+	p.openPanel(panelLayers)
 	s.frame()
 	if strings.Contains(s.drawn(), "Halo:") || slices.ContainsFunc(p.shown().offered(), func(y mapLayer) bool { return y.id == layerNets }) {
 		t.Error("the networks are offered twice")
@@ -212,7 +212,10 @@ func TestTheNetworksAreALayer(t *testing.T) {
 	s.tick(p.layers.on[layerNets])
 	s.settle("the networks", func() bool { return !p.stale })
 	s.frame()
-	s.wants("Halo: its IP network", "10.0.0.0/24")
+	s.wants("Halo: its IP network")
+	p.openBoard(boardLayers)
+	s.frame()
+	s.wants("10.0.0.0/24")
 	if len(s.app.netCalls()) != asked {
 		t.Error("something was asked for them")
 	}

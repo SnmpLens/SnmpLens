@@ -33,11 +33,11 @@ type mapFocus struct {
 
 	coreOnly, weakest, boardClose, barClose widget.Clickable
 	// ask asks the assistant about what is described beside the map.
-	ask              widget.Clickable
-	coreTip, weakTip kit.Tip
-	weakRows         map[string]*widget.Clickable
-	barTag, busyTag  int
-	toName           bool // the name of the network chosen is to be written
+	ask, askMap     widget.Clickable
+	coreTip         kit.Tip
+	weakRows        map[string]*widget.Clickable
+	barTag, busyTag int
+	toName          bool // the name of the network chosen is to be written
 	// makeRoom is a device whose own have just been drawn: what they are over
 	// goes aside.
 	makeRoom string
@@ -201,7 +201,6 @@ const (
 	boardLoad              // the links that carry the most
 	boardLayers            // what else is drawn, and what it found
 	boardProblems          // the devices something is wrong with
-	boardViews             // the ways to look at the map
 )
 
 // showBoard opens a list, or closes it when it is the one that is open.
@@ -214,6 +213,7 @@ func (p *topoPage) showBoard(b mapBoard) {
 
 func (p *topoPage) openBoard(b mapBoard) {
 	p.board, p.falls = b, ""
+	p.bar.pop.Close()
 	p.choose(chosen{})
 	p.findCuts()
 }

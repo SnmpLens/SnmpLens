@@ -3011,7 +3011,6 @@
       "rowsReadOf": "{count, plural, one {# fila} other {# filas}} en {device}. Cada uno de los demás dispositivos tiene las suyas."
     },
     "map": {
-      "choose": "Mapa:",
       "first": "Red",
       "numbered": "Mapa {number}",
       "setup": "Ajustes del mapa",
@@ -3052,7 +3051,6 @@
       "find": "Buscar un equipo…",
       "follow": "{count, plural, one {Seguir # vecino} other {Seguir # vecinos}}",
       "followHint": "Pregunta a los vecinos que dieron su dirección cuáles son los suyos: un salto más.",
-      "found": "{count, plural, =0 {ninguno encontrado} one {# encontrado} other {# encontrados}}",
       "help": "Arrastre un dispositivo o un grupo para moverlos, los demás les hacen sitio; arrastre el fondo, o con el botón derecho, para mover el mapa; rueda para acercar. Haga clic en un dispositivo, un enlace o un grupo para saber más; clic derecho para lo que se puede hacer con ellos.",
       "netDevices": "{count, plural, one {# equipo} other {# equipos}}",
       "netEmpty": "Ya no hay ningún equipo del mapa en esta red.",
@@ -3074,7 +3072,6 @@
       "supposedAmong": "Supuesto: su dirección MAC se ha aprendido en este puerto con {count, plural, one {# más} other {# más}}, así que puede haber algo entre los dos.",
       "supposedBeyond": "Supuesto: su dirección MAC se ha aprendido en un puerto que lleva hasta aquí.",
       "tooMany": "Ya hay {count} mapas: elimine uno primero.",
-      "path": "Ruta",
       "pathFrom": "Desde",
       "pathTo": "Hasta",
       "pathStart": "Un dispositivo",
@@ -3102,7 +3099,6 @@
       "pathUnasked": "{device} no es un objetivo: no se piden sus rutas.",
       "pathUnread": "No se pudo preguntar a {device}: {why}",
       "pathCut": "Seguido a través de {count} dispositivos, no más allá.",
-      "shape": "Forma:",
       "shapeOrganic": "Orgánica",
       "shapeStar": "Estrella",
       "shapeTree": "Árbol",
@@ -3152,7 +3148,6 @@
       "realSpeedHint": "Cuando el enlace transporta menos de lo que podría su puerto, como una línea de 100 Mbit/s detrás de un puerto de 1 Gbit/s. Vacío, se toma la velocidad del puerto.",
       "realSpeedWrong": "Se espera un número de megabits por segundo.",
       "hot": "Puntos calientes",
-      "hotTip": "Los enlaces más cercanos a su límite.",
       "hotHint": "Primero los más cargados, y antes que ellos los que pierden paquetes: un puerto los descarta cuando llega más de lo que puede enviar. El pico es la mayor proporción leída desde que se muestra el tráfico de este mapa.",
       "hotNone": "Ningún enlace supera la mitad de su velocidad.",
       "peak": "pico {use} a las {time}",
@@ -3356,7 +3351,6 @@
       "machineAnswers": "responde",
       "machineMute": "no responde",
       "by": {
-        "title": "Agrupar por:",
         "network": "Red IP",
         "site": "Sede",
         "vlan": "VLAN",
@@ -3403,7 +3397,6 @@
       "networksPick": "Pulse una red para ver todos sus equipos.",
       "networksHalo": "Halo: su red IP",
       "byEnds": "Lo que se agrupa así está plegado aquí en los switches",
-      "foldTitle": "Plegar",
       "foldHint": "Dibuja un grupo como una sola burbuja, con el número de sus equipos y su estado. Haga doble clic en una burbuja, o en el nombre de su grupo, para abrirla o plegarla. F9 hace lo mismo con el grupo elegido, Mayús+F9 con todos.",
       "foldAll": "Plegar todos los grupos",
       "foldSound": "Plegar los grupos donde todo va bien",
@@ -3481,7 +3474,6 @@
       },
       "view": {
         "title": "Vistas",
-        "hint": "Formas de mirar el mapa, una para cada pregunta. Una vista cambia lo que se dibuja y lo que agrupa los equipos, nunca los equipos, y cada agrupación conserva sus lugares.",
         "whole": "Vista general",
         "wholeHint": "Todos los equipos, por red",
         "infra": "Infraestructura",
@@ -3515,7 +3507,6 @@
       },
       "window": {
         "detach": "Ventana propia",
-        "hint": "Pone el mapa en su propia ventana, para otra pantalla o un panel mural. Conserva sus ajustes, y al cerrar la ventana vuelve aquí.",
         "away": "«{map}» está en su propia ventana",
         "show": "Mostrarla",
         "back": "Traerlo aquí",
@@ -3524,6 +3515,28 @@
         "tools": "Mostrar la barra de herramientas",
         "full": "Pantalla completa",
         "windowed": "Salir de pantalla completa"
+      },
+      "bar": {
+        "look": "Vista",
+        "lookTip": "Cómo se dibuja el mapa: una vista preparada, qué agrupa los dispositivos, la forma.",
+        "study": "Analizar",
+        "studyTip": "El camino hacia una dirección, qué va mal y de qué depende la red.",
+        "moreTip": "Exportar, ventana propia, ajustes del mapa",
+        "group": "Agrupar por",
+        "shape": "Forma",
+        "core": "Solo la infraestructura",
+        "coreHint": "Los switches y los routers, sin lo que tienen conectado",
+        "joinHint": "Una sola línea entre dos grupos",
+        "fold": "Plegar los grupos",
+        "foldHint": "Una burbuja por grupo",
+        "details": "Detalles",
+        "path": "Camino…",
+        "pathHint": "De un dispositivo a otro",
+        "problemsHint": "Lo que no responde y las alertas: F8 pasa de uno a otro",
+        "hotHint": "Los enlaces más cargados y los que pierden paquetes",
+        "askHint": "Sobre lo que se muestra",
+        "windowHint": "Para otra pantalla o un panel mural",
+        "setupHint": "Su nombre, sus dispositivos, su fondo"
       }
     },
     "simnet": {

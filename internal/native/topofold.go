@@ -55,8 +55,8 @@ type mapFolds struct {
 	tapped   string
 	tappedAt time.Duration
 
-	foldMenu, foldThis, foldHere widget.Clickable
-	foldTip                      kit.Tip
+	foldThis, foldHere widget.Clickable
+	foldTip            kit.Tip
 }
 
 // mapFold is a group drawn as one.
@@ -651,12 +651,6 @@ func (u *ui) foldedIn(id string) layout.Widget {
 // foldUpdate reads the buttons that fold and open.
 func (u *ui) foldUpdate(gtx C) {
 	p := &u.network.topo
-	if p.foldMenu.Clicked(gtx) {
-		m := &p.menu
-		m.items, m.acts = nil, nil
-		u.foldEntries(m)
-		m.Open(u.th)
-	}
 	if p.foldThis.Clicked(gtx) && p.net != "" {
 		p.fold(!p.isFolded(p.net), p.net)
 	}

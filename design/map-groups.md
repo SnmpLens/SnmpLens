@@ -8,7 +8,7 @@ The native window's alone.
 
 ## The rules
 
-- **One thing at a time.** "Group by" in the toolbar gives the map its outlines and its places. Two sets of outlines over
+- **One thing at a time.** "Group by" in the *View* panel gives the map its outlines and its places. Two sets of outlines over
   each other would be read by nobody.
 - **Each has its own arrangement**, kept with the map: going to the sites and back finds the networks as they were left. The
   infrastructure has its own as well, for each. "Nothing" begins with the arrangement it was asked from, without the

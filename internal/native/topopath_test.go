@@ -99,7 +99,7 @@ func TestAPathIsShownOnTheMap(t *testing.T) {
 
 func TestAPathSaysWhereItIsLost(t *testing.T) {
 	s, p := openPaths(t)
-	s.push(&p.trace.toggle)
+	s.fromPanel(p, panelStudy, &p.trace.toggle)
 	for _, c := range []struct{ to, on, says string }{
 		{"192.0.2.7", coreNode, "core has no route to it"},
 		{"10.9.0.4", coreNode, "core sends it back to access-01"},

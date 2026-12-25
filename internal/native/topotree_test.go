@@ -45,7 +45,8 @@ func TestTheSpanningTreeLayer(t *testing.T) {
 	if k := p.lookOf(served, c); k.col == c.Accent || k.dash != 0 {
 		t.Errorf("what leads to a server: %+v", k)
 	}
-	s.wants("Root: core", "1 link closed", "closed by sw-b", "leads to the root", "1 closed link", "root")
+	s.wants("Root: core", "1 link closed", "closed by sw-b", "root")
+	s.panelWants(p, panelLayers, "leads to the root", "1 closed link")
 	if n := p.byID[floorCore]; len(s.u.badgesOf(n)) != 1 || len(s.u.badgesOf(p.byID[floorA])) != 0 {
 		t.Error("the root alone is said to be")
 	}

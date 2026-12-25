@@ -222,7 +222,7 @@ func TestAMapIsGivenAShape(t *testing.T) {
 	s, p := openLarge(t)
 	was := *p.pos[coreOf(1)]
 	p.shape.Selected = 2
-	s.push(&p.relayout)
+	s.fromPanel(p, panelLook, &p.relayout)
 	s.frame()
 	head, below := p.pos[coreOf(1)], p.pos[coreOf(3)]
 	if p.shown().Shape != shapeTree || head.Y >= below.Y {
@@ -231,7 +231,7 @@ func TestAMapIsGivenAShape(t *testing.T) {
 	if got := s.kept().Maps[0].Shape; got != shapeTree {
 		t.Errorf("kept as %q", got)
 	}
-	s.push(&p.undo)
+	s.fromPanel(p, panelLook, &p.undo)
 	s.frame()
 	if p.shown().Shape != shapeOrganic || p.shape.Selected != 0 || *p.pos[coreOf(1)] != was {
 		t.Errorf("undone: %q, the core at %+v, was %+v", p.shown().Shape, *p.pos[coreOf(1)], was)
@@ -250,7 +250,7 @@ func TestLinksAreJoined(t *testing.T) {
 	if len(p.threads) != 0 {
 		t.Fatal("joined before it is asked")
 	}
-	s.push(&p.join)
+	s.fromPanel(p, panelLook, &p.join)
 	s.frame()
 	if len(p.threads) != 3*4+3 || !s.kept().Maps[0].Joined {
 		t.Fatalf("%d lines, kept %v", len(p.threads), s.kept().Maps[0].Joined)

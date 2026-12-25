@@ -1,0 +1,110 @@
+// Package team is what a window and a server several people share say to each
+// other (design/server.md): who is there, the documents the team shares and what
+// is changed in them, what is asked of a device, and the connection all of it
+// goes through.
+//
+// It knows neither the application nor its accounts: internal/app answers for
+// one side of it and asks from the other, and internal/server lets people in.
+package team
+
+import (
+	"errors"
+	"time"
+
+	"SnmpLens/internal/accounts"
+)
+
+// Number is that of what the two sides say to each other: a window and a server
+// that share it work together, whatever their versions. It changes when one of
+// them could no longer be understood by the other, which
+// internal/server/testdata/protocol.txt is there to show: something new that may
+// be missing without harm changes nothing.
+const Number = 1
+
+// Login is what a window says first. What it holds never changes: a server reads
+// it of a window of any version, to tell that one what to install.
+type Login struct {
+	Team    int    `json:"team"`
+	Version string `json:"version"`
+	// From is what the computer calls itself, for its owner to know it by among
+	// those that are signed in.
+	From     string `json:"from,omitempty"`
+	User     string `json:"user,omitempty"`
+	Password string `json:"password,omitempty"`
+	// Token takes the place of both, once the server has given one; Keep asks
+	// for one that lasts.
+	Token string `json:"token,omitempty"`
+	Keep  bool   `json:"keep,omitempty"`
+}
+
+// Welcome is what the server says to whoever it let in.
+type Welcome struct {
+	Team int `json:"team"`
+	// ID is the server's, made at its first start and never changed: a window
+	// keeps by it what is its person's own there. Server is what its
+	// administrators call it.
+	ID     string `json:"id"`
+	Server string `json:"server,omitempty"`
+	Person
+	// Token brings this window back without the password, until Until.
+	Token string    `json:"token,omitempty"`
+	Until time.Time `json:"until,omitzero"`
+}
+
+// Person is somebody who came in, and what they may do.
+type Person struct {
+	Name   string        `json:"name"`
+	Role   accounts.Role `json:"role"`
+	Writes bool          `json:"writes,omitempty"`
+	Groups []string      `json:"groups,omitempty"`
+}
+
+// Scoped says they see some groups of targets and not the others.
+func (p Person) Scoped() bool { return p.Role != accounts.Admin && len(p.Groups) > 0 }
+
+// Refusal is an error a window has words for: its code goes with it.
+type Refusal struct{ Code, Text string }
+
+func (r *Refusal) Error() string     { return r.Text }
+func (r *Refusal) ErrorCode() string { return r.Code }
+
+// Is has a refusal that came from the other side be the one it is here.
+func (r *Refusal) Is(target error) bool {
+	var c interface{ ErrorCode() string }
+	return errors.As(target, &c) && c.ErrorCode() == r.Code
+}
+
+var (
+	// Coming in.
+	Refused   = &Refusal{"refused", accounts.ErrRefused.Error()}
+	Disabled  = &Refusal{"disabled", accounts.ErrDisabled.Error()}
+	SignedOut = &Refusal{"signedOut", accounts.ErrSignedOut.Error()}
+	TooMany   = &Refusal{"tooMany", "too many wrong passwords: try again in a minute"}
+	Other     = &Refusal{"otherVersion", "this window and this server are of versions that do not go together"}
+
+	// Asking.
+	NotYours  = &Refusal{"notYours", "your account may not do this"}
+	NotListed = &Refusal{"notListed", "this address is not one of the server's targets"}
+	NotHere   = &Refusal{"notHere", "this is not done through a server"}
+	// Away is said on this side: nothing is asked while there is no connection.
+	Away = &Refusal{"away", "the server cannot be reached"}
+)
+
+// Documents are the documents the team shares, and which writing of them they
+// are.
+type Documents struct {
+	Version int               `json:"version"`
+	Docs    map[string]string `json:"docs"`
+}
+
+// Edited is what was changed in one of them, and the writing it made of them. One
+// without edits says that they are to be read again, and one that names none that
+// nothing this window has was changed.
+type Edited struct {
+	Version int    `json:"version"`
+	Key     string `json:"key,omitempty"`
+	Edits   []Edit `json:"edits,omitempty"`
+}
+
+// EventEdited says that a document changed, with an Edited.
+const EventEdited = "team:edited"

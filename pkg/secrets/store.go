@@ -115,6 +115,10 @@ func SessionRef(sessionID string) string { return "session/" + sessionID + "/snm
 // than in service.json because the passphrases are in it.
 func TrapUsersRef() string { return "traps/local/usm" }
 
+// ServerTokenRef is what brings this window back to the server it is one of
+// several of, without a password.
+func ServerTokenRef() string { return "server/local/token" }
+
 // SettingsKeyRef is the key the renderer's settings blob is sealed with.
 //
 // The KEY lives here rather than the credentials themselves — the credentials

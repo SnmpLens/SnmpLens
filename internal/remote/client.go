@@ -14,8 +14,13 @@ import (
 )
 
 // helloTimeout bounds the wait for the service's first frame. A service that
-// accepts and then says nothing is not one this window can use.
-const helloTimeout = 5 * time.Second
+// accepts and then says nothing is not one this window can use. A server for
+// several people is waited for longer: it has a password to work out first, and
+// others' before it.
+const (
+	helloTimeout = 5 * time.Second
+	joinTimeout  = 30 * time.Second
+)
 
 // Client drives a service's engine. It satisfies Host, and so Backend: the
 // generated methods in client_gen.go turn each call into a request and wait for
@@ -29,10 +34,6 @@ type Client struct {
 	hello   Hello
 	onEvent func(name string, data []json.RawMessage)
 
-	// OnCall, when set before the first call, is told of each and gives what
-	// is run when it is answered: the prototype's measure.
-	OnCall func(method string) func()
-
 	writeMu sync.Mutex
 
 	// events holds what the service broadcast until onEvent takes it.
@@ -45,6 +46,14 @@ type Client struct {
 	parts map[uint64]func(json.RawMessage)
 	err   error
 	done  chan struct{}
+
+	// say gives the error a refusal is told by, and lost the one of a call made
+	// once the connection is gone: Join's.
+	say  func(code, message string) error
+	lost error
+	// most is how long what is sent may be, zero for as long as it is: a server
+	// for several people hangs up on whoever sends more.
+	most int
 }
 
 // NewClient takes over conn, reads the service's hello and checks it against
@@ -56,8 +65,37 @@ type Client struct {
 // that falls eventQueue events behind loses the connection, as on the
 // service's side.
 func NewClient(conn net.Conn, version string, onEvent func(name string, data []json.RawMessage)) (*Client, error) {
+	return newClient(conn, version, helloTimeout, onEvent, nil, ErrClosed)
+}
+
+// Join is NewClient for a server several people come to, told who is there: any
+// version of it is accepted, and what it says of whoever it let in is in the
+// hello. say gives the error a refusal is told by, and lost is what a call gives
+// once the connection is gone.
+func Join(conn net.Conn, login any, onEvent func(name string, data []json.RawMessage), say func(code, message string) error, lost error) (*Client, error) {
+	if err := sayLogin(conn, login); err != nil {
+		conn.Close()
+		return nil, err
+	}
+	c, err := newClient(conn, "", joinTimeout, onEvent, say, lost)
+	if err != nil {
+		return nil, err
+	}
+	c.most = maxFrame
+	return c, nil
+}
+
+// Gone is a client whose connection is lost already: each call of it fails at
+// once, with lost.
+func Gone(lost error) *Client {
+	c := &Client{err: lost, lost: lost, done: make(chan struct{})}
+	close(c.done)
+	return c
+}
+
+func newClient(conn net.Conn, version string, wait time.Duration, onEvent func(name string, data []json.RawMessage), say func(code, message string) error, lost error) (*Client, error) {
 	dec := json.NewDecoder(conn)
-	_ = conn.SetReadDeadline(time.Now().Add(helloTimeout))
+	_ = conn.SetReadDeadline(time.Now().Add(wait))
 	var f frame
 	if err := dec.Decode(&f); err != nil {
 		conn.Close()
@@ -65,9 +103,9 @@ func NewClient(conn net.Conn, version string, onEvent func(name string, data []j
 	}
 	_ = conn.SetReadDeadline(time.Time{})
 	if f.Error != "" {
-		// A server for several people refusing a login.
+		// A server for several people that does not let them in.
 		conn.Close()
-		return nil, &RemoteError{Message: f.Error}
+		return nil, refusal(f, say)
 	}
 	if f.Hello == nil {
 		conn.Close()
@@ -95,6 +133,8 @@ func NewClient(conn net.Conn, version string, onEvent func(name string, data []j
 		pending: map[uint64]chan frame{},
 		parts:   map[uint64]func(json.RawMessage){},
 		done:    make(chan struct{}),
+		say:     say,
+		lost:    lost,
 	}
 	if onEvent != nil {
 		c.events = make(chan frame, eventQueue)
@@ -194,9 +234,6 @@ func (c *Client) call(method string, params []any, results ...any) error {
 // finds as it finds it: take is told each, on the goroutine that reads the
 // connection, so it hands it over and does nothing else.
 func (c *Client) Call(ctx context.Context, take func(json.RawMessage), method string, params []any, results ...any) error {
-	if c.OnCall != nil {
-		defer c.OnCall(method)()
-	}
 	raw := make([]json.RawMessage, len(params))
 	for i, p := range params {
 		b, err := json.Marshal(p)
@@ -210,7 +247,7 @@ func (c *Client) Call(ctx context.Context, take func(json.RawMessage), method st
 	c.mu.Lock()
 	if c.err != nil {
 		c.mu.Unlock()
-		return ErrClosed
+		return c.lost
 	}
 	c.nextID++
 	id := c.nextID
@@ -234,14 +271,14 @@ func (c *Client) Call(ctx context.Context, take func(json.RawMessage), method st
 	select {
 	case f = <-ch:
 	case <-c.done:
-		return ErrClosed
+		return c.lost
 	case <-ctx.Done():
 		forget()
 		_ = c.write(frame{ID: id, Cancel: true})
 		return ctx.Err()
 	}
 	if f.Error != "" {
-		return &RemoteError{Message: f.Error}
+		return refusal(f, c.say)
 	}
 	for i, r := range results {
 		if i >= len(f.Result) {
@@ -256,6 +293,9 @@ func (c *Client) Call(ctx context.Context, take func(json.RawMessage), method st
 
 func (c *Client) write(f frame) error {
 	b, err := json.Marshal(f)
+	if err == nil && c.most > 0 && len(b) >= c.most {
+		return fmt.Errorf("%s: this is %d MB, more than the server takes at once", f.Method, len(b)>>20)
+	}
 	if err == nil {
 		c.writeMu.Lock()
 		_, err = c.conn.Write(append(b, '\n'))
@@ -263,15 +303,25 @@ func (c *Client) write(f frame) error {
 	}
 	if err != nil {
 		c.shutdown(fmt.Errorf("%w: %v", ErrClosed, err))
-		return ErrClosed
+		return c.lost
 	}
 	return nil
+}
+
+// refusal is the error an answer says.
+func refusal(f frame, say func(code, message string) error) error {
+	if say != nil && f.Code != "" {
+		if err := say(f.Code, f.Error); err != nil {
+			return err
+		}
+	}
+	return &RemoteError{Message: f.Error, Code: f.Code}
 }
 
 // logLost records a failed call whose method cannot return the error. The lost
 // connection itself is reported once, by whoever watches Done.
 func (c *Client) logLost(method string, err error) {
-	if err != nil && !errors.Is(err, ErrClosed) {
+	if err != nil && !errors.Is(err, c.lost) {
 		log.Printf("remote: a call to the service failed: %s: %v", method, err)
 	}
 }

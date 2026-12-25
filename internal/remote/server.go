@@ -30,6 +30,10 @@ var errorType = reflect.TypeOf((*error)(nil)).Elem()
 type Server struct {
 	methods map[string]reflect.Value
 	hello   Hello
+	// door is there when people say who they are, each answered by what is
+	// theirs (guests.go), and waiting counts those who have not yet, by address.
+	door    *Door
+	waiting map[string]int
 
 	mu        sync.Mutex
 	conns     map[*serverConn]struct{}
@@ -42,13 +46,7 @@ type Server struct {
 // NewServer serves host's methods — those of the Host interface, and no other
 // — reporting version in its hello.
 func NewServer(host Host, version string) *Server {
-	s := &Server{
-		methods:   map[string]reflect.Value{},
-		hello:     Hello{Protocol: ProtocolVersion, Version: version, PID: os.Getpid(), Build: BuildID()},
-		conns:     map[*serverConn]struct{}{},
-		listeners: map[net.Listener]struct{}{},
-		done:      make(chan struct{}),
-	}
+	s := newServer(version)
 	v := reflect.ValueOf(host)
 	t := reflect.TypeOf((*Host)(nil)).Elem()
 	for i := 0; i < t.NumMethod(); i++ {
@@ -56,6 +54,16 @@ func NewServer(host Host, version string) *Server {
 		s.methods[name] = v.MethodByName(name)
 	}
 	return s
+}
+
+func newServer(version string) *Server {
+	return &Server{
+		methods:   map[string]reflect.Value{},
+		hello:     Hello{Protocol: ProtocolVersion, Version: version, PID: os.Getpid(), Build: BuildID()},
+		conns:     map[*serverConn]struct{}{},
+		listeners: map[net.Listener]struct{}{},
+		done:      make(chan struct{}),
+	}
 }
 
 // How long Serve waits after a failed accept, doubling from the first.
@@ -114,16 +122,29 @@ func (s *Server) isClosed() bool {
 }
 
 // ServeConn talks to one window until it disconnects.
-func (s *Server) ServeConn(c net.Conn) { s.serve(c, json.NewDecoder(c), Guest{}) }
+func (s *Server) ServeConn(c net.Conn) {
+	if s.door != nil {
+		s.greet(c)
+		return
+	}
+	s.serve(c, newFrames(c, maxFrame), nil)
+}
 
-func (s *Server) serve(c net.Conn, dec *json.Decoder, g Guest) {
+// serve answers a connection until it ends: g is who is there, nil for a window
+// of the service.
+func (s *Server) serve(c net.Conn, in *frames, g *Guest) {
 	sc := newServerConn(c)
-	sc.guest = g
-	ctx, cancel := context.WithCancel(context.WithValue(context.Background(), guestKey{}, g))
+	sc.guest, sc.methods = g, s.methods
+	hello := s.hello
+	if g != nil {
+		sc.methods = methodsOf(g.Serves)
+		hello.Guest, _ = json.Marshal(g.Greeting)
+	}
+	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	// The hello goes first, queued before the connection can receive any
 	// event: a window expects it before anything else.
-	sc.out <- mustEncode(frame{Hello: &s.hello})
+	sc.out <- mustEncode(frame{Hello: &hello})
 	s.mu.Lock()
 	if s.closed {
 		s.mu.Unlock()
@@ -132,34 +153,47 @@ func (s *Server) serve(c net.Conn, dec *json.Decoder, g Guest) {
 	}
 	s.conns[sc] = struct{}{}
 	s.mu.Unlock()
+	if g != nil && g.Came != nil {
+		g.Came(sc.close)
+	}
 
 	defer func() {
 		sc.close()
 		s.mu.Lock()
 		delete(s.conns, sc)
 		s.mu.Unlock()
+		if g != nil && g.Left != nil {
+			g.Left()
+		}
 	}()
 
 	go sc.writeLoop()
+	if s.door != nil {
+		go sc.beatLoop(s.door.Beat)
+	}
 
 	for {
-		var f frame
-		if err := dec.Decode(&f); err != nil {
+		f, err := in.next()
+		if err != nil {
 			return
 		}
 		if f.Cancel {
-			sc.giveUp(f.ID)
+			sc.under.cancel(f.ID)
 			continue
 		}
 		if f.Method == "" || f.ID == 0 {
 			continue
 		}
+		call, ok := sc.under.begin(ctx, f.ID)
+		if !ok {
+			sc.send(mustEncode(frame{ID: f.ID, Error: "too many calls at once"}))
+			continue
+		}
 		// Each call on its own goroutine: a long history query must not hold up
 		// the counts the same window asks for meanwhile.
-		call := sc.begin(ctx, f.ID)
 		go func(f frame) {
 			resp := s.call(call, sc, f)
-			sc.giveUp(f.ID)
+			sc.under.end(f.ID)
 			sc.send(mustEncode(resp))
 		}(f)
 	}
@@ -169,6 +203,16 @@ func (s *Server) serve(c net.Conn, dec *json.Decoder, g Guest) {
 // answered as an error: one bad call must not take the supervision down.
 func (s *Server) call(ctx context.Context, sc *serverConn, f frame) (resp frame) {
 	resp.ID = f.ID
+	var after func(error)
+	defer func() {
+		if after != nil {
+			var err error
+			if resp.Error != "" {
+				err = errors.New(resp.Error)
+			}
+			after(err)
+		}
+	}()
 	defer func() {
 		if r := recover(); r != nil {
 			log.Printf("remote: a call from a window panicked: %s: %v", f.Method, r)
@@ -176,14 +220,15 @@ func (s *Server) call(ctx context.Context, sc *serverConn, f frame) (resp frame)
 		}
 	}()
 
-	m, ok := s.methods[f.Method]
+	m, ok := sc.methods[f.Method]
 	if !ok {
 		resp.Error = fmt.Sprintf("the service has no method %q", f.Method)
 		return resp
 	}
-	if sc.guest.Allow != nil {
-		if err := sc.guest.Allow(f.Method); err != nil {
-			resp.Error = err.Error()
+	if sc.guest != nil && sc.guest.Before != nil {
+		var err error
+		if after, err = sc.guest.Before(f.Method, f.Params); err != nil {
+			resp.Error, resp.Code = err.Error(), codeOf(err)
 			return resp
 		}
 	}
@@ -218,7 +263,10 @@ func (s *Server) call(ctx context.Context, sc *serverConn, f frame) (resp frame)
 	for i, v := range out {
 		if i == len(out)-1 && mt.Out(i) == errorType {
 			if !v.IsNil() {
-				resp.Error = v.Interface().(error).Error()
+				err := v.Interface().(error)
+				if resp.Error, resp.Code = err.Error(), codeOf(err); resp.Error == "" {
+					resp.Error = "it failed without saying why"
+				}
 			}
 			break
 		}
@@ -247,22 +295,44 @@ func (s *Server) Emit(name string, data ...interface{}) {
 	}
 	s.mu.Unlock()
 
-	f := frame{Event: name}
-	for _, d := range data {
-		raw, err := json.Marshal(d)
+	var whole []byte // what most of them are sent, encoded once
+	for _, sc := range conns {
+		var theirs []any
+		if sc.guest != nil && sc.guest.Hears != nil {
+			var ok bool
+			if theirs, ok = sc.guest.Hears(name, data); !ok {
+				continue
+			}
+		}
+		b, err := whole, error(nil)
+		switch {
+		case theirs != nil:
+			b, err = encodeEvent(name, theirs)
+		case whole == nil:
+			b, err = encodeEvent(name, data)
+			whole = b
+		}
 		if err != nil {
 			log.Printf("remote: cannot send %s to the windows: %v", name, err)
 			return
 		}
-		f.Data = append(f.Data, raw)
-	}
-	b := mustEncode(f)
-	for _, sc := range conns {
 		if !sc.offer(b) {
 			log.Printf("remote: a window stopped reading at %s; disconnecting it", name)
 			sc.close()
 		}
 	}
+}
+
+func encodeEvent(name string, data []any) ([]byte, error) {
+	f := frame{Event: name}
+	for _, d := range data {
+		raw, err := json.Marshal(d)
+		if err != nil {
+			return nil, err
+		}
+		f.Data = append(f.Data, raw)
+	}
+	return mustEncode(f), nil
 }
 
 // Windows is how many windows are connected.
@@ -294,11 +364,10 @@ func (s *Server) Close() {
 // serverConn is one window's connection. Everything sent to it goes through one
 // writer, so frames never interleave.
 type serverConn struct {
-	c     net.Conn
-	guest Guest
-
-	mu    sync.Mutex
-	calls map[uint64]context.CancelFunc
+	c       net.Conn
+	guest   *Guest
+	methods map[string]reflect.Value
+	under   calls
 
 	out  chan []byte
 	done chan struct{}

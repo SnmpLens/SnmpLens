@@ -1,0 +1,440 @@
+package team
+
+import (
+	"context"
+	"crypto/sha256"
+	"crypto/tls"
+	"crypto/x509"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"math/rand/v2"
+	"net"
+	"strings"
+	"sync"
+	"time"
+
+	"SnmpLens/internal/remote"
+)
+
+// Protocol is what the two sides say they speak, before anything else: what
+// connects by mistake is turned away without a word being read.
+const Protocol = "snmplens"
+
+// How often each side says that it is there, and how long the other waits before
+// it takes it for gone: a window longer than a phone's network takes to change
+// mast, a server longer still, since coming back costs a window more.
+const (
+	Beat          = 10 * time.Second
+	windowSilence = 25 * time.Second
+	ServerSilence = time.Minute
+)
+
+// Server is where a server is, and who comes to it.
+type Server struct {
+	// Address is a host and a port.
+	Address string
+	// Trust is the certificate it is known by, as it is sent: a server makes its
+	// own, which no authority knows. Without one, the computer's authorities are
+	// asked, as for any site.
+	Trust          []byte
+	User, Password string
+	// Token takes the place of the password once the server has given one, and
+	// Keep asks for one that lasts longer than this window.
+	Token string
+	Keep  bool
+	// From is what this computer is called.
+	From string
+	// Dial reaches it, the network when nil: a test puts a distance there.
+	Dial func(ctx context.Context, address string) (net.Conn, error)
+}
+
+// Fingerprint is a certificate's, as a person compares it with the one the
+// server says: its SHA-256, in pairs.
+func Fingerprint(certificate []byte) string {
+	sum := sha256.Sum256(certificate)
+	pairs := make([]string, len(sum))
+	for i, b := range sum {
+		pairs[i] = hex.EncodeToString([]byte{b})
+	}
+	return strings.ToUpper(strings.Join(pairs, ":"))
+}
+
+// Untrusted is a server that shows a certificate nobody has vouched for: Trust
+// is what it is known by from now on, once a person has compared Fingerprint
+// with what the server says.
+type Untrusted struct {
+	Trust []byte
+	// Changed says that it was known by another.
+	Changed bool
+	// Why is what is wrong with it beyond that, when it could not be trusted
+	// whatever anybody says of it.
+	Why error
+}
+
+func (u *Untrusted) Error() string {
+	switch {
+	case u.Changed:
+		return "the server does not show the certificate it is known by, but " + Fingerprint(u.Trust)
+	case u.Why != nil:
+		return "the server's certificate cannot be used: " + u.Why.Error()
+	}
+	return "nobody has vouched for the server's certificate, " + Fingerprint(u.Trust)
+}
+
+func (*Untrusted) ErrorCode() string { return "untrusted" }
+
+// VersionError is a server this window cannot talk to.
+type VersionError struct {
+	Server, Window string
+	// Newer says that it is this window that is behind.
+	Newer bool
+}
+
+func (e *VersionError) Error() string {
+	return fmt.Sprintf("the server runs SnmpLens %s, which this window, %s, cannot talk to: install %s here", e.Server, e.Window, e.Server)
+}
+func (*VersionError) ErrorCode() string { return Other.Code }
+
+// Is has it be Other, whatever the versions.
+func (*VersionError) Is(target error) bool { return target == error(Other) }
+
+func (s Server) config(host string) (*tls.Config, error) {
+	c := &tls.Config{MinVersion: tls.VersionTLS13, NextProtos: []string{Protocol}, ServerName: host}
+	if s.Trust == nil {
+		return c, nil
+	}
+	known, err := x509.ParseCertificate(s.Trust)
+	if err != nil {
+		return nil, fmt.Errorf("the certificate kept for this server cannot be read: %w", err)
+	}
+	// It is its own authority, and the only one; the name it goes by is its own,
+	// whatever address it is reached at.
+	c.RootCAs = x509.NewCertPool()
+	c.RootCAs.AddCert(known)
+	switch {
+	case len(known.DNSNames) > 0:
+		c.ServerName = strings.Replace(known.DNSNames[0], "*", "any", 1)
+	case len(known.IPAddresses) > 0:
+		c.ServerName = known.IPAddresses[0].String()
+	}
+	return c, nil
+}
+
+// connect reaches the server and checks that it is the one: nothing has been
+// said to it of anybody yet.
+func (s Server) connect(ctx context.Context) (net.Conn, error) {
+	host, _, err := net.SplitHostPort(s.Address)
+	if err != nil {
+		return nil, err
+	}
+	config, err := s.config(host)
+	if err != nil {
+		return nil, err
+	}
+	ctx, cancel := context.WithTimeout(ctx, 15*time.Second)
+	defer cancel()
+	dial := s.Dial
+	if dial == nil {
+		dial = func(ctx context.Context, address string) (net.Conn, error) {
+			return (&net.Dialer{KeepAlive: 30 * time.Second}).DialContext(ctx, "tcp", address)
+		}
+	}
+	raw, err := dial(ctx, s.Address)
+	if err != nil {
+		return nil, err
+	}
+	conn := tls.Client(remote.Watched(raw, windowSilence), config)
+	if err := conn.HandshakeContext(ctx); err != nil {
+		raw.Close()
+		var bad *tls.CertificateVerificationError
+		if !errors.As(err, &bad) || len(bad.UnverifiedCertificates) == 0 {
+			return nil, err
+		}
+		seen := bad.UnverifiedCertificates[0]
+		u := &Untrusted{Trust: seen.Raw, Changed: s.Trust != nil}
+		if !u.Changed {
+			// What nobody can vouch for: one that is over, or that says no name.
+			if c, err := (Server{Trust: seen.Raw}).config(host); err != nil {
+				u.Why = err
+			} else if _, err := seen.Verify(x509.VerifyOptions{Roots: c.RootCAs, DNSName: c.ServerName}); err != nil {
+				u.Why = err
+			}
+		}
+		return nil, u
+	}
+	return conn, nil
+}
+
+// Come connects to the server, and says who is there only once it is known to be
+// the one. say gives the words of an error by its code, nil for those it comes
+// with.
+func (s Server) Come(ctx context.Context, version string, onEvent func(string, []json.RawMessage), say func(code string) string) (*remote.Client, Welcome, error) {
+	conn, err := s.connect(ctx)
+	if err != nil {
+		return nil, Welcome{}, err
+	}
+	stop := context.AfterFunc(ctx, func() { conn.Close() })
+	defer stop()
+	words := func(code, text string) error {
+		if say != nil {
+			if w := say(code); w != "" {
+				text = w
+			}
+		}
+		return &Refusal{Code: code, Text: text}
+	}
+	login := Login{Team: Number, Version: version, From: s.From, User: s.User, Password: s.Password, Token: s.Token, Keep: s.Keep}
+	c, err := remote.Join(conn, login, onEvent, words, words(Away.Code, Away.Text))
+	if err != nil {
+		return nil, Welcome{}, errors.Join(err, ctx.Err())
+	}
+	var w Welcome
+	if err := json.Unmarshal(c.Hello().Guest, &w); err != nil {
+		c.Close()
+		return nil, w, fmt.Errorf("the server does not say who it let in: %w", err)
+	}
+	if w.Team != Number {
+		c.Close()
+		return nil, w, &VersionError{Server: c.Hello().Version, Window: version, Newer: w.Team > Number}
+	}
+	c.Beat(Beat)
+	return c, w, nil
+}
+
+// State is where a Link is.
+type State struct {
+	Connected bool
+	// Since is when it was connected, or lost; Come that it has been connected
+	// since it was opened.
+	Since time.Time
+	Come  bool
+	// Welcome is what the server last said of who is here, Version what it runs.
+	Welcome
+	Version string
+	// Err is why it is not connected, and Next when it is tried again. With
+	// none it is not: somebody has something to do first (Blocked).
+	Err  error
+	Next time.Time
+}
+
+// Blocked says that trying again changes nothing until a person has.
+func (s State) Blocked() bool { return !s.Connected && s.Err != nil && s.Next.IsZero() }
+
+// Link is a window's connection to its server, made again each time it is lost.
+type Link struct {
+	Version string
+	// Event is told what the server says, in order. Arrived is given each
+	// connection, and reads what this window shows before anybody is told that
+	// there is one. Changed is told
+	// of each change of the state; Kept of a token to come back with, "" for one
+	// that is worth nothing any more. Say gives the words of an error's code.
+	Event   func(name string, data []json.RawMessage)
+	Arrived func(ctx context.Context, c *remote.Client, w Welcome) error
+	Changed func(State)
+	Kept    func(token string)
+	Say     func(code string) string
+
+	mu    sync.Mutex
+	at    Server
+	state State
+	wake  chan struct{}
+	stop  context.CancelFunc
+	ended chan struct{}
+}
+
+// Open begins to connect to s, and goes on until Close.
+func (l *Link) Open(s Server) {
+	ctx, stop := context.WithCancel(context.Background())
+	l.at, l.stop, l.ended, l.wake = s, stop, make(chan struct{}), make(chan struct{}, 1)
+	l.state.Since = time.Now()
+	go func() {
+		defer close(l.ended)
+		l.run(ctx)
+	}()
+}
+
+// Close leaves the server.
+func (l *Link) Close() {
+	l.stop()
+	<-l.ended
+}
+
+// State is where it is now.
+func (l *Link) State() State {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return l.state
+}
+
+// Retry tries now rather than when it was going to.
+func (l *Link) Retry() {
+	select {
+	case l.wake <- struct{}{}:
+	default:
+	}
+}
+
+// SignIn tries again with a password: after a token that is worth nothing any
+// more, or a password that was refused.
+func (l *Link) SignIn(user, password string, keep bool) {
+	l.mu.Lock()
+	l.at.User, l.at.Password, l.at.Token, l.at.Keep = user, password, "", keep
+	l.mu.Unlock()
+	l.Retry()
+}
+
+// ComeBackBy takes the token a server gave for the one this connection came in by,
+// which is worth nothing any more: its owner has changed their password.
+func (l *Link) ComeBackBy(token string) {
+	l.mu.Lock()
+	was := l.at.Token
+	l.mu.Unlock()
+	l.keep(was, token)
+}
+
+// Trust tries again a server that shows another certificate than the one it is
+// known by, once a person has said that it is the one.
+func (l *Link) Trust(certificate []byte) {
+	l.mu.Lock()
+	l.at.Trust = certificate
+	l.mu.Unlock()
+	l.Retry()
+}
+
+// Words is a refusal in the words of whoever is at the window.
+func (l *Link) Words(r *Refusal) error {
+	if l.Say != nil {
+		if w := l.Say(r.Code); w != "" {
+			return &Refusal{r.Code, w}
+		}
+	}
+	return r
+}
+
+func (l *Link) set(change func(*State)) {
+	l.mu.Lock()
+	change(&l.state)
+	now := l.state
+	l.mu.Unlock()
+	if l.Changed != nil {
+		l.Changed(now)
+	}
+}
+
+// After a connection was lost it is tried a second later, then twice as long
+// after each failure, none of them at the very moment the others are: every
+// window of a server that starts again is trying.
+const (
+	firstRetry = time.Second
+	lastRetry  = 30 * time.Second
+	slowRetry  = time.Minute
+)
+
+func (l *Link) run(ctx context.Context) {
+	wait := time.Duration(0)
+	for ctx.Err() == nil {
+		done, err := l.come(ctx)
+		if err == nil {
+			wait = 0
+			select {
+			case <-done:
+			case <-ctx.Done():
+			}
+			err = l.Words(Away)
+		}
+		wait = min(max(2*wait, firstRetry), lastRetry)
+		next := time.Now().Add(wait + rand.N(wait))
+		if errors.Is(err, TooMany) {
+			next = time.Now().Add(slowRetry)
+		}
+		if blocks(err) {
+			next = time.Time{}
+		}
+		if ctx.Err() != nil {
+			return
+		}
+		l.set(func(s *State) {
+			if s.Connected {
+				s.Connected, s.Since = false, time.Now()
+			}
+			s.Err, s.Next = err, next
+		})
+		var due <-chan time.Time
+		if !next.IsZero() {
+			due = time.After(time.Until(next))
+		}
+		select {
+		case <-due:
+		case <-l.wake:
+		case <-ctx.Done():
+		}
+	}
+}
+
+// blocks says a person has something to do before it is worth trying again.
+func blocks(err error) bool {
+	var u *Untrusted
+	if errors.As(err, &u) {
+		return true
+	}
+	for _, r := range []*Refusal{Refused, Disabled, SignedOut, Other} {
+		if errors.Is(err, r) {
+			return true
+		}
+	}
+	return false
+}
+
+// come connects, reads what the window shows, and says that it is there.
+func (l *Link) come(ctx context.Context) (<-chan struct{}, error) {
+	l.mu.Lock()
+	at := l.at
+	l.mu.Unlock()
+	if at.Token == "" && at.Password == "" {
+		// Nothing to come in with, which the server need not be told.
+		return nil, l.Words(SignedOut)
+	}
+	c, w, err := at.Come(ctx, l.Version, l.Event, l.Say)
+	if err != nil {
+		if errors.Is(err, SignedOut) && at.Token != "" {
+			l.keep(at.Token, "")
+		}
+		return nil, err
+	}
+	stop := context.AfterFunc(ctx, c.Close)
+	if w.Token != "" {
+		l.keep(at.Token, w.Token)
+	}
+	if l.Arrived != nil {
+		if err := l.Arrived(ctx, c, w); err != nil {
+			stop()
+			c.Close()
+			return nil, err
+		}
+	}
+	l.set(func(s *State) {
+		*s = State{Connected: true, Come: true, Since: time.Now(), Welcome: w, Version: c.Hello().Version}
+	})
+	return c.Done(), nil
+}
+
+// keep has the next coming in be by token, and not by the password, which is
+// forgotten: was is the one it takes the place of, unless somebody has signed in
+// otherwise meanwhile.
+func (l *Link) keep(was, token string) {
+	l.mu.Lock()
+	if l.at.Token != was {
+		l.mu.Unlock()
+		return
+	}
+	l.at.Token = token
+	if token != "" {
+		l.at.Password = ""
+	}
+	l.mu.Unlock()
+	if l.Kept != nil {
+		l.Kept(token)
+	}
+}

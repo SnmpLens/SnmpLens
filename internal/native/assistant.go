@@ -60,7 +60,9 @@ type chatEntry struct {
 	done, failed bool
 	// about is what a question was attached to.
 	about string
-	copy  widget.Clickable
+	// screen is where the person was when they asked, "" when it was not sent.
+	screen string
+	copy   widget.Clickable
 	// proposal is a call that proposes something (proposal.go).
 	proposal *proposal
 
@@ -90,6 +92,8 @@ type assistantPanel struct {
 	// attached is what the next question is about (assistantask.go).
 	attached *attachment
 	detach   widget.Clickable
+	// screen is what goes with every question (assistantscreen.go).
+	screen screenSeen
 	// outcomes is what became of the proposals since the last question.
 	outcomes []string
 
@@ -186,6 +190,7 @@ func (u *ui) updateAssistant(gtx C) {
 		p.stopping = true
 		p.session.Stop()
 	}
+	u.screenUpdate(gtx)
 	if p.detach.Clicked(gtx) {
 		p.attached, p.focus = nil, true
 	}
@@ -234,6 +239,8 @@ func (u *ui) askAssistant(question string) {
 	p.question.SetText("")
 	entry := &chatEntry{kind: chatQuestion, text: question}
 	question = withAttached(question, p.attached)
+	screen, seen := u.screenSent()
+	question, entry.screen = withScreen(question, screen), seen
 	if len(p.outcomes) > 0 {
 		question, p.outcomes = strings.Join(p.outcomes, "\n")+"\n\n"+question, nil
 	}

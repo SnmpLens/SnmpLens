@@ -2604,7 +2604,12 @@
       "viewGoes": "定位到 {name}",
       "viewNobody": "当前拓扑图中没有名为 {name} 的设备。",
       "showView": "显示",
-      "appliedView": "已在拓扑图上显示。如需再次使用，可在“视图”中命名保存。"
+      "appliedView": "已在拓扑图上显示。如需再次使用，可在“视图”中命名保存。",
+      "screen": "上下文：{what}",
+      "screenRead": "随问题一起发送，以便理解“这里”或“这台设备”。单击可查看发送的内容。",
+      "screenLeave": "不发送屏幕上的内容",
+      "screenOff": "不会发送屏幕上的内容",
+      "screenBack": "发送"
     },
     "agent": {
       "title": "AI 智能体访问",

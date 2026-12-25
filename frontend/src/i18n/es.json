@@ -2604,7 +2604,12 @@
       "viewGoes": "Va a {name}",
       "viewNobody": "Ningún dispositivo del mapa mostrado se llama {name}.",
       "showView": "Mostrarla",
-      "appliedView": "Mostrada en el mapa. «Vistas» la guarda con un nombre si la quiere de nuevo."
+      "appliedView": "Mostrada en el mapa. «Vistas» la guarda con un nombre si la quiere de nuevo.",
+      "screen": "Contexto: {what}",
+      "screenRead": "Va con su pregunta, para que se entienda «aquí» o «este dispositivo». Haga clic para leer lo que se envía.",
+      "screenLeave": "No enviar lo que hay en pantalla",
+      "screenOff": "No se envía lo que hay en pantalla",
+      "screenBack": "Enviarlo"
     },
     "agent": {
       "title": "Acceso de un agente de IA",

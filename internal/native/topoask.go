@@ -292,23 +292,9 @@ func (u *ui) groupAsked(key string) []string {
 // and what the rest depends on. The agent reads the rest of it itself.
 func (u *ui) wholeAsked() []string {
 	p := &u.network.topo
-	lines := []string{"the map: " + u.mapName(p.shown()), fmt.Sprintf("%d devices, %d links", len(p.all.Nodes), len(p.all.Links))}
-	states := p.countOf(p.everyID())
-	for state, word := range mapStateWords {
-		if n := states[state]; n > 0 {
-			lines = append(lines, fmt.Sprintf("  %d: %s", n, word))
-		}
-	}
-	slices.Sort(lines[2:])
+	lines := append([]string{"the map: " + u.mapName(p.shown())}, u.countsAsked(askedMost)...)
 	if m := p.shown(); len(m.Followed) > 0 || m.Depth > 0 {
 		lines = append(lines, "it has neighbours nobody listed as targets, which the agent is not granted")
-	}
-	list := u.mapProblems()
-	if len(list) > 0 {
-		lines = append(lines, "devices with a problem:")
-	}
-	for _, m := range list[:min(len(list), askedMost)] {
-		lines = append(lines, "  "+p.realName(m.id)+": "+mapStateWords[m.state])
 	}
 	var wrong []string
 	for i := range p.all.Links {
@@ -325,6 +311,31 @@ func (u *ui) wholeAsked() []string {
 	}
 	for _, w := range weak[:min(len(weak), 10)] {
 		lines = append(lines, "  "+p.realName(w.ID)+": "+strconv.Itoa(w.Cut))
+	}
+	return lines
+}
+
+// countsAsked is how many devices there are, in each state, and the first of those with
+// a problem.
+func (u *ui) countsAsked(most int) []string {
+	p := &u.network.topo
+	lines := []string{fmt.Sprintf("%d devices, %d links", len(p.all.Nodes), len(p.all.Links))}
+	states := p.countOf(p.everyID())
+	for state, word := range mapStateWords {
+		if n := states[state]; n > 0 {
+			lines = append(lines, fmt.Sprintf("  %d: %s", n, word))
+		}
+	}
+	slices.Sort(lines[1:])
+	list := u.mapProblems()
+	if len(list) > 0 {
+		lines = append(lines, fmt.Sprintf("%d devices with a problem:", len(list)))
+	}
+	for i, m := range list {
+		if i == most {
+			return append(lines, fmt.Sprintf("  and %d more", len(list)-i))
+		}
+		lines = append(lines, "  "+p.realName(m.id)+": "+mapStateWords[m.state])
 	}
 	return lines
 }

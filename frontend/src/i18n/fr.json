@@ -2604,7 +2604,12 @@
       "viewGoes": "Va à {name}",
       "viewNobody": "Aucun appareil de la carte affichée ne s’appelle {name}.",
       "showView": "L’afficher",
-      "appliedView": "Affichée sur la carte. « Vues » la garde sous un nom si vous la voulez encore."
+      "appliedView": "Affichée sur la carte. « Vues » la garde sous un nom si vous la voulez encore.",
+      "screen": "Contexte : {what}",
+      "screenRead": "Part avec votre question, pour que « ici » ou « cet équipement » soit compris. Cliquez pour lire ce qui est envoyé.",
+      "screenLeave": "Ne pas envoyer ce qui est à l’écran",
+      "screenOff": "Ce qui est à l’écran n’est pas envoyé",
+      "screenBack": "L’envoyer"
     },
     "agent": {
       "title": "Accès d’un agent IA",

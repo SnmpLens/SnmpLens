@@ -2604,7 +2604,12 @@
       "viewGoes": "Geht zu {name}",
       "viewNobody": "Kein Gerät der angezeigten Karte heißt {name}.",
       "showView": "Anzeigen",
-      "appliedView": "Auf der Karte angezeigt. Unter „Ansichten“ lässt sie sich unter einem Namen behalten."
+      "appliedView": "Auf der Karte angezeigt. Unter „Ansichten“ lässt sie sich unter einem Namen behalten.",
+      "screen": "Kontext: {what}",
+      "screenRead": "Geht mit Ihrer Frage mit, damit „hier“ oder „dieses Gerät“ verstanden wird. Klicken, um zu lesen, was gesendet wird.",
+      "screenLeave": "Bildschirminhalt nicht mitsenden",
+      "screenOff": "Der Bildschirminhalt wird nicht gesendet",
+      "screenBack": "Senden"
     },
     "agent": {
       "title": "Zugriff für KI-Agenten",

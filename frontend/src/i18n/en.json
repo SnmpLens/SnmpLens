@@ -2604,7 +2604,12 @@
       "viewGoes": "Goes to {name}",
       "viewNobody": "No device of the map shown is called {name}.",
       "showView": "Show it",
-      "appliedView": "Shown on the map. Views keeps it under a name if you want it again."
+      "appliedView": "Shown on the map. Views keeps it under a name if you want it again.",
+      "screen": "Context: {what}",
+      "screenRead": "Goes with your question, so that “here” or “this device” is understood. Click to read what is sent.",
+      "screenLeave": "Do not send what is on screen",
+      "screenOff": "What is on screen is not sent",
+      "screenBack": "Send it"
     },
     "agent": {
       "title": "AI agent access",

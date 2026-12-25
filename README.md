@@ -191,7 +191,7 @@ at, is on [the comparison page](https://snmplens.com/comparison.html).
 - **Writable** — a write community, or SNMPv3 users allowed to SET; `RowStatus` rows created and destroyed as the loaded MIBs describe them
 - **Faults** — latency, loss, a device that goes silent, `genErr` or `tooBig`, and counters running up to 1000× faster
 - **Shaped data** — a model's size (ports, disks, outlets, processors), values of its own OID by OID, and a live preview of what it answers
-- **A whole network in one press** — 10 to 500 devices on up to 12 sites: routers, switches, access points, telephones, servers, printers and UPSs, cabled, on subnets of their own, among the targets and with their map. VPN tunnels, breakdowns and notifications if you want them. In the native window
+- **A whole network in one press** — 25 to 500 devices on up to 12 sites: routers, switches, access points, telephones, servers, printers and UPSs, cabled, on subnets of their own, among the targets and with their map. VPN tunnels, breakdowns and notifications if you want them. In the native window
 - **Devices cabled to each other** — port to port: each names the other in LLDP and CDP, switches learn what is behind each cable, and the Catalyst 9300 core routes the bench's VLANs, so the network map and the port map can be tried without hardware
 - **Your own models** — a JSON file, a package carrying recorded walks, or a real device recorded from SnmpLens
 - **A bench as a file** — devices exported with or without their passwords, and imported on another machine

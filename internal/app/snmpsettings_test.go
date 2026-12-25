@@ -265,7 +265,7 @@ func TestNothingIsSavedThatCannotBe(t *testing.T) {
 	}
 
 	other := newBackupApp(t)
-	other.configDir = a.configDir
+	other.dataDir = a.dataDir
 	if _, err := other.snmpIdentifiers(); err == nil {
 		t.Error("identifiers sealed with another key were read")
 	}

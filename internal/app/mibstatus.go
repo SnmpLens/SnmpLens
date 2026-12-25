@@ -107,7 +107,7 @@ func (a *App) MibFileStatuses() []MibFileStatus { return a.mibFileStatuses(nil) 
 // verdicts for the price of those files; nil is every file.
 func (a *App) mibFileStatuses(only map[string]bool) []MibFileStatus {
 	left := func(name string) bool { return only != nil && !only[name] }
-	names, err := mib.ListMibFiles(a.persistentMibDir)
+	names, err := mib.ListMibFiles(a.mibDir())
 	if err != nil {
 		names = nil
 	}
@@ -157,7 +157,7 @@ func (a *App) mibFileStatuses(only map[string]bool) []MibFileStatus {
 		if left(name) {
 			continue
 		}
-		path, err := mib.SafeMibPath(a.persistentMibDir, name)
+		path, err := mib.SafeMibPath(a.mibDir(), name)
 		if err != nil {
 			continue
 		}

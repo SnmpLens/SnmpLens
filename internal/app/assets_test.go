@@ -20,7 +20,7 @@ func newAssetApp(t *testing.T) (*App, string) {
 	if err := os.MkdirAll(mibDir, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	a := &App{persistentMibDir: mibDir}
+	a := &App{dataDir: filepath.Dir(mibDir)}
 	assetDir, err := a.assetDir()
 	if err != nil {
 		t.Fatal(err)
@@ -47,10 +47,10 @@ func writePNG(t *testing.T, path string, w, h int) {
 // siblings for the same reason.
 func TestBackgroundsLiveBesideTheMibsAndNotInThem(t *testing.T) {
 	a, dir := newAssetApp(t)
-	if filepath.Dir(dir) != filepath.Dir(a.persistentMibDir) {
-		t.Fatalf("%s is not a sibling of %s", dir, a.persistentMibDir)
+	if filepath.Dir(dir) != a.dataDir {
+		t.Fatalf("%s is not a sibling of %s", dir, a.mibDir())
 	}
-	if strings.HasPrefix(dir, a.persistentMibDir+string(filepath.Separator)) {
+	if strings.HasPrefix(dir, a.mibDir()+string(filepath.Separator)) {
 		t.Fatal("the backgrounds are inside the MIB directory")
 	}
 }

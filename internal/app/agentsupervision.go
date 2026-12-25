@@ -6,7 +6,6 @@ import (
 	"errors"
 	"fmt"
 	"net"
-	"os"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -16,6 +15,7 @@ import (
 	"SnmpLens/internal/localctl"
 	"SnmpLens/internal/remote"
 	"SnmpLens/pkg/calc"
+	"SnmpLens/pkg/datadir"
 	"SnmpLens/pkg/events"
 	"SnmpLens/pkg/netaddr"
 	"SnmpLens/pkg/storage"
@@ -129,8 +129,8 @@ func (r *AgentReader) dialSupervision() (*remote.Client, error) {
 // uses, the only one whose window drives the system service: another one,
 // given with --data-dir, has nothing to do with it.
 func (r *AgentReader) isDefaultDir() bool {
-	dir, err := os.UserConfigDir()
-	return err == nil && filepath.Clean(r.dir) == filepath.Join(dir, "SnmpLens")
+	dir, err := datadir.Default()
+	return err == nil && filepath.Clean(r.dir) == dir
 }
 
 // granted are the devices a question is about: the one named, or all.

@@ -17,7 +17,7 @@ import (
 // of the history like a GET's.
 func TestSeveralOIDsAreReadAtOnce(t *testing.T) {
 	live := newLiveApp(t)
-	live.configDir = t.TempDir()
+	live.dataDir = t.TempDir()
 	l := &Lifecycle{a: live.App}
 	d := simtest.Start(t, simulator.Device{Name: "many"})
 	saveSettings(t, live.App, map[string]any{"targets": d.Target(), "timeout": 1, "retries": 0})
@@ -64,7 +64,7 @@ func TestSeveralOIDsAreReadAtOnce(t *testing.T) {
 // and an entry of the history two walks are compared in.
 func TestAWalkIsSavedAndOpenedAgain(t *testing.T) {
 	live := newLiveApp(t)
-	live.configDir = t.TempDir()
+	live.dataDir = t.TempDir()
 	l := &Lifecycle{a: live.App}
 	d := simtest.Start(t, simulator.Device{Model: "cisco-catalyst-24"})
 	saveSettings(t, live.App, map[string]any{"targets": d.Target()})
@@ -101,7 +101,7 @@ func TestAWalkIsSavedAndOpenedAgain(t *testing.T) {
 
 func TestAWalkThatCannotBeReadSaysWhy(t *testing.T) {
 	live := newLiveApp(t)
-	live.configDir = t.TempDir()
+	live.dataDir = t.TempDir()
 	l := &Lifecycle{a: live.App}
 	dir := t.TempDir()
 	open := func(name, text string) (OpenedWalk, error) {

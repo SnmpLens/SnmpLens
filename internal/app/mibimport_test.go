@@ -31,7 +31,7 @@ func TestImportRefusesToReplaceABundledMib(t *testing.T) {
 	}
 	// mibs is the real embed.FS from main.go: the bundled list the check
 	// consults is the one that actually ships.
-	a := &App{persistentMibDir: mibDir, mibService: mib.NewService(mibDir), mibs: mibs}
+	a := &App{dataDir: filepath.Dir(mibDir), mibService: mib.NewService(mibDir), mibs: mibs}
 
 	// The file an operator already has, and the copy the archive would put
 	// over it. Different bytes, so the identical-file skip does not apply.
@@ -76,7 +76,7 @@ func TestEveryBundledNameIsRefused(t *testing.T) {
 	if err := os.MkdirAll(mibDir, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	a := &App{persistentMibDir: mibDir, mibService: mib.NewService(mibDir), mibs: mibs}
+	a := &App{dataDir: filepath.Dir(mibDir), mibService: mib.NewService(mibDir), mibs: mibs}
 
 	entries, err := fs.ReadDir(mibs, "mibs")
 	if err != nil {
@@ -108,7 +108,7 @@ func TestAVendorMibStillImports(t *testing.T) {
 	if err := os.MkdirAll(mibDir, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	a := &App{persistentMibDir: mibDir, mibService: mib.NewService(mibDir), mibs: mibs}
+	a := &App{dataDir: filepath.Dir(mibDir), mibService: mib.NewService(mibDir), mibs: mibs}
 
 	srcDir := t.TempDir()
 	p := filepath.Join(srcDir, "ACME-POE-MIB")

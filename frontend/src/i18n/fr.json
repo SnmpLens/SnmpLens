@@ -3872,6 +3872,7 @@
         "outAuthFailures": "Échecs d'authentification, sortant",
         "outEncryptFailures": "Échecs de chiffrement"
       }
-    }
+    },
+    "notWritten": "Une modification n’a pas pu être écrite sur le disque : {why}. Elle est gardée tant que SnmpLens est ouvert, et l’écriture sera retentée."
   }
 }

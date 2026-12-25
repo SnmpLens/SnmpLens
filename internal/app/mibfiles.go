@@ -210,7 +210,7 @@ func (a *App) MibEditorDeleteFiles(names []string) ([]string, error) {
 
 // keepCopy writes content to mib-backups/ as <name>.<nanoseconds>.<kind>.
 func (a *App) keepCopy(name string, content []byte, kind string) (string, error) {
-	dir := filepath.Join(filepath.Dir(a.persistentMibDir), mibBackupDirName)
+	dir := filepath.Join(a.dataDir, mibBackupDirName)
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return "", err
 	}
@@ -243,7 +243,7 @@ type MibBackup struct {
 var backupNameRe = regexp.MustCompile(`^(.+)\.(\d{10,})(?:-\d+)?\.(bak|deleted)$`)
 
 func (a *App) backups() ([]MibBackup, error) {
-	dir := filepath.Join(filepath.Dir(a.persistentMibDir), mibBackupDirName)
+	dir := filepath.Join(a.dataDir, mibBackupDirName)
 	entries, err := os.ReadDir(dir)
 	if err != nil {
 		if os.IsNotExist(err) {
@@ -323,7 +323,7 @@ func (a *App) backupPath(id string) (string, string, error) {
 	if base != id || m == nil {
 		return "", "", fmt.Errorf("%q is not a kept copy", id)
 	}
-	return filepath.Join(filepath.Dir(a.persistentMibDir), mibBackupDirName, base), m[1], nil
+	return filepath.Join(a.dataDir, mibBackupDirName, base), m[1], nil
 }
 
 // MibEditorReadBackup returns a kept copy, decoded as the editor reads a MIB.

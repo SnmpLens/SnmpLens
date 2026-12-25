@@ -54,7 +54,7 @@ func TestATargetIsAskedWithTheWebviewsIdentifiers(t *testing.T) {
 // a sealed string never goes on the wire as a community.
 func TestATargetsSealedIdentifiersAreOpened(t *testing.T) {
 	a := settingsApp(t)
-	a.configDir = t.TempDir()
+	a.dataDir = t.TempDir()
 	sealed, err := a.SettingsSeal([]string{"s3cr3t", "auth-pass-1", "priv-pass-1", "lab-community"})
 	if err != nil {
 		t.Fatal(err)
@@ -93,7 +93,7 @@ func TestATargetsSealedIdentifiersAreOpened(t *testing.T) {
 	}
 	// What cannot be opened is said, never sent.
 	other := settingsApp(t)
-	other.configDir = a.configDir
+	other.dataDir = a.dataDir
 	if _, err := other.targetRequest("192.0.2.1"); err == nil || !strings.Contains(err.Error(), "cannot be opened") {
 		t.Errorf("a community sealed under another key: %v", err)
 	}
@@ -115,7 +115,7 @@ func TestTheTargetListIsTheWebviews(t *testing.T) {
 // else as written, the sealed credentials of the overrides included; an
 // override moves and goes with its target.
 func TestChangingTheTargetsKeepsTheRest(t *testing.T) {
-	a := &App{configDir: t.TempDir()}
+	a := &App{dataDir: t.TempDir()}
 	doc := `{"community":"enc:AAAA","theme":"dark","targets":"10.0.0.1 # core\n10.0.0.2",
 		"targetGroups":[{"id":"default","name":"Default"},{"id":"grp-1","name":"Lab"}],
 		"targetGroupAssignments":{"10.0.0.2":"grp-1"},

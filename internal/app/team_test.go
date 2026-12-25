@@ -7,7 +7,6 @@ import (
 	"errors"
 	"net"
 	"os"
-	"path/filepath"
 	"reflect"
 	"strconv"
 	"strings"
@@ -25,15 +24,11 @@ import (
 func startServer(t *testing.T) (l *Lifecycle, addr, print string, book *accounts.Book) {
 	t.Helper()
 	dir := t.TempDir()
-	t.Setenv("XDG_CONFIG_HOME", dir)
-	t.Setenv("HOME", dir)
-	a, l := New(Options{MIBs: os.DirFS("../.."), Presets: os.DirFS("../.."), Serves: true})
+	_, l = New(Options{MIBs: os.DirFS("../.."), Presets: os.DirFS("../.."), DataDir: dir, Serves: true})
 	l.Start(t.Context(), NoDesktop{})
 	t.Cleanup(l.Stop)
-	_ = a
-	home := filepath.Join(dir, "SnmpLens")
-	book = accounts.Open(home)
-	cert, print, err := ServerCertificate(home)
+	book = accounts.Open(dir)
+	cert, print, err := ServerCertificate(dir)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -50,10 +45,7 @@ func startServer(t *testing.T) (l *Lifecycle, addr, print string, book *accounts
 
 func openWindow(t *testing.T, s ServerAddress) (*App, *Lifecycle, error) {
 	t.Helper()
-	dir := t.TempDir()
-	t.Setenv("XDG_CONFIG_HOME", dir)
-	t.Setenv("HOME", dir)
-	a, l := New(Options{MIBs: os.DirFS("../.."), Presets: os.DirFS("../.."), Server: &s})
+	a, l := New(Options{MIBs: os.DirFS("../.."), Presets: os.DirFS("../.."), DataDir: t.TempDir(), Server: &s})
 	if err := l.Connect(t.Context(), "test"); err != nil {
 		return nil, nil, err
 	}
@@ -141,7 +133,7 @@ func TestAWindowOfAServer(t *testing.T) {
 		t.Fatal(err)
 	}
 	said, _ := json.Marshal(docs)
-	kept, _ := srv.a.localDocuments()
+	kept, _ := srv.a.StateLoad()
 	if strings.Contains(string(said), secret) || strings.Contains(string(said), settingsPrefix) || !strings.Contains(kept["settings"], settingsPrefix) {
 		t.Errorf("a credential came to the window, or left the server: %s", said)
 	}
@@ -158,7 +150,7 @@ func TestAWindowOfAServer(t *testing.T) {
 	if got := srv.Targets().List[0].Label; got != "core" {
 		t.Errorf("the server has %q", got)
 	}
-	kept, _ = srv.a.localDocuments()
+	kept, _ = srv.a.StateLoad()
 	if !strings.Contains(kept["settings"], settingsPrefix) {
 		t.Error("a change made by a window lost the server's community")
 	}

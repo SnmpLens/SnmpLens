@@ -1,11 +1,9 @@
 package app
 
 import (
-	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
-	"strings"
 )
 
 // The interface's own documents — its settings with the targets, their
@@ -57,82 +55,62 @@ const maxStateBytes = 8 << 20
 // stateFileSuffix names each document's file: <key>.state.
 const stateFileSuffix = ".state"
 
-func (a *App) stateDir() string { return filepath.Join(a.localDataDir(), "state") }
+func (a *App) stateDir() string { return filepath.Join(a.dataDir, "state") }
 
 // StateLoad returns every document the interface keeps, by key. An empty map
 // is a first run of this version, or a person who has kept nothing yet.
 func (a *App) StateLoad() (map[string]string, error) {
-	docs, err := a.localDocuments()
-	if err != nil || a.team == nil {
-		return docs, err
-	}
-	return a.team.over(docs)
-}
-
-func (a *App) localDocuments() (map[string]string, error) {
-	entries, err := os.ReadDir(a.stateDir())
-	if errors.Is(err, os.ErrNotExist) {
-		return map[string]string{}, nil
-	}
-	if err != nil {
-		return nil, err
-	}
 	out := map[string]string{}
-	for _, e := range entries {
-		key, ok := strings.CutSuffix(e.Name(), stateFileSuffix)
-		if !ok || !stateKeys[key] || !e.Type().IsRegular() {
-			continue
-		}
-		body, err := readStateFile(filepath.Join(a.stateDir(), e.Name()))
+	docs := a.documents()
+	for key := range stateKeys {
+		text, ok, err := docs.get(key)
 		if err != nil {
-			return nil, fmt.Errorf("reading %s: %w", key, err)
+			return nil, err
 		}
-		out[key] = string(body)
+		if ok {
+			out[key] = text
+		}
 	}
 	return out, nil
 }
 
-// StateSave writes one document whole, replacing what was kept.
-func (a *App) StateSave(key, value string) error {
+func checkDocument(key, value string) error {
 	if !stateKeys[key] {
 		return fmt.Errorf("%q is not a document the interface keeps", key)
 	}
 	if len(value) > maxStateBytes {
 		return fmt.Errorf("%s is %d bytes, more than %d", key, len(value), maxStateBytes)
 	}
-	if a.team != nil {
-		mine, err := a.team.save(key, value)
-		if err != nil || mine == "" {
-			return err
-		}
-		value = mine
-	}
-	dir := a.stateDir()
-	if err := os.MkdirAll(dir, 0o700); err != nil {
-		return err
-	}
-	if err := writeAtomic(filepath.Join(dir, key+stateFileSuffix), []byte(value)); err != nil {
-		return err
-	}
-	if key == "settings" {
-		a.dropGrants()
-	}
 	return nil
+}
+
+// StateSave writes one document whole, replacing what was kept, and waits until
+// it is.
+func (a *App) StateSave(key, value string) error {
+	if err := checkDocument(key, value); err != nil {
+		return err
+	}
+	docs := a.documents()
+	was, _, err := docs.get(key)
+	if err != nil {
+		return err
+	}
+	if err := docs.save(key, was, value); err != nil {
+		return err
+	}
+	return docs.settle(key)
 }
 
 // StateRemove deletes one document; one never kept is no error.
 func (a *App) StateRemove(key string) error {
-	if !stateKeys[key] {
-		return fmt.Errorf("%q is not a document the interface keeps", key)
+	if err := checkDocument(key, ""); err != nil {
+		return err
 	}
-	err := os.Remove(filepath.Join(a.stateDir(), key+stateFileSuffix))
-	if errors.Is(err, os.ErrNotExist) {
-		return nil
+	docs := a.documents()
+	if err := docs.remove(key); err != nil {
+		return err
 	}
-	if err == nil && key == "settings" {
-		a.dropGrants()
-	}
-	return err
+	return docs.settle(key)
 }
 
 // writeAtomic writes path through a temporary file renamed over it, so a crash

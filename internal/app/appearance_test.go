@@ -21,7 +21,7 @@ func TestTheKeptThemeIsTheSettings(t *testing.T) {
 		{`{"locale":"fr"}`, "system"},
 		{`not json`, "system"},
 	} {
-		a := &App{configDir: t.TempDir()}
+		a := &App{dataDir: t.TempDir()}
 		if c.doc != "" {
 			if err := a.StateSave("settings", c.doc); err != nil {
 				t.Fatal(err)
@@ -44,7 +44,7 @@ func TestTheKeptLocaleIsTheSettings(t *testing.T) {
 		{`{"locale":""}`, ""},
 		{`not json`, ""},
 	} {
-		a := &App{configDir: t.TempDir()}
+		a := &App{dataDir: t.TempDir()}
 		if c.doc != "" {
 			if err := a.StateSave("settings", c.doc); err != nil {
 				t.Fatal(err)
@@ -71,7 +71,7 @@ func TestTheWindowSettingsAreTheWebviews(t *testing.T) {
 		{`{"targets":"","trapPort":"162"}`, nil, "v2c", 162},
 		{`{"snmpVersion":3,"trapPort":70000}`, []string{"127.0.0.1"}, "v2c", 162},
 	} {
-		a := &App{configDir: t.TempDir()}
+		a := &App{dataDir: t.TempDir()}
 		if c.doc != "" {
 			if err := a.StateSave("settings", c.doc); err != nil {
 				t.Fatal(err)
@@ -87,7 +87,7 @@ func TestTheWindowSettingsAreTheWebviews(t *testing.T) {
 // Switching the version writes that field and keeps every other one as it was
 // written: the document holds the sealed credentials too.
 func TestSwitchingTheVersionKeepsTheRestOfTheSettings(t *testing.T) {
-	a := &App{configDir: t.TempDir()}
+	a := &App{dataDir: t.TempDir()}
 	doc := `{"community":"enc:AAAA","snmpVersion":"v2c","targetOverrides":{"10.0.0.1":{"profile":"p1"}}}`
 	if err := a.StateSave("settings", doc); err != nil {
 		t.Fatal(err)

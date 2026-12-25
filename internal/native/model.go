@@ -341,6 +341,10 @@ func keepNewest(ps []point, n int) []point {
 // window depends on the same contract as the other and on no Go type behind it.
 func (m *model) onEvent(name string, data ...interface{}) {
 	switch name {
+	case "document:failed":
+		if len(data) > 1 {
+			m.tell(message{key: "native.notWritten", args: []any{"why", fmt.Sprint(data[1])}}, kit.StateBad)
+		}
 	case "team:refused":
 		// The prototype says it as the server does.
 		if len(data) > 0 {

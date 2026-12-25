@@ -42,6 +42,7 @@ type ServerAddress struct {
 }
 
 type teamLink struct {
+	a      *App
 	client *remote.Client
 	Far    *remote.FarConn
 
@@ -101,7 +102,7 @@ func (l *Lifecycle) Connect(ctx context.Context, version string) error {
 		raw.Close()
 		return err
 	}
-	t := &teamLink{Far: far, send: make(chan struct{}, 1), refused: func(err error) { l.a.emit("team:refused", err.Error()) }}
+	t := &teamLink{a: l.a, Far: far, send: make(chan struct{}, 1), refused: func(err error) { l.a.emit("team:refused", err.Error()) }}
 	t.client, err = remote.NewClient(conn, version, func(name string, data []json.RawMessage) {
 		if name == "team:documents" {
 			if err := t.read(); err != nil {
@@ -117,7 +118,7 @@ func (l *Lifecycle) Connect(ctx context.Context, version string) error {
 	if err := t.read(); err != nil {
 		return err
 	}
-	l.a.team = t
+	l.a.team, l.a.shared = t, t
 	go t.sendChanges()
 	return nil
 }
@@ -142,6 +143,28 @@ func (t *teamLink) read() error {
 	}
 	return nil
 }
+
+func (t *teamLink) get(key string) (string, bool, error) {
+	mine, ok, err := localDocuments{t.a}.get(key)
+	if err != nil || !slices.Contains(teamDocs, key) {
+		return mine, ok, err
+	}
+	docs, err := t.over(map[string]string{key: mine})
+	text, ok := docs[key]
+	return text, ok, err
+}
+
+func (t *teamLink) save(key, _, is string) error {
+	mine, err := t.share(key, is)
+	if err != nil || mine == "" {
+		return err
+	}
+	return localDocuments{t.a}.save(key, "", mine)
+}
+
+func (t *teamLink) remove(key string) error { return localDocuments{t.a}.remove(key) }
+
+func (t *teamLink) settle(key string) error { return localDocuments{t.a}.settle(key) }
 
 // over is docs with the team's in the place of this computer's, what is
 // personal in the settings staying this computer's.
@@ -203,10 +226,10 @@ func (t *teamLink) shown() (map[string]string, error) {
 	return docs, nil
 }
 
-// save has what changed in key sent to the server when it is the team's, and
+// share has what changed in key sent to the server when it is the team's, and
 // gives what is to be written here: the settings whole, for what is personal in
 // them.
-func (t *teamLink) save(key, value string) (mine string, err error) {
+func (t *teamLink) share(key, value string) (mine string, err error) {
 	if !slices.Contains(teamDocs, key) {
 		return value, nil
 	}

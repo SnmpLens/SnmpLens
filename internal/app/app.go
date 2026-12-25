@@ -40,12 +40,18 @@ type App struct {
 	// ctx is the application's: what runs as long as it does is made under
 	// it. desk is the window it is shown in (desktop.go): never bound, so the
 	// renderer cannot reach the window's own calls through App.
-	ctx              context.Context
-	desk             Desktop
-	mibs             fs.FS
-	presets          fs.FS
-	persistentMibDir string
-	mibService       *mib.Service
+	ctx     context.Context
+	desk    Desktop
+	mibs    fs.FS
+	presets fs.FS
+	// dataDir is where everything is kept (pkg/datadir): the MIBs, the
+	// interface's documents, the history, the secrets, each beside the others.
+	dataDir string
+	// files are the interface's documents as this computer keeps them, and
+	// shared the ones of a server's window (documents.go).
+	files      documentFiles
+	shared     documents
+	mibService *mib.Service
 	// snmpClient sends what a person asks for. Polling and the trap listener
 	// are the engine's, on a client of its own.
 	snmpClient devices
@@ -87,9 +93,7 @@ type App struct {
 	// (mibsymbols.go).
 	symbols symbolsState
 
-	// Background-mode state. configDir is the SnmpLens directory, kept here
-	// because several subsystems need it after startup.
-	configDir  string
+	// Background-mode state.
 	serviceCfg service.Config
 	trayIcons  trayIcons
 	tray       *tray.Controller
@@ -137,14 +141,11 @@ func (a *App) startup(ctx context.Context, desk Desktop) {
 	// An update quits for real: the window's own close hides it to the tray.
 	a.updater.SetQuit(a.QuitApp)
 
-	// 1. Determine/Create the persistent MIB directory
-	configDir, err := os.UserConfigDir()
-	if err != nil {
-		log.Fatalf("Failed to get user config dir: %v", err)
+	// 1. The persistent MIB directory
+	if a.dataDir == "" {
+		log.Fatal("this account has no configuration directory")
 	}
-	a.persistentMibDir = filepath.Join(configDir, "SnmpLens", "mibs")
-
-	if err := os.MkdirAll(a.persistentMibDir, 0755); err != nil {
+	if err := os.MkdirAll(a.mibDir(), 0755); err != nil {
 		log.Fatalf("Failed to create persistent MIB directory: %v", err)
 	}
 
@@ -157,14 +158,14 @@ func (a *App) startup(ctx context.Context, desk Desktop) {
 	a.ensureBundledPresets()
 
 	// 2. The MIB service, and the folder the core modules load from
-	log.Printf("Setting MIB search path to: %s", a.persistentMibDir)
-	mib.InitPath(a.persistentMibDir)
-	a.mibService = mib.NewService(a.persistentMibDir)
+	log.Printf("Setting MIB search path to: %s", a.mibDir())
+	mib.InitPath(a.mibDir())
+	a.mibService = mib.NewService(a.mibDir())
 
 	// The secret store, INDEPENDENT of the database: a corrupt monitoring.db
 	// must not lock anyone out of their own community string. The engine
 	// shares it — two stores over one file would each write the whole of it.
-	if store, err := secrets.Open(filepath.Join(configDir, "SnmpLens")); err != nil {
+	if store, err := secrets.Open(a.dataDir); err != nil {
 		log.Printf("WARNING: secret storage unavailable, stored credentials cannot be read: %v", err)
 	} else {
 		a.secrets = store
@@ -180,7 +181,7 @@ func (a *App) startup(ctx context.Context, desk Desktop) {
 	// notification a device sends as it starts goes out before the trap
 	// listener is up, as on a network whose manager starts after its devices.
 	// The others answer once someone starts them.
-	a.sim = newSimulatorService(filepath.Join(configDir, "SnmpLens"))
+	a.sim = newSimulatorService(a.dataDir)
 	// Which column is a RowStatus is in the MIBs, and the agents have none: a
 	// row is created and destroyed as the loaded MIBs describe it.
 	a.sim.fleet.RowStatus = a.mibService.RowStatusColumn
@@ -189,9 +190,6 @@ func (a *App) startup(ctx context.Context, desk Desktop) {
 	// 3. The supervision: the system service's when it runs and lets this
 	// account in, else the window's own — the monitoring database, the
 	// journal, the routes, the poll clock, the trap listener (systemservice.go).
-	if a.configDir == "" {
-		a.configDir = filepath.Join(configDir, "SnmpLens")
-	}
 	a.startLink()
 
 	// 4. Load core MIBs
@@ -217,6 +215,11 @@ func (a *App) startup(ctx context.Context, desk Desktop) {
 	// 6. The desktop's light or dark preference, for GTK and the title bar.
 	a.followDesktopAppearance()
 }
+
+// mibDir is the one MIB folder that is written into: the standard MIBs and
+// those a person imported. What the folders added in the settings hold is read
+// where it is (pkg/mib, library.go).
+func (a *App) mibDir() string { return filepath.Join(a.dataDir, "mibs") }
 
 // useEngine makes eng the supervision this window runs and drives, with no
 // service to follow: what a test wires.
@@ -250,7 +253,7 @@ func (a *App) ensureStandardMibs() {
 			continue
 		}
 		fileName := mibFile.Name()
-		destPath := filepath.Join(a.persistentMibDir, fileName)
+		destPath := filepath.Join(a.mibDir(), fileName)
 		if _, err := os.Stat(destPath); err == nil {
 			continue // already present
 		}
@@ -269,7 +272,7 @@ func (a *App) ensureStandardMibs() {
 	}
 
 	if len(extracted) > 0 {
-		log.Printf("Extracted %d standard MIB(s) to %s: %v", len(extracted), a.persistentMibDir, extracted)
+		log.Printf("Extracted %d standard MIB(s) to %s: %v", len(extracted), a.mibDir(), extracted)
 	}
 }
 
@@ -277,7 +280,7 @@ func (a *App) ensureStandardMibs() {
 
 // GetPersistentMibDirectory returns the path where users can store their MIBs.
 func (a *App) GetPersistentMibDirectory() string {
-	return a.persistentMibDir
+	return a.mibDir()
 }
 
 // LoadAllMibs loads all MIBs from the persistent directory.
@@ -556,6 +559,9 @@ func (a *App) shutdown() {
 	// sockets, and an application that is closing should stop answering.
 	if a.sim != nil {
 		a.sim.fleet.StopAll()
+	}
+	if err := a.files.settleAll(); err != nil {
+		log.Printf("WARNING: not everything was kept: %v", err)
 	}
 	a.stopAppearance()
 	a.tray.Stop()

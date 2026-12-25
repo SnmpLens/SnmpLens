@@ -19,6 +19,7 @@ import (
 	"time"
 
 	"SnmpLens/internal/app"
+	"SnmpLens/pkg/datadir"
 	"SnmpLens/pkg/simulator"
 	"SnmpLens/pkg/storage"
 )
@@ -47,7 +48,8 @@ var Browser = Bench{
 // with SnmpLens, the trap listener and the sessions that were running, as
 // Make set them. It says which, for the page's check.
 func Seed(a *app.App, l *app.Lifecycle) (made bool) {
-	marker := filepath.Join(dataDir(), madeName)
+	dir, _ := datadir.Default()
+	marker := filepath.Join(dir, madeName)
 	if _, err := os.Stat(marker); err == nil {
 		return false
 	}
@@ -62,13 +64,6 @@ func Seed(a *app.App, l *app.Lifecycle) (made bool) {
 
 // madeName is the file beside the database that says the bench was made.
 const madeName = "demo-bench-made"
-
-// dataDir is the application's configuration directory, as internal/app
-// finds it.
-func dataDir() string {
-	dir, _ := os.UserConfigDir()
-	return filepath.Join(dir, "SnmpLens")
-}
 
 // device is one device of the bench.
 type device struct {

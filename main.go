@@ -9,10 +9,10 @@ import (
 
 	"SnmpLens/internal/app"
 	"SnmpLens/internal/cli"
-	"SnmpLens/internal/headless"
 	"SnmpLens/internal/native"
 	"SnmpLens/internal/screenreader"
 	"SnmpLens/internal/windowpref"
+	"SnmpLens/pkg/datadir"
 )
 
 func main() {
@@ -58,7 +58,7 @@ func open() error {
 	// classic one while a screen reader runs, since nothing reads the other
 	// (internal/screenreader); and the native one wherever the classic one
 	// would not open (internal/windowpref, Decide).
-	dir, dirErr := headless.DefaultDataDir()
+	dir, dirErr := datadir.Default()
 	if dirErr != nil {
 		log.Printf("WARNING: no configuration directory: %v", dirErr)
 	}

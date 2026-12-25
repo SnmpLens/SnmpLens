@@ -109,22 +109,27 @@ type settingsDoc map[string]json.RawMessage
 // readSettings is the document, empty when there is none and an error when
 // there is one that is not an object, which is not to be written over.
 func (a *App) readSettings() (settingsDoc, error) {
-	docs, err := a.StateLoad()
+	d, _, err := settingsOf(a.documents())
+	return d, err
+}
+
+// settingsOf reads them out of docs, and gives the text they were read from.
+func settingsOf(docs documents) (settingsDoc, string, error) {
+	raw, ok, err := docs.get("settings")
 	if err != nil {
-		return nil, err
+		return nil, "", err
 	}
 	doc := settingsDoc{}
-	raw, ok := docs["settings"]
 	if !ok {
-		return doc, nil
+		return doc, "", nil
 	}
 	if err := json.Unmarshal([]byte(raw), &doc); err != nil {
-		return nil, fmt.Errorf("the settings cannot be read: %w", err)
+		return nil, "", fmt.Errorf("the settings cannot be read: %w", err)
 	}
 	if doc == nil {
-		return nil, errors.New("the settings cannot be read: they are null")
+		return nil, "", errors.New("the settings cannot be read: they are null")
 	}
-	return doc, nil
+	return doc, raw, nil
 }
 
 // field decodes the value at path into *into, and leaves it as it was when
@@ -304,11 +309,12 @@ func (g GeneralSettings) check() error {
 // the two windows are never open at once (Lifecycle.Claim).
 var settingsMu sync.Mutex
 
-// changeSettings reads the document, lets change write into it, and saves it.
+// changeSettings reads the document, lets change write into it, and saves it. It
+// is called from the frame that changes something, and waits for no disk.
 func (a *App) changeSettings(change func(settingsDoc) error) error {
 	settingsMu.Lock()
 	defer settingsMu.Unlock()
-	d, err := a.readSettings()
+	d, was, err := settingsOf(a.documents())
 	if err != nil {
 		// Writing over a document that cannot be read would lose it.
 		return err
@@ -320,7 +326,10 @@ func (a *App) changeSettings(change func(settingsDoc) error) error {
 	if err != nil {
 		return err
 	}
-	return a.StateSave("settings", string(out))
+	if err := checkDocument("settings", string(out)); err != nil {
+		return err
+	}
+	return a.documents().save("settings", was, string(out))
 }
 
 func (a *App) setSetting(value any, path ...string) error {

@@ -3872,6 +3872,7 @@
         "outAuthFailures": "Fallos de autenticación, saliente",
         "outEncryptFailures": "Fallos de cifrado"
       }
-    }
+    },
+    "notWritten": "No se pudo escribir un cambio en el disco: {why}. Se conserva mientras SnmpLens esté abierto y se volverá a intentar."
   }
 }

@@ -121,15 +121,6 @@ func ownsSupervision(reason string) bool {
 	return reason == "" || reason == reasonStopped
 }
 
-// localDataDir is where the window's own supervision keeps its data.
-func (a *App) localDataDir() string {
-	if a.configDir != "" {
-		return a.configDir
-	}
-	dir, _ := os.UserConfigDir()
-	return filepath.Join(dir, "SnmpLens")
-}
-
 // localEngine is the window's own supervision while it runs one, nil while the
 // window drives the service.
 func (a *App) localEngine() *engine.Engine {
@@ -174,7 +165,7 @@ func (a *App) stopLink() {
 // newLocalEngine makes the supervision the window runs on its own directory.
 func (a *App) newLocalEngine() *engine.Engine {
 	eng := engine.New(engine.Options{
-		DataDir: a.localDataDir(),
+		DataDir: a.dataDir,
 		Secrets: a.secrets,
 		Config:  a.serviceCfg,
 		Emitter: windowEmitter{a},
@@ -207,7 +198,7 @@ func (a *App) openLocal() {
 	var local *remote.Server
 	if eng.Storage() != nil {
 		local = remote.NewServer(eng, a.GetAppVersion())
-		localctl.Serve(a.localDataDir(), local)
+		localctl.Serve(a.dataDir, local)
 	}
 	a.svc.mu.Lock()
 	a.svc.eng, a.svc.idle, a.svc.local = eng, idle, local
@@ -465,7 +456,7 @@ func (a *App) canHandOver(c *remote.Client) bool {
 	if sinks, err := c.NotifyListSinks(); err != nil || len(sinks) > 0 {
 		return false
 	}
-	has, err := engine.HoldsSomething(a.localDataDir())
+	has, err := engine.HoldsSomething(a.dataDir)
 	return err == nil && has
 }
 
@@ -485,7 +476,7 @@ func (a *App) SystemServiceHandOver() (SystemServiceLink, error) {
 		return a.SystemServiceStatus(), err
 	}
 	defer os.RemoveAll(tmp)
-	local := a.localDataDir()
+	local := a.dataDir
 	b, err := engine.ExportBundleAt(local, a.secrets)
 	if err != nil {
 		return a.SystemServiceStatus(), fmt.Errorf("preparing what to hand over: %w", err)
@@ -595,7 +586,7 @@ func (a *App) SystemServiceInstall() (SystemServiceLink, error) {
 // stopped in its own directory (engine.StopSessionsAt). A failure is logged:
 // the service runs them either way, and this window starts none beside it.
 func (a *App) stopHandedOverSessions() {
-	if err := engine.StopSessionsAt(a.localDataDir()); err != nil {
+	if err := engine.StopSessionsAt(a.dataDir); err != nil {
 		log.Printf("WARNING: the sessions handed to the service stay marked running here: %v", err)
 	}
 }
@@ -656,7 +647,7 @@ func (a *App) takeBack(dir string) error {
 	if err := json.Unmarshal(raw, &b); err != nil {
 		return fmt.Errorf("the service's history did not come back: %w", err)
 	}
-	local := a.localDataDir()
+	local := a.dataDir
 	db := filepath.Join(dir, sysvc.ExportedDatabase)
 	if _, err := os.Stat(db); err == nil {
 		aside := fmt.Sprintf(".before-service-%s", time.Now().Format("20060102-150405"))

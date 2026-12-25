@@ -283,8 +283,8 @@ func (a *App) buildBackup(req BackupExportRequest) ([]byte, BackupContents, erro
 	if dir, err := a.assetDir(); err == nil {
 		files["assets"], c.Assets = readFolder(dir, func(string) bool { return true })
 	}
-	if req.IncludeMibs && a.persistentMibDir != "" {
-		files["mibs"], c.Mibs = readFolder(a.persistentMibDir, func(name string) bool {
+	if req.IncludeMibs && a.dataDir != "" {
+		files["mibs"], c.Mibs = readFolder(a.mibDir(), func(name string) bool {
 			_, bundled := a.bundledContent(name)
 			return !bundled
 		})
@@ -295,7 +295,7 @@ func (a *App) buildBackup(req BackupExportRequest) ([]byte, BackupContents, erro
 		}
 	}
 
-	if a.configDir != "" {
+	if a.dataDir != "" {
 		sections[sectionService] = a.serviceCfg
 		c.Service = true
 	}
@@ -554,10 +554,10 @@ func (a *App) pruneAutomatic() {
 }
 
 func (a *App) automaticDir() string {
-	if a.configDir == "" {
+	if a.dataDir == "" {
 		return ""
 	}
-	return filepath.Join(a.configDir, backupSubdir)
+	return filepath.Join(a.dataDir, backupSubdir)
 }
 
 // automaticPath turns a name from ListAutomaticBackups into a path, or refuses.
@@ -728,7 +728,7 @@ func (a *App) restoreArchive(ar *backup.Archive, sec backupSecrets) BackupRestor
 	var cfg service.Config
 	if ok, err := ar.Section(sectionService, &cfg); err != nil {
 		problem("%v", err)
-	} else if ok && a.configDir != "" {
+	} else if ok && a.dataDir != "" {
 		if _, err := a.ServiceSetConfig(cfg); err != nil {
 			problem("background mode: %v", err)
 		} else {

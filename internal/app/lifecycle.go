@@ -6,11 +6,11 @@ import (
 	"fmt"
 	"io/fs"
 	"log"
-	"os"
 	"path/filepath"
 	"strings"
 
 	"SnmpLens/internal/windowpref"
+	"SnmpLens/pkg/datadir"
 	"SnmpLens/pkg/dirlock"
 	"SnmpLens/pkg/mib"
 	"SnmpLens/pkg/portmap"
@@ -27,6 +27,8 @@ type Options struct {
 	MIBs fs.FS
 	// Presets holds presets/, the example presets written out on first run.
 	Presets fs.FS
+	// DataDir is where everything is kept, the account's own when empty.
+	DataDir string
 	// TrayPNG and TrayICO are the tray artwork: Windows needs an .ico, the
 	// other desktops want a .png.
 	TrayPNG, TrayICO []byte
@@ -65,17 +67,20 @@ type Options struct {
 func New(opts Options) (*App, *Lifecycle) {
 	// The background-mode preferences have to be read before the window
 	// exists, so they live in a small JSON file rather than localStorage.
-	cfgDir := ""
-	if dir, err := os.UserConfigDir(); err == nil {
-		cfgDir = filepath.Join(dir, "SnmpLens")
+	dir := opts.DataDir
+	if dir == "" {
+		var err error
+		if dir, err = datadir.Default(); err != nil {
+			log.Printf("WARNING: no configuration directory: %v", err)
+		}
 	}
-	svcCfg, err := service.Load(cfgDir)
+	svcCfg, err := service.Load(dir)
 	if err != nil {
-		log.Printf("WARNING: could not read %s, using defaults: %v", service.Path(cfgDir), err)
+		log.Printf("WARNING: could not read %s, using defaults: %v", service.Path(dir), err)
 	}
 
 	a := NewApp(opts.MIBs, opts.Presets)
-	a.configDir = cfgDir
+	a.dataDir = dir
 	a.serviceCfg = svcCfg
 	a.trayIcons = trayIcons{png: opts.TrayPNG, ico: opts.TrayICO}
 	a.window.running, a.window.webview = windowpref.Window(opts.Window), opts.Webview
@@ -365,7 +370,7 @@ const windowLock = windowpref.LockName
 // the other: so both claim this. The lock is the operating system's (pkg/dirlock),
 // released when the process ends however it ends.
 func (l *Lifecycle) Claim() (release func(), err error) {
-	release, err = dirlock.LockFile(filepath.Join(l.a.localDataDir(), windowLock))
+	release, err = dirlock.LockFile(filepath.Join(l.a.dataDir, windowLock))
 	if errors.Is(err, dirlock.ErrInUse) {
 		return nil, ErrOtherWindow
 	}

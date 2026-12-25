@@ -38,7 +38,7 @@ const mibTempDirName = "mib-temp"
 // resolveMibPath maps a file name to a path inside the MIB directory, and
 // refuses anything that would land outside it.
 func (a *App) resolveMibPath(name string) (string, error) {
-	return mib.SafeMibPath(a.persistentMibDir, name)
+	return mib.SafeMibPath(a.mibDir(), name)
 }
 
 // bundledContent returns the embedded copy of a standard MIB, if there is one.
@@ -54,7 +54,7 @@ func (a *App) bundledContent(name string) (string, bool) {
 
 // MibEditorList returns the MIBs in the persistent directory.
 func (a *App) MibEditorList() ([]mib.FileInfo, error) {
-	names, err := mib.ListMibFiles(a.persistentMibDir)
+	names, err := mib.ListMibFiles(a.mibDir())
 	if err != nil {
 		return []mib.FileInfo{}, err
 	}
@@ -317,7 +317,7 @@ func (a *App) MibEditorSave(name, content, baseSha256 string, force bool) (mib.S
 	// same module loaded second and won, gosmi's module map being last-wins.
 	// Two files declaring one module are a duplicate now, and a half-written
 	// one still has no place in the folder.
-	tmpDir := filepath.Join(filepath.Dir(a.persistentMibDir), mibTempDirName)
+	tmpDir := filepath.Join(a.dataDir, mibTempDirName)
 	if err := os.MkdirAll(tmpDir, 0o755); err != nil {
 		return result, err
 	}
@@ -337,7 +337,7 @@ func (a *App) MibEditorSave(name, content, baseSha256 string, force bool) (mib.S
 
 // backupMib copies the previous content into a sibling directory.
 func (a *App) backupMib(name string, content []byte) (string, error) {
-	dir := filepath.Join(filepath.Dir(a.persistentMibDir), mibBackupDirName)
+	dir := filepath.Join(a.dataDir, mibBackupDirName)
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return "", err
 	}
@@ -449,7 +449,7 @@ func (a *App) draftPath(name string) (string, error) {
 	if clean == "" || clean == "." {
 		return "", fmt.Errorf("invalid draft name %q", name)
 	}
-	dir := filepath.Join(filepath.Dir(a.persistentMibDir), mibDraftDirName)
+	dir := filepath.Join(a.dataDir, mibDraftDirName)
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return "", err
 	}
@@ -488,7 +488,7 @@ func (a *App) MibEditorReadDraft(name string) (string, error) {
 
 // MibEditorListDrafts reports what can be recovered.
 func (a *App) MibEditorListDrafts() ([]DraftInfo, error) {
-	dir := filepath.Join(filepath.Dir(a.persistentMibDir), mibDraftDirName)
+	dir := filepath.Join(a.dataDir, mibDraftDirName)
 	entries, err := os.ReadDir(dir)
 	if err != nil {
 		if os.IsNotExist(err) {

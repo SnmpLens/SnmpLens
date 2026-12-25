@@ -3872,6 +3872,7 @@
         "outAuthFailures": "认证失败（出）",
         "outEncryptFailures": "加密失败"
       }
-    }
+    },
+    "notWritten": "有一项更改无法写入磁盘：{why}。SnmpLens 运行期间会保留它，并会重试。"
   }
 }

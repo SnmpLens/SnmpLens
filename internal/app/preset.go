@@ -87,10 +87,10 @@ type PresetDetail struct {
 // ListPresets: opening the preset settings once would have been enough for the
 // examples never to come.
 func (a *App) ensureBundledPresets() {
-	if a.persistentMibDir == "" {
+	if a.dataDir == "" {
 		return
 	}
-	dir := filepath.Join(filepath.Dir(a.persistentMibDir), presetSubdir)
+	dir := filepath.Join(a.dataDir, presetSubdir)
 	marker := filepath.Join(dir, extractedMarker)
 	entries, err := bundledDir(a.presets, presetSubdir)
 	if err != nil {
@@ -178,10 +178,10 @@ func writeMarker(path string, offered []string) {
 
 // presetDir returns the preset directory, creating it on first use.
 func (a *App) presetDir() (string, error) {
-	if a.persistentMibDir == "" {
+	if a.dataDir == "" {
 		return "", fmt.Errorf("the configuration directory is not ready")
 	}
-	dir := filepath.Join(filepath.Dir(a.persistentMibDir), presetSubdir)
+	dir := filepath.Join(a.dataDir, presetSubdir)
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return "", fmt.Errorf("could not create the preset directory: %w", err)
 	}

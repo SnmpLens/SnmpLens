@@ -53,7 +53,7 @@ func (a *App) ListMibFolders(dirs []string) []MibFolderFiles {
 	for _, dir := range dirs {
 		held := MibFolderFiles{Path: dir, Files: []string{}}
 		if filepath.IsAbs(dir) {
-			files, whole, err := mib.ReadFolder(dir, a.persistentMibDir, dirs)
+			files, whole, err := mib.ReadFolder(dir, a.mibDir(), dirs)
 			for _, f := range files {
 				held.Files = append(held.Files, f.Name)
 			}
@@ -70,13 +70,13 @@ func (a *App) ListMibFolders(dirs []string) []MibFolderFiles {
 // every other field kept; a document that cannot be read is not written
 // over.
 func (a *App) changeMibPaths(change func(*mibPaths) error) error {
-	docs, err := a.StateLoad()
+	raw, ok, err := a.documents().get(mibPathsKey)
 	if err != nil {
 		return err
 	}
 	whole := map[string]json.RawMessage{}
 	var p mibPaths
-	if raw, ok := docs[mibPathsKey]; ok {
+	if ok {
 		if err := json.Unmarshal([]byte(raw), &whole); err != nil {
 			return fmt.Errorf("the MIB selection: %w", err)
 		}
@@ -218,12 +218,12 @@ const mibSourcesKey = "snmplens_mib_sources"
 // unreadable, every source in the index's order, as normalisePrefs reads it.
 func (a *App) keptMibSources() MibSourcePrefs {
 	p := MibSourcePrefs{Order: []string{}, Off: []string{}}
-	docs, err := a.StateLoad()
+	text, _, err := a.documents().get(mibSourcesKey)
 	if err != nil {
 		return p
 	}
 	var raw map[string]any
-	if json.Unmarshal([]byte(docs[mibSourcesKey]), &raw) != nil {
+	if json.Unmarshal([]byte(text), &raw) != nil {
 		return p
 	}
 	ids := func(v any) []string {

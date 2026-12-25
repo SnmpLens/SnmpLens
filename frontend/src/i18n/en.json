@@ -3872,6 +3872,7 @@
         "outAuthFailures": "Authentication failures, outbound",
         "outEncryptFailures": "Encryption failures"
       }
-    }
+    },
+    "notWritten": "A change could not be written to the disk: {why}. It is kept while SnmpLens runs, and tried again."
   }
 }

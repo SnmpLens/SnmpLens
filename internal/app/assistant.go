@@ -40,7 +40,7 @@ func (l *Lifecycle) FindAssistant(ctx context.Context) (agentcli.Program, bool) 
 // name; emit is called from a goroutine of its own, in order.
 func (l *Lifecycle) StartAssistant(path, language string, emit func(assistant.Event)) (AssistantSession, error) {
 	s, err := assistant.Start(assistant.Options{
-		Path: path, Server: assistantCommand(), Dir: filepath.Join(l.a.localDataDir(), "assistant"),
+		Path: path, Server: assistantCommand(), Dir: filepath.Join(l.a.dataDir, "assistant"),
 		System: assistantPart(language),
 	}, emit)
 	if err != nil {

@@ -25,7 +25,7 @@ import (
 // hand-over is owed: what that storage holds otherwise is a copy of Go's, and
 // an older one would bring back a target deleted since.
 func (a *App) InterfaceBringOver(before map[string]string) (bool, error) {
-	if !windowpref.Load(a.configDir).Owed {
+	if !windowpref.Load(a.dataDir).Owed {
 		return false, nil
 	}
 	settingsMu.Lock()
@@ -56,7 +56,7 @@ func (a *App) InterfaceBringOver(before map[string]string) (bool, error) {
 	if err := errors.Join(failed...); err != nil {
 		return false, err
 	}
-	return true, windowpref.Settle(a.configDir)
+	return true, windowpref.Settle(a.dataDir)
 }
 
 // layOver is one document with now laid over before: an object's fields

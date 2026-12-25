@@ -347,12 +347,12 @@ func (a *App) readImportCandidate(f importFile) (MibImportResult, *importCandida
 // declaring it.
 func (a *App) modulesInDirectory() map[string][]string {
 	out := map[string][]string{}
-	names, err := mib.ListMibFiles(a.persistentMibDir)
+	names, err := mib.ListMibFiles(a.mibDir())
 	if err != nil {
 		return out
 	}
 	for _, n := range names {
-		path, err := mib.SafeMibPath(a.persistentMibDir, n)
+		path, err := mib.SafeMibPath(a.mibDir(), n)
 		if err != nil {
 			continue
 		}
@@ -374,7 +374,7 @@ func (a *App) storeImport(c *importCandidate, held map[string][]string) MibImpor
 		return res
 	}
 	dest := mib.FileNameFor(c.module, c.base)
-	dst, err := mib.SafeMibPath(a.persistentMibDir, dest)
+	dst, err := mib.SafeMibPath(a.mibDir(), dest)
 	if err != nil {
 		return fail(ImportErrorNameConflict, "%v", err)
 	}
@@ -398,7 +398,7 @@ func (a *App) storeImport(c *importCandidate, held map[string][]string) MibImpor
 
 	var replaced []string
 	for _, f := range held[c.module] {
-		path, err := mib.SafeMibPath(a.persistentMibDir, f)
+		path, err := mib.SafeMibPath(a.mibDir(), f)
 		if err != nil {
 			continue
 		}

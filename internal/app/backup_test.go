@@ -29,7 +29,7 @@ func newBackupApp(t *testing.T) *App {
 	if err := os.MkdirAll(mibDir, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	a := &App{secrets: sec, configDir: dir, persistentMibDir: mibDir, sim: newSimulatorService(dir)}
+	a := &App{secrets: sec, dataDir: dir, sim: newSimulatorService(dir)}
 	t.Cleanup(func() { a.sim.fleet.StopAll() })
 	testEngine(t, a, dir, nil)
 	return a
@@ -166,7 +166,7 @@ func TestABackupRestoresEverythingItHoldsOnAnotherMachine(t *testing.T) {
 	if got := dst.TrapListenerEngineID(); got != src.TrapListenerEngineID() {
 		t.Errorf("engine ID = %s, want %s", got, src.TrapListenerEngineID())
 	}
-	if kept := reopenedEngineID(t, dst.configDir); string(kept) != string(src.localEngine().TrapEngineID()) {
+	if kept := reopenedEngineID(t, dst.dataDir); string(kept) != string(src.localEngine().TrapEngineID()) {
 		t.Errorf("the engine ID kept on disk = %x", kept)
 	}
 }

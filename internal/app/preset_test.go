@@ -20,7 +20,7 @@ func newPresetApp(t *testing.T) (*App, string) {
 	if err := os.MkdirAll(mibDir, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	a := &App{persistentMibDir: mibDir}
+	a := &App{dataDir: filepath.Dir(mibDir)}
 	dir, err := a.presetDir()
 	if err != nil {
 		t.Fatal(err)

@@ -75,8 +75,8 @@ var ErrNotGranted = errors.New("this target is not one the person granted: call 
 // Nothing is opened yet: an agent's program starts its servers whether or not
 // anything will be asked of them.
 func NewAgentReader(dir string) *AgentReader {
-	a := &App{configDir: dir, persistentMibDir: filepath.Join(dir, "mibs"), snmpClient: snmp.NewClient()}
-	a.mibService = mib.NewService(a.persistentMibDir)
+	a := &App{dataDir: dir, snmpClient: snmp.NewClient()}
+	a.mibService = mib.NewService(a.mibDir())
 	return &AgentReader{a: a, dir: dir, busy: map[string]chan struct{}{}}
 }
 

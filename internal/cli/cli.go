@@ -29,6 +29,7 @@ import (
 	"SnmpLens/internal/mcpserver"
 	"SnmpLens/internal/sysvc"
 	"SnmpLens/internal/windowpref"
+	"SnmpLens/pkg/datadir"
 	"SnmpLens/pkg/dirlock"
 	"SnmpLens/pkg/updater"
 )
@@ -127,7 +128,7 @@ func Run(args []string) (handled bool, code int) {
 
 // windowDir is where the window's lock is: the desktop application's
 // directory. A test points it elsewhere.
-var windowDir = headless.DefaultDataDir
+var windowDir = datadir.Default
 
 // afterUpdateWait bounds the wait for the copy that started this one: a copy
 // that never exits must not keep the updated one from opening at all.
@@ -165,12 +166,13 @@ func headlessCommand(args []string, stderr io.Writer) int {
 	return 0
 }
 
-// dataDirectory is the directory named, or the desktop application's.
+// dataDirectory is the directory named, or the desktop application's own, so
+// that a headless run on the same account supervises what the window set up.
 func dataDirectory(named string) (string, error) {
 	if named != "" {
 		return named, nil
 	}
-	return headless.DefaultDataDir()
+	return datadir.Default()
 }
 
 // mcpCommand answers an AI agent until its program closes stdin

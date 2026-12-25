@@ -24,7 +24,7 @@ type quitDesk struct {
 func (d *quitDesk) Quit() { d.quits++ }
 
 func TestTheNextStartOpensTheWindowChosen(t *testing.T) {
-	a := &App{configDir: t.TempDir(), window: windowState{running: windowpref.Native, webview: true}}
+	a := &App{dataDir: t.TempDir(), window: windowState{running: windowpref.Native, webview: true}}
 	if got := a.InterfaceGet(); got.Window != "native" || got.Running != "native" || !got.Webview {
 		t.Fatalf("a new installation: %+v, want the native window chosen and running", got)
 	}
@@ -32,7 +32,7 @@ func TestTheNextStartOpensTheWindowChosen(t *testing.T) {
 	if err != nil || got.Window != "webview" || got.Running != "native" {
 		t.Fatalf("InterfaceSet(webview) = %+v, %v", got, err)
 	}
-	if windowpref.Load(a.configDir).Window != windowpref.WebView {
+	if windowpref.Load(a.dataDir).Window != windowpref.WebView {
 		t.Error("the choice was not written where the next start reads it")
 	}
 	if _, err := a.InterfaceSet("electron"); err == nil {
@@ -44,7 +44,7 @@ func TestTheNextStartOpensTheWindowChosen(t *testing.T) {
 }
 
 func TestTheChoiceKeepsTheWelcome(t *testing.T) {
-	a := &App{configDir: t.TempDir(), window: windowState{running: windowpref.Native, webview: true}}
+	a := &App{dataDir: t.TempDir(), window: windowState{running: windowpref.Native, webview: true}}
 	l := &Lifecycle{a: a}
 	if l.Welcomed() {
 		t.Fatal("a new installation was already welcomed")
@@ -61,8 +61,8 @@ func TestTheChoiceKeepsTheWelcome(t *testing.T) {
 }
 
 func TestABuildWithoutTheWebviewOffersTheNativeWindowAlone(t *testing.T) {
-	a := &App{configDir: t.TempDir(), window: windowState{running: windowpref.Native}}
-	if err := windowpref.Save(a.configDir, windowpref.Choice{Window: windowpref.WebView}); err != nil {
+	a := &App{dataDir: t.TempDir(), window: windowState{running: windowpref.Native}}
+	if err := windowpref.Save(a.dataDir, windowpref.Choice{Window: windowpref.WebView}); err != nil {
 		t.Fatal(err)
 	}
 	if got := a.InterfaceGet(); got.Window != "native" || got.Webview {
@@ -76,7 +76,7 @@ func TestABuildWithoutTheWebviewOffersTheNativeWindowAlone(t *testing.T) {
 func TestARestartQuitsOnlyOnceTheNextCopyRuns(t *testing.T) {
 	desk := &quitDesk{}
 	started := 0
-	a := &App{configDir: t.TempDir(), desk: desk}
+	a := &App{dataDir: t.TempDir(), desk: desk}
 	a.window.relaunch = func() error { started++; return nil }
 	if err := a.InterfaceRestart(); err != nil {
 		t.Fatal(err)
@@ -94,7 +94,7 @@ func TestARestartQuitsOnlyOnceTheNextCopyRuns(t *testing.T) {
 }
 
 func TestAProblemIsReportedWithTheVersionAndTheSystem(t *testing.T) {
-	a := &App{configDir: t.TempDir()}
+	a := &App{dataDir: t.TempDir()}
 	raw := a.InterfaceGet().Report
 	u, err := url.Parse(raw)
 	if err != nil {
@@ -190,7 +190,7 @@ func TestOnlyAnInstallationFromBeforeTheChoiceIsHandedOver(t *testing.T) {
 func TestAHandOverEndsInTheNativeWindow(t *testing.T) {
 	desk := &handDesk{}
 	started := 0
-	a := &App{configDir: t.TempDir(), desk: desk}
+	a := &App{dataDir: t.TempDir(), desk: desk}
 	a.window.webview, a.window.handOver = true, true
 	a.window.relaunch = func() error { started++; return nil }
 	if leaving, err := a.InterfaceHandedOver(true); !leaving || err != nil {
@@ -200,23 +200,23 @@ func TestAHandOverEndsInTheNativeWindow(t *testing.T) {
 		t.Fatalf("started %d, quit %d, shown %d: want the next copy started and this one gone unseen",
 			started, desk.quits.Load(), desk.shows.Load())
 	}
-	if !windowpref.Saved(a.configDir) || windowpref.Load(a.configDir).Window != windowpref.Native {
+	if !windowpref.Saved(a.dataDir) || windowpref.Load(a.dataDir).Window != windowpref.Native {
 		t.Error("the choice was not written, so the next start would hand over again")
 	}
-	if HandOverDue(a.configDir) {
+	if HandOverDue(a.dataDir) {
 		t.Error("handed over, and still due")
 	}
 	if leaving, _ := a.InterfaceHandedOver(true); leaving || started != 1 {
 		t.Error("a second call started another copy")
 	}
 
-	plain := &App{configDir: t.TempDir(), desk: desk}
+	plain := &App{dataDir: t.TempDir(), desk: desk}
 	plain.window.webview = true
 	plain.window.relaunch = func() error { started++; return nil }
 	if leaving, err := plain.InterfaceHandedOver(true); leaving || err != nil || started != 1 {
 		t.Fatalf("an ordinary start: %v, %v, %d copies; want it to go on", leaving, err, started)
 	}
-	if windowpref.Saved(plain.configDir) {
+	if windowpref.Saved(plain.dataDir) {
 		t.Error("an ordinary start of the classic window wrote the choice")
 	}
 }
@@ -225,7 +225,7 @@ func TestAHandOverEndsInTheNativeWindow(t *testing.T) {
 // window shown, and the next start tries again.
 func TestAHandOverThatCouldNotHappenShowsTheClassicWindow(t *testing.T) {
 	desk := &handDesk{}
-	a := &App{configDir: t.TempDir(), desk: desk}
+	a := &App{dataDir: t.TempDir(), desk: desk}
 	a.window.webview, a.window.handOver = true, true
 	a.window.relaunch = func() error { t.Fatal("started again with nothing handed over"); return nil }
 	if leaving, err := a.InterfaceHandedOver(false); leaving || err != nil {
@@ -234,11 +234,11 @@ func TestAHandOverThatCouldNotHappenShowsTheClassicWindow(t *testing.T) {
 	if desk.shows.Load() != 1 || desk.quits.Load() != 0 {
 		t.Fatalf("shown %d, quit %d: want the window shown", desk.shows.Load(), desk.quits.Load())
 	}
-	if windowpref.Saved(a.configDir) {
+	if windowpref.Saved(a.dataDir) {
 		t.Error("the choice was written, so the next start would not try again")
 	}
 
-	failing := &App{configDir: t.TempDir(), desk: &handDesk{}}
+	failing := &App{dataDir: t.TempDir(), desk: &handDesk{}}
 	failing.window.webview, failing.window.handOver = true, true
 	failing.window.relaunch = func() error { return errors.New("no such file") }
 	if leaving, err := failing.InterfaceHandedOver(true); leaving || err == nil {
@@ -253,7 +253,7 @@ func TestAHandOverThatCouldNotHappenShowsTheClassicWindow(t *testing.T) {
 // once the patience runs out, and a late word no longer starts anything.
 func TestAHiddenHandOverIsShownWhenTheRendererNeverSays(t *testing.T) {
 	desk := &handDesk{}
-	a := &App{configDir: t.TempDir(), desk: desk}
+	a := &App{dataDir: t.TempDir(), desk: desk}
 	a.window.webview, a.window.handOver = true, true
 	a.window.relaunch = func() error { t.Fatal("started after the window was shown"); return nil }
 	a.awaitHandOver(50 * time.Millisecond)
@@ -286,7 +286,7 @@ func TestTheNextCopyIsStartedWhereItOutlivesThisOne(t *testing.T) {
 func TestWhatOpenedInsteadIsKeptOrNot(t *testing.T) {
 	dir := t.TempDir()
 	restarted := 0
-	a := &App{configDir: dir, desk: &quitDesk{}, window: windowState{running: windowpref.Native, webview: true, instead: windowpref.NotHandedOver}}
+	a := &App{dataDir: dir, desk: &quitDesk{}, window: windowState{running: windowpref.Native, webview: true, instead: windowpref.NotHandedOver}}
 	a.window.relaunch = func() error { restarted++; return nil }
 	l := &Lifecycle{a: a}
 	if l.Instead() != "notHandedOver" {
@@ -321,7 +321,7 @@ func TestWhatOpenedInsteadIsKeptOrNot(t *testing.T) {
 
 func TestTheChoiceSaysWhetherTheClassicWindowWouldOpen(t *testing.T) {
 	ready := false
-	a := &App{configDir: t.TempDir(), window: windowState{webview: true, ready: func() bool { return ready }}}
+	a := &App{dataDir: t.TempDir(), window: windowState{webview: true, ready: func() bool { return ready }}}
 	if a.InterfaceGet().Ready {
 		t.Error("ready without what draws it")
 	}

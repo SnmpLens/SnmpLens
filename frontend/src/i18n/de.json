@@ -3872,6 +3872,7 @@
         "outAuthFailures": "Authentifizierungsfehler, ausgehend",
         "outEncryptFailures": "Verschlüsselungsfehler"
       }
-    }
+    },
+    "notWritten": "Eine Änderung konnte nicht auf die Festplatte geschrieben werden: {why}. Sie bleibt erhalten, solange SnmpLens läuft, und das Schreiben wird erneut versucht."
   }
 }

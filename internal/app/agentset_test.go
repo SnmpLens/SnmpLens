@@ -44,8 +44,8 @@ func TestAProposedValueIsWrittenByTheWindowAlone(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	a := &App{configDir: dir, secrets: sec, persistentMibDir: filepath.Join(dir, "mibs"), snmpClient: snmp.NewClient()}
-	a.mibService = mib.NewService(a.persistentMibDir)
+	a := &App{dataDir: dir, secrets: sec, snmpClient: snmp.NewClient()}
+	a.mibService = mib.NewService(a.mibDir())
 	testEngine(t, a, dir, nil)
 	l := &Lifecycle{a: a}
 	r := NewAgentReader(dir)

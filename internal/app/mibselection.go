@@ -49,11 +49,10 @@ func enabledMibFiles(p mibPaths, mibDir string, onDisk map[string][]string) []st
 // selection of a first run, every file on.
 func (a *App) keptMibPaths() (mibPaths, error) {
 	var p mibPaths
-	docs, err := a.StateLoad()
+	raw, ok, err := a.documents().get(mibPathsKey)
 	if err != nil {
 		return p, err
 	}
-	raw, ok := docs["snmplens_paths"]
 	if !ok {
 		return p, nil
 	}

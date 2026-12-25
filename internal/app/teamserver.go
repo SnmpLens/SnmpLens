@@ -106,7 +106,7 @@ type TeamDocuments struct {
 func (t *Team) TeamDocuments() (TeamDocuments, error) {
 	t.mu.Lock()
 	defer t.mu.Unlock()
-	docs, err := t.a.localDocuments()
+	docs, err := t.a.StateLoad()
 	if err != nil {
 		return TeamDocuments{}, err
 	}
@@ -150,7 +150,7 @@ func (t *Team) TeamChange(ctx context.Context, key string, c docChange) (int, er
 	}
 	t.mu.Lock()
 	defer t.mu.Unlock()
-	docs, err := t.a.localDocuments()
+	docs, err := t.a.StateLoad()
 	if err != nil {
 		return t.version, err
 	}

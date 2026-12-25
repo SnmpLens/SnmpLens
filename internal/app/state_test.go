@@ -7,7 +7,7 @@ import (
 )
 
 func TestTheInterfacesDocumentsAreKeptAndReadBack(t *testing.T) {
-	a := &App{configDir: t.TempDir()}
+	a := &App{dataDir: t.TempDir()}
 	if got, err := a.StateLoad(); err != nil || len(got) != 0 {
 		t.Fatalf("a first run holds %v, %v", got, err)
 	}
@@ -42,7 +42,7 @@ func TestTheInterfacesDocumentsAreKeptAndReadBack(t *testing.T) {
 // outside it — a path above all — is refused, and a file that is not one of
 // the documents is never read back.
 func TestOnlyTheListedDocumentsAreKept(t *testing.T) {
-	a := &App{configDir: t.TempDir()}
+	a := &App{dataDir: t.TempDir()}
 	for _, key := range []string{"../monitoring.db", "secrets", "settings/../x", ""} {
 		if err := a.StateSave(key, "x"); err == nil {
 			t.Errorf("%q was written", key)

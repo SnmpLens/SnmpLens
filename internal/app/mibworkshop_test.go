@@ -69,7 +69,7 @@ func workshopApp(t *testing.T, served map[string]string) (*App, string) {
 	fetcher := mibfetch.New()
 	fetcher.Base = server.URL
 
-	a := &App{persistentMibDir: mibDir, mibService: mib.NewService(mibDir), mibs: mibs}
+	a := &App{dataDir: filepath.Dir(mibDir), mibService: mib.NewService(mibDir), mibs: mibs}
 	a.workshop.lookup = func() (*mibindex.Lookup, error) { return mibindex.NewLookup(ix), nil }
 	a.workshop.fetcher = fetcher
 	a.mibService.LoadWithDiagnostics(nil) // nothing but what the engine carries

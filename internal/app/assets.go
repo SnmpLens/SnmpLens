@@ -53,10 +53,10 @@ type AssetImportResult struct {
 
 // assetDir returns the background directory, creating it on first use.
 func (a *App) assetDir() (string, error) {
-	if a.persistentMibDir == "" {
+	if a.dataDir == "" {
 		return "", fmt.Errorf("the configuration directory is not ready")
 	}
-	dir := filepath.Join(filepath.Dir(a.persistentMibDir), assetSubdir)
+	dir := filepath.Join(a.dataDir, assetSubdir)
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return "", fmt.Errorf("could not create the background directory: %w", err)
 	}

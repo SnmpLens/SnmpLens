@@ -236,7 +236,7 @@ func TestTheLibrarySearchesTheRealIndex(t *testing.T) {
 	if err := os.MkdirAll(mibDir, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	a := &App{persistentMibDir: mibDir, mibService: mib.NewService(mibDir), mibs: mibs}
+	a := &App{dataDir: filepath.Dir(mibDir), mibService: mib.NewService(mibDir), mibs: mibs}
 	a.LoadMibsWithDiagnostics(nil)
 
 	page, err := a.MibLibrarySearch(MibLibraryQuery{Text: "cisco-process-mib", Index: true}, MibSourcePrefs{})

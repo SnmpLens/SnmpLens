@@ -34,12 +34,12 @@ func TestTheWindowReadsTheWebviewsDefaults(t *testing.T) {
 	}
 	// A document holding exactly the defaults reads as the documents with
 	// nothing in them.
-	full := &App{configDir: t.TempDir()}
+	full := &App{dataDir: t.TempDir()}
 	raw, _ := json.Marshal(doc)
 	if err := full.StateSave("settings", string(raw)); err != nil {
 		t.Fatal(err)
 	}
-	empty := &App{configDir: t.TempDir()}
+	empty := &App{dataDir: t.TempDir()}
 	if got, want := empty.generalSettings(), full.generalSettings(); got != want {
 		t.Errorf("General with nothing written:\n %+v\nwith settingsStore's defaults written:\n %+v", got, want)
 	}
@@ -58,7 +58,7 @@ func TestTheWindowReadsTheWebviewsDefaults(t *testing.T) {
 // Each field is read where the webview writes it, and one of the wrong type is
 // the default while the others are kept.
 func TestTheGeneralSectionIsReadFieldByField(t *testing.T) {
-	a := &App{configDir: t.TempDir()}
+	a := &App{dataDir: t.TempDir()}
 	doc := `{"port":1161,"trapPort":"x","timeout":9,"retries":3,"skipSetConfirm":true,
 		"polling":{"retentionDays":0,"autoResume":true},"traps":"broken",
 		"monitor":{"systemNotifications":true,"alertSound":true},"updates":{"autoCheck":false},
@@ -80,7 +80,7 @@ func TestTheGeneralSectionIsReadFieldByField(t *testing.T) {
 // the sealed credentials, the profiles, the other fields of the objects it
 // writes into. An object that was something else becomes one.
 func TestSavingTheGeneralSectionKeepsTheRest(t *testing.T) {
-	a := &App{configDir: t.TempDir()}
+	a := &App{dataDir: t.TempDir()}
 	doc := `{"community":"enc:AAAA","credentialProfiles":[{"id":"p1","name":"core"}],
 		"traps":{"maxCount":500,"acceptDefaultUser":false},"monitor":"broken","snmpVersion":"v3"}`
 	if err := a.StateSave("settings", doc); err != nil {
@@ -124,7 +124,7 @@ func TestSavingTheGeneralSectionKeepsTheRest(t *testing.T) {
 
 // What the dialog would not let through is not written.
 func TestSavingRefusesWhatIsOutOfBounds(t *testing.T) {
-	a := &App{configDir: t.TempDir()}
+	a := &App{dataDir: t.TempDir()}
 	l := &Lifecycle{a: a}
 	for _, bad := range []func(*GeneralSettings){
 		func(g *GeneralSettings) { g.Port = 0 },
@@ -155,7 +155,7 @@ func TestSavingRefusesWhatIsOutOfBounds(t *testing.T) {
 // The Monitor form's two switches write their field of "monitor" and keep
 // the other, and the window reads the three notification settings back.
 func TestTheNotificationSwitchesAreWrittenAlone(t *testing.T) {
-	a := &App{configDir: t.TempDir()}
+	a := &App{dataDir: t.TempDir()}
 	if err := a.StateSave("settings", `{"community":"enc:AAAA","traps":{"nativeNotifications":false},"monitor":{"alertSound":true}}`); err != nil {
 		t.Fatal(err)
 	}

@@ -52,16 +52,10 @@ func serveIn(dir, listen string, bench bool, rest []string) error {
 	if err != nil {
 		return err
 	}
-	home := filepath.Join(dir, "SnmpLens")
-	if err := os.MkdirAll(home, 0o700); err != nil {
+	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return err
 	}
-	// The application asks the system for its directory, in six places: this
-	// is what it asks on Linux.
-	if err := os.Setenv("XDG_CONFIG_HOME", dir); err != nil {
-		return err
-	}
-	book := accounts.Open(home)
+	book := accounts.Open(dir)
 	if len(rest) == 3 && rest[0] == "user" {
 		password, err := bufio.NewReader(os.Stdin).ReadString('\n')
 		if err != nil {
@@ -84,7 +78,7 @@ func serveIn(dir, listen string, bench bool, rest []string) error {
 		}
 		fmt.Printf("The first account is admin, with this password, which is not said again: %s\n", password)
 	}
-	cert, print, err := app.ServerCertificate(home)
+	cert, print, err := app.ServerCertificate(dir)
 	if err != nil {
 		return err
 	}
@@ -92,7 +86,7 @@ func serveIn(dir, listen string, bench bool, rest []string) error {
 	if err != nil {
 		return err
 	}
-	a, life := app.New(app.Options{MIBs: mibs, Presets: presets, Serves: true})
+	a, life := app.New(app.Options{MIBs: mibs, Presets: presets, DataDir: dir, Serves: true})
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 	life.Start(ctx, app.NoDesktop{})

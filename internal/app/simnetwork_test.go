@@ -183,7 +183,7 @@ func TestANetworkIsMadeMappedAndDeleted(t *testing.T) {
 // application when they are asked to, all at once.
 func TestANetworkGivenUpIsKept(t *testing.T) {
 	a, _ := simApp(t)
-	a.configDir = t.TempDir()
+	a.dataDir = t.TempDir()
 	ctx, stop := context.WithCancel(context.Background())
 	stop()
 	made, err := a.createSimulatedNetwork(ctx, SimulatedNetworkSpec{Name: "Lab", Devices: 12, Sites: 1, AutoStart: true}, nil)
@@ -204,7 +204,7 @@ func TestANetworkGivenUpIsKept(t *testing.T) {
 // Networks do not meet: neither their addresses here nor their subnets.
 func TestNetworksKeepApart(t *testing.T) {
 	a, _ := simApp(t)
-	a.configDir = t.TempDir()
+	a.dataDir = t.TempDir()
 	ctx, stop := context.WithCancel(context.Background())
 	stop()
 	for i := range 3 {
@@ -252,7 +252,7 @@ func TestWhereANetworkAnswers(t *testing.T) {
 // does not take it out of it.
 func TestADeviceSavedStaysInItsNetwork(t *testing.T) {
 	a, _ := simApp(t)
-	a.configDir = t.TempDir()
+	a.dataDir = t.TempDir()
 	ctx, stop := context.WithCancel(context.Background())
 	stop()
 	if _, err := a.createSimulatedNetwork(ctx, SimulatedNetworkSpec{Name: "Lab", Devices: 10, Sites: 1, Outages: true, Quiet: true}, nil); err != nil {
@@ -278,7 +278,7 @@ func TestADeviceSavedStaysInItsNetwork(t *testing.T) {
 // name, other sites, other addresses, cabled as it was.
 func TestANetworkImportedBesideItself(t *testing.T) {
 	a, _ := simApp(t)
-	a.configDir = t.TempDir()
+	a.dataDir = t.TempDir()
 	ctx, stop := context.WithCancel(context.Background())
 	stop()
 	if _, err := a.createSimulatedNetwork(ctx, SimulatedNetworkSpec{Name: "Lab", Devices: 25, Sites: 2}, nil); err != nil {

@@ -268,11 +268,11 @@ func arcs(instance string) ([]int, bool) {
 	parts := strings.Split(strings.TrimPrefix(instance, "."), ".")
 	out := make([]int, len(parts))
 	for i, p := range parts {
-		n, err := strconv.ParseUint(p, 10, 32)
-		if err != nil {
+		n, err := strconv.Atoi(p)
+		if err != nil || n < 0 || int64(n) > 1<<32-1 {
 			return nil, false
 		}
-		out[i] = int(n)
+		out[i] = n
 	}
 	return out, true
 }

@@ -135,7 +135,7 @@ func TestAllTheGroupsAreFolded(t *testing.T) {
 	if ill == nil || never == nil {
 		t.Fatalf("the networks are %v", s.outlines(p))
 	}
-	p.alerts = map[string]storage.SourceAlerts{ill.nodes[0]: {Total: 3}}
+	s.alerted(p, map[string]storage.SourceAlerts{ill.nodes[0]: {Total: 3}})
 	delete(p.answers, strings.TrimPrefix(never.nodes[0], "d:"))
 	p.menu.items, p.menu.acts = nil, nil
 	s.u.foldEntries(&p.menu)

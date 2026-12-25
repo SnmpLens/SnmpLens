@@ -3,6 +3,7 @@ package native
 import (
 	"slices"
 	"testing"
+	"time"
 
 	"gioui.org/io/key"
 
@@ -28,7 +29,7 @@ func TestTheProblemsAreGoneThrough(t *testing.T) {
 
 	p.answers[sw[2:]], p.answers[host[2:]] = "request timeout", "request timeout"
 	alerts := map[string]storage.SourceAlerts{ill: {Total: 2}, core: {Total: 1}}
-	p.alerts = alerts
+	s.alerted(p, alerts)
 	want := []string{sw, host, core, ill}
 	var got []string
 	for _, m := range s.u.mapProblems() {
@@ -84,4 +85,11 @@ func TestTheProblemsAreGoneThrough(t *testing.T) {
 	if got := s.u.mapProblems(); len(got) == 0 || slices.ContainsFunc(got, func(m mapProblem) bool { return m.id == host }) {
 		t.Errorf("alone, the problems are %+v", got)
 	}
+}
+
+// alerted gives the devices of the map alerts, and has none asked for meanwhile.
+func (s *shell) alerted(p *topoPage, alerts map[string]storage.SourceAlerts) {
+	s.t.Helper()
+	s.settle("the alerts asked for", func() bool { return !p.alertsAsk })
+	p.alerts, p.alertsStale, p.alertsNext = alerts, false, time.Now().Add(time.Hour)
 }

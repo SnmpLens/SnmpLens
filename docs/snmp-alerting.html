@@ -6,7 +6,7 @@
 <meta name="theme-color" content="#1e1e1e" media="(prefers-color-scheme: dark)" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
 <title>SNMP alerting — route traps and thresholds to syslog, webhook or email</title>
-<meta name="description" content="Every trap and threshold becomes an event; rules route them to syslog over UDP, TCP or TLS, a webhook or email, with message templates and retried delivery." />
+<meta name="description" content="Every trap and threshold becomes an event; rules route them to syslog, a webhook, email, another manager or a program, one by one or gathered, with retries." />
 <meta name="robots" content="max-image-preview:large" />
 <link rel="canonical" href="https://snmplens.com/snmp-alerting.html" />
 <link rel="icon" type="image/png" sizes="48x48" href="assets/img/favicon-48.png" />
@@ -17,7 +17,7 @@
 <meta property="og:site_name" content="SnmpLens" />
 <meta property="og:locale" content="en_GB" />
 <meta property="og:title" content="SNMP alerting — route traps and thresholds to syslog, webhook or email" />
-<meta property="og:description" content="Every trap and threshold becomes an event; rules route them to syslog over UDP, TCP or TLS, a webhook or email, with message templates and retried delivery." />
+<meta property="og:description" content="Every trap and threshold becomes an event; rules route them to syslog, a webhook, email, another manager or a program, one by one or gathered, with retries." />
 <meta property="og:url" content="https://snmplens.com/snmp-alerting.html" />
 <meta property="og:image" content="https://snmplens.com/assets/img/og-card-docs.png" />
 <meta property="og:image:width" content="1200" />
@@ -25,7 +25,7 @@
 <meta property="og:image:alt" content="The SnmpLens MIB editor with a vendor MIB open, syntax highlighted and its diagnostics listed." />
 <meta name="twitter:card" content="summary_large_image" />
 <meta name="twitter:title" content="SNMP alerting — route traps and thresholds to syslog, webhook or email" />
-<meta name="twitter:description" content="Every trap and threshold becomes an event; rules route them to syslog over UDP, TCP or TLS, a webhook or email, with message templates and retried delivery." />
+<meta name="twitter:description" content="Every trap and threshold becomes an event; rules route them to syslog, a webhook, email, another manager or a program, one by one or gathered, with retries." />
 <meta name="twitter:image" content="https://snmplens.com/assets/img/og-card-docs.png" />
 <meta name="twitter:image:alt" content="The SnmpLens MIB editor with a vendor MIB open, syntax highlighted and its diagnostics listed." />
 <link rel="sitemap" type="application/xml" href="https://snmplens.com/sitemap.xml" />
@@ -54,7 +54,7 @@ try {
    "@type": "TechArticle",
    "@id": "https://snmplens.com/snmp-alerting.html#article",
    "headline": "Alerting",
-   "description": "Every trap and threshold becomes an event; rules route them to syslog over UDP, TCP or TLS, a webhook or email, with message templates and retried delivery.",
+   "description": "Every trap and threshold becomes an event; rules route them to syslog, a webhook, email, another manager or a program, one by one or gathered, with retries.",
    "url": "https://snmplens.com/snmp-alerting.html",
    "inLanguage": "en",
    "isPartOf": {
@@ -149,8 +149,11 @@ try {
         <a href="snmp-alerting.html" aria-current="page">Events and alerts</a>
         <a class="sub" href="#events">The event journal</a>
         <a class="sub" href="#routes">Rules</a>
+        <a class="sub" href="#pace">Fewer messages</a>
+        <a class="sub" href="#try-rules">Trying the rules</a>
         <a class="sub" href="#sinks">Destinations</a>
         <a class="sub" href="#forward">Forwarding traps</a>
+        <a class="sub" href="#program">Running a program</a>
         <a class="sub" href="#templates">Message templates</a>
         <a class="sub" href="#outbox">Delivery and retries</a>
 
@@ -249,6 +252,48 @@ try {
       </div>
     </section>
 
+    <section id="pace" data-toc="Fewer messages">
+      <h2>Waiting, and grouping alerts</h2>
+      <p>
+        By default each alert leaves at once. In the native window, a rule has two settings to
+        send less, under <strong>When messages leave</strong>:
+      </p>
+      <ul>
+        <li>
+          <strong>Wait before alerting</strong>, up to an hour. If the alert ends or is
+          acknowledged meanwhile, nothing is sent. It applies to what can end: thresholds, devices
+          that stop answering, links that go down, and the pairs of traps you name.
+        </li>
+        <li>
+          <strong>Grouped</strong>: one message at most every ten minutes, for instance, for each
+          device, for each kind of alert on a device, or for everything together. It can leave
+          sooner once it holds so many alerts, and the first alert can leave at once.
+        </li>
+      </ul>
+      <p>
+        <strong>Also send the end of an alert</strong> tells the destination when it is over, with
+        the time it began and how long it lasted. The journal keeps every event as it came, and
+        the delivery log says what is held back, until when, and why something was not sent. A
+        trap forwarded to another manager is never held.
+      </p>
+    </section>
+
+    <section id="try-rules" data-toc="Trying the rules">
+      <h2>Trying the rules</h2>
+      <p>
+        <strong>Try the rules</strong>, in <em>Settings &gt; Notifications</em> of the native
+        window or on an event of the journal, takes an example or a past event and shows what
+        would happen: which rules take it, why the others do not, and the message each destination
+        would receive. Change the device, the severity, the trap, the value or the time of day to
+        test what you mean to test.
+      </p>
+      <p>
+        Nothing is sent or written until you press <strong>Send a test</strong>. Every test says
+        that it is one: <code>[TEST]</code> in the subject and the text, and a mark in the JSON,
+        in syslog and in a program's variables.
+      </p>
+    </section>
+
     <section id="sinks">
       <h2>Destinations</h2>
       <div class="grid grid-2" style="margin:1.5rem 0">
@@ -280,6 +325,13 @@ try {
           <p>
             Another manager, sent the traps received here in SNMPv1, v2c or v3, as traps or
             as acknowledged informs. See <a href="#forward">forwarding traps</a>.
+          </p>
+        </div>
+        <div class="feature">
+          <h3>Program</h3>
+          <p>
+            A script or a program of yours, given the alert as JSON. See
+            <a href="#program">running a program</a>.
           </p>
         </div>
       </div>
@@ -365,6 +417,31 @@ try {
       <p class="muted small">
         This kind of destination is set up in the native window. The classic one lists it, tests
         it and delivers to it.
+      </p>
+    </section>
+
+    <section id="program" data-toc="Running a program">
+      <h2>Running a program for an alert</h2>
+      <p>
+        A destination of the kind <strong>Program</strong> runs a file of yours: it opens a
+        ticket, switches something off, writes to a system SnmpLens does not know. It is set up in
+        the native window.
+      </p>
+      <ul>
+        <li><strong>What it receives</strong>: the alert as JSON on its standard input, and the essentials in <code>SNMPLENS_*</code> environment variables. Nothing of an alert is ever put in the command line, and there is no shell.</li>
+        <li><strong>How long</strong>: 30 seconds unless you say otherwise, 300 at most. Then it is stopped, with everything it started.</li>
+        <li><strong>If it fails</strong>: an exit code other than 0 is tried again like any delivery. The end of what it printed is in the delivery log.</li>
+      </ul>
+      <div class="note note-warn">
+        <p style="margin:0">
+          Whoever can send a trap to this computer chooses what some of the values say. In a
+          script, always put the variables between double quotes.
+        </p>
+      </div>
+      <p class="muted small">
+        The system service runs only what an administrator put in
+        <code>/etc/snmplens/programs</code> or <code>%ProgramData%\SnmpLens\programs</code>. A
+        backup brings such a destination back switched off. There is none in the Flatpak.
       </p>
     </section>
 

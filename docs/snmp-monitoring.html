@@ -217,6 +217,16 @@ try {
         threshold — the distinction between “this is too high” and “I cannot tell”.
       </p>
 
+      <h3 id="computed">Computed values</h3>
+      <p>
+        A session can also watch a value worked out from what the device answers: a percentage of
+        a total, bits per second, a sum, a difference, or your own formula with <code>rate()</code>,
+        <code>delta()</code> and <code>max()</code>. It is stored, charted and compared with its
+        limits like any reading. <code>hrStorageUsed.1</code> out of <code>hrStorageSize.1</code>
+        is how full a disk is. Computed values are added from the Monitor form of the native
+        window, and a <a href="snmp-dashboards.html#preset-format">preset</a> can hold them too.
+      </p>
+
       <h3 id="overrun">When a round does not fit</h3>
       <p>
         A session that cannot finish a round inside its own interval is not polling at the

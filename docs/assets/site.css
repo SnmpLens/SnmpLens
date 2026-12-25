@@ -301,7 +301,9 @@ kbd {
 .nav .gh svg { width: 16px; height: 16px; fill: currentColor; }
 
 @media (max-width: 860px) {
-  .nav { gap: 0.9rem; font-size: 0.875rem; }
+  /* On a phone the menu scrolls in its bar, and not the page with it. */
+  .nav { gap: 0.9rem; font-size: 0.875rem; min-width: 0; overflow-x: auto; scrollbar-width: none; }
+  .nav > * { flex: none; }
   .nav .hide-sm { display: none; }
 }
 
@@ -653,6 +655,7 @@ tbody tr:last-child td { border-bottom: 0; }
 }
 
 .doc-body > section { scroll-margin-top: 5.5rem; }
+.doc-body > section + section { margin-top: 2.75rem; }
 .doc-body h2:first-child { margin-top: 0; }
 .doc-body .eyebrow a { color: inherit; }
 

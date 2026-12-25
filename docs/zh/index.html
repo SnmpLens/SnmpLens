@@ -165,7 +165,7 @@ try {
       <div><dt>已索引的 MIB 模块，需要时下载</dt><dd>23,000+</dd></div>
       <div><dt>持续记录 Trap，零丢失</dt><dd>2,000/s</dd></div>
       <div><dt>可模拟的设备型号，无需硬件</dt><dd>17</dd></div>
-      <div><dt>安装包与压缩包的下载次数</dt><dd><span class="skeleton" data-stat="downloads" data-fallback="5,500+">5,500+</span></dd></div>
+      <div><dt>安装包与压缩包的下载次数</dt><dd><span class="skeleton" data-stat="downloads" data-fallback="5,700+">5,700+</span></dd></div>
     </dl>
   </div>
 
@@ -176,6 +176,7 @@ try {
         <button type="button" role="tab" id="tab-ops" aria-controls="panel-ops" aria-selected="true">SNMP 操作</button>
         <button type="button" role="tab" id="tab-mon" aria-controls="panel-mon" aria-selected="false">监控</button>
         <button type="button" role="tab" id="tab-dash" aria-controls="panel-dash" aria-selected="false">仪表板</button>
+        <button type="button" role="tab" id="tab-net" aria-controls="panel-net" aria-selected="false">网络</button>
         <button type="button" role="tab" id="tab-mib" aria-controls="panel-mib" aria-selected="false">MIB 库</button>
       </div>
       <div class="t-panel" role="tabpanel" id="panel-ops" aria-labelledby="tab-ops">
@@ -216,8 +217,8 @@ try {
       </div>
       <div class="t-panel" role="tabpanel" id="panel-dash" aria-labelledby="tab-dash">
         <div class="t-text">
-          <h3>每台设备一个仪表板，来自一个文件。</h3>
-          <p>添加设备时绑定预设，仪表板自动生成：数值卡片、图表、端口状态墙。</p>
+          <h3>每台设备一个仪表板。</h3>
+          <p>从预设开始，或逐个添加组件：图表、仪表、排名、表格、端口状态墙。</p>
           <ul>
             <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5 10 17 19 7"/></svg><span>预设是可分享的 JSON</span></li>
             <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5 10 17 19 7"/></svg><span>一次 WALK 即可发现端口</span></li>
@@ -230,6 +231,24 @@ try {
                srcset="../assets/img/native-dashboard-1200.webp 1200w, ../assets/img/native-dashboard-2000.webp 2000w"
                sizes="(max-width: 900px) 100vw, 760px"
                alt="显示 24 口交换机前面板的仪表板" width="2800" height="1720" loading="lazy" decoding="async" />
+        </figure>
+      </div>
+      <div class="t-panel" role="tabpanel" id="panel-net" aria-labelledby="tab-net">
+        <div class="t-text">
+          <h3>看清整个网络如何相连。</h3>
+          <p>根据设备上报的邻居信息绘制的设备地图，可按站点、网络或 VLAN 分组。</p>
+          <ul>
+            <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5 10 17 19 7"/></svg><span>VPN 隧道、VLAN、路由和布线以图层显示</span></li>
+            <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5 10 17 19 7"/></svg><span>链路上的流量，以及薄弱环节</span></li>
+            <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5 10 17 19 7"/></svg><span>逐台设备追踪到某个地址的路径</span></li>
+          </ul>
+          <a href="../network-discovery.html#network-map" hreflang="en">了解原理 →</a>
+        </div>
+        <figure class="t-shot">
+          <img src="../assets/img/native-map-light-1200.webp"
+               srcset="../assets/img/native-map-light-1200.webp 1200w, ../assets/img/native-map-light-2000.webp 2000w"
+               sizes="(max-width: 900px) 100vw, 760px"
+               alt="网络地图：分布在四个站点的 160 台模拟设备，以及站点之间的 VPN 隧道" width="2800" height="1720" loading="lazy" decoding="async" />
         </figure>
       </div>
       <div class="t-panel" role="tabpanel" id="panel-mib" aria-labelledby="tab-mib">

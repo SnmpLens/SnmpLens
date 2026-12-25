@@ -217,6 +217,18 @@ try {
         says so.
       </p>
 
+      <h3 id="progress">Following and stopping</h3>
+      <p>
+        In the native window, an operation that takes more than a moment says what each device is
+        doing, and <em>Execute</em> becomes <em>Stop</em>. A walk that was stopped, or that failed,
+        keeps what it read: <em>Go on</em> continues from the last object, <em>Discard</em> drops
+        it. A SET that was stopped may have been applied all the same, so read the object again.
+      </p>
+      <p>
+        Each operation can have a timeout of its own in <em>Settings &gt; General</em>, and a walk
+        a longest time.
+      </p>
+
       <h3 id="walk-files">A walk as a file</h3>
       <p>
         <em>Save the walk</em> writes it as a <code>.snmprec</code> file, which keeps the type of

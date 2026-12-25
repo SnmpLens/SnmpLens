@@ -78,7 +78,7 @@ try {
    "applicationCategory": "UtilitiesApplication",
    "applicationSubCategory": "SNMP MIB browser",
    "operatingSystem": "Windows 10, Windows 11, macOS, Linux",
-   "softwareVersion": "1.15.0",
+   "softwareVersion": "1.16.0",
    "downloadUrl": "https://github.com/SnmpLens/SnmpLens/releases/latest",
    "installUrl": "https://snmplens.com/download.html",
    "releaseNotes": "https://snmplens.com/changelog.html",
@@ -117,16 +117,18 @@ try {
     "Diagnostics that name the stage, line and column when a MIB will not load",
     "SNMP trap and inform receiver for v1, v2c and v3 on any port",
     "Scheduled OID polling charted as values, deltas, per-second rates or latency",
-    "Dashboards drawn from shareable JSON presets, with discovery at bind time, a twelve-column layout and thresholds",
+    "Dashboards made in the window or from shareable JSON presets: thirteen kinds of widget, computed values and limits",
+    "A network map kept up to date, grouped by site, network or VLAN, with layers for VPN tunnels, cabling, VLANs, spanning tree, routing and services",
+    "The path from a device to an address through the routing tables, and the traffic of each port in percent of its speed",
     "Maps of a rack or a site whose shapes are coloured by live readings",
     "A MIB Library listing every module in its state, with its dependencies drawn as a diagram and the imported modules that are missing named with what needed them",
     "The MIB that defines an OID found on this computer in an index of 23 210 modules from four public collections, and fetched with its imports, checked against the index",
     "A module found by an object it defines, among your MIBs and the object names of the collections, downloaded once per collection and searched on this computer",
-    "Alert routing to syslog (UDP, TCP, TLS per RFC 5425), webhook or email, and received traps forwarded to another manager in SNMPv1, v2c or v3",
+    "Alert routing to syslog (UDP, TCP, TLS per RFC 5425), webhook, email or a program of yours, alerts gathered in one message, rules tried on an example, and received traps forwarded to another manager in SNMPv1, v2c or v3",
     "CIDR network discovery with ping, traceroute, DNS lookup, Wake-on-LAN and a subnet calculator, no elevated privileges",
     "Anonymous Mode that masks addresses and credentials for safe screen-sharing",
     "Credential profiles: named communities and SNMPv3 users given to targets instead of the defaults",
-    "Simulated SNMP devices on loopback addresses — v1, v2c and v3, seventeen models or your own, cabled to each other, with notifications, faults, writable objects and a live preview"
+    "Simulated SNMP devices on loopback addresses — v1, v2c and v3, seventeen models or your own, cabled to each other, or a whole network of up to 500 devices in one press, with notifications, faults, writable objects and a live preview"
    ],
    "image": "https://snmplens.com/assets/img/og-card.png",
    "screenshot": [
@@ -269,7 +271,7 @@ try {
       <div><dt>MIB modules indexed, fetched when you need one</dt><dd>23,000+</dd></div>
       <div><dt>traps journalled, sustained, none lost</dt><dd>2,000/s</dd></div>
       <div><dt>device models to simulate, no hardware needed</dt><dd>17</dd></div>
-      <div><dt>downloads of the installers and archives</dt><dd><span class="skeleton" data-stat="downloads" data-fallback="5,500+">5,500+</span></dd></div>
+      <div><dt>downloads of the installers and archives</dt><dd><span class="skeleton" data-stat="downloads" data-fallback="5,700+">5,700+</span></dd></div>
     </dl>
   </div>
 
@@ -280,6 +282,7 @@ try {
         <button type="button" role="tab" id="tab-ops" aria-controls="panel-ops" aria-selected="true">Operations</button>
         <button type="button" role="tab" id="tab-mon" aria-controls="panel-mon" aria-selected="false">Monitor</button>
         <button type="button" role="tab" id="tab-dash" aria-controls="panel-dash" aria-selected="false">Dashboard</button>
+        <button type="button" role="tab" id="tab-net" aria-controls="panel-net" aria-selected="false">Network</button>
         <button type="button" role="tab" id="tab-mib" aria-controls="panel-mib" aria-selected="false">MIB Library</button>
       </div>
       <div class="t-panel" role="tabpanel" id="panel-ops" aria-labelledby="tab-ops">
@@ -320,8 +323,8 @@ try {
       </div>
       <div class="t-panel" role="tabpanel" id="panel-dash" aria-labelledby="tab-dash">
         <div class="t-text">
-          <h3>A dashboard per device, from a file.</h3>
-          <p>Bind a preset when you add a device and its dashboard draws itself: tiles, charts, a wall of port states.</p>
+          <h3>A dashboard for each device.</h3>
+          <p>Start from a preset or add widgets one by one: charts, gauges, rankings, tables, a wall of port states.</p>
           <ul>
             <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5 10 17 19 7"/></svg><span>Presets are plain JSON you can share</span></li>
             <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5 10 17 19 7"/></svg><span>Ports found by one walk</span></li>
@@ -334,6 +337,24 @@ try {
                srcset="assets/img/native-dashboard-1200.webp 1200w, assets/img/native-dashboard-2000.webp 2000w"
                sizes="(max-width: 900px) 100vw, 760px"
                alt="A dashboard with the front panel of a 24-port switch" width="2800" height="1720" loading="lazy" decoding="async" />
+        </figure>
+      </div>
+      <div class="t-panel" role="tabpanel" id="panel-net" aria-labelledby="tab-net">
+        <div class="t-text">
+          <h3>See how it all holds together.</h3>
+          <p>A map of your devices, drawn from what they say of their neighbours and gathered by site, network or VLAN.</p>
+          <ul>
+            <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5 10 17 19 7"/></svg><span>VPN tunnels, VLANs, routing and cabling as layers</span></li>
+            <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5 10 17 19 7"/></svg><span>Traffic on the links, and the weak points</span></li>
+            <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5 10 17 19 7"/></svg><span>The path to an address, device by device</span></li>
+          </ul>
+          <a href="network-discovery.html#network-map">How it works →</a>
+        </div>
+        <figure class="t-shot">
+          <img src="assets/img/native-map-light-1200.webp"
+               srcset="assets/img/native-map-light-1200.webp 1200w, assets/img/native-map-light-2000.webp 2000w"
+               sizes="(max-width: 900px) 100vw, 760px"
+               alt="The network map: 160 simulated devices on four sites, with the VPN tunnels between them" width="2800" height="1720" loading="lazy" decoding="async" />
         </figure>
       </div>
       <div class="t-panel" role="tabpanel" id="panel-mib" aria-labelledby="tab-mib">

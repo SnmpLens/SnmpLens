@@ -6,7 +6,7 @@
 <meta name="theme-color" content="#1e1e1e" media="(prefers-color-scheme: dark)" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
 <title>SNMP dashboards from shareable presets — SnmpLens</title>
-<meta name="description" content="Bind a dashboard preset to a device and get its port wall, charts and gauges, or write your own preset in JSON: widgets, discovery, layout and thresholds." />
+<meta name="description" content="Make a dashboard for one or several SNMP devices, start from a preset, or write your own in JSON: widgets, computed values, discovery, layout, thresholds." />
 <meta name="robots" content="max-image-preview:large" />
 <link rel="canonical" href="https://snmplens.com/snmp-dashboards.html" />
 <link rel="icon" type="image/png" sizes="48x48" href="assets/img/favicon-48.png" />
@@ -17,7 +17,7 @@
 <meta property="og:site_name" content="SnmpLens" />
 <meta property="og:locale" content="en_GB" />
 <meta property="og:title" content="SNMP dashboards from shareable presets — SnmpLens" />
-<meta property="og:description" content="Bind a dashboard preset to a device and get its port wall, charts and gauges, or write your own preset in JSON: widgets, discovery, layout and thresholds." />
+<meta property="og:description" content="Make a dashboard for one or several SNMP devices, start from a preset, or write your own in JSON: widgets, computed values, discovery, layout, thresholds." />
 <meta property="og:url" content="https://snmplens.com/snmp-dashboards.html" />
 <meta property="og:image" content="https://snmplens.com/assets/img/og-card-docs.png" />
 <meta property="og:image:width" content="1200" />
@@ -25,7 +25,7 @@
 <meta property="og:image:alt" content="The SnmpLens MIB editor with a vendor MIB open, syntax highlighted and its diagnostics listed." />
 <meta name="twitter:card" content="summary_large_image" />
 <meta name="twitter:title" content="SNMP dashboards from shareable presets — SnmpLens" />
-<meta name="twitter:description" content="Bind a dashboard preset to a device and get its port wall, charts and gauges, or write your own preset in JSON: widgets, discovery, layout and thresholds." />
+<meta name="twitter:description" content="Make a dashboard for one or several SNMP devices, start from a preset, or write your own in JSON: widgets, computed values, discovery, layout, thresholds." />
 <meta name="twitter:image" content="https://snmplens.com/assets/img/og-card-docs.png" />
 <meta name="twitter:image:alt" content="The SnmpLens MIB editor with a vendor MIB open, syntax highlighted and its diagnostics listed." />
 <link rel="sitemap" type="application/xml" href="https://snmplens.com/sitemap.xml" />
@@ -54,7 +54,7 @@ try {
    "@type": "TechArticle",
    "@id": "https://snmplens.com/snmp-dashboards.html#article",
    "headline": "Dashboards and presets",
-   "description": "Bind a dashboard preset to a device and get its port wall, charts and gauges, or write your own preset in JSON: widgets, discovery, layout and thresholds.",
+   "description": "Make a dashboard for one or several SNMP devices, start from a preset, or write your own in JSON: widgets, computed values, discovery, layout, thresholds.",
    "url": "https://snmplens.com/snmp-dashboards.html",
    "inLanguage": "en",
    "isPartOf": {
@@ -175,7 +175,7 @@ try {
 
     <p class="eyebrow"><a href="documentation.html">Documentation</a> · Watching</p>
     <h1 style="margin-bottom:0.35em">Dashboards and presets</h1>
-    <p class="lede">A dashboard drawn from a preset bound to a device, and how to write a preset of your own.</p>
+    <p class="lede">Make a dashboard for a device or several, start from a preset, and write a preset of your own.</p>
 
     <hr />
 
@@ -194,13 +194,29 @@ try {
         stranger safe to open.
       </p>
 
+      <h3 id="make">Making one without a file</h3>
+      <p>
+        In the native window, <strong>+</strong> in the Dashboard tab starts a dashboard from an
+        empty page or from a preset, whose file is not changed. The <em>Edit</em> button arranges
+        the one on screen: move a widget by dragging it, resize it by its corner, duplicate it,
+        remove it, undo and redo. Nothing is polled or stored until you save.
+      </p>
+      <p>
+        <em>Add a widget</em> finds an object by name, OID or words of its description, reads the
+        device, and draws the widget that suits the answer with its real values. For a table, take
+        every row or tick the ones you want. Each widget may be of another device, so one
+        dashboard can compare several. A dashboard of one device can be saved as a preset, to
+        bind to others.
+      </p>
+
       <h3>The library</h3>
       <p>
         Presets are kept in <em>Settings &gt; Presets</em>. Add one by choosing its
         file; open one to read what it polls, what it draws and what it
-        will cost. Six examples are written out on first run — interfaces (IF-MIB), switch
-        ports, Cisco equipment, a server (HOST-RESOURCES-MIB), a UPS (RFC 1628), and a 24-port
-        switch drawn as its front panel. Delete one and it stays deleted.
+        will cost. Nine examples come with SnmpLens: interfaces (IF-MIB), switch ports, port
+        traffic, disk space, Cisco equipment, a server (HOST-RESOURCES-MIB), a UPS (RFC 1628), a
+        24-port switch drawn as its front panel, and a tour of every widget. Delete one and it
+        stays deleted.
       </p>
 
       <h3>Binding one to an equipment</h3>
@@ -237,9 +253,16 @@ try {
 
       <h3>The widgets</h3>
       <p>
-        Six kinds, and no seventh: the latest reading, a per-second rate, a chart over time, a
-        state tile, a grid of states — a switch's port panel, where forty-eight readings are
-        one thing to look at rather than forty-eight things — and a <strong>map</strong>.
+        Thirteen kinds: the latest reading, a per-second rate, a chart, a state, a grid of states
+        (a switch's port panel), a gauge, a ranking, a table, a timeline of states, an
+        availability, the device's events, a text, and a <strong>map</strong>. The classic window
+        draws the first five and the map.
+      </p>
+      <p>
+        In the native window, each widget has <strong>options</strong>, set from its card: its
+        size, the period it covers, from five minutes to thirty days, how a chart is drawn, the
+        order, the colour of each state, and two limits. The first only changes the colour, the
+        second can raise an alert.
       </p>
       <p>
         A map is a drawing whose parts are readings: boxes, lines, labels and dots placed as
@@ -379,7 +402,7 @@ try {
           <caption class="visually-hidden">The fields at the top of a preset file</caption>
           <thead><tr><th scope="col">Field</th><th scope="col">Required</th><th scope="col">What it is</th></tr></thead>
           <tbody>
-            <tr><td><code>formatVersion</code></td><td>yes</td><td>Always <code>1</code>. A file from a newer version is refused with a sentence rather than misread</td></tr>
+            <tr><td><code>formatVersion</code></td><td>yes</td><td><code>1</code>, or <code>2</code> for computed values and the seven newer widgets. A version of SnmpLens that does not know a format refuses the file rather than misread it</td></tr>
             <tr><td><code>name</code></td><td>yes</td><td>What the library shows, up to 120 characters</td></tr>
             <tr><td><code>author</code>, <code>description</code></td><td>no</td><td>The description can run to 600 characters</td></tr>
             <tr><td><code>match</code></td><td>no</td><td><code>vendor</code> and <code>sysObjectIdPrefix</code>: the equipment it is written for, which Detect uses to put it first</td></tr>
@@ -395,20 +418,23 @@ try {
           <caption class="visually-hidden">The fields of one widget</caption>
           <thead><tr><th scope="col">Field</th><th scope="col">What it is</th></tr></thead>
           <tbody>
-            <tr><td><code>kind</code></td><td>One of the six below</td></tr>
+            <tr><td><code>kind</code></td><td>One of the thirteen below</td></tr>
             <tr><td><code>title</code>, <code>unit</code></td><td>What the widget is called, and what its readings are in — <code>bit/s</code>, <code>%</code></td></tr>
             <tr><td><code>oids</code></td><td>Numeric OIDs, never names — at most 500 across the whole preset</td></tr>
-            <tr><td><code>labels</code></td><td>A state number to a word, for <code>status</code>, <code>grid</code> and <code>map</code>: <code>{"1": "up", "2": "down"}</code></td></tr>
+            <tr><td><code>calcs</code></td><td>Values computed at each reading, beside the OIDs or instead of them: <code>{"name", "formula"}</code> — see below</td></tr>
+            <tr><td><code>labels</code></td><td>A state number to a word, for the kinds that show states: <code>{"1": "up", "2": "down"}</code></td></tr>
+            <tr><td><code>states</code></td><td>The colour of a state whose word does not say it: <code>good</code>, <code>warn</code>, <code>bad</code> or <code>none</code></td></tr>
+            <tr><td><code>view</code></td><td>How it is drawn: <code>size</code>, <code>periodSec</code>, <code>style</code>, <code>sort</code> and the other options</td></tr>
             <tr><td><code>discover</code></td><td><code>walk</code>, the column to walk, and optionally <code>max</code>; the OIDs then carry <code>{#}</code></td></tr>
             <tr><td><code>layout</code></td><td><code>x</code> 0–11, <code>y</code> 0–64, <code>w</code> 1–12 and <code>h</code> 1–12, in grid cells; <code>h</code> defaults to 1</td></tr>
-            <tr><td><code>threshold</code></td><td><code>min</code>, <code>max</code>, <code>forSeconds</code> and <code>alertEnabled</code> — see below</td></tr>
+            <tr><td><code>threshold</code></td><td><code>min</code>, <code>max</code>, <code>warnMin</code>, <code>warnMax</code>, <code>forSeconds</code> and <code>alertEnabled</code> — see below</td></tr>
             <tr><td><code>map</code></td><td>The drawing, for a <code>map</code> widget only — see below</td></tr>
           </tbody>
         </table>
       </div>
       <div class="table-scroll">
         <table>
-          <caption class="visually-hidden">The six widget kinds and how many readings each can show</caption>
+          <caption class="visually-hidden">The thirteen widget kinds and how many readings each can show</caption>
           <thead><tr><th scope="col">Kind</th><th scope="col">Draws</th><th scope="col">Readings</th></tr></thead>
           <tbody>
             <tr><td><code>value</code></td><td>The latest reading</td><td>1</td></tr>
@@ -417,9 +443,21 @@ try {
             <tr><td><code>status</code></td><td>One reading as a state, named by the labels</td><td>1</td></tr>
             <tr><td><code>grid</code></td><td>One cell per reading — a switch's port panel</td><td>96</td></tr>
             <tr><td><code>map</code></td><td>A drawing whose shapes are readings</td><td>96</td></tr>
+            <tr><td><code>gauge</code> *</td><td>A figure on a dial or a bar, with its limits marked</td><td>16</td></tr>
+            <tr><td><code>ranking</code> *</td><td>The highest or the lowest first, each with a bar</td><td>128</td></tr>
+            <tr><td><code>table</code> *</td><td>A line per instance and a column per object, through <code>columns</code></td><td>8 columns</td></tr>
+            <tr><td><code>timeline</code> *</td><td>What each state was over a day, a week or a month</td><td>64</td></tr>
+            <tr><td><code>availability</code> *</td><td>The share of the time something was in a good state, against a goal</td><td>64</td></tr>
+            <tr><td><code>events</code> *</td><td>The device's latest traps and incidents</td><td>none</td></tr>
+            <tr><td><code>text</code> *</td><td>A heading or a note</td><td>none</td></tr>
           </tbody>
         </table>
       </div>
+      <p class="muted small">
+        * Needs <code>"formatVersion": 2</code>, and is drawn by the native window. The quickest
+        way to write one is to make the dashboard in SnmpLens, save it as a preset and open the
+        file: <em>Tour of the widgets</em>, among the examples, uses every kind and every option.
+      </p>
       <p>
         A discovering widget takes at most 128 instances, or as many as its kind can draw,
         whichever is smaller — so a chart discovering an in and an out counter shows four ports,
@@ -445,6 +483,22 @@ try {
         evaluated; set to <code>false</code>, it is only drawn on the chart as a reference line.
         A band cannot go on a <code>rate</code> widget — it is compared against the raw reading,
         and a counter only goes up — and a reading can carry only one band.
+      </p>
+
+      <h3 id="calcs">Computed values</h3>
+      <pre><code>{ "kind": "chart", "title": "Use of the ports", "unit": "%",
+  "calcs": [
+    { "name": "in",
+      "formula": "rate(1.3.6.1.2.1.31.1.1.1.6.{#}) * 8 / (1.3.6.1.2.1.31.1.1.1.15.{#} * 1000000) * 100" }
+  ],
+  "discover": { "walk": "1.3.6.1.2.1.31.1.1.1.1", "max": 8 },
+  "threshold": { "max": 90, "forSeconds": 300 } }</code></pre>
+      <p>
+        A formula holds numeric OIDs, numbers, <code>+ - * /</code>, brackets,
+        <code>rate()</code> per second, <code>delta()</code> since the last reading and
+        <code>max()</code>. It is worked out in SnmpLens each time the device is read, then
+        stored and compared with its limits like a reading. That is how to put a limit on a
+        counter: on the share it comes to, never on the counter itself.
       </p>
 
       <h3>Maps</h3>

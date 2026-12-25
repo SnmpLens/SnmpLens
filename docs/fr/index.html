@@ -165,7 +165,7 @@ try {
       <div><dt>modules MIB indexés, téléchargés quand il le faut</dt><dd>23 000+</dd></div>
       <div><dt>traps journalisés en continu, sans perte</dt><dd>2 000/s</dd></div>
       <div><dt>modèles d’équipements à simuler, sans matériel</dt><dd>17</dd></div>
-      <div><dt>téléchargements des installeurs et des archives</dt><dd><span class="skeleton" data-stat="downloads" data-fallback="5 500+">5 500+</span></dd></div>
+      <div><dt>téléchargements des installeurs et des archives</dt><dd><span class="skeleton" data-stat="downloads" data-fallback="5 700+">5 700+</span></dd></div>
     </dl>
   </div>
 
@@ -176,6 +176,7 @@ try {
         <button type="button" role="tab" id="tab-ops" aria-controls="panel-ops" aria-selected="true">Opérations SNMP</button>
         <button type="button" role="tab" id="tab-mon" aria-controls="panel-mon" aria-selected="false">Monitoring</button>
         <button type="button" role="tab" id="tab-dash" aria-controls="panel-dash" aria-selected="false">Tableau de bord</button>
+        <button type="button" role="tab" id="tab-net" aria-controls="panel-net" aria-selected="false">Réseau</button>
         <button type="button" role="tab" id="tab-mib" aria-controls="panel-mib" aria-selected="false">Bibliothèque MIB</button>
       </div>
       <div class="t-panel" role="tabpanel" id="panel-ops" aria-labelledby="tab-ops">
@@ -216,8 +217,8 @@ try {
       </div>
       <div class="t-panel" role="tabpanel" id="panel-dash" aria-labelledby="tab-dash">
         <div class="t-text">
-          <h3>Un tableau de bord par équipement, depuis un fichier.</h3>
-          <p>Associez un preset en ajoutant un équipement et son tableau de bord se dessine seul : tuiles, graphiques, mur d’états des ports.</p>
+          <h3>Un tableau de bord par équipement.</h3>
+          <p>Partez d’un preset ou ajoutez les widgets un à un : graphiques, jauges, classements, tableaux, mur d’états des ports.</p>
           <ul>
             <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5 10 17 19 7"/></svg><span>Des presets en JSON, faciles à partager</span></li>
             <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5 10 17 19 7"/></svg><span>Ports découverts par un seul WALK</span></li>
@@ -230,6 +231,24 @@ try {
                srcset="../assets/img/native-dashboard-1200.webp 1200w, ../assets/img/native-dashboard-2000.webp 2000w"
                sizes="(max-width: 900px) 100vw, 760px"
                alt="Un tableau de bord avec la façade d’un switch 24 ports" width="2800" height="1720" loading="lazy" decoding="async" />
+        </figure>
+      </div>
+      <div class="t-panel" role="tabpanel" id="panel-net" aria-labelledby="tab-net">
+        <div class="t-text">
+          <h3>Voyez comment tout se tient.</h3>
+          <p>Une carte de vos équipements, tracée d’après ce qu’ils disent de leurs voisins et regroupée par site, réseau ou VLAN.</p>
+          <ul>
+            <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5 10 17 19 7"/></svg><span>Tunnels VPN, VLAN, routage et câblage en couches</span></li>
+            <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5 10 17 19 7"/></svg><span>Le trafic sur les liens, et les points faibles</span></li>
+            <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5 10 17 19 7"/></svg><span>Le chemin vers une adresse, équipement par équipement</span></li>
+          </ul>
+          <a href="../network-discovery.html#network-map" hreflang="en">Comment ça marche →</a>
+        </div>
+        <figure class="t-shot">
+          <img src="../assets/img/native-map-light-1200.webp"
+               srcset="../assets/img/native-map-light-1200.webp 1200w, ../assets/img/native-map-light-2000.webp 2000w"
+               sizes="(max-width: 900px) 100vw, 760px"
+               alt="La carte du réseau : 160 équipements simulés sur quatre sites, avec les tunnels VPN qui les relient" width="2800" height="1720" loading="lazy" decoding="async" />
         </figure>
       </div>
       <div class="t-panel" role="tabpanel" id="panel-mib" aria-labelledby="tab-mib">

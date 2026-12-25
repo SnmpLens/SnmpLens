@@ -75,6 +75,16 @@ is the map's, and is undone as laying out again is.
 as if by a spring; the others make room, and none is left over another. A device alone does the same among those of its
 network. What is let go of settles in under a second. Only what was held is said to be placed by hand.
 
+**What somebody placed stays there.** Dropped over a device or a network placed by hand, what was held is put beside it,
+and the other does not move: arranging thirty devices one by one moved those done first. What goes by still pushes it, for
+as long as it is held there. Two things move it: laying the map out again, which Undo brings back, and opening a folded
+group that was itself placed by hand, which has to have the room.
+
+**What is arranged is kept, and the map says so** (`topokeep.go`). The line under it says "Saved", "Saving…" when that
+takes more than a second, and "Not saved" with why and "Try again" when a write failed: it is tried again every ten
+seconds by itself, and said aloud once. What is not written yet when the window closes is written then, after the write
+under way.
+
 **One line instead of many.** Fifteen telephones on a switch of another network are fifteen lines saying one thing.
 "Join links" draws a line between two networks instead, with how many links it is, how many of them are lost ("12/15"),
 and each of them with its ports in its details. It goes round the networks that are between the two.

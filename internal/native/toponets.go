@@ -726,7 +726,10 @@ func (p *topoPage) toFollow() int {
 // matches says whether a device is one looked for: by its names, its
 // addresses, where it is, its network, its vendor or what it says it is.
 func (u *ui) matches(n *topology.Node, text string) bool {
-	p := &u.network.topo
+	return u.matchesOn(&u.network.topo, n, text)
+}
+
+func (u *ui) matchesOn(p *topoPage, n *topology.Node, text string) bool {
 	has := func(s string) bool { return s != "" && strings.Contains(strings.ToLower(s), text) }
 	if has(p.nameOf(n, &u.anon)) || has(u.anon.shownAddr(n.Address)) {
 		return true
@@ -758,10 +761,12 @@ func (u *ui) lookedFor() (string, []string) {
 }
 
 // mapFindUpdate goes from one device found to the next with Return, and lets go
-// of what is looked for with Escape.
+// of what is looked for with Escape. What the map shown has not is gone to on
+// another.
 func (u *ui) mapFindUpdate(gtx C) {
 	p := &u.network.topo
 	p.find.SingleLine, p.find.Submit = true, true
+	u.awayUpdate(gtx)
 	next := false
 	for {
 		e, ok := p.find.Update(gtx)
@@ -786,11 +791,20 @@ func (u *ui) mapFindUpdate(gtx C) {
 	if !next {
 		return
 	}
-	if _, found := u.lookedFor(); len(found) > 0 {
-		p.found = found[(slices.Index(found, p.found)+1)%len(found)]
-		p.choose(chosen{node: p.found})
-		p.flyToDevice(gtx.Now, p.drawnAs(p.found))
+	_, found := u.lookedFor()
+	if len(found) == 0 {
+		if away := u.foundAway(gtx); len(away) > 0 {
+			var m *netMap
+			if len(away[0].maps) > 0 {
+				m = away[0].maps[0]
+			}
+			u.goAway(away[0], m)
+		}
+		return
 	}
+	p.found = found[(slices.Index(found, p.found)+1)%len(found)]
+	p.choose(chosen{node: p.found})
+	p.flyToDevice(gtx.Now, p.drawnAs(p.found))
 }
 
 // groupTitleRow is the head of what describes a group: what is put in its circle,

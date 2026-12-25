@@ -673,7 +673,7 @@ func (u *ui) mapKey(gtx C, e key.Event) bool {
 		return false
 	}
 	if back {
-		return p.toParent()
+		return p.goBack()
 	}
 	if e.Name == key.NameF8 {
 		step := 1

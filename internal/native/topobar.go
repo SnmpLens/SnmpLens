@@ -553,6 +553,9 @@ func (u *ui) mapStatus(gtx C) D {
 	}
 	parts, read := u.statusParts()
 	room := size.X
+	if w, ok := draw(u.keptMark, -1, room); ok && w > 0 {
+		room -= w + gtx.Dp(18)
+	}
 	if w, ok := draw(read, -1, room); ok {
 		room -= w + gtx.Dp(18)
 	}

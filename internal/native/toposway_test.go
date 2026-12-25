@@ -416,3 +416,43 @@ func TestLinesAreDrawnTogether(t *testing.T) {
 		t.Errorf("%d dashes", n)
 	}
 }
+
+// What somebody placed by hand stays there: it is what is dropped over it that is put
+// beside, a device or a whole network, and what goes by moves it for that time alone.
+func TestWhatIsPlacedByHandStays(t *testing.T) {
+	s, p := openLarge(t)
+	nodes := p.groups[0].nodes
+	placed, dropped := nodes[0], nodes[1]
+	at := topoPoint{p.pos[placed].X + 40, p.pos[placed].Y + 30}
+	p.moveTo(placed, at)
+	p.doc.Still = false
+	s.frame()
+	drop := func(id, net string, to topoPoint) {
+		t.Helper()
+		p.grab(id, net, true)
+		p.sway.move(to.X, to.Y)
+		s.settle("it is pushed by what is held over it", func() bool {
+			q := *p.pos[placed]
+			return math.Hypot(q.X-at.X, q.Y-at.Y) > 1
+		})
+		p.sway.held = false
+		s.settle("all at rest", func() bool { return p.sway == nil })
+		if q := *p.pos[placed]; math.Hypot(q.X-at.X, q.Y-at.Y) > 0.5 {
+			t.Errorf("placed at %+v, it is at %+v", at, q)
+		}
+	}
+	drop(dropped, "", topoPoint{at.X + 5, at.Y + 5})
+	if q := *p.pos[dropped]; math.Hypot(q.X-at.X, q.Y-at.Y) < 60 {
+		t.Errorf("dropped on it, the other is over it at %+v", q)
+	}
+	if !p.shown().Spots[placed].Hand || !p.shown().Spots[dropped].Hand {
+		t.Error("neither is known to have been placed by hand")
+	}
+	other := p.groups[1]
+	drop("", other.key, at)
+	for _, id := range other.nodes {
+		if q := *p.pos[id]; math.Hypot(q.X-at.X, q.Y-at.Y) < 40 {
+			t.Errorf("%s of the network dropped there is over it", id)
+		}
+	}
+}

@@ -1392,6 +1392,17 @@ to it (`cutOut`). `devicesOf` answers for the map shown alone when that is a par
 map's: `Told`, `HideHeard`, `Followed`, and the whole graph for the sites, since where a device is is read from the others.
 What asks for the map's settings asks `lineage(m)[0]` for those.
 
+`p.all` is the map shown and `p.entire` the outermost one, layers included: a path is followed over the second and drawn on the
+first, which `p.byID` and `p.node` tell apart. A map gone to by a cable, a path or a search is gone to with `jump`, which
+remembers the one left (`mapCame`), and never with `showMap` alone; one that goes to a map after the frame's `redraw` has the
+graph of the last one placed on it unless it is drawn again there. `farPart` is the map of a device a cable leads to: the
+outermost one on which the two ends are apart, or a floor of Paris would have a map for one device of Lyon. A search reads the
+other maps on a page of its own (`readPage`, a copy of `topoPage`), 4 ms a frame, so what `partOf` and `gather` write must stay in
+the page's own fields.
+
+**The maps are written as they are changed** (`topokeep.go`): a write that failed is tried again and the line under the map says
+so, and `keepMapsNow` writes on the window's goroutine at its `DestroyEvent`, after the write under way, since `os.Exit` follows.
+
 **The networks are found from the addresses** (`topology.Networks`, `toponets.go`, `topogroups.go`). A device is in the network
 of the address it is ASKED at, or heard at, by its own mask, else the narrowest one another device gave around it, else a
 /24 or /64 marked `Assumed`; one asked at loopback, as the simulator's are, goes by its own addresses, and among several by the
@@ -1435,7 +1446,8 @@ large) under a plain clip, and what would reach its corners is covered (`kit.Cor
 
 **A network is moved as a body among others** (`toposway.go`): what is held is where the pointer is, what is linked to it
 is pulled, and those that would be over another are pushed apart by their outlines. `p.rest()` ends it: it settles, writes the
-places, `Hand` for what was held alone. Whatever changes the map or its layout calls it first. The shapes (`toposhape.go`)
+places, `Hand` for what was held alone. What was placed by hand is `fixed`: only what is held moves it, until it is let go of,
+and what is dropped over it is what `yields`. Whatever changes the map or its layout calls it first. The shapes (`toposhape.go`)
 place blocks, networks or devices, from `trees`, whose root is the nearest to all the rest; the organic one starts from the
 star, or its links cross. A joined line (`topothread.go`) is all the links between two networks, and what it is between is
 `threadEnd`: a network, or a device in none.

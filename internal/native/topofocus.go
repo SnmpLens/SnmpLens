@@ -63,7 +63,9 @@ type isolation struct {
 	id   string
 	a, b threadEnd
 	of   map[string]string // the group of each device
-	back topoView
+	// groups are those, for a part of a map.
+	groups map[string]*mapGroup
+	back   topoView
 }
 
 // has says whether a link is of what is seen alone.

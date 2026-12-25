@@ -56,6 +56,17 @@ type mapChildren struct {
 	part     map[string]bool
 	partHas  []*isolation
 	partAsks []string
+	// onWay has, for each map it is a part of and for itself, the outermost left
+	// out, the devices that are on it; entire is all of the outermost, layers
+	// included, and everyone its devices, nil when it is the one shown.
+	onWay    []map[string]bool
+	entire   *topology.Graph
+	everyone map[string]*topology.Node
+	// drawings counts how often the map was drawn from what its devices said.
+	drawings int
+	came     []mapCame
+	where    mapWhere
+	index    mapIndex
 
 	keep, toOwn, back widget.Clickable
 	crumbs            map[string]*widget.Clickable
@@ -135,7 +146,7 @@ func (p *topoPage) calledNow(id string) string {
 // partOf finds which devices of the map it comes from a map is of, nil when it
 // is a whole one. g is all of that map, and stays as it is.
 func (p *topoPage) partOf(m *netMap, g topology.Graph, devices, at []string) map[string]bool {
-	p.part, p.partHas, p.partAsks = nil, nil, nil
+	p.part, p.partHas, p.partAsks, p.onWay = nil, nil, nil, nil
 	if m.Part == nil {
 		return nil
 	}
@@ -154,7 +165,7 @@ func (p *topoPage) partOf(m *netMap, g topology.Graph, devices, at []string) map
 		if alone.kind == aloneNet {
 			by, _ := cutKey(alone.id)
 			p.gather(&g, &whole, by)
-			alone.of = p.groupOf
+			alone.of, alone.groups = p.groupOf, p.groupAt
 		} else {
 			alone.id = p.calledNow(alone.id)
 		}
@@ -178,6 +189,7 @@ func (p *topoPage) partOf(m *netMap, g topology.Graph, devices, at []string) map
 		for _, n := range g.Nodes {
 			in[n.ID] = true
 		}
+		p.onWay = append(p.onWay, in)
 	}
 	return in
 }
@@ -441,17 +453,18 @@ func (u *ui) partGroupName(q *childPart) string {
 	return q.Called
 }
 
-// crumbBar is the way from the map this one comes from, each a way back to it.
+// crumbBar is the way from the map this one comes from, each a way back to it. What
+// goes back goes to the map one was on, when a cable, a path or a search led here.
 func (u *ui) crumbBar(gtx C) D {
 	p := &u.network.topo
 	th, tr := u.th, u.tr
 	c := th.C
 	way := p.lineage(p.shown())
 	parts := []func(C) D{}
-	if len(way) > 1 {
+	if to := p.backTo(); to != nil {
 		parts = append(parts, func(gtx C) D {
 			return th.Tip(&p.backTip, tr.T("native.map.backHint")).Layout(gtx,
-				th.Button(&p.back, kit.Secondary, tr.T("native.map.backTo", "map", u.mapName(way[len(way)-2]))).WithIcon("chevron-left").Smaller().Layout)
+				th.Button(&p.back, kit.Secondary, tr.T("native.map.backTo", "map", u.mapName(to))).WithIcon("chevron-left").Smaller().Layout)
 		})
 	}
 	for i, m := range way {
@@ -503,18 +516,8 @@ func (u *ui) childUpdate(gtx C) {
 		}
 	}
 	if p.back.Clicked(gtx) {
-		p.toParent()
+		p.goBack()
 	}
-}
-
-// toParent goes back to the map this one is a part of.
-func (p *topoPage) toParent() bool {
-	way := p.lineage(p.shown())
-	if len(way) < 2 {
-		return false
-	}
-	p.showMap(way[len(way)-2])
-	return true
 }
 
 // backKey is what goes back, as it does in a browser.

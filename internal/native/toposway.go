@@ -2,6 +2,7 @@ package native
 
 import (
 	"math"
+	"slices"
 	"time"
 
 	"gioui.org/op"
@@ -9,7 +10,9 @@ import (
 
 // What is held and moved on a map moves the rest: a network makes room for the
 // one that comes, and is drawn along by those it is linked to. It comes back to
-// where it was once there is room, as if each hung from its place by a spring.
+// where it was once there is room, as if each hung from its place by a spring. What
+// somebody placed by hand is back there whether there is room or not: it is what was
+// dropped over it that is put beside.
 
 // mapSway is what moves while something is held, and until all is still.
 type mapSway struct {
@@ -21,9 +24,12 @@ type mapSway struct {
 	hand  int // the one held
 	net   string
 	held  bool
-	w, h  float64
-	last  time.Time
-	since time.Time // when it was let go of
+	// yields says that what was let go of makes room for what somebody placed by
+	// hand; soft, that even that makes room.
+	yields, soft bool
+	w, h         float64
+	last         time.Time
+	since        time.Time // when it was let go of
 }
 
 // swayBody is a network, or a device.
@@ -34,7 +40,10 @@ type swayBody struct {
 	far  float64     // the farthest
 	room float64     // what it keeps around it
 	pull float64     // how much the links pull it: less when it has many
-	home topoPoint
+	// fixed says that somebody chose its place: what is held may push it while it
+	// goes by, and it is back there once that is let go of.
+	fixed bool
+	home  topoPoint
 	topoPoint
 	vx, vy float64
 }
@@ -66,7 +75,7 @@ func (p *topoPage) grab(node, net string, held bool) {
 	if !p.shown().gathered() {
 		of = nil
 	}
-	s := &mapSway{close: map[[2]int]float64{}, net: net, held: held, w: p.w, h: p.h, hand: -1}
+	s := &mapSway{close: map[[2]int]float64{}, net: net, held: held, yields: held, w: p.w, h: p.h, hand: -1}
 	inside := ""
 	if node != "" {
 		inside = of[node]
@@ -103,8 +112,10 @@ func (p *topoPage) grab(node, net string, held bool) {
 	if s.hand < 0 {
 		return
 	}
+	spots := p.shown().Spots
 	for i := range s.bodies {
 		b := &s.bodies[i]
+		b.fixed = i != s.hand && slices.ContainsFunc(b.ids, func(id string) bool { return spots[id].Hand })
 		low, high := b.at[0], b.at[0]
 		for _, q := range b.at {
 			low, high = topoPoint{min(low.X, q.X), min(low.Y, q.Y)}, topoPoint{max(high.X, q.X), max(high.Y, q.Y)}
@@ -189,6 +200,15 @@ func (s *mapSway) pairs(do func(a, b int, over, dx, dy float64)) {
 	}
 }
 
+// firm says that a body stays where it is when another is over it: the one held, and
+// once it is let go of, those placed by hand, for which it makes room itself.
+func (s *mapSway) firm(i, other int) bool {
+	if i == s.hand {
+		return !s.yields || s.held || !s.bodies[other].fixed
+	}
+	return s.bodies[i].fixed && !s.held && !s.soft
+}
+
 // part puts what is over something else a part of the way out of it, whatever
 // pulls it there, and no longer going that way. It says by how much the worst
 // was.
@@ -197,14 +217,17 @@ func (s *mapSway) part() (worst float64) {
 		if over -= s.close[[2]int{i, j}]; over <= 0 {
 			return
 		}
-		worst = max(worst, over)
-		a, b := &s.bodies[i], &s.bodies[j]
 		mine, other := 0.5, 0.5
-		if i == s.hand {
+		switch a, b := s.firm(i, j), s.firm(j, i); {
+		case a && b:
+			return // as somebody put them
+		case a:
 			mine, other = 0, 1
-		} else if j == s.hand {
+		case b:
 			mine, other = 1, 0
 		}
+		worst = max(worst, over)
+		a, b := &s.bodies[i], &s.bodies[j]
 		over *= swayApart
 		a.X, a.Y = a.X+dx*over*mine, a.Y+dy*over*mine
 		b.X, b.Y = b.X-dx*over*other, b.Y-dy*over*other
@@ -241,8 +264,12 @@ func (s *mapSway) step(dt float64) (fastest float64) {
 			continue
 		}
 		f := min(max(d-t.rest, -swayFar), swayFar) / d * dt
-		a.vx, a.vy = a.vx+dx*f*a.pull, a.vy+dy*f*a.pull
-		b.vx, b.vy = b.vx-dx*f*b.pull, b.vy-dy*f*b.pull
+		if s.held || !a.fixed {
+			a.vx, a.vy = a.vx+dx*f*a.pull, a.vy+dy*f*a.pull
+		}
+		if s.held || !b.fixed {
+			b.vx, b.vy = b.vx-dx*f*b.pull, b.vy-dy*f*b.pull
+		}
 	}
 	slow := math.Exp(-swayDamp * dt)
 	for i := range s.bodies {
@@ -348,12 +375,17 @@ func (p *topoPage) rest() {
 	p.sway = nil
 	s.held = false
 	s.keepIn(&s.bodies[s.hand])
+	for i := range s.bodies {
+		if b := &s.bodies[i]; b.fixed && !s.soft {
+			b.topoPoint, b.vx, b.vy = b.home, 0, 0
+		}
+	}
 	for n := 0; n < 480 && s.step(swayStep) >= 4; n++ {
 	}
 	// Nothing pulls any more, and nothing is left over something else.
 	for n := 0; n < 400 && s.part() > 1; n++ {
 		for i := range s.bodies {
-			if i != s.hand {
+			if i != s.hand || s.yields {
 				s.keepIn(&s.bodies[i])
 			}
 		}

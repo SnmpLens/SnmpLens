@@ -578,14 +578,17 @@ func (u *ui) linkDetails(l topology.Link) []layout.Widget {
 	add := func(space unit.Dp, w layout.Widget) {
 		rows = append(rows, layout.Spacer{Height: space}.Layout, w)
 	}
+	var far []func(C) D
 	for _, end := range [][2]string{{l.A, l.APort}, {l.B, l.BPort}} {
-		row := u.mapDeviceRow(end[0])
-		add(0, func(gtx C) D {
-			return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
-				layout.Flexed(1, row),
-				layout.Rigid(layout.Spacer{Width: 8}.Layout),
-				layout.Rigid(th.Code(12, c.Text, cmp.Or(end[1], "?")).Layout))
-		})
+		for _, w := range u.endRows(end[0], end[1]) {
+			add(0, w)
+		}
+		if w := u.farButton(end[0]); w != nil {
+			far = append(far, w)
+		}
+	}
+	if len(far) > 0 {
+		add(4, func(gtx C) D { return kit.Flow(gtx, 8, far...) })
 	}
 	switch {
 	case l.Lost:

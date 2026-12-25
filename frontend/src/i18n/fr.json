@@ -3545,6 +3545,21 @@
         "askHint": "À propos de ce qui est affiché",
         "windowHint": "Pour un autre écran, ou un affichage mural",
         "setupHint": "Son nom, ses équipements, son image de fond"
+      },
+      "keep": {
+        "saved": "Enregistré",
+        "saving": "Enregistrement…",
+        "failed": "Non enregistré",
+        "again": "Réessayer",
+        "hint": "La disposition des cartes est enregistrée au fil de vos changements.",
+        "failedHint": "Les derniers changements des cartes n’ont pas pu être enregistrés ; un nouvel essai a lieu tout seul : {why}"
+      },
+      "openNamed": "Ouvrir la carte : {map}",
+      "pathOff": "{count, plural, one {Le chemin passe par # appareil qui n’est pas sur cette carte.} other {Le chemin passe par # appareils qui ne sont pas sur cette carte.}}",
+      "pathOn": "Le voir en entier sur : {map}",
+      "away": {
+        "title": "Pas sur cette carte",
+        "none": "Sur aucune carte"
       }
     },
     "simnet": {

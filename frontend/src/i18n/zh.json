@@ -3545,6 +3545,21 @@
         "askHint": "关于当前显示的内容",
         "windowHint": "用于另一块屏幕或墙面显示",
         "setupHint": "名称、设备、背景图片"
+      },
+      "keep": {
+        "saved": "已保存",
+        "saving": "正在保存…",
+        "failed": "未保存",
+        "again": "重试",
+        "hint": "地图的布局会随您的更改自动保存。",
+        "failedHint": "地图的最近更改无法保存,将自动重试:{why}"
+      },
+      "openNamed": "打开地图:{map}",
+      "pathOff": "{count, plural, other {路径经过 # 台不在此地图上的设备。}}",
+      "pathOn": "在此地图上完整显示:{map}",
+      "away": {
+        "title": "不在此地图上",
+        "none": "不在任何地图上"
       }
     },
     "simnet": {

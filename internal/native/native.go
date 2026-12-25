@@ -238,6 +238,7 @@ func loop(w *gioapp.Window, u *ui) error {
 			u.m.desk.setFocused(false)
 			u.frames.Lock()
 			u.editorClosing()
+			u.keepMapsNow()
 			u.view = nil
 			u.frames.Unlock()
 			return e.Err

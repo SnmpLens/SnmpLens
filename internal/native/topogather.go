@@ -315,7 +315,11 @@ func (u *ui) groupTitle(key string) string {
 	return title
 }
 
-func (u *ui) groupOwn(key string) string {
+func (u *ui) groupOwn(key string) string { return u.groupSaid(key, u.network.topo.groupAt[key]) }
+
+// groupSaid is what a group is called when nobody gave it a name; o is the group, on
+// the map shown or on one it is a part of.
+func (u *ui) groupSaid(key string, o *mapGroup) string {
 	p, tr := &u.network.topo, u.tr
 	by, id := cutKey(key)
 	if by == byNetwork {
@@ -327,7 +331,6 @@ func (u *ui) groupOwn(key string) string {
 		i := slices.IndexFunc(p.groups, func(o mapGroup) bool { return o.key == key })
 		return tr.T("native.map.nth", "n", i+1)
 	}
-	o := p.groupAt[key]
 	switch {
 	case by == byRole:
 		return u.roleWord(id)

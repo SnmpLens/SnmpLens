@@ -28,6 +28,29 @@ too. In the list of maps a part is under the map it comes from. Both keep their 
 one to the other. Making a map of a part that has one opens it. Deleting a map deletes those made from it, after saying how
 many they are: they are parts of nothing without it.
 
+## From one map to another (`topowhere.go`, `topofind.go`)
+
+A cable that leaves the map of a site ends on a device of another one, which is on it for that alone. Four things follow
+from it.
+
+- **The panel of a link says where its two ends are**, under each: "Paris · Floor 2 · Room B2 · Rack 3 · U12", whatever
+  the map is gathered by. It is worked out over the whole network, since a site is told by what the others say, when a
+  panel asks for it, and kept until the network or the target list changes.
+- **The far end leads to the map of its own place** ("Open the map: Paris", in the panel of the link, of a joined line and
+  of the device, and in its menu), made if there is none. From the map of a floor a cable to another site leads to that
+  site and not to a floor of it: the outermost map the two are apart on is the one taken (`farPart`).
+- **A path is followed over the whole network** and drawn on the map shown. An end that is not on it has the path shown on
+  the nearest map with both; one that only goes through elsewhere says so and offers that map.
+- **What is looked for is looked for on every map.** The devices that are not on the one shown are listed under the
+  field with the maps they are on, those most like it first, and Return goes to the first. A target that is on none is
+  said to be, with its sheet: nothing is added to a map by a search. The maps are read a few at a frame, on a page of their
+  own (`readPage`), only while something is looked for.
+
+**Going back is to where one was**, with what was chosen there: a jump (a cable, a path, a search) remembers the map it
+left (`mapCame`), and "Back to Lyon" and Alt+Left go there before they go up. The names over the map still say what it is
+a part of. A jump is forgotten once a map it does not lead to is chosen in the list, and going back by the same cable is
+going back, not a third step.
+
 ## Two cases that would go wrong
 
 - **A map that comes to be read from the other end.** "Behind" is read from the root of the network, the device nearest to

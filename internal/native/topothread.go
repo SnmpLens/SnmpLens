@@ -1,7 +1,6 @@
 package native
 
 import (
-	"cmp"
 	"image"
 	"image/color"
 	"math"
@@ -526,6 +525,20 @@ func (u *ui) threadDetails(t *mapThread) []layout.Widget {
 			rows = append(rows, u.rateLine(all, false))
 		}
 	}
+	// The maps of the places it leads to, each once.
+	var far []func(C) D
+	led := map[string]bool{}
+	for _, i := range t.links {
+		for _, id := range []string{p.graph.Links[i].A, p.graph.Links[i].B} {
+			if part, _ := p.farPart(id); part != nil && !led[part.ID] {
+				led[part.ID] = true
+				far = append(far, u.farButton(id))
+			}
+		}
+	}
+	if len(far) > 0 {
+		rows = append(rows, layout.Spacer{Height: 6}.Layout, func(gtx C) D { return kit.Flow(gtx, 8, far...) })
+	}
 	links := slices.Clone(t.links)
 	slices.SortStableFunc(links, func(i, j int) int {
 		rank := func(i int) int {
@@ -545,13 +558,7 @@ func (u *ui) threadDetails(t *mapThread) []layout.Widget {
 		}
 		rows = append(rows, layout.Spacer{Height: 6}.Layout, func(gtx C) D { return th.Rule(gtx) }, layout.Spacer{Height: 4}.Layout)
 		for j, end := range [][2]string{{from, fromPort}, {to, toPort}} {
-			row := u.mapDeviceRow(end[0])
-			rows = append(rows, func(gtx C) D {
-				return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
-					layout.Flexed(1, row),
-					layout.Rigid(layout.Spacer{Width: 8}.Layout),
-					layout.Rigid(th.Code(12, c.Text, cmp.Or(end[1], "?")).Layout))
-			})
+			rows = append(rows, u.endRows(end[0], end[1])...)
 			if r, ok := p.rateOf(l); ok && j == 0 {
 				rows = append(rows, u.rateLine(r, from != l.A))
 			}

@@ -4,7 +4,6 @@ import (
 	"cmp"
 	"math"
 	"slices"
-	"strings"
 
 	"gioui.org/layout"
 
@@ -97,28 +96,18 @@ func (u *ui) placeTitle(o *mapGroup) string {
 	if at.Around != "" {
 		site = tr.T("native.map.around", "name", p.label(at.Around, &u.anon))
 	}
-	word := func(value, numbered string) string {
-		if topology.Numbered(value) {
-			return numbered
-		}
-		return value
-	}
 	by, _ := cutKey(o.key)
-	parts := []string{site, word(at.Place.Building, tr.T("native.map.place.building", "name", at.Place.Building)),
-		word(at.Place.Floor, tr.T("native.map.place.floor", "name", at.Place.Floor)),
-		word(at.Place.Room, tr.T("native.map.place.room", "name", at.Place.Room)),
-		word(at.Place.Rack, tr.T("native.map.place.rack", "name", at.Place.Rack))}[:len(at.Keys)]
+	parts := append([]string{site}, u.placeWords(at.Place)...)[:len(at.Keys)]
 	if at.Unsaid {
 		parts[len(parts)-1] = map[string]string{byFloor: tr.T("native.map.place.noFloor"), byRoom: tr.T("native.map.place.noRoom"),
 			byRack: tr.T("native.map.place.noRack")}[by]
 	}
-	var out []string
-	for i, part := range parts {
-		if part != "" && (i >= len(o.same) || !o.same[i]) {
-			out = append(out, part)
+	for i := range parts {
+		if i < len(o.same) && o.same[i] {
+			parts[i] = ""
 		}
 	}
-	return strings.Join(out, " · ")
+	return joinWords(parts)
 }
 
 // nothingSaid says that nothing tells the devices of a map from each other by what

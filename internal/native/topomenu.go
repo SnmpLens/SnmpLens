@@ -106,6 +106,9 @@ func (u *ui) deviceMenu(n *topology.Node) {
 	if p.only != nil {
 		m.add("maximize", tr.T("native.map.showAll"), func(gtx C) { p.showAll(gtx.Now) })
 	}
+	if part, o := p.farPart(id); part != nil {
+		m.add("arrow-right-to-line", u.farWord(part, o), func(gtx C) { u.goFar(id) })
+	}
 	u.startEntry(id)
 	if held := len(p.holds[id]); held > 0 {
 		m.add("plus", tr.T("native.map.unfold", "count", held), func(gtx C) { p.unfold(id, true) })
@@ -226,8 +229,8 @@ func (u *ui) backgroundMenu() {
 		m.add("maximize", tr.T("native.map.showAll"), func(gtx C) { p.showAll(gtx.Now) })
 		m.rule()
 	}
-	if way := p.lineage(p.shown()); len(way) > 1 {
-		m.add("chevron-left", tr.T("native.map.backTo", "map", u.mapName(way[len(way)-2])), func(gtx C) { p.toParent() })
+	if to := p.backTo(); to != nil {
+		m.add("chevron-left", tr.T("native.map.backTo", "map", u.mapName(to)), func(gtx C) { p.goBack() })
 		m.rule()
 	}
 	if p.shown().Core {

@@ -81,7 +81,7 @@ func (s *shell) canvas() (corner, probe f32.Point) {
 func (s *shell) kept() netMaps {
 	s.t.Helper()
 	p := &s.u.network.topo
-	s.settle("the maps written", func() bool { return p.dirtyAt.IsZero() && !p.seenDirty && !p.saving })
+	s.settle("the maps written", func() bool { return p.dirtyAt.IsZero() && !p.seenDirty && p.keeping.writing == nil })
 	return readNetMaps(s.app.stateOf(mapsKey))
 }
 

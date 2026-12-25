@@ -3545,6 +3545,21 @@
         "askHint": "Sobre lo que se muestra",
         "windowHint": "Para otra pantalla o un panel mural",
         "setupHint": "Su nombre, sus dispositivos, su fondo"
+      },
+      "keep": {
+        "saved": "Guardado",
+        "saving": "Guardando…",
+        "failed": "Sin guardar",
+        "again": "Reintentar",
+        "hint": "La disposición de los mapas se guarda a medida que la cambia.",
+        "failedHint": "Los últimos cambios de los mapas no se pudieron guardar; se vuelve a intentar automáticamente: {why}"
+      },
+      "openNamed": "Abrir el mapa: {map}",
+      "pathOff": "{count, plural, one {El camino pasa por # dispositivo que no está en este mapa.} other {El camino pasa por # dispositivos que no están en este mapa.}}",
+      "pathOn": "Verlo entero en: {map}",
+      "away": {
+        "title": "No está en este mapa",
+        "none": "En ningún mapa"
       }
     },
     "simnet": {

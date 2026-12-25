@@ -274,8 +274,9 @@ type mapsState struct {
 	adopted bool
 	// dirtyAt is when the maps are to be written, zero when they are; the
 	// writes go one after the other.
-	dirtyAt           time.Time
-	seenDirty, saving bool
+	dirtyAt   time.Time
+	seenDirty bool
+	keeping   mapKeeping
 
 	// answers has the devices asked since the window opened, with "" or why
 	// each did not answer.
@@ -398,50 +399,6 @@ func (p *mapsState) loadPicture() {
 	}
 }
 
-// touch has the maps written, once wait has passed without another change.
-func (p *mapsState) touch(wait time.Duration) { p.dirtyAt = time.Now().Add(wait) }
-
-// keepMaps writes the documents that changed, one write after the other.
-func (u *ui) keepMaps(gtx C) {
-	p := &u.network.topo
-	if !p.adopted || p.saving {
-		return
-	}
-	docs := map[string]any{}
-	if !p.dirtyAt.IsZero() {
-		if gtx.Now.Before(p.dirtyAt) {
-			gtx.Execute(op.InvalidateCmd{At: p.dirtyAt})
-		} else {
-			p.dirtyAt = time.Time{}
-			// Marshalled here: the maps go on changing.
-			if raw, err := json.Marshal(p.doc); err == nil {
-				docs[mapsKey] = json.RawMessage(raw)
-			}
-		}
-	}
-	if p.seenDirty {
-		p.seenDirty = false
-		docs[mapSeenKey] = maps.Clone(p.seen) // each sighting is replaced, never written to
-	}
-	if len(docs) == 0 {
-		return
-	}
-	p.saving = true
-	src := u.app
-	go func() {
-		for key, doc := range docs {
-			raw, err := json.Marshal(doc)
-			if err == nil {
-				err = src.StateSave(key, string(raw))
-			}
-			if err != nil {
-				u.m.tell(message{text: err.Error()}, kit.StateBad)
-			}
-		}
-		u.m.post(func() { p.saving = false })
-	}()
-}
-
 // devicesOf are the devices of a map, in the order of the targets.
 func (p *topoPage) devicesOf(m *netMap) []string {
 	if m.Part != nil {
@@ -503,9 +460,13 @@ func (u *ui) topoUpdate(gtx C, book *app.TargetBook) {
 	u.trafficRounds(gtx)
 	u.mapAlerts(gtx)
 
+	u.farUpdate(gtx)
 	u.mapNetworkUpdate(gtx)
 	u.mapFindUpdate(gtx)
 	u.mapPathUpdate(gtx)
+	if p.stale {
+		p.redraw() // one of them went to another map: this one's devices are not to be placed on it
+	}
 	n := p.byID[p.selected]
 	if p.addTarget.Clicked(gtx) && n != nil && n.Address != "" {
 		u.addFound(n.Address, "")
@@ -575,6 +536,8 @@ func (p *topoPage) showMap(m *netMap) {
 	p.layers.giveUp()
 	p.layers.forgetCounts()
 	p.doc.Shown = m.ID
+	p.forgetCame()
+	p.views.goTo, p.views.again = "", chosen{}
 	p.asOf(m)
 	p.loadSetup()
 	p.choose(chosen{})
@@ -758,18 +721,16 @@ func (u *ui) addMapPicture() {
 	}()
 }
 
-// redraw draws the map shown from what its devices last said.
-func (p *topoPage) redraw() {
-	p.stale = false
-	m := p.shown()
-	from := p.lineage(m)[0] // whose devices it is made of
-	devices := p.devicesOf(from)
+// drawnFrom draws a map that is no part of another from what its devices last said:
+// all of it, with who each address asked turned out to be.
+func (p *topoPage) drawnFrom(from *netMap) (g topology.Graph, seen []topology.Sighting, devices, at []string) {
+	devices = p.devicesOf(from)
 	for _, f := range from.Followed {
 		if !slices.Contains(devices, f) {
 			devices = append(devices, f)
 		}
 	}
-	seen := make([]topology.Sighting, len(devices))
+	seen = make([]topology.Sighting, len(devices))
 	for i, address := range devices {
 		if k := p.seen[address]; k != nil {
 			seen[i] = k.Sighting
@@ -780,7 +741,7 @@ func (p *topoPage) redraw() {
 			seen[i].Behind = nil
 		}
 	}
-	g, at := topology.Draw(seen)
+	g, at = topology.Draw(seen)
 	p.addresses, p.asked, p.was = map[string][]string{}, map[string][]string{}, map[string][]string{}
 	for i, id := range at {
 		p.asked[id] = append(p.asked[id], seen[i].Address)
@@ -791,12 +752,25 @@ func (p *topoPage) redraw() {
 		g.Nodes = slices.DeleteFunc(g.Nodes, func(n topology.Node) bool { return !n.Managed })
 		g.Links = slices.DeleteFunc(g.Links, func(l topology.Link) bool { return p.asked[l.A] == nil || p.asked[l.B] == nil })
 	}
+	return g, seen, devices, at
+}
+
+// redraw draws the map shown from what its devices last said.
+func (p *topoPage) redraw() {
+	p.stale = false
+	m := p.shown()
+	g, seen, devices, at := p.drawnFrom(p.lineage(m)[0])
 	p.sortNetworks(g, seen, at)
 	p.part = p.partOf(m, g, devices, at)
 	p.drawLayers(&g, devices, at)
 	p.sortNetworks(g, seen, at) // with whoever the layers lead to
 	whole := g
+	p.entire, p.everyone, p.drawings = &whole, nil, p.drawings+1
 	if p.part != nil {
+		p.everyone = make(map[string]*topology.Node, len(whole.Nodes))
+		for i := range whole.Nodes {
+			p.everyone[whole.Nodes[i].ID] = &whole.Nodes[i]
+		}
 		p.cutOut(&g)
 	}
 	p.rank(&g)

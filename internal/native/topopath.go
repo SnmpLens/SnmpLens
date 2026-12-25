@@ -3,6 +3,7 @@ package native
 import (
 	"context"
 	"image/color"
+	"maps"
 	"math"
 	"net/netip"
 	"slices"
@@ -32,6 +33,7 @@ import (
 type mapTrace struct {
 	open                                       bool
 	toggle, run, clear, back, fromHere, toHere widget.Clickable
+	widen                                      widget.Clickable
 	from, to                                   traceEnd
 	wrong                                      string
 
@@ -77,7 +79,7 @@ func (e *traceEnd) chosen(p *topoPage) *topology.Node {
 	if e.id == "" || e.text() != e.as {
 		return nil
 	}
-	return p.byID[e.id]
+	return p.node(e.id)
 }
 
 // forget lets go of the path, and of what is being asked for it.
@@ -123,10 +125,13 @@ func (u *ui) mapPathUpdate(gtx C) {
 		}
 	}
 	if t.back.Clicked(gtx) && p.canGoBack() {
-		from, to := p.byID[t.at[t.goal]], p.byID[t.at[t.path.From]]
+		from, to := p.node(t.at[t.goal]), p.node(t.at[t.path.From])
 		t.from.set(from.ID, p.nameOf(from, &u.anon))
 		t.to.set(to.ID, p.nameOf(to, &u.anon))
 		run = true
+	}
+	if t.widen.Clicked(gtx) && t.path != nil && t.stop == nil {
+		u.widenPath()
 	}
 	if t.clear.Clicked(gtx) {
 		t.forget()
@@ -139,29 +144,36 @@ func (u *ui) mapPathUpdate(gtx C) {
 }
 
 // deviceCalled finds a device by what is written of it: its name, one of its
-// addresses, or the only one that is found so.
+// addresses, or the only one that is found so. One of the map shown comes first;
+// the others are of the network it is a part of.
 func (u *ui) deviceCalled(e *traceEnd) *topology.Node {
 	p := &u.network.topo
 	if n := e.chosen(p); n != nil {
 		return n
 	}
 	text := strings.ToLower(e.text())
-	if text == "" {
+	if text == "" || p.all == nil {
 		return nil
 	}
-	var found []*topology.Node
-	for i := range p.all.Nodes {
-		n := &p.all.Nodes[i]
-		is := func(s string) bool { return strings.EqualFold(s, text) }
-		if is(p.nameOf(n, &u.anon)) || is(n.Name) || slices.ContainsFunc(p.addresses[n.ID], is) || is(n.Address) {
-			return n
-		}
-		if u.matches(n, text) {
-			found = append(found, n)
-		}
+	graphs := []*topology.Graph{p.all}
+	if p.everyone != nil {
+		graphs = append(graphs, p.entire)
 	}
-	if len(found) == 1 {
-		return found[0]
+	for _, g := range graphs {
+		var found []*topology.Node
+		for i := range g.Nodes {
+			n := &g.Nodes[i]
+			is := func(s string) bool { return strings.EqualFold(s, text) }
+			if is(p.nameOf(n, &u.anon)) || is(n.Name) || slices.ContainsFunc(p.addresses[n.ID], is) || is(n.Address) {
+				return n
+			}
+			if u.matches(n, text) {
+				found = append(found, n)
+			}
+		}
+		if len(found) == 1 {
+			return found[0]
+		}
 	}
 	return nil
 }
@@ -211,6 +223,7 @@ func (u *ui) tracePath() {
 		t.wrong = tr.T("native.map.pathNotTarget", "device", p.nameOf(from, &u.anon))
 		return
 	}
+	ends := []string{from.ID}
 	to, err := netip.ParseAddr(t.to.text())
 	if err != nil || to.IsLoopback() {
 		n := u.deviceCalled(&t.to)
@@ -222,23 +235,29 @@ func (u *ui) tracePath() {
 			t.wrong = tr.T("native.map.pathNoAddress", "device", p.nameOf(n, &u.anon))
 			return
 		}
+		ends = append(ends, n.ID)
+	}
+	// What is not on the map of a site is looked at on the map that has both.
+	if m := p.nearestWith(ends...); slices.ContainsFunc(ends, func(id string) bool { return p.byID[id] == nil }) && m != p.shown() {
+		u.jump(m, "")
+		p.redraw()
 	}
 
-	// What the map knows as it is now: whose each address is, who may be asked,
-	// and who is linked to whom.
+	// What is known of the network as it is now, on this map or not: whose each
+	// address is, who may be asked, and who is linked to whom.
 	owners, asks, links := routes.Owners{}, map[string]bool{}, map[string][]string{}
-	for i := range p.all.Nodes {
-		id := p.all.Nodes[i].ID
+	for i := range p.entire.Nodes {
+		id := p.entire.Nodes[i].ID
 		key := p.traceKey(id)
 		asks[key] = len(p.asked[id]) > 0
-		for _, s := range append(slices.Clone(p.addresses[id]), p.all.Nodes[i].Address) {
+		for _, s := range append(slices.Clone(p.addresses[id]), p.entire.Nodes[i].Address) {
 			host, _ := netaddr.SplitTarget(s, 0)
 			if a, err := netip.ParseAddr(host); err == nil && !a.IsLoopback() && !a.IsLinkLocalUnicast() {
 				owners.Know(key, a.Unmap())
 			}
 		}
 	}
-	for _, l := range p.all.Links {
+	for _, l := range p.entire.Links {
 		if l.Over {
 			continue
 		}
@@ -249,7 +268,7 @@ func (u *ui) tracePath() {
 
 	var tunnels routes.Tunnels // what the VPN layer shows, when it is on
 	if p.shown().layer(layers.VPN) {
-		tunnels = topology.TakenBy(p.all.Links, p.traceKey)
+		tunnels = topology.TakenBy(p.entire.Links, p.traceKey)
 	}
 
 	ctx, cancel := context.WithCancel(context.Background())
@@ -292,19 +311,19 @@ func (u *ui) tracePath() {
 func (p *topoPage) layTrace() {
 	t := &p.trace
 	t.legs, t.on, t.between, t.ends = nil, nil, nil, nil
-	if t.path == nil || p.all == nil {
+	if t.path == nil || p.entire == nil {
 		return
 	}
 	t.at, t.on, t.between, t.ends = map[string]string{}, map[string]bool{}, map[string][]string{}, map[string]routes.End{}
 	links := map[string][]string{}
-	for i := range p.all.Nodes {
-		id := p.all.Nodes[i].ID
+	for i := range p.entire.Nodes {
+		id := p.entire.Nodes[i].ID
 		t.at[id] = id
 		for _, address := range p.asked[id] {
 			t.at[address] = id
 		}
 	}
-	for _, l := range p.all.Links {
+	for _, l := range p.entire.Links {
 		if l.Passable() {
 			links[l.A], links[l.B] = append(links[l.A], l.B), append(links[l.B], l.A)
 		}
@@ -317,7 +336,7 @@ func (p *topoPage) layTrace() {
 	for _, h := range t.path.Hops {
 		a := t.at[h.Device]
 		if a == "" {
-			continue // no longer on the map
+			continue // no longer in the network
 		}
 		t.on[a] = true
 		for _, w := range h.Ways {
@@ -371,6 +390,29 @@ func wayBetween(links map[string][]string, a, b string) []string {
 		}
 	}
 	return nil
+}
+
+// offMap are the devices the path goes through that the map shown has not.
+func (p *topoPage) offMap() []string {
+	var out []string
+	for id := range p.trace.on {
+		if p.byID[id] == nil {
+			out = append(out, id)
+		}
+	}
+	slices.Sort(out)
+	return out
+}
+
+// widenPath shows the path on the nearest map that has all of it.
+func (u *ui) widenPath() {
+	p := &u.network.topo
+	t := &p.trace
+	path, goal := t.path, t.goal
+	u.jump(p.nearestWith(slices.Collect(maps.Keys(t.on))...), "")
+	t.path, t.goal = path, goal
+	p.redraw()
+	p.views.wayTo = true
 }
 
 func (p *topoPage) flyToPath(now time.Time) {
@@ -513,13 +555,13 @@ func (u *ui) traceDetails() []layout.Widget {
 	th, tr := u.th, u.tr
 	c := th.C
 	name := func(device string) string {
-		if n := p.byID[t.at[device]]; n != nil {
+		if n := p.node(t.at[device]); n != nil {
 			return p.nameOf(n, &u.anon)
 		}
 		return u.anon.shownAddr(device)
 	}
 	to := u.anon.shownAddr(t.path.To.String())
-	if n := p.byID[t.at[t.goal]]; n != nil {
+	if n := p.node(t.at[t.goal]); n != nil {
 		to = p.nameOf(n, &u.anon) + " (" + to + ")"
 	}
 	rows := []layout.Widget{
@@ -549,9 +591,16 @@ func (u *ui) traceDetails() []layout.Widget {
 			add(8, th.Label(13, c.Muted, tr.T("native.map.pathAsking", "device", name(last.Device))).Wrapped(2).Layout)
 		}
 	}
+	if off := p.offMap(); len(off) > 0 && t.stop == nil {
+		m := p.nearestWith(slices.Collect(maps.Keys(t.on))...)
+		add(8, th.Label(13, c.Text, tr.T("native.map.pathOff", "count", len(off))).Wrapped(3).Layout)
+		add(6, func(gtx C) D {
+			return kit.Flow(gtx, 8, th.Button(&t.widen, kit.Tertiary, tr.T("native.map.pathOn", "map", u.mapName(m))).WithIcon("maximize").Smaller().Layout)
+		})
+	}
 	rule()
 	for _, h := range t.path.Hops {
-		if id := t.at[h.Device]; id != "" {
+		if id := t.at[h.Device]; p.byID[id] != nil {
 			add(4, u.mapDeviceRow(id))
 		} else {
 			add(4, th.Label(13, c.Text, name(h.Device)).Layout)
@@ -565,7 +614,7 @@ func (u *ui) traceDetails() []layout.Widget {
 	}
 	// Where it arrives has no route of its own to say.
 	for _, h := range t.path.Ends() {
-		if w := h.Ways[0]; w.End == routes.Arrives && w.Next != h.Device && t.at[w.Next] != "" {
+		if w := h.Ways[0]; w.End == routes.Arrives && w.Next != h.Device && p.byID[t.at[w.Next]] != nil {
 			add(4, u.mapDeviceRow(t.at[w.Next]))
 		}
 	}
@@ -585,7 +634,7 @@ func (u *ui) traceDetails() []layout.Widget {
 // back, which need not be the same.
 func (p *topoPage) canGoBack() bool {
 	t := &p.trace
-	return t.path != nil && t.goal != t.path.From && len(p.asked[t.at[t.goal]]) > 0 && p.byID[t.at[t.path.From]] != nil
+	return t.path != nil && t.goal != t.path.From && len(p.asked[t.at[t.goal]]) > 0 && p.node(t.at[t.path.From]) != nil
 }
 
 // wayLine is the route that takes the address: its destination, its interface
@@ -614,7 +663,7 @@ func (u *ui) wayLine(w routes.Way, between []string) layout.Widget {
 	}
 	var through []string
 	for _, id := range between {
-		if n := p.byID[id]; n != nil {
+		if n := p.node(id); n != nil {
 			through = append(through, p.nameOf(n, &u.anon))
 		}
 	}

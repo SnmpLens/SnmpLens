@@ -3545,6 +3545,21 @@
         "askHint": "Zu dem, was angezeigt wird",
         "windowHint": "Für einen anderen Bildschirm oder eine Wandanzeige",
         "setupHint": "Name, Geräte, Hintergrundbild"
+      },
+      "keep": {
+        "saved": "Gespeichert",
+        "saving": "Wird gespeichert…",
+        "failed": "Nicht gespeichert",
+        "again": "Erneut versuchen",
+        "hint": "Die Anordnung der Karten wird bei jeder Änderung gespeichert.",
+        "failedHint": "Die letzten Änderungen an den Karten konnten nicht gespeichert werden und werden von selbst erneut versucht: {why}"
+      },
+      "openNamed": "Karte öffnen: {map}",
+      "pathOff": "{count, plural, one {Der Weg führt über # Gerät, das nicht auf dieser Karte ist.} other {Der Weg führt über # Geräte, die nicht auf dieser Karte sind.}}",
+      "pathOn": "Ganz anzeigen auf: {map}",
+      "away": {
+        "title": "Nicht auf dieser Karte",
+        "none": "Auf keiner Karte"
       }
     },
     "simnet": {

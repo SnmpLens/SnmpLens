@@ -3545,6 +3545,21 @@
         "askHint": "About what is shown",
         "windowHint": "For another screen, or a wall display",
         "setupHint": "Its name, its devices, its background"
+      },
+      "keep": {
+        "saved": "Saved",
+        "saving": "Saving…",
+        "failed": "Not saved",
+        "again": "Try again",
+        "hint": "The arrangement of the maps is saved as you change it.",
+        "failedHint": "The last changes to the maps could not be saved, and are tried again by themselves: {why}"
+      },
+      "openNamed": "Open the map: {map}",
+      "pathOff": "{count, plural, one {The way goes through # device that is not on this map.} other {The way goes through # devices that are not on this map.}}",
+      "pathOn": "Show all of it on: {map}",
+      "away": {
+        "title": "Not on this map",
+        "none": "On no map"
       }
     },
     "simnet": {

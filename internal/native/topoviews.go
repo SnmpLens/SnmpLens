@@ -100,8 +100,12 @@ type mapViews struct {
 	// refit has the map brought into the canvas again once its layers were read, for
 	// what they add to it, unless it was moved meanwhile.
 	refit bool
-	// goTo is a device to go to once the map is as a view says.
-	goTo string
+	// goTo is a device to go to once the map is as a view says, or the one gone to is
+	// drawn; again what is to be chosen on it as it was, and wayTo that the path is
+	// to be brought into the canvas.
+	goTo  string
+	again chosen
+	wayTo bool
 	// wanted is a view the assistant proposed and the person asked to see.
 	wanted *proposal
 }
@@ -210,7 +214,15 @@ func (p *topoPage) lookOn(now time.Time) {
 	if p.views.refit && !p.stale && p.layers.stop == nil && len(p.layers.now) == 0 {
 		p.views.refit, p.toFit = false, true
 	}
-	if id := p.views.goTo; id != "" && !p.stale && p.byID[id] != nil {
+	if p.views.again != (chosen{}) && !p.stale {
+		p.choose(p.views.again)
+		p.views.again = chosen{}
+	}
+	if p.views.wayTo && !p.stale && !p.fresh {
+		p.views.wayTo = false
+		p.flyToPath(now)
+	}
+	if id := p.views.goTo; id != "" && !p.stale && !p.fresh && p.byID[id] != nil {
 		p.views.goTo, p.toFit, p.views.refit = "", false, false
 		p.board = boardNone
 		p.choose(chosen{node: id})

@@ -227,7 +227,7 @@ func (u *ui) topoView(gtx C) D {
 	if bare {
 		parts = nil
 	}
-	if m.Part != nil {
+	if p.backTo() != nil {
 		parts = append(parts, gap, u.crumbBar)
 	}
 	if p.open && !bare {
@@ -422,14 +422,24 @@ func (u *ui) topoCanvas(gtx C) D {
 		if p.sway == nil {
 			p.grab(p.makeRoom, "", false)
 		}
-		if p.sway != nil {
-			clear(p.sway.close)
+		if s := p.sway; s != nil {
+			clear(s.close)
+			// It goes beside what was placed by hand, unless it was itself: a group
+			// opened under another could not be read.
+			if spots := p.shown().Spots; slices.ContainsFunc(s.bodies[s.hand].ids, func(id string) bool { return spots[id].Hand }) {
+				s.soft = true
+			} else {
+				s.yields = true
+			}
 		}
 		p.makeRoom = ""
 	}
 	if p.toFit {
 		p.toFit = false
 		p.fitDrawn(gtx.Now)
+	}
+	if p.views.goTo != "" || p.views.wayTo {
+		gtx.Execute(op.InvalidateCmd{}) // it has its places now
 	}
 	p.joinLinks()
 	u.topoPointer(gtx)
@@ -457,6 +467,7 @@ func (u *ui) topoCanvas(gtx C) D {
 	kit.Outline(gtx, c.Border, r, radius, gtx.Dp(1))
 	u.mapZoom(gtx, size)
 	u.focusBar(gtx, size)
+	u.awayList(gtx, size)
 	if n := p.byID[p.selected]; p.described() {
 		inset := gtx.Dp(mapInset)
 		w := min(gtx.Dp(mapDetails), size.X-2*inset)
@@ -1322,8 +1333,14 @@ func (u *ui) deviceDetails(n *topology.Node) []layout.Widget {
 		if n.Descr != "" {
 			add(6, th.Label(12, c.Muted, u.anon.shownDescr(n.Descr)).Wrapped(4).Layout)
 		}
+		if w := u.whereLine(n.ID); w != nil && (n.Location == "" || p.placeWritten(n.ID)) {
+			add(6, w) // what it says itself is under it
+		}
 		if n.Location != "" {
 			add(6, th.Label(12, c.Muted, tr.T("native.map.saysAt", "place", u.anon.shownDescr(n.Location))).Wrapped(3).Layout)
+		}
+		if w := u.farButton(n.ID); w != nil {
+			add(8, func(gtx C) D { return kit.Flow(gtx, 8, w) })
 		}
 		if n.Address != "" {
 			known := n.Managed || slices.Contains(p.known, n.Address)

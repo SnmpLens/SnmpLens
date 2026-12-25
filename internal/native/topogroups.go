@@ -74,6 +74,11 @@ func layOutNetworks(g topology.Graph, linked map[string][]string, of map[string]
 	for _, b := range blocks {
 		b.arrange(g, linked, of[b.ids[0]] != "")
 	}
+	for _, n := range g.Nodes {
+		if isFold(n.ID) {
+			blocks[in[n.ID]].r = foldRadius(n.Many) + 14
+		}
+	}
 	gap := blockGap
 	if len(byNet) == 0 {
 		gap = 14 // devices, which have their room around them already

@@ -47,6 +47,11 @@ func threadEndOf(id string, of map[string]string) threadEnd {
 
 func (e threadEnd) key() string { return e.net + "|" + e.node }
 
+// is says whether a device is at that end.
+func (e threadEnd) is(id string, of map[string]string) bool {
+	return e.node == id || e.node == "" && of[id] == e.net
+}
+
 func (t *mapThread) key() string { return t.a.key() + "|" + t.b.key() }
 
 // threadHit is where a thread is drawn on the canvas, to be clicked.
@@ -96,18 +101,19 @@ func (t *mapThread) from(l topology.Link, of map[string]string) bool {
 	return l.A == t.a.node
 }
 
-// joinLinks works out the threads of the map as it is now.
+// joinLinks works out the threads of the map as it is now: those of the links
+// of a folded group are, joined or not.
 func (p *topoPage) joinLinks() {
 	p.threads, p.threaded = nil, nil
-	if m := p.shown(); m.Joined && m.gathered() {
-		p.threads, p.threaded = threadsOf(p.graph.Links, p.groupOf), map[int]bool{}
+	if p.endOf = p.endsOf(); len(p.endOf) > 0 {
+		p.threads, p.threaded = threadsOf(p.graph.Links, p.endOf), map[int]bool{}
 		for j := range p.threads {
 			t, down := &p.threads[j], 0
 			for _, i := range t.links {
 				p.threaded[i] = true
 				rank := p.ranks[i]
 				t.behind += rank.behind
-				if rank.down == t.from(p.graph.Links[i], p.groupOf) {
+				if rank.down == t.from(p.graph.Links[i], p.endOf) {
 					down += rank.behind
 				} else {
 					down -= rank.behind
@@ -533,7 +539,7 @@ func (u *ui) threadDetails(t *mapThread) []layout.Widget {
 		l := p.graph.Links[i]
 		// From the first of the two networks to the other, all the same way.
 		from, fromPort, to, toPort := l.A, l.APort, l.B, l.BPort
-		if !t.from(l, p.groupOf) {
+		if !t.from(l, p.endOf) {
 			from, fromPort, to, toPort = to, toPort, from, fromPort
 		}
 		rows = append(rows, layout.Spacer{Height: 6}.Layout, func(gtx C) D { return th.Rule(gtx) }, layout.Spacer{Height: 4}.Layout)

@@ -70,6 +70,7 @@ func (u *ui) shortcuts(gtx C, class widthClass) {
 		key.Filter{Required: key.ModShortcut | key.ModShift, Name: "A"},
 		key.Filter{Name: key.NameEscape},
 	}
+	filters = append(filters, mapKeys...)
 	for _, t := range tabs {
 		filters = append(filters, key.Filter{Required: key.ModShortcut, Name: key.Name(t.shortcut)})
 	}
@@ -152,10 +153,12 @@ func (u *ui) shortcuts(gtx C, class widthClass) {
 			if e.Name == key.NameEscape {
 				u.network.traffic.watch = nil
 			}
-		case u.network.topo.partly() && tabs[u.tab.Selected].id == tabNetwork && u.network.view.Selected == netTopology:
+		case u.network.topo.partly() && !u.settings.open && tabs[u.tab.Selected].id == tabNetwork && u.network.view.Selected == netTopology:
 			// The whole map again.
 			if e.Name == key.NameEscape {
 				u.network.topo.showAll(gtx.Now)
+			} else {
+				u.mapKey(gtx, e)
 			}
 		case (u.dash.modal() || u.dash.full != "") && tabs[u.tab.Selected].id == tabDashboard:
 			// What is over the page first, then the chart shown alone.
@@ -181,6 +184,7 @@ func (u *ui) shortcuts(gtx C, class widthClass) {
 			if e.Name == key.NameEscape {
 				u.settings.escape()
 			}
+		case u.mapKey(gtx, e):
 		case e.Name == key.NameEscape:
 			u.panel.drawer = false
 		case e.Name == ",":

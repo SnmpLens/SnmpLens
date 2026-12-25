@@ -53,6 +53,25 @@ nothing else has (Printer-MIB, UPS-MIB).
 In the infrastructure view, a grouping by VLAN or by switch has nothing to draw, since what it gathers is folded into the
 switches: the page says so.
 
+## Folded
+
+A group can be drawn as one bubble, whatever the devices are gathered by (`topofold.go`): how many devices it is, a ring in
+proportion to how they are, and beside it a figure for those that do not answer and one for those with alerts, since a
+colour alone says nothing to some and one device among a hundred is a sliver nobody sees. The links that leave its devices
+leave the bubble, one line for all those that go to the same place, as when links are joined.
+
+- **Only the drawing changes.** Paths, weak points, counts, the search and the rounds are about all the devices. What goes
+  to one that is folded goes to its bubble, and says which group to open.
+- **What is folded is kept with the map**, for every gathering, in the infrastructure view as in the whole one.
+- **The devices keep their places**, from each other, while the bubble is moved. Opened, a group is as it was left, where the
+  bubble is now, and what is around makes room for it.
+- **"Fold those where all is well"** leaves open whatever has a device that does not answer, one with an alert, and one
+  that was never asked or is only named by a neighbour: it is not known to be well.
+- A part of the map seen alone is seen open, but for what is behind a device, which may be most of the map.
+- A device in no group, and a group of one, are not folded.
+
+The traffic of the links within a folded group is not asked for: nothing of it is drawn.
+
 ## The networks as a layer
 
 When the outlines are not the networks, these are a layer like the others: a halo in the colour of its network around each

@@ -390,7 +390,14 @@ func (u *ui) groupDetails(key string) []layout.Widget {
 			add(8, w)
 		}
 	}
-	add(10, th.Button(&p.goTo, kit.Tertiary, tr.T("native.map.showIt")).WithIcon("maximize").Smaller().Layout)
+	add(10, func(gtx C) D {
+		parts := []func(C) D{th.Button(&p.goTo, kit.Tertiary, tr.T("native.map.showIt")).WithIcon("maximize").Smaller().Layout}
+		if w := u.foldButton(key); w != nil {
+			parts = append(parts, w)
+		}
+		return kit.Flow(gtx, 8, parts...)
+	})
+	add(10, u.groupStates(o))
 	section := func(title string) {
 		add(10, func(gtx C) D { return th.Rule(gtx) })
 		add(6, th.Label(12, c.Muted, title).Layout)

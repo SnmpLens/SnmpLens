@@ -126,6 +126,8 @@ func (u *ui) nameFar(n *topology.Node) string {
 		return u.tr.T("native.map.vpnGateways", "count", n.Many)
 	case topology.KindSelf:
 		return u.tr.T("native.map.self")
+	case foldKind:
+		return u.groupTitle(strings.TrimPrefix(n.ID, foldPrefix))
 	}
 	return n.Name
 }

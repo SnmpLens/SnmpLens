@@ -198,6 +198,7 @@ func (u *ui) groupMenu(key string) {
 	if p.only != nil {
 		m.add("maximize", tr.T("native.map.showAll"), func(gtx C) { p.showAll(gtx.Now) })
 	}
+	u.foldEntry(m, key)
 	m.rule()
 	if !u.anon.on {
 		m.add("tag", tr.T("native.map.rename"), func(gtx C) {
@@ -226,6 +227,10 @@ func (u *ui) backgroundMenu() {
 	m.add("layers", tr.T("native.map.layers"), func(gtx C) { p.openBoard(boardLayers) })
 	if p.shown().Traffic {
 		m.add("trending-up", tr.T("native.map.hot"), func(gtx C) { p.openBoard(boardLoad) })
+	}
+	if p.shown().gathered() && len(p.groups) > 0 {
+		m.rule()
+		u.foldEntries(m)
 	}
 	m.rule()
 	m.add("maximize", tr.T("native.map.whole"), func(gtx C) { p.fitWhole(gtx.Now) })
@@ -302,7 +307,7 @@ func (p *topoPage) fitWhole(now time.Time) {
 func (p *topoPage) flyToDevices(now time.Time, ids []string) {
 	minX, minY, maxX, maxY := math.Inf(1), math.Inf(1), math.Inf(-1), math.Inf(-1)
 	for _, id := range ids {
-		if q := p.pos[id]; q != nil {
+		if q := p.pos[p.drawnAs(id)]; q != nil {
 			minX, minY, maxX, maxY = min(minX, q.X), min(minY, q.Y), max(maxX, q.X), max(maxY, q.Y)
 		}
 	}
@@ -315,10 +320,11 @@ func (p *topoPage) flyToDevices(now time.Time, ids []string) {
 func (p *topoPage) linkUnder(gtx C, unit float32, pos topoPoint) string {
 	best, near := "", 6*float64(p.dp)/float64(max(unit, 1e-6))
 	for i, l := range p.graph.Links {
-		if p.pos[l.A] == nil || p.pos[l.B] == nil || p.threaded[i] {
+		from, to, ok := p.ends(&l, gtx.Now)
+		if !ok || p.threaded[i] {
 			continue
 		}
-		line := p.lineOf(i, p.motion.at(l.A, gtx.Now), p.motion.at(l.B, gtx.Now))
+		line := p.lineOf(i, from, to)
 		for j := 1; j < len(line); j++ {
 			a, b := line[j-1], line[j]
 			dx, dy := b.X-a.X, b.Y-a.Y

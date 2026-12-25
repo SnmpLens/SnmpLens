@@ -346,10 +346,11 @@ func (u *ui) drawLoads(gtx C, at func(topoPoint) f32.Point, unit float32, taken 
 	for i := range rates {
 		r := &rates[i]
 		l := p.graph.Links[i]
-		if !r.known || !r.full() || p.threaded[i] || p.pos[l.A] == nil || p.pos[l.B] == nil {
+		from, to, ok := p.ends(&l, gtx.Now)
+		if !r.known || !r.full() || p.threaded[i] || !ok {
 			continue
 		}
-		a, b := beside(p.motion.at(l.A, gtx.Now), p.motion.at(l.B, gtx.Now), p.lanes[i])
+		a, b := beside(from, to, p.lanes[i])
 		line := []f32.Point{at(a), at(b)}
 		box, all := u.linePill(gtx, line, u.loadText(r), u.th.C.Bad, unit, taken)
 		if box.Empty() {

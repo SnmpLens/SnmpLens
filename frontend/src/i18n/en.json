@@ -3392,7 +3392,15 @@
       "networksNobody": "No device of this map says which network it is on.",
       "networksPick": "Press a network to see all its devices.",
       "networksHalo": "Halo: its IP network",
-      "byEnds": "What is grouped this way is folded into the switches here"
+      "byEnds": "What is grouped this way is folded into the switches here",
+      "foldTitle": "Fold",
+      "foldHint": "Draws a group as one bubble, with how many devices it is and how they are. Click a bubble twice, or its group’s name, to open it or to fold it. F9 does the same to the group chosen, Shift+F9 to all of them.",
+      "foldAll": "Fold all the groups",
+      "foldSound": "Fold those where all is well",
+      "openAll": "Open all the groups",
+      "foldGroup": "Fold this group",
+      "openGroup": "Open this group",
+      "foldedIn": "Its group is folded: {group}"
     },
     "simnet": {
       "title": "Networks",

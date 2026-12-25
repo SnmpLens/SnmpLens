@@ -31,6 +31,7 @@ type mapMotion struct {
 	pos     map[string]*topoPoint
 	groupOf map[string]string
 	held    map[string]string
+	folds   map[string]*mapFold
 
 	// from is where each device that moves was, and began when it left.
 	from  map[string]topoPoint
@@ -57,6 +58,7 @@ type goneDevice struct {
 	net string
 	// into is the device that holds it now, where it goes.
 	into string
+	fold *mapFold // the group it was, folded
 }
 
 type goneLink struct {
@@ -102,7 +104,7 @@ func (m *mapMotion) lasts(to time.Time) {
 // of the drawing before is on this one, whose size may be another.
 func (m *mapMotion) arrive(p *topoPage, now time.Time, was func(topoPoint) topoPoint) {
 	defer func() {
-		m.shown, m.graph, m.pos, m.groupOf, m.held = p.shown().ID, p.graph, p.pos, p.groupOf, p.held
+		m.shown, m.graph, m.pos, m.groupOf, m.held, m.folds = p.shown().ID, p.graph, p.pos, p.groupOf, p.held, p.folds
 	}()
 	if p.doc.Still {
 		*m = mapMotion{flight: m.flight}
@@ -160,7 +162,7 @@ func (m *mapMotion) arrive(p *topoPage, now time.Time, was func(topoPoint) topoP
 	gone, goneLinks := []goneDevice(nil), []goneLink(nil)
 	for _, n := range m.graph.Nodes {
 		if !stayed[n.ID] && m.pos[n.ID] != nil {
-			gone = append(gone, goneDevice{n: n, at: was(m.at(n.ID, now)), net: m.groupOf[n.ID], into: p.held[n.ID]})
+			gone = append(gone, goneDevice{n: n, at: was(m.at(n.ID, now)), net: m.groupOf[n.ID], into: p.held[n.ID], fold: m.folds[n.ID]})
 		}
 	}
 	links := map[string]bool{}

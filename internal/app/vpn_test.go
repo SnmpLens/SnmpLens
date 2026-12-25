@@ -180,7 +180,7 @@ func TestTheTunnelsOfASimulatedNetwork(t *testing.T) {
 	if _, err := life.CreateSimulatedNetwork(ctx, SimulatedNetworkSpec{Name: "Campus", Devices: 40, Sites: 4, VPN: true, Outages: true, Targets: true}, nil); err != nil {
 		t.Fatal(err)
 	}
-	// Those that break down now and then are no matter of this test.
+	alwaysThere(t, l.App)
 	var seeds []string
 	models := map[string]string{}
 	for _, d := range l.ListSimulatedDevices() {

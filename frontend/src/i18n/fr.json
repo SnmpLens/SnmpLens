@@ -3392,7 +3392,15 @@
       "networksNobody": "Aucun équipement de cette carte ne dit sur quel réseau il est.",
       "networksPick": "Appuyez sur un réseau pour voir tous ses équipements.",
       "networksHalo": "Halo : son réseau IP",
-      "byEnds": "Ce qui se regroupe ainsi est replié dans les switchs ici"
+      "byEnds": "Ce qui se regroupe ainsi est replié dans les switchs ici",
+      "foldTitle": "Replier",
+      "foldHint": "Dessine un groupe comme une seule bulle, avec le nombre de ses équipements et leur état. Double-cliquez sur une bulle, ou sur le nom de son groupe, pour l’ouvrir ou la replier. F9 fait de même avec le groupe choisi, Maj+F9 avec tous.",
+      "foldAll": "Replier tous les groupes",
+      "foldSound": "Replier ceux où tout va bien",
+      "openAll": "Ouvrir tous les groupes",
+      "foldGroup": "Replier ce groupe",
+      "openGroup": "Ouvrir ce groupe",
+      "foldedIn": "Son groupe est replié : {group}"
     },
     "simnet": {
       "title": "Réseaux",

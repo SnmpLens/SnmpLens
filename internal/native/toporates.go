@@ -365,7 +365,7 @@ func (p *topoPage) threadRate(t *mapThread, rates []linkRate) (all linkRate) {
 			continue
 		}
 		r := rates[i]
-		if !t.from(p.graph.Links[i], p.groupOf) {
+		if !t.from(p.graph.Links[i], p.endOf) {
 			r.there, r.back = r.back, r.there
 		}
 		a, b := r.bits()

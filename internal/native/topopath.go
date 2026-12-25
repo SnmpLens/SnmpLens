@@ -436,7 +436,7 @@ func wayBetween(links map[string][]string, a, b string) []string {
 func (p *topoPage) flyToPath(now time.Time) {
 	minX, minY, maxX, maxY := math.Inf(1), math.Inf(1), math.Inf(-1), math.Inf(-1)
 	for id := range p.trace.on {
-		if q := p.pos[id]; q != nil {
+		if q := p.pos[p.drawnAs(id)]; q != nil {
 			minX, minY, maxX, maxY = min(minX, q.X), min(minY, q.Y), max(maxX, q.X), max(maxY, q.Y)
 		}
 	}

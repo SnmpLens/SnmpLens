@@ -100,6 +100,9 @@ func (p *topoPage) colourGroups() {
 		p.hues = map[string]int{}
 	}
 	mid := func(o *mapGroup) (m topoPoint, ok bool) {
+		if q := p.pos[foldID(o.key)]; q != nil {
+			return *q, true
+		}
 		k := 0.0
 		for _, id := range o.nodes {
 			if q := p.pos[id]; q != nil {
@@ -178,7 +181,7 @@ func (p *topoPage) strays(m *netMap, of map[string]string) []string {
 		return nil
 	}
 	var out []string
-	for _, n := range p.graph.Nodes {
+	for _, n := range p.all.Nodes { // those of a folded group too: it may be opened
 		if s, placed := m.Spots[n.ID]; placed && !s.Hand && p.placedIn[n.ID] != of[n.ID] {
 			out = append(out, n.ID)
 		}
@@ -213,6 +216,8 @@ type mapArea struct {
 	corners []topoPoint
 	pad     float64
 	there   float64
+	// fold is the group as it is drawn folded, nil when it is open.
+	fold *mapFold
 }
 
 // areas are the outlines to draw: around their devices where those are now,
@@ -221,6 +226,15 @@ func (p *topoPage) areas(now time.Time) []mapArea {
 	out := make([]mapArea, 0, len(p.groups))
 	for i := range p.groups {
 		o := &p.groups[i]
+		if id := foldID(o.key); p.folds[id] != nil && p.pos[id] != nil {
+			unit := float64(p.fit) * p.view.scale
+			pad := p.radiusOf(id)
+			if unit > 0 {
+				pad = float64(p.drawnRadius(id, float32(unit))) / unit
+			}
+			out = append(out, mapArea{group: o, corners: []topoPoint{p.motion.at(id, now)}, pad: pad, there: p.motion.there(id, now), fold: p.folds[id]})
+			continue
+		}
 		var at []topoPoint
 		var there []float64
 		var mid topoPoint
@@ -290,6 +304,9 @@ func (u *ui) drawAreas(gtx C, areas []mapArea, at func(topoPoint) f32.Point, uni
 	c := u.th.C
 	k := float32(gtx.Dp(1))
 	for _, a := range areas {
+		if a.fold != nil {
+			continue // drawn over the links, as a device is
+		}
 		hue := p.hueOf(a.group.key, c)
 		line := rounded(a.corners, a.pad)
 		points := make([]f32.Point, len(line))
@@ -384,6 +401,9 @@ func (u *ui) drawTags(gtx C, areas []mapArea, at func(topoPoint) f32.Point, unit
 		hue := p.hueOf(a.group.key, c)
 		name, own := u.groupWords(a.group.key)
 		silent, alerted := p.troubles(a.group)
+		if a.fold != nil {
+			silent, alerted = 0, 0 // said on it
+		}
 		gap := int(size * 0.5)
 		type piece struct {
 			call op.CallOp
@@ -423,6 +443,11 @@ func (u *ui) drawTags(gtx C, areas []mapArea, at func(topoPoint) f32.Point, unit
 		over := min(int(o.Y)-h/2, int(first.Y-20*unit)-h)
 		bx, by := a.bottom()
 		under := at(topoPoint{bx, by})
+		places := []image.Point{{int(o.X), over}, {int(under.X), int(under.Y) - h/2}}
+		if a.fold != nil {
+			away := gtx.Dp(5)
+			places = []image.Point{{int(under.X), int(under.Y) + away}, {int(o.X), int(o.Y) - h - 3*away}}
+		}
 		boxAt := func(x, y int) image.Rectangle {
 			w := gap
 			for _, d := range pieces {
@@ -439,7 +464,7 @@ func (u *ui) drawTags(gtx C, areas []mapArea, at func(topoPoint) f32.Point, unit
 		var box image.Rectangle
 		found := false
 		for range 2 {
-			for _, q := range []image.Point{{int(o.X), over}, {int(under.X), int(under.Y) - h/2}} {
+			for _, q := range places {
 				if box = boxAt(q.X, q.Y); free(box) {
 					found = true
 					break
@@ -639,7 +664,11 @@ func (p *topoPage) zoomAbout(now time.Time, by float64) {
 
 func (p *topoPage) flyToDevice(now time.Time, id string) {
 	if q := p.pos[id]; q != nil {
-		p.show(now, chosen{node: id})
+		c := chosen{node: id}
+		if f := p.folds[id]; f != nil {
+			c = chosen{net: f.key}
+		}
+		p.show(now, c)
 		p.flyTo(now, q.X-spotRoom, q.Y-spotRoom, q.X+spotRoom, q.Y+spotRoom, max(p.view.scale, 1.2*p.readable()))
 	}
 }
@@ -808,6 +837,9 @@ func (u *ui) netDetails(prefix string) []layout.Widget {
 			if n != nil {
 				parts = append(parts, th.Button(&p.goTo, kit.Tertiary, tr.T("native.map.showIt")).WithIcon("maximize").Smaller().Layout)
 			}
+			if w := u.foldButton(prefix); w != nil {
+				parts = append(parts, w)
+			}
 			if can {
 				parts = append(parts, th.Button(&p.search, kit.Tertiary, tr.T("network.discovery")).WithIcon("search").Smaller().Layout,
 					th.Button(&p.scan, kit.Tertiary, tr.T("network.ipScanner")).WithIcon("search").Smaller().Layout)
@@ -817,6 +849,9 @@ func (u *ui) netDetails(prefix string) []layout.Widget {
 	}
 	if n == nil {
 		return rows
+	}
+	if o := p.groupAt[prefix]; o != nil {
+		add(10, u.groupStates(o))
 	}
 	rule := func() {
 		add(10, func(gtx C) D { return th.Rule(gtx) })

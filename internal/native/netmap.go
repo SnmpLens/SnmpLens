@@ -60,6 +60,8 @@ const (
 	maxSpots = 4000
 	// maxNetworks bounds the networks given a name.
 	maxNetworks = 1000
+	// maxKey bounds what a group is known by: a site's words, at the longest.
+	maxKey = 512
 	// everyHop is the Depth of a map that follows its neighbours as far as
 	// they go.
 	everyHop = 4
@@ -105,6 +107,9 @@ type netMap struct {
 	Shape string `json:"shape,omitempty"`
 	// Joined draws the links between two groups as one line.
 	Joined bool `json:"joined,omitempty"`
+	// Folded are the groups drawn as one, by their keys: those of what the
+	// devices are not gathered by now wait for it.
+	Folded []string `json:"folded,omitempty"`
 	// Traffic has the ports of the links read, for what goes through them.
 	Traffic bool `json:"traffic,omitempty"`
 	// Layers are what is drawn over the links, some of mapLayerList.
@@ -181,16 +186,18 @@ func readNetMaps(raw string) netMaps {
 		if !slices.Contains(mapShapes, m.Shape) {
 			m.Shape = shapeOrganic
 		}
-		m.W, m.H, m.Spots = readSpots(m.W, m.H, m.Spots)
+		m.W, m.H, m.Spots = readSpots(m.W, m.H, m.Spots, len(m.Folded) > 0)
 		if !slices.Contains(mapGatherings, m.Group) {
 			m.Group = byNetwork
 		}
+		m.Folded = slices.DeleteFunc(m.Folded, func(key string) bool { return key == "" || len(key) > maxKey })
+		m.Folded = m.Folded[:min(len(m.Folded), maxNetworks)]
 		for key, o := range m.Others {
 			if o == nil || !isView(key) {
 				delete(m.Others, key)
 				continue
 			}
-			o.W, o.H, o.Spots = readSpots(o.W, o.H, o.Spots)
+			o.W, o.H, o.Spots = readSpots(o.W, o.H, o.Spots, len(m.Folded) > 0)
 			if !slices.Contains(mapShapes, o.Shape) {
 				o.Shape = shapeOrganic
 			}
@@ -203,13 +210,18 @@ func readNetMaps(raw string) netMaps {
 }
 
 // readSpots are places in a drawing, none when its size is not one.
-func readSpots(w, h float64, spots map[string]mapSpot) (float64, float64, map[string]mapSpot) {
+func readSpots(w, h float64, spots map[string]mapSpot, folded bool) (float64, float64, map[string]mapSpot) {
 	size := func(f float64) bool { return f >= 100 && f <= 1e6 }
 	if !size(w) || !size(h) {
 		return 0, 0, nil
 	}
+	// The devices of a group folded near an edge may be past it.
+	pastW, pastH := 0.0, 0.0
+	if folded {
+		pastW, pastH = w, h
+	}
 	for id, s := range spots {
-		s.X, s.Y = min(max(s.X, 0), w), min(max(s.Y, 0), h)
+		s.X, s.Y = min(max(s.X, -pastW), w+pastW), min(max(s.Y, -pastH), h+pastH)
 		spots[id] = s
 	}
 	return w, h, spots
@@ -444,6 +456,9 @@ func (u *ui) topoUpdate(gtx C, book *app.TargetBook) {
 	}
 	u.watchUpdate(gtx)
 	u.mapMenuUpdate(gtx)
+	if p.graph != nil {
+		u.foldUpdate(gtx)
+	}
 	u.focusUpdate(gtx)
 	if p.graph != nil {
 		u.loadUpdate(gtx)
@@ -746,7 +761,7 @@ func (p *topoPage) redraw() {
 	p.tintNets()
 	p.graph = p.sift(&g)
 	p.findSpot()
-	p.lanes = lanesOf(p.graph.Links)
+	p.lanes = lanesOf(p.laid().Links)
 	p.spread()
 	p.rings = p.bundled()
 	p.findCuts()
@@ -816,15 +831,16 @@ func (u *ui) settle(w, h float64) {
 			}
 		}
 	}
-	of := p.groupOf
+	of, g := p.groupOf, p.laid()
 	if !m.gathered() {
 		of = nil
 	}
+	p.foldSpots(m)
 	var places map[string]mapSpot
 	if p.anew(m, of) {
 		if of != nil || m.Shape != shapeOrganic || len(p.graph.Nodes) > crowded {
 			k := 1.0
-			places, k = layOutNetworks(*p.graph, linkedTo(*p.graph), of, m.Shape, w, h)
+			places, k = layOutNetworks(g, linkedTo(g), of, m.Shape, w, h)
 			m.W, m.H = w*k, h*k
 		} else {
 			m.W, m.H = mapSize(len(p.graph.Nodes), w, h)
@@ -842,9 +858,12 @@ func (u *ui) settle(w, h float64) {
 			m.grow(k)
 			p.touch(0)
 		}
-		places = placeDevices(*p.graph, m.Spots, of, m.W, m.H)
+		if p.opening {
+			p.roomFor(m, of)
+		}
+		places = placeDevices(g, m.Spots, of, m.W, m.H)
 	}
-	p.placedIn = of
+	p.placedIn, p.opening = of, false
 	p.w, p.h, p.pos = m.W, m.H, make(map[string]*topoPoint, len(p.graph.Nodes))
 	for id, s := range places {
 		p.pos[id] = &topoPoint{s.X, s.Y}
@@ -856,6 +875,7 @@ func (u *ui) settle(w, h float64) {
 	if p.sway != nil && p.sway.w == p.w && p.sway.h == p.h {
 		p.sway.put(p) // a round that ends while something is held does not put it back
 	}
+	p.followFolds()
 	p.colourGroups()
 	if len(m.Spots) > maxSpots {
 		maps.DeleteFunc(m.Spots, func(id string, _ mapSpot) bool { return p.byID[id] == nil })
@@ -1088,6 +1108,7 @@ const (
 	mapAnswers
 	mapAlerted // with an alert nobody acknowledged
 	mapSilent
+	mapStates // how many there are
 )
 
 func (p *topoPage) stateOf(n *topology.Node) mapState {

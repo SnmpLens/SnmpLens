@@ -3392,7 +3392,15 @@
       "networksNobody": "Kein Gerät dieser Karte gibt an, in welchem Netz es ist.",
       "networksPick": "Drücken Sie auf ein Netz, um alle seine Geräte zu sehen.",
       "networksHalo": "Hof: sein IP-Netz",
-      "byEnds": "Was so gruppiert wird, ist hier in den Switches zusammengefaltet"
+      "byEnds": "Was so gruppiert wird, ist hier in den Switches zusammengefaltet",
+      "foldTitle": "Einklappen",
+      "foldHint": "Zeichnet eine Gruppe als eine einzige Blase mit der Anzahl ihrer Geräte und deren Zustand. Doppelklicken Sie auf eine Blase oder auf den Namen ihrer Gruppe, um sie zu öffnen oder einzuklappen. F9 tut dasselbe mit der gewählten Gruppe, Umschalt+F9 mit allen.",
+      "foldAll": "Alle Gruppen einklappen",
+      "foldSound": "Gruppen ohne Problem einklappen",
+      "openAll": "Alle Gruppen öffnen",
+      "foldGroup": "Diese Gruppe einklappen",
+      "openGroup": "Diese Gruppe öffnen",
+      "foldedIn": "Seine Gruppe ist eingeklappt: {group}"
     },
     "simnet": {
       "title": "Netze",

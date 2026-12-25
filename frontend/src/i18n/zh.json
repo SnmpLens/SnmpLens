@@ -3392,7 +3392,15 @@
       "networksNobody": "此地图上没有设备报告其所在网络。",
       "networksPick": "点击某个网络可查看其所有设备。",
       "networksHalo": "光环：所在 IP 网络",
-      "byEnds": "按此方式分组的设备在此视图中已收入交换机"
+      "byEnds": "按此方式分组的设备在此视图中已收入交换机",
+      "foldTitle": "折叠",
+      "foldHint": "将一个分组画为一个气泡，显示其设备数量和状态。双击气泡或分组名称即可展开或折叠。F9 对所选分组执行相同操作，Shift+F9 对所有分组。",
+      "foldAll": "折叠所有分组",
+      "foldSound": "折叠一切正常的分组",
+      "openAll": "展开所有分组",
+      "foldGroup": "折叠此分组",
+      "openGroup": "展开此分组",
+      "foldedIn": "其分组已折叠：{group}"
     },
     "simnet": {
       "title": "网络",

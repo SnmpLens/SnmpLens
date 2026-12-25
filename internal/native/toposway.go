@@ -84,7 +84,9 @@ func (p *topoPage) grab(node, net string, held bool) {
 			s.bodies = append(s.bodies, swayBody{room: spotRoom * 0.47})
 			if of[n.ID] != "" && inside == "" {
 				byNet[of[n.ID]] = i
-				s.bodies[i].room = areaPad + 14
+				if s.bodies[i].room = areaPad + 14; isFold(n.ID) {
+					s.bodies[i].room = foldRadius(n.Many) + foldAround
+				}
 			}
 		}
 		b := &s.bodies[i]
@@ -117,7 +119,7 @@ func (p *topoPage) grab(node, net string, held bool) {
 	}
 	tied := map[[2]int]bool{}
 	many := make([]int, len(s.bodies))
-	for _, l := range p.graph.Links {
+	for _, l := range p.laid().Links {
 		a, okA := in[l.A]
 		b, okB := in[l.B]
 		if a > b {
@@ -370,6 +372,7 @@ func (p *topoPage) rest() {
 			}
 		}
 	}
+	p.followFolds()
 	p.before = nil
 	p.touch(0)
 	// A device put out of its network makes it larger, over another perhaps.

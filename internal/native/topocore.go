@@ -162,6 +162,7 @@ func (p *topoPage) sift(all *topology.Graph) *topology.Graph {
 		}
 	}
 	only := p.isolated()
+	p.foldGroups(only)
 	drawn := func(id string) bool { return p.held[id] == "" && (only == nil || only[id]) }
 	g := &topology.Graph{}
 	for _, n := range all.Nodes {
@@ -169,9 +170,18 @@ func (p *topoPage) sift(all *topology.Graph) *topology.Graph {
 			g.Nodes = append(g.Nodes, n)
 		}
 	}
+	for _, o := range p.groups {
+		if f := p.folds[foldID(o.key)]; f != nil {
+			g.Nodes = append(g.Nodes, f.node)
+		}
+	}
 	p.ranks, p.linkAt = nil, map[string]int{}
 	for i, l := range all.Links {
-		if drawn(l.A) && drawn(l.B) && p.only.has(l) {
+		a, b := p.standIn(l.A), p.standIn(l.B)
+		if a == b && a != l.A {
+			continue // within a folded group
+		}
+		if (drawn(l.A) || isFold(a)) && (drawn(l.B) || isFold(b)) && p.only.has(l) {
 			p.linkAt[linkKey(l)] = len(g.Links)
 			g.Links, p.ranks = append(g.Links, l), append(p.ranks, p.ties[i])
 		}
@@ -179,16 +189,17 @@ func (p *topoPage) sift(all *topology.Graph) *topology.Graph {
 	return g
 }
 
-// drawnAs is the device that stands for another on the map: itself, or the one
-// that holds it. It is empty when neither is drawn.
+// drawnAs is what stands for a device on the map: itself, the one that holds
+// it, or the bubble of its group when that is folded. It is empty when none is
+// drawn.
 func (p *topoPage) drawnAs(id string) string {
-	if p.pos[id] == nil {
+	for range 3 {
+		if p.pos[id] != nil {
+			return id
+		}
 		id = p.held[id]
 	}
-	if p.pos[id] == nil {
-		return ""
-	}
-	return id
+	return ""
 }
 
 // showView goes to the whole map or to its infrastructure, its devices gathered by
@@ -226,6 +237,7 @@ func (p *topoPage) showView(core bool, by string) {
 	}
 	p.shape.Selected, p.by.Selected = max(0, slices.Index(mapShapes, m.Shape)), slices.Index(mapGatherings, by)
 	p.opened, p.placedIn, p.stale, p.flow.soon = nil, nil, true, true
+	p.opening = false
 	p.touch(0)
 }
 
@@ -242,6 +254,8 @@ const (
 func (p *topoPage) radiusOf(id string) float64 {
 	n := p.byID[id]
 	switch {
+	case n != nil && n.Kind == foldKind:
+		return foldRadius(n.Many)
 	case p.core[id]:
 		// In steps: each size is another picture.
 		return min(20+2*math.Round(0.9*math.Log2(float64(max(p.tree.behind[id], 1)))), coreRadius)
@@ -257,6 +271,8 @@ func (p *topoPage) drawnRadius(id string, unit float32) float32 {
 	r := float32(p.radiusOf(id)) * unit
 	if p.core[id] {
 		r = max(r, 6.5*p.dp)
+	} else if f := p.folds[id]; f != nil {
+		r = p.foldDrawn(f, unit)
 	}
 	return r
 }

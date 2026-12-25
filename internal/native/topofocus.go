@@ -79,8 +79,7 @@ func (o *isolation) has(l topology.Link) bool {
 	case aloneLink:
 		return linkKey(l) == o.id
 	case aloneThread:
-		a, b := threadEndOf(l.A, o.of), threadEndOf(l.B, o.of)
-		return a == o.a && b == o.b || a == o.b && b == o.a
+		return o.a.is(l.A, o.of) && o.b.is(l.B, o.of) || o.a.is(l.B, o.of) && o.b.is(l.A, o.of)
 	}
 	return true
 }
@@ -432,7 +431,7 @@ func (u *ui) focusBar(gtx C, size image.Point) {
 			text += " · " + tr.T("native.map.cutCore", "count", core)
 		}
 	case p.only != nil:
-		text = tr.T("native.map.alone", "what", u.aloneName(), "count", len(p.graph.Nodes))
+		text = tr.T("native.map.alone", "what", u.aloneName(), "count", p.standing(nil))
 	default:
 		if text = u.spotWords(); text == "" {
 			return

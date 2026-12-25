@@ -36,6 +36,7 @@ func newCampus(t *testing.T, spec SimulatedNetworkSpec, models ...string) campus
 	if _, err := c.life.CreateSimulatedNetwork(context.Background(), spec, nil); err != nil {
 		t.Fatal(err)
 	}
+	alwaysThere(t, l.App)
 	for _, d := range l.ListSimulatedDevices() {
 		if slices.Contains(models, d.Model) {
 			c.devices = append(c.devices, d.Address+":"+strconv.Itoa(d.Port))
@@ -54,6 +55,20 @@ func newCampus(t *testing.T, spec SimulatedNetworkSpec, models ...string) campus
 		c.name[n.ID] = n.Name
 	}
 	return c
+}
+
+// alwaysThere ends the outages of the simulated devices: a test asks them once,
+// whatever the time it runs at.
+func alwaysThere(t *testing.T, a *App) {
+	t.Helper()
+	for _, d := range a.ListSimulatedDevices() {
+		if f := d.Faults; f.OutageSec > 0 {
+			f.OutageSec, f.OutageEverySec = 0, 0
+			if err := a.SimulatorSetFaults(d.ID, f); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
 }
 
 // read asks the devices for a layer, and gives what each node said.

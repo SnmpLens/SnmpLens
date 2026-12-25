@@ -268,7 +268,7 @@ func (u *ui) drawLitNames(gtx C, lits map[string]lit, at func(topoPoint) f32.Poi
 	for i := range p.graph.Nodes {
 		n := &p.graph.Nodes[i]
 		l, ok := lits[n.ID]
-		if !ok || p.pos[n.ID] == nil {
+		if !ok || p.pos[n.ID] == nil || isFold(n.ID) { // whose name is on it already
 			continue
 		}
 		fill, col := c.Fill, c.OnFill

@@ -301,7 +301,7 @@ func (p *topoPage) drawnMachines() map[string][]*topology.Machine {
 	}
 	out := map[string][]*topology.Machine{}
 	for _, m := range p.plugged.on[id] {
-		if at := p.drawnAs(m.Node); p.pos[at] != nil {
+		if at := p.drawnAs(m.Node); at != "" && !isFold(at) {
 			out[at] = append(out[at], m)
 		}
 	}

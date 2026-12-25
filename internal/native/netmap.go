@@ -8,6 +8,7 @@ import (
 	"maps"
 	"math"
 	"net/http"
+	"net/netip"
 	"slices"
 	"strconv"
 	"strings"
@@ -18,6 +19,7 @@ import (
 
 	"SnmpLens/internal/app"
 	"SnmpLens/internal/native/kit"
+	"SnmpLens/pkg/routes"
 	"SnmpLens/pkg/storage"
 	"SnmpLens/pkg/topology"
 )
@@ -30,6 +32,7 @@ import (
 // mapSource is what the maps ask of the application.
 type mapSource interface {
 	ReadMap(ctx context.Context, round app.MapRound, progress func(app.TopologyProgress)) (app.MapReading, error)
+	RouteTo(ctx context.Context, device string, to netip.Addr) (found []routes.Route, given bool, err error)
 	DeviceAlerts(devices map[string][]string) (map[string]storage.SourceAlerts, error)
 	AcknowledgeDevice(names []string, until string) error
 }
@@ -385,6 +388,7 @@ func (u *ui) topoUpdate(gtx C, book *app.TargetBook) {
 
 	u.mapNetworkUpdate(gtx)
 	u.mapFindUpdate(gtx)
+	u.mapPathUpdate(gtx)
 	n := p.byID[p.selected]
 	if p.addTarget.Clicked(gtx) && n != nil && n.Address != "" {
 		u.addFound(n.Address, "")
@@ -423,6 +427,7 @@ func (u *ui) topoUpdate(gtx C, book *app.TargetBook) {
 // showMap goes to another map, and gives up the round of the one left.
 func (p *topoPage) showMap(m *netMap) {
 	p.giveUp()
+	p.trace.forget()
 	p.doc.Shown = m.ID
 	p.loadSetup()
 	p.selected, p.net, p.drag, p.stale, p.fresh, p.placedIn = "", "", nil, true, true, nil
@@ -645,6 +650,7 @@ func (p *topoPage) redraw() {
 		}
 	}
 	p.fresh, p.alertsStale = true, true
+	p.layTrace()
 }
 
 // outgrown is how much wider a drawing must have to be before it is made so.

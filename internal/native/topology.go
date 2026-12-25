@@ -34,6 +34,7 @@ type topoPage struct {
 	mapsState
 	mapNets
 	motion mapMotion
+	trace  mapTrace
 	// targets are the ones switched on, known every address of the list.
 	targets, known []string
 	labels         map[string]string
@@ -142,6 +143,9 @@ func (u *ui) topoView(gtx C) D {
 	parts := []layout.Widget{u.mapToolbar}
 	if p.open {
 		parts = append(parts, gap, u.mapSetup)
+	}
+	if p.trace.open {
+		parts = append(parts, gap, u.traceBar)
 	}
 	word := func(s string) {
 		parts = append(parts, layout.Spacer{Height: 8}.Layout, u.note(s, true))
@@ -259,6 +263,7 @@ func (u *ui) mapToolbar(gtx C) D {
 		parts = append(parts, th.Button(&p.undo, kit.Tertiary, tr.T("mibEditor.undo")).WithIcon("undo-2").Smaller().Layout)
 	}
 	return kit.Flow(gtx, 12, append(parts,
+		th.Button(&p.trace.toggle, kit.Tertiary, tr.T("native.map.path")).WithIcon("route").On(p.trace.open).Smaller().Layout,
 		th.Button(&p.relayout, kit.Tertiary, tr.T("topology.relayout")).WithIcon("workflow").Smaller().Layout,
 		th.Button(&p.svg, kit.Tertiary, "SVG").WithIcon("download").Smaller().Layout)...)
 }
@@ -478,17 +483,20 @@ func (u *ui) topoCanvas(gtx C) D {
 	}()
 	kit.Outline(gtx, c.Border, r, radius, gtx.Dp(1))
 	u.mapZoom(gtx, size)
-	if n := p.byID[p.selected]; n != nil || p.net != "" {
+	if n := p.byID[p.selected]; p.described() {
 		inset := gtx.Dp(mapInset)
 		w := min(gtx.Dp(mapDetails), size.X-2*inset)
 		off := op.Offset(image.Pt(size.X-inset-w, inset)).Push(gtx.Ops)
 		dgtx := gtx
 		dgtx.Constraints = layout.Constraints{Min: image.Pt(w, 0), Max: image.Pt(w, size.Y-2*inset)}
 		u.topoDetails(dgtx, func() []layout.Widget {
-			if n == nil {
+			switch {
+			case n != nil:
+				return u.deviceDetails(n)
+			case p.net != "":
 				return u.netDetails(p.net)
 			}
-			return u.deviceDetails(n)
+			return u.traceDetails()
 		}())
 		off.Pop()
 	}
@@ -673,7 +681,7 @@ func (u *ui) topoDraw(gtx C) {
 	}
 	const back = 0.2
 	shown := func(id string) float64 {
-		if text != "" && !is[id] {
+		if text != "" && !is[id] || text == "" && p.trace.on != nil && !p.trace.on[id] {
 			return back
 		}
 		return 1
@@ -716,6 +724,8 @@ func (u *ui) topoDraw(gtx C) {
 		}
 		topoLine(gtx, at(a), at(b), 3*unit, col, dash*unit, gap*unit)
 	}
+
+	u.drawTrace(gtx, at, unit)
 
 	device := func(n *topology.Node, q topoPoint, k float64, state mapState) {
 		o := at(q)
@@ -945,8 +955,12 @@ func topoLine(gtx C, a, b f32.Point, width float32, col color.NRGBA, dash, gap f
 
 // topoCircle strokes a circle.
 func topoCircle(gtx C, o f32.Point, r, width float32, col color.NRGBA) {
-	box := image.Rect(int(o.X-r), int(o.Y-r), int(math.Ceil(float64(o.X+r))), int(math.Ceil(float64(o.Y+r))))
-	paint.FillShape(gtx.Ops, col, clip.Stroke{Path: clip.Ellipse(box).Path(gtx.Ops), Width: width}.Op())
+	points := make([]f32.Point, int(min(max(r, 12), 72)))
+	for i := range points {
+		sin, cos := math.Sincos(2 * math.Pi * float64(i) / float64(len(points)))
+		points[i] = o.Add(f32.Pt(r*float32(cos), r*float32(sin)))
+	}
+	strokeLoop(gtx, points, width, col, 0, 0)
 }
 
 // topoRing is a device's circle, in the colours of its state and as much there
@@ -1044,6 +1058,12 @@ func (u *ui) deviceDetails(n *topology.Node) []layout.Widget {
 				parts := []func(C) D{th.Button(&p.sheet, kit.Tertiary, tr.T("native.sheet.open")).WithIcon(sheetIcon).Smaller().Layout}
 				if !known {
 					parts = append(parts, th.Button(&p.addTarget, kit.Tertiary, tr.T("discovery.addToTargets")).Smaller().Layout)
+				}
+				if len(p.asked[n.ID]) > 0 {
+					parts = append(parts, th.Button(&p.trace.fromHere, kit.Tertiary, tr.T("native.map.pathFromHere")).WithIcon("route").Smaller().Layout)
+				}
+				if p.addressOf(n).IsValid() {
+					parts = append(parts, th.Button(&p.trace.toHere, kit.Tertiary, tr.T("native.map.pathToHere")).WithIcon("route").Smaller().Layout)
 				}
 				return kit.Flow(gtx, 8, parts...)
 			})

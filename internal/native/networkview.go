@@ -37,6 +37,8 @@ func (u *ui) networkPageView(gtx C, f frame) D {
 					return u.portsView(gtx)
 				case netTraffic:
 					return u.trafficView(gtx)
+				case netRoutes:
+					return u.routesView(gtx)
 				case netTopology:
 					return u.topoView(gtx)
 				case netPing:

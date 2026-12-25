@@ -38,11 +38,12 @@ func buildSynologyNAS(id Identity) []Object {
 			{index: 3, descr: "eth1", ifType: ifTypeEthernet, mtu: 1500, speed: 1_000_000_000,
 				mac: deviceMAC(id.Seed, 2)},
 		},
-		addrs:   []ifAddr{{ifIndex: 2, prefix: addrIn(lan, 5), neighbours: 8}},
-		gateway: hostIn(lan, 1),
-		pps:     3100,
-		listen:  []uint16{22, 80, 111, 139, 443, 445, 548, 2049, 5000, 5001, 5432},
-		udp:     []uint16{111, 123, 137, 138, 161, 1900, 2049, 5353},
+		addrs:      []ifAddr{{ifIndex: 2, prefix: addrIn(lan, 5), neighbours: 8}},
+		gateway:    hostIn(lan, 1),
+		inetRoutes: true,
+		pps:        3100,
+		listen:     []uint16{22, 80, 111, 139, 443, 445, 548, 2049, 5000, 5001, 5432},
+		udp:        []uint16{111, 123, 137, 138, 161, 1900, 2049, 5353},
 		sessions: []session{
 			{445, peer(64, 50412)}, // two file shares and a Mac on AFP
 			{445, peer(71, 61023)},

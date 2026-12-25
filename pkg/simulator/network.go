@@ -107,7 +107,8 @@ var networkPorts = map[string]string{"windows-server": "ethernet_32768", "hp-las
 // GenerateNetwork makes the devices of a network and the cables between them.
 //
 // Each site has a router and a core switch, the head office's a firewall. The
-// other sites' routers are cabled to the head office's core. A small site has
+// other sites' routers are cabled to the head office's core, beside their port to
+// the Internet. A small site has
 // its devices on the core; a larger one has access switches, some of them
 // behind another.
 func GenerateNetwork(spec NetworkSpec) (Network, error) {
@@ -136,7 +137,7 @@ func GenerateNetwork(spec NetworkSpec) (Network, error) {
 		}
 		g.site("cisco-isr-4331", n, 0)
 		router := g.out.Devices[len(g.out.Devices)-n]
-		g.cable(LinkEnd{router.ID, "Gi0/0/0"}, g.corePort(office))
+		g.cable(LinkEnd{router.ID, "Gi0/0/2"}, g.corePort(office))
 	}
 	if g.err != nil {
 		return Network{}, g.err

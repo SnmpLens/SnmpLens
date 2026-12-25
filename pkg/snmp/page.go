@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/gosnmp/gosnmp"
@@ -222,4 +223,56 @@ func readColumns(g *gosnmp.GoSNMP, cols []*tableColumn, reps *uint32, width *int
 		col.ahead = append(col.ahead, tableCell{instance, ResultOf(pdu)})
 	}
 	return nil
+}
+
+// NextOf asks for the object that follows each of oids, in as few GETNEXT as
+// fit: nil for one nothing follows. A table is asked so whether it has rows that
+// begin in a given way, without being walked.
+func (c *Client) NextOf(ctx context.Context, req SnmpRequest, oids []string) ([]*Result, error) {
+	g, end, err := c.one(ctx, req)
+	if err != nil {
+		return nil, err
+	}
+	defer end()
+	out := make([]*Result, len(oids))
+	left := make([]int, len(oids))
+	for i := range left {
+		left[i] = i
+	}
+	for width := MaxVarbindsPerGet; len(left) > 0; {
+		if err := ctx.Err(); err != nil {
+			return nil, err
+		}
+		now := left[:min(width, len(left))]
+		ask := make([]string, len(now))
+		for i, n := range now {
+			ask[i] = "." + strings.TrimPrefix(oids[n], ".")
+		}
+		packet, err := g.GetNext(ask)
+		if err != nil {
+			return nil, readable(ctx, explain(err))
+		}
+		switch at := int(packet.ErrorIndex); {
+		case packet.Error == gosnmp.NoSuchName && (len(now) == 1 || at >= 1 && at <= len(now)):
+			// SNMPv1's end of the MIB, about the varbind it names and no other.
+			left = slices.Delete(slices.Clone(left), max(at, 1)-1, max(at, 1))
+			continue
+		case (packet.Error == gosnmp.TooBig || packet.Error == gosnmp.NoSuchName) && len(now) > 1:
+			width = len(now) / 2
+			continue
+		case packet.Error != gosnmp.NoError:
+			return nil, answered(packet.Error)
+		case len(packet.Variables) != len(now):
+			return nil, errors.New("the agent did not answer all that was asked")
+		}
+		for i, pdu := range packet.Variables {
+			switch pdu.Type {
+			case gosnmp.EndOfMibView, gosnmp.NoSuchObject, gosnmp.NoSuchInstance:
+			default:
+				out[now[i]] = ResultOf(pdu)
+			}
+		}
+		left = left[len(now):]
+	}
+	return out, nil
 }

@@ -30,7 +30,9 @@ import (
 //
 // A generated network (network.go) has several sites, each routed by itself: site
 // k's VLAN v is 10.(35+k).v.0/24 and fd20:0:k:v::/64, its devices take .2 to .199
-// and its stations the rest, and the router its gateway names is .254.
+// and its stations the rest, and the router its gateway names is .254. Routers
+// that share a subnet tell each other theirs (routing.go), so that one site is
+// reached from another.
 
 // The world the models invent when nothing is cabled to them is one world: an
 // access switch hangs from the core every simulated access switch hangs from,
@@ -85,11 +87,22 @@ type Wiring struct {
 	Hosts []Station
 	// LAN is the address of each port of a router plugged into a switch, by
 	// ifName, on the subnet of the VLAN it is plugged into. It takes the place
-	// of the private subnet the model has there.
+	// of the private subnet the model has there, if it has one.
 	LAN map[string]netip.Prefix
+	// Routes are what a device that routes has learnt from the others: the
+	// bench's subnets it is not on.
+	Routes []BenchRoute
 	// Only is a device with nothing on its ports but what is cabled to them:
 	// its model invents no neighbour.
 	Only bool
+}
+
+// BenchRoute is a subnet of the bench, the router it is reached through and how
+// many routers there are on the way.
+type BenchRoute struct {
+	Dest netip.Prefix
+	Via  netip.Addr
+	Hops int
 }
 
 // Wire is one cabled port: the device at the far end, and every station learnt
@@ -563,6 +576,7 @@ func PlanBench(devices []Device, links []Link) map[string]*Wiring {
 	}
 	p.address()
 
+	learnt := p.routes()
 	out := make(map[string]*Wiring, len(p.members))
 	for _, id := range p.members {
 		b := p.desc[id]
@@ -590,6 +604,7 @@ func PlanBench(devices []Device, links []Link) map[string]*Wiring {
 			}
 			hosts = append(hosts, p.local(id)...)
 			w.Hosts = dedupe(hosts)
+			w.Routes = learnt[id]
 		}
 		out[id] = w
 	}
@@ -605,8 +620,7 @@ type planner struct {
 	// bench gives it, or its own when it routes the bench's subnets itself.
 	home    map[string]int
 	ip, ip6 map[string]netip.Addr
-	// lan are the addresses of the routers' ports plugged into a switch of
-	// their own site.
+	// lan are the addresses of the routers' ports plugged into a switch.
 	lan map[LinkEnd]netip.Addr
 	// stations are the addresses given to what the members' bridges learnt
 	// and to what they bridge for, by MAC.
@@ -643,13 +657,13 @@ func (p *planner) address() {
 			}
 		}
 		if b.router && !b.bridge {
-			p.lans(id, func(vlan int) netip.Addr {
-				in := subnet{b.site, vlan}
+			p.lans(id, func(site, vlan int) netip.Addr {
+				in := subnet{site, vlan}
 				nextRouter[in]++
-				if nextRouter[in] > 4 {
+				if nextRouter[in] > 254-lastStation(site) {
 					return netip.Addr{}
 				}
-				return hostIn(benchPrefix(b.site, vlan), 255-nextRouter[in])
+				return hostIn(benchPrefix(site, vlan), 255-nextRouter[in])
 			})
 		}
 		if p.ip[id].IsValid() || b.router || len(b.addrs) > 1 {
@@ -669,7 +683,7 @@ func (p *planner) address() {
 			return
 		}
 		in := subnet{site, s.VLAN}
-		if n := firstStation(site) + nextStation[in]; n <= 249 {
+		if n := firstStation(site) + nextStation[in]; n <= lastStation(site) {
 			nextStation[in]++
 			s.IP, s.IP6 = hostIn(benchPrefix(site, s.VLAN), n), host6In(benchPrefix6(site, s.VLAN), n)
 		}
@@ -705,26 +719,33 @@ func firstStation(site int) int {
 	return 100
 }
 
-// lans gives the ports of a router that are plugged into a switch of its site
-// an address there, where the model has a private subnet of its own: the two
-// would otherwise be on one wire and on two networks. A port to a provider, or
-// to another site, keeps the model's.
-func (p *planner) lans(id string, next func(vlan int) netip.Addr) {
+// lastStation is where they end, the rest being routers: those of the other
+// sites are in a subnet of the head office's.
+func lastStation(site int) int {
+	if site > 0 {
+		return 254 - MaxNetworkSites
+	}
+	return 249
+}
+
+// lans gives the ports of a router that are plugged into a switch an address
+// there: where the model has a private subnet of its own, since the two would
+// otherwise be on one wire and on two networks, and where the switch is another
+// site's, which is what joins the two.
+func (p *planner) lans(id string, next func(site, vlan int) netip.Addr) {
 	b := p.desc[id]
 	for _, port := range sortedKeys(p.adj[id]) {
 		far := p.adj[id][port]
 		fb := p.desc[far.Device]
-		if fb == nil || !fb.bridge || fb.site != b.site {
+		if fb == nil || !fb.bridge {
 			continue
 		}
-		for _, a := range b.addrs {
-			if b.on[a] != b.byName[port].index || !a.IsPrivate() {
-				continue
-			}
-			if at := next(fb.byName[far.Port].pvid); at.IsValid() {
-				p.lan[LinkEnd{id, port}] = at
-			}
-			break
+		private := slices.ContainsFunc(b.addrs, func(a netip.Addr) bool { return b.on[a] == b.byName[port].index && a.IsPrivate() })
+		if !private && fb.site == b.site {
+			continue
+		}
+		if at := next(fb.site, fb.byName[far.Port].pvid); at.IsValid() {
+			p.lan[LinkEnd{id, port}] = at
 		}
 	}
 }

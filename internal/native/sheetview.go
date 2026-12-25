@@ -224,6 +224,9 @@ func (u *ui) facts(masked bool) []fact {
 		all = append(all, fact{tr.T("native.sheet.unit", "number", i+2), secret(strings.TrimSpace(m.Model + " " + m.Serial))})
 	}
 	all = append(all, fact{tr.T("native.sheet.users"), count(f.Users)}, fact{tr.T("native.sheet.running"), count(f.Running)})
+	if !masked { // on screen, they have a card and all the room they need
+		all = append(all, fact{tr.T("native.targets.notes"), u.sheet.book.Place(u.sheet.device).Notes})
+	}
 	out := all[:0]
 	for _, line := range all {
 		if line.value != "" {
@@ -253,6 +256,9 @@ func (u *ui) sheetOverviewPage(gtx C) D {
 	}
 	facts := u.facts(true)
 	card(tr.T("native.sheet.system"), func(gtx C) D { return u.factLines(gtx, facts) })
+	if notes := strings.TrimSpace(p.book.Place(p.device).Notes); notes != "" {
+		card(tr.T("native.targets.notes"), th.Label(13, c.Text, u.anon.shownSecret(notes)).Wrapped(0).Layout)
+	}
 	processors, memory, disks := u.resources()
 	h := p.sheet.Hardware
 	switch {

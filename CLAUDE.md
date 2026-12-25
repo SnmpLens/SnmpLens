@@ -557,6 +557,15 @@ box is not offered elsewhere. The statistics are one rule (`PingTally`) for the 
 table keeps the newest thousand, following the end unless scrolled from it (`Table.Follow`). The classic window's
 `NetworkPing` is the same ping, a second apart, said at the end.
 
+**Routes, and the path on the map, are this window's own** (`internal/native/routes.go`, `topopath.go`, `pkg/routes`,
+`Lifecycle.ReadRoutes` and `RouteTo`, `design/routes.md`). The view reads whole tables, the newest of three first, and an
+older one only while no IPv4 route was found. The path never reads a table: the index of each begins with the destination,
+so `RouteTo` asks a GETNEXT for every prefix the address is in (`routes.Question`), a few requests on a router of a hundred
+thousand routes. `ipRouteTable` is indexed without the mask, so what comes just before a destination is asked, and the mask
+read says which prefix it is. `routes.Follow` is pure: which device has an address is the map's to say, the nearest one
+when several do, and an end is `Lost` only when a device said so; one that does not answer is where knowledge ends. A
+path names a device by the address it is asked at, since a node's ID changes when a neighbour becomes a target.
+
 **Traffic is this window's own** (`internal/native/traffic.go`, `pkg/traffic`, `Lifecycle.ReadTraffic`): what goes
 through each port of a device and how much of its speed that is, both ways apart, with the errors as a share of the
 packets. It reads while the view is drawn and stores nothing; a reading long after the last begins again, or the
@@ -2170,7 +2179,9 @@ their network (`Device.Network`), their site and whether they are `Quiet`. A sit
 0 for devices made by hand): site k's VLAN v is 10.(35+k).v.0/24, `PlanBench` addresses each apart, and a file imported
 beside itself is given other sites and another name (`newcomers`), or two networks would be on one subnet. A
 router's port takes its address on the subnet it is plugged into (`Wiring.LAN`), and a device of a network has only the
-neighbours cabled to it (`Wiring.Only`): those its model invents would each be one more node on the map. A Quiet device speaks neither LLDP nor CDP and its switch names nobody on that port,
+neighbours cabled to it (`Wiring.Only`): those its model invents would each be one more node on the map. Its routers
+have each other's subnets as OSPF would give them (`Wiring.Routes`, `routing.go`), a port cabled to another site's switch
+taking an address there, so that an address is followed from one site to another. A Quiet device speaks neither LLDP nor CDP and its switch names nobody on that port,
 though the MAC is learnt there. **Nothing is done a device at a time**: `secrets.SetMany` and `GetMany` write and read
 the store once (each `Set` rewrites and syncs the whole file: 500 were most of a minute), the bench is planned once and
 the devices start in parallel, under the simulator's lock, which is why the window keeps the job's progress itself

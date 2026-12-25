@@ -1,6 +1,7 @@
 package kit
 
 import (
+	"gioui.org/f32"
 	"image"
 	"image/color"
 
@@ -117,8 +118,50 @@ func Fill(gtx C, col color.NRGBA, r image.Rectangle, radius int) {
 
 // Outline strokes a rectangle's edge, rounded by r, inside it.
 func Outline(gtx C, col color.NRGBA, r image.Rectangle, radius int, width int) {
-	rr := clip.UniformRRect(r, radius)
-	paint.FillShape(gtx.Ops, col, clip.Stroke{Path: rr.Path(gtx.Ops), Width: float32(width)}.Op())
+	// Two edges, one going round and the other back, and what is between them
+	// filled: asked to stroke, Gio works the outline out again at every frame.
+	half := float32(width) / 2
+	x0, y0, x1, y1 := float32(r.Min.X), float32(r.Min.Y), float32(r.Max.X), float32(r.Max.Y)
+	round := min(float32(radius), (x1-x0)/2, (y1-y0)/2)
+	var p clip.Path
+	p.Begin(gtx.Ops)
+	roundEdge(&p, x0-half, y0-half, x1+half, y1+half, round+half, false)
+	if x1-x0 > 2*half && y1-y0 > 2*half {
+		roundEdge(&p, x0+half, y0+half, x1-half, y1-half, max(round-half, 0), true)
+	}
+	paint.FillShape(gtx.Ops, col, clip.Outline{Path: p.End()}.Op())
+}
+
+// roundEdge is a rectangle's edge with rounded corners, clockwise or back.
+func roundEdge(p *clip.Path, x0, y0, x1, y1, r float32, back bool) {
+	const c = 1 - 0.55228475 // how far from the corner the curve is held
+	k := r * c
+	at := f32.Pt
+	type side struct{ from, to, near, far, end f32.Point }
+	sides := [4]side{
+		{at(x0+r, y0), at(x1-r, y0), at(x1-k, y0), at(x1, y0+k), at(x1, y0+r)},
+		{at(x1, y0+r), at(x1, y1-r), at(x1, y1-k), at(x1-k, y1), at(x1-r, y1)},
+		{at(x1-r, y1), at(x0+r, y1), at(x0+k, y1), at(x0, y1-k), at(x0, y1-r)},
+		{at(x0, y1-r), at(x0, y0+r), at(x0, y0+k), at(x0+k, y0), at(x0+r, y0)},
+	}
+	p.MoveTo(sides[0].from)
+	if !back {
+		for _, s := range sides {
+			p.LineTo(s.to)
+			if r > 0 {
+				p.CubeTo(s.near, s.far, s.end)
+			}
+		}
+	} else {
+		for i := 3; i >= 0; i-- {
+			s := sides[i]
+			if r > 0 {
+				p.CubeTo(s.far, s.near, s.to)
+			}
+			p.LineTo(s.from)
+		}
+	}
+	p.Close()
 }
 
 // FocusRing is drawn around what has the keyboard's focus: the accent, two dp

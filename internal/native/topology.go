@@ -31,6 +31,7 @@ import (
 
 // topoPage is the network maps (netmap.go) and the drawing of the one shown.
 type topoPage struct {
+	looks topoPictures
 	mapsState
 	mapNets
 	motion mapMotion
@@ -63,9 +64,20 @@ type topoPage struct {
 	canvas  image.Point
 	labelW  map[string]float64
 	drag    *topoDrag
-	aside   int // the details' handler tag
-	details widget.List
-	page    layout.List
+	// The links drawn as one between two networks, whether each link is in one,
+	// where they are drawn and the one that is described.
+	threads  []mapThread
+	threaded map[int]bool
+	hits     []threadHit
+	bends    map[string]float64
+	ranks    []linkRank // of the links, in their order
+	softs    map[string]softHull
+	flow     mapTraffic
+	thread   string
+	sway     *mapSway // what moves with what is dragged
+	aside    int      // the details' handler tag
+	details  widget.List
+	page     layout.List
 }
 
 // topoView is the pan and the zoom: the drawing translated, then scaled.
@@ -79,13 +91,16 @@ const mapDetails, mapInset = 320, 10
 // device or a whole network moved, which is a click when it moved no more than
 // two units.
 type topoDrag struct {
-	node  string
-	net   string
-	were  map[string]topoPoint // the network's devices, where they were
-	from  topoPoint
-	view  topoView
-	at    topoPoint
-	moved bool
+	node string
+	net  string
+	// thread is the one it was pressed on: dragged, it moves the map.
+	thread string
+	from   topoPoint
+	view   topoView
+	off    topoPoint // from the pointer to the middle of what is held
+	moved  bool
+	again  bool // it was taken hold of already, and is again
+	pan    bool // by the button that only moves the map
 }
 
 // topoKindIcon is kindIcon: a device's kind as its icon.
@@ -264,6 +279,18 @@ func (u *ui) mapToolbar(gtx C) D {
 	}
 	return kit.Flow(gtx, 12, append(parts,
 		th.Button(&p.trace.toggle, kit.Tertiary, tr.T("native.map.path")).WithIcon("route").On(p.trace.open).Smaller().Layout,
+		u.toolSelect(tr.T("native.map.shape"), &p.shape, 120,
+			tr.T("native.map.shapeOrganic"), tr.T("native.map.shapeStar"), tr.T("native.map.shapeTree"), tr.T("native.map.shapeRing")),
+		func(gtx C) D {
+			// Nothing to join when no network is drawn.
+			return th.Tip(&p.joinTip, tr.T("native.map.joinHint")).Layout(gtx,
+				th.Button(&p.join, kit.Tertiary, tr.T("native.map.join")).WithIcon("minimize").On(p.shown().Joined && !p.shown().HideNetworks).
+					Off(p.shown().HideNetworks).Smaller().Layout)
+		},
+		func(gtx C) D {
+			return th.Tip(&p.flow.tip, tr.T("native.map.trafficHint")).Layout(gtx,
+				th.Button(&p.flow.toggle, kit.Tertiary, tr.T("native.map.traffic")).WithIcon("activity").On(p.shown().Traffic).Smaller().Layout)
+		},
 		th.Button(&p.relayout, kit.Tertiary, tr.T("topology.relayout")).WithIcon("workflow").Smaller().Layout,
 		th.Button(&p.svg, kit.Tertiary, "SVG").WithIcon("download").Smaller().Layout)...)
 }
@@ -416,6 +443,7 @@ func (u *ui) mapLegend(gtx C) D {
 	if lost > 0 {
 		parts = append(parts, legend(line(topology.Link{Lost: true}), tr.T("native.map.lost")))
 	}
+	parts = append(parts, u.trafficLegend(legend)...)
 	if n := len(p.unanswered[p.shown().ID]); n > 0 {
 		parts = append(parts, func(gtx C) D {
 			return th.Tip(&p.mutedTip, tr.T("native.map.mutedHint")).Layout(gtx,
@@ -464,7 +492,9 @@ func (u *ui) topoCanvas(gtx C) D {
 		})
 	}
 	fitted()
+	p.joinLinks()
 	u.topoPointer(gtx)
+	p.swayOn(gtx)
 	p.motion.step(gtx, p)
 
 	r := image.Rectangle{Max: size}
@@ -495,6 +525,8 @@ func (u *ui) topoCanvas(gtx C) D {
 				return u.deviceDetails(n)
 			case p.net != "":
 				return u.netDetails(p.net)
+			case p.threadNow() != nil:
+				return u.threadDetails(p.threadNow())
 			}
 			return u.traceDetails()
 		}())
@@ -528,6 +560,11 @@ func (p *topoPage) unitAt(pos f32.Point) topoPoint {
 		return topoPoint{}
 	}
 	return topoPoint{float64((pos.X - p.origin.X) / p.fit), float64((pos.Y - p.origin.Y) / p.fit)}
+}
+
+// placeAt is a point of the drawing as the devices' places are given.
+func (p *topoPage) placeAt(at topoPoint) topoPoint {
+	return topoPoint{(at.X - p.view.x) / p.view.scale, (at.Y - p.view.y) / p.view.scale}
 }
 
 // nodeAt is the device under a point of the drawing, its circle or its
@@ -583,21 +620,25 @@ func (u *ui) topoPointer(gtx C) {
 				scale: scale,
 			}
 		case pointer.Press:
+			p.motion.flight = nil
 			if e.Buttons != pointer.ButtonPrimary {
+				// Another button moves the map wherever it is pressed: over a
+				// network that is all there is to see, too.
+				if e.Buttons == pointer.ButtonSecondary || e.Buttons == pointer.ButtonTertiary {
+					p.drag = &topoDrag{from: at, view: p.view, pan: true}
+				}
 				break
 			}
-			p.motion.flight = nil
 			if id := p.nodeAt(at); id != "" {
-				p.drag = &topoDrag{node: id, from: at, at: *p.pos[id]}
+				p.drag = &topoDrag{node: id, from: at}
 			} else if net := p.tagAt(e.Position); net != "" {
-				p.drag = &topoDrag{net: net, from: at, were: map[string]topoPoint{}}
-				for _, id := range p.netAt[net].Nodes {
-					if q := p.pos[id]; q != nil {
-						p.drag.were[id] = *q
-					}
-				}
+				p.drag = &topoDrag{net: net, from: at}
+			} else if key := p.threadUnder(e.Position); key != "" {
+				p.drag = &topoDrag{thread: key, from: at, view: p.view}
+			} else if net := p.netUnder(p.placeAt(at), gtx.Now); net != "" && !p.fills(net, gtx.Now) {
+				p.drag = &topoDrag{net: net, from: at}
 			} else {
-				p.drag, p.selected, p.net = &topoDrag{from: at, view: p.view}, "", ""
+				p.drag, p.selected, p.net, p.thread = &topoDrag{from: at, view: p.view}, "", "", ""
 			}
 		case pointer.Drag:
 			d := p.drag
@@ -608,51 +649,52 @@ func (u *ui) topoPointer(gtx C) {
 			if math.Abs(dx)+math.Abs(dy) > 2 {
 				d.moved = true
 			}
-			if d.net != "" {
-				for id, was := range d.were {
-					if d.moved && p.pos[id] != nil {
-						p.pos[id] = &topoPoint{was.X + dx, was.Y + dy}
-					}
-				}
-				break
-			}
-			if d.node == "" {
+			if d.node == "" && d.net == "" {
 				p.view.x, p.view.y = d.view.x+at.X-d.from.X, d.view.y+at.Y-d.from.Y
 				break
 			}
-			if d.moved && p.pos[d.node] != nil {
-				p.pos[d.node] = &topoPoint{d.at.X + dx, d.at.Y + dy}
+			if !d.moved {
+				break
 			}
+			to := p.placeAt(at)
+			if p.sway == nil || !p.sway.held {
+				if p.grab(d.node, d.net, true); p.sway == nil {
+					break
+				}
+				// Held where it was pressed.
+				b, from := p.sway.bodies[p.sway.hand], p.placeAt(d.from)
+				if d.again {
+					from = to
+				}
+				d.off, d.again = topoPoint{b.X - from.X, b.Y - from.Y}, true
+			}
+			p.sway.move(to.X+d.off.X, to.Y+d.off.Y)
 		case pointer.Release:
 			d := p.drag
 			if p.drag = nil; d == nil {
 				break
 			}
-			// On the drawing, where it can be found again.
-			drop := func(id string) {
-				if q := p.pos[id]; q != nil {
-					p.moveTo(id, topoPoint{min(max(q.X, 0), p.w), min(max(q.Y, 0), p.h)})
-				}
+			if p.sway != nil {
+				p.sway.held = false
 			}
 			switch {
-			case d.node != "" && !d.moved:
+			case d.moved || d.pan:
+			case d.node != "":
 				p.selected, p.net = d.node, ""
 				p.uncover(gtx.Now, d.node)
-			case d.node != "":
-				drop(d.node)
-			case d.net != "" && !d.moved:
-				p.chooseNetwork(d.net)
 			case d.net != "":
-				for id := range d.were {
-					drop(id)
-				}
-			case !d.moved:
-				if net := p.netUnder(topoPoint{(at.X - p.view.x) / p.view.scale, (at.Y - p.view.y) / p.view.scale}, gtx.Now); net != "" {
+				p.chooseNetwork(d.net)
+			case d.thread != "":
+				p.chooseThread(d.thread)
+			default:
+				if net := p.netUnder(p.placeAt(at), gtx.Now); net != "" {
 					p.chooseNetwork(net)
 				}
 			}
 		case pointer.Cancel:
-			p.drag = nil
+			if p.drag = nil; p.sway != nil {
+				p.sway.held = false
+			}
 		}
 	}
 }
@@ -687,21 +729,33 @@ func (u *ui) topoDraw(gtx C) {
 		return 1
 	}
 
+	p.looks.next()
 	areas := p.areas(now)
 	u.drawAreas(gtx, areas, at, unit)
 	left := p.motion.fading(now)
 	// Dashes no longer than they are wide are a grey line, and thousands of
 	// strokes.
 	tiny := unit < 0.45*p.dp
-	link := func(l topology.Link, a, b topoPoint, k float64) {
+	lines, thick := topoLines{seen: seen}, p.thick(unit)
+	link := func(l topology.Link, a, b topoPoint, net string, first, last, k float64) {
 		col, dash, gap := linkStyle(l, c)
+		col = p.tinted(col, net, c)
 		if tiny && dash > 0 {
 			dash, gap, k = 0, 0, k*0.55
 		}
-		topoLine(gtx, at(a), at(b), 2*unit, faded(col, k), dash*unit, gap*unit)
+		// In sixteenths, or each link that appears would be a shape of its own.
+		lines.taper(at(a), at(b), float32(first)*thick, float32(last)*thick, faded(col, math.Round(k*16)/16), dash*unit, gap*unit)
 	}
+	rates := p.ratesNow()
+	lights := topoLines{seen: seen}
+	p.flow.step = float32(min(max(now.Sub(p.flow.last).Seconds(), 0), 0.1))
+	p.flow.last = now
+	u.drawThreads(gtx, areas, at, unit, tiny, shown, &lights)
 	for _, g := range p.motion.goneLinks {
-		link(g.l, g.a, g.b, left)
+		if len(p.threads) > 0 && p.netOf[g.l.A] != p.netOf[g.l.B] {
+			continue // it was in a thread
+		}
+		link(g.l, g.a, g.b, "", 2, 2, left)
 	}
 	var chosen []int
 	for i, l := range p.graph.Links {
@@ -712,9 +766,18 @@ func (u *ui) topoDraw(gtx C) {
 			chosen = append(chosen, i)
 			continue
 		}
+		if p.threaded[i] {
+			continue
+		}
 		a, b := beside(p.motion.at(l.A, now), p.motion.at(l.B, now), p.lanes[i])
-		link(l, a, b, p.motion.there(linkKey(l), now)*min(shown(l.A), shown(l.B)))
+		first, last := p.widthsOf(i)
+		k := p.motion.there(linkKey(l), now) * min(shown(l.A), shown(l.B))
+		link(l, a, b, p.farNet(i), first, last, k)
+		if rates != nil {
+			u.runRate(gtx, &lights, linkKey(l), []f32.Point{at(a), at(b)}, rates[i], unit, k)
+		}
 	}
+	lines.draw(gtx)
 	for _, i := range chosen {
 		l := p.graph.Links[i]
 		a, b := beside(p.motion.at(l.A, now), p.motion.at(l.B, now), p.lanes[i])
@@ -722,7 +785,17 @@ func (u *ui) topoDraw(gtx C) {
 		if !l.Lost {
 			col = c.Accent
 		}
-		topoLine(gtx, at(a), at(b), 3*unit, col, dash*unit, gap*unit)
+		first, last := p.widthsOf(i)
+		over := topoLines{seen: seen}
+		over.taper(at(a), at(b), float32(first+1)*thick, float32(last+1)*thick, col, dash*unit, gap*unit)
+		over.draw(gtx)
+		if rates != nil {
+			u.runRate(gtx, &lights, linkKey(l), []f32.Point{at(a), at(b)}, rates[i], unit, 1)
+		}
+	}
+	lights.draw(gtx)
+	if len(lights.order) > 0 && !p.doc.Still {
+		flows(gtx)
 	}
 
 	u.drawTrace(gtx, at, unit)
@@ -748,12 +821,15 @@ func (u *ui) topoDraw(gtx C) {
 		if tiny {
 			dash = 0
 		}
-		topoRing(gtx, o, 18*grown, width, state, c, dash, dash, k)
-		if side := 18 * grown; side >= 5*p.dp {
-			off := op.Offset(image.Pt(int(o.X-side/2), int(o.Y-side/2))).Push(gtx.Ops)
-			icon.Layout(gtx, topoKindIcon(n.Kind), unit2dp(gtx, side), faded(c.Text, k))
-			off.Pop()
+		if state != mapHeard {
+			dash = 0
 		}
+		side := 18 * grown
+		if side < 5*p.dp {
+			side = 0
+		}
+		ring, inside := ringColours(state, c)
+		p.looks.draw(gtx, o, 18*grown, width, dash, side, topoKindIcon(n.Kind), ring, inside, c.Text, k)
 
 		lgtx := gtx
 		lgtx.Constraints = layout.Constraints{Max: image.Pt(1<<20, 1<<20)}
@@ -769,8 +845,12 @@ func (u *ui) topoDraw(gtx C) {
 			top := int(o.Y+34*unit) - (dims.Size.Y - dims.Baseline)
 			left := int(o.X) - dims.Size.X/2
 			pad := int(math.Ceil(float64(1.5 * unit)))
+			round := pad
+			if round < 3 {
+				round = 0 // which nobody sees, and a rectangle costs next to nothing
+			}
 			kit.Fill(gtx, faded(kit.Wash(c.Bg, 0.85), k),
-				image.Rect(left-pad, top, left+dims.Size.X+pad, top+dims.Size.Y), pad)
+				image.Rect(left-pad, top, left+dims.Size.X+pad, top+dims.Size.Y), round)
 			off := op.Offset(image.Pt(left, top)).Push(gtx.Ops)
 			call.Add(gtx.Ops)
 			off.Pop()
@@ -804,11 +884,12 @@ func (u *ui) topoDraw(gtx C) {
 		}
 	}
 	u.drawTags(gtx, areas, at, unit)
+	var taken []image.Rectangle
+	for _, tag := range p.tags {
+		taken = append(taken, tag.box)
+	}
+	taken = u.drawLoads(gtx, at, unit, u.drawCounts(gtx, unit, taken))
 	if named {
-		var taken []image.Rectangle
-		for _, tag := range p.tags {
-			taken = append(taken, tag.box)
-		}
 		for _, i := range chosen {
 			taken = u.drawPorts(gtx, i, at, unit, taken)
 		}
@@ -934,25 +1015,6 @@ func ringColours(state mapState, c kit.Colours) (ring, inside color.NRGBA) {
 func unit2dp(gtx C, px float32) unit.Dp { return unit.Dp(px / gtx.Metric.PxPerDp) }
 func unit2sp(gtx C, px float32) unit.Sp { return unit.Sp(px / gtx.Metric.PxPerSp) }
 
-// topoLine strokes a line from a to b, dashed when dash is not zero.
-func topoLine(gtx C, a, b f32.Point, width float32, col color.NRGBA, dash, gap float32) {
-	var path clip.Path
-	path.Begin(gtx.Ops)
-	d := b.Sub(a)
-	length := float32(math.Hypot(float64(d.X), float64(d.Y)))
-	if dash <= 0 || length == 0 {
-		path.MoveTo(a)
-		path.LineTo(b)
-	} else {
-		u := d.Mul(1 / length)
-		for t := float32(0); t < length; t += dash + gap {
-			path.MoveTo(a.Add(u.Mul(t)))
-			path.LineTo(a.Add(u.Mul(min(t+dash, length))))
-		}
-	}
-	paint.FillShape(gtx.Ops, col, clip.Stroke{Path: path.End(), Width: width}.Op())
-}
-
 // topoCircle strokes a circle.
 func topoCircle(gtx C, o f32.Point, r, width float32, col color.NRGBA) {
 	points := make([]f32.Point, int(min(max(r, 12), 72)))
@@ -966,14 +1028,21 @@ func topoCircle(gtx C, o f32.Point, r, width float32, col color.NRGBA) {
 // topoRing is a device's circle, in the colours of its state and as much there
 // as there says: dashed when it was only heard of.
 func topoRing(gtx C, o f32.Point, r, width float32, state mapState, c kit.Colours, dash, gap float32, there float64) {
-	box := image.Rect(int(o.X-r), int(o.Y-r), int(math.Ceil(float64(o.X+r))), int(math.Ceil(float64(o.Y+r))))
+	if state != mapHeard {
+		dash = 0
+	}
 	col, inside := ringColours(state, c)
-	col, inside = faded(col, there), faded(inside, there)
+	topoDisc(gtx, o, r, width, dash, gap, faded(col, there), faded(inside, there))
+}
+
+// topoDisc is a disc with its ring, dashed when dash is not zero.
+func topoDisc(gtx C, o f32.Point, r, width, dash, gap float32, col, inside color.NRGBA) {
+	box := image.Rect(int(o.X-r), int(o.Y-r), int(math.Ceil(float64(o.X+r))), int(math.Ceil(float64(o.Y+r))))
 	paint.FillShape(gtx.Ops, inside, clip.Ellipse(box).Op(gtx.Ops))
 	var path clip.Path
 	path.Begin(gtx.Ops)
 	circumference := 2 * math.Pi * float64(r)
-	if state != mapHeard || dash <= 0 {
+	if dash <= 0 {
 		steps := int(min(max(r, 12), 48))
 		for i := 0; i <= steps; i++ {
 			a := 2 * math.Pi * float64(i) / float64(steps)
@@ -1117,6 +1186,9 @@ func (u *ui) deviceDetails(n *topology.Node) []layout.Widget {
 					)
 				})
 			})
+			if r, ok := p.rateOf(l.i); ok {
+				rows = append(rows, u.rateLine(r, l.link.A != n.ID))
+			}
 			if l.link.Supposed {
 				rows = append(rows, th.Label(12, c.Muted, u.supposedWord(l.link)).Wrapped(4).Layout)
 			}
@@ -1300,20 +1372,67 @@ func (p *topoPage) svgOf(c kit.Colours, anon *anonymizer, picture string) string
 		fmt.Fprintf(&b, `<polygon points="%s" fill="%s" fill-opacity="0.1" stroke="%s" stroke-width="1.2"%s/>`+"\n",
 			strings.TrimSpace(points.String()), hex(hue), hex(kit.Mix(hue, c.Bg, 0.7)), dash)
 	}
+	byNet := map[string]mapArea{}
+	for _, area := range areas {
+		byNet[area.net.Prefix] = area
+	}
+	still.joinLinks()
+	ending := func(e threadEnd) string {
+		if e.net != "" {
+			return cmpOr(p.networkName(e.net, anon), anon.shownNetwork(e.net))
+		}
+		return p.label(e.node, anon)
+	}
+	for i := range still.threads {
+		t := &still.threads[i]
+		a, z, ok := still.threadEnds(t, byNet, time.Time{})
+		if !ok {
+			continue
+		}
+		line := threadLine(t, byNet, a, z, bendOf(t, byNet, a, z, topoPoint{p.w, p.h}, sideOf(i)))
+		var points strings.Builder
+		for _, q := range line {
+			fmt.Fprintf(&points, "%s,%s ", num(q.X), num(q.Y))
+		}
+		mid := line[len(line)/2]
+		if len(line) == 2 {
+			mid = topoPoint{(line[0].X + line[1].X) / 2, (line[0].Y + line[1].Y) / 2}
+		}
+		col, on, off := threadStyle(t, c)
+		col = p.tinted(col, t.far(), c)
+		first, last := t.ends()
+		width, dash := (first+last)/2, ""
+		if on > 0 {
+			dash = fmt.Sprintf(` stroke-dasharray="%s %s"`, num(float64(on)*width/2), num(float64(off)*width/2))
+		}
+		count := strconv.Itoa(len(t.links))
+		if t.lost > 0 {
+			count = strconv.Itoa(len(t.links)-t.lost) + "/" + count
+		}
+		fmt.Fprintf(&b, `<polyline points="%s" fill="none" stroke="%s" stroke-width="%s"%s><title>%s</title></polyline>`+"\n",
+			strings.TrimSpace(points.String()), hex(col), num(width), dash, esc(ending(t.a)+" — "+ending(t.b)))
+		if len(t.links) < 2 {
+			continue
+		}
+		fmt.Fprintf(&b, `<text x="%s" y="%s" font-size="11" font-weight="bold" text-anchor="middle" fill="%s" stroke="%s" stroke-width="4" paint-order="stroke">%s</text>`+"\n",
+			num(mid.X), num(mid.Y+4), hex(c.Text), hex(c.Bg), count)
+	}
 	for i, l := range p.graph.Links {
-		if p.pos[l.A] == nil || p.pos[l.B] == nil {
+		if p.pos[l.A] == nil || p.pos[l.B] == nil || still.threaded[i] {
 			continue
 		}
 		a, z := beside(*p.pos[l.A], *p.pos[l.B], p.lanes[i])
 		col, on, off := linkStyle(l, c)
+		col = p.tinted(col, p.farNet(i), c)
+		first, last := p.widthsOf(i)
 		dash := ""
 		if on > 0 {
 			dash = fmt.Sprintf(` stroke-dasharray="%g %g"`, on, off)
 		}
 		title := strings.TrimSpace(p.label(l.A, anon)+" "+l.APort) + " — " + strings.TrimSpace(p.label(l.B, anon)+" "+l.BPort) +
 			" (" + cmpOr(strings.ToUpper(l.Protocol), "MAC") + ")"
-		fmt.Fprintf(&b, `<line x1="%s" y1="%s" x2="%s" y2="%s" stroke="%s" stroke-width="2"%s><title>%s</title></line>`+"\n",
-			num(a.X), num(a.Y), num(z.X), num(z.Y), hex(col), dash, esc(title))
+		fmt.Fprintf(&b, `<line x1="%s" y1="%s" x2="%s" y2="%s" stroke="%s" stroke-width="%s"%s><title>%s</title></line>`+"\n",
+			num(a.X), num(a.Y), num(z.X), num(z.Y), hex(col), num((first+last)/2), dash, esc(title))
 	}
 	for _, area := range areas {
 		x, y := area.top()

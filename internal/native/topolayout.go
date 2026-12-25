@@ -114,17 +114,18 @@ func topoLayout(g topology.Graph, width, height float64) map[string]*topoPoint {
 type topoLink struct {
 	other, port, remotePort, protocol string
 	link                              topology.Link
+	i                                 int // its place among the map's
 }
 
 // topoLinksOf is linksOf: the links of one device, from its end.
 func topoLinksOf(g *topology.Graph, id string) []topoLink {
 	var out []topoLink
-	for _, l := range g.Links {
+	for i, l := range g.Links {
 		switch id {
 		case l.A:
-			out = append(out, topoLink{l.B, l.APort, l.BPort, l.Protocol, l})
+			out = append(out, topoLink{l.B, l.APort, l.BPort, l.Protocol, l, i})
 		case l.B:
-			out = append(out, topoLink{l.A, l.BPort, l.APort, l.Protocol, l})
+			out = append(out, topoLink{l.A, l.BPort, l.APort, l.Protocol, l, i})
 		}
 	}
 	return out

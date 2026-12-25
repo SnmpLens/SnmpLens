@@ -224,7 +224,7 @@ func (p *topoPage) areas(now time.Time) []mapArea {
 			at[j] = topoPoint{mid.X + (q.X-mid.X)*there[j], mid.Y + (q.Y-mid.Y)*there[j] + areaDrop}
 		}
 		k := p.motion.there(netKey(n.Prefix), now)
-		out = append(out, mapArea{net: n, corners: outline(at), pad: areaPad * (0.5 + 0.5*k), there: k})
+		out = append(out, mapArea{net: n, corners: p.soften(n.Prefix, outline(at)), pad: areaPad * (0.5 + 0.5*k), there: k})
 	}
 	return out
 }
@@ -304,47 +304,11 @@ func (u *ui) drawAreas(gtx C, areas []mapArea, at func(topoPoint) f32.Point, uni
 	}
 }
 
-// strokeLoop strokes a closed line, dashed when on is not zero.
+// strokeLoop draws a closed line, dashed when on is not zero.
 func strokeLoop(gtx C, points []f32.Point, width float32, col color.NRGBA, on, off float32) {
-	if len(points) < 2 {
-		return
-	}
-	var path clip.Path
-	path.Begin(gtx.Ops)
-	if on <= 0 {
-		path.MoveTo(points[0])
-		for _, q := range points[1:] {
-			path.LineTo(q)
-		}
-		path.Close()
-	} else {
-		drawing, left := true, on
-		path.MoveTo(points[0])
-		for i, a := range points {
-			b := points[(i+1)%len(points)]
-			d := b.Sub(a)
-			length := float32(math.Hypot(float64(d.X), float64(d.Y)))
-			for done := float32(0); length-done > 0; {
-				step := min(left, length-done)
-				done, left = done+step, left-step
-				q := a.Add(d.Mul(done / length))
-				if drawing {
-					path.LineTo(q)
-				} else {
-					path.MoveTo(q)
-				}
-				if left <= 0 {
-					if drawing = !drawing; drawing {
-						left = on
-						path.MoveTo(q)
-					} else {
-						left = off
-					}
-				}
-			}
-		}
-	}
-	paint.FillShape(gtx.Ops, col, clip.Stroke{Path: path.End(), Width: width}.Op())
+	l := topoLines{seen: layout.FPt(gtx.Constraints.Max)}
+	l.loop(points, width, col, on, off)
+	l.draw(gtx)
 }
 
 // faded is a colour as much there as k says.
@@ -518,6 +482,24 @@ func (p *topoPage) netUnder(at topoPoint, now time.Time) string {
 		}
 	}
 	return best
+}
+
+// fills says whether a network is all there is to see: there is nothing beside
+// it to move the map by.
+func (p *topoPage) fills(prefix string, now time.Time) bool {
+	size := layout.FPt(p.canvas)
+	for _, a := range p.areas(now) {
+		if a.net.Prefix != prefix {
+			continue
+		}
+		for _, q := range []f32.Point{{}, {X: size.X}, {Y: size.Y}, size} {
+			if !within(p.placeAt(p.unitAt(q)), a.corners, a.pad) {
+				return false
+			}
+		}
+		return true
+	}
+	return false
 }
 
 // chooseNetwork describes a network beside the map.

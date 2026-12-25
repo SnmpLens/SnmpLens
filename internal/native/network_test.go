@@ -3,6 +3,7 @@ package native
 import (
 	"context"
 	"errors"
+	"fmt"
 	"net/netip"
 	"os"
 	"path/filepath"
@@ -44,6 +45,8 @@ type fakeNetwork struct {
 	echoErr string
 	// traffic is what each reading of a device's ports gives.
 	traffic func(device string, before *traffic.Reading) (*traffic.Reading, error)
+	// counted is what each reading of the ports of links gives.
+	counted func(ports map[string][]int, before map[string]*traffic.Reading) map[string]*traffic.Reading
 	// routed is what a device's routing table gives.
 	routed func(ctx context.Context, device string, said func(int)) (*routes.Table, error)
 	// ways are the routes of the devices a path goes through.
@@ -60,6 +63,17 @@ func (f *fakeNetwork) ReadDevice(ctx context.Context, device, answeredTo string,
 func (f *fakeNetwork) ReadTraffic(_ context.Context, device string, before *traffic.Reading) (*traffic.Reading, error) {
 	f.note("traffic " + device)
 	return f.traffic(device, before)
+}
+
+func (f *fakeNetwork) ReadPorts(_ context.Context, ports map[string][]int, before map[string]*traffic.Reading) (map[string]*traffic.Reading, error) {
+	var list []string
+	for device, on := range ports {
+		slices.Sort(on)
+		list = append(list, fmt.Sprint(device, on))
+	}
+	slices.Sort(list)
+	f.note("ports of " + strings.Join(list, " "))
+	return f.counted(ports, before), nil
 }
 
 func (f *fakeNetwork) ReadRoutes(ctx context.Context, device string, said func(int)) (*routes.Table, error) {

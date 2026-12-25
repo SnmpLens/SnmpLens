@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"strconv"
+	"sync"
 	"time"
 
 	"SnmpLens/pkg/mib"
@@ -45,20 +46,73 @@ func trafficRows(rows []snmp.TableRow) []traffic.Row {
 		}
 		cells := make(map[string]traffic.Cell, len(row.Cells))
 		for col, r := range row.Cells {
-			var c traffic.Cell
-			switch v := r.Value.(type) {
-			case string:
-				c.Text = v
-			default:
-				if f, err := strconv.ParseFloat(fmt.Sprint(v), 64); err == nil {
-					c.Num = &f
-				}
-			}
-			cells[col] = c
+			cells[col] = trafficCell(r.Value)
 		}
 		out = append(out, traffic.Row{Index: index, Cells: cells})
 	}
 	return out
+}
+
+func trafficCell(value any) traffic.Cell {
+	if text, ok := value.(string); ok {
+		return traffic.Cell{Text: text}
+	}
+	if f, err := strconv.ParseFloat(fmt.Sprint(value), 64); err == nil {
+		return traffic.Cell{Num: &f}
+	}
+	return traffic.Cell{}
+}
+
+// ReadPorts reads the counters of some ports of several devices, given by their
+// ifIndex: what a map asks of the ends of its links. before has the reading
+// before of each device. One that did not answer is not in what is returned.
+func (l *Lifecycle) ReadPorts(ctx context.Context, ports map[string][]int, before map[string]*traffic.Reading) (map[string]*traffic.Reading, error) {
+	d := l.a.loadSettings()
+	out := make(map[string]*traffic.Reading, len(ports))
+	var mu sync.Mutex
+	var wg sync.WaitGroup
+	turn := make(chan struct{}, mapAskParallel)
+	for device, indexes := range ports {
+		req, err := l.a.snmpRequest(targetIdentity(d, device), []string{device})
+		if err != nil {
+			return nil, err
+		}
+		wg.Go(func() {
+			turn <- struct{}{}
+			defer func() { <-turn }()
+			if ctx.Err() != nil {
+				return
+			}
+			was := before[device]
+			columns := traffic.OctetColumns(was)
+			var oids []string
+			for _, i := range indexes {
+				for _, c := range columns {
+					oids = append(oids, c+"."+strconv.Itoa(i))
+				}
+			}
+			at := time.Now()
+			got := l.a.snmpClient.GetMany(ctx, req.Targets, oids, req.Community, req.Version, req.Port, req.Timeout, req.Retries, req.V3)[0].Results
+			if len(got) == 0 {
+				return
+			}
+			rows := make([]traffic.Row, 0, len(indexes))
+			for _, i := range indexes {
+				row := traffic.Row{Index: i, Cells: map[string]traffic.Cell{}}
+				for _, c := range columns {
+					if r := got[c+"."+strconv.Itoa(i)]; r != nil {
+						row.Cells[c] = trafficCell(r.Value)
+					}
+				}
+				rows = append(rows, row)
+			}
+			mu.Lock()
+			defer mu.Unlock()
+			out[device] = traffic.Read(rows, at, was)
+		})
+	}
+	wg.Wait()
+	return out, ctx.Err()
 }
 
 // DescribeObject says what the loaded MIBs know of the object a person names,

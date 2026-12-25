@@ -67,6 +67,41 @@ exchanged, so that a floor's switch is on the side of its floor. A map laid out 
 change, unless somebody placed a device by hand: from then on, a device that is new goes among those of its network, and
 nothing else moves.
 
+**The shapes.** The same map as a star, a tree or rings instead, for whoever looks for something else in it: what hangs
+from what, how far from the middle a floor is. The one everything hangs from is the nearest to all the others. A shape
+is the map's, and is undone as laying out again is.
+
+**Moved by hand.** A network is taken from anywhere in its circle, and what is linked to it follows a part of the way,
+as if by a spring; the others make room, and none is left over another. A device alone does the same among those of its
+network. What is let go of settles in under a second. Only what was held is said to be placed by hand.
+
+**One line instead of many.** Fifteen telephones on a switch of another network are fifteen lines saying one thing.
+"Join links" draws a line between two networks instead, with how many links it is, how many of them are lost ("12/15"),
+and each of them with its ports in its details. It goes round the networks that are between the two.
+
+## What a line says
+
+- **Its width**: how many devices are behind it. It thins out as the network branches, and is narrower at the end that
+  is farther from the middle.
+- **Its colour**: the network it goes to. A link that is lost is red whatever it goes to.
+- **Its dashes**: whole when both ends told of it, dashed when one did, dotted when nobody did and it is supposed.
+- **What runs along it**: what goes through it, when "Traffic" is on.
+
+**Traffic.** Lights run along each link, each way on its own side, the faster the more it carries, amber from half of its
+speed and red from 80 %, which is then written on it. It is what the ports count and nothing else: where nothing was
+read, nothing runs.
+
+- The octets and the speed of the ports at the ends of the links, every 15 seconds, only while the map is shown. A link
+  is asked at one end, that of the device with the most links, so that a switch answers for all that is plugged into it;
+  at the other when this one counts nothing.
+- Off at first: with it a map asks every switch four times a minute.
+- A device's details, and a joined line's, have the figures.
+- A map kept from before has no port numbers, and reads its links once more.
+
+**The path** of an address is a light that goes along it, from where it leaves to where it arrives.
+
+With the animations switched off the path has arrows, and the lights stand still.
+
 ## Links nobody names
 
 A device without LLDP or CDP names nobody and is named by nobody: it was on the map with no link. The switches have
@@ -111,3 +146,5 @@ takes its shape, and the devices are placed on it by hand.
 - [x] 3. The picture
 - [x] 4. Networks, their names, following as far as the neighbours go, the search, the motion
 - [x] 5. Links nobody names, supposed from the switches' MAC tables
+- [x] 6. The shapes, networks moved by hand, joined links
+- [x] 7. Widths and colours of the links, their traffic, the path in motion

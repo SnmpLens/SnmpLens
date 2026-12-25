@@ -309,7 +309,7 @@ func (p *topoPage) flyTo(now time.Time, minX, minY, maxX, maxY, scale float64) {
 // described says that something is told beside the map: the device or the
 // network chosen, else the path.
 func (p *topoPage) described() bool {
-	return p.net != "" || p.byID[p.selected] != nil || p.trace.path != nil
+	return p.net != "" || p.byID[p.selected] != nil || p.trace.path != nil || p.threadNow() != nil
 }
 
 // freeWidth is the pixels of the canvas the details leave.

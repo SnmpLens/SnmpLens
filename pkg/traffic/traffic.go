@@ -130,6 +130,27 @@ func Columns(before *Reading) []string {
 	return out
 }
 
+// OctetColumns are the columns that say how much goes through a port and
+// nothing else, for whoever asks many devices for a port or two: those Columns
+// gives, without the packets, the errors and the states.
+func OctetColumns(before *Reading) []string {
+	wide, narrow := []string{wideIn.octets, wideOut.octets}, []string{narrowIn.octets, narrowOut.octets}
+	always := []string{ifName, ifHighSpeed, ifSpeed}
+	if before == nil || before.again {
+		return slices.Concat(always, wide, narrow)
+	}
+	if slices.ContainsFunc(before.Ports, func(p Port) bool { return p.Wide }) {
+		always = append(always, wide...)
+	}
+	if slices.ContainsFunc(before.Ports, func(p Port) bool { return !p.Wide }) {
+		always = append(always, narrow...)
+	}
+	return always
+}
+
+// Counted says that a port's octets were read, one way at least.
+func (p Port) Counted() bool { return p.in.octets != nil || p.out.octets != nil }
+
 // Read makes a reading of the rows read at at, the columns being those
 // Columns(before) gave.
 func Read(rows []Row, at time.Time, before *Reading) *Reading {

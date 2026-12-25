@@ -416,6 +416,13 @@ func endState(e routes.End) kit.State {
 func (u *ui) drawTrace(gtx C, at func(topoPoint) f32.Point, unit float32) {
 	p := &u.network.topo
 	c := u.th.C
+	dp := p.dp
+	lines, lights := topoLines{seen: layout.FPt(gtx.Constraints.Max)}, topoLines{seen: layout.FPt(gtx.Constraints.Max)}
+	light := runner{every: 130 * dp, long: 46 * dp, width: max(6*unit, 5*dp), trail: 6, col: kit.Mix(c.Text, c.Accent, 0.75)}
+	along := flowAt(gtx.Now, 120*dp, light.every)
+	// What leaves a device goes on from what came to it.
+	come := map[string]float32{}
+	var heads []traceLeg
 	for _, leg := range p.trace.legs {
 		if p.pos[leg.a] == nil || p.pos[leg.b] == nil {
 			continue
@@ -425,8 +432,24 @@ func (u *ui) drawTrace(gtx C, at func(topoPoint) f32.Point, unit float32) {
 			dash = 6 * unit
 		}
 		a, b := at(p.motion.at(leg.a, gtx.Now)), at(p.motion.at(leg.b, gtx.Now))
-		topoLine(gtx, a, b, 4*unit, c.Accent, dash, dash)
-		topoArrow(gtx, a, b, 9*unit, c.Accent)
+		lines.add(a, b, max(4*unit, 2*dp), kit.Mix(c.Accent, c.Bg, 0.6), dash, dash)
+		light.at = along - come[leg.a]
+		if _, known := come[leg.b]; !known {
+			come[leg.b] = come[leg.a] + length(b.Sub(a))
+		}
+		if p.doc.Still {
+			heads = append(heads, leg)
+		} else {
+			lights.run([]f32.Point{a, b}, light)
+		}
+	}
+	lines.draw(gtx)
+	lights.draw(gtx)
+	for _, leg := range heads {
+		topoArrow(gtx, at(*p.pos[leg.a]), at(*p.pos[leg.b]), 9*unit, c.Accent)
+	}
+	if len(lights.order) > 0 {
+		flows(gtx)
 	}
 	for id, end := range p.trace.ends {
 		if p.pos[id] != nil {

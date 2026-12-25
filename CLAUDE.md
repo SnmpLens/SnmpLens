@@ -1330,6 +1330,25 @@ supposes a link only between parts that no link joins, so what LLDP says is neve
 The tables are read when a part is apart, on Refresh and every half hour at most, a Cisco switch's VLAN by VLAN as the
 port map's.
 
+**Three hundred devices are drawn at every frame**, so how they are drawn is measured, not assumed: 160 ms over an empty
+page before, 11 after (2560×1400, an integrated card). Gio has the card go over a shape's whole rectangle, so one path a
+link went over the window a hundred times: `topoLines` draws the lines of one colour that are near each other as one
+shape, each cut in pieces. A device is a picture made once per look and drawn as an image (`toposprite.go`), except past
+`topoLarge`, where making the picture costs more. An icon keeps its operations (`icon/lines.go`). Whatever is added per
+device or per link is added to one of those, and a colour or an opacity is rounded, or each is a shape of its own.
+
+**A network is moved as a body among others** (`toposway.go`): what is held is where the pointer is, what is linked to it
+is pulled, and those that would be over another are pushed apart by their outlines. `p.rest()` ends it: it settles, writes the
+places, `Hand` for what was held alone. Whatever changes the map or its layout calls it first. The shapes (`toposhape.go`)
+place blocks, networks or devices, from `trees`, whose root is the nearest to all the rest; the organic one starts from the
+star, or its links cross. A joined line (`topothread.go`) is all the links between two networks, and what it is between is
+`threadEnd`: a network, or a device in none.
+
+**What runs along a link is what its port counts** (`toporates.go`, `Lifecycle.ReadPorts`, `pkg/traffic`): the octets and
+the speed of one end of each link, by its ifIndex, which `topology.Heard` and `Behind` keep for that (`Link.AIndex`,
+`BIndex`, not sent to the classic window); the end that counts nothing is left for the other (`mute`). Nothing is animated
+that was not read. Frames are asked for thirty times a second (`flows`), and only while something runs.
+
 ## Backup and restore
 
 *Settings → Backup* writes the configuration to one file and reads it back (`pkg/backup` for the format,

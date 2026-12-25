@@ -55,9 +55,6 @@ func (u *ui) networkPageView(gtx C, f frame) D {
 	if p.view.Selected == netTraffic || p.view.Selected == netTopology {
 		u.watchView(gtx)
 	}
-	if m := &p.topo.menu; p.view.Selected == netTopology && m.IsOpen() {
-		u.th.Menu(&m.Menu, m.items).Layout(gtx)
-	}
 	return d
 }
 

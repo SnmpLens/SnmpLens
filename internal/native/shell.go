@@ -385,6 +385,7 @@ func (u *ui) layout(gtx C) D {
 	}
 	u.mibOverlays(gtx)
 	u.operationsOverlays(gtx)
+	u.mapMenuOverlay(gtx)
 	u.ruleTesterOverlay(gtx) // over the settings and the rule being written
 	u.finderOverlay(gtx)
 	u.mibImportOverlay(gtx)

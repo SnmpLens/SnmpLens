@@ -401,7 +401,7 @@ func (u *ui) hotRow(i int) layout.Widget {
 	}
 	return func(gtx C) D {
 		return click.Layout(gtx, func(gtx C) D {
-			return u.mapRow(gtx, click, func(gtx C) D {
+			return u.mapRow(gtx, click, chosen{link: key}, func(gtx C) D {
 				return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
 					layout.Flexed(1, func(gtx C) D {
 						return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
@@ -427,7 +427,7 @@ func (u *ui) boardLoadRows() []layout.Widget {
 	rows := []layout.Widget{
 		u.boardTitle("trending-up", tr.T("native.map.hot")),
 		layout.Spacer{Height: 8}.Layout,
-		th.Label(12, c.Muted, tr.T("native.map.hotHint")).Wrapped(6).Layout,
+		th.Label(12, c.Muted, tr.T("native.map.hotHint")).Wrapped(9).Layout,
 	}
 	hot := p.hottest(20, func(topology.Link) bool { return true })
 	if len(hot) == 0 {
@@ -514,8 +514,13 @@ func (u *ui) loadUpdate(gtx C) {
 }
 
 func (p *topoPage) flyToLink(now time.Time, key string) {
-	l := p.graph.Links[p.linkAt[key]]
+	i, ok := p.linkAt[key]
+	if !ok {
+		return
+	}
+	l := p.graph.Links[i]
 	p.flyToDevices(now, []string{l.A, l.B})
+	p.show(now, chosen{link: key})
 }
 
 // watchable is the port a link is watched by, with what it was read as.

@@ -171,6 +171,18 @@ A device goes to its place, one that is new appears, one that is gone fades, one
 ringed, and so is every device that was read once Refresh was pressed. Under a second, and nothing is drawn again once
 it is over. It can be switched off.
 
+## What is lit
+
+- **What is chosen**: a device has a glow and a ring of its own outside the one that says its state, and its name in
+  full, however far the map is seen. A link has a glow along it, and its two ends are ringed and named. A network has its
+  outline.
+- **What the map goes to**, from the weak points, the hot spots, the search or "Centre on it", is shown for two seconds:
+  a ring closes on it while the map moves, others leave it once there, and the rest stands back. With the motion off it
+  is lit as long and nothing runs.
+- **What a row of a list is about** is lit while the pointer is on the row, and the map does not move.
+
+Nothing else is dimmed for as long as something is chosen: a device that stops meanwhile must be seen.
+
 ## Finding one's way
 
 A field finds devices by name, address, vendor or network: the others stand back, and Return goes from one to the next.

@@ -38,6 +38,7 @@ type topoPage struct {
 	mapCore
 	mapFocus
 	motion mapMotion
+	marks  mapMarks
 	trace  mapTrace
 	// targets are the ones switched on, known every address of the list.
 	targets, known []string
@@ -528,6 +529,7 @@ func (u *ui) topoCanvas(gtx C) D {
 	u.topoPointer(gtx)
 	p.swayOn(gtx)
 	p.motion.step(gtx, p)
+	p.marksUpdate(gtx)
 
 	r := image.Rectangle{Max: size}
 	radius := gtx.Dp(6)
@@ -572,6 +574,7 @@ func (u *ui) topoCanvas(gtx C) D {
 		}())
 		off.Pop()
 	}
+	p.pointedAt(gtx)
 	return D{Size: size}
 }
 
@@ -797,6 +800,7 @@ func (u *ui) topoDraw(gtx C) {
 	for id := range p.trace.on {
 		way[p.drawnAs(id)] = true
 	}
+	aside, lits := p.standsBack(now), p.litNow(now)
 	shown := func(id string) float64 {
 		switch {
 		case text != "":
@@ -810,7 +814,7 @@ func (u *ui) topoDraw(gtx C) {
 		case p.trace.on != nil && !way[id]:
 			return back
 		}
-		return 1
+		return aside(id)
 	}
 
 	p.looks.next()
@@ -847,12 +851,21 @@ func (u *ui) topoDraw(gtx C) {
 		link(g.l, g.a, g.b, "", 2, 2, left)
 	}
 	var chosen []int
+	halo := topoLines{seen: seen}
 	for i, l := range p.graph.Links {
 		if p.pos[l.A] == nil || p.pos[l.B] == nil {
 			continue
 		}
-		if p.selected != "" && (l.A == p.selected || l.B == p.selected) || p.link != "" && linkKey(l) == p.link {
+		if k, ofChosen := p.linkLit(l, now); k > 0 || ofChosen {
 			chosen = append(chosen, i)
+			a, b := beside(p.motion.at(l.A, now), p.motion.at(l.B, now), p.lanes[i])
+			line := []f32.Point{at(a), at(b)}
+			first, last := p.widthsOf(i)
+			if k > 0 {
+				u.glowLine(gtx, &halo, line, float32(first)*thick, float32(last)*thick, thick, k, linkKey(l) == p.marks.gone.link)
+			} else {
+				halo.narrows(line, float32(first+5)*thick, float32(last+5)*thick, faded(c.Accent, 0.28), 0, 0)
+			}
 			continue
 		}
 		if p.threaded[i] {
@@ -869,6 +882,7 @@ func (u *ui) topoDraw(gtx C) {
 		}
 		link(l, a, b, p.farNet(i), first, last, k)
 	}
+	halo.draw(gtx)
 	lines.draw(gtx)
 	busy.draw(gtx)
 	for _, i := range chosen {
@@ -882,8 +896,6 @@ func (u *ui) topoDraw(gtx C) {
 		over := topoLines{seen: seen}
 		if rates != nil && rates[i].known {
 			line, from, to := []f32.Point{at(a), at(b)}, float32(first)*thick, float32(last)*thick
-			over.narrows(line, from+6*thick, to+6*thick, faded(c.Accent, 0.35), 0, 0)
-			over.draw(gtx)
 			ways := topoLines{seen: seen}
 			u.laned(&ways, &ways, line, from, to, rates[i], 1)
 			ways.draw(gtx)
@@ -900,6 +912,7 @@ func (u *ui) topoDraw(gtx C) {
 
 	u.drawTrace(gtx, at, unit)
 
+	u.drawLit(gtx, lits, at, unit)
 	var names []image.Rectangle // of the switches and the routers
 	device := func(n *topology.Node, q topoPoint, k float64, state mapState) {
 		o := at(q)
@@ -917,9 +930,6 @@ func (u *ui) topoDraw(gtx C) {
 		width := 2 * grown
 		if p.core[n.ID] {
 			width = max(2.4*grown, 1.5*p.dp)
-		}
-		if p.selected == n.ID {
-			width *= 1.75
 		}
 		if t := p.motion.pulse(n.ID, now); t < 1 {
 			ring, _ := ringColours(state, c)
@@ -941,7 +951,7 @@ func (u *ui) topoDraw(gtx C) {
 
 		lgtx := gtx
 		lgtx.Constraints = layout.Constraints{Max: image.Pt(1<<20, 1<<20)}
-		if named {
+		if _, over := lits[n.ID]; named && !over {
 			// The label under it, on the background so that a line does not run
 			// through it: the webview's paint-order stroke.
 			m := op.Record(gtx.Ops)
@@ -1001,8 +1011,9 @@ func (u *ui) topoDraw(gtx C) {
 		taken = append(taken, tag.box)
 	}
 	taken = u.drawHeld(gtx, at, unit, shown, taken)
+	taken = u.drawLitNames(gtx, lits, at, unit, taken)
 	if !named {
-		taken = u.drawCoreNames(gtx, at, unit, shown, taken)
+		taken = u.drawCoreNames(gtx, at, unit, shown, lits, taken)
 	}
 	taken = u.drawLoads(gtx, at, unit, u.drawCounts(gtx, unit, append(taken, names...)))
 	if named {
@@ -1010,6 +1021,7 @@ func (u *ui) topoDraw(gtx C) {
 			taken = u.drawPorts(gtx, i, at, unit, taken)
 		}
 	}
+	u.drawBeacon(gtx, at, unit)
 }
 
 // drawPorts writes a link's ports on it, each beside the device it is of and
@@ -1603,12 +1615,12 @@ func (p *topoPage) svgOf(c kit.Colours, anon *anonymizer, picture string) string
 		if state == mapHeard {
 			dash = ` stroke-dasharray="3 3"`
 		}
-		if p.selected == n.ID {
-			width = "3.5"
-		}
 		glyph, _ := icon.SVG(topoKindIcon(n.Kind))
 		fmt.Fprintf(&b, `<g transform="translate(%s %s)"%s>`, num(q.X), num(q.Y), faintly(n.ID))
 		fmt.Fprintf(&b, `<%s fill="%s" stroke="%s" stroke-width="%s"%s/>`, svgShape(shapeOf(n.Kind), r), hex(inside), hex(ring), width, dash)
+		if p.drawnAs(p.selected) == n.ID {
+			fmt.Fprintf(&b, `<%s fill="none" stroke="%s" stroke-width="2.6"/>`, svgShape(shapeOf(n.Kind), r+4.5), hex(c.Accent))
+		}
 		side := r * iconPart
 		fmt.Fprintf(&b, `<svg x="%s" y="%s" width="%s" height="%s" viewBox="0 0 24 24" fill="none" stroke="%s" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">%s</svg>`,
 			num(-side/2), num(-side/2), num(side), num(side), hex(c.Text), glyph)

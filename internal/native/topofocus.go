@@ -311,7 +311,7 @@ func (u *ui) boardWeakRows() []layout.Widget {
 	rows := []layout.Widget{
 		u.boardTitle("circle-alert", tr.T("native.map.weak")),
 		layout.Spacer{Height: 8}.Layout,
-		th.Label(12, c.Muted, tr.T("native.map.weakHint")).Wrapped(5).Layout,
+		th.Label(12, c.Muted, tr.T("native.map.weakHint")).Wrapped(9).Layout,
 	}
 	if len(p.weak) == 0 {
 		return append(rows, layout.Spacer{Height: 10}.Layout, th.Label(13, c.Text, tr.T("native.map.weakNone")).Wrapped(3).Layout)
@@ -322,7 +322,7 @@ func (u *ui) boardWeakRows() []layout.Widget {
 		n := p.byID[w.id]
 		rows = append(rows, layout.Spacer{Height: 2}.Layout, func(gtx C) D {
 			return click.Layout(gtx, func(gtx C) D {
-				return u.mapRow(gtx, click, func(gtx C) D {
+				return u.mapRow(gtx, click, chosen{node: w.id}, func(gtx C) D {
 					col := c.Text
 					if p.falls == w.id {
 						col = c.Bad

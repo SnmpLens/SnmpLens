@@ -293,7 +293,7 @@ func (u *ui) drawAreas(gtx C, areas []mapArea, at func(topoPoint) f32.Point, uni
 		if c.Dark {
 			wash = 0.03
 		}
-		if p.net == a.net.Prefix {
+		if p.net == a.net.Prefix || p.marks.pointed.net == a.net.Prefix {
 			wash *= 2
 		}
 		paint.FillShape(gtx.Ops, kit.Wash(hue, wash*a.there), clip.Outline{Path: path.End()}.Op())
@@ -306,7 +306,17 @@ func (u *ui) drawAreas(gtx C, areas []mapArea, at func(topoPoint) f32.Point, uni
 		if a.net.Assumed {
 			on, off = max(7*unit, 4*k), max(5*unit, 3*k)
 		}
-		strokeLoop(gtx, points, width, faded(kit.Mix(hue, c.Bg, 0.7), a.there), on, off)
+		col := kit.Mix(hue, c.Bg, 0.7)
+		if p.net == a.net.Prefix {
+			strokeLoop(gtx, points, max(11*unit, 6*k), faded(hue, 0.22*a.there), 0, 0)
+			col = hue
+		}
+		strokeLoop(gtx, points, width, faded(col, a.there), on, off)
+		if p.marks.gone.net == a.net.Prefix {
+			for _, w := range p.waves(gtx.Now) {
+				strokeLoop(gtx, points, (3+30*float32(w.far))*k, waving(c, 0.5*w.k), 0, 0)
+			}
+		}
 	}
 }
 
@@ -608,6 +618,7 @@ func (p *topoPage) zoomAbout(now time.Time, by float64) {
 
 func (p *topoPage) flyToDevice(now time.Time, id string) {
 	if q := p.pos[id]; q != nil {
+		p.show(now, chosen{node: id})
 		p.flyTo(now, q.X-spotRoom, q.Y-spotRoom, q.X+spotRoom, q.Y+spotRoom, max(p.view.scale, 1.2*p.readable()))
 	}
 }
@@ -625,6 +636,7 @@ func (p *topoPage) flyToNetwork(now time.Time, prefix string) {
 	}
 	if minX <= maxX {
 		const room = 1.6 * areaPad
+		p.show(now, chosen{net: prefix})
 		p.flyTo(now, minX-room, minY-room, maxX+room, maxY+room, 1.6*p.readable())
 	}
 }
@@ -818,7 +830,7 @@ func (u *ui) mapDeviceRow(id string) layout.Widget {
 	ring, _ := ringColours(p.stateOf(n), c)
 	return func(gtx C) D {
 		return click.Layout(gtx, func(gtx C) D {
-			return u.mapRow(gtx, click, func(gtx C) D {
+			return u.mapRow(gtx, click, chosen{node: id}, func(gtx C) D {
 				return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
 					layout.Rigid(func(gtx C) D { return th.Mark(gtx, ring, 8) }),
 					layout.Rigid(layout.Spacer{Width: 8}.Layout),
@@ -847,7 +859,7 @@ func (u *ui) mapNetworkRow(prefix string) layout.Widget {
 	}
 	return func(gtx C) D {
 		return click.Layout(gtx, func(gtx C) D {
-			return u.mapRow(gtx, click, func(gtx C) D {
+			return u.mapRow(gtx, click, chosen{net: prefix}, func(gtx C) D {
 				children := []layout.FlexChild{
 					layout.Rigid(func(gtx C) D { return th.Mark(gtx, hue, 8) }),
 					layout.Rigid(layout.Spacer{Width: 8}.Layout),
@@ -865,7 +877,10 @@ func (u *ui) mapNetworkRow(prefix string) layout.Widget {
 }
 
 // mapRow is a line that is clicked, washed under the pointer.
-func (u *ui) mapRow(gtx C, click *widget.Clickable, w layout.Widget) D {
+func (u *ui) mapRow(gtx C, click *widget.Clickable, about chosen, w layout.Widget) D {
+	if click.Hovered() {
+		u.network.topo.marks.pointing = about
+	}
 	gtx.Constraints.Min.X = gtx.Constraints.Max.X
 	m := op.Record(gtx.Ops)
 	dims := layout.Inset{Top: 3, Bottom: 3, Left: 4, Right: 4}.Layout(gtx, w)

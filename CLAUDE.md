@@ -1358,7 +1358,9 @@ Whatever asks about the network reads the first — paths, weak points, counts, 
 the second, `drawnAs` giving the device that stands for one not drawn. The infrastructure has places of its own
 (`netMap.Other`, exchanged by `showCore`), or arranging it would undo the whole map; an isolation has none, and writes no
 place. What stops with a device (`cutsOf`) is what no longer reaches the largest part left, by the links known and not
-lost. The right button both moves the map and opens its menu (`topomenu.go`), told apart when it is let go of.
+lost. The right button both moves the map and opens its menu (`topomenu.go`), told apart when it is let go of. The menu
+is drawn by the shell and not by the page: a `kit.Menu` places itself in the window, where the pointer pressed. What is
+chosen, gone to or under the pointer in a list is lit by one file (`topomark.go`).
 
 ## Backup and restore
 

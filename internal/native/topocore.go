@@ -373,7 +373,7 @@ func (u *ui) drawHeld(gtx C, at func(topoPoint) f32.Point, unit float32, shown f
 // from too far to read the others, the one with the most behind it first; one
 // that would be on something else is not written until the map is seen from
 // nearer.
-func (u *ui) drawCoreNames(gtx C, at func(topoPoint) f32.Point, unit float32, shown func(string) float64, taken []image.Rectangle) []image.Rectangle {
+func (u *ui) drawCoreNames(gtx C, at func(topoPoint) f32.Point, unit float32, shown func(string) float64, lits map[string]lit, taken []image.Rectangle) []image.Rectangle {
 	p := &u.network.topo
 	c := u.th.C
 	lgtx := gtx
@@ -391,7 +391,7 @@ func (u *ui) drawCoreNames(gtx C, at func(topoPoint) f32.Point, unit float32, sh
 	for _, id := range order {
 		k := shown(id) * p.motion.there(id, gtx.Now)
 		o, r := at(p.motion.at(id, gtx.Now)), p.drawnRadius(id, unit)
-		if !o.Round().In(seen) || k < 0.5 {
+		if _, over := lits[id]; !o.Round().In(seen) || k < 0.5 || over {
 			continue
 		}
 		m := op.Record(gtx.Ops)

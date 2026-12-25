@@ -362,10 +362,16 @@ func (u *ui) drawThreads(gtx C, areas []mapArea, at func(topoPoint) f32.Point, u
 		first, last := t.ends()
 		width, thick := float32(first+last)/2, p.thick(unit)
 		p.hits = append(p.hits, hit)
-		if all := p.threadRate(t, rates); all.known {
-			if lines == &over {
-				halo.narrows(hit.line, float32(first+6)*thick, float32(last+6)*thick, faded(c.Accent, 0.35*k), 0, 0)
+		if own := t == described || hit.key == p.marks.pointed.thread; own || hit.key == p.marks.gone.thread {
+			lit := p.marks.beacon(gtx.Now)
+			if own {
+				lit = 1
 			}
+			u.glowLine(gtx, &halo, hit.line, float32(first)*thick, float32(last)*thick, thick, lit, hit.key == p.marks.gone.thread)
+		} else if lines == &over {
+			halo.narrows(hit.line, float32(first+5)*thick, float32(last+5)*thick, faded(c.Accent, 0.28*k), 0, 0)
+		}
+		if all := p.threadRate(t, rates); all.known {
 			u.laned(&plain, &over, hit.line, float32(first)*thick, float32(last)*thick, all, k)
 			u.runRate(lights, hit.key, hit.line, float32(first)*thick, float32(last)*thick, all, unit, k)
 			continue

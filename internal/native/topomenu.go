@@ -58,6 +58,18 @@ func (u *ui) openMapMenu(about chosen) {
 	}
 }
 
+// mapMenuOverlay draws the menu. It is the window that does and not the page:
+// a menu opens where the pointer pressed in the window.
+func (u *ui) mapMenuOverlay(gtx C) {
+	n := &u.network
+	m := &n.topo.menu
+	if tabs[u.tab.Selected].id != tabNetwork || n.view.Selected != netTopology {
+		m.Close()
+		return
+	}
+	u.th.Menu(&m.Menu, m.items).Layout(gtx)
+}
+
 // mapMenuUpdate does what was chosen in the menu.
 func (u *ui) mapMenuUpdate(gtx C) {
 	m := &u.network.topo.menu
@@ -119,7 +131,7 @@ func (u *ui) linkMenu(key string) {
 	l := p.graph.Links[i]
 	m.add("network", p.label(l.A, &u.anon)+" — "+p.label(l.B, &u.anon), nil)
 	m.rule()
-	m.add("target", tr.T("native.map.centre"), func(gtx C) { p.flyToDevices(gtx.Now, []string{l.A, l.B}) })
+	m.add("target", tr.T("native.map.centre"), func(gtx C) { p.flyToLink(gtx.Now, key) })
 	m.add("eye", tr.T("native.map.isolate"), func(gtx C) { p.isolate(isolation{kind: aloneLink, id: key}) })
 	if p.only != nil {
 		m.add("maximize", tr.T("native.map.showAll"), func(gtx C) { p.showAll(gtx.Now) })
@@ -145,7 +157,10 @@ func (u *ui) threadMenu(key string) {
 	}
 	m.add("network", tr.T("native.map.linkCount", "count", len(t.links)), nil)
 	m.rule()
-	m.add("target", tr.T("native.map.centre"), func(gtx C) { p.flyToDevices(gtx.Now, ends) })
+	m.add("target", tr.T("native.map.centre"), func(gtx C) {
+		p.flyToDevices(gtx.Now, ends)
+		p.show(gtx.Now, chosen{thread: key})
+	})
 	m.add("eye", tr.T("native.map.isolate"), func(gtx C) { p.isolate(isolation{kind: aloneThread, a: t.a, b: t.b}) })
 	if p.only != nil {
 		m.add("maximize", tr.T("native.map.showAll"), func(gtx C) { p.showAll(gtx.Now) })

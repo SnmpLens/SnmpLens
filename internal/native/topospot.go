@@ -49,6 +49,8 @@ func (p *topoPage) findSpot() {
 			on = p.spotVLAN(s.id)
 		case layers.Tree:
 			on = p.spotTree(s.id)
+		case layers.Routes:
+			on = p.spotRouting(s.id)
 		}
 	}
 	if on == nil {
@@ -80,6 +82,8 @@ func (u *ui) spotWords() string {
 		return u.vlanSpotWords()
 	case layers.Tree:
 		return u.treeSpotWords()
+	case layers.Routes:
+		return u.routingSpotWords()
 	}
 	return ""
 }

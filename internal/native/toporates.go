@@ -321,6 +321,8 @@ func (p *topoPage) ratesNow() []linkRate {
 		if l := &p.graph.Links[i]; l.Tunnel != nil {
 			t.links[i] = p.tunnelRate(l)
 			continue
+		} else if l.Session != nil {
+			continue
 		}
 		r, ok := t.rates[e.device][e.index]
 		if !ok {

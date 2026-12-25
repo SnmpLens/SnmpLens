@@ -5,6 +5,7 @@ import (
 	"net/netip"
 	"slices"
 
+	"SnmpLens/pkg/layers"
 	"SnmpLens/pkg/vpn"
 )
 
@@ -38,9 +39,10 @@ type Tunnel struct {
 }
 
 // Passable says that something goes through the link: what a silent device was
-// the only one to report, and a tunnel that is down, are no way.
+// the only one to report, and a tunnel or a session that is down, are no way.
 func (l *Link) Passable() bool {
-	return !l.Lost && !l.Over && (l.Tunnel == nil || l.Tunnel.Health != vpn.Stopped && l.Tunnel.Health != vpn.Unlisted)
+	return !l.Lost && !l.Over && (l.Tunnel == nil || l.Tunnel.Health != vpn.Stopped && l.Tunnel.Health != vpn.Unlisted) &&
+		(l.Session == nil || l.Session.Is == layers.SessionUp)
 }
 
 // AddTunnels draws the tunnels of a map's devices over it. said is what each

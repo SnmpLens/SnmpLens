@@ -57,8 +57,13 @@ type topoPage struct {
 	vlans []topology.VLANUse
 	lit   *spotted
 	// trees are its spanning trees, and treeSaid what each switch says of its own.
-	trees                 []topology.Spanning
-	treeSaid              map[string]*layers.SpanningTree
+	trees    []topology.Spanning
+	treeSaid map[string]*layers.SpanningTree
+	// routing is what each router says of the others, speak those that exchange
+	// routes together, and shared the addresses several of them have.
+	routing               map[string]*layers.Routing
+	speak                 []speakers
+	shared                []topology.Gateway
 	byID                  map[string]*topology.Node
 	asked, addresses, was map[string][]string
 	// stale asks for the graph to be drawn again from what was seen, fresh for
@@ -137,6 +142,8 @@ func topoKindIcon(kind string) string {
 		return "server"
 	case topology.KindGateway, topology.KindGateways:
 		return "shield"
+	case topology.KindPeer:
+		return "route"
 	case topology.KindClients:
 		return "monitor"
 	}
@@ -158,6 +165,8 @@ func topoKindKey(kind string) string {
 		return "topology.kind.host"
 	case topology.KindGateway, topology.KindGateways, topology.KindClients:
 		return "native.map.vpnEnd"
+	case topology.KindPeer:
+		return "native.map.peer"
 	}
 	return "topology.kind.unknown"
 }
@@ -453,7 +462,7 @@ func (u *ui) mapLegend(gtx C) D {
 	}
 	links, lost, oneSided, supposed := 0, 0, 0, 0
 	for _, l := range p.all.Links {
-		if l.Tunnel != nil {
+		if !l.Wired() {
 			continue
 		}
 		links++
@@ -500,6 +509,7 @@ func (u *ui) mapLegend(gtx C) D {
 	parts = append(parts, u.vlanLegend(legend)...)
 	parts = append(parts, u.treeLegend(legend)...)
 	parts = append(parts, u.faultLegend(legend)...)
+	parts = append(parts, u.routingLegend(legend)...)
 	parts = append(parts, u.vpnLegend(legend)...)
 	parts = append(parts, u.trafficLegend(legend)...)
 	if n := len(p.unanswered[p.shown().ID]); n > 0 {
@@ -896,6 +906,10 @@ func (u *ui) topoDraw(gtx C) {
 			tunnel(&tubes, -1, &g.l, at(g.a), at(g.b), left)
 			continue
 		}
+		if g.l.Session != nil {
+			arc(&tubes, &g.l, c, onCanvas(bowed(g.a, g.b, 1), at), unit, thick, 0, tiny, left)
+			continue
+		}
 		if len(p.threads) > 0 && p.netOf[g.l.A] != p.netOf[g.l.B] {
 			continue // it was in a thread
 		}
@@ -911,8 +925,7 @@ func (u *ui) topoDraw(gtx C) {
 		}
 		if k, ofChosen := p.linkLit(l, now); k > 0 || ofChosen {
 			chosen = append(chosen, i)
-			a, b := beside(p.motion.at(l.A, now), p.motion.at(l.B, now), p.lanes[i])
-			line := []f32.Point{at(a), at(b)}
+			line := onCanvas(p.lineOf(i, p.motion.at(l.A, now), p.motion.at(l.B, now)), at)
 			first, last := p.widthsOf(i)
 			if k > 0 {
 				u.glowLine(gtx, &halo, line, float32(first)*thick, float32(last)*thick, thick, k, linkKey(l) == p.marks.gone.link)
@@ -929,6 +942,10 @@ func (u *ui) topoDraw(gtx C) {
 		k := p.motion.there(linkKey(l), now) * min(shown(l.A), shown(l.B), p.linkThere(l))
 		if l.Tunnel != nil {
 			tunnel(&tubes, i, &p.graph.Links[i], at(a), at(b), k)
+			continue
+		}
+		if l.Session != nil {
+			arc(&tubes, &p.graph.Links[i], c, onCanvas(p.lineOf(i, p.motion.at(l.A, now), p.motion.at(l.B, now)), at), unit, thick, 0, tiny, k)
 			continue
 		}
 		if rates != nil && rates[i].known {
@@ -952,6 +969,12 @@ func (u *ui) topoDraw(gtx C) {
 		if l.Tunnel != nil {
 			over := topoLines{seen: seen}
 			tunnel(&over, i, &p.graph.Links[i], at(a), at(b), 1)
+			over.draw(gtx)
+			continue
+		}
+		if l.Session != nil {
+			over := topoLines{seen: seen}
+			arc(&over, &p.graph.Links[i], c, onCanvas(p.lineOf(i, p.motion.at(l.A, now), p.motion.at(l.B, now)), at), unit, thick, 1, false, 1)
 			over.draw(gtx)
 			continue
 		}
@@ -1357,6 +1380,7 @@ func (u *ui) deviceDetails(n *topology.Node) []layout.Widget {
 		}
 		rows = append(rows, u.vlansOfDevice(n.ID)...)
 		rows = append(rows, u.treeOfDevice(n.ID)...)
+		rows = append(rows, u.routingOfDevice(n.ID)...)
 		links := topoLinksOf(p.all, n.ID)
 		if quiet := p.saysNoNeighbour(n); quiet {
 			rule()
@@ -1370,6 +1394,13 @@ func (u *ui) deviceDetails(n *topology.Node) []layout.Widget {
 				return layout.Inset{Top: 3, Bottom: 3}.Layout(gtx, func(gtx C) D {
 					return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
 						layout.Rigid(func(gtx C) D {
+							if e := l.link.Session; e != nil {
+								_, state := u.sessionState(e)
+								return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
+									layout.Rigid(func(gtx C) D { return th.Mark(gtx, c.Kind(state), 7) }),
+									layout.Rigid(layout.Spacer{Width: 6}.Layout),
+									layout.Rigid(th.Label(12, protocolColour(e.Protocol, c), strings.ToUpper(e.Protocol)).Bold().Layout))
+							}
 							if t := l.link.Tunnel; t != nil {
 								_, state := u.vpnState(t.Health)
 								return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
@@ -1670,6 +1701,12 @@ func (u *ui) svgOf(c kit.Colours, picture string) string {
 				title += " · " + anon.shownHost(name)
 			}
 			svgTube(&b, &p.graph.Links[i], a, z, c, faintly(l.A, l.B), title)
+			continue
+		}
+		if e := l.Session; e != nil {
+			word, _ := u.sessionState(e)
+			svgArc(&b, &p.graph.Links[i], p.lineOf(i, *p.pos[l.A], *p.pos[l.B]), c, faintly(l.A, l.B),
+				p.label(l.A, anon)+" — "+p.label(l.B, anon)+" ("+strings.ToUpper(e.Protocol)+") · "+word)
 			continue
 		}
 		look := p.lookOf(i, c)

@@ -18,8 +18,9 @@ type linkRank struct {
 	behind int
 	// down says that they are on the side of B.
 	down bool
-	// tunnel is a VPN tunnel, as wide whatever is behind it.
-	tunnel bool
+	// tunnel is a VPN tunnel and session a routing one, as wide whatever is behind
+	// them.
+	tunnel, session bool
 }
 
 // ranksOf are the ranks of the links, and the tree they are read from, seen from
@@ -66,7 +67,7 @@ func ranksOf(g *topology.Graph) ([]linkRank, mapTree) {
 		if out[i] = (linkRank{behind: behind[a]}); down {
 			out[i] = linkRank{behind: behind[b], down: true}
 		}
-		out[i].tunnel = l.Tunnel != nil
+		out[i].tunnel, out[i].session = l.Tunnel != nil, l.Session != nil
 	}
 	return out, tree
 }
@@ -105,6 +106,9 @@ func (p *topoPage) farNet(i int) string {
 func (p *topoPage) widthsOf(i int) (a, b float64) {
 	if i >= len(p.ranks) {
 		return 2, 2
+	}
+	if p.ranks[i].session {
+		return arcWide, arcWide
 	}
 	if p.ranks[i].tunnel {
 		return tubeWide, tubeWide

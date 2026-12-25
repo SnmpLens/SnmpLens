@@ -111,6 +111,8 @@ func (f *fakeNetwork) ReadLayers(_ context.Context, round app.LayerRound, said f
 				r.VLANs = whole.VLANs
 			case layers.Tree:
 				r.Tree = whole.Tree
+			case layers.Routes:
+				r.Routing = whole.Routing
 			}
 		}
 		out[d] = r

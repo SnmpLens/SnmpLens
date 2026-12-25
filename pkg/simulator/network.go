@@ -111,7 +111,8 @@ var networkPorts = map[string]string{"windows-server": "ethernet_32768", "hp-las
 
 // GenerateNetwork makes the devices of a network and the cables between them.
 //
-// Each site has a router and a core switch, the head office's a firewall. The
+// Each site has a router and a core switch, the head office's a firewall, and a
+// large one has a second router for when the first one falls. The
 // other sites' routers are cabled to the head office's core, beside their port to
 // the Internet, or joined to its firewall through it. A small site has
 // its devices on the core; a larger one has access switches, some of them behind
@@ -153,7 +154,12 @@ func GenerateNetwork(spec NetworkSpec) (Network, error) {
 				router.VPN = VPNDown
 			}
 		}
-		g.cable(LinkEnd{router.ID, "Gi0/0/2"}, g.corePort(office))
+		// The last of several does not agree with the others on how long a packet
+		// may be.
+		l := g.cable(LinkEnd{router.ID, "Gi0/0/2"}, g.corePort(office))
+		if spec.Outages && router.VPN == "" && i == sites-1 && sites > 2 {
+			l.Fault = CableMTU
+		}
 	}
 	if g.err != nil {
 		return Network{}, g.err
@@ -211,7 +217,7 @@ func (g *generator) device(model, where string) string {
 	kind := networkNames[model]
 	g.counts[kind]++
 	d.Name = Slug(g.at.Name, "site") + "-" + kind
-	if kind != "core" && kind != "rtr" && kind != "fw" {
+	if kind != "core" && kind != "rtr" && kind != "fw" || g.counts[kind] > 1 {
 		d.Name += fmt.Sprintf("-%d", g.counts[kind])
 	}
 	d.Quiet = g.spec.Quiet && slices.Contains(quietModels, model)
@@ -262,6 +268,10 @@ func (g *generator) corePort(core string) LinkEnd {
 // portOf is where the cable goes into a device at the end of the line.
 func portOf(model string) string { return cmp.Or(networkPorts[model], "eth0") }
 
+// twoRouters is how many devices a site has for its router to have another beside
+// it.
+const twoRouters = 30
+
 // site makes one of n devices, keeping ports of its core for routers, and
 // returns its core switch.
 func (g *generator) site(edge string, n, routers int) string {
@@ -273,6 +283,11 @@ func (g *generator) site(edge string, n, routers int) string {
 	}
 	g.cable(LinkEnd{router, lan}, LinkEnd{core, "Te1/1/1"})
 	left := n - 2
+	if edge == "cisco-isr-4331" && n >= twoRouters {
+		// Beside the first one, on a port of the network's own VLAN.
+		g.cable(LinkEnd{g.device(edge, "network room"), lan}, LinkEnd{core, "Te1/1/2"})
+		left, routers = left-1, routers+1
+	}
 
 	room := min(max(left/9, 1), len(roomDevices))
 	for i := range room {

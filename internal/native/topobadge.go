@@ -27,7 +27,7 @@ type mapBadge struct {
 
 // badgesOf are those of a device, of the layers that are on.
 func (u *ui) badgesOf(n *topology.Node) []mapBadge {
-	return u.treeBadges(n)
+	return slices.Concat(u.treeBadges(n), u.routingBadges(n))
 }
 
 // drawBadges writes them over the devices, those of the switches and the routers
@@ -69,8 +69,17 @@ func (u *ui) drawBadges(gtx C, at func(topoPoint) f32.Point, unit float32, shown
 				wide += dims.Size.X + int(size*0.8) + gap
 				high = max(high, dims.Size.Y+int(size*0.2))
 			}
-			row := image.Rect(0, 0, wide-gap, high).Add(image.Pt(int(o.X)-(wide-gap)/2, int(o.Y-r-4*unit)-high))
-			if slices.ContainsFunc(taken, row.Overlaps) {
+			// Over the device, or beside it where a name is over it.
+			wide -= gap
+			away := int(r + 4*unit)
+			var row image.Rectangle
+			for _, by := range []image.Point{{X: -wide / 2, Y: -away - high}, {X: away, Y: -high / 2}, {X: -away - wide, Y: -high / 2}} {
+				if row = image.Rect(0, 0, wide, high).Add(image.Pt(int(o.X), int(o.Y)).Add(by)); !slices.ContainsFunc(taken, row.Overlaps) {
+					break
+				}
+				row = image.Rectangle{}
+			}
+			if row.Empty() {
 				continue
 			}
 			taken = append(taken, row)

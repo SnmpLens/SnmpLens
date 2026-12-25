@@ -116,7 +116,7 @@ func (u *ui) deviceMenu(n *topology.Node) {
 	}
 	address := n.Address
 	m.rule()
-	if n.Kind == topology.KindGateway {
+	if n.Kind == topology.KindGateway || n.Kind == topology.KindPeer {
 		m.add("activity", tr.T("native.map.ping"), func(gtx C) { u.pingDevice(address) })
 		return
 	}
@@ -143,6 +143,11 @@ func (u *ui) linkMenu(key string) {
 	m.rule()
 	if l.Tunnel != nil {
 		m.add("shield", tr.T("native.map.vpnOpen"), func(gtx C) { u.showVPNOf(l) })
+		m.add("layers", tr.T("native.map.layers"), func(gtx C) { p.openBoard(boardLayers) })
+		return
+	}
+	if l.Session != nil {
+		m.add("route", tr.T("native.map.linkMore"), func(gtx C) { p.choose(chosen{link: key}) })
 		m.add("layers", tr.T("native.map.layers"), func(gtx C) { p.openBoard(boardLayers) })
 		return
 	}
@@ -313,14 +318,17 @@ func (p *topoPage) linkUnder(gtx C, unit float32, pos topoPoint) string {
 		if p.pos[l.A] == nil || p.pos[l.B] == nil || p.threaded[i] {
 			continue
 		}
-		a, b := beside(p.motion.at(l.A, gtx.Now), p.motion.at(l.B, gtx.Now), p.lanes[i])
-		dx, dy := b.X-a.X, b.Y-a.Y
-		t := 0.0
-		if whole := dx*dx + dy*dy; whole > 0 {
-			t = min(max(((pos.X-a.X)*dx+(pos.Y-a.Y)*dy)/whole, 0), 1)
-		}
-		if away := math.Hypot(pos.X-a.X-dx*t, pos.Y-a.Y-dy*t); away < near {
-			best, near = linkKey(l), away
+		line := p.lineOf(i, p.motion.at(l.A, gtx.Now), p.motion.at(l.B, gtx.Now))
+		for j := 1; j < len(line); j++ {
+			a, b := line[j-1], line[j]
+			dx, dy := b.X-a.X, b.Y-a.Y
+			t := 0.0
+			if whole := dx*dx + dy*dy; whole > 0 {
+				t = min(max(((pos.X-a.X)*dx+(pos.Y-a.Y)*dy)/whole, 0), 1)
+			}
+			if away := math.Hypot(pos.X-a.X-dx*t, pos.Y-a.Y-dy*t); away < near {
+				best, near = linkKey(l), away
+			}
 		}
 	}
 	return best

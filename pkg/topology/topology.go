@@ -111,11 +111,13 @@ type Link struct {
 	Cable  *Cable  `json:"-"`
 	VLANs  *VLANs  `json:"-"`
 	Branch *Branch `json:"-"`
+	// Session is that of a link that is a protocol two routers speak.
+	Session *Session `json:"-"`
 }
 
 // Wired says that a link is a cable, or a radio: what is drawn over those is
 // something that goes through them.
-func (l *Link) Wired() bool { return l.Tunnel == nil }
+func (l *Link) Wired() bool { return l.Tunnel == nil && l.Session == nil }
 
 // Graph is the map.
 type Graph struct {

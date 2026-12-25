@@ -20,6 +20,9 @@ type campus struct {
 	devices []string
 	// node is where a device is on the map, and name what a node is called.
 	node, name map[string]string
+	// seen is what each device said of itself, and at its node.
+	seen []topology.Sighting
+	at   []string
 }
 
 func newCampus(t *testing.T, spec SimulatedNetworkSpec, models ...string) campus {
@@ -41,7 +44,7 @@ func newCampus(t *testing.T, spec SimulatedNetworkSpec, models ...string) campus
 		t.Fatalf("%d of %d devices: %v, %v", len(r.Seen), len(c.devices), r.Unanswered, err)
 	}
 	g, at := topology.Draw(r.Seen)
-	c.graph = g
+	c.graph, c.seen, c.at = g, r.Seen, at
 	for i, s := range r.Seen {
 		c.node[s.Address] = at[i]
 	}
@@ -176,5 +179,60 @@ func TestTheSpanningTreeOfASimulatedNetwork(t *testing.T) {
 	}
 	if len(up) != len(trees[0].Nodes)-1 {
 		t.Errorf("%d switches of %d reach the root", len(up), len(trees[0].Nodes)-1)
+	}
+}
+
+// The routers of a network by who they speak to, over the wire: each site's with
+// its core, the sites with each other, the providers they have, one that is stuck,
+// and the address two of them share.
+func TestTheRoutingOfASimulatedNetwork(t *testing.T) {
+	c := newCampus(t, SimulatedNetworkSpec{Devices: 160, Sites: 4, Outages: true}, "cisco-catalyst-9300", "cisco-isr-4331", "fortigate-60f", "aruba-2930f-24")
+	said, own := map[string]*layers.Routing{}, map[string][]string{}
+	for id, s := range c.read(t, layers.Routes) {
+		said[id] = s.Routing
+		if router := !strings.Contains(c.name[id], "-sw-"); router == s.Nothing(layers.Routes) {
+			t.Errorf("%s: %+v", c.name[id], s.Routing)
+		}
+	}
+	for i := range c.seen {
+		own[c.at[i]] = c.seen[i].Addresses
+	}
+	topology.AddSessions(&c.graph, said, own, true)
+	is, areas := map[string]map[layers.Standing]int{}, map[string]int{}
+	for _, l := range c.graph.Links {
+		e := l.Session
+		if e == nil {
+			continue
+		}
+		if is[e.Protocol] == nil {
+			is[e.Protocol] = map[layers.Standing]int{}
+		}
+		is[e.Protocol][e.Is]++
+		if e.Protocol == layers.OSPF && (!l.Both || !l.Over || e.Disagree) {
+			t.Errorf("%s to %s: %+v, %+v", c.name[l.A], c.name[l.B], l, e)
+		}
+		for _, s := range e.AtA {
+			areas[s.Area]++
+		}
+	}
+	peers := 0
+	for _, n := range c.graph.Nodes {
+		if n.Kind == topology.KindPeer {
+			if peers++; n.Name != "AS 64500" {
+				t.Errorf("a provider: %+v", n)
+			}
+		}
+	}
+	if up := is[layers.OSPF][layers.SessionUp]; up < 6 || is[layers.OSPF][layers.SessionForming] == 0 || peers < 4 || peers != is[layers.BGP][layers.SessionUp] || areas["0.0.0.0"] < up {
+		t.Errorf("%v, %d providers, areas %v", is, peers, areas)
+	}
+	shared := topology.GatewaysOf(&c.graph, said)
+	if len(shared) == 0 {
+		t.Fatal("no address is shared")
+	}
+	for _, w := range shared {
+		if len(w.Members) != 2 || w.Active() != 1 || w.Alone() || c.name[w.Members[1].Node] != c.name[w.Members[0].Node]+"-2" {
+			t.Errorf("%+v", w)
+		}
 	}
 }

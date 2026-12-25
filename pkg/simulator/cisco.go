@@ -263,14 +263,24 @@ func buildISR4331(id Identity) []Object {
 	provider := transit.Addr().Prev()
 	serial := fmt.Sprintf("FDO%04dA%03d", 2100+int(unit(id.Seed+63)*200), int(unit(id.Seed+64)*1000))
 
-	// What the established peer sent, learnt by BGP from its AS.
+	// What the established peer sent, learnt by BGP from its AS. A tunnel that is
+	// down is so because the provider is.
 	var learnt []route
+	own, _ := id.tunnels()
+	up := !slices.ContainsFunc(own, func(t BenchTunnel) bool { return !t.Up })
 	for _, p := range []string{"192.0.2.0/24", "198.18.0.0/15", "203.0.113.64/26", "100.64.0.0/10"} {
-		learnt = append(learnt, route{dest: netip.MustParsePrefix(p), nextHop: provider, ifIndex: 1,
-			proto: protoBGP, as: bgpPeers[0].as})
+		if up {
+			learnt = append(learnt, route{dest: netip.MustParsePrefix(p), nextHop: provider, ifIndex: 1,
+				proto: protoBGP, as: bgpPeers[0].as})
+		}
 	}
 	learnt = append(learnt, route{dest: netip.MustParsePrefix("10.99.0.0/16"), nextHop: hostIn(lan, 254),
 		ifIndex: 2, proto: protoStatic, metric: 1})
+
+	sessions := []session{{22, netip.AddrPortFrom(hostIn(lan, 50), 58213)}}
+	if up {
+		sessions = append(sessions, session{36011, netip.AddrPortFrom(provider, 179)}) // BGP, which the router opened
+	}
 
 	entity := []physical{
 		{index: 1, class: classChassis, relPos: -1, descr: "Cisco ISR4331 Chassis", name: "Chassis", model: "ISR4331/K9",
@@ -297,18 +307,15 @@ func buildISR4331(id Identity) []Object {
 			{ifIndex: 4, prefix: netip.MustParsePrefix("192.168.255.4/24")},
 			{ifIndex: 6, prefix: netip.MustParsePrefix("10.255.0.1/32")},
 		},
-		gateway: provider,
-		router:  true,
-		routes:  learnt,
-		ttl:     255,
-		pps:     300,
-		listen:  []uint16{22},
-		udp:     []uint16{123, 161, 500, 4500},
-		sessions: []session{
-			{36011, netip.AddrPortFrom(provider, 179)}, // BGP, which the router opened
-			{22, netip.AddrPortFrom(hostIn(lan, 50), 58213)},
-		},
-		entity: entity,
+		gateway:  provider,
+		router:   true,
+		routes:   learnt,
+		ttl:      255,
+		pps:      300,
+		listen:   []uint16{22},
+		udp:      []uint16{123, 161, 500, 4500},
+		sessions: sessions,
+		entity:   entity,
 		lldp: &lldpInfo{name: id.Name, descr: isrDescr, caps: capRouter, neighbours: []neighbour{
 			{ifIndex: 2, name: fictionalCoreName, descr: coreDescr, port: "Gi1/0/1", portDescr: "GigabitEthernet1/0/1",
 				chassis: fictionalCoreChassis, caps: capBridge | capRouter, addr: hostIn(lan, 2)},
@@ -328,7 +335,7 @@ func buildISR4331(id Identity) []Object {
 		{ifIndex: 2, name: fictionalCoreName, addr: hostIn(lan, 2), version: coreDescr, port: "GigabitEthernet1/0/1",
 			platform: "cisco C9300-24T", caps: 0x29, nativeVLAN: 1},
 	}))
-	addBGP(&o, id.Seed, transit)
+	addBGP(&o, id, transit, up)
 	addCiscoIPSec(&o, id, transit.Addr())
 	addCiscoConfigHistory(&o)
 	return o
@@ -576,15 +583,22 @@ func bgpNotification(name string, n int, peer string) Notification {
 }
 
 // addBGP adds BGP4-MIB's scalars and its peer table, indexed by the peer's
-// address.
-func addBGP(o *objects, seed uint64, transit netip.Prefix) {
-	o.add("1.3.6.1.2.1.15.1.0", gosnmp.OctetString, Const([]byte{0x10})) // bgpVersion: 4
-	o.add("1.3.6.1.2.1.15.2.0", gosnmp.Integer, Const(65010))            // bgpLocalAs
-	o.add("1.3.6.1.2.1.15.4.0", gosnmp.IPAddress, Const("10.255.0.1"))   // bgpIdentifier: Loopback0
-	for i, p := range bgpPeers {
+// address. A router of a network has one provider, and up says that it answers.
+func addBGP(o *objects, id Identity, transit netip.Prefix, up bool) {
+	seed, peers := id.Seed, bgpPeers
+	if id.Wiring != nil && id.Wiring.Only {
+		peers = peers[:1]
+	}
+	o.add("1.3.6.1.2.1.15.1.0", gosnmp.OctetString, Const([]byte{0x10}))                                       // bgpVersion: 4
+	o.add("1.3.6.1.2.1.15.2.0", gosnmp.Integer, Const(65010))                                                  // bgpLocalAs
+	o.add("1.3.6.1.2.1.15.4.0", gosnmp.IPAddress, Const(id.ownOf(netip.MustParseAddr("10.255.0.1")).String())) // bgpIdentifier: Loopback0
+	for i, p := range peers {
 		if p.established {
 			p.local, p.remote = transit.Addr().String(), transit.Addr().Prev().String()
 			p.identifier = p.remote
+			if p.established = up; !up {
+				p.local, p.identifier = "0.0.0.0", "0.0.0.0"
+			}
 		}
 		col := func(c int) string { return fmt.Sprintf("1.3.6.1.2.1.15.3.1.%d.%s", c, p.remote) }
 		n := uint64(i) * 8

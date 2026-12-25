@@ -104,7 +104,9 @@ func TestEverySiteHasSubnetsOfItsOwn(t *testing.T) {
 			case "cisco-catalyst-9300":
 				core = d
 			case "cisco-isr-4331", "fortigate-60f":
-				router = d
+				if router.ID == "" { // a large site has a second one
+					router = d
+				}
 			}
 		}
 		core.Wiring, router.Wiring = plan[core.ID], plan[router.ID]

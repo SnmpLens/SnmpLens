@@ -133,6 +133,9 @@ func (p *topoPage) spread() {
 		widest[of(l)] = max(widest[of(l)], w)
 	}
 	for i := range p.lanes {
+		if !p.graph.Links[i].Wired() {
+			continue
+		}
 		p.lanes[i] *= max((widest[of(&p.graph.Links[i])]+2.5)/laneApart, 1)
 	}
 }

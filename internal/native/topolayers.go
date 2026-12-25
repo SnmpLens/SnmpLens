@@ -23,7 +23,7 @@ import (
 // The layers of a map (design/map-layers.md): what is drawn over the links, each
 // asked of the devices for as long as it is on, and only then. Each has a file of
 // its own: topocables.go, topovlans.go,
-// topotree.go, topovpn.go.
+// topotree.go, toporouting.go, topovpn.go.
 
 // mapLayer is one of them.
 type mapLayer struct {
@@ -37,6 +37,7 @@ var mapLayerList = []mapLayer{
 	{layers.Links, "network", 5 * layersEvery},
 	{layers.Vlans, "tag", 5 * layersEvery},
 	{layers.Tree, "workflow", layersEvery},
+	{layers.Routes, "route", layersEvery},
 	{layers.VPN, "shield", layersEvery},
 }
 
@@ -55,6 +56,8 @@ func (u *ui) layerWords(id string) (name, hint, none string) {
 		return tr.T("native.map.vlans"), tr.T("native.map.vlansHint"), tr.T("native.map.vlansNobody")
 	case layers.Tree:
 		return tr.T("native.map.tree"), tr.T("native.map.treeHint"), tr.T("native.map.treeNobody")
+	case layers.Routes:
+		return tr.T("native.map.routing"), tr.T("native.map.routingHint"), tr.T("native.map.routingNobody")
 	case layers.VPN:
 		return tr.T("native.map.vpn"), tr.T("native.map.vpnHint"), tr.T("native.map.vpnNobody")
 	}
@@ -70,6 +73,8 @@ func (u *ui) layerRows(id string) []layout.Widget {
 		return u.vlanLayerRows()
 	case layers.Tree:
 		return u.treeLayerRows()
+	case layers.Routes:
+		return u.routingLayerRows()
 	case layers.VPN:
 		return u.vpnLayerRows()
 	}
@@ -340,6 +345,9 @@ func (p *topoPage) layersRead(got map[string]app.LayerReading) {
 				r.VPN.Since(k.VPN, r.At)
 			}
 		}
+		if k != nil && r.Routing != nil {
+			r.Routing.Remember(k.Routing, r.At)
+		}
 		if k != nil {
 			now := *k
 			now.Take(r.Said)
@@ -393,6 +401,17 @@ func (p *topoPage) drawLayers(g *topology.Graph, devices, at []string) {
 			}
 			return k.VPN, len(k.VPN.Lines)
 		}), p.addresses, !m.HideHeard)
+	}
+	// Last: a provider's router may be what a tunnel leads to.
+	if p.routing, p.shared, p.speak = nil, nil, nil; m.layer(layers.Routes) {
+		p.routing = saidOf(p, devices, at, func(k *mapSeen) (*layers.Routing, int) {
+			if k.Routing == nil {
+				return nil, 0
+			}
+			return k.Routing, len(k.Routing.Sessions) + len(k.Routing.Shared)
+		})
+		topology.AddSessions(g, p.routing, p.addresses, !m.HideHeard)
+		p.speak, p.shared = speakersOf(g), topology.GatewaysOf(g, p.routing)
 	}
 }
 

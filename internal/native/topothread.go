@@ -58,13 +58,13 @@ type threadHit struct {
 
 // threadsOf are the links that leave a network, those that go to the same place
 // together. Those within a network, or between devices in none, are in no
-// thread, and nor is a tunnel, which is not of the cables it goes through.
+// thread, and nor is a tunnel or a session, which is not of the cables it goes through.
 func threadsOf(links []topology.Link, of map[string]string) []mapThread {
 	at := map[[2]threadEnd]int{}
 	var all []mapThread
 	for i, l := range links {
 		a, b := threadEndOf(l.A, of), threadEndOf(l.B, of)
-		if a == b || a.net == "" && b.net == "" || l.Tunnel != nil {
+		if a == b || a.net == "" && b.net == "" || !l.Wired() {
 			continue
 		}
 		if a.key() > b.key() {

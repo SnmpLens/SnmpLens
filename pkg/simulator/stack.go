@@ -219,6 +219,12 @@ func addStack(o *objects, id Identity, s stack) {
 		addMAU(o, s.ifs)
 		modules = append(modules, moduleBridge, moduleMAU)
 	}
+	if s.wiring != nil && len(s.wiring.OSPF) > 0 {
+		addOSPF(o, s)
+	}
+	if s.wiring != nil && s.wiring.Shared != nil {
+		addVRRP(o, s)
+	}
 	if s.lldp != nil {
 		addLLDP(o, s, *s.lldp)
 		modules = append(modules, moduleLLDP)
@@ -288,9 +294,7 @@ func (s stack) cabled(id Identity, built []Object) stack {
 		s.addrs = slices.Clone(s.addrs)
 		for i, a := range s.addrs {
 			if own := a.prefix.Addr(); own.IsPrivate() && !w.routed(id.Site, a.prefix.Masked()) {
-				b := own.As4()
-				b[3] += byte(id.Site)
-				s.addrs[i].prefix = netip.PrefixFrom(netip.AddrFrom4(b), a.prefix.Bits())
+				s.addrs[i].prefix = netip.PrefixFrom(id.ownOf(own), a.prefix.Bits())
 			}
 		}
 	}

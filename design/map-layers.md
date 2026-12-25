@@ -99,17 +99,33 @@ the tree of every VLAN.
   comes with, the lowest address wins, and that is often the oldest switch.
 - Two ends that do not have the same root are said and not marked: it is how a routed link between two switches is.
 
+## Routing
+
+OSPF-MIB, BGP4-MIB and CISCO-EIGRP-MIB give each router's neighbours and how the session with each is; VRRP-MIB, VRRPV3-MIB
+and CISCO-HSRP-MIB the addresses several of them share.
+
+- **A session is an arc** beside the cable, in the colour of its protocol: who exchanges routes with whom is not who is
+  plugged into whom. One that is not established is dashed, amber while it is being set up, red when it is down, grey when
+  a person closed it.
+- **A router that is not on the map is drawn** at the far end, named after its autonomous system: BGP is mostly spoken with a
+  provider. It is no device of the map and is not counted as one.
+- **What OSPF leaves between two routers of one network that both speak to the designated one** (2-Way) is no fault, and is
+  not drawn: it is counted in the details.
+- **A neighbour that OSPF or EIGRP lost disappears from their tables.** What was there is remembered for a week and drawn
+  as down, or an outage would be a line less and nothing more.
+- **For an address that is shared**, a badge says who answers for it and who would. What is said first is two that answer at
+  once, then nobody that does, then one with nobody to take over.
+- A session stuck in ExStart or in Init says what that usually is: two MTUs, or a filter on the way.
+
 ## Next
 
 In this order, each on its own and each off until asked for:
 
-1. **Routing.** OSPF neighbours and BGP sessions with their state (OSPF-MIB, BGP4-MIB), and the address two routers share
-   with which of them has it (VRRP-MIB, CISCO-HSRP-MIB).
-2. **Services.** Who asks whom for the time, for names, for the right to connect, who is told of the traps and who
+1. **Services.** Who asks whom for the time, for names, for the right to connect, who is told of the traps and who
    supervises: CISCO-NTP-MIB, RADIUS-AUTH-CLIENT-MIB, SNMP-TARGET-MIB, and the connections and the ports listened on of the servers
    that answer SNMP (TCP-MIB, UDP-MIB, HOST-RESOURCES-MIB). LDAP and Zabbix are in no MIB: they are known by their ports,
    and said to be known that way.
-3. **Everything that is plugged in.** The machines without SNMP, on the port they are on: the switches' MAC tables, the
+2. **Everything that is plugged in.** The machines without SNMP, on the port they are on: the switches' MAC tables, the
    routers' ARP caches, the maker of the card, names by reverse DNS, and when a person ticks it what answers a ping or a
    few TCP ports. By default a count on each switch, and the machines themselves on one switch at a time: a map of five
    thousand computers shows nothing.
@@ -120,6 +136,6 @@ In this order, each on its own and each off until asked for:
 - [x] What a link is
 - [x] VLANs
 - [x] Spanning tree
-- [ ] Routing
+- [x] Routing
 - [ ] Services
 - [ ] Everything that is plugged in

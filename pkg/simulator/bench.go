@@ -50,7 +50,8 @@ type Link struct {
 	// Bundle has the cables between the same two switches that say so work as one:
 	// an aggregate, an EtherChannel, a trunk of ports.
 	Bundle bool `json:"bundle,omitempty"`
-	// Fault is what is wrong with it: "", CableHalf, CableSlow or CableCut.
+	// Fault is what is wrong with it: "", CableHalf, CableSlow, CableCut or
+	// CableMTU.
 	Fault string `json:"fault,omitempty"`
 }
 
@@ -105,6 +106,10 @@ type Wiring struct {
 	// Tree is a switch's place in the spanning tree of those it is cabled to, nil
 	// for one that is cabled to none.
 	Tree *Tree
+	// OSPF are the subnets a device that routes speaks it on, and Shared the
+	// address it has with the other router of its site, nil when there is none.
+	OSPF   []BenchArea
+	Shared *BenchShare
 }
 
 // BenchRoute is a subnet of the bench, the router it is reached through and how
@@ -282,6 +287,7 @@ type benchDevice struct {
 	caps            byte
 	bridge, router  bool
 	cdp             bool
+	vrrp            bool // it has VRRP-MIB
 	platform        string
 	priority        int // in a spanning tree
 	listen          netip.Addr
@@ -449,6 +455,7 @@ func describe(d Device) (*benchDevice, error) {
 	if b.caps == 0 {
 		b.caps = capsFor(b.router, b.bridge)
 	}
+	b.vrrp = m.ID == isr4331.ID
 	// What CDP calls it, which only a device running CDP is called.
 	for i, class := range classes {
 		if b.cdp && class == 3 && modelNames[i] != "" { // its chassis
@@ -542,7 +549,7 @@ func (c *LinkChecker) Add(l Link) error {
 	if l.A.Device == l.B.Device {
 		return errors.New("a cable joins two devices, not two ports of one")
 	}
-	if !slices.Contains([]string{"", CableHalf, CableSlow, CableCut}, l.Fault) {
+	if !slices.Contains([]string{"", CableHalf, CableSlow, CableCut, CableMTU}, l.Fault) {
 		return fmt.Errorf("%q is not something that goes wrong with a cable", l.Fault)
 	}
 	ends := []LinkEnd{l.A, l.B}
@@ -628,7 +635,8 @@ func PlanBench(devices []Device, links []Link) map[string]*Wiring {
 	p.address()
 
 	tunnels, pairs := p.tunnels(devices)
-	learnt := p.routes(pairs)
+	learnt, met := p.routes(pairs)
+	shared := p.share()
 	out := make(map[string]*Wiring, len(p.members))
 	for _, id := range p.members {
 		b := p.desc[id]
@@ -656,7 +664,7 @@ func PlanBench(devices []Device, links []Link) map[string]*Wiring {
 			}
 			hosts = append(hosts, p.local(id)...)
 			w.Hosts = dedupe(hosts)
-			w.Routes = learnt[id]
+			w.Routes, w.OSPF, w.Shared = learnt[id], met[id], shared[id]
 		}
 		out[id] = w
 	}

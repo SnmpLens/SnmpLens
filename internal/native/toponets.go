@@ -893,7 +893,7 @@ func (u *ui) mapRow(gtx C, click *widget.Clickable, about chosen, w layout.Widge
 }
 
 // lanesOf puts the links between two devices beside each other: how far each
-// is from the line between them, in lanes.
+// is from the line between them, in lanes. A session is on an arc instead.
 func lanesOf(links []topology.Link) []float64 {
 	type pair struct{ a, b string }
 	of := func(l topology.Link) pair {
@@ -904,10 +904,16 @@ func lanesOf(links []topology.Link) []float64 {
 	}
 	count, at := map[pair]int{}, map[pair]int{}
 	for _, l := range links {
-		count[of(l)]++
+		if l.Session == nil {
+			count[of(l)]++
+		}
 	}
 	out := make([]float64, len(links))
+	bends(links, out)
 	for i, l := range links {
+		if l.Session != nil {
+			continue
+		}
 		k := of(l)
 		lane := float64(at[k]) - float64(count[k]-1)/2
 		if l.A > l.B {

@@ -278,7 +278,7 @@ func (u *ui) trafficLegend(legend func(mark func(gtx C) D, text string) func(C) 
 	known, busy, full, losing, cables := 0, 0, 0, 0, 0
 	for i := range rates {
 		r := &rates[i]
-		if p.graph.Links[i].Tunnel != nil {
+		if !p.graph.Links[i].Wired() {
 			continue
 		}
 		cables++
@@ -368,7 +368,7 @@ func (p *topoPage) hottest(most int, of func(topology.Link) bool) []int {
 	rates := p.ratesNow()
 	var out []int
 	for i := range rates {
-		if rates[i].known && p.graph.Links[i].Tunnel == nil && of(p.graph.Links[i]) {
+		if rates[i].known && p.graph.Links[i].Wired() && of(p.graph.Links[i]) {
 			out = append(out, i)
 		}
 	}
@@ -561,6 +561,9 @@ func (u *ui) watchLink(l topology.Link) {
 func (u *ui) linkDetails(l topology.Link) []layout.Widget {
 	if l.Tunnel != nil {
 		return u.tunnelDetails(l)
+	}
+	if l.Session != nil {
+		return u.sessionDetails(l)
 	}
 	p := &u.network.topo
 	t := &p.flow

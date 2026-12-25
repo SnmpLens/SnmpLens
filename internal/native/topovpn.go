@@ -107,9 +107,10 @@ func (p *topoPage) tunnelRate(l *topology.Link) linkRate {
 	return out
 }
 
-// farEnd says that a node is what a tunnel leads to, and no device of the map.
+// farEnd says that a node is what a tunnel or a session leads to, and no device
+// of the map.
 func farEnd(kind string) bool {
-	return kind == topology.KindGateway || kind == topology.KindClients || kind == topology.KindGateways
+	return kind == topology.KindPeer || kind == topology.KindGateway || kind == topology.KindClients || kind == topology.KindGateways
 }
 
 // nameFar is the name of a node several are drawn as.
@@ -235,12 +236,12 @@ func (u *ui) tunnelRow(l *topology.Link) layout.Widget {
 	}
 }
 
-// vpnLayerUpdate reads what is asked of the tunnel described.
+// vpnLayerUpdate reads what is asked of the tunnel or of the session described.
 func (u *ui) vpnLayerUpdate(gtx C) {
 	p := &u.network.topo
 	l := &p.layers
 	link, _, ok := p.linkNow()
-	if !ok || link.Tunnel == nil {
+	if !ok || link.Wired() {
 		return
 	}
 	if l.vpnGo.Clicked(gtx) {
@@ -384,8 +385,8 @@ func (u *ui) lineRows(lines []vpn.Line) []layout.Widget {
 	return rows
 }
 
-// farDetails is what a tunnel leads to: who has tunnels with it, and what they
-// say of them.
+// farDetails is what a tunnel or a session leads to: who has them with it, and what
+// they say of them.
 func (u *ui) farDetails(n *topology.Node) []layout.Widget {
 	p := &u.network.topo
 	th, tr := u.th, u.tr
@@ -394,10 +395,21 @@ func (u *ui) farDetails(n *topology.Node) []layout.Widget {
 		topology.KindGateway:  tr.T("native.map.vpnFar"),
 		topology.KindGateways: tr.T("native.map.vpnFars"),
 		topology.KindClients:  tr.T("native.map.vpnPeople"),
+		topology.KindPeer:     tr.T("native.map.peerIs"),
 	}[n.Kind]).Wrapped(5).Layout}
 	for i := range p.all.Links {
 		l := &p.all.Links[i]
-		if l.Tunnel == nil || l.A != n.ID && l.B != n.ID {
+		if l.Wired() || l.A != n.ID && l.B != n.ID {
+			continue
+		}
+		if e := l.Session; e != nil {
+			other, said := l.A, e.AtA
+			if l.A == n.ID {
+				other, said = l.B, e.AtB
+			}
+			rows = append(rows, layout.Spacer{Height: 10}.Layout, func(gtx C) D { return th.Rule(gtx) }, layout.Spacer{Height: 6}.Layout,
+				u.mapDeviceRow(other))
+			rows = append(rows, u.sessionRows(said)...)
 			continue
 		}
 		other, lines := l.A, l.Tunnel.AtA

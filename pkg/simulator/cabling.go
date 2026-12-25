@@ -20,6 +20,9 @@ const (
 	CableSlow = "slow"
 	// CableCut is a VLAN of one switch the other does not let through.
 	CableCut = "vlan"
+	// CableMTU is two routers that do not agree on how long a packet may be: they
+	// see each other, and exchange no route.
+	CableMTU = "mtu"
 )
 
 // Tree is a switch's place in the spanning tree of those it is cabled to.
@@ -41,9 +44,10 @@ type cable struct {
 	mbps  uint64
 	fibre bool
 	// half is the end that fell to half duplex, and cut the VLAN that does not go
-	// through.
+	// through. mtu is one whose routers do not agree.
 	half LinkEnd
 	cut  int
+	mtu  bool
 	// with are the cables it works as one with, itself among them, and group what
 	// that aggregate is numbered at each end, 0 for none.
 	with  []*cable
@@ -81,6 +85,8 @@ func (p *planner) negotiate(links []Link) {
 			if c.half = l.A; b.bridge {
 				c.half = l.B
 			}
+		case CableMTU:
+			c.mtu = true
 		case CableCut:
 			// The last VLAN of the one that has fewer ways out: the access switch.
 			if a.bridge && b.bridge {

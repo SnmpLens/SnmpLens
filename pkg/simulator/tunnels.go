@@ -52,9 +52,32 @@ func wanPrefix(site int) netip.Prefix {
 // the one its model has.
 func (id Identity) wanOf(own netip.Prefix) netip.Prefix {
 	if id.Site > 0 {
-		return wanPrefix(id.Site)
+		at := wanPrefix(id.Site)
+		if id.second() {
+			at = netip.PrefixFrom(hostIn(at, 6), at.Bits())
+		}
+		return at
 	}
 	return own
+}
+
+// second says that a router is there for when the first one of its site is not.
+func (id Identity) second() bool {
+	return id.Wiring != nil && id.Wiring.Shared != nil && !id.Wiring.Shared.First
+}
+
+// ownOf is an address the model gives every device made from it, as this one has
+// it: another at each site, and for each of its routers.
+func (id Identity) ownOf(a netip.Addr) netip.Addr {
+	if id.Site == 0 {
+		return a
+	}
+	b := a.As4()
+	b[3] += byte(id.Site)
+	if id.second() {
+		b[2] ^= 1
+	}
+	return netip.AddrFrom4(b)
 }
 
 // tunnels are those the bench gives a device, and none says that it has those of

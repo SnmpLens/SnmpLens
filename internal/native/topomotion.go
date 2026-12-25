@@ -73,6 +73,9 @@ func linkKey(l topology.Link) string {
 	if l.Tunnel != nil {
 		return "v:" + l.A + "|" + l.B
 	}
+	if l.Session != nil {
+		return "s:" + l.Session.Protocol + "|" + l.A + "|" + l.B
+	}
 	return "l:" + l.A + "|" + l.APort + "|" + l.B + "|" + l.BPort
 }
 

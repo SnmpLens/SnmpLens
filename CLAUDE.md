@@ -1405,7 +1405,11 @@ guessed. `p.lookOf` is the one place that says how a link is drawn, for the canv
 the layers colour it is there. What is wrong with a link is a `linkFault` whatever layer says it, listed by `harm`;
 `topospot.go` lights the one thing of a layer that is asked for, a VLAN or a spanning tree, the rest standing back; and
 `topobadge.go` writes over a device what the layers say it is. A link the spanning tree closes is dashed whatever colour
-another layer gives it (`shut`).
+another layer gives it (`shut`). A routing session (`topology.AddSessions`, `toporouting.go`) is, like a tunnel, a
+`Link` that is no cable, so what counts or sizes cables asks `Link.Wired`, never whether it is a tunnel; it is drawn on an
+arc, and `p.lineOf` is the one place that says where a link runs, for what draws it and for what finds it under the
+pointer. OSPF and EIGRP drop a neighbour they lost from their tables, so it is remembered a week as a Cisco's tunnels are
+(`Routing.Remember`).
 
 ## Backup and restore
 
@@ -2257,7 +2261,8 @@ their network (`Device.Network`), their site and whether they are `Quiet`. A sit
 beside itself is given other sites and another name (`newcomers`), or two networks would be on one subnet. A
 router's port takes its address on the subnet it is plugged into (`Wiring.LAN`), and a device of a network has only the
 neighbours cabled to it (`Wiring.Only`): those its model invents would each be one more node on the map. Its routers
-have each other's subnets as OSPF would give them (`Wiring.Routes`, `routing.go`), a port cabled to another site's switch
+have each other's subnets as OSPF would give them (`Wiring.Routes`, `routing.go`) and the OSPF, BGP and VRRP tables that go with them (`ospf.go`: a branch of thirty devices or
+more has a second router, and with outages one cable has an MTU at one end that is not the other's), a port cabled to another site's switch
 taking an address there, so that an address is followed from one site to another. A Quiet device speaks neither LLDP nor CDP and its switch names nobody on that port,
 though the MAC is learnt there. With `NetworkSpec.VPN` some sites are joined to the head office by a tunnel
 (`Device.VPN`, `tunnels.go`), one in three by nothing else: `PlanBench` works out both ends of each, so that they say

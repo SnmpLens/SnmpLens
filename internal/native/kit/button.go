@@ -99,22 +99,31 @@ func (b ButtonStyle) colours() (bg, border, fg color.NRGBA) {
 	return bg, border, fg
 }
 
-// Layout draws the button. A disabled one is drawn and nothing more: it
-// takes no pointer and no focus, so no click can be read off it, whoever
-// asks.
-func (b ButtonStyle) Layout(gtx C) D {
-	if b.Disabled {
-		return b.draw(gtx.Disabled())
+func (b ButtonStyle) Layout(gtx C) D { return pressed(gtx, b.click, b.Disabled, b.draw) }
+
+// Pressed is what a press is read from: a widget.Clickable, or a widget.Bool.
+type Pressed interface {
+	Layout(gtx C, w layout.Widget) D
+	Hovered() bool
+}
+
+// pressed draws what p presses. What is off is drawn and nothing more: it has no
+// place for the pointer and none for the focus, so that no press can be read off it,
+// whoever asks. A disabled context alone does not do it, since a page asks with its own.
+func pressed(gtx C, p Pressed, off bool, draw layout.Widget) D {
+	if off {
+		return draw(gtx.Disabled())
 	}
-	return b.click.Layout(gtx, b.draw)
+	return p.Layout(gtx, draw)
 }
 
 func (b ButtonStyle) draw(gtx C) D {
 	bg, border, fg := b.colours()
 	if b.Disabled {
-		// .btn:disabled: the neutral fill, the whole button at 0.7.
+		// The neutral fill, at half as the other controls are: what somebody's role
+		// leaves off is beside what it does not, for as long as they are here.
 		bg = b.th.C.Control
-		fade := func(c color.NRGBA) color.NRGBA { c.A = uint8(float32(c.A)*0.7 + 0.5); return c }
+		fade := func(c color.NRGBA) color.NRGBA { c.A = uint8(float32(c.A)*0.5 + 0.5); return c }
 		bg, border, fg = fade(bg), fade(border), fade(fg)
 	}
 	padX, padY, size, iconSize := unit.Dp(14), unit.Dp(8), unit.Sp(b.th.TextSize), unit.Dp(15)

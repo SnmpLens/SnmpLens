@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"gioui.org/f32"
+	"gioui.org/io/event"
 	"gioui.org/io/input"
 	"gioui.org/io/key"
 	"gioui.org/io/pointer"
@@ -205,5 +206,97 @@ func TestTheThemeSwitches(t *testing.T) {
 	}
 	if th.Material().Palette.Bg != th.C.Bg {
 		t.Error("Gio's material theme was not given the light colours")
+	}
+}
+
+// What is off takes nothing, neither from the pointer nor from the keyboard, though the
+// page reads it at each frame with a context of its own, as every page does.
+func TestWhatIsOffTakesNothing(t *testing.T) {
+	var button, line widget.Clickable
+	var box widget.Bool
+	var option Choice
+	var list Select
+	var ed widget.Editor
+	for _, c := range []struct {
+		name  string
+		draw  func(th *Theme, off bool) layout.Widget
+		read  func(gtx C) bool
+		focus event.Tag
+	}{
+		{"a button", func(th *Theme, off bool) layout.Widget { return th.Button(&button, Primary, "Walk").Off(off).Layout },
+			func(gtx C) bool { return button.Clicked(gtx) }, &button},
+		{"a line of a panel", func(th *Theme, off bool) layout.Widget { return th.Entry(&line, "eye", "A line").Off(off).Layout },
+			func(gtx C) bool { return line.Clicked(gtx) }, &line},
+		{"a checkbox", func(th *Theme, off bool) layout.Widget { return th.Checkbox(&box, "SHA").Off(off).Layout },
+			func(gtx C) bool { return box.Update(gtx) }, &box},
+		{"a segmented control", func(th *Theme, off bool) layout.Widget { return th.Segmented(&option, "v1", "v2c").Off(off).Layout },
+			func(gtx C) bool { return option.Update(gtx) }, option.click(1)},
+		{"a list", func(th *Theme, off bool) layout.Widget { return th.Select(&list, "MD5", "SHA").Off(off).Layout },
+			func(gtx C) bool { list.Update(gtx, 2); was := list.open; list.open = false; return was }, &list.button},
+		{"a field", func(th *Theme, off bool) layout.Widget { return th.Field(&ed, "").Off(off).Layout },
+			func(gtx C) bool {
+				for {
+					if _, ok := ed.Update(gtx); !ok {
+						break
+					}
+				}
+				typed := ed.Text() != ""
+				ed.SetText("")
+				return typed
+			}, &ed},
+	} {
+		for _, off := range []bool{true, false} {
+			h := newHarness(400)
+			took := false
+			frame := func() image.Point {
+				return h.frame(func(gtx C) D {
+					took = c.read(gtx) || took
+					return c.draw(h.th, off)(gtx)
+				}).Size
+			}
+			frame()
+			size := frame()
+			h.click(image.Pt(size.X*3/4, size.Y/2))
+			frame()
+			frame()
+			h.r.Queue(key.EditEvent{Text: "typed"}) // a press gives a field the keyboard
+			frame()
+			frame()
+			if took == off {
+				t.Errorf("%s, off %v, took a press: %v", c.name, off, took)
+			}
+			took = false
+			h.gtx.Execute(key.FocusCmd{Tag: c.focus})
+			frame()
+			h.r.Queue(key.Event{Name: key.NameReturn, State: key.Press}, key.Event{Name: key.NameReturn, State: key.Release}, key.EditEvent{Text: "typed"})
+			frame()
+			frame()
+			if took && off {
+				t.Errorf("%s that is off took a key", c.name)
+			}
+		}
+	}
+}
+
+// A field that is not theirs to change is read and copied from.
+func TestAFixedFieldIsReadOnly(t *testing.T) {
+	h := newHarness(400)
+	var ed widget.Editor
+	ed.SetText("core-sw-01")
+	fixed := h.th.Field(&ed, "").Fixed(true).Layout
+	h.frame(fixed)
+	h.gtx.Execute(key.FocusCmd{Tag: &ed})
+	h.frame(fixed)
+	h.r.Queue(key.EditEvent{Range: key.Range{Start: 0, End: 10}, Text: "gone"})
+	h.frame(fixed)
+	if ed.Text() != "core-sw-01" {
+		t.Errorf("a fixed field took %q", ed.Text())
+	}
+	if !h.gtx.Focused(&ed) {
+		t.Error("nothing can be copied from it")
+	}
+	h.frame(h.th.Field(&ed, "").Fixed(false).Layout)
+	if ed.ReadOnly {
+		t.Error("it stays fixed")
 	}
 }

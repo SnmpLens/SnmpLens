@@ -341,6 +341,7 @@ func (th *Theme) CardPart(gtx C, pad unit.Dp, piece CardPiece, w layout.Widget) 
 	m := op.Record(gtx.Ops)
 	dims := in.Layout(gtx, w)
 	call := m.Stop()
+	dims.Size.X = max(dims.Size.X, gtx.Constraints.Max.X) // as wide as the others, with nothing in it
 	r := image.Rectangle{Max: dims.Size}
 	radius, edge := gtx.Dp(6), gtx.Dp(1)
 	// The card's rectangle carried past the edges the piece shares with the

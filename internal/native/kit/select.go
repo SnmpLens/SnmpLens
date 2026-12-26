@@ -192,7 +192,7 @@ func (st SelectStyle) Layout(gtx C) D {
 		label = st.Options[s.Selected]
 	}
 	size := unit.Sp(st.th.TextSize - 1)
-	dims := s.button.Layout(gtx, func(gtx C) D {
+	dims := pressed(gtx, &s.button, st.Disabled, func(gtx C) D {
 		m := op.Record(gtx.Ops)
 		dims := layout.Inset{Left: 10, Right: 8, Top: 7, Bottom: 7}.Layout(gtx, func(gtx C) D {
 			gtx.Constraints.Min.X = gtx.Constraints.Max.X
@@ -220,12 +220,12 @@ func (st SelectStyle) Layout(gtx C) D {
 		border := c.Border
 		if s.open || gtx.Focused(&s.button) {
 			border = c.Accent
-		} else if s.button.Hovered() {
+		} else if s.button.Hovered() && !st.Disabled {
 			border = c.BorderHover
 		}
 		if st.Halved {
 			bg := c.Control
-			if s.open || s.button.Hovered() {
+			if s.open || s.button.Hovered() && !st.Disabled {
 				bg = c.ControlHover
 			}
 			fillHalf(gtx, bg, r, gtx.Dp(4), false)
@@ -238,7 +238,9 @@ func (st SelectStyle) Layout(gtx C) D {
 			Outline(gtx, border, r, gtx.Dp(4), gtx.Dp(1))
 		}
 		middle(gtx, call, inner, dims.Size)
-		pointer.CursorPointer.Add(gtx.Ops)
+		if !st.Disabled {
+			pointer.CursorPointer.Add(gtx.Ops)
+		}
 		return dims
 	})
 	if s.open {

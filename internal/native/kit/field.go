@@ -33,6 +33,8 @@ type FieldStyle struct {
 	Lines int
 	// Disabled draws it faded, and it takes no input.
 	Disabled bool
+	// Settled is one to read and to copy from, which is not theirs to change.
+	Settled bool
 	// Said is at its end, about what is typed: how many it finds.
 	Said string
 	// InBar is as high as what stands in a bar of one line.
@@ -49,9 +51,14 @@ func (f FieldStyle) WithIcon(name string) FieldStyle { f.Icon = name; return f }
 func (f FieldStyle) Code() FieldStyle                { f.Mono = true; return f }
 func (f FieldStyle) Wrong(bad bool) FieldStyle       { f.Invalid = bad; return f }
 func (f FieldStyle) Wide(w unit.Dp) FieldStyle       { f.Width = w; return f }
-func (f FieldStyle) Off(disabled bool) FieldStyle    { f.Disabled = disabled; return f }
+func (f FieldStyle) Off(disabled bool) FieldStyle    { f.Disabled = disabled; return f.shut() }
+func (f FieldStyle) Fixed(on bool) FieldStyle        { f.Settled = on; return f.shut() }
 func (f FieldStyle) Saying(s string) FieldStyle      { f.Said = s; return f }
 func (f FieldStyle) Tall() FieldStyle                { f.InBar = true; return f }
+
+// shut has the editor take nothing that is typed while it is off or settled, whoever
+// reads its events.
+func (f FieldStyle) shut() FieldStyle { f.ed.ReadOnly = f.Disabled || f.Settled; return f }
 
 // Rows makes it a field of several lines, the webview's <textarea>, showing
 // at least n of them; Enter starts a new line.
@@ -103,7 +110,7 @@ func (f FieldStyle) Layout(gtx C) D {
 					gtx.Constraints.Min.Y = min(gtx.Constraints.Max.Y, gtx.Sp(size)*4/3*f.Lines)
 				}
 				// The placeholder sits under the editor while there is no text.
-				if f.ed.Len() == 0 && f.Placeholder != "" {
+				if f.ed.Len() == 0 && f.Placeholder != "" && !f.Settled {
 					ph := f.th.Label(size, c.Muted, f.Placeholder)
 					ph.Face = own
 					if f.Lines > 0 {
@@ -136,8 +143,12 @@ func (f FieldStyle) Layout(gtx C) D {
 	}
 	r := image.Rectangle{Max: dims.Size}
 	radius := gtx.Dp(4)
-	Fill(gtx, c.Bg, r, radius)
 	border := c.Border
+	if f.Settled {
+		border = Wash(c.Border, 0.6)
+	} else {
+		Fill(gtx, c.Bg, r, radius)
+	}
 	switch {
 	case f.Invalid:
 		border = c.Bad

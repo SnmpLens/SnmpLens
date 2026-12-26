@@ -14,12 +14,6 @@ import (
 	"SnmpLens/internal/native/icon"
 )
 
-// Pressed is what a press is read from: a widget.Clickable, or a widget.Bool.
-type Pressed interface {
-	Layout(gtx C, w layout.Widget) D
-	Hovered() bool
-}
-
 // entryPad is on either side of a line of a panel.
 const entryPad = unit.Dp(8)
 
@@ -47,11 +41,10 @@ func (e EntryStyle) Switched(on bool) EntryStyle       { return e.Ending(e.th.sw
 
 func (e EntryStyle) Layout(gtx C) D {
 	if e.Disabled {
-		gtx = gtx.Disabled()
 		defer paint.PushOpacity(gtx.Ops, 0.5).Pop()
 	}
 	c := e.th.C
-	return e.click.Layout(gtx, func(gtx C) D {
+	return pressed(gtx, e.click, e.Disabled, func(gtx C) D {
 		gtx.Constraints.Min.X = gtx.Constraints.Max.X
 		m := op.Record(gtx.Ops)
 		dims := layout.Inset{Left: entryPad, Right: entryPad, Top: 7, Bottom: 7}.Layout(gtx, func(gtx C) D {
@@ -115,12 +108,11 @@ func (th *Theme) switchMark(on bool) layout.Widget {
 
 // ChipStyle is one of several ways to have something, filled when it is the one.
 type ChipStyle struct {
-	th       *Theme
-	click    *widget.Clickable
-	Label    string
-	Icon     string
-	Active   bool
-	Disabled bool
+	th     *Theme
+	click  *widget.Clickable
+	Label  string
+	Icon   string
+	Active bool
 }
 
 func (th *Theme) Chip(click *widget.Clickable, label string) ChipStyle {

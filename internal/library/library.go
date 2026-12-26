@@ -5,6 +5,7 @@
 package library
 
 import (
+	"context"
 	"database/sql"
 	_ "embed"
 	"errors"
@@ -280,7 +281,7 @@ func folded(name string) string { return strings.ToLower(name) }
 // List is what there is, by kind and by name.
 func (l *Library) List() (list List, err error) {
 	list.Files = []File{}
-	err = l.db.Snapshot(func(tx *database.Tx) error {
+	err = l.db.Snapshot(context.Background(), func(tx *database.Tx) error {
 		if list.Revision, err = revision(tx.Values()); err != nil {
 			return err
 		}

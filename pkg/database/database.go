@@ -159,13 +159,16 @@ func (d *DB) In(do func(*Tx) error) error {
 }
 
 // CopyTo writes a consistent copy of a file database into another, which must not be there
-// yet. Writes go on meanwhile.
-func (d *DB) CopyTo(path string) error {
+// yet. Writes go on meanwhile. When ctx ends it, what there is of the copy is left.
+func (d *DB) CopyTo(ctx context.Context, path string) error {
 	if d.kind != SQLite {
 		return errNoFile
 	}
 	// One read transaction, however long it takes: it asks for no turn.
-	_, err := d.pool.Exec("VACUUM INTO ?", path)
+	_, err := d.pool.ExecContext(ctx, "VACUUM INTO ?", path)
+	if err != nil && ctx.Err() != nil {
+		err = ctx.Err()
+	}
 	return err
 }
 

@@ -1,6 +1,8 @@
 package server
 
 import (
+	"bytes"
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -294,7 +296,7 @@ func TestACopyThatWasStoppedIsBegunAgain(t *testing.T) {
 				t.Error("it was not stopped")
 			}
 		}()
-		_, _ = fill(to, from, func(int64) { panic(stopped) })
+		_, _ = fill(t.Context(), to, from, func(int64) { panic(stopped) })
 	}()
 	from.Close()
 	if _, err := Start(Options{Place: Place{Dir: p.Dir, Database: address}, Listen: "127.0.0.1:0"}); !errors.Is(err, errHalf) {
@@ -308,6 +310,196 @@ func TestACopyThatWasStoppedIsBegunAgain(t *testing.T) {
 		if was[name] != is {
 			t.Errorf("%s was %v\nand is %v", name, was[name], is)
 		}
+	}
+}
+
+// Whoever asked for a copy stops it, and the server is where it was.
+func TestACopyIsStopped(t *testing.T) {
+	t.Setenv("CREDENTIALS_DIRECTORY", "")
+	address := dbtest.Postgres(t)
+	p := Place{Dir: t.TempDir()}
+	lived(t, p)
+	const more = 60_000
+	db := opened(t, p)
+	if _, err := db.Exec(`WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < ?)
+		INSERT INTO data_points (session_id, target, timestamp, value, oid) SELECT s.id, '10.0.0.1', '2026-12-26T09:00:00Z', i, '1.3' FROM n, sessions s`, more); err != nil {
+		t.Fatal(err)
+	}
+	db.Close()
+	ctx, stop := context.WithCancel(t.Context())
+	var copied int64
+	_, _, err := p.Use(ctx, address, false, func(readings int64) { copied = readings; stop() })
+	if !errors.Is(err, context.Canceled) || copied > more/2 {
+		t.Errorf("%d are copied: %v", copied, err)
+	}
+	if db := opened(t, p); db.Kind() != database.SQLite {
+		t.Errorf("it works from %s", db)
+	}
+	if _, m, err := p.Use(t.Context(), address, false, func(int64) {}); err != nil || m.Readings < more {
+		t.Errorf("begun again: %+v, %v", m, err)
+	}
+}
+
+// A server that is given its database apart is moved out of it as any other.
+func TestAServerLeavesADatabaseItIsGiven(t *testing.T) {
+	t.Setenv("CREDENTIALS_DIRECTORY", "")
+	p := Place{Dir: t.TempDir(), Database: dbtest.Postgres(t), Key: file(t, "key", string(NewKeyFile()))}
+	was := lived(t, p)
+	bare := Place{Dir: p.Dir}
+	begins := func(what string, err error) {
+		t.Helper()
+		if err == nil || !strings.Contains(err.Error(), filepath.Join(p.Dir, GivenFile)) {
+			t.Errorf("%s, it begins again beside all it keeps: %v", what, err)
+		}
+	}
+	_, err := bare.Open(t.Context())
+	begins("not told where that is", err)
+	_, _, err = bare.Use(t.Context(), InFile, false, func(int64) {})
+	begins("moved from there", err)
+	_, _, err = bare.Use(t.Context(), dbtest.Postgres(t), false, func(int64) {})
+	begins("moved from there to another", err)
+	// Told again where it is, in its directory this time.
+	again := Place{Dir: p.Dir, Key: p.Key}
+	if _, m, err := again.Use(t.Context(), p.Database, false, func(int64) {}); err != nil || m.Rows > 0 {
+		t.Errorf("%+v, %v", m, err)
+	}
+	if db := opened(t, again); db.Kind() != database.Postgres {
+		t.Errorf("it works from %s", db)
+	}
+	if err := os.Remove(filepath.Join(p.Dir, AddressFile)); err != nil {
+		t.Fatal(err)
+	}
+
+	if _, m, err := p.Use(t.Context(), InFile, false, func(int64) {}); err != nil || m.Rows < 10 {
+		t.Fatalf("%+v, %v", m, err)
+	}
+	bare.Key = p.Key
+	for name, is := range keeps(t, bare) {
+		if was[name] != is {
+			t.Errorf("%s was %v\nand is %v", name, was[name], is)
+		}
+	}
+	// Its key is found where the server had it, and named when it is there no more.
+	bare.Key = ""
+	if n, err := bare.Forget(t.Context(), false); err == nil || !strings.Contains(err.Error(), "the one in "+p.Key+" opens") {
+		t.Errorf("%d are forgotten: %v", n, err)
+	}
+	if err := os.Rename(p.Key, p.Key+".gone"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := bare.Secrets(opened(t, bare)); err == nil || !strings.Contains(err.Error(), "it was in "+p.Key) {
+		t.Errorf("a key that is not given any more: %v", err)
+	}
+	if err := os.Rename(p.Key+".gone", p.Key); err != nil {
+		t.Fatal(err)
+	}
+	bare.Key = p.Key
+	serveIn(t, bare, nil).stop()
+	if was := bare.givenLast(); was != (givenApart{Key: p.Key}) {
+		t.Errorf("it was given %+v", was)
+	}
+}
+
+// Steps that only add let a server of the version before go on, which knows nothing of what
+// they added: a copy it made would be without that.
+func TestALaterDatabaseIsNotCopied(t *testing.T) {
+	t.Setenv("CREDENTIALS_DIRECTORY", "")
+	for _, part := range []string{"server", "a part to come"} {
+		p := Place{Dir: t.TempDir()}
+		lived(t, p)
+		db := opened(t, p)
+		if _, err := db.Exec(`INSERT INTO schema_migrations (part, version, name, applied_at, app, breaks) VALUES (?, 99, 'later', '2027-01-01T00:00:00Z', 'v3.0.0', 0)`, part); err != nil {
+			t.Fatal(err)
+		}
+		db.Close()
+		serveIn(t, p, nil).stop()
+		if _, _, err := p.Use(t.Context(), dbtest.Postgres(t), false, func(int64) {}); err == nil || !strings.Contains(err.Error(), "by a later version") {
+			t.Errorf("%s: %v", part, err)
+		}
+	}
+}
+
+// What cannot be read is not lost: identifiers that are forgotten do not come back.
+func TestAKeyThatCannotBeReadIsNotLost(t *testing.T) {
+	t.Setenv("CREDENTIALS_DIRECTORY", "")
+	p := Place{Dir: t.TempDir(), Database: dbtest.Address(t)}
+	lived(t, p)
+	made := backupOf(t, p, false)
+	key, _, err := KeyOf(bytes.NewReader(made[:len(made)-100]), phrase)
+	if err != nil {
+		t.Fatalf("the key of a backup that is damaged further on: %v", err)
+	}
+	own := filepath.Join(p.Dir, SecretsKeyFile)
+	refused := func(what, why string) {
+		t.Helper()
+		if n, err := p.Forget(t.Context(), false); err == nil || !strings.Contains(err.Error(), why) {
+			t.Errorf("%s: %d are forgotten, %v", what, n, err)
+		}
+		if n, err := p.TakeKey(t.Context(), key, false); err == nil || !strings.Contains(err.Error(), why) {
+			t.Errorf("%s: %d are opened again, %v", what, n, err)
+		}
+	}
+	refused("a key that is there", "is not lost")
+	p.Key = own + ".elsewhere"
+	refused("one that is given, and is not there", p.Key)
+	p.Key = ""
+	gone := own + ".gone"
+	if err := errors.Join(os.Rename(own, gone), os.Mkdir(own, 0o700)); err != nil {
+		t.Fatal(err)
+	}
+	refused("one that cannot be read", own)
+	if err := errors.Join(os.Remove(own), os.Rename(gone, own+oldKey)); err != nil {
+		t.Fatal(err)
+	}
+	refused("the one before", "is not lost")
+	if err := os.Remove(own + oldKey); err != nil {
+		t.Fatal(err)
+	}
+
+	if n, err := p.TakeKey(t.Context(), NewKeyFile(), false); !errors.Is(err, errOtherBackup) {
+		t.Errorf("another key: %d, %v", n, err)
+	}
+	// What is damaged is no key.
+	if err := os.WriteFile(own, []byte("half a k"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	for _, try := range []func(context.Context, bool) (int, error){
+		p.Forget, func(ctx context.Context, try bool) (int, error) { return p.TakeKey(ctx, key, try) },
+	} {
+		if n, err := try(t.Context(), true); err != nil || n < 3 {
+			t.Errorf("only tried: %d, %v", n, err)
+		}
+	}
+	if raw, err := os.ReadFile(own); err != nil || string(raw) != "half a k" {
+		t.Errorf("what is only tried leaves %q, %v", raw, err)
+	}
+	n, err := p.TakeKey(t.Context(), key, false)
+	if err != nil || n < 3 {
+		t.Fatalf("%d, %v", n, err)
+	}
+	reads := func(p Place) {
+		t.Helper()
+		db := opened(t, p)
+		defer db.Close()
+		if _, err := p.Secrets(db); err != nil {
+			t.Error(err)
+		}
+	}
+	reads(p)
+	if raw, err := os.ReadFile(own); err != nil || !bytes.Equal(raw, key) {
+		t.Errorf("the key is %q, %v", raw, err)
+	}
+	// A server that is given its key goes on with the one it is given.
+	if err := os.Remove(own); err != nil {
+		t.Fatal(err)
+	}
+	p.Key = file(t, "key", string(NewKeyFile()))
+	if n, err := p.TakeKey(t.Context(), key, false); err != nil || n < 3 {
+		t.Errorf("%d, %v", n, err)
+	}
+	reads(p)
+	if _, err := os.Stat(own); !errors.Is(err, os.ErrNotExist) {
+		t.Errorf("a key is in its directory: %v", err)
 	}
 }
 
@@ -405,11 +597,11 @@ func TestTheKeyIsChangedOrForgotten(t *testing.T) {
 	}
 	opens(p)
 
-	if _, err := p.Forget(t.Context()); err == nil {
+	if _, err := p.Forget(t.Context(), false); err == nil {
 		t.Error("identifiers that can be read are forgotten")
 	}
 	t.Setenv("CREDENTIALS_DIRECTORY", "")
-	n, err := p.Forget(t.Context())
+	n, err := p.Forget(t.Context(), false)
 	if n < 3 || err != nil {
 		t.Fatalf("%d, %v", n, err)
 	}

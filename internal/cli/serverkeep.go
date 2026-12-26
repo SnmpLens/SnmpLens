@@ -18,7 +18,9 @@ import (
 	"SnmpLens/internal/accounts"
 	"SnmpLens/internal/server"
 	"SnmpLens/internal/sysvc"
+	"SnmpLens/pkg/backup"
 	"SnmpLens/pkg/database"
+	"SnmpLens/pkg/datadir"
 )
 
 // The commands on what a server keeps: its database, the key of its identifiers and its
@@ -37,9 +39,20 @@ func asker(in, to *os.File) func(what string) (string, error) {
 	}
 }
 
-// interruptible ends with this program: a copy that is stopped leaves nothing behind.
+// interruptible ends when whoever runs this command stops it, which then leaves nothing half
+// done behind (stopped). A second time, it stops there and then.
 func interruptible() (context.Context, context.CancelFunc) {
-	return signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	context.AfterFunc(ctx, stop)
+	return ctx, stop
+}
+
+// stopped says so of a command that ended because its person stopped it.
+func stopped(err error) error {
+	if errors.Is(err, context.Canceled) {
+		return errors.New("stopped before the end: it can be begun again")
+	}
+	return err
 }
 
 // progress says how far a copy is, now and then, to whoever watches it.
@@ -112,7 +125,7 @@ func (c *serverCommand) databaseUse(address string) error {
 	case errors.Is(err, server.ErrBoth):
 		return fmt.Errorf("%w: empty the one that is not to be kept, or have the server work from the other as it is with --no-copy", err)
 	case err != nil:
-		return err
+		return stopped(err)
 	}
 	if m.Rows > 0 {
 		fmt.Fprintf(c.out, "What the server kept is copied: %d rows and %d readings.\n", m.Rows, m.Readings)
@@ -175,26 +188,88 @@ func (c *serverCommand) keyChange(string) error {
 	return nil
 }
 
-func (c *serverCommand) keyForget(string) error {
-	p, err := c.place()
-	if err != nil {
-		return err
-	}
+// withoutKey has a server whose key is lost go on without it, as do does, which says for how
+// many identifiers, and ends with done. When systemd has that key and this computer does not
+// open it any more, do is tried first, and systemd is asked for it no longer: the server
+// would not start.
+func (c *serverCommand) withoutKey(p server.Place, do func(ctx context.Context, try bool) (n int, err error), done string) error {
 	ctx, stop := interruptible()
 	defer stop()
-	n, err := p.Forget(ctx)
+	var shut []string
+	for _, name := range []string{server.KeyCredential, server.KeyBeforeCredential} {
+		if p.Shut[name] != nil {
+			shut = append(shut, name)
+			delete(p.Shut, name)
+		}
+	}
+	if len(shut) > 0 {
+		var found *server.NotLost
+		err := datadir.AsOwner(p.Dir, func() error { _, err := do(ctx, true); return err })
+		if err != nil && !errors.As(err, &found) {
+			return err
+		}
+		if err := sysvc.SetAside(shut, server.Credentials); err != nil {
+			return err
+		}
+		if found != nil {
+			fmt.Fprintf(c.out, "The key in %s opens its identifiers: the server goes on with it, and not with the one that systemd was to open.\n", found.In)
+			return nil
+		}
+	}
+	if err := asOwner(p.Dir); err != nil {
+		return err
+	}
+	n, err := do(ctx, false)
 	if err != nil {
 		return err
 	}
 	if n == 0 {
-		fmt.Fprintln(c.out, "It keeps no identifiers: there is nothing to forget.")
-		return nil
+		fmt.Fprintln(c.out, "It keeps no identifiers, and needs no key of before.")
+	} else {
+		fmt.Fprintf(c.out, "%d identifier(s) %s.\n", n, done)
 	}
-	fmt.Fprintf(c.out, "%d identifiers that nothing opens any more are forgotten: they are to be typed again.\n", n)
+	if len(shut) > 0 {
+		fmt.Fprintln(c.out, "Its key is a file of its directory from now on: SnmpLens server key seal seals one again.")
+	}
 	return nil
 }
 
+func (c *serverCommand) keyForget(string) error {
+	p, err := c.where()
+	if err != nil {
+		return err
+	}
+	return c.withoutKey(p, p.Forget, "that nothing opens any more are forgotten: they are to be typed again")
+}
+
+func (c *serverCommand) keyRestore(file string) error {
+	p, err := c.where()
+	if err != nil {
+		return err
+	}
+	from, err := c.opened(file)
+	if err != nil {
+		return err
+	}
+	defer from.Close()
+	passphrase, err := c.passphraseOf()
+	if err != nil {
+		return err
+	}
+	key, head, err := server.KeyOf(from, passphrase)
+	if err != nil {
+		return err
+	}
+	return c.withoutKey(p, func(ctx context.Context, try bool) (int, error) { return p.TakeKey(ctx, key, try) },
+		"open again, with the key of the backup made on "+madeOn(head))
+}
+
 func (c *serverCommand) keySeal(string) error {
+	if sysvc.IsElevated() {
+		if _, shut := credentials(); unopened(shut) != nil {
+			return unopened(shut) // systemd would not start the server again
+		}
+	}
 	tpm, err := sysvc.SealServerKey(sysvc.Sealing{Key: server.NewKeyFile(), Name: server.KeyCredential, Before: server.KeyBeforeCredential,
 		Names: server.Credentials, Variable: envKey, Left: []string{server.SecretsKeyFile, server.SecretsKeyFile + ".old"}, Answers: serviceAnswers})
 	if err != nil {
@@ -266,7 +341,7 @@ func (c *serverCommand) backup(file string) (failed error) {
 	ctx, stop := interruptible()
 	defer stop()
 	if _, err := p.Backup(ctx, to, file, passphrase, !c.light); err != nil {
-		return err
+		return stopped(err)
 	}
 	fmt.Fprintf(said, "The server of %s is backed up in %s: what it keeps, the key of its identifiers and its certificate.\n", p.Dir, file)
 	if c.light {
@@ -305,13 +380,27 @@ func (c *serverCommand) opened(file string) (io.ReadCloser, error) {
 	return io.NopCloser(c.in), nil
 }
 
-func (c *serverCommand) restored(p server.Place, from io.Reader) error {
-	passphrase, err := c.passphrase(func() (string, error) {
+// madeOn is when a backup was made, as this computer tells the time.
+func madeOn(h backup.StreamHead) string {
+	at, err := time.Parse(time.RFC3339, h.CreatedAt)
+	if err != nil {
+		return h.CreatedAt
+	}
+	return at.Local().Format(time.DateTime)
+}
+
+// passphraseOf is the one a backup there is was sealed with.
+func (c *serverCommand) passphraseOf() (string, error) {
+	return c.passphrase(func() (string, error) {
 		if c.ask == nil {
 			return "", errPassphrase
 		}
 		return c.ask("The passphrase of the backup")
 	})
+}
+
+func (c *serverCommand) restored(p server.Place, from io.Reader) error {
+	passphrase, err := c.passphraseOf()
 	if err != nil {
 		return err
 	}
@@ -319,13 +408,9 @@ func (c *serverCommand) restored(p server.Place, from io.Reader) error {
 	defer stop()
 	r, err := p.Restore(ctx, from, passphrase, c.progress())
 	if err != nil {
-		return err
+		return stopped(err)
 	}
-	when := r.CreatedAt
-	if at, err := time.Parse(time.RFC3339, when); err == nil {
-		when = at.Local().Format(time.DateTime)
-	}
-	fmt.Fprintf(c.out, "The server is as it was on %s, in %s.\n", when, p.Dir)
+	fmt.Fprintf(c.out, "The server is as it was on %s, in %s.\n", madeOn(r.StreamHead), p.Dir)
 	if !r.Certificate {
 		fmt.Fprintln(c.out, "It has a certificate of its own, and not the one it showed: each window asks for its fingerprint again.")
 	}

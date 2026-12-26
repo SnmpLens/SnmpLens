@@ -2,9 +2,12 @@ package server
 
 import (
 	"bytes"
+	"context"
 	"errors"
+	"io"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -106,8 +109,8 @@ func TestABackupComesBack(t *testing.T) {
 					if is["readings"] != "" || is["sessions"] != was["sessions"] || is["accounts"] != was["accounts"] {
 						t.Errorf("without its readings it holds %v", is)
 					}
-					if db := opened(t, q); !opens(db, own) {
-						t.Error("the identifiers are not sealed with the key there is")
+					if with, err := sealedWith(opened(t, q), keyAt{is: own}); with == nil || err != nil {
+						t.Errorf("the identifiers are not sealed with the key there is: %v", err)
 					}
 				})
 			}
@@ -193,7 +196,7 @@ func TestABackupThatCannotComeBack(t *testing.T) {
 	if err := os.Remove(filepath.Join(p.Dir, SecretsKeyFile)); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := p.Backup(t.Context(), &other, "", phrase, true); !errors.Is(err, os.ErrNotExist) {
+	if _, err := p.Backup(t.Context(), &other, "", phrase, true); err == nil || !strings.Contains(err.Error(), "put "+filepath.Join(p.Dir, SecretsKeyFile)+" back") {
 		t.Errorf("without its key: %v", err)
 	}
 	// What a program that is not this one left of its database is not taken for one.
@@ -208,3 +211,33 @@ func TestABackupThatCannotComeBack(t *testing.T) {
 		t.Errorf("of a later version: %v", err)
 	}
 }
+
+// Whoever asked for a backup, or for one to come back, stops it: nothing is left of it.
+func TestABackupIsStopped(t *testing.T) {
+	t.Setenv("CREDENTIALS_DIRECTORY", "")
+	for _, p := range []Place{{Dir: t.TempDir()}, {Dir: t.TempDir(), Database: dbtest.Address(t)}} {
+		lived(t, p)
+		made := backupOf(t, p, true)
+		over, stop := context.WithCancel(t.Context())
+		stop()
+		if _, err := p.Backup(over, io.Discard, "", phrase, true); !errors.Is(err, context.Canceled) {
+			t.Errorf("before the copy: %v", err)
+		}
+		late, stop := context.WithCancel(t.Context())
+		if _, err := p.Backup(late, writes(func([]byte) { stop() }), "", phrase, true); !errors.Is(err, context.Canceled) {
+			t.Errorf("once it is written: %v", err)
+		}
+		q := Place{Dir: t.TempDir()}
+		if _, err := q.Restore(over, bytes.NewReader(made), phrase, func(int64) {}); !errors.Is(err, context.Canceled) {
+			t.Errorf("one that comes back: %v", err)
+		}
+		if left := slices.Concat(halves(t, p.Dir), halves(t, q.Dir)); len(left) > 0 {
+			t.Errorf("it leaves %v", left)
+		}
+		restored(t, q, made)
+	}
+}
+
+type writes func([]byte)
+
+func (w writes) Write(b []byte) (int, error) { w(b); return len(b), nil }

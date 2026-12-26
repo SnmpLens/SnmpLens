@@ -133,9 +133,13 @@ key is decides what a stolen disk is worth:
 | a credential of systemd, sealed by the TPM | `snmplens server key seal` | nobody, away from this computer |
 
 Another key in the place of one is all that a change is: the server that starts finds its identifiers sealed with the
-one before, which is kept beside it as `.old`, and seals them again. A key that is lost takes the identifiers with it
-and nothing else: `key forget`, then they are typed again. With the TPM no other computer ever opens it, not even one
-with this disk in it: that is what it is for, and why a backup carries the key, under a passphrase.
+one before, which is kept beside it as `.old`, and seals them again. With the TPM no other computer ever opens it, not
+even one with this disk in it: that is what it is for, and why a backup carries the key, under a passphrase.
+
+**A key that is lost takes the identifiers with it and nothing else.** A TPM that is replaced, or reset, as an update of
+the computer's firmware may do, opens what it sealed no more, and systemd then does not start the server. `key restore
+FILE` has the key of a backup back and leaves all the rest as it is today; `key forget`, when no backup has it, forgets
+the identifiers, which are typed again. Neither does anything while a key that is there opens them, or cannot be read.
 
 **Readings, events and names are not sealed.** They are searched and added up by the database, which cannot do it on
 what it cannot read. Whoever wants them hidden from a stolen disk encrypts the disk, or has a PostgreSQL that does.
@@ -253,7 +257,10 @@ the number is the same. Adding one is free.
   `SNMPLENS_DATA_DIR`, `SNMPLENS_LISTEN`, `SNMPLENS_DATABASE` and `SNMPLENS_DATABASE_PASSWORD_FILE`,
   `SNMPLENS_KEY_FILE`, `SNMPLENS_CERTIFICATE_FILE` and `SNMPLENS_CERTIFICATE_KEY_FILE`,
   `SNMPLENS_ADMIN_PASSWORD_FILE`, `SNMPLENS_BACKUP_PASSPHRASE_FILE`. A secret is always a file, never the variable
-  itself: `docker inspect` and `/proc` show those to whoever may look. A name typed wrong is said.
+  itself: `docker inspect` and `/proc` show those to whoever may look. A name typed wrong is said. What it was given
+  that its directory does not hold, where its database is and where its key was, it writes there (`server.given`): one
+  that is told it no longer, as by a Compose file whose variable is empty, says so rather than begin again beside all
+  it keeps.
 - **With PostgreSQL**, its directory holds what can be made again and the two keys, and those too can be given apart.
   The address holds a password, in a file only the server reads; with systemd it can be sealed as the key is:
   `systemd-creds encrypt --name=snmplens-database database.address /etc/credstore.encrypted/snmplens-database`, in the

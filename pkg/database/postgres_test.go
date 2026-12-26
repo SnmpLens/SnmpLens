@@ -7,6 +7,22 @@ import (
 	"testing"
 )
 
+// Two addresses that are called the same are taken for one place, which is not copied into
+// itself.
+func TestWhatADatabaseIsCalled(t *testing.T) {
+	for at, want := range map[string]string{
+		"postgres://u:p@db.example/x":                    "x on db.example:5432",
+		"postgres://u:p@db.example:5433/x?search_path=a": "x (a) on db.example:5433",
+		"postgres://u:p@[2001:db8::5]/x?search_path=b":   "x (b) on [2001:db8::5]:5432",
+		"postgres:///x?host=/var/run/postgresql&user=u":  "x on /var/run/postgresql",
+		"/var/lib/snmplens-server/snmplens.db":           "/var/lib/snmplens-server/snmplens.db",
+	} {
+		if is, err := Where(at); err != nil || is != want {
+			t.Errorf("%s is called %q, %v", at, is, err)
+		}
+	}
+}
+
 // What is said to a database that is on another computer is in TLS, and with one that proves
 // who it is, unless its address says otherwise.
 func TestAnotherComputersDatabaseIsSpokenToInTLS(t *testing.T) {

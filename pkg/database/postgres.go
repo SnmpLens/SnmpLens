@@ -97,10 +97,14 @@ func postgresAt(address string) (*pgx.ConnConfig, string, error) {
 	if err != nil {
 		return nil, "", fmt.Errorf("the database's address cannot be used: %w", withoutAddress(err))
 	}
-	at := fmt.Sprintf("%s on %s", config.Database, config.Host)
-	if config.Port != 0 && !strings.HasPrefix(config.Host, "/") {
-		at = fmt.Sprintf("%s on %s", config.Database, net.JoinHostPort(config.Host, fmt.Sprint(config.Port)))
+	name, at := config.Database, config.Host
+	if schema := config.RuntimeParams["search_path"]; schema != "" {
+		name += " (" + schema + ")" // two of them are two places
 	}
+	if config.Port != 0 && !strings.HasPrefix(at, "/") {
+		at = net.JoinHostPort(at, fmt.Sprint(config.Port))
+	}
+	at = name + " on " + at
 	if config.RuntimeParams["application_name"] == "" {
 		config.RuntimeParams["application_name"] = "SnmpLens"
 	}

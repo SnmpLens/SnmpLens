@@ -7,6 +7,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"slices"
 	"time"
 
 	"SnmpLens/internal/accounts"
@@ -55,8 +56,8 @@ func applied(db *database.DB) (map[string]int, error) {
 	for _, a := range steps {
 		had[a.Part] = max(had[a.Part], a.Version)
 	}
-	for _, p := range parts {
-		if had[p.Name] > len(p.Steps) {
+	for name, steps := range had {
+		if i := slices.IndexFunc(parts, func(p database.Part) bool { return p.Name == name }); i < 0 || steps > len(parts[i].Steps) {
 			return nil, fmt.Errorf("%s was brought up to date by a later version of SnmpLens than this one", db)
 		}
 	}
@@ -76,7 +77,11 @@ type Moved struct {
 }
 
 // fill has a database that holds no server hold the one of another, whichever kind each is.
-func fill(to, from *database.DB, told func(readings int64)) (m Moved, err error) {
+func fill(ctx context.Context, to, from *database.DB, told func(readings int64)) (m Moved, err error) {
+	// What a later version keeps there and this one knows nothing of would be left behind.
+	if _, err := applied(from); err != nil {
+		return m, err
+	}
 	if err := errors.Join(upToDate(from), upToDate(to)); err != nil {
 		return m, err
 	}
@@ -85,7 +90,7 @@ func fill(to, from *database.DB, told func(readings int64)) (m Moved, err error)
 		return m, err
 	}
 	defer kept.Close()
-	if err := from.Snapshot(func(r *database.Tx) error {
+	if err := from.Snapshot(ctx, func(r *database.Tx) error {
 		if err := to.In(func(tx *database.Tx) error {
 			if m.Rows, err = tx.Fill(r, storage.Readings...); err != nil {
 				return err
@@ -141,16 +146,29 @@ const InFile = "file"
 // which: address is a PostgreSQL server's, or InFile. What the one it worked from holds is
 // copied into it, unless apart says to leave each as it is.
 func (p Place) Use(ctx context.Context, address string, apart bool, told func(readings int64)) (at string, m Moved, err error) {
-	was, err := p.at("").address()
-	if err != nil {
-		return "", m, err
-	}
 	file := filepath.Join(p.Dir, DatabaseFile)
 	next := address
 	if address == InFile {
 		next = file
 	} else if !database.IsServer(address) {
 		return "", m, fmt.Errorf(`%q is no address of a database: it is postgres://USER@HOST:PORT/NAME, or "%s" for one in the directory`, address, InFile)
+	}
+	was := ""
+	if !apart {
+		// What it is given now, unless that is where it goes.
+		from := p
+		if address == p.Database {
+			from = p.at("")
+		}
+		var lost *notGiven
+		if was, err = from.address(); errors.As(err, &lost) {
+			if at, err := database.Where(next); err == nil && at == lost.was {
+				was = next // it is given again
+			}
+		}
+		if err != nil && was == "" {
+			return "", m, err
+		}
 	}
 	to, done, err := p.at(next).alone(ctx)
 	if err != nil {
@@ -162,14 +180,16 @@ func (p Place) Use(ctx context.Context, address string, apart bool, told func(re
 	if err != nil {
 		return at, m, err
 	}
-	wasAt, err := database.Where(was)
-	if err != nil {
-		return at, m, err
-	}
 	copied := false
-	if wasAt != at && !apart {
-		if m, copied, err = p.bring(ctx, was, to, taken, told); err != nil {
+	if !apart {
+		wasAt, err := database.Where(was)
+		if err != nil {
 			return at, m, err
+		}
+		if wasAt != at {
+			if m, copied, err = p.bring(ctx, was, to, taken, told); err != nil {
+				return at, m, err
+			}
 		}
 	}
 	// What it holds is of no use without the key it was sealed with.
@@ -292,7 +312,11 @@ func (p Place) bring(ctx context.Context, was string, to *database.DB, taken boo
 	case taken:
 		return m, false, fmt.Errorf("%w: %s, which the server works from, and %s", ErrBoth, from, to)
 	}
-	m, err = fill(to, from, told)
+	// The next one is of no use without them either, and a copy may take hours.
+	if _, err := p.Secrets(from); err != nil {
+		return m, false, err
+	}
+	m, err = fill(ctx, to, from, told)
 	return m, true, err
 }
 

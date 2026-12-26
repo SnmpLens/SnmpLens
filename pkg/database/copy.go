@@ -11,8 +11,8 @@ import (
 
 // Snapshot runs do on a database that had steps (Migrate) as it is at one instant, whatever
 // is written meanwhile: what is read of one table agrees with what is read of another.
-// Nothing is written in it.
-func (d *DB) Snapshot(do func(*Tx) error) error {
+// Nothing is written in it. Whatever do reads there ends with ctx.
+func (d *DB) Snapshot(ctx context.Context, do func(*Tx) error) (err error) {
 	if err := d.Answers(); err != nil {
 		return err
 	}
@@ -20,7 +20,12 @@ func (d *DB) Snapshot(do func(*Tx) error) error {
 	if d.kind == Postgres {
 		o.Isolation = sql.LevelRepeatableRead
 	}
-	tx, err := d.pool.BeginTx(context.Background(), &o)
+	defer func() {
+		if err != nil && ctx.Err() != nil {
+			err = ctx.Err() // and not what became of a question that was cut short
+		}
+	}()
+	tx, err := d.pool.BeginTx(ctx, &o)
 	if err != nil {
 		return d.told(err)
 	}

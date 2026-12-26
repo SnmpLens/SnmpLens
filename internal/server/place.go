@@ -2,6 +2,7 @@ package server
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -11,6 +12,7 @@ import (
 
 	"SnmpLens/internal/team"
 	"SnmpLens/pkg/database"
+	"SnmpLens/pkg/datadir"
 	"SnmpLens/pkg/dirlock"
 )
 
@@ -28,8 +30,10 @@ type Place struct {
 	// else the directory's.
 	Key string
 	// Given are the credentials of the service, by name, for a command that is run beside
-	// it: the service itself reads them where systemd puts them.
+	// it: the service itself reads them where systemd puts them. Shut says of the others why
+	// this computer does not open them.
 	Given map[string][]byte
+	Shut  map[string]error
 	// Certificate and CertificateKey are the files of the certificate it shows, "" for
 	// those of the directory.
 	Certificate, CertificateKey string
@@ -51,6 +55,8 @@ const (
 	ListenFile = "server.address"
 	// SecretsKeyFile is the key its identifiers are sealed with.
 	SecretsKeyFile = "secrets.key"
+	// GivenFile says what the server was given apart when it last started.
+	GivenFile = "server.given"
 )
 
 // What systemd hands the service when it has it (LoadCredentialEncrypted=), sealed by the
@@ -67,8 +73,8 @@ var Credentials = []string{KeyCredential, KeyBeforeCredential, AddressCredential
 
 // given is a credential, and where it is: nil when there is none of that name.
 func (p Place) given(name string) (value []byte, in string, err error) {
-	if value, ok := p.Given[name]; ok {
-		return value, "the credential " + name, nil
+	if value, ok := p.Given[name]; ok || p.Shut[name] != nil {
+		return value, "the credential " + name, p.Shut[name]
 	}
 	dir := os.Getenv("CREDENTIALS_DIRECTORY")
 	if dir == "" {
@@ -98,7 +104,7 @@ func (p Place) addressAsIs() (string, error) {
 	if raw == nil && err == nil {
 		in = filepath.Join(p.Dir, AddressFile)
 		if raw, err = os.ReadFile(in); errors.Is(err, fs.ErrNotExist) {
-			return filepath.Join(p.Dir, DatabaseFile), nil
+			return p.ownDatabase()
 		}
 	}
 	if err != nil {
@@ -109,6 +115,71 @@ func (p Place) addressAsIs() (string, error) {
 		return "", fmt.Errorf("%s holds no address of a database: it is postgres://USER:PASSWORD@HOST:PORT/NAME, on one line", in)
 	}
 	return at, nil
+}
+
+// ownDatabase is the one of the directory, for a server that is told of no other. When it was
+// told of one the last time, it would begin again beside all it keeps.
+func (p Place) ownDatabase() (string, error) {
+	at := filepath.Join(p.Dir, DatabaseFile)
+	was := p.givenLast().Database
+	if was == "" {
+		return at, nil
+	}
+	if _, err := os.Stat(at); err == nil {
+		return at, nil // it came back to it (Use)
+	}
+	return "", &notGiven{p.Dir, was}
+}
+
+// notGiven is a server that is not told any more where the database it works from is.
+type notGiven struct{ dir, was string }
+
+func (e *notGiven) Error() string {
+	return fmt.Sprintf("the server of %s works from %s, whose address it was given when it last started and is not any more: give it again, or delete %s for one that begins with nothing", e.dir, e.was, filepath.Join(e.dir, GivenFile))
+}
+
+// givenApart is what a server was given that its directory does not hold.
+type givenApart struct {
+	// Database is the one it works from, without the password to it.
+	Database string `json:"database,omitempty"`
+	// Key is where the key of its identifiers is.
+	Key string `json:"key,omitempty"`
+}
+
+// givenLast is what the server was given when it last started.
+func (p Place) givenLast() (was givenApart) {
+	if raw, err := os.ReadFile(filepath.Join(p.Dir, GivenFile)); err == nil {
+		_ = json.Unmarshal(raw, &was)
+	}
+	return was
+}
+
+// remember writes down what this server was given, for the next start and for the commands
+// that are run beside it.
+func (p Place) remember(db *database.DB) error {
+	var is givenApart
+	if p.AddressGiven() != "" {
+		is.Database = db.String()
+	}
+	if key, ours, err := p.key(); err != nil {
+		return err
+	} else if !ours {
+		if is.Key, err = filepath.Abs(key.in); err != nil {
+			return err
+		}
+	}
+	path := filepath.Join(p.Dir, GivenFile)
+	if is == (givenApart{}) {
+		if err := os.Remove(path); !errors.Is(err, fs.ErrNotExist) {
+			return err
+		}
+		return nil
+	}
+	raw, err := json.MarshalIndent(is, "", "  ")
+	if err != nil {
+		return err
+	}
+	return datadir.Write(path, append(raw, '\n'))
 }
 
 // AddressGiven says where the address of the database is given, which then comes before the

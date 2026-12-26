@@ -191,7 +191,11 @@ func (s *Server) open(p Place, undo *[]func()) (secrets.Store, error) {
 	if s.id, err = values.Once("server id", newID); err != nil {
 		return nil, err
 	}
-	return p.Secrets(db)
+	store, err := p.Secrets(db)
+	if err != nil {
+		return nil, err
+	}
+	return store, p.remember(db)
 }
 
 // OpenLibrary is the files a team shares, with those that come with this version of SnmpLens.

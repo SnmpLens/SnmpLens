@@ -18,7 +18,10 @@ func InstallServer(string, string, []string, func(string) error, func() error) e
 func UninstallServer(bool, []string) error { return ErrServerByHand }
 
 // ServerCredentials are none: systemd gives them.
-func ServerCredentials([]string) (map[string][]byte, error) { return nil, nil }
+func ServerCredentials([]string) (map[string][]byte, map[string]error) { return nil, nil }
+
+// SetAside is refused: see InstallServer.
+func SetAside([]string, []string) error { return ErrServerByHand }
 
 // SealServerKey is refused: see InstallServer.
 func SealServerKey(Sealing) (bool, error) { return false, ErrServerByHand }

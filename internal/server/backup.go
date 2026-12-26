@@ -87,7 +87,7 @@ func (p Place) Backup(ctx context.Context, to io.Writer, in, passphrase string, 
 	}
 	for _, name := range backedUp {
 		if files[name] != "" {
-			if err := addFile(all, name, files[name]); err != nil {
+			if err := addFile(ctx, all, name, files[name]); err != nil {
 				return m, err
 			}
 		}
@@ -101,7 +101,7 @@ func (p Place) Backup(ctx context.Context, to io.Writer, in, passphrase string, 
 	return m, p.Wrote(db, didBackup, in)
 }
 
-func addFile(to *tar.Writer, name, path string) error {
+func addFile(ctx context.Context, to *tar.Writer, name, path string) error {
 	f, err := os.Open(path)
 	if err != nil {
 		return err
@@ -111,7 +111,20 @@ func addFile(to *tar.Writer, name, path string) error {
 	if err != nil {
 		return err
 	}
-	return addTo(to, name, at.Size(), f)
+	return addTo(to, name, at.Size(), until{ctx, f})
+}
+
+// until is what is read for as long as nobody stops it.
+type until struct {
+	ctx context.Context
+	io.Reader
+}
+
+func (u until) Read(b []byte) (int, error) {
+	if err := u.ctx.Err(); err != nil {
+		return 0, err
+	}
+	return u.Reader.Read(b)
 }
 
 func addTo(to *tar.Writer, name string, size int64, from io.Reader) error {
@@ -150,28 +163,35 @@ func whole(db *database.DB) (map[string]int, error) {
 // keyOf is the key of the identifiers a database keeps, as its file writes it, nil when it
 // keeps none.
 func (p Place) keyOf(db *database.DB) ([]byte, error) {
-	if n, err := secrets.Sealed(db); err != nil || n == 0 {
+	n, err := secrets.Sealed(db)
+	if err != nil || n == 0 {
 		return nil, err
 	}
-	key, _, err := p.key()
+	// One that was given since the server started takes the place of the one it has when it
+	// starts again.
+	keys, unread := p.keys()
+	key, err := sealedWith(db, keys...)
 	if err != nil {
 		return nil, err
 	}
-	// One that was given since the server started takes the place of this one when it starts
-	// again.
-	for _, key := range append([]keyAt{key}, p.keysBefore()...) {
-		if opens(db, key.is) {
-			return asFile(key.is), nil
-		}
+	if key != nil {
+		return asFile(key.is), nil
 	}
-	return nil, fmt.Errorf("the key in %s does not open the database: %w", key.in, secrets.ErrOtherKey)
+	is, ours, err := p.key()
+	if ours && errors.Is(err, fs.ErrNotExist) {
+		err = p.withoutKey(n, is.in)
+	}
+	if err != nil {
+		return nil, err
+	}
+	return nil, errors.Join(fmt.Errorf("the key in %s does not open the database: %w", is.in, secrets.ErrOtherKey), unread)
 }
 
 // copyOut writes a database into a file as it is at one instant, of the version it is of: a
 // server of an earlier one may be running on it.
 func (p Place) copyOut(ctx context.Context, db *database.DB, had map[string]int, path string, readings bool) (m Moved, err error) {
 	if db.Kind() == database.SQLite && readings {
-		return m, db.CopyTo(path)
+		return m, db.CopyTo(ctx, path)
 	}
 	to, err := p.at(path).Open(ctx)
 	if err != nil {
@@ -181,7 +201,7 @@ func (p Place) copyOut(ctx context.Context, db *database.DB, had map[string]int,
 	if err := asIn(had, to); err != nil {
 		return m, err
 	}
-	return m, db.Snapshot(func(r *database.Tx) error {
+	return m, db.Snapshot(ctx, func(r *database.Tx) error {
 		if err := to.In(func(tx *database.Tx) (err error) {
 			m.Rows, err = tx.Fill(r, storage.Readings...)
 			return err
@@ -238,7 +258,7 @@ func (p Place) Restore(ctx context.Context, from io.Reader, passphrase string, t
 	}
 	defer os.RemoveAll(dir)
 	copied := filepath.Join(dir, DatabaseFile)
-	small, err := unpack(content, copied)
+	small, err := unpack(until{ctx, content}, copied)
 	if err != nil {
 		return r, err
 	}
@@ -256,7 +276,7 @@ func (p Place) Restore(ctx context.Context, from io.Reader, passphrase string, t
 			return r, err
 		}
 		defer was.Close()
-		if r.Moved, err = fill(to, was, told); err != nil {
+		if r.Moved, err = fill(ctx, to, was, told); err != nil {
 			return r, err
 		}
 	}
@@ -317,6 +337,9 @@ func (p Place) bringUp(ctx context.Context, path string, key []byte, made string
 		return err
 	}
 	defer db.Close()
+	if _, err := applied(db); err != nil {
+		return err
+	}
 	if yes, err := serves(db); err != nil {
 		return err
 	} else if !yes {
@@ -333,17 +356,29 @@ func (p Place) bringUp(ctx context.Context, path string, key []byte, made string
 	if err != nil {
 		return err
 	}
-	own, ours, err := p.key()
-	if errors.Is(err, fs.ErrNotExist) && ours {
-		return writeKey(own.in, theirs.is)
-	} else if err != nil {
-		return err
-	}
-	if bytes.Equal(own.is, theirs.is) {
-		return nil
-	}
-	_, err = secrets.Reseal(db, theirs.is, own.is)
+	_, err = p.goOnFrom(db, theirs)
 	return err
+}
+
+// KeyOf is the key in a backup, for Place.TakeKey. It comes first there, so one that is
+// damaged further on has it still.
+func KeyOf(from io.Reader, passphrase string) (key []byte, head backup.StreamHead, err error) {
+	content, head, err := backup.Unseal(from, passphrase)
+	if err != nil {
+		return nil, head, err
+	}
+	zipped, err := gzip.NewReader(content)
+	if err != nil {
+		return nil, head, err
+	}
+	all := tar.NewReader(zipped)
+	if h, err := all.Next(); err != nil {
+		return nil, head, err
+	} else if h.Name != SecretsKeyFile {
+		return nil, head, errors.New("it holds no key: its server kept no identifiers")
+	}
+	key, err = io.ReadAll(io.LimitReader(all, 1<<10))
+	return key, head, err
 }
 
 // takeCertificate has the server show the certificate of a backup, unless it was given one

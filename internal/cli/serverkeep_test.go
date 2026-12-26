@@ -158,11 +158,21 @@ func TestAServerIsGivenAnotherDatabase(t *testing.T) {
 
 func TestTheKeyFromTheCommandLine(t *testing.T) {
 	dir := withAlice(t)
-	if code, out, errs := command("", true, "key", "forget", "--data-dir", dir); code != 0 || !strings.Contains(out, "nothing to forget") {
+	if code, out, errs := command("", true, "key", "forget", "--data-dir", dir); code != 0 || !strings.Contains(out, "keeps no identifiers") {
 		t.Errorf("%d, %q, %q", code, out, errs)
 	}
 	if code, out, errs := command("", true, "key", "change", "--data-dir", dir); code != 0 || !strings.Contains(out, server.SecretsKeyFile+".old") {
 		t.Errorf("%d, %q, %q", code, out, errs)
+	}
+	file := filepath.Join(t.TempDir(), "backup")
+	if code, _, errs := command("a passphrase that is long\n", false, "backup", file, "--password-stdin", "--data-dir", dir); code != 0 {
+		t.Fatal(errs)
+	}
+	if code, _, errs := command("another that is long\n", false, "key", "restore", file, "--password-stdin", "--data-dir", dir); code != 1 || !strings.Contains(errs, "passphrase") {
+		t.Errorf("%d, %q", code, errs)
+	}
+	if code, _, errs := command("a passphrase that is long\n", false, "key", "restore", file, "--password-stdin", "--data-dir", dir); code != 1 || !strings.Contains(errs, "holds no key") {
+		t.Errorf("the backup of a server that keeps no identifiers: %d, %q", code, errs)
 	}
 	given := filepath.Join(t.TempDir(), "given")
 	if err := os.WriteFile(given, server.NewKeyFile(), 0o600); err != nil {
@@ -172,7 +182,7 @@ func TestTheKeyFromTheCommandLine(t *testing.T) {
 	if code, _, errs := command("", true, "key", "change", "--data-dir", dir); code != 1 || !strings.Contains(errs, given+".old") {
 		t.Errorf("one that is given: %d, %q", code, errs)
 	}
-	if said := did(t, bookOf(t, dir)); !slices.Equal(said, []string{"account.add alice: admin"}) {
+	if said := did(t, bookOf(t, dir)); !slices.Equal(said, []string{"account.add alice: admin", "server.backup " + file}) {
 		t.Errorf("the record says %q", said)
 	}
 }

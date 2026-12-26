@@ -151,8 +151,10 @@ func UninstallServer(purge bool, credentials []string) error {
 		return err
 	}
 	for _, name := range credentials {
-		if err := os.Remove(filepath.Join(credstore, name)); err != nil && !errors.Is(err, fs.ErrNotExist) {
-			return err
+		for _, name := range []string{name, name + setAside} {
+			if err := os.Remove(filepath.Join(credstore, name)); err != nil && !errors.Is(err, fs.ErrNotExist) {
+				return err
+			}
 		}
 	}
 	return removeUser(serverUser)

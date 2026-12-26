@@ -60,7 +60,7 @@ func TestADatabaseIsFilledFromAnother(t *testing.T) {
 				must(t, err)
 
 				var rows int64
-				must(t, from.Snapshot(func(r *database.Tx) error {
+				must(t, from.Snapshot(t.Context(), func(r *database.Tx) error {
 					// A browser's database has one connection, and nothing is written beside it.
 					if runtime.GOOS != "js" {
 						if _, err := from.Exec(`INSERT INTO b_owners (name, fields) VALUES ('later', '{}')`); err != nil {

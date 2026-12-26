@@ -96,7 +96,10 @@ What it keeps. The server is stopped for these, but for database and backup:
   SnmpLens server key seal           have systemd keep that key, sealed with
                                      this computer's TPM when it has one (as
                                      root, for the one installed)
-  SnmpLens server key forget         when the key is lost: forget the
+  SnmpLens server key restore FILE   when that key is lost, as one a TPM sealed is
+                                     once the TPM is replaced or reset: have the
+                                     one of a backup back, and nothing else of it
+  SnmpLens server key forget         when no backup has it: forget the
                                      identifiers, which are to be typed again
 
 A password or a passphrase, that of the first account included, is made here
@@ -168,6 +171,7 @@ var serverCommands = map[string]struct {
 	"database use":  {[]string{"no-copy", "password-stdin"}, aDatabase, (*serverCommand).databaseUse},
 	"key change":    {nil, "", (*serverCommand).keyChange},
 	"key seal":      {nil, "", (*serverCommand).keySeal},
+	"key restore":   {[]string{"password-stdin"}, aFile, (*serverCommand).keyRestore},
 	"key forget":    {nil, "", (*serverCommand).keyForget},
 	"backup":        {[]string{"without-readings", "password-stdin"}, aFile, (*serverCommand).backup},
 	"restore":       {[]string{"password-stdin"}, aFile, (*serverCommand).restore},
@@ -378,11 +382,33 @@ func (c *serverCommand) where() (p server.Place, err error) {
 		}
 	}
 	if dir == service && sysvc.IsElevated() {
-		if p.Given, err = sysvc.ServerCredentials(server.Credentials); err != nil {
-			return p, err
-		}
+		p.Given, p.Shut = credentials()
 	}
 	return p, nil
+}
+
+// credentials are those of the service this computer runs, with what to do about those it
+// does not open.
+func credentials() (given map[string][]byte, shut map[string]error) {
+	given, shut = sysvc.ServerCredentials(server.Credentials)
+	for name, why := range shut {
+		do := "SnmpLens server key restore has the one of a backup back, and key forget gives up the identifiers, which are then typed again"
+		if name == server.AddressCredential {
+			do = "seal the address again, or delete that file, and run SnmpLens server install"
+		}
+		shut[name] = fmt.Errorf("%w. If its TPM was replaced or reset, it never will: %s", why, do)
+	}
+	return given, shut
+}
+
+// unopened is the first of those credentials, nil for none.
+func unopened(shut map[string]error) error {
+	for _, name := range server.Credentials {
+		if shut[name] != nil {
+			return shut[name]
+		}
+	}
+	return nil
 }
 
 // secretIn is what a file holds, on one line.
@@ -539,13 +565,18 @@ func (c *serverCommand) install(string) error {
 	if err != nil {
 		return err
 	}
+	var given map[string][]byte
+	if sysvc.IsElevated() {
+		var shut map[string]error
+		given, shut = credentials()
+		if err := unopened(shut); err != nil {
+			return err // systemd would not start it
+		}
+	}
 	var print string
 	// The unit says where everything is, and not the environment of whoever installs it.
 	err = sysvc.InstallServer(exe, c.listen, server.Credentials, func(dir string) (err error) {
-		p := server.Place{Dir: dir, Version: updater.Version, By: whoRuns()}
-		if p.Given, err = sysvc.ServerCredentials(server.Credentials); err != nil {
-			return err
-		}
+		p := server.Place{Dir: dir, Given: given, Version: updater.Version, By: whoRuns()}
 		if err := c.first(p); err != nil {
 			return err
 		}
@@ -589,7 +620,8 @@ func (c *serverCommand) check(string) error {
 	}
 	at, until, err := answers(p)
 	if err != nil {
-		return err
+		// Without one it asks for, systemd does not start it.
+		return cmp.Or(unopened(p.Shut), err)
 	}
 	fmt.Fprintf(c.out, "The server answers on %s, and its certificate is good until %s.\n", at, until.Local().Format(time.DateOnly))
 	return nil

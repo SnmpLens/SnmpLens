@@ -1,6 +1,7 @@
 package storage
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"os"
@@ -18,7 +19,7 @@ func (s *Storage) SnapshotTo(path string) error {
 		return err
 	}
 	s.flushBatch()
-	if err := s.db.CopyTo(path); err != nil {
+	if err := s.db.CopyTo(context.Background(), path); err != nil {
 		return fmt.Errorf("copy the monitoring database: %w", err)
 	}
 	return nil

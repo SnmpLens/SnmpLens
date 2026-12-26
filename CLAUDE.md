@@ -993,9 +993,12 @@ by the computer's TPM (`server key seal`). Another key in the place of one is al
 the identifiers sealed with the one before and seals them again, so a change stopped anywhere is ended by a start, and
 the key before goes only once systemd is seen to have given the new one. The server's unit asks for what is sealed and
 for nothing else (`passCredentials`, a drop-in): one that asks does not start where systemd can give nothing. An
-identifier that cannot be opened is an error and never an empty one, which would be asked of a device. A backup
-(`server backup`, a tar sealed whole under a passphrase) is the database as a file whatever it is, taken from one instant
-while the server runs, with the key and the certificate; it comes back in either kind, in this version or a later one.
+identifier that cannot be opened is an error and never an empty one, which would be asked of a device. A TPM that was
+replaced or reset opens nothing it sealed: only what needs that credential fails (`Place.Shut`), `key restore` has the
+key of a backup back and `key forget` gives the identifiers up, each tried before anything is changed, and neither while
+a key that is there cannot be read, which is not a lost one. A backup (`server backup`, a tar sealed whole under a
+passphrase) is the database as a file whatever it is, taken from one instant while the server runs, with the key and the
+certificate; it comes back in either kind, in this version or a later one.
 
 **The files a team shares** (`internal/library`, `teamfiles.go`). The server names nothing and needs no MIB: it keeps
 them, and every window has a copy of them all in folders laid out as its own, so what reads one reads the folder, and a

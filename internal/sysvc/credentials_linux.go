@@ -12,6 +12,8 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+
+	"SnmpLens/pkg/datadir"
 )
 
 // systemd gives a service what is sealed with what only this computer has: its TPM when it
@@ -24,6 +26,8 @@ import (
 const (
 	credstore         = "/etc/credstore.encrypted"
 	serverCredentials = serverUnitPath + ".d/snmplens-credentials.conf"
+	// setAside is after the name of one that is no longer asked for.
+	setAside = ".lost"
 )
 
 // passed is what tells systemd to give what a directory holds under some names, "" when it
@@ -79,7 +83,9 @@ func systemdCreds(in []byte, args ...string) ([]byte, error) {
 	if err := cmd.Run(); errors.Is(err, exec.ErrNotFound) {
 		return nil, errors.New("this computer's systemd keeps no credentials: that begins with systemd 250")
 	} else if err != nil {
-		return nil, fmt.Errorf("systemd-creds %s: %v: %s", args[0], err, strings.TrimSpace(errs.String()))
+		// Its last line says why. The library of the TPM says much before it.
+		said := strings.Split(strings.TrimSpace(errs.String()), "\n")
+		return nil, fmt.Errorf("systemd-creds %s: %v: %s", args[0], err, strings.TrimRight(said[len(said)-1], "."))
 	}
 	return out.Bytes(), nil
 }
@@ -92,7 +98,11 @@ func credential(name string) ([]byte, error) {
 	} else if err != nil {
 		return nil, err
 	}
-	return systemdCreds(nil, "decrypt", "--name="+name, path, "-")
+	value, err := systemdCreds(nil, "decrypt", "--name="+name, path, "-")
+	if err != nil {
+		return nil, fmt.Errorf("%s is sealed, and this computer does not open it: %w", path, err)
+	}
+	return value, nil
 }
 
 // seal keeps one, once systemd is seen to give it to a service of the server's account.
@@ -113,23 +123,44 @@ func seal(name string, value []byte) error {
 	if back, err := cmd.Output(); err != nil || !bytes.Equal(back, value) {
 		return fmt.Errorf("systemd seals a credential here and does not give it to a service, as in some containers: the server would not start with it, and nothing is changed (%v)", err)
 	}
-	return os.Rename(next, path)
+	if err := os.Rename(next, path); err != nil {
+		return err
+	}
+	// On the disk for good: what is sealed with the key in it next may be on another
+	// computer, which goes on when the power of this one is cut.
+	f, err := os.Open(path)
+	if err == nil {
+		err = errors.Join(f.Sync(), f.Close())
+	}
+	datadir.SyncDir(credstore)
+	return err
 }
 
 // ServerCredentials are those of the server's service that there are, opened: what root runs
-// beside it is to work from the same database, with the same key.
-func ServerCredentials(names []string) (map[string][]byte, error) {
-	given := map[string][]byte{}
+// beside it is to work from the same database, with the same key. shut says why this computer
+// does not open the others: its TPM was changed or reset, or its disk is another's.
+func ServerCredentials(names []string) (given map[string][]byte, shut map[string]error) {
+	given, shut = map[string][]byte{}, map[string]error{}
 	for _, name := range names {
-		value, err := credential(name)
-		if err != nil {
-			return nil, err
-		}
-		if value != nil {
+		if value, err := credential(name); err != nil {
+			shut[name] = err
+		} else if value != nil {
 			given[name] = value
 		}
 	}
-	return given, nil
+	return given, shut
+}
+
+// SetAside has the server's service ask no longer for some of names, which this computer does
+// not open. They are kept under another name, for whoever finds that TPM again.
+func SetAside(some, names []string) error {
+	for _, name := range some {
+		path := filepath.Join(credstore, name)
+		if err := os.Rename(path, path+setAside); err != nil {
+			return err
+		}
+	}
+	return passCredentials(names)
 }
 
 // given says whether systemd has given the server that runs what it keeps sealed under a

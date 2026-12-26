@@ -24,7 +24,8 @@ import (
 
 // --- What an AI agent reads of the supervision -------------------------------
 //
-// The journal and the sessions are the supervision's: the system service's when
+// The journal and the sessions are the supervision's: the server's for a team's
+// window, the system service's when
 // the window would drive it, else the one running on this directory, the
 // window's own or --headless, which answers on internal/localctl. With none
 // running there is nothing to ask, and the agent is told so rather than given
@@ -66,6 +67,12 @@ var (
 // supervised asks the running supervision, and gives up with ctx.
 func supervised[T any](ctx context.Context, r *AgentReader, ask func(agentSupervision) (T, error)) (T, error) {
 	var none T
+	if t := r.a.team; t != nil {
+		// Its connection is every question's, and is not closed under the others.
+		c := t.theServer()
+		v, err := inTime(ctx, errSupervisionSlow, func() (T, error) { return ask(c) })
+		return whole(c, v, err)
+	}
 	c, err := r.dialSupervision()
 	if err != nil {
 		return none, err
@@ -80,9 +87,15 @@ func supervised[T any](ctx context.Context, r *AgentReader, ask func(agentSuperv
 		}
 		return none, ctx.Err()
 	}
+	return whole(c, v, err)
+}
+
+// whole is what c answered, or that it went meanwhile: a call with no error to
+// return then gave nothing instead.
+func whole[T any](c *remote.Client, v T, err error) (T, error) {
+	var none T
 	select {
 	case <-c.Done():
-		// A call with no error to return gave nothing instead.
 		return none, errSupervisionLost
 	default:
 	}
@@ -107,7 +120,7 @@ func (r *AgentReader) dialSupervision() (*remote.Client, error) {
 			why = ErrOtherVersion
 		}
 	}
-	conn, err := localctl.Dial(r.dir, dialTimeout)
+	conn, err := localctl.Dial(r.a.dataDir, dialTimeout)
 	if errors.Is(err, localctl.ErrNone) {
 		return nil, why
 	}
@@ -130,7 +143,7 @@ func (r *AgentReader) dialSupervision() (*remote.Client, error) {
 // given with --data-dir, has nothing to do with it.
 func (r *AgentReader) isDefaultDir() bool {
 	dir, err := datadir.Default()
-	return err == nil && filepath.Clean(r.dir) == dir
+	return err == nil && filepath.Clean(r.a.dataDir) == dir
 }
 
 // granted are the devices a question is about: the one named, or all.
@@ -391,15 +404,12 @@ func (r *AgentReader) SessionHistory(ctx context.Context, session, device string
 		}
 		if h.To.IsZero() {
 			h.To = time.Now()
-			last, err := s.MonitorLoadSessionData(h.Session.ID, 1)
+			last, err := r.lastReading(ctx, s, h.Session.ID)
 			if err != nil {
 				return h, err
 			}
-			if len(last) > 0 {
-				if at, err := time.Parse(time.RFC3339, last[0].Timestamp); err == nil {
-					// A reading of this very instant is in the period.
-					h.To = at.Add(time.Second)
-				}
+			if !last.IsZero() {
+				h.To = last.Add(time.Second) // a reading of this very instant is in the period
 			}
 		}
 		if h.From.IsZero() {

@@ -189,57 +189,56 @@ type module struct {
 	Sources []string `json:"sources,omitempty" jsonschema:"the collections it can be fetched from in SnmpLens, by the person"`
 }
 
-func addTools(s *mcp.Server, r *app.AgentReader) {
-	t := tools{r}
-	add(s, r, tool[targetsIn, targetsOut]{
+func addTools(s *mcp.Server, rs *app.AgentReaders) {
+	add(s, rs, tool[targetsIn, targetsOut]{
 		name: "targets", title: "List the devices", device: true, // for a site, where they say they are
 		description: "The devices that can be queried, with their labels: no other can be reached. On a large network, look for those a question names, or keep one site or one group, rather than reading them all.",
 		asked:       func(in targetsIn) (string, string) { return "", asked(in.Search, in.Site, in.Group) },
-		run:         t.targets,
+		run:         tools.targets,
 	})
-	add(s, r, tool[getIn, getOut]{
+	add(s, rs, tool[getIn, getOut]{
 		name: "snmp_get", title: "Read objects", device: true,
 		description: "Reads the current value of given objects from a device (SNMP GET).",
 		asked:       func(in getIn) (string, string) { return in.Target, strings.Join(in.OIDs, " ") },
-		run:         t.get,
+		run:         tools.get,
 	})
-	add(s, r, tool[walkIn, walkOut]{
+	add(s, rs, tool[walkIn, walkOut]{
 		name: "snmp_walk", title: "Walk a subtree", device: true,
 		description: "Reads every object under an OID from a device, a page at a time. For a table, use snmp_table.",
 		asked:       func(in walkIn) (string, string) { return in.Target, in.OID },
-		run:         t.walk,
+		run:         tools.walk,
 	})
-	add(s, r, tool[tableIn, tableOut]{
+	add(s, rs, tool[tableIn, tableOut]{
 		name: "snmp_table", title: "Read a table", device: true,
 		description: "Reads a MIB table from a device as whole rows, the index decoded, a page at a time. Name the columns wanted when the table has many.",
 		asked: func(in tableIn) (string, string) {
 			return in.Target, strings.TrimSpace(in.Table + " " + strings.Join(in.Columns, " "))
 		},
-		run: t.table,
+		run: tools.table,
 	})
-	add(s, r, tool[describeIn, object]{
+	add(s, rs, tool[describeIn, object]{
 		name: "mib_describe", title: "Describe an object",
 		description: "What the loaded MIBs say of an object: its type, access, units, enumeration, description, and what is below it. Asks no device.",
 		asked:       func(in describeIn) (string, string) { return "", in.Object },
-		run:         t.describe,
+		run:         tools.describe,
 	})
-	add(s, r, tool[searchIn, searchOut]{
+	add(s, rs, tool[searchIn, searchOut]{
 		name: "mib_search", title: "Search the objects",
 		description: "Finds objects of the loaded MIBs by words in their names and descriptions. Asks no device.",
 		asked:       func(in searchIn) (string, string) { return "", in.Text },
-		run:         t.search,
+		run:         tools.search,
 	})
-	add(s, r, tool[modulesIn, modulesOut]{
+	add(s, rs, tool[modulesIn, modulesOut]{
 		name: "mib_find_module", title: "Find a MIB module",
 		description: "Which MIB modules define an OID or bear a name, loaded or not: for an OID that comes back without a name, it says which module would name it. Asks no device and fetches nothing; the person adds a module in SnmpLens, MIB > Library.",
 		asked:       func(in modulesIn) (string, string) { return "", in.Query },
-		run:         t.modules,
+		run:         tools.modules,
 	})
-	addSurvey(s, r)
-	addPlaces(s, r)
-	addMap(s, r)
-	addProblems(s, r)
-	addSupervisionTools(s, r)
+	addSurvey(s, rs)
+	addPlaces(s, rs)
+	addMap(s, rs)
+	addProblems(s, rs)
+	addSupervisionTools(s, rs)
 }
 
 type tools struct{ r *app.AgentReader }

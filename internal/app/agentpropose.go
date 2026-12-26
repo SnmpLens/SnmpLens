@@ -38,7 +38,7 @@ func (r *AgentReader) MibFile(ctx context.Context, file string) (MibText, error)
 	// The editor's text is filed under a name, never a path: the MIB folder's
 	// file, or one not saved yet.
 	if _, err := MibFileName(name); err == nil {
-		draft, err := os.ReadFile(filepath.Join(r.dir, mibDraftDirName, name+".draft"))
+		draft, err := os.ReadFile(filepath.Join(r.a.filesDir(), mibDraftDirName, name+".draft"))
 		if err == nil && len(draft) > 0 {
 			return MibText{File: name, Text: lines(string(draft)), Unsaved: true}, nil
 		}

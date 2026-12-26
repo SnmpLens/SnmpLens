@@ -331,11 +331,13 @@ type Link struct {
 	ended chan struct{}
 }
 
-// Open begins to connect to s, and goes on until Close.
+// Open begins to connect to s, and goes on until Close, after which it can be opened again.
 func (l *Link) Open(s Server) {
 	ctx, stop := context.WithCancel(context.Background())
-	l.at, l.stop, l.ended, l.wake = s, stop, make(chan struct{}), make(chan struct{}, 1)
-	l.state.Since = time.Now()
+	l.mu.Lock()
+	l.at, l.state = s, State{Since: time.Now()}
+	l.mu.Unlock()
+	l.stop, l.ended, l.wake = stop, make(chan struct{}), make(chan struct{}, 1)
 	go func() {
 		defer close(l.ended)
 		l.run(ctx)

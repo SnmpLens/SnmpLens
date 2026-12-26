@@ -93,6 +93,7 @@ func (l *Lifecycle) OwnPassword(was, is string) error {
 	}
 	// What this window came in by is worth nothing any more.
 	l.a.team.link.ComeBackBy(w.Token)
+	go l.a.team.settleAgent(w.Person) // nor is what their agent does
 	return nil
 }
 

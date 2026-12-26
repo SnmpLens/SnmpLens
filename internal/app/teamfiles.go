@@ -120,11 +120,7 @@ const (
 func newTeamFiles(dir string, owner filesOwner, changed func([]library.Kind)) *teamFiles {
 	c := &teamFiles{dir: dir, owner: owner, changed: changed, sums: map[string]string{}, settled: make(chan struct{})}
 	c.ctx, c.stop = context.WithCancel(context.Background())
-	var list library.List
-	raw, err := os.ReadFile(filepath.Join(dir, copyFile))
-	if err == nil {
-		err = json.Unmarshal(raw, &list)
-	}
+	list, err := c.read()
 	if err != nil {
 		if !errors.Is(err, fs.ErrNotExist) {
 			log.Printf("server: what the copy of its files holds is not known, and all of them are looked at again: %v", err)
@@ -133,6 +129,26 @@ func newTeamFiles(dir string, owner filesOwner, changed func([]library.Kind)) *t
 	}
 	c.has = copiedOf(list)
 	return c
+}
+
+// read is what the copy says it holds.
+func (c *teamFiles) read() (list library.List, err error) {
+	raw, err := os.ReadFile(filepath.Join(c.dir, copyFile))
+	if err == nil {
+		err = json.Unmarshal(raw, &list)
+	}
+	return list, err
+}
+
+// reread reads it again, for a process that only reads a copy: another one keeps it.
+func (c *teamFiles) reread() {
+	list, err := c.read()
+	if err != nil {
+		return // what it held is still there
+	}
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.has = copiedOf(list)
 }
 
 // none says that nothing of the server's was ever copied here.

@@ -491,9 +491,10 @@ func (b *Book) SignIn(a Account, from, place string, keep bool) (token string, t
 	return b.signIn(a, Token{From: from, Place: place, Kept: keep})
 }
 
-// SignInAgent gives a computer what the AI agent of a, who is there, comes in with.
-func (b *Book) SignInAgent(a Account, from, place string) (token string, t Token, err error) {
-	return b.signIn(a, Token{From: from, Place: place, Kept: true, Agent: true})
+// SignInAgent gives a computer what the AI agent of a, who is there, comes in with. keep is
+// whether that computer is one they stay signed in on.
+func (b *Book) SignInAgent(a Account, from, place string, keep bool) (token string, t Token, err error) {
+	return b.signIn(a, Token{From: from, Place: place, Kept: keep, Agent: true})
 }
 
 func (b *Book) signIn(a Account, as Token) (token string, t Token, err error) {

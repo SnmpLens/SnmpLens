@@ -119,6 +119,10 @@ func TrapUsersRef() string { return "traps/local/usm" }
 // several of, without a password.
 func ServerTokenRef() string { return "server/local/token" }
 
+// ServerAgentRef is what the AI agent of whoever works on that server from here comes to it
+// with: less than what the window does.
+func ServerAgentRef() string { return "server/local/agent" }
+
 // SettingsKeyRef is the key the renderer's settings blob is sealed with.
 //
 // The KEY lives here rather than the credentials themselves — the credentials

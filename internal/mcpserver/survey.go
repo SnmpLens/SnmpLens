@@ -81,9 +81,8 @@ type surveyed struct {
 	matched bool
 }
 
-func addSurvey(s *mcp.Server, r *app.AgentReader) {
-	t := tools{r}
-	add(s, r, tool[surveyIn, surveyOut]{
+func addSurvey(s *mcp.Server, rs *app.AgentReaders) {
+	add(s, rs, tool[surveyIn, surveyOut]{
 		name: "snmp_survey", title: "Ask several devices", device: true,
 		description: "Reads the same objects from several devices at once, keeping only the rows that match: which ports are down on every switch, which uptimes, which firmware. One call instead of one for each device.",
 		asked: func(in surveyIn) (string, string) {
@@ -93,7 +92,7 @@ func addSurvey(s *mcp.Server, r *app.AgentReader) {
 			}
 			return "", asked(strings.Join(in.Objects, " "), "on", who)
 		},
-		run: t.survey,
+		run: tools.survey,
 	})
 }
 

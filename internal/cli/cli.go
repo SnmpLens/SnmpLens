@@ -213,7 +213,9 @@ func mcpCommand(args []string, stdin *os.File, stderr io.Writer) int {
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
-	err = mcpserver.Serve(ctx, app.NewAgentReader(dir), updater.Version, *proposes, stdin, out)
+	readers := app.NewAgentReaders(dir)
+	defer readers.Close()
+	err = mcpserver.Serve(ctx, readers, updater.Version, *proposes, stdin, out)
 	if err != nil && ctx.Err() == nil {
 		fmt.Fprintln(stderr, "SnmpLens:", err)
 		return 1

@@ -6,8 +6,9 @@ import (
 	"testing"
 )
 
-func TestAStationIsFoundOnItsPort(t *testing.T) {
-	b := newBench(t)
+func TestAStationIsFoundOnItsPort(t *testing.T) { onBoth(t, testAStationIsFoundOnItsPort) }
+
+func testAStationIsFoundOnItsPort(t *testing.T, b *bench) {
 	core := b.catalyst.Target()
 	var all, one portMapOut
 	b.must("port_map", map[string]any{"switch": "Core switch", "used": true}, &all)

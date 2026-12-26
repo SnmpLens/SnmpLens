@@ -6,8 +6,9 @@ import (
 	"testing"
 )
 
-func TestTheMapIsOfTheGrantedDevices(t *testing.T) {
-	b := newBench(t)
+func TestTheMapIsOfTheGrantedDevices(t *testing.T) { onBoth(t, testTheMapIsOfTheGrantedDevices) }
+
+func testTheMapIsOfTheGrantedDevices(t *testing.T, b *bench) {
 	var out topologyOut
 	b.must("topology", nil, &out)
 	read := 0
@@ -40,8 +41,9 @@ func TestTheMapIsOfTheGrantedDevices(t *testing.T) {
 	}
 }
 
-func TestTheMapIsGivenWithItsLayers(t *testing.T) {
-	b := newBench(t)
+func TestTheMapIsGivenWithItsLayers(t *testing.T) { onBoth(t, testTheMapIsGivenWithItsLayers) }
+
+func testTheMapIsGivenWithItsLayers(t *testing.T, b *bench) {
 	var out topologyOut
 	b.must("topology", map[string]any{"layers": []string{"links", "vlans", "stp"}}, &out)
 	if len(out.VLANs) == 0 || len(out.Trees) == 0 {
@@ -76,7 +78,10 @@ func TestTheMapIsGivenWithItsLayers(t *testing.T) {
 }
 
 func TestADeviceThatDoesNotAnswerIsAProblemOfTheMap(t *testing.T) {
-	b := newBench(t)
+	onBoth(t, testADeviceThatDoesNotAnswerIsAProblemOfTheMap)
+}
+
+func testADeviceThatDoesNotAnswerIsAProblemOfTheMap(t *testing.T, b *bench) {
 	b.linux.Stop()
 	var out topologyOut
 	b.must("topology", nil, &out)
@@ -90,7 +95,10 @@ func TestADeviceThatDoesNotAnswerIsAProblemOfTheMap(t *testing.T) {
 }
 
 func TestAPathIsFollowedFromAGrantedDevice(t *testing.T) {
-	b := newBench(t)
+	onBoth(t, testAPathIsFollowedFromAGrantedDevice)
+}
+
+func testAPathIsFollowedFromAGrantedDevice(t *testing.T, b *bench) {
 	var out pathOut
 	b.must("network_path", map[string]any{"from": b.linux.Target(), "to": "203.0.113.9"}, &out)
 	if out.To != "203.0.113.9" || len(out.Hops) == 0 || len(out.Hops[0].Ways) == 0 || out.Hops[0].Ways[0].Route == "" || out.Reached == "" {

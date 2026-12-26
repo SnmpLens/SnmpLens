@@ -422,9 +422,9 @@ func (g *guest) OwnPassword(was, is string) (team.Welcome, error) {
 // that reads, and does nothing else (rights).
 func (g *guest) AgentCome() (string, error) {
 	g.v.mu.Lock()
-	account, from := g.v.account, g.v.token.From
+	account, by := g.v.account, g.v.token
 	g.v.mu.Unlock()
-	token, _, err := g.v.s.book.SignInAgent(account, from, g.v.from)
+	token, _, err := g.v.s.book.SignInAgent(account, by.From, g.v.from, by.Kept)
 	if err != nil {
 		return "", refusalOf(err)
 	}

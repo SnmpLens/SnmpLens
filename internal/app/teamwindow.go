@@ -126,6 +126,11 @@ type teamWindow struct {
 	// read be the last one taken.
 	writing, naming sync.Mutex
 	written         connection
+	// agents has one thing at a time become of the agent (teamagent.go).
+	agents sync.Mutex
+	// agent says that this is no window, but the process an AI agent asks: it comes in by a
+	// token of its own, and writes nothing here.
+	agent bool
 }
 
 // joinedText is a document put together, and what it was made of.
@@ -143,6 +148,10 @@ func newTeamWindow(a *App, at connection) *teamWindow {
 			return docs, err
 		},
 		Changed: func(keys []string) {
+			if t.agent {
+				return
+			}
+			t.dropTeamGrants(keys)
 			if slices.Contains(keys, settingsKey) {
 				t.named()
 			}
@@ -175,21 +184,27 @@ func newTeamWindow(a *App, at connection) *teamWindow {
 // open begins to connect, with what there is to come in with.
 func (t *teamWindow) open() {
 	t.mu.Lock()
-	at := t.at
+	keep := t.at.Keep
 	t.mu.Unlock()
-	s := team.Server{Address: at.Address, Trust: at.Trust, Known: true, User: at.User, Keep: at.Keep, From: computerName(), Dial: t.dial}
+	token := ""
 	if t.a.secrets != nil {
-		if token, err := t.a.secrets.Get(secrets.ServerTokenRef()); err != nil {
+		var err error
+		if token, err = t.a.secrets.Get(secrets.ServerTokenRef()); err != nil {
 			log.Printf("server: the way back in cannot be read, and the password is asked for: %v", err)
-		} else {
-			s.Token = token
 		}
-		if !at.Keep {
+		if !keep {
 			// Kept for the start that followed the signing in, and no other.
 			_ = t.a.secrets.Delete(secrets.ServerTokenRef())
 		}
 	}
-	t.link.Open(s)
+	t.openBy(token)
+}
+
+func (t *teamWindow) openBy(token string) {
+	t.mu.Lock()
+	at := t.at
+	t.mu.Unlock()
+	t.link.Open(team.Server{Address: at.Address, Trust: at.Trust, Known: true, User: at.User, Token: token, Keep: at.Keep, From: computerName(), Dial: t.dial})
 }
 
 func computerName() string {
@@ -211,7 +226,7 @@ func (t *teamWindow) keepToken(token string) {
 	t.mu.Lock()
 	keep := t.at.Keep
 	t.mu.Unlock()
-	if t.a.secrets == nil || !keep && token != "" {
+	if t.agent || t.a.secrets == nil || !keep && token != "" {
 		return
 	}
 	var err error
@@ -228,6 +243,12 @@ func (t *teamWindow) keepToken(token string) {
 // arrived is a new connection: it is the one everything goes through from now on, and
 // the documents are read again.
 func (t *teamWindow) arrived(ctx context.Context, c *remote.Client, w team.Welcome) error {
+	if t.agent {
+		t.mu.Lock()
+		t.client, t.own = c, nil
+		t.mu.Unlock()
+		return t.shared.Arrive(ctx)
+	}
 	t.mu.Lock()
 	t.client, t.own = c, nil
 	t.at.ID, t.at.Name, t.at.User = w.ID, w.Server, w.Name
@@ -237,6 +258,7 @@ func (t *teamWindow) arrived(ctx context.Context, c *remote.Client, w team.Welco
 	if t.a.teamFiles != nil {
 		t.a.teamFiles.wake()
 	}
+	go t.settleAgent(w.Person)
 	return t.shared.Arrive(ctx)
 }
 
@@ -674,6 +696,9 @@ func (s TeamState) May(least accounts.Role) bool { return !s.Joined || s.Role.Co
 // MayWrite says that they may write to a device.
 func (s TeamState) MayWrite() bool { return !s.Joined || s.Writes }
 
+// MayAgent says that they may have an AI agent read what they see.
+func (s TeamState) MayAgent() bool { return !s.Joined || s.Agent }
+
 // MayMibs says that they may change the MIBs.
 func (s TeamState) MayMibs() bool { return !s.Joined || s.Mibs }
 
@@ -759,6 +784,13 @@ func (l *Lifecycle) LeaveServer(ctx context.Context) error {
 			return err
 		}
 		t.settle(ctx)
+		if t.link.State().Connected {
+			t.agents.Lock()
+			if err := t.takeAgentBack(); err != nil {
+				log.Printf("server: what the agent came in with was not taken back: %v", err)
+			}
+			t.agents.Unlock()
+		}
 		ctx, cancel := context.WithTimeout(ctx, 3*time.Second)
 		defer cancel()
 		_ = t.Call(ctx, nil, "SignOut", nil)
@@ -770,6 +802,7 @@ func (l *Lifecycle) LeaveServer(ctx context.Context) error {
 	}
 	if l.a.secrets != nil {
 		_ = l.a.secrets.Delete(secrets.ServerTokenRef())
+		_ = l.a.secrets.Delete(secrets.ServerAgentRef())
 	}
 	return nil
 }

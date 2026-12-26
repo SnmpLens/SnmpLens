@@ -163,29 +163,28 @@ type point struct {
 	Errors int      `json:"errors,omitempty"`
 }
 
-func addSupervisionTools(s *mcp.Server, r *app.AgentReader) {
-	t := tools{r}
-	add(s, r, tool[eventsIn, eventsOut]{
+func addSupervisionTools(s *mcp.Server, rs *app.AgentReaders) {
+	add(s, rs, tool[eventsIn, eventsOut]{
 		name: "events", title: "Read the journal",
 		description: "What SnmpLens recorded of the devices, newest first, a page at a time: the traps they sent, the readings that left their bounds, the devices that stopped answering. Asks no device.",
 		asked: func(in eventsIn) (string, string) {
 			return in.Target, asked("", in.Category, in.MinSeverity, in.Object, period(in.From, in.To))
 		},
-		run: t.events,
+		run: tools.events,
 	})
-	add(s, r, tool[sessionsIn, sessionsOut]{
+	add(s, rs, tool[sessionsIn, sessionsOut]{
 		name: "sessions", title: "List the monitoring sessions",
 		description: "The monitoring sessions SnmpLens polls the devices with: what each reads, how often, within which bounds, and whether it is running. Asks no device.",
 		asked:       func(in sessionsIn) (string, string) { return in.Target, "" },
-		run:         t.sessions,
+		run:         tools.sessions,
 	})
-	add(s, r, tool[dataIn, dataOut]{
+	add(s, rs, tool[dataIn, dataOut]{
 		name: "session_data", title: "Read a session's history",
 		description: "What a monitoring session read over a period, averaged into points: the past, where snmp_get gives the present. Counters come as rates. Asks no device.",
 		asked: func(in dataIn) (string, string) {
 			return in.Target, asked(in.Session, in.Object, period(in.From, in.To))
 		},
-		run: t.sessionData,
+		run: tools.sessionData,
 	})
 }
 

@@ -32,7 +32,7 @@ func TestTheAgentsProcessOpensTheSealedIdentifiers(t *testing.T) {
 	if err := a.grantAgent([]string{d.Target()}, true); err != nil {
 		t.Fatal(err)
 	}
-	r := NewAgentReader(a.dataDir)
+	r := NewAgentReaders(a.dataDir).Now()
 	res, err := r.Get(context.Background(), d.Target(), []string{"1.3.6.1.2.1.1.5.0"})
 	if err != nil || len(res.Results) != 1 {
 		t.Fatalf("reading with a sealed community: %+v, %v", res, err)
@@ -49,7 +49,7 @@ func TestAQuestionMintsNoKey(t *testing.T) {
 	saveSettings(t, a, map[string]any{"targets": d.Target()})
 	_ = a.allowAgent(true)
 	_ = a.grantAgent([]string{d.Target()}, true)
-	r := NewAgentReader(a.dataDir)
+	r := NewAgentReaders(a.dataDir).Now()
 	if _, err := r.Get(context.Background(), d.Target(), []string{"1.3.6.1.2.1.1.5.0"}); err != nil {
 		t.Fatal(err)
 	}
@@ -65,7 +65,7 @@ func TestADeviceIsNamedByItsAddressOrItsOwnLabel(t *testing.T) {
 	if err := a.grantAgent([]string{"10.0.0.1", "10.0.0.2", "10.0.0.3", "10.9.9.9"}, true); err != nil {
 		t.Fatal(err)
 	}
-	r := NewAgentReader(a.dataDir)
+	r := NewAgentReaders(a.dataDir).Now()
 	// Switched off in the list is out of the Operations tab, not of the grant.
 	if devices, err := r.Devices(); err != nil || len(devices) != 3 {
 		t.Fatalf("the devices: %+v, %v", devices, err)
@@ -127,7 +127,7 @@ func TestTheAgentSeesTheMIBsAsTheyChange(t *testing.T) {
 		copyMib(t, a, name)
 	}
 	_ = a.allowAgent(true)
-	r := NewAgentReader(a.dataDir)
+	r := NewAgentReaders(a.dataDir).Now()
 	mibs, err := r.MIBs(context.Background())
 	if err != nil {
 		t.Fatal(err)
@@ -177,7 +177,7 @@ END
 		}
 	}
 	version("20200101", "probeBefore")
-	r := NewAgentReader(a.dataDir)
+	r := NewAgentReaders(a.dataDir).Now()
 	mibs, err := r.MIBs(context.Background())
 	if err != nil {
 		t.Fatal(err)
@@ -217,7 +217,7 @@ func TestTheAgentReadsTheFoldersUnderAnAddedOne(t *testing.T) {
 		t.Fatal(err)
 	}
 	_ = a.allowAgent(true)
-	r := NewAgentReader(a.dataDir)
+	r := NewAgentReaders(a.dataDir).Now()
 	ctx := context.Background()
 	mibs, err := r.MIBs(ctx)
 	if err != nil {
@@ -270,7 +270,7 @@ END
 		}
 	}
 	_ = a.allowAgent(true)
-	r := NewAgentReader(a.dataDir)
+	r := NewAgentReaders(a.dataDir).Now()
 	for _, query := range []string{"IF-MIB", "PART-MIB", "NOTHING-MIB", "CISCO-PROCESS-MIB", "1.3.6.1.2.1.2.2.1.8"} {
 		rows, total, err := r.FindModules(context.Background(), query, 3)
 		if err != nil || len(rows) == 0 || total < len(rows) {
@@ -297,7 +297,7 @@ func TestAQuestionDoesNotWaitForTheMIBs(t *testing.T) {
 	a := newBackupApp(t)
 	copyMib(t, a, "SNMPv2-SMI")
 	_ = a.allowAgent(true)
-	r := NewAgentReader(a.dataDir)
+	r := NewAgentReaders(a.dataDir).Now()
 	r.mibMu.Lock() // a load under way
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Millisecond)
 	defer cancel()

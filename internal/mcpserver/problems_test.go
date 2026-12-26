@@ -129,8 +129,9 @@ func TestWhatIsWrongWithWhatADeviceRunsOn(t *testing.T) {
 }
 
 // A large network is looked at a part at a time.
-func TestAPartOfTheNetworkIsAsked(t *testing.T) {
-	b := newBench(t)
+func TestAPartOfTheNetworkIsAsked(t *testing.T) { onBoth(t, testAPartOfTheNetworkIsAsked) }
+
+func testAPartOfTheNetworkIsAsked(t *testing.T, b *bench) {
 	core, linux := b.catalyst.Target(), b.linux.Target()
 	var all, some topologyOut
 	b.must("topology", nil, &all)

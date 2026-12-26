@@ -406,7 +406,7 @@ func TestAnAgentComesInApart(t *testing.T) {
 	}
 	agent := func() string {
 		t.Helper()
-		token, is, err := b.SignInAgent(alice, "her laptop", "10.0.0.5")
+		token, is, err := b.SignInAgent(alice, "her laptop", "10.0.0.5", true)
 		if err != nil || !is.Agent || !is.Kept {
 			t.Fatalf("%+v, %v", is, err)
 		}

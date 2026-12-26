@@ -53,6 +53,9 @@ func Record(dir string, c Call) error {
 	if err != nil {
 		return err
 	}
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		return err
+	}
 	path := filepath.Join(dir, LogName)
 	if info, err := os.Stat(path); err == nil && info.Size() > maxLog {
 		// Two processes may both decide to: the second finds a short file, or

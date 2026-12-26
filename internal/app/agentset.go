@@ -70,7 +70,7 @@ func (r *AgentReader) CheckSet(ctx context.Context, p agent.SetProposal) (SetPla
 // PlanSet is what a proposal comes to, for the window.
 func (l *Lifecycle) PlanSet(p agent.SetProposal) (SetPlan, error) {
 	a := l.a
-	dev, err := (&AgentReader{a: a, dir: a.dataDir}).writeTo(p.Target)
+	dev, err := (&AgentReader{a: a}).writeTo(p.Target)
 	if err != nil {
 		return SetPlan{}, err
 	}
@@ -93,7 +93,7 @@ func (l *Lifecycle) PlanSet(p agent.SetProposal) (SetPlan, error) {
 // whole. What was allowed when it was shown is asked again.
 func (l *Lifecycle) SendSet(plan SetPlan) error {
 	a := l.a
-	dev, err := (&AgentReader{a: a, dir: a.dataDir}).writeTo(plan.Target)
+	dev, err := (&AgentReader{a: a}).writeTo(plan.Target)
 	if err != nil {
 		return err
 	}

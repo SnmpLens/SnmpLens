@@ -195,9 +195,8 @@ type serviceUsed struct {
 	Failing []string `json:"failing,omitempty" jsonschema:"the devices that ask it and get no answer"`
 }
 
-func addMap(s *mcp.Server, r *app.AgentReader) {
-	t := tools{r}
-	add(s, r, tool[topologyIn, topologyOut]{
+func addMap(s *mcp.Server, rs *app.AgentReaders) {
+	add(s, rs, tool[topologyIn, topologyOut]{
 		name: "topology", title: "The network map", device: true,
 		description: "The network as its devices describe it: each device with where it is, each neighbour it names by LLDP or CDP, the ports they are linked by, what is wrong with any of it, and which devices the rest depends on. With layers, also what each link is and carries. A large network takes a few minutes: ask again when told to.",
 		asked: func(in topologyIn) (string, string) {
@@ -214,13 +213,13 @@ func addMap(s *mcp.Server, r *app.AgentReader) {
 			}
 			return around, what
 		},
-		run: t.topology,
+		run: tools.topology,
 	})
-	add(s, r, tool[pathIn, pathOut]{
+	add(s, rs, tool[pathIn, pathOut]{
 		name: "network_path", title: "The way to an address", device: true,
 		description: "The way an address is reached from a device, followed from one granted device to the next by their routing tables: which device hands it to which, by which route, and where it is lost when it is.",
 		asked:       func(in pathIn) (string, string) { return in.From, "to " + in.To },
-		run:         t.path,
+		run:         tools.path,
 	})
 }
 

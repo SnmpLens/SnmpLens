@@ -24,6 +24,7 @@ type TargetOverride struct {
 	Port        *int     `json:"port"`
 	Timeout     *int     `json:"timeout"`
 	Retries     *int     `json:"retries"`
+	Repetitions *int     `json:"walkRepetitions"`
 }
 
 // TargetOverrides is what the form shows for one target: its overrides, and
@@ -37,6 +38,7 @@ type TargetOverrides struct {
 	Port        int
 	Timeout     int
 	Retries     int
+	Repetitions int
 	// Profiles are the credential profiles, without their secrets: the form
 	// names them, and a profile's own secrets are the SNMP section's.
 	Profiles []CredentialProfile
@@ -56,7 +58,7 @@ func (a *App) targetOverrides(address string) (TargetOverrides, error) {
 	def := defaultIdentity(d)
 	out := TargetOverrides{
 		Community: ids.Community, SnmpVersion: def.SnmpVersion, V3: ids.V3,
-		Port: def.Port, Timeout: def.Timeout, Retries: def.Retries,
+		Port: def.Port, Timeout: def.Timeout, Retries: def.Retries, Repetitions: def.Repetitions,
 	}
 	for _, p := range ids.Profiles {
 		p.Community, p.V3.AuthPass, p.V3.PrivPass = "", "", ""
@@ -82,7 +84,7 @@ func (a *App) targetOverrides(address string) (TargetOverrides, error) {
 		v := V3Block{}.over(raw)
 		own.V3 = &v
 	}
-	for k, p := range map[string]**int{"port": &own.Port, "timeout": &own.Timeout, "retries": &own.Retries} {
+	for k, p := range map[string]**int{"port": &own.Port, "timeout": &own.Timeout, "retries": &own.Retries, "walkRepetitions": &own.Repetitions} {
 		var n int
 		if raw, ok := ov[k]; ok && json.Unmarshal(raw, &n) == nil {
 			*p = &n
@@ -145,6 +147,9 @@ func (o TargetOverride) fields(address string) map[string]any {
 	if o.Retries != nil {
 		m["retries"] = *o.Retries
 	}
+	if o.Repetitions != nil {
+		m["walkRepetitions"] = *o.Repetitions
+	}
 	return m
 }
 
@@ -181,7 +186,8 @@ func (a *App) sealedOverride(address string, o TargetOverride) (json.RawMessage,
 		n    *int
 		l    Limit
 		name string
-	}{{o.Port, PortLimit, "the port"}, {o.Timeout, TimeoutLimit, "the timeout"}, {o.Retries, RetriesLimit, "the retries"}} {
+	}{{o.Port, PortLimit, "the port"}, {o.Timeout, TimeoutLimit, "the timeout"}, {o.Retries, RetriesLimit, "the retries"},
+		{o.Repetitions, RepetitionsLimit, "the values a walk asks for at once"}} {
 		if l.n != nil {
 			if err := l.l.check(l.name, *l.n); err != nil {
 				return nil, err

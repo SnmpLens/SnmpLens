@@ -109,6 +109,6 @@ func (a *App) recordSimulatedDevice(target, name, description, vendor, category 
 	req := SimulatorRecordRequest{Name: name, Description: description, Vendor: vendor, Category: category}
 	req.Targets = []string{target}
 	req.Community, req.Version, req.V3 = id.Community, id.SnmpVersion, id.v3()
-	req.Port, req.Timeout, req.Retries = id.Port, id.Timeout, id.Retries
+	req.Port, req.Timeout, req.Retries, req.Repetitions = id.Port, id.Timeout, id.Retries, id.Repetitions
 	return a.SimulatorRecordDevice(req)
 }

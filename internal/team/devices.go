@@ -378,7 +378,9 @@ func (d Devices) GetBulkWatched(r snmp.GetBulkRequest, w *snmp.Watch) []*snmp.Bu
 }
 
 func (d Devices) WalkWatched(r snmp.SnmpRequest, after map[string]string, w *snmp.Watch) []*snmp.BulkResult {
-	return d.ask(r, func(target string) DeviceOp { return DeviceOp{Kind: Walk, After: after[target]} }, w)
+	return d.ask(r, func(target string) DeviceOp {
+		return DeviceOp{Kind: Walk, After: after[target], MaxRepetitions: r.Repetitions}
+	}, w)
 }
 
 func (d Devices) Get(targets []string, oid, community, version string, port, timeoutSec, retries int, v3 snmp.V3Params) []*snmp.BulkResult {

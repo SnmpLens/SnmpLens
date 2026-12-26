@@ -185,6 +185,9 @@ func (u *ui) canRun(f frame) bool {
 		return u.maySet(o.node)
 	case opGetBulk:
 		return f.head.version != "v1" && o.bulkFields()
+	case opWalk:
+		_, ok := optional(&o.walkRep, maxRepLimit)
+		return ok
 	}
 	return true
 }
@@ -288,7 +291,15 @@ func (u *ui) opForm(gtx C, f frame) D {
 		rows = append(rows, func(gtx C) D {
 			return u.formGrid(gtx,
 				u.numberField(tr.T("operations.maxRepetitions"), &o.maxRep, maxRepLimit),
-				u.numberField(tr.T("operations.nonRepeaters"), &o.nonRep, nonRepLimit))
+				func(gtx C) D {
+					if o.toEnd.Value {
+						gtx = gtx.Disabled() // a walk has none
+						return u.labelled(gtx, tr.T("operations.nonRepeaters"), th.Field(&o.nonRep, "").Off(true).Layout)
+					}
+					return u.numberField(tr.T("operations.nonRepeaters"), &o.nonRep, nonRepLimit)(gtx)
+				})
+		}, func(gtx C) D {
+			return th.Tip(&o.endTip, tr.T("native.operations.toEndHint")).Layout(gtx, th.Checkbox(&o.toEnd, tr.T("native.operations.toEnd")).Layout)
 		})
 		if f.head.version == "v1" {
 			rows = append(rows, func(gtx C) D {
@@ -299,6 +310,20 @@ func (u *ui) opForm(gtx C, f frame) D {
 				)
 			})
 		}
+	}
+	if k == opWalk {
+		rows = append(rows, func(gtx C) D {
+			return u.formGrid(gtx,
+				func(gtx C) D {
+					return u.labelled(gtx, tr.T("operations.maxRepetitions"), func(gtx C) D {
+						_, ok := optional(&o.walkRep, maxRepLimit)
+						return th.Field(&o.walkRep, tr.T("native.operations.asTheTarget")).Wrong(!ok).Layout(gtx)
+					})
+				},
+				func(gtx C) D {
+					return layout.Inset{Top: 22}.Layout(gtx, th.Label(12, th.C.Muted, tr.T("native.operations.walkRepetitionsHint")).Wrapped(4).Layout)
+				})
+		})
 	}
 	rows = append(rows, func(gtx C) D {
 		label, glyph := opRunWords(u, k)

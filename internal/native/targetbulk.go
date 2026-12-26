@@ -26,6 +26,7 @@ type targetBulk struct {
 	// Each list's first entry leaves things as they are.
 	group, access, preset  kit.Select
 	port, timeout, retries widget.Editor
+	repeats                widget.Editor
 	place                  placeForm
 	apply, del             widget.Clickable
 	list                   widget.List
@@ -49,7 +50,8 @@ func (p *targetBulk) change(b *app.TargetBook) (c app.TargetsChange, some, ok bo
 		ed   *widget.Editor
 		l    app.Limit
 		into **int
-	}{{&p.port, app.PortLimit, &c.Port}, {&p.timeout, app.TimeoutLimit, &c.Timeout}, {&p.retries, app.RetriesLimit, &c.Retries}} {
+	}{{&p.port, app.PortLimit, &c.Port}, {&p.timeout, app.TimeoutLimit, &c.Timeout}, {&p.retries, app.RetriesLimit, &c.Retries},
+		{&p.repeats, app.RepetitionsLimit, &c.Repetitions}} {
 		if strings.TrimSpace(n.ed.Text()) == "" {
 			continue
 		}
@@ -115,7 +117,7 @@ func (u *ui) applyToChosen(at []string) {
 	if u.changeTargets(func(b *app.TargetBook) error { return b.Change(c, at...) }) != nil {
 		return
 	}
-	if c.Profile != nil || c.Port != nil || c.Timeout != nil || c.Retries != nil {
+	if c.Profile != nil || c.Port != nil || c.Timeout != nil || c.Retries != nil || c.Repetitions != nil {
 		u.forgetChecks(at...)
 	}
 	u.m.tell(message{key: "native.targets.changed", args: []any{"count", len(at)}}, kit.StateGood)
@@ -199,7 +201,8 @@ func (u *ui) bulkView(gtx C, f frame) D {
 				numeric(tr.T("native.targets.port"), &p.port, app.PortLimit),
 				numeric(tr.T("native.targets.timeout"), &p.timeout, app.TimeoutLimit),
 				numeric(tr.T("native.targets.retries"), &p.retries, app.RetriesLimit),
-			)))
+			)),
+			spaced(10, numeric(tr.T("native.targets.walkRepetitions"), &p.repeats, app.RepetitionsLimit)))
 	}
 	rows = append(rows,
 		u.paneSection("map-pin", tr.T("native.targets.place"), nil),

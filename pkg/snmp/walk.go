@@ -11,7 +11,8 @@ import (
 
 // walkRepetitions is the max-repetitions of a walk's GETBULK: gosnmp's own
 // BulkWalk default (defaultMaxRepetitions, unexported), so a walk asks for as
-// much per request as it did when gosnmp ran it.
+// much per request as it did when gosnmp ran it. SnmpRequest.Repetitions asks for
+// another number.
 const walkRepetitions = 50
 
 // walk visits every object under root, in the agent's order: GETBULK in SNMPv2c

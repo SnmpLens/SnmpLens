@@ -1,6 +1,7 @@
 package snmp
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -48,7 +49,7 @@ func (c *Client) WalkPage(ctx context.Context, req SnmpRequest, after string, li
 	}
 	defer end()
 	// One more than the page, which is how it is known that more follow.
-	g.MaxRepetitions = uint32(max(1, min(limit+1, walkRepetitions)))
+	g.MaxRepetitions = min(cmp.Or(g.MaxRepetitions, walkRepetitions), uint32(max(1, limit+1)))
 	err = walkFrom(g, req.OID, after, func(pdu gosnmp.SnmpPDU) error {
 		if err := ctx.Err(); err != nil {
 			return err
@@ -116,6 +117,11 @@ func (c *Client) TableRows(ctx context.Context, req SnmpRequest, columns []strin
 	}
 	reps := uint32(max(1, min(limit+1, 20)))
 	width := maxTableColumns
+	if most := g.MaxRepetitions; most > 0 {
+		// The device is not to be asked for more values than this at once.
+		width = min(width, int(most))
+		reps = min(reps, max(1, most/uint32(min(width, max(1, len(cols))))))
+	}
 	for {
 		// Every column must know its next cell before a row can be given.
 		var empty []*tableColumn

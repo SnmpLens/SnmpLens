@@ -408,6 +408,56 @@ func TestAnOperationRunsAndShowsEachTargetsAnswer(t *testing.T) {
 	}
 }
 
+// One GETBULK after another until the subtree ends is a walk, asked for as many values at once
+// as the form says (issue #388); so is a WALK, which left alone asks as the target's settings
+// say.
+func TestAWalkAsksForAsManyValuesAsTheFormSays(t *testing.T) {
+	s := newShell(t, 1400)
+	o := &s.u.ops
+	const fdb = "1.3.6.1.2.1.17.7.1.2.2.1"
+	v2c := frame{head: head{version: "v2c"}}
+	send := func(k int) app.Operation {
+		t.Helper()
+		o.shown = nil
+		s.u.runOperation(k, "v2c")
+		s.settle("the operation", func() bool { return o.shown != nil })
+		asked := s.app.fakeOps.asked()
+		return asked[len(asked)-1]
+	}
+	o.tab.Selected = opGetBulk
+	o.oid[opGetBulk].SetText(fdb)
+	o.maxRep.SetText("20")
+	s.frame()
+	if got := send(opGetBulk); got != (app.Operation{Kind: app.OpGetBulk, OID: fdb, MaxRepetitions: 20}) {
+		t.Errorf("one: %+v", got)
+	}
+	s.tick(&o.toEnd)
+	o.nonRep.SetText("99") // no part of a walk
+	s.frame()
+	if !s.u.canRun(v2c) || s.u.canRun(frame{head: head{version: "v1"}}) {
+		t.Error("it is refused in v2c, or offered in v1")
+	}
+	if got := send(opGetBulk); got != (app.Operation{Kind: app.OpWalk, OID: fdb, MaxRepetitions: 20}) || o.shown.kind != opWalk || o.tab.Selected != opGetBulk {
+		t.Errorf("to the end: %+v, shown as %d on tab %d", got, o.shown.kind, o.tab.Selected)
+	}
+
+	o.tab.Selected = opWalk
+	o.oid[opWalk].SetText(fdb)
+	s.frame()
+	if got := send(opWalk); got != (app.Operation{Kind: app.OpWalk, OID: fdb}) {
+		t.Errorf("a walk told nothing: %+v", got)
+	}
+	o.walkRep.SetText("10")
+	if got := send(opWalk); got.MaxRepetitions != 10 || o.shown.op.MaxRepetitions != 10 {
+		t.Errorf("a walk told ten: %+v", got)
+	}
+	for text, good := range map[string]bool{"": true, "1": true, "100": true, "0": false, "101": false} {
+		if o.walkRep.SetText(text); s.u.canRun(v2c) != good {
+			t.Errorf("%q at once is offered: %v", text, !good)
+		}
+	}
+}
+
 // What cannot be sent says why: no target, and GETBULK in v1, which the
 // button does not even offer.
 func TestAnOperationThatCannotBeSentSaysWhy(t *testing.T) {

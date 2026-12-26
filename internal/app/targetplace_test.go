@@ -155,13 +155,13 @@ func TestOneChangeForSeveralTargets(t *testing.T) {
 			t.Errorf("%s nothing takes was taken, or a part of the change was", what)
 		}
 	}
-	if err := b.Change(TargetsChange{Group: &group, Profile: &profile, Port: ptr(162), Retries: ptr(0), Place: TargetPlace{Site: "HQ", Floor: "2"}}, at...); err != nil {
+	if err := b.Change(TargetsChange{Group: &group, Profile: &profile, Port: ptr(162), Retries: ptr(0), Repetitions: ptr(10), Place: TargetPlace{Site: "HQ", Floor: "2"}}, at...); err != nil {
 		t.Fatal(err)
 	}
-	if got := string(b.overrides["10.0.0.1"]); got != `{"port":162,"profile":"p-ops1","retries":0,"timeout":9}` {
+	if got := string(b.overrides["10.0.0.1"]); got != `{"port":162,"profile":"p-ops1","retries":0,"timeout":9,"walkRepetitions":10}` {
 		t.Errorf("the first: %s", got)
 	}
-	if got := string(b.overrides["10.0.0.2:1161"]); got != `{"profile":"p-ops1","retries":0}` {
+	if got := string(b.overrides["10.0.0.2:1161"]); got != `{"profile":"p-ops1","retries":0,"walkRepetitions":10}` {
 		t.Errorf("one whose address names its port: %s", got)
 	}
 	if p := b.Place("10.0.0.1"); p != (TargetPlace{Site: "HQ", Floor: "2", Rack: "4"}) || b.GroupOf("10.0.0.2:1161") != "g" {
@@ -174,7 +174,7 @@ func TestOneChangeForSeveralTargets(t *testing.T) {
 	if err := b.Change(TargetsChange{Profile: &none}, "10.0.0.1", "10.0.0.3"); err != nil {
 		t.Fatal(err)
 	}
-	if got := string(b.overrides["10.0.0.1"]); got != `{"port":162,"retries":0,"timeout":9}` || b.overrides["10.0.0.3"] != nil {
+	if got := string(b.overrides["10.0.0.1"]); got != `{"port":162,"retries":0,"timeout":9,"walkRepetitions":10}` || b.overrides["10.0.0.3"] != nil {
 		t.Errorf("back to the defaults: %s and %s", got, b.overrides["10.0.0.3"])
 	}
 }

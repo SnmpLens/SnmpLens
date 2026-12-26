@@ -15,7 +15,7 @@ import (
 
 // Get reads one object of each target.
 func (c *Client) Get(targets []string, oid, community, version string, port, timeoutSec, retries int, v3 V3Params) []*BulkResult {
-	return c.GetWatched(SnmpRequest{targets, oid, community, version, port, timeoutSec, retries, v3}, nil)
+	return c.GetWatched(SnmpRequest{targets, oid, community, version, port, timeoutSec, retries, v3, 0}, nil)
 }
 
 func (c *Client) GetWatched(req SnmpRequest, w *Watch) []*BulkResult {
@@ -38,7 +38,7 @@ func (c *Client) GetWatched(req SnmpRequest, w *Watch) []*BulkResult {
 
 // GetNext reads the object after oid of each target.
 func (c *Client) GetNext(targets []string, oid, community, version string, port, timeoutSec, retries int, v3 V3Params) []*BulkResult {
-	return c.GetNextWatched(SnmpRequest{targets, oid, community, version, port, timeoutSec, retries, v3}, nil)
+	return c.GetNextWatched(SnmpRequest{targets, oid, community, version, port, timeoutSec, retries, v3, 0}, nil)
 }
 
 func (c *Client) GetNextWatched(req SnmpRequest, w *Watch) []*BulkResult {
@@ -65,7 +65,7 @@ func (c *Client) GetNextWatched(req SnmpRequest, w *Watch) []*BulkResult {
 
 // GetBulk sends each target one GETBULK.
 func (c *Client) GetBulk(targets []string, oid, community, version string, port, timeoutSec, retries, nonRepeaters, maxRepetitions int, v3 V3Params) []*BulkResult {
-	return c.GetBulkWatched(GetBulkRequest{SnmpRequest{targets, oid, community, version, port, timeoutSec, retries, v3}, nonRepeaters, maxRepetitions}, nil)
+	return c.GetBulkWatched(GetBulkRequest{SnmpRequest{targets, oid, community, version, port, timeoutSec, retries, v3, 0}, nonRepeaters, maxRepetitions}, nil)
 }
 
 func (c *Client) GetBulkWatched(req GetBulkRequest, w *Watch) []*BulkResult {
@@ -101,7 +101,7 @@ func (c *Client) GetBulkWatched(req GetBulkRequest, w *Watch) []*BulkResult {
 
 // Set writes one object of each target.
 func (c *Client) Set(targets []string, oid, community, value, valueType, version string, port, timeoutSec, retries int, v3 V3Params) []*BulkResult {
-	return c.SetWatched(SetRequest{SnmpRequest{targets, oid, community, version, port, timeoutSec, retries, v3}, value, valueType}, nil)
+	return c.SetWatched(SetRequest{SnmpRequest{targets, oid, community, version, port, timeoutSec, retries, v3, 0}, value, valueType}, nil)
 }
 
 func (c *Client) SetWatched(req SetRequest, w *Watch) []*BulkResult {
@@ -129,7 +129,7 @@ func (c *Client) SetWatched(req SetRequest, w *Watch) []*BulkResult {
 
 // Walk reads everything each target answers under oid.
 func (c *Client) Walk(targets []string, oid, community, version string, port, timeoutSec, retries int, v3 V3Params) []*BulkResult {
-	return c.WalkWatched(SnmpRequest{targets, oid, community, version, port, timeoutSec, retries, v3}, nil, nil)
+	return c.WalkWatched(SnmpRequest{targets, oid, community, version, port, timeoutSec, retries, v3, 0}, nil, nil)
 }
 
 // WalkWatched is Walk, gone on with after the object after names for a target:
@@ -213,7 +213,7 @@ const MaxVarbindsPerGet = 30
 // so the wait was then bounded by ONE request timeout rather than by the whole
 // round, and is not waited for at all since the socket is closed (dial).
 func (c *Client) GetMany(ctx context.Context, targets []string, oids []string, community, version string, port, timeoutSec, retries int, v3 V3Params) []*MultiResult {
-	req := SnmpRequest{targets, "", community, version, port, timeoutSec, retries, v3}
+	req := SnmpRequest{targets, "", community, version, port, timeoutSec, retries, v3, 0}
 	var w *Watch
 	if ctx != nil {
 		w = &Watch{Context: func(string) context.Context { return ctx }}

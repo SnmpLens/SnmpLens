@@ -445,6 +445,13 @@ the same, and says so. Each operation has a timeout of its own in Settings › G
 general one, a target's own coming first), and a walk a longest time. A table read again by itself is read whole or not
 at all (`Quiet`), and stops being read once something else is asked.
 
+**How many values a walk asks for at once is the device's to bear** (`walkRepetitions`, #388): 50 unless the settings,
+the target's own (`targetOverrides[address].walkRepetitions`) or the WALK form say otherwise, in that order, since some
+agents leave a large GETBULK unanswered. It travels as `SnmpRequest.Repetitions`, which the renderer has no part in
+(`json:"-"`), and `dial` gives it to the session, so every walk obeys it, a page of the agent's and a table's rows
+included. A GETBULK ticked "to the end of the subtree" IS a walk, sent as one with the repetitions typed: what follows,
+stops and goes on with a walk is then the same code. The classic window has no field for it and must keep it.
+
 **The Traps tab is the webview's** (`internal/native/traps.go`, `trapsview.go`). The listener starts
 on the settings' port with the users `trapUsers` builds from the settings opened (`Lifecycle.ListenForTraps`), and the
 reception strip marks a user it refused, as after a save of the SNMP section. A notification arrives as the `newTrap`

@@ -496,7 +496,8 @@ check('en.json says simulator.models.exported', Boolean(en.simulator?.models?.ex
 // arrives as its zero value, a port of 0 among them.
 const goTags = (src, type) => {
   const body = src.match(new RegExp(`type ${type} struct \\{([\\s\\S]*?)\\n\\}`))?.[1] || '';
-  return [...body.matchAll(/json:"([^",]+)/g)].map((m) => m[1]);
+  // "-" is a field that is Go's alone.
+  return [...body.matchAll(/json:"([^",]+)/g)].map((m) => m[1]).filter((tag) => tag !== '-');
 };
 const recordGo = readFileSync(new URL('../../internal/app/simrecord.go', import.meta.url), 'utf8');
 const paramsGo = readFileSync(new URL('../../pkg/snmp/params.go', import.meta.url), 'utf8');

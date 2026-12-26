@@ -257,6 +257,7 @@ field app.TargetOverride.retries int
 field app.TargetOverride.snmpVersion string
 field app.TargetOverride.timeout int
 field app.TargetOverride.v3 app.V3Block
+field app.TargetOverride.walkRepetitions int
 field app.TestedIdentifiers.Community string
 field app.TestedIdentifiers.OwnTransport bool
 field app.TestedIdentifiers.Target string

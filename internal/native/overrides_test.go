@@ -66,7 +66,7 @@ func (f *fakeOverrides) overrideOf(address string) (app.TargetOverride, bool) {
 func overridesShell(t *testing.T) *shell {
 	s := newShell(t, 1400)
 	s.app.defaults = app.TargetOverrides{
-		Community: "public", SnmpVersion: "v2c", Port: 161, Timeout: 5, Retries: 1,
+		Community: "public", SnmpVersion: "v2c", Port: 161, Timeout: 5, Retries: 1, Repetitions: 50,
 		V3:       app.V3Block{User: "ops", SecLevel: "AuthPriv", AuthProto: "SHA", PrivProto: "AES"},
 		Profiles: []app.CredentialProfile{{ID: "p-core01", Name: "Core", Version: "v3", V3: app.V3Block{User: "core", SecLevel: "AuthPriv"}}},
 	}
@@ -122,11 +122,13 @@ func TestATargetsOverridesAreEditedUnderItsRow(t *testing.T) {
 	o.level.Selected = 3 // AuthPriv, after "(use default)"
 	s.tick(&o.retries)
 	o.retryEd.SetText("4")
+	s.tick(&o.repeats)
+	o.repeatsEd.SetText("10")
 	s.push(&o.save)
 	s.settle("the save", func() bool { return d.overridesFor == "" })
 	got, _ = s.app.overrideOf("127.0.0.1")
 	if got.Profile != "" || got.Community == nil || *got.Community != "private" || got.SnmpVersion != nil ||
-		got.V3 == nil || *got.V3 != (app.V3Block{User: "alice", SecLevel: "AuthPriv"}) || *got.Retries != 4 {
+		got.V3 == nil || *got.V3 != (app.V3Block{User: "alice", SecLevel: "AuthPriv"}) || *got.Retries != 4 || *got.Repetitions != 10 {
 		t.Errorf("its own: %+v, v3 %+v", got, got.V3)
 	}
 

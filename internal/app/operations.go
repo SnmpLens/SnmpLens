@@ -44,8 +44,10 @@ type Operation struct {
 	Target string
 	// OID is what is asked for. A GET's may be several (SplitOIDs), read in
 	// one request.
-	OID            string
-	NonRepeaters   int
+	OID          string
+	NonRepeaters int
+	// MaxRepetitions is how many values a GETBULK asks for, and each request of a
+	// walk: 0 has one ask for as many as the target's settings say.
 	MaxRepetitions int
 	// Value and ValueType are a SET's: the value as typed, and the type it is
 	// sent as — the MIB's syntax, read by snmp.buildPDU as the webview's is.
@@ -172,6 +174,10 @@ func (a *App) operationRequests(d settingsDoc, op Operation) ([]snmp.SnmpRequest
 		}
 		reqs[i].Community, reqs[i].Version, reqs[i].V3 = opened.Community, opened.SnmpVersion, opened.v3()
 		reqs[i].Port, reqs[i].Timeout, reqs[i].Retries = opened.Port, opened.Timeout, opened.Retries
+		reqs[i].Repetitions = opened.Repetitions
+		if op.MaxRepetitions > 0 {
+			reqs[i].Repetitions = op.MaxRepetitions
+		}
 	}
 	return reqs, targets, nil
 }

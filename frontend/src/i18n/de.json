@@ -2523,7 +2523,8 @@
       "opTimeouts": "Zeitüberschreitung je Operation",
       "opTimeoutsHint": "In Sekunden, für den Tab Operationen. Ohne Wert gilt die Zeitüberschreitung oben. Ein Gerät mit eigener Zeitüberschreitung behält sie.",
       "walkMinutes": "Längster WALK (Minuten)",
-      "walkNoLimit": "ohne Grenze"
+      "walkNoLimit": "ohne Grenze",
+      "walkRepetitions": "Werte pro WALK-Anfrage:"
     },
     "report": "Ein Problem mit der neuen Oberfläche melden",
     "welcome": {
@@ -2673,6 +2674,10 @@
       "readAt": "Gelesen um {time}",
       "missed": "Keine neuere Antwort, dies sind die zuletzt gelesenen Werte: {error}",
       "openFile": "Datei öffnen…",
+      "asTheTarget": "Wie beim Ziel",
+      "walkRepetitionsHint": "Wie viele Werte jede Anfrage verlangt. Manche Geräte beantworten eine Anfrage nach 50 nicht: Versuchen Sie 10 oder 1.",
+      "toEnd": "Bis zum Ende des Teilbaums wiederholen",
+      "toEndHint": "Ein GETBULK nach dem anderen, jedes für so viele Werte, wie es ein WALK tut.",
       "openWalk": "Einen Walk öffnen",
       "walkOpened": "{file}: {count, plural, one {# Objekt} other {# Objekte}} gelesen",
       "walkSkipped": "{count, plural, one {# Zeile} other {# Zeilen}} nicht lesbar; die erste: {first}",
@@ -3693,6 +3698,7 @@
       "port": "Port",
       "timeout": "Zeitlimit (s)",
       "retries": "Versuche",
+      "walkRepetitions": "Werte pro WALK-Anfrage",
       "bindEach": "Mit jedem verbinden",
       "apply": "Auf {count} anwenden",
       "deleteCount": "{count} löschen",

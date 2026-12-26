@@ -76,6 +76,8 @@
     if (enabled.port && local.port !== '' && !portOf(address)) result.port = Number(local.port);
     if (enabled.timeout && local.timeout !== '') result.timeout = Number(local.timeout);
     if (enabled.retries && local.retries !== '') result.retries = Number(local.retries);
+    // Set in the native window, which alone shows it.
+    if (overrides.walkRepetitions !== undefined) result.walkRepetitions = overrides.walkRepetitions;
     return result;
   }
 

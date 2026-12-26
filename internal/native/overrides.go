@@ -43,6 +43,8 @@ type overrideForm struct {
 	user, context              widget.Editor
 	level, auth, priv          kit.Select
 	port, timeout, retries     widget.Bool
+	repeats                    widget.Bool
+	repeatsEd                  widget.Editor
 	portEd, timeoutEd, retryEd widget.Editor
 	profileName                widget.Editor
 	profileErr                 string
@@ -85,7 +87,8 @@ func (o *overrideForm) load(address, label string, v app.TargetOverrides) {
 		b  *widget.Bool
 		ed *widget.Editor
 		v  *int
-	}{{&o.port, &o.portEd, own.Port}, {&o.timeout, &o.timeoutEd, own.Timeout}, {&o.retries, &o.retryEd, own.Retries}} {
+	}{{&o.port, &o.portEd, own.Port}, {&o.timeout, &o.timeoutEd, own.Timeout}, {&o.retries, &o.retryEd, own.Retries},
+		{&o.repeats, &o.repeatsEd, own.Repetitions}} {
 		n.b.Value = n.v != nil
 		text := ""
 		if n.v != nil {
@@ -162,6 +165,7 @@ func (o *overrideForm) transport() (app.TargetOverride, bool) {
 		{o.port.Value && o.loaded.PortInAddress == 0, &o.portEd, app.PortLimit, &out.Port},
 		{o.timeout.Value, &o.timeoutEd, app.TimeoutLimit, &out.Timeout},
 		{o.retries.Value, &o.retryEd, app.RetriesLimit, &out.Retries},
+		{o.repeats.Value, &o.repeatsEd, app.RepetitionsLimit, &out.Repetitions},
 	} {
 		if !n.on || strings.TrimSpace(n.ed.Text()) == "" {
 			continue
@@ -500,8 +504,8 @@ func (u *ui) asProfileRow(gtx C) D {
 	)
 }
 
-// transportRow is the port, the timeout and the retries; the port the
-// address names when it names one.
+// transportRow is the port, the timeout, the retries and what a walk asks for
+// at once; the port the address names when it names one.
 func (u *ui) transportRow(gtx C) D {
 	o := &u.targets.ov
 	th, tr := u.th, u.tr
@@ -525,9 +529,11 @@ func (u *ui) transportRow(gtx C) D {
 			)
 		}
 	}
-	return u.threeColumns(gtx,
-		port,
-		u.toggled(&o.timeout, "Timeout", number(&o.timeoutEd, app.TimeoutLimit, d.Timeout), strconv.Itoa(d.Timeout)+"s"),
-		u.toggled(&o.retries, tr.T("settings.general.retries"), number(&o.retryEd, app.RetriesLimit, d.Retries), strconv.Itoa(d.Retries)),
-	)
+	return u.rows(gtx, 10, func(gtx C) D {
+		return u.threeColumns(gtx,
+			port,
+			u.toggled(&o.timeout, "Timeout", number(&o.timeoutEd, app.TimeoutLimit, d.Timeout), strconv.Itoa(d.Timeout)+"s"),
+			u.toggled(&o.retries, tr.T("settings.general.retries"), number(&o.retryEd, app.RetriesLimit, d.Retries), strconv.Itoa(d.Retries)),
+		)
+	}, u.toggled(&o.repeats, tr.T("native.settings.walkRepetitions"), number(&o.repeatsEd, app.RepetitionsLimit, d.Repetitions), strconv.Itoa(d.Repetitions)))
 }

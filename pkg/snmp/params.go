@@ -10,6 +10,10 @@ type SnmpRequest struct {
 	Timeout   int      `json:"timeout"`
 	Retries   int      `json:"retries"`
 	V3        V3Params `json:"v3"`
+	// Repetitions is how many values one request of a walk asks for at most, 0 for
+	// walkRepetitions: some devices leave a request for as many unanswered. The
+	// classic window has nothing to say it with.
+	Repetitions int `json:"-"`
 }
 
 // SetRequest extends SnmpRequest with SET-specific fields.

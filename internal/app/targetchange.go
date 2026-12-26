@@ -24,7 +24,8 @@ type TargetAccess struct {
 	// Port is the one the address names, when it names one (PortInAddress).
 	Port, Timeout, Retries int
 	PortInAddress          bool
-	// Own says that the port, the timeout or the retries are the target's.
+	// Own says that the port, the timeout, the retries or what a walk asks for at
+	// once are the target's.
 	Own bool
 }
 
@@ -49,7 +50,7 @@ func (b *TargetBook) Access(address string) TargetAccess {
 	}
 	_, port := netaddr.SplitTarget(address, 0)
 	out.PortInAddress = port != 0
-	for _, k := range []string{"port", "timeout", "retries"} {
+	for _, k := range []string{"port", "timeout", "retries", "walkRepetitions"} {
 		if _, ok := ov[k]; ok && (k != "port" || !out.PortInAddress) {
 			out.Own = true
 		}
@@ -90,7 +91,9 @@ type TargetsChange struct {
 	// Profile is a profile's ID, "" for the default identifiers.
 	Profile                *string
 	Port, Timeout, Retries *int
-	Place                  TargetPlace
+	// Repetitions is how many values a request of a walk asks for.
+	Repetitions *int
+	Place       TargetPlace
 }
 
 // Change writes c to every one of these targets, or to none.
@@ -99,7 +102,8 @@ func (b *TargetBook) Change(c TargetsChange, addresses ...string) error {
 		n    *int
 		l    Limit
 		name string
-	}{{c.Port, PortLimit, "the port"}, {c.Timeout, TimeoutLimit, "the timeout"}, {c.Retries, RetriesLimit, "the retries"}} {
+	}{{c.Port, PortLimit, "the port"}, {c.Timeout, TimeoutLimit, "the timeout"}, {c.Retries, RetriesLimit, "the retries"},
+		{c.Repetitions, RepetitionsLimit, "the values a walk asks for at once"}} {
 		if l.n != nil {
 			if err := l.l.check(l.name, *l.n); err != nil {
 				return err
@@ -123,10 +127,10 @@ func (b *TargetBook) Change(c TargetsChange, addresses ...string) error {
 		default:
 			b.AssignProfile(a, *c.Profile)
 		}
-		if c.Port != nil || c.Timeout != nil || c.Retries != nil {
+		if c.Port != nil || c.Timeout != nil || c.Retries != nil || c.Repetitions != nil {
 			_, named := netaddr.SplitTarget(a, 0)
 			b.editOverride(a, func(ov map[string]json.RawMessage) {
-				for k, n := range map[string]*int{"port": c.Port, "timeout": c.Timeout, "retries": c.Retries} {
+				for k, n := range map[string]*int{"port": c.Port, "timeout": c.Timeout, "retries": c.Retries, "walkRepetitions": c.Repetitions} {
 					// A port the address names is the one used: never overridden.
 					if n != nil && (k != "port" || named == 0) {
 						ov[k], _ = json.Marshal(*n)

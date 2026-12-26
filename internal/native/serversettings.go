@@ -35,6 +35,10 @@ type serverForm struct {
 
 	own ownPassword
 
+	// rules are what coming in takes, nil until they were read.
+	rules        *accounts.Rules
+	readingRules bool
+
 	// What the administrators decide of the server itself.
 	read, saving bool
 	loaded       app.ServerSettings
@@ -60,8 +64,12 @@ type joinForm struct {
 	// version two that do not go together, and failed what else it was refused for.
 	untrusted *team.Untrusted
 	was       string
-	version   *team.VersionError
-	failed    string
+	// asked is what the server asks for after the password, and refused why the last
+	// answer was not one.
+	asked   askedForm
+	refused error
+	version *team.VersionError
+	failed  string
 	// same is the certificate the person said is the server's, and sameAt the address
 	// it was shown at: a password typed wrong does not ask about it again.
 	same   *team.Untrusted
@@ -95,8 +103,8 @@ func (f *serverForm) escape() bool {
 		f.asking = false
 	case f.own.open:
 		f.own = ownPassword{}
-	case f.join.untrusted != nil, f.join.version != nil:
-		f.join.untrusted, f.join.version = nil, nil
+	case f.join.untrusted != nil, f.join.version != nil, f.join.asked.ask != nil:
+		f.join.stepBack()
 	default:
 		return false
 	}
@@ -110,6 +118,7 @@ func (u *ui) updateServer(gtx C) {
 	}
 	f := &u.settings.server
 	f.view.Update(gtx)
+	u.readSignInRules()
 	if !u.may(accounts.Admin) {
 		f.view.Selected = serverConnection // the role was taken back meanwhile
 	}
@@ -129,6 +138,33 @@ const (
 	serverPeople
 	serverActivity
 )
+
+// signInRules are what coming in to this server takes, as far as is known.
+func (f *serverForm) signInRules() accounts.Rules {
+	if f.rules == nil {
+		return accounts.FirstRules
+	}
+	return *f.rules
+}
+
+func (u *ui) readSignInRules() {
+	f := &u.settings.server
+	if f.rules != nil || f.readingRules || u.away() {
+		return
+	}
+	f.readingRules = true
+	gen, src := f.gen, u.app
+	go func() {
+		r, err := src.SignInRules()
+		u.m.post(func() {
+			// One that could not be read is asked for again when the section opens: the server
+			// holds a password to them whatever this window thinks.
+			if f.gen == gen && err == nil {
+				f.rules, f.readingRules = &r, false
+			}
+		})
+	}()
+}
 
 func (u *ui) serverSection(gtx C) D {
 	if !u.team.now.Joined {
@@ -173,7 +209,10 @@ func (u *ui) updateJoin(gtx C) {
 		u.joinServer(f.untrusted)
 	}
 	if f.back.Clicked(gtx) {
-		f.untrusted, f.version = nil, nil
+		f.stepBack()
+	}
+	if a, ok := f.asked.answer(gtx, f.name.Text()); ok && !f.busy {
+		u.joinBy(nil, a)
 	}
 	if f.get.Clicked(gtx) && f.version != nil {
 		u.browse(releasePage(f.version.Server))
@@ -190,16 +229,22 @@ func (f *joinForm) whole() bool {
 
 // joinServer comes to the server and has SnmpLens start again on it. compared is the
 // certificate a person just said to be the server's, nil when they were not asked.
-func (u *ui) joinServer(compared *team.Untrusted) {
+func (u *ui) joinServer(compared *team.Untrusted) { u.joinBy(compared, team.Answer{}) }
+
+// joinBy is joinServer by what the server asked for after the password.
+func (u *ui) joinBy(compared *team.Untrusted, answer team.Answer) {
 	s := &u.settings.server
 	f := &s.join
 	ctx, stop := context.WithCancel(context.Background())
 	f.busy, f.stop = true, stop
-	f.untrusted, f.version, f.failed, f.was = nil, nil, "", ""
+	f.untrusted, f.version, f.failed, f.was, f.refused = nil, nil, "", "", nil
 	if last, ok := u.app.LastServer(); ok && last.Trust != nil {
 		f.was = team.Fingerprint(last.Trust)
 	}
-	l := app.ServerLogin{Address: strings.TrimSpace(f.address.Text()), User: strings.TrimSpace(f.name.Text()), Password: f.password.Text(), Keep: f.keep.Value}
+	l := app.ServerLogin{Address: strings.TrimSpace(f.address.Text()), User: strings.TrimSpace(f.name.Text()), Password: f.password.Text(), Keep: f.keep.Value, Answer: answer}
+	if answer.Ticket != "" {
+		l.Password = ""
+	}
 	if compared != nil {
 		f.same, f.sameAt = compared, l.Address
 	}
@@ -228,15 +273,24 @@ func (u *ui) joinServer(compared *team.Untrusted) {
 				return // the window is about to go
 			}
 			f.busy = false
+			f.asked.asks(team.AskOf(err))
 			switch {
 			case joined:
 				f.failed = u.tr.T("settings.general.interfaceRestartFailed", "error", err.Error())
+			case f.asked.ask != nil:
+				f.refused = err
 			case errors.As(err, &f.untrusted), errors.As(err, &f.version):
 			default:
 				f.failed = sentence(u.reason(err))
 			}
 		})
 	}()
+}
+
+// stepBack is one step back, to the name and the password.
+func (f *joinForm) stepBack() {
+	f.untrusted, f.version, f.refused = nil, nil, nil
+	f.asked.asks(nil)
 }
 
 // giveUp ends a coming in under way, as when the section is no longer shown.
@@ -262,6 +316,12 @@ func (u *ui) joinSection(gtx C) D {
 		return u.rows(gtx, 14, th.Label(15, th.C.Text, tr.T("native.team.door.compare")).Medium().Layout,
 			func(gtx C) D { return u.certificateToCompare(gtx, f.untrusted, f.was) },
 			func(gtx C) D { return kit.Flow(gtx, 10, buttons...) })
+	case f.asked.ask != nil:
+		return u.rows(gtx, 14, th.Label(15, th.C.Text, tr.T("native.team.asked.title")).Medium().Layout,
+			func(gtx C) D { return u.askedFields(gtx, &f.asked, f.name.Text(), f.refused, f.busy) },
+			func(gtx C) D {
+				return kit.Flow(gtx, 10, th.Button(&f.back, kit.Secondary, tr.T("common.cancel")).Off(f.busy).Layout, u.askedButton(&f.asked).Off(f.busy || f.asked.is.Len() == 0).Layout)
+			})
 	case f.version != nil:
 		return u.rows(gtx, 14, th.Label(15, th.C.Text, tr.T("native.team.door.version")).Medium().Layout,
 			th.Label(13, th.C.TextLight, u.versionWords(f.version)).Wrapped(8).Layout,
@@ -473,10 +533,11 @@ func (u *ui) groupNames(ids []string) []string {
 	return out
 }
 
-func (o *ownPassword) problem() message {
+func (o *ownPassword) problem(r accounts.Rules, name string) message {
+	weak := passwordProblem(r, o.is.Text(), name)
 	switch {
-	case accounts.CheckPassword(o.is.Text()) != nil:
-		return message{key: "native.server.passwordShort", args: []any{"count", accounts.MinPassword}}
+	case weak.key != "":
+		return weak
 	case o.is.Text() != o.again.Text():
 		return message{key: "native.server.passwordDiffers"}
 	}
@@ -504,7 +565,7 @@ func (u *ui) updateOwnPassword(gtx C) {
 	if !o.save.Clicked(gtx) && !enter || o.saving {
 		return
 	}
-	if o.tried = true; o.problem().key != "" || o.was.Len() == 0 {
+	if o.tried = true; o.problem(f.signInRules(), u.team.now.Name).key != "" || o.was.Len() == 0 {
 		return
 	}
 	o.saving, o.failed = true, ""
@@ -536,7 +597,7 @@ func (u *ui) ownPasswordForm(gtx C) D {
 		return func(gtx C) D { return u.labelled(gtx, label, th.Field(ed, "").Wide(300).Off(o.saving).Layout) }
 	}
 	wrong := o.failed
-	if p := o.problem(); wrong == "" && o.tried && p.key != "" {
+	if p := o.problem(u.settings.server.signInRules(), u.team.now.Name); wrong == "" && o.tried && p.key != "" {
 		wrong = u.say(p)
 	}
 	return th.Card(gtx, 14, func(gtx C) D {

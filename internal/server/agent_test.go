@@ -118,7 +118,7 @@ func TestAnAgentIsSentAway(t *testing.T) {
 			return r.come("root").ask("AccountSetRights", []any{"bob", changed(t, accounts.Rights{Role: reader, Agent: true}, accounts.Rights{Role: reader})})
 		},
 		"by another password": func(string) error {
-			return r.come("bob").ask("OwnPassword", []any{password, password}, &team.Welcome{})
+			return errors.Join(r.come("bob").ask("OwnPassword", []any{password, chosen}, &team.Welcome{}), r.book.SetPassword("bob", password))
 		},
 	} {
 		t.Run(how, func(t *testing.T) {

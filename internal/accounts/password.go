@@ -28,7 +28,7 @@ const (
 )
 
 func (w work) of(password string, salt []byte) []byte {
-	return argon2.IDKey([]byte(password), salt, w.times, w.memory, w.lanes, hashSize)
+	return argon2.IDKey([]byte(normal(password)), salt, w.times, w.memory, w.lanes, hashSize)
 }
 
 // nobodys is what the password of a name nobody has is compared with, for as long.

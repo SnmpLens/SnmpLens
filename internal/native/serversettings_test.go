@@ -77,6 +77,68 @@ func TestComingToAServer(t *testing.T) {
 	}
 }
 
+// oneMore is what a server asks for after the password, refused being what was wrong with the
+// last answer.
+func oneMore(ask team.Ask, refused *team.Refusal) error {
+	return &team.Held{Refusal: refused, More: team.More{Ask: &ask}}
+}
+
+// Somebody who was given a password chooses another on the way in, and is not told what is
+// wrong with it before they have tried.
+func TestComingToAServerWithAPasswordTheyWereGiven(t *testing.T) {
+	s := newShell(t, 1400)
+	f := &s.openServer().join
+	f.address.SetText("nms.example")
+	f.name.SetText("ana")
+	f.password.SetText("given by the server")
+	asks := team.Ask{Ticket: "one", For: team.AsksPassword, Why: accounts.DueGiven, Least: 15}
+	s.app.joinErr = func(l app.ServerLogin) error {
+		if l.Answer.Ticket != "" {
+			asks.Ticket = "two"
+			return oneMore(asks, &team.Refusal{Code: accounts.WasUsed, Text: "said by the server"})
+		}
+		return oneMore(asks, team.OneMore)
+	}
+	s.push(&f.connect)
+	s.settle("another password", func() bool { return f.asked.ask != nil })
+	s.frame()
+	s.wants("Choose your password", "Somebody else chose the password you just used", "15 characters or more. A few words")
+	if strings.Contains(s.drawn(), "A password has") {
+		t.Error("it is wrong before anything was typed")
+	}
+	s.frame()
+	if !s.gtx.Focused(&f.asked.is) {
+		t.Error("what is asked does not have the keyboard")
+	}
+	f.asked.is.SetText("short")
+	f.asked.again.SetText("short")
+	s.press(key.NameReturn, 0)
+	s.frame()
+	s.wants("A password has 15 characters or more")
+	f.asked.is.SetText("le chat dort sur le toit")
+	s.push(&f.asked.send)
+	s.wants("The two do not say the same")
+	f.asked.again.SetText("le chat dort sur le toit")
+	s.push(&f.asked.send)
+	s.settle("the refusal", func() bool { return f.asked.ask != nil && f.asked.ask.Ticket == "two" })
+	s.frame()
+	s.wants("You had this password not long ago. Choose another.")
+	if f.asked.is.Len() == 0 {
+		t.Error("what was typed is gone")
+	}
+	s.app.joinErr = nil
+	s.push(&f.asked.send)
+	s.settle("the restart", func() bool { _, _, n := s.app.fakeInterface.state(); return n == 1 })
+	want := []string{
+		`join nms.example ana given by the server true "" false`,
+		`join nms.example ana  true "" false {Ticket:one New:le chat dort sur le toit}`,
+		`join nms.example ana  true "" false {Ticket:two New:le chat dort sur le toit}`,
+	}
+	if got := s.app.teamAsked(); !slices.Equal(got, want) {
+		t.Errorf("asked\n%q, not\n%q", got, want)
+	}
+}
+
 // Versions that do not go together are said with what to install, and Escape steps back
 // to the form.
 func TestComingToAServerOfAnotherVersion(t *testing.T) {
@@ -193,7 +255,7 @@ func TestTheServerThisWindowWorksOn(t *testing.T) {
 	o.again.SetText("short")
 	s.push(&o.save)
 	s.frame()
-	s.wants("A password has 12 characters or more")
+	s.wants("A password has 15 characters or more")
 	o.is.SetText("a much longer one")
 	s.push(&o.save)
 	s.frame()
@@ -271,11 +333,11 @@ func TestAnAdministratorManagesTheAccounts(t *testing.T) {
 	e.some.Selected = 1
 	s.push(&e.save)
 	s.frame()
-	s.wants("Small letters, digits", "A password has 12 characters or more", "Choose one group at least", "Sees everything and asks the devices")
+	s.wants("Small letters, digits", "A password has 15 characters or more", "Choose one group at least", "Sees everything and asks the devices")
 	e.name.SetText("zoe")
 	s.push(&e.makeUp)
 	made := e.password.Text()
-	if accounts.CheckPassword(made) != nil || e.password.Mask != 0 {
+	if accounts.FirstRules.CheckPassword(made, "") != nil || e.password.Mask != 0 {
 		t.Errorf("made up %q, masked %v", made, e.password.Mask != 0)
 	}
 	s.tick(e.ticked["grp-1"])

@@ -10,6 +10,9 @@ import (
 	"SnmpLens/internal/team"
 )
 
+// chosen is what somebody takes in place of the password they were given.
+const chosen = "le chat dort sur le toit"
+
 // refused is why somebody does not come in.
 func (r *served) refused(s team.Server) error {
 	r.t.Helper()
@@ -128,5 +131,111 @@ func TestWhereSomebodyIsSignedIn(t *testing.T) {
 	}
 	if list := written(t, r.record, func(d Done) bool { return d.What == "server.signIn" && d.Error == "" }); len(list) != 1 || list[0].About != "second admins, tries 5" {
 		t.Errorf("what is written of the rules: %+v", list)
+	}
+}
+
+// asked is what the server asks of somebody before they come in.
+func (r *served) asked(s team.Server) (*team.Ask, string) {
+	r.t.Helper()
+	err := r.refused(s)
+	ask := team.AskOf(err)
+	if ask == nil {
+		r.t.Fatalf("nothing is asked: %v", err)
+	}
+	var c interface{ ErrorCode() string }
+	errors.As(err, &c)
+	return ask, c.ErrorCode()
+}
+
+// Somebody who was given a password chooses another before anything is shown to them.
+func TestAPasswordTheyWereGivenIsChanged(t *testing.T) {
+	r := serve(t, map[string]accounts.Rights{"root": {Role: admin}})
+	root := r.come("root")
+	if err := root.ask("AccountAdd", []any{"alice", password, accounts.Rights{Role: reader}}); err != nil {
+		t.Fatal(err)
+	}
+	alice := r.at("alice")
+	ask, code := r.asked(alice)
+	if code != team.OneMore.Code || ask.For != team.AsksPassword || ask.Why != accounts.DueGiven || ask.Least != accounts.FirstRules.Length || ask.Ticket == "" {
+		t.Fatalf("%q, %+v", code, ask)
+	}
+	alice.Password = ""
+	answers := func(is string) { alice.Answer = team.Answer{Ticket: ask.Ticket, New: is} }
+	for _, wrong := range []struct{ is, code string }{{"short", accounts.TooShort}, {password, accounts.WasUsed}, {"alicealicealice1", accounts.TooEasy}} {
+		answers(wrong.is)
+		was := ask.Ticket
+		if ask, code = r.asked(alice); code != wrong.code || ask.Ticket == was {
+			t.Errorf("%q: %q, %+v", wrong.is, code, ask)
+		}
+	}
+	elsewhere := alice
+	elsewhere.Computer, elsewhere.Answer = newComputer(t), team.Answer{Ticket: ask.Ticket, New: chosen}
+	if err := r.refused(elsewhere); !errors.Is(err, team.TooLate) {
+		t.Errorf("answered from another computer: %v", err)
+	}
+	answers(chosen)
+	c := r.comeAs(alice)
+	if c.Welcome.Name != "alice" || c.Welcome.Token == "" {
+		t.Errorf("%+v", c.Welcome)
+	}
+	if err := r.refused(alice); !errors.Is(err, team.TooLate) {
+		t.Errorf("the same answer again: %v", err)
+	}
+	if err := r.refused(r.at("alice")); !errors.Is(err, team.Refused) {
+		t.Errorf("the one she was given: %v", err)
+	}
+	with := r.at("alice")
+	with.Password = chosen
+	r.comeAs(with)
+	if list := written(t, r.record, func(d Done) bool { return d.Who == "alice" && d.Error == "" }); len(list) != 3 || list[2].What != didOwnPassword && list[1].What != didOwnPassword {
+		t.Errorf("what is written: %+v", list)
+	}
+	// Rules that ask for more are asked of whoever comes in from then on.
+	was, is := accounts.FirstRules, accounts.FirstRules
+	is.Length = 30
+	if err := root.ask("SetSignInRules", []any{changed(t, was, is)}); err != nil {
+		t.Fatal(err)
+	}
+	if ask, _ = r.asked(with); ask.Why != accounts.DueWeak || ask.Least != 30 {
+		t.Errorf("%+v", ask)
+	}
+	r.Server.steps.now = func() time.Time { return time.Now().Add(stepsLast + time.Second) }
+	with.Password = ""
+	with.Answer = team.Answer{Ticket: ask.Ticket, New: "le chat dort sur le toit de la maison"}
+	if err := r.refused(with); !errors.Is(err, team.TooLate) {
+		t.Errorf("answered too late: %v", err)
+	}
+}
+
+// Nobody fills the server with passwords that are right and answers that never come.
+func TestThoseWhoAreEnteringAreBounded(t *testing.T) {
+	s := newSteps()
+	now := time.Now()
+	s.now = func() time.Time { return now }
+	first := s.wait(s.begin(&entering{account: accounts.Account{Name: "first"}, computer: accounts.Computer{Key: "k"}}))
+	for i := range maxEntering + 10 {
+		now = now.Add(time.Millisecond)
+		s.wait(s.begin(&entering{account: accounts.Account{Name: "a"}, computer: accounts.Computer{Key: string(rune('a' + i))}}))
+	}
+	if len(s.of) != maxEntering {
+		t.Errorf("%d are waited for", len(s.of))
+	}
+	if _, err := s.back(first, "k"); !errors.Is(err, team.TooLate) {
+		t.Errorf("the oldest is still waited for: %v", err)
+	}
+	again := s.wait(s.begin(&entering{account: accounts.Account{Name: "a"}, computer: accounts.Computer{Key: "z"}}))
+	last := s.wait(s.begin(&entering{account: accounts.Account{Name: "a"}, computer: accounts.Computer{Key: "z"}}))
+	if _, err := s.back(again, "z"); !errors.Is(err, team.TooLate) {
+		t.Errorf("one who began again: %v", err)
+	}
+	for range mostAnswers {
+		e, err := s.back(last, "z")
+		if err != nil {
+			t.Fatal(err)
+		}
+		last = s.wait(e)
+	}
+	if _, err := s.back(last, "z"); !errors.Is(err, team.TooLate) {
+		t.Errorf("one more answer than there may be: %v", err)
 	}
 }

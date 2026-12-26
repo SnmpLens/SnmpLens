@@ -3923,7 +3923,15 @@
         "badFileName": "Algunos sistemas rechazan un archivo con este nombre",
         "busy": "Ya tiene en curso desde el servidor tantos como puede tener una persona. Detenga uno o espere a que termine.",
         "onlyReads": "Un agente de IA lee, y nada más",
-        "locked": "Demasiados intentos fallidos: esta cuenta está bloqueada un tiempo. Un administrador puede abrirla antes."
+        "locked": "Demasiados intentos fallidos: esta cuenta está bloqueada un tiempo. Un administrador puede abrirla antes.",
+        "oneMore": "Queda algo por responder antes de entrar",
+        "tooLate": "Ha tardado demasiado. Vuelva a iniciar sesión",
+        "passwordShort": "Esta contraseña es demasiado corta para este servidor",
+        "passwordLong": "Esta contraseña es demasiado larga",
+        "passwordEasy": "Esta contraseña es fácil de adivinar: palabras comunes, teclas seguidas, signos repetidos o el nombre de la cuenta",
+        "passwordUsed": "Tuvo esta contraseña hace poco. Elija otra",
+        "lockedUntil": "Demasiados intentos fallidos: esta cuenta está bloqueada hasta {time}. Un administrador puede abrirla antes",
+        "lockedForGood": "Demasiados intentos fallidos: esta cuenta sigue bloqueada hasta que un administrador la abra"
       },
       "role": {
         "reader": "lector",
@@ -3975,7 +3983,15 @@
         "newer": "El servidor usa SnmpLens {server}, demasiado antiguo para esta ventana ({window}). Actualice el servidor o instale {server} en este equipo.",
         "get": "Obtener la versión del servidor"
       },
-      "noTarget": "Aún no hay destinos. Los administradores de este servidor los añaden."
+      "noTarget": "Aún no hay destinos. Los administradores de este servidor los añaden.",
+      "asked": {
+        "title": "Elija su contraseña",
+        "given": "La contraseña que acaba de usar la eligió otra persona. Elija una que solo usted conozca.",
+        "old": "Su contraseña es la misma desde hace todo el tiempo que permite este servidor. Elija otra.",
+        "weak": "Este servidor pide ahora una contraseña más segura que la suya. Elija otra.",
+        "passwordHint": "{count} caracteres o más. Unas cuantas palabras sin relación entre sí son fáciles de recordar y difíciles de adivinar.",
+        "goOn": "Continuar"
+      }
     },
     "server": {
       "tab": "Servidor",
@@ -4047,7 +4063,7 @@
       "groupsHint": "De los demás objetivos no se muestra nada: ni sus eventos, ni sus sesiones, ni lo que se leyó de ellos, ni su lugar en un mapa.",
       "noGroup": "Elija al menos un grupo",
       "makeUp": "Inventar una",
-      "passwordTell": "Comuníquela por otro medio que no sea la red. La persona puede cambiarla una vez iniciada la sesión.",
+      "passwordTell": "Désela por otro medio que no sea la red. Elegirá otra la primera vez que inicie sesión.",
       "another": "Dar otra contraseña…",
       "anotherHint": "Todos los equipos en los que esta cuenta tiene la sesión iniciada pedirán la nueva.",
       "switchedOff": "Desactivada",

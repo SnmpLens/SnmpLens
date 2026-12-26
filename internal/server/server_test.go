@@ -533,7 +533,12 @@ func (r *served) window(name string, say func(string, ...any)) *window {
 	r.t.Helper()
 	dir := r.t.TempDir()
 	alone := open(r.t, dir, nil)
-	err := alone.JoinServer(r.t.Context(), app.ServerLogin{Address: r.Addr().String(), User: name, Password: password, Trust: r.shown.kept.Certificate[0]}, nil)
+	login := app.ServerLogin{Address: r.Addr().String(), User: name, Password: password, Trust: r.shown.kept.Certificate[0]}
+	err := alone.JoinServer(r.t.Context(), login, nil)
+	if ask := team.AskOf(err); ask != nil {
+		login.Password, login.Answer = "", team.Answer{Ticket: ask.Ticket, New: chosen}
+		err = alone.JoinServer(r.t.Context(), login, nil)
+	}
 	alone.Stop()
 	if err != nil {
 		r.t.Fatal(err)

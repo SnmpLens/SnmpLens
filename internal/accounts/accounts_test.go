@@ -386,7 +386,7 @@ func TestARandomPasswordIsOne(t *testing.T) {
 	seen := map[string]bool{}
 	for range 50 {
 		p := RandomPassword()
-		if CheckPassword(p) != nil || len(p) != 23 || seen[p] {
+		if FirstRules.CheckPassword(p, "") != nil || len(p) != 23 || seen[p] {
 			t.Fatalf("%q", p)
 		}
 		seen[p] = true

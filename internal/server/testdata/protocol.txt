@@ -114,12 +114,14 @@ event team:edited team.Edited
 field accounts.Account.agent bool
 field accounts.Account.computers [accounts.Computer]
 field accounts.Account.disabled bool
+field accounts.Account.given bool
 field accounts.Account.groups [string]
 field accounts.Account.locks [accounts.Lock]
 field accounts.Account.made time.Time
 field accounts.Account.mibs bool
 field accounts.Account.name string
 field accounts.Account.password is not sent
+field accounts.Account.passwordAt time.Time
 field accounts.Account.role string
 field accounts.Account.tokens [accounts.Token]
 field accounts.Account.writes bool
@@ -801,8 +803,10 @@ field team.Here.since time.Time
 field team.Here.what string
 field team.Login.from string
 field team.Login.keep bool
+field team.Login.new string
 field team.Login.password string
 field team.Login.team int
+field team.Login.ticket string
 field team.Login.token string
 field team.Login.user string
 field team.Login.version string

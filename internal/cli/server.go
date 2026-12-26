@@ -529,11 +529,11 @@ func (c *serverCommand) firstAccount(book people) error {
 	if err != nil {
 		return err
 	}
-	if err := book.add(name, password, accounts.Rights{Role: accounts.Admin}); err != nil {
+	if err := book.add(name, password, accounts.Rights{Role: accounts.Admin}, made); err != nil {
 		return err
 	}
 	fmt.Fprintf(c.out, "The first account is %s, an administrator's.\n", name)
-	c.say(name, password, made)
+	c.say(name, password, made, true)
 	return nil
 }
 
@@ -719,14 +719,24 @@ func (c *serverCommand) password() (password string, made bool, err error) {
 	return strings.TrimRight(line, "\r\n"), false, nil
 }
 
-func (c *serverCommand) say(name, password string, made bool) {
+// say says a password that was made, and what becomes of it: the first one of a new server may
+// have been chosen by whoever will use it.
+func (c *serverCommand) say(name, password string, made, first bool) {
 	if made {
 		fmt.Fprintf(c.out, "The password of %s, which is not said again: %s\n", name, password)
 	}
+	if made || !first {
+		fmt.Fprintf(c.out, "It is good for coming in once: %s chooses another then.\n", name)
+	}
 }
 
-func (b people) add(name, password string, r accounts.Rights) error {
-	if err := b.Add(name, password, r); err != nil {
+// add makes an account, given saying that whose it is did not choose this password.
+func (b people) add(name, password string, r accounts.Rights, given bool) error {
+	how := b.Add
+	if given {
+		how = b.Give
+	}
+	if err := how(name, password, r); err != nil {
 		return err
 	}
 	return b.wrote("account.add", server.AboutAccount(name, r))
@@ -737,11 +747,11 @@ func (c *serverCommand) userAdd(book people, name string) error {
 	if err != nil {
 		return err
 	}
-	if err := book.add(name, password, accounts.Rights{Role: accounts.Role(c.role), Writes: c.write, Mibs: c.mibs, Agent: c.agent}); err != nil {
+	if err := book.add(name, password, accounts.Rights{Role: accounts.Role(c.role), Writes: c.write, Mibs: c.mibs, Agent: c.agent}, true); err != nil {
 		return err
 	}
 	fmt.Fprintf(c.out, "%s has an account, %s, in %s.\n", name, c.role, book.db)
-	c.say(name, password, made)
+	c.say(name, password, made, false)
 	return nil
 }
 
@@ -786,7 +796,7 @@ func (c *serverCommand) userPassword(book people, name string) error {
 	if err != nil {
 		return err
 	}
-	if err := book.SetPassword(name, password); err != nil {
+	if err := book.GivePassword(name, password); err != nil {
 		return err
 	}
 	if err := book.wrote("account.password", name); err != nil {
@@ -795,7 +805,7 @@ func (c *serverCommand) userPassword(book people, name string) error {
 	if !made {
 		fmt.Fprintf(c.out, "The password of %s is changed.\n", name)
 	}
-	c.say(name, password, made)
+	c.say(name, password, made, false)
 	return nil
 }
 

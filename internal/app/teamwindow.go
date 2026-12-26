@@ -762,6 +762,8 @@ type ServerLogin struct {
 	// Trusted says that a person compared it just now, and that Trust is what they
 	// said.
 	Trusted bool
+	// Answer takes the place of the password once the server asked for more (team.AskOf).
+	Answer team.Answer
 }
 
 // DefaultServerPort is where a server listens.
@@ -786,7 +788,7 @@ func (l *Lifecycle) JoinServer(ctx context.Context, s ServerLogin, say func(code
 	}
 	ctx, cancel := context.WithTimeout(ctx, 45*time.Second)
 	defer cancel()
-	c, w, err := team.Server{Address: address, Trust: s.Trust, Known: known, User: s.User, Password: s.Password, Keep: s.Keep,
+	c, w, err := team.Server{Address: address, Trust: s.Trust, Known: known, User: s.User, Password: s.Password, Keep: s.Keep, Answer: s.Answer,
 		From: computerName(), Computer: computer, Dial: l.a.dialServer}.Come(ctx, updater.Version, nil, say)
 	if err != nil {
 		return err
@@ -845,6 +847,13 @@ func (l *Lifecycle) SignIn(user, password string, keep bool) {
 		t.at.Keep = keep
 		t.mu.Unlock()
 		t.link.SignIn(user, password, keep)
+	}
+}
+
+// AnswerServer goes on with what the server asked for after the password (team.AskOf).
+func (l *Lifecycle) AnswerServer(a team.Answer) {
+	if t := l.a.team; t != nil {
+		t.link.Reply(a)
 	}
 }
 

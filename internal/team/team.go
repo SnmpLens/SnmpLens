@@ -35,6 +35,38 @@ type Login struct {
 	// for one that lasts.
 	Token string `json:"token,omitempty"`
 	Keep  bool   `json:"keep,omitempty"`
+	Answer
+}
+
+// Answer is what is said to an Ask, in place of a name and a password.
+type Answer struct {
+	Ticket string `json:"ticket,omitempty"`
+	// New is a password that was chosen.
+	New string `json:"new,omitempty"`
+}
+
+// Ask is what is asked of somebody whose password was right, before they come in.
+type Ask struct {
+	// Ticket goes with the answer, which is given within some minutes from the same computer.
+	Ticket string `json:"ticket"`
+	For    string `json:"for"`
+	// Why is why another password is to be chosen (accounts.DueGiven and the others), and
+	// Least how many characters it has at least.
+	Why   string `json:"why,omitempty"`
+	Least int    `json:"least,omitempty"`
+}
+
+// What an Ask is for.
+const (
+	AsksPassword = "password" // a new one
+)
+
+// AskOf is what is asked before coming in goes on, nil when an error is no such thing.
+func AskOf(err error) *Ask {
+	if held := (*Held)(nil); errors.As(err, &held) {
+		return held.More.Ask
+	}
+	return nil
 }
 
 // Welcome is what the server says to whoever it let in.
@@ -80,6 +112,9 @@ func (r *Refusal) Is(target error) bool {
 type More struct {
 	// Until is when an account that is locked opens by itself: never, without one.
 	Until time.Time `json:"until,omitzero"`
+	// Ask is what is asked next: the refusal is OneMore, or what is wrong with the answer
+	// that was given.
+	Ask *Ask `json:"ask,omitempty"`
 }
 
 // Held is a refusal that says more than its code.
@@ -100,6 +135,8 @@ var (
 	Locked    = &Refusal{"locked", accounts.ErrLocked.Error()}
 	Crowded   = &Refusal{"crowded", accounts.ErrCrowded.Error()}
 	Other     = &Refusal{"otherVersion", "this window and this server are of versions that do not go together"}
+	OneMore   = &Refusal{"oneMore", "there is more to answer before coming in"}
+	TooLate   = &Refusal{"tooLate", "it took too long to answer: begin again with the name and the password"}
 	Broken    = &Refusal{"broken", "the server cannot look up the accounts: its log says why"}
 
 	// Asking.

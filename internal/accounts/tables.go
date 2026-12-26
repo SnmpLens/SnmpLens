@@ -37,18 +37,30 @@ var Part = database.Part{Name: "accounts", Steps: []database.Step{
 			last_at      <time> NOT NULL,
 			PRIMARY KEY (account, computer_key)
 		);`},
+	{Name: "what a password is held to", SQL: `
+		-- given says that somebody else chose it.
+		ALTER TABLE accounts ADD COLUMN given BOOLEAN NOT NULL DEFAULT FALSE;
+		ALTER TABLE accounts ADD COLUMN password_at <time>;
+		UPDATE accounts SET password_at = made_at;
+		-- The ones there were before, as they were kept.
+		CREATE TABLE account_passwords (
+			account  TEXT NOT NULL REFERENCES accounts(name) ON DELETE CASCADE,
+			password TEXT NOT NULL,
+			until_at <time> NOT NULL
+		);
+		CREATE INDEX account_passwords_of ON account_passwords (account, until_at);`},
 }}
 
 // load reads the accounts, in the order of their names.
 func load(db database.Querier) ([]Account, error) {
 	list, place := []Account{}, map[string]int{}
-	rows, err := db.Query(`SELECT name, role, writes, mibs, agent, disabled, COALESCE(password, ''), made_at FROM accounts ORDER BY name`)
+	rows, err := db.Query(`SELECT name, role, writes, mibs, agent, disabled, COALESCE(password, ''), COALESCE(password_at, made_at), given, made_at FROM accounts ORDER BY name`)
 	if err != nil {
 		return nil, err
 	}
 	for rows.Next() {
 		var a Account
-		err = errors.Join(err, rows.Scan(&a.Name, &a.Role, &a.Writes, &a.Mibs, &a.Agent, &a.Disabled, &a.password, database.Time(&a.Made)))
+		err = errors.Join(err, rows.Scan(&a.Name, &a.Role, &a.Writes, &a.Mibs, &a.Agent, &a.Disabled, &a.password, database.Time(&a.PasswordAt), &a.Given, database.Time(&a.Made)))
 		place[a.Name] = len(list)
 		list = append(list, a)
 	}

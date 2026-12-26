@@ -3923,7 +3923,15 @@
         "badFileName": "Certains systèmes refusent un fichier de ce nom",
         "busy": "Vous en avez déjà autant en cours depuis le serveur qu’une personne peut en avoir. Arrêtez-en un, ou attendez qu’il se termine.",
         "onlyReads": "Un agent IA lit, et ne fait rien d’autre",
-        "locked": "Trop d’essais ratés : ce compte est verrouillé pour un moment. Un administrateur peut l’ouvrir avant."
+        "locked": "Trop d’essais ratés : ce compte est verrouillé pour un moment. Un administrateur peut l’ouvrir avant.",
+        "oneMore": "Il reste une question avant d’entrer",
+        "tooLate": "Cela a pris trop de temps. Connectez-vous à nouveau",
+        "passwordShort": "Ce mot de passe est trop court pour ce serveur",
+        "passwordLong": "Ce mot de passe est trop long",
+        "passwordEasy": "Ce mot de passe est facile à deviner : mots courants, suite de touches, signes répétés ou nom du compte",
+        "passwordUsed": "Vous avez eu ce mot de passe il y a peu. Choisissez-en un autre",
+        "lockedUntil": "Trop d’essais ratés : ce compte est verrouillé jusqu’au {time}. Un administrateur peut l’ouvrir avant",
+        "lockedForGood": "Trop d’essais ratés : ce compte reste verrouillé jusqu’à ce qu’un administrateur l’ouvre"
       },
       "role": {
         "reader": "lecteur",
@@ -3975,7 +3983,15 @@
         "newer": "Le serveur utilise SnmpLens {server}, trop ancien pour cette fenêtre ({window}). Mettre le serveur à jour, ou installer {server} sur cet ordinateur.",
         "get": "Obtenir la version du serveur"
       },
-      "noTarget": "Aucune cible pour l’instant. Les administrateurs de ce serveur les ajoutent."
+      "noTarget": "Aucune cible pour l’instant. Les administrateurs de ce serveur les ajoutent.",
+      "asked": {
+        "title": "Choisissez votre mot de passe",
+        "given": "Quelqu’un d’autre a choisi le mot de passe que vous venez d’utiliser. Choisissez-en un que vous êtes seul à connaître.",
+        "old": "Votre mot de passe est le même depuis aussi longtemps que ce serveur le permet. Choisissez-en un autre.",
+        "weak": "Ce serveur demande maintenant un mot de passe plus solide que le vôtre. Choisissez-en un autre.",
+        "passwordHint": "Au moins {count} caractères. Quelques mots sans rapport entre eux se retiennent bien et se devinent mal.",
+        "goOn": "Continuer"
+      }
     },
     "server": {
       "tab": "Serveur",
@@ -4047,7 +4063,7 @@
       "groupsHint": "Rien n’est montré des autres cibles : ni leurs événements, ni leurs sessions, ni ce qui en a été lu, ni leur place sur une carte.",
       "noGroup": "Choisir au moins un groupe",
       "makeUp": "En inventer un",
-      "passwordTell": "À transmettre autrement que par le réseau. La personne peut le changer une fois connectée.",
+      "passwordTell": "À transmettre autrement que par le réseau. La personne en choisit un autre à sa première connexion.",
       "another": "Donner un autre mot de passe…",
       "anotherHint": "Tous les ordinateurs où ce compte est connecté demanderont le nouveau.",
       "switchedOff": "Désactivé",

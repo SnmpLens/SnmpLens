@@ -78,8 +78,12 @@ type Account struct {
 	// Computers are those they came from, the last seen first.
 	Computers []Computer `json:"computers,omitempty"`
 	// Locks are what was got wrong in a row, and by whom (Book.Try).
-	Locks    []Lock `json:"locks,omitempty"`
-	password string
+	Locks []Lock `json:"locks,omitempty"`
+	// Given says that somebody else chose their password, which is good for coming in once and
+	// choosing another, and PasswordAt when it was chosen.
+	Given      bool      `json:"given,omitempty"`
+	PasswordAt time.Time `json:"passwordAt,omitzero"`
+	password   string
 }
 
 // Token is a computer that stays signed in: what it shows is never kept, only
@@ -176,12 +180,6 @@ var goodName = regexp.MustCompile(`^[a-z0-9][a-z0-9._-]{0,63}$`)
 // GoodName says whether an account may be called this, in small letters.
 func GoodName(name string) bool { return goodName.MatchString(strings.ToLower(name)) }
 
-// What a password is held to. The longest is there for what works it out.
-const (
-	MinPassword = 12
-	maxPassword = 256
-)
-
 // all gives the accounts, in the order of their names. What it gives is not to be written
 // to.
 func (b *Book) all() ([]Account, error) {
@@ -237,7 +235,7 @@ func (b *Book) change(do func(*database.Tx) error) error {
 func (b *Book) changeOne(name string, do func(*database.Tx, Account) error) error {
 	return b.change(func(tx *database.Tx) error {
 		a := Account{Name: strings.ToLower(name)}
-		err := tx.QueryRow(`SELECT disabled, COALESCE(password, '') FROM accounts WHERE name = ?`, a.Name).Scan(&a.Disabled, &a.password)
+		err := tx.QueryRow(`SELECT role, disabled, COALESCE(password, '') FROM accounts WHERE name = ?`, a.Name).Scan(&a.Role, &a.Disabled, &a.password)
 		if errors.Is(err, sql.ErrNoRows) {
 			return ErrNobody
 		}
@@ -299,30 +297,24 @@ func checkRole(r Role) error {
 	return nil
 }
 
-// CheckPassword says why a password is not one.
-func CheckPassword(password string) error {
-	if len([]rune(password)) < MinPassword {
-		return fmt.Errorf("a password has at least %d characters", MinPassword)
-	}
-	if len(password) > maxPassword {
-		return fmt.Errorf("a password has at most %d characters", maxPassword)
-	}
-	return nil
-}
+// Add makes the account of a person who chose this password, and Give one for somebody else,
+// who chooses another when they come in.
+func (b *Book) Add(name, password string, r Rights) error  { return b.add(name, password, r, false) }
+func (b *Book) Give(name, password string, r Rights) error { return b.add(name, password, r, true) }
 
-// Add gives a person an account.
-func (b *Book) Add(name, password string, r Rights) error {
+func (b *Book) add(name, password string, r Rights, given bool) error {
 	name = strings.ToLower(name)
 	if !goodName.MatchString(name) {
 		return fmt.Errorf("%q is no account name: letters, digits, and . _ - after the first", name)
 	}
-	if err := errors.Join(checkRole(r.Role), CheckPassword(password)); err != nil {
+	if err := errors.Join(checkRole(r.Role), b.checkPassword(password, name)); err != nil {
 		return err
 	}
 	kept := keep(password)
 	return b.change(func(tx *database.Tx) error {
-		done, err := tx.Exec(`INSERT INTO accounts (name, role, writes, mibs, agent, disabled, password, made_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT (name) DO NOTHING`,
-			name, r.Role, r.Writes, r.Mibs, r.Agent, r.Disabled, kept, database.Stamp(b.now()))
+		now := database.Stamp(b.now())
+		done, err := tx.Exec(`INSERT INTO accounts (name, role, writes, mibs, agent, disabled, password, password_at, given, made_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT (name) DO NOTHING`,
+			name, r.Role, r.Writes, r.Mibs, r.Agent, r.Disabled, kept, now, given, now)
 		if err != nil {
 			return err
 		}
@@ -406,42 +398,113 @@ func signOut(tx *database.Tx, name string) error {
 	return err
 }
 
-func setPassword(tx *database.Tx, name, kept string) error {
-	if _, err := tx.Exec(`UPDATE accounts SET password = ? WHERE name = ?`, kept, name); err != nil {
+// passwordsKept is how many of the last ones are not taken again, the one there is included.
+const passwordsKept = 5
+
+func (b *Book) setPassword(tx *database.Tx, a Account, kept string, given bool) error {
+	now := database.Stamp(b.now())
+	if a.password != "" {
+		if _, err := tx.Exec(`INSERT INTO account_passwords (account, password, until_at) VALUES (?, ?, ?)`, a.Name, a.password, now); err != nil {
+			return err
+		}
+		if _, err := tx.Exec(`DELETE FROM account_passwords WHERE account = ? AND password IN
+			(SELECT password FROM account_passwords WHERE account = ? ORDER BY until_at DESC, password LIMIT 1000 OFFSET ?)`, a.Name, a.Name, passwordsKept-1); err != nil {
+			return err
+		}
+	}
+	if _, err := tx.Exec(`UPDATE accounts SET password = ?, password_at = ?, given = ? WHERE name = ?`, kept, now, given, a.Name); err != nil {
 		return err
 	}
-	return signOut(tx, name)
+	return signOut(tx, a.Name)
 }
 
-// SetPassword changes a password, and signs the person out everywhere: whoever
-// had the old one may be who it is changed for.
-func (b *Book) SetPassword(name, password string) error {
-	if err := CheckPassword(password); err != nil {
+func (b *Book) checkPassword(password, name string) error {
+	r, err := b.Rules()
+	if err != nil {
+		return err
+	}
+	return r.CheckPassword(password, name)
+}
+
+// SetPassword changes a password, and signs the person out everywhere: whoever had the old
+// one may be who it is changed for. GivePassword is of one that somebody else chose for them.
+func (b *Book) SetPassword(name, password string) error  { return b.newPassword(name, password, false) }
+func (b *Book) GivePassword(name, password string) error { return b.newPassword(name, password, true) }
+
+func (b *Book) newPassword(name, password string, given bool) error {
+	if err := b.checkPassword(password, name); err != nil {
 		return err
 	}
 	kept := keep(password)
-	return b.changeOne(name, func(tx *database.Tx, a Account) error { return setPassword(tx, a.Name, kept) })
+	return b.changeOne(name, func(tx *database.Tx, a Account) error { return b.setPassword(tx, a, kept, given) })
 }
 
 // ChangePassword is SetPassword by whoever has just entered as a: refused when the
-// password has been changed since, which is somebody else's doing. It gives the account
-// with the one it has now.
+// password has been changed since, which is somebody else's doing, and when it is one of
+// their last ones. It gives the account with the one it has now.
 func (b *Book) ChangePassword(a Account, password string) (Account, error) {
-	if err := CheckPassword(password); err != nil {
+	if err := b.checkPassword(password, a.Name); err != nil {
 		return Account{}, err
+	}
+	was, err := b.passwordsOf(a)
+	if err != nil {
+		return Account{}, err
+	}
+	for _, kept := range was {
+		if same, err := b.expected.is(password, kept); err != nil {
+			return Account{}, err
+		} else if same {
+			return Account{}, &WeakError{Code: WasUsed}
+		}
 	}
 	kept := keep(password)
 	if err := b.changeOne(a.Name, func(tx *database.Tx, now Account) error {
 		if now.password != a.password {
 			return ErrRefused
 		}
-		return setPassword(tx, a.Name, kept)
+		return b.setPassword(tx, now, kept, false)
 	}); err != nil {
 		return Account{}, err
 	}
-	a.password, a.Tokens = kept, nil
+	a.password, a.Tokens, a.Given, a.PasswordAt = kept, nil, false, b.now().UTC()
 	return a, nil
 }
+
+// passwordsOf are the last ones of an account, as they are kept.
+func (b *Book) passwordsOf(a Account) ([]string, error) {
+	list := []string{a.password}
+	rows, err := b.db.Query(`SELECT password FROM account_passwords WHERE account = ? ORDER BY until_at DESC, password`, a.Name)
+	if err != nil {
+		return nil, err
+	}
+	for rows.Next() {
+		var kept string
+		err = errors.Join(err, rows.Scan(&kept))
+		list = append(list, kept)
+	}
+	return list, errors.Join(err, rows.Err())
+}
+
+// Due is why somebody who gave this password has to choose another before they come in, ""
+// when they have not.
+func (a Account) Due(password string, r Rules, now time.Time) string {
+	switch {
+	case a.Given:
+		return DueGiven
+	case r.Of.Has(a) && !now.Before(a.PasswordAt.Add(time.Duration(r.Expires)*24*time.Hour)):
+		return DueOld
+	case r.CheckPassword(password, a.Name) != nil:
+		return DueWeak
+	}
+	return ""
+}
+
+// Why a password has to be changed.
+const (
+	DueGiven = "given" // somebody else chose it
+	DueOld   = "old"   // it has been too long
+	DueWeak  = "weak"  // the rules have changed, and would not take it now
+)
 
 // Remove takes an account away.
 func (b *Book) Remove(name string) error {
@@ -644,6 +707,15 @@ func (b *Book) SignOut(id string) error {
 // RandomPassword is one nobody chose, easy to copy by hand: twenty letters and
 // digits none of which is taken for another, about a hundred bits.
 func RandomPassword() string {
+	for {
+		// One in thousands of them looks like something somebody would think of.
+		if p := randomPassword(); told(p, "") >= 2*leastTold {
+			return p
+		}
+	}
+}
+
+func randomPassword() string {
 	const from = "abcdefghjkmnpqrstuvwxyz23456789"
 	var s strings.Builder
 	b := make([]byte, 1)

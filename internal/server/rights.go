@@ -67,6 +67,8 @@ func (r right) allows(p team.Person) error {
 const (
 	didSignIn = "signIn"
 	didLock   = "account.lock"
+	// Another password, chosen by whose it is.
+	didOwnPassword = "account.ownPassword"
 	// A computer somebody never came from any more, by them or by an administrator.
 	didForgetComputer = "account.forget"
 	didBackup         = "server.backup"
@@ -129,7 +131,7 @@ var rights = map[string]right{
 	"DeleteHistoryEntry":   {least: reader, did: "history.delete", about: count("")},
 	"DeleteHistoryEntries": {least: reader, did: "history.delete", about: count("")},
 	"SignOut":              {least: reader, plain: true, did: "signOut"},
-	"OwnPassword":          {least: reader, plain: true, did: "account.ownPassword"},
+	"OwnPassword":          {least: reader, plain: true, did: didOwnPassword},
 	"Own":                  {least: reader, plain: true},
 	"OwnForget":            {least: reader, plain: true, did: didForgetComputer, about: aboutOwnComputer},
 	"SignInRules":          {least: reader, plain: true},

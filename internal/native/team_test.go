@@ -30,6 +30,7 @@ type fakeTeam struct {
 	here     []team.Here
 	record   []team.Done
 	settings app.ServerSettings
+	rules    accounts.Rules
 	teamFail error
 }
 
@@ -60,7 +61,11 @@ func (f *fakeTeam) Team() app.TeamState {
 }
 
 func (f *fakeTeam) JoinServer(_ context.Context, l app.ServerLogin, say func(string) string) error {
-	_ = f.teamSays(fmt.Sprintf("join %s %s %s %v %q %v", l.Address, l.User, l.Password, l.Keep, l.Trust, l.Trusted))
+	did := fmt.Sprintf("join %s %s %s %v %q %v", l.Address, l.User, l.Password, l.Keep, l.Trust, l.Trusted)
+	if l.Answer.Ticket != "" {
+		did += fmt.Sprintf(" %+v", l.Answer)
+	}
+	_ = f.teamSays(did)
 	if f.joinErr != nil {
 		return f.joinErr(l)
 	}
@@ -74,7 +79,8 @@ func (f *fakeTeam) SignIn(user, password string, keep bool) {
 func (f *fakeTeam) TrustServer(certificate []byte) {
 	_ = f.teamSays("trust " + string(certificate))
 }
-func (f *fakeTeam) RetryServer() { _ = f.teamSays("retry") }
+func (f *fakeTeam) AnswerServer(a team.Answer) { _ = f.teamSays(fmt.Sprintf("answer %+v", a)) }
+func (f *fakeTeam) RetryServer()               { _ = f.teamSays("retry") }
 func (f *fakeTeam) OwnPassword(was, is string) error {
 	return f.teamSays("own password " + was + " " + is)
 }
@@ -96,6 +102,38 @@ func (f *fakeTeam) AccountSetPassword(name, password string) error {
 	return f.teamSays("password " + name + " " + password)
 }
 func (f *fakeTeam) AccountRemove(name string) error { return f.teamSays("remove " + name) }
+func (f *fakeTeam) AccountUnlock(name string) error { return f.teamSays("unlock " + name) }
+func (f *fakeTeam) AccountForget(name, key string) error {
+	return f.teamSays("forget " + name + " " + key)
+}
+func (f *fakeTeam) Own() (accounts.Account, error) {
+	f.teamMu.Lock()
+	defer f.teamMu.Unlock()
+	for _, a := range f.people {
+		if a.Name == f.state_.Name {
+			return a, f.teamFail
+		}
+	}
+	return accounts.Account{Name: f.state_.Name}, f.teamFail
+}
+func (f *fakeTeam) OwnForget(key string) error { return f.teamSays("forget mine " + key) }
+func (f *fakeTeam) SignInRules() (accounts.Rules, error) {
+	f.teamMu.Lock()
+	defer f.teamMu.Unlock()
+	if f.rules == (accounts.Rules{}) {
+		return accounts.FirstRules, f.teamFail
+	}
+	return f.rules, f.teamFail
+}
+func (f *fakeTeam) SetSignInRules(was, is accounts.Rules) error {
+	err := f.teamSays(fmt.Sprintf("rules %+v", is))
+	f.teamMu.Lock()
+	defer f.teamMu.Unlock()
+	if err == nil {
+		f.rules = is
+	}
+	return err
+}
 func (f *fakeTeam) AccountsHere() ([]team.Here, error) {
 	f.teamMu.Lock()
 	defer f.teamMu.Unlock()
@@ -225,6 +263,17 @@ func TestTheDoorIsAllThereIsUntilTheServerIsRead(t *testing.T) {
 		t.Error("the password stays")
 	}
 
+	s.app.isAt(atServer(accounts.Reader, lostWith(oneMore(team.Ask{Ticket: "t", For: team.AsksPassword, Why: accounts.DueOld, Least: 15}, team.OneMore))))
+	s.frame()
+	s.wants("Choose your password", "has been the same for as long as this server allows")
+	d.asked.is.SetText("le chat dort sur le toit")
+	d.asked.again.SetText("le chat dort sur le toit")
+	s.push(&d.asked.send)
+
+	s.app.isAt(atServer(accounts.Reader, lostWith(&team.Held{Refusal: team.Locked, More: team.More{Until: time.Date(2026, 12, 26, 9, 15, 0, 0, time.Local)}})))
+	s.frame()
+	s.wants("Sign in to Paris", "this account is locked until 26/12/2026 09:15.")
+
 	s.app.isAt(atServer(accounts.Reader, lostWith(&team.Untrusted{Shown: []byte("first"), Changed: true})))
 	s.frame()
 	s.wants("Is it the right server?", "This server does not show the certificate it was known by", "AA\nBB", "snmplens server fingerprint")
@@ -240,7 +289,7 @@ func TestTheDoorIsAllThereIsUntilTheServerIsRead(t *testing.T) {
 	if opened != "https://github.com/SnmpLens/SnmpLens/releases/tag/v1.18.0" {
 		t.Errorf("opened %q", opened)
 	}
-	if want := []string{"retry", "sign in ana correct horse true", "trust first"}; !slices.Equal(s.app.teamAsked(), want) {
+	if want := []string{"retry", "sign in ana correct horse true", "answer {Ticket:t New:le chat dort sur le toit}", "trust first"}; !slices.Equal(s.app.teamAsked(), want) {
 		t.Errorf("asked %q, not %q", s.app.teamAsked(), want)
 	}
 

@@ -3923,7 +3923,15 @@
         "badFileName": "Manche Systeme lehnen eine Datei dieses Namens ab",
         "busy": "Sie haben davon bereits so viele vom Server aus laufen, wie eine Person haben darf. Beenden Sie eines oder warten Sie, bis es fertig ist.",
         "onlyReads": "Ein KI-Agent liest und tut sonst nichts",
-        "locked": "Zu viele Fehlversuche: Dieses Konto ist eine Zeit lang gesperrt. Ein Administrator kann es früher freigeben."
+        "locked": "Zu viele Fehlversuche: Dieses Konto ist eine Zeit lang gesperrt. Ein Administrator kann es früher freigeben.",
+        "oneMore": "Vor dem Anmelden ist noch etwas zu beantworten",
+        "tooLate": "Das hat zu lange gedauert. Melden Sie sich erneut an",
+        "passwordShort": "Dieses Passwort ist für diesen Server zu kurz",
+        "passwordLong": "Dieses Passwort ist zu lang",
+        "passwordEasy": "Dieses Passwort ist leicht zu erraten: häufige Wörter, Tastenreihen, wiederholte Zeichen oder der Kontoname",
+        "passwordUsed": "Dieses Passwort hatten Sie vor Kurzem. Wählen Sie ein anderes",
+        "lockedUntil": "Zu viele Fehlversuche: Dieses Konto ist bis {time} gesperrt. Ein Administrator kann es früher freigeben",
+        "lockedForGood": "Zu viele Fehlversuche: Dieses Konto bleibt gesperrt, bis ein Administrator es freigibt"
       },
       "role": {
         "reader": "Leser",
@@ -3975,7 +3983,15 @@
         "newer": "Der Server verwendet SnmpLens {server}, das für dieses Fenster ({window}) zu alt ist. Den Server aktualisieren oder {server} auf diesem Computer installieren.",
         "get": "Version des Servers holen"
       },
-      "noTarget": "Noch keine Ziele. Die Administratoren dieses Servers fügen sie hinzu."
+      "noTarget": "Noch keine Ziele. Die Administratoren dieses Servers fügen sie hinzu.",
+      "asked": {
+        "title": "Wählen Sie Ihr Passwort",
+        "given": "Das Passwort, das Sie gerade benutzt haben, hat jemand anderes gewählt. Wählen Sie eines, das nur Sie kennen.",
+        "old": "Ihr Passwort ist schon so lange dasselbe, wie dieser Server es zulässt. Wählen Sie ein anderes.",
+        "weak": "Dieser Server verlangt jetzt ein stärkeres Passwort als Ihres. Wählen Sie ein anderes.",
+        "passwordHint": "Mindestens {count} Zeichen. Ein paar Wörter, die nichts miteinander zu tun haben, sind leicht zu merken und schwer zu erraten.",
+        "goOn": "Weiter"
+      }
     },
     "server": {
       "tab": "Server",
@@ -4047,7 +4063,7 @@
       "groupsHint": "Von den anderen Zielen wird nichts gezeigt: weder ihre Ereignisse noch ihre Sitzungen, noch was von ihnen gelesen wurde, noch ihr Platz auf einer Karte.",
       "noGroup": "Mindestens eine Gruppe auswählen",
       "makeUp": "Eins erzeugen",
-      "passwordTell": "Auf anderem Weg als über das Netz mitteilen. Nach der Anmeldung kann es geändert werden.",
+      "passwordTell": "Geben Sie es auf einem anderen Weg als über das Netzwerk weiter. Bei der ersten Anmeldung wird ein anderes gewählt.",
       "another": "Ein anderes Passwort vergeben…",
       "anotherHint": "Jeder Computer, auf dem dieses Konto angemeldet ist, fragt nach dem neuen.",
       "switchedOff": "Abgeschaltet",

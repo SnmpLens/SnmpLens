@@ -3923,7 +3923,15 @@
         "badFileName": "Some systems refuse a file of this name",
         "busy": "You already have as many of these running from the server as one person may. Stop one, or wait for it to end.",
         "onlyReads": "An AI agent reads, and does nothing else",
-        "locked": "Too many wrong tries: this account is locked for a while. An administrator can open it sooner."
+        "locked": "Too many wrong tries: this account is locked for a while. An administrator can open it sooner.",
+        "oneMore": "There is more to answer before you come in",
+        "tooLate": "That took too long. Sign in again",
+        "passwordShort": "This password is too short for this server",
+        "passwordLong": "This password is too long",
+        "passwordEasy": "This password is easy to guess: common words, a row of keys, the same signs again or the name of the account",
+        "passwordUsed": "You had this password not long ago. Choose another",
+        "lockedUntil": "Too many wrong tries: this account is locked until {time}. An administrator can open it sooner",
+        "lockedForGood": "Too many wrong tries: this account stays locked until an administrator opens it"
       },
       "role": {
         "reader": "reader",
@@ -3975,7 +3983,15 @@
         "newer": "The server runs SnmpLens {server}, which is too old for this window ({window}). Update the server, or install {server} on this computer.",
         "get": "Get the server's version"
       },
-      "noTarget": "No target yet. The administrators of this server add them."
+      "noTarget": "No target yet. The administrators of this server add them.",
+      "asked": {
+        "title": "Choose your password",
+        "given": "Somebody else chose the password you just used. Choose one that only you know.",
+        "old": "Your password has been the same for as long as this server allows. Choose another.",
+        "weak": "This server now asks for a stronger password than yours. Choose another.",
+        "passwordHint": "{count} characters or more. A few words that have nothing to do with each other are easy to remember and hard to guess.",
+        "goOn": "Continue"
+      }
     },
     "server": {
       "tab": "Server",
@@ -4047,7 +4063,7 @@
       "groupsHint": "Of the other targets nothing is shown: neither their events, nor their sessions, nor what was read of them, nor their place on a map.",
       "noGroup": "Choose one group at least",
       "makeUp": "Make one up",
-      "passwordTell": "Give it to them by another way than the network. They may change it once signed in.",
+      "passwordTell": "Give it to them by another way than the network. They choose another the first time they sign in.",
       "another": "Give another password…",
       "anotherHint": "Every computer this account is signed in on asks for the new one.",
       "switchedOff": "Switched off",

@@ -30,6 +30,7 @@ type door struct {
 	filled         bool
 	name, password widget.Editor
 	keep           widget.Bool
+	asked          askedForm
 	// shown is the certificate whose fingerprint is on screen: the one that is
 	// trusted, whatever the server shows since. nil when it could not be.
 	shown                       *team.Untrusted
@@ -46,6 +47,7 @@ const (
 	doorComing  doorKind = iota // on its way
 	doorAway                    // it does not answer, and is tried again
 	doorSignIn                  // a name and a password
+	doorAsked                   // what the server asks for after them
 	doorCompare                 // a certificate nobody has vouched for
 	doorVersion                 // versions that do not go together
 )
@@ -59,6 +61,8 @@ func doorOf(s team.State) doorKind {
 		return doorCompare
 	case errors.Is(s.Err, team.Other):
 		return doorVersion
+	case team.AskOf(s.Err) != nil:
+		return doorAsked
 	case s.Blocked():
 		return doorSignIn
 	}
@@ -97,6 +101,12 @@ func (u *ui) doorUpdate(gtx C) {
 			u.app.SignIn(name, d.password.Text(), d.keep.Value)
 			d.password.SetText("")
 		}
+	}
+	if ask := team.AskOf(s.Err); ask != nil || doorOf(s.State) != doorComing {
+		d.asked.asks(ask) // what was answered stays while it is on its way
+	}
+	if a, ok := d.asked.answer(gtx, d.name.Text()); ok && doorOf(s.State) == doorAsked {
+		u.app.AnswerServer(a)
 	}
 	if d.try.Clicked(gtx) {
 		u.app.RetryServer()
@@ -153,6 +163,8 @@ func (u *ui) doorTitle() string {
 		return tr.T("native.team.door.away", "server", server)
 	case doorSignIn:
 		return tr.T("native.team.door.signIn", "server", server)
+	case doorAsked:
+		return tr.T("native.team.asked.title")
 	case doorCompare:
 		return tr.T("native.team.door.compare")
 	case doorVersion:
@@ -183,6 +195,8 @@ func (u *ui) doorBody(gtx C) D {
 			col = c.TextLight
 		}
 		rows = append(rows, th.Label(14, col, sentence(u.reason(s.Err))).Wrapped(4).Layout, func(gtx C) D { return u.signInFields(gtx, &d.name, &d.password, &d.keep) })
+	case doorAsked:
+		rows = append(rows, func(gtx C) D { return u.askedFields(gtx, &d.asked, d.name.Text(), s.Err, false) })
 	case doorCompare:
 		var un *team.Untrusted
 		errors.As(s.Err, &un)
@@ -273,6 +287,8 @@ func (u *ui) doorButton() layout.Widget {
 	case doorSignIn:
 		return th.Button(&d.enter, kit.Primary, tr.T("native.team.signIn")).
 			Off(strings.TrimSpace(d.name.Text()) == "" || d.password.Len() == 0).Layout
+	case doorAsked:
+		return u.askedButton(&d.asked).Layout
 	case doorCompare:
 		if d.shown == nil {
 			return th.Button(&d.try, kit.Primary, tr.T("native.team.tryNow")).WithIcon("refresh-cw").Layout

@@ -64,7 +64,7 @@ func TestAccountsAreGivenFromAWindow(t *testing.T) {
 	if err := bob.OwnPassword("not it at all", "another long password"); !errors.Is(err, team.Refused) {
 		t.Errorf("with a password that is not his: %v", err)
 	}
-	if err := bob.OwnPassword(password, "another long password"); err != nil {
+	if err := bob.OwnPassword(chosen, "another long password"); err != nil {
 		t.Fatal(err)
 	}
 	time.Sleep(4 * checkEvery)

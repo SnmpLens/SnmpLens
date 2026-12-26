@@ -37,6 +37,7 @@ type teamSource interface {
 	LeaveServer(ctx context.Context) error
 	LastServer() (app.ServerLogin, bool)
 	SignIn(user, password string, keep bool)
+	AnswerServer(a team.Answer)
 	TrustServer(certificate []byte)
 	RetryServer()
 	// Document and SaveDocument are what others change as well: was is what a page
@@ -75,6 +76,8 @@ var refusals = map[string]message{
 	team.Crowded.Code:   {key: "native.team.refusal.crowded"},
 	team.Other.Code:     {key: "native.team.refusal.otherVersion"},
 	team.Broken.Code:    {key: "native.team.refusal.broken"},
+	team.OneMore.Code:   {key: "native.team.refusal.oneMore"},
+	team.TooLate.Code:   {key: "native.team.refusal.tooLate"},
 	team.NotYours.Code:  {key: "native.team.refusal.notYours"},
 	team.NotListed.Code: {key: "native.team.refusal.notListed"},
 	team.NotHere.Code:   {key: "native.team.refusal.notHere"},
@@ -90,6 +93,11 @@ var refusals = map[string]message{
 	team.Taken.Code:        {key: "native.team.refusal.taken"},
 	team.Nobody.Code:       {key: "native.team.refusal.nobody"},
 	team.LastAdmin.Code:    {key: "native.team.refusal.lastAdmin"},
+
+	accounts.TooShort: {key: "native.team.refusal.passwordShort"},
+	accounts.TooLong:  {key: "native.team.refusal.passwordLong"},
+	accounts.TooEasy:  {key: "native.team.refusal.passwordEasy"},
+	accounts.WasUsed:  {key: "native.team.refusal.passwordUsed"},
 
 	library.ErrStandard.ErrorCode(): {key: "native.team.refusal.standardMib"},
 	library.ErrThere.ErrorCode():    {key: "native.team.refusal.fileThere"},
@@ -242,6 +250,12 @@ func (u *ui) docsArrived(docs map[string]bool) {
 
 // reason is an error in this window's words: a refusal's, or what the system said.
 func (u *ui) reason(err error) string {
+	if held := (*team.Held)(nil); team.Locked.Is(err) && errors.As(err, &held) {
+		if held.More.Until.IsZero() {
+			return u.spoken.Load().T("native.team.refusal.lockedForGood")
+		}
+		return u.spoken.Load().T("native.team.refusal.lockedUntil", "time", held.More.Until.Local().Format("02/01/2006 15:04"))
+	}
 	var c interface{ ErrorCode() string }
 	if errors.As(err, &c) {
 		if w := u.refusal(c.ErrorCode()); w != "" {

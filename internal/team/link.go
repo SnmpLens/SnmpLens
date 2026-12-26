@@ -49,6 +49,8 @@ type Server struct {
 	// Keep asks for one that lasts longer than this window.
 	Token string
 	Keep  bool
+	// Answer goes on from what the server asked for after the password.
+	Answer Answer
 	// From is what this computer is called, and Computer its key (NewComputer), by which the
 	// server knows it again. Without one it is another computer each time.
 	From, Computer string
@@ -282,7 +284,7 @@ func (s Server) Come(ctx context.Context, version string, onEvent func(string, [
 		}
 		return no
 	}
-	login := Login{Team: Number, Version: version, From: s.From, User: s.User, Password: s.Password, Token: s.Token, Keep: s.Keep}
+	login := Login{Team: Number, Version: version, From: s.From, User: s.User, Password: s.Password, Token: s.Token, Keep: s.Keep, Answer: s.Answer}
 	c, err := remote.Join(conn, login, onEvent, words, words(Away.Code, Away.Text, nil))
 	if err != nil {
 		return nil, Welcome{}, errors.Join(err, ctx.Err())
@@ -379,7 +381,15 @@ func (l *Link) Retry() {
 // more, or a password that was refused.
 func (l *Link) SignIn(user, password string, keep bool) {
 	l.mu.Lock()
-	l.at.User, l.at.Password, l.at.Token, l.at.Keep = user, password, "", keep
+	l.at.User, l.at.Password, l.at.Token, l.at.Keep, l.at.Answer = user, password, "", keep, Answer{}
+	l.mu.Unlock()
+	l.Retry()
+}
+
+// Reply tries again with what the server asked for.
+func (l *Link) Reply(a Answer) {
+	l.mu.Lock()
+	l.at.Password, l.at.Token, l.at.Answer = "", "", a
 	l.mu.Unlock()
 	l.Retry()
 }
@@ -478,7 +488,10 @@ func blocks(err error) bool {
 	if errors.As(err, &u) {
 		return true
 	}
-	for _, r := range []*Refusal{Refused, Disabled, SignedOut, Locked, Other} {
+	if AskOf(err) != nil {
+		return true
+	}
+	for _, r := range []*Refusal{Refused, Disabled, SignedOut, Locked, TooLate, Other} {
 		if errors.Is(err, r) {
 			return true
 		}
@@ -490,8 +503,9 @@ func blocks(err error) bool {
 func (l *Link) come(ctx context.Context) (<-chan struct{}, error) {
 	l.mu.Lock()
 	at := l.at
+	l.at.Answer = Answer{} // which is good once
 	l.mu.Unlock()
-	if at.Token == "" && at.Password == "" {
+	if at.Token == "" && at.Password == "" && at.Answer.Ticket == "" {
 		// Nothing to come in with, which the server need not be told.
 		return nil, l.Words(SignedOut)
 	}

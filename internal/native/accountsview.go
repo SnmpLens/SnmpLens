@@ -32,6 +32,12 @@ type peopleSource interface {
 	AccountSetRights(name string, was, is accounts.Rights) error
 	AccountSetPassword(name, password string) error
 	AccountRemove(name string) error
+	AccountUnlock(name string) error
+	AccountForget(name, key string) error
+	Own() (accounts.Account, error)
+	OwnForget(key string) error
+	SignInRules() (accounts.Rules, error)
+	SetSignInRules(was, is accounts.Rules) error
 	AccountsHere() ([]team.Here, error)
 	ServerRecord(q team.RecordQuestion) ([]team.Done, error)
 	ServerSettings() app.ServerSettings
@@ -196,13 +202,15 @@ func (e *accountEditor) rights() accounts.Rights {
 }
 
 // problems are what is wrong with it, by field.
-func (e *accountEditor) problems() map[string]message {
+func (e *accountEditor) problems(rules accounts.Rules) map[string]message {
 	out := map[string]message{}
 	if e.isNew && !accounts.GoodName(strings.TrimSpace(e.name.Text())) {
 		out["name"] = message{key: "native.server.nameRule"}
 	}
-	if (e.isNew || e.changing) && accounts.CheckPassword(e.password.Text()) != nil {
-		out["password"] = message{key: "native.server.passwordShort", args: []any{"count", accounts.MinPassword}}
+	if e.isNew || e.changing {
+		if m := passwordProblem(rules, e.password.Text(), strings.TrimSpace(e.name.Text())); m.key != "" {
+			out["password"] = m
+		}
 	}
 	if r := e.rights(); e.some.Selected == 1 && r.Role != accounts.Admin && len(r.Groups) == 0 {
 		out["groups"] = message{key: "native.server.noGroup"}
@@ -231,7 +239,7 @@ func (u *ui) updateAccount(gtx C, e *accountEditor) {
 	if !e.save.Clicked(gtx) || e.saving {
 		return
 	}
-	if e.tried = true; len(e.problems()) > 0 {
+	if e.tried = true; len(e.problems(u.settings.server.signInRules())) > 0 {
 		return
 	}
 	e.saving, e.failed = true, ""
@@ -405,7 +413,7 @@ func (u *ui) accountFields(gtx C, e *accountEditor) D {
 	th, tr := u.th, u.tr
 	wrong := map[string]problem{}
 	if e.tried {
-		for field, m := range e.problems() {
+		for field, m := range e.problems(u.settings.server.signInRules()) {
 			wrong[field] = problem{text: u.say(m), bad: true}
 		}
 	}

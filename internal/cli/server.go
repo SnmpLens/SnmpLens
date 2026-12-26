@@ -73,6 +73,13 @@ Usage:
                                      out everywhere
   SnmpLens server user unlock NAME   open an account that too many wrong tries
                                      locked
+  SnmpLens server user invite NAME   make the code that lets one more computer of
+                                     theirs in, where only those that were let
+                                     in come in: good once, for a week
+  SnmpLens server user factors NAME [--remove]
+                                     say what else than a password proves who
+                                     they are, or take it away from somebody who
+                                     lost it, and sign them out everywhere
   SnmpLens server user remove NAME   take an account away
   SnmpLens server mib list           say which MIBs everybody has
   SnmpLens server mib add PATH...    give them MIBs: files, folders with all
@@ -147,7 +154,7 @@ type serverCommand struct {
 	ask func(what string) (string, error)
 
 	dir, listen, role, from                                                   string
-	demo, purge, write, mibs, agent, off, passwordStdin, apart, light, helped bool
+	demo, purge, remove, write, mibs, agent, off, passwordStdin, apart, light, helped bool
 	given                                                                     map[string]bool
 	// words are what the command is told about.
 	words []string
@@ -170,6 +177,8 @@ var serverCommands = map[string]struct {
 	"user set":      {[]string{"role", "write", "mibs", "agent", "off"}, anAccount, (*serverCommand).userSet},
 	"user password": {[]string{"password-stdin"}, anAccount, withPeople((*serverCommand).userPassword)},
 	"user unlock":   {nil, anAccount, withPeople((*serverCommand).userUnlock)},
+	"user invite":   {nil, anAccount, withPeople((*serverCommand).userInvite)},
+	"user factors":  {[]string{"remove"}, anAccount, withPeople((*serverCommand).userFactors)},
 	"user remove":   {nil, anAccount, withPeople((*serverCommand).userRemove)},
 	"mib list":      {nil, "", withPeople((*serverCommand).mibList)},
 	"mib add":       {nil, someFiles, (*serverCommand).mibAdd},
@@ -228,6 +237,7 @@ func (c *serverCommand) do(args []string) error {
 	f.StringVar(&c.role, "role", string(accounts.Reader), "")
 	f.BoolVar(&c.demo, "demo", false, "")
 	f.BoolVar(&c.purge, "purge", false, "")
+	f.BoolVar(&c.remove, "remove", false, "")
 	f.BoolVar(&c.write, "write", false, "")
 	f.BoolVar(&c.mibs, "mibs", false, "")
 	f.BoolVar(&c.agent, "agent", false, "")
@@ -685,7 +695,7 @@ func (c *serverCommand) userList(book people, _ string) error {
 		return err
 	}
 	w := tabwriter.NewWriter(c.out, 0, 0, 2, ' ', 0)
-	fmt.Fprintln(w, "NAME\tROLE\tMAY WRITE\tMIBS\tAGENT\tSEES\tLAST IN")
+	fmt.Fprintln(w, "NAME\tROLE\tSECOND FACTOR\tMAY WRITE\tMIBS\tAGENT\tSEES\tLAST IN")
 	for _, a := range list {
 		sees := "every target"
 		if a.Scoped() {
@@ -702,7 +712,7 @@ func (c *serverCommand) userList(book people, _ string) error {
 				last = seen
 			}
 		}
-		fmt.Fprintf(w, "%s\t%s\t%t\t%t\t%t\t%s\t%s\n", a.Name, role, a.Writes, a.Mibs || a.Role == accounts.Admin, a.Agent, sees, last)
+		fmt.Fprintf(w, "%s\t%s\t%t\t%t\t%t\t%t\t%s\t%s\n", a.Name, role, len(a.Factors) > 0, a.Writes, a.Mibs || a.Role == accounts.Admin, a.Agent, sees, last)
 	}
 	return w.Flush()
 }
@@ -817,6 +827,53 @@ func (c *serverCommand) userUnlock(book people, name string) error {
 		return err
 	}
 	fmt.Fprintf(c.out, "%s may be tried again from anywhere.\n", name)
+	return nil
+}
+
+func (c *serverCommand) userInvite(book people, name string) error {
+	code, until, err := book.Invite(name)
+	if err != nil {
+		return err
+	}
+	if err := book.wrote("account.invite", name); err != nil {
+		return err
+	}
+	fmt.Fprintf(c.out, "The code that lets one more computer of %s in, which is not said again: %s\nIt is good once, until %s.\n", name, code, until.Local().Format(time.DateTime))
+	rules, err := book.Rules()
+	if err == nil && !rules.Known {
+		fmt.Fprintln(c.out, "This server lets every computer in as of now: nothing asks for it.")
+	}
+	return err
+}
+
+func (c *serverCommand) userFactors(book people, name string) error {
+	if c.remove {
+		if err := book.RemoveFactors(name); err != nil {
+			return err
+		}
+		if err := book.wrote("account.unfactor", name); err != nil {
+			return err
+		}
+		fmt.Fprintf(c.out, "%s comes in with a password alone, and adds another factor then if the server asks for one.\n", name)
+		return nil
+	}
+	a, err := book.Get(name)
+	if err != nil {
+		return err
+	}
+	if len(a.Factors) == 0 {
+		fmt.Fprintf(c.out, "%s has no second factor.\n", name)
+		return nil
+	}
+	w := tabwriter.NewWriter(c.out, 0, 0, 2, ' ', 0)
+	fmt.Fprintln(w, "KIND\tNAME\tSINCE\tLAST USED")
+	for _, f := range a.Factors {
+		fmt.Fprintf(w, "%s\t%s\t%s\t%s\n", f.Kind, cmp.Or(f.Name, "-"), f.Made.Local().Format(time.DateTime), f.Seen.Local().Format(time.DateTime))
+	}
+	if err := w.Flush(); err != nil {
+		return err
+	}
+	fmt.Fprintf(c.out, "Codes written down that are left: %d\n", a.Recovery)
 	return nil
 }
 

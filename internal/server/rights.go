@@ -39,6 +39,9 @@ type right struct {
 	// more than of the others.
 	heavy  bool
 	things int
+	// sure asks somebody who they are again when it has been a while: whoever finds a window
+	// open is not to take the accounts with it.
+	sure bool
 }
 
 func boundsOf(method string) remote.Bounds {
@@ -71,11 +74,16 @@ const (
 	didOwnPassword = "account.ownPassword"
 	// A computer somebody never came from any more, by them or by an administrator.
 	didForgetComputer = "account.forget"
-	didBackup         = "server.backup"
-	didRestore        = "server.restore"
-	didDatabase       = "server.database"
-	didKey            = "server.key"
-	didForget         = "server.forget"
+	// A second factor that is added, a code somebody had written down, and a window that was
+	// locked and is open again.
+	didAddFactor = "factor.add"
+	didRecover   = "factor.recover"
+	didOpen      = "window.open"
+	didBackup    = "server.backup"
+	didRestore   = "server.restore"
+	didDatabase  = "server.database"
+	didKey       = "server.key"
+	didForget    = "server.forget"
 	// An AI agent that is let in, that comes from another place than it was last seen at,
 	// and what it asks.
 	didAgentOn   = "agent.on"
@@ -135,6 +143,12 @@ var rights = map[string]right{
 	"Own":                  {least: reader, plain: true},
 	"OwnForget":            {least: reader, plain: true, did: didForgetComputer, about: aboutOwnComputer},
 	"SignInRules":          {least: reader, plain: true},
+	"OwnCode":              {least: reader, plain: true, sure: true},
+	"OwnCodeAdd":           {least: reader, plain: true, sure: true, did: didAddFactor, about: aboutFactor},
+	"OwnFactorRemove":      {least: reader, plain: true, sure: true, did: "factor.remove", about: aboutOwnFactor},
+	"OwnRecovery":          {least: reader, plain: true, sure: true, did: "factor.codes"},
+	"Prove":                {least: reader, plain: true},
+	"Touched":              {least: reader, plain: true},
 	"AgentCome":            {least: reader, has: true, plain: true, did: didAgentOn},
 	"AgentStays":           {least: reader, has: true, plain: true},
 	"AgentGo":              {least: reader, plain: true, did: "agent.off"},
@@ -202,13 +216,15 @@ var rights = map[string]right{
 	// Who comes in.
 	"Accounts":           {least: admin},
 	"AccountsHere":       {least: admin},
-	"AccountAdd":         {least: admin, did: "account.add", about: aboutNewAccount},
-	"AccountSetRights":   {least: admin, did: "account.rights", about: aboutRights},
-	"AccountSetPassword": {least: admin, did: "account.password", about: given(0)},
-	"AccountRemove":      {least: admin, did: "account.remove", about: given(0)},
+	"AccountAdd":         {least: admin, did: "account.add", about: aboutNewAccount, sure: true},
+	"AccountSetRights":   {least: admin, did: "account.rights", about: aboutRights, sure: true},
+	"AccountSetPassword": {least: admin, did: "account.password", about: given(0), sure: true},
+	"AccountRemove":      {least: admin, did: "account.remove", about: given(0), sure: true},
+	"AccountInvite":      {least: admin, did: "account.invite", about: given(0), sure: true},
+	"AccountUnfactor":    {least: admin, did: "account.unfactor", about: given(0), sure: true},
 	"AccountUnlock":      {least: admin, did: "account.unlock", about: given(0)},
 	"AccountForget":      {least: admin, did: didForgetComputer, about: aboutComputer},
-	"SetSignInRules":     {least: admin, did: "server.signIn", about: aboutRules},
+	"SetSignInRules":     {least: admin, did: "server.signIn", about: aboutRules, sure: true},
 	"Record":             {least: admin},
 }
 
@@ -472,6 +488,22 @@ func computerOf(a accounts.Account, key string) string {
 	for _, c := range a.Computers {
 		if c.Key == key {
 			return strings.TrimSpace(c.Name + " " + accounts.ShortKey(key))
+		}
+	}
+	return ""
+}
+
+// aboutFactor is what somebody calls a second factor, and aboutOwnFactor one there is.
+func aboutFactor(_ *Server, p []json.RawMessage) string { return param[team.Answer](p, 1).Name }
+
+func aboutOwnFactor(s *Server, p []json.RawMessage) string {
+	id := param[string](p, 0)
+	list, _ := s.book.List()
+	for _, a := range list {
+		for _, f := range a.Factors {
+			if f.ID == id {
+				return f.Name
+			}
 		}
 	}
 	return ""

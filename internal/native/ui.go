@@ -142,6 +142,7 @@ type ui struct {
 	// team is the server this window works on, when it works on one (team.go), and
 	// shared the files it has of it (teamfiles.go).
 	team   teamUI
+	sure   sureForm
 	shared sharedUI
 	// deco is the title bar's buttons while the window draws its own, nil
 	// while the system draws one.

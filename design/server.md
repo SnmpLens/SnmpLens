@@ -216,10 +216,15 @@ person chooses their own computer, and each result says where it left from.
   at random and said once on the terminal, or the one it is given on its standard input or in a file. Where nobody reads
   what it says, as in a container, it does not start without one: a password said there would stay in a log.
 - **Accounts of its own**, in its database (Argon2id). A person may stay signed in on a computer, which keeps
-  a token of its own, ended by a new password or by an administrator, and forgotten after thirty days without coming.
+  a token of its own, ended by a new password or by an administrator, and thirty days after the password was given
+  unless an administrator says otherwise.
 - **An account taken away is out at once**: who somebody is, is read again at each call.
-- **Guessing is slowed by address and by name.** An address a name has already come in from is not held up by what
-  others try, or anybody could keep a colleague out.
+- **Both sides show a key.** The window shows the server that of its computer, made by SnmpLens the first time, and what
+  stays signed in there is worth nothing without it. An administrator may let in only the computers they gave a code for.
+- **More than a password**, for whoever wants it or whoever is told to: a code from an application of their telephone.
+- **Guessing is slowed by address and by name, and ends.** Ten wrong tries in a row lock the account for whoever tries,
+  not for its owner on a computer they come from: anybody could otherwise keep a colleague out.
+- **A window left alone locks**, when an administrator says after how long, and Ctrl+L locks it at once.
 - **Strangers wait among strangers.** A password takes time to check, by design. The computers that stay signed in do
   not wait behind passwords, and those tried from an address somebody has come in from do not wait behind the others.
 - **Whoever says nothing holds nothing.** One has ten seconds to say who they are, 512 may be doing so at once and eight
@@ -434,36 +439,41 @@ Argon2id leaves them (R28, R29); tokens drawn at random and kept hashed (R13); g
 (R10); one answer to a wrong name and to a wrong password (R14); a record of who came in and who did not (R9). **What was
 missing** is what follows, in the order it is made.
 
-- [ ] **A key of each computer.** TLS shows the server's certificate to the window; from now on it shows the window's to
+- [x] **A key of each computer.** TLS shows the server's certificate to the window; from now on it shows the window's to
   the server as well (mTLS). SnmpLens makes the key itself, keeps it with its other secrets, and nobody has a certificate
   to install. What stays signed in on a computer is worth nothing without that computer's key, so a token that is copied,
   or that somebody in the middle was shown, brings nobody in. The computers a person came from are known by their key and
   no longer by their address, which everybody behind one router has.
-- [ ] **Only the computers that were let in**, when an administrator chooses so. Any other needs a code, good once and for
+- [x] **Only the computers that were let in**, when an administrator chooses so. Any other needs a code, good once and for
   a week, which an administrator gives with the account. Without it nothing is asked, so there is nothing to guess at.
-- [ ] **What a password is held to.** 15 characters unless an administrator says otherwise, and never under 12: NIST asks
+  The computers people came from before the rule stay in; one that is forgotten needs a code again.
+- [x] **What a password is held to.** 15 characters unless an administrator says otherwise, and never under 12: NIST asks
   for 15 where a password is all there is (3.1.1.2), the ANSSI for as many where it matters most (R21). Never one that is
   known to be common, that is a row of keys, or that is the name of the account (R27); nor one of the last five. No rule
   on capitals and digits: NIST forbids them, and length does more. It expires only if an administrator says so (R24), for
   everybody or for the administrators alone (R25). **One that somebody else chose is changed when its owner first comes
   in.**
-- [ ] **A lockout.** After ten wrong tries in a row, whoever tries is locked out for a quarter of an hour, then twice as
+- [x] **A lockout.** After ten wrong tries in a row, whoever tries is locked out for a quarter of an hour, then twice as
   long each time, up to a day; or until an administrator opens it. A wrong code counts as a wrong password does, and only
   coming in for good begins the count again. It locks out the computers that were never let in as that person, and each of
   theirs on its own count: anybody could otherwise keep a colleague out by typing their name ten times.
-- [ ] **A second factor**, for whoever wants one, for the administrators, or for everybody. A code from a telephone
+- [x] **A second factor**, for whoever wants one, for the administrators, or for everybody. A code from a telephone
   (TOTP, RFC 6238), which every such application gives; each is good once (3.1.4.2). Ten recovery codes, each good once,
-  for the day the telephone is lost, and `snmplens server user` on the server itself for the day they are lost too. No
-  SMS, which the ANSSI advises against (R8).
+  for the day the telephone is lost, and `snmplens server user factors NAME --remove` on the server itself for the day
+  they are lost too. No SMS, which the ANSSI advises against (R8). Asked of somebody who has none, it signs them out,
+  and they add it on their way in.
 - [ ] **A security key** (FIDO2: a YubiKey and its like), and on Windows whatever Windows knows, Hello and a telephone
   included. It is the one that cannot be relayed: what it signs names the certificate the window is connected to, so what
   a false server is given is refused by the true one (3.2.5).
-- [ ] **A window that locks** once nobody has touched it for as long as an administrator says, and at once with a key.
-  The server stops answering it, whatever the window does, until its owner says again who they are.
-- [ ] **How long a computer stays signed in**, which an administrator chooses: 30 days at first, counted from the
+- [x] **A window that locks** once nobody has touched it for as long as an administrator says, and at once with a key.
+  The server stops answering it, whatever the window does, until its owner says again who they are: their password, on
+  the computer whose key and token they still have. A window that cannot reach the server locks all the same. The
+  window tells the server that it is used, at most every thirty seconds; a server that starts again has forgotten how
+  long each was left, and locks them. An AI agent is not concerned: it has a token of its own, and only reads.
+- [x] **How long a computer stays signed in**, which an administrator chooses: 30 days at first, counted from the
   password and no longer from the last time (R12).
-- [ ] **Asked again before what matters**: an account, what coming in takes, a key that is taken away. A window left open
-  is not enough for it.
+- [x] **Asked again before what matters**: an account, what coming in takes, a key that is taken away. A window left open
+  is not enough for it: the password again, and the code of whoever has one, good for ten minutes.
 
 **Left out, and why.** *Certificates from a company's own authority* for the windows: a key each computer makes itself does
 the same with nothing to install, and it can be added for whoever has such an authority. *A key that the computer's TPM

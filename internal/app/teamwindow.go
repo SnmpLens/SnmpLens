@@ -762,6 +762,8 @@ type ServerLogin struct {
 	// Trusted says that a person compared it just now, and that Trust is what they
 	// said.
 	Trusted bool
+	// Invite is the code that lets this computer in, where only those that are known come in.
+	Invite string
 	// Answer takes the place of the password once the server asked for more (team.AskOf).
 	Answer team.Answer
 }
@@ -788,7 +790,7 @@ func (l *Lifecycle) JoinServer(ctx context.Context, s ServerLogin, say func(code
 	}
 	ctx, cancel := context.WithTimeout(ctx, 45*time.Second)
 	defer cancel()
-	c, w, err := team.Server{Address: address, Trust: s.Trust, Known: known, User: s.User, Password: s.Password, Keep: s.Keep, Answer: s.Answer,
+	c, w, err := team.Server{Address: address, Trust: s.Trust, Known: known, User: s.User, Password: s.Password, Keep: s.Keep, Invite: s.Invite, Answer: s.Answer,
 		From: computerName(), Computer: computer, Dial: l.a.dialServer}.Come(ctx, updater.Version, nil, say)
 	if err != nil {
 		return err
@@ -840,14 +842,29 @@ func (l *Lifecycle) LastServer() (ServerLogin, bool) {
 	return ServerLogin{Address: strings.TrimSuffix(c.Address, ":"+strconv.Itoa(DefaultServerPort)), User: c.User, Keep: c.Keep, Trust: c.Trust}, ok
 }
 
-// SignIn comes back to the server with a password: the one of whoever is there now.
-func (l *Lifecycle) SignIn(user, password string, keep bool) {
+// SignIn comes back to the server with a password: the one of whoever is there now. invite is
+// the code that lets this computer in, "" without one.
+func (l *Lifecycle) SignIn(user, password, invite string, keep bool) {
 	if t := l.a.team; t != nil {
 		t.mu.Lock()
 		t.at.Keep = keep
 		t.mu.Unlock()
-		t.link.SignIn(user, password, keep)
+		t.link.SignIn(user, password, invite, keep)
 	}
+}
+
+// LockServer has nothing more be shown here until somebody said to the server who they are,
+// and Touched tells it that the window is used: for how many minutes it may be left alone, 0
+// for as long as they like.
+func (l *Lifecycle) LockServer() {
+	if t := l.a.team; t != nil {
+		t.link.Lock()
+	}
+}
+
+func (l *Lifecycle) Touched() (minutes int, err error) {
+	err = l.askTeam("Touched", nil, &minutes)
+	return minutes, err
 }
 
 // AnswerServer goes on with what the server asked for after the password (team.AskOf).

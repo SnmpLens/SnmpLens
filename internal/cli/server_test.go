@@ -2,7 +2,12 @@ package cli
 
 import (
 	"bytes"
+	"crypto/hmac"
+	"crypto/sha1"
+	"encoding/base32"
+	"encoding/binary"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -17,6 +22,7 @@ import (
 	"SnmpLens/internal/server"
 	"SnmpLens/internal/team"
 	"SnmpLens/pkg/datadir"
+	"SnmpLens/pkg/secrets"
 )
 
 // files are what comes with SnmpLens.
@@ -142,7 +148,7 @@ func TestAccountsAreKeptFromTheCommandLine(t *testing.T) {
 	if a, _ := bookOf(t, dir).Get("bob"); a.Role != accounts.Operator || !a.Writes || a.Disabled {
 		t.Errorf("only his role was to change: %+v", a)
 	}
-	if out := do("", "user", "set", "bob", "--write=false", "--off"); !regexp.MustCompile(`bob +operator \(off\) +false`).MatchString(out) {
+	if out := do("", "user", "set", "bob", "--write=false", "--off"); !regexp.MustCompile(`bob +operator \(off\) +false +false`).MatchString(out) {
 		t.Errorf("the list: %q", out)
 	}
 	if err := enters("bob", chosen); err != accounts.ErrDisabled {
@@ -160,6 +166,30 @@ func TestAccountsAreKeptFromTheCommandLine(t *testing.T) {
 	if _, err := bookOf(t, dir).Try("alice", ""); err != nil {
 		t.Errorf("opened: %v", err)
 	}
+	secret := accounts.NewCodeSecret()
+	book = bookOf(t, dir)
+	store, err := secrets.OpenIn(book.db, secrets.NewKey(), "a test")
+	if err != nil {
+		t.Fatal(err)
+	}
+	book.KeepsIn(store)
+	if _, err := book.AddCode("alice", secret, saysCode(t, secret), "her telephone"); err != nil {
+		t.Fatal(err)
+	}
+	if list := do("", "user", "factors", "alice"); !regexp.MustCompile(`code +her telephone +20`).MatchString(list) || !strings.Contains(list, "are left: 10\n") {
+		t.Errorf("her factors: %q", list)
+	}
+	do("", "user", "factors", "alice", "--remove")
+	if list := do("", "user", "factors", "alice"); list != "alice has no second factor.\n" {
+		t.Errorf("her factors, once taken away: %q", list)
+	}
+	invited := regexp.MustCompile(`said again: ([a-z0-9-]{19})\n`).FindStringSubmatch(do("", "user", "invite", "alice"))
+	if err := book.SetRules(func(r accounts.Rules) (accounts.Rules, error) { r.Known = true; return r, nil }); err != nil {
+		t.Fatal(err)
+	}
+	if invited == nil || !errors.Is(book.LetsIn("alice", "a key", ""), accounts.ErrNotKnown) || book.LetsIn("alice", "a key", invited[1]) != nil {
+		t.Errorf("the code that lets one in: %q", invited)
+	}
 	do("", "user", "set", "bob", "--off=false")
 	if again := password(do("", "user", "password", "bob")); enters("bob", again) != nil || enters("bob", chosen) == nil {
 		t.Error("the password is not the new one")
@@ -172,7 +202,7 @@ func TestAccountsAreKeptFromTheCommandLine(t *testing.T) {
 		t.Errorf("who is left: %+v", list)
 	}
 	want := []string{"account.add alice: admin", "account.add bob: reader, writes", "account.rights bob: operator, writes",
-		"account.rights bob: operator, off", "account.unlock alice", "account.rights bob: operator", "account.password bob", "account.remove bob"}
+		"account.rights bob: operator, off", "account.unlock alice", "account.unfactor alice", "account.invite alice", "account.rights bob: operator", "account.password bob", "account.remove bob"}
 	if said := did(t, bookOf(t, dir)); !slices.Equal(said, want) {
 		t.Errorf("the record says %q", said)
 	}
@@ -180,6 +210,19 @@ func TestAccountsAreKeptFromTheCommandLine(t *testing.T) {
 	if again, err := (server.Place{Dir: dir}).Fingerprint(); err != nil || again != print || print == "" {
 		t.Errorf("the fingerprint: %q, then %q, %v", print, again, err)
 	}
+}
+
+// saysCode is what an application that was given secret says now.
+func saysCode(t *testing.T, secret string) string {
+	t.Helper()
+	raw, err := base32.StdEncoding.WithPadding(base32.NoPadding).DecodeString(secret)
+	if err != nil {
+		t.Fatal(err)
+	}
+	m := hmac.New(sha1.New, raw)
+	_ = binary.Write(m, binary.BigEndian, time.Now().Unix()/30)
+	sum := m.Sum(nil)
+	return fmt.Sprintf("%06d", binary.BigEndian.Uint32(sum[sum[len(sum)-1]&0xf:])&0x7fffffff%1_000_000)
 }
 
 // A container is told whether its server answers, and until when it can: one that stopped,

@@ -39,28 +39,48 @@ func written(w work, salt, hash []byte) string {
 	return fmt.Sprintf("$argon2id$v=%d$m=%d,t=%d,p=%d$%s$%s", argon2.Version, w.memory, w.times, w.lanes, e(salt), e(hash))
 }
 
-// keep is a password as it is kept.
-func keep(password string) string {
+func newSalt() []byte {
 	salt := make([]byte, saltSize)
 	rand.Read(salt)
+	return salt
+}
+
+// keep is a password as it is kept.
+func keep(password string) string { return keepWith(password, newSalt()) }
+
+func keepWith(password string, salt []byte) string {
 	return written(ours, salt, ours.of(password, salt))
 }
 
 // is says that a password is the one kept.
 func is(password, kept string) bool {
+	w, salt, hash, ok := read(kept)
+	return ok && subtle.ConstantTimeCompare(w.of(password, salt), hash) == 1
+}
+
+// like is a password as it would be kept beside kept, worked out as that one was: "" when that
+// cannot be read.
+func like(password, kept string) string {
+	w, salt, _, ok := read(kept)
+	if !ok {
+		return ""
+	}
+	return written(w, salt, w.of(password, salt))
+}
+
+func read(kept string) (w work, salt, hash []byte, ok bool) {
 	parts := strings.Split(kept, "$")
 	if len(parts) != 6 || parts[1] != "argon2id" || parts[2] != fmt.Sprintf("v=%d", argon2.Version) {
-		return false
+		return w, nil, nil, false
 	}
-	var w work
 	if n, err := fmt.Sscanf(parts[3], "m=%d,t=%d,p=%d", &w.memory, &w.times, &w.lanes); n != 3 || err != nil ||
 		w.memory > mostMemory || w.times == 0 || w.times > 100 || w.lanes == 0 {
-		return false
+		return w, nil, nil, false
 	}
 	salt, err := base64.RawStdEncoding.DecodeString(parts[4])
 	if err != nil {
-		return false
+		return w, nil, nil, false
 	}
-	hash, err := base64.RawStdEncoding.DecodeString(parts[5])
-	return err == nil && len(hash) == hashSize && subtle.ConstantTimeCompare(w.of(password, salt), hash) == 1
+	hash, err = base64.RawStdEncoding.DecodeString(parts[5])
+	return w, salt, hash, err == nil && len(hash) == hashSize
 }

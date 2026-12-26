@@ -69,6 +69,10 @@ func (f FieldStyle) Rows(n int) FieldStyle {
 
 func (f FieldStyle) Layout(gtx C) D {
 	c := f.th.C
+	if gtx.Focused(f.ed) {
+		caret, _ := f.ed.Selection()
+		f.th.Typing(f.ed, caret, f.ed.Len(), gtx.Now)
+	}
 	if f.Disabled {
 		gtx = gtx.Disabled()
 		defer paint.PushOpacity(gtx.Ops, 0.5).Pop()

@@ -21,6 +21,7 @@ import (
 	"time"
 
 	"SnmpLens/pkg/database"
+	"SnmpLens/pkg/secrets"
 )
 
 // Role is what a person may do, each with what the one before may.
@@ -84,6 +85,10 @@ type Account struct {
 	Given      bool      `json:"given,omitempty"`
 	PasswordAt time.Time `json:"passwordAt,omitzero"`
 	password   string
+	// Factors are what they have beside the password, and Recovery how many codes they wrote
+	// down are left.
+	Factors  []Factor `json:"factors,omitempty"`
+	Recovery int      `json:"recovery,omitempty"`
 }
 
 // Token is a computer that stays signed in: what it shows is never kept, only
@@ -154,6 +159,8 @@ type Book struct {
 	// 64 MB, and whoever guesses asks for as many as they like. Those who have come in from
 	// where they are do not wait behind those who have not.
 	expected, strangers *lane
+	// sealed keeps what the codes are worked out by (KeepsIn).
+	sealed secrets.Store
 
 	mu    sync.Mutex
 	list  []Account
@@ -524,16 +531,26 @@ type lane struct {
 
 func newLane(most int) *lane { return &lane{make(chan struct{}, most), make(chan struct{}, 2)} }
 
-func (l *lane) is(password, kept string) (bool, error) {
+func (l *lane) is(password, kept string) (right bool, err error) {
+	return right, l.do(func() { right = is(password, kept) })
+}
+
+// like is a password as it would be kept beside kept.
+func (l *lane) like(password, kept string) (as string, err error) {
+	return as, l.do(func() { as = like(password, kept) })
+}
+
+func (l *lane) do(work func()) error {
 	select {
 	case l.in <- struct{}{}:
 	default:
-		return false, ErrCrowded
+		return ErrCrowded
 	}
 	defer func() { <-l.in }()
 	l.turns <- struct{}{}
 	defer func() { <-l.turns }()
-	return is(password, kept), nil
+	work()
+	return nil
 }
 
 // Enter is the account of name, when the password is theirs. A name nobody has
@@ -580,16 +597,22 @@ const tokenMark = "snmplens"
 // until when: to a as Enter let them in, which takes a moment. A password that was changed
 // meanwhile lets nobody in.
 func (b *Book) SignIn(a Account, c Computer, keep bool) (token string, t Token, err error) {
-	return b.signIn(a, c, Token{Kept: keep, Made: b.now()})
+	return b.signIn(a, c, Token{Kept: keep, Made: b.now()}, "")
+}
+
+// SignInBy is SignIn by the code that lets one more computer in (Invite), when the rules ask
+// for one.
+func (b *Book) SignInBy(invite string, a Account, c Computer, keep bool) (token string, t Token, err error) {
+	return b.signIn(a, c, Token{Kept: keep, Made: b.now()}, invite)
 }
 
 // SignInAgent gives a computer what the AI agent of a comes in with, who is there by a token
 // of their own and is asked for more when that one ends.
 func (b *Book) SignInAgent(a Account, c Computer, by Token) (token string, t Token, err error) {
-	return b.signIn(a, c, Token{Kept: by.Kept, Made: by.Made, Agent: true})
+	return b.signIn(a, c, Token{Kept: by.Kept, Made: by.Made, Agent: true}, "")
 }
 
-func (b *Book) signIn(a Account, c Computer, as Token) (token string, t Token, err error) {
+func (b *Book) signIn(a Account, c Computer, as Token, invite string) (token string, t Token, err error) {
 	c = c.cut()
 	secret := make([]byte, 32)
 	rand.Read(secret)
@@ -610,6 +633,9 @@ func (b *Book) signIn(a Account, c Computer, as Token) (token string, t Token, e
 		}
 		if is.password != a.password {
 			return ErrRefused
+		}
+		if err := letIn(tx, a.Name, c.Key, invite, now); err != nil {
+			return err
 		}
 		// Those that are over, then the ones that were used least lately.
 		if _, err := tx.Exec(`DELETE FROM account_tokens WHERE account = ? AND until_at <= ?`, a.Name, database.Stamp(now)); err != nil {
@@ -715,16 +741,19 @@ func RandomPassword() string {
 	}
 }
 
-func randomPassword() string {
+func randomPassword() string { return randomWord(4, 5) }
+
+// randomWord is so many groups of so many letters.
+func randomWord(groups, of int) string {
 	const from = "abcdefghjkmnpqrstuvwxyz23456789"
 	var s strings.Builder
 	b := make([]byte, 1)
-	for n := 0; n < 20; {
+	for n := 0; n < groups*of; {
 		// Those past the last whole round would make the first letters likelier.
 		if rand.Read(b); int(b[0]) >= 256-256%len(from) {
 			continue
 		}
-		if n > 0 && n%5 == 0 {
+		if n > 0 && n%of == 0 {
 			s.WriteByte('-')
 		}
 		s.WriteByte(from[int(b[0])%len(from)])

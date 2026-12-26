@@ -33,11 +33,13 @@ type serverForm struct {
 	asking, leaving          bool
 	leaveDlg                 kit.Dialog
 
-	own ownPassword
+	own  ownPassword
+	mine ownSecurity
 
 	// rules are what coming in takes, nil until they were read.
 	rules        *accounts.Rules
 	readingRules bool
+	signIn       rulesForm
 
 	// What the administrators decide of the server itself.
 	read, saving bool
@@ -54,6 +56,8 @@ type serverForm struct {
 type joinForm struct {
 	filled                  bool
 	address, name, password widget.Editor
+	invite                  widget.Editor
+	invited                 bool // the server asked for it
 	keep                    widget.Bool
 	connect, copy           widget.Clickable
 	trust, back, get        widget.Clickable
@@ -103,6 +107,10 @@ func (f *serverForm) escape() bool {
 		f.asking = false
 	case f.own.open:
 		f.own = ownPassword{}
+	case f.mine.asked.ask != nil:
+		if f.mine.asked.ask.For != team.AsksKept { // which are shown once
+			f.mine.asked.asks(nil)
+		}
 	case f.join.untrusted != nil, f.join.version != nil, f.join.asked.ask != nil:
 		f.join.stepBack()
 	default:
@@ -125,6 +133,8 @@ func (u *ui) updateServer(gtx C) {
 	switch f.view.Selected {
 	case serverPeople:
 		u.updatePeople(gtx)
+	case serverRules:
+		u.updateRules(gtx)
 	case serverActivity:
 		u.updateActivity(gtx)
 	default:
@@ -136,6 +146,7 @@ func (u *ui) updateServer(gtx C) {
 const (
 	serverConnection = iota
 	serverPeople
+	serverRules
 	serverActivity
 )
 
@@ -175,6 +186,8 @@ func (u *ui) serverSection(gtx C) D {
 	switch f.view.Selected {
 	case serverPeople:
 		page = u.peoplePage
+	case serverRules:
+		page = u.rulesPage
 	case serverActivity:
 		page = u.activityPage
 	}
@@ -183,8 +196,8 @@ func (u *ui) serverSection(gtx C) D {
 	}
 	tr := u.tr
 	return u.rows(gtx, 20,
-		u.th.Segmented(&f.view, tr.T("native.server.connection"), tr.T("native.server.accounts"), tr.T("native.server.record")).
-			WithIcons("server", "key-round", "history").Layout,
+		u.th.Segmented(&f.view, tr.T("native.server.connection"), tr.T("native.server.accounts"), tr.T("native.server.signInPage"), tr.T("native.server.record")).
+			WithIcons("server", "key-round", "shield-check", "history").Layout,
 		page)
 }
 
@@ -198,10 +211,11 @@ func (u *ui) updateJoin(gtx C) {
 		single(&f.address, last.Address)
 		single(&f.name, last.User)
 		secret(&f.password, "")
-		f.address.Submit, f.name.Submit, f.password.Submit = true, true, true
+		single(&f.invite, "")
+		f.address.Submit, f.name.Submit, f.password.Submit, f.invite.Submit = true, true, true, true
 		f.keep.Value = last.Keep || last.Address == ""
 	}
-	enter := submitted(gtx, &f.address, &f.name, &f.password)
+	enter := submitted(gtx, &f.address, &f.name, &f.password, &f.invite)
 	if (f.connect.Clicked(gtx) || enter) && f.whole() && !f.busy {
 		u.joinServer(nil)
 	}
@@ -211,7 +225,7 @@ func (u *ui) updateJoin(gtx C) {
 	if f.back.Clicked(gtx) {
 		f.stepBack()
 	}
-	if a, ok := f.asked.answer(gtx, f.name.Text()); ok && !f.busy {
+	if a, ok := u.askedAnswer(gtx, &f.asked, f.name.Text()); ok && !f.busy {
 		u.joinBy(nil, a)
 	}
 	if f.get.Clicked(gtx) && f.version != nil {
@@ -241,7 +255,8 @@ func (u *ui) joinBy(compared *team.Untrusted, answer team.Answer) {
 	if last, ok := u.app.LastServer(); ok && last.Trust != nil {
 		f.was = team.Fingerprint(last.Trust)
 	}
-	l := app.ServerLogin{Address: strings.TrimSpace(f.address.Text()), User: strings.TrimSpace(f.name.Text()), Password: f.password.Text(), Keep: f.keep.Value, Answer: answer}
+	l := app.ServerLogin{Address: strings.TrimSpace(f.address.Text()), User: strings.TrimSpace(f.name.Text()), Password: f.password.Text(), Keep: f.keep.Value,
+		Invite: strings.TrimSpace(f.invite.Text()), Answer: answer}
 	if answer.Ticket != "" {
 		l.Password = ""
 	}
@@ -272,7 +287,7 @@ func (u *ui) joinBy(compared *team.Untrusted, answer team.Answer) {
 			if f.stop = nil; err == nil {
 				return // the window is about to go
 			}
-			f.busy = false
+			f.busy, f.invited = false, f.invited || asksInvite(err)
 			f.asked.asks(team.AskOf(err))
 			switch {
 			case joined:
@@ -317,10 +332,10 @@ func (u *ui) joinSection(gtx C) D {
 			func(gtx C) D { return u.certificateToCompare(gtx, f.untrusted, f.was) },
 			func(gtx C) D { return kit.Flow(gtx, 10, buttons...) })
 	case f.asked.ask != nil:
-		return u.rows(gtx, 14, th.Label(15, th.C.Text, tr.T("native.team.asked.title")).Medium().Layout,
+		return u.rows(gtx, 14, th.Label(15, th.C.Text, u.askedTitle(f.asked.ask)).Medium().Layout,
 			func(gtx C) D { return u.askedFields(gtx, &f.asked, f.name.Text(), f.refused, f.busy) },
 			func(gtx C) D {
-				return kit.Flow(gtx, 10, th.Button(&f.back, kit.Secondary, tr.T("common.cancel")).Off(f.busy).Layout, u.askedButton(&f.asked).Off(f.busy || f.asked.is.Len() == 0).Layout)
+				return kit.Flow(gtx, 10, th.Button(&f.back, kit.Secondary, tr.T("common.cancel")).Off(f.busy).Layout, u.askedButton(&f.asked).Off(f.busy || !f.asked.whole()).Layout)
 			})
 	case f.version != nil:
 		return u.rows(gtx, 14, th.Label(15, th.C.Text, tr.T("native.team.door.version")).Medium().Layout,
@@ -351,6 +366,12 @@ func (u *ui) joinSection(gtx C) D {
 								func(gtx C) D {
 									return u.labelled(gtx, tr.T("native.team.password"), th.Field(&f.password, "").Off(f.busy).Layout)
 								})
+						},
+						func(gtx C) D {
+							if !f.invited {
+								return D{}
+							}
+							return u.inviteField(&f.invite, f.busy)(gtx)
 						},
 						th.Checkbox(&f.keep, tr.T("native.team.keep")).Off(f.busy).Layout,
 						func(gtx C) D {
@@ -392,6 +413,7 @@ func (u *ui) updateConnection(gtx C) {
 		}
 	}
 	u.updateOwnPassword(gtx)
+	u.updateOwnSecurity(gtx)
 	if u.may(accounts.Admin) {
 		u.updateServerSettings(gtx)
 	}
@@ -471,6 +493,7 @@ func (u *ui) connectionPage(gtx C) D {
 			}, certificate...)...)
 		},
 		u.whoIsHere,
+		u.ownSecurityView,
 	}
 	if u.may(accounts.Admin) {
 		rows = append(rows, u.serverSettingsView)

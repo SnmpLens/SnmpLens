@@ -49,6 +49,33 @@ var Part = database.Part{Name: "accounts", Steps: []database.Step{
 			until_at <time> NOT NULL
 		);
 		CREATE INDEX account_passwords_of ON account_passwords (account, until_at);`},
+	{Name: "what else proves who somebody is", SQL: `
+		-- What an application says its codes by is among the secrets (secrets.FactorRef). used is
+		-- the last thirty seconds a code was taken of.
+		CREATE TABLE account_factors (
+			id      TEXT PRIMARY KEY,
+			account TEXT NOT NULL REFERENCES accounts(name) ON DELETE CASCADE,
+			kind    TEXT NOT NULL,
+			name    TEXT NOT NULL,
+			used    BIGINT NOT NULL,
+			made_at <time> NOT NULL,
+			seen_at <time> NOT NULL
+		);
+		CREATE INDEX account_factors_of ON account_factors (account);
+		-- The codes somebody wrote down, kept as passwords are, those of one person with one salt.
+		CREATE TABLE account_recovery (
+			account TEXT NOT NULL REFERENCES accounts(name) ON DELETE CASCADE,
+			code    TEXT NOT NULL,
+			PRIMARY KEY (account, code)
+		);
+		-- The codes that let one more computer in, of which only the hash is here.
+		CREATE TABLE account_invites (
+			account  TEXT NOT NULL REFERENCES accounts(name) ON DELETE CASCADE,
+			hash     <bytes> NOT NULL,
+			made_at  <time> NOT NULL,
+			until_at <time> NOT NULL
+		);
+		CREATE INDEX account_invites_of ON account_invites (account);`},
 }}
 
 // load reads the accounts, in the order of their names.
@@ -117,6 +144,34 @@ func load(db database.Querier) ([]Account, error) {
 		err = errors.Join(err, rows.Scan(&name, &l.Key, &l.Failed, database.Time(&l.Last)))
 		if i, ok := place[name]; ok {
 			list[i].Locks = append(list[i].Locks, l)
+		}
+	}
+	if err = errors.Join(err, rows.Err()); err != nil {
+		return nil, err
+	}
+	if rows, err = db.Query(`SELECT account, id, kind, name, used, made_at, seen_at FROM account_factors ORDER BY account, made_at, id`); err != nil {
+		return nil, err
+	}
+	for rows.Next() {
+		var name string
+		var f Factor
+		err = errors.Join(err, rows.Scan(&name, &f.ID, &f.Kind, &f.Name, &f.used, database.Time(&f.Made), database.Time(&f.Seen)))
+		if i, ok := place[name]; ok {
+			list[i].Factors = append(list[i].Factors, f)
+		}
+	}
+	if err = errors.Join(err, rows.Err()); err != nil {
+		return nil, err
+	}
+	if rows, err = db.Query(`SELECT account, COUNT(*) FROM account_recovery GROUP BY account`); err != nil {
+		return nil, err
+	}
+	for rows.Next() {
+		var name string
+		var n int
+		err = errors.Join(err, rows.Scan(&name, &n))
+		if i, ok := place[name]; ok {
+			list[i].Recovery = n
 		}
 	}
 	return list, errors.Join(err, rows.Err())

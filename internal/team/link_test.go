@@ -430,7 +430,7 @@ func TestARefusalWaitsForSomebody(t *testing.T) {
 	if n := g.count(); n != 1 {
 		t.Errorf("it was tried %d times", n)
 	}
-	l.SignIn("alice", "her password", true)
+	l.SignIn("alice", "her password", "", true)
 	eventually(t, "the password does not let her in", func() bool { return s.last().Connected })
 	if !g.last().Keep {
 		t.Error("she is not to be remembered")

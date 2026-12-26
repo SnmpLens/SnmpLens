@@ -32,6 +32,11 @@ type fakeTeam struct {
 	settings app.ServerSettings
 	rules    accounts.Rules
 	teamFail error
+	// unsure has what matters be asked for first, with what is in with; touched is how often
+	// the server was told that somebody is here.
+	unsure  bool
+	with    []string
+	touched int
 }
 
 func (f *fakeTeam) teamSays(did string) error {
@@ -60,10 +65,21 @@ func (f *fakeTeam) Team() app.TeamState {
 	return f.state_
 }
 
+// answered is what there is in an answer.
+func answered(a team.Answer) string {
+	var out []string
+	for _, x := range [][2]string{{"ticket", a.Ticket}, {"again", a.Again}, {"new", a.New}, {"code", a.Code}, {"called", a.Name}} {
+		if x[1] != "" {
+			out = append(out, x[0]+"="+x[1])
+		}
+	}
+	return strings.Join(out, " ")
+}
+
 func (f *fakeTeam) JoinServer(_ context.Context, l app.ServerLogin, say func(string) string) error {
 	did := fmt.Sprintf("join %s %s %s %v %q %v", l.Address, l.User, l.Password, l.Keep, l.Trust, l.Trusted)
 	if l.Answer.Ticket != "" {
-		did += fmt.Sprintf(" %+v", l.Answer)
+		did += " " + answered(l.Answer)
 	}
 	_ = f.teamSays(did)
 	if f.joinErr != nil {
@@ -73,13 +89,73 @@ func (f *fakeTeam) JoinServer(_ context.Context, l app.ServerLogin, say func(str
 }
 func (f *fakeTeam) LeaveServer(context.Context) error   { return f.teamSays("leave") }
 func (f *fakeTeam) LastServer() (app.ServerLogin, bool) { return f.last, f.last.Address != "" }
-func (f *fakeTeam) SignIn(user, password string, keep bool) {
+func (f *fakeTeam) SignIn(user, password, invite string, keep bool) {
+	if invite != "" {
+		password += " by " + invite
+	}
 	_ = f.teamSays(fmt.Sprintf("sign in %s %s %v", user, password, keep))
+}
+
+// LockServer locks the window as the connection does: at once, whether the server is told or
+// not.
+func (f *fakeTeam) LockServer() {
+	_ = f.teamSays("lock")
+	f.teamMu.Lock()
+	defer f.teamMu.Unlock()
+	f.state_.Locked, f.state_.Connected = true, false
+	f.state_.Err = &team.Held{Refusal: team.OneMore, More: team.More{Ask: &team.Ask{Ticket: "t", For: team.AsksAgain}}}
+}
+func (f *fakeTeam) Touched() (int, error) {
+	f.teamMu.Lock()
+	defer f.teamMu.Unlock()
+	f.touched++
+	return f.rules.IdleMinutes, f.teamFail
+}
+
+// Prove is right with the password "it is me", and lets everything be done from then on.
+func (f *fakeTeam) Prove(a team.Answer) error {
+	if a.Again != "it is me" {
+		return team.Refused
+	}
+	f.teamMu.Lock()
+	defer f.teamMu.Unlock()
+	f.unsure = false
+	f.teamDid = append(f.teamDid, "prove "+a.Code)
+	return nil
+}
+func (f *fakeTeam) OwnCode() (team.Ask, error) {
+	err := f.sure("a code")
+	return team.Ask{For: team.AsksFactor, Secret: "ABCDEFGH234567AB", Address: "otpauth://totp/Paris:ana?secret=ABCDEFGH234567AB&issuer=Paris"}, err
+}
+func (f *fakeTeam) OwnCodeAdd(secret, code, name string) ([]string, error) {
+	if code != "123456" {
+		return nil, team.WrongCode
+	}
+	return []string{"aaaa-bbbb-cccc", "dddd-eeee-ffff"}, f.sure("add code " + secret + " " + name)
+}
+func (f *fakeTeam) OwnFactorRemove(id string) error { return f.sure("remove factor " + id) }
+func (f *fakeTeam) OwnRecovery() ([]string, error) {
+	return []string{"gggg-hhhh-iiii"}, f.sure("other codes")
+}
+func (f *fakeTeam) AccountInvite(name string) (team.Invite, error) {
+	return team.Invite{Code: "let-me-in", Until: time.Date(2027, 1, 2, 9, 0, 0, 0, time.Local)}, f.sure("invite " + name)
+}
+func (f *fakeTeam) AccountUnfactor(name string) error { return f.sure("unfactor " + name) }
+
+// sure is something a server asks first who is there for, when it is told to.
+func (f *fakeTeam) sure(did string) error {
+	f.teamMu.Lock()
+	unsure, with := f.unsure, f.with
+	f.teamMu.Unlock()
+	if unsure {
+		return &team.Held{Refusal: team.SayAgain, More: team.More{Ask: &team.Ask{For: team.AsksAgain, With: with}}}
+	}
+	return f.teamSays(did)
 }
 func (f *fakeTeam) TrustServer(certificate []byte) {
 	_ = f.teamSays("trust " + string(certificate))
 }
-func (f *fakeTeam) AnswerServer(a team.Answer) { _ = f.teamSays(fmt.Sprintf("answer %+v", a)) }
+func (f *fakeTeam) AnswerServer(a team.Answer) { _ = f.teamSays("answer " + answered(a)) }
 func (f *fakeTeam) RetryServer()               { _ = f.teamSays("retry") }
 func (f *fakeTeam) OwnPassword(was, is string) error {
 	return f.teamSays("own password " + was + " " + is)
@@ -90,7 +166,7 @@ func (f *fakeTeam) Accounts() ([]accounts.Account, error) {
 	return slices.Clone(f.people), f.teamFail
 }
 func (f *fakeTeam) AccountAdd(name, password string, r accounts.Rights) error {
-	return f.teamSays(fmt.Sprintf("add %s %s %+v", name, password, r))
+	return f.sure(fmt.Sprintf("add %s %s %+v", name, password, r))
 }
 func (f *fakeTeam) AccountSetRights(name string, was, r accounts.Rights) error {
 	if reflect.DeepEqual(was, r) {
@@ -126,7 +202,7 @@ func (f *fakeTeam) SignInRules() (accounts.Rules, error) {
 	return f.rules, f.teamFail
 }
 func (f *fakeTeam) SetSignInRules(was, is accounts.Rules) error {
-	err := f.teamSays(fmt.Sprintf("rules %+v", is))
+	err := f.sure(fmt.Sprintf("rules %+v", is))
 	f.teamMu.Lock()
 	defer f.teamMu.Unlock()
 	if err == nil {
@@ -289,7 +365,7 @@ func TestTheDoorIsAllThereIsUntilTheServerIsRead(t *testing.T) {
 	if opened != "https://github.com/SnmpLens/SnmpLens/releases/tag/v1.18.0" {
 		t.Errorf("opened %q", opened)
 	}
-	if want := []string{"retry", "sign in ana correct horse true", "answer {Ticket:t New:le chat dort sur le toit}", "trust first"}; !slices.Equal(s.app.teamAsked(), want) {
+	if want := []string{"retry", "sign in ana correct horse true", "answer ticket=t new=le chat dort sur le toit", "trust first"}; !slices.Equal(s.app.teamAsked(), want) {
 		t.Errorf("asked %q, not %q", s.app.teamAsked(), want)
 	}
 

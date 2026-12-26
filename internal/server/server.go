@@ -7,6 +7,7 @@
 package server
 
 import (
+	"cmp"
 	"context"
 	"crypto/rand"
 	"crypto/tls"
@@ -51,18 +52,19 @@ type Server struct {
 	id      string
 	db      *database.DB
 	// lost is closed when another server works from the database.
-	lost    chan struct{}
-	release func()
-	book    *accounts.Book
-	guard   *guard
-	steps   *steps
-	record  *Record
-	library *library.Library
-	life    *app.Lifecycle
-	team    *app.TeamServer
-	windows *remote.Server
-	socket  net.Listener
-	shown   *certificate
+	lost      chan struct{}
+	release   func()
+	book      *accounts.Book
+	guard     *guard
+	steps     *steps
+	presences *presences
+	record    *Record
+	library   *library.Library
+	life      *app.Lifecycle
+	team      *app.TeamServer
+	windows   *remote.Server
+	socket    net.Listener
+	shown     *certificate
 
 	stop    chan struct{}
 	working sync.WaitGroup
@@ -91,7 +93,7 @@ func Start(o Options) (_ *Server, err error) {
 	if err := os.Chmod(o.Dir, 0o700); err != nil {
 		log.Printf("server: others who use this computer may read %s: %v", o.Dir, err)
 	}
-	s := &Server{version: o.Version, guard: newGuard(), steps: newSteps(), lost: make(chan struct{}), stop: make(chan struct{}), visits: map[*visit]struct{}{}, few: map[string]chan struct{}{}}
+	s := &Server{version: o.Version, guard: newGuard(), steps: newSteps(), presences: &presences{of: map[string]*presence{}}, lost: make(chan struct{}), stop: make(chan struct{}), visits: map[*visit]struct{}{}, few: map[string]chan struct{}{}}
 	var undo []func()
 	defer func() {
 		if err != nil {
@@ -209,6 +211,7 @@ func (s *Server) open(p Place, undo *[]func()) (secrets.Store, error) {
 	if err != nil {
 		return nil, err
 	}
+	s.book.KeepsIn(store)
 	return store, p.remember(db)
 }
 
@@ -266,8 +269,11 @@ func (s *Server) check() {
 			return
 		case <-t.C:
 		}
+		if list, err := s.book.List(); err == nil {
+			s.presences.keep(list)
+		}
 		for _, v := range s.here() {
-			if err := v.still(); err != nil {
+			if err := cmp.Or(v.still(), v.sees()); err != nil {
 				v.away()
 				continue
 			}

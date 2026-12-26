@@ -38,6 +38,13 @@ type peopleSource interface {
 	OwnForget(key string) error
 	SignInRules() (accounts.Rules, error)
 	SetSignInRules(was, is accounts.Rules) error
+	Prove(a team.Answer) error
+	OwnCode() (team.Ask, error)
+	OwnCodeAdd(secret, code, name string) ([]string, error)
+	OwnFactorRemove(id string) error
+	OwnRecovery() ([]string, error)
+	AccountInvite(name string) (team.Invite, error)
+	AccountUnfactor(name string) error
 	AccountsHere() ([]team.Here, error)
 	ServerRecord(q team.RecordQuestion) ([]team.Done, error)
 	ServerSettings() app.ServerSettings
@@ -84,6 +91,7 @@ type accountEditor struct {
 	save, cancel          widget.Clickable
 	tried, saving         bool
 	failed                string
+	security              accountSecurity
 }
 
 // peopleEvery is how often the page reads who is there again while it is shown.
@@ -146,17 +154,14 @@ func (u *ui) updatePeople(gtx C) {
 	if name := p.removing; name != "" && p.removeYes.Clicked(gtx) && !p.busy {
 		p.busy = true
 		gen, src := u.settings.server.gen, u.app
-		go func() {
-			err := src.AccountRemove(name)
+		u.surely(func() error { return src.AccountRemove(name) }, func(err error) {
 			if err != nil {
 				u.m.tell(message{text: sentence(u.reason(err))}, kit.StateBad)
 			}
-			u.m.post(func() {
-				if u.settings.server.gen == gen {
-					p.busy, p.removing, p.readAt = false, "", time.Time{}
-				}
-			})
-		}()
+			if u.settings.server.gen == gen {
+				p.busy, p.removing, p.readAt = false, "", time.Time{}
+			}
+		})
 	}
 	if p.edit != nil {
 		u.updateAccount(gtx, p.edit)
@@ -183,6 +188,7 @@ func (u *ui) editAccount(a accounts.Account, isNew bool) {
 	for _, g := range e.groups {
 		e.ticked[g.ID] = &widget.Bool{Value: slices.Contains(a.Groups, g.ID)}
 	}
+	keepClicks(&e.security.forgets, a.Computers, func(c accounts.Computer) string { return c.Key })
 	u.settings.server.people.edit = e
 }
 
@@ -226,6 +232,9 @@ func (u *ui) updateAccount(gtx C, e *accountEditor) {
 	}
 	e.role.Update(gtx)
 	e.some.Update(gtx)
+	if !e.isNew {
+		u.updateAccountSecurity(gtx, e)
+	}
 	if e.another.Clicked(gtx) {
 		e.changing = true
 	}
@@ -246,27 +255,28 @@ func (u *ui) updateAccount(gtx C, e *accountEditor) {
 	name, password, r := strings.TrimSpace(e.name.Text()), e.password.Text(), e.rights()
 	was := accounts.Rights{Role: e.was.Role, Writes: e.was.Writes, Mibs: e.was.Mibs, Agent: e.was.Agent, Groups: e.was.Groups, Disabled: e.was.Disabled}
 	gen, src := u.settings.server.gen, u.app
-	go func() {
-		var err error
+	u.surely(func() error {
 		if e.isNew {
-			err = src.AccountAdd(name, password, r)
-		} else {
-			if err = src.AccountSetRights(name, was, r); err == nil && e.changing {
-				err = src.AccountSetPassword(name, password)
-			}
+			return src.AccountAdd(name, password, r)
 		}
-		u.m.post(func() {
-			if u.settings.server.gen != gen || p.edit != e {
-				return
-			}
-			p.readAt = time.Time{}
-			if e.saving = false; err != nil {
-				e.failed = sentence(u.reason(err))
-				return
-			}
-			p.edit = nil
-		})
-	}()
+		err := src.AccountSetRights(name, was, r)
+		if err == nil && e.changing {
+			err = src.AccountSetPassword(name, password)
+		}
+		return err
+	}, func(err error) {
+		if u.settings.server.gen != gen || p.edit != e {
+			return
+		}
+		p.readAt = time.Time{}
+		if e.saving = false; err != nil {
+			e.failed = sentence(u.reason(err))
+			return
+		}
+		if p.edit = nil; e.isNew && u.settings.server.signInRules().Known {
+			u.tellInvite(name, r)
+		}
+	})
 }
 
 func (u *ui) peoplePage(gtx C) D {
@@ -309,6 +319,12 @@ func (u *ui) personView(gtx C, a accounts.Account) D {
 		}
 		if a.Agent {
 			tags = append(tags, func(gtx C) D { return th.Tag(gtx, c.Accent, tr.T("native.server.agentTag")) })
+		}
+		if len(a.Factors) > 0 {
+			tags = append(tags, func(gtx C) D { return th.Tag(gtx, c.Good, tr.T("native.server.secondTag")) })
+		}
+		if len(a.Locked(u.settings.server.signInRules(), gtx.Now)) > 0 {
+			tags = append(tags, func(gtx C) D { return th.Tag(gtx, c.Bad, tr.T("native.server.lockedTag")) })
 		}
 		if a.Disabled {
 			tags = append(tags, func(gtx C) D { return th.Tag(gtx, c.Bad, tr.T("native.server.off")) })
@@ -461,6 +477,7 @@ func (u *ui) accountFields(gtx C, e *accountEditor) D {
 	}
 	rows = append(rows, func(gtx C) D { return u.accountPassword(gtx, e, wrong["password"]) })
 	if !e.isNew {
+		rows = append(rows, func(gtx C) D { return u.accountSecurityView(gtx, e) })
 		rows = append(rows, func(gtx C) D {
 			return u.rows(gtx, 4, th.Checkbox(&e.off, tr.T("native.server.switchedOff")).Layout,
 				func(gtx C) D {
@@ -721,6 +738,13 @@ var doneWords = map[string]message{
 	"account.lock":        {key: "native.server.did.accountLock"},
 	"account.unlock":      {key: "native.server.did.accountUnlock"},
 	"account.forget":      {key: "native.server.did.accountForget"},
+	"account.invite":      {key: "native.server.did.accountInvite"},
+	"account.unfactor":    {key: "native.server.did.accountUnfactor"},
+	"factor.add":          {key: "native.server.did.factorAdd"},
+	"factor.remove":       {key: "native.server.did.factorRemove"},
+	"factor.codes":        {key: "native.server.did.factorCodes"},
+	"factor.recover":      {key: "native.server.did.factorRecover"},
+	"window.open":         {key: "native.server.did.windowOpen"},
 	"server.signIn":       {key: "native.server.did.signInRules"},
 	"history.delete":      {key: "native.server.did.historyDelete"},
 	"history.clear":       {key: "native.server.did.historyClear"},

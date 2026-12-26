@@ -965,6 +965,21 @@ try (`guard.go`). Both sides say every ten seconds that they are there, and a wi
 had, asks nothing, and comes back by its token. **Who somebody is, is asked again at each call**: an account taken away
 or given other rights is out at once.
 
+**More than a password** (`comein.go`, `presence.go`, `internal/accounts/{rules,factors,invites}.go`). What an
+administrator decides of it is one line of the accounts' tables (`accounts.Rules`), read at each entry. The window shows
+the key of its computer in the TLS handshake (mTLS), and a token is good with that key
+alone. Failures are counted by account and by computer, the computers never let in as that person sharing one count, so
+that whoever guesses locks nobody out of their own; a wrong code is a failure as a wrong password is, and only coming in
+for good clears it. **One login is one frame and one answer**: what else is asked for (`team.Ask`: the code, a new
+password, a second factor to add, recovery codes to keep, who they are again) comes in the refusal with a ticket, and the
+window comes again with the ticket and its answer, so nothing is held open while somebody looks for their telephone. The
+order is `entering.asks`'s, and something new to ask for is a step there, never a call made once inside. A window is
+locked by the SERVER (`presence.shut`), which then refuses every call by that token; what the window hides is comfort,
+and it does it by `covered()`, which the map's own window asks too. What matters is `sure: true` in `rights`: refused
+with `SayAgain` unless the person proved who they are in the last ten minutes, and the window asks through `u.surely`,
+which does it again after. Whatever somebody does counts as use through `Theme.Use`, which a component that takes keys
+by itself must call.
+
 **What one connection has the server hold is bounded** (`internal/remote/guests.go`), whoever it is: before a name is
 said, 4 KB, ten seconds and eight at once from one place; after, the size of a question and of an answer, how many are
 under way (`maxCalls`), what those weigh (`maxAsked`) and what waits to be read (`maxUnread`), past which it is ended.

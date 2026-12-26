@@ -67,6 +67,7 @@ func (u *ui) shortcuts(gtx C, class widthClass) {
 		key.Filter{Required: key.ModShortcut, Name: "B"},
 		key.Filter{Required: key.ModShortcut, Name: ","},
 		key.Filter{Required: key.ModShortcut, Name: "I"},
+		key.Filter{Required: key.ModShortcut, Name: "L"},
 		key.Filter{Required: key.ModShortcut | key.ModShift, Name: "A"},
 		key.Filter{Name: key.NameEscape},
 	}
@@ -84,6 +85,11 @@ func (u *ui) shortcuts(gtx C, class widthClass) {
 			continue
 		}
 		gtx.Execute(op.InvalidateCmd{})
+		u.th.Use(gtx.Now)
+		if e.Name == "L" && u.team.now.Joined {
+			u.lockNow()
+			return
+		}
 		// Anonymous Mode is switched from anywhere, a dialog open or not,
 		// as App.svelte reads Ctrl+Shift+A before anything else.
 		if e.Name == "A" && e.Modifiers.Contain(key.ModShortcut|key.ModShift) {
@@ -91,6 +97,10 @@ func (u *ui) shortcuts(gtx C, class widthClass) {
 			continue
 		}
 		switch {
+		case u.sure.open:
+			if e.Name == key.NameEscape {
+				u.sureGivenUp()
+			}
 		case u.team.door.open:
 			if e.Name == key.NameEscape {
 				u.team.door.open = false
@@ -351,6 +361,7 @@ func (u *ui) layout(gtx C) D {
 	defer u.th.Root(gtx).Pop()
 	u.takeMessages(gtx)
 	u.teamRead()
+	u.watchIdle(gtx)
 	if u.team.covered() || u.shut {
 		dims := u.doorPage(gtx)
 		u.th.Toasts(&u.toasts).Layout(gtx)
@@ -421,6 +432,7 @@ func (u *ui) layout(gtx C) D {
 	u.editorOverlays(gtx)
 	u.welcomeDialog(gtx)
 	u.insteadDialog(gtx)
+	u.sureOverlay(gtx)
 	u.doorDialog(gtx)
 	said := gtx
 	if p := u.m.assist; p.open && !p.over {
@@ -435,6 +447,7 @@ func (u *ui) layout(gtx C) D {
 // update reads what the last frame's input asked for.
 func (u *ui) update(gtx C, f frame, class widthClass) {
 	u.teamUpdate(gtx)
+	u.updateSure(gtx)
 	u.updateInstead(gtx)
 	u.updateWelcome(gtx)
 	if f.started {

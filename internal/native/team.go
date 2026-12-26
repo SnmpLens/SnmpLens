@@ -36,8 +36,10 @@ type teamSource interface {
 	JoinServer(ctx context.Context, s app.ServerLogin, say func(code string) string) error
 	LeaveServer(ctx context.Context) error
 	LastServer() (app.ServerLogin, bool)
-	SignIn(user, password string, keep bool)
+	SignIn(user, password, invite string, keep bool)
 	AnswerServer(a team.Answer)
+	LockServer()
+	Touched() (minutes int, err error)
 	TrustServer(certificate []byte)
 	RetryServer()
 	// Document and SaveDocument are what others change as well: was is what a page
@@ -58,6 +60,7 @@ type teamUI struct {
 	// door opens by itself once.
 	blocked bool
 	door    door
+	idle    idleWatch
 	// sign is the header's.
 	sign       widget.Clickable
 	signTip    kit.Tip
@@ -78,6 +81,13 @@ var refusals = map[string]message{
 	team.Broken.Code:    {key: "native.team.refusal.broken"},
 	team.OneMore.Code:   {key: "native.team.refusal.oneMore"},
 	team.TooLate.Code:   {key: "native.team.refusal.tooLate"},
+	team.WrongCode.Code: {key: "native.team.refusal.wrongCode"},
+	team.NotKnown.Code:  {key: "native.team.refusal.notKnown"},
+	team.BadInvite.Code: {key: "native.team.refusal.badInvite"},
+	team.IsLocked.Code:  {key: "native.team.refusal.windowLocked"},
+	team.SayAgain.Code:  {key: "native.team.refusal.sayAgain"},
+	team.NoFactor.Code:  {key: "native.team.refusal.noFactor"},
+	team.Needed.Code:    {key: "native.team.refusal.factorNeeded"},
 	team.NotYours.Code:  {key: "native.team.refusal.notYours"},
 	team.NotListed.Code: {key: "native.team.refusal.notListed"},
 	team.NotHere.Code:   {key: "native.team.refusal.notHere"},
@@ -195,12 +205,13 @@ func (u *ui) teamRead() {
 		t.door.open = true
 	}
 	if t.now.Connected {
-		t.door.open = false
+		t.door.open, t.door.other, t.door.invited = false, false, false
 	}
 }
 
-// covered says that the window has nothing to draw yet.
-func (t *teamUI) covered() bool { return t.now.Joined && !t.begun }
+// covered says that the window has nothing to draw yet, or nothing it may show: nobody has
+// said who they are since it was locked.
+func (t *teamUI) covered() bool { return t.now.Joined && (!t.begun || t.now.Locked) }
 
 // teamUpdate reads the header's sign and the banner.
 func (u *ui) teamUpdate(gtx C) {

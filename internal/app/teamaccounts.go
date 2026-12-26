@@ -91,6 +91,44 @@ func (l *Lifecycle) Own() (a accounts.Account, err error) {
 
 func (l *Lifecycle) OwnForget(key string) error { return l.askTeam("OwnForget", []any{key}) }
 
+// Prove is whoever is here saying again who they are, which the server asks for before what
+// matters (team.SayAgain).
+func (l *Lifecycle) Prove(a team.Answer) error { return l.askTeam("Prove", []any{a}) }
+
+// OwnCode is what an application that says codes is given, and OwnCodeAdd adds it by one it
+// says: with the first come the codes to write down.
+func (l *Lifecycle) OwnCode() (ask team.Ask, err error) {
+	err = l.askTeam("OwnCode", nil, &ask)
+	return ask, err
+}
+
+func (l *Lifecycle) OwnCodeAdd(secret, code, name string) (recovery []string, err error) {
+	err = l.askTeam("OwnCodeAdd", []any{secret, team.Answer{Code: code, Name: name}}, &recovery)
+	return recovery, err
+}
+
+// OwnFactorRemove takes away a second factor of whoever is here, and OwnRecovery gives them
+// other codes to write down.
+func (l *Lifecycle) OwnFactorRemove(id string) error {
+	return l.askTeam("OwnFactorRemove", []any{id})
+}
+
+func (l *Lifecycle) OwnRecovery() (codes []string, err error) {
+	err = l.askTeam("OwnRecovery", nil, &codes)
+	return codes, err
+}
+
+// AccountInvite makes the code that lets one more computer of somebody in, and AccountUnfactor
+// takes away the second factors of somebody who lost them.
+func (l *Lifecycle) AccountInvite(name string) (i team.Invite, err error) {
+	err = l.askTeam("AccountInvite", []any{name}, &i)
+	return i, err
+}
+
+func (l *Lifecycle) AccountUnfactor(name string) error {
+	return l.askTeam("AccountUnfactor", []any{name})
+}
+
 // SignInRules are what coming in to the server takes.
 func (l *Lifecycle) SignInRules() (r accounts.Rules, err error) {
 	err = l.askTeam("SignInRules", nil, &r)

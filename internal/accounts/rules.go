@@ -107,7 +107,8 @@ func (b *Book) Rules() (Rules, error) {
 }
 
 // SetRules changes them, to what change makes of those there are. A computer that stays
-// signed in for longer than they now say does no longer.
+// signed in for longer than they now say does no longer, and nor do those of whoever has no
+// second factor once the rules ask for it.
 func (b *Book) SetRules(change func(Rules) (Rules, error)) error {
 	return b.change(func(tx *database.Tx) error {
 		was, err := rulesIn(tx.Values())
@@ -133,6 +134,12 @@ func (b *Book) SetRules(change func(Rules) (Rules, error)) error {
 			return err
 		}
 		for _, a := range list {
+			if a.Lacks(is) && !a.Lacks(was) {
+				if err := signOut(tx, a.Name); err != nil {
+					return err
+				}
+				continue
+			}
 			for _, t := range a.Tokens {
 				if most := t.last(is); most.Before(t.Until) {
 					if _, err := tx.Exec(`UPDATE account_tokens SET until_at = ? WHERE id = ?`, database.Stamp(most), t.ID); err != nil {

@@ -8,6 +8,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 	"unicode"
 
 	"gioui.org/io/event"
@@ -118,6 +119,7 @@ type Table struct {
 	// words as typed when it is not one, as the webview reads its filter.
 	Search widget.Editor
 
+	used  time.Time // by a key
 	cols  []TableColumn
 	order []int
 	view  []int
@@ -687,6 +689,9 @@ func (t *Table) Update(gtx C) []TableEvent {
 			break
 		}
 		e, ok := ev.(key.Event)
+		if ok {
+			t.used = gtx.Now
+		}
 		if !ok || e.State != key.Press || len(t.view) == 0 || t.keyOf == nil {
 			continue
 		}
@@ -1002,6 +1007,7 @@ func (s TableStyle) SearchField(gtx C, placeholder string) D {
 // Layout draws the headers and the lines on screen.
 func (s TableStyle) Layout(gtx C) D {
 	t, c := s.t, s.th.C
+	s.th.Use(t.used)
 	if !t.read {
 		t.Update(gtx)
 		t.refresh(s.m)

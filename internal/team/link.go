@@ -49,6 +49,10 @@ type Server struct {
 	// Keep asks for one that lasts longer than this window.
 	Token string
 	Keep  bool
+	// Invite lets this computer in where only those that are known come in.
+	Invite string
+	// Locked has the server ask who is there, whatever the token says.
+	Locked bool
 	// Answer goes on from what the server asked for after the password.
 	Answer Answer
 	// From is what this computer is called, and Computer its key (NewComputer), by which the
@@ -284,7 +288,7 @@ func (s Server) Come(ctx context.Context, version string, onEvent func(string, [
 		}
 		return no
 	}
-	login := Login{Team: Number, Version: version, From: s.From, User: s.User, Password: s.Password, Token: s.Token, Keep: s.Keep, Answer: s.Answer}
+	login := Login{Team: Number, Version: version, From: s.From, User: s.User, Password: s.Password, Token: s.Token, Keep: s.Keep, Invite: s.Invite, Locked: s.Locked, Answer: s.Answer}
 	c, err := remote.Join(conn, login, onEvent, words, words(Away.Code, Away.Text, nil))
 	if err != nil {
 		return nil, Welcome{}, errors.Join(err, ctx.Err())
@@ -316,6 +320,9 @@ type State struct {
 	// none it is not: somebody has something to do first (Blocked).
 	Err  error
 	Next time.Time
+	// Locked says that nothing is to be shown until somebody said who they are: they locked
+	// the window or left it alone, whether or not the server could be told yet.
+	Locked bool
 }
 
 // Blocked says that trying again changes nothing until a person has.
@@ -338,6 +345,7 @@ type Link struct {
 	mu    sync.Mutex
 	at    Server
 	state State
+	now   *remote.Client
 	wake  chan struct{}
 	stop  context.CancelFunc
 	ended chan struct{}
@@ -378,18 +386,32 @@ func (l *Link) Retry() {
 }
 
 // SignIn tries again with a password: after a token that is worth nothing any
-// more, or a password that was refused.
-func (l *Link) SignIn(user, password string, keep bool) {
+// more, or a password that was refused. invite is the code that lets this computer in, ""
+// without one.
+func (l *Link) SignIn(user, password, invite string, keep bool) {
 	l.mu.Lock()
-	l.at.User, l.at.Password, l.at.Token, l.at.Keep, l.at.Answer = user, password, "", keep, Answer{}
+	l.at.User, l.at.Password, l.at.Token, l.at.Invite, l.at.Keep, l.at.Answer = user, password, "", invite, keep, Answer{}
 	l.mu.Unlock()
+	l.Retry()
+}
+
+// Lock shuts the window until the server was told who is there: at once, whether or not it
+// can be reached.
+func (l *Link) Lock() {
+	l.mu.Lock()
+	l.at.Locked, l.state.Locked = true, true
+	c := l.now
+	l.mu.Unlock()
+	if c != nil {
+		c.Close()
+	}
 	l.Retry()
 }
 
 // Reply tries again with what the server asked for.
 func (l *Link) Reply(a Answer) {
 	l.mu.Lock()
-	l.at.Password, l.at.Token, l.at.Answer = "", "", a
+	l.at.Password, l.at.Answer = "", a // and not the token, which a window that is locked has
 	l.mu.Unlock()
 	l.Retry()
 }
@@ -461,6 +483,9 @@ func (l *Link) run(ctx context.Context) {
 		if blocks(err) {
 			next = time.Time{}
 		}
+		if errors.Is(err, TooLate) && l.resumes() {
+			next = time.Now() // what they were asked is asked again
+		}
 		if ctx.Err() != nil {
 			return
 		}
@@ -469,6 +494,9 @@ func (l *Link) run(ctx context.Context) {
 				s.Connected, s.Since = false, time.Now()
 			}
 			s.Err, s.Next = err, next
+			if ask := AskOf(err); ask != nil && ask.For == AsksAgain || errors.Is(err, IsLocked) {
+				s.Locked = true
+			}
 		})
 		var due <-chan time.Time
 		if !next.IsZero() {
@@ -482,6 +510,13 @@ func (l *Link) run(ctx context.Context) {
 	}
 }
 
+// resumes says that this computer is signed in, as far as it knows.
+func (l *Link) resumes() bool {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return l.at.Token != ""
+}
+
 // blocks says a person has something to do before it is worth trying again.
 func blocks(err error) bool {
 	var u *Untrusted
@@ -491,7 +526,7 @@ func blocks(err error) bool {
 	if AskOf(err) != nil {
 		return true
 	}
-	for _, r := range []*Refusal{Refused, Disabled, SignedOut, Locked, TooLate, Other} {
+	for _, r := range []*Refusal{Refused, Disabled, SignedOut, Locked, TooLate, NotKnown, BadInvite, Other} {
 		if errors.Is(err, r) {
 			return true
 		}
@@ -520,6 +555,17 @@ func (l *Link) come(ctx context.Context) (<-chan struct{}, error) {
 	if w.Token != "" {
 		l.keep(at.Token, w.Token)
 	}
+	l.mu.Lock()
+	locked := l.at.Locked && !at.Locked // while this was on its way
+	if !locked {
+		l.now, l.at.Invite, l.at.Locked = c, "", false
+	}
+	l.mu.Unlock()
+	if locked {
+		stop()
+		c.Close()
+		return nil, l.Words(IsLocked)
+	}
 	if l.Arrived != nil {
 		if err := l.Arrived(ctx, c, w); err != nil {
 			stop()
@@ -528,7 +574,7 @@ func (l *Link) come(ctx context.Context) (<-chan struct{}, error) {
 		}
 	}
 	l.set(func(s *State) {
-		*s = State{Connected: true, Come: true, Since: time.Now(), Welcome: w, Version: c.Hello().Version}
+		*s = State{Connected: true, Come: true, Since: time.Now(), Welcome: w, Version: c.Hello().Version, Locked: l.at.Locked}
 	})
 	return c.Done(), nil
 }

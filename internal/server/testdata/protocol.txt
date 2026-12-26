@@ -1,9 +1,11 @@
 number 1
 call AccountAdd(string, string, accounts.Rights)
 call AccountForget(string, string)
+call AccountInvite(string) team.Invite
 call AccountRemove(string)
 call AccountSetPassword(string, string)
 call AccountSetRights(string, [team.Edit])
+call AccountUnfactor(string)
 call AccountUnlock(string)
 call Accounts() [accounts.Account]
 call AccountsHere() [team.Here]
@@ -64,8 +66,13 @@ call NotifyTestSink(notify.SinkConfig)
 call NotifyTryRules(engine.RuleTrial) engine.TrialOutcome
 call OpenAlerts([string]) [storage.SourceAlerts]
 call Own() accounts.Account
+call OwnCode() team.Ask
+call OwnCodeAdd(string, team.Answer) [string]
+call OwnFactorRemove(string)
 call OwnForget(string)
 call OwnPassword(string, string) team.Welcome
+call OwnRecovery() [string]
+call Prove(team.Answer)
 call RecentHistory(int) [{any}]
 call Record(team.RecordQuestion) [team.Done]
 call SaveHistoryEntry({any})
@@ -106,6 +113,7 @@ call TeamTools() app.ToolsComputer
 call TeamTrace(string) each network.TracerouteHop
 call TeamTry([string]) each ipscan.Host
 call TeamWake(string, string) [string]
+call Touched() int
 call TrapListenerEngineID() string
 call TrapListenerRunning() bool
 event event:new events.Event
@@ -114,6 +122,7 @@ event team:edited team.Edited
 field accounts.Account.agent bool
 field accounts.Account.computers [accounts.Computer]
 field accounts.Account.disabled bool
+field accounts.Account.factors [accounts.Factor]
 field accounts.Account.given bool
 field accounts.Account.groups [string]
 field accounts.Account.locks [accounts.Lock]
@@ -122,6 +131,7 @@ field accounts.Account.mibs bool
 field accounts.Account.name string
 field accounts.Account.password is not sent
 field accounts.Account.passwordAt time.Time
+field accounts.Account.recovery int
 field accounts.Account.role string
 field accounts.Account.tokens [accounts.Token]
 field accounts.Account.writes bool
@@ -130,6 +140,12 @@ field accounts.Computer.made time.Time
 field accounts.Computer.name string
 field accounts.Computer.place string
 field accounts.Computer.seen time.Time
+field accounts.Factor.id string
+field accounts.Factor.kind string
+field accounts.Factor.made time.Time
+field accounts.Factor.name string
+field accounts.Factor.seen time.Time
+field accounts.Factor.used is not sent
 field accounts.Lock.failed int
 field accounts.Lock.key string
 field accounts.Lock.last time.Time
@@ -745,6 +761,19 @@ field team.AgentQuestion.asked string
 field team.AgentQuestion.client string
 field team.AgentQuestion.target string
 field team.AgentQuestion.tool string
+field team.Answer.again string
+field team.Answer.called string
+field team.Answer.code string
+field team.Answer.new string
+field team.Answer.ticket string
+field team.Ask.address string
+field team.Ask.codes [string]
+field team.Ask.for string
+field team.Ask.least int
+field team.Ask.secret string
+field team.Ask.ticket string
+field team.Ask.why string
+field team.Ask.with [string]
 field team.Curve.at [int]
 field team.Curve.d [number]
 field team.Curve.e {string}
@@ -801,8 +830,15 @@ field team.Here.from string
 field team.Here.name string
 field team.Here.since time.Time
 field team.Here.what string
+field team.Invite.code string
+field team.Invite.until time.Time
+field team.Login.again string
+field team.Login.called string
+field team.Login.code string
 field team.Login.from string
+field team.Login.invite string
 field team.Login.keep bool
+field team.Login.locked bool
 field team.Login.new string
 field team.Login.password string
 field team.Login.team int
@@ -822,6 +858,7 @@ field team.ScanNews.total int
 field team.SessionCurves.curves [team.Curve]
 field team.SessionCurves.id string
 field team.Welcome.agent bool
+field team.Welcome.computer string
 field team.Welcome.groups [string]
 field team.Welcome.id string
 field team.Welcome.mibs bool

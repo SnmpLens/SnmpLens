@@ -14,6 +14,7 @@ import (
 	"strconv"
 	"strings"
 
+	"SnmpLens/internal/accounts"
 	"SnmpLens/internal/app"
 	"SnmpLens/pkg/database"
 	"SnmpLens/pkg/datadir"
@@ -289,7 +290,7 @@ func (p Place) Forget(ctx context.Context, try bool) (n int, err error) {
 		return n, err
 	}
 	// In this order, it is begun again when something stops it.
-	if err := app.ForgetCredentials(db); err != nil {
+	if err := errors.Join(app.ForgetCredentials(db), accounts.ForgetSealed(db)); err != nil {
 		return 0, err
 	}
 	if _, err = db.Exec(`DELETE FROM secrets`); err != nil {

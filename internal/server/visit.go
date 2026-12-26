@@ -31,6 +31,8 @@ type visit struct {
 	// agent says that it is no window but an AI agent, and asked that it has said what it
 	// asks: nothing is answered to one before.
 	agent, asked bool
+	// at is how sure it is that it is them, nil for an AI agent.
+	at *presence
 	// changing says that they are changing their own password: what they came in by
 	// is worth nothing, and what takes its place is not known yet.
 	changing bool
@@ -110,6 +112,12 @@ func problemOf(err error) error {
 		return team.Nobody
 	case errors.Is(err, accounts.ErrLastAdmin):
 		return team.LastAdmin
+	case errors.Is(err, accounts.ErrWrongCode):
+		return team.WrongCode
+	case errors.Is(err, accounts.ErrNoFactor):
+		return team.NoFactor
+	case errors.Is(err, accounts.ErrNeeded):
+		return team.Needed
 	}
 	return err
 }
@@ -183,8 +191,20 @@ func (v *visit) before(method string, params []json.RawMessage) (func(error), er
 	if !ok {
 		return nil, team.NotHere
 	}
+	if err := v.sees(); err != nil {
+		v.away()
+		return nil, err
+	}
 	p := v.person()
 	err := cmp.Or(v.asks(method, r), r.allows(p))
+	if err == nil && r.sure && !v.presence().sure(time.Now()) {
+		// Nothing is done, and nothing written down: they are asked, and ask again.
+		account, err := v.s.book.Get(p.Name)
+		if err != nil {
+			return nil, problemOf(err)
+		}
+		return nil, &team.Held{Refusal: team.SayAgain, More: team.More{Ask: asksAgain(account, true)}}
+	}
 	if r.did == "" {
 		return nil, err
 	}
@@ -208,6 +228,29 @@ func (v *visit) before(method string, params []json.RawMessage) (func(error), er
 		}
 		v.s.record.Add(d)
 	}, nil
+}
+
+// presence is how sure it is that it is them.
+func (v *visit) presence() *presence {
+	v.mu.Lock()
+	defer v.mu.Unlock()
+	return v.at
+}
+
+// sees says why nothing is said to a window: it is locked, and is asked who is there when it
+// comes again.
+func (v *visit) sees() error {
+	if v.agent {
+		return nil
+	}
+	rules, err := v.s.book.Rules()
+	if err != nil {
+		return nil // a database that is away locks nobody out
+	}
+	if v.presence().shut(rules, time.Now()) {
+		return team.IsLocked
+	}
+	return nil
 }
 
 // asks says why this visitor is not one who may call this: an AI agent, which reads what is
@@ -301,6 +344,9 @@ func (g *guest) OwnPassword(was, is string) (team.Welcome, error) {
 		return team.Welcome{}, refusalOf(err)
 	}
 	account, token = now, next
+	v.mu.Lock()
+	v.at = s.presences.begins(next.ID, time.Now())
+	v.mu.Unlock()
 	return team.Welcome{Team: team.Number, ID: s.id, Server: s.team.Name(), Person: personOf(now), Token: secret, Until: next.Until}, nil
 }
 
@@ -313,6 +359,30 @@ func (g *guest) Own() (accounts.Account, error) {
 // OwnForget has a computer of whoever is here be one they never came from.
 func (g *guest) OwnForget(key string) error {
 	return problemOf(g.v.s.book.ForgetComputer(g.v.person().Name, key))
+}
+
+// OwnCode begins to add an application that says codes: what it is given, and the same as an
+// address it reads. Nothing is kept before OwnCodeAdd.
+func (g *guest) OwnCode() (team.Ask, error) {
+	secret := accounts.NewCodeSecret()
+	return team.Ask{For: team.AsksFactor, Secret: secret, Address: accounts.CodeAddress(secret, g.v.s.team.Name(), g.v.person().Name)}, nil
+}
+
+// OwnCodeAdd adds it, by a code it says, and gives the codes to write down with the first one.
+func (g *guest) OwnCodeAdd(secret string, a team.Answer) ([]string, error) {
+	codes, err := g.v.s.book.AddCode(g.v.person().Name, secret, a.Code, a.Name)
+	return codes, problemOf(err)
+}
+
+// OwnFactorRemove takes away one of theirs, and OwnRecovery gives them other codes to write
+// down.
+func (g *guest) OwnFactorRemove(id string) error {
+	return problemOf(g.v.s.book.RemoveFactor(g.v.person().Name, id))
+}
+
+func (g *guest) OwnRecovery() ([]string, error) {
+	codes, err := g.v.s.book.NewRecovery(g.v.person().Name)
+	return codes, problemOf(err)
 }
 
 // AgentCome gives this computer what the AI agent of whoever is here comes in with: a token
@@ -392,6 +462,17 @@ func (g *guest) AccountSetPassword(name, password string) error {
 }
 
 // AccountUnlock opens an account to whoever was locked out of it.
+// AccountInvite makes a code that lets one more computer of somebody in, and AccountUnfactor
+// takes away the second factors of somebody who lost them.
+func (g *guest) AccountInvite(name string) (team.Invite, error) {
+	code, until, err := g.v.s.book.Invite(name)
+	return team.Invite{Code: code, Until: until}, problemOf(err)
+}
+
+func (g *guest) AccountUnfactor(name string) error {
+	return problemOf(g.v.s.book.RemoveFactors(name))
+}
+
 func (g *guest) AccountUnlock(name string) error { return problemOf(g.v.s.book.Unlock(name)) }
 
 // AccountForget has a computer of somebody be one they never came from.

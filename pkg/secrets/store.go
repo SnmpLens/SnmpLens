@@ -127,6 +127,9 @@ func ServerComputerRef() string { return "server/local/computer" }
 // with: less than what the window does.
 func ServerAgentRef() string { return "server/local/agent" }
 
+// FactorRef is what a second factor of somebody who comes to a server is worked out by.
+func FactorRef(id string) string { return "account/factor/" + id }
+
 // SettingsKeyRef is the key the renderer's settings blob is sealed with.
 //
 // The KEY lives here rather than the credentials themselves — the credentials

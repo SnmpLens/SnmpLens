@@ -131,8 +131,8 @@ func TestComingToAServerWithAPasswordTheyWereGiven(t *testing.T) {
 	s.settle("the restart", func() bool { _, _, n := s.app.fakeInterface.state(); return n == 1 })
 	want := []string{
 		`join nms.example ana given by the server true "" false`,
-		`join nms.example ana  true "" false {Ticket:one New:le chat dort sur le toit}`,
-		`join nms.example ana  true "" false {Ticket:two New:le chat dort sur le toit}`,
+		`join nms.example ana  true "" false ticket=one new=le chat dort sur le toit`,
+		`join nms.example ana  true "" false ticket=two new=le chat dort sur le toit`,
 	}
 	if got := s.app.teamAsked(); !slices.Equal(got, want) {
 		t.Errorf("asked\n%q, not\n%q", got, want)

@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"SnmpLens/internal/accounts"
+	"SnmpLens/internal/engine"
 	"SnmpLens/internal/team"
 )
 
@@ -19,8 +20,20 @@ type entering struct {
 	// stays signed in.
 	computer accounts.Computer
 	keep     bool
-	// due is why they choose another password (accounts.Account.Due), "" when they need not.
-	due string
+	// token is what they are signed in by already, for a window that is locked, and invite the
+	// code that lets in a computer that is not known.
+	token  *accounts.Token
+	invite string
+
+	// What is left to answer, in this order. again is the password of a window that is locked;
+	// code one that their second factor says; due why they choose another password
+	// (accounts.Account.Due), "" when they need not; secret what a second factor they have to
+	// add says its codes by; recovery the codes they are to write down.
+	again, code bool
+	due, secret string
+	recovery    []string
+	// asked is which of them was asked last (team.Ask.For).
+	asked string
 
 	until time.Time
 	// answers is how many were given already.
@@ -88,47 +101,98 @@ func (s *steps) back(ticket, key string) (*entering, error) {
 }
 
 // asks is what somebody has to answer next, nil once they may come in.
-func (e *entering) asks(r accounts.Rules) *team.Ask {
-	if e.due != "" {
+func (e *entering) asks(s *Server, r accounts.Rules) *team.Ask {
+	switch {
+	case e.again:
+		return asksAgain(e.account, false)
+	case e.code:
+		return &team.Ask{For: team.AsksCode, With: kindsOf(e.account)}
+	case e.due != "":
 		return &team.Ask{For: team.AsksPassword, Why: e.due, Least: r.Length}
+	case e.token == nil && e.account.Lacks(r):
+		if e.secret == "" {
+			e.secret = accounts.NewCodeSecret()
+		}
+		return &team.Ask{For: team.AsksFactor, Secret: e.secret, Address: accounts.CodeAddress(e.secret, s.team.Name(), e.account.Name)}
+	case e.recovery != nil:
+		return &team.Ask{For: team.AsksKept, Codes: e.recovery}
 	}
 	return nil
 }
 
 // answered takes an answer to what was asked last.
 func (s *Server) answered(e *entering, a team.Answer) error {
-	if e.due == "" {
-		return nil
+	name, from, key := e.account.Name, e.computer.Place, e.computer.Key
+	switch e.asked {
+	case team.AsksAgain:
+		if _, err := s.again(name, a, from, key, false); err != nil {
+			return err
+		}
+		e.again = false
+	case team.AsksCode:
+		if err := s.looksAtCode(name, a.Code, from, key); err != nil {
+			return err
+		}
+		e.code = false
+	case team.AsksPassword:
+		now, err := s.book.ChangePassword(e.account, a.New)
+		if err != nil {
+			return err
+		}
+		e.account, e.due = now, ""
+		s.record.Add(Done{Who: name, From: from, What: didOwnPassword})
+	case team.AsksFactor:
+		codes, err := s.book.AddCode(name, e.secret, a.Code, a.Name)
+		if err != nil {
+			return err
+		}
+		e.recovery = codes
+		s.record.Add(Done{Who: name, From: from, What: didAddFactor, About: a.Name})
+	case team.AsksKept:
+		e.recovery = nil
 	}
-	now, err := s.book.ChangePassword(e.account, a.New)
-	if err != nil {
-		return err
-	}
-	e.account, e.due = now, ""
-	s.record.Add(Done{Who: now.Name, From: e.computer.Place, What: didOwnPassword})
 	return nil
 }
 
 // goesOn asks for what is still to be answered, with why the last answer was not one: nil when
 // there is nothing more.
 func (s *Server) goesOn(e *entering, wrong error) error {
-	rules, err := s.book.Rules()
-	if err != nil {
-		return err
-	}
-	ask := e.asks(rules)
-	if ask == nil {
-		return wrong
-	}
 	no := team.OneMore
 	var weak *accounts.WeakError
 	switch {
 	case wrong == nil:
 	case errors.As(wrong, &weak):
 		no = &team.Refusal{Code: weak.Code, Text: weak.Error()}
+	case errors.Is(wrong, accounts.ErrWrongCode), errors.Is(wrong, accounts.ErrRefused) && e.again:
+		s.wrong(e.account.Name, e.computer.Place, wrong)
+		no = team.WrongCode
+		if e.again {
+			no = team.Refused
+		}
 	default:
 		return wrong
 	}
-	ask.Ticket = s.steps.wait(e)
+	rules, err := s.book.Rules()
+	if err != nil {
+		return err
+	}
+	now, err := s.book.Get(e.account.Name)
+	if err != nil {
+		return err
+	}
+	// What they are now, but for the password, which is the one they gave.
+	e.account.Role, e.account.Factors = now.Role, now.Factors
+	ask := e.asks(s, rules)
+	if ask == nil {
+		return wrong
+	}
+	e.asked, ask.Ticket = ask.For, s.steps.wait(e)
 	return &team.Held{Refusal: no, More: team.More{Ask: ask}}
+}
+
+// wrong writes down that somebody got wrong what they were asked for.
+func (s *Server) wrong(name, from string, err error) {
+	if errors.Is(err, accounts.ErrRefused) || errors.Is(err, accounts.ErrWrongCode) {
+		s.record.TurnedAway(Done{Who: name, From: from, What: didSignIn, Error: err.Error(), Code: engine.CodeOf(refusalOf(err))})
+	}
 }

@@ -135,7 +135,7 @@ func TestAServerIsNamed(t *testing.T) {
 	again := open(t, bob.dir, nil)
 	defer again.end()
 	eventually(t, "he is asked for his password, by the server's name", func() bool { s := again.Team(); return s.Blocked() && s.Server == "Paris" })
-	again.SignIn("bob", password, true)
+	again.SignIn("bob", password, "", true)
 	eventually(t, "he is back", func() bool { s := again.Team(); return s.Connected && s.Server == "Paris" })
 	again.end()
 

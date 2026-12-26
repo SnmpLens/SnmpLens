@@ -35,14 +35,24 @@ type Login struct {
 	// for one that lasts.
 	Token string `json:"token,omitempty"`
 	Keep  bool   `json:"keep,omitempty"`
+	// Invite lets in a computer the server does not know, where it lets in no other.
+	Invite string `json:"invite,omitempty"`
+	// Locked says that whoever is there locked the window, or left it alone: they are asked who
+	// they are, whatever the token says.
+	Locked bool `json:"locked,omitempty"`
 	Answer
 }
 
 // Answer is what is said to an Ask, in place of a name and a password.
 type Answer struct {
 	Ticket string `json:"ticket,omitempty"`
-	// New is a password that was chosen.
-	New string `json:"new,omitempty"`
+	// Again is their password once more, and New another they chose.
+	Again string `json:"again,omitempty"`
+	New   string `json:"new,omitempty"`
+	// Code is what an application says, or one they wrote down, and Name what they call the
+	// application when it is added.
+	Code string `json:"code,omitempty"`
+	Name string `json:"called,omitempty"`
 }
 
 // Ask is what is asked of somebody whose password was right, before they come in.
@@ -54,11 +64,28 @@ type Ask struct {
 	// Least how many characters it has at least.
 	Why   string `json:"why,omitempty"`
 	Least int    `json:"least,omitempty"`
+	// With are the kinds of second factor they have (accounts.ByCode).
+	With []string `json:"with,omitempty"`
+	// Secret is what an application that is added says its codes by, Address the same as one
+	// reads it, and Codes those to write down.
+	Secret  string   `json:"secret,omitempty"`
+	Address string   `json:"address,omitempty"`
+	Codes   []string `json:"codes,omitempty"`
+}
+
+// Invite is a code that lets one more computer in, until then.
+type Invite struct {
+	Code  string    `json:"code"`
+	Until time.Time `json:"until"`
 }
 
 // What an Ask is for.
 const (
+	AsksAgain    = "again"    // the password once more, and a code when there is something in With
+	AsksCode     = "code"     // of their second factor
 	AsksPassword = "password" // a new one
+	AsksFactor   = "factor"   // a second factor to add, by a code it says
+	AsksKept     = "kept"     // that the codes were written down
 )
 
 // AskOf is what is asked before coming in goes on, nil when an error is no such thing.
@@ -77,6 +104,8 @@ type Welcome struct {
 	// administrators call it.
 	ID     string `json:"id"`
 	Server string `json:"server,omitempty"`
+	// Computer is what the server knows this one by (accounts.Computer.Key).
+	Computer string `json:"computer,omitempty"`
 	Person
 	// Token brings this window back without the password, until Until.
 	Token string    `json:"token,omitempty"`
@@ -137,6 +166,11 @@ var (
 	Other     = &Refusal{"otherVersion", "this window and this server are of versions that do not go together"}
 	OneMore   = &Refusal{"oneMore", "there is more to answer before coming in"}
 	TooLate   = &Refusal{"tooLate", "it took too long to answer: begin again with the name and the password"}
+	WrongCode = &Refusal{"wrongCode", accounts.ErrWrongCode.Error()}
+	NotKnown  = &Refusal{"notKnown", accounts.ErrNotKnown.Error()}
+	BadInvite = &Refusal{"badInvite", accounts.ErrBadInvite.Error()}
+	IsLocked  = &Refusal{"windowLocked", "this window is locked"}
+	SayAgain  = &Refusal{"sayAgain", "say again who you are first"}
 	Broken    = &Refusal{"broken", "the server cannot look up the accounts: its log says why"}
 
 	// Asking.
@@ -150,6 +184,8 @@ var (
 	Taken     = &Refusal{"taken", accounts.ErrTaken.Error()}
 	Nobody    = &Refusal{"nobody", accounts.ErrNobody.Error()}
 	LastAdmin = &Refusal{"lastAdmin", accounts.ErrLastAdmin.Error()}
+	NoFactor  = &Refusal{"noFactor", accounts.ErrNoFactor.Error()}
+	Needed    = &Refusal{"factorNeeded", accounts.ErrNeeded.Error()}
 	// Away is said on this side: nothing is asked while there is no connection.
 	Away = &Refusal{"away", "the server cannot be reached"}
 	// And so is why there is none, when it is worth looking at the address again.

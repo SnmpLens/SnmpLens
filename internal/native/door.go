@@ -31,6 +31,13 @@ type door struct {
 	name, password widget.Editor
 	keep           widget.Bool
 	asked          askedForm
+	// invite is the code that lets this computer in, asked for once the server said that it
+	// does not know it.
+	invite  widget.Editor
+	invited bool
+	// other says that it is somebody else who is at a window that is locked.
+	other    bool
+	somebody widget.Clickable
 	// shown is the certificate whose fingerprint is on screen: the one that is
 	// trusted, whatever the server shows since. nil when it could not be.
 	shown                       *team.Untrusted
@@ -69,6 +76,20 @@ func doorOf(s team.State) doorKind {
 	return doorAway
 }
 
+// doorIs is doorOf, for whoever is there.
+func (u *ui) doorIs() doorKind {
+	s := u.team.now.State
+	is := doorOf(s)
+	if ask := team.AskOf(s.Err); is == doorAsked && u.team.door.other && ask.For == team.AsksAgain {
+		return doorSignIn
+	}
+	return is
+}
+
+// asksInvite says that a server lets in only the computers it knows, and that this one is
+// none of them yet.
+func asksInvite(err error) bool { return team.NotKnown.Is(err) || team.BadInvite.Is(err) }
+
 func (d *door) fill(u *ui) {
 	if d.filled {
 		return
@@ -76,6 +97,7 @@ func (d *door) fill(u *ui) {
 	d.filled = true
 	d.name.SingleLine, d.name.Submit = true, true
 	d.password.SingleLine, d.password.Submit, d.password.Mask = true, true, '•'
+	d.invite.SingleLine, d.invite.Submit = true, true
 	last, _ := u.app.LastServer()
 	d.name.SetText(last.User)
 	d.keep.Value = last.Keep
@@ -86,7 +108,12 @@ func (u *ui) doorUpdate(gtx C) {
 	d := &u.team.door
 	s := u.team.now
 	d.fill(u)
-	if is := doorOf(s.State); is != d.was {
+	d.invited = d.invited || asksInvite(s.Err)
+	if d.somebody.Clicked(gtx) {
+		d.other = true
+		d.name.SetText("")
+	}
+	if is := u.doorIs(); is != d.was {
 		if d.was = is; is == doorSignIn {
 			at := &d.password
 			if d.name.Len() == 0 {
@@ -95,17 +122,17 @@ func (u *ui) doorUpdate(gtx C) {
 			gtx.Execute(key.FocusCmd{Tag: at})
 		}
 	}
-	enter := submitted(gtx, &d.name, &d.password)
+	enter := submitted(gtx, &d.name, &d.password, &d.invite)
 	if d.enter.Clicked(gtx) || enter {
-		if name := strings.TrimSpace(d.name.Text()); name != "" && d.password.Len() > 0 && doorOf(s.State) == doorSignIn {
-			u.app.SignIn(name, d.password.Text(), d.keep.Value)
+		if name := strings.TrimSpace(d.name.Text()); name != "" && d.password.Len() > 0 && u.doorIs() == doorSignIn {
+			u.app.SignIn(name, d.password.Text(), strings.TrimSpace(d.invite.Text()), d.keep.Value)
 			d.password.SetText("")
 		}
 	}
 	if ask := team.AskOf(s.Err); ask != nil || doorOf(s.State) != doorComing {
 		d.asked.asks(ask) // what was answered stays while it is on its way
 	}
-	if a, ok := d.asked.answer(gtx, d.name.Text()); ok && doorOf(s.State) == doorAsked {
+	if a, ok := u.askedAnswer(gtx, &d.asked, d.name.Text()); ok && u.doorIs() == doorAsked {
 		u.app.AnswerServer(a)
 	}
 	if d.try.Clicked(gtx) {
@@ -158,13 +185,13 @@ func releasePage(version string) string {
 func (u *ui) doorTitle() string {
 	s, tr := u.team.now.State, u.tr
 	server := u.teamName()
-	switch doorOf(s) {
+	switch u.doorIs() {
 	case doorAway:
 		return tr.T("native.team.door.away", "server", server)
 	case doorSignIn:
 		return tr.T("native.team.door.signIn", "server", server)
 	case doorAsked:
-		return tr.T("native.team.asked.title")
+		return u.askedTitle(team.AskOf(s.Err))
 	case doorCompare:
 		return tr.T("native.team.door.compare")
 	case doorVersion:
@@ -183,7 +210,7 @@ func (u *ui) doorBody(gtx C) D {
 	c := th.C
 	says := func(text string) layout.Widget { return th.Label(14, c.TextLight, text).Wrapped(10).Layout }
 	var rows []layout.Widget
-	switch doorOf(s.State) {
+	switch u.doorIs() {
 	case doorComing:
 		rows = append(rows, th.Code(13, c.Muted, s.Address).Layout)
 	case doorAway:
@@ -194,9 +221,17 @@ func (u *ui) doorBody(gtx C) D {
 		if errors.Is(s.Err, team.SignedOut) {
 			col = c.TextLight
 		}
-		rows = append(rows, th.Label(14, col, sentence(u.reason(s.Err))).Wrapped(4).Layout, func(gtx C) D { return u.signInFields(gtx, &d.name, &d.password, &d.keep) })
+		if !d.other {
+			rows = append(rows, th.Label(14, col, sentence(u.reason(s.Err))).Wrapped(4).Layout)
+		}
+		rows = append(rows, func(gtx C) D { return u.signInFields(gtx, d) })
 	case doorAsked:
 		rows = append(rows, func(gtx C) D { return u.askedFields(gtx, &d.asked, d.name.Text(), s.Err, false) })
+		if team.AskOf(s.Err).For == team.AsksAgain {
+			rows = append(rows, func(gtx C) D {
+				return kit.Flow(gtx, 10, th.Button(&d.somebody, kit.Tertiary, u.tr.T("native.team.somebodyElse")).Smaller().Layout)
+			})
+		}
 	case doorCompare:
 		var un *team.Untrusted
 		errors.As(s.Err, &un)
@@ -216,16 +251,26 @@ func (u *ui) doorBody(gtx C) D {
 }
 
 // signInFields are who comes in, and what with.
-func (u *ui) signInFields(gtx C, name, password *widget.Editor, keep *widget.Bool) D {
+func (u *ui) signInFields(gtx C, d *door) D {
 	th, tr := u.th, u.tr
-	return u.rows(gtx, 12,
+	rows := []layout.Widget{
 		func(gtx C) D {
-			return u.labelled(gtx, tr.T("native.team.name"), th.Field(name, "").Layout)
+			return u.labelled(gtx, tr.T("native.team.name"), th.Field(&d.name, "").Layout)
 		},
 		func(gtx C) D {
-			return u.labelled(gtx, tr.T("native.team.password"), th.Field(password, "").Layout)
+			return u.labelled(gtx, tr.T("native.team.password"), th.Field(&d.password, "").Layout)
 		},
-		th.Checkbox(keep, tr.T("native.team.keep")).Layout)
+	}
+	if d.invited {
+		rows = append(rows, u.inviteField(&d.invite, false))
+	}
+	return u.rows(gtx, 12, append(rows, th.Checkbox(&d.keep, tr.T("native.team.keep")).Layout)...)
+}
+
+func (u *ui) inviteField(ed *widget.Editor, off bool) layout.Widget {
+	return func(gtx C) D {
+		return u.labelled(gtx, u.tr.T("native.team.invite"), u.th.Field(ed, "").Code().Off(off).Layout)
+	}
 }
 
 // certificateToCompare is the fingerprint a person compares with the one the server
@@ -280,8 +325,8 @@ func (u *ui) versionWords(v *team.VersionError) string {
 // doorButton is what there is to do about it, nil when nothing is.
 func (u *ui) doorButton() layout.Widget {
 	d := &u.team.door
-	s, th, tr := u.team.now, u.th, u.tr
-	switch doorOf(s.State) {
+	th, tr := u.th, u.tr
+	switch u.doorIs() {
 	case doorAway:
 		return th.Button(&d.try, kit.Primary, tr.T("native.team.tryNow")).WithIcon("refresh-cw").Layout
 	case doorSignIn:

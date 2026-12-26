@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"maps"
 	"net"
 	"net/netip"
 	"runtime"
@@ -213,7 +214,12 @@ func TestWhatLeavesFromTheServerIsForWhoeverMay(t *testing.T) {
 	}
 	for _, who := range []string{"bob", "dora"} {
 		c := r.come(who)
-		if err := c.ask("DevicePing", ping("127.0.0.1")); err != nil {
+		// Which ports of a device are open is an operator's to try.
+		if err := c.ask("DevicePing", ping("127.0.0.1")); who == "dora" && err != nil || who == "bob" && !errors.Is(err, team.NotYours) {
+			t.Errorf("%s tries a port of a device they see: %v", who, err)
+		}
+		// Whether this computer may send an echo is not what is asked.
+		if err := c.ask("DevicePing", []any{network.PingOptions{Target: "127.0.0.1", Count: 1, Interval: time.Second, Timeout: time.Second, Size: network.DefaultPingSize}}); errors.Is(err, team.NotYours) || errors.Is(err, team.NotListed) {
 			t.Errorf("%s pings a device they see: %v", who, err)
 		}
 		for method, params := range any1 {
@@ -225,7 +231,8 @@ func TestWhatLeavesFromTheServerIsForWhoeverMay(t *testing.T) {
 	alice, bob, dora := r.come("alice"), r.come("bob"), r.come("dora")
 	for _, target := range []string{"192.0.2.11", "localhost", "127.0.0.1.example", ""} {
 		for _, c := range []*caller{alice, bob, dora} {
-			if err := c.ask("DevicePing", ping(target)); !errors.Is(err, team.NotListed) {
+			o := network.PingOptions{Target: target, Count: 1, Interval: time.Second, Timeout: time.Second, Size: network.DefaultPingSize}
+			if err := c.ask("DevicePing", []any{o}); !errors.Is(err, team.NotListed) {
 				t.Errorf("%q is pinged as a target: %v", target, err)
 			}
 		}
@@ -240,6 +247,18 @@ func TestWhatLeavesFromTheServerIsForWhoeverMay(t *testing.T) {
 	}
 	if err := dora.ask("TeamNames", []any{[]string{"127.0.0.1"}}); !errors.Is(err, team.NotYours) {
 		t.Errorf("the names, for dora: %v", err)
+	}
+	// A reader is given those of one's own networks, and the DNS is asked nothing of the others.
+	given := map[string][]string{}
+	if err := bob.Call(t.Context(), func(raw json.RawMessage) {
+		if err := json.Unmarshal(raw, &given); err != nil {
+			t.Error(err)
+		}
+	}, "TeamNames", []any{[]string{"192.0.2.77", "2001:db8::7", "nothing"}}); err != nil {
+		t.Errorf("the names, for bob: %v", err)
+	}
+	if want := map[string][]string{"192.0.2.77": nil, "2001:db8::7": nil, "nothing": nil}; !maps.EqualFunc(given, want, slices.Equal) {
+		t.Errorf("the names bob is given: %v", given)
 	}
 	var c app.ToolsComputer
 	if err := dora.ask("TeamTools", nil, &c); err != nil || c.Network != "" {
@@ -269,7 +288,7 @@ func TestWhatLeavesFromTheServerIsForWhoeverMay(t *testing.T) {
 // a window that goes, or that stops one, are over.
 func TestSoManyToolsAtOnce(t *testing.T) {
 	t.Parallel()
-	r := withTools(t, map[string]accounts.Rights{"alice": {Role: operator}, "bob": {Role: reader}})
+	r := withTools(t, map[string]accounts.Rights{"alice": {Role: operator}, "bob": {Role: operator}})
 	open, _ := listening(t)
 	forever := []any{tcpPing("127.0.0.1", open, 0)}
 	begin := func(c *caller) (stop func()) {

@@ -932,7 +932,7 @@ func (k keptNames) kept(was, is string) (string, error) {
 
 // opened puts in the place of the names a window has the credentials they stand for,
 // opened. What was typed there instead is left as it is.
-func (x *Answerer) opened(slots ...*string) error {
+func (x *Answerer) opened(slots secretSlots) error {
 	text, _, err := x.t.docs.get(settingsKey)
 	if err != nil {
 		return err
@@ -944,14 +944,14 @@ func (x *Answerer) opened(slots ...*string) error {
 	var at []*string
 	var values []string
 	for _, s := range slots {
-		if s == nil || !KeptByServer(*s) {
+		if !KeptByServer(*s.at) {
 			continue
 		}
-		v, ok := sealed[*s]
+		v, ok := sealed[s.kind()+" "+*s.at]
 		if !ok {
 			return errors.New("the server no longer has these identifiers: read them again")
 		}
-		at, values = append(at, s), append(values, v)
+		at, values = append(at, s.at), append(values, v)
 	}
 	plain, err := x.t.a.SettingsOpen(values)
 	if err != nil {
@@ -963,12 +963,19 @@ func (x *Answerer) opened(slots ...*string) error {
 	return nil
 }
 
-func (o *TargetOverride) slots() []*string {
-	out := []*string{o.Community}
+func (o *TargetOverride) slots() secretSlots {
+	var out secretSlots
+	if o.Community != nil {
+		out = append(out, secretSlot{"community", o.Community})
+	}
 	if o.V3 != nil {
-		out = append(out, &o.V3.AuthPass, &o.V3.PrivPass)
+		out = append(out, o.V3.slots()...)
 	}
 	return out
+}
+
+func (v *V3Block) slots() secretSlots {
+	return secretSlots{{"authPass", &v.AuthPass}, {"privPass", &v.PrivPass}}
 }
 
 // TeamChangeIdentifiers, TeamChangeOverride, TeamChangeSink and TeamChangeRoute take
@@ -996,7 +1003,7 @@ func (x *Answerer) TeamSaveAsProfile(address string, p CredentialProfile, transp
 	if _, err := x.listed(address); err != nil {
 		return SnmpSaved{}, err
 	}
-	if err := x.opened(&p.Community, &p.V3.AuthPass, &p.V3.PrivPass); err != nil {
+	if err := x.opened(append(p.V3.slots(), secretSlot{"community", &p.Community})); err != nil {
 		return SnmpSaved{}, err
 	}
 	return x.t.a.saveTargetAsProfile(address, p, transport)
@@ -1006,7 +1013,7 @@ func (x *Answerer) TeamKeyStatus() SettingsKeyState { return x.t.a.SettingsKeySt
 
 // TeamTest asks an address who it is with identifiers that are not saved.
 func (x *Answerer) TeamTest(ctx context.Context, i TestedIdentifiers) (team.DeviceAnswer, error) {
-	if err := x.opened(&i.Community, &i.V3.AuthPass, &i.V3.PrivPass); err != nil {
+	if err := x.opened(append(i.V3.slots(), secretSlot{"community", &i.Community})); err != nil {
 		return team.DeviceAnswer{}, err
 	}
 	return answerOf(x.t.a.place().test(ctx, i)), nil

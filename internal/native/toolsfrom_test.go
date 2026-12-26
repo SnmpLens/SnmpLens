@@ -366,6 +366,24 @@ func TestWhatMayLeaveFromTheServerIsOffered(t *testing.T) {
 		}
 	}
 
+	// Which ports of a device are open is an operator's to try.
+	p.view.Selected = netPing
+	p.ping.target.SetText(listed)
+	p.ping.mode.Choose(pingTCP)
+	for _, role := range []accounts.Role{accounts.Reader, accounts.Operator} {
+		may := role == accounts.Operator
+		s.app.isAt(atServer(role, groups))
+		p.from.pick.Choose(fromServer)
+		if s.frame(); s.shows(&p.ping.run) != may {
+			t.Errorf("%s tries a port of a device from the server: %t", role, !may)
+		}
+		p.from.pick.Choose(fromHere)
+		if s.frame(); !s.shows(&p.ping.run) {
+			t.Errorf("%s tries a port from their own computer", role)
+		}
+	}
+	p.ping.mode.Choose(pingICMP)
+
 	// Enter in a field asks for the same, and is told why not.
 	p.from.pick.Choose(fromServer)
 	before := len(s.app.netCalls())

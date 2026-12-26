@@ -60,6 +60,8 @@ func TestARangeThatCannotBeScannedIsRefused(t *testing.T) {
 		{"192.168.1.1-2001:db8::1", "not of one family"},
 		{"core-sw-01", "not an IP address"},
 		{"10.0.0.0/33", "not a prefix"},
+		{strings.Repeat("10.0.0.0/16,", 1000), "more than 65536"},
+		{strings.Repeat("10.0.0.1,", 1<<20), "too long"},
 	} {
 		if _, err := ParseRange(c.in); err == nil || !strings.Contains(err.Error(), c.says) {
 			t.Errorf("ParseRange(%q): %v, want it to say %q", c.in, err, c.says)
@@ -89,6 +91,7 @@ func TestPortsAreReadAsTheyAreTyped(t *testing.T) {
 		{"http", "not a TCP port"},
 		{"90-80", "ends before it starts"},
 		{"1-1000", "more than 256"},
+		{strings.Repeat("1-256,", 1000), "more than 256"},
 	} {
 		if _, err := ParsePorts(c.in); err == nil || !strings.Contains(err.Error(), c.says) {
 			t.Errorf("ParsePorts(%q): %v, want it to say %q", c.in, err, c.says)

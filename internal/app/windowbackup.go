@@ -48,6 +48,9 @@ type credentialSlot struct {
 	set func(string)
 }
 
+// kind is which of the three a slot is for: community, authPass or privPass.
+func (s credentialSlot) kind() string { return s.key[strings.LastIndexByte(s.key, '.')+1:] }
+
 // credentialSlots is fields(): the default identifiers' three, then each
 // override's and each profile's, only those it has.
 func credentialSlots(settings map[string]any) []credentialSlot {

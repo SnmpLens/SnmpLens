@@ -561,3 +561,113 @@ func TestWhatIsRefusedCostsNothing(t *testing.T) {
 		t.Errorf("it is said that %+v", list)
 	}
 }
+
+// The name of a credential stands for it where it is, and in places of its kind: a passphrase
+// given as a community would leave the server in clear, to whoever has their own computer asked.
+func TestANameOfACredentialIsOfOneKind(t *testing.T) {
+	r := serve(t, map[string]accounts.Rights{"carol": {Role: admin}})
+	r.targets("public", "127.0.0.1:9")
+	was, err := r.life.SnmpIdentifiers()
+	if err != nil {
+		t.Fatal(err)
+	}
+	is := was
+	v3 := app.V3Block{User: "ops", SecLevel: "AuthPriv", AuthProto: "SHA", AuthPass: "the-auth-passphrase", PrivProto: "AES", PrivPass: "the-priv-passphrase"}
+	is.Community = "a-community"
+	is.Profiles = []app.CredentialProfile{{Name: "core", Version: "v3", V3: v3}}
+	if _, err := r.life.SaveSnmpIdentifiers(was, is); err != nil {
+		t.Fatal(err)
+	}
+	if is, err = r.life.SnmpIdentifiers(); err != nil {
+		t.Fatal(err)
+	}
+	carol := r.come("carol")
+	var shown app.SnmpIdentifiers
+	var docs team.Documents
+	if err := carol.ask("TeamDocuments", nil, &docs); err != nil {
+		t.Fatal(err)
+	}
+	var settings struct {
+		Community          string
+		CredentialProfiles []struct {
+			ID string
+			V3 app.V3Block
+		}
+	}
+	if err := json.Unmarshal([]byte(docs.Docs["settings"]), &settings); err != nil || len(settings.CredentialProfiles) != 1 {
+		t.Fatal(err, docs.Docs["settings"])
+	}
+	named := settings.CredentialProfiles[0]
+	for _, name := range []string{settings.Community, named.V3.AuthPass, named.V3.PrivPass} {
+		if !app.KeptByServer(name) {
+			t.Fatalf("what is shown is %q", name)
+		}
+	}
+	shown = is
+	shown.Community, shown.Profiles = settings.Community, []app.CredentialProfile{is.Profiles[0]}
+	shown.Profiles[0].V3.AuthPass, shown.Profiles[0].V3.PrivPass = named.V3.AuthPass, named.V3.PrivPass
+
+	as := func(community, auth, priv string) (id app.TestedIdentifiers) {
+		id = app.TestedIdentifiers{Target: "127.0.0.1:9", Version: "v2c", Community: community, V3: v3}
+		id.V3.AuthPass, id.V3.PrivPass = auth, priv
+		return id
+	}
+	var answer team.DeviceAnswer
+	if err := carol.ask("TeamTest", []any{as(settings.Community, named.V3.AuthPass, named.V3.PrivPass)}, &answer); err != nil {
+		t.Errorf("each in its place: %v", err)
+	}
+	value := func(v string) json.RawMessage { raw, _ := json.Marshal(v); return raw }
+	field := func(names ...string) (path []team.Step) {
+		for _, n := range names {
+			path = append(path, team.Step{Field: n})
+		}
+		return path
+	}
+	for what, id := range map[string]app.TestedIdentifiers{
+		"a passphrase as a community": as(named.V3.AuthPass, "", ""), "the other one": as(named.V3.PrivPass, "", ""),
+		"a passphrase as the other": as("", named.V3.PrivPass, ""), "a community as a passphrase": as("", "", settings.Community),
+	} {
+		if err := carol.ask("TeamTest", []any{id}, &answer); err == nil {
+			t.Errorf("%s: a test is sent", what)
+		}
+		given := app.CredentialProfile{Name: "x", Version: "v2c", Community: id.Community, V3: id.V3}
+		if err := carol.ask("TeamSaveAsProfile", []any{"127.0.0.1:9", given, app.TargetOverride{}}, new(app.SnmpSaved)); err == nil {
+			t.Errorf("%s: saved as a profile", what)
+		}
+	}
+	other := shown
+	other.Community = named.V3.AuthPass
+	if err := carol.ask("TeamChangeIdentifiers", []any{changed(t, shown, other)}, new(app.SnmpSaved)); err == nil {
+		t.Error("a passphrase is the default community")
+	}
+	own := app.TargetOverride{Community: &named.V3.PrivPass}
+	if err := carol.ask("TeamChangeOverride", []any{"127.0.0.1:9", changed(t, app.TargetOverride{}, own)}, nil); err == nil {
+		t.Error("a passphrase is the community of a target")
+	}
+	var at int
+	profile := func(id any, community string) json.RawMessage {
+		raw, _ := json.Marshal([]any{map[string]any{"id": id, "name": "x", "version": "v2c", "community": community}})
+		return raw
+	}
+	for what, e := range map[string]team.Edit{
+		"a passphrase as the default community": {Path: field("community"), Value: value(named.V3.AuthPass)},
+		"a passphrase as the other":             {Path: field("v3", "privPass"), Value: value(named.V3.AuthPass)},
+		"one in clear":                          {Path: field("community"), Value: value("clear")},
+		"one in clear in a profile with no ID":  {Path: field("credentialProfiles"), Value: profile(7, "clear")},
+		"a passphrase in such a profile":        {Path: field("credentialProfiles"), Value: profile(nil, named.V3.AuthPass)},
+	} {
+		if err := carol.ask("TeamChange", []any{"settings", []team.Edit{e}}, &at); err == nil {
+			t.Errorf("%s is written", what)
+		}
+	}
+	if now, err := r.life.SnmpIdentifiers(); err != nil || now.Community != is.Community || len(now.Profiles) != 1 || now.Profiles[0] != is.Profiles[0] {
+		t.Errorf("after all that: %+v %v", now, err)
+	}
+	// One of its kind goes from one place to another.
+	if err := carol.ask("TeamChange", []any{"settings", []team.Edit{{Path: field("v3", "authPass"), Value: value(named.V3.AuthPass)}}}, &at); err != nil {
+		t.Errorf("the same passphrase by default: %v", err)
+	}
+	if now, err := r.life.SnmpIdentifiers(); err != nil || now.V3.AuthPass != v3.AuthPass {
+		t.Errorf("by default: %+v %v", now.V3, err)
+	}
+}

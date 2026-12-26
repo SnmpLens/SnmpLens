@@ -165,9 +165,11 @@ func (a *App) keptNames() (keptNames, error) {
 	return m.Sum(nil), nil
 }
 
-func (k keptNames) of(sealed string) string {
+// of is the name of a credential, for one kind of place: the last word of a slot's key. One
+// that is given as another would leave as that one does, and a community leaves in clear.
+func (k keptNames) of(kind, sealed string) string {
 	m := hmac.New(sha256.New, k)
-	m.Write([]byte(sealed))
+	m.Write([]byte(kind + " " + sealed))
 	return "kept:" + base64.RawURLEncoding.EncodeToString(m.Sum(nil)[:16])
 }
 
@@ -179,7 +181,7 @@ func (k keptNames) hide(doc map[string]any, users bool) {
 		case nil:
 		case string:
 			if v != "" {
-				s.set(k.of(v))
+				s.set(k.of(s.kind(), v))
 			}
 		default:
 			s.set("")
@@ -192,7 +194,7 @@ func (k keptNames) hide(doc map[string]any, users bool) {
 		switch v := v.(type) {
 		case string:
 			if strings.HasPrefix(v, settingsPrefix) {
-				return k.of(v)
+				return k.of("", v)
 			}
 		case []any:
 			for i := range v {
@@ -215,30 +217,47 @@ func (k keptNames) hide(doc map[string]any, users bool) {
 // keep puts back in is, which was was before a change, the credentials it has the
 // names of.
 func (k keptNames) keep(was, is map[string]any) error {
-	there, named := map[string]bool{"": true}, map[string]string{}
+	type held struct{ kind, v string }
+	there, named := map[held]bool{}, map[held]string{}
 	for _, s := range credentialSlots(was) {
 		if v, _ := s.get().(string); v != "" {
-			there[v], named[k.of(v)] = true, v
+			there[held{s.kind(), v}], named[held{s.kind(), k.of(s.kind(), v)}] = true, v
 		}
 	}
 	for _, s := range credentialSlots(is) {
-		v := s.get()
-		if v == nil {
-			continue
+		if v, _ := s.get().(string); named[held{s.kind(), v}] != "" {
+			s.set(named[held{s.kind(), v}])
 		}
-		text, ok := v.(string)
-		switch {
-		case ok && there[text]:
-		case ok && named[text] != "":
-			s.set(named[text])
-		default:
-			return ErrNotThrough
+	}
+	// Looked at wherever one may be, and not where one is known to be: a profile that is
+	// not whole would carry its own in clear.
+	ok := true
+	var walk func(v any, each func(held, bool))
+	walk = func(v any, each func(held, bool)) {
+		switch v := v.(type) {
+		case []any:
+			for _, x := range v {
+				walk(x, each)
+			}
+		case map[string]any:
+			for name, x := range v {
+				if name == "community" || name == "authPass" || name == "privPass" {
+					text, isText := x.(string)
+					each(held{name, text}, isText || x == nil)
+				}
+				walk(x, each)
+			}
 		}
+	}
+	walk(was, func(h held, _ bool) { there[h] = true })
+	walk(is, func(h held, isText bool) { ok = ok && isText && (h.v == "" || there[h]) })
+	if !ok {
+		return ErrNotThrough
 	}
 	return nil
 }
 
-// sealed are the credentials of the settings by their names.
+// sealed are the credentials of the settings by their names, each of which says its kind.
 func (k keptNames) sealed(text string) (map[string]string, error) {
 	doc, err := team.Read(text)
 	if err != nil {
@@ -247,7 +266,7 @@ func (k keptNames) sealed(text string) (map[string]string, error) {
 	out := map[string]string{}
 	for _, s := range credentialSlots(doc) {
 		if v, _ := s.get().(string); v != "" {
-			out[k.of(v)] = v
+			out[s.kind()+" "+k.of(s.kind(), v)] = v
 		}
 	}
 	return out, nil

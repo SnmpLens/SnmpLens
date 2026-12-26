@@ -298,14 +298,8 @@ func (s secretSlots) values() []string {
 	return out
 }
 
-// at are where they are.
-func (s secretSlots) at() []*string {
-	out := make([]*string, len(s))
-	for i, p := range s {
-		out[i] = p.at
-	}
-	return out
-}
+// kind is which of the three it is: community, authPass or privPass.
+func (s secretSlot) kind() string { return s.of[strings.LastIndexByte(s.of, ' ')+1:] }
 
 func (s secretSlots) put(values []string) {
 	for i, p := range s {

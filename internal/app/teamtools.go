@@ -7,6 +7,7 @@ import (
 	"strings"
 	"sync"
 
+	"SnmpLens/internal/accounts"
 	"SnmpLens/internal/team"
 	"SnmpLens/pkg/ipscan"
 	"SnmpLens/pkg/netaddr"
@@ -93,7 +94,12 @@ func (x *Answerer) anywhere() (end func(), err error) {
 	return x.t.tools.begin(x.who().Name, toolsEach)
 }
 
+// DevicePing sends echoes to a device for whoever sees it, and tries its ports for an operator:
+// which are open is not something a device says of itself.
 func (x *Answerer) DevicePing(ctx context.Context, o network.PingOptions, each func(network.PingReply)) error {
+	if o.Port != 0 && !x.who().Role.Covers(accounts.Operator) {
+		return team.NotYours
+	}
 	end, err := x.toDevice(o.Target)
 	if err != nil {
 		return err
@@ -204,7 +210,9 @@ func (x *Answerer) TeamTools(ctx context.Context) (ToolsComputer, error) {
 	return c, err
 }
 
-// TeamNames has the server's DNS asked for the names of what is plugged into the switches.
+// TeamNames has the server's DNS asked for the names of what is plugged into the switches. For
+// a reader, of the addresses of a network of one's own: anywhere else, the question goes to
+// whoever has the address.
 func (x *Answerer) TeamNames(ctx context.Context, ips []string, tell func(map[string][]string)) error {
 	end, err := x.anywhere()
 	if err != nil {
@@ -216,15 +224,33 @@ func (x *Answerer) TeamNames(ctx context.Context, ips []string, tell func(map[st
 	}
 	said := &news[map[string][]string]{tell: tell}
 	defer said.end()
-	x.t.a.place().names(ctx, ips, func(ip string, names []string) {
+	each := func(ip string, names []string) {
 		said.add(func(n *map[string][]string) {
 			if *n == nil {
 				*n = map[string][]string{}
 			}
 			(*n)[ip] = names
 		})
-	})
+	}
+	if !x.who().Role.Covers(accounts.Operator) {
+		ips = slices.DeleteFunc(ips, func(ip string) bool {
+			a, err := netip.ParseAddr(ip)
+			if err == nil && ownNetwork(a.Unmap()) {
+				return false
+			}
+			each(ip, nil)
+			return true
+		})
+	}
+	x.t.a.place().names(ctx, ips, each)
 	return nil
+}
+
+var shared = netip.MustParsePrefix("100.64.0.0/10")
+
+// ownNetwork says that an address is of a network that is nobody else's.
+func ownNetwork(a netip.Addr) bool {
+	return a.IsPrivate() || a.IsLoopback() || a.IsLinkLocalUnicast() || shared.Contains(a)
 }
 
 // --- A window's ---

@@ -12,6 +12,7 @@ import (
 	"gioui.org/unit"
 	"gioui.org/widget"
 
+	"SnmpLens/internal/accounts"
 	"SnmpLens/internal/native/kit"
 	"SnmpLens/pkg/network"
 )
@@ -120,6 +121,15 @@ func (u *ui) pingOptions() (network.PingOptions, bool) {
 	return o, true
 }
 
+// notPinged says why whoever is here may not ping an address the way the form says.
+func (u *ui) notPinged(target string) string {
+	why := u.notTo(target, false)
+	if why == "" && u.network.ping.mode.Selected == pingTCP && u.leaves() != fromHere && !u.may(accounts.Operator) {
+		return u.say(roleOnly[accounts.Operator])
+	}
+	return why
+}
+
 // startPing pings as the form says. Each reply comes back through the frame,
 // in the order it was given; one of an earlier ping is not taken for this
 // one's.
@@ -129,7 +139,7 @@ func (u *ui) startPing() {
 	if !ok {
 		return
 	}
-	if why := u.notTo(o.Target, false); why != "" {
+	if why := u.notPinged(o.Target); why != "" {
 		u.m.tell(message{text: why}, kit.StateBad)
 		return
 	}
@@ -225,7 +235,7 @@ func (u *ui) pingFirstRow(gtx C) D {
 		}
 	}
 	target := strings.TrimSpace(p.target.Text())
-	action := u.toolButton(&p.run, u.notTo(target, false),
+	action := u.toolButton(&p.run, u.notPinged(target),
 		th.Button(&p.run, kit.Primary, tr.T("network.pingRun")).WithIcon("activity").Off(target == ""))
 	if p.running {
 		action = th.Button(&p.stop, kit.Secondary, tr.T("common.stop")).WithIcon("square").Layout

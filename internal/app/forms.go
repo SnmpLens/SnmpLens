@@ -18,13 +18,13 @@ import (
 // one save after another, on this computer as on a server.
 
 // opener puts a credential in the place of the name a server gives it (Answerer.opened).
-type opener func(slots ...*string) error
+type opener func(slots secretSlots) error
 
-func (o opener) open(slots []*string) error {
+func (o opener) open(slots secretSlots) error {
 	if o == nil {
 		return nil
 	}
-	return o(slots...)
+	return o(slots)
 }
 
 // changeIdentifiers makes changes to the SNMP identifiers.
@@ -35,7 +35,7 @@ func (a *App) changeIdentifiers(changes []team.Edit, opened opener) (SnmpSaved, 
 			return err
 		}
 		*ids = is
-		return opened.open(ids.secrets().at())
+		return opened.open(ids.secrets())
 	})
 }
 

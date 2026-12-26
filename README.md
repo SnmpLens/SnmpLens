@@ -208,7 +208,7 @@ at, is on [the comparison page](https://snmplens.com/comparison.html).
 - **Global Search** across name, OID, description, and syntax
 - **Filter Chips** for dynamic filtering
 - **Favorites** — bookmark frequently used OIDs
-- **Node Details** panel with full OID metadata (syntax, access, status, units, parent, description)
+- **Node Details** panel with full OID metadata (syntax, access, status, units, parent, defining modules, INDEX membership, description)
 - **Custom MIBs** — load your own MIB files from a persistent directory, and switch any module off
 - **Import** — MIB files, or a ZIP archive holding any number of them, from the MIB Library or *Settings → MIBs*. A module is stored once, whatever the releases and duplicates of it, and a report says what was kept
 - **Why a MIB did not load** — the stage it reached, the line and column with an excerpt, the imports that could not be satisfied and the symbols each was needed for, and a plain answer for the files people download by mistake (an HTML page, a PDF, a zip, UTF-16)

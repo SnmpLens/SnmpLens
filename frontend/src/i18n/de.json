@@ -274,6 +274,9 @@
     "status": "Status:",
     "units": "Einheiten:",
     "parent": "Übergeordnet:",
+    "modules": "Definiert in:",
+    "index": "Index:",
+    "inIndex": "Teil des INDEX der Zeile",
     "children": "Untergeordnet:",
     "description": "Beschreibung:",
     "nNodes": "{count} Knoten"

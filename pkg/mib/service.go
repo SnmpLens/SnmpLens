@@ -33,6 +33,13 @@ type Node struct {
 	Status string `json:"status,omitempty"`
 	Units  string `json:"units,omitempty"`
 	Parent string `json:"parent,omitempty"`
+
+	// Modules are the modules in the tree that define the node: more than one
+	// when an object is defined over again, as IF-MIB and RFC1213-MIB both
+	// define ifTable. The one the engine prefers is first, the others sorted.
+	Modules []string `json:"modules,omitempty"`
+	// IsIndex says the column is in its own row's INDEX.
+	IsIndex bool `json:"isIndex,omitempty"`
 }
 
 // Service handles MIB loading and parsing.

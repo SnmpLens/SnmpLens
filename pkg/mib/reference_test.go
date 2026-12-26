@@ -42,6 +42,8 @@ type referenceNode struct {
 	Status      string           `json:"status,omitempty"`
 	Units       string           `json:"units,omitempty"`
 	Parent      string           `json:"parent,omitempty"`
+	Modules     []string         `json:"modules,omitempty"`
+	IsIndex     bool             `json:"isIndex,omitempty"`
 	Enums       map[string]int64 `json:"enums,omitempty"`
 	Description string           `json:"description,omitempty"` // sha256, 12 hex digits
 	// Instance is what an OID under this node that no MIB defines is shown as.
@@ -110,6 +112,7 @@ func referenceLines(t *testing.T) (keys []string, lines map[string]string, descr
 		add("node "+n.Oid, referenceNode{
 			Section: "node", Oid: n.Oid, Name: n.Name, Kind: n.MibType, Syntax: n.Syntax,
 			Access: n.Access, Status: n.Status, Units: n.Units, Parent: n.Parent, Enums: n.EnumValues,
+			Modules: n.Modules, IsIndex: n.IsIndex,
 			Description: shortHash(n.Description),
 			// The largest sub-identifier: never one a MIB defines.
 			Instance: s.Translate(n.Oid + ".4294967295").Name,

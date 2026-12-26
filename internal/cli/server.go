@@ -2,6 +2,7 @@ package cli
 
 import (
 	"bufio"
+	"cmp"
 	"context"
 	"errors"
 	"flag"
@@ -25,6 +26,7 @@ import (
 	"SnmpLens/internal/demo"
 	"SnmpLens/internal/server"
 	"SnmpLens/internal/sysvc"
+	"SnmpLens/pkg/database"
 	"SnmpLens/pkg/datadir"
 	"SnmpLens/pkg/updater"
 )
@@ -97,11 +99,11 @@ var serverCommands = map[string]struct {
 	"install":       {[]string{"listen", "password-stdin"}, 0, (*serverCommand).install},
 	"uninstall":     {[]string{"purge"}, 0, (*serverCommand).uninstall},
 	"fingerprint":   {nil, 0, (*serverCommand).fingerprint},
-	"user list":     {nil, 0, (*serverCommand).userList},
-	"user add":      {[]string{"role", "write", "password-stdin"}, 1, (*serverCommand).userAdd},
+	"user list":     {nil, 0, withPeople((*serverCommand).userList)},
+	"user add":      {[]string{"role", "write", "password-stdin"}, 1, withPeople((*serverCommand).userAdd)},
 	"user set":      {[]string{"role", "write", "off"}, 1, (*serverCommand).userSet},
-	"user password": {[]string{"password-stdin"}, 1, (*serverCommand).userPassword},
-	"user remove":   {nil, 1, (*serverCommand).userRemove},
+	"user password": {[]string{"password-stdin"}, 1, withPeople((*serverCommand).userPassword)},
+	"user remove":   {nil, 1, withPeople((*serverCommand).userRemove)},
 }
 
 // errUsage is a command nobody can read.
@@ -131,7 +133,7 @@ func (c *serverCommand) do(args []string) error {
 	f := flag.NewFlagSet("server", flag.ContinueOnError)
 	f.SetOutput(io.Discard)
 	f.StringVar(&c.dir, "data-dir", "", "")
-	f.StringVar(&c.listen, "listen", net.JoinHostPort("", strconv.Itoa(app.DefaultServerPort)), "")
+	f.StringVar(&c.listen, "listen", cmp.Or(os.Getenv(envListen), net.JoinHostPort("", strconv.Itoa(app.DefaultServerPort))), "")
 	f.StringVar(&c.role, "role", string(accounts.Reader), "")
 	f.BoolVar(&c.demo, "demo", false, "")
 	f.BoolVar(&c.purge, "purge", false, "")
@@ -189,52 +191,98 @@ func ownServerDir() string {
 	return filepath.Join(dir, datadir.Name+"-server")
 }
 
-// place is the directory of the server that is meant, and has the rest of this command
-// run as whoever it belongs to: the one named, else that of the service this computer
-// runs, else a person's own.
-func (c *serverCommand) place() (string, error) {
-	dir, err := c.dir, error(nil)
+// What a server may be told by its environment, as one in a container is. A flag that says
+// the same comes first.
+const (
+	envDir              = "SNMPLENS_DATA_DIR"
+	envListen           = "SNMPLENS_LISTEN"
+	envDatabase         = "SNMPLENS_DATABASE"
+	envDatabasePassword = "SNMPLENS_DATABASE_PASSWORD_FILE"
+	envKey              = "SNMPLENS_KEY_FILE"
+	envCertificate      = "SNMPLENS_CERTIFICATE_FILE"
+	envCertificateKey   = "SNMPLENS_CERTIFICATE_KEY_FILE"
+	envPassword         = "SNMPLENS_ADMIN_PASSWORD_FILE"
+)
+
+// place is where the server that is meant keeps everything, and has the rest of this
+// command run as whoever that belongs to: the directory named, else that of the service
+// this computer runs, else a person's own.
+func (c *serverCommand) place() (p server.Place, err error) {
+	dir := cmp.Or(c.dir, os.Getenv(envDir))
 	if dir == "" {
 		if dir = sysvc.ServerDir(); dir != "" && !sysvc.IsElevated() {
-			return "", fmt.Errorf("the server this computer runs as a service keeps everything in %s, which is its own: run this with sudo, or name another directory with --data-dir", dir)
+			return p, fmt.Errorf("the server this computer runs as a service keeps everything in %s, which is its own: run this with sudo, or name another directory with --data-dir", dir)
 		}
 	}
 	if dir == "" {
 		if dir = ownServerDir(); dir == "" {
-			return "", errors.New("this account has no configuration directory: name one with --data-dir")
+			return p, errors.New("this account has no configuration directory: name one with --data-dir")
 		}
 	}
 	if dir, err = filepath.Abs(dir); err != nil {
-		return "", err
+		return p, err
 	}
 	if own, err := datadir.Default(); err == nil && dir == own {
-		return "", fmt.Errorf("%s is the directory of this account's own SnmpLens: a server has one of its own", dir)
+		return p, fmt.Errorf("%s is the directory of this account's own SnmpLens: a server has one of its own", dir)
+	}
+	p = server.Place{Dir: dir, Database: os.Getenv(envDatabase), Key: os.Getenv(envKey),
+		Certificate: os.Getenv(envCertificate), CertificateKey: os.Getenv(envCertificateKey)}
+	if file := os.Getenv(envDatabasePassword); file != "" {
+		password, err := secretIn(file)
+		if err != nil {
+			return p, err
+		}
+		if p.Database, err = database.WithPassword(p.Database, password); err != nil {
+			return p, fmt.Errorf("%s: %w", envDatabase, err)
+		}
 	}
 	if err := os.MkdirAll(dir, 0o700); err != nil {
-		return "", err
+		return p, err
 	}
-	return dir, datadir.ActAsOwner(dir)
+	return p, datadir.ActAsOwner(dir)
+}
+
+// secretIn is what a file holds, on one line.
+func secretIn(file string) (string, error) {
+	raw, err := os.ReadFile(file)
+	return strings.TrimRight(string(raw), "\r\n"), err
+}
+
+// answersWithin is how long a command waits for the database.
+const answersWithin = 20 * time.Second
+
+// people are the accounts of a server, until its database is closed.
+type people struct {
+	*accounts.Book
+	db *database.DB
+}
+
+func peopleOf(p server.Place) (people, error) {
+	ctx, cancel := context.WithTimeout(context.Background(), answersWithin)
+	defer cancel()
+	db, err := p.Open(ctx, updater.Version)
+	if err != nil {
+		return people{}, err
+	}
+	book, err := accounts.Open(db)
+	if err != nil {
+		db.Close()
+	}
+	return people{book, db}, err
 }
 
 // serve is "SnmpLens server".
 func (c *serverCommand) serve(string) error {
-	dir, err := c.place()
+	p, err := c.place()
 	if err != nil {
 		return err
 	}
-	book := accounts.Open(dir)
-	if none, err := book.Empty(); err != nil {
+	if err := c.somebody(p); err != nil {
 		return err
-	} else if none {
-		if err := c.firstAccount(book); errors.Is(err, errNobodyReads) {
-			return fmt.Errorf("%w: SnmpLens server user add NAME --role admin --data-dir %s gives the first", server.ErrNobody, dir)
-		} else if err != nil {
-			return err
-		}
 	}
 	files := c.files
 	files.Programs = sysvc.ServicePrograms()
-	o := server.Options{DataDir: dir, Listen: c.listen, Version: updater.Version, App: files}
+	o := server.Options{Place: p, Listen: c.listen, Version: updater.Version, App: files}
 	if c.demo {
 		o.Started = tryout
 	}
@@ -244,22 +292,48 @@ func (c *serverCommand) serve(string) error {
 	if err != nil {
 		return err
 	}
-	fmt.Fprintf(c.out, "SnmpLens %s serves on %s, from %s.\nThe fingerprint of its certificate: %s\n", updater.Version, s.Addr(), dir, s.Fingerprint())
-	<-ctx.Done()
+	fmt.Fprintf(c.out, "SnmpLens %s serves on %s, from %s.\nThe fingerprint of its certificate: %s\n", updater.Version, s.Addr(), p.Dir, s.Fingerprint())
+	select {
+	case <-ctx.Done():
+	case <-s.Lost():
+		err = database.ErrHeld
+	}
 	stop() // again, and it ends at once
 	s.Stop()
 	fmt.Fprintln(c.out, "SnmpLens stopped.")
-	return nil
+	return err
+}
+
+// somebody sees to it that a server has an account at least.
+func (c *serverCommand) somebody(p server.Place) error {
+	book, err := peopleOf(p)
+	if err != nil {
+		return err
+	}
+	defer book.db.Close()
+	if none, err := book.Empty(); err != nil || !none {
+		return err
+	}
+	if err = c.firstAccount(book.Book); errors.Is(err, errNobodyReads) {
+		return fmt.Errorf("%w: SnmpLens server user add NAME --role admin --data-dir %s gives the first", server.ErrNobody, p.Dir)
+	}
+	return err
 }
 
 // firstAccount makes the one administrator a new server begins with. A password made
 // here is said to a person and never in a log, so without either there is none.
 func (c *serverCommand) firstAccount(book *accounts.Book) error {
 	const name = "admin"
-	if !c.read && !c.passwordStdin {
+	file := os.Getenv(envPassword)
+	if !c.read && !c.passwordStdin && file == "" {
 		return errNobodyReads
 	}
-	password, made, err := c.password()
+	password, made, err := "", false, error(nil)
+	if file != "" && !c.passwordStdin {
+		password, err = secretIn(file)
+	} else {
+		password, made, err = c.password()
+	}
 	if err != nil {
 		return err
 	}
@@ -303,17 +377,18 @@ func (c *serverCommand) install(string) error {
 		return err
 	}
 	var print string
-	err = sysvc.InstallServer(exe, c.listen, func(dir string) error {
-		if err := c.firstAccount(accounts.Open(dir)); err != nil {
+	// The unit says where everything is, and not the environment of whoever installs it.
+	err = sysvc.InstallServer(exe, c.listen, func(dir string) (err error) {
+		p := server.Place{Dir: dir}
+		if err := c.somebody(p); err != nil {
 			return err
 		}
-		var err error
-		print, err = server.Fingerprint(dir)
+		print, err = p.Fingerprint()
 		return err
 	}, func(address string) error {
 		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 		defer cancel()
-		return server.Answers(ctx, address, sysvc.ServerDir())
+		return server.Place{Dir: sysvc.ServerDir()}.Answers(ctx, address)
 	})
 	if err != nil {
 		return err
@@ -334,33 +409,40 @@ func (c *serverCommand) uninstall(string) error {
 }
 
 func (c *serverCommand) fingerprint(string) error {
-	dir, err := c.place()
+	p, err := c.place()
 	if err != nil {
 		return err
 	}
-	print, err := server.Fingerprint(dir)
+	print, err := p.Fingerprint()
 	if err == nil {
 		fmt.Fprintln(c.out, print)
 	}
 	return err
 }
 
-func (c *serverCommand) book() (*accounts.Book, string, error) {
-	dir, err := c.place()
-	return accounts.Open(dir), dir, err
+// withPeople is a command on the accounts.
+func withPeople(do func(c *serverCommand, book people, name string) error) func(*serverCommand, string) error {
+	return func(c *serverCommand, name string) error {
+		p, err := c.place()
+		if err != nil {
+			return err
+		}
+		book, err := peopleOf(p)
+		if err != nil {
+			return err
+		}
+		defer book.db.Close()
+		return do(c, book, name)
+	}
 }
 
-func (c *serverCommand) userList(string) error {
-	book, dir, err := c.book()
-	if err != nil {
-		return err
-	}
+func (c *serverCommand) userList(book people, _ string) error {
 	list, err := book.List()
 	if err != nil {
 		return err
 	}
 	if len(list) == 0 {
-		fmt.Fprintln(c.out, "Nobody has an account in", dir)
+		fmt.Fprintln(c.out, "Nobody has an account in", book.db)
 		return nil
 	}
 	w := tabwriter.NewWriter(c.out, 0, 0, 2, ' ', 0)
@@ -402,19 +484,15 @@ func (c *serverCommand) say(name, password string, made bool) {
 	}
 }
 
-func (c *serverCommand) userAdd(name string) error {
+func (c *serverCommand) userAdd(book people, name string) error {
 	password, made, err := c.password()
-	if err != nil {
-		return err
-	}
-	book, dir, err := c.book()
 	if err != nil {
 		return err
 	}
 	if err := book.Add(name, password, accounts.Rights{Role: accounts.Role(c.role), Writes: c.write}); err != nil {
 		return err
 	}
-	fmt.Fprintf(c.out, "%s has an account, %s, in %s.\n", name, c.role, dir)
+	fmt.Fprintf(c.out, "%s has an account, %s, in %s.\n", name, c.role, book.db)
 	c.say(name, password, made)
 	return nil
 }
@@ -423,10 +501,10 @@ func (c *serverCommand) userSet(name string) error {
 	if !c.given["role"] && !c.given["write"] && !c.given["off"] {
 		return fmt.Errorf("--role, --write or --off says what to change; %w", errUsage)
 	}
-	book, _, err := c.book()
-	if err != nil {
-		return err
-	}
+	return withPeople((*serverCommand).userChange)(c, name)
+}
+
+func (c *serverCommand) userChange(book people, name string) error {
 	if err := book.ChangeRights(name, func(r accounts.Rights) (accounts.Rights, error) {
 		if c.given["role"] {
 			r.Role = accounts.Role(c.role)
@@ -441,15 +519,11 @@ func (c *serverCommand) userSet(name string) error {
 	}); err != nil {
 		return err
 	}
-	return c.userList("")
+	return c.userList(book, "")
 }
 
-func (c *serverCommand) userPassword(name string) error {
+func (c *serverCommand) userPassword(book people, name string) error {
 	password, made, err := c.password()
-	if err != nil {
-		return err
-	}
-	book, _, err := c.book()
 	if err != nil {
 		return err
 	}
@@ -463,11 +537,7 @@ func (c *serverCommand) userPassword(name string) error {
 	return nil
 }
 
-func (c *serverCommand) userRemove(name string) error {
-	book, _, err := c.book()
-	if err != nil {
-		return err
-	}
+func (c *serverCommand) userRemove(book people, name string) error {
 	if err := book.Remove(name); err != nil {
 		return err
 	}

@@ -42,7 +42,8 @@ type Options struct {
 	// DataDir holds monitoring.db unless Database is given, the trap listener's
 	// engine ID and, unless Secrets is given, the secret store.
 	DataDir string
-	// Database is where a server keeps everything, open, and left so.
+	// Database is where a server keeps everything, open, and left so: the listener's
+	// engine ID too.
 	Database *database.DB
 	// Secrets is a store already open on DataDir, shared with the window that
 	// runs the engine in its own process: two stores over one file would each
@@ -183,7 +184,14 @@ func (eng *Engine) Open() error {
 
 	// The trap listener's engine ID, before Start can start the listener: a
 	// device sending it SNMPv3 INFORMs is configured with it.
-	eng.trapEngineID = loadTrapEngineID(eng.dataDir)
+	if eng.db != nil && !eng.owns {
+		var err error
+		if eng.trapEngineID, err = keptTrapEngineID(eng.db); err != nil {
+			storeErr = errors.Join(storeErr, err)
+		}
+	} else {
+		eng.trapEngineID = loadTrapEngineID(eng.dataDir)
+	}
 	eng.trapSender.Store(snmp.NewSenderEngine(eng.trapEngineID))
 	eng.snmpClient.SetTrapEngineID(eng.trapEngineID)
 

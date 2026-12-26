@@ -356,13 +356,14 @@ func targetsOf(settings string, groups []string) map[string]bool {
 
 // changesSight says that a writing of the settings changes which targets somebody held
 // to some groups sees: what is in a group is then who may look at it.
-func (t *TeamServer) changesSight(was, is string) bool {
+func (t *TeamServer) changesSight(was, is string) (bool, error) {
 	if t.Held == nil {
-		return false
+		return false, nil
 	}
-	return slices.ContainsFunc(t.Held(), func(groups []string) bool {
+	held, err := t.Held()
+	return slices.ContainsFunc(held, func(groups []string) bool {
 		return !maps.Equal(targetsOf(was, groups), targetsOf(is, groups))
-	})
+	}), err
 }
 
 func keepOnly(m any, keep func(string) bool) {

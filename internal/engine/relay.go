@@ -30,11 +30,15 @@ func (eng *Engine) buildSink(cfg notify.SinkConfig, secret string) (notify.Sink,
 // trapSecretFor is the credentials of a trap destination being edited: those
 // typed, over those it holds — unless it was pointed elsewhere, where the ones
 // it holds do not follow it (NotifySaveSink).
-func (eng *Engine) trapSecretFor(cfg notify.SinkConfig, typed string) string {
+func (eng *Engine) trapSecretFor(cfg notify.SinkConfig, typed string) (string, error) {
 	if held, ok := eng.storedSink(cfg.ID); !ok || !notify.SameDestination(held, cfg) {
-		return typed
+		return typed, nil
 	}
-	return notify.MergeTrapSecret(eng.sinkSecret(cfg.ID), typed)
+	holds, err := eng.sinkSecret(cfg.ID)
+	if err != nil {
+		return "", err
+	}
+	return notify.MergeTrapSecret(holds, typed), nil
 }
 
 // checkTrapSink says why a trap destination could send nothing. One with no
@@ -45,9 +49,9 @@ func (eng *Engine) checkTrapSink(cfg notify.SinkConfig) error {
 	if err := notify.ValidateTrap(cfg.Trap); err != nil {
 		return err
 	}
-	secret := eng.trapSecretFor(cfg, cfg.Secret)
-	if secret == "" {
-		return nil
+	secret, err := eng.trapSecretFor(cfg, cfg.Secret)
+	if secret == "" || err != nil {
+		return err
 	}
 	if sink, ok := eng.buildSink(cfg, secret); ok {
 		return sink.(notify.TrapSink).Check()

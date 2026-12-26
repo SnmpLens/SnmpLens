@@ -2,6 +2,7 @@ package engine
 
 import (
 	"encoding/json"
+	"errors"
 	"log"
 
 	"SnmpLens/pkg/secrets"
@@ -65,6 +66,9 @@ func (eng *Engine) loadTrapUsers() []snmp.V3Params {
 		return nil
 	}
 	raw, err := eng.secrets.Get(secrets.TrapUsersRef())
+	if err != nil && !errors.Is(err, secrets.ErrNotFound) {
+		log.Printf("WARNING: the SNMPv3 users of the trap listener cannot be read: %v", err)
+	}
 	if err != nil || raw == "" {
 		return nil
 	}

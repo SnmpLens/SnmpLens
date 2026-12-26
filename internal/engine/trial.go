@@ -260,8 +260,12 @@ func (eng *Engine) NotifySendTrial(t RuleTrial, sinkID string) (ProgramRun, erro
 	if err != nil {
 		return ProgramRun{}, err
 	}
+	secret, err := eng.sinkSecret(cfg.ID)
+	if err != nil {
+		return ProgramRun{}, err
+	}
 	began := time.Now()
-	output, err := eng.sendTest(cfg, eng.sinkSecret(cfg.ID), e, t.Carried)
+	output, err := eng.sendTest(cfg, secret, e, t.Carried)
 	return ranTest(began, output, err), nil
 }
 

@@ -16,7 +16,9 @@ type Here struct {
 
 // Done is one thing somebody did, or was refused.
 type Done struct {
-	At time.Time `json:"at"`
+	// Seq is its number, by which what came before it is asked for.
+	Seq int64     `json:"seq,omitempty"`
+	At  time.Time `json:"at"`
 	// Who is the account, as it was typed when nobody has it, and From where they
 	// were.
 	Who  string `json:"who,omitempty"`
@@ -32,10 +34,11 @@ type Done struct {
 
 // RecordQuestion is what is asked of what was done: the newest Most, of one person
 // when Who says so, and of what holds Text or was one of Did, which are the names of
-// what a window calls by words that hold it.
+// what a window calls by words that hold it; older than Before, by its number.
 type RecordQuestion struct {
-	Most int      `json:"most"`
-	Who  string   `json:"who,omitempty"`
-	Text string   `json:"text,omitempty"`
-	Did  []string `json:"did,omitempty"`
+	Most   int      `json:"most"`
+	Before int64    `json:"before,omitempty"`
+	Who    string   `json:"who,omitempty"`
+	Text   string   `json:"text,omitempty"`
+	Did    []string `json:"did,omitempty"`
 }

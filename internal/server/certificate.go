@@ -1,6 +1,7 @@
 package server
 
 import (
+	"cmp"
 	"context"
 	"crypto/ecdsa"
 	"crypto/elliptic"
@@ -42,13 +43,13 @@ type certificate struct {
 	from, with time.Time // the files' times when it was read
 }
 
-func certificateOf(dir string) *certificate {
-	return &certificate{cert: filepath.Join(dir, CertificateFile), key: filepath.Join(dir, KeyFile)}
+func (p Place) certificate() *certificate {
+	return &certificate{cert: cmp.Or(p.Certificate, filepath.Join(p.Dir, CertificateFile)), key: cmp.Or(p.CertificateKey, filepath.Join(p.Dir, KeyFile))}
 }
 
-func openCertificate(dir string) (*certificate, error) {
-	c := certificateOf(dir)
-	if _, err := os.Stat(c.cert); errors.Is(err, fs.ErrNotExist) {
+func (p Place) openCertificate() (*certificate, error) {
+	c := p.certificate()
+	if _, err := os.Stat(c.cert); errors.Is(err, fs.ErrNotExist) && p.Certificate == "" && p.CertificateKey == "" {
 		if err := c.make(); err != nil {
 			return nil, err
 		}
@@ -88,10 +89,10 @@ func (c *certificate) get(*tls.ClientHelloInfo) (*tls.Certificate, error) {
 	return c.kept, nil
 }
 
-// Fingerprint is that of the certificate the server of a directory shows, which is made
-// when there is none yet.
-func Fingerprint(dir string) (string, error) {
-	c, err := openCertificate(dir)
+// Fingerprint is that of the certificate the server shows, which is made when there is none
+// yet.
+func (p Place) Fingerprint() (string, error) {
+	c, err := p.openCertificate()
 	if err != nil {
 		return "", err
 	}
@@ -130,10 +131,10 @@ func (c *certificate) make() error {
 	return datadir.Write(c.cert, pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: der}))
 }
 
-// Answers says whether the server of a directory is what answers at an address, by the
-// certificate it shows: another program may have the port.
-func Answers(ctx context.Context, address, dir string) error {
-	c := certificateOf(dir)
+// Answers says whether this server is what answers at an address, by the certificate it
+// shows: another program may have the port.
+func (p Place) Answers(ctx context.Context, address string) error {
+	c := p.certificate()
 	if err := c.read(); err != nil {
 		return err
 	}

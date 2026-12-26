@@ -139,7 +139,7 @@ func TestTwoAdministratorsSaveAtOnce(t *testing.T) {
 	was := accounts.Rights{Role: reader}
 	must(alice.AccountSetRights("carol", was, accounts.Rights{Role: reader, Disabled: true}))
 	must(bob.AccountSetRights("carol", was, accounts.Rights{Role: operator}))
-	if c, err := r.book.Get("carol"); err != nil || !c.Disabled || c.Role != operator {
+	if c, err := r.Server.book.Get("carol"); err != nil || !c.Disabled || c.Role != operator {
 		t.Errorf("the account both changed: %+v, %v", c, err)
 	}
 
@@ -154,10 +154,8 @@ func TestTwoAdministratorsSaveAtOnce(t *testing.T) {
 	}
 
 	// Who did what is written, and no credential with it.
-	list, err := r.record.Newest(100, func(Done) bool { return true })
-	must(err)
 	said := map[string]bool{}
-	for _, d := range list {
+	for _, d := range written(t, r.record, func(Done) bool { return true }) {
 		said[d.Who+" "+d.What+" "+d.About] = true
 		for _, never := range []string{old, typed, "branch-secret", "the-bearer"} {
 			if strings.Contains(d.About+d.Error, never) {

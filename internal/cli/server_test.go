@@ -21,6 +21,17 @@ func command(in string, read bool, args ...string) (code int, out, errs string) 
 	return c.run(args), o.String(), e.String()
 }
 
+// bookOf is the accounts of the server that keeps everything in dir.
+func bookOf(t *testing.T, dir string) *accounts.Book {
+	t.Helper()
+	book, err := peopleOf(server.Place{Dir: dir})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { book.db.Close() })
+	return book.Book
+}
+
 // A server nobody has an account on says how the first is given, and never writes a
 // password where nobody reads.
 func TestAServerWithNobodyDoesNotStartInSilence(t *testing.T) {
@@ -29,7 +40,7 @@ func TestAServerWithNobodyDoesNotStartInSilence(t *testing.T) {
 	if code != 1 || out != "" || !strings.Contains(errs, "user add NAME --role admin --data-dir "+dir) {
 		t.Errorf("%d, %q, %q", code, out, errs)
 	}
-	if none, err := accounts.Open(dir).Empty(); !none || err != nil {
+	if none, err := bookOf(t, dir).Empty(); !none || err != nil {
 		t.Errorf("an account was made all the same: %v", err)
 	}
 }
@@ -40,7 +51,7 @@ func TestTheFirstAccount(t *testing.T) {
 	const chosen = "correct horse battery"
 	made := func(in string, read, given bool) (*accounts.Book, string, error) {
 		var out bytes.Buffer
-		c, book := serverCommand{in: strings.NewReader(in), out: &out, read: read, passwordStdin: given}, accounts.Open(t.TempDir())
+		c, book := serverCommand{in: strings.NewReader(in), out: &out, read: read, passwordStdin: given}, bookOf(t, t.TempDir())
 		err := c.firstAccount(book)
 		return book, out.String(), err
 	}
@@ -84,8 +95,7 @@ func TestAccountsAreKeptFromTheCommandLine(t *testing.T) {
 		}
 		return m[1]
 	}
-	book := accounts.Open(dir)
-	enters := func(name, password string) error { _, err := book.Enter(name, password); return err }
+	enters := func(name, password string) error { _, err := bookOf(t, dir).Enter(name, password); return err }
 
 	if err := enters("alice", password(do("", "user", "add", "alice", "--role", "admin"))); err != nil {
 		t.Error(err)
@@ -94,11 +104,11 @@ func TestAccountsAreKeptFromTheCommandLine(t *testing.T) {
 	if out := do(chosen+"\r\n", "user", "add", "--write", "bob", "--password-stdin"); strings.Contains(out, chosen) || made.MatchString(out) {
 		t.Errorf("a password that was given is said: %q", out)
 	}
-	if a, err := book.Enter("bob", chosen); err != nil || a.Role != accounts.Reader || !a.Writes {
+	if a, err := bookOf(t, dir).Enter("bob", chosen); err != nil || a.Role != accounts.Reader || !a.Writes {
 		t.Errorf("bob: %+v, %v", a, err)
 	}
 	do("", "user", "set", "bob", "--role", "operator")
-	if a, _ := book.Get("bob"); a.Role != accounts.Operator || !a.Writes || a.Disabled {
+	if a, _ := bookOf(t, dir).Get("bob"); a.Role != accounts.Operator || !a.Writes || a.Disabled {
 		t.Errorf("only his role was to change: %+v", a)
 	}
 	if out := do("", "user", "set", "bob", "--write=false", "--off"); !regexp.MustCompile(`bob +operator \(off\) +false`).MatchString(out) {
@@ -115,11 +125,11 @@ func TestAccountsAreKeptFromTheCommandLine(t *testing.T) {
 	if code, _, errs := command("", false, "user", "remove", "alice", "--data-dir", dir); code != 1 || !strings.Contains(errs, accounts.ErrLastAdmin.Error()) {
 		t.Errorf("the last administrator: %d, %q", code, errs)
 	}
-	if list, _ := book.List(); len(list) != 1 || list[0].Name != "alice" {
+	if list, _ := bookOf(t, dir).List(); len(list) != 1 || list[0].Name != "alice" {
 		t.Errorf("who is left: %+v", list)
 	}
 	print := strings.TrimSpace(do("", "fingerprint"))
-	if again, err := server.Fingerprint(dir); err != nil || again != print || print == "" {
+	if again, err := (server.Place{Dir: dir}).Fingerprint(); err != nil || again != print || print == "" {
 		t.Errorf("the fingerprint: %q, then %q, %v", print, again, err)
 	}
 }

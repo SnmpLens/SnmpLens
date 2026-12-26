@@ -53,7 +53,7 @@ func TestNotifySaveSinkMovesTheCredentialOut(t *testing.T) {
 	if !saved.HasSecret {
 		t.Error("HasSecret is false, so the UI would show the sink as unconfigured")
 	}
-	if got := eng.sinkSecret(saved.ID); got != "TOP-SECRET-TOKEN" {
+	if got, _ := eng.sinkSecret(saved.ID); got != "TOP-SECRET-TOKEN" {
 		t.Errorf("the credential did not reach the secret store: %q", got)
 	}
 
@@ -149,7 +149,7 @@ func TestNotifyClearSinkSecret(t *testing.T) {
 	if err := eng.NotifyClearSinkSecret(saved.ID); err != nil {
 		t.Fatalf("NotifyClearSinkSecret: %v", err)
 	}
-	if got := eng.sinkSecret(saved.ID); got != "" {
+	if got, _ := eng.sinkSecret(saved.ID); got != "" {
 		t.Errorf("the credential survived being cleared: %q", got)
 	}
 	list, _ := eng.NotifyListSinks()
@@ -181,7 +181,7 @@ func TestNotifySaveSinkKeepsTheCredentialOnEdit(t *testing.T) {
 	if !again.HasSecret {
 		t.Error("HasSecret went false after an unrelated edit")
 	}
-	if got := eng.sinkSecret(saved.ID); got != "STORED-TOKEN" {
+	if got, _ := eng.sinkSecret(saved.ID); got != "STORED-TOKEN" {
 		t.Errorf("the credential was lost on edit: %q", got)
 	}
 }

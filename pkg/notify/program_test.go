@@ -32,7 +32,7 @@ func (s *answeringSink) SendSaying(events.Event, string, string) (string, error)
 func TestWhatADestinationAnsweredIsKept(t *testing.T) {
 	q := &fakeQueue{pending: []Queued{queued(1, 0), queued(2, 0)}}
 	sink := &answeringSink{says: []string{"no", "ticket 42"}}
-	NewDispatcher(q, func(string) (Sink, bool) { return sink, true }, time.Hour).Drain()
+	NewDispatcher(q, func(string) (Sink, error) { return sink, nil }, time.Hour).Drain()
 	if q.outputs[1] != "no" || q.outputs[2] != "ticket 42" || len(q.failed) != 1 || !slices.Equal(q.sent, []int64{2}) {
 		t.Errorf("%v, failed %v, sent %v", q.outputs, q.failed, q.sent)
 	}

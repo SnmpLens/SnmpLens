@@ -214,7 +214,7 @@ func (s *Storage) eventWhere(f events.Filter) (string, []any) {
 		args = append(args, int(events.ParseSeverity(f.MinSeverity)))
 	}
 	if f.Source != "" {
-		clauses = append(clauses, s.like("source"))
+		clauses = append(clauses, s.db.Like("source"))
 		args = append(args, "%"+f.Source+"%")
 	}
 	if len(f.Sources) > 0 || len(f.TrapSources) > 0 {
@@ -235,13 +235,13 @@ func (s *Storage) eventWhere(f events.Filter) (string, []any) {
 		clauses = append(clauses, "("+strings.Join(either, " OR ")+")")
 	}
 	if f.OID != "" {
-		clauses = append(clauses, s.like("oid"))
+		clauses = append(clauses, s.db.Like("oid"))
 		args = append(args, f.OID+"%")
 	}
 	if under := strings.Trim(f.Under, "."); under != "" {
 		// A trap's OID is kept as gosnmp writes it, with a leading dot; a
 		// reading's is not.
-		clauses = append(clauses, "(ltrim(oid, '.') = ? OR "+s.like("ltrim(oid, '.')")+")")
+		clauses = append(clauses, "(ltrim(oid, '.') = ? OR "+s.db.Like("ltrim(oid, '.')")+")")
 		args = append(args, under, under+".%")
 	}
 	if f.SessionID != "" {
@@ -257,7 +257,7 @@ func (s *Storage) eventWhere(f events.Filter) (string, []any) {
 		args = append(args, f.To)
 	}
 	if f.Search != "" {
-		clauses = append(clauses, "("+s.like("summary")+" OR "+s.like("source")+" OR "+s.like("oid")+")")
+		clauses = append(clauses, "("+s.db.Like("summary")+" OR "+s.db.Like("source")+" OR "+s.db.Like("oid")+")")
 		like := "%" + f.Search + "%"
 		args = append(args, like, like, like)
 	}

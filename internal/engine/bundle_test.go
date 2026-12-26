@@ -72,10 +72,10 @@ func TestASupervisionMovesWhole(t *testing.T) {
 	if len(sessions) != 1 || sessions[0].ID != session {
 		t.Fatalf("the service's sessions: %+v", sessions)
 	}
-	if got := installed.loadSessionCreds(session); got.Community != "SESSION-COMMUNITY" {
+	if got, _ := installed.loadSessionCreds(session); got.Community != "SESSION-COMMUNITY" {
 		t.Errorf("the session's community = %q", got.Community)
 	}
-	if got := installed.sinkSecret(sink.ID); got != "WEBHOOK-TOKEN" {
+	if got, _ := installed.sinkSecret(sink.ID); got != "WEBHOOK-TOKEN" {
 		t.Errorf("the destination's token = %q", got)
 	}
 	if users := installed.loadTrapUsers(); len(users) != 1 || users[0].AuthPass != "authpass-1" {

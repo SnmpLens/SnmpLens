@@ -19,6 +19,7 @@ import (
 	"SnmpLens/internal/engine"
 	"SnmpLens/internal/remote"
 	"SnmpLens/internal/team"
+	"SnmpLens/pkg/database/dbtest"
 	"SnmpLens/pkg/events"
 	"SnmpLens/pkg/simulator"
 	"SnmpLens/pkg/simulator/simtest"
@@ -47,8 +48,9 @@ const password = "correct horse battery"
 // served is a server that runs for a test.
 type served struct {
 	*Server
-	t    *testing.T
-	dir  string
+	t     *testing.T
+	place Place
+	// book is the accounts as the command line opens them, beside the server.
 	book *accounts.Book
 	life *app.Lifecycle
 	// stop is Stop, which is done once.
@@ -60,8 +62,15 @@ var files = app.Options{MIBs: os.DirFS("../.."), Presets: os.DirFS("../..")}
 // serve runs a server these people have an account of, all with the same password.
 func serve(t *testing.T, people map[string]accounts.Rights) *served {
 	t.Helper()
-	dir := t.TempDir()
-	r := &served{t: t, dir: dir, book: accounts.Open(dir)}
+	r := &served{t: t, place: Place{Dir: t.TempDir(), Database: dbtest.Address(t)}}
+	db, err := r.place.Open(t.Context(), "v2.0.0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { db.Close() })
+	if r.book, err = accounts.Open(db); err != nil {
+		t.Fatal(err)
+	}
 	for name, may := range people {
 		if err := r.book.Add(name, password, may); err != nil {
 			t.Fatal(err)
@@ -73,7 +82,7 @@ func serve(t *testing.T, people map[string]accounts.Rights) *served {
 
 func (r *served) open(at string) {
 	r.t.Helper()
-	s, err := Start(Options{DataDir: r.dir, Listen: at, Version: "v2.0.0", App: files,
+	s, err := Start(Options{Place: r.place, Listen: at, Version: "v2.0.0", App: files,
 		Started: func(_ *app.App, l *app.Lifecycle) { r.life = l }})
 	if err != nil {
 		r.t.Fatal(err)
@@ -235,9 +244,9 @@ func TestComingIn(t *testing.T) {
 	if !errors.Is(last, team.TooMany) {
 		t.Errorf("the last guess: %v", last)
 	}
-	list, err := r.record.Newest(100, func(d Done) bool { return d.Error != "" })
-	if err != nil || len(list) < 5 || !slices.ContainsFunc(list, func(d Done) bool { return d.Who == "dave" && d.From == "127.0.0.1" }) {
-		t.Errorf("what is written of them: %+v, %v", list, err)
+	list := written(t, r.record, func(d Done) bool { return d.Error != "" })
+	if len(list) < 5 || !slices.ContainsFunc(list, func(d Done) bool { return d.Who == "dave" && d.From == "127.0.0.1" }) {
+		t.Errorf("what is written of them: %+v", list)
 	}
 	for _, d := range list {
 		if strings.Contains(d.Who+d.About+d.Error, "horse") {
@@ -302,7 +311,7 @@ func TestRightsAreThoseOfNow(t *testing.T) {
 		t.Fatalf("back with the token: %+v, %v", w, err)
 	}
 	// The command line, which is another process.
-	if err := accounts.Open(r.dir).Remove("alice"); err != nil {
+	if err := r.book.Remove("alice"); err != nil {
 		t.Fatal(err)
 	}
 	select {
@@ -591,7 +600,7 @@ func TestTwoWindowsOfAServer(t *testing.T) {
 	if err := alice.MonitorStop(session); err != nil {
 		t.Error(err)
 	}
-	list, _ := r.record.Newest(100, func(d Done) bool { return d.What == "session.stop" })
+	list := written(t, r.record, func(d Done) bool { return d.What == "session.stop" })
 	if len(list) != 2 || list[0].Who != "alice" || list[0].About != "uptime" || list[0].Error != "" || list[1].Who != "bob" || list[1].Error == "" {
 		t.Errorf("what is written of it: %+v", list)
 	}
@@ -702,9 +711,9 @@ func TestAnEventIsTakenInCharge(t *testing.T) {
 		t.Errorf("%+v, %v", page.Items, err)
 	}
 	// Which one it was is written down, and why bob did not have it.
-	list, err := r.record.Newest(10, func(d Done) bool { return strings.HasPrefix(d.What, "events.") })
-	if err != nil || len(list) != 3 {
-		t.Fatalf("%+v, %v", list, err)
+	list := written(t, r.record, func(d Done) bool { return strings.HasPrefix(d.What, "events.") })
+	if len(list) != 3 {
+		t.Fatalf("%+v", list)
 	}
 	for _, d := range list {
 		if d.About != page.Items[0].Summary || !strings.Contains(d.About, dev.Target()) {

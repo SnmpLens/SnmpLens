@@ -129,7 +129,7 @@ func TestUpdatingAConnectionCanChangeTheVersion(t *testing.T) {
 	if sess.Conn == nil || sess.Conn.Profile != "p-core" || sess.Conn.V3User != "ops" {
 		t.Errorf("connection not replaced: %+v", sess.Conn)
 	}
-	creds := eng.loadSessionCreds(id)
+	creds, _ := eng.loadSessionCreds(id)
 	if creds.AuthPass != "new-auth-123" || creds.Community != "" {
 		t.Errorf("credentials not replaced: %+v", creds)
 	}

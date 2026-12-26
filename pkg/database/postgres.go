@@ -47,7 +47,7 @@ func openPostgres(ctx context.Context, address string) (*DB, error) {
 	pool.SetMaxIdleConns(postgresConnections / 2)
 	pool.SetConnMaxIdleTime(5 * time.Minute)
 
-	d := &DB{kind: Postgres, at: at, pool: pool}
+	d := opened(Postgres, at, pool)
 	if err := d.arrive(ctx); err != nil {
 		pool.Close()
 		return nil, err
@@ -81,8 +81,7 @@ func (d *DB) arrive(ctx context.Context) error {
 func postgresAt(address string) (*pgx.ConnConfig, string, error) {
 	u, err := url.Parse(address)
 	if err != nil {
-		// Its error quotes the address, and the password with it.
-		return nil, "", errors.New("the database's address cannot be read: it is postgres://USER:PASSWORD@HOST:PORT/NAME, a character of the password that is neither a letter nor a digit written %XX")
+		return nil, "", errAddress // its own quotes the address, and the password with it
 	}
 	asked := u.Query()
 	if asked.Get("sslmode") == "" && os.Getenv("PGSSLMODE") == "" && !onThisComputer(u, asked.Get("host")) {
@@ -161,6 +160,9 @@ func refusedByPostgres(err error) bool {
 // Away says that the database could not be reached, or is stopping or starting: nothing is
 // wrong with what was asked, which may be asked again.
 func Away(err error) bool {
+	if errors.Is(err, ErrAway) {
+		return true
+	}
 	var e *pgconn.PgError
 	if errors.As(err, &e) {
 		switch {

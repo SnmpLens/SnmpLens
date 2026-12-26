@@ -135,7 +135,7 @@ func queued(id int64, attempts int) Queued {
 func TestDrainMarksSuccessfulDeliverySent(t *testing.T) {
 	q := &fakeQueue{pending: []Queued{queued(1, 0)}}
 	sink := &fakeSink{}
-	d := NewDispatcher(q, func(string) (Sink, bool) { return sink, true }, time.Hour)
+	d := NewDispatcher(q, func(string) (Sink, error) { return sink, nil }, time.Hour)
 
 	d.Drain()
 
@@ -151,7 +151,7 @@ func TestDrainMarksSuccessfulDeliverySent(t *testing.T) {
 func TestDrainRetriesTransientFailure(t *testing.T) {
 	q := &fakeQueue{pending: []Queued{queued(2, 0)}}
 	sink := &fakeSink{err: errors.New("connection refused")}
-	d := NewDispatcher(q, func(string) (Sink, bool) { return sink, true }, time.Hour)
+	d := NewDispatcher(q, func(string) (Sink, error) { return sink, nil }, time.Hour)
 
 	d.Drain()
 
@@ -173,7 +173,7 @@ func TestDrainDeadLettersPermanentFailure(t *testing.T) {
 	// receiver used to control.
 	sink := &fakeSink{err: fmt.Errorf("smtp auth: %w",
 		&textproto.Error{Code: 535, Msg: "5.7.8 authentication failed"})}
-	d := NewDispatcher(q, func(string) (Sink, bool) { return sink, true }, time.Hour)
+	d := NewDispatcher(q, func(string) (Sink, error) { return sink, nil }, time.Hour)
 
 	d.Drain()
 
@@ -185,7 +185,7 @@ func TestDrainDeadLettersPermanentFailure(t *testing.T) {
 func TestDrainDeadLettersAfterMaxAttempts(t *testing.T) {
 	q := &fakeQueue{pending: []Queued{queued(4, MaxAttempts-1)}}
 	sink := &fakeSink{err: errors.New("connection refused")}
-	d := NewDispatcher(q, func(string) (Sink, bool) { return sink, true }, time.Hour)
+	d := NewDispatcher(q, func(string) (Sink, error) { return sink, nil }, time.Hour)
 
 	d.Drain()
 
@@ -198,7 +198,7 @@ func TestDrainDeadLettersAfterMaxAttempts(t *testing.T) {
 // against nothing.
 func TestDrainDeadLettersMissingSink(t *testing.T) {
 	q := &fakeQueue{pending: []Queued{queued(5, 0)}}
-	d := NewDispatcher(q, func(string) (Sink, bool) { return nil, false }, time.Hour)
+	d := NewDispatcher(q, func(string) (Sink, error) { return nil, nil }, time.Hour)
 
 	d.Drain()
 
@@ -207,6 +207,21 @@ func TestDrainDeadLettersMissingSink(t *testing.T) {
 	}
 	if !contains(q.failed[0].msg, "no longer exists") {
 		t.Errorf("unhelpful error message: %q", q.failed[0].msg)
+	}
+}
+
+// A credential that cannot be read now may be in a moment: what was to be sent with it
+// neither leaves without it nor is given up, whatever the words of the reason.
+func TestDrainKeepsWhatACredentialCouldNotBeReadFor(t *testing.T) {
+	q := &fakeQueue{pending: []Queued{queued(5, 0)}}
+	d := NewDispatcher(q, func(string) (Sink, error) {
+		return nil, errors.New("the keychain is not a valid one, and its answer is empty")
+	}, time.Hour)
+
+	d.Drain()
+
+	if len(q.failed) != 1 || q.failed[0].dead || !contains(q.failed[0].msg, "keychain") {
+		t.Fatalf("%+v", q.failed)
 	}
 }
 
@@ -274,7 +289,7 @@ func TestDrainIsNotReentrant(t *testing.T) {
 	slow := &blockingSink{started: started, release: release}
 
 	q := &fakeQueue{pending: []Queued{queued(6, 0)}}
-	d := NewDispatcher(q, func(string) (Sink, bool) { return slow, true }, time.Hour)
+	d := NewDispatcher(q, func(string) (Sink, error) { return slow, nil }, time.Hour)
 
 	go d.Drain()
 	<-started
@@ -299,7 +314,7 @@ func TestABurstLeavesAtOnce(t *testing.T) {
 		r := queued(int64(i+1), 0)
 		q.pending = append(q.pending, r)
 	}
-	d := NewDispatcher(q, func(string) (Sink, bool) { return &fakeSink{}, true }, time.Hour)
+	d := NewDispatcher(q, func(string) (Sink, error) { return &fakeSink{}, nil }, time.Hour)
 
 	d.Drain()
 
@@ -313,7 +328,7 @@ func TestABurstLeavesAtOnce(t *testing.T) {
 func TestWhatArrivesMeanwhileIsSentToo(t *testing.T) {
 	q := &fakeQueue{pending: []Queued{queued(1, 0)}}
 	slow := &blockingSink{started: make(chan struct{}), release: make(chan struct{})}
-	d := NewDispatcher(q, func(string) (Sink, bool) { return slow, true }, time.Hour)
+	d := NewDispatcher(q, func(string) (Sink, error) { return slow, nil }, time.Hour)
 	d.Start()
 	d.Wake()
 	<-slow.started
@@ -349,7 +364,7 @@ func TestADeadDestinationIsNotTriedForEveryDelivery(t *testing.T) {
 	for i := range 200 {
 		q.pending = append(q.pending, queued(int64(i+1), MaxAttempts-1-i%2))
 	}
-	d := NewDispatcher(q, func(string) (Sink, bool) { return dead, true }, time.Hour)
+	d := NewDispatcher(q, func(string) (Sink, error) { return dead, nil }, time.Hour)
 	var lost []GivenUp
 	d.OnGivenUp = func(g GivenUp) { lost = append(lost, g) }
 	d.Drain()
@@ -373,7 +388,7 @@ func TestADeadDestinationIsNotTriedForEveryDelivery(t *testing.T) {
 	for i := range 10 {
 		q.pending = append(q.pending, queued(int64(i+1), 0))
 	}
-	NewDispatcher(q, func(string) (Sink, bool) { return moody, true }, time.Hour).Drain()
+	NewDispatcher(q, func(string) (Sink, error) { return moody, nil }, time.Hour).Drain()
 	if len(q.sent) != 5 || len(q.failed) != 5 {
 		t.Errorf("%d sent and %d failed, want 5 and 5", len(q.sent), len(q.failed))
 	}
@@ -384,7 +399,7 @@ func TestADeadDestinationIsNotTriedForEveryDelivery(t *testing.T) {
 func TestADeliveryThatCannotBeRecordedIsNotRepeated(t *testing.T) {
 	q := &fakeQueue{pending: []Queued{queued(1, 0), queued(2, 0)}, markErr: errors.New("database is locked")}
 	sink := &fakeSink{}
-	d := NewDispatcher(q, func(string) (Sink, bool) { return sink, true }, time.Hour)
+	d := NewDispatcher(q, func(string) (Sink, error) { return sink, nil }, time.Hour)
 	for range 3 {
 		d.Drain()
 	}
@@ -406,7 +421,7 @@ func TestABurstIsRecordedInBatches(t *testing.T) {
 	for i := range 4 * batch {
 		q.pending = append(q.pending, queued(int64(i+1), 0))
 	}
-	NewDispatcher(q, func(string) (Sink, bool) { return &fakeSink{}, true }, time.Hour).Drain()
+	NewDispatcher(q, func(string) (Sink, error) { return &fakeSink{}, nil }, time.Hour).Drain()
 	if len(q.sent) != 4*batch || q.writes > batch {
 		t.Errorf("%d sent in %d writes", len(q.sent), q.writes)
 	}
@@ -416,7 +431,7 @@ func TestABurstIsRecordedInBatches(t *testing.T) {
 		time.Sleep(markWithin + 10*time.Millisecond)
 		return nil
 	})
-	NewDispatcher(q, func(string) (Sink, bool) { return slow, true }, time.Hour).Drain()
+	NewDispatcher(q, func(string) (Sink, error) { return slow, nil }, time.Hour).Drain()
 	if len(q.sent) != 3 || q.writes != 3 {
 		t.Errorf("%d slow ones sent in %d writes", len(q.sent), q.writes)
 	}
@@ -436,7 +451,7 @@ func TestWhatArrivedIsNotFailedWithTheRest(t *testing.T) {
 		}
 		return nil
 	})
-	NewDispatcher(q, func(string) (Sink, bool) { return dying, true }, time.Hour).Drain()
+	NewDispatcher(q, func(string) (Sink, error) { return dying, nil }, time.Hour).Drain()
 	if !slices.Equal(q.sent, []int64{1, 2, 3, 4}) || len(q.failed) != 6 || n != 6 {
 		t.Errorf("%v sent, %d failed, %d tried", q.sent, len(q.failed), n)
 	}
@@ -446,7 +461,7 @@ func TestWhatArrivedIsNotFailedWithTheRest(t *testing.T) {
 func TestADeliveryWithNothingToSendIsDropped(t *testing.T) {
 	q := &fakeQueue{pending: []Queued{queued(1, 0)}}
 	sink := &fakeSink{err: fmt.Errorf("not there: %w", ErrNothingToSend)}
-	d := NewDispatcher(q, func(string) (Sink, bool) { return sink, true }, time.Hour)
+	d := NewDispatcher(q, func(string) (Sink, error) { return sink, nil }, time.Hour)
 	d.OnGivenUp = func(g GivenUp) { t.Errorf("said to be lost: %+v", g) }
 	d.Drain()
 	if len(q.discarded) != 1 || len(q.sent)+len(q.failed) != 0 {

@@ -1,85 +1,96 @@
 package server
 
 import (
-	"bufio"
+	"cmp"
+	_ "embed"
 	"encoding/json"
 	"errors"
-	"io/fs"
 	"log"
-	"os"
-	"path/filepath"
-	"slices"
-	"strconv"
+	"strings"
 	"sync"
 	"time"
 
 	"SnmpLens/internal/team"
+	"SnmpLens/pkg/database"
 )
 
 // Record is who did what: who came in, what was changed, what was written to a device,
 // and who was not let in. Never a value: a record is read by more people than what it
-// is about. One JSON object a line, the newest last.
+// is about.
 //
-// Those who were not let in are apart: whoever guesses passwords could otherwise have
-// all the rest leave the record.
+// Those who were not let in are counted apart: whoever guesses passwords could otherwise
+// have all the rest leave the record.
 type Record struct {
-	dir string
-	mu  sync.Mutex
-	f   [2]*os.File
+	db  *database.DB
+	now func() time.Time
+
+	mu     sync.Mutex
+	writes int
 }
 
-// The two parts of a record, by their files.
-var recordFiles = [2]string{done: "record.jsonl", turnedAway: "turned-away.jsonl"}
+//go:embed tables.sql
+var tables string
 
-const (
-	done = iota
-	turnedAway
-)
+// steps are the changes of the server's own tables (database.Step).
+var steps = []database.Step{{Name: "the record", SQL: tables}}
 
 // Done is one thing somebody did, or was refused.
 type Done = team.Done
 
-// maxRecord is the size past which another file is begun, and keptRecords how many of
-// those before it stay.
-var maxRecord int64 = 8 << 20
+// How long what was done is kept, and how much of it at most.
+type keptOf struct {
+	turnedAway bool
+	days, most int
+}
+
+var recordKeeps = []keptOf{{false, 2 * 365, 1_000_000}, {true, 90, 100_000}}
 
 const (
-	keptRecords = 4
-	// maxAbout bounds one line.
+	// maxAbout bounds what is written down of what something was about, and why it was
+	// not done; maxName the rest.
 	maxAbout = 500
+	maxName  = 100
+	// trimRecord is after how many writes the oldest go.
+	trimRecord = 1000
+	// maxAsked is how much of it is given at once.
+	maxAsked = 1000
 )
 
-// OpenRecord is the record kept in dir.
-func OpenRecord(dir string) *Record { return &Record{dir: dir} }
-
-func (r *Record) path(part, old int) string {
-	p := filepath.Join(r.dir, recordFiles[part])
-	if old > 0 {
-		p += "." + strconv.Itoa(old)
+// OpenRecord is the record a database keeps.
+func OpenRecord(db *database.DB) (*Record, error) {
+	if err := db.Migrate("server", steps); err != nil {
+		return nil, err
 	}
-	return p
+	r := &Record{db: db, now: time.Now}
+	return r, r.trim()
 }
 
 // Add writes one down. What cannot be written is in the log at least.
-func (r *Record) Add(d Done) { r.add(done, d) }
+func (r *Record) Add(d Done) { r.add(d, false) }
 
 // TurnedAway writes down that somebody was not let in.
-func (r *Record) TurnedAway(d Done) { r.add(turnedAway, d) }
+func (r *Record) TurnedAway(d Done) { r.add(d, true) }
 
-func (r *Record) add(part int, d Done) {
+func (r *Record) add(d Done, turnedAway bool) {
 	if d.At.IsZero() {
-		d.At = time.Now()
+		d.At = r.now()
 	}
-	d.At = d.At.UTC().Truncate(time.Millisecond)
-	d.About = shortened(d.About, maxAbout)
-	line, err := json.Marshal(d)
-	if err != nil {
+	d.Who, d.From, d.What, d.Code = shortened(d.Who, maxName), shortened(d.From, maxName), shortened(d.What, maxName), shortened(d.Code, maxName)
+	d.About, d.Error = shortened(d.About, maxAbout), shortened(d.Error, maxAbout)
+	if _, err := r.db.Exec(`INSERT INTO record (at, who, place, what, about, error, code, turned_away) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+		database.Stamp(d.At), d.Who, d.From, d.What, d.About, d.Error, d.Code, turnedAway); err != nil {
+		line, _ := json.Marshal(d)
+		log.Printf("server: the record cannot be written: %v: %s", err, line)
 		return
 	}
 	r.mu.Lock()
-	defer r.mu.Unlock()
-	if err := r.write(part, append(line, '\n')); err != nil {
-		log.Printf("server: the record cannot be written: %v: %s", err, line)
+	r.writes++
+	due := r.writes%trimRecord == 0
+	r.mu.Unlock()
+	if due {
+		if err := r.trim(); err != nil {
+			log.Printf("server: the oldest of the record cannot be deleted: %v", err)
+		}
 	}
 }
 
@@ -90,79 +101,51 @@ func shortened(s string, most int) string {
 	return s
 }
 
-func (r *Record) write(part int, line []byte) error {
-	if f := r.f[part]; f != nil {
-		if info, err := f.Stat(); err != nil || info.Size() > maxRecord {
-			f.Close()
-			r.f[part] = nil
-			for i := keptRecords; i > 0; i-- {
-				if err := os.Rename(r.path(part, i-1), r.path(part, i)); err != nil && !errors.Is(err, fs.ErrNotExist) {
-					return err
-				}
-			}
-		}
+// trim deletes what is past what is kept.
+func (r *Record) trim() error {
+	var errs []error
+	for _, k := range recordKeeps {
+		_, err := r.db.Exec(`DELETE FROM record WHERE turned_away = ? AND (at < ? OR seq <= COALESCE(
+			(SELECT seq FROM record WHERE turned_away = ? ORDER BY seq DESC LIMIT 1 OFFSET ?), 0))`,
+			k.turnedAway, database.Stamp(r.now().AddDate(0, 0, -k.days)), k.turnedAway, k.most)
+		errs = append(errs, err)
 	}
-	if r.f[part] == nil {
-		f, err := os.OpenFile(r.path(part, 0), os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o600)
-		if err != nil {
-			return err
-		}
-		r.f[part] = f
-	}
-	_, err := r.f[part].Write(line)
-	return err
+	return errors.Join(errs...)
 }
 
-// Close lets go of the files.
-func (r *Record) Close() {
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	for i, f := range r.f {
-		if f != nil {
-			f.Close()
-			r.f[i] = nil
+// Newest is what answers a question, the newest first.
+func (r *Record) Newest(q team.RecordQuestion) ([]Done, error) {
+	where, args := []string{"TRUE"}, []any{}
+	ask := func(clause string, with ...any) { where, args = append(where, clause), append(args, with...) }
+	if q.Before > 0 {
+		ask("seq < ?", q.Before)
+	}
+	if q.Who != "" {
+		ask("who = ?", q.Who)
+	}
+	if q.Text != "" {
+		of, in, with := []string{}, "%"+q.Text+"%", []any{}
+		for _, column := range []string{"who", "place", "about", "error"} {
+			of, with = append(of, r.db.Like(column)), append(with, in)
 		}
-	}
-}
-
-// Newest are the n last that keep says yes to, the newest first.
-func (r *Record) Newest(n int, keep func(Done) bool) ([]Done, error) {
-	out := []Done{}
-	var failed error
-	for part := range recordFiles {
-		found := 0
-		for old := 0; old <= keptRecords && found < n; old++ {
-			list, err := r.read(part, old)
-			failed = errors.Join(failed, err)
-			for _, d := range slices.Backward(list) {
-				if found < n && keep(d) {
-					out = append(out, d)
-					found++
-				}
-			}
+		for _, what := range q.Did[:min(len(q.Did), maxName)] {
+			of, with = append(of, "what = ?"), append(with, what)
 		}
+		ask("("+strings.Join(of, " OR ")+")", with...)
 	}
-	slices.SortStableFunc(out, func(a, b Done) int { return b.At.Compare(a.At) })
-	return out[:min(n, len(out))], failed
-}
-
-func (r *Record) read(part, old int) ([]Done, error) {
-	f, err := os.Open(r.path(part, old))
-	if errors.Is(err, fs.ErrNotExist) {
-		return nil, nil
-	}
+	rows, err := r.db.Query(`SELECT seq, at, who, place, what, about, error, code FROM record WHERE `+strings.Join(where, " AND ")+` ORDER BY seq DESC LIMIT ?`,
+		append(args, min(max(cmp.Or(q.Most, 200), 1), maxAsked))...)
 	if err != nil {
 		return nil, err
 	}
-	defer f.Close()
-	var out []Done
-	lines := bufio.NewScanner(f)
-	lines.Buffer(nil, 1<<20)
-	for lines.Scan() {
+	defer rows.Close()
+	out := []Done{}
+	for rows.Next() {
 		var d Done
-		if json.Unmarshal(lines.Bytes(), &d) == nil && d.What != "" {
-			out = append(out, d)
+		if err := rows.Scan(&d.Seq, database.Time(&d.At), &d.Who, &d.From, &d.What, &d.About, &d.Error, &d.Code); err != nil {
+			return nil, err
 		}
+		out = append(out, d)
 	}
-	return out, lines.Err()
+	return out, rows.Err()
 }

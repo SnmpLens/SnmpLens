@@ -31,10 +31,15 @@ type DB struct {
 	// tables (Migrate).
 	App string
 
-	kind Kind
-	at   string
-	pool *sql.DB
-	turn turn
+	kind   Kind
+	at     string
+	pool   *sql.DB
+	turn   turn
+	outage outage
+}
+
+func opened(kind Kind, at string, pool *sql.DB) *DB {
+	return &DB{kind: kind, at: at, pool: pool, outage: outage{over: make(chan struct{})}}
 }
 
 // Open opens the database at address: a PostgreSQL server's when it begins with
@@ -83,24 +88,38 @@ func (d *DB) Exec(query string, args ...any) (sql.Result, error) {
 		d.turn.take()
 		defer d.turn.give()
 	}
-	return d.pool.Exec(query, args...)
+	if err := d.refused(); err != nil {
+		return nil, err
+	}
+	done, err := d.pool.Exec(query, args...)
+	return done, d.told(err)
 }
 
 // Query reads. A statement that writes and gives rows back is run in a transaction.
 func (d *DB) Query(query string, args ...any) (*sql.Rows, error) {
+	if err := d.refused(); err != nil {
+		return nil, err
+	}
 	query, args = d.kind.said(query, args)
-	return d.pool.Query(query, args...)
+	rows, err := d.pool.Query(query, args...)
+	return rows, d.told(err)
 }
 
 // QueryRow reads one row.
-func (d *DB) QueryRow(query string, args ...any) *sql.Row {
+func (d *DB) QueryRow(query string, args ...any) *Row {
+	if err := d.refused(); err != nil {
+		return &Row{err: err}
+	}
 	query, args = d.kind.said(query, args)
-	return d.pool.QueryRow(query, args...)
+	return &Row{row: d.pool.QueryRow(query, args...), d: d}
 }
 
 // Begin opens a transaction that writes. On SQLite the turn is its own until it ends, so
 // whoever has one asks nothing that writes outside of it before the end.
 func (d *DB) Begin() (*Tx, error) {
+	if err := d.refused(); err != nil {
+		return nil, err
+	}
 	if d.kind == SQLite {
 		d.turn.take()
 	}
@@ -109,9 +128,9 @@ func (d *DB) Begin() (*Tx, error) {
 		if d.kind == SQLite {
 			d.turn.give()
 		}
-		return nil, err
+		return nil, d.told(err)
 	}
-	t := &Tx{tx: tx, kind: d.kind, ended: func() {}}
+	t := &Tx{tx: tx, d: d, ended: func() {}}
 	if d.kind == SQLite {
 		t.ended = sync.OnceFunc(d.turn.give)
 	}
@@ -149,17 +168,27 @@ func (d *DB) Waits() (count int64, waited time.Duration) {
 	return st.WaitCount + d.turn.waits.Load(), st.WaitDuration + time.Duration(d.turn.waited.Load())
 }
 
+// Like is column holding ? wherever it is, whatever the case of its letters.
+func (d *DB) Like(column string) string {
+	// PostgreSQL's own LIKE minds the case, and takes a backslash for its escape, which a
+	// pattern that ends with one is refused for.
+	return column + d.Pick(" LIKE ?", " ILIKE ? ESCAPE ''")
+}
+
 // Conn is one connection of the pool, taken from the others until it is closed.
 func (d *DB) Conn(ctx context.Context) (*sql.Conn, error) { return d.pool.Conn(ctx) }
 
 // Close closes the database.
-func (d *DB) Close() error { return d.pool.Close() }
+func (d *DB) Close() error {
+	d.outage.close.Do(func() { close(d.outage.over) })
+	return d.pool.Close()
+}
 
 // Querier is what reads and writes: a database, or a transaction in it.
 type Querier interface {
 	Exec(query string, args ...any) (sql.Result, error)
 	Query(query string, args ...any) (*sql.Rows, error)
-	QueryRow(query string, args ...any) *sql.Row
+	QueryRow(query string, args ...any) *Row
 	Pick(sqlite, postgres string) string
 }
 
@@ -169,32 +198,34 @@ var _, _ Querier = (*DB)(nil), (*Tx)(nil)
 // what may be refused is looked at first.
 type Tx struct {
 	tx    *sql.Tx
-	kind  Kind
+	d     *DB
 	ended func()
 }
 
-func (t *Tx) Kind() Kind { return t.kind }
+func (t *Tx) Kind() Kind { return t.d.kind }
 
-func (t *Tx) Pick(sqlite, postgres string) string { return t.kind.pick(sqlite, postgres) }
+func (t *Tx) Pick(sqlite, postgres string) string { return t.d.Pick(sqlite, postgres) }
 
 func (t *Tx) Exec(query string, args ...any) (sql.Result, error) {
-	query, args = t.kind.said(query, args)
-	return t.tx.Exec(query, args...)
+	query, args = t.d.kind.said(query, args)
+	done, err := t.tx.Exec(query, args...)
+	return done, t.d.told(err)
 }
 
 func (t *Tx) Query(query string, args ...any) (*sql.Rows, error) {
-	query, args = t.kind.said(query, args)
-	return t.tx.Query(query, args...)
+	query, args = t.d.kind.said(query, args)
+	rows, err := t.tx.Query(query, args...)
+	return rows, t.d.told(err)
 }
 
-func (t *Tx) QueryRow(query string, args ...any) *sql.Row {
-	query, args = t.kind.said(query, args)
-	return t.tx.QueryRow(query, args...)
+func (t *Tx) QueryRow(query string, args ...any) *Row {
+	query, args = t.d.kind.said(query, args)
+	return &Row{row: t.tx.QueryRow(query, args...), d: t.d}
 }
 
 // Prepare is a statement run many times in the transaction, which closes it.
 func (t *Tx) Prepare(query string) (*Stmt, error) {
-	if t.kind == Postgres {
+	if t.d.kind == Postgres {
 		// Its driver prepares each statement the first time, and keeps it for the next.
 		return &Stmt{tx: t, query: query}, nil
 	}
@@ -202,12 +233,12 @@ func (t *Tx) Prepare(query string) (*Stmt, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &Stmt{st: st}, nil
+	return &Stmt{tx: t, st: st}, nil
 }
 
 func (t *Tx) Commit() error {
 	defer t.ended()
-	return t.tx.Commit()
+	return t.d.told(t.tx.Commit())
 }
 
 // Rollback undoes a transaction that was not committed, and does nothing after one that was.
@@ -230,9 +261,9 @@ func (s *Stmt) Exec(args ...any) (sql.Result, error) {
 	return s.st.Exec(args...)
 }
 
-func (s *Stmt) QueryRow(args ...any) *sql.Row {
+func (s *Stmt) QueryRow(args ...any) *Row {
 	if s.st == nil {
 		return s.tx.QueryRow(s.query, args...)
 	}
-	return s.st.QueryRow(args...)
+	return &Row{row: s.st.QueryRow(args...), d: s.tx.d}
 }

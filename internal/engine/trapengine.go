@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"strings"
 
+	"SnmpLens/pkg/database"
 	"SnmpLens/pkg/snmp"
 )
 
@@ -46,6 +47,23 @@ func loadTrapEngineID(dir string) []byte {
 	return id
 }
 
+// trapEngineValue is the same among a server's values (database.Values).
+const trapEngineValue = "trap engine id"
+
+// keptTrapEngineID is loadTrapEngineID for a server, whose devices go on sending to it
+// wherever its database is taken.
+func keptTrapEngineID(db *database.DB) ([]byte, error) {
+	values, err := db.Values()
+	if err != nil {
+		return nil, err
+	}
+	kept, err := values.Once(trapEngineValue, func() string { return hex.EncodeToString(newTrapEngineID()) })
+	if err != nil {
+		return nil, err
+	}
+	return hex.DecodeString(kept)
+}
+
 // newTrapEngineID is an snmpEngineID in RFC 3411's fifth format — octets an
 // administrator assigns — under enterprise 0. SnmpLens has no enterprise number
 // of its own, and borrowing a vendor's would pass the listener off as one of
@@ -67,6 +85,17 @@ func (eng *Engine) TrapListenerEngineID() string {
 // TrapEngineID is the trap listener's snmpEngineID.
 func (eng *Engine) TrapEngineID() []byte { return eng.trapEngineID }
 
+func (eng *Engine) keepTrapEngineID(id string) error {
+	if eng.db == nil || eng.owns {
+		return os.WriteFile(filepath.Join(eng.dataDir, trapEngineFile), []byte(id+"\n"), 0o600)
+	}
+	values, err := eng.db.Values()
+	if err != nil {
+		return err
+	}
+	return values.Set(trapEngineValue, id)
+}
+
 // SetTrapEngineID makes id the trap listener's snmpEngineID, here and for every
 // later start: what a backup restores, since the devices sending SNMPv3
 // INFORMs were configured with it. The listener uses it from its next start.
@@ -74,7 +103,7 @@ func (eng *Engine) SetTrapEngineID(id []byte) error {
 	if len(id) < 5 || len(id) > 32 {
 		return errors.New("an snmpEngineID is 5 to 32 octets")
 	}
-	if err := os.WriteFile(filepath.Join(eng.dataDir, trapEngineFile), []byte(hex.EncodeToString(id)+"\n"), 0o600); err != nil {
+	if err := eng.keepTrapEngineID(hex.EncodeToString(id)); err != nil {
 		return err
 	}
 	eng.trapEngineID = id

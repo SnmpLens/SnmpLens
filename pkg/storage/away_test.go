@@ -56,12 +56,16 @@ func TestADatabaseThatStaysAwayKeepsNobodyWaiting(t *testing.T) {
 	s := opened(t, at)
 	impatient(t, 300*time.Millisecond)
 	wire.Cut()
-	if _, err := s.InsertEvent(happened("first"), ""); !database.Away(err) {
+	start := time.Now()
+	if _, err := s.InsertEvent(happened("first"), ""); !errors.Is(err, database.ErrAway) {
 		t.Fatalf("%v", err)
 	}
-	start := time.Now()
+	if took := time.Since(start); took < patience || took > 10*patience {
+		t.Errorf("the first waited %v", took)
+	}
+	start = time.Now()
 	for range 100 {
-		if _, err := s.InsertEvent(happened("more"), ""); !errors.Is(err, ErrAway) {
+		if _, err := s.InsertEvent(happened("more"), ""); !errors.Is(err, database.ErrAway) {
 			t.Fatalf("%v", err)
 		}
 	}
@@ -69,7 +73,8 @@ func TestADatabaseThatStaysAwayKeepsNobodyWaiting(t *testing.T) {
 		t.Errorf("a hundred events took %v to be refused", took)
 	}
 	wire.Mend()
-	for end := time.Now().Add(10 * time.Second); s.away.Load() && time.Now().Before(end); time.Sleep(20 * time.Millisecond) {
+	if !s.db.Wait(time.Minute, nil) {
+		t.Error("nobody noticed that it answers again")
 	}
 	if _, err := s.InsertEvent(happened("after"), ""); err != nil {
 		t.Errorf("it answers again: %v", err)

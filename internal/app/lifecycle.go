@@ -10,10 +10,12 @@ import (
 
 	"SnmpLens/internal/engine"
 	"SnmpLens/internal/windowpref"
+	"SnmpLens/pkg/database"
 	"SnmpLens/pkg/datadir"
 	"SnmpLens/pkg/dirlock"
 	"SnmpLens/pkg/mib"
 	"SnmpLens/pkg/portmap"
+	"SnmpLens/pkg/secrets"
 	"SnmpLens/pkg/service"
 	"SnmpLens/pkg/snmp"
 	"SnmpLens/pkg/storage"
@@ -43,6 +45,10 @@ type Options struct {
 	// Serves says that this is a server several people share, with no window
 	// (internal/server).
 	Serves bool
+	// Database is where a server keeps everything, and Secrets its identifiers: open, and
+	// left so.
+	Database *database.DB
+	Secrets  secrets.Store
 	// Programs says which programs a notification may run, any when it has no rule. A
 	// server given none runs nothing.
 	Programs engine.Programs
@@ -75,16 +81,19 @@ func New(opts Options) (*App, *Lifecycle) {
 			log.Printf("WARNING: no configuration directory: %v", err)
 		}
 	}
-	svcCfg, err := service.Load(dir)
-	if err != nil {
-		log.Printf("WARNING: could not read %s, using defaults: %v", service.Path(dir), err)
+	svcCfg := service.Defaults()
+	if !opts.Serves {
+		var err error
+		if svcCfg, err = service.Load(dir); err != nil {
+			log.Printf("WARNING: could not read %s, using defaults: %v", service.Path(dir), err)
+		}
 	}
 
 	a := NewApp(opts.MIBs, opts.Presets)
 	a.dataDir = dir
 	a.serviceCfg = svcCfg
 	a.trayIcons = trayIcons{png: opts.TrayPNG, ico: opts.TrayICO}
-	a.programs = opts.Programs
+	a.programs, a.db, a.secrets = opts.Programs, opts.Database, opts.Secrets
 	a.window.running, a.window.webview = windowpref.Window(opts.Window), opts.Webview
 	a.window.ready, a.window.instead = opts.WebviewReady, opts.Instead
 	a.window.handOver = opts.HandOver && opts.Webview

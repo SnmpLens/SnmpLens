@@ -1,29 +1,26 @@
 // Package accounts is who may use a SnmpLens server (design/server.md): a name,
-// what they may do, and a password kept as Argon2id leaves it, in a file of its
-// own beside the database. A directory (LDAP, OpenID Connect) will answer the
-// same question; an account kept here is what works when it does not.
+// what they may do, a password kept as Argon2id leaves it, and the computers that stay
+// signed in. A directory (LDAP, OpenID Connect) will answer the same question; an
+// account kept here is what works when it does not.
 package accounts
 
 import (
+	"cmp"
 	"crypto/rand"
 	"crypto/sha256"
 	"crypto/subtle"
+	"database/sql"
 	"encoding/base64"
 	"encoding/hex"
-	"encoding/json"
 	"errors"
 	"fmt"
-	"os"
-	"path/filepath"
 	"regexp"
 	"slices"
 	"strings"
 	"sync"
 	"time"
 
-	"golang.org/x/crypto/argon2"
-
-	"SnmpLens/pkg/dirlock"
+	"SnmpLens/pkg/database"
 )
 
 // Role is what a person may do, each with what the one before may.
@@ -67,21 +64,22 @@ type Account struct {
 	Groups   []string  `json:"groups,omitempty"`
 	Disabled bool      `json:"disabled,omitempty"`
 	Made     time.Time `json:"made"`
-	Salt     []byte    `json:"salt"`
-	Hash     []byte    `json:"hash"`
 	Tokens   []Token   `json:"tokens,omitempty"`
+	password string
 }
 
 // Token is a computer that stays signed in: what it shows is never kept, only
 // what it hashes to.
 type Token struct {
-	ID    string    `json:"id"`
-	Hash  []byte    `json:"hash"`
-	From  string    `json:"from,omitempty"` // what the computer calls itself
+	ID string `json:"id"`
+	// From is what the computer calls itself, and Place where it was last seen.
+	From  string    `json:"from,omitempty"`
+	Place string    `json:"place,omitempty"`
 	Kept  bool      `json:"kept,omitempty"`
 	Made  time.Time `json:"made"`
 	Seen  time.Time `json:"seen"`
 	Until time.Time `json:"until"`
+	hash  []byte
 }
 
 // How long a token is worth something since it was last used: one kept on a
@@ -106,7 +104,14 @@ func (a Account) Scoped() bool { return a.Role != Admin && len(a.Groups) > 0 }
 // in for has changed.
 func (a Account) SameRights(b Account) bool {
 	return a.Name == b.Name && a.Role == b.Role && a.Writes == b.Writes && a.Disabled == b.Disabled &&
-		slices.Equal(a.Groups, b.Groups) && slices.Equal(a.Hash, b.Hash)
+		slices.Equal(a.Groups, b.Groups) && a.password == b.password
+}
+
+// Like is a, by the password and with the tokens of b: what it may do now, while its
+// password is being changed.
+func (a Account) Like(b Account) Account {
+	a.password, a.Tokens = b.password, b.Tokens
+	return a
 }
 
 // Holds says the token of this ID still lets the account in.
@@ -114,23 +119,30 @@ func (a Account) Holds(token string, now time.Time) bool {
 	return !a.Disabled && slices.ContainsFunc(a.Tokens, func(t Token) bool { return t.ID == token && now.Before(t.Until) })
 }
 
-// Book is the accounts of one server. The command line writes the same file as
-// the server that runs: each reads it again when it has changed.
+// Book is the accounts of one server. The command line writes in the same database as
+// the server that runs.
 type Book struct {
-	path string
-	now  func() time.Time
+	db  *database.DB
+	now func() time.Time
 	// checking bounds how many passwords are worked out at a time: each takes
 	// 64 MB, and whoever guesses asks for as many as they like.
 	checking chan struct{}
 
 	mu   sync.Mutex
 	list []Account
-	file os.FileInfo
+	read time.Time
 }
 
-// Open is the accounts kept in dir, none when there is no file yet.
-func Open(dir string) *Book {
-	return &Book{path: filepath.Join(dir, "accounts.json"), now: time.Now, checking: make(chan struct{}, 2)}
+// fresh is how long what was read is good for: every call of every window asks who is
+// calling, and the command line may have changed it.
+const fresh = time.Second
+
+// Open is the accounts a database keeps.
+func Open(db *database.DB) (*Book, error) {
+	if err := db.Migrate("accounts", steps); err != nil {
+		return nil, err
+	}
+	return &Book{db: db, now: time.Now, checking: make(chan struct{}, 2)}, nil
 }
 
 var goodName = regexp.MustCompile(`^[a-z0-9][a-z0-9._-]{0,63}$`)
@@ -144,135 +156,94 @@ const (
 	maxPassword = 256
 )
 
-type file struct {
-	Version  int       `json:"version"`
-	Accounts []Account `json:"accounts"`
-}
-
-// read gives the accounts as the file has them now. What it gives is not to be
-// written to.
-func (b *Book) read() ([]Account, error) {
+// all gives the accounts, in the order of their names. What it gives is not to be written
+// to.
+func (b *Book) all() ([]Account, error) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
-	info, err := os.Stat(b.path)
-	if errors.Is(err, os.ErrNotExist) {
-		b.list, b.file = nil, nil
-		return nil, nil
-	}
-	if err != nil {
-		return nil, err
-	}
-	if b.file != nil && b.file.Size() == info.Size() && b.file.ModTime().Equal(info.ModTime()) && os.SameFile(b.file, info) {
+	if b.list != nil && time.Since(b.read) < fresh {
 		return b.list, nil
 	}
-	raw, err := os.ReadFile(b.path)
+	list, err := load(b.db)
 	if err != nil {
+		if database.Away(err) && b.list != nil {
+			return b.list, nil // which nobody can change meanwhile
+		}
 		return nil, err
 	}
-	var f file
-	if err := json.Unmarshal(raw, &f); err != nil {
-		return nil, fmt.Errorf("%s cannot be read: %w", b.path, err)
-	}
-	if f.Version != 1 {
-		return nil, fmt.Errorf("%s is of another version of SnmpLens", b.path)
-	}
-	b.list, b.file = f.Accounts, info
-	return b.list, nil
+	b.list, b.read = list, time.Now()
+	return list, nil
 }
 
-// change writes what do makes of the accounts, alone among the processes that
-// may.
-func (b *Book) change(do func(list []Account) ([]Account, error)) error {
-	var release func()
-	for end := time.Now().Add(10 * time.Second); ; time.Sleep(20 * time.Millisecond) {
-		var err error
-		if release, err = dirlock.LockFile(b.path + ".lock"); err == nil {
-			break
-		}
-		if !errors.Is(err, dirlock.ErrInUse) || time.Now().After(end) {
+// change writes to the accounts, alone among the programs that may, and has them read
+// again.
+func (b *Book) change(do func(*database.Tx) error) error {
+	err := b.db.In(func(tx *database.Tx) error {
+		if err := tx.Alone("accounts"); err != nil {
 			return err
 		}
+		return do(tx)
+	})
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	if list, err := load(b.db); err == nil {
+		b.list, b.read = list, time.Now()
+	} else {
+		b.read = time.Time{}
 	}
-	defer release()
-	was, err := b.read()
-	if err != nil {
-		return err
-	}
-	list := slices.Clone(was)
-	for i := range list {
-		list[i].Tokens = slices.Clone(list[i].Tokens)
-	}
-	if list, err = do(list); err != nil {
-		return err
-	}
-	if admins(was) > 0 && admins(list) == 0 {
-		return ErrLastAdmin
-	}
-	raw, err := json.MarshalIndent(file{1, list}, "", "  ")
-	if err != nil {
-		return err
-	}
-	tmp, err := os.CreateTemp(filepath.Dir(b.path), ".accounts-*")
-	if err != nil {
-		return err
-	}
-	defer os.Remove(tmp.Name())
-	_, err = tmp.Write(raw)
-	if err = errors.Join(err, tmp.Sync(), tmp.Close()); err != nil {
-		return err
-	}
-	return os.Rename(tmp.Name(), b.path)
+	return err
 }
 
-func admins(list []Account) (n int) {
-	for _, a := range list {
-		if a.Role == Admin && !a.Disabled {
-			n++
+// changeOne is change of one account, which do is given as it is.
+func (b *Book) changeOne(name string, do func(*database.Tx, Account) error) error {
+	return b.change(func(tx *database.Tx) error {
+		a := Account{Name: strings.ToLower(name)}
+		err := tx.QueryRow(`SELECT disabled, COALESCE(password, '') FROM accounts WHERE name = ?`, a.Name).Scan(&a.Disabled, &a.password)
+		if errors.Is(err, sql.ErrNoRows) {
+			return ErrNobody
 		}
+		if err != nil {
+			return err
+		}
+		return do(tx, a)
+	})
+}
+
+// keepsAdmin is do, unless it leaves nobody who can let the others in.
+func keepsAdmin(tx *database.Tx, do func() error) error {
+	count := func() (n int, err error) {
+		err = tx.QueryRow(`SELECT COUNT(*) FROM accounts WHERE role = ? AND NOT disabled`, Admin).Scan(&n)
+		return n, err
 	}
-	return n
+	was, err := count()
+	if err = errors.Join(err, do()); err != nil {
+		return err
+	}
+	if is, err := count(); err != nil || was == 0 || is > 0 {
+		return err
+	}
+	return ErrLastAdmin
 }
 
 func at(list []Account, name string) int {
 	return slices.IndexFunc(list, func(a Account) bool { return a.Name == name })
 }
 
-// changeOne writes what do makes of one account.
-func (b *Book) changeOne(name string, do func(*Account) error) error {
-	return b.change(func(list []Account) ([]Account, error) {
-		i := at(list, strings.ToLower(name))
-		if i < 0 {
-			return nil, ErrNobody
-		}
-		return list, do(&list[i])
-	})
-}
-
 // Empty says nobody has an account, so that nobody can come in.
 func (b *Book) Empty() (bool, error) {
-	list, err := b.read()
+	list, err := b.all()
 	return len(list) == 0, err
 }
 
-// List is everybody, without what proves who they are.
+// List is everybody.
 func (b *Book) List() ([]Account, error) {
-	list, err := b.read()
-	out := make([]Account, len(list))
-	for i, a := range list {
-		a.Salt, a.Hash = nil, nil
-		a.Tokens = slices.Clone(a.Tokens)
-		for j := range a.Tokens {
-			a.Tokens[j].Hash = nil
-		}
-		out[i] = a
-	}
-	slices.SortFunc(out, func(a, b Account) int { return strings.Compare(a.Name, b.Name) })
-	return out, err
+	list, err := b.all()
+	return slices.Clone(list), err
 }
 
 // Get is one account as it is now.
 func (b *Book) Get(name string) (Account, error) {
-	list, err := b.read()
+	list, err := b.all()
 	if err != nil {
 		return Account{}, err
 	}
@@ -300,13 +271,6 @@ func CheckPassword(password string) error {
 	return nil
 }
 
-func (a *Account) setPassword(password string) {
-	a.Salt = make([]byte, 16)
-	rand.Read(a.Salt)
-	a.Hash = hash(password, a.Salt)
-	a.Tokens = nil
-}
-
 // Add gives a person an account.
 func (b *Book) Add(name, password string, r Rights) error {
 	name = strings.ToLower(name)
@@ -316,15 +280,31 @@ func (b *Book) Add(name, password string, r Rights) error {
 	if err := errors.Join(checkRole(r.Role), CheckPassword(password)); err != nil {
 		return err
 	}
-	a := Account{Name: name, Made: b.now().UTC()}
-	a.give(r)
-	a.setPassword(password)
-	return b.change(func(list []Account) ([]Account, error) {
-		if at(list, name) >= 0 {
-			return nil, ErrTaken
+	kept := keep(password)
+	return b.change(func(tx *database.Tx) error {
+		done, err := tx.Exec(`INSERT INTO accounts (name, role, writes, disabled, password, made_at) VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT (name) DO NOTHING`,
+			name, r.Role, r.Writes, r.Disabled, kept, database.Stamp(b.now()))
+		if err != nil {
+			return err
 		}
-		return append(list, a), nil
+		if n, err := done.RowsAffected(); err != nil || n == 0 {
+			return cmp.Or(err, ErrTaken)
+		}
+		return hold(tx, name, r.Groups)
 	})
+}
+
+// hold gives an account the groups it is held to.
+func hold(tx *database.Tx, name string, groups []string) error {
+	if _, err := tx.Exec(`DELETE FROM account_groups WHERE account = ?`, name); err != nil {
+		return err
+	}
+	for _, g := range groups {
+		if _, err := tx.Exec(`INSERT INTO account_groups (account, group_id) VALUES (?, ?) ON CONFLICT DO NOTHING`, name, g); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // Rights are what an administrator decides of an account.
@@ -333,10 +313,6 @@ type Rights struct {
 	Writes   bool     `json:"writes,omitempty"`
 	Groups   []string `json:"groups,omitempty"`
 	Disabled bool     `json:"disabled,omitempty"`
-}
-
-func (a *Account) give(r Rights) {
-	a.Role, a.Writes, a.Groups, a.Disabled = r.Role, r.Writes, r.Groups, r.Disabled
 }
 
 // Rights are what a person may do.
@@ -352,19 +328,42 @@ func (b *Book) SetRights(name string, r Rights) error {
 
 // ChangeRights is SetRights, to what change makes of those there are.
 func (b *Book) ChangeRights(name string, change func(Rights) (Rights, error)) error {
-	return b.changeOne(name, func(a *Account) error {
-		r, err := change(a.Rights())
+	return b.changeOne(name, func(tx *database.Tx, a Account) error {
+		list, err := load(tx)
+		if err != nil {
+			return err
+		}
+		r, err := change(list[at(list, a.Name)].Rights())
 		if err != nil {
 			return err
 		}
 		if err := checkRole(r.Role); err != nil {
 			return err
 		}
-		if a.give(r); a.Disabled {
-			a.Tokens = nil
-		}
-		return nil
+		return keepsAdmin(tx, func() error {
+			if _, err := tx.Exec(`UPDATE accounts SET role = ?, writes = ?, disabled = ? WHERE name = ?`, r.Role, r.Writes, r.Disabled, a.Name); err != nil {
+				return err
+			}
+			if r.Disabled {
+				if err := signOut(tx, a.Name); err != nil {
+					return err
+				}
+			}
+			return hold(tx, a.Name, r.Groups)
+		})
 	})
+}
+
+func signOut(tx *database.Tx, name string) error {
+	_, err := tx.Exec(`DELETE FROM account_tokens WHERE account = ?`, name)
+	return err
+}
+
+func setPassword(tx *database.Tx, name, kept string) error {
+	if _, err := tx.Exec(`UPDATE accounts SET password = ? WHERE name = ?`, kept, name); err != nil {
+		return err
+	}
+	return signOut(tx, name)
 }
 
 // SetPassword changes a password, and signs the person out everywhere: whoever
@@ -373,50 +372,49 @@ func (b *Book) SetPassword(name, password string) error {
 	if err := CheckPassword(password); err != nil {
 		return err
 	}
-	return b.changeOne(name, func(a *Account) error {
-		a.setPassword(password)
-		return nil
-	})
+	kept := keep(password)
+	return b.changeOne(name, func(tx *database.Tx, a Account) error { return setPassword(tx, a.Name, kept) })
 }
 
 // ChangePassword is SetPassword by whoever has just entered as a: refused when the
 // password has been changed since, which is somebody else's doing. It gives the account
 // with the one it has now.
-func (b *Book) ChangePassword(a Account, password string) (is Account, err error) {
+func (b *Book) ChangePassword(a Account, password string) (Account, error) {
 	if err := CheckPassword(password); err != nil {
 		return Account{}, err
 	}
-	err = b.changeOne(a.Name, func(now *Account) error {
-		if !slices.Equal(now.Hash, a.Hash) {
+	kept := keep(password)
+	if err := b.changeOne(a.Name, func(tx *database.Tx, now Account) error {
+		if now.password != a.password {
 			return ErrRefused
 		}
-		now.setPassword(password)
-		is = *now
-		return nil
-	})
-	return is, err
+		return setPassword(tx, a.Name, kept)
+	}); err != nil {
+		return Account{}, err
+	}
+	a.password, a.Tokens = kept, nil
+	return a, nil
 }
 
 // Remove takes an account away.
 func (b *Book) Remove(name string) error {
-	return b.change(func(list []Account) ([]Account, error) {
-		i := at(list, strings.ToLower(name))
-		if i < 0 {
-			return nil, ErrNobody
-		}
-		return slices.Delete(list, i, i+1), nil
+	return b.changeOne(name, func(tx *database.Tx, a Account) error {
+		return keepsAdmin(tx, func() error {
+			_, err := tx.Exec(`DELETE FROM accounts WHERE name = ?`, a.Name)
+			return err
+		})
 	})
 }
 
 // Enter is the account of name, when the password is theirs. A name nobody has
 // takes as long as one somebody has.
 func (b *Book) Enter(name, password string) (Account, error) {
-	list, err := b.read()
+	// Not as they were a moment ago: whoever is told their new password tries it.
+	list, err := load(b.db)
 	if err != nil {
 		return Account{}, err
 	}
-	a := Account{Salt: make([]byte, 16), Hash: make([]byte, 32)}
-	i := at(list, strings.ToLower(name))
+	a, i := Account{password: nobodys}, at(list, strings.ToLower(name))
 	if i >= 0 {
 		a = list[i]
 	}
@@ -424,7 +422,7 @@ func (b *Book) Enter(name, password string) (Account, error) {
 		return Account{}, ErrRefused
 	}
 	b.checking <- struct{}{}
-	right := subtle.ConstantTimeCompare(hash(password, a.Salt), a.Hash) == 1
+	right := is(password, a.password)
 	<-b.checking
 	switch {
 	case !right || i < 0:
@@ -435,46 +433,40 @@ func (b *Book) Enter(name, password string) (Account, error) {
 	return a, nil
 }
 
-// hash is RFC 9106's second parameter set, as pkg/backup's.
-func hash(password string, salt []byte) []byte {
-	return argon2.IDKey([]byte(password), salt, 3, 64*1024, 4, 32)
-}
-
 // tokenMark is how a token begins, so that one found in a file or a log is known
 // for what it is.
 const tokenMark = "snmplens"
 
 // SignIn gives a computer a token its owner may come back with, and says until when:
 // to a as Enter let them in, which takes a moment. A password that was changed
-// meanwhile lets nobody in.
-func (b *Book) SignIn(a Account, from string, keep bool) (token string, t Token, err error) {
+// meanwhile lets nobody in. from is what the computer calls itself, and place where it is.
+func (b *Book) SignIn(a Account, from, place string, keep bool) (token string, t Token, err error) {
 	secret := make([]byte, 32)
 	rand.Read(secret)
 	id := make([]byte, 6)
 	rand.Read(id)
-	now := b.now().UTC()
+	now := b.now().UTC().Truncate(time.Millisecond)
 	sum := sha256.Sum256(secret)
-	t = Token{ID: hex.EncodeToString(id), Hash: sum[:], From: cut(from, 64), Kept: keep, Made: now, Seen: now}
+	t = Token{ID: hex.EncodeToString(id), hash: sum[:], From: cut(from, 64), Place: cut(place, 64), Kept: keep, Made: now, Seen: now}
 	t.Until = now.Add(t.lasts())
-	err = b.changeOne(a.Name, func(is *Account) error {
+	err = b.changeOne(a.Name, func(tx *database.Tx, is Account) error {
 		if is.Disabled {
 			return ErrDisabled
 		}
-		if !slices.Equal(is.Hash, a.Hash) {
+		if is.password != a.password {
 			return ErrRefused
 		}
-		is.Tokens = slices.DeleteFunc(is.Tokens, func(x Token) bool { return !now.Before(x.Until) })
-		for len(is.Tokens) >= maxTokens {
-			oldest := 0
-			for i, x := range is.Tokens {
-				if x.Seen.Before(is.Tokens[oldest].Seen) {
-					oldest = i
-				}
-			}
-			is.Tokens = slices.Delete(is.Tokens, oldest, oldest+1)
+		// Those that are over, then the ones that were used least lately.
+		if _, err := tx.Exec(`DELETE FROM account_tokens WHERE account = ? AND until_at <= ?`, a.Name, database.Stamp(now)); err != nil {
+			return err
 		}
-		is.Tokens = append(is.Tokens, t)
-		return nil
+		if _, err := tx.Exec(`DELETE FROM account_tokens WHERE id IN (SELECT id FROM account_tokens WHERE account = ? ORDER BY seen_at DESC, id LIMIT 1000 OFFSET ?)`,
+			a.Name, maxTokens-1); err != nil {
+			return err
+		}
+		_, err := tx.Exec(`INSERT INTO account_tokens (id, account, hash, computer, place, kept, made_at, seen_at, until_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+			t.ID, a.Name, t.hash, t.From, t.Place, t.Kept, database.Stamp(t.Made), database.Stamp(t.Seen), database.Stamp(t.Until))
+		return err
 	})
 	return strings.Join([]string{tokenMark, t.ID, base64.RawURLEncoding.EncodeToString(secret)}, "_"), t, err
 }
@@ -490,14 +482,14 @@ func (b *Book) Resume(token string) (Account, Token, error) {
 	if err != nil {
 		return Account{}, Token{}, ErrSignedOut
 	}
-	list, err := b.read()
+	list, err := b.all()
 	if err != nil {
 		return Account{}, Token{}, err
 	}
 	sum, now := sha256.Sum256(secret), b.now()
 	for _, a := range list {
 		for _, t := range a.Tokens {
-			if t.ID != parts[1] || subtle.ConstantTimeCompare(t.Hash, sum[:]) != 1 || !now.Before(t.Until) {
+			if t.ID != parts[1] || subtle.ConstantTimeCompare(t.hash, sum[:]) != 1 || !now.Before(t.Until) {
 				continue
 			}
 			if a.Disabled {
@@ -509,36 +501,27 @@ func (b *Book) Resume(token string) (Account, Token, error) {
 	return Account{}, Token{}, ErrSignedOut
 }
 
-// Renew has a token that is used last as long again, written when a tenth of its
-// time has gone and not at every use.
-func (b *Book) Renew(name, id string) error {
-	now := b.now().UTC()
-	a, err := b.Get(name)
-	if err != nil {
-		return err
-	}
-	i := slices.IndexFunc(a.Tokens, func(t Token) bool { return t.ID == id })
-	if i < 0 {
-		return ErrSignedOut
-	}
-	if now.Sub(a.Tokens[i].Seen) < a.Tokens[i].lasts()/10 {
-		return nil
-	}
-	return b.changeOne(name, func(a *Account) error {
-		for i := range a.Tokens {
-			if t := &a.Tokens[i]; t.ID == id {
-				t.Seen, t.Until = now, now.Add(t.lasts())
-			}
+// Used has a token last as long again, from place.
+func (b *Book) Used(t Token, place string) (Token, error) {
+	t.Seen, t.Place = b.now().UTC().Truncate(time.Millisecond), cut(place, 64)
+	t.Until = t.Seen.Add(t.lasts())
+	return t, b.change(func(tx *database.Tx) error {
+		done, err := tx.Exec(`UPDATE account_tokens SET seen_at = ?, until_at = ?, place = ? WHERE id = ?`, database.Stamp(t.Seen), database.Stamp(t.Until), t.Place, t.ID)
+		if err != nil {
+			return err
+		}
+		if n, err := done.RowsAffected(); err != nil || n == 0 {
+			return cmp.Or(err, ErrSignedOut)
 		}
 		return nil
 	})
 }
 
-// SignOut takes a token back: every one of the account's when id is empty.
-func (b *Book) SignOut(name, id string) error {
-	return b.changeOne(name, func(a *Account) error {
-		a.Tokens = slices.DeleteFunc(a.Tokens, func(t Token) bool { return id == "" || t.ID == id })
-		return nil
+// SignOut takes a token back.
+func (b *Book) SignOut(id string) error {
+	return b.change(func(tx *database.Tx) error {
+		_, err := tx.Exec(`DELETE FROM account_tokens WHERE id = ?`, id)
+		return err
 	})
 }
 

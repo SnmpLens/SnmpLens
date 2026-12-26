@@ -1,20 +1,40 @@
 package accounts
 
 import (
+	"bytes"
+	"encoding/base64"
+	"encoding/json"
 	"errors"
-	"os"
-	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
 	"time"
+
+	"SnmpLens/pkg/database"
+	"SnmpLens/pkg/database/dbtest"
 )
 
 const good = "correct horse battery"
 
+// opened are the accounts of the database at address, as a program does.
+func opened(t *testing.T, address string) *Book {
+	t.Helper()
+	db, err := database.Open(t.Context(), address)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { db.Close() })
+	b, err := Open(db)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return b
+}
+
 func book(t *testing.T, names ...string) *Book {
 	t.Helper()
-	b := Open(t.TempDir())
+	b := opened(t, dbtest.Address(t))
 	for i, name := range names {
 		role := Operator
 		if i == 0 {
@@ -28,7 +48,7 @@ func book(t *testing.T, names ...string) *Book {
 }
 
 func TestAnAccountLetsInWithItsPasswordAlone(t *testing.T) {
-	b := Open(t.TempDir())
+	b := book(t)
 	if empty, err := b.Empty(); !empty || err != nil {
 		t.Fatalf("a new server: %v %v", empty, err)
 	}
@@ -43,9 +63,9 @@ func TestAnAccountLetsInWithItsPasswordAlone(t *testing.T) {
 			t.Errorf("%q: %v %v", c[0], a, err)
 		}
 	}
-	raw, err := os.ReadFile(b.path)
-	if err != nil || strings.Contains(string(raw), "horse") {
-		t.Errorf("the file holds the password, or cannot be read: %v", err)
+	var kept string
+	if err := b.db.QueryRow(`SELECT password FROM accounts`).Scan(&kept); err != nil || !strings.HasPrefix(kept, "$argon2id$v=19$m=65536,t=3,p=4$") || strings.Contains(kept, "horse") {
+		t.Errorf("the password is kept as %q: %v", kept, err)
 	}
 	for _, bad := range []error{b.Add("al ice", good, Rights{Role: Reader}), b.Add("bob", good, Rights{Role: "root"}), b.Add("bob", "short", Rights{Role: Reader}), b.Add("alice", good, Rights{Role: Reader}),
 		b.SetPassword("bob", good), b.SetPassword("alice", "short"), b.SetRights("alice", Rights{Role: "root"})} {
@@ -71,17 +91,22 @@ func TestAComputerStaysSignedIn(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	kept, k, err := b.SignIn(alice, "her laptop", true)
+	kept, k, err := b.SignIn(alice, "her laptop", "10.0.0.5", true)
 	if err != nil {
 		t.Fatal(err)
 	}
-	brief, _, err := b.SignIn(alice, "", false)
+	brief, _, err := b.SignIn(alice, "", "", false)
 	if err != nil {
 		t.Fatal(err)
 	}
 	// The secret may hold an underscore of its own.
-	if raw, _ := os.ReadFile(b.path); strings.Contains(string(raw), strings.SplitN(kept, "_", 3)[2]) {
-		t.Error("the file holds the token")
+	secret, err := base64.RawURLEncoding.DecodeString(strings.SplitN(kept, "_", 3)[2])
+	if err != nil {
+		t.Fatal(err)
+	}
+	if a, err := b.Get("alice"); err != nil || len(a.Tokens) != 2 || a.Tokens[0].From+a.Tokens[1].From != "her laptop" ||
+		slices.ContainsFunc(a.Tokens, func(t Token) bool { return bytes.Contains(t.hash, secret) }) {
+		t.Errorf("signed in as %+v, %v", a.Tokens, err)
 	}
 	now = now.Add(13 * time.Hour)
 	if a, _, err := b.Resume(kept); a.Name != "alice" || err != nil {
@@ -93,25 +118,25 @@ func TestAComputerStaysSignedIn(t *testing.T) {
 	// Used every week, it goes on.
 	for range 8 {
 		now = now.Add(7 * 24 * time.Hour)
-		if err := b.Renew("alice", k.ID); err != nil {
+		if k, err = b.Used(k, "10.0.0.6"); err != nil {
 			t.Fatal(err)
 		}
 	}
-	if _, _, err := b.Resume(kept); err != nil {
-		t.Errorf("after two months of use: %v", err)
+	if _, now, err := b.Resume(kept); err != nil || now.Place != "10.0.0.6" || !now.Seen.Equal(k.Seen) || !now.Until.Equal(k.Until) || !now.Made.Before(now.Seen) {
+		t.Errorf("after two months of use: %+v, %v", now, err)
 	}
 	for _, bad := range []string{"", "snmplens", "snmplens_" + k.ID + "_", "snmplens_" + k.ID + "_AAAA", kept + "x", strings.Replace(kept, k.ID, "000000000000", 1)} {
 		if _, _, err := b.Resume(bad); !errors.Is(err, ErrSignedOut) {
 			t.Errorf("%q: %v", bad, err)
 		}
 	}
-	if err := b.SignOut("alice", k.ID); err != nil {
+	if err := b.SignOut(k.ID); err != nil {
 		t.Fatal(err)
 	}
 	if _, _, err := b.Resume(kept); !errors.Is(err, ErrSignedOut) {
 		t.Errorf("taken back: %v", err)
 	}
-	if err := b.Renew("alice", k.ID); !errors.Is(err, ErrSignedOut) {
+	if _, err := b.Used(k, ""); !errors.Is(err, ErrSignedOut) {
 		t.Errorf("one taken back is renewed: %v", err)
 	}
 }
@@ -127,7 +152,7 @@ func TestAChangeOfRightsIsSeen(t *testing.T) {
 		holds  bool
 	}{
 		{"nothing", func() error { return nil }, true, true},
-		{"another computer", func() error { _, _, err := b.SignIn(alice, "", true); return err }, true, true},
+		{"another computer", func() error { _, _, err := b.SignIn(alice, "", "", true); return err }, true, true},
 		{"the right to write", func() error { return b.SetRights("alice", Rights{Role: Operator, Writes: true}) }, false, true},
 		{"a role", func() error { return b.SetRights("alice", Rights{Role: Reader}) }, false, true},
 		{"a group", func() error { return b.SetRights("alice", Rights{Role: Reader, Groups: []string{"g-1"}}) }, false, true},
@@ -145,7 +170,7 @@ func TestAChangeOfRightsIsSeen(t *testing.T) {
 		if alice, _ = b.Get("alice"); alice.Name == "" {
 			t.Fatal("alice is gone")
 		}
-		_, tok, err := b.SignIn(alice, "", true)
+		_, tok, err := b.SignIn(alice, "", "", true)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -189,7 +214,7 @@ func TestAPasswordChangedMeanwhile(t *testing.T) {
 	if err := b.SetPassword("alice", "given by an administrator"); err != nil {
 		t.Fatal(err)
 	}
-	if _, _, err := b.SignIn(entered, "", true); !errors.Is(err, ErrRefused) {
+	if _, _, err := b.SignIn(entered, "", "", true); !errors.Is(err, ErrRefused) {
 		t.Errorf("the one before signs a computer in: %v", err)
 	}
 	if _, err := b.ChangePassword(entered, "chosen by who knew it"); !errors.Is(err, ErrRefused) {
@@ -205,7 +230,7 @@ func TestAPasswordChangedMeanwhile(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, _, err := b.SignIn(now, "", true); err != nil {
+	if _, _, err := b.SignIn(now, "", "", true); err != nil {
 		t.Errorf("with the one it has now: %v", err)
 	}
 }
@@ -231,8 +256,8 @@ func TestTheLastAdministratorStays(t *testing.T) {
 
 // Two programs change the accounts at once: the server and its command line.
 func TestTwoProgramsKeepTheAccounts(t *testing.T) {
-	dir := t.TempDir()
-	server, command := Open(dir), Open(dir)
+	at := dbtest.Address(t)
+	server, command := opened(t, at), opened(t, at)
 	if err := server.Add("root", good, Rights{Role: Admin}); err != nil {
 		t.Fatal(err)
 	}
@@ -244,33 +269,103 @@ func TestTwoProgramsKeepTheAccounts(t *testing.T) {
 	for i, b := range []*Book{server, command} {
 		wg.Go(func() {
 			for j := range 10 {
-				if _, _, err := b.SignIn(root, string(rune('a'+10*i+j)), true); err != nil {
+				if _, _, err := b.SignIn(root, string(rune('a'+10*i+j)), "", true); err != nil {
 					t.Error(err)
 				}
 			}
 		})
 	}
 	wg.Wait()
+	// What the other did is seen soon after.
 	for _, b := range []*Book{server, command} {
-		if a, err := b.Get("root"); err != nil || len(a.Tokens) != 20 {
-			t.Errorf("%d computers of 20 are signed in, %v", len(a.Tokens), err)
+		for end := time.Now().Add(5 * time.Second); ; time.Sleep(50 * time.Millisecond) {
+			if a, err := b.Get("root"); err != nil || len(a.Tokens) == 20 || time.Now().After(end) {
+				if err != nil || len(a.Tokens) != 20 {
+					t.Errorf("%d computers of 20 are signed in, %v", len(a.Tokens), err)
+				}
+				break
+			}
 		}
 	}
 	list, err := server.List()
-	if err != nil || len(list) != 1 || list[0].Hash != nil || list[0].Salt != nil || list[0].Tokens[0].Hash != nil {
-		t.Errorf("the list gives what proves who they are: %+v, %v", list, err)
+	if err != nil || len(list) != 1 {
+		t.Fatalf("%+v, %v", list, err)
 	}
-	if a, _ := server.Get("root"); a.Hash == nil || a.Tokens[0].Hash == nil {
-		t.Error("the list took it out of the accounts")
+	raw, err := json.Marshal(list)
+	if err != nil || strings.Contains(string(raw), "argon2id") || strings.Contains(string(raw), "ash") {
+		t.Errorf("the list gives what proves who they are: %s, %v", raw, err)
 	}
-	if err := os.WriteFile(filepath.Join(dir, "accounts.json"), []byte("{"), 0o600); err != nil {
+}
+
+// The oldest gives its place when somebody signs in on one computer too many.
+func TestOnlySoManyComputersStaySignedIn(t *testing.T) {
+	b := book(t, "root")
+	now := time.Date(2026, 12, 25, 8, 0, 0, 0, time.UTC)
+	b.now = func() time.Time { return now }
+	root, err := b.Get("root")
+	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := server.Enter("root", good); err == nil || errors.Is(err, ErrRefused) {
-		t.Errorf("a file that cannot be read: %v", err)
+	var first string
+	for i := range maxTokens + 1 {
+		now = now.Add(time.Minute)
+		token, _, err := b.SignIn(root, "", "", true)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if i == 0 {
+			first = token
+		}
 	}
-	if err := server.Add("bob", good, Rights{Role: Reader}); err == nil {
-		t.Error("a file that cannot be read was written over")
+	if _, _, err := b.Resume(first); !errors.Is(err, ErrSignedOut) {
+		t.Errorf("the oldest: %v", err)
+	}
+	if a, err := b.Get("root"); err != nil || len(a.Tokens) != maxTokens {
+		t.Errorf("%d are signed in, %v", len(a.Tokens), err)
+	}
+}
+
+// Those who are here go on while the database is restarted, and nobody is let in by a
+// password that could not be read.
+func TestTheAccountsOfADatabaseThatIsAway(t *testing.T) {
+	at, wire := dbtest.Wired(t)
+	b := opened(t, at)
+	if err := b.Add("root", good, Rights{Role: Admin}); err != nil {
+		t.Fatal(err)
+	}
+	root, err := b.Get("root")
+	if err != nil {
+		t.Fatal(err)
+	}
+	token, _, err := b.SignIn(root, "", "", true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	wire.Cut()
+	time.Sleep(fresh)
+	if a, _, err := b.Resume(token); err != nil || a.Name != "root" {
+		t.Errorf("who has a token: %+v, %v", a, err)
+	}
+	if err := b.SetRights("root", Rights{Role: Admin, Writes: true}); !errors.Is(err, database.ErrAway) {
+		t.Errorf("a change: %v", err)
+	}
+}
+
+func TestAPasswordIsKeptWithWhatItWasWorkedOutBy(t *testing.T) {
+	salt := []byte("sixteen octets!!")
+	light := work{memory: 8 * 1024, times: 1, lanes: 1}
+	was := written(light, salt, light.of(good, salt))
+	if !is(good, was) || is(good+"!", was) {
+		t.Errorf("one worked out otherwise is not read: %s", was)
+	}
+	if one, another := keep(good), keep(good); !is(good, one) || one == another {
+		t.Error("one kept now is not itself, or two are the same")
+	}
+	for _, bad := range []string{"", "$argon2id$v=19$m=65536,t=3,p=4$$", nobodys, strings.Replace(was, "m=8192", "m=99999999", 1),
+		strings.Replace(was, "t=1", "t=0", 1), strings.Replace(was, "p=1", "p=0", 1), strings.Replace(was, "v=19", "v=16", 1), strings.TrimSuffix(was, was[len(was)-5:])} {
+		if is(good, bad) {
+			t.Errorf("%q lets in", bad)
+		}
 	}
 }
 

@@ -30,7 +30,7 @@ func openSQLite(path string) (*DB, error) {
 	}
 	pool.SetMaxOpenConns(sqliteConnections)
 	pool.SetMaxIdleConns(sqliteConnections)
-	return &DB{kind: SQLite, at: path, pool: pool}, nil
+	return opened(SQLite, path, pool), nil
 }
 
 // sqliteConstraint is SQLITE_CONSTRAINT, the primary code every broken rule of the tables

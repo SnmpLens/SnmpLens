@@ -418,13 +418,13 @@ func TestWhatTheDoorSays(t *testing.T) {
 		t.Errorf("said to whoever asks: %v", err)
 	}
 	one, other := serve(t, map[string]accounts.Rights{"carol": {Role: admin}}), serve(t, map[string]accounts.Rights{"carol": {Role: admin}})
-	if err := Answers(t.Context(), one.Addr().String(), one.dir); err != nil {
+	if err := one.place.Answers(t.Context(), one.Addr().String()); err != nil {
 		t.Errorf("the server itself: %v", err)
 	}
-	if err := Answers(t.Context(), other.Addr().String(), one.dir); err == nil {
+	if err := one.place.Answers(t.Context(), other.Addr().String()); err == nil {
 		t.Error("another one passes for it")
 	}
-	if err := Answers(t.Context(), one.Addr().String(), t.TempDir()); err == nil {
+	if err := (Place{Dir: t.TempDir()}).Answers(t.Context(), one.Addr().String()); err == nil {
 		t.Error("a directory without a certificate has a server")
 	}
 }
@@ -451,17 +451,17 @@ func TestChangingAPasswordHoldsNothingOpen(t *testing.T) {
 		eventually(t, "they are out", func() bool { return len(r.here()) == 0 })
 	}
 	rights := func(may accounts.Rights) func() error {
-		return func() error { return r.book.SetRights("mallory", may) }
+		return func() error { return r.Server.book.SetRights("mallory", may) }
 	}
 	change("no administrator any more", rights(accounts.Rights{Role: reader}))
-	if err := r.book.SetRights("mallory", accounts.Rights{Role: admin}); err != nil {
+	if err := r.Server.book.SetRights("mallory", accounts.Rights{Role: admin}); err != nil {
 		t.Fatal(err)
 	}
 	change("switched off", rights(accounts.Rights{Role: admin, Disabled: true}))
-	if err := r.book.SetRights("mallory", accounts.Rights{Role: admin}); err != nil {
+	if err := r.Server.book.SetRights("mallory", accounts.Rights{Role: admin}); err != nil {
 		t.Fatal(err)
 	}
-	change("deleted", func() error { return r.book.Remove("mallory") })
+	change("deleted", func() error { return r.Server.book.Remove("mallory") })
 
 	carol := r.come("carol")
 	if err := carol.ask("OwnPassword", []any{"not the one", "short"}, new(team.Welcome)); err == nil || team.Refused.Is(err) {

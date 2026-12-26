@@ -37,10 +37,8 @@ type Storage struct {
 
 	trimming atomic.Bool
 
-	// weeks is a server's readings (points_postgres.go), and away says that it does not
-	// answer (away.go).
+	// weeks is a server's readings (points_postgres.go).
 	weeks weeks
-	away  atomic.Bool
 }
 
 func generateUUID() string {
@@ -107,6 +105,19 @@ func (s *Storage) Close() error {
 	return err
 }
 
+// patience is how long an event waits for a database that does not answer. Past it, waiting
+// would only keep whoever tells of the next ones, the trap listener among them.
+var patience = 10 * time.Second
+
+// patiently does what may be done again as it is, waiting for a database that is away.
+func (s *Storage) patiently(do func() error) error {
+	for until := time.Now().Add(patience); ; {
+		if err := do(); !database.Away(err) || time.Now().After(until) || !s.db.Wait(patience, s.done) {
+			return err
+		}
+	}
+}
+
 // aside does something nobody waits for but Close, and nothing once it is closing.
 func (s *Storage) aside(do func()) {
 	s.mu.Lock()
@@ -145,13 +156,6 @@ func (s *Storage) instant(at string, otherwise any) any {
 		}
 	}
 	return at
-}
-
-// like is column holding ? wherever it is, whatever the case of its letters.
-func (s *Storage) like(column string) string {
-	// PostgreSQL's own LIKE minds the case, and takes a backslash for its escape, which a
-	// pattern that ends with one is refused for.
-	return column + s.db.Pick(" LIKE ?", " ILIKE ? ESCAPE ''")
 }
 
 // step is the start of the step a reading is in, in seconds since 1970, for steps of ?

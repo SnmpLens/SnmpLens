@@ -275,3 +275,86 @@ func TestAnIdleDatabaseOwesNoWait(t *testing.T) {
 		t.Errorf("it is called by its address: %s", db)
 	}
 }
+
+// One that is stopped is asked nothing while it is away, whoever asks is told so at once
+// and not where it is, and it is used again as soon as it answers.
+func TestADatabaseThatIsRestarted(t *testing.T) {
+	at, wire := dbtest.Wired(t)
+	db, err := database.Open(t.Context(), at)
+	must(t, err)
+	defer db.Close()
+	_, err = db.Exec(`CREATE TABLE kept (id INTEGER PRIMARY KEY)`)
+	must(t, err)
+
+	// One connection that is cut is not a database that is away.
+	wire.Cut()
+	wire.Mend()
+	for end := time.Now().Add(5 * time.Second); ; {
+		if _, err = db.Exec(`INSERT INTO kept (id) VALUES (1) ON CONFLICT DO NOTHING`); err == nil {
+			break
+		}
+		if err != database.ErrAway || !db.Wait(time.Second, nil) || time.Now().After(end) {
+			t.Fatalf("after a cut: %v", err)
+		}
+	}
+
+	wire.Cut()
+	var n int
+	if err := db.QueryRow(`SELECT 1`).Scan(&n); err != database.ErrAway {
+		t.Errorf("a row: %v", err)
+	}
+	if err := db.In(func(tx *database.Tx) error { return nil }); err != database.ErrAway {
+		t.Errorf("a transaction: %v", err)
+	}
+	db.Wait(300*time.Millisecond, nil) // the first may be before it is known
+	if db.Wait(300*time.Millisecond, nil) {
+		t.Error("it is said to answer")
+	}
+	start := time.Now()
+	for range 1000 {
+		if _, err := db.Query(`SELECT 1`); err != database.ErrAway {
+			t.Fatalf("rows: %v", err)
+		}
+	}
+	if took := time.Since(start); took > 100*time.Millisecond {
+		t.Errorf("a thousand questions took %v to be refused", took)
+	}
+	time.AfterFunc(500*time.Millisecond, wire.Mend)
+	if !db.Wait(time.Minute, nil) {
+		t.Error("nobody noticed that it is back")
+	}
+	if n := count(t, db, `SELECT COUNT(*) FROM kept`); n != 1 {
+		t.Errorf("%d rows", n)
+	}
+}
+
+func TestWhatThereIsOneOfIsMadeOnce(t *testing.T) {
+	dbtest.Each(t, func(t *testing.T, db *database.DB) {
+		v, err := db.Values()
+		must(t, err)
+		if got, err := v.Get("who"); got != "" || err != nil {
+			t.Errorf("before it is made: %q, %v", got, err)
+		}
+		var all sync.Map
+		var wg sync.WaitGroup
+		for i := range 8 {
+			wg.Go(func() {
+				got, err := v.Once("who", func() string { return fmt.Sprint("maker ", i) })
+				if err != nil {
+					t.Error(err)
+				}
+				all.Store(got, true)
+			})
+		}
+		wg.Wait()
+		n := 0
+		all.Range(func(any, any) bool { n++; return true })
+		if n != 1 {
+			t.Errorf("it is %d things", n)
+		}
+		must(t, v.Set("who", "another"))
+		if got, err := v.Once("who", func() string { return "no" }); got != "another" || err != nil {
+			t.Errorf("once it was given another: %q, %v", got, err)
+		}
+	})
+}

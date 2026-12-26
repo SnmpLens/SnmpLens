@@ -1,11 +1,9 @@
 package server
 
 import (
-	"cmp"
 	"encoding/json"
 	"errors"
 	"log"
-	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -53,6 +51,7 @@ func (s *Server) enter(raw json.RawMessage, from string) (remote.Guest, error) {
 	if l.Token != "" {
 		if v.account, v.token, err = s.book.Resume(l.Token); err == nil {
 			s.guard.known(from, v.account.Name)
+			v.arrives()
 		} else if errors.Is(err, accounts.ErrSignedOut) && !s.guard.oddToken(from) {
 			return remote.Guest{}, refusalOf(err)
 		}
@@ -80,14 +79,14 @@ func (s *Server) enter(raw json.RawMessage, from string) (remote.Guest, error) {
 	w := team.Welcome{Team: team.Number, ID: s.id, Server: s.team.Name(), Person: personOf(v.account)}
 	if l.Token == "" {
 		s.guard.passed(from, name)
-		if w.Token, v.token, err = s.book.SignIn(v.account, l.From, l.Keep); err != nil {
+		if w.Token, v.token, err = s.book.SignIn(v.account, l.From, from, l.Keep); err != nil {
 			return refuse(err)
 		}
 		// With the token, which is looked for at each call.
 		if v.account, err = s.book.Get(name); err != nil {
 			return refuse(err)
 		}
-		s.record.Add(Done{Who: name, From: from, What: didSignIn, About: l.From})
+		s.record.Add(Done{Who: name, From: from, What: didSignIn, About: v.token.From})
 	}
 	w.Until = v.token.Until
 	return remote.Guest{
@@ -105,6 +104,27 @@ func (s *Server) enter(raw json.RawMessage, from string) (remote.Guest, error) {
 			delete(s.visits, v)
 		},
 	}, nil
+}
+
+// arrives writes down that a computer which stays signed in comes back from another place
+// than it was last seen at: what it shows may have been copied.
+func (v *visit) arrives() {
+	if v.token.Place == v.from {
+		return
+	}
+	v.s.record.Add(Done{Who: v.account.Name, From: v.from, What: didSignIn, About: v.token.From})
+	if err := v.used(); err != nil {
+		log.Printf("server: %s: where they are cannot be kept: %v", v.account.Name, err)
+	}
+}
+
+// used has what they came in by last as long again.
+func (v *visit) used() error {
+	t, err := v.s.book.Used(v.token, v.from)
+	if err == nil {
+		v.token = t
+	}
+	return err
 }
 
 // refusalOf is an error of the accounts, as a window has words for it, said to whoever
@@ -157,13 +177,13 @@ func (v *visit) still() error {
 	defer v.mu.Unlock()
 	now, err := v.s.book.Get(v.account.Name)
 	if err != nil && !errors.Is(err, accounts.ErrNobody) {
-		// A file that cannot be read for a moment takes nobody's account away.
+		// A database that cannot be read for a moment takes nobody's account away.
 		log.Printf("server: the accounts cannot be read: %v", err)
 		return nil
 	}
 	if v.changing && err == nil {
 		// The password, and the token with it, are what is changing. The rest is not.
-		now.Hash, now.Tokens = v.account.Hash, v.account.Tokens
+		now = now.Like(v.account)
 	}
 	if err != nil || !now.SameRights(v.account) || !now.Holds(v.token.ID, time.Now()) {
 		return team.SignedOut
@@ -188,11 +208,9 @@ func (v *visit) renew() {
 	if v.changing || time.Since(v.token.Seen) < renewEvery {
 		return
 	}
-	if err := v.s.book.Renew(v.account.Name, v.token.ID); err != nil {
+	if err := v.used(); err != nil {
 		log.Printf("server: %s: the token cannot be renewed: %v", v.account.Name, err)
-		return
 	}
-	v.token.Seen = time.Now()
 }
 
 // before is asked of each call: whether they are still who they were, whether they
@@ -249,9 +267,9 @@ type guest struct {
 func (g *guest) SignOut() error {
 	v := g.v
 	v.mu.Lock()
-	name, token := v.account.Name, v.token.ID
+	token := v.token.ID
 	v.mu.Unlock()
-	if err := v.s.book.SignOut(name, token); err != nil {
+	if err := v.s.book.SignOut(token); err != nil {
 		return err
 	}
 	// Once this has been answered.
@@ -291,7 +309,7 @@ func (g *guest) OwnPassword(was, is string) (team.Welcome, error) {
 	if entered, err = s.book.ChangePassword(entered, is); err != nil {
 		return team.Welcome{}, refusalOf(err)
 	}
-	secret, next, err := s.book.SignIn(entered, token.From, token.Kept)
+	secret, next, err := s.book.SignIn(entered, token.From, v.from, token.Kept)
 	if err != nil {
 		return team.Welcome{}, refusalOf(err)
 	}
@@ -337,17 +355,5 @@ func (g *guest) AccountsHere() []team.Here {
 	return out
 }
 
-// maxAsked is how much of the record is given at once.
-const maxAsked = 1000
-
 // Record is who did what, the newest first.
-func (g *guest) Record(q team.RecordQuestion) ([]Done, error) {
-	text := strings.ToLower(q.Text)
-	return g.v.s.record.Newest(min(max(cmp.Or(q.Most, 200), 1), maxAsked), func(d Done) bool {
-		if q.Who != "" && d.Who != q.Who {
-			return false
-		}
-		return text == "" || slices.Contains(q.Did, d.What) ||
-			strings.Contains(strings.ToLower(strings.Join([]string{d.Who, d.From, d.About, d.Error}, "\n")), text)
-	})
-}
+func (g *guest) Record(q team.RecordQuestion) ([]Done, error) { return g.v.s.record.Newest(q) }

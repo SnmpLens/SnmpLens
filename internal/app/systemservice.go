@@ -180,11 +180,12 @@ func (a *App) stopLink() {
 // newLocalEngine makes the supervision the window runs on its own directory.
 func (a *App) newLocalEngine() *engine.Engine {
 	o := engine.Options{
-		DataDir: a.dataDir,
-		Secrets: a.secrets,
-		Config:  a.serviceCfg,
-		Emitter: windowEmitter{a},
-		Version: a.GetAppVersion(),
+		DataDir:  a.dataDir,
+		Database: a.db,
+		Secrets:  a.secrets,
+		Config:   a.serviceCfg,
+		Emitter:  windowEmitter{a},
+		Version:  a.GetAppVersion(),
 
 		Programs: a.programs,
 	}

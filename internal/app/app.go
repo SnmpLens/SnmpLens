@@ -12,6 +12,7 @@ import (
 	"SnmpLens/internal/engine"
 	"SnmpLens/internal/remote"
 	"SnmpLens/internal/team"
+	"SnmpLens/pkg/database"
 	"SnmpLens/pkg/mib"
 	"SnmpLens/pkg/network"
 	"SnmpLens/pkg/secrets"
@@ -69,6 +70,8 @@ type App struct {
 	// there.
 	dialServer func(ctx context.Context, address string) (net.Conn, error)
 	secrets    secrets.Store
+	// db is a server's database, nil in a window.
+	db *database.DB
 	// names holds the addresses the targets a dashboard shows the events of
 	// have (dashboards.go).
 	names hostNames
@@ -177,12 +180,14 @@ func (a *App) startup(ctx context.Context, desk Desktop) {
 	// The secret store, INDEPENDENT of the database: a corrupt monitoring.db
 	// must not lock anyone out of their own community string. The engine
 	// shares it — two stores over one file would each write the whole of it.
-	if store, err := secrets.Open(a.dataDir); err != nil {
-		log.Printf("WARNING: secret storage unavailable, stored credentials cannot be read: %v", err)
-	} else {
-		a.secrets = store
-		log.Printf("Secret storage backend: %s", store.Backend())
+	if a.secrets == nil {
+		if store, err := secrets.Open(a.dataDir); err != nil {
+			log.Printf("WARNING: secret storage unavailable, stored credentials cannot be read: %v", err)
+		} else {
+			a.secrets = store
+		}
 	}
+	log.Printf("Secret storage backend: %s", a.SecretsBackend())
 
 	// The simulated devices are read, and those set to start with the
 	// application are started — after the secret store, which holds their

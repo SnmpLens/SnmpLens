@@ -45,7 +45,7 @@ type TeamServer struct {
 	// working are the goroutines Stop ends.
 	working sync.WaitGroup
 	// Held gives the groups each account that is held to some is held to.
-	Held func() [][]string
+	Held func() ([][]string, error)
 
 	mu sync.Mutex
 	// sessions has the targets of each monitoring session, which never change.
@@ -887,8 +887,12 @@ func (x *Answerer) TeamChange(key string, edits []team.Edit) (int, error) {
 		if is, err = t.names.kept(was, is); err != nil {
 			return 0, err
 		}
-		if p.Role != accounts.Admin && t.changesSight(was, is) {
-			return 0, team.HeldGroup
+		if p.Role != accounts.Admin {
+			if changes, err := t.changesSight(was, is); err != nil {
+				return 0, err
+			} else if changes {
+				return 0, team.HeldGroup
+			}
 		}
 	}
 	// What everybody reads from then on is read here first.

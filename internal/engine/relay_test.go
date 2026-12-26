@@ -268,7 +268,8 @@ func TestATrapDestinationKeepsItsCredentials(t *testing.T) {
 	if saved, err = eng.NotifySaveSink(saved); err != nil {
 		t.Fatal(err)
 	}
-	if got := notify.ReadTrapSecret(eng.sinkSecret(saved.ID)); got != (notify.TrapSecret{AuthPass: "AUTH-PASSPHRASE", PrivPass: "NEW-PASSPHRASE"}) {
+	held, err := eng.sinkSecret(saved.ID)
+	if got := notify.ReadTrapSecret(held); err != nil || got != (notify.TrapSecret{AuthPass: "AUTH-PASSPHRASE", PrivPass: "NEW-PASSPHRASE"}) {
 		t.Errorf("kept %+v", got)
 	}
 

@@ -3,6 +3,7 @@ package accounts
 import (
 	_ "embed"
 	"errors"
+	"time"
 
 	"SnmpLens/pkg/database"
 )
@@ -82,18 +83,33 @@ var Part = database.Part{Name: "accounts", Steps: []database.Step{
 		ALTER TABLE account_factors ADD COLUMN handle <bytes>;
 		ALTER TABLE account_factors ADD COLUMN public_key <bytes>;
 		CREATE UNIQUE INDEX account_factors_by ON account_factors (handle);`},
+	{Name: "the accounts of a directory", SQL: `
+		-- source is '' for an account of this server. Of one that a directory has: what it never
+		-- changes of them, what people call them, what changes with their password there, and when
+		-- it last answered for them.
+		ALTER TABLE accounts ADD COLUMN source TEXT NOT NULL DEFAULT '';
+		ALTER TABLE accounts ADD COLUMN outside_id TEXT;
+		ALTER TABLE accounts ADD COLUMN called TEXT NOT NULL DEFAULT '';
+		ALTER TABLE accounts ADD COLUMN stamp TEXT NOT NULL DEFAULT '';
+		ALTER TABLE accounts ADD COLUMN confirmed_at <time>;
+		CREATE UNIQUE INDEX accounts_by_outside ON accounts (outside_id);`},
 }}
 
 // load reads the accounts, in the order of their names.
 func load(db database.Querier) ([]Account, error) {
 	list, place := []Account{}, map[string]int{}
-	rows, err := db.Query(`SELECT name, role, writes, mibs, agent, disabled, COALESCE(password, ''), COALESCE(password_at, made_at), given, made_at FROM accounts ORDER BY name`)
+	rows, err := db.Query(`SELECT name, role, writes, mibs, agent, disabled, COALESCE(password, ''), COALESCE(password_at, made_at), given, made_at,
+		source, COALESCE(outside_id, ''), called, stamp, COALESCE(confirmed_at, made_at) FROM accounts ORDER BY name`)
 	if err != nil {
 		return nil, err
 	}
 	for rows.Next() {
 		var a Account
-		err = errors.Join(err, rows.Scan(&a.Name, &a.Role, &a.Writes, &a.Mibs, &a.Agent, &a.Disabled, &a.password, database.Time(&a.PasswordAt), &a.Given, database.Time(&a.Made)))
+		err = errors.Join(err, rows.Scan(&a.Name, &a.Role, &a.Writes, &a.Mibs, &a.Agent, &a.Disabled, &a.password, database.Time(&a.PasswordAt), &a.Given, database.Time(&a.Made),
+			&a.Source, &a.outside, &a.Called, &a.stamp, database.Time(&a.Confirmed)))
+		if a.Source == "" {
+			a.Confirmed = time.Time{}
+		}
 		place[a.Name] = len(list)
 		list = append(list, a)
 	}

@@ -3,6 +3,7 @@ package accounts
 import (
 	"crypto/sha256"
 	"errors"
+	"slices"
 	"time"
 
 	"SnmpLens/pkg/database"
@@ -72,6 +73,16 @@ func (b *Book) LetsIn(name, key, code string) error {
 		return ErrBadInvite
 	}
 	return nil
+}
+
+// LetsAny says why the computer of this key may be nobody's, before anybody is asked who has
+// the name they give: LetsIn is asked once that is known.
+func (b *Book) LetsAny(key, code string) error {
+	list, rules, err := b.asOfNow()
+	if err != nil || !rules.Known || code != "" || slices.ContainsFunc(list, func(a Account) bool { return a.Knows(key) }) {
+		return err
+	}
+	return ErrNotKnown
 }
 
 // letIn uses a code, of a computer that is not known yet, in what signs it in.

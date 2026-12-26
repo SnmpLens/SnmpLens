@@ -79,11 +79,17 @@ const (
 	didAddFactor = "factor.add"
 	didRecover   = "factor.recover"
 	didOpen      = "window.open"
-	didBackup    = "server.backup"
-	didRestore   = "server.restore"
-	didDatabase  = "server.database"
-	didKey       = "server.key"
-	didForget    = "server.forget"
+	// Somebody of the directory whose account is made, who is called something else there now,
+	// who may do something else since their groups say so, and whom it no longer answers for.
+	didArrive   = "account.arrive"
+	didRename   = "account.rename"
+	didFollow   = "account.follow"
+	didLeave    = "account.leave"
+	didBackup   = "server.backup"
+	didRestore  = "server.restore"
+	didDatabase = "server.database"
+	didKey      = "server.key"
+	didForget   = "server.forget"
 	// An AI agent that is let in, that comes from another place than it was last seen at,
 	// and what it asks.
 	didAgentOn   = "agent.on"
@@ -226,6 +232,11 @@ var rights = map[string]right{
 	"AccountForget":      {least: admin, did: didForgetComputer, about: aboutComputer},
 	"SetSignInRules":     {least: admin, did: "server.signIn", about: aboutRules, sure: true},
 	"Record":             {least: admin},
+	"Directory":          {least: admin},
+	"SetDirectory":       {least: admin, did: "directory.change", about: aboutDirectory, sure: true},
+	"TryDirectory":       {least: admin, did: "directory.try", about: aboutDirectory, sure: true},
+	"DirectoryGroups":    {least: admin, did: "directory.try", about: aboutDirectory, sure: true},
+	"AccountFrom":        {least: admin, did: "account.from", about: given(0), sure: true},
 }
 
 // refused are the methods of the supervision that no window calls: what is written in

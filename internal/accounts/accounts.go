@@ -1,6 +1,6 @@
 // Package accounts is who may use a SnmpLens server (design/server.md): a name,
 // what they may do, a password kept as Argon2id leaves it, and the computers that stay
-// signed in. A directory (LDAP, OpenID Connect) will answer the same question; an
+// signed in. A directory may say who they are in place of the password (directory.go); an
 // account kept here is what works when it does not.
 package accounts
 
@@ -89,6 +89,13 @@ type Account struct {
 	// down are left.
 	Factors  []Factor `json:"factors,omitempty"`
 	Recovery int      `json:"recovery,omitempty"`
+	// Source is who says that they are who they say, "" for the password kept here, Called what
+	// people call them there, and Confirmed when it last answered for them.
+	Source    string    `json:"source,omitempty"`
+	Called    string    `json:"called,omitempty"`
+	Confirmed time.Time `json:"confirmed,omitzero"`
+	// outside is what never changes of them there, and stamp what changes with their password.
+	outside, stamp string
 }
 
 // Token is a computer that stays signed in: what it shows is never kept, only
@@ -135,7 +142,7 @@ func (a Account) Scoped() bool { return a.Role != Admin && len(a.Groups) > 0 }
 // in for has changed.
 func (a Account) SameRights(b Account) bool {
 	return a.Name == b.Name && a.Role == b.Role && a.Writes == b.Writes && a.Mibs == b.Mibs && a.Agent == b.Agent && a.Disabled == b.Disabled &&
-		slices.Equal(a.Groups, b.Groups) && a.password == b.password
+		slices.Equal(a.Groups, b.Groups) && a.password == b.password && a.Source == b.Source && a.outside == b.outside
 }
 
 // Like is a, by the password and with the tokens of b: what it may do now, while its
@@ -143,6 +150,11 @@ func (a Account) SameRights(b Account) bool {
 func (a Account) Like(b Account) Account {
 	a.password, a.Tokens = b.password, b.Tokens
 	return a
+}
+
+// SignedIn says that a computer of theirs may come back without a password.
+func (a Account) SignedIn(now time.Time) bool {
+	return !a.Disabled && slices.ContainsFunc(a.Tokens, func(t Token) bool { return now.Before(t.Until) })
 }
 
 // Holds says the token of this ID still lets the account in.
@@ -165,7 +177,9 @@ type Book struct {
 	mu    sync.Mutex
 	list  []Account
 	rules Rules
-	read  time.Time
+	// company is the directory people may be of.
+	company Directory
+	read    time.Time
 	// nobodies are the wrong tries of names nobody has.
 	nobodies map[string]Lock
 }
@@ -217,7 +231,11 @@ func (b *Book) reread() error {
 	if err != nil {
 		return err
 	}
-	b.list, b.rules, b.read = list, rules, time.Now()
+	company, err := directoryIn(b.db.ItsValues())
+	if err != nil {
+		return err
+	}
+	b.list, b.rules, b.company, b.read = list, rules, company, time.Now()
 	return nil
 }
 
@@ -242,7 +260,7 @@ func (b *Book) change(do func(*database.Tx) error) error {
 func (b *Book) changeOne(name string, do func(*database.Tx, Account) error) error {
 	return b.change(func(tx *database.Tx) error {
 		a := Account{Name: strings.ToLower(name)}
-		err := tx.QueryRow(`SELECT role, disabled, COALESCE(password, '') FROM accounts WHERE name = ?`, a.Name).Scan(&a.Role, &a.Disabled, &a.password)
+		err := tx.QueryRow(`SELECT role, disabled, COALESCE(password, ''), source, COALESCE(outside_id, '') FROM accounts WHERE name = ?`, a.Name).Scan(&a.Role, &a.Disabled, &a.password, &a.Source, &a.outside)
 		if errors.Is(err, sql.ErrNoRows) {
 			return ErrNobody
 		}
@@ -253,10 +271,11 @@ func (b *Book) changeOne(name string, do func(*database.Tx, Account) error) erro
 	})
 }
 
-// keepsAdmin is do, unless it leaves nobody who can let the others in.
+// keepsAdmin is do, unless it leaves nobody who can let the others in: nobody of this server,
+// since a directory may be away.
 func keepsAdmin(tx *database.Tx, do func() error) error {
 	count := func() (n int, err error) {
-		err = tx.QueryRow(`SELECT COUNT(*) FROM accounts WHERE role = ? AND NOT disabled`, Admin).Scan(&n)
+		err = tx.QueryRow(`SELECT COUNT(*) FROM accounts WHERE role = ? AND NOT disabled AND source = ''`, Admin).Scan(&n)
 		return n, err
 	}
 	was, err := count()
@@ -380,24 +399,37 @@ func (b *Book) ChangeRights(name string, change func(Rights) (Rights, error)) er
 		if err := checkRole(r.Role); err != nil {
 			return err
 		}
-		return keepsAdmin(tx, func() error {
-			if _, err := tx.Exec(`UPDATE accounts SET role = ?, writes = ?, mibs = ?, agent = ?, disabled = ? WHERE name = ?`, r.Role, r.Writes, r.Mibs, r.Agent, r.Disabled, a.Name); err != nil {
-				return err
-			}
-			if r.Disabled {
-				if err := signOut(tx, a.Name); err != nil {
-					return err
-				}
-			}
-			if !r.Agent {
-				// Given back one day, it is for the person to switch on again.
-				if _, err := tx.Exec(`DELETE FROM account_tokens WHERE account = ? AND agent`, a.Name); err != nil {
-					return err
-				}
-			}
-			return hold(tx, a.Name, r.Groups)
-		})
+		was := list[at(list, a.Name)]
+		if a.Source != "" && !r.sameBut(was.Rights()) {
+			return ErrElsewhere
+		}
+		return keepsAdmin(tx, func() error { return setRights(tx, was, r) })
 	})
+}
+
+// setRights writes what a person may do from now on.
+func setRights(tx *database.Tx, a Account, r Rights) error {
+	if _, err := tx.Exec(`UPDATE accounts SET role = ?, writes = ?, mibs = ?, agent = ?, disabled = ? WHERE name = ?`, r.Role, r.Writes, r.Mibs, r.Agent, r.Disabled, a.Name); err != nil {
+		return err
+	}
+	rules, err := rulesIn(tx.Values())
+	if err != nil {
+		return err
+	}
+	// One who is an administrator from now on may be asked for a second factor by it.
+	is := a
+	if is.Role = r.Role; r.Disabled || is.Lacks(rules) && !a.Lacks(rules) {
+		if err := signOut(tx, a.Name); err != nil {
+			return err
+		}
+	}
+	if !r.Agent {
+		// Given back one day, it is for the person to switch on again.
+		if _, err := tx.Exec(`DELETE FROM account_tokens WHERE account = ? AND agent`, a.Name); err != nil {
+			return err
+		}
+	}
+	return hold(tx, a.Name, r.Groups)
 }
 
 func signOut(tx *database.Tx, name string) error {
@@ -443,13 +475,21 @@ func (b *Book) newPassword(name, password string, given bool) error {
 		return err
 	}
 	kept := keep(password)
-	return b.changeOne(name, func(tx *database.Tx, a Account) error { return b.setPassword(tx, a, kept, given) })
+	return b.changeOne(name, func(tx *database.Tx, a Account) error {
+		if a.Source != "" {
+			return ErrElsewhere
+		}
+		return b.setPassword(tx, a, kept, given)
+	})
 }
 
 // ChangePassword is SetPassword by whoever has just entered as a: refused when the
 // password has been changed since, which is somebody else's doing, and when it is one of
 // their last ones. It gives the account with the one it has now.
 func (b *Book) ChangePassword(a Account, password string) (Account, error) {
+	if a.Source != "" {
+		return Account{}, ErrElsewhere
+	}
 	if err := b.checkPassword(password, a.Name); err != nil {
 		return Account{}, err
 	}
@@ -496,6 +536,8 @@ func (b *Book) passwordsOf(a Account) ([]string, error) {
 // when they have not.
 func (a Account) Due(password string, r Rules, now time.Time) string {
 	switch {
+	case a.Source != "":
+		return "" // it is held to what the directory asks of it
 	case a.Given:
 		return DueGiven
 	case r.Of.Has(a) && !now.Before(a.PasswordAt.Add(time.Duration(r.Expires)*24*time.Hour)):
@@ -517,10 +559,17 @@ const (
 func (b *Book) Remove(name string) error {
 	return b.changeOne(name, func(tx *database.Tx, a Account) error {
 		return keepsAdmin(tx, func() error {
-			_, err := tx.Exec(`DELETE FROM accounts WHERE name = ?`, a.Name)
-			return err
+			return remove(tx, a.Name)
 		})
 	})
+}
+
+func remove(tx *database.Tx, name string) error {
+	if err := removeFactors(tx, `account = ?`, name); err != nil {
+		return err
+	}
+	_, err := tx.Exec(`DELETE FROM accounts WHERE name = ?`, name)
+	return err
 }
 
 // lane is where passwords wait to be worked out, two at a time. No more than most are in it:
@@ -571,8 +620,10 @@ func (b *Book) enter(waits *lane, name, password string) (Account, error) {
 		return Account{}, err
 	}
 	a, i := Account{password: nobodys}, at(list, strings.ToLower(name))
-	if i >= 0 {
+	if i >= 0 && list[i].Source == "" {
 		a = list[i]
+	} else {
+		i = -1 // or a directory has them, which is asked elsewhere
 	}
 	if len(password) > maxPassword {
 		return Account{}, ErrRefused
@@ -631,8 +682,14 @@ func (b *Book) signIn(a Account, c Computer, as Token, invite string) (token str
 		if is.Disabled {
 			return ErrDisabled
 		}
-		if is.password != a.password {
+		if is.password != a.password || is.outside != a.outside {
 			return ErrRefused
+		}
+		if is.Source != "" {
+			// It may have been switched off while they answered what else is asked.
+			if d, err := directoryIn(tx.Values()); err != nil || !d.On {
+				return cmp.Or(err, ErrRefused)
+			}
 		}
 		if err := letIn(tx, a.Name, c.Key, invite, now); err != nil {
 			return err

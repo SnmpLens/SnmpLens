@@ -12,6 +12,7 @@ import (
 	"SnmpLens/internal/engine"
 	"SnmpLens/internal/remote"
 	"SnmpLens/internal/team"
+	"SnmpLens/pkg/directory"
 )
 
 // maxNameShown bounds what is written down of a name nobody has.
@@ -24,7 +25,7 @@ func (s *Server) enter(raw json.RawMessage, from string, on net.Conn) (remote.Gu
 		return remote.Guest{}, errors.New("this does not say who is there")
 	}
 	v := &visit{s: s, from: from, key: team.ComputerOf(on), shown: certificateOf(on), since: time.Now(), leave: func() {}}
-	name := strings.ToLower(l.User)
+	name := strings.ToLower(strings.TrimSpace(l.User))
 	refuse := func(err error) (remote.Guest, error) {
 		s.record.TurnedAway(Done{Who: shortened(name, maxNameShown), From: from, What: didSignIn, Error: err.Error(), Code: engine.CodeOf(err)})
 		return remote.Guest{}, refusalOf(err)
@@ -51,12 +52,7 @@ func (s *Server) enter(raw json.RawMessage, from string, on net.Conn) (remote.Gu
 		}
 	} else {
 		var news bool
-		if news, err = s.letsIn(name, l.Invite, from, v.key); err != nil && !news {
-			return remote.Guest{}, refusalOf(err)
-		} else if err != nil {
-			return refuse(err)
-		}
-		if v.account, news, err = s.looks(name, l.Password, from, v.key); err != nil && !news {
+		if v.account, news, err = s.looks(name, l.Password, l.Invite, from, v.key); err != nil && !news {
 			return remote.Guest{}, refusalOf(err)
 		}
 		if err == nil && l.Team == team.Number {
@@ -191,17 +187,36 @@ func (s *Server) letsIn(name, invite, from, key string) (news bool, err error) {
 }
 
 // looks is the account of name, when the password is theirs, tried from an address by the
-// computer of this key. news says that an error is worth writing down: what is tried while an
-// account is locked, or an address waits, is not.
-func (s *Server) looks(name, password, from, key string) (a accounts.Account, news bool, err error) {
-	look := s.book.Enter
-	if is, _ := s.book.Get(name); !is.Knows(key) {
+// computer of this key, which may bring a code to be let in by. news says that an error is
+// worth writing down: what is tried while an account is locked, or an address waits, is not.
+func (s *Server) looks(name, password, invite, from, key string) (a accounts.Account, news bool, err error) {
+	d, err := s.book.Directory()
+	if err != nil {
+		return a, true, err
+	}
+	is, err := s.book.Get(name)
+	if err != nil && d.On {
+		is, _ = s.book.Get(d.NameOf(name))
+	}
+	there := d.On && (is.Name == "" || is.Source != "")
+	if !there {
+		if news, err := s.letsIn(name, invite, from, key); err != nil {
+			return a, news, err
+		}
+	}
+	look, known := s.book.Enter, is.Knows(key)
+	if !known {
 		look = s.book.EnterStranger
 		ok, news := s.guard.allows(from)
 		if !ok {
 			return a, news, team.TooMany
 		}
-		defer func() { s.guard.looked(from, name, errors.Is(err, accounts.ErrRefused)) }()
+		defer func() {
+			s.guard.looked(from, name, errors.Is(err, accounts.ErrRefused) || errors.Is(err, accounts.ErrBadInvite))
+		}()
+	}
+	if there {
+		return s.looksThere(d, name, password, invite, from, key, known)
 	}
 	try, err := s.book.Try(name, key)
 	if err != nil {
@@ -250,6 +265,19 @@ func refusalOf(err error) error {
 		return team.WrongKey
 	case errors.Is(err, team.TooMany), errors.Is(err, team.TooLate):
 		return err
+	case errors.Is(err, errNoDirectory):
+		return team.DirectoryAway
+	case errors.Is(err, accounts.ErrNoGroup):
+		return team.NoGroup
+	case errors.Is(err, accounts.ErrElsewhere):
+		return team.Elsewhere
+	}
+	var closed *directory.ClosedError
+	if errors.As(err, &closed) {
+		if closed.Why == directory.Password {
+			return team.PasswordThere
+		}
+		return team.ClosedThere
 	}
 	var weak *accounts.WeakError
 	if errors.As(err, &weak) {

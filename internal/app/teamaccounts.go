@@ -177,6 +177,46 @@ func (l *Lifecycle) SetSignInRules(was, is accounts.Rules) error {
 	return l.askTeam("SetSignInRules", []any{changes})
 }
 
+// TeamDirectory is the directory the server asks who people are, and how it goes with it.
+func (l *Lifecycle) TeamDirectory() (d team.DirectoryNow, err error) {
+	err = l.askTeam("Directory", nil, &d)
+	return d, err
+}
+
+// SetTeamDirectory changes it, was being what it was when it was opened. The password of the
+// account that reads it is "" for the one there is.
+func (l *Lifecycle) SetTeamDirectory(was, is accounts.Directory, password string) error {
+	changes, err := team.Changes(was, is, "addresses", "gives")
+	if err != nil || len(changes) == 0 && password == "" {
+		return err
+	}
+	return l.askTeam("SetDirectory", []any{changes, password})
+}
+
+// TryTeamDirectory asks the directory as it would be, and who has a name when one is given.
+func (l *Lifecycle) TryTeamDirectory(was, is accounts.Directory, password, name string) (t team.DirectoryTrial, err error) {
+	changes, err := team.Changes(was, is, "addresses", "gives")
+	if err == nil {
+		err = l.askTeam("TryDirectory", []any{changes, password, name}, &t)
+	}
+	return t, err
+}
+
+// TeamDirectoryGroups are its groups whose name has some text in it.
+func (l *Lifecycle) TeamDirectoryGroups(was, is accounts.Directory, password, text string) (g team.DirectoryGroups, err error) {
+	changes, err := team.Changes(was, is, "addresses", "gives")
+	if err == nil {
+		err = l.askTeam("DirectoryGroups", []any{changes, password, text}, &g)
+	}
+	return g, err
+}
+
+// AccountFrom makes the account of somebody of the directory before they come.
+func (l *Lifecycle) AccountFrom(name string) (a accounts.Account, err error) {
+	err = l.askTeam("AccountFrom", []any{name}, &a)
+	return a, err
+}
+
 // AccountsHere are the windows that are connected now.
 func (l *Lifecycle) AccountsHere() (list []team.Here, err error) {
 	err = l.askTeam("AccountsHere", nil, &list)

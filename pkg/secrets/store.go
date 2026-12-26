@@ -130,6 +130,9 @@ func ServerAgentRef() string { return "server/local/agent" }
 // FactorRef is what a second factor of somebody who comes to a server is worked out by.
 func FactorRef(id string) string { return "account/factor/" + id }
 
+// DirectoryRef is the password of the account a server reads its directory with.
+func DirectoryRef() string { return "server/directory/reader" }
+
 // SettingsKeyRef is the key the renderer's settings blob is sealed with.
 //
 // The KEY lives here rather than the credentials themselves — the credentials

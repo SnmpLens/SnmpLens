@@ -1,6 +1,7 @@
 number 1
 call AccountAdd(string, string, accounts.Rights)
 call AccountForget(string, string)
+call AccountFrom(string) accounts.Account
 call AccountInvite(string) team.Invite
 call AccountRemove(string)
 call AccountSetPassword(string, string)
@@ -25,6 +26,8 @@ call DeviceRecord(team.DeviceQuestion, [string]) each [snmp.WirePDU]
 call DeviceRows(team.DeviceQuestion, [string], string, int) team.DevicePart
 call DeviceSet(team.DeviceQuestion, team.DeviceWrite) team.DeviceAnswer
 call DeviceTrace(string) each network.TracerouteHop
+call Directory() team.DirectoryNow
+call DirectoryGroups([team.Edit], string, string) team.DirectoryGroups
 call EventsAck([string])
 call EventsAckAll(events.Filter)
 call EventsClear()
@@ -76,6 +79,7 @@ call Prove(team.Answer)
 call RecentHistory(int) [{any}]
 call Record(team.RecordQuestion) [team.Done]
 call SaveHistoryEntry({any})
+call SetDirectory([team.Edit], string)
 call SetSignInRules([team.Edit])
 call SignInRules() accounts.Rules
 call SignOut()
@@ -116,11 +120,14 @@ call TeamWake(string, string) [string]
 call Touched() int
 call TrapListenerEngineID() string
 call TrapListenerRunning() bool
+call TryDirectory([team.Edit], string, string) team.DirectoryTrial
 event event:new events.Event
 event monitor:overrun monitor.Overrun
 event team:edited team.Edited
 field accounts.Account.agent bool
+field accounts.Account.called string
 field accounts.Account.computers [accounts.Computer]
+field accounts.Account.confirmed time.Time
 field accounts.Account.disabled bool
 field accounts.Account.factors [accounts.Factor]
 field accounts.Account.given bool
@@ -129,10 +136,13 @@ field accounts.Account.locks [accounts.Lock]
 field accounts.Account.made time.Time
 field accounts.Account.mibs bool
 field accounts.Account.name string
+field accounts.Account.outside is not sent
 field accounts.Account.password is not sent
 field accounts.Account.passwordAt time.Time
 field accounts.Account.recovery int
 field accounts.Account.role string
+field accounts.Account.source string
+field accounts.Account.stamp is not sent
 field accounts.Account.tokens [accounts.Token]
 field accounts.Account.writes bool
 field accounts.Computer.key string
@@ -148,6 +158,10 @@ field accounts.Factor.name string
 field accounts.Factor.public is not sent
 field accounts.Factor.seen time.Time
 field accounts.Factor.used is not sent
+field accounts.Gift.dn string
+field accounts.Gift.group string
+field accounts.Gift.name string
+field accounts.Gift.rights accounts.Rights
 field accounts.Lock.failed int
 field accounts.Lock.key string
 field accounts.Lock.last time.Time
@@ -254,6 +268,15 @@ field calc.Value.formula string
 field calc.Value.key string
 field calc.Value.name string
 field calc.Value.unit string
+field directory.Group.about string
+field directory.Group.dn string
+field directory.Group.id string
+field directory.Group.name string
+field directory.Group.sid is not sent
+field directory.Root.base string
+field directory.Root.kind string
+field directory.Root.locks int
+field directory.Root.vendor string
 field engine.Board.by string
 field engine.Board.calcs [calc.Value]
 field engine.Board.intervalMs int
@@ -819,6 +842,27 @@ field team.DeviceValues.errors {string}
 field team.DeviceValues.results {snmp.Wire}
 field team.DeviceValues.tookMs int
 field team.DeviceWrite.vars [snmp.SetVar]
+field team.DirectoryGroups.list [directory.Group]
+field team.DirectoryGroups.more bool
+field team.DirectoryNow.addresses [string]
+field team.DirectoryNow.asked time.Time
+field team.DirectoryNow.authorities string
+field team.DirectoryNow.base string
+field team.DirectoryNow.by string
+field team.DirectoryNow.failed time.Time
+field team.DirectoryNow.gives [accounts.Gift]
+field team.DirectoryNow.kind string
+field team.DirectoryNow.login string
+field team.DirectoryNow.on bool
+field team.DirectoryNow.only string
+field team.DirectoryNow.password bool
+field team.DirectoryNow.reader string
+field team.DirectoryNow.startTls bool
+field team.DirectoryNow.why string
+field team.DirectoryTrial.by string
+field team.DirectoryTrial.certificate team.ShownCertificate
+field team.DirectoryTrial.is directory.Root
+field team.DirectoryTrial.somebody team.Somebody
 field team.Documents.docs {string}
 field team.Documents.version int
 field team.Done.about string
@@ -868,6 +912,23 @@ field team.ScanNews.found [ipscan.Host]
 field team.ScanNews.total int
 field team.SessionCurves.curves [team.Curve]
 field team.SessionCurves.id string
+field team.ShownCertificate.at string
+field team.ShownCertificate.fingerprint string
+field team.ShownCertificate.issuer string
+field team.ShownCertificate.pem string
+field team.ShownCertificate.subject string
+field team.ShownCertificate.until time.Time
+field team.Somebody.Stamp is not sent
+field team.Somebody.called string
+field team.Somebody.closed string
+field team.Somebody.dn string
+field team.Somebody.groups [string]
+field team.Somebody.id string
+field team.Somebody.name string
+field team.Somebody.ours bool
+field team.Somebody.primary is not sent
+field team.Somebody.rights accounts.Rights
+field team.Somebody.sid is not sent
 field team.Welcome.Shown is not sent
 field team.Welcome.agent bool
 field team.Welcome.computer string

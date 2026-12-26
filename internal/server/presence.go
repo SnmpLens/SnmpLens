@@ -170,7 +170,7 @@ func (g *guest) Prove(a team.Answer) error {
 // again looks at what somebody who is signed in gives once more, all of it or the password
 // alone. signed is what their security key was to sign, nil for nothing.
 func (s *Server) again(name string, a team.Answer, signed []byte, from, key string, all bool) (accounts.Account, error) {
-	account, _, err := s.looks(name, a.Again, from, key)
+	account, _, err := s.looks(name, a.Again, "", from, key)
 	if err != nil || !all || len(account.Factors) == 0 {
 		return account, err
 	}

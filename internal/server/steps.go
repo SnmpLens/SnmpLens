@@ -173,6 +173,8 @@ func (s *Server) goesOn(e *entering, wrong error) error {
 	case wrongFactor(wrong), errors.Is(wrong, accounts.ErrRefused) && e.again:
 		s.wrong(e.account.Name, e.computer.Place, wrong)
 		no = refusalOf(wrong).(*team.Refusal)
+	case errors.Is(wrong, errNoDirectory) && e.again:
+		no = team.DirectoryAway // they are who they were, and may ask again
 	default:
 		return wrong
 	}

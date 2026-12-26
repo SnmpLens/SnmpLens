@@ -3,6 +3,7 @@ package team
 import (
 	"cmp"
 	"encoding/json"
+	"maps"
 	"reflect"
 	"strings"
 )
@@ -69,6 +70,10 @@ func spelled(v reflect.Value) (any, error) {
 			is, err := spelled(v.Field(i))
 			if err != nil {
 				return nil, err
+			}
+			if in, ok := is.(map[string]any); ok && f.Anonymous && name == "" {
+				maps.Copy(out, in) // as JSON has them
+				continue
 			}
 			out[cmp.Or(name, f.Name)] = is
 		}

@@ -58,6 +58,7 @@ type Server struct {
 	guard     *guard
 	steps     *steps
 	presences *presences
+	company   *company
 	record    *Record
 	library   *library.Library
 	life      *app.Lifecycle
@@ -93,7 +94,7 @@ func Start(o Options) (_ *Server, err error) {
 	if err := os.Chmod(o.Dir, 0o700); err != nil {
 		log.Printf("server: others who use this computer may read %s: %v", o.Dir, err)
 	}
-	s := &Server{version: o.Version, guard: newGuard(), steps: newSteps(), presences: &presences{of: map[string]*presence{}}, lost: make(chan struct{}), stop: make(chan struct{}), visits: map[*visit]struct{}{}, few: map[string]chan struct{}{}}
+	s := &Server{version: o.Version, guard: newGuard(), steps: newSteps(), company: newCompany(), presences: &presences{of: map[string]*presence{}}, lost: make(chan struct{}), stop: make(chan struct{}), visits: map[*visit]struct{}{}, few: map[string]chan struct{}{}}
 	var undo []func()
 	defer func() {
 		if err != nil {
@@ -146,6 +147,7 @@ func Start(o Options) (_ *Server, err error) {
 		}
 	})
 	s.working.Go(s.check)
+	s.working.Go(s.follows)
 	return s, nil
 }
 

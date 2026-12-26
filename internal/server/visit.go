@@ -54,7 +54,7 @@ func (s *Server) fewOf(name string, agent bool) chan struct{} {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if agent {
-		name += " agent" // which no account is called
+		name += "\x00agent" // which no account is called
 	}
 	if s.few[name] == nil {
 		s.few[name] = make(chan struct{}, fewAtOnce)
@@ -124,6 +124,8 @@ func problemOf(err error) error {
 		return team.NoFactor
 	case errors.Is(err, accounts.ErrNeeded):
 		return team.Needed
+	case errors.Is(err, accounts.ErrElsewhere):
+		return team.Elsewhere
 	}
 	return err
 }
@@ -311,6 +313,9 @@ func (g *guest) SignOut() error {
 // signs them out everywhere else, and gives what brings this window back.
 func (g *guest) OwnPassword(was, is string) (team.Welcome, error) {
 	v, s := g.v, g.v.s
+	if own, err := g.Own(); err != nil || own.Source != "" {
+		return team.Welcome{}, cmp.Or(err, error(team.Elsewhere))
+	}
 	rules, err := s.book.Rules()
 	if err == nil {
 		// Before the one they had is looked at, which counts for a try.
@@ -331,7 +336,7 @@ func (g *guest) OwnPassword(was, is string) (team.Welcome, error) {
 		defer v.mu.Unlock()
 		v.account, v.token, v.changing = account, token, false
 	}()
-	entered, _, err := s.looks(account.Name, was, v.from, v.key)
+	entered, _, err := s.looks(account.Name, was, "", v.from, v.key)
 	if err == nil {
 		err = s.book.Proved(entered, v.key)
 	}
@@ -471,7 +476,6 @@ func (g *guest) AccountSetPassword(name, password string) error {
 	return problemOf(g.v.s.book.GivePassword(name, password))
 }
 
-// AccountUnlock opens an account to whoever was locked out of it.
 // AccountInvite makes a code that lets one more computer of somebody in, and AccountUnfactor
 // takes away the second factors of somebody who lost them.
 func (g *guest) AccountInvite(name string) (team.Invite, error) {
@@ -483,6 +487,7 @@ func (g *guest) AccountUnfactor(name string) error {
 	return problemOf(g.v.s.book.RemoveFactors(name))
 }
 
+// AccountUnlock opens an account to whoever was locked out of it.
 func (g *guest) AccountUnlock(name string) error { return problemOf(g.v.s.book.Unlock(name)) }
 
 // AccountForget has a computer of somebody be one they never came from.

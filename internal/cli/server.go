@@ -81,6 +81,14 @@ Usage:
                                      they are, or take it away from somebody who
                                      lost it, and sign them out everywhere
   SnmpLens server user remove NAME   take an account away
+  SnmpLens server directory          say which directory of a company says who
+                                     people are, and what its groups give. It is
+                                     set in the window of an administrator, in
+                                     Settings > Server > Directory
+  SnmpLens server directory check [NAME]
+                                     ask it, and who NAME is there
+  SnmpLens server directory off      have nobody come in by it, and sign out
+                                     whoever did
   SnmpLens server mib list           say which MIBs everybody has
   SnmpLens server mib add PATH...    give them MIBs: files, folders with all
                                      that is under them, ZIP archives. The
@@ -167,30 +175,33 @@ var serverCommands = map[string]struct {
 	about string
 	do    func(*serverCommand, string) error
 }{
-	"":              {[]string{"listen", "demo", "password-stdin"}, "", (*serverCommand).serve},
-	"install":       {[]string{"listen", "restore", "password-stdin"}, "", (*serverCommand).install},
-	"uninstall":     {[]string{"purge"}, "", (*serverCommand).uninstall},
-	"check":         {nil, "", (*serverCommand).check},
-	"fingerprint":   {nil, "", (*serverCommand).fingerprint},
-	"user list":     {nil, "", withPeople((*serverCommand).userList)},
-	"user add":      {[]string{"role", "write", "mibs", "agent", "password-stdin"}, anAccount, withPeople((*serverCommand).userAdd)},
-	"user set":      {[]string{"role", "write", "mibs", "agent", "off"}, anAccount, (*serverCommand).userSet},
-	"user password": {[]string{"password-stdin"}, anAccount, withPeople((*serverCommand).userPassword)},
-	"user unlock":   {nil, anAccount, withPeople((*serverCommand).userUnlock)},
-	"user invite":   {nil, anAccount, withPeople((*serverCommand).userInvite)},
-	"user factors":  {[]string{"remove"}, anAccount, withPeople((*serverCommand).userFactors)},
-	"user remove":   {nil, anAccount, withPeople((*serverCommand).userRemove)},
-	"mib list":      {nil, "", withPeople((*serverCommand).mibList)},
-	"mib add":       {nil, someFiles, (*serverCommand).mibAdd},
-	"mib remove":    {nil, aMib, withPeople((*serverCommand).mibRemove)},
-	"database":      {nil, "", (*serverCommand).database},
-	"database use":  {[]string{"no-copy", "password-stdin"}, aDatabase, (*serverCommand).databaseUse},
-	"key change":    {nil, "", (*serverCommand).keyChange},
-	"key seal":      {nil, "", (*serverCommand).keySeal},
-	"key restore":   {[]string{"password-stdin"}, aFile, (*serverCommand).keyRestore},
-	"key forget":    {nil, "", (*serverCommand).keyForget},
-	"backup":        {[]string{"without-readings", "password-stdin"}, aFile, (*serverCommand).backup},
-	"restore":       {[]string{"password-stdin"}, aFile, (*serverCommand).restore},
+	"":                {[]string{"listen", "demo", "password-stdin"}, "", (*serverCommand).serve},
+	"install":         {[]string{"listen", "restore", "password-stdin"}, "", (*serverCommand).install},
+	"uninstall":       {[]string{"purge"}, "", (*serverCommand).uninstall},
+	"check":           {nil, "", (*serverCommand).check},
+	"fingerprint":     {nil, "", (*serverCommand).fingerprint},
+	"user list":       {nil, "", withPeople((*serverCommand).userList)},
+	"user add":        {[]string{"role", "write", "mibs", "agent", "password-stdin"}, anAccount, withPeople((*serverCommand).userAdd)},
+	"user set":        {[]string{"role", "write", "mibs", "agent", "off"}, anAccount, (*serverCommand).userSet},
+	"user password":   {[]string{"password-stdin"}, anAccount, withPeople((*serverCommand).userPassword)},
+	"user unlock":     {nil, anAccount, withPeople((*serverCommand).userUnlock)},
+	"user invite":     {nil, anAccount, withPeople((*serverCommand).userInvite)},
+	"user factors":    {[]string{"remove"}, anAccount, withPeople((*serverCommand).userFactors)},
+	"user remove":     {nil, anAccount, withPeople((*serverCommand).userRemove)},
+	"directory":       {nil, "", withPeople((*serverCommand).directory)},
+	"directory check": {nil, anAccount, withPeople((*serverCommand).directoryCheck)},
+	"directory off":   {nil, "", withPeople((*serverCommand).directoryOff)},
+	"mib list":        {nil, "", withPeople((*serverCommand).mibList)},
+	"mib add":         {nil, someFiles, (*serverCommand).mibAdd},
+	"mib remove":      {nil, aMib, withPeople((*serverCommand).mibRemove)},
+	"database":        {nil, "", (*serverCommand).database},
+	"database use":    {[]string{"no-copy", "password-stdin"}, aDatabase, (*serverCommand).databaseUse},
+	"key change":      {nil, "", (*serverCommand).keyChange},
+	"key seal":        {nil, "", (*serverCommand).keySeal},
+	"key restore":     {[]string{"password-stdin"}, aFile, (*serverCommand).keyRestore},
+	"key forget":      {nil, "", (*serverCommand).keyForget},
+	"backup":          {[]string{"without-readings", "password-stdin"}, aFile, (*serverCommand).backup},
+	"restore":         {[]string{"password-stdin"}, aFile, (*serverCommand).restore},
 }
 
 // What a command is told about.
@@ -276,7 +287,7 @@ func (c *serverCommand) do(args []string) error {
 		least, most = 1, 1
 	}
 	switch name {
-	case "database use":
+	case "database use", "directory check":
 		least = 0
 	case "mib add":
 		most = len(c.words)
@@ -695,13 +706,16 @@ func (c *serverCommand) userList(book people, _ string) error {
 		return err
 	}
 	w := tabwriter.NewWriter(c.out, 0, 0, 2, ' ', 0)
-	fmt.Fprintln(w, "NAME\tROLE\tSECOND FACTOR\tMAY WRITE\tMIBS\tAGENT\tSEES\tLAST IN")
+	fmt.Fprintln(w, "NAME\tROLE\tSECOND FACTOR\tMAY WRITE\tMIBS\tAGENT\tSEES\tPASSWORD OF\tLAST IN")
 	for _, a := range list {
 		sees := "every target"
 		if a.Scoped() {
 			sees = fmt.Sprintf("%d group(s) of targets", len(a.Groups))
 		}
-		role, last := string(a.Role), "not signed in"
+		role, last, of := string(a.Role), "not signed in", "this server"
+		if a.Source != "" {
+			of = "the directory"
+		}
 		if a.Disabled {
 			role += " (off)"
 		} else if len(a.Locked(rules, time.Now())) > 0 {
@@ -712,7 +726,7 @@ func (c *serverCommand) userList(book people, _ string) error {
 				last = seen
 			}
 		}
-		fmt.Fprintf(w, "%s\t%s\t%t\t%t\t%t\t%t\t%s\t%s\n", a.Name, role, len(a.Factors) > 0, a.Writes, a.Mibs || a.Role == accounts.Admin, a.Agent, sees, last)
+		fmt.Fprintf(w, "%s\t%s\t%t\t%t\t%t\t%t\t%s\t%s\t%s\n", a.Name, role, len(a.Factors) > 0, a.Writes, a.Mibs || a.Role == accounts.Admin, a.Agent, sees, of, last)
 	}
 	return w.Flush()
 }

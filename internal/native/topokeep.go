@@ -13,6 +13,7 @@ import (
 	"gioui.org/op"
 	"gioui.org/widget"
 
+	"SnmpLens/internal/accounts"
 	"SnmpLens/internal/native/icon"
 	"SnmpLens/internal/native/kit"
 )
@@ -101,7 +102,7 @@ func (u *ui) keepMaps(gtx C) {
 		}
 		close(w.done)
 		if err != nil {
-			u.m.tell(message{text: err.Error()}, kit.StateBad)
+			u.failed(err)
 		}
 		u.m.post(func() { u.mapsKept(w) })
 	}()
@@ -123,9 +124,9 @@ func (u *ui) mapsKept(w *mapWrite) {
 			p.dirtyAt = time.Now().Add(keepAgain)
 		}
 		if k.failed == "" {
-			u.m.tell(message{text: w.err.Error()}, kit.StateBad)
+			u.failed(w.err)
 		}
-		k.failed = w.err.Error()
+		k.failed = u.reason(w.err)
 	default:
 		p.text = w.text
 		if k.failed = ""; p.dirtyAt.IsZero() {
@@ -149,7 +150,7 @@ func (u *ui) followMaps() {
 	go func() {
 		text, err := src.Document(mapsKey)
 		if err != nil {
-			u.m.tell(message{text: err.Error()}, kit.StateBad)
+			u.failed(err)
 		}
 		doc := readNetMaps(text)
 		// What is written here is told of as what others write is.
@@ -249,6 +250,14 @@ func (u *ui) keptMark(gtx C) D {
 	c := th.C
 	if !p.adopted {
 		return D{}
+	}
+	if !u.may(accounts.Operator) {
+		return th.Tip(&k.tip, tr.T("native.map.keep.yoursHint")).Layout(gtx, func(gtx C) D {
+			return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
+				layout.Rigid(func(gtx C) D { return icon.Layout(gtx, "eye", 14, c.Muted) }),
+				layout.Rigid(layout.Spacer{Width: 6}.Layout),
+				layout.Rigid(th.Label(13, c.Muted, tr.T("native.map.keep.yours")).Layout))
+		})
 	}
 	if k.failed != "" {
 		return th.Tip(&k.tip, tr.T("native.map.keep.failedHint", "why", k.failed)).Layout(gtx, func(gtx C) D {

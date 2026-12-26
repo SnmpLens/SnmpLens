@@ -216,7 +216,7 @@ func (u *ui) tryMachines(id string) {
 			}
 			k.stop, k.trying = nil, ""
 			if err != nil {
-				u.m.tell(message{text: err.Error()}, kit.StateBad)
+				u.failed(err)
 				return
 			}
 			for _, a := range ask {

@@ -320,7 +320,7 @@ func (u *ui) startOrStop(listening bool, port int) {
 		}
 		info, err := src.ListenForTraps()
 		if err != nil {
-			u.m.tell(message{key: "traps.listenerStartFailed", args: []any{"error", err.Error()}}, kit.StateBad)
+			u.m.tell(message{key: "traps.listenerStartFailed", args: []any{"error", u.reason(err)}}, kit.StateBad)
 			u.m.post(func() { p.busy = false })
 			u.m.refreshHead()
 			return
@@ -453,6 +453,9 @@ func (f *trapSender) prepare() {
 	f.version.Selected = 1 // v2c
 }
 
+// usualCommunity is what notifications are sent with where nobody chose another.
+const usualCommunity = "public"
+
 // sendVersions and sendKinds are the form's selects, by value.
 var (
 	sendVersions = []string{"v1", "v2c"}
@@ -505,7 +508,7 @@ func (u *ui) sendNow(defaultCommunity string) {
 			return
 		}
 		if err := src.SendTrap(target, port, community, version, oid, vars); err != nil {
-			u.m.tell(message{key: "traps.trapSendFailed", args: []any{"error", err.Error()}}, kit.StateBad)
+			u.m.tell(message{key: "traps.trapSendFailed", args: []any{"error", u.reason(err)}}, kit.StateBad)
 			return
 		}
 		u.m.tell(message{key: "traps.trapSent", args: []any{"target", target, "port", port}}, kit.StateGood)
@@ -537,7 +540,12 @@ func (u *ui) trapsUpdate(gtx C, f frame) {
 			src, s := u.app, &p.send
 			go func() {
 				if ids, err := src.SnmpIdentifiers(); err == nil {
-					u.m.post(func() { s.defaultCommunity = ids.Community })
+					community := ids.Community
+					if app.KeptByServer(community) {
+						// A trap is sent from here, and the server's stays there.
+						community = usualCommunity
+					}
+					u.m.post(func() { s.defaultCommunity = community })
 				}
 			}()
 		}

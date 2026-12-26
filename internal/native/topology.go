@@ -22,6 +22,7 @@ import (
 	"gioui.org/unit"
 	"gioui.org/widget"
 
+	"SnmpLens/internal/accounts"
 	"SnmpLens/internal/app"
 	"SnmpLens/internal/native/icon"
 	"SnmpLens/internal/native/kit"
@@ -1304,7 +1305,7 @@ func (u *ui) deviceDetails(n *topology.Node) []layout.Widget {
 			if n.Address != "" && name != n.Address {
 				add(6, th.Code(12, c.Text, u.anon.shownAddr(n.Address)).Layout)
 			}
-			if n.Address != "" && n.Kind != topology.KindSelf && !slices.Contains(p.known, n.Address) {
+			if n.Address != "" && n.Kind != topology.KindSelf && !slices.Contains(p.known, n.Address) && u.may(accounts.Admin) {
 				add(8, th.Button(&p.addTarget, kit.Tertiary, tr.T("discovery.addToTargets")).Smaller().Layout)
 			}
 			rows = append(rows, layout.Spacer{Height: 8}.Layout)
@@ -1346,7 +1347,7 @@ func (u *ui) deviceDetails(n *topology.Node) []layout.Widget {
 			known := n.Managed || slices.Contains(p.known, n.Address)
 			add(10, func(gtx C) D {
 				parts := []func(C) D{th.Button(&p.sheet, kit.Tertiary, tr.T("native.sheet.open")).WithIcon(sheetIcon).Smaller().Layout}
-				if !known {
+				if !known && u.may(accounts.Admin) {
 					parts = append(parts, th.Button(&p.addTarget, kit.Tertiary, tr.T("discovery.addToTargets")).Smaller().Layout)
 				}
 				if len(p.asked[n.ID]) > 0 {
@@ -1370,7 +1371,7 @@ func (u *ui) deviceDetails(n *topology.Node) []layout.Widget {
 			}
 			add(10, func(gtx C) D {
 				return kit.Flow(gtx, 8,
-					th.Button(&p.ack, kit.Secondary, tr.T("events.ackAll")).WithIcon("check").Smaller().Layout,
+					u.forRole(&p.ack, accounts.Operator, th.Button(&p.ack, kit.Secondary, tr.T("events.ackAll")).WithIcon("check").Smaller()),
 					th.Button(&p.toEvents, kit.Tertiary, tr.T("native.map.events")).Smaller().Layout)
 			})
 		}
@@ -1563,7 +1564,16 @@ func (u *ui) mapAlertLine(a storage.Alert) layout.Widget {
 			layout.Flexed(1, func(gtx C) D {
 				return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
 					layout.Rigid(th.Label(12, c.Text, title).Wrapped(2).Layout),
-					layout.Rigid(th.Label(11, c.Muted, whenShort(a.Event.Ts, gtx.Now)).Layout))
+					layout.Rigid(func(gtx C) D {
+						return layout.Flex{}.Layout(gtx,
+							layout.Rigid(th.Label(11, c.Muted, whenShort(a.Event.Ts, gtx.Now)).Layout),
+							layout.Rigid(func(gtx C) D {
+								if a.Event.TakenBy == "" {
+									return D{}
+								}
+								return layout.Inset{Left: 8}.Layout(gtx, th.Label(11, c.Accent, u.person(a.Event.TakenBy)).Layout)
+							}))
+					}))
 			}))
 	}
 }

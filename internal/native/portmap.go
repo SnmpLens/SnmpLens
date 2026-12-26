@@ -254,7 +254,7 @@ func (u *ui) mapPorts() {
 			}
 		})
 		if err != nil {
-			u.m.tell(message{text: err.Error()}, kit.StateBad)
+			u.failed(err)
 		}
 	}()
 }

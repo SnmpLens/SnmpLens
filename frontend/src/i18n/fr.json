@@ -2708,7 +2708,8 @@
       "identifiers": "Identifiants :",
       "inClear": "Chaque équipement qui n’accepte aucun des utilisateurs SNMPv3 cochés reçoit ces {count} communautés, en clair. Il peut signaler les mauvaises (authenticationFailure).",
       "refused": "Répond en SNMPv3, mais aucun de ces utilisateurs ne peut le lire",
-      "refusedCount": "{count, plural, one {# répond} other {# répondent}} en SNMPv3, mais à aucun utilisateur coché"
+      "refusedCount": "{count, plural, one {# répond} other {# répondent}} en SNMPv3, mais à aucun utilisateur coché",
+      "theirs": "Les administrateurs de ce serveur cherchent ses appareils, avec les identifiants qu’il garde."
     },
     "calc": {
       "add": "Ajouter une valeur calculée",
@@ -3552,7 +3553,9 @@
         "failed": "Non enregistré",
         "again": "Réessayer",
         "hint": "La disposition des cartes est enregistrée au fil de vos changements.",
-        "failedHint": "Les derniers changements des cartes n’ont pas pu être enregistrés ; un nouvel essai a lieu tout seul : {why}"
+        "failedHint": "Les derniers changements des cartes n’ont pas pu être enregistrés ; un nouvel essai a lieu tout seul : {why}",
+        "yours": "Sur votre écran seulement",
+        "yoursHint": "Les opérateurs de ce serveur arrangent ses cartes pour tout le monde. Ce que vous déplacez ici n’est que pour vous, jusqu’à ce que quelqu’un change les cartes."
       },
       "openNamed": "Ouvrir la carte : {map}",
       "pathOff": "{count, plural, one {Le chemin passe par # appareil qui n’est pas sur cette carte.} other {Le chemin passe par # appareils qui ne sont pas sur cette carte.}}",
@@ -3941,7 +3944,8 @@
         "older": "Le serveur utilise SnmpLens {server} et cette fenêtre {window}, trop ancienne pour lui. Installer {server} sur cet ordinateur.",
         "newer": "Le serveur utilise SnmpLens {server}, trop ancien pour cette fenêtre ({window}). Mettre le serveur à jour, ou installer {server} sur cet ordinateur.",
         "get": "Obtenir la version du serveur"
-      }
+      },
+      "noTarget": "Aucune cible pour l’instant. Les administrateurs de ce serveur les ajoutent."
     },
     "server": {
       "tab": "Serveur",
@@ -4070,6 +4074,30 @@
       },
       "passwordWrong": "Ce n’est pas votre mot de passe actuel.",
       "classicAlone": "L’interface classique ne travaille pas sur un serveur : elle s’ouvre sur les cibles et l’historique de cet ordinateur."
+    },
+    "taken": {
+      "any": "Pris en charge ou non",
+      "nobody": "Pris en charge par personne",
+      "me": "Pris en charge par moi",
+      "take": "Prendre en charge",
+      "giveBack": "Ne plus prendre en charge",
+      "you": "Vous",
+      "since": "Pris en charge par {name}, {time}",
+      "takeTip": "Personne ne s’en occupe. Cliquez pour le prendre en charge : les autres verront que vous vous en occupez.",
+      "yours": "Vous l’avez pris en charge, {time}. Cliquez pour ne plus vous en occuper.",
+      "others": "Pris en charge par {name}, {time}. Cliquez pour le prendre à sa place.",
+      "ackedBy": "Acquitté par {name}, {time}"
+    },
+    "history": {
+      "ownOnly": "Vous ne pouvez supprimer que ce que vous avez lancé vous-même."
+    },
+    "monitor": {
+      "theyStart": "Les opérateurs de ce serveur démarrent les sessions."
+    },
+    "snmp": {
+      "kept": "Gardé par le serveur. Saisissez pour le remplacer",
+      "keptDefault": "Celle du serveur",
+      "sealedThere": "Ces identifiants restent sur le serveur, scellés avec une clé détenue par {backend}. Cette fenêtre ne les reçoit jamais."
     }
   }
 }

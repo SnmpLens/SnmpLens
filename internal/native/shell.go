@@ -359,6 +359,7 @@ func (u *ui) layout(gtx C) D {
 	u.docsArrived(u.m.takeDocs())
 	u.trapsArrived(gtx, u.m.takeTraps())
 	u.eventsArrived(gtx, u.m.takeEvents())
+	u.journalFollowed(gtx)
 	if tabs[u.tab.Selected].id != tabHistory {
 		// Read again the next time it is opened: an operation since has
 		// added to it.

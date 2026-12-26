@@ -272,7 +272,7 @@ func (u *ui) saveSettings() {
 		return
 	}
 	if err := u.app.SaveGeneralSettings(g.loaded, v); err != nil {
-		u.m.tell(message{text: err.Error()}, kit.StateBad)
+		u.failed(err)
 		return
 	}
 	u.m.setTheme(v.Theme)
@@ -512,7 +512,7 @@ func (u *ui) generalActions(gtx C, f frame) {
 			go func() {
 				n, err := src.MonitorCleanup(cleanupDays(days))
 				if err != nil {
-					u.m.tell(message{text: err.Error()}, kit.StateBad)
+					u.failed(err)
 				}
 				u.m.post(func() {
 					g.cleaning = false
@@ -832,7 +832,7 @@ func (u *ui) resetSettings() {
 			err = src.SettingsForgetKey()
 		}
 		if err != nil {
-			u.m.tell(message{text: err.Error()}, kit.StateBad)
+			u.failed(err)
 			return
 		}
 		g := src.GeneralSettings()

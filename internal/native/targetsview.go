@@ -17,6 +17,7 @@ import (
 	"gioui.org/widget"
 	"gioui.org/widget/material"
 
+	"SnmpLens/internal/accounts"
 	"SnmpLens/internal/app"
 	"SnmpLens/internal/native/icon"
 	"SnmpLens/internal/native/kit"
@@ -69,13 +70,17 @@ func (u *ui) targetsHead(gtx C, f frame) D {
 		return th.Table(&d.table, model).SearchField(gtx, tr.T("native.targets.search"))
 	}
 	testing := u.tests.total > 0
-	button := func(i int, click *widget.Clickable, kind kit.ButtonKind, glyph, label string, off bool) layout.Widget {
+	button := func(i int, click *widget.Clickable, least accounts.Role, kind kit.ButtonKind, glyph, label string, off bool) layout.Widget {
 		return func(gtx C) D {
 			return layout.Inset{Left: 8}.Layout(gtx, func(gtx C) D {
+				b := th.IconButton(click, glyph).Off(off)
 				if width >= 820 {
-					return th.Button(click, kind, label).WithIcon(glyph).Off(off).Layout(gtx)
+					b = th.Button(click, kind, label).WithIcon(glyph).Off(off)
 				}
-				return th.Tip(&d.headTips[i], label).Layout(gtx, th.IconButton(click, glyph).Off(off).Layout)
+				if width >= 820 || !u.may(least) {
+					return u.forRole(click, least, b)(gtx)
+				}
+				return th.Tip(&d.headTips[i], label).Layout(gtx, b.Layout)
 			})
 		}
 	}
@@ -95,9 +100,9 @@ func (u *ui) targetsHead(gtx C, f frame) D {
 			gtx.Constraints.Max.X = min(gtx.Constraints.Max.X, gtx.Dp(w))
 			return search(gtx)
 		}),
-		layout.Rigid(button(0, &d.importBtn, kit.Secondary, "clipboard-list", tr.T("targets.import.button"), d.add.opening)),
-		layout.Rigid(button(1, &d.testAll, kit.Secondary, "plug", tr.T("targets.testAll"), testing || d.tally.on == 0 || !f.started)),
-		layout.Rigid(button(2, &d.addBtn, kit.Primary, "plus", tr.T("common.add"), false)),
+		layout.Rigid(button(0, &d.importBtn, accounts.Admin, kit.Secondary, "clipboard-list", tr.T("targets.import.button"), d.add.opening)),
+		layout.Rigid(button(1, &d.testAll, accounts.Reader, kit.Secondary, "plug", tr.T("targets.testAll"), testing || d.tally.on == 0 || !f.started)),
+		layout.Rigid(button(2, &d.addBtn, accounts.Admin, kit.Primary, "plus", tr.T("common.add"), false)),
 	}
 	return layout.Flex{Alignment: layout.Middle}.Layout(gtx, children...)
 }
@@ -362,6 +367,9 @@ func (u *ui) targetLists(gtx C) D {
 	}
 	rows := []layout.Widget{
 		title(tr.T("native.targets.groups"), func(gtx C) D {
+			if !u.may(accounts.Operator) {
+				return D{}
+			}
 			return u.th.Tip(&d.groupTips[0], tr.T("targets.groups.addGroup")).Layout(gtx, u.th.IconButton(&d.newGroup, "plus").On(d.naming).Layout)
 		}),
 		u.scopeLine(targetScope{}, tr.T("targets.groups.all"), len(d.book.List), glyph("target")),
@@ -458,7 +466,7 @@ func (u *ui) scopeLine(s targetScope, name string, n int, mark func(C, bool) D) 
 		d.lines[s] = click
 	}
 	on := d.scope == s
-	own := on && s.kind == scopeGroup && s.id != "default"
+	own := on && s.kind == scopeGroup && s.id != "default" && u.may(accounts.Operator)
 	return func(gtx C) D {
 		c := u.th.C
 		m := op.Record(gtx.Ops)
@@ -575,8 +583,12 @@ func (u *ui) targetTable(gtx C, pull bool) D {
 			// The title bar's search field has found the rows already.
 			if d.table.Shown() == 0 {
 				text := tr.T("native.targets.noneHere")
-				if len(d.book.List) == 0 {
+				switch {
+				case len(d.book.List) > 0:
+				case u.may(accounts.Admin):
 					text = tr.T("native.targets.none")
+				default:
+					text = tr.T("native.team.noTarget")
 				}
 				return layout.Center.Layout(gtx, func(gtx C) D {
 					gtx.Constraints.Max.X = min(gtx.Constraints.Max.X, gtx.Dp(360))

@@ -352,7 +352,7 @@ func (u *ui) updateServerSettings(gtx C) {
 	go func() {
 		err := src.SaveServerSettings(next)
 		if err != nil {
-			u.m.tell(message{text: err.Error()}, kit.StateBad)
+			u.failed(err)
 		}
 		u.m.post(func() {
 			if f.gen != gen {
@@ -408,7 +408,7 @@ func (u *ui) connectionPage(gtx C) D {
 	}
 	return u.rows(gtx, 24, append(rows, func(gtx C) D {
 		return u.block(gtx, tr.T("native.server.leaveTitle"), tr.T("native.server.leaveHint"), func(gtx C) D {
-			return kit.Flow(gtx, 10, th.Button(&f.leave, kit.Secondary, tr.T("native.server.leave")).WithIcon("arrow-left").Off(f.leaving).Layout)
+			return kit.Flow(gtx, 10, th.Button(&f.leave, kit.Secondary, tr.T("native.server.leave")).Off(f.leaving).Layout)
 		})
 	})...)
 }

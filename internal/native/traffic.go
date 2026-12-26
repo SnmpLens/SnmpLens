@@ -219,7 +219,7 @@ func (u *ui) readTraffic(gtx C) {
 				p.next = ended.Add(time.Second)
 			}
 			if err != nil {
-				p.failed = err.Error()
+				p.failed = u.reason(err)
 				return
 			}
 			p.took(r, ended)

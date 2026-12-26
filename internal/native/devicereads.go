@@ -155,7 +155,7 @@ func (p *reads[T]) start(u *ui, devices []*readOf[T], read reader[T], rows func(
 				}
 				d.reading, d.stopped = false, stopped && err != nil
 				if err != nil && !d.stopped {
-					d.failed = err.Error()
+					d.failed = u.reason(err)
 				}
 				// What was read before it failed is worth more than nothing, and
 				// less than the whole of what was read before.

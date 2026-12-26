@@ -133,7 +133,7 @@ func (u *ui) readNotify() {
 		deliveries, derr := src.NotifyListDeliveries(filter, 100)
 		programs := src.ProgramRules()
 		if err = cmpErr(err, rerr, derr); err != nil {
-			u.m.tell(message{text: err.Error()}, kit.StateBad)
+			u.failed(err)
 		}
 		u.m.post(func() {
 			if f.gen == gen {
@@ -152,7 +152,7 @@ func (u *ui) readDeliveries(state string) {
 	go func() {
 		list, err := src.NotifyListDeliveries(state, 100)
 		if err != nil {
-			u.m.tell(message{text: err.Error()}, kit.StateBad)
+			u.failed(err)
 			return
 		}
 		u.m.post(func() {
@@ -176,7 +176,7 @@ func (u *ui) testSink(cfg notify.SinkConfig, which string) {
 	go func() {
 		err := src.NotifyTestSink(cfg)
 		if err != nil {
-			u.m.tell(message{key: "notify.testFailed", args: []any{"error", err.Error()}}, kit.StateBad)
+			u.m.tell(message{key: "notify.testFailed", args: []any{"error", u.reason(err)}}, kit.StateBad)
 		} else {
 			u.m.tell(message{key: "notify.testSent"}, kit.StateGood)
 		}
@@ -216,7 +216,7 @@ func (u *ui) updateNotify(gtx C) {
 	changed := func(do func() error) {
 		go func() {
 			if err := do(); err != nil {
-				u.m.tell(message{text: err.Error()}, kit.StateBad)
+				u.failed(err)
 			}
 			u.m.post(u.readNotify)
 		}()
@@ -273,7 +273,7 @@ func (u *ui) updateNotify(gtx C) {
 			filter := f.filter
 			go func() {
 				if err := src.NotifyRetryDelivery(id); err != nil {
-					u.m.tell(message{text: err.Error()}, kit.StateBad)
+					u.failed(err)
 					return
 				}
 				u.m.tell(message{key: "notify.deliveryRetried"}, kit.StateGood)
@@ -719,7 +719,7 @@ func (u *ui) updateRouteEditor(gtx C) {
 				}
 				e.saving = false
 				if err != nil {
-					u.m.tell(message{text: err.Error()}, kit.StateBad)
+					u.failed(err)
 					return
 				}
 				f.route = nil

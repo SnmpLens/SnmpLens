@@ -2708,7 +2708,8 @@
       "identifiers": "Zugangsdaten:",
       "inClear": "Jedes Gerät, das keinen der angekreuzten SNMPv3-Benutzer annimmt, erhält diese {count} Communitys im Klartext. Es kann die falschen melden (authenticationFailure).",
       "refused": "Antwortet auf SNMPv3, aber keiner dieser Benutzer darf es lesen",
-      "refusedCount": "{count, plural, one {# antwortet} other {# antworten}} auf SNMPv3, aber keinem angekreuzten Benutzer"
+      "refusedCount": "{count, plural, one {# antwortet} other {# antworten}} auf SNMPv3, aber keinem angekreuzten Benutzer",
+      "theirs": "Die Administratoren dieses Servers suchen seine Geräte, mit den Zugangsdaten, die er aufbewahrt."
     },
     "calc": {
       "add": "Berechneten Wert hinzufügen",
@@ -3552,7 +3553,9 @@
         "failed": "Nicht gespeichert",
         "again": "Erneut versuchen",
         "hint": "Die Anordnung der Karten wird bei jeder Änderung gespeichert.",
-        "failedHint": "Die letzten Änderungen an den Karten konnten nicht gespeichert werden und werden von selbst erneut versucht: {why}"
+        "failedHint": "Die letzten Änderungen an den Karten konnten nicht gespeichert werden und werden von selbst erneut versucht: {why}",
+        "yours": "Nur auf Ihrem Bildschirm",
+        "yoursHint": "Die Operatoren dieses Servers ordnen seine Karten für alle an. Was Sie hier verschieben, gilt nur für Sie, bis jemand die Karten ändert."
       },
       "openNamed": "Karte öffnen: {map}",
       "pathOff": "{count, plural, one {Der Weg führt über # Gerät, das nicht auf dieser Karte ist.} other {Der Weg führt über # Geräte, die nicht auf dieser Karte sind.}}",
@@ -3941,7 +3944,8 @@
         "older": "Der Server verwendet SnmpLens {server}, dieses Fenster {window}, das dafür zu alt ist. {server} auf diesem Computer installieren.",
         "newer": "Der Server verwendet SnmpLens {server}, das für dieses Fenster ({window}) zu alt ist. Den Server aktualisieren oder {server} auf diesem Computer installieren.",
         "get": "Version des Servers holen"
-      }
+      },
+      "noTarget": "Noch keine Ziele. Die Administratoren dieses Servers fügen sie hinzu."
     },
     "server": {
       "tab": "Server",
@@ -4070,6 +4074,30 @@
       },
       "passwordWrong": "Das ist nicht Ihr jetziges Passwort.",
       "classicAlone": "Die klassische Oberfläche arbeitet nicht mit einem Server: Sie öffnet mit den Zielen und dem Verlauf dieses Computers."
+    },
+    "taken": {
+      "any": "Übernommen oder nicht",
+      "nobody": "Von niemandem übernommen",
+      "me": "Von mir übernommen",
+      "take": "Übernehmen",
+      "giveBack": "Abgeben",
+      "you": "Sie",
+      "since": "Übernommen von {name}, {time}",
+      "takeTip": "Niemand kümmert sich darum. Klicken, um es zu übernehmen: Die anderen sehen, dass Sie sich darum kümmern.",
+      "yours": "Sie haben es übernommen, {time}. Klicken, um es abzugeben.",
+      "others": "Übernommen von {name}, {time}. Klicken, um es selbst zu übernehmen.",
+      "ackedBy": "Bestätigt von {name}, {time}"
+    },
+    "history": {
+      "ownOnly": "Sie können nur löschen, was Sie selbst ausgeführt haben."
+    },
+    "monitor": {
+      "theyStart": "Die Operatoren dieses Servers starten die Sitzungen."
+    },
+    "snmp": {
+      "kept": "Vom Server aufbewahrt. Zum Ersetzen tippen",
+      "keptDefault": "Die des Servers",
+      "sealedThere": "Diese Zugangsdaten bleiben auf dem Server, versiegelt mit einem von {backend} verwahrten Schlüssel. Dieses Fenster erhält sie nie."
     }
   }
 }

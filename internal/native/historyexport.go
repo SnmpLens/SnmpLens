@@ -87,6 +87,11 @@ func (u *ui) anonEntries(entries []*histEntry) []*histEntry {
 			targets[j] = c.targets[j]
 		}
 		raw["targets"] = targets
+		if e.by != "" {
+			// Who ran it is in its ID as well.
+			c.by = u.anon.shownSecret(e.by)
+			raw["by"], raw["id"] = c.by, strings.TrimPrefix(e.id, e.by+"/")
+		}
 		if results, ok := e.raw["results"].([]any); ok {
 			masked := make([]any, len(results))
 			for j, r := range results {
@@ -129,14 +134,21 @@ func historyJSON(entries []*histEntry) string {
 // expects.
 func (u *ui) historyCSV(entries []*histEntry) string {
 	lines := []string{"timestamp,operation,targets,oid,name,value,version,durationMs,success,error"}
+	if u.team.now.Joined {
+		lines[0] += ",by"
+	}
 	for _, e := range entries {
 		name, _ := u.historyName(e.oid)
 		duration := ""
 		if d, ok := e.raw["duration"]; ok && d != nil {
 			duration = exportText(d)
 		}
-		lines = append(lines, csvRow(e.ts, e.op, strings.Join(e.targets, "; "), e.oid, name,
-			u.exportValueCell(e), e.version, duration, strconv.FormatBool(e.success), e.err))
+		cells := []string{e.ts, e.op, strings.Join(e.targets, "; "), e.oid, name,
+			u.exportValueCell(e), e.version, duration, strconv.FormatBool(e.success), e.err}
+		if u.team.now.Joined {
+			cells = append(cells, e.by)
+		}
+		lines = append(lines, csvRow(cells...))
 	}
 	return strings.Join(lines, "\r\n")
 }

@@ -11,6 +11,7 @@ import (
 	"gioui.org/op/clip"
 	"gioui.org/widget"
 
+	"SnmpLens/internal/accounts"
 	"SnmpLens/internal/native/icon"
 	"SnmpLens/internal/native/kit"
 	"SnmpLens/pkg/topology"
@@ -370,6 +371,8 @@ func (u *ui) focusBar(gtx C, size image.Point) {
 				label := tr.T("native.map.ownKeep")
 				if p.ownMap(part) != nil {
 					label = tr.T("native.map.ownOpen")
+				} else if !u.may(accounts.Operator) {
+					return D{}
 				}
 				return layout.Inset{Right: 8}.Layout(gtx, th.Button(&p.keep, kit.Tertiary, label).WithIcon("arrow-right-to-line").Smaller().Layout)
 			}),

@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"image/color"
+	"slices"
 	"strings"
 	"time"
 
@@ -25,6 +26,8 @@ type eventsSource interface {
 	EventsAckAll(filter events.Filter) error
 	EventsDelete(ids []string) error
 	EventsClear() error
+	// TakeEvents has whoever is here see to them, on a server, or nobody.
+	TakeEvents(ids []string, mine bool) error
 }
 
 // The journal's vocabulary as EventsPanel.svelte lists it, each with the key
@@ -85,12 +88,13 @@ func severityColour(c kit.Colours, sev string) (color.NRGBA, bool) {
 // eventRow is what a row of the list keeps between frames.
 type eventRow struct {
 	sel, payload, ack widget.Clickable
-	ask, try          widget.Clickable
+	ask, try, take    widget.Clickable
 	askTip, tryTip    kit.Tip
 	srcTip, oidTip    kit.Tip
 	sumTip, sevTip    kit.Tip
 	payloadTip        kit.Tip
-	ackTip            kit.Tip
+	ackTip, takeTip   kit.Tip
+	byTip             kit.Tip
 }
 
 // eventsPage is EventsPanel.svelte's state and eventsStore's.
@@ -105,6 +109,10 @@ type eventsPage struct {
 	filter events.Filter
 	gen    int
 	counts events.Counts
+	// done says that something was done to events by whomever, looking that what became
+	// of those listed is being read, and looked when it was last asked for.
+	done, looking bool
+	looked        time.Time
 
 	search    widget.Editor
 	typedAt   time.Time
@@ -114,11 +122,13 @@ type eventsPage struct {
 	sevs      [5]widget.Clickable
 	minSev    string
 	unacked   widget.Bool
+	taken     kit.Select // who sees to them, on a server (takenOf)
 	ackAll    widget.Clickable
 	export    widget.Clickable
 	clearAll  widget.Clickable
 	loadMore  widget.Clickable
 	bulkAck   widget.Clickable
+	bulkTake  widget.Clickable
 	bulkDel   widget.Clickable
 	selected  map[string]bool
 	rowsState map[string]*eventRow
@@ -145,13 +155,30 @@ type oidShown struct {
 	name, tip string
 }
 
-// filterNow is the filter the controls describe, as EventsPanel builds it.
-func (p *eventsPage) filterNow() events.Filter {
+// Who sees to the events listed, as the filter offers it: whoever or nobody, nobody,
+// or whoever is here.
+const (
+	takenByNobody = 1 + iota
+	takenByMe
+	takenChoices
+)
+
+// filterNow is the filter the controls describe, as EventsPanel builds it: me is who
+// is here, on a server.
+func (p *eventsPage) filterNow(me string) events.Filter {
 	f := events.Filter{MinSeverity: p.minSev, Search: strings.TrimSpace(p.search.Text()),
 		UnackedOnly: p.unacked.Value, Limit: eventsPageSize}
 	for _, c := range eventCategories {
 		if p.catOn[c] {
 			f.Categories = append(f.Categories, c)
+		}
+	}
+	if me != "" {
+		switch p.taken.Selected {
+		case takenByNobody:
+			f.Untaken = true
+		case takenByMe:
+			f.TakenBy = me
 		}
 	}
 	return f
@@ -174,9 +201,9 @@ func (p *eventsPage) row(id string) *eventRow {
 // the counts with it; the selection goes, as reload() drops it.
 func (u *ui) reloadEvents() {
 	p := &u.events
-	p.filter = p.filterNow()
+	p.filter = p.filterNow(u.team.now.Name)
 	p.searched = p.filter.Search
-	p.selected = nil
+	p.selected, p.done = nil, false
 	p.gen++
 	gen, filter, src := p.gen, p.filter, u.app
 	p.loading = true
@@ -192,7 +219,7 @@ func (u *ui) reloadEvents() {
 				p.counts = counts
 			}
 			if err != nil {
-				u.m.tell(message{text: err.Error()}, kit.StateBad)
+				u.failed(err)
 				return
 			}
 			p.items, p.total, p.next = page.Items, page.Total, page.NextCursor
@@ -219,7 +246,7 @@ func (u *ui) moreEvents() {
 			}
 			p.loading = false
 			if err != nil {
-				u.m.tell(message{text: err.Error()}, kit.StateBad)
+				u.failed(err)
 				return
 			}
 			seen := map[string]bool{}
@@ -237,6 +264,73 @@ func (u *ui) moreEvents() {
 			p.next = page.NextCursor
 		})
 	}()
+}
+
+// eventsAsked is how many events are asked for by name in one question: as many as one
+// answers.
+const eventsAsked = 500
+
+// eventsFollow reads what became of the events listed once something was done to some of
+// them, here or in another window of a server: who acknowledged one, who sees to it, or
+// that it is gone. They are asked for by name and none leaves the list for the filter,
+// or the rows would move under whoever is acknowledging one after the other.
+func (u *ui) eventsFollow(gtx C) {
+	p := &u.events
+	if !p.done || p.looking || p.loading || u.away() {
+		return
+	}
+	if wait := eventsPause - gtx.Now.Sub(p.looked); wait > 0 {
+		gtx.Execute(op.InvalidateCmd{At: gtx.Now.Add(wait)})
+		return
+	}
+	p.done, p.looking, p.looked = false, true, gtx.Now
+	var ids []string
+	for _, e := range p.items {
+		ids = append(ids, e.ID)
+	}
+	gen, src := p.gen, u.app
+	go func() {
+		now := map[string]events.Event{}
+		var err error
+		for some := range slices.Chunk(ids, eventsAsked) {
+			var page events.Page
+			if page, err = src.EventsQuery(events.Filter{IDs: some, Limit: eventsAsked}); err != nil {
+				break
+			}
+			for _, e := range page.Items {
+				now[e.ID] = e
+			}
+		}
+		u.m.post(func() {
+			p.looking = false
+			if gen != p.gen {
+				return // asked for again meanwhile
+			}
+			if err != nil {
+				u.failed(err)
+				return
+			}
+			asked := map[string]bool{}
+			for _, id := range ids {
+				asked[id] = true
+			}
+			p.items = slices.DeleteFunc(p.items, func(e events.Event) bool {
+				_, there := now[e.ID]
+				if gone := asked[e.ID] && !there; gone {
+					delete(p.selected, e.ID)
+					p.total = max(0, p.total-1)
+					return true
+				}
+				return false
+			})
+			for i, e := range p.items {
+				if is, ok := now[e.ID]; ok {
+					p.items[i] = is
+				}
+			}
+		})
+	}()
+	u.refreshCounts()
 }
 
 // refreshCounts reads the unacknowledged counts again, for the tab and the
@@ -260,7 +354,8 @@ func (u *ui) journal(write func(eventsSource) error, reload bool) {
 		err := write(src)
 		u.m.post(func() {
 			if err != nil {
-				u.m.tell(message{text: err.Error()}, kit.StateBad)
+				u.failed(err)
+				u.events.done = true // what was marked at once was not done
 			}
 			if reload {
 				u.reloadEvents()
@@ -288,6 +383,25 @@ func (u *ui) ackEvents(ids []string) {
 		}
 	}
 	u.journal(func(s eventsSource) error { return s.EventsAck(ids) }, false)
+}
+
+// takeEvents has whoever is here see to some events, or nobody when mine is false:
+// marked at once as well.
+func (u *ui) takeEvents(ids []string, mine bool) {
+	if len(ids) == 0 {
+		return
+	}
+	p := &u.events
+	by, at := "", ""
+	if mine {
+		by, at = u.team.now.Name, time.Now().UTC().Format(time.RFC3339)
+	}
+	for i := range p.items {
+		if e := &p.items[i]; slices.Contains(ids, e.ID) {
+			e.TakenBy, e.TakenAt = by, at
+		}
+	}
+	u.journal(func(s eventsSource) error { return s.TakeEvents(ids, mine) }, false)
 }
 
 // deleteEvents removes events from the journal, and from the list at once.
@@ -335,6 +449,12 @@ func liveMatches(e events.Event, f events.Filter) bool {
 		return false
 	}
 	if f.SessionID != "" && e.SessionID != f.SessionID {
+		return false
+	}
+	if f.TakenBy != "" && e.TakenBy != f.TakenBy || f.Untaken && e.TakenBy != "" {
+		return false
+	}
+	if len(f.IDs) > 0 && !slices.Contains(f.IDs, e.ID) {
 		return false
 	}
 	if f.MinSeverity != "" && events.ParseSeverity(e.Severity) < events.ParseSeverity(f.MinSeverity) {
@@ -400,6 +520,30 @@ func (u *ui) eventsArrived(gtx C, in []events.Event) {
 				p.next = s
 			}
 		}
+	}
+}
+
+// journalFollowed takes what was done to the journal since the last frame, by whomever:
+// what each page shows of it is read again.
+func (u *ui) journalFollowed(gtx C) {
+	done, another := u.m.takeDone()
+	if done || another {
+		u.eventsMoved()
+	}
+	p := &u.events
+	p.done = p.done || done
+	if another {
+		// What was journalled meanwhile was told to nobody here.
+		for _, c := range u.monitor.cards {
+			c.alerts = incidents{}
+		}
+		if tabs[u.tab.Selected].id == tabEvents && p.shown {
+			u.reloadEvents()
+		}
+		u.history.shown = false // read again if it is what is shown
+	}
+	if tabs[u.tab.Selected].id == tabEvents && p.shown {
+		u.eventsFollow(gtx)
 	}
 }
 
@@ -492,7 +636,7 @@ func (u *ui) openPayload(id string) {
 		body, err := src.EventsPayload(id)
 		u.m.post(func() {
 			if err != nil {
-				u.m.tell(message{text: err.Error()}, kit.StateBad)
+				u.failed(err)
 				return
 			}
 			ed := &widget.Editor{ReadOnly: true}
@@ -529,6 +673,9 @@ func (u *ui) eventsUpdate(gtx C) {
 		}
 	}
 	if p.unacked.Update(gtx) {
+		u.reloadEvents()
+	}
+	if p.taken.Update(gtx, takenChoices) {
 		u.reloadEvents()
 	}
 	for {
@@ -578,6 +725,11 @@ func (u *ui) eventsUpdate(gtx C) {
 		u.ackEvents(p.selectedIDs())
 		p.selected = nil
 	}
+	if p.bulkTake.Clicked(gtx) {
+		ids := p.selectedIDs()
+		u.takeEvents(ids, !u.mineAll(ids))
+		p.selected = nil
+	}
 	if p.bulkDel.Clicked(gtx) {
 		u.deleteEvents(p.selectedIDs())
 		p.selected = nil
@@ -603,6 +755,9 @@ func (u *ui) eventsUpdate(gtx C) {
 		if r.ack.Clicked(gtx) && !e.Acked {
 			u.ackEvents([]string{e.ID})
 		}
+		if r.take.Clicked(gtx) {
+			u.takeEvents([]string{e.ID}, !u.mine(e))
+		}
 		if r.ask.Clicked(gtx) {
 			u.askAboutEvent(e)
 		}
@@ -613,6 +768,15 @@ func (u *ui) eventsUpdate(gtx C) {
 	if p.payload != nil && (p.payloadDlg.Dismissed(gtx) || p.payloadDone.Clicked(gtx)) {
 		p.payload = nil
 	}
+}
+
+// mine says whoever is here sees to an event, and mineAll to all of these.
+func (u *ui) mine(e events.Event) bool {
+	return e.TakenBy != "" && e.TakenBy == u.team.now.Name
+}
+
+func (u *ui) mineAll(ids []string) bool {
+	return !slices.ContainsFunc(u.events.items, func(e events.Event) bool { return slices.Contains(ids, e.ID) && !u.mine(e) })
 }
 
 // selectedIDs are the rows ticked, in the list's order.

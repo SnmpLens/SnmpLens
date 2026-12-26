@@ -123,7 +123,7 @@ func (u *ui) saveWakeMachines() {
 		err = u.app.StateSave(wakeKey, string(body))
 	}
 	if err != nil {
-		u.m.tell(message{text: err.Error()}, kit.StateBad)
+		u.failed(err)
 	}
 }
 
@@ -233,7 +233,7 @@ func (u *ui) keepMachine(m wakeMachine) {
 	w := &u.network.tools.wake
 	mac, err := network.ParseMAC(m.MAC)
 	if err != nil {
-		u.m.tell(message{text: err.Error()}, kit.StateBad)
+		u.failed(err)
 		return
 	}
 	m.MAC = mac.String()

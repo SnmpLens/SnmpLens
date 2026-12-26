@@ -11,6 +11,7 @@ import (
 	"gioui.org/unit"
 	"gioui.org/widget"
 
+	"SnmpLens/internal/accounts"
 	"SnmpLens/internal/native/kit"
 	"SnmpLens/pkg/network"
 	"SnmpLens/pkg/snmp"
@@ -134,8 +135,14 @@ func (u *ui) discoveryControls(gtx C) D {
 		func(gtx C) D {
 			return kit.Flow(gtx, 12,
 				u.toolSelect(tr.T("discovery.timeoutLabel"), &p.timeout, 80, timeouts...),
-				th.Button(&p.scan, kit.Primary, scan).WithIcon("search").Off(p.scanning || len(ids) == 0).Layout,
+				u.forRole(&p.scan, accounts.Admin, th.Button(&p.scan, kit.Primary, scan).WithIcon("search").Off(p.scanning || len(ids) == 0)),
 			)
+		},
+		func(gtx C) D {
+			if u.may(accounts.Admin) {
+				return D{}
+			}
+			return th.Label(12, th.C.Muted, tr.T("native.discovery.theirs")).Wrapped(3).Layout(gtx)
 		},
 		func(gtx C) D {
 			if communities < 2 {
@@ -186,7 +193,7 @@ func (u *ui) discoveryHeader(gtx C) D {
 			return th.Label(13, th.C.Warn, tr.T("native.discovery.refusedCount", "count", refused)).Layout(gtx)
 		},
 		th.Checkbox(&p.reachableOnly, tr.T("discovery.showReachableOnly")).Layout,
-		th.Button(&p.addAll, kit.Tertiary, tr.T("discovery.addAllReachable")).WithIcon("plus").Smaller().Layout,
+		u.forRole(&p.addAll, accounts.Admin, th.Button(&p.addAll, kit.Tertiary, tr.T("discovery.addAllReachable")).WithIcon("plus").Smaller()),
 		th.Button(&p.csv, kit.Tertiary, tr.T("results.csv")).WithIcon("download").Smaller().Layout,
 	)
 }
@@ -268,7 +275,7 @@ func (u *ui) discoveryTable(gtx C) D {
 				return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
 					layout.Rigid(func(gtx C) D { return u.smallIcon(gtx, clickOf(p.sheets, r.IP), sheetIcon, c.TextLight) }),
 					layout.Rigid(layout.Spacer{Width: 6}.Layout),
-					layout.Rigid(th.Button(p.add[r.IP], kit.Ghost, tr.T("discovery.addToTargets")).Smaller().Layout),
+					only(u.may(accounts.Admin), layout.Rigid(th.Button(p.add[r.IP], kit.Ghost, tr.T("discovery.addToTargets")).Smaller().Layout)),
 				)
 			}
 			col2 := c.Text

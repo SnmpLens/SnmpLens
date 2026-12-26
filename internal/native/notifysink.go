@@ -268,7 +268,7 @@ func (u *ui) updateSinkEditor(gtx C) {
 		id := e.base.ID
 		go func() {
 			if err := src.NotifyClearSinkSecret(id); err != nil {
-				u.m.tell(message{text: err.Error()}, kit.StateBad)
+				u.failed(err)
 				return
 			}
 			u.m.post(func() {
@@ -309,7 +309,7 @@ func (u *ui) updateSinkEditor(gtx C) {
 					}
 					e.saving = false
 					if err != nil {
-						u.m.tell(message{text: err.Error()}, kit.StateBad)
+						u.failed(err)
 						return
 					}
 					f.sink = nil

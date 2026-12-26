@@ -337,7 +337,7 @@ func (u *ui) monitorUpdate(gtx C, f frame) {
 		u.m.changeNotify(func(n *deskPrefs) { set(n, on) })
 		go func() {
 			if err := write(on); err != nil {
-				u.m.tell(message{text: err.Error()}, kit.StateBad)
+				u.failed(err)
 			}
 			u.m.refreshHead()
 		}()
@@ -373,8 +373,15 @@ func (u *ui) monitorUpdate(gtx C, f frame) {
 			}
 		}
 		go func() {
+			var failed error
 			for _, id := range ids {
-				_ = u.app.MonitorStop(id)
+				if err := u.app.MonitorStop(id); err != nil {
+					failed = err
+				}
+			}
+			if failed != nil {
+				u.failed(failed)
+				return
 			}
 			u.m.tell(message{key: "monitor.allStopped"}, kit.StateGood)
 		}()
@@ -426,7 +433,7 @@ func (u *ui) monitorUpdate(gtx C, f frame) {
 			c.busy = true
 			go func() {
 				if err := u.app.MonitorStop(id); err != nil {
-					u.m.tell(message{text: err.Error()}, kit.StateBad)
+					u.failed(err)
 				}
 				u.m.post(func() { c.busy = false })
 			}()
@@ -435,7 +442,7 @@ func (u *ui) monitorUpdate(gtx C, f frame) {
 			c.busy = true
 			go func() {
 				if err := u.app.MonitorStart(id); err != nil {
-					u.m.tell(message{text: err.Error()}, kit.StateBad)
+					u.failed(err)
 				}
 				u.m.post(func() { c.busy = false })
 			}()
@@ -445,10 +452,10 @@ func (u *ui) monitorUpdate(gtx C, f frame) {
 			go func() {
 				_ = u.app.MonitorStop(id)
 				if err := u.app.MonitorDeleteSession(id); err != nil {
-					u.m.tell(message{text: err.Error()}, kit.StateBad)
+					u.failed(err)
 				}
 				if err := u.m.reload(false); err != nil {
-					u.m.tell(message{text: err.Error()}, kit.StateBad)
+					u.failed(err)
 				}
 				u.m.post(func() {
 					delete(p.cards, id)
@@ -481,7 +488,7 @@ func (u *ui) loadStats(id string, c *sessionCard) {
 	go func() {
 		st, err := u.app.MonitorGetStats(id)
 		if err != nil {
-			u.m.tell(message{text: err.Error()}, kit.StateBad)
+			u.failed(err)
 			u.m.post(func() { c.statsOpen = false })
 			return
 		}
@@ -562,7 +569,7 @@ func (u *ui) startPolling() {
 		defer u.m.post(func() { p.starting = false })
 		started, err := u.app.StartPolling(form)
 		if err != nil {
-			u.m.tell(message{text: err.Error()}, kit.StateBad)
+			u.failed(err)
 			return
 		}
 		for _, why := range started.NotStarted {

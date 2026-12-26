@@ -13,6 +13,7 @@ import (
 	"gioui.org/layout"
 	"gioui.org/widget"
 
+	"SnmpLens/internal/accounts"
 	"SnmpLens/internal/native/kit"
 	"SnmpLens/pkg/mib"
 )
@@ -520,7 +521,7 @@ func (u *ui) menuItems(n *mib.Node) ([]kit.MenuItem, []menuAction) {
 		add(actGet, tr.T("mib.contextMenu.snmpGet"), "download", false)
 		add(actAddToGet, tr.T("native.operations.addToGet"), "plus", false)
 		add(actGetNext, tr.T("mib.contextMenu.snmpGetNext"), "arrow-right-to-line", false)
-		add(actSet, tr.T("mib.contextMenu.snmpSet"), "upload", !writable(n.Access))
+		add(actSet, tr.T("mib.contextMenu.snmpSet"), "upload", !writable(n.Access) || !u.team.now.MayWrite())
 	}
 	if canWalk(n.MibType) {
 		add(actWalk, tr.T("mib.contextMenu.snmpWalk"), "footprints", false)
@@ -529,7 +530,7 @@ func (u *ui) menuItems(n *mib.Node) ([]kit.MenuItem, []menuAction) {
 	if canWalkAsTable(n.MibType) {
 		add(actWalkTable, tr.T("mib.walkAsTable"), "table", false)
 	}
-	if canGet(n.MibType) || canWalkAsTable(n.MibType) {
+	if (canGet(n.MibType) || canWalkAsTable(n.MibType)) && u.may(accounts.Operator) {
 		add(actAddToBoard, tr.T("native.dash.addToBoard"), "activity", false)
 	}
 	line()
@@ -612,7 +613,7 @@ func (u *ui) saveFavourites() {
 		err = u.app.StateSave(favouritesKey, string(body))
 	}
 	if err != nil {
-		u.m.tell(message{text: err.Error()}, kit.StateBad)
+		u.failed(err)
 	}
 }
 

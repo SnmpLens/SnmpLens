@@ -2708,7 +2708,8 @@
       "identifiers": "Identifiers:",
       "inClear": "Each device that accepts none of the SNMPv3 users ticked is sent these {count} communities, in clear. It may report the wrong ones (authenticationFailure).",
       "refused": "Answers SNMPv3, but none of these users may read it",
-      "refusedCount": "{count, plural, one {# answers} other {# answer}} SNMPv3 but no user ticked"
+      "refusedCount": "{count, plural, one {# answers} other {# answer}} SNMPv3 but no user ticked",
+      "theirs": "The administrators of this server look for its devices, with the identifiers it keeps."
     },
     "calc": {
       "add": "Add a computed value",
@@ -3552,7 +3553,9 @@
         "failed": "Not saved",
         "again": "Try again",
         "hint": "The arrangement of the maps is saved as you change it.",
-        "failedHint": "The last changes to the maps could not be saved, and are tried again by themselves: {why}"
+        "failedHint": "The last changes to the maps could not be saved, and are tried again by themselves: {why}",
+        "yours": "On your screen only",
+        "yoursHint": "The operators of this server arrange its maps for everybody. What you move here is yours alone, until somebody changes the maps."
       },
       "openNamed": "Open the map: {map}",
       "pathOff": "{count, plural, one {The way goes through # device that is not on this map.} other {The way goes through # devices that are not on this map.}}",
@@ -3941,7 +3944,8 @@
         "older": "The server runs SnmpLens {server} and this window {window}, which is too old for it. Install {server} on this computer.",
         "newer": "The server runs SnmpLens {server}, which is too old for this window ({window}). Update the server, or install {server} on this computer.",
         "get": "Get the server's version"
-      }
+      },
+      "noTarget": "No target yet. The administrators of this server add them."
     },
     "server": {
       "tab": "Server",
@@ -4070,6 +4074,30 @@
       },
       "passwordWrong": "This is not the password you have now.",
       "classicAlone": "The classic interface does not work on a server: it opens on this computer's own targets and history."
+    },
+    "taken": {
+      "any": "Taken or not",
+      "nobody": "Taken by nobody",
+      "me": "Taken by me",
+      "take": "Take",
+      "giveBack": "Give back",
+      "you": "You",
+      "since": "Taken by {name}, {time}",
+      "takeTip": "Nobody has taken it. Click to take it: the others see that you deal with it.",
+      "yours": "You took it, {time}. Click to give it back.",
+      "others": "Taken by {name}, {time}. Click to take it over.",
+      "ackedBy": "Acknowledged by {name}, {time}"
+    },
+    "history": {
+      "ownOnly": "You may delete only what you ran yourself."
+    },
+    "monitor": {
+      "theyStart": "The operators of this server start the sessions."
+    },
+    "snmp": {
+      "kept": "Kept by the server. Type to replace it",
+      "keptDefault": "The server's",
+      "sealedThere": "These credentials stay on the server, sealed with a key held by {backend}. This window is never given them."
     }
   }
 }

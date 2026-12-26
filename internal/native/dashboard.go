@@ -19,6 +19,7 @@ import (
 	"gioui.org/widget"
 	"gioui.org/widget/material"
 
+	"SnmpLens/internal/accounts"
 	"SnmpLens/internal/app"
 	"SnmpLens/internal/engine"
 	"SnmpLens/internal/native/kit"
@@ -309,7 +310,7 @@ func (u *ui) dashboardPage(gtx C, f frame) D {
 					return u.label(gtx, 14, u.th.C.Muted, u.say(f.status), font.Normal, text.Middle)
 				}),
 				layout.Rigid(func(gtx C) D {
-					buttons := []func(C) D{u.th.Button(&p.bar.begin.click, kit.Primary, u.tr.T("native.dash.newBoard")).WithIcon("plus").Layout}
+					buttons := []func(C) D{u.forRole(&p.bar.begin.click, accounts.Operator, u.th.Button(&p.bar.begin.click, kit.Primary, u.tr.T("native.dash.newBoard")).WithIcon("plus"))}
 					if u.m.assist.found {
 						buttons = append(buttons, u.th.Button(&p.make, kit.Secondary, u.tr.T("native.assistant.makeButton")).WithIcon("message-square").Layout)
 					}
@@ -787,9 +788,11 @@ func (u *ui) cardTools(gtx C, d drawing, width int) int {
 			return u.th.Tip(&card.fullTip, u.tr.T("monitor.fullscreen")).Layout(gtx, func(gtx C) D { return u.smallIcon(gtx, &card.enlarge, "maximize", c.Muted) })
 		}))
 	}
-	items = append(items, layout.Rigid(func(gtx C) D {
-		return u.th.Tip(&card.setTip, u.tr.T("native.dash.set")).Layout(gtx, func(gtx C) D { return u.smallIcon(gtx, &card.set, "sliders-horizontal", c.Muted) })
-	}))
+	if u.may(accounts.Operator) {
+		items = append(items, layout.Rigid(func(gtx C) D {
+			return u.th.Tip(&card.setTip, u.tr.T("native.dash.set")).Layout(gtx, func(gtx C) D { return u.smallIcon(gtx, &card.set, "sliders-horizontal", c.Muted) })
+		}))
+	}
 	return u.atTitle(gtx, width, items)
 }
 
@@ -866,12 +869,13 @@ func (u *ui) boardChart(gtx C, d drawing) D {
 							}
 							tools = append(tools,
 								th.Button(&card.png, kit.Tertiary, "PNG").WithIcon("download").Smaller().Layout,
-								th.Button(&card.csv, kit.Tertiary, "CSV").WithIcon("download").Smaller().Layout,
-								th.Button(&card.set, kit.Tertiary, tr.T("native.dash.set")).WithIcon("sliders-horizontal").Smaller().Layout,
-								func(gtx C) D {
-									return th.Tip(&card.fullTip, tr.T("monitor.fullscreen")).Layout(gtx, func(gtx C) D { return u.smallIcon(gtx, &card.enlarge, "minimize", th.C.Muted) })
-								},
-							)
+								th.Button(&card.csv, kit.Tertiary, "CSV").WithIcon("download").Smaller().Layout)
+							if u.may(accounts.Operator) {
+								tools = append(tools, th.Button(&card.set, kit.Tertiary, tr.T("native.dash.set")).WithIcon("sliders-horizontal").Smaller().Layout)
+							}
+							tools = append(tools, func(gtx C) D {
+								return th.Tip(&card.fullTip, tr.T("monitor.fullscreen")).Layout(gtx, func(gtx C) D { return u.smallIcon(gtx, &card.enlarge, "minimize", th.C.Muted) })
+							})
 							return kit.Flow(gtx, 6, tools...)
 						}),
 					)

@@ -14,6 +14,7 @@ import (
 	"gioui.org/io/key"
 	"gioui.org/widget"
 
+	"SnmpLens/internal/accounts"
 	"SnmpLens/internal/native/kit"
 	"SnmpLens/pkg/mib"
 	"SnmpLens/pkg/snmp"
@@ -60,6 +61,7 @@ type histEntry struct {
 	// cut says that raw has no results: they are read when they are wanted.
 	cut                                   bool
 	id, op, oid, ts, version, err         string
+	by                                    string // who ran it, on a server
 	value, valueType                      string
 	targets                               []string
 	duration                              int64
@@ -79,7 +81,7 @@ func readHistory(entries []map[string]any) []*histEntry {
 	for _, e := range entries {
 		h := &histEntry{raw: e, cut: e[storage.HistoryCut] == true, id: rawOr(e["id"]), op: rawOr(e["operation"]), oid: rawOr(e["oid"]),
 			ts: rawOr(e["timestamp"]), version: rawOr(e["version"]), err: rawOr(e["error"]),
-			value: rawOr(e["value"]), valueType: rawOr(e["valueType"]), success: e["success"] == true}
+			value: rawOr(e["value"]), valueType: rawOr(e["valueType"]), success: e["success"] == true, by: rawOr(e["by"])}
 		if ts, ok := e["targets"].([]any); ok {
 			for _, t := range ts {
 				h.targets = append(h.targets, rawOr(t))
@@ -153,7 +155,7 @@ func (u *ui) withResults(entries []*histEntry, then func()) {
 				}
 			}
 			if err := cmp.Or(failed...); err != nil {
-				u.m.tell(message{text: err.Error()}, kit.StateBad)
+				u.failed(err)
 			}
 			then()
 		})
@@ -262,7 +264,7 @@ func (u *ui) loadHistory() {
 			}
 			p.loading = false
 			if err != nil {
-				u.m.tell(message{text: err.Error()}, kit.StateBad)
+				u.failed(err)
 				return
 			}
 			open := map[string]*histEntry{}
@@ -327,9 +329,21 @@ func (p *historyPage) filtered() []*histEntry {
 	return out
 }
 
-// matches is the search: the OID, a target, the operation or the error.
+// mayForget says that whoever is here may delete an entry: on a server, what they ran
+// themselves, and anybody's for an administrator.
+func (u *ui) mayForget(e *histEntry) bool {
+	return u.may(accounts.Admin) || e.by != "" && e.by == u.team.now.Name
+}
+
+// mayForgetAll is the same of those selected.
+func (u *ui) mayForgetAll() bool {
+	p := &u.history
+	return !slices.ContainsFunc(p.entries, func(e *histEntry) bool { return p.selected[e.id] && !u.mayForget(e) })
+}
+
+// matches is the search: the OID, a target, the operation, the error or who ran it.
 func (e *histEntry) matches(term string) bool {
-	if containsFold(e.oid, term) || containsFold(e.op, term) || containsFold(e.err, term) {
+	if containsFold(e.oid, term) || containsFold(e.op, term) || containsFold(e.err, term) || containsFold(e.by, term) {
 		return true
 	}
 	for _, t := range e.targets {
@@ -559,7 +573,7 @@ func (u *ui) historyUpdate(gtx C) {
 		src := u.app
 		go func() {
 			if err := src.DeleteHistoryEntries(ids); err != nil {
-				u.m.tell(message{text: err.Error()}, kit.StateBad)
+				u.failed(err)
 			}
 			u.loadRecent()
 		}()
@@ -579,7 +593,7 @@ func (u *ui) historyUpdate(gtx C) {
 			src := u.app
 			go func() {
 				if err := src.ClearHistory(); err != nil {
-					u.m.tell(message{text: err.Error()}, kit.StateBad)
+					u.failed(err)
 				}
 				u.loadRecent()
 			}()
@@ -622,7 +636,7 @@ func (u *ui) entryUpdate(gtx C, e *histEntry) {
 		src, id := u.app, e.id
 		go func() {
 			if err := src.DeleteHistoryEntry(id); err != nil {
-				u.m.tell(message{text: err.Error()}, kit.StateBad)
+				u.failed(err)
 			}
 			u.loadRecent()
 		}()

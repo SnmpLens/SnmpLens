@@ -10,6 +10,7 @@ import (
 	"gioui.org/unit"
 	"gioui.org/widget/material"
 
+	"SnmpLens/internal/accounts"
 	"SnmpLens/internal/native/icon"
 	"SnmpLens/internal/native/kit"
 )
@@ -83,7 +84,7 @@ func (u *ui) historyHeader(gtx C) D {
 		layout.Rigid(layout.Spacer{Width: 8}.Layout),
 		layout.Rigid(th.Button(&p.exportBtn, kit.Tertiary, tr.T("common.export")).Layout),
 		layout.Rigid(layout.Spacer{Width: 8}.Layout),
-		layout.Rigid(th.Button(&p.clearBtn, kit.Danger, tr.T("history.clearAll")).Layout),
+		layout.Rigid(u.forRole(&p.clearBtn, accounts.Admin, th.Button(&p.clearBtn, kit.Danger, tr.T("history.clearAll")))),
 	)
 }
 
@@ -94,6 +95,11 @@ func (u *ui) historyBulkBar(gtx C) D {
 	c := th.C
 	m := op.Record(gtx.Ops)
 	dims := layout.Inset{Left: 12, Right: 12, Top: 6, Bottom: 6}.Layout(gtx, func(gtx C) D {
+		remove := th.Button(&p.deleteSel, kit.Danger, tr.T("history.deleteSelected")).WithIcon("trash-2").Smaller().Off(len(p.selected) == 0)
+		forget := remove.Layout
+		if !u.mayForgetAll() {
+			forget = u.notFor(&p.deleteSel, tr.T("native.history.ownOnly"), remove.Off(true).Layout)
+		}
 		return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
 			layout.Rigid(th.Label(13, c.Text, tr.T("history.selectedCount", "count", len(p.selected))).Bold().Layout),
 			layout.Rigid(layout.Spacer{Width: 12}.Layout),
@@ -102,7 +108,7 @@ func (u *ui) historyBulkBar(gtx C) D {
 			layout.Flexed(1, func(gtx C) D { return D{Size: image.Pt(gtx.Constraints.Min.X, 0)} }),
 			layout.Rigid(th.Button(&p.exportSel, kit.Tertiary, tr.T("history.exportSelected")).WithIcon("download").Smaller().Off(len(p.selected) == 0).Layout),
 			layout.Rigid(layout.Spacer{Width: 8}.Layout),
-			layout.Rigid(th.Button(&p.deleteSel, kit.Danger, tr.T("history.deleteSelected")).WithIcon("trash-2").Smaller().Off(len(p.selected) == 0).Layout),
+			layout.Rigid(forget),
 		)
 	})
 	call := m.Stop()
@@ -286,6 +292,7 @@ func (u *ui) entryView(gtx C, e *histEntry) D {
 							})
 						})
 					}),
+					only(u.team.now.Joined, fixed(100, th.Label(12, c.TextLight, u.person(e.by)).Layout)),
 					fixed(90, th.Label(12, c.Muted, tr.T("app.status.targets", "count", len(e.targets))).Layout),
 					fixed(70, th.Label(12, c.Muted, durationText(e.duration)).Layout),
 					fixed(26, func(gtx C) D {
@@ -295,6 +302,9 @@ func (u *ui) entryView(gtx C, e *histEntry) D {
 						return icon.Layout(gtx, "x", 15, c.Bad)
 					}),
 					layout.Rigid(func(gtx C) D {
+						if !u.mayForget(e) {
+							return D{Size: image.Pt(gtx.Dp(smallIconSize), 0)}
+						}
 						return th.Tip(&e.delTip, tr.T("history.deleteEntry")).Layout(gtx, func(gtx C) D {
 							return u.smallIcon(gtx, &e.del, "trash-2", c.Muted)
 						})

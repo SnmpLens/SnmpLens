@@ -158,6 +158,11 @@ func (u *ui) eventLines(gtx C, d drawing) {
 				right -= width / 4
 				u.labelAt(gtx, right+gtx.Dp(8), y, width/4-gtx.Dp(8), size.text, c.TextLight, u.anon.shownTarget(targetLabels(u.monitor.book), ev.Source), font.Normal, text.End)
 			}
+			if ev.TakenBy != "" {
+				by := min(width/5, gtx.Dp(130))
+				right -= by
+				u.labelAt(gtx, right+gtx.Dp(8), y, by-gtx.Dp(8), size.text, c.Accent, u.person(ev.TakenBy), font.Normal, text.End)
+			}
 			u.labelAt(gtx, x, y, max(0, right-x), size.text, c.Text, u.eventTitle(ev), font.Normal, text.Start)
 			pointer.CursorPointer.Add(gtx.Ops)
 			return D{Size: image.Pt(width, line)}

@@ -339,6 +339,13 @@ func (s *shell) push(c *widget.Clickable) {
 	s.frame()
 }
 
+// shows says whether c is drawn and can be pressed.
+func (s *shell) shows(c *widget.Clickable) bool {
+	s.gtx.Execute(key.FocusCmd{Tag: c})
+	s.frame()
+	return s.gtx.Focused(c)
+}
+
 // fromPanel presses what one of the panels of the map's toolbar holds, and closes it.
 func (s *shell) fromPanel(p *topoPage, which barPanel, c *widget.Clickable) {
 	s.t.Helper()

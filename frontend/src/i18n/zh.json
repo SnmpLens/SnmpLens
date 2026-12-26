@@ -2708,7 +2708,8 @@
       "identifiers": "凭据：",
       "inClear": "不接受任何已勾选 SNMPv3 用户的设备都会收到这 {count} 个以明文发送的团体名，并可能上报错误的团体名（authenticationFailure）。",
       "refused": "响应 SNMPv3，但这些用户均无法读取",
-      "refusedCount": "{count, plural, other {# 台}}响应 SNMPv3，但不接受任何已勾选的用户"
+      "refusedCount": "{count, plural, other {# 台}}响应 SNMPv3，但不接受任何已勾选的用户",
+      "theirs": "由此服务器的管理员使用其保存的凭据查找设备。"
     },
     "calc": {
       "add": "添加计算值",
@@ -3552,7 +3553,9 @@
         "failed": "未保存",
         "again": "重试",
         "hint": "地图的布局会随您的更改自动保存。",
-        "failedHint": "地图的最近更改无法保存,将自动重试:{why}"
+        "failedHint": "地图的最近更改无法保存,将自动重试:{why}",
+        "yours": "仅在您的屏幕上",
+        "yoursHint": "此服务器的操作员为所有人排列地图。您在此移动的内容只对您有效，直到有人更改地图。"
       },
       "openNamed": "打开地图:{map}",
       "pathOff": "{count, plural, other {路径经过 # 台不在此地图上的设备。}}",
@@ -3941,7 +3944,8 @@
         "older": "服务器运行 SnmpLens {server}，而此窗口为 {window}，版本过旧。请在此计算机上安装 {server}。",
         "newer": "服务器运行 SnmpLens {server}，对此窗口（{window}）来说版本过旧。请更新服务器，或在此计算机上安装 {server}。",
         "get": "获取服务器的版本"
-      }
+      },
+      "noTarget": "还没有目标。由此服务器的管理员添加。"
     },
     "server": {
       "tab": "服务器",
@@ -4070,6 +4074,30 @@
       },
       "passwordWrong": "这不是您当前的密码。",
       "classicAlone": "经典界面无法使用服务器：它会打开此计算机自己的目标和历史记录。"
+    },
+    "taken": {
+      "any": "不限处理人",
+      "nobody": "无人处理",
+      "me": "由我处理",
+      "take": "由我处理",
+      "giveBack": "不再处理",
+      "you": "您",
+      "since": "处理人：{name}，{time}",
+      "takeTip": "目前无人处理。点击后由您处理，其他人会看到。",
+      "yours": "由您处理，{time}。点击后不再处理。",
+      "others": "处理人：{name}，{time}。点击后改由您处理。",
+      "ackedBy": "确认人：{name}，{time}"
+    },
+    "history": {
+      "ownOnly": "只能删除您自己执行的记录。"
+    },
+    "monitor": {
+      "theyStart": "会话由此服务器的操作员启动。"
+    },
+    "snmp": {
+      "kept": "由服务器保存。输入即可替换",
+      "keptDefault": "服务器的",
+      "sealedThere": "这些凭据留在服务器上，用由 {backend} 保管的密钥密封。此窗口永远不会收到它们。"
     }
   }
 }

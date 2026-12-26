@@ -16,6 +16,7 @@ import (
 	"gioui.org/op/paint"
 	"gioui.org/widget"
 
+	"SnmpLens/internal/accounts"
 	"SnmpLens/internal/app"
 	"SnmpLens/internal/native/icon"
 	"SnmpLens/internal/native/kit"
@@ -155,6 +156,7 @@ func (u *ui) placeName(field int) string {
 // have under the line of the one being typed in.
 func (u *ui) placeView(f *placeForm, empty string, fields ...int) layout.Widget {
 	d := &u.targets
+	fixed := !u.may(accounts.Operator)
 	cell := func(i int) layout.Widget {
 		return u.named(u.placeName(i), func(gtx C) D {
 			u.anon.anonMask(&f.eds[i])
@@ -165,7 +167,7 @@ func (u *ui) placeView(f *placeForm, empty string, fields ...int) layout.Widget 
 			case placeNotes:
 				field = field.Rows(2)
 			}
-			return field.Layout(gtx)
+			return field.Fixed(fixed).Layout(gtx)
 		})
 	}
 	return func(gtx C) D {
@@ -190,7 +192,7 @@ func (u *ui) placeView(f *placeForm, empty string, fields ...int) layout.Widget 
 			}
 			// A rack's units are not another target's, nor its notes; and
 			// nothing is offered of what Anonymous Mode hides.
-			if !slices.Contains(line, typing) || typing >= placeUnit || u.anon.on {
+			if !slices.Contains(line, typing) || typing >= placeUnit || u.anon.on || fixed {
 				continue
 			}
 			var chips []func(C) D
@@ -458,6 +460,7 @@ func (u *ui) detailView(gtx C, f frame) D {
 	}
 	u.anon.anonMask(&p.name, &p.address)
 	state := u.stateOf(t)
+	names, admin := u.may(accounts.Operator), u.may(accounts.Admin)
 	rows := []layout.Widget{
 		u.paneTitle(u.shownName(t.Address), func(gtx C) D {
 			return layout.Inset{Left: 8}.Layout(gtx, th.Checkbox(&p.enabled, tr.T("native.targets.active")).Layout)
@@ -478,22 +481,23 @@ func (u *ui) detailView(gtx C, f frame) D {
 		}),
 		u.paneSection("tag", tr.T("native.targets.identity"), nil),
 		abreast(10,
-			u.named(tr.T("common.name"), th.Field(&p.name, tr.T("native.targets.optional")).Layout),
+			u.named(tr.T("common.name"), th.Field(&p.name, tr.T("native.targets.optional")).Fixed(!names).Layout),
 			u.named(tr.T("native.targets.address"), func(gtx C) D {
 				at := strings.TrimSpace(p.address.Text())
-				return th.Field(&p.address, "").Code().Wrong(at == "" || at != t.Address && !app.ValidTargetAddress(at)).Layout(gtx)
+				return th.Field(&p.address, "").Code().Fixed(!admin).Wrong(at == "" || at != t.Address && !app.ValidTargetAddress(at)).Layout(gtx)
 			}),
 		),
 	}
 	if len(d.book.Groups) > 1 {
-		names := make([]string, len(d.book.Groups))
+		groups := make([]string, len(d.book.Groups))
 		for i, g := range d.book.Groups {
-			names[i] = g.Name
+			groups[i] = g.Name
 		}
 		if !p.group.Open() {
 			p.group.Selected = max(0, slices.IndexFunc(d.book.Groups, func(g app.TargetGroup) bool { return g.ID == d.book.GroupOf(t.Address) }))
 		}
-		rows = append(rows, spaced(10, u.named(tr.T("native.targets.group"), th.Select(&p.group, names...).Layout)))
+		in := th.Select(&p.group, groups...)
+		rows = append(rows, spaced(10, u.named(tr.T("native.targets.group"), u.held(&p.group, accounts.Operator, in.Layout, in.Off(true).Layout))))
 	}
 	rows = append(rows, u.paneSection("key-round", tr.T("native.targets.access"), nil))
 	if d.overridesFor == t.Address {
@@ -503,14 +507,14 @@ func (u *ui) detailView(gtx C, f frame) D {
 		if !p.access.Open() {
 			p.access.Selected = d.accessChoice(a)
 		}
-		names := append(u.identityNames(tr.T("profiles.useDefault")), tr.T("profiles.custom"))
+		as := th.Select(&p.access, append(u.identityNames(tr.T("profiles.useDefault")), tr.T("profiles.custom"))...)
 		rows = append(rows,
-			u.named(tr.T("profiles.identifiers"), th.Select(&p.access, names...).Layout),
+			u.named(tr.T("profiles.identifiers"), u.held(&p.access, accounts.Admin, as.Layout, as.Off(true).Layout)),
 			spaced(8, func(gtx C) D {
 				return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
 					layout.Flexed(1, th.Label(12, c.Muted, tr.T("native.targets.transport", "port", strconv.Itoa(a.Port), "timeout", a.Timeout, "retries", a.Retries)).Layout),
 					layout.Rigid(layout.Spacer{Width: 8}.Layout),
-					layout.Rigid(func(gtx C) D { return u.link(gtx, &p.change, "", tr.T("common.edit")) }),
+					only(admin, layout.Rigid(func(gtx C) D { return u.link(gtx, &p.change, "", tr.T("common.edit")) })),
 				)
 			}))
 	}
@@ -523,7 +527,7 @@ func (u *ui) detailView(gtx C, f frame) D {
 	}
 	rows = append(rows, u.boardRows(t, f)...)
 	return u.paneLayout(gtx, &p.list, rows, func(gtx C) D {
-		return layout.Flex{}.Layout(gtx, layout.Rigid(th.Button(&p.del, kit.Danger, tr.T("common.delete")).WithIcon("trash-2").Smaller().Layout))
+		return layout.Flex{}.Layout(gtx, layout.Rigid(u.forRole(&p.del, accounts.Admin, th.Button(&p.del, kit.Danger, tr.T("common.delete")).WithIcon("trash-2").Smaller())))
 	})
 }
 
@@ -593,7 +597,11 @@ func (u *ui) boardRows(t app.Target, f frame) []layout.Widget {
 	th, tr := u.th, u.tr
 	c := th.C
 	rows := []layout.Widget{u.paneSection("layers", tr.T("native.targets.boards"), func(gtx C) D {
-		return th.Tip(&p.bindTip, tr.T("targets.presetBindTooltip")).Layout(gtx, th.IconButton(&p.bindOpen, "plus").On(p.picking).Off(!f.started).Layout)
+		b := th.IconButton(&p.bindOpen, "plus").On(p.picking).Off(!f.started)
+		if !u.may(accounts.Operator) {
+			return u.forRole(&p.bindOpen, accounts.Operator, b)(gtx)
+		}
+		return th.Tip(&p.bindTip, tr.T("targets.presetBindTooltip")).Layout(gtx, b.Layout)
 	})}
 	if p.picking {
 		rows = append(rows, func(gtx C) D {

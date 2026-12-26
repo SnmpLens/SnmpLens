@@ -108,7 +108,7 @@ func (u *ui) updatePresets(gtx C) {
 						f.loading = false
 						if err != nil {
 							f.open = ""
-							u.m.tell(message{text: err.Error()}, kit.StateBad)
+							u.failed(err)
 							return
 						}
 						f.detail = &d
@@ -123,7 +123,7 @@ func (u *ui) updatePresets(gtx C) {
 			}
 			go func() {
 				if err := src.DeletePreset(name); err != nil {
-					u.m.tell(message{text: err.Error()}, kit.StateBad)
+					u.failed(err)
 				}
 				u.m.post(u.readPresets)
 			}()
@@ -139,7 +139,7 @@ func (u *ui) updatePresets(gtx C) {
 		if c.remove.Clicked(gtx) {
 			go func() {
 				if err := src.DeleteMapAsset(name); err != nil {
-					u.m.tell(message{text: err.Error()}, kit.StateBad)
+					u.failed(err)
 				}
 				u.m.post(u.backgroundsMoved)
 			}()
@@ -155,7 +155,7 @@ func (u *ui) updatePresets(gtx C) {
 			paths, err := files.OpenFiles(app.FileDialog{Title: "Add dashboard presets",
 				Filters: []app.FileFilter{{DisplayName: "Preset files", Pattern: "*.json;*"}}})
 			if err != nil {
-				u.m.tell(message{text: err.Error()}, kit.StateBad)
+				u.failed(err)
 				return
 			}
 			// One line per file: an import nobody reads unless something went
@@ -178,7 +178,7 @@ func (u *ui) updatePresets(gtx C) {
 			paths, err := files.OpenFiles(app.FileDialog{Title: "Add map backgrounds",
 				Filters: []app.FileFilter{{DisplayName: "Images", Pattern: "*.png;*.jpg;*.jpeg;*.gif"}}})
 			if err != nil {
-				u.m.tell(message{text: err.Error()}, kit.StateBad)
+				u.failed(err)
 				return
 			}
 			for _, r := range src.ImportMapAssets(paths) {

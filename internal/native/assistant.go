@@ -131,8 +131,8 @@ func newAssistantPanel() *assistantPanel {
 // a program to run, and nothing waits for it.
 func (u *ui) lookForAssistant() {
 	p := u.m.assist
-	if p.looked {
-		return
+	if p.looked || u.team.now.Joined {
+		return // the agent reads this computer's own targets, not a server's
 	}
 	p.looked = true
 	src := u.app

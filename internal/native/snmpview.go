@@ -40,6 +40,9 @@ func (u *ui) credBanner(gtx C) D {
 	s := &u.settings.snmp
 	th, tr := u.th, u.tr
 	state, glyph, text := kit.StateGood, "shield-check", tr.T("settings.snmp.credStored", "backend", s.key.Backend)
+	if u.team.now.Joined {
+		text = tr.T("native.snmp.sealedThere", "backend", s.key.Backend)
+	}
 	switch {
 	case !s.key.Available:
 		state, glyph, text = kit.StateWarn, "triangle-alert", tr.T("settings.snmp.credNoStore")
@@ -75,8 +78,8 @@ func (u *ui) snmpDefaults(gtx C) D {
 	return u.block(gtx, tr.T("profiles.defaultTitle"), tr.T("profiles.defaultHint"),
 		func(gtx C) D {
 			return th.Section(gtx, tr.T("settings.snmp.v1v2cTitle"), "", func(gtx C) D {
-				u.anon.anonMask(&s.community)
-				return u.labelled(gtx, tr.T("settings.snmp.community"), th.Field(&s.community, "").Layout)
+				u.anon.anonMask(&s.community.Editor)
+				return u.labelled(gtx, tr.T("settings.snmp.community"), u.credentialField(&s.community, "").Layout)
 			})
 		},
 		func(gtx C) D {
@@ -124,9 +127,9 @@ func (u *ui) usmLayout(gtx C, f *usmFields, probs map[string]problem) D {
 				cell(tr.T("settings.snmp.username"), th.Field(&f.user, "").Layout, "user"),
 				cell(tr.T("settings.snmp.securityLevel"), th.Select(&f.level, app.SecLevels...).Layout, ""),
 				cell(tr.T("settings.snmp.authProtocol"), th.Select(&f.auth, labelsOf(app.AuthProtocols)...).Off(noAuth).Layout, "authProto"),
-				cell(tr.T("settings.snmp.authPassword"), th.Field(&f.authPass, "").Off(noAuth).Layout, "authPass"),
+				cell(tr.T("settings.snmp.authPassword"), u.credentialField(&f.authPass, "").Off(noAuth).Layout, "authPass"),
 				cell(tr.T("settings.snmp.privProtocol"), th.Select(&f.priv, labelsOf(app.PrivProtocols)...).Off(noPriv).Layout, "privProto"),
-				cell(tr.T("settings.snmp.privPassword"), th.Field(&f.privPass, "").Off(noPriv).Layout, "privPass"),
+				cell(tr.T("settings.snmp.privPassword"), u.credentialField(&f.privPass, "").Off(noPriv).Layout, "privPass"),
 			)
 		},
 		cell(tr.T("settings.snmp.contextName"), th.Field(&f.context, tr.T("settings.snmp.contextPlaceholder")).Layout, ""),
@@ -381,8 +384,8 @@ func (u *ui) editorBody(gtx C, probs map[string]problem) D {
 		func(gtx C) D {
 			if !v3 {
 				return u.labelled(gtx, tr.T("profiles.community"), func(gtx C) D {
-					u.anon.anonMask(&e.community)
-					return u.rows(gtx, 4, th.Field(&e.community, "").Wrong(probs["community"].bad).Layout, u.problemLine(probs["community"]))
+					u.anon.anonMask(&e.community.Editor)
+					return u.rows(gtx, 4, u.credentialField(&e.community, "").Wrong(probs["community"].bad).Layout, u.problemLine(probs["community"]))
 				})
 			}
 			return th.Section(gtx, tr.T("profiles.usm"), "", func(gtx C) D {

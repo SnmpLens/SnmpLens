@@ -15,6 +15,7 @@ import (
 	"gioui.org/unit"
 	"gioui.org/widget"
 
+	"SnmpLens/internal/accounts"
 	"SnmpLens/internal/app"
 	"SnmpLens/internal/native/kit"
 	"SnmpLens/pkg/netaddr"
@@ -272,7 +273,7 @@ func (u *ui) openTargets(started bool) {
 	if _, ok := d.find(d.at); !ok {
 		d.at = ""
 	}
-	if len(d.book.List) == 0 {
+	if len(d.book.List) == 0 && u.may(accounts.Admin) {
 		u.startAdding()
 	}
 	if !started {
@@ -304,7 +305,7 @@ func (u *ui) changeTargets(change func(*app.TargetBook) error) error {
 	case errors.As(err, &dup):
 		u.m.tell(message{key: "targets.duplicateAddress", args: []any{"address", u.anon.shownAddr(dup.Address)}}, kit.StateBad)
 	case err != nil:
-		u.m.tell(message{text: err.Error()}, kit.StateBad)
+		u.failed(err)
 	default:
 		u.readTargets(u.app.Targets())
 		u.m.refreshHead()
@@ -875,6 +876,9 @@ func (u *ui) followTarget() {
 // askDelete asks before deleting what the panel is about.
 func (u *ui) askDelete() {
 	d := &u.targets
+	if !u.may(accounts.Admin) {
+		return
+	}
 	if list := d.chosen(); len(list) > 0 {
 		d.question = &targetQuestion{doomed: targetAddresses(list)}
 	} else if _, ok := d.find(d.at); ok {

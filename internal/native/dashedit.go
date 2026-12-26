@@ -20,6 +20,7 @@ import (
 	"gioui.org/unit"
 	"gioui.org/widget"
 
+	"SnmpLens/internal/accounts"
 	"SnmpLens/internal/app"
 	"SnmpLens/internal/engine"
 	"SnmpLens/internal/native/kit"
@@ -121,6 +122,15 @@ type barButton struct {
 
 func (u *ui) barIcon(gtx C, b *barButton, icon, text string, off bool) D {
 	return u.th.Tip(&b.tip, text).Layout(gtx, u.th.IconButton(&b.click, icon).Off(off).Layout)
+}
+
+// barFor is one for whoever has a role that covers least.
+func (u *ui) barFor(b *barButton, least accounts.Role, icon, text string) layout.Widget {
+	may := u.may(least)
+	if !may {
+		text = u.say(roleOnly[least])
+	}
+	return func(gtx C) D { return u.barIcon(gtx, b, icon, text, !may) }
 }
 
 // boardCadences are the periods a dashboard may be read at, in ms.
@@ -1011,13 +1021,13 @@ func (u *ui) saveDraft() {
 		if err == nil {
 			for i, s := range leaving {
 				if err := src.MonitorStop(s.ID); err != nil {
-					u.m.tell(message{text: err.Error()}, kit.StateBad)
+					u.failed(err)
 				}
 				u.m.tell(message{key: "native.dash.leftBoard", args: []any{"device", left[i]}}, kit.StateValue)
 			}
 			if len(made)+len(leaving) > 0 {
 				if err := u.m.reload(false); err != nil {
-					u.m.tell(message{text: err.Error()}, kit.StateBad)
+					u.failed(err)
 				}
 			}
 		}
@@ -1029,7 +1039,7 @@ func (u *ui) saveDraft() {
 				}
 			}
 			if err != nil {
-				d.problem = err.Error()
+				d.problem = u.reason(err)
 				return
 			}
 			if u.dash.draft == d {

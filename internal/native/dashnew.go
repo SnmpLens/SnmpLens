@@ -7,6 +7,7 @@ import (
 	"gioui.org/layout"
 	"gioui.org/widget"
 
+	"SnmpLens/internal/accounts"
 	"SnmpLens/internal/engine"
 	"SnmpLens/internal/native/kit"
 	"SnmpLens/pkg/preset"
@@ -78,8 +79,8 @@ func (p *dashPage) escape() bool {
 func (u *ui) boardButtons(gtx C, of board) D {
 	b, tr := &u.dash.bar, u.tr
 	return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
-		layout.Rigid(func(gtx C) D { return u.barIcon(gtx, &b.create, "plus", tr.T("native.dash.newBoard"), false) }),
-		layout.Rigid(func(gtx C) D { return u.barIcon(gtx, &b.edit, "pencil", tr.T("native.dash.arrange"), false) }),
+		layout.Rigid(u.barFor(&b.create, accounts.Operator, "plus", tr.T("native.dash.newBoard"))),
+		layout.Rigid(u.barFor(&b.edit, accounts.Operator, "pencil", tr.T("native.dash.arrange"))),
 		layout.Rigid(func(gtx C) D {
 			// A preset is bound to one device at a time.
 			shared := len(of.sessions) > 1 && of.sessions[0].Preset.Board != ""
@@ -89,9 +90,8 @@ func (u *ui) boardButtons(gtx C, of board) D {
 			}
 			return u.barIcon(gtx, &b.keep, "file-plus", said, shared)
 		}),
-		layout.Rigid(func(gtx C) D {
-			return u.barIcon(gtx, &b.remove, "trash-2", tr.T("native.dash.deleteBoard"), false)
-		}),
+		// Its sessions go with it, and what they read.
+		layout.Rigid(u.barFor(&b.remove, accounts.Admin, "trash-2", tr.T("native.dash.deleteBoard"))),
 	)
 }
 
@@ -187,7 +187,7 @@ func (u *ui) newBoardUpdate(gtx C) {
 					return // given up since
 				}
 				if err != nil {
-					n.problem = err.Error()
+					n.problem = u.reason(err)
 					return
 				}
 				u.startBoard(target, b, n.then)
@@ -335,7 +335,7 @@ func (u *ui) questionUpdate(gtx C, f frame) {
 			u.m.post(func() {
 				q.busy = false
 				if err != nil {
-					q.problem = err.Error()
+					q.problem = u.reason(err)
 				} else if p.asking == q {
 					p.asking = nil
 				}
@@ -349,7 +349,7 @@ func (u *ui) presetProblem(err error) string {
 	if e, ok := err.(preset.Error); ok {
 		return u.tr.T(e.Message, presetArgs(e.Args)...)
 	}
-	return err.Error()
+	return u.reason(err)
 }
 
 func (u *ui) questionView(gtx C, f frame) {

@@ -269,7 +269,7 @@ func (u *ui) trafficRounds(gtx C) {
 			t.stop = nil
 			now := time.Now()
 			if t.next = now.Add(trafficEvery); err != nil {
-				u.m.tell(message{text: err.Error()}, kit.StateBad)
+				u.failed(err)
 				return
 			}
 			t.took(before, got, now)

@@ -135,7 +135,7 @@ func (u *ui) offerProposal(pr *proposal) {
 			u.m.post(func() {
 				pr.plan, pr.state, pr.armed = plan, proposalOffered, time.Now().Add(armAfter)
 				if err != nil {
-					pr.state, pr.problem = proposalRefused, err.Error()
+					pr.state, pr.problem = proposalRefused, u.reason(err)
 				}
 			})
 		}()
@@ -209,7 +209,7 @@ func (p *assistantPanel) tell(pr *proposal, what string) {
 }
 
 func (u *ui) proposalFailed(pr *proposal, err error) {
-	pr.state, pr.problem = proposalOffered, err.Error()
+	pr.state, pr.problem = proposalOffered, u.reason(err)
 }
 
 // applyMib puts a correction in the editor as one undoable edit, over the text
@@ -294,7 +294,7 @@ func (u *ui) sendSet(pr *proposal) {
 			if err != nil {
 				// Not offered again: what the device did with a request it did
 				// not answer is unknown, and the values shown may be old.
-				pr.state, pr.problem = proposalRefused, err.Error()
+				pr.state, pr.problem = proposalRefused, u.reason(err)
 				u.m.assist.tell(pr, "pressed Send, which ended in the error "+strconv.Quote(err.Error())+", for")
 				return
 			}

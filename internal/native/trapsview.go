@@ -13,6 +13,7 @@ import (
 	"gioui.org/widget"
 	"gioui.org/widget/material"
 
+	"SnmpLens/internal/accounts"
 	"SnmpLens/internal/native/icon"
 	"SnmpLens/internal/native/kit"
 )
@@ -76,7 +77,7 @@ func (u *ui) trapsHead(gtx C, f frame) D {
 						if p.busy {
 							glyph = "loader-circle"
 						}
-						return th.Button(&p.toggle, kit.Primary, label).WithIcon(glyph).Off(p.busy).Layout(gtx)
+						return u.forRole(&p.toggle, accounts.Admin, th.Button(&p.toggle, kit.Primary, label).WithIcon(glyph).Off(p.busy))(gtx)
 					},
 					func(gtx C) D {
 						label := tr.T("traps.sendTrap")
@@ -173,7 +174,9 @@ func (u *ui) receptionStrip(gtx C) D {
 				group(tr.T("traps.reception.engineId"), th.Code(unit.Sp(12), c.OID, u.anon.shownSecret(p.engineID)).Layout))
 		})
 	}
-	items = append(items, th.Button(&p.manage, kit.Ghost, tr.T("traps.reception.manage")).WithIcon("key-round").Smaller().Layout)
+	if u.may(accounts.Admin) {
+		items = append(items, th.Button(&p.manage, kit.Ghost, tr.T("traps.reception.manage")).WithIcon("key-round").Smaller().Layout)
+	}
 	return th.Card(gtx, 12, func(gtx C) D {
 		dims := kit.Flow(gtx, 18, items...)
 		dims.Size.X = gtx.Constraints.Max.X

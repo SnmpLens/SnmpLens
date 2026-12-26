@@ -474,7 +474,7 @@ func (u *ui) saveWidget(f frame, e *widgetForm) {
 	u.writeBoards(changes, func(err error) {
 		e.saving = false
 		if err != nil {
-			e.problems = []string{err.Error()}
+			e.problems = []string{u.reason(err)}
 			return
 		}
 		if u.dash.form == e {

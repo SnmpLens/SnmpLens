@@ -18,6 +18,20 @@ type fakeJournal struct {
 	seq      int64
 	queries  int
 	payloads map[string]string
+	// refusal is what every write is answered, when there is one.
+	refusal error
+}
+
+func (f *fakeJournal) refuseWrites(err error) {
+	f.jMu.Lock()
+	defer f.jMu.Unlock()
+	f.refusal = err
+}
+
+func (f *fakeJournal) writeRefused() error {
+	f.jMu.Lock()
+	defer f.jMu.Unlock()
+	return f.refusal
 }
 
 // add journals an event, as the engine does before it emits "event:new".
@@ -106,6 +120,9 @@ func (f *fakeJournal) change(ids []string, do func(*events.Event) bool) {
 }
 
 func (f *fakeJournal) EventsAck(ids []string) error {
+	if err := f.writeRefused(); err != nil {
+		return err
+	}
 	f.change(ids, func(e *events.Event) bool { e.Acked = true; return true })
 	return nil
 }
@@ -114,6 +131,20 @@ func (f *fakeJournal) EventsAckAll(filter events.Filter) error {
 	f.change(nil, func(e *events.Event) bool {
 		if liveMatches(*e, filter) {
 			e.Acked = true
+		}
+		return true
+	})
+	return nil
+}
+
+func (f *fakeJournal) TakeEvents(ids []string, mine bool) error {
+	if err := f.writeRefused(); err != nil {
+		return err
+	}
+	f.change(ids, func(e *events.Event) bool {
+		e.TakenBy, e.TakenAt = "", ""
+		if mine {
+			e.TakenBy, e.TakenAt = "ana", "2026-12-26T10:00:00Z"
 		}
 		return true
 	})

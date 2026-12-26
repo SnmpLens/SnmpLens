@@ -715,7 +715,7 @@ func (u *ui) addMapPicture() {
 		paths, err := files.OpenFiles(app.FileDialog{Title: title,
 			Filters: []app.FileFilter{{DisplayName: "PNG, JPEG, GIF", Pattern: "*.png;*.jpg;*.jpeg;*.gif"}}})
 		if err != nil {
-			u.m.tell(message{text: err.Error()}, kit.StateBad)
+			u.failed(err)
 			return
 		}
 		take := ""
@@ -1016,7 +1016,7 @@ func (u *ui) readMap(m *netMap, devices []string, links, asked bool) {
 			})
 		})
 		if err != nil && ctx.Err() == nil {
-			u.m.tell(message{text: err.Error()}, kit.StateBad)
+			u.failed(err)
 		}
 		cancel()
 		u.m.post(func() {

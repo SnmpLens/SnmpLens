@@ -58,8 +58,8 @@ type teamUI struct {
 	sign       widget.Clickable
 	signTip    kit.Tip
 	try, enter widget.Clickable
-	// tips say who may press what is switched off here.
-	tips map[*widget.Clickable]*kit.Tip
+	// tips say who may use what is switched off here, by the state of what it is.
+	tips map[any]*kit.Tip
 }
 
 // refusals are what a server refuses, by its code, in this window's words.
@@ -116,30 +116,36 @@ var (
 // forRole is a button for whoever has a role that covers least, and for the others one
 // that says who may press it.
 func (u *ui) forRole(click *widget.Clickable, least accounts.Role, b kit.ButtonStyle) layout.Widget {
-	if u.may(least) {
-		return b.Layout
-	}
-	return u.notFor(click, u.say(roleOnly[least]), b)
+	return u.held(click, least, b.Layout, b.Off(true).Layout)
 }
 
-// toWrite is one for whoever may write to a device.
+// held is the same of anything: as it is, or off with a tip. of is its state, by which
+// the tip is kept.
+func (u *ui) held(of any, least accounts.Role, as, off layout.Widget) layout.Widget {
+	if u.may(least) {
+		return as
+	}
+	return u.notFor(of, u.say(roleOnly[least]), off)
+}
+
+// toWrite is a button for whoever may write to a device.
 func (u *ui) toWrite(click *widget.Clickable, b kit.ButtonStyle) layout.Widget {
 	if u.team.now.MayWrite() {
 		return b.Layout
 	}
-	return u.notFor(click, u.tr.T("native.team.only.write"), b)
+	return u.notFor(click, u.tr.T("native.team.only.write"), b.Off(true).Layout)
 }
 
-func (u *ui) notFor(click *widget.Clickable, why string, b kit.ButtonStyle) layout.Widget {
-	tip := u.team.tips[click]
+func (u *ui) notFor(of any, why string, off layout.Widget) layout.Widget {
+	tip := u.team.tips[of]
 	if tip == nil {
 		if u.team.tips == nil {
-			u.team.tips = map[*widget.Clickable]*kit.Tip{}
+			u.team.tips = map[any]*kit.Tip{}
 		}
 		tip = &kit.Tip{}
-		u.team.tips[click] = tip
+		u.team.tips[of] = tip
 	}
-	return func(gtx C) D { return u.th.Tip(tip, why).Layout(gtx, b.Off(true).Layout) }
+	return func(gtx C) D { return u.th.Tip(tip, why).Layout(gtx, off) }
 }
 
 // lostFor is how long a connection has been lost before the page makes room to say it:
@@ -218,6 +224,17 @@ func (u *ui) reason(err error) string {
 	}
 	return err.Error()
 }
+
+// person is somebody of this server as a page names them.
+func (u *ui) person(name string) string {
+	if name != "" && name == u.team.now.Name {
+		return u.tr.T("native.taken.you")
+	}
+	return u.anon.shownSecret(name)
+}
+
+// failed says what went wrong, from any goroutine.
+func (u *ui) failed(err error) { u.m.tell(message{text: u.reason(err)}, kit.StateBad) }
 
 // teamSign is the header's: the server this window works on, and whether it is there.
 func (u *ui) teamSign(gtx C, compact bool) D {

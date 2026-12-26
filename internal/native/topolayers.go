@@ -361,7 +361,7 @@ func (u *ui) readLayers(ask map[string][]string) {
 			}
 			clear(l.under)
 			if err != nil {
-				u.m.tell(message{text: err.Error()}, kit.StateBad)
+				u.failed(err)
 				return
 			}
 			p.layersRead(got)

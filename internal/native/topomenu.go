@@ -5,6 +5,7 @@ import (
 	"slices"
 	"time"
 
+	"SnmpLens/internal/accounts"
 	"SnmpLens/internal/native/kit"
 	"SnmpLens/pkg/netaddr"
 	"SnmpLens/pkg/topology"
@@ -164,7 +165,7 @@ func (u *ui) linkMenu(key string) {
 		return
 	}
 	m.add("settings", tr.T("native.map.linkMore"), func(gtx C) { p.choose(chosen{link: key}) })
-	if _, _, _, ok := p.watchable(l); ok {
+	if _, _, _, ok := p.watchable(l); ok && u.may(accounts.Operator) {
 		m.add("activity", tr.T("native.traffic.watch"), func(gtx C) { u.watchLink(l) })
 	}
 }
@@ -211,13 +212,13 @@ func (u *ui) groupMenu(key string) {
 	u.startEntry(key)
 	u.foldEntry(m, key)
 	m.rule()
-	if !u.anon.on {
+	if !u.anon.on && u.may(accounts.Operator) {
 		m.add("tag", tr.T("native.map.rename"), func(gtx C) {
 			p.chooseGroup(key)
 			p.toName = true
 		})
 	}
-	if scannable(key) {
+	if scannable(key) && u.may(accounts.Admin) {
 		m.add("search", tr.T("native.map.netSearch"), func(gtx C) { u.discoverIn(key) })
 	}
 }

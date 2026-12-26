@@ -37,10 +37,10 @@ type overrideForm struct {
 	// Which of the target's own fields are overridden, and their values;
 	// a v3 select at 0 is "(use default)".
 	community, version, v3     widget.Bool
-	communityEd                widget.Editor
+	communityEd                credential
 	versionSel                 kit.Select
-	user, authPass, privPass   widget.Editor
-	context                    widget.Editor
+	authPass, privPass         credential
+	user, context              widget.Editor
 	level, auth, priv          kit.Select
 	port, timeout, retries     widget.Bool
 	portEd, timeoutEd, retryEd widget.Editor
@@ -63,7 +63,7 @@ func (o *overrideForm) load(address, label string, v app.TargetOverrides) {
 		o.identity.Selected = len(v.Profiles) + 1
 	}
 	o.community.Value = own.Community != nil
-	single(&o.communityEd, deref(own.Community))
+	o.communityEd.load(deref(own.Community), false)
 	o.version.Value = own.SnmpVersion != nil
 	o.versionSel.Selected = max(0, indexIn(versions, deref(own.SnmpVersion)))
 	if own.SnmpVersion == nil || *own.SnmpVersion == "" {
@@ -75,8 +75,8 @@ func (o *overrideForm) load(address, label string, v app.TargetOverrides) {
 		v3 = *own.V3
 	}
 	single(&o.user, v3.User)
-	secret(&o.authPass, v3.AuthPass)
-	secret(&o.privPass, v3.PrivPass)
+	o.authPass.load(v3.AuthPass, true)
+	o.privPass.load(v3.PrivPass, true)
 	single(&o.context, v3.ContextName)
 	o.level.Selected = 1 + indexIn(app.SecLevels, v3.SecLevel)
 	o.auth.Selected = 1 + indexIn(app.AuthProtocols, v3.AuthProto)
@@ -127,7 +127,7 @@ func orDefault(s kit.Select, values []string) string {
 // field switched on and filled in, a v3 field filled in or chosen.
 func (o *overrideForm) own() app.TargetOverride {
 	var out app.TargetOverride
-	if c := o.communityEd.Text(); o.community.Value && c != "" {
+	if c := o.communityEd.value(); o.community.Value && c != "" {
 		out.Community = &c
 	}
 	if o.version.Value {
@@ -137,8 +137,8 @@ func (o *overrideForm) own() app.TargetOverride {
 	if o.v3.Value {
 		v3 := app.V3Block{
 			User: o.user.Text(), SecLevel: orDefault(o.level, app.SecLevels),
-			AuthProto: orDefault(o.auth, app.AuthProtocols), AuthPass: o.authPass.Text(),
-			PrivProto: orDefault(o.priv, app.PrivProtocols), PrivPass: o.privPass.Text(),
+			AuthProto: orDefault(o.auth, app.AuthProtocols), AuthPass: o.authPass.value(),
+			PrivProto: orDefault(o.priv, app.PrivProtocols), PrivPass: o.privPass.value(),
 			ContextName: o.context.Text(),
 		}
 		if v3 != (app.V3Block{}) {
@@ -222,7 +222,7 @@ func (u *ui) openOverrides(t app.Target, picked int) {
 	go func() {
 		v, err := src.TargetOverrides(t.Address)
 		if err != nil {
-			u.m.tell(message{text: err.Error()}, kit.StateBad)
+			u.failed(err)
 			return
 		}
 		u.m.post(func() {
@@ -320,7 +320,7 @@ func (u *ui) writeOverride(ov app.TargetOverride, p *app.CredentialProfile) {
 		book := src.Targets()
 		switch {
 		case err != nil:
-			u.m.tell(message{text: err.Error()}, kit.StateBad)
+			u.failed(err)
 		case p != nil:
 			u.m.tell(message{key: "profiles.savedFromTarget", args: []any{"name", p.Name}}, kit.StateGood)
 			if saved.TrapError != "" {
@@ -436,10 +436,13 @@ func (u *ui) threeColumns(gtx C, cells ...layout.Widget) D {
 func (u *ui) ownIdentifiers(gtx C) D {
 	o := &u.targets.ov
 	th, tr := u.th, u.tr
-	u.anon.anonMask(&o.communityEd)
+	u.anon.anonMask(&o.communityEd.Editor)
 	def := u.anon.shownSecret(o.loaded.Community)
+	if app.KeptByServer(o.loaded.Community) {
+		def = tr.T("native.snmp.keptDefault")
+	}
 	return u.threeColumns(gtx,
-		u.toggled(&o.community, "Community", th.Field(&o.communityEd, def).Layout, def),
+		u.toggled(&o.community, "Community", u.credentialField(&o.communityEd, def).Layout, def),
 		u.toggled(&o.version, tr.T("common.version"), th.Select(&o.versionSel, versions...).Layout, o.loaded.SnmpVersion),
 		u.toggled(&o.v3, "SNMPv3", func(gtx C) D { return D{} }, tr.T("targets.overrides.useDefault")),
 	)
@@ -463,9 +466,9 @@ func (u *ui) ownV3(gtx C) D {
 				cell(tr.T("settings.snmp.username"), th.Field(&o.user, u.anon.shownSecret(def.User)).Layout),
 				cell(tr.T("settings.snmp.securityLevel"), th.Select(&o.level, with(app.SecLevels)...).Layout),
 				cell(tr.T("settings.snmp.authProtocol"), th.Select(&o.auth, with(labelsOf(app.AuthProtocols))...).Layout),
-				cell(tr.T("settings.snmp.authPassword"), th.Field(&o.authPass, "••••").Layout),
+				cell(tr.T("settings.snmp.authPassword"), u.credentialField(&o.authPass, "••••").Layout),
 				cell(tr.T("settings.snmp.privProtocol"), th.Select(&o.priv, with(labelsOf(app.PrivProtocols))...).Layout),
-				cell(tr.T("settings.snmp.privPassword"), th.Field(&o.privPass, "••••").Layout),
+				cell(tr.T("settings.snmp.privPassword"), u.credentialField(&o.privPass, "••••").Layout),
 			)
 		},
 		cell(tr.T("settings.snmp.contextName"), th.Field(&o.context, def.ContextName).Layout),

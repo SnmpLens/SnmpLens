@@ -14,6 +14,7 @@ import (
 	"gioui.org/widget"
 	"gioui.org/widget/material"
 
+	"SnmpLens/internal/accounts"
 	"SnmpLens/internal/native/icon"
 	"SnmpLens/internal/native/kit"
 	"SnmpLens/pkg/monitor"
@@ -98,6 +99,10 @@ func (u *ui) fullChart(gtx C, f frame) (D, bool) {
 
 func (u *ui) monitorEmpty(gtx C) D {
 	th, tr := u.th, u.tr
+	hint := tr.T("monitor.emptyHint")
+	if !u.may(accounts.Operator) {
+		hint = tr.T("native.monitor.theyStart")
+	}
 	return th.Card(gtx, 28, func(gtx C) D {
 		return layout.Flex{Axis: layout.Vertical, Alignment: layout.Middle}.Layout(gtx,
 			layout.Rigid(func(gtx C) D {
@@ -105,17 +110,28 @@ func (u *ui) monitorEmpty(gtx C) D {
 			}),
 			layout.Rigid(layout.Spacer{Height: 6}.Layout),
 			layout.Rigid(func(gtx C) D {
-				return layout.Center.Layout(gtx, th.Label(12, th.C.Muted, tr.T("monitor.emptyHint")).Layout)
+				return layout.Center.Layout(gtx, th.Label(12, th.C.Muted, hint).Layout)
 			}),
 		)
 	})
 }
 
-// monitorForm is .setup-form.
+// monitorForm is .setup-form; for whoever starts no session, what their own desktop
+// is told is left of it.
 func (u *ui) monitorForm(gtx C, f frame) D {
 	p := &u.monitor
 	th, tr := u.th, u.tr
 	gap := layout.Rigid(layout.Spacer{Height: 10}.Layout)
+	// .notification-options: what the desktop is told of an alert.
+	told := func(gtx C) D {
+		return kit.Flow(gtx, 18,
+			th.Checkbox(&p.sysNotify, tr.T("monitor.systemNotifications")).Layout,
+			th.Checkbox(&p.alertSound, tr.T("monitor.alertSound")).Layout,
+		)
+	}
+	if !u.may(accounts.Operator) {
+		return th.Card(gtx, 14, told)
+	}
 	return th.Card(gtx, 14, func(gtx C) D {
 		return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
 			layout.Rigid(func(gtx C) D {
@@ -128,13 +144,7 @@ func (u *ui) monitorForm(gtx C, f frame) D {
 			gap,
 			layout.Rigid(func(gtx C) D { return u.pollControls(gtx, f) }),
 			gap,
-			// .notification-options: what the desktop is told of an alert.
-			layout.Rigid(func(gtx C) D {
-				return kit.Flow(gtx, 18,
-					th.Checkbox(&p.sysNotify, tr.T("monitor.systemNotifications")).Layout,
-					th.Checkbox(&p.alertSound, tr.T("monitor.alertSound")).Layout,
-				)
-			}),
+			layout.Rigid(told),
 		)
 	})
 }
@@ -450,15 +460,17 @@ func (u *ui) sessionHeader(gtx C, s storage.Session, card *sessionCard, byOID ma
 			)
 		}
 	}
-	if running {
+	switch {
+	case !u.may(accounts.Operator):
+	case running:
 		actions = append(actions, th.Button(&card.stop, kit.Secondary, tr.T("common.stop")).Smaller().Off(card.busy).Layout)
-	} else {
+	default:
 		actions = append(actions, th.Button(&card.resume, kit.Secondary, tr.T("monitor.resume")).Smaller().Off(card.busy).Layout)
 	}
-	actions = append(actions,
-		th.Button(&card.remove, kit.Danger, tr.T("monitor.remove")).Smaller().Off(card.busy).Layout,
-		th.Button(&card.statsBtn, kit.Secondary, tr.T("monitor.stats")).Smaller().On(card.statsOpen).Layout,
-	)
+	if u.may(accounts.Admin) {
+		actions = append(actions, th.Button(&card.remove, kit.Danger, tr.T("monitor.remove")).Smaller().Off(card.busy).Layout)
+	}
+	actions = append(actions, th.Button(&card.statsBtn, kit.Secondary, tr.T("monitor.stats")).Smaller().On(card.statsOpen).Layout)
 	return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
 		layout.Flexed(1, func(gtx C) D {
 			dims := kit.Flow(gtx, 10, info...)
@@ -517,7 +529,7 @@ func (u *ui) overrunBanner(gtx C, o monitor.Overrun, accept *widget.Clickable, t
 				)
 			}),
 			layout.Rigid(func(gtx C) D {
-				if o.Accepted {
+				if o.Accepted || !u.may(accounts.Operator) {
 					return D{}
 				}
 				return layout.Inset{Left: 10}.Layout(gtx, func(gtx C) D {

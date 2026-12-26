@@ -18,6 +18,7 @@ import (
 	"gioui.org/unit"
 	"gioui.org/widget"
 
+	"SnmpLens/internal/accounts"
 	"SnmpLens/internal/native/icon"
 	"SnmpLens/internal/native/kit"
 	"SnmpLens/pkg/ipscan"
@@ -849,7 +850,7 @@ func (u *ui) netDetails(prefix string) []layout.Widget {
 		rows = append(rows, layout.Spacer{Height: space}.Layout, w)
 	}
 	if !u.anon.on {
-		add(10, th.Field(&p.netName, tr.T("native.map.netName")).WithIcon("tag").Layout)
+		add(10, th.Field(&p.netName, tr.T("native.map.netName")).WithIcon("tag").Fixed(!u.may(accounts.Operator)).Layout)
 	}
 	if n != nil && n.Assumed {
 		bits := prefix[strings.LastIndexByte(prefix, '/')+1:]
@@ -868,11 +869,15 @@ func (u *ui) netDetails(prefix string) []layout.Widget {
 				parts = append(parts, w)
 			}
 			if p.groupAt[prefix] != nil {
-				parts = append(parts, u.ownButton(prefix))
+				if w := u.ownButton(prefix); w != nil {
+					parts = append(parts, w)
+				}
+			}
+			if can && u.may(accounts.Admin) {
+				parts = append(parts, th.Button(&p.search, kit.Tertiary, tr.T("network.discovery")).WithIcon("search").Smaller().Layout)
 			}
 			if can {
-				parts = append(parts, th.Button(&p.search, kit.Tertiary, tr.T("network.discovery")).WithIcon("search").Smaller().Layout,
-					th.Button(&p.scan, kit.Tertiary, tr.T("network.ipScanner")).WithIcon("search").Smaller().Layout)
+				parts = append(parts, th.Button(&p.scan, kit.Tertiary, tr.T("network.ipScanner")).WithIcon("search").Smaller().Layout)
 			}
 			return kit.Flow(gtx, 8, parts...)
 		})

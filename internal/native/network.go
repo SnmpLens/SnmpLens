@@ -271,7 +271,7 @@ func (u *ui) startScan() {
 			p.version++
 		})
 		if err != nil {
-			u.m.tell(message{key: "discovery.scanFailed", args: []any{"error", err.Error()}}, kit.StateBad)
+			u.m.tell(message{key: "discovery.scanFailed", args: []any{"error", u.reason(err)}}, kit.StateBad)
 			return
 		}
 		found := 0
@@ -308,7 +308,7 @@ func (u *ui) addFound(ip, profile string) {
 	case errors.Is(err, app.ErrDuplicateTarget):
 		u.m.tell(message{key: "discovery.alreadyInTargets", args: []any{"ip", ip}}, kit.StateValue)
 	case err != nil:
-		u.m.tell(message{text: err.Error()}, kit.StateBad)
+		u.failed(err)
 	default:
 		u.m.tell(message{key: "discovery.addedToTargets", args: []any{"ip", ip}}, kit.StateGood)
 	}
@@ -336,7 +336,7 @@ func (u *ui) addReachable() {
 	p.bookAt = time.Time{}
 	switch {
 	case err != nil:
-		u.m.tell(message{text: err.Error()}, kit.StateBad)
+		u.failed(err)
 	case added == 0:
 		u.m.tell(message{key: "discovery.allAlreadyInTargets"}, kit.StateValue)
 	default:

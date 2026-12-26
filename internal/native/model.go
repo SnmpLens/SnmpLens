@@ -104,10 +104,11 @@ type model struct {
 	teamOf func() app.TeamState
 	came   chan struct{}
 	here   bool
-	// docsIn are the documents others changed since the last frame, and journalled
-	// counts the times something was done to events by whomever.
-	docsIn     map[string]bool
-	journalled int
+	// docsIn are the documents others changed since the last frame, eventsDone that
+	// something was done to events, by whomever, and another that the supervision is not
+	// the one there was, or was away for a while.
+	docsIn              map[string]bool
+	eventsDone, another bool
 
 	invalidate func()
 }
@@ -143,6 +144,16 @@ func (m *model) awaitServer(ctx context.Context) bool {
 	case <-ctx.Done():
 		return false
 	}
+}
+
+// takeDone says whether something was done to events since the last frame, and whether
+// the supervision is another one.
+func (m *model) takeDone() (events, another bool) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	events, another = m.eventsDone, m.another
+	m.eventsDone, m.another = false, false
+	return events, another
 }
 
 // takeDocs hands over the documents others changed since the last frame.
@@ -343,7 +354,7 @@ func (m *model) onEvent(name string, data ...interface{}) {
 		}
 	case "event:changed":
 		m.mu.Lock()
-		m.journalled++
+		m.eventsDone = true
 		m.mu.Unlock()
 		m.refreshHead()
 		m.invalidate()
@@ -384,7 +395,7 @@ func (m *model) onEvent(name string, data ...interface{}) {
 		// Another supervision, or one that was away, has readings and a journal of
 		// its own.
 		m.mu.Lock()
-		m.journalled++
+		m.another = true
 		m.mu.Unlock()
 		m.reloadSoon(true)
 		m.refreshHead()

@@ -233,7 +233,7 @@ func (u *ui) openTargetList() {
 			text, err = readTargetFile(path)
 		}
 		if err != nil {
-			u.m.tell(message{text: err.Error()}, kit.StateBad)
+			u.failed(err)
 		}
 		u.m.post(func() {
 			p.opening = false
@@ -292,7 +292,7 @@ func (u *ui) detectTargets() {
 			})
 		})
 		if err != nil {
-			u.m.tell(message{text: err.Error()}, kit.StateBad)
+			u.failed(err)
 		}
 		u.m.post(func() {
 			if p.run != run {

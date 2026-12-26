@@ -15,6 +15,7 @@ import (
 	"gioui.org/layout"
 	"gioui.org/widget"
 
+	"SnmpLens/internal/accounts"
 	"SnmpLens/internal/app"
 	"SnmpLens/internal/native/kit"
 	"SnmpLens/pkg/ipscan"
@@ -205,7 +206,7 @@ func (u *ui) addScanned() {
 	u.network.bookAt = time.Time{}
 	switch {
 	case err != nil:
-		u.m.tell(message{text: err.Error()}, kit.StateBad)
+		u.failed(err)
 	case added == 0:
 		u.m.tell(message{key: "ipScanner.allAlreadyInTargets"}, kit.StateValue)
 	default:
@@ -336,7 +337,7 @@ func (u *ui) ipScanHeader(gtx C) D {
 	}
 	return kit.Flow(gtx, 14,
 		th.Label(13, th.C.Text, tr.T("ipScanner.aliveCount", "alive", len(p.hosts), "total", total)).Layout,
-		th.Button(&p.addAll, kit.Tertiary, tr.T("ipScanner.addAll")).WithIcon("plus").Smaller().Off(p.scanning).Layout,
+		u.forRole(&p.addAll, accounts.Admin, th.Button(&p.addAll, kit.Tertiary, tr.T("ipScanner.addAll")).WithIcon("plus").Smaller().Off(p.scanning)),
 		th.Button(&p.csv, kit.Tertiary, tr.T("results.csv")).WithIcon("download").Smaller().Off(p.scanning).Layout,
 	)
 }
@@ -420,7 +421,7 @@ func (u *ui) ipScanTable(gtx C) D {
 			h := rows[i]
 			if col == 6 {
 				return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
-					layout.Rigid(th.Button(p.add[h.IP], kit.Ghost, tr.T("discovery.addToTargets")).Smaller().Layout),
+					only(u.may(accounts.Admin), layout.Rigid(th.Button(p.add[h.IP], kit.Ghost, tr.T("discovery.addToTargets")).Smaller().Layout)),
 					layout.Rigid(func(gtx C) D {
 						if h.MAC == "" {
 							return D{}

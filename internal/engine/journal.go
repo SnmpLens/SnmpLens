@@ -246,7 +246,18 @@ func (eng *Engine) recordEvent(e events.Event, payload string) error {
 	}
 	saved, err := eng.storage.InsertEvent(e, payload)
 	if err != nil {
+		eng.unkept.Add(1)
 		return err
+	}
+	if n := eng.unkept.Swap(0); n > 0 {
+		defer func() {
+			if eng.recordEvent(events.Event{
+				Category: events.CategorySystem, Kind: events.KindSystemInfo, Severity: "major", TitleKey: "events.kind." + events.KindSystemInfo,
+				Summary: fmt.Sprintf("The database did not answer: %d events could not be journalled, and nobody was told of them.", n),
+			}, "") != nil {
+				eng.unkept.Add(n - 1) // that one counted itself
+			}
+		}()
 	}
 
 	// Hand the event to the router rather than routing it here.

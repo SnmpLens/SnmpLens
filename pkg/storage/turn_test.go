@@ -11,7 +11,7 @@ import (
 // written in the end: SQLite had one of them give up after its five seconds, and the
 // others kept everybody from reading meanwhile.
 func TestReadersPassWhileWritersWaitForTheirTurn(t *testing.T) {
-	s := newTestStorage(t)
+	s := inAFile(t)
 	tx, err := s.db.Begin()
 	if err != nil {
 		t.Fatal(err)

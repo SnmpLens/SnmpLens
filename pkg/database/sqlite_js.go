@@ -1,4 +1,4 @@
-package storage
+package database
 
 import (
 	"context"
@@ -107,7 +107,7 @@ func (d *jsDB) keep(path string) {
 			}
 		}
 		if err != nil {
-			log.Printf("storage: writing %s: %v", path, err)
+			log.Printf("database: writing %s: %v", path, err)
 		}
 	}
 }
@@ -124,7 +124,7 @@ func (jsDriver) Open(dsn string) (driver.Conn, error) {
 	}
 	s3 := js.Global().Get("sqlite3")
 	if s3.IsUndefined() || s3.IsNull() {
-		return nil, errors.New("storage: this page has not loaded SQLite")
+		return nil, errors.New("this page has not loaded SQLite")
 	}
 	// The file is there as the desktop's is: what asks whether a directory
 	// holds a database (engine.StopSessionsAt) is answered alike.
@@ -150,7 +150,7 @@ func (jsDriver) Open(dsn string) (driver.Conn, error) {
 		if err := d.restore(kept); err != nil {
 			// A file SQLite cannot read starts the database again, as an
 			// empty one; the next write puts a readable one in its place.
-			log.Printf("storage: %s could not be read again, starting empty: %v", path, err)
+			log.Printf("database: %s could not be read again, starting empty: %v", path, err)
 		}
 	}
 	if file {
@@ -228,13 +228,10 @@ func catch(f func()) (err error) {
 	return nil
 }
 
-// permanentWrite: see sqlite.go.
-func permanentWrite(err error) bool {
+// refused: see sqlite_native.go.
+func refused(err error) bool {
 	var e *jsError
-	if !errors.As(err, &e) {
-		return false
-	}
-	return e.Code()&0xff == sqliteConstraint
+	return errors.As(err, &e) && e.Code()&0xff == sqliteConstraint
 }
 
 type jsConn struct {

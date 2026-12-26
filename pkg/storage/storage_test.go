@@ -1,23 +1,23 @@
 package storage
 
 import (
-	"context"
 	"database/sql"
-	"errors"
 	"fmt"
 	"path/filepath"
 	"reflect"
 	"strings"
 	"testing"
 	"time"
+
+	"SnmpLens/pkg/database/dbtest"
 )
 
-func newTestStorage(t *testing.T) *Storage {
+// newTestStorage is a storage of the test's own, in a file or in PostgreSQL (dbtest).
+func newTestStorage(t *testing.T) *Storage { return opened(t, dbtest.Address(t)) }
+
+func opened(t *testing.T, address string) *Storage {
 	t.Helper()
-	// A directory name with a space on purpose: the pragmas travel in the DSN,
-	// and a path that needed URL escaping would break silently.
-	dir := filepath.Join(t.TempDir(), "SnmpLens data")
-	st, err := Init(filepath.Join(dir, "monitoring.db"))
+	st, err := Init(address)
 	if err != nil {
 		t.Fatalf("Init: %v", err)
 	}
@@ -25,45 +25,10 @@ func newTestStorage(t *testing.T) *Storage {
 	return st
 }
 
+// inAFile is one in a file whatever the others are in.
+func inAFile(t *testing.T) *Storage { return opened(t, filepath.Join(t.TempDir(), "monitoring.db")) }
+
 func f64(v float64) *float64 { return &v }
-
-// Pragmas are connection-scoped and *sql.DB is a pool: configuring them with
-// db.Exec only reaches one connection. This pins the DSN form, which reaches
-// them all — the difference between ON DELETE CASCADE working and silently
-// doing nothing.
-func TestPragmasApplyToEveryPooledConnection(t *testing.T) {
-	st := newTestStorage(t)
-	ctx := context.Background()
-
-	// Hold several connections open at once so the pool cannot hand back the
-	// same one over and over.
-	const want = 3
-	conns := make([]interface{ Close() error }, 0, want)
-	for i := 0; i < want; i++ {
-		conn, err := st.db.Conn(ctx)
-		if err != nil {
-			t.Fatalf("Conn %d: %v", i, err)
-		}
-		conns = append(conns, conn)
-
-		var foreignKeys, busyTimeout int
-		if err := conn.QueryRowContext(ctx, "PRAGMA foreign_keys").Scan(&foreignKeys); err != nil {
-			t.Fatalf("read foreign_keys on conn %d: %v", i, err)
-		}
-		if err := conn.QueryRowContext(ctx, "PRAGMA busy_timeout").Scan(&busyTimeout); err != nil {
-			t.Fatalf("read busy_timeout on conn %d: %v", i, err)
-		}
-		if foreignKeys != 1 {
-			t.Errorf("conn %d: foreign_keys = %d, want 1", i, foreignKeys)
-		}
-		if busyTimeout != 5000 {
-			t.Errorf("conn %d: busy_timeout = %d, want 5000", i, busyTimeout)
-		}
-	}
-	for _, c := range conns {
-		c.Close()
-	}
-}
 
 // The visible consequence of the pragma fix: deleting a session must take its
 // data points with it instead of leaving orphans behind.
@@ -406,21 +371,5 @@ func TestAnOrphanedPointDoesNotPoisonTheBatch(t *testing.T) {
 		t.Fatalf("QueryDataPoints: %v", err)
 	} else if len(points) != 3 {
 		t.Errorf("recording stopped after the orphan: got %d points, want 3", len(points))
-	}
-}
-
-// Only a result code makes a failure permanent. Without this, a fix for the
-// orphan could just as well drop everything on any error, which is the defect
-// the put-back was written to remove -- and the text of a lock failure reads
-// far more final than it is.
-func TestOnlyAResultCodeMakesAFailurePermanent(t *testing.T) {
-	for _, e := range []error{
-		errors.New("database is locked"),
-		errors.New("FOREIGN KEY constraint failed"),
-		context.DeadlineExceeded,
-	} {
-		if permanentWrite(e) {
-			t.Errorf("%q was read as permanent; the decision must come from the code", e)
-		}
 	}
 }

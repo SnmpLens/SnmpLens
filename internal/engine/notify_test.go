@@ -4,10 +4,10 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
-	"path/filepath"
 	"strings"
 	"testing"
 
+	"SnmpLens/pkg/database/dbtest"
 	"SnmpLens/pkg/events"
 	"SnmpLens/pkg/notify"
 	"SnmpLens/pkg/secrets"
@@ -20,7 +20,7 @@ func newTestApp(t *testing.T) *Engine {
 	t.Helper()
 	dir := t.TempDir()
 
-	st, err := storage.Init(filepath.Join(dir, "monitoring.db"))
+	st, err := storage.Init(dbtest.Address(t))
 	if err != nil {
 		t.Fatalf("storage.Init: %v", err)
 	}

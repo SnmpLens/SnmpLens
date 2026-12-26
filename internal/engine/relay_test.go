@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"SnmpLens/pkg/database/dbtest"
 	"SnmpLens/pkg/events"
 	"SnmpLens/pkg/notify"
 	"SnmpLens/pkg/snmp"
@@ -20,7 +21,7 @@ import (
 // notifications on a port of its own.
 func listeningEngine(t *testing.T, users ...snmp.V3Params) (*Engine, int) {
 	t.Helper()
-	eng := New(Options{DataDir: t.TempDir()})
+	eng := New(Options{DataDir: t.TempDir(), Database: dbtest.Open(t)})
 	if err := eng.Open(); err != nil {
 		t.Fatal(err)
 	}
@@ -237,7 +238,7 @@ func TestANotificationThatCannotBeForwardedIsSaid(t *testing.T) {
 // The credentials of a trap destination are write-only: a form sends the ones
 // that change, and what is kept is nowhere but in the store.
 func TestATrapDestinationKeepsItsCredentials(t *testing.T) {
-	eng := New(Options{DataDir: t.TempDir()})
+	eng := New(Options{DataDir: t.TempDir()}) // its file is read below
 	if err := eng.Open(); err != nil {
 		t.Fatal(err)
 	}

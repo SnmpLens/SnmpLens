@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"SnmpLens/pkg/database/dbtest"
 	"SnmpLens/pkg/events"
 	"SnmpLens/pkg/notify"
 	"SnmpLens/pkg/storage"
@@ -455,9 +456,9 @@ func TestWhatIsHeldOutlivesARestart(t *testing.T) {
 		got <- string(b)
 	}))
 	defer srv.Close()
-	dir := t.TempDir()
+	dir, db := t.TempDir(), dbtest.Open(t)
 	open := func() *Engine {
-		eng := New(Options{DataDir: dir})
+		eng := New(Options{DataDir: dir, Database: db})
 		if err := eng.Open(); err != nil {
 			t.Fatal(err)
 		}

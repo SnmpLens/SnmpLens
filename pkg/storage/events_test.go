@@ -176,9 +176,7 @@ func TestTrimEventsIsPerCategory(t *testing.T) {
 	st := newTestStorage(t)
 
 	// Shrink the cap for the test rather than inserting 20k rows.
-	original := eventRetention[events.CategoryTrap]
-	eventRetention[events.CategoryTrap] = 5
-	t.Cleanup(func() { eventRetention[events.CategoryTrap] = original })
+	st.limits.events = map[string]int{events.CategoryTrap: 5, events.CategorySystem: 5000}
 
 	for i := 0; i < 12; i++ {
 		if _, err := st.InsertEvent(sampleEvent(events.KindTrapReceived, events.CategoryTrap, "info", "10.0.0.1"), ""); err != nil {

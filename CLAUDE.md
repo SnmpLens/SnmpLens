@@ -2311,7 +2311,7 @@ Five rules, each of which is a lost alert if broken:
   it. For the same reason `flushBatch` now puts unwritten data points BACK — it is the batching precedent
   in this repository and it dropped its buffer before the write, losing a batch per `SQLITE_BUSY`.
 
-**Writers wait in turn** (`pkg/storage/turn.go`). SQLite has one writer, and whoever else wants to write tries again now
+**Writers wait in turn** (`pkg/database/turn.go`). SQLite has one writer, and whoever else wants to write tries again now
 and then for `busy_timeout`, five seconds, with nobody next. With three of them writing 200 KB at a time, 3 writes in 244
 failed after their five seconds where each takes a few milliseconds; two traps were lost so in forty minutes of a server
 with ten windows, on a disk busy with something else. Each held one of the pool's four connections meanwhile, so readers
@@ -3521,7 +3521,7 @@ refused, and the scenes' catalogue to be Go's, model for model.
 **`docs/native-demo/` is the application itself, compiled to WebAssembly** (`design/wasm-demo.md`), and what
 `demo.html` frames first, the classic window at `#classic`. `main_js.go` runs `internal/app`, the engine and
 `internal/native` as the desktop does, over what a page has: SQLite's own WebAssembly build under a `database/sql`
-driver (`pkg/storage/sqlite_js.go`), an in-memory file system (`tools/nativedemo/memfs.js`), Go's in-memory network,
+driver (`pkg/database/sqlite_js.go`), an in-memory file system (`tools/nativedemo/memfs.js`), Go's in-memory network,
 on which the simulated devices answer the real client; what reaches the system is `!js` with a js file beside it.
 What it opens on is `internal/demo`'s bench, made through the application's own calls and tested whole on the
 desktop. Go 1.26 breaks it: on Wasm a nil interface hashes to an untrimmed 64-bit seed, and `m[nil]` in a `map[any]`

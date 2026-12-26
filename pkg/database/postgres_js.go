@@ -1,0 +1,14 @@
+package database
+
+import (
+	"context"
+	"errors"
+)
+
+func openPostgres(context.Context, string) (*DB, error) {
+	return nil, errors.New("a page reaches no database server")
+}
+
+func refusedByPostgres(error) bool { return false }
+
+func Away(error) bool { return false }

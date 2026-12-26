@@ -2,7 +2,6 @@ package storage
 
 import (
 	"fmt"
-	"path/filepath"
 	"slices"
 	"testing"
 	"time"
@@ -11,11 +10,7 @@ import (
 // A chart of a month is drawn from steps, and each says what the average
 // hides: the minute the port was full.
 func TestASeriesIsReadInSteps(t *testing.T) {
-	s, err := Init(filepath.Join(t.TempDir(), "m.db"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer s.Close()
+	s := newTestStorage(t)
 	at := time.Date(2026, 12, 24, 10, 0, 0, 0, time.UTC)
 	id, err := s.CreateSession("s", "1.1,1.2", []string{"a"}, 60000, "v2c", at.Format(time.RFC3339), nil, nil, nil)
 	if err != nil {
@@ -66,11 +61,7 @@ func show(b Bucket) string {
 // A port that went down for one reading out of ten is in both states during
 // that step, and the reading that failed in neither.
 func TestStatesAreCountedInSteps(t *testing.T) {
-	s, err := Init(filepath.Join(t.TempDir(), "m.db"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer s.Close()
+	s := newTestStorage(t)
 	at := time.Date(2026, 12, 24, 10, 0, 0, 0, time.UTC)
 	id, err := s.CreateSession("s", "1.1", []string{"a"}, 60000, "v2c", at.Format(time.RFC3339), nil, nil, nil)
 	if err != nil {

@@ -18,7 +18,7 @@ func (s *Storage) SnapshotTo(path string) error {
 		return err
 	}
 	s.flushBatch()
-	if _, err := s.db.DB.Exec("VACUUM INTO ?", path); err != nil {
+	if err := s.db.CopyTo(path); err != nil {
 		return fmt.Errorf("copy the monitoring database: %w", err)
 	}
 	return nil

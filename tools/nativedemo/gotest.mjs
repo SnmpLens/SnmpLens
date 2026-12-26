@@ -1,7 +1,7 @@
 /**
  * Runs a Go test binary built for the browser under Node, with what the page
  * gives SnmpLens: SQLite's WebAssembly build as globalThis.sqlite3
- * (pkg/storage/sqlite_js.go). Node's own file system stands in for memfs.js.
+ * (pkg/database/sqlite_js.go). Node's own file system stands in for memfs.js.
  *
  *   GOOS=js GOARCH=wasm go test -c -o storage.test.wasm ./pkg/storage
  *   node tools/nativedemo/gotest.mjs storage.test.wasm -test.v

@@ -6,6 +6,7 @@ import (
 	"log"
 	"time"
 
+	"SnmpLens/pkg/database"
 	"SnmpLens/pkg/events"
 	"SnmpLens/pkg/notify"
 )
@@ -65,7 +66,7 @@ func (s *Storage) SaveSink(cfg notify.SinkConfig) (notify.SinkConfig, error) {
 	if cfg.ID == "" {
 		cfg.ID = generateUUID()
 	}
-	raw, err := json.Marshal(cfg)
+	config, err := document(cfg)
 	if err != nil {
 		return cfg, err
 	}
@@ -73,7 +74,7 @@ func (s *Storage) SaveSink(cfg notify.SinkConfig) (notify.SinkConfig, error) {
 		INSERT INTO notify_sinks (id, name, kind, enabled, config) VALUES (?, ?, ?, ?, ?)
 		ON CONFLICT(id) DO UPDATE SET name = excluded.name, kind = excluded.kind,
 			enabled = excluded.enabled, config = excluded.config`,
-		cfg.ID, cfg.Name, cfg.Kind, boolToInt(cfg.Enabled), string(raw))
+		cfg.ID, cfg.Name, cfg.Kind, boolToInt(cfg.Enabled), config)
 	return cfg, err
 }
 
@@ -87,11 +88,7 @@ func (s *Storage) DeleteSink(id string) error {
 
 // ListRoutes returns every routing rule.
 func (s *Storage) ListRoutes() ([]notify.Route, error) {
-	pace := "pace"
-	if !s.canPace {
-		pace = "NULL"
-	}
-	rows, err := s.db.Query(`SELECT id, name, enabled, priority, stop, match, sink_ids, COALESCE(` + pace + `, '')
+	rows, err := s.db.Query(`SELECT id, name, enabled, priority, stop, match, sink_ids, COALESCE(pace, '')
 	                         FROM notify_routes ORDER BY priority, id`)
 	if err != nil {
 		return nil, err
@@ -126,37 +123,30 @@ func (s *Storage) SaveRoute(r notify.Route) (notify.Route, error) {
 	if r.ID == "" {
 		r.ID = generateUUID()
 	}
-	matchJSON, err := json.Marshal(r.Match)
-	if err != nil {
-		return r, err
-	}
 	if r.SinkIDs == nil {
 		r.SinkIDs = []string{}
 	}
-	sinkJSON, err := json.Marshal(r.SinkIDs)
+	match, err := document(r.Match)
 	if err != nil {
 		return r, err
 	}
-	_, err = s.db.Exec(`
-		INSERT INTO notify_routes (id, name, enabled, priority, stop, match, sink_ids)
-		VALUES (?, ?, ?, ?, ?, ?, ?)
-		ON CONFLICT(id) DO UPDATE SET name = excluded.name, enabled = excluded.enabled,
-			priority = excluded.priority, stop = excluded.stop,
-			match = excluded.match, sink_ids = excluded.sink_ids`,
-		r.ID, r.Name, boolToInt(r.Enabled), r.Priority, boolToInt(r.Stop),
-		string(matchJSON), string(sinkJSON))
-	if err != nil || r.Pace.IsZero() && !s.canPace {
+	sinks, err := document(r.SinkIDs)
+	if err != nil {
 		return r, err
 	}
-	paceJSON := ""
+	pace := ""
 	if !r.Pace.IsZero() {
-		b, err := json.Marshal(r.Pace)
-		if err != nil {
+		if pace, err = document(r.Pace); err != nil {
 			return r, err
 		}
-		paceJSON = string(b)
 	}
-	_, err = s.db.Exec(`UPDATE notify_routes SET pace = ? WHERE id = ?`, paceJSON, r.ID)
+	_, err = s.db.Exec(`
+		INSERT INTO notify_routes (id, name, enabled, priority, stop, match, sink_ids, pace)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+		ON CONFLICT(id) DO UPDATE SET name = excluded.name, enabled = excluded.enabled,
+			priority = excluded.priority, stop = excluded.stop,
+			match = excluded.match, sink_ids = excluded.sink_ids, pace = excluded.pace`,
+		r.ID, r.Name, boolToInt(r.Enabled), r.Priority, boolToInt(r.Stop), match, sinks, pace)
 	return r, err
 }
 
@@ -170,7 +160,7 @@ func (s *Storage) DeleteRoute(id string) error {
 
 // EnqueueDeliveries queues one event for each sink, in a single transaction.
 //
-// INSERT OR IGNORE, not plain INSERT: with a UNIQUE(event_id, sink_id) a replay
+// ON CONFLICT DO NOTHING, not a plain INSERT: with a UNIQUE(event_id, sink_id) a replay
 // would otherwise abort the whole publish — losing the EVENT, not merely the
 // duplicate delivery.
 func (s *Storage) EnqueueDeliveries(e events.Event, sinkIDs []string, subject, body string) error {
@@ -243,20 +233,13 @@ func (s *Storage) ListDeliveries(state string, limit int) ([]Delivery, error) {
 	if limit <= 0 {
 		limit = 100
 	}
-	next := "next_try_at"
-	if s.canPace {
-		// What is gathered leaves with its group, which may leave sooner than it
-		// was going to when this one joined it.
-		next = `COALESCE(CASE WHEN state = 'held' THEN (SELECT closes_at FROM notify_windows w
-		                 WHERE w.grp = notify_outbox.grp) END, next_try_at)`
-	}
-	output := "output"
-	if !s.haveOutput {
-		output = "NULL"
-	}
-	query := `SELECT id, event_id, sink_id, event_json, subject, body, attempts, ` + next + `,
-	                 COALESCE(last_error, ''), state, created_at, COALESCE(` + output + `, '') FROM notify_outbox`
-	args := []interface{}{}
+	// What is gathered leaves with its group, which may leave sooner than it was
+	// going to when this one joined it.
+	query := `SELECT id, event_id, sink_id, event_json, subject, body, attempts,
+	                 COALESCE(CASE WHEN state = 'held' THEN (SELECT closes_at FROM notify_windows w
+	                     WHERE w.grp = notify_outbox.grp) END, next_try_at),
+	                 COALESCE(last_error, ''), state, created_at, COALESCE(output, '') FROM notify_outbox`
+	args := []any{}
 	switch state {
 	case "":
 		query += ` WHERE state <> 'grouped'`
@@ -363,7 +346,7 @@ func (s *Storage) MarkFailed(id int64, errMsg string, nextTry time.Time, dead bo
 		UPDATE notify_outbox
 		SET attempts = attempts + 1, last_error = ?, next_try_at = ?, state = ?
 		WHERE id = ?`,
-		errMsg, nextTry.UTC().Format(time.RFC3339), state, id)
+		errMsg, stamp(nextTry), state, id)
 	// A failure is a write like any other, and this was the one write path
 	// that did not say so. The trimmer therefore stopped exactly when the
 	// outbox was growing fastest: a sink nothing can reach produces failures
@@ -376,36 +359,33 @@ func (s *Storage) MarkFailed(id int64, errMsg string, nextTry time.Time, dead bo
 // cannot be reached, each row by the policy MarkFailed's caller applies to it,
 // and says how many were given up. Part of notify.Queue.
 func (s *Storage) FailDue(sinkID, errMsg string) (dead int, err error) {
-	tx, err := s.db.Begin()
-	if err != nil {
-		return 0, err
-	}
-	defer tx.Rollback()
 	now := time.Now()
-	due := now.UTC().Format(time.RFC3339)
-	// The most tried first: a row moved up a step is then never met again.
-	for tried := notify.MaxAttempts - 1; tried >= 0; tried-- {
-		state, which := "pending", "attempts = ?"
-		if tried == notify.MaxAttempts-1 {
-			state, which = "dead", "attempts >= ?"
-		}
-		res, err := tx.Exec(`
-			UPDATE notify_outbox
-			SET attempts = attempts + 1, last_error = ?, next_try_at = ?, state = ?
-			WHERE state = 'pending' AND sink_id = ? AND next_try_at <= ? AND `+which,
-			errMsg, now.Add(notify.Backoff(tried+1)).UTC().Format(time.RFC3339), state, sinkID, due, tried)
-		if err != nil {
-			return 0, err
-		}
-		if state == "dead" {
-			n, err := res.RowsAffected()
-			if err != nil {
-				return 0, err
+	err = s.db.In(func(tx *database.Tx) error {
+		// The most tried first: a row moved up a step is then never met again.
+		for tried := notify.MaxAttempts - 1; tried >= 0; tried-- {
+			state, which := "pending", "attempts = ?"
+			if tried == notify.MaxAttempts-1 {
+				state, which = "dead", "attempts >= ?"
 			}
-			dead = int(n)
+			res, err := tx.Exec(`
+				UPDATE notify_outbox
+				SET attempts = attempts + 1, last_error = ?, next_try_at = ?, state = ?
+				WHERE state = 'pending' AND sink_id = ? AND next_try_at <= ? AND `+which,
+				errMsg, stamp(now.Add(notify.Backoff(tried+1))), state, sinkID, stamp(now), tried)
+			if err != nil {
+				return err
+			}
+			if state == "dead" {
+				n, err := res.RowsAffected()
+				if err != nil {
+					return err
+				}
+				dead = int(n)
+			}
 		}
-	}
-	if err := tx.Commit(); err != nil {
+		return nil
+	})
+	if err != nil {
 		return 0, err
 	}
 	s.noteOutboxWrites(1)
@@ -425,14 +405,11 @@ func (s *Storage) Discard(ids ...int64) error {
 // KeepOutput keeps what a program printed with the delivery it was run for.
 // Part of notify.Queue.
 func (s *Storage) KeepOutput(id int64, output string) error {
-	if !s.haveOutput {
-		return nil
-	}
 	_, err := s.db.Exec(`UPDATE notify_outbox SET output = ? WHERE id = ?`, output, id)
 	return err
 }
 
-func rfc3339Now() string { return time.Now().UTC().Format(time.RFC3339) }
+func rfc3339Now() string { return stamp(time.Now()) }
 
 // RetryDelivery puts a dead letter back in the queue with a clean slate.
 //
@@ -445,7 +422,7 @@ func (s *Storage) RetryDelivery(id int64) error {
 	_, err := s.db.Exec(`
 		UPDATE notify_outbox
 		SET state = 'pending', next_try_at = ?, last_error = NULL, attempts = 0
-		WHERE id = ?`, time.Now().UTC().Format(time.RFC3339), id)
+		WHERE id = ?`, rfc3339Now(), id)
 	return err
 }
 
@@ -492,9 +469,8 @@ const MaxDeadLetters = 5000
 // TrimDeadLetters keeps the newest keep dead rows and reports how many it
 // removed.
 //
-// Ordered by id rather than created_at: id is AUTOINCREMENT, so it is the
-// insertion order exactly, and created_at is a text timestamp several rows can
-// share to the second.
+// Ordered by id rather than created_at: id is the insertion order
+// exactly, and created_at a time several rows can share to the second.
 func (s *Storage) TrimDeadLetters(keep int) (int64, error) { return s.keepNewest("dead", keep) }
 
 // TrimDelivered keeps the newest keep delivered rows, as TrimDeadLetters does
@@ -528,8 +504,8 @@ func (s *Storage) keepNewest(state string, keep int) (int64, error) {
 // are not covered here — they have their own ceiling, MaxDeadLetters, because
 // age is the wrong axis for a record the operator has not read yet.
 func (s *Storage) TrimOutbox(keepSentFor time.Duration) error {
-	cutoff := time.Now().Add(-keepSentFor).UTC().Format(time.RFC3339)
-	if _, err := s.db.Exec(`DELETE FROM notify_outbox WHERE state IN ('sent', 'dropped') AND created_at < ?`, cutoff); err != nil {
+	if _, err := s.db.Exec(`DELETE FROM notify_outbox WHERE state IN ('sent', 'dropped') AND created_at < ?`,
+		stamp(time.Now().Add(-keepSentFor))); err != nil {
 		return err
 	}
 	// A line of a message that left is kept for a replay to find, and the

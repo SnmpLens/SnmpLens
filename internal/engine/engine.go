@@ -11,6 +11,8 @@
 package engine
 
 import (
+	"context"
+	"errors"
 	"fmt"
 	"log"
 	"path/filepath"
@@ -18,6 +20,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"SnmpLens/pkg/database"
 	"SnmpLens/pkg/dirlock"
 	"SnmpLens/pkg/events"
 	"SnmpLens/pkg/monitor"
@@ -36,9 +39,11 @@ type Emitter interface {
 
 // Options are what an engine is made from.
 type Options struct {
-	// DataDir holds monitoring.db, the trap listener's engine ID and, unless
-	// Secrets is given, the secret store.
+	// DataDir holds monitoring.db unless Database is given, the trap listener's
+	// engine ID and, unless Secrets is given, the secret store.
 	DataDir string
+	// Database is where a server keeps everything, open, and left so.
+	Database *database.DB
 	// Secrets is a store already open on DataDir, shared with the window that
 	// runs the engine in its own process: two stores over one file would each
 	// write the whole of it, and the last write would win. Nil opens one.
@@ -62,8 +67,15 @@ type Options struct {
 // Engine is the supervision, open on one data directory.
 type Engine struct {
 	dataDir string
+	version string
 	cfg     service.Config
 	emitter Emitter
+
+	// db is the database, closed with the engine when it opened it.
+	db   *database.DB
+	owns bool
+	// unkept is how many events could not be journalled since one last was.
+	unkept atomic.Int64
 
 	// snmpClient polls the sessions and runs the trap listener. It is the
 	// engine's own: the window's client sends what a person asks for, and its
@@ -102,7 +114,7 @@ type Engine struct {
 
 // New makes an engine; Open opens it.
 func New(opts Options) *Engine {
-	eng := &Engine{dataDir: opts.DataDir, cfg: opts.Config, emitter: opts.Emitter, secrets: opts.Secrets,
+	eng := &Engine{dataDir: opts.DataDir, version: opts.Version, db: opts.Database, cfg: opts.Config, emitter: opts.Emitter, secrets: opts.Secrets,
 		programs: opts.Programs, asks: opts.Asks, closing: make(chan struct{})}
 	// Made here and not in Open, so an engine whose directory is another
 	// process's still answers every call — with nothing — rather than panic.
@@ -132,13 +144,11 @@ func (eng *Engine) Open() error {
 		return fmt.Errorf("%s: %w", eng.dataDir, err)
 	}
 	eng.release = release
-	var storeErr error
-	store, err := storage.Init(filepath.Join(eng.dataDir, "monitoring.db"))
-	if err != nil {
-		storeErr = fmt.Errorf("the monitoring database: %w", err)
-		log.Printf("WARNING: Failed to initialize monitoring storage: %v", err)
+	storeErr := eng.openStorage()
+	if storeErr != nil {
+		storeErr = fmt.Errorf("the monitoring database: %w", storeErr)
+		log.Printf("WARNING: Failed to initialize monitoring storage: %v", storeErr)
 	} else {
-		eng.storage = store
 		eng.initEvaluator()
 		eng.initDispatcher()
 
@@ -181,6 +191,19 @@ func (eng *Engine) Open() error {
 	// notification routes keep working with no window open.
 	eng.initScheduler()
 	return storeErr
+}
+
+func (eng *Engine) openStorage() (err error) {
+	if eng.db == nil {
+		if eng.db, err = database.Open(context.Background(), filepath.Join(eng.dataDir, "monitoring.db")); err != nil {
+			return err
+		}
+		eng.owns, eng.db.App = true, eng.version
+	}
+	if eng.storage, err = storage.Open(eng.db); err != nil && eng.owns {
+		eng.db.Close()
+	}
+	return err
 }
 
 // Start starts what produces: the trap listener when the preferences say it
@@ -297,7 +320,11 @@ func (eng *Engine) close() {
 		eng.dispatcher.Stop()
 	}
 	if eng.storage != nil {
-		if err := eng.storage.Close(); err != nil {
+		err := eng.storage.Close()
+		if eng.owns {
+			err = errors.Join(err, eng.db.Close())
+		}
+		if err != nil {
 			log.Printf("Error closing monitoring storage: %v", err)
 		}
 	}

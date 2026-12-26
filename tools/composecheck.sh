@@ -22,6 +22,7 @@ finish() {
   if [ $code -ne 0 ]; then one logs server | tail -n 40 || true; other logs server | tail -n 40 || true; fi
   one down -v --timeout 5 > /dev/null 2>&1 || true
   other down -v --timeout 5 > /dev/null 2>&1 || true
+  if [ "$image" = snmplens-server:check ]; then docker rmi "$image" > /dev/null 2>&1 || true; fi
   rm -rf "$work"
   exit $code
 }

@@ -291,13 +291,16 @@ func (w WebhookSink) Send(e events.Event, subject, body string) (err error) {
 	if err != nil {
 		return err
 	}
+	// The client is this delivery's alone, so nobody will use its connection
+	// again: kept, it stayed open a minute and a half, and a storm of alerts held
+	// a thousand of them at both ends.
+	defer client.CloseIdleConnections()
 	resp, err := client.Do(req)
 	if err != nil {
 		return w.scrub(err)
 	}
 	defer resp.Body.Close()
-	// Drain a little of the body so the connection can be reused, and so the
-	// error message says something useful.
+	// A little of the body, so that the error message says something useful.
 	snippet, _ := io.ReadAll(io.LimitReader(resp.Body, 512))
 
 	if resp.StatusCode >= 300 && resp.StatusCode < 400 {

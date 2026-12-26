@@ -34,6 +34,7 @@ services:
       context: ../..
       dockerfile: build/docker/Dockerfile
     restart: unless-stopped
+    init: true
     depends_on:
       database:
         condition: service_healthy
@@ -57,6 +58,10 @@ services:
       - "162:162/udp" # traps
     volumes:
       - data:/data
+      # The programs that alerts run, root's and nobody else's to write. This image has no
+      # shell: for a script, make one of two lines, FROM snmplens-server and
+      # COPY --from=alpine:3 / /
+      # - ./programs:/etc/snmplens/programs:ro
     networks: [outside, inside]
     # It writes in /data and nowhere else, and needs no right.
     read_only: true

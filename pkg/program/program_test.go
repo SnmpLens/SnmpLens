@@ -168,10 +168,13 @@ func TestWhatCannotBeRunIsSaidBefore(t *testing.T) {
 	os.WriteFile(odd, []byte("no line says what reads this"), 0o700)
 	lost := filepath.Join(dir, "lost")
 	os.WriteFile(lost, []byte("#!/nowhere/python9\n"), 0o700)
-	for _, path := range []string{odd, lost} {
+	// As an editor of Windows leaves a script that is right.
+	typed := filepath.Join(dir, "typed")
+	os.WriteFile(typed, []byte("#!/bin/sh\r\necho hello\r\n"), 0o700)
+	for path, says := range map[string]string{odd: "", lost: "/nowhere/python9, which its first line names", typed: "end as Windows ends them"} {
 		_, err := Run(Command{Path: path, Timeout: time.Second})
 		var never *Cannot
-		if !errors.As(err, &never) {
+		if !errors.As(err, &never) || !strings.Contains(err.Error(), says) {
 			t.Errorf("%s: %v", path, err)
 		}
 	}

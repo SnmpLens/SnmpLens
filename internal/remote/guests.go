@@ -64,8 +64,12 @@ const (
 	// everybody out.
 	maxWaiting     = 128
 	maxWaitingFrom = 8
-	// maxCalls is how many calls of one connection may be under way.
-	maxCalls = 2048
+	// maxCalls is how many calls of one connection may be under way, maxAsked what they
+	// weigh together, and maxUnread what may wait for it to be read. One call too many is
+	// refused; a connection that asks and does not read is ended.
+	maxCalls  = 2048
+	maxAsked  = 64 << 20
+	maxUnread = 1 << 30
 	// maxDeep is how many lists and objects what a call is given may have one in
 	// another. What is kept of it is read again with more around it, by others, and
 	// their JSON decoder gives up on what is nested too deep: on all of it.
@@ -225,6 +229,8 @@ type frames struct {
 	in  *io.LimitedReader
 	max int64
 	dec *json.Decoder
+	// weighs is the size of the last one.
+	weighs int64
 }
 
 func newFrames(r io.Reader, most int64) *frames {
@@ -238,8 +244,9 @@ func (f *frames) follow(r io.Reader) { f.in.R, f.max, f.in.N = r, maxFrame, maxF
 
 func (f *frames) next() (frame, error) {
 	var x frame
+	at := f.dec.InputOffset()
 	err := f.dec.Decode(&x)
-	f.in.N = f.max
+	f.in.N, f.weighs = f.max, f.dec.InputOffset()-at
 	return x, err
 }
 
@@ -341,41 +348,49 @@ func (sc *serverConn) own(ctx context.Context, id uint64, t reflect.Type) reflec
 
 // calls are what a connection asked and has no answer to yet.
 type calls struct {
-	mu   sync.Mutex
-	list map[uint64]context.CancelFunc
+	mu     sync.Mutex
+	list   map[uint64]asked
+	weighs int64
 	// none is run once none is under way.
 	none func()
 }
 
+type asked struct {
+	cancel context.CancelFunc
+	weighs int64
+}
+
 // begin counts one more, and refuses one too many.
-func (c *calls) begin(parent context.Context, id uint64) (context.Context, bool) {
+func (c *calls) begin(parent context.Context, id uint64, weighs int64) (context.Context, bool) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	if _, twice := c.list[id]; twice || len(c.list) >= maxCalls {
+	if _, twice := c.list[id]; twice || len(c.list) >= maxCalls || c.weighs+weighs > maxAsked {
 		return nil, false
 	}
 	if c.list == nil {
-		c.list = map[uint64]context.CancelFunc{}
+		c.list = map[uint64]asked{}
 	}
 	ctx, cancel := context.WithCancel(parent)
-	c.list[id] = cancel
+	c.list[id] = asked{cancel, weighs}
+	c.weighs += weighs
 	return ctx, true
 }
 
 func (c *calls) cancel(id uint64) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	if cancel := c.list[id]; cancel != nil {
-		cancel()
+	if a, ok := c.list[id]; ok {
+		a.cancel()
 	}
 }
 
 func (c *calls) end(id uint64) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	if cancel := c.list[id]; cancel != nil {
-		cancel()
+	if a, ok := c.list[id]; ok {
+		a.cancel()
 		delete(c.list, id)
+		c.weighs -= a.weighs
 	}
 	c.over()
 }

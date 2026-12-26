@@ -344,6 +344,65 @@ func TestAFrameIsHeldToASize(t *testing.T) {
 	}
 }
 
+// What a connection has the server hold is bounded: what it asks at once, by its weight, and
+// what it does not read of what it is sent.
+func TestWhatAConnectionHoldsIsBounded(t *testing.T) {
+	in := newFrames(strings.NewReader(`{"id":1}`+"\n"+`{"id":2,"method":"Long"}`+"\n"), 64)
+	for _, want := range []int64{8, 25} {
+		if _, err := in.next(); err != nil || in.weighs != want {
+			t.Errorf("a frame weighs %d, not %d: %v", in.weighs, want, err)
+		}
+	}
+
+	var c calls
+	begins := func(id uint64, weighs int64) bool { _, ok := c.begin(t.Context(), id, weighs); return ok }
+	if !begins(1, maxAsked-10) || !begins(2, 10) || begins(3, 1) {
+		t.Error("what is asked at once is not held to its weight")
+	}
+	if c.end(1); !begins(3, maxAsked-10) || c.weighs != maxAsked {
+		t.Errorf("what is answered still counts: %d", c.weighs)
+	}
+	c.end(2)
+	if c.end(3); c.weighs != 0 {
+		t.Errorf("nothing is under way, and weighs %d", c.weighs)
+	}
+
+	here, there := net.Pipe()
+	defer there.Close()
+	sc := newServerConn(here)
+	go sc.writeLoop()
+	piece := make([]byte, 64<<20)
+	for range maxUnread / len(piece) {
+		if !sc.send(piece) {
+			t.Fatal("ended before it is too much")
+		}
+	}
+	if sc.send(piece) {
+		t.Error("one that reads nothing is kept")
+	}
+	select {
+	case <-sc.done:
+	default:
+		t.Error("the connection goes on")
+	}
+
+	here, there = net.Pipe()
+	defer there.Close()
+	sc = newServerConn(here)
+	defer sc.close()
+	go sc.writeLoop()
+	go func() { _, _ = io.Copy(io.Discard, there) }()
+	for range 100 {
+		sc.send(piece[:1000])
+		sc.offer(piece[:10])
+	}
+	for end := time.Now().Add(5 * time.Second); sc.unread.Load() != 0; time.Sleep(time.Millisecond) {
+		if time.Now().After(end) {
+			t.Fatalf("all of it was read, and %d still count", sc.unread.Load())
+		}
+	}
+}
+
 // leaver ends its own connection while it is being answered, twice.
 type leaver struct{ leave func() }
 

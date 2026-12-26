@@ -11,6 +11,7 @@ import (
 	"reflect"
 	"slices"
 	"sync"
+	"sync/atomic"
 	"time"
 )
 
@@ -186,7 +187,7 @@ func (s *Server) serve(c net.Conn, in *frames, g *Guest) {
 		if f.Method == "" || f.ID == 0 {
 			continue
 		}
-		call, ok := sc.under.begin(ctx, f.ID)
+		call, ok := sc.under.begin(ctx, f.ID, in.weighs)
 		if !ok {
 			sc.send(mustEncode(frame{ID: f.ID, Error: "too many calls at once"}))
 			continue
@@ -374,9 +375,10 @@ type serverConn struct {
 	methods map[string]reflect.Value
 	under   calls
 
-	out  chan []byte
-	done chan struct{}
-	once sync.Once
+	out    chan []byte
+	unread atomic.Int64
+	done   chan struct{}
+	once   sync.Once
 }
 
 func newServerConn(c net.Conn) *serverConn {
@@ -395,6 +397,7 @@ func (sc *serverConn) writeLoop() {
 				sc.close()
 				return
 			}
+			sc.unread.Add(-int64(len(b)))
 		case <-sc.done:
 			return
 		}
@@ -404,6 +407,10 @@ func (sc *serverConn) writeLoop() {
 // send queues a response, waiting for room: a window gets every answer it asked
 // for, or none because it went away.
 func (sc *serverConn) send(b []byte) bool {
+	if sc.unread.Add(int64(len(b))) > maxUnread {
+		sc.close()
+		return false
+	}
 	select {
 	case sc.out <- b:
 		return true
@@ -416,6 +423,7 @@ func (sc *serverConn) send(b []byte) bool {
 func (sc *serverConn) offer(b []byte) bool {
 	select {
 	case sc.out <- b:
+		sc.unread.Add(int64(len(b)))
 		return true
 	case <-sc.done:
 		return true

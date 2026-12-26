@@ -3,6 +3,7 @@ package native
 import (
 	"context"
 	"log"
+	"maps"
 	"slices"
 	"sort"
 	"time"
@@ -13,15 +14,28 @@ import (
 )
 
 // The sessions are read when the window opens and whenever one starts or stops, here
-// or in another window of a server. Their stored readings are read once, a session at a
-// time and drawn as each comes: what they read after that, the supervision tells.
+// or in another window of a server. The readings stored of one are read when it is first
+// drawn, and once: what it reads after that, the supervision tells. Read as the window
+// opened, forty sessions were 1.7 MB, a minute of a bad line for charts nobody had asked
+// to see.
 
-// reloads is the reading that goes on beside the window: one at a time, and what is
-// asked meanwhile is one more after it.
+// curves is how far reading what is stored of a session has got.
+type curves uint8
+
+const (
+	curvesAsked curves = iota + 1
+	curvesRead
+	// curvesMissed were refused, or are of a session that is gone: not asked again
+	// until the sessions are read again, since a frame would ask as the last one did.
+	curvesMissed
+)
+
+// reloads is the reading of the sessions that goes on beside the window: one at a time,
+// and what is asked meanwhile is one more after it.
 type reloads struct{ running, asked, fresh bool }
 
-// reload reads the sessions again, and the readings of those this window has none of:
-// of every one when fresh.
+// reload reads the sessions again. What was read of them is kept, unless fresh: another
+// supervision has readings of its own, and one that was away has some this window missed.
 func (m *model) reload(fresh bool) error {
 	m.mu.Lock()
 	src := m.src
@@ -34,46 +48,70 @@ func (m *model) reload(fresh bool) error {
 		return err
 	}
 	sort.SliceStable(all, func(i, j int) bool { return all[i].StartedAt < all[j].StartedAt })
-	running := map[string]bool{}
+	running, there := map[string]bool{}, map[string]bool{}
 	for _, id := range src.MonitorRunning() {
 		running[id] = true
 	}
-	// Those that poll first, the newest of them first: what is being looked at.
-	var of, still []string
-	there := make(map[string]bool, len(all))
+	for _, s := range all {
+		there[s.ID] = true
+	}
 	m.mu.Lock()
 	m.sessions, m.running = all, running
-	for _, s := range slices.Backward(all) {
-		switch there[s.ID] = true; {
-		case m.read[s.ID] && !fresh:
-		case running[s.ID]:
-			of = append(of, s.ID)
-		default:
-			still = append(still, s.ID)
-		}
-	}
-	for id := range m.overrun {
-		if !running[id] {
-			delete(m.overrun, id)
-		}
-	}
-	for id := range m.series {
-		if !there[id] {
-			delete(m.series, id)
-		}
-	}
-	for id := range m.read {
-		if !there[id] {
-			delete(m.read, id)
-		}
-	}
+	maps.DeleteFunc(m.overrun, func(id string, _ monitor.Overrun) bool { return !running[id] })
+	maps.DeleteFunc(m.series, func(id string, _ map[string][]point) bool { return !there[id] })
+	maps.DeleteFunc(m.stored, func(id string, c curves) bool { return fresh || c == curvesMissed || !there[id] })
 	m.mu.Unlock()
-	m.invalidate()
-	if of = append(of, still...); len(of) > 0 {
-		err = src.Readings(context.Background(), keepPoints, of, m.takeCurves)
-	}
 	m.setStatus(message{key: "native.status.noDashboard"})
-	return err
+	return nil
+}
+
+// want has what is stored of some sessions read, when it is not: the window says which
+// ones it draws, as it draws them.
+func (m *model) want(ids ...string) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.wantLocked(ids...)
+}
+
+func (m *model) wantLocked(ids ...string) {
+	if m.src == nil {
+		return
+	}
+	for _, id := range ids {
+		if m.stored[id] == 0 {
+			m.stored[id] = curvesAsked
+			m.asked = append(m.asked, id)
+		}
+	}
+	if len(m.asked) > 0 && !m.asking {
+		m.asking = true
+		go m.readAsked()
+	}
+}
+
+// readAsked reads what is stored of the sessions asked for, drawn as each comes, until
+// there are none left.
+func (m *model) readAsked() {
+	for {
+		m.mu.Lock()
+		src, of := m.src, m.asked
+		m.asked, m.asking = nil, len(of) > 0
+		m.mu.Unlock()
+		if len(of) == 0 {
+			return
+		}
+		if err := src.Readings(context.Background(), keepPoints, of, m.takeCurves); err != nil {
+			log.Printf("native: reading what the sessions have read: %v", err)
+		}
+		m.mu.Lock()
+		for _, id := range of {
+			if m.stored[id] == curvesAsked {
+				m.stored[id] = curvesMissed
+			}
+		}
+		m.mu.Unlock()
+		m.invalidate()
+	}
 }
 
 // reloadSoon has them read again beside whoever says so.
@@ -139,7 +177,7 @@ func (m *model) takeCurves(c team.SessionCurves) {
 		slices.SortStableFunc(ps, func(a, b point) int { return a.at.Compare(b.at) })
 		byOID[oid] = keepNewest(ps, targets)
 	}
-	m.series[c.ID], m.read[c.ID] = byOID, true
+	m.series[c.ID], m.stored[c.ID] = byOID, curvesRead
 }
 
 // takeSamples is what a session has just read.

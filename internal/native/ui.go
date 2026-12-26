@@ -227,6 +227,8 @@ type frame struct {
 	running map[string]bool
 	overrun map[string]monitor.Overrun
 	all     map[string]map[string][]point
+	// waits are the sessions whose stored readings are being read.
+	waits map[string]bool
 }
 
 func (u *ui) snapshot() frame {
@@ -262,6 +264,19 @@ func (u *ui) snapshot() frame {
 			f.series[s.ID] = maps.Clone(u.m.series[s.ID])
 		}
 		d.over(&f)
+	}
+	if tabs[u.tab.Selected].id == tabDashboard {
+		for _, s := range f.board.sessions {
+			if !isNewBoard(s.ID) {
+				u.m.wantLocked(s.ID)
+			}
+		}
+	}
+	f.waits = map[string]bool{}
+	for id, c := range u.m.stored {
+		if c == curvesAsked {
+			f.waits[id] = true
+		}
 	}
 	return f
 }

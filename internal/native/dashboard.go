@@ -192,6 +192,8 @@ type drawing struct {
 	// device the one it is of on a board of several.
 	sessions []storage.Session
 	device   string
+	// waits says that what is stored of one of them is being read.
+	waits bool
 }
 
 func (d drawing) from() time.Time {
@@ -217,7 +219,9 @@ func (u *ui) periodText(d time.Duration) string {
 
 // drawingOf is widget i of the board shown, or w in its place.
 func (u *ui) drawingOf(f frame, i int, w *preset.Widget, card *dashCard) drawing {
-	return u.drawingIn(f.board, f.series, i, w, card)
+	d := u.drawingIn(f.board, f.series, i, w, card)
+	d.waits = slices.ContainsFunc(d.sessions, func(s storage.Session) bool { return f.waits[s.ID] })
+	return d
 }
 
 func (u *ui) drawingIn(b board, series map[string]map[string][]point, i int, w *preset.Widget, card *dashCard) drawing {
@@ -811,7 +815,7 @@ func (u *ui) atTitle(gtx C, width int, items []layout.FlexChild) int {
 
 // reading says whether what a card shows is being read from the database.
 func (d drawing) reading() bool {
-	return slices.ContainsFunc(d.readings, func(r reading) bool {
+	return d.waits || slices.ContainsFunc(d.readings, func(r reading) bool {
 		if z := d.card.zoom[r.session.ID]; d.card.zoomed() && z != nil && z.loading {
 			return true
 		}
@@ -908,8 +912,8 @@ func (u *ui) readBack(f frame, ds []drawing) {
 			continue
 		}
 		for _, r := range d.readings {
-			if isNewBoard(r.session.ID) {
-				continue // nothing of it is anywhere yet
+			if isNewBoard(r.session.ID) || f.waits[r.session.ID] {
+				continue // nothing of it is anywhere yet, or what the window will hold is on its way
 			}
 			k := pastKey{r.session.ID, d.period, d.asks()}
 			w := wants[k]

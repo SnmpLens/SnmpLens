@@ -53,10 +53,13 @@ type model struct {
 	// overrun is what the poll clock last said of a session that cannot keep
 	// its cadence, until it says it keeps it again.
 	overrun map[string]monitor.Overrun
-	// series holds each session's readings by OID, every target's, oldest
-	// first, and read the sessions whose stored ones are among them (reload.go).
+	// series holds each session's readings by OID, every target's, oldest first:
+	// those that arrive, and before them the stored ones of the sessions that
+	// were drawn, as stored says (reload.go).
 	series map[string]map[string][]point
-	read   map[string]bool
+	stored map[string]curves
+	asked  []string
+	asking bool
 	reads  reloads
 	// status says what the window is waiting for, or what went wrong.
 	status message
@@ -116,7 +119,7 @@ type model struct {
 func newModel(invalidate func()) *model {
 	return &model{
 		series:     map[string]map[string][]point{},
-		read:       map[string]bool{},
+		stored:     map[string]curves{},
 		overrun:    map[string]monitor.Overrun{},
 		status:     message{key: "native.status.starting"},
 		mibs:       -1,

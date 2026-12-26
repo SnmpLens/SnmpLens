@@ -144,7 +144,8 @@ card.
   synced in the frame that changed them, alone as well. They are written aside now, for everybody.
 - **Opening a large server was too heavy.** With 65 sessions and a day of readings, the window was sent 72 MB in 11 to
   18 s, at any distance. It is given the newest 450 readings of each curve and no more, session by session: 2.5 MB in
-  1.5 s, the first session after 0.1 s.
+  1.5 s, the first session after 0.1 s. A session's are asked for when it is first drawn, since then: a line that loses
+  packets had been taking a minute to bring them all.
 - **The map followed no neighbour that is not a target**, since a window may not have one asked. Its round is the
   server's now, one for all the windows that look at the same devices.
 

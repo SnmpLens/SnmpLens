@@ -39,19 +39,29 @@ func (u *ui) monitorPage(gtx C, f frame) D {
 		return func(gtx C) D { return layout.Inset{Bottom: 12}.Layout(gtx, w) }
 	}
 	items := []layout.Widget{gap(func(gtx C) D { return u.monitorForm(gtx, f) })}
+	of := []int{0} // the session each is of, and the one whose turn comes before any
 	if len(f.monitor) == 0 {
 		items = append(items, gap(u.monitorEmpty))
 	}
 	// A card is laid out in pieces, a chart each: the list lays out only those
 	// on screen, and a session a preset bound polls a hundred readings — drawn
 	// whole, the first frame of the tab cost 190 MB, and every frame 40 more.
-	for _, s := range f.monitor {
+	for i, s := range f.monitor {
 		pieces := u.sessionCardPieces(f, s)
 		pieces[len(pieces)-1] = gap(pieces[len(pieces)-1])
 		items = append(items, pieces...)
+		for range pieces {
+			of = append(of, i)
+		}
 	}
 	d := layout.Inset{Top: 12, Left: 16, Right: 16}.Layout(gtx, func(gtx C) D {
 		return material.List(u.th.Material(), &p.list).Layout(gtx, len(items), func(gtx C, i int) D {
+			// Its readings, and those of the next one, which scrolling shows.
+			if k := of[min(i, len(of)-1)]; k < len(f.monitor) {
+				for _, s := range f.monitor[k:min(k+2, len(f.monitor))] {
+					u.m.want(s.ID)
+				}
+			}
 			return layout.Inset{Right: 6}.Layout(gtx, items[i])
 		})
 	})
@@ -70,6 +80,7 @@ func (u *ui) fullChart(gtx C, f frame) (D, bool) {
 	if !ok || c == nil {
 		return D{}, false
 	}
+	u.m.want(s.ID)
 	var found *chartView
 	var ch shownChart
 	var sc *scope
@@ -347,7 +358,7 @@ func (u *ui) sessionCardPieces(f frame, s storage.Session) []layout.Widget {
 	running := f.running[s.ID]
 	u.incidentsLoad(s.ID, card)
 	var parts []layout.FlexChild
-	parts = append(parts, layout.Rigid(func(gtx C) D { return u.sessionHeader(gtx, s, card, byOID, running) }))
+	parts = append(parts, layout.Rigid(func(gtx C) D { return u.sessionHeader(gtx, s, card, byOID, running, f.waits[s.ID]) }))
 	if o, ok := overrunOf(f, s.ID); ok {
 		parts = append(parts, layout.Rigid(func(gtx C) D {
 			return layout.Inset{Top: 10}.Layout(gtx, func(gtx C) D { return u.overrunBanner(gtx, o, &card.accept, &card.acceptTip) })
@@ -391,7 +402,7 @@ func (u *ui) sessionCardPieces(f frame, s storage.Session) []layout.Widget {
 
 // sessionHeader is .session-header: what the session is on the left, what
 // can be done with it on the right.
-func (u *ui) sessionHeader(gtx C, s storage.Session, card *sessionCard, byOID map[string][]point, running bool) D {
+func (u *ui) sessionHeader(gtx C, s storage.Session, card *sessionCard, byOID map[string][]point, running, waits bool) D {
 	th, tr := u.th, u.tr
 	c := th.C
 	oids := s.Series()
@@ -405,6 +416,10 @@ func (u *ui) sessionHeader(gtx C, s storage.Session, card *sessionCard, byOID ma
 	chevron := "chevron-down"
 	if card.collapsed {
 		chevron = "chevron-right"
+	}
+	read := tr.T("monitor.dataPoints", "count", pointCount(byOID))
+	if waits {
+		read = tr.T("common.loading")
 	}
 	info := []func(C) D{
 		func(gtx C) D { return u.smallIcon(gtx, &card.collapse, chevron, c.TextLight) },
@@ -431,7 +446,7 @@ func (u *ui) sessionHeader(gtx C, s storage.Session, card *sessionCard, byOID ma
 			return u.pill(gtx, tr.T("monitor.stopped"), c.Muted, kit.Mix(c.Muted, c.Card, 0.15))
 		},
 		th.Label(12, c.Muted, fmt.Sprintf("%s / %s / %s", s.SnmpVersion, tr.T("app.status.targets", "count", len(s.Targets)), cadence(s.IntervalMs))).Layout,
-		th.Label(12, c.Muted, tr.T("monitor.dataPoints", "count", pointCount(byOID))).Layout,
+		th.Label(12, c.Muted, read).Layout,
 	)
 	if n := len(s.Thresholds); n > 0 {
 		info = append(info, func(gtx C) D {

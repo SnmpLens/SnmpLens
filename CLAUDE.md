@@ -468,13 +468,16 @@ emptied: the webview's start empty each time its panel is mounted, these are kep
 `pollingStore.startPolling` in Go: each target asked with its own identifiers, a session per set of them named after
 what tells it from the others, the version the form picks applying to the targets on the defaults, a band kept only
 with a bound. The model holds every session — the Dashboard draws those bound from a preset — with each reading's
-target, delta and response time, the newest 450 per target (`Lifecycle.Readings`, read once, a session at a time and
-drawn as each comes: `reload.go`), and what `monitor:overrun` last said of a session until it recovers. A chart is a line per target in the order they first answered, coloured by `seriesPlan`'s rule
+target, delta and response time, the newest 450 per target, and what `monitor:overrun` last said of a session until it
+recovers. What a session has stored is read when it is first drawn (`model.want`, `reload.go`), and it is said to be
+loading until then: with every session read at the start, a window forty sessions away over a bad line was not to be used
+for a minute. A chart is a line per target in the order they first answered, coloured by `seriesPlan`'s rule
 (`monitorcharts.go`: by place within an OID, across the OIDs when stacked, eight at most), drawn by the chart the
 Dashboard draws (`plotWith`) under MonitorChart's toolbar: a card's charts share one `scope`, which stops following
 the newest readings when the wheel or a drag zooms and Shift pans, until LIVE. A card is laid out a chart at a time
 (`sessionCardPieces`, `kit.CardPart`), so the page's list lays out the charts on screen: drawn whole, a preset's
-session of tens of readings cost 190 MB on the tab's first frame and 40 MB every frame after. The PNG is the chart drawn again off
+session of tens of readings cost 190 MB on the tab's first frame and 40 MB every frame after. What a chart shows is
+worked out when it is laid out and not before (`liveChart.ch`), or forty sessions take 41 ms a frame and not 5. The PNG is the chart drawn again off
 screen by Gio's headless renderer (`chartpng.go`): recorded on the window's goroutine, since the shaper is the
 window's, and rendered on another. A click that changes what the page is (a chart put full screen) takes effect from
 the next frame (`model.post`): the frame reading it is already drawing the page as it was. The form and every card's

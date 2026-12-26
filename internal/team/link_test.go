@@ -126,31 +126,39 @@ func TestNothingIsSaidToAServerNobodyKnows(t *testing.T) {
 	unknown := at
 	unknown.Trust = nil
 	var u *Untrusted
-	if err := come(unknown); !errors.As(err, &u) || u.Changed || u.Why != nil || string(u.Trust) != string(at.Trust) {
+	if err := come(unknown); !errors.As(err, &u) || u.Changed || u.Why != nil || string(u.Trust()) != string(at.Trust) {
 		t.Fatalf("an unknown server: %v", err)
 	}
-	if print := Fingerprint(u.Trust); len(print) != 95 || print != strings.ToUpper(print) || strings.Count(print, ":") != 31 {
+	if print := Fingerprint(u.Shown); len(print) != 95 || print != strings.ToUpper(print) || strings.Count(print, ":") != 31 {
 		t.Errorf("a fingerprint reads %q", print)
 	}
 	if n := g.count(); n != 0 {
 		t.Fatalf("it was told who is there %d times", n)
 	}
-	unknown.Trust = u.Trust
+	unknown.Trust = u.Trust()
 	if err := come(unknown); err != nil {
 		t.Errorf("then vouched for: %v", err)
 	}
 	was := g.count()
 	other := certificate(t, time.Now().Add(time.Hour), "snmplens-server")
 	g.certs.Store(&other)
-	if err := come(at); !errors.As(err, &u) || !u.Changed || string(u.Trust) != string(other.Certificate[0]) {
+	if err := come(at); !errors.As(err, &u) || !u.Changed || u.Vouched || u.Why != nil || string(u.Trust()) != string(other.Certificate[0]) {
 		t.Errorf("a server that shows another certificate: %v", err)
 	}
 	over := certificate(t, time.Now().Add(-time.Hour), "snmplens-server")
 	g.certs.Store(&over)
 	unknown.Trust = nil
-	if err := come(unknown); !errors.As(err, &u) || u.Why == nil {
+	if err := come(unknown); !errors.As(err, &u) || u.Why == nil || u.Changed {
 		t.Errorf("a certificate that is over: %v", err)
 	}
+	if err := come(at); !errors.As(err, &u) || u.Why == nil || !u.Changed {
+		t.Errorf("another one, that is over: %v", err)
+	}
+	unknown.Trust = over.Certificate[0]
+	if err := come(unknown); !errors.As(err, &u) || u.Why == nil || u.Changed {
+		t.Errorf("the one it is known by, once it is over: %v", err)
+	}
+	unknown.Trust = nil
 	nameless := certificate(t, time.Now().Add(time.Hour))
 	g.certs.Store(&nameless)
 	if err := come(unknown); !errors.As(err, &u) || u.Why == nil {
@@ -164,6 +172,72 @@ func TestNothingIsSaidToAServerNobodyKnows(t *testing.T) {
 	if err == nil {
 		conn.Close()
 		t.Error("a browser is let as far as the login")
+	}
+}
+
+// A server given a certificate from an authority is asked about once: from then on the
+// authority answers for the next ones, which take its place in some weeks. And one that
+// an authority answered for is not taken for a new one when it shows its own.
+func TestAnAuthorityVouchesForAServer(t *testing.T) {
+	g, at := opened(t)
+	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ca := &x509.Certificate{SerialNumber: big.NewInt(1), Subject: pkix.Name{CommonName: "an authority"}, IsCA: true, BasicConstraintsValid: true,
+		KeyUsage: x509.KeyUsageCertSign, NotBefore: time.Now().Add(-time.Hour), NotAfter: time.Now().Add(time.Hour)}
+	issue := func(x, by *x509.Certificate, pub any) *x509.Certificate {
+		der, err := x509.CreateCertificate(rand.Reader, x, by, pub, key)
+		if err != nil {
+			t.Fatal(err)
+		}
+		c, err := x509.ParseCertificate(der)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return c
+	}
+	ca = issue(ca, ca, &key.PublicKey)
+	fromIt := func(serial int64) *tls.Certificate {
+		c := issue(&x509.Certificate{SerialNumber: big.NewInt(serial), Subject: pkix.Name{CommonName: "nms"}, IPAddresses: []net.IP{net.IPv4(127, 0, 0, 1)},
+			NotBefore: time.Now().Add(-time.Hour), NotAfter: time.Now().Add(time.Hour), ExtKeyUsage: []x509.ExtKeyUsage{x509.ExtKeyUsageServerAuth}}, ca, &key.PublicKey)
+		return &tls.Certificate{Certificate: [][]byte{c.Raw}, PrivateKey: key}
+	}
+	at.authorities, at.Known = x509.NewCertPool(), true
+	at.authorities.AddCert(ca)
+	come := func() *Untrusted {
+		c, _, err := at.Come(t.Context(), "v1", nil, nil)
+		if err == nil {
+			c.Close()
+			return nil
+		}
+		var u *Untrusted
+		if !errors.As(err, &u) {
+			t.Fatal(err)
+		}
+		return u
+	}
+
+	own := g.certs.Load()
+	g.certs.Store(fromIt(2))
+	u := come()
+	if u == nil || !u.Changed || !u.Vouched || u.Why != nil || u.Trust() != nil {
+		t.Fatalf("a server that has a certificate from an authority now: %+v", u)
+	}
+	at.Trust = u.Trust()
+	for serial := range int64(2) {
+		g.certs.Store(fromIt(3 + serial))
+		if u := come(); u != nil {
+			t.Fatalf("the certificate after it: %v", u)
+		}
+	}
+	g.certs.Store(own)
+	if u := come(); u == nil || !u.Changed || u.Vouched || u.Why != nil || string(u.Trust()) != string(own.Certificate[0]) {
+		t.Fatalf("one an authority answered for, that shows its own: %+v", u)
+	}
+	at.Known = false
+	if u := come(); u == nil || u.Changed {
+		t.Fatalf("one this computer never came to: %+v", u)
 	}
 }
 

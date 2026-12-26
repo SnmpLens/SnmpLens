@@ -14,6 +14,7 @@ import (
 	"path/filepath"
 	"reflect"
 	"runtime"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -115,13 +116,18 @@ type teamWindow struct {
 	own    []netip.Addr
 	joined map[string]joinedText
 	say    func(code string) string
+
+	// writing guards what the file says of the connection; naming has the last name
+	// read be the last one taken.
+	writing, naming sync.Mutex
+	written         connection
 }
 
 // joinedText is a document put together, and what it was made of.
 type joinedText struct{ team, own, of, whole string }
 
 func newTeamWindow(a *App, at connection) *teamWindow {
-	t := &teamWindow{a: a, at: at, client: remote.Gone(team.Away), joined: map[string]joinedText{}}
+	t := &teamWindow{a: a, at: at, written: at, client: remote.Gone(team.Away), joined: map[string]joinedText{}}
 	t.shared = &team.Shared{
 		Send: func(ctx context.Context, key string, edits []team.Edit) (version int, err error) {
 			err = t.Call(ctx, nil, "TeamChange", []any{key, edits}, &version)
@@ -131,7 +137,12 @@ func newTeamWindow(a *App, at connection) *teamWindow {
 			err = t.Call(ctx, nil, "TeamDocuments", nil, &docs)
 			return docs, err
 		},
-		Changed: func(keys []string) { a.emit(teamDocumentsEvent, keys) },
+		Changed: func(keys []string) {
+			if slices.Contains(keys, settingsKey) {
+				t.named()
+			}
+			a.emit(teamDocumentsEvent, keys)
+		},
 		Refused: func(key string, err error) { a.emit(teamRefusedEvent, key, err.Error()) },
 		Shapes:  map[string]team.Shape{},
 	}
@@ -159,7 +170,7 @@ func (t *teamWindow) open() {
 	t.mu.Lock()
 	at := t.at
 	t.mu.Unlock()
-	s := team.Server{Address: at.Address, Trust: at.Trust, User: at.User, Keep: at.Keep, From: computerName(), Dial: t.dial}
+	s := team.Server{Address: at.Address, Trust: at.Trust, Known: true, User: at.User, Keep: at.Keep, From: computerName(), Dial: t.dial}
 	if t.a.secrets != nil {
 		if token, err := t.a.secrets.Get(secrets.ServerTokenRef()); err != nil {
 			log.Printf("server: the way back in cannot be read, and the password is asked for: %v", err)
@@ -212,17 +223,50 @@ func (t *teamWindow) keepToken(token string) {
 func (t *teamWindow) arrived(ctx context.Context, c *remote.Client, w team.Welcome) error {
 	t.mu.Lock()
 	t.client, t.own = c, nil
-	was := t.at
 	t.at.ID, t.at.Name, t.at.User = w.ID, w.Server, w.Name
-	at := t.at
 	t.mu.Unlock()
-	if !reflect.DeepEqual(at, was) {
-		if err := at.keep(t.a.dataDir); err != nil {
-			log.Printf("server: %s cannot be written: %v", connectionFile, err)
-		}
-	}
+	_ = t.write()
 	t.a.link.Set(c)
 	return t.shared.Arrive(ctx)
+}
+
+// named reads what the administrators call the server now.
+func (t *teamWindow) named() {
+	t.naming.Lock()
+	name := serverSettings(t.a.loadSettings()).Name
+	t.mu.Lock()
+	t.at.Name = name
+	t.mu.Unlock()
+	t.naming.Unlock()
+	_ = t.write()
+}
+
+// write has the file say what this window knows of its server now, when it says
+// anything else. It is called after each change and as the window closes, so that
+// the file ends with the last there was, whoever writes it.
+func (t *teamWindow) write() error {
+	t.writing.Lock()
+	defer t.writing.Unlock()
+	t.mu.Lock()
+	at := t.at
+	t.mu.Unlock()
+	if reflect.DeepEqual(at, t.written) {
+		return nil
+	}
+	if err := at.keep(t.a.dataDir); err != nil {
+		log.Printf("server: %s cannot be written: %v", connectionFile, err)
+		return err
+	}
+	t.written = at
+	return nil
+}
+
+// leave has the next start work on its own, or on the server again.
+func (t *teamWindow) leave(off bool) error {
+	t.mu.Lock()
+	t.at.Off = off
+	t.mu.Unlock()
+	return t.write()
 }
 
 func (t *teamWindow) event(name string, data []json.RawMessage) {
@@ -580,9 +624,7 @@ func (l *Lifecycle) Team() TeamState {
 	if at.Trust != nil {
 		s.Fingerprint = team.Fingerprint(at.Trust)
 	}
-	if s.Server == "" {
-		s.Server = at.Name
-	}
+	s.Server = at.Name // as it is called now, and not when this window came
 	return s
 }
 
@@ -600,8 +642,12 @@ type ServerLogin struct {
 	// Address is its host, with a port when it is not DefaultServerPort.
 	Address, User, Password string
 	Keep                    bool
-	// Trust is the certificate it is known by, once compared.
+	// Trust is the certificate it is known by, once compared: nil for the one there
+	// was at this address, or for an authority to vouch for it.
 	Trust []byte
+	// Trusted says that a person compared it just now, and that Trust is what they
+	// said.
+	Trusted bool
 }
 
 // DefaultServerPort is where a server listens.
@@ -609,17 +655,21 @@ const DefaultServerPort = 7161
 
 // JoinServer comes to a server, once, and has the next start of this window work on
 // it: the documents, the pages and what they keep are read once, at the start. A
-// certificate nobody has vouched for is a *team.Untrusted, which a person compares.
-// say gives the words of a refusal by its code.
+// certificate the server is not known by is a *team.Untrusted, which a person
+// compares. say gives the words of a refusal by its code.
 func (l *Lifecycle) JoinServer(ctx context.Context, s ServerLogin, say func(code string) string) error {
 	address, err := serverAddress(s.Address)
 	if err != nil {
 		return err
 	}
+	last, known := lastConnection(l.a.dataDir)
+	if known = known && last.Address == address; known && !s.Trusted {
+		s.Trust = last.Trust
+	}
 	ctx, cancel := context.WithTimeout(ctx, 45*time.Second)
 	defer cancel()
-	c, w, err := team.Server{Address: address, Trust: s.Trust, User: s.User, Password: s.Password, Keep: s.Keep, From: computerName(), Dial: l.a.dialServer}.
-		Come(ctx, updater.Version, nil, say)
+	c, w, err := team.Server{Address: address, Trust: s.Trust, Known: known, User: s.User, Password: s.Password, Keep: s.Keep,
+		From: computerName(), Dial: l.a.dialServer}.Come(ctx, updater.Version, nil, say)
 	if err != nil {
 		return err
 	}
@@ -637,19 +687,20 @@ func (l *Lifecycle) JoinServer(ctx context.Context, s ServerLogin, say func(code
 // changed here is sent first, and the server is told that this computer is no longer
 // signed in, when it can be.
 func (l *Lifecycle) LeaveServer(ctx context.Context) error {
-	c, ok := lastConnection(l.a.dataDir)
-	if !ok {
-		return nil
-	}
-	c.Off = true
-	if err := c.keep(l.a.dataDir); err != nil {
-		return err
-	}
 	if t := l.a.team; t != nil {
+		if err := t.leave(true); err != nil {
+			_ = t.leave(false)
+			return err
+		}
 		t.settle(ctx)
 		ctx, cancel := context.WithTimeout(ctx, 3*time.Second)
 		defer cancel()
 		_ = t.Call(ctx, nil, "SignOut", nil)
+	} else if c, ok := lastConnection(l.a.dataDir); ok {
+		c.Off = true
+		if err := c.keep(l.a.dataDir); err != nil {
+			return err
+		}
 	}
 	if l.a.secrets != nil {
 		_ = l.a.secrets.Delete(secrets.ServerTokenRef())
@@ -661,7 +712,7 @@ func (l *Lifecycle) LeaveServer(ctx context.Context) error {
 // password: false when it never did.
 func (l *Lifecycle) LastServer() (ServerLogin, bool) {
 	c, ok := lastConnection(l.a.dataDir)
-	return ServerLogin{Address: c.Address, User: c.User, Keep: c.Keep, Trust: c.Trust}, ok
+	return ServerLogin{Address: strings.TrimSuffix(c.Address, ":"+strconv.Itoa(DefaultServerPort)), User: c.User, Keep: c.Keep, Trust: c.Trust}, ok
 }
 
 // SignIn comes back to the server with a password: the one of whoever is there now.
@@ -674,16 +725,14 @@ func (l *Lifecycle) SignIn(user, password string, keep bool) {
 	}
 }
 
-// TrustServer takes the certificate a server shows now for its own.
+// TrustServer takes the certificate a server shows now for its own, or an authority
+// for whoever answers for it when there is none.
 func (l *Lifecycle) TrustServer(certificate []byte) {
 	if t := l.a.team; t != nil {
 		t.mu.Lock()
 		t.at.Trust = certificate
-		at := t.at
 		t.mu.Unlock()
-		if err := at.keep(l.a.dataDir); err != nil {
-			log.Printf("server: %s cannot be written: %v", connectionFile, err)
-		}
+		_ = t.write()
 		t.link.Trust(certificate)
 	}
 }

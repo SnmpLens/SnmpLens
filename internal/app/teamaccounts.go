@@ -3,6 +3,7 @@ package app
 import (
 	"context"
 	"errors"
+	"strings"
 
 	"SnmpLens/internal/accounts"
 	"SnmpLens/internal/team"
@@ -22,6 +23,22 @@ func (l *Lifecycle) askTeam(method string, params []any, results ...any) error {
 		return ErrNoServer
 	}
 	return t.Call(context.Background(), nil, method, params, results...)
+}
+
+// ServerSettings are what the administrators decided of the server this window works on.
+func (l *Lifecycle) ServerSettings() ServerSettings { return serverSettings(l.a.loadSettings()) }
+
+// SaveServerSettings changes them.
+func (l *Lifecycle) SaveServerSettings(s ServerSettings) error {
+	if l.a.team == nil {
+		return ErrNoServer
+	}
+	s.Name = cutRunes(strings.TrimSpace(s.Name), MaxServerName)
+	err := l.a.changeSettings(func(d settingsDoc) error {
+		return errors.Join(d.set(s.Name, "server", "name"), d.set(s.Follow, "server", "follow"))
+	})
+	l.a.team.named()
+	return err
 }
 
 // Accounts are the people who have an account on the server.

@@ -135,6 +135,9 @@ func Open(dir string) *Book {
 
 var goodName = regexp.MustCompile(`^[a-z0-9][a-z0-9._-]{0,63}$`)
 
+// GoodName says whether an account may be called this, in small letters.
+func GoodName(name string) bool { return goodName.MatchString(strings.ToLower(name)) }
+
 // What a password is held to. The longest is there for what works it out.
 const (
 	MinPassword = 12
@@ -305,15 +308,16 @@ func (a *Account) setPassword(password string) {
 }
 
 // Add gives a person an account.
-func (b *Book) Add(name string, role Role, password string) error {
+func (b *Book) Add(name, password string, r Rights) error {
 	name = strings.ToLower(name)
 	if !goodName.MatchString(name) {
 		return fmt.Errorf("%q is no account name: letters, digits, and . _ - after the first", name)
 	}
-	if err := errors.Join(checkRole(role), CheckPassword(password)); err != nil {
+	if err := errors.Join(checkRole(r.Role), CheckPassword(password)); err != nil {
 		return err
 	}
-	a := Account{Name: name, Role: role, Made: b.now().UTC()}
+	a := Account{Name: name, Made: b.now().UTC()}
+	a.give(r)
 	a.setPassword(password)
 	return b.change(func(list []Account) ([]Account, error) {
 		if at(list, name) >= 0 {
@@ -331,6 +335,10 @@ type Rights struct {
 	Disabled bool     `json:"disabled,omitempty"`
 }
 
+func (a *Account) give(r Rights) {
+	a.Role, a.Writes, a.Groups, a.Disabled = r.Role, r.Writes, r.Groups, r.Disabled
+}
+
 // SetRights changes what a person may do. One switched off is signed out
 // everywhere.
 func (b *Book) SetRights(name string, r Rights) error {
@@ -338,8 +346,7 @@ func (b *Book) SetRights(name string, r Rights) error {
 		return err
 	}
 	return b.changeOne(name, func(a *Account) error {
-		a.Role, a.Writes, a.Groups, a.Disabled = r.Role, r.Writes, r.Groups, r.Disabled
-		if a.Disabled {
+		if a.give(r); a.Disabled {
 			a.Tokens = nil
 		}
 		return nil

@@ -20,7 +20,7 @@ func book(t *testing.T, names ...string) *Book {
 		if i == 0 {
 			role = Admin
 		}
-		if err := b.Add(name, role, good); err != nil {
+		if err := b.Add(name, good, Rights{Role: role}); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -32,7 +32,7 @@ func TestAnAccountLetsInWithItsPasswordAlone(t *testing.T) {
 	if empty, err := b.Empty(); !empty || err != nil {
 		t.Fatalf("a new server: %v %v", empty, err)
 	}
-	if err := b.Add("Alice", Operator, good); err != nil {
+	if err := b.Add("Alice", good, Rights{Role: Operator}); err != nil {
 		t.Fatal(err)
 	}
 	if a, err := b.Enter("ALICE", good); a.Name != "alice" || a.Role != Operator || err != nil {
@@ -47,7 +47,7 @@ func TestAnAccountLetsInWithItsPasswordAlone(t *testing.T) {
 	if err != nil || strings.Contains(string(raw), "horse") {
 		t.Errorf("the file holds the password, or cannot be read: %v", err)
 	}
-	for _, bad := range []error{b.Add("al ice", Reader, good), b.Add("bob", "root", good), b.Add("bob", Reader, "short"), b.Add("alice", Reader, good),
+	for _, bad := range []error{b.Add("al ice", good, Rights{Role: Reader}), b.Add("bob", good, Rights{Role: "root"}), b.Add("bob", "short", Rights{Role: Reader}), b.Add("alice", good, Rights{Role: Reader}),
 		b.SetPassword("bob", good), b.SetPassword("alice", "short"), b.SetRights("alice", Rights{Role: "root"})} {
 		if bad == nil {
 			t.Error("an account that cannot be was made")
@@ -192,7 +192,7 @@ func TestTheLastAdministratorStays(t *testing.T) {
 func TestTwoProgramsKeepTheAccounts(t *testing.T) {
 	dir := t.TempDir()
 	server, command := Open(dir), Open(dir)
-	if err := server.Add("root", Admin, good); err != nil {
+	if err := server.Add("root", good, Rights{Role: Admin}); err != nil {
 		t.Fatal(err)
 	}
 	var wg sync.WaitGroup
@@ -224,7 +224,7 @@ func TestTwoProgramsKeepTheAccounts(t *testing.T) {
 	if _, err := server.Enter("root", good); err == nil || errors.Is(err, ErrRefused) {
 		t.Errorf("a file that cannot be read: %v", err)
 	}
-	if err := server.Add("bob", Reader, good); err == nil {
+	if err := server.Add("bob", good, Rights{Role: Reader}); err == nil {
 		t.Error("a file that cannot be read was written over")
 	}
 }

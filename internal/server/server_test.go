@@ -60,7 +60,7 @@ func serve(t *testing.T, people map[string]accounts.Rights) *served {
 	dir := t.TempDir()
 	r := &served{t: t, dir: dir, book: accounts.Open(dir)}
 	for name, may := range people {
-		if err := errors.Join(r.book.Add(name, may.Role, password), r.book.SetRights(name, may)); err != nil {
+		if err := r.book.Add(name, password, may); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -411,6 +411,7 @@ func open(t *testing.T, dir string, say func(string, ...any)) *window {
 	o.DataDir, o.Window = dir, "native"
 	w := &window{dir: dir}
 	w.App, w.Lifecycle = app.New(o)
+	w.end = sync.OnceFunc(w.Stop)
 	w.Start(t.Context(), app.NoDesktop{Say: say})
 	return w
 }
@@ -426,7 +427,6 @@ func (r *served) window(name string, say func(string, ...any)) *window {
 		r.t.Fatal(err)
 	}
 	w := open(r.t, dir, say)
-	w.end = sync.OnceFunc(w.Stop)
 	r.t.Cleanup(w.end)
 	eventually(r.t, name+"'s window is connected", func() bool { return w.Team().Connected })
 	return w

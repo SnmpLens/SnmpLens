@@ -103,18 +103,29 @@ func (s *Server) enter(raw json.RawMessage, from string) (remote.Guest, error) {
 	}, nil
 }
 
-// refusalOf is an error of the accounts as a window has words for it.
+// refusalOf is an error of the accounts, as a window has words for it, said to whoever
+// comes in: an account that was taken away is a computer that is signed out.
 func refusalOf(err error) error {
-	for _, r := range []struct {
-		is error
-		as *team.Refusal
-	}{
-		{accounts.ErrRefused, team.Refused}, {accounts.ErrDisabled, team.Disabled}, {accounts.ErrSignedOut, team.SignedOut},
-		{accounts.ErrNobody, team.SignedOut},
-	} {
-		if errors.Is(err, r.is) {
-			return r.as
-		}
+	switch {
+	case errors.Is(err, accounts.ErrRefused):
+		return team.Refused
+	case errors.Is(err, accounts.ErrDisabled):
+		return team.Disabled
+	case errors.Is(err, accounts.ErrSignedOut), errors.Is(err, accounts.ErrNobody):
+		return team.SignedOut
+	}
+	return err
+}
+
+// problemOf is one said to an administrator who changes an account.
+func problemOf(err error) error {
+	switch {
+	case errors.Is(err, accounts.ErrTaken):
+		return team.Taken
+	case errors.Is(err, accounts.ErrNobody):
+		return team.Nobody
+	case errors.Is(err, accounts.ErrLastAdmin):
+		return team.LastAdmin
 	}
 	return err
 }
@@ -274,25 +285,21 @@ func (g *guest) Accounts() ([]accounts.Account, error) { return g.v.s.book.List(
 
 // AccountAdd gives somebody an account.
 func (g *guest) AccountAdd(name, password string, r accounts.Rights) error {
-	book := g.v.s.book
-	if err := book.Add(name, r.Role, password); err != nil {
-		return err
-	}
-	return book.SetRights(name, r)
+	return problemOf(g.v.s.book.Add(name, password, r))
 }
 
 // AccountSetRights changes what somebody may do.
 func (g *guest) AccountSetRights(name string, r accounts.Rights) error {
-	return g.v.s.book.SetRights(name, r)
+	return problemOf(g.v.s.book.SetRights(name, r))
 }
 
 // AccountSetPassword gives somebody another password, and signs them out everywhere.
 func (g *guest) AccountSetPassword(name, password string) error {
-	return g.v.s.book.SetPassword(name, password)
+	return problemOf(g.v.s.book.SetPassword(name, password))
 }
 
 // AccountRemove takes an account away.
-func (g *guest) AccountRemove(name string) error { return g.v.s.book.Remove(name) }
+func (g *guest) AccountRemove(name string) error { return problemOf(g.v.s.book.Remove(name)) }
 
 // AccountsHere are the windows that are connected now.
 func (g *guest) AccountsHere() []team.Here {

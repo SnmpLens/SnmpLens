@@ -1,6 +1,7 @@
 package team
 
 import (
+	"bytes"
 	"context"
 	"crypto/sha256"
 	"crypto/tls"
@@ -38,7 +39,9 @@ type Server struct {
 	// Trust is the certificate it is known by, as it is sent: a server makes its
 	// own, which no authority knows. Without one, the computer's authorities are
 	// asked, as for any site.
-	Trust          []byte
+	Trust []byte
+	// Known says that this computer came to it before, one way or the other.
+	Known          bool
 	User, Password string
 	// Token takes the place of the password once the server has given one, and
 	// Keep asks for one that lasts longer than this window.
@@ -48,6 +51,8 @@ type Server struct {
 	From string
 	// Dial reaches it, the network when nil: a test puts a distance there.
 	Dial func(ctx context.Context, address string) (net.Conn, error)
+	// authorities are the computer's when nil: a test has its own.
+	authorities *x509.CertPool
 }
 
 // Fingerprint is a certificate's, as a person compares it with the one the
@@ -61,26 +66,40 @@ func Fingerprint(certificate []byte) string {
 	return strings.ToUpper(strings.Join(pairs, ":"))
 }
 
-// Untrusted is a server that shows a certificate nobody has vouched for: Trust
-// is what it is known by from now on, once a person has compared Fingerprint
-// with what the server says.
+// Untrusted is a server that shows a certificate it is not known by. A person
+// compares its Fingerprint with what the server says, and it is known by Trust from
+// then on.
 type Untrusted struct {
-	Trust []byte
-	// Changed says that it was known by another.
+	// Shown is the certificate.
+	Shown []byte
+	// Changed says that the server was known by something else: by another
+	// certificate, or by the authorities of this computer.
 	Changed bool
-	// Why is what is wrong with it beyond that, when it could not be trusted
-	// whatever anybody says of it.
+	// Vouched says that those authorities vouch for this one.
+	Vouched bool
+	// Why is what is wrong with it, when it could not be trusted whatever anybody
+	// says of it.
 	Why error
+}
+
+// Trust is what the server is known by once a person said that it is the one: the
+// certificate itself, or nothing when an authority vouches for it, as it will for the
+// one that takes its place in some weeks.
+func (u *Untrusted) Trust() []byte {
+	if u.Vouched {
+		return nil
+	}
+	return u.Shown
 }
 
 func (u *Untrusted) Error() string {
 	switch {
-	case u.Changed:
-		return "the server does not show the certificate it is known by, but " + Fingerprint(u.Trust)
 	case u.Why != nil:
 		return "the server's certificate cannot be used: " + u.Why.Error()
+	case u.Changed:
+		return "the server does not show the certificate it is known by, but " + Fingerprint(u.Shown)
 	}
-	return "nobody has vouched for the server's certificate, " + Fingerprint(u.Trust)
+	return "nobody has vouched for the server's certificate, " + Fingerprint(u.Shown)
 }
 
 func (*Untrusted) ErrorCode() string { return "untrusted" }
@@ -101,7 +120,7 @@ func (*VersionError) ErrorCode() string { return Other.Code }
 func (*VersionError) Is(target error) bool { return target == error(Other) }
 
 func (s Server) config(host string) (*tls.Config, error) {
-	c := &tls.Config{MinVersion: tls.VersionTLS13, NextProtos: []string{Protocol}, ServerName: host}
+	c := &tls.Config{MinVersion: tls.VersionTLS13, NextProtos: []string{Protocol}, ServerName: host, RootCAs: s.authorities}
 	if s.Trust == nil {
 		return c, nil
 	}
@@ -152,19 +171,34 @@ func (s Server) connect(ctx context.Context) (net.Conn, error) {
 		if !errors.As(err, &bad) || len(bad.UnverifiedCertificates) == 0 {
 			return nil, err
 		}
-		seen := bad.UnverifiedCertificates[0]
-		u := &Untrusted{Trust: seen.Raw, Changed: s.Trust != nil}
-		if !u.Changed {
-			// What nobody can vouch for: one that is over, or that says no name.
-			if c, err := (Server{Trust: seen.Raw}).config(host); err != nil {
-				u.Why = err
-			} else if _, err := seen.Verify(x509.VerifyOptions{Roots: c.RootCAs, DNSName: c.ServerName}); err != nil {
-				u.Why = err
-			}
-		}
-		return nil, u
+		return nil, s.untrusted(host, bad.UnverifiedCertificates)
 	}
 	return conn, nil
+}
+
+// untrusted says what is known of a certificate the server is not known by, which it
+// showed with those that lead to an authority.
+func (s Server) untrusted(host string, shown []*x509.Certificate) *Untrusted {
+	seen := shown[0]
+	u := &Untrusted{Shown: seen.Raw, Changed: (s.Known || s.Trust != nil) && !bytes.Equal(seen.Raw, s.Trust)}
+	if s.Trust != nil {
+		// Only that one was asked about.
+		between := x509.NewCertPool()
+		for _, c := range shown[1:] {
+			between.AddCert(c)
+		}
+		_, err := seen.Verify(x509.VerifyOptions{Roots: s.authorities, Intermediates: between, DNSName: host})
+		if u.Vouched = err == nil; u.Vouched {
+			return u
+		}
+	}
+	// What nobody can vouch for: one that is over, or that says no name.
+	c, err := (Server{Trust: seen.Raw}).config(host)
+	if err == nil {
+		_, err = seen.Verify(x509.VerifyOptions{Roots: c.RootCAs, DNSName: c.ServerName})
+	}
+	u.Why = err
+	return u
 }
 
 // Come connects to the server, and says who is there only once it is known to be

@@ -86,6 +86,10 @@ var (
 	NotYours  = &Refusal{"notYours", "your account may not do this"}
 	NotListed = &Refusal{"notListed", "this address is not one of the server's targets"}
 	NotHere   = &Refusal{"notHere", "this is not done through a server"}
+	// Changing an account.
+	Taken     = &Refusal{"taken", accounts.ErrTaken.Error()}
+	Nobody    = &Refusal{"nobody", accounts.ErrNobody.Error()}
+	LastAdmin = &Refusal{"lastAdmin", accounts.ErrLastAdmin.Error()}
 	// Away is said on this side: nothing is asked while there is no connection.
 	Away = &Refusal{"away", "the server cannot be reached"}
 )

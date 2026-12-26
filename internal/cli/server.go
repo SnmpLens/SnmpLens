@@ -259,7 +259,7 @@ func (c *serverCommand) serve(string) error {
 func (c *serverCommand) firstAccount(book *accounts.Book) error {
 	const name = "admin"
 	password := accounts.RandomPassword()
-	if err := book.Add(name, accounts.Admin, password); err != nil {
+	if err := book.Add(name, password, accounts.Rights{Role: accounts.Admin}); err != nil {
 		return err
 	}
 	fmt.Fprintf(c.out, "The first account is %s, an administrator's. Its password, which is not said again: %s\n", name, password)
@@ -398,13 +398,8 @@ func (c *serverCommand) userAdd(name string) error {
 	if err != nil {
 		return err
 	}
-	if err := book.Add(name, accounts.Role(c.role), password); err != nil {
+	if err := book.Add(name, password, accounts.Rights{Role: accounts.Role(c.role), Writes: c.write}); err != nil {
 		return err
-	}
-	if c.write {
-		if err := book.SetRights(name, accounts.Rights{Role: accounts.Role(c.role), Writes: true}); err != nil {
-			return err
-		}
 	}
 	fmt.Fprintf(c.out, "%s has an account, %s, in %s.\n", name, c.role, dir)
 	c.say(name, password, made)

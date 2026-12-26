@@ -49,8 +49,8 @@ type TeamServer struct {
 	rounds   mapRounds
 }
 
-// serverSettings are the fields of the settings that are the server's own.
-type serverSettings struct {
+// ServerSettings are the fields of the settings that are the server's own.
+type ServerSettings struct {
 	// Name is what the administrators call it.
 	Name string `json:"name,omitempty"`
 	// Follow lets a map ask the neighbours that are no target, with the default
@@ -58,15 +58,17 @@ type serverSettings struct {
 	Follow bool `json:"follow,omitempty"`
 }
 
-// maxServerName is how long a server's name may be, in characters.
-const maxServerName = 60
+// MaxServerName is how long a server's name may be, in characters.
+const MaxServerName = 60
 
-func (t *TeamServer) settings() serverSettings {
-	var s serverSettings
-	field(t.a.loadSettings(), &s, "server")
-	s.Name = cutRunes(strings.TrimSpace(s.Name), maxServerName)
+func serverSettings(d settingsDoc) ServerSettings {
+	var s ServerSettings
+	field(d, &s, "server")
+	s.Name = cutRunes(strings.TrimSpace(s.Name), MaxServerName)
 	return s
 }
+
+func (t *TeamServer) settings() ServerSettings { return serverSettings(t.a.loadSettings()) }
 
 // Name is what the administrators call the server, "" when they have not said.
 func (t *TeamServer) Name() string { return t.settings().Name }

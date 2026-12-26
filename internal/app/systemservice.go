@@ -167,6 +167,7 @@ func (a *App) stopLink() {
 	if a.team != nil {
 		a.team.settle(context.Background())
 		a.team.link.Close()
+		_ = a.team.write()
 	}
 	if a.svc.stop != nil {
 		close(a.svc.stop)

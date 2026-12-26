@@ -24,6 +24,15 @@ func TestAccountsAreGivenFromAWindow(t *testing.T) {
 	if err := alice.AccountAdd("bob", password, accounts.Rights{Role: reader}); err != nil {
 		t.Fatal(err)
 	}
+	if err := alice.AccountAdd("Bob", password, accounts.Rights{Role: admin}); !errors.Is(err, team.Taken) {
+		t.Errorf("a second bob: %v", err)
+	}
+	if err := alice.AccountSetPassword("nobody", password); !errors.Is(err, team.Nobody) {
+		t.Errorf("a password for nobody: %v", err)
+	}
+	if err := alice.AccountSetRights("alice", accounts.Rights{Role: operator}); !errors.Is(err, team.LastAdmin) {
+		t.Errorf("nobody is an administrator any more: %v", err)
+	}
 	list, err := alice.Accounts()
 	if err != nil || len(list) != 2 {
 		t.Fatalf("%+v, %v", list, err)
@@ -67,8 +76,8 @@ func TestAccountsAreGivenFromAWindow(t *testing.T) {
 		t.Error(err)
 	}
 
-	if err := alice.AccountRemove("alice"); err == nil {
-		t.Error("the last administrator is taken away")
+	if err := alice.AccountRemove("alice"); !errors.Is(err, team.LastAdmin) {
+		t.Errorf("the last administrator is taken away: %v", err)
 	}
 	if err := alice.AccountRemove("bob"); err != nil {
 		t.Fatal(err)
@@ -92,6 +101,57 @@ func TestAccountsAreGivenFromAWindow(t *testing.T) {
 	defer alone.Stop()
 	if _, err := alone.Accounts(); !errors.Is(err, app.ErrNoServer) {
 		t.Errorf("a window of its own: %v", err)
+	}
+}
+
+// What the administrators decide of the server itself is theirs to change, and the
+// windows that are open call it by its new name.
+func TestAServerIsNamed(t *testing.T) {
+	t.Parallel()
+	r := serve(t, map[string]accounts.Rights{"alice": {Role: admin}, "bob": {Role: operator}})
+	alice, bob := r.window("alice", nil), r.window("bob", nil)
+	want := app.ServerSettings{Name: "Paris", Follow: true}
+	if err := alice.SaveServerSettings(app.ServerSettings{Name: "  Paris ", Follow: true}); err != nil {
+		t.Fatal(err)
+	}
+	if got := alice.Team().Server; got != "Paris" {
+		t.Errorf("her own window calls it %q", got)
+	}
+	eventually(t, "bob's window has the name", func() bool { return bob.Team().Server == "Paris" })
+	if got := bob.ServerSettings(); got != want {
+		t.Errorf("bob reads %+v", got)
+	}
+	if err := bob.SaveServerSettings(app.ServerSettings{Name: "Bob's"}); err != nil && !errors.Is(err, team.NotYours) {
+		t.Fatal(err)
+	}
+	eventually(t, "what an operator wrote is taken back", func() bool { return bob.ServerSettings() == want && bob.Team().Server == "Paris" })
+	if got := r.life.ServerSettings(); got != want {
+		t.Errorf("the server has %+v", got)
+	}
+	bob.end()
+	again := open(t, bob.dir, nil)
+	defer again.end()
+	eventually(t, "he is asked for his password, by the server's name", func() bool { s := again.Team(); return s.Blocked() && s.Server == "Paris" })
+	again.SignIn("bob", password, true)
+	eventually(t, "he is back", func() bool { s := again.Team(); return s.Connected && s.Server == "Paris" })
+	again.end()
+
+	// He asked to stay signed in, and once he left it is no longer worked on, whatever
+	// is heard of the server meanwhile.
+	kept := open(t, bob.dir, nil)
+	defer kept.end()
+	eventually(t, "he comes back by himself", func() bool { return kept.Team().Connected })
+	if err := kept.LeaveServer(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if err := alice.SaveServerSettings(app.ServerSettings{Name: "Lyon"}); err != nil {
+		t.Fatal(err)
+	}
+	kept.end()
+	alone := open(t, bob.dir, nil)
+	defer alone.end()
+	if alone.Team().Joined {
+		t.Error("the server is worked on after it was left")
 	}
 }
 

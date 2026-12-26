@@ -220,9 +220,10 @@ person chooses their own computer, and each result says where it left from.
   unless an administrator says otherwise.
 - **An account taken away is out at once**: who somebody is, is read again at each call.
 - **Both sides show a key.** The window shows the server that of its computer, made by SnmpLens the first time, and what
-  stays signed in there is worth nothing without it. An administrator may let in only the computers they gave a code for.
-- **More than a password**, for whoever wants it or whoever is told to: a code from an application of their telephone, or
-  a security key they touch.
+  stays signed in there is worth nothing without it. An administrator may let in only the computers they gave a code
+  for.
+- **More than a password**, for whoever wants it or whoever is told to: a code from an application of their telephone,
+  or a security key they touch.
 - **Guessing is slowed by address and by name, and ends.** Ten wrong tries in a row lock the account for whoever tries,
   not for its owner on a computer they come from: anybody could otherwise keep a colleague out.
 - **A window left alone locks**, when an administrator says after how long, and Ctrl+L locks it at once.
@@ -232,9 +233,9 @@ person chooses their own computer, and each result says where it left from.
   from one place, and one more takes the place of the oldest that has said nothing, never of one from an address
   somebody has come in from.
 - **An account has ten windows at most**, and what is long to answer is answered four at a time for each.
-- **Later, a directory** (step 2): LDAP and Active Directory, then OpenID Connect (Entra ID, Google, Keycloak), whose
-  second factor is theirs. Groups of the directory give the roles. RADIUS if asked. One local administrator stays for
-  the day the directory is down.
+- **The directory of a company** (step 2, "A directory" below): LDAP and Active Directory, whose groups give the roles.
+  OpenID Connect comes next (Entra ID, Google, Keycloak), whose second factor is theirs. RADIUS if asked. One local
+  administrator stays for the day the directory is down.
 
 ## When the server is away
 
@@ -381,7 +382,7 @@ Each is several pull requests, and each is useful if the others are never made.
    what, coming back after a lost connection, the newest readings alone, the map's round on the server, a page to
    connect, one for the accounts and one for what was done. Then, from the questions asked of it: a database that is
    one, the MIBs for everybody, the network's tools from the server, its key and its backup, a container.
-2. **The directory**: LDAP and Active Directory, then OpenID Connect.
+2. **The directory**: LDAP and Active Directory, built ("A directory", below), then OpenID Connect.
 3. **The window in a browser**, compiled to WebAssembly as the demo is (`wasm-demo.md`), against the same server with
    the same rights. 19 MB to load the first time, no screen reader, awkward on a telephone.
 4. **A light web interface, in a repository of its own**, if step 3 is not enough: dashboards, events, the state of the
@@ -391,7 +392,8 @@ Each is several pull requests, and each is useful if the others are never made.
    server. What it is held to is below.
    - [x] **The server**: the right to have one, what an agent comes in with, what it may call, its questions in the
      record.
-   - [x] **`SnmpLens mcp` on a server**: the same tools, asked of the server, and the MIBs of the copy this computer has.
+   - [x] **`SnmpLens mcp` on a server**: the same tools, asked of the server, and the MIBs of the copy this computer
+     has.
    - [x] **Settings › Agent** in a team's window, and the right beside the others of an account.
    - [x] **The Assistant** in a team's window, whose cards are applied with the rights of the person.
 6. **The record, sent elsewhere as it is written** (syslog, RFC 5424 over TLS, as the alerts already go): the one way to
@@ -403,8 +405,8 @@ Each is several pull requests, and each is useful if the others are never made.
    from there with PostgreSQL.
 
 9. **Who comes in, made sure of**: second factors, what a password is held to, a lockout, a key of each computer, a
-   window that locks. Before step 2, and below: an account kept here is what works when a directory does not, so it has to
-   stand by itself.
+   window that locks. Before step 2, and below: an account kept here is what works when a directory does not, so it has
+   to stand by itself.
 
 The numbers are names and not an order: 5 first, then 9, then 2.
 
@@ -412,23 +414,24 @@ The numbers are names and not an order: 5 first, then 9, then 2.
 
 - **An administrator allows it, person by person**: a right of the account, as writing to devices is, which no role has.
   What a device answers goes to whoever runs the model behind the agent, and that is a decision of the team's.
-- **It is the person's own agent, on their own computer.** The tools stay in `SnmpLens mcp`, which asks the server what a
-  window would. Run on the server, they would load the MIBs there for each question, and there would be a second way in
-  to hold to what each person sees.
-- **It comes in by itself, with less than the person has.** The window has the server make it a token of its own when the
-  person switches it on. A connection made with that one reads, and does nothing else, whatever their role: no change,
-  no value written to a device, no address that is no target. So a window need not be open, and what the agent holds is
-  not what the person holds.
+- **It is the person's own agent, on their own computer.** The tools stay in `SnmpLens mcp`, which asks the server what
+  a window would. Run on the server, they would load the MIBs there for each question, and there would be a second way
+  in to hold to what each person sees.
+- **It comes in by itself, with less than the person has.** The window has the server make it a token of its own when
+  the person switches it on. A connection made with that one reads, and does nothing else, whatever their role: no
+  change, no value written to a device, no address that is no target. So a window need not be open, and what the agent
+  holds is not what the person holds.
 - **Taking it back is at once**: by the person, who switches it off, by an administrator, who takes the right or the
   account away, and by a password that changes.
 - **It sees what the person sees, and of that what they ticked**, on this computer, as without a server.
-- **Each question is written in the record** before it is answered: who, which program, which tool, of which device. It is
-  counted apart from the rest, or an agent asking all day would push out of it what people did.
+- **Each question is written in the record** before it is answered: who, which program, which tool, of which device. It
+  is counted apart from the rest, or an agent asking all day would push out of it what people did.
 - **A server that is away is said to be**, and a reading is never answered from this computer instead: the two may see
   different networks, and an agent would take the one for the other.
 - **Its MIBs are the copy this computer has**, which the window keeps as the server's. With no window open since one was
   changed, it is the one from before.
-- **What it proposes is applied by the window**, as without a server, so with the rights of the person and in their name.
+- **What it proposes is applied by the window**, as without a server, so with the rights of the person and in their
+  name.
 
 ### Who comes in, made sure of
 
@@ -437,27 +440,27 @@ October 2021), named here by their sections (3.2.2) and their recommendations (R
 
 **What there was**: TLS 1.3 alone, with a certificate compared once (R11); passwords of 12 characters at least, kept as
 Argon2id leaves them (R28, R29); tokens drawn at random and kept hashed (R13); guesses slowed by address and by name
-(R10); one answer to a wrong name and to a wrong password (R14); a record of who came in and who did not (R9). **What was
-missing** is what follows, in the order it is made.
+(R10); one answer to a wrong name and to a wrong password (R14); a record of who came in and who did not (R9). **What
+was missing** is what follows, in the order it is made.
 
 - [x] **A key of each computer.** TLS shows the server's certificate to the window; from now on it shows the window's to
-  the server as well (mTLS). SnmpLens makes the key itself, keeps it with its other secrets, and nobody has a certificate
-  to install. What stays signed in on a computer is worth nothing without that computer's key, so a token that is copied,
-  or that somebody in the middle was shown, brings nobody in. The computers a person came from are known by their key and
-  no longer by their address, which everybody behind one router has.
-- [x] **Only the computers that were let in**, when an administrator chooses so. Any other needs a code, good once and for
-  a week, which an administrator gives with the account. Without it nothing is asked, so there is nothing to guess at.
-  The computers people came from before the rule stay in; one that is forgotten needs a code again.
-- [x] **What a password is held to.** 15 characters unless an administrator says otherwise, and never under 12: NIST asks
-  for 15 where a password is all there is (3.1.1.2), the ANSSI for as many where it matters most (R21). Never one that is
-  known to be common, that is a row of keys, or that is the name of the account (R27); nor one of the last five. No rule
-  on capitals and digits: NIST forbids them, and length does more. It expires only if an administrator says so (R24), for
-  everybody or for the administrators alone (R25). **One that somebody else chose is changed when its owner first comes
-  in.**
+  the server as well (mTLS). SnmpLens makes the key itself, keeps it with its other secrets, and nobody has a
+  certificate to install. What stays signed in on a computer is worth nothing without that computer's key, so a token
+  that is copied, or that somebody in the middle was shown, brings nobody in. The computers a person came from are known
+  by their key and no longer by their address, which everybody behind one router has.
+- [x] **Only the computers that were let in**, when an administrator chooses so. Any other needs a code, good once and
+  for a week, which an administrator gives with the account. Without it nothing is asked, so there is nothing to guess
+  at. The computers people came from before the rule stay in; one that is forgotten needs a code again.
+- [x] **What a password is held to.** 15 characters unless an administrator says otherwise, and never under 12: NIST
+  asks for 15 where a password is all there is (3.1.1.2), the ANSSI for as many where it matters most (R21). Never one
+  that is known to be common, that is a row of keys, or that is the name of the account (R27); nor one of the last five.
+  No rule on capitals and digits: NIST forbids them, and length does more. It expires only if an administrator says so
+  (R24), for everybody or for the administrators alone (R25). **One that somebody else chose is changed when its owner
+  first comes in.**
 - [x] **A lockout.** After ten wrong tries in a row, whoever tries is locked out for a quarter of an hour, then twice as
-  long each time, up to a day; or until an administrator opens it. A wrong code counts as a wrong password does, and only
-  coming in for good begins the count again. It locks out the computers that were never let in as that person, and each of
-  theirs on its own count: anybody could otherwise keep a colleague out by typing their name ten times.
+  long each time, up to a day; or until an administrator opens it. A wrong code counts as a wrong password does, and
+  only coming in for good begins the count again. It locks out the computers that were never let in as that person, and
+  each of theirs on its own count: anybody could otherwise keep a colleague out by typing their name ten times.
 - [x] **A second factor**, for whoever wants one, for the administrators, or for everybody. A code from a telephone
   (TOTP, RFC 6238), which every such application gives; each is good once (3.1.4.2). Ten recovery codes, each good once,
   for the day the telephone is lost, and `snmplens server user factors NAME --remove` on the server itself for the day
@@ -475,15 +478,78 @@ missing** is what follows, in the order it is made.
   long each was left, and locks them. An AI agent is not concerned: it has a token of its own, and only reads.
 - [x] **How long a computer stays signed in**, which an administrator chooses: 30 days at first, counted from the
   password and no longer from the last time (R12).
-- [x] **Asked again before what matters**: an account, what coming in takes, a key that is taken away. A window left open
-  is not enough for it: the password again, and the code of whoever has one, good for ten minutes.
+- [x] **Asked again before what matters**: an account, what coming in takes, a key that is taken away. A window left
+  open is not enough for it: the password again, and the code of whoever has one, good for ten minutes.
 
-**Left out, and why.** *Certificates from a company's own authority* for the windows: a key each computer makes itself does
-the same with nothing to install, and it can be added for whoever has such an authority. *A key that the computer's TPM
-keeps*: it would hold against somebody who has the whole disk; the key above is made so that it can move there. *Security
-keys and passkeys on a Mac*: Apple keeps the way to them for programs tied to a web site, which SnmpLens is not, so a
-Mac takes a code; nor in a Flatpak, which is not shown the devices. *A passkey in place of the password*: it would have
-to ask for the key's PIN or a finger, or whoever finds the key comes in; it can come later.
+**Left out, and why.** *Certificates from a company's own authority* for the windows: a key each computer makes itself
+does the same with nothing to install, and it can be added for whoever has such an authority. *A key that the computer's
+TPM keeps*: it would hold against somebody who has the whole disk; the key above is made so that it can move there.
+*Security keys and passkeys on a Mac*: Apple keeps the way to them for programs tied to a web site, which SnmpLens is
+not, so a Mac takes a code; nor in a Flatpak, which is not shown the devices. *A passkey in place of the password*: it
+would have to ask for the key's PIN or a finger, or whoever finds the key comes in; it can come later.
+
+### A directory
+
+A company has its people in Active Directory, or in another directory that speaks LDAP. The server asks it who somebody
+is and which groups they are in, and keeps nothing of their password. What follows was read off two directories that
+run, a Samba domain controller and an OpenLDAP, before it was written.
+
+**Who comes in, and as what**
+
+- **Somebody comes in with the name and the password they have there.** `CORP\jane` is `jane`, and so is
+  `jane@corp.example` where the directory knows her by it. The server looks them up with an account of its own that only
+  reads, then asks the directory whether the password is theirs. Their account here is made the first time they come, or
+  before by an administrator who wants to invite their computer, and is known by what the directory never changes of
+  them (`objectGUID`, `entryUUID`): somebody who is called something else one day keeps all that is theirs, and somebody
+  else who is given the name they had begins with nothing of it.
+- **Groups give the rights.** An administrator says what a group of the directory may do here: a role, the devices, the
+  MIBs, an agent, the groups of targets. Whoever is in several has all that each gives; whoever is in none does not come
+  in. A group in a group counts, and so does the main group of an Active Directory account, which it lists apart. A
+  group is known by what does not change of it too, so it may be renamed. None of that is changed here for one person,
+  whom an administrator may only switch off.
+- **All the rest is as for any account**: the second factor, the lockout, the computers that were let in, how long one
+  stays signed in, who they are asked again. LDAP says that a password is right, and nothing of a second factor.
+- **An account of this server comes first.** Nobody becomes `admin` here by being called so there, and one administrator
+  who is not of the directory always stays, for the day it is down.
+
+**What it may not become**
+
+- **Never in clear.** TLS from the first byte (LDAPS), or before the first word (StartTLS); there is no box for neither,
+  nor one to take any certificate. One signed by a company's own authority is shown, to be compared and trusted.
+- **Never an empty password**, which LDAP takes for somebody who does not say who they are, and lets in (RFC 4513,
+  5.1.2).
+- **Never a door to guess at the directory through.** Ten wrong tries lock the account here, and most directories lock
+  theirs sooner, for everything it opens. Trying the directory says after how many it does when it tells, and to have
+  fewer here.
+- **Its password goes nowhere else.** That of the account that reads is sealed as the others are and is never given
+  back; whoever changes where the directory is types it again, or it could be sent to a server of theirs.
+- **Never a way to ask who is there.** A name the directory does not know, a wrong password and somebody in none of the
+  groups who gives a wrong one are answered alike, and what is particular to somebody is said once their password is
+  right. What is left is time: a name that is an account of this server is answered without asking the directory, and
+  whoever measures it may tell the two apart.
+- **Whoever leaves is out within five minutes**: those who are signed in are looked up again, and one that is switched
+  off, over, in none of the groups any more, or whose password was changed there, is signed out.
+
+**When the directory is away**, whoever is signed in stays so for a day at most since it last answered for them: a
+network that is down is when they are needed here. Nobody comes in by a password meanwhile, but the accounts of this
+server; their last password is not kept to be compared with.
+
+- [x] **Asking a directory** (`pkg/directory`): finding one's way in it, somebody, their groups.
+- [x] **The accounts that come from it**, and what its groups give (`internal/accounts`).
+- [x] **The door**, the looking up again, the record (`internal/server`).
+- [x] **Settings › Server › Directory**: where it is, its certificate, its groups, trying somebody; and the accounts,
+  which say where they come from.
+- [x] **The command line**, for the day the window does not open: `server directory` shows it, `check` asks it
+  and says why somebody does not come in, and `off` does without it.
+
+Tests run on the directory they make in memory, and again on a Samba domain controller and an OpenLDAP that are started
+for them (`pkg/directory/directorytest/run.sh`). **Not tried: a domain controller of Microsoft's**, nor one of the other
+directories that speak LDAP.
+
+**Left out.** *Coming in without typing anything* (Kerberos): OpenID Connect gives it, and comes next. *Changing one's
+password from here*: it is changed where it is kept. *The groups people are in by a rule* (`memberOf` alone,
+`memberURL`): a directory that computes them does not list their members, and what somebody may change of their own
+entry is not to say what they may do here.
 
 ## What it costs
 

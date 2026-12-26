@@ -75,10 +75,12 @@ engine tested (the browser build, see **The project site**), `node tools/check-a
 `node tools/sitemap-lastmod.mjs --check` (the sitemap's dates match git), `node tools/doctoc.mjs --check` (every
 documentation page carries the menu its one list writes) and `node tools/actionpins.mjs` (one SHA per action).
 
-Two jobs are the server's. `postgresql` runs on PostgreSQL 14 and 18 every package whose tests ask `pkg/database/dbtest`
+Three jobs are the server's. `postgresql` runs on PostgreSQL 14 and 18 every package whose tests ask `pkg/database/dbtest`
 for a database, found by that and not listed; `SNMPLENS_TEST_POSTGRES`, the address of a server, does the same at a desk,
 and without it they run on SQLite alone. `container` builds the image and runs it as `compose.yaml` says to
-(`tools/composecheck.sh`).
+(`tools/composecheck.sh`). `directories` starts a Samba domain controller and an OpenLDAP and runs on them the tests of
+coming in by one: `pkg/directory`'s, and those of the others that say Directory in their name.
+`pkg/directory/directorytest/run.sh start DIR`, then `SNMPLENS_TEST_DIRECTORIES=DIR`, does the same at a desk.
 
 Three of the Go lines are load-bearing in a way the obvious version is not.
 
@@ -980,6 +982,20 @@ with `SayAgain` unless the person proved who they are in the last ten minutes, a
 which does it again after. Whatever somebody does counts as use through `Theme.Use`, which a component that takes keys
 by itself must call.
 
+**A company's directory says who somebody is, and its groups what they may do** (`pkg/directory`,
+`internal/accounts/directory.go`, `internal/server/directory.go`): Active Directory and any that speaks LDAP. An account
+of the server's own always comes first by its name, or whoever is called `admin` there would be one here. The rest have
+no password here and are known by `outside_id`, which the directory never changes: a name goes to somebody else one day
+(`Arrives` removes what was theirs), and somebody changes name (`rename` moves every table of `ofAccounts`, where a new
+table of the accounts belongs). Their rights are worked out at each entry from all their groups (`Directory.RightsOf`) and
+changed by nobody here, who may only switch them off. Those who are signed in are looked up again every five minutes
+(`follows`). Several things of LDAP let somebody in, or say too much, when they are forgotten, and each is refused in one
+place of `pkg/directory`: an empty password, which a directory takes for nobody and accepts; a connection with no TLS; a
+name with a character that is not printed, which Active Directory reads only as far as; two people for one name; a size
+limit, which Samba ignores. What concerns somebody alone (closed, in no group) is said after their password was right, and
+never before. The password of the account that reads is sealed with the way it was given for (`Config.Way`), so that
+whoever changes the address does not have it sent to a server of theirs.
+
 **A security key signs the connection as well as the question** (`pkg/fido`, `internal/server/keys.go`). `ClientData`
 holds the certificate of the connection, and each side makes it from what IT saw: the server from what it showed this very
 connection (`shownTo`: the files may be replaced meanwhile), the window from its own TLS (`Ask.Shown`, never sent).
@@ -1224,6 +1240,9 @@ shell's profile adds, which is where nvm's node and `~/.local/bin` are. A Flatpa
 - `pkg/flatpak/` — whether this process is in a Flatpak sandbox (`/.flatpak-info`, never an environment variable). The updater, `pkg/autostart` and `internal/sysvc` each ask it; see **Releases**.
 - `pkg/datadir/` — where an account's directory is (`Default`), and running a test in one of its own (`ActAsOwner`). It was
   worked out in eight places and guessed in ten others.
+- `pkg/directory/` — asking a company's directory (LDAP over TLS, through **go-ldap**): which it is, somebody by the name
+  they come in with, whether a password is theirs, the groups they are in, those of their groups included. It knows
+  nothing of accounts. `directorytest` is one in memory for the tests, and starts two that are real.
 - `pkg/fido/` — security keys (FIDO2, U2F) as a second factor: asking one, and looking at what it signed. See **More than a password**.
 - `pkg/program/` — running a program of the person's for an alert: checked, bounded, stopped whole, its output kept. See **Background mode**.
 - `pkg/portal/` — the XDG desktop portals over D-Bus: the Settings portal's color-scheme, the Background portal, and the FileChooser the native window's dialogs are. See **The Linux desktop**.

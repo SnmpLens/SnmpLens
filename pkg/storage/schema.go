@@ -14,18 +14,18 @@ var (
 	firstPostgres string
 )
 
-// steps are what the monitoring database went through, in order (pkg/database, Migrate).
+// Part is what the monitoring database went through, in order (pkg/database, Migrate).
 //
 // A change to the tables is a step added at the end, with its text for each database, and
 // never a change to one that was released: that one was already applied somewhere.
-var steps = []database.Step{
+var Part = database.Part{Name: "monitoring", Steps: []database.Step{
 	{Name: "the tables", SQLite: firstSQLite, Postgres: firstPostgres, Do: func(tx *database.Tx) error {
 		if tx.Kind() != database.SQLite {
 			return nil
 		}
 		return fillSQLite(tx)
 	}},
-}
+}}
 
 // fillSQLite gives a database from before there were steps the columns its tables lack, and
 // then the indexes on them.

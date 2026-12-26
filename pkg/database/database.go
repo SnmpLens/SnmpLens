@@ -57,6 +57,14 @@ func IsServer(address string) bool {
 	return strings.HasPrefix(address, "postgres://") || strings.HasPrefix(address, "postgresql://")
 }
 
+// Where is what the database at address is called, without the password to it.
+func Where(address string) (string, error) {
+	if IsServer(address) {
+		return postgresIs(address)
+	}
+	return address, nil
+}
+
 // Kind is which database this is.
 func (d *DB) Kind() Kind { return d.kind }
 
@@ -166,6 +174,39 @@ func (d *DB) CopyTo(path string) error {
 func (d *DB) Waits() (count int64, waited time.Duration) {
 	st := d.pool.Stats()
 	return st.WaitCount + d.turn.waits.Load(), st.WaitDuration + time.Duration(d.turn.waited.Load())
+}
+
+// About is what a database says of itself.
+type About struct {
+	Kind    Kind
+	Version string
+	// Size is how much its tables take, in octets.
+	Size int64
+	// TLS is the version its server is spoken to in, "" where nothing is encrypted.
+	TLS string
+}
+
+// What is the program it is, and how it is spoken to.
+func (a About) What() string {
+	switch {
+	case a.Kind == SQLite:
+		return "SQLite " + a.Version
+	case a.TLS == "":
+		return "PostgreSQL " + a.Version + ", in the clear"
+	}
+	return "PostgreSQL " + a.Version + ", in " + a.TLS
+}
+
+func (d *DB) About() (a About, err error) {
+	a.Kind = d.kind
+	if d.kind == SQLite {
+		err = d.QueryRow(`SELECT sqlite_version(), (SELECT page_count FROM pragma_page_count) * (SELECT page_size FROM pragma_page_size)`).Scan(&a.Version, &a.Size)
+		return a, err
+	}
+	err = d.QueryRow(`SELECT current_setting('server_version'),
+		(SELECT COALESCE(SUM(pg_total_relation_size(oid)), 0)::bigint FROM pg_class WHERE relnamespace = current_schema()::regnamespace AND relkind = 'r'),
+		COALESCE((SELECT version FROM pg_stat_ssl WHERE pid = pg_backend_pid()), '')`).Scan(&a.Version, &a.Size, &a.TLS)
+	return a, err
 }
 
 // Like is column holding ? wherever it is, whatever the case of its letters.

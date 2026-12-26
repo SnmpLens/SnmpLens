@@ -108,7 +108,7 @@ func Run(args []string, files app.Options) (handled bool, code int) {
 		return true, mcpCommand(args[1:], os.Stdin, os.Stderr)
 	case "server":
 		attachConsole()
-		c := serverCommand{files: files, in: os.Stdin, out: os.Stdout, errs: os.Stderr, read: terminal(os.Stdout)}
+		c := serverCommand{files: files, in: os.Stdin, out: os.Stdout, errs: os.Stderr, read: terminal(os.Stdout), ask: asker(os.Stdin, os.Stderr)}
 		return true, c.run(args[1:])
 	case "--help", "-h", "help", "/?":
 		attachConsole()

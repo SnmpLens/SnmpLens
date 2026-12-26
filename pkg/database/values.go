@@ -6,24 +6,32 @@ import (
 )
 
 // Values are what there is one of: who a server is, what its trap listener is called.
-type Values struct{ db *DB }
+type Values struct{ in Querier }
+
+// ValuesPart are their tables.
+var ValuesPart = Part{"values", []Step{{Name: "the values", SQL: `CREATE TABLE kept_values (name TEXT PRIMARY KEY, value TEXT NOT NULL)`}}}
 
 // Values are those of a database.
-func (d *DB) Values() (Values, error) {
-	return Values{d}, d.Migrate("values", []Step{{Name: "the values", SQL: `CREATE TABLE kept_values (name TEXT PRIMARY KEY, value TEXT NOT NULL)`}})
-}
+func (d *DB) Values() (Values, error) { return Values{d}, ValuesPart.Migrate(d) }
+
+// Values are those of the database of a transaction, which has them already.
+func (t *Tx) Values() Values { return Values{t} }
 
 // Get is the value of a name, "" when it has none.
 func (v Values) Get(name string) (value string, err error) {
-	if err = v.db.QueryRow(`SELECT value FROM kept_values WHERE name = ?`, name).Scan(&value); errors.Is(err, sql.ErrNoRows) {
+	if err = v.in.QueryRow(`SELECT value FROM kept_values WHERE name = ?`, name).Scan(&value); errors.Is(err, sql.ErrNoRows) {
 		err = nil
 	}
 	return value, err
 }
 
-// Set gives a name its value.
+// Set gives a name its value, and none when that is "".
 func (v Values) Set(name, value string) error {
-	_, err := v.db.Exec(`INSERT INTO kept_values (name, value) VALUES (?, ?) ON CONFLICT (name) DO UPDATE SET value = excluded.value`, name, value)
+	if value == "" {
+		_, err := v.in.Exec(`DELETE FROM kept_values WHERE name = ?`, name)
+		return err
+	}
+	_, err := v.in.Exec(`INSERT INTO kept_values (name, value) VALUES (?, ?) ON CONFLICT (name) DO UPDATE SET value = excluded.value`, name, value)
 	return err
 }
 
@@ -34,7 +42,7 @@ func (v Values) Once(name string, make func() string) (string, error) {
 	if value != "" || err != nil {
 		return value, err
 	}
-	if _, err := v.db.Exec(`INSERT INTO kept_values (name, value) VALUES (?, ?) ON CONFLICT (name) DO NOTHING`, name, make()); err != nil {
+	if _, err := v.in.Exec(`INSERT INTO kept_values (name, value) VALUES (?, ?) ON CONFLICT (name) DO NOTHING`, name, make()); err != nil {
 		return "", err
 	}
 	return v.Get(name)

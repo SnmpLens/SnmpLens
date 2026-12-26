@@ -103,3 +103,43 @@ func TestManySecretsAreReadAndWrittenAtOnce(t *testing.T) {
 		}
 	})
 }
+
+// Another key takes the place of the one there was, for everything or for nothing.
+func TestTheKeyIsChanged(t *testing.T) {
+	dbtest.Each(t, func(t *testing.T, db *database.DB) {
+		was, is := NewKey(), NewKey()
+		s, err := OpenIn(db, was, "")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := errors.Join(s.Set("sink/1/secret", "one"), s.Set("sink/2/secret", "two")); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := Reseal(db, is, NewKey()); !errors.Is(err, ErrOtherKey) {
+			t.Errorf("with a key that is not the one: %v", err)
+		}
+		if n, err := Reseal(db, was, is); n != 2 || err != nil {
+			t.Fatalf("%d are sealed again, %v", n, err)
+		}
+		if _, err := OpenIn(db, was, ""); !errors.Is(err, ErrOtherKey) {
+			t.Errorf("the key there was still opens it: %v", err)
+		}
+		again, err := OpenIn(db, is, "")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got, err := again.Get("sink/2/secret"); got != "two" || err != nil {
+			t.Errorf("%q, %v", got, err)
+		}
+		// One that cannot be opened: nothing is changed.
+		if _, err := db.Exec(`UPDATE secrets SET sealed = ? WHERE ref = 'sink/2/secret'`, []byte("somebody wrote here")); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := Reseal(db, is, was); err == nil {
+			t.Error("what cannot be opened was sealed again")
+		}
+		if got, err := again.Get("sink/1/secret"); got != "one" || err != nil {
+			t.Errorf("after a change that failed: %q, %v", got, err)
+		}
+	})
+}

@@ -2,8 +2,6 @@ package server
 
 import (
 	"context"
-	"encoding/base64"
-	"encoding/hex"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -11,9 +9,9 @@ import (
 	"path/filepath"
 	"strings"
 
+	"SnmpLens/internal/team"
 	"SnmpLens/pkg/database"
-	"SnmpLens/pkg/datadir"
-	"SnmpLens/pkg/secrets"
+	"SnmpLens/pkg/dirlock"
 )
 
 // Place is where a server keeps everything: a directory of its own and, when they are said
@@ -24,12 +22,22 @@ type Place struct {
 	// Database is the address of its database, "" for what the directory says: the one kept
 	// in AddressFile, else a file there.
 	Database string
+	// Password is that of the database, whose address then does not hold it.
+	Password string
 	// Key is the file that holds the key, "" for systemd's credential when it gives one,
 	// else the directory's.
 	Key string
+	// Given are the credentials of the service, by name, for a command that is run beside
+	// it: the service itself reads them where systemd puts them.
+	Given map[string][]byte
 	// Certificate and CertificateKey are the files of the certificate it shows, "" for
 	// those of the directory.
 	Certificate, CertificateKey string
+
+	// Version is this program's, which is written beside each change of the tables.
+	Version string
+	// By is who runs a command on it, for the record, "" for the server itself.
+	By string
 }
 
 // The files of a server's directory. What a person is asked to keep, to replace or to move
@@ -44,50 +52,76 @@ const (
 )
 
 // What systemd hands the service when it has it (LoadCredentialEncrypted=), sealed by the
-// computer's TPM when it has one.
+// computer's TPM when it has one: a key is given with the one before it until it has taken
+// its place.
 const (
-	KeyCredential     = "snmplens-key"
-	AddressCredential = "snmplens-database"
+	KeyCredential       = "snmplens-key"
+	KeyBeforeCredential = KeyCredential + oldKey
+	AddressCredential   = "snmplens-database"
 )
 
-// credential is the file systemd gives a credential in, "" when it gives none.
-func credential(name string) string {
+// Credentials are their names.
+var Credentials = []string{KeyCredential, KeyBeforeCredential, AddressCredential}
+
+// given is a credential, and where it is: nil when there is none of that name.
+func (p Place) given(name string) (value []byte, in string, err error) {
+	if value, ok := p.Given[name]; ok {
+		return value, "the credential " + name, nil
+	}
 	dir := os.Getenv("CREDENTIALS_DIRECTORY")
 	if dir == "" {
-		return ""
+		return nil, "", nil
 	}
-	path := filepath.Join(dir, name)
-	if _, err := os.Stat(path); err != nil {
-		return ""
+	in = filepath.Join(dir, name)
+	if value, err = os.ReadFile(in); errors.Is(err, fs.ErrNotExist) {
+		return nil, "", nil
 	}
-	return path
+	return value, in, err
 }
 
 // address is that of the database.
 func (p Place) address() (string, error) {
+	at, err := p.addressAsIs()
+	if err != nil || p.Password == "" || !database.IsServer(at) || database.HasPassword(at) {
+		return at, err
+	}
+	return database.WithPassword(at, p.Password)
+}
+
+func (p Place) addressAsIs() (string, error) {
 	if p.Database != "" {
 		return p.Database, nil
 	}
-	path := credential(AddressCredential)
-	if path == "" {
-		path = filepath.Join(p.Dir, AddressFile)
+	raw, in, err := p.given(AddressCredential)
+	if raw == nil && err == nil {
+		in = filepath.Join(p.Dir, AddressFile)
+		if raw, err = os.ReadFile(in); errors.Is(err, fs.ErrNotExist) {
+			return filepath.Join(p.Dir, DatabaseFile), nil
+		}
 	}
-	raw, err := os.ReadFile(path)
-	switch at := strings.TrimSpace(string(raw)); {
-	case errors.Is(err, fs.ErrNotExist):
-		return filepath.Join(p.Dir, DatabaseFile), nil
-	case err != nil:
+	if err != nil {
 		return "", err
-	case !database.IsServer(at):
-		return "", fmt.Errorf("%s holds no address of a database: it is postgres://USER:PASSWORD@HOST:PORT/NAME, on one line", path)
-	default:
-		return at, nil
 	}
+	at := strings.TrimSpace(string(raw))
+	if !database.IsServer(at) {
+		return "", fmt.Errorf("%s holds no address of a database: it is postgres://USER:PASSWORD@HOST:PORT/NAME, on one line", in)
+	}
+	return at, nil
+}
+
+// AddressGiven says where the address of the database is given, which then comes before the
+// one a directory says: "" when nothing gives it.
+func (p Place) AddressGiven() string {
+	if p.Database != "" {
+		return "its environment"
+	}
+	_, in, _ := p.given(AddressCredential)
+	return in
 }
 
 // Open opens the database, for a server or for a command that changes what it keeps. One
-// that does not answer yet is waited for until ctx ends. version is this program's.
-func (p Place) Open(ctx context.Context, version string) (*database.DB, error) {
+// that does not answer yet is waited for until ctx ends.
+func (p Place) Open(ctx context.Context) (*database.DB, error) {
 	at, err := p.address()
 	if err != nil {
 		return nil, err
@@ -107,58 +141,40 @@ func (p Place) Open(ctx context.Context, version string) (*database.DB, error) {
 	if err != nil {
 		return nil, err
 	}
-	db.App = version
+	db.App = p.Version
 	return db, nil
 }
 
-const keySize = 32
-
-// readKey reads a key as "openssl rand -base64 32" writes one, or "-hex 32".
-func readKey(path string) ([]byte, error) {
-	raw, err := os.ReadFile(path)
+// alone opens the database of a server that does not run, and has nobody else open it until
+// done.
+func (p Place) alone(ctx context.Context) (db *database.DB, done func(), err error) {
+	release, err := dirlock.Lock(p.Dir)
 	if err != nil {
-		return nil, err
+		return nil, nil, fmt.Errorf("%s: %w: stop the server first", p.Dir, err)
 	}
-	s := strings.TrimSpace(string(raw))
-	for _, read := range []func(string) ([]byte, error){hex.DecodeString, base64.StdEncoding.DecodeString, base64.RawStdEncoding.DecodeString} {
-		if key, err := read(s); err == nil && len(key) == keySize {
-			return key, nil
-		}
+	if db, err = p.Open(ctx); err != nil {
+		release()
+		return nil, nil, err
 	}
-	return nil, fmt.Errorf(`%s holds no key: it is %d octets, as "openssl rand -base64 %[2]d" writes them`, path, keySize)
+	letGo, err := db.Hold(func() {})
+	if err != nil {
+		db.Close()
+		release()
+		return nil, nil, fmt.Errorf("%s: %w", db, err)
+	}
+	return db, func() { letGo(); db.Close(); release() }, nil
 }
 
-// keyFile is where the key is, and whether this program may make it there.
-func (p Place) keyFile() (path string, ours bool) {
-	if p.Key != "" {
-		return p.Key, false
-	}
-	if given := credential(KeyCredential); given != "" {
-		return given, false
-	}
-	return filepath.Join(p.Dir, SecretsKeyFile), true
-}
-
-// Secrets are the identifiers the database keeps, opened with the key it was given apart.
-func (p Place) Secrets(db *database.DB) (secrets.Store, error) {
-	path, ours := p.keyFile()
-	key, err := readKey(path)
-	if errors.Is(err, fs.ErrNotExist) && ours {
-		// Another in the place of one that was lost would open nothing, and say it later.
-		if n, err := secrets.Sealed(db); err != nil {
-			return nil, err
-		} else if n > 0 {
-			return nil, fmt.Errorf("the key of the %d identifiers in the database is not there: put %s back", n, path)
-		}
-		key = secrets.NewKey()
-		err = datadir.Write(path, []byte(base64.StdEncoding.EncodeToString(key)+"\n"))
-	}
+// Wrote puts in the record what a command did, or the server itself, as what the windows do
+// is.
+func (p Place) Wrote(db *database.DB, what, about string) error {
+	r, err := OpenRecord(db)
 	if err != nil {
-		return nil, err
+		return err
 	}
-	store, err := secrets.OpenIn(db, key, "AES-256-GCM, with the key in "+path)
-	if err != nil {
-		return nil, fmt.Errorf("the key in %s does not open the database: %w", path, err)
+	d := Done{Who: p.By, What: what, About: about}
+	if p.By != "" {
+		d.From = team.CommandLine
 	}
-	return store, nil
+	return r.write(d, false)
 }

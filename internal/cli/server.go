@@ -42,10 +42,11 @@ Usage:
                                      --demo fills an empty server with
                                      simulated devices, to try it with none.
                                      The first start makes the account admin.
-  SnmpLens server install [--listen HOST:PORT]
+  SnmpLens server install [--listen HOST:PORT] [--restore FILE]
                                      install it as a service that starts with
                                      the computer, or update the one installed
-                                     (Linux with systemd, as root)
+                                     (Linux with systemd, as root). --restore
+                                     has a new one begin with a backup
   SnmpLens server uninstall [--purge]
                                      remove the service; --purge deletes all
                                      that it keeps as well
@@ -65,13 +66,52 @@ Usage:
                                      which each person compares once with what
                                      their window shows
 
-A password, that of the first account included, is made here and said once on
-the terminal, or read from the standard input with --password-stdin.
+What it keeps. The server is stopped for these, but for database and backup:
+  SnmpLens server backup FILE [--without-readings]
+                                     write all of it in one file, sealed under
+                                     a passphrase; - is the standard output.
+                                     --without-readings leaves out what the
+                                     monitoring sessions read
+  SnmpLens server restore FILE       have a directory that holds no server hold
+                                     the one of a backup, whichever database
+                                     each works from
+  SnmpLens server database           say which database it works from, and what
+                                     its tables went through
+  SnmpLens server database use postgres://USER@HOST:PORT/NAME|file [--no-copy]
+                                     work from a PostgreSQL database, or from a
+                                     file of the directory again: what it keeps
+                                     is copied there, unless --no-copy
+  SnmpLens server key change         seal the identifiers with a new key
+  SnmpLens server key seal           have systemd keep that key, sealed with
+                                     this computer's TPM when it has one (as
+                                     root, for the one installed)
+  SnmpLens server key forget         when the key is lost: forget the
+                                     identifiers, which are to be typed again
+
+A password or a passphrase, that of the first account included, is made here
+and said once on the terminal, or read from the standard input with
+--password-stdin. One that exists already is asked for.
 
 Every command takes --data-dir DIR, where the server keeps everything: %s
 unless told. It is never the directory of an account's own SnmpLens. Its
 certificate is %s there and its key %s: one from an authority may take
 their place, and is read again when it changes.
+
+A container says the same in its environment, a flag coming first:
+  %-33s  --data-dir
+  %-33s  --listen
+  %-33s  the address of its database
+  %-33s  a file with the password to it
+  %-33s  a file with the key of the identifiers, as
+                                     openssl rand -base64 32 writes one; another
+                                     takes its place when the one before is
+                                     beside it, with .old after its name
+  %-33s  its certificate, and those between it and
+                                     its authority
+  %-33s  the key of that certificate
+  %-33s  a file with the password of the first
+                                     account
+  %-33s  a file with the passphrase of its backups
 `
 
 // serverCommand is "SnmpLens server" and all that manages one (internal/server).
@@ -83,28 +123,48 @@ type serverCommand struct {
 	// read says that a person reads out as it is written: a password is said to nobody
 	// else, and never in a log.
 	read bool
+	// ask asks whoever types for a secret, which nobody sees: nil when nobody does.
+	ask func(what string) (string, error)
 
-	dir, listen, role                              string
-	demo, purge, write, off, passwordStdin, helped bool
-	given                                          map[string]bool
+	dir, listen, role, from                                      string
+	demo, purge, write, off, passwordStdin, apart, light, helped bool
+	given                                                        map[string]bool
 }
 
-// serverCommands are the commands, each with the flags it takes and how many names.
+// serverCommands are the commands: the flags each takes, and what it is told about, "" for
+// nothing.
 var serverCommands = map[string]struct {
 	flags []string
-	names int
+	about string
 	do    func(*serverCommand, string) error
 }{
-	"":              {[]string{"listen", "demo", "password-stdin"}, 0, (*serverCommand).serve},
-	"install":       {[]string{"listen", "password-stdin"}, 0, (*serverCommand).install},
-	"uninstall":     {[]string{"purge"}, 0, (*serverCommand).uninstall},
-	"fingerprint":   {nil, 0, (*serverCommand).fingerprint},
-	"user list":     {nil, 0, withPeople((*serverCommand).userList)},
-	"user add":      {[]string{"role", "write", "password-stdin"}, 1, withPeople((*serverCommand).userAdd)},
-	"user set":      {[]string{"role", "write", "off"}, 1, (*serverCommand).userSet},
-	"user password": {[]string{"password-stdin"}, 1, withPeople((*serverCommand).userPassword)},
-	"user remove":   {nil, 1, withPeople((*serverCommand).userRemove)},
+	"":              {[]string{"listen", "demo", "password-stdin"}, "", (*serverCommand).serve},
+	"install":       {[]string{"listen", "restore", "password-stdin"}, "", (*serverCommand).install},
+	"uninstall":     {[]string{"purge"}, "", (*serverCommand).uninstall},
+	"fingerprint":   {nil, "", (*serverCommand).fingerprint},
+	"user list":     {nil, "", withPeople((*serverCommand).userList)},
+	"user add":      {[]string{"role", "write", "password-stdin"}, anAccount, withPeople((*serverCommand).userAdd)},
+	"user set":      {[]string{"role", "write", "off"}, anAccount, (*serverCommand).userSet},
+	"user password": {[]string{"password-stdin"}, anAccount, withPeople((*serverCommand).userPassword)},
+	"user remove":   {nil, anAccount, withPeople((*serverCommand).userRemove)},
+	"database":      {nil, "", (*serverCommand).database},
+	"database use":  {[]string{"no-copy", "password-stdin"}, aDatabase, (*serverCommand).databaseUse},
+	"key change":    {nil, "", (*serverCommand).keyChange},
+	"key seal":      {nil, "", (*serverCommand).keySeal},
+	"key forget":    {nil, "", (*serverCommand).keyForget},
+	"backup":        {[]string{"without-readings", "password-stdin"}, aFile, (*serverCommand).backup},
+	"restore":       {[]string{"password-stdin"}, aFile, (*serverCommand).restore},
 }
+
+// What a command is told about.
+const (
+	anAccount = "the name of one account"
+	aDatabase = "the address of one database"
+	aFile     = "the name of one file"
+)
+
+// byRoot are the commands on the service itself, whose directory is known.
+var byRoot = []string{"install", "uninstall", "key seal"}
 
 // errUsage is a command nobody can read.
 var errUsage = errors.New("SnmpLens server --help says what there is")
@@ -126,7 +186,8 @@ func (c *serverCommand) run(args []string) int {
 }
 
 func (c *serverCommand) usage(to io.Writer) {
-	fmt.Fprintf(to, serverUsage, updater.Version, app.DefaultServerPort, ownServerDir(), server.CertificateFile, server.KeyFile)
+	fmt.Fprintf(to, serverUsage, updater.Version, app.DefaultServerPort, ownServerDir(), server.CertificateFile, server.KeyFile,
+		envDir, envListen, envDatabase, envDatabasePassword, envKey, envCertificate, envCertificateKey, envPassword, envPassphrase)
 }
 
 func (c *serverCommand) do(args []string) error {
@@ -140,6 +201,9 @@ func (c *serverCommand) do(args []string) error {
 	f.BoolVar(&c.write, "write", false, "")
 	f.BoolVar(&c.off, "off", false, "")
 	f.BoolVar(&c.passwordStdin, "password-stdin", false, "")
+	f.BoolVar(&c.apart, "no-copy", false, "")
+	f.BoolVar(&c.light, "without-readings", false, "")
+	f.StringVar(&c.from, "restore", "", "")
 	// The flags may be anywhere among the words.
 	var words []string
 	for {
@@ -154,30 +218,37 @@ func (c *serverCommand) do(args []string) error {
 		}
 		words, args = append(words, f.Arg(0)), f.Args()[1:]
 	}
-	name := ""
-	if len(words) > 0 {
-		if name, words = words[0], words[1:]; name == "user" && len(words) > 0 {
-			name, words = "user "+words[0], words[1:]
-		}
-	}
+	// Its name is of two words, or of one.
+	name := strings.Join(words[:min(2, len(words))], " ")
 	command, ok := serverCommands[name]
 	if !ok {
-		return fmt.Errorf("there is no command %q; %w", name, errUsage)
+		name = words[0]
+		command, ok = serverCommands[name]
 	}
-	if len(words) != command.names {
-		return fmt.Errorf("%q takes %s; %w", strings.TrimSpace("server "+name), []string{"nothing more", "the name of one account"}[command.names], errUsage)
+	if !ok {
+		return fmt.Errorf("there is no command %q; %w", strings.Join(words, " "), errUsage)
+	}
+	words = words[len(strings.Fields(name)):]
+	takes := 0
+	if command.about != "" {
+		takes = 1
+	}
+	if len(words) != takes && (name != "database use" || len(words) > 0) {
+		return fmt.Errorf("%q takes %s; %w", strings.TrimSpace("server "+name), cmp.Or(command.about, "nothing more"), errUsage)
 	}
 	c.given = map[string]bool{}
 	var wrong error
 	f.Visit(func(x *flag.Flag) {
 		c.given[x.Name] = true
-		managed := name == "install" || name == "uninstall"
-		if !slices.Contains(command.flags, x.Name) && (x.Name != "data-dir" || managed) {
+		if !slices.Contains(command.flags, x.Name) && (x.Name != "data-dir" || slices.Contains(byRoot, name)) {
 			wrong = fmt.Errorf("--%s does not go with %q; %w", x.Name, strings.TrimSpace("server "+name), errUsage)
 		}
 	})
 	if wrong != nil {
 		return wrong
+	}
+	if name != "" {
+		log.SetOutput(io.Discard) // a command says what it does, and what goes wrong
 	}
 	return command.do(c, strings.Join(words, ""))
 }
@@ -202,15 +273,25 @@ const (
 	envCertificate      = "SNMPLENS_CERTIFICATE_FILE"
 	envCertificateKey   = "SNMPLENS_CERTIFICATE_KEY_FILE"
 	envPassword         = "SNMPLENS_ADMIN_PASSWORD_FILE"
+	envPassphrase       = "SNMPLENS_BACKUP_PASSPHRASE_FILE"
 )
 
 // place is where the server that is meant keeps everything, and has the rest of this
-// command run as whoever that belongs to: the directory named, else that of the service
-// this computer runs, else a person's own.
-func (c *serverCommand) place() (p server.Place, err error) {
-	dir := cmp.Or(c.dir, os.Getenv(envDir))
+// command run as whoever that belongs to.
+func (c *serverCommand) place() (server.Place, error) {
+	p, err := c.where()
+	if err != nil {
+		return p, err
+	}
+	return p, datadir.ActAsOwner(p.Dir)
+}
+
+// where is that place: the directory named, else that of the service this computer runs,
+// else a person's own.
+func (c *serverCommand) where() (p server.Place, err error) {
+	dir, service := cmp.Or(c.dir, os.Getenv(envDir)), sysvc.ServerDir()
 	if dir == "" {
-		if dir = sysvc.ServerDir(); dir != "" && !sysvc.IsElevated() {
+		if dir = service; dir != "" && !sysvc.IsElevated() {
 			return p, fmt.Errorf("the server this computer runs as a service keeps everything in %s, which is its own: run this with sudo, or name another directory with --data-dir", dir)
 		}
 	}
@@ -226,20 +307,19 @@ func (c *serverCommand) place() (p server.Place, err error) {
 		return p, fmt.Errorf("%s is the directory of this account's own SnmpLens: a server has one of its own", dir)
 	}
 	p = server.Place{Dir: dir, Database: os.Getenv(envDatabase), Key: os.Getenv(envKey),
-		Certificate: os.Getenv(envCertificate), CertificateKey: os.Getenv(envCertificateKey)}
+		Certificate: os.Getenv(envCertificate), CertificateKey: os.Getenv(envCertificateKey),
+		Version: updater.Version, By: whoRuns()}
 	if file := os.Getenv(envDatabasePassword); file != "" {
-		password, err := secretIn(file)
-		if err != nil {
+		if p.Password, err = secretIn(file); err != nil {
 			return p, err
 		}
-		if p.Database, err = database.WithPassword(p.Database, password); err != nil {
-			return p, fmt.Errorf("%s: %w", envDatabase, err)
+	}
+	if dir == service && sysvc.IsElevated() {
+		if p.Given, err = sysvc.ServerCredentials(server.Credentials); err != nil {
+			return p, err
 		}
 	}
-	if err := os.MkdirAll(dir, 0o700); err != nil {
-		return p, err
-	}
-	return p, datadir.ActAsOwner(dir)
+	return p, os.MkdirAll(dir, 0o700)
 }
 
 // secretIn is what a file holds, on one line.
@@ -255,12 +335,16 @@ const answersWithin = 20 * time.Second
 type people struct {
 	*accounts.Book
 	db *database.DB
+	at server.Place
 }
+
+// wrote puts in the record what a command did to an account.
+func (b people) wrote(what, about string) error { return b.at.Wrote(b.db, what, about) }
 
 func peopleOf(p server.Place) (people, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), answersWithin)
 	defer cancel()
-	db, err := p.Open(ctx, updater.Version)
+	db, err := p.Open(ctx)
 	if err != nil {
 		return people{}, err
 	}
@@ -268,7 +352,7 @@ func peopleOf(p server.Place) (people, error) {
 	if err != nil {
 		db.Close()
 	}
-	return people{book, db}, err
+	return people{book, db, p}, err
 }
 
 // serve is "SnmpLens server".
@@ -282,9 +366,13 @@ func (c *serverCommand) serve(string) error {
 	}
 	files := c.files
 	files.Programs = sysvc.ServicePrograms()
-	o := server.Options{Place: p, Listen: c.listen, Version: updater.Version, App: files}
+	p.By = "" // what it does from now on, nobody typed
+	o := server.Options{Place: p, Listen: c.listen, App: files}
 	if c.demo {
 		o.Started = tryout
+	}
+	if os.Getenv("JOURNAL_STREAM") != "" {
+		log.SetFlags(0) // systemd dates each line
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
@@ -314,7 +402,14 @@ func (c *serverCommand) somebody(p server.Place) error {
 	if none, err := book.Empty(); err != nil || !none {
 		return err
 	}
-	if err = c.firstAccount(book.Book); errors.Is(err, errNobodyReads) {
+	ctx, cancel := context.WithTimeout(context.Background(), answersWithin)
+	defer cancel()
+	if behind, err := p.Behind(ctx); err != nil {
+		return err
+	} else if behind != "" {
+		return fmt.Errorf("%s holds nobody, and the server of %s works from %s: copy that one over with SnmpLens server database use, or name another directory", book.db, p.Dir, behind)
+	}
+	if err = c.firstAccount(book); errors.Is(err, errNobodyReads) {
 		return fmt.Errorf("%w: SnmpLens server user add NAME --role admin --data-dir %s gives the first", server.ErrNobody, p.Dir)
 	}
 	return err
@@ -322,7 +417,7 @@ func (c *serverCommand) somebody(p server.Place) error {
 
 // firstAccount makes the one administrator a new server begins with. A password made
 // here is said to a person and never in a log, so without either there is none.
-func (c *serverCommand) firstAccount(book *accounts.Book) error {
+func (c *serverCommand) firstAccount(book people) error {
 	const name = "admin"
 	file := os.Getenv(envPassword)
 	if !c.read && !c.passwordStdin && file == "" {
@@ -337,7 +432,7 @@ func (c *serverCommand) firstAccount(book *accounts.Book) error {
 	if err != nil {
 		return err
 	}
-	if err := book.Add(name, password, accounts.Rights{Role: accounts.Admin}); err != nil {
+	if err := book.add(name, password, accounts.Rights{Role: accounts.Admin}); err != nil {
 		return err
 	}
 	fmt.Fprintf(c.out, "The first account is %s, an administrator's.\n", name)
@@ -369,6 +464,9 @@ func (c *serverCommand) install(string) error {
 	if _, _, err := net.SplitHostPort(c.listen); err != nil {
 		return err
 	}
+	if c.from != "" && sysvc.ServerDir() != "" {
+		return fmt.Errorf("a server is installed already, in %s: a backup of one comes back where there is none", sysvc.ServerDir())
+	}
 	exe, err := os.Executable()
 	if err == nil {
 		exe, err = filepath.EvalSymlinks(exe)
@@ -378,9 +476,12 @@ func (c *serverCommand) install(string) error {
 	}
 	var print string
 	// The unit says where everything is, and not the environment of whoever installs it.
-	err = sysvc.InstallServer(exe, c.listen, func(dir string) (err error) {
-		p := server.Place{Dir: dir}
-		if err := c.somebody(p); err != nil {
+	err = sysvc.InstallServer(exe, c.listen, server.Credentials, func(dir string) (err error) {
+		p := server.Place{Dir: dir, Version: updater.Version, By: whoRuns()}
+		if p.Given, err = sysvc.ServerCredentials(server.Credentials); err != nil {
+			return err
+		}
+		if err := c.first(p); err != nil {
 			return err
 		}
 		print, err = p.Fingerprint()
@@ -401,7 +502,7 @@ func (c *serverCommand) install(string) error {
 }
 
 func (c *serverCommand) uninstall(string) error {
-	if err := sysvc.UninstallServer(c.purge); err != nil {
+	if err := sysvc.UninstallServer(c.purge, server.Credentials); err != nil {
 		return err
 	}
 	fmt.Fprintln(c.out, "The server is removed.")
@@ -484,12 +585,19 @@ func (c *serverCommand) say(name, password string, made bool) {
 	}
 }
 
+func (b people) add(name, password string, r accounts.Rights) error {
+	if err := b.Add(name, password, r); err != nil {
+		return err
+	}
+	return b.wrote("account.add", server.AboutAccount(name, r))
+}
+
 func (c *serverCommand) userAdd(book people, name string) error {
 	password, made, err := c.password()
 	if err != nil {
 		return err
 	}
-	if err := book.Add(name, password, accounts.Rights{Role: accounts.Role(c.role), Writes: c.write}); err != nil {
+	if err := book.add(name, password, accounts.Rights{Role: accounts.Role(c.role), Writes: c.write}); err != nil {
 		return err
 	}
 	fmt.Fprintf(c.out, "%s has an account, %s, in %s.\n", name, c.role, book.db)
@@ -505,6 +613,7 @@ func (c *serverCommand) userSet(name string) error {
 }
 
 func (c *serverCommand) userChange(book people, name string) error {
+	var is accounts.Rights
 	if err := book.ChangeRights(name, func(r accounts.Rights) (accounts.Rights, error) {
 		if c.given["role"] {
 			r.Role = accounts.Role(c.role)
@@ -515,8 +624,12 @@ func (c *serverCommand) userChange(book people, name string) error {
 		if c.given["off"] {
 			r.Disabled = c.off
 		}
+		is = r
 		return r, nil
 	}); err != nil {
+		return err
+	}
+	if err := book.wrote("account.rights", server.AboutAccount(name, is)); err != nil {
 		return err
 	}
 	return c.userList(book, "")
@@ -530,6 +643,9 @@ func (c *serverCommand) userPassword(book people, name string) error {
 	if err := book.SetPassword(name, password); err != nil {
 		return err
 	}
+	if err := book.wrote("account.password", name); err != nil {
+		return err
+	}
 	if !made {
 		fmt.Fprintf(c.out, "The password of %s is changed.\n", name)
 	}
@@ -539,6 +655,9 @@ func (c *serverCommand) userPassword(book people, name string) error {
 
 func (c *serverCommand) userRemove(book people, name string) error {
 	if err := book.Remove(name); err != nil {
+		return err
+	}
+	if err := book.wrote("account.remove", name); err != nil {
 		return err
 	}
 	fmt.Fprintf(c.out, "%s has no account any more.\n", name)

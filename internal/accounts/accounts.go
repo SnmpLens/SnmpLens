@@ -139,7 +139,7 @@ const fresh = time.Second
 
 // Open is the accounts a database keeps.
 func Open(db *database.DB) (*Book, error) {
-	if err := db.Migrate("accounts", steps); err != nil {
+	if err := Part.Migrate(db); err != nil {
 		return nil, err
 	}
 	return &Book{db: db, now: time.Now, checking: make(chan struct{}, 2)}, nil

@@ -94,12 +94,19 @@ type unit struct {
 	user    string
 	// state is its directory below /var/lib, and run the one below /run, "" for none.
 	state, run string
+	// credentials are the names of what systemd gives it when it has them (credstore).
+	credentials []string
+	// more is what else is kept from it.
+	more string
 }
 
 func (u unit) file() string {
 	run := ""
 	if u.run != "" {
 		run = "RuntimeDirectory=" + u.run + "\nRuntimeDirectoryMode=0755\nRuntimeDirectoryPreserve=yes\n"
+	}
+	for _, name := range u.credentials {
+		run += "LoadCredentialEncrypted=" + name + "\n"
 	}
 	return fmt.Sprintf(`# Written by SnmpLens (%s). Installing again rewrites it.
 [Unit]
@@ -129,12 +136,12 @@ RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6 AF_NETLINK
 RestrictNamespaces=yes
 LockPersonality=yes
 SystemCallArchitectures=native
-Restart=on-failure
+%sRestart=on-failure
 RestartSec=5
 
 [Install]
 WantedBy=multi-user.target
-`, u.by, u.about, u.command, u.user, u.user, u.state, run)
+`, u.by, u.about, u.command, u.user, u.user, u.state, run, u.more)
 }
 
 // unitFile is the service's.

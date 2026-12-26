@@ -44,31 +44,27 @@ func KeyName(key []byte) string {
 	return hex.EncodeToString(m.Sum(nil)[:6])
 }
 
-// steps are the changes of the tables (database.Step).
-var steps = []database.Step{{Name: "the secrets", SQL: `CREATE TABLE secrets (
+// Part is its table.
+var Part = database.Part{Name: "secrets", Steps: []database.Step{{Name: "the secrets", SQL: `CREATE TABLE secrets (
 	ref        TEXT PRIMARY KEY,
 	sealed     <bytes> NOT NULL, -- the nonce, then what it seals
 	key_name   TEXT NOT NULL,    -- which key, by the name it is told by
 	changed_at <time> NOT NULL
-)`}}
+)`}}}
 
 // ErrOtherKey is a database whose secrets were sealed with another key.
 var ErrOtherKey = errors.New("the identifiers it keeps were sealed with another key")
 
 // OpenIn is the store kept in a database, sealed with key, and backend says where that is.
 func OpenIn(db *database.DB, key []byte, backend string) (Store, error) {
-	block, err := aes.NewCipher(key)
+	s, err := storeIn(db, key)
 	if err != nil {
 		return nil, err
 	}
-	gcm, err := cipher.NewGCM(block)
-	if err != nil {
+	s.sealed = backend
+	if err := Part.Migrate(db); err != nil {
 		return nil, err
 	}
-	if err := db.Migrate("secrets", steps); err != nil {
-		return nil, err
-	}
-	s := &dbStore{db: db, gcm: gcm, key: KeyName(key), sealed: backend}
 	var other string
 	switch err := db.QueryRow(`SELECT key_name FROM secrets WHERE key_name <> ? LIMIT 1`, s.key).Scan(&other); {
 	case errors.Is(err, sql.ErrNoRows):
@@ -79,13 +75,71 @@ func OpenIn(db *database.DB, key []byte, backend string) (Store, error) {
 	return nil, fmt.Errorf("%w: it is the one named %s, and this one is %s", ErrOtherKey, other, s.key)
 }
 
+func storeIn(db *database.DB, key []byte) (*dbStore, error) {
+	block, err := aes.NewCipher(key)
+	if err != nil {
+		return nil, err
+	}
+	gcm, err := cipher.NewGCM(block)
+	return &dbStore{db: db, gcm: gcm, key: KeyName(key)}, err
+}
+
+// Reseal seals again with another key all that a database keeps, or nothing of it, and says
+// how many there are.
+func Reseal(db *database.DB, was, is []byte) (n int, err error) {
+	from, err := storeIn(db, was)
+	if err != nil {
+		return 0, err
+	}
+	to, err := storeIn(db, is)
+	if err != nil {
+		return 0, err
+	}
+	if _, err := OpenIn(db, was, ""); err != nil {
+		return 0, err
+	}
+	err = db.In(func(tx *database.Tx) error {
+		rows, err := tx.Query(`SELECT ref, sealed FROM secrets ORDER BY ref`)
+		if err != nil {
+			return err
+		}
+		sealed := map[string][]byte{}
+		for rows.Next() {
+			var ref string
+			var with []byte
+			if err := rows.Scan(&ref, &with); err != nil {
+				rows.Close()
+				return err
+			}
+			plain, err := from.open(ref, with)
+			if err != nil {
+				rows.Close()
+				return err
+			}
+			sealed[ref] = to.seal(ref, plain)
+		}
+		if err := rows.Err(); err != nil {
+			return err
+		}
+		for _, ref := range slices.Sorted(maps.Keys(sealed)) {
+			if _, err := tx.Exec(`UPDATE secrets SET sealed = ?, key_name = ? WHERE ref = ?`, sealed[ref], to.key, ref); err != nil {
+				return err
+			}
+		}
+		n = len(sealed)
+		return nil
+	})
+	return n, err
+}
+
 // Sealed says how many secrets a database keeps: with some, a key that is not there is one
 // that was lost, and not one to make.
 func Sealed(db *database.DB) (n int, err error) {
-	if err := db.Migrate("secrets", steps); err != nil {
+	if err := Part.Migrate(db); err != nil {
 		return 0, err
 	}
-	return n, db.QueryRow(`SELECT COUNT(*) FROM secrets`).Scan(&n)
+	err = db.QueryRow(`SELECT COUNT(*) FROM secrets`).Scan(&n)
+	return n, err
 }
 
 func (s *dbStore) Backend() string { return s.sealed }

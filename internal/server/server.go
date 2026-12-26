@@ -34,8 +34,7 @@ type Options struct {
 	// Place is where everything is kept.
 	Place
 	// Listen is where the windows connect.
-	Listen  string
-	Version string
+	Listen string
 	// App is the application's: the files embedded in the binary, the programs its
 	// notifications may run.
 	App app.Options
@@ -95,6 +94,7 @@ func Start(o Options) (_ *Server, err error) {
 			}
 		}
 	}()
+	forgetHalves(o.Dir)
 	secrets, err := s.open(o.Place, &undo)
 	if err != nil {
 		return nil, err
@@ -143,7 +143,7 @@ const patience = time.Minute
 func (s *Server) open(p Place, undo *[]func()) (secrets.Store, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), patience)
 	defer cancel()
-	db, err := p.Open(ctx, s.version)
+	db, err := p.Open(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -153,6 +153,10 @@ func (s *Server) open(p Place, undo *[]func()) (secrets.Store, error) {
 		return nil, fmt.Errorf("%s: %w", db, err)
 	}
 	*undo = append(*undo, s.release)
+	// All of them before anything starts: one that cannot be brought up to date is said.
+	if err := upToDate(db); err != nil {
+		return nil, err
+	}
 	if s.book, err = accounts.Open(db); err != nil {
 		return nil, err
 	}
@@ -167,6 +171,11 @@ func (s *Server) open(p Place, undo *[]func()) (secrets.Store, error) {
 	values, err := db.Values()
 	if err != nil {
 		return nil, err
+	}
+	if half, err := values.Get(beingFilled); err != nil {
+		return nil, err
+	} else if half != "" {
+		return nil, fmt.Errorf("%s: %w", db, errHalf)
 	}
 	if s.id, err = values.Once("server id", newID); err != nil {
 		return nil, err

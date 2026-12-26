@@ -26,7 +26,7 @@ const sysLocation = "1.3.6.1.2.1.1.6.0"
 
 func opened(t *testing.T, p Place) *database.DB {
 	t.Helper()
-	db, err := p.Open(t.Context(), "v2.0.0")
+	db, err := p.Open(t.Context())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -230,7 +230,7 @@ func TestComingBackFromAnotherPlaceIsWritten(t *testing.T) {
 // does nothing that it could not write down; what is only asked is answered.
 func TestWithoutItsDatabaseAServerChangesNothing(t *testing.T) {
 	at, wire := dbtest.Wired(t)
-	r := serveOn(t, at, map[string]accounts.Rights{"alice": {Role: admin, Writes: true}, "bob": {Role: reader}})
+	r := serveIn(t, Place{Dir: t.TempDir(), Database: at}, map[string]accounts.Rights{"alice": {Role: admin, Writes: true}, "bob": {Role: reader}})
 	dev := simtest.Start(t, simulator.Device{WriteCommunity: "private", Location: "Paris"})
 	r.targets("private", dev.Target()+" # Core")
 	alice, bob := r.come("alice"), r.come("bob")

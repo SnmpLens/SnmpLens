@@ -4083,7 +4083,12 @@
         "listenerStart": "Started the trap listener",
         "listenerStop": "Stopped the trap listener",
         "identifiersSave": "Changed the SNMP identifiers",
-        "targetIdentifiers": "Changed the identifiers of a target"
+        "targetIdentifiers": "Changed the identifiers of a target",
+        "serverBackup": "Backed the server up",
+        "serverRestore": "Restored the server from a backup",
+        "serverDatabase": "Moved the server to another database",
+        "serverKey": "Changed the key of the identifiers",
+        "serverForget": "Forgot identifiers whose key was lost"
       },
       "passwordWrong": "This is not the password you have now.",
       "classicAlone": "The classic interface does not work on a server: it opens on this computer's own targets and history.",
@@ -4094,7 +4099,8 @@
         "places": "Places",
         "identifiers": "Identifiers",
         "settings": "Settings"
-      }
+      },
+      "commandLine": "The server itself"
     },
     "taken": {
       "any": "Taken or not",

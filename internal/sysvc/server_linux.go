@@ -9,6 +9,7 @@ import (
 	"net"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"strings"
 	"time"
 )
@@ -33,16 +34,19 @@ func ServerDir() string {
 }
 
 // serverUnitFile is the server's unit.
-func serverUnitFile(exe, listen string) string {
+func serverUnitFile(exe, listen string, credentials []string) string {
 	return unit{about: "SnmpLens server", by: "server install",
 		command: quoteExec(exe) + " server --data-dir " + serverDir + " --listen " + strings.ReplaceAll(quoteExec(listen), "%", "%%"),
-		user:    serverUser, state: serverUser}.file()
+		user:    serverUser, state: serverUser, credentials: credentials,
+		more: "ProtectClock=yes\nProtectHostname=yes\nProtectKernelLogs=yes\nProtectProc=invisible\nRemoveIPC=yes\nRestrictRealtime=yes\nRestrictSUIDSGID=yes\n" +
+			"SystemCallFilter=@system-service\nSystemCallErrorNumber=EPERM\nUMask=0077\n"}.file()
 }
 
 // InstallServer installs the server as a service, or updates one that is installed, and
-// starts it. It must run as root. prepare fills the directory of a new one, the first
-// account in it, and answers says whether what is at an address is the server.
-func InstallServer(exe, listen string, prepare, answers func(string) error) error {
+// starts it. It must run as root. credentials are the names of what systemd may give it,
+// prepare fills the directory of a new one, the first account in it, and answers says whether
+// what is at an address is the server.
+func InstallServer(exe, listen string, credentials []string, prepare, answers func(string) error) error {
 	if !IsElevated() {
 		return errors.New("installing the server needs root: run it with sudo")
 	}
@@ -73,7 +77,7 @@ func InstallServer(exe, listen string, prepare, answers func(string) error) erro
 	if err := makeProgramsDir(); err != nil {
 		return err
 	}
-	if err := os.WriteFile(serverUnitPath, []byte(serverUnitFile(exe, listen)), 0o644); err != nil {
+	if err := os.WriteFile(serverUnitPath, []byte(serverUnitFile(exe, listen, credentials)), 0o644); err != nil {
 		return fmt.Errorf("write the unit: %w", err)
 	}
 	for _, args := range [][]string{{"daemon-reload"}, {"enable", serverUnit}, {"restart", serverUnit}} {
@@ -104,9 +108,9 @@ func awaited(listen string, answers func(address string) error) error {
 	return fmt.Errorf("the server does not answer; see journalctl -u %s: %w", serverUnit, err)
 }
 
-// UninstallServer stops and removes the server's service. What it keeps and its account
-// go only when purge is set.
-func UninstallServer(purge bool) error {
+// UninstallServer stops and removes the server's service. What it keeps, what systemd gives
+// it and its account go only when purge is set.
+func UninstallServer(purge bool, credentials []string) error {
 	if !IsElevated() {
 		return errors.New("removing the server needs root: run it with sudo")
 	}
@@ -129,6 +133,11 @@ func UninstallServer(purge bool) error {
 	}
 	if err := os.RemoveAll(serverDir); err != nil {
 		return err
+	}
+	for _, name := range credentials {
+		if err := os.Remove(filepath.Join(credstore, name)); err != nil && !errors.Is(err, fs.ErrNotExist) {
+			return err
+		}
 	}
 	return removeUser(serverUser)
 }

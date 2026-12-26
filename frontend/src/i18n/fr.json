@@ -4083,7 +4083,12 @@
         "listenerStart": "Démarrage de l’écouteur de traps",
         "listenerStop": "Arrêt de l’écouteur de traps",
         "identifiersSave": "Modification des identifiants SNMP",
-        "targetIdentifiers": "Modification des identifiants d’une cible"
+        "targetIdentifiers": "Modification des identifiants d’une cible",
+        "serverBackup": "Sauvegarde du serveur",
+        "serverRestore": "Restauration du serveur depuis une sauvegarde",
+        "serverDatabase": "Passage du serveur à une autre base de données",
+        "serverKey": "Changement de la clé des identifiants",
+        "serverForget": "Oubli d’identifiants dont la clé était perdue"
       },
       "passwordWrong": "Ce n’est pas votre mot de passe actuel.",
       "classicAlone": "L’interface classique ne travaille pas sur un serveur : elle s’ouvre sur les cibles et l’historique de cet ordinateur.",
@@ -4094,7 +4099,8 @@
         "places": "Emplacements",
         "identifiers": "Identifiants",
         "settings": "Réglages"
-      }
+      },
+      "commandLine": "Le serveur lui-même"
     },
     "taken": {
       "any": "Pris en charge ou non",

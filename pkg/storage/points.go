@@ -222,16 +222,22 @@ func (s *Storage) QueryDataPoints(sessionID, from, to string, limit int) ([]Data
 
 	var points []DataPoint
 	for rows.Next() {
-		var p DataPoint
-		var errStr, snmpType, oid sql.NullString
-		var respTime sql.NullInt64
-		if err := rows.Scan(&p.SessionID, &p.Target, &p.Timestamp, &p.Value, &p.Delta, &p.Rate, &respTime, &errStr, &snmpType, &oid); err != nil {
+		p, err := scanPoint(rows)
+		if err != nil {
 			return nil, err
 		}
-		p.ResponseTimeMs, p.Error, p.SnmpType, p.OID = int(respTime.Int64), errStr.String, snmpType.String, oid.String
 		points = append(points, p)
 	}
 	return points, rows.Err()
+}
+
+// scanPoint reads one of pointColumns.
+func scanPoint(rows *sql.Rows) (p DataPoint, err error) {
+	var failure, kind, oid sql.NullString
+	var latency sql.NullInt64
+	err = rows.Scan(&p.SessionID, &p.Target, &p.Timestamp, &p.Value, &p.Delta, &p.Rate, &latency, &failure, &kind, &oid)
+	p.ResponseTimeMs, p.Error, p.SnmpType, p.OID = int(latency.Int64), failure.String, kind.String, oid.String
+	return p, err
 }
 
 type SessionStats struct {

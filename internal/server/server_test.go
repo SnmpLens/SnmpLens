@@ -19,6 +19,7 @@ import (
 	"SnmpLens/internal/engine"
 	"SnmpLens/internal/remote"
 	"SnmpLens/internal/team"
+	"SnmpLens/pkg/database"
 	"SnmpLens/pkg/database/dbtest"
 	"SnmpLens/pkg/events"
 	"SnmpLens/pkg/simulator"
@@ -50,9 +51,11 @@ type served struct {
 	*Server
 	t     *testing.T
 	place Place
-	// book is the accounts as the command line opens them, beside the server.
-	book *accounts.Book
-	life *app.Lifecycle
+	// book is the accounts as the command line opens them, beside the server, in a
+	// database of its own.
+	book   *accounts.Book
+	beside *database.DB
+	life   *app.Lifecycle
 	// stop is Stop, which is done once.
 	stop func()
 }
@@ -62,17 +65,19 @@ var files = app.Options{MIBs: os.DirFS("../.."), Presets: os.DirFS("../..")}
 // serve runs a server these people have an account of, all with the same password.
 func serve(t *testing.T, people map[string]accounts.Rights) *served {
 	t.Helper()
-	return serveOn(t, dbtest.Address(t), people)
+	return serveIn(t, Place{Dir: t.TempDir(), Database: dbtest.Address(t)}, people)
 }
 
-// serveOn is serve on the database at address.
-func serveOn(t *testing.T, address string, people map[string]accounts.Rights) *served {
+// serveIn is serve in a place there may be something in already.
+func serveIn(t *testing.T, p Place, people map[string]accounts.Rights) *served {
 	t.Helper()
-	r := &served{t: t, place: Place{Dir: t.TempDir(), Database: address}}
-	db, err := r.place.Open(t.Context(), "v2.0.0")
+	p.Version = "v2.0.0"
+	r := &served{t: t, place: p}
+	db, err := r.place.Open(t.Context())
 	if err != nil {
 		t.Fatal(err)
 	}
+	r.beside = db
 	t.Cleanup(func() { db.Close() })
 	if r.book, err = accounts.Open(db); err != nil {
 		t.Fatal(err)
@@ -88,7 +93,7 @@ func serveOn(t *testing.T, address string, people map[string]accounts.Rights) *s
 
 func (r *served) open(at string) {
 	r.t.Helper()
-	s, err := Start(Options{Place: r.place, Listen: at, Version: "v2.0.0", App: files,
+	s, err := Start(Options{Place: r.place, Listen: at, App: files,
 		Started: func(_ *app.App, l *app.Lifecycle) { r.life = l }})
 	if err != nil {
 		r.t.Fatal(err)

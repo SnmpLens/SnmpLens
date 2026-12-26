@@ -37,7 +37,16 @@ func (r right) allows(p team.Person) error {
 	return nil
 }
 
-const didSignIn = "signIn"
+// What is written down that no window calls: coming in, and what is done at the server
+// itself (Place.Wrote).
+const (
+	didSignIn   = "signIn"
+	didBackup   = "server.backup"
+	didRestore  = "server.restore"
+	didDatabase = "server.database"
+	didKey      = "server.key"
+	didForget   = "server.forget"
+)
 
 const (
 	reader   = accounts.Reader
@@ -307,16 +316,17 @@ func aboutTest(_ *Server, p []json.RawMessage) string {
 }
 
 func aboutNewAccount(_ *Server, p []json.RawMessage) string {
-	return who(param[string](p, 0), param[accounts.Rights](p, 2))
+	return AboutAccount(param[string](p, 0), param[accounts.Rights](p, 2))
 }
 
 func aboutRights(s *Server, p []json.RawMessage) string {
 	a, _ := s.book.Get(param[string](p, 0))
 	r, _ := team.With(a.Rights(), param[[]team.Edit](p, 1))
-	return who(param[string](p, 0), r)
+	return AboutAccount(param[string](p, 0), r)
 }
 
-func who(name string, r accounts.Rights) string {
+// AboutAccount is how the record says what an account may do.
+func AboutAccount(name string, r accounts.Rights) string {
 	what := []string{string(r.Role)}
 	if r.Writes {
 		what = append(what, "writes")

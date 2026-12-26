@@ -64,7 +64,7 @@ func Init(path string) (*Storage, error) {
 
 // Open is the monitoring part of a database, brought up to date. Close leaves db open.
 func Open(db *database.DB) (*Storage, error) {
-	if err := db.Migrate("monitoring", steps); err != nil {
+	if err := Part.Migrate(db); err != nil {
 		return nil, err
 	}
 	s := &Storage{db: db, limits: limitsOf(db.Kind()), batchTicker: time.NewTicker(5 * time.Second), done: make(chan struct{})}

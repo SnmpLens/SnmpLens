@@ -31,8 +31,8 @@ type Record struct {
 //go:embed tables.sql
 var tables string
 
-// steps are the changes of the server's own tables (database.Step).
-var steps = []database.Step{{Name: "the record", SQL: tables}}
+// recordPart is where it is kept.
+var recordPart = database.Part{Name: "server", Steps: []database.Step{{Name: "the record", SQL: tables}}}
 
 // Done is one thing somebody did, or was refused.
 type Done = team.Done
@@ -58,7 +58,7 @@ const (
 
 // OpenRecord is the record a database keeps.
 func OpenRecord(db *database.DB) (*Record, error) {
-	if err := db.Migrate("server", steps); err != nil {
+	if err := recordPart.Migrate(db); err != nil {
 		return nil, err
 	}
 	r := &Record{db: db, now: time.Now}
@@ -66,12 +66,19 @@ func OpenRecord(db *database.DB) (*Record, error) {
 }
 
 // Add writes one down. What cannot be written is in the log at least.
-func (r *Record) Add(d Done) { r.add(d, false) }
+func (r *Record) Add(d Done) { r.logged(d, r.write(d, false)) }
 
 // TurnedAway writes down that somebody was not let in.
-func (r *Record) TurnedAway(d Done) { r.add(d, true) }
+func (r *Record) TurnedAway(d Done) { r.logged(d, r.write(d, true)) }
 
-func (r *Record) add(d Done, turnedAway bool) {
+func (r *Record) logged(d Done, err error) {
+	if err != nil {
+		line, _ := json.Marshal(d)
+		log.Printf("server: the record cannot be written: %v: %s", err, line)
+	}
+}
+
+func (r *Record) write(d Done, turnedAway bool) error {
 	if d.At.IsZero() {
 		d.At = r.now()
 	}
@@ -79,9 +86,7 @@ func (r *Record) add(d Done, turnedAway bool) {
 	d.About, d.Error = shortened(d.About, maxAbout), shortened(d.Error, maxAbout)
 	if _, err := r.db.Exec(`INSERT INTO record (at, who, place, what, about, error, code, turned_away) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
 		database.Stamp(d.At), d.Who, d.From, d.What, d.About, d.Error, d.Code, turnedAway); err != nil {
-		line, _ := json.Marshal(d)
-		log.Printf("server: the record cannot be written: %v: %s", err, line)
-		return
+		return err
 	}
 	r.mu.Lock()
 	r.writes++
@@ -92,6 +97,7 @@ func (r *Record) add(d Done, turnedAway bool) {
 			log.Printf("server: the oldest of the record cannot be deleted: %v", err)
 		}
 	}
+	return nil
 }
 
 func shortened(s string, most int) string {

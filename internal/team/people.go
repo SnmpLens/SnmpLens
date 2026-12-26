@@ -14,6 +14,10 @@ type Here struct {
 	Since time.Time `json:"since"`
 }
 
+// CommandLine is where somebody was who did it at the server itself, whose name is then that
+// of the computer's account they used.
+const CommandLine = "command line"
+
 // Done is one thing somebody did, or was refused.
 type Done struct {
 	// Seq is its number, by which what came before it is asked for.

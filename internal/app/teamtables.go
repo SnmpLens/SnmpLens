@@ -35,7 +35,8 @@ type heldRows struct {
 //go:embed teamtables.sql
 var teamTablesSQL string
 
-var teamSteps = []database.Step{{Name: "the documents a team shares", SQL: teamTablesSQL}}
+// TeamPart is where the documents a team shares are kept.
+var TeamPart = database.Part{Name: "documents", Steps: []database.Step{{Name: "the documents a team shares", SQL: teamTablesSQL}}}
 
 // teamTables are the tables, but for map_seen, which is no document's.
 var teamTables = []database.Table{
@@ -390,7 +391,7 @@ func (t *tabled) load() (map[string]heldRows, error) {
 	if t.held != nil {
 		return t.held, nil
 	}
-	if err := t.db.Migrate("documents", teamSteps); err != nil {
+	if err := TeamPart.Migrate(t.db); err != nil {
 		return nil, err
 	}
 	read, err := readRows(t.db)
@@ -526,4 +527,28 @@ func (t *tabled) keepSeen(said map[string]MapSeen, gone []string) error {
 		}
 		return mapSeenTable.Put(tx, put)
 	})
+}
+
+// ForgetCredentials takes out of the documents of a database the credentials that were sealed
+// with a key that is lost.
+func ForgetCredentials(db *database.DB) error {
+	docs := &tabled{db: db}
+	was, ok, err := docs.get("settings")
+	if err != nil || !ok {
+		return err
+	}
+	settings, err := team.Read(was)
+	if err != nil {
+		return err
+	}
+	for _, slot := range credentialSlots(settings) {
+		if v, _ := slot.get().(string); strings.HasPrefix(v, settingsPrefix) {
+			slot.set("")
+		}
+	}
+	is, err := team.Write(settings)
+	if err != nil {
+		return err
+	}
+	return docs.save("settings", was, is)
 }

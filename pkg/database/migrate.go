@@ -25,6 +25,16 @@ type Step struct {
 	Breaks bool
 }
 
+// Part is the tables one package keeps, under the name they are known by, with every step
+// they went through.
+type Part struct {
+	Name  string
+	Steps []Step
+}
+
+// Migrate brings the tables of a part up to date (DB.Migrate).
+func (p Part) Migrate(d *DB) error { return d.Migrate(p.Name, p.Steps) }
+
 // Migrate brings the tables of a part up to date: the steps this database has not had are
 // applied in order, each whole or not at all, whatever the number of versions that were
 // skipped. schema_migrations keeps what was applied, when, and by which version. Two
@@ -60,6 +70,39 @@ func (d *DB) Migrate(part string, steps []Step) error {
 			return fmt.Errorf("the database %s cannot be brought up to date (%s, step %d, %s): %w", d.at, part, done+1, step.Name, err)
 		}
 	}
+}
+
+// Applied is a step a database had.
+type Applied struct {
+	Part    string
+	Version int
+	Name    string
+	At      time.Time
+	// App is the version of the program that applied it.
+	App string
+}
+
+// Applied are the steps a database had, part by part.
+func (d *DB) Applied() ([]Applied, error) {
+	var any bool
+	if err := d.QueryRow(d.Pick(`SELECT COUNT(*) > 0 FROM sqlite_master WHERE name = 'schema_migrations'`,
+		`SELECT to_regclass('schema_migrations') IS NOT NULL`)).Scan(&any); err != nil || !any {
+		return nil, err
+	}
+	rows, err := d.Query(`SELECT part, version, name, applied_at, app FROM schema_migrations ORDER BY part, version`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []Applied
+	for rows.Next() {
+		var a Applied
+		if err := rows.Scan(&a.Part, &a.Version, &a.Name, Time(&a.At), &a.App); err != nil {
+			return nil, err
+		}
+		out = append(out, a)
+	}
+	return out, rows.Err()
 }
 
 // version is how many of a part's steps a database had, refused when one of them is past

@@ -4083,7 +4083,12 @@
         "listenerStart": "Inicio del receptor de traps",
         "listenerStop": "Detención del receptor de traps",
         "identifiersSave": "Cambio de las credenciales SNMP",
-        "targetIdentifiers": "Cambio de las credenciales de un objetivo"
+        "targetIdentifiers": "Cambio de las credenciales de un objetivo",
+        "serverBackup": "Copia de seguridad del servidor",
+        "serverRestore": "Restauración del servidor desde una copia",
+        "serverDatabase": "Cambio del servidor a otra base de datos",
+        "serverKey": "Cambio de la clave de las credenciales",
+        "serverForget": "Olvido de credenciales cuya clave se perdió"
       },
       "passwordWrong": "Esa no es su contraseña actual.",
       "classicAlone": "La interfaz clásica no trabaja en un servidor: se abre con los objetivos y el historial de este equipo.",
@@ -4094,7 +4099,8 @@
         "places": "Ubicaciones",
         "identifiers": "Credenciales",
         "settings": "Ajustes"
-      }
+      },
+      "commandLine": "El propio servidor"
     },
     "taken": {
       "any": "Atendidos o no",

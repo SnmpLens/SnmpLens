@@ -594,7 +594,7 @@ func (u *ui) activityPage(gtx C) D {
 			}
 			return u.anon.shownText(about)
 		}
-		return u.anon.shownAddr(d.From)
+		return u.doneFrom(d)
 	}
 	model := kit.TableModel{
 		Columns: []kit.TableColumn{
@@ -685,6 +685,20 @@ var doneWords = map[string]message{
 	"listener.stop":       {key: "native.server.did.listenerStop"},
 	"identifiers.save":    {key: "native.server.did.identifiersSave"},
 	"target.identifiers":  {key: "native.server.did.targetIdentifiers"},
+	"server.backup":       {key: "native.server.did.serverBackup"},
+	"server.restore":      {key: "native.server.did.serverRestore"},
+	"server.database":     {key: "native.server.did.serverDatabase"},
+	"server.key":          {key: "native.server.did.serverKey"},
+	"server.forget":       {key: "native.server.did.serverForget"},
+}
+
+// doneFrom is where somebody was who did it: the server itself for a command that was run
+// there, and for what it does alone.
+func (u *ui) doneFrom(d team.Done) string {
+	if d.From == team.CommandLine || d.From == "" {
+		return u.tr.T("native.server.commandLine")
+	}
+	return u.anon.shownAddr(d.From)
 }
 
 // changedWords are what an edit of a shared document is of: of which document, or by the

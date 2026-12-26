@@ -366,6 +366,11 @@ func TestWhatWasChangedIsSaidInWords(t *testing.T) {
 	if got := s.u.doneAbout(team.Done{What: "device.set", About: "10.0.0.1 1.3.6: 1"}); got != "10.0.0.1 1.3.6: 1" {
 		t.Errorf("another kind is said %q", got)
 	}
+	for from, want := range map[string]string{"": "The server itself", team.CommandLine: "The server itself", "10.0.0.9": "10.0.0.9"} {
+		if got := s.u.doneFrom(team.Done{From: from}); got != want {
+			t.Errorf("from %q is said %q", from, got)
+		}
+	}
 }
 
 // Everything the server writes down has words here.
@@ -374,7 +379,7 @@ func TestWhatAServerWritesDownHasWords(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	found := regexp.MustCompile(`did(?:SignIn = |: )"([^"]+)"`).FindAllSubmatch(src, -1)
+	found := regexp.MustCompile(`did(?:: |[A-Z]\w+ += )"([^"]+)"`).FindAllSubmatch(src, -1)
 	if len(found) < 40 {
 		t.Fatalf("%d found", len(found))
 	}

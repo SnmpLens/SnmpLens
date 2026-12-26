@@ -4083,7 +4083,12 @@
         "listenerStart": "启动 Trap 监听器",
         "listenerStop": "停止 Trap 监听器",
         "identifiersSave": "更改 SNMP 凭据",
-        "targetIdentifiers": "更改目标的凭据"
+        "targetIdentifiers": "更改目标的凭据",
+        "serverBackup": "备份服务器",
+        "serverRestore": "从备份恢复服务器",
+        "serverDatabase": "将服务器移至另一个数据库",
+        "serverKey": "更改凭据的密钥",
+        "serverForget": "清除密钥已丢失的凭据"
       },
       "passwordWrong": "这不是您当前的密码。",
       "classicAlone": "经典界面无法使用服务器：它会打开此计算机自己的目标和历史记录。",
@@ -4094,7 +4099,8 @@
         "places": "位置",
         "identifiers": "凭据",
         "settings": "设置"
-      }
+      },
+      "commandLine": "服务器本机"
     },
     "taken": {
       "any": "不限处理人",

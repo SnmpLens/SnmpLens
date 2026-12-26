@@ -12,3 +12,7 @@ func openPostgres(context.Context, string) (*DB, error) {
 func refusedByPostgres(error) bool { return false }
 
 func Away(error) bool { return false }
+
+func postgresIs(string) (string, error) {
+	return "", errors.New("a page reaches no database server")
+}

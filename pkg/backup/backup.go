@@ -113,7 +113,7 @@ func Write(w io.Writer, m Manifest, sections map[string]any, files map[string]ma
 	m.Secrets = "omitted"
 	if secrets != nil {
 		if len([]rune(passphrase)) < MinPassphrase {
-			return fmt.Errorf("the passphrase must be at least %d characters", MinPassphrase)
+			return errShort
 		}
 		m.Secrets = "included"
 	}
@@ -315,22 +315,48 @@ const (
 	kdfThreads = 4
 )
 
-type sealedSecrets struct {
+var errShort = fmt.Errorf("the passphrase must be at least %d characters", MinPassphrase)
+
+// kdf is what a key was worked out of a passphrase with.
+type kdf struct {
 	KDF     string `json:"kdf"`
 	Time    uint32 `json:"time"`
 	Memory  uint32 `json:"memory"`
 	Threads uint8  `json:"threads"`
 	Salt    []byte `json:"salt"`
-	Nonce   []byte `json:"nonce"`
-	Data    []byte `json:"data"`
+}
+
+func newKDF() kdf {
+	k := kdf{KDF: "argon2id", Time: kdfTime, Memory: kdfMemory, Threads: kdfThreads, Salt: make([]byte, 16)}
+	rand.Read(k.Salt) // never fails since Go 1.24
+	return k
+}
+
+// usable refuses what this version does not work with. The parameters come from the file,
+// so they are bounded: one asking for sixteen gigabytes of memory per guess is a way to
+// stop the application.
+func (k kdf) usable() error {
+	if k.KDF != "argon2id" {
+		return errors.New("this backup's secrets are in a form this version cannot open")
+	}
+	if k.Time < 1 || k.Time > 10 || k.Memory < 8*1024 || k.Memory > 1024*1024 || k.Threads < 1 || len(k.Salt) < 16 {
+		return errParameters
+	}
+	return nil
+}
+
+var errParameters = errors.New("this backup's secrets are sealed with parameters this version refuses")
+
+type sealedSecrets struct {
+	kdf
+	Nonce []byte `json:"nonce"`
+	Data  []byte `json:"data"`
 }
 
 func seal(plain []byte, passphrase string, manifest []byte) ([]byte, error) {
-	s := sealedSecrets{KDF: "argon2id", Time: kdfTime, Memory: kdfMemory, Threads: kdfThreads,
-		Salt: make([]byte, 16), Nonce: make([]byte, 12)}
-	rand.Read(s.Salt)  // never fails since Go 1.24
-	rand.Read(s.Nonce) // likewise
-	gcm, err := cipherFor(passphrase, s)
+	s := sealedSecrets{kdf: newKDF(), Nonce: make([]byte, 12)}
+	rand.Read(s.Nonce)
+	gcm, err := cipherFor(passphrase, s.kdf)
 	if err != nil {
 		return nil, err
 	}
@@ -340,16 +366,16 @@ func seal(plain []byte, passphrase string, manifest []byte) ([]byte, error) {
 
 func unseal(raw []byte, passphrase string, manifest []byte) ([]byte, error) {
 	var s sealedSecrets
-	if err := json.Unmarshal(raw, &s); err != nil || s.KDF != "argon2id" {
-		return nil, errors.New("this backup's secrets are in a form this version cannot open")
+	if err := json.Unmarshal(raw, &s); err != nil {
+		s.KDF = ""
 	}
-	// The parameters come from the file, so they are bounded: a file asking for
-	// sixteen gigabytes of memory per guess is a way to stop the application.
-	if s.Time < 1 || s.Time > 10 || s.Memory < 8*1024 || s.Memory > 1024*1024 || s.Threads < 1 ||
-		len(s.Salt) < 16 || len(s.Nonce) != 12 {
-		return nil, errors.New("this backup's secrets are sealed with parameters this version refuses")
+	if err := s.usable(); err != nil {
+		return nil, err
 	}
-	gcm, err := cipherFor(passphrase, s)
+	if len(s.Nonce) != 12 {
+		return nil, errParameters
+	}
+	gcm, err := cipherFor(passphrase, s.kdf)
 	if err != nil {
 		return nil, err
 	}
@@ -360,8 +386,8 @@ func unseal(raw []byte, passphrase string, manifest []byte) ([]byte, error) {
 	return plain, nil
 }
 
-func cipherFor(passphrase string, s sealedSecrets) (cipher.AEAD, error) {
-	key := argon2.IDKey([]byte(passphrase), s.Salt, s.Time, s.Memory, s.Threads, 32)
+func cipherFor(passphrase string, k kdf) (cipher.AEAD, error) {
+	key := argon2.IDKey([]byte(passphrase), k.Salt, k.Time, k.Memory, k.Threads, 32)
 	block, err := aes.NewCipher(key)
 	if err != nil {
 		return nil, err

@@ -77,6 +77,11 @@ func (d *DB) arrive(ctx context.Context) error {
 	}
 }
 
+func postgresIs(address string) (string, error) {
+	_, at, err := postgresAt(address)
+	return at, err
+}
+
 // postgresAt reads an address, and gives what it is called without its password.
 func postgresAt(address string) (*pgx.ConnConfig, string, error) {
 	u, err := url.Parse(address)

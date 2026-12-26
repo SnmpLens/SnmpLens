@@ -4083,7 +4083,12 @@
         "listenerStart": "Trap-Empfänger gestartet",
         "listenerStop": "Trap-Empfänger gestoppt",
         "identifiersSave": "SNMP-Zugangsdaten geändert",
-        "targetIdentifiers": "Zugangsdaten eines Ziels geändert"
+        "targetIdentifiers": "Zugangsdaten eines Ziels geändert",
+        "serverBackup": "Server gesichert",
+        "serverRestore": "Server aus einer Sicherung wiederhergestellt",
+        "serverDatabase": "Server auf eine andere Datenbank umgestellt",
+        "serverKey": "Schlüssel der Zugangsdaten geändert",
+        "serverForget": "Zugangsdaten verworfen, deren Schlüssel verloren war"
       },
       "passwordWrong": "Das ist nicht Ihr jetziges Passwort.",
       "classicAlone": "Die klassische Oberfläche arbeitet nicht mit einem Server: Sie öffnet mit den Zielen und dem Verlauf dieses Computers.",
@@ -4094,7 +4099,8 @@
         "places": "Standorte",
         "identifiers": "Zugangsdaten",
         "settings": "Einstellungen"
-      }
+      },
+      "commandLine": "Am Server selbst"
     },
     "taken": {
       "any": "Übernommen oder nicht",

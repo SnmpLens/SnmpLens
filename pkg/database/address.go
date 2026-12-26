@@ -5,6 +5,16 @@ import (
 	"net/url"
 )
 
+// HasPassword says whether the address of a database server holds the password to it.
+func HasPassword(address string) bool {
+	u, err := url.Parse(address)
+	if err != nil || !IsServer(address) {
+		return false
+	}
+	_, has := u.User.Password()
+	return has || u.Query().Get("password") != ""
+}
+
 // WithPassword is a database server's address with the password to it, which is often given
 // apart so that nobody reads it with the rest.
 func WithPassword(address, password string) (string, error) {

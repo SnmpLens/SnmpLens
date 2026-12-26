@@ -11,7 +11,7 @@ import (
 var tables string
 
 // steps are the changes of the tables (database.Step).
-var steps = []database.Step{{Name: "the accounts", SQL: tables}}
+var Part = database.Part{Name: "accounts", Steps: []database.Step{{Name: "the accounts", SQL: tables}}}
 
 // load reads the accounts, in the order of their names.
 func load(db database.Querier) ([]Account, error) {

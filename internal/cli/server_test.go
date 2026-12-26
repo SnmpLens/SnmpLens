@@ -6,11 +6,13 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"testing"
 
 	"SnmpLens/internal/accounts"
 	"SnmpLens/internal/server"
+	"SnmpLens/internal/team"
 	"SnmpLens/pkg/datadir"
 )
 
@@ -22,14 +24,37 @@ func command(in string, read bool, args ...string) (code int, out, errs string) 
 }
 
 // bookOf is the accounts of the server that keeps everything in dir.
-func bookOf(t *testing.T, dir string) *accounts.Book {
+func bookOf(t *testing.T, dir string) people { t.Helper(); return bookAt(t, server.Place{Dir: dir}) }
+
+func bookAt(t *testing.T, p server.Place) people {
 	t.Helper()
-	book, err := peopleOf(server.Place{Dir: dir})
+	book, err := peopleOf(p)
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { book.db.Close() })
-	return book.Book
+	return book
+}
+
+// did is what the record of a server says that commands did.
+func did(t *testing.T, book people) []string {
+	t.Helper()
+	r, err := server.OpenRecord(book.db)
+	if err != nil {
+		t.Fatal(err)
+	}
+	list, err := r.Newest(team.RecordQuestion{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var said []string
+	for _, d := range slices.Backward(list) {
+		if d.Who != whoRuns() || d.From != team.CommandLine {
+			t.Errorf("%+v is by nobody who runs commands", d)
+		}
+		said = append(said, d.What+" "+d.About)
+	}
+	return said
 }
 
 // A server nobody has an account on says how the first is given, and never writes a
@@ -49,7 +74,7 @@ func TestAServerWithNobodyDoesNotStartInSilence(t *testing.T) {
 // installed by a script writes none in its log.
 func TestTheFirstAccount(t *testing.T) {
 	const chosen = "correct horse battery"
-	made := func(in string, read, given bool) (*accounts.Book, string, error) {
+	made := func(in string, read, given bool) (people, string, error) {
 		var out bytes.Buffer
 		c, book := serverCommand{in: strings.NewReader(in), out: &out, read: read, passwordStdin: given}, bookOf(t, t.TempDir())
 		err := c.firstAccount(book)
@@ -128,6 +153,11 @@ func TestAccountsAreKeptFromTheCommandLine(t *testing.T) {
 	if list, _ := bookOf(t, dir).List(); len(list) != 1 || list[0].Name != "alice" {
 		t.Errorf("who is left: %+v", list)
 	}
+	want := []string{"account.add alice: admin", "account.add bob: reader, writes", "account.rights bob: operator, writes",
+		"account.rights bob: operator, off", "account.rights bob: operator", "account.password bob", "account.remove bob"}
+	if said := did(t, bookOf(t, dir)); !slices.Equal(said, want) {
+		t.Errorf("the record says %q", said)
+	}
 	print := strings.TrimSpace(do("", "fingerprint"))
 	if again, err := (server.Place{Dir: dir}).Fingerprint(); err != nil || again != print || print == "" {
 		t.Errorf("the fingerprint: %q, then %q, %v", print, again, err)
@@ -138,13 +168,13 @@ func TestAServerCommandNobodyCanReadIsRefused(t *testing.T) {
 	dir := t.TempDir()
 	for _, args := range [][]string{
 		{"start"}, {"user"}, {"user", "list", "bob"}, {"user", "add"}, {"user", "add", "a", "b"}, {"user", "set", "bob"},
-		{"fingerprint", "--role", "admin"}, {"--purge"}, {"user", "remove", "bob", "--password-stdin"}, {"--nothing"}, {"user", "add", "bob", "--off"},
+		{"fingerprint", "--role", "admin"}, {"--purge"}, {"key"}, {"key", "change", "it"}, {"backup"}, {"database", "use"}, {"database", "file"}, {"restore", "a", "b"}, {"user", "remove", "bob", "--password-stdin"}, {"--nothing"}, {"user", "add", "bob", "--off"},
 	} {
 		if code, out, errs := command("", true, append(args, "--data-dir", dir)...); code != 2 || out != "" || !strings.Contains(errs, "--help") {
 			t.Errorf("%q: %d, %q, %q", args, code, out, errs)
 		}
 	}
-	for _, args := range [][]string{{"install"}, {"uninstall"}} {
+	for _, args := range [][]string{{"install"}, {"uninstall"}, {"key", "seal"}} {
 		if code, _, _ := command("", true, append(args, "--data-dir", dir)...); code != 2 {
 			t.Errorf("%q takes no directory: the unit has its own", args)
 		}

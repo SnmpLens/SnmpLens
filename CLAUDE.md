@@ -919,12 +919,13 @@ would answer of every device. An administrator is held to no group. `TestSomebod
 everything as somebody held to one and looks for the others' names in all that comes back, events included. What the
 window switches off for a role is comfort: whatever it forgets, the server refuses (`notYours`).
 
-**A window names a target, and no identifier ever leaves.** Only listed targets are asked, whoever asks and whatever
-for — an operation, a session, a map, a test — because any other address would be asked with the default community,
-which is to give it to whoever listens there; so adding one is an administrator's, and an operator may name and
-arrange targets but change none (`arranges`), nor move one in or out of a group an account is held to (`HeldGroup`). In
-the settings a window is sent, each credential is a name for it (`kept:…`, an HMAC of what is sealed): it says that there
-is one and whether it is still the same, and given back as it is, it leaves it there (`keptNames`). The users are the
+**A window names a target, and no identifier ever leaves.** Only listed targets are asked, whoever asks and whatever for
+— an operation, a session, a map, a test — because any other address would be asked with the default community, which is
+to give it to whoever listens there; so adding one is an administrator's, and an operator may name and arrange targets
+but change none (`arranges`), nor move one in or out of a group an account is held to (`HeldGroup`). In the settings a
+window is sent, each credential is a name for it (`kept:…`, an HMAC of its kind and of what is sealed): it says that
+there is one and whether it is still the same, and given back as it is, it leaves it there (`keptNames`). A name is
+taken in a place of its kind alone, or a passphrase given as a community would leave in clear. The users are the
 administrators' to see, and a device is asked for the table of its communities by them alone. `server.follow`, which the
 administrators switch on, lets a map ask the neighbours that are no target.
 
@@ -966,9 +967,16 @@ or given other rights is out at once.
 
 **What one connection has the server hold is bounded** (`internal/remote/guests.go`), whoever it is: before a name is
 said, 4 KB, ten seconds and eight at once from one place; after, the size of a question and of an answer, how many are
-under way (`maxCalls`), what those weigh (`maxAsked`) and what waits to be read (`maxUnread`), past which it is ended. A
-connection the server ends is first given the answers to what it asked: a change that was made and never said to be is
-made again.
+under way (`maxCalls`), what those weigh (`maxAsked`) and what waits to be read (`maxUnread`), past which it is ended.
+Reading a question is bounded before it is decoded, by how many values it has (`Guest.Bounds`, `right.things`), since a
+few bytes of JSON make a hundred times as much; and a method that takes or gives much is `heavy` in `rights`: four at a
+time for an account, each keeping its place until most of its answer has been read. A connection the server ends is
+first given the answers to what it asked: a change that was made and never said to be is made again.
+
+**What strangers do holds up nobody who came before** (`guard.go`, `accounts.lane`, `Door.Knows`): tokens never wait
+behind passwords, passwords from an address somebody came in from wait apart from the others', and such an address is
+not put out of the door to make room. Whatever is added on the way in goes through the same distinction, or a few
+hundred connections from anywhere close the server to the whole team.
 
 **Two versions work together when `team.Number` is the same**, and nothing in a build would say that it has to change:
 so `internal/server/testdata/protocol.txt` has a line for each call, each event and each field that crosses, and
@@ -1002,13 +1010,16 @@ certificate; it comes back in either kind, in this version or a later one.
 
 **The files a team shares** (`internal/library`, `teamfiles.go`). The server names nothing and needs no MIB: it keeps
 them, and every window has a copy of them all in folders laid out as its own, so what reads one reads the folder, and a
-window whose server is away goes on. The copy follows the server's revision, fetches by checksum what it has nowhere, and
-says of every file whether it is the team's (`library.json`), so that one that is not is left alone. **What writes a MIB,
-a picture or a preset goes through `App.shelf`** (`shelf.go`: `change`, given what was read of the file), which writes
-the folder, or asks the server first: written straight into the folder, it would be nobody else's, and undone if the file
-is one of the team's. Whoever may not change the team's MIBs keeps what they write in a draft. A person's own MIBs are
-not loaded beside the team's: one object under two names is two people who no longer talk of the same thing
-(`ownmibs.go`). `server mib add` imports by the very rules of a window (`Place.AddMibs`).
+window whose server is away goes on. The copy follows the server's revision, fetches by checksum what it has nowhere,
+and says of every file whether it is the team's (`library.json`), so that one that is not is left alone, and is moved
+beside (`aside/`) when the team has one of its name. What a server gives is held to what it would take (`library.Fits`,
+`NameOf`, `Check`): a rule added to the library's gate is asked on both sides. Its revision is the time of the change,
+so that a database that was restored never comes again to one a window has seen. **What writes a MIB, a picture or a
+preset goes through `App.shelf`** (`shelf.go`: `change`, given what was read of the file), which writes the folder, or
+asks the server first: written straight into the folder, it would be nobody else's, and undone if the file is one of the
+team's. Whoever may not change the team's MIBs keeps what they write in a draft. A person's own MIBs are not loaded
+beside the team's: one object under two names is two people who no longer talk of the same thing (`ownmibs.go`). `server
+mib add` imports by the very rules of a window (`Place.AddMibs`).
 
 In the window, `u.team` is where it is with its server, read at each frame, and `u.may(role)` is true in a window of
 its own. What somebody may not do is off with the reason (`forRole`, `held`) when it is a button of the page, and is

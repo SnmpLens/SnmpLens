@@ -73,6 +73,7 @@ arrangement of a map is on their screen only, and the line under the map says so
 | Destinations, rules, trap listener, accounts, deleting a session, events or anybody's history | | | yes |
 | Add or remove a preset, or a picture under a map | | yes | yes |
 | Ping, from the server, a target one sees | yes | yes | yes |
+| Try a port of one, from the server | | yes | yes |
 | Ping, trace, scan, look up or wake anything else from the server | | yes | yes |
 | Change the MIBs everybody has | a right of its own | a right of its own | yes |
 | Write to a device (SET) | a right of its own, given to nobody by default, administrators included | | |
@@ -183,7 +184,13 @@ open, which is shown as it is now, or left as they are writing it, with a word t
   import has in a window: a file goes under the name of the module it declares, of several versions one is kept, and the
   standard ones are not replaced.
 
-They are in the database with everything else, so a backup has them. Twenty thousand files at most, and four gigabytes.
+They are in the database with everything else, so a backup has them. Each kind has its own room, so that none takes
+another's: twenty thousand MIBs and four gigabytes with what they were before, two thousand pictures and 512 MB, five
+thousand presets and 64 MB. When there is no more, the oldest versions go first.
+
+**A window holds what it is given to the server's own rules**: a file's kind, its name and its size are looked at on
+both sides, and one a computer would open as something else than what it is (a shortcut, a program, a page) is refused
+by both. A server that is not what it was has nothing to give that ours would not have taken.
 
 ## The network's tools, from the server
 
@@ -213,8 +220,12 @@ person chooses their own computer, and each result says where it left from.
 - **An account taken away is out at once**: who somebody is, is read again at each call.
 - **Guessing is slowed by address and by name.** An address a name has already come in from is not held up by what
   others try, or anybody could keep a colleague out.
-- **Whoever says nothing holds nothing.** One has ten seconds to say who they are, 128 may be doing so at once and eight
-  from one place, and one more takes the place of the oldest that has said nothing.
+- **Strangers wait among strangers.** A password takes time to check, by design. The computers that stay signed in do
+  not wait behind passwords, and those tried from an address somebody has come in from do not wait behind the others.
+- **Whoever says nothing holds nothing.** One has ten seconds to say who they are, 512 may be doing so at once and eight
+  from one place, and one more takes the place of the oldest that has said nothing, never of one from an address
+  somebody has come in from.
+- **An account has ten windows at most**, and what is long to answer is answered four at a time for each.
 - **Later, a directory** (step 2): LDAP and Active Directory, then OpenID Connect (Entra ID, Google, Keycloak), whose
   second factor is theirs. Groups of the directory give the roles. RADIUS if asked. One local administrator stays for
   the day the directory is down.
@@ -230,8 +241,9 @@ was not sent, for three seconds at most.
 The person, where from, the action and what it was done to, never the values: a table of the database, kept two years
 and a million lines at most, read in Settings › Server by the administrators. Those who were not let in are counted
 apart, ninety days and a hundred thousand lines: whoever tries passwords for an evening would otherwise push the rest
-out. What is done at the server itself is in it too, with who ran the command: an account given, a backup made, a key
-changed.
+out. So is what somebody asks and may not do, a hundred lines an hour for each; and when there are too many lines, the
+oldest of whoever has the most go, so nobody hides what they did under what they do next. What is done at the server
+itself is in it too, with who ran the command: an account given, a backup made, a key changed.
 
 It is written before the answer is given. Whoever can write in the database can change it, administrators of the machine
 included: a record nobody there can touch is one sent elsewhere as it is written, which is not made (see **Proposals**).
@@ -335,16 +347,24 @@ card.
 without root, Kubernetes.
 
 **Known, and left as it is**:
-- Somebody who HAS an account can slow the server down. What one question reads is bounded, and what one connection has
-  the server hold as well, but not how many connections a person makes. They cannot write anything their role does not
-  let them, and it is written who came in and from where.
+- Somebody who HAS an account can slow the server down, and have it hold some hundred megabytes while they do: what one
+  question reads is bounded, what one connection holds, and how many windows an account has. They cannot write anything
+  their role does not let them, and it is written who came in and from where.
+- A MIB of tens of thousands of objects each hanging from the one before takes seconds and a gigabyte or two to load, in
+  every window that has it. One whose text is nested past reason is refused at the door, since reading it ended the
+  window; this one only makes it slow, and whoever may change the MIBs is who can add it.
+- A reader has the server's DNS asked for the names of private addresses, targets or not: it is how the machines behind
+  the switches get theirs. For any other address, nothing is asked.
+- Two names that differ only in how an accent is written are two files here and one on a Mac.
 - The names of the maps and of the ways to look at them are seen by everybody, those held to some groups included. What
   is on a map is not.
 - The history keeps the newest two thousand operations of everybody, four gigabytes at most, so one person who sends
   many pushes the others' out. Who did what is not in it, and is not pushed out by that.
 - What a colleague adds to the history is seen when the History tab is opened again: nothing tells the windows.
 - An administrator sees the users the devices are asked as, and never a community or a passphrase: one typed again
-  replaces the one there is, and nobody can read it back.
+  replaces the one there is, and no page reads it back. But SNMPv1 and v2c send their community in clear, so an
+  administrator who has their own computer asked with it has it. A passphrase is never sent, and the server uses it as
+  nothing else.
 - `server install` is for Linux with systemd. Nothing is made for Windows or macOS until somebody asks.
 
 ## Steps
@@ -384,8 +404,9 @@ A server holds the access to every device of its owner, and is reachable. It nee
 defaults to be right, and somebody other than its author to read the parts that let people in (`internal/server`,
 `internal/accounts`, `internal/team`, `internal/remote`) before it is called ready.
 
-They were reviewed once, from the code alone and by trying to misuse a server that runs. Nobody without an account got
-in, read anything or learnt which names exist. What it found — what somebody who has an account could do beyond it, and
-how a stranger could keep others at the door — is put right, and `misuse_test.go` holds it. What came after has not been
-reviewed: the moving, the backup and the key, the MIBs, the network's tools, the container. A person's eyes are still
-wanted on all of it.
+They were reviewed twice, from the code alone and by trying to misuse a server that runs: those parts first, then what
+came after, the moving, the backup and the key, the MIBs, the network's tools and the container. Nobody without an
+account got in, read anything or learnt which names exist. What was found is put right and tests hold it: what somebody
+who has an account could do beyond it, how strangers could keep others at the door, and a MIB that ended every window
+that opened it. Neither review was on Windows or macOS, nor with PostgreSQL. A person's eyes are still wanted on all of
+it.

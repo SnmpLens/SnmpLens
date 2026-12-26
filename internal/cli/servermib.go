@@ -7,7 +7,6 @@ import (
 	"time"
 
 	"SnmpLens/internal/app"
-	"SnmpLens/pkg/datadir"
 )
 
 // The MIBs a server gives to every window, from its own computer.
@@ -36,7 +35,7 @@ func (c *serverCommand) mibAdd(string) error {
 	}
 	// As whoever runs this, and what follows as the server's own account.
 	found := app.MibsIn(c.files, c.words)
-	if err := datadir.ActAsOwner(p.Dir); err != nil {
+	if err := asOwner(p.Dir); err != nil {
 		return err
 	}
 	book, err := peopleOf(p)

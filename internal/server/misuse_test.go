@@ -7,6 +7,8 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -418,14 +420,17 @@ func TestWhatTheDoorSays(t *testing.T) {
 		t.Errorf("said to whoever asks: %v", err)
 	}
 	one, other := serve(t, map[string]accounts.Rights{"carol": {Role: admin}}), serve(t, map[string]accounts.Rights{"carol": {Role: admin}})
-	if err := one.place.Answers(t.Context(), one.Addr().String()); err != nil {
-		t.Errorf("the server itself: %v", err)
+	if at, _, err := one.place.Answers(t.Context()); at != one.Addr().String() || err != nil {
+		t.Errorf("the server itself: %s, %v", at, err)
 	}
-	if err := one.place.Answers(t.Context(), other.Addr().String()); err == nil {
+	if err := os.WriteFile(filepath.Join(one.place.Dir, ListenFile), []byte(other.Addr().String()), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := one.place.Answers(t.Context()); err == nil {
 		t.Error("another one passes for it")
 	}
-	if err := (Place{Dir: t.TempDir()}).Answers(t.Context(), one.Addr().String()); err == nil {
-		t.Error("a directory without a certificate has a server")
+	if _, _, err := (Place{Dir: t.TempDir()}).Answers(t.Context()); err == nil {
+		t.Error("a directory no server has started in has one")
 	}
 }
 

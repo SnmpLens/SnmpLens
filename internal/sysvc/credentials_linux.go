@@ -4,7 +4,6 @@ package sysvc
 
 import (
 	"bytes"
-	"cmp"
 	"errors"
 	"fmt"
 	"os"
@@ -80,18 +79,14 @@ func ServerCredentials(names []string) (map[string][]byte, error) {
 
 // SealServerKey gives the server's service another key, sealed by systemd, and says whether
 // that is with a TPM. The one systemd has is given as before beside it until the server has
-// changed from one to the other, which it does as it starts: it listens on listen unless its
-// unit says where. left are files of its directory that are of no use after that.
-func SealServerKey(name, before string, key []byte, listen string, answers func(address string) error, left ...string) (tpm bool, err error) {
+// changed from one to the other, which it does as it starts and before it answers. left are
+// files of its directory that are of no use after that.
+func SealServerKey(name, before string, key []byte, answers func() error, left ...string) (tpm bool, err error) {
 	if !IsElevated() {
 		return false, errors.New("sealing the server's key needs root: run it with sudo")
 	}
 	if ServerDir() == "" {
 		return false, errors.New("no server is installed as a service here, which systemd would give its key")
-	}
-	out, err := exec.Command("systemctl", "show", serverUnit, "--no-pager", "--property=ExecStart").Output()
-	if err != nil {
-		return false, fmt.Errorf("ask systemd: %w", err)
 	}
 	// A change that was stopped is to be ended first: of the two, the server may need the one
 	// before still.
@@ -114,7 +109,7 @@ func SealServerKey(name, before string, key []byte, listen string, answers func(
 	if err := systemctl("restart", serverUnit); err != nil {
 		return false, err
 	}
-	if err := awaited(cmp.Or(listenOf(string(out)), listen), answers); err != nil {
+	if err := awaited(answers); err != nil {
 		return false, fmt.Errorf("%w. No key is lost: they are all where they were, and the new one in %s", err, credstore)
 	}
 	if err := os.Remove(filepath.Join(credstore, before)); err != nil && !errors.Is(err, os.ErrNotExist) {
@@ -126,11 +121,4 @@ func SealServerKey(name, before string, key []byte, listen string, answers func(
 		}
 	}
 	return exec.Command("systemd-creds", "has-tpm2", "--quiet").Run() == nil, nil
-}
-
-// listenOf is where a server listens by the command systemd runs, "" when that does not say.
-func listenOf(show string) string {
-	_, after, _ := strings.Cut(show, " --listen ")
-	at, _, _ := strings.Cut(after, " ")
-	return at
 }

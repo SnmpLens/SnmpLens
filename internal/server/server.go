@@ -16,6 +16,7 @@ import (
 	"log"
 	"net"
 	"os"
+	"path/filepath"
 	"slices"
 	"sync"
 	"time"
@@ -26,6 +27,7 @@ import (
 	"SnmpLens/internal/remote"
 	"SnmpLens/internal/team"
 	"SnmpLens/pkg/database"
+	"SnmpLens/pkg/datadir"
 	"SnmpLens/pkg/dirlock"
 	"SnmpLens/pkg/secrets"
 )
@@ -113,6 +115,9 @@ func Start(o Options) (_ *Server, err error) {
 		return nil, err
 	}
 	undo = append(undo, func() { s.socket.Close() })
+	if err = datadir.Write(filepath.Join(o.Dir, ListenFile), []byte(s.Addr().String()+"\n")); err != nil {
+		return nil, err
+	}
 	s.windows = remote.NewGuarded(remote.Door{Enter: s.enter, Beat: team.Beat, Silence: team.ServerSilence}, o.Version)
 
 	o.App.DataDir, o.App.Database, o.App.Secrets = o.Dir, s.db, secrets

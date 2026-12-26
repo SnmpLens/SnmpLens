@@ -4,8 +4,11 @@ package datadir
 
 import (
 	"errors"
+	"fmt"
 	"os"
 	"syscall"
+
+	"golang.org/x/sys/unix"
 )
 
 // ActAsOwner has a command root runs on dir go on as whoever dir belongs to: a
@@ -29,4 +32,19 @@ func ActAsOwner(dir string) error {
 		return nil
 	}
 	return errors.Join(syscall.Setgroups([]int{int(st.Gid)}), syscall.Setgid(int(st.Gid)), syscall.Setuid(int(st.Uid)))
+}
+
+// Writable says whose dir is when whoever runs this may not write in it, as a container
+// given a folder of its computer may not.
+func Writable(dir string) error {
+	if err := unix.Access(dir, unix.R_OK|unix.W_OK|unix.X_OK); !errors.Is(err, os.ErrPermission) {
+		return nil // or what comes next says what is wrong
+	}
+	whose := "another account"
+	if info, err := os.Stat(dir); err == nil {
+		if st, ok := info.Sys().(*syscall.Stat_t); ok {
+			whose = fmt.Sprintf("the account %d", st.Uid)
+		}
+	}
+	return fmt.Errorf("%s is of %s, and the account %d, which runs this, may not write in it", dir, whose, os.Geteuid())
 }

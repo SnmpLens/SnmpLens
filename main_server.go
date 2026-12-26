@@ -6,6 +6,9 @@ import (
 	"fmt"
 	"log"
 	"os"
+	// The time zones, for a computer that has none, as a container: quiet hours are
+	// those of a clock on a wall.
+	_ "time/tzdata"
 
 	"SnmpLens/internal/app"
 	"SnmpLens/internal/cli"

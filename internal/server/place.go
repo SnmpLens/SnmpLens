@@ -47,6 +47,8 @@ const (
 	DatabaseFile = "snmplens.db"
 	// AddressFile holds the address of the one it was given, with the password to it.
 	AddressFile = "database.address"
+	// ListenFile says where the server listens, for what asks whether it is well.
+	ListenFile = "server.address"
 	// SecretsKeyFile is the key its identifiers are sealed with.
 	SecretsKeyFile = "secrets.key"
 )

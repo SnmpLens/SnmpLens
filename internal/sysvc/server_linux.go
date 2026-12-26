@@ -6,7 +6,6 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
-	"net"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -45,8 +44,8 @@ func serverUnitFile(exe, listen string, credentials []string) string {
 // InstallServer installs the server as a service, or updates one that is installed, and
 // starts it. It must run as root. credentials are the names of what systemd may give it,
 // prepare fills the directory of a new one, the first account in it, and answers says whether
-// what is at an address is the server.
-func InstallServer(exe, listen string, credentials []string, prepare, answers func(string) error) error {
+// it is well.
+func InstallServer(exe, listen string, credentials []string, prepare func(dir string) error, answers func() error) error {
 	if !IsElevated() {
 		return errors.New("installing the server needs root: run it with sudo")
 	}
@@ -85,20 +84,13 @@ func InstallServer(exe, listen string, credentials []string, prepare, answers fu
 			return err
 		}
 	}
-	return awaited(listen, answers)
+	return awaited(answers)
 }
 
 // awaited waits for the server to answer, or says that it does not.
-func awaited(listen string, answers func(address string) error) error {
-	host, port, err := net.SplitHostPort(listen)
-	if err != nil {
-		return err
-	}
-	if ip := net.ParseIP(host); host == "" || ip != nil && ip.IsUnspecified() {
-		host = "localhost"
-	}
+func awaited(answers func() error) (err error) {
 	for end := time.Now().Add(startTimeout); time.Now().Before(end); time.Sleep(200 * time.Millisecond) {
-		if err = answers(net.JoinHostPort(host, port)); err == nil {
+		if err = answers(); err == nil {
 			return nil
 		}
 		if out, _ := exec.Command("systemctl", "is-failed", serverUnit).Output(); strings.TrimSpace(string(out)) == "failed" {

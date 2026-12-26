@@ -16,11 +16,13 @@ import (
 	"math/big"
 	"os"
 	"path/filepath"
+	"strings"
 	"sync"
 	"time"
 
 	"SnmpLens/internal/team"
 	"SnmpLens/pkg/datadir"
+	"SnmpLens/pkg/netaddr"
 )
 
 // The certificate a server shows. It makes its own the first time, which a person
@@ -131,12 +133,24 @@ func (c *certificate) make() error {
 	return datadir.Write(c.cert, pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: der}))
 }
 
-// Answers says whether this server is what answers at an address, by the certificate it
-// shows: another program may have the port.
-func (p Place) Answers(ctx context.Context, address string) error {
+// Answers says where this server listens and until when its certificate is good, or why it
+// does not answer there: what does is known by that certificate, since another program may
+// have the port.
+func (p Place) Answers(ctx context.Context) (at string, until time.Time, err error) {
 	c := p.certificate()
 	if err := c.read(); err != nil {
-		return err
+		return "", until, err
 	}
-	return team.Server{Address: address, Trust: c.kept.Certificate[0]}.Reach(ctx)
+	shown, err := x509.ParseCertificate(c.kept.Certificate[0])
+	if err != nil {
+		return "", until, err
+	}
+	said, err := os.ReadFile(filepath.Join(p.Dir, ListenFile))
+	if err != nil {
+		return "", until, err
+	}
+	if at, err = netaddr.Nearest(strings.TrimSpace(string(said))); err != nil {
+		return "", until, err
+	}
+	return at, shown.NotAfter, team.Server{Address: at, Trust: shown.Raw}.Reach(ctx)
 }

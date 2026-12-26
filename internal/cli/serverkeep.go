@@ -19,7 +19,6 @@ import (
 	"SnmpLens/internal/server"
 	"SnmpLens/internal/sysvc"
 	"SnmpLens/pkg/database"
-	"SnmpLens/pkg/datadir"
 )
 
 // The commands on what a server keeps: its database, the key of its identifiers and its
@@ -196,11 +195,8 @@ func (c *serverCommand) keyForget(string) error {
 }
 
 func (c *serverCommand) keySeal(string) error {
-	tpm, err := sysvc.SealServerKey(server.KeyCredential, server.KeyBeforeCredential, server.NewKeyFile(), c.listen, func(address string) error {
-		ctx, cancel := context.WithTimeout(context.Background(), answersWithin)
-		defer cancel()
-		return server.Place{Dir: sysvc.ServerDir()}.Answers(ctx, address)
-	}, server.SecretsKeyFile, server.SecretsKeyFile+".old")
+	tpm, err := sysvc.SealServerKey(server.KeyCredential, server.KeyBeforeCredential, server.NewKeyFile(), serviceAnswers,
+		server.SecretsKeyFile, server.SecretsKeyFile+".old")
 	if err != nil {
 		return err
 	}
@@ -264,7 +260,7 @@ func (c *serverCommand) backup(file string) (failed error) {
 		}()
 		to, said = f, c.out
 	}
-	if err := datadir.ActAsOwner(p.Dir); err != nil {
+	if err := asOwner(p.Dir); err != nil {
 		return err
 	}
 	ctx, stop := interruptible()
@@ -292,7 +288,7 @@ func (c *serverCommand) restore(file string) error {
 		return err
 	}
 	defer from.Close()
-	if err := datadir.ActAsOwner(p.Dir); err != nil {
+	if err := asOwner(p.Dir); err != nil {
 		return err
 	}
 	return c.restored(p, from)

@@ -7,7 +7,7 @@ func ServerDir() string { return "" }
 
 // InstallServer is refused: the server is a service on Linux alone, and runs in the
 // foreground elsewhere.
-func InstallServer(string, string, []string, func(string) error, func(string) error) error {
+func InstallServer(string, string, []string, func(string) error, func() error) error {
 	return ErrServerByHand
 }
 
@@ -18,6 +18,6 @@ func UninstallServer(bool, []string) error { return ErrServerByHand }
 func ServerCredentials([]string) (map[string][]byte, error) { return nil, nil }
 
 // SealServerKey is refused: see InstallServer.
-func SealServerKey(string, string, []byte, string, func(string) error, ...string) (bool, error) {
+func SealServerKey(string, string, []byte, func() error, ...string) (bool, error) {
 	return false, ErrServerByHand
 }

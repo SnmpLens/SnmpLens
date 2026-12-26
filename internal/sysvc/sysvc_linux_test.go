@@ -42,8 +42,7 @@ func TestTheUnitHoldsOnlyWhatItNeeds(t *testing.T) {
 	}
 }
 
-// The server's unit takes from systemd what it has for it, and says where the server listens
-// in a way that systemd gives back.
+// The server's unit takes from systemd what it has for it, and says where the server listens.
 func TestTheServersUnit(t *testing.T) {
 	unit := serverUnitFile("/opt/snmplens", "[::1]:7161", []string{"the-key", "the-address"})
 	for _, want := range []string{
@@ -56,15 +55,6 @@ func TestTheServersUnit(t *testing.T) {
 	}
 	if strings.Contains(unitFile("/opt/snmplens"), "Credential") {
 		t.Error("the system service is given credentials")
-	}
-	for show, want := range map[string]string{
-		"ExecStart={ path=/opt/snmplens ; argv[]=/opt/snmplens server --data-dir /var/lib/snmplens-server --listen [::1]:7161 ; ignore_errors=no ; pid=1 }\n": "[::1]:7161",
-		"ExecStart={ path=/opt/snmplens ; argv[]=/opt/snmplens server --listen :7161 ; ignore_errors=no }":                                                    ":7161",
-		"ExecStart={ path=/opt/snmplens ; argv[]=/opt/snmplens server ; ignore_errors=no }":                                                                   "",
-	} {
-		if got := listenOf(show); got != want {
-			t.Errorf("%s listens on %q", show, got)
-		}
 	}
 }
 

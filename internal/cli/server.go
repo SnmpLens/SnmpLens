@@ -51,6 +51,8 @@ Usage:
   SnmpLens server uninstall [--purge]
                                      remove the service; --purge deletes all
                                      that it keeps as well
+  SnmpLens server check              say whether it answers, and until when its
+                                     certificate is good
   SnmpLens server user list          say who has an account
   SnmpLens server user add NAME [--role reader|operator|admin] [--write] [--mibs]
                                      give an account: a reader unless told.
@@ -152,6 +154,7 @@ var serverCommands = map[string]struct {
 	"":              {[]string{"listen", "demo", "password-stdin"}, "", (*serverCommand).serve},
 	"install":       {[]string{"listen", "restore", "password-stdin"}, "", (*serverCommand).install},
 	"uninstall":     {[]string{"purge"}, "", (*serverCommand).uninstall},
+	"check":         {nil, "", (*serverCommand).check},
 	"fingerprint":   {nil, "", (*serverCommand).fingerprint},
 	"user list":     {nil, "", withPeople((*serverCommand).userList)},
 	"user add":      {[]string{"role", "write", "mibs", "password-stdin"}, anAccount, withPeople((*serverCommand).userAdd)},
@@ -270,6 +273,9 @@ func (c *serverCommand) do(args []string) error {
 	if wrong != nil {
 		return wrong
 	}
+	for _, v := range misnamed(os.Environ()) {
+		fmt.Fprintf(c.errs, "SnmpLens: %s is in the environment and means nothing to a server; SnmpLens server --help lists what does\n", v)
+	}
 	if name != "" {
 		log.SetOutput(io.Discard) // a command says what it does, and what goes wrong
 	}
@@ -303,8 +309,8 @@ const (
 var variables = []string{envDir, envListen, envDatabase, envDatabasePassword, envKey, envCertificate, envCertificateKey, envPassword, envPassphrase}
 
 // linked are the variables Kubernetes gives every container about its services, one of
-// which may be called snmplens.
-var linked = regexp.MustCompile(`^SNMPLENS_(.*_)?(SERVICE|PORT)(_|$)`)
+// which may be called snmplens, and those of this repository's tests.
+var linked = regexp.MustCompile(`^SNMPLENS_(TEST_|(.*_)?(SERVICE|PORT)(_|$))`)
 
 // misnamed are the variables of an environment that look like a server's and are none: one
 // typed wrong is a server that begins again beside the one there is.
@@ -325,7 +331,19 @@ func (c *serverCommand) place() (server.Place, error) {
 	if err != nil {
 		return p, err
 	}
-	return p, datadir.ActAsOwner(p.Dir)
+	return p, asOwner(p.Dir)
+}
+
+// asOwner has the rest of this command run as whoever a server's directory belongs to, and
+// makes one that is not there.
+func asOwner(dir string) error {
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		return err
+	}
+	if err := datadir.ActAsOwner(dir); err != nil {
+		return err
+	}
+	return datadir.Writable(dir)
 }
 
 // where is that place: the directory named, else that of the service this computer runs,
@@ -361,7 +379,7 @@ func (c *serverCommand) where() (p server.Place, err error) {
 			return p, err
 		}
 	}
-	return p, os.MkdirAll(dir, 0o700)
+	return p, nil
 }
 
 // secretIn is what a file holds, on one line.
@@ -416,9 +434,6 @@ func (c *serverCommand) serve(string) error {
 	if os.Getenv("JOURNAL_STREAM") != "" {
 		log.SetFlags(0) // systemd dates each line
 	}
-	for _, name := range misnamed(os.Environ()) {
-		log.Printf("server: %s is in the environment and means nothing to a server (SnmpLens server --help lists what does)", name)
-	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 	s, err := server.Start(o)
@@ -455,7 +470,7 @@ func (c *serverCommand) somebody(p server.Place) error {
 		return fmt.Errorf("%s holds nobody, and the server of %s works from %s: copy that one over with SnmpLens server database use, or name another directory", book.db, p.Dir, behind)
 	}
 	if err = c.firstAccount(book); errors.Is(err, errNobodyReads) {
-		return fmt.Errorf("%w: SnmpLens server user add NAME --role admin --data-dir %s gives the first", server.ErrNobody, p.Dir)
+		return fmt.Errorf("%w: SnmpLens server user add NAME --role admin --data-dir %s gives the first, as does a password in the file %s names", server.ErrNobody, p.Dir, envPassword)
 	}
 	return err
 }
@@ -531,11 +546,7 @@ func (c *serverCommand) install(string) error {
 		}
 		print, err = p.Fingerprint()
 		return err
-	}, func(address string) error {
-		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-		defer cancel()
-		return server.Place{Dir: sysvc.ServerDir()}.Answers(ctx, address)
-	})
+	}, serviceAnswers)
 	if err != nil {
 		return err
 	}
@@ -543,6 +554,39 @@ func (c *serverCommand) install(string) error {
 	if print != "" {
 		fmt.Fprintf(c.out, "The fingerprint of its certificate: %s\n", print)
 	}
+	return nil
+}
+
+// serviceAnswers says whether the server this computer runs as a service does.
+func serviceAnswers() error {
+	_, _, err := answers(server.Place{Dir: sysvc.ServerDir()})
+	return err
+}
+
+func answers(p server.Place) (at string, until time.Time, err error) {
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	return p.Answers(ctx)
+}
+
+// check is "SnmpLens server check": a container asks it now and then, and whoever watches
+// over a server may.
+func (c *serverCommand) check(string) error {
+	p, err := c.where()
+	if err != nil {
+		return err
+	}
+	if _, err := os.Stat(p.Dir); err != nil {
+		return err
+	}
+	if err := datadir.ActAsOwner(p.Dir); err != nil {
+		return err
+	}
+	at, until, err := answers(p)
+	if err != nil {
+		return err
+	}
+	fmt.Fprintf(c.out, "The server answers on %s, and its certificate is good until %s.\n", at, until.Local().Format(time.DateOnly))
 	return nil
 }
 

@@ -8,7 +8,9 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
+	"time"
 
 	"SnmpLens/internal/accounts"
 	"SnmpLens/internal/app"
@@ -168,6 +170,46 @@ func TestAccountsAreKeptFromTheCommandLine(t *testing.T) {
 	}
 }
 
+// A container is told whether its server answers, and until when it can: one that stopped,
+// or whose directory is another's, is not well.
+func TestAServerSaysThatItAnswers(t *testing.T) {
+	dir := withAlice(t)
+	s, err := server.Start(server.Options{Place: server.Place{Dir: dir}, Listen: "127.0.0.1:0", App: files})
+	if err != nil {
+		t.Fatal(err)
+	}
+	stop := sync.OnceFunc(s.Stop)
+	defer stop()
+	at := s.Addr().String()
+	until := time.Now().AddDate(10, 0, 0).Format(time.DateOnly)
+	if code, out, errs := command("", false, "check", "--data-dir", dir); code != 0 || errs != "" || !strings.Contains(out, "answers on "+at) || !strings.Contains(out, until) {
+		t.Errorf("it is well: %d, %q, %q", code, out, errs)
+	}
+	if err := os.WriteFile(filepath.Join(dir, server.ListenFile), []byte(strings.Replace(at, "127.0.0.1", "0.0.0.0", 1)), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv(envDir, dir)
+	if code, out, errs := command("", false, "check"); code != 0 || !strings.Contains(out, "answers on localhost:") {
+		t.Errorf("one that listens on every address, named by its environment: %d, %q, %q", code, out, errs)
+	}
+	other, nowhere := t.TempDir(), filepath.Join(t.TempDir(), "nowhere")
+	for _, d := range []string{other, nowhere} {
+		if code, out, errs := command("", false, "check", "--data-dir", d); code != 1 || out != "" || errs == "" {
+			t.Errorf("another directory: %d, %q, %q", code, out, errs)
+		}
+	}
+	if left, _ := os.ReadDir(other); len(left) > 0 {
+		t.Errorf("asking wrote something: %v", left)
+	}
+	if notThere(nowhere) == nil {
+		t.Error("asking made the directory")
+	}
+	stop()
+	if code, out, errs := command("", false, "check", "--data-dir", dir); code != 1 || out != "" || errs == "" {
+		t.Errorf("once stopped: %d, %q, %q", code, out, errs)
+	}
+}
+
 func TestAServerCommandNobodyCanReadIsRefused(t *testing.T) {
 	dir := t.TempDir()
 	for _, args := range [][]string{
@@ -217,6 +259,10 @@ func TestAVariableTypedWrongIsFound(t *testing.T) {
 		"SNMPLENS_SERVICE_HOST=10.0.0.1", "SNMPLENS_DATABASE_PORT_5432_TCP=x", "SNMPLENS_KEY=secret=x", "SNMPLENS_PORTS=1"})
 	if want := []string{"SNMPLENS_DATABSE", "SNMPLENS_KEY", "SNMPLENS_PORTS"}; !slices.Equal(got, want) {
 		t.Errorf("found %v, not %v", got, want)
+	}
+	t.Setenv("SNMPLENS_DATABSE", "postgres://elsewhere")
+	if code, _, errs := command("", false, "user", "list", "--data-dir", t.TempDir()); code != 0 || !strings.Contains(errs, "SNMPLENS_DATABSE is in the environment") {
+		t.Errorf("a command says nothing of it: %d, %q", code, errs)
 	}
 	_, help, _ := command("", false, "--help")
 	for _, name := range variables {

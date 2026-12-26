@@ -4,6 +4,9 @@ build/bin/
 *.exe
 *.syso
 
+# What build/docker/compose.yaml has somebody make beside it: a key and passwords.
+/build/docker/secrets/
+
 # Frontend build & deps
 frontend/dist/
 frontend/node_modules/

@@ -426,6 +426,105 @@ jobs:
             ${{ steps.gopaths.outputs.mod }}
           key: ${{ steps.gocache.outputs.cache-primary-key }}
 
+  # The server for a team (design/server.md) on PostgreSQL. The jobs above run
+  # the very same tests on SQLite, the one database of a SnmpLens that has a
+  # window: a statement one of the two takes, the other may refuse, and what one
+  # serialises, the other runs side by side. The oldest version a server accepts
+  # and the newest there is, each at its latest patch: these images hold no
+  # secret and publish nothing, so they are named by version and not by digest.
+  postgresql:
+    name: Server on PostgreSQL ${{ matrix.version }}
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        version: ['14', '18']
+    services:
+      database:
+        image: postgres:${{ matrix.version }}-alpine
+        env:
+          POSTGRES_USER: snmplens
+          POSTGRES_PASSWORD: test
+        ports: ['127.0.0.1:5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U snmplens"
+          --health-interval 2s
+          --health-timeout 5s
+          --health-retries 30
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Setup Go
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          cache: false
+
+      # This job's own Go caches; the build job says why. The two versions run
+      # the same tests, so they share one.
+      - name: Locate the Go caches
+        id: gopaths
+        shell: bash
+        run: |
+          echo "build=$(go env GOCACHE)" >> "$GITHUB_OUTPUT"
+          echo "mod=$(go env GOMODCACHE)" >> "$GITHUB_OUTPUT"
+
+      - name: Restore the Go caches
+        id: gocache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ${{ steps.gopaths.outputs.build }}
+            ${{ steps.gopaths.outputs.mod }}
+          key: go-${{ runner.os }}-${{ github.job }}-${{ hashFiles('go.sum') }}-${{ github.sha }}
+          restore-keys: |
+            go-${{ runner.os }}-${{ github.job }}-${{ hashFiles('go.sum') }}-
+            go-${{ runner.os }}-${{ github.job }}-
+
+      # Every package whose tests ask for a database of their own, found by that
+      # and not listed: the one that comes to have some is run here with nothing
+      # to write. None of them needs GTK or a graphics driver.
+      - name: Test
+        env:
+          SNMPLENS_TEST_POSTGRES: postgres://snmplens:test@127.0.0.1:5432/snmplens?sslmode=disable
+        run: |
+          asks='{{if eq . "SnmpLens/pkg/database/dbtest"}}{{$.ImportPath}}{{"\n"}}{{end}}'
+          packages=$(go list -f "{{range .TestImports}}$asks{{end}}{{range .XTestImports}}$asks{{end}}" ./internal/... ./pkg/... | sort -u)
+          echo "$packages"
+          grep -qx SnmpLens/pkg/database <<< "$packages"
+          go test -race -count=1 $packages
+
+      - name: Save the Go caches
+        if: always() && github.event_name != 'pull_request' && matrix.version == '18'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ${{ steps.gopaths.outputs.build }}
+            ${{ steps.gopaths.outputs.mod }}
+          key: ${{ steps.gocache.outputs.cache-primary-key }}
+
+  # The server's container, as the head of build/docker/compose.yaml says to use
+  # it: built, started beside its database until Docker finds it healthy, backed
+  # up while it runs, stopped, and another one made of the backup. Nothing is
+  # published. And built for the other architecture people have, which has
+  # nothing to run it here.
+  container:
+    name: Server in a container
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Build it, run it, back it up and bring it back
+        run: tools/composecheck.sh
+
+      - name: Build it for arm64
+        run: docker buildx build --platform linux/arm64 -f build/docker/Dockerfile .
+
   # Blocks a pull request that introduces a dependency carrying a known
   # advisory. govulncheck cannot do this: it reports on what is already merged.
   dependency-review:

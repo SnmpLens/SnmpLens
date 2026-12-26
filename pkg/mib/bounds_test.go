@@ -88,7 +88,7 @@ func TestRepairsCostWhatTheFileIsLong(t *testing.T) {
 		}
 		// A column of what is read is brought back to the one in the file.
 		last := r.Fixes[len(r.Fixes)-1]
-		if got := []rune(text)[last.Column-1]; last.Line != 1 || strings.IndexRune(`"\R`, got) < 0 {
+		if got := []rune(text)[last.Column-1]; last.Line != 1 || !strings.ContainsRune(`"\R`, got) {
 			t.Errorf("%s: the last is said at column %d, a %q", what, last.Column, got)
 		}
 		end := len([]rune(r.Text))

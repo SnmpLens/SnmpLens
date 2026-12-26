@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"math"
 	"net"
 	"slices"
 	"strings"
@@ -489,18 +490,20 @@ func TestAConnectionEndsOnceWhatWasAskedIsAnswered(t *testing.T) {
 // login in the same packet is not lost.
 func TestAFrameIsALine(t *testing.T) {
 	long := strings.Repeat("x", 1<<20)
-	in := newFrames(iotest.HalfReader(strings.NewReader(`{"id":1}`+"\n"+`{"id":2,"method":"`+long+`"}`+"\n"+`{"id":3}`+"\n"+`{"id":4}`)), maxFrame)
-	for want := range uint64(4) {
-		f, err := in.next()
-		if err != nil || f.ID != want+1 || want == 1 && f.Method != long {
-			t.Fatalf("frame %d: %d, %v", want+1, f.ID, err)
+	for _, most := range []int{maxFrame, math.MaxInt} {
+		in := newFrames(iotest.HalfReader(strings.NewReader(`{"id":1}`+"\n"+`{"id":2,"method":"`+long+`"}`+"\n"+`{"id":3}`+"\n"+`{"id":4}`)), most)
+		for want := range uint64(4) {
+			f, err := in.next()
+			if err != nil || f.ID != want+1 || want == 1 && f.Method != long {
+				t.Fatalf("frame %d: %d, %v", want+1, f.ID, err)
+			}
 		}
-	}
-	if len(in.room) != frameRoom {
-		t.Errorf("%d bytes are kept", len(in.room))
-	}
-	if _, err := in.next(); !errors.Is(err, io.EOF) {
-		t.Errorf("at the end: %v", err)
+		if len(in.room) != frameRoom {
+			t.Errorf("%d bytes are kept", len(in.room))
+		}
+		if _, err := in.next(); !errors.Is(err, io.EOF) {
+			t.Errorf("at the end: %v", err)
+		}
 	}
 	for text, want := range map[string]error{
 		`[{"a":[1,2]},"[,[,[,"]`:  nil,
@@ -512,7 +515,7 @@ func TestAFrameIsALine(t *testing.T) {
 			t.Errorf("%.20s: %v", text, err)
 		}
 	}
-	in = newFrames(strings.NewReader(`{"id":1,"params":[`+strings.Repeat("1,", 1000)+`1]}`+"\n"+`{"id":2,"params":[["`+strings.Repeat(`","`, 1000)+`"]]}`), maxFrame)
+	in := newFrames(strings.NewReader(`{"id":1,"params":[`+strings.Repeat("1,", 1000)+`1]}`+"\n"+`{"id":2,"params":[["`+strings.Repeat(`","`, 1000)+`"]]}`), maxFrame)
 	in.asks = true
 	if _, err := in.next(); !errors.Is(err, errMany) {
 		t.Errorf("a thousand parameters: %v", err)

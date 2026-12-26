@@ -320,7 +320,9 @@ func (f *frames) line() ([]byte, error) {
 		}
 		if len(f.has) == cap(f.has) || seen == 0 {
 			if seen > 0 || f.room == nil {
-				f.room = make([]byte, max(frameRoom, min(2*seen, f.most+frameRoom)))
+				// What a window reads of its own service is held to nothing: most and more
+				// is then past what an int holds.
+				f.room = make([]byte, max(frameRoom, min(2*seen, max(f.most, f.most+frameRoom))))
 			}
 			f.has = f.room[:copy(f.room, f.has)]
 		}

@@ -26,8 +26,9 @@ type eventsSource interface {
 	EventsAckAll(filter events.Filter) error
 	EventsDelete(ids []string) error
 	EventsClear() error
-	// TakeEvents has whoever is here see to them, on a server, or nobody.
-	TakeEvents(ids []string, mine bool) error
+	// TakeEvents has whoever is here see to those of them that held still has, on a
+	// server, or nobody, and gives how many.
+	TakeEvents(ids []string, held string, mine bool) (int, error)
 }
 
 // The journal's vocabulary as EventsPanel.svelte lists it, each with the key
@@ -434,6 +435,10 @@ func (u *ui) takeEvents(ids []string, mine bool) {
 	}
 	p := &u.events
 	was := u.listed(ids)
+	held := map[string][]string{} // by whom, as they are shown
+	for _, e := range was {
+		held[e.TakenBy] = append(held[e.TakenBy], e.ID)
+	}
 	by, at := "", ""
 	if mine {
 		by, at = u.team.now.Name, time.Now().UTC().Format(time.RFC3339)
@@ -443,7 +448,21 @@ func (u *ui) takeEvents(ids []string, mine bool) {
 			e.TakenBy, e.TakenAt = by, at
 		}
 	}
-	u.journal(func(s eventsSource) error { return s.TakeEvents(ids, mine) }, false, was...)
+	u.journal(func(s eventsSource) error {
+		n := 0
+		for by, ids := range held {
+			done, err := s.TakeEvents(ids, by, mine)
+			if err != nil {
+				return err
+			}
+			n += done
+		}
+		if n < len(was) {
+			u.m.tell(message{key: "native.taken.tooLate"}, kit.StateWarn)
+			u.m.onEvent("event:changed")
+		}
+		return nil
+	}, false, was...)
 }
 
 // deleteEvents removes events from the journal, and from the list at once.

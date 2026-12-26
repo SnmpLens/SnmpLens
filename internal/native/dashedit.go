@@ -3,6 +3,7 @@ package native
 import (
 	"cmp"
 	"crypto/rand"
+	"errors"
 	"fmt"
 	"image"
 	"slices"
@@ -82,6 +83,9 @@ type boardDraft struct {
 	undo, redo                 barButton
 	saving                     bool
 	problem                    string
+	// others are the devices somebody else put in the dashboard meanwhile, which are
+	// not in this one (catchUp).
+	others []storage.Session
 }
 
 // draftStep is one state of the widgets: the same list for every device, each
@@ -397,8 +401,74 @@ func boardWas(s storage.Session) engine.Board {
 	b := engine.Board{Name: s.Name, IntervalMs: s.IntervalMs, Calcs: s.Calcs}
 	if s.Preset != nil {
 		b.Name, b.Widgets, b.Shared = cmpOr(s.Preset.Name, s.Name), present(s.Preset.Widgets), s.Preset.Board
+		b.Rev = s.Preset.Rev
 	}
 	return b
+}
+
+// overtaken is what became of a dashboard since it was opened.
+type overtaken struct {
+	is, gone bool
+	by       string // who has saved it, on a server
+}
+
+func (d *boardDraft) overtaken(now []storage.Session) overtaken { return overtakenBy(d.sessions, now) }
+
+// overtakenBy compares its sessions with what they are now.
+func overtakenBy(was, now []storage.Session) (o overtaken) {
+	for _, s := range was {
+		if isNewBoard(s.ID) {
+			continue
+		}
+		i := slices.IndexFunc(now, func(n storage.Session) bool { return n.ID == s.ID })
+		switch {
+		case i < 0:
+			o.is, o.gone = true, true
+		case revOf(now[i]) != revOf(s):
+			o.is, o.by = true, now[i].Preset.By
+		}
+	}
+	return o
+}
+
+func revOf(s storage.Session) int {
+	if s.Preset == nil {
+		return 0
+	}
+	return s.Preset.Rev
+}
+
+// overtakenSaid says it.
+func (u *ui) overtakenSaid(o overtaken) string {
+	switch {
+	case o.gone:
+		return u.tr.T("native.dash.goneMeanwhile")
+	case o.by == "" || o.by == u.team.now.Name:
+		return u.tr.T("native.dash.savedElsewhere")
+	}
+	return u.tr.T("native.dash.savedBy", "name", u.person(o.by))
+}
+
+// catchUp has the draft be of the dashboard as it is now, whatever became of it: saved,
+// it takes its place. A session that was deleted is made again.
+func (d *boardDraft) catchUp(now []storage.Session) {
+	d.sessions, d.others = slices.Clone(d.sessions), nil
+	for k, s := range d.sessions {
+		if isNewBoard(s.ID) {
+			continue
+		}
+		if i := slices.IndexFunc(now, func(n storage.Session) bool { return n.ID == s.ID }); i >= 0 {
+			d.sessions[k] = now[i]
+		} else {
+			d.sessions[k].ID = newBoardID + " " + s.ID
+		}
+	}
+	for _, s := range now {
+		if s.Preset.Board != "" && s.Preset.Board == d.shared && !slices.ContainsFunc(d.sessions, func(o storage.Session) bool { return o.ID == s.ID }) {
+			d.others = append(d.others, s)
+		}
+	}
+	d.rev++
 }
 
 // present are the widgets a device has of those lined up.
@@ -518,8 +588,12 @@ func (u *ui) draftUpdate(gtx C, f frame) bool {
 	was := d.rev
 	d.cadence.Update(gtx, len(d.cadences))
 	submitted(gtx, &d.name)
-	if d.save.Clicked(gtx) {
-		u.saveDraft()
+	if d.save.Clicked(gtx) && !d.saving {
+		if d.overtaken(f.sessions).is {
+			p.asking = &boardQuestion{of: askOver}
+		} else {
+			u.saveDraft()
+		}
 	}
 	if d.cancel.Clicked(gtx) && !d.saving {
 		u.leaveDraft()
@@ -877,6 +951,12 @@ func (u *ui) draftBar(gtx C, f frame) D {
 			said, col = p, c.Bad
 		}
 		about := u.targetsShown(d.devices())
+		meanwhile := func(C) D { return D{} }
+		if o := d.overtaken(f.sessions); o.is && !d.saving {
+			meanwhile = func(gtx C) D {
+				return layout.Inset{Top: 3}.Layout(gtx, th.Label(12, c.Warn, u.overtakenSaid(o)).Wrapped(2).Layout)
+			}
+		}
 		return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
 			layout.Rigid(func(gtx C) D {
 				return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
@@ -896,6 +976,7 @@ func (u *ui) draftBar(gtx C, f frame) D {
 				line := tr.T("preset.summaryLine", "widgets", detail.Cost.Widgets, "oids", detail.Cost.OIDs, "cadence", cadence(d.interval()))
 				return layout.Inset{Top: 6}.Layout(gtx, th.Label(12, c.Text, about+" · "+line).Layout)
 			}),
+			layout.Rigid(meanwhile),
 			layout.Rigid(func(gtx C) D {
 				return layout.Inset{Top: 3, Bottom: 2}.Layout(gtx, th.Label(12, col, said).Wrapped(2).Layout)
 			}),
@@ -926,26 +1007,37 @@ func setBoards(src windowSource, changes []boardChange) (done []storage.Session,
 	for i, c := range changes {
 		s, err := src.SetBoard(c.id, c.to)
 		if err != nil {
-			return putBack(src, changes[:i]), err
+			return putBack(src, done, changes[:i]), err
 		}
 		done = append(done, s)
 	}
 	return done, nil
 }
 
-func putBack(src windowSource, changes []boardChange) (done []storage.Session) {
-	for _, c := range changes {
+// putBack has the dashboards be what they were, done being what they became.
+func putBack(src windowSource, done []storage.Session, changes []boardChange) []storage.Session {
+	for i, c := range changes {
+		c.was.Rev = revOf(done[i])
 		if s, err := src.SetBoard(c.id, c.was); err == nil {
-			done = append(done, s)
+			done[i] = s
 		}
 	}
 	return done
+}
+
+// readAgain reads the sessions again when what was to be saved is not what there is any
+// more: what somebody did meanwhile is then on the page.
+func (u *ui) readAgain(err error) {
+	if errors.Is(err, engine.ErrOvertaken) || errors.Is(err, engine.ErrGone) {
+		_ = u.m.reload(false)
+	}
 }
 
 func (u *ui) writeBoards(changes []boardChange, then func(error)) {
 	src := u.app
 	go func() {
 		done, err := setBoards(src, changes)
+		u.readAgain(err)
 		u.m.post(func() {
 			for _, s := range done {
 				u.m.putSession(s)
@@ -987,6 +1079,10 @@ func (u *ui) saveDraft() {
 			}
 		}
 	}
+	for _, s := range d.others {
+		was := boardWas(s)
+		changes = append(changes, boardChange{s.ID, alone(was), was})
+	}
 	sel := sharedPrefix + d.shared
 	if len(staying) == 1 || !d.open {
 		sel = d.key
@@ -1013,7 +1109,7 @@ func (u *ui) saveDraft() {
 					_ = src.MonitorStop(id)
 					_ = src.MonitorDeleteSession(id)
 				}
-				done = putBack(src, changes)
+				done = putBack(src, done, changes)
 				break
 			}
 			made = append(made, s.ID)
@@ -1032,6 +1128,7 @@ func (u *ui) saveDraft() {
 				}
 			}
 		}
+		u.readAgain(err)
 		u.m.post(func() {
 			d.saving = false
 			if err != nil || len(made)+len(leaving) == 0 {
@@ -1040,6 +1137,15 @@ func (u *ui) saveDraft() {
 				}
 			}
 			if err != nil {
+				for _, s := range done { // put back, they are another writing of what they were
+					if k := slices.IndexFunc(d.sessions, func(o storage.Session) bool { return o.ID == s.ID }); k >= 0 {
+						d.sessions[k] = s
+					}
+				}
+				if errors.Is(err, engine.ErrOvertaken) || errors.Is(err, engine.ErrGone) {
+					u.dash.asking = &boardQuestion{of: askOver}
+					return
+				}
 				d.problem = u.reason(err)
 				return
 			}

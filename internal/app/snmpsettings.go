@@ -33,28 +33,28 @@ const (
 // or an SNMPv3 user, with the version it is spoken in.
 type CredentialProfile struct {
 	// ID is "" for a profile not saved yet; saving gives it one.
-	ID        string
-	Name      string
-	Version   string
-	Community string
-	V3        V3Block
+	ID        string  `json:"id"`
+	Name      string  `json:"name"`
+	Version   string  `json:"version"`
+	Community string  `json:"community"`
+	V3        V3Block `json:"v3"`
 	// AcceptTraps is whether the trap listener hears this v3 user.
-	AcceptTraps bool
+	AcceptTraps bool `json:"acceptTraps"`
 }
 
 // SnmpIdentifiers is what the SNMP section edits, opened.
 type SnmpIdentifiers struct {
 	// Community and V3 are the default identifiers, which every target
 	// without a profile or overrides of its own is asked with.
-	Community string
-	V3        V3Block
+	Community string  `json:"community"`
+	V3        V3Block `json:"v3"`
 	// AcceptDefaultUser is whether the trap listener hears the default v3
 	// user.
-	AcceptDefaultUser bool
-	Profiles          []CredentialProfile
+	AcceptDefaultUser bool                `json:"acceptDefaultUser"`
+	Profiles          []CredentialProfile `json:"profiles"`
 	// Assigned is the profile each target is given, by address; a profile
 	// not saved yet is named by its index in Profiles, as "#2".
-	Assigned map[string]string
+	Assigned map[string]string `json:"assigned"`
 }
 
 // ProfileProblem is one thing wrong with a profile, or worth knowing about
@@ -298,6 +298,15 @@ func (s secretSlots) values() []string {
 	return out
 }
 
+// at are where they are.
+func (s secretSlots) at() []*string {
+	out := make([]*string, len(s))
+	for i, p := range s {
+		out[i] = p.at
+	}
+	return out
+}
+
 func (s secretSlots) put(values []string) {
 	for i, p := range s {
 		*p.at = values[i]
@@ -383,14 +392,10 @@ func (a *App) saveSnmpIdentifiers(next SnmpIdentifiers) (SnmpSaved, error) {
 	if err := a.openIdentifiers(&before); err != nil {
 		return SnmpSaved{}, err
 	}
+	next = next.identified()
 	saved := next
 	saved.Profiles = nil
-	newIDs := map[string]string{}
-	for i, p := range next.Profiles {
-		if p.ID == "" {
-			p.ID = NewProfileID(append(slices.Clone(saved.Profiles), next.Profiles...))
-			newIDs[fmt.Sprintf("#%d", i)] = p.ID
-		}
+	for _, p := range next.Profiles {
 		if !profileID.MatchString(p.ID) || slices.ContainsFunc(saved.Profiles, func(o CredentialProfile) bool { return o.ID == p.ID }) {
 			return SnmpSaved{}, fmt.Errorf("%w: %q is not an id a profile can have", ErrProfileInvalid, p.ID)
 		}
@@ -406,9 +411,6 @@ func (a *App) saveSnmpIdentifiers(next SnmpIdentifiers) (SnmpSaved, error) {
 	}
 	assigned := map[string]string{}
 	for address, id := range next.Assigned {
-		if real, ok := newIDs[id]; ok {
-			id = real
-		}
 		if slices.ContainsFunc(saved.Profiles, func(p CredentialProfile) bool { return p.ID == id }) {
 			assigned[address] = id
 		}

@@ -20,12 +20,14 @@ import (
 
 // fakeSnmp is the identifiers as the SNMP section reads and writes them.
 type fakeSnmp struct {
-	snmpMu    sync.Mutex
-	ids       app.SnmpIdentifiers
-	locked    error
-	keyState  app.SettingsKeyState
-	written   []app.SnmpIdentifiers
-	withAsked []string
+	snmpMu   sync.Mutex
+	ids      app.SnmpIdentifiers
+	locked   error
+	keyState app.SettingsKeyState
+	written  []app.SnmpIdentifiers
+	// writtenOver is what each was said to have been.
+	writtenOver []app.SnmpIdentifiers
+	withAsked   []string
 }
 
 func (f *fakeSnmp) SnmpIdentifiers() (app.SnmpIdentifiers, error) {
@@ -34,9 +36,10 @@ func (f *fakeSnmp) SnmpIdentifiers() (app.SnmpIdentifiers, error) {
 	return f.ids, f.locked
 }
 
-func (f *fakeSnmp) SaveSnmpIdentifiers(ids app.SnmpIdentifiers) (app.SnmpSaved, error) {
+func (f *fakeSnmp) SaveSnmpIdentifiers(was, ids app.SnmpIdentifiers) (app.SnmpSaved, error) {
 	f.snmpMu.Lock()
 	defer f.snmpMu.Unlock()
+	f.writtenOver = append(f.writtenOver, was)
 	f.written = append(f.written, ids)
 	f.ids = ids
 	return app.SnmpSaved{SessionsUpdated: 2, Trap: snmp.TrapListenerInfo{Users: 1, Restarted: true}}, nil

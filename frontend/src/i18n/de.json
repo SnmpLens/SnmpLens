@@ -3016,7 +3016,16 @@
       "leftBoard": "{device} hat auf diesem Dashboard kein Widget mehr. Was es zeigte, bleibt als eigenes, angehaltenes Dashboard mit seinem Verlauf erhalten.",
       "keepShared": "Eine Vorlage gilt für jeweils ein Gerät: Dieses Dashboard umfasst mehrere.",
       "deviceHint": "Weitere Geräte können später mit den Widgets hinzukommen.",
-      "rowsReadOf": "{count, plural, one {# Zeile} other {# Zeilen}} auf {device}. Jedes andere Gerät hat seine eigenen."
+      "rowsReadOf": "{count, plural, one {# Zeile} other {# Zeilen}} auf {device}. Jedes andere Gerät hat seine eigenen.",
+      "goneMeanwhile": "Dieses Dashboard wurde gelöscht, seit Sie es geöffnet haben.",
+      "savedElsewhere": "Dieses Dashboard wurde anderswo gespeichert, seit Sie es geöffnet haben.",
+      "savedBy": "{name} hat dieses Dashboard gespeichert, seit Sie es geöffnet haben.",
+      "overTitle": "Überschreiben?",
+      "overSaid": "Ihres tritt an seine Stelle. Um das Gespeicherte zu behalten, verlassen Sie Ihres, ohne es zu speichern.",
+      "overYes": "Meines speichern",
+      "againTitle": "Neu anlegen?",
+      "againSaid": "Dieses Dashboard wurde gelöscht, seit Sie es geöffnet haben. Beim Speichern wird es neu angelegt, ohne die Messwerte, die es hatte.",
+      "openAgain": "Dieses Widget ist nicht mehr das, was Sie geöffnet haben: schließen und erneut öffnen."
     },
     "map": {
       "first": "Netzwerk",
@@ -3894,7 +3903,9 @@
         "noName": "Kein Computer hat diesen Namen",
         "notListening": "Der Computer ist da, aber auf diesem Port lauscht kein Server",
         "silent": "Unter dieser Adresse antwortet nichts",
-        "notServer": "Was unter dieser Adresse antwortet, ist kein SnmpLens-Server"
+        "notServer": "Was unter dieser Adresse antwortet, ist kein SnmpLens-Server",
+        "gone": "Das wurde gelöscht, seit Sie es geöffnet haben",
+        "overtaken": "Jemand hat es gespeichert, seit Sie es geöffnet haben"
       },
       "role": {
         "reader": "Leser",
@@ -4093,7 +4104,8 @@
       "takeTip": "Niemand kümmert sich darum. Klicken, um es zu übernehmen: Die anderen sehen, dass Sie sich darum kümmern.",
       "yours": "Sie haben es übernommen, {time}. Klicken, um es abzugeben.",
       "others": "Übernommen von {name}, {time}. Klicken, um es selbst zu übernehmen.",
-      "ackedBy": "Bestätigt von {name}, {time}"
+      "ackedBy": "Bestätigt von {name}, {time}",
+      "tooLate": "Jemand war schneller: Die Liste sagt, wer sich jetzt darum kümmert"
     },
     "history": {
       "ownOnly": "Sie können nur löschen, was Sie selbst ausgeführt haben."

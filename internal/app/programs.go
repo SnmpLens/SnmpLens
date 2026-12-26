@@ -7,8 +7,8 @@ import (
 	"SnmpLens/pkg/notify"
 )
 
-// A destination that runs a program is the native window's to make, change and
-// try. These are Lifecycle's, so the renderer has no way to say what is run.
+// A destination that runs a program is the native window's to make, change (SaveSink)
+// and try. These are Lifecycle's, so the renderer has no way to say what is run.
 
 var errNoNotifications = errors.New("nothing is supervising, so there is no destination to keep")
 
@@ -19,14 +19,6 @@ func (l *Lifecycle) ProgramRules() engine.ProgramRules {
 		return engine.ProgramRules{}
 	}
 	return l.a.host.NotifyProgramRules()
-}
-
-// SaveProgram creates or updates a destination that runs a program.
-func (l *Lifecycle) SaveProgram(cfg notify.SinkConfig) (notify.SinkConfig, error) {
-	if l.a.host == nil {
-		return notify.SinkConfig{}, errNoNotifications
-	}
-	return l.a.host.NotifySaveProgram(cfg)
 }
 
 // TestProgram runs one as an alert would, saved or not, and gives what it

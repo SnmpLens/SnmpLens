@@ -337,8 +337,9 @@ func (u *ui) dashboardPage(gtx C, f frame) D {
 		u.cardUpdate(gtx, f, i, card)
 		ds[i] = u.drawingOf(f, i, &ws[i], card)
 	}
-	u.widgetFormUpdate(gtx, f)
-	trial, setting := u.widgetFormDrawing(f)
+	u.widgetFormUpdate(gtx, u.formFrame(f))
+	over := u.formFrame(f)
+	trial, setting := u.widgetFormDrawing(over)
 	if setting {
 		u.readBack(f, append(slices.Clone(ds), trial))
 	} else {
@@ -406,7 +407,7 @@ func (u *ui) dashboardPage(gtx C, f frame) D {
 		}),
 	)
 	if setting {
-		u.widgetFormView(gtx, f, trial)
+		u.widgetFormView(gtx, over, trial)
 	}
 	return dims
 }

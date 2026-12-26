@@ -23,7 +23,7 @@ import (
 // overrideSource is what the form asks of the application.
 type overrideSource interface {
 	TargetOverrides(address string) (app.TargetOverrides, error)
-	SetTargetOverride(address string, o app.TargetOverride) error
+	SetTargetOverride(address string, was, is app.TargetOverride) error
 	SaveTargetAsProfile(address string, p app.CredentialProfile, transport app.TargetOverride) (app.SnmpSaved, error)
 }
 
@@ -308,14 +308,14 @@ func (u *ui) writeOverride(ov app.TargetOverride, p *app.CredentialProfile) {
 	d := &u.targets
 	o := &d.ov
 	o.busy = true
-	address, src := o.address, u.app
+	address, was, src := o.address, o.loaded.Own, u.app
 	go func() {
 		var err error
 		var saved app.SnmpSaved
 		if p != nil {
 			saved, err = src.SaveTargetAsProfile(address, *p, ov)
 		} else {
-			err = src.SetTargetOverride(address, ov)
+			err = src.SetTargetOverride(address, was, ov)
 		}
 		book := src.Targets()
 		switch {

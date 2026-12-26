@@ -489,6 +489,7 @@ func (x *Answerer) MonitorSetBoard(session string, b engine.Board) (storage.Sess
 	if err := x.theirs(session); err != nil {
 		return storage.Session{}, err
 	}
+	b.By = x.who().Name
 	return x.Host.MonitorSetBoard(session, b)
 }
 
@@ -663,15 +664,16 @@ func (x *Answerer) EventsAckAll(f events.Filter) error {
 
 // EventsTake has this person see to the events, or nobody: by says which, and not
 // who.
-func (x *Answerer) EventsTake(f events.Filter, by string) error {
+func (x *Answerer) EventsTake(f events.Filter, by string) (int, error) {
 	f, ok := x.within(f)
 	if !ok {
-		return nil
+		return 0, nil
 	}
 	if by != "" {
 		by = x.who().Name
 	}
-	return x.changed(x.Host.EventsTake(f, by))
+	n, err := x.Host.EventsTake(f, by)
+	return n, x.changed(err)
 }
 
 func (x *Answerer) EventsDelete(ids []string) error { return x.changed(x.Host.EventsDelete(ids)) }
@@ -901,25 +903,25 @@ func (o *TargetOverride) slots() []*string {
 	return out
 }
 
-func (x *Answerer) TeamSaveIdentifiers(next SnmpIdentifiers) (SnmpSaved, error) {
-	var slots []*string
-	for _, s := range next.secrets() {
-		slots = append(slots, s.at)
-	}
-	if err := x.opened(slots...); err != nil {
-		return SnmpSaved{}, err
-	}
-	return x.t.a.saveSnmpIdentifiers(next)
+// TeamChangeIdentifiers, TeamChangeOverride, TeamChangeSink and TeamChangeRoute take
+// what was changed in a form, and never what it holds (forms.go).
+func (x *Answerer) TeamChangeIdentifiers(changes []team.Edit) (SnmpSaved, error) {
+	return x.t.a.changeIdentifiers(changes, x.opened)
 }
 
-func (x *Answerer) TeamSetOverride(address string, o TargetOverride) error {
+func (x *Answerer) TeamChangeOverride(address string, changes []team.Edit) error {
 	if _, err := x.listed(address); err != nil {
 		return err
 	}
-	if err := x.opened(o.slots()...); err != nil {
-		return err
-	}
-	return x.t.a.setTargetOverride(address, o)
+	return x.t.a.changeOverride(address, changes, x.opened)
+}
+
+func (x *Answerer) TeamChangeSink(id string, changes []team.Edit, secret string) (notify.SinkConfig, error) {
+	return x.t.a.changeSink(id, changes, secret)
+}
+
+func (x *Answerer) TeamChangeRoute(id string, changes []team.Edit) (notify.Route, error) {
+	return x.t.a.changeRoute(id, changes)
 }
 
 func (x *Answerer) TeamSaveAsProfile(address string, p CredentialProfile, transport TargetOverride) (SnmpSaved, error) {

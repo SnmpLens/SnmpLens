@@ -534,7 +534,7 @@ func (eng *Engine) findSession(sessionID string) (storage.Session, error) {
 			return s, nil
 		}
 	}
-	return storage.Session{}, fmt.Errorf("unknown monitoring session %q", sessionID)
+	return storage.Session{}, fmt.Errorf("unknown monitoring session %q: %w", sessionID, ErrGone)
 }
 
 // resumeActiveSessions restarts what was running when the app last exited.
@@ -600,6 +600,10 @@ type Board struct {
 	Calcs      []calc.Value    `json:"calcs,omitempty"`
 	// Shared is the dashboard this is one device's part of (SessionPreset.Board).
 	Shared string `json:"shared,omitempty"`
+	// Rev is the one it was made from (SessionPreset.Rev), and By who made it, which a
+	// server says itself.
+	Rev int    `json:"rev,omitempty"`
+	By  string `json:"by,omitempty"`
 }
 
 // Preset is the board as a file would hold it, which is what it is checked by:
@@ -636,16 +640,24 @@ func (b Board) Draft() (SessionDraft, error) {
 // history, and a running one is told what changed rather than restarted
 // (Scheduler.Change): a restart throws away the samples every delta and every
 // rate is derived from. The preset's file is not touched.
+//
+// It is refused when somebody has saved it since the one it was made from: a
+// dashboard is written whole, and theirs would go without a word.
 func (eng *Engine) MonitorSetBoard(sessionID string, b Board) (storage.Session, error) {
 	if eng.storage == nil {
 		return storage.Session{}, fmt.Errorf("storage not initialized")
 	}
+	eng.boards.Lock()
+	defer eng.boards.Unlock()
 	was, err := eng.findSession(sessionID)
 	if err != nil {
 		return storage.Session{}, err
 	}
 	if was.Preset == nil {
 		return storage.Session{}, fmt.Errorf("this session is not a dashboard")
+	}
+	if b.Rev != was.Preset.Rev {
+		return storage.Session{}, ErrOvertaken
 	}
 	d, err := b.Draft()
 	if err != nil {
@@ -654,6 +666,7 @@ func (eng *Engine) MonitorSetBoard(sessionID string, b Board) (storage.Session, 
 	is := was
 	is.Name, is.OID, is.IntervalMs, is.Calcs, is.Thresholds = d.Name, strings.Join(d.OIDs, ","), d.IntervalMs, d.Calcs, d.Thresholds
 	d.Preset.File, d.Preset.BoundAt = was.Preset.File, was.Preset.BoundAt
+	d.Preset.Rev, d.Preset.By = was.Preset.Rev+1, b.By
 	is.Preset = d.Preset
 	if err := eng.storage.UpdateSessionBoard(is); err != nil {
 		return storage.Session{}, err

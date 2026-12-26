@@ -3016,7 +3016,16 @@
       "leftBoard": "{device} has no widget left on this dashboard. What it showed before stays as a dashboard of its own, stopped, with its history.",
       "keepShared": "A preset is for one device at a time: this dashboard is of several.",
       "deviceHint": "Other devices can join it later, with the widgets you add.",
-      "rowsReadOf": "{count, plural, one {# row} other {# rows}} on {device}. Each other device has its own."
+      "rowsReadOf": "{count, plural, one {# row} other {# rows}} on {device}. Each other device has its own.",
+      "goneMeanwhile": "This dashboard has been deleted since you opened it.",
+      "savedElsewhere": "This dashboard has been saved from elsewhere since you opened it.",
+      "savedBy": "{name} has saved this dashboard since you opened it.",
+      "overTitle": "Save over it?",
+      "overSaid": "Yours will take its place. To keep what was saved, leave yours without saving it.",
+      "overYes": "Save mine",
+      "againTitle": "Make it again?",
+      "againSaid": "This dashboard has been deleted since you opened it. Saving makes it again, without the readings it had.",
+      "openAgain": "This widget is no longer what you opened: close it and open it again."
     },
     "map": {
       "first": "Network",
@@ -3894,7 +3903,9 @@
         "noName": "No computer has this name",
         "notListening": "The computer is there, but no server listens on this port",
         "silent": "Nothing answers at this address",
-        "notServer": "What answers at this address is not a SnmpLens server"
+        "notServer": "What answers at this address is not a SnmpLens server",
+        "gone": "It has been deleted since you opened it",
+        "overtaken": "Somebody has saved it since you opened it"
       },
       "role": {
         "reader": "reader",
@@ -4093,7 +4104,8 @@
       "takeTip": "Nobody has taken it. Click to take it: the others see that you deal with it.",
       "yours": "You took it, {time}. Click to give it back.",
       "others": "Taken by {name}, {time}. Click to take it over.",
-      "ackedBy": "Acknowledged by {name}, {time}"
+      "ackedBy": "Acknowledged by {name}, {time}",
+      "tooLate": "Somebody was quicker: the list says who sees to it now"
     },
     "history": {
       "ownOnly": "You may delete only what you ran yourself."

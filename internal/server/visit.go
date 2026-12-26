@@ -298,9 +298,11 @@ func (g *guest) AccountAdd(name, password string, r accounts.Rights) error {
 	return problemOf(g.v.s.book.Add(name, password, r))
 }
 
-// AccountSetRights changes what somebody may do.
-func (g *guest) AccountSetRights(name string, r accounts.Rights) error {
-	return problemOf(g.v.s.book.SetRights(name, r))
+// AccountSetRights changes what somebody may do: what was changed, made to what they
+// may do now, or an account one administrator switches off would be on again with what
+// another had open.
+func (g *guest) AccountSetRights(name string, changes []team.Edit) error {
+	return problemOf(g.v.s.book.ChangeRights(name, func(r accounts.Rights) (accounts.Rights, error) { return team.With(r, changes) }))
 }
 
 // AccountSetPassword gives somebody another password, and signs them out everywhere.

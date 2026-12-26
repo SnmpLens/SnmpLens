@@ -3016,7 +3016,16 @@
       "leftBoard": "{device} 在此仪表板上已没有组件。它之前显示的内容保留为单独的仪表板（已停止），历史记录不变。",
       "keepShared": "预设一次只用于一台设备：此仪表板包含多台设备。",
       "deviceHint": "之后添加组件时，可以加入其他设备。",
-      "rowsReadOf": "{device} 上有 {count} 行。其他每台设备各有自己的行。"
+      "rowsReadOf": "{device} 上有 {count} 行。其他每台设备各有自己的行。",
+      "goneMeanwhile": "此仪表板在您打开后已被删除。",
+      "savedElsewhere": "此仪表板在您打开后已在别处保存。",
+      "savedBy": "{name} 在您打开后保存了此仪表板。",
+      "overTitle": "覆盖保存？",
+      "overSaid": "您的版本将取而代之。若要保留已保存的版本，请不保存直接退出。",
+      "overYes": "保存我的版本",
+      "againTitle": "重新创建？",
+      "againSaid": "此仪表板在您打开后已被删除。保存会重新创建它，但不包含原有的读数。",
+      "openAgain": "此组件已不是您打开时的样子：请关闭后重新打开。"
     },
     "map": {
       "first": "网络",
@@ -3894,7 +3903,9 @@
         "noName": "没有使用此名称的计算机",
         "notListening": "计算机在线，但此端口上没有服务器在监听",
         "silent": "此地址没有任何响应",
-        "notServer": "此地址上响应的不是 SnmpLens 服务器"
+        "notServer": "此地址上响应的不是 SnmpLens 服务器",
+        "gone": "在您打开后，它已被删除",
+        "overtaken": "在您打开后，已有其他人保存了它"
       },
       "role": {
         "reader": "只读用户",
@@ -4093,7 +4104,8 @@
       "takeTip": "目前无人处理。点击后由您处理，其他人会看到。",
       "yours": "由您处理，{time}。点击后不再处理。",
       "others": "处理人：{name}，{time}。点击后改由您处理。",
-      "ackedBy": "确认人：{name}，{time}"
+      "ackedBy": "确认人：{name}，{time}",
+      "tooLate": "有人抢先一步：列表显示现在由谁处理"
     },
     "history": {
       "ownOnly": "只能删除您自己执行的记录。"

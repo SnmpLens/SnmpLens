@@ -2,7 +2,6 @@ package native
 
 import (
 	"cmp"
-	"fmt"
 	"image"
 	"image/color"
 	"slices"
@@ -29,7 +28,7 @@ type peopleSource interface {
 	OwnPassword(was, is string) error
 	Accounts() ([]accounts.Account, error)
 	AccountAdd(name, password string, r accounts.Rights) error
-	AccountSetRights(name string, r accounts.Rights) error
+	AccountSetRights(name string, was, is accounts.Rights) error
 	AccountSetPassword(name, password string) error
 	AccountRemove(name string) error
 	AccountsHere() ([]team.Here, error)
@@ -241,10 +240,7 @@ func (u *ui) updateAccount(gtx C, e *accountEditor) {
 		if e.isNew {
 			err = src.AccountAdd(name, password, r)
 		} else {
-			if fmt.Sprint(r) != fmt.Sprint(was) {
-				err = src.AccountSetRights(name, r)
-			}
-			if err == nil && e.changing {
+			if err = src.AccountSetRights(name, was, r); err == nil && e.changing {
 				err = src.AccountSetPassword(name, password)
 			}
 		}

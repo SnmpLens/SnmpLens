@@ -117,6 +117,14 @@ func Read(raw string) (map[string]any, error) {
 	return out, nil
 }
 
+// decode is any value as Read gives one.
+func decode(raw []byte) (v any, err error) {
+	d := json.NewDecoder(bytes.NewReader(raw))
+	d.UseNumber()
+	err = d.Decode(&v)
+	return v, err
+}
+
 func encode(v any) (json.RawMessage, error) {
 	var b bytes.Buffer
 	e := json.NewEncoder(&b)
@@ -132,13 +140,19 @@ func identityOf(v any) string {
 	case string:
 		return v
 	case map[string]any:
-		for _, k := range []string{"id", "name"} {
+		for _, k := range []string{"id", "name"} { // byID says which
 			if s, ok := v[k].(string); ok && s != "" {
 				return s
 			}
 		}
 	}
 	return ""
+}
+
+func byID(v any) bool {
+	m, _ := v.(map[string]any)
+	id, _ := m["id"].(string)
+	return id != ""
 }
 
 // identified are the identities of a list's elements, in their order, when each
@@ -250,12 +264,8 @@ func (d *differ) object(path []Step, was, is map[string]any) {
 		case !has:
 			d.take(at)
 		case !had && !d.shape.record(at):
-			if m, ok := b.(map[string]any); ok {
-				d.object(at, nil, m)
-				continue
-			}
 			if !empty(b) {
-				d.set(at, b)
+				d.value(at, nil, b)
 			}
 		case !had:
 			d.set(at, b)
@@ -296,14 +306,20 @@ func (d *differ) value(path []Step, was, is any) {
 	if reflect.DeepEqual(was, is) {
 		return
 	}
+	// A list or a map that is not there yet, or that Go writes as a null, is an empty
+	// one: what two people put in it at once is in it together.
 	switch b := is.(type) {
 	case map[string]any:
-		if a, ok := was.(map[string]any); ok && !d.shape.record(path) {
+		if a, ok := was.(map[string]any); (ok || was == nil && len(b) > 0) && !d.shape.record(path) {
+			said := len(d.edits)
 			d.object(path, a, b)
+			if !ok && len(d.edits) == said {
+				d.set(path, is) // there is one, though it holds nothing
+			}
 			return
 		}
 	case []any:
-		if a, ok := was.([]any); ok {
+		if a, ok := was.([]any); ok || was == nil && len(b) > 0 {
 			_, ok1 := identified(a)
 			_, ok2 := identified(b)
 			if ok1 && ok2 {
@@ -345,11 +361,12 @@ func (d *differ) list(path []Step, was, is []any, id func(string) string) {
 		k := of(v)
 		a, had := before[k]
 		at := deeper(path, Step{Element: k})
-		switch {
-		case !had:
+		if !had {
 			plain = append(plain, k)
+		}
+		if !had || byID(a) != byID(v) { // known by another field, it would be lost half way
 			d.set(at, v)
-		default:
+		} else {
 			d.value(at, a, v)
 		}
 	}
@@ -381,9 +398,8 @@ func (s Shape) apply(root map[string]any, e Edit) error {
 	}
 	var v any
 	if e.Value != nil {
-		d := json.NewDecoder(bytes.NewReader(e.Value))
-		d.UseNumber()
-		if err := d.Decode(&v); err != nil {
+		var err error
+		if v, err = decode(e.Value); err != nil {
 			return err
 		}
 	}

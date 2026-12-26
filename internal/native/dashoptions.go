@@ -2,9 +2,11 @@ package native
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"image"
 	"maps"
+	"reflect"
 	"slices"
 	"strconv"
 	"strings"
@@ -16,6 +18,7 @@ import (
 	"gioui.org/widget"
 	"gioui.org/widget/material"
 
+	"SnmpLens/internal/engine"
 	"SnmpLens/internal/native/kit"
 	"SnmpLens/pkg/preset"
 )
@@ -55,6 +58,15 @@ type widgetForm struct {
 	saving              bool
 	problems            []string
 	card                *dashCard
+
+	// of is the board it is over, as it was when the widget was last there: somebody
+	// else may move it, and then the form follows, or change it, and then it is lost.
+	of   board
+	lost bool
+	// again is a save to do over, one more dashboard having been saved just before it,
+	// and tries how many there were.
+	again bool
+	tries int
 }
 
 // valueForm is how one figure is written and judged: a widget's, or a table's
@@ -92,7 +104,7 @@ func (u *ui) openWidgetForm(f frame, i int) {
 	if i >= len(ws) {
 		return
 	}
-	form := &widgetForm{board: f.board.key, index: i, base: ws[i], stats: map[string]*widget.Clickable{},
+	form := &widgetForm{board: f.board.key, of: f.board, index: i, base: ws[i], stats: map[string]*widget.Clickable{},
 		swatches: map[string]*widget.Clickable{}, card: &dashCard{scope: scope{follow: true}, zoom: map[string]*past{}}}
 	form.list.Axis = layout.Vertical
 	form.show(ws[i])
@@ -365,9 +377,39 @@ func takesUnit(kind string) bool {
 	return false
 }
 
-// boardIn is the board a form is over, or false once it is gone.
-func (e *widgetForm) boardIn(f frame) bool {
-	return f.board.key == e.board && e.index < len(f.board.widgets()) && f.board.widgets()[e.index].Kind == e.base.Kind
+// formFrame is the frame with the board the form is over: the page's, wherever the
+// widget is on it now, or the last one it was on.
+func (u *ui) formFrame(f frame) frame {
+	e := u.dash.form
+	if e == nil {
+		return f
+	}
+	if !e.saving { // what it writes may be on the page before it is said to be
+		if i := e.where(f.board); i >= 0 {
+			e.of, e.index, e.lost = f.board, i, false
+		} else {
+			e.lost = true
+		}
+	}
+	f.board = e.of
+	return f
+}
+
+// where is where the widget is on a board, whatever its place in it is now, or -1 when
+// it is not there as it was.
+func (e *widgetForm) where(b board) int {
+	if b.key != e.board {
+		return -1
+	}
+	same := func(w preset.Widget) bool {
+		w.Layout = e.base.Layout
+		return reflect.DeepEqual(w, e.base)
+	}
+	ws := b.widgets()
+	if e.index < len(ws) && same(ws[e.index]) {
+		return e.index
+	}
+	return slices.IndexFunc(ws, same)
 }
 
 // widgetFormUpdate reads the dialog.
@@ -376,7 +418,7 @@ func (u *ui) widgetFormUpdate(gtx C, f frame) {
 	if e == nil {
 		return
 	}
-	if e.dlg.Dismissed(gtx) || e.cancel.Clicked(gtx) || !e.boardIn(f) {
+	if e.dlg.Dismissed(gtx) || e.cancel.Clicked(gtx) {
 		u.dash.form = nil
 		return
 	}
@@ -424,7 +466,8 @@ func (u *ui) widgetFormUpdate(gtx C, f frame) {
 		}
 		e.show(plain)
 	}
-	if e.save.Clicked(gtx) && !e.saving {
+	if again := e.again; (e.save.Clicked(gtx) || again) && !e.saving && !e.lost {
+		e.again = false
 		u.saveWidget(f, e)
 	}
 }
@@ -473,6 +516,13 @@ func (u *ui) saveWidget(f frame, e *widgetForm) {
 	e.saving = true
 	u.writeBoards(changes, func(err error) {
 		e.saving = false
+		if errors.Is(err, engine.ErrOvertaken) && e.tries < 3 {
+			// What somebody has just saved is in the next frame, and this goes with it
+			// unless it is this very widget.
+			e.tries++
+			e.again = true
+			return
+		}
 		if err != nil {
 			e.problems = []string{u.reason(err)}
 			return
@@ -487,7 +537,7 @@ func (u *ui) saveWidget(f frame, e *widgetForm) {
 // one it is about.
 func (u *ui) widgetFormDrawing(f frame) (drawing, bool) {
 	e := u.dash.form
-	if e == nil || !e.boardIn(f) {
+	if e == nil {
 		return drawing{}, false
 	}
 	w, _ := e.widget()
@@ -544,10 +594,16 @@ func (u *ui) widgetFormView(gtx C, f frame, d drawing) {
 		func(gtx C) D {
 			return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
 				layout.Rigid(th.Button(&e.reset, kit.Tertiary, tr.T("native.dash.reset")).WithIcon("undo-2").Layout),
-				layout.Flexed(1, func(gtx C) D { return D{Size: gtx.Constraints.Min} }),
+				layout.Flexed(1, func(gtx C) D {
+					if !e.lost {
+						return D{Size: gtx.Constraints.Min}
+					}
+					said := u.overtakenSaid(overtakenBy(f.board.sessions, f.sessions)) + " " + tr.T("native.dash.openAgain")
+					return layout.Inset{Left: 12, Right: 12}.Layout(gtx, th.Label(12, th.C.Warn, said).Wrapped(3).Layout)
+				}),
 				layout.Rigid(th.Button(&e.cancel, kit.Secondary, tr.T("common.cancel")).Layout),
 				layout.Rigid(layout.Spacer{Width: 10}.Layout),
-				layout.Rigid(th.Button(&e.save, kit.Primary, tr.T("common.save")).Off(e.saving).Layout),
+				layout.Rigid(th.Button(&e.save, kit.Primary, tr.T("common.save")).Off(e.saving || e.lost).Layout),
 			)
 		})
 }

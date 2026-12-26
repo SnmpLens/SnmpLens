@@ -230,7 +230,7 @@ func (s *Switch) EventsAckBy(filter events.Filter, by string) error {
 	return s.Current().EventsAckBy(filter, by)
 }
 
-func (s *Switch) EventsTake(filter events.Filter, by string) error {
+func (s *Switch) EventsTake(filter events.Filter, by string) (int, error) {
 	return s.Current().EventsTake(filter, by)
 }
 

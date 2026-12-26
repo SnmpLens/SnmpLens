@@ -49,6 +49,12 @@ window.
 would undo the first. A change carries its fields, and the target list its lines, one by one. It is shown at once and
 taken back if the server refuses it.
 
+**So is a form.** One account may be used from several computers, beside others, and two administrators may have the same
+form open: each save carries what was changed in it, so the passphrase one has just typed is not undone by the other's
+save of a name. A dashboard is one thing, and half of one arrangement and half of another is neither: whoever saves
+second is told that it was saved meanwhile, by whom, and chooses. What somebody deleted is not made again by a save that
+did not know, unless they say so. Of two people who take an event at once, the second is told that they were too late.
+
 **What is a person's own stays on their computer**: the theme, the language, the notifications of the desktop, the
 timeouts of their operations, which targets they have switched off, and of a map how they look at it — the grouping, the
 layers, the folds, the traffic. Where its devices are, what it is called and its period are the team's. A reader's

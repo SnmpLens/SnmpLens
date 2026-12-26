@@ -24,6 +24,7 @@ import (
 	"SnmpLens/internal/remote"
 	"SnmpLens/internal/team"
 	"SnmpLens/pkg/netaddr"
+	"SnmpLens/pkg/notify"
 	"SnmpLens/pkg/secrets"
 	"SnmpLens/pkg/snmp"
 	"SnmpLens/pkg/updater"
@@ -478,13 +479,23 @@ func (d teamDocs) settle(key string) error {
 
 // --- The place identifiers are kept in and devices are asked from ---
 
-func (t *teamWindow) saveIdentifiers(next SnmpIdentifiers) (out SnmpSaved, err error) {
-	err = t.Call(context.Background(), nil, "TeamSaveIdentifiers", []any{next}, &out)
+func (t *teamWindow) changeIdentifiers(changes []team.Edit) (out SnmpSaved, err error) {
+	err = t.Call(context.Background(), nil, "TeamChangeIdentifiers", []any{changes}, &out)
 	return out, err
 }
 
-func (t *teamWindow) setOverride(address string, o TargetOverride) error {
-	return t.Call(context.Background(), nil, "TeamSetOverride", []any{address, o})
+func (t *teamWindow) changeOverride(address string, changes []team.Edit) error {
+	return t.Call(context.Background(), nil, "TeamChangeOverride", []any{address, changes})
+}
+
+func (t *teamWindow) changeSink(id string, changes []team.Edit, secret string) (out notify.SinkConfig, err error) {
+	err = t.Call(context.Background(), nil, "TeamChangeSink", []any{id, changes, secret}, &out)
+	return out, err
+}
+
+func (t *teamWindow) changeRoute(id string, changes []team.Edit) (out notify.Route, err error) {
+	err = t.Call(context.Background(), nil, "TeamChangeRoute", []any{id, changes}, &out)
+	return out, err
 }
 
 func (t *teamWindow) saveAsProfile(address string, p CredentialProfile, transport TargetOverride) (out SnmpSaved, err error) {

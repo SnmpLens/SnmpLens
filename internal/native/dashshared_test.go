@@ -32,7 +32,7 @@ func site() []storage.Session {
 func openSite(t *testing.T) *shell {
 	s := openMonitor(t)
 	sessions := site()
-	s.app.fakeDash.bound = sessions
+	s.app.fakeDash.bound = slices.Clone(sessions)
 	showSessions(s, sessions, map[string]bool{"a": true, "b": true}, map[string]map[string][]point{})
 	s.u.tab.Selected = indexOf(tabDashboard)
 	s.frame()

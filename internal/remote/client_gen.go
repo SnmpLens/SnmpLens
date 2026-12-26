@@ -313,9 +313,10 @@ func (c *Client) EventsAckBy(filter events.Filter, by string) error {
 	return err
 }
 
-func (c *Client) EventsTake(filter events.Filter, by string) error {
-	err := c.call("EventsTake", []any{filter, by})
-	return err
+func (c *Client) EventsTake(filter events.Filter, by string) (int, error) {
+	var r0 int
+	err := c.call("EventsTake", []any{filter, by}, &r0)
+	return r0, err
 }
 
 func (c *Client) EventsCountsOf(filter events.Filter) (events.Counts, error) {

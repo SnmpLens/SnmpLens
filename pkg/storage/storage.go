@@ -134,6 +134,10 @@ type SessionPreset struct {
 	// Board is shared by the sessions of one dashboard of several devices, each
 	// holding the widgets its device is in; "" is a dashboard of its own.
 	Board string `json:"board,omitempty"`
+	// Rev is how many times the dashboard was saved since, which says whether what
+	// somebody changes is still what is there, and By who did last, on a server.
+	Rev int    `json:"rev,omitempty"`
+	By  string `json:"by,omitempty"`
 	// Widgets is the layout, exactly as the file declared it.
 	Widgets []preset.Widget `json:"widgets"`
 }

@@ -36,6 +36,7 @@ const (
 	askLeave = iota
 	askRemove
 	askKeep
+	askOver // saving in the place of what somebody saved meanwhile
 )
 
 type boardQuestion struct {
@@ -290,6 +291,11 @@ func (u *ui) questionUpdate(gtx C, f frame) {
 	switch q.of {
 	case askLeave:
 		p.asking, p.draft = nil, nil
+	case askOver:
+		if p.asking = nil; p.draft != nil {
+			p.draft.catchUp(f.sessions)
+			u.saveDraft()
+		}
 	case askKeep:
 		name := strings.TrimSpace(q.name.Text())
 		if name == "" || len(f.board.sessions) == 0 {
@@ -360,6 +366,16 @@ func (u *ui) questionView(gtx C, f frame) {
 	switch q.of {
 	case askLeave:
 		title, icon, said, yes = tr.T("native.dash.leaveTitle"), "undo-2", tr.T("native.dash.leaveSaid"), tr.T("native.dash.leaveYes")
+	case askOver:
+		title, icon, said, yes = tr.T("native.dash.overTitle"), "circle-alert", tr.T("native.dash.overSaid"), tr.T("native.dash.overYes")
+		if d := u.dash.draft; d != nil {
+			if o := d.overtaken(f.sessions); o.gone {
+				title, said = tr.T("native.dash.againTitle"), tr.T("native.dash.againSaid")
+				yes, kind = tr.T("common.save"), kit.Primary
+			} else if o.is {
+				said = u.overtakenSaid(o) + " " + said
+			}
+		}
 	case askRemove:
 		title, icon, yes = tr.T("native.dash.deleteBoard"), "trash-2", tr.T("common.delete")
 		if len(f.board.sessions) > 0 {

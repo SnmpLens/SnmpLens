@@ -930,6 +930,16 @@ that are no target.
 The MIBs, the names, the library of presets, a ping, the IP scan and the other tools of the Network tab are the
 window's own computer's.
 
+**A form is saved the same way** (`internal/app/forms.go`, `internal/team/forms.go`): the identifiers, what a target has
+of its own, a destination, a rule, an account's rights. It gives what it showed when it was opened and what it shows
+now, `team.Changes` works out what was changed, and that is made to what there is by then, one save at a time
+(`App.forms`), on this computer as on a server. So `was` is what the form itself read back when it was opened, and never
+the thing it was opened on, or whatever the form writes another way would be a change nobody made. A dashboard is one
+thing, and two arrangements of it have no half way: `SessionPreset.Rev` counts what was saved, and one saved from
+another than the last is refused (`engine.ErrOvertaken`), said as soon as the window hears of it, and written over by
+saying so. `engine.ErrGone` is what somebody has deleted since. An event is taken from whoever the window shows it
+has it, so that the second of two is told.
+
 **Coming in.** TLS 1.3 alone. The server makes its certificate at its first start, and a person compares its
 fingerprint once: the window then keeps that certificate and takes it for its only authority, so nothing here ever
 skips a verification; one from an authority in the same two files needs no comparing, and is read again when it

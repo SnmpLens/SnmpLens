@@ -56,6 +56,8 @@ type App struct {
 	// whole from the renderer, and the two windows are never open at once
 	// (Lifecycle.Claim).
 	settingsMu sync.Mutex
+	// forms has what the forms of a window change made one save after another (forms.go).
+	forms      sync.Mutex
 	mibService *mib.Service
 	// snmpClient sends what a person asks for. Polling and the trap listener
 	// are the engine's, on a client of its own.

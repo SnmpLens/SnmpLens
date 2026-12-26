@@ -30,7 +30,7 @@ func TestAccountsAreGivenFromAWindow(t *testing.T) {
 	if err := alice.AccountSetPassword("nobody", password); !errors.Is(err, team.Nobody) {
 		t.Errorf("a password for nobody: %v", err)
 	}
-	if err := alice.AccountSetRights("alice", accounts.Rights{Role: operator}); !errors.Is(err, team.LastAdmin) {
+	if err := alice.AccountSetRights("alice", accounts.Rights{Role: admin}, accounts.Rights{Role: operator}); !errors.Is(err, team.LastAdmin) {
 		t.Errorf("nobody is an administrator any more: %v", err)
 	}
 	list, err := alice.Accounts()
@@ -55,7 +55,7 @@ func TestAccountsAreGivenFromAWindow(t *testing.T) {
 	}
 
 	// His window comes back as what he is now, with nothing asked of him.
-	if err := alice.AccountSetRights("bob", accounts.Rights{Role: operator, Writes: true}); err != nil {
+	if err := alice.AccountSetRights("bob", accounts.Rights{Role: reader}, accounts.Rights{Role: operator, Writes: true}); err != nil {
 		t.Fatal(err)
 	}
 	eventually(t, "bob is told what he may do now", func() bool { s := bob.Team(); return s.Connected && s.May(operator) && s.MayWrite() })

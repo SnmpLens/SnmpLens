@@ -1,6 +1,8 @@
 package native
 
 import (
+	"fmt"
+	"reflect"
 	"slices"
 	"strings"
 	"sync"
@@ -30,11 +32,14 @@ func (f *fakeOverrides) TargetOverrides(address string) (app.TargetOverrides, er
 	return v, nil
 }
 
-func (f *fakeOverrides) SetTargetOverride(address string, o app.TargetOverride) error {
+func (f *fakeOverrides) SetTargetOverride(address string, was, o app.TargetOverride) error {
 	f.ovMu.Lock()
 	defer f.ovMu.Unlock()
 	if f.ovErr != nil {
 		return f.ovErr
+	}
+	if !reflect.DeepEqual(was, f.own[address]) {
+		return fmt.Errorf("%s was not what the form was opened on", address)
 	}
 	if f.own == nil {
 		f.own = map[string]app.TargetOverride{}
@@ -48,7 +53,7 @@ func (f *fakeOverrides) SaveTargetAsProfile(address string, p app.CredentialProf
 	f.made = append(f.made, p)
 	f.ovMu.Unlock()
 	transport.Profile = "p-made01"
-	return app.SnmpSaved{}, f.SetTargetOverride(address, transport)
+	return app.SnmpSaved{}, f.SetTargetOverride(address, f.own[address], transport)
 }
 
 func (f *fakeOverrides) overrideOf(address string) (app.TargetOverride, bool) {

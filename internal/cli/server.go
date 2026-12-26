@@ -415,21 +415,18 @@ func (c *serverCommand) userSet(name string) error {
 	if err != nil {
 		return err
 	}
-	a, err := book.Get(name)
-	if err != nil {
-		return err
-	}
-	r := accounts.Rights{Role: a.Role, Writes: a.Writes, Groups: a.Groups, Disabled: a.Disabled}
-	if c.given["role"] {
-		r.Role = accounts.Role(c.role)
-	}
-	if c.given["write"] {
-		r.Writes = c.write
-	}
-	if c.given["off"] {
-		r.Disabled = c.off
-	}
-	if err := book.SetRights(name, r); err != nil {
+	if err := book.ChangeRights(name, func(r accounts.Rights) (accounts.Rights, error) {
+		if c.given["role"] {
+			r.Role = accounts.Role(c.role)
+		}
+		if c.given["write"] {
+			r.Writes = c.write
+		}
+		if c.given["off"] {
+			r.Disabled = c.off
+		}
+		return r, nil
+	}); err != nil {
 		return err
 	}
 	return c.userList("")

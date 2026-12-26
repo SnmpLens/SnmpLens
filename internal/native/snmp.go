@@ -28,7 +28,7 @@ import (
 
 type snmpSource interface {
 	SnmpIdentifiers() (app.SnmpIdentifiers, error)
-	SaveSnmpIdentifiers(app.SnmpIdentifiers) (app.SnmpSaved, error)
+	SaveSnmpIdentifiers(was, is app.SnmpIdentifiers) (app.SnmpSaved, error)
 	IdentifiersKey() app.SettingsKeyState
 	TestIdentifiers(context.Context, app.TestedIdentifiers) *snmp.BulkResult
 }
@@ -569,11 +569,11 @@ func (u *ui) runTest(run *snmpRun, tested app.TestedIdentifiers, announce bool) 
 // that fails leaves the dialog open, holding what was typed.
 func (u *ui) saveSnmp(then func()) {
 	s := &u.settings
-	ids := s.snmp.value()
+	was, is := s.snmp.initial, s.snmp.value()
 	s.saving = true
 	src := u.app
 	go func() {
-		saved, err := src.SaveSnmpIdentifiers(ids)
+		saved, err := src.SaveSnmpIdentifiers(was, is)
 		// Said before the dialog closes, so the notifications come with it.
 		u.tellSaved(saved, err)
 		u.m.post(func() {

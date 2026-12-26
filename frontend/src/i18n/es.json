@@ -3016,7 +3016,16 @@
       "leftBoard": "{device} ya no tiene ningún widget en este panel. Lo que mostraba queda en un panel propio, detenido, con su historial.",
       "keepShared": "Un preset es para un dispositivo a la vez: este panel reúne varios.",
       "deviceHint": "Otros dispositivos podrán añadirse después, con los widgets.",
-      "rowsReadOf": "{count, plural, one {# fila} other {# filas}} en {device}. Cada uno de los demás dispositivos tiene las suyas."
+      "rowsReadOf": "{count, plural, one {# fila} other {# filas}} en {device}. Cada uno de los demás dispositivos tiene las suyas.",
+      "goneMeanwhile": "Este panel se ha eliminado desde que lo abrió.",
+      "savedElsewhere": "Este panel se ha guardado en otro lugar desde que lo abrió.",
+      "savedBy": "{name} ha guardado este panel desde que lo abrió.",
+      "overTitle": "¿Guardar encima?",
+      "overSaid": "El suyo ocupará su lugar. Para conservar lo guardado, salga del suyo sin guardarlo.",
+      "overYes": "Guardar el mío",
+      "againTitle": "¿Crearlo de nuevo?",
+      "againSaid": "Este panel se ha eliminado desde que lo abrió. Al guardarlo se crea de nuevo, sin las lecturas que tenía.",
+      "openAgain": "Este widget ya no es el que abrió: ciérrelo y vuelva a abrirlo."
     },
     "map": {
       "first": "Red",
@@ -3894,7 +3903,9 @@
         "noName": "Ningún equipo tiene este nombre",
         "notListening": "El equipo está ahí, pero ningún servidor escucha en este puerto",
         "silent": "Nada responde en esta dirección",
-        "notServer": "Lo que responde en esta dirección no es un servidor SnmpLens"
+        "notServer": "Lo que responde en esta dirección no es un servidor SnmpLens",
+        "gone": "Se ha eliminado desde que lo abrió",
+        "overtaken": "Alguien lo ha guardado desde que lo abrió"
       },
       "role": {
         "reader": "lector",
@@ -4093,7 +4104,8 @@
       "takeTip": "Nadie lo atiende. Haga clic para atenderlo: los demás verán que usted se ocupa.",
       "yours": "Usted lo atiende, {time}. Haga clic para dejar de atenderlo.",
       "others": "Lo atiende {name}, {time}. Haga clic para atenderlo en su lugar.",
-      "ackedBy": "Confirmado por {name}, {time}"
+      "ackedBy": "Confirmado por {name}, {time}",
+      "tooLate": "Alguien fue más rápido: la lista dice quién lo atiende ahora"
     },
     "history": {
       "ownOnly": "Solo puede eliminar lo que usted mismo ha ejecutado."

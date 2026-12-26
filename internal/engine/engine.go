@@ -74,6 +74,8 @@ type Engine struct {
 	secrets    secrets.Store
 	programs   Programs
 	scheduler  *monitor.Scheduler
+	// boards has the dashboards saved one after another (MonitorSetBoard).
+	boards sync.Mutex
 	// trapEngineID is the trap listener's snmpEngineID (trapengine.go).
 	trapEngineID []byte
 	// trapSender is the same engine as the one SNMPv3 traps are sent on as.

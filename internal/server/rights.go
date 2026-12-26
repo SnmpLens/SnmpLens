@@ -100,7 +100,6 @@ var rights = map[string]right{
 	"EventsClear":             {least: admin, did: "events.clear"},
 	"ClearHistory":            {least: admin, did: "history.clear"},
 	"NotifyListSinks":         {least: admin},
-	"NotifySaveSink":          {least: admin, did: "destination.save", about: aboutSink},
 	"NotifyClearSinkSecret":   {least: admin, did: "destination.save", about: aboutSinkID},
 	"NotifyDeleteSink":        {least: admin, did: "destination.delete", about: aboutSinkID},
 	"NotifyTestSink":          {least: admin, did: "destination.test", about: aboutSink},
@@ -108,20 +107,20 @@ var rights = map[string]right{
 	"NotifyTemplateVariables": {least: admin},
 	"NotifyDefaultBody":       {least: admin},
 	"NotifyListRoutes":        {least: admin},
-	"NotifySaveRoute":         {least: admin, did: "rule.save", about: aboutRoute},
 	"NotifyDeleteRoute":       {least: admin, did: "rule.delete", about: aboutRouteID},
 	"NotifyListDeliveries":    {least: admin},
 	"NotifyRetryDelivery":     {least: admin, did: "destination.retry", about: given(0)},
 	"NotifyProgramRules":      {least: admin},
-	"NotifySaveProgram":       {least: admin, did: "destination.save", about: aboutSink},
 	"NotifyTestProgram":       {least: admin, did: "destination.test", about: aboutSink},
 	"NotifyTryRules":          {least: admin},
 	"NotifySendTrial":         {least: admin, did: "destination.test", about: aboutTrial},
 	"StopTrapListener":        {least: admin, did: "listener.stop"},
 	"TeamListen":              {least: admin, did: "listener.start"},
 	"TeamKeyStatus":           {least: admin},
-	"TeamSaveIdentifiers":     {least: admin, did: "identifiers.save", about: aboutIdentifiers},
-	"TeamSetOverride":         {least: admin, did: "target.identifiers", about: given(0)},
+	"TeamChangeSink":          {least: admin, did: "destination.save", about: orNew(aboutSinkID)},
+	"TeamChangeRoute":         {least: admin, did: "rule.save", about: orNew(aboutRouteID)},
+	"TeamChangeIdentifiers":   {least: admin, did: "identifiers.save", about: aboutIdentifiers},
+	"TeamChangeOverride":      {least: admin, did: "target.identifiers", about: given(0)},
 	"TeamSaveAsProfile":       {least: admin, did: "target.identifiers", about: given(0)},
 	"TeamTest":                {least: admin, did: "device.test", about: aboutTest},
 	"TeamFind":                {least: admin, did: "device.find", about: list(0)},
@@ -130,8 +129,8 @@ var rights = map[string]right{
 	// Who comes in.
 	"Accounts":           {least: admin},
 	"AccountsHere":       {least: admin},
-	"AccountAdd":         {least: admin, did: "account.add", about: aboutRights(2)},
-	"AccountSetRights":   {least: admin, did: "account.rights", about: aboutRights(1)},
+	"AccountAdd":         {least: admin, did: "account.add", about: aboutNewAccount},
+	"AccountSetRights":   {least: admin, did: "account.rights", about: aboutRights},
 	"AccountSetPassword": {least: admin, did: "account.password", about: given(0)},
 	"AccountRemove":      {least: admin, did: "account.remove", about: given(0)},
 	"Record":             {least: admin},
@@ -146,9 +145,9 @@ var refused = map[string]string{
 	"EventsAckBy":             "EventsAckAll says who",
 	"EventsCountsOf":          "EventsCounts says of what",
 	"StartTrapListener":       "TeamListen: its users are the server's",
-	"UpdateTrapUsers":         "TeamSaveIdentifiers has them follow",
+	"UpdateTrapUsers":         "TeamChangeIdentifiers has them follow",
 	"MonitorCreateSession":    "MonitorCreate: the identifiers are the server's",
-	"MonitorUpdateConnection": "TeamSaveIdentifiers has the sessions follow",
+	"MonitorUpdateConnection": "TeamChangeIdentifiers has the sessions follow",
 	"MonitorUpdateSession":    "MonitorStart and MonitorStop",
 	"MonitorSaveDataPoints":   "the server polls",
 	"MonitorLoadSessionData":  "TeamReadings gives the newest, and no more than a window shows",
@@ -157,6 +156,9 @@ var refused = map[string]string{
 	"CountHistory":            "asked by nothing",
 	"LoadHistory":             "RecentHistory lists it, and HistoryEntry gives one whole",
 	"NotifyValidateTemplate":  "NotifyPreviewTemplate says what is wrong with one",
+	"NotifySaveSink":          "TeamChangeSink: saved whole, one undoes what somebody else changed of it",
+	"NotifySaveProgram":       "TeamChangeSink",
+	"NotifySaveRoute":         "TeamChangeRoute",
 	"NotifyRestoreProgram":    "a backup is restored on the server itself",
 }
 
@@ -270,8 +272,6 @@ func aboutSinkID(s *Server, p []json.RawMessage) string {
 
 func aboutTrial(s *Server, p []json.RawMessage) string { return aboutSinkID(s, p[min(1, len(p)):]) }
 
-func aboutRoute(_ *Server, p []json.RawMessage) string { return param[notify.Route](p, 0).Name }
-
 func aboutRouteID(s *Server, p []json.RawMessage) string {
 	id := param[string](p, 0)
 	list, _ := s.team.Rules()
@@ -283,34 +283,49 @@ func aboutRouteID(s *Server, p []json.RawMessage) string {
 	return id
 }
 
-// aboutIdentifiers says which profiles there are, and whose identifiers they are is
-// not said.
-func aboutIdentifiers(_ *Server, p []json.RawMessage) string {
-	ids := param[app.SnmpIdentifiers](p, 0)
-	names := make([]string, len(ids.Profiles))
-	for i, pr := range ids.Profiles {
-		names[i] = pr.Name
+// orNew is about what has an ID, by it, or about one that is new, by the name it is
+// given.
+func orNew(kept func(*Server, []json.RawMessage) string) func(*Server, []json.RawMessage) string {
+	return func(s *Server, p []json.RawMessage) string {
+		if param[string](p, 0) != "" {
+			return kept(s, p)
+		}
+		is, _ := team.With(struct {
+			Name string `json:"name"`
+		}{}, param[[]team.Edit](p, 1))
+		return is.Name
 	}
-	return some(names)
+}
+
+// aboutIdentifiers says which of them, and whose they are is not said.
+func aboutIdentifiers(s *Server, p []json.RawMessage) string {
+	return some(s.team.ChangedIdentifiers(param[[]team.Edit](p, 0)))
 }
 
 func aboutTest(_ *Server, p []json.RawMessage) string {
 	return param[app.TestedIdentifiers](p, 0).Target
 }
 
-func aboutRights(at int) func(*Server, []json.RawMessage) string {
-	return func(_ *Server, p []json.RawMessage) string {
-		r := param[accounts.Rights](p, at)
-		what := []string{string(r.Role)}
-		if r.Writes {
-			what = append(what, "writes")
-		}
-		if r.Disabled {
-			what = append(what, "off")
-		}
-		if len(r.Groups) > 0 {
-			what = append(what, "groups "+some(r.Groups))
-		}
-		return param[string](p, 0) + ": " + strings.Join(what, ", ")
+func aboutNewAccount(_ *Server, p []json.RawMessage) string {
+	return who(param[string](p, 0), param[accounts.Rights](p, 2))
+}
+
+func aboutRights(s *Server, p []json.RawMessage) string {
+	a, _ := s.book.Get(param[string](p, 0))
+	r, _ := team.With(a.Rights(), param[[]team.Edit](p, 1))
+	return who(param[string](p, 0), r)
+}
+
+func who(name string, r accounts.Rights) string {
+	what := []string{string(r.Role)}
+	if r.Writes {
+		what = append(what, "writes")
 	}
+	if r.Disabled {
+		what = append(what, "off")
+	}
+	if len(r.Groups) > 0 {
+		what = append(what, "groups "+some(r.Groups))
+	}
+	return name + ": " + strings.Join(what, ", ")
 }

@@ -2,7 +2,7 @@ number 1
 call AccountAdd(string, string, accounts.Rights)
 call AccountRemove(string)
 call AccountSetPassword(string, string)
-call AccountSetRights(string, accounts.Rights)
+call AccountSetRights(string, [team.Edit])
 call Accounts() [accounts.Account]
 call AccountsHere() [team.Here]
 call ClearHistory()
@@ -22,7 +22,7 @@ call EventsCounts() events.Counts
 call EventsDelete([string])
 call EventsPayload(string) string
 call EventsQuery(events.Filter) events.Page
-call EventsTake(events.Filter, string)
+call EventsTake(events.Filter, string) int
 call HistoryEntry(string) {any}
 call MonitorAcceptSlow(string)
 call MonitorCleanup(int) int
@@ -49,9 +49,6 @@ call NotifyListSinks() [notify.SinkConfig]
 call NotifyPreviewTemplate(notify.SinkConfig, string) engine.TemplatePreview
 call NotifyProgramRules() engine.ProgramRules
 call NotifyRetryDelivery(int)
-call NotifySaveProgram(notify.SinkConfig) notify.SinkConfig
-call NotifySaveRoute(notify.Route) notify.Route
-call NotifySaveSink(notify.SinkConfig) notify.SinkConfig
 call NotifySendTrial(engine.RuleTrial, string) engine.ProgramRun
 call NotifyTemplateVariables() [notify.VariableDoc]
 call NotifyTestProgram(notify.SinkConfig) engine.ProgramRun
@@ -66,6 +63,10 @@ call SignOut()
 call StopTrapListener()
 call TeamAddresses() [string]
 call TeamChange(string, [team.Edit]) int
+call TeamChangeIdentifiers([team.Edit]) app.SnmpSaved
+call TeamChangeOverride(string, [team.Edit])
+call TeamChangeRoute(string, [team.Edit]) notify.Route
+call TeamChangeSink(string, [team.Edit], string) notify.SinkConfig
 call TeamDiscover(string, [string], int) each snmp.Scanned, [snmp.DiscoveryResult]
 call TeamDocuments() team.Documents
 call TeamFind([string], [string]) each snmp.DiscoveryResult
@@ -74,8 +75,6 @@ call TeamListen() snmp.TrapListenerInfo
 call TeamMap(app.MapRound) each app.MapPart, app.MapReading
 call TeamReadings(int, [string]) each team.SessionCurves
 call TeamSaveAsProfile(string, app.CredentialProfile, app.TargetOverride) app.SnmpSaved
-call TeamSaveIdentifiers(app.SnmpIdentifiers) app.SnmpSaved
-call TeamSetOverride(string, app.TargetOverride)
 call TeamTest(app.TestedIdentifiers) team.DeviceAnswer
 call TrapListenerEngineID() string
 call TrapListenerRunning() bool
@@ -102,12 +101,12 @@ field accounts.Token.kept bool
 field accounts.Token.made time.Time
 field accounts.Token.seen time.Time
 field accounts.Token.until time.Time
-field app.CredentialProfile.AcceptTraps bool
-field app.CredentialProfile.Community string
-field app.CredentialProfile.ID string
-field app.CredentialProfile.Name string
-field app.CredentialProfile.V3 app.V3Block
-field app.CredentialProfile.Version string
+field app.CredentialProfile.acceptTraps bool
+field app.CredentialProfile.community string
+field app.CredentialProfile.id string
+field app.CredentialProfile.name string
+field app.CredentialProfile.v3 app.V3Block
+field app.CredentialProfile.version string
 field app.MapPart.last [app.MapSeen]
 field app.MapPart.progress app.TopologyProgress
 field app.MapPart.seen [topology.Sighting]
@@ -144,22 +143,17 @@ field app.SettingsKeyState.available bool
 field app.SettingsKeyState.backend string
 field app.SettingsKeyState.error string
 field app.SettingsKeyState.hasKey bool
-field app.SnmpIdentifiers.AcceptDefaultUser bool
-field app.SnmpIdentifiers.Assigned {string}
-field app.SnmpIdentifiers.Community string
-field app.SnmpIdentifiers.Profiles [app.CredentialProfile]
-field app.SnmpIdentifiers.V3 app.V3Block
 field app.SnmpSaved.SessionErrors [string]
 field app.SnmpSaved.SessionsUpdated int
 field app.SnmpSaved.Trap snmp.TrapListenerInfo
 field app.SnmpSaved.TrapError string
-field app.TargetOverride.Community string
-field app.TargetOverride.Port int
-field app.TargetOverride.Profile string
-field app.TargetOverride.Retries int
-field app.TargetOverride.SnmpVersion string
-field app.TargetOverride.Timeout int
-field app.TargetOverride.V3 app.V3Block
+field app.TargetOverride.community string
+field app.TargetOverride.port int
+field app.TargetOverride.profile string
+field app.TargetOverride.retries int
+field app.TargetOverride.snmpVersion string
+field app.TargetOverride.timeout int
+field app.TargetOverride.v3 app.V3Block
 field app.TestedIdentifiers.Community string
 field app.TestedIdentifiers.OwnTransport bool
 field app.TestedIdentifiers.Target string
@@ -179,9 +173,11 @@ field calc.Value.formula string
 field calc.Value.key string
 field calc.Value.name string
 field calc.Value.unit string
+field engine.Board.by string
 field engine.Board.calcs [calc.Value]
 field engine.Board.intervalMs int
 field engine.Board.name string
+field engine.Board.rev int
 field engine.Board.shared string
 field engine.Board.widgets [preset.Widget]
 field engine.MonitorConnection.community string
@@ -574,9 +570,11 @@ field storage.SessionConn.v3SecurityLevel string
 field storage.SessionConn.v3User string
 field storage.SessionPreset.board string
 field storage.SessionPreset.boundAt string
+field storage.SessionPreset.by string
 field storage.SessionPreset.file string
 field storage.SessionPreset.formatVersion int
 field storage.SessionPreset.name string
+field storage.SessionPreset.rev int
 field storage.SessionPreset.widgets [preset.Widget]
 field storage.SessionStats.avgLatency number
 field storage.SessionStats.avgValue number

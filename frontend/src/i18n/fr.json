@@ -3016,7 +3016,16 @@
       "leftBoard": "{device} n’a plus de widget sur ce tableau de bord. Ce qu’il affichait reste dans un tableau de bord à part, arrêté, avec son historique.",
       "keepShared": "Un preset vaut pour un appareil à la fois : ce tableau de bord en réunit plusieurs.",
       "deviceHint": "D’autres appareils pourront s’y ajouter ensuite, avec les widgets.",
-      "rowsReadOf": "{count, plural, one {# ligne} other {# lignes}} sur {device}. Chaque autre appareil a les siennes."
+      "rowsReadOf": "{count, plural, one {# ligne} other {# lignes}} sur {device}. Chaque autre appareil a les siennes.",
+      "goneMeanwhile": "Ce tableau de bord a été supprimé depuis que vous l’avez ouvert.",
+      "savedElsewhere": "Ce tableau de bord a été enregistré ailleurs depuis que vous l’avez ouvert.",
+      "savedBy": "{name} a enregistré ce tableau de bord depuis que vous l’avez ouvert.",
+      "overTitle": "Enregistrer par-dessus ?",
+      "overSaid": "Le vôtre prendra sa place. Pour garder ce qui a été enregistré, quittez le vôtre sans l’enregistrer.",
+      "overYes": "Enregistrer le mien",
+      "againTitle": "Le recréer ?",
+      "againSaid": "Ce tableau de bord a été supprimé depuis que vous l’avez ouvert. L’enregistrer le recrée, sans les relevés qu’il avait.",
+      "openAgain": "Ce widget n’est plus celui que vous avez ouvert : fermez-le et rouvrez-le."
     },
     "map": {
       "first": "Réseau",
@@ -3894,7 +3903,9 @@
         "noName": "Aucun ordinateur ne porte ce nom",
         "notListening": "L’ordinateur est là, mais aucun serveur n’écoute sur ce port",
         "silent": "Rien ne répond à cette adresse",
-        "notServer": "Ce qui répond à cette adresse n’est pas un serveur SnmpLens"
+        "notServer": "Ce qui répond à cette adresse n’est pas un serveur SnmpLens",
+        "gone": "Cela a été supprimé depuis que vous l’avez ouvert",
+        "overtaken": "Quelqu’un l’a enregistré depuis que vous l’avez ouvert"
       },
       "role": {
         "reader": "lecteur",
@@ -4093,7 +4104,8 @@
       "takeTip": "Personne ne s’en occupe. Cliquez pour le prendre en charge : les autres verront que vous vous en occupez.",
       "yours": "Vous l’avez pris en charge, {time}. Cliquez pour ne plus vous en occuper.",
       "others": "Pris en charge par {name}, {time}. Cliquez pour le prendre à sa place.",
-      "ackedBy": "Acquitté par {name}, {time}"
+      "ackedBy": "Acquitté par {name}, {time}",
+      "tooLate": "Quelqu’un a été plus rapide : la liste dit qui s’en occupe"
     },
     "history": {
       "ownOnly": "Vous ne pouvez supprimer que ce que vous avez lancé vous-même."

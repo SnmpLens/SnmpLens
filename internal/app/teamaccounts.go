@@ -52,10 +52,14 @@ func (l *Lifecycle) AccountAdd(name, password string, r accounts.Rights) error {
 	return l.askTeam("AccountAdd", []any{name, password, r})
 }
 
-// AccountSetRights changes what somebody may do. Their windows come back by
-// themselves, as they are from then on.
-func (l *Lifecycle) AccountSetRights(name string, r accounts.Rights) error {
-	return l.askTeam("AccountSetRights", []any{name, r})
+// AccountSetRights changes what somebody may do, was being what it was when it was
+// opened. Their windows come back by themselves, as they are from then on.
+func (l *Lifecycle) AccountSetRights(name string, was, is accounts.Rights) error {
+	changes, err := team.Changes(was, is)
+	if err != nil || len(changes) == 0 {
+		return err
+	}
+	return l.askTeam("AccountSetRights", []any{name, changes})
 }
 
 // AccountSetPassword gives somebody another password, and signs them out everywhere.
@@ -92,18 +96,20 @@ func (l *Lifecycle) OwnPassword(was, is string) error {
 	return nil
 }
 
-// TakeEvents has whoever is here see to some events, or nobody when mine is false.
-func (l *Lifecycle) TakeEvents(ids []string, mine bool) error {
+// TakeEvents has whoever is here see to some events, or nobody when mine is false, and
+// gives how many. Only those still held by whom this window shows, "" for nobody: when
+// two people take one at once, the second is not to take it from the first unawares.
+func (l *Lifecycle) TakeEvents(ids []string, held string, mine bool) (int, error) {
 	t := l.a.team
 	if t == nil {
-		return ErrNoServer
+		return 0, ErrNoServer
 	}
 	if len(ids) == 0 {
-		return nil // no condition is every event
+		return 0, nil // no condition is every event
 	}
 	by := ""
 	if mine {
 		by = t.person().Name
 	}
-	return l.a.host.EventsTake(events.Filter{IDs: ids}, by)
+	return l.a.host.EventsTake(events.Filter{IDs: ids, TakenBy: held, Untaken: held == ""}, by)
 }

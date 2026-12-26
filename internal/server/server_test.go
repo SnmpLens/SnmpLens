@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"log"
 	"net"
 	"os"
@@ -83,12 +84,13 @@ func (r *served) open(at string) {
 // default one's.
 func (r *served) targets(community, lines string) {
 	r.t.Helper()
-	ids, err := r.life.SnmpIdentifiers()
+	was, err := r.life.SnmpIdentifiers()
 	if err != nil {
 		r.t.Fatal(err)
 	}
-	ids.Community = community
-	if _, err := r.life.SaveSnmpIdentifiers(ids); err != nil {
+	is := was
+	is.Community = community
+	if _, err := r.life.SaveSnmpIdentifiers(was, is); err != nil {
 		r.t.Fatal(err)
 	}
 	if err := r.life.SetSnmpVersion("v2c"); err != nil {
@@ -109,6 +111,16 @@ func (r *served) targets(community, lines string) {
 // at is how a person comes to it.
 func (r *served) at(name string) team.Server {
 	return team.Server{Address: r.Addr().String(), Trust: r.shown.kept.Certificate[0], User: name, Password: password, From: "a test"}
+}
+
+// changed are what a window sends of a form that was one thing and is another.
+func changed[T any](t *testing.T, was, is T) []team.Edit {
+	t.Helper()
+	changes, err := team.Changes(was, is)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return changes
 }
 
 // caller is somebody who calls the server without a window.
@@ -269,7 +281,7 @@ func TestRightsAreThoseOfNow(t *testing.T) {
 	if err := alice.ask("Journal", []any{events.Event{}}); !errors.Is(err, team.NotHere) {
 		t.Errorf("a window writes in the journal: %v", err)
 	}
-	if err := carol.ask("AccountSetRights", []any{"alice", accounts.Rights{Role: admin}}); err != nil {
+	if err := carol.ask("AccountSetRights", []any{"alice", changed(t, accounts.Rights{Role: operator}, accounts.Rights{Role: admin})}); err != nil {
 		t.Fatal(err)
 	}
 	gone := func(c *caller, what string) {
@@ -580,6 +592,72 @@ func TestTwoWindowsOfAServer(t *testing.T) {
 	list, _ := r.record.Newest(100, func(d Done) bool { return d.What == "session.stop" })
 	if len(list) != 2 || list[0].Who != "alice" || list[0].About != "uptime" || list[0].Error != "" || list[1].Who != "bob" || list[1].Error == "" {
 		t.Errorf("what is written of it: %+v", list)
+	}
+}
+
+// One account may be used from several computers, beside others, and all of them change
+// things at the same moment: what each did is kept, what several did to one thing is what
+// the last of them made of it, and all show the same. One that leaves signs nobody else out.
+func TestOnePersonOnThreeComputersAndAnother(t *testing.T) {
+	t.Parallel()
+	r := serve(t, map[string]accounts.Rights{"alice": {Role: operator}, "bob": {Role: operator}})
+	const n = 40
+	lines := ""
+	for i := range n {
+		lines += fmt.Sprintf("10.0.0.%d\n", i+1)
+	}
+	r.targets("public", lines)
+	refused := make(chan string, 100)
+	say := func(event string, data ...any) {
+		if event == "team:refused" {
+			refused <- fmt.Sprint(data...)
+		}
+	}
+	windows := []*window{r.window("alice", say), r.window("alice", say), r.window("alice", say), r.window("bob", say)}
+	var all sync.WaitGroup
+	for w, x := range windows {
+		all.Go(func() {
+			for i := 1; i < n; i++ {
+				at := i // each its own targets, and the first is everybody's
+				if i%len(windows) != w {
+					at = 0
+				}
+				if err := x.ChangeTargets(func(b *app.TargetBook) error { b.List[at].Label = fmt.Sprintf("%d by %d", i, w); return nil }); err != nil {
+					t.Error(err)
+				}
+			}
+		})
+	}
+	all.Wait()
+	labels := func(b *app.TargetBook) string {
+		out := ""
+		for _, x := range b.List {
+			out += x.Address + " " + x.Label + "\n"
+		}
+		return out
+	}
+	eventually(t, "they all show what the server has", func() bool {
+		is := labels(r.life.Targets())
+		return !slices.ContainsFunc(windows, func(w *window) bool { return labels(w.Targets()) != is })
+	})
+	for i, x := range r.life.Targets().List {
+		if want := fmt.Sprintf("%d by %d", i, i%len(windows)); i > 0 && x.Label != want {
+			t.Errorf("%s is %q, not %q", x.Address, x.Label, want)
+		} else if i == 0 && !strings.Contains(x.Label, " by ") {
+			t.Errorf("what they all named is %q", x.Label)
+		}
+	}
+	if len(refused) > 0 {
+		t.Errorf("refused: %s", <-refused)
+	}
+	if err := windows[0].LeaveServer(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	time.Sleep(100 * time.Millisecond)
+	for i, w := range windows[1:] {
+		if s := w.Team(); !s.Connected {
+			t.Errorf("window %d is signed out with the first: %v", i+1, s.Err)
+		}
 	}
 }
 

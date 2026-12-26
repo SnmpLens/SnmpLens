@@ -16,7 +16,7 @@ func TestABackupBringsAProgramSwitchedOff(t *testing.T) {
 		t.Fatal(err)
 	}
 	src := newBackupApp(t)
-	saved, err := (&Lifecycle{a: src}).SaveProgram(notify.SinkConfig{Name: "Ticket", Kind: notify.SinkProgram, Enabled: true,
+	saved, err := (&Lifecycle{a: src}).SaveSink(notify.SinkConfig{}, notify.SinkConfig{Name: "Ticket", Kind: notify.SinkProgram, Enabled: true,
 		Program: notify.ProgramConfig{Path: exe, Args: []string{"-test.run=^$"}}})
 	if err != nil {
 		t.Fatal(err)

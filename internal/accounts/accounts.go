@@ -339,13 +339,27 @@ func (a *Account) give(r Rights) {
 	a.Role, a.Writes, a.Groups, a.Disabled = r.Role, r.Writes, r.Groups, r.Disabled
 }
 
+// Rights are what a person may do.
+func (a *Account) Rights() Rights {
+	return Rights{Role: a.Role, Writes: a.Writes, Groups: slices.Clone(a.Groups), Disabled: a.Disabled}
+}
+
 // SetRights changes what a person may do. One switched off is signed out
 // everywhere.
 func (b *Book) SetRights(name string, r Rights) error {
-	if err := checkRole(r.Role); err != nil {
-		return err
-	}
+	return b.ChangeRights(name, func(Rights) (Rights, error) { return r, nil })
+}
+
+// ChangeRights is SetRights, to what change makes of those there are.
+func (b *Book) ChangeRights(name string, change func(Rights) (Rights, error)) error {
 	return b.changeOne(name, func(a *Account) error {
+		r, err := change(a.Rights())
+		if err != nil {
+			return err
+		}
+		if err := checkRole(r.Role); err != nil {
+			return err
+		}
 		if a.give(r); a.Disabled {
 			a.Tokens = nil
 		}

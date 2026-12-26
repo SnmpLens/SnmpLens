@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"reflect"
 	"slices"
 	"strings"
 	"sync"
@@ -85,7 +86,10 @@ func (f *fakeTeam) Accounts() ([]accounts.Account, error) {
 func (f *fakeTeam) AccountAdd(name, password string, r accounts.Rights) error {
 	return f.teamSays(fmt.Sprintf("add %s %s %+v", name, password, r))
 }
-func (f *fakeTeam) AccountSetRights(name string, r accounts.Rights) error {
+func (f *fakeTeam) AccountSetRights(name string, was, r accounts.Rights) error {
+	if reflect.DeepEqual(was, r) {
+		return nil
+	}
 	return f.teamSays(fmt.Sprintf("rights %s %+v", name, r))
 }
 func (f *fakeTeam) AccountSetPassword(name, password string) error {

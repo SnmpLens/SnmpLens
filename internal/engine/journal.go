@@ -578,10 +578,11 @@ func (eng *Engine) EventsAckBy(filter events.Filter, by string) error {
 	return eng.storage.AckAllEvents(filter, by)
 }
 
-// EventsTake writes who sees to the events matching a filter, "" for nobody.
-func (eng *Engine) EventsTake(filter events.Filter, by string) error {
+// EventsTake writes who sees to the events matching a filter, "" for nobody, and gives
+// how many that was.
+func (eng *Engine) EventsTake(filter events.Filter, by string) (int, error) {
 	if eng.storage == nil {
-		return fmt.Errorf("storage not initialized")
+		return 0, fmt.Errorf("storage not initialized")
 	}
 	return eng.storage.TakeEvents(filter, by)
 }

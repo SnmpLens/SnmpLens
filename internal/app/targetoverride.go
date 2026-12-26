@@ -17,13 +17,13 @@ import (
 type TargetOverride struct {
 	// Profile is the credential profile the target is given, "" for none.
 	// Given one, the identifiers of its own are not kept.
-	Profile     string
-	Community   *string
-	SnmpVersion *string
-	V3          *V3Block
-	Port        *int
-	Timeout     *int
-	Retries     *int
+	Profile     string   `json:"profile"`
+	Community   *string  `json:"community"`
+	SnmpVersion *string  `json:"snmpVersion"`
+	V3          *V3Block `json:"v3"`
+	Port        *int     `json:"port"`
+	Timeout     *int     `json:"timeout"`
+	Retries     *int     `json:"retries"`
 }
 
 // TargetOverrides is what the form shows for one target: its overrides, and
@@ -221,21 +221,20 @@ func (a *App) sealedOverride(address string, o TargetOverride) (json.RawMessage,
 // what the identifiers' save sets in motion with it, the trap listener's
 // users among them.
 func (a *App) saveTargetAsProfile(address string, p CredentialProfile, transport TargetOverride) (SnmpSaved, error) {
-	ids, err := a.snmpIdentifiers()
-	if err != nil {
-		return SnmpSaved{}, err
-	}
-	p.ID = ""
-	ids.Profiles = append(ids.Profiles, p)
-	ids.Assigned[address] = fmt.Sprintf("#%d", len(ids.Profiles)-1)
-	saved, err := a.saveSnmpIdentifiers(ids)
+	a.forms.Lock()
+	defer a.forms.Unlock()
+	saved, err := a.rewriteIdentifiersLocked(func(ids *SnmpIdentifiers) error {
+		p.ID = NewProfileID(ids.Profiles)
+		ids.Profiles = append(ids.Profiles, p)
+		ids.Assigned[address] = p.ID
+		return nil
+	})
 	if err != nil {
 		return SnmpSaved{}, err
 	}
 	// The profile and the target given it are one write, the transport the
 	// form says a second: in between, the target has its profile and the
 	// transport it had.
-	id := readTargetBook(a.loadSettings()).Profile(address)
-	transport.Profile, transport.Community, transport.SnmpVersion, transport.V3 = id, nil, nil, nil
+	transport.Profile, transport.Community, transport.SnmpVersion, transport.V3 = p.ID, nil, nil, nil
 	return saved, a.setTargetOverride(address, transport)
 }

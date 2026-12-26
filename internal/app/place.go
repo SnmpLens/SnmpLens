@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"SnmpLens/internal/team"
+	"SnmpLens/pkg/notify"
 	"SnmpLens/pkg/snmp"
 )
 
@@ -17,13 +18,16 @@ import (
 // from; a request to a target goes through devices, and a document through
 // documents, which know no credential.
 type place interface {
-	// saveIdentifiers, setOverride and saveAsProfile write identifiers given
+	// changeIdentifiers, changeOverride and saveAsProfile write identifiers given
 	// opened, and have what was built from them follow.
-	saveIdentifiers(next SnmpIdentifiers) (SnmpSaved, error)
-	setOverride(address string, o TargetOverride) error
+	changeIdentifiers(changes []team.Edit) (SnmpSaved, error)
+	changeOverride(address string, changes []team.Edit) error
 	saveAsProfile(address string, p CredentialProfile, transport TargetOverride) (SnmpSaved, error)
 	// keyStatus says whether the ones written before can be read.
 	keyStatus() SettingsKeyState
+	// changeSink and changeRoute write where an alert may go and which ones go there.
+	changeSink(id string, changes []team.Edit, secret string) (notify.SinkConfig, error)
+	changeRoute(id string, changes []team.Edit) (notify.Route, error)
 	// test asks a device who it is with identifiers that are not saved yet.
 	test(ctx context.Context, t TestedIdentifiers) *snmp.BulkResult
 	// find and scan ask addresses who they are with the identifiers of profiles,
@@ -53,12 +57,20 @@ func (a *App) place() place {
 // here is this computer.
 type here struct{ a *App }
 
-func (h here) saveIdentifiers(next SnmpIdentifiers) (SnmpSaved, error) {
-	return h.a.saveSnmpIdentifiers(next)
+func (h here) changeIdentifiers(changes []team.Edit) (SnmpSaved, error) {
+	return h.a.changeIdentifiers(changes, nil)
 }
 
-func (h here) setOverride(address string, o TargetOverride) error {
-	return h.a.setTargetOverride(address, o)
+func (h here) changeOverride(address string, changes []team.Edit) error {
+	return h.a.changeOverride(address, changes, nil)
+}
+
+func (h here) changeSink(id string, changes []team.Edit, secret string) (notify.SinkConfig, error) {
+	return h.a.changeSink(id, changes, secret)
+}
+
+func (h here) changeRoute(id string, changes []team.Edit) (notify.Route, error) {
+	return h.a.changeRoute(id, changes)
 }
 
 func (h here) saveAsProfile(address string, p CredentialProfile, transport TargetOverride) (SnmpSaved, error) {
@@ -141,12 +153,6 @@ func (here) addresses() []netip.Addr {
 // a server keeps is one KeptByServer knows, never the credential.
 func (l *Lifecycle) SnmpIdentifiers() (SnmpIdentifiers, error) { return l.a.snmpIdentifiers() }
 
-// SaveSnmpIdentifiers writes them sealed, every profile held to CheckProfile,
-// and has the sessions and the trap listener follow them.
-func (l *Lifecycle) SaveSnmpIdentifiers(ids SnmpIdentifiers) (SnmpSaved, error) {
-	return l.a.place().saveIdentifiers(ids)
-}
-
 // IdentifiersKey says whether the credentials written before can be read, where
 // they are kept.
 func (l *Lifecycle) IdentifiersKey() SettingsKeyState { return l.a.place().keyStatus() }
@@ -155,12 +161,6 @@ func (l *Lifecycle) IdentifiersKey() SettingsKeyState { return l.a.place().keySt
 // opened; refused when they cannot be.
 func (l *Lifecycle) TargetOverrides(address string) (TargetOverrides, error) {
 	return l.a.targetOverrides(address)
-}
-
-// SetTargetOverride replaces a target's overrides, its credentials sealed
-// before anything is written.
-func (l *Lifecycle) SetTargetOverride(address string, o TargetOverride) error {
-	return l.a.place().setOverride(address, o)
 }
 
 // SaveTargetAsProfile makes a credential profile of what a target

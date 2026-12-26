@@ -458,18 +458,23 @@ func (s *Storage) AckAllEvents(f events.Filter, by string) error {
 	return err
 }
 
-// TakeEvents writes who sees to what matches a filter, or that nobody does.
-func (s *Storage) TakeEvents(f events.Filter, by string) error {
+// TakeEvents writes who sees to what matches a filter, or that nobody does, and gives
+// how many that was.
+func (s *Storage) TakeEvents(f events.Filter, by string) (int, error) {
 	if !s.authors {
-		return errors.New("this database cannot keep who sees to an event")
+		return 0, errors.New("this database cannot keep who sees to an event")
 	}
 	where, args := buildEventWhere(f)
 	var who, at any
 	if by != "" {
 		who, at = by, time.Now().UTC().Format(time.RFC3339)
 	}
-	_, err := s.db.Exec(`UPDATE events SET taken_by = ?, taken_at = ?`+where, append([]any{who, at}, args...)...)
-	return err
+	r, err := s.db.Exec(`UPDATE events SET taken_by = ?, taken_at = ?`+where, append([]any{who, at}, args...)...)
+	if err != nil {
+		return 0, err
+	}
+	n, err := r.RowsAffected()
+	return int(n), err
 }
 
 // DeleteEvents removes events and their payloads.

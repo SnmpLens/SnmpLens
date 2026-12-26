@@ -140,18 +140,22 @@ func (f *fakeJournal) EventsAckAll(filter events.Filter) error {
 	return nil
 }
 
-func (f *fakeJournal) TakeEvents(ids []string, mine bool) error {
+func (f *fakeJournal) TakeEvents(ids []string, held string, mine bool) (n int, err error) {
 	if err := f.writeRefused(); err != nil {
-		return err
+		return 0, err
 	}
 	f.change(ids, func(e *events.Event) bool {
+		if e.TakenBy != held {
+			return true
+		}
+		n++
 		e.TakenBy, e.TakenAt = "", ""
 		if mine {
 			e.TakenBy, e.TakenAt = "ana", "2026-12-26T10:00:00Z"
 		}
 		return true
 	})
-	return nil
+	return n, nil
 }
 
 func (f *fakeJournal) EventsDelete(ids []string) error {

@@ -318,8 +318,8 @@ func TestAnEventKeepsWhoActedOnIt(t *testing.T) {
 		ids = append(ids, e.ID)
 	}
 	mine := events.Filter{IDs: ids[:2], Sources: []string{"10.0.0.2", "10.0.0.3"}}
-	if err := st.TakeEvents(mine, "alice"); err != nil {
-		t.Fatal(err)
+	if n, err := st.TakeEvents(mine, "alice"); err != nil || n != 1 {
+		t.Fatal(n, err)
 	}
 	if err := st.AckAllEvents(mine, "alice"); err != nil {
 		t.Fatal(err)
@@ -352,8 +352,14 @@ func TestAnEventKeepsWhoActedOnIt(t *testing.T) {
 			t.Errorf("%+v: %d, %v", c.f, page.Total, err)
 		}
 	}
-	if err := st.TakeEvents(mine, ""); err != nil {
-		t.Fatal(err)
+	// What somebody has is not nobody's any more, and is given back by them.
+	free, hers := mine, mine
+	free.Untaken, hers.TakenBy = true, "alice"
+	if n, err := st.TakeEvents(free, "bob"); err != nil || n != 0 {
+		t.Errorf("%d taken from alice, %v", n, err)
+	}
+	if n, err := st.TakeEvents(hers, ""); err != nil || n != 1 {
+		t.Fatal(n, err)
 	}
 	if page, _ = st.QueryEvents(events.Filter{Untaken: true}); page.Total != 3 {
 		t.Errorf("%d nobody sees to", page.Total)

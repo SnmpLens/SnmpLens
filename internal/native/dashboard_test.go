@@ -39,7 +39,7 @@ func bench(id, target string, more ...string) storage.Session {
 // readings.
 func openDashboard(t *testing.T, sessions ...storage.Session) *shell {
 	s := openMonitor(t)
-	s.app.fakeDash.bound = sessions
+	s.app.fakeDash.bound = slices.Clone(sessions)
 	series := map[string]map[string][]point{}
 	running := map[string]bool{}
 	now := time.Now()

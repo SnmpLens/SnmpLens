@@ -481,6 +481,11 @@ func TestEveryRefusalHasWords(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	more, err := os.ReadFile("../team/directory.go")
+	if err != nil {
+		t.Fatal(err)
+	}
+	src = append(src, more...)
 	found := regexp.MustCompile(`&Refusal\{"([^"]+)"`).FindAllSubmatch(src, -1)
 	if len(found) < 15 {
 		t.Fatalf("%d found", len(found))

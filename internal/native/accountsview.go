@@ -47,6 +47,11 @@ type peopleSource interface {
 	AccountInvite(name string) (team.Invite, error)
 	AccountUnfactor(name string) error
 	AccountsHere() ([]team.Here, error)
+	TeamDirectory() (team.DirectoryNow, error)
+	SetTeamDirectory(was, is accounts.Directory, password string) error
+	TryTeamDirectory(was, is accounts.Directory, password, name string) (team.DirectoryTrial, error)
+	TeamDirectoryGroups(was, is accounts.Directory, password, text string) (team.DirectoryGroups, error)
+	AccountFrom(name string) (accounts.Account, error)
 	ServerRecord(q team.RecordQuestion) ([]team.Done, error)
 	ServerSettings() app.ServerSettings
 	SaveServerSettings(app.ServerSettings) error
@@ -77,15 +82,11 @@ type accountEditor struct {
 	dlg   kit.Dialog
 	list  widget.List
 
+	// from is where a new one is of: this server, or the directory it asks.
+	from           kit.Choice
 	name, password widget.Editor
-	role           kit.Choice
-	writes, agent  widget.Bool
-	off            widget.Bool
-	mibs, always   widget.Bool // always is what an administrator may anyway
-	// some says that they see the groups ticked and not the others.
-	some   kit.Choice
-	groups []app.TargetGroup
-	ticked map[string]*widget.Bool
+	rightsForm
+	off widget.Bool
 	// another says that they are given another password.
 	another, makeUp, copy widget.Clickable
 	changing              bool
@@ -133,6 +134,7 @@ func (u *ui) readPeople(now time.Time) {
 
 func (u *ui) updatePeople(gtx C) {
 	p := &u.settings.server.people
+	u.keepDirectoryRead(gtx)
 	if !p.reading && gtx.Now.Sub(p.readAt) >= peopleEvery && !u.away() {
 		u.readPeople(gtx.Now)
 	}
@@ -170,47 +172,39 @@ func (u *ui) updatePeople(gtx C) {
 }
 
 func (u *ui) editAccount(a accounts.Account, isNew bool) {
-	e := &accountEditor{isNew: isNew, was: a, ticked: map[string]*widget.Bool{}, groups: slices.Clone(u.app.Targets().Groups)}
+	e := &accountEditor{isNew: isNew, was: a}
 	e.list.Axis = layout.Vertical
 	single(&e.name, a.Name)
 	secret(&e.password, "")
-	e.role.Selected = max(0, slices.Index(accounts.Roles, a.Role))
-	e.writes.Value, e.agent.Value, e.mibs.Value, e.always.Value, e.off.Value = a.Writes, a.Agent, a.Mibs, true, a.Disabled
-	if len(a.Groups) > 0 {
-		e.some.Selected = 1
-	}
-	for _, id := range a.Groups {
-		if !slices.ContainsFunc(e.groups, func(g app.TargetGroup) bool { return g.ID == id }) {
-			// One that is no more: they see nothing by it, and it is shown so that
-			// taking it away is somebody's choice.
-			e.groups = append(e.groups, app.TargetGroup{ID: id, Name: id})
-		}
-	}
-	for _, g := range e.groups {
-		e.ticked[g.ID] = &widget.Bool{Value: slices.Contains(a.Groups, g.ID)}
-	}
+	e.fill(a.Rights(), u.app.Targets().Groups)
+	e.off.Value = a.Disabled
 	keepClicks(&e.security.forgets, a.Computers, func(c accounts.Computer) string { return c.Key })
 	u.settings.server.people.edit = e
 }
 
-func (e *accountEditor) isRole() accounts.Role { return accounts.Roles[e.role.Selected] }
+// there says that the account is one of the directory: what they may do is said there, and
+// their password.
+func (e *accountEditor) there() bool { return e.was.Source != "" || e.isNew && e.from.Selected == 1 }
 
 // rights are what the form says.
 func (e *accountEditor) rights() accounts.Rights {
-	r := accounts.Rights{Role: e.isRole(), Writes: e.writes.Value, Mibs: e.mibs.Value, Agent: e.agent.Value, Disabled: e.off.Value}
-	if r.Role != accounts.Admin && e.some.Selected == 1 {
-		for _, g := range e.groups {
-			if e.ticked[g.ID].Value {
-				r.Groups = append(r.Groups, g.ID)
-			}
-		}
+	r := e.rightsForm.rights()
+	if e.there() {
+		r = e.was.Rights()
 	}
+	r.Disabled = e.off.Value
 	return r
 }
 
 // problems are what is wrong with it, by field.
 func (e *accountEditor) problems(rules accounts.Rules) map[string]message {
 	out := map[string]message{}
+	if e.there() {
+		if e.isNew && strings.TrimSpace(e.name.Text()) == "" {
+			out["name"] = message{key: "native.server.directory.nameNeeded"}
+		}
+		return out
+	}
 	if e.isNew && !accounts.GoodName(strings.TrimSpace(e.name.Text())) {
 		out["name"] = message{key: "native.server.nameRule"}
 	}
@@ -219,8 +213,8 @@ func (e *accountEditor) problems(rules accounts.Rules) map[string]message {
 			out["password"] = m
 		}
 	}
-	if r := e.rights(); e.some.Selected == 1 && r.Role != accounts.Admin && len(r.Groups) == 0 {
-		out["groups"] = message{key: "native.server.noGroup"}
+	if m := e.rightsForm.problem(); m.key != "" {
+		out["groups"] = m
 	}
 	return out
 }
@@ -231,8 +225,8 @@ func (u *ui) updateAccount(gtx C, e *accountEditor) {
 		p.edit = nil
 		return
 	}
-	e.role.Update(gtx)
-	e.some.Update(gtx)
+	e.update(gtx)
+	e.from.Update(gtx)
 	if !e.isNew {
 		u.updateAccountSecurity(gtx, e)
 	}
@@ -254,9 +248,14 @@ func (u *ui) updateAccount(gtx C, e *accountEditor) {
 	}
 	e.saving, e.failed = true, ""
 	name, password, r := strings.TrimSpace(e.name.Text()), e.password.Text(), e.rights()
-	was := accounts.Rights{Role: e.was.Role, Writes: e.was.Writes, Mibs: e.was.Mibs, Agent: e.was.Agent, Groups: e.was.Groups, Disabled: e.was.Disabled}
+	was, there := e.was.Rights(), e.there()
 	gen, src := u.settings.server.gen, u.app
 	u.surely(func() error {
+		if e.isNew && there {
+			a, err := src.AccountFrom(name)
+			name, r = a.Name, a.Rights() // as the directory has them
+			return err
+		}
 		if e.isNew {
 			return src.AccountAdd(name, password, r)
 		}
@@ -308,18 +307,13 @@ func (u *ui) personView(gtx C, a accounts.Account) D {
 	c := th.C
 	presence, there := u.presence(a)
 	line := func(gtx C) D {
-		tags := []func(C) D{
-			th.Label(13, c.Text, u.anon.shownSecret(a.Name)).Bold().Layout,
-			func(gtx C) D { return th.Tag(gtx, c.Accent, u.say(roleWords[a.Role])) },
+		name := u.anon.shownSecret(a.Name)
+		if a.Called != "" && !u.anon.on {
+			name += " · " + a.Called
 		}
-		if a.Writes {
-			tags = append(tags, func(gtx C) D { return th.Tag(gtx, c.Warn, "SET") })
-		}
-		if a.Mibs && a.Role != accounts.Admin {
-			tags = append(tags, func(gtx C) D { return th.Tag(gtx, c.Accent, "MIB") })
-		}
-		if a.Agent {
-			tags = append(tags, func(gtx C) D { return th.Tag(gtx, c.Accent, tr.T("native.server.agentTag")) })
+		tags := append([]func(C) D{th.Label(13, c.Text, name).Bold().Layout}, u.rightsTags(a.Rights())...)
+		if a.Source != "" {
+			tags = append(tags, func(gtx C) D { return th.Tag(gtx, c.TextLight, tr.T("native.server.directory.tag")) })
 		}
 		if len(a.Factors) > 0 {
 			tags = append(tags, func(gtx C) D { return th.Tag(gtx, c.Good, tr.T("native.server.secondTag")) })
@@ -346,6 +340,10 @@ func (u *ui) personView(gtx C, a accounts.Account) D {
 			layout.Rigid(th.IconButton(&r.edit, "pencil").Layout),
 			layout.Rigid(th.IconButton(&r.remove, "trash-2").Layout))
 	}
+	ask := tr.T("native.server.removeAsk", "name", u.anon.shownSecret(a.Name))
+	if a.Source != "" {
+		ask = tr.T("native.server.directory.removeAsk", "name", u.anon.shownSecret(a.Name))
+	}
 	return th.Card(gtx, 10, func(gtx C) D {
 		gtx.Constraints.Min.X = gtx.Constraints.Max.X
 		if p.removing != a.Name {
@@ -353,7 +351,7 @@ func (u *ui) personView(gtx C, a accounts.Account) D {
 		}
 		return u.rows(gtx, 8, line, func(gtx C) D {
 			return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
-				layout.Flexed(1, th.Label(12, c.Text, tr.T("native.server.removeAsk", "name", u.anon.shownSecret(a.Name))).Wrapped(4).Layout),
+				layout.Flexed(1, th.Label(12, c.Text, ask).Wrapped(5).Layout),
 				layout.Rigid(layout.Spacer{Width: 8}.Layout),
 				layout.Rigid(th.Button(&p.removeYes, kit.Danger, tr.T("common.delete")).Smaller().Off(p.busy).Layout),
 				layout.Rigid(layout.Spacer{Width: 6}.Layout),
@@ -435,48 +433,27 @@ func (u *ui) accountFields(gtx C, e *accountEditor) D {
 		}
 	}
 	var rows []layout.Widget
+	there := e.there()
 	if e.isNew {
+		if u.settings.server.directory.now.On {
+			rows = append(rows, th.Segmented(&e.from, tr.T("native.server.directory.ofServer"), tr.T("native.server.directory.ofDirectory")).Stretched().Layout)
+		}
 		rows = append(rows, func(gtx C) D {
 			return u.labelled(gtx, tr.T("native.team.name"), func(gtx C) D {
 				return u.rows(gtx, 4, th.Field(&e.name, "").Wrong(wrong["name"].bad).Layout, u.problemLine(wrong["name"]))
 			})
 		})
 	}
-	rows = append(rows, func(gtx C) D {
-		names := make([]string, len(accounts.Roles))
-		for i, r := range accounts.Roles {
-			names[i] = u.say(roleNames[r])
-		}
-		return u.labelled(gtx, tr.T("native.server.role"), func(gtx C) D {
-			return u.rows(gtx, 6, th.Segmented(&e.role, names...).Stretched().Layout, u.sub(u.say(roleHints[e.isRole()])))
-		})
-	})
-	rows = append(rows, func(gtx C) D {
-		return u.rows(gtx, 4, th.Checkbox(&e.writes, tr.T("native.server.mayWrite")).Layout,
-			func(gtx C) D {
-				return layout.Inset{Left: 26}.Layout(gtx, u.sub(tr.T("native.server.mayWriteHint")))
-			})
-	})
-	rows = append(rows, func(gtx C) D {
-		is, admin := &e.mibs, e.isRole() == accounts.Admin
-		if admin {
-			is = &e.always
-		}
-		return u.rows(gtx, 4, th.Checkbox(is, tr.T("native.server.mayMibs")).Off(admin).Layout,
-			func(gtx C) D {
-				return layout.Inset{Left: 26}.Layout(gtx, u.sub(tr.T("native.server.mayMibsHint")))
-			})
-	})
-	rows = append(rows, func(gtx C) D {
-		return u.rows(gtx, 4, th.Checkbox(&e.agent, tr.T("native.server.mayAgent")).Layout,
-			func(gtx C) D {
-				return layout.Inset{Left: 26}.Layout(gtx, u.sub(tr.T("native.server.mayAgentHint")))
-			})
-	})
-	if e.isRole() != accounts.Admin {
-		rows = append(rows, func(gtx C) D { return u.accountGroups(gtx, e, wrong["groups"]) })
+	switch {
+	case there && e.isNew:
+		rows = append(rows, u.note(tr.T("native.server.directory.addHint"), false))
+	case there:
+		rows = append(rows, u.note(tr.T("native.server.directory.accountHint"), false))
+		rows = append(rows, u.rightsFields(&e.rightsForm, problem{}, false, true)...)
+	default:
+		rows = append(rows, u.rightsFields(&e.rightsForm, wrong["groups"], false, false)...)
+		rows = append(rows, func(gtx C) D { return u.accountPassword(gtx, e, wrong["password"]) })
 	}
-	rows = append(rows, func(gtx C) D { return u.accountPassword(gtx, e, wrong["password"]) })
 	if !e.isNew {
 		rows = append(rows, func(gtx C) D { return u.accountSecurityView(gtx, e) })
 		rows = append(rows, func(gtx C) D {
@@ -487,21 +464,6 @@ func (u *ui) accountFields(gtx C, e *accountEditor) D {
 		})
 	}
 	return u.rows(gtx, 18, rows...)
-}
-
-func (u *ui) accountGroups(gtx C, e *accountEditor, wrong problem) D {
-	th, tr := u.th, u.tr
-	return u.labelled(gtx, tr.T("native.server.seesWhat"), func(gtx C) D {
-		rows := []layout.Widget{th.Segmented(&e.some, tr.T("native.server.everyTarget"), tr.T("native.server.someGroups")).Layout}
-		if e.some.Selected == 1 {
-			boxes := make([]func(C) D, len(e.groups))
-			for i, g := range e.groups {
-				boxes[i] = th.Checkbox(e.ticked[g.ID], g.Name).Layout
-			}
-			rows = append(rows, func(gtx C) D { return kit.Flow(gtx, 16, boxes...) }, u.problemLine(wrong), u.sub(tr.T("native.server.groupsHint")))
-		}
-		return u.rows(gtx, 10, rows...)
-	})
 }
 
 func (u *ui) accountPassword(gtx C, e *accountEditor, wrong problem) D {
@@ -741,6 +703,13 @@ var doneWords = map[string]message{
 	"account.forget":      {key: "native.server.did.accountForget"},
 	"account.invite":      {key: "native.server.did.accountInvite"},
 	"account.unfactor":    {key: "native.server.did.accountUnfactor"},
+	"account.arrive":      {key: "native.server.did.accountArrive"},
+	"account.rename":      {key: "native.server.did.accountRename"},
+	"account.follow":      {key: "native.server.did.accountFollow"},
+	"account.leave":       {key: "native.server.did.accountLeave"},
+	"account.from":        {key: "native.server.did.accountFrom"},
+	"directory.change":    {key: "native.server.did.directoryChange"},
+	"directory.try":       {key: "native.server.did.directoryTry"},
 	"factor.add":          {key: "native.server.did.factorAdd"},
 	"factor.remove":       {key: "native.server.did.factorRemove"},
 	"factor.codes":        {key: "native.server.did.factorCodes"},

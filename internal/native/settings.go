@@ -450,6 +450,9 @@ func (u *ui) settingsDialog(gtx C, f frame) {
 	if section == "server" && s.server.people.edit != nil {
 		u.accountDialog(gtx)
 	}
+	if section == "server" && s.server.directory.edit != nil {
+		u.giftDialog(gtx)
+	}
 }
 
 // navBar is the sections' column, on the lighter background with a line

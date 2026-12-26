@@ -48,8 +48,9 @@ type serverForm struct {
 	follow       widget.Bool
 	saveName     widget.Clickable
 
-	people   peopleForm
-	activity activityForm
+	people    peopleForm
+	directory directoryForm
+	activity  activityForm
 }
 
 // joinForm is how this window comes to a server.
@@ -103,6 +104,8 @@ func (f *serverForm) escape() bool {
 	switch {
 	case f.people.edit != nil:
 		f.people.edit = nil
+	case f.directory.edit != nil:
+		f.directory.edit = nil
 	case f.people.removing != "":
 		f.people.removing = ""
 	case f.asking:
@@ -135,6 +138,8 @@ func (u *ui) updateServer(gtx C) {
 	switch f.view.Selected {
 	case serverPeople:
 		u.updatePeople(gtx)
+	case serverDirectory:
+		u.updateDirectory(gtx)
 	case serverRules:
 		u.updateRules(gtx)
 	case serverActivity:
@@ -148,6 +153,7 @@ func (u *ui) updateServer(gtx C) {
 const (
 	serverConnection = iota
 	serverPeople
+	serverDirectory
 	serverRules
 	serverActivity
 )
@@ -188,6 +194,8 @@ func (u *ui) serverSection(gtx C) D {
 	switch f.view.Selected {
 	case serverPeople:
 		page = u.peoplePage
+	case serverDirectory:
+		page = u.directoryPage
 	case serverRules:
 		page = u.rulesPage
 	case serverActivity:
@@ -198,8 +206,8 @@ func (u *ui) serverSection(gtx C) D {
 	}
 	tr := u.tr
 	return u.rows(gtx, 20,
-		u.th.Segmented(&f.view, tr.T("native.server.connection"), tr.T("native.server.accounts"), tr.T("native.server.signInPage"), tr.T("native.server.record")).
-			WithIcons("server", "key-round", "shield-check", "history").Layout,
+		u.th.Segmented(&f.view, tr.T("native.server.connection"), tr.T("native.server.accounts"), tr.T("native.server.directory.title"), tr.T("native.server.signInPage"), tr.T("native.server.record")).
+			WithIcons("server", "key-round", "users", "shield-check", "history").Layout,
 		page)
 }
 
@@ -534,11 +542,14 @@ func (u *ui) whoIsHere(gtx C) D {
 	if s.Scoped() {
 		rows = append(rows, th.Label(12, th.C.Muted, tr.T("native.server.sees", "groups", strings.Join(u.groupNames(s.Groups), ", "))).Wrapped(4).Layout)
 	}
-	if !o.open {
+	switch {
+	case u.settings.server.mine.me.Source != "":
+		rows = append(rows, u.note(tr.T("native.server.directory.ownPassword"), false))
+	case !o.open:
 		rows = append(rows, func(gtx C) D {
 			return kit.Flow(gtx, 10, th.Button(&o.ask, kit.Secondary, tr.T("native.server.ownPassword")).WithIcon("key-round").Smaller().Off(u.away()).Layout)
 		})
-	} else {
+	default:
 		rows = append(rows, u.ownPasswordForm)
 	}
 	return u.block(gtx, tr.T("native.server.you"), "", rows...)

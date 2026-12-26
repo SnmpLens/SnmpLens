@@ -17,6 +17,7 @@ import (
 	"SnmpLens/internal/accounts"
 	"SnmpLens/internal/app"
 	"SnmpLens/internal/team"
+	"SnmpLens/pkg/directory"
 	"SnmpLens/pkg/fido"
 )
 
@@ -40,6 +41,41 @@ type fakeTeam struct {
 	touched int
 	// key answers in place of a security key, nil on a computer that uses none.
 	key func(ctx context.Context, ask team.Ask, name string) (*fido.Answer, error)
+	// directory is the one it asks, trial what came of asking it, and groups its own.
+	directory team.DirectoryNow
+	trial     func(is accounts.Directory, password, name string) (team.DirectoryTrial, error)
+	groups    []directory.Group
+}
+
+func (f *fakeTeam) TeamDirectory() (team.DirectoryNow, error) {
+	f.teamMu.Lock()
+	defer f.teamMu.Unlock()
+	return f.directory, f.teamFail
+}
+func (f *fakeTeam) SetTeamDirectory(_, is accounts.Directory, password string) error {
+	err := f.sure(fmt.Sprintf("directory %v %v %q %q", is.On, is.Addresses, is.Reader, password))
+	f.teamMu.Lock()
+	defer f.teamMu.Unlock()
+	if err == nil {
+		if is.Kind = directory.ActiveDirectory; is.Base == "" {
+			is.Base = "DC=corp,DC=example"
+		}
+		f.directory.Directory, f.directory.Password = is, true
+	}
+	return err
+}
+func (f *fakeTeam) TryTeamDirectory(_, is accounts.Directory, password, name string) (team.DirectoryTrial, error) {
+	if err := f.sure(fmt.Sprintf("try %v %q %q", is.Addresses, password, name)); err != nil {
+		return team.DirectoryTrial{}, err
+	}
+	return f.trial(is, password, name)
+}
+func (f *fakeTeam) TeamDirectoryGroups(_, is accounts.Directory, password, text string) (team.DirectoryGroups, error) {
+	err := f.sure(fmt.Sprintf("groups %q", text))
+	return team.DirectoryGroups{List: f.groups}, err
+}
+func (f *fakeTeam) AccountFrom(name string) (accounts.Account, error) {
+	return accounts.Account{Name: strings.ToLower(name), Role: accounts.Operator, Source: accounts.FromDirectory}, f.sure("from " + name)
 }
 
 func (f *fakeTeam) UsesKeys() bool { return f.key != nil }

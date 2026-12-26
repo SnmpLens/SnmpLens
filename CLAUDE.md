@@ -1028,6 +1028,18 @@ what each page offers to which role. An error goes through `u.reason`, which has
 `err.Error()`. The window's own history, sessions and simulated devices are not touched while it works on a server,
 and nothing of its own is supervised, unless its computer's system service does.
 
+**An AI agent comes in by a token of its own** (`internal/app/teamagent.go`, `design/mcp.md`, In a team). `SnmpLens mcp`
+follows the window it is beside (`AgentReaders.Now`, read at every question): once that one works on a server, the same
+`AgentReader` answers from the server's targets, journal and maps, and from this computer's copy of its MIBs. The window
+has the server make the token (`AgentCome`), for an account an administrator gave the right to (`Rights.Agent`, which no
+role has, the administrator's included), and a connection made with it may only call what is `agent: true` in `rights`,
+whatever its owner may: a method added there is refused to an agent until somebody says otherwise. Each question is
+written by `AgentAsks` before it is answered, in a part of the record of its own. What the person ticked is kept for that
+server and that person (`App.agentDir`, never `dataDir` for anything of an agent's), and `settleAgent`, at each
+connection, switches off what their rights no longer cover. The tests of the tools run twice (`onBoth`): a tool that asks
+the server something new fails there until it is marked. What the Assistant proposes is applied by the window, so its
+cards are held to the rights of the person as any button is.
+
 **Running one.** `SnmpLens server` in a terminal, `--demo` filling an empty one with simulated devices; `server install`
 (Linux with systemd, as root) as `snmplens-server.service`, under an account of its own and with the restrictions of the
 system service's unit, from `/var/lib/snmplens-server`. Built with `-tags serveronly` (`main_server.go`), the executable

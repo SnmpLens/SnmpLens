@@ -381,7 +381,7 @@ Each is several pull requests, and each is useful if the others are never made.
 4. **A light web interface, in a repository of its own**, if step 3 is not enough: dashboards, events, the state of the
    devices; a telephone, a screen reader, a wall. It starts from the classic window's Svelte code, which is moved there
    with its history when it leaves this repository, and does not try to equal the native window.
-5. **An AI agent, in a team** (`mcp.md`). Under way, and before step 2: it is the one thing a person loses by joining a
+5. **An AI agent, in a team** (`mcp.md`). Built, before step 2: it was the one thing a person lost by joining a
    server. What it is held to is below.
    - [x] **The server**: the right to have one, what an agent comes in with, what it may call, its questions in the
      record.

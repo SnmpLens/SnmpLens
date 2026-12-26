@@ -54,7 +54,7 @@ func (u *ui) sections() []settingsSection {
 			return !app.CanJoin
 		case "snmp", "notify":
 			return !admin
-		case "agent", "backup":
+		case "backup":
 			return joined
 		}
 		return false

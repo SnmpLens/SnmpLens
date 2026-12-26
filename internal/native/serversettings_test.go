@@ -143,7 +143,7 @@ func TestTheSettingsOfAServer(t *testing.T) {
 	}
 	s := newMember(t, 1400, accounts.Admin)
 	s.size.Y = 1300
-	if got := offered(s); got != "general mibs presets snmp notify server service" {
+	if got := offered(s); got != "general mibs presets snmp notify server service agent" {
 		t.Errorf("an administrator is offered %s", got)
 	}
 	s.wants("The same for everybody on this server.", "Cleanup Now")

@@ -383,11 +383,11 @@ Each is several pull requests, and each is useful if the others are never made.
    with its history when it leaves this repository, and does not try to equal the native window.
 5. **An AI agent, in a team** (`mcp.md`). Under way, and before step 2: it is the one thing a person loses by joining a
    server. What it is held to is below.
-   - [ ] **The server**: the right to have one, what an agent comes in with, what it may call, its questions in the
+   - [x] **The server**: the right to have one, what an agent comes in with, what it may call, its questions in the
      record.
-   - [ ] **`SnmpLens mcp` on a server**: the same tools, asked of the server, and the MIBs of the copy this computer has.
-   - [ ] **Settings › Agent** in a team's window, and the right beside the others of an account.
-   - [ ] **The Assistant** in a team's window, whose cards are applied with the rights of the person.
+   - [x] **`SnmpLens mcp` on a server**: the same tools, asked of the server, and the MIBs of the copy this computer has.
+   - [x] **Settings › Agent** in a team's window, and the right beside the others of an account.
+   - [x] **The Assistant** in a team's window, whose cards are applied with the rights of the person.
 6. **The record, sent elsewhere as it is written** (syslog, RFC 5424 over TLS, as the alerts already go): the one way to
    have a record that whoever holds the server cannot rewrite.
 7. **The image, published** with each release (ghcr.io), so that nobody has to build it, and a page of the site's
@@ -414,6 +414,8 @@ The numbers are names and not an order: 5 first, then 2.
 - **It sees what the person sees, and of that what they ticked**, on this computer, as without a server.
 - **Each question is written in the record** before it is answered: who, which program, which tool, of which device. It is
   counted apart from the rest, or an agent asking all day would push out of it what people did.
+- **A server that is away is said to be**, and a reading is never answered from this computer instead: the two may see
+  different networks, and an agent would take the one for the other.
 - **Its MIBs are the copy this computer has**, which the window keeps as the server's. With no window open since one was
   changed, it is the one from before.
 - **What it proposes is applied by the window**, as without a server, so with the rights of the person and in their name.

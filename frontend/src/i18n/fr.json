@@ -2659,7 +2659,9 @@
       "ok": "Répondu",
       "error": "Échec",
       "refused": "Refusé",
-      "problem": "L’accès n’a pas pu être lu, rien n’est donc autorisé : {error}"
+      "problem": "L’accès n’a pas pu être lu, rien n’est donc autorisé : {error}",
+      "notAllowed": "Sur ce serveur, un administrateur décide, compte par compte, qui peut faire lire ce qu’il voit par un agent IA. Votre compte ne le peut pas.",
+      "onServer": "Vous travaillez sur un serveur : l’agent lit ses équipements et ce qu’il supervise, tels que vous les voyez, et rien de ce qui est propre à cet ordinateur. Il se connecte au serveur par lui-même, même fenêtre fermée, et ne peut que lire. Chacune de ses questions est écrite dans l’activité du serveur."
     },
     "operations": {
       "addToGet": "Ajouter au GET",

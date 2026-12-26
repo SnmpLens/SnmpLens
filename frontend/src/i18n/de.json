@@ -2659,7 +2659,9 @@
       "ok": "Beantwortet",
       "error": "Fehlgeschlagen",
       "refused": "Abgelehnt",
-      "problem": "Der Zugriff konnte nicht gelesen werden, daher ist nichts erlaubt: {error}"
+      "problem": "Der Zugriff konnte nicht gelesen werden, daher ist nichts erlaubt: {error}",
+      "notAllowed": "Auf diesem Server entscheidet ein Administrator für jedes Konto, wer einen KI-Agenten lesen lassen darf, was er sieht. Ihr Konto darf es nicht.",
+      "onServer": "Sie arbeiten auf einem Server: Der Agent liest dessen Geräte und was er überwacht, so wie Sie es sehen, und nichts von diesem Computer selbst. Er verbindet sich eigenständig mit dem Server, auch wenn dieses Fenster geschlossen ist, und darf nur lesen. Jede seiner Fragen wird in der Aktivität des Servers festgehalten."
     },
     "operations": {
       "addToGet": "Zum GET hinzufügen",

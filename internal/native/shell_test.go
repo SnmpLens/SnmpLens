@@ -341,7 +341,7 @@ func (s *shell) push(c *widget.Clickable) {
 }
 
 // shows says whether c is drawn and can be pressed.
-func (s *shell) shows(c *widget.Clickable) bool {
+func (s *shell) shows(c any) bool {
 	s.gtx.Execute(key.FocusCmd{Tag: c})
 	s.frame()
 	return s.gtx.Focused(c)

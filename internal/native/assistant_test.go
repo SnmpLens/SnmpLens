@@ -11,10 +11,12 @@ import (
 	"gioui.org/io/key"
 	"gioui.org/io/pointer"
 
+	"SnmpLens/internal/accounts"
 	"SnmpLens/internal/agent"
 	"SnmpLens/internal/agentcli"
 	"SnmpLens/internal/app"
 	"SnmpLens/internal/assistant"
+	"SnmpLens/internal/team"
 	"SnmpLens/pkg/preset"
 )
 
@@ -286,5 +288,60 @@ func TestTheAssistantIsResizedFromItsEdge(t *testing.T) {
 	s = newShell(t, 800).allowed()
 	if p := s.openAssistant(); !p.over {
 		t.Error("beside a page with no room")
+	}
+}
+
+// allowedAt is somebody of a server who may have an agent, with it switched on.
+func (s *shell) allowedAt(role accounts.Role, change func(*app.TeamState)) *shell {
+	s.allowed()
+	s.app.isAt(atServer(role, func(st *app.TeamState) {
+		st.Agent = true
+		if change != nil {
+			change(st)
+		}
+	}))
+	s.frame()
+	return s
+}
+
+// On a server it is there for whom an administrator allows an agent, and leaves with that
+// right; what one person asked is not there for the next.
+func TestTheAssistantOnAServerIsForWhoIsAllowed(t *testing.T) {
+	s := newMember(t, 1400, accounts.Reader).allowedAt(accounts.Reader, nil)
+	p := s.openAssistant()
+	ask := func() {
+		s.t.Helper()
+		s.u.askAssistant("what is wrong?")
+		s.settle("the session", func() bool { return p.session != nil })
+		s.app.fakeAssistant.says(doneEvent)
+		s.frame()
+	}
+	ask()
+
+	// A server that is away for a moment ends nothing.
+	s.allowedAt(accounts.Reader, lostWith(team.Away))
+	if !p.open || p.session == nil {
+		t.Error("the conversation ended with the connection")
+	}
+
+	s.app.isAt(atServer(accounts.Reader, nil))
+	s.frame()
+	if p.open || p.found || p.session != nil || len(p.entries) != 0 || s.shows(&s.u.hdr.assistant) {
+		t.Errorf("the right is gone: %+v", p)
+	}
+	s.press("I", key.ModShortcut)
+	if p.open {
+		t.Error("opened by its shortcut without the right")
+	}
+
+	s.allowedAt(accounts.Reader, nil)
+	if !p.found {
+		t.Fatal("not there again with the right")
+	}
+	s.press("I", key.ModShortcut)
+	ask()
+	s.allowedAt(accounts.Reader, func(st *app.TeamState) { st.User, st.Person.Name = "bob", "bob" })
+	if p.open || p.session != nil || len(p.entries) != 0 {
+		t.Errorf("bob finds what ana asked: %+v", p.entries)
 	}
 }

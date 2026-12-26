@@ -12,6 +12,7 @@ import (
 	"gioui.org/op"
 	"gioui.org/widget"
 
+	"SnmpLens/internal/accounts"
 	"SnmpLens/internal/agent"
 	"SnmpLens/internal/app"
 	"SnmpLens/internal/native/icon"
@@ -134,8 +135,11 @@ func (u *ui) offerProposal(pr *proposal) {
 			plan, err := src.PlanSet(in)
 			u.m.post(func() {
 				pr.plan, pr.state, pr.armed = plan, proposalOffered, time.Now().Add(armAfter)
-				if err != nil {
+				switch {
+				case err != nil:
 					pr.state, pr.problem = proposalRefused, u.reason(err)
+				case !u.team.now.MayWrite():
+					pr.state, pr.problem = proposalRefused, u.tr.T("native.team.only.write")
 				}
 			})
 		}()
@@ -386,9 +390,17 @@ func (u *ui) proposalView(gtx C, pr *proposal) D {
 				gtx.Execute(op.InvalidateCmd{At: pr.armed})
 			}
 		}
+		apply := th.Button(&pr.apply, kind, label).Smaller().Off(off)
+		press := apply.Layout
+		switch {
+		case pr.mib != nil:
+			press = u.forMibs(&pr.apply, apply)
+		case pr.preset != nil:
+			press = u.forRole(&pr.apply, accounts.Operator, apply)
+		}
 		rows = append(rows, func(gtx C) D {
 			return kit.Flow(gtx, 8,
-				th.Button(&pr.apply, kind, label).Smaller().Off(off).Layout,
+				press,
 				th.Button(&pr.decline, kit.Secondary, tr.T("native.assistant.decline")).Smaller().Off(pr.state != proposalOffered).Layout,
 			)
 		})

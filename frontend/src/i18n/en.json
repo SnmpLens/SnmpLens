@@ -2659,7 +2659,9 @@
       "ok": "Answered",
       "error": "Failed",
       "refused": "Refused",
-      "problem": "The access could not be read, so nothing is allowed: {error}"
+      "problem": "The access could not be read, so nothing is allowed: {error}",
+      "notAllowed": "On this server an administrator decides, account by account, who may have an AI agent read what they see. Your account may not.",
+      "onServer": "You work on a server: the agent reads its devices and what it supervises, as you see them, and nothing of this computer’s own. It connects to the server by itself, with this window closed too, and may only read. Each of its questions is written in the server’s activity."
     },
     "operations": {
       "addToGet": "Add to the GET",

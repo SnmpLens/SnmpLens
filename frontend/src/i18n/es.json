@@ -2659,7 +2659,9 @@
       "ok": "Respondida",
       "error": "Fallida",
       "refused": "Rechazada",
-      "problem": "No se pudo leer el acceso, así que no se permite nada: {error}"
+      "problem": "No se pudo leer el acceso, así que no se permite nada: {error}",
+      "notAllowed": "En este servidor, un administrador decide, cuenta por cuenta, quién puede hacer que un agente de IA lea lo que ve. Su cuenta no puede.",
+      "onServer": "Trabaja en un servidor: el agente lee sus equipos y lo que supervisa, tal como usted los ve, y nada de lo propio de este ordenador. Se conecta al servidor por sí mismo, también con esta ventana cerrada, y solo puede leer. Cada una de sus preguntas queda escrita en la actividad del servidor."
     },
     "operations": {
       "addToGet": "Añadir al GET",

@@ -8,9 +8,11 @@ import (
 	"testing"
 	"time"
 
+	"SnmpLens/internal/accounts"
 	"SnmpLens/internal/agent"
 	"SnmpLens/internal/agentcli"
 	"SnmpLens/internal/app"
+	"SnmpLens/internal/team"
 )
 
 // fakeAgent is what an agent is allowed, as the Agent section reads and
@@ -150,5 +152,61 @@ func TestTheAgentSectionWritesWhatIsTicked(t *testing.T) {
 	s.settle("the refusal", func() bool { return !v.saving })
 	if !v.enabled.Value {
 		t.Error("the box says off while the access is on")
+	}
+}
+
+// On a server an administrator allows it, person by person: whoever may not have one is
+// told so, and is offered nothing that would be refused.
+func TestAnAgentOnAServerIsForWhoIsAllowed(t *testing.T) {
+	s := newMember(t, 1400, accounts.Reader)
+	s.begins()
+	s.app.agent.Targets = []app.AgentTarget{{Address: "10.0.0.1", Label: "Core"}}
+	v := &s.u.settings.agent
+	s.u.openSection("agent")
+	s.frame()
+	s.wants("On this server an administrator decides")
+	if s.shows(&v.enabled) || v.programs.asked || s.u.m.assist.looked || s.shows(&s.u.hdr.assistant) {
+		t.Error("an agent is offered to somebody who may not have one")
+	}
+
+	may := func(st *app.TeamState) { st.Agent = true }
+	s.app.isAt(atServer(accounts.Reader, may))
+	s.settle("the agent's access", func() bool { return v.state != nil })
+	s.wants("the agent reads its devices and what it supervises, as you see them")
+	s.app.agentMu.Lock()
+	s.app.broken = team.NotYours
+	s.app.agentMu.Unlock()
+	s.tick(&v.enabled)
+	s.settle("the refusal", func() bool { return !v.saving })
+	s.frame()
+	s.wants(s.u.tr.T("native.team.refusal.notYours"))
+	if v.enabled.Value {
+		t.Error("the box says on while the server said no")
+	}
+	s.app.agentMu.Lock()
+	s.app.broken = nil
+	s.app.agentMu.Unlock()
+	s.tick(&v.enabled)
+	s.settle("the access switched on", func() bool { return !v.saving && v.state.Enabled })
+	if s.shows(&v.writes) {
+		t.Error("proposing values is offered to somebody who may write none")
+	}
+	s.app.isAt(atServer(accounts.Reader, func(st *app.TeamState) { st.Agent, st.Writes = true, true }))
+	s.frame()
+	if !s.shows(&v.writes) {
+		t.Error("proposing values is not offered to somebody who may write")
+	}
+
+	// Switched off with the server away, never on.
+	away := func(st *app.TeamState) { may(st); lostWith(team.Away)(st) }
+	s.app.isAt(atServer(accounts.Reader, away))
+	s.frame()
+	if !s.shows(&v.enabled) {
+		t.Error("it cannot be switched off while the server is away")
+	}
+	s.tick(&v.enabled)
+	s.settle("the access switched off", func() bool { return !v.saving && !v.state.Enabled })
+	if s.shows(&v.enabled) {
+		t.Error("it can be switched on while the server is away")
 	}
 }

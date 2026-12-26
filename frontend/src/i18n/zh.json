@@ -2523,7 +2523,8 @@
       "opTimeouts": "各操作的超时",
       "opTimeoutsHint": "以秒为单位，用于“操作”选项卡。留空时使用上面的超时。设备若有自己的超时，则保留其设置。",
       "walkMinutes": "WALK 最长时间（分钟）",
-      "walkNoLimit": "无限制"
+      "walkNoLimit": "无限制",
+      "walkRepetitions": "WALK 每次请求的数量："
     },
     "report": "报告新界面的问题",
     "welcome": {
@@ -2673,6 +2674,10 @@
       "readAt": "读取于 {time}",
       "missed": "没有更新的响应，这是最后读取的值：{error}",
       "openFile": "打开文件…",
+      "asTheTarget": "使用目标的设置",
+      "walkRepetitionsHint": "每次请求读取多少个值。有些设备不响应一次 50 个的请求：可以改为 10 或 1。",
+      "toEnd": "重复请求，直到子树结束",
+      "toEndHint": "像 WALK 一样连续发送 GETBULK，每次请求这么多值。",
       "openWalk": "打开 Walk 文件",
       "walkOpened": "{file}：已读取 {count, plural, other {# 个对象}}",
       "walkSkipped": "{count, plural, other {# 行}}无法读取；第一处：{first}",
@@ -3693,6 +3698,7 @@
       "port": "端口",
       "timeout": "超时（秒）",
       "retries": "重试",
+      "walkRepetitions": "WALK 每次请求的数量",
       "bindEach": "绑定到每个目标",
       "apply": "应用到 {count} 个",
       "deleteCount": "删除 {count} 个",

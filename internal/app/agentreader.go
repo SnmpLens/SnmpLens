@@ -209,7 +209,7 @@ func (r *AgentReader) request(ctx context.Context, name string) (req snmp.SnmpRe
 	}
 	return snmp.SnmpRequest{
 		Targets: []string{dev.Address}, Community: id.Community, Version: id.SnmpVersion, V3: id.v3(),
-		Port: id.Port, Timeout: id.Timeout, Retries: id.Retries,
+		Port: id.Port, Timeout: id.Timeout, Retries: id.Retries, Repetitions: id.Repetitions,
 	}, func() { <-slot }, nil
 }
 

@@ -2523,7 +2523,8 @@
       "opTimeouts": "Timeout of each operation",
       "opTimeoutsHint": "In seconds, for the Operations tab. Left empty, an operation waits as long as the timeout above. A device with a timeout of its own keeps it.",
       "walkMinutes": "Longest walk (minutes)",
-      "walkNoLimit": "no limit"
+      "walkNoLimit": "no limit",
+      "walkRepetitions": "Values per WALK request:"
     },
     "report": "Report a problem with the new interface",
     "welcome": {
@@ -2673,6 +2674,10 @@
       "readAt": "Read at {time}",
       "missed": "No newer answer, these are the last values read: {error}",
       "openFile": "Open a file…",
+      "asTheTarget": "As the target's",
+      "walkRepetitionsHint": "How many values each request asks for. Some devices leave a request for 50 unanswered: try 10, or 1.",
+      "toEnd": "Repeat until the end of the subtree",
+      "toEndHint": "One GETBULK after another, each for this many values, as a WALK does.",
       "openWalk": "Open a walk",
       "walkOpened": "{file}: {count, plural, one {# object} other {# objects}} read",
       "walkSkipped": "{count, plural, one {# line} other {# lines}} could not be read; the first: {first}",
@@ -3693,6 +3698,7 @@
       "port": "Port",
       "timeout": "Timeout (s)",
       "retries": "Retries",
+      "walkRepetitions": "Values per WALK request",
       "bindEach": "Bind to each",
       "apply": "Apply to the {count}",
       "deleteCount": "Delete the {count}",

@@ -20,7 +20,7 @@ func (a *App) snmpRequest(id identity, targets []string) (snmp.SnmpRequest, erro
 	}
 	return snmp.SnmpRequest{
 		Targets: targets, Community: opened.Community, Version: opened.SnmpVersion,
-		Port: opened.Port, Timeout: opened.Timeout, Retries: opened.Retries, V3: opened.v3(),
+		Port: opened.Port, Timeout: opened.Timeout, Retries: opened.Retries, V3: opened.v3(), Repetitions: opened.Repetitions,
 	}, nil
 }
 

@@ -295,7 +295,7 @@ func newShell(t *testing.T, width int) *shell {
 	}
 	s := &shell{t: t, size: image.Pt(width, 700), version: make(chan string, 4)}
 	s.app = &fakeApp{version: s.version, general: app.GeneralSettings{
-		Port: 161, TrapPort: 162, Timeout: 5, Retries: 1, RetentionDays: 30,
+		Port: 161, TrapPort: 162, Timeout: 5, Retries: 1, WalkRepetitions: 50, RetentionDays: 30,
 		TrapNotifications: true, AutoCheckUpdates: true, Theme: "system",
 	}, book: &app.TargetBook{
 		List:   []app.Target{{Address: "127.0.0.1", Enabled: true}},

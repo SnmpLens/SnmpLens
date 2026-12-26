@@ -96,6 +96,7 @@ type settingsDialog struct {
 type generalForm struct {
 	loaded                           app.GeneralSettings
 	port, trapPort, timeout, retries widget.Editor
+	walkRep                          widget.Editor
 	retention                        widget.Editor
 	// opTimeouts are the operations' own, empty for the timeout above, in
 	// OperationTabs.svelte's order, and walkMinutes the longest a walk takes.
@@ -157,7 +158,7 @@ func (g *generalForm) load(v app.GeneralSettings, speaking string) {
 	for _, f := range []struct {
 		ed *widget.Editor
 		n  int
-	}{{&g.port, v.Port}, {&g.trapPort, v.TrapPort}, {&g.timeout, v.Timeout}, {&g.retries, v.Retries}, {&g.retention, v.RetentionDays}} {
+	}{{&g.port, v.Port}, {&g.trapPort, v.TrapPort}, {&g.timeout, v.Timeout}, {&g.retries, v.Retries}, {&g.walkRep, v.WalkRepetitions}, {&g.retention, v.RetentionDays}} {
 		f.ed.SingleLine, f.ed.Filter, f.ed.MaxLen = true, "0123456789", 5
 		f.ed.SetText(strconv.Itoa(f.n))
 	}
@@ -235,6 +236,7 @@ func (g *generalForm) read(langChosen bool) (app.GeneralSettings, bool) {
 	}{
 		{&g.port, app.PortLimit, &v.Port}, {&g.trapPort, app.PortLimit, &v.TrapPort},
 		{&g.timeout, app.TimeoutLimit, &v.Timeout}, {&g.retries, app.RetriesLimit, &v.Retries},
+		{&g.walkRep, app.RepetitionsLimit, &v.WalkRepetitions},
 		{&g.retention, app.RetentionLimit, &v.RetentionDays},
 	} {
 		n, good := number(f.ed, f.l)
@@ -586,6 +588,7 @@ func (u *ui) generalSection(gtx C, f frame) D {
 							field(tr.T("settings.general.trapPort"), &g.trapPort, app.PortLimit),
 							field(tr.T("settings.general.timeout"), &g.timeout, app.TimeoutLimit),
 							field(tr.T("settings.general.retries"), &g.retries, app.RetriesLimit),
+							field(tr.T("native.settings.walkRepetitions"), &g.walkRep, app.RepetitionsLimit),
 						)
 					}),
 					layout.Rigid(layout.Spacer{Height: 14}.Layout),

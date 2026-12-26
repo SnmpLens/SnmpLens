@@ -49,7 +49,7 @@ var opKinds = [...]string{app.OpGet, app.OpSet, app.OpGetNext, app.OpGetBulk, ap
 
 // The bounds of the GETBULK inputs.
 var (
-	maxRepLimit = app.Limit{Min: 1, Max: 100}
+	maxRepLimit = app.RepetitionsLimit
 	nonRepLimit = app.Limit{Min: 0, Max: 10}
 )
 
@@ -66,8 +66,14 @@ type operations struct {
 	// inst is the instance the GET field was last given from.
 	inst           string
 	maxRep, nonRep widget.Editor
-	autoGet        widget.Bool
-	autoTip        kit.Tip
+	// toEnd sends one GETBULK after another until the subtree ends, which is a walk.
+	toEnd  widget.Bool
+	endTip kit.Tip
+	// walkRep is how many values each request of a walk asks for, empty for what
+	// the target's settings say.
+	walkRep widget.Editor
+	autoGet widget.Bool
+	autoTip kit.Tip
 	// autoFill is Auto-fill SET: a GET of a writable object fills the SET.
 	autoFill widget.Bool
 	fillTip  kit.Tip
@@ -115,9 +121,10 @@ func (o *operations) init() {
 	for i := range o.oid {
 		o.oid[i].SingleLine, o.oid[i].Submit = true, true
 	}
-	for _, ed := range []*widget.Editor{&o.instance, &o.maxRep, &o.nonRep} {
+	for _, ed := range []*widget.Editor{&o.instance, &o.maxRep, &o.nonRep, &o.walkRep} {
 		ed.SingleLine = true
 	}
+	o.walkRep.Filter, o.walkRep.MaxLen = "0123456789", 3
 	o.instance.SetText("0")
 	o.inst = "0"
 	o.maxRep.SetText("10")
@@ -338,6 +345,11 @@ func (u *ui) runOperation(k int, version string) {
 	if o.busy {
 		return
 	}
+	if k == opGetBulk && o.toEnd.Value {
+		k = opWalk
+		u.send(k, app.Operation{Kind: opKinds[k], Target: o.only, OID: strings.TrimSpace(o.oid[opGetBulk].Text()), MaxRepetitions: valueOf(&o.maxRep)})
+		return
+	}
 	u.send(k, u.operation(k))
 }
 
@@ -349,6 +361,8 @@ func (u *ui) operation(k int) app.Operation {
 	case opGetBulk:
 		op.MaxRepetitions, _ = number(&o.maxRep, maxRepLimit)
 		op.NonRepeaters, _ = number(&o.nonRep, nonRepLimit)
+	case opWalk:
+		op.MaxRepetitions = valueOf(&o.walkRep)
 	case opSet:
 		op.Value, op.ValueType = o.set.value.Text(), o.set.typ
 	}
@@ -641,7 +655,13 @@ func (c *resultCard) model(u *ui) kit.TableModel {
 func (o *operations) bulkFields() bool {
 	_, a := number(&o.maxRep, maxRepLimit)
 	_, b := number(&o.nonRep, nonRepLimit)
-	return a && b
+	return a && (b || o.toEnd.Value)
+}
+
+// valueOf is the repetitions a field asks for, 0 for one left empty.
+func valueOf(ed *widget.Editor) int {
+	n, _ := optional(ed, maxRepLimit)
+	return n
 }
 
 // count is n as the results count it.

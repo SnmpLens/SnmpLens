@@ -423,6 +423,8 @@ type identity struct {
 	Port        int
 	Timeout     int
 	Retries     int
+	// Repetitions is how many values a request of a walk asks for.
+	Repetitions int
 	V3          V3Block
 	// Ref is which identifiers these are: "default", a profile's id, or ""
 	// for the target's own overrides.
@@ -472,7 +474,7 @@ func stringOf(raw json.RawMessage) string {
 // The defaults of settingsStore.js for the identifiers, held to it by
 // TestTheWindowReadsTheWebviewsDefaults.
 var identityDefaults = identity{
-	Community: "public", SnmpVersion: "v2c", Port: 161, Timeout: 5, Retries: 1,
+	Community: "public", SnmpVersion: "v2c", Port: 161, Timeout: 5, Retries: 1, Repetitions: 50,
 	V3: V3Block{AuthProto: "MD5", PrivProto: "DES", SecLevel: "NoAuthNoPriv"},
 }
 
@@ -485,6 +487,7 @@ func defaultIdentity(d settingsDoc) identity {
 	field(d, &id.Port, "port")
 	field(d, &id.Timeout, "timeout")
 	field(d, &id.Retries, "retries")
+	field(d, &id.Repetitions, "walkRepetitions")
 	if raw, ok := d["v3"]; ok {
 		id.V3 = id.V3.over(raw)
 	}
@@ -657,7 +660,7 @@ func resolveIdentity(base identity, profiles []profile, ov map[string]json.RawMe
 			}
 			id.Ref = ""
 		}
-		for k, p := range map[string]*int{"port": &id.Port, "timeout": &id.Timeout, "retries": &id.Retries} {
+		for k, p := range map[string]*int{"port": &id.Port, "timeout": &id.Timeout, "retries": &id.Retries, "walkRepetitions": &id.Repetitions} {
 			if raw, ok := ov[k]; ok {
 				_ = json.Unmarshal(raw, p)
 			}

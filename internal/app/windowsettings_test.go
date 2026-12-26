@@ -67,7 +67,7 @@ func TestTheGeneralSectionIsReadFieldByField(t *testing.T) {
 		t.Fatal(err)
 	}
 	want := GeneralSettings{
-		Port: 1161, TrapPort: 162, Timeout: 9, Retries: 3, SkipSetConfirm: true,
+		Port: 1161, TrapPort: 162, Timeout: 9, Retries: 3, WalkRepetitions: 50, SkipSetConfirm: true,
 		RetentionDays: 0, TrapNotifications: true, MonitorNotifications: true,
 		Theme: "light", Locale: "de",
 	}
@@ -89,7 +89,7 @@ func TestSavingTheGeneralSectionKeepsTheRest(t *testing.T) {
 	l := &Lifecycle{a: a}
 	was := l.GeneralSettings()
 	g := was
-	g.Port, g.TrapPort, g.Timeout, g.Retries = 1161, 1162, 2, 0
+	g.Port, g.TrapPort, g.Timeout, g.Retries, g.WalkRepetitions = 1161, 1162, 2, 0, 10
 	g.SkipSetConfirm, g.RetentionDays = true, 7
 	g.TrapNotifications, g.MonitorNotifications, g.AutoCheckUpdates = false, true, false
 	g.Theme, g.Locale = "dark", "zh"
@@ -111,7 +111,7 @@ func TestSavingTheGeneralSectionKeepsTheRest(t *testing.T) {
 		"community":          "enc:AAAA",
 		"credentialProfiles": []any{map[string]any{"id": "p1", "name": "core"}},
 		"snmpVersion":        "v3",
-		"port":               1161.0, "trapPort": 1162.0, "timeout": 2.0, "retries": 0.0, "skipSetConfirm": true,
+		"port":               1161.0, "trapPort": 1162.0, "timeout": 2.0, "retries": 0.0, "walkRepetitions": 10.0, "skipSetConfirm": true,
 		"polling": map[string]any{"retentionDays": 7.0},
 		"traps":   map[string]any{"maxCount": 500.0, "acceptDefaultUser": false, "nativeNotifications": false},
 		"monitor": map[string]any{"systemNotifications": true},

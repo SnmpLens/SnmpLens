@@ -116,6 +116,13 @@ func (u *ui) saveQuery() {
 		maxRep, _ := number(&o.maxRep, maxRepLimit)
 		nonRep, _ := number(&o.nonRep, nonRepLimit)
 		params["maxRepetitions"], params["nonRepeaters"] = maxRep, nonRep
+		if o.toEnd.Value {
+			params["toEnd"] = true
+		}
+	case opWalk:
+		if n := valueOf(&o.walkRep); n > 0 {
+			params["maxRepetitions"] = n
+		}
 	}
 	now := isoNow()
 	saved := savedQuery{
@@ -171,6 +178,13 @@ func (u *ui) loadQuery(i int) {
 		}
 		if v, ok := param("nonRepeaters"); ok {
 			o.nonRep.SetText(jsText(v))
+		}
+		v, _ := param("toEnd")
+		o.toEnd.Value = v == true
+	case opWalk:
+		o.walkRep.SetText("")
+		if v, ok := param("maxRepetitions"); ok {
+			o.walkRep.SetText(jsText(v))
 		}
 	}
 	list := append([]savedQuery(nil), q.list...)

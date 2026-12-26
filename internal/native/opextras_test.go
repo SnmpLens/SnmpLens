@@ -177,6 +177,7 @@ func TestAQueryIsSavedLoadedAndDeleted(t *testing.T) {
 	o.tab.Selected = opGetBulk
 	o.oid[opGetBulk].SetText("1.3.6.1.2.1.2.2")
 	o.maxRep.SetText("25")
+	o.toEnd.Value = true
 	s.frame()
 	s.push(&q.add)
 	if !q.naming {
@@ -201,7 +202,7 @@ func TestAQueryIsSavedLoadedAndDeleted(t *testing.T) {
 	if err := json.Unmarshal([]byte(s.app.state[queriesKey]), &doc); err != nil || len(doc) != 2 {
 		t.Fatalf("document %q: %v", s.app.state[queriesKey], err)
 	}
-	if p := doc[1]["params"].(map[string]any); doc[1]["operation"] != "GETBULK" || p["maxRepetitions"] != 25.0 || p["nonRepeaters"] != 0.0 {
+	if p := doc[1]["params"].(map[string]any); doc[1]["operation"] != "GETBULK" || p["maxRepetitions"] != 25.0 || p["nonRepeaters"] != 0.0 || p["toEnd"] != true {
 		t.Errorf("written %v", doc[1])
 	}
 	if _, ok := doc[1]["id"].(float64); !ok {
@@ -209,11 +210,12 @@ func TestAQueryIsSavedLoadedAndDeleted(t *testing.T) {
 	}
 
 	o.maxRep.SetText("10")
+	o.toEnd.Value = false
 	o.oid[opGetBulk].SetText("")
 	s.push(&q.toggle)
 	s.push(&q.rows[1].load)
 	said = s.settle("the load", func() bool { return true })
-	if o.tab.Selected != opGetBulk || o.oid[opGetBulk].Text() != "1.3.6.1.2.1.2.2" || o.maxRep.Text() != "25" || q.open {
+	if o.tab.Selected != opGetBulk || o.oid[opGetBulk].Text() != "1.3.6.1.2.1.2.2" || o.maxRep.Text() != "25" || !o.toEnd.Value || q.open {
 		t.Errorf("loaded: operation %d, %q, %q, open %v", o.tab.Selected, o.oid[opGetBulk].Text(), o.maxRep.Text(), q.open)
 	}
 	if !slices.Contains(said, `Query "ports" loaded`) {
@@ -224,6 +226,14 @@ func TestAQueryIsSavedLoadedAndDeleted(t *testing.T) {
 	s.push(&q.rows[0].del)
 	if len(q.list) != 1 || q.list[0].Name != "ports" {
 		t.Errorf("after deleting: %+v", q.list)
+	}
+	o.tab.Selected = opWalk
+	o.oid[opWalk].SetText("1.3.6.1.2.1.17")
+	o.walkRep.SetText("10")
+	s.u.saveQuery()
+	o.walkRep.SetText("")
+	if s.u.loadQuery(0); o.walkRep.Text() != "10" {
+		t.Errorf("a walk is loaded for %q values at once", o.walkRep.Text())
 	}
 	webview := `[{"id":1734256791123.4567,"createdAt":"2026-12-15T09:00:00.000Z","lastUsedAt":"2026-12-15T09:00:00.000Z",` +
 		`"name":"uptime","operation":"SET","oid":"1.3.6.1.2.1.1.5.0","params":{"value":"core","type":"OctetString"}}]`

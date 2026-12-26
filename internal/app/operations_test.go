@@ -40,7 +40,7 @@ func TestOperationsAreSentOneRequestPerIdentity(t *testing.T) {
 			"v3": map[string]any{"user": "ops", "secLevel": "AuthNoPriv", "authProto": "SHA", "authPass": sealed[1]}}},
 		"targetOverrides": map[string]any{
 			"10.0.0.3": map[string]any{"profile": "p-ops1"},
-			"10.0.0.5": map[string]any{"community": sealed[2], "retries": 3},
+			"10.0.0.5": map[string]any{"community": sealed[2], "retries": 3, "walkRepetitions": 10},
 		},
 	})
 	reqs, targets, err := a.operationRequests(a.loadSettings(), Operation{Kind: OpGet, OID: "1.3.6.1.2.1.1.5.0"})
@@ -52,11 +52,11 @@ func TestOperationsAreSentOneRequestPerIdentity(t *testing.T) {
 	}
 	noV3 := snmp.V3Params{AuthProto: "MD5", PrivProto: "DES", SecLevel: "NoAuthNoPriv"}
 	want := []snmp.SnmpRequest{
-		{Targets: []string{"10.0.0.1", "10.0.0.6"}, OID: "1.3.6.1.2.1.1.5.0", Community: "s3cr3t", Version: "v2c", Port: 161, Timeout: 5, Retries: 1, V3: noV3},
-		{Targets: []string{"10.0.0.3"}, OID: "1.3.6.1.2.1.1.5.0", Version: "v3", Port: 161, Timeout: 5, Retries: 1,
+		{Targets: []string{"10.0.0.1", "10.0.0.6"}, OID: "1.3.6.1.2.1.1.5.0", Community: "s3cr3t", Version: "v2c", Port: 161, Timeout: 5, Retries: 1, V3: noV3, Repetitions: 50},
+		{Targets: []string{"10.0.0.3"}, OID: "1.3.6.1.2.1.1.5.0", Version: "v3", Port: 161, Timeout: 5, Retries: 1, Repetitions: 50,
 			V3: snmp.V3Params{User: "ops", SecLevel: "AuthNoPriv", AuthProto: "SHA", AuthPass: "auth-pass-1", PrivProto: "AES"}},
-		{Targets: []string{"10.0.0.4:1161"}, OID: "1.3.6.1.2.1.1.5.0", Community: "s3cr3t", Version: "v2c", Port: 1161, Timeout: 5, Retries: 1, V3: noV3},
-		{Targets: []string{"10.0.0.5"}, OID: "1.3.6.1.2.1.1.5.0", Community: "lab", Version: "v2c", Port: 161, Timeout: 5, Retries: 3, V3: noV3},
+		{Targets: []string{"10.0.0.4:1161"}, OID: "1.3.6.1.2.1.1.5.0", Community: "s3cr3t", Version: "v2c", Port: 1161, Timeout: 5, Retries: 1, V3: noV3, Repetitions: 50},
+		{Targets: []string{"10.0.0.5"}, OID: "1.3.6.1.2.1.1.5.0", Community: "lab", Version: "v2c", Port: 161, Timeout: 5, Retries: 3, V3: noV3, Repetitions: 10},
 	}
 	if !reflect.DeepEqual(reqs, want) {
 		t.Errorf("requests\n %+v\nwant\n %+v", reqs, want)

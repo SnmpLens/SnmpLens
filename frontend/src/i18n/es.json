@@ -2523,7 +2523,8 @@
       "opTimeouts": "Tiempo de espera de cada operación",
       "opTimeoutsHint": "En segundos, para la pestaña Operaciones. Si se deja vacío, la operación espera el tiempo indicado arriba. Un equipo con su propio tiempo de espera lo conserva.",
       "walkMinutes": "WALK más largo (minutos)",
-      "walkNoLimit": "sin límite"
+      "walkNoLimit": "sin límite",
+      "walkRepetitions": "Valores por solicitud de WALK:"
     },
     "report": "Informar de un problema con la nueva interfaz",
     "welcome": {
@@ -2673,6 +2674,10 @@
       "readAt": "Leído a las {time}",
       "missed": "Sin respuesta más reciente, estos son los últimos valores leídos: {error}",
       "openFile": "Abrir un archivo…",
+      "asTheTarget": "Los del objetivo",
+      "walkRepetitionsHint": "Cuántos valores pide cada solicitud. Algunos dispositivos no responden a una de 50: pruebe con 10, o con 1.",
+      "toEnd": "Repetir hasta el final del subárbol",
+      "toEndHint": "Un GETBULK tras otro, cada uno de tantos valores, como hace un WALK.",
       "openWalk": "Abrir un walk",
       "walkOpened": "{file}: {count, plural, one {# objeto leído} other {# objetos leídos}}",
       "walkSkipped": "{count, plural, one {# línea no se pudo leer} other {# líneas no se pudieron leer}}; la primera: {first}",
@@ -3693,6 +3698,7 @@
       "port": "Puerto",
       "timeout": "Espera (s)",
       "retries": "Reintentos",
+      "walkRepetitions": "Valores por solicitud de WALK",
       "bindEach": "Vincular a cada uno",
       "apply": "Aplicar a los {count}",
       "deleteCount": "Eliminar los {count}",

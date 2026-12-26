@@ -21,9 +21,9 @@ func TestATargetsOverridesAreReadOpenedAndWrittenSealed(t *testing.T) {
 		t.Fatalf("read %+v", got)
 	}
 
-	community, version, retries := "edge-private", "v1", 3
+	community, version, retries, repeats := "edge-private", "v1", 3, 10
 	if err := a.setTargetOverride("10.0.0.2", TargetOverride{
-		Community: &community, SnmpVersion: &version, Retries: &retries,
+		Community: &community, SnmpVersion: &version, Retries: &retries, Repetitions: &repeats,
 		V3: &V3Block{User: "ops2", AuthPass: "auth-pass-2"},
 	}); err != nil {
 		t.Fatal(err)
@@ -37,13 +37,13 @@ func TestATargetsOverridesAreReadOpenedAndWrittenSealed(t *testing.T) {
 	var ov map[string]any
 	_ = json.Unmarshal(readTargetBook(a.loadSettings()).overrides["10.0.0.2"], &ov)
 	v3, _ := ov["v3"].(map[string]any)
-	if len(ov) != 4 || ov["snmpVersion"] != "v1" || ov["retries"] != 3.0 || len(v3) != 2 || v3["user"] != "ops2" ||
+	if len(ov) != 5 || ov["snmpVersion"] != "v1" || ov["retries"] != 3.0 || ov["walkRepetitions"] != 10.0 || len(v3) != 2 || v3["user"] != "ops2" ||
 		!strings.HasPrefix(ov["community"].(string), "enc:") {
 		t.Errorf("written %v", ov)
 	}
 	id, err := a.open(targetIdentity(a.loadSettings(), "10.0.0.2"))
 	if err != nil || id.Community != "edge-private" || id.SnmpVersion != "v1" || id.V3.User != "ops2" || id.V3.AuthPass != "auth-pass-2" ||
-		id.V3.SecLevel != "NoAuthNoPriv" || id.Retries != 3 || id.Timeout != 5 || id.Ref != "" {
+		id.V3.SecLevel != "NoAuthNoPriv" || id.Retries != 3 || id.Repetitions != 10 || id.Timeout != 5 || id.Ref != "" {
 		t.Errorf("resolved %+v, %v", id, err)
 	}
 	again, err := a.targetOverrides("10.0.0.2")

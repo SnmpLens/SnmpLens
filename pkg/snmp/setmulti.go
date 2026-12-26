@@ -26,7 +26,7 @@ type SetVar struct {
 // varbinds apply or none do — which one-at-a-time throws away, leaving half a
 // row behind on the first failure.
 func (c *Client) SetMultiple(targets []string, vars []SetVar, community, version string, port, timeoutSec, retries int, v3 V3Params) []*BulkResult {
-	req := SnmpRequest{targets, "", community, version, port, timeoutSec, retries, v3}
+	req := SnmpRequest{targets, "", community, version, port, timeoutSec, retries, v3, 0}
 	return c.operate(req, nil, func(_ string, g *gosnmp.GoSNMP) (*Result, error) { return setAll(g, vars) })
 }
 

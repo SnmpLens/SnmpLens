@@ -76,6 +76,7 @@ func (c *Client) dial(ctx context.Context, target string, req SnmpRequest, w *Wa
 	// Before Connect: gosnmp dials with DialContext, and gives itself a
 	// context when it has none.
 	g.Context = ctx
+	g.MaxRepetitions = uint32(max(0, req.Repetitions)) // read by walkFrom
 	w.on(target, g)
 	if err := g.Connect(); err != nil {
 		return nil, nil, fmt.Errorf("connect failed: %v", err)

@@ -287,6 +287,9 @@ func (x *Answerer) DeviceAsk(ctx context.Context, q team.DeviceQuestion, op team
 	case team.GetBulk:
 		got = c.GetBulkWatched(snmp.GetBulkRequest{SnmpRequest: r, NonRepeaters: op.NonRepeaters, MaxRepetitions: op.MaxRepetitions}, w)
 	case team.Walk:
+		if op.MaxRepetitions > 0 {
+			r.Repetitions = min(op.MaxRepetitions, RepetitionsLimit.Max)
+		}
 		// What is read goes with the news, once: the answer says only how it ended.
 		w.Read = func(_ string, v *snmp.Result) {
 			if tells(v.Oid) {

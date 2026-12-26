@@ -179,6 +179,18 @@ jobs:
           # Raw binary for the in-app self-update path
           cp build/bin/SnmpLens SnmpLens-linux-amd64
 
+      # The server for a team without its windows (main_server.go), for a computer
+      # with no screen. It links no C, so both architectures are built here. Root's,
+      # since `snmplens server install` runs only a copy no one else can replace.
+      - name: Package (Linux server .tar.gz)
+        if: runner.os == 'Linux'
+        run: |
+          for arch in amd64 arm64; do
+            CGO_ENABLED=0 GOARCH=$arch go build -trimpath -tags serveronly \
+              -ldflags "-s -w -X SnmpLens/pkg/updater.Version=$RELEASE_TAG" -o "server-$arch/snmplens" .
+            tar --owner=0 --group=0 -czf "SnmpLens-linux-$arch-server.tar.gz" -C "server-$arch" snmplens
+          done
+
       - name: Package (Linux .deb)
         if: runner.os == 'Linux'
         run: |
@@ -207,16 +219,18 @@ jobs:
           EOF
           sed -i 's/^          //' deb-pkg/DEBIAN/control
 
-          # The system service runs this binary. An upgrade replaces it under a
-          # running service, which goes on running the old one, and the window
-          # — the new version — refuses to drive a service of another: restart
-          # it. Removing the package removes what the service runs, so stop it
-          # and keep it from failing at every boot; its data stays until purged.
+          # The system service runs this binary, and so does the server for a
+          # team. An upgrade replaces it under them, and they go on running the
+          # old one — a service of another version is one the window refuses to
+          # drive: restart them. Removing the package removes what they run, so
+          # stop them and keep them from failing at every boot; their data
+          # stays until purged.
           cat > deb-pkg/DEBIAN/postinst << 'EOF'
           #!/bin/sh
           set -e
           if [ "$1" = configure ] && [ -d /run/systemd/system ]; then
             systemctl try-restart snmplens.service >/dev/null 2>&1 || true
+            systemctl try-restart snmplens-server.service >/dev/null 2>&1 || true
           fi
           exit 0
           EOF
@@ -225,6 +239,7 @@ jobs:
           set -e
           if [ "$1" = remove ] && [ -d /run/systemd/system ]; then
             systemctl disable --now snmplens.service >/dev/null 2>&1 || true
+            systemctl disable --now snmplens-server.service >/dev/null 2>&1 || true
           fi
           exit 0
           EOF
@@ -322,7 +337,9 @@ jobs:
             SnmpLens-linux-amd64.deb \
             SnmpLens-linux-amd64.rpm \
             SnmpLens-linux-amd64.flatpak \
-            SnmpLens-linux-amd64
+            SnmpLens-linux-amd64 \
+            SnmpLens-linux-amd64-server.tar.gz \
+            SnmpLens-linux-arm64-server.tar.gz
           do
             if [ ! -s "$asset" ]; then
               echo "::error::$asset was not built"
@@ -485,6 +502,8 @@ jobs:
             artifacts/SnmpLens-linux-amd64.rpm
             artifacts/SnmpLens-linux-amd64.flatpak
             artifacts/SnmpLens-linux-amd64.tar.gz
+            artifacts/SnmpLens-linux-amd64-server.tar.gz
+            artifacts/SnmpLens-linux-arm64-server.tar.gz
 
       - name: Create GitHub Release
         uses: softprops/action-gh-release@88b783939ccdbabad21b9a37510aed7fad5f2e60 # v3.0.5
@@ -501,6 +520,8 @@ jobs:
             artifacts/SnmpLens-linux-amd64.rpm
             artifacts/SnmpLens-linux-amd64.flatpak
             artifacts/SnmpLens-linux-amd64
+            artifacts/SnmpLens-linux-amd64-server.tar.gz
+            artifacts/SnmpLens-linux-arm64-server.tar.gz
             artifacts/SnmpLens-checksums.txt
             artifacts/SnmpLens-checksums.txt.sig
 

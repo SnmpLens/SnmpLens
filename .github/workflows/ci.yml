@@ -394,7 +394,20 @@ jobs:
           go install honnef.co/go/tools/cmd/staticcheck@v0.8.2
           staticcheck -tags webkit2_41 ./...
           staticcheck -tags nowebview .
+          staticcheck -tags serveronly .
           GOOS=js GOARCH=wasm staticcheck $(GOOS=js GOARCH=wasm go list -deps . | grep '^SnmpLens')
+
+      # The server for a team with no window (main_server.go), which nothing else
+      # compiles: for both architectures the release carries, and without C, which is
+      # what lets it run where neither GTK nor a graphics driver is installed.
+      - name: The server alone builds
+        env:
+          CGO_ENABLED: 0
+        run: |
+          go vet -tags serveronly .
+          for arch in amd64 arm64; do
+            GOARCH=$arch go build -tags serveronly -o "$RUNNER_TEMP/snmplens-server-$arch" .
+          done
 
       - name: go.mod is tidy
         # A stale go.mod/go.sum means the dependency set CI resolves is not the

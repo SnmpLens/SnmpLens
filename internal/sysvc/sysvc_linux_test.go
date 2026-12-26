@@ -105,25 +105,27 @@ func TestOnlyOperatorsStay(t *testing.T) {
 	c.Close()
 }
 
-// The .deb's maintainer scripts name the unit this package installs: an upgrade
-// restarts the service onto the new binary, and a removal stops it rather than
-// leaving it to fail at every boot. A unit renamed here and not there would do
+// The packages' scripts name the units this package installs: an upgrade restarts
+// the service, and the server, onto the new binary, and a removal stops them rather
+// than leaving them to fail at every boot. A unit renamed here and not there would do
 // neither, and nothing would say so until someone upgraded.
-func TestThePackageRestartsTheServiceItReplaces(t *testing.T) {
-	raw, err := os.ReadFile(filepath.Join("..", "..", ".github", "workflows", "release.yml"))
-	if err != nil {
-		t.Fatal(err)
+func TestThePackagesRestartWhatTheyReplace(t *testing.T) {
+	units := []string{
+		"systemctl try-restart " + unitName, "systemctl disable --now " + unitName,
+		"systemctl try-restart " + serverUnit, "systemctl disable --now " + serverUnit,
 	}
-	release := string(raw)
-	for _, want := range []string{
-		"DEBIAN/postinst",
-		"systemctl try-restart " + unitName,
-		"DEBIAN/prerm",
-		"systemctl disable --now " + unitName,
-		"chmod 755 deb-pkg/DEBIAN/postinst deb-pkg/DEBIAN/prerm",
+	for path, scripts := range map[string][]string{
+		".github/workflows/release.yml": {"DEBIAN/postinst", "DEBIAN/prerm", "chmod 755 deb-pkg/DEBIAN/postinst deb-pkg/DEBIAN/prerm"},
+		"build/linux/snmplens.spec":     {"%post", "%preun"},
 	} {
-		if !strings.Contains(release, want) {
-			t.Errorf("the .deb does not carry %q", want)
+		raw, err := os.ReadFile(filepath.Join("..", "..", filepath.FromSlash(path)))
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, want := range append(scripts, units...) {
+			if !strings.Contains(string(raw), want) {
+				t.Errorf("%s does not carry %q", path, want)
+			}
 		}
 	}
 }

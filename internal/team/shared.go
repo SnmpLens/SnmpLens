@@ -40,9 +40,10 @@ type Shared struct {
 	reading bool
 	heard   int
 	// sending are the changes the server has not answered for yet, busy that
-	// somebody sends them, and behind that the copy has to be read again.
-	sending      []*change
-	busy, behind bool
+	// somebody sends them, again that they are to try once more before they give
+	// up, and behind that the copy has to be read again.
+	sending             []*change
+	busy, again, behind bool
 }
 
 type change struct {
@@ -133,11 +134,14 @@ func (s *Shared) Settle(ctx context.Context) int {
 // start sends what there is to send, one change after another: the order they
 // were made in is the order they mean something in.
 func (s *Shared) start() {
-	if s.busy || len(s.sending) == 0 && !s.behind {
-		return
+	switch {
+	case len(s.sending) == 0 && !s.behind:
+	case s.busy:
+		s.again = true
+	default:
+		s.busy = true
+		go s.work()
 	}
-	s.busy = true
-	go s.work()
 }
 
 // echo is how long what the server says of a change is waited for once it has
@@ -166,6 +170,7 @@ func (s *Shared) step() bool {
 		return false
 	}
 	c := s.sending[0]
+	s.again = false
 	s.mu.Unlock()
 
 	version, err := s.Send(context.Background(), c.key, c.edits)
@@ -192,10 +197,15 @@ func (s *Shared) step() bool {
 	return true
 }
 
+// rest gives up until the server is back, unless it came back while it was tried.
 func (s *Shared) rest() {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.busy = false
+	if s.again {
+		s.again = false
+		s.start()
+	}
 }
 
 // reached waits for the copy to be of that writing: a change leaves what is on

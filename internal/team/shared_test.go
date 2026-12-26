@@ -8,6 +8,7 @@ import (
 	"math/rand/v2"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 )
@@ -146,8 +147,12 @@ func TestWindowsOfOneServerShowTheSame(t *testing.T) {
 				mine := fmt.Sprintf("10.%d.0.%d", i, n)
 				is := strings.Replace(was, `"targets":"`, `"targets":"`+mine+` # added\n`, 1)
 				if n%5 == 4 {
-					gone := fmt.Sprintf(`10.%d.0.%d # added\n`, i, n-2)
-					is = strings.Replace(is, gone, "", 1)
+					gone := fmt.Sprintf(`10.%d.0.%d # added`, i, n-2)
+					less := strings.Replace(is, gone+`\n`, "", 1)
+					if less == is { // it has become the last line
+						less = strings.Replace(is, `\n`+gone, "", 1)
+					}
+					is = less
 				}
 				if err := w.Change("doc", was, is); err != nil {
 					t.Error(err)
@@ -182,6 +187,38 @@ func TestWindowsOfOneServerShowTheSame(t *testing.T) {
 	}
 	if n := windows[0].reads; n > 5 {
 		t.Errorf("a window that heard everything read the documents %d times", n)
+	}
+}
+
+// A connection that comes back while a change is still being told that it was lost does
+// not leave it unsent.
+func TestAChangeIsSentWhenTheServerIsBackAlready(t *testing.T) {
+	k := &keeper{t: t, Documents: Documents{Docs: map[string]string{"doc": start}}}
+	w := k.open()
+	if err := w.Arrive(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	send, asked, back := w.Send, make(chan struct{}), make(chan struct{})
+	var first atomic.Bool
+	w.Send = func(ctx context.Context, key string, edits []Edit) (int, error) {
+		if first.CompareAndSwap(false, true) {
+			close(asked)
+			<-back
+			return 0, Away
+		}
+		return send(ctx, key, edits)
+	}
+	if err := w.Change("doc", start, strings.Replace(start, "161", "1161", 1)); err != nil {
+		t.Fatal(err)
+	}
+	<-asked
+	if err := w.Arrive(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	close(back)
+	eventually(t, "it is never sent", w.settled)
+	if !strings.Contains(k.doc(), "1161") {
+		t.Errorf("the server has %s", k.doc())
 	}
 }
 

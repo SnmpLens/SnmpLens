@@ -3,6 +3,7 @@ package layering
 import (
 	"bytes"
 	"os/exec"
+	"slices"
 	"sort"
 	"strings"
 	"testing"
@@ -41,6 +42,31 @@ var agentOnly = map[string]bool{
 	"SnmpLens/internal/mcpserver": true,
 }
 
+// serverOnly lists the packages that may depend on the server several people share:
+// the command line that starts it. What it serves is below it (internal/app), what it
+// says as well (internal/team, internal/accounts), and a window that comes to one needs
+// nothing of what lets people in.
+var serverOnly = map[string]bool{
+	"SnmpLens":              true,
+	"SnmpLens/internal/cli": true,
+}
+
+func TestOnlyTheCommandLineStartsAServer(t *testing.T) {
+	only(t, modulePackages(t), "SnmpLens/internal/server", serverOnly)
+}
+
+// Built serveronly, the executable has no window: neither toolkit is in it, so that it
+// runs where nothing of a desktop is installed.
+func TestTheServerAloneHasNoWindow(t *testing.T) {
+	root := map[string][]string{"SnmpLens": modulePackages(t, "-tags", "serveronly")["SnmpLens"]}
+	for _, toolkit := range []string{"github.com/wailsapp/", "gioui.org"} {
+		only(t, root, toolkit, nil)
+	}
+	if !slices.Contains(root["SnmpLens"], "SnmpLens/internal/server") {
+		t.Error("and it has no server")
+	}
+}
+
 func TestOnlyTheAgentsServerDependsOnMCP(t *testing.T) {
 	only(t, modulePackages(t), "github.com/modelcontextprotocol/", agentOnly)
 }
@@ -71,7 +97,7 @@ func only(t *testing.T, pkgs map[string][]string, prefix string, allowed map[str
 		}
 		for _, dep := range deps {
 			if strings.HasPrefix(dep, prefix) {
-				t.Errorf("%s depends on %s: only %v may", pkg, dep, sortedKeys(allowed))
+				t.Errorf("%s depends on %s: %v alone may", pkg, dep, sortedKeys(allowed))
 				break
 			}
 		}

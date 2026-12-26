@@ -59,6 +59,13 @@ type fakeTeam struct {
 	says     func(openid.Back) (team.ProviderSays, error)
 }
 
+// changes is what the server becomes once a window works on it, which reads it meanwhile.
+func (f *fakeTeam) changes(change func(*fakeTeam)) {
+	f.teamMu.Lock()
+	defer f.teamMu.Unlock()
+	change(f)
+}
+
 // ofSecret is a secret as it was given: kept, none, or this one.
 func ofSecret(s *string) string {
 	if s == nil {

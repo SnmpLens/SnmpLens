@@ -152,9 +152,7 @@ func TestALockedWindowShowsNothing(t *testing.T) {
 // anything more; one that is used says so to the server, and not at every frame.
 func TestAWindowThatIsLeftAloneLocksItself(t *testing.T) {
 	s := newMember(t, 1200, accounts.Reader)
-	s.app.teamMu.Lock()
-	s.app.fakeTeam.rules = accounts.Rules{IdleMinutes: 10}
-	s.app.teamMu.Unlock()
+	s.app.changes(func(f *fakeTeam) { f.rules = accounts.Rules{IdleMinutes: 10} })
 	begins := s.gtx.Now
 	s.u.team.idle = idleWatch{}
 	s.frame()
@@ -298,8 +296,9 @@ func TestTheirOwnSecondFactors(t *testing.T) {
 // computers have to be let in is given a code with their password.
 func TestAnAdministratorSetsWhatComingInTakes(t *testing.T) {
 	s := newMember(t, 1400, accounts.Admin)
-	s.app.fakeTeam.rules = accounts.FirstRules
-	s.app.fakeTeam.rules.Tries = 7 // what a command set, which the window has no name for
+	set := accounts.FirstRules
+	set.Tries = 7 // what a command set, which the window has no name for
+	s.app.changes(func(f *fakeTeam) { f.rules = set })
 	f := s.openServer()
 	s.size.Y = 2000
 	f.view.Selected = serverRules
@@ -307,7 +306,7 @@ func TestAnAdministratorSetsWhatComingInTakes(t *testing.T) {
 	s.settle("the rules", func() bool { return r.of != nil })
 	s.frame()
 	s.wants("Second factor", "Only the computers that were let in", "15 characters", "365 days", "7 wrong tries", "30 days", "Never")
-	if got := r.rules(); got != s.app.fakeTeam.rules {
+	if got := r.rules(); got != set {
 		t.Errorf("as they are read: %+v", got)
 	}
 	s.push(&r.save)
@@ -321,8 +320,9 @@ func TestAnAdministratorSetsWhatComingInTakes(t *testing.T) {
 	s.push(&r.save)
 	s.settle("that they are kept", func() bool { return !r.saving && r.of.Known })
 	want := accounts.Rules{Length: 15, Expires: 365, Tries: 7, Second: accounts.OfAll, Known: true, StayDays: 30, IdleMinutes: 10}
-	if s.app.fakeTeam.rules != want {
-		t.Errorf("set %+v, not %+v", s.app.fakeTeam.rules, want)
+	s.app.changes(func(f *fakeTeam) { set = f.rules })
+	if set != want {
+		t.Errorf("set %+v, not %+v", set, want)
 	}
 
 	f.view.Selected = serverPeople

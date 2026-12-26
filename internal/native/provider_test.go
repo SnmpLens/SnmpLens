@@ -364,10 +364,10 @@ func TestTheSecretOfAProviderGoesNowhereElse(t *testing.T) {
 	s.push(&d.forgets)
 	s.frame()
 	s.wants("Forgotten once this is saved")
-	s.app.fakeTeam.teamFail = errors.New("no")
+	s.app.changes(func(f *fakeTeam) { f.teamFail = errors.New("no") })
 	s.push(&d.save)
 	s.settle("it is refused", func() bool { return !d.saving && d.saveFailed != "" })
-	s.app.fakeTeam.teamFail = nil
+	s.app.changes(func(f *fakeTeam) { f.teamFail = nil })
 	s.push(&d.save)
 	s.settle("it is saved", func() bool { return !d.saving && d.same() })
 	if d.now.Secret {

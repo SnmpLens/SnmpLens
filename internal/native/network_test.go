@@ -14,6 +14,7 @@ import (
 	"testing"
 
 	"SnmpLens/internal/app"
+	"SnmpLens/pkg/clocks"
 	"SnmpLens/pkg/devicesheet"
 	"SnmpLens/pkg/ipscan"
 	"SnmpLens/pkg/layers"
@@ -51,6 +52,8 @@ type fakeNetwork struct {
 	routed func(ctx context.Context, device string, said func(int)) (*routes.Table, error)
 	// tunnelled is what a device answers of its VPNs.
 	tunnelled func(ctx context.Context, device string, said func(int)) (*vpn.Table, error)
+	// told is what a device says of its clock.
+	told func(ctx context.Context, device string) (*clocks.Clock, error)
 	// layered is what a device answers for the layers of a map.
 	layered func(device string) app.LayerReading
 	// ways are the routes of the devices a path goes through.
@@ -83,6 +86,11 @@ func (f *fakeNetwork) ReadPorts(_ context.Context, ports map[string][]int, befor
 func (f *fakeNetwork) ReadRoutes(ctx context.Context, device string, said func(int)) (*routes.Table, error) {
 	f.note("routes " + device)
 	return f.routed(ctx, device, said)
+}
+
+func (f *fakeNetwork) ReadClock(ctx context.Context, device string) (*clocks.Clock, error) {
+	f.note("clock " + device)
+	return f.told(ctx, device)
 }
 
 func (f *fakeNetwork) ReadVPN(ctx context.Context, device string, said func(int)) (*vpn.Table, error) {

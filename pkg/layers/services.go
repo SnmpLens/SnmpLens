@@ -2,11 +2,13 @@ package layers
 
 import (
 	"cmp"
+	"encoding/binary"
 	"maps"
 	"net/netip"
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 
 	"SnmpLens/pkg/portmap"
 )
@@ -74,6 +76,10 @@ type Ask struct {
 	// Used is the one it follows, of the servers it has for the time.
 	Used    bool `json:"f,omitempty"`
 	Stratum int  `json:"t,omitempty"`
+	// Offset is how far the clock of a server of the time is ahead of the device's,
+	// as the device measures it: nil when it does not say, or was not asked
+	// (TimeOffsets), as for a map.
+	Offset *time.Duration `json:"-"`
 	// Answers and Timeouts are what it has counted of this server since it started.
 	Answers  uint64 `json:"y,omitempty"`
 	Timeouts uint64 `json:"o,omitempty"`
@@ -97,12 +103,14 @@ const (
 	ciscoNTPAddress  = "1.3.6.1.4.1.9.9.168.1.2.1.1.3"
 	ciscoNTPDistance = "1.3.6.1.4.1.9.9.168.1.2.1.1.9"
 	ciscoNTPReach    = "1.3.6.1.4.1.9.9.168.1.2.1.1.21"
+	ciscoNTPOffset   = "1.3.6.1.4.1.9.9.168.1.2.1.1.23"
 	ciscoNTPName     = "1.3.6.1.4.1.9.9.168.1.2.1.1.31"
 	ntpMode          = "1.3.6.1.2.1.197.1.2.1"
 	ntpStratum       = "1.3.6.1.2.1.197.1.2.2"
 	ntpUsed          = "1.3.6.1.2.1.197.1.2.3"
 	ntpAssocName     = "1.3.6.1.2.1.197.1.3.1.1.2"
 	ntpAssocAddress  = "1.3.6.1.2.1.197.1.3.1.1.5"
+	ntpAssocOffset   = "1.3.6.1.2.1.197.1.3.1.1.6"
 	ntpAssocStratum  = "1.3.6.1.2.1.197.1.3.1.1.7"
 	dnsServer        = "1.3.6.1.4.1.9.9.436.1.1.4.1.3"
 	radiusServers    = "1.3.6.1.2.1.67.1.2.1.1.3.1"
@@ -124,12 +132,17 @@ const (
 // ServiceRoots are the columns of what a device was configured with, and
 // SocketRoots those of its connections, of which a busy server has thousands.
 var (
-	ServiceRoots = []string{ciscoNTPLeap, ciscoNTPStratum, ciscoNTPPeer, ciscoNTPGiven, ciscoNTPAddress, ciscoNTPDistance, ciscoNTPReach, ciscoNTPName,
-		ntpMode, ntpStratum, ntpUsed, ntpAssocName, ntpAssocAddress, ntpAssocStratum, dnsServer,
-		radiusServers + ".2", radiusServers + ".3", radiusServers + ".7", radiusServers + ".8", radiusServers + ".9", radiusServers + ".13",
-		radiusServersExt + ".3", radiusServersExt + ".4", radiusServersExt + ".8", radiusServersExt + ".9", radiusServersExt + ".10", radiusServersExt + ".14",
-		casAddress, casPort, casState, syslogServer, targetDomain, targetAddress, targetStatus}
+	ServiceRoots = append(slices.Concat(CiscoTimeRoots, TimeRoots), dnsServer,
+		radiusServers+".2", radiusServers+".3", radiusServers+".7", radiusServers+".8", radiusServers+".9", radiusServers+".13",
+		radiusServersExt+".3", radiusServersExt+".4", radiusServersExt+".8", radiusServersExt+".9", radiusServersExt+".10", radiusServersExt+".14",
+		casAddress, casPort, casState, syslogServer, targetDomain, targetAddress, targetStatus)
 	SocketRoots = []string{tcpState, tcpConnection, tcpListener, udpPort, udpEndpoint}
+
+	// CiscoTimeRoots and TimeRoots are those of the time alone, CISCO-NTP-MIB's and
+	// NTPv4-MIB's, and TimeOffsets what a device measures of its servers, in each.
+	CiscoTimeRoots = []string{ciscoNTPLeap, ciscoNTPStratum, ciscoNTPPeer, ciscoNTPGiven, ciscoNTPAddress, ciscoNTPDistance, ciscoNTPReach, ciscoNTPName}
+	TimeRoots      = []string{ntpMode, ntpStratum, ntpUsed, ntpAssocName, ntpAssocAddress, ntpAssocStratum}
+	TimeOffsets    = []string{ciscoNTPOffset, ntpAssocOffset}
 )
 
 const (
@@ -176,6 +189,14 @@ func ReadServices(w portmap.Walk) *Services {
 	return s
 }
 
+// ReadTime is ReadServices for the time alone.
+func ReadTime(w portmap.Walk) *Services {
+	s := &Services{}
+	s.time(w)
+	slices.SortFunc(s.Asks, func(a, b Ask) int { return a.Server.Compare(b.Server) })
+	return s
+}
+
 // ask keeps one, or what it adds to the one there is for the same server.
 func (s *Services) ask(a Ask) {
 	if !a.Server.IsValid() || a.Server.IsUnspecified() || a.Server.IsMulticast() {
@@ -189,6 +210,7 @@ func (s *Services) ask(a Ask) {
 	b := &s.Asks[i]
 	b.Name, b.Port, b.Stratum = cmp.Or(b.Name, a.Name), cmp.Or(b.Port, a.Port), cmp.Or(b.Stratum, a.Stratum)
 	b.Seen, b.Used, b.Is = b.Seen && a.Seen, b.Used || a.Used, max(b.Is, a.Is)
+	b.Offset = cmp.Or(b.Offset, a.Offset)
 	b.Answers, b.Timeouts = max(b.Answers, a.Answers), max(b.Timeouts, a.Timeouts)
 }
 
@@ -216,6 +238,12 @@ func (s *Services) time(w portmap.Walk) {
 	column(w, ciscoNTPGiven, func(i string, v any) { at(i).given = number(v) == 1 })
 	column(w, ciscoNTPDistance, func(i string, v any) { at(i).Stratum = number(v) })
 	column(w, ciscoNTPReach, func(i string, v any) { at(i).reach, at(i).reached = number(v), true })
+	column(w, ciscoNTPOffset, func(i string, v any) {
+		if b, ok := v.([]byte); ok && len(b) == 4 { // seconds in 16.16, with a sign
+			d := time.Duration(int64(int32(binary.BigEndian.Uint32(b))) * int64(time.Second) >> 16)
+			at(i).Offset = &d
+		}
+	})
 	column(w, ciscoNTPName, func(i string, v any) {
 		// The name it was given, or the address again: text, or its octets.
 		if name := text(v); printable(name) {
@@ -233,6 +261,8 @@ func (s *Services) time(w portmap.Walk) {
 		if asked = true; p.reached {
 			if p.Is = AnswerNo; p.reach != 0 {
 				p.Is = AnswerYes
+			} else if p.Offset != nil && *p.Offset == 0 {
+				p.Offset = nil // it was never measured
 			}
 		}
 		p.Used = p.Is == AnswerYes && i == strconv.Itoa(follows)
@@ -260,11 +290,12 @@ func (s *Services) time(w portmap.Walk) {
 			s.Clock = ClockSet
 		}
 	})
-	names, far := map[string]string{}, map[string]int{}
+	names, far, apart := map[string]string{}, map[string]int{}, map[string]*time.Duration{}
 	column(w, ntpAssocName, func(i string, v any) { names[i] = text(v) })
 	column(w, ntpAssocStratum, func(i string, v any) { far[i] = number(v) })
+	column(w, ntpAssocOffset, func(i string, v any) { apart[i] = span(text(v)) })
 	column(w, ntpAssocAddress, func(i string, v any) {
-		a := Ask{Kind: Time, Server: address(v), Port: 123, Stratum: far[i], Used: i == strconv.Itoa(follows)}
+		a := Ask{Kind: Time, Server: address(v), Port: 123, Stratum: far[i], Offset: apart[i], Used: i == strconv.Itoa(follows)}
 		if _, err := netip.ParseAddr(names[i]); err != nil && printable(names[i]) {
 			a.Name = names[i]
 		}
@@ -278,6 +309,23 @@ func (s *Services) time(w portmap.Walk) {
 	if s.Stratum >= 16 {
 		s.Stratum = 0
 	}
+}
+
+// span reads a time as NTPv4-MIB writes it, "0.032 ms" or "-1.232 s". One with no
+// unit is not read: nothing says what it is in.
+func span(s string) *time.Duration {
+	at := strings.IndexFunc(s, func(r rune) bool { return !strings.ContainsRune("+-.0123456789", r) })
+	if at <= 0 {
+		return nil
+	}
+	n, err := strconv.ParseFloat(s[:at], 64)
+	unit := map[string]time.Duration{"s": time.Second, "sec": time.Second, "ms": time.Millisecond, "msec": time.Millisecond,
+		"us": time.Microsecond, "µs": time.Microsecond, "usec": time.Microsecond, "ns": time.Nanosecond}[strings.ToLower(strings.TrimSpace(s[at:]))]
+	if err != nil || unit == 0 || n < -1e6 || n > 1e6 {
+		return nil
+	}
+	d := time.Duration(n * float64(unit))
+	return &d
 }
 
 func (s *Services) radius(w portmap.Walk, table string, at, port int, answers []int, timeouts int) {

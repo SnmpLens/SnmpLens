@@ -200,13 +200,18 @@ func addTargets(o *objects, receivers []netip.AddrPort) {
 func addCiscoServices(o *objects, v *BenchServices) {
 	const ntp, peer = "1.3.6.1.4.1.9.9.168.1.", 1
 	leap, stratum, follows, reach, ref := 0, 3, peer, 255, v.Time.AsSlice()
+	// It is a millisecond behind its server, the second number being 16.16 seconds;
+	// or, since nobody has told it the time for months, minutes behind everybody.
+	behind, offset := time.Millisecond, uint32(1<<16/1000)
 	if v.Time != v.Watch {
 		leap, stratum, follows, reach, ref = 3, 16, 0, 0, []byte{0, 0, 0, 0}
+		behind, offset = 4*time.Minute+12*time.Second, 0
 	}
 	o.add(ntp+"1.1.0", gosnmp.Integer, Const(leap))
 	o.add(ntp+"1.2.0", gosnmp.Integer, Const(stratum))
 	o.add(ntp+"1.6.0", gosnmp.OctetString, Const(ref))
 	o.add(ntp+"1.9.0", gosnmp.Integer, Const(follows))
+	o.add(ntp+"1.10.0", gosnmp.OctetString, ntpTime{behind})
 	col := func(c int) string { return fmt.Sprintf(ntp+"2.1.1.%d.%d", c, peer) }
 	o.add(col(2), gosnmp.Integer, Const(1)) // configured
 	o.add(col(3), gosnmp.IPAddress, Const(v.Time.String()))
@@ -214,6 +219,7 @@ func addCiscoServices(o *objects, v *BenchServices) {
 	o.add(col(8), gosnmp.Integer, Const(3)) // client
 	o.add(col(9), gosnmp.Integer, Const(stratum-1+leap/3))
 	o.add(col(21), gosnmp.Integer, Const(reach))
+	o.add(col(23), gosnmp.OctetString, Const(binary.BigEndian.AppendUint32(nil, offset)))
 	o.add(col(30), gosnmp.Integer, Const(1)) // ipv4
 	o.add(col(31), gosnmp.OctetString, Const(v.Time.AsSlice()))
 

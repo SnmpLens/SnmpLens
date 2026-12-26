@@ -2,6 +2,7 @@ package snmp
 
 import (
 	"errors"
+	"fmt"
 	"io"
 	"log/slog"
 	"net"
@@ -138,8 +139,16 @@ func TestAPortThatStaysRefusedIsSaidOnce(t *testing.T) {
 			time.Sleep(5 * time.Millisecond)
 		}
 	}
-	if said := log.Newest(logs.Question{Level: slog.LevelWarn, Most: 10}); len(said) != 1 {
-		t.Errorf("said %d times: %v", len(said), said)
+	// A listener of another test, going away meanwhile, may say something of its own.
+	said := log.Newest(logs.Question{Level: slog.LevelWarn, Most: 10})
+	of := 0
+	for _, line := range said {
+		if strings.Contains(fmt.Sprint(line), fmt.Sprintf("port %d ", port)) {
+			of++
+		}
+	}
+	if of != 1 {
+		t.Errorf("said %d times: %v", of, said)
 	}
 }
 

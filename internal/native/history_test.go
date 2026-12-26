@@ -262,8 +262,8 @@ func TestEntriesAreDeletedSelectedAndCleared(t *testing.T) {
 	}
 	p := openHistory(s, 4)
 	s.push(&p.entry("e0").del)
-	s.settle("the delete", func() bool { return s.app.historySize() == 3 && len(p.entries) == 3 })
-	if !slices.Contains(s.said, "Entry removed from history.") {
+	s.settle("the delete", func() bool { return len(s.said) > 0 && s.app.historySize() == 3 && len(p.entries) == 3 })
+	if !slices.Equal(s.said, []string{"Entry removed from history."}) {
 		t.Errorf("said %v", s.said)
 	}
 

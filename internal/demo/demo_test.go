@@ -69,12 +69,36 @@ func TestAServerIsFilledToo(t *testing.T) {
 		Started: func(a *app.App, l *app.Lifecycle) {
 			was := l.GeneralSettings()
 			g := was
-			g.Port = port
+			// It listens already, as a server does from its start where the system lets it
+			// have its port, and must go to the port of the bench.
+			g.TrapPort = simtest.FreePort(t, "127.0.0.1")
+			err := l.SaveGeneralSettings(was, g)
+			if !l.TrapListenerRunning() {
+				_, listens := l.ListenForTraps()
+				err = errors.Join(err, listens)
+			}
+			if err != nil {
+				t.Error(err)
+			}
+			was = g
+			g.Port, g.TrapPort = port, traps
 			if err := errors.Join(l.SaveGeneralSettings(was, g), Make(a, l, Bench{At: func(i int) (string, int) { return addrs[i], port }, Traps: traps})); err != nil {
 				t.Error(err)
 			}
 			if list, err := a.MonitorLoadSessions(); err != nil || len(list) != len(presets)+1 {
 				t.Errorf("%d session(s), %v", len(list), err)
+			}
+			for tries := 0; ; tries++ {
+				c, err := net.ListenPacket("udp", fmt.Sprintf(":%d", traps))
+				if err != nil {
+					break
+				}
+				c.Close()
+				if tries == 100 {
+					t.Errorf("nothing listens on port %d", traps)
+					break
+				}
+				time.Sleep(50 * time.Millisecond)
 			}
 		}})
 	if err != nil {

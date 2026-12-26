@@ -152,7 +152,9 @@ func TestALockedWindowShowsNothing(t *testing.T) {
 // anything more; one that is used says so to the server, and not at every frame.
 func TestAWindowThatIsLeftAloneLocksItself(t *testing.T) {
 	s := newMember(t, 1200, accounts.Reader)
+	s.app.teamMu.Lock()
 	s.app.fakeTeam.rules = accounts.Rules{IdleMinutes: 10}
+	s.app.teamMu.Unlock()
 	begins := s.gtx.Now
 	s.u.team.idle = idleWatch{}
 	s.frame()

@@ -127,6 +127,11 @@ func Make(a *app.App, l *app.Lifecycle, b Bench) error {
 		}
 	}
 	if b.Traps != 0 {
+		// A server listens from its start, on the port of its settings where the system
+		// lets it have that: any program may on Windows.
+		if l.TrapListenerRunning() {
+			a.StopTrapListener()
+		}
 		_, err := l.ListenForTraps()
 		fail("trap listener", err)
 	}

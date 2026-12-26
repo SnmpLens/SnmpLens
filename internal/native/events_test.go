@@ -211,6 +211,16 @@ func TestTheJournalIsListedAndFiltered(t *testing.T) {
 	if got := s.u.eventTitle(events.Event{TitleKey: "events.kind.nothing", Summary: "as recorded"}); got != "as recorded" {
 		t.Errorf("an unknown key reads %q", got)
 	}
+	// What only the English says is not hidden behind a word for them all.
+	for _, e := range []events.Event{
+		{Kind: events.KindSystemInfo, TitleKey: "events.kind.system.info", Summary: "The trap listener could not bind its port"},
+		{Kind: events.KindSystemInfo, TitleKey: "events.kind.system.info", Params: map[string]any{"detail": "x"}, Summary: "The database is the bottleneck"},
+		{Kind: events.KindSystemMibLoadFailed, TitleKey: "events.kind.system.mib_load_failed", Summary: "The MIB tree no longer resolves"},
+	} {
+		if got := s.u.eventTitle(e); got != e.Summary {
+			t.Errorf("%q reads %q", e.Summary, got)
+		}
+	}
 	p.list.Position.First = len(p.items) // Load more is under the rows
 	s.frame()
 	s.push(&p.loadMore)

@@ -282,8 +282,14 @@ func trapOidText(s string) string {
 }
 
 // eventTitleIn is renderTitle in a language: the stored key, or the English
-// written when the event was recorded.
+// written when the event was recorded. A notice of SnmpLens's own is said by that
+// English alone, its key being one for them all, "Service notice"; and so is an event
+// with nothing for its key to say it of.
 func eventTitleIn(tr *i18n.Catalog, e events.Event) string {
+	generic := e.Kind == events.KindSystemInfo || len(e.Params) == 0
+	if generic && e.Summary != "" {
+		return e.Summary
+	}
 	if e.TitleKey != "" && tr.Has(e.TitleKey) {
 		var args []any
 		for k, v := range e.Params {

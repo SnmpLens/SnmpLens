@@ -1,11 +1,11 @@
 # One SnmpLens for a team
 
 Issue #376 asks for a server several people share: the same targets, one supervision, who is handling what, and rights.
-This is the plan. Nothing of it is merged. A prototype of its first step was made before writing it, to answer one
-question — does the window stay fluid when what it shows is far away — and what it measured is below.
+This is the plan, and what became of its first step, which is built: the server, and the native window working on it.
+How the code holds together is in `CLAUDE.md`, **The server**; this file says what was decided and why.
 
 Somebody alone changes nothing: no server, no account, no port open. Team mode is a choice, and in it the computer's own
-supervision is off.
+supervision is off. The classic window has none of it.
 
 ## The shape
 
@@ -36,60 +36,101 @@ supervision is off.
 
 ## Where it is cut
 
-Three things go to the server. Everything else — the MIBs, names, layout, drawing — stays in the window.
+Three things go to the server. Everything else — the MIBs, names, layout, drawing, a ping, the IP scan — stays in the
+window.
 
 1. **The supervision**, through the `Switch` that already sends the window's calls to the system service (`service.go`,
    `internal/remote`).
-2. **The documents a team shares**: the settings without their credentials and without what is a person's own (theme,
-   language, notifications of the desktop), and the network maps. The window keeps a copy, so reading them never waits.
+2. **The documents a team shares**: the settings without their credentials and the network maps. The window keeps a copy,
+   so reading them never waits.
 3. **What is asked of a device**, by its target: no address, no community, no user goes with the question.
 
 **What changed is sent, never the document.** The settings are one document written whole, so the last of two people
 would undo the first. A change carries its fields, and the target list its lines, one by one. It is shown at once and
 taken back if the server refuses it.
 
+**What is a person's own stays on their computer**: the theme, the language, the notifications of the desktop, the
+timeouts of their operations, which targets they have switched off, and of a map how they look at it — the grouping, the
+layers, the folds, the traffic. Where its devices are, what it is called and its period are the team's. A reader's
+arrangement of a map is on their screen only, and the line under the map says so.
+
 ## Who may do what
 
 | | Reader | Operator | Administrator |
 | --- | --- | --- | --- |
-| See devices, dashboards, events, history; read a device | yes | yes | yes |
-| Acknowledge, take an event in charge, start and stop a session, name and arrange targets, draw maps | | yes | yes |
-| Add or remove a target, choose its identifiers or its port | | | yes |
-| Destinations, rules, trap listener, accounts, deleting history | | | yes |
+| See devices, dashboards, events, history; read a device; delete an entry of their own from the history | yes | yes | yes |
+| Acknowledge, take an event in charge, make, start and stop a session, name and arrange targets, draw maps | | yes | yes |
+| Add or remove a target, choose its identifiers or its port, look for devices | | | yes |
+| Destinations, rules, trap listener, accounts, deleting a session, events or anybody's history | | | yes |
 | Write to a device (SET) | a right of its own, given to nobody by default, administrators included | | |
 
 - **Refused unless listed.** Each method says the least role it needs, and one nobody listed is refused to all.
 - **Whoever may add an address may be given the community.** The server asks the address with the identifiers it holds,
   and SNMPv1 and v2c send theirs in clear: add your own computer, listen, and you have it. So only listed targets are
-  asked, and listing one is the administrator's. The first version of the prototype had that hole, for readers too.
-- **Rights by group of targets come after the roles**, in a step of their own. They cut every answer: events, sessions,
-  history, maps, the target list. `AgentReader` does it for the agent and is the model.
-- **Who did what is written**: the person, the action, the target, never the values. Acknowledging has no author today
-  (`events.acked` is 0 or 1), nor has the query history: both gain one.
-- **"Taken by"** is beside acknowledged, and is what #376 asked for most: an event says who is on it.
+  asked, whatever for, and listing one is the administrator's. A map asks the neighbours that are no target only when an
+  administrator has said so (Settings › Server).
+- **Whoever made a session may delete it for a minute**, which is what undoes a dashboard half made. A session read for
+  longer has a history, and that is an administrator's to delete.
+- **Groups of targets come on top of the role**: somebody held to some sees the sessions, events, maps, history and
+  targets of those and nothing else. A session over two groups is seen by whoever sees both. An administrator is held to
+  none.
+- **"Taken by"** is beside acknowledged, and is what #376 asked for most: an event says who sees to it. Anybody who may
+  acknowledge may take it, give it back, or take it over from somebody else.
+- **What a role may not do is not hidden from the page's own buttons**: they are off, with the reason. It is hidden from
+  rows, menus and small buttons, which would be a wall of things that are off.
 
 ## Coming in
 
-- **TLS 1.3 and nothing else.** The server makes its certificate the first time and prints its fingerprint, which the
-  window asks to be compared once and then holds it to; one from the organisation's authority takes its place.
-- **No default password.** The first start makes one administrator with a password drawn at random, said once.
-- **Accounts of its own first** (Argon2id, `accounts.json`), then **LDAP and Active Directory**, then **OpenID Connect**
-  (Entra ID, Google, Keycloak), whose second factor is theirs. Groups of the directory give the roles. RADIUS if asked.
-- **One local administrator stays** for the day the directory is down.
-- **An account taken away is out at once**: the role is read again at each call. The prototype reads it at login only.
-- **Guessing is slowed by address and by name**, and never holds up the others.
+- **TLS 1.3 and nothing else.** The server makes its certificate the first time and says its fingerprint, which each
+  person compares once with what their window shows; the window then takes that certificate and no other. One from an
+  authority the computer knows needs no comparing, and is read again when it is renewed.
+- **No default password.** The first start makes one administrator with a password drawn at random, said once on the
+  terminal. A service has no terminal, so it does not start before `snmplens server user add` made somebody.
+- **Accounts of its own**, in one file beside its data (Argon2id). A person may stay signed in on a computer, which keeps
+  a token of its own, ended by a new password or by an administrator, and forgotten after thirty days without coming.
+- **An account taken away is out at once**: who somebody is, is read again at each call.
+- **Guessing is slowed by address and by name.** An address a name has already come in from is not held up by what others
+  try, or anybody could keep a colleague out.
+- **Later, a directory** (step 2): LDAP and Active Directory, then OpenID Connect (Entra ID, Google, Keycloak), whose
+  second factor is theirs. Groups of the directory give the roles. RADIUS if asked. One local administrator stays for the
+  day the directory is down.
+
+## When the server is away
+
+The window says so and since when, shows what it had, asks nothing, and tries again by itself: after a second, then two,
+up to thirty. A map being arranged is written once it is back. Leaving a server, or closing the window, sends first what
+was not sent, for three seconds at most.
+
+## Who did what
+
+The person, where from, the action and what it was done to, never the values: `record.jsonl`, 8 MB a file and four older
+ones, read in Settings › Server by the administrators. Those who were not let in are written apart: whoever tries
+passwords for an evening would otherwise push the rest out.
 
 ## Versions
 
-A window and its server must be of one version today, as the window and the service are, since they are one executable.
-With ten windows that is an update made everywhere the same day. The calls between them get a number of their own, held
-to their signatures by a test as `bound.txt` holds the renderer's: versions that share it work together, and a window
-that does not says which version to install.
+A window and the system service must be of one version, since they are one executable. With ten windows that would be an
+update made everywhere the same day. So what a window and a server say to each other has a number of its own
+(`team.Number`), and versions that share it work together; a window that does not says which side is behind and which
+version to install. A test lists every call, event and field that crosses, and fails on one that goes or changes while
+the number is the same. Adding one is free.
+
+## Running one
+
+- **To try it**: `snmplens server --demo`, in a terminal, with simulated devices.
+- **On Linux with systemd**: `snmplens server install`, as root: a service of its own, under an account of its own, with
+  its data in `/var/lib/snmplens-server`. Port 7161 unless told. The `.deb` and the `.rpm` restart it when they are updated.
+- **On a machine with no desktop**: the server alone, one static file of some 30 MB, for amd64 and arm64.
+- **Elsewhere** it runs in a terminal, or under whatever starts programs there: `server install` is for systemd alone.
+- **A backup** is its directory, copied while it is stopped. The identifiers in it are sealed with a key that is beside
+  them, as on any Linux, so the copy is to be kept as they would be.
 
 ## What the prototype measured
 
-A window driven page by page against a server on the same computer, over TLS, everything held back to pretend a distance:
-eight simulated devices, 23 pages, 920 frames. The time is that of laying a frame out, without the graphics card.
+A prototype was made before any of this, to answer one question: does the window stay fluid when what it shows is far
+away? It was driven page by page against a server on the same computer, over TLS, everything held back to pretend a
+distance: eight simulated devices, 23 pages, 920 frames. The time is that of laying a frame out, without the graphics
+card.
 
 | There and back | Median frame | 99 % under | To open, connected and read | WALK of 8 devices, 2 332 objects |
 | --- | --- | --- | --- | --- |
@@ -99,27 +140,37 @@ eight simulated devices, 23 pages, 920 frames. The time is that of laying a fram
 
 - **No frame waits for the server.** The window already asked everything aside but five methods, which read the settings
   or the computer itself. Distance shows when something is opened, not while it is used.
-- **The slowest frames, up to 100 ms, are a target being renamed**, and are the disk: the settings are written and synced
-  in the frame that changes them. Alone it is the same write, 21 ms at worst here. It should leave the frame.
-- **Opening a large server is too heavy as it is.** With 65 sessions and a day of readings, the window is sent 72 MB in 11
-  to 18 s, at any distance; the server reading them for itself takes 5.7 s. Asked for the newest 450 readings of each
-  curve and no more, it is 2.5 MB in 1.5 s, the first session after 0.1 s. That comes with step 1.
-- **The map follows no neighbour that is not a target**, since a window may not have one asked. Its round has to be the
-  server's, which is better anyway: one round for ten windows.
+- **The slowest frames, up to 100 ms, were a target being renamed**, and were the disk: the settings were written and
+  synced in the frame that changed them, alone as well. They are written aside now, for everybody.
+- **Opening a large server was too heavy.** With 65 sessions and a day of readings, the window was sent 72 MB in 11 to
+  18 s, at any distance. It is given the newest 450 readings of each curve and no more, session by session: 2.5 MB in
+  1.5 s, the first session after 0.1 s.
+- **The map followed no neighbour that is not a target**, since a window may not have one asked. Its round is the
+  server's now, one for all the windows that look at the same devices.
 
-Not measured: a real network with its losses, macOS and Windows, several windows working at once for hours, a server of
-hundreds of devices driven page by page.
+## What is not known, and what is left
 
-**What it does not carry**: SET, discovery, sending traps, trap users, credentials changed from a window, presets, MIBs
-and map pictures (each window has its own), the simulator, coming back after a lost connection, any screen of its own —
-the server is named on the command line.
+**Never tried**: a real network with its losses, several windows working for hours, a server of hundreds of devices
+driven page by page, a window on macOS or Windows, `server install` on a machine in use.
+
+**Known, and left as it is**:
+- Somebody who HAS an account can slow the server down or fill its memory: a window may have two thousand calls under way,
+  of up to 32 MB each. What one question reads is bounded, how many are asked is not. They cannot write anything their
+  role does not let them, and it is written who came in and from where.
+- The history keeps the newest two thousand operations of everybody, so one person who sends many pushes the others' out.
+  Who did what is not in it, and is not pushed out by that.
+- What a colleague adds to the history is seen when the History tab is opened again: nothing tells the windows.
+- An administrator sees the users the devices are asked as, and never a community or a passphrase: one typed again
+  replaces the one there is, and nobody can read it back.
+- `server install` is for Linux with systemd. Nothing is made for Windows or macOS until somebody asks.
 
 ## Steps
 
 Each is several pull requests, and each is useful if the next is never made.
 
-1. **The server and the window.** Accounts, roles, shared targets, "taken by", the audit log, reconnecting, the newest
-   readings alone, the map's round on the server, a page to connect and one for the accounts. Then rights by group.
+1. **The server and the window.** Done: accounts, roles, groups of targets, shared targets and maps, "taken by", who did
+   what, coming back after a lost connection, the newest readings alone, the map's round on the server, a page to connect,
+   one for the accounts and one for what was done.
 2. **The directory**: LDAP and Active Directory, then OpenID Connect.
 3. **The window in a browser**, compiled to WebAssembly as the demo is (`wasm-demo.md`), against the same server with the
    same rights. 19 MB to load the first time, no screen reader, awkward on a telephone.
@@ -132,4 +183,5 @@ SQLite is enough for one server. PostgreSQL is for several, which nobody has ask
 ## What it costs
 
 A server holds the access to every device of its owner, and is reachable. It needs its updates applied quickly, its
-defaults to be right, and somebody other than its author to read the parts that let people in before it is called ready.
+defaults to be right, and somebody other than its author to read the parts that let people in (`internal/server`,
+`internal/accounts`, `internal/team`) before it is called ready.

@@ -2515,7 +2515,6 @@
       "notYet": "Cette page n’est pas encore dessinée dans cette fenêtre. L’interface classique l’a (Paramètres › Général › Interface)."
     },
     "settings": {
-      "notYet": "Cette section n’est pas encore dans cette fenêtre. L’interface classique l’a (Paramètres › Général › Interface).",
       "opTimeouts": "Timeout de chaque opération",
       "opTimeoutsHint": "En secondes, pour l'onglet Opérations. Sans valeur, une opération attend le timeout ci-dessus. Un appareil qui a son propre timeout le garde.",
       "walkMinutes": "Durée maximale d'un WALK (minutes)",

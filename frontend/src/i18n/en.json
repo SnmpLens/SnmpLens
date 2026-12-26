@@ -2515,7 +2515,6 @@
       "notYet": "This page is not drawn in this window yet. The classic interface has it (Settings › General › Interface)."
     },
     "settings": {
-      "notYet": "This section is not in this window yet. The classic interface has it (Settings › General › Interface).",
       "opTimeouts": "Timeout of each operation",
       "opTimeoutsHint": "In seconds, for the Operations tab. Left empty, an operation waits as long as the timeout above. A device with a timeout of its own keeps it.",
       "walkMinutes": "Longest walk (minutes)",

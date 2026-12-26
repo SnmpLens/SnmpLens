@@ -2515,7 +2515,6 @@
       "notYet": "Esta página aún no se dibuja en esta ventana. La interfaz clásica la tiene (Ajustes › General › Interfaz)."
     },
     "settings": {
-      "notYet": "Esta sección aún no está en esta ventana. La interfaz clásica la tiene (Ajustes › General › Interfaz).",
       "opTimeouts": "Tiempo de espera de cada operación",
       "opTimeoutsHint": "En segundos, para la pestaña Operaciones. Si se deja vacío, la operación espera el tiempo indicado arriba. Un equipo con su propio tiempo de espera lo conserva.",
       "walkMinutes": "WALK más largo (minutos)",

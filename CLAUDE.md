@@ -35,7 +35,8 @@ Node 22. Anything that builds the root package or `internal/native` on Linux —
 the other (`libwayland-dev libegl-dev libvulkan-dev libxkbcommon-x11-dev libx11-xcb-dev libxcursor-dev
 libxfixes-dev`; `-tags nox11` builds without the last four, Wayland only): `.github/linux-deps.sh` is the list. The
 other packages build and test without any of them. `go build -tags nowebview .` builds the executable without Wails,
-WebKit or `frontend/dist`, which opens the native window whatever it is asked.
+WebKit or `frontend/dist`, which opens the native window whatever it is asked, and `CGO_ENABLED=0 go build -tags
+serveronly .` the one that opens none: the server several people share, `--headless` and `mcp`, with nothing to install.
 
 `go run ./tools/cataloguecheck <directory>` validates a catalogue of contributed simulator models and
 dashboard presets — the shape [SnmpLens/snmplens-community](https://github.com/SnmpLens/snmplens-community)
@@ -61,6 +62,7 @@ CI verification gate (`.github/workflows/ci.yml`, all run from repo root):
 go vet -tags webkit2_41 ./...
 go test -race -count=1 -tags webkit2_41 ./...       # on ALL THREE platforms, not just Linux
 staticcheck -tags webkit2_41 ./...                  # PINNED: honnef.co/go/tools/cmd/staticcheck@v0.8.2
+go vet -tags serveronly . && staticcheck -tags serveronly .   # the server alone, built for amd64 and arm64
 go mod tidy && git diff --exit-code go.mod go.sum   # go.mod must stay tidy
 go build -tags webkit2_41 ./...                     # the tripwire, see below
 govulncheck -tags webkit2_41 ./...
@@ -310,7 +312,9 @@ Windows and no Chinese at all in the browser demo. A text with any character pas
 person wrote, is drawn whole by the system's families, named in order (`FaceFor`) and set on Inter's line (`onLine`),
 since a font's own line may be half as tall again. A face is cut WITH the space: one after a Chinese word is drawn by
 that word's face, and was a hole as wide as a character. So a text is drawn through `kit`'s labels and fields, never
-with a typeface of its own.
+with a typeface of its own. **A control that is off is drawn without its Clickable** (`pressed`, in the kit): Gio's
+`Disabled` keeps events from what is READ with that context alone, and a page reads its buttons at each frame with its
+own, so what was merely laid out in a disabled one was faded and still pressed.
 The shell is the webview's (step 4b): its header as the title bar, its eight tabs and shortcuts, its MIB panel
 folding with the width (`panel.go`: docked from 1200 dp, a rail from 900, a drawer below) and resized from its edge
 within the webview's bounds, by the pointer or the arrows. What the header shows is
@@ -322,7 +326,8 @@ sealed credentials are in the same document.
 SNMP (`snmp.go`, a copy written by Save, not offered at all over credentials that cannot be opened), Service and
 Agent (see **The agent's server (MCP)**). `internal/app/windowsettings.go` reads the document as `withDefaults` does — a field of the wrong type takes
 its default and the rest are kept — and writes only the fields a section owns (`changeSettings`, refused over a
-document it cannot read), within the bounds the webview's inputs have; `TestTheWindowReadsTheWebviewsDefaults` holds
+document it cannot read; General writes only what was changed since it was opened, `SaveGeneralSettings(was, is)`),
+within the bounds the webview's inputs have; `TestTheWindowReadsTheWebviewsDefaults` holds
 its defaults to `settingsStore.js`. Two rules of the window are Gio's and easy to break. **Its own keys are read after
 everything is laid out**: a key goes to the first `gtx.Event` of the frame that asks for it, focus or not, so an open
 list must read Escape before the dialog reads it as Cancel. **An overlay knows where it is only through `Theme.Root`**,
@@ -444,10 +449,14 @@ deleted and cleared through the same bound methods. What is journalled while it 
 as a trap is; a major or critical one is said wherever the window is, as `eventsStore`'s `announce` says it, and one is
 added to the list only when the filter would list it (`liveMatches`, the SQL's conditions, severity and search
 included, which the renderer's `matchesFilter` leaves to the next reload). A title is the stored key in the window's
-language, or the English written at insert.
+language, or the English written at insert. On a server an event says who acknowledged it and who sees to it
+(`EventsTake`: taken, given back, taken over); what others do comes as `event:changed`, and the events listed are asked
+again by their IDs, never taken out of the list because the filter would no longer list them.
 
 **The History tab is the webview's** (`internal/native/history.go`, `historyview.go`, `historydiff.go`): the
-history read whole when the tab is opened (`LoadHistory`, as `historyStore` reads it), filtered, sorted and
+history listed when the tab is opened (`RecentHistory`), a long entry without its results (`storage.HistoryCut`), which are
+read when it is opened, compared or exported (`HistoryEntry`): two thousand walks were tens of megabytes, all of it
+parsed to show a list. It is filtered, sorted and
 paged by twenty as `HistoryPanel.svelte` does, deleted and cleared through the same bound methods. An entry opens on
 what came back, drawn by the Operations tab's cards (`resultCards`, the varbinds alone: `plain`), read back from the
 JSON the history keeps — a walk's varbinds as results, a whole number as the integer it was (`fromJSON`), or a
@@ -459,8 +468,8 @@ emptied: the webview's start empty each time its panel is mounted, these are kep
 `pollingStore.startPolling` in Go: each target asked with its own identifiers, a session per set of them named after
 what tells it from the others, the version the form picks applying to the targets on the defaults, a band kept only
 with a bound. The model holds every session — the Dashboard draws those bound from a preset — with each reading's
-target, delta and response time, the newest 450 per target, and what `monitor:overrun` last said of a session until
-it recovers. A chart is a line per target in the order they first answered, coloured by `seriesPlan`'s rule
+target, delta and response time, the newest 450 per target (`Lifecycle.Readings`, read once, a session at a time and
+drawn as each comes: `reload.go`), and what `monitor:overrun` last said of a session until it recovers. A chart is a line per target in the order they first answered, coloured by `seriesPlan`'s rule
 (`monitorcharts.go`: by place within an OID, across the OIDs when stacked, eight at most), drawn by the chart the
 Dashboard draws (`plotWith`) under MonitorChart's toolbar: a card's charts share one `scope`, which stops following
 the newest readings when the wheel or a drag zooms and Shift pans, until LIVE. A card is laid out a chart at a time
@@ -760,6 +769,14 @@ Go reads them too: the native window loads the MIB selection the webview would (
 in both languages and held to one table of cases both tests read (`testdata/mibselection.json`). The two windows are
 never open at once (`Lifecycle.Claim`), so nothing writes a document from two processes.
 
+**A document is held in memory over its file** (`internal/app/documents.go`). A read asks the file's size and time and
+reads it only when they moved, since an agent's process reads what the window writes; a write is in memory at once and
+in the file a moment later, on a goroutine: synced to the disk in the frame that renamed a target, it took up to 100
+ms of it. One that fails is kept, said (`document:failed`) and tried again, `settle` waits for one, and the
+application closes once all of them are written. The settings are changed under `App.settingsMu`, each change reading
+them as they are then (`changeSettings`). Where the data is, is `pkg/datadir`'s to say and nobody else's;
+`app.Options.DataDir` gives another directory, which a test, `--data-dir` and a server do.
+
 ## The supervision engine
 
 `internal/engine` is what has to keep working with no window open: the monitoring database, the poll clock and
@@ -857,6 +874,91 @@ on Linux without `CAP_NET_BIND_SERVICE`, or one Windows reserves or another prog
 used to be "port N is taken" whatever happened, which on Linux sent the operator looking for a program that was not
 there. The Traps tab says the same from the cause the `trapError` event carries (`utils/trapListenerError.js`, held to
 Go's causes by `tests/trapbind.test.mjs`).
+
+## The server
+
+`SnmpLens server` is one SnmpLens for several people (`design/server.md`): the whole application with no window, each
+person with an account, coming to it from their own native window over TLS (Settings › Server). It is in this
+repository with its API and its checks, and it is not the engine alone, which has neither the settings nor the
+targets. Somebody alone changes nothing: no server, no account, no port open. The classic window knows nothing of it,
+and always works on this computer. Four packages, and the order matters:
+
+- `internal/accounts` is who may come in: `accounts.json`, which the command line and the server that runs both write,
+  each reading it again when it changed. Argon2id, two passwords worked out at a time (64 MB each); a token for a
+  computer, kept as its hash; three roles, each with what the one before may, **writing to devices apart from all of
+  them**, given to nobody by default, and groups of targets. One administrator who can sign in always stays
+  (`ErrLastAdmin`).
+- `internal/team` is what the two sides say, and knows neither the application nor its accounts' file: who comes in,
+  the documents and what is changed in them (`edits.go`, `shared.go`), what is asked of a device by its address alone
+  (`devices.go`), and the connection a window keeps (`link.go`).
+- `internal/app` answers (`teamserver.go`, and `teamscope.go`, `teamdevices.go`, `teamshared.go`, `teammap.go` beside
+  it), and is the window's side of the same (`teamwindow.go`, `teamdocs.go`).
+- `internal/server` lets people in (`visit.go`, `guard.go`, `certificate.go`), says who may call what (`rights.go`)
+  and writes down what they did (`record.go`). `internal/cli` alone starts it (`internal/layering`).
+
+**Refused unless listed.** Each method a window may call is in `rights`, with the least role it takes and the name it
+is written down by; each one of the supervision's that no window calls is in `refused`, with the reason; one in
+neither, or in both, fails `rights_test.go`. One a reader or an operator may call is answered by `app.Answerer`, which
+cuts the answer to the groups of targets of whoever asks, or says that it is `plain`: the supervision's own method
+would answer of every device. An administrator is held to no group. `TestSomebodyHeldToAGroupSeesNothingElse` asks
+everything as somebody held to one and looks for the others' names in all that comes back, events included. What the
+window switches off for a role is comfort: whatever it forgets, the server refuses (`notYours`).
+
+**A window names a target, and no identifier ever leaves.** Only listed targets are asked, whoever asks and whatever
+for — an operation, a session, a map, a test — because any other address would be asked with the default community,
+which is to give it to whoever listens there; so adding one is an administrator's, and an operator may name and
+arrange targets but change none (`arranges`). In the settings a window is sent, each credential is a name for it
+(`kept:…`, an HMAC of what is sealed): it says that there is one and whether it is still the same, and given back as
+it is, it leaves it there (`keptNames`). The users are the administrators' to see, and a device is asked for the table
+of its communities by them alone. `server.follow`, which the administrators switch on, lets a map ask the neighbours
+that are no target.
+
+**Three things are the server's and the rest stays with the window**, where the window is written once for both:
+- the supervision, through the `Switch` that already drives the system service;
+- the documents a team shares, the settings and the network maps (`teamDocuments`): `App.documents()` is this
+  computer's files or a copy of the server's, and what reads them does not know which. What is a person's own is taken
+  out where it is kept (`ownSettings`, `OwnMapFields`, `OwnMapsFields`): a theme, a language, how one looks at a map,
+  which targets one's operations go to. **What was changed is sent, never the document** (`team.Edit`: a field, or a
+  line of the target list by its address), shown at once and taken back if it is refused. So whoever writes a document
+  gives what it was as well (`save(key, was, is)`), or they undo what somebody else changed meanwhile;
+- what is asked of a device and what takes the identifiers themselves: `devices` and `place`, each this computer or
+  the server. Something new that asks a device goes through one of them, never through `snmp.Client`.
+
+The MIBs, the names, the library of presets, a ping, the IP scan and the other tools of the Network tab are the
+window's own computer's.
+
+**Coming in.** TLS 1.3 alone. The server makes its certificate at its first start, and a person compares its
+fingerprint once: the window then keeps that certificate and takes it for its only authority, so nothing here ever
+skips a verification; one from an authority in the same two files needs no comparing, and is read again when it
+changes. What answers without saying that it speaks `snmplens` (ALPN) is left before a word is said, or a web server
+an authority vouches for would be given the password. The first start makes the account `admin` with a password drawn
+and said once on the terminal; a service, which has none, refuses to start with nobody. Guessing is slowed by the
+address and by the name, and an address a name has come in from is never held up by what others try (`guard.go`). Both
+sides say every ten seconds that they are there, and a window that lost its server shows what it had, asks nothing,
+and comes back by its token. **Who somebody is, is asked again at each call**: an account taken away or given other
+rights is out at once.
+
+**Two versions work together when `team.Number` is the same**, and nothing in a build would say that it has to change:
+so `internal/server/testdata/protocol.txt` has a line for each call, each event and each field that crosses, and
+`protocol_test.go` fails on a line that goes or changes until the number does. Something new is added with
+`-update-protocol`. `team.Login` never changes, since a server reads it of any version to answer which one it runs.
+
+**What is written down** is who, from where, what and about what, never a value: `record.jsonl`, with those who were
+not let in apart in `turned-away.jsonl`, or whoever guesses passwords could push the rest out. The names of what is
+done (`did`) are worded by the window (`doneWords`), and a test holds the two together.
+
+In the window, `u.team` is where it is with its server, read at each frame, and `u.may(role)` is true in a window of
+its own. What somebody may not do is off with the reason (`forRole`, `held`) when it is a button of the page, and is
+not there in a row, a menu or a small button; a text field is `Fixed`, to be read and copied. `roles_test.go` lists
+what each page offers to which role. An error goes through `u.reason`, which has the refusals' words, never
+`err.Error()`. The window's own history, sessions and simulated devices are not touched while it works on a server,
+and nothing of its own is supervised, unless its computer's system service does.
+
+`SnmpLens server install` (Linux with systemd, as root) runs it as `snmplens-server.service`, under an account of its
+own and with the restrictions of the system service's unit, from `/var/lib/snmplens-server`; elsewhere it runs in a
+terminal. `--demo` fills an empty one with simulated devices. Built with `-tags serveronly` (`main_server.go`), the
+executable is the server and the command line alone, without C, Gio, Wails or `frontend/dist`: what a release has for
+a machine with no desktop.
 
 ## The agent's server (MCP)
 
@@ -1004,6 +1106,8 @@ shell's profile adds, which is where nvm's node and `~/.local/bin` are. A Flatpa
 - `pkg/events/`, `pkg/notify/`, `pkg/secrets/`, `pkg/service/`, `pkg/tray/`, `pkg/autostart/` — the event journal vocabulary, notification routing (syslog over UDP/TCP/**TLS per RFC5425**, webhook, email, another manager as an SNMP trap, with a durable outbox), OS-protected credential storage, the pre-GUI preference file, the fail-soft system-tray icon, and the per-user login entry (HKCU Run key / LaunchAgent / XDG autostart — never machine-wide, so it never needs elevation).
 - `pkg/updater/`, `pkg/imagegate/` — in-app updates from GitHub Releases, checked against the signed manifest, and left to the package manager that owns a copy (see **Releases**), and the decode that decides whether a file is an image (see **The map**).
 - `pkg/flatpak/` — whether this process is in a Flatpak sandbox (`/.flatpak-info`, never an environment variable). The updater, `pkg/autostart` and `internal/sysvc` each ask it; see **Releases**.
+- `pkg/datadir/` — where an account's directory is (`Default`), and running a test in one of its own (`ActAsOwner`). It was
+  worked out in eight places and guessed in ten others.
 - `pkg/program/` — running a program of the person's for an alert: checked, bounded, stopped whole, its output kept. See **Background mode**.
 - `pkg/portal/` — the XDG desktop portals over D-Bus: the Settings portal's color-scheme, the Background portal, and the FileChooser the native window's dialogs are. See **The Linux desktop**.
 - `pkg/mibindex/` — the MIB Workshop's index: its format, its signature, the sources it reads, and the index this
@@ -3176,7 +3280,7 @@ vendor.
 
 ## Releases
 
-Tagging `v*` triggers `.github/workflows/release.yml`, which builds all three platforms and produces: Windows portable zip + NSIS installer (`build/windows/installer/project.nsi`, version string substituted at build time), macOS `.zip` + `.dmg`, Linux `.tar.gz` + `.deb` + `.rpm` + `.flatpak`. To cut one, use the `release` skill (`.claude/skills/release`). Started by hand (`gh workflow run release.yml --ref
+Tagging `v*` triggers `.github/workflows/release.yml`, which builds all three platforms and produces: Windows portable zip + NSIS installer (`build/windows/installer/project.nsi`, version string substituted at build time), macOS `.zip` + `.dmg`, Linux `.tar.gz` + `.deb` + `.rpm` + `.flatpak`, and the server alone for Linux on amd64 and arm64 (`SnmpLens-linux-<arch>-server.tar.gz`, one static binary made with `-tags serveronly`). To cut one, use the `release` skill (`.claude/skills/release`). Started by hand (`gh workflow run release.yml --ref
 main -f version=vX.Y.Z`), the same workflow is a DRY RUN: every package built and checked against what the release
 publishes (`internal/app/release_test.go` holds the two lists together), the manifest made unsigned, nothing signed,
 attested or published, and the packages kept as the run's artifacts — the `release` job runs on a tag's push alone. `updater-key-check.yml`, run by hand, checks that a key staged for rotation is one the shipped binaries would accept.
@@ -3255,7 +3359,8 @@ executable. It now quits through `App.QuitApp` (`updater.SetQuit`). A self-repla
 is held until the old copy exits, and the new one, given 300 ms, handed over to it and vanished. Both fixes take effect
 from the version AFTER the one that carries them — an update is run by the copy being replaced. The finish page starts
 the application through Explorer after an all-users install (`LaunchApp`), never elevated. On Linux the `.deb`
-restarts the service on upgrade (`postinst`, `try-restart`) and stops and disables it on removal (`prerm`); a window
+restarts the service on upgrade, and the server with it (`postinst`, `try-restart`), and stops and disables both on
+removal (`prerm`); a window
 the service refuses for its version is offered "update the service", which re-points it at this copy and hands
 nothing over.
 

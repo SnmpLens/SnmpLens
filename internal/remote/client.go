@@ -5,13 +5,13 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"log"
 	"math"
 	"net"
 	"sync"
 	"time"
 
 	"SnmpLens/internal/engine"
+	"SnmpLens/pkg/logs"
 )
 
 // helloTimeout bounds the wait for the service's first frame. A service that
@@ -327,7 +327,7 @@ func refusal(f frame, say func(code, message string, more json.RawMessage) error
 // connection itself is reported once, by whoever watches Done.
 func (c *Client) logLost(method string, err error) {
 	if err != nil && !errors.Is(err, c.lost) {
-		log.Printf("remote: a call to the service failed: %s: %v", method, err)
+		logs.Warnf("remote: a call to the service failed: %s: %v", method, err)
 	}
 }
 

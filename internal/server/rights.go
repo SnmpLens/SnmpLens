@@ -232,6 +232,7 @@ var rights = map[string]right{
 	"AccountForget":      {least: admin, did: didForgetComputer, about: aboutComputer},
 	"SetSignInRules":     {least: admin, did: "server.signIn", about: aboutRules, sure: true},
 	"Record":             {least: admin},
+	"Log":                {least: admin},
 	"Directory":          {least: admin},
 	"SetDirectory":       {least: admin, did: "directory.change", about: aboutDirectory, sure: true},
 	"TryDirectory":       {least: admin, did: "directory.try", about: aboutDirectory, sure: true},

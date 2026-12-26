@@ -1,13 +1,13 @@
 package engine
 
 import (
-	"log"
 	"maps"
 	"slices"
 	"sync"
 	"time"
 
 	"SnmpLens/pkg/events"
+	"SnmpLens/pkg/logs"
 	"SnmpLens/pkg/notify"
 	"SnmpLens/pkg/storage"
 )
@@ -73,12 +73,12 @@ func (p *pacer) look() {
 // still held.
 func (p *pacer) pass(now time.Time) (wait time.Duration, some bool) {
 	if err := p.eng.releaseHeld(now, p.done); err != nil {
-		log.Printf("notify: could not let go of the alerts held back: %v", err)
+		logs.Warnf("notify: could not let go of the alerts held back: %v", err)
 		return paceRetry, true
 	}
 	at, some, err := p.eng.storage.NextHold()
 	if err != nil {
-		log.Printf("notify: could not read the alerts held back: %v", err)
+		logs.Warnf("notify: could not read the alerts held back: %v", err)
 		return paceRetry, true
 	}
 	return min(max(time.Until(at), 0)+50*time.Millisecond, paceCheck), some

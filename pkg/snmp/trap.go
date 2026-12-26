@@ -3,6 +3,7 @@ package snmp
 import (
 	"fmt"
 	"log"
+	"log/slog"
 	"net"
 	"runtime/debug"
 	"strconv"
@@ -10,6 +11,7 @@ import (
 	"time"
 
 	"SnmpLens/pkg/events"
+	"SnmpLens/pkg/logs"
 	"SnmpLens/pkg/netaddr"
 
 	"github.com/gosnmp/gosnmp"
@@ -118,13 +120,14 @@ func (c *Client) startTrapListener(port int, users []V3Params) (TrapListenerInfo
 	go func() {
 		select {
 		case <-listener.Listening():
+			c.saysAnew("")
 			close(bound)
 			raiseTrapReadBuffer(listener, TrapReadBuffer)
 		case <-done:
 			// Listen returned without ever binding. There is no socket to
 			// enlarge, and `bound` stays open on purpose: a stop must be able
 			// to tell "not yet" from "never", and `done` is what says never.
-			log.Printf("trap listener: never bound; leaving the default read buffer")
+			logs.Debugf("trap listener: never bound; leaving the default read buffer")
 		}
 	}()
 
@@ -146,20 +149,36 @@ func (c *Client) startTrapListener(port int, users []V3Params) (TrapListenerInfo
 			c.trapMu.Unlock()
 			close(done)
 		}()
-		log.Printf("Starting trap listener on port %d", port)
+		logs.Debugf("Starting trap listener on port %d", port)
 		err := listener.Listen(netaddr.ListenAddress(port))
 		if err != nil && !strings.Contains(err.Error(), "closed") {
 			// Listen returns early only when it could not bind; once bound it
 			// runs until closed.
 			be := bindFailure(port, err)
 			result.err = be
-			log.Printf("Error in trap listener: %v (%v)", be, err)
+			// Once for as long as it is refused alike: whoever tries again every few
+			// seconds would otherwise fill the log with it.
+			said, level := fmt.Sprintf("trap listener: %v (%v)", be, err), slog.LevelWarn
+			if !c.saysAnew(said) {
+				level = slog.LevelDebug
+			}
+			logs.Say(level, said)
 			c.emit("trapError", TrapListenerError{Port: port, Cause: be.Cause, Detail: err.Error()})
 		}
 	}()
 	c.trapPort = port
 	c.trapUsers = sec.info.accepted
 	return sec.info, nil
+}
+
+// saysAnew says whether this is another failure to bind than the last one that was said, ""
+// once the listener has bound.
+func (c *Client) saysAnew(failure string) bool {
+	c.trapMu.Lock()
+	defer c.trapMu.Unlock()
+	anew := c.trapSaid != failure
+	c.trapSaid = failure
+	return anew
 }
 
 // TrapListenerBound waits for the running listener to bind its socket: nil
@@ -247,7 +266,7 @@ func (c *Client) stopTrapListener() {
 	c.trapMu.Unlock()
 
 	if listener == nil {
-		log.Println("Trap listener is not running, cannot stop.")
+		logs.Debugf("Trap listener is not running, cannot stop.")
 		return
 	}
 	// Wait for the socket to exist before closing it.
@@ -276,13 +295,13 @@ func (c *Client) stopTrapListener() {
 	case <-done:
 		// Never bound. There is no socket, and calling Close would only spend
 		// gosnmp's one-shot `finish` on nothing.
-		log.Println("Trap listener never bound; nothing to stop.")
+		logs.Debugf("Trap listener never bound; nothing to stop.")
 		return
 	}
 
 	// Close OUTSIDE the lock: it waits for the listen goroutine to unwind, and
 	// that goroutine takes the same lock to clear the field.
-	log.Println("Stopping trap listener...")
+	logs.Debugf("Stopping trap listener...")
 	listener.Close()
 
 	// And wait for the listen goroutine to let go of it. Close returns once
@@ -293,7 +312,7 @@ func (c *Client) stopTrapListener() {
 	select {
 	case <-done:
 	case <-time.After(trapStopGrace):
-		log.Println("trap listener: still unwinding after close")
+		logs.Warnf("trap listener: still unwinding after close")
 	}
 }
 
@@ -384,7 +403,7 @@ func (c *Client) recoverTrapHandler(addr *net.UDPAddr) {
 	if addr != nil && addr.IP != nil {
 		source = addr.IP.String()
 	}
-	log.Printf("PANIC while handling a trap from %s: %v\n%s", source, r, debug.Stack())
+	logs.Errorf("PANIC while handling a trap from %s: %v\n%s", source, r, debug.Stack())
 
 	defer func() { _ = recover() }()
 	_ = c.recorder.Record(events.Event{
@@ -429,7 +448,7 @@ func (c *Client) recoverTrapHandler(addr *net.UDPAddr) {
 // INFORM; there the log line is all there is.
 func (c *Client) declineToAcknowledge(packet *gosnmp.SnmpPacket, source string, cause error) {
 	if withholdAcknowledgement(packet) {
-		log.Printf("Not acknowledging the INFORM from %s: it could not be journalled (%v). "+
+		logs.Warnf("Not acknowledging the INFORM from %s: it could not be journalled (%v). "+
 			"The sender will retry.", source, cause)
 	}
 }
@@ -476,7 +495,7 @@ func (c *Client) refuseBelowItsLevel(packet *gosnmp.SnmpPacket, source string) b
 		if held > 0 {
 			more = fmt.Sprintf(" (%d more like it since the last time this was said)", held)
 		}
-		log.Printf("Dropped an %s from %s: %s. A user is heard at the level it is configured with; "+
+		logs.Warnf("Dropped an %s from %s: %s. A user is heard at the level it is configured with; "+
 			"configure the device to send at that level, or the user at the level the device sends.%s",
 			what, source, why, more)
 	}
@@ -491,7 +510,7 @@ func (c *Client) handleTrap(packet *gosnmp.SnmpPacket, addr *net.UDPAddr) {
 		return
 	}
 
-	log.Printf("Received trap from %s (Version: %s)", source, packet.Version)
+	logs.Debugf("Received trap from %s (Version: %s)", source, packet.Version)
 
 	// An SNMPv1 Trap-PDU is read as the SNMPv2 notification RFC 3584 3.1
 	// translates it into, so its trap OID, its route and its dedup key are the
@@ -655,7 +674,7 @@ func (c *Client) recordTrap(source, ts, pduType string, packet *gosnmp.SnmpPacke
 	}
 
 	if err := c.recorder.Record(ev, string(payload)); err != nil {
-		log.Printf("Failed to journal trap from %s: %v", source, err)
+		logs.Errorf("Failed to journal trap from %s: %v", source, err)
 		return err
 	}
 	return nil

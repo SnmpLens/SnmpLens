@@ -4,10 +4,10 @@ import (
 	"database/sql"
 	"encoding/json"
 	"fmt"
-	"log"
 	"strings"
 
 	"SnmpLens/pkg/calc"
+	"SnmpLens/pkg/logs"
 	"SnmpLens/pkg/preset"
 )
 
@@ -296,7 +296,7 @@ func (s *Storage) ListSessions() ([]Session, error) {
 		sess.Conn, sess.Preset = kept[SessionConn](conn), kept[SessionPreset](bound)
 		if calcs.String != "" {
 			if err := json.Unmarshal([]byte(calcs.String), &sess.Calcs); err != nil {
-				log.Printf("storage: the computed values of session %s cannot be read: %v", sess.ID, err)
+				logs.Warnf("storage: the computed values of session %s cannot be read: %v", sess.ID, err)
 				sess.Calcs = nil
 			}
 		}

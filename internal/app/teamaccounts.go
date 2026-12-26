@@ -10,6 +10,7 @@ import (
 	"SnmpLens/pkg/events"
 	"SnmpLens/pkg/fido"
 	"SnmpLens/pkg/flatpak"
+	"SnmpLens/pkg/logs"
 	"SnmpLens/pkg/openid"
 )
 
@@ -269,6 +270,13 @@ func (l *Lifecycle) AccountsHere() (list []team.Here, err error) {
 func (l *Lifecycle) ServerRecord(q team.RecordQuestion) (list []team.Done, err error) {
 	err = l.askTeam("Record", []any{q}, &list)
 	return list, err
+}
+
+// ServerLog is what the server said of itself, the newest first, and how it sends that to a
+// collector.
+func (l *Lifecycle) ServerLog(q logs.Question) (now team.LogNow, err error) {
+	err = l.askTeam("Log", []any{q}, &now)
+	return now, err
 }
 
 // OwnPassword changes the password of whoever is here, who gives the one they had, and

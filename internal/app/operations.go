@@ -4,7 +4,6 @@ import (
 	"cmp"
 	"errors"
 	"fmt"
-	"log"
 	"regexp"
 	"slices"
 	"strings"
@@ -13,6 +12,7 @@ import (
 	"time"
 	"unicode"
 
+	"SnmpLens/pkg/logs"
 	"SnmpLens/pkg/snmp"
 )
 
@@ -294,7 +294,7 @@ func (a *App) runOperation(op Operation, run *OpRun) (Ran, error) {
 		if op.Resume != nil && op.Resume.Entry != "" && ran.Entry != "" {
 			// One walk is one entry, the whole of it in the place of its part.
 			if err := a.DeleteHistoryEntry(op.Resume.Entry); err != nil {
-				log.Printf("history: %v", err)
+				logs.Warnf("history: %v", err)
 			}
 		}
 	}
@@ -365,7 +365,7 @@ func (a *App) remember(entry map[string]any, start time.Time) string {
 	entry["timestamp"] = now.UTC().Format("2006-01-02T15:04:05.000Z")
 	entry["duration"] = now.Sub(start).Milliseconds()
 	if err := a.SaveHistoryEntry(entry); err != nil {
-		log.Printf("history: %v", err)
+		logs.Warnf("history: %v", err)
 		return ""
 	}
 	return id

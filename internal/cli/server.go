@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"io"
 	"log"
+	"log/slog"
 	"net"
 	"os"
 	"os/signal"
@@ -29,6 +30,8 @@ import (
 	"SnmpLens/internal/sysvc"
 	"SnmpLens/pkg/database"
 	"SnmpLens/pkg/datadir"
+	"SnmpLens/pkg/logs"
+	"SnmpLens/pkg/syslog"
 	"SnmpLens/pkg/updater"
 )
 
@@ -37,7 +40,8 @@ const serverUsage = `SnmpLens %s, the server: one SnmpLens for several people, e
 reached from their own windows (Settings > Server) over TLS.
 
 Usage:
-  SnmpLens server [--listen HOST:PORT] [--demo]
+  SnmpLens server [--listen HOST:PORT] [--demo] [--log-level LEVEL]
+                  [--log-format text|json] [--syslog tls://HOST:PORT]
                                      serve until interrupted. HOST:PORT is
                                      where windows connect, :%d unless told;
                                      --demo fills an empty server with
@@ -155,6 +159,20 @@ A container says the same in its environment, a flag coming first:
   %-33s  a file with the password of the first
                                      account
   %-33s  a file with the passphrase of its backups
+
+Its log is written on the standard error, which systemd and a container keep:
+what it does, who comes and goes, what each does and what is refused.
+  %-33s  --log-level: debug, info, warn or error, info
+                                     unless told
+  %-33s  --log-format: text, or json for a program
+  %-33s  --syslog: a collector it is sent to as well,
+                                     with the record of who did what, as
+                                     tls://logs.example.com:6514 (or tcp://, or
+                                     udp://, which say it in clear)
+  %-33s  the authority of that collector's certificate
+  %-33s  the certificate shown to it
+  %-33s
+                                     the key of that certificate
 `
 
 // serverCommand is "SnmpLens server" and all that manages one (internal/server).
@@ -169,7 +187,7 @@ type serverCommand struct {
 	// ask asks whoever types for a secret, which nobody sees: nil when nobody does.
 	ask func(what string) (string, error)
 
-	dir, listen, role, from                                                           string
+	dir, listen, role, from, level, format, syslog                                    string
 	demo, purge, remove, write, mibs, agent, off, passwordStdin, apart, light, helped bool
 	given                                                                             map[string]bool
 	// words are what the command is told about.
@@ -183,7 +201,7 @@ var serverCommands = map[string]struct {
 	about string
 	do    func(*serverCommand, string) error
 }{
-	"":                {[]string{"listen", "demo", "password-stdin"}, "", (*serverCommand).serve},
+	"":                {[]string{"listen", "demo", "password-stdin", "log-level", "log-format", "syslog"}, "", (*serverCommand).serve},
 	"install":         {[]string{"listen", "restore", "password-stdin"}, "", (*serverCommand).install},
 	"uninstall":       {[]string{"purge"}, "", (*serverCommand).uninstall},
 	"check":           {nil, "", (*serverCommand).check},
@@ -239,6 +257,8 @@ func (c *serverCommand) run(args []string) int {
 	case errors.Is(err, errUsage):
 		fmt.Fprintln(c.errs, "SnmpLens:", err)
 		return 2
+	case errors.Is(err, errSaid):
+		return 1
 	case err != nil:
 		fmt.Fprintln(c.errs, "SnmpLens:", err)
 		return 1
@@ -248,7 +268,8 @@ func (c *serverCommand) run(args []string) int {
 
 func (c *serverCommand) usage(to io.Writer) {
 	fmt.Fprintf(to, serverUsage, updater.Version, app.DefaultServerPort, ownServerDir(), server.CertificateFile, server.KeyFile,
-		envDir, envListen, envDatabase, envDatabasePassword, envKey, envCertificate, envCertificateKey, envPassword, envPassphrase)
+		envDir, envListen, envDatabase, envDatabasePassword, envKey, envCertificate, envCertificateKey, envPassword, envPassphrase,
+		envLogLevel, envLogFormat, envSyslog, envSyslogCA, envSyslogCertificate, envSyslogKey)
 }
 
 func (c *serverCommand) do(args []string) error {
@@ -256,6 +277,9 @@ func (c *serverCommand) do(args []string) error {
 	f.SetOutput(io.Discard)
 	f.StringVar(&c.dir, "data-dir", "", "")
 	f.StringVar(&c.listen, "listen", os.Getenv(envListen), "")
+	f.StringVar(&c.level, "log-level", os.Getenv(envLogLevel), "")
+	f.StringVar(&c.format, "log-format", os.Getenv(envLogFormat), "")
+	f.StringVar(&c.syslog, "syslog", os.Getenv(envSyslog), "")
 	f.StringVar(&c.role, "role", string(accounts.Reader), "")
 	f.BoolVar(&c.demo, "demo", false, "")
 	f.BoolVar(&c.purge, "purge", false, "")
@@ -347,13 +371,21 @@ const (
 	envCertificateKey   = "SNMPLENS_CERTIFICATE_KEY_FILE"
 	envPassword         = "SNMPLENS_ADMIN_PASSWORD_FILE"
 	envPassphrase       = "SNMPLENS_BACKUP_PASSPHRASE_FILE"
+
+	envLogLevel          = "SNMPLENS_LOG_LEVEL"
+	envLogFormat         = "SNMPLENS_LOG_FORMAT"
+	envSyslog            = "SNMPLENS_SYSLOG"
+	envSyslogCA          = "SNMPLENS_SYSLOG_CA_FILE"
+	envSyslogCertificate = "SNMPLENS_SYSLOG_CERTIFICATE_FILE"
+	envSyslogKey         = "SNMPLENS_SYSLOG_CERTIFICATE_KEY_FILE"
 )
 
 // listenHere is where a server listens that is told nothing.
 var listenHere = net.JoinHostPort("", strconv.Itoa(app.DefaultServerPort))
 
 // variables are all of them.
-var variables = []string{envDir, envListen, envDatabase, envDatabasePassword, envKey, envCertificate, envCertificateKey, envPassword, envPassphrase}
+var variables = []string{envDir, envListen, envDatabase, envDatabasePassword, envKey, envCertificate, envCertificateKey, envPassword, envPassphrase,
+	envLogLevel, envLogFormat, envSyslog, envSyslogCA, envSyslogCertificate, envSyslogKey}
 
 // linked are the variables Kubernetes gives every container about its services, one of
 // which may be called snmplens, and those of this repository's tests.
@@ -490,18 +522,89 @@ func (c *serverCommand) serve(string) error {
 	if err != nil {
 		return err
 	}
+	log, to, err := c.logs()
+	if err != nil {
+		return err
+	}
+	slog.SetDefault(slog.New(log))
+	var forward *server.Forwarder
+	if to != nil {
+		forward = server.Forward(*to, log)
+		defer forward.Close()
+	}
+	if err := c.runs(p, log, forward); err != nil {
+		// In the log as well as said: what reads one does not always read the other.
+		logs.Errorf("server: %v", err)
+		return errSaid
+	}
+	return nil
+}
+
+// errSaid is an error that is in the log already.
+var errSaid = errors.New("the server does not run")
+
+// keptLines is how many lines of its log a server shows its administrators.
+const keptLines = 5000
+
+// logs is where the server says what it does, and the collector it sends that to, nil for
+// none.
+func (c *serverCommand) logs() (*logs.Log, *syslog.Collector, error) {
+	level, err := logs.LevelOf(c.level)
+	if err != nil {
+		return nil, nil, err
+	}
+	format := logs.Text
+	switch strings.ToLower(c.format) {
+	case "", "text":
+		if f, ok := c.errs.(*os.File); ok && logs.IsJournald(f) {
+			format = logs.Journald
+		}
+	case "json":
+		format = logs.JSON
+	default:
+		return nil, nil, fmt.Errorf("%q is no format of a log: text and json are", c.format)
+	}
+	log := logs.New(logs.Options{Out: c.errs, Level: level, Format: format, Keep: keptLines})
+	if c.syslog == "" {
+		return log, nil, nil
+	}
+	to, err := syslog.Parse(c.syslog)
+	if err != nil {
+		return nil, nil, err
+	}
+	for _, f := range []struct {
+		name string
+		to   *string
+	}{{envSyslogCA, &to.Authorities}, {envSyslogCertificate, &to.Certificate}, {envSyslogKey, &to.Key}} {
+		if file := os.Getenv(f.name); file != "" {
+			if to.Protocol != syslog.TLS {
+				return nil, nil, fmt.Errorf("%s is of no use to %s: only tls:// shows a certificate", f.name, to)
+			}
+			raw, err := os.ReadFile(file)
+			if err != nil {
+				return nil, nil, err
+			}
+			*f.to = string(raw)
+		}
+	}
+	if to.Protocol == syslog.TLS {
+		if _, err := to.TLS(); err != nil {
+			return nil, nil, err
+		}
+	}
+	return log, &to, nil
+}
+
+func (c *serverCommand) runs(p server.Place, log *logs.Log, forward *server.Forwarder) error {
 	if err := c.somebody(p); err != nil {
 		return err
 	}
 	files := c.files
 	files.Programs = sysvc.ServicePrograms()
 	p.By = "" // what it does from now on, nobody typed
-	o := server.Options{Place: p, Listen: cmp.Or(c.listen, listenHere), App: files}
+	o := server.Options{Place: p, Listen: cmp.Or(c.listen, listenHere), App: files, Log: log, Forward: forward}
 	if c.demo {
 		o.Started = tryout
-	}
-	if os.Getenv("JOURNAL_STREAM") != "" {
-		log.SetFlags(0) // systemd dates each line
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
@@ -509,15 +612,18 @@ func (c *serverCommand) serve(string) error {
 	if err != nil {
 		return err
 	}
-	fmt.Fprintf(c.out, "SnmpLens %s serves on %s, from %s.\nThe fingerprint of its certificate: %s\n", updater.Version, s.Addr(), p.Dir, s.Fingerprint())
+	if c.read {
+		fmt.Fprintf(c.out, "\nSnmpLens %s serves on %s, from %s.\nThe fingerprint of its certificate: %s\nCtrl+C stops it.\n\n", updater.Version, s.Addr(), p.Dir, s.Fingerprint())
+	}
 	select {
 	case <-ctx.Done():
+		s.Stopping("as it was asked to")
 	case <-s.Lost():
 		err = database.ErrHeld
+		s.Stopping("since another works from its database")
 	}
 	stop() // again, and it ends at once
 	s.Stop()
-	fmt.Fprintln(c.out, "SnmpLens stopped.")
 	return err
 }
 
@@ -587,7 +693,7 @@ func tryout(a *app.App, life *app.Lifecycle) {
 		bench.At = func(i int) (string, int) { return "127.0.0.1", 11610 + i }
 	}
 	if err := errors.Join(life.SaveGeneralSettings(was, g), demo.Make(a, life, bench)); err != nil {
-		log.Printf("server: the simulated devices are not all there: %v", err)
+		logs.Warnf("server: the simulated devices are not all there: %v", err)
 	}
 }
 

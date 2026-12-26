@@ -4,12 +4,12 @@ import (
 	"crypto/rand"
 	"encoding/hex"
 	"errors"
-	"log"
 	"os"
 	"path/filepath"
 	"strings"
 
 	"SnmpLens/pkg/database"
+	"SnmpLens/pkg/logs"
 	"SnmpLens/pkg/snmp"
 )
 
@@ -29,20 +29,20 @@ func loadTrapEngineID(dir string) []byte {
 		if id, err := hex.DecodeString(strings.TrimSpace(string(raw))); err == nil && len(id) >= 5 && len(id) <= 32 {
 			return id
 		}
-		log.Printf("trap listener: %s holds no engine ID; a new one replaces it", path)
+		logs.Warnf("trap listener: %s holds no engine ID; a new one replaces it", path)
 	case !errors.Is(err, os.ErrNotExist):
 		// Present and unreadable is not absent: writing over it could replace an
 		// ID devices are configured with. This session goes without.
-		log.Printf("trap listener: cannot read %s (%v); an engine ID is made for this session only", path, err)
+		logs.Warnf("trap listener: cannot read %s (%v); an engine ID is made for this session only", path, err)
 		return newTrapEngineID()
 	}
 	id := newTrapEngineID()
 	if err := os.MkdirAll(dir, 0o700); err != nil {
-		log.Printf("trap listener: cannot keep an engine ID in %s: %v", dir, err)
+		logs.Warnf("trap listener: cannot keep an engine ID in %s: %v", dir, err)
 		return id
 	}
 	if err := os.WriteFile(path, []byte(hex.EncodeToString(id)+"\n"), 0o600); err != nil {
-		log.Printf("trap listener: cannot keep an engine ID in %s: %v", path, err)
+		logs.Warnf("trap listener: cannot keep an engine ID in %s: %v", path, err)
 	}
 	return id
 }

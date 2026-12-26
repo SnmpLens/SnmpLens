@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"log"
 	"net"
 	"os"
 	"path/filepath"
@@ -16,6 +15,7 @@ import (
 	"time"
 
 	"SnmpLens/internal/agent"
+	"SnmpLens/pkg/logs"
 	"SnmpLens/pkg/mib"
 	"SnmpLens/pkg/netaddr"
 	"SnmpLens/pkg/secrets"
@@ -89,7 +89,7 @@ func (r *AgentReader) Allowed() error {
 func (r *AgentReader) access() (agent.Access, error) {
 	acc, err := agent.Load(r.Dir())
 	if err != nil {
-		log.Printf("agent: %s cannot be read, nothing is allowed: %v", agent.FileName, err)
+		logs.Warnf("agent: %s cannot be read, nothing is allowed: %v", agent.FileName, err)
 	}
 	if !acc.Enabled {
 		return acc, ErrAgentOff
@@ -349,7 +349,7 @@ func inTime[T any](ctx context.Context, late error, read func() (T, error)) (T, 
 		// reach another goroutine.
 		defer func() {
 			if p := recover(); p != nil {
-				log.Printf("agent: panic: %v\n%s", p, debug.Stack())
+				logs.Errorf("agent: panic: %v\n%s", p, debug.Stack())
 				a.err = errors.New("SnmpLens failed on this call")
 			}
 			done <- a
@@ -393,7 +393,7 @@ func (r *AgentReader) readMIBs() (*mib.Service, error) {
 	if now != r.loaded {
 		start := time.Now()
 		res := r.a.loadKeptMibs()
-		log.Printf("agent: loaded %d MIB files in %s", len(res.Diagnostics), time.Since(start).Round(time.Millisecond))
+		logs.Infof("agent: loaded %d MIB files in %s", len(res.Diagnostics), time.Since(start).Round(time.Millisecond))
 		r.loaded = now
 	}
 	r.checked = time.Now()

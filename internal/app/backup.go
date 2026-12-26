@@ -8,7 +8,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"log"
 	"os"
 	"path/filepath"
 	"slices"
@@ -19,6 +18,7 @@ import (
 
 	"SnmpLens/internal/engine"
 	"SnmpLens/pkg/backup"
+	"SnmpLens/pkg/logs"
 	"SnmpLens/pkg/notify"
 	"SnmpLens/pkg/secrets"
 	"SnmpLens/pkg/service"
@@ -329,7 +329,7 @@ func readFolder(dir string, keep func(name string) bool) (map[string][]byte, int
 		}
 		data, err := os.ReadFile(filepath.Join(dir, name))
 		if err != nil {
-			log.Printf("backup: %s is left out: %v", name, err)
+			logs.Warnf("backup: %s is left out: %v", name, err)
 			continue
 		}
 		out[name] = data

@@ -8,7 +8,6 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
-	"log"
 	"maps"
 	"os"
 	"path/filepath"
@@ -22,6 +21,7 @@ import (
 	"SnmpLens/internal/library"
 	"SnmpLens/internal/team"
 	"SnmpLens/pkg/datadir"
+	"SnmpLens/pkg/logs"
 	"SnmpLens/pkg/mib"
 )
 
@@ -72,6 +72,9 @@ type teamFiles struct {
 	made             int
 	following, again bool
 	state            FilesState
+	// retry is the next time it is brought to what the server has, after tries that failed.
+	retry *time.Timer
+	tries int
 }
 
 // copied is what a copy holds: the files that are the team's, and the number of the last change
@@ -123,7 +126,7 @@ func newTeamFiles(dir string, owner filesOwner, changed func([]library.Kind)) *t
 	list, err := c.read()
 	if err != nil {
 		if !errors.Is(err, fs.ErrNotExist) {
-			log.Printf("server: what the copy of its files holds is not known, and all of them are looked at again: %v", err)
+			logs.Warnf("server: what the copy of its files holds is not known, and all of them are looked at again: %v", err)
 		}
 		list = library.List{}
 	}
@@ -245,10 +248,7 @@ func (c *teamFiles) wake() {
 				c.settle()
 			}
 			c.mu.Lock()
-			if c.state.Failed = nil; err != nil && !errors.Is(err, team.Away) && c.ctx.Err() == nil {
-				c.state.Failed = err
-				log.Printf("server: the copy of its files is not what it has: %v", err)
-			}
+			c.became(err)
 			if !c.again || c.ctx.Err() != nil {
 				c.following = false
 				c.mu.Unlock()
@@ -258,6 +258,36 @@ func (c *teamFiles) wake() {
 			c.mu.Unlock()
 		}
 	})
+}
+
+// tryAgain and tryAgainAtMost are how long a copy waits after a first failure, twice as long
+// after each one that follows, and the longest it does.
+const (
+	tryAgain       = time.Second
+	tryAgainAtMost = time.Minute
+)
+
+// became says how following the server ended. What failed here is tried again by itself: on
+// Windows a file that something reads is neither deleted nor replaced, be it the MIBs as they
+// load or an antivirus, and the copy would be late until the team changes something else. A
+// server that is away calls when it is back. The caller holds mu.
+func (c *teamFiles) became(err error) {
+	if c.retry != nil {
+		c.retry.Stop()
+	}
+	was := c.state.Failed
+	c.state.Failed = nil
+	if err == nil || errors.Is(err, team.Away) || c.ctx.Err() != nil {
+		c.tries = 0
+		return
+	}
+	c.state.Failed = err
+	wait := min(tryAgain<<min(c.tries, 10), tryAgainAtMost)
+	c.tries++
+	c.retry = time.AfterFunc(wait, c.wake)
+	if was == nil || was.Error() != err.Error() {
+		logs.Warnf("server: the copy of its files is not what it has, and is tried again: %v", err)
+	}
 }
 
 // settle says that there is nothing more to wait for before the copy is read.
@@ -336,7 +366,7 @@ func goodFile(f library.File) bool {
 	raw, err := hex.DecodeString(f.Sum)
 	ok := err == nil && len(raw) == 32 && f.Sum == strings.ToLower(f.Sum) && folderOf[f.Kind] != "" && library.NameOf(f.Kind, f.Name) == nil
 	if !ok {
-		log.Printf("server: a file it has is not taken here: %q", f.Name)
+		logs.Warnf("server: a file it has is not taken here: %q", f.Name)
 	}
 	return ok
 }
@@ -433,7 +463,7 @@ func (c *teamFiles) fetch(is copied) (whole bool, err error) {
 			if err := library.Check(kind, raw); err != nil {
 				maps.DeleteFunc(is.files, func(_ fileKey, f library.File) bool {
 					if f.Sum == one.Sum {
-						log.Printf("server: a file it has is not taken here: %q: %v", f.Name, err)
+						logs.Warnf("server: a file it has is not taken here: %q: %v", f.Name, err)
 					}
 					return f.Sum == one.Sum
 				})
@@ -551,7 +581,7 @@ func (c *teamFiles) become(is copied) ([]library.Kind, error) {
 		c.looked = true
 		c.mu.Unlock()
 		if err := os.RemoveAll(filepath.Join(c.dir, comingDir)); err != nil {
-			log.Printf("server: what came of its files cannot be cleared: %v", err)
+			logs.Warnf("server: what came of its files cannot be cleared: %v", err)
 		}
 	}
 	return slices.Sorted(maps.Keys(changed)), err
@@ -569,14 +599,14 @@ func (c *teamFiles) setAside(f library.File) error {
 		err = os.Rename(path, to)
 	}
 	if err == nil {
-		log.Printf("server: the team has a file named %q: the one that was put there is now %s", f.Name, to)
+		logs.Warnf("server: the team has a file named %q: the one that was put there is now %s", f.Name, to)
 	}
 	return err
 }
 
 // unsure has every file looked at again: the copy may not be what is known of it.
 func (c *teamFiles) unsure(err error) {
-	log.Printf("server: a change that was made there is not in the copy yet: %v", err)
+	logs.Warnf("server: a change that was made there is not in the copy yet: %v", err)
 	c.mu.Lock()
 	c.looked, c.sums = false, map[string]string{}
 	c.mu.Unlock()

@@ -47,7 +47,7 @@ func TestTheUnitHoldsOnlyWhatItNeeds(t *testing.T) {
 func TestTheServersUnit(t *testing.T) {
 	unit := serverUnitFile("/opt/snmplens", "[::1]:7161")
 	for _, want := range []string{
-		"ExecStart=/opt/snmplens server --data-dir /var/lib/snmplens-server --listen [::1]:7161\n", "User=snmplens-server",
+		"ExecStart=/opt/snmplens server --data-dir /var/lib/snmplens-server --listen [::1]:7161\n", "User=snmplens-server", "EnvironmentFile=-/etc/snmplens/server.env\n",
 	} {
 		if !strings.Contains(unit, want) {
 			t.Errorf("the unit lacks %q", want)

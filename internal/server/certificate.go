@@ -1,6 +1,7 @@
 package server
 
 import (
+	"bytes"
 	"cmp"
 	"context"
 	"crypto/ecdsa"
@@ -12,7 +13,7 @@ import (
 	"encoding/pem"
 	"errors"
 	"io/fs"
-	"log"
+	"log/slog"
 	"math/big"
 	"os"
 	"path/filepath"
@@ -22,6 +23,7 @@ import (
 
 	"SnmpLens/internal/team"
 	"SnmpLens/pkg/datadir"
+	"SnmpLens/pkg/logs"
 	"SnmpLens/pkg/netaddr"
 )
 
@@ -76,6 +78,9 @@ func (c *certificate) read() error {
 	if err != nil {
 		return err
 	}
+	if c.kept != nil && !bytes.Equal(c.kept.Certificate[0], got.Certificate[0]) {
+		logs.Say(slog.LevelInfo, "server: another certificate is shown from now on", "fingerprint", team.Fingerprint(got.Certificate[0]))
+	}
 	c.kept, c.from, c.with = &got, a.ModTime(), b.ModTime()
 	return nil
 }
@@ -86,7 +91,7 @@ func (c *certificate) get(*tls.ClientHelloInfo) (*tls.Certificate, error) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	if err := c.read(); err != nil {
-		log.Printf("server: the certificate cannot be read again, and the one there was is still shown: %v", err)
+		logs.Warnf("server: the certificate cannot be read again, and the one there was is still shown: %v", err)
 	}
 	return c.kept, nil
 }

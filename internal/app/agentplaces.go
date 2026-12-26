@@ -4,12 +4,12 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"log"
 	"runtime/debug"
 	"slices"
 	"sync"
 	"time"
 
+	"SnmpLens/pkg/logs"
 	"SnmpLens/pkg/portmap"
 	"SnmpLens/pkg/snmp"
 )
@@ -95,7 +95,7 @@ func scanned[T any](ctx context.Context, all *agentScans, key string, fresh bool
 			defer close(s.done)
 			defer func() {
 				if p := recover(); p != nil {
-					log.Printf("agent: a map: panic: %v\n%s", p, debug.Stack())
+					logs.Errorf("agent: a map: panic: %v\n%s", p, debug.Stack())
 					s.err = errors.New("SnmpLens failed on this map")
 				}
 				s.at = time.Now()

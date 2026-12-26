@@ -20,6 +20,7 @@ import (
 	"SnmpLens/internal/team"
 	"SnmpLens/pkg/directory"
 	"SnmpLens/pkg/fido"
+	"SnmpLens/pkg/logs"
 	"SnmpLens/pkg/openid"
 )
 
@@ -33,6 +34,7 @@ type fakeTeam struct {
 	people   []accounts.Account
 	here     []team.Here
 	record   []team.Done
+	log      team.LogNow
 	settings app.ServerSettings
 	rules    accounts.Rules
 	teamFail error
@@ -366,6 +368,12 @@ func (f *fakeTeam) ServerRecord(q team.RecordQuestion) ([]team.Done, error) {
 	f.teamMu.Lock()
 	defer f.teamMu.Unlock()
 	return slices.Clone(f.record), err
+}
+func (f *fakeTeam) ServerLog(q logs.Question) (team.LogNow, error) {
+	err := f.teamSays(fmt.Sprintf("log %d %q %s", q.Most, q.Text, q.Level))
+	f.teamMu.Lock()
+	defer f.teamMu.Unlock()
+	return f.log, err
 }
 func (f *fakeTeam) ServerSettings() app.ServerSettings {
 	f.teamMu.Lock()

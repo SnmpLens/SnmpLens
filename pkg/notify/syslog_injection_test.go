@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"SnmpLens/pkg/events"
+	"SnmpLens/pkg/syslog"
 )
 
 // One event must produce exactly one syslog record, whatever the device sent.
@@ -14,7 +15,7 @@ import (
 // admits \n, \r and \t so that a legitimate multi-line sysDescr survives. Those
 // fields are then formatted into an RFC5424 line.
 //
-// Before sanitizeBody, this produced TWO lines from one event — measured, not
+// Before syslog.Escape, this produced TWO lines from one event — measured, not
 // supposed:
 //
 //	[0] <6>1 … SnmpLens - trap [snmplens@0 id="abc" …
@@ -103,7 +104,7 @@ func TestARenderedBodyCannotAddARecordEither(t *testing.T) {
 	}
 }
 
-// What sanitizeBody must and must not touch. The escape has to be visible —
+// What syslog.Escape must and must not touch. The escape has to be visible —
 // stripping hides the attempt from whoever reads the journal afterwards.
 func TestSanitizeBodyEscapesRatherThanStrips(t *testing.T) {
 	cases := []struct{ in, want string }{
@@ -120,8 +121,8 @@ func TestSanitizeBodyEscapesRatherThanStrips(t *testing.T) {
 		{"état — 温度", "état — 温度"},
 	}
 	for _, c := range cases {
-		if got := sanitizeBody(c.in); got != c.want {
-			t.Errorf("sanitizeBody(%q) = %q, want %q", c.in, got, c.want)
+		if got := syslog.Escape(c.in); got != c.want {
+			t.Errorf("syslog.Escape(%q) = %q, want %q", c.in, got, c.want)
 		}
 	}
 }

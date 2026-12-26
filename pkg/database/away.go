@@ -3,9 +3,10 @@ package database
 import (
 	"context"
 	"database/sql"
-	"log"
 	"sync"
 	"time"
+
+	"SnmpLens/pkg/logs"
 )
 
 // A server's database is another program, often on another computer, and is restarted now
@@ -80,7 +81,7 @@ func (d *DB) ask(since time.Time, why error) {
 		o.mu.Lock()
 		if err == nil || !Away(err) {
 			if o.back != nil {
-				log.Printf("database: %s answers again, after %v", d.at, time.Since(since).Round(time.Second))
+				logs.Infof("database: %s answers again, after %v", d.at, time.Since(since).Round(time.Second))
 				close(o.back)
 			}
 			o.asking, o.back = false, nil
@@ -88,7 +89,7 @@ func (d *DB) ask(since time.Time, why error) {
 			return
 		}
 		if first {
-			log.Printf("database: %s does not answer: %v", d.at, why)
+			logs.Errorf("database: %s does not answer: %v", d.at, why)
 			o.since, o.back = since, make(chan struct{})
 		}
 		o.mu.Unlock()

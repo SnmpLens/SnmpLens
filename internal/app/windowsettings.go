@@ -4,8 +4,9 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"log"
 	"strings"
+
+	"SnmpLens/pkg/logs"
 )
 
 // A window drawn in Go reads and writes the settings document the webview
@@ -190,7 +191,7 @@ func (d settingsDoc) set(value any, path ...string) error {
 func (a *App) loadSettings() settingsDoc {
 	d, err := a.readSettings()
 	if err != nil {
-		log.Printf("settings: %v; the window shows the defaults", err)
+		logs.Warnf("settings: %v; the window shows the defaults", err)
 		return settingsDoc{}
 	}
 	return d

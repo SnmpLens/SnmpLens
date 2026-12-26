@@ -1,6 +1,6 @@
 package mib
 
-import "log"
+import "SnmpLens/pkg/logs"
 
 // Reloaded reports what a rebuild produced.
 type Reloaded struct {
@@ -57,7 +57,7 @@ func (s *Service) Rebuild(fileNames []string) Reloaded {
 				FileName: core, Success: false,
 				Error: "core module failed to load: " + core + " is not in the loaded MIBs",
 			})
-			log.Printf("mib: core module %s failed to reload", core)
+			logs.Warnf("mib: core module %s failed to reload", core)
 		}
 	}
 	current.Store(w)

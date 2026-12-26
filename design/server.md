@@ -253,7 +253,27 @@ oldest of whoever has the most go, so nobody hides what they did under what they
 itself is in it too, with who ran the command: an account given, a backup made, a key changed.
 
 It is written before the answer is given. Whoever can write in the database can change it, administrators of the machine
-included: a record nobody there can touch is one sent elsewhere as it is written, which is not made (see **Proposals**).
+included: a record nobody there can touch is one sent elsewhere as it is written, which `--syslog` does (below).
+
+## What it says of itself
+
+A service that says nothing is looked into by guessing. The server's log says that it starts and what of (its version,
+its database, how its identifiers are sealed, the fingerprint of its certificate), once an hour that it runs, who comes
+and goes, each line of the record, what is refused, the events it finds, what does not answer, that its certificate ends
+soon, and why it stops.
+
+- **It is written on the standard error, and kept by whoever keeps those**: journald, which is given the level of each
+  line, or Docker. It makes no file: turning files over, deleting the oldest and giving somebody the right to read them
+  is done there already, and better.
+- **Four levels** (`debug`, `info`, `warn`, `error`) and two forms: a line to read, or an object a line for a program
+  that collects them (`json`).
+- **It never says a value that is a secret**, nor what was written to a device, as the record does not.
+- **A syslog collector is sent it as well** (RFC 5424, over TLS, or in clear when one says so), with the record. The two
+  are not held alike: the log waits in memory while the collector is away, ten thousand lines, and says how many were
+  lost; the record waits in the database, and misses no line of what was done meanwhile.
+- **An administrator reads it in their window** (Settings › Server › Activity), the newest five thousand lines since the
+  server started, with whether the collector has all of it. Whoever runs a container is not always whoever may type
+  `docker logs`.
 
 ## Versions
 
@@ -275,7 +295,9 @@ the number is the same. Adding one is free.
 - **What it is told** is a flag or a variable, a flag first, so a container needs no file of settings:
   `SNMPLENS_DATA_DIR`, `SNMPLENS_LISTEN`, `SNMPLENS_DATABASE` and `SNMPLENS_DATABASE_PASSWORD_FILE`,
   `SNMPLENS_KEY_FILE`, `SNMPLENS_CERTIFICATE_FILE` and `SNMPLENS_CERTIFICATE_KEY_FILE`,
-  `SNMPLENS_ADMIN_PASSWORD_FILE`, `SNMPLENS_BACKUP_PASSPHRASE_FILE`. A secret is always a file, never the variable
+  `SNMPLENS_ADMIN_PASSWORD_FILE`, `SNMPLENS_BACKUP_PASSPHRASE_FILE`, and those of its log, `SNMPLENS_LOG_LEVEL`,
+  `SNMPLENS_LOG_FORMAT`, `SNMPLENS_SYSLOG`. Installed with systemd, it reads them in `/etc/snmplens/server.env`, which
+  an update leaves alone. A secret is always a file, never the variable
   itself: `docker inspect` and `/proc` show those to whoever may look. A name typed wrong is said. What it was given
   that its directory does not hold, where its database is and where its key was, it writes there (`server.given`): one
   that is told it no longer, as by a Compose file whose variable is empty, says so rather than begin again beside all
@@ -294,7 +316,7 @@ the number is the same. Adding one is free.
 `build/docker` has the image and an example with PostgreSQL, `compose.yaml`, whose head says the few commands to begin,
 to give an account, to back it up while it runs and to bring it back. The image is the server and nothing else: 15 MB to
 fetch, no shell, an account that is not root, no right, `/data` to write in and the rest read only. A server nobody uses
-yet takes 13 MB of memory. It is published nowhere for now: it is built from this repository.
+yet takes 40 MB of memory, 13 of them its own. It is published nowhere for now: it is built from this repository.
 
 - **Its key and its passwords are files given apart**, so whoever has the volume and the database has no way to read the
   identifiers.
@@ -397,9 +419,9 @@ Each is several pull requests, and each is useful if the others are never made.
    - [x] **Settings › Agent** in a team's window, and the right beside the others of an account.
    - [x] **The Assistant** in a team's window, whose cards are applied with the rights of the person.
 6. **The record, sent elsewhere as it is written** (syslog, RFC 5424 over TLS, as the alerts already go): the one way to
-   have a record that whoever holds the server cannot rewrite.
-7. **The image, published** with each release (ghcr.io), so that nobody has to build it, and a page of the site's
-   documentation for whoever installs a server.
+   have a record that whoever holds the server cannot rewrite. Built, with a log ("What it says of itself", above).
+7. **The image, published** with each release (ghcr.io), so that nobody has to build it. The site's pages for whoever
+   installs a server are written (`docs/team-server.html` and the four after it).
 8. **A second server that takes over from the first.** Two never work from one database at once, the second is refused:
    they would ask every device twice and send every alert twice. One that waits for the first to fall is a small step
    from there with PostgreSQL.

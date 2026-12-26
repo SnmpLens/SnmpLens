@@ -2,12 +2,17 @@ package snmp
 
 import (
 	"errors"
+	"fmt"
+	"io"
+	"log/slog"
 	"net"
 	"strconv"
 	"strings"
 	"sync"
 	"testing"
 	"time"
+
+	"SnmpLens/pkg/logs"
 )
 
 // A port another program holds is reported as taken — over a real socket, on
@@ -105,6 +110,45 @@ func TestABindFailureOutlivesTheListener(t *testing.T) {
 	c.StopTrapListener()
 	if err := c.TrapListenerBound(10 * time.Millisecond); !errors.Is(err, errNotListening) {
 		t.Errorf("once stopped: %v", err)
+	}
+}
+
+// A port that stays refused is tried again every few seconds for as long as it is, and the log
+// says it once.
+func TestAPortThatStaysRefusedIsSaidOnce(t *testing.T) {
+	holder, err := net.ListenPacket("udp", ":0")
+	if err != nil {
+		t.Skip(err)
+	}
+	defer holder.Close()
+	port := holder.LocalAddr().(*net.UDPAddr).Port
+	was := slog.Default()
+	defer slog.SetDefault(was)
+	log := logs.New(logs.Options{Out: io.Discard, Level: slog.LevelDebug, Keep: 100})
+	slog.SetDefault(slog.New(log))
+	c := NewClient()
+	for range 3 {
+		if _, err := c.StartTrapListener(port, nil); err != nil {
+			t.Fatal(err)
+		}
+		if err := c.TrapListenerBound(2 * time.Second); err == nil {
+			c.StopTrapListener()
+			t.Skip("the system let two sockets share the port")
+		}
+		for deadline := time.Now().Add(2 * time.Second); c.TrapListenerRunning() && time.Now().Before(deadline); {
+			time.Sleep(5 * time.Millisecond)
+		}
+	}
+	// A listener of another test, going away meanwhile, may say something of its own.
+	said := log.Newest(logs.Question{Level: slog.LevelWarn, Most: 10})
+	of := 0
+	for _, line := range said {
+		if strings.Contains(fmt.Sprint(line), fmt.Sprintf("port %d ", port)) {
+			of++
+		}
+	}
+	if of != 1 {
+		t.Errorf("said %d times: %v", of, said)
 	}
 }
 

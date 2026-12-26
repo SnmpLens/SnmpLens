@@ -64,6 +64,16 @@ const GROUPS = [
   { name: 'Simulator', pages: [['snmp-simulator.html', 'Simulated devices']] },
   { name: 'AI agents', pages: [['ai-agent.html', 'Agents and the Assistant']] },
   {
+    name: "A team's server",
+    pages: [
+      ['team-server.html', 'How it works'],
+      ['server-install.html', 'Install a server'],
+      ['server-sign-in.html', 'Accounts and sign-in'],
+      ['server-security.html', 'Security'],
+      ['server-log.html', 'Log and record'],
+    ],
+  },
+  {
     name: 'Network and reference',
     pages: [
       ['network-discovery.html', 'Discovery and maps'],

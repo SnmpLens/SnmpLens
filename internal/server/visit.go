@@ -4,7 +4,6 @@ import (
 	"cmp"
 	"encoding/json"
 	"errors"
-	"log"
 	"sync"
 	"time"
 
@@ -12,6 +11,7 @@ import (
 	"SnmpLens/internal/app"
 	"SnmpLens/internal/engine"
 	"SnmpLens/internal/team"
+	"SnmpLens/pkg/logs"
 )
 
 // visit is somebody's window, from when it was let in until it goes.
@@ -94,7 +94,7 @@ func (v *visit) arrives() {
 	}
 	v.s.record.Add(Done{Who: v.account.Name, From: v.from, What: did, About: v.token.From})
 	if err := v.used(); err != nil {
-		log.Printf("server: %s: where they are cannot be kept: %v", v.account.Name, err)
+		logs.Warnf("server: %s: where they are cannot be kept: %v", v.account.Name, err)
 	}
 }
 
@@ -155,7 +155,7 @@ func (v *visit) still() error {
 	now, err := v.s.book.Get(v.account.Name)
 	if err != nil && !errors.Is(err, accounts.ErrNobody) {
 		// A database that cannot be read for a moment takes nobody's account away.
-		log.Printf("server: the accounts cannot be read: %v", err)
+		logs.Warnf("server: the accounts cannot be read: %v", err)
 		return nil
 	}
 	if v.changing && err == nil {
@@ -186,7 +186,7 @@ func (v *visit) renew() {
 		return
 	}
 	if err := v.used(); err != nil {
-		log.Printf("server: %s: the token cannot be renewed: %v", v.account.Name, err)
+		logs.Warnf("server: %s: the token cannot be renewed: %v", v.account.Name, err)
 	}
 }
 
@@ -449,7 +449,7 @@ func (g *guest) AgentAsks(q team.AgentQuestion) error {
 	who := v.account.Name
 	v.mu.Unlock()
 	if err := v.s.record.Asked(Done{Who: who, From: v.from, What: didAgentAsk, About: q.String()}); err != nil {
-		log.Printf("server: what the AI agent of %s asks cannot be written down, and is not answered: %v", who, err)
+		logs.Errorf("server: what the AI agent of %s asks cannot be written down, and is not answered: %v", who, err)
 		return errors.New("the server could not write this question down, and answers none that it cannot")
 	}
 	v.mu.Lock()

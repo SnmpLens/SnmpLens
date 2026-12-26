@@ -5,7 +5,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"log"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -13,6 +12,7 @@ import (
 	"sync"
 	"time"
 
+	"SnmpLens/pkg/logs"
 	"SnmpLens/pkg/mib"
 	"SnmpLens/pkg/mibfetch"
 	"SnmpLens/pkg/mibindex"
@@ -241,7 +241,7 @@ func (a *App) MibIndexFetch(source, module string, prefs MibSourcePrefs) (MibFet
 	files, err := fetcher.Fetch(ctx, l, modules)
 	var problem *mibfetch.Problem
 	if errors.As(err, &problem) {
-		log.Printf("MibIndexFetch %s from %s: %v", module, source, problem)
+		logs.Warnf("MibIndexFetch %s from %s: %v", module, source, problem)
 		out.Problem = problem
 		return out, nil
 	}
@@ -278,6 +278,6 @@ func (a *App) MibIndexFetch(source, module string, prefs MibSourcePrefs) (MibFet
 		imported[i].Source = ""
 	}
 	out.Imported = imported
-	log.Printf("MibIndexFetch %s from %s: %d files", module, source, len(files))
+	logs.Infof("MibIndexFetch %s from %s: %d files", module, source, len(files))
 	return out, nil
 }

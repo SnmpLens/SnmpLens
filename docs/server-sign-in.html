@@ -1,0 +1,560 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)" />
+<meta name="theme-color" content="#1e1e1e" media="(prefers-color-scheme: dark)" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Sign in with Active Directory, LDAP or Entra ID</title>
+<meta name="description" content="Accounts, second factor, Active Directory, LDAP, and sign-in by the browser with Entra ID, Google or Keycloak on a SnmpLens server, step by step." />
+<meta name="robots" content="max-image-preview:large" />
+<link rel="canonical" href="https://snmplens.com/server-sign-in.html" />
+<link rel="icon" type="image/png" sizes="48x48" href="assets/img/favicon-48.png" />
+<link rel="icon" type="image/png" sizes="192x192" href="assets/img/favicon-192.png" />
+<link rel="apple-touch-icon" sizes="180x180" href="assets/img/apple-touch-icon.png" />
+
+<meta property="og:type" content="article" />
+<meta property="og:site_name" content="SnmpLens" />
+<meta property="og:locale" content="en_GB" />
+<meta property="og:title" content="Sign in with Active Directory, LDAP or Entra ID" />
+<meta property="og:description" content="Accounts, second factor, Active Directory, LDAP, and sign-in by the browser with Entra ID, Google or Keycloak on a SnmpLens server, step by step." />
+<meta property="og:url" content="https://snmplens.com/server-sign-in.html" />
+<meta property="og:image" content="https://snmplens.com/assets/img/og-card-docs.png" />
+<meta property="og:image:width" content="1200" />
+<meta property="og:image:height" content="630" />
+<meta property="og:image:alt" content="The SnmpLens MIB editor with a vendor MIB open, syntax highlighted and its diagnostics listed." />
+<meta name="twitter:card" content="summary_large_image" />
+<meta name="twitter:title" content="Sign in with Active Directory, LDAP or Entra ID" />
+<meta name="twitter:description" content="Accounts, second factor, Active Directory, LDAP, and sign-in by the browser with Entra ID, Google or Keycloak on a SnmpLens server, step by step." />
+<meta name="twitter:image" content="https://snmplens.com/assets/img/og-card-docs.png" />
+<meta name="twitter:image:alt" content="The SnmpLens MIB editor with a vendor MIB open, syntax highlighted and its diagnostics listed." />
+<link rel="sitemap" type="application/xml" href="https://snmplens.com/sitemap.xml" />
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=Nunito:wght@600;700;800&display=swap" rel="stylesheet" />
+<script>
+/* Stamp the chosen theme on <html> BEFORE the stylesheet is parsed.
+   Synchronous and inline on purpose: anything deferred paints one theme and
+   then corrects it, which is the flash this exists to prevent. Absent or
+   unreadable storage means "follow the system", which is the default the
+   stylesheet already implements — so this does nothing at all for most
+   readers, and that is the correct amount. */
+try {
+  var t = localStorage.getItem('snmplens-theme');
+  if (t === 'light' || t === 'dark') document.documentElement.setAttribute('data-theme', t);
+} catch (e) {}
+</script>
+<link rel="stylesheet" href="assets/site.css" />
+
+<script type="application/ld+json">
+{
+ "@context": "https://schema.org",
+ "@graph": [
+  {
+   "@type": "TechArticle",
+   "@id": "https://snmplens.com/server-sign-in.html#article",
+   "headline": "Accounts, directory and sign-in",
+   "description": "Accounts, second factor, Active Directory, LDAP, and sign-in by the browser with Entra ID, Google or Keycloak on a SnmpLens server, step by step.",
+   "url": "https://snmplens.com/server-sign-in.html",
+   "inLanguage": "en",
+   "isPartOf": {
+    "@id": "https://snmplens.com/documentation.html#docs"
+   },
+   "author": {
+    "@type": "Person",
+    "name": "Geoffrey Lecoq"
+   },
+   "about": {
+    "@id": "https://snmplens.com/#app"
+   },
+   "image": "https://snmplens.com/assets/img/og-card-docs.png"
+  },
+  {
+   "@type": "BreadcrumbList",
+   "itemListElement": [
+    {
+     "@type": "ListItem",
+     "position": 1,
+     "name": "SnmpLens",
+     "item": "https://snmplens.com/"
+    },
+    {
+     "@type": "ListItem",
+     "position": 2,
+     "name": "Documentation",
+     "item": "https://snmplens.com/documentation.html"
+    },
+    {
+     "@type": "ListItem",
+     "position": 3,
+     "name": "Accounts, directory and sign-in",
+     "item": "https://snmplens.com/server-sign-in.html"
+    }
+   ]
+  }
+ ]
+}
+</script>
+
+</head>
+<body>
+
+<a class="skip-link" href="#main">Skip to content</a>
+
+<header class="site-header">
+  <div class="wrap">
+    <a class="brand" href="./"><img src="assets/img/favicon-48.png" alt="" width="26" height="26" />SnmpLens</a>
+    <nav class="nav" aria-label="Main">
+      <a href="documentation.html" aria-current="page">Documentation</a>
+      <a href="download.html">Download</a>
+      <a href="demo.html">Demo</a>
+      <a href="comparison.html" class="hide-sm">Comparison</a>
+      <a href="changelog.html" class="hide-sm">Changelog</a>
+      <a href="contributing.html" class="hide-sm">Contributing</a>
+      <a class="gh" href="https://github.com/SnmpLens/SnmpLens">
+        <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27s1.36.09 2 .27c1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8Z"/></svg>
+        GitHub
+      </a>
+      <div data-theme-toggle hidden></div>
+    </nav>
+  </div>
+</header>
+
+<main id="main" class="wrap docs">
+
+  <nav class="toc" aria-label="Documentation">
+    <details>
+      <summary>Documentation</summary>
+      <div class="toc-list">
+        <a href="documentation.html">Overview</a>
+
+        <strong>Start</strong>
+        <a href="getting-started.html">Getting started</a>
+
+        <strong>Reading devices</strong>
+        <a href="snmp-operations.html">Operations and versions</a>
+        <a href="targets-and-credentials.html">Targets and credentials</a>
+        <a href="snmp-tables.html">SNMP tables</a>
+
+        <strong>MIBs</strong>
+        <a href="mib-library.html">Managing MIBs</a>
+        <a href="mib-editor.html">Diagnostics and editor</a>
+
+        <strong>Watching</strong>
+        <a href="snmp-trap-receiver.html">Traps and informs</a>
+        <a href="snmp-monitoring.html">Monitoring</a>
+        <a href="snmp-dashboards.html">Dashboards and presets</a>
+
+        <strong>Alerting</strong>
+        <a href="snmp-alerting.html">Events and alerts</a>
+
+        <strong>Simulator</strong>
+        <a href="snmp-simulator.html">Simulated devices</a>
+
+        <strong>AI agents</strong>
+        <a href="ai-agent.html">Agents and the Assistant</a>
+
+        <strong>A team's server</strong>
+        <a href="team-server.html">How it works</a>
+        <a href="server-install.html">Install a server</a>
+        <a href="server-sign-in.html" aria-current="page">Accounts and sign-in</a>
+        <a class="sub" href="#three">Three ways to sign in</a>
+        <a class="sub" href="#accounts">Accounts of the server</a>
+        <a class="sub" href="#rules">What signing in takes</a>
+        <a class="sub" href="#second">Second factor</a>
+        <a class="sub" href="#directory">Active Directory or LDAP</a>
+        <a class="sub" href="#browser">Entra ID, Google, Keycloak</a>
+        <a class="sub" href="#entra">Entra ID</a>
+        <a class="sub" href="#google">Google</a>
+        <a class="sub" href="#keycloak">Keycloak</a>
+        <a class="sub" href="#leaving">When somebody leaves</a>
+        <a class="sub" href="#trouble">When somebody does not get in</a>
+        <a href="server-security.html">Security</a>
+        <a href="server-log.html">Log and record</a>
+
+        <strong>Network and reference</strong>
+        <a href="network-discovery.html">Discovery and maps</a>
+        <a href="settings-and-files.html">Settings, files and privacy</a>
+        <a href="troubleshooting.html">Troubleshooting</a>
+
+        <strong>Guides</strong>
+        <a href="snmpv3-errors.html">SNMPv3 errors</a>
+        <a href="snmp-traps-not-received.html">Traps not received</a>
+        <a href="mib-not-loading.html">Why a MIB will not load</a>
+        <a href="cisco-mac-table-snmp.html">A Cisco MAC table over SNMP</a>
+        <a href="snmp-counter-wrap.html">Counter wraps</a>
+      </div>
+    </details>
+  </nav>
+
+  <div class="doc-body">
+
+    <p class="eyebrow"><a href="documentation.html">Documentation</a> · A team's server</p>
+    <h1 style="margin-bottom:0.35em">Accounts, directory and sign-in</h1>
+    <p class="lede">Who may come in, with what, and what they may do then: from a few accounts made by hand to the directory of a company.</p>
+
+    <div class="note">
+      <p style="margin:0">
+        <strong>Coming with the next release.</strong> No published version has the server yet.
+        Until then it is <a href="server-install.html#source">built from source</a>.
+      </p>
+    </div>
+
+    <hr />
+
+    <section id="three">
+      <h2>Three ways to sign in</h2>
+      <div class="table-scroll">
+        <table>
+          <thead><tr><th></th><th>The password is</th><th>Made for</th></tr></thead>
+          <tbody>
+            <tr><td><a href="#accounts">An account of the server</a></td><td>Kept by the server, as a hash</td><td>A small team, and the day the others are down</td></tr>
+            <tr><td><a href="#directory">A directory</a></td><td>Checked by Active Directory or LDAP, and not kept</td><td>A company whose people are in one</td></tr>
+            <tr><td><a href="#browser">The browser</a> (OpenID Connect)</td><td>Typed at Entra ID, Google or Keycloak, and never seen by the server</td><td>A company that signs in there for everything else</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p>
+        The three work side by side. Whichever is used, the rest is the same: roles, second
+        factor, lockout, computers that were let in. All of it is set in <strong>Settings →
+        Server</strong>, in the window of an administrator.
+      </p>
+      <div class="note">
+        <p style="margin:0">
+          <strong>Keep one administrator with an account of the server.</strong> When the
+          directory or the provider is down, nobody signs in by it. SnmpLens refuses to be left
+          without one.
+        </p>
+      </div>
+    </section>
+
+    <hr />
+
+    <section id="accounts">
+      <h2>Accounts of the server</h2>
+      <p>
+        <strong>Accounts → Add an account</strong>: a name, a role, what they may write, and
+        which groups of targets they see. The password is made up or typed; its owner chooses
+        another the first time they sign in. On the server itself:
+      </p>
+<pre><code>sudo snmplens server user add bob --role operator
+sudo snmplens server user list
+sudo snmplens server user password bob     # a new password, signed out everywhere
+sudo snmplens server user unlock bob       # after too many wrong tries</code></pre>
+    </section>
+
+    <hr />
+
+    <section id="rules">
+      <h2>What signing in takes</h2>
+      <p>In <strong>Settings → Server → Security</strong>, the same for everybody:</p>
+      <div class="table-scroll">
+        <table>
+          <thead><tr><th>Rule</th><th>At first</th><th>What to know</th></tr></thead>
+          <tbody>
+            <tr><td>Length of a password</td><td>15 characters</td><td>Never under 12. Common passwords, rows of keys, the name of the account and the last five are refused. No rule on capitals or digits</td></tr>
+            <tr><td>Password to change after a while</td><td>Never</td><td>For everybody or for the administrators alone</td></tr>
+            <tr><td>Wrong tries</td><td>10, then locked for 15 minutes</td><td>Twice as long each time, up to a day. Counted apart for the computers somebody is known to come from, so nobody can lock a colleague out</td></tr>
+            <tr><td>Second factor</td><td>Whoever wants one</td><td>Or the administrators, or everybody</td></tr>
+            <tr><td>Computers</td><td>Any</td><td>Or only those that were let in, by a code good once and for a week</td></tr>
+            <tr><td>Staying signed in</td><td>30 days</td><td>Counted from when the password was given</td></tr>
+            <tr><td>Window that locks when unused</td><td>Never</td><td><kbd>Ctrl</kbd>+<kbd>L</kbd> locks it at once</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p>
+        Before what matters most (an account, these rules, a second factor taken away) the server
+        asks again who you are, even in a window that is signed in.
+      </p>
+    </section>
+
+    <hr />
+
+    <section id="second">
+      <h2>Second factor</h2>
+      <ul>
+        <li><strong>An application that makes codes</strong> (TOTP), on a telephone or in a password manager. Any of them works.</li>
+        <li><strong>A security key</strong>, FIDO2 or U2F, that is touched. It is the one a false server cannot relay. On Linux and Windows; not on macOS nor in the Flatpak, which take a code.</li>
+      </ul>
+      <p>
+        With it come ten codes to write down, each good once, for the day it is lost. When those
+        are lost too, an administrator takes the second factor away, or on the server:
+      </p>
+<pre><code>sudo snmplens server user factors bob --remove</code></pre>
+      <p>On Linux, a key that <em>the system keeps closed</em> needs the udev rules of its maker, often in a package named <code>libfido2</code>.</p>
+    </section>
+
+    <hr />
+
+    <section id="directory">
+      <h2>Active Directory or LDAP</h2>
+      <figure class="schema">
+        <div class="schema-scroll">
+        <svg viewBox="0 0 800 396" role="img" aria-labelledby="dr-t dr-d">
+        <title id="dr-t">Signing in with a directory</title>
+        <desc id="dr-d">The window sends the name and password to the server over TLS. The server finds the person in the directory with a read-only account, has the directory check the password, reads the groups, asks for a second factor if the rules say so, and lets the window in.</desc>
+        <defs><marker id="dr-a" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto"><path class="h" d="M0 0 L8 4 L0 8 Z" /></marker><marker id="dr-b" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="h" d="M0 0 L8 4 L0 8 Z" /></marker></defs>
+        <path class="lane" d="M133.333 54 V390" />
+        <path class="lane" d="M400 54 V390" />
+        <path class="lane" d="M666.667 54 V390" />
+        <rect class="b" x="45.33333333333334" y="8" width="176" height="46" rx="8" />
+        <text class="t" x="133.333" y="36">Window</text>
+        <rect class="b" x="312.0" y="8" width="176" height="46" rx="8" />
+        <text class="t" x="400" y="36">Server</text>
+        <rect class="b" x="578.6666666666666" y="8" width="176" height="46" rx="8" />
+        <text class="t" x="666.667" y="27.5">Directory</text>
+        <text class="s" x="666.667" y="44.5" text-anchor="middle">AD or LDAP</text>
+        <path class="l" d="M136.333 98 L397 98" marker-end="url(#dr-a)" />
+        <text class="n" x="266.667" y="90" text-anchor="middle">name and password, over TLS 1.3</text>
+        <path class="l" d="M403 142 L663.667 142" marker-end="url(#dr-a)" />
+        <text class="n" x="533.333" y="134" text-anchor="middle">who is this? (account that only reads)</text>
+        <path class="l" d="M403 186 L663.667 186" marker-end="url(#dr-a)" />
+        <text class="n" x="533.333" y="178" text-anchor="middle">is this their password? (LDAPS or StartTLS)</text>
+        <path class="l" d="M663.667 230 L403 230" marker-end="url(#dr-a)" />
+        <text class="n" x="533.333" y="222" text-anchor="middle">yes, and the groups they are in</text>
+        <rect class="on" x="323" y="255" width="154" height="24" rx="12" />
+        <text class="n" x="400" y="271.5" text-anchor="middle">groups give the role</text>
+        <path class="l" d="M397 318 L136.333 318" marker-end="url(#dr-a)" />
+        <text class="n" x="266.667" y="310" text-anchor="middle">second factor, when the rules ask for one</text>
+        <path class="l" d="M397 362 L136.333 362" marker-end="url(#dr-a)" />
+        <text class="n" x="266.667" y="354" text-anchor="middle">signed in: a token good on this computer only</text>
+        </svg>
+        </div>
+        <figcaption>With a directory. The password is checked by the directory and kept nowhere.</figcaption>
+      </figure>
+      <p>What you need:</p>
+      <ul>
+        <li><strong>An account that only reads.</strong> In Active Directory, an ordinary user is enough.</li>
+        <li><strong>LDAPS (636) or StartTLS (389).</strong> There is no way to connect in clear.</li>
+        <li><strong>Groups</strong> for those who may come in, such as <code>snmplens-operators</code> and <code>snmplens-admins</code>.</li>
+      </ul>
+      <p>In <strong>Settings → Server → Directory</strong>:</p>
+      <ol>
+        <li><strong>Its servers</strong>: names as their certificates have them, such as <code>dc1.corp.example</code>. The next one is asked when one does not answer.</li>
+        <li><strong>Account that reads it</strong>, and its password. For Active Directory, <code>snmplens@corp.example</code>; for LDAP, its whole name, <code>cn=snmplens,ou=services,dc=corp,dc=example</code>.</li>
+        <li><strong>Try.</strong> When no authority the server trusts vouches for the certificate, it is shown for you to compare; giving the authority of your company, in PEM, avoids doing it again at each renewal.</li>
+        <li><strong>Look for groups</strong>, add yours and say what each gives: a role, writing to the devices, groups of targets. In several groups, somebody has all that each gives. A group inside a group counts.</li>
+        <li><strong>Try somebody's name</strong>, without their password: it says who they are, and what they could do here.</li>
+        <li>Tick <strong>People come in by this directory</strong> and save.</li>
+      </ol>
+      <p>
+        People then sign in with the name and password they have there: <code>jane</code>,
+        <code>CORP\jane</code> or <code>jane@corp.example</code>. Their account is made the first
+        time.
+      </p>
+      <div class="note note-warn">
+        <p style="margin:0">
+          <strong>If your directory locks accounts after a few wrong passwords</strong>, set fewer
+          tries in <strong>Security</strong> than it allows. Otherwise somebody guessing here
+          would lock people out of their own computers. <strong>Try</strong> says how many it
+          allows, when the directory tells.
+        </p>
+      </div>
+      <p>From the server, for the day no window opens:</p>
+<pre><code>sudo snmplens server directory check jane  # who she is there, and why she does not come in
+sudo snmplens server directory off</code></pre>
+    </section>
+
+    <hr />
+
+    <section id="browser">
+      <h2>Entra ID, Google, Keycloak</h2>
+      <figure class="schema">
+        <div class="schema-scroll">
+        <svg viewBox="0 0 800 466" role="img" aria-labelledby="br-t br-d">
+        <title id="br-t">Signing in by the browser</title>
+        <desc id="br-d">The window asks the server for an address and opens the browser there. The person signs in at the provider, which sends the browser back to the window on the same computer with a code. The window hands the code to the server, which exchanges it with the provider, checks what is signed, and lets the window in.</desc>
+        <defs><marker id="br-a" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto"><path class="h" d="M0 0 L8 4 L0 8 Z" /></marker><marker id="br-b" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="h" d="M0 0 L8 4 L0 8 Z" /></marker></defs>
+        <path class="lane" d="M100 54 V460" />
+        <path class="lane" d="M300 54 V460" />
+        <path class="lane" d="M500 54 V460" />
+        <path class="lane" d="M700 54 V460" />
+        <rect class="b" x="12.0" y="8" width="176" height="46" rx="8" />
+        <text class="t" x="100" y="27.5">Browser</text>
+        <text class="s" x="100" y="44.5" text-anchor="middle">of the same computer</text>
+        <rect class="b" x="212.0" y="8" width="176" height="46" rx="8" />
+        <text class="t" x="300" y="36">Window</text>
+        <rect class="b" x="412.0" y="8" width="176" height="46" rx="8" />
+        <text class="t" x="500" y="36">Server</text>
+        <rect class="b" x="612.0" y="8" width="176" height="46" rx="8" />
+        <text class="t" x="700" y="27.5">Provider</text>
+        <text class="s" x="700" y="44.5" text-anchor="middle">Entra ID, Keycloak…</text>
+        <path class="l" d="M303 98 L497 98" marker-end="url(#br-a)" />
+        <text class="n" x="400" y="90" text-anchor="middle">sign me in</text>
+        <path class="l" d="M497 140 L303 140" marker-end="url(#br-a)" />
+        <text class="n" x="400" y="132" text-anchor="middle">address to open</text>
+        <path class="l" d="M297 182 L103 182" marker-end="url(#br-a)" />
+        <text class="n" x="200" y="174" text-anchor="middle">opens it</text>
+        <path class="l" d="M103 224 L697 224" marker-end="url(#br-a)" />
+        <text class="n" x="400" y="216" text-anchor="middle">the person signs in there, with its second factor</text>
+        <path class="l" d="M697 266 L103 266" marker-end="url(#br-a)" />
+        <text class="n" x="400" y="258" text-anchor="middle">back to http://localhost, with a code</text>
+        <path class="l" d="M103 308 L297 308" marker-end="url(#br-a)" />
+        <text class="n" x="200" y="300" text-anchor="middle">code</text>
+        <path class="l" d="M303 350 L497 350" marker-end="url(#br-a)" />
+        <text class="n" x="400" y="342" text-anchor="middle">code</text>
+        <path class="l" d="M503 392 L697 392" marker-end="url(#br-a)" />
+        <text class="n" x="600" y="384" text-anchor="middle">exchanges the code, checks what is signed</text>
+        <path class="l" d="M497 434 L303 434" marker-end="url(#br-a)" />
+        <text class="n" x="400" y="426" text-anchor="middle">signed in</text>
+        </svg>
+        </div>
+        <figcaption>By the browser (OpenID Connect). The server never sees the password, and the window never sees a token of the provider.</figcaption>
+      </figure>
+      <p>
+        In <strong>Settings → Server → Browser sign-in</strong>, give the address of the provider
+        (its <em>issuer</em>), the identifier of the application you registered there, and what
+        each claim gives. <strong>Sign in there, to see</strong> shows what the provider says of
+        you, with a button beside each claim to give something to whoever has the same.
+      </p>
+    </section>
+
+    <hr />
+
+    <section id="entra" data-toc="Entra ID">
+      <h2>Microsoft Entra ID</h2>
+      <ol>
+        <li><strong>App registrations → New registration</strong>, for the accounts of your organisation alone.</li>
+        <li><strong>Authentication → Add a platform → Mobile and desktop applications</strong>, with the redirect address <code>http://localhost</code>. A desktop application has no secret.</li>
+        <li>Say who may do what, one of the two:
+          <ul>
+            <li><strong>App roles</strong>: make <code>operator</code> and <code>admin</code>, assign them to people or groups under <strong>Enterprise applications</strong>, and use the claim <code>roles</code>;</li>
+            <li><strong>Token configuration → Add groups claim</strong>, and use the claim <code>groups</code>. Its values are the object IDs of the groups, not their names.</li>
+          </ul>
+        </li>
+        <li><strong>Token configuration → Add optional claim → ID → auth_time</strong>, so that the server can tell that somebody was really asked again.</li>
+        <li>In SnmpLens: the issuer <code>https://login.microsoftonline.com/<em>tenant-id</em>/v2.0</code> and the application (client) ID.</li>
+      </ol>
+      <p>
+        Prefer roles in a large company: Entra ID does not list the groups of somebody who is in
+        more than two hundred.
+      </p>
+    </section>
+
+    <hr />
+
+    <section id="google" data-toc="Google">
+      <h2>Google Workspace</h2>
+      <ol>
+        <li>In the Google Cloud console, configure the consent screen as <strong>Internal</strong>, then <strong>Credentials → Create credentials → OAuth client ID → Desktop app</strong>. No redirect address is asked for.</li>
+        <li>In SnmpLens: the issuer <code>https://accounts.google.com</code>, the client ID and the client secret.</li>
+        <li>Give a role to the claim <code>hd</code> with the value of your domain, such as <code>example.com</code>. <strong>Without it nobody comes in</strong>, on purpose: anybody can have a Google account.</li>
+      </ol>
+      <p>
+        Google does not say which groups people are in. To give more to somebody, use the claim
+        <code>email</code> with their address.
+      </p>
+    </section>
+
+    <hr />
+
+    <section id="keycloak">
+      <h2>Keycloak</h2>
+      <ol>
+        <li><strong>Clients → Create client</strong>, OpenID Connect, with <strong>Standard flow</strong>. With <strong>Client authentication</strong> on, it has a secret to copy; off, it has none.</li>
+        <li><strong>Valid redirect URIs</strong>: exactly <code>http://localhost</code>, with no port and no slash at the end. Written otherwise, the browser shows an error and never comes back.</li>
+        <li>In the dedicated scope of the client, <strong>Add mapper → Group Membership</strong>, claim name <code>groups</code>, added to the ID token.</li>
+        <li>In SnmpLens: the issuer <code>https://sso.example.com/realms/<em>realm</em></code> and the client ID. With <strong>Full group path</strong> on, a group reads <code>/net-admins</code>.</li>
+      </ol>
+    </section>
+
+    <hr />
+
+    <section id="leaving">
+      <h2>When somebody leaves</h2>
+      <div class="table-scroll">
+        <table>
+          <thead><tr><th></th><th>Signed out here</th></tr></thead>
+          <tbody>
+            <tr><td>Account of the server switched off or deleted</td><td>At once</td></tr>
+            <tr><td>Directory: disabled, expired, out of the groups, or password changed</td><td>Within five minutes</td></tr>
+            <tr><td>Provider: account closed, or out of the groups</td><td>Within a quarter of an hour, when it allows <code>offline_access</code>. Otherwise within a day</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p>
+        When the directory or the provider does not answer, those who are signed in stay so for a
+        day: a network that is down is when they need the server.
+      </p>
+    </section>
+
+    <hr />
+
+    <section id="trouble">
+      <h2>When somebody does not get in</h2>
+      <div class="table-scroll">
+        <table>
+          <thead><tr><th>What happens</th><th>Look at</th></tr></thead>
+          <tbody>
+            <tr><td><em>The name or the password is wrong</em></td><td>The record, in <strong>Settings → Server → Activity</strong>, says why; the window of whoever tries never does</td></tr>
+            <tr><td>Too many wrong tries</td><td><strong>Accounts → Unlock</strong>, or <code>server user unlock</code></td></tr>
+            <tr><td>In the directory, but does not come in</td><td><code>server directory check NAME</code>: in no group, switched off, or password to change</td></tr>
+            <tr><td>The browser shows a redirect error</td><td>The redirect address registered at the provider: <code>http://localhost</code></td></tr>
+            <tr><td>The browser signs in, SnmpLens says no</td><td><strong>Sign in there, to see</strong>: the claim or its value is not the one expected</td></tr>
+            <tr><td>No administrator can sign in</td><td>On the server: <code>server user password admin</code>, <code>server directory off</code>, <code>server provider off</code></td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <hr />
+
+    <nav class="doc-pager" aria-label="Documentation pages">
+      <a class="prev" href="server-install.html"><span>Previous</span>Install a server</a>
+      <a class="next" href="server-security.html"><span>Next</span>Security</a>
+    </nav>
+
+    <hr />
+
+    <p class="muted">
+      Something missing or wrong here?
+      <a href="https://github.com/SnmpLens/SnmpLens/issues/new">Open an issue</a> — the
+      documentation is part of the repository and takes patches like anything else.
+    </p>
+
+  </div>
+</main>
+
+<footer class="site-footer">
+  <div class="wrap">
+    <div class="footer-grid">
+      <div>
+        <a class="brand" href="./" style="margin-bottom:0.6rem"><img src="assets/img/favicon-48.png" alt="" width="26" height="26" />SnmpLens</a>
+        <p class="muted small" style="max-width:34ch">A desktop SNMP MIB browser, editor and alert router. MIT licensed, built in the open.</p>
+      </div>
+      <div>
+        <h2>Project</h2>
+        <ul>
+          <li><a href="documentation.html">Documentation</a></li>
+          <li><a href="download.html">Download</a></li>
+          <li><a href="changelog.html">Changelog</a></li>
+        </ul>
+      </div>
+      <div>
+        <h2>Contribute</h2>
+        <ul>
+          <li><a href="contributing.html">Contributing guide</a></li>
+          <li><a href="security.html">Security policy</a></li>
+          <li><a href="code-signing.html">Code signing policy</a></li>
+          <li><a href="https://github.com/SnmpLens/SnmpLens/issues">Issue tracker</a></li>
+        </ul>
+      </div>
+      <div>
+        <h2>Source</h2>
+        <ul>
+          <li><a href="https://github.com/SnmpLens/SnmpLens">Repository</a></li>
+          <li><a href="https://github.com/SnmpLens/SnmpLens/releases">Releases</a></li>
+          <li><a href="https://github.com/SnmpLens/SnmpLens/blob/main/LICENSE">MIT licence</a></li>
+        </ul>
+      </div>
+    </div>
+    <div class="colophon">
+      <p>© 2026 Geoffrey Lecoq · Released under the MIT licence.</p>
+      <p>Built with <a href="https://wails.io/">Wails</a>, <a href="https://go.dev/">Go</a> and <a href="https://svelte.dev/">Svelte</a>.</p>
+    </div>
+  </div>
+</footer>
+
+<script src="assets/site.js" defer></script>
+</body>
+</html>

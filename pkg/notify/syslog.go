@@ -1,27 +1,10 @@
 package notify
 
 import (
-	"crypto/tls"
-	"fmt"
-	"net"
-	"strings"
 	"time"
 
 	"SnmpLens/pkg/events"
-)
-
-// log/syslog is unavailable on Windows (//go:build !windows && !plan9), and the
-// popular wrappers either fail to build there or — worse — compile cleanly and
-// then return "Platform unsupported" at runtime, so CI stays green and delivery
-// silently never happens. This is a small, explicit RFC5424 encoder over a
-// plain net.Conn instead: no build tags, no dependency, same behaviour on all
-// three targets.
-
-const (
-	// NILVALUE for any header field we cannot fill.
-	syslogNil = "-"
-	// The BOM that tells a collector the message is UTF-8.
-	utf8BOM = "\xEF\xBB\xBF"
+	"SnmpLens/pkg/syslog"
 )
 
 // SyslogConfig describes one syslog destination.
@@ -63,76 +46,6 @@ type SyslogConfig struct {
 	ClientKey string `json:"-"`
 }
 
-// sanitizePrintUSASCII enforces the header grammar: printable US-ASCII with no
-// spaces. A hostname with a space in it would silently shift every later field.
-func sanitizePrintUSASCII(s string, max int) string {
-	if s == "" {
-		return syslogNil
-	}
-	var b strings.Builder
-	for _, r := range s {
-		if r < 33 || r > 126 {
-			continue
-		}
-		b.WriteRune(r)
-		if b.Len() >= max {
-			break
-		}
-	}
-	if b.Len() == 0 {
-		return syslogNil
-	}
-	return b.String()
-}
-
-// sanitizeBody escapes the control characters that give a syslog record its
-// shape, leaving every other rune alone.
-//
-// The MSG and the structured-data values are the two places where UNTRUSTED
-// TEXT reaches this line. A trap arrives from the network unauthenticated, its
-// varbinds become the summary and the OID, and `isPrintableOctet` in
-// pkg/snmp/client.go deliberately admits \n, \r and \t — so a device that sends
-// a newline used to put one straight into the record. Measured against the real
-// formatter: one event produced two lines, the second a well-formed RFC5424
-// record claiming another host had accepted an admin login.
-//
-// The transport framing was never the weak part — TCP and TLS use RFC6587
-// octet counting and UDP is one datagram per message, so a collector cannot
-// desynchronise. The forgery lands where syslog usually ends up: written to a
-// file, or read by anything line-oriented. Which is the whole point of
-// forwarding.
-//
-// ESCAPED, not stripped. An operator reading the journal should be able to see
-// that a device sent a newline; deleting it hides the attempt. TAB is kept
-// because it has no framing meaning and does appear in legitimate sysDescr.
-func sanitizeBody(s string) string {
-	if !strings.ContainsFunc(s, needsBodyEscape) {
-		return s
-	}
-	var b strings.Builder
-	b.Grow(len(s) + 8)
-	for _, r := range s {
-		switch {
-		case r == '\n':
-			b.WriteString(`\n`)
-		case r == '\r':
-			b.WriteString(`\r`)
-		case r == 0:
-			b.WriteString(`\0`)
-		case needsBodyEscape(r):
-			fmt.Fprintf(&b, `\x%02x`, r)
-		default:
-			b.WriteRune(r)
-		}
-	}
-	return b.String()
-}
-
-// needsBodyEscape reports the C0 controls and DEL, minus TAB.
-func needsBodyEscape(r rune) bool {
-	return (r < 0x20 && r != '\t') || r == 0x7f
-}
-
 // FormatRFC5424 renders one event as a syslog line.
 //
 // <PRI>1 TIMESTAMP HOSTNAME APP-NAME PROCID MSGID STRUCTURED-DATA MSG
@@ -145,7 +58,6 @@ func FormatRFC5424(cfg SyslogConfig, e events.Event, message string) string {
 		facility = 16 // local0
 	}
 	severity := events.ParseSeverity(e.Severity).Syslog()
-	pri := facility*8 + severity
 
 	hostname := cfg.Hostname
 	if hostname == "" {
@@ -162,45 +74,24 @@ func FormatRFC5424(cfg SyslogConfig, e events.Event, message string) string {
 	if parsed, err := time.Parse(time.RFC3339, e.Ts); err == nil {
 		stamp = parsed.UTC()
 	}
-	ts := stamp.Format("2006-01-02T15:04:05.000000Z")
-
-	// Structured data: PARAM-VALUE escapes ", \ and ] per RFC5424 6.3.3, and the
-	// control characters per sanitizeBody — the three RFC characters are what a
-	// PARSER needs, the controls are what a READER needs.
-	esc := func(v string) string {
-		r := strings.NewReplacer(`\`, `\\`, `"`, `\"`, `]`, `\]`)
-		return r.Replace(sanitizeBody(v))
-	}
-	sd := syslogNil
-	if !cfg.OmitStructuredData {
-		sd = fmt.Sprintf(`[snmplens@0 id="%s" category="%s" severity="%s" state="%s"`,
-			esc(e.ID), esc(e.Category), esc(e.Severity), esc(e.State))
-		if e.Source != "" {
-			sd += fmt.Sprintf(` source="%s"`, esc(e.Source))
-		}
-		if e.OID != "" {
-			sd += fmt.Sprintf(` oid="%s"`, esc(e.OID))
-		}
-		if e.Test {
-			sd += ` test="1"`
-		}
-		sd += "]"
-	}
 
 	if message == "" {
 		message = e.Summary
 	}
-
-	return fmt.Sprintf("<%d>1 %s %s %s %s %s %s%s%s",
-		pri, ts,
-		sanitizePrintUSASCII(hostname, 255),
-		sanitizePrintUSASCII(appName, 48),
-		syslogNil, // PROCID
-		sanitizePrintUSASCII(e.Kind, 32),
-		sd,
-		" "+utf8BOM,
-		sanitizeBody(message),
-	)
+	m := syslog.Message{Facility: facility, Severity: severity, At: stamp, Host: hostname, App: appName, ID: e.Kind, Text: message}
+	if !cfg.OmitStructuredData {
+		m.Data = []syslog.Param{{Name: "id", Value: e.ID}, {Name: "category", Value: e.Category}, {Name: "severity", Value: e.Severity}, {Name: "state", Value: e.State}}
+		if e.Source != "" {
+			m.Data = append(m.Data, syslog.Param{Name: "source", Value: e.Source})
+		}
+		if e.OID != "" {
+			m.Data = append(m.Data, syslog.Param{Name: "oid", Value: e.OID})
+		}
+		if e.Test {
+			m.Data = append(m.Data, syslog.Param{Name: "test", Value: "1"})
+		}
+	}
+	return m.String()
 }
 
 // SyslogSink delivers to a syslog collector.
@@ -212,18 +103,11 @@ type SyslogSink struct {
 // stateless: a desktop app can be suspended, moved between networks or offline
 // for hours, and a long-lived socket would simply be dead by then.
 func (s SyslogSink) Send(e events.Event, subject, body string) error {
-	proto := normaliseProtocol(s.Config.Protocol)
 	timeout := time.Duration(s.Config.Timeout) * time.Second
 	if timeout <= 0 {
 		timeout = 5 * time.Second
 	}
-
-	address := s.Config.Address
-	if proto == SyslogTLS {
-		address = withDefaultPort(address, DefaultSyslogTLSPort)
-	}
-
-	conn, err := s.dial(proto, address, timeout)
+	conn, err := s.Config.collector(s.Config.ClientKey).Dial(timeout)
 	if err != nil {
 		return err
 	}
@@ -231,42 +115,11 @@ func (s SyslogSink) Send(e events.Event, subject, body string) error {
 
 	conn.SetWriteDeadline(time.Now().Add(timeout))
 	line := FormatRFC5424(s.Config, e, body)
-
-	if proto != SyslogUDP {
-		// RFC6587 octet counting, which RFC5425 mandates for TLS: without a
-		// framing rule a collector cannot tell where one message ends on a
-		// stream. The count is in OCTETS, so len() on the byte string — a
-		// rune count would desynchronise the collector on any non-ASCII
-		// summary, and every one of our five locales can produce one.
-		line = fmt.Sprintf("%d %s", len(line), line)
+	if normaliseProtocol(s.Config.Protocol) != SyslogUDP {
+		line = syslog.Framed(line)
 	}
 	_, err = conn.Write([]byte(line))
 	return err
-}
-
-// dial opens the transport.
-func (s SyslogSink) dial(proto, address string, timeout time.Duration) (net.Conn, error) {
-	if proto != SyslogTLS {
-		conn, err := net.DialTimeout(proto, address, timeout)
-		if err != nil {
-			return nil, fmt.Errorf("dial %s %s: %w", proto, address, err)
-		}
-		return conn, nil
-	}
-
-	tlsCfg, err := tlsConfigFor(s.Config, s.Config.ClientKey)
-	if err != nil {
-		return nil, fmt.Errorf("syslog TLS configuration: %w", err)
-	}
-	// Dial and handshake share one deadline: a collector that accepts the
-	// connection and then never completes the handshake would otherwise hold
-	// the dispatcher goroutine for as long as the OS allows.
-	dialer := &net.Dialer{Timeout: timeout}
-	conn, err := tls.DialWithDialer(dialer, "tcp", address, tlsCfg)
-	if err != nil {
-		return nil, fmt.Errorf("dial tls %s: %w", address, err)
-	}
-	return conn, nil
 }
 
 // Describe names the destination for the delivery log.

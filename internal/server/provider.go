@@ -6,7 +6,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"log"
 	"net/url"
 	"reflect"
 	"sync"
@@ -15,6 +14,7 @@ import (
 	"SnmpLens/internal/accounts"
 	"SnmpLens/internal/team"
 	"SnmpLens/pkg/authority"
+	"SnmpLens/pkg/logs"
 	"SnmpLens/pkg/openid"
 )
 
@@ -75,13 +75,13 @@ func (c *signer) went(err error) error {
 	defer c.mu.Unlock()
 	if !theirs {
 		if c.is.why == "" {
-			log.Printf("server: the provider cannot be asked: %v", err)
+			logs.Warnf("server: the provider cannot be asked: %v", err)
 		}
 		c.is.failed, c.is.why = time.Now(), err.Error()
 		return fmt.Errorf("%w: %w", errNoProvider, err)
 	}
 	if c.is.why != "" {
-		log.Print("server: the provider answers again")
+		logs.Infof("server: the provider answers again")
 	}
 	c.is = state{asked: time.Now()}
 	return err
@@ -226,7 +226,7 @@ func (s *Server) comesBy(p accounts.Provider, who *openid.Person, from string) (
 	s.arrived(a, is, who.Called, from)
 	if who.Renews != "" {
 		if err := s.book.KeepRenewal(a, who.Renews); err != nil {
-			log.Printf("server: %s will be asked to sign in again in a day: %v", a.Name, err)
+			logs.Warnf("server: %s will be asked to sign in again in a day: %v", a.Name, err)
 		}
 	}
 	return a, nil
@@ -334,7 +334,7 @@ func (s *Server) followsThere() {
 		case <-t.C:
 		}
 		if err := s.followThere(); err != nil {
-			log.Printf("server: those who signed in by the provider cannot be looked up: %v", err)
+			logs.Warnf("server: those who signed in by the provider cannot be looked up: %v", err)
 		}
 		t.Reset(renewEach)
 	}
@@ -378,7 +378,7 @@ func (s *Server) followThere() error {
 			out = &team.Refusal{Code: team.LongAgo.Code, Text: err.Error()}
 		case err != nil:
 			if away == nil {
-				log.Printf("server: the sign-in of %s cannot be renewed: %v", a.Name, err)
+				logs.Warnf("server: the sign-in of %s cannot be renewed: %v", a.Name, err)
 			}
 			continue
 		default:
@@ -408,7 +408,7 @@ func (s *Server) renews(ctx context.Context, p accounts.Provider, at *openid.Pro
 	if who != nil && who.Renews != "" && who.Renews != by {
 		// First of all: the one there was may be worth nothing any more.
 		if err := s.book.KeepRenewal(a, who.Renews); err != nil {
-			log.Printf("server: what the sign-in of %s is renewed by cannot be kept: %v", a.Name, err)
+			logs.Warnf("server: what the sign-in of %s is renewed by cannot be kept: %v", a.Name, err)
 		}
 	}
 	if err = s.signer.went(err); errors.Is(err, openid.ErrOver) {

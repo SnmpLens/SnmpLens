@@ -8,7 +8,6 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
-	"log"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -18,6 +17,7 @@ import (
 	"SnmpLens/internal/app"
 	"SnmpLens/pkg/database"
 	"SnmpLens/pkg/datadir"
+	"SnmpLens/pkg/logs"
 	"SnmpLens/pkg/secrets"
 )
 
@@ -181,7 +181,7 @@ func (p Place) Secrets(db *database.DB) (secrets.Store, error) {
 	if err != nil {
 		return nil, err
 	}
-	log.Printf("server: the %d identifiers are sealed with the key in %s from now on, and no more with the one that was in %s", n, key.in, was.in)
+	logs.Infof("server: the %d identifiers are sealed with the key in %s from now on, and no more with the one that was in %s", n, key.in, was.in)
 	if own := filepath.Join(p.Dir, SecretsKeyFile); !ours && was.in == own {
 		// Left there, it would be taken for the key by a server that is not given the other
 		// one.

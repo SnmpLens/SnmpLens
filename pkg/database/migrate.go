@@ -2,9 +2,10 @@ package database
 
 import (
 	"fmt"
-	"log"
 	"strings"
 	"time"
+
+	"SnmpLens/pkg/logs"
 )
 
 // Step is one change of the tables of a part of the program. A part's steps are numbered
@@ -170,7 +171,7 @@ func (t *Tx) apply(part string, version int, s Step, app string) error {
 		part, version, s.Name, at.UTC().Format(time.RFC3339), app, breaks); err != nil {
 		return err
 	}
-	log.Printf("database: %s, step %d: %s (%v)", part, version, s.Name, time.Since(at).Round(time.Millisecond))
+	logs.Infof("database: %s, step %d: %s (%v)", part, version, s.Name, time.Since(at).Round(time.Millisecond))
 	return nil
 }
 

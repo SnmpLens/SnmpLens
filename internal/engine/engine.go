@@ -14,7 +14,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"log"
 	"path/filepath"
 	"sync"
 	"sync/atomic"
@@ -23,6 +22,7 @@ import (
 	"SnmpLens/pkg/database"
 	"SnmpLens/pkg/dirlock"
 	"SnmpLens/pkg/events"
+	"SnmpLens/pkg/logs"
 	"SnmpLens/pkg/monitor"
 	"SnmpLens/pkg/notify"
 	"SnmpLens/pkg/secrets"
@@ -148,7 +148,7 @@ func (eng *Engine) Open() error {
 	storeErr := eng.openStorage()
 	if storeErr != nil {
 		storeErr = fmt.Errorf("the monitoring database: %w", storeErr)
-		log.Printf("WARNING: Failed to initialize monitoring storage: %v", storeErr)
+		logs.Errorf("Failed to initialize monitoring storage: %v", storeErr)
 	} else {
 		eng.initEvaluator()
 		eng.initDispatcher()
@@ -176,7 +176,7 @@ func (eng *Engine) Open() error {
 	// must not lock anyone out of the credentials their sessions poll with.
 	if eng.secrets == nil {
 		if s, err := secrets.Open(eng.dataDir); err != nil {
-			log.Printf("WARNING: secret storage unavailable, stored credentials cannot be read: %v", err)
+			logs.Errorf("secret storage unavailable, stored credentials cannot be read: %v", err)
 		} else {
 			eng.secrets = s
 		}
@@ -245,14 +245,14 @@ func (eng *Engine) startTrapListener() bool {
 		err = eng.snmpClient.TrapListenerBound(bindWait)
 	}
 	if err != nil {
-		log.Printf("WARNING: could not auto-start the trap listener on port %d: %v", port, err)
+		logs.Debugf("could not auto-start the trap listener on port %d: %v", port, err)
 		eng.RecordSystemEvent(events.KindSystemInfo, "major",
 			"The trap listener could not bind its port at startup, and tries again every 15 seconds: "+err.Error())
 		return false
 	}
-	log.Printf("trap listener auto-started on port %d with %d SNMPv3 users", port, info.Users)
+	logs.Infof("trap listener auto-started on port %d with %d SNMPv3 users", port, info.Users)
 	for _, r := range info.Refused {
-		log.Printf("WARNING: the trap listener did not take SNMPv3 user %q: %s", r.User, r.Reason)
+		logs.Warnf("the trap listener did not take SNMPv3 user %q: %s", r.User, r.Reason)
 	}
 	return true
 }
@@ -280,7 +280,7 @@ func (eng *Engine) retryTrapListener() {
 		port := eng.cfg.TrapPort
 		if _, err := eng.snmpClient.StartTrapListener(port, eng.loadTrapUsers()); err == nil &&
 			eng.snmpClient.TrapListenerBound(bindWait) == nil {
-			log.Printf("trap listener started on port %d once it was free", port)
+			logs.Infof("trap listener started on port %d once it was free", port)
 			eng.RecordSystemEvent(events.KindSystemInfo, "info",
 				fmt.Sprintf("The trap listener could bind port %d after all, and listens.", port))
 			return
@@ -333,7 +333,7 @@ func (eng *Engine) close() {
 			err = errors.Join(err, eng.db.Close())
 		}
 		if err != nil {
-			log.Printf("Error closing monitoring storage: %v", err)
+			logs.Warnf("Error closing monitoring storage: %v", err)
 		}
 	}
 	if eng.release != nil {
@@ -382,7 +382,7 @@ func (eng *Engine) StopTrapListener() {
 // its own error.
 func (eng *Engine) Journal(e events.Event) {
 	if err := eng.recordEvent(e, ""); err != nil {
-		log.Printf("WARNING: could not journal a %s event: %v", e.Kind, err)
+		logs.Errorf("could not journal a %s event: %v", e.Kind, err)
 	}
 }
 

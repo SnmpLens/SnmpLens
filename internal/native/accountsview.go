@@ -2,8 +2,10 @@ package native
 
 import (
 	"cmp"
+	"fmt"
 	"image"
 	"image/color"
+	"log/slog"
 	"slices"
 	"strings"
 	"time"
@@ -17,6 +19,7 @@ import (
 	"SnmpLens/internal/app"
 	"SnmpLens/internal/native/kit"
 	"SnmpLens/internal/team"
+	"SnmpLens/pkg/logs"
 	"SnmpLens/pkg/network"
 	"SnmpLens/pkg/openid"
 )
@@ -59,6 +62,7 @@ type peopleSource interface {
 	TeamDirectoryGroups(was, is accounts.Directory, password, text string) (team.DirectoryGroups, error)
 	AccountFrom(name string) (accounts.Account, error)
 	ServerRecord(q team.RecordQuestion) ([]team.Done, error)
+	ServerLog(q logs.Question) (team.LogNow, error)
 	ServerSettings() app.ServerSettings
 	SaveServerSettings(app.ServerSettings) error
 }
@@ -520,8 +524,11 @@ var roleNames = map[accounts.Role]message{
 
 // activityForm is who did what, the newest first.
 type activityForm struct {
-	// of is whose: what the people did, or what their AI agents asked.
+	// of is whose: what the people did, what their AI agents asked, or what the server says
+	// of itself, which is its log and said by now.
 	of             kit.Choice
+	said           team.LogNow
+	wrong          widget.Bool
 	asked, reading bool
 	failed         string
 	search         widget.Editor
@@ -531,14 +538,23 @@ type activityForm struct {
 	list           []team.Done
 	version        int
 	table          kit.Table
+	// copy takes the line that is pressed, which is written whole under the table.
+	copy widget.Clickable
 }
 
 // activityMost is how much of it is asked for at once.
 const activityMost = 500
 
+// ofLog is the server's log in activityForm.of.
+const ofLog = 2
+
 func (u *ui) readActivity() {
 	f := &u.settings.server
 	r := &f.activity
+	if r.of.Selected == ofLog {
+		u.readServerLog()
+		return
+	}
 	r.asked, r.reading, r.searched = true, true, strings.TrimSpace(r.search.Text())
 	of := r.of.Selected
 	gen, q, src := f.gen, team.RecordQuestion{Most: activityMost, Text: r.searched, Did: u.doneAs(r.searched), Agents: r.of.Selected == 1}, u.app
@@ -563,10 +579,38 @@ func (u *ui) readActivity() {
 	}()
 }
 
+func (u *ui) readServerLog() {
+	f := &u.settings.server
+	r := &f.activity
+	r.asked, r.reading, r.searched = true, true, strings.TrimSpace(r.search.Text())
+	gen, q, src := f.gen, logs.Question{Most: activityMost, Text: r.searched, Level: slog.LevelDebug}, u.app
+	if r.wrong.Value {
+		q.Level = slog.LevelWarn
+	}
+	go func() {
+		now, err := src.ServerLog(q)
+		u.m.post(func() {
+			if f.gen != gen {
+				return
+			}
+			r.reading = false
+			switch {
+			case r.of.Selected != ofLog || r.wrong.Value != (q.Level == slog.LevelWarn):
+				r.asked = false // they have looked at something else since
+			case err != nil:
+				r.failed = sentence(u.reason(err))
+			default:
+				r.failed, r.said = "", now
+				r.version++
+			}
+		})
+	}()
+}
+
 func (u *ui) updateActivity(gtx C) {
 	r := &u.settings.server.activity
-	if r.of.Update(gtx) {
-		r.list, r.failed, r.asked = nil, "", r.reading // which is asked again once it is read
+	if of, wrong := r.of.Update(gtx), r.wrong.Update(gtx); of || wrong {
+		r.list, r.said, r.failed, r.asked = nil, team.LogNow{}, "", r.reading // which is asked again once it is read
 		r.version++
 	}
 	if !r.asked && !r.reading {
@@ -653,7 +697,7 @@ func (u *ui) activityPage(gtx C) D {
 			{Title: tr.T("native.server.from"), Width: 96},
 		},
 		Rows: len(r.list), Version: r.version,
-		Key:  func(i int) any { return i },
+		Key:  func(i int) any { return r.list[i].Seq },
 		Text: text,
 		SortKey: func(i, col int) string {
 			if col == activityWhen {
@@ -663,15 +707,21 @@ func (u *ui) activityPage(gtx C) D {
 		},
 		Tint: func(i int) (color.NRGBA, bool) { return kit.Wash(c.Bad, 0.1), r.list[i].Error != "" },
 	}
+	rows, hint, only, sent := len(r.list), tr.T("native.server.recordHint"), nothingHere, nothingHere
+	switch r.of.Selected {
+	case 1:
+		hint = tr.T("native.server.recordAgentsHint")
+	case ofLog:
+		model, rows = u.logModel(), len(r.said.Lines)
+		hint = tr.T("native.server.logHint")
+		only = th.Checkbox(&r.wrong, tr.T("native.server.logWrong")).Layout
+		sent = u.logSent()
+	}
 	nothing := func(gtx C) D {
-		if r.reading || r.failed != "" || len(r.list) > 0 {
+		if r.reading || r.failed != "" || rows > 0 {
 			return D{}
 		}
 		return u.sub(tr.T("native.server.nothingDone"))(gtx)
-	}
-	hint := tr.T("native.server.recordHint")
-	if r.of.Selected == 1 {
-		hint = tr.T("native.server.recordAgentsHint")
 	}
 	return u.rows(gtx, 10,
 		func(gtx C) D {
@@ -679,18 +729,104 @@ func (u *ui) activityPage(gtx C) D {
 				layout.Flexed(1, th.Label(15, c.Text, tr.T("native.server.record")).Medium().Layout),
 				layout.Rigid(th.Button(&r.again, kit.Secondary, tr.T("native.server.readAgain")).WithIcon("refresh-cw").Smaller().Off(r.reading || u.away()).Layout))
 		},
-		th.Segmented(&r.of, tr.T("native.server.byPeople"), tr.T("native.server.byAgents")).Layout,
+		th.Segmented(&r.of, tr.T("native.server.byPeople"), tr.T("native.server.byAgents"), tr.T("native.server.byServer")).Layout,
 		u.sub(hint),
+		sent,
 		th.Field(&r.search, tr.T("common.search")).WithIcon("search").Layout,
+		only,
 		u.problemLine(problem{text: r.failed, bad: true}),
 		nothing,
 		func(gtx C) D {
-			if len(r.list) == 0 {
+			if rows == 0 {
 				return D{}
 			}
 			gtx.Constraints.Min = image.Pt(gtx.Constraints.Max.X, 0)
-			return boundedTable(gtx, th.Table(&r.table, model), len(r.list), 380)
-		})
+			return boundedTable(gtx, th.Table(&r.table, model), rows, 380)
+		},
+		func(gtx C) D { return u.pressedLine(gtx, model) })
+}
+
+// pressedLine is the line that is pressed in the table, whole: a column has the width it has, and
+// what went wrong is said at the end of a line.
+func (u *ui) pressedLine(gtx C, model kit.TableModel) D {
+	r, th, tr := &u.settings.server.activity, u.th, u.tr
+	i := r.table.Cursor()
+	switch {
+	case model.Rows == 0:
+		return D{}
+	case i < 0 || i >= model.Rows:
+		return u.sub(tr.T("native.server.pressLine"))(gtx)
+	}
+	var cells []string
+	for col := range model.Columns {
+		if s := model.Text(i, col); s != "" {
+			cells = append(cells, s)
+		}
+	}
+	line := strings.Join(cells, "  ")
+	if r.copy.Clicked(gtx) {
+		u.copyAs(gtx, line, tr.T("native.server.line"))
+	}
+	return layout.Flex{Alignment: layout.Start}.Layout(gtx,
+		layout.Flexed(1, th.Code(12.5, th.C.Text, line).Wrapped(12).Layout),
+		layout.Rigid(layout.Spacer{Width: 10}.Layout),
+		layout.Rigid(th.Button(&r.copy, kit.Secondary, tr.T("common.copy")).WithIcon("copy").Smaller().Layout))
+}
+
+// logModel is what the server says of itself, as it is written where it runs: in English, which
+// is what one looks for.
+func (u *ui) logModel() kit.TableModel {
+	r := &u.settings.server.activity
+	c, list := u.th.C, r.said.Lines
+	text := func(i, col int) string {
+		l := list[i]
+		switch col {
+		case 0:
+			return l.At.Local().Format("02/01 15:04:05")
+		case 1:
+			return l.Level.String()
+		}
+		return u.anon.shownText(l.String())
+	}
+	return kit.TableModel{
+		Columns: []kit.TableColumn{
+			{ID: "log.when", Title: u.tr.T("native.server.when"), Width: 116},
+			{ID: "log.level", Title: u.tr.T("native.server.logLevel"), Width: 64},
+			{ID: "log.said", Title: u.tr.T("native.server.logSaid"), Width: 320, Grow: 1, Mono: true},
+		},
+		Rows: len(list), Version: r.version,
+		Key:  func(i int) any { return list[i].Seq },
+		Text: text,
+		SortKey: func(i, col int) string {
+			if col == 0 {
+				return fmt.Sprintf("%020d", list[i].Seq)
+			}
+			return text(i, col)
+		},
+		Tint: func(i int) (color.NRGBA, bool) {
+			if list[i].Level >= slog.LevelError {
+				return kit.Wash(c.Bad, 0.1), true
+			}
+			return kit.Wash(c.Warn, 0.1), list[i].Level >= slog.LevelWarn
+		},
+	}
+}
+
+// nothingHere takes no place on a page.
+func nothingHere(C) D { return D{} }
+
+// logSent is how sending the log and the record to a collector goes, and nothing when the
+// server sends them to none.
+func (u *ui) logSent() layout.Widget {
+	f := u.settings.server.activity.said.Forward
+	if f == nil {
+		return nothingHere
+	}
+	to := u.anon.shownText(f.To)
+	if f.Error != "" {
+		return u.problemLine(problem{text: u.tr.T("native.server.logNotSent", "count", f.Waiting, "to", to, "since", f.Since.Local().Format("02/01 15:04"), "error", u.anon.shownText(f.Error)), bad: true})
+	}
+	return u.sub(u.tr.T("native.server.logSent", "to", to))
 }
 
 // doneWord is what somebody did, in the window's language: as the server names it when

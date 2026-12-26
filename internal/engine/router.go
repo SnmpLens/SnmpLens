@@ -2,11 +2,11 @@ package engine
 
 import (
 	"fmt"
-	"log"
 	"sync"
 	"time"
 
 	"SnmpLens/pkg/events"
+	"SnmpLens/pkg/logs"
 	"SnmpLens/pkg/storage"
 )
 
@@ -364,7 +364,7 @@ func (r *eventRouter) flush(batch *[]events.Event) {
 		groups = append(groups, g...)
 	}
 	if failed > 0 {
-		log.Printf("notify: %d of %d events could not be routed and stay above the "+
+		logs.Warnf("notify: %d of %d events could not be routed and stay above the "+
 			"watermark", failed, len(pending))
 	}
 
@@ -380,7 +380,7 @@ func (r *eventRouter) flush(batch *[]events.Event) {
 			r.defer1(e)
 		}
 		r.failedFlush()
-		log.Printf("notify: writing %d routed events failed; retrying in %s (they stay "+
+		logs.Warnf("notify: writing %d routed events failed; retrying in %s (they stay "+
 			"owed, so the watermark cannot pass them): %v", len(routed), r.backoff, err)
 		return
 	}
@@ -464,7 +464,7 @@ func (r *eventRouter) stop() {
 	select {
 	case <-finished:
 	case <-time.After(routeStopGrace):
-		log.Printf("notify: routing was still running after %s; the events it had "+
+		logs.Warnf("notify: routing was still running after %s; the events it had "+
 			"not written stay above the watermark and are replayed next launch",
 			routeStopGrace)
 	}
@@ -481,7 +481,7 @@ func (eng *Engine) replayUnrouted() {
 	}
 	mark, err := eng.storage.RoutedThrough()
 	if err != nil {
-		log.Printf("notify: could not read how far routing got (%v); not replaying", err)
+		logs.Warnf("notify: could not read how far routing got (%v); not replaying", err)
 		return
 	}
 
@@ -489,7 +489,7 @@ func (eng *Engine) replayUnrouted() {
 	for {
 		pending, err := eng.storage.EventsAfter(mark, routeBatchSize)
 		if err != nil {
-			log.Printf("notify: replay stopped after %d events: %v", total, err)
+			logs.Warnf("notify: replay stopped after %d events: %v", total, err)
 			return
 		}
 		if len(pending) == 0 {
@@ -503,7 +503,7 @@ func (eng *Engine) replayUnrouted() {
 				// Stop rather than skip: advancing past an event that could not
 				// be routed would lose it for good, and replay is the last
 				// chance it gets.
-				log.Printf("notify: replay stopped at seq %d after %d events: %v",
+				logs.Warnf("notify: replay stopped at seq %d after %d events: %v",
 					e.Seq, total, err)
 				return
 			}
@@ -511,14 +511,14 @@ func (eng *Engine) replayUnrouted() {
 		}
 		mark = pending[len(pending)-1].Seq
 		if err := eng.storage.EnqueueRouted(groups, mark); err != nil {
-			log.Printf("notify: replay stopped after %d events: %v", total, err)
+			logs.Warnf("notify: replay stopped after %d events: %v", total, err)
 			return
 		}
 		total += len(pending)
 	}
 
 	if total > 0 {
-		log.Printf("notify: replayed %d events that were journalled but not routed", total)
+		logs.Infof("notify: replayed %d events that were journalled but not routed", total)
 		if eng.dispatcher != nil {
 			eng.dispatcher.Wake()
 		}

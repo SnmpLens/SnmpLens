@@ -1,0 +1,523 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)" />
+<meta name="theme-color" content="#1e1e1e" media="(prefers-color-scheme: dark)" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Install a SnmpLens server on Linux or Docker</title>
+<meta name="description" content="Run a SnmpLens server with systemd or Docker, with SQLite or PostgreSQL: ports, certificate, connecting a window, backup, updates and every setting." />
+<meta name="robots" content="max-image-preview:large" />
+<link rel="canonical" href="https://snmplens.com/server-install.html" />
+<link rel="icon" type="image/png" sizes="48x48" href="assets/img/favicon-48.png" />
+<link rel="icon" type="image/png" sizes="192x192" href="assets/img/favicon-192.png" />
+<link rel="apple-touch-icon" sizes="180x180" href="assets/img/apple-touch-icon.png" />
+
+<meta property="og:type" content="article" />
+<meta property="og:site_name" content="SnmpLens" />
+<meta property="og:locale" content="en_GB" />
+<meta property="og:title" content="Install a SnmpLens server on Linux or Docker" />
+<meta property="og:description" content="Run a SnmpLens server with systemd or Docker, with SQLite or PostgreSQL: ports, certificate, connecting a window, backup, updates and every setting." />
+<meta property="og:url" content="https://snmplens.com/server-install.html" />
+<meta property="og:image" content="https://snmplens.com/assets/img/og-card-docs.png" />
+<meta property="og:image:width" content="1200" />
+<meta property="og:image:height" content="630" />
+<meta property="og:image:alt" content="The SnmpLens MIB editor with a vendor MIB open, syntax highlighted and its diagnostics listed." />
+<meta name="twitter:card" content="summary_large_image" />
+<meta name="twitter:title" content="Install a SnmpLens server on Linux or Docker" />
+<meta name="twitter:description" content="Run a SnmpLens server with systemd or Docker, with SQLite or PostgreSQL: ports, certificate, connecting a window, backup, updates and every setting." />
+<meta name="twitter:image" content="https://snmplens.com/assets/img/og-card-docs.png" />
+<meta name="twitter:image:alt" content="The SnmpLens MIB editor with a vendor MIB open, syntax highlighted and its diagnostics listed." />
+<link rel="sitemap" type="application/xml" href="https://snmplens.com/sitemap.xml" />
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=Nunito:wght@600;700;800&display=swap" rel="stylesheet" />
+<script>
+/* Stamp the chosen theme on <html> BEFORE the stylesheet is parsed.
+   Synchronous and inline on purpose: anything deferred paints one theme and
+   then corrects it, which is the flash this exists to prevent. Absent or
+   unreadable storage means "follow the system", which is the default the
+   stylesheet already implements — so this does nothing at all for most
+   readers, and that is the correct amount. */
+try {
+  var t = localStorage.getItem('snmplens-theme');
+  if (t === 'light' || t === 'dark') document.documentElement.setAttribute('data-theme', t);
+} catch (e) {}
+</script>
+<link rel="stylesheet" href="assets/site.css" />
+
+<script type="application/ld+json">
+{
+ "@context": "https://schema.org",
+ "@graph": [
+  {
+   "@type": "TechArticle",
+   "@id": "https://snmplens.com/server-install.html#article",
+   "headline": "Install a SnmpLens server",
+   "description": "Run a SnmpLens server with systemd or Docker, with SQLite or PostgreSQL: ports, certificate, connecting a window, backup, updates and every setting.",
+   "url": "https://snmplens.com/server-install.html",
+   "inLanguage": "en",
+   "isPartOf": {
+    "@id": "https://snmplens.com/documentation.html#docs"
+   },
+   "author": {
+    "@type": "Person",
+    "name": "Geoffrey Lecoq"
+   },
+   "about": {
+    "@id": "https://snmplens.com/#app"
+   },
+   "image": "https://snmplens.com/assets/img/og-card-docs.png"
+  },
+  {
+   "@type": "BreadcrumbList",
+   "itemListElement": [
+    {
+     "@type": "ListItem",
+     "position": 1,
+     "name": "SnmpLens",
+     "item": "https://snmplens.com/"
+    },
+    {
+     "@type": "ListItem",
+     "position": 2,
+     "name": "Documentation",
+     "item": "https://snmplens.com/documentation.html"
+    },
+    {
+     "@type": "ListItem",
+     "position": 3,
+     "name": "Install a SnmpLens server",
+     "item": "https://snmplens.com/server-install.html"
+    }
+   ]
+  }
+ ]
+}
+</script>
+
+</head>
+<body>
+
+<a class="skip-link" href="#main">Skip to content</a>
+
+<header class="site-header">
+  <div class="wrap">
+    <a class="brand" href="./"><img src="assets/img/favicon-48.png" alt="" width="26" height="26" />SnmpLens</a>
+    <nav class="nav" aria-label="Main">
+      <a href="documentation.html" aria-current="page">Documentation</a>
+      <a href="download.html">Download</a>
+      <a href="demo.html">Demo</a>
+      <a href="comparison.html" class="hide-sm">Comparison</a>
+      <a href="changelog.html" class="hide-sm">Changelog</a>
+      <a href="contributing.html" class="hide-sm">Contributing</a>
+      <a class="gh" href="https://github.com/SnmpLens/SnmpLens">
+        <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27s1.36.09 2 .27c1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8Z"/></svg>
+        GitHub
+      </a>
+      <div data-theme-toggle hidden></div>
+    </nav>
+  </div>
+</header>
+
+<main id="main" class="wrap docs">
+
+  <nav class="toc" aria-label="Documentation">
+    <details>
+      <summary>Documentation</summary>
+      <div class="toc-list">
+        <a href="documentation.html">Overview</a>
+
+        <strong>Start</strong>
+        <a href="getting-started.html">Getting started</a>
+
+        <strong>Reading devices</strong>
+        <a href="snmp-operations.html">Operations and versions</a>
+        <a href="targets-and-credentials.html">Targets and credentials</a>
+        <a href="snmp-tables.html">SNMP tables</a>
+
+        <strong>MIBs</strong>
+        <a href="mib-library.html">Managing MIBs</a>
+        <a href="mib-editor.html">Diagnostics and editor</a>
+
+        <strong>Watching</strong>
+        <a href="snmp-trap-receiver.html">Traps and informs</a>
+        <a href="snmp-monitoring.html">Monitoring</a>
+        <a href="snmp-dashboards.html">Dashboards and presets</a>
+
+        <strong>Alerting</strong>
+        <a href="snmp-alerting.html">Events and alerts</a>
+
+        <strong>Simulator</strong>
+        <a href="snmp-simulator.html">Simulated devices</a>
+
+        <strong>AI agents</strong>
+        <a href="ai-agent.html">Agents and the Assistant</a>
+
+        <strong>A team's server</strong>
+        <a href="team-server.html">How it works</a>
+        <a href="server-install.html" aria-current="page">Install a server</a>
+        <a class="sub" href="#try">Try it in a minute</a>
+        <a class="sub" href="#needs">Before you install</a>
+        <a class="sub" href="#linux">On Linux, as a service</a>
+        <a class="sub" href="#docker">With Docker</a>
+        <a class="sub" href="#connect">Connect a window</a>
+        <a class="sub" href="#certificate">Its certificate</a>
+        <a class="sub" href="#postgresql">With PostgreSQL</a>
+        <a class="sub" href="#backup">Back it up</a>
+        <a class="sub" href="#update">Update it</a>
+        <a class="sub" href="#key">The key of the identifiers</a>
+        <a class="sub" href="#variables">Every setting</a>
+        <a class="sub" href="#source">From source</a>
+        <a href="server-sign-in.html">Accounts and sign-in</a>
+        <a href="server-security.html">Security</a>
+        <a href="server-log.html">Log and record</a>
+
+        <strong>Network and reference</strong>
+        <a href="network-discovery.html">Discovery and maps</a>
+        <a href="settings-and-files.html">Settings, files and privacy</a>
+        <a href="troubleshooting.html">Troubleshooting</a>
+
+        <strong>Guides</strong>
+        <a href="snmpv3-errors.html">SNMPv3 errors</a>
+        <a href="snmp-traps-not-received.html">Traps not received</a>
+        <a href="mib-not-loading.html">Why a MIB will not load</a>
+        <a href="cisco-mac-table-snmp.html">A Cisco MAC table over SNMP</a>
+        <a href="snmp-counter-wrap.html">Counter wraps</a>
+      </div>
+    </details>
+  </nav>
+
+  <div class="doc-body">
+
+    <p class="eyebrow"><a href="documentation.html">Documentation</a> · A team's server</p>
+    <h1 style="margin-bottom:0.35em">Install a SnmpLens server</h1>
+    <p class="lede">One command on Linux, or Docker Compose with PostgreSQL. Then connect the windows of your team to it.</p>
+
+    <div class="note">
+      <p style="margin:0">
+        <strong>Coming with the next release.</strong> No published version has the server yet.
+        Until then it is <a href="server-install.html#source">built from source</a>.
+      </p>
+    </div>
+
+    <hr />
+
+    <section id="try">
+      <h2>Try it in a minute</h2>
+      <p>In a terminal, on any Linux computer that has SnmpLens:</p>
+<pre><code>snmplens server --demo</code></pre>
+      <p>
+        It starts a server with simulated devices, makes the account <code>admin</code> and says
+        its password once. Then, in the window of SnmpLens: <strong>Settings → Server</strong>,
+        address <code>localhost</code>, <strong>Connect</strong>. <kbd>Ctrl</kbd>+<kbd>C</kbd>
+        stops it.
+      </p>
+    </section>
+
+    <hr />
+
+    <section id="needs">
+      <h2>Before you install</h2>
+      <ul>
+        <li><strong>A computer that stays on</strong> and reaches the devices over SNMP. A small one will do: a server nobody uses yet takes about 40 MB of memory, and each sign-in 64 MB for a moment. What grows is the disk.</li>
+        <li><strong>Disk</strong>: about 100 bytes a reading. A thousand readings a minute make 4 GB a month. Readings older than 30 days are deleted unless you say otherwise.</li>
+      </ul>
+      <div class="table-scroll">
+        <table>
+          <thead><tr><th>Port</th><th>For</th><th>Open it to</th></tr></thead>
+          <tbody>
+            <tr><td>7161/tcp</td><td>Windows and AI agents, TLS 1.3</td><td>The people of the team</td></tr>
+            <tr><td>162/udp</td><td>Traps from the devices</td><td>The devices</td></tr>
+            <tr><td>161/udp, outgoing</td><td>SNMP to the devices</td><td></td></tr>
+            <tr><td>636 or 389/tcp, outgoing</td><td>A directory, if you use one</td><td></td></tr>
+            <tr><td>443/tcp, outgoing</td><td>The sign-in provider, if you use one</td><td></td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <hr />
+
+    <section id="linux">
+      <h2>On Linux, as a service</h2>
+      <p>
+        With the <code>.deb</code> or the <code>.rpm</code> of SnmpLens installed, or the program
+        of <code>SnmpLens-linux-amd64-server.tar.gz</code> (<code>arm64</code> as well) put in
+        <code>/usr/local/bin</code>. The archive holds the server alone, one file that needs no
+        desktop and nothing else installed.
+      </p>
+<pre><code>sudo snmplens server install</code></pre>
+      <p class="muted small">
+        On Red Hat and its like, <code>sudo</code> does not look in <code>/usr/local/bin</code>:
+        write <code>sudo /usr/local/bin/snmplens</code>.
+      </p>
+      <p>
+        It makes a systemd service under an account of its own, <code>snmplens-server</code>, says
+        the password of <code>admin</code> <strong>once</strong>, and the fingerprint of its
+        certificate. Everything it keeps is in <code>/var/lib/snmplens-server</code>. For another
+        port, add <code>--listen :8443</code>.
+      </p>
+<pre><code>sudo snmplens server check                 # does it answer, until when is its certificate good
+systemctl status snmplens-server
+journalctl -u snmplens-server -f           # its log
+sudo snmplens server user add bob --role operator
+sudo snmplens server --help                # every command</code></pre>
+      <p>
+        <strong>Settings</strong> go in <code>/etc/snmplens/server.env</code>, one
+        <a href="#variables">variable</a> a line, and are read at
+        <code>systemctl restart snmplens-server</code>. An update leaves that file alone.
+      </p>
+      <p>
+        <strong>To remove it</strong>: <code>sudo snmplens server uninstall</code> keeps the data;
+        <code>--purge</code> deletes it too.
+      </p>
+    </section>
+
+    <hr />
+
+    <section id="docker">
+      <h2>With Docker</h2>
+      <p>
+        No image is published yet: Compose builds it from the repository. The image holds the
+        server alone, with no shell, runs as an ordinary account and writes in <code>/data</code>
+        only.
+      </p>
+<pre><code>git clone https://github.com/SnmpLens/SnmpLens &amp;&amp; cd SnmpLens/build/docker
+mkdir -m 700 secrets
+openssl rand -base64 32 &gt; secrets/key                 # what the identifiers are sealed with
+openssl rand -hex 24 &gt; secrets/database_password
+openssl rand -base64 18 &gt; secrets/admin_password      # the password of admin
+openssl rand -base64 24 &gt; secrets/backup_passphrase
+chmod 444 secrets/*
+docker compose up -d
+docker compose exec server snmplens server fingerprint</code></pre>
+      <p>
+        That is the server with PostgreSQL. The commands are the same as elsewhere, after
+        <code>docker compose exec server</code>.
+      </p>
+      <div class="note note-warn">
+        <p style="margin:0">
+          <strong>Keep a copy of <code>secrets/key</code> elsewhere.</strong> Without it, and
+          without a backup, the SNMP identifiers in the database are lost.
+        </p>
+      </div>
+      <ul>
+        <li><strong>Traps</strong> keep the address of the device that sent them, over IPv4, and over IPv6 with Docker 27 or later.</li>
+        <li><strong>MAC addresses and Wake-on-LAN</strong> do not cross the network of a container. They need <code>network_mode: host</code>.</li>
+        <li><strong>The health check</strong> of the image is <code>server check</code>. It stays green when the database is away: the server goes on, and restarting it would change nothing.</li>
+        <li><strong>Programs run by alerts</strong> go in <code>/etc/snmplens/programs</code>, mounted read only. The image has no shell for scripts; <code>compose.yaml</code> says how to add one.</li>
+      </ul>
+    </section>
+
+    <hr />
+
+    <section id="connect">
+      <h2>Connect a window</h2>
+      <ol>
+        <li>Open <strong>Settings → Server</strong>, type the address of the server and press <strong>Connect</strong>.</li>
+        <li><strong>Compare the fingerprint</strong> the window shows with the one the server said when it was installed, or says again with <code>sudo snmplens server fingerprint</code>. This is done once per computer, and not at all with a certificate from an authority the computer knows.</li>
+        <li>Sign in. Whoever was given a password by somebody else chooses their own the first time.</li>
+      </ol>
+      <p>
+        SnmpLens then starts again on the server. <strong>Leave…</strong>, on the same page, goes
+        back to what your computer has. Make the accounts of the others in <strong>Settings →
+        Server → Accounts</strong>, or let them come from your
+        <a href="server-sign-in.html">directory or provider</a>.
+      </p>
+    </section>
+
+    <hr />
+
+    <section id="certificate">
+      <h2>Its certificate</h2>
+      <p>
+        The server makes a certificate at its first start, good for ten years, which each window
+        compares once. To use one of an authority, put it in the place of
+        <code>server.crt</code> and <code>server.key</code> in its directory, or name the two
+        files in <code>SNMPLENS_CERTIFICATE_FILE</code> and
+        <code>SNMPLENS_CERTIFICATE_KEY_FILE</code>. The server reads a renewed one without a
+        restart, and warns in its log during the last fourteen days of one that was not renewed.
+      </p>
+    </section>
+
+    <hr />
+
+    <section id="postgresql">
+      <h2>With PostgreSQL</h2>
+      <p>
+        SQLite, in a file, is what a new server uses, and is enough for a small team. Choose
+        PostgreSQL when you already run one, or to keep the readings of thousands of ports for
+        years.
+      </p>
+<pre><code>sudo systemctl stop snmplens-server
+sudo snmplens server database use postgres://snmplens@db.example.com/snmplens
+sudo systemctl start snmplens-server
+sudo snmplens server database              # which one it works from, and what its tables went through</code></pre>
+      <p>
+        The password is asked for. Everything is copied, and the database it came from is kept. <code>database use file</code>
+        goes back the same way. The link is in TLS and the certificate is checked, unless the
+        address says otherwise.
+      </p>
+    </section>
+
+    <hr />
+
+    <section id="backup">
+      <h2>Back it up</h2>
+<pre><code>sudo snmplens server backup /srv/backups/snmplens-2027-01-15.backup
+
+# on a computer that has no server yet
+sudo snmplens server install --restore snmplens-2027-01-15.backup</code></pre>
+      <p>
+        One file, made while the server runs, with everything from one instant: accounts,
+        identifiers, readings, MIBs, the key and the certificate, sealed under a passphrase. It
+        comes back in SQLite or in PostgreSQL, whichever it came from.
+        <code>--without-readings</code> makes a much smaller one. A file that is there is never
+        written over, so give each its own name.
+      </p>
+      <p>
+        <strong>The passphrase is made and said once</strong>, on the terminal. For a scheduled
+        task, choose one and put it in a file that <code>SNMPLENS_BACKUP_PASSPHRASE_FILE</code>
+        names. Without it, nothing opens the backup.
+      </p>
+      <p>With Docker, the head of <code>compose.yaml</code> has the two commands.</p>
+    </section>
+
+    <hr />
+
+    <section id="update">
+      <h2>Update it</h2>
+      <p>
+        Back it up, install the new version, and it starts again: the <code>.deb</code> and the
+        <code>.rpm</code> do that by themselves; with the archive, replace the program and run
+        <code>sudo snmplens server install</code> again; with Docker,
+        <code>git pull &amp;&amp; docker compose up -d --build</code>. The tables of the database
+        are brought up to date at the start, from any earlier version. A database of a
+        <em>later</em> version is refused, so going back takes the backup.
+      </p>
+    </section>
+
+    <hr />
+
+    <section id="key">
+      <h2>The key of the identifiers</h2>
+      <p>
+        Communities and passphrases are sealed in the database with a key that is not in it. By
+        default it is <code>secrets.key</code>, in the directory of the server. Two commands make
+        a stolen disk worth less, or change the key:
+      </p>
+<pre><code>sudo snmplens server key seal      # kept by systemd, sealed with the TPM when there is one
+sudo snmplens server key change    # a new key, everything sealed again (server stopped)</code></pre>
+      <div class="note note-warn">
+        <p style="margin:0">
+          <strong>A TPM that is replaced or reset no longer opens the key</strong>, and the server
+          does not start. Keep a backup: <code>server key restore FILE</code> takes the key out of
+          it and leaves the rest as it is.
+        </p>
+      </div>
+    </section>
+
+    <hr />
+
+    <section id="variables">
+      <h2>Every setting</h2>
+      <p>
+        Each is a variable, or a flag of <code>snmplens server</code>, which comes first. A secret
+        is always the path of a file.
+      </p>
+      <div class="table-scroll">
+        <table>
+          <thead><tr><th>Variable</th><th>What it is</th></tr></thead>
+          <tbody>
+            <tr><td><code>SNMPLENS_LISTEN</code></td><td>Where windows connect: <code>:7161</code></td></tr>
+            <tr><td><code>SNMPLENS_DATA_DIR</code></td><td>Where it keeps everything</td></tr>
+            <tr><td><code>SNMPLENS_DATABASE</code></td><td>Address of a PostgreSQL database</td></tr>
+            <tr><td><code>SNMPLENS_DATABASE_PASSWORD_FILE</code></td><td>File with its password</td></tr>
+            <tr><td><code>SNMPLENS_KEY_FILE</code></td><td>File with the key of the identifiers</td></tr>
+            <tr><td><code>SNMPLENS_CERTIFICATE_FILE</code>, <code>…_CERTIFICATE_KEY_FILE</code></td><td>Its certificate, with those between it and its authority, and the key</td></tr>
+            <tr><td><code>SNMPLENS_ADMIN_PASSWORD_FILE</code></td><td>File with the password of the first account</td></tr>
+            <tr><td><code>SNMPLENS_BACKUP_PASSPHRASE_FILE</code></td><td>File with the passphrase of the backups</td></tr>
+            <tr><td><code>SNMPLENS_LOG_LEVEL</code>, <code>SNMPLENS_LOG_FORMAT</code></td><td>How much it says, and how: see <a href="server-log.html">The log and the record</a></td></tr>
+            <tr><td><code>SNMPLENS_SYSLOG</code>, <code>…_SYSLOG_CA_FILE</code>, <code>…_SYSLOG_CERTIFICATE_FILE</code>, <code>…_SYSLOG_CERTIFICATE_KEY_FILE</code></td><td>A syslog collector it sends that to</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p>A name that is misspelt is said when the server starts.</p>
+    </section>
+
+    <hr />
+
+    <section id="source" data-toc="From source">
+      <h2>Before the next release: from source</h2>
+      <p>With <a href="https://go.dev/dl/">Go</a> installed, and nothing else:</p>
+<pre><code>git clone https://github.com/SnmpLens/SnmpLens &amp;&amp; cd SnmpLens
+CGO_ENABLED=0 go build -tags serveronly -o snmplens .
+sudo install -m 755 snmplens /usr/local/bin/snmplens</code></pre>
+      <p>
+        The window has to be built from the same source: see
+        <a href="download.html">Build it yourself</a>.
+      </p>
+    </section>
+
+    <hr />
+
+    <nav class="doc-pager" aria-label="Documentation pages">
+      <a class="prev" href="team-server.html"><span>Previous</span>How it works</a>
+      <a class="next" href="server-sign-in.html"><span>Next</span>Accounts and sign-in</a>
+    </nav>
+
+    <hr />
+
+    <p class="muted">
+      Something missing or wrong here?
+      <a href="https://github.com/SnmpLens/SnmpLens/issues/new">Open an issue</a> — the
+      documentation is part of the repository and takes patches like anything else.
+    </p>
+
+  </div>
+</main>
+
+<footer class="site-footer">
+  <div class="wrap">
+    <div class="footer-grid">
+      <div>
+        <a class="brand" href="./" style="margin-bottom:0.6rem"><img src="assets/img/favicon-48.png" alt="" width="26" height="26" />SnmpLens</a>
+        <p class="muted small" style="max-width:34ch">A desktop SNMP MIB browser, editor and alert router. MIT licensed, built in the open.</p>
+      </div>
+      <div>
+        <h2>Project</h2>
+        <ul>
+          <li><a href="documentation.html">Documentation</a></li>
+          <li><a href="download.html">Download</a></li>
+          <li><a href="changelog.html">Changelog</a></li>
+        </ul>
+      </div>
+      <div>
+        <h2>Contribute</h2>
+        <ul>
+          <li><a href="contributing.html">Contributing guide</a></li>
+          <li><a href="security.html">Security policy</a></li>
+          <li><a href="code-signing.html">Code signing policy</a></li>
+          <li><a href="https://github.com/SnmpLens/SnmpLens/issues">Issue tracker</a></li>
+        </ul>
+      </div>
+      <div>
+        <h2>Source</h2>
+        <ul>
+          <li><a href="https://github.com/SnmpLens/SnmpLens">Repository</a></li>
+          <li><a href="https://github.com/SnmpLens/SnmpLens/releases">Releases</a></li>
+          <li><a href="https://github.com/SnmpLens/SnmpLens/blob/main/LICENSE">MIT licence</a></li>
+        </ul>
+      </div>
+    </div>
+    <div class="colophon">
+      <p>© 2026 Geoffrey Lecoq · Released under the MIT licence.</p>
+      <p>Built with <a href="https://wails.io/">Wails</a>, <a href="https://go.dev/">Go</a> and <a href="https://svelte.dev/">Svelte</a>.</p>
+    </div>
+  </div>
+</footer>
+
+<script src="assets/site.js" defer></script>
+</body>
+</html>

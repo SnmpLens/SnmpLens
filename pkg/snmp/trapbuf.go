@@ -2,12 +2,13 @@ package snmp
 
 import (
 	"fmt"
-	"log"
 	"net"
 	"reflect"
 	"runtime"
 	"sync/atomic"
 	"unsafe"
+
+	"SnmpLens/pkg/logs"
 
 	"github.com/gosnmp/gosnmp"
 )
@@ -45,12 +46,12 @@ const TrapReadBuffer = 8 << 20
 func raiseTrapReadBuffer(tl *gosnmp.TrapListener, size int) {
 	conn, err := trapSocket(tl)
 	if err != nil {
-		log.Printf("trap listener: could not reach the socket to enlarge its read buffer (%v); "+
+		logs.Warnf("trap listener: could not reach the socket to enlarge its read buffer (%v); "+
 			"continuing with the system default", err)
 		return
 	}
 	if err := conn.SetReadBuffer(size); err != nil {
-		log.Printf("trap listener: the system refused a %d-byte read buffer (%v); "+
+		logs.Warnf("trap listener: the system refused a %d-byte read buffer (%v); "+
 			"continuing with the default", size, err)
 		return
 	}
@@ -63,7 +64,7 @@ func raiseTrapReadBuffer(tl *gosnmp.TrapListener, size int) {
 		return
 	}
 	if notice := cappedBufferNotice(size, got, runtime.GOOS); notice != "" && !cappedSaid.Swap(true) {
-		log.Print(notice)
+		logs.Warnf("%s", notice)
 	}
 }
 

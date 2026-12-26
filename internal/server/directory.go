@@ -7,7 +7,6 @@ import (
 	"encoding/pem"
 	"errors"
 	"fmt"
-	"log"
 	"reflect"
 	"strings"
 	"sync"
@@ -17,6 +16,7 @@ import (
 	"SnmpLens/internal/team"
 	"SnmpLens/pkg/authority"
 	"SnmpLens/pkg/directory"
+	"SnmpLens/pkg/logs"
 )
 
 // company is the directory this server asks who people are, when it has one
@@ -79,13 +79,13 @@ func (s *Server) openDirectory(ctx context.Context, d accounts.Directory) (*dire
 	defer c.mu.Unlock()
 	if err != nil {
 		if c.is.why == "" {
-			log.Printf("server: the directory cannot be asked: %v", err)
+			logs.Warnf("server: the directory cannot be asked: %v", err)
 		}
 		c.is.failed, c.is.why = time.Now(), err.Error()
 		return nil, fmt.Errorf("%w: %w", errNoDirectory, err)
 	}
 	if c.is.why != "" {
-		log.Printf("server: the directory answers again: %s", at.Address)
+		logs.Infof("server: the directory answers again: %s", at.Address)
 	}
 	c.is = state{asked: time.Now(), by: at.Address}
 	return at, nil
@@ -219,7 +219,7 @@ func (s *Server) follows() {
 		case <-s.company.look:
 		}
 		if err := s.follow(); err != nil {
-			log.Printf("server: those who came in by the directory cannot be looked up: %v", err)
+			logs.Warnf("server: those who came in by the directory cannot be looked up: %v", err)
 		}
 		t.Reset(followEvery)
 	}
@@ -275,7 +275,7 @@ func (s *Server) follow() error {
 		if there.Gone(err) {
 			return s.withoutDirectory(here[i:], now, err)
 		}
-		log.Printf("server: %s cannot be looked up in the directory: %v", a.Name, err)
+		logs.Warnf("server: %s cannot be looked up in the directory: %v", a.Name, err)
 		if err := s.withoutDirectory(here[i:i+1], now, err); err != nil {
 			return err
 		}

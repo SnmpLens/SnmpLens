@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
-	"log"
 	"path/filepath"
 
 	"SnmpLens/internal/engine"
@@ -14,6 +13,7 @@ import (
 	"SnmpLens/pkg/database"
 	"SnmpLens/pkg/datadir"
 	"SnmpLens/pkg/dirlock"
+	"SnmpLens/pkg/logs"
 	"SnmpLens/pkg/mib"
 	"SnmpLens/pkg/portmap"
 	"SnmpLens/pkg/secrets"
@@ -77,14 +77,14 @@ func New(opts Options) (*App, *Lifecycle) {
 	if dir == "" {
 		var err error
 		if dir, err = datadir.Default(); err != nil {
-			log.Printf("WARNING: no configuration directory: %v", err)
+			logs.Warnf("no configuration directory: %v", err)
 		}
 	}
 	svcCfg, serves := service.Defaults(), opts.Database != nil
 	if !serves {
 		var err error
 		if svcCfg, err = service.Load(dir); err != nil {
-			log.Printf("WARNING: could not read %s, using defaults: %v", service.Path(dir), err)
+			logs.Warnf("could not read %s, using defaults: %v", service.Path(dir), err)
 		}
 	}
 

@@ -2,10 +2,10 @@ package app
 
 import (
 	"context"
-	"log"
 	goruntime "runtime"
 	"sync"
 
+	"SnmpLens/pkg/logs"
 	"SnmpLens/pkg/portal"
 )
 
@@ -83,12 +83,12 @@ func (a *App) followDesktopAppearance() {
 		if err != nil {
 			// No portal is a desktop that publishes no preference: GTK keeps
 			// its theme, which is what happened before.
-			log.Printf("appearance: %v; the window keeps GTK's theme", err)
+			logs.Warnf("appearance: %v; the window keeps GTK's theme", err)
 			return
 		}
 		a.desktopColorScheme(scheme)
 		if err := portal.WatchColorScheme(ctx, a.desktopColorScheme); err != nil {
-			log.Printf("appearance: %v; a change of the desktop's theme needs a restart", err)
+			logs.Warnf("appearance: %v; a change of the desktop's theme needs a restart", err)
 		}
 	}()
 }

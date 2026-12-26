@@ -4,7 +4,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"log"
 	"reflect"
 	"regexp"
 	"slices"
@@ -13,6 +12,7 @@ import (
 
 	"SnmpLens/pkg/database"
 	"SnmpLens/pkg/directory"
+	"SnmpLens/pkg/logs"
 	"SnmpLens/pkg/secrets"
 )
 
@@ -146,7 +146,7 @@ func directoryIn(v database.Values) (d Directory, err error) {
 		return d, err
 	}
 	if err := errors.Join(json.Unmarshal([]byte(text), &d), d.check()); err != nil {
-		log.Printf("accounts: what is kept of the directory cannot be read, and nobody comes in by it: %v", err)
+		logs.Warnf("accounts: what is kept of the directory cannot be read, and nobody comes in by it: %v", err)
 		return Directory{}, nil
 	}
 	return d, nil

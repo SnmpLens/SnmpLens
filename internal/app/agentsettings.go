@@ -3,7 +3,6 @@ package app
 import (
 	"context"
 	"encoding/json"
-	"log"
 	"os"
 	"runtime"
 	"slices"
@@ -12,6 +11,7 @@ import (
 	"SnmpLens/internal/agent"
 	"SnmpLens/internal/agentcli"
 	"SnmpLens/pkg/flatpak"
+	"SnmpLens/pkg/logs"
 )
 
 // Settings > Agent, for the window drawn without the webview: whether an AI
@@ -168,7 +168,7 @@ func (a *App) dropGrantsOf(dir string, docs documents) {
 		return
 	}
 	if _, err := agent.Change(dir, func(acc *agent.Access) { acc.Targets = slices.DeleteFunc(acc.Targets, gone) }); err != nil {
-		log.Printf("agent: the targets removed could not be taken back: %v", err)
+		logs.Warnf("agent: the targets removed could not be taken back: %v", err)
 	}
 }
 

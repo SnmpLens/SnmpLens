@@ -14,6 +14,7 @@ import (
 	"SnmpLens/internal/remote"
 	"SnmpLens/internal/team"
 	"SnmpLens/pkg/database"
+	"SnmpLens/pkg/logs"
 	"SnmpLens/pkg/mib"
 	"SnmpLens/pkg/network"
 	"SnmpLens/pkg/secrets"
@@ -185,7 +186,7 @@ func (a *App) startup(ctx context.Context, desk Desktop) {
 	}
 
 	// 2. The MIB service, and the folder the core modules load from
-	log.Printf("Setting MIB search path to: %s", a.mibDir())
+	logs.Debugf("Setting MIB search path to: %s", a.mibDir())
 	mib.InitPath(a.mibDir())
 	a.mibService = mib.NewService(a.mibDir())
 
@@ -194,12 +195,12 @@ func (a *App) startup(ctx context.Context, desk Desktop) {
 	// shares it — two stores over one file would each write the whole of it.
 	if a.secrets == nil {
 		if store, err := secrets.Open(a.dataDir); err != nil {
-			log.Printf("WARNING: secret storage unavailable, stored credentials cannot be read: %v", err)
+			logs.Errorf("secret storage unavailable, stored credentials cannot be read: %v", err)
 		} else {
 			a.secrets = store
 		}
 	}
-	log.Printf("Secret storage backend: %s", a.SecretsBackend())
+	logs.Debugf("Secret storage backend: %s", a.SecretsBackend())
 
 	// The simulated devices are read, and those set to start with the
 	// application are started — after the secret store, which holds their
@@ -226,9 +227,9 @@ func (a *App) startup(ctx context.Context, desk Desktop) {
 	failed := mib.LoadCore(coreMibs...)
 	for _, mibName := range coreMibs {
 		if err, bad := failed[mibName]; bad {
-			log.Printf("ERROR: Failed to load core MIB '%s': %v.", mibName, err)
+			logs.Errorf("Failed to load core MIB '%s': %v.", mibName, err)
 		} else {
-			log.Printf("Successfully loaded core MIB: %s", mibName)
+			logs.Debugf("Successfully loaded core MIB: %s", mibName)
 		}
 	}
 
@@ -272,7 +273,7 @@ func (w windowEmitter) Emit(name string, data ...interface{}) { w.a.emit(name, d
 func (a *App) ensureStandardMibs() {
 	mibFiles, err := bundledDir(a.mibs, "mibs")
 	if err != nil {
-		log.Printf("ERROR: Failed to read embedded mibs directory: %v", err)
+		logs.Errorf("Failed to read embedded mibs directory: %v", err)
 		return
 	}
 
@@ -290,18 +291,18 @@ func (a *App) ensureStandardMibs() {
 		// An fs.FS always uses forward slashes, even on Windows — never filepath.Join here.
 		content, err := bundledFile(a.mibs, "mibs/"+fileName)
 		if err != nil {
-			log.Printf("Warning: Failed to read embedded MIB file %s: %v", fileName, err)
+			logs.Warnf("Failed to read embedded MIB file %s: %v", fileName, err)
 			continue
 		}
 		if err := os.WriteFile(destPath, content, 0644); err != nil {
-			log.Printf("Warning: Failed to write standard MIB file %s: %v", fileName, err)
+			logs.Warnf("Failed to write standard MIB file %s: %v", fileName, err)
 			continue
 		}
 		extracted = append(extracted, fileName)
 	}
 
 	if len(extracted) > 0 {
-		log.Printf("Extracted %d standard MIB(s) to %s: %v", len(extracted), a.mibDir(), extracted)
+		logs.Infof("Extracted %d standard MIB(s) to %s: %v", len(extracted), a.mibDir(), extracted)
 	}
 }
 
@@ -322,7 +323,7 @@ func (a *App) LoadEnabledMibs(enabledFiles []string) ([]*mib.Node, error) {
 	// Same rule as LoadMibsWithDiagnostics: the store returns everything when
 	// nothing has been chosen, so an empty list is a deliberate "none".
 	if len(enabledFiles) == 0 {
-		log.Println("Every MIB is disabled; loading none")
+		logs.Debugf("Every MIB is disabled; loading none")
 		return []*mib.Node{}, nil
 	}
 	return a.mibService.LoadSpecific(enabledFiles)
@@ -338,7 +339,7 @@ func (a *App) LoadMibsWithDiagnostics(enabledFiles []string) mib.MibLoadResponse
 	// "load everything" turned Disable All into the maximal tree — the exact
 	// opposite of what was asked.
 	if len(enabledFiles) == 0 {
-		log.Println("Every MIB is disabled; loading none")
+		logs.Debugf("Every MIB is disabled; loading none")
 	}
 	response := a.mibService.LoadWithDiagnostics(enabledFiles)
 	a.mibStatuses.rememberLoads(response.Diagnostics)
@@ -510,7 +511,7 @@ func (a *App) GetAppVersion() string {
 func (a *App) CheckForUpdate() updater.UpdateInfo {
 	info, err := a.updater.CheckForUpdate()
 	if err != nil {
-		log.Printf("Update check failed: %v", err)
+		logs.Warnf("Update check failed: %v", err)
 	}
 	return withCheckError(info, err)
 }
@@ -555,7 +556,7 @@ func (a *App) shutdown() {
 		a.sim.fleet.StopAll()
 	}
 	if err := a.files.settleAll(); err != nil {
-		log.Printf("WARNING: not everything was kept: %v", err)
+		logs.Warnf("not everything was kept: %v", err)
 	}
 	a.stopAppearance()
 	a.tray.Stop()

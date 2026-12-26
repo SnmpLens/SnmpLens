@@ -3,13 +3,14 @@ package mib
 import (
 	"context"
 	"fmt"
-	"log"
 	"os"
 	"sort"
 	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
+
+	"SnmpLens/pkg/logs"
 )
 
 // Node represents a node in the MIB tree.
@@ -50,7 +51,7 @@ func NewService(mibPath string) *Service {
 
 // LoadAll loads all MIBs from the service's path and returns the full tree.
 func (s *Service) LoadAll() ([]*Node, error) {
-	log.Println("Loading all MIBs from:", s.path)
+	logs.Debugf("Loading all MIBs from: %s", s.path)
 
 	// The same list the UI offers, rather than a second opinion about what a
 	// MIB file looks like. This used to require a .mib or .txt suffix, which
@@ -108,7 +109,7 @@ func LoadCore(names ...string) map[string]error {
 
 // LoadSpecific loads only the specified MIB files from the service's path.
 func (s *Service) LoadSpecific(fileNames []string) ([]*Node, error) {
-	log.Printf("Loading %d specific MIBs from: %s", len(fileNames), s.path)
+	logs.Debugf("Loading %d specific MIBs from: %s", len(fileNames), s.path)
 	return s.LoadWithDiagnostics(fileNames).Tree, nil
 }
 
@@ -154,7 +155,7 @@ type MibLoadResponse struct {
 func (s *Service) LoadWithDiagnostics(fileNames []string) MibLoadResponse {
 	loadMu.Lock()
 	defer loadMu.Unlock()
-	log.Printf("Loading %d MIBs with diagnostics from: %s", len(fileNames), s.path)
+	logs.Debugf("Loading %d MIBs with diagnostics from: %s", len(fileNames), s.path)
 
 	w, results := s.loadFiles(fileNames)
 	current.Store(w)

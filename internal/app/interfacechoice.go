@@ -3,7 +3,6 @@ package app
 import (
 	"errors"
 	"fmt"
-	"log"
 	"net/url"
 	"os"
 	"os/exec"
@@ -16,6 +15,7 @@ import (
 
 	"SnmpLens/internal/windowpref"
 	"SnmpLens/pkg/flatpak"
+	"SnmpLens/pkg/logs"
 	"SnmpLens/pkg/updater"
 )
 
@@ -202,7 +202,7 @@ func (a *App) awaitHandOver(patience time.Duration) {
 	}
 	time.AfterFunc(patience, func() {
 		if a.window.handOverEnded.CompareAndSwap(false, true) {
-			log.Printf("the classic window did not hand its documents over in %v; showing it", patience)
+			logs.Warnf("the classic window did not hand its documents over in %v; showing it", patience)
 			a.RevealWindow()
 		}
 	})

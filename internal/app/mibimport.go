@@ -4,7 +4,6 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
-	"log"
 	"os"
 	"path/filepath"
 	"sort"
@@ -12,6 +11,7 @@ import (
 
 	"SnmpLens/internal/engine"
 	"SnmpLens/internal/library"
+	"SnmpLens/pkg/logs"
 	"SnmpLens/pkg/mib"
 )
 
@@ -150,7 +150,7 @@ func (a *App) readMibFiles(filePaths []string) (results []MibImportResult, cands
 			var refused *archiveError
 			switch {
 			case errors.As(err, &refused):
-				log.Printf("ImportMibFiles: refused %s (%v)", filepath.Base(src), refused)
+				logs.Warnf("ImportMibFiles: refused %s (%v)", filepath.Base(src), refused)
 				results = append(results, refused.refused(src))
 			case ar == nil:
 				add(fileOnDisk(src, filepath.Base(src)))
@@ -297,7 +297,7 @@ func (a *App) readImportCandidate(f importFile) (MibImportResult, *importCandida
 	}
 	raw, err := f.read()
 	if err != nil {
-		log.Printf("ImportMibFiles: failed to read %s: %v", f.src, err)
+		logs.Warnf("ImportMibFiles: failed to read %s: %v", f.src, err)
 		return MibImportResult{Error: fmt.Sprintf("read error: %v", err), Outcome: ImportOutcomeError, Reason: ImportErrorUnreadable}, nil
 	}
 
@@ -319,7 +319,7 @@ func (a *App) readImportCandidate(f importFile) (MibImportResult, *importCandida
 		if hint != "" {
 			msg += " — " + hint
 		}
-		log.Printf("ImportMibFiles: refused %s (%s)", name, summary)
+		logs.Warnf("ImportMibFiles: refused %s (%s)", name, summary)
 		return MibImportResult{Error: msg, Outcome: ImportOutcomeIgnored, Reason: kind}, nil
 	}
 
@@ -348,7 +348,7 @@ func (a *App) readImportCandidate(f importFile) (MibImportResult, *importCandida
 			continue
 		}
 		if _, ok := a.bundledContent(bundled); ok {
-			log.Printf("ImportMibFiles: refused to replace the bundled %s", bundled)
+			logs.Warnf("ImportMibFiles: refused to replace the bundled %s", bundled)
 			return MibImportResult{Module: module, Error: fmt.Sprintf(
 				"%s ships with SnmpLens and nearly every MIB imports from it; "+
 					"replacing it would break MIB resolution. Use the MIB editor if you really mean to change it.", bundled),
@@ -471,10 +471,10 @@ func (w *importing) store() {
 	for i, f := range w.files {
 		res := w.results[i]
 		if f.err == nil {
-			log.Printf("ImportMibFiles: imported %s as %s", res.FileName, res.StoredAs)
+			logs.Debugf("ImportMibFiles: imported %s as %s", res.FileName, res.StoredAs)
 			continue
 		}
-		log.Printf("ImportMibFiles: %s was not written as %s: %v", res.FileName, res.StoredAs, f.err)
+		logs.Warnf("ImportMibFiles: %s was not written as %s: %v", res.FileName, res.StoredAs, f.err)
 		*res = MibImportResult{
 			FileName: res.FileName, Source: res.Source, Module: res.Module, Date: res.Date,
 			Outcome: ImportOutcomeError, Reason: ImportErrorWrite, Error: f.err.Error(), Code: engine.CodeOf(f.err),

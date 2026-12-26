@@ -6,11 +6,11 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"log"
 	"slices"
 	"strings"
 
 	"SnmpLens/pkg/database"
+	"SnmpLens/pkg/logs"
 	"SnmpLens/pkg/openid"
 	"SnmpLens/pkg/secrets"
 )
@@ -144,7 +144,7 @@ func providerIn(v database.Values) (p Provider, err error) {
 		return p, err
 	}
 	if err := errors.Join(json.Unmarshal([]byte(text), &p), p.check()); err != nil {
-		log.Printf("accounts: what is kept of the provider cannot be read, and nobody comes in by it: %v", err)
+		logs.Warnf("accounts: what is kept of the provider cannot be read, and nobody comes in by it: %v", err)
 		return Provider{}, nil
 	}
 	return p, nil

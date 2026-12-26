@@ -3,13 +3,14 @@ package monitor
 import (
 	"context"
 	"fmt"
-	"log"
 	"maps"
 	"runtime/debug"
 	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
+
+	"SnmpLens/pkg/logs"
 )
 
 // Reading is one target's answer to one GET.
@@ -347,7 +348,7 @@ func (s *Scheduler) safeTick(ctx context.Context, spec SessionSpec, last map[str
 	defer func() {
 		if r := recover(); r != nil {
 			trace := string(debug.Stack())
-			log.Printf("monitor: session %s panicked during a poll and was recovered: %v; %s",
+			logs.Errorf("monitor: session %s panicked during a poll and was recovered: %v; %s",
 				spec.ID, r, trace)
 			if s.OnPanic != nil {
 				s.OnPanic(spec.ID, spec.Name, fmt.Sprint(r), trace)

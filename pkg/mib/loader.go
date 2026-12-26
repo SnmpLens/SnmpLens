@@ -4,12 +4,13 @@ import (
 	"context"
 	"fmt"
 	"io/fs"
-	"log"
 	"os"
 	"slices"
 	"sort"
 	"strings"
 	"sync"
+
+	"SnmpLens/pkg/logs"
 
 	"github.com/gosnmp/gomib"
 	gm "github.com/gosnmp/gomib/mib"
@@ -191,7 +192,7 @@ func (s *Service) loadFiles(fileNames []string) (*world, []MibLoadResult) {
 
 	m, err := gomibLoad(context.Background(), src, modules)
 	if err != nil {
-		log.Printf("mib: the load of %d modules failed: %v", len(modules), err)
+		logs.Warnf("mib: the load of %d modules failed: %v", len(modules), err)
 	}
 	w := newWorld(m, modules)
 	if m == nil {
@@ -215,7 +216,7 @@ func (s *Service) loadFiles(fileNames []string) (*world, []MibLoadResult) {
 			if r.ModuleName == "" {
 				r.ModuleName = diag.ModuleName
 			}
-			log.Printf("Diagnostic: failed to load '%s' at stage %s: %s", f, diag.Stage, diag.Summary)
+			logs.Warnf("Diagnostic: failed to load '%s' at stage %s: %s", f, diag.Stage, diag.Summary)
 			continue
 		}
 		r.Success = true

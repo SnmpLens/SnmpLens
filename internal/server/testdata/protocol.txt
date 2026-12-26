@@ -37,6 +37,7 @@ call EventsPayload(string) string
 call EventsQuery(events.Filter) events.Page
 call EventsTake(events.Filter, string) int
 call HistoryEntry(string) {any}
+call Log(logs.Question) team.LogNow
 call MonitorAcceptSlow(string)
 call MonitorCleanup(int) int
 call MonitorCreate(engine.SessionDraft) string
@@ -431,6 +432,15 @@ field library.Version.id int
 field library.Version.name string
 field library.Version.size int
 field library.Version.sum string
+field logs.Line.at time.Time
+field logs.Line.level slog.Level
+field logs.Line.seq int
+field logs.Line.text string
+field logs.Line.with string
+field logs.Question.before int
+field logs.Question.level slog.Level
+field logs.Question.most int
+field logs.Question.text string
 field monitor.Overrun.accepted bool
 field monitor.Overrun.cycleMs int
 field monitor.Overrun.effectiveMs int
@@ -902,6 +912,11 @@ field team.Edit.value json.RawMessage
 field team.Edited.edits [team.Edit]
 field team.Edited.key string
 field team.Edited.version int
+field team.Forwarding.error string
+field team.Forwarding.last time.Time
+field team.Forwarding.since time.Time
+field team.Forwarding.to string
+field team.Forwarding.waiting int
 field team.Here.agent bool
 field team.Here.from string
 field team.Here.name string
@@ -909,6 +924,11 @@ field team.Here.since time.Time
 field team.Here.what string
 field team.Invite.code string
 field team.Invite.until time.Time
+field team.LogNow.forward team.Forwarding
+field team.LogNow.kept int
+field team.LogNow.level slog.Level
+field team.LogNow.lines [logs.Line]
+field team.LogNow.started time.Time
 field team.Login.again string
 field team.Login.another bool
 field team.Login.back openid.Back

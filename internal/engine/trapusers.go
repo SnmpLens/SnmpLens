@@ -3,8 +3,8 @@ package engine
 import (
 	"encoding/json"
 	"errors"
-	"log"
 
+	"SnmpLens/pkg/logs"
 	"SnmpLens/pkg/secrets"
 	"SnmpLens/pkg/snmp"
 )
@@ -45,7 +45,7 @@ func (eng *Engine) saveTrapUsers(users []snmp.V3Params) {
 	}
 	if len(users) == 0 {
 		if err := eng.secrets.Delete(secrets.TrapUsersRef()); err != nil {
-			log.Printf("WARNING: could not forget the trap listener's SNMPv3 users: %v", err)
+			logs.Warnf("could not forget the trap listener's SNMPv3 users: %v", err)
 		}
 		return
 	}
@@ -54,7 +54,7 @@ func (eng *Engine) saveTrapUsers(users []snmp.V3Params) {
 		return
 	}
 	if err := eng.secrets.Set(secrets.TrapUsersRef(), string(raw)); err != nil {
-		log.Printf("WARNING: could not store the trap listener's SNMPv3 users: %v", err)
+		logs.Warnf("could not store the trap listener's SNMPv3 users: %v", err)
 	}
 }
 
@@ -67,14 +67,14 @@ func (eng *Engine) loadTrapUsers() []snmp.V3Params {
 	}
 	raw, err := eng.secrets.Get(secrets.TrapUsersRef())
 	if err != nil && !errors.Is(err, secrets.ErrNotFound) {
-		log.Printf("WARNING: the SNMPv3 users of the trap listener cannot be read: %v", err)
+		logs.Warnf("the SNMPv3 users of the trap listener cannot be read: %v", err)
 	}
 	if err != nil || raw == "" {
 		return nil
 	}
 	var users []snmp.V3Params
 	if err := json.Unmarshal([]byte(raw), &users); err != nil {
-		log.Printf("WARNING: the stored SNMPv3 users of the trap listener do not decode: %v", err)
+		logs.Warnf("the stored SNMPv3 users of the trap listener do not decode: %v", err)
 		return nil
 	}
 	return users

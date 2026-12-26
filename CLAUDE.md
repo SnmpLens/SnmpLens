@@ -1075,7 +1075,8 @@ certificate; it comes back in either kind, in this version or a later one.
 them, and every window has a copy of them all in folders laid out as its own, so what reads one reads the folder, and a
 window whose server is away goes on. The copy follows the server's revision, fetches by checksum what it has nowhere,
 and says of every file whether it is the team's (`library.json`), so that one that is not is left alone, and is moved
-beside (`aside/`) when the team has one of its name. What a server gives is held to what it would take (`library.Fits`,
+beside (`aside/`) when the team has one of its name. What could not be written is tried again by itself (`became`): on Windows a
+file that something reads is neither deleted nor replaced. What a server gives is held to what it would take (`library.Fits`,
 `NameOf`, `Check`): a rule added to the library's gate is asked on both sides. Its revision is the time of the change,
 so that a database that was restored never comes again to one a window has seen. **What writes a MIB, a picture or a
 preset goes through `App.shelf`** (`shelf.go`: `change`, given what was read of the file), which writes the folder, or
@@ -1114,6 +1115,23 @@ listens in its directory (`server.address`), which is how `server check`, the he
 know what to ask. `docker_test.go` holds the Dockerfile's Go to `go.mod`'s, and every variable, port and command the
 image and `compose.yaml` name to ones that exist; `tools/composecheck.sh` runs the whole of it, backup and return
 included.
+
+**What it says of itself is a log, and who did what is the record** (`pkg/logs`, `internal/server/log.go`, `record.go`,
+`forward.go`). Everything the backend says goes through `pkg/logs`, by level, and never through `log.Printf`: `Errorf`
+when something is lost or does not work until somebody sees to it, `Warnf` when it went wrong and SnmpLens goes on,
+`Infof` for what a service does, `Debugf` for what happens too often to be read; `Say` when what it is about is worth a
+name of its own (`who=`, `device=`). It is `log/slog` below, so a window writes as before, and a line break in what a
+device wrote never begins a line. A server gives it a level and a format, `text`, `json`, or journald's own priorities
+when standard error IS the journal (`logs.IsJournald`, by the file and not by the variable, which a terminal inherits);
+the system service on Linux does the same. It keeps no file and turns none over: journald and Docker do. The newest five
+thousand lines are kept in memory for an administrator's window (`guest.Log`).
+
+Each line of the record is a line of the log as well (`record=` its number), and **a syslog collector is sent both, not
+alike**: the log from memory, ten thousand lines, the oldest lost and counted; the record from the DATABASE, each line
+marked once it was sent, so that what was done while the collector was away, or by a command while nothing ran, is sent
+afterwards, rather twice than never. A collector given to a server that has a past is not sent it (`follows`). The
+record leaves before the database is closed (`leaves`), and `take` says nothing itself, or a collector that is away
+would feed the queue it empties. `pkg/syslog` is what the alerts' destination and this share.
 
 ## The agent's server (MCP)
 
@@ -1271,6 +1289,8 @@ shell's profile adds, which is where nvm's node and `~/.local/bin` are. A Flatpa
 - `pkg/authority/` — a certificate nobody this computer trusts has signed, to be shown and compared: a directory's and a
   provider's.
 - `pkg/fido/` — security keys (FIDO2, U2F) as a second factor: asking one, and looking at what it signed. See **More than a password**.
+- `pkg/logs/`, `pkg/syslog/` — what SnmpLens says of itself, by level, and a message of syslog (RFC 5424) with the
+  connection to whoever collects them. See **The server**.
 - `pkg/program/` — running a program of the person's for an alert: checked, bounded, stopped whole, its output kept. See **Background mode**.
 - `pkg/portal/` — the XDG desktop portals over D-Bus: the Settings portal's color-scheme, the Background portal, and the FileChooser the native window's dialogs are. See **The Linux desktop**.
 - `pkg/mibindex/` — the MIB Workshop's index: its format, its signature, the sources it reads, and the index this

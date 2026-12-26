@@ -14,7 +14,6 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
-	"log"
 	"net"
 	"os"
 	"path/filepath"
@@ -30,6 +29,7 @@ import (
 	"SnmpLens/pkg/database"
 	"SnmpLens/pkg/datadir"
 	"SnmpLens/pkg/dirlock"
+	"SnmpLens/pkg/logs"
 	"SnmpLens/pkg/secrets"
 )
 
@@ -44,6 +44,10 @@ type Options struct {
 	App app.Options
 	// Started runs once the application has started and before anybody comes in.
 	Started func(*app.App, *app.Lifecycle)
+	// Log is where this server says what it does, which it shows to its administrators, and
+	// Forward what sends that and the record to a collector: nil for neither.
+	Log     *logs.Log
+	Forward *Forwarder
 }
 
 // Server is one that runs.
@@ -63,6 +67,9 @@ type Server struct {
 	record    *Record
 	library   *library.Library
 	life      *app.Lifecycle
+	log       *logs.Log
+	forward   *Forwarder
+	started   time.Time
 	team      *app.TeamServer
 	windows   *remote.Server
 	socket    net.Listener
@@ -85,6 +92,7 @@ func Start(o Options) (_ *Server, err error) {
 	if o.Dir == "" {
 		return nil, errors.New("a server is given a directory of its own")
 	}
+	began := time.Now()
 	// Said before anything starts, and the engine says it again if it comes to it.
 	release, err := dirlock.Lock(o.Dir)
 	if err != nil {
@@ -93,9 +101,9 @@ func Start(o Options) (_ *Server, err error) {
 	release()
 	// A directory that was there already may be open to everybody on the computer.
 	if err := os.Chmod(o.Dir, 0o700); err != nil {
-		log.Printf("server: others who use this computer may read %s: %v", o.Dir, err)
+		logs.Warnf("server: others who use this computer may read %s: %v", o.Dir, err)
 	}
-	s := &Server{version: o.Version, guard: newGuard(), steps: newSteps(), company: newCompany(), signer: newSigner(), presences: &presences{of: map[string]*presence{}}, lost: make(chan struct{}), stop: make(chan struct{}), visits: map[*visit]struct{}{}, few: map[string]chan struct{}{}}
+	s := &Server{version: o.Version, log: o.Log, started: began, guard: newGuard(), steps: newSteps(), company: newCompany(), signer: newSigner(), presences: &presences{of: map[string]*presence{}}, lost: make(chan struct{}), stop: make(chan struct{}), visits: map[*visit]struct{}{}, few: map[string]chan struct{}{}}
 	var undo []func()
 	defer func() {
 		if err != nil {
@@ -108,6 +116,13 @@ func Start(o Options) (_ *Server, err error) {
 	secrets, err := s.open(o.Place, &undo)
 	if err != nil {
 		return nil, err
+	}
+	if o.Forward != nil {
+		if err := o.Forward.follows(s.record); err != nil {
+			return nil, err
+		}
+		s.forward = o.Forward
+		undo = append(undo, s.forward.leaves)
 	}
 	if s.library, err = OpenLibrary(s.db, o.App); err != nil {
 		return nil, err
@@ -130,11 +145,11 @@ func Start(o Options) (_ *Server, err error) {
 	a, life := app.New(o.App)
 	s.life = life
 	undo = append(undo, life.Stop)
-	life.Start(context.Background(), app.NoDesktop{Say: s.windows.Emit})
+	life.Start(context.Background(), app.NoDesktop{Say: s.tells})
 	if o.Started != nil {
 		o.Started(a, life)
 	}
-	if s.team, err = life.Serve(s.windows.Emit); err != nil {
+	if s.team, err = life.Serve(s.tells); err != nil {
 		return nil, err
 	}
 	s.team.Held = s.held
@@ -144,12 +159,13 @@ func Start(o Options) (_ *Server, err error) {
 			MinVersion: tls.VersionTLS13, NextProtos: []string{team.Protocol}, GetCertificate: s.shows,
 		})))
 		if err != nil {
-			log.Printf("server: %v", err)
+			logs.Errorf("server: nobody can come in any more: %v", err)
 		}
 	})
 	s.working.Go(s.check)
 	s.working.Go(s.follows)
 	s.working.Go(s.followsThere)
+	s.began(a, o, time.Since(began), secrets.Backend())
 	return s, nil
 }
 
@@ -259,19 +275,34 @@ func (s *Server) Stop() {
 	s.working.Wait()
 	s.team.Stop()
 	s.life.Stop()
+	if s.forward != nil {
+		s.forward.leaves()
+	}
 	s.release()
 	s.db.Close()
+	logs.Infof("server: stopped")
 }
 
 // check looks again at who is here, and has those stay signed in who go on using it.
 func (s *Server) check() {
 	t := time.NewTicker(checkEvery)
 	defer t.Stop()
+	day := time.Now()
+	hour := day
 	for {
 		select {
 		case <-s.stop:
 			return
 		case <-t.C:
+		}
+		now := time.Now()
+		if now.Sub(hour) >= time.Hour {
+			hour = now
+			s.runs()
+		}
+		if now.Sub(day) >= 24*time.Hour {
+			day = now
+			s.certificateEnds(now)
 		}
 		if list, err := s.book.List(); err == nil {
 			s.presences.keep(list)

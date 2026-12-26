@@ -1,6 +1,7 @@
 package engine
 
 import (
+	"io"
 	"runtime"
 	"strings"
 	"testing"
@@ -24,23 +25,28 @@ import (
 // the path gets slightly slower, because the real serialiser is SQLite's single
 // writer. What was missing was not a fix but a way to know.
 
-// holdPool occupies every connection for a while, none of them writing.
+// holdPool occupies every connection for a while, none of them writing. The while begins once
+// they are all taken: counted from each, the first was given back before a loaded computer had
+// opened the twelfth, and nobody waited.
 func holdPool(t *testing.T, eng *Engine, for_ time.Duration) {
 	t.Helper()
 	conns := 4
 	if dbtest.Server() != "" {
 		conns = 12
 	}
-	for range conns {
+	held := make([]io.Closer, conns)
+	for i := range held {
 		conn, err := eng.storage.Conn()
 		if err != nil {
 			t.Fatal(err)
 		}
-		go func() {
-			time.Sleep(for_)
-			conn.Close()
-		}()
+		held[i] = conn
 	}
+	time.AfterFunc(for_, func() {
+		for _, conn := range held {
+			_ = conn.Close()
+		}
+	})
 }
 
 func TestPoolWaitsAreVisible(t *testing.T) {

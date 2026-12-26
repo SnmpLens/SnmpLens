@@ -3,8 +3,8 @@ package app
 import (
 	"encoding/json"
 	"fmt"
-	"log"
 
+	"SnmpLens/pkg/logs"
 	"SnmpLens/pkg/mib"
 )
 
@@ -94,7 +94,7 @@ func (a *App) keptMibFiles() []string {
 	if err != nil {
 		// Every MIB of the MIB folder rather than none: the tree with too
 		// much in it is still the tree.
-		log.Printf("MIBs: %v; loading the MIB folder whole", err)
+		logs.Warnf("MIBs: %v; loading the MIB folder whole", err)
 	}
 	mibDir := a.GetPersistentMibDirectory()
 	onDisk := map[string][]string{}

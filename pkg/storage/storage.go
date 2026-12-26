@@ -9,12 +9,12 @@ import (
 	"crypto/rand"
 	"encoding/json"
 	"fmt"
-	"log"
 	"sync"
 	"sync/atomic"
 	"time"
 
 	"SnmpLens/pkg/database"
+	"SnmpLens/pkg/logs"
 )
 
 // Storage is the monitoring database.
@@ -83,7 +83,7 @@ func Open(db *database.DB) (*Storage, error) {
 			}
 		}
 	})
-	log.Printf("Monitoring storage initialized: %s", db)
+	logs.Infof("Monitoring storage initialized: %s", db)
 	return s, nil
 }
 

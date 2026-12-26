@@ -1,12 +1,12 @@
 package app
 
 import (
-	"log"
 	goruntime "runtime"
 
 	"SnmpLens/pkg/autostart"
 	"SnmpLens/pkg/events"
 	"SnmpLens/pkg/flatpak"
+	"SnmpLens/pkg/logs"
 	"SnmpLens/pkg/service"
 	"SnmpLens/pkg/tray"
 )
@@ -53,7 +53,7 @@ func (a *App) initBackgroundMode() {
 	// Launched hidden with nowhere to click? Show the window rather than
 	// leaving a process the user can neither see nor stop.
 	if a.serviceCfg.StartHidden && !a.reachableWithoutWindow() {
-		log.Printf("started hidden but no tray is available; showing the window")
+		logs.Warnf("started hidden but no tray is available; showing the window")
 		a.RevealWindow()
 	}
 }
@@ -87,12 +87,12 @@ func (a *App) keepRunningWithoutTray() {
 	}
 	ok, err := autostart.KeepRunningInBackground()
 	if err != nil {
-		log.Printf("background: the desktop did not answer (%v); closing the window will quit", err)
+		logs.Warnf("background: the desktop did not answer (%v); closing the window will quit", err)
 		return
 	}
 	a.backgroundPortal = ok
 	if ok {
-		log.Printf("background: no tray; the desktop lets SnmpLens run with its window closed")
+		logs.Infof("background: no tray; the desktop lets SnmpLens run with its window closed")
 	}
 }
 

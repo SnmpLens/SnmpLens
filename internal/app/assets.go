@@ -3,7 +3,6 @@ package app
 import (
 	"encoding/base64"
 	"fmt"
-	"log"
 	"os"
 	"path/filepath"
 	"sort"
@@ -12,6 +11,7 @@ import (
 	"SnmpLens/internal/engine"
 	"SnmpLens/internal/library"
 	"SnmpLens/pkg/imagegate"
+	"SnmpLens/pkg/logs"
 )
 
 // Map backgrounds: the pictures a map widget draws over.
@@ -96,12 +96,12 @@ func (a *App) resolveAssetPath(name string) (string, error) {
 func (a *App) ListMapAssets() []AssetInfo {
 	dir, err := a.assetDir()
 	if err != nil {
-		log.Printf("ListMapAssets: %v", err)
+		logs.Warnf("ListMapAssets: %v", err)
 		return []AssetInfo{}
 	}
 	entries, err := os.ReadDir(dir)
 	if err != nil {
-		log.Printf("ListMapAssets: %v", err)
+		logs.Warnf("ListMapAssets: %v", err)
 		return []AssetInfo{}
 	}
 
@@ -166,7 +166,7 @@ func (a *App) importSingleAsset(src string) AssetImportResult {
 		return fail("%v", err)
 	}
 	if _, err := a.putFile(library.Pictures, filepath.Base(dst), data); err != nil {
-		log.Printf("ImportMapAssets: could not write %s: %v", dst, err)
+		logs.Warnf("ImportMapAssets: could not write %s: %v", dst, err)
 		return AssetImportResult{FileName: name, Error: fmt.Sprintf("write error: %v", err), Code: engine.CodeOf(err)}
 	}
 	return AssetImportResult{

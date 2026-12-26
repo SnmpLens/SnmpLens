@@ -381,7 +381,7 @@ func (r *AgentReader) pickUp() (was team.State, err error) {
 	}
 	r.hangUp()
 	l.open, l.token = true, token
-	t.openBy(token)
+	t.openBy(store, token)
 	return team.State{}, nil
 }
 

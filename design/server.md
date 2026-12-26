@@ -396,7 +396,11 @@ Each is several pull requests, and each is useful if the others are never made.
    they would ask every device twice and send every alert twice. One that waits for the first to fall is a small step
    from there with PostgreSQL.
 
-The numbers are names and not an order: 5 first, then 2.
+9. **Who comes in, made sure of**: second factors, what a password is held to, a lockout, a key of each computer, a
+   window that locks. Before step 2, and below: an account kept here is what works when a directory does not, so it has to
+   stand by itself.
+
+The numbers are names and not an order: 5 first, then 9, then 2.
 
 ### An AI agent, in a team
 
@@ -419,6 +423,53 @@ The numbers are names and not an order: 5 first, then 2.
 - **Its MIBs are the copy this computer has**, which the window keeps as the server's. With no window open since one was
   changed, it is the one from before.
 - **What it proposes is applied by the window**, as without a server, so with the rights of the person and in their name.
+
+### Who comes in, made sure of
+
+Read for this: NIST SP 800-63B-4 (July 2025) and the ANSSI's guide on multifactor authentication and passwords (2.0,
+October 2021), named here by their sections (3.2.2) and their recommendations (R10).
+
+**What there was**: TLS 1.3 alone, with a certificate compared once (R11); passwords of 12 characters at least, kept as
+Argon2id leaves them (R28, R29); tokens drawn at random and kept hashed (R13); guesses slowed by address and by name
+(R10); one answer to a wrong name and to a wrong password (R14); a record of who came in and who did not (R9). **What was
+missing** is what follows, in the order it is made.
+
+- [ ] **A key of each computer.** TLS shows the server's certificate to the window; from now on it shows the window's to
+  the server as well (mTLS). SnmpLens makes the key itself, keeps it with its other secrets, and nobody has a certificate
+  to install. What stays signed in on a computer is worth nothing without that computer's key, so a token that is copied,
+  or that somebody in the middle was shown, brings nobody in. The computers a person came from are known by their key and
+  no longer by their address, which everybody behind one router has.
+- [ ] **Only the computers that were let in**, when an administrator chooses so. Any other needs a code, good once and for
+  a week, which an administrator gives with the account. Without it nothing is asked, so there is nothing to guess at.
+- [ ] **What a password is held to.** 15 characters unless an administrator says otherwise, and never under 12: NIST asks
+  for 15 where a password is all there is (3.1.1.2), the ANSSI for as many where it matters most (R21). Never one that is
+  known to be common, that is a row of keys, or that is the name of the account (R27); nor one of the last five. No rule
+  on capitals and digits: NIST forbids them, and length does more. It expires only if an administrator says so (R24), for
+  everybody or for the administrators alone (R25). **One that somebody else chose is changed when its owner first comes
+  in.**
+- [ ] **A lockout.** After ten wrong tries in a row, whoever tries is locked out for a quarter of an hour, then twice as
+  long each time, up to a day; or until an administrator opens it. A wrong code counts as a wrong password does, and only
+  coming in for good begins the count again. It locks out the computers that were never let in as that person, and each of
+  theirs on its own count: anybody could otherwise keep a colleague out by typing their name ten times.
+- [ ] **A second factor**, for whoever wants one, for the administrators, or for everybody. A code from a telephone
+  (TOTP, RFC 6238), which every such application gives; each is good once (3.1.4.2). Ten recovery codes, each good once,
+  for the day the telephone is lost, and `snmplens server user` on the server itself for the day they are lost too. No
+  SMS, which the ANSSI advises against (R8).
+- [ ] **A security key** (FIDO2: a YubiKey and its like), and on Windows whatever Windows knows, Hello and a telephone
+  included. It is the one that cannot be relayed: what it signs names the certificate the window is connected to, so what
+  a false server is given is refused by the true one (3.2.5).
+- [ ] **A window that locks** once nobody has touched it for as long as an administrator says, and at once with a key.
+  The server stops answering it, whatever the window does, until its owner says again who they are.
+- [ ] **How long a computer stays signed in**, which an administrator chooses: 30 days at first, counted from the
+  password and no longer from the last time (R12).
+- [ ] **Asked again before what matters**: an account, what coming in takes, a key that is taken away. A window left open
+  is not enough for it.
+
+**Left out, and why.** *Certificates from a company's own authority* for the windows: a key each computer makes itself does
+the same with nothing to install, and it can be added for whoever has such an authority. *A key that the computer's TPM
+keeps*: it would hold against somebody who has the whole disk; the key above is made so that it can move there. *Passkeys
+on a Mac*: Apple keeps them for programs it has signed and that are tied to a web site, which SnmpLens is not; a security
+key works there.
 
 ## What it costs
 

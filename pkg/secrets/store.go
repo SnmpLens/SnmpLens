@@ -119,6 +119,10 @@ func TrapUsersRef() string { return "traps/local/usm" }
 // several of, without a password.
 func ServerTokenRef() string { return "server/local/token" }
 
+// ServerComputerRef is the key this computer is known by to that server: what brings the
+// window back is worth nothing without it.
+func ServerComputerRef() string { return "server/local/computer" }
+
 // ServerAgentRef is what the AI agent of whoever works on that server from here comes to it
 // with: less than what the window does.
 func ServerAgentRef() string { return "server/local/agent" }

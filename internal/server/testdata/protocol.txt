@@ -1,8 +1,10 @@
 number 1
 call AccountAdd(string, string, accounts.Rights)
+call AccountForget(string, string)
 call AccountRemove(string)
 call AccountSetPassword(string, string)
 call AccountSetRights(string, [team.Edit])
+call AccountUnlock(string)
 call Accounts() [accounts.Account]
 call AccountsHere() [team.Here]
 call AgentAsks(team.AgentQuestion)
@@ -61,10 +63,14 @@ call NotifyTestProgram(notify.SinkConfig) engine.ProgramRun
 call NotifyTestSink(notify.SinkConfig)
 call NotifyTryRules(engine.RuleTrial) engine.TrialOutcome
 call OpenAlerts([string]) [storage.SourceAlerts]
+call Own() accounts.Account
+call OwnForget(string)
 call OwnPassword(string, string) team.Welcome
 call RecentHistory(int) [{any}]
 call Record(team.RecordQuestion) [team.Done]
 call SaveHistoryEntry({any})
+call SetSignInRules([team.Edit])
+call SignInRules() accounts.Rules
 call SignOut()
 call StopTrapListener()
 call TeamAddresses() [string]
@@ -106,8 +112,10 @@ event event:new events.Event
 event monitor:overrun monitor.Overrun
 event team:edited team.Edited
 field accounts.Account.agent bool
+field accounts.Account.computers [accounts.Computer]
 field accounts.Account.disabled bool
 field accounts.Account.groups [string]
+field accounts.Account.locks [accounts.Lock]
 field accounts.Account.made time.Time
 field accounts.Account.mibs bool
 field accounts.Account.name string
@@ -115,17 +123,35 @@ field accounts.Account.password is not sent
 field accounts.Account.role string
 field accounts.Account.tokens [accounts.Token]
 field accounts.Account.writes bool
+field accounts.Computer.key string
+field accounts.Computer.made time.Time
+field accounts.Computer.name string
+field accounts.Computer.place string
+field accounts.Computer.seen time.Time
+field accounts.Lock.failed int
+field accounts.Lock.key string
+field accounts.Lock.last time.Time
 field accounts.Rights.agent bool
 field accounts.Rights.disabled bool
 field accounts.Rights.groups [string]
 field accounts.Rights.mibs bool
 field accounts.Rights.role string
 field accounts.Rights.writes bool
+field accounts.Rules.expires int
+field accounts.Rules.expiresFor string
+field accounts.Rules.idleMinutes int
+field accounts.Rules.known bool
+field accounts.Rules.length int
+field accounts.Rules.lockMinutes int
+field accounts.Rules.second string
+field accounts.Rules.stayDays int
+field accounts.Rules.tries int
 field accounts.Token.agent bool
 field accounts.Token.from string
 field accounts.Token.hash is not sent
 field accounts.Token.id string
 field accounts.Token.kept bool
+field accounts.Token.key string
 field accounts.Token.made time.Time
 field accounts.Token.place string
 field accounts.Token.seen time.Time

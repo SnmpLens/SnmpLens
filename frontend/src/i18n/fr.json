@@ -3922,7 +3922,8 @@
         "libraryFull": "Le serveur ne garde pas plus de fichiers : supprimez-en d’abord",
         "badFileName": "Certains systèmes refusent un fichier de ce nom",
         "busy": "Vous en avez déjà autant en cours depuis le serveur qu’une personne peut en avoir. Arrêtez-en un, ou attendez qu’il se termine.",
-        "onlyReads": "Un agent IA lit, et ne fait rien d’autre"
+        "onlyReads": "Un agent IA lit, et ne fait rien d’autre",
+        "locked": "Trop d’essais ratés : ce compte est verrouillé pour un moment. Un administrateur peut l’ouvrir avant."
       },
       "role": {
         "reader": "lecteur",
@@ -4118,7 +4119,11 @@
         "agentOn": "A donné accès à son agent IA",
         "agentOff": "A retiré l’accès de son agent IA",
         "agentCome": "Son agent IA est venu d’ailleurs",
-        "agentAsk": "Son agent IA a demandé"
+        "agentAsk": "Son agent IA a demandé",
+        "accountLock": "Compte verrouillé",
+        "accountUnlock": "Compte déverrouillé",
+        "accountForget": "Ordinateur oublié",
+        "signInRules": "Règles de connexion modifiées"
       },
       "passwordWrong": "Ce n’est pas votre mot de passe actuel.",
       "classicAlone": "L’interface classique ne travaille pas sur un serveur : elle s’ouvre sur les cibles et l’historique de cet ordinateur.",

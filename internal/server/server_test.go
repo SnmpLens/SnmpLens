@@ -59,6 +59,8 @@ type served struct {
 	life   *app.Lifecycle
 	// stop is Stop, which is done once.
 	stop func()
+	// computer is the key of the one everybody comes from.
+	computer string
 }
 
 var files = app.Options{MIBs: os.DirFS("../.."), Presets: os.DirFS("../..")}
@@ -73,7 +75,7 @@ func serve(t *testing.T, people map[string]accounts.Rights) *served {
 func serveIn(t *testing.T, p Place, people map[string]accounts.Rights) *served {
 	t.Helper()
 	p.Version = "v2.0.0"
-	r := &served{t: t, place: p}
+	r := &served{t: t, place: p, computer: newComputer(t)}
 	db, err := r.place.Open(t.Context())
 	if err != nil {
 		t.Fatal(err)
@@ -90,6 +92,15 @@ func serveIn(t *testing.T, p Place, people map[string]accounts.Rights) *served {
 	}
 	r.open("127.0.0.1:0")
 	return r
+}
+
+func newComputer(t *testing.T) string {
+	t.Helper()
+	key, err := team.NewComputer()
+	if err != nil {
+		t.Fatal(err)
+	}
+	return key
 }
 
 func (r *served) open(at string) {
@@ -133,7 +144,7 @@ func (r *served) targets(community, lines string) {
 
 // at is how a person comes to it.
 func (r *served) at(name string) team.Server {
-	return team.Server{Address: r.Addr().String(), Trust: r.shown.kept.Certificate[0], User: name, Password: password, From: "a test"}
+	return team.Server{Address: r.Addr().String(), Trust: r.shown.kept.Certificate[0], User: name, Password: password, From: "a test", Computer: r.computer}
 }
 
 // changed are what a window sends of a form that was one thing and is another.
@@ -282,7 +293,7 @@ func TestAWindowOfAnotherVersion(t *testing.T) {
 		t.Fatal(err)
 	}
 	conn.Close()
-	g, err := r.enter(json.RawMessage(`{"team":0,"user":"alice","password":"`+password+`","of":"another year"}`), "here")
+	g, err := r.enter(json.RawMessage(`{"team":0,"user":"alice","password":"`+password+`","of":"another year"}`), "here", nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -299,7 +310,7 @@ func TestAWindowOfAnotherVersion(t *testing.T) {
 	case <-time.After(5 * time.Second):
 		t.Error("they stay, whatever becomes of their account")
 	}
-	if _, err := r.enter(json.RawMessage(`{"team":0,"user":"alice","password":"another"}`), "here"); !errors.Is(err, team.Refused) {
+	if _, err := r.enter(json.RawMessage(`{"team":0,"user":"alice","password":"another"}`), "here", nil); !errors.Is(err, team.Refused) {
 		t.Errorf("whoever does not say who they are: %v", err)
 	}
 }

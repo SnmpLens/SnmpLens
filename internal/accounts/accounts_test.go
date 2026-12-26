@@ -15,6 +15,9 @@ import (
 	"SnmpLens/pkg/database/dbtest"
 )
 
+// laptop is where they come from.
+var laptop = Computer{Name: "her laptop", Place: "10.0.0.5", Key: "a key"}
+
 const good = "correct horse battery"
 
 // opened are the accounts of the database at address, as a program does.
@@ -91,11 +94,11 @@ func TestAComputerStaysSignedIn(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	kept, k, err := b.SignIn(alice, "her laptop", "10.0.0.5", true)
+	kept, k, err := b.SignIn(alice, laptop, true)
 	if err != nil {
 		t.Fatal(err)
 	}
-	brief, _, err := b.SignIn(alice, "", "", false)
+	brief, _, err := b.SignIn(alice, Computer{}, false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -109,31 +112,40 @@ func TestAComputerStaysSignedIn(t *testing.T) {
 		t.Errorf("signed in as %+v, %v", a.Tokens, err)
 	}
 	now = now.Add(13 * time.Hour)
-	if a, _, err := b.Resume(kept); a.Name != "alice" || err != nil {
+	if a, _, err := b.Resume(kept, laptop.Key); a.Name != "alice" || err != nil {
 		t.Errorf("the one kept: %v %v", a, err)
 	}
-	if _, _, err := b.Resume(brief); !errors.Is(err, ErrSignedOut) {
+	if _, _, err := b.Resume(brief, ""); !errors.Is(err, ErrSignedOut) {
 		t.Errorf("the window's, the day after: %v", err)
 	}
-	// Used every week, it goes on.
-	for range 8 {
+	// Used every week, it goes on until a month after the password.
+	for range 4 {
 		now = now.Add(7 * 24 * time.Hour)
 		if k, err = b.Used(k, "10.0.0.6"); err != nil {
 			t.Fatal(err)
 		}
 	}
-	if _, now, err := b.Resume(kept); err != nil || now.Place != "10.0.0.6" || !now.Seen.Equal(k.Seen) || !now.Until.Equal(k.Until) || !now.Made.Before(now.Seen) {
-		t.Errorf("after two months of use: %+v, %v", now, err)
+	if _, is, err := b.Resume(kept, laptop.Key); err != nil || is.Place != "10.0.0.6" || !is.Seen.Equal(k.Seen) || !is.Until.Equal(k.Until) || !is.Until.Equal(is.Made.Add(30*24*time.Hour)) {
+		t.Errorf("after four weeks of use: %+v, %v", is, err)
+	}
+	if a, err := b.Get("alice"); err != nil || len(a.Computers) != 1 || a.Computers[0].Place != "10.0.0.6" || !a.Knows(laptop.Key) || a.Knows("") {
+		t.Errorf("the computers she comes from: %+v, %v", a.Computers, err)
 	}
 	for _, bad := range []string{"", "snmplens", "snmplens_" + k.ID + "_", "snmplens_" + k.ID + "_AAAA", kept + "x", strings.Replace(kept, k.ID, "000000000000", 1)} {
-		if _, _, err := b.Resume(bad); !errors.Is(err, ErrSignedOut) {
+		if _, _, err := b.Resume(bad, laptop.Key); !errors.Is(err, ErrSignedOut) {
 			t.Errorf("%q: %v", bad, err)
 		}
 	}
+	last := now.Add(3 * 24 * time.Hour)
+	now, last = last, now
+	if _, _, err := b.Resume(kept, laptop.Key); !errors.Is(err, ErrSignedOut) {
+		t.Errorf("a month after: %v", err)
+	}
+	now = last
 	if err := b.SignOut(k.ID); err != nil {
 		t.Fatal(err)
 	}
-	if _, _, err := b.Resume(kept); !errors.Is(err, ErrSignedOut) {
+	if _, _, err := b.Resume(kept, laptop.Key); !errors.Is(err, ErrSignedOut) {
 		t.Errorf("taken back: %v", err)
 	}
 	if _, err := b.Used(k, ""); !errors.Is(err, ErrSignedOut) {
@@ -152,7 +164,7 @@ func TestAChangeOfRightsIsSeen(t *testing.T) {
 		holds  bool
 	}{
 		{"nothing", func() error { return nil }, true, true},
-		{"another computer", func() error { _, _, err := b.SignIn(alice, "", "", true); return err }, true, true},
+		{"another computer", func() error { _, _, err := b.SignIn(alice, Computer{}, true); return err }, true, true},
 		{"the right to write", func() error { return b.SetRights("alice", Rights{Role: Operator, Writes: true}) }, false, true},
 		{"the MIBs", func() error { return b.SetRights("alice", Rights{Role: Operator, Writes: true, Mibs: true}) }, false, true},
 		{"a role", func() error { return b.SetRights("alice", Rights{Role: Reader}) }, false, true},
@@ -171,7 +183,7 @@ func TestAChangeOfRightsIsSeen(t *testing.T) {
 		if alice, _ = b.Get("alice"); alice.Name == "" {
 			t.Fatal("alice is gone")
 		}
-		_, tok, err := b.SignIn(alice, "", "", true)
+		_, tok, err := b.SignIn(alice, Computer{}, true)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -215,7 +227,7 @@ func TestAPasswordChangedMeanwhile(t *testing.T) {
 	if err := b.SetPassword("alice", "given by an administrator"); err != nil {
 		t.Fatal(err)
 	}
-	if _, _, err := b.SignIn(entered, "", "", true); !errors.Is(err, ErrRefused) {
+	if _, _, err := b.SignIn(entered, Computer{}, true); !errors.Is(err, ErrRefused) {
 		t.Errorf("the one before signs a computer in: %v", err)
 	}
 	if _, err := b.ChangePassword(entered, "chosen by who knew it"); !errors.Is(err, ErrRefused) {
@@ -231,7 +243,7 @@ func TestAPasswordChangedMeanwhile(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, _, err := b.SignIn(now, "", "", true); err != nil {
+	if _, _, err := b.SignIn(now, Computer{}, true); err != nil {
 		t.Errorf("with the one it has now: %v", err)
 	}
 }
@@ -270,7 +282,7 @@ func TestTwoProgramsKeepTheAccounts(t *testing.T) {
 	for i, b := range []*Book{server, command} {
 		wg.Go(func() {
 			for j := range 10 {
-				if _, _, err := b.SignIn(root, string(rune('a'+10*i+j)), "", true); err != nil {
+				if _, _, err := b.SignIn(root, Computer{Name: string(rune('a' + 10*i + j))}, true); err != nil {
 					t.Error(err)
 				}
 			}
@@ -310,7 +322,7 @@ func TestOnlySoManyComputersStaySignedIn(t *testing.T) {
 	var first string
 	for i := range maxTokens + 1 {
 		now = now.Add(time.Minute)
-		token, _, err := b.SignIn(root, "", "", true)
+		token, _, err := b.SignIn(root, Computer{}, true)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -318,7 +330,7 @@ func TestOnlySoManyComputersStaySignedIn(t *testing.T) {
 			first = token
 		}
 	}
-	if _, _, err := b.Resume(first); !errors.Is(err, ErrSignedOut) {
+	if _, _, err := b.Resume(first, ""); !errors.Is(err, ErrSignedOut) {
 		t.Errorf("the oldest: %v", err)
 	}
 	if a, err := b.Get("root"); err != nil || len(a.Tokens) != maxTokens {
@@ -338,13 +350,13 @@ func TestTheAccountsOfADatabaseThatIsAway(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	token, _, err := b.SignIn(root, "", "", true)
+	token, _, err := b.SignIn(root, Computer{}, true)
 	if err != nil {
 		t.Fatal(err)
 	}
 	wire.Cut()
 	time.Sleep(fresh)
-	if a, _, err := b.Resume(token); err != nil || a.Name != "root" {
+	if a, _, err := b.Resume(token, ""); err != nil || a.Name != "root" {
 		t.Errorf("who has a token: %+v, %v", a, err)
 	}
 	if err := b.SetRights("root", Rights{Role: Admin, Writes: true}); !errors.Is(err, database.ErrAway) {
@@ -392,13 +404,13 @@ func TestAnAgentComesInApart(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	window, _, err := b.SignIn(alice, "her laptop", "10.0.0.5", true)
+	window, _, err := b.SignIn(alice, laptop, true)
 	if err != nil {
 		t.Fatal(err)
 	}
 	comes := func(token string) (bool, bool) {
 		t.Helper()
-		_, is, err := b.Resume(token)
+		_, is, err := b.Resume(token, laptop.Key)
 		if err != nil && !errors.Is(err, ErrSignedOut) {
 			t.Fatal(err)
 		}
@@ -406,7 +418,7 @@ func TestAnAgentComesInApart(t *testing.T) {
 	}
 	agent := func() string {
 		t.Helper()
-		token, is, err := b.SignInAgent(alice, "her laptop", "10.0.0.5", true)
+		token, is, err := b.SignInAgent(alice, laptop, Token{Kept: true, Made: b.now()})
 		if err != nil || !is.Agent || !is.Kept {
 			t.Fatalf("%+v, %v", is, err)
 		}

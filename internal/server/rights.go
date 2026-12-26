@@ -65,12 +65,15 @@ func (r right) allows(p team.Person) error {
 // What is written down that no window calls: coming in, and what is done at the server
 // itself (Place.Wrote).
 const (
-	didSignIn   = "signIn"
-	didBackup   = "server.backup"
-	didRestore  = "server.restore"
-	didDatabase = "server.database"
-	didKey      = "server.key"
-	didForget   = "server.forget"
+	didSignIn = "signIn"
+	didLock   = "account.lock"
+	// A computer somebody never came from any more, by them or by an administrator.
+	didForgetComputer = "account.forget"
+	didBackup         = "server.backup"
+	didRestore        = "server.restore"
+	didDatabase       = "server.database"
+	didKey            = "server.key"
+	didForget         = "server.forget"
 	// An AI agent that is let in, that comes from another place than it was last seen at,
 	// and what it asks.
 	didAgentOn   = "agent.on"
@@ -127,6 +130,9 @@ var rights = map[string]right{
 	"DeleteHistoryEntries": {least: reader, did: "history.delete", about: count("")},
 	"SignOut":              {least: reader, plain: true, did: "signOut"},
 	"OwnPassword":          {least: reader, plain: true, did: "account.ownPassword"},
+	"Own":                  {least: reader, plain: true},
+	"OwnForget":            {least: reader, plain: true, did: didForgetComputer, about: aboutOwnComputer},
+	"SignInRules":          {least: reader, plain: true},
 	"AgentCome":            {least: reader, has: true, plain: true, did: didAgentOn},
 	"AgentStays":           {least: reader, has: true, plain: true},
 	"AgentGo":              {least: reader, plain: true, did: "agent.off"},
@@ -198,6 +204,9 @@ var rights = map[string]right{
 	"AccountSetRights":   {least: admin, did: "account.rights", about: aboutRights},
 	"AccountSetPassword": {least: admin, did: "account.password", about: given(0)},
 	"AccountRemove":      {least: admin, did: "account.remove", about: given(0)},
+	"AccountUnlock":      {least: admin, did: "account.unlock", about: given(0)},
+	"AccountForget":      {least: admin, did: didForgetComputer, about: aboutComputer},
+	"SetSignInRules":     {least: admin, did: "server.signIn", about: aboutRules},
 	"Record":             {least: admin},
 }
 
@@ -436,6 +445,45 @@ func aboutRights(s *Server, p []json.RawMessage) string {
 	a, _ := s.book.Get(param[string](p, 0))
 	r, _ := team.With(a.Rights(), param[[]team.Edit](p, 1))
 	return AboutAccount(param[string](p, 0), r)
+}
+
+// aboutComputer names the computer of somebody that is forgotten, and aboutOwnComputer that
+// of whoever forgets it.
+func aboutComputer(s *Server, p []json.RawMessage) string {
+	name := param[string](p, 0)
+	a, _ := s.book.Get(name)
+	return strings.TrimSuffix(name+": "+computerOf(a, param[string](p, 1)), ": ")
+}
+
+func aboutOwnComputer(s *Server, p []json.RawMessage) string {
+	key := param[string](p, 0)
+	list, _ := s.book.List()
+	for _, a := range list {
+		if a.Knows(key) {
+			return computerOf(a, key)
+		}
+	}
+	return ""
+}
+
+func computerOf(a accounts.Account, key string) string {
+	for _, c := range a.Computers {
+		if c.Key == key {
+			return strings.TrimSpace(c.Name + " " + accounts.ShortKey(key))
+		}
+	}
+	return ""
+}
+
+// aboutRules is what was changed of what coming in takes.
+func aboutRules(_ *Server, p []json.RawMessage) string {
+	var what []string
+	for _, e := range param[[]team.Edit](p, 0) {
+		if n := len(e.Path); n > 0 {
+			what = append(what, e.Path[n-1].Field+" "+strings.Trim(string(e.Value), `"`))
+		}
+	}
+	return some(what)
 }
 
 // AboutAccount is how the record says what an account may do.

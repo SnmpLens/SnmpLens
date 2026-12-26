@@ -3922,7 +3922,8 @@
         "libraryFull": "El servidor no guarda más archivos: elimine alguno primero",
         "badFileName": "Algunos sistemas rechazan un archivo con este nombre",
         "busy": "Ya tiene en curso desde el servidor tantos como puede tener una persona. Detenga uno o espere a que termine.",
-        "onlyReads": "Un agente de IA lee, y nada más"
+        "onlyReads": "Un agente de IA lee, y nada más",
+        "locked": "Demasiados intentos fallidos: esta cuenta está bloqueada un tiempo. Un administrador puede abrirla antes."
       },
       "role": {
         "reader": "lector",
@@ -4118,7 +4119,11 @@
         "agentOn": "Dio acceso a su agente de IA",
         "agentOff": "Retiró el acceso de su agente de IA",
         "agentCome": "Su agente de IA llegó desde otro lugar",
-        "agentAsk": "Su agente de IA preguntó"
+        "agentAsk": "Su agente de IA preguntó",
+        "accountLock": "Cuenta bloqueada",
+        "accountUnlock": "Cuenta desbloqueada",
+        "accountForget": "Ordenador olvidado",
+        "signInRules": "Reglas de inicio de sesión modificadas"
       },
       "passwordWrong": "Esa no es su contraseña actual.",
       "classicAlone": "La interfaz clásica no trabaja en un servidor: se abre con los objetivos y el historial de este equipo.",

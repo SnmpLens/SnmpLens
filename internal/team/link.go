@@ -49,8 +49,9 @@ type Server struct {
 	// Keep asks for one that lasts longer than this window.
 	Token string
 	Keep  bool
-	// From is what this computer is called.
-	From string
+	// From is what this computer is called, and Computer its key (NewComputer), by which the
+	// server knows it again. Without one it is another computer each time.
+	From, Computer string
 	// Dial reaches it, the network when nil: a test puts a distance there.
 	Dial func(ctx context.Context, address string) (net.Conn, error)
 	// authorities are the computer's when nil: a test has its own.
@@ -122,7 +123,11 @@ func (*VersionError) ErrorCode() string { return Other.Code }
 func (*VersionError) Is(target error) bool { return target == error(Other) }
 
 func (s Server) config(host string) (*tls.Config, error) {
-	c := &tls.Config{MinVersion: tls.VersionTLS13, NextProtos: []string{Protocol}, ServerName: host, RootCAs: s.authorities}
+	mine, err := shows(s.Computer)
+	if err != nil {
+		return nil, err
+	}
+	c := &tls.Config{MinVersion: tls.VersionTLS13, NextProtos: []string{Protocol}, ServerName: host, RootCAs: s.authorities, Certificates: []tls.Certificate{mine}}
 	if s.Trust == nil {
 		return c, nil
 	}
@@ -264,16 +269,21 @@ func (s Server) Come(ctx context.Context, version string, onEvent func(string, [
 	}
 	stop := context.AfterFunc(ctx, func() { conn.Close() })
 	defer stop()
-	words := func(code, text string) error {
+	words := func(code, text string, more json.RawMessage) error {
 		if say != nil {
 			if w := say(code); w != "" {
 				text = w
 			}
 		}
-		return &Refusal{Code: code, Text: text}
+		no := &Refusal{Code: code, Text: text}
+		var m More
+		if more != nil && json.Unmarshal(more, &m) == nil {
+			return &Held{no, m}
+		}
+		return no
 	}
 	login := Login{Team: Number, Version: version, From: s.From, User: s.User, Password: s.Password, Token: s.Token, Keep: s.Keep}
-	c, err := remote.Join(conn, login, onEvent, words, words(Away.Code, Away.Text))
+	c, err := remote.Join(conn, login, onEvent, words, words(Away.Code, Away.Text, nil))
 	if err != nil {
 		return nil, Welcome{}, errors.Join(err, ctx.Err())
 	}
@@ -468,7 +478,7 @@ func blocks(err error) bool {
 	if errors.As(err, &u) {
 		return true
 	}
-	for _, r := range []*Refusal{Refused, Disabled, SignedOut, Other} {
+	for _, r := range []*Refusal{Refused, Disabled, SignedOut, Locked, Other} {
 		if errors.Is(err, r) {
 			return true
 		}

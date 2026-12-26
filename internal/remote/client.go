@@ -50,7 +50,7 @@ type Client struct {
 
 	// say gives the error a refusal is told by, and lost the one of a call made
 	// once the connection is gone: Join's.
-	say  func(code, message string) error
+	say  func(code, message string, more json.RawMessage) error
 	lost error
 	// most is how long what is sent may be, zero for as long as it is: a server
 	// for several people hangs up on whoever sends more.
@@ -73,7 +73,7 @@ func NewClient(conn net.Conn, version string, onEvent func(name string, data []j
 // version of it is accepted, and what it says of whoever it let in is in the
 // hello. say gives the error a refusal is told by, and lost is what a call gives
 // once the connection is gone.
-func Join(conn net.Conn, login any, onEvent func(name string, data []json.RawMessage), say func(code, message string) error, lost error) (*Client, error) {
+func Join(conn net.Conn, login any, onEvent func(name string, data []json.RawMessage), say func(code, message string, more json.RawMessage) error, lost error) (*Client, error) {
 	if err := sayLogin(conn, login); err != nil {
 		conn.Close()
 		return nil, err
@@ -94,7 +94,7 @@ func Gone(lost error) *Client {
 	return c
 }
 
-func newClient(conn net.Conn, version string, wait time.Duration, most int, onEvent func(name string, data []json.RawMessage), say func(code, message string) error, lost error) (*Client, error) {
+func newClient(conn net.Conn, version string, wait time.Duration, most int, onEvent func(name string, data []json.RawMessage), say func(code, message string, more json.RawMessage) error, lost error) (*Client, error) {
 	in := newFrames(conn, most)
 	_ = conn.SetReadDeadline(time.Now().Add(wait))
 	f, err := in.next()
@@ -314,13 +314,13 @@ func (c *Client) write(f frame) error {
 }
 
 // refusal is the error an answer says.
-func refusal(f frame, say func(code, message string) error) error {
+func refusal(f frame, say func(code, message string, more json.RawMessage) error) error {
 	if say != nil && f.Code != "" {
-		if err := say(f.Code, f.Error); err != nil {
+		if err := say(f.Code, f.Error, f.More); err != nil {
 			return err
 		}
 	}
-	return &RemoteError{Message: f.Error, Code: f.Code}
+	return &RemoteError{Message: f.Error, Code: f.Code, More: f.More}
 }
 
 // logLost records a failed call whose method cannot return the error. The lost

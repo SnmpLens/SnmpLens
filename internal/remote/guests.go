@@ -53,8 +53,8 @@ type Bounds struct {
 // Door lets people in.
 type Door struct {
 	// Enter says who somebody is by what they said first, from the Place they
-	// are at, or why they may not come in.
-	Enter func(login json.RawMessage, from string) (Guest, error)
+	// are at and on this connection, or why they may not come in.
+	Enter func(login json.RawMessage, from string, on net.Conn) (Guest, error)
 	// Knows says that somebody let in before came from there: strangers, however many
 	// places they come from, do not take the turn of those.
 	Knows func(from string) bool
@@ -255,10 +255,12 @@ func (s *Server) enter(comes *comer) (Guest, *frames, error) {
 		return Guest{}, nil, err
 	}
 	s.heard(comes)
-	g, err := s.door.Enter(f.Login, comes.from)
+	g, err := s.door.Enter(f.Login, comes.from, c)
 	if err != nil {
 		_ = c.SetWriteDeadline(time.Now().Add(loginTimeout))
-		_, _ = c.Write(mustEncode(frame{Error: err.Error(), Code: codeOf(err)}))
+		var no frame
+		no.fail(err)
+		_, _ = c.Write(mustEncode(no))
 		return Guest{}, nil, err
 	}
 	_ = c.SetDeadline(time.Time{})
@@ -568,12 +570,18 @@ func (c *calls) over() {
 	}
 }
 
-// codeOf is the code of an error that has one: what a window says it by, in the
-// language of whoever reads it.
-func codeOf(err error) string {
+// fail has a frame say an error: its code, when it has one, which a window says it by in the
+// language of whoever reads it, and what else it has to say.
+func (f *frame) fail(err error) {
+	if f.Error = err.Error(); f.Error == "" {
+		f.Error = "it failed without saying why"
+	}
 	var coded interface{ ErrorCode() string }
 	if errors.As(err, &coded) {
-		return coded.ErrorCode()
+		f.Code = coded.ErrorCode()
 	}
-	return ""
+	var says interface{ ErrorMore() any }
+	if errors.As(err, &says) {
+		f.More, _ = json.Marshal(says.ErrorMore())
+	}
 }

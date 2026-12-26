@@ -49,8 +49,11 @@ var (
 	ErrCrowded = errors.New("too many people are signing in at once: try again in a moment")
 	// ErrSignedOut is a token that is no longer worth anything.
 	ErrSignedOut = errors.New("this computer is no longer signed in")
-	ErrNobody    = errors.New("nobody has an account of this name")
-	ErrTaken     = errors.New("an account has this name already")
+	// ErrCopied is a token shown by another computer than the one it was given to. It is told
+	// to nobody but whoever reads the record.
+	ErrCopied = errors.New("what a computer stays signed in by was shown by another one")
+	ErrNobody = errors.New("nobody has an account of this name")
+	ErrTaken  = errors.New("an account has this name already")
 	// ErrLastAdmin keeps somebody able to undo what is being done.
 	ErrLastAdmin = errors.New("this is the last administrator who can sign in")
 )
@@ -72,6 +75,10 @@ type Account struct {
 	Disabled bool      `json:"disabled,omitempty"`
 	Made     time.Time `json:"made"`
 	Tokens   []Token   `json:"tokens,omitempty"`
+	// Computers are those they came from, the last seen first.
+	Computers []Computer `json:"computers,omitempty"`
+	// Locks are what was got wrong in a row, and by whom (Book.Try).
+	Locks    []Lock `json:"locks,omitempty"`
 	password string
 }
 
@@ -79,9 +86,11 @@ type Account struct {
 // what it hashes to.
 type Token struct {
 	ID string `json:"id"`
-	// From is what the computer calls itself, and Place where it was last seen.
+	// From is what the computer calls itself, Place where it was last seen, and Key what it
+	// is known by: shown by any other computer, this is worth nothing.
 	From  string `json:"from,omitempty"`
 	Place string `json:"place,omitempty"`
+	Key   string `json:"key,omitempty"`
 	Kept  bool   `json:"kept,omitempty"`
 	// Agent says that it is what their AI agent comes in with: it reads, and that is all.
 	Agent bool      `json:"agent,omitempty"`
@@ -91,19 +100,23 @@ type Token struct {
 	hash  []byte
 }
 
-// How long a token is worth something since it was last used: one kept on a
-// computer, and one that lasts as long as its window.
 const (
-	keptFor   = 30 * 24 * time.Hour
+	// windowFor is how long a token is good for since it was last used, when it is to last no
+	// longer than its window.
 	windowFor = 12 * time.Hour
 	maxTokens = 32
 )
 
-func (t Token) lasts() time.Duration {
-	if t.Kept {
-		return keptFor
+// last is when a token ends whatever is done with it: so long after its owner proved who they
+// are.
+func (t Token) last(r Rules) time.Time { return t.Made.Add(time.Duration(r.StayDays) * 24 * time.Hour) }
+
+func (t Token) until(r Rules) time.Time {
+	last := t.last(r)
+	if window := t.Seen.Add(windowFor); !t.Kept && window.Before(last) {
+		return window
 	}
-	return windowFor
+	return last
 }
 
 // Scoped says the account sees some groups of targets and not the others.
@@ -138,9 +151,12 @@ type Book struct {
 	// where they are do not wait behind those who have not.
 	expected, strangers *lane
 
-	mu   sync.Mutex
-	list []Account
-	read time.Time
+	mu    sync.Mutex
+	list  []Account
+	rules Rules
+	read  time.Time
+	// nobodies are the wrong tries of names nobody has.
+	nobodies map[string]Lock
 }
 
 // fresh is how long what was read is good for: every call of every window asks who is
@@ -149,10 +165,10 @@ const fresh = time.Second
 
 // Open is the accounts a database keeps.
 func Open(db *database.DB) (*Book, error) {
-	if err := Part.Migrate(db); err != nil {
+	if err := errors.Join(Part.Migrate(db), database.ValuesPart.Migrate(db)); err != nil {
 		return nil, err
 	}
-	return &Book{db: db, now: time.Now, expected: newLane(32), strangers: newLane(8)}, nil
+	return &Book{db: db, now: time.Now, expected: newLane(32), strangers: newLane(8), nobodies: map[string]Lock{}}, nil
 }
 
 var goodName = regexp.MustCompile(`^[a-z0-9][a-z0-9._-]{0,63}$`)
@@ -169,20 +185,35 @@ const (
 // all gives the accounts, in the order of their names. What it gives is not to be written
 // to.
 func (b *Book) all() ([]Account, error) {
+	list, _, err := b.asOfNow()
+	return list, err
+}
+
+// asOfNow is what is kept, read again when it has been long.
+func (b *Book) asOfNow() ([]Account, Rules, error) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	if b.list != nil && time.Since(b.read) < fresh {
-		return b.list, nil
+		return b.list, b.rules, nil
 	}
+	if err := b.reread(); err != nil && (b.list == nil || !database.Away(err)) {
+		return nil, Rules{}, err // while it is away, nobody can change what there was
+	}
+	return b.list, b.rules, nil
+}
+
+// reread reads it. The caller holds b.mu.
+func (b *Book) reread() error {
 	list, err := load(b.db)
 	if err != nil {
-		if database.Away(err) && b.list != nil {
-			return b.list, nil // which nobody can change meanwhile
-		}
-		return nil, err
+		return err
 	}
-	b.list, b.read = list, time.Now()
-	return list, nil
+	rules, err := rulesIn(b.db.ItsValues())
+	if err != nil {
+		return err
+	}
+	b.list, b.rules, b.read = list, rules, time.Now()
+	return nil
 }
 
 // change writes to the accounts, alone among the programs that may, and has them read
@@ -196,9 +227,7 @@ func (b *Book) change(do func(*database.Tx) error) error {
 	})
 	b.mu.Lock()
 	defer b.mu.Unlock()
-	if list, err := load(b.db); err == nil {
-		b.list, b.read = list, time.Now()
-	} else {
+	if b.reread() != nil {
 		b.read = time.Time{}
 	}
 	return err
@@ -484,28 +513,34 @@ func (b *Book) enter(waits *lane, name, password string) (Account, error) {
 // for what it is.
 const tokenMark = "snmplens"
 
-// SignIn gives a computer a token its owner may come back with, and says until when:
-// to a as Enter let them in, which takes a moment. A password that was changed
-// meanwhile lets nobody in. from is what the computer calls itself, and place where it is.
-func (b *Book) SignIn(a Account, from, place string, keep bool) (token string, t Token, err error) {
-	return b.signIn(a, Token{From: from, Place: place, Kept: keep})
+// SignIn gives a computer a token its owner may come back with, from there alone, and says
+// until when: to a as Enter let them in, which takes a moment. A password that was changed
+// meanwhile lets nobody in.
+func (b *Book) SignIn(a Account, c Computer, keep bool) (token string, t Token, err error) {
+	return b.signIn(a, c, Token{Kept: keep, Made: b.now()})
 }
 
-// SignInAgent gives a computer what the AI agent of a, who is there, comes in with. keep is
-// whether that computer is one they stay signed in on.
-func (b *Book) SignInAgent(a Account, from, place string, keep bool) (token string, t Token, err error) {
-	return b.signIn(a, Token{From: from, Place: place, Kept: keep, Agent: true})
+// SignInAgent gives a computer what the AI agent of a comes in with, who is there by a token
+// of their own and is asked for more when that one ends.
+func (b *Book) SignInAgent(a Account, c Computer, by Token) (token string, t Token, err error) {
+	return b.signIn(a, c, Token{Kept: by.Kept, Made: by.Made, Agent: true})
 }
 
-func (b *Book) signIn(a Account, as Token) (token string, t Token, err error) {
+func (b *Book) signIn(a Account, c Computer, as Token) (token string, t Token, err error) {
+	c = c.cut()
 	secret := make([]byte, 32)
 	rand.Read(secret)
 	id := make([]byte, 6)
 	rand.Read(id)
 	now := b.now().UTC().Truncate(time.Millisecond)
 	sum := sha256.Sum256(secret)
-	t = Token{ID: hex.EncodeToString(id), hash: sum[:], From: cut(as.From, 64), Place: cut(as.Place, 64), Kept: as.Kept, Agent: as.Agent, Made: now, Seen: now}
-	t.Until = now.Add(t.lasts())
+	rules, err := b.Rules()
+	if err != nil {
+		return "", t, err
+	}
+	t = Token{ID: hex.EncodeToString(id), hash: sum[:], From: c.Name, Place: c.Place, Key: c.Key, Kept: as.Kept, Agent: as.Agent,
+		Made: as.Made.UTC().Truncate(time.Millisecond), Seen: now}
+	t.Until = t.until(rules)
 	err = b.changeOne(a.Name, func(tx *database.Tx, is Account) error {
 		if is.Disabled {
 			return ErrDisabled
@@ -521,16 +556,19 @@ func (b *Book) signIn(a Account, as Token) (token string, t Token, err error) {
 			a.Name, maxTokens-1); err != nil {
 			return err
 		}
-		_, err := tx.Exec(`INSERT INTO account_tokens (id, account, hash, computer, place, kept, agent, made_at, seen_at, until_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-			t.ID, a.Name, t.hash, t.From, t.Place, t.Kept, t.Agent, database.Stamp(t.Made), database.Stamp(t.Seen), database.Stamp(t.Until))
-		return err
+		if _, err := tx.Exec(`INSERT INTO account_tokens (id, account, hash, computer, place, computer_key, kept, agent, made_at, seen_at, until_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+			t.ID, a.Name, t.hash, t.From, t.Place, t.Key, t.Kept, t.Agent, database.Stamp(t.Made), database.Stamp(t.Seen), database.Stamp(t.Until)); err != nil {
+			return err
+		}
+		return remember(tx, a.Name, c, now)
 	})
 	return strings.Join([]string{tokenMark, t.ID, base64.RawURLEncoding.EncodeToString(secret)}, "_"), t, err
 }
 
-// Resume is the account a token was given to. It costs no password's work: what
-// is compared was drawn at random, and cannot be guessed.
-func (b *Book) Resume(token string) (Account, Token, error) {
+// Resume is the account a token was given to, shown by the computer of this key. It costs no
+// password's work: what is compared was drawn at random, and cannot be guessed. One that
+// another computer shows was copied, and is worth nothing to either from then on.
+func (b *Book) Resume(token, key string) (Account, Token, error) {
 	parts := strings.SplitN(token, "_", 3)
 	if len(parts) != 3 || parts[0] != tokenMark {
 		return Account{}, Token{}, ErrSignedOut
@@ -548,6 +586,9 @@ func (b *Book) Resume(token string) (Account, Token, error) {
 		for _, t := range a.Tokens {
 			if t.ID != parts[1] || subtle.ConstantTimeCompare(t.hash, sum[:]) != 1 || !now.Before(t.Until) {
 				continue
+			}
+			if t.Key != key {
+				return a, t, cmp.Or(b.SignOut(t.ID), ErrCopied)
 			}
 			if a.Disabled {
 				return Account{}, Token{}, ErrDisabled
@@ -570,10 +611,14 @@ func (b *Book) SignOutAgent(name, token string) error {
 	})
 }
 
-// Used has a token last as long again, from place.
+// Used writes down that a token is, from place: one that lasts as long as its window goes on.
 func (b *Book) Used(t Token, place string) (Token, error) {
+	rules, err := b.Rules()
+	if err != nil {
+		return t, err
+	}
 	t.Seen, t.Place = b.now().UTC().Truncate(time.Millisecond), cut(place, 64)
-	t.Until = t.Seen.Add(t.lasts())
+	t.Until = t.until(rules)
 	return t, b.change(func(tx *database.Tx) error {
 		done, err := tx.Exec(`UPDATE account_tokens SET seen_at = ?, until_at = ?, place = ? WHERE id = ?`, database.Stamp(t.Seen), database.Stamp(t.Until), t.Place, t.ID)
 		if err != nil {
@@ -582,7 +627,9 @@ func (b *Book) Used(t Token, place string) (Token, error) {
 		if n, err := done.RowsAffected(); err != nil || n == 0 {
 			return cmp.Or(err, ErrSignedOut)
 		}
-		return nil
+		_, err = tx.Exec(`UPDATE account_computers SET place = ?, seen_at = ? WHERE computer_key = ? AND account = (SELECT account FROM account_tokens WHERE id = ?)`,
+			t.Place, database.Stamp(t.Seen), t.Key, t.ID)
+		return err
 	})
 }
 

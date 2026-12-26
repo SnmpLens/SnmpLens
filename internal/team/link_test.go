@@ -64,7 +64,7 @@ func (g *gate) open(t *testing.T) {
 		t.Fatal(err)
 	}
 	g.at, g.l = l.Addr().String(), l
-	g.srv = remote.NewGuarded(remote.Door{Beat: time.Second, Silence: time.Minute, Enter: func(raw json.RawMessage, _ string) (remote.Guest, error) {
+	g.srv = remote.NewGuarded(remote.Door{Beat: time.Second, Silence: time.Minute, Enter: func(raw json.RawMessage, _ string, _ net.Conn) (remote.Guest, error) {
 		var who Login
 		if err := json.Unmarshal(raw, &who); err != nil {
 			return remote.Guest{}, err

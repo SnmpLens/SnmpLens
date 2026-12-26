@@ -215,7 +215,7 @@ func (s *Server) call(ctx context.Context, sc *serverConn, f frame) (resp frame)
 		if after != nil {
 			var err error
 			if resp.Error != "" {
-				err = &RemoteError{Message: resp.Error, Code: resp.Code}
+				err = &RemoteError{Message: resp.Error, Code: resp.Code, More: resp.More}
 			}
 			after(err)
 		}
@@ -247,7 +247,7 @@ func (s *Server) call(ctx context.Context, sc *serverConn, f frame) (resp frame)
 	if sc.guest != nil && sc.guest.Before != nil {
 		var err error
 		if after, err = sc.guest.Before(f.Method, f.Params); err != nil {
-			resp.Error, resp.Code = err.Error(), codeOf(err)
+			resp.fail(err)
 			return resp
 		}
 	}
@@ -282,10 +282,7 @@ func (s *Server) call(ctx context.Context, sc *serverConn, f frame) (resp frame)
 	for i, v := range out {
 		if i == len(out)-1 && mt.Out(i) == errorType {
 			if !v.IsNil() {
-				err := v.Interface().(error)
-				if resp.Error, resp.Code = err.Error(), codeOf(err); resp.Error == "" {
-					resp.Error = "it failed without saying why"
-				}
+				resp.fail(v.Interface().(error))
 			}
 			break
 		}

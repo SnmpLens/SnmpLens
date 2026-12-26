@@ -148,6 +148,18 @@ func TestAccountsAreKeptFromTheCommandLine(t *testing.T) {
 	if err := enters("bob", chosen); err != accounts.ErrDisabled {
 		t.Errorf("switched off: %v", err)
 	}
+	book := bookOf(t, dir)
+	var locked error
+	for range accounts.FirstRules.Tries + 1 {
+		_, locked = book.Try("alice", "")
+	}
+	if list := do("", "user", "list"); !errors.Is(locked, accounts.ErrLocked) || !regexp.MustCompile(`alice +admin \(locked\)`).MatchString(list) {
+		t.Errorf("%v, and the list: %q", locked, list)
+	}
+	do("", "user", "unlock", "alice")
+	if _, err := bookOf(t, dir).Try("alice", ""); err != nil {
+		t.Errorf("opened: %v", err)
+	}
 	do("", "user", "set", "bob", "--off=false")
 	if again := password(do("", "user", "password", "bob")); enters("bob", again) != nil || enters("bob", chosen) == nil {
 		t.Error("the password is not the new one")
@@ -160,7 +172,7 @@ func TestAccountsAreKeptFromTheCommandLine(t *testing.T) {
 		t.Errorf("who is left: %+v", list)
 	}
 	want := []string{"account.add alice: admin", "account.add bob: reader, writes", "account.rights bob: operator, writes",
-		"account.rights bob: operator, off", "account.rights bob: operator", "account.password bob", "account.remove bob"}
+		"account.rights bob: operator, off", "account.unlock alice", "account.rights bob: operator", "account.password bob", "account.remove bob"}
 	if said := did(t, bookOf(t, dir)); !slices.Equal(said, want) {
 		t.Errorf("the record says %q", said)
 	}

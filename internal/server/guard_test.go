@@ -12,11 +12,11 @@ func newTestGuard() (*guard, *time.Time) {
 	return g, &now
 }
 
-// lets says whether a password may be tried, and gives it up.
-func (g *guard) lets(address, name string) bool {
-	ok, _ := g.allows(address, name)
+// lets says whether something may be tried, and gives it up.
+func (g *guard) lets(address string) bool {
+	ok, _ := g.allows(address)
 	if ok {
-		g.looked(address, name, false)
+		g.looked(address, "", false)
 	}
 	return ok
 }
@@ -28,56 +28,33 @@ func (g *guard) failed(address, name string) { g.looked(address, name, true) }
 func TestWhoeverGuessesWaits(t *testing.T) {
 	g, now := newTestGuard()
 	for i := range addressTries {
-		if !g.lets("a", "alice") {
+		if !g.lets("a") {
 			t.Fatalf("the %d. try is not heard", i+1)
 		}
-		g.failed("a", "alice")
+		g.failed("a", fmt.Sprint("name ", i))
 	}
-	if g.lets("a", "alice") || g.lets("a", "bob") {
+	if g.lets("a") {
 		t.Error("they go on at once")
 	}
-	if !g.lets("b", "alice") {
-		t.Error("alice is kept out by somebody else")
+	if !g.lets("b") {
+		t.Error("so does somebody else")
 	}
 	wait := time.Second
 	for range 10 {
-		if *now = now.Add(wait - time.Millisecond); g.lets("a", "alice") {
+		if *now = now.Add(wait - time.Millisecond); g.lets("a") {
 			t.Errorf("heard again before %v", wait)
 		}
-		if *now = now.Add(time.Millisecond); !g.lets("a", "alice") {
+		if *now = now.Add(time.Millisecond); !g.lets("a") {
 			t.Errorf("not heard after %v", wait)
 		}
 		g.failed("a", "alice")
 		wait = min(2*wait, longestWait)
 	}
-	if *now = now.Add(triesKept + time.Second); !g.lets("a", "alice") {
+	if *now = now.Add(triesKept + time.Second); !g.lets("a") {
 		t.Error("it is held against them for ever")
 	}
-	if g.failed("a", "alice"); !g.lets("a", "alice") {
+	if g.failed("a", "alice"); !g.lets("a") {
 		t.Error("one mistake, much later, and they wait")
-	}
-}
-
-// A name that is tried from everywhere is slowed, and whoever has come in from an
-// address still comes in from there.
-func TestANameTriedFromEverywhere(t *testing.T) {
-	g, now := newTestGuard()
-	g.passed("home", "alice")
-	for i := range nameTries {
-		g.failed(fmt.Sprint("elsewhere ", i), "alice")
-	}
-	if g.lets("another place", "alice") {
-		t.Error("the name goes on being tried")
-	}
-	if !g.lets("home", "alice") || !g.lets("another place", "bob") {
-		t.Error("alice is kept out of her own, or bob with her")
-	}
-	*now = now.Add(time.Second)
-	if g.passed("home", "alice"); !g.lets("another place", "alice") {
-		t.Error("it never ends")
-	}
-	if g.failed("another place", "alice"); g.lets("a third place", "alice") {
-		t.Error("alice coming in has the others begin again")
 	}
 }
 
@@ -93,22 +70,20 @@ func TestComingInForgivesOnesOwn(t *testing.T) {
 	}
 	heard := 0
 	for range 60 {
-		if g.lets("a", "alice") {
+		if g.lets("a") {
 			heard++
 			g.failed("a", "alice")
 		}
-		if g.lets("a", "bob") {
-			g.passed("a", "bob")
-		}
+		g.passed("a", "bob")
 	}
 	if heard != addressTries {
 		t.Errorf("%d guesses at alice's were heard from where bob comes in", heard)
 	}
 	// Those who come in themselves meanwhile are as many as there are.
-	if *now = now.Add(longestWait); !g.lets("a", "alice") {
+	if *now = now.Add(longestWait); !g.lets("a") {
 		t.Error("alice waits for ever")
 	}
-	if g.passed("a", "alice"); g.addresses["a"] != nil || !g.lets("a", "bob") {
+	if g.passed("a", "alice"); g.addresses["a"] != nil {
 		t.Error("they were hers after all, and the address still waits")
 	}
 }
@@ -130,19 +105,11 @@ func TestOddTokensAreNewsAFewTimes(t *testing.T) {
 	if n := news("b"); n != oddTold {
 		t.Errorf("said %d times of another", n)
 	}
-	if !g.lets("a", "alice") {
+	if !g.lets("a") {
 		t.Error("whoever was signed out may not give their password")
 	}
 	if *now = now.Add(triesKept + time.Second); news("a") != oddTold {
 		t.Error("never said again")
-	}
-	// Whoever comes back by one that is good comes in from there.
-	g.known("home", "alice")
-	for i := range nameTries {
-		g.failed(fmt.Sprint("elsewhere ", i), "alice")
-	}
-	if !g.lets("home", "alice") || g.lets("another place", "alice") {
-		t.Error("where she came back from is not hers")
 	}
 }
 
@@ -154,7 +121,7 @@ func TestBeingTurnedAwayIsNewsOnce(t *testing.T) {
 	}
 	news := func() (n int) {
 		for range 100 {
-			if _, is := g.allows("a", "alice"); is {
+			if _, is := g.allows("a"); is {
 				n++
 			}
 		}
@@ -175,39 +142,17 @@ func TestWhatIsRememberedIsBounded(t *testing.T) {
 	for i := range maxTries + 50 {
 		*now = now.Add(time.Millisecond)
 		g.failed(fmt.Sprint(i), fmt.Sprint("name ", i))
+		g.known(fmt.Sprint(i))
 	}
 	for i := range maxTries + 50 {
 		g.oddToken(fmt.Sprint(i))
 	}
-	if len(g.addresses) > maxTries || len(g.names) > maxTries || len(g.odd) > maxTries {
-		t.Errorf("%d addresses, %d names and %d odd ones", len(g.addresses), len(g.names), len(g.odd))
+	if len(g.addresses) > maxTries || len(g.places) > maxTries || len(g.odd) > maxTries {
+		t.Errorf("%d addresses, %d places and %d odd ones", len(g.addresses), len(g.places), len(g.odd))
 	}
-	if g.addresses["0"] != nil || g.addresses[fmt.Sprint(maxTries+49)] == nil {
+	last := fmt.Sprint(maxTries + 49)
+	if g.addresses["0"] != nil || g.addresses[last] == nil || g.place("0") || !g.place(last) {
 		t.Error("it is not the oldest that goes")
-	}
-}
-
-// Somebody who has come in from an address is not kept out of it by what others get wrong
-// there, and their own password is no freer to be guessed for that.
-func TestColleaguesShareAnAddress(t *testing.T) {
-	g, now := newTestGuard()
-	g.known("office", "alice")
-	for range 50 {
-		g.failed("office", "bob")
-	}
-	if g.lets("office", "carol") || !g.lets("office", "alice") {
-		t.Error("alice is kept out by whoever sits beside her")
-	}
-	guesses := 0
-	for range 3600 {
-		if ok, _ := g.allows("office", "alice"); ok {
-			g.failed("office", "alice")
-			guesses++
-		}
-		*now = now.Add(time.Second)
-	}
-	if guesses > 75 {
-		t.Errorf("%d guesses of hers in an hour", guesses)
 	}
 }
 
@@ -220,14 +165,14 @@ func TestGuessesAtOnceCount(t *testing.T) {
 	g.addresses["a"].until = time.Time{}
 	at := 0
 	for range 10 {
-		if ok, _ := g.allows("a", "alice"); ok {
+		if ok, _ := g.allows("a"); ok {
 			at++
 		}
 	}
 	if at != 1 {
 		t.Errorf("%d at once", at)
 	}
-	if g.looked("a", "alice", false); !g.lets("a", "alice") {
+	if g.looked("a", "alice", false); !g.lets("a") {
 		t.Error("one that was no guess keeps the others out")
 	}
 }

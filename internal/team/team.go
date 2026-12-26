@@ -76,12 +76,28 @@ func (r *Refusal) Is(target error) bool {
 	return errors.As(target, &c) && c.ErrorCode() == r.Code
 }
 
+// More is what else some refusals say.
+type More struct {
+	// Until is when an account that is locked opens by itself: never, without one.
+	Until time.Time `json:"until,omitzero"`
+}
+
+// Held is a refusal that says more than its code.
+type Held struct {
+	*Refusal
+	More More
+}
+
+func (h *Held) ErrorMore() any { return h.More }
+func (h *Held) Unwrap() error  { return h.Refusal }
+
 var (
 	// Coming in.
 	Refused   = &Refusal{"refused", accounts.ErrRefused.Error()}
 	Disabled  = &Refusal{"disabled", accounts.ErrDisabled.Error()}
 	SignedOut = &Refusal{"signedOut", accounts.ErrSignedOut.Error()}
-	TooMany   = &Refusal{"tooMany", "too many wrong passwords: try again in a minute"}
+	TooMany   = &Refusal{"tooMany", "too many wrong tries from this address: try again in a minute"}
+	Locked    = &Refusal{"locked", accounts.ErrLocked.Error()}
 	Crowded   = &Refusal{"crowded", accounts.ErrCrowded.Error()}
 	Other     = &Refusal{"otherVersion", "this window and this server are of versions that do not go together"}
 	Broken    = &Refusal{"broken", "the server cannot look up the accounts: its log says why"}

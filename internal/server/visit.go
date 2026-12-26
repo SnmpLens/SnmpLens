@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"log"
+	"net"
 	"strings"
 	"sync"
 	"time"
@@ -18,8 +19,10 @@ import (
 
 // visit is somebody's window, from when it was let in until it goes.
 type visit struct {
-	s     *Server
-	from  string
+	s    *Server
+	from string
+	// key is what the computer it is on is known by (team.ComputerOf).
+	key   string
 	since time.Time
 	leave func()
 
@@ -40,12 +43,12 @@ type visit struct {
 const maxNameShown = 64
 
 // enter hears who somebody is, and lets them in or says why not.
-func (s *Server) enter(raw json.RawMessage, from string) (remote.Guest, error) {
+func (s *Server) enter(raw json.RawMessage, from string, on net.Conn) (remote.Guest, error) {
 	var l team.Login
 	if err := json.Unmarshal(raw, &l); err != nil {
 		return remote.Guest{}, errors.New("this does not say who is there")
 	}
-	v := &visit{s: s, from: from, since: time.Now(), leave: func() {}}
+	v := &visit{s: s, from: from, key: team.ComputerOf(on), since: time.Now(), leave: func() {}}
 	name := strings.ToLower(l.User)
 	refuse := func(err error) (remote.Guest, error) {
 		s.record.TurnedAway(Done{Who: shortened(name, maxNameShown), From: from, What: didSignIn, Error: err.Error(), Code: engine.CodeOf(err)})
@@ -54,28 +57,19 @@ func (s *Server) enter(raw json.RawMessage, from string) (remote.Guest, error) {
 
 	var err error
 	if l.Token != "" {
-		if v.account, v.token, err = s.book.Resume(l.Token); err == nil {
+		if v.account, v.token, err = s.book.Resume(l.Token, v.key); err == nil {
 			v.agent = v.token.Agent
-			s.guard.known(from, v.account.Name)
+			s.guard.known(from)
 			v.arrives()
+		} else if errors.Is(err, accounts.ErrCopied) {
+			name = v.account.Name // whose it is
 		} else if errors.Is(err, accounts.ErrSignedOut) && !s.guard.oddToken(from) {
 			return remote.Guest{}, refusalOf(err)
 		}
 	} else {
-		if ok, news := s.guard.allows(from, name); !ok {
-			if news {
-				return refuse(team.TooMany)
-			}
-			return remote.Guest{}, team.TooMany
-		}
-		look := s.book.EnterStranger
-		if s.guard.expects(from, name) {
-			look = s.book.Enter
-		}
-		v.account, err = look(name, l.Password)
-		s.guard.looked(from, name, errors.Is(err, accounts.ErrRefused))
-		if errors.Is(err, accounts.ErrCrowded) {
-			return remote.Guest{}, team.Crowded
+		var news bool
+		if v.account, news, err = s.looks(name, l.Password, from, v.key); err != nil && !news {
+			return remote.Guest{}, refusalOf(err)
 		}
 	}
 	if err != nil {
@@ -95,7 +89,10 @@ func (s *Server) enter(raw json.RawMessage, from string) (remote.Guest, error) {
 	w := team.Welcome{Team: team.Number, ID: s.id, Server: s.team.Name(), Person: v.person()}
 	if l.Token == "" {
 		s.guard.passed(from, name)
-		if w.Token, v.token, err = s.book.SignIn(v.account, l.From, from, l.Keep); err != nil {
+		if err := s.book.Proved(v.account, v.key); err != nil {
+			return refuse(err)
+		}
+		if w.Token, v.token, err = s.book.SignIn(v.account, accounts.Computer{Name: l.From, Place: from, Key: v.key}, l.Keep); err != nil {
 			return refuse(err)
 		}
 		// With the token, which is looked for at each call.
@@ -128,6 +125,41 @@ func (s *Server) enter(raw json.RawMessage, from string) (remote.Guest, error) {
 			delete(s.visits, v)
 		},
 	}, nil
+}
+
+// looks is the account of name, when the password is theirs, tried from an address by the
+// computer of this key. news says that an error is worth writing down: what is tried while an
+// account is locked, or an address waits, is not.
+func (s *Server) looks(name, password, from, key string) (a accounts.Account, news bool, err error) {
+	look := s.book.Enter
+	if is, _ := s.book.Get(name); !is.Knows(key) {
+		look = s.book.EnterStranger
+		ok, news := s.guard.allows(from)
+		if !ok {
+			return a, news, team.TooMany
+		}
+		defer func() { s.guard.looked(from, name, errors.Is(err, accounts.ErrRefused)) }()
+	}
+	try, err := s.book.Try(name, key)
+	if err != nil {
+		return a, false, err
+	}
+	a, err = look(name, password)
+	if !errors.Is(err, accounts.ErrRefused) {
+		if undone := try.Undone(); err == nil {
+			err = undone
+		}
+		return a, !errors.Is(err, accounts.ErrCrowded), err
+	}
+	if try.Locks {
+		s.locks(name, from)
+	}
+	return a, true, err
+}
+
+// locks writes down that an account was just locked.
+func (s *Server) locks(name, from string) {
+	s.record.TurnedAway(Done{Who: shortened(name, maxNameShown), From: from, What: didLock, Error: accounts.ErrLocked.Error(), Code: team.Locked.Code})
 }
 
 // sayVersion is how long a window of another version is left to hear which one this is.
@@ -206,12 +238,16 @@ func refusalOf(err error) error {
 		return team.Refused
 	case errors.Is(err, accounts.ErrDisabled):
 		return team.Disabled
-	case errors.Is(err, accounts.ErrSignedOut), errors.Is(err, accounts.ErrNobody):
+	case errors.Is(err, accounts.ErrSignedOut), errors.Is(err, accounts.ErrNobody), errors.Is(err, accounts.ErrCopied):
 		return team.SignedOut
 	case errors.Is(err, accounts.ErrCrowded):
 		return team.Crowded
 	case errors.Is(err, team.TooMany):
 		return err
+	}
+	var locked *accounts.LockedError
+	if errors.As(err, &locked) {
+		return &team.Held{Refusal: team.Locked, More: team.More{Until: locked.Until}}
 	}
 	// What is wrong with the accounts is said in the server's log, and to nobody who
 	// has not come in.
@@ -395,18 +431,17 @@ func (g *guest) OwnPassword(was, is string) (team.Welcome, error) {
 		defer v.mu.Unlock()
 		v.account, v.token, v.changing = account, token, false
 	}()
-	if ok, _ := s.guard.allows(v.from, account.Name); !ok {
-		return team.Welcome{}, team.TooMany
+	entered, _, err := s.looks(account.Name, was, v.from, v.key)
+	if err == nil {
+		err = s.book.Proved(entered, v.key)
 	}
-	entered, err := s.book.Enter(account.Name, was)
-	s.guard.looked(v.from, account.Name, errors.Is(err, accounts.ErrRefused))
 	if err != nil {
 		return team.Welcome{}, refusalOf(err)
 	}
 	if entered, err = s.book.ChangePassword(entered, is); err != nil {
 		return team.Welcome{}, refusalOf(err)
 	}
-	secret, next, err := s.book.SignIn(entered, token.From, v.from, token.Kept)
+	secret, next, err := s.book.SignIn(entered, accounts.Computer{Name: token.From, Place: v.from, Key: v.key}, token.Kept)
 	if err != nil {
 		return team.Welcome{}, refusalOf(err)
 	}
@@ -418,13 +453,24 @@ func (g *guest) OwnPassword(was, is string) (team.Welcome, error) {
 	return team.Welcome{Team: team.Number, ID: s.id, Server: s.team.Name(), Person: personOf(now), Token: secret, Until: next.Until}, nil
 }
 
+// Own is what is kept of whoever is here, by which they see where they are signed in.
+func (g *guest) Own() (accounts.Account, error) {
+	a, err := g.v.s.book.Get(g.v.person().Name)
+	return a, problemOf(err)
+}
+
+// OwnForget has a computer of whoever is here be one they never came from.
+func (g *guest) OwnForget(key string) error {
+	return problemOf(g.v.s.book.ForgetComputer(g.v.person().Name, key))
+}
+
 // AgentCome gives this computer what the AI agent of whoever is here comes in with: a token
 // that reads, and does nothing else (rights).
 func (g *guest) AgentCome() (string, error) {
 	g.v.mu.Lock()
 	account, by := g.v.account, g.v.token
 	g.v.mu.Unlock()
-	token, _, err := g.v.s.book.SignInAgent(account, by.From, g.v.from, by.Kept)
+	token, _, err := g.v.s.book.SignInAgent(account, accounts.Computer{Name: by.From, Place: g.v.from, Key: g.v.key}, by)
 	if err != nil {
 		return "", refusalOf(err)
 	}
@@ -437,8 +483,8 @@ func (g *guest) AgentStays(token string) (bool, error) {
 	g.v.mu.Lock()
 	name := g.v.account.Name
 	g.v.mu.Unlock()
-	a, t, err := g.v.s.book.Resume(token)
-	if errors.Is(err, accounts.ErrSignedOut) || err == nil && (!t.Agent || a.Name != name) {
+	a, t, err := g.v.s.book.Resume(token, g.v.key)
+	if errors.Is(err, accounts.ErrSignedOut) || errors.Is(err, accounts.ErrCopied) || err == nil && (!t.Agent || a.Name != name) {
 		return false, nil
 	}
 	if err == nil {
@@ -492,6 +538,21 @@ func (g *guest) AccountSetRights(name string, changes []team.Edit) error {
 // AccountSetPassword gives somebody another password, and signs them out everywhere.
 func (g *guest) AccountSetPassword(name, password string) error {
 	return problemOf(g.v.s.book.SetPassword(name, password))
+}
+
+// AccountUnlock opens an account to whoever was locked out of it.
+func (g *guest) AccountUnlock(name string) error { return problemOf(g.v.s.book.Unlock(name)) }
+
+// AccountForget has a computer of somebody be one they never came from.
+func (g *guest) AccountForget(name, key string) error {
+	return problemOf(g.v.s.book.ForgetComputer(name, key))
+}
+
+// SignInRules are what coming in to this server takes, and SetSignInRules changes them.
+func (g *guest) SignInRules() (accounts.Rules, error) { return g.v.s.book.Rules() }
+
+func (g *guest) SetSignInRules(changes []team.Edit) error {
+	return g.v.s.book.SetRules(func(r accounts.Rules) (accounts.Rules, error) { return team.With(r, changes) })
 }
 
 // AccountRemove takes an account away.

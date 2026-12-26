@@ -491,7 +491,7 @@ func TestStrangersKeepNobodyOut(t *testing.T) {
 	for i := range 40 {
 		all.Go(func() {
 			for ctx.Err() == nil {
-				_, err := r.enter(json.RawMessage(fmt.Sprintf(`{"team":%d,"version":"v2.0.0","user":"n%d","password":"not the one"}`, team.Number, i)), fmt.Sprint("place ", i, time.Now()))
+				_, err := r.enter(json.RawMessage(fmt.Sprintf(`{"team":%d,"version":"v2.0.0","user":"n%d","password":"not the one"}`, team.Number, i)), fmt.Sprint("place ", i, time.Now()), nil)
 				if errors.Is(err, team.Crowded) {
 					crowded.Store(true)
 				}

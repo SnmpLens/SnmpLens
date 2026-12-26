@@ -286,7 +286,7 @@ func TestAnAgentStaysWithItsWindow(t *testing.T) {
 	if msg := b.call("snmp_get", get, nil); !strings.Contains(msg, "switched off") {
 		t.Errorf("once the server is left: %q", msg)
 	}
-	if _, _, err := s.book.Resume(token); err == nil {
+	if _, _, err := s.book.Resume(token, ""); !errors.Is(err, accounts.ErrSignedOut) {
 		t.Error("what brought it to the server is still worth something")
 	}
 }

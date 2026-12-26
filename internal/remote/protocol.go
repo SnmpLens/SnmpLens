@@ -36,8 +36,10 @@ type frame struct {
 	Params []json.RawMessage `json:"params,omitempty"`
 	Result []json.RawMessage `json:"result,omitempty"`
 	Error  string            `json:"error,omitempty"`
-	// Code names the error, when it is one a window has words for.
+	// Code names the error, when it is one a window has words for, and More is what else
+	// there is to know of it.
 	Code  string            `json:"code,omitempty"`
+	More  json.RawMessage   `json:"more,omitempty"`
 	Event string            `json:"event,omitempty"`
 	Data  []json.RawMessage `json:"data,omitempty"`
 	Login json.RawMessage   `json:"login,omitempty"`
@@ -137,8 +139,9 @@ func (e *VersionError) Error() string {
 // failure to reach it.
 type RemoteError struct {
 	Message string
-	// Code is the error's name, "" when it has none.
+	// Code is the error's name, "" when it has none, and More what else it says.
 	Code string
+	More json.RawMessage
 }
 
 func (e *RemoteError) Error() string     { return e.Message }

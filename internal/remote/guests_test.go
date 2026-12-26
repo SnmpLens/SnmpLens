@@ -83,7 +83,7 @@ func TestEachPersonIsAnsweredByTheirOwn(t *testing.T) {
 	var mu sync.Mutex
 	ended := map[string]error{}
 	left := make(chan string, 4)
-	addr, srv := hall(t, Door{Enter: func(raw json.RawMessage, _ string) (Guest, error) {
+	addr, srv := hall(t, Door{Enter: func(raw json.RawMessage, _ string, _ net.Conn) (Guest, error) {
 		name := nameOf(raw)
 		if name == "mallory" {
 			return Guest{}, coded{"stranger"}
@@ -173,7 +173,7 @@ func TestEachPersonIsAnsweredByTheirOwn(t *testing.T) {
 // A call that is given up is stopped where it runs, and says what it had found.
 func TestACallIsFollowedAndGivenUp(t *testing.T) {
 	stopped := make(chan struct{})
-	addr, _ := hall(t, Door{Enter: func(json.RawMessage, string) (Guest, error) {
+	addr, _ := hall(t, Door{Enter: func(json.RawMessage, string, net.Conn) (Guest, error) {
 		return Guest{Serves: desk{stopped: stopped}}, nil
 	}})
 	c, err := come(t, addr, "alice", nil)
@@ -202,7 +202,7 @@ func TestAStrangerHoldsNothing(t *testing.T) {
 	was := loginTimeout
 	loginTimeout = time.Second
 	t.Cleanup(func() { loginTimeout = was })
-	addr, srv := hall(t, Door{Enter: func(json.RawMessage, string) (Guest, error) { return Guest{Serves: desk{}}, nil }})
+	addr, srv := hall(t, Door{Enter: func(json.RawMessage, string, net.Conn) (Guest, error) { return Guest{Serves: desk{}}, nil }})
 	dial := func(first string) net.Conn {
 		conn, err := net.Dial("tcp", addr)
 		if err != nil {
@@ -322,7 +322,7 @@ func TestWhoGivesTheirPlace(t *testing.T) {
 // only quiet is not.
 func TestASilentConnectionEnds(t *testing.T) {
 	left := make(chan string, 2)
-	addr, _ := hall(t, Door{Beat: 50 * time.Millisecond, Silence: time.Second, Enter: func(raw json.RawMessage, _ string) (Guest, error) {
+	addr, _ := hall(t, Door{Beat: 50 * time.Millisecond, Silence: time.Second, Enter: func(raw json.RawMessage, _ string, _ net.Conn) (Guest, error) {
 		return Guest{Serves: desk{name: nameOf(raw)}, Left: func() { left <- nameOf(raw) }}, nil
 	}})
 	quiet, err := come(t, addr, "quiet", nil)
@@ -442,7 +442,7 @@ func (l late) Write(b []byte) (int, error) {
 // Whoever is sent away is told of what they asked before, and is not waited for.
 func TestAConnectionEndsOnceWhatWasAskedIsAnswered(t *testing.T) {
 	l := &leaver{}
-	addr, _ := hall(t, Door{Enter: func(json.RawMessage, string) (Guest, error) {
+	addr, _ := hall(t, Door{Enter: func(json.RawMessage, string, net.Conn) (Guest, error) {
 		return Guest{Serves: l, Came: func(leave func()) { l.leave = leave }}, nil
 	}})
 	var said string
@@ -549,7 +549,7 @@ func (s *slow) Light() string { return "light" }
 // connections, and the rest goes on meanwhile.
 func TestWhatIsHeavyWaitsForItsTurn(t *testing.T) {
 	s, few := &slow{turn: make(chan struct{})}, make(chan struct{}, 2)
-	addr, _ := hall(t, Door{Enter: func(json.RawMessage, string) (Guest, error) {
+	addr, _ := hall(t, Door{Enter: func(json.RawMessage, string, net.Conn) (Guest, error) {
 		return Guest{Serves: s, Few: few, Bounds: func(m string) Bounds { return Bounds{Heavy: m == "Heavy"} }}, nil
 	}})
 	var all sync.WaitGroup

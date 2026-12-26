@@ -3922,7 +3922,8 @@
         "libraryFull": "Der Server nimmt keine weiteren Dateien auf: Löschen Sie zuerst welche",
         "badFileName": "Manche Systeme lehnen eine Datei dieses Namens ab",
         "busy": "Sie haben davon bereits so viele vom Server aus laufen, wie eine Person haben darf. Beenden Sie eines oder warten Sie, bis es fertig ist.",
-        "onlyReads": "Ein KI-Agent liest und tut sonst nichts"
+        "onlyReads": "Ein KI-Agent liest und tut sonst nichts",
+        "locked": "Zu viele Fehlversuche: Dieses Konto ist eine Zeit lang gesperrt. Ein Administrator kann es früher freigeben."
       },
       "role": {
         "reader": "Leser",
@@ -4118,7 +4119,11 @@
         "agentOn": "Dem eigenen KI-Agenten Zugang gegeben",
         "agentOff": "Dem eigenen KI-Agenten den Zugang entzogen",
         "agentCome": "Der KI-Agent kam von anderswo",
-        "agentAsk": "Der KI-Agent hat gefragt"
+        "agentAsk": "Der KI-Agent hat gefragt",
+        "accountLock": "Konto gesperrt",
+        "accountUnlock": "Konto entsperrt",
+        "accountForget": "Computer vergessen",
+        "signInRules": "Anmelderegeln geändert"
       },
       "passwordWrong": "Das ist nicht Ihr jetziges Passwort.",
       "classicAlone": "Die klassische Oberfläche arbeitet nicht mit einem Server: Sie öffnet mit den Zielen und dem Verlauf dieses Computers.",

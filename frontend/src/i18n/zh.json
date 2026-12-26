@@ -3922,7 +3922,8 @@
         "libraryFull": "服务器无法再保存更多文件：请先删除一些",
         "badFileName": "某些系统不接受此文件名",
         "busy": "您从服务器运行的此类操作已达到每人上限。请停止其中一个，或等待其结束。",
-        "onlyReads": "AI 智能体只能读取，不能执行其他操作"
+        "onlyReads": "AI 智能体只能读取，不能执行其他操作",
+        "locked": "错误尝试过多：此账户已暂时锁定。管理员可以提前解锁。"
       },
       "role": {
         "reader": "只读用户",
@@ -4118,7 +4119,11 @@
         "agentOn": "允许其 AI 智能体访问",
         "agentOff": "收回其 AI 智能体的访问权限",
         "agentCome": "其 AI 智能体从另一处连接",
-        "agentAsk": "其 AI 智能体提问"
+        "agentAsk": "其 AI 智能体提问",
+        "accountLock": "账户已锁定",
+        "accountUnlock": "账户已解锁",
+        "accountForget": "已忘记计算机",
+        "signInRules": "登录规则已更改"
       },
       "passwordWrong": "这不是您当前的密码。",
       "classicAlone": "经典界面无法使用服务器：它会打开此计算机自己的目标和历史记录。",

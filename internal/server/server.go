@@ -135,9 +135,9 @@ func Start(o Options) (_ *Server, err error) {
 	s.team.Held = s.held
 	s.team.Shares(s.library)
 	s.working.Go(func() {
-		err := s.windows.Serve(tls.NewListener(s.socket, &tls.Config{
+		err := s.windows.Serve(tls.NewListener(s.socket, team.Asks(&tls.Config{
 			MinVersion: tls.VersionTLS13, NextProtos: []string{team.Protocol}, GetCertificate: s.shown.get,
-		}))
+		})))
 		if err != nil {
 			log.Printf("server: %v", err)
 		}
@@ -185,7 +185,7 @@ func (s *Server) open(p Place, undo *[]func()) (secrets.Store, error) {
 	for _, a := range list {
 		for _, t := range a.Tokens {
 			if t.Place != "" {
-				s.guard.known(t.Place, a.Name)
+				s.guard.known(t.Place)
 			}
 		}
 	}

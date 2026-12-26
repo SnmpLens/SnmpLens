@@ -12,7 +12,10 @@ type Values struct{ in Querier }
 var ValuesPart = Part{"values", []Step{{Name: "the values", SQL: `CREATE TABLE kept_values (name TEXT PRIMARY KEY, value TEXT NOT NULL)`}}}
 
 // Values are those of a database.
-func (d *DB) Values() (Values, error) { return Values{d}, ValuesPart.Migrate(d) }
+func (d *DB) Values() (Values, error) { return d.ItsValues(), ValuesPart.Migrate(d) }
+
+// ItsValues are those of one that has their tables already.
+func (d *DB) ItsValues() Values { return Values{d} }
 
 // Values are those of the database of a transaction, which has them already.
 func (t *Tx) Values() Values { return Values{t} }

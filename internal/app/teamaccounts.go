@@ -72,6 +72,40 @@ func (l *Lifecycle) AccountRemove(name string) error {
 	return l.askTeam("AccountRemove", []any{name})
 }
 
+// AccountUnlock opens an account to whoever was locked out of it, and AccountForget has one of
+// its computers be one it never came from.
+func (l *Lifecycle) AccountUnlock(name string) error {
+	return l.askTeam("AccountUnlock", []any{name})
+}
+
+func (l *Lifecycle) AccountForget(name, key string) error {
+	return l.askTeam("AccountForget", []any{name, key})
+}
+
+// Own is what the server keeps of whoever is here, and OwnForget has one of their computers be
+// one they never came from.
+func (l *Lifecycle) Own() (a accounts.Account, err error) {
+	err = l.askTeam("Own", nil, &a)
+	return a, err
+}
+
+func (l *Lifecycle) OwnForget(key string) error { return l.askTeam("OwnForget", []any{key}) }
+
+// SignInRules are what coming in to the server takes.
+func (l *Lifecycle) SignInRules() (r accounts.Rules, err error) {
+	err = l.askTeam("SignInRules", nil, &r)
+	return r, err
+}
+
+// SetSignInRules changes them, was being what they were when they were opened.
+func (l *Lifecycle) SetSignInRules(was, is accounts.Rules) error {
+	changes, err := team.Changes(was, is)
+	if err != nil || len(changes) == 0 {
+		return err
+	}
+	return l.askTeam("SetSignInRules", []any{changes})
+}
+
 // AccountsHere are the windows that are connected now.
 func (l *Lifecycle) AccountsHere() (list []team.Here, err error) {
 	err = l.askTeam("AccountsHere", nil, &list)

@@ -71,6 +71,8 @@ Usage:
   SnmpLens server user password NAME
                                      change a password, and sign that person
                                      out everywhere
+  SnmpLens server user unlock NAME   open an account that too many wrong tries
+                                     locked
   SnmpLens server user remove NAME   take an account away
   SnmpLens server mib list           say which MIBs everybody has
   SnmpLens server mib add PATH...    give them MIBs: files, folders with all
@@ -167,6 +169,7 @@ var serverCommands = map[string]struct {
 	"user add":      {[]string{"role", "write", "mibs", "agent", "password-stdin"}, anAccount, withPeople((*serverCommand).userAdd)},
 	"user set":      {[]string{"role", "write", "mibs", "agent", "off"}, anAccount, (*serverCommand).userSet},
 	"user password": {[]string{"password-stdin"}, anAccount, withPeople((*serverCommand).userPassword)},
+	"user unlock":   {nil, anAccount, withPeople((*serverCommand).userUnlock)},
 	"user remove":   {nil, anAccount, withPeople((*serverCommand).userRemove)},
 	"mib list":      {nil, "", withPeople((*serverCommand).mibList)},
 	"mib add":       {nil, someFiles, (*serverCommand).mibAdd},
@@ -677,6 +680,10 @@ func (c *serverCommand) userList(book people, _ string) error {
 		fmt.Fprintln(c.out, "Nobody has an account in", book.db)
 		return nil
 	}
+	rules, err := book.Rules()
+	if err != nil {
+		return err
+	}
 	w := tabwriter.NewWriter(c.out, 0, 0, 2, ' ', 0)
 	fmt.Fprintln(w, "NAME\tROLE\tMAY WRITE\tMIBS\tAGENT\tSEES\tLAST IN")
 	for _, a := range list {
@@ -687,6 +694,8 @@ func (c *serverCommand) userList(book people, _ string) error {
 		role, last := string(a.Role), "not signed in"
 		if a.Disabled {
 			role += " (off)"
+		} else if len(a.Locked(rules, time.Now())) > 0 {
+			role += " (locked)"
 		}
 		for _, t := range a.Tokens {
 			if seen := t.Seen.Local().Format(time.DateTime); last == "not signed in" || seen > last {
@@ -787,6 +796,17 @@ func (c *serverCommand) userPassword(book people, name string) error {
 		fmt.Fprintf(c.out, "The password of %s is changed.\n", name)
 	}
 	c.say(name, password, made)
+	return nil
+}
+
+func (c *serverCommand) userUnlock(book people, name string) error {
+	if err := book.Unlock(name); err != nil {
+		return err
+	}
+	if err := book.wrote("account.unlock", name); err != nil {
+		return err
+	}
+	fmt.Fprintf(c.out, "%s may be tried again from anywhere.\n", name)
 	return nil
 }
 

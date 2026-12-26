@@ -3922,7 +3922,8 @@
         "libraryFull": "The server keeps no more files: delete some first",
         "badFileName": "Some systems refuse a file of this name",
         "busy": "You already have as many of these running from the server as one person may. Stop one, or wait for it to end.",
-        "onlyReads": "An AI agent reads, and does nothing else"
+        "onlyReads": "An AI agent reads, and does nothing else",
+        "locked": "Too many wrong tries: this account is locked for a while. An administrator can open it sooner."
       },
       "role": {
         "reader": "reader",
@@ -4118,7 +4119,11 @@
         "agentOn": "Let their AI agent in",
         "agentOff": "Took their AI agent’s access back",
         "agentCome": "Their AI agent came from another place",
-        "agentAsk": "Their AI agent asked"
+        "agentAsk": "Their AI agent asked",
+        "accountLock": "Account locked",
+        "accountUnlock": "Account unlocked",
+        "accountForget": "Computer forgotten",
+        "signInRules": "Sign-in rules changed"
       },
       "passwordWrong": "This is not the password you have now.",
       "classicAlone": "The classic interface does not work on a server: it opens on this computer's own targets and history.",

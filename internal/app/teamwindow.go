@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io/fs"
 	"log"
 	"net"
@@ -197,14 +198,36 @@ func (t *teamWindow) open() {
 			_ = t.a.secrets.Delete(secrets.ServerTokenRef())
 		}
 	}
-	t.openBy(token)
+	t.openBy(t.a.secrets, token)
 }
 
-func (t *teamWindow) openBy(token string) {
+// openBy connects with a token, and the key of this computer, which store holds.
+func (t *teamWindow) openBy(store secrets.Store, token string) {
 	t.mu.Lock()
 	at := t.at
 	t.mu.Unlock()
-	t.link.Open(team.Server{Address: at.Address, Trust: at.Trust, Known: true, User: at.User, Token: token, Keep: at.Keep, From: computerName(), Dial: t.dial})
+	computer, err := computerKey(store, !t.agent)
+	if err != nil {
+		log.Printf("server: this computer is not known again: %v", err)
+	}
+	t.link.Open(team.Server{Address: at.Address, Trust: at.Trust, Known: true, User: at.User, Token: token, Keep: at.Keep, From: computerName(), Computer: computer, Dial: t.dial})
+}
+
+// computerKey is the key this computer is known by to its server, made at the first need of
+// it when the caller may write here. One that could not be kept is given all the same, and is
+// good until SnmpLens is closed.
+func computerKey(store secrets.Store, may bool) (string, error) {
+	if store == nil {
+		return "", errors.New("this computer keeps no secrets")
+	}
+	key, err := store.Get(secrets.ServerComputerRef())
+	if err == nil || !errors.Is(err, secrets.ErrNotFound) || !may {
+		return key, err
+	}
+	if key, err = team.NewComputer(); err != nil {
+		return "", err
+	}
+	return key, store.Set(secrets.ServerComputerRef(), key)
 }
 
 func computerName() string {
@@ -757,17 +780,18 @@ func (l *Lifecycle) JoinServer(ctx context.Context, s ServerLogin, say func(code
 	if known = known && last.Address == address; known && !s.Trusted {
 		s.Trust = last.Trust
 	}
+	computer, err := computerKey(l.a.secrets, true)
+	if err != nil {
+		return fmt.Errorf("this computer cannot keep what brings this window back to the server: %w", err)
+	}
 	ctx, cancel := context.WithTimeout(ctx, 45*time.Second)
 	defer cancel()
 	c, w, err := team.Server{Address: address, Trust: s.Trust, Known: known, User: s.User, Password: s.Password, Keep: s.Keep,
-		From: computerName(), Dial: l.a.dialServer}.Come(ctx, updater.Version, nil, say)
+		From: computerName(), Computer: computer, Dial: l.a.dialServer}.Come(ctx, updater.Version, nil, say)
 	if err != nil {
 		return err
 	}
 	defer c.Close()
-	if l.a.secrets == nil {
-		return errors.New("this computer cannot keep what brings this window back to the server")
-	}
 	if err := l.a.secrets.Set(secrets.ServerTokenRef(), w.Token); err != nil {
 		return err
 	}

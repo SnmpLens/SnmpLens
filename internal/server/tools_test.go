@@ -134,6 +134,8 @@ func TestTheToolsLeaveFromTheServer(t *testing.T) {
 			Header: dnsmessage.ResourceHeader{Name: m.Questions[0].Name, Type: dnsmessage.TypeA, Class: dnsmessage.ClassINET, TTL: 60},
 			Body:   &dnsmessage.AResource{A: [4]byte{192, 0, 2, 7}}}}}
 		b, _ := m.Pack()
+		// Long enough for a clock that goes by steps, as Windows' does, to see it.
+		time.Sleep(20 * time.Millisecond)
 		return b
 	})
 	if a, err := tools.LookUp(ctx, network.DNSQuery{Name: "www.example", Type: "A", Server: dns}); err != nil || a.Server != dns || a.Took <= 0 ||

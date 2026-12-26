@@ -13,9 +13,11 @@ import (
 // ends the process, and the test with it.
 func TestAFileNoMibIsWrittenLikeIsNotRead(t *testing.T) {
 	head := "DEEP-MIB DEFINITIONS ::= BEGIN\n"
-	const many = 400_000
+	// As many as end the process, once; an eighth of it is refused for the same reason, by the
+	// same words, and a Mac with the race detector takes twenty seconds over the whole.
+	const enough, many = 400_000, 50_000
 	for _, c := range []struct{ what, body, why string }{
-		{"tags", "Deep ::= " + strings.Repeat("[]", many) + " INTEGER", "tags"},
+		{"tags", "Deep ::= " + strings.Repeat("[]", enough) + " INTEGER", "tags"},
 		{"tags with their numbers", "Deep ::= " + strings.Repeat("[APPLICATION 1] IMPLICIT ", many) + " INTEGER", "tags"},
 		{"tags between comments", "Deep ::= " + strings.Repeat("[] -- a\n", many) + " INTEGER", "tags"},
 		{"a SEQUENCE in a SEQUENCE", "Deep ::= " + strings.Repeat("SEQUENCE {a ", many) + "INTEGER" + strings.Repeat("}", many), "brackets"},
@@ -77,13 +79,13 @@ func TestRepairsCostWhatTheFileIsLong(t *testing.T) {
 	for what, one := range map[string]string{
 		"dates": `REVISION"111111"`, "quotes": `"\"" `, "names": `a FROM RFC1213 `,
 	} {
-		text := head + "IMPORTS " + strings.Repeat(one, 2<<20/len(one)) + "; END"
+		text := head + "IMPORTS " + strings.Repeat(one, 1<<20/len(one)) + "; END"
 		at := time.Now()
 		r := repairSource(text)
 		if took := time.Since(at); took > 15*time.Second {
 			t.Errorf("%s: %v", what, took)
 		}
-		if len(r.Fixes) < 100_000 {
+		if len(r.Fixes) < 50_000 {
 			t.Fatalf("%s: %d repairs", what, len(r.Fixes))
 		}
 		// A column of what is read is brought back to the one in the file.

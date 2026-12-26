@@ -1068,7 +1068,8 @@ certificate; it comes back in either kind, in this version or a later one.
 them, and every window has a copy of them all in folders laid out as its own, so what reads one reads the folder, and a
 window whose server is away goes on. The copy follows the server's revision, fetches by checksum what it has nowhere,
 and says of every file whether it is the team's (`library.json`), so that one that is not is left alone, and is moved
-beside (`aside/`) when the team has one of its name. What a server gives is held to what it would take (`library.Fits`,
+beside (`aside/`) when the team has one of its name. What could not be written is tried again by itself (`became`): on Windows a
+file that something reads is neither deleted nor replaced. What a server gives is held to what it would take (`library.Fits`,
 `NameOf`, `Check`): a rule added to the library's gate is asked on both sides. Its revision is the time of the change,
 so that a database that was restored never comes again to one a window has seen. **What writes a MIB, a picture or a
 preset goes through `App.shelf`** (`shelf.go`: `change`, given what was read of the file), which writes the folder, or

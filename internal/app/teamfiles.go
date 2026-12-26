@@ -72,6 +72,9 @@ type teamFiles struct {
 	made             int
 	following, again bool
 	state            FilesState
+	// retry is the next time it is brought to what the server has, after tries that failed.
+	retry *time.Timer
+	tries int
 }
 
 // copied is what a copy holds: the files that are the team's, and the number of the last change
@@ -245,10 +248,7 @@ func (c *teamFiles) wake() {
 				c.settle()
 			}
 			c.mu.Lock()
-			if c.state.Failed = nil; err != nil && !errors.Is(err, team.Away) && c.ctx.Err() == nil {
-				c.state.Failed = err
-				logs.Warnf("server: the copy of its files is not what it has: %v", err)
-			}
+			c.became(err)
 			if !c.again || c.ctx.Err() != nil {
 				c.following = false
 				c.mu.Unlock()
@@ -258,6 +258,36 @@ func (c *teamFiles) wake() {
 			c.mu.Unlock()
 		}
 	})
+}
+
+// tryAgain and tryAgainAtMost are how long a copy waits after a first failure, twice as long
+// after each one that follows, and the longest it does.
+const (
+	tryAgain       = time.Second
+	tryAgainAtMost = time.Minute
+)
+
+// became says how following the server ended. What failed here is tried again by itself: on
+// Windows a file that something reads is neither deleted nor replaced, be it the MIBs as they
+// load or an antivirus, and the copy would be late until the team changes something else. A
+// server that is away calls when it is back. The caller holds mu.
+func (c *teamFiles) became(err error) {
+	if c.retry != nil {
+		c.retry.Stop()
+	}
+	was := c.state.Failed
+	c.state.Failed = nil
+	if err == nil || errors.Is(err, team.Away) || c.ctx.Err() != nil {
+		c.tries = 0
+		return
+	}
+	c.state.Failed = err
+	wait := min(tryAgain<<min(c.tries, 10), tryAgainAtMost)
+	c.tries++
+	c.retry = time.AfterFunc(wait, c.wake)
+	if was == nil || was.Error() != err.Error() {
+		logs.Warnf("server: the copy of its files is not what it has, and is tried again: %v", err)
+	}
 }
 
 // settle says that there is nothing more to wait for before the copy is read.

@@ -424,6 +424,39 @@ func (o givingOwner) Contents(ctx context.Context, sums []string) ([]library.Con
 	return o.filesOwner.Contents(ctx, sums)
 }
 
+// A file that could not be written comes by itself once it can, though nobody changes anything:
+// on Windows, one that is being read is enough to keep it out.
+func TestACopyTriesAgainByItself(t *testing.T) {
+	t.Parallel()
+	l := aLibrary(t, dbtest.Open(t))
+	c := newCopy(t, l, "bob", t.TempDir())
+	c.follow()
+	if out, err := l.Change(library.MIBs, "alice", []library.Change{{Name: "one", Body: library.Pack([]byte(aMib("ACME-MIB", "1")))}}); err != nil || out[0].Err() != nil {
+		t.Fatal(out, err)
+	}
+	inTheWay := filepath.Join(c.mibDir(), "one")
+	if err := os.MkdirAll(filepath.Join(inTheWay, "x"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	is := func(what string, ok func(FilesState) bool) {
+		t.Helper()
+		for end := time.Now().Add(10 * time.Second); !ok(c.teamFiles.stateNow()); time.Sleep(5 * time.Millisecond) {
+			if time.Now().After(end) {
+				t.Fatalf("never: %s: %+v", what, c.teamFiles.stateNow())
+			}
+		}
+	}
+	c.teamFiles.wake()
+	is("it says why", func(s FilesState) bool { return s.Failed != nil && !s.Following })
+	if err := os.RemoveAll(inTheWay); err != nil {
+		t.Fatal(err)
+	}
+	is("it has the file", func(s FilesState) bool { return s.Failed == nil && !s.Following })
+	if c.on() != "one 1" {
+		t.Errorf("it has %s", c.on())
+	}
+}
+
 // What a server gives is held to what a server takes, and one file that cannot be had keeps out
 // none of the others.
 func TestWhatAServerGivesIsLookedAt(t *testing.T) {

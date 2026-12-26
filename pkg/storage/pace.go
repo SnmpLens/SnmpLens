@@ -52,7 +52,7 @@ func stamp(t time.Time) string { return t.UTC().Format(time.RFC3339) }
 // beginWrite opens a transaction that holds the write lock from its first
 // statement. One that reads first and writes after is refused at once when
 // another wrote in between, whatever busy_timeout says.
-func (s *Storage) beginWrite() (*sql.Tx, error) {
+func (s *Storage) beginWrite() (*writing, error) {
 	tx, err := s.db.Begin()
 	if err != nil {
 		return nil, err
@@ -68,7 +68,7 @@ func (s *Storage) beginWrite() (*sql.Tx, error) {
 // fifty events of one group, whose statements are prepared once and whose
 // window is written once.
 type pacing struct {
-	tx      *sql.Tx
+	tx      *writing
 	now     time.Time
 	stmts   map[string]*sql.Stmt
 	windows map[string]*window
@@ -84,7 +84,7 @@ type window struct {
 	open, changed  bool
 }
 
-func newPacing(tx *sql.Tx, now time.Time) *pacing {
+func newPacing(tx *writing, now time.Time) *pacing {
 	return &pacing{tx: tx, now: now, stmts: map[string]*sql.Stmt{}, windows: map[string]*window{}}
 }
 
@@ -365,7 +365,7 @@ func (s *Storage) Waited(now time.Time) (more bool, err error) {
 	return len(list) == waitedBatch, nil
 }
 
-func waitIsOver(tx *sql.Tx, now time.Time) ([]waited, error) {
+func waitIsOver(tx *writing, now time.Time) ([]waited, error) {
 	rows, err := tx.Query(`
 		SELECT id, event_json, sink_id, COALESCE(grp, ''), COALESCE(incident, ''), COALESCE(pace, ''),
 		       COALESCE((SELECT acked FROM events WHERE events.id = event_id), 0)
@@ -457,7 +457,7 @@ func (s *Storage) DueWindow(now time.Time) (*Window, error) {
 // SendWindow lets a group go: as the one alert it holds, or as message, which
 // stands for all of them.
 func (s *Storage) SendWindow(w *Window, message *RoutedGroup, now time.Time) error {
-	return s.closeWindow(w, now, func(tx *sql.Tx) error {
+	return s.closeWindow(w, now, func(tx *writing) error {
 		if message == nil {
 			_, err := tx.Exec(`UPDATE notify_outbox SET state = 'pending', next_try_at = ? WHERE state = 'held' AND grp = ? AND id <= ?`,
 				stamp(now), w.Group, w.last)
@@ -481,7 +481,7 @@ func (s *Storage) SendWindow(w *Window, message *RoutedGroup, now time.Time) err
 
 // DropWindow is a group with nowhere to go.
 func (s *Storage) DropWindow(w *Window, why string, now time.Time) error {
-	return s.closeWindow(w, now, func(tx *sql.Tx) error {
+	return s.closeWindow(w, now, func(tx *writing) error {
 		_, err := tx.Exec(`UPDATE notify_outbox SET state = 'dropped', last_error = ? WHERE state = 'held' AND grp = ? AND id <= ?`,
 			why, w.Group, w.last)
 		return err
@@ -491,7 +491,7 @@ func (s *Storage) DropWindow(w *Window, why string, now time.Time) error {
 // closeWindow runs what becomes of a group's alerts and opens it again for its
 // next period: a message has just left, and the next may not before that. A
 // group whose first alert waits like the others opens with that alert instead.
-func (s *Storage) closeWindow(w *Window, now time.Time, do func(*sql.Tx) error) error {
+func (s *Storage) closeWindow(w *Window, now time.Time, do func(*writing) error) error {
 	tx, err := s.beginWrite()
 	if err != nil {
 		return err

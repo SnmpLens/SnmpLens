@@ -19,7 +19,7 @@ import (
 
 // Storage manages SQLite persistence for monitoring data.
 type Storage struct {
-	db           *sql.DB
+	db           *database
 	mu           sync.Mutex
 	batch        []DataPoint
 	batchTicker  *time.Ticker
@@ -468,7 +468,7 @@ func Init(dbPath string) (*Storage, error) {
 	}
 
 	s := &Storage{
-		db:                 db,
+		db:                 &database{DB: db},
 		canPace:            canPace,
 		haveOutput:         haveOutput,
 		authors:            authors,

@@ -210,8 +210,9 @@ func (s *Storage) EventsAfter(seq int64, limit int) ([]events.Event, error) {
 	return out, rows.Err()
 }
 
-// PoolWaits reports how long callers have spent waiting for a pooled database
-// connection, cumulatively since the process started.
+// PoolWaits reports how long callers have spent waiting for the database,
+// cumulatively since the process started: for one of its connections, and for the
+// writer's turn (turn.go).
 //
 // This is worth surfacing because the wait is INVISIBLE otherwise. Every method
 // here uses the context-free db.Query/db.Exec/db.Begin, so a caller that cannot
@@ -230,9 +231,9 @@ func (s *Storage) EventsAfter(seq int64, limit int) ([]events.Event, error) {
 // So the wait stays, and is reported instead.
 func (s *Storage) PoolWaits() (count int64, waited time.Duration) {
 	st := s.db.Stats()
-	return st.WaitCount, st.WaitDuration
+	return st.WaitCount + s.db.waits.Load(), st.WaitDuration + time.Duration(s.db.waited.Load())
 }
 
-// Begin starts a transaction. Exposed so a test can occupy pooled connections
-// and prove that waiting for one is now visible.
-func (s *Storage) Begin() (*sql.Tx, error) { return s.db.Begin() }
+// Begin starts a transaction, without the writer's turn. Exposed so a test can occupy
+// pooled connections and prove that waiting for one is now visible.
+func (s *Storage) Begin() (*sql.Tx, error) { return s.db.DB.Begin() }

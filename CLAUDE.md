@@ -2298,17 +2298,24 @@ Five rules, each of which is a lost alert if broken:
   it. For the same reason `flushBatch` now puts unwritten data points BACK — it is the batching precedent
   in this repository and it dropped its buffer before the write, losing a batch per `SQLITE_BUSY`.
 
-**Waiting for a pooled database connection is reported, not eliminated.** `pkg/storage` uses the
-context-free `db.Query`/`db.Exec`/`db.Begin` throughout, so a caller that cannot get one of the four
-connections simply blocks — and `busy_timeout` does not cover it, because that governs SQLite's lock
-rather than Go's pool. Measured with all four held: `InsertEvent` blocked 748 ms and returned `err=nil`,
-with nothing in any log. The fix is NOT a bigger pool: measured under three writers and two readers, four
-connections gave `InsertEvent` a 5.53 ms average with 5541 waits totalling 650 ms, and sixteen gave zero
-waits and a 6.19 ms average — the waits vanish and the path gets slightly SLOWER, because the real
-serialiser is SQLite's single writer. Nor a deadline on the trap insert, which would lose the event and
-leave an INFORM unacknowledged. What was missing was a way to KNOW, so the router samples
-`db.Stats()` every 30 s and records one system event when a window spends more than three seconds
-waiting — edge-triggered, so a busy hour produces one event rather than one hundred and twenty.
+**Writers wait in turn** (`pkg/storage/turn.go`). SQLite has one writer, and whoever else wants to write tries again now
+and then for `busy_timeout`, five seconds, with nobody next. With three of them writing 200 KB at a time, 3 writes in 244
+failed after their five seconds where each takes a few milliseconds; two traps were lost so in forty minutes of a server
+with ten windows, on a disk busy with something else. Each held one of the pool's four connections meanwhile, so readers
+waited as well. A write now waits for a mutex, which is handed over in the order it was asked for, before it takes a
+connection: over the same fifteen seconds 1 891 writes and none failed, and an event is inserted within 186 ms where it
+took a second. **Whoever has the turn does not ask for it again**: what writes in a transaction calls nothing that writes
+outside of it before the end.
+
+**What waiting is left is reported.** `pkg/storage` uses the context-free `db.Query`/`db.Exec`/`db.Begin` throughout, so a
+caller that cannot get one of the four connections simply blocks, and `busy_timeout` does not cover it, since that governs
+SQLite's lock and not Go's pool. Measured with all four held: `InsertEvent` blocked 748 ms and returned `err=nil`, with
+nothing in any log. The fix is NOT a bigger pool: measured under three writers and two readers, four connections gave
+`InsertEvent` a 5.53 ms average with 5541 waits totalling 650 ms, and sixteen gave zero waits and a 6.19 ms average, the
+real serialiser being SQLite's single writer. Nor a deadline on the trap insert, which would lose the event and leave an
+INFORM unacknowledged. So the router samples `PoolWaits`, the pool's waits and the turn's, every 30 s and records one system
+event when a window spends more than three seconds waiting — edge-triggered, so a busy hour produces one event rather than
+one hundred and twenty.
 
 Quiet hours are evaluated at the EVENT's timestamp, converted to the local zone. The conversion is not
 cosmetic: every producer writes `Ts` in UTC while quiet hours are wall-clock times an operator typed, so

@@ -92,6 +92,11 @@ var (
 	LastAdmin = &Refusal{"lastAdmin", accounts.ErrLastAdmin.Error()}
 	// Away is said on this side: nothing is asked while there is no connection.
 	Away = &Refusal{"away", "the server cannot be reached"}
+	// And so is why there is none, when it is worth looking at the address again.
+	NoName       = &Refusal{"noName", "no computer has this name"}
+	NotListening = &Refusal{"notListening", "the computer is there, and no server listens on this port"}
+	Silent       = &Refusal{"silent", "nothing answers at this address"}
+	NotServer    = &Refusal{"notServer", "what answers at this address is not a SnmpLens server"}
 )
 
 // Documents are the documents the team shares, and which writing of them they

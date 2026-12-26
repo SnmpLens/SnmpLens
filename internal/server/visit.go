@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"log"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -322,6 +323,7 @@ func (g *guest) Record(q team.RecordQuestion) ([]Done, error) {
 		if q.Who != "" && d.Who != q.Who {
 			return false
 		}
-		return text == "" || strings.Contains(strings.ToLower(strings.Join([]string{d.Who, d.From, d.What, d.About, d.Error}, " ")), text)
+		return text == "" || slices.Contains(q.Did, d.What) ||
+			strings.Contains(strings.ToLower(strings.Join([]string{d.Who, d.From, d.About, d.Error}, "\n")), text)
 	})
 }

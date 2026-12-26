@@ -175,6 +175,87 @@ func TestNothingIsSaidToAServerNobodyKnows(t *testing.T) {
 	}
 }
 
+// An address that is not the right one is said to be wrong in the way it is, and what
+// answers there is told nothing: a web server an authority vouches for would be given
+// the password otherwise.
+func TestWhyThereIsNoConnection(t *testing.T) {
+	t.Parallel()
+	heard := make(chan string, 10)
+	listen := func(serve func(net.Conn)) string {
+		l, err := net.Listen("tcp", "127.0.0.1:0")
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { l.Close() })
+		go func() {
+			for {
+				c, err := l.Accept()
+				if err != nil {
+					return
+				}
+				go func() { defer c.Close(); serve(c) }()
+			}
+		}()
+		return l.Addr().String()
+	}
+	c := certificate(t, time.Now().Add(time.Hour), "snmplens-server")
+	web := listen(func(c1 net.Conn) {
+		s := tls.Server(c1, &tls.Config{Certificates: []tls.Certificate{c}})
+		s.SetReadDeadline(time.Now().Add(5 * time.Second))
+		said := make([]byte, 200)
+		if n, _ := s.Read(said); n > 0 {
+			heard <- string(said[:n])
+		}
+	})
+	ssh := listen(func(c net.Conn) { c.Write([]byte("SSH-2.0-OpenSSH_9.6\r\n")); time.Sleep(50 * time.Millisecond) })
+	mute := listen(func(net.Conn) { time.Sleep(2 * time.Second) })
+	closed, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	closed.Close()
+	failing := func(err error) func(context.Context, string) (net.Conn, error) {
+		return func(context.Context, string) (net.Conn, error) {
+			return nil, &net.OpError{Op: "dial", Net: "tcp", Err: err}
+		}
+	}
+	for what, of := range map[string]struct {
+		at   string
+		dial func(context.Context, string) (net.Conn, error)
+		want error
+	}{
+		"a web server":        {at: web, want: NotServer},
+		"another protocol":    {at: ssh, want: NotServer},
+		"one that is mute":    {at: mute, want: Silent},
+		"nothing listening":   {at: closed.Addr().String(), want: NotListening},
+		"a name nobody has":   {at: "nowhere:1", dial: failing(&net.DNSError{Err: "no such host", Name: "nowhere", IsNotFound: true}), want: NoName},
+		"no server for names": {at: "nowhere:1", dial: failing(&net.DNSError{Err: "server misbehaving", Name: "nowhere", IsTemporary: true}), want: Away},
+		"no way there":        {at: "10.0.0.1:1", dial: failing(errors.New("network is unreachable")), want: Away},
+	} {
+		t.Run(what, func(t *testing.T) {
+			t.Parallel()
+			ctx, cancel := context.WithTimeout(t.Context(), time.Second)
+			defer cancel()
+			_, _, err := Server{Address: of.at, Dial: of.dial, Trust: c.Certificate[0], User: "alice", Password: "her password"}.Come(ctx, "v1", nil, nil)
+			if !errors.Is(err, of.want) || blocks(err) {
+				t.Errorf("%v", err)
+			}
+		})
+	}
+	t.Cleanup(func() {
+		select {
+		case said := <-heard:
+			t.Errorf("a web server is told %q", said)
+		default:
+		}
+	})
+	given, cancel := context.WithCancel(t.Context())
+	cancel()
+	if _, _, err := (Server{Address: mute}).Come(given, "v1", nil, nil); !errors.Is(err, context.Canceled) {
+		t.Errorf("given up: %v", err)
+	}
+}
+
 // A server given a certificate from an authority is asked about once: from then on the
 // authority answers for the next ones, which take its place in some weeks. And one that
 // an authority answered for is not taken for a new one when it shows its own.

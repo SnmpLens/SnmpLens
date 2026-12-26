@@ -30,9 +30,11 @@ type Done struct {
 }
 
 // RecordQuestion is what is asked of what was done: the newest Most, of one person
-// when Who says so, of what holds Text.
+// when Who says so, and of what holds Text or was one of Did, which are the names of
+// what a window calls by words that hold it.
 type RecordQuestion struct {
-	Most int    `json:"most"`
-	Who  string `json:"who,omitempty"`
-	Text string `json:"text,omitempty"`
+	Most int      `json:"most"`
+	Who  string   `json:"who,omitempty"`
+	Text string   `json:"text,omitempty"`
+	Did  []string `json:"did,omitempty"`
 }

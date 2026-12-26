@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"SnmpLens/internal/remote"
+	"SnmpLens/pkg/netaddr"
 )
 
 // Protocol is what the two sides say they speak, before anything else: what
@@ -162,18 +163,54 @@ func (s Server) connect(ctx context.Context) (net.Conn, error) {
 	}
 	raw, err := dial(ctx, s.Address)
 	if err != nil {
-		return nil, err
+		return nil, unreached(err, false)
 	}
 	conn := tls.Client(remote.Watched(raw, windowSilence), config)
-	if err := conn.HandshakeContext(ctx); err != nil {
+	err = conn.HandshakeContext(ctx)
+	if err == nil && conn.ConnectionState().NegotiatedProtocol != Protocol {
+		// A web server an authority vouches for would be told the password.
+		err = errors.New("it speaks another protocol")
+	}
+	if err != nil {
 		raw.Close()
 		var bad *tls.CertificateVerificationError
 		if !errors.As(err, &bad) || len(bad.UnverifiedCertificates) == 0 {
-			return nil, err
+			return nil, unreached(err, true)
 		}
 		return nil, s.untrusted(host, bad.UnverifiedCertificates)
 	}
 	return conn, nil
+}
+
+// notReached is a server nothing was said to: why, for a person, and what it came as.
+type notReached struct {
+	*Refusal
+	err error
+}
+
+func (n *notReached) Error() string { return n.Text + ": " + n.err.Error() }
+func (n *notReached) Unwrap() error { return n.err }
+
+// unreached is why there is no connection, answered saying that something did answer.
+func unreached(err error, answered bool) error {
+	var name *net.DNSError
+	var late net.Error
+	why := Away
+	switch {
+	case errors.Is(err, context.Canceled):
+		return err
+	case errors.As(err, &name):
+		if name.IsNotFound {
+			why = NoName
+		}
+	case errors.Is(err, context.DeadlineExceeded), errors.As(err, &late) && late.Timeout():
+		why = Silent
+	case answered:
+		why = NotServer
+	case netaddr.Refused(err):
+		why = NotListening
+	}
+	return &notReached{why, err}
 }
 
 // untrusted says what is known of a certificate the server is not known by, which it

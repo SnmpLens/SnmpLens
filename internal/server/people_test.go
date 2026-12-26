@@ -88,6 +88,9 @@ func TestAccountsAreGivenFromAWindow(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	if of, err := alice.ServerRecord(team.RecordQuestion{Text: "no such words", Did: []string{"account.remove"}}); err != nil || len(of) != 2 {
+		t.Errorf("what a window calls by its own words: %+v, %v", of, err)
+	}
 	var what []string
 	for _, d := range slices.Backward(done) {
 		what = append(what, d.Who+" "+d.What)

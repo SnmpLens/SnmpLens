@@ -351,7 +351,7 @@ func (u *ui) layout(gtx C) D {
 	defer u.th.Root(gtx).Pop()
 	u.takeMessages(gtx)
 	u.teamRead()
-	if u.team.covered() {
+	if u.team.covered() || u.shut {
 		dims := u.doorPage(gtx)
 		u.th.Toasts(&u.toasts).Layout(gtx)
 		return dims

@@ -96,8 +96,3 @@ func Vendor(oid string) string {
 	_, name, _ := Of(oid)
 	return name
 }
-
-// Updated is the date of the registry the table was made from.
-func Updated() string {
-	return load().updated
-}

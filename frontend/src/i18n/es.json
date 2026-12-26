@@ -2503,6 +2503,10 @@
   },
   "native": {
     "otherWindow": "SnmpLens ya está abierto en otra ventana: ciérrela primero.",
+    "retention": {
+      "alone": "Las lecturas más antiguas solo se eliminan con «Limpiar ahora». 0 lo conserva todo.",
+      "server": "El servidor elimina cada día las lecturas más antiguas. 0 lo conserva todo."
+    },
     "status": {
       "starting": "Iniciando…",
       "noDashboard": "Aún no hay panel: vincule un preset a un objetivo en la otra ventana (Panel).",

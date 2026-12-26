@@ -2503,6 +2503,10 @@
   },
   "native": {
     "otherWindow": "SnmpLens is already open in another window: close it first.",
+    "retention": {
+      "alone": "Older readings are deleted when you press “Clean up now”, and only then. 0 keeps everything.",
+      "server": "The server deletes older readings each day. 0 keeps everything."
+    },
     "status": {
       "starting": "Starting…",
       "noDashboard": "No dashboard yet: bind a preset to a target in the other window (Dashboard).",

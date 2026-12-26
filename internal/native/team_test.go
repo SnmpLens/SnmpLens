@@ -170,6 +170,22 @@ func marshalled(t *testing.T, v any) string {
 
 // Nothing is shown before the server was read, but what stands between the two, and a
 // window that works on its own never sees it.
+// A second window of an account opened on an empty tab, with nothing that said why.
+func TestAWindowThatMayNotOpenSaysWhy(t *testing.T) {
+	s := newShell(t, 1200)
+	s.u.shut = true
+	s.u.m.setStatus(message{key: "native.otherWindow"})
+	s.frame()
+	s.wants("SnmpLens is already open in another window")
+	if strings.Contains(s.drawn(), "Operations") {
+		t.Error("the tabs are drawn")
+	}
+	s.press("2", key.ModShortcut)
+	if s.u.tab.Selected != 0 {
+		t.Error("a shortcut opened a tab nobody sees")
+	}
+}
+
 func TestTheDoorIsAllThereIsUntilTheServerIsRead(t *testing.T) {
 	s := newShell(t, 1200)
 	s.wants("Operations")

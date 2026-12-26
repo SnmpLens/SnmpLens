@@ -95,11 +95,6 @@ func (d *Device) Restart() {
 	}
 }
 
-// Notify has the device send the notification named name now.
-func (d *Device) Notify(name string) ([]simulator.Delivery, error) {
-	return d.fleet.Notify(d.ID, name)
-}
-
 // Stats is what the device has counted since it last started.
 func (d *Device) Stats() simulator.Stats {
 	s, _ := d.fleet.Status(d.ID)

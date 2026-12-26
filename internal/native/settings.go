@@ -100,8 +100,7 @@ type generalForm struct {
 	// OperationTabs.svelte's order, and walkMinutes the longest a walk takes.
 	opTimeouts               [5]widget.Editor
 	walkMinutes              widget.Editor
-	confirmSet, autoResume   widget.Bool
-	persistTraps, trapNotify widget.Bool
+	confirmSet, trapNotify   widget.Bool
 	monitorNotify, autoCheck widget.Bool
 	// anon is Anonymous Mode, which is this window's and never in the
 	// settings: the box opens on what the window shows and Save applies it.
@@ -169,8 +168,6 @@ func (g *generalForm) load(v app.GeneralSettings, speaking string) {
 		}
 	}
 	g.confirmSet.Value = !v.SkipSetConfirm
-	g.autoResume.Value = v.AutoResume
-	g.persistTraps.Value = v.PersistTraps
 	g.trapNotify.Value = v.TrapNotifications
 	g.monitorNotify.Value = v.MonitorNotifications
 	g.autoCheck.Value = v.AutoCheckUpdates
@@ -249,8 +246,6 @@ func (g *generalForm) read(langChosen bool) (app.GeneralSettings, bool) {
 		*into = n
 	}
 	v.SkipSetConfirm = !g.confirmSet.Value
-	v.AutoResume = g.autoResume.Value
-	v.PersistTraps = g.persistTraps.Value
 	v.TrapNotifications = g.trapNotify.Value
 	v.MonitorNotifications = g.monitorNotify.Value
 	v.AutoCheckUpdates = g.autoCheck.Value
@@ -600,12 +595,16 @@ func (u *ui) generalSection(gtx C, f frame) D {
 		layout.Rigid(func(gtx C) D {
 			return th.Section(gtx, tr.T("settings.general.persistenceTitle"), "database", func(gtx C) D {
 				_, ok := number(&g.retention, app.RetentionLimit)
+				hint := tr.T("native.retention.alone")
+				if joined {
+					hint = tr.T("native.retention.server")
+				}
 				retention := func(gtx C) D {
 					return u.labelled(gtx, tr.T("settings.general.retentionDays"), func(gtx C) D {
 						return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
 							layout.Rigid(th.Field(&g.retention, "").Wide(80).Wrong(!ok).Off(theirs).Layout),
 							layout.Rigid(layout.Spacer{Width: 10}.Layout),
-							layout.Flexed(1, th.Label(12, th.C.Muted, tr.T("settings.general.retentionHint")).Layout),
+							layout.Flexed(1, th.Label(12, th.C.Muted, hint).Wrapped(3).Layout),
 						)
 					})
 				}
@@ -634,8 +633,6 @@ func (u *ui) generalSection(gtx C, f frame) D {
 					return u.rows(gtx, 8, traps, alerts, layout.Spacer{Height: 6}.Layout, retention, u.whoDecides, cleanup)
 				}
 				return u.rows(gtx, 8, retention,
-					th.Checkbox(&g.autoResume, tr.T("settings.general.pollingAutoResume")).Layout,
-					th.Checkbox(&g.persistTraps, tr.T("settings.general.trapPersist")).Layout,
 					traps, alerts, cleanup)
 			})
 		}),

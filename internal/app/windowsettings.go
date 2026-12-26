@@ -59,9 +59,7 @@ type GeneralSettings struct {
 	SkipSetConfirm bool
 	// polling
 	RetentionDays int
-	AutoResume    bool
 	// traps
-	PersistTraps      bool
 	TrapNotifications bool
 	// monitor
 	MonitorNotifications bool
@@ -222,8 +220,6 @@ func (a *App) generalSettings() GeneralSettings {
 	g.Timeouts = opTimeouts(d)
 	field(d, &g.SkipSetConfirm, "skipSetConfirm")
 	field(d, &g.RetentionDays, "polling", "retentionDays")
-	field(d, &g.AutoResume, "polling", "autoResume")
-	field(d, &g.PersistTraps, "traps", "persist")
 	field(d, &g.TrapNotifications, "traps", "nativeNotifications")
 	field(d, &g.MonitorNotifications, "monitor", "systemNotifications")
 	field(d, &g.AutoCheckUpdates, "updates", "autoCheck")
@@ -346,8 +342,6 @@ func (g GeneralSettings) written() []writtenField {
 		{g.Timeouts, []string{"operationTimeouts"}},
 		{g.SkipSetConfirm, []string{"skipSetConfirm"}},
 		{g.RetentionDays, []string{"polling", "retentionDays"}},
-		{g.AutoResume, []string{"polling", "autoResume"}},
-		{g.PersistTraps, []string{"traps", "persist"}},
 		{g.TrapNotifications, []string{"traps", "nativeNotifications"}},
 		{g.MonitorNotifications, []string{"monitor", "systemNotifications"}},
 		{g.AutoCheckUpdates, []string{"updates", "autoCheck"}},

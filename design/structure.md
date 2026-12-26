@@ -121,18 +121,24 @@ simulated server. Those that decide much are worth cutting the next time one is 
 
 The four copies above become one small package, with the index of a row, which each reads for itself as well.
 
-## Small faults found on the way, not touched
+## Small faults found on the way
 
-They are in the released version, and here still. Each is a few lines, and each is a choice to make:
+They are in the released version. Put right here since:
 
-- **Two boxes of Settings › General do nothing in the native window**: "Save received traps between restarts", which
-  nothing has read for a long time in either window, and "Auto-resume polling sessions on startup", whose real switch is
-  in Settings › Service. They should go.
-- **"Data retention" is applied only by "Clean up now"**: somebody who sets thirty days keeps everything. A server
-  applies it each day; a window alone should as well, or say that it does not. Doing it deletes data that people may
-  believe they keep, so it is not to be done without saying so.
-- **A second window of the same account** opens on the Operations tab, which says nothing: why it shows nothing is only
-  written on the Dashboard.
-- **Thirty functions are called by nobody**, some of them kept for a test or another system: a morning's sorting.
+- **Two boxes of Settings › General did nothing in the native window** and are gone: "Save received traps between
+  restarts", which nothing has read for a long time in either window, and "Auto-resume polling sessions on startup",
+  whose real switch is in Settings › Service.
+- **A second window of the same account** opened on the Operations tab, which said nothing. It says why now, and shows
+  nothing else.
+- **"Data retention" is applied only by "Clean up now"** in a window alone, and each day by a server: the setting says
+  which.
+- **Five functions called by nobody**, not even by a test, are gone.
+
+Left, since each is a choice to make:
+
+- **Whether a window alone should apply its retention each day**, as a server does. It deletes readings people may
+  believe they keep.
+- **About twenty functions only their own tests call.** Most say something of the package they are in; a morning's
+  sorting.
 - **The editor's surface is a copy of gvcode with four changes** (`third_party/gvcode`). They are worth offering to its
   author, the one about typing first, or each version will have to be carried by hand.

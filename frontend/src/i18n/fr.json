@@ -2503,6 +2503,10 @@
   },
   "native": {
     "otherWindow": "SnmpLens est déjà ouvert dans une autre fenêtre : fermez-la d’abord.",
+    "retention": {
+      "alone": "Les mesures plus anciennes ne sont supprimées que par « Nettoyer maintenant ». 0 conserve tout.",
+      "server": "Le serveur supprime chaque jour les mesures plus anciennes. 0 conserve tout."
+    },
     "status": {
       "starting": "Démarrage…",
       "noDashboard": "Aucun tableau de bord pour l’instant : liez un preset à une cible dans l’autre fenêtre (Tableau de bord).",

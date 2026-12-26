@@ -307,7 +307,8 @@ func (u *ui) doorDialog(gtx C) {
 }
 
 // doorPage is the whole window until the server has been read: which window, which
-// server, and what stands between the two.
+// server, and what stands between the two. It is also that of a window that may not
+// open, which says why.
 func (u *ui) doorPage(gtx C) D {
 	u.updateUpdate(gtx)
 	u.doorUpdate(gtx)
@@ -318,7 +319,7 @@ func (u *ui) doorPage(gtx C) D {
 	status := u.m.status
 	u.m.mu.Unlock()
 	// A second window of an account is told so, and nothing else is of use to it.
-	alone := status.key == "native.otherWindow" || status.key == "" && status.text != ""
+	alone := u.shut || status.key == "native.otherWindow" || status.key == "" && status.text != ""
 
 	paint.FillShape(gtx.Ops, c.Bg, clip.Rect{Max: gtx.Constraints.Max}.Op())
 	return layout.Flex{Axis: layout.Vertical}.Layout(gtx,

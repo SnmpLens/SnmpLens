@@ -74,6 +74,7 @@ func Run(opts app.Options, locales fs.FS) error {
 	if err != nil {
 		// The window opens all the same, to say so: started from a menu,
 		// there is no terminal to read a message in.
+		u.shut = true
 		if errors.Is(err, app.ErrOtherWindow) {
 			m.setStatus(message{key: "native.otherWindow"})
 		} else {

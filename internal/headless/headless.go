@@ -94,9 +94,6 @@ func (h *Host) Stop() {
 	h.eng.Close()
 }
 
-// Windows is how many windows drive the supervision.
-func (h *Host) Windows() int { return h.srv.Windows() }
-
 // Run starts the supervision and stops it when ctx is done.
 func Run(ctx context.Context, opts Options) error {
 	h, err := Start(opts)

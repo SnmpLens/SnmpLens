@@ -2503,6 +2503,10 @@
   },
   "native": {
     "otherWindow": "SnmpLens ist bereits in einem anderen Fenster geöffnet: Schließen Sie es zuerst.",
+    "retention": {
+      "alone": "Ältere Messwerte werden nur mit „Jetzt bereinigen“ gelöscht. 0 behält alles.",
+      "server": "Der Server löscht ältere Messwerte jeden Tag. 0 behält alles."
+    },
     "status": {
       "starting": "Wird gestartet…",
       "noDashboard": "Noch kein Dashboard: Binden Sie im anderen Fenster eine Vorlage an ein Ziel (Dashboard).",

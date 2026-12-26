@@ -6,6 +6,7 @@ import (
 	"math"
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 	"testing"
@@ -454,5 +455,66 @@ func TestACardIsLaidOutAChartAtATime(t *testing.T) {
 	s.frame()
 	if card.views["wall|"+oids[len(oids)-1]] == nil {
 		t.Errorf("scrolled to the end, the last chart is not drawn: %d views", len(card.views))
+	}
+}
+
+// A page of many sessions costs a frame what the few in sight do: a chart nobody sees is
+// not worked out, nor its readings gone through.
+func TestOnlyTheChartsInSightAreWorkedOut(t *testing.T) {
+	s := openMonitor(t)
+	begin := time.Now().Add(-time.Hour)
+	frameOf := func(n int) uint64 {
+		var sessions []storage.Session
+		series := map[string]map[string][]point{}
+		for i := range n {
+			id := fmt.Sprint("s", i)
+			sessions = append(sessions, storage.Session{ID: id, OID: "1.3.6.1.2.1.1.3.0,1.3.6.1.2.1.2.1.0", Targets: []string{"10.0.0.1"}, IntervalMs: 5000})
+			series[id] = map[string][]point{}
+			for _, oid := range sessions[i].OIDs() {
+				for k := range keepPoints {
+					series[id][oid] = append(series[id][oid], point{at: begin.Add(time.Duration(k) * time.Second), target: "10.0.0.1", value: ptr(float64(k)), typ: "Gauge32"})
+				}
+			}
+		}
+		showSessions(s, sessions, nil, series)
+		s.frame()
+		var was, is runtime.MemStats
+		runtime.ReadMemStats(&was)
+		for range 10 {
+			s.frame()
+		}
+		runtime.ReadMemStats(&is)
+		return (is.TotalAlloc - was.TotalAlloc) / 10
+	}
+	few, many := frameOf(4), frameOf(60)
+	t.Logf("a frame allocates %d kB with four sessions and %d kB with sixty", few>>10, many>>10)
+	if many > 3*few {
+		t.Errorf("a frame allocates %d kB with sixty sessions and %d kB with four", many>>10, few>>10)
+	}
+}
+
+// An outage is when nobody answered, from the first such round to the last before
+// somebody did, in whatever order the readings of several OIDs come.
+func TestAnOutageIsWhenNobodyAnswered(t *testing.T) {
+	at := func(s int) time.Time { return time.Unix(1_700_000_000+int64(s), 0).UTC() }
+	good := func(s int, target string) point { return point{at: at(s), target: target, value: ptr(1)} }
+	bad := func(s int, target string) point { return point{at: at(s), target: target, err: "request timeout"} }
+	for _, c := range []struct {
+		name string
+		ps   []point
+		want [][2]time.Time
+	}{
+		{"nothing read", nil, nil},
+		{"one of two is down", []point{good(0, "a"), bad(0, "b"), good(1, "a"), bad(1, "b")}, nil},
+		{"both are, for two rounds", []point{good(0, "a"), good(0, "b"), bad(1, "a"), bad(1, "b"), bad(2, "a"), bad(2, "b"), good(3, "a"), bad(3, "b")},
+			[][2]time.Time{{at(1), at(2)}}},
+		{"it is still going on", []point{good(0, "a"), bad(1, "a"), bad(2, "a")}, [][2]time.Time{{at(1), at(2)}}},
+		{"an OID after the other", []point{good(0, "a"), bad(1, "a"), good(2, "a"), good(0, "a"), bad(1, "a"), good(2, "a")},
+			[][2]time.Time{{at(1), at(1)}}},
+		{"an OID answered in that round", []point{bad(1, "a"), good(0, "a"), good(1, "a")}, nil},
+	} {
+		if got := outagesOf(c.ps); !slices.Equal(got, c.want) {
+			t.Errorf("%s: %v, want %v", c.name, got, c.want)
+		}
 	}
 }

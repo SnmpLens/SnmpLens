@@ -75,7 +75,7 @@ func (u *ui) fullChart(gtx C, f frame) (D, bool) {
 	var sc *scope
 	for _, lc := range u.liveCharts(s, c, f.all[s.ID]) {
 		if c.views[lc.key] == p.full {
-			found, ch, sc = p.full, lc.ch, &c.live
+			found, ch, sc = p.full, lc.ch(), &c.live
 		}
 	}
 	if found == nil && c.hist.info != nil {
@@ -631,7 +631,7 @@ func (u *ui) sessionCharts(s storage.Session, card *sessionCard, byOID map[strin
 			if u.monitor.full == cv {
 				return D{}
 			}
-			return layout.Inset{Top: top}.Layout(gtx, func(gtx C) D { return u.monitorChart(gtx, card, cv, &card.live, lc.ch) })
+			return layout.Inset{Top: top}.Layout(gtx, func(gtx C) D { return u.monitorChart(gtx, card, cv, &card.live, lc.ch()) })
 		}))
 		pieces = append(pieces, func(gtx C) D { return layout.Flex{Axis: layout.Vertical}.Layout(gtx, rows...) })
 	}
@@ -640,12 +640,14 @@ func (u *ui) sessionCharts(s storage.Session, card *sessionCard, byOID map[strin
 
 // liveChart is one of a card's live charts: its key and the key its options
 // are kept under, the OID it is about when the charts are separate, whether
-// it is the response time beside them, and what it draws.
+// it is the response time beside them, and what it draws, worked out when it is
+// drawn: a page of forty sessions shows two of their charts, and going through
+// the readings of every one took 40 ms a frame.
 type liveChart struct {
 	key, optsKey string
 	oid          string
 	companion    string
-	ch           shownChart
+	ch           func() shownChart
 }
 
 // liveCharts are what MonitorPanel draws under the tiles: a chart per OID, or
@@ -654,6 +656,28 @@ type liveChart struct {
 func (u *ui) liveCharts(s storage.Session, c *sessionCard, byOID map[string][]point) []liveChart {
 	oids := s.Series()
 	mode := c.mode.Selected
+	var out []liveChart
+	if len(oids) > 1 && c.layout.Selected == 1 {
+		out = append(out, liveChart{key: s.ID, optsKey: s.ID, ch: func() shownChart { return u.stackedChart(s, c, byOID, oids, mode) }})
+	} else {
+		for _, oid := range oids {
+			key := s.ID + "|" + oid
+			if c.opts[key] == nil && c.opts[s.ID] != nil {
+				cp := *c.opts[s.ID]
+				c.opts[key] = &cp
+			}
+			out = append(out, liveChart{key: key, optsKey: key, oid: oid, ch: func() shownChart { return u.separateChart(s, c, byOID, oid, mode, true) }})
+		}
+	}
+	if c.showLatency && mode != modeLatency && len(oids) > 0 {
+		out = append(out, liveChart{key: "lat|" + s.ID, optsKey: "lat|" + s.ID, companion: "latency",
+			ch: func() shownChart { return u.separateChart(s, c, byOID, oids[0], modeLatency, false) }})
+	}
+	return out
+}
+
+// stackedChart is every OID of a session in one chart, with an axis each.
+func (u *ui) stackedChart(s storage.Session, c *sessionCard, byOID map[string][]point, oids []string, mode int) shownChart {
 	dark := u.m.dark()
 	labels := targetLabels(u.monitor.book)
 	name := func(target string) string { return u.anon.shownTarget(labels, target) }
@@ -665,74 +689,55 @@ func (u *ui) liveCharts(s storage.Session, c *sessionCard, byOID map[string][]po
 		}
 		return ""
 	}
-	var out []liveChart
-	if len(oids) > 1 && c.layout.Selected == 1 {
-		ch := shownChart{mode: modeNames[mode], live: true}
-		var all []point
-		for _, oid := range oids {
-			all = append(all, byOID[oid]...)
-		}
-		ch.spec.outages = outagesOf(all)
-		plan := seriesPlan(s, byOID, oids, true)
-		for _, oid := range oids {
-			var items, drawable []planned
-			for _, it := range plan {
-				if it.oid == oid {
-					items = append(items, it)
-					if !it.capped {
-						drawable = append(drawable, it)
-					} else {
-						ch.capped++
-					}
+	ch := shownChart{mode: modeNames[mode], live: true}
+	var all []point
+	for _, oid := range oids {
+		all = append(all, byOID[oid]...)
+	}
+	ch.spec.outages = outagesOf(all)
+	plan := seriesPlan(s, byOID, oids, true)
+	for _, oid := range oids {
+		var items, drawable []planned
+		for _, it := range plan {
+			if it.oid == oid {
+				items = append(items, it)
+				if !it.capped {
+					drawable = append(drawable, it)
+				} else {
+					ch.capped++
 				}
 			}
-			if len(drawable) == 0 {
+		}
+		if len(drawable) == 0 {
+			continue
+		}
+		label, format := u.measureOf(s, oid, typeOf(oid), mode)
+		if len(ch.spec.axes) == 0 {
+			ch.unit = label
+		}
+		axis := len(ch.spec.axes)
+		ch.spec.axes = append(ch.spec.axes, plotAxis{colour: seriesColour(drawable[0].slot, dark), format: format})
+		oidName := u.shownIn(s, oid).name
+		if th := s.Thresholds[oid]; th != nil && bandApplies(oid, mode) {
+			ch.spec.bands = append(ch.spec.bands, plotBand{th: th, axis: axis, label: oidName})
+		}
+		for _, it := range drawable {
+			if c.hidden[it.key()] {
 				continue
 			}
-			label, format := u.measureOf(s, oid, typeOf(oid), mode)
-			if len(ch.spec.axes) == 0 {
-				ch.unit = label
+			l := line{label: oidName, colour: seriesColour(it.slot, dark), format: format, axis: axis}
+			if len(items) > 1 {
+				l.label = name(it.target) + " · " + oidName
 			}
-			axis := len(ch.spec.axes)
-			ch.spec.axes = append(ch.spec.axes, plotAxis{colour: seriesColour(drawable[0].slot, dark), format: format})
-			oidName := u.shownIn(s, oid).name
-			if th := s.Thresholds[oid]; th != nil && bandApplies(oid, mode) {
-				ch.spec.bands = append(ch.spec.bands, plotBand{th: th, axis: axis, label: oidName})
-			}
-			for _, it := range drawable {
-				if c.hidden[it.key()] {
-					continue
+			for _, p := range byOID[oid] {
+				if p.target == it.target {
+					l.points = append(l.points, sample{at: p.at, v: chartValue(p, mode)})
 				}
-				l := line{label: oidName, colour: seriesColour(it.slot, dark), format: format, axis: axis}
-				if len(items) > 1 {
-					l.label = name(it.target) + " · " + oidName
-				}
-				for _, p := range byOID[oid] {
-					if p.target == it.target {
-						l.points = append(l.points, sample{at: p.at, v: chartValue(p, mode)})
-					}
-				}
-				ch.lines = append(ch.lines, l)
 			}
-		}
-		out = append(out, liveChart{key: s.ID, optsKey: s.ID, ch: ch})
-	} else {
-		for _, oid := range oids {
-			ch := u.separateChart(s, c, byOID, oid, mode, true)
-			key := s.ID + "|" + oid
-			if c.opts[key] == nil && c.opts[s.ID] != nil {
-				cp := *c.opts[s.ID]
-				c.opts[key] = &cp
-			}
-			out = append(out, liveChart{key: key, optsKey: key, oid: oid, ch: ch})
+			ch.lines = append(ch.lines, l)
 		}
 	}
-	if c.showLatency && mode != modeLatency && len(oids) > 0 {
-		ch := u.separateChart(s, c, byOID, oids[0], modeLatency, false)
-		ch.live = true
-		out = append(out, liveChart{key: "lat|" + s.ID, optsKey: "lat|" + s.ID, companion: "latency", ch: ch})
-	}
-	return out
+	return ch
 }
 
 // separateChart is an OID's chart: a line per target the plan takes, the

@@ -8,7 +8,10 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"path/filepath"
+	"slices"
 	"strings"
+	"unicode"
 	"unicode/utf8"
 
 	"SnmpLens/pkg/imagegate"
@@ -63,6 +66,13 @@ func unpack(body []byte, most int64) ([]byte, error) {
 	return raw, nil
 }
 
+// Check says why a file is not one of its kind that a library takes: a window asks it of what
+// its server gives.
+func Check(kind Kind, raw []byte) error {
+	_, err := gate(kind, raw)
+	return err
+}
+
 // gate says why a file is not of its kind, and the module a MIB declares. It is no check of
 // what is in it: a MIB with a mistake is what the editor is for, and a preset with one says
 // so where it is listed. A MIB that no copy of SnmpLens would read is one that every window of
@@ -101,8 +111,10 @@ func GoodName(name string) error {
 		return bad("it is too long")
 	case strings.TrimSpace(name) != name || strings.HasPrefix(name, ".") || strings.HasSuffix(name, "."):
 		return bad("it begins or ends with a dot or a space")
-	case strings.ContainsFunc(name, func(r rune) bool { return r < ' ' || r == 0x7f || strings.ContainsRune(`<>:"/\|?*`, r) }):
-		return bad(`it has a character that some systems refuse: < > : " / \ | ? *`)
+	case strings.ContainsFunc(name, func(r rune) bool {
+		return unicode.IsControl(r) || unicode.Is(unicode.Cf, r) || strings.ContainsRune(`<>:"/\|?*`, r)
+	}):
+		return bad(`it has a character that some systems refuse, or that is not seen: < > : " / \ | ? *`)
 	case reserved(name):
 		return bad("Windows keeps it for itself")
 	}
@@ -110,12 +122,39 @@ func GoodName(name string) error {
 }
 
 // reserved are the names of the devices Windows has in every folder, whatever comes after a
-// dot.
+// dot, spaces before it included.
 func reserved(name string) bool {
 	name, _, _ = strings.Cut(strings.ToUpper(name), ".")
-	switch name {
-	case "CON", "PRN", "AUX", "NUL":
+	switch name = strings.TrimRight(name, " "); name {
+	case "CON", "PRN", "AUX", "NUL", "CONIN$", "CONOUT$":
 		return true
 	}
-	return len(name) == 4 && (strings.HasPrefix(name, "COM") || strings.HasPrefix(name, "LPT")) && name[3] >= '0' && name[3] <= '9'
+	number, ok := strings.CutPrefix(name, "COM")
+	if !ok {
+		number, ok = strings.CutPrefix(name, "LPT")
+	}
+	return ok && utf8.RuneCountInString(number) == 1 && strings.Contains("0123456789¹²³", number)
 }
+
+// NameOf says why a file of a kind may not have a name: GoodName, and no computer is to open
+// it as something else than what it is.
+func NameOf(kind Kind, name string) error {
+	if err := GoodName(name); err != nil {
+		return err
+	}
+	ends := strings.ToLower(filepath.Ext(name))
+	switch {
+	case kind == Presets && ends != ".json":
+		return &refusal{BadName, fmt.Sprintf("%q cannot be the name of a preset: it ends in .json", name)}
+	case kind == Pictures && !slices.Contains([]string{".png", ".jpg", ".jpeg", ".gif"}, ends):
+		return &refusal{BadName, fmt.Sprintf("%q cannot be the name of a picture: it ends in .png, .jpg or .gif", name)}
+	case kind == MIBs && slices.Contains(run, ends):
+		return &refusal{BadName, fmt.Sprintf("%q cannot be the name of a MIB: a computer would open it as something else", name)}
+	}
+	return nil
+}
+
+// run are the ends of the names of what a computer runs, or reads as it lists a folder.
+var run = strings.Fields(`.app .application .appref-ms .bat .chm .cmd .com .command .cpl .desktop .dll .exe .gadget .hta .htm .html .inf .ini
+	.jar .js .jse .library-ms .lnk .msc .msi .msp .pif .ps1 .py .reg .scf .scr .searchconnector-ms .settingcontent-ms .sh .svg .sys .theme .url
+	.vb .vbe .vbs .webloc .wsf .wsh .xhtml .xml`)

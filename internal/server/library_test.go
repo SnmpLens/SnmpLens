@@ -288,3 +288,19 @@ func TestAWindowOpensOnWhatTheTeamHasNow(t *testing.T) {
 		t.Errorf("without a server, %d files after %v", n, time.Since(at))
 	}
 }
+
+// Whatever goes as another file comes is written down with it.
+func TestWhatGoesInsteadIsWrittenDown(t *testing.T) {
+	r := serve(t, map[string]accounts.Rights{"dora": {Role: reader, Mibs: true}})
+	dora := r.come("dora")
+	one, two := mibOf("ONE-MIB", "oneThing", "99991"), mibOf("TWO-MIB", "twoThing", "99992")
+	for _, list := range [][]library.Change{{{Name: "ONE-MIB", Body: library.Pack(one)}}, {{Name: "TWO-MIB", Body: library.Pack(two), Instead: []string{"ONE-MIB"}}}} {
+		var out []library.Outcome
+		if err := dora.ask("TeamChangeMibs", []any{list}, &out); err != nil || out[0].Error != "" {
+			t.Fatal(out, err)
+		}
+	}
+	if list := written(t, r.record, func(d Done) bool { return d.What == "mib.change" }); len(list) != 2 || list[0].About != "TWO-MIB, − ONE-MIB" {
+		t.Errorf("it is said that %+v", list)
+	}
+}

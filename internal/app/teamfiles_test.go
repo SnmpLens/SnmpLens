@@ -247,6 +247,23 @@ func TestACopyLeavesAloneWhatIsNotTheTeams(t *testing.T) {
 		t.Errorf("%v %v: %s", gone, err, c.on())
 	}
 	c.save("mine", "given")
+	// One the team has of the same name comes, and what was there is kept beside.
+	if out, err := l.Change(library.MIBs, "bob", []library.Change{{Name: "theirs", Body: library.Pack([]byte(aMib("ACME-MIB", "2")))}}); err != nil || out[0].Err() != nil {
+		t.Fatal(out, err)
+	}
+	if err := os.WriteFile(filepath.Join(c.mibDir(), "theirs"), []byte("by hand"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if c.follow(); c.on() != "mine given, shared 1, theirs 2" {
+		t.Errorf("once the team has one: %s", c.on())
+	}
+	kept, _ := filepath.Glob(filepath.Join(c.teamFiles.dir, asideDir, "*-theirs"))
+	if len(kept) != 1 {
+		t.Fatalf("what was there is gone: %v", kept)
+	}
+	if raw, err := os.ReadFile(kept[0]); string(raw) != "by hand" {
+		t.Errorf("what was there: %q %v", raw, err)
+	}
 	list, err := l.List()
 	if err != nil {
 		t.Fatal(err)
@@ -255,7 +272,7 @@ func TestACopyLeavesAloneWhatIsNotTheTeams(t *testing.T) {
 	for _, f := range list.Files {
 		names = append(names, f.Name)
 	}
-	if !slices.Equal(names, []string{"SNMPv2-SMI", "mine", "shared", "example.json"}) {
+	if !slices.Equal(names, []string{"SNMPv2-SMI", "mine", "shared", "theirs", "example.json"}) {
 		t.Errorf("the team has %v", names)
 	}
 }
@@ -383,6 +400,83 @@ func TestAFileIsWrittenInItsFolderAlone(t *testing.T) {
 	}
 	if want := []string{"servers/x/library.json", "servers/x/mibs/SNMPv2-SMI", "servers/x/mibs/good", "servers/x/presets/example.json"}; !slices.Equal(all, want) {
 		t.Errorf("what is written: %v", all)
+	}
+}
+
+// giving is an owner that gives what a server of ours would not.
+func (c *copyOf) giving(kind library.Kind, name string, body []byte) library.File {
+	sum := library.Sum(body)
+	was := c.owner.filesOwner
+	c.owner.filesOwner = givingOwner{was, sum, library.Pack(body)}
+	return library.File{Kind: kind, Name: name, Sum: sum, Size: int64(len(body))}
+}
+
+type givingOwner struct {
+	filesOwner
+	sum  string
+	body []byte
+}
+
+func (o givingOwner) Contents(ctx context.Context, sums []string) ([]library.Content, error) {
+	if slices.Contains(sums, o.sum) {
+		return []library.Content{{Sum: o.sum, Body: o.body}}, nil
+	}
+	return o.filesOwner.Contents(ctx, sums)
+}
+
+// What a server gives is held to what a server takes, and one file that cannot be had keeps out
+// none of the others.
+func TestWhatAServerGivesIsLookedAt(t *testing.T) {
+	db := dbtest.Open(t)
+	l := aLibrary(t, db)
+	if out, err := l.Change(library.MIBs, "alice", []library.Change{{Name: "good", Body: library.Pack([]byte(aMib("ACME-MIB", "1")))}, {Name: "blocked", Body: library.Pack([]byte(aMib("B-MIB", "1")))}}); err != nil || out[0].Err() != nil {
+		t.Fatal(out, err)
+	}
+	c := newCopy(t, l, "bob", t.TempDir())
+	deep := []byte("X-MIB DEFINITIONS ::= BEGIN\nx OBJECT-TYPE SYNTAX " + strings.Repeat("[1] ", 5000) + "INTEGER\nEND\n")
+	more := []library.File{
+		c.giving(library.MIBs, "deep", deep), c.giving(library.Pictures, "site.png", []byte("no picture")), c.giving(library.Presets, "x.json", []byte("[]")),
+		{Kind: library.MIBs, Name: "read me.url", Sum: library.Sum([]byte(aMib("ACME-MIB", "1")))},
+	}
+	c.owner.files = func(list library.List) library.List {
+		list.Files = append(list.Files, more...)
+		return list
+	}
+	// A folder where a file is to be.
+	if err := os.MkdirAll(filepath.Join(c.mibDir(), "blocked", "x"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := c.teamFiles.follow(); err == nil || !strings.Contains(err.Error(), "blocked") {
+		t.Errorf("of the one that cannot be written: %v", err)
+	}
+	held := func() (names []string) {
+		for _, d := range []library.Kind{library.MIBs, library.Pictures, library.Presets} {
+			entries, _ := os.ReadDir(c.folderOf(d).dir())
+			for _, e := range entries {
+				if !e.IsDir() {
+					names = append(names, e.Name())
+				}
+			}
+		}
+		return names
+	}
+	if got := held(); !slices.Equal(got, []string{"SNMPv2-SMI", "good", "example.json"}) {
+		t.Errorf("it has %v", got)
+	}
+	// It comes as soon as it can.
+	if err := os.RemoveAll(filepath.Join(c.mibDir(), "blocked")); err != nil {
+		t.Fatal(err)
+	}
+	if c.follow(); !slices.Contains(held(), "blocked") {
+		t.Errorf("then it has %v", held())
+	}
+	c.owner.files = func(list library.List) library.List {
+		list.Files, list.Revision = append(list.Files, library.File{Kind: library.MIBs, Name: "huge", Sum: library.Sum(nil), Size: 1 << 40}), list.Revision+1
+		return list
+	}
+	c.teamFiles.looked = false
+	if err := c.teamFiles.follow(); err == nil {
+		t.Error("a terabyte is on its way")
 	}
 }
 

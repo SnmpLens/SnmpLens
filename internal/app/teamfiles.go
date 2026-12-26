@@ -112,6 +112,9 @@ type FilesState struct {
 const (
 	copyFile  = "library.json"
 	comingDir = "coming"
+	// asideDir is where a file somebody put in the copy by hand goes when the team has
+	// another of that name.
+	asideDir = "aside"
 )
 
 func newTeamFiles(dir string, owner filesOwner, changed func([]library.Kind)) *teamFiles {
@@ -284,6 +287,9 @@ func (c *teamFiles) follow() error {
 			return err
 		}
 		list.Files = slices.DeleteFunc(list.Files, func(f library.File) bool { return !goodFile(f) })
+		if err := library.Fits(list.Files); err != nil {
+			return err
+		}
 		is := copiedOf(list)
 		if whole, err := c.fetch(is); err != nil {
 			return err
@@ -312,7 +318,7 @@ func (c *teamFiles) follow() error {
 // goodFile says that a file may be written where its name says: it comes from elsewhere.
 func goodFile(f library.File) bool {
 	raw, err := hex.DecodeString(f.Sum)
-	ok := err == nil && len(raw) == 32 && f.Sum == strings.ToLower(f.Sum) && library.GoodName(f.Name) == nil && folderOf[f.Kind] != ""
+	ok := err == nil && len(raw) == 32 && f.Sum == strings.ToLower(f.Sum) && folderOf[f.Kind] != "" && library.NameOf(f.Kind, f.Name) == nil
 	if !ok {
 		log.Printf("server: a file it has is not taken here: %q", f.Name)
 	}
@@ -387,7 +393,8 @@ func (c *teamFiles) came(sum string) ([]byte, error) {
 }
 
 // fetch puts beside the copy all that it is to hold and does not: whole is false when the server
-// no longer keeps some of it, having other files by now.
+// no longer keeps some of it, having other files by now. What is not what its kind says is left
+// out: a file is looked at here as it is at the server's door.
 func (c *teamFiles) fetch(is copied) (whole bool, err error) {
 	wanted := c.wanted(is)
 	defer c.progress(0, 0)
@@ -404,10 +411,17 @@ func (c *teamFiles) fetch(is copied) (whole bool, err error) {
 				return false, errors.New("the server sends other files than those it is asked for")
 			}
 			raw, err := one.Unpack(kind)
-			if err == nil {
-				err = c.keep(one.Sum, raw)
-			}
 			if err != nil {
+				return false, err
+			}
+			if err := library.Check(kind, raw); err != nil {
+				maps.DeleteFunc(is.files, func(_ fileKey, f library.File) bool {
+					if f.Sum == one.Sum {
+						log.Printf("server: a file it has is not taken here: %q: %v", f.Name, err)
+					}
+					return f.Sum == one.Sum
+				})
+			} else if err := c.keep(one.Sum, raw); err != nil {
 				return false, err
 			}
 			delete(wanted, one.Sum)
@@ -458,6 +472,7 @@ func (c *teamFiles) become(is copied) ([]library.Kind, error) {
 	was, there := c.holds(), listing{}
 	changed := map[library.Kind]bool{}
 	var gone, come []library.File
+	var failed []error
 	for k, f := range was.files {
 		if now, still := is.files[k]; !still || now.Name != f.Name {
 			gone = append(gone, f)
@@ -486,22 +501,34 @@ func (c *teamFiles) become(is copied) ([]library.Kind, error) {
 			path := filepath.Join(c.folder(f.Kind).dir(), f.Name)
 			c.keepSum(path, "")
 			if err := os.Remove(path); err != nil && !errors.Is(err, fs.ErrNotExist) {
-				return err
+				failed = append(failed, err)
+				if k := keyOf(f.Kind, f.Name); is.files[k].Name == "" {
+					is.files[k] = f // it is there, and still to go
+				}
+				continue
 			}
 			changed[f.Kind] = true
 		}
 		for _, f := range come {
 			raw, err := c.came(f.Sum)
+			if _, theirs := was.files[keyOf(f.Kind, f.Name)]; err == nil && !theirs {
+				err = c.setAside(f)
+			}
 			if err == nil {
 				err = c.folder(f.Kind).write(f.Name, raw)
 			}
 			if err != nil {
-				return fmt.Errorf("%s: %w", f.Name, err)
+				failed = append(failed, fmt.Errorf("%s: %w", f.Name, err))
+				continue
 			}
 			c.keepSum(filepath.Join(c.folder(f.Kind).dir(), f.Name), f.Sum)
 			changed[f.Kind] = true
 		}
-		return c.write(is)
+		if len(failed) > 0 {
+			// One that cannot be written keeps none of the others out, and is tried again.
+			is.revision = 0
+		}
+		return errors.Join(errors.Join(failed...), c.write(is))
 	}()
 	if err == nil {
 		c.mu.Lock()
@@ -512,6 +539,23 @@ func (c *teamFiles) become(is copied) ([]library.Kind, error) {
 		}
 	}
 	return slices.Sorted(maps.Keys(changed)), err
+}
+
+// setAside moves what somebody put by hand where a file of the team's comes.
+func (c *teamFiles) setAside(f library.File) error {
+	path := filepath.Join(c.folder(f.Kind).dir(), f.Name)
+	if info, err := os.Lstat(path); err != nil || info.IsDir() {
+		return nil // nothing, or what writing the file says
+	}
+	to := filepath.Join(c.dir, asideDir, fmt.Sprintf("%d-%s", time.Now().UnixNano(), f.Name))
+	err := os.MkdirAll(filepath.Dir(to), 0o755)
+	if err == nil {
+		err = os.Rename(path, to)
+	}
+	if err == nil {
+		log.Printf("server: the team has a file named %q: the one that was put there is now %s", f.Name, to)
+	}
+	return err
 }
 
 // unsure has every file looked at again: the copy may not be what is known of it.
@@ -686,6 +730,9 @@ func (s teamShelf) copied(id string) (string, []byte, error) {
 	}
 	v, err := s.c.owner.Held(s.c.ctx, n)
 	if err != nil {
+		return "", nil, err
+	}
+	if err := library.NameOf(s.kind, v.Name); err != nil {
 		return "", nil, err
 	}
 	raw, err := v.Unpack(s.kind)

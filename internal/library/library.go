@@ -82,7 +82,7 @@ type Change struct {
 	// away.
 	Body []byte `json:"body,omitempty"`
 	To   string `json:"to,omitempty"`
-	// Instead are others that go as it comes, which held the same module.
+	// Instead are other MIBs that go as it comes, which held the same module.
 	Instead []string `json:"instead,omitempty"`
 }
 
@@ -130,11 +130,26 @@ const (
 	maxAtOnce  = 256 << 20
 )
 
-// How many files a library keeps, and how much they hold and held.
-var (
-	maxFiles int64 = 20_000
-	maxKept  int64 = 4 << 30
-)
+// limit is how many files of a kind a library keeps, and how much they hold and held. Each
+// kind has its own: pictures would otherwise have every MIB forget what it held before.
+type limit struct{ files, kept int64 }
+
+var limits = map[Kind]limit{MIBs: {20_000, 4 << 30}, Pictures: {2_000, 512 << 20}, Presets: {5_000, 64 << 20}}
+
+// Fits says why these are more files than a library keeps. A window asks it of its server.
+func Fits(files []File) error {
+	is := map[Kind]limit{}
+	for _, f := range files {
+		k := is[f.Kind]
+		is[f.Kind] = limit{k.files + 1, k.kept + max(0, f.Size)}
+	}
+	for kind, k := range is {
+		if most := limits[kind]; k.files > most.files || k.kept > most.kept {
+			return fmt.Errorf("%d files of %d MB are more than a library keeps", k.files, k.kept>>20)
+		}
+	}
+	return nil
+}
 
 //go:embed tables.sql
 var tables string
@@ -149,6 +164,9 @@ type Library struct {
 	values   database.Values
 	now      func() time.Time
 	standard map[string][]byte
+	// changing is held by whoever changes files, two at a time: what each brings is
+	// looked at whole, and a MIB of 16 MB takes a hundred while it is.
+	changing chan struct{}
 }
 
 // Open is the library of a database. standard are the MIBs that come with SnmpLens, by their
@@ -158,7 +176,7 @@ func Open(db *database.DB, standard map[string][]byte) (*Library, error) {
 	if err = errors.Join(err, Part.Migrate(db)); err != nil {
 		return nil, err
 	}
-	return &Library{db: db, values: values, now: time.Now, standard: standard}, nil
+	return &Library{db: db, values: values, now: time.Now, standard: standard, changing: make(chan struct{}, 2)}, nil
 }
 
 // Supply puts in it what comes with this version of SnmpLens, as a server does when it
@@ -207,7 +225,9 @@ func (l *Library) change(do func(*database.Tx) (bool, error)) error {
 		if err != nil {
 			return err
 		}
-		return tx.Values().Set(revisionValue, strconv.FormatInt(n+1, 10))
+		// The time, or one more: a server brought back to what it was would otherwise come
+		// again to a number a window has seen, over other files.
+		return tx.Values().Set(revisionValue, strconv.FormatInt(max(n+1, l.now().UnixMilli()), 10))
 	})
 }
 
@@ -418,11 +438,15 @@ func (l *Library) Change(kind Kind, by string, list []Change) ([]Outcome, error)
 	}
 	size := len(list)
 	for _, c := range list {
-		size += len(c.Instead)
+		if size += len(c.Instead); kind != MIBs && len(c.Instead) > 0 {
+			return nil, errors.New("only a MIB comes instead of others")
+		}
 	}
 	if size > maxChanges {
 		return nil, fmt.Errorf("%d changes are too many at once: %d at most", size, maxChanges)
 	}
+	l.changing <- struct{}{}
+	defer func() { <-l.changing }()
 	out, is := make([]Outcome, len(list)), make([]*ready, len(list))
 	// Before anything waits for this.
 	all := 0
@@ -439,9 +463,14 @@ func (l *Library) Change(kind Kind, by string, list []Change) ([]Outcome, error)
 		}
 		out[i] = outcomeOf(err)
 	}
+	most := limits[kind]
 	return out, l.change(func(tx *database.Tx) (any bool, err error) {
-		var files, kept int64
-		if err := tx.QueryRow(`SELECT (SELECT COUNT(*) FROM library_files), (SELECT COALESCE(SUM(size), 0) FROM library_contents)`).Scan(&files, &kept); err != nil {
+		var files int64
+		if err := tx.QueryRow(`SELECT COUNT(*) FROM library_files WHERE kind = ?`, kind).Scan(&files); err != nil {
+			return false, err
+		}
+		kept, err := keptOf(tx, kind)
+		if err != nil {
 			return false, err
 		}
 		for i, c := range list {
@@ -449,12 +478,12 @@ func (l *Library) Change(kind Kind, by string, list []Change) ([]Outcome, error)
 				continue
 			}
 			if r := is[i]; r != nil {
-				if kept+int64(r.size) > maxKept {
-					if kept, err = l.room(tx, int64(r.size)); err != nil {
+				if kept+int64(r.size) > most.kept {
+					if kept, err = l.room(tx, kind, int64(r.size)); err != nil {
 						return false, err
 					}
 				}
-				if kept+int64(r.size) > maxKept || c.Was == "" && files >= maxFiles {
+				if kept+int64(r.size) > most.kept || c.Was == "" && files >= most.files {
 					out[i] = outcomeOf(ErrFull)
 					continue
 				}
@@ -475,15 +504,21 @@ func (l *Library) Change(kind Kind, by string, list []Change) ([]Outcome, error)
 	})
 }
 
-// room forgets what files held, the oldest first, until there is room for more, and says how
-// much is kept then.
-func (l *Library) room(tx *database.Tx, more int64) (kept int64, err error) {
+// keptOf is how much the files of a kind hold and held.
+func keptOf(tx *database.Tx, kind Kind) (kept int64, err error) {
+	err = tx.QueryRow(`SELECT COALESCE(SUM(size), 0) FROM library_contents WHERE sum IN (SELECT sum FROM library_versions WHERE kind = ? AND sum IS NOT NULL)`, kind).Scan(&kept)
+	return kept, err
+}
+
+// room forgets what files of a kind held, the oldest first, until there is room for more, and
+// says how much is kept then.
+func (l *Library) room(tx *database.Tx, kind Kind, more int64) (kept int64, err error) {
 	for {
-		if err := tx.QueryRow(`SELECT COALESCE(SUM(size), 0) FROM library_contents`).Scan(&kept); err != nil || kept+more <= maxKept {
+		if kept, err = keptOf(tx, kind); err != nil || kept+more <= limits[kind].kept {
 			return kept, err
 		}
-		done, err := tx.Exec(`DELETE FROM library_versions WHERE version IN (SELECT v.version FROM library_versions v
-			WHERE NOT EXISTS (SELECT 1 FROM library_files f WHERE f.kind = v.kind AND f.folded = v.folded AND f.sum = v.sum) ORDER BY v.version LIMIT 100)`)
+		done, err := tx.Exec(`DELETE FROM library_versions WHERE version IN (SELECT v.version FROM library_versions v WHERE v.kind = ?
+			AND NOT EXISTS (SELECT 1 FROM library_files f WHERE f.kind = v.kind AND f.folded = v.folded AND f.sum = v.sum) ORDER BY v.version LIMIT 100)`, kind)
 		if err != nil {
 			return kept, err
 		}
@@ -526,7 +561,7 @@ func (l *Library) one(tx *database.Tx, kind Kind, by string, c Change, r *ready)
 	case r != nil:
 		if there {
 			c.Name = is.Name
-		} else if why := GoodName(c.Name); why != nil {
+		} else if why := NameOf(kind, c.Name); why != nil {
 			return false, why, nil
 		}
 		if raw, ok := l.standard[c.Name]; ok && kind == MIBs && Sum(raw) == r.sum {
@@ -538,7 +573,7 @@ func (l *Library) one(tx *database.Tx, kind Kind, by string, c Change, r *ready)
 	case c.To == "":
 		return true, nil, l.take(tx, kind, by, is.Name)
 	}
-	if why := GoodName(c.To); why != nil {
+	if why := NameOf(kind, c.To); why != nil {
 		return false, why, nil
 	}
 	if other, taken, err := find(tx, kind, c.To); err != nil || taken && other.Name != is.Name {
@@ -630,7 +665,7 @@ func (l *Library) version(tx *database.Tx, kind Kind, name string, sum any, by s
 
 // Switch has MIBs loaded, or kept without being, and says how many that changed.
 func (l *Library) Switch(names []string, off bool) (n int, err error) {
-	if int64(len(names)) > maxFiles {
+	if int64(len(names)) > limits[MIBs].files {
 		return 0, ErrFull
 	}
 	err = l.change(func(tx *database.Tx) (bool, error) {

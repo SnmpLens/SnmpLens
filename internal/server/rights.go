@@ -387,18 +387,23 @@ func aboutIdentifiers(s *Server, p []json.RawMessage) string {
 // aboutFiles names the files a change is of: one taken away has a minus before it.
 func aboutFiles(_ *Server, p []json.RawMessage) string {
 	list := param[[]struct {
-		Name string          `json:"name"`
-		To   string          `json:"to"`
-		Body json.RawMessage `json:"body"`
+		Name    string          `json:"name"`
+		To      string          `json:"to"`
+		Body    json.RawMessage `json:"body"`
+		Instead []string        `json:"instead"`
 	}](p, 0)
-	names := make([]string, len(list))
-	for i, c := range list {
-		switch names[i] = c.Name; {
+	names := make([]string, 0, len(list))
+	for _, c := range list {
+		switch {
 		case len(c.Body) > 0:
+			names = append(names, c.Name)
 		case c.To != "":
-			names[i] += " → " + c.To
+			names = append(names, c.Name+" → "+c.To)
 		default:
-			names[i] = "− " + c.Name
+			names = append(names, "− "+c.Name)
+		}
+		for _, name := range c.Instead {
+			names = append(names, "− "+name)
 		}
 	}
 	return some(names)

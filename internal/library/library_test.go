@@ -92,7 +92,7 @@ func (l *Library) does(t *testing.T, kind Kind, by string, list ...Change) []err
 		errs[i] = o.Err()
 		any = any || errs[i] == nil
 	}
-	if is, _ := l.Revision(); any && is > was+1 || !any && is != was {
+	if is, _ := l.Revision(); any && is < was || !any && is != was {
 		t.Errorf("the revision went from %d to %d", was, is)
 	}
 	return errs
@@ -244,13 +244,16 @@ func TestAFileComesInsteadOfOthers(t *testing.T) {
 	})
 }
 
+// drawn is a picture of n pixels a side.
+func drawn(n int) []byte {
+	var b bytes.Buffer
+	_ = png.Encode(&b, image.NewGray(image.Rect(0, 0, n, n)))
+	return b.Bytes()
+}
+
 func TestALibraryTakesWhatItIsFor(t *testing.T) {
 	db := dbtest.Open(t)
 	l := opened(t, db)
-	var picture bytes.Buffer
-	if err := png.Encode(&picture, image.NewGray(image.Rect(0, 0, 8, 8))); err != nil {
-		t.Fatal(err)
-	}
 	mib := module("ACME-MIB", "one")
 	for _, c := range []struct {
 		what string
@@ -261,11 +264,11 @@ func TestALibraryTakesWhatItIsFor(t *testing.T) {
 	}{
 		{"a MIB", MIBs, "ACME-MIB", mib, true},
 		{"a MIB that does not parse", MIBs, "BAD-MIB", []byte("BAD-MIB DEFINITIONS ::= BEGIN\nnothing ::= {{\nEND\n"), true},
-		{"a picture", Pictures, "site.png", picture.Bytes(), true},
+		{"a picture", Pictures, "site.png", drawn(8), true},
 		{"a preset", Presets, "mine.json", []byte(example), true},
 		{"a preset with mistakes", Presets, "wrong.json", []byte(`{"formatVersion": 1, "widgets": [{"kind": "nothing"}]}`), true},
 		{"a key", MIBs, "key.pem", []byte("-----BEGIN PRIVATE KEY-----\nabc\n-----END PRIVATE KEY-----\n"), false},
-		{"a picture for a MIB", MIBs, "site.png", picture.Bytes(), false},
+		{"a picture for a MIB", MIBs, "site.png", drawn(8), false},
 		{"a MIB for a picture", Pictures, "acme.png", mib, false},
 		{"a MIB for a preset", Presets, "acme.json", mib, false},
 		{"JSON that is no preset", Presets, "package.json", []byte(`{"name": "x"}`), false},
@@ -276,6 +279,16 @@ func TestALibraryTakesWhatItIsFor(t *testing.T) {
 		{"a hidden file", MIBs, ".ACME", mib, false},
 		{"a name that ends with a dot", MIBs, "ACME.", mib, false},
 		{"no name", MIBs, "", mib, false},
+		{"another device of Windows", MIBs, "COM¹", mib, false},
+		{"one with a space before the dot", MIBs, "NUL .txt", mib, false},
+		{"its console", MIBs, "conout$", mib, false},
+		{"a name read from the other side", MIBs, "a\u202ebim.exe", mib, false},
+		{"what is not seen", MIBs, "ACME\u200b-MIB", mib, false},
+		{"a link", MIBs, "read me.URL", mib, false},
+		{"what a folder is drawn by", MIBs, "desktop.ini", mib, false},
+		{"COM and more", MIBs, "COMMON-MIB", module("COMMON-MIB", "one"), true},
+		{"a preset by another name", Presets, "mine.exe", []byte(example), false},
+		{"a picture by another name", Pictures, "site.lnk", drawn(8), false},
 	} {
 		if err := l.does(t, c.kind, "alice", Change{Name: c.name, Body: Pack(c.raw)})[0]; (err == nil) != c.ok {
 			t.Errorf("%s: %v", c.what, err)
@@ -284,8 +297,13 @@ func TestALibraryTakesWhatItIsFor(t *testing.T) {
 	if err := l.does(t, MIBs, "alice", Change{Name: "MINE", Body: []byte("not compressed")})[0]; err == nil {
 		t.Error("what is not compressed was taken")
 	}
-	if err := l.does(t, MIBs, "alice", Change{Name: "ACME-MIB", Was: Sum(mib), To: "a/b"})[0]; err == nil {
-		t.Error("renamed to a path")
+	for _, name := range []string{"a/b", "acme.lnk"} {
+		if err := l.does(t, MIBs, "alice", Change{Name: "ACME-MIB", Was: Sum(mib), To: name})[0]; err == nil {
+			t.Errorf("renamed to %s", name)
+		}
+	}
+	if _, err := l.Change(Presets, "alice", []Change{{Name: "mine.json", Was: Sum([]byte(example)), Body: Pack([]byte(example)), Instead: []string{"wrong.json"}}}); err == nil {
+		t.Error("a preset takes others away")
 	}
 	if _, err := l.Change("key", "alice", []Change{{Name: "x", Body: Pack(mib)}}); err == nil {
 		t.Error("a kind there is not")
@@ -323,15 +341,16 @@ func TestWhatComesWithSnmpLensIsSuppliedAndKept(t *testing.T) {
 		if got := next.holds(t, Presets); got != `second.json `+example {
 			t.Errorf("the presets: %s", got)
 		}
-		if is, _ := next.Revision(); is != at+1 {
-			t.Errorf("one change, from %d to %d", at, is)
+		is, _ := next.Revision()
+		if is <= at {
+			t.Errorf("a change, from %d to %d", at, is)
 		}
 		// And nothing more the time after.
 		if err := next.Supply(examples); err != nil {
 			t.Fatal(err)
 		}
-		if is, _ := next.Revision(); is != at+1 {
-			t.Errorf("a start with nothing new is a change: %d", is)
+		if again, _ := next.Revision(); again != is {
+			t.Errorf("a start with nothing new is a change: %d", again)
 		}
 	})
 }
@@ -382,16 +401,18 @@ func TestOldVersionsAreForgotten(t *testing.T) {
 func TestALibraryThatIsFullForgetsWhatFilesHeld(t *testing.T) {
 	dbtest.Each(t, func(t *testing.T, db *database.DB) {
 		l := opened(t, db)
-		defer func(files, kept int64) { maxFiles, maxKept = files, kept }(maxFiles, maxKept)
+		defer func(was limit) { limits[MIBs] = was }(limits[MIBs])
+		l.do(t, Pictures, "alice", Change{Name: "site.png", Body: Pack(drawn(1))})
+		l.do(t, Pictures, "alice", Change{Name: "site.png", Was: Sum(drawn(1)), Body: Pack(drawn(2))})
 		var kept int64
-		if err := db.QueryRow(`SELECT SUM(size) FROM library_contents`).Scan(&kept); err != nil {
+		if err := db.QueryRow(`SELECT SUM(size) FROM library_contents WHERE sum IN (SELECT sum FROM library_files WHERE kind = ?)`, MIBs).Scan(&kept); err != nil {
 			t.Fatal(err)
 		}
 		long := func(name, said string) []byte {
 			return append(module(name, said), bytes.Repeat([]byte("-- a line\n"), 100)...)
 		}
 		one := long("ACME-MIB", "one")
-		maxKept = kept + 2*int64(len(one)) + 10
+		limits[MIBs] = limit{1000, kept + 2*int64(len(one)) + 10}
 		two, three := long("ACME-MIB", "two"), long("ACME-MIB", "six")
 		l.do(t, MIBs, "alice", Change{Name: "ACME-MIB", Body: Pack(one)})
 		l.do(t, MIBs, "alice", Change{Name: "ACME-MIB", Was: Sum(one), Body: Pack(two)})
@@ -403,10 +424,14 @@ func TestALibraryThatIsFullForgetsWhatFilesHeld(t *testing.T) {
 		if err := l.does(t, MIBs, "alice", Change{Name: "THIRD-MIB", Body: Pack(long("THIRD-MIB", "1"))})[0]; !errors.Is(err, ErrFull) {
 			t.Errorf("a third: %v", err)
 		}
-		maxKept = 1 << 30
-		if err := db.QueryRow(`SELECT COUNT(*) FROM library_files`).Scan(&maxFiles); err != nil {
+		if list, _ := l.Versions(Pictures, "site.png"); len(list) != 1 {
+			t.Errorf("the MIBs had the pictures forget what they held: %+v", list)
+		}
+		var files int64
+		if err := db.QueryRow(`SELECT COUNT(*) FROM library_files WHERE kind = ?`, MIBs).Scan(&files); err != nil {
 			t.Fatal(err)
 		}
+		limits[MIBs] = limit{files, 1 << 30}
 		if err := l.does(t, MIBs, "alice", Change{Name: "THIRD-MIB", Body: Pack(long("THIRD-MIB", "1"))})[0]; !errors.Is(err, ErrFull) {
 			t.Errorf("one file too many: %v", err)
 		}
@@ -471,5 +496,34 @@ func TestAnOutcomeIsTheErrorItWas(t *testing.T) {
 	}
 	if errors.Is(outcomeOf(errors.New("one")).Err(), errors.New("one")) {
 		t.Error("two errors with no code are not the same")
+	}
+}
+
+// A library that is brought back to what it was does not come again to the numbers its windows
+// have seen.
+func TestANumberIsOfOneStateAlone(t *testing.T) {
+	db := dbtest.Open(t)
+	l := opened(t, db)
+	l.now = time.Now
+	was, err := l.Revision()
+	if err != nil {
+		t.Fatal(err)
+	}
+	l.do(t, MIBs, "alice", Change{Name: "ONE-MIB", Body: Pack(module("ONE-MIB", "one"))})
+	seen, _ := l.Revision()
+	if err := l.values.Set(revisionValue, fmt.Sprint(was)); err != nil {
+		t.Fatal(err)
+	}
+	time.Sleep(2 * time.Millisecond)
+	l.do(t, MIBs, "alice", Change{Name: "TWO-MIB", Body: Pack(module("TWO-MIB", "one"))})
+	if is, _ := l.Revision(); is <= seen {
+		t.Errorf("%d comes after %d", is, seen)
+	}
+	// Nor does a clock that goes back.
+	l.now = func() time.Time { return time.Unix(1, 0) }
+	before, _ := l.Revision()
+	l.do(t, MIBs, "alice", Change{Name: "SIX-MIB", Body: Pack(module("SIX-MIB", "one"))})
+	if is, _ := l.Revision(); is != before+1 {
+		t.Errorf("%d comes after %d", is, before)
 	}
 }

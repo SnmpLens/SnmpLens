@@ -3,11 +3,11 @@ package app
 import (
 	"errors"
 	"fmt"
-	"log"
 	"reflect"
 	"slices"
 	"strings"
 
+	"SnmpLens/pkg/logs"
 	"SnmpLens/pkg/simulator"
 )
 
@@ -63,7 +63,7 @@ func (s *simulatorService) settleBenchLocked() ([]unplugged, error) {
 func (s *simulatorService) settleModelsLocked(results []SimulatorModelImportResult) {
 	dropped, err := s.settleBenchLocked()
 	if err != nil {
-		log.Printf("simulator: %v", err)
+		logs.Warnf("simulator: %v", err)
 	}
 	modelOf := make(map[string]string, len(s.devices))
 	for _, d := range s.devices {
@@ -82,7 +82,7 @@ func (s *simulatorService) settleModelsLocked(results []SimulatorModelImportResu
 			}
 		}
 		if !said {
-			log.Printf("simulator: a cable is unplugged: %v", u.err)
+			logs.Warnf("simulator: a cable is unplugged: %v", u.err)
 		}
 	}
 }
@@ -107,7 +107,7 @@ func (s *simulatorService) rewireLocked() {
 		}
 		d.Wiring = w
 		if err := s.fleet.Rewire(d); err != nil {
-			log.Printf("simulator: %s could not be recabled: %v", d.Name, err)
+			logs.Warnf("simulator: %s could not be recabled: %v", d.Name, err)
 			continue
 		}
 		s.wired[d.ID] = w

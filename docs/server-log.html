@@ -1,0 +1,549 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)" />
+<meta name="theme-color" content="#1e1e1e" media="(prefers-color-scheme: dark)" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Logs and audit trail of a SnmpLens server</title>
+<meta name="description" content="Read what a SnmpLens server does in journald, Docker or JSON, send it to a syslog collector over TLS, and find who did what on your devices." />
+<meta name="robots" content="max-image-preview:large" />
+<link rel="canonical" href="https://snmplens.com/server-log.html" />
+<link rel="icon" type="image/png" sizes="48x48" href="assets/img/favicon-48.png" />
+<link rel="icon" type="image/png" sizes="192x192" href="assets/img/favicon-192.png" />
+<link rel="apple-touch-icon" sizes="180x180" href="assets/img/apple-touch-icon.png" />
+
+<meta property="og:type" content="article" />
+<meta property="og:site_name" content="SnmpLens" />
+<meta property="og:locale" content="en_GB" />
+<meta property="og:title" content="Logs and audit trail of a SnmpLens server" />
+<meta property="og:description" content="Read what a SnmpLens server does in journald, Docker or JSON, send it to a syslog collector over TLS, and find who did what on your devices." />
+<meta property="og:url" content="https://snmplens.com/server-log.html" />
+<meta property="og:image" content="https://snmplens.com/assets/img/og-card-docs.png" />
+<meta property="og:image:width" content="1200" />
+<meta property="og:image:height" content="630" />
+<meta property="og:image:alt" content="The SnmpLens MIB editor with a vendor MIB open, syntax highlighted and its diagnostics listed." />
+<meta name="twitter:card" content="summary_large_image" />
+<meta name="twitter:title" content="Logs and audit trail of a SnmpLens server" />
+<meta name="twitter:description" content="Read what a SnmpLens server does in journald, Docker or JSON, send it to a syslog collector over TLS, and find who did what on your devices." />
+<meta name="twitter:image" content="https://snmplens.com/assets/img/og-card-docs.png" />
+<meta name="twitter:image:alt" content="The SnmpLens MIB editor with a vendor MIB open, syntax highlighted and its diagnostics listed." />
+<link rel="sitemap" type="application/xml" href="https://snmplens.com/sitemap.xml" />
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=Nunito:wght@600;700;800&display=swap" rel="stylesheet" />
+<script>
+/* Stamp the chosen theme on <html> BEFORE the stylesheet is parsed.
+   Synchronous and inline on purpose: anything deferred paints one theme and
+   then corrects it, which is the flash this exists to prevent. Absent or
+   unreadable storage means "follow the system", which is the default the
+   stylesheet already implements — so this does nothing at all for most
+   readers, and that is the correct amount. */
+try {
+  var t = localStorage.getItem('snmplens-theme');
+  if (t === 'light' || t === 'dark') document.documentElement.setAttribute('data-theme', t);
+} catch (e) {}
+</script>
+<link rel="stylesheet" href="assets/site.css" />
+
+<script type="application/ld+json">
+{
+ "@context": "https://schema.org",
+ "@graph": [
+  {
+   "@type": "TechArticle",
+   "@id": "https://snmplens.com/server-log.html#article",
+   "headline": "The log and the record",
+   "description": "Read what a SnmpLens server does in journald, Docker or JSON, send it to a syslog collector over TLS, and find who did what on your devices.",
+   "url": "https://snmplens.com/server-log.html",
+   "inLanguage": "en",
+   "isPartOf": {
+    "@id": "https://snmplens.com/documentation.html#docs"
+   },
+   "author": {
+    "@type": "Person",
+    "name": "Geoffrey Lecoq"
+   },
+   "about": {
+    "@id": "https://snmplens.com/#app"
+   },
+   "image": "https://snmplens.com/assets/img/og-card-docs.png"
+  },
+  {
+   "@type": "BreadcrumbList",
+   "itemListElement": [
+    {
+     "@type": "ListItem",
+     "position": 1,
+     "name": "SnmpLens",
+     "item": "https://snmplens.com/"
+    },
+    {
+     "@type": "ListItem",
+     "position": 2,
+     "name": "Documentation",
+     "item": "https://snmplens.com/documentation.html"
+    },
+    {
+     "@type": "ListItem",
+     "position": 3,
+     "name": "The log and the record",
+     "item": "https://snmplens.com/server-log.html"
+    }
+   ]
+  }
+ ]
+}
+</script>
+
+</head>
+<body>
+
+<a class="skip-link" href="#main">Skip to content</a>
+
+<header class="site-header">
+  <div class="wrap">
+    <a class="brand" href="./"><img src="assets/img/favicon-48.png" alt="" width="26" height="26" />SnmpLens</a>
+    <nav class="nav" aria-label="Main">
+      <a href="documentation.html" aria-current="page">Documentation</a>
+      <a href="download.html">Download</a>
+      <a href="demo.html">Demo</a>
+      <a href="comparison.html" class="hide-sm">Comparison</a>
+      <a href="changelog.html" class="hide-sm">Changelog</a>
+      <a href="contributing.html" class="hide-sm">Contributing</a>
+      <a class="gh" href="https://github.com/SnmpLens/SnmpLens">
+        <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27s1.36.09 2 .27c1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8Z"/></svg>
+        GitHub
+      </a>
+      <div data-theme-toggle hidden></div>
+    </nav>
+  </div>
+</header>
+
+<main id="main" class="wrap docs">
+
+  <nav class="toc" aria-label="Documentation">
+    <details>
+      <summary>Documentation</summary>
+      <div class="toc-list">
+        <a href="documentation.html">Overview</a>
+
+        <strong>Start</strong>
+        <a href="getting-started.html">Getting started</a>
+
+        <strong>Reading devices</strong>
+        <a href="snmp-operations.html">Operations and versions</a>
+        <a href="targets-and-credentials.html">Targets and credentials</a>
+        <a href="snmp-tables.html">SNMP tables</a>
+
+        <strong>MIBs</strong>
+        <a href="mib-library.html">Managing MIBs</a>
+        <a href="mib-editor.html">Diagnostics and editor</a>
+
+        <strong>Watching</strong>
+        <a href="snmp-trap-receiver.html">Traps and informs</a>
+        <a href="snmp-monitoring.html">Monitoring</a>
+        <a href="snmp-dashboards.html">Dashboards and presets</a>
+
+        <strong>Alerting</strong>
+        <a href="snmp-alerting.html">Events and alerts</a>
+
+        <strong>Simulator</strong>
+        <a href="snmp-simulator.html">Simulated devices</a>
+
+        <strong>AI agents</strong>
+        <a href="ai-agent.html">Agents and the Assistant</a>
+
+        <strong>A team's server</strong>
+        <a href="team-server.html">How it works</a>
+        <a href="server-install.html">Install a server</a>
+        <a href="server-sign-in.html">Accounts and sign-in</a>
+        <a href="server-security.html">Security</a>
+        <a href="server-log.html" aria-current="page">Log and record</a>
+        <a class="sub" href="#two">Two things, not one</a>
+        <a class="sub" href="#read">Read the log</a>
+        <a class="sub" href="#levels">How much it says</a>
+        <a class="sub" href="#syslog">Send it elsewhere</a>
+        <a class="sub" href="#record">Read the record</a>
+        <a class="sub" href="#watch">What to be told of</a>
+        <a class="sub" href="#codes">Every code of the record</a>
+
+        <strong>Network and reference</strong>
+        <a href="network-discovery.html">Discovery and maps</a>
+        <a href="settings-and-files.html">Settings, files and privacy</a>
+        <a href="troubleshooting.html">Troubleshooting</a>
+
+        <strong>Guides</strong>
+        <a href="snmpv3-errors.html">SNMPv3 errors</a>
+        <a href="snmp-traps-not-received.html">Traps not received</a>
+        <a href="mib-not-loading.html">Why a MIB will not load</a>
+        <a href="cisco-mac-table-snmp.html">A Cisco MAC table over SNMP</a>
+        <a href="snmp-counter-wrap.html">Counter wraps</a>
+      </div>
+    </details>
+  </nav>
+
+  <div class="doc-body">
+
+    <p class="eyebrow"><a href="documentation.html">Documentation</a> · A team's server</p>
+    <h1 style="margin-bottom:0.35em">The log and the record</h1>
+    <p class="lede">What the server does, what goes wrong, and who did what: where to read it, and how to send it to another computer.</p>
+
+    <div class="note">
+      <p style="margin:0">
+        <strong>Coming with the next release.</strong> No published version has the server yet.
+        Until then it is <a href="server-install.html#source">built from source</a>.
+      </p>
+    </div>
+
+    <hr />
+
+    <section id="two">
+      <h2>Two things, not one</h2>
+      <figure class="schema">
+        <div class="schema-scroll">
+        <svg viewBox="0 0 800 300" role="img" aria-labelledby="lg-t lg-d">
+        <title id="lg-t">Where the log and the record go</title>
+        <desc id="lg-d">The server writes its log on the standard error, which journald or Docker keeps, and keeps the newest lines for the window of an administrator. It writes the record of who did what in its database before it answers. Both are sent to a syslog collector.</desc>
+        <defs><marker id="lg-a" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto"><path class="h" d="M0 0 L8 4 L0 8 Z" /></marker><marker id="lg-b" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="h" d="M0 0 L8 4 L0 8 Z" /></marker></defs>
+        <defs><marker id="lg-r" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto"><path class="h rec" d="M0 0 L8 4 L0 8 Z" /></marker></defs>
+        <rect class="b" x="10" y="24" width="190" height="96" rx="8" />
+        <text class="t" x="105" y="60">The log</text>
+        <text class="s" x="105" y="77" text-anchor="middle">what the server does</text>
+        <text class="s" x="105" y="94" text-anchor="middle">and what goes wrong</text>
+        <rect class="b main" x="10" y="180" width="190" height="96" rx="8" />
+        <text class="t" x="105" y="216">The record</text>
+        <text class="s" x="105" y="233" text-anchor="middle">who did what,</text>
+        <text class="s" x="105" y="250" text-anchor="middle">from where, to what</text>
+        <rect class="b" x="320" y="10" width="170" height="54" rx="8" />
+        <text class="t" x="405" y="33.5">journald, Docker</text>
+        <text class="s" x="405" y="50.5" text-anchor="middle">kept and turned over there</text>
+        <rect class="b" x="320" y="80" width="170" height="54" rx="8" />
+        <text class="t" x="405" y="103.5">Memory</text>
+        <text class="s" x="405" y="120.5" text-anchor="middle">newest 5 000 lines</text>
+        <rect class="b" x="320" y="201" width="170" height="54" rx="8" />
+        <text class="t" x="405" y="224.5">Database</text>
+        <text class="s" x="405" y="241.5" text-anchor="middle">2 years, 1 000 000 lines</text>
+        <rect class="b" x="610" y="24" width="180" height="54" rx="8" />
+        <text class="t" x="700" y="47.5">Settings › Server</text>
+        <text class="s" x="700" y="64.5" text-anchor="middle">for administrators</text>
+        <rect class="b" x="610" y="180" width="180" height="96" rx="8" />
+        <text class="t" x="700" y="207.5">Syslog collector</text>
+        <text class="s" x="700" y="224.5" text-anchor="middle">on another computer:</text>
+        <text class="s" x="700" y="241.5" text-anchor="middle">nobody here can</text>
+        <text class="s" x="700" y="258.5" text-anchor="middle">rewrite it</text>
+        <path class="l" d="M200 52 L260 52 L260 37 L318 37" marker-end="url(#lg-a)" />
+        <text class="n" x="262" y="28" text-anchor="middle">stderr</text>
+        <path class="l" d="M200 92 L260 92 L260 107 L318 107" marker-end="url(#lg-a)" />
+        <path class="l rec" d="M200 228 L318 228" marker-end="url(#lg-r)" />
+        <text class="n" x="259" y="220" text-anchor="middle">before answering</text>
+        <path class="l" d="M490 107 L550 107 L550 64 L608 64" marker-end="url(#lg-a)" />
+        <path class="l rec" d="M490 216 L530 216 L530 40 L608 40" marker-end="url(#lg-r)" />
+        <path class="l" d="M490 122 L575 122 L575 202 L608 202" marker-end="url(#lg-a)" />
+        <path class="l rec" d="M490 240 L608 240" marker-end="url(#lg-r)" />
+        <text class="n" x="549" y="232" text-anchor="middle">RFC 5424</text>
+        </svg>
+        </div>
+        <figcaption>In blue, the record. Each of its lines is in the log as well, with its number.</figcaption>
+      </figure>
+      <ul>
+        <li><strong>The log</strong> is what the server says of itself: that it starts and stops, which windows come and go, what does not answer, what goes wrong. It is for whoever looks after the server.</li>
+        <li><strong>The record</strong> is who did what: the person, the computer, the action and what it was done to. It is for whoever has to answer for what was done. It is kept in the database, for two years.</li>
+      </ul>
+      <p>Neither ever holds a password, a community, or a value written to a device.</p>
+    </section>
+
+    <hr />
+
+    <section id="read">
+      <h2>Read the log</h2>
+      <div class="table-scroll">
+        <table>
+          <thead><tr><th>Where it runs</th><th>Command</th></tr></thead>
+          <tbody>
+            <tr><td>systemd</td><td><code>journalctl -u snmplens-server -f</code>, and <code>-p warning</code> for what went wrong</td></tr>
+            <tr><td>Docker</td><td><code>docker compose logs -f server</code></td></tr>
+            <tr><td>A window</td><td><strong>Settings → Server → Activity → The server's log</strong>, for administrators: the newest 5 000 lines since it started. Press a line to read it whole</td></tr>
+            <tr><td>A terminal</td><td>On the screen (standard error)</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p>
+        There is no log file: journald and Docker keep it, limit its size and say who may read
+        it. For a file, use <code>journalctl</code>, or a <a href="#syslog">syslog collector</a>.
+      </p>
+<pre><code>2027-01-15T08:00:02.115+01:00 INFO  server: started in 412ms version=v1.17.0 pid=812 system=linux/amd64 directory=/var/lib/snmplens-server …
+2027-01-15T08:00:02.116+01:00 INFO  server: windows connect to [::]:7161 fingerprint=CD:A9:63:C7:… certificate_until=2036-12-26
+2027-01-15T08:31:44.870+01:00 WARN  signIn record=211 who=bob from=10.0.20.14 error="this name and this password do not go together" code=refused
+2027-01-15T08:31:58.302+01:00 INFO  signIn record=212 who=bob from=10.0.20.14
+2027-01-15T08:31:58.340+01:00 INFO  server: window connected who=bob from=10.0.20.14 computer=ws-042
+2027-01-15T09:12:07.020+01:00 WARN  event: threshold.opened severity=major device=10.0.1.7 session="Core switches" summary="…"</code></pre>
+    </section>
+
+    <hr />
+
+    <section id="levels">
+      <h2>How much it says</h2>
+      <p>
+        <code>--log-level</code>, or <code>SNMPLENS_LOG_LEVEL</code>. Each level has those below
+        it in this table.
+      </p>
+      <div class="table-scroll">
+        <table>
+          <thead><tr><th>Level</th><th>What it is for</th></tr></thead>
+          <tbody>
+            <tr><td><code>debug</code></td><td>Each trap received and each question of an AI agent as well. To look for something</td></tr>
+            <tr><td><code>info</code></td><td>What the server does: starting and stopping, windows, the record, events, alerts sent. The usual one</td></tr>
+            <tr><td><code>warn</code></td><td>Something went wrong and the server goes on: a sign-in refused, an alert not sent yet, a collector or a database away, the trap port refused, a certificate that ends within fourteen days, an event of major severity or more</td></tr>
+            <tr><td><code>error</code></td><td>Something is lost, or does not work until somebody sees to it: identifiers that cannot be opened, a certificate that has ended, the reason the server does not start</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p>
+        <code>--log-format json</code>, or <code>SNMPLENS_LOG_FORMAT=json</code>, writes an object
+        a line, for Loki, Elastic, Splunk and others.
+      </p>
+<pre><code>{"time":"2027-01-15T08:31:58.340512+01:00","level":"INFO","msg":"server: window connected","who":"bob","from":"10.0.20.14","computer":"ws-042"}</code></pre>
+    </section>
+
+    <hr />
+
+    <section id="syslog">
+      <h2>Send it elsewhere</h2>
+      <p>
+        <code>--syslog</code>, or <code>SNMPLENS_SYSLOG</code>, sends the log <em>and</em> the
+        record to a syslog collector (RFC 5424). A record kept on another computer is one nobody
+        who holds the server can rewrite.
+      </p>
+<pre><code># /etc/snmplens/server.env, then: systemctl restart snmplens-server
+SNMPLENS_SYSLOG=tls://logs.example.com:6514
+SNMPLENS_SYSLOG_CA_FILE=/etc/snmplens/logs-ca.pem</code></pre>
+      <ul>
+        <li><strong><code>tls://</code></strong> checks the certificate of the collector against the authorities of the system, or the one of <code>SNMPLENS_SYSLOG_CA_FILE</code>. <code>SNMPLENS_SYSLOG_CERTIFICATE_FILE</code> and <code>…_CERTIFICATE_KEY_FILE</code> are shown to a collector that asks for a certificate.</li>
+        <li><strong><code>tcp://</code> and <code>udp://</code></strong> send it in clear, and UDP does not say what was lost.</li>
+        <li><strong>The files</strong> have to be readable by the account of the server, <code>snmplens-server</code>.</li>
+      </ul>
+      <p><strong>When the collector is away</strong>, the server tries again by itself, waiting up to a minute, and says so in its log and in <strong>Settings → Server → Activity</strong>:</p>
+      <ul>
+        <li>the record waits in the database, and all of it is sent when the collector is back. A line may come twice, never be missing;</li>
+        <li>the log waits in memory, up to 10 000 lines. Beyond, the oldest are dropped and the collector is told how many.</li>
+      </ul>
+      <p>What was recorded before you gave a collector is not sent to it.</p>
+      <p>To receive it with rsyslog, with the certificate of the collector:</p>
+<pre><code>global(DefaultNetstreamDriver="ossl"
+       DefaultNetstreamDriverCAFile="/etc/rsyslog.d/ca.pem"
+       DefaultNetstreamDriverCertFile="/etc/rsyslog.d/logs.pem"
+       DefaultNetstreamDriverKeyFile="/etc/rsyslog.d/logs.key")
+module(load="imtcp" StreamDriver.Name="ossl" StreamDriver.Mode="1" StreamDriver.AuthMode="anon")
+input(type="imtcp" port="6514")
+if $app-name == "snmplens-server" then action(type="omfile" file="/var/log/snmplens-server.log")</code></pre>
+
+      <div class="table-scroll">
+        <table>
+          <thead><tr><th>Field</th><th>Of the log</th><th>Of the record</th></tr></thead>
+          <tbody>
+            <tr><td>Facility</td><td><code>daemon</code> (3)</td><td><code>authpriv</code> (10)</td></tr>
+            <tr><td>Severity</td><td>That of the line</td><td><code>notice</code>; <code>warning</code> when refused; <code>info</code> for an AI agent</td></tr>
+            <tr><td>APP-NAME</td><td><code>snmplens-server</code></td><td><code>snmplens-server</code></td></tr>
+            <tr><td>MSGID</td><td><code>log</code></td><td>The <a href="#codes">code</a>, such as <code>account.add</code></td></tr>
+            <tr><td>Structured data</td><td></td><td><code>[snmplens@0 record= who= from= did= about= error= code=]</code>, those that apply</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <hr />
+
+    <section id="record">
+      <h2>Read the record</h2>
+      <p>
+        In <strong>Settings → Server → Activity</strong>, for administrators: what people did, or
+        what AI agents asked, searched by person, action or device. It is kept in three parts, so
+        that none pushes another out:
+      </p>
+      <div class="table-scroll">
+        <table>
+          <thead><tr><th></th><th>Kept for</th><th>At most</th></tr></thead>
+          <tbody>
+            <tr><td>What people did</td><td>2 years</td><td>1 000 000 lines</td></tr>
+            <tr><td>What was refused, sign-ins included</td><td>90 days</td><td>100 000 lines</td></tr>
+            <tr><td>What AI agents asked</td><td>1 year</td><td>300 000 lines</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p>
+        What is done on the server itself is there too, with who ran the command. When the record
+        cannot be written, what it was about is refused.
+      </p>
+    </section>
+
+    <hr />
+
+    <section id="watch">
+      <h2>What to be told of</h2>
+      <p>If a collector raises alerts on what it receives, these are worth one:</p>
+      <div class="table-scroll">
+        <table>
+          <thead><tr><th>Look for</th><th>Because</th></tr></thead>
+          <tbody>
+            <tr><td><code>account.lock</code></td><td>Somebody is guessing a password</td></tr>
+            <tr><td><code>account.add</code>, <code>account.rights</code>, <code>server.signIn</code></td><td>Somebody was given access, or the rules changed</td></tr>
+            <tr><td><code>directory.change</code>, <code>provider.change</code></td><td>Who can come in is decided elsewhere now</td></tr>
+            <tr><td><code>device.set</code></td><td>A value was written to a device</td></tr>
+            <tr><td><code>factor.recover</code></td><td>Somebody came in without their second factor</td></tr>
+            <tr><td><code>server.backup</code>, <code>server.key</code></td><td>A copy of everything was made, or the key changed</td></tr>
+            <tr><td>Level <code>error</code></td><td>The server needs somebody</td></tr>
+            <tr><td>Nothing at all for two hours</td><td>The server, or the way to the collector, is down: it says <code>server: running</code> every hour</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <hr />
+
+    <section id="codes">
+      <h2>Every code of the record</h2>
+      <div class="table-scroll">
+        <table>
+          <thead><tr><th></th><th>Code</th><th>What was done</th></tr></thead>
+          <tbody>
+            <tr><td>Coming in</td><td><code>signIn</code></td><td>Signed in</td></tr>
+            <tr><td></td><td><code>signOut</code></td><td>Signed out</td></tr>
+            <tr><td></td><td><code>window.open</code></td><td>Opened a locked window</td></tr>
+            <tr><td></td><td><code>factor.recover</code></td><td>Came in by a code written down</td></tr>
+            <tr><td></td><td><code>agent.come</code></td><td>Their AI agent came from another place</td></tr>
+            <tr><td>Accounts and rules</td><td><code>account.add</code></td><td>Added an account</td></tr>
+            <tr><td></td><td><code>account.rights</code></td><td>Changed what an account may do</td></tr>
+            <tr><td></td><td><code>account.password</code></td><td>Gave an account another password</td></tr>
+            <tr><td></td><td><code>account.ownPassword</code></td><td>Changed their password</td></tr>
+            <tr><td></td><td><code>account.remove</code></td><td>Deleted an account</td></tr>
+            <tr><td></td><td><code>account.lock</code></td><td>Account locked</td></tr>
+            <tr><td></td><td><code>account.unlock</code></td><td>Account unlocked</td></tr>
+            <tr><td></td><td><code>account.forget</code></td><td>Computer forgotten</td></tr>
+            <tr><td></td><td><code>account.invite</code></td><td>Made a code for one more computer</td></tr>
+            <tr><td></td><td><code>account.unfactor</code></td><td>Took an account’s second factors away</td></tr>
+            <tr><td></td><td><code>account.from</code></td><td>Made the account of somebody of the directory</td></tr>
+            <tr><td></td><td><code>account.arrive</code></td><td>Came for the first time: an account was made</td></tr>
+            <tr><td></td><td><code>account.rename</code></td><td>Is called something else where their account is kept</td></tr>
+            <tr><td></td><td><code>account.follow</code></td><td>May do something else since their groups say so</td></tr>
+            <tr><td></td><td><code>account.leave</code></td><td>Signed out: their account no longer lets them in</td></tr>
+            <tr><td></td><td><code>factor.add</code></td><td>Added a second factor</td></tr>
+            <tr><td></td><td><code>factor.remove</code></td><td>Took a second factor away</td></tr>
+            <tr><td></td><td><code>factor.codes</code></td><td>Made other codes to write down</td></tr>
+            <tr><td></td><td><code>server.signIn</code></td><td>Sign-in rules changed</td></tr>
+            <tr><td></td><td><code>directory.change</code></td><td>Changed the directory people come in by</td></tr>
+            <tr><td></td><td><code>directory.try</code></td><td>Tried the directory</td></tr>
+            <tr><td></td><td><code>provider.change</code></td><td>Changed the provider people sign in at</td></tr>
+            <tr><td></td><td><code>provider.try</code></td><td>Tried the provider</td></tr>
+            <tr><td>Devices</td><td><code>device.set</code></td><td>Wrote to a device (SET)</td></tr>
+            <tr><td></td><td><code>device.test</code></td><td>Tested identifiers on a device</td></tr>
+            <tr><td></td><td><code>device.find</code></td><td>Looked for the identifiers of a device</td></tr>
+            <tr><td></td><td><code>network.scan</code></td><td>Scanned a network</td></tr>
+            <tr><td></td><td><code>identifiers.save</code></td><td>Changed the SNMP identifiers</td></tr>
+            <tr><td></td><td><code>target.identifiers</code></td><td>Changed the identifiers of a target</td></tr>
+            <tr><td>What is shared</td><td><code>change</code></td><td>Changed what is shared</td></tr>
+            <tr><td></td><td><code>session.make</code></td><td>Made a session</td></tr>
+            <tr><td></td><td><code>session.start</code></td><td>Started a session</td></tr>
+            <tr><td></td><td><code>session.stop</code></td><td>Stopped a session</td></tr>
+            <tr><td></td><td><code>session.board</code></td><td>Changed a dashboard</td></tr>
+            <tr><td></td><td><code>session.slow</code></td><td>Kept the pace of a slow session</td></tr>
+            <tr><td></td><td><code>session.delete</code></td><td>Deleted a session</td></tr>
+            <tr><td></td><td><code>events.ack</code></td><td>Acknowledged events</td></tr>
+            <tr><td></td><td><code>events.take</code></td><td>Took events, or gave them back</td></tr>
+            <tr><td></td><td><code>events.delete</code></td><td>Deleted events</td></tr>
+            <tr><td></td><td><code>events.clear</code></td><td>Cleared the journal</td></tr>
+            <tr><td></td><td><code>history.delete</code></td><td>Deleted an entry of the history</td></tr>
+            <tr><td></td><td><code>history.clear</code></td><td>Cleared the history</td></tr>
+            <tr><td></td><td><code>history.clean</code></td><td>Deleted old readings</td></tr>
+            <tr><td></td><td><code>mib.change</code></td><td>Changed the MIBs</td></tr>
+            <tr><td></td><td><code>mib.on</code></td><td>Had MIBs loaded</td></tr>
+            <tr><td></td><td><code>mib.off</code></td><td>Had MIBs no longer loaded</td></tr>
+            <tr><td></td><td><code>preset.change</code></td><td>Changed the presets</td></tr>
+            <tr><td></td><td><code>picture.change</code></td><td>Changed the pictures</td></tr>
+            <tr><td>Alerts and traps</td><td><code>destination.save</code></td><td>Saved a destination of alerts</td></tr>
+            <tr><td></td><td><code>destination.delete</code></td><td>Deleted a destination of alerts</td></tr>
+            <tr><td></td><td><code>destination.test</code></td><td>Tested a destination of alerts</td></tr>
+            <tr><td></td><td><code>destination.retry</code></td><td>Sent alerts again</td></tr>
+            <tr><td></td><td><code>rule.save</code></td><td>Saved a rule of the alerts</td></tr>
+            <tr><td></td><td><code>rule.delete</code></td><td>Deleted a rule of the alerts</td></tr>
+            <tr><td></td><td><code>listener.start</code></td><td>Started the trap listener</td></tr>
+            <tr><td></td><td><code>listener.stop</code></td><td>Stopped the trap listener</td></tr>
+            <tr><td>Tools and agents</td><td><code>tool.ping</code></td><td>Pinged from the server</td></tr>
+            <tr><td></td><td><code>tool.trace</code></td><td>Traced a route from the server</td></tr>
+            <tr><td></td><td><code>tool.scan</code></td><td>Scanned addresses from the server</td></tr>
+            <tr><td></td><td><code>tool.lookUp</code></td><td>Looked a name up from the server</td></tr>
+            <tr><td></td><td><code>tool.wake</code></td><td>Woke a machine from the server</td></tr>
+            <tr><td></td><td><code>agent.on</code></td><td>Let their AI agent in</td></tr>
+            <tr><td></td><td><code>agent.off</code></td><td>Took their AI agent’s access back</td></tr>
+            <tr><td></td><td><code>agent.ask</code></td><td>Their AI agent asked</td></tr>
+            <tr><td>The server</td><td><code>server.backup</code></td><td>Backed the server up</td></tr>
+            <tr><td></td><td><code>server.restore</code></td><td>Restored the server from a backup</td></tr>
+            <tr><td></td><td><code>server.database</code></td><td>Moved the server to another database</td></tr>
+            <tr><td></td><td><code>server.key</code></td><td>Changed the key of the identifiers</td></tr>
+            <tr><td></td><td><code>server.forget</code></td><td>Forgot identifiers whose key was lost</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <hr />
+
+    <nav class="doc-pager" aria-label="Documentation pages">
+      <a class="prev" href="server-security.html"><span>Previous</span>Security</a>
+      <a class="next" href="network-discovery.html"><span>Next</span>Discovery and maps</a>
+    </nav>
+
+    <hr />
+
+    <p class="muted">
+      Something missing or wrong here?
+      <a href="https://github.com/SnmpLens/SnmpLens/issues/new">Open an issue</a> — the
+      documentation is part of the repository and takes patches like anything else.
+    </p>
+
+  </div>
+</main>
+
+<footer class="site-footer">
+  <div class="wrap">
+    <div class="footer-grid">
+      <div>
+        <a class="brand" href="./" style="margin-bottom:0.6rem"><img src="assets/img/favicon-48.png" alt="" width="26" height="26" />SnmpLens</a>
+        <p class="muted small" style="max-width:34ch">A desktop SNMP MIB browser, editor and alert router. MIT licensed, built in the open.</p>
+      </div>
+      <div>
+        <h2>Project</h2>
+        <ul>
+          <li><a href="documentation.html">Documentation</a></li>
+          <li><a href="download.html">Download</a></li>
+          <li><a href="changelog.html">Changelog</a></li>
+        </ul>
+      </div>
+      <div>
+        <h2>Contribute</h2>
+        <ul>
+          <li><a href="contributing.html">Contributing guide</a></li>
+          <li><a href="security.html">Security policy</a></li>
+          <li><a href="code-signing.html">Code signing policy</a></li>
+          <li><a href="https://github.com/SnmpLens/SnmpLens/issues">Issue tracker</a></li>
+        </ul>
+      </div>
+      <div>
+        <h2>Source</h2>
+        <ul>
+          <li><a href="https://github.com/SnmpLens/SnmpLens">Repository</a></li>
+          <li><a href="https://github.com/SnmpLens/SnmpLens/releases">Releases</a></li>
+          <li><a href="https://github.com/SnmpLens/SnmpLens/blob/main/LICENSE">MIT licence</a></li>
+        </ul>
+      </div>
+    </div>
+    <div class="colophon">
+      <p>© 2026 Geoffrey Lecoq · Released under the MIT licence.</p>
+      <p>Built with <a href="https://wails.io/">Wails</a>, <a href="https://go.dev/">Go</a> and <a href="https://svelte.dev/">Svelte</a>.</p>
+    </div>
+  </div>
+</footer>
+
+<script src="assets/site.js" defer></script>
+</body>
+</html>

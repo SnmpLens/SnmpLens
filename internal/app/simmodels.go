@@ -7,7 +7,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"log"
 	"os"
 	"path"
 	"path/filepath"
@@ -16,6 +15,7 @@ import (
 	"time"
 
 	"SnmpLens/pkg/imagegate"
+	"SnmpLens/pkg/logs"
 	"SnmpLens/pkg/simulator"
 )
 
@@ -114,7 +114,7 @@ type iconLookup func(icon string) (*modelIcon, *SimulatorModelWarning)
 func (s *simulatorService) loadModels() {
 	entries, err := os.ReadDir(s.modelDir)
 	if err != nil && !errors.Is(err, os.ErrNotExist) {
-		log.Printf("simulator: cannot list %s: %v", s.modelDir, err)
+		logs.Warnf("simulator: cannot list %s: %v", s.modelDir, err)
 	}
 	type kept struct {
 		m        simulator.CustomModel
@@ -129,11 +129,11 @@ func (s *simulatorService) loadModels() {
 		}
 		m, err := readKept(filepath.Join(s.modelDir, name), form)
 		if err != nil {
-			log.Printf("simulator: model %s no longer reads: %v", name, err)
+			logs.Warnf("simulator: model %s no longer reads: %v", name, err)
 			continue
 		}
 		if m.Slug()+form != name {
-			log.Printf("simulator: %s says it is %q; a model is kept under its own id", name, m.Slug())
+			logs.Warnf("simulator: %s says it is %q; a model is kept under its own id", name, m.Slug())
 			continue
 		}
 		var modified time.Time
@@ -153,7 +153,7 @@ func (s *simulatorService) loadModels() {
 	}
 	slices.SortFunc(list, func(a, b simulator.CustomModel) int { return strings.Compare(a.Slug(), b.Slug()) })
 	if err := simulator.SetCustomModels(list); err != nil {
-		log.Printf("simulator: the custom models: %v", err)
+		logs.Warnf("simulator: the custom models: %v", err)
 		return
 	}
 	s.models = list
@@ -237,7 +237,7 @@ func (s *simulatorService) iconOf(slug string) (string, bool) {
 		}
 		meta, err := checkIcon(data)
 		if err != nil {
-			log.Printf("simulator: the icon of model %s: %v", slug, err)
+			logs.Warnf("simulator: the icon of model %s: %v", slug, err)
 			continue
 		}
 		return "data:" + meta.Media + ";base64," + base64.StdEncoding.EncodeToString(data), true
@@ -681,7 +681,7 @@ func (s *simulatorService) keepModel(res SimulatorModelImportResult, m simulator
 	// Removed once the new form is written: stopped in between, the directory
 	// holds both, and loadModels takes the newer.
 	if err := os.Remove(other); err != nil && !errors.Is(err, os.ErrNotExist) {
-		log.Printf("simulator: model %s: the %s it replaces stays: %v", m.Slug(), filepath.Base(other), err)
+		logs.Warnf("simulator: model %s: the %s it replaces stays: %v", m.Slug(), filepath.Base(other), err)
 	}
 	res.Success = true
 	return res

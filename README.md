@@ -314,6 +314,19 @@ at, is on [the comparison page](https://snmplens.com/comparison.html).
 - **Visual indicator** — pulsing `ANON` badge in the tab bar when active
 - **Non-persistent** — automatically disabled on restart to prevent accidental data hiding
 
+### A team's server
+
+Coming with the next release; [built from source](#build) until then.
+
+- **One SnmpLens for several people** — `snmplens server` watches the network day and night and keeps the targets, their SNMP identifiers, the maps, the dashboards, the events and the history. Each person works from their own window, over TLS 1.3. In the native window
+- **The server asks the devices** — a window names a target and gets the answer: no community and no passphrase ever reaches it, and only the server needs a route to the devices
+- **Accounts and roles** — read, operate or administer, targets by group, and writing to a device given person by person. A second factor by a code or a security key
+- **Your directory or your browser sign-in** — Active Directory, LDAP, or OpenID Connect (Keycloak, Entra ID, Google), with roles given by groups
+- **A log and a record** — what the server does, in journald, in Docker or in a syslog collector; and who did what, kept for two years
+- **One command to install** — a systemd service on Linux, or Docker Compose with PostgreSQL; SQLite otherwise, nothing else needed
+
+[How it works, what protects it and what it was tested with](https://snmplens.com/team-server.html).
+
 ### Security
 
 - **Credentials held by the operating system** — the community string and SNMPv3 passphrases are sealed with a key kept by DPAPI on Windows, the Keychain on macOS, or a protected file on Linux, rather than stored beside the ciphertext

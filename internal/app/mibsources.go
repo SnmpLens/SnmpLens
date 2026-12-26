@@ -9,12 +9,12 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
-	"log"
 	"os"
 	"path/filepath"
 	"sync"
 	"time"
 
+	"SnmpLens/pkg/logs"
 	"SnmpLens/pkg/mib"
 	"SnmpLens/pkg/mibindex"
 )
@@ -153,7 +153,7 @@ func (a *App) chooseMibIndex() (*heldIndex, error) {
 		return embedded, nil
 	}
 	setAside := func(err error) (*heldIndex, error) {
-		log.Printf("MIB index: the one downloaded is not used: %v", err)
+		logs.Warnf("MIB index: the one downloaded is not used: %v", err)
 		embedded.problem = err.Error()
 		return embedded, nil
 	}
@@ -297,7 +297,7 @@ func (a *App) MibIndexUpdate() (MibIndexUpdateResult, error) {
 	a.workshop.indexMu.Lock()
 	a.workshop.index = next
 	a.workshop.indexMu.Unlock()
-	log.Printf("MIB index: took %s, built %s", rel.Tag, out.Latest)
+	logs.Infof("MIB index: took %s, built %s", rel.Tag, out.Latest)
 	out.Updated, out.Built = true, out.Latest
 	return out, nil
 }

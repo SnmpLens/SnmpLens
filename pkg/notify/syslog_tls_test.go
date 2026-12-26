@@ -18,6 +18,7 @@ import (
 	"time"
 
 	"SnmpLens/pkg/events"
+	"SnmpLens/pkg/syslog"
 )
 
 // selfSigned mints a throwaway CA-less certificate valid for 127.0.0.1 and
@@ -263,14 +264,14 @@ func TestMutualTLSUsesTheStoredKey(t *testing.T) {
 // silently downgraded to a one-way handshake the collector will reject anyway.
 func TestClientCertWithoutKeyIsAnError(t *testing.T) {
 	clientCert, _ := selfSigned(t, "snmplens-client")
-	_, err := tlsConfigFor(SyslogConfig{Address: "c:6514", ClientCert: string(clientCert)}, "")
+	_, err := SyslogConfig{Address: "c:6514", ClientCert: string(clientCert)}.collector("").TLS()
 	if err == nil {
 		t.Fatal("expected an error for a certificate with no key")
 	}
 }
 
 func TestMalformedCAIsReported(t *testing.T) {
-	_, err := tlsConfigFor(SyslogConfig{Address: "c:6514", CACert: "not a certificate"}, "")
+	_, err := SyslogConfig{Address: "c:6514", CACert: "not a certificate"}.collector("").TLS()
 	if err == nil {
 		t.Fatal("expected an error for a malformed CA bundle")
 	}
@@ -279,7 +280,7 @@ func TestMalformedCAIsReported(t *testing.T) {
 // The name checked against the certificate comes from the address unless it is
 // overridden, so a collector reached by IP can still be verified by name.
 func TestServerNameDefaultsToTheHost(t *testing.T) {
-	cfg, err := tlsConfigFor(SyslogConfig{Address: "collector.example.com:6514"}, "")
+	cfg, err := SyslogConfig{Address: "collector.example.com:6514"}.collector("").TLS()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -287,7 +288,7 @@ func TestServerNameDefaultsToTheHost(t *testing.T) {
 		t.Errorf("ServerName = %q", cfg.ServerName)
 	}
 
-	cfg, err = tlsConfigFor(SyslogConfig{Address: "10.0.0.9:6514", ServerName: "collector.example.com"}, "")
+	cfg, err = SyslogConfig{Address: "10.0.0.9:6514", ServerName: "collector.example.com"}.collector("").TLS()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -297,7 +298,7 @@ func TestServerNameDefaultsToTheHost(t *testing.T) {
 }
 
 func TestTLSMinimumVersionIs12(t *testing.T) {
-	cfg, err := tlsConfigFor(SyslogConfig{Address: "c:6514"}, "")
+	cfg, err := SyslogConfig{Address: "c:6514"}.collector("").TLS()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -316,8 +317,8 @@ func TestDefaultTLSPortIsApplied(t *testing.T) {
 		"fe80::1":                    "[fe80::1]:6514",
 	}
 	for in, want := range cases {
-		if got := withDefaultPort(in, DefaultSyslogTLSPort); got != want {
-			t.Errorf("withDefaultPort(%q) = %q, want %q", in, got, want)
+		if got := (syslog.Collector{Protocol: syslog.TLS, Address: in}).At(); got != want {
+			t.Errorf("At(%q) = %q, want %q", in, got, want)
 		}
 	}
 }

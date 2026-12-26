@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"log"
 	"os"
 	"path/filepath"
 	goruntime "runtime"
@@ -17,6 +16,7 @@ import (
 	"SnmpLens/internal/remote"
 	"SnmpLens/internal/sysvc"
 	"SnmpLens/pkg/events"
+	"SnmpLens/pkg/logs"
 	"SnmpLens/pkg/updater"
 )
 
@@ -205,7 +205,7 @@ func (a *App) openLocal() {
 	eng := a.newLocalEngine()
 	failed := eng.Open()
 	if failed != nil {
-		log.Printf("WARNING: %v", failed)
+		logs.Warnf("%v", failed)
 	}
 	a.svc.mu.Lock()
 	reason := a.svc.reason
@@ -611,7 +611,7 @@ func (a *App) SystemServiceInstall() (SystemServiceLink, error) {
 // the service runs them either way, and this window starts none beside it.
 func (a *App) stopHandedOverSessions() {
 	if err := engine.StopSessionsAt(a.dataDir); err != nil {
-		log.Printf("WARNING: the sessions handed to the service stay marked running here: %v", err)
+		logs.Warnf("the sessions handed to the service stay marked running here: %v", err)
 	}
 }
 

@@ -2,7 +2,6 @@ package storage
 
 import (
 	"fmt"
-	"log"
 	"maps"
 	"slices"
 	"strings"
@@ -10,6 +9,7 @@ import (
 	"time"
 
 	"SnmpLens/pkg/database"
+	"SnmpLens/pkg/logs"
 )
 
 // A server's readings, in PostgreSQL (schema/1_postgres.sql). What a reading is of is a
@@ -100,7 +100,7 @@ func (s *Storage) writeWeeks(points []DataPoint) error {
 	for _, p := range points {
 		at, err := time.Parse(time.RFC3339, p.Timestamp)
 		if err != nil {
-			log.Printf("storage: a reading of %q is left out, which is no time", p.Timestamp)
+			logs.Warnf("storage: a reading of %q is left out, which is no time", p.Timestamp)
 			at = time.Time{}
 		}
 		times = append(times, at)
@@ -147,7 +147,7 @@ func (s *Storage) writeWeeks(points []DataPoint) error {
 		failure = append(failure, why)
 	}
 	if gone > 0 {
-		log.Printf("storage: %d readings of sessions that are gone were left out, %s among them", gone, last)
+		logs.Warnf("storage: %d readings of sessions that are gone were left out, %s among them", gone, last)
 	}
 	if len(series) == 0 {
 		return nil
@@ -299,7 +299,7 @@ func (s *Storage) sweeping() {
 			return
 		case <-s.weeks.sweep:
 			if err := s.sweep(); err != nil {
-				log.Printf("storage: the readings of deleted sessions could not all be taken out, and will be at the next start: %v", err)
+				logs.Warnf("storage: the readings of deleted sessions could not all be taken out, and will be at the next start: %v", err)
 			}
 		}
 	}

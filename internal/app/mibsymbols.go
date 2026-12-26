@@ -7,13 +7,13 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
-	"log"
 	"maps"
 	"os"
 	"path/filepath"
 	"sync"
 	"time"
 
+	"SnmpLens/pkg/logs"
 	"SnmpLens/pkg/mibindex"
 )
 
@@ -97,13 +97,13 @@ func (a *App) readSymbolSearch(gen int) {
 				continue
 			}
 			if err := b.Source(src.ID); err != nil {
-				log.Printf("MIB index: the symbols of %s: %v", src.ID, err)
+				logs.Warnf("MIB index: the symbols of %s: %v", src.ID, err)
 				continue
 			}
 			// Signed, so read without an error when they were published: a
 			// failure here leaves what was read before it.
 			if _, err := mibindex.ReadSymbols(bytes.NewReader(data), b.Add); err != nil {
-				log.Printf("MIB index: the symbols of %s: %v", src.ID, err)
+				logs.Warnf("MIB index: the symbols of %s: %v", src.ID, err)
 			}
 		}
 	}
@@ -119,7 +119,7 @@ func (a *App) readSymbolSearch(gen int) {
 	}
 	st.mu.Unlock()
 	if kept {
-		log.Printf("MIB index: read %d symbols of %v in %v", search.Len(), search.Sources(), time.Since(start).Round(time.Millisecond))
+		logs.Debugf("MIB index: read %d symbols of %v in %v", search.Len(), search.Sources(), time.Since(start).Round(time.Millisecond))
 		a.emit(symbolsChanged)
 	}
 }
@@ -340,7 +340,7 @@ func (a *App) MibSymbolsFetch(source string) (MibSymbolsState, error) {
 		return MibSymbolsState{}, err
 	}
 	a.dropSymbolSearch()
-	log.Printf("MIB index: took the symbols of %s from %s, %d in %d modules", source, rel.Tag, rel.Count, rel.Modules)
+	logs.Infof("MIB index: took the symbols of %s from %s, %d in %d modules", source, rel.Tag, rel.Count, rel.Modules)
 	return MibSymbolsState{
 		Source: source, Name: name, State: symbolsKept, Built: rel.Header.Built.Format(time.RFC3339),
 		Size: int64(len(rel.Data)), Modules: rel.Modules, Symbols: rel.Count,

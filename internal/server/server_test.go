@@ -63,6 +63,9 @@ type served struct {
 	computer string
 }
 
+// options is what a test changes in how its servers start: one that runs beside no other.
+var options = func(*Options) {}
+
 var files = app.Options{MIBs: os.DirFS("../.."), Presets: os.DirFS("../..")}
 
 // serve runs a server these people have an account of, all with the same password.
@@ -105,8 +108,10 @@ func newComputer(t *testing.T) string {
 
 func (r *served) open(at string) {
 	r.t.Helper()
-	s, err := Start(Options{Place: r.place, Listen: at, App: files,
-		Started: func(_ *app.App, l *app.Lifecycle) { r.life = l }})
+	o := Options{Place: r.place, Listen: at, App: files,
+		Started: func(_ *app.App, l *app.Lifecycle) { r.life = l }}
+	options(&o)
+	s, err := Start(o)
 	if err != nil {
 		r.t.Fatal(err)
 	}

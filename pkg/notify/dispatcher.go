@@ -3,11 +3,11 @@ package notify
 import (
 	"errors"
 	"fmt"
-	"log"
 	"sync"
 	"time"
 
 	"SnmpLens/pkg/events"
+	"SnmpLens/pkg/logs"
 )
 
 // Queued is one delivery waiting to be sent. It is deliberately self-contained:
@@ -81,6 +81,8 @@ type Dispatcher struct {
 	// at a time: a destination that stops answering takes everything queued for
 	// it down with it, and one event each buried the journal in the same words.
 	OnGivenUp func(GivenUp)
+	// Name is what a destination is called, for the log.
+	Name func(sinkID string) string
 
 	interval time.Duration
 	wake     chan struct{}
@@ -163,7 +165,7 @@ func (d *Dispatcher) Stop() {
 	select {
 	case <-finished:
 	case <-time.After(StopGrace):
-		log.Printf("notify: a delivery was still in flight after %s; leaving it pending", StopGrace)
+		logs.Warnf("notify: a delivery was still in flight after %s; leaving it pending", StopGrace)
 	}
 }
 
@@ -215,7 +217,7 @@ func (d *Dispatcher) start() *sync.WaitGroup {
 	}
 	sinks, err := d.Queue.DueSinks()
 	if err != nil {
-		log.Printf("notify: reading the outbox failed: %v", err)
+		logs.Warnf("notify: reading the outbox failed: %v", err)
 		return &started
 	}
 	for _, id := range sinks {
@@ -268,7 +270,7 @@ func (d *Dispatcher) sendDue(sinkID string) (again bool) {
 	}
 	queue, err := d.Queue.DueDeliveries(sinkID, batch)
 	if err != nil {
-		log.Printf("notify: reading the outbox failed: %v", err)
+		logs.Warnf("notify: reading the outbox failed: %v", err)
 		return false
 	}
 	if len(queue) == 0 {
@@ -304,9 +306,10 @@ func (d *Dispatcher) sendDue(sinkID string) (again bool) {
 			return false
 		}
 		dead := Permanent(sendErr) || q.Attempts+1 >= MaxAttempts
+		logs.Warnf("notify: not sent to %s, attempt %d of %d: %v", d.named(sinkID), q.Attempts+1, MaxAttempts, sendErr)
 		next := time.Now().Add(Backoff(q.Attempts + 1))
 		if err := d.Queue.MarkFailed(q.ID, sendErr.Error(), next, dead); err != nil {
-			log.Printf("notify: could not record the failure of delivery %d: %v", q.ID, err)
+			logs.Warnf("notify: could not record the failure of delivery %d: %v", q.ID, err)
 			return false
 		}
 		if dead {
@@ -325,7 +328,7 @@ func (d *Dispatcher) sendDue(sinkID string) (again bool) {
 		}
 		n, err := d.Queue.FailDue(sinkID, sendErr.Error())
 		if err != nil {
-			log.Printf("notify: could not postpone what is due for %s: %v", sinkID, err)
+			logs.Warnf("notify: could not postpone what is due for %s: %v", sinkID, err)
 			return false
 		}
 		if n > 0 {
@@ -339,6 +342,7 @@ func (d *Dispatcher) sendDue(sinkID string) (again bool) {
 // outcomes is the deliveries a worker has made and not written down yet.
 type outcomes struct {
 	queue      Queue
+	to         func() string
 	sent, moot []int64
 	oldest     time.Time
 }
@@ -362,14 +366,15 @@ func (o *outcomes) add(id int64, sent bool, began time.Time) bool {
 func (o *outcomes) write() bool {
 	if len(o.sent) > 0 {
 		if err := o.queue.MarkSent(o.sent...); err != nil {
-			log.Printf("notify: could not record %d deliveries as sent: %v", len(o.sent), err)
+			logs.Warnf("notify: could not record %d deliveries as sent: %v", len(o.sent), err)
 			return false
 		}
+		logs.Infof("notify: %d sent to %s", len(o.sent), o.to())
 		o.sent = nil
 	}
 	if len(o.moot) > 0 {
 		if err := o.queue.Discard(o.moot...); err != nil {
-			log.Printf("notify: could not discard %d deliveries: %v", len(o.moot), err)
+			logs.Warnf("notify: could not discard %d deliveries: %v", len(o.moot), err)
 			return false
 		}
 		o.moot = nil
@@ -381,9 +386,19 @@ func (d *Dispatcher) outcomes(sinkID string) *outcomes {
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	if d.made[sinkID] == nil {
-		d.made[sinkID] = &outcomes{queue: d.Queue}
+		d.made[sinkID] = &outcomes{queue: d.Queue, to: func() string { return d.named(sinkID) }}
 	}
 	return d.made[sinkID]
+}
+
+// named is what a destination is called in the log.
+func (d *Dispatcher) named(sinkID string) string {
+	if d.Name != nil {
+		if name := d.Name(sinkID); name != "" {
+			return name
+		}
+	}
+	return sinkID
 }
 
 func (d *Dispatcher) stopping() bool {
@@ -419,7 +434,7 @@ func (d *Dispatcher) send(q Queued) (err error) {
 	if t, ok := sink.(talker); ok {
 		output, err := t.SendSaying(q.Event, q.Subject, q.Body)
 		if kerr := d.Queue.KeepOutput(q.ID, output); kerr != nil {
-			log.Printf("notify: could not keep what delivery %d was answered: %v", q.ID, kerr)
+			logs.Warnf("notify: could not keep what delivery %d was answered: %v", q.ID, kerr)
 		}
 		return err
 	}

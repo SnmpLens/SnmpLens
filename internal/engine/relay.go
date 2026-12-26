@@ -3,11 +3,11 @@ package engine
 import (
 	"errors"
 	"fmt"
-	"log"
 	"sync"
 	"time"
 
 	"SnmpLens/pkg/events"
+	"SnmpLens/pkg/logs"
 	"SnmpLens/pkg/notify"
 	"SnmpLens/pkg/snmp"
 )
@@ -148,7 +148,7 @@ const notRelayedQuiet = 10 * time.Minute
 // the log each time, and in the journal as the lost delivery it is, not each
 // time — the cause is a storm, or a journal kept too short for one.
 func (eng *Engine) reportNotRelayed(sinkID string, e events.Event, why error) {
-	log.Printf("notify: event %s was not forwarded to %s: %v", e.ID, eng.sinkName(sinkID), why)
+	logs.Warnf("notify: event %s was not forwarded to %s: %v", e.ID, eng.sinkName(sinkID), why)
 	m := &eng.relays
 	now := time.Now()
 	m.mu.Lock()
@@ -167,6 +167,6 @@ func (eng *Engine) reportNotRelayed(sinkID string, e events.Event, why error) {
 	lost.TitleKey = "events.sinkNotForwarded"
 	lost.Summary = "A notification was not forwarded to " + eng.sinkName(sinkID) + ": " + why.Error()
 	if err := eng.recordEvent(lost, ""); err != nil {
-		log.Printf("notify: could not record that: %v", err)
+		logs.Warnf("notify: could not record that: %v", err)
 	}
 }

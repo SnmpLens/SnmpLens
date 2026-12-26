@@ -53,13 +53,18 @@ func ServerDir() string {
 	return serverDir
 }
 
+// serverEnvironment is where an administrator gives the server its variables, as those of its
+// log: the unit is written again by each update.
+const serverEnvironment = "/etc/snmplens/server.env"
+
 // serverUnitFile is the server's unit.
 func serverUnitFile(exe, listen string) string {
 	return unit{about: "SnmpLens server", by: "server install",
 		command: quoteExec(exe) + " server --data-dir " + serverDir + listens + strings.ReplaceAll(quoteExec(listen), "%", "%%"),
 		user:    serverUser, state: serverUser,
 		more: "ProtectClock=yes\nProtectHostname=yes\nProtectKernelLogs=yes\nProtectProc=invisible\nRemoveIPC=yes\nRestrictRealtime=yes\nRestrictSUIDSGID=yes\n" +
-			"SystemCallFilter=@system-service\nSystemCallErrorNumber=EPERM\nUMask=0077\n"}.file()
+			"SystemCallFilter=@system-service\nSystemCallErrorNumber=EPERM\nUMask=0077\n" +
+			"EnvironmentFile=-" + serverEnvironment + "\n"}.file()
 }
 
 // InstallServer installs the server as a service, or updates one that is installed, and

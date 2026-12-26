@@ -1,8 +1,11 @@
 package team
 
 import (
+	"log/slog"
 	"strings"
 	"time"
+
+	"SnmpLens/pkg/logs"
 )
 
 // What an administrator's window is told of who comes to a server, and of what they
@@ -52,6 +55,31 @@ type RecordQuestion struct {
 	Did    []string `json:"did,omitempty"`
 	// Agents asks for what the AI agents asked, and not for what people did.
 	Agents bool `json:"agents,omitempty"`
+}
+
+// LogNow is what a server says of itself: the newest lines of its log, of which it keeps as
+// many as Kept in memory, from Level up, and how sending them to a collector goes, nil when
+// they are sent to none.
+type LogNow struct {
+	Lines []logs.Line `json:"lines"`
+	Level slog.Level  `json:"level"`
+	Kept  int         `json:"kept"`
+	// Started is since when.
+	Started time.Time   `json:"started"`
+	Forward *Forwarding `json:"forward,omitempty"`
+}
+
+// Forwarding is how sending the log and the record to a syslog collector goes.
+type Forwarding struct {
+	// To is where, as udp://, tcp:// or tls://HOST:PORT.
+	To string `json:"to"`
+	// Last is when something was last sent, and Waiting how many lines of the record were
+	// not yet.
+	Last    time.Time `json:"last,omitzero"`
+	Waiting int       `json:"waiting,omitempty"`
+	// Error is why it does not go, since Since.
+	Error string    `json:"error,omitempty"`
+	Since time.Time `json:"since,omitzero"`
 }
 
 // AgentQuestion is what an AI agent asks, as its owner's own list of its calls says it:

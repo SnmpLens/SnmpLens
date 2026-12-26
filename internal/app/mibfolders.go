@@ -4,13 +4,13 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"log"
 	"path/filepath"
 	"slices"
 	"strings"
 
 	"SnmpLens/internal/library"
 	"SnmpLens/internal/team"
+	"SnmpLens/pkg/logs"
 	"SnmpLens/pkg/mib"
 )
 
@@ -60,7 +60,7 @@ func (a *App) ListMibFolders(dirs []string) []MibFolderFiles {
 				held.Files = append(held.Files, f.Name)
 			}
 			if held.Partial = err == nil && !whole; held.Partial {
-				log.Printf("MIBs: there is more in %s than SnmpLens looks at: %d MIBs are read, those nearest its top", dir, len(files))
+				logs.Warnf("MIBs: there is more in %s than SnmpLens looks at: %d MIBs are read, those nearest its top", dir, len(files))
 			}
 		}
 		out = append(out, held)

@@ -6,13 +6,14 @@ import (
 	"database/sql/driver"
 	"errors"
 	"io"
-	"log"
 	"os"
 	"strconv"
 	"strings"
 	"sync"
 	"syscall/js"
 	"time"
+
+	"SnmpLens/pkg/logs"
 )
 
 // In a browser (design/wasm-demo.md) the database is SQLite as its authors
@@ -101,7 +102,7 @@ func (d *jsDB) keep(path string) {
 			}
 		}
 		if err != nil {
-			log.Printf("database: writing %s: %v", path, err)
+			logs.Warnf("database: writing %s: %v", path, err)
 		}
 	}
 }
@@ -144,7 +145,7 @@ func (jsDriver) Open(dsn string) (driver.Conn, error) {
 		if err := d.restore(kept); err != nil {
 			// A file SQLite cannot read starts the database again, as an
 			// empty one; the next write puts a readable one in its place.
-			log.Printf("database: %s could not be read again, starting empty: %v", path, err)
+			logs.Warnf("database: %s could not be read again, starting empty: %v", path, err)
 		}
 	}
 	if file {

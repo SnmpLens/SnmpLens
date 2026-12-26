@@ -8,7 +8,6 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
-	"log"
 	"net"
 	"net/netip"
 	"os"
@@ -26,6 +25,7 @@ import (
 	"SnmpLens/internal/remote"
 	"SnmpLens/internal/team"
 	"SnmpLens/pkg/datadir"
+	"SnmpLens/pkg/logs"
 	"SnmpLens/pkg/netaddr"
 	"SnmpLens/pkg/notify"
 	"SnmpLens/pkg/secrets"
@@ -95,7 +95,7 @@ func lastConnection(dir string) (c connection, ok bool) {
 		err = errors.New("it names no server")
 	}
 	if err != nil {
-		log.Printf("WARNING: %s cannot be read, and this window works on its own: %v", connectionFile, err)
+		logs.Warnf("%s cannot be read, and this window works on its own: %v", connectionFile, err)
 		return connection{}, false
 	}
 	return c, true
@@ -195,7 +195,7 @@ func (t *teamWindow) open() {
 	if t.a.secrets != nil {
 		var err error
 		if token, err = t.a.secrets.Get(secrets.ServerTokenRef()); err != nil {
-			log.Printf("server: the way back in cannot be read, and the password is asked for: %v", err)
+			logs.Warnf("server: the way back in cannot be read, and the password is asked for: %v", err)
 		}
 		if !keep {
 			// Kept for the start that followed the signing in, and no other.
@@ -212,7 +212,7 @@ func (t *teamWindow) openBy(store secrets.Store, token string) {
 	t.mu.Unlock()
 	computer, err := computerKey(store, !t.agent)
 	if err != nil {
-		log.Printf("server: this computer is not known again: %v", err)
+		logs.Warnf("server: this computer is not known again: %v", err)
 	}
 	t.link.Open(team.Server{Address: at.Address, Trust: at.Trust, Known: true, User: at.User, Token: token, Keep: at.Keep, From: computerName(), Computer: computer, Dial: t.dial})
 }
@@ -263,7 +263,7 @@ func (t *teamWindow) keepToken(token string) {
 		err = t.a.secrets.Set(secrets.ServerTokenRef(), token)
 	}
 	if err != nil {
-		log.Printf("server: the way back in cannot be kept, and the password will be asked for: %v", err)
+		logs.Warnf("server: the way back in cannot be kept, and the password will be asked for: %v", err)
 	}
 }
 
@@ -313,7 +313,7 @@ func (t *teamWindow) write() error {
 		return nil
 	}
 	if err := at.keep(t.a.dataDir); err != nil {
-		log.Printf("server: %s cannot be written: %v", connectionFile, err)
+		logs.Warnf("server: %s cannot be written: %v", connectionFile, err)
 		return err
 	}
 	t.written = at
@@ -824,7 +824,7 @@ func (l *Lifecycle) LeaveServer(ctx context.Context) error {
 		if t.link.State().Connected {
 			t.agents.Lock()
 			if err := t.takeAgentBack(); err != nil {
-				log.Printf("server: what the agent came in with was not taken back: %v", err)
+				logs.Warnf("server: what the agent came in with was not taken back: %v", err)
 			}
 			t.agents.Unlock()
 		}
@@ -919,7 +919,7 @@ func (t *teamWindow) settle(ctx context.Context) {
 	ctx, cancel := context.WithTimeout(ctx, settleWithin)
 	defer cancel()
 	if left := t.shared.Settle(ctx); left > 0 {
-		log.Printf("server: %d changes made here had not reached it", left)
+		logs.Infof("server: %d changes made here had not reached it", left)
 	}
 }
 

@@ -9,7 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
-	"log"
+	"log/slog"
 	"os"
 	"os/exec"
 	"os/signal"
@@ -22,6 +22,7 @@ import (
 
 	"SnmpLens/internal/engine"
 	"SnmpLens/internal/headless"
+	"SnmpLens/pkg/logs"
 	"SnmpLens/pkg/secrets"
 	"SnmpLens/pkg/service"
 )
@@ -401,6 +402,9 @@ func Stop() error {
 // supervises until told to stop. What it logs goes to the journal
 // (journalctl -u snmplens).
 func Run(version string) error {
+	if logs.IsJournald(os.Stderr) {
+		slog.SetDefault(slog.New(logs.New(logs.Options{Out: os.Stderr, Format: logs.Journald})))
+	}
 	data, err := DataDir()
 	if err != nil {
 		return err
@@ -417,7 +421,7 @@ func Run(version string) error {
 	control, err := ListenControl()
 	if err != nil {
 		// Supervising matters more than being reachable from a window.
-		log.Printf("windows cannot connect to the service: %v", err)
+		logs.Warnf("windows cannot connect to the service: %v", err)
 		control = nil
 	}
 	h, err := headless.Start(headless.Options{DataDir: data, Version: version, Secrets: store, Control: control,
@@ -427,7 +431,7 @@ func Run(version string) error {
 		return fmt.Errorf("SnmpLens could not start: %w", err)
 	}
 	eng := h.Engine()
-	log.Printf("SnmpLens %s started: %d monitoring session(s) polling, trap listener %s.",
+	logs.Infof("SnmpLens %s started: %d monitoring session(s) polling, trap listener %s.",
 		version, len(eng.MonitorRunning()), map[bool]string{true: "listening", false: "not listening"}[eng.TrapListenerRunning()])
 	writeStatus(status, Status{State: "running", Version: version})
 
@@ -436,6 +440,6 @@ func Run(version string) error {
 	<-stop
 	h.Stop()
 	writeStatus(status, Status{State: "stopped", Version: version})
-	log.Printf("SnmpLens stopped.")
+	logs.Infof("SnmpLens stopped.")
 	return nil
 }

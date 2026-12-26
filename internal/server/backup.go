@@ -10,7 +10,6 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
-	"log"
 	"os"
 	"path/filepath"
 	"slices"
@@ -21,6 +20,7 @@ import (
 	"SnmpLens/pkg/backup"
 	"SnmpLens/pkg/database"
 	"SnmpLens/pkg/datadir"
+	"SnmpLens/pkg/logs"
 	"SnmpLens/pkg/secrets"
 	"SnmpLens/pkg/storage"
 )
@@ -411,7 +411,7 @@ func forgetHalves(dir string) {
 	for _, e := range left {
 		if at, err := e.Info(); err == nil && strings.HasPrefix(e.Name(), beside) && time.Since(at.ModTime()) > 24*time.Hour {
 			if err := os.RemoveAll(filepath.Join(dir, e.Name())); err != nil {
-				log.Printf("server: %v", err)
+				logs.Warnf("server: %v", err)
 			}
 		}
 	}

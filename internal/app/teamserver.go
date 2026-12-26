@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"log"
 	"maps"
 	"slices"
 	"strings"
@@ -18,6 +17,7 @@ import (
 	"SnmpLens/internal/remote"
 	"SnmpLens/internal/team"
 	"SnmpLens/pkg/events"
+	"SnmpLens/pkg/logs"
 	"SnmpLens/pkg/monitor"
 	"SnmpLens/pkg/notify"
 	"SnmpLens/pkg/service"
@@ -130,7 +130,7 @@ func (l *Lifecycle) Serve(say func(event string, data ...any)) (*TeamServer, err
 		_, err = a.UpdateTrapUsers(trapUsers(ids))
 	}
 	if err != nil {
-		log.Printf("server: the SNMPv3 users notifications are heard from could not be given: %v", err)
+		logs.Warnf("server: the SNMPv3 users notifications are heard from could not be given: %v", err)
 	}
 	t.working.Go(t.cleanUp)
 	t.working.Go(t.keep)
@@ -180,7 +180,7 @@ func (t *TeamServer) stopUnlisted() {
 			continue
 		}
 		if err := t.a.host.MonitorStop(id); err != nil {
-			log.Printf("server: a session of devices that are no longer targets could not be stopped: %v", err)
+			logs.Warnf("server: a session of devices that are no longer targets could not be stopped: %v", err)
 			continue
 		}
 		t.a.host.RecordSystemEvent(events.KindSystemInfo, "info", t.SessionName(id)+" was stopped: none of its devices is a target any more.")
@@ -193,9 +193,9 @@ func (t *TeamServer) cleanUp() {
 	for {
 		if days := t.a.generalSettings().RetentionDays; days > 0 {
 			if n, err := t.a.host.MonitorCleanup(days); err != nil {
-				log.Printf("server: what is older than %d days could not be deleted: %v", days, err)
+				logs.Warnf("server: what is older than %d days could not be deleted: %v", days, err)
 			} else if n > 0 {
-				log.Printf("server: %d readings older than %d days were deleted", n, days)
+				logs.Infof("server: %d readings older than %d days were deleted", n, days)
 			}
 		}
 		select {

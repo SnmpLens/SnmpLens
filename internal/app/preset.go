@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"log"
 	"os"
 	"path/filepath"
 	"slices"
@@ -14,6 +13,7 @@ import (
 	"SnmpLens/internal/engine"
 	"SnmpLens/internal/library"
 	"SnmpLens/pkg/enterprise"
+	"SnmpLens/pkg/logs"
 	"SnmpLens/pkg/mib"
 	"SnmpLens/pkg/preset"
 	"SnmpLens/pkg/snmp"
@@ -95,7 +95,7 @@ func (a *App) ensureBundledPresets() {
 	marker := filepath.Join(dir, extractedMarker)
 	entries, err := bundledDir(a.presets, presetSubdir)
 	if err != nil {
-		log.Printf("WARNING: could not read the embedded presets: %v", err)
+		logs.Warnf("could not read the embedded presets: %v", err)
 		return
 	}
 	bundled := make([]string, 0, len(entries))
@@ -109,7 +109,7 @@ func (a *App) ensureBundledPresets() {
 		return
 	}
 	if err := os.MkdirAll(dir, 0o755); err != nil {
-		log.Printf("WARNING: could not create the preset directory: %v", err)
+		logs.Warnf("could not create the preset directory: %v", err)
 		return
 	}
 	if !marked {
@@ -131,17 +131,17 @@ func (a *App) ensureBundledPresets() {
 		}
 		data, err := bundledFile(a.presets, presetSubdir+"/"+name)
 		if err != nil {
-			log.Printf("WARNING: could not read the embedded preset %s: %v", name, err)
+			logs.Warnf("could not read the embedded preset %s: %v", name, err)
 			continue
 		}
 		if err := os.WriteFile(path, data, 0o600); err != nil {
-			log.Printf("WARNING: could not write the preset %s: %v", name, err)
+			logs.Warnf("could not write the preset %s: %v", name, err)
 			continue
 		}
 		written++
 	}
 	writeMarker(marker, bundled)
-	log.Printf("Extracted %d example preset(s) to %s", written, dir)
+	logs.Infof("Extracted %d example preset(s) to %s", written, dir)
 }
 
 // extractedMarker records which examples have been offered. Dotted, so
@@ -173,7 +173,7 @@ func offeredPresets(marker string, bundled []string) (offered []string, marked b
 func writeMarker(path string, offered []string) {
 	if err := os.WriteFile(path, []byte("The example presets below have been written here once.\n"+
 		"Delete this file to have them written again.\n\n"+strings.Join(offered, "\n")+"\n"), 0o600); err != nil {
-		log.Printf("WARNING: could not record that the presets were extracted: %v", err)
+		logs.Warnf("could not record that the presets were extracted: %v", err)
 	}
 }
 
@@ -220,12 +220,12 @@ func (a *App) resolvePresetPath(name string) (string, error) {
 func (a *App) ListPresets() []preset.Info {
 	dir, err := a.presetDir()
 	if err != nil {
-		log.Printf("ListPresets: %v", err)
+		logs.Warnf("ListPresets: %v", err)
 		return []preset.Info{}
 	}
 	list, err := preset.List(dir)
 	if err != nil {
-		log.Printf("ListPresets: %v", err)
+		logs.Warnf("ListPresets: %v", err)
 		return []preset.Info{}
 	}
 	return list
@@ -322,7 +322,7 @@ func (a *App) importSinglePreset(src string) PresetImportResult {
 
 	data, err := os.ReadFile(src)
 	if err != nil {
-		log.Printf("ImportPresetFiles: could not read %s: %v", src, err)
+		logs.Warnf("ImportPresetFiles: could not read %s: %v", src, err)
 		return fail("read error: %v", err)
 	}
 
@@ -341,13 +341,13 @@ func (a *App) importSinglePreset(src string) PresetImportResult {
 	_, errs := preset.Parse(data)
 	written, err := a.putFile(library.Presets, filepath.Base(dst), data)
 	if err != nil {
-		log.Printf("ImportPresetFiles: could not write %s: %v", dst, err)
+		logs.Warnf("ImportPresetFiles: could not write %s: %v", dst, err)
 		return PresetImportResult{FileName: name, Error: fmt.Sprintf("write error: %v", err), Code: engine.CodeOf(err)}
 	}
 	if !written {
 		return PresetImportResult{FileName: name, Success: true, Skipped: true, Problems: len(errs)}
 	}
-	log.Printf("ImportPresetFiles: imported %s (%d problem(s))", name, len(errs))
+	logs.Infof("ImportPresetFiles: imported %s (%d problem(s))", name, len(errs))
 	return PresetImportResult{FileName: name, Success: true, Problems: len(errs)}
 }
 

@@ -2,6 +2,7 @@ package engine
 
 import (
 	"SnmpLens/pkg/events"
+	"SnmpLens/pkg/logs"
 	"SnmpLens/pkg/monitor"
 	"SnmpLens/pkg/notify"
 	"SnmpLens/pkg/secrets"
@@ -10,7 +11,6 @@ import (
 	"crypto/rand"
 	"errors"
 	"fmt"
-	"log"
 	"slices"
 	"strings"
 	"sync"
@@ -107,7 +107,7 @@ func (eng *Engine) MonitorCleanup(daysToKeep int) (int64, error) {
 	if eng.secrets != nil {
 		for _, id := range removedSessions {
 			if delErr := eng.secrets.Delete(secrets.SessionRef(id)); delErr != nil {
-				log.Printf("monitor: session %s was removed but its credentials could not be: %v", id, delErr)
+				logs.Warnf("monitor: session %s was removed but its credentials could not be: %v", id, delErr)
 			}
 		}
 	}
@@ -510,14 +510,14 @@ func (eng *Engine) routedGroupsFor(e events.Event) ([]storage.RoutedGroup, error
 func (eng *Engine) routeEvent(e events.Event) {
 	groups, err := eng.routedGroupsFor(e)
 	if err != nil {
-		log.Printf("notify: could not route event %s: %v", e.ID, err)
+		logs.Warnf("notify: could not route event %s: %v", e.ID, err)
 		return
 	}
 	if len(groups) == 0 {
 		return
 	}
 	if err := eng.storage.EnqueueRouted(groups, 0); err != nil {
-		log.Printf("notify: could not queue deliveries: %v", err)
+		logs.Warnf("notify: could not queue deliveries: %v", err)
 	}
 	eng.wakeDelivery(groups)
 }
@@ -543,7 +543,7 @@ func (eng *Engine) wakeDelivery(groups []storage.RoutedGroup) {
 func (eng *Engine) renderForSink(ev events.Event, cfg notify.SinkConfig) (subject, body string) {
 	defer func() {
 		if r := recover(); r != nil {
-			log.Printf("notify: template for sink %q panicked, using the default rendering: %v", cfg.Name, r)
+			logs.Errorf("notify: template for sink %q panicked, using the default rendering: %v", cfg.Name, r)
 			subject, body = notify.Render(ev, false) // ev is already redacted
 		}
 	}()
@@ -689,7 +689,7 @@ func (eng *Engine) initEvaluator() {
 		}
 		ev.Restore(records)
 	} else {
-		log.Printf("WARNING: failed to restore open incidents: %v", err)
+		logs.Warnf("failed to restore open incidents: %v", err)
 	}
 
 	eng.evaluator = ev
@@ -720,6 +720,7 @@ func (eng *Engine) initDispatcher() {
 	}
 
 	d := notify.NewDispatcher(eng.storage, resolve, 15*time.Second)
+	d.Name = eng.sinkName
 	d.OnGivenUp = func(lost notify.GivenUp) {
 		// A dead letter is the only signal an operator gets that a
 		// notification never arrived, so it becomes an event of its own.
@@ -936,7 +937,7 @@ func (eng *Engine) saveSink(cfg notify.SinkConfig) (notify.SinkConfig, error) {
 	// the form shows, and the renderer says so out loud.
 	if rebound && incoming == "" && eng.secrets != nil {
 		if err := eng.secrets.Delete(secrets.SinkRef(saved.ID)); err != nil {
-			log.Printf("NotifySaveSink: could not unbind the credential of %s: %v", saved.ID, err)
+			logs.Warnf("NotifySaveSink: could not unbind the credential of %s: %v", saved.ID, err)
 		}
 	}
 
@@ -1006,7 +1007,7 @@ func (eng *Engine) NotifyDeleteSink(id string) error {
 	// rule that still names it is a cosmetic and routing problem, not a reason
 	// to refuse the operator's action.
 	if err := eng.unbindSinkFromRoutes(id); err != nil {
-		log.Printf("notify: the destination was deleted but some rules still name it: %v", err)
+		logs.Warnf("notify: the destination was deleted but some rules still name it: %v", err)
 	}
 	return nil
 }

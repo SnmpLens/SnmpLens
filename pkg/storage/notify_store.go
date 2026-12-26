@@ -3,11 +3,11 @@ package storage
 import (
 	"database/sql"
 	"encoding/json"
-	"log"
 	"time"
 
 	"SnmpLens/pkg/database"
 	"SnmpLens/pkg/events"
+	"SnmpLens/pkg/logs"
 	"SnmpLens/pkg/notify"
 )
 
@@ -315,20 +315,20 @@ func (s *Storage) noteOutboxWrites(n int) {
 	s.mu.Unlock()
 	if shouldTrim {
 		if err := s.TrimOutbox(OutboxRetention); err != nil {
-			log.Printf("storage: trimming the delivery outbox failed: %v", err)
+			logs.Warnf("storage: trimming the delivery outbox failed: %v", err)
 		}
 		if _, err := s.TrimDelivered(MaxDelivered); err != nil {
-			log.Printf("storage: capping the delivered list failed: %v", err)
+			logs.Warnf("storage: capping the delivered list failed: %v", err)
 		}
 		for _, state := range []string{"grouped", "dropped"} {
 			if _, err := s.keepNewest(state, MaxDelivered); err != nil {
-				log.Printf("storage: capping the %s deliveries failed: %v", state, err)
+				logs.Warnf("storage: capping the %s deliveries failed: %v", state, err)
 			}
 		}
 		if n, err := s.TrimDeadLetters(MaxDeadLetters); err != nil {
-			log.Printf("storage: capping the dead-letter list failed: %v", err)
+			logs.Warnf("storage: capping the dead-letter list failed: %v", err)
 		} else if n > 0 {
-			log.Printf("storage: discarded %d dead letters beyond the newest %d; "+
+			logs.Warnf("storage: discarded %d dead letters beyond the newest %d; "+
 				"a destination has been failing long enough to fill the outbox", n, MaxDeadLetters)
 		}
 	}

@@ -3,11 +3,11 @@ package storage
 import (
 	"database/sql"
 	"fmt"
-	"log"
 	"strings"
 	"time"
 
 	"SnmpLens/pkg/database"
+	"SnmpLens/pkg/logs"
 )
 
 type DataPoint struct {
@@ -68,7 +68,7 @@ func (s *Storage) flushBatch() {
 
 	// Transient: keep them, which is what the put-back is for.
 	if !database.Refused(err) {
-		log.Printf("storage: %d data points could not be written (%v); keeping them "+
+		logs.Warnf("storage: %d data points could not be written (%v); keeping them "+
 			"for the next flush", len(points), err)
 		s.restoreBatch(points)
 		return
@@ -78,12 +78,12 @@ func (s *Storage) flushBatch() {
 	// every batch after it. See writeSalvaging.
 	written, dropped, serr := s.writeSalvaging(points)
 	if serr != nil {
-		log.Printf("storage: %d data points could not be written (%v); keeping them "+
+		logs.Warnf("storage: %d data points could not be written (%v); keeping them "+
 			"for the next flush", len(points), serr)
 		s.restoreBatch(points)
 		return
 	}
-	log.Printf("storage: %d data points the database refuses permanently were dropped "+
+	logs.Errorf("storage: %d data points the database refuses permanently were dropped "+
 		"(%v); %d written", dropped, err, written)
 }
 
@@ -98,7 +98,7 @@ func (s *Storage) restoreBatch(points []DataPoint) {
 
 	s.batch = append(points, s.batch...)
 	if over := len(s.batch) - maxBufferedPoints; over > 0 {
-		log.Printf("storage: dropping the %d oldest buffered data points; the "+
+		logs.Errorf("storage: dropping the %d oldest buffered data points; the "+
 			"database has been unwritable for %d samples", over, len(s.batch))
 		s.batch = s.batch[over:]
 	}
@@ -284,7 +284,7 @@ func (s *Storage) Cleanup(olderThan time.Duration) (int64, []string, error) {
 	// larger scale, and the caller cannot fix it without knowing which ids went.
 	removed, err := s.deleteEmptyInactiveSessions()
 	if err != nil {
-		log.Printf("storage: cleanup could not remove empty sessions: %v", err)
+		logs.Warnf("storage: cleanup could not remove empty sessions: %v", err)
 	}
 	return n, removed, nil
 }

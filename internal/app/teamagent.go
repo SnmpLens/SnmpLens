@@ -7,7 +7,6 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
-	"log"
 	"path/filepath"
 	"reflect"
 	"slices"
@@ -20,6 +19,7 @@ import (
 	"SnmpLens/internal/remote"
 	"SnmpLens/internal/team"
 	"SnmpLens/internal/windowpref"
+	"SnmpLens/pkg/logs"
 	"SnmpLens/pkg/mib"
 	"SnmpLens/pkg/secrets"
 	"SnmpLens/pkg/snmp"
@@ -121,7 +121,7 @@ func (t *teamWindow) allowAgent(on bool) error {
 			return err
 		}
 		if err := t.takeAgentBack(); err != nil {
-			log.Printf("server: it will be told at the next connection that the agent is switched off: %v", err)
+			logs.Warnf("server: it will be told at the next connection that the agent is switched off: %v", err)
 		}
 		return nil
 	}
@@ -143,11 +143,11 @@ func (t *teamWindow) settleAgent(p team.Person) {
 	defer t.agents.Unlock()
 	acc, err := agent.Load(t.a.agentDir())
 	if err != nil {
-		log.Printf("server: what the agent may ask cannot be read, and it is not let in: %v", err)
+		logs.Warnf("server: what the agent may ask cannot be read, and it is not let in: %v", err)
 	}
 	if is := (agent.Access{Enabled: acc.Enabled && p.Agent, Writes: acc.Writes && p.Writes}); is.Enabled != acc.Enabled || is.Writes != acc.Writes {
 		if _, err = agent.Change(t.a.agentDir(), func(acc *agent.Access) { acc.Enabled, acc.Writes = is.Enabled, is.Writes }); err != nil {
-			log.Printf("server: what the agent may do cannot be written here: %v", err)
+			logs.Warnf("server: what the agent may do cannot be written here: %v", err)
 		}
 		acc.Enabled = is.Enabled
 	}
@@ -164,7 +164,7 @@ func (t *teamWindow) settleAgent(p team.Person) {
 		}
 	}
 	if err != nil {
-		log.Printf("server: what the agent comes in with cannot be seen to: %v", err)
+		logs.Warnf("server: what the agent comes in with cannot be seen to: %v", err)
 	}
 }
 

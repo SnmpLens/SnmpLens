@@ -5,13 +5,15 @@ import (
 	_ "embed"
 	"encoding/json"
 	"errors"
-	"log"
+	"log/slog"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
 
 	"SnmpLens/internal/team"
 	"SnmpLens/pkg/database"
+	"SnmpLens/pkg/logs"
 )
 
 // Record is who did what: who came in, what was changed, what was written to a device,
@@ -32,6 +34,8 @@ type Record struct {
 	// refused is how many times each was refused something in the hour.
 	hour    time.Time
 	refused map[string]int
+	// wrote is told of each line that was written, nil for nobody.
+	wrote func()
 }
 
 //go:embed tables.sql
@@ -43,6 +47,11 @@ var recordPart = database.Part{Name: "server", Steps: []database.Step{
 	{Name: "the questions of the AI agents", SQL: `
 		ALTER TABLE record ADD COLUMN agent BOOLEAN NOT NULL DEFAULT FALSE;
 		CREATE INDEX record_agents ON record (agent, seq);`},
+	// Marked one by one and not up to a number: two that are written at once are not always
+	// there in the order of theirs.
+	{Name: "what was sent to a collector", SQL: `
+		ALTER TABLE record ADD COLUMN forwarded BOOLEAN NOT NULL DEFAULT FALSE;
+		CREATE INDEX record_unsent ON record (seq) WHERE NOT forwarded;`},
 }}
 
 // Done is one thing somebody did, or was refused.
@@ -115,7 +124,7 @@ func (r *Record) Refused(d Done) {
 func (r *Record) logged(d Done, err error) {
 	if err != nil {
 		line, _ := json.Marshal(d)
-		log.Printf("server: the record cannot be written: %v: %s", err, line)
+		logs.Errorf("server: the record cannot be written: %v: %s", err, line)
 	}
 }
 
@@ -125,20 +134,77 @@ func (r *Record) write(d Done, in part) error {
 	}
 	d.Who, d.From, d.What, d.Code = shortened(d.Who, maxName), shortened(d.From, maxName), shortened(d.What, maxName), shortened(d.Code, maxName)
 	d.About, d.Error = shortened(d.About, maxAbout), shortened(d.Error, maxAbout)
-	if _, err := r.db.Exec(`INSERT INTO record (at, who, place, what, about, error, code, turned_away, agent) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-		database.Stamp(d.At), d.Who, d.From, d.What, d.About, d.Error, d.Code, in.turnedAway, in.agent); err != nil {
+	if err := r.db.In(func(tx *database.Tx) error {
+		return tx.QueryRow(`INSERT INTO record (at, who, place, what, about, error, code, turned_away, agent) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING seq`,
+			database.Stamp(d.At), d.Who, d.From, d.What, d.About, d.Error, d.Code, in.turnedAway, in.agent).Scan(&d.Seq)
+	}); err != nil {
 		return err
 	}
+	kept{d, in}.said()
 	r.mu.Lock()
 	r.writes++
-	due := r.writes%trimRecord == 0
+	due, wrote := r.writes%trimRecord == 0, r.wrote
 	r.mu.Unlock()
+	if wrote != nil {
+		wrote()
+	}
 	if due {
 		if err := r.trim(); err != nil {
-			log.Printf("server: the oldest of the record cannot be deleted: %v", err)
+			logs.Warnf("server: the oldest of the record cannot be deleted: %v", err)
 		}
 	}
 	return nil
+}
+
+// kept is a line of it with the part it is in.
+type kept struct {
+	Done
+	part
+}
+
+// said has it in the log as well, by the number it has here: the log is read where the rest of
+// what a computer does is, and the record in a window.
+func (d kept) said() {
+	level := slog.LevelInfo
+	if d.turnedAway || d.Error != "" {
+		level = slog.LevelWarn
+	} else if d.agent {
+		level = slog.LevelDebug
+	}
+	logs.Say(level, d.What, "record", strconv.FormatInt(d.Seq, 10), "who", d.Who, "from", d.From, "about", d.About, "error", d.Error, "code", d.Code)
+}
+
+// unsent is the oldest of what no collector was sent.
+func (r *Record) unsent(most int) (list []kept, err error) {
+	rows, err := r.db.Query(`SELECT seq, at, who, place, what, about, error, code, turned_away, agent FROM record WHERE NOT forwarded ORDER BY seq LIMIT ?`, most)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var d kept
+		if err := rows.Scan(&d.Seq, database.Time(&d.At), &d.Who, &d.From, &d.What, &d.About, &d.Error, &d.Code, &d.turnedAway, &d.agent); err != nil {
+			return nil, err
+		}
+		list = append(list, d)
+	}
+	return list, rows.Err()
+}
+
+// sent marks some as sent.
+func (r *Record) sent(list []kept) error {
+	numbers := make([]any, len(list))
+	for i, d := range list {
+		numbers[i] = d.Seq
+	}
+	_, err := r.db.Exec(`UPDATE record SET forwarded = TRUE WHERE seq IN (?`+strings.Repeat(", ?", len(list)-1)+`)`, numbers...)
+	return err
+}
+
+// waiting is how many no collector was sent.
+func (r *Record) waiting() (n int, err error) {
+	err = r.db.QueryRow(`SELECT COUNT(*) FROM record WHERE NOT forwarded`).Scan(&n)
+	return n, err
 }
 
 func shortened(s string, most int) string {

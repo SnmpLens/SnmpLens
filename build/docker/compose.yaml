@@ -52,6 +52,12 @@ services:
       # one the server makes:
       # SNMPLENS_CERTIFICATE_FILE: /certificate/fullchain.pem
       # SNMPLENS_CERTIFICATE_KEY_FILE: /certificate/privkey.pem
+      # Its log is what "docker compose logs server" says: an object a line for a program that
+      # collects it (json), and less or more of it (debug, info, warn, error).
+      # SNMPLENS_LOG_FORMAT: json
+      # SNMPLENS_LOG_LEVEL: warn
+      # A syslog collector that is sent that log, and the record of who did what:
+      # SNMPLENS_SYSLOG: tls://logs.example.com:6514
     secrets: [key, database_password, admin_password, backup_passphrase]
     ports:
       - "7161:7161" # windows

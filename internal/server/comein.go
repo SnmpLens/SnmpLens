@@ -3,7 +3,6 @@ package server
 import (
 	"encoding/json"
 	"errors"
-	"log"
 	"net"
 	"strings"
 	"time"
@@ -13,6 +12,7 @@ import (
 	"SnmpLens/internal/remote"
 	"SnmpLens/internal/team"
 	"SnmpLens/pkg/directory"
+	"SnmpLens/pkg/logs"
 )
 
 // maxNameShown bounds what is written down of a name nobody has.
@@ -131,14 +131,16 @@ func (s *Server) enter(raw json.RawMessage, from string, on net.Conn) (remote.Gu
 			s.mu.Lock()
 			v.leave, s.visits[v] = leave, struct{}{}
 			s.mu.Unlock()
+			v.came()
 			if one := s.tooManyOf(v); one != nil {
 				one.away()
 			}
 		},
 		Left: func() {
 			s.mu.Lock()
-			defer s.mu.Unlock()
 			delete(s.visits, v)
+			s.mu.Unlock()
+			v.went()
 		},
 	}, nil
 }
@@ -301,6 +303,6 @@ func refusalOf(err error) error {
 	}
 	// What is wrong with the accounts is said in the server's log, and to nobody who
 	// has not come in.
-	log.Printf("server: somebody could not come in: %v", err)
+	logs.Warnf("server: somebody could not come in: %v", err)
 	return team.Broken
 }

@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"log"
 	"slices"
 	"strings"
 	"time"
@@ -13,6 +12,7 @@ import (
 	"SnmpLens/pkg/calc"
 	"SnmpLens/pkg/database"
 	"SnmpLens/pkg/events"
+	"SnmpLens/pkg/logs"
 	"SnmpLens/pkg/monitor"
 	"SnmpLens/pkg/preset"
 	"SnmpLens/pkg/secrets"
@@ -467,7 +467,7 @@ func (eng *Engine) specFor(sess storage.Session) monitor.SessionSpec {
 		f, err := calc.Parse(c.Formula)
 		if err != nil {
 			// Checked when it was created: a row written by something else.
-			log.Printf("WARNING: session %s: computed value %q is left out: %v", sess.ID, c.Name, err)
+			logs.Warnf("session %s: computed value %q is left out: %v", sess.ID, c.Name, err)
 			continue
 		}
 		calcs = append(calcs, monitor.Calc{Key: c.Key, Name: c.Name, Formula: f})
@@ -575,7 +575,7 @@ func (eng *Engine) resumeActiveSessions() {
 	}
 	sessions, err := eng.storage.ListSessions()
 	if err != nil {
-		log.Printf("WARNING: could not list sessions to resume: %v", err)
+		logs.Warnf("could not list sessions to resume: %v", err)
 		return
 	}
 	resumed := 0
@@ -589,7 +589,7 @@ func (eng *Engine) resumeActiveSessions() {
 		resumed++
 	}
 	if resumed > 0 {
-		log.Printf("resumed %d monitoring session(s)", resumed)
+		logs.Infof("resumed %d monitoring session(s)", resumed)
 		eng.RecordSystemEvent(events.KindSystemInfo, "info",
 			fmt.Sprintf("Resumed %d monitoring session(s) after startup.", resumed))
 	}
@@ -613,7 +613,7 @@ func (eng *Engine) MonitorCreatePresetSession(d SessionDraft) (storage.Session, 
 		return storage.Session{}, err
 	}
 	if err := eng.MonitorStart(id); err != nil {
-		log.Printf("preset session %s created but not started: %v", id, err)
+		logs.Warnf("preset session %s created but not started: %v", id, err)
 	}
 	return eng.findSession(id)
 }
@@ -730,7 +730,7 @@ func (eng *Engine) unwatch(was, is monitor.SessionSpec) {
 		}
 		return oid
 	}); err != nil {
-		log.Printf("WARNING: session %s: %v", was.ID, err)
+		logs.Warnf("session %s: %v", was.ID, err)
 	}
 }
 

@@ -88,8 +88,10 @@ type Client struct {
 	// ever. These two are closed, which is a broadcast.
 	trapMu       sync.Mutex
 	trapListener *gosnmp.TrapListener
-	trapBound    chan struct{} // closed once the socket is bound
-	trapDone     chan struct{} // closed once Listen has returned
+	// trapSaid is why it did not bind, as the log last said it.
+	trapSaid  string
+	trapBound chan struct{} // closed once the socket is bound
+	trapDone  chan struct{} // closed once Listen has returned
 	// trapPort and trapUsers are what the running listener was started with,
 	// under trapMu: UpdateTrapUsers restarts on the same port, and only when
 	// the users differ.

@@ -1,6 +1,7 @@
 package native
 
 import (
+	"log/slog"
 	"os"
 	"regexp"
 	"slices"
@@ -13,6 +14,7 @@ import (
 	"SnmpLens/internal/accounts"
 	"SnmpLens/internal/app"
 	"SnmpLens/internal/team"
+	"SnmpLens/pkg/logs"
 )
 
 // openServer opens the settings on the Server section.
@@ -419,7 +421,33 @@ func TestWhatWasDoneOnTheServerIsListed(t *testing.T) {
 	s.settle("the agents", func() bool { return len(a.list) == 1 && !a.reading })
 	s.frame()
 	s.wants("What AI agents asked", "Claude Code 2.1: snmp_get 10.0.0.1 sysDescr.0")
-	want := []string{`activity 500 "" []`, `activity 500 "signed IN" ["signIn"]`, `activity 500 "signed IN" ["signIn"]`, `agents 500 "" []`}
+
+	// And so is what the server says of itself, with how it is sent on.
+	s.app.fakeTeam.log = team.LogNow{Lines: []logs.Line{
+		{Seq: 2, At: at, Level: slog.LevelWarn, Text: "signIn", With: "record=7 who=mallory"}, {Seq: 1, At: at, Text: "server: started"},
+	}, Forward: &team.Forwarding{To: "tls://logs.example:6514"}}
+	a.of.Selected = ofLog
+	a.asked, a.list = false, nil
+	s.settle("the log", func() bool { return len(a.said.Lines) == 2 && !a.reading })
+	s.frame()
+	s.wants("The server’s log", "WARN", "signIn record=7 who=mallory", "server: started", "are sent to tls://logs.example:6514")
+	s.app.fakeTeam.log.Forward = &team.Forwarding{To: "tls://logs.example:6514", Error: "connection refused", Since: at, Waiting: 2}
+	a.wrong.Value, a.asked = true, false
+	s.settle("what went wrong", func() bool { return a.said.Forward != nil && a.said.Forward.Error != "" && !a.reading })
+	s.frame()
+	s.wants("Nothing can be sent to tls://logs.example:6514", "connection refused", "2 lines of the record wait")
+
+	// A line is as wide as its column, and is written whole once it is pressed.
+	s.wants("Press a line to read it whole.")
+	line := s.textAt("signIn record=7 who=mallory").Min
+	s.click(line.X+5, line.Y+5)
+	s.frame()
+	if strings.Contains(s.drawn(), "Press a line to read it whole.") {
+		t.Error("a line is pressed, and it is asked to press one")
+	}
+	s.wants("WARN  signIn record=7 who=mallory")
+	want := []string{`activity 500 "" []`, `activity 500 "signed IN" ["signIn"]`, `activity 500 "signed IN" ["signIn"]`, `agents 500 "" []`,
+		`log 500 "" DEBUG`, `log 500 "" WARN`}
 	if got := s.app.teamAsked(); !slices.Equal(got, want) {
 		t.Errorf("asked %q, not %q", got, want)
 	}

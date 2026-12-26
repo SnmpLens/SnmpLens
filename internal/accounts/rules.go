@@ -4,9 +4,9 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"log"
 
 	"SnmpLens/pkg/database"
+	"SnmpLens/pkg/logs"
 )
 
 // Rules are what coming in to a server takes, as its administrators set it (design/server.md,
@@ -97,7 +97,7 @@ func rulesIn(v database.Values) (Rules, error) {
 	}
 	if err := errors.Join(json.Unmarshal([]byte(text), &r), r.check()); err != nil {
 		// Whatever is written there, coming in takes no less than at first.
-		log.Printf("accounts: what coming in takes cannot be read, and is as on a new server: %v", err)
+		logs.Warnf("accounts: what coming in takes cannot be read, and is as on a new server: %v", err)
 		return FirstRules, nil
 	}
 	return r, nil

@@ -5,7 +5,6 @@ import (
 	"crypto/x509"
 	"errors"
 	"fmt"
-	"log"
 	"mime"
 	"net"
 	"net/smtp"
@@ -13,6 +12,7 @@ import (
 	"time"
 
 	"SnmpLens/pkg/events"
+	"SnmpLens/pkg/logs"
 )
 
 // Body formats for an email sink.
@@ -226,7 +226,7 @@ func (m EmailSink) Send(e events.Event, subject, body string) (err error) {
 			if refused == nil {
 				refused = fmt.Errorf("RCPT TO %s: %w", to, err)
 			}
-			log.Printf("notify: %s refused %s: %v", cfg.Host, to, err)
+			logs.Warnf("notify: %s refused %s: %v", cfg.Host, to, err)
 			continue
 		}
 		accepted++
@@ -258,7 +258,7 @@ func (m EmailSink) Send(e events.Event, subject, body string) (err error) {
 	// deadline being spent on a slow DATA acknowledgement — used to be returned
 	// as a Send failure, and the retry delivered a SECOND copy of the alert.
 	if err := client.Quit(); err != nil {
-		log.Printf("notify: %s accepted the message but QUIT failed: %v", cfg.Host, err)
+		logs.Warnf("notify: %s accepted the message but QUIT failed: %v", cfg.Host, err)
 	}
 	return nil
 }

@@ -24,10 +24,11 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
-	"log"
 	"os"
 	"path/filepath"
 	"sync"
+
+	"SnmpLens/pkg/logs"
 )
 
 // MaxSecretLen is a portable ceiling enforced in Go, not only in the UI.
@@ -208,7 +209,7 @@ func open(dir string, protector keyProtector) (Store, error) {
 	// implies — was not in place on Linux. Chmod is a no-op on Windows, where
 	// ACLs govern instead.
 	if err := os.Chmod(dir, 0o700); err != nil {
-		log.Printf("secrets: could not tighten %s to 0700: %v", dir, err)
+		logs.Warnf("secrets: could not tighten %s to 0700: %v", dir, err)
 	}
 	s := &fileStore{
 		path:      filepath.Join(dir, "sinks.secrets"),

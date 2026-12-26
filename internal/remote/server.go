@@ -6,13 +6,14 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"log"
 	"net"
 	"os"
 	"reflect"
 	"sync"
 	"sync/atomic"
 	"time"
+
+	"SnmpLens/pkg/logs"
 )
 
 // eventQueue is how many frames a window may fall behind by before it is
@@ -106,7 +107,7 @@ func (s *Server) Serve(l net.Listener) error {
 		if errors.Is(err, net.ErrClosed) || s.isClosed() {
 			return nil
 		}
-		log.Printf("remote: could not accept a window, retrying in %v: %v", delay, err)
+		logs.Warnf("remote: could not accept a window, retrying in %v: %v", delay, err)
 		select {
 		case <-time.After(delay):
 		case <-s.done:
@@ -222,7 +223,7 @@ func (s *Server) call(ctx context.Context, sc *serverConn, f frame) (resp frame)
 	}()
 	defer func() {
 		if r := recover(); r != nil {
-			log.Printf("remote: a call from a window panicked: %s: %v", f.Method, r)
+			logs.Errorf("remote: a call from a window panicked: %s: %v", f.Method, r)
 			resp = frame{ID: f.ID, Error: fmt.Sprintf("%s failed in the service: %v", f.Method, r)}
 		}
 	}()
@@ -329,11 +330,11 @@ func (s *Server) Emit(name string, data ...interface{}) {
 			whole = b
 		}
 		if err != nil {
-			log.Printf("remote: cannot send %s to the windows: %v", name, err)
+			logs.Warnf("remote: cannot send %s to the windows: %v", name, err)
 			return
 		}
 		if !sc.offer(b) {
-			log.Printf("remote: a window stopped reading at %s; disconnecting it", name)
+			logs.Warnf("remote: a window stopped reading at %s; disconnecting it", name)
 			sc.close()
 		}
 	}

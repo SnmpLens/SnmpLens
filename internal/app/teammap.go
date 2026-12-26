@@ -4,13 +4,13 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"log"
 	"maps"
 	"slices"
 	"sync"
 	"time"
 
 	"SnmpLens/internal/team"
+	"SnmpLens/pkg/logs"
 	"SnmpLens/pkg/snmp"
 	"SnmpLens/pkg/topology"
 )
@@ -129,7 +129,7 @@ func (m *mapRounds) write(docs *tabled, listed map[string]bool) {
 		return
 	}
 	if err := docs.keepSeen(said, gone); err != nil {
-		log.Printf("server: what the devices of the maps said last cannot be written: %v", err)
+		logs.Warnf("server: what the devices of the maps said last cannot be written: %v", err)
 		m.mu.Lock()
 		defer m.mu.Unlock()
 		for address := range said {

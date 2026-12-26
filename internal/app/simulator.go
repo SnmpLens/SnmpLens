@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"log"
 	"maps"
 	"net"
 	"os"
@@ -16,6 +15,7 @@ import (
 	"strings"
 	"sync"
 
+	"SnmpLens/pkg/logs"
 	"SnmpLens/pkg/secrets"
 	"SnmpLens/pkg/simulator"
 )
@@ -73,7 +73,7 @@ func newSimulatorService(dir string) *simulatorService {
 	var dropped []unplugged
 	s.links, dropped = keptLinks(s.devices, s.links)
 	for _, u := range dropped {
-		log.Printf("simulator: a cable is dropped: %v", u.err)
+		logs.Warnf("simulator: a cable is dropped: %v", u.err)
 	}
 	return s
 }
@@ -84,7 +84,7 @@ func (s *simulatorService) load() {
 		return
 	}
 	if err != nil {
-		log.Printf("simulator: cannot read %s: %v", s.path, err)
+		logs.Warnf("simulator: cannot read %s: %v", s.path, err)
 		return
 	}
 	var content simulatorFileContent
@@ -93,9 +93,9 @@ func (s *simulatorService) load() {
 		// cannot read may be one a later version wrote, or one a person can mend.
 		aside := s.path + ".unreadable"
 		if rerr := os.Rename(s.path, aside); rerr != nil {
-			log.Printf("simulator: %s is unreadable and could not be set aside: %v", s.path, rerr)
+			logs.Warnf("simulator: %s is unreadable and could not be set aside: %v", s.path, rerr)
 		} else {
-			log.Printf("simulator: %s is unreadable (%v); set aside as %s", s.path, err, aside)
+			logs.Warnf("simulator: %s is unreadable (%v); set aside as %s", s.path, err, aside)
 		}
 		return
 	}
@@ -470,7 +470,7 @@ func (a *App) SimulatorDeleteDevice(id string) error {
 	s.rewireLocked()
 	if a.secrets != nil {
 		if err := a.secrets.Delete(secrets.SimulatorDeviceRef(id)); err != nil {
-			log.Printf("simulator: the credentials of deleted device %s remain: %v", id, err)
+			logs.Warnf("simulator: the credentials of deleted device %s remain: %v", id, err)
 		}
 	}
 	a.emitSimulatorChanged()
@@ -556,7 +556,7 @@ func (a *App) startAutoSimulated() {
 		}
 	}
 	if err := a.activateTargets(resting, false); err != nil {
-		log.Printf("simulator: %v", err)
+		logs.Warnf("simulator: %v", err)
 	}
 	if len(ids) == 0 {
 		return
@@ -567,7 +567,7 @@ func (a *App) startAutoSimulated() {
 		if i := s.index(id); i >= 0 {
 			name = s.devices[i].Name
 		}
-		log.Printf("simulator: %s did not start with the application: %v", name, err)
+		logs.Warnf("simulator: %s did not start with the application: %v", name, err)
 	}
 	if started > 0 {
 		a.emitSimulatorChanged()

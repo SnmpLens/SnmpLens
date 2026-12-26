@@ -5,8 +5,9 @@ import (
 	"database/sql"
 	"database/sql/driver"
 	"errors"
-	"log"
 	"time"
+
+	"SnmpLens/pkg/logs"
 )
 
 // ErrHeld is a database another program works from.
@@ -56,16 +57,16 @@ func (d *DB) Hold(lost func()) (release func(), err error) {
 				if ctx.Err() != nil {
 					return
 				}
-				log.Printf("database: the connection that holds %s was cut", d.at)
+				logs.Errorf("database: the connection that holds %s was cut", d.at)
 				let(c)
 			}
 			switch c, err = d.hold(ctx); {
 			case errors.Is(err, ErrHeld):
-				log.Printf("database: %v", err)
+				logs.Warnf("database: %v", err)
 				lost()
 				return
 			case err == nil:
-				log.Printf("database: %s is held again", d.at)
+				logs.Infof("database: %s is held again", d.at)
 			}
 		}
 	}()

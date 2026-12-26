@@ -293,7 +293,12 @@ func TestAnAdministratorManagesTheAccounts(t *testing.T) {
 	s.frame()
 	e = p.edit
 	s.wants("Account of bob", "Lab", "gone")
+	s.tick(&e.mibs)
 	e.role.Selected = 2
+	s.frame()
+	if s.tick(&e.mibs); !e.mibs.Value {
+		t.Error("an administrator may be kept from changing the MIBs")
+	}
 	s.tick(&e.writes)
 	s.push(&e.another)
 	s.frame()
@@ -309,9 +314,9 @@ func TestAnAdministratorManagesTheAccounts(t *testing.T) {
 	s.settle("eve gone", func() bool { return p.removing == "" })
 
 	want := []string{
-		"add zoe " + made + " {Role:reader Writes:false Groups:[grp-1] Disabled:false}",
-		"add zoe " + made + " {Role:reader Writes:false Groups:[grp-1] Disabled:false}",
-		"rights bob {Role:admin Writes:true Groups:[] Disabled:false}",
+		"add zoe " + made + " {Role:reader Writes:false Mibs:false Groups:[grp-1] Disabled:false}",
+		"add zoe " + made + " {Role:reader Writes:false Mibs:false Groups:[grp-1] Disabled:false}",
+		"rights bob {Role:admin Writes:true Mibs:true Groups:[] Disabled:false}",
 		"password bob another long password",
 		"remove eve",
 	}

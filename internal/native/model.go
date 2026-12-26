@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"SnmpLens/internal/app"
+	"SnmpLens/internal/library"
 	"SnmpLens/internal/native/kit"
 	"SnmpLens/internal/team"
 	"SnmpLens/pkg/events"
@@ -112,6 +113,8 @@ type model struct {
 	// the one there was, or was away for a while.
 	docsIn              map[string]bool
 	eventsDone, another bool
+	// filesIn are the kinds of the team's files that are not as they were (teamfiles.go).
+	filesIn map[library.Kind]bool
 
 	invalidate func()
 }
@@ -169,6 +172,15 @@ func (m *model) takeDocs() map[string]bool {
 	docs := m.docsIn
 	m.docsIn = map[string]bool{}
 	return docs
+}
+
+// takeFiles hands over the kinds of the team's files that have changed since the last frame.
+func (m *model) takeFiles() map[library.Kind]bool {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	files := m.filesIn
+	m.filesIn = nil
+	return files
 }
 
 // setSource is called once the application has started and its supervision
@@ -348,6 +360,20 @@ func (m *model) onEvent(name string, data ...interface{}) {
 		m.mu.Lock()
 		for _, k := range keys {
 			m.docsIn[k] = true
+		}
+		m.mu.Unlock()
+		m.invalidate()
+	case "team:library":
+		var kinds []library.Kind
+		if len(data) == 0 || readJSON(data[0], &kinds) != nil {
+			return
+		}
+		m.mu.Lock()
+		if m.filesIn == nil {
+			m.filesIn = map[library.Kind]bool{}
+		}
+		for _, k := range kinds {
+			m.filesIn[k] = true
 		}
 		m.mu.Unlock()
 		m.invalidate()

@@ -58,12 +58,13 @@ func (u *ui) updateImportReport(gtx C) {
 }
 
 // importButton is the button, wherever it is drawn.
-func (u *ui) importButton(click *widget.Clickable, kind kit.ButtonKind) kit.ButtonStyle {
+func (u *ui) importButton(click *widget.Clickable, kind kit.ButtonKind) layout.Widget {
 	i := &u.imp
+	b := u.th.Button(click, kind, u.tr.T("mibImport.action")).WithIcon("upload").Off(i.asking || u.mib.loading)
 	if i.running {
-		return u.th.Button(click, kind, u.tr.T("mibImport.usingVersion")).WithIcon("loader-circle").Off(true)
+		b = u.th.Button(click, kind, u.tr.T("mibImport.usingVersion")).WithIcon("loader-circle").Off(true)
 	}
-	return u.th.Button(click, kind, u.tr.T("mibImport.action")).WithIcon("upload").Off(i.asking || u.mib.loading)
+	return u.forMibs(click, b)
 }
 
 // importMibs asks for files and imports them.
@@ -81,7 +82,7 @@ func (u *ui) importMibs() {
 	go func() {
 		paths, err := files.OpenFiles(ask)
 		if err != nil {
-			u.m.tell(message{text: err.Error()}, kit.StateBad)
+			u.failed(err)
 		}
 		u.m.post(func() {
 			i.asking = false
@@ -104,13 +105,20 @@ func (u *ui) importPaths(paths []string) {
 		go func() {
 			statuses := src.MibFileStatuses()
 			report := buildImportReport(results, diagnostics, statuses)
+			refused := u.refusal(refusedAlike(results))
 			folders, err := src.MibFolders()
+			own, ownErr := src.MibsOfThisComputer()
 			u.m.post(func() {
 				i.running = false
-				if msg, state, ok := importSaid(results, report); ok {
+				if ownErr == nil {
+					u.shared.own = own
+				}
+				if refused != "" {
+					u.m.tell(message{text: refused}, kit.StateBad)
+				} else if msg, state, ok := importSaid(results, report); ok {
 					u.m.tell(msg, state)
 				}
-				if report.needsAttention() {
+				if refused == "" && report.needsAttention() {
 					r := &fetchReport{report: &report}
 					u.openReportIn(r)
 					i.report = r
@@ -220,7 +228,7 @@ func (u *ui) useVersion(r *fetchReport, module string, v setAsideVersion) {
 		if len(results) == 0 || !results[0].Success {
 			said := message{key: "mibImport.useVersionFailed"}
 			if len(results) > 0 && results[0].Error != "" {
-				said = message{text: results[0].Error}
+				said = message{text: cmpOr(u.refusal(results[0].Code), results[0].Error)}
 			}
 			u.m.tell(said, kit.StateBad)
 			u.m.post(func() { r.choosing = "" })

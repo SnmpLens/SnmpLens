@@ -14,6 +14,7 @@ import (
 
 	"SnmpLens/internal/accounts"
 	"SnmpLens/internal/engine"
+	"SnmpLens/internal/library"
 	"SnmpLens/internal/remote"
 	"SnmpLens/internal/team"
 	"SnmpLens/pkg/events"
@@ -48,6 +49,10 @@ type TeamServer struct {
 	Held func() ([][]string, error)
 
 	mu sync.Mutex
+	// library is the files the team shares, and revision the change to them that was told of
+	// last (teamlibrary.go).
+	library  *library.Library
+	revision int64
 	// sessions has the targets of each monitoring session, which never change.
 	sessions map[string][]string
 	scopes   scopes
@@ -251,7 +256,7 @@ func (t *TeamServer) Hears(p team.Person, event string, data []any) ([]any, bool
 		}
 		return []any{t.told(r, sightOf(p))}, true
 	}
-	if !p.Scoped() {
+	if !p.Scoped() || event == team.EventFiles {
 		return nil, true
 	}
 	s := t.scope(p)

@@ -1,7 +1,6 @@
 package app
 
 import (
-	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -13,6 +12,7 @@ import (
 	"time"
 
 	"SnmpLens/internal/engine"
+	"SnmpLens/internal/library"
 	"SnmpLens/pkg/enterprise"
 	"SnmpLens/pkg/mib"
 	"SnmpLens/pkg/preset"
@@ -43,6 +43,7 @@ type PresetImportResult struct {
 	Success  bool   `json:"success"`
 	Skipped  bool   `json:"skipped,omitempty"`
 	Error    string `json:"error,omitempty"`
+	Code     string `json:"code,omitempty"` // MibImportResult.Code
 	// Problems is how many validation errors the imported file has. A preset
 	// with problems still imports — see importSinglePreset — so this is the
 	// difference between "in your library" and "ready to bind".
@@ -181,7 +182,7 @@ func (a *App) presetDir() (string, error) {
 	if a.dataDir == "" {
 		return "", fmt.Errorf("the configuration directory is not ready")
 	}
-	dir := filepath.Join(a.dataDir, presetSubdir)
+	dir := a.folderOf(library.Presets).dir()
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return "", fmt.Errorf("could not create the preset directory: %w", err)
 	}
@@ -327,36 +328,25 @@ func (a *App) importSinglePreset(src string) PresetImportResult {
 
 	// The gate. Not a validity check — a preset with a bad OID is exactly what
 	// the error list exists for — but a check that this is a preset AT ALL.
-	var probe struct {
-		FormatVersion *int `json:"formatVersion"`
-	}
-	if err := json.Unmarshal(data, &probe); err != nil {
-		// Not JSON. pkg/mib already recognises the files people download by
-		// mistake — an HTML error page, a PDF, a zip, UTF-16 — so the refusal
-		// names what the file actually is instead of saying "not JSON".
-		if summary, hint, reject := mib.ImportRejection(data); reject && summary != "" {
-			msg := summary
-			if hint != "" {
-				msg += " — " + hint
-			}
-			return fail("%s", msg)
+	if err := preset.Declared(data); err != nil {
+		// pkg/mib already recognises the files people download by mistake — an
+		// HTML error page, a PDF, a zip, UTF-16 — so the refusal names what the
+		// file actually is.
+		if summary, hint, reject := mib.ImportRejection(data); reject && summary != "" && !json.Valid(data) {
+			return fail("%s", strings.TrimSuffix(summary+" — "+hint, " — "))
 		}
-		return fail("this file is not a preset: it does not parse as JSON (%v)", err)
-	}
-	if probe.FormatVersion == nil {
-		return fail("this file is JSON but not a preset: it declares no formatVersion")
+		return fail("%v", err)
 	}
 
-	if existing, err := os.ReadFile(dst); err == nil && bytes.Equal(existing, data) {
-		_, errs := preset.Parse(data)
+	_, errs := preset.Parse(data)
+	written, err := a.putFile(library.Presets, filepath.Base(dst), data)
+	if err != nil {
+		log.Printf("ImportPresetFiles: could not write %s: %v", dst, err)
+		return PresetImportResult{FileName: name, Error: fmt.Sprintf("write error: %v", err), Code: engine.CodeOf(err)}
+	}
+	if !written {
 		return PresetImportResult{FileName: name, Success: true, Skipped: true, Problems: len(errs)}
 	}
-
-	if err := os.WriteFile(dst, data, 0o600); err != nil {
-		log.Printf("ImportPresetFiles: could not write %s: %v", dst, err)
-		return fail("write error: %v", err)
-	}
-	_, errs := preset.Parse(data)
 	log.Printf("ImportPresetFiles: imported %s (%d problem(s))", name, len(errs))
 	return PresetImportResult{FileName: name, Success: true, Problems: len(errs)}
 }
@@ -594,17 +584,13 @@ func (a *App) PresetBind(fileName, target, snmpVersion string, conn engine.Monit
 // presetOn is a preset of the library with the rows a device has written into
 // it.
 func (a *App) presetOn(fileName, target, snmpVersion string, conn engine.MonitorConnection) (preset.Preset, error) {
-	path, err := a.resolvePresetPath(fileName)
-	if err != nil {
-		return preset.Preset{}, err
-	}
-	p, errs, err := preset.LoadFile(path)
+	p, errs, err := a.presetToBind(fileName)
 	if err != nil {
 		return preset.Preset{}, err
 	}
 	if len(errs) > 0 {
 		return preset.Preset{}, fmt.Errorf(
-			"%s has %d problem(s) and cannot be bound until they are fixed", filepath.Base(path), len(errs))
+			"%s has %d problem(s) and cannot be bound until they are fixed", filepath.Base(fileName), len(errs))
 	}
 
 	// The walk happens HERE and only here. What is stored afterwards is a plain
@@ -621,11 +607,29 @@ func (a *App) presetOn(fileName, target, snmpVersion string, conn engine.Monitor
 		if errs := preset.Validate(expanded); len(errs) > 0 {
 			return preset.Preset{}, fmt.Errorf(
 				"%s does not fit this equipment: %s (%d problem(s) after discovery)",
-				filepath.Base(path), errs[0].Field, len(errs))
+				filepath.Base(fileName), errs[0].Field, len(errs))
 		}
 		p = expanded
 	}
 	return p, nil
+}
+
+// presetToBind reads a preset of the library. A server has no folder of them, its windows
+// binding their own copies: what it binds itself, for a demonstration, came with SnmpLens.
+func (a *App) presetToBind(name string) (preset.Preset, []preset.Error, error) {
+	if a.serves {
+		raw, err := bundledFile(a.presets, presetSubdir+"/"+name)
+		if err != nil {
+			return preset.Preset{}, nil, err
+		}
+		p, errs := preset.Parse(raw)
+		return p, errs, nil
+	}
+	path, err := a.resolvePresetPath(name)
+	if err != nil {
+		return preset.Preset{}, nil, err
+	}
+	return preset.LoadFile(path)
 }
 
 // DeletePreset removes one preset from the library.
@@ -639,7 +643,7 @@ func (a *App) DeletePreset(name string) error {
 	if err != nil {
 		return err
 	}
-	return os.Remove(path)
+	return a.takeFile(library.Presets, filepath.Base(path))
 }
 
 // presetCost turns a preset into the numbers shown before it is bound.

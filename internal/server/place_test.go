@@ -13,6 +13,7 @@ import (
 	"testing"
 
 	"SnmpLens/internal/accounts"
+	"SnmpLens/internal/engine"
 	"SnmpLens/internal/team"
 	"SnmpLens/pkg/database"
 	"SnmpLens/pkg/database/dbtest"
@@ -257,7 +258,7 @@ func TestWithoutItsDatabaseAServerChangesNothing(t *testing.T) {
 	}
 	away := func(what string, err error) {
 		t.Helper()
-		if codeOf(err) != database.ErrAway.ErrorCode() {
+		if engine.CodeOf(err) != database.ErrAway.ErrorCode() {
 			t.Errorf("%s: %v", what, err)
 		}
 	}
@@ -267,7 +268,9 @@ func TestWithoutItsDatabaseAServerChangesNothing(t *testing.T) {
 	eventually(t, "bob is told", func() bool { return bob.hears("Before") })
 
 	wire.Cut()
-	eventually(t, "it is noticed", func() bool { return codeOf(name("Meanwhile")) == database.ErrAway.ErrorCode() && r.db.Answers() != nil })
+	eventually(t, "it is noticed", func() bool {
+		return engine.CodeOf(name("Meanwhile")) == database.ErrAway.ErrorCode() && r.db.Answers() != nil
+	})
 	away("a target is named", name("Meanwhile"))
 	away("a device is written to", set())
 	if at := location(); !strings.Contains(at, "Paris") {

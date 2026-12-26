@@ -22,6 +22,7 @@ import (
 
 	"SnmpLens/internal/accounts"
 	"SnmpLens/internal/app"
+	"SnmpLens/internal/library"
 	"SnmpLens/internal/remote"
 	"SnmpLens/internal/team"
 	"SnmpLens/pkg/database"
@@ -53,6 +54,7 @@ type Server struct {
 	book    *accounts.Book
 	guard   *guard
 	record  *Record
+	library *library.Library
 	life    *app.Lifecycle
 	team    *app.TeamServer
 	windows *remote.Server
@@ -99,6 +101,9 @@ func Start(o Options) (_ *Server, err error) {
 	if err != nil {
 		return nil, err
 	}
+	if s.library, err = OpenLibrary(s.db, o.App); err != nil {
+		return nil, err
+	}
 	if s.shown, err = o.openCertificate(); err != nil {
 		return nil, err
 	}
@@ -122,6 +127,7 @@ func Start(o Options) (_ *Server, err error) {
 		return nil, err
 	}
 	s.team.Held = s.held
+	s.team.Shares(s.library)
 	s.working.Go(func() {
 		err := s.windows.Serve(tls.NewListener(s.socket, &tls.Config{
 			MinVersion: tls.VersionTLS13, NextProtos: []string{team.Protocol}, GetCertificate: s.shown.get,
@@ -183,6 +189,19 @@ func (s *Server) open(p Place, undo *[]func()) (secrets.Store, error) {
 	return p.Secrets(db)
 }
 
+// OpenLibrary is the files a team shares, with those that come with this version of SnmpLens.
+func OpenLibrary(db *database.DB, o app.Options) (*library.Library, error) {
+	mibs, presets, err := app.Supplies(o)
+	if err != nil {
+		return nil, err
+	}
+	l, err := library.Open(db, mibs)
+	if err != nil {
+		return nil, err
+	}
+	return l, l.Supply(presets)
+}
+
 // newID is what a server is known by.
 func newID() string {
 	id := make([]byte, 16)
@@ -231,6 +250,7 @@ func (s *Server) check() {
 			}
 			v.renew()
 		}
+		s.team.FilesChanged()
 	}
 }
 

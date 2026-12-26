@@ -58,6 +58,13 @@ func (n *names) ready(name func([]string) map[string]mib.OidName) {
 	n.mu.Unlock()
 }
 
+// forget has every name asked again: the MIBs loaded are others.
+func (n *names) forget() {
+	n.mu.Lock()
+	n.cache = map[string]mib.OidName{}
+	n.mu.Unlock()
+}
+
 // of is the object and instance naming oid, or "" before the MIBs are loaded
 // and for an OID none of them names.
 func (n *names) of(oid string) (object, instance string) {
@@ -129,8 +136,10 @@ type ui struct {
 	// another goroutine than the window's.
 	tr     *i18n.Catalog
 	spoken atomic.Pointer[i18n.Catalog]
-	// team is the server this window works on, when it works on one (team.go).
-	team teamUI
+	// team is the server this window works on, when it works on one (team.go), and
+	// shared the files it has of it (teamfiles.go).
+	team   teamUI
+	shared sharedUI
 	// deco is the title bar's buttons while the window draws its own, nil
 	// while the system draws one.
 	deco    *widget.Decorations

@@ -10,6 +10,8 @@ import (
 	"strings"
 	"time"
 
+	"SnmpLens/internal/engine"
+	"SnmpLens/internal/library"
 	"SnmpLens/pkg/events"
 	"SnmpLens/pkg/mib"
 )
@@ -283,84 +285,31 @@ func (a *App) MibEditorSave(name, content, baseSha256 string, force bool) (mib.S
 	result := mib.SaveResult{Diagnostics: mib.Validate(content)}
 
 	existing, statErr := os.ReadFile(path)
-
+	f := &filed{name: filepath.Base(path)}
+	eol := "lf"
+	if statErr == nil {
+		f.was = mib.ChecksumBytes(existing)
+		_, eol, _ = mib.DecodeSource(existing)
+	}
 	// Refuse a save that would silently discard someone else's edit. The
 	// baseline is the BYTES the editor read (mib.ChecksumBytes); if the disk no
 	// longer holds them, the file changed underneath — another instance, an
 	// import, a text editor. Compared as bytes, whatever encoding it was read in.
-	if statErr == nil && !force && baseSha256 != "" && mib.ChecksumBytes(existing) != baseSha256 {
+	if statErr == nil && !force && baseSha256 != "" && f.was != baseSha256 {
 		result.Conflict = true
 		return result, nil
 	}
-
-	if statErr == nil {
-		backup, err := a.backupMib(name, existing)
-		if err != nil {
-			return result, fmt.Errorf("could not back up %s before saving: %w", name, err)
-		}
-		result.BackupPath = backup
-	}
-
-	eol := "lf"
-	if statErr == nil {
-		_, eol, _ = mib.DecodeSource(existing)
-	}
-	payload := []byte(mib.RestoreEol(content, eol))
-
-	// Write to a temporary file on the SAME volume, then rename: a crash
-	// halfway through must not leave a truncated MIB that breaks every module
-	// importing from it.
-	// In a SIBLING directory, for the same reason backups and drafts are:
-	// ListMibFiles returns everything in mibs/ that is not a dotfile, so a
-	// crash between the write and the rename left IF-MIB.tmp beside IF-MIB —
-	// and os.ReadDir being alphabetical, the half-written copy declaring the
-	// same module loaded second and won, gosmi's module map being last-wins.
-	// Two files declaring one module are a duplicate now, and a half-written
-	// one still has no place in the folder.
-	tmpDir := filepath.Join(a.dataDir, mibTempDirName)
-	if err := os.MkdirAll(tmpDir, 0o755); err != nil {
+	f.body = []byte(mib.RestoreEol(content, eol))
+	switch err := a.file(library.MIBs, f); {
+	case errors.Is(err, engine.ErrOvertaken), errors.Is(err, engine.ErrGone), errors.Is(err, library.ErrThere):
+		// Changed since it was looked at just above: by a colleague, for the MIBs of a team.
+		result.Conflict = true
+		return result, nil
+	case err != nil:
 		return result, err
 	}
-	tmp := filepath.Join(tmpDir, filepath.Base(path)+".tmp")
-	if err := os.WriteFile(tmp, payload, 0o644); err != nil {
-		return result, err
-	}
-	if err := os.Rename(tmp, path); err != nil {
-		os.Remove(tmp)
-		return result, err
-	}
-
-	result.Saved = true
-	result.Sha256 = mib.ChecksumBytes(payload)
+	result.Saved, result.Sha256, result.BackupPath = true, mib.ChecksumBytes(f.body), f.kept
 	return result, nil
-}
-
-// backupMib copies the previous content into a sibling directory.
-func (a *App) backupMib(name string, content []byte) (string, error) {
-	dir := filepath.Join(a.dataDir, mibBackupDirName)
-	if err := os.MkdirAll(dir, 0o755); err != nil {
-		return "", err
-	}
-	// Nanoseconds, and a collision loop.
-	//
-	// A second-resolution stamp made two saves inside one wall-clock second
-	// write the same backup name, and the second silently destroyed the first
-	// — the copy of the version the user actually wanted back.
-	base := filepath.Join(dir, filepath.Base(name))
-	path := fmt.Sprintf("%s.%d.bak", base, time.Now().UnixNano())
-	for i := 1; ; i++ {
-		if _, err := os.Stat(path); os.IsNotExist(err) {
-			break
-		}
-		path = fmt.Sprintf("%s.%d-%d.bak", base, time.Now().UnixNano(), i)
-		if i > 100 {
-			return "", fmt.Errorf("could not find a free backup name in %s", dir)
-		}
-	}
-	if err := os.WriteFile(path, content, 0o644); err != nil {
-		return "", err
-	}
-	return path, nil
 }
 
 // MibEditorRestoreBundled puts back the copy that ships in the binary.
@@ -370,11 +319,11 @@ func (a *App) backupMib(name string, content []byte) (string, error) {
 // takes the whole tree with it, and the file on disk is the only copy the app
 // reads at runtime.
 func (a *App) MibEditorRestoreBundled(name string) (mib.Source, error) {
-	embedded, ok := a.bundledContent(name)
-	if !ok {
+	embedded, err := bundledFile(a.mibs, "mibs/"+name)
+	if err != nil {
 		return mib.Source{}, fmt.Errorf("%s does not ship with SnmpLens; there is nothing to restore", name)
 	}
-	if _, err := a.MibEditorSave(name, embedded, "", true); err != nil {
+	if _, err := a.putFile(library.MIBs, name, embedded); err != nil {
 		return mib.Source{}, err
 	}
 	return a.MibEditorRead(name)
@@ -449,7 +398,7 @@ func (a *App) draftPath(name string) (string, error) {
 	if clean == "" || clean == "." {
 		return "", fmt.Errorf("invalid draft name %q", name)
 	}
-	dir := filepath.Join(a.dataDir, mibDraftDirName)
+	dir := filepath.Join(a.filesDir(), mibDraftDirName)
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return "", err
 	}
@@ -488,7 +437,7 @@ func (a *App) MibEditorReadDraft(name string) (string, error) {
 
 // MibEditorListDrafts reports what can be recovered.
 func (a *App) MibEditorListDrafts() ([]DraftInfo, error) {
-	dir := filepath.Join(a.dataDir, mibDraftDirName)
+	dir := filepath.Join(a.filesDir(), mibDraftDirName)
 	entries, err := os.ReadDir(dir)
 	if err != nil {
 		if os.IsNotExist(err) {

@@ -50,6 +50,26 @@ func fileMenu(names []string, files []mib.FileInfo, isEnabled func(string) bool,
 	return groupEntries(severalFilesMenu(chosen, isEnabled))
 }
 
+// changesFiles are the entries that change the MIBs, which on a server is a right apart.
+var changesFiles = map[string]bool{
+	"rename": true, "renameToModule": true, "duplicate": true, "delete": true, "restoreBundled": true,
+	"enable": true, "disable": true, "useThisVersion": true, "restoreDeleted": true,
+}
+
+// withoutChanges is a menu for whoever may read the MIBs alone.
+func withoutChanges(items []fileEntry) []fileEntry {
+	var groups [][]*fileEntry
+	group := []*fileEntry{}
+	for _, e := range items {
+		if e.line {
+			groups, group = append(groups, group), nil
+		} else if !changesFiles[e.action] {
+			group = append(group, &e)
+		}
+	}
+	return groupEntries(append(groups, group))
+}
+
 // listMenu is what a right-click on the list's empty space offers.
 func listMenu() []fileEntry {
 	return []fileEntry{

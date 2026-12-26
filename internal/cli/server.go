@@ -13,6 +13,7 @@ import (
 	"os"
 	"os/signal"
 	"path/filepath"
+	"regexp"
 	"runtime"
 	"slices"
 	"strconv"
@@ -51,17 +52,25 @@ Usage:
                                      remove the service; --purge deletes all
                                      that it keeps as well
   SnmpLens server user list          say who has an account
-  SnmpLens server user add NAME [--role reader|operator|admin] [--write]
+  SnmpLens server user add NAME [--role reader|operator|admin] [--write] [--mibs]
                                      give an account: a reader unless told.
                                      --write lets them change values on the
-                                     devices, which no role does by itself
-  SnmpLens server user set NAME [--role ROLE] [--write=true|false] [--off=true|false]
+                                     devices, which no role does by itself, and
+                                     --mibs the MIBs everybody has, which an
+                                     administrator does
+  SnmpLens server user set NAME [--role ROLE] [--write=true|false]
+                                     [--mibs=true|false] [--off=true|false]
                                      change what an account may do, or switch
                                      it off
   SnmpLens server user password NAME
                                      change a password, and sign that person
                                      out everywhere
   SnmpLens server user remove NAME   take an account away
+  SnmpLens server mib list           say which MIBs everybody has
+  SnmpLens server mib add PATH...    give them MIBs: files, folders with all
+                                     that is under them, ZIP archives. The
+                                     windows that are open have them at once
+  SnmpLens server mib remove NAME    take one away, by its file or its module
   SnmpLens server fingerprint        say the fingerprint of its certificate,
                                      which each person compares once with what
                                      their window shows
@@ -126,9 +135,11 @@ type serverCommand struct {
 	// ask asks whoever types for a secret, which nobody sees: nil when nobody does.
 	ask func(what string) (string, error)
 
-	dir, listen, role, from                                      string
-	demo, purge, write, off, passwordStdin, apart, light, helped bool
-	given                                                        map[string]bool
+	dir, listen, role, from                                            string
+	demo, purge, write, mibs, off, passwordStdin, apart, light, helped bool
+	given                                                              map[string]bool
+	// words are what the command is told about.
+	words []string
 }
 
 // serverCommands are the commands: the flags each takes, and what it is told about, "" for
@@ -143,10 +154,13 @@ var serverCommands = map[string]struct {
 	"uninstall":     {[]string{"purge"}, "", (*serverCommand).uninstall},
 	"fingerprint":   {nil, "", (*serverCommand).fingerprint},
 	"user list":     {nil, "", withPeople((*serverCommand).userList)},
-	"user add":      {[]string{"role", "write", "password-stdin"}, anAccount, withPeople((*serverCommand).userAdd)},
-	"user set":      {[]string{"role", "write", "off"}, anAccount, (*serverCommand).userSet},
+	"user add":      {[]string{"role", "write", "mibs", "password-stdin"}, anAccount, withPeople((*serverCommand).userAdd)},
+	"user set":      {[]string{"role", "write", "mibs", "off"}, anAccount, (*serverCommand).userSet},
 	"user password": {[]string{"password-stdin"}, anAccount, withPeople((*serverCommand).userPassword)},
 	"user remove":   {nil, anAccount, withPeople((*serverCommand).userRemove)},
+	"mib list":      {nil, "", withPeople((*serverCommand).mibList)},
+	"mib add":       {nil, someFiles, (*serverCommand).mibAdd},
+	"mib remove":    {nil, aMib, withPeople((*serverCommand).mibRemove)},
 	"database":      {nil, "", (*serverCommand).database},
 	"database use":  {[]string{"no-copy", "password-stdin"}, aDatabase, (*serverCommand).databaseUse},
 	"key change":    {nil, "", (*serverCommand).keyChange},
@@ -161,6 +175,8 @@ const (
 	anAccount = "the name of one account"
 	aDatabase = "the address of one database"
 	aFile     = "the name of one file"
+	someFiles = "the names of files, folders or ZIP archives"
+	aMib      = "the name of one MIB"
 )
 
 // byRoot are the commands on the service itself, whose directory is known.
@@ -199,6 +215,7 @@ func (c *serverCommand) do(args []string) error {
 	f.BoolVar(&c.demo, "demo", false, "")
 	f.BoolVar(&c.purge, "purge", false, "")
 	f.BoolVar(&c.write, "write", false, "")
+	f.BoolVar(&c.mibs, "mibs", false, "")
 	f.BoolVar(&c.off, "off", false, "")
 	f.BoolVar(&c.passwordStdin, "password-stdin", false, "")
 	f.BoolVar(&c.apart, "no-copy", false, "")
@@ -228,12 +245,18 @@ func (c *serverCommand) do(args []string) error {
 	if !ok {
 		return fmt.Errorf("there is no command %q; %w", strings.Join(words, " "), errUsage)
 	}
-	words = words[len(strings.Fields(name)):]
-	takes := 0
+	c.words = words[len(strings.Fields(name)):]
+	least, most := 0, 0
 	if command.about != "" {
-		takes = 1
+		least, most = 1, 1
 	}
-	if len(words) != takes && (name != "database use" || len(words) > 0) {
+	switch name {
+	case "database use":
+		least = 0
+	case "mib add":
+		most = len(c.words)
+	}
+	if len(c.words) < least || len(c.words) > most {
 		return fmt.Errorf("%q takes %s; %w", strings.TrimSpace("server "+name), cmp.Or(command.about, "nothing more"), errUsage)
 	}
 	c.given = map[string]bool{}
@@ -250,7 +273,7 @@ func (c *serverCommand) do(args []string) error {
 	if name != "" {
 		log.SetOutput(io.Discard) // a command says what it does, and what goes wrong
 	}
-	return command.do(c, strings.Join(words, ""))
+	return command.do(c, strings.Join(c.words, " "))
 }
 
 // ownServerDir is where a person's own server keeps everything.
@@ -275,6 +298,25 @@ const (
 	envPassword         = "SNMPLENS_ADMIN_PASSWORD_FILE"
 	envPassphrase       = "SNMPLENS_BACKUP_PASSPHRASE_FILE"
 )
+
+// variables are all of them.
+var variables = []string{envDir, envListen, envDatabase, envDatabasePassword, envKey, envCertificate, envCertificateKey, envPassword, envPassphrase}
+
+// linked are the variables Kubernetes gives every container about its services, one of
+// which may be called snmplens.
+var linked = regexp.MustCompile(`^SNMPLENS_(.*_)?(SERVICE|PORT)(_|$)`)
+
+// misnamed are the variables of an environment that look like a server's and are none: one
+// typed wrong is a server that begins again beside the one there is.
+func misnamed(environment []string) (names []string) {
+	for _, v := range environment {
+		name, _, _ := strings.Cut(v, "=")
+		if strings.HasPrefix(name, "SNMPLENS_") && !slices.Contains(variables, name) && !linked.MatchString(name) {
+			names = append(names, name)
+		}
+	}
+	return names
+}
 
 // place is where the server that is meant keeps everything, and has the rest of this
 // command run as whoever that belongs to.
@@ -373,6 +415,9 @@ func (c *serverCommand) serve(string) error {
 	}
 	if os.Getenv("JOURNAL_STREAM") != "" {
 		log.SetFlags(0) // systemd dates each line
+	}
+	for _, name := range misnamed(os.Environ()) {
+		log.Printf("server: %s is in the environment and means nothing to a server (SnmpLens server --help lists what does)", name)
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
@@ -547,7 +592,7 @@ func (c *serverCommand) userList(book people, _ string) error {
 		return nil
 	}
 	w := tabwriter.NewWriter(c.out, 0, 0, 2, ' ', 0)
-	fmt.Fprintln(w, "NAME\tROLE\tMAY WRITE\tSEES\tLAST IN")
+	fmt.Fprintln(w, "NAME\tROLE\tMAY WRITE\tMIBS\tSEES\tLAST IN")
 	for _, a := range list {
 		sees := "every target"
 		if a.Scoped() {
@@ -562,7 +607,7 @@ func (c *serverCommand) userList(book people, _ string) error {
 				last = seen
 			}
 		}
-		fmt.Fprintf(w, "%s\t%s\t%t\t%s\t%s\n", a.Name, role, a.Writes, sees, last)
+		fmt.Fprintf(w, "%s\t%s\t%t\t%t\t%s\t%s\n", a.Name, role, a.Writes, a.Mibs || a.Role == accounts.Admin, sees, last)
 	}
 	return w.Flush()
 }
@@ -597,7 +642,7 @@ func (c *serverCommand) userAdd(book people, name string) error {
 	if err != nil {
 		return err
 	}
-	if err := book.add(name, password, accounts.Rights{Role: accounts.Role(c.role), Writes: c.write}); err != nil {
+	if err := book.add(name, password, accounts.Rights{Role: accounts.Role(c.role), Writes: c.write, Mibs: c.mibs}); err != nil {
 		return err
 	}
 	fmt.Fprintf(c.out, "%s has an account, %s, in %s.\n", name, c.role, book.db)
@@ -606,8 +651,8 @@ func (c *serverCommand) userAdd(book people, name string) error {
 }
 
 func (c *serverCommand) userSet(name string) error {
-	if !c.given["role"] && !c.given["write"] && !c.given["off"] {
-		return fmt.Errorf("--role, --write or --off says what to change; %w", errUsage)
+	if !c.given["role"] && !c.given["write"] && !c.given["mibs"] && !c.given["off"] {
+		return fmt.Errorf("--role, --write, --mibs or --off says what to change; %w", errUsage)
 	}
 	return withPeople((*serverCommand).userChange)(c, name)
 }
@@ -620,6 +665,9 @@ func (c *serverCommand) userChange(book people, name string) error {
 		}
 		if c.given["write"] {
 			r.Writes = c.write
+		}
+		if c.given["mibs"] {
+			r.Mibs = c.mibs
 		}
 		if c.given["off"] {
 			r.Disabled = c.off

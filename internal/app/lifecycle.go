@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 
 	"SnmpLens/internal/engine"
+	"SnmpLens/internal/library"
 	"SnmpLens/internal/windowpref"
 	"SnmpLens/pkg/database"
 	"SnmpLens/pkg/datadir"
@@ -106,6 +107,7 @@ func New(opts Options) (*App, *Lifecycle) {
 		if at, ok := loadConnection(dir); ok {
 			a.team = newTeamWindow(a, at)
 			a.shared = teamDocs{a.team}
+			a.teamFiles = newTeamFiles(serverDir(dir, at.ID), serverFiles{a.team}, func(kinds []library.Kind) { a.emit(teamFilesEvent, kinds) })
 		}
 	}
 	return a, &Lifecycle{a: a, started: opts.Started}

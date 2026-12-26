@@ -3908,7 +3908,11 @@
         "overtaken": "Alguien lo ha guardado desde que lo abrió",
         "heldGroup": "Algunas cuentas solo ven este grupo: solo un administrador puede cambiar lo que contiene",
         "broken": "El servidor no puede consultar las cuentas: su registro dice por qué",
-        "database": "La base de datos del servidor no responde: no se ha cambiado nada. Vuelva a intentarlo dentro de un momento"
+        "database": "La base de datos del servidor no responde: no se ha cambiado nada. Vuelva a intentarlo dentro de un momento",
+        "standardMib": "Este MIB viene con SnmpLens: conserva su nombre y no se elimina",
+        "fileThere": "Ya hay un archivo con este nombre",
+        "libraryFull": "El servidor no guarda más archivos: elimine alguno primero",
+        "badFileName": "Algunos sistemas rechazan un archivo con este nombre"
       },
       "role": {
         "reader": "lector",
@@ -3918,7 +3922,9 @@
       "only": {
         "operator": "Solo para los operadores de este servidor",
         "admin": "Solo para los administradores de este servidor",
-        "write": "Solo para las cuentas a las que un administrador permitió escribir en los equipos"
+        "write": "Solo para las cuentas a las que un administrador permitió escribir en los equipos",
+        "mibs": "Solo para las cuentas a las que un administrador permitió modificar los MIB",
+        "whole": "Solo para los operadores que ven todos los objetivos"
       },
       "signTip": "Trabaja en {server}, con la sesión de {user} ({role})",
       "signLost": "Se ha perdido la conexión con {server}",
@@ -4088,7 +4094,12 @@
         "serverRestore": "Restauración del servidor desde una copia",
         "serverDatabase": "Cambio del servidor a otra base de datos",
         "serverKey": "Cambio de la clave de las credenciales",
-        "serverForget": "Olvido de credenciales cuya clave se perdió"
+        "serverForget": "Olvido de credenciales cuya clave se perdió",
+        "mibChange": "Cambio en los MIB",
+        "mibOn": "Carga de MIB activada",
+        "mibOff": "Carga de MIB desactivada",
+        "pictureChange": "Cambio en las imágenes",
+        "presetChange": "Cambio en los presets"
       },
       "passwordWrong": "Esa no es su contraseña actual.",
       "classicAlone": "La interfaz clásica no trabaja en un servidor: se abre con los objetivos y el historial de este equipo.",
@@ -4100,7 +4111,11 @@
         "identifiers": "Credenciales",
         "settings": "Ajustes"
       },
-      "commandLine": "El propio servidor"
+      "commandLine": "El propio servidor",
+      "mayMibs": "Puede modificar los MIB",
+      "mayMibsHint": "Son los mismos para todos. Un administrador siempre puede.",
+      "mibs": "Puede modificar los MIB compartidos.",
+      "mibsNot": "No puede modificar los MIB compartidos: un administrador lo permite, cuenta por cuenta."
     },
     "taken": {
       "any": "Atendidos o no",
@@ -4126,6 +4141,32 @@
       "kept": "Guardado por el servidor. Escriba para reemplazarlo",
       "keptDefault": "La del servidor",
       "sealedThere": "Estas credenciales permanecen en el servidor, selladas con una clave en poder de {backend}. Esta ventana nunca las recibe."
+    },
+    "files": {
+      "title": "Los MIB compartidos",
+      "hint": "{server} los guarda, y este equipo tiene una copia de todos. Lo que se cambia aquí cambia para todos.",
+      "badge": "Compartidos",
+      "same": "La copia es la que tiene el servidor.",
+      "looking": "Consultando lo que tiene el servidor…",
+      "coming": "{coming} de {all} archivos recibidos",
+      "failed": "Esta copia no es la que tiene el servidor: {why}",
+      "again": "Reintentar",
+      "own": "{count, plural, one {# MIB de este equipo no está en el servidor.} other {# MIB de este equipo no están en el servidor.}}",
+      "ownHint": "Se cargan cuando SnmpLens trabaja solo, y no mientras está conectado.",
+      "give": "Subirlos al servidor",
+      "readOnly": "Su cuenta no permite modificar los MIB compartidos: lo que escriba aquí se queda en este equipo.",
+      "conflict": "{who} ha cambiado este archivo desde que lo abrió ({when}). ¿Poner su versión en su lugar? La otra se conserva entre las versiones anteriores.",
+      "changed": "{who} ha cambiado {name}: se muestra como está ahora.",
+      "changedUnder": "{who} ha cambiado {name}, en el que está escribiendo: su texto se queda, y al guardar se le preguntará.",
+      "gone": "{name} ya no está en el servidor.",
+      "goneUnder": "{name}, en el que está escribiendo, ya no está en el servidor: su texto se queda, y al guardar vuelve el archivo.",
+      "somebody": "Alguien",
+      "deleteText": "Se eliminarán para todos: {names}. Sus cambios sin guardar se descartan. «Restaurar un archivo eliminado…» recupera cualquiera de ellos.",
+      "deleted": "{count, plural, one {# archivo eliminado para todos} other {# archivos eliminados para todos}} — «Restaurar un archivo eliminado…» los recupera",
+      "versionsNone": "Su contenido nunca ha cambiado: no hay ninguna versión anterior.",
+      "presets": "Son de todos, al igual que las imágenes: lo que se añade o se quita aquí cambia para todos.",
+      "pictures": "Las imágenes bajo los mapas y los widgets de mapa. PNG, JPEG o GIF.",
+      "mibsComing": "Llegan los MIB compartidos: {coming} de {all}"
     }
   }
 }

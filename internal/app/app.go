@@ -10,6 +10,7 @@ import (
 	"sync"
 
 	"SnmpLens/internal/engine"
+	"SnmpLens/internal/library"
 	"SnmpLens/internal/remote"
 	"SnmpLens/internal/team"
 	"SnmpLens/pkg/database"
@@ -66,6 +67,9 @@ type App struct {
 	// team is the server several people share, when this window uses one
 	// (teamwindow.go).
 	team *teamWindow
+	// teamFiles is this window's copy of the files it shares, nil for one that works on
+	// its own (teamfiles.go).
+	teamFiles *teamFiles
 	// dialServer reaches a server, the network when nil: a test puts a distance
 	// there.
 	dialServer func(ctx context.Context, address string) (net.Conn, error)
@@ -169,8 +173,16 @@ func (a *App) startup(ctx context.Context, desk Desktop) {
 	// IMPORTS from, so without them user-supplied MIBs fail to load. Running
 	// this on every startup (not just first run) self-heals an empty or
 	// partially-populated MIB directory.
-	a.ensureStandardMibs()
-	a.ensureBundledPresets()
+	switch {
+	case a.serves:
+		a.ensureStandardMibs() // its team's files are in its database
+	case a.teamFiles == nil:
+		a.ensureStandardMibs()
+		a.ensureBundledPresets()
+	case a.teamFiles.none():
+		// Names until those of the team have come, which take their place.
+		a.ensureStandardMibs()
+	}
 
 	// 2. The MIB service, and the folder the core modules load from
 	log.Printf("Setting MIB search path to: %s", a.mibDir())
@@ -236,7 +248,7 @@ func (a *App) startup(ctx context.Context, desk Desktop) {
 // mibDir is the one MIB folder that is written into: the standard MIBs and
 // those a person imported. What the folders added in the settings hold is read
 // where it is (pkg/mib, library.go).
-func (a *App) mibDir() string { return filepath.Join(a.dataDir, "mibs") }
+func (a *App) mibDir() string { return filepath.Join(a.filesDir(), folderOf[library.MIBs]) }
 
 // useEngine makes eng the supervision this window runs and drives, with no
 // service to follow: what a test wires.

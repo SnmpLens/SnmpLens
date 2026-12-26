@@ -80,7 +80,7 @@ func (u *ui) describeModule() {
 				return
 			}
 			if err != nil {
-				d.info, d.failure = nil, err.Error()
+				d.info, d.failure = nil, u.reason(err)
 				return
 			}
 			d.info, d.failure = &info, ""
@@ -164,7 +164,7 @@ func (u *ui) updateModuleDetail(gtx C) {
 		src := u.app
 		go func() {
 			if err := src.OpenFolder(folder); err != nil {
-				u.m.post(func() { u.m.tell(message{text: err.Error()}, kit.StateBad) })
+				u.failed(err)
 			}
 		}()
 	}
@@ -243,13 +243,13 @@ func (u *ui) moduleDetailView(gtx C) D {
 			if p.fetching == row.Module {
 				label = tr.T("mibLibrary.fetch.fetching")
 			}
-			ws = append(ws, th.Button(&d.fetch, kit.Primary, label).WithIcon("download").Smaller().Off(p.fetching != "" || busy).Layout)
+			ws = append(ws, u.forMibs(&d.fetch, th.Button(&d.fetch, kit.Primary, label).WithIcon("download").Smaller().Off(p.fetching != "" || busy)))
 		}
 		if len(acts.switchOff) > 0 {
-			ws = append(ws, th.Button(&d.off, kit.Secondary, tr.T("mibLibrary.switchOff")).WithIcon("eye-off").Smaller().Off(busy).Layout)
+			ws = append(ws, u.forMibs(&d.off, th.Button(&d.off, kit.Secondary, tr.T("mibLibrary.switchOff")).WithIcon("eye-off").Smaller().Off(busy)))
 		}
 		if len(acts.switchOn) > 0 {
-			ws = append(ws, th.Button(&d.on, kit.Primary, tr.T("mibLibrary.switchOn")).WithIcon("eye").Smaller().Off(busy).Layout)
+			ws = append(ws, u.forMibs(&d.on, th.Button(&d.on, kit.Primary, tr.T("mibLibrary.switchOn")).WithIcon("eye").Smaller().Off(busy)))
 		}
 		if row.File != "" {
 			ws = append(ws, th.Button(&d.editor, kit.Secondary, tr.T("mibLibrary.openInEditor")).WithIcon("pencil").Smaller().Layout)
@@ -456,7 +456,7 @@ func (u *ui) moduleDetailView(gtx C) D {
 				if cp.Errors > 0 {
 					items = append(items, func(gtx C) D { return th.Tag(gtx, c.Warn, tr.T("mibLibrary.copyErrors", "count", cp.Errors)) })
 				}
-				if len(acts.fetch) > 0 && len(row.Copies) > 1 {
+				if len(acts.fetch) > 0 && len(row.Copies) > 1 && u.mibsBarred() == "" {
 					items = append(items, func(gtx C) D {
 						return u.link(gtx, clickOf(d.copies, cp.Source+":"+cp.Path), "", tr.T("mibLibrary.fetch.thisCopy"))
 					})

@@ -600,6 +600,7 @@ type mapPicture struct {
 	src     widget.Image
 	ready   bool
 	missing bool
+	sum     string // pictureSum's, when it was read
 }
 
 // picture is the background a map names, nil until it is read.
@@ -612,7 +613,7 @@ func (u *ui) picture(name string) *mapPicture {
 	}
 	p := u.dash.pictures[name]
 	if p == nil {
-		p = &mapPicture{}
+		p = &mapPicture{sum: u.pictureSum(name)}
 		u.dash.pictures[name] = p
 		src := u.app
 		go func() {

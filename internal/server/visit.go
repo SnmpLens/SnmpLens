@@ -10,6 +10,7 @@ import (
 
 	"SnmpLens/internal/accounts"
 	"SnmpLens/internal/app"
+	"SnmpLens/internal/engine"
 	"SnmpLens/internal/remote"
 	"SnmpLens/internal/team"
 )
@@ -43,7 +44,7 @@ func (s *Server) enter(raw json.RawMessage, from string) (remote.Guest, error) {
 	v := &visit{s: s, from: from, since: time.Now(), leave: func() {}}
 	name := strings.ToLower(l.User)
 	refuse := func(err error) (remote.Guest, error) {
-		s.record.TurnedAway(Done{Who: shortened(name, maxNameShown), From: from, What: didSignIn, Error: err.Error(), Code: codeOf(err)})
+		s.record.TurnedAway(Done{Who: shortened(name, maxNameShown), From: from, What: didSignIn, Error: err.Error(), Code: engine.CodeOf(err)})
 		return remote.Guest{}, refusalOf(err)
 	}
 
@@ -160,7 +161,7 @@ func problemOf(err error) error {
 }
 
 func personOf(a accounts.Account) team.Person {
-	return team.Person{Name: a.Name, Role: a.Role, Writes: a.Writes, Groups: a.Groups}
+	return team.Person{Name: a.Name, Role: a.Role, Writes: a.Writes, Mibs: a.Mibs || a.Role == accounts.Admin, Groups: a.Groups}
 }
 
 func (v *visit) person() team.Person {
@@ -235,7 +236,7 @@ func (v *visit) before(method string, params []json.RawMessage) (func(error), er
 		d.About = r.about(v.s, params)
 	}
 	if err != nil {
-		d.Error, d.Code = err.Error(), codeOf(err)
+		d.Error, d.Code = err.Error(), engine.CodeOf(err)
 		v.s.record.Add(d)
 		return nil, err
 	}
@@ -245,19 +246,10 @@ func (v *visit) before(method string, params []json.RawMessage) (func(error), er
 	}
 	return func(err error) {
 		if err != nil {
-			d.Error, d.Code = err.Error(), codeOf(err)
+			d.Error, d.Code = err.Error(), engine.CodeOf(err)
 		}
 		v.s.record.Add(d)
 	}, nil
-}
-
-// codeOf is an error's name, "" when it has none.
-func codeOf(err error) string {
-	var c interface{ ErrorCode() string }
-	if errors.As(err, &c) {
-		return c.ErrorCode()
-	}
-	return ""
 }
 
 // guest is what somebody calls: the application's answers to them, and what is said

@@ -62,6 +62,7 @@ func Run(opts app.Options, locales fs.FS) error {
 	n := &names{}
 	src := appOf{a, life}
 	u := newUI(m, n, updater.Version, tr, src, locales)
+	u.mib.loading = true // until those the person switched on have been, below
 	life.TeamWords(u.refusal)
 	if runtime.GOOS != "js" { // a page has one canvas
 		u.aside.begin = func(title string) { ws.openAside(u, title) }
@@ -114,7 +115,10 @@ func Run(opts app.Options, locales fs.FS) error {
 			// webview loads them: the names this window shows are that window's.
 			resp := life.LoadMibs()
 			loaded, _ := countLoads(resp.Diagnostics)
-			m.post(func() { u.mib.load(resp) })
+			m.post(func() {
+				u.mib.loading = false
+				u.mibsLoaded(resp)
+			})
 			m.setMibs(loaded)
 			n.ready(life.NameOIDs)
 			ws.invalidate()
@@ -249,6 +253,7 @@ type windowSource interface {
 	ruleTesterSource
 	backupSettingsSource
 	teamSource
+	sharedSource
 	simulatorSource
 	librarySource
 	finderSource

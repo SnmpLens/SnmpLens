@@ -2,6 +2,7 @@ CREATE TABLE accounts (
     name     TEXT PRIMARY KEY,
     role     TEXT NOT NULL,
     writes   BOOLEAN NOT NULL,
+    mibs     BOOLEAN NOT NULL,
     disabled BOOLEAN NOT NULL,
     -- As password.go writes it, none for somebody who proves who they are elsewhere.
     password TEXT,

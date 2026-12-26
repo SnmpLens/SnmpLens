@@ -170,6 +170,7 @@ type fakeApp struct {
 	fakeInterface
 	fakeDebug
 	fakeTeam
+	fakeShared
 }
 
 func (f *fakeApp) Targets() *app.TargetBook { return f.book }

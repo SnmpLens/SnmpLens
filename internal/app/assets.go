@@ -9,6 +9,8 @@ import (
 	"sort"
 	"strings"
 
+	"SnmpLens/internal/engine"
+	"SnmpLens/internal/library"
 	"SnmpLens/pkg/imagegate"
 )
 
@@ -47,6 +49,7 @@ type AssetImportResult struct {
 	FileName string `json:"fileName"`
 	Success  bool   `json:"success"`
 	Error    string `json:"error,omitempty"`
+	Code     string `json:"code,omitempty"` // MibImportResult.Code
 	Width    int    `json:"width,omitempty"`
 	Height   int    `json:"height,omitempty"`
 }
@@ -56,7 +59,7 @@ func (a *App) assetDir() (string, error) {
 	if a.dataDir == "" {
 		return "", fmt.Errorf("the configuration directory is not ready")
 	}
-	dir := filepath.Join(a.dataDir, assetSubdir)
+	dir := a.folderOf(library.Pictures).dir()
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return "", fmt.Errorf("could not create the background directory: %w", err)
 	}
@@ -162,9 +165,9 @@ func (a *App) importSingleAsset(src string) AssetImportResult {
 	if err != nil {
 		return fail("%v", err)
 	}
-	if err := os.WriteFile(dst, data, 0o600); err != nil {
+	if _, err := a.putFile(library.Pictures, filepath.Base(dst), data); err != nil {
 		log.Printf("ImportMapAssets: could not write %s: %v", dst, err)
-		return fail("write error: %v", err)
+		return AssetImportResult{FileName: name, Error: fmt.Sprintf("write error: %v", err), Code: engine.CodeOf(err)}
 	}
 	return AssetImportResult{
 		FileName: name, Success: true, Width: meta.Width, Height: meta.Height,
@@ -209,7 +212,7 @@ func (a *App) DeleteMapAsset(name string) error {
 	if err != nil {
 		return err
 	}
-	return os.Remove(path)
+	return a.takeFile(library.Pictures, filepath.Base(path))
 }
 
 // readBounded reads a file the renderer named, refusing one too large to hold.

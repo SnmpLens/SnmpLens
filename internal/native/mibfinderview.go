@@ -147,7 +147,8 @@ func (u *ui) finderParts() []func(C) D {
 							if fd.fetching == key {
 								label = tr.T("mibFinder.fetching")
 							}
-							return th.Button(clickOf(fd.fetch, key), kit.Primary, label).WithIcon("download").Smaller().Off(fd.fetching != "").Layout(gtx)
+							click := clickOf(fd.fetch, key)
+							return u.forMibs(click, th.Button(click, kit.Primary, label).WithIcon("download").Smaller().Off(fd.fetching != ""))(gtx)
 						}),
 					)
 				})

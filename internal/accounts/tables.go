@@ -16,13 +16,13 @@ var Part = database.Part{Name: "accounts", Steps: []database.Step{{Name: "the ac
 // load reads the accounts, in the order of their names.
 func load(db database.Querier) ([]Account, error) {
 	list, place := []Account{}, map[string]int{}
-	rows, err := db.Query(`SELECT name, role, writes, disabled, COALESCE(password, ''), made_at FROM accounts ORDER BY name`)
+	rows, err := db.Query(`SELECT name, role, writes, mibs, disabled, COALESCE(password, ''), made_at FROM accounts ORDER BY name`)
 	if err != nil {
 		return nil, err
 	}
 	for rows.Next() {
 		var a Account
-		err = errors.Join(err, rows.Scan(&a.Name, &a.Role, &a.Writes, &a.Disabled, &a.password, database.Time(&a.Made)))
+		err = errors.Join(err, rows.Scan(&a.Name, &a.Role, &a.Writes, &a.Mibs, &a.Disabled, &a.password, database.Time(&a.Made)))
 		place[a.Name] = len(list)
 		list = append(list, a)
 	}

@@ -17,9 +17,9 @@ import (
 // not in the table is refused to everybody (rights_test.go).
 type right struct {
 	// least is the role it takes; writes asks for the right to write to devices
-	// instead, which no role has.
-	least  accounts.Role
-	writes bool
+	// instead, which no role has, and mibs for that to change the MIBs.
+	least        accounts.Role
+	writes, mibs bool
 	// plain says that nothing in it is of a target. Every other one below an
 	// administrator's is answered by the application's Answerer, of the targets that
 	// this person sees.
@@ -31,7 +31,14 @@ type right struct {
 }
 
 func (r right) allows(p team.Person) error {
-	if r.writes && !p.Writes || !r.writes && !p.Role.Covers(r.least) {
+	may := p.Role.Covers(r.least)
+	switch {
+	case r.writes:
+		may = p.Writes
+	case r.mibs:
+		may = p.Mibs
+	}
+	if !may {
 		return team.NotYours
 	}
 	return nil
@@ -76,6 +83,11 @@ var rights = map[string]right{
 	"TeamReadings":              {least: reader},
 	"TeamMap":                   {least: reader},
 	"TeamAddresses":             {least: reader},
+	"TeamFiles":                 {least: reader},
+	"TeamFileContents":          {least: reader}, // by the sums TeamFiles gives
+	"TeamMibVersions":           {least: reader},
+	"TeamMibsGone":              {least: reader},
+	"TeamMibVersion":            {least: reader},
 	"DeviceMany":                {least: reader},
 	"DeviceRows":                {least: reader},
 	"DevicePage":                {least: reader},
@@ -100,8 +112,13 @@ var rights = map[string]right{
 	"MonitorAcceptSlow":          {least: operator, did: "session.slow", about: aboutSession},
 	"MonitorDeleteSession":       {least: operator, did: "session.delete", about: aboutSession}, // what they have just made
 	"TeamChange":                 {least: operator, did: "change", about: aboutChange},
+	"TeamChangePictures":         {least: operator, did: "picture.change", about: aboutFiles},
+	"TeamChangePresets":          {least: operator, did: "preset.change", about: aboutFiles},
 
-	"DeviceSet": {writes: true, did: "device.set", about: aboutSet},
+	"DeviceSet":      {writes: true, did: "device.set", about: aboutSet},
+	"TeamChangeMibs": {mibs: true, did: "mib.change", about: aboutFiles},
+	"TeamMibsOn":     {mibs: true, did: "mib.on", about: list(0)},
+	"TeamMibsOff":    {mibs: true, did: "mib.off", about: list(0)},
 
 	// What it is made of.
 	"MonitorCleanup":          {least: admin, did: "history.clean", about: given(0)},
@@ -311,6 +328,26 @@ func aboutIdentifiers(s *Server, p []json.RawMessage) string {
 	return some(s.team.ChangedIdentifiers(param[[]team.Edit](p, 0)))
 }
 
+// aboutFiles names the files a change is of: one taken away has a minus before it.
+func aboutFiles(_ *Server, p []json.RawMessage) string {
+	list := param[[]struct {
+		Name string          `json:"name"`
+		To   string          `json:"to"`
+		Body json.RawMessage `json:"body"`
+	}](p, 0)
+	names := make([]string, len(list))
+	for i, c := range list {
+		switch names[i] = c.Name; {
+		case len(c.Body) > 0:
+		case c.To != "":
+			names[i] += " → " + c.To
+		default:
+			names[i] = "− " + c.Name
+		}
+	}
+	return some(names)
+}
+
 func aboutTest(_ *Server, p []json.RawMessage) string {
 	return param[app.TestedIdentifiers](p, 0).Target
 }
@@ -330,6 +367,9 @@ func AboutAccount(name string, r accounts.Rights) string {
 	what := []string{string(r.Role)}
 	if r.Writes {
 		what = append(what, "writes")
+	}
+	if r.Mibs {
+		what = append(what, "MIBs")
 	}
 	if r.Disabled {
 		what = append(what, "off")

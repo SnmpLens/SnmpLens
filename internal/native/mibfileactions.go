@@ -241,7 +241,7 @@ func (u *ui) updateFileRows(gtx C, shown []string) {
 		// A right-click on a row reaches the list too: the row's is the
 		// menu.
 		if p.Kind == pointer.Press && p.Buttons == pointer.ButtonSecondary && !rowMenu {
-			fa.menuNames, fa.menuItems = nil, listMenu()
+			fa.menuNames, fa.menuItems = nil, u.fileEntries(listMenu())
 			fa.menu.Open(u.th)
 		}
 	}
@@ -275,12 +275,20 @@ func (fa *fileActions) rowAt(name string, shown []string, pos layout.Position, i
 func (u *ui) openFileMenu(names []string) {
 	e := &u.editor
 	fa := &e.fa
-	items := fileMenu(names, e.files, fa.isEnabled, e.verdicts())
+	items := u.fileEntries(fileMenu(names, e.files, fa.isEnabled, e.verdicts()))
 	if len(items) == 0 {
 		return
 	}
 	fa.menuNames, fa.menuItems = names, items
 	fa.menu.Open(u.th)
+}
+
+// fileEntries are those of a menu that whoever is here may choose.
+func (u *ui) fileEntries(items []fileEntry) []fileEntry {
+	if u.mibsBarred() != "" {
+		return withoutChanges(items)
+	}
+	return items
 }
 
 // fileMenuItems are the entries in the window's language.
@@ -308,7 +316,7 @@ func (u *ui) fileSay(m message, state kit.State) { u.m.tell(m, state) }
 
 func (u *ui) fileFail(err error) {
 	if err != nil {
-		u.m.tell(message{text: err.Error()}, kit.StateBad)
+		u.failed(err)
 	}
 }
 
@@ -331,6 +339,10 @@ func (u *ui) filesChanged() {
 // fileAction is run: what F2, Delete and the menu all come through.
 func (u *ui) fileAction(action string, names []string) {
 	if len(names) == 0 && action != "restoreDeleted" && action != "openFolder" && action != "refresh" {
+		return
+	}
+	if why := u.mibsBarred(); why != "" && changesFiles[action] {
+		u.m.tell(message{text: why}, kit.StateWarn)
 		return
 	}
 	e := &u.editor
@@ -375,12 +387,16 @@ func (u *ui) fileAction(action string, names []string) {
 			}
 		}
 		if len(deletable) > 0 {
-			u.ask(editorQuestion{
+			q := editorQuestion{
 				title: u.tr.T("mibEditor.fileActions.deleteTitle", "count", len(deletable)),
 				text:  u.tr.T("mibEditor.fileActions.deleteText", "names", strings.Join(deletable, ", ")),
 				yes:   u.tr.T("mibEditor.fileActions.deleteConfirm"), danger: true,
 				then: func() { u.deleteFiles(deletable) },
-			})
+			}
+			if u.team.now.Joined {
+				q.text = u.tr.T("native.files.deleteText", "names", strings.Join(deletable, ", "))
+			}
+			u.ask(q)
 		}
 	case "compareBundled":
 		go func() {
@@ -484,7 +500,7 @@ func (u *ui) fileAction(action string, names []string) {
 // fileFailLater says an error found off the window's goroutine.
 func (u *ui) fileFailLater(err error) {
 	if err != nil {
-		u.m.tell(message{text: err.Error()}, kit.StateBad)
+		u.failed(err)
 	}
 }
 
@@ -523,7 +539,7 @@ func (u *ui) submitName() {
 	}
 	d.busy, d.err = true, ""
 	failed := func(err error) {
-		d.busy, d.err = false, err.Error()
+		d.busy, d.err = false, u.reason(err)
 	}
 	if !d.duplicate {
 		u.renameFile(d.name, value, failed)
@@ -599,7 +615,11 @@ func (u *ui) deleteFiles(names []string) {
 				u.editorClose()
 			}
 			if len(moved) > 0 {
-				u.fileSay(message{key: "mibEditor.fileActions.deleted", args: []any{"count", len(moved)}}, kit.StateGood)
+				said := message{key: "mibEditor.fileActions.deleted", args: []any{"count", len(moved)}}
+				if u.team.now.Joined {
+					said.key = "native.files.deleted"
+				}
+				u.fileSay(said, kit.StateGood)
 				u.filesChanged()
 			}
 		})

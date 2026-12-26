@@ -40,7 +40,7 @@ func (u *ui) mibTabPage(gtx C) D {
 					layout.Rigid(views),
 					layout.Flexed(1, layout.Spacer{Width: 8}.Layout),
 					layout.Rigid(func(gtx C) D {
-						return th.Tip(&u.imp.libraryTip, tr.T("mibImport.hint")).Layout(gtx, u.importButton(&u.imp.library, kit.Secondary).Layout)
+						return th.Tip(&u.imp.libraryTip, tr.T("mibImport.hint")).Layout(gtx, u.importButton(&u.imp.library, kit.Secondary))
 					}),
 				)
 			}),
@@ -269,13 +269,13 @@ func (u *ui) libraryList(gtx C) D {
 				dims := layout.Inset{Left: 10, Right: 10, Top: 6, Bottom: 6}.Layout(gtx, func(gtx C) D {
 					ws := []func(C) D{th.Label(12, c.Text, tr.T("mibLibrary.selected", "count", len(chosen))).Layout}
 					if n := len(acts.fetch); n > 0 {
-						ws = append(ws, th.Button(&p.fetchSel, kit.Primary, tr.T("mibLibrary.fetch.action")+" ("+strconv.Itoa(n)+")").WithIcon("download").Smaller().Off(p.fetching != "" || busy).Layout)
+						ws = append(ws, u.forMibs(&p.fetchSel, th.Button(&p.fetchSel, kit.Primary, tr.T("mibLibrary.fetch.action")+" ("+strconv.Itoa(n)+")").WithIcon("download").Smaller().Off(p.fetching != "" || busy)))
 					}
 					if n := len(acts.switchOn); n > 0 {
-						ws = append(ws, th.Button(&p.onSel, kit.Primary, tr.T("mibLibrary.switchOn")+" ("+strconv.Itoa(n)+")").Smaller().Off(busy).Layout)
+						ws = append(ws, u.forMibs(&p.onSel, th.Button(&p.onSel, kit.Primary, tr.T("mibLibrary.switchOn")+" ("+strconv.Itoa(n)+")").Smaller().Off(busy)))
 					}
 					if n := len(acts.switchOff); n > 0 {
-						ws = append(ws, th.Button(&p.offSel, kit.Secondary, tr.T("mibLibrary.switchOff")+" ("+strconv.Itoa(n)+")").Smaller().Off(busy).Layout)
+						ws = append(ws, u.forMibs(&p.offSel, th.Button(&p.offSel, kit.Secondary, tr.T("mibLibrary.switchOff")+" ("+strconv.Itoa(n)+")").Smaller().Off(busy)))
 					}
 					if len(acts.exportable) > 0 {
 						ws = append(ws, th.Button(&p.exportSel, kit.Secondary, tr.T("mibLibrary.exportDeps")).WithIcon("download").Smaller().Layout)
@@ -303,7 +303,7 @@ func (u *ui) libraryList(gtx C) D {
 				}
 				return u.rows(gtx, 10,
 					th.Label(13, c.Muted, tr.T("mibImport.emptyLibrary")).Wrapped(4).Layout,
-					u.importButton(&u.imp.empty, kit.Primary).Layout)
+					u.importButton(&u.imp.empty, kit.Primary))
 			})
 		})
 		if offers := lackingOffers(p.offered(), p.sources, p.offers); len(offers) > 0 {

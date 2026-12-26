@@ -21,6 +21,7 @@ import (
 	"time"
 
 	"SnmpLens/internal/accounts"
+	"SnmpLens/internal/library"
 	"SnmpLens/internal/remote"
 	"SnmpLens/internal/team"
 	"SnmpLens/pkg/datadir"
@@ -98,10 +99,12 @@ func lastConnection(dir string) (c connection, ok bool) {
 // What the window is told of its server: that where the connection is has changed,
 // that documents were changed by somebody else, and that the server did not make a
 // change that was shown.
+// And that the files the team shares are no longer the same here: which kinds of them.
 const (
 	teamStateEvent     = "team:state"
 	teamDocumentsEvent = "team:documents"
 	teamRefusedEvent   = "team:refused"
+	teamFilesEvent     = "team:library"
 )
 
 // teamWindow is the server's side of this window.
@@ -229,6 +232,9 @@ func (t *teamWindow) arrived(ctx context.Context, c *remote.Client, w team.Welco
 	t.mu.Unlock()
 	_ = t.write()
 	t.a.link.Set(c)
+	if t.a.teamFiles != nil {
+		t.a.teamFiles.wake()
+	}
 	return t.shared.Arrive(ctx)
 }
 
@@ -272,15 +278,19 @@ func (t *teamWindow) leave(off bool) error {
 }
 
 func (t *teamWindow) event(name string, data []json.RawMessage) {
-	if name != team.EventEdited {
+	switch name {
+	case team.EventEdited:
+		var e team.Edited
+		if len(data) > 0 && json.Unmarshal(data[0], &e) == nil {
+			t.shared.Edited(e)
+		}
+	case team.EventFiles:
+		if t.a.teamFiles != nil {
+			t.a.teamFiles.wake()
+		}
+	default:
 		t.a.forwardServiceEvent(name, data)
-		return
 	}
-	var e team.Edited
-	if len(data) == 0 || json.Unmarshal(data[0], &e) != nil {
-		return
-	}
-	t.shared.Edited(e)
 }
 
 // Call asks the server, over the connection there is.
@@ -308,9 +318,14 @@ func (d teamDocs) ofServer(key string) string {
 	d.t.mu.Lock()
 	id := d.t.at.ID
 	d.t.mu.Unlock()
-	// Never a name that came from elsewhere.
+	return filepath.Join(serverDir(d.t.a.dataDir, id), key+stateFileSuffix)
+}
+
+// serverDir is where this computer keeps what is of one server: a name of its own, and never
+// one that came from elsewhere.
+func serverDir(dataDir, id string) string {
 	sum := sha256.Sum256([]byte(id))
-	return filepath.Join(d.t.a.dataDir, "servers", hex.EncodeToString(sum[:8]), key+stateFileSuffix)
+	return filepath.Join(dataDir, "servers", hex.EncodeToString(sum[:8]))
 }
 
 func (d teamDocs) local() localDocuments { return localDocuments{d.t.a} }
@@ -541,6 +556,40 @@ func (t *teamWindow) scan(ctx context.Context, cidr string, profiles []string, t
 	return out, err
 }
 
+// serverFiles are the files the team shares, asked of the server (teamlibrary.go).
+type serverFiles struct{ t *teamWindow }
+
+// changeOf is what changes the files of a kind, each being somebody else's to change.
+var changeOf = map[library.Kind]string{library.MIBs: "TeamChangeMibs", library.Pictures: "TeamChangePictures", library.Presets: "TeamChangePresets"}
+
+func (s serverFiles) Files(ctx context.Context, have int64) (out library.List, err error) {
+	err = s.t.Call(ctx, nil, "TeamFiles", []any{have}, &out)
+	return out, err
+}
+func (s serverFiles) Contents(ctx context.Context, sums []string) (out []library.Content, err error) {
+	err = s.t.Call(ctx, nil, "TeamFileContents", []any{sums}, &out)
+	return out, err
+}
+func (s serverFiles) Change(ctx context.Context, kind library.Kind, list []library.Change) (out []library.Outcome, err error) {
+	err = s.t.Call(ctx, nil, changeOf[kind], []any{list}, &out)
+	return out, err
+}
+func (s serverFiles) Switch(ctx context.Context, names []string, off bool) error {
+	return s.t.Call(ctx, nil, map[bool]string{false: "TeamMibsOn", true: "TeamMibsOff"}[off], []any{names})
+}
+func (s serverFiles) Versions(ctx context.Context, name string) (out []library.Version, err error) {
+	err = s.t.Call(ctx, nil, "TeamMibVersions", []any{name}, &out)
+	return out, err
+}
+func (s serverFiles) Gone(ctx context.Context) (out []library.Version, err error) {
+	err = s.t.Call(ctx, nil, "TeamMibsGone", nil, &out)
+	return out, err
+}
+func (s serverFiles) Held(ctx context.Context, id int64) (out library.Held, err error) {
+	err = s.t.Call(ctx, nil, "TeamMibVersion", []any{id}, &out)
+	return out, err
+}
+
 func (t *teamWindow) listen() (out snmp.TrapListenerInfo, err error) {
 	err = t.Call(context.Background(), nil, "TeamListen", nil, &out)
 	return out, err
@@ -622,6 +671,9 @@ func (s TeamState) May(least accounts.Role) bool { return !s.Joined || s.Role.Co
 
 // MayWrite says that they may write to a device.
 func (s TeamState) MayWrite() bool { return !s.Joined || s.Writes }
+
+// MayMibs says that they may change the MIBs.
+func (s TeamState) MayMibs() bool { return !s.Joined || s.Mibs }
 
 // Team is where this window is with its server.
 func (l *Lifecycle) Team() TeamState {

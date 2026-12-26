@@ -11,15 +11,19 @@ import (
 	"testing"
 
 	"SnmpLens/internal/accounts"
+	"SnmpLens/internal/app"
 	"SnmpLens/internal/server"
 	"SnmpLens/internal/team"
 	"SnmpLens/pkg/datadir"
 )
 
+// files are what comes with SnmpLens.
+var files = app.Options{MIBs: os.DirFS("../.."), Presets: os.DirFS("../..")}
+
 // command runs "SnmpLens server args" with in on its standard input.
 func command(in string, read bool, args ...string) (code int, out, errs string) {
 	var o, e bytes.Buffer
-	c := serverCommand{in: strings.NewReader(in), out: &o, errs: &e, read: read}
+	c := serverCommand{files: files, in: strings.NewReader(in), out: &o, errs: &e, read: read}
 	return c.run(args), o.String(), e.String()
 }
 
@@ -203,5 +207,21 @@ func TestAServerIsNotAnAccountsOwnSnmpLens(t *testing.T) {
 	}
 	if code, out, errs := command("", false, "user", "add", "alice", "--role", "admin"); code != 0 || !strings.Contains(out, filepath.Join(filepath.Dir(own), "SnmpLens-server")) {
 		t.Errorf("a person's own: %d, %q, %q", code, out, errs)
+	}
+}
+
+// What looks like a variable of the server and is none is found, but for what Kubernetes
+// says of a service called snmplens.
+func TestAVariableTypedWrongIsFound(t *testing.T) {
+	got := misnamed([]string{"SNMPLENS_DATABASE=x", "SNMPLENS_DATABSE=x", "SNMPLENS_PORT=tcp://10.0.0.1:7161", "HOME=/root",
+		"SNMPLENS_SERVICE_HOST=10.0.0.1", "SNMPLENS_DATABASE_PORT_5432_TCP=x", "SNMPLENS_KEY=secret=x", "SNMPLENS_PORTS=1"})
+	if want := []string{"SNMPLENS_DATABSE", "SNMPLENS_KEY", "SNMPLENS_PORTS"}; !slices.Equal(got, want) {
+		t.Errorf("found %v, not %v", got, want)
+	}
+	_, help, _ := command("", false, "--help")
+	for _, name := range variables {
+		if !strings.Contains(help, name) {
+			t.Errorf("the help says nothing of %s", name)
+		}
 	}
 }

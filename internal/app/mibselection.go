@@ -45,9 +45,21 @@ func enabledMibFiles(p mibPaths, mibDir string, onDisk map[string][]string) []st
 	return files
 }
 
-// keptMibPaths reads the interface's document; one never written is the
-// selection of a first run, every file on.
+// keptMibPaths is what this window loads: which of a team's MIBs it does is the team's.
 func (a *App) keptMibPaths() (mibPaths, error) {
+	if a.teamFiles == nil {
+		return a.ownMibPaths()
+	}
+	off := map[string]any{}
+	for name := range a.teamFiles.off() {
+		off[name] = false
+	}
+	return mibPaths{EnabledMibs: map[string]map[string]any{a.mibDir(): off}}, nil
+}
+
+// ownMibPaths reads the interface's document; one never written is the
+// selection of a first run, every file on.
+func (a *App) ownMibPaths() (mibPaths, error) {
 	var p mibPaths
 	raw, ok, err := a.documents().get(mibPathsKey)
 	if err != nil {

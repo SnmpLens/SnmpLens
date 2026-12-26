@@ -56,6 +56,7 @@ type Person struct {
 	Name   string        `json:"name"`
 	Role   accounts.Role `json:"role"`
 	Writes bool          `json:"writes,omitempty"`
+	Mibs   bool          `json:"mibs,omitempty"`
 	Groups []string      `json:"groups,omitempty"`
 }
 
@@ -117,5 +118,10 @@ type Edited struct {
 	Edits   []Edit `json:"edits,omitempty"`
 }
 
-// EventEdited says that a document changed, with an Edited.
-const EventEdited = "team:edited"
+const (
+	// EventEdited says that a document changed, with an Edited.
+	EventEdited = "team:edited"
+	// EventFiles says that the files the team shares changed, with the number of the last
+	// change to them (internal/library).
+	EventFiles = "team:files"
+)

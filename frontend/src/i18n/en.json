@@ -3908,7 +3908,11 @@
         "overtaken": "Somebody has saved it since you opened it",
         "heldGroup": "Some accounts see this group alone: only an administrator may change what is in it",
         "broken": "The server cannot look up the accounts: its log says why",
-        "database": "The server's database does not answer: nothing was changed. Try again in a moment"
+        "database": "The server's database does not answer: nothing was changed. Try again in a moment",
+        "standardMib": "This MIB comes with SnmpLens: it keeps its name and is not deleted",
+        "fileThere": "There is already a file of this name",
+        "libraryFull": "The server keeps no more files: delete some first",
+        "badFileName": "Some systems refuse a file of this name"
       },
       "role": {
         "reader": "reader",
@@ -3918,7 +3922,9 @@
       "only": {
         "operator": "For the operators of this server",
         "admin": "For the administrators of this server",
-        "write": "For whoever an administrator allowed to write to the devices"
+        "write": "For whoever an administrator allowed to write to the devices",
+        "mibs": "For whoever an administrator allowed to change the MIBs",
+        "whole": "For the operators who see every target"
       },
       "signTip": "Working on {server}, signed in as {user} ({role})",
       "signLost": "The connection to {server} is lost",
@@ -4088,7 +4094,12 @@
         "serverRestore": "Restored the server from a backup",
         "serverDatabase": "Moved the server to another database",
         "serverKey": "Changed the key of the identifiers",
-        "serverForget": "Forgot identifiers whose key was lost"
+        "serverForget": "Forgot identifiers whose key was lost",
+        "mibChange": "Changed the MIBs",
+        "mibOn": "Had MIBs loaded",
+        "mibOff": "Had MIBs no longer loaded",
+        "pictureChange": "Changed the pictures",
+        "presetChange": "Changed the presets"
       },
       "passwordWrong": "This is not the password you have now.",
       "classicAlone": "The classic interface does not work on a server: it opens on this computer's own targets and history.",
@@ -4100,7 +4111,11 @@
         "identifiers": "Identifiers",
         "settings": "Settings"
       },
-      "commandLine": "The server itself"
+      "commandLine": "The server itself",
+      "mayMibs": "May change the MIBs",
+      "mayMibsHint": "They are the same for everybody. An administrator always may.",
+      "mibs": "May change the team's MIBs.",
+      "mibsNot": "May not change the team's MIBs: an administrator allows it, account by account."
     },
     "taken": {
       "any": "Taken or not",
@@ -4126,6 +4141,32 @@
       "kept": "Kept by the server. Type to replace it",
       "keptDefault": "The server's",
       "sealedThere": "These credentials stay on the server, sealed with a key held by {backend}. This window is never given them."
+    },
+    "files": {
+      "title": "The team's MIBs",
+      "hint": "{server} keeps them, and this computer has a copy of them all. What is changed here is changed for everybody.",
+      "badge": "Team",
+      "same": "The copy is what the server has.",
+      "looking": "Looking at what the server has…",
+      "coming": "{coming} of {all} files received",
+      "failed": "This copy is not what the server has: {why}",
+      "again": "Try again",
+      "own": "{count, plural, one {# MIB of this computer is not on the server.} other {# MIBs of this computer are not on the server.}}",
+      "ownHint": "They load when SnmpLens works on its own, and not while it is connected.",
+      "give": "Give them to the team",
+      "readOnly": "Your account may not change the team's MIBs: what you write here stays on this computer.",
+      "conflict": "{who} has changed this file since you opened it ({when}). Put your version in its place? Theirs is kept among the earlier versions.",
+      "changed": "{who} has changed {name}: it is shown as it is now.",
+      "changedUnder": "{who} has changed {name}, which you are writing in: your text stays, and saving will ask.",
+      "gone": "{name} is no longer on the server.",
+      "goneUnder": "{name}, which you are writing in, is no longer on the server: your text stays, and saving puts the file back.",
+      "somebody": "Somebody",
+      "deleteText": "Deleted for the whole team: {names}. Unsaved changes to them are discarded. “Restore a deleted file…” brings any of them back.",
+      "deleted": "{count, plural, one {# file deleted for the team} other {# files deleted for the team}} — “Restore a deleted file…” brings them back",
+      "versionsNone": "It holds what it always held: there is no earlier version.",
+      "presets": "They are the team's, and so are the pictures: what is added or removed here is for everybody.",
+      "pictures": "The pictures under the maps and the map widgets. PNG, JPEG or GIF.",
+      "mibsComing": "The team's MIBs are coming: {coming} of {all}"
     }
   }
 }

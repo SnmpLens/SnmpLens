@@ -65,6 +65,7 @@ type accountEditor struct {
 	name, password widget.Editor
 	role           kit.Choice
 	writes, off    widget.Bool
+	mibs, always   widget.Bool // always is what an administrator may anyway
 	// some says that they see the groups ticked and not the others.
 	some   kit.Choice
 	groups []app.TargetGroup
@@ -160,7 +161,7 @@ func (u *ui) editAccount(a accounts.Account, isNew bool) {
 	single(&e.name, a.Name)
 	secret(&e.password, "")
 	e.role.Selected = max(0, slices.Index(accounts.Roles, a.Role))
-	e.writes.Value, e.off.Value = a.Writes, a.Disabled
+	e.writes.Value, e.mibs.Value, e.always.Value, e.off.Value = a.Writes, a.Mibs, true, a.Disabled
 	if len(a.Groups) > 0 {
 		e.some.Selected = 1
 	}
@@ -181,7 +182,7 @@ func (e *accountEditor) isRole() accounts.Role { return accounts.Roles[e.role.Se
 
 // rights are what the form says.
 func (e *accountEditor) rights() accounts.Rights {
-	r := accounts.Rights{Role: e.isRole(), Writes: e.writes.Value, Disabled: e.off.Value}
+	r := accounts.Rights{Role: e.isRole(), Writes: e.writes.Value, Mibs: e.mibs.Value, Disabled: e.off.Value}
 	if r.Role != accounts.Admin && e.some.Selected == 1 {
 		for _, g := range e.groups {
 			if e.ticked[g.ID].Value {
@@ -233,7 +234,7 @@ func (u *ui) updateAccount(gtx C, e *accountEditor) {
 	}
 	e.saving, e.failed = true, ""
 	name, password, r := strings.TrimSpace(e.name.Text()), e.password.Text(), e.rights()
-	was := accounts.Rights{Role: e.was.Role, Writes: e.was.Writes, Groups: e.was.Groups, Disabled: e.was.Disabled}
+	was := accounts.Rights{Role: e.was.Role, Writes: e.was.Writes, Mibs: e.was.Mibs, Groups: e.was.Groups, Disabled: e.was.Disabled}
 	gen, src := u.settings.server.gen, u.app
 	go func() {
 		var err error
@@ -292,6 +293,9 @@ func (u *ui) personView(gtx C, a accounts.Account) D {
 		}
 		if a.Writes {
 			tags = append(tags, func(gtx C) D { return th.Tag(gtx, c.Warn, "SET") })
+		}
+		if a.Mibs && a.Role != accounts.Admin {
+			tags = append(tags, func(gtx C) D { return th.Tag(gtx, c.Accent, "MIB") })
 		}
 		if a.Disabled {
 			tags = append(tags, func(gtx C) D { return th.Tag(gtx, c.Bad, tr.T("native.server.off")) })
@@ -414,6 +418,16 @@ func (u *ui) accountFields(gtx C, e *accountEditor) D {
 		return u.rows(gtx, 4, th.Checkbox(&e.writes, tr.T("native.server.mayWrite")).Layout,
 			func(gtx C) D {
 				return layout.Inset{Left: 26}.Layout(gtx, u.sub(tr.T("native.server.mayWriteHint")))
+			})
+	})
+	rows = append(rows, func(gtx C) D {
+		is, admin := &e.mibs, e.isRole() == accounts.Admin
+		if admin {
+			is = &e.always
+		}
+		return u.rows(gtx, 4, th.Checkbox(is, tr.T("native.server.mayMibs")).Off(admin).Layout,
+			func(gtx C) D {
+				return layout.Inset{Left: 26}.Layout(gtx, u.sub(tr.T("native.server.mayMibsHint")))
 			})
 	})
 	if e.isRole() != accounts.Admin {
@@ -685,6 +699,11 @@ var doneWords = map[string]message{
 	"listener.stop":       {key: "native.server.did.listenerStop"},
 	"identifiers.save":    {key: "native.server.did.identifiersSave"},
 	"target.identifiers":  {key: "native.server.did.targetIdentifiers"},
+	"mib.change":          {key: "native.server.did.mibChange"},
+	"mib.on":              {key: "native.server.did.mibOn"},
+	"mib.off":             {key: "native.server.did.mibOff"},
+	"picture.change":      {key: "native.server.did.pictureChange"},
+	"preset.change":       {key: "native.server.did.presetChange"},
 	"server.backup":       {key: "native.server.did.serverBackup"},
 	"server.restore":      {key: "native.server.did.serverRestore"},
 	"server.database":     {key: "native.server.did.serverDatabase"},

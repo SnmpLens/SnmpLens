@@ -154,6 +154,7 @@ func TestAChangeOfRightsIsSeen(t *testing.T) {
 		{"nothing", func() error { return nil }, true, true},
 		{"another computer", func() error { _, _, err := b.SignIn(alice, "", "", true); return err }, true, true},
 		{"the right to write", func() error { return b.SetRights("alice", Rights{Role: Operator, Writes: true}) }, false, true},
+		{"the MIBs", func() error { return b.SetRights("alice", Rights{Role: Operator, Writes: true, Mibs: true}) }, false, true},
 		{"a role", func() error { return b.SetRights("alice", Rights{Role: Reader}) }, false, true},
 		{"a group", func() error { return b.SetRights("alice", Rights{Role: Reader, Groups: []string{"g-1"}}) }, false, true},
 		{"switched off", func() error { return b.SetRights("alice", Rights{Role: Reader, Disabled: true}) }, false, false},

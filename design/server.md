@@ -14,7 +14,8 @@ supervision is off. The classic window has none of it.
  window in a browser (step 3) ──HTTPS──┤── snmplens server ── SNMP ── devices
  light web interface (step 4) ──HTTPS──┘        │
                                     accounts, roles, targets, identifiers,
-                                    supervision, journal, history (SQLite)
+                                    supervision, journal, history, record
+                                          (SQLite, or PostgreSQL)
 ```
 
 - **The server is this program** (`snmplens server`), the whole application with no window, and not the engine alone: it
@@ -36,14 +37,14 @@ supervision is off. The classic window has none of it.
 
 ## Where it is cut
 
-Three things go to the server. Everything else — the MIBs, names, layout, drawing, a ping, the IP scan — stays in the
-window.
+Four things go to the server. Everything else — naming, layout, drawing, a ping, the IP scan — stays in the window.
 
 1. **The supervision**, through the `Switch` that already sends the window's calls to the system service (`service.go`,
    `internal/remote`).
 2. **The documents a team shares**: the settings without their credentials and the network maps. The window keeps a copy,
    so reading them never waits.
 3. **What is asked of a device**, by its target: no address, no community, no user goes with the question.
+4. **The files everybody works with**: the MIBs, the pictures under the maps, the presets. A window has a copy of them.
 
 **What changed is sent, never the document.** The settings are one document written whole, so the last of two people
 would undo the first. A change carries its fields, and the target list its lines, one by one. It is shown at once and
@@ -68,6 +69,8 @@ arrangement of a map is on their screen only, and the line under the map says so
 | Acknowledge, take an event in charge, make, start and stop a session, name and arrange targets, draw maps | | yes | yes |
 | Add or remove a target, choose its identifiers or its port, look for devices | | | yes |
 | Destinations, rules, trap listener, accounts, deleting a session, events or anybody's history | | | yes |
+| Add or remove a preset, or a picture under a map | | yes | yes |
+| Change the MIBs everybody has | a right of its own | a right of its own | yes |
 | Write to a device (SET) | a right of its own, given to nobody by default, administrators included | | |
 
 - **Refused unless listed.** Each method says the least role it needs, and one nobody listed is refused to all.
@@ -85,6 +88,90 @@ arrangement of a map is on their screen only, and the line under the map says so
 - **What a role may not do is not hidden from the page's own buttons**: they are off, with the reason. It is hidden from
   rows, menus and small buttons, which would be a wall of things that are off.
 
+## What it keeps, and where
+
+Everything a server knows is in one relational database: the accounts and their computers, who did what, the targets,
+the groups and the maps, the identifiers, the sessions with their readings, the events, the history. Two things are kept
+out of it, because whoever has the database must not have them with it: **the key its identifiers are sealed with, and
+the key of its certificate**.
+
+- **SQLite, in a file of its directory**, when nothing is said: a small team has nothing to install and nothing to look
+  after.
+- **PostgreSQL, 14 or later**, when it is given an address: for whoever has one already, backs it up and watches over it,
+  or wants the readings of thousands of ports kept for years. The link is in TLS and the certificate is checked, unless
+  the address says otherwise or is this computer's.
+
+One code, one list of tables, one list of changes for both, and every test of what is kept runs on the two. **Not
+MySQL**: a change of its tables cannot be undone when it fails half way, which is exactly when it has to be, and a third
+database is a third of every test for nothing the second does not do.
+
+**What a team shares is in rows, and not in a document**: a target, a group, a map, the place of a device are a row each,
+so renaming one target among five thousand writes one row, in the time of one.
+
+**The tables change by numbered steps** (`pkg/database`). A server that starts applies those its database has not had, in
+order, however many versions were skipped, each whole or not at all, and the database keeps the list: what was applied,
+when, by which version (`snmplens server database`). A step that was released never changes: what is wanted next is
+another one after it. A database of a later version is refused rather than guessed at. A window alone goes through the
+same steps, so a database of v1.0.0 comes to today's by the one path the tests walk with a real one of each shape.
+
+**The identifiers are sealed before they reach the database** (AES-256-GCM), with a key that is not in it. Where that key
+is decides what a stolen disk is worth:
+
+| The key is | Made by | Who opens a copy of the disk |
+| --- | --- | --- |
+| a file of the directory, `secrets.key` | the server, at its first start | whoever has the whole directory |
+| a file given apart, a container's secret | you | whoever has that as well |
+| a credential of systemd, sealed by the TPM | `snmplens server key seal` | nobody, away from this computer |
+
+Another key in the place of one is all that a change is: the server that starts finds its identifiers sealed with the one
+before, which is kept beside it as `.old`, and seals them again. A key that is lost takes the identifiers with it and
+nothing else: `key forget`, then they are typed again. With the TPM no other computer ever opens it, not even one with
+this disk in it: that is what it is for, and why a backup carries the key, under a passphrase.
+
+**Readings, events and names are not sealed.** They are searched and added up by the database, which cannot do it on what
+it cannot read. Whoever wants them hidden from a stolen disk encrypts the disk, or has a PostgreSQL that does.
+
+**When the database does not answer**, what is read from the devices waits in memory, an event waits ten seconds, and what
+would be written in the record is refused rather than done unrecorded. Windows stay connected and go on reading. The
+first thing journalled once it is back is that it was away.
+
+**Moving from one to the other** (`server database use`) copies every row, all from one instant, and keeps the one it
+came from. A copy that was stopped is begun again, never worked from.
+
+**A backup is one file** (`server backup`), made while the server runs: all of the above from one instant, with the key
+and the certificate, sealed under a passphrase. It is the same whichever the database, and comes back in either, in the
+same version or a later one. With the certificate comes the fingerprint, so no window has anything to compare again.
+
+**Nothing is to be changed in the tables by hand while the server runs**: it has read the shared ones when it started and
+does not read them again.
+
+## The MIBs, for everybody
+
+A server needs no MIB to do its work, and no Internet: it asks and keeps numbers, and it is each window that names them.
+So that they all name them alike, **the server keeps the MIBs, the standard ones and those people add, and every window
+has a copy of them all**. A window that comes in is told what changed, fetches that alone, holds each file to its
+checksum, and goes on with its copy when the server is away. A MIB somebody adds, corrects in the editor, renames,
+switches off or deletes is so for everybody a moment later: the names in every page, and the file somebody else has
+open, which is shown as it is now, or left as they are writing it, with a word that says who changed it.
+
+- **Changing them is a right of its own**, as writing to a device is. An administrator has it, and gives it to whoever
+  looks after them. Whoever has it not reads them all the same, and what they write in the editor stays on their
+  computer.
+- **The twenty versions before are kept**, with who wrote each, and a file that was deleted comes back the same way.
+  Saving over what somebody else has just written asks first, and says whose it is.
+- **A person's own MIBs stay theirs**, for when they work alone. They are not mixed with the team's: one object under two
+  names is two people who no longer talk of the same thing. The page says how many the team has not, and offers to give
+  them.
+- **One that is found on the Internet** is fetched by the computer of whoever asks, when it has the Internet, and shared
+  from there. The server never goes out.
+- **The pictures and the presets** go the same way, for the operators. Somebody held to some groups is given the pictures
+  of what they see, and is not told of others.
+- **From the server's own computer**, `snmplens server mib add` takes files, folders and ZIP archives, by the rules an
+  import has in a window: a file goes under the name of the module it declares, of several versions one is kept, and the
+  standard ones are not replaced.
+
+They are in the database with everything else, so a backup has them. Twenty thousand files at most, and four gigabytes.
+
 ## Coming in
 
 - **TLS 1.3 and nothing else.** The server makes its certificate the first time and says its fingerprint, which each
@@ -92,7 +179,7 @@ arrangement of a map is on their screen only, and the line under the map says so
   authority the computer knows needs no comparing, and is read again when it is renewed.
 - **No default password.** The first start makes one administrator with a password drawn at random, said once on the
   terminal. A service has no terminal, so it does not start before `snmplens server user add` made somebody.
-- **Accounts of its own**, in one file beside its data (Argon2id). A person may stay signed in on a computer, which keeps
+- **Accounts of its own**, in its database (Argon2id). A person may stay signed in on a computer, which keeps
   a token of its own, ended by a new password or by an administrator, and forgotten after thirty days without coming.
 - **An account taken away is out at once**: who somebody is, is read again at each call.
 - **Guessing is slowed by address and by name.** An address a name has already come in from is not held up by what others
@@ -109,9 +196,14 @@ was not sent, for three seconds at most.
 
 ## Who did what
 
-The person, where from, the action and what it was done to, never the values: `record.jsonl`, 8 MB a file and four older
-ones, read in Settings › Server by the administrators. Those who were not let in are written apart: whoever tries
-passwords for an evening would otherwise push the rest out.
+The person, where from, the action and what it was done to, never the values: a table of the database, kept two years
+and a million lines at most, read in Settings › Server by the administrators. Those who were not let in are counted
+apart, ninety days and a hundred thousand lines: whoever tries passwords for an evening would otherwise push the rest
+out. What is done at the server itself is in it too, with who ran the command: an account given, a backup made, a key
+changed.
+
+It is written before the answer is given. Whoever can write in the database can change it, administrators of the machine
+included: a record nobody there can touch is one sent elsewhere as it is written, which is not made (see **Proposals**).
 
 ## Versions
 
@@ -126,10 +218,14 @@ the number is the same. Adding one is free.
 - **To try it**: `snmplens server --demo`, in a terminal, with simulated devices.
 - **On Linux with systemd**: `snmplens server install`, as root: a service of its own, under an account of its own, with
   its data in `/var/lib/snmplens-server`. Port 7161 unless told. The `.deb` and the `.rpm` restart it when they are updated.
-- **On a machine with no desktop**: the server alone, one static file of some 30 MB, for amd64 and arm64.
+- **On a machine with no desktop**: the server alone, one static file of some 36 MB, for amd64 and arm64.
 - **Elsewhere** it runs in a terminal, or under whatever starts programs there: `server install` is for systemd alone.
-- **A backup** is its directory, copied while it is stopped. The identifiers in it are sealed with a key that is beside
-  them, as on any Linux, so the copy is to be kept as they would be.
+- **What it is told** is a flag or a variable, a flag first, so a container needs no file of settings:
+  `SNMPLENS_DATA_DIR`, `SNMPLENS_LISTEN`, `SNMPLENS_DATABASE` and `SNMPLENS_DATABASE_PASSWORD_FILE`,
+  `SNMPLENS_KEY_FILE`, `SNMPLENS_CERTIFICATE_FILE` and `SNMPLENS_CERTIFICATE_KEY_FILE`,
+  `SNMPLENS_ADMIN_PASSWORD_FILE`, `SNMPLENS_BACKUP_PASSPHRASE_FILE`. A secret is always a file, never the variable
+  itself: `docker inspect` and `/proc` show those to whoever may look. A name typed wrong is said in its log.
+- **With PostgreSQL**, its directory holds what can be made again and the two keys, and those too can be given apart.
 
 ## What the prototype measured
 
@@ -185,7 +281,19 @@ Each is several pull requests, and each is useful if the next is never made.
    devices; a telephone, a screen reader, a wall. It starts from the classic window's Svelte code, which is moved there
    with its history when it leaves this repository, and does not try to equal the native window.
 
-SQLite is enough for one server. PostgreSQL is for several, which nobody has asked for.
+## Proposals
+
+Weighed, and not made. Each is a decision of its own.
+
+- **The record, sent elsewhere as it is written** (syslog, RFC 5424 over TLS, as the alerts already go): the one way to
+  have a record that whoever holds the server cannot rewrite.
+- **The assistant, and the agent's server** (`mcp.md`), in a team. A window on a server has neither: the agent's process
+  reads this computer's own targets and MIBs, and not the team's. They would go through the person's own connection,
+  with what that person may see and nothing more, read-only, only once an administrator has allowed it, and each question
+  written in the record.
+- **A second server that takes over from the first.** Two never work from one database at once, the second is refused:
+  they would ask every device twice and send every alert twice. One that waits for the first to fall is a small step
+  from there with PostgreSQL, and nobody has asked for it.
 
 ## What it costs
 

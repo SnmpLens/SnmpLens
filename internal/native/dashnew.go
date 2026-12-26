@@ -84,12 +84,10 @@ func (u *ui) boardButtons(gtx C, of board) D {
 		layout.Rigid(u.barFor(&b.edit, accounts.Operator, "pencil", tr.T("native.dash.arrange"))),
 		layout.Rigid(func(gtx C) D {
 			// A preset is bound to one device at a time.
-			shared := len(of.sessions) > 1 && of.sessions[0].Preset.Board != ""
-			said := tr.T("native.dash.keepAsPreset")
-			if shared {
-				said = tr.T("native.dash.keepShared")
+			if len(of.sessions) > 1 && of.sessions[0].Preset.Board != "" {
+				return u.barIcon(gtx, &b.keep, "file-plus", tr.T("native.dash.keepShared"), true)
 			}
-			return u.barIcon(gtx, &b.keep, "file-plus", said, shared)
+			return u.barFor(&b.keep, accounts.Operator, "file-plus", tr.T("native.dash.keepAsPreset"))(gtx)
 		}),
 		// Its sessions go with it, and what they read.
 		layout.Rigid(u.barFor(&b.remove, accounts.Admin, "trash-2", tr.T("native.dash.deleteBoard"))),

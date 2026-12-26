@@ -723,7 +723,7 @@ func (u *ui) addMapPicture() {
 			if r.Success {
 				take = r.FileName
 			} else {
-				u.m.tell(message{text: r.FileName + ": " + r.Error}, kit.StateBad)
+				u.m.tell(message{text: r.FileName + ": " + cmpOr(u.refusal(r.Code), r.Error)}, kit.StateBad)
 			}
 		}
 		if take != "" {

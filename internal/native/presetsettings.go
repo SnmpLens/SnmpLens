@@ -11,6 +11,7 @@ import (
 	"gioui.org/layout"
 	"gioui.org/widget"
 
+	"SnmpLens/internal/accounts"
 	"SnmpLens/internal/app"
 	"SnmpLens/internal/native/icon"
 	"SnmpLens/internal/native/kit"
@@ -163,7 +164,7 @@ func (u *ui) updatePresets(gtx C) {
 			for _, r := range src.ImportPresetFiles(paths) {
 				switch {
 				case !r.Success:
-					u.m.tell(message{text: r.FileName + ": " + r.Error}, kit.StateBad)
+					u.m.tell(message{text: r.FileName + ": " + cmpOr(u.refusal(r.Code), r.Error)}, kit.StateBad)
 				case r.Problems > 0:
 					u.m.tell(message{key: "preset.importedWithProblems", args: []any{"file", r.FileName, "count", r.Problems}}, kit.StateWarn)
 				case !r.Skipped:
@@ -185,7 +186,7 @@ func (u *ui) updatePresets(gtx C) {
 				if r.Success {
 					u.m.tell(message{key: "preset.imported", args: []any{"file", r.FileName}}, kit.StateGood)
 				} else {
-					u.m.tell(message{text: r.FileName + ": " + r.Error}, kit.StateBad)
+					u.m.tell(message{text: r.FileName + ": " + cmpOr(u.refusal(r.Code), r.Error)}, kit.StateBad)
 				}
 			}
 			u.m.post(u.backgroundsMoved)
@@ -218,12 +219,17 @@ func (u *ui) presetsSection(gtx C) D {
 	}
 	rows := []layout.Widget{head(tr.T("preset.title"), tr.T("preset.intro"),
 		func(gtx C) D {
-			add := th.Button(&f.add, kit.Primary, tr.T("preset.add")).WithIcon("file-plus").Layout
+			add := u.forRole(&f.add, accounts.Operator, th.Button(&f.add, kit.Primary, tr.T("preset.add")).WithIcon("file-plus"))
 			if !u.m.assist.found {
 				return add(gtx)
 			}
 			return kit.Flow(gtx, 8, th.Button(&f.make, kit.Secondary, tr.T("native.assistant.makeButton")).WithIcon("message-square").Layout, add)
 		})}
+	pictures := tr.T("preset.backgroundsIntro")
+	if u.team.now.Joined {
+		pictures = tr.T("native.files.pictures")
+		rows = append(rows, u.note(tr.T("native.files.presets"), false))
+	}
 	if len(f.presets) == 0 {
 		rows = append(rows, func(gtx C) D {
 			return th.Card(gtx, 20, func(gtx C) D {
@@ -235,8 +241,8 @@ func (u *ui) presetsSection(gtx C) D {
 		rows = append(rows, u.presetRow(p))
 	}
 	rows = append(rows, func(gtx C) D { return D{Size: image.Pt(0, gtx.Dp(8))} },
-		head(tr.T("preset.backgrounds"), tr.T("preset.backgroundsIntro"),
-			th.Button(&f.addBg, kit.Secondary, tr.T("preset.addBackground")).WithIcon("image").Layout))
+		head(tr.T("preset.backgrounds"), pictures,
+			u.forPictures(&f.addBg, th.Button(&f.addBg, kit.Secondary, tr.T("preset.addBackground")).WithIcon("image"))))
 	if len(f.backgrounds) == 0 {
 		rows = append(rows, u.sub(tr.T("preset.noBackgrounds")))
 	}
@@ -281,7 +287,12 @@ func (u *ui) presetRow(p preset.Info) layout.Widget {
 						return kit.Flow(gtx, 8, line...)
 					})
 				}),
-				layout.Rigid(th.Button(&cl.remove, kit.Danger, "").WithIcon("trash-2").Smaller().Layout),
+				layout.Rigid(func(gtx C) D {
+					if !u.may(accounts.Operator) {
+						return D{}
+					}
+					return th.Button(&cl.remove, kit.Danger, "").WithIcon("trash-2").Smaller().Layout(gtx)
+				}),
 			)
 		}}
 		if open {
@@ -406,7 +417,12 @@ func (u *ui) backgroundRow(b app.AssetInfo) layout.Widget {
 				layout.Rigid(th.Code(12, c.Text, b.Name).Layout),
 				layout.Rigid(layout.Spacer{Width: 12}.Layout),
 				layout.Flexed(1, meta),
-				layout.Rigid(th.Button(&cl.remove, kit.Danger, "").WithIcon("trash-2").Smaller().Layout),
+				layout.Rigid(func(gtx C) D {
+					if !u.mayPictures() {
+						return D{}
+					}
+					return th.Button(&cl.remove, kit.Danger, "").WithIcon("trash-2").Smaller().Layout(gtx)
+				}),
 			)
 		})
 	}

@@ -3908,7 +3908,11 @@
         "overtaken": "在您打开后，已有其他人保存了它",
         "heldGroup": "有些账户只能看到此组：只有管理员可以更改其中的内容",
         "broken": "服务器无法查询账户：其日志说明了原因",
-        "database": "服务器的数据库没有响应：未作任何更改。请稍后重试"
+        "database": "服务器的数据库没有响应：未作任何更改。请稍后重试",
+        "standardMib": "此 MIB 随 SnmpLens 提供：名称保持不变，且不能删除",
+        "fileThere": "已有同名文件",
+        "libraryFull": "服务器无法再保存更多文件：请先删除一些",
+        "badFileName": "某些系统不接受此文件名"
       },
       "role": {
         "reader": "只读用户",
@@ -3918,7 +3922,9 @@
       "only": {
         "operator": "仅限此服务器的操作员",
         "admin": "仅限此服务器的管理员",
-        "write": "仅限管理员允许写入设备的账户"
+        "write": "仅限管理员允许写入设备的账户",
+        "mibs": "仅限管理员允许更改 MIB 的账户",
+        "whole": "仅限可以看到所有目标的操作员"
       },
       "signTip": "正在使用服务器 {server}，登录身份：{user}（{role}）",
       "signLost": "与 {server} 的连接已断开",
@@ -4088,7 +4094,12 @@
         "serverRestore": "从备份恢复服务器",
         "serverDatabase": "将服务器移至另一个数据库",
         "serverKey": "更改凭据的密钥",
-        "serverForget": "清除密钥已丢失的凭据"
+        "serverForget": "清除密钥已丢失的凭据",
+        "mibChange": "更改 MIB",
+        "mibOn": "启用 MIB 加载",
+        "mibOff": "停用 MIB 加载",
+        "pictureChange": "更改图片",
+        "presetChange": "更改预设"
       },
       "passwordWrong": "这不是您当前的密码。",
       "classicAlone": "经典界面无法使用服务器：它会打开此计算机自己的目标和历史记录。",
@@ -4100,7 +4111,11 @@
         "identifiers": "凭据",
         "settings": "设置"
       },
-      "commandLine": "服务器本机"
+      "commandLine": "服务器本机",
+      "mayMibs": "可以更改 MIB",
+      "mayMibsHint": "所有人使用相同的 MIB。管理员始终可以更改。",
+      "mibs": "可更改团队的 MIB。",
+      "mibsNot": "不可更改团队的 MIB：由管理员逐个账户授权。"
     },
     "taken": {
       "any": "不限处理人",
@@ -4126,6 +4141,32 @@
       "kept": "由服务器保存。输入即可替换",
       "keptDefault": "服务器的",
       "sealedThere": "这些凭据留在服务器上，用由 {backend} 保管的密钥密封。此窗口永远不会收到它们。"
+    },
+    "files": {
+      "title": "团队的 MIB",
+      "hint": "{server} 保存这些 MIB，本机保留全部副本。在此处所做的更改对所有人生效。",
+      "badge": "团队",
+      "same": "副本与服务器一致。",
+      "looking": "正在检查服务器上的文件…",
+      "coming": "已接收 {coming} / {all} 个文件",
+      "failed": "此副本与服务器不一致：{why}",
+      "again": "重试",
+      "own": "{count, plural, other {本机有 # 个 MIB 不在服务器上。}}",
+      "ownHint": "SnmpLens 独立运行时会加载它们，连接到服务器期间则不会。",
+      "give": "提供给团队",
+      "readOnly": "您的账户无权更改团队的 MIB：您在此处编写的内容只保留在本机。",
+      "conflict": "自您打开后，{who} 已更改此文件（{when}）。要用您的版本替换吗？对方的版本会保留在早期版本中。",
+      "changed": "{who} 已更改 {name}：现在显示的是最新内容。",
+      "changedUnder": "{who} 已更改您正在编辑的 {name}：您的文本会保留，保存时将询问。",
+      "gone": "{name} 已不在服务器上。",
+      "goneUnder": "您正在编辑的 {name} 已不在服务器上：您的文本会保留，保存后文件将恢复。",
+      "somebody": "有人",
+      "deleteText": "将为整个团队删除：{names}。其未保存的修改将被丢弃。可通过“恢复已删除的文件…”找回任意一个。",
+      "deleted": "{count, plural, other {已为团队删除 # 个文件}}——可通过“恢复已删除的文件…”找回",
+      "versionsNone": "内容从未更改：没有早期版本。",
+      "presets": "它们属于整个团队，图片也是如此：此处的添加或移除对所有人生效。",
+      "pictures": "地图和地图部件下的图片。支持 PNG、JPEG 或 GIF。",
+      "mibsComing": "正在接收团队的 MIB：{coming} / {all}"
     }
   }
 }

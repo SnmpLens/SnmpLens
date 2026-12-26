@@ -435,7 +435,11 @@ func (u *ui) whoIsHere(gtx C) D {
 	if s.Writes {
 		writes = tr.T("native.server.writes")
 	}
-	rows = append(rows, th.Label(12, th.C.Muted, writes).Wrapped(3).Layout)
+	mibs := tr.T("native.server.mibsNot")
+	if s.MayMibs() {
+		mibs = tr.T("native.server.mibs")
+	}
+	rows = append(rows, th.Label(12, th.C.Muted, writes).Wrapped(3).Layout, th.Label(12, th.C.Muted, mibs).Wrapped(3).Layout)
 	if s.Scoped() {
 		rows = append(rows, th.Label(12, th.C.Muted, tr.T("native.server.sees", "groups", strings.Join(u.groupNames(s.Groups), ", "))).Wrapped(4).Layout)
 	}

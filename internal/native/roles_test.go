@@ -99,7 +99,7 @@ func TestADashboardIsChangedByWhoeverMay(t *testing.T) {
 		offer{"a new one", &p.bar.create.click, accounts.Operator},
 		offer{"arranging it", &p.bar.edit.click, accounts.Operator},
 		offer{"deleting it", &p.bar.remove.click, accounts.Admin},
-		offer{"keeping it as a preset", &p.bar.keep.click, accounts.Reader},
+		offer{"keeping it as a preset", &p.bar.keep.click, accounts.Operator},
 		offer{"a widget's options", &card.set, accounts.Operator},
 		offer{"a chart alone", &card.enlarge, accounts.Reader},
 	)

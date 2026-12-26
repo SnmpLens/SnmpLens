@@ -11,6 +11,7 @@ import (
 
 	"SnmpLens/internal/accounts"
 	"SnmpLens/internal/app"
+	"SnmpLens/internal/library"
 	"SnmpLens/pkg/database"
 	"SnmpLens/pkg/datadir"
 	"SnmpLens/pkg/secrets"
@@ -18,7 +19,7 @@ import (
 )
 
 // parts are what the database of a server is made of, each kept by whoever reads it.
-var parts = []database.Part{accounts.Part, recordPart, secrets.Part, storage.Part, app.TeamPart, database.ValuesPart}
+var parts = []database.Part{accounts.Part, recordPart, secrets.Part, storage.Part, app.TeamPart, library.Part, database.ValuesPart}
 
 // upToDate gives a database every table a server has, whatever version left it.
 func upToDate(db *database.DB) error {

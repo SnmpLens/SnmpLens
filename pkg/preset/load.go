@@ -2,6 +2,7 @@ package preset
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -68,6 +69,24 @@ func Parse(data []byte) (Preset, []Error) {
 	}
 	return p, Validate(p)
 }
+
+// Declared says why a file is no preset at all: it is not JSON, or does not say which format
+// it is of. One that has mistakes is a preset, and Parse finds them.
+func Declared(data []byte) error {
+	var probe struct {
+		FormatVersion *int `json:"formatVersion"`
+	}
+	if err := json.Unmarshal(data, &probe); err != nil {
+		return fmt.Errorf("%w: it does not parse as JSON (%w)", ErrNoPreset, err)
+	}
+	if probe.FormatVersion == nil {
+		return fmt.Errorf("%w: it is JSON, and declares no formatVersion", ErrNoPreset)
+	}
+	return nil
+}
+
+// ErrNoPreset is a file that is something else.
+var ErrNoPreset = errors.New("this file is not a preset")
 
 // LoadFile reads one preset from disk.
 //

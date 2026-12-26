@@ -56,7 +56,7 @@ type importRow struct {
 	load                                                    *importLoad
 }
 
-type importErr struct{ fileName, module, reason, err string }
+type importErr struct{ fileName, module, reason, err, code string }
 
 type ignoredGroup struct {
 	kind  string
@@ -103,7 +103,7 @@ func buildImportReport(results []app.MibImportResult, diagnostics []mib.MibLoadR
 			continue
 		}
 		if outcome == app.ImportOutcomeError {
-			rep.errors = append(rep.errors, importErr{r.FileName, r.Module, r.Reason, r.Error})
+			rep.errors = append(rep.errors, importErr{r.FileName, r.Module, r.Reason, r.Error, r.Code})
 			continue
 		}
 		key := cmp.Or(r.Module, r.StoredAs, r.FileName)
@@ -527,6 +527,7 @@ func (u *ui) importReportParts(r *fetchReport, rep importReport) []func(C) D {
 			if e.reason != "" {
 				why = tr.T(importErrorKey + e.reason)
 			}
+			why = cmpOr(u.refusal(e.code), why)
 			parts = append(parts, func(gtx C) D {
 				return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
 					layout.Rigid(th.Code(12, c.Muted, shortPath(e.fileName, 2)).Layout),

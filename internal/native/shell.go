@@ -357,6 +357,7 @@ func (u *ui) layout(gtx C) D {
 		return dims
 	}
 	u.docsArrived(u.m.takeDocs())
+	u.filesArrived(gtx, u.m.takeFiles())
 	u.trapsArrived(gtx, u.m.takeTraps())
 	u.eventsArrived(gtx, u.m.takeEvents())
 	u.journalFollowed(gtx)

@@ -59,6 +59,8 @@ type Account struct {
 	Role Role   `json:"role"`
 	// Writes lets them change values on the devices (SET): no role has it.
 	Writes bool `json:"writes,omitempty"`
+	// Mibs lets them change the MIBs everybody has, as an administrator may.
+	Mibs bool `json:"mibs,omitempty"`
 	// Groups are the groups of targets they are held to, by ID, every one when
 	// there is none. An administrator is held to none.
 	Groups   []string  `json:"groups,omitempty"`
@@ -103,7 +105,7 @@ func (a Account) Scoped() bool { return a.Role != Admin && len(a.Groups) > 0 }
 // SameRights says that a connection made as a may go on as b: nothing it was let
 // in for has changed.
 func (a Account) SameRights(b Account) bool {
-	return a.Name == b.Name && a.Role == b.Role && a.Writes == b.Writes && a.Disabled == b.Disabled &&
+	return a.Name == b.Name && a.Role == b.Role && a.Writes == b.Writes && a.Mibs == b.Mibs && a.Disabled == b.Disabled &&
 		slices.Equal(a.Groups, b.Groups) && a.password == b.password
 }
 
@@ -282,8 +284,8 @@ func (b *Book) Add(name, password string, r Rights) error {
 	}
 	kept := keep(password)
 	return b.change(func(tx *database.Tx) error {
-		done, err := tx.Exec(`INSERT INTO accounts (name, role, writes, disabled, password, made_at) VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT (name) DO NOTHING`,
-			name, r.Role, r.Writes, r.Disabled, kept, database.Stamp(b.now()))
+		done, err := tx.Exec(`INSERT INTO accounts (name, role, writes, mibs, disabled, password, made_at) VALUES (?, ?, ?, ?, ?, ?, ?) ON CONFLICT (name) DO NOTHING`,
+			name, r.Role, r.Writes, r.Mibs, r.Disabled, kept, database.Stamp(b.now()))
 		if err != nil {
 			return err
 		}
@@ -311,13 +313,14 @@ func hold(tx *database.Tx, name string, groups []string) error {
 type Rights struct {
 	Role     Role     `json:"role"`
 	Writes   bool     `json:"writes,omitempty"`
+	Mibs     bool     `json:"mibs,omitempty"`
 	Groups   []string `json:"groups,omitempty"`
 	Disabled bool     `json:"disabled,omitempty"`
 }
 
 // Rights are what a person may do.
 func (a *Account) Rights() Rights {
-	return Rights{Role: a.Role, Writes: a.Writes, Groups: slices.Clone(a.Groups), Disabled: a.Disabled}
+	return Rights{Role: a.Role, Writes: a.Writes, Mibs: a.Mibs, Groups: slices.Clone(a.Groups), Disabled: a.Disabled}
 }
 
 // SetRights changes what a person may do. One switched off is signed out
@@ -341,7 +344,7 @@ func (b *Book) ChangeRights(name string, change func(Rights) (Rights, error)) er
 			return err
 		}
 		return keepsAdmin(tx, func() error {
-			if _, err := tx.Exec(`UPDATE accounts SET role = ?, writes = ?, disabled = ? WHERE name = ?`, r.Role, r.Writes, r.Disabled, a.Name); err != nil {
+			if _, err := tx.Exec(`UPDATE accounts SET role = ?, writes = ?, mibs = ?, disabled = ? WHERE name = ?`, r.Role, r.Writes, r.Mibs, r.Disabled, a.Name); err != nil {
 				return err
 			}
 			if r.Disabled {

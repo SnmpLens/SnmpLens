@@ -18,6 +18,7 @@ import (
 	"SnmpLens/internal/accounts"
 	"SnmpLens/internal/app"
 	"SnmpLens/internal/engine"
+	"SnmpLens/internal/library"
 	"SnmpLens/internal/native/icon"
 	"SnmpLens/internal/native/kit"
 	"SnmpLens/internal/team"
@@ -85,6 +86,11 @@ var refusals = map[string]message{
 	team.Taken.Code:        {key: "native.team.refusal.taken"},
 	team.Nobody.Code:       {key: "native.team.refusal.nobody"},
 	team.LastAdmin.Code:    {key: "native.team.refusal.lastAdmin"},
+
+	library.ErrStandard.ErrorCode(): {key: "native.team.refusal.standardMib"},
+	library.ErrThere.ErrorCode():    {key: "native.team.refusal.fileThere"},
+	library.ErrFull.ErrorCode():     {key: "native.team.refusal.libraryFull"},
+	library.BadName:                 {key: "native.team.refusal.badFileName"},
 
 	engine.ErrGone.ErrorCode():      {key: "native.team.refusal.gone"},
 	engine.ErrOvertaken.ErrorCode(): {key: "native.team.refusal.overtaken"},

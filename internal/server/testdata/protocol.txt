@@ -64,15 +64,25 @@ call StopTrapListener()
 call TeamAddresses() [string]
 call TeamChange(string, [team.Edit]) int
 call TeamChangeIdentifiers([team.Edit]) app.SnmpSaved
+call TeamChangeMibs([library.Change]) [library.Outcome]
 call TeamChangeOverride(string, [team.Edit])
+call TeamChangePictures([library.Change]) [library.Outcome]
+call TeamChangePresets([library.Change]) [library.Outcome]
 call TeamChangeRoute(string, [team.Edit]) notify.Route
 call TeamChangeSink(string, [team.Edit], string) notify.SinkConfig
 call TeamDiscover(string, [string], int) each snmp.Scanned, [snmp.DiscoveryResult]
 call TeamDocuments() team.Documents
+call TeamFileContents([string]) [library.Content]
+call TeamFiles(int) library.List
 call TeamFind([string], [string]) each snmp.DiscoveryResult
 call TeamKeyStatus() app.SettingsKeyState
 call TeamListen() snmp.TrapListenerInfo
 call TeamMap(app.MapRound) each app.MapPart, app.MapReading
+call TeamMibVersion(int) library.Held
+call TeamMibVersions(string) [library.Version]
+call TeamMibsGone() [library.Version]
+call TeamMibsOff([string])
+call TeamMibsOn([string])
 call TeamReadings(int, [string]) each team.SessionCurves
 call TeamSaveAsProfile(string, app.CredentialProfile, app.TargetOverride) app.SnmpSaved
 call TeamTest(app.TestedIdentifiers) team.DeviceAnswer
@@ -84,6 +94,7 @@ event team:edited team.Edited
 field accounts.Account.disabled bool
 field accounts.Account.groups [string]
 field accounts.Account.made time.Time
+field accounts.Account.mibs bool
 field accounts.Account.name string
 field accounts.Account.password is not sent
 field accounts.Account.role string
@@ -91,6 +102,7 @@ field accounts.Account.tokens [accounts.Token]
 field accounts.Account.writes bool
 field accounts.Rights.disabled bool
 field accounts.Rights.groups [string]
+field accounts.Rights.mibs bool
 field accounts.Rights.role string
 field accounts.Rights.writes bool
 field accounts.Token.from string
@@ -271,6 +283,35 @@ field events.Filter.untaken bool
 field events.Page.items [events.Event]
 field events.Page.nextCursor int
 field events.Page.total int
+field library.Change.body bytes
+field library.Change.instead [string]
+field library.Change.name string
+field library.Change.to string
+field library.Change.was string
+field library.Content.body bytes
+field library.Content.sum string
+field library.File.at time.Time
+field library.File.by string
+field library.File.kind string
+field library.File.module string
+field library.File.name string
+field library.File.off bool
+field library.File.size int
+field library.File.sum string
+field library.Held.body bytes
+field library.Held.name string
+field library.Held.sum string
+field library.List.files [library.File]
+field library.List.revision int
+field library.Outcome.code string
+field library.Outcome.error string
+field library.Version.at time.Time
+field library.Version.by string
+field library.Version.gone bool
+field library.Version.id int
+field library.Version.name string
+field library.Version.size int
+field library.Version.sum string
 field monitor.Overrun.accepted bool
 field monitor.Overrun.cycleMs int
 field monitor.Overrun.effectiveMs int
@@ -668,6 +709,7 @@ field team.SessionCurves.curves [team.Curve]
 field team.SessionCurves.id string
 field team.Welcome.groups [string]
 field team.Welcome.id string
+field team.Welcome.mibs bool
 field team.Welcome.name string
 field team.Welcome.role string
 field team.Welcome.server string

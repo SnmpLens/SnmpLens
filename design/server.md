@@ -244,8 +244,8 @@ the number is the same. Adding one is free.
 
 - **To try it**: `snmplens server --demo`, in a terminal, with simulated devices.
 - **On Linux with systemd**: `snmplens server install`, as root: a service of its own, under an account of its own, with
-  its data in `/var/lib/snmplens-server`. Port 7161 unless told. The `.deb` and the `.rpm` restart it when they are
-  updated.
+  its data in `/var/lib/snmplens-server`. Port 7161 unless told; installed again, for another version, it keeps the one
+  it had. The `.deb` and the `.rpm` restart it when they are updated.
 - **On a machine with no desktop**: the server alone, one static file of some 38 MB, for amd64 and arm64.
 - **In a container**: see below.
 - **Elsewhere** it runs in a terminal, or under whatever starts programs there: `server install` is for systemd alone.
@@ -257,7 +257,9 @@ the number is the same. Adding one is free.
 - **With PostgreSQL**, its directory holds what can be made again and the two keys, and those too can be given apart.
   The address holds a password, in a file only the server reads; with systemd it can be sealed as the key is:
   `systemd-creds encrypt --name=snmplens-database database.address /etc/credstore.encrypted/snmplens-database`, in the
-  server's directory, then that file is deleted and the server started again.
+  server's directory, then `snmplens server install` again, and that file is deleted once the server answers. systemd is
+  asked for what is sealed and for nothing else, since a service that asks does not start where it can give nothing, in
+  some containers for one; `key seal` tries that first, and changes nothing there.
 - **To know that it is well**: `snmplens server check` says whether it answers where it said that it listens, with the
   certificate of its own directory, and until when that one is good. It ends with 1 when it does not.
 
@@ -318,10 +320,12 @@ card.
 - **Three hundred devices, 50 ms away, page by page**: connected in 0.2 s, the map in 3.7 s, a GET of them all in 0.5 s,
   half of the frames under 2.5 ms.
 - **Debian 13, with a TPM**: installed, updated, started with the computer, backed up, moved to PostgreSQL and back,
-  its key sealed, removed. **Docker 26 and 29**, with traps from another machine.
+  its key sealed, removed; from the archive and from the `.deb`. **The `.rpm`** on Red Hat's 8 and 9, in containers with
+  their systemd (239 and 252): installed, updated, removed, put back. **Docker 26 and 29**, with traps from another
+  machine.
 
 **Never tried**: a window on macOS or Windows, real equipment, a server used for days, a server on arm64, Podman, Docker
-without root, Kubernetes, the server of the `.deb` and of the `.rpm`.
+without root, Kubernetes.
 
 **Known, and left as it is**:
 - Somebody who HAS an account can slow the server down. What one question reads is bounded, and what one connection has

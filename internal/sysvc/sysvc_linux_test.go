@@ -42,19 +42,44 @@ func TestTheUnitHoldsOnlyWhatItNeeds(t *testing.T) {
 	}
 }
 
-// The server's unit takes from systemd what it has for it, and says where the server listens.
+// The server's unit says where the server listens, which installing it again keeps, and
+// asks for no credential: where systemd can give none, it would not start.
 func TestTheServersUnit(t *testing.T) {
-	unit := serverUnitFile("/opt/snmplens", "[::1]:7161", []string{"the-key", "the-address"})
+	unit := serverUnitFile("/opt/snmplens", "[::1]:7161")
 	for _, want := range []string{
 		"ExecStart=/opt/snmplens server --data-dir /var/lib/snmplens-server --listen [::1]:7161\n", "User=snmplens-server",
-		"LoadCredentialEncrypted=the-key\nLoadCredentialEncrypted=the-address\n",
 	} {
 		if !strings.Contains(unit, want) {
 			t.Errorf("the unit lacks %q", want)
 		}
 	}
-	if strings.Contains(unitFile("/opt/snmplens"), "Credential") {
-		t.Error("the system service is given credentials")
+	if strings.Contains(unit, "Credential") {
+		t.Error("it asks for a credential")
+	}
+	for _, at := range []string{":7161", "[fe80::1%eth0]:7161", `a "host":1`} {
+		if got := listenOf(serverUnitFile("/opt/Snmp Lens/snmplens", at)); got != at {
+			t.Errorf("installed to listen on %s, it reads as %s", at, got)
+		}
+	}
+	if got := listenOf(""); got != "" {
+		t.Errorf("a server that is not installed listens on %q", got)
+	}
+}
+
+// systemd is asked for what is sealed and for nothing else.
+func TestOnlyWhatIsSealedIsAskedFor(t *testing.T) {
+	dir, names := t.TempDir(), []string{"the-key", "the-key.old", "the-address"}
+	if conf, err := passed(dir, names); conf != "" || err != nil {
+		t.Errorf("nothing is sealed, and it is asked for %q, %v", conf, err)
+	}
+	for _, name := range []string{"the-address", "the-key", "the-key.new"} {
+		if err := os.WriteFile(filepath.Join(dir, name), nil, 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	conf, err := passed(dir, names)
+	if want := "[Service]\nLoadCredentialEncrypted=the-key:" + dir + "/the-key\nLoadCredentialEncrypted=the-address:" + dir + "/the-address\n"; err != nil || !strings.HasSuffix(conf, want) {
+		t.Errorf("it is asked for %q, %v", conf, err)
 	}
 }
 

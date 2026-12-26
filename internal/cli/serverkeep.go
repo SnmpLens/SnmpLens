@@ -195,14 +195,14 @@ func (c *serverCommand) keyForget(string) error {
 }
 
 func (c *serverCommand) keySeal(string) error {
-	tpm, err := sysvc.SealServerKey(server.KeyCredential, server.KeyBeforeCredential, server.NewKeyFile(), serviceAnswers,
-		server.SecretsKeyFile, server.SecretsKeyFile+".old")
+	tpm, err := sysvc.SealServerKey(sysvc.Sealing{Key: server.NewKeyFile(), Name: server.KeyCredential, Before: server.KeyBeforeCredential,
+		Names: server.Credentials, Variable: envKey, Left: []string{server.SecretsKeyFile, server.SecretsKeyFile + ".old"}, Answers: serviceAnswers})
 	if err != nil {
 		return err
 	}
 	with := "this computer's TPM"
 	if !tpm {
-		with = "a key of this computer's disk: systemd finds no TPM that it can use (systemd-analyze has-tpm2 says what is missing)"
+		with = "a key of this computer's disk: systemd finds no TPM that it can use (systemd-creds has-tpm2 says what is missing)"
 	}
 	fmt.Fprintf(c.out, "The identifiers are sealed with a new key, which is itself sealed with %s.\nNo other computer opens it: keep a backup, which holds it under a passphrase (SnmpLens server backup).\n", with)
 	return nil

@@ -213,7 +213,7 @@ func (c *serverCommand) do(args []string) error {
 	f := flag.NewFlagSet("server", flag.ContinueOnError)
 	f.SetOutput(io.Discard)
 	f.StringVar(&c.dir, "data-dir", "", "")
-	f.StringVar(&c.listen, "listen", cmp.Or(os.Getenv(envListen), net.JoinHostPort("", strconv.Itoa(app.DefaultServerPort))), "")
+	f.StringVar(&c.listen, "listen", os.Getenv(envListen), "")
 	f.StringVar(&c.role, "role", string(accounts.Reader), "")
 	f.BoolVar(&c.demo, "demo", false, "")
 	f.BoolVar(&c.purge, "purge", false, "")
@@ -304,6 +304,9 @@ const (
 	envPassword         = "SNMPLENS_ADMIN_PASSWORD_FILE"
 	envPassphrase       = "SNMPLENS_BACKUP_PASSPHRASE_FILE"
 )
+
+// listenHere is where a server listens that is told nothing.
+var listenHere = net.JoinHostPort("", strconv.Itoa(app.DefaultServerPort))
 
 // variables are all of them.
 var variables = []string{envDir, envListen, envDatabase, envDatabasePassword, envKey, envCertificate, envCertificateKey, envPassword, envPassphrase}
@@ -427,7 +430,7 @@ func (c *serverCommand) serve(string) error {
 	files := c.files
 	files.Programs = sysvc.ServicePrograms()
 	p.By = "" // what it does from now on, nobody typed
-	o := server.Options{Place: p, Listen: c.listen, App: files}
+	o := server.Options{Place: p, Listen: cmp.Or(c.listen, listenHere), App: files}
 	if c.demo {
 		o.Started = tryout
 	}
@@ -521,6 +524,8 @@ func tryout(a *app.App, life *app.Lifecycle) {
 }
 
 func (c *serverCommand) install(string) error {
+	// Installed again, for another version of it, it listens where the windows look for it.
+	c.listen = cmp.Or(c.listen, sysvc.ServerListens(), listenHere)
 	if _, _, err := net.SplitHostPort(c.listen); err != nil {
 		return err
 	}

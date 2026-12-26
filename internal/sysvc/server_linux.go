@@ -9,6 +9,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -23,6 +24,26 @@ const (
 	serverDir      = "/var/lib/snmplens-server"
 )
 
+// listens is what comes before where the server listens in its unit.
+const listens = " --listen "
+
+// ServerListens is where the server this computer runs as a service was installed to
+// listen, "" when there is none.
+func ServerListens() string {
+	unit, _ := os.ReadFile(serverUnitPath)
+	return listenOf(string(unit))
+}
+
+func listenOf(unit string) string {
+	_, after, _ := strings.Cut(unit, listens)
+	at, _, _ := strings.Cut(after, "\n")
+	at = strings.ReplaceAll(at, "%%", "%")
+	if was, err := strconv.Unquote(at); err == nil {
+		return was
+	}
+	return at
+}
+
 // ServerDir is where the server this computer runs as a service keeps everything,
 // "" when there is none.
 func ServerDir() string {
@@ -33,10 +54,10 @@ func ServerDir() string {
 }
 
 // serverUnitFile is the server's unit.
-func serverUnitFile(exe, listen string, credentials []string) string {
+func serverUnitFile(exe, listen string) string {
 	return unit{about: "SnmpLens server", by: "server install",
-		command: quoteExec(exe) + " server --data-dir " + serverDir + " --listen " + strings.ReplaceAll(quoteExec(listen), "%", "%%"),
-		user:    serverUser, state: serverUser, credentials: credentials,
+		command: quoteExec(exe) + " server --data-dir " + serverDir + listens + strings.ReplaceAll(quoteExec(listen), "%", "%%"),
+		user:    serverUser, state: serverUser,
 		more: "ProtectClock=yes\nProtectHostname=yes\nProtectKernelLogs=yes\nProtectProc=invisible\nRemoveIPC=yes\nRestrictRealtime=yes\nRestrictSUIDSGID=yes\n" +
 			"SystemCallFilter=@system-service\nSystemCallErrorNumber=EPERM\nUMask=0077\n"}.file()
 }
@@ -76,10 +97,13 @@ func InstallServer(exe, listen string, credentials []string, prepare func(dir st
 	if err := makeProgramsDir(); err != nil {
 		return err
 	}
-	if err := os.WriteFile(serverUnitPath, []byte(serverUnitFile(exe, listen, credentials)), 0o644); err != nil {
+	if err := os.WriteFile(serverUnitPath, []byte(serverUnitFile(exe, listen)), 0o644); err != nil {
 		return fmt.Errorf("write the unit: %w", err)
 	}
-	for _, args := range [][]string{{"daemon-reload"}, {"enable", serverUnit}, {"restart", serverUnit}} {
+	if err := passCredentials(credentials); err != nil {
+		return err
+	}
+	for _, args := range [][]string{{"enable", serverUnit}, {"restart", serverUnit}} {
 		if err := systemctl(args...); err != nil {
 			return err
 		}
@@ -110,7 +134,7 @@ func UninstallServer(purge bool, credentials []string) error {
 		if err := systemctl("disable", "--now", serverUnit); err != nil {
 			return err
 		}
-		if err := os.Remove(serverUnitPath); err != nil {
+		if err := errors.Join(os.Remove(serverUnitPath), dropCredentials()); err != nil {
 			return err
 		}
 		if err := systemctl("daemon-reload"); err != nil {

@@ -990,7 +990,9 @@ device each one, and asked for as the texts they are on a computer. One server a
 
 **Its key is no part of it** (`key.go`): a file of the directory, a file given apart, or a credential of systemd sealed
 by the computer's TPM (`server key seal`). Another key in the place of one is all that a change is: the next start finds
-the identifiers sealed with the one before and seals them again, so a change stopped anywhere is ended by a start. An
+the identifiers sealed with the one before and seals them again, so a change stopped anywhere is ended by a start, and
+the key before goes only once systemd is seen to have given the new one. The server's unit asks for what is sealed and
+for nothing else (`passCredentials`, a drop-in): one that asks does not start where systemd can give nothing. An
 identifier that cannot be opened is an error and never an empty one, which would be asked of a device. A backup
 (`server backup`, a tar sealed whole under a passphrase) is the database as a file whatever it is, taken from one instant
 while the server runs, with the key and the certificate; it comes back in either kind, in this version or a later one.

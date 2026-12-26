@@ -181,14 +181,15 @@ jobs:
 
       # The server for a team without its windows (main_server.go), for a computer
       # with no screen. It links no C, so both architectures are built here. Root's,
-      # since `snmplens server install` runs only a copy no one else can replace.
+      # and written by nobody else, whatever the runner's umask: `snmplens server
+      # install` runs only a copy no one else can replace.
       - name: Package (Linux server .tar.gz)
         if: runner.os == 'Linux'
         run: |
           for arch in amd64 arm64; do
             CGO_ENABLED=0 GOARCH=$arch go build -trimpath -tags serveronly \
               -ldflags "-s -w -X SnmpLens/pkg/updater.Version=$RELEASE_TAG" -o "server-$arch/snmplens" .
-            tar --owner=0 --group=0 -czf "SnmpLens-linux-$arch-server.tar.gz" -C "server-$arch" snmplens
+            tar --owner=0 --group=0 --mode=0755 -czf "SnmpLens-linux-$arch-server.tar.gz" -C "server-$arch" snmplens
           done
 
       - name: Package (Linux .deb)

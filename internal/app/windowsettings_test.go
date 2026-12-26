@@ -87,12 +87,13 @@ func TestSavingTheGeneralSectionKeepsTheRest(t *testing.T) {
 		t.Fatal(err)
 	}
 	l := &Lifecycle{a: a}
-	g := l.GeneralSettings()
+	was := l.GeneralSettings()
+	g := was
 	g.Port, g.TrapPort, g.Timeout, g.Retries = 1161, 1162, 2, 0
 	g.SkipSetConfirm, g.RetentionDays, g.AutoResume = true, 7, true
 	g.PersistTraps, g.TrapNotifications, g.MonitorNotifications, g.AutoCheckUpdates = true, false, true, false
 	g.Theme, g.Locale = "dark", "zh"
-	if err := l.SaveGeneralSettings(g); err != nil {
+	if err := l.SaveGeneralSettings(was, g); err != nil {
 		t.Fatal(err)
 	}
 	if got := l.GeneralSettings(); got != g {
@@ -135,9 +136,10 @@ func TestSavingRefusesWhatIsOutOfBounds(t *testing.T) {
 		func(g *GeneralSettings) { g.Theme = "sepia" },
 		func(g *GeneralSettings) { g.Locale = "it" },
 	} {
-		g := l.GeneralSettings()
+		was := l.GeneralSettings()
+		g := was
 		bad(&g)
-		if err := l.SaveGeneralSettings(g); err == nil {
+		if err := l.SaveGeneralSettings(was, g); err == nil {
 			t.Errorf("%+v was saved", g)
 		}
 	}
@@ -145,10 +147,35 @@ func TestSavingRefusesWhatIsOutOfBounds(t *testing.T) {
 		t.Errorf("something was written: %q", docs["settings"])
 	}
 	// No language is the system's, and is saved.
-	g := l.GeneralSettings()
+	was := l.GeneralSettings()
+	was.Locale = "fr"
+	g := was
 	g.Locale = ""
-	if err := l.SaveGeneralSettings(g); err != nil {
+	if err := l.SaveGeneralSettings(was, g); err != nil {
 		t.Error(err)
+	}
+	if docs, _ := a.StateLoad(); docs["settings"] != `{"locale":""}` {
+		t.Errorf("written: %q", docs["settings"])
+	}
+}
+
+// Two people have the dialog open: each writes what they changed, and not what the
+// other had changed meanwhile back to what they were shown.
+func TestSavingTheGeneralSectionLeavesWhatOthersChanged(t *testing.T) {
+	l := &Lifecycle{a: &App{dataDir: t.TempDir()}}
+	shown := l.GeneralSettings()
+	theirs, mine := shown, shown
+	theirs.Timeout, theirs.Theme = 20, "dark"
+	mine.Retries, mine.Theme = 4, "light"
+	for _, is := range []GeneralSettings{theirs, mine} {
+		if err := l.SaveGeneralSettings(shown, is); err != nil {
+			t.Fatal(err)
+		}
+	}
+	want := shown
+	want.Timeout, want.Retries, want.Theme = 20, 4, "light"
+	if got := l.GeneralSettings(); got != want {
+		t.Errorf("read back\n %+v\nwant\n %+v", got, want)
 	}
 }
 

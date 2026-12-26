@@ -62,9 +62,10 @@ func TestTheBenchIsMadeWhole(t *testing.T) {
 
 	// The neighbours a walk reaches are asked on the default port, as a
 	// network's are on 161, which this machine keeps for root.
-	g := l.GeneralSettings()
+	was := l.GeneralSettings()
+	g := was
 	g.Port = port
-	if err := l.SaveGeneralSettings(g); err != nil {
+	if err := l.SaveGeneralSettings(was, g); err != nil {
 		t.Fatal(err)
 	}
 	bench := Bench{At: func(i int) (string, int) { return addrs[i], port }, Traps: traps}

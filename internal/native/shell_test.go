@@ -169,6 +169,7 @@ type fakeApp struct {
 	fakeEditor
 	fakeInterface
 	fakeDebug
+	fakeTeam
 }
 
 func (f *fakeApp) Targets() *app.TargetBook { return f.book }
@@ -261,8 +262,12 @@ func (f *fakeApp) StateLoad() (map[string]string, error) {
 	defer f.stateMu.Unlock()
 	return maps.Clone(f.state), nil
 }
-func (f *fakeApp) TraySetLabels(show, quit string)   {}
-func (f *fakeApp) MonitorCleanup(int) (int64, error) { return 12, nil }
+
+// Document and SaveDocument are the documents as others may change them.
+func (f *fakeApp) Document(key string) (string, error)    { return f.stateOf(key), nil }
+func (f *fakeApp) SaveDocument(key, was, is string) error { return f.StateSave(key, is) }
+func (f *fakeApp) TraySetLabels(show, quit string)        {}
+func (f *fakeApp) MonitorCleanup(int) (int64, error)      { return 12, nil }
 func (f *fakeApp) CheckForUpdate() updater.UpdateInfo {
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -275,7 +280,7 @@ func (f *fakeApp) DownloadAndApplyUpdate() error {
 	f.applied++
 	return f.applyErr
 }
-func (f *fakeApp) SaveGeneralSettings(g app.GeneralSettings) error {
+func (f *fakeApp) SaveGeneralSettings(_, g app.GeneralSettings) error {
 	f.general = g
 	f.saved = append(f.saved, g)
 	return nil
@@ -296,6 +301,7 @@ func newShell(t *testing.T, width int) *shell {
 		Groups: []app.TargetGroup{{ID: "default", Name: "Default"}},
 	}}
 	m := newModel(func() {})
+	m.teamOf = s.app.Team
 	// No test tells the desktop: one that does reads what it was told.
 	s.notes = &fakeNotifier{}
 	m.desk.out = s.notes

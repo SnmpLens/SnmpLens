@@ -9,6 +9,7 @@ import (
 	"sync"
 	"time"
 
+	"SnmpLens/internal/app"
 	"SnmpLens/internal/native/kit"
 	"SnmpLens/internal/team"
 	"SnmpLens/pkg/events"
@@ -98,6 +99,15 @@ type model struct {
 	desk *desk
 	// assist is the Assistant (assistant.go), touched by the window alone.
 	assist *assistantPanel
+	// teamOf says where the window is with its server (team.go): given before the
+	// application starts. came is closed once that server is there for the first time.
+	teamOf func() app.TeamState
+	came   chan struct{}
+	here   bool
+	// docsIn are the documents others changed since the last frame, and journalled
+	// counts the times something was done to events by whomever.
+	docsIn     map[string]bool
+	journalled int
 
 	invalidate func()
 }
@@ -113,8 +123,38 @@ func newModel(invalidate func()) *model {
 		refresh:    make(chan struct{}, 1),
 		desk:       newDesk(nil),
 		assist:     newAssistantPanel(),
+		teamOf:     func() app.TeamState { return app.TeamState{} },
+		came:       make(chan struct{}),
+		docsIn:     map[string]bool{},
 		invalidate: invalidate,
 	}
+}
+
+// awaitServer waits for the server the window works on to be there for the first time,
+// not at all for a window that works on its own: false when the application ended
+// before.
+func (m *model) awaitServer(ctx context.Context) bool {
+	if !m.teamOf().Joined {
+		return true
+	}
+	select {
+	case <-m.came:
+		return true
+	case <-ctx.Done():
+		return false
+	}
+}
+
+// takeDocs hands over the documents others changed since the last frame.
+func (m *model) takeDocs() map[string]bool {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if len(m.docsIn) == 0 {
+		return nil
+	}
+	docs := m.docsIn
+	m.docsIn = map[string]bool{}
+	return docs
 }
 
 // setSource is called once the application has started and its supervision
@@ -277,11 +317,36 @@ func (m *model) onEvent(name string, data ...interface{}) {
 		if len(data) > 1 {
 			m.tell(message{key: "native.notWritten", args: []any{"why", fmt.Sprint(data[1])}}, kit.StateBad)
 		}
-	case "team:refused":
-		// The prototype says it as the server does.
-		if len(data) > 0 {
-			m.tell(message{text: fmt.Sprint(data[0])}, kit.StateBad)
+	case "team:state":
+		connected := m.teamOf().Connected
+		m.mu.Lock()
+		if connected && !m.here {
+			m.here = true
+			close(m.came)
 		}
+		m.mu.Unlock()
+		m.invalidate()
+	case "team:documents":
+		var keys []string
+		if len(data) == 0 || readJSON(data[0], &keys) != nil {
+			return
+		}
+		m.mu.Lock()
+		for _, k := range keys {
+			m.docsIn[k] = true
+		}
+		m.mu.Unlock()
+		m.invalidate()
+	case "team:refused":
+		if len(data) > 1 {
+			m.tell(message{key: "native.team.notChanged", args: []any{"why", fmt.Sprint(data[1])}}, kit.StateBad)
+		}
+	case "event:changed":
+		m.mu.Lock()
+		m.journalled++
+		m.mu.Unlock()
+		m.refreshHead()
+		m.invalidate()
 	case "monitor:samples":
 		if len(data) == 0 {
 			return
@@ -312,9 +377,16 @@ func (m *model) onEvent(name string, data ...interface{}) {
 		}
 		m.mu.Unlock()
 		m.invalidate()
-	case "monitor:state", "backend:changed":
-		// Another supervision, or one that was away, has readings of its own.
-		m.reloadSoon(name == "backend:changed")
+	case "monitor:state":
+		m.reloadSoon(false)
+		m.refreshHead()
+	case "backend:changed":
+		// Another supervision, or one that was away, has readings and a journal of
+		// its own.
+		m.mu.Lock()
+		m.journalled++
+		m.mu.Unlock()
+		m.reloadSoon(true)
 		m.refreshHead()
 	case "newTrap":
 		var t *trapItem

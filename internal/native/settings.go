@@ -2,6 +2,7 @@ package native
 
 import (
 	"image"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -13,35 +14,59 @@ import (
 	"gioui.org/widget"
 	"gioui.org/widget/material"
 
+	"SnmpLens/internal/accounts"
 	"SnmpLens/internal/app"
 	"SnmpLens/internal/native/i18n"
-	"SnmpLens/internal/native/icon"
 	"SnmpLens/internal/native/kit"
 )
 
 // The settings dialog is SettingsModal.svelte's: its sections down the side,
 // across the top on a narrow window, the one chosen beside them, Cancel and
-// Save. It edits a copy: nothing is written until Save, and Escape, × and a
-// click beside it are Cancel. The sections come to this window one at a time
-// (design/native-ui.md); until one has, it says so.
+// Save. General and SNMP edit a copy: nothing of it is written until Save, and
+// Escape, × and a click beside it are Cancel. The other sections write what is
+// changed as it is.
 
-// settingsSections are the webview's, in its order, with its icons, and Agent,
-// which is this window's alone: nothing is added to the window that goes.
-var settingsSections = []struct{ id, key, icon string }{
+// settingsSection is one of them, as the list names it.
+type settingsSection = struct{ id, key, icon string }
+
+// settingsSections are the webview's, in its order, with its icons, and Server and
+// Agent, which are this window's alone: nothing is added to the window that goes.
+var settingsSections = []settingsSection{
 	{id: "general", key: "settings.tabs.general", icon: "sliders-horizontal"},
 	{id: "mibs", key: "settings.tabs.mibs", icon: "book-marked"},
 	{id: "presets", key: "settings.tabs.presets", icon: "layers"},
 	{id: "snmp", key: "settings.tabs.snmp", icon: "globe"},
 	{id: "notify", key: "settings.tabs.notify", icon: "bell"},
+	{id: "server", key: "native.server.tab", icon: "server"},
 	{id: "service", key: "settings.tabs.service", icon: "server-cog"},
 	{id: "agent", key: "settings.tabs.agent", icon: "plug"},
 	{id: "backup", key: "settings.tabs.backup", icon: "archive"},
 }
 
+// sections are those there are for whoever is here: every one in a window that works
+// on its own. On a server, what the administrators decide is theirs to see, and what
+// is of this computer alone is not offered.
+func (u *ui) sections() []settingsSection {
+	joined, admin := u.team.now.Joined, u.may(accounts.Admin)
+	return slices.DeleteFunc(slices.Clone(settingsSections), func(s settingsSection) bool {
+		switch s.id {
+		case "server":
+			return !app.CanJoin
+		case "snmp", "notify":
+			return !admin
+		case "agent", "backup":
+			return joined
+		}
+		return false
+	})
+}
+
 type settingsDialog struct {
-	open         bool
-	dlg          kit.Dialog
+	open bool
+	dlg  kit.Dialog
+	// nav chooses among offered, the sections there were as of the last frame.
 	nav          kit.Choice
+	offered      []settingsSection
 	list         widget.List
 	save, cancel widget.Clickable
 	// reset and debug are the footer's left: the settings to their defaults,
@@ -52,6 +77,7 @@ type settingsDialog struct {
 	resetYes, resetNo widget.Clickable
 	general           generalForm
 	iface             interfaceForm
+	server            serverForm
 	service           serviceForm
 	agent             agentForm
 	snmp              snmpForm
@@ -93,7 +119,7 @@ type generalForm struct {
 // settings as they are written.
 func (u *ui) openSettings() {
 	s := &u.settings
-	s.open, s.nav.Selected = true, 0
+	s.open, s.nav.Selected, s.offered = true, 0, u.sections()
 	s.list.Axis = layout.Vertical
 	s.list.Position = layout.Position{}
 	g := &s.general
@@ -101,6 +127,7 @@ func (u *ui) openSettings() {
 	g.anon.Value = u.anon.on
 	s.iface = interfaceForm{}
 	s.iface.load(u.app.InterfaceGet())
+	s.server.again()
 	s.service = serviceForm{}
 	s.agent = agentForm{gen: s.agent.gen + 1}
 	s.snmp = snmpForm{}
@@ -117,11 +144,12 @@ func (u *ui) openSettings() {
 // openSection opens the settings on one of its sections.
 func (u *ui) openSection(id string) {
 	u.openSettings()
-	for i, s := range settingsSections {
-		if s.id == id {
-			u.settings.nav.Selected = i
-		}
-	}
+	u.settings.choose(id)
+}
+
+// choose goes to a section, the first one when it is not offered.
+func (s *settingsDialog) choose(id string) {
+	s.nav.Selected = max(0, slices.IndexFunc(s.offered, func(x settingsSection) bool { return x.id == id }))
 }
 
 func (g *generalForm) load(v app.GeneralSettings, speaking string) {
@@ -243,7 +271,7 @@ func (u *ui) saveSettings() {
 	if !ok {
 		return
 	}
-	if err := u.app.SaveGeneralSettings(v); err != nil {
+	if err := u.app.SaveGeneralSettings(g.loaded, v); err != nil {
 		u.m.tell(message{text: err.Error()}, kit.StateBad)
 		return
 	}
@@ -277,6 +305,7 @@ func (u *ui) settingsDialog(gtx C, f frame) {
 	if s.nav.Update(gtx) {
 		// Each section opens at its top, read again.
 		s.list.Position = layout.Position{}
+		s.server.again()
 		if !s.service.busy && !s.service.saving {
 			s.service = serviceForm{}
 		}
@@ -288,8 +317,19 @@ func (u *ui) settingsDialog(gtx C, f frame) {
 			s.backup = backupForm{gen: s.backup.gen + 1}
 		}
 	}
-	section := settingsSections[s.nav.Selected].id
+	if is := u.sections(); !slices.Equal(is, s.offered) {
+		// What somebody may do was changed while they were looking.
+		at := ""
+		if i := s.nav.Selected; i < len(s.offered) {
+			at = s.offered[i].id
+		}
+		s.offered = is
+		s.choose(at)
+	}
+	section := s.offered[s.nav.Selected].id
 	switch section {
+	case "server":
+		u.updateServer(gtx)
 	case "service":
 		u.updateService(gtx, f)
 	case "agent":
@@ -331,8 +371,8 @@ func (u *ui) settingsDialog(gtx C, f frame) {
 	}
 	u.generalActions(gtx, f)
 
-	items := make([]kit.NavItem, len(settingsSections))
-	for i, sec := range settingsSections {
+	items := make([]kit.NavItem, len(s.offered))
+	for i, sec := range s.offered {
 		items[i] = kit.NavItem{Label: u.tr.T(sec.key), Icon: sec.icon}
 	}
 	u.th.Dialog(&s.dlg, u.tr.T("settings.title")).WithIcon("settings").Layout(gtx,
@@ -348,6 +388,8 @@ func (u *ui) settingsDialog(gtx C, f frame) {
 							return u.generalSection(gtx, f)
 						case "snmp":
 							return u.snmpSection(gtx)
+						case "server":
+							return u.serverSection(gtx)
 						case "service":
 							return u.serviceSection(gtx)
 						case "agent":
@@ -361,7 +403,7 @@ func (u *ui) settingsDialog(gtx C, f frame) {
 						case "backup":
 							return u.backupSection(gtx)
 						}
-						return u.sectionNotYet(gtx)
+						return D{}
 					})
 				})
 			}
@@ -376,9 +418,15 @@ func (u *ui) settingsDialog(gtx C, f frame) {
 		},
 		func(gtx C) D {
 			return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
-				layout.Rigid(u.th.Button(&s.reset, kit.Tertiary, u.tr.T("common.reset")).Layout),
-				layout.Rigid(layout.Spacer{Width: 8}.Layout),
-				layout.Rigid(u.th.Button(&s.debug, kit.Tertiary, u.tr.T("debug.button")).WithIcon("bug").On(u.debug.shown).Layout),
+				layout.Rigid(func(gtx C) D {
+					if u.team.now.Joined {
+						return D{} // neither the settings nor what is sent is this computer's
+					}
+					return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
+						layout.Rigid(u.th.Button(&s.reset, kit.Tertiary, u.tr.T("common.reset")).Layout),
+						layout.Rigid(layout.Spacer{Width: 8}.Layout),
+						layout.Rigid(u.th.Button(&s.debug, kit.Tertiary, u.tr.T("debug.button")).WithIcon("bug").On(u.debug.shown).Layout))
+				}),
 				layout.Flexed(1, func(gtx C) D { return D{Size: gtx.Constraints.Min} }),
 				layout.Rigid(u.th.Button(&s.cancel, kit.Secondary, u.tr.T("common.cancel")).Layout),
 				layout.Rigid(layout.Spacer{Width: 10}.Layout),
@@ -400,6 +448,12 @@ func (u *ui) settingsDialog(gtx C, f frame) {
 	}
 	if section == "notify" && s.notify.route != nil {
 		u.routeEditorDialog(gtx)
+	}
+	if section == "server" && s.server.asking {
+		u.leaveDialog(gtx)
+	}
+	if section == "server" && s.server.people.edit != nil {
+		u.accountDialog(gtx)
 	}
 }
 
@@ -430,23 +484,6 @@ func (u *ui) navBar(gtx C, nav kit.NavStyle, across bool) D {
 	paint.FillShape(gtx.Ops, c.Border, clip.Rect(edge).Op())
 	call.Add(gtx.Ops)
 	return dims
-}
-
-// sectionNotYet is the page of a section this window does not edit yet.
-func (u *ui) sectionNotYet(gtx C) D {
-	return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
-		layout.Rigid(func(gtx C) D {
-			return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
-				layout.Rigid(func(gtx C) D {
-					return icon.Layout(gtx, settingsSections[u.settings.nav.Selected].icon, 18, u.th.C.Accent)
-				}),
-				layout.Rigid(layout.Spacer{Width: 10}.Layout),
-				layout.Rigid(u.th.Label(16, u.th.C.Text, u.tr.T(settingsSections[u.settings.nav.Selected].key)).Bold().Layout),
-			)
-		}),
-		layout.Rigid(layout.Spacer{Height: 12}.Layout),
-		layout.Rigid(u.th.Label(13, u.th.C.Muted, u.tr.T("native.settings.notYet")).Wrapped(6).Layout),
-	)
 }
 
 // cleanupDays is how much history "Clean up now" keeps for a retention of
@@ -509,12 +546,31 @@ func (u *ui) generalActions(gtx C, f frame) {
 	}
 }
 
-// generalSection is GeneralSettings.svelte's fieldsets, in its order. The
-// privacy one is left out: anonymous mode masks what the webview shows, and
-// this window masks nothing yet.
+// whoDecides says of some settings of a server that they are everybody's, and who may
+// change them.
+func (u *ui) whoDecides(gtx C) D {
+	if !u.team.now.Joined {
+		return D{}
+	}
+	s := u.tr.T("native.server.adminDecides")
+	if u.may(accounts.Admin) {
+		s = u.tr.T("native.server.forEverybody")
+	}
+	return layout.Inset{Bottom: 6}.Layout(gtx, u.th.Label(12, u.th.C.Muted, s).Wrapped(3).Layout)
+}
+
+// generalSection is GeneralSettings.svelte's fieldsets, in its order. On a server, some
+// of them are the same for everybody and the others are of whoever is here.
 func (u *ui) generalSection(gtx C, f frame) D {
 	g := &u.settings.general
 	th, tr := u.th, u.tr
+	joined, theirs := u.team.now.Joined, !u.may(accounts.Admin)
+	field := func(label string, ed *widget.Editor, l app.Limit) layout.Widget {
+		if theirs {
+			return func(gtx C) D { return u.labelled(gtx, label, th.Field(ed, "").Off(true).Layout) }
+		}
+		return u.numberField(label, ed, l)
+	}
 	gap := layout.Spacer{Height: 18}.Layout
 	return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
 		// Which window opens first: the window is new, and the way back to
@@ -524,12 +580,13 @@ func (u *ui) generalSection(gtx C, f frame) D {
 		layout.Rigid(func(gtx C) D {
 			return th.Section(gtx, tr.T("settings.general.networkTitle"), "", func(gtx C) D {
 				return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
+					layout.Rigid(u.whoDecides),
 					layout.Rigid(func(gtx C) D {
 						return u.formGrid(gtx,
-							u.numberField(tr.T("settings.general.pollingPort"), &g.port, app.PortLimit),
-							u.numberField(tr.T("settings.general.trapPort"), &g.trapPort, app.PortLimit),
-							u.numberField(tr.T("settings.general.timeout"), &g.timeout, app.TimeoutLimit),
-							u.numberField(tr.T("settings.general.retries"), &g.retries, app.RetriesLimit),
+							field(tr.T("settings.general.pollingPort"), &g.port, app.PortLimit),
+							field(tr.T("settings.general.trapPort"), &g.trapPort, app.PortLimit),
+							field(tr.T("settings.general.timeout"), &g.timeout, app.TimeoutLimit),
+							field(tr.T("settings.general.retries"), &g.retries, app.RetriesLimit),
 						)
 					}),
 					layout.Rigid(layout.Spacer{Height: 14}.Layout),
@@ -542,44 +599,44 @@ func (u *ui) generalSection(gtx C, f frame) D {
 		layout.Rigid(gap),
 		layout.Rigid(func(gtx C) D {
 			return th.Section(gtx, tr.T("settings.general.persistenceTitle"), "database", func(gtx C) D {
-				return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
-					layout.Rigid(func(gtx C) D {
-						return u.labelled(gtx, tr.T("settings.general.retentionDays"), func(gtx C) D {
-							_, ok := number(&g.retention, app.RetentionLimit)
-							return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
-								layout.Rigid(th.Field(&g.retention, "").Wide(80).Wrong(!ok).Layout),
-								layout.Rigid(layout.Spacer{Width: 10}.Layout),
-								layout.Flexed(1, th.Label(12, th.C.Muted, tr.T("settings.general.retentionHint")).Layout),
-							)
-						})
-					}),
-					layout.Rigid(layout.Spacer{Height: 10}.Layout),
-					layout.Rigid(th.Checkbox(&g.autoResume, tr.T("settings.general.pollingAutoResume")).Layout),
-					layout.Rigid(layout.Spacer{Height: 8}.Layout),
-					layout.Rigid(th.Checkbox(&g.persistTraps, tr.T("settings.general.trapPersist")).Layout),
-					layout.Rigid(layout.Spacer{Height: 8}.Layout),
-					layout.Rigid(th.Checkbox(&g.trapNotify, tr.T("settings.general.nativeNotifications")).Layout),
-					layout.Rigid(layout.Spacer{Height: 8}.Layout),
-					layout.Rigid(th.Checkbox(&g.monitorNotify, tr.T("settings.general.monitorNotifications")).Layout),
-					layout.Rigid(layout.Spacer{Height: 12}.Layout),
-					layout.Rigid(func(gtx C) D {
-						label := tr.T("settings.general.cleanupNow")
-						if g.cleaning {
-							label = "…"
-						}
-						_, ok := number(&g.retention, app.RetentionLimit)
+				_, ok := number(&g.retention, app.RetentionLimit)
+				retention := func(gtx C) D {
+					return u.labelled(gtx, tr.T("settings.general.retentionDays"), func(gtx C) D {
 						return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
-							layout.Rigid(th.Button(&g.cleanup, kit.Primary, label).Smaller().Off(g.cleaning || !ok || !f.started).Layout),
+							layout.Rigid(th.Field(&g.retention, "").Wide(80).Wrong(!ok).Off(theirs).Layout),
 							layout.Rigid(layout.Spacer{Width: 10}.Layout),
-							layout.Flexed(1, func(gtx C) D {
-								if g.cleaned < 0 {
-									return D{}
-								}
-								return th.Label(12, th.C.Good, tr.T("settings.general.cleanupResult", "count", g.cleaned)).Layout(gtx)
-							}),
+							layout.Flexed(1, th.Label(12, th.C.Muted, tr.T("settings.general.retentionHint")).Layout),
 						)
-					}),
-				)
+					})
+				}
+				cleanup := func(gtx C) D {
+					if theirs {
+						return D{}
+					}
+					label := tr.T("settings.general.cleanupNow")
+					if g.cleaning {
+						label = "…"
+					}
+					return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
+						layout.Rigid(th.Button(&g.cleanup, kit.Primary, label).Smaller().Off(g.cleaning || !ok || !f.started || u.away()).Layout),
+						layout.Rigid(layout.Spacer{Width: 10}.Layout),
+						layout.Flexed(1, func(gtx C) D {
+							if g.cleaned < 0 {
+								return D{}
+							}
+							return th.Label(12, th.C.Good, tr.T("settings.general.cleanupResult", "count", g.cleaned)).Layout(gtx)
+						}),
+					)
+				}
+				traps := th.Checkbox(&g.trapNotify, tr.T("settings.general.nativeNotifications")).Layout
+				alerts := th.Checkbox(&g.monitorNotify, tr.T("settings.general.monitorNotifications")).Layout
+				if joined {
+					return u.rows(gtx, 8, traps, alerts, layout.Spacer{Height: 6}.Layout, retention, u.whoDecides, cleanup)
+				}
+				return u.rows(gtx, 8, retention,
+					th.Checkbox(&g.autoResume, tr.T("settings.general.pollingAutoResume")).Layout,
+					th.Checkbox(&g.persistTraps, tr.T("settings.general.trapPersist")).Layout,
+					traps, alerts, cleanup)
 			})
 		}),
 		layout.Rigid(gap),
@@ -661,8 +718,6 @@ func (u *ui) anonActive(gtx C) D {
 	return dims
 }
 
-// numberField is a label over a field taking digits, its border in the error
-// colour while what it holds is outside l.
 // ownTimeouts is how long each operation waits, for those that need longer than
 // the rest: a walk of a large device, a SET that saves a configuration.
 func (u *ui) ownTimeouts(gtx C) D {
@@ -695,6 +750,8 @@ func (u *ui) ownTimeouts(gtx C) D {
 	})
 }
 
+// numberField is a label over a field taking digits, its border in the error
+// colour while what it holds is outside l.
 func (u *ui) numberField(label string, ed *widget.Editor, l app.Limit) layout.Widget {
 	return func(gtx C) D {
 		return u.labelled(gtx, label, func(gtx C) D {

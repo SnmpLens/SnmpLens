@@ -223,7 +223,7 @@ func (u *ui) trafficRounds(gtx C) {
 		p.layers.forgetCounts()
 	}
 	t.drawn = gtx.Now
-	if t.stop != nil {
+	if t.stop != nil || u.away() {
 		return
 	}
 	// Links that were not drawn are not waited for, unless they were read

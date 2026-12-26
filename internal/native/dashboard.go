@@ -1000,7 +1000,7 @@ func (u *ui) readZoom(f frame, i int, d drawing) {
 // loadPast reads p once, off the window's goroutine. A database that refuses
 // is asked again after a while, and says so once.
 func (u *ui) loadPast(p *past, of pastOf, sessionID string, oids []string, from, to time.Time, step time.Duration) {
-	if p.loading || p.failed && time.Since(p.asked) < pastRetry {
+	if p.loading || u.away() || p.failed && time.Since(p.asked) < pastRetry {
 		return
 	}
 	p.loading, p.asked = true, time.Now()

@@ -163,6 +163,7 @@ func (u *ui) asideFrame(gtx C) {
 	u.dress()
 	defer u.th.Root(gtx).Pop()
 	u.takeMessages(gtx)
+	u.teamRead()
 	u.network.ensure()
 	u.keepMaps(gtx)
 

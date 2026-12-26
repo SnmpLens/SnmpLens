@@ -253,9 +253,12 @@ func (l *Lifecycle) SetSnmpVersion(v string) error {
 // holds it, with the webview's defaults.
 func (l *Lifecycle) GeneralSettings() GeneralSettings { return l.a.generalSettings() }
 
-// SaveGeneralSettings writes the General section into the settings document
-// with every other field kept, and refuses what is out of its limits.
-func (l *Lifecycle) SaveGeneralSettings(g GeneralSettings) error { return l.a.saveGeneralSettings(g) }
+// SaveGeneralSettings writes what was changed of the General section, was being what
+// it was shown with, and keeps every other field. It refuses what is out of its
+// limits.
+func (l *Lifecycle) SaveGeneralSettings(was, is GeneralSettings) error {
+	return l.a.saveGeneralSettings(was, is)
+}
 
 // Targets is the targets, their groups and the credential profiles they may
 // be given, as the settings document holds them.

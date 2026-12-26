@@ -336,35 +336,45 @@ func (a *App) setSetting(value any, path ...string) error {
 	return a.changeSettings(func(d settingsDoc) error { return d.set(value, path...) })
 }
 
-func (a *App) saveGeneralSettings(g GeneralSettings) error {
-	if err := g.check(); err != nil {
+// written is where each of them goes in the document, always in the same order.
+func (g GeneralSettings) written() []writtenField {
+	return []writtenField{
+		{g.Port, []string{"port"}},
+		{g.TrapPort, []string{"trapPort"}},
+		{g.Timeout, []string{"timeout"}},
+		{g.Retries, []string{"retries"}},
+		{g.Timeouts, []string{"operationTimeouts"}},
+		{g.SkipSetConfirm, []string{"skipSetConfirm"}},
+		{g.RetentionDays, []string{"polling", "retentionDays"}},
+		{g.AutoResume, []string{"polling", "autoResume"}},
+		{g.PersistTraps, []string{"traps", "persist"}},
+		{g.TrapNotifications, []string{"traps", "nativeNotifications"}},
+		{g.MonitorNotifications, []string{"monitor", "systemNotifications"}},
+		{g.AutoCheckUpdates, []string{"updates", "autoCheck"}},
+		{g.Theme, []string{"theme"}},
+		{g.Locale, []string{"locale"}},
+	}
+}
+
+type writtenField struct {
+	value any
+	path  []string
+}
+
+// saveGeneralSettings writes what differs from was, which is what whoever changed it
+// was shown: what somebody else changed meanwhile stays, and nobody is taken to have
+// chosen what they left alone.
+func (a *App) saveGeneralSettings(was, is GeneralSettings) error {
+	if err := is.check(); err != nil {
 		return err
 	}
 	return a.changeSettings(func(d settingsDoc) error {
-		if g.Timeouts != opTimeouts(d) {
-			if err := d.set(g.Timeouts, "operationTimeouts"); err != nil {
-				return err
+		before := was.written()
+		for i, f := range is.written() {
+			if f.value == before[i].value {
+				continue
 			}
-		}
-		for _, f := range []struct {
-			v    any
-			path []string
-		}{
-			{g.Port, []string{"port"}},
-			{g.TrapPort, []string{"trapPort"}},
-			{g.Timeout, []string{"timeout"}},
-			{g.Retries, []string{"retries"}},
-			{g.SkipSetConfirm, []string{"skipSetConfirm"}},
-			{g.RetentionDays, []string{"polling", "retentionDays"}},
-			{g.AutoResume, []string{"polling", "autoResume"}},
-			{g.PersistTraps, []string{"traps", "persist"}},
-			{g.TrapNotifications, []string{"traps", "nativeNotifications"}},
-			{g.MonitorNotifications, []string{"monitor", "systemNotifications"}},
-			{g.AutoCheckUpdates, []string{"updates", "autoCheck"}},
-			{g.Theme, []string{"theme"}},
-			{g.Locale, []string{"locale"}},
-		} {
-			if err := d.set(f.v, f.path...); err != nil {
+			if err := d.set(f.value, f.path...); err != nil {
 				return err
 			}
 		}

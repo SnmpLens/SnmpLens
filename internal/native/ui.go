@@ -7,6 +7,7 @@ import (
 	"maps"
 	"strconv"
 	"sync"
+	"sync/atomic"
 
 	gioapp "gioui.org/app"
 	"gioui.org/font"
@@ -124,8 +125,12 @@ type ui struct {
 	// heard, when set, is given each message as the window shows it: what a
 	// test reads, since the frame is what takes them.
 	heard func(string)
-	// tr is the language the window speaks.
-	tr *i18n.Catalog
+	// tr is the language the window speaks, and spoken the same for what is said by
+	// another goroutine than the window's.
+	tr     *i18n.Catalog
+	spoken atomic.Pointer[i18n.Catalog]
+	// team is the server this window works on, when it works on one (team.go).
+	team teamUI
 	// deco is the title bar's buttons while the window draws its own, nil
 	// while the system draws one.
 	deco    *widget.Decorations
@@ -183,8 +188,15 @@ func newUI(m *model, n *names, version string, tr *i18n.Catalog, src windowSourc
 	// The webview's first tab.
 	u.tab.Selected = indexOf(tabOperations)
 	u.dress()
-	m.desk.setTranslator(tr)
+	u.speaks(tr)
 	return u
+}
+
+// speaks has the window say everything in a language.
+func (u *ui) speaks(tr *i18n.Catalog) {
+	u.tr = tr
+	u.spoken.Store(tr)
+	u.m.desk.setTranslator(tr)
 }
 
 // dress takes the colours of the theme the window is to be drawn in, at the

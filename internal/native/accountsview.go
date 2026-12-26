@@ -1,0 +1,691 @@
+package native
+
+import (
+	"fmt"
+	"image"
+	"image/color"
+	"slices"
+	"strings"
+	"time"
+
+	"gioui.org/layout"
+	"gioui.org/op"
+	"gioui.org/widget"
+	"gioui.org/widget/material"
+
+	"SnmpLens/internal/accounts"
+	"SnmpLens/internal/app"
+	"SnmpLens/internal/native/kit"
+	"SnmpLens/internal/team"
+)
+
+// Who comes to the server, and what they did there: two pages of the Server section, an
+// administrator's.
+
+// peopleSource is what an administrator asks of who comes to the server, and anybody of
+// themselves.
+type peopleSource interface {
+	OwnPassword(was, is string) error
+	Accounts() ([]accounts.Account, error)
+	AccountAdd(name, password string, r accounts.Rights) error
+	AccountSetRights(name string, r accounts.Rights) error
+	AccountSetPassword(name, password string) error
+	AccountRemove(name string) error
+	AccountsHere() ([]team.Here, error)
+	ServerRecord(q team.RecordQuestion) ([]team.Done, error)
+	ServerSettings() app.ServerSettings
+	SaveServerSettings(app.ServerSettings) error
+}
+
+// peopleForm is the accounts.
+type peopleForm struct {
+	reading, read bool
+	readAt        time.Time
+	failed        string
+	list          []accounts.Account
+	here          []team.Here
+	rows          map[string]*personRow
+	add           widget.Clickable
+	// removing is whose account is asked about.
+	removing            string
+	removeYes, removeNo widget.Clickable
+	busy                bool
+	edit                *accountEditor
+}
+
+type personRow struct{ edit, remove widget.Clickable }
+
+// accountEditor is one account being made or changed: a draft, until it is saved.
+type accountEditor struct {
+	isNew bool
+	was   accounts.Account
+	dlg   kit.Dialog
+	list  widget.List
+
+	name, password widget.Editor
+	role           kit.Choice
+	writes, off    widget.Bool
+	// some says that they see the groups ticked and not the others.
+	some   kit.Choice
+	groups []app.TargetGroup
+	ticked map[string]*widget.Bool
+	// another says that they are given another password.
+	another, makeUp, copy widget.Clickable
+	changing              bool
+	save, cancel          widget.Clickable
+	tried, saving         bool
+	failed                string
+}
+
+// peopleEvery is how often the page reads who is there again while it is shown.
+const peopleEvery = 5 * time.Second
+
+func (u *ui) readPeople(now time.Time) {
+	f := &u.settings.server
+	p := &f.people
+	p.reading, p.readAt = true, now
+	gen, src := f.gen, u.app
+	go func() {
+		list, err := src.Accounts()
+		var here []team.Here
+		if err == nil {
+			here, err = src.AccountsHere()
+		}
+		u.m.post(func() {
+			if f.gen != gen {
+				return
+			}
+			p.reading = false
+			if err != nil {
+				p.failed = sentence(u.reason(err))
+				return
+			}
+			p.read, p.failed, p.list, p.here = true, "", list, here
+			for _, a := range list {
+				if p.rows[a.Name] == nil {
+					if p.rows == nil {
+						p.rows = map[string]*personRow{}
+					}
+					p.rows[a.Name] = &personRow{}
+				}
+			}
+		})
+	}()
+}
+
+func (u *ui) updatePeople(gtx C) {
+	p := &u.settings.server.people
+	if !p.reading && gtx.Now.Sub(p.readAt) >= peopleEvery && !u.away() {
+		u.readPeople(gtx.Now)
+	}
+	gtx.Execute(op.InvalidateCmd{At: gtx.Now.Add(peopleEvery)})
+	if p.add.Clicked(gtx) {
+		u.editAccount(accounts.Account{Role: accounts.Reader}, true)
+	}
+	for _, a := range p.list {
+		r := p.rows[a.Name]
+		if r.edit.Clicked(gtx) {
+			u.editAccount(a, false)
+		}
+		if r.remove.Clicked(gtx) {
+			p.removing = a.Name
+		}
+	}
+	if p.removeNo.Clicked(gtx) {
+		p.removing = ""
+	}
+	if name := p.removing; name != "" && p.removeYes.Clicked(gtx) && !p.busy {
+		p.busy = true
+		gen, src := u.settings.server.gen, u.app
+		go func() {
+			err := src.AccountRemove(name)
+			if err != nil {
+				u.m.tell(message{text: sentence(u.reason(err))}, kit.StateBad)
+			}
+			u.m.post(func() {
+				if u.settings.server.gen == gen {
+					p.busy, p.removing, p.readAt = false, "", time.Time{}
+				}
+			})
+		}()
+	}
+	if p.edit != nil {
+		u.updateAccount(gtx, p.edit)
+	}
+}
+
+func (u *ui) editAccount(a accounts.Account, isNew bool) {
+	e := &accountEditor{isNew: isNew, was: a, ticked: map[string]*widget.Bool{}, groups: slices.Clone(u.app.Targets().Groups)}
+	e.list.Axis = layout.Vertical
+	single(&e.name, a.Name)
+	secret(&e.password, "")
+	e.role.Selected = max(0, slices.Index(accounts.Roles, a.Role))
+	e.writes.Value, e.off.Value = a.Writes, a.Disabled
+	if len(a.Groups) > 0 {
+		e.some.Selected = 1
+	}
+	for _, id := range a.Groups {
+		if !slices.ContainsFunc(e.groups, func(g app.TargetGroup) bool { return g.ID == id }) {
+			// One that is no more: they see nothing by it, and it is shown so that
+			// taking it away is somebody's choice.
+			e.groups = append(e.groups, app.TargetGroup{ID: id, Name: id})
+		}
+	}
+	for _, g := range e.groups {
+		e.ticked[g.ID] = &widget.Bool{Value: slices.Contains(a.Groups, g.ID)}
+	}
+	u.settings.server.people.edit = e
+}
+
+func (e *accountEditor) isRole() accounts.Role { return accounts.Roles[e.role.Selected] }
+
+// rights are what the form says.
+func (e *accountEditor) rights() accounts.Rights {
+	r := accounts.Rights{Role: e.isRole(), Writes: e.writes.Value, Disabled: e.off.Value}
+	if r.Role != accounts.Admin && e.some.Selected == 1 {
+		for _, g := range e.groups {
+			if e.ticked[g.ID].Value {
+				r.Groups = append(r.Groups, g.ID)
+			}
+		}
+	}
+	return r
+}
+
+// problems are what is wrong with it, by field.
+func (e *accountEditor) problems() map[string]message {
+	out := map[string]message{}
+	if e.isNew && !accounts.GoodName(strings.TrimSpace(e.name.Text())) {
+		out["name"] = message{key: "native.server.nameRule"}
+	}
+	if (e.isNew || e.changing) && accounts.CheckPassword(e.password.Text()) != nil {
+		out["password"] = message{key: "native.server.passwordShort", args: []any{"count", accounts.MinPassword}}
+	}
+	if r := e.rights(); e.some.Selected == 1 && r.Role != accounts.Admin && len(r.Groups) == 0 {
+		out["groups"] = message{key: "native.server.noGroup"}
+	}
+	return out
+}
+
+func (u *ui) updateAccount(gtx C, e *accountEditor) {
+	p := &u.settings.server.people
+	if e.cancel.Clicked(gtx) || e.dlg.Dismissed(gtx) {
+		p.edit = nil
+		return
+	}
+	e.role.Update(gtx)
+	e.some.Update(gtx)
+	if e.another.Clicked(gtx) {
+		e.changing = true
+	}
+	if e.makeUp.Clicked(gtx) {
+		e.password.SetText(accounts.RandomPassword())
+		e.password.Mask = 0 // there is nobody to tell it but whoever reads it here
+	}
+	if e.copy.Clicked(gtx) {
+		u.copyAs(gtx, e.password.Text(), u.tr.T("native.team.password"))
+	}
+	if !e.save.Clicked(gtx) || e.saving {
+		return
+	}
+	if e.tried = true; len(e.problems()) > 0 {
+		return
+	}
+	e.saving, e.failed = true, ""
+	name, password, r := strings.TrimSpace(e.name.Text()), e.password.Text(), e.rights()
+	was := accounts.Rights{Role: e.was.Role, Writes: e.was.Writes, Groups: e.was.Groups, Disabled: e.was.Disabled}
+	gen, src := u.settings.server.gen, u.app
+	go func() {
+		var err error
+		if e.isNew {
+			err = src.AccountAdd(name, password, r)
+		} else {
+			if fmt.Sprint(r) != fmt.Sprint(was) {
+				err = src.AccountSetRights(name, r)
+			}
+			if err == nil && e.changing {
+				err = src.AccountSetPassword(name, password)
+			}
+		}
+		u.m.post(func() {
+			if u.settings.server.gen != gen || p.edit != e {
+				return
+			}
+			p.readAt = time.Time{}
+			if e.saving = false; err != nil {
+				e.failed = sentence(u.reason(err))
+				return
+			}
+			p.edit = nil
+		})
+	}()
+}
+
+func (u *ui) peoplePage(gtx C) D {
+	p := &u.settings.server.people
+	th, tr := u.th, u.tr
+	rows := []layout.Widget{
+		func(gtx C) D {
+			return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
+				layout.Flexed(1, th.Label(15, th.C.Text, tr.T("native.server.accounts")).Medium().Layout),
+				layout.Rigid(th.Button(&p.add, kit.Primary, tr.T("native.server.addAccount")).WithIcon("plus").Smaller().Off(u.away()).Layout))
+		},
+		u.sub(tr.T("native.server.accountsHint")),
+		u.problemLine(problem{text: p.failed, bad: true}),
+	}
+	if !p.read && p.failed == "" {
+		rows = append(rows, u.sub(tr.T("common.loading")))
+	}
+	for _, a := range p.list {
+		rows = append(rows, func(gtx C) D { return u.personView(gtx, a) })
+	}
+	return u.rows(gtx, 8, rows...)
+}
+
+func (u *ui) personView(gtx C, a accounts.Account) D {
+	p := &u.settings.server.people
+	r := p.rows[a.Name]
+	th, tr := u.th, u.tr
+	c := th.C
+	presence, there := u.presence(a)
+	line := func(gtx C) D {
+		tags := []func(C) D{
+			th.Label(13, c.Text, u.anon.shownSecret(a.Name)).Bold().Layout,
+			func(gtx C) D { return th.Tag(gtx, c.Accent, u.say(roleWords[a.Role])) },
+		}
+		if a.Writes {
+			tags = append(tags, func(gtx C) D { return th.Tag(gtx, c.Warn, "SET") })
+		}
+		if a.Disabled {
+			tags = append(tags, func(gtx C) D { return th.Tag(gtx, c.Bad, tr.T("native.server.off")) })
+		}
+		under := []layout.Widget{func(gtx C) D { return kit.Flow(gtx, 8, tags...) }}
+		if a.Scoped() {
+			under = append(under, th.Label(12, c.TextLight, tr.T("native.server.sees", "groups", strings.Join(u.groupNames(a.Groups), ", "))).Wrapped(3).Layout)
+		}
+		return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
+			layout.Flexed(1, func(gtx C) D {
+				return u.rows(gtx, 4, append(under, func(gtx C) D {
+					return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
+						layout.Rigid(func(gtx C) D { return u.dot(gtx, there) }),
+						layout.Rigid(layout.Spacer{Width: 8}.Layout),
+						layout.Flexed(1, th.Label(12, c.Muted, presence).Wrapped(3).Layout))
+				})...)
+			}),
+			layout.Rigid(th.IconButton(&r.edit, "pencil").Layout),
+			layout.Rigid(th.IconButton(&r.remove, "trash-2").Layout))
+	}
+	return th.Card(gtx, 10, func(gtx C) D {
+		gtx.Constraints.Min.X = gtx.Constraints.Max.X
+		if p.removing != a.Name {
+			return line(gtx)
+		}
+		return u.rows(gtx, 8, line, func(gtx C) D {
+			return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
+				layout.Flexed(1, th.Label(12, c.Text, tr.T("native.server.removeAsk", "name", u.anon.shownSecret(a.Name))).Wrapped(4).Layout),
+				layout.Rigid(layout.Spacer{Width: 8}.Layout),
+				layout.Rigid(th.Button(&p.removeYes, kit.Danger, tr.T("common.delete")).Smaller().Off(p.busy).Layout),
+				layout.Rigid(layout.Spacer{Width: 6}.Layout),
+				layout.Rigid(th.Button(&p.removeNo, kit.Secondary, tr.T("common.cancel")).Smaller().Layout))
+		})
+	})
+}
+
+// presence says where somebody is connected from, or how many computers bring them back
+// without their password.
+func (u *ui) presence(a accounts.Account) (string, bool) {
+	var from []string
+	for _, h := range u.settings.server.people.here {
+		if h.Name != a.Name {
+			continue
+		}
+		where := u.anon.shownAddr(h.From)
+		if h.What != "" {
+			where = u.anon.shownHost(h.What) + " (" + where + ")"
+		}
+		from = append(from, u.tr.T("native.server.hereFrom", "where", where, "time", h.Since.Local().Format("02/01 15:04")))
+	}
+	if len(from) > 0 {
+		return strings.Join(from, "\n"), true
+	}
+	var last time.Time
+	n := 0
+	for _, t := range a.Tokens {
+		if time.Now().Before(t.Until) {
+			n++
+		}
+		if t.Seen.After(last) {
+			last = t.Seen
+		}
+	}
+	if n == 0 {
+		return u.tr.T("native.server.nowhere"), false
+	}
+	return u.tr.T("native.server.signedInOn", "count", n, "time", last.Local().Format("02/01/2006 15:04")), false
+}
+
+// accountDialog is the editor, over the settings.
+func (u *ui) accountDialog(gtx C) {
+	e := u.settings.server.people.edit
+	th, tr := u.th, u.tr
+	title := tr.T("native.server.addAccount")
+	if !e.isNew {
+		title = tr.T("native.server.accountOf", "name", u.anon.shownSecret(e.was.Name))
+	}
+	th.Dialog(&e.dlg, title).WithIcon("key-round").Wide(600).Fitted().Layout(gtx,
+		func(gtx C) D {
+			return material.List(th.Material(), &e.list).Layout(gtx, 1, func(gtx C, _ int) D {
+				return layout.UniformInset(20).Layout(gtx, func(gtx C) D { return u.accountFields(gtx, e) })
+			})
+		},
+		func(gtx C) D {
+			return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
+				layout.Flexed(1, th.Label(13, th.C.Bad, e.failed).Wrapped(3).Layout),
+				layout.Rigid(layout.Spacer{Width: 10}.Layout),
+				layout.Rigid(th.Button(&e.cancel, kit.Secondary, tr.T("common.cancel")).Layout),
+				layout.Rigid(layout.Spacer{Width: 10}.Layout),
+				layout.Rigid(th.Button(&e.save, kit.Primary, tr.T("common.save")).Off(e.saving || u.away()).Layout))
+		})
+}
+
+func (u *ui) accountFields(gtx C, e *accountEditor) D {
+	th, tr := u.th, u.tr
+	wrong := map[string]problem{}
+	if e.tried {
+		for field, m := range e.problems() {
+			wrong[field] = problem{text: u.say(m), bad: true}
+		}
+	}
+	var rows []layout.Widget
+	if e.isNew {
+		rows = append(rows, func(gtx C) D {
+			return u.labelled(gtx, tr.T("native.team.name"), func(gtx C) D {
+				return u.rows(gtx, 4, th.Field(&e.name, "").Wrong(wrong["name"].bad).Layout, u.problemLine(wrong["name"]))
+			})
+		})
+	}
+	rows = append(rows, func(gtx C) D {
+		names := make([]string, len(accounts.Roles))
+		for i, r := range accounts.Roles {
+			names[i] = u.say(roleNames[r])
+		}
+		return u.labelled(gtx, tr.T("native.server.role"), func(gtx C) D {
+			return u.rows(gtx, 6, th.Segmented(&e.role, names...).Stretched().Layout, u.sub(u.say(roleHints[e.isRole()])))
+		})
+	})
+	rows = append(rows, func(gtx C) D {
+		return u.rows(gtx, 4, th.Checkbox(&e.writes, tr.T("native.server.mayWrite")).Layout,
+			func(gtx C) D {
+				return layout.Inset{Left: 26}.Layout(gtx, u.sub(tr.T("native.server.mayWriteHint")))
+			})
+	})
+	if e.isRole() != accounts.Admin {
+		rows = append(rows, func(gtx C) D { return u.accountGroups(gtx, e, wrong["groups"]) })
+	}
+	rows = append(rows, func(gtx C) D { return u.accountPassword(gtx, e, wrong["password"]) })
+	if !e.isNew {
+		rows = append(rows, func(gtx C) D {
+			return u.rows(gtx, 4, th.Checkbox(&e.off, tr.T("native.server.switchedOff")).Layout,
+				func(gtx C) D {
+					return layout.Inset{Left: 26}.Layout(gtx, u.sub(tr.T("native.server.switchedOffHint")))
+				})
+		})
+	}
+	return u.rows(gtx, 18, rows...)
+}
+
+func (u *ui) accountGroups(gtx C, e *accountEditor, wrong problem) D {
+	th, tr := u.th, u.tr
+	return u.labelled(gtx, tr.T("native.server.seesWhat"), func(gtx C) D {
+		rows := []layout.Widget{th.Segmented(&e.some, tr.T("native.server.everyTarget"), tr.T("native.server.someGroups")).Layout}
+		if e.some.Selected == 1 {
+			boxes := make([]func(C) D, len(e.groups))
+			for i, g := range e.groups {
+				boxes[i] = th.Checkbox(e.ticked[g.ID], g.Name).Layout
+			}
+			rows = append(rows, func(gtx C) D { return kit.Flow(gtx, 16, boxes...) }, u.problemLine(wrong), u.sub(tr.T("native.server.groupsHint")))
+		}
+		return u.rows(gtx, 10, rows...)
+	})
+}
+
+func (u *ui) accountPassword(gtx C, e *accountEditor, wrong problem) D {
+	th, tr := u.th, u.tr
+	if !e.isNew && !e.changing {
+		return kit.Flow(gtx, 10, th.Button(&e.another, kit.Secondary, tr.T("native.server.another")).WithIcon("key-round").Smaller().Layout)
+	}
+	hint := tr.T("native.server.passwordTell")
+	if !e.isNew {
+		hint = tr.T("native.server.anotherHint")
+	}
+	return u.labelled(gtx, tr.T("native.team.password"), func(gtx C) D {
+		return u.rows(gtx, 6,
+			func(gtx C) D {
+				children := []layout.FlexChild{
+					layout.Flexed(1, th.Field(&e.password, "").Code().Wrong(wrong.bad).Layout),
+					layout.Rigid(layout.Spacer{Width: 8}.Layout),
+					layout.Rigid(th.Button(&e.makeUp, kit.Secondary, tr.T("native.server.makeUp")).Smaller().Layout),
+				}
+				if e.password.Mask == 0 && e.password.Len() > 0 {
+					children = append(children, layout.Rigid(layout.Spacer{Width: 8}.Layout),
+						layout.Rigid(th.Button(&e.copy, kit.Secondary, tr.T("common.copy")).WithIcon("copy").Smaller().Layout))
+				}
+				return layout.Flex{Alignment: layout.Middle}.Layout(gtx, children...)
+			},
+			u.problemLine(wrong), u.sub(hint))
+	})
+}
+
+// roleNames are the roles as a choice names them.
+var roleNames = map[accounts.Role]message{
+	accounts.Reader:   {key: "native.server.roles.reader"},
+	accounts.Operator: {key: "native.server.roles.operator"},
+	accounts.Admin:    {key: "native.server.roles.admin"},
+}
+
+// --- What was done ---
+
+// activityForm is who did what, the newest first.
+type activityForm struct {
+	asked, reading bool
+	failed         string
+	search         widget.Editor
+	typedAt        time.Time
+	searched       string
+	again          widget.Clickable
+	list           []team.Done
+	version        int
+	table          kit.Table
+}
+
+// activityMost is how much of it is asked for at once.
+const activityMost = 500
+
+func (u *ui) readActivity() {
+	f := &u.settings.server
+	r := &f.activity
+	r.asked, r.reading, r.searched = true, true, strings.TrimSpace(r.search.Text())
+	gen, q, src := f.gen, team.RecordQuestion{Most: activityMost, Text: r.searched, Did: u.doneAs(r.searched)}, u.app
+	go func() {
+		list, err := src.ServerRecord(q)
+		u.m.post(func() {
+			if f.gen != gen {
+				return
+			}
+			if r.reading = false; err != nil {
+				r.failed = sentence(u.reason(err))
+				return
+			}
+			r.failed, r.list = "", list
+			r.version++
+		})
+	}()
+}
+
+func (u *ui) updateActivity(gtx C) {
+	r := &u.settings.server.activity
+	if !r.asked {
+		single(&r.search, "")
+		u.readActivity()
+	}
+	for {
+		e, ok := r.search.Update(gtx)
+		if !ok {
+			break
+		}
+		if _, ok := e.(widget.ChangeEvent); ok {
+			r.typedAt = gtx.Now
+		}
+	}
+	due := r.typedAt.Add(searchPause)
+	switch {
+	case r.reading || u.away():
+	case r.again.Clicked(gtx):
+		u.readActivity()
+	case strings.TrimSpace(r.search.Text()) == r.searched:
+	case gtx.Now.Before(due):
+		gtx.Execute(op.InvalidateCmd{At: due})
+	default:
+		u.readActivity()
+	}
+}
+
+// doneAs is what goes by words that hold text, by its names.
+func (u *ui) doneAs(text string) []string {
+	if text == "" {
+		return nil
+	}
+	var names []string
+	for what, words := range doneWords {
+		if strings.Contains(strings.ToLower(u.say(words)), strings.ToLower(text)) {
+			names = append(names, what)
+		}
+	}
+	slices.Sort(names)
+	return names
+}
+
+// The columns of the record.
+const (
+	activityWhen = iota
+	activityWho
+	activityWhat
+	activityAbout
+	activityFrom
+)
+
+func (u *ui) activityPage(gtx C) D {
+	r := &u.settings.server.activity
+	th, tr := u.th, u.tr
+	c := th.C
+	text := func(i, col int) string {
+		d := r.list[i]
+		switch col {
+		case activityWhen:
+			if at := d.At.Local(); at.Year() != time.Now().Year() {
+				return at.Format("02/01/2006 15:04")
+			}
+			return d.At.Local().Format("02/01 15:04:05")
+		case activityWho:
+			return u.anon.shownSecret(d.Who)
+		case activityWhat:
+			return u.doneWord(d.What)
+		case activityAbout:
+			about := d.About
+			if d.Error != "" {
+				about = strings.TrimPrefix(about+" — "+d.Error, " — ")
+			}
+			return u.anon.shownText(about)
+		}
+		return u.anon.shownAddr(d.From)
+	}
+	model := kit.TableModel{
+		Columns: []kit.TableColumn{
+			{Title: tr.T("native.server.when"), Width: 116},
+			{Title: tr.T("native.server.who"), Width: 72, Grow: 1},
+			{Title: tr.T("native.server.what"), Width: 196, Grow: 2},
+			{Title: tr.T("native.server.about"), Width: 140, Grow: 3},
+			{Title: tr.T("native.server.from"), Width: 96},
+		},
+		Rows: len(r.list), Version: r.version,
+		Key:  func(i int) any { return i },
+		Text: text,
+		SortKey: func(i, col int) string {
+			if col == activityWhen {
+				return r.list[i].At.UTC().Format(time.RFC3339Nano)
+			}
+			return text(i, col)
+		},
+		Tint: func(i int) (color.NRGBA, bool) { return kit.Wash(c.Bad, 0.1), r.list[i].Error != "" },
+	}
+	nothing := func(gtx C) D {
+		if r.reading || r.failed != "" || len(r.list) > 0 {
+			return D{}
+		}
+		return u.sub(tr.T("native.server.nothingDone"))(gtx)
+	}
+	return u.rows(gtx, 10,
+		func(gtx C) D {
+			return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
+				layout.Flexed(1, th.Label(15, c.Text, tr.T("native.server.record")).Medium().Layout),
+				layout.Rigid(th.Button(&r.again, kit.Secondary, tr.T("native.server.readAgain")).WithIcon("refresh-cw").Smaller().Off(r.reading || u.away()).Layout))
+		},
+		u.sub(tr.T("native.server.recordHint")),
+		th.Field(&r.search, tr.T("common.search")).WithIcon("search").Layout,
+		u.problemLine(problem{text: r.failed, bad: true}),
+		nothing,
+		func(gtx C) D {
+			if len(r.list) == 0 {
+				return D{}
+			}
+			gtx.Constraints.Min = image.Pt(gtx.Constraints.Max.X, 0)
+			return boundedTable(gtx, th.Table(&r.table, model), len(r.list), 380)
+		})
+}
+
+// doneWord is what somebody did, in the window's language: as the server names it when
+// it is newer than this window.
+func (u *ui) doneWord(what string) string {
+	if m, ok := doneWords[what]; ok {
+		return u.say(m)
+	}
+	return what
+}
+
+var doneWords = map[string]message{
+	"signIn":              {key: "native.server.did.signIn"},
+	"signOut":             {key: "native.server.did.signOut"},
+	"account.ownPassword": {key: "native.server.did.ownPassword"},
+	"account.add":         {key: "native.server.did.accountAdd"},
+	"account.rights":      {key: "native.server.did.accountRights"},
+	"account.password":    {key: "native.server.did.accountPassword"},
+	"account.remove":      {key: "native.server.did.accountRemove"},
+	"history.delete":      {key: "native.server.did.historyDelete"},
+	"history.clear":       {key: "native.server.did.historyClear"},
+	"history.clean":       {key: "native.server.did.historyClean"},
+	"events.ack":          {key: "native.server.did.eventsAck"},
+	"events.take":         {key: "native.server.did.eventsTake"},
+	"events.delete":       {key: "native.server.did.eventsDelete"},
+	"events.clear":        {key: "native.server.did.eventsClear"},
+	"session.make":        {key: "native.server.did.sessionMake"},
+	"session.start":       {key: "native.server.did.sessionStart"},
+	"session.stop":        {key: "native.server.did.sessionStop"},
+	"session.board":       {key: "native.server.did.sessionBoard"},
+	"session.slow":        {key: "native.server.did.sessionSlow"},
+	"session.delete":      {key: "native.server.did.sessionDelete"},
+	"change":              {key: "native.server.did.change"},
+	"device.set":          {key: "native.server.did.deviceSet"},
+	"device.test":         {key: "native.server.did.deviceTest"},
+	"device.find":         {key: "native.server.did.deviceFind"},
+	"network.scan":        {key: "native.server.did.networkScan"},
+	"destination.save":    {key: "native.server.did.destinationSave"},
+	"destination.delete":  {key: "native.server.did.destinationDelete"},
+	"destination.test":    {key: "native.server.did.destinationTest"},
+	"destination.retry":   {key: "native.server.did.destinationRetry"},
+	"rule.save":           {key: "native.server.did.ruleSave"},
+	"rule.delete":         {key: "native.server.did.ruleDelete"},
+	"listener.start":      {key: "native.server.did.listenerStart"},
+	"listener.stop":       {key: "native.server.did.listenerStop"},
+	"identifiers.save":    {key: "native.server.did.identifiersSave"},
+	"target.identifiers":  {key: "native.server.did.targetIdentifiers"},
+}

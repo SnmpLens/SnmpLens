@@ -68,13 +68,22 @@ func readHead(src headSource) head {
 }
 
 // headEvery is how often the header is read again when nothing said it
-// changed: the trap listener says nothing when it starts or stops.
-const headEvery = 3 * time.Second
+// changed: the trap listener says nothing when it starts or stops. A server is asked
+// less often, each window of a team asking it, and no sooner than headPause after
+// the last time, whatever arrives.
+const (
+	headEvery     = 3 * time.Second
+	headEveryTeam = 10 * time.Second
+	headPause     = 500 * time.Millisecond
+)
 
 // watchHead reads the header now, whenever asked (refresh), and every
 // headEvery, until stop is closed.
 func (m *model) watchHead(src headSource, stop <-chan struct{}) {
 	read := func() {
+		if t := m.teamOf(); t.Joined && !t.Connected {
+			return // what was there stays, until it is there again
+		}
 		h := readHead(src)
 		m.mu.Lock()
 		h.traps = m.head.traps
@@ -83,17 +92,27 @@ func (m *model) watchHead(src headSource, stop <-chan struct{}) {
 		m.desk.setPrefs(h.notify)
 		m.invalidate()
 	}
+	every, pause := headEvery, time.Duration(0)
+	if m.teamOf().Joined {
+		every, pause = headEveryTeam, headPause
+	}
 	read()
-	t := time.NewTicker(headEvery)
+	t := time.NewTicker(every)
 	defer t.Stop()
 	for {
 		select {
 		case <-stop:
 			return
 		case <-t.C:
-			read()
 		case <-m.refresh:
-			read()
+		}
+		read()
+		if pause > 0 {
+			select {
+			case <-stop:
+				return
+			case <-time.After(pause):
+			}
 		}
 	}
 }

@@ -114,6 +114,9 @@ func (u *ui) interfaceSection(gtx C) D {
 	if f.choice.Window == "webview" {
 		hint = tr.T("settings.general.interfaceClassicHint")
 	}
+	if u.team.now.Joined {
+		hint = tr.T("native.server.classicAlone")
+	}
 	row := func(text string, button layout.Widget) layout.FlexChild {
 		return layout.Rigid(func(gtx C) D {
 			return layout.Flex{Alignment: layout.Middle}.Layout(gtx,

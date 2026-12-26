@@ -17,7 +17,7 @@ type failing struct {
 	held chan struct{}
 }
 
-func (f *failing) StateSave(key, value string) error {
+func (f *failing) SaveDocument(key, was, is string) error {
 	f.mu.Lock()
 	full, held := f.full, f.held
 	if key == mapsKey {
@@ -30,7 +30,7 @@ func (f *failing) StateSave(key, value string) error {
 	if full {
 		return errors.New("no space left on device")
 	}
-	return f.windowSource.StateSave(key, value)
+	return f.windowSource.SaveDocument(key, was, is)
 }
 
 func (f *failing) fill(full bool) { f.mu.Lock(); f.full = full; f.mu.Unlock() }

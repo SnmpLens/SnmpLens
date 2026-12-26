@@ -271,13 +271,14 @@ func tryout(a *app.App, life *app.Lifecycle) {
 	if len(a.ListSimulatedDevices()) > 0 {
 		return
 	}
-	g := life.GeneralSettings()
+	was := life.GeneralSettings()
+	g := was
 	g.Port, g.TrapPort = 1161, 1162
 	bench := demo.Bench{Traps: g.TrapPort, At: func(i int) (string, int) { return fmt.Sprintf("127.0.7.%d", i+1), g.Port }}
 	if runtime.GOOS == "darwin" { // which has 127.0.0.1 alone
 		bench.At = func(i int) (string, int) { return "127.0.0.1", 11610 + i }
 	}
-	if err := errors.Join(life.SaveGeneralSettings(g), demo.Make(a, life, bench)); err != nil {
+	if err := errors.Join(life.SaveGeneralSettings(was, g), demo.Make(a, life, bench)); err != nil {
 		log.Printf("server: the simulated devices are not all there: %v", err)
 	}
 }

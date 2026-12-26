@@ -553,8 +553,7 @@ func (u *ui) trapsUpdate(gtx C, f frame) {
 		}
 	}
 	if p.manage.Clicked(gtx) {
-		u.openSettings()
-		u.settings.nav.Selected = indexOfSection("snmp")
+		u.openSection("snmp")
 	}
 	s := &p.send
 	if s.add.Clicked(gtx) {
@@ -602,16 +601,6 @@ func (u *ui) trapsUpdate(gtx C, f frame) {
 	if gtx.Now.Sub(p.labelsAt) > 2*time.Second {
 		p.labels, p.labelsAt = targetLabels(u.app.Targets()), gtx.Now
 	}
-}
-
-// indexOfSection is where a section of the settings is in their list.
-func indexOfSection(id string) int {
-	for i, s := range settingsSections {
-		if s.id == id {
-			return i
-		}
-	}
-	return 0
 }
 
 // bindCauses are utils/trapListenerError.js's: what Go read from the system

@@ -251,8 +251,7 @@ func (u *ui) finderLibrary() {
 // a module of the library switched on, and closes the finder.
 func (u *ui) finderSettings() {
 	u.finder.open = false
-	u.openSettings()
-	u.settings.nav.Selected = indexOfSection("mibs")
+	u.openSection("mibs")
 }
 
 // updateFinder reads what the last frame's input asked of the dialog.

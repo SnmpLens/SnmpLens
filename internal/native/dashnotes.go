@@ -77,7 +77,7 @@ func (u *ui) eventsOf(gtx C, d drawing) *dashEvents {
 	if e.read && !e.stale && time.Since(e.asked) > eventsKeep {
 		e.stale = true
 	}
-	if !e.stale || e.loading {
+	if !e.stale || e.loading || u.away() {
 		return e
 	}
 	if wait := eventsPause - time.Since(e.asked); wait > 0 {

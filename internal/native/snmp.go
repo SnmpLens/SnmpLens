@@ -446,8 +446,8 @@ func (u *ui) updateEditor(gtx C) {
 	}
 }
 
-// escape steps back one thing: the question asked in the editor, the
-// editor, the question asked in the list, then the dialog.
+// escape steps back one thing: the question asked in an editor, the editor,
+// the question asked in a list, then the dialog.
 func (d *settingsDialog) escape() {
 	s := &d.snmp
 	switch {
@@ -463,6 +463,7 @@ func (d *settingsDialog) escape() {
 		d.notify.sink = nil
 	case d.notify.route != nil:
 		d.notify.route = nil
+	case d.server.escape():
 	default:
 		d.open = false
 	}

@@ -368,8 +368,7 @@ func (u *ui) updateLibrary(gtx C) {
 		u.librarySearch(0, libPage)
 	}
 	if p.settings.Clicked(gtx) {
-		u.openSettings()
-		u.settings.nav.Selected = indexOfSection("mibs")
+		u.openSection("mibs")
 	}
 
 	// The list.

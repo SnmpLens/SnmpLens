@@ -256,7 +256,7 @@ func (p *sheetDialog) wantPage() {
 // readSheet asks for the next section. Only the sheet being drawn calls it.
 func (u *ui) readSheet(gtx C) {
 	p := &u.sheet
-	if p.reading {
+	if p.reading || u.away() {
 		return
 	}
 	if len(p.queue) == 0 {

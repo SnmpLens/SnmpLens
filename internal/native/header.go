@@ -73,6 +73,7 @@ func (u *ui) header(gtx C, f frame, class widthClass) D {
 		layout.Rigid(func(gtx C) D { return move(gtx, func(gtx C) D { return u.brand(gtx, compact) }) }),
 		layout.Rigid(layout.Spacer{Width: 16}.Layout),
 		layout.Rigid(func(gtx C) D { return u.targetsButton(gtx, f.head, compact) }),
+		layout.Rigid(func(gtx C) D { return u.teamSign(gtx, compact) }),
 	)
 	trail := []layout.FlexChild{
 		layout.Rigid(func(gtx C) D {

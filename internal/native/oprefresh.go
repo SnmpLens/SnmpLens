@@ -60,7 +60,7 @@ func (u *ui) refreshUpdate(gtx C) {
 			r.run.Stop("")
 		}
 	}
-	if r.period == 0 || r.running || u.ops.busy || u.ops.menuOpen() {
+	if r.period == 0 || r.running || u.ops.busy || u.ops.menuOpen() || u.away() {
 		return
 	}
 	if gtx.Now.Before(r.next) {

@@ -189,7 +189,7 @@ func (p *trafficPage) stop() {
 // calls it, so nothing is asked of the device once another is.
 func (u *ui) readTraffic(gtx C) {
 	p := &u.network.traffic
-	if !p.on || p.reading {
+	if !p.on || p.reading || u.away() {
 		return
 	}
 	next := p.next

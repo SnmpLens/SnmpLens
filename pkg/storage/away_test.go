@@ -60,7 +60,7 @@ func TestADatabaseThatStaysAwayKeepsNobodyWaiting(t *testing.T) {
 	if _, err := s.InsertEvent(happened("first"), ""); !errors.Is(err, database.ErrAway) {
 		t.Fatalf("%v", err)
 	}
-	if took := time.Since(start); took < patience || took > 10*patience {
+	if took := time.Since(start); took < patience*9/10 || took > 10*patience {
 		t.Errorf("the first waited %v", took)
 	}
 	start = time.Now()

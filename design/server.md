@@ -26,8 +26,8 @@ supervision is off. The classic window has none of it.
 
 ## Weighed and set aside
 
-- **A shared file, or a shared folder**: two programs writing one SQLite database over a network share can corrupt it, and
-  whoever reads the file has every credential.
+- **A shared file, or a shared folder**: two programs writing one SQLite database over a network share can corrupt it,
+  and whoever reads the file has every credential.
 - **SSH to the machine that runs the service**: quick to make, but everybody there is an operator with full rights, and
   each person needs an account on that system.
 - **A bridge to Grafana**: dashboards, and nothing of the rest. It can still be done beside this.
@@ -37,24 +37,26 @@ supervision is off. The classic window has none of it.
 
 ## Where it is cut
 
-Four things go to the server. Everything else — naming, layout, drawing, a ping, the IP scan — stays in the window.
+Five things go to the server. Everything else — naming, layout, drawing — stays in the window.
 
 1. **The supervision**, through the `Switch` that already sends the window's calls to the system service (`service.go`,
    `internal/remote`).
-2. **The documents a team shares**: the settings without their credentials and the network maps. The window keeps a copy,
-   so reading them never waits.
+2. **The documents a team shares**: the settings without their credentials and the network maps. The window keeps a
+   copy, so reading them never waits.
 3. **What is asked of a device**, by its target: no address, no community, no user goes with the question.
 4. **The files everybody works with**: the MIBs, the pictures under the maps, the presets. A window has a copy of them.
+5. **What the network's tools send**: a ping, a traceroute, the IP scan, a DNS question, a magic packet.
 
 **What changed is sent, never the document.** The settings are one document written whole, so the last of two people
 would undo the first. A change carries its fields, and the target list its lines, one by one. It is shown at once and
 taken back if the server refuses it.
 
-**So is a form.** One account may be used from several computers, beside others, and two administrators may have the same
-form open: each save carries what was changed in it, so the passphrase one has just typed is not undone by the other's
-save of a name. A dashboard is one thing, and half of one arrangement and half of another is neither: whoever saves
-second is told that it was saved meanwhile, by whom, and chooses. What somebody deleted is not made again by a save that
-did not know, unless they say so. Of two people who take an event at once, the second is told that they were too late.
+**So is a form.** One account may be used from several computers, beside others, and two administrators may have the
+same form open: each save carries what was changed in it, so the passphrase one has just typed is not undone by the
+other's save of a name. A dashboard is one thing, and half of one arrangement and half of another is neither: whoever
+saves second is told that it was saved meanwhile, by whom, and chooses. What somebody deleted is not made again by a
+save that did not know, unless they say so. Of two people who take an event at once, the second is told that they were
+too late.
 
 **What is a person's own stays on their computer**: the theme, the language, the notifications of the desktop, the
 timeouts of their operations, which targets they have switched off, and of a map how they look at it — the grouping, the
@@ -70,6 +72,8 @@ arrangement of a map is on their screen only, and the line under the map says so
 | Add or remove a target, choose its identifiers or its port, look for devices | | | yes |
 | Destinations, rules, trap listener, accounts, deleting a session, events or anybody's history | | | yes |
 | Add or remove a preset, or a picture under a map | | yes | yes |
+| Ping, from the server, a target one sees | yes | yes | yes |
+| Ping, trace, scan, look up or wake anything else from the server | | yes | yes |
 | Change the MIBs everybody has | a right of its own | a right of its own | yes |
 | Write to a device (SET) | a right of its own, given to nobody by default, administrators included | | |
 
@@ -82,7 +86,8 @@ arrangement of a map is on their screen only, and the line under the map says so
   longer has a history, and that is an administrator's to delete.
 - **Groups of targets come on top of the role**: somebody held to some sees the sessions, events, maps, history and
   targets of those and nothing else. A session over two groups is seen by whoever sees both. An administrator is held to
-  none.
+  none. What somebody held to a group sees is decided by an administrator: an operator arranges the targets, but not in
+  or out of a group an account is held to.
 - **"Taken by"** is beside acknowledged, and is what #376 asked for most: an event says who sees to it. Anybody who may
   acknowledge may take it, give it back, or take it over from somebody else.
 - **What a role may not do is not hidden from the page's own buttons**: they are off, with the reason. It is hidden from
@@ -91,31 +96,35 @@ arrangement of a map is on their screen only, and the line under the map says so
 ## What it keeps, and where
 
 Everything a server knows is in one relational database: the accounts and their computers, who did what, the targets,
-the groups and the maps, the identifiers, the sessions with their readings, the events, the history. Two things are kept
-out of it, because whoever has the database must not have them with it: **the key its identifiers are sealed with, and
-the key of its certificate**.
+the groups and the maps, the identifiers, the MIBs, the sessions with their readings, the events, the history. Two
+things are kept out of it, because whoever has the database must not have them with it: **the key its identifiers are
+sealed with, and the key of its certificate**.
 
 - **SQLite, in a file of its directory**, when nothing is said: a small team has nothing to install and nothing to look
   after.
-- **PostgreSQL, 14 or later**, when it is given an address: for whoever has one already, backs it up and watches over it,
-  or wants the readings of thousands of ports kept for years. The link is in TLS and the certificate is checked, unless
-  the address says otherwise or is this computer's.
+- **PostgreSQL, 14 or later**, when it is given an address: for whoever has one already, backs it up and watches over
+  it, or wants the readings of thousands of ports kept for years. The link is in TLS and the certificate is checked,
+  unless the address says otherwise or is this computer's.
 
 One code, one list of tables, one list of changes for both, and every test of what is kept runs on the two. **Not
 MySQL**: a change of its tables cannot be undone when it fails half way, which is exactly when it has to be, and a third
 database is a third of every test for nothing the second does not do.
 
-**What a team shares is in rows, and not in a document**: a target, a group, a map, the place of a device are a row each,
-so renaming one target among five thousand writes one row, in the time of one.
+**What a team shares is in rows, and not in a document**: a target, a group, a map, the place of a device are a row
+each, so renaming one target among five thousand writes one row, in the time of one.
 
-**The tables change by numbered steps** (`pkg/database`). A server that starts applies those its database has not had, in
-order, however many versions were skipped, each whole or not at all, and the database keeps the list: what was applied,
-when, by which version (`snmplens server database`). A step that was released never changes: what is wanted next is
-another one after it. A database of a later version is refused rather than guessed at. A window alone goes through the
-same steps, so a database of v1.0.0 comes to today's by the one path the tests walk with a real one of each shape.
+**A reading takes about a hundred bytes** in PostgreSQL: a thousand of them a minute are four gigabytes a month. What is
+older than the days chosen in the settings, thirty at first, is deleted once a day.
 
-**The identifiers are sealed before they reach the database** (AES-256-GCM), with a key that is not in it. Where that key
-is decides what a stolen disk is worth:
+**The tables change by numbered steps** (`pkg/database`). A server that starts applies those its database has not had,
+in order, however many versions were skipped, each whole or not at all, and the database keeps the list: what was
+applied, when, by which version (`snmplens server database`). A step that was released never changes: what is wanted
+next is another one after it. A database of a later version is refused rather than guessed at. A window alone goes
+through the same steps, so a database of v1.0.0 comes to today's by the one path the tests walk with a real one of each
+shape.
+
+**The identifiers are sealed before they reach the database** (AES-256-GCM), with a key that is not in it. Where that
+key is decides what a stolen disk is worth:
 
 | The key is | Made by | Who opens a copy of the disk |
 | --- | --- | --- |
@@ -123,17 +132,17 @@ is decides what a stolen disk is worth:
 | a file given apart, a container's secret | you | whoever has that as well |
 | a credential of systemd, sealed by the TPM | `snmplens server key seal` | nobody, away from this computer |
 
-Another key in the place of one is all that a change is: the server that starts finds its identifiers sealed with the one
-before, which is kept beside it as `.old`, and seals them again. A key that is lost takes the identifiers with it and
-nothing else: `key forget`, then they are typed again. With the TPM no other computer ever opens it, not even one with
-this disk in it: that is what it is for, and why a backup carries the key, under a passphrase.
+Another key in the place of one is all that a change is: the server that starts finds its identifiers sealed with the
+one before, which is kept beside it as `.old`, and seals them again. A key that is lost takes the identifiers with it
+and nothing else: `key forget`, then they are typed again. With the TPM no other computer ever opens it, not even one
+with this disk in it: that is what it is for, and why a backup carries the key, under a passphrase.
 
-**Readings, events and names are not sealed.** They are searched and added up by the database, which cannot do it on what
-it cannot read. Whoever wants them hidden from a stolen disk encrypts the disk, or has a PostgreSQL that does.
+**Readings, events and names are not sealed.** They are searched and added up by the database, which cannot do it on
+what it cannot read. Whoever wants them hidden from a stolen disk encrypts the disk, or has a PostgreSQL that does.
 
-**When the database does not answer**, what is read from the devices waits in memory, an event waits ten seconds, and what
-would be written in the record is refused rather than done unrecorded. Windows stay connected and go on reading. The
-first thing journalled once it is back is that it was away.
+**When the database does not answer**, what is read from the devices waits in memory, an event waits ten seconds, and
+what would be written in the record is refused rather than done unrecorded. Windows stay connected and go on reading.
+The first thing journalled once it is back is that it was away.
 
 **Moving from one to the other** (`server database use`) copies every row, all from one instant, and keeps the one it
 came from. A copy that was stopped is begun again, never worked from.
@@ -142,8 +151,8 @@ came from. A copy that was stopped is begun again, never worked from.
 and the certificate, sealed under a passphrase. It is the same whichever the database, and comes back in either, in the
 same version or a later one. With the certificate comes the fingerprint, so no window has anything to compare again.
 
-**Nothing is to be changed in the tables by hand while the server runs**: it has read the shared ones when it started and
-does not read them again.
+**Nothing is to be changed in the tables by hand while the server runs**: it has read the shared ones when it started
+and does not read them again.
 
 ## The MIBs, for everybody
 
@@ -159,34 +168,52 @@ open, which is shown as it is now, or left as they are writing it, with a word t
   computer.
 - **The twenty versions before are kept**, with who wrote each, and a file that was deleted comes back the same way.
   Saving over what somebody else has just written asks first, and says whose it is.
-- **A person's own MIBs stay theirs**, for when they work alone. They are not mixed with the team's: one object under two
-  names is two people who no longer talk of the same thing. The page says how many the team has not, and offers to give
-  them.
+- **A person's own MIBs stay theirs**, for when they work alone. They are not mixed with the team's: one object under
+  two names is two people who no longer talk of the same thing. The page says how many the team has not, and offers to
+  give them.
 - **One that is found on the Internet** is fetched by the computer of whoever asks, when it has the Internet, and shared
   from there. The server never goes out.
-- **The pictures and the presets** go the same way, for the operators. Somebody held to some groups is given the pictures
-  of what they see, and is not told of others.
+- **The pictures and the presets** go the same way, for the operators. Somebody held to some groups is given the
+  pictures of what they see, and is not told of others.
 - **From the server's own computer**, `snmplens server mib add` takes files, folders and ZIP archives, by the rules an
   import has in a window: a file goes under the name of the module it declares, of several versions one is kept, and the
   standard ones are not replaced.
 
 They are in the database with everything else, so a backup has them. Twenty thousand files at most, and four gigabytes.
 
+## The network's tools, from the server
+
+A ping from somebody's desk says nothing of what the server reaches, and the server is what asks the devices. So in a
+team the ping, the traceroute, the IP scan, the DNS question and the magic packet leave from the server, unless the
+person chooses their own computer, and each result says where it left from.
+
+- **From the server means from inside its network**, its own computer included. So what is asked there about anything
+  but a target one sees is for an operator who sees every target, and is written in the record with its address.
+- **Eight at once for a person, and one scan**, from all their computers together. One ends when its window stops asking
+  for it.
+- **Nothing to install and no right to give, on Linux**: the echoes go through the socket the system has for everybody,
+  and the traceroute is SnmpLens's own. Where the system refuses that socket (`net.ipv4.ping_group_range`) it is said,
+  and a ping over TCP, the traceroute and a scan by ports go on.
+- **Which machines one wakes is a list of one's own**, and not the team's.
+
 ## Coming in
 
 - **TLS 1.3 and nothing else.** The server makes its certificate the first time and says its fingerprint, which each
   person compares once with what their window shows; the window then takes that certificate and no other. One from an
   authority the computer knows needs no comparing, and is read again when it is renewed.
-- **No default password.** The first start makes one administrator with a password drawn at random, said once on the
-  terminal. A service has no terminal, so it does not start before `snmplens server user add` made somebody.
+- **No default password.** The first start, or `server install`, makes one administrator, `admin`, with a password drawn
+  at random and said once on the terminal, or the one it is given on its standard input or in a file. Where nobody reads
+  what it says, as in a container, it does not start without one: a password said there would stay in a log.
 - **Accounts of its own**, in its database (Argon2id). A person may stay signed in on a computer, which keeps
   a token of its own, ended by a new password or by an administrator, and forgotten after thirty days without coming.
 - **An account taken away is out at once**: who somebody is, is read again at each call.
-- **Guessing is slowed by address and by name.** An address a name has already come in from is not held up by what others
-  try, or anybody could keep a colleague out.
+- **Guessing is slowed by address and by name.** An address a name has already come in from is not held up by what
+  others try, or anybody could keep a colleague out.
+- **Whoever says nothing holds nothing.** One has ten seconds to say who they are, 128 may be doing so at once and eight
+  from one place, and one more takes the place of the oldest that has said nothing.
 - **Later, a directory** (step 2): LDAP and Active Directory, then OpenID Connect (Entra ID, Google, Keycloak), whose
-  second factor is theirs. Groups of the directory give the roles. RADIUS if asked. One local administrator stays for the
-  day the directory is down.
+  second factor is theirs. Groups of the directory give the roles. RADIUS if asked. One local administrator stays for
+  the day the directory is down.
 
 ## When the server is away
 
@@ -217,15 +244,41 @@ the number is the same. Adding one is free.
 
 - **To try it**: `snmplens server --demo`, in a terminal, with simulated devices.
 - **On Linux with systemd**: `snmplens server install`, as root: a service of its own, under an account of its own, with
-  its data in `/var/lib/snmplens-server`. Port 7161 unless told. The `.deb` and the `.rpm` restart it when they are updated.
-- **On a machine with no desktop**: the server alone, one static file of some 36 MB, for amd64 and arm64.
+  its data in `/var/lib/snmplens-server`. Port 7161 unless told. The `.deb` and the `.rpm` restart it when they are
+  updated.
+- **On a machine with no desktop**: the server alone, one static file of some 38 MB, for amd64 and arm64.
+- **In a container**: see below.
 - **Elsewhere** it runs in a terminal, or under whatever starts programs there: `server install` is for systemd alone.
 - **What it is told** is a flag or a variable, a flag first, so a container needs no file of settings:
   `SNMPLENS_DATA_DIR`, `SNMPLENS_LISTEN`, `SNMPLENS_DATABASE` and `SNMPLENS_DATABASE_PASSWORD_FILE`,
   `SNMPLENS_KEY_FILE`, `SNMPLENS_CERTIFICATE_FILE` and `SNMPLENS_CERTIFICATE_KEY_FILE`,
   `SNMPLENS_ADMIN_PASSWORD_FILE`, `SNMPLENS_BACKUP_PASSPHRASE_FILE`. A secret is always a file, never the variable
-  itself: `docker inspect` and `/proc` show those to whoever may look. A name typed wrong is said in its log.
+  itself: `docker inspect` and `/proc` show those to whoever may look. A name typed wrong is said.
 - **With PostgreSQL**, its directory holds what can be made again and the two keys, and those too can be given apart.
+  The address holds a password, in a file only the server reads; with systemd it can be sealed as the key is:
+  `systemd-creds encrypt --name=snmplens-database database.address /etc/credstore.encrypted/snmplens-database`, in the
+  server's directory, then that file is deleted and the server started again.
+- **To know that it is well**: `snmplens server check` says whether it answers where it said that it listens, with the
+  certificate of its own directory, and until when that one is good. It ends with 1 when it does not.
+
+## In a container
+
+`build/docker` has the image and an example with PostgreSQL, `compose.yaml`, whose head says the few commands to begin,
+to give an account, to back it up while it runs and to bring it back. The image is the server and nothing else: 15 MB to
+fetch, no shell, an account that is not root, no right, `/data` to write in and the rest read only. A server nobody uses
+yet takes 13 MB of memory. It is published nowhere for now: it is built from this repository.
+
+- **Its key and its passwords are files given apart**, so whoever has the volume and the database has no way to read the
+  identifiers.
+- **Its health is `server check`**, and says nothing of the database: a server whose database is away goes on, and
+  starting it again would bring nothing back.
+- **A trap says which device it is from by the address it comes from.** Docker keeps that address over IPv4, and over
+  IPv6 when the container's network has IPv6, which the example asks for.
+- **It is on a network of its own.** A ping, a traceroute and a scan go out of it as they would from the computer. MAC
+  addresses and magic packets do not cross a router: they are for `network_mode: host`, where the trap port has to be
+  above 1024, or opened to everybody by the system (`net.ipv4.ip_unprivileged_port_start`).
+- **What alerts run** is in `/etc/snmplens/programs`, a folder of root's mounted read only. For a script, the image
+  needs a shell: another one of two lines, `FROM snmplens-server` and `COPY --from=alpine:3 / /`, has it.
 
 ## What the prototype measured
 
@@ -253,15 +306,31 @@ card.
 
 ## What is not known, and what is left
 
-**Never tried**: a real network with its losses, several windows working for hours, a server of hundreds of devices
-driven page by page, a window on macOS or Windows, `server install` on a machine in use.
+**Tried, beside the tests**, each with simulated devices:
+- **A bad line** (100 devices, 40 sessions). With 1 % of the packets lost and 25 ms each way, the window is ready in 0.3
+  s and the map is there in 1.4 s; with 5 % and 60 ms, it is ready in 0.8 s; with 15 % and 100 ms in 2.5 s, cut once and
+  back six seconds later. A line cut for 45 s is said to be after 25, and the window is back within a second of the
+  line, with the changes made meanwhile.
+- **Ten windows for forty minutes**, a hundred of their connections cut and 37 gone silent. It found webhooks that kept
+  their connections, and writes the database refused rather than have them wait; both are put right. Then a quarter of
+  an hour on each database, with MIBs being changed and pings and scans sent from the server: ten thousand requests, and
+  every window had in the end what the server has.
+- **Three hundred devices, 50 ms away, page by page**: connected in 0.2 s, the map in 3.7 s, a GET of them all in 0.5 s,
+  half of the frames under 2.5 ms.
+- **Debian 13, with a TPM**: installed, updated, started with the computer, backed up, moved to PostgreSQL and back,
+  its key sealed, removed. **Docker 26 and 29**, with traps from another machine.
+
+**Never tried**: a window on macOS or Windows, real equipment, a server used for days, a server on arm64, Podman, Docker
+without root, Kubernetes, the server of the `.deb` and of the `.rpm`.
 
 **Known, and left as it is**:
-- Somebody who HAS an account can slow the server down or fill its memory: a window may have two thousand calls under way,
-  of up to 32 MB each. What one question reads is bounded, how many are asked is not. They cannot write anything their
-  role does not let them, and it is written who came in and from where.
-- The history keeps the newest two thousand operations of everybody, so one person who sends many pushes the others' out.
-  Who did what is not in it, and is not pushed out by that.
+- Somebody who HAS an account can slow the server down. What one question reads is bounded, and what one connection has
+  the server hold as well, but not how many connections a person makes. They cannot write anything their role does not
+  let them, and it is written who came in and from where.
+- The names of the maps and of the ways to look at them are seen by everybody, those held to some groups included. What
+  is on a map is not.
+- The history keeps the newest two thousand operations of everybody, four gigabytes at most, so one person who sends
+  many pushes the others' out. Who did what is not in it, and is not pushed out by that.
 - What a colleague adds to the history is seen when the History tab is opened again: nothing tells the windows.
 - An administrator sees the users the devices are asked as, and never a community or a passphrase: one typed again
   replaces the one there is, and nobody can read it back.
@@ -272,11 +341,12 @@ driven page by page, a window on macOS or Windows, `server install` on a machine
 Each is several pull requests, and each is useful if the next is never made.
 
 1. **The server and the window.** Done: accounts, roles, groups of targets, shared targets and maps, "taken by", who did
-   what, coming back after a lost connection, the newest readings alone, the map's round on the server, a page to connect,
-   one for the accounts and one for what was done.
+   what, coming back after a lost connection, the newest readings alone, the map's round on the server, a page to
+   connect, one for the accounts and one for what was done. Then, from the questions asked of it: a database that is
+   one, the MIBs for everybody, the network's tools from the server, its key and its backup, a container.
 2. **The directory**: LDAP and Active Directory, then OpenID Connect.
-3. **The window in a browser**, compiled to WebAssembly as the demo is (`wasm-demo.md`), against the same server with the
-   same rights. 19 MB to load the first time, no screen reader, awkward on a telephone.
+3. **The window in a browser**, compiled to WebAssembly as the demo is (`wasm-demo.md`), against the same server with
+   the same rights. 19 MB to load the first time, no screen reader, awkward on a telephone.
 4. **A light web interface, in a repository of its own**, if step 3 is not enough: dashboards, events, the state of the
    devices; a telephone, a screen reader, a wall. It starts from the classic window's Svelte code, which is moved there
    with its history when it leaves this repository, and does not try to equal the native window.
@@ -289,8 +359,10 @@ Weighed, and not made. Each is a decision of its own.
   have a record that whoever holds the server cannot rewrite.
 - **The assistant, and the agent's server** (`mcp.md`), in a team. A window on a server has neither: the agent's process
   reads this computer's own targets and MIBs, and not the team's. They would go through the person's own connection,
-  with what that person may see and nothing more, read-only, only once an administrator has allowed it, and each question
-  written in the record.
+  with what that person may see and nothing more, read-only, only once an administrator has allowed it, and each
+  question written in the record.
+- **The image, published** with each release (ghcr.io), so that nobody has to build it, and a page of the site's
+  documentation for whoever installs a server.
 - **A second server that takes over from the first.** Two never work from one database at once, the second is refused:
   they would ask every device twice and send every alert twice. One that waits for the first to fall is a small step
   from there with PostgreSQL, and nobody has asked for it.
@@ -299,4 +371,10 @@ Weighed, and not made. Each is a decision of its own.
 
 A server holds the access to every device of its owner, and is reachable. It needs its updates applied quickly, its
 defaults to be right, and somebody other than its author to read the parts that let people in (`internal/server`,
-`internal/accounts`, `internal/team`) before it is called ready.
+`internal/accounts`, `internal/team`, `internal/remote`) before it is called ready.
+
+They were reviewed once, from the code alone and by trying to misuse a server that runs. Nobody without an account got
+in, read anything or learnt which names exist. What it found — what somebody who has an account could do beyond it, and
+how a stranger could keep others at the door — is put right, and `misuse_test.go` holds it. What came after has not been
+reviewed: the moving, the backup and the key, the MIBs, the network's tools, the container. A person's eyes are still
+wanted on all of it.

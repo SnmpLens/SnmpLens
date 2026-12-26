@@ -1022,6 +1022,7 @@ func (u *ui) saveDraft() {
 			for i, s := range leaving {
 				if err := src.MonitorStop(s.ID); err != nil {
 					u.failed(err)
+					continue
 				}
 				u.m.tell(message{key: "native.dash.leftBoard", args: []any{"device", left[i]}}, kit.StateValue)
 			}

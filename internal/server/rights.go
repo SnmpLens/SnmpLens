@@ -80,7 +80,7 @@ var rights = map[string]right{
 	"OwnPassword":          {least: reader, plain: true, did: "account.ownPassword"},
 
 	// What is done of an evening.
-	"EventsAck":                  {least: operator, did: "events.ack", about: count("")},
+	"EventsAck":                  {least: operator, did: "events.ack", about: aboutEvents},
 	"EventsAckAll":               {least: operator, did: "events.ack", about: aboutFilter},
 	"EventsTake":                 {least: operator, did: "events.take", about: aboutFilter},
 	"MonitorCreate":              {least: operator, did: "session.make", about: aboutDraft},
@@ -96,7 +96,7 @@ var rights = map[string]right{
 
 	// What it is made of.
 	"MonitorCleanup":          {least: admin, did: "history.clean", about: given(0)},
-	"EventsDelete":            {least: admin, did: "events.delete", about: count("")},
+	"EventsDelete":            {least: admin, did: "events.delete", about: aboutEvents},
 	"EventsClear":             {least: admin, did: "events.clear"},
 	"ClearHistory":            {least: admin, did: "history.clear"},
 	"NotifyListSinks":         {least: admin},
@@ -207,11 +207,15 @@ func aboutDraft(_ *Server, p []json.RawMessage) string {
 	return strings.TrimSpace(d.Name + " " + some(d.Targets))
 }
 
-func aboutFilter(_ *Server, p []json.RawMessage) string {
+func aboutEvents(s *Server, p []json.RawMessage) string {
+	return s.team.EventsNamed(param[[]string](p, 0))
+}
+
+func aboutFilter(s *Server, p []json.RawMessage) string {
 	f := param[events.Filter](p, 0)
 	switch {
 	case len(f.IDs) > 0:
-		return fmt.Sprint(len(f.IDs))
+		return s.team.EventsNamed(f.IDs)
 	case len(f.Sources) > 0:
 		return some(f.Sources)
 	}

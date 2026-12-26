@@ -62,6 +62,10 @@ type joinForm struct {
 	was       string
 	version   *team.VersionError
 	failed    string
+	// same is the certificate the person said is the server's, and sameAt the address
+	// it was shown at: a password typed wrong does not ask about it again.
+	same   *team.Untrusted
+	sameAt string
 }
 
 // ownPassword is somebody changing theirs.
@@ -197,7 +201,12 @@ func (u *ui) joinServer(compared *team.Untrusted) {
 	}
 	l := app.ServerLogin{Address: strings.TrimSpace(f.address.Text()), User: strings.TrimSpace(f.name.Text()), Password: f.password.Text(), Keep: f.keep.Value}
 	if compared != nil {
-		l.Trust, l.Trusted = compared.Trust(), true
+		f.same, f.sameAt = compared, l.Address
+	}
+	if f.same != nil && f.sameAt == l.Address {
+		if l.Trust, l.Trusted, f.was = f.same.Trust(), true, ""; l.Trust != nil {
+			f.was = team.Fingerprint(l.Trust)
+		}
 	}
 	gen, src := s.gen, u.app
 	go func() {

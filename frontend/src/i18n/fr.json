@@ -4055,7 +4055,7 @@
         "sessionBoard": "Modification d’un tableau de bord",
         "sessionSlow": "Rythme gardé pour une session lente",
         "sessionDelete": "Suppression d’une session",
-        "change": "Modification des cibles, des cartes ou des réglages",
+        "change": "Modification partagée",
         "deviceSet": "Écriture sur un équipement (SET)",
         "deviceTest": "Test d’identifiants sur un équipement",
         "deviceFind": "Recherche des identifiants d’un équipement",
@@ -4072,7 +4072,15 @@
         "targetIdentifiers": "Modification des identifiants d’une cible"
       },
       "passwordWrong": "Ce n’est pas votre mot de passe actuel.",
-      "classicAlone": "L’interface classique ne travaille pas sur un serveur : elle s’ouvre sur les cibles et l’historique de cet ordinateur."
+      "classicAlone": "L’interface classique ne travaille pas sur un serveur : elle s’ouvre sur les cibles et l’historique de cet ordinateur.",
+      "of": {
+        "maps": "Cartes",
+        "targets": "Cibles",
+        "groups": "Groupes",
+        "places": "Emplacements",
+        "identifiers": "Identifiants",
+        "settings": "Réglages"
+      }
     },
     "taken": {
       "any": "Pris en charge ou non",

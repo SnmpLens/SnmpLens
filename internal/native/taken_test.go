@@ -2,6 +2,7 @@ package native
 
 import (
 	"fmt"
+	"reflect"
 	"slices"
 	"testing"
 	"time"
@@ -154,6 +155,42 @@ func TestARefusedAcknowledgementIsTakenBack(t *testing.T) {
 	p.looked = time.Time{}
 	if said := s.settle("as it is", func() bool { return !p.items[0].Acked }); !slices.Contains(said, "Your account may not do this") {
 		t.Errorf("said %q", said)
+	}
+}
+
+// With the server away nothing can be read of what became of them, so what was not done
+// is not shown as done: an event acknowledged on this screen alone is nobody's.
+func TestNothingIsDoneToEventsWhileTheServerIsAway(t *testing.T) {
+	s, ids := journalOf(t, accounts.Admin, 3)
+	p := &s.u.events
+	was := slices.Clone(p.items)
+	s.app.isAt(atServer(accounts.Admin, lostWith(team.Away)))
+	s.settle("the server gone", s.u.away)
+	s.app.refuseWrites(team.Away)
+	asked := s.app.queriesAsked()
+	for what, do := range map[string]func(){
+		"acknowledged": func() { s.push(&p.row(ids[1]).ack) },
+		"taken":        func() { s.push(&p.row(ids[1]).take) },
+		"deleted": func() {
+			s.push(&p.row(ids[0]).sel)
+			s.push(&p.row(ids[1]).sel)
+			s.push(&p.bulkDel)
+		},
+		"all acknowledged": func() { s.push(&p.ackAll) },
+		"cleared": func() {
+			s.push(&p.clearAll)
+			s.push(&p.clearYes)
+		},
+	} {
+		from := len(s.said)
+		do()
+		s.settle(what, func() bool { return len(s.said) > from && reflect.DeepEqual(p.items, was) && p.total == len(was) })
+		if said := s.said[from:]; !slices.Equal(said, []string{"The server cannot be reached"}) {
+			t.Errorf("%s: said %q", what, said)
+		}
+	}
+	if n := s.app.queriesAsked() - asked; n > 0 {
+		t.Errorf("%d questions to a server that is away", n)
 	}
 }
 

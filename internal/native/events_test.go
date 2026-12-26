@@ -128,6 +128,9 @@ func (f *fakeJournal) EventsAck(ids []string) error {
 }
 
 func (f *fakeJournal) EventsAckAll(filter events.Filter) error {
+	if err := f.writeRefused(); err != nil {
+		return err
+	}
 	f.change(nil, func(e *events.Event) bool {
 		if liveMatches(*e, filter) {
 			e.Acked = true
@@ -152,11 +155,17 @@ func (f *fakeJournal) TakeEvents(ids []string, mine bool) error {
 }
 
 func (f *fakeJournal) EventsDelete(ids []string) error {
+	if err := f.writeRefused(); err != nil {
+		return err
+	}
 	f.change(ids, func(*events.Event) bool { return false })
 	return nil
 }
 
 func (f *fakeJournal) EventsClear() error {
+	if err := f.writeRefused(); err != nil {
+		return err
+	}
 	f.change(nil, func(*events.Event) bool { return false })
 	return nil
 }

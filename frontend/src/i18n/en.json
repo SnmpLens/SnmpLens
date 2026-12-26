@@ -4055,7 +4055,7 @@
         "sessionBoard": "Changed a dashboard",
         "sessionSlow": "Kept the pace of a slow session",
         "sessionDelete": "Deleted a session",
-        "change": "Changed the targets, the maps or the settings",
+        "change": "Changed what is shared",
         "deviceSet": "Wrote to a device (SET)",
         "deviceTest": "Tested identifiers on a device",
         "deviceFind": "Looked for the identifiers of a device",
@@ -4072,7 +4072,15 @@
         "targetIdentifiers": "Changed the identifiers of a target"
       },
       "passwordWrong": "This is not the password you have now.",
-      "classicAlone": "The classic interface does not work on a server: it opens on this computer's own targets and history."
+      "classicAlone": "The classic interface does not work on a server: it opens on this computer's own targets and history.",
+      "of": {
+        "maps": "Maps",
+        "targets": "Targets",
+        "groups": "Groups",
+        "places": "Places",
+        "identifiers": "Identifiers",
+        "settings": "Settings"
+      }
     },
     "taken": {
       "any": "Taken or not",

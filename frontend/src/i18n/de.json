@@ -4055,7 +4055,7 @@
         "sessionBoard": "Dashboard geändert",
         "sessionSlow": "Takt einer langsamen Sitzung beibehalten",
         "sessionDelete": "Sitzung gelöscht",
-        "change": "Ziele, Karten oder Einstellungen geändert",
+        "change": "Gemeinsames geändert",
         "deviceSet": "Auf ein Gerät geschrieben (SET)",
         "deviceTest": "Zugangsdaten an einem Gerät geprüft",
         "deviceFind": "Zugangsdaten eines Geräts gesucht",
@@ -4072,7 +4072,15 @@
         "targetIdentifiers": "Zugangsdaten eines Ziels geändert"
       },
       "passwordWrong": "Das ist nicht Ihr jetziges Passwort.",
-      "classicAlone": "Die klassische Oberfläche arbeitet nicht mit einem Server: Sie öffnet mit den Zielen und dem Verlauf dieses Computers."
+      "classicAlone": "Die klassische Oberfläche arbeitet nicht mit einem Server: Sie öffnet mit den Zielen und dem Verlauf dieses Computers.",
+      "of": {
+        "maps": "Karten",
+        "targets": "Ziele",
+        "groups": "Gruppen",
+        "places": "Standorte",
+        "identifiers": "Zugangsdaten",
+        "settings": "Einstellungen"
+      }
     },
     "taken": {
       "any": "Übernommen oder nicht",

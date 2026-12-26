@@ -4055,7 +4055,7 @@
         "sessionBoard": "更改仪表板",
         "sessionSlow": "保持缓慢会话的轮询间隔",
         "sessionDelete": "删除会话",
-        "change": "更改目标、拓扑图或设置",
+        "change": "更改共享内容",
         "deviceSet": "写入设备（SET）",
         "deviceTest": "在设备上测试凭据",
         "deviceFind": "查找设备的凭据",
@@ -4072,7 +4072,15 @@
         "targetIdentifiers": "更改目标的凭据"
       },
       "passwordWrong": "这不是您当前的密码。",
-      "classicAlone": "经典界面无法使用服务器：它会打开此计算机自己的目标和历史记录。"
+      "classicAlone": "经典界面无法使用服务器：它会打开此计算机自己的目标和历史记录。",
+      "of": {
+        "maps": "拓扑图",
+        "targets": "目标",
+        "groups": "分组",
+        "places": "位置",
+        "identifiers": "凭据",
+        "settings": "设置"
+      }
     },
     "taken": {
       "any": "不限处理人",

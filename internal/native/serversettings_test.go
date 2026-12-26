@@ -55,13 +55,22 @@ func TestComingToAServer(t *testing.T) {
 	s.frame()
 	s.wants("The name or the password is wrong.")
 
+	// What was compared is not asked about again, at that address and no other.
+	f.address.SetText("other.example")
+	s.push(&f.connect)
+	s.settle("the other's certificate to compare", func() bool { return f.untrusted != nil })
+	s.frame()
+	s.press(key.NameEscape, 0)
+	s.frame()
+	f.address.SetText("nms.example")
 	s.app.joinErr = nil
 	s.push(&f.connect)
 	s.settle("the restart", func() bool { _, _, n := s.app.fakeInterface.state(); return n == 1 })
 	want := []string{
 		`join nms.example ana correct horse battery true "" false`,
 		`join nms.example ana correct horse battery true "the first" true`,
-		`join nms.example ana correct horse battery true "" false`,
+		`join other.example ana correct horse battery true "" false`,
+		`join nms.example ana correct horse battery true "the first" true`,
 	}
 	if got := s.app.teamAsked(); !slices.Equal(got, want) {
 		t.Errorf("asked\n%q, not\n%q", got, want)
@@ -318,7 +327,7 @@ func TestWhatWasDoneOnTheServerIsListed(t *testing.T) {
 	at := time.Now().Truncate(time.Second)
 	s.app.fakeTeam.record = []team.Done{
 		{At: at, Who: "bob", From: "10.0.0.8", What: "events.ack", About: "3 events"},
-		{At: at, Who: "mallory", From: "10.0.0.9", What: "signIn", Error: "refused"},
+		{At: at, Who: "mallory", From: "10.0.0.9", What: "signIn", Error: "said by the server", Code: team.Refused.Code},
 		{At: at, Who: "ana", From: "10.0.0.7", What: "something.newer"},
 	}
 	f := s.openServer()
@@ -326,7 +335,7 @@ func TestWhatWasDoneOnTheServerIsListed(t *testing.T) {
 	a := &f.activity
 	s.settle("the activity", func() bool { return len(a.list) == 3 })
 	s.frame()
-	s.wants(at.Format("02/01 15:04:05"), "bob", "Acknowledged events", "3 events", "mallory", "Signed in", "refused", "something.newer")
+	s.wants(at.Format("02/01 15:04:05"), "bob", "Acknowledged events", "3 events", "mallory", "Signed in", "The name or the password is wrong", "something.newer")
 	a.search.SetText("signed IN")
 	a.typedAt = s.gtx.Now.Add(-searchPause)
 	s.settle("the search", func() bool { return a.searched == "signed IN" && !a.reading })
@@ -335,6 +344,27 @@ func TestWhatWasDoneOnTheServerIsListed(t *testing.T) {
 	want := []string{`activity 500 "" []`, `activity 500 "signed IN" ["signIn"]`, `activity 500 "signed IN" ["signIn"]`}
 	if got := s.app.teamAsked(); !slices.Equal(got, want) {
 		t.Errorf("asked %q, not %q", got, want)
+	}
+}
+
+// What was changed in a document is said as what it is, not by the way to it.
+func TestWhatWasChangedIsSaidInWords(t *testing.T) {
+	s := newShell(t, 1400)
+	for about, want := range map[string]string{
+		"settings: targetLocations/10.0.0.1/site, targetLocations/10.0.0.1/room":                  "Places: 10.0.0.1",
+		"settings: targets/10.0.0.1, targets/[2001:db8::5]:1161, targetGroupAssignments/10.0.0.1": "Targets: 10.0.0.1, [2001:db8::5]:1161, Groups: 10.0.0.1",
+		"settings: targetGroups/grp-1/name":                                                       "Groups",
+		"settings: credentialProfiles/p1, retentionDays":                                          "Identifiers, Settings",
+		"settings: targets/10.0.0.1 and 41 more":                                                  "Targets: 10.0.0.1, …",
+		"snmplens_native_maps: maps/1/spots/d:10.0.0.1":                                           "Maps",
+		"a document of a newer server: something/of/its own":                                      "Settings",
+	} {
+		if got := s.u.doneAbout(team.Done{What: "change", About: about}); got != want {
+			t.Errorf("%s\n is said %q, not %q", about, got, want)
+		}
+	}
+	if got := s.u.doneAbout(team.Done{What: "device.set", About: "10.0.0.1 1.3.6: 1"}); got != "10.0.0.1 1.3.6: 1" {
+		t.Errorf("another kind is said %q", got)
 	}
 }
 

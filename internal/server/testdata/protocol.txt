@@ -638,6 +638,7 @@ field team.Documents.docs {string}
 field team.Documents.version int
 field team.Done.about string
 field team.Done.at time.Time
+field team.Done.code string
 field team.Done.error string
 field team.Done.from string
 field team.Done.what string

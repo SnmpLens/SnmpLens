@@ -453,6 +453,8 @@ func (u *ui) monitorUpdate(gtx C, f frame) {
 				_ = u.app.MonitorStop(id)
 				if err := u.app.MonitorDeleteSession(id); err != nil {
 					u.failed(err)
+					u.m.post(func() { c.busy = false }) // it is still there, and its card
+					return
 				}
 				if err := u.m.reload(false); err != nil {
 					u.failed(err)

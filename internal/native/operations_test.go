@@ -37,8 +37,10 @@ type fakeOps struct {
 	// vendorNamed names the enterprise's OID down to an object, as a MIB
 	// the finder fetched does once it is loaded.
 	vendorNamed bool
-	// history is what each operation left, as JSON reads it back.
+	// history is what each operation left, as JSON reads it back, and keeps why nothing
+	// is taken out of it.
 	history []map[string]any
+	keeps   error
 	// reply answers in place of the fake's own answers, when it says it does.
 	reply func(app.Operation) (app.Ran, bool)
 	// hold runs an operation in place of the fake, which answers at once.

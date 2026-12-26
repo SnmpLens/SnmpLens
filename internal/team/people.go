@@ -25,8 +25,9 @@ type Done struct {
 	// and About what it was done to.
 	What  string `json:"what"`
 	About string `json:"about,omitempty"`
-	// Error is why it was not done.
+	// Error is why it was not done, and Code the name a window has words for it by.
 	Error string `json:"error,omitempty"`
+	Code  string `json:"code,omitempty"`
 }
 
 // RecordQuestion is what is asked of what was done: the newest Most, of one person

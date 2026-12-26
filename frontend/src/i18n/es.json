@@ -4055,7 +4055,7 @@
         "sessionBoard": "Modificación de un panel",
         "sessionSlow": "Ritmo mantenido en una sesión lenta",
         "sessionDelete": "Eliminación de una sesión",
-        "change": "Modificación de objetivos, mapas o ajustes",
+        "change": "Cambio compartido",
         "deviceSet": "Escritura en un equipo (SET)",
         "deviceTest": "Prueba de credenciales en un equipo",
         "deviceFind": "Búsqueda de las credenciales de un equipo",
@@ -4072,7 +4072,15 @@
         "targetIdentifiers": "Cambio de las credenciales de un objetivo"
       },
       "passwordWrong": "Esa no es su contraseña actual.",
-      "classicAlone": "La interfaz clásica no trabaja en un servidor: se abre con los objetivos y el historial de este equipo."
+      "classicAlone": "La interfaz clásica no trabaja en un servidor: se abre con los objetivos y el historial de este equipo.",
+      "of": {
+        "maps": "Mapas",
+        "targets": "Objetivos",
+        "groups": "Grupos",
+        "places": "Ubicaciones",
+        "identifiers": "Credenciales",
+        "settings": "Ajustes"
+      }
     },
     "taken": {
       "any": "Atendidos o no",

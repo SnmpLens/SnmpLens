@@ -274,6 +274,23 @@ func (t *TeamServer) SessionName(id string) string {
 	return id
 }
 
+// EventsNamed are the events something was done to, for the same: the one there is, as the
+// journal says it, or how many and of which devices.
+func (t *TeamServer) EventsNamed(ids []string) string {
+	const looked, named = 200, 8
+	p, err := t.a.host.EventsQuery(events.Filter{IDs: ids[:min(looked, len(ids))], Limit: looked})
+	if err == nil && len(ids) == 1 && len(p.Items) == 1 {
+		return p.Items[0].Summary
+	}
+	var of []string
+	for _, e := range p.Items {
+		if e.Source != "" && !slices.Contains(of, e.Source) && len(of) < named {
+			of = append(of, e.Source)
+		}
+	}
+	return strings.TrimSuffix(fmt.Sprintf("%d: %s", len(ids), strings.Join(of, ", ")), ": ")
+}
+
 // Destinations and Rules are the server's own, for the same.
 func (t *TeamServer) Destinations() ([]notify.SinkConfig, error) { return t.a.host.NotifyListSinks() }
 func (t *TeamServer) Rules() ([]notify.Route, error)             { return t.a.host.NotifyListRoutes() }

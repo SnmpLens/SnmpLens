@@ -621,4 +621,20 @@ func TestAnEventIsTakenInCharge(t *testing.T) {
 	if err := bob.ask("EventsQuery", []any{one}, &page); err != nil || page.Items[0].AckedBy != "alice" || !page.Items[0].Acked {
 		t.Errorf("%+v, %v", page.Items, err)
 	}
+	// Which one it was is written down, and why bob did not have it.
+	list, err := r.record.Newest(10, func(d Done) bool { return strings.HasPrefix(d.What, "events.") })
+	if err != nil || len(list) != 3 {
+		t.Fatalf("%+v, %v", list, err)
+	}
+	for _, d := range list {
+		if d.About != page.Items[0].Summary || !strings.Contains(d.About, dev.Target()) {
+			t.Errorf("%s of %q, not of %q", d.What, d.About, page.Items[0].Summary)
+		}
+	}
+	if d := list[2]; d.Who != "bob" || d.Code != team.NotYours.Code {
+		t.Errorf("%+v", d)
+	}
+	if got := r.team.EventsNamed([]string{one.IDs[0], "another"}); got != "2: "+dev.Target() {
+		t.Errorf("two of them are %q", got)
+	}
 }

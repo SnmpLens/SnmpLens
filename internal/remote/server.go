@@ -208,7 +208,7 @@ func (s *Server) call(ctx context.Context, sc *serverConn, f frame) (resp frame)
 		if after != nil {
 			var err error
 			if resp.Error != "" {
-				err = errors.New(resp.Error)
+				err = &RemoteError{Message: resp.Error, Code: resp.Code}
 			}
 			after(err)
 		}

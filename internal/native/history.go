@@ -569,15 +569,8 @@ func (u *ui) historyUpdate(gtx C) {
 			ids = append(ids, id)
 		}
 		sort.Strings(ids)
-		u.forgetEntries(ids)
-		src := u.app
-		go func() {
-			if err := src.DeleteHistoryEntries(ids); err != nil {
-				u.failed(err)
-			}
-			u.loadRecent()
-		}()
-		u.announce(gtx, u.tr.T("history.deletedCount", "count", len(ids)), kit.StateGood)
+		u.forget(ids, message{key: "history.deletedCount", args: []any{"count", len(ids)}},
+			func(s historySource) error { return s.DeleteHistoryEntries(ids) })
 		p.selected = nil
 	}
 	if p.clearBtn.Clicked(gtx) {
@@ -589,15 +582,11 @@ func (u *ui) historyUpdate(gtx C) {
 		}
 		if p.clearYes.Clicked(gtx) {
 			p.clearAsked = false
-			p.entries, p.selected, p.diffA, p.diffB = nil, nil, nil, nil
-			src := u.app
-			go func() {
-				if err := src.ClearHistory(); err != nil {
-					u.failed(err)
-				}
-				u.loadRecent()
-			}()
-			u.announce(gtx, u.tr.T("history.cleared"), kit.StateGood)
+			var all []string
+			for _, e := range p.entries {
+				all = append(all, e.id)
+			}
+			u.forget(all, message{key: "history.cleared"}, historySource.ClearHistory)
 		}
 	}
 	if p.diff != nil {
@@ -632,15 +621,8 @@ func (u *ui) entryUpdate(gtx C, e *histEntry) {
 		}
 	}
 	if e.del.Clicked(gtx) {
-		u.forgetEntries([]string{e.id})
-		src, id := u.app, e.id
-		go func() {
-			if err := src.DeleteHistoryEntry(id); err != nil {
-				u.failed(err)
-			}
-			u.loadRecent()
-		}()
-		u.announce(gtx, u.tr.T("history.entryRemoved"), kit.StateGood)
+		id := e.id
+		u.forget([]string{id}, message{key: "history.entryRemoved"}, func(s historySource) error { return s.DeleteHistoryEntry(id) })
 		return
 	}
 	if !e.open {
@@ -680,6 +662,32 @@ func (u *ui) entryUpdate(gtx C, e *histEntry) {
 			}
 		}
 	}
+}
+
+// forget takes entries out of the history: out of the list at once, and in their place
+// again when it is refused, by a server that is away for one. What was done is said once
+// it is.
+func (u *ui) forget(ids []string, done message, do func(historySource) error) {
+	p := &u.history
+	was := slices.Clone(p.entries)
+	u.forgetEntries(ids)
+	gen, src := p.gen, u.app
+	go func() {
+		if err := do(src); err != nil {
+			u.failed(err)
+			u.m.post(func() {
+				if gen != p.gen {
+					return // read again since
+				}
+				p.entries = slices.DeleteFunc(was, func(e *histEntry) bool {
+					return !slices.Contains(ids, e.id) && !slices.Contains(p.entries, e)
+				})
+			})
+		} else {
+			u.m.tell(done, kit.StateGood)
+		}
+		u.loadRecent()
+	}()
 }
 
 // forgetEntries takes entries out of the list at once, as removeMany does.

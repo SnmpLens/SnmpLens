@@ -347,24 +347,64 @@ func (u *ui) refreshCounts() {
 }
 
 // journal runs one of the journal's writes away from the window, then does
-// what follows it: a reload, or the counts read again.
-func (u *ui) journal(write func(eventsSource) error, reload bool) {
-	src := u.app
+// what follows it: a reload, or the counts read again. What was marked at once is
+// given as it was before, for when it is refused.
+func (u *ui) journal(write func(eventsSource) error, reload bool, was ...events.Event) {
+	src, gen := u.app, u.events.gen
 	go func() {
 		err := write(src)
 		u.m.post(func() {
 			if err != nil {
 				u.failed(err)
-				u.events.done = true // what was marked at once was not done
+				u.events.done = true // it may have been done all the same
+				if gen == u.events.gen {
+					u.putBack(was)
+				}
 			}
-			if reload {
+			switch {
+			case u.away(): // it is all read again when the server is back
+				return
+			case reload:
 				u.reloadEvents()
-			} else {
+			default:
 				u.refreshCounts()
 			}
 			u.m.refreshHead()
 		})
 	}()
+}
+
+// putBack shows events as they were: a server that is away cannot be asked what became
+// of them, and one acknowledged on this screen alone would be nobody's to see to. One
+// that was taken out of the list has its place in it again, from the newest.
+func (u *ui) putBack(was []events.Event) {
+	p := &u.events
+	for _, e := range was {
+		i := slices.IndexFunc(p.items, func(o events.Event) bool { return o.Seq <= e.Seq })
+		if i >= 0 && p.items[i].ID == e.ID {
+			p.items[i] = e
+			continue
+		}
+		if i < 0 {
+			i = len(p.items)
+		}
+		p.items = slices.Insert(p.items, i, e)
+		p.total++
+	}
+}
+
+// listed are those of some events the list has, as they are now.
+func (u *ui) listed(ids []string) (was []events.Event) {
+	on := map[string]bool{}
+	for _, id := range ids {
+		on[id] = true
+	}
+	for _, e := range u.events.items {
+		if on[e.ID] {
+			was = append(was, e)
+		}
+	}
+	return was
 }
 
 // ackEvents acknowledges events, marked at once as the store marks them.
@@ -373,6 +413,7 @@ func (u *ui) ackEvents(ids []string) {
 		return
 	}
 	p := &u.events
+	was := u.listed(ids)
 	on := map[string]bool{}
 	for _, id := range ids {
 		on[id] = true
@@ -382,7 +423,7 @@ func (u *ui) ackEvents(ids []string) {
 			p.items[i].Acked = true
 		}
 	}
-	u.journal(func(s eventsSource) error { return s.EventsAck(ids) }, false)
+	u.journal(func(s eventsSource) error { return s.EventsAck(ids) }, false, was...)
 }
 
 // takeEvents has whoever is here see to some events, or nobody when mine is false:
@@ -392,6 +433,7 @@ func (u *ui) takeEvents(ids []string, mine bool) {
 		return
 	}
 	p := &u.events
+	was := u.listed(ids)
 	by, at := "", ""
 	if mine {
 		by, at = u.team.now.Name, time.Now().UTC().Format(time.RFC3339)
@@ -401,7 +443,7 @@ func (u *ui) takeEvents(ids []string, mine bool) {
 			e.TakenBy, e.TakenAt = by, at
 		}
 	}
-	u.journal(func(s eventsSource) error { return s.TakeEvents(ids, mine) }, false)
+	u.journal(func(s eventsSource) error { return s.TakeEvents(ids, mine) }, false, was...)
 }
 
 // deleteEvents removes events from the journal, and from the list at once.
@@ -410,6 +452,7 @@ func (u *ui) deleteEvents(ids []string) {
 		return
 	}
 	p := &u.events
+	was := u.listed(ids)
 	on := map[string]bool{}
 	for _, id := range ids {
 		on[id] = true
@@ -422,7 +465,7 @@ func (u *ui) deleteEvents(ids []string) {
 	}
 	p.items = kept
 	p.total = max(p.total-len(ids), len(kept))
-	u.journal(func(s eventsSource) error { return s.EventsDelete(ids) }, false)
+	u.journal(func(s eventsSource) error { return s.EventsDelete(ids) }, false, was...)
 }
 
 // readEvent reads an "event:new" payload as the renderer reads it.
@@ -714,8 +757,13 @@ func (u *ui) eventsUpdate(gtx C) {
 		}
 		if p.clearYes.Clicked(gtx) {
 			p.clearAsked = false
-			u.journal(func(s eventsSource) error { return s.EventsClear() }, true)
-			u.announce(gtx, u.tr.T("events.cleared"), kit.StateGood)
+			u.journal(func(s eventsSource) error {
+				err := s.EventsClear()
+				if err == nil {
+					u.m.tell(message{key: "events.cleared"}, kit.StateGood)
+				}
+				return err
+			}, true)
 		}
 	}
 	if p.loadMore.Clicked(gtx) {

@@ -1,6 +1,7 @@
 package native
 
 import (
+	"cmp"
 	"fmt"
 	"image"
 	"image/color"
@@ -591,9 +592,9 @@ func (u *ui) activityPage(gtx C) D {
 		case activityWhat:
 			return u.doneWord(d.What)
 		case activityAbout:
-			about := d.About
+			about := u.doneAbout(d)
 			if d.Error != "" {
-				about = strings.TrimPrefix(about+" — "+d.Error, " — ")
+				about = strings.TrimPrefix(about+" — "+cmp.Or(u.refusal(d.Code), d.Error), " — ")
 			}
 			return u.anon.shownText(about)
 		}
@@ -688,4 +689,58 @@ var doneWords = map[string]message{
 	"listener.stop":       {key: "native.server.did.listenerStop"},
 	"identifiers.save":    {key: "native.server.did.identifiersSave"},
 	"target.identifiers":  {key: "native.server.did.targetIdentifiers"},
+}
+
+// changedWords are what an edit of a shared document is of: of which document, or by the
+// first step of the way to it in the settings, whose other fields are settings.
+var changedWords = map[string]message{
+	"snmplens_native_maps":   {key: "native.server.of.maps"},
+	"targets":                {key: "native.server.of.targets"},
+	"targetGroups":           {key: "native.server.of.groups"},
+	"targetGroupAssignments": {key: "native.server.of.groups"},
+	"targetLocations":        {key: "native.server.of.places"},
+	"targetOverrides":        {key: "native.server.of.identifiers"},
+	"credentialProfiles":     {key: "native.server.of.identifiers"},
+	"community":              {key: "native.server.of.identifiers"},
+	"v3":                     {key: "native.server.of.identifiers"},
+	"settings":               {key: "native.server.of.settings"},
+}
+
+// doneAbout is what it was done to. The server writes down the way to each thing changed in
+// a document, "settings: targetLocations/10.0.0.1/site", which is what an audit wants and
+// says nothing to a person: here it is what it is, with the devices it is about.
+func (u *ui) doneAbout(d team.Done) string {
+	doc, ways, ok := strings.Cut(d.About, ": ")
+	if d.What != "change" || !ok {
+		return d.About
+	}
+	if m, ok := changedWords[doc]; ok && doc != "settings" {
+		return u.say(m)
+	}
+	ways, more, _ := strings.Cut(ways, " and ") // so many more
+	var kinds []string
+	of := map[string][]string{}
+	for way := range strings.SplitSeq(ways, ", ") {
+		steps := strings.Split(way, "/")
+		m, ok := changedWords[steps[0]]
+		if !ok {
+			m = changedWords["settings"]
+		}
+		kind := u.say(m)
+		if _, ok := of[kind]; !ok {
+			kinds, of[kind] = append(kinds, kind), nil
+		}
+		if strings.HasPrefix(steps[0], "target") && steps[0] != "targetGroups" && len(steps) > 1 && !slices.Contains(of[kind], steps[1]) {
+			of[kind] = append(of[kind], steps[1])
+		}
+	}
+	for i, kind := range kinds {
+		if len(of[kind]) > 0 {
+			kinds[i] += ": " + strings.Join(of[kind], ", ")
+		}
+	}
+	if more != "" {
+		kinds = append(kinds, "…")
+	}
+	return strings.Join(kinds, ", ")
 }

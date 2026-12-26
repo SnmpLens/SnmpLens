@@ -76,6 +76,12 @@ var Part = database.Part{Name: "accounts", Steps: []database.Step{
 			until_at <time> NOT NULL
 		);
 		CREATE INDEX account_invites_of ON account_invites (account);`},
+	{Name: "the security keys", SQL: `
+		-- What a key is asked by, and what its signatures are looked at with: used is how many it
+		-- has made.
+		ALTER TABLE account_factors ADD COLUMN handle <bytes>;
+		ALTER TABLE account_factors ADD COLUMN public_key <bytes>;
+		CREATE UNIQUE INDEX account_factors_by ON account_factors (handle);`},
 }}
 
 // load reads the accounts, in the order of their names.
@@ -149,13 +155,13 @@ func load(db database.Querier) ([]Account, error) {
 	if err = errors.Join(err, rows.Err()); err != nil {
 		return nil, err
 	}
-	if rows, err = db.Query(`SELECT account, id, kind, name, used, made_at, seen_at FROM account_factors ORDER BY account, made_at, id`); err != nil {
+	if rows, err = db.Query(`SELECT account, id, kind, name, used, handle, public_key, made_at, seen_at FROM account_factors ORDER BY account, made_at, id`); err != nil {
 		return nil, err
 	}
 	for rows.Next() {
 		var name string
 		var f Factor
-		err = errors.Join(err, rows.Scan(&name, &f.ID, &f.Kind, &f.Name, &f.used, database.Time(&f.Made), database.Time(&f.Seen)))
+		err = errors.Join(err, rows.Scan(&name, &f.ID, &f.Kind, &f.Name, &f.used, &f.handle, &f.public, database.Time(&f.Made), database.Time(&f.Seen)))
 		if i, ok := place[name]; ok {
 			list[i].Factors = append(list[i].Factors, f)
 		}

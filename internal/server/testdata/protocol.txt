@@ -66,8 +66,8 @@ call NotifyTestSink(notify.SinkConfig)
 call NotifyTryRules(engine.RuleTrial) engine.TrialOutcome
 call OpenAlerts([string]) [storage.SourceAlerts]
 call Own() accounts.Account
-call OwnCode() team.Ask
-call OwnCodeAdd(string, team.Answer) [string]
+call OwnFactor() team.Ask
+call OwnFactorAdd(string, team.Answer) [string]
 call OwnFactorRemove(string)
 call OwnForget(string)
 call OwnPassword(string, string) team.Welcome
@@ -140,10 +140,12 @@ field accounts.Computer.made time.Time
 field accounts.Computer.name string
 field accounts.Computer.place string
 field accounts.Computer.seen time.Time
+field accounts.Factor.handle is not sent
 field accounts.Factor.id string
 field accounts.Factor.kind string
 field accounts.Factor.made time.Time
 field accounts.Factor.name string
+field accounts.Factor.public is not sent
 field accounts.Factor.seen time.Time
 field accounts.Factor.used is not sent
 field accounts.Lock.failed int
@@ -350,6 +352,9 @@ field events.Filter.untaken bool
 field events.Page.items [events.Event]
 field events.Page.nextCursor int
 field events.Page.total int
+field fido.Answer.data bytes
+field fido.Answer.id bytes
+field fido.Answer.signature bytes
 field ipscan.Host.Addr is not sent
 field ipscan.Host.echoed bool
 field ipscan.Host.ip string
@@ -764,14 +769,19 @@ field team.AgentQuestion.tool string
 field team.Answer.again string
 field team.Answer.called string
 field team.Answer.code string
+field team.Answer.key fido.Answer
 field team.Answer.new string
 field team.Answer.ticket string
+field team.Ask.Shown is not sent
 field team.Ask.address string
 field team.Ask.codes [string]
 field team.Ask.for string
+field team.Ask.keys [bytes]
 field team.Ask.least int
+field team.Ask.question bytes
 field team.Ask.secret string
 field team.Ask.ticket string
+field team.Ask.user bytes
 field team.Ask.why string
 field team.Ask.with [string]
 field team.Curve.at [int]
@@ -838,6 +848,7 @@ field team.Login.code string
 field team.Login.from string
 field team.Login.invite string
 field team.Login.keep bool
+field team.Login.key fido.Answer
 field team.Login.locked bool
 field team.Login.new string
 field team.Login.password string
@@ -857,6 +868,7 @@ field team.ScanNews.found [ipscan.Host]
 field team.ScanNews.total int
 field team.SessionCurves.curves [team.Curve]
 field team.SessionCurves.id string
+field team.Welcome.Shown is not sent
 field team.Welcome.agent bool
 field team.Welcome.computer string
 field team.Welcome.groups [string]

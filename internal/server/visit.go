@@ -19,7 +19,9 @@ type visit struct {
 	s    *Server
 	from string
 	// key is what the computer it is on is known by (team.ComputerOf).
-	key   string
+	key string
+	// shown is the certificate this connection was shown.
+	shown []byte
 	since time.Time
 	leave func()
 
@@ -114,6 +116,10 @@ func problemOf(err error) error {
 		return team.LastAdmin
 	case errors.Is(err, accounts.ErrWrongCode):
 		return team.WrongCode
+	case errors.Is(err, accounts.ErrWrongKey):
+		return team.WrongKey
+	case errors.Is(err, accounts.ErrSameKey):
+		return team.SameKey
 	case errors.Is(err, accounts.ErrNoFactor):
 		return team.NoFactor
 	case errors.Is(err, accounts.ErrNeeded):
@@ -203,7 +209,7 @@ func (v *visit) before(method string, params []json.RawMessage) (func(error), er
 		if err != nil {
 			return nil, problemOf(err)
 		}
-		return nil, &team.Held{Refusal: team.SayAgain, More: team.More{Ask: asksAgain(account, true)}}
+		return nil, &team.Held{Refusal: team.SayAgain, More: team.More{Ask: v.asksAgain(account)}}
 	}
 	if r.did == "" {
 		return nil, err
@@ -361,16 +367,20 @@ func (g *guest) OwnForget(key string) error {
 	return problemOf(g.v.s.book.ForgetComputer(g.v.person().Name, key))
 }
 
-// OwnCode begins to add an application that says codes: what it is given, and the same as an
-// address it reads. Nothing is kept before OwnCodeAdd.
-func (g *guest) OwnCode() (team.Ask, error) {
-	secret := accounts.NewCodeSecret()
-	return team.Ask{For: team.AsksFactor, Secret: secret, Address: accounts.CodeAddress(secret, g.v.s.team.Name(), g.v.person().Name)}, nil
+// OwnFactor begins to add a second factor: what an application that says codes is given, and
+// what a security key is asked. Nothing is kept before OwnFactorAdd.
+func (g *guest) OwnFactor() (*team.Ask, error) {
+	a, err := g.v.s.book.Get(g.v.person().Name)
+	if err != nil {
+		return nil, problemOf(err)
+	}
+	return g.v.s.asksFactor(a, accounts.NewCodeSecret()), nil
 }
 
-// OwnCodeAdd adds it, by a code it says, and gives the codes to write down with the first one.
-func (g *guest) OwnCodeAdd(secret string, a team.Answer) ([]string, error) {
-	codes, err := g.v.s.book.AddCode(g.v.person().Name, secret, a.Code, a.Name)
+// OwnFactorAdd adds it, by a code the application says or by what the key made, and gives the
+// codes to write down with the first one.
+func (g *guest) OwnFactorAdd(secret string, a team.Answer) ([]string, error) {
+	codes, err := g.v.s.adds(g.v.person().Name, secret, a)
 	return codes, problemOf(err)
 }
 

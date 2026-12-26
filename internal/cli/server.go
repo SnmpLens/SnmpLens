@@ -153,9 +153,9 @@ type serverCommand struct {
 	// ask asks whoever types for a secret, which nobody sees: nil when nobody does.
 	ask func(what string) (string, error)
 
-	dir, listen, role, from                                                   string
+	dir, listen, role, from                                                           string
 	demo, purge, remove, write, mibs, agent, off, passwordStdin, apart, light, helped bool
-	given                                                                     map[string]bool
+	given                                                                             map[string]bool
 	// words are what the command is told about.
 	words []string
 }
@@ -868,7 +868,11 @@ func (c *serverCommand) userFactors(book people, name string) error {
 	w := tabwriter.NewWriter(c.out, 0, 0, 2, ' ', 0)
 	fmt.Fprintln(w, "KIND\tNAME\tSINCE\tLAST USED")
 	for _, f := range a.Factors {
-		fmt.Fprintf(w, "%s\t%s\t%s\t%s\n", f.Kind, cmp.Or(f.Name, "-"), f.Made.Local().Format(time.DateTime), f.Seen.Local().Format(time.DateTime))
+		kind := f.Kind
+		if f.Kind == accounts.ByKey {
+			kind = "security key"
+		}
+		fmt.Fprintf(w, "%s\t%s\t%s\t%s\n", kind, cmp.Or(f.Name, "-"), f.Made.Local().Format(time.DateTime), f.Seen.Local().Format(time.DateTime))
 	}
 	if err := w.Flush(); err != nil {
 		return err

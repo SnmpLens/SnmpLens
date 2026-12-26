@@ -1,6 +1,7 @@
 package accounts
 
 import (
+	"bytes"
 	"crypto/hmac"
 	"crypto/rand"
 	"crypto/sha1"
@@ -15,6 +16,7 @@ import (
 	"time"
 
 	"SnmpLens/pkg/database"
+	"SnmpLens/pkg/fido"
 	"SnmpLens/pkg/secrets"
 )
 
@@ -31,18 +33,27 @@ type Factor struct {
 	Name string    `json:"name,omitempty"`
 	Made time.Time `json:"made"`
 	Seen time.Time `json:"seen,omitzero"`
-	// used is the last step a code was taken of, which no code of before is taken after.
+	// used is the last step a code was taken of, which no code of before is taken after, or how
+	// many times a key has signed.
 	used int64
+	// handle is what a key is asked by, and public what its signatures are looked at with.
+	handle, public []byte
 }
 
 // Kinds of factor.
 const (
 	ByCode = "code"
+	ByKey  = "key"
 )
 
 var (
 	// ErrWrongCode is a code that is not the one of now, or that was used already.
 	ErrWrongCode = errors.New("this is not the code of now")
+	// ErrWrongKey is a security key that proves nothing: another one, or something that
+	// stands between.
+	ErrWrongKey = errors.New("the security key does not prove who this is")
+	// ErrSameKey is one that is somebody's already.
+	ErrSameKey = errors.New("this security key is on an account already")
 	// ErrNoFactor is one that is no more.
 	ErrNoFactor = errors.New("this second factor is no more")
 	// ErrNeeded is the last factor of somebody whom the rules ask for one.
@@ -146,6 +157,21 @@ func (b *Book) AddCode(name, secret, code, called string) (recovery []string, er
 	return recovery, err
 }
 
+// AddKey gives a person a security key that was just made for them.
+func (b *Book) AddKey(name string, k fido.Key, called string) (recovery []string, err error) {
+	return b.addFactor(name, Factor{ID: newFactorID(), Kind: ByKey, Name: cut(called, 64), used: int64(k.Count), handle: k.ID, public: k.Public})
+}
+
+// Keys are what the security keys of a are asked by.
+func (a Account) Keys() (list [][]byte) {
+	for _, f := range a.Factors {
+		if f.Kind == ByKey {
+			list = append(list, f.handle)
+		}
+	}
+	return list
+}
+
 func newFactorID() string { return strings.ToLower(rand.Text()[:12]) }
 
 func (b *Book) addFactor(name string, f Factor) (recovery []string, err error) {
@@ -168,9 +194,18 @@ func (b *Book) addFactor(name string, f Factor) (recovery []string, err error) {
 		if n >= maxFactors {
 			return fmt.Errorf("nobody has more than %d second factors", maxFactors)
 		}
+		if f.Kind == ByKey {
+			var same int
+			if err := tx.QueryRow(`SELECT COUNT(*) FROM account_factors WHERE handle = ?`, f.handle).Scan(&same); err != nil {
+				return err
+			}
+			if same > 0 {
+				return ErrSameKey
+			}
+		}
 		now := database.Stamp(b.now())
-		if _, err := tx.Exec(`INSERT INTO account_factors (id, account, kind, name, used, made_at, seen_at) VALUES (?, ?, ?, ?, ?, ?, ?)`,
-			f.ID, a.Name, f.Kind, f.Name, f.used, now, now); err != nil {
+		if _, err := tx.Exec(`INSERT INTO account_factors (id, account, kind, name, used, handle, public_key, made_at, seen_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+			f.ID, a.Name, f.Kind, f.Name, f.used, f.handle, f.public, now, now); err != nil {
 			return err
 		}
 		if n > 0 {
@@ -335,10 +370,33 @@ func (b *Book) proveCode(name, code string) error {
 		return b.changeOne(name, func(tx *database.Tx, a Account) error {
 			// Somebody else may be using the same one at this moment.
 			done, err := tx.Exec(`UPDATE account_factors SET used = ?, seen_at = ? WHERE id = ? AND used < ?`, step, database.Stamp(b.now()), f.ID, step)
-			return onlyOne(done, err)
+			return onlyOne(done, err, ErrWrongCode)
 		})
 	}
 	return ErrWrongCode
+}
+
+// ProveKey looks at what one of somebody's security keys signed: clientData, which names the
+// question it was asked and the connection it was asked on (fido.ClientData).
+func (b *Book) ProveKey(name string, clientData []byte, signed fido.Answer) error {
+	a, err := b.Get(name)
+	if err != nil {
+		return err
+	}
+	for _, f := range a.Factors {
+		if f.Kind != ByKey || !bytes.Equal(f.handle, signed.ID) {
+			continue
+		}
+		count, err := fido.Key{ID: f.handle, Public: f.public, Count: uint32(f.used)}.Signed(clientData, signed)
+		if err != nil {
+			return fmt.Errorf("%w: %w", ErrWrongKey, err)
+		}
+		return b.changeOne(name, func(tx *database.Tx, a Account) error {
+			done, err := tx.Exec(`UPDATE account_factors SET used = ?, seen_at = ? WHERE id = ? AND used = ?`, int64(count), database.Stamp(b.now()), f.ID, f.used)
+			return onlyOne(done, err, ErrWrongKey)
+		})
+	}
+	return ErrWrongKey
 }
 
 func (b *Book) proveRecovery(name, code string) error {
@@ -359,16 +417,17 @@ func (b *Book) proveRecovery(name, code string) error {
 	}
 	return b.changeOne(name, func(tx *database.Tx, a Account) error {
 		done, err := tx.Exec(`DELETE FROM account_recovery WHERE account = ? AND code = ?`, a.Name, kept)
-		return onlyOne(done, err)
+		return onlyOne(done, err, ErrWrongCode)
 	})
 }
 
-func onlyOne(done sql.Result, err error) error {
+// onlyOne is wrong when nothing was changed.
+func onlyOne(done sql.Result, err, wrong error) error {
 	if err != nil {
 		return err
 	}
 	if n, err := done.RowsAffected(); err != nil || n == 0 {
-		return errors.Join(err, ErrWrongCode)
+		return errors.Join(err, wrong)
 	}
 	return nil
 }

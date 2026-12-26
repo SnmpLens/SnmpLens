@@ -3939,7 +3939,9 @@
         "windowLocked": "Dieses Fenster ist gesperrt",
         "sayAgain": "Nicht ausgeführt: Der Server fragt zuerst, wer Sie sind",
         "noFactor": "Diesen zweiten Faktor gibt es nicht mehr",
-        "factorNeeded": "Dieser Server verlangt von Ihnen einen zweiten Faktor: Fügen Sie einen anderen hinzu, bevor Sie diesen entfernen"
+        "factorNeeded": "Dieser Server verlangt von Ihnen einen zweiten Faktor: Fügen Sie einen anderen hinzu, bevor Sie diesen entfernen",
+        "wrongKey": "Dieser Sicherheitsschlüssel beweist nicht, dass Sie es sind",
+        "sameKey": "Dieser Sicherheitsschlüssel gehört bereits zu einem Konto"
       },
       "role": {
         "reader": "Leser",
@@ -4013,11 +4015,29 @@
         "secret": "Geheimnis",
         "called": "Name dieser App, um sie zu erkennen (optional)",
         "codes": "Codes zum Notieren",
-        "kept": "Jeder ersetzt einmal den Code Ihrer App, für den Tag, an dem das Telefon verloren oder kaputt ist. Sie werden nur jetzt gezeigt: Bewahren Sie sie woanders als auf dem Telefon auf.",
-        "keptBox": "Ich habe sie aufbewahrt"
+        "kept": "Jeder ersetzt einmal Ihren zweiten Faktor, für den Tag, an dem das Telefon oder der Schlüssel verloren oder kaputt ist. Sie werden nur jetzt gezeigt: Bewahren Sie sie woanders auf.",
+        "keptBox": "Ich habe sie aufbewahrt",
+        "keyTouch": "Stecken Sie Ihren Sicherheitsschlüssel ein und berühren Sie ihn, wenn er blinkt.",
+        "useKey": "Meinen Sicherheitsschlüssel verwenden",
+        "keyOrCode": "Verwenden Sie Ihren Sicherheitsschlüssel oder geben Sie einen Code ein: den, den Ihre App gerade anzeigt, oder einen, den Sie notiert haben.",
+        "keyOrWritten": "Verwenden Sie Ihren Sicherheitsschlüssel oder geben Sie einen der Codes ein, die Sie notiert haben.",
+        "writtenOnly": "SnmpLens verwendet auf diesem Computer keinen Sicherheitsschlüssel: Geben Sie einen der Codes ein, die Sie notiert haben.",
+        "byApp": "Eine App",
+        "byKey": "Ein Sicherheitsschlüssel",
+        "factorKey": "Ein gesehenes oder erratenes Passwort reicht dann nicht mehr, um als Sie hereinzukommen, und was der Schlüssel signiert, nützt niemandem, der sich als der Server ausgibt. Nötig ist ein FIDO2-Schlüssel, zum Beispiel ein YubiKey. Seine PIN wird nicht verlangt.",
+        "calledKey": "Name dieses Schlüssels, um ihn zu erkennen (optional)"
       },
       "invite": "Code eines Administrators",
-      "somebodyElse": "Als jemand anderes anmelden"
+      "somebodyElse": "Als jemand anderes anmelden",
+      "key": {
+        "none": "Es wurde kein Sicherheitsschlüssel eingesteckt",
+        "shut": "Dieses Konto darf den eingesteckten Sicherheitsschlüssel nicht verwenden: Das System hält ihn verschlossen (udev-Regeln)",
+        "stranger": "Dieser Sicherheitsschlüssel ist keiner von Ihren",
+        "already": "Dieser Sicherheitsschlüssel ist bereits einer von Ihren",
+        "pin": "Dieser Schlüssel tut nichts ohne seine PIN, die SnmpLens nicht verlangt: Verwenden Sie einen anderen oder einen Code",
+        "notTouched": "Der Sicherheitsschlüssel wurde nicht berührt",
+        "failed": "Der Sicherheitsschlüssel hat nicht geantwortet: {error}"
+      }
     },
     "server": {
       "tab": "Server",
@@ -4202,8 +4222,7 @@
       "second": "Zweiter Faktor",
       "secondHint": "Wird bei der Anmeldung mit Ihrem Passwort verlangt: Wer nur eines davon hat, kommt nicht herein.",
       "secondNeeded": "Dieser Server verlangt von Ihnen einen, zusätzlich zum Passwort.",
-      "addCode": "App hinzufügen, die Codes erzeugt",
-      "recoveryLeft": "{count, plural, =0 {Von den notierten Codes ist keiner mehr übrig: Erzeugen Sie neue.} one {# der notierten Codes ist noch übrig, für den Tag, an dem das Telefon nicht da ist.} other {# der notierten Codes sind noch übrig, für den Tag, an dem das Telefon nicht da ist.}}",
+      "recoveryLeft": "{count, plural, =0 {Von den notierten Codes ist keiner mehr übrig: Erzeugen Sie neue.} one {# der notierten Codes ist noch übrig, für den Tag, an dem Ihr zweiter Faktor nicht da ist.} other {# der notierten Codes sind noch übrig, für den Tag, an dem Ihr zweiter Faktor nicht da ist.}}",
       "recoveryNew": "Neue Codes zum Notieren erzeugen",
       "codeApp": "App, die Codes erzeugt",
       "madeAndSeen": "seit {made}, zuletzt verwendet am {seen}",
@@ -4229,7 +4248,7 @@
         "admins": "Die Administratoren",
         "everybody": "Alle",
         "second": "Zweiter Faktor",
-        "secondHint": "Ein Code von einem Telefon oder anderen Gerät, der mit dem Passwort verlangt wird. Das hilft am meisten gegen ein erratenes, gesehenes oder anderswo verwendetes Passwort.",
+        "secondHint": "Ein Code von einem Telefon oder anderen Gerät oder ein Sicherheitsschlüssel, der mit dem Passwort verlangt wird. Das hilft am meisten gegen ein erratenes, gesehenes oder anderswo verwendetes Passwort.",
         "secondOf": "Verlangt von",
         "secondWarn": "Betroffene ohne zweiten Faktor werden sofort abgemeldet, auch Sie, falls Sie dazugehören, und fügen bei der nächsten Anmeldung einen hinzu.",
         "known": "Computer",
@@ -4258,7 +4277,9 @@
         "asTheyWere": "Wie zuvor",
         "nobodys": "Niemand",
         "apply": "Diese Regeln anwenden"
-      }
+      },
+      "addSecond": "Zweiten Faktor hinzufügen",
+      "securityKey": "Sicherheitsschlüssel"
     },
     "taken": {
       "any": "Übernommen oder nicht",

@@ -23,7 +23,7 @@ func (s *Server) enter(raw json.RawMessage, from string, on net.Conn) (remote.Gu
 	if err := json.Unmarshal(raw, &l); err != nil {
 		return remote.Guest{}, errors.New("this does not say who is there")
 	}
-	v := &visit{s: s, from: from, key: team.ComputerOf(on), since: time.Now(), leave: func() {}}
+	v := &visit{s: s, from: from, key: team.ComputerOf(on), shown: certificateOf(on), since: time.Now(), leave: func() {}}
 	name := strings.ToLower(l.User)
 	refuse := func(err error) (remote.Guest, error) {
 		s.record.TurnedAway(Done{Who: shortened(name, maxNameShown), From: from, What: didSignIn, Error: err.Error(), Code: engine.CodeOf(err)})
@@ -36,7 +36,7 @@ func (s *Server) enter(raw json.RawMessage, from string, on net.Conn) (remote.Gu
 		if e, err = s.steps.back(l.Ticket, v.key); err != nil {
 			return remote.Guest{}, refusalOf(err)
 		}
-		name = e.account.Name
+		name, e.shown = e.account.Name, v.shown
 		err = s.goesOn(e, s.answered(e, l.Answer))
 	} else if l.Token != "" {
 		if v.account, v.token, err = s.book.Resume(l.Token, v.key); err == nil {
@@ -246,6 +246,8 @@ func refusalOf(err error) error {
 		return team.BadInvite
 	case errors.Is(err, accounts.ErrWrongCode):
 		return team.WrongCode
+	case errors.Is(err, accounts.ErrWrongKey):
+		return team.WrongKey
 	case errors.Is(err, team.TooMany), errors.Is(err, team.TooLate):
 		return err
 	}

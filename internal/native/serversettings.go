@@ -93,6 +93,8 @@ const serverCommand = "snmplens server"
 // again is the section as it opens, which gives up what it was doing.
 func (f *serverForm) again() {
 	f.join.giveUp()
+	f.join.asked.key.drop()
+	f.mine.asked.key.drop()
 	*f = serverForm{gen: f.gen + 1}
 }
 

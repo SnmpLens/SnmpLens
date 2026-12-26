@@ -221,7 +221,8 @@ person chooses their own computer, and each result says where it left from.
 - **An account taken away is out at once**: who somebody is, is read again at each call.
 - **Both sides show a key.** The window shows the server that of its computer, made by SnmpLens the first time, and what
   stays signed in there is worth nothing without it. An administrator may let in only the computers they gave a code for.
-- **More than a password**, for whoever wants it or whoever is told to: a code from an application of their telephone.
+- **More than a password**, for whoever wants it or whoever is told to: a code from an application of their telephone, or
+  a security key they touch.
 - **Guessing is slowed by address and by name, and ends.** Ten wrong tries in a row lock the account for whoever tries,
   not for its owner on a computer they come from: anybody could otherwise keep a colleague out.
 - **A window left alone locks**, when an administrator says after how long, and Ctrl+L locks it at once.
@@ -462,9 +463,11 @@ missing** is what follows, in the order it is made.
   for the day the telephone is lost, and `snmplens server user factors NAME --remove` on the server itself for the day
   they are lost too. No SMS, which the ANSSI advises against (R8). Asked of somebody who has none, it signs them out,
   and they add it on their way in.
-- [ ] **A security key** (FIDO2: a YubiKey and its like), and on Windows whatever Windows knows, Hello and a telephone
-  included. It is the one that cannot be relayed: what it signs names the certificate the window is connected to, so what
-  a false server is given is refused by the true one (3.2.5).
+- [x] **A security key** (FIDO2 and U2F: a YubiKey and its like), as a second factor. It is the one that cannot be
+  relayed: what it signs names the certificate the window is connected to, so what a false server is given is refused by
+  the true one (3.2.5). It is touched, and its PIN is not asked for: the password is the other factor. On Linux SnmpLens
+  speaks to it over USB; on Windows Windows does, and takes there what else it knows. Read against the examples of
+  WebAuthn (Level 3) and a key made of software; **no real key was tried yet, nor a Windows computer**.
 - [x] **A window that locks** once nobody has touched it for as long as an administrator says, and at once with a key.
   The server stops answering it, whatever the window does, until its owner says again who they are: their password, on
   the computer whose key and token they still have. A window that cannot reach the server locks all the same. The
@@ -477,9 +480,10 @@ missing** is what follows, in the order it is made.
 
 **Left out, and why.** *Certificates from a company's own authority* for the windows: a key each computer makes itself does
 the same with nothing to install, and it can be added for whoever has such an authority. *A key that the computer's TPM
-keeps*: it would hold against somebody who has the whole disk; the key above is made so that it can move there. *Passkeys
-on a Mac*: Apple keeps them for programs it has signed and that are tied to a web site, which SnmpLens is not; a security
-key works there.
+keeps*: it would hold against somebody who has the whole disk; the key above is made so that it can move there. *Security
+keys and passkeys on a Mac*: Apple keeps the way to them for programs tied to a web site, which SnmpLens is not, so a
+Mac takes a code; nor in a Flatpak, which is not shown the devices. *A passkey in place of the password*: it would have
+to ask for the key's PIN or a finger, or whoever finds the key comes in; it can come later.
 
 ## What it costs
 

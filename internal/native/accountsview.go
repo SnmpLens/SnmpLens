@@ -39,8 +39,9 @@ type peopleSource interface {
 	SignInRules() (accounts.Rules, error)
 	SetSignInRules(was, is accounts.Rules) error
 	Prove(a team.Answer) error
-	OwnCode() (team.Ask, error)
-	OwnCodeAdd(secret, code, name string) ([]string, error)
+	OwnFactor() (team.Ask, error)
+	OwnFactorAdd(secret string, a team.Answer) ([]string, error)
+	keySource
 	OwnFactorRemove(id string) error
 	OwnRecovery() ([]string, error)
 	AccountInvite(name string) (team.Invite, error)

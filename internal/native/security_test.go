@@ -1,6 +1,7 @@
 package native
 
 import (
+	"context"
 	"slices"
 	"strings"
 	"testing"
@@ -11,6 +12,7 @@ import (
 	"SnmpLens/internal/accounts"
 	"SnmpLens/internal/app"
 	"SnmpLens/internal/team"
+	"SnmpLens/pkg/fido"
 )
 
 // lockedAt is a window that shows nothing until the person whose it is said who they are.
@@ -284,7 +286,7 @@ func TestTheirOwnSecondFactors(t *testing.T) {
 	s.push(&o.lock)
 	s.frame()
 	s.wants("This window is locked")
-	want := []string{"a code", "add code ABCDEFGH234567AB tablet", "other codes", "remove factor f1", "forget mine k2", "lock"}
+	want := []string{"a factor", "add code ABCDEFGH234567AB tablet", "other codes", "remove factor f1", "forget mine k2", "lock"}
 	if got := s.app.teamAsked(); !slices.Equal(got, want) {
 		t.Errorf("asked %q, not %q", got, want)
 	}
@@ -363,6 +365,115 @@ func TestAnAdministratorSeesWhoIsLockedOut(t *testing.T) {
 	s.push(e.security.forgets["k9"])
 	s.settle("the computer", func() bool { return len(e.was.Computers) == 0 && !e.security.busy })
 	if got := s.app.teamAsked(); !slices.Equal(got, []string{"unlock bob", "forget bob k9"}) {
+		t.Errorf("asked %q", got)
+	}
+}
+
+// A security key is waited for until somebody touches it or gives up, and answers in place of
+// a code; one that did not says why, and a code still does.
+func TestASecurityKeyAnswersAtTheDoor(t *testing.T) {
+	s := newShell(t, 1200)
+	s.size.Y = 1100
+	s.app.last = app.ServerLogin{Address: "nms.example", User: "ana", Keep: true}
+	answers := make(chan error)
+	s.app.key = func(ctx context.Context, ask team.Ask, name string) (*fido.Answer, error) {
+		if name != "ana" {
+			t.Errorf("for %q", name)
+		}
+		select {
+		case <-ctx.Done():
+			return nil, ctx.Err()
+		case err := <-answers:
+			return &fido.Answer{ID: ask.Question}, err
+		}
+	}
+	d := &s.u.team.door
+	k := &d.asked.key
+	asks := func(ticket string, no *team.Refusal, with ...string) {
+		s.app.isAt(atServer(accounts.Reader, lostWith(oneMore(team.Ask{Ticket: ticket, For: team.AsksCode, With: with, Question: []byte("q" + ticket)}, no))))
+		s.frame()
+		s.frame()
+	}
+	asks("1", team.OneMore, accounts.ByKey)
+	s.wants("Use my security key", "Use your security key, or type one of the codes you wrote down.")
+	s.push(&k.touch)
+	s.frame()
+	s.wants("Plug in your security key, and touch it when it blinks.")
+	if d.asked.whole() {
+		t.Error("something else can be answered meanwhile")
+	}
+	s.push(&k.giveUp)
+	s.frame()
+	s.frame()
+	s.wants("Use my security key")
+	s.press(key.NameReturn, 0) // with no code typed
+	s.frame()
+	if k.run == nil {
+		t.Fatal("Enter does not ask the key")
+	}
+	answers <- fido.ErrStranger
+	s.settle("why not", func() bool { return k.failed != nil })
+	s.frame()
+	s.wants("This security key is not one of yours.")
+	s.push(&k.touch)
+	answers <- nil
+	s.settle("the answer", func() bool { return len(s.app.teamAsked()) == 1 })
+	asks("2", team.WrongKey, accounts.ByCode, accounts.ByKey)
+	s.wants("This security key does not prove that it is you.", "Use your security key, or type a code")
+	d.asked.code.SetText("123456")
+	s.frame()
+	s.press(key.NameReturn, 0)
+
+	// On a computer that uses none.
+	s.app.key = nil
+	asks("3", team.OneMore, accounts.ByKey)
+	s.wants("SnmpLens uses no security key on this computer")
+	if strings.Contains(s.drawn(), "Use my security key") {
+		t.Error("a key is offered")
+	}
+	if got := s.app.teamAsked(); !slices.Equal(got, []string{"answer ticket=1 key=q1", "answer ticket=2 code=123456"}) {
+		t.Errorf("asked %q", got)
+	}
+}
+
+// A key is added where an application is, and proves who is there with the password.
+func TestASecurityKeyIsAddedAndAskedAgain(t *testing.T) {
+	s := newMember(t, 1400, accounts.Reader)
+	s.app.people = []accounts.Account{{Name: "ana", Role: accounts.Reader, Recovery: 9, Factors: []accounts.Factor{{ID: "f1", Kind: accounts.ByKey}}}}
+	s.app.key = func(_ context.Context, ask team.Ask, _ string) (*fido.Answer, error) {
+		return &fido.Answer{ID: ask.Question}, nil
+	}
+	s.app.unsure, s.app.with = true, []string{accounts.ByKey}
+	f := s.openServer()
+	s.size.Y = 2200
+	o := &f.mine
+	s.settle("what is theirs", func() bool { return o.read })
+	s.frame()
+	s.wants("Security key", "Add a second factor")
+	s.push(&o.add)
+	ask := &s.u.sure
+	s.settle("the question", func() bool { return ask.open })
+	s.frame()
+	if ask.asked.readyForKey() {
+		t.Error("the key is asked before the password")
+	}
+	ask.asked.now.SetText("it is me")
+	s.frame()
+	s.push(&ask.asked.key.touch)
+	s.settle("what is added", func() bool { return !ask.open && o.asked.ask != nil })
+	s.frame()
+	s.wants("An application", "A security key", "ABCD EFGH 2345 67AB")
+	s.push(&o.asked.key.byKey)
+	s.frame()
+	s.wants("It takes a FIDO2 key", "Name of this key")
+	if strings.Contains(s.drawn(), "ABCD EFGH") {
+		t.Error("the secret of an application is shown")
+	}
+	o.asked.called.SetText("blue one")
+	s.frame()
+	s.push(&o.asked.send)
+	s.settle("it is added", func() bool { return o.asked.ask == nil })
+	if got := s.app.teamAsked(); !slices.Equal(got, []string{"prove key who?", "a factor", "add key which? blue one"}) {
 		t.Errorf("asked %q", got)
 	}
 }

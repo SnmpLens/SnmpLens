@@ -980,6 +980,15 @@ with `SayAgain` unless the person proved who they are in the last ten minutes, a
 which does it again after. Whatever somebody does counts as use through `Theme.Use`, which a component that takes keys
 by itself must call.
 
+**A security key signs the connection as well as the question** (`pkg/fido`, `internal/server/keys.go`). `ClientData`
+holds the certificate of the connection, and each side makes it from what IT saw: the server from what it showed this very
+connection (`shownTo`: the files may be replaced meanwhile), the window from its own TLS (`Ask.Shown`, never sent).
+Taken from the other side, a relay would only have to pass it on. A question is good for one answer, so a wrong one comes
+back with another (`Prove`, `goesOn`), and a signature count that does not go up is a copy. `pkg/fido` speaks CTAP itself
+on Linux (hidraw) and through `webauthn.dll` on Windows; `Supported` is false elsewhere, and the window then asks for a
+code. `fidotest.Key` is a key of software for the tests, and `testdata/webauthn-3.json` the examples of the standard:
+nobody has plugged in a real one yet.
+
 **What one connection has the server hold is bounded** (`internal/remote/guests.go`), whoever it is: before a name is
 said, 4 KB, ten seconds and eight at once from one place; after, the size of a question and of an answer, how many are
 under way (`maxCalls`), what those weigh (`maxAsked`) and what waits to be read (`maxUnread`), past which it is ended.
@@ -1215,6 +1224,7 @@ shell's profile adds, which is where nvm's node and `~/.local/bin` are. A Flatpa
 - `pkg/flatpak/` — whether this process is in a Flatpak sandbox (`/.flatpak-info`, never an environment variable). The updater, `pkg/autostart` and `internal/sysvc` each ask it; see **Releases**.
 - `pkg/datadir/` — where an account's directory is (`Default`), and running a test in one of its own (`ActAsOwner`). It was
   worked out in eight places and guessed in ten others.
+- `pkg/fido/` — security keys (FIDO2, U2F) as a second factor: asking one, and looking at what it signed. See **More than a password**.
 - `pkg/program/` — running a program of the person's for an alert: checked, bounded, stopped whole, its output kept. See **Background mode**.
 - `pkg/portal/` — the XDG desktop portals over D-Bus: the Settings portal's color-scheme, the Background portal, and the FileChooser the native window's dialogs are. See **The Linux desktop**.
 - `pkg/mibindex/` — the MIB Workshop's index: its format, its signature, the sources it reads, and the index this

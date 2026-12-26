@@ -82,6 +82,8 @@ var refusals = map[string]message{
 	team.OneMore.Code:   {key: "native.team.refusal.oneMore"},
 	team.TooLate.Code:   {key: "native.team.refusal.tooLate"},
 	team.WrongCode.Code: {key: "native.team.refusal.wrongCode"},
+	team.WrongKey.Code:  {key: "native.team.refusal.wrongKey"},
+	team.SameKey.Code:   {key: "native.team.refusal.sameKey"},
 	team.NotKnown.Code:  {key: "native.team.refusal.notKnown"},
 	team.BadInvite.Code: {key: "native.team.refusal.badInvite"},
 	team.IsLocked.Code:  {key: "native.team.refusal.windowLocked"},

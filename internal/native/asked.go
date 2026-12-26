@@ -36,6 +36,7 @@ type askedForm struct {
 	// focus has the first field hold the keyboard at the next frame.
 	focus bool
 	qr    qrShown
+	key   keyForm
 }
 
 // asks has the form be about this, as it was when the last answer was not one.
@@ -43,6 +44,7 @@ func (f *askedForm) asks(ask *team.Ask) {
 	if f.ask == ask {
 		return
 	}
+	f.key.drop()
 	if f.ask == nil || ask == nil || f.ask.For != ask.For {
 		*f = askedForm{focus: ask != nil}
 		for _, ed := range []*widget.Editor{&f.now, &f.is, &f.again} {
@@ -54,12 +56,14 @@ func (f *askedForm) asks(ask *team.Ask) {
 		f.code.Submit, f.called.Submit, f.code.MaxLen, f.called.MaxLen = true, true, 32, 64
 	} else if f.ask != nil {
 		f.code.SetText("") // which is good once
+		// The fields were off while a key was waited for, and lost the keyboard.
+		f.focus, f.key.used = f.key.used, false
 	}
 	f.ask, f.tried = ask, false
 }
 
-// needsCode says that a code is asked with the password.
-func (f *askedForm) needsCode() bool { return slices.Contains(f.ask.With, accounts.ByCode) }
+// needsSecond says that a second factor is asked with the password.
+func (f *askedForm) needsSecond() bool { return len(f.ask.With) > 0 }
 
 // fields are those there are to fill.
 func (f *askedForm) fields() []*widget.Editor {
@@ -67,18 +71,26 @@ func (f *askedForm) fields() []*widget.Editor {
 	case team.AsksPassword:
 		return []*widget.Editor{&f.is, &f.again}
 	case team.AsksAgain:
-		if f.needsCode() {
+		if f.needsSecond() {
 			return []*widget.Editor{&f.now, &f.code}
 		}
 		return []*widget.Editor{&f.now}
-	case team.AsksCode, team.AsksFactor:
+	case team.AsksFactor:
+		if f.key.added {
+			return nil
+		}
+		return []*widget.Editor{&f.code}
+	case team.AsksCode:
 		return []*widget.Editor{&f.code}
 	}
 	return nil
 }
 
-// whole says that there is something to answer.
+// whole says that there is something to answer: nothing while a key is waited for.
 func (f *askedForm) whole() bool {
+	if f.key.run != nil {
+		return false
+	}
 	if f.ask.For == team.AsksKept {
 		return f.kept.Value
 	}
@@ -110,25 +122,51 @@ func (u *ui) askedAnswer(gtx C, f *askedForm, name string) (team.Answer, bool) {
 	if f.copyCodes.Clicked(gtx) {
 		u.copyAs(gtx, strings.Join(f.ask.Codes, "\n"), u.tr.T("native.team.asked.codes"))
 	}
+	if f.key.got != nil {
+		a := f.answer()
+		a.Code, a.Key, f.key.got = "", f.key.got, nil
+		return a, true
+	}
+	k := &f.key
+	if k.giveUp.Clicked(gtx) {
+		k.drop()
+		f.focus = true // which a field that is off gave up
+	}
+	if app, key := k.byApp.Clicked(gtx), k.byKey.Clicked(gtx); k.run == nil && (app || key) {
+		k.added, k.failed, f.focus = key, nil, app
+	}
+	touch := k.touch.Clicked(gtx)
 	fields := f.fields()
 	if f.focus && len(fields) > 0 {
 		gtx.Execute(key.FocusCmd{Tag: fields[0]})
 	}
 	f.focus = false
 	enter := submitted(gtx, append(fields, &f.called)...)
-	if !f.send.Clicked(gtx) && !enter || !f.whole() {
+	send := f.send.Clicked(gtx)
+	// Enter with no code typed is for the key, which takes the place of one.
+	if u.takesKey(f.ask) && f.readyForKey() && (touch || (enter || send) && (k.added || f.ask.For != team.AsksFactor && strings.TrimSpace(f.code.Text()) == "")) {
+		u.waitForKey(f, name)
+		return team.Answer{}, false
+	}
+	if !send && !enter || !f.whole() {
 		return team.Answer{}, false
 	}
 	if f.tried = true; f.problem(name).key != "" {
 		return team.Answer{}, false
 	}
+	k.failed = nil
+	return f.answer(), true
+}
+
+// answer is what was filled.
+func (f *askedForm) answer() team.Answer {
 	a := team.Answer{Ticket: f.ask.Ticket}
 	switch f.ask.For {
 	case team.AsksPassword:
 		a.New = f.is.Text()
 	case team.AsksAgain:
 		a.Again = f.now.Text()
-		if f.needsCode() {
+		if f.needsSecond() {
 			a.Code = strings.TrimSpace(f.code.Text())
 		}
 	case team.AsksCode:
@@ -136,7 +174,7 @@ func (u *ui) askedAnswer(gtx C, f *askedForm, name string) (team.Answer, bool) {
 	case team.AsksFactor:
 		a.Code, a.Name = strings.TrimSpace(f.code.Text()), strings.TrimSpace(f.called.Text())
 	}
-	return a, true
+	return a
 }
 
 // askedTitles name what is asked.
@@ -181,9 +219,14 @@ func (u *ui) askedFields(gtx C, f *askedForm, name string, refused error, off bo
 	wrong := ""
 	if p := f.problem(name); f.tried && p.key != "" {
 		wrong = u.say(p)
+	} else if f.key.failed != nil {
+		wrong = sentence(u.keyReason(f.key.failed))
+	} else if f.key.run != nil {
+		// What was wrong with the last answer is over.
 	} else if refused != nil && !team.OneMore.Is(refused) && !team.SayAgain.Is(refused) {
 		wrong = sentence(u.reason(refused))
 	}
+	off = off || f.key.run != nil
 	says := func(text string) layout.Widget { return th.Label(14, th.C.TextLight, text).Wrapped(8).Layout }
 	field := func(label string, ed *widget.Editor) layout.Widget {
 		return func(gtx C) D { return u.labelled(gtx, label, th.Field(ed, "").Off(off).Layout) }
@@ -207,14 +250,35 @@ func (u *ui) askedFields(gtx C, f *askedForm, name string, refused error, off bo
 			why = tr.T("native.team.asked.locked", "user", u.anon.shownSecret(cmpOr(u.team.now.Name, u.team.now.User)))
 		}
 		rows = []layout.Widget{says(why), field(tr.T("native.team.password"), &f.now)}
-		if f.needsCode() {
-			rows = append(rows, code, u.sub(tr.T("native.team.asked.codeHint")))
+		if f.needsSecond() {
+			if rows = append(rows, code, u.sub(u.secondHint(f))); u.takesKey(f.ask) {
+				rows = append(rows, u.keyRow(f, off))
+			}
 		}
 		rows = append(rows, problemRow)
 	case team.AsksCode:
-		rows = []layout.Widget{says(tr.T("native.team.asked.codeHint")), code, problemRow}
+		rows = []layout.Widget{says(u.secondHint(f))}
+		if u.takesKey(f.ask) {
+			rows = append(rows, u.keyRow(f, off))
+		}
+		rows = append(rows, code, problemRow)
 	case team.AsksFactor:
-		rows = []layout.Widget{says(tr.T("native.team.asked.factor")),
+		var which layout.Widget = func(C) D { return D{} }
+		if u.takesKey(f.ask) {
+			which = func(gtx C) D {
+				return kit.Flow(gtx, 10, th.Button(&f.key.byApp, kit.Secondary, tr.T("native.team.asked.byApp")).On(!f.key.added).Off(off).Layout,
+					th.Button(&f.key.byKey, kit.Secondary, tr.T("native.team.asked.byKey")).WithIcon("key-round").On(f.key.added).Off(off).Layout)
+			}
+		}
+		if f.key.added {
+			rows = []layout.Widget{which, says(tr.T("native.team.asked.factorKey")), field(tr.T("native.team.asked.calledKey"), &f.called)}
+			if f.key.run != nil {
+				rows = append(rows, u.keyRow(f, off))
+			}
+			rows = append(rows, problemRow)
+			break
+		}
+		rows = []layout.Widget{which, says(tr.T("native.team.asked.factor")),
 			func(gtx C) D { return u.qrView(gtx, f) },
 			u.sub(tr.T("native.team.asked.secretHint")), u.toCopy(&f.copySecret, inFours(f.ask.Secret)),
 			field(tr.T("native.team.asked.called"), &f.called), code, problemRow}
@@ -226,6 +290,9 @@ func (u *ui) askedFields(gtx C, f *askedForm, name string, refused error, off bo
 }
 
 func (u *ui) askedButton(f *askedForm) kit.ButtonStyle {
+	if f.ask.For == team.AsksFactor && f.key.added {
+		return u.th.Button(&f.send, kit.Primary, u.tr.T("native.team.asked.useKey")).WithIcon("key-round").Off(!f.whole())
+	}
 	return u.th.Button(&f.send, kit.Primary, u.tr.T("native.team.asked.goOn")).Off(!f.whole())
 }
 

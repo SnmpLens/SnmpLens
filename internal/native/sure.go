@@ -50,9 +50,11 @@ func (u *ui) surely(do func() error, then func(error)) {
 }
 
 func (u *ui) sureGivenUp() {
-	if s := u.sure; s.open {
+	if s := &u.sure; s.open {
+		s.asked.key.drop()
+		given := s.given
 		u.sure = sureForm{}
-		s.given()
+		given()
 	}
 }
 
@@ -79,6 +81,9 @@ func (u *ui) updateSure(gtx C) {
 			} else if s.busy = false; err != nil {
 				s.refused = err
 				s.asked.code.SetText("") // it is good once
+				if next := team.AskOf(err); next != nil {
+					s.asked.asks(next)
+				}
 				return
 			}
 			again := u.sure.again

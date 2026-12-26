@@ -3939,7 +3939,9 @@
         "windowLocked": "This window is locked",
         "sayAgain": "Not done: the server asks who you are first",
         "noFactor": "This second factor is not there any more",
-        "factorNeeded": "This server asks you for a second factor: add another one before you take this one away"
+        "factorNeeded": "This server asks you for a second factor: add another one before you take this one away",
+        "wrongKey": "This security key does not prove that it is you",
+        "sameKey": "This security key is on an account already"
       },
       "role": {
         "reader": "reader",
@@ -4013,11 +4015,29 @@
         "secret": "Secret",
         "called": "Name of this application, to tell it from another (optional)",
         "codes": "Codes to write down",
-        "kept": "Each of these replaces the code of your application once, for the day the telephone is lost or broken. They are shown only now: keep them somewhere other than on the telephone.",
-        "keptBox": "I have kept them"
+        "kept": "Each of these replaces your second factor once, for the day the telephone or the key is lost or broken. They are shown only now: keep them somewhere else than with it.",
+        "keptBox": "I have kept them",
+        "keyTouch": "Plug in your security key, and touch it when it blinks.",
+        "useKey": "Use my security key",
+        "keyOrCode": "Use your security key, or type a code: the one your application shows now, or one you wrote down.",
+        "keyOrWritten": "Use your security key, or type one of the codes you wrote down.",
+        "writtenOnly": "SnmpLens uses no security key on this computer: type one of the codes you wrote down.",
+        "byApp": "An application",
+        "byKey": "A security key",
+        "factorKey": "A password that was seen or guessed is then not enough to come in as you, and what the key signs is worth nothing to anybody who would pass for the server. It takes a FIDO2 key, a YubiKey for instance. Its PIN is not asked for.",
+        "calledKey": "Name of this key, to tell it from another (optional)"
       },
       "invite": "Code of an administrator",
-      "somebodyElse": "Sign in as somebody else"
+      "somebodyElse": "Sign in as somebody else",
+      "key": {
+        "none": "No security key was plugged in",
+        "shut": "This account may not use the security key that is plugged in: the system keeps it closed (udev rules)",
+        "stranger": "This security key is not one of yours",
+        "already": "This security key is one of yours already",
+        "pin": "This key does nothing without its PIN, which SnmpLens does not ask for: use another one, or a code",
+        "notTouched": "The security key was not touched",
+        "failed": "The security key did not answer: {error}"
+      }
     },
     "server": {
       "tab": "Server",
@@ -4202,8 +4222,7 @@
       "second": "Second factor",
       "secondHint": "Asked for with your password when you sign in: whoever has the one alone does not come in.",
       "secondNeeded": "This server asks you for one, beside your password.",
-      "addCode": "Add an application that makes codes",
-      "recoveryLeft": "{count, plural, =0 {None of the codes you wrote down is left: make others.} one {# of the codes you wrote down is left, for the day the telephone is not there.} other {# of the codes you wrote down are left, for the day the telephone is not there.}}",
+      "recoveryLeft": "{count, plural, =0 {None of the codes you wrote down is left: make others.} one {# of the codes you wrote down is left, for the day your second factor is not there.} other {# of the codes you wrote down are left, for the day your second factor is not there.}}",
       "recoveryNew": "Make other codes to write down",
       "codeApp": "Application that makes codes",
       "madeAndSeen": "since {made}, last used on {seen}",
@@ -4229,7 +4248,7 @@
         "admins": "The administrators",
         "everybody": "Everybody",
         "second": "Second factor",
-        "secondHint": "A code made by a telephone or another device, asked for with the password. It is what helps most against a password that was guessed, seen or used elsewhere.",
+        "secondHint": "A code made by a telephone or another device, or a security key, asked for with the password. It is what helps most against a password that was guessed, seen or used elsewhere.",
         "secondOf": "Asked of",
         "secondWarn": "Those concerned who have none are signed out at once, you too if you are one of them, and add one the next time they sign in.",
         "known": "Computers",
@@ -4258,7 +4277,9 @@
         "asTheyWere": "As they were",
         "nobodys": "Nobody",
         "apply": "Apply these rules"
-      }
+      },
+      "addSecond": "Add a second factor",
+      "securityKey": "Security key"
     },
     "taken": {
       "any": "Taken or not",

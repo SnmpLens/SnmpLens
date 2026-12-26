@@ -205,15 +205,15 @@ func TestWhoTheyAreIsAskedAgainBeforeWhatMatters(t *testing.T) {
 	}
 	// A second factor of her own, which nobody asks for.
 	var ask team.Ask
-	if err := root.ask("OwnCode", nil, &ask); err != nil || ask.For != team.AsksFactor {
+	if err := root.ask("OwnFactor", nil, &ask); err != nil || ask.For != team.AsksFactor {
 		t.Fatalf("%+v, %v", ask, err)
 	}
 	hers := &phone{t: t, secret: ask.Secret}
 	var codes []string
-	if err := root.ask("OwnCodeAdd", []any{ask.Secret, team.Answer{Code: "000000"}}, &codes); !errors.Is(err, team.WrongCode) {
+	if err := root.ask("OwnFactorAdd", []any{ask.Secret, team.Answer{Code: "000000"}}, &codes); !errors.Is(err, team.WrongCode) {
 		t.Errorf("a wrong code: %v", err)
 	}
-	if err := root.ask("OwnCodeAdd", []any{ask.Secret, team.Answer{Code: hers.says(), Name: "phone"}}, &codes); err != nil || len(codes) != 10 {
+	if err := root.ask("OwnFactorAdd", []any{ask.Secret, team.Answer{Code: hers.says(), Name: "phone"}}, &codes); err != nil || len(codes) != 10 {
 		t.Fatalf("%q, %v", codes, err)
 	}
 	later := func() {

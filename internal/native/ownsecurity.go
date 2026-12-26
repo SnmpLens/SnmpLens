@@ -108,7 +108,7 @@ func (u *ui) updateOwnSecurity(gtx C) {
 	}
 	if o.add.Clicked(gtx) {
 		var ask team.Ask
-		u.mineDo(func(src windowSource) (err error) { ask, err = src.OwnCode(); return err }, func() { o.asked.asks(&ask) })
+		u.mineDo(func(src windowSource) (err error) { ask, err = src.OwnFactor(); return err }, func() { o.asked.asks(&ask) })
 	}
 	if o.codes.Clicked(gtx) {
 		var list []string
@@ -137,7 +137,7 @@ func (u *ui) updateOwnSecurity(gtx C) {
 	default:
 		var list []string
 		secret := o.asked.ask.Secret
-		u.mineDo(func(src windowSource) (err error) { list, err = src.OwnCodeAdd(secret, a.Code, a.Name); return err }, func() {
+		u.mineDo(func(src windowSource) (err error) { list, err = src.OwnFactorAdd(secret, a); return err }, func() {
 			var next *team.Ask
 			if len(list) > 0 {
 				next = &team.Ask{For: team.AsksKept, Codes: list}
@@ -171,7 +171,7 @@ func (u *ui) ownSecurityView(gtx C) D {
 	for _, x := range o.me.Factors {
 		rows = append(rows, u.kept("key-round", u.factorName(x), u.madeAndSeen(x.Made, x.Seen), o.removes[x.ID], off))
 	}
-	buttons := []func(C) D{th.Button(&o.add, kit.Secondary, tr.T("native.server.addCode")).WithIcon("plus").Smaller().Off(off).Layout}
+	buttons := []func(C) D{th.Button(&o.add, kit.Secondary, tr.T("native.server.addSecond")).WithIcon("plus").Smaller().Off(off).Layout}
 	if len(o.me.Factors) > 0 {
 		left := th.C.Muted
 		if o.me.Recovery < 3 {
@@ -227,6 +227,9 @@ func (u *ui) kept(glyph, name, when string, remove *widget.Clickable, off bool) 
 }
 
 func (u *ui) factorName(f accounts.Factor) string {
+	if f.Kind == accounts.ByKey {
+		return cmpOr(f.Name, u.tr.T("native.server.securityKey"))
+	}
 	return cmpOr(f.Name, u.tr.T("native.server.codeApp"))
 }
 

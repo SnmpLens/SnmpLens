@@ -17,6 +17,7 @@ import (
 	"SnmpLens/internal/accounts"
 	"SnmpLens/internal/app"
 	"SnmpLens/internal/team"
+	"SnmpLens/pkg/fido"
 )
 
 // fakeTeam is the server the window works on: none, until a test says which.
@@ -37,6 +38,13 @@ type fakeTeam struct {
 	unsure  bool
 	with    []string
 	touched int
+	// key answers in place of a security key, nil on a computer that uses none.
+	key func(ctx context.Context, ask team.Ask, name string) (*fido.Answer, error)
+}
+
+func (f *fakeTeam) UsesKeys() bool { return f.key != nil }
+func (f *fakeTeam) UseKey(ctx context.Context, ask team.Ask, name string) (*fido.Answer, error) {
+	return f.key(ctx, ask, name)
 }
 
 func (f *fakeTeam) teamSays(did string) error {
@@ -72,6 +80,9 @@ func answered(a team.Answer) string {
 		if x[1] != "" {
 			out = append(out, x[0]+"="+x[1])
 		}
+	}
+	if a.Key != nil {
+		out = append(out, "key="+string(a.Key.ID))
 	}
 	return strings.Join(out, " ")
 }
@@ -120,18 +131,25 @@ func (f *fakeTeam) Prove(a team.Answer) error {
 	f.teamMu.Lock()
 	defer f.teamMu.Unlock()
 	f.unsure = false
-	f.teamDid = append(f.teamDid, "prove "+a.Code)
+	did := "prove " + a.Code
+	if a.Key != nil {
+		did += "key " + string(a.Key.ID)
+	}
+	f.teamDid = append(f.teamDid, did)
 	return nil
 }
-func (f *fakeTeam) OwnCode() (team.Ask, error) {
-	err := f.sure("a code")
-	return team.Ask{For: team.AsksFactor, Secret: "ABCDEFGH234567AB", Address: "otpauth://totp/Paris:ana?secret=ABCDEFGH234567AB&issuer=Paris"}, err
+func (f *fakeTeam) OwnFactor() (team.Ask, error) {
+	err := f.sure("a factor")
+	return team.Ask{For: team.AsksFactor, Question: []byte("which?"), Secret: "ABCDEFGH234567AB", Address: "otpauth://totp/Paris:ana?secret=ABCDEFGH234567AB&issuer=Paris"}, err
 }
-func (f *fakeTeam) OwnCodeAdd(secret, code, name string) ([]string, error) {
-	if code != "123456" {
+func (f *fakeTeam) OwnFactorAdd(secret string, a team.Answer) ([]string, error) {
+	if a.Key != nil {
+		return nil, f.sure("add key " + string(a.Key.ID) + " " + a.Name)
+	}
+	if a.Code != "123456" {
 		return nil, team.WrongCode
 	}
-	return []string{"aaaa-bbbb-cccc", "dddd-eeee-ffff"}, f.sure("add code " + secret + " " + name)
+	return []string{"aaaa-bbbb-cccc", "dddd-eeee-ffff"}, f.sure("add code " + secret + " " + a.Name)
 }
 func (f *fakeTeam) OwnFactorRemove(id string) error { return f.sure("remove factor " + id) }
 func (f *fakeTeam) OwnRecovery() ([]string, error) {
@@ -148,7 +166,7 @@ func (f *fakeTeam) sure(did string) error {
 	unsure, with := f.unsure, f.with
 	f.teamMu.Unlock()
 	if unsure {
-		return &team.Held{Refusal: team.SayAgain, More: team.More{Ask: &team.Ask{For: team.AsksAgain, With: with}}}
+		return &team.Held{Refusal: team.SayAgain, More: team.More{Ask: &team.Ask{For: team.AsksAgain, With: with, Question: []byte("who?")}}}
 	}
 	return f.teamSays(did)
 }

@@ -1,13 +1,13 @@
 package server
 
 import (
-	"errors"
 	"maps"
 	"sync"
 	"time"
 
 	"SnmpLens/internal/accounts"
 	"SnmpLens/internal/team"
+	"SnmpLens/pkg/fido"
 )
 
 // presence is how sure the server is that who is at a window is whose window it is. It is
@@ -20,6 +20,8 @@ type presence struct {
 	touched, proved time.Time
 	// locked says that they locked it, or left it alone for too long.
 	locked bool
+	// question is what a security key was last asked to sign, good for one answer.
+	question []byte
 }
 
 // sureFor is how long somebody who proved who they are does what matters without being asked
@@ -69,6 +71,22 @@ func (p *presence) sure(now time.Time) bool {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	return !p.proved.IsZero() && now.Sub(p.proved) < sureFor
+}
+
+// asks draws what a security key is asked to sign, and asked gives it once.
+func (p *presence) asks() []byte {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.question = newQuestion()
+	return p.question
+}
+
+func (p *presence) asked() []byte {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	q := p.question
+	p.question = nil
+	return q
 }
 
 // presences are those of the computers that are signed in, by their token.
@@ -126,12 +144,20 @@ func (g *guest) Touched() (int, error) {
 }
 
 // Prove is whoever is here saying again who they are, before what matters: their password, and
-// a code when they have something that says one.
+// a second factor when they have one. One who got it wrong is asked again.
 func (g *guest) Prove(a team.Answer) error {
 	v := g.v
-	account, err := v.s.again(v.person().Name, a, v.from, v.key, true)
+	var signed []byte
+	if q := v.presence().asked(); q != nil {
+		signed = fido.ClientData(fido.Signing, q, v.shown)
+	}
+	account, err := v.s.again(v.person().Name, a, signed, v.from, v.key, true)
 	if err != nil {
 		v.s.wrong(v.person().Name, v.from, err)
+		no, ok := refusalOf(err).(*team.Refusal)
+		if is, err := v.s.book.Get(v.person().Name); ok && err == nil {
+			return &team.Held{Refusal: no, More: team.More{Ask: v.asksAgain(is)}}
+		}
 		return refusalOf(err)
 	}
 	if err := v.s.book.Proved(account, v.key); err != nil {
@@ -142,23 +168,32 @@ func (g *guest) Prove(a team.Answer) error {
 }
 
 // again looks at what somebody who is signed in gives once more, all of it or the password
-// alone.
-func (s *Server) again(name string, a team.Answer, from, key string, all bool) (accounts.Account, error) {
+// alone. signed is what their security key was to sign, nil for nothing.
+func (s *Server) again(name string, a team.Answer, signed []byte, from, key string, all bool) (accounts.Account, error) {
 	account, _, err := s.looks(name, a.Again, from, key)
 	if err != nil || !all || len(account.Factors) == 0 {
 		return account, err
 	}
-	return account, s.looksAtCode(name, a.Code, from, key)
+	return account, s.looksAtFactor(name, a, signed, from, key)
 }
 
-// looksAtCode is whether a code is one of theirs, which counts for a try as a password does.
-func (s *Server) looksAtCode(name, code, from, key string) error {
+// looksAtFactor is whether a code is one of theirs, or signed what a security key of theirs
+// signed, which counts for a try as a password does.
+func (s *Server) looksAtFactor(name string, a team.Answer, signed []byte, from, key string) error {
 	try, err := s.book.Try(name, key)
 	if err != nil {
 		return err
 	}
-	spent, err := s.book.ProveCode(name, code)
-	if errors.Is(err, accounts.ErrWrongCode) {
+	spent := false
+	switch {
+	case a.Key == nil:
+		spent, err = s.book.ProveCode(name, a.Code)
+	case signed == nil:
+		err = accounts.ErrWrongKey
+	default:
+		err = s.book.ProveKey(name, signed, *a.Key)
+	}
+	if wrongFactor(err) {
 		if try.Locks {
 			s.locks(name, from)
 		}
@@ -173,18 +208,13 @@ func (s *Server) looksAtCode(name, code, from, key string) error {
 	return err
 }
 
-// asksAgain is what is asked of somebody who is signed in already, all of it or the password
-// alone.
-func asksAgain(a accounts.Account, all bool) *team.Ask {
-	ask := &team.Ask{For: team.AsksAgain}
-	if all {
-		ask.With = kindsOf(a)
-	}
-	return ask
+// asksAgain is all that is asked of somebody who is here already, to be sure that it is them.
+func (v *visit) asksAgain(a accounts.Account) *team.Ask {
+	return v.s.asksKey(&team.Ask{For: team.AsksAgain, With: kindsOf(a)}, a, v.presence().asks())
 }
 
 func kindsOf(a accounts.Account) (kinds []string) {
-	for _, kind := range []string{accounts.ByCode} {
+	for _, kind := range []string{accounts.ByCode, accounts.ByKey} {
 		if a.Has(kind) {
 			kinds = append(kinds, kind)
 		}

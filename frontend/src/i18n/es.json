@@ -3939,7 +3939,9 @@
         "windowLocked": "Esta ventana está bloqueada",
         "sayAgain": "No se ha hecho: el servidor pregunta antes quién es usted",
         "noFactor": "Este segundo factor ya no existe",
-        "factorNeeded": "Este servidor le pide un segundo factor: añada otro antes de quitar este"
+        "factorNeeded": "Este servidor le pide un segundo factor: añada otro antes de quitar este",
+        "wrongKey": "Esta llave de seguridad no demuestra que sea usted",
+        "sameKey": "Esta llave de seguridad ya está en una cuenta"
       },
       "role": {
         "reader": "lector",
@@ -4013,11 +4015,29 @@
         "secret": "Secreto",
         "called": "Nombre de esta aplicación, para reconocerla (opcional)",
         "codes": "Códigos para anotar",
-        "kept": "Cada uno sustituye una vez al código de su aplicación, para el día en que el teléfono se pierda o se rompa. Solo se muestran ahora: guárdelos en otro sitio que no sea el teléfono.",
-        "keptBox": "Los he guardado"
+        "kept": "Cada uno sustituye una vez a su segundo factor, para el día en que el teléfono o la llave se pierda o se rompa. Solo se muestran ahora: guárdelos en otro sitio.",
+        "keptBox": "Los he guardado",
+        "keyTouch": "Conecte su llave de seguridad y tóquela cuando parpadee.",
+        "useKey": "Usar mi llave de seguridad",
+        "keyOrCode": "Use su llave de seguridad, o escriba un código: el que muestra ahora su aplicación, o uno de los que anotó.",
+        "keyOrWritten": "Use su llave de seguridad, o escriba uno de los códigos que anotó.",
+        "writtenOnly": "SnmpLens no usa llaves de seguridad en este ordenador: escriba uno de los códigos que anotó.",
+        "byApp": "Una aplicación",
+        "byKey": "Una llave de seguridad",
+        "factorKey": "Una contraseña vista o adivinada ya no basta entonces para entrar en su lugar, y lo que firma la llave no le sirve a quien se haga pasar por el servidor. Hace falta una llave FIDO2, por ejemplo una YubiKey. No se pide su PIN.",
+        "calledKey": "Nombre de esta llave, para reconocerla (opcional)"
       },
       "invite": "Código de un administrador",
-      "somebodyElse": "Iniciar sesión como otra persona"
+      "somebodyElse": "Iniciar sesión como otra persona",
+      "key": {
+        "none": "No se conectó ninguna llave de seguridad",
+        "shut": "Esta cuenta no puede usar la llave de seguridad conectada: el sistema la mantiene cerrada (reglas udev)",
+        "stranger": "Esta llave de seguridad no es una de las suyas",
+        "already": "Esta llave de seguridad ya es una de las suyas",
+        "pin": "Esta llave no hace nada sin su PIN, que SnmpLens no pide: use otra, o un código",
+        "notTouched": "No se tocó la llave de seguridad",
+        "failed": "La llave de seguridad no respondió: {error}"
+      }
     },
     "server": {
       "tab": "Servidor",
@@ -4202,8 +4222,7 @@
       "second": "Segundo factor",
       "secondHint": "Se pide con su contraseña al iniciar sesión: quien solo tiene una de las dos cosas no entra.",
       "secondNeeded": "Este servidor le pide uno, además de su contraseña.",
-      "addCode": "Añadir una aplicación que genera códigos",
-      "recoveryLeft": "{count, plural, =0 {No queda ninguno de los códigos que anotó: genere otros.} one {Queda # de los códigos que anotó, para el día en que no tenga el teléfono.} other {Quedan # de los códigos que anotó, para el día en que no tenga el teléfono.}}",
+      "recoveryLeft": "{count, plural, =0 {No queda ninguno de los códigos que anotó: genere otros.} one {Queda # de los códigos que anotó, para el día en que no tenga su segundo factor.} other {Quedan # de los códigos que anotó, para el día en que no tenga su segundo factor.}}",
       "recoveryNew": "Generar otros códigos para anotar",
       "codeApp": "Aplicación que genera códigos",
       "madeAndSeen": "desde el {made}, usado por última vez el {seen}",
@@ -4229,7 +4248,7 @@
         "admins": "Los administradores",
         "everybody": "Todos",
         "second": "Segundo factor",
-        "secondHint": "Un código generado por un teléfono u otro dispositivo, que se pide con la contraseña. Es lo que más protege de una contraseña adivinada, vista o usada en otro sitio.",
+        "secondHint": "Un código generado por un teléfono u otro dispositivo, o una llave de seguridad, que se pide con la contraseña. Es lo que más protege de una contraseña adivinada, vista o usada en otro sitio.",
         "secondOf": "Se pide a",
         "secondWarn": "A los afectados que no tienen ninguno se les cierra la sesión al instante, también a usted si es uno de ellos, y añaden uno la próxima vez que entren.",
         "known": "Equipos",
@@ -4258,7 +4277,9 @@
         "asTheyWere": "Como estaban",
         "nobodys": "Nadie",
         "apply": "Aplicar estas reglas"
-      }
+      },
+      "addSecond": "Añadir un segundo factor",
+      "securityKey": "Llave de seguridad"
     },
     "taken": {
       "any": "Atendidos o no",

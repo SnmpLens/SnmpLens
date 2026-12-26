@@ -138,8 +138,8 @@ func Start(o Options) (_ *Server, err error) {
 	s.team.Held = s.held
 	s.team.Shares(s.library)
 	s.working.Go(func() {
-		err := s.windows.Serve(tls.NewListener(s.socket, team.Asks(&tls.Config{
-			MinVersion: tls.VersionTLS13, NextProtos: []string{team.Protocol}, GetCertificate: s.shown.get,
+		err := s.windows.Serve(tls.NewListener(showing{s.socket}, team.Asks(&tls.Config{
+			MinVersion: tls.VersionTLS13, NextProtos: []string{team.Protocol}, GetCertificate: s.shows,
 		})))
 		if err != nil {
 			log.Printf("server: %v", err)

@@ -3939,7 +3939,9 @@
         "windowLocked": "Cette fenêtre est verrouillée",
         "sayAgain": "Pas fait : le serveur demande d’abord qui vous êtes",
         "noFactor": "Ce second facteur n’existe plus",
-        "factorNeeded": "Ce serveur vous demande un second facteur : ajoutez-en un autre avant de retirer celui-ci"
+        "factorNeeded": "Ce serveur vous demande un second facteur : ajoutez-en un autre avant de retirer celui-ci",
+        "wrongKey": "Cette clé de sécurité ne prouve pas que c’est vous",
+        "sameKey": "Cette clé de sécurité est déjà sur un compte"
       },
       "role": {
         "reader": "lecteur",
@@ -4013,11 +4015,29 @@
         "secret": "Secret",
         "called": "Nom de cette application, pour la reconnaître (facultatif)",
         "codes": "Codes à noter",
-        "kept": "Chacun remplace une fois le code de votre application, pour le jour où le téléphone est perdu ou cassé. Ils ne sont montrés que maintenant : gardez-les ailleurs que sur le téléphone.",
-        "keptBox": "Je les ai gardés"
+        "kept": "Chacun remplace une fois votre second facteur, pour le jour où le téléphone ou la clé est perdu ou cassé. Ils ne sont montrés que maintenant : gardez-les ailleurs qu’avec lui.",
+        "keptBox": "Je les ai gardés",
+        "keyTouch": "Branchez votre clé de sécurité, et touchez-la quand elle clignote.",
+        "useKey": "Utiliser ma clé de sécurité",
+        "keyOrCode": "Utilisez votre clé de sécurité, ou tapez un code : celui que votre application affiche maintenant, ou l’un de ceux que vous avez notés.",
+        "keyOrWritten": "Utilisez votre clé de sécurité, ou tapez l’un des codes que vous avez notés.",
+        "writtenOnly": "SnmpLens n’utilise pas de clé de sécurité sur cet ordinateur : tapez l’un des codes que vous avez notés.",
+        "byApp": "Une application",
+        "byKey": "Une clé de sécurité",
+        "factorKey": "Un mot de passe vu ou deviné ne suffit alors plus pour entrer à votre place, et ce que la clé signe ne vaut rien pour qui se ferait passer pour le serveur. Il faut une clé FIDO2, une YubiKey par exemple. Son code PIN n’est pas demandé.",
+        "calledKey": "Nom de cette clé, pour la reconnaître (facultatif)"
       },
       "invite": "Code d’un administrateur",
-      "somebodyElse": "Se connecter sous un autre nom"
+      "somebodyElse": "Se connecter sous un autre nom",
+      "key": {
+        "none": "Aucune clé de sécurité n’a été branchée",
+        "shut": "Ce compte ne peut pas utiliser la clé de sécurité branchée : le système la garde fermée (règles udev)",
+        "stranger": "Cette clé de sécurité n’est pas l’une des vôtres",
+        "already": "Cette clé de sécurité est déjà l’une des vôtres",
+        "pin": "Cette clé ne fait rien sans son code PIN, que SnmpLens ne demande pas : utilisez-en une autre, ou un code",
+        "notTouched": "La clé de sécurité n’a pas été touchée",
+        "failed": "La clé de sécurité n’a pas répondu : {error}"
+      }
     },
     "server": {
       "tab": "Serveur",
@@ -4202,8 +4222,7 @@
       "second": "Second facteur",
       "secondHint": "Demandé avec votre mot de passe à la connexion : qui n’a que l’un des deux n’entre pas.",
       "secondNeeded": "Ce serveur vous en demande un, en plus de votre mot de passe.",
-      "addCode": "Ajouter une application qui fait des codes",
-      "recoveryLeft": "{count, plural, =0 {Il ne reste aucun des codes que vous avez notés : faites-en d’autres.} one {Il reste # des codes que vous avez notés, pour le jour où le téléphone n’est pas là.} other {Il reste # des codes que vous avez notés, pour le jour où le téléphone n’est pas là.}}",
+      "recoveryLeft": "{count, plural, =0 {Il ne reste aucun des codes que vous avez notés : faites-en d’autres.} one {Il reste # des codes que vous avez notés, pour le jour où votre second facteur n’est pas là.} other {Il reste # des codes que vous avez notés, pour le jour où votre second facteur n’est pas là.}}",
       "recoveryNew": "Faire d’autres codes à noter",
       "codeApp": "Application qui fait des codes",
       "madeAndSeen": "depuis le {made}, utilisé la dernière fois le {seen}",
@@ -4229,7 +4248,7 @@
         "admins": "Les administrateurs",
         "everybody": "Tout le monde",
         "second": "Second facteur",
-        "secondHint": "Un code fait par un téléphone ou un autre appareil, demandé avec le mot de passe. C’est ce qui protège le mieux d’un mot de passe deviné, vu ou utilisé ailleurs.",
+        "secondHint": "Un code fait par un téléphone ou un autre appareil, ou une clé de sécurité, demandé avec le mot de passe. C’est ce qui protège le mieux d’un mot de passe deviné, vu ou utilisé ailleurs.",
         "secondOf": "Demandé à",
         "secondWarn": "Ceux qui sont concernés et n’en ont pas sont déconnectés aussitôt, vous aussi si vous en êtes, et en ajoutent un à leur prochaine connexion.",
         "known": "Ordinateurs",
@@ -4258,7 +4277,9 @@
         "asTheyWere": "Comme avant",
         "nobodys": "Personne",
         "apply": "Appliquer ces règles"
-      }
+      },
+      "addSecond": "Ajouter un second facteur",
+      "securityKey": "Clé de sécurité"
     },
     "taken": {
       "any": "Pris en charge ou non",

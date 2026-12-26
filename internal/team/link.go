@@ -275,6 +275,10 @@ func (s Server) Come(ctx context.Context, version string, onEvent func(string, [
 	}
 	stop := context.AfterFunc(ctx, func() { conn.Close() })
 	defer stop()
+	var shown []byte
+	if t, ok := conn.(*tls.Conn); ok {
+		shown = t.ConnectionState().PeerCertificates[0].Raw
+	}
 	words := func(code, text string, more json.RawMessage) error {
 		if say != nil {
 			if w := say(code); w != "" {
@@ -284,6 +288,9 @@ func (s Server) Come(ctx context.Context, version string, onEvent func(string, [
 		no := &Refusal{Code: code, Text: text}
 		var m More
 		if more != nil && json.Unmarshal(more, &m) == nil {
+			if m.Ask != nil {
+				m.Ask.Shown = shown
+			}
 			return &Held{no, m}
 		}
 		return no
@@ -302,6 +309,7 @@ func (s Server) Come(ctx context.Context, version string, onEvent func(string, [
 		c.Close()
 		return nil, w, &VersionError{Server: c.Hello().Version, Window: version, Newer: w.Team > Number}
 	}
+	w.Shown = shown
 	c.Beat(Beat)
 	return c, w, nil
 }

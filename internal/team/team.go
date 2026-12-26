@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"SnmpLens/internal/accounts"
+	"SnmpLens/pkg/fido"
 )
 
 // Number is that of what the two sides say to each other: a window and a server
@@ -53,6 +54,8 @@ type Answer struct {
 	// application when it is added.
 	Code string `json:"code,omitempty"`
 	Name string `json:"called,omitempty"`
+	// Key is what a security key signed, or made when it is one that is added.
+	Key *fido.Answer `json:"key,omitempty"`
 }
 
 // Ask is what is asked of somebody whose password was right, before they come in.
@@ -64,13 +67,21 @@ type Ask struct {
 	// Least how many characters it has at least.
 	Why   string `json:"why,omitempty"`
 	Least int    `json:"least,omitempty"`
-	// With are the kinds of second factor they have (accounts.ByCode).
+	// With are the kinds of second factor they have (accounts.ByCode, accounts.ByKey).
 	With []string `json:"with,omitempty"`
 	// Secret is what an application that is added says its codes by, Address the same as one
 	// reads it, and Codes those to write down.
 	Secret  string   `json:"secret,omitempty"`
 	Address string   `json:"address,omitempty"`
 	Codes   []string `json:"codes,omitempty"`
+	// Question is what a security key signs, Keys what those they have are asked by, and User
+	// who one that is added is told that it is for.
+	Question []byte   `json:"question,omitempty"`
+	Keys     [][]byte `json:"keys,omitempty"`
+	User     []byte   `json:"user,omitempty"`
+	// Shown is the certificate of the connection it was asked on: what the window saw, and
+	// nothing the other side says.
+	Shown []byte `json:"-"`
 }
 
 // Invite is a code that lets one more computer in, until then.
@@ -81,10 +92,10 @@ type Invite struct {
 
 // What an Ask is for.
 const (
-	AsksAgain    = "again"    // the password once more, and a code when there is something in With
-	AsksCode     = "code"     // of their second factor
+	AsksAgain    = "again"    // the password once more, and a second factor when there is something in With
+	AsksCode     = "code"     // their second factor
 	AsksPassword = "password" // a new one
-	AsksFactor   = "factor"   // a second factor to add, by a code it says
+	AsksFactor   = "factor"   // a second factor to add, by a code it says or by touching it
 	AsksKept     = "kept"     // that the codes were written down
 )
 
@@ -110,6 +121,8 @@ type Welcome struct {
 	// Token brings this window back without the password, until Until.
 	Token string    `json:"token,omitempty"`
 	Until time.Time `json:"until,omitzero"`
+	// Shown is the certificate the server showed, as the window saw it.
+	Shown []byte `json:"-"`
 }
 
 // Person is somebody who came in, and what they may do.
@@ -167,6 +180,8 @@ var (
 	OneMore   = &Refusal{"oneMore", "there is more to answer before coming in"}
 	TooLate   = &Refusal{"tooLate", "it took too long to answer: begin again with the name and the password"}
 	WrongCode = &Refusal{"wrongCode", accounts.ErrWrongCode.Error()}
+	WrongKey  = &Refusal{"wrongKey", accounts.ErrWrongKey.Error()}
+	SameKey   = &Refusal{"sameKey", accounts.ErrSameKey.Error()}
 	NotKnown  = &Refusal{"notKnown", accounts.ErrNotKnown.Error()}
 	BadInvite = &Refusal{"badInvite", accounts.ErrBadInvite.Error()}
 	IsLocked  = &Refusal{"windowLocked", "this window is locked"}

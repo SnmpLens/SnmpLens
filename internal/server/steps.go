@@ -9,6 +9,7 @@ import (
 	"SnmpLens/internal/accounts"
 	"SnmpLens/internal/engine"
 	"SnmpLens/internal/team"
+	"SnmpLens/pkg/fido"
 )
 
 // entering is somebody whose password was right, and of whom more is asked before they come
@@ -26,14 +27,18 @@ type entering struct {
 	invite string
 
 	// What is left to answer, in this order. again is the password of a window that is locked;
-	// code one that their second factor says; due why they choose another password
+	// code their second factor; due why they choose another password
 	// (accounts.Account.Due), "" when they need not; secret what a second factor they have to
 	// add says its codes by; recovery the codes they are to write down.
 	again, code bool
 	due, secret string
 	recovery    []string
-	// asked is which of them was asked last (team.Ask.For).
-	asked string
+	// asked is which of them was asked last (team.Ask.For), and question what a security key
+	// was given to sign with it.
+	asked    string
+	question []byte
+	// shown is the certificate of the connection they are on.
+	shown []byte
 
 	until time.Time
 	// answers is how many were given already.
@@ -104,16 +109,16 @@ func (s *steps) back(ticket, key string) (*entering, error) {
 func (e *entering) asks(s *Server, r accounts.Rules) *team.Ask {
 	switch {
 	case e.again:
-		return asksAgain(e.account, false)
+		return &team.Ask{For: team.AsksAgain}
 	case e.code:
-		return &team.Ask{For: team.AsksCode, With: kindsOf(e.account)}
+		return s.asksKey(&team.Ask{For: team.AsksCode, With: kindsOf(e.account)}, e.account, newQuestion())
 	case e.due != "":
 		return &team.Ask{For: team.AsksPassword, Why: e.due, Least: r.Length}
 	case e.token == nil && e.account.Lacks(r):
 		if e.secret == "" {
 			e.secret = accounts.NewCodeSecret()
 		}
-		return &team.Ask{For: team.AsksFactor, Secret: e.secret, Address: accounts.CodeAddress(e.secret, s.team.Name(), e.account.Name)}
+		return s.asksFactor(e.account, e.secret)
 	case e.recovery != nil:
 		return &team.Ask{For: team.AsksKept, Codes: e.recovery}
 	}
@@ -125,12 +130,12 @@ func (s *Server) answered(e *entering, a team.Answer) error {
 	name, from, key := e.account.Name, e.computer.Place, e.computer.Key
 	switch e.asked {
 	case team.AsksAgain:
-		if _, err := s.again(name, a, from, key, false); err != nil {
+		if _, err := s.again(name, a, nil, from, key, false); err != nil {
 			return err
 		}
 		e.again = false
 	case team.AsksCode:
-		if err := s.looksAtCode(name, a.Code, from, key); err != nil {
+		if err := s.looksAtFactor(name, a, fido.ClientData(fido.Signing, e.question, e.shown), from, key); err != nil {
 			return err
 		}
 		e.code = false
@@ -142,7 +147,7 @@ func (s *Server) answered(e *entering, a team.Answer) error {
 		e.account, e.due = now, ""
 		s.record.Add(Done{Who: name, From: from, What: didOwnPassword})
 	case team.AsksFactor:
-		codes, err := s.book.AddCode(name, e.secret, a.Code, a.Name)
+		codes, err := s.adds(name, e.secret, a)
 		if err != nil {
 			return err
 		}
@@ -163,12 +168,11 @@ func (s *Server) goesOn(e *entering, wrong error) error {
 	case wrong == nil:
 	case errors.As(wrong, &weak):
 		no = &team.Refusal{Code: weak.Code, Text: weak.Error()}
-	case errors.Is(wrong, accounts.ErrWrongCode), errors.Is(wrong, accounts.ErrRefused) && e.again:
+	case errors.Is(wrong, accounts.ErrSameKey):
+		no = team.SameKey
+	case wrongFactor(wrong), errors.Is(wrong, accounts.ErrRefused) && e.again:
 		s.wrong(e.account.Name, e.computer.Place, wrong)
-		no = team.WrongCode
-		if e.again {
-			no = team.Refused
-		}
+		no = refusalOf(wrong).(*team.Refusal)
 	default:
 		return wrong
 	}
@@ -186,13 +190,19 @@ func (s *Server) goesOn(e *entering, wrong error) error {
 	if ask == nil {
 		return wrong
 	}
-	e.asked, ask.Ticket = ask.For, s.steps.wait(e)
+	e.asked, e.question = ask.For, ask.Question
+	ask.Ticket = s.steps.wait(e)
 	return &team.Held{Refusal: no, More: team.More{Ask: ask}}
+}
+
+// wrongFactor says that a second factor was given, and is not theirs.
+func wrongFactor(err error) bool {
+	return errors.Is(err, accounts.ErrWrongCode) || errors.Is(err, accounts.ErrWrongKey)
 }
 
 // wrong writes down that somebody got wrong what they were asked for.
 func (s *Server) wrong(name, from string, err error) {
-	if errors.Is(err, accounts.ErrRefused) || errors.Is(err, accounts.ErrWrongCode) {
+	if errors.Is(err, accounts.ErrRefused) || wrongFactor(err) {
 		s.record.TurnedAway(Done{Who: name, From: from, What: didSignIn, Error: err.Error(), Code: engine.CodeOf(refusalOf(err))})
 	}
 }

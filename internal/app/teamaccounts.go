@@ -8,6 +8,8 @@ import (
 	"SnmpLens/internal/accounts"
 	"SnmpLens/internal/team"
 	"SnmpLens/pkg/events"
+	"SnmpLens/pkg/fido"
+	"SnmpLens/pkg/flatpak"
 )
 
 // What a window asks its server of the people who come to it: an administrator's of
@@ -95,16 +97,47 @@ func (l *Lifecycle) OwnForget(key string) error { return l.askTeam("OwnForget", 
 // matters (team.SayAgain).
 func (l *Lifecycle) Prove(a team.Answer) error { return l.askTeam("Prove", []any{a}) }
 
-// OwnCode is what an application that says codes is given, and OwnCodeAdd adds it by one it
-// says: with the first come the codes to write down.
-func (l *Lifecycle) OwnCode() (ask team.Ask, err error) {
-	err = l.askTeam("OwnCode", nil, &ask)
+// OwnFactor is what one more second factor is made with, an application or a security key, and
+// OwnFactorAdd adds it: with the first come the codes to write down.
+func (l *Lifecycle) OwnFactor() (ask team.Ask, err error) {
+	if err = l.askTeam("OwnFactor", nil, &ask); err == nil {
+		ask.Shown = l.a.team.link.State().Shown
+	}
 	return ask, err
 }
 
-func (l *Lifecycle) OwnCodeAdd(secret, code, name string) (recovery []string, err error) {
-	err = l.askTeam("OwnCodeAdd", []any{secret, team.Answer{Code: code, Name: name}}, &recovery)
+func (l *Lifecycle) OwnFactorAdd(secret string, a team.Answer) (recovery []string, err error) {
+	err = l.askTeam("OwnFactorAdd", []any{secret, a}, &recovery)
 	return recovery, err
+}
+
+// UsesKeys says that this computer has a security key asked for what a server wants signed.
+func (l *Lifecycle) UsesKeys() bool {
+	// A sandbox is not shown the devices.
+	return fido.Supported() && !flatpak.Sandboxed()
+}
+
+// UseKey has a security key answer what a server asks, once it is plugged in and touched: to
+// sign, or to be one more of those of name.
+func (l *Lifecycle) UseKey(ctx context.Context, ask team.Ask, name string) (*fido.Answer, error) {
+	return useKey(ctx, ask, name, fido.Make, fido.Sign)
+}
+
+type byKey func(context.Context, fido.Request) (fido.Answer, error)
+
+func useKey(ctx context.Context, ask team.Ask, name string, make, sign byKey) (*fido.Answer, error) {
+	if len(ask.Question) == 0 || len(ask.Shown) == 0 || ask.For == team.AsksFactor && len(ask.User) == 0 {
+		return nil, fido.ErrWrong
+	}
+	doing, do := fido.Signing, sign
+	if ask.For == team.AsksFactor {
+		doing, do = fido.Making, make
+	}
+	a, err := do(ctx, fido.Request{ClientData: fido.ClientData(doing, ask.Question, ask.Shown), Known: ask.Keys, User: ask.User, Name: name})
+	if err != nil {
+		return nil, err
+	}
+	return &a, nil
 }
 
 // OwnFactorRemove takes away a second factor of whoever is here, and OwnRecovery gives them

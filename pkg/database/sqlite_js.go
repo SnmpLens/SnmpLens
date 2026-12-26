@@ -34,12 +34,6 @@ import (
 
 func init() { sql.Register("sqlite", jsDriver{}) }
 
-// busyTimeout is how long a writer waits for its turn: the DSN's busy_timeout.
-const busyTimeout = 5 * time.Second
-
-// sqliteBusy is SQLITE_BUSY, what a writer is told when its turn never came.
-const sqliteBusy = 5
-
 type jsDriver struct{}
 
 var (
@@ -228,10 +222,10 @@ func catch(f func()) (err error) {
 	return nil
 }
 
-// refused: see sqlite_native.go.
-func refused(err error) bool {
+// says: see sqlite_native.go.
+func says(err error, code int) bool {
 	var e *jsError
-	return errors.As(err, &e) && e.Code()&0xff == sqliteConstraint
+	return errors.As(err, &e) && e.Code()&0xff == code
 }
 
 type jsConn struct {

@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"path/filepath"
 	"reflect"
+	"runtime"
 	"strings"
 	"testing"
 
@@ -60,8 +61,11 @@ func TestADatabaseIsFilledFromAnother(t *testing.T) {
 
 				var rows int64
 				must(t, from.Snapshot(func(r *database.Tx) error {
-					if _, err := from.Exec(`INSERT INTO b_owners (name, fields) VALUES ('later', '{}')`); err != nil {
-						return err
+					// A browser's database has one connection, and nothing is written beside it.
+					if runtime.GOOS != "js" {
+						if _, err := from.Exec(`INSERT INTO b_owners (name, fields) VALUES ('later', '{}')`); err != nil {
+							return err
+						}
 					}
 					return to.In(func(tx *database.Tx) (err error) {
 						rows, err = tx.Fill(r, "left_out")

@@ -10,7 +10,8 @@ import (
 	sqlite "modernc.org/sqlite"
 )
 
-func refused(err error) bool {
+// says that an error is SQLite's, of this primary code.
+func says(err error, code int) bool {
 	var e *sqlite.Error
-	return errors.As(err, &e) && e.Code()&0xff == sqliteConstraint
+	return errors.As(err, &e) && e.Code()&0xff == code
 }

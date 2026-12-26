@@ -18,14 +18,18 @@ import (
 // and who was not let in. Never a value: a record is read by more people than what it
 // is about.
 //
-// Those who were not let in are counted apart: whoever guesses passwords could otherwise
-// have all the rest leave the record.
+// Those who were not let in are counted apart, with what was refused: whoever guesses
+// passwords could otherwise have all the rest leave the record. And past what is kept, it is
+// the lines of whoever has the most that go, for the same reason.
 type Record struct {
 	db  *database.DB
 	now func() time.Time
 
 	mu     sync.Mutex
 	writes int
+	// refused is how many times each was refused something in the hour.
+	hour    time.Time
+	refused map[string]int
 }
 
 //go:embed tables.sql
@@ -50,6 +54,8 @@ const (
 	// not done; maxName the rest.
 	maxAbout = 500
 	maxName  = 100
+	// refusedTold is how many refusals of one person are written down in an hour.
+	refusedTold = 100
 	// trimRecord is after how many writes the oldest go.
 	trimRecord = 1000
 	// maxAsked is how much of it is given at once.
@@ -70,6 +76,22 @@ func (r *Record) Add(d Done) { r.logged(d, r.write(d, false)) }
 
 // TurnedAway writes down that somebody was not let in.
 func (r *Record) TurnedAway(d Done) { r.logged(d, r.write(d, true)) }
+
+// Refused writes down what somebody asked for and may not do, with those who were not let in
+// and no more than refusedTold an hour of each: it takes nothing to be refused, and the rest of
+// the record would leave it for that.
+func (r *Record) Refused(d Done) {
+	r.mu.Lock()
+	if hour := r.now().Truncate(time.Hour); r.hour != hour {
+		r.hour, r.refused = hour, map[string]int{}
+	}
+	r.refused[d.Who]++
+	n := r.refused[d.Who]
+	r.mu.Unlock()
+	if n <= refusedTold {
+		r.TurnedAway(d)
+	}
+}
 
 func (r *Record) logged(d Done, err error) {
 	if err != nil {
@@ -107,16 +129,38 @@ func shortened(s string, most int) string {
 	return s
 }
 
-// trim deletes what is past what is kept.
+// trim deletes what is past what is kept: what is old, then the oldest of whoever has the most.
 func (r *Record) trim() error {
 	var errs []error
 	for _, k := range recordKeeps {
-		_, err := r.db.Exec(`DELETE FROM record WHERE turned_away = ? AND (at < ? OR seq <= COALESCE(
-			(SELECT seq FROM record WHERE turned_away = ? ORDER BY seq DESC LIMIT 1 OFFSET ?), 0))`,
-			k.turnedAway, database.Stamp(r.now().AddDate(0, 0, -k.days)), k.turnedAway, k.most)
-		errs = append(errs, err)
+		_, err := r.db.Exec(`DELETE FROM record WHERE turned_away = ? AND at < ?`, k.turnedAway, database.Stamp(r.now().AddDate(0, 0, -k.days)))
+		errs = append(errs, err, r.trimMost(k))
 	}
 	return errors.Join(errs...)
+}
+
+func (r *Record) trimMost(k keptOf) error {
+	for {
+		var all int
+		if err := r.db.QueryRow(`SELECT COUNT(*) FROM record WHERE turned_away = ?`, k.turnedAway).Scan(&all); err != nil || all <= k.most {
+			return err
+		}
+		// Those who were not let in say whichever name they like: they go by the place.
+		by := "who"
+		if k.turnedAway {
+			by = "place"
+		}
+		var most string
+		var has int
+		if err := r.db.QueryRow(`SELECT `+by+`, COUNT(*) FROM record WHERE turned_away = ? GROUP BY `+by+` ORDER BY COUNT(*) DESC, `+by+` LIMIT 1`, k.turnedAway).
+			Scan(&most, &has); err != nil {
+			return err
+		}
+		if _, err := r.db.Exec(`DELETE FROM record WHERE seq IN (SELECT seq FROM record WHERE turned_away = ? AND `+by+` = ? ORDER BY seq LIMIT ?)`,
+			k.turnedAway, most, min(all-k.most, max(1, has/2))); err != nil {
+			return err
+		}
+	}
 }
 
 // Newest is what answers a question, the newest first.

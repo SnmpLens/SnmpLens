@@ -11,7 +11,9 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
+	"testing/iotest"
 	"time"
 )
 
@@ -296,8 +298,21 @@ func TestWhoGivesTheirPlace(t *testing.T) {
 	if comes("somebody else", false) != nil {
 		t.Error("one that is being looked up gives its place")
 	}
+	// Strangers are no matter to those who come from where somebody did before.
+	s.door.Knows = func(from string) bool { return from == "home" }
+	theirs := comes("home", false)
+	s.waiting[1].heard = false
+	if comes("yet another", false) == nil || theirs == nil || !slices.Contains(s.waiting, theirs) || len(s.waiting) != maxWaiting+1 {
+		t.Error("somebody who came before gives their place to a stranger")
+	}
+	for range maxWaitingFrom {
+		comes("home", false)
+	}
+	if n := len(s.waiting); n != maxWaiting+maxWaitingFrom {
+		t.Errorf("%d are waited for", n)
+	}
 	s.awaited(first)
-	if s.awaited(second); len(s.waiting) != maxWaiting-1 {
+	if s.awaited(second); len(s.waiting) != maxWaiting+maxWaitingFrom-1 {
 		t.Errorf("%d are waited for", len(s.waiting))
 	}
 }
@@ -348,7 +363,7 @@ func TestAFrameIsHeldToASize(t *testing.T) {
 // what it does not read of what it is sent.
 func TestWhatAConnectionHoldsIsBounded(t *testing.T) {
 	in := newFrames(strings.NewReader(`{"id":1}`+"\n"+`{"id":2,"method":"Long"}`+"\n"), 64)
-	for _, want := range []int64{8, 25} {
+	for _, want := range []int64{8, 24} {
 		if _, err := in.next(); err != nil || in.weighs != want {
 			t.Errorf("a frame weighs %d, not %d: %v", in.weighs, want, err)
 		}
@@ -467,5 +482,106 @@ func TestAConnectionEndsOnceWhatWasAskedIsAnswered(t *testing.T) {
 		}
 	case <-time.After(5 * time.Second):
 		t.Error("a call that does not end holds the connection open")
+	}
+}
+
+// A frame is a line: what a long one took is let go of with the next, and what follows a
+// login in the same packet is not lost.
+func TestAFrameIsALine(t *testing.T) {
+	long := strings.Repeat("x", 1<<20)
+	in := newFrames(iotest.HalfReader(strings.NewReader(`{"id":1}`+"\n"+`{"id":2,"method":"`+long+`"}`+"\n"+`{"id":3}`+"\n"+`{"id":4}`)), maxFrame)
+	for want := range uint64(4) {
+		f, err := in.next()
+		if err != nil || f.ID != want+1 || want == 1 && f.Method != long {
+			t.Fatalf("frame %d: %d, %v", want+1, f.ID, err)
+		}
+	}
+	if len(in.room) != frameRoom {
+		t.Errorf("%d bytes are kept", len(in.room))
+	}
+	if _, err := in.next(); !errors.Is(err, io.EOF) {
+		t.Errorf("at the end: %v", err)
+	}
+	for text, want := range map[string]error{
+		`[{"a":[1,2]},"[,[,[,"]`:  nil,
+		strings.Repeat("[", 65):   errDeep,
+		strings.Repeat("{},", 80): errMany,
+		`"\",\",\",[[["`:          nil,
+	} {
+		if err := bounded([]byte(text), 70); !errors.Is(err, want) {
+			t.Errorf("%.20s: %v", text, err)
+		}
+	}
+	in = newFrames(strings.NewReader(`{"id":1,"params":[`+strings.Repeat("1,", 1000)+`1]}`+"\n"+`{"id":2,"params":[["`+strings.Repeat(`","`, 1000)+`"]]}`), maxFrame)
+	in.asks = true
+	if _, err := in.next(); !errors.Is(err, errMany) {
+		t.Errorf("a thousand parameters: %v", err)
+	}
+	if _, err := in.next(); err != nil {
+		t.Errorf("one parameter of a thousand: %v", err)
+	}
+}
+
+// slow answers once it is let go, and counts those who are there at once.
+type slow struct {
+	now, most atomic.Int32
+	turn      chan struct{}
+}
+
+func (s *slow) Heavy(ctx context.Context) error {
+	n := s.now.Add(1)
+	defer s.now.Add(-1)
+	for m := s.most.Load(); n > m && !s.most.CompareAndSwap(m, n); m = s.most.Load() {
+	}
+	select {
+	case <-s.turn:
+	case <-ctx.Done():
+	}
+	return ctx.Err()
+}
+
+func (s *slow) Light() string { return "light" }
+
+// Of what is heavy a person has a few under way at once, whatever the number of their
+// connections, and the rest goes on meanwhile.
+func TestWhatIsHeavyWaitsForItsTurn(t *testing.T) {
+	s, few := &slow{turn: make(chan struct{})}, make(chan struct{}, 2)
+	addr, _ := hall(t, Door{Enter: func(json.RawMessage, string) (Guest, error) {
+		return Guest{Serves: s, Few: few, Bounds: func(m string) Bounds { return Bounds{Heavy: m == "Heavy"} }}, nil
+	}})
+	var all sync.WaitGroup
+	var clients []*Client
+	for range 2 {
+		c, err := come(t, addr, "ann", nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		clients = append(clients, c)
+		for range 5 {
+			all.Go(func() {
+				if err := c.Call(t.Context(), nil, "Heavy", nil); err != nil {
+					t.Error(err)
+				}
+			})
+		}
+	}
+	for end := time.Now().Add(5 * time.Second); s.now.Load() < 2 && time.Now().Before(end); time.Sleep(time.Millisecond) {
+	}
+	for _, c := range clients {
+		var said string
+		if err := c.Call(t.Context(), nil, "Light", nil, &said); err != nil || said != "light" {
+			t.Errorf("the rest waits for it: %q, %v", said, err)
+		}
+	}
+	// One that is given up while it waits does not take a turn.
+	ctx, cancel := context.WithTimeout(t.Context(), 50*time.Millisecond)
+	defer cancel()
+	if err := clients[0].Call(ctx, nil, "Heavy", nil); err == nil {
+		t.Error("it did not wait")
+	}
+	close(s.turn)
+	all.Wait()
+	if n := s.most.Load(); n != 2 {
+		t.Errorf("%d at once", n)
 	}
 }

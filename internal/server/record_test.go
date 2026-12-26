@@ -108,7 +108,11 @@ func TestTheRecordIsBounded(t *testing.T) {
 	if err := r.trim(); err != nil {
 		t.Fatal(err)
 	}
-	if _, list := asked(t, r, team.RecordQuestion{Who: "bob"}); len(list) != 10 {
+	// Whoever fills it loses their own, and not what the others did.
+	if _, list := asked(t, r, team.RecordQuestion{Who: "bob"}); len(list) != 9 {
 		t.Errorf("%d of bob's are kept", len(list))
+	}
+	if got, _ := asked(t, r, team.RecordQuestion{Who: "alice"}); got != "the-one-looked-for" {
+		t.Errorf("of alice, once bob has filled it: %s", got)
 	}
 }

@@ -12,7 +12,17 @@ func newTestGuard() (*guard, *time.Time) {
 	return g, &now
 }
 
-func (g *guard) lets(address, name string) bool { ok, _ := g.allows(address, name); return ok }
+// lets says whether a password may be tried, and gives it up.
+func (g *guard) lets(address, name string) bool {
+	ok, _ := g.allows(address, name)
+	if ok {
+		g.looked(address, name, false)
+	}
+	return ok
+}
+
+// failed is a password that was wrong.
+func (g *guard) failed(address, name string) { g.looked(address, name, true) }
 
 // Whoever gets passwords wrong waits longer and longer, and nobody else does.
 func TestWhoeverGuessesWaits(t *testing.T) {
@@ -168,12 +178,56 @@ func TestWhatIsRememberedIsBounded(t *testing.T) {
 	}
 	for i := range maxTries + 50 {
 		g.oddToken(fmt.Sprint(i))
-		g.known("a", fmt.Sprint("name ", i))
 	}
 	if len(g.addresses) > maxTries || len(g.names) > maxTries || len(g.odd) > maxTries {
 		t.Errorf("%d addresses, %d names and %d odd ones", len(g.addresses), len(g.names), len(g.odd))
 	}
 	if g.addresses["0"] != nil || g.addresses[fmt.Sprint(maxTries+49)] == nil {
 		t.Error("it is not the oldest that goes")
+	}
+}
+
+// Somebody who has come in from an address is not kept out of it by what others get wrong
+// there, and their own password is no freer to be guessed for that.
+func TestColleaguesShareAnAddress(t *testing.T) {
+	g, now := newTestGuard()
+	g.known("office", "alice")
+	for range 50 {
+		g.failed("office", "bob")
+	}
+	if g.lets("office", "carol") || !g.lets("office", "alice") {
+		t.Error("alice is kept out by whoever sits beside her")
+	}
+	guesses := 0
+	for range 3600 {
+		if ok, _ := g.allows("office", "alice"); ok {
+			g.failed("office", "alice")
+			guesses++
+		}
+		*now = now.Add(time.Second)
+	}
+	if guesses > 75 {
+		t.Errorf("%d guesses of hers in an hour", guesses)
+	}
+}
+
+// What is being looked at counts before it is known to be wrong.
+func TestGuessesAtOnceCount(t *testing.T) {
+	g, _ := newTestGuard()
+	for range addressTries {
+		g.failed("a", "alice")
+	}
+	g.addresses["a"].until = time.Time{}
+	at := 0
+	for range 10 {
+		if ok, _ := g.allows("a", "alice"); ok {
+			at++
+		}
+	}
+	if at != 1 {
+		t.Errorf("%d at once", at)
+	}
+	if g.looked("a", "alice", false); !g.lets("a", "alice") {
+		t.Error("one that was no guess keeps the others out")
 	}
 }

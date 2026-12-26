@@ -3893,6 +3893,7 @@
         "disabled": "Esta cuenta está desactivada: un administrador del servidor puede volver a activarla",
         "signedOut": "Este equipo ya no tiene la sesión iniciada",
         "tooMany": "Demasiadas contraseñas incorrectas. Vuelva a intentarlo dentro de un minuto",
+        "crowded": "Demasiadas personas se conectan a la vez. Inténtelo de nuevo en un momento",
         "otherVersion": "Esta ventana y el servidor tienen versiones de SnmpLens que no son compatibles",
         "notYours": "Su cuenta no permite hacerlo",
         "notListed": "Esta dirección no es un objetivo del servidor",

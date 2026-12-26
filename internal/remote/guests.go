@@ -1,6 +1,7 @@
 package remote
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -26,6 +27,10 @@ type Guest struct {
 	// Before is asked before each call, and refuses it with an error. What it
 	// gives, when it gives something, is told how the call ended.
 	Before func(method string, params []json.RawMessage) (after func(error), err error)
+	// Bounds says what a call of a method may ask of the server, and Few is a place for
+	// each of the heavy ones they may have under way at once, on whatever connection.
+	Bounds func(method string) Bounds
+	Few    chan struct{}
 	// Hears says what of an event reaches them: false for nothing of it, nil
 	// for it as it is.
 	Hears func(event string, data []any) (theirs []any, ok bool)
@@ -37,11 +42,22 @@ type Guest struct {
 	Left func()
 }
 
+// Bounds are what a call may ask of the server.
+type Bounds struct {
+	// Things is how many things what it is given may hold, 0 for mostThings.
+	Things int
+	// Heavy says that it reads, or answers, more than others do.
+	Heavy bool
+}
+
 // Door lets people in.
 type Door struct {
 	// Enter says who somebody is by what they said first, from the Place they
 	// are at, or why they may not come in.
 	Enter func(login json.RawMessage, from string) (Guest, error)
+	// Knows says that somebody let in before came from there: strangers, however many
+	// places they come from, do not take the turn of those.
+	Knows func(from string) bool
 	// Beat is how often each side says that it is there, and Silence how long
 	// one may be silent before it is taken for gone.
 	Beat, Silence time.Duration
@@ -62,25 +78,40 @@ const (
 	// goroutine for loginTimeout, whoever it is. One more takes the place of one
 	// that has said nothing, or saying nothing would be all it takes to keep
 	// everybody out.
-	maxWaiting     = 128
+	maxWaiting     = 512
 	maxWaitingFrom = 8
 	// maxCalls is how many calls of one connection may be under way, maxAsked what they
 	// weigh together, and maxUnread what may wait for it to be read. One call too many is
 	// refused; a connection that asks and does not read is ended.
 	maxCalls  = 2048
 	maxAsked  = 64 << 20
-	maxUnread = 1 << 30
+	maxUnread = 300 << 20
+	// maxRunning is how many of them run at once. The others wait, and a heavy one, by
+	// what it does or by weighing heavyFrame, until less than fewUnread waits to be read.
+	maxRunning = 256
+	heavyFrame = 256 << 10
+	fewUnread  = 8 << 20
+	// maxParams is how many parameters a call may have, and mostThings how many lists,
+	// objects and elements they may hold: a megabyte of empty objects is hundreds once
+	// they are structures.
+	maxParams  = 32
+	mostThings = 100_000
 	// maxDeep is how many lists and objects what a call is given may have one in
 	// another. What is kept of it is read again with more around it, by others, and
 	// their JSON decoder gives up on what is nested too deep: on all of it.
 	maxDeep = 64
 )
 
-var errDeep = errors.New("this has too many things one in another")
+var (
+	errDeep  = errors.New("this has too many things one in another")
+	errMany  = errors.New("this has too many things in it")
+	errLarge = errors.New("this is too long")
+)
 
-// deep says that raw, which has been read as JSON, is nested deeper than most.
-func deep(raw []byte, most int) bool {
-	depth, text := 0, false
+// bounded says whether raw, JSON or not, is nested deeper than maxDeep or holds more things
+// than most, before anything is made of it.
+func bounded(raw []byte, most int) error {
+	depth, things, text := 0, 0, false
 	for i := 0; i < len(raw); i++ {
 		switch c := raw[i]; {
 		case text && c == '\\':
@@ -89,14 +120,20 @@ func deep(raw []byte, most int) bool {
 			text = !text
 		case text:
 		case c == '[' || c == '{':
-			if depth++; depth > most {
-				return true
+			if depth++; depth > maxDeep {
+				return errDeep
 			}
+			things++
 		case c == ']' || c == '}':
 			depth--
+		case c == ',':
+			things++
+		}
+		if things > most {
+			return errMany
 		}
 	}
-	return false
+	return nil
 }
 
 // NewGuarded is a server that lets people in through d, each answered by what
@@ -120,24 +157,28 @@ func sayLogin(conn net.Conn, login any) error {
 type comer struct {
 	conn net.Conn
 	from string
-	// heard says that it has said who it is, which is being looked up.
-	heard bool
+	// heard says that it has said who it is, which is being looked up, and known that it
+	// comes from where somebody did before (Door.Knows).
+	heard, known bool
 }
 
 // await gives a connection its place among those that are not let in yet, and nil when
 // there is none: one that has said nothing gives its own, the oldest of those that come
 // from where most of them do.
 func (s *Server) await(conn net.Conn, from string) *comer {
+	c := &comer{conn: conn, from: from, known: s.door.Knows != nil && s.door.Knows(from)}
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	of := map[string]int{}
+	of, strangers := map[string]int{}, 0
 	for _, w := range s.waiting {
-		of[w.from]++
+		if of[w.from]++; !w.known {
+			strangers++
+		}
 	}
-	if many := of[from] >= maxWaitingFrom; many || len(s.waiting) >= maxWaiting {
+	if many := of[from] >= maxWaitingFrom; many || !c.known && strangers >= maxWaiting {
 		at := -1
 		for i, w := range s.waiting {
-			if !w.heard && (!many || w.from == from) && (at < 0 || of[w.from] > of[s.waiting[at].from]) {
+			if !w.heard && (many && w.from == from || !many && !w.known) && (at < 0 || of[w.from] > of[s.waiting[at].from]) {
 				at = i
 			}
 		}
@@ -147,7 +188,6 @@ func (s *Server) await(conn net.Conn, from string) *comer {
 		s.waiting[at].conn.Close()
 		s.waiting = slices.Delete(s.waiting, at, at+1)
 	}
-	c := &comer{conn: conn, from: from}
 	s.waiting = append(s.waiting, c)
 	return c
 }
@@ -206,6 +246,7 @@ func (s *Server) enter(comes *comer) (Guest, *frames, error) {
 	c := comes.conn
 	_ = c.SetDeadline(time.Now().Add(loginTimeout))
 	first := newFrames(c, maxLogin)
+	first.asks = true
 	f, err := first.next()
 	if err == nil && f.Login == nil {
 		err = errors.New("nobody said who they are")
@@ -224,30 +265,104 @@ func (s *Server) enter(comes *comer) (Guest, *frames, error) {
 	return g, first, nil
 }
 
-// frames reads frames, none larger than what it is held to.
+// frames reads frames, a line each, none longer than what it is held to. What a long one took
+// is let go of once the next is asked for.
 type frames struct {
-	in  *io.LimitedReader
-	max int64
-	dec *json.Decoder
+	from io.Reader
+	most int
+	// asks says that they are what somebody asks, and hold no more parameters than a call
+	// may have.
+	asks bool
 	// weighs is the size of the last one.
 	weighs int64
+
+	// has is what was read and not given yet, in what room is there for.
+	has, room []byte
 }
 
-func newFrames(r io.Reader, most int64) *frames {
-	f := &frames{in: &io.LimitedReader{R: r, N: most}, max: most}
-	f.dec = json.NewDecoder(f.in)
-	return f
+func newFrames(r io.Reader, most int) *frames { return &frames{from: r, most: most} }
+
+// follow goes on reading from r, frames as long as those of somebody known.
+func (f *frames) follow(r io.Reader) { f.from, f.most = r, maxFrame }
+
+func (f *frames) next() (x frame, err error) {
+	line, err := f.line()
+	if err != nil {
+		return x, err
+	}
+	f.weighs = int64(len(line))
+	if f.asks && bytes.Count(line, comma) > maxParams && manyParams(line) {
+		return x, errMany
+	}
+	return x, json.Unmarshal(line, &x)
 }
 
-// follow goes on reading from r, frames as large as those of somebody known.
-func (f *frames) follow(r io.Reader) { f.in.R, f.max, f.in.N = r, maxFrame, maxFrame }
+// frameRoom is how much is read at a time, and kept from one frame to the next.
+const frameRoom = 4 << 10
 
-func (f *frames) next() (frame, error) {
-	var x frame
-	at := f.dec.InputOffset()
-	err := f.dec.Decode(&x)
-	f.in.N, f.weighs = f.max, f.dec.InputOffset()-at
-	return x, err
+// line is the next one, good until the one after it is asked for.
+func (f *frames) line() ([]byte, error) {
+	if len(f.room) > frameRoom && len(f.has) < frameRoom {
+		f.room = make([]byte, frameRoom)
+		f.has = f.room[:copy(f.room, f.has)]
+	}
+	seen := 0
+	for {
+		if i := bytes.IndexByte(f.has[seen:], '\n'); i >= 0 {
+			line := f.has[:seen+i]
+			if f.has = f.has[seen+i+1:]; len(line) > f.most {
+				return nil, errLarge
+			}
+			return line, nil
+		}
+		if seen = len(f.has); seen > f.most {
+			return nil, errLarge
+		}
+		if len(f.has) == cap(f.has) || seen == 0 {
+			if seen > 0 || f.room == nil {
+				f.room = make([]byte, max(frameRoom, min(2*seen, f.most+frameRoom)))
+			}
+			f.has = f.room[:copy(f.room, f.has)]
+		}
+		n, err := f.from.Read(f.has[seen:cap(f.has)])
+		if f.has = f.has[:seen+n]; n > 0 {
+			continue
+		}
+		if err != nil {
+			if errors.Is(err, io.EOF) && seen > 0 {
+				line := f.has
+				f.has = nil
+				return line, nil
+			}
+			return nil, err
+		}
+	}
+}
+
+var comma = []byte(",")
+
+// manyParams says that what is directly in the lists of a frame is more than a call has
+// parameters, each of which would be kept by itself.
+func manyParams(line []byte) bool {
+	depth, params, text := 0, 0, false
+	for i := 0; i < len(line); i++ {
+		switch c := line[i]; {
+		case text && c == '\\':
+			i++
+		case c == '"':
+			text = !text
+		case text:
+		case c == '[' || c == '{':
+			depth++
+		case c == ']' || c == '}':
+			depth--
+		case c == ',' && depth <= 2:
+			if params++; params > 2*maxParams {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 // Watched is conn, ended when nothing is read of it for silence, or when what is
@@ -353,6 +468,48 @@ type calls struct {
 	weighs int64
 	// none is run once none is under way.
 	none func()
+}
+
+// turn waits until a call may run, and gives what ends its turn: nil when there is nobody
+// left to answer.
+func (sc *serverConn) turn(ctx context.Context, f frame, weighs int64) func() {
+	select {
+	case sc.running <- struct{}{}:
+	case <-ctx.Done():
+		return nil
+	}
+	g := sc.guest
+	if g == nil || g.Few == nil || weighs < heavyFrame && !(g.Bounds != nil && g.Bounds(f.Method).Heavy) {
+		return func() { <-sc.running }
+	}
+	select {
+	case g.Few <- struct{}{}:
+	case <-ctx.Done():
+		<-sc.running
+		return nil
+	}
+	over := func() { <-g.Few; <-sc.running }
+	if !sc.fewLeft(ctx.Done()) {
+		over()
+		return nil
+	}
+	// It has its place until most of what it is answered has been read: they would all be
+	// kept at once otherwise.
+	return func() { sc.fewLeft(nil); over() }
+}
+
+// fewLeft waits until not much is left to be read, and says whether it came to that.
+func (sc *serverConn) fewLeft(stop <-chan struct{}) bool {
+	for sc.unread.Load() > fewUnread {
+		select {
+		case <-time.After(20 * time.Millisecond):
+		case <-stop:
+			return false
+		case <-sc.done:
+			return false
+		}
+	}
+	return true
 }
 
 type asked struct {

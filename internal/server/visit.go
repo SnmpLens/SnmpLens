@@ -63,8 +63,14 @@ func (s *Server) enter(raw json.RawMessage, from string) (remote.Guest, error) {
 			}
 			return remote.Guest{}, team.TooMany
 		}
-		if v.account, err = s.book.Enter(name, l.Password); errors.Is(err, accounts.ErrRefused) {
-			s.guard.failed(from, name)
+		look := s.book.EnterStranger
+		if s.guard.expects(from, name) {
+			look = s.book.Enter
+		}
+		v.account, err = look(name, l.Password)
+		s.guard.looked(from, name, errors.Is(err, accounts.ErrRefused))
+		if errors.Is(err, accounts.ErrCrowded) {
+			return remote.Guest{}, team.Crowded
 		}
 	}
 	if err != nil {
@@ -75,7 +81,8 @@ func (s *Server) enter(raw json.RawMessage, from string) (remote.Guest, error) {
 		// They are who they say, so they are told what this server runs, and nothing
 		// else: their window says which version it takes.
 		return remote.Guest{Serves: struct{}{}, Greeting: team.Welcome{Team: team.Number},
-			Hears: func(string, []any) ([]any, bool) { return nil, false }}, nil
+			Hears: func(string, []any) ([]any, bool) { return nil, false },
+			Came:  func(leave func()) { time.AfterFunc(sayVersion, leave) }}, nil
 	}
 	w := team.Welcome{Team: team.Number, ID: s.id, Server: s.team.Name(), Person: personOf(v.account)}
 	if l.Token == "" {
@@ -92,12 +99,15 @@ func (s *Server) enter(raw json.RawMessage, from string) (remote.Guest, error) {
 	w.Until = v.token.Until
 	return remote.Guest{
 		Serves: &guest{Answerer: s.team.For(v.person), v: v}, Greeting: w,
-		Before: v.before,
-		Hears:  func(event string, data []any) ([]any, bool) { return s.team.Hears(v.person(), event, data) },
+		Before: v.before, Bounds: boundsOf, Few: s.fewOf(name),
+		Hears: func(event string, data []any) ([]any, bool) { return s.team.Hears(v.person(), event, data) },
 		Came: func(leave func()) {
 			s.mu.Lock()
-			defer s.mu.Unlock()
 			v.leave, s.visits[v] = leave, struct{}{}
+			s.mu.Unlock()
+			if one := s.tooManyOf(v); one != nil {
+				one.away()
+			}
 		},
 		Left: func() {
 			s.mu.Lock()
@@ -105,6 +115,45 @@ func (s *Server) enter(raw json.RawMessage, from string) (remote.Guest, error) {
 			delete(s.visits, v)
 		},
 	}, nil
+}
+
+// sayVersion is how long a window of another version is left to hear which one this is.
+var sayVersion = 10 * time.Second
+
+const (
+	// maxWindows is how many windows one person may have connected: the oldest goes for one
+	// more, or an account would be all it takes to hold as much of the server as one likes.
+	maxWindows = 10
+	// fewAtOnce is how many of the heavy calls a person may have under way (right.heavy).
+	fewAtOnce = 4
+)
+
+// fewOf is the place there is for what somebody asks that is heavy, on all their windows.
+func (s *Server) fewOf(name string) chan struct{} {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.few[name] == nil {
+		s.few[name] = make(chan struct{}, fewAtOnce)
+	}
+	return s.few[name]
+}
+
+// tooManyOf is the oldest window of whoever has just opened one too many, nil when they have
+// not.
+func (s *Server) tooManyOf(v *visit) (oldest *visit) {
+	name, n := v.person().Name, 0
+	for _, o := range s.here() {
+		if o.person().Name != name {
+			continue
+		}
+		if n++; oldest == nil || o.since.Before(oldest.since) {
+			oldest = o
+		}
+	}
+	if n <= maxWindows {
+		return nil
+	}
+	return oldest
 }
 
 // arrives writes down that a computer which stays signed in comes back from another place
@@ -138,6 +187,8 @@ func refusalOf(err error) error {
 		return team.Disabled
 	case errors.Is(err, accounts.ErrSignedOut), errors.Is(err, accounts.ErrNobody):
 		return team.SignedOut
+	case errors.Is(err, accounts.ErrCrowded):
+		return team.Crowded
 	case errors.Is(err, team.TooMany):
 		return err
 	}
@@ -231,13 +282,13 @@ func (v *visit) before(method string, params []json.RawMessage) (func(error), er
 		return nil, err
 	}
 	d := Done{Who: p.Name, From: v.from, What: r.did}
-	if r.about != nil {
+	if r.about != nil && (err == nil || lighter(params, aboutRefused)) {
 		// Before it is done: what is deleted has no name afterwards.
 		d.About = r.about(v.s, params)
 	}
 	if err != nil {
 		d.Error, d.Code = err.Error(), engine.CodeOf(err)
-		v.s.record.Add(d)
+		v.s.record.Refused(d)
 		return nil, err
 	}
 	// What could not be written down is not done.
@@ -250,6 +301,16 @@ func (v *visit) before(method string, params []json.RawMessage) (func(error), er
 		}
 		v.s.record.Add(d)
 	}, nil
+}
+
+// aboutRefused is how much is read of what was refused, to write down what it was about.
+const aboutRefused = 4 << 10
+
+func lighter(params []json.RawMessage, than int) bool {
+	for _, p := range params {
+		than -= len(p)
+	}
+	return than > 0
 }
 
 // guest is what somebody calls: the application's answers to them, and what is said
@@ -295,10 +356,8 @@ func (g *guest) OwnPassword(was, is string) (team.Welcome, error) {
 		return team.Welcome{}, team.TooMany
 	}
 	entered, err := s.book.Enter(account.Name, was)
+	s.guard.looked(v.from, account.Name, errors.Is(err, accounts.ErrRefused))
 	if err != nil {
-		if errors.Is(err, accounts.ErrRefused) {
-			s.guard.failed(v.from, account.Name)
-		}
 		return team.Welcome{}, refusalOf(err)
 	}
 	if entered, err = s.book.ChangePassword(entered, is); err != nil {

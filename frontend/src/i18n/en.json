@@ -3893,6 +3893,7 @@
         "disabled": "This account is switched off: an administrator of the server can switch it on again",
         "signedOut": "This computer is not signed in any more",
         "tooMany": "Too many wrong passwords. Try again in a minute",
+        "crowded": "Too many people are signing in at once. Try again in a moment",
         "otherVersion": "This window and the server run versions of SnmpLens that do not work together",
         "notYours": "Your account may not do this",
         "notListed": "This address is not one of the server's targets",

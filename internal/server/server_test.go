@@ -29,6 +29,7 @@ import (
 
 // TestMain keeps the tests out of the configuration of whoever runs them.
 func TestMain(m *testing.M) {
+	sayVersion = 100 * time.Millisecond
 	dir, err := os.MkdirTemp("", "snmplens-tests")
 	if err != nil {
 		log.Fatal(err)
@@ -285,6 +286,13 @@ func TestAWindowOfAnotherVersion(t *testing.T) {
 	}
 	if _, ok := g.Hears("event:new", []any{events.Event{}}); ok || g.Before != nil {
 		t.Error("they hear what happens, or may ask")
+	}
+	left := make(chan struct{})
+	g.Came(func() { close(left) })
+	select {
+	case <-left:
+	case <-time.After(5 * time.Second):
+		t.Error("they stay, whatever becomes of their account")
 	}
 	if _, err := r.enter(json.RawMessage(`{"team":0,"user":"alice","password":"another"}`), "here"); !errors.Is(err, team.Refused) {
 		t.Errorf("whoever does not say who they are: %v", err)

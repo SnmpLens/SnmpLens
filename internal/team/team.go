@@ -81,6 +81,7 @@ var (
 	Disabled  = &Refusal{"disabled", accounts.ErrDisabled.Error()}
 	SignedOut = &Refusal{"signedOut", accounts.ErrSignedOut.Error()}
 	TooMany   = &Refusal{"tooMany", "too many wrong passwords: try again in a minute"}
+	Crowded   = &Refusal{"crowded", accounts.ErrCrowded.Error()}
 	Other     = &Refusal{"otherVersion", "this window and this server are of versions that do not go together"}
 	Broken    = &Refusal{"broken", "the server cannot look up the accounts: its log says why"}
 

@@ -45,6 +45,8 @@ var (
 	ErrRefused = errors.New("this name and this password do not go together")
 	// ErrDisabled is told to whoever gave the right password.
 	ErrDisabled = errors.New("this account is switched off")
+	// ErrCrowded is told to whoever comes when too many passwords wait to be looked at.
+	ErrCrowded = errors.New("too many people are signing in at once: try again in a moment")
 	// ErrSignedOut is a token that is no longer worth anything.
 	ErrSignedOut = errors.New("this computer is no longer signed in")
 	ErrNobody    = errors.New("nobody has an account of this name")
@@ -126,9 +128,10 @@ func (a Account) Holds(token string, now time.Time) bool {
 type Book struct {
 	db  *database.DB
 	now func() time.Time
-	// checking bounds how many passwords are worked out at a time: each takes
-	// 64 MB, and whoever guesses asks for as many as they like.
-	checking chan struct{}
+	// expected and strangers bound how many passwords are worked out at a time: each takes
+	// 64 MB, and whoever guesses asks for as many as they like. Those who have come in from
+	// where they are do not wait behind those who have not.
+	expected, strangers *lane
 
 	mu   sync.Mutex
 	list []Account
@@ -144,7 +147,7 @@ func Open(db *database.DB) (*Book, error) {
 	if err := Part.Migrate(db); err != nil {
 		return nil, err
 	}
-	return &Book{db: db, now: time.Now, checking: make(chan struct{}, 2)}, nil
+	return &Book{db: db, now: time.Now, expected: newLane(32), strangers: newLane(8)}, nil
 }
 
 var goodName = regexp.MustCompile(`^[a-z0-9][a-z0-9._-]{0,63}$`)
@@ -409,9 +412,38 @@ func (b *Book) Remove(name string) error {
 	})
 }
 
+// lane is where passwords wait to be worked out, two at a time. No more than most are in it:
+// one more is refused at once, or whoever guesses would have everybody wait for them.
+type lane struct {
+	in, turns chan struct{}
+}
+
+func newLane(most int) *lane { return &lane{make(chan struct{}, most), make(chan struct{}, 2)} }
+
+func (l *lane) is(password, kept string) (bool, error) {
+	select {
+	case l.in <- struct{}{}:
+	default:
+		return false, ErrCrowded
+	}
+	defer func() { <-l.in }()
+	l.turns <- struct{}{}
+	defer func() { <-l.turns }()
+	return is(password, kept), nil
+}
+
 // Enter is the account of name, when the password is theirs. A name nobody has
 // takes as long as one somebody has.
 func (b *Book) Enter(name, password string) (Account, error) {
+	return b.enter(b.expected, name, password)
+}
+
+// EnterStranger is Enter of somebody who comes from where that name has never come in from.
+func (b *Book) EnterStranger(name, password string) (Account, error) {
+	return b.enter(b.strangers, name, password)
+}
+
+func (b *Book) enter(waits *lane, name, password string) (Account, error) {
 	// Not as they were a moment ago: whoever is told their new password tries it.
 	list, err := load(b.db)
 	if err != nil {
@@ -424,10 +456,10 @@ func (b *Book) Enter(name, password string) (Account, error) {
 	if len(password) > maxPassword {
 		return Account{}, ErrRefused
 	}
-	b.checking <- struct{}{}
-	right := is(password, a.password)
-	<-b.checking
+	right, err := waits.is(password, a.password)
 	switch {
+	case err != nil:
+		return Account{}, err
 	case !right || i < 0:
 		return Account{}, ErrRefused
 	case a.Disabled:

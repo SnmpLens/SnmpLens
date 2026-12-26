@@ -3893,6 +3893,7 @@
         "disabled": "Dieses Konto ist abgeschaltet: Ein Administrator des Servers kann es wieder einschalten",
         "signedOut": "Dieser Computer ist nicht mehr angemeldet",
         "tooMany": "Zu viele falsche Passwörter. In einer Minute erneut versuchen",
+        "crowded": "Zu viele Personen melden sich gleichzeitig an. In einem Moment erneut versuchen",
         "otherVersion": "Dieses Fenster und der Server haben Versionen von SnmpLens, die nicht zusammenpassen",
         "notYours": "Ihr Konto darf das nicht",
         "notListed": "Diese Adresse ist kein Ziel des Servers",

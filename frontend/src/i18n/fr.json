@@ -3893,6 +3893,7 @@
         "disabled": "Ce compte est désactivé : un administrateur du serveur peut le réactiver",
         "signedOut": "Cet ordinateur n’est plus connecté à ce compte",
         "tooMany": "Trop de mots de passe faux. Réessayer dans une minute",
+        "crowded": "Trop de personnes se connectent en même temps. Réessayer dans un instant",
         "otherVersion": "Cette fenêtre et le serveur ont des versions de SnmpLens qui ne vont pas ensemble",
         "notYours": "Votre compte ne permet pas de le faire",
         "notListed": "Cette adresse n’est pas une cible du serveur",

@@ -94,7 +94,7 @@ func Gone(lost error) *Client {
 	return c
 }
 
-func newClient(conn net.Conn, version string, wait time.Duration, most int64, onEvent func(name string, data []json.RawMessage), say func(code, message string) error, lost error) (*Client, error) {
+func newClient(conn net.Conn, version string, wait time.Duration, most int, onEvent func(name string, data []json.RawMessage), say func(code, message string) error, lost error) (*Client, error) {
 	in := newFrames(conn, most)
 	_ = conn.SetReadDeadline(time.Now().Add(wait))
 	f, err := in.next()

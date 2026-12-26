@@ -1,6 +1,7 @@
 package remote
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -9,7 +10,6 @@ import (
 	"net"
 	"os"
 	"reflect"
-	"slices"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -194,10 +194,15 @@ func (s *Server) serve(c net.Conn, in *frames, g *Guest) {
 		}
 		// Each call on its own goroutine: a long history query must not hold up
 		// the counts the same window asks for meanwhile.
-		go func(f frame) {
-			sc.send(mustEncode(s.call(call, sc, f)))
-			sc.under.end(f.ID)
-		}(f)
+		go func(weighs int64) {
+			defer sc.under.end(f.ID)
+			if over := sc.turn(call, f, weighs); over != nil {
+				defer over()
+				sc.send(mustEncode(s.call(call, sc, f)))
+			} else {
+				sc.send(mustEncode(frame{ID: f.ID, Error: context.Canceled.Error()}))
+			}
+		}(in.weighs)
 	}
 }
 
@@ -224,12 +229,20 @@ func (s *Server) call(ctx context.Context, sc *serverConn, f frame) (resp frame)
 
 	m, ok := sc.methods[f.Method]
 	if !ok {
-		resp.Error = fmt.Sprintf("the service has no method %q", f.Method)
+		resp.Error = fmt.Sprintf("the service has no method %.100q", f.Method)
 		return resp
 	}
-	if slices.ContainsFunc(f.Params, func(p json.RawMessage) bool { return deep(p, maxDeep) }) {
-		resp.Error = errDeep.Error()
-		return resp
+	if sc.guest != nil {
+		most := mostThings
+		if sc.guest.Bounds != nil {
+			most = cmp.Or(sc.guest.Bounds(f.Method).Things, most)
+		}
+		for _, p := range f.Params {
+			if err := bounded(p, most); err != nil {
+				resp.Error = err.Error()
+				return resp
+			}
+		}
 	}
 	if sc.guest != nil && sc.guest.Before != nil {
 		var err error
@@ -375,14 +388,15 @@ type serverConn struct {
 	methods map[string]reflect.Value
 	under   calls
 
-	out    chan []byte
-	unread atomic.Int64
-	done   chan struct{}
-	once   sync.Once
+	running chan struct{}
+	out     chan []byte
+	unread  atomic.Int64
+	done    chan struct{}
+	once    sync.Once
 }
 
 func newServerConn(c net.Conn) *serverConn {
-	return &serverConn{c: c, out: make(chan []byte, eventQueue), done: make(chan struct{})}
+	return &serverConn{c: c, running: make(chan struct{}, maxRunning), out: make(chan []byte, eventQueue), done: make(chan struct{})}
 }
 
 func (sc *serverConn) writeLoop() {
@@ -421,9 +435,11 @@ func (sc *serverConn) send(b []byte) bool {
 
 // offer queues an event if there is room.
 func (sc *serverConn) offer(b []byte) bool {
+	if sc.unread.Add(int64(len(b))) > maxUnread {
+		return false
+	}
 	select {
 	case sc.out <- b:
-		sc.unread.Add(int64(len(b)))
 		return true
 	case <-sc.done:
 		return true

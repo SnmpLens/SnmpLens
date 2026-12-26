@@ -1,6 +1,7 @@
 package server
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -11,6 +12,8 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -19,6 +22,7 @@ import (
 	"SnmpLens/internal/accounts"
 	"SnmpLens/internal/app"
 	"SnmpLens/internal/engine"
+	"SnmpLens/internal/remote"
 	"SnmpLens/internal/team"
 	"SnmpLens/pkg/events"
 	"SnmpLens/pkg/notify"
@@ -471,5 +475,89 @@ func TestChangingAPasswordHoldsNothingOpen(t *testing.T) {
 	carol := r.come("carol")
 	if err := carol.ask("OwnPassword", []any{"not the one", "short"}, new(team.Welcome)); err == nil || team.Refused.Is(err) {
 		t.Errorf("a password too short is looked up all the same: %v", err)
+	}
+}
+
+// Those who guess passwords, from as many places as they like, keep out nobody who comes
+// from where they came from before, by their token or their password.
+func TestStrangersKeepNobodyOut(t *testing.T) {
+	r := serve(t, map[string]accounts.Rights{"alice": {Role: operator}})
+	alice := r.come("alice")
+	by := r.at("alice")
+	by.User, by.Password, by.Token = "", "", alice.Token
+	var crowded atomic.Bool
+	var all sync.WaitGroup
+	ctx, cancel := context.WithCancel(t.Context())
+	for i := range 40 {
+		all.Go(func() {
+			for ctx.Err() == nil {
+				_, err := r.enter(json.RawMessage(fmt.Sprintf(`{"team":%d,"version":"v2.0.0","user":"n%d","password":"not the one"}`, team.Number, i)), fmt.Sprint("place ", i, time.Now()))
+				if errors.Is(err, team.Crowded) {
+					crowded.Store(true)
+				}
+				time.Sleep(time.Millisecond)
+			}
+		})
+	}
+	eventually(t, "too many of them", crowded.Load)
+	for what, s := range map[string]team.Server{"token": by, "password": r.at("alice")} {
+		for range 3 {
+			c, _, err := s.Come(t.Context(), "v2.0.0", nil, nil)
+			if err != nil {
+				t.Errorf("by her %s: %v", what, err)
+				continue
+			}
+			c.Close()
+		}
+	}
+	cancel()
+	all.Wait()
+}
+
+// An account is not all it takes to have the server hold as many windows as one likes.
+func TestAPersonHasSoManyWindows(t *testing.T) {
+	r := serve(t, map[string]accounts.Rights{"alice": {Role: operator}, "bob": {Role: reader}})
+	bob, first := r.come("bob"), r.come("alice")
+	by := r.at("alice")
+	by.User, by.Password, by.Token = "", "", first.Token
+	var last *remote.Client
+	for range maxWindows {
+		c, _, err := by.Come(t.Context(), "v2.0.0", nil, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(c.Close)
+		last = c
+	}
+	select {
+	case <-first.Done():
+	case <-time.After(5 * time.Second):
+		t.Error("the oldest stays")
+	}
+	for _, c := range []*remote.Client{bob.Client, last} {
+		if err := c.Call(t.Context(), nil, "TeamFiles", []any{0}, new(any)); err != nil {
+			t.Errorf("another: %v", err)
+		}
+	}
+}
+
+// Being refused costs nothing, neither what was sent being read nor the record.
+func TestWhatIsRefusedCostsNothing(t *testing.T) {
+	r := serve(t, map[string]accounts.Rights{"bob": {Role: reader}})
+	bob := r.come("bob")
+	for _, name := range []string{"small", strings.Repeat("large", aboutRefused)} {
+		if err := bob.ask("TeamChangeMibs", []any{[]map[string]any{{"name": name, "body": "eA=="}}}, new(any)); !errors.Is(err, team.NotYours) {
+			t.Errorf("%.10s: %v", name, err)
+		}
+	}
+	for range refusedTold {
+		_ = bob.ask("TeamChangeMibs", []any{[]map[string]any{{"name": "small"}}}, new(any))
+	}
+	list := written(t, r.record, func(d Done) bool { return d.What == "mib.change" })
+	if len(list) != refusedTold {
+		t.Errorf("%d are written down", len(list))
+	}
+	if n := len(list); n < 2 || list[n-1].About != "small" || list[n-2].About != "" || list[0].Code != "notYours" {
+		t.Errorf("it is said that %+v", list)
 	}
 }

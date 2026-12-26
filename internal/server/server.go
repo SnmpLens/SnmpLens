@@ -68,6 +68,7 @@ type Server struct {
 
 	mu     sync.Mutex
 	visits map[*visit]struct{}
+	few    map[string]chan struct{} // by account (fewOf)
 }
 
 // checkEvery is how often those who are here are looked at again: an account taken
@@ -89,7 +90,7 @@ func Start(o Options) (_ *Server, err error) {
 	if err := os.Chmod(o.Dir, 0o700); err != nil {
 		log.Printf("server: others who use this computer may read %s: %v", o.Dir, err)
 	}
-	s := &Server{version: o.Version, guard: newGuard(), lost: make(chan struct{}), stop: make(chan struct{}), visits: map[*visit]struct{}{}}
+	s := &Server{version: o.Version, guard: newGuard(), lost: make(chan struct{}), stop: make(chan struct{}), visits: map[*visit]struct{}{}, few: map[string]chan struct{}{}}
 	var undo []func()
 	defer func() {
 		if err != nil {
@@ -118,7 +119,7 @@ func Start(o Options) (_ *Server, err error) {
 	if err = datadir.Write(filepath.Join(o.Dir, ListenFile), []byte(s.Addr().String()+"\n")); err != nil {
 		return nil, err
 	}
-	s.windows = remote.NewGuarded(remote.Door{Enter: s.enter, Beat: team.Beat, Silence: team.ServerSilence}, o.Version)
+	s.windows = remote.NewGuarded(remote.Door{Enter: s.enter, Knows: s.guard.place, Beat: team.Beat, Silence: team.ServerSilence}, o.Version)
 
 	o.App.DataDir, o.App.Database, o.App.Secrets = o.Dir, s.db, secrets
 	a, life := app.New(o.App)
@@ -175,6 +176,18 @@ func (s *Server) open(p Place, undo *[]func()) (secrets.Store, error) {
 		return nil, err
 	} else if none {
 		return nil, ErrNobody
+	}
+	list, err := s.book.List()
+	if err != nil {
+		return nil, err
+	}
+	// Where they came from before this server stopped.
+	for _, a := range list {
+		for _, t := range a.Tokens {
+			if t.Place != "" {
+				s.guard.known(t.Place, a.Name)
+			}
+		}
 	}
 	if s.record, err = OpenRecord(db); err != nil {
 		return nil, err

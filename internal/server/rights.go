@@ -9,6 +9,7 @@ import (
 	"SnmpLens/internal/accounts"
 	"SnmpLens/internal/app"
 	"SnmpLens/internal/engine"
+	"SnmpLens/internal/remote"
 	"SnmpLens/internal/team"
 	"SnmpLens/pkg/events"
 	"SnmpLens/pkg/network"
@@ -30,6 +31,16 @@ type right struct {
 	// what changes nothing; about says what it was done to.
 	did   string
 	about func(s *Server, params []json.RawMessage) string
+	// heavy says that a person has a few of them under way at once and no more: each reads,
+	// or answers, megabytes. things is how many things what it is given may hold, when it is
+	// more than of the others.
+	heavy  bool
+	things int
+}
+
+func boundsOf(method string) remote.Bounds {
+	r := rights[method]
+	return remote.Bounds{Things: r.things, Heavy: r.heavy}
 }
 
 func (r right) allows(p team.Person) error {
@@ -67,18 +78,18 @@ var rights = map[string]right{
 	// What there is to see.
 	"MonitorRunning":            {least: reader},
 	"MonitorLoadSessions":       {least: reader},
-	"MonitorLoadHistoricalData": {least: reader},
+	"MonitorLoadHistoricalData": {least: reader, heavy: true},
 	"MonitorGetStats":           {least: reader},
 	"MonitorLoadBuckets":        {least: reader},
-	"MonitorLoadSeries":         {least: reader},
-	"MonitorLoadStates":         {least: reader},
+	"MonitorLoadSeries":         {least: reader, heavy: true},
+	"MonitorLoadStates":         {least: reader, heavy: true},
 	"OpenAlerts":                {least: reader},
 	"EventsQuery":               {least: reader},
 	"EventsPayload":             {least: reader},
 	"EventsCounts":              {least: reader},
-	"SaveHistoryEntry":          {least: reader}, // what they did themselves
-	"RecentHistory":             {least: reader},
-	"HistoryEntry":              {least: reader},
+	"SaveHistoryEntry":          {least: reader, heavy: true, things: 2_000_000}, // what they did themselves: a walk may be long
+	"RecentHistory":             {least: reader, heavy: true},
+	"HistoryEntry":              {least: reader, heavy: true},
 	"TrapListenerRunning":       {least: reader, plain: true},
 	"TrapListenerEngineID":      {least: reader, plain: true},
 	"TeamDocuments":             {least: reader},
@@ -86,10 +97,10 @@ var rights = map[string]right{
 	"TeamMap":                   {least: reader},
 	"TeamAddresses":             {least: reader},
 	"TeamFiles":                 {least: reader},
-	"TeamFileContents":          {least: reader}, // by the sums TeamFiles gives
+	"TeamFileContents":          {least: reader, heavy: true}, // by the sums TeamFiles gives
 	"TeamMibVersions":           {least: reader},
 	"TeamMibsGone":              {least: reader},
-	"TeamMibVersion":            {least: reader},
+	"TeamMibVersion":            {least: reader, heavy: true},
 	"DeviceMany":                {least: reader},
 	"DeviceRows":                {least: reader},
 	"DevicePage":                {least: reader},
@@ -117,9 +128,9 @@ var rights = map[string]right{
 	"MonitorSetBoard":            {least: operator, did: "session.board", about: aboutSession},
 	"MonitorAcceptSlow":          {least: operator, did: "session.slow", about: aboutSession},
 	"MonitorDeleteSession":       {least: operator, did: "session.delete", about: aboutSession}, // what they have just made
-	"TeamChange":                 {least: operator, did: "change", about: aboutChange},
-	"TeamChangePictures":         {least: operator, did: "picture.change", about: aboutFiles},
-	"TeamChangePresets":          {least: operator, did: "preset.change", about: aboutFiles},
+	"TeamChange":                 {least: operator, did: "change", about: aboutChange, things: 1_000_000},
+	"TeamChangePictures":         {least: operator, did: "picture.change", about: aboutFiles, heavy: true},
+	"TeamChangePresets":          {least: operator, did: "preset.change", about: aboutFiles, heavy: true},
 	// What leaves from the server for an address that is no target.
 	"TeamPing":   {least: operator, did: "tool.ping", about: aboutPing},
 	"TeamTrace":  {least: operator, did: "tool.trace", about: given(0)},
@@ -129,7 +140,7 @@ var rights = map[string]right{
 	"TeamWake":   {least: operator, did: "tool.wake", about: aboutWake},
 
 	"DeviceSet":      {writes: true, did: "device.set", about: aboutSet},
-	"TeamChangeMibs": {mibs: true, did: "mib.change", about: aboutFiles},
+	"TeamChangeMibs": {mibs: true, did: "mib.change", about: aboutFiles, heavy: true},
 	"TeamMibsOn":     {mibs: true, did: "mib.on", about: list(0)},
 	"TeamMibsOff":    {mibs: true, did: "mib.off", about: list(0)},
 

@@ -158,9 +158,14 @@ type caller struct {
 
 func (r *served) come(name string) *caller {
 	r.t.Helper()
+	return r.comeAs(r.at(name))
+}
+
+func (r *served) comeAs(who team.Server) *caller {
+	r.t.Helper()
 	c := &caller{t: r.t}
 	var err error
-	c.Client, c.Welcome, err = r.at(name).Come(r.t.Context(), "v2.0.0", func(event string, data []json.RawMessage) {
+	c.Client, c.Welcome, err = who.Come(r.t.Context(), "v2.0.0", func(event string, data []json.RawMessage) {
 		c.mu.Lock()
 		defer c.mu.Unlock()
 		for _, d := range data {

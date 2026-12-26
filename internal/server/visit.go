@@ -1,6 +1,7 @@
 package server
 
 import (
+	"cmp"
 	"encoding/json"
 	"errors"
 	"log"
@@ -27,6 +28,9 @@ type visit struct {
 	mu      sync.Mutex
 	account accounts.Account
 	token   accounts.Token
+	// agent says that it is no window but an AI agent, and asked that it has said what it
+	// asks: nothing is answered to one before.
+	agent, asked bool
 	// changing says that they are changing their own password: what they came in by
 	// is worth nothing, and what takes its place is not known yet.
 	changing bool
@@ -51,6 +55,7 @@ func (s *Server) enter(raw json.RawMessage, from string) (remote.Guest, error) {
 	var err error
 	if l.Token != "" {
 		if v.account, v.token, err = s.book.Resume(l.Token); err == nil {
+			v.agent = v.token.Agent
 			s.guard.known(from, v.account.Name)
 			v.arrives()
 		} else if errors.Is(err, accounts.ErrSignedOut) && !s.guard.oddToken(from) {
@@ -76,6 +81,9 @@ func (s *Server) enter(raw json.RawMessage, from string) (remote.Guest, error) {
 	if err != nil {
 		return refuse(err)
 	}
+	if v.agent && !v.account.Agent {
+		return refuse(accounts.ErrSignedOut)
+	}
 	name = v.account.Name
 	if l.Team != team.Number {
 		// They are who they say, so they are told what this server runs, and nothing
@@ -84,7 +92,7 @@ func (s *Server) enter(raw json.RawMessage, from string) (remote.Guest, error) {
 			Hears: func(string, []any) ([]any, bool) { return nil, false },
 			Came:  func(leave func()) { time.AfterFunc(sayVersion, leave) }}, nil
 	}
-	w := team.Welcome{Team: team.Number, ID: s.id, Server: s.team.Name(), Person: personOf(v.account)}
+	w := team.Welcome{Team: team.Number, ID: s.id, Server: s.team.Name(), Person: v.person()}
 	if l.Token == "" {
 		s.guard.passed(from, name)
 		if w.Token, v.token, err = s.book.SignIn(v.account, l.From, from, l.Keep); err != nil {
@@ -99,8 +107,13 @@ func (s *Server) enter(raw json.RawMessage, from string) (remote.Guest, error) {
 	w.Until = v.token.Until
 	return remote.Guest{
 		Serves: &guest{Answerer: s.team.For(v.person), v: v}, Greeting: w,
-		Before: v.before, Bounds: boundsOf, Few: s.fewOf(name),
-		Hears: func(event string, data []any) ([]any, bool) { return s.team.Hears(v.person(), event, data) },
+		Before: v.before, Bounds: boundsOf, Few: s.fewOf(name, v.agent),
+		Hears: func(event string, data []any) ([]any, bool) {
+			if v.agent && event != team.EventEdited {
+				return nil, false // it asks, and is told nothing by itself
+			}
+			return s.team.Hears(v.person(), event, data)
+		},
 		Came: func(leave func()) {
 			s.mu.Lock()
 			v.leave, s.visits[v] = leave, struct{}{}
@@ -128,10 +141,14 @@ const (
 	fewAtOnce = 4
 )
 
-// fewOf is the place there is for what somebody asks that is heavy, on all their windows.
-func (s *Server) fewOf(name string) chan struct{} {
+// fewOf is the place there is for what somebody asks that is heavy, on all their windows. Their
+// AI agent has as much of its own: it asks all day long, and they do not wait behind it.
+func (s *Server) fewOf(name string, agent bool) chan struct{} {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	if agent {
+		name += " agent" // which no account is called
+	}
 	if s.few[name] == nil {
 		s.few[name] = make(chan struct{}, fewAtOnce)
 	}
@@ -139,11 +156,11 @@ func (s *Server) fewOf(name string) chan struct{} {
 }
 
 // tooManyOf is the oldest window of whoever has just opened one too many, nil when they have
-// not.
+// not. The AI agents are counted among themselves, or one more would close a window.
 func (s *Server) tooManyOf(v *visit) (oldest *visit) {
 	name, n := v.person().Name, 0
 	for _, o := range s.here() {
-		if o.person().Name != name {
+		if o.person().Name != name || o.agent != v.agent {
 			continue
 		}
 		if n++; oldest == nil || o.since.Before(oldest.since) {
@@ -162,7 +179,11 @@ func (v *visit) arrives() {
 	if v.token.Place == v.from {
 		return
 	}
-	v.s.record.Add(Done{Who: v.account.Name, From: v.from, What: didSignIn, About: v.token.From})
+	did := didSignIn
+	if v.agent {
+		did = didAgentCome
+	}
+	v.s.record.Add(Done{Who: v.account.Name, From: v.from, What: did, About: v.token.From})
 	if err := v.used(); err != nil {
 		log.Printf("server: %s: where they are cannot be kept: %v", v.account.Name, err)
 	}
@@ -212,13 +233,17 @@ func problemOf(err error) error {
 }
 
 func personOf(a accounts.Account) team.Person {
-	return team.Person{Name: a.Name, Role: a.Role, Writes: a.Writes, Mibs: a.Mibs || a.Role == accounts.Admin, Groups: a.Groups}
+	return team.Person{Name: a.Name, Role: a.Role, Writes: a.Writes, Mibs: a.Mibs || a.Role == accounts.Admin, Agent: a.Agent, Groups: a.Groups}
 }
 
 func (v *visit) person() team.Person {
 	v.mu.Lock()
 	defer v.mu.Unlock()
-	return personOf(v.account)
+	p := personOf(v.account)
+	if v.agent {
+		p.Writes, p.Mibs = false, false // what it may do is in rights, and this is none of it
+	}
+	return p
 }
 
 // still says why they are no longer who they were let in as: the account was taken
@@ -277,7 +302,7 @@ func (v *visit) before(method string, params []json.RawMessage) (func(error), er
 		return nil, team.NotHere
 	}
 	p := v.person()
-	err := r.allows(p)
+	err := cmp.Or(v.asks(method, r), r.allows(p))
 	if r.did == "" {
 		return nil, err
 	}
@@ -301,6 +326,24 @@ func (v *visit) before(method string, params []json.RawMessage) (func(error), er
 		}
 		v.s.record.Add(d)
 	}, nil
+}
+
+// asks says why this visitor is not one who may call this: an AI agent, which reads what is
+// marked for it and says first what it asks, or a window, which has nothing to say of one.
+func (v *visit) asks(method string, r right) error {
+	v.mu.Lock()
+	defer v.mu.Unlock()
+	switch {
+	case !v.agent:
+		if method == saysAsked {
+			return team.NotHere
+		}
+	case !r.agent:
+		return team.OnlyReads
+	case !v.asked && method != saysAsked && method != "TeamDocuments":
+		return errors.New("an AI agent says what it asks before anything is answered")
+	}
+	return nil
 }
 
 // aboutRefused is how much is read of what was refused, to write down what it was about.
@@ -375,6 +418,62 @@ func (g *guest) OwnPassword(was, is string) (team.Welcome, error) {
 	return team.Welcome{Team: team.Number, ID: s.id, Server: s.team.Name(), Person: personOf(now), Token: secret, Until: next.Until}, nil
 }
 
+// AgentCome gives this computer what the AI agent of whoever is here comes in with: a token
+// that reads, and does nothing else (rights).
+func (g *guest) AgentCome() (string, error) {
+	g.v.mu.Lock()
+	account, from := g.v.account, g.v.token.From
+	g.v.mu.Unlock()
+	token, _, err := g.v.s.book.SignInAgent(account, from, g.v.from)
+	if err != nil {
+		return "", refusalOf(err)
+	}
+	return token, nil
+}
+
+// AgentStays says whether the one it was given is still good, which it then is for as long
+// again.
+func (g *guest) AgentStays(token string) (bool, error) {
+	g.v.mu.Lock()
+	name := g.v.account.Name
+	g.v.mu.Unlock()
+	a, t, err := g.v.s.book.Resume(token)
+	if errors.Is(err, accounts.ErrSignedOut) || err == nil && (!t.Agent || a.Name != name) {
+		return false, nil
+	}
+	if err == nil {
+		_, err = g.v.s.book.Used(t, cmp.Or(t.Place, g.v.from))
+	}
+	if err != nil {
+		return false, refusalOf(err)
+	}
+	return true, nil
+}
+
+// AgentGo takes it back.
+func (g *guest) AgentGo(token string) error {
+	g.v.mu.Lock()
+	name := g.v.account.Name
+	g.v.mu.Unlock()
+	return g.v.s.book.SignOutAgent(name, token)
+}
+
+// AgentAsks is what an AI agent is about to ask, which is written down or not answered.
+func (g *guest) AgentAsks(q team.AgentQuestion) error {
+	v := g.v
+	v.mu.Lock()
+	who := v.account.Name
+	v.mu.Unlock()
+	if err := v.s.record.Asked(Done{Who: who, From: v.from, What: didAgentAsk, About: q.String()}); err != nil {
+		log.Printf("server: what the AI agent of %s asks cannot be written down, and is not answered: %v", who, err)
+		return errors.New("the server could not write this question down, and answers none that it cannot")
+	}
+	v.mu.Lock()
+	v.asked = true
+	v.mu.Unlock()
+	return nil
+}
+
 // Accounts are the people who have one, without what proves who they are.
 func (g *guest) Accounts() ([]accounts.Account, error) { return g.v.s.book.List() }
 
@@ -403,7 +502,7 @@ func (g *guest) AccountsHere() []team.Here {
 	out := []team.Here{}
 	for _, v := range g.v.s.here() {
 		v.mu.Lock()
-		out = append(out, team.Here{Name: v.account.Name, From: v.from, What: v.token.From, Since: v.since})
+		out = append(out, team.Here{Name: v.account.Name, From: v.from, What: v.token.From, Since: v.since, Agent: v.agent})
 		v.mu.Unlock()
 	}
 	return out

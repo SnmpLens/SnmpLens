@@ -369,7 +369,7 @@ without root, Kubernetes.
 
 ## Steps
 
-Each is several pull requests, and each is useful if the next is never made.
+Each is several pull requests, and each is useful if the others are never made.
 
 1. **The server and the window.** Done: accounts, roles, groups of targets, shared targets and maps, "taken by", who did
    what, coming back after a lost connection, the newest readings alone, the map's round on the server, a page to
@@ -381,22 +381,42 @@ Each is several pull requests, and each is useful if the next is never made.
 4. **A light web interface, in a repository of its own**, if step 3 is not enough: dashboards, events, the state of the
    devices; a telephone, a screen reader, a wall. It starts from the classic window's Svelte code, which is moved there
    with its history when it leaves this repository, and does not try to equal the native window.
+5. **An AI agent, in a team** (`mcp.md`). Under way, and before step 2: it is the one thing a person loses by joining a
+   server. What it is held to is below.
+   - [ ] **The server**: the right to have one, what an agent comes in with, what it may call, its questions in the
+     record.
+   - [ ] **`SnmpLens mcp` on a server**: the same tools, asked of the server, and the MIBs of the copy this computer has.
+   - [ ] **Settings › Agent** in a team's window, and the right beside the others of an account.
+   - [ ] **The Assistant** in a team's window, whose cards are applied with the rights of the person.
+6. **The record, sent elsewhere as it is written** (syslog, RFC 5424 over TLS, as the alerts already go): the one way to
+   have a record that whoever holds the server cannot rewrite.
+7. **The image, published** with each release (ghcr.io), so that nobody has to build it, and a page of the site's
+   documentation for whoever installs a server.
+8. **A second server that takes over from the first.** Two never work from one database at once, the second is refused:
+   they would ask every device twice and send every alert twice. One that waits for the first to fall is a small step
+   from there with PostgreSQL.
 
-## Proposals
+The numbers are names and not an order: 5 first, then 2.
 
-Weighed, and not made. Each is a decision of its own.
+### An AI agent, in a team
 
-- **The record, sent elsewhere as it is written** (syslog, RFC 5424 over TLS, as the alerts already go): the one way to
-  have a record that whoever holds the server cannot rewrite.
-- **The assistant, and the agent's server** (`mcp.md`), in a team. A window on a server has neither: the agent's process
-  reads this computer's own targets and MIBs, and not the team's. They would go through the person's own connection,
-  with what that person may see and nothing more, read-only, only once an administrator has allowed it, and each
-  question written in the record.
-- **The image, published** with each release (ghcr.io), so that nobody has to build it, and a page of the site's
-  documentation for whoever installs a server.
-- **A second server that takes over from the first.** Two never work from one database at once, the second is refused:
-  they would ask every device twice and send every alert twice. One that waits for the first to fall is a small step
-  from there with PostgreSQL, and nobody has asked for it.
+- **An administrator allows it, person by person**: a right of the account, as writing to devices is, which no role has.
+  What a device answers goes to whoever runs the model behind the agent, and that is a decision of the team's.
+- **It is the person's own agent, on their own computer.** The tools stay in `SnmpLens mcp`, which asks the server what a
+  window would. Run on the server, they would load the MIBs there for each question, and there would be a second way in
+  to hold to what each person sees.
+- **It comes in by itself, with less than the person has.** The window has the server make it a token of its own when the
+  person switches it on. A connection made with that one reads, and does nothing else, whatever their role: no change,
+  no value written to a device, no address that is no target. So a window need not be open, and what the agent holds is
+  not what the person holds.
+- **Taking it back is at once**: by the person, who switches it off, by an administrator, who takes the right or the
+  account away, and by a password that changes.
+- **It sees what the person sees, and of that what they ticked**, on this computer, as without a server.
+- **Each question is written in the record** before it is answered: who, which program, which tool, of which device. It is
+  counted apart from the rest, or an agent asking all day would push out of it what people did.
+- **Its MIBs are the copy this computer has**, which the window keeps as the server's. With no window open since one was
+  changed, it is the one from before.
+- **What it proposes is applied by the window**, as without a server, so with the rights of the person and in their name.
 
 ## What it costs
 

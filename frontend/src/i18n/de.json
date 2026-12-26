@@ -3919,7 +3919,8 @@
         "fileThere": "Es gibt schon eine Datei dieses Namens",
         "libraryFull": "Der Server nimmt keine weiteren Dateien auf: Löschen Sie zuerst welche",
         "badFileName": "Manche Systeme lehnen eine Datei dieses Namens ab",
-        "busy": "Sie haben davon bereits so viele vom Server aus laufen, wie eine Person haben darf. Beenden Sie eines oder warten Sie, bis es fertig ist."
+        "busy": "Sie haben davon bereits so viele vom Server aus laufen, wie eine Person haben darf. Beenden Sie eines oder warten Sie, bis es fertig ist.",
+        "onlyReads": "Ein KI-Agent liest und tut sonst nichts"
       },
       "role": {
         "reader": "Leser",
@@ -4111,7 +4112,11 @@
         "toolTrace": "Traceroute vom Server aus",
         "toolScan": "Adressen vom Server aus durchsucht",
         "toolLookUp": "DNS-Abfrage vom Server aus",
-        "toolWake": "Rechner vom Server aus geweckt"
+        "toolWake": "Rechner vom Server aus geweckt",
+        "agentOn": "Dem eigenen KI-Agenten Zugang gegeben",
+        "agentOff": "Dem eigenen KI-Agenten den Zugang entzogen",
+        "agentCome": "Der KI-Agent kam von anderswo",
+        "agentAsk": "Der KI-Agent hat gefragt"
       },
       "passwordWrong": "Das ist nicht Ihr jetziges Passwort.",
       "classicAlone": "Die klassische Oberfläche arbeitet nicht mit einem Server: Sie öffnet mit den Zielen und dem Verlauf dieses Computers.",
@@ -4127,7 +4132,16 @@
       "mayMibs": "Darf die MIBs ändern",
       "mayMibsHint": "Sie sind für alle dieselben. Ein Administrator darf es immer.",
       "mibs": "Darf die MIBs des Teams ändern.",
-      "mibsNot": "Darf die MIBs des Teams nicht ändern: Ein Administrator erlaubt es, Konto für Konto."
+      "mibsNot": "Darf die MIBs des Teams nicht ändern: Ein Administrator erlaubt es, Konto für Konto.",
+      "mayAgent": "Darf einen KI-Agenten lesen lassen, was das Konto sieht",
+      "mayAgentHint": "Was die Geräte antworten, geht dann an den Agenten auf dem eigenen Computer und an den Dienst des Modells dahinter. Keine Rolle verleiht dieses Recht. Der Agent liest nur, und jede seiner Fragen steht in der Aktivität.",
+      "agentTag": "KI-Agent",
+      "agent": "Darf einen KI-Agenten lesen lassen, was Sie hier sehen.",
+      "agentNot": "Darf keinen KI-Agenten lesen lassen, was Sie hier sehen: Ein Administrator erlaubt es, Konto für Konto.",
+      "agentFrom": "Der KI-Agent, von {where} seit {time}",
+      "byPeople": "Was getan wurde",
+      "byAgents": "Was KI-Agenten gefragt haben",
+      "recordAgentsHint": "Was die KI-Agenten diesen Server gefragt haben, das Neueste zuerst. Jede Frage steht hier, bevor sie beantwortet wird, die Antwort nie."
     },
     "taken": {
       "any": "Übernommen oder nicht",

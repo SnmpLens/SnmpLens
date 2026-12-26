@@ -439,7 +439,13 @@ func (u *ui) whoIsHere(gtx C) D {
 	if s.MayMibs() {
 		mibs = tr.T("native.server.mibs")
 	}
-	rows = append(rows, th.Label(12, th.C.Muted, writes).Wrapped(3).Layout, th.Label(12, th.C.Muted, mibs).Wrapped(3).Layout)
+	agent := tr.T("native.server.agentNot")
+	if s.Agent {
+		agent = tr.T("native.server.agent")
+	}
+	for _, may := range []string{writes, mibs, agent} {
+		rows = append(rows, th.Label(12, th.C.Muted, may).Wrapped(3).Layout)
+	}
 	if s.Scoped() {
 		rows = append(rows, th.Label(12, th.C.Muted, tr.T("native.server.sees", "groups", strings.Join(u.groupNames(s.Groups), ", "))).Wrapped(4).Layout)
 	}

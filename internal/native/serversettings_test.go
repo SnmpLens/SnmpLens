@@ -279,6 +279,7 @@ func TestAnAdministratorManagesTheAccounts(t *testing.T) {
 		t.Errorf("made up %q, masked %v", made, e.password.Mask != 0)
 	}
 	s.tick(e.ticked["grp-1"])
+	s.tick(&e.agent)
 	s.app.answers(team.Taken)
 	s.push(&e.save)
 	s.settle("the refusal", func() bool { return e.failed != "" })
@@ -314,9 +315,9 @@ func TestAnAdministratorManagesTheAccounts(t *testing.T) {
 	s.settle("eve gone", func() bool { return p.removing == "" })
 
 	want := []string{
-		"add zoe " + made + " {Role:reader Writes:false Mibs:false Groups:[grp-1] Disabled:false}",
-		"add zoe " + made + " {Role:reader Writes:false Mibs:false Groups:[grp-1] Disabled:false}",
-		"rights bob {Role:admin Writes:true Mibs:true Groups:[] Disabled:false}",
+		"add zoe " + made + " {Role:reader Writes:false Mibs:false Agent:true Groups:[grp-1] Disabled:false}",
+		"add zoe " + made + " {Role:reader Writes:false Mibs:false Agent:true Groups:[grp-1] Disabled:false}",
+		"rights bob {Role:admin Writes:true Mibs:true Agent:false Groups:[] Disabled:false}",
 		"password bob another long password",
 		"remove eve",
 	}
@@ -346,7 +347,17 @@ func TestWhatWasDoneOnTheServerIsListed(t *testing.T) {
 	s.settle("the search", func() bool { return a.searched == "signed IN" && !a.reading })
 	s.push(&a.again)
 	s.settle("it again", func() bool { return !a.reading })
-	want := []string{`activity 500 "" []`, `activity 500 "signed IN" ["signIn"]`, `activity 500 "signed IN" ["signIn"]`}
+
+	// What the AI agents asked is apart.
+	s.app.fakeTeam.record = []team.Done{{At: at, Who: "bob", From: "10.0.0.8", What: "agent.ask", About: "Claude Code 2.1: snmp_get 10.0.0.1 sysDescr.0"}}
+	a.search.SetText("")
+	a.typedAt = s.gtx.Now.Add(-searchPause)
+	a.of.Selected = 1
+	a.asked, a.list = false, nil
+	s.settle("the agents", func() bool { return len(a.list) == 1 && !a.reading })
+	s.frame()
+	s.wants("What AI agents asked", "Claude Code 2.1: snmp_get 10.0.0.1 sysDescr.0")
+	want := []string{`activity 500 "" []`, `activity 500 "signed IN" ["signIn"]`, `activity 500 "signed IN" ["signIn"]`, `agents 500 "" []`}
 	if got := s.app.teamAsked(); !slices.Equal(got, want) {
 		t.Errorf("asked %q, not %q", got, want)
 	}

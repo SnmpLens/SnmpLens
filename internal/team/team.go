@@ -57,6 +57,7 @@ type Person struct {
 	Role   accounts.Role `json:"role"`
 	Writes bool          `json:"writes,omitempty"`
 	Mibs   bool          `json:"mibs,omitempty"`
+	Agent  bool          `json:"agent,omitempty"`
 	Groups []string      `json:"groups,omitempty"`
 }
 
@@ -90,6 +91,7 @@ var (
 	NotListed = &Refusal{"notListed", "this address is not one of the server's targets"}
 	NotHere   = &Refusal{"notHere", "this is not done through a server"}
 	HeldGroup = &Refusal{"heldGroup", "some accounts see this group alone: what is in it is an administrator's to change"}
+	OnlyReads = &Refusal{"onlyReads", "an AI agent reads, and does nothing else"}
 	Busy      = &Refusal{"busy", "you have as many of these under way from the server as one person may"}
 	// Changing an account.
 	Taken     = &Refusal{"taken", accounts.ErrTaken.Error()}

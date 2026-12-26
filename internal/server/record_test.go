@@ -84,7 +84,7 @@ func TestTheRecordIsBounded(t *testing.T) {
 	r := newRecord(t)
 	was := recordKeeps
 	defer func() { recordKeeps = was }()
-	recordKeeps = []keptOf{{false, 365, 10}, {true, 90, 5}}
+	recordKeeps = []keptOf{{itsDoings, 365, 10}, {itsRefusals, 90, 5}, {itsQuestions, 365, 7}}
 
 	r.Add(Done{Who: "alice", What: "session.delete", About: "the-one-looked-for"})
 	r.Add(Done{At: time.Now().AddDate(-1, 0, -2), Who: "alice", What: "x", About: "of-the-year-before"})
@@ -107,6 +107,18 @@ func TestTheRecordIsBounded(t *testing.T) {
 	}
 	if err := r.trim(); err != nil {
 		t.Fatal(err)
+	}
+	// An agent that asks all day long pushes out nothing of what people did.
+	for range 3 * trimRecord {
+		if err := r.Asked(Done{Who: "alice", What: didAgentAsk, About: "snmp_get"}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := r.trim(); err != nil {
+		t.Fatal(err)
+	}
+	if _, list := asked(t, r, team.RecordQuestion{Agents: true}); len(list) != 7 {
+		t.Errorf("%d questions of an agent are kept", len(list))
 	}
 	// Whoever fills it loses their own, and not what the others did.
 	if _, list := asked(t, r, team.RecordQuestion{Who: "bob"}); len(list) != 9 {

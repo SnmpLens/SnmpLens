@@ -3919,7 +3919,8 @@
         "fileThere": "There is already a file of this name",
         "libraryFull": "The server keeps no more files: delete some first",
         "badFileName": "Some systems refuse a file of this name",
-        "busy": "You already have as many of these running from the server as one person may. Stop one, or wait for it to end."
+        "busy": "You already have as many of these running from the server as one person may. Stop one, or wait for it to end.",
+        "onlyReads": "An AI agent reads, and does nothing else"
       },
       "role": {
         "reader": "reader",
@@ -4111,7 +4112,11 @@
         "toolTrace": "Traced a route from the server",
         "toolScan": "Scanned addresses from the server",
         "toolLookUp": "Looked a name up from the server",
-        "toolWake": "Woke a machine from the server"
+        "toolWake": "Woke a machine from the server",
+        "agentOn": "Let their AI agent in",
+        "agentOff": "Took their AI agent’s access back",
+        "agentCome": "Their AI agent came from another place",
+        "agentAsk": "Their AI agent asked"
       },
       "passwordWrong": "This is not the password you have now.",
       "classicAlone": "The classic interface does not work on a server: it opens on this computer's own targets and history.",
@@ -4127,7 +4132,16 @@
       "mayMibs": "May change the MIBs",
       "mayMibsHint": "They are the same for everybody. An administrator always may.",
       "mibs": "May change the team's MIBs.",
-      "mibsNot": "May not change the team's MIBs: an administrator allows it, account by account."
+      "mibsNot": "May not change the team's MIBs: an administrator allows it, account by account.",
+      "mayAgent": "May have an AI agent read what they see",
+      "mayAgentHint": "What the devices answer then goes to the agent on their computer, and to the service of the model behind it. No role gives this right. The agent only reads, and each of its questions is kept in the activity.",
+      "agentTag": "AI agent",
+      "agent": "May have an AI agent read what you see here.",
+      "agentNot": "May not have an AI agent read what you see here: an administrator allows it, account by account.",
+      "agentFrom": "Their AI agent, from {where} since {time}",
+      "byPeople": "What people did",
+      "byAgents": "What AI agents asked",
+      "recordAgentsHint": "What the AI agents asked of this server, the newest first. Each question is written here before it is answered, and never what was answered."
     },
     "taken": {
       "any": "Taken or not",

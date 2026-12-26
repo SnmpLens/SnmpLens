@@ -55,13 +55,17 @@ Usage:
                                      certificate is good
   SnmpLens server user list          say who has an account
   SnmpLens server user add NAME [--role reader|operator|admin] [--write] [--mibs]
+                                     [--agent]
                                      give an account: a reader unless told.
                                      --write lets them change values on the
-                                     devices, which no role does by itself, and
-                                     --mibs the MIBs everybody has, which an
+                                     devices, and --agent has an AI agent on
+                                     their computer read what they see: no role
+                                     does either by itself. --mibs lets them
+                                     change the MIBs everybody has, which an
                                      administrator does
   SnmpLens server user set NAME [--role ROLE] [--write=true|false]
-                                     [--mibs=true|false] [--off=true|false]
+                                     [--mibs=true|false] [--agent=true|false]
+                                     [--off=true|false]
                                      change what an account may do, or switch
                                      it off
   SnmpLens server user password NAME
@@ -140,9 +144,9 @@ type serverCommand struct {
 	// ask asks whoever types for a secret, which nobody sees: nil when nobody does.
 	ask func(what string) (string, error)
 
-	dir, listen, role, from                                            string
-	demo, purge, write, mibs, off, passwordStdin, apart, light, helped bool
-	given                                                              map[string]bool
+	dir, listen, role, from                                                   string
+	demo, purge, write, mibs, agent, off, passwordStdin, apart, light, helped bool
+	given                                                                     map[string]bool
 	// words are what the command is told about.
 	words []string
 }
@@ -160,8 +164,8 @@ var serverCommands = map[string]struct {
 	"check":         {nil, "", (*serverCommand).check},
 	"fingerprint":   {nil, "", (*serverCommand).fingerprint},
 	"user list":     {nil, "", withPeople((*serverCommand).userList)},
-	"user add":      {[]string{"role", "write", "mibs", "password-stdin"}, anAccount, withPeople((*serverCommand).userAdd)},
-	"user set":      {[]string{"role", "write", "mibs", "off"}, anAccount, (*serverCommand).userSet},
+	"user add":      {[]string{"role", "write", "mibs", "agent", "password-stdin"}, anAccount, withPeople((*serverCommand).userAdd)},
+	"user set":      {[]string{"role", "write", "mibs", "agent", "off"}, anAccount, (*serverCommand).userSet},
 	"user password": {[]string{"password-stdin"}, anAccount, withPeople((*serverCommand).userPassword)},
 	"user remove":   {nil, anAccount, withPeople((*serverCommand).userRemove)},
 	"mib list":      {nil, "", withPeople((*serverCommand).mibList)},
@@ -223,6 +227,7 @@ func (c *serverCommand) do(args []string) error {
 	f.BoolVar(&c.purge, "purge", false, "")
 	f.BoolVar(&c.write, "write", false, "")
 	f.BoolVar(&c.mibs, "mibs", false, "")
+	f.BoolVar(&c.agent, "agent", false, "")
 	f.BoolVar(&c.off, "off", false, "")
 	f.BoolVar(&c.passwordStdin, "password-stdin", false, "")
 	f.BoolVar(&c.apart, "no-copy", false, "")
@@ -673,7 +678,7 @@ func (c *serverCommand) userList(book people, _ string) error {
 		return nil
 	}
 	w := tabwriter.NewWriter(c.out, 0, 0, 2, ' ', 0)
-	fmt.Fprintln(w, "NAME\tROLE\tMAY WRITE\tMIBS\tSEES\tLAST IN")
+	fmt.Fprintln(w, "NAME\tROLE\tMAY WRITE\tMIBS\tAGENT\tSEES\tLAST IN")
 	for _, a := range list {
 		sees := "every target"
 		if a.Scoped() {
@@ -688,7 +693,7 @@ func (c *serverCommand) userList(book people, _ string) error {
 				last = seen
 			}
 		}
-		fmt.Fprintf(w, "%s\t%s\t%t\t%t\t%s\t%s\n", a.Name, role, a.Writes, a.Mibs || a.Role == accounts.Admin, sees, last)
+		fmt.Fprintf(w, "%s\t%s\t%t\t%t\t%t\t%s\t%s\n", a.Name, role, a.Writes, a.Mibs || a.Role == accounts.Admin, a.Agent, sees, last)
 	}
 	return w.Flush()
 }
@@ -723,7 +728,7 @@ func (c *serverCommand) userAdd(book people, name string) error {
 	if err != nil {
 		return err
 	}
-	if err := book.add(name, password, accounts.Rights{Role: accounts.Role(c.role), Writes: c.write, Mibs: c.mibs}); err != nil {
+	if err := book.add(name, password, accounts.Rights{Role: accounts.Role(c.role), Writes: c.write, Mibs: c.mibs, Agent: c.agent}); err != nil {
 		return err
 	}
 	fmt.Fprintf(c.out, "%s has an account, %s, in %s.\n", name, c.role, book.db)
@@ -732,8 +737,8 @@ func (c *serverCommand) userAdd(book people, name string) error {
 }
 
 func (c *serverCommand) userSet(name string) error {
-	if !c.given["role"] && !c.given["write"] && !c.given["mibs"] && !c.given["off"] {
-		return fmt.Errorf("--role, --write, --mibs or --off says what to change; %w", errUsage)
+	if !c.given["role"] && !c.given["write"] && !c.given["mibs"] && !c.given["agent"] && !c.given["off"] {
+		return fmt.Errorf("--role, --write, --mibs, --agent or --off says what to change; %w", errUsage)
 	}
 	return withPeople((*serverCommand).userChange)(c, name)
 }
@@ -749,6 +754,9 @@ func (c *serverCommand) userChange(book people, name string) error {
 		}
 		if c.given["mibs"] {
 			r.Mibs = c.mibs
+		}
+		if c.given["agent"] {
+			r.Agent = c.agent
 		}
 		if c.given["off"] {
 			r.Disabled = c.off

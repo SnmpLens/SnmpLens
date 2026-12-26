@@ -102,7 +102,8 @@ func (f *fakeTeam) AccountsHere() ([]team.Here, error) {
 	return slices.Clone(f.here), f.teamFail
 }
 func (f *fakeTeam) ServerRecord(q team.RecordQuestion) ([]team.Done, error) {
-	err := f.teamSays(fmt.Sprintf("activity %d %q %q", q.Most, q.Text, q.Did))
+	of := map[bool]string{false: "activity", true: "agents"}[q.Agents]
+	err := f.teamSays(fmt.Sprintf("%s %d %q %q", of, q.Most, q.Text, q.Did))
 	f.teamMu.Lock()
 	defer f.teamMu.Unlock()
 	return slices.Clone(f.record), err

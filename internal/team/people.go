@@ -1,6 +1,9 @@
 package team
 
-import "time"
+import (
+	"strings"
+	"time"
+)
 
 // What an administrator's window is told of who comes to a server, and of what they
 // did there.
@@ -12,6 +15,8 @@ type Here struct {
 	From  string    `json:"from"`
 	What  string    `json:"what,omitempty"`
 	Since time.Time `json:"since"`
+	// Agent says that it is no window, but the AI agent of this person.
+	Agent bool `json:"agent,omitempty"`
 }
 
 // CommandLine is where somebody was who did it at the server itself, whose name is then that
@@ -45,4 +50,27 @@ type RecordQuestion struct {
 	Who    string   `json:"who,omitempty"`
 	Text   string   `json:"text,omitempty"`
 	Did    []string `json:"did,omitempty"`
+	// Agents asks for what the AI agents asked, and not for what people did.
+	Agents bool `json:"agents,omitempty"`
+}
+
+// AgentQuestion is what an AI agent asks, as its owner's own list of its calls says it:
+// never what it was answered.
+type AgentQuestion struct {
+	// Client is the program that asks, as it calls itself, and Tool what it asks with.
+	Client string `json:"client,omitempty"`
+	Tool   string `json:"tool"`
+	// Target is the device it is about, "" for none in particular, and Asked the rest: the
+	// OIDs, or the words it looks for.
+	Target string `json:"target,omitempty"`
+	Asked  string `json:"asked,omitempty"`
+}
+
+// String is one line of it.
+func (q AgentQuestion) String() string {
+	s := strings.Join(strings.Fields(strings.Join([]string{q.Tool, q.Target, q.Asked}, " ")), " ")
+	if q.Client != "" {
+		return q.Client + ": " + s
+	}
+	return s
 }

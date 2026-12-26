@@ -16,11 +16,13 @@ import (
 
 // Record is who did what: who came in, what was changed, what was written to a device,
 // and who was not let in. Never a value: a record is read by more people than what it
-// is about.
+// is about. The questions of the AI agents are in it too, since what a device answers one
+// goes to whoever runs the model behind it.
 //
 // Those who were not let in are counted apart, with what was refused: whoever guesses
-// passwords could otherwise have all the rest leave the record. And past what is kept, it is
-// the lines of whoever has the most that go, for the same reason.
+// passwords could otherwise have all the rest leave the record. So are the questions of the
+// agents, which ask all day long. And past what is kept, it is the lines of whoever has the
+// most that go, for the same reason.
 type Record struct {
 	db  *database.DB
 	now func() time.Time
@@ -36,18 +38,32 @@ type Record struct {
 var tables string
 
 // recordPart is where it is kept.
-var recordPart = database.Part{Name: "server", Steps: []database.Step{{Name: "the record", SQL: tables}}}
+var recordPart = database.Part{Name: "server", Steps: []database.Step{
+	{Name: "the record", SQL: tables},
+	{Name: "the questions of the AI agents", SQL: `
+		ALTER TABLE record ADD COLUMN agent BOOLEAN NOT NULL DEFAULT FALSE;
+		CREATE INDEX record_agents ON record (agent, seq);`},
+}}
 
 // Done is one thing somebody did, or was refused.
 type Done = team.Done
 
-// How long what was done is kept, and how much of it at most.
+// part is one of those the record is kept in, each with its own bounds.
+type part struct{ turnedAway, agent bool }
+
+var (
+	itsDoings    = part{}
+	itsRefusals  = part{turnedAway: true}
+	itsQuestions = part{agent: true}
+)
+
+// How long what is in a part is kept, and how much of it at most.
 type keptOf struct {
-	turnedAway bool
+	part
 	days, most int
 }
 
-var recordKeeps = []keptOf{{false, 2 * 365, 1_000_000}, {true, 90, 100_000}}
+var recordKeeps = []keptOf{{itsDoings, 2 * 365, 1_000_000}, {itsRefusals, 90, 100_000}, {itsQuestions, 365, 300_000}}
 
 const (
 	// maxAbout bounds what is written down of what something was about, and why it was
@@ -72,10 +88,13 @@ func OpenRecord(db *database.DB) (*Record, error) {
 }
 
 // Add writes one down. What cannot be written is in the log at least.
-func (r *Record) Add(d Done) { r.logged(d, r.write(d, false)) }
+func (r *Record) Add(d Done) { r.logged(d, r.write(d, itsDoings)) }
 
 // TurnedAway writes down that somebody was not let in.
-func (r *Record) TurnedAway(d Done) { r.logged(d, r.write(d, true)) }
+func (r *Record) TurnedAway(d Done) { r.logged(d, r.write(d, itsRefusals)) }
+
+// Asked writes down a question of an AI agent, which is not answered when it cannot be.
+func (r *Record) Asked(d Done) error { return r.write(d, itsQuestions) }
 
 // Refused writes down what somebody asked for and may not do, with those who were not let in
 // and no more than refusedTold an hour of each: it takes nothing to be refused, and the rest of
@@ -100,14 +119,14 @@ func (r *Record) logged(d Done, err error) {
 	}
 }
 
-func (r *Record) write(d Done, turnedAway bool) error {
+func (r *Record) write(d Done, in part) error {
 	if d.At.IsZero() {
 		d.At = r.now()
 	}
 	d.Who, d.From, d.What, d.Code = shortened(d.Who, maxName), shortened(d.From, maxName), shortened(d.What, maxName), shortened(d.Code, maxName)
 	d.About, d.Error = shortened(d.About, maxAbout), shortened(d.Error, maxAbout)
-	if _, err := r.db.Exec(`INSERT INTO record (at, who, place, what, about, error, code, turned_away) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
-		database.Stamp(d.At), d.Who, d.From, d.What, d.About, d.Error, d.Code, turnedAway); err != nil {
+	if _, err := r.db.Exec(`INSERT INTO record (at, who, place, what, about, error, code, turned_away, agent) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		database.Stamp(d.At), d.Who, d.From, d.What, d.About, d.Error, d.Code, in.turnedAway, in.agent); err != nil {
 		return err
 	}
 	r.mu.Lock()
@@ -133,7 +152,7 @@ func shortened(s string, most int) string {
 func (r *Record) trim() error {
 	var errs []error
 	for _, k := range recordKeeps {
-		_, err := r.db.Exec(`DELETE FROM record WHERE turned_away = ? AND at < ?`, k.turnedAway, database.Stamp(r.now().AddDate(0, 0, -k.days)))
+		_, err := r.db.Exec(`DELETE FROM record WHERE turned_away = ? AND agent = ? AND at < ?`, k.turnedAway, k.agent, database.Stamp(r.now().AddDate(0, 0, -k.days)))
 		errs = append(errs, err, r.trimMost(k))
 	}
 	return errors.Join(errs...)
@@ -142,7 +161,7 @@ func (r *Record) trim() error {
 func (r *Record) trimMost(k keptOf) error {
 	for {
 		var all int
-		if err := r.db.QueryRow(`SELECT COUNT(*) FROM record WHERE turned_away = ?`, k.turnedAway).Scan(&all); err != nil || all <= k.most {
+		if err := r.db.QueryRow(`SELECT COUNT(*) FROM record WHERE turned_away = ? AND agent = ?`, k.turnedAway, k.agent).Scan(&all); err != nil || all <= k.most {
 			return err
 		}
 		// Those who were not let in say whichever name they like: they go by the place.
@@ -152,12 +171,12 @@ func (r *Record) trimMost(k keptOf) error {
 		}
 		var most string
 		var has int
-		if err := r.db.QueryRow(`SELECT `+by+`, COUNT(*) FROM record WHERE turned_away = ? GROUP BY `+by+` ORDER BY COUNT(*) DESC, `+by+` LIMIT 1`, k.turnedAway).
+		if err := r.db.QueryRow(`SELECT `+by+`, COUNT(*) FROM record WHERE turned_away = ? AND agent = ? GROUP BY `+by+` ORDER BY COUNT(*) DESC, `+by+` LIMIT 1`, k.turnedAway, k.agent).
 			Scan(&most, &has); err != nil {
 			return err
 		}
-		if _, err := r.db.Exec(`DELETE FROM record WHERE seq IN (SELECT seq FROM record WHERE turned_away = ? AND `+by+` = ? ORDER BY seq LIMIT ?)`,
-			k.turnedAway, most, min(all-k.most, max(1, has/2))); err != nil {
+		if _, err := r.db.Exec(`DELETE FROM record WHERE seq IN (SELECT seq FROM record WHERE turned_away = ? AND agent = ? AND `+by+` = ? ORDER BY seq LIMIT ?)`,
+			k.turnedAway, k.agent, most, min(all-k.most, max(1, has/2))); err != nil {
 			return err
 		}
 	}
@@ -165,7 +184,7 @@ func (r *Record) trimMost(k keptOf) error {
 
 // Newest is what answers a question, the newest first.
 func (r *Record) Newest(q team.RecordQuestion) ([]Done, error) {
-	where, args := []string{"TRUE"}, []any{}
+	where, args := []string{"agent = ?"}, []any{q.Agents}
 	ask := func(clause string, with ...any) { where, args = append(where, clause), append(args, with...) }
 	if q.Before > 0 {
 		ask("seq < ?", q.Before)

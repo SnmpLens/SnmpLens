@@ -380,3 +380,71 @@ func TestARandomPasswordIsOne(t *testing.T) {
 		seen[p] = true
 	}
 }
+
+// What an AI agent comes in with goes with the right to have one, and by itself: nothing else
+// of the account does with it.
+func TestAnAgentComesInApart(t *testing.T) {
+	b := book(t, "root", "alice")
+	if err := b.SetRights("alice", Rights{Role: Reader, Agent: true}); err != nil {
+		t.Fatal(err)
+	}
+	alice, err := b.Get("alice")
+	if err != nil {
+		t.Fatal(err)
+	}
+	window, _, err := b.SignIn(alice, "her laptop", "10.0.0.5", true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	comes := func(token string) (bool, bool) {
+		t.Helper()
+		_, is, err := b.Resume(token)
+		if err != nil && !errors.Is(err, ErrSignedOut) {
+			t.Fatal(err)
+		}
+		return err == nil, is.Agent
+	}
+	agent := func() string {
+		t.Helper()
+		token, is, err := b.SignInAgent(alice, "her laptop", "10.0.0.5")
+		if err != nil || !is.Agent || !is.Kept {
+			t.Fatalf("%+v, %v", is, err)
+		}
+		return token
+	}
+	first := agent()
+	if in, is := comes(first); !in || !is {
+		t.Error("the agent does not come in as one")
+	}
+	if in, is := comes(window); !in || is {
+		t.Error("the window comes in as an agent")
+	}
+	// Nobody else takes it back, and no window's goes that way.
+	for name, token := range map[string]string{"root": first, "alice": window} {
+		if err := b.SignOutAgent(name, token); err != nil {
+			t.Fatal(err)
+		}
+		if in, _ := comes(token); !in {
+			t.Errorf("%s took back what is not their agent's", name)
+		}
+	}
+	if err := b.SignOutAgent("alice", first); err != nil {
+		t.Fatal(err)
+	}
+	if in, _ := comes(first); in {
+		t.Error("it comes in once taken back")
+	}
+	// The right that goes takes it along, and gives nothing back when it returns.
+	second := agent()
+	for _, may := range []bool{false, true} {
+		if err := b.SetRights("alice", Rights{Role: Reader, Agent: may}); err != nil {
+			t.Fatal(err)
+		}
+		if in, _ := comes(second); in {
+			t.Errorf("the right is %v, and it comes in", may)
+		}
+		if in, _ := comes(window); !in {
+			t.Error("her window was signed out with it")
+		}
+	}
+}

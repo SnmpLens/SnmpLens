@@ -65,7 +65,8 @@ type accountEditor struct {
 
 	name, password widget.Editor
 	role           kit.Choice
-	writes, off    widget.Bool
+	writes, agent  widget.Bool
+	off            widget.Bool
 	mibs, always   widget.Bool // always is what an administrator may anyway
 	// some says that they see the groups ticked and not the others.
 	some   kit.Choice
@@ -162,7 +163,7 @@ func (u *ui) editAccount(a accounts.Account, isNew bool) {
 	single(&e.name, a.Name)
 	secret(&e.password, "")
 	e.role.Selected = max(0, slices.Index(accounts.Roles, a.Role))
-	e.writes.Value, e.mibs.Value, e.always.Value, e.off.Value = a.Writes, a.Mibs, true, a.Disabled
+	e.writes.Value, e.agent.Value, e.mibs.Value, e.always.Value, e.off.Value = a.Writes, a.Agent, a.Mibs, true, a.Disabled
 	if len(a.Groups) > 0 {
 		e.some.Selected = 1
 	}
@@ -183,7 +184,7 @@ func (e *accountEditor) isRole() accounts.Role { return accounts.Roles[e.role.Se
 
 // rights are what the form says.
 func (e *accountEditor) rights() accounts.Rights {
-	r := accounts.Rights{Role: e.isRole(), Writes: e.writes.Value, Mibs: e.mibs.Value, Disabled: e.off.Value}
+	r := accounts.Rights{Role: e.isRole(), Writes: e.writes.Value, Mibs: e.mibs.Value, Agent: e.agent.Value, Disabled: e.off.Value}
 	if r.Role != accounts.Admin && e.some.Selected == 1 {
 		for _, g := range e.groups {
 			if e.ticked[g.ID].Value {
@@ -235,7 +236,7 @@ func (u *ui) updateAccount(gtx C, e *accountEditor) {
 	}
 	e.saving, e.failed = true, ""
 	name, password, r := strings.TrimSpace(e.name.Text()), e.password.Text(), e.rights()
-	was := accounts.Rights{Role: e.was.Role, Writes: e.was.Writes, Mibs: e.was.Mibs, Groups: e.was.Groups, Disabled: e.was.Disabled}
+	was := accounts.Rights{Role: e.was.Role, Writes: e.was.Writes, Mibs: e.was.Mibs, Agent: e.was.Agent, Groups: e.was.Groups, Disabled: e.was.Disabled}
 	gen, src := u.settings.server.gen, u.app
 	go func() {
 		var err error
@@ -298,6 +299,9 @@ func (u *ui) personView(gtx C, a accounts.Account) D {
 		if a.Mibs && a.Role != accounts.Admin {
 			tags = append(tags, func(gtx C) D { return th.Tag(gtx, c.Accent, "MIB") })
 		}
+		if a.Agent {
+			tags = append(tags, func(gtx C) D { return th.Tag(gtx, c.Accent, tr.T("native.server.agentTag")) })
+		}
 		if a.Disabled {
 			tags = append(tags, func(gtx C) D { return th.Tag(gtx, c.Bad, tr.T("native.server.off")) })
 		}
@@ -345,7 +349,11 @@ func (u *ui) presence(a accounts.Account) (string, bool) {
 		if h.What != "" {
 			where = u.anon.shownHost(h.What) + " (" + where + ")"
 		}
-		from = append(from, u.tr.T("native.server.hereFrom", "where", where, "time", h.Since.Local().Format("02/01 15:04")))
+		is := "native.server.hereFrom"
+		if h.Agent {
+			is = "native.server.agentFrom"
+		}
+		from = append(from, u.say(message{key: is, args: []any{"where", where, "time", h.Since.Local().Format("02/01 15:04")}}))
 	}
 	if len(from) > 0 {
 		return strings.Join(from, "\n"), true
@@ -353,6 +361,9 @@ func (u *ui) presence(a accounts.Account) (string, bool) {
 	var last time.Time
 	n := 0
 	for _, t := range a.Tokens {
+		if t.Agent {
+			continue // it brings back no window
+		}
 		if time.Now().Before(t.Until) {
 			n++
 		}
@@ -431,6 +442,12 @@ func (u *ui) accountFields(gtx C, e *accountEditor) D {
 				return layout.Inset{Left: 26}.Layout(gtx, u.sub(tr.T("native.server.mayMibsHint")))
 			})
 	})
+	rows = append(rows, func(gtx C) D {
+		return u.rows(gtx, 4, th.Checkbox(&e.agent, tr.T("native.server.mayAgent")).Layout,
+			func(gtx C) D {
+				return layout.Inset{Left: 26}.Layout(gtx, u.sub(tr.T("native.server.mayAgentHint")))
+			})
+	})
 	if e.isRole() != accounts.Admin {
 		rows = append(rows, func(gtx C) D { return u.accountGroups(gtx, e, wrong["groups"]) })
 	}
@@ -499,6 +516,8 @@ var roleNames = map[accounts.Role]message{
 
 // activityForm is who did what, the newest first.
 type activityForm struct {
+	// of is whose: what the people did, or what their AI agents asked.
+	of             kit.Choice
 	asked, reading bool
 	failed         string
 	search         widget.Editor
@@ -517,14 +536,20 @@ func (u *ui) readActivity() {
 	f := &u.settings.server
 	r := &f.activity
 	r.asked, r.reading, r.searched = true, true, strings.TrimSpace(r.search.Text())
-	gen, q, src := f.gen, team.RecordQuestion{Most: activityMost, Text: r.searched, Did: u.doneAs(r.searched)}, u.app
+	of := r.of.Selected
+	gen, q, src := f.gen, team.RecordQuestion{Most: activityMost, Text: r.searched, Did: u.doneAs(r.searched), Agents: r.of.Selected == 1}, u.app
 	go func() {
 		list, err := src.ServerRecord(q)
 		u.m.post(func() {
 			if f.gen != gen {
 				return
 			}
-			if r.reading = false; err != nil {
+			r.reading = false
+			if r.of.Selected != of {
+				r.asked = false // they have looked at the others since
+				return
+			}
+			if err != nil {
 				r.failed = sentence(u.reason(err))
 				return
 			}
@@ -536,8 +561,12 @@ func (u *ui) readActivity() {
 
 func (u *ui) updateActivity(gtx C) {
 	r := &u.settings.server.activity
-	if !r.asked {
-		single(&r.search, "")
+	if r.of.Update(gtx) {
+		r.list, r.failed, r.asked = nil, "", r.reading // which is asked again once it is read
+		r.version++
+	}
+	if !r.asked && !r.reading {
+		single(&r.search, r.search.Text())
 		u.readActivity()
 	}
 	for {
@@ -636,13 +665,18 @@ func (u *ui) activityPage(gtx C) D {
 		}
 		return u.sub(tr.T("native.server.nothingDone"))(gtx)
 	}
+	hint := tr.T("native.server.recordHint")
+	if r.of.Selected == 1 {
+		hint = tr.T("native.server.recordAgentsHint")
+	}
 	return u.rows(gtx, 10,
 		func(gtx C) D {
 			return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
 				layout.Flexed(1, th.Label(15, c.Text, tr.T("native.server.record")).Medium().Layout),
 				layout.Rigid(th.Button(&r.again, kit.Secondary, tr.T("native.server.readAgain")).WithIcon("refresh-cw").Smaller().Off(r.reading || u.away()).Layout))
 		},
-		u.sub(tr.T("native.server.recordHint")),
+		th.Segmented(&r.of, tr.T("native.server.byPeople"), tr.T("native.server.byAgents")).Layout,
+		u.sub(hint),
 		th.Field(&r.search, tr.T("common.search")).WithIcon("search").Layout,
 		u.problemLine(problem{text: r.failed, bad: true}),
 		nothing,
@@ -668,6 +702,10 @@ var doneWords = map[string]message{
 	"signIn":              {key: "native.server.did.signIn"},
 	"signOut":             {key: "native.server.did.signOut"},
 	"account.ownPassword": {key: "native.server.did.ownPassword"},
+	"agent.on":            {key: "native.server.did.agentOn"},
+	"agent.off":           {key: "native.server.did.agentOff"},
+	"agent.come":          {key: "native.server.did.agentCome"},
+	"agent.ask":           {key: "native.server.did.agentAsk"},
 	"account.add":         {key: "native.server.did.accountAdd"},
 	"account.rights":      {key: "native.server.did.accountRights"},
 	"account.password":    {key: "native.server.did.accountPassword"},

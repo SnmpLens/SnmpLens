@@ -249,5 +249,5 @@ func (p Place) Wrote(db *database.DB, what, about string) error {
 	if p.By != "" {
 		d.From = team.CommandLine
 	}
-	return r.write(d, false)
+	return r.write(d, itsDoings)
 }

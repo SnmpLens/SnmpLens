@@ -63,6 +63,9 @@ type Account struct {
 	Writes bool `json:"writes,omitempty"`
 	// Mibs lets them change the MIBs everybody has, as an administrator may.
 	Mibs bool `json:"mibs,omitempty"`
+	// Agent lets an AI agent on their computer read what they see: no role has it, since
+	// what a device answers then goes to whoever runs the model behind the agent.
+	Agent bool `json:"agent,omitempty"`
 	// Groups are the groups of targets they are held to, by ID, every one when
 	// there is none. An administrator is held to none.
 	Groups   []string  `json:"groups,omitempty"`
@@ -77,9 +80,11 @@ type Account struct {
 type Token struct {
 	ID string `json:"id"`
 	// From is what the computer calls itself, and Place where it was last seen.
-	From  string    `json:"from,omitempty"`
-	Place string    `json:"place,omitempty"`
-	Kept  bool      `json:"kept,omitempty"`
+	From  string `json:"from,omitempty"`
+	Place string `json:"place,omitempty"`
+	Kept  bool   `json:"kept,omitempty"`
+	// Agent says that it is what their AI agent comes in with: it reads, and that is all.
+	Agent bool      `json:"agent,omitempty"`
 	Made  time.Time `json:"made"`
 	Seen  time.Time `json:"seen"`
 	Until time.Time `json:"until"`
@@ -107,7 +112,7 @@ func (a Account) Scoped() bool { return a.Role != Admin && len(a.Groups) > 0 }
 // SameRights says that a connection made as a may go on as b: nothing it was let
 // in for has changed.
 func (a Account) SameRights(b Account) bool {
-	return a.Name == b.Name && a.Role == b.Role && a.Writes == b.Writes && a.Mibs == b.Mibs && a.Disabled == b.Disabled &&
+	return a.Name == b.Name && a.Role == b.Role && a.Writes == b.Writes && a.Mibs == b.Mibs && a.Agent == b.Agent && a.Disabled == b.Disabled &&
 		slices.Equal(a.Groups, b.Groups) && a.password == b.password
 }
 
@@ -287,8 +292,8 @@ func (b *Book) Add(name, password string, r Rights) error {
 	}
 	kept := keep(password)
 	return b.change(func(tx *database.Tx) error {
-		done, err := tx.Exec(`INSERT INTO accounts (name, role, writes, mibs, disabled, password, made_at) VALUES (?, ?, ?, ?, ?, ?, ?) ON CONFLICT (name) DO NOTHING`,
-			name, r.Role, r.Writes, r.Mibs, r.Disabled, kept, database.Stamp(b.now()))
+		done, err := tx.Exec(`INSERT INTO accounts (name, role, writes, mibs, agent, disabled, password, made_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT (name) DO NOTHING`,
+			name, r.Role, r.Writes, r.Mibs, r.Agent, r.Disabled, kept, database.Stamp(b.now()))
 		if err != nil {
 			return err
 		}
@@ -317,13 +322,14 @@ type Rights struct {
 	Role     Role     `json:"role"`
 	Writes   bool     `json:"writes,omitempty"`
 	Mibs     bool     `json:"mibs,omitempty"`
+	Agent    bool     `json:"agent,omitempty"`
 	Groups   []string `json:"groups,omitempty"`
 	Disabled bool     `json:"disabled,omitempty"`
 }
 
 // Rights are what a person may do.
 func (a *Account) Rights() Rights {
-	return Rights{Role: a.Role, Writes: a.Writes, Mibs: a.Mibs, Groups: slices.Clone(a.Groups), Disabled: a.Disabled}
+	return Rights{Role: a.Role, Writes: a.Writes, Mibs: a.Mibs, Agent: a.Agent, Groups: slices.Clone(a.Groups), Disabled: a.Disabled}
 }
 
 // SetRights changes what a person may do. One switched off is signed out
@@ -347,11 +353,17 @@ func (b *Book) ChangeRights(name string, change func(Rights) (Rights, error)) er
 			return err
 		}
 		return keepsAdmin(tx, func() error {
-			if _, err := tx.Exec(`UPDATE accounts SET role = ?, writes = ?, mibs = ?, disabled = ? WHERE name = ?`, r.Role, r.Writes, r.Mibs, r.Disabled, a.Name); err != nil {
+			if _, err := tx.Exec(`UPDATE accounts SET role = ?, writes = ?, mibs = ?, agent = ?, disabled = ? WHERE name = ?`, r.Role, r.Writes, r.Mibs, r.Agent, r.Disabled, a.Name); err != nil {
 				return err
 			}
 			if r.Disabled {
 				if err := signOut(tx, a.Name); err != nil {
+					return err
+				}
+			}
+			if !r.Agent {
+				// Given back one day, it is for the person to switch on again.
+				if _, err := tx.Exec(`DELETE FROM account_tokens WHERE account = ? AND agent`, a.Name); err != nil {
 					return err
 				}
 			}
@@ -476,13 +488,22 @@ const tokenMark = "snmplens"
 // to a as Enter let them in, which takes a moment. A password that was changed
 // meanwhile lets nobody in. from is what the computer calls itself, and place where it is.
 func (b *Book) SignIn(a Account, from, place string, keep bool) (token string, t Token, err error) {
+	return b.signIn(a, Token{From: from, Place: place, Kept: keep})
+}
+
+// SignInAgent gives a computer what the AI agent of a, who is there, comes in with.
+func (b *Book) SignInAgent(a Account, from, place string) (token string, t Token, err error) {
+	return b.signIn(a, Token{From: from, Place: place, Kept: true, Agent: true})
+}
+
+func (b *Book) signIn(a Account, as Token) (token string, t Token, err error) {
 	secret := make([]byte, 32)
 	rand.Read(secret)
 	id := make([]byte, 6)
 	rand.Read(id)
 	now := b.now().UTC().Truncate(time.Millisecond)
 	sum := sha256.Sum256(secret)
-	t = Token{ID: hex.EncodeToString(id), hash: sum[:], From: cut(from, 64), Place: cut(place, 64), Kept: keep, Made: now, Seen: now}
+	t = Token{ID: hex.EncodeToString(id), hash: sum[:], From: cut(as.From, 64), Place: cut(as.Place, 64), Kept: as.Kept, Agent: as.Agent, Made: now, Seen: now}
 	t.Until = now.Add(t.lasts())
 	err = b.changeOne(a.Name, func(tx *database.Tx, is Account) error {
 		if is.Disabled {
@@ -499,8 +520,8 @@ func (b *Book) SignIn(a Account, from, place string, keep bool) (token string, t
 			a.Name, maxTokens-1); err != nil {
 			return err
 		}
-		_, err := tx.Exec(`INSERT INTO account_tokens (id, account, hash, computer, place, kept, made_at, seen_at, until_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-			t.ID, a.Name, t.hash, t.From, t.Place, t.Kept, database.Stamp(t.Made), database.Stamp(t.Seen), database.Stamp(t.Until))
+		_, err := tx.Exec(`INSERT INTO account_tokens (id, account, hash, computer, place, kept, agent, made_at, seen_at, until_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+			t.ID, a.Name, t.hash, t.From, t.Place, t.Kept, t.Agent, database.Stamp(t.Made), database.Stamp(t.Seen), database.Stamp(t.Until))
 		return err
 	})
 	return strings.Join([]string{tokenMark, t.ID, base64.RawURLEncoding.EncodeToString(secret)}, "_"), t, err
@@ -534,6 +555,18 @@ func (b *Book) Resume(token string) (Account, Token, error) {
 		}
 	}
 	return Account{}, Token{}, ErrSignedOut
+}
+
+// SignOutAgent takes back what an AI agent of this person comes in with.
+func (b *Book) SignOutAgent(name, token string) error {
+	parts := strings.SplitN(token, "_", 3)
+	if len(parts) != 3 || parts[0] != tokenMark {
+		return nil
+	}
+	return b.change(func(tx *database.Tx) error {
+		_, err := tx.Exec(`DELETE FROM account_tokens WHERE id = ? AND account = ? AND agent`, parts[1], name)
+		return err
+	})
 }
 
 // Used has a token last as long again, from place.

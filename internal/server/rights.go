@@ -23,6 +23,9 @@ type right struct {
 	// instead, which no role has, and mibs for that to change the MIBs.
 	least        accounts.Role
 	writes, mibs bool
+	// has asks for the right to have an AI agent, and agent says that one may call it. An
+	// agent's connection calls nothing else, whatever the role of whoever it is the agent of.
+	has, agent bool
 	// plain says that nothing in it is of a target. Every other one below an
 	// administrator's is answered by the application's Answerer, of the targets that
 	// this person sees.
@@ -50,6 +53,8 @@ func (r right) allows(p team.Person) error {
 		may = p.Writes
 	case r.mibs:
 		may = p.Mibs
+	case r.has:
+		may = p.Agent
 	}
 	if !may {
 		return team.NotYours
@@ -66,6 +71,12 @@ const (
 	didDatabase = "server.database"
 	didKey      = "server.key"
 	didForget   = "server.forget"
+	// An AI agent that is let in, that comes from another place than it was last seen at,
+	// and what it asks.
+	didAgentOn   = "agent.on"
+	didAgentCome = "agent.come"
+	didAgentAsk  = "agent.ask"
+	saysAsked    = "AgentAsks"
 )
 
 const (
@@ -76,46 +87,50 @@ const (
 
 var rights = map[string]right{
 	// What there is to see.
-	"MonitorRunning":            {least: reader},
-	"MonitorLoadSessions":       {least: reader},
+	"MonitorRunning":            {least: reader, agent: true},
+	"MonitorLoadSessions":       {least: reader, agent: true},
 	"MonitorLoadHistoricalData": {least: reader, heavy: true},
 	"MonitorGetStats":           {least: reader},
-	"MonitorLoadBuckets":        {least: reader},
+	"MonitorLoadBuckets":        {least: reader, agent: true},
 	"MonitorLoadSeries":         {least: reader, heavy: true},
 	"MonitorLoadStates":         {least: reader, heavy: true},
-	"OpenAlerts":                {least: reader},
-	"EventsQuery":               {least: reader},
-	"EventsPayload":             {least: reader},
+	"OpenAlerts":                {least: reader, agent: true},
+	"EventsQuery":               {least: reader, agent: true},
+	"EventsPayload":             {least: reader, agent: true},
 	"EventsCounts":              {least: reader},
 	"SaveHistoryEntry":          {least: reader, heavy: true, things: 2_000_000}, // what they did themselves: a walk may be long
 	"RecentHistory":             {least: reader, heavy: true},
 	"HistoryEntry":              {least: reader, heavy: true},
-	"TrapListenerRunning":       {least: reader, plain: true},
+	"TrapListenerRunning":       {least: reader, agent: true, plain: true},
 	"TrapListenerEngineID":      {least: reader, plain: true},
-	"TeamDocuments":             {least: reader},
-	"TeamReadings":              {least: reader},
-	"TeamMap":                   {least: reader},
-	"TeamAddresses":             {least: reader},
+	"TeamDocuments":             {least: reader, agent: true},
+	"TeamReadings":              {least: reader, agent: true},
+	"TeamMap":                   {least: reader, agent: true},
+	"TeamAddresses":             {least: reader, agent: true},
 	"TeamFiles":                 {least: reader},
 	"TeamFileContents":          {least: reader, heavy: true}, // by the sums TeamFiles gives
 	"TeamMibVersions":           {least: reader},
 	"TeamMibsGone":              {least: reader},
 	"TeamMibVersion":            {least: reader, heavy: true},
-	"DeviceMany":                {least: reader},
-	"DeviceRows":                {least: reader},
-	"DevicePage":                {least: reader},
-	"DeviceNext":                {least: reader},
-	"DeviceRecord":              {least: reader},
+	"DeviceMany":                {least: reader, agent: true},
+	"DeviceRows":                {least: reader, agent: true},
+	"DevicePage":                {least: reader, agent: true},
+	"DeviceNext":                {least: reader, agent: true},
+	"DeviceRecord":              {least: reader, agent: true},
 	"DeviceAsk":                 {least: reader},
 	"DevicePing":                {least: reader},
 	"DeviceTrace":               {least: reader},
-	"TeamNames":                 {least: reader},
+	"TeamNames":                 {least: reader, agent: true},
 	"TeamTools":                 {least: reader},
 	// One's own, which the application holds them to.
 	"DeleteHistoryEntry":   {least: reader, did: "history.delete", about: count("")},
 	"DeleteHistoryEntries": {least: reader, did: "history.delete", about: count("")},
 	"SignOut":              {least: reader, plain: true, did: "signOut"},
 	"OwnPassword":          {least: reader, plain: true, did: "account.ownPassword"},
+	"AgentCome":            {least: reader, has: true, plain: true, did: didAgentOn},
+	"AgentStays":           {least: reader, has: true, plain: true},
+	"AgentGo":              {least: reader, plain: true, did: "agent.off"},
+	saysAsked:              {least: reader, plain: true, agent: true},
 
 	// What is done of an evening.
 	"EventsAck":                  {least: operator, did: "events.ack", about: aboutEvents},
@@ -431,6 +446,9 @@ func AboutAccount(name string, r accounts.Rights) string {
 	}
 	if r.Mibs {
 		what = append(what, "MIBs")
+	}
+	if r.Agent {
+		what = append(what, "AI agent")
 	}
 	if r.Disabled {
 		what = append(what, "off")

@@ -3919,7 +3919,8 @@
         "fileThere": "Ya hay un archivo con este nombre",
         "libraryFull": "El servidor no guarda más archivos: elimine alguno primero",
         "badFileName": "Algunos sistemas rechazan un archivo con este nombre",
-        "busy": "Ya tiene en curso desde el servidor tantos como puede tener una persona. Detenga uno o espere a que termine."
+        "busy": "Ya tiene en curso desde el servidor tantos como puede tener una persona. Detenga uno o espere a que termine.",
+        "onlyReads": "Un agente de IA lee, y nada más"
       },
       "role": {
         "reader": "lector",
@@ -4111,7 +4112,11 @@
         "toolTrace": "Traceroute desde el servidor",
         "toolScan": "Escaneo de direcciones desde el servidor",
         "toolLookUp": "Consulta DNS desde el servidor",
-        "toolWake": "Activación de un equipo desde el servidor"
+        "toolWake": "Activación de un equipo desde el servidor",
+        "agentOn": "Dio acceso a su agente de IA",
+        "agentOff": "Retiró el acceso de su agente de IA",
+        "agentCome": "Su agente de IA llegó desde otro lugar",
+        "agentAsk": "Su agente de IA preguntó"
       },
       "passwordWrong": "Esa no es su contraseña actual.",
       "classicAlone": "La interfaz clásica no trabaja en un servidor: se abre con los objetivos y el historial de este equipo.",
@@ -4127,7 +4132,16 @@
       "mayMibs": "Puede modificar los MIB",
       "mayMibsHint": "Son los mismos para todos. Un administrador siempre puede.",
       "mibs": "Puede modificar los MIB compartidos.",
-      "mibsNot": "No puede modificar los MIB compartidos: un administrador lo permite, cuenta por cuenta."
+      "mibsNot": "No puede modificar los MIB compartidos: un administrador lo permite, cuenta por cuenta.",
+      "mayAgent": "Puede dejar que un agente de IA lea lo que ve",
+      "mayAgentHint": "Lo que responden los equipos llega entonces al agente, en su equipo, y al servicio del modelo que utiliza. Ningún rol concede este derecho. El agente solo lee, y cada una de sus preguntas queda en la actividad.",
+      "agentTag": "Agente de IA",
+      "agent": "Puede dejar que un agente de IA lea lo que usted ve aquí.",
+      "agentNot": "No puede dejar que un agente de IA lea lo que usted ve aquí: un administrador lo permite, cuenta por cuenta.",
+      "agentFrom": "Su agente de IA, desde {where}, {time}",
+      "byPeople": "Lo que se hizo",
+      "byAgents": "Lo que preguntaron los agentes de IA",
+      "recordAgentsHint": "Lo que los agentes de IA preguntaron a este servidor, primero lo más reciente. Cada pregunta se escribe aquí antes de responderse, y nunca la respuesta."
     },
     "taken": {
       "any": "Atendidos o no",

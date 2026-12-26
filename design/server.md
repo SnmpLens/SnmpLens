@@ -234,8 +234,8 @@ person chooses their own computer, and each result says where it left from.
   somebody has come in from.
 - **An account has ten windows at most**, and what is long to answer is answered four at a time for each.
 - **The directory of a company** (step 2, "A directory" below): LDAP and Active Directory, whose groups give the roles.
-  OpenID Connect comes next (Entra ID, Google, Keycloak), whose second factor is theirs. RADIUS if asked. One local
-  administrator stays for the day the directory is down.
+  Or its provider (step 2, "OpenID Connect" below): Entra ID, Google, Keycloak, whose second factor is theirs. RADIUS if
+  asked. One local administrator stays for the day either is down.
 
 ## When the server is away
 
@@ -382,7 +382,7 @@ Each is several pull requests, and each is useful if the others are never made.
    what, coming back after a lost connection, the newest readings alone, the map's round on the server, a page to
    connect, one for the accounts and one for what was done. Then, from the questions asked of it: a database that is
    one, the MIBs for everybody, the network's tools from the server, its key and its backup, a container.
-2. **The directory**: LDAP and Active Directory, built ("A directory", below), then OpenID Connect.
+2. **The directory**: LDAP and Active Directory ("A directory", below), then OpenID Connect. Built.
 3. **The window in a browser**, compiled to WebAssembly as the demo is (`wasm-demo.md`), against the same server with
    the same rights. 19 MB to load the first time, no screen reader, awkward on a telephone.
 4. **A light web interface, in a repository of its own**, if step 3 is not enough: dashboards, events, the state of the
@@ -546,10 +546,89 @@ Tests run on the directory they make in memory, and again on a Samba domain cont
 for them (`pkg/directory/directorytest/run.sh`). **Not tried: a domain controller of Microsoft's**, nor one of the other
 directories that speak LDAP.
 
-**Left out.** *Coming in without typing anything* (Kerberos): OpenID Connect gives it, and comes next. *Changing one's
+**Left out.** *Coming in without typing anything* (Kerberos): OpenID Connect gives it, below. *Changing one's
 password from here*: it is changed where it is kept. *The groups people are in by a rule* (`memberOf` alone,
 `memberURL`): a directory that computes them does not list their members, and what somebody may change of their own
 entry is not to say what they may do here.
+
+### OpenID Connect
+
+A company may rather have its people sign in where they sign in to all the rest: Microsoft Entra ID, Google, a Keycloak
+of its own. They type their password there and nowhere else, with whatever second factor is asked of them there. What
+follows was read off a Keycloak that runs, and off what Microsoft and Google write of theirs.
+
+**How somebody comes in**
+
+- **The window opens their browser, and hears the answer.** The provider sends the browser back to an address of the
+  computer itself, `http://localhost` with a port that is chosen each time (RFC 8252), where the window listens for one
+  answer and closes. That address is the one thing to register at the provider: Entra ID takes any port of it for a
+  desktop application, and so does Keycloak, which wants it written without a slash at its end.
+- **The server does the rest.** It draws what the answer is known by (`state`, `nonce`, PKCE), holds the secret of the
+  application, exchanges the code and looks at what is signed. A window is given an address to open and hands back what
+  came; no token of the provider's ever reaches it, and what it hands back is worth nothing without what the server
+  kept.
+- **No code to type on another device** (the "device flow"): whoever sends somebody such a code by mail has them sign in
+  for the sender, and nothing on the page says so.
+- **An account is made the first time they come**, known by what the provider never changes of them (its address and
+  their `sub`). A name that somebody else has here is refused, whoever has it: providers do not promise that a name is
+  one person's.
+- **What the provider says of them gives the rights**: a claim and its value, as `groups` = `net-admins`, gives a role
+  and the rest, as a group of the directory does. A provider that is only a company's own may give something to
+  everybody it lets in. Google may not: anybody has an account there, so the company's domain (`hd`) is named.
+- **The second factor is the provider's**, unless an administrator says that it does not see to one ("Also of those who
+  sign in by the browser", in the rules). SnmpLens then asks for its own, as of anybody else. One that somebody added
+  here is asked for either way.
+- **All the rest is as for any account**: the computers that were let in, how long one stays signed in, the window that
+  locks, and saying again who one is before what matters: the provider is asked to ask again, not to say that they are
+  signed in there. The browser opens because somebody pressed a button: a window that locked alone waits, or it would
+  open a page in front of whoever is at that computer.
+
+**What the providers do otherwise than each other**
+
+- **Asking again.** A Keycloak and Entra ID are told to (`prompt=login`, `max_age=0`). Google has no such thing: it can
+  only have somebody choose their account, and says when it asked them (`auth_time`) only when its settings have it do
+  so.
+- **The same person.** Entra ID gives each application another `sub`: with another application, people are new here, and
+  their accounts are made again. Saving another provider or another application signs out whoever came by the one
+  before.
+- **The secret.** A desktop application of Entra ID has none, and refuses one; Google gives one that is no secret; a
+  Keycloak does as it is set.
+- **Renewing.** `offline_access` is asked of a Keycloak and of Entra ID, `access_type=offline` of Google, which then
+  says of whom it is by another question (UserInfo).
+
+**What it may not become**
+
+- **Never in clear**, and never a certificate nobody vouches for: one of a company's own authority is shown, compared
+  and trusted, as the directory's.
+- **Never a claim that people write themselves.** What somebody may change of their own profile gives nothing here:
+  their name, or an address the provider does not say that it checked.
+- **Never another's answer.** One that comes with another `state` is dropped, one that says that it is of another
+  provider (`iss`, RFC 9207) is refused, and so is one signed for another application, for another question, or by a key
+  that is a secret both sides know.
+- **Its secret goes nowhere else**: sealed, never given back, and typed again when the provider is another.
+- **Whoever leaves is out within a quarter of an hour.** The server keeps what renews their sign-in, sealed, and uses it
+  so often: refused there, they are signed out here; with other groups, they may do what those give. Where the provider
+  gives nothing to renew by, or is away, they stay for a day and sign in again.
+
+**What an administrator is told when they try it**: they sign in by it themselves, with the settings as they are typed,
+and see what it says of them, each claim with a button that has it give something, what they could do here, and
+whether it gives what is needed to follow them. A provider that never says when somebody signed in (`auth_time`) cannot
+be held to having asked them again, and that is said there too.
+
+- [x] **Asking a provider** (`pkg/openid`): where it is, the way to it, what comes back, and who that is.
+- [x] **The accounts that come from it**, and what its claims give (`internal/accounts`).
+- [x] **The door**, following those who are here, the record (`internal/server`).
+- [x] **The window**: the browser and the answer, at the door, when it is locked and before what matters.
+- [x] **Settings › Server › Browser sign-in**: where it is, its secret, what gives what, trying it.
+- [x] **The command line**: `server provider` shows it, `check` asks it, `off` does without it.
+
+Tests run on the provider they make in memory, and again on a Keycloak that is started for them
+(`pkg/openid/openidtest/run.sh`). **Not tried: Entra ID nor Google themselves**, whose own pages were read instead.
+
+**Left out.** *The groups of somebody who is in more than two hundred*, which Entra ID does not put in what it signs: it
+is said to them, and their administrator has the application be told of its own groups or roles alone. Asking Microsoft
+Graph would take rights over the whole company's directory. *Signing out of the provider as well*: their browser is
+theirs. *Several providers at once.* *A window in a page*, which cannot listen on the computer (step 3).
 
 ## What it costs
 

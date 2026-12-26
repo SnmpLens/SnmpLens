@@ -569,6 +569,68 @@ jobs:
             ${{ steps.gopaths.outputs.mod }}
           key: ${{ steps.gocache.outputs.cache-primary-key }}
 
+  # Signing in by one's browser (design/server.md, "OpenID Connect"), at a provider
+  # that runs: a Keycloak. The other jobs run the very same tests on one made in
+  # memory, which answers as this one was read to.
+  provider:
+    name: Server on a real provider
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Setup Go
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          cache: false
+
+      # This job's own Go caches; the build job says why.
+      - name: Locate the Go caches
+        id: gopaths
+        shell: bash
+        run: |
+          echo "build=$(go env GOCACHE)" >> "$GITHUB_OUTPUT"
+          echo "mod=$(go env GOMODCACHE)" >> "$GITHUB_OUTPUT"
+
+      - name: Restore the Go caches
+        id: gocache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ${{ steps.gopaths.outputs.build }}
+            ${{ steps.gopaths.outputs.mod }}
+          key: go-${{ runner.os }}-${{ github.job }}-${{ hashFiles('go.sum') }}-${{ github.sha }}
+          restore-keys: |
+            go-${{ runner.os }}-${{ github.job }}-${{ hashFiles('go.sum') }}-
+            go-${{ runner.os }}-${{ github.job }}-
+
+      - name: Start it
+        run: pkg/openid/openidtest/run.sh start "$RUNNER_TEMP/provider"
+
+      # Every package whose tests ask for a provider, found by that; of the others
+      # than its own, the tests that say Provider or Browser in their name.
+      - name: Test
+        env:
+          SNMPLENS_TEST_PROVIDER: ${{ runner.temp }}/provider
+        run: |
+          asks='{{if eq . "SnmpLens/pkg/openid/openidtest"}}{{$.ImportPath}}{{"\n"}}{{end}}'
+          packages=$(go list -f "{{range .TestImports}}$asks{{end}}{{range .XTestImports}}$asks{{end}}" ./internal/... ./pkg/... | sort -u)
+          echo "$packages"
+          grep -qx SnmpLens/pkg/openid <<< "$packages"
+          go test -race -count=1 ./pkg/openid
+          go test -race -count=1 -run 'Provider|Browser' $(grep -vx SnmpLens/pkg/openid <<< "$packages")
+
+      - name: Save the Go caches
+        if: always() && github.event_name != 'pull_request'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ${{ steps.gopaths.outputs.build }}
+            ${{ steps.gopaths.outputs.mod }}
+          key: ${{ steps.gocache.outputs.cache-primary-key }}
+
   # The server's container, as the head of build/docker/compose.yaml says to use
   # it: built, started beside its database until Docker finds it healthy, backed
   # up while it runs, stopped, and another one made of the backup. Nothing is

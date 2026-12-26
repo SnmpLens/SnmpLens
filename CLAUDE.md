@@ -75,12 +75,14 @@ engine tested (the browser build, see **The project site**), `node tools/check-a
 `node tools/sitemap-lastmod.mjs --check` (the sitemap's dates match git), `node tools/doctoc.mjs --check` (every
 documentation page carries the menu its one list writes) and `node tools/actionpins.mjs` (one SHA per action).
 
-Three jobs are the server's. `postgresql` runs on PostgreSQL 14 and 18 every package whose tests ask `pkg/database/dbtest`
+Four jobs are the server's. `postgresql` runs on PostgreSQL 14 and 18 every package whose tests ask `pkg/database/dbtest`
 for a database, found by that and not listed; `SNMPLENS_TEST_POSTGRES`, the address of a server, does the same at a desk,
 and without it they run on SQLite alone. `container` builds the image and runs it as `compose.yaml` says to
 (`tools/composecheck.sh`). `directories` starts a Samba domain controller and an OpenLDAP and runs on them the tests of
 coming in by one: `pkg/directory`'s, and those of the others that say Directory in their name.
-`pkg/directory/directorytest/run.sh start DIR`, then `SNMPLENS_TEST_DIRECTORIES=DIR`, does the same at a desk.
+`pkg/directory/directorytest/run.sh start DIR`, then `SNMPLENS_TEST_DIRECTORIES=DIR`, does the same at a desk. `provider`
+is the same with a Keycloak, for `pkg/openid` and the tests that say Provider or Browser: `pkg/openid/openidtest/run.sh
+start DIR`, then `SNMPLENS_TEST_PROVIDER=DIR`.
 
 Three of the Go lines are load-bearing in a way the obvious version is not.
 
@@ -996,6 +998,20 @@ limit, which Samba ignores. What concerns somebody alone (closed, in no group) i
 never before. The password of the account that reads is sealed with the way it was given for (`Config.Way`), so that
 whoever changes the address does not have it sent to a server of theirs.
 
+**Or its provider does, in their browser** (`pkg/openid`, `internal/accounts/provider.go`, `internal/server/provider.go`,
+`design/server.md`): OpenID Connect, with Entra ID, Google or a Keycloak. The server draws `state`, `nonce` and the PKCE
+verifier, holds the secret, exchanges the code and checks what is signed; a window only opens the address it is given and
+hands back what the browser came to `http://localhost` with (`openid.Listen`, on a port of the moment), so no token of a
+provider's is ever in one. That address is registered without a slash nor a port, and to the letter: a Keycloak answers
+any other with a page that never comes back. A browser is opened only once somebody pressed a button, never by a window
+that locked by itself, and only on a question asked within the minute (`questionFresh`): the provider says when it asked
+them, and a question kept all night would be answered by yesterday's. Whoever is asked again is asked for `max_age=0` and
+held to `auth_time`; a provider that never gives it (Google, unless it is told to) cannot be held to it, which is said to
+the administrator who tries it. What people write of themselves gives nothing (`saysNothing`), nor does an address the
+provider does not say that it checked, and a provider where anybody has an account cannot give something to everybody
+(`Anybodys`). They are renewed every quarter of an hour (`followsThere`), and stay a day where there is nothing to renew
+by.
+
 **A security key signs the connection as well as the question** (`pkg/fido`, `internal/server/keys.go`). `ClientData`
 holds the certificate of the connection, and each side makes it from what IT saw: the server from what it showed this very
 connection (`shownTo`: the files may be replaced meanwhile), the window from its own TLS (`Ask.Shown`, never sent).
@@ -1243,6 +1259,10 @@ shell's profile adds, which is where nvm's node and `~/.local/bin` are. A Flatpa
 - `pkg/directory/` — asking a company's directory (LDAP over TLS, through **go-ldap**): which it is, somebody by the name
   they come in with, whether a password is theirs, the groups they are in, those of their groups included. It knows
   nothing of accounts. `directorytest` is one in memory for the tests, and starts two that are real.
+- `pkg/openid/` — having a company's provider say who somebody is (OpenID Connect, through **go-oidc**): where it is, the
+  question, what the browser comes back with, renewing it. `openidtest` is one in memory, and starts a Keycloak.
+- `pkg/authority/` — a certificate nobody this computer trusts has signed, to be shown and compared: a directory's and a
+  provider's.
 - `pkg/fido/` — security keys (FIDO2, U2F) as a second factor: asking one, and looking at what it signed. See **More than a password**.
 - `pkg/program/` — running a program of the person's for an alert: checked, bounded, stopped whole, its output kept. See **Background mode**.
 - `pkg/portal/` — the XDG desktop portals over D-Bus: the Settings portal's color-scheme, the Background portal, and the FileChooser the native window's dialogs are. See **The Linux desktop**.

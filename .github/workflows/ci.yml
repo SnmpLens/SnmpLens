@@ -187,7 +187,9 @@ jobs:
           go vet -tags nowebview .
           go build -tags nowebview -o "$RUNNER_TEMP/snmplens-nowebview" .
           others=$(go list $TAGS ./... | grep -v '/pkg/mib$')
-          go test $TAGS -race -count=1 $others & rest=$!
+          # Go's ten minutes are for a package: internal/server takes over five
+          # on the fastest of the three, beside the others, and a Mac is slower.
+          go test $TAGS -race -count=1 -timeout 20m $others & rest=$!
           go test $TAGS -race -count=1 -run '^Test[A-H]' ./pkg/mib & first=$!
           go test $TAGS -race -count=1 -skip '^Test[A-H]' ./pkg/mib & second=$!
           # The editor's copy of gvcode is a module of its own, which ./...

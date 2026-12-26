@@ -67,7 +67,7 @@ func TestAnAccountLetsInWithItsPasswordAlone(t *testing.T) {
 		}
 	}
 	var kept string
-	if err := b.db.QueryRow(`SELECT password FROM accounts`).Scan(&kept); err != nil || !strings.HasPrefix(kept, "$argon2id$v=19$m=65536,t=3,p=4$") || strings.Contains(kept, "horse") {
+	if err := b.db.QueryRow(`SELECT password FROM accounts`).Scan(&kept); err != nil || !strings.HasPrefix(kept, strings.TrimSuffix(written(ours, nil, nil), "$")) || strings.Contains(kept, "horse") {
 		t.Errorf("the password is kept as %q: %v", kept, err)
 	}
 	for _, bad := range []error{b.Add("al ice", good, Rights{Role: Reader}), b.Add("bob", good, Rights{Role: "root"}), b.Add("bob", "short", Rights{Role: Reader}), b.Add("alice", good, Rights{Role: Reader}),

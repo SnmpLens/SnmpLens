@@ -20,8 +20,6 @@ type work struct {
 	lanes         uint8
 }
 
-var ours = work{memory: 64 * 1024, times: 3, lanes: 4}
-
 const (
 	saltSize, hashSize = 16, 32
 	mostMemory         = 1 << 20 // 1 GB, in KB

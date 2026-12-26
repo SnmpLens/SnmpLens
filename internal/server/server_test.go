@@ -501,6 +501,13 @@ func TestTwoWindowsOfAServer(t *testing.T) {
 		t.Fatalf("%+v, %v", made, err)
 	}
 	session := made.IDs[0]
+	if err := alice.MonitorDeleteSession(session); err != nil {
+		t.Errorf("she does not delete what she has just made: %v", err)
+	}
+	if made, err = r.life.StartPolling(app.PollForm{Name: "uptime", OIDs: []string{"1.3.6.1.2.1.1.3.0"}, Targets: []string{dev.Target()}, IntervalMs: 1000}); err != nil || len(made.IDs) != 1 {
+		t.Fatalf("%+v, %v", made, err)
+	}
+	session = made.IDs[0]
 	eventually(t, "bob reads the session", func() bool {
 		pts, err := bob.MonitorLoadSessionData(session, 10)
 		return err == nil && len(pts) > 0 && pts[0].Value != nil

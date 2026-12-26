@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"log"
+	"maps"
 	"slices"
 	"strings"
 	"sync"
@@ -289,6 +290,10 @@ type Answerer struct {
 	remote.Host
 	t   *TeamServer
 	who func() team.Person
+
+	// made are the sessions this window made, and when.
+	mu   sync.Mutex
+	made map[string]time.Time
 }
 
 // ErrOneIdentity is a session over devices that are not asked alike.
@@ -470,14 +475,52 @@ func (x *Answerer) MonitorCreate(d engine.SessionDraft) (string, error) {
 	if err := x.identify(&d); err != nil {
 		return "", err
 	}
-	return x.Host.MonitorCreate(d)
+	id, err := x.Host.MonitorCreate(d)
+	if err == nil {
+		x.remember(id)
+	}
+	return id, err
 }
 
 func (x *Answerer) MonitorCreatePresetSession(d engine.SessionDraft) (storage.Session, error) {
 	if err := x.identify(&d); err != nil {
 		return storage.Session{}, err
 	}
-	return x.Host.MonitorCreatePresetSession(d)
+	s, err := x.Host.MonitorCreatePresetSession(d)
+	if err == nil {
+		x.remember(s.ID)
+	}
+	return s, err
+}
+
+// unmadeWithin is how long somebody may delete a session they have just made: a
+// dashboard over several devices is made of one session each, and those there are go
+// again when another cannot be made. A session read for longer has a history, which is
+// an administrator's to delete.
+const unmadeWithin = time.Minute
+
+// remember keeps a session this window made as one it may delete.
+func (x *Answerer) remember(id string) {
+	x.mu.Lock()
+	defer x.mu.Unlock()
+	maps.DeleteFunc(x.made, func(_ string, at time.Time) bool { return time.Since(at) > unmadeWithin })
+	if x.made == nil {
+		x.made = map[string]time.Time{}
+	}
+	x.made[id] = time.Now()
+}
+
+func (x *Answerer) MonitorDeleteSession(session string) error {
+	if err := x.theirs(session); err != nil {
+		return err
+	}
+	x.mu.Lock()
+	at, own := x.made[session]
+	x.mu.Unlock()
+	if x.who().Role != accounts.Admin && (!own || time.Since(at) > unmadeWithin) {
+		return team.NotYours
+	}
+	return x.Host.MonitorDeleteSession(session)
 }
 
 // TeamReadings are the newest of some sessions, of those this person sees, no more than

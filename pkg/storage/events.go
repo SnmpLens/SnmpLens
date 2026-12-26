@@ -263,6 +263,13 @@ func buildEventWhere(f events.Filter) (string, []interface{}) {
 	if f.UnackedOnly {
 		clauses = append(clauses, "acked = 0")
 	}
+	if f.TakenBy != "" {
+		clauses = append(clauses, "taken_by = ?")
+		args = append(args, f.TakenBy)
+	}
+	if f.Untaken {
+		clauses = append(clauses, "taken_by IS NULL")
+	}
 	if len(f.IDs) > 0 {
 		clauses = append(clauses, "id IN ("+placeholders(len(f.IDs))+")")
 		for _, id := range f.IDs {

@@ -75,7 +75,8 @@ func TestAComputerStaysSignedIn(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if raw, _ := os.ReadFile(b.path); strings.Contains(string(raw), strings.Split(kept, "_")[2]) {
+	// The secret may hold an underscore of its own.
+	if raw, _ := os.ReadFile(b.path); strings.Contains(string(raw), strings.SplitN(kept, "_", 3)[2]) {
 		t.Error("the file holds the token")
 	}
 	now = now.Add(13 * time.Hour)

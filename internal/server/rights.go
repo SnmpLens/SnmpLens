@@ -91,12 +91,12 @@ var rights = map[string]right{
 	"MonitorStop":                {least: operator, did: "session.stop", about: aboutSession},
 	"MonitorSetBoard":            {least: operator, did: "session.board", about: aboutSession},
 	"MonitorAcceptSlow":          {least: operator, did: "session.slow", about: aboutSession},
+	"MonitorDeleteSession":       {least: operator, did: "session.delete", about: aboutSession}, // what they have just made
 	"TeamChange":                 {least: operator, did: "change", about: aboutChange},
 
 	"DeviceSet": {writes: true, did: "device.set", about: aboutSet},
 
 	// What it is made of.
-	"MonitorDeleteSession":    {least: admin, did: "session.delete", about: aboutSession},
 	"MonitorCleanup":          {least: admin, did: "history.clean", about: given(0)},
 	"EventsDelete":            {least: admin, did: "events.delete", about: count("")},
 	"EventsClear":             {least: admin, did: "events.clear"},

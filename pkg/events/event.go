@@ -58,6 +58,9 @@ type Filter struct {
 	To          string   `json:"to,omitempty"`
 	Search      string   `json:"search,omitempty"`
 	UnackedOnly bool     `json:"unackedOnly,omitempty"`
+	// TakenBy are those somebody sees to, and Untaken those nobody does.
+	TakenBy string `json:"takenBy,omitempty"`
+	Untaken bool   `json:"untaken,omitempty"`
 	// IDs are certain events, and no other.
 	IDs []string `json:"ids,omitempty"`
 	// Sources and TrapSources narrow it to what concerns certain devices, by

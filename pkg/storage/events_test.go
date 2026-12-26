@@ -344,8 +344,19 @@ func TestAnEventKeepsWhoActedOnIt(t *testing.T) {
 	if e := of[ids[2]]; e.AckedBy != "bob" || e.TakenBy != "" {
 		t.Errorf("his: %+v", e)
 	}
+	for _, c := range []struct {
+		f    events.Filter
+		want int
+	}{{events.Filter{TakenBy: "alice"}, 1}, {events.Filter{TakenBy: "bob"}, 0}, {events.Filter{Untaken: true}, 2}} {
+		if page, err := st.QueryEvents(c.f); err != nil || page.Total != c.want {
+			t.Errorf("%+v: %d, %v", c.f, page.Total, err)
+		}
+	}
 	if err := st.TakeEvents(mine, ""); err != nil {
 		t.Fatal(err)
+	}
+	if page, _ = st.QueryEvents(events.Filter{Untaken: true}); page.Total != 3 {
+		t.Errorf("%d nobody sees to", page.Total)
 	}
 	if page, _ = st.QueryEvents(events.Filter{IDs: ids[1:2]}); len(page.Items) != 1 || page.Items[0].TakenBy != "" || page.Items[0].TakenAt != "" {
 		t.Errorf("let go of: %+v", page.Items)

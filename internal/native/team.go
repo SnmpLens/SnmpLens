@@ -128,14 +128,6 @@ func (u *ui) held(of any, least accounts.Role, as, off layout.Widget) layout.Wid
 	return u.notFor(of, u.say(roleOnly[least]), off)
 }
 
-// toWrite is a button for whoever may write to a device.
-func (u *ui) toWrite(click *widget.Clickable, b kit.ButtonStyle) layout.Widget {
-	if u.team.now.MayWrite() {
-		return b.Layout
-	}
-	return u.notFor(click, u.tr.T("native.team.only.write"), b.Off(true).Layout)
-}
-
 func (u *ui) notFor(of any, why string, off layout.Widget) layout.Widget {
 	tip := u.team.tips[of]
 	if tip == nil {

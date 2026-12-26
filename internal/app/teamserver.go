@@ -384,8 +384,37 @@ func (x *Answerer) MonitorLoadSessionData(session string, limit int) ([]storage.
 	return x.Host.MonitorLoadSessionData(session, limit)
 }
 
-func (x *Answerer) MonitorLoadHistoricalData(session, from, to string) ([]storage.DataPoint, error) {
+// What is read of a session at once: each reading of two hours, or the steps of a longer
+// time, which is more than a window asks for. A question that has no end would have the
+// server read months of them into its memory.
+const (
+	maxEach  = 2*time.Hour + time.Minute
+	maxSteps = 2000
+)
+
+// theirsOver is theirs, for a question about the readings of a time: one by one when
+// step is 0, else in steps of so many seconds.
+func (x *Answerer) theirsOver(session, from, to string, step int) error {
 	if err := x.theirs(session); err != nil {
+		return err
+	}
+	a, err := time.Parse(time.RFC3339, from)
+	b, also := time.Parse(time.RFC3339, to)
+	if err := errors.Join(err, also); err != nil {
+		return err
+	}
+	most := maxEach
+	if step > 0 {
+		most = maxSteps * time.Duration(min(step, 1_000_000)) * time.Second
+	}
+	if b.Sub(a) > most {
+		return errors.New("that is too much to read at once: ask for a shorter time, or longer steps")
+	}
+	return nil
+}
+
+func (x *Answerer) MonitorLoadHistoricalData(session, from, to string) ([]storage.DataPoint, error) {
+	if err := x.theirsOver(session, from, to, 0); err != nil {
 		return nil, err
 	}
 	return x.Host.MonitorLoadHistoricalData(session, from, to)
@@ -399,21 +428,21 @@ func (x *Answerer) MonitorGetStats(session string) (storage.SessionStats, error)
 }
 
 func (x *Answerer) MonitorLoadBuckets(session, from, to string, seconds int) ([]storage.Bucket, error) {
-	if err := x.theirs(session); err != nil {
+	if err := x.theirsOver(session, from, to, max(seconds, 1)); err != nil {
 		return nil, err
 	}
 	return x.Host.MonitorLoadBuckets(session, from, to, seconds)
 }
 
 func (x *Answerer) MonitorLoadSeries(session string, oids []string, from, to string, seconds int) ([]storage.Bucket, error) {
-	if err := x.theirs(session); err != nil {
+	if err := x.theirsOver(session, from, to, max(seconds, 1)); err != nil {
 		return nil, err
 	}
 	return x.Host.MonitorLoadSeries(session, oids, from, to, seconds)
 }
 
 func (x *Answerer) MonitorLoadStates(session string, oids []string, from, to string, seconds int, states bool) ([]storage.StateBucket, error) {
-	if err := x.theirs(session); err != nil {
+	if err := x.theirsOver(session, from, to, max(seconds, 1)); err != nil {
 		return nil, err
 	}
 	return x.Host.MonitorLoadStates(session, oids, from, to, seconds, states)
@@ -647,7 +676,12 @@ const (
 	// maxHistoryEntry bounds one, as the server keeps it: a walk of fifty thousand
 	// objects is below it.
 	maxHistoryEntry = 16 << 20
+	// maxHistoryHead bounds what the list gives of one, which is sent to everybody who
+	// opens it.
+	maxHistoryHead = 64 << 10
 )
+
+var errHistoryLong = errors.New("this is too long for the history")
 
 // SaveHistoryEntry keeps an operation under its author's name, which begins its ID as
 // well: nobody writes over somebody else's.
@@ -656,8 +690,21 @@ func (x *Answerer) SaveHistoryEntry(entry map[string]any) error {
 	if id == "" || len(id) > 200 {
 		return errors.New("a history entry has an id")
 	}
-	if raw, err := json.Marshal(entry); err != nil || len(raw) > maxHistoryEntry {
-		return errors.New("this is too long for the history")
+	raw, err := json.Marshal(entry)
+	if err != nil || len(raw) > maxHistoryEntry {
+		return errHistoryLong
+	}
+	if len(raw) > maxHistoryHead {
+		// Listed without its results, once it says how many there are.
+		if entry["totalResults"] == nil {
+			results, _ := entry["results"].([]any)
+			entry["totalResults"] = len(results)
+		}
+		head := maps.Clone(entry)
+		delete(head, "results")
+		if raw, err = json.Marshal(head); err != nil || len(raw) > maxHistoryHead {
+			return errHistoryLong
+		}
 	}
 	name := x.who().Name
 	if !strings.HasPrefix(id, name+"/") {
@@ -682,8 +729,6 @@ func (x *Answerer) seen(list []map[string]any, err error) ([]map[string]any, err
 		return !s.hasAll(targets)
 	}), nil
 }
-
-func (x *Answerer) LoadHistory() ([]map[string]any, error) { return x.seen(x.Host.LoadHistory()) }
 
 func (x *Answerer) RecentHistory(n int) ([]map[string]any, error) {
 	if x.scope() == nil {

@@ -408,7 +408,7 @@ func (u *ui) monitorUpdate(gtx C, f frame) {
 		if c.latencyBtn.Clicked(gtx) {
 			c.showLatency = !c.showLatency
 		}
-		u.rangeUpdate(gtx, id, c)
+		u.rangeUpdate(gtx, s, c)
 		if c.copyOID.Clicked(gtx) {
 			copied := s.OIDs()
 			for _, v := range s.Calcs {

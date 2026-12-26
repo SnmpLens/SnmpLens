@@ -49,7 +49,6 @@ var rights = map[string]right{
 	// What there is to see.
 	"MonitorRunning":            {least: reader},
 	"MonitorLoadSessions":       {least: reader},
-	"MonitorLoadSessionData":    {least: reader},
 	"MonitorLoadHistoricalData": {least: reader},
 	"MonitorGetStats":           {least: reader},
 	"MonitorLoadBuckets":        {least: reader},
@@ -60,7 +59,6 @@ var rights = map[string]right{
 	"EventsPayload":             {least: reader},
 	"EventsCounts":              {least: reader},
 	"SaveHistoryEntry":          {least: reader}, // what they did themselves
-	"LoadHistory":               {least: reader},
 	"RecentHistory":             {least: reader},
 	"HistoryEntry":              {least: reader},
 	"TrapListenerRunning":       {least: reader, plain: true},
@@ -106,7 +104,6 @@ var rights = map[string]right{
 	"NotifyClearSinkSecret":   {least: admin, did: "destination.save", about: aboutSinkID},
 	"NotifyDeleteSink":        {least: admin, did: "destination.delete", about: aboutSinkID},
 	"NotifyTestSink":          {least: admin, did: "destination.test", about: aboutSink},
-	"NotifyValidateTemplate":  {least: admin},
 	"NotifyPreviewTemplate":   {least: admin},
 	"NotifyTemplateVariables": {least: admin},
 	"NotifyDefaultBody":       {least: admin},
@@ -154,9 +151,12 @@ var refused = map[string]string{
 	"MonitorUpdateConnection": "TeamSaveIdentifiers has the sessions follow",
 	"MonitorUpdateSession":    "MonitorStart and MonitorStop",
 	"MonitorSaveDataPoints":   "the server polls",
+	"MonitorLoadSessionData":  "TeamReadings gives the newest, and no more than a window shows",
 	"MonitorImportLegacyData": "the classic window's",
 	"ImportHistoryEntries":    "the classic window's",
 	"CountHistory":            "asked by nothing",
+	"LoadHistory":             "RecentHistory lists it, and HistoryEntry gives one whole",
+	"NotifyValidateTemplate":  "NotifyPreviewTemplate says what is wrong with one",
 	"NotifyRestoreProgram":    "a backup is restored on the server itself",
 }
 

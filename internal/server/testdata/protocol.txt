@@ -24,7 +24,6 @@ call EventsPayload(string) string
 call EventsQuery(events.Filter) events.Page
 call EventsTake(events.Filter, string)
 call HistoryEntry(string) {any}
-call LoadHistory() [{any}]
 call MonitorAcceptSlow(string)
 call MonitorCleanup(int) int
 call MonitorCreate(engine.SessionDraft) string
@@ -34,7 +33,6 @@ call MonitorGetStats(string) storage.SessionStats
 call MonitorLoadBuckets(string, string, string, int) [storage.Bucket]
 call MonitorLoadHistoricalData(string, string, string) [storage.DataPoint]
 call MonitorLoadSeries(string, [string], string, string, int) [storage.Bucket]
-call MonitorLoadSessionData(string, int) [storage.DataPoint]
 call MonitorLoadSessions() [storage.Session]
 call MonitorLoadStates(string, [string], string, string, int, bool) [storage.StateBucket]
 call MonitorRunning() [string]
@@ -59,7 +57,6 @@ call NotifyTemplateVariables() [notify.VariableDoc]
 call NotifyTestProgram(notify.SinkConfig) engine.ProgramRun
 call NotifyTestSink(notify.SinkConfig)
 call NotifyTryRules(engine.RuleTrial) engine.TrialOutcome
-call NotifyValidateTemplate(notify.MessageTemplate) [notify.TemplateError]
 call OpenAlerts([string]) [storage.SourceAlerts]
 call OwnPassword(string, string) team.Welcome
 call RecentHistory(int) [{any}]

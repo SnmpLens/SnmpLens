@@ -396,6 +396,60 @@ func TestTheServerAsksItsTargetsAlone(t *testing.T) {
 	}
 }
 
+// Nobody has the server read months of a session into its memory, nor leaves in the
+// history what everybody would be sent whole each time they open it.
+func TestWhatIsAskedAtOnceIsBounded(t *testing.T) {
+	t.Parallel()
+	dev := simtest.Start(t, simulator.Device{})
+	r := serve(t, map[string]accounts.Rights{"alice": {Role: operator}})
+	r.targets("public", dev.Target())
+	alice := r.come("alice")
+	const uptime = "1.3.6.1.2.1.1.3.0"
+	var id string
+	if err := alice.ask("MonitorCreate", []any{engine.SessionDraft{Name: "x", OIDs: []string{uptime}, Targets: []string{dev.Target()}, IntervalMs: 1000}}, &id); err != nil {
+		t.Fatal(err)
+	}
+	now, oids := time.Now().UTC(), []string{uptime}
+	ago := func(d time.Duration) string { return now.Add(-d).Format("2006-01-02T15:04:05.000Z") }
+	const day = 24 * time.Hour
+	for what, q := range map[string]struct {
+		method string
+		params []any
+		taken  bool
+	}{
+		"two hours, one by one":  {"MonitorLoadHistoricalData", []any{id, ago(2 * time.Hour), ago(0)}, true},
+		"a day, one by one":      {"MonitorLoadHistoricalData", []any{id, ago(day), ago(0)}, false},
+		"all there is":           {"MonitorLoadHistoricalData", []any{id, "", ""}, false},
+		"a month by the hour":    {"MonitorLoadBuckets", []any{id, ago(30 * day), ago(0), 3600}, true},
+		"a month by the second":  {"MonitorLoadBuckets", []any{id, ago(30 * day), ago(0), 1}, false},
+		"a month in no steps":    {"MonitorLoadSeries", []any{id, oids, ago(30 * day), ago(0), 0}, false},
+		"a day of states":        {"MonitorLoadStates", []any{id, oids, ago(day), ago(0), 300, true}, true},
+		"centuries of states":    {"MonitorLoadStates", []any{id, oids, "0001-01-01T00:00:00Z", ago(0), 1 << 40, true}, false},
+		"a session, all of it":   {"MonitorLoadSessionData", []any{id, 0}, false},
+		"the history, all of it": {"LoadHistory", nil, false},
+	} {
+		if err := alice.ask(q.method, q.params); (err == nil) != q.taken {
+			t.Errorf("%s: %v", what, err)
+		}
+	}
+
+	long := strings.Repeat("x", 100<<10)
+	if err := alice.ask("SaveHistoryEntry", []any{map[string]any{"id": "1", "operation": "GET", "results": []any{long, "y"}}}); err != nil {
+		t.Fatal(err)
+	}
+	if err := alice.ask("SaveHistoryEntry", []any{map[string]any{"id": "2", "operation": long}}); err == nil {
+		t.Error("an entry that is long but for its results is kept")
+	}
+	var list []map[string]any
+	if err := alice.ask("RecentHistory", []any{-1}, &list); err != nil || len(list) != 1 || list[0]["results"] != nil || list[0]["totalResults"] != 2.0 {
+		t.Errorf("%d entries, %v", len(list), err)
+	}
+	var whole map[string]any
+	if err := alice.ask("HistoryEntry", []any{"alice/1"}, &whole); err != nil || len(whole["results"].([]any)) != 2 {
+		t.Errorf("the entry, whole: %v", err)
+	}
+}
+
 // --- A window, whole ---
 
 type window struct {
@@ -508,9 +562,11 @@ func TestTwoWindowsOfAServer(t *testing.T) {
 		t.Fatalf("%+v, %v", made, err)
 	}
 	session = made.IDs[0]
-	eventually(t, "bob reads the session", func() bool {
-		pts, err := bob.MonitorLoadSessionData(session, 10)
-		return err == nil && len(pts) > 0 && pts[0].Value != nil
+	eventually(t, "bob reads the session", func() (read bool) {
+		err := bob.Readings(t.Context(), 10, []string{session}, func(c team.SessionCurves) {
+			read = c.ID == session && len(c.Curves) > 0 && len(c.Curves[0].Value) > 0 && c.Curves[0].Value[0] != nil
+		})
+		return err == nil && read
 	})
 	if err := bob.MonitorStop(session); !errors.Is(err, team.NotYours) {
 		t.Errorf("a reader stops a session: %v", err)

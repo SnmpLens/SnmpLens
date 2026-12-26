@@ -46,7 +46,20 @@ func (h *historyRange) init() {
 const (
 	rawHistoryLimit = 2 * time.Hour
 	targetBuckets   = 500
+	// farReadings is how many readings are asked of a server one by one, some tens of
+	// megabytes of them, whatever the time they are of.
+	farReadings = 100_000
 )
+
+// asSteps says whether a session is read in steps over a time, and not reading by
+// reading.
+func (u *ui) asSteps(s storage.Session, span time.Duration) bool {
+	if span > rawHistoryLimit {
+		return true
+	}
+	rounds := span.Milliseconds() / int64(max(s.IntervalMs, 1))
+	return u.team.now.Joined && rounds*int64(len(s.Series())*len(s.Targets)) > farReadings
+}
 
 // localInput reads a datetime-local value, in the window's time zone.
 func localInput(s string) (time.Time, bool) {
@@ -61,8 +74,8 @@ func localInput(s string) (time.Time, bool) {
 
 // rangeUpdate reads a card's history controls, as loadHistorical,
 // toggleHistoryTable and clearHistorical do.
-func (u *ui) rangeUpdate(gtx C, id string, c *sessionCard) {
-	h := &c.hist
+func (u *ui) rangeUpdate(gtx C, s storage.Session, c *sessionCard) {
+	h, id := &c.hist, s.ID
 	if h.tableBtn.Clicked(gtx) {
 		h.showTable = !h.showTable
 	}
@@ -88,9 +101,10 @@ func (u *ui) rangeUpdate(gtx C, id string, c *sessionCard) {
 	fromISO := from.UTC().Format("2006-01-02T15:04:05.000Z")
 	toISO := to.UTC().Format("2006-01-02T15:04:05.000Z")
 	span := to.Sub(from)
+	steps := u.asSteps(s, span)
 	go func() {
 		defer u.m.post(func() { h.loading = false })
-		if span > rawHistoryLimit {
+		if steps {
 			bucket := max(60, int(math.Round(span.Seconds()/targetBuckets)))
 			buckets, err := u.app.MonitorLoadBuckets(id, fromISO, toISO, bucket)
 			if err != nil {

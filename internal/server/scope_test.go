@@ -107,14 +107,8 @@ func TestSomebodyHeldToAGroupSeesNothingElse(t *testing.T) {
 		t.Errorf("the events there are for her: %+v", counts)
 	}
 	var history []map[string]any
-	for _, method := range []string{"LoadHistory", "RecentHistory"} {
-		params := []any{}
-		if method == "RecentHistory" {
-			params = []any{10}
-		}
-		if ask(method, params, &history); len(history) != 1 || history[0]["id"] != "alice/lyon" {
-			t.Errorf("%s: %v", method, history)
-		}
+	if ask("RecentHistory", []any{10}, &history); len(history) != 1 || history[0]["id"] != "alice/lyon" {
+		t.Errorf("the history she sees: %v", history)
 	}
 	var alerts []storage.SourceAlerts
 	ask("OpenAlerts", []any{[]string{paris.Target(), lyon.Target(), "127.0.0.1"}}, &alerts)
@@ -144,7 +138,7 @@ func TestSomebodyHeldToAGroupSeesNothingElse(t *testing.T) {
 	theirs := all.Items[slices.IndexFunc(all.Items, func(e events.Event) bool { return e.Source == paris.Target() })].ID
 	where := team.DeviceQuestion{Target: paris.Target()}
 	for method, params := range map[string][]any{
-		"MonitorLoadSessionData": {made["paris"], 10}, "MonitorLoadHistoricalData": {made["both"], "", ""}, "MonitorGetStats": {made["paris"]},
+		"MonitorLoadHistoricalData": {made["both"], "", ""}, "MonitorGetStats": {made["paris"]},
 		"MonitorLoadBuckets": {made["paris"], "", "", 60}, "MonitorLoadSeries": {made["both"], []string{uptime}, "", "", 60},
 		"MonitorLoadStates": {made["paris"], []string{uptime}, "", "", 60, true}, "EventsPayload": {theirs},
 		"MonitorStart": {made["both"]}, "MonitorStop": {made["paris"]}, "MonitorSetBoard": {made["paris"], engine.Board{}},

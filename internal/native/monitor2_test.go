@@ -368,6 +368,35 @@ func TestAPastRangeIsLoaded(t *testing.T) {
 	}
 }
 
+// A server gives a large session in steps where a window of its own reads it reading by
+// reading: two hours of eight switches would be a hundred megabytes over the network.
+func TestALargeSessionIsReadInStepsFromAServer(t *testing.T) {
+	s := newShell(t, 1280)
+	small := storage.Session{OID: loadOID, Targets: []string{"10.0.0.1"}, IntervalMs: 1000}
+	large := small
+	for i := range 40 {
+		large.Targets = append(large.Targets, fmt.Sprintf("10.0.1.%d", i))
+	}
+	for _, c := range []struct {
+		what   string
+		of     storage.Session
+		span   time.Duration
+		joined bool
+		steps  bool
+	}{
+		{"its own", large, rawHistoryLimit, false, false},
+		{"a server's", large, rawHistoryLimit, true, true},
+		{"ten minutes of it", large, 10 * time.Minute, true, false},
+		{"a small one", small, rawHistoryLimit, true, false},
+		{"a longer time", small, rawHistoryLimit + time.Second, false, true},
+	} {
+		s.u.team.now.Joined = c.joined
+		if got := s.u.asSteps(c.of, c.span); got != c.steps {
+			t.Errorf("%s: in steps %t", c.what, got)
+		}
+	}
+}
+
 // A session's alerts are the journal's threshold and reachability events for
 // it, the newest first, what is journalled afterwards added as it comes.
 func TestASessionsAlertsAreListed(t *testing.T) {

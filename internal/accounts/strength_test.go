@@ -10,7 +10,7 @@ import (
 func TestWhatAPasswordIsHeldTo(t *testing.T) {
 	weak := func(password string) string {
 		var w *WeakError
-		if err := FirstRules.CheckPassword(password, "geoffrey"); err != nil && !errors.As(err, &w) {
+		if err := FirstRules.CheckPassword(password, "margaret"); err != nil && !errors.As(err, &w) {
 			t.Fatal(err)
 		} else if err == nil {
 			return ""
@@ -37,8 +37,8 @@ func TestWhatAPasswordIsHeldTo(t *testing.T) {
 		"Summer2024!!!!!":               TooEasy,
 		"Bonjour123456789":              TooEasy,
 		"motdepassemotdepasse":          TooEasy,
-		"Geoffrey.geoffrey.1":           TooEasy,
-		"snmplens-geoffrey-SnmpLens-42": TooEasy,
+		"Margaret.margaret.1":           TooEasy,
+		"snmplens-margaret-SnmpLens-42": TooEasy,
 	} {
 		if got := weak(password); got != want {
 			t.Errorf("%q: %q, and not %q", password, got, want)

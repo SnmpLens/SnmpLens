@@ -1,6 +1,7 @@
 package server
 
 import (
+	"context"
 	"crypto/ecdsa"
 	"crypto/elliptic"
 	"crypto/rand"
@@ -18,6 +19,7 @@ import (
 	"time"
 
 	"SnmpLens/internal/team"
+	"SnmpLens/pkg/datadir"
 )
 
 // The certificate a server shows. It makes its own the first time, which a person
@@ -40,8 +42,12 @@ type certificate struct {
 	from, with time.Time // the files' times when it was read
 }
 
+func certificateOf(dir string) *certificate {
+	return &certificate{cert: filepath.Join(dir, CertificateFile), key: filepath.Join(dir, KeyFile)}
+}
+
 func openCertificate(dir string) (*certificate, error) {
-	c := &certificate{cert: filepath.Join(dir, CertificateFile), key: filepath.Join(dir, KeyFile)}
+	c := certificateOf(dir)
 	if _, err := os.Stat(c.cert); errors.Is(err, fs.ErrNotExist) {
 		if err := c.make(); err != nil {
 			return nil, err
@@ -117,8 +123,19 @@ func (c *certificate) make() error {
 	if err != nil {
 		return err
 	}
-	if err := os.WriteFile(c.key, pem.EncodeToMemory(&pem.Block{Type: "PRIVATE KEY", Bytes: raw}), 0o600); err != nil {
+	// The key first: without a certificate, both are made again.
+	if err := datadir.Write(c.key, pem.EncodeToMemory(&pem.Block{Type: "PRIVATE KEY", Bytes: raw})); err != nil {
 		return err
 	}
-	return os.WriteFile(c.cert, pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: der}), 0o644)
+	return datadir.Write(c.cert, pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: der}))
+}
+
+// Answers says whether the server of a directory is what answers at an address, by the
+// certificate it shows: another program may have the port.
+func Answers(ctx context.Context, address, dir string) error {
+	c := certificateOf(dir)
+	if err := c.read(); err != nil {
+		return err
+	}
+	return team.Server{Address: address, Trust: c.kept.Certificate[0]}.Reach(ctx)
 }

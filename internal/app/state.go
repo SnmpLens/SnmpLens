@@ -113,28 +113,6 @@ func (a *App) StateRemove(key string) error {
 	return docs.settle(key)
 }
 
-// writeAtomic writes path through a temporary file renamed over it, so a crash
-// mid-write leaves the previous document rather than half of the new one.
-func writeAtomic(path string, body []byte) error {
-	tmp, err := os.CreateTemp(filepath.Dir(path), ".tmp-*")
-	if err != nil {
-		return err
-	}
-	defer os.Remove(tmp.Name())
-	if _, err := tmp.Write(body); err != nil {
-		tmp.Close()
-		return err
-	}
-	if err := tmp.Sync(); err != nil {
-		tmp.Close()
-		return err
-	}
-	if err := tmp.Close(); err != nil {
-		return err
-	}
-	return os.Rename(tmp.Name(), path)
-}
-
 // readStateFile reads one document, refusing one larger than maxStateBytes.
 func readStateFile(path string) ([]byte, error) {
 	info, err := os.Stat(path)

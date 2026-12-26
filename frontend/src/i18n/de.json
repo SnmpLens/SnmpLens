@@ -3905,7 +3905,9 @@
         "silent": "Unter dieser Adresse antwortet nichts",
         "notServer": "Was unter dieser Adresse antwortet, ist kein SnmpLens-Server",
         "gone": "Das wurde gelöscht, seit Sie es geöffnet haben",
-        "overtaken": "Jemand hat es gespeichert, seit Sie es geöffnet haben"
+        "overtaken": "Jemand hat es gespeichert, seit Sie es geöffnet haben",
+        "heldGroup": "Manche Konten sehen nur diese Gruppe: Nur ein Administrator darf ändern, was darin ist",
+        "broken": "Der Server kann die Konten nicht nachschlagen: Sein Protokoll nennt den Grund"
       },
       "role": {
         "reader": "Leser",

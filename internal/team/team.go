@@ -81,11 +81,13 @@ var (
 	SignedOut = &Refusal{"signedOut", accounts.ErrSignedOut.Error()}
 	TooMany   = &Refusal{"tooMany", "too many wrong passwords: try again in a minute"}
 	Other     = &Refusal{"otherVersion", "this window and this server are of versions that do not go together"}
+	Broken    = &Refusal{"broken", "the server cannot look up the accounts: its log says why"}
 
 	// Asking.
 	NotYours  = &Refusal{"notYours", "your account may not do this"}
 	NotListed = &Refusal{"notListed", "this address is not one of the server's targets"}
 	NotHere   = &Refusal{"notHere", "this is not done through a server"}
+	HeldGroup = &Refusal{"heldGroup", "some accounts see this group alone: what is in it is an administrator's to change"}
 	// Changing an account.
 	Taken     = &Refusal{"taken", accounts.ErrTaken.Error()}
 	Nobody    = &Refusal{"nobody", accounts.ErrNobody.Error()}

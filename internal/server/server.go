@@ -26,6 +26,7 @@ import (
 	"SnmpLens/internal/app"
 	"SnmpLens/internal/remote"
 	"SnmpLens/internal/team"
+	"SnmpLens/pkg/datadir"
 	"SnmpLens/pkg/dirlock"
 )
 
@@ -115,6 +116,7 @@ func Start(o Options) (_ *Server, err error) {
 		s.socket.Close()
 		return nil, err
 	}
+	s.team.Held = s.held
 	s.working.Go(func() {
 		err := s.windows.Serve(tls.NewListener(s.socket, &tls.Config{
 			MinVersion: tls.VersionTLS13, NextProtos: []string{team.Protocol}, GetCertificate: s.shown.get,
@@ -174,7 +176,7 @@ func serverID(dir string) (string, error) {
 	if raw, err = json.Marshal(is); err != nil {
 		return "", err
 	}
-	return is.ID, os.WriteFile(path, raw, 0o600)
+	return is.ID, datadir.Write(path, raw)
 }
 
 // check looks again at who is here, and has those stay signed in who go on using it.
@@ -195,6 +197,22 @@ func (s *Server) check() {
 			v.renew()
 		}
 	}
+}
+
+// held are the groups each account that is held to some is held to, those that are
+// switched off included: they may be switched on again.
+func (s *Server) held() [][]string {
+	list, err := s.book.List()
+	if err != nil {
+		log.Printf("server: the accounts cannot be read: %v", err)
+	}
+	var out [][]string
+	for _, a := range list {
+		if p := personOf(a); p.Scoped() {
+			out = append(out, p.Groups)
+		}
+	}
+	return out
 }
 
 // here are the visits there are.

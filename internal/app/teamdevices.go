@@ -4,6 +4,9 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
+	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -19,34 +22,69 @@ import (
 // that are targets of the server and that this person sees, each with the identifiers
 // the server has for it.
 
-// communityTable is where a device says the communities it answers to
-// (SNMP-COMMUNITY-MIB): what the server keeps from whoever may not choose the
-// identifiers, a device that is asked may not tell them either.
-const communityTable = "1.3.6.1.6.3.18"
+// Where a device says whom it answers to is all under snmpModules: its communities
+// (SNMP-COMMUNITY-MIB), its users, the groups they are in and what it sends its
+// notifications as, a Cisco naming the last two after its communities. What the server
+// keeps from whoever may not choose the identifiers, a device that is asked may not
+// tell them either. The rest of it is open: the notifications, the engine and what the
+// agent counts.
+var (
+	snmpModules = []uint32{1, 3, 6, 1, 6, 3}
+	openModules = [][]uint32{{1}, {10}, {11}, {15, 1, 1}}
+)
 
-func under(oid, root string) bool {
-	oid = strings.TrimPrefix(oid, ".")
-	return oid == root || strings.HasPrefix(oid, root+".")
+// saysWhom says that an object is where a device says whom it answers to, or is written
+// in no way anybody writes one: what a device is asked is looked at as numbers, since
+// "..1.3" and "1.03" reach it as 1.3.
+func saysWhom(oid string) bool {
+	rest := strings.TrimPrefix(oid, ".")
+	arcs := make([]uint32, 0, 32)
+	for part := range strings.SplitSeq(rest, ".") {
+		n, err := strconv.ParseUint(part, 10, 32)
+		if err != nil || part[0] == '+' || part[0] == '0' && len(part) > 1 {
+			return true
+		}
+		if arcs = append(arcs, uint32(n)); len(arcs) == len(snmpModules) && !slices.Equal(arcs, snmpModules) {
+			return false
+		}
+	}
+	if len(arcs) <= len(snmpModules) {
+		return false // above it, and no object
+	}
+	return !slices.ContainsFunc(openModules, func(m []uint32) bool {
+		return len(arcs) >= len(snmpModules)+len(m) && slices.Equal(arcs[len(snmpModules):len(snmpModules)+len(m)], m)
+	})
 }
 
-// tells says whether what is at oid is given to this person.
+// tells says whether what is at oid is given to this person. It is asked of what a
+// device gave, and not only of what it was asked: what is under an object, or after it,
+// is another one.
 func (x *Answerer) tells() func(oid string) bool {
 	if x.who().Role == accounts.Admin {
 		return func(string) bool { return true }
 	}
-	return func(oid string) bool { return !under(oid, communityTable) }
+	return func(oid string) bool { return !saysWhom(oid) }
 }
 
 // told are those of a list this person is given.
 func told(list []*snmp.Result, tells func(string) bool) []*snmp.Wire {
 	out := []*snmp.Wire{}
 	for _, r := range list {
-		if r == nil || tells(r.Oid) {
+		if tells(r.Oid) {
 			out = append(out, snmp.ToWire(r))
 		}
 	}
 	return out
 }
+
+// What is asked of a device at once at most: more than any page of a window asks for.
+const (
+	maxAskedRows    = 10_000
+	maxAskedColumns = 200
+	maxAskedObjects = 10_000
+)
+
+var errAskedMuch = errors.New("that is too much to ask of a device at once")
 
 // request is how a device is asked, for a question that names it.
 func (x *Answerer) request(q team.DeviceQuestion) (snmp.SnmpRequest, error) {
@@ -76,18 +114,30 @@ func (x *Answerer) DeviceMany(ctx context.Context, q team.DeviceQuestion, oids [
 	if err != nil {
 		return team.DeviceValues{}, err
 	}
-	out := team.DeviceValues{Results: map[string]*snmp.Wire{}}
+	if len(oids) > maxAskedObjects {
+		return team.DeviceValues{}, errAskedMuch
+	}
+	out := team.DeviceValues{Results: map[string]*snmp.Wire{}, Errors: map[string]string{}}
 	tells := x.tells()
-	for _, m := range x.t.a.snmpClient.GetMany(ctx, r.Targets, oids, r.Community, r.Version, r.Port, r.Timeout, r.Retries, r.V3) {
-		out.Errors, out.TookMs = m.Errors, m.ResponseTimeMs
+	asked := slices.DeleteFunc(slices.Clone(oids), func(oid string) bool {
+		if tells(oid) {
+			return false
+		}
+		out.Errors[oid] = team.NotYours.Error()
+		return true
+	})
+	if len(asked) == 0 {
+		return out, nil
+	}
+	for _, m := range x.t.a.snmpClient.GetMany(ctx, r.Targets, asked, r.Community, r.Version, r.Port, r.Timeout, r.Retries, r.V3) {
+		out.TookMs = m.ResponseTimeMs
+		maps.Copy(out.Errors, m.Errors)
 		for oid, v := range m.Results {
-			if tells(oid) {
-				out.Results[oid] = snmp.ToWire(v)
-			} else if out.Errors == nil {
-				out.Errors = map[string]string{oid: team.NotYours.Error()}
-			} else {
+			if v != nil && !tells(v.Oid) {
 				out.Errors[oid] = team.NotYours.Error()
+				continue
 			}
+			out.Results[oid] = snmp.ToWire(v)
 		}
 	}
 	return out, nil
@@ -105,18 +155,23 @@ func (x *Answerer) DeviceRows(ctx context.Context, q team.DeviceQuestion, column
 	if err != nil {
 		return team.DevicePart{}, err
 	}
+	if len(columns) > maxAskedColumns {
+		return team.DevicePart{}, errAskedMuch
+	}
 	tells := x.tells()
 	for _, c := range columns {
 		if !tells(c) {
 			return team.DevicePart{}, team.NotYours
 		}
 	}
-	rows, more, err := x.t.a.snmpClient.TableRows(ctx, r, columns, after, limit)
+	rows, more, err := x.t.a.snmpClient.TableRows(ctx, r, columns, after, min(max(limit, 1), maxAskedRows))
 	out := team.DevicePart{More: more, Why: why(err)}
 	for _, row := range rows {
 		cells := make(map[string]*snmp.Wire, len(row.Cells))
 		for k, v := range row.Cells {
-			cells[k] = snmp.ToWire(v)
+			if v == nil || tells(v.Oid) {
+				cells[k] = snmp.ToWire(v)
+			}
 		}
 		out.Rows = append(out.Rows, team.DeviceRow{Instance: row.Instance, Cells: cells})
 	}
@@ -128,17 +183,28 @@ func (x *Answerer) DevicePage(ctx context.Context, q team.DeviceQuestion, after 
 	if err != nil {
 		return team.DevicePart{}, err
 	}
-	list, more, err := x.t.a.snmpClient.WalkPage(ctx, r, after, limit)
+	list, more, err := x.t.a.snmpClient.WalkPage(ctx, r, after, min(max(limit, 1), maxAskedRows))
 	return team.DevicePart{List: told(list, x.tells()), More: more, Why: why(err)}, nil
 }
 
+// DeviceNext gives what comes after each object, in its place: null when nothing does,
+// or when it is not this person's to read.
 func (x *Answerer) DeviceNext(ctx context.Context, q team.DeviceQuestion, oids []string) ([]*snmp.Wire, error) {
 	r, err := x.request(q)
 	if err != nil {
 		return nil, err
 	}
+	if len(oids) > maxAskedObjects {
+		return nil, errAskedMuch
+	}
 	list, err := x.t.a.snmpClient.NextOf(ctx, r, oids)
-	return told(list, x.tells()), err
+	tells := x.tells()
+	for i, v := range list {
+		if v != nil && !tells(v.Oid) {
+			list[i] = nil
+		}
+	}
+	return team.Wires(list), err
 }
 
 // perPart is how many varbinds of a walk go together, and newsEvery how often a

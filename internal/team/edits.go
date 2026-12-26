@@ -60,19 +60,23 @@ func (s Step) String() string {
 	return s.Field
 }
 
-func (e Edit) String() string {
-	parts := make([]string, len(e.Path))
-	for i, s := range e.Path {
-		parts[i] = s.String()
+// at is the way to what e changes, without what it becomes: that may be a password.
+func (e Edit) at() string {
+	parts := make([]string, min(len(e.Path), maxPath))
+	for i := range parts {
+		parts[i] = e.Path[i].String()
 	}
-	at := strings.Join(parts, "/")
+	return strings.Join(parts, "/")
+}
+
+func (e Edit) String() string {
 	switch {
 	case e.Order != nil:
-		return at + " in the order " + strings.Join(e.Order, ", ")
+		return e.at() + " in the order " + strings.Join(e.Order, ", ")
 	case e.Value == nil:
-		return at + " gone"
+		return e.at() + " gone"
 	}
-	return at + " = " + string(e.Value)
+	return e.at() + " = " + string(e.Value)
 }
 
 // Shape is what a document holds that its JSON does not say.
@@ -191,9 +195,11 @@ func (s Shape) lines(field string, v any) ([]any, bool) {
 }
 
 func text(list []any) string {
-	out := make([]string, len(list))
-	for i, v := range list {
-		out[i], _ = v.(string)
+	out := make([]string, 0, len(list))
+	for _, v := range list {
+		if line, ok := v.(string); ok {
+			out = append(out, line)
+		}
 	}
 	return strings.Join(out, "\n")
 }
@@ -382,18 +388,75 @@ func (s Shape) Apply(doc string, edits []Edit) (string, error) {
 	if err != nil {
 		return "", err
 	}
+	texts := map[string]*lined{}
 	for _, e := range edits {
-		if err := s.apply(root, e); err != nil {
-			return "", fmt.Errorf("%v: %w", e, err)
+		if err := s.apply(root, texts, e); err != nil {
+			return "", fmt.Errorf("%s: %w", e.at(), err)
 		}
+	}
+	for field, l := range texts {
+		root[field] = text(l.list)
 	}
 	return Write(root)
 }
 
+// lined is a text of one element a line while it is changed, read once whatever is
+// changed in it: thousands of targets are added, or named again, at once. An element
+// that is gone leaves a nil.
+type lined struct {
+	id   func(line string) string
+	list []any
+	at   map[string]int
+}
+
+func (l *lined) index() {
+	l.list = slices.DeleteFunc(l.list, func(v any) bool { return v == nil })
+	l.at = make(map[string]int, len(l.list))
+	for i, v := range l.list {
+		l.at[l.id(v.(string))] = i
+	}
+}
+
+func (l *lined) apply(e Edit, v any) error {
+	if e.Order != nil && len(e.Path) == 1 {
+		l.index()
+		l.list = ordered(l.list, e.Order, func(v any) string { return l.id(v.(string)) })
+		l.index()
+		return nil
+	}
+	if len(e.Path) != 2 || e.Path[1].Element == "" {
+		return errOddEdit
+	}
+	id := e.Path[1].Element
+	i, there := l.at[id]
+	if e.Value == nil {
+		if there {
+			l.list[i] = nil
+			delete(l.at, id)
+		}
+		return nil
+	}
+	line, isText := v.(string)
+	switch {
+	case !isText || strings.Contains(line, "\n") || l.id(line) != id:
+		return errors.New("this line is not that element's")
+	case there:
+		l.list[i] = v
+	default:
+		l.at[id] = len(l.list)
+		l.list = append(l.list, v)
+	}
+	return nil
+}
+
 var errOddEdit = errors.New("the document has no such place")
 
-func (s Shape) apply(root map[string]any, e Edit) error {
-	if len(e.Path) == 0 || e.Path[0].Element != "" {
+// maxPath is how many steps the way to anything has at most. A document made as deep
+// as somebody likes is one that nobody can read again.
+const maxPath = 16
+
+func (s Shape) apply(root map[string]any, texts map[string]*lined, e Edit) error {
+	if len(e.Path) == 0 || len(e.Path) > maxPath || e.Path[0].Element != "" {
 		return errOddEdit
 	}
 	var v any
@@ -405,21 +468,14 @@ func (s Shape) apply(root map[string]any, e Edit) error {
 	}
 	field := e.Path[0].Field
 	if id := s.Lines[field]; id != nil {
-		list, _ := s.lines(field, root[field])
-		switch {
-		case e.Order != nil && len(e.Path) == 1:
-			list = ordered(list, e.Order, func(v any) string { return id(v.(string)) })
-		case len(e.Path) == 2 && e.Path[1].Element != "":
-			line, isText := v.(string)
-			if e.Value != nil && (!isText || strings.Contains(line, "\n") || id(line) != e.Path[1].Element) {
-				return errors.New("this line is not that element's")
-			}
-			list = put(list, e.Path[1].Element, v, e.Value == nil, func(v any) string { return id(v.(string)) })
-		default:
-			return errOddEdit
+		l := texts[field]
+		if l == nil {
+			list, _ := s.lines(field, root[field])
+			l = &lined{id: id, list: list}
+			l.index()
+			texts[field] = l
 		}
-		root[field] = text(list)
-		return nil
+		return l.apply(e, v)
 	}
 	_, err := s.into(root, e.Path, e, v)
 	return err
@@ -482,7 +538,7 @@ func (s Shape) into(node any, path []Step, e Edit, v any) (any, error) {
 		if e.Value != nil && identityOf(v) != step.Element {
 			return nil, errors.New("this is not that element")
 		}
-		return put(list, step.Element, v, e.Value == nil, identityOf), nil
+		return put(list, step.Element, v, e.Value == nil), nil
 	}
 	i := slices.IndexFunc(list, func(x any) bool { return identityOf(x) == step.Element })
 	if i < 0 {
@@ -496,8 +552,8 @@ func (s Shape) into(node any, path []Step, e Edit, v any) (any, error) {
 	return list, nil
 }
 
-func put(list []any, id string, v any, gone bool, of func(any) string) []any {
-	i := slices.IndexFunc(list, func(x any) bool { return of(x) == id })
+func put(list []any, id string, v any, gone bool) []any {
+	i := slices.IndexFunc(list, func(x any) bool { return identityOf(x) == id })
 	switch {
 	case gone && i >= 0:
 		return slices.Delete(list, i, i+1)

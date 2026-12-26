@@ -3,6 +3,7 @@ package team
 import (
 	"encoding/json"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -154,6 +155,42 @@ func TestAnEditIsHeldToWhatItNames(t *testing.T) {
 		if err := json.Unmarshal([]byte(raw), &s); err == nil {
 			t.Errorf("%s was read as %v", raw, s)
 		}
+	}
+}
+
+// What is changed goes a bounded way down, and what is wrong with a change is said without
+// what it carries: that may be a password.
+func TestAChangeThatIsNoneSaysWhere(t *testing.T) {
+	steps := func(n int) []Step { return slices.Repeat([]Step{{Field: "a"}}, n) }
+	if _, err := tried.Apply(`{}`, []Edit{{Path: steps(maxPath), Value: json.RawMessage("1")}}); err != nil {
+		t.Errorf("as deep as it goes: %v", err)
+	}
+	_, err := tried.Apply(`{}`, []Edit{{Path: steps(10_000), Value: json.RawMessage(`"a secret"`)}})
+	if err == nil || len(err.Error()) > 200 || strings.Contains(err.Error(), "secret") {
+		t.Errorf("one without an end: %v", err)
+	}
+	_, err = tried.Apply(start, []Edit{{Path: []Step{{Field: "targets"}, {Element: "10.0.0.1"}}, Value: json.RawMessage(`"10.9.9.9 # a secret"`)}})
+	if err == nil || strings.Contains(err.Error(), "secret") || !strings.Contains(err.Error(), "10.0.0.1") {
+		t.Errorf("a line that is another's: %v", err)
+	}
+}
+
+// A text of one element a line is changed as a list is, whatever is done to it at once.
+func TestManyChangesOfOneText(t *testing.T) {
+	line := func(s string) json.RawMessage { raw, _ := json.Marshal(s); return raw }
+	at := func(e string) []Step { return []Step{{Field: "targets"}, {Element: e}} }
+	got, err := tried.Apply(`{"targets":"10.0.0.1 # a\n10.0.0.2 # b\n10.0.0.3 # c"}`, []Edit{
+		{Path: at("10.0.0.2")},
+		{Path: at("10.0.0.4"), Value: line("10.0.0.4 # d")},
+		{Path: at("10.0.0.9")},
+		{Path: at("10.0.0.4"), Value: line("10.0.0.4 # e")},
+		{Path: []Step{{Field: "targets"}}, Order: []string{"10.0.0.4", "10.0.0.3"}},
+		{Path: at("10.0.0.1"), Value: line("10.0.0.1 # f")},
+		{Path: at("10.0.0.2"), Value: line("10.0.0.2 # back")},
+		{Path: at("10.0.0.3")},
+	})
+	if want := `{"targets":"10.0.0.1 # f\n10.0.0.4 # e\n10.0.0.2 # back"}`; err != nil || got != want {
+		t.Errorf("got %s, %v\nnot %s", got, err, want)
 	}
 }
 

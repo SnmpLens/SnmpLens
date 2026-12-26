@@ -53,6 +53,10 @@ type Options struct {
 	Version string
 	// Programs is what the notifications may run, anything when it is not said.
 	Programs Programs
+	// Asks says that a device may still be asked, for an engine whose list of devices is
+	// kept by others; any may be when it is not said. A session goes on without those
+	// that may not.
+	Asks func(target string) bool
 }
 
 // Engine is the supervision, open on one data directory.
@@ -73,6 +77,7 @@ type Engine struct {
 	incidents  openIncidents
 	secrets    secrets.Store
 	programs   Programs
+	asks       func(target string) bool
 	scheduler  *monitor.Scheduler
 	// boards has the dashboards saved one after another (MonitorSetBoard).
 	boards sync.Mutex
@@ -98,7 +103,7 @@ type Engine struct {
 // New makes an engine; Open opens it.
 func New(opts Options) *Engine {
 	eng := &Engine{dataDir: opts.DataDir, cfg: opts.Config, emitter: opts.Emitter, secrets: opts.Secrets,
-		programs: opts.Programs, closing: make(chan struct{})}
+		programs: opts.Programs, asks: opts.Asks, closing: make(chan struct{})}
 	// Made here and not in Open, so an engine whose directory is another
 	// process's still answers every call — with nothing — rather than panic.
 	eng.snmpClient = snmp.NewClient()

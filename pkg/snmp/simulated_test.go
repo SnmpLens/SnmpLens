@@ -45,12 +45,9 @@ func TestTheOperationsAgainstASimulatedSwitch(t *testing.T) {
 		}
 	})
 	t.Run("GETBULK", func(t *testing.T) {
-		rows, _ := answer(t, c.GetBulk(targets, "1.3.6.1.2.1.2.2.1.2", "public", "v2c", 161, 2, 0, 0, 10, V3Params{})).Value.([]interface{})
-		if len(rows) != 10 {
-			t.Fatalf("%d row(s) for ten repetitions", len(rows))
-		}
-		if r, _ := rows[9].(*Result); r == nil || r.Value != "FastEthernet0/10" {
-			t.Errorf("the tenth row is %+v", rows[9])
+		rows, _ := answer(t, c.GetBulk(targets, "1.3.6.1.2.1.2.2.1.2", "public", "v2c", 161, 2, 0, 0, 10, V3Params{})).Value.([]*Result)
+		if len(rows) != 10 || rows[9].Value != "FastEthernet0/10" {
+			t.Fatalf("%d row(s) for ten repetitions: %+v", len(rows), rows)
 		}
 	})
 	t.Run("SET", func(t *testing.T) {

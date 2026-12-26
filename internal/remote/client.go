@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"log"
+	"math"
 	"net"
 	"sync"
 	"time"
@@ -65,7 +66,7 @@ type Client struct {
 // that falls eventQueue events behind loses the connection, as on the
 // service's side.
 func NewClient(conn net.Conn, version string, onEvent func(name string, data []json.RawMessage)) (*Client, error) {
-	return newClient(conn, version, helloTimeout, onEvent, nil, ErrClosed)
+	return newClient(conn, version, helloTimeout, math.MaxInt64, onEvent, nil, ErrClosed)
 }
 
 // Join is NewClient for a server several people come to, told who is there: any
@@ -77,7 +78,7 @@ func Join(conn net.Conn, login any, onEvent func(name string, data []json.RawMes
 		conn.Close()
 		return nil, err
 	}
-	c, err := newClient(conn, "", joinTimeout, onEvent, say, lost)
+	c, err := newClient(conn, "", joinTimeout, maxAnswer, onEvent, say, lost)
 	if err != nil {
 		return nil, err
 	}
@@ -93,11 +94,11 @@ func Gone(lost error) *Client {
 	return c
 }
 
-func newClient(conn net.Conn, version string, wait time.Duration, onEvent func(name string, data []json.RawMessage), say func(code, message string) error, lost error) (*Client, error) {
-	dec := json.NewDecoder(conn)
+func newClient(conn net.Conn, version string, wait time.Duration, most int64, onEvent func(name string, data []json.RawMessage), say func(code, message string) error, lost error) (*Client, error) {
+	in := newFrames(conn, most)
 	_ = conn.SetReadDeadline(time.Now().Add(wait))
-	var f frame
-	if err := dec.Decode(&f); err != nil {
+	f, err := in.next()
+	if err != nil {
 		conn.Close()
 		return nil, fmt.Errorf("the service did not introduce itself: %w", err)
 	}
@@ -140,7 +141,7 @@ func newClient(conn net.Conn, version string, wait time.Duration, onEvent func(n
 		c.events = make(chan frame, eventQueue)
 		go c.eventLoop()
 	}
-	go c.readLoop(dec)
+	go c.readLoop(in)
 	return c, nil
 }
 
@@ -172,10 +173,10 @@ func (c *Client) shutdown(err error) {
 	c.conn.Close()
 }
 
-func (c *Client) readLoop(dec *json.Decoder) {
+func (c *Client) readLoop(in *frames) {
 	for {
-		var f frame
-		if err := dec.Decode(&f); err != nil {
+		f, err := in.next()
+		if err != nil {
 			c.shutdown(fmt.Errorf("%w: %v", ErrClosed, err))
 			return
 		}

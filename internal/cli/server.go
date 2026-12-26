@@ -39,8 +39,7 @@ Usage:
                                      where windows connect, :%d unless told;
                                      --demo fills an empty server with
                                      simulated devices, to try it with none.
-                                     The first start makes the account admin
-                                     and says its password on the terminal.
+                                     The first start makes the account admin.
   SnmpLens server install [--listen HOST:PORT]
                                      install it as a service that starts with
                                      the computer, or update the one installed
@@ -64,8 +63,8 @@ Usage:
                                      which each person compares once with what
                                      their window shows
 
-A password is made here and said once, or read from the standard input with
---password-stdin.
+A password, that of the first account included, is made here and said once on
+the terminal, or read from the standard input with --password-stdin.
 
 Every command takes --data-dir DIR, where the server keeps everything: %s
 unless told. It is never the directory of an account's own SnmpLens. Its
@@ -94,8 +93,8 @@ var serverCommands = map[string]struct {
 	names int
 	do    func(*serverCommand, string) error
 }{
-	"":              {[]string{"listen", "demo"}, 0, (*serverCommand).serve},
-	"install":       {[]string{"listen"}, 0, (*serverCommand).install},
+	"":              {[]string{"listen", "demo", "password-stdin"}, 0, (*serverCommand).serve},
+	"install":       {[]string{"listen", "password-stdin"}, 0, (*serverCommand).install},
 	"uninstall":     {[]string{"purge"}, 0, (*serverCommand).uninstall},
 	"fingerprint":   {nil, 0, (*serverCommand).fingerprint},
 	"user list":     {nil, 0, (*serverCommand).userList},
@@ -227,11 +226,9 @@ func (c *serverCommand) serve(string) error {
 	if none, err := book.Empty(); err != nil {
 		return err
 	} else if none {
-		if !c.read {
-			// Never a password in a log, nor one that everybody knows.
+		if err := c.firstAccount(book); errors.Is(err, errNobodyReads) {
 			return fmt.Errorf("%w: SnmpLens server user add NAME --role admin --data-dir %s gives the first", server.ErrNobody, dir)
-		}
-		if err := c.firstAccount(book); err != nil {
+		} else if err != nil {
 			return err
 		}
 	}
@@ -255,16 +252,27 @@ func (c *serverCommand) serve(string) error {
 	return nil
 }
 
-// firstAccount makes the one administrator a new server begins with.
+// firstAccount makes the one administrator a new server begins with. A password made
+// here is said to a person and never in a log, so without either there is none.
 func (c *serverCommand) firstAccount(book *accounts.Book) error {
 	const name = "admin"
-	password := accounts.RandomPassword()
+	if !c.read && !c.passwordStdin {
+		return errNobodyReads
+	}
+	password, made, err := c.password()
+	if err != nil {
+		return err
+	}
 	if err := book.Add(name, password, accounts.Rights{Role: accounts.Admin}); err != nil {
 		return err
 	}
-	fmt.Fprintf(c.out, "The first account is %s, an administrator's. Its password, which is not said again: %s\n", name, password)
+	fmt.Fprintf(c.out, "The first account is %s, an administrator's.\n", name)
+	c.say(name, password, made)
 	return nil
 }
+
+// errNobodyReads is a password with nobody to say it to.
+var errNobodyReads = errors.New("the first account needs a password, which is said on a terminal alone: run this on one, or give it with --password-stdin")
 
 // tryout fills an empty server with simulated devices, on this computer alone.
 func tryout(a *app.App, life *app.Lifecycle) {
@@ -302,6 +310,10 @@ func (c *serverCommand) install(string) error {
 		var err error
 		print, err = server.Fingerprint(dir)
 		return err
+	}, func(address string) error {
+		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+		return server.Answers(ctx, address, sysvc.ServerDir())
 	})
 	if err != nil {
 		return err

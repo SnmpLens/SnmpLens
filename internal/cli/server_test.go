@@ -2,6 +2,7 @@ package cli
 
 import (
 	"bytes"
+	"errors"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -30,6 +31,37 @@ func TestAServerWithNobodyDoesNotStartInSilence(t *testing.T) {
 	}
 	if none, err := accounts.Open(dir).Empty(); !none || err != nil {
 		t.Errorf("an account was made all the same: %v", err)
+	}
+}
+
+// The first account's password is said to a person, or given: a server started or
+// installed by a script writes none in its log.
+func TestTheFirstAccount(t *testing.T) {
+	const chosen = "correct horse battery"
+	made := func(in string, read, given bool) (*accounts.Book, string, error) {
+		var out bytes.Buffer
+		c, book := serverCommand{in: strings.NewReader(in), out: &out, read: read, passwordStdin: given}, accounts.Open(t.TempDir())
+		err := c.firstAccount(book)
+		return book, out.String(), err
+	}
+	if book, _, err := made("", false, false); !errors.Is(err, errNobodyReads) {
+		t.Errorf("nobody reads: %v", err)
+	} else if none, err := book.Empty(); !none || err != nil {
+		t.Errorf("an account was made all the same: %v", err)
+	}
+	for _, read := range []bool{true, false} {
+		book, out, err := made(chosen+"\n", read, true)
+		if err != nil || strings.Contains(out, chosen) {
+			t.Fatalf("one that is given: %v, %q", err, out)
+		}
+		if a, err := book.Enter("admin", chosen); err != nil || a.Role != accounts.Admin {
+			t.Errorf("it does not let its administrator in: %+v, %v", a, err)
+		}
+	}
+	if book, _, err := made("", true, false); err != nil {
+		t.Errorf("on a terminal: %v", err)
+	} else if _, err := book.Get("admin"); err != nil {
+		t.Errorf("on a terminal: %v", err)
 	}
 }
 

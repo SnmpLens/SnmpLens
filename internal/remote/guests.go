@@ -8,6 +8,7 @@ import (
 	"net"
 	"net/netip"
 	"reflect"
+	"slices"
 	"sync"
 	"time"
 )
@@ -54,20 +55,51 @@ const (
 	// and maxFrame what is read of somebody who has.
 	maxLogin = 4 << 10
 	maxFrame = 32 << 20
+	// maxAnswer bounds what a window reads of a server at once.
+	maxAnswer = 256 << 20
 	// maxWaiting is how many connections may be saying who they are at once, and
 	// maxWaitingFrom how many of one address: each holds a descriptor and a
-	// goroutine for loginTimeout, whoever it is.
+	// goroutine for loginTimeout, whoever it is. One more takes the place of one
+	// that has said nothing, or saying nothing would be all it takes to keep
+	// everybody out.
 	maxWaiting     = 128
 	maxWaitingFrom = 8
 	// maxCalls is how many calls of one connection may be under way.
 	maxCalls = 2048
+	// maxDeep is how many lists and objects what a call is given may have one in
+	// another. What is kept of it is read again with more around it, by others, and
+	// their JSON decoder gives up on what is nested too deep: on all of it.
+	maxDeep = 64
 )
+
+var errDeep = errors.New("this has too many things one in another")
+
+// deep says that raw, which has been read as JSON, is nested deeper than most.
+func deep(raw []byte, most int) bool {
+	depth, text := 0, false
+	for i := 0; i < len(raw); i++ {
+		switch c := raw[i]; {
+		case text && c == '\\':
+			i++
+		case c == '"':
+			text = !text
+		case text:
+		case c == '[' || c == '{':
+			if depth++; depth > most {
+				return true
+			}
+		case c == ']' || c == '}':
+			depth--
+		}
+	}
+	return false
+}
 
 // NewGuarded is a server that lets people in through d, each answered by what
 // Enter says answers them.
 func NewGuarded(d Door, version string) *Server {
 	s := newServer(version)
-	s.door, s.waiting = &d, map[string]int{}
+	s.door = &d
 	return s
 }
 
@@ -80,27 +112,53 @@ func sayLogin(conn net.Conn, login any) error {
 	return err
 }
 
-// await counts a connection that has not said who it is yet, and refuses one too
-// many.
-func (s *Server) await(from string) bool {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	n := 0
-	for _, k := range s.waiting {
-		n += k
-	}
-	if n >= maxWaiting || s.waiting[from] >= maxWaitingFrom {
-		return false
-	}
-	s.waiting[from]++
-	return true
+// comer is a connection that is not let in yet.
+type comer struct {
+	conn net.Conn
+	from string
+	// heard says that it has said who it is, which is being looked up.
+	heard bool
 }
 
-func (s *Server) awaited(from string) {
+// await gives a connection its place among those that are not let in yet, and nil when
+// there is none: one that has said nothing gives its own, the oldest of those that come
+// from where most of them do.
+func (s *Server) await(conn net.Conn, from string) *comer {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if s.waiting[from]--; s.waiting[from] <= 0 {
-		delete(s.waiting, from)
+	of := map[string]int{}
+	for _, w := range s.waiting {
+		of[w.from]++
+	}
+	if many := of[from] >= maxWaitingFrom; many || len(s.waiting) >= maxWaiting {
+		at := -1
+		for i, w := range s.waiting {
+			if !w.heard && (!many || w.from == from) && (at < 0 || of[w.from] > of[s.waiting[at].from]) {
+				at = i
+			}
+		}
+		if at < 0 {
+			return nil
+		}
+		s.waiting[at].conn.Close()
+		s.waiting = slices.Delete(s.waiting, at, at+1)
+	}
+	c := &comer{conn: conn, from: from}
+	s.waiting = append(s.waiting, c)
+	return c
+}
+
+func (s *Server) heard(c *comer) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	c.heard = true
+}
+
+func (s *Server) awaited(c *comer) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if at := slices.Index(s.waiting, c); at >= 0 {
+		s.waiting = slices.Delete(s.waiting, at, at+1)
 	}
 }
 
@@ -124,13 +182,13 @@ func Place(a net.Addr) string {
 
 // greet hears who is there and answers them until they leave.
 func (s *Server) greet(c net.Conn) {
-	from := Place(c.RemoteAddr())
-	if !s.await(from) {
+	comes := s.await(c, Place(c.RemoteAddr()))
+	if comes == nil {
 		c.Close()
 		return
 	}
-	g, dec, err := s.enter(c)
-	s.awaited(from)
+	g, dec, err := s.enter(comes)
+	s.awaited(comes)
 	if err != nil {
 		c.Close()
 		return
@@ -140,7 +198,8 @@ func (s *Server) greet(c net.Conn) {
 	s.serve(c, dec, &g)
 }
 
-func (s *Server) enter(c net.Conn) (Guest, *frames, error) {
+func (s *Server) enter(comes *comer) (Guest, *frames, error) {
+	c := comes.conn
 	_ = c.SetDeadline(time.Now().Add(loginTimeout))
 	first := newFrames(c, maxLogin)
 	f, err := first.next()
@@ -150,7 +209,8 @@ func (s *Server) enter(c net.Conn) (Guest, *frames, error) {
 	if err != nil {
 		return Guest{}, nil, err
 	}
-	g, err := s.door.Enter(f.Login, Place(c.RemoteAddr()))
+	s.heard(comes)
+	g, err := s.door.Enter(f.Login, comes.from)
 	if err != nil {
 		_ = c.SetWriteDeadline(time.Now().Add(loginTimeout))
 		_, _ = c.Write(mustEncode(frame{Error: err.Error(), Code: codeOf(err)}))

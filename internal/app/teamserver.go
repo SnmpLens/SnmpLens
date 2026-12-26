@@ -40,8 +40,12 @@ type TeamServer struct {
 	names keptNames
 	say   func(event string, data ...any)
 	stop  chan struct{}
+	// relisted is sent to when the targets may not be the same.
+	relisted chan struct{}
 	// working are the goroutines Stop ends.
 	working sync.WaitGroup
+	// Held gives the groups each account that is held to some is held to.
+	Held func() [][]string
 
 	mu sync.Mutex
 	// sessions has the targets of each monitoring session, which never change.
@@ -98,10 +102,18 @@ func (l *Lifecycle) Serve(say func(event string, data ...any)) (*TeamServer, err
 	if err := docs.adopt(); err != nil {
 		return nil, fmt.Errorf("the server's documents cannot be used: %w", err)
 	}
-	t := &TeamServer{a: a, docs: docs, names: names, say: say, stop: make(chan struct{}), sessions: map[string][]string{}}
+	t := &TeamServer{a: a, docs: docs, names: names, say: say, stop: make(chan struct{}), relisted: make(chan struct{}, 1), sessions: map[string][]string{}}
 	t.rounds.load(docs.localDocuments)
 	docs.mu.Lock()
-	docs.tell = func(r *rewritten) { say(team.EventEdited, r) }
+	docs.tell = func(r *rewritten) {
+		say(team.EventEdited, r)
+		if r.key == settingsKey {
+			select {
+			case t.relisted <- struct{}{}:
+			default:
+			}
+		}
+	}
 	docs.mu.Unlock()
 	// The listener has started with the users it was last given.
 	ids, err := a.snmpIdentifiers()
@@ -133,15 +145,36 @@ func (t *TeamServer) Stop() {
 	t.keepRounds()
 }
 
-// keep writes from time to time what the devices of the maps said last.
+// keep writes from time to time what the devices of the maps said last, and stops the
+// sessions that have nothing left to ask.
 func (t *TeamServer) keep() {
-	for {
+	often := time.NewTicker(mapKeepEvery)
+	defer often.Stop()
+	for t.stopUnlisted(); ; {
 		select {
 		case <-t.stop:
 			return
-		case <-time.After(mapKeepEvery):
+		case <-t.relisted:
+			t.stopUnlisted()
+		case <-often.C:
 			t.keepRounds()
 		}
+	}
+}
+
+// stopUnlisted stops the sessions none of whose devices is a target any more. One that
+// has some left goes on with those.
+func (t *TeamServer) stopUnlisted() {
+	for _, id := range t.a.host.MonitorRunning() {
+		of := t.targetsOf(id)
+		if len(of) == 0 || slices.ContainsFunc(of, t.docs.lists) {
+			continue
+		}
+		if err := t.a.host.MonitorStop(id); err != nil {
+			log.Printf("server: a session of devices that are no longer targets could not be stopped: %v", err)
+			continue
+		}
+		t.a.host.RecordSystemEvent(events.KindSystemInfo, "info", t.SessionName(id)+" was stopped: none of its devices is a target any more.")
 	}
 }
 
@@ -374,16 +407,21 @@ func (x *Answerer) MonitorLoadSessions() ([]storage.Session, error) {
 	if s := x.scope(); s != nil {
 		list = slices.DeleteFunc(list, func(one storage.Session) bool { return !s.hasAll(one.Targets) })
 	}
-	if x.who().Role != accounts.Admin {
-		for i, s := range list {
-			if s.Conn != nil {
-				c := *s.Conn
-				c.V3User, c.V3ContextName = "", ""
-				list[i].Conn = &c
-			}
-		}
+	for i, s := range list {
+		list[i] = x.shown(s)
 	}
 	return list, nil
+}
+
+// shown is a session as this person has it: whom its devices are asked as is an
+// administrator's to know.
+func (x *Answerer) shown(s storage.Session) storage.Session {
+	if s.Conn != nil && x.who().Role != accounts.Admin {
+		c := *s.Conn
+		c.V3User, c.V3ContextName = "", ""
+		s.Conn = &c
+	}
+	return s
 }
 
 func (x *Answerer) MonitorRunning() []string {
@@ -469,6 +507,10 @@ func (x *Answerer) MonitorStart(session string) error {
 	if err := x.theirs(session); err != nil {
 		return err
 	}
+	// One of them is enough: those that are no longer targets are not asked.
+	if of := x.t.targetsOf(session); len(of) > 0 && !slices.ContainsFunc(of, x.t.docs.lists) {
+		return team.NotListed
+	}
 	return x.Host.MonitorStart(session)
 }
 
@@ -490,7 +532,8 @@ func (x *Answerer) MonitorSetBoard(session string, b engine.Board) (storage.Sess
 		return storage.Session{}, err
 	}
 	b.By = x.who().Name
-	return x.Host.MonitorSetBoard(session, b)
+	s, err := x.Host.MonitorSetBoard(session, b)
+	return x.shown(s), err
 }
 
 // identify gives a session that is about to be made the identifiers of its targets:
@@ -537,7 +580,7 @@ func (x *Answerer) MonitorCreatePresetSession(d engine.SessionDraft) (storage.Se
 	if err == nil {
 		x.remember(s.ID)
 	}
-	return s, err
+	return x.shown(s), err
 }
 
 // unmadeWithin is how long somebody may delete a session they have just made: a
@@ -800,6 +843,10 @@ func (x *Answerer) TeamDocuments() (team.Documents, error) {
 	return out, nil
 }
 
+// maxEdits is how many changes are made of a document at once: more than a window that
+// adds as many targets as a team may have.
+const maxEdits = 100_000
+
 // TeamChange makes changes to a document, all of them or none, and gives the writing
 // it made. Anybody who may call it may name and arrange; the rest is an
 // administrator's, and somebody held to some groups arranges what is of theirs.
@@ -807,6 +854,9 @@ func (x *Answerer) TeamChange(key string, edits []team.Edit) (int, error) {
 	d, shared := teamDocuments[key]
 	if !shared {
 		return 0, fmt.Errorf("%q is not a document a team shares", key)
+	}
+	if len(edits) > maxEdits {
+		return 0, errors.New("that is too much to change at once")
 	}
 	t, p, s := x.t, x.who(), x.scope()
 	t.a.settingsMu.Lock()
@@ -837,8 +887,13 @@ func (x *Answerer) TeamChange(key string, edits []team.Edit) (int, error) {
 		if is, err = t.names.kept(was, is); err != nil {
 			return 0, err
 		}
+		if p.Role != accounts.Admin && t.changesSight(was, is) {
+			return 0, team.HeldGroup
+		}
 	}
-	if err := checkDocument(key, is); err != nil {
+	// What everybody reads from then on is read here first.
+	_, unreadable := team.Read(is)
+	if err := errors.Join(unreadable, checkDocument(key, is)); err != nil {
 		return 0, err
 	}
 	return t.docs.write(key, is)

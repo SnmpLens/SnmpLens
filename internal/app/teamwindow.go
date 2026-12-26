@@ -23,6 +23,7 @@ import (
 	"SnmpLens/internal/accounts"
 	"SnmpLens/internal/remote"
 	"SnmpLens/internal/team"
+	"SnmpLens/pkg/datadir"
 	"SnmpLens/pkg/netaddr"
 	"SnmpLens/pkg/notify"
 	"SnmpLens/pkg/secrets"
@@ -66,7 +67,7 @@ func (c connection) keep(dir string) error {
 	if err != nil {
 		return err
 	}
-	return writeAtomic(filepath.Join(dir, connectionFile), raw)
+	return datadir.Write(filepath.Join(dir, connectionFile), raw)
 }
 
 // loadConnection is the server this window works on, false for none.

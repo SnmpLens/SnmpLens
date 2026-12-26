@@ -492,19 +492,8 @@ func varbindsOf(r *snmp.Result) ([]*snmp.Result, bool) {
 	if r == nil {
 		return nil, false
 	}
-	switch v := r.Value.(type) {
-	case []*snmp.Result:
-		return v, true
-	case []any:
-		out := make([]*snmp.Result, 0, len(v))
-		for _, x := range v {
-			if vb, ok := x.(*snmp.Result); ok {
-				out = append(out, vb)
-			}
-		}
-		return out, true
-	}
-	return nil, false
+	vbs, ok := r.Value.([]*snmp.Result)
+	return vbs, ok
 }
 
 // oidsOf is every OID the results name, to be named once.

@@ -9,6 +9,7 @@ import (
 	"net"
 	"os"
 	"reflect"
+	"slices"
 	"sync"
 	"time"
 )
@@ -31,12 +32,13 @@ type Server struct {
 	methods map[string]reflect.Value
 	hello   Hello
 	// door is there when people say who they are, each answered by what is
-	// theirs (guests.go), and waiting counts those who have not yet, by address.
-	door    *Door
-	waiting map[string]int
+	// theirs (guests.go).
+	door *Door
 
-	mu        sync.Mutex
-	conns     map[*serverConn]struct{}
+	mu    sync.Mutex
+	conns map[*serverConn]struct{}
+	// waiting are those that are not let in yet, the oldest first.
+	waiting   []*comer
 	listeners map[net.Listener]struct{}
 	closed    bool
 	// done is closed by Close, to wake Serve from its wait between retries.
@@ -223,6 +225,10 @@ func (s *Server) call(ctx context.Context, sc *serverConn, f frame) (resp frame)
 	m, ok := sc.methods[f.Method]
 	if !ok {
 		resp.Error = fmt.Sprintf("the service has no method %q", f.Method)
+		return resp
+	}
+	if slices.ContainsFunc(f.Params, func(p json.RawMessage) bool { return deep(p, maxDeep) }) {
+		resp.Error = errDeep.Error()
 		return resp
 	}
 	if sc.guest != nil && sc.guest.Before != nil {

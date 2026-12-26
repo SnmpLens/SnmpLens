@@ -11,6 +11,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 
 	"SnmpLens/internal/accounts"
 	"SnmpLens/internal/team"
@@ -31,6 +32,34 @@ type served struct {
 	// they were written in.
 	mu      sync.Mutex
 	version int
+	// listed are the addresses of the targets, nil until somebody asks.
+	listed atomic.Pointer[map[string]bool]
+}
+
+// lists says that an address is one of the team's targets: no session asks another.
+func (s *served) lists(address string) bool {
+	list := s.listed.Load()
+	if list == nil {
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		text, _, err := s.get(settingsKey)
+		if err != nil {
+			return true // a server does not start without them
+		}
+		list = s.list(text)
+	}
+	return (*list)[address]
+}
+
+// list keeps which addresses are targets by some settings.
+func (s *served) list(settings string) *map[string]bool {
+	of := map[string]bool{}
+	d, _ := settingsText(settings)
+	for _, t := range readTargetBook(d).List {
+		of[t.Address] = true
+	}
+	s.listed.Store(&of)
+	return &of
 }
 
 // rewritten is one writing of a shared document: what it was and what it is, for
@@ -63,6 +92,9 @@ func (s *served) write(key, is string) (int, error) {
 		return s.version, err
 	}
 	s.version++
+	if key == settingsKey {
+		s.list(is)
+	}
 	if s.tell != nil {
 		s.tell(&rewritten{version: s.version, key: key, was: was, is: is})
 	}
@@ -236,11 +268,12 @@ func sightOf(p team.Person) sight {
 	return sight{}
 }
 
+// name is what tells a sight from the others: a group may have any ID.
 func (s sight) name() string {
 	if s.users {
 		return "users"
 	}
-	return strings.Join(s.groups, "\x00")
+	return "groups\x00" + strings.Join(s.groups, "\x00")
 }
 
 // see is a document as sight has it, when the settings are those.
@@ -319,6 +352,17 @@ func targetsOf(settings string, groups []string) map[string]bool {
 		}
 	}
 	return out
+}
+
+// changesSight says that a writing of the settings changes which targets somebody held
+// to some groups sees: what is in a group is then who may look at it.
+func (t *TeamServer) changesSight(was, is string) bool {
+	if t.Held == nil {
+		return false
+	}
+	return slices.ContainsFunc(t.Held(), func(groups []string) bool {
+		return !maps.Equal(targetsOf(was, groups), targetsOf(is, groups))
+	})
 }
 
 func keepOnly(m any, keep func(string) bool) {
@@ -416,6 +460,9 @@ func cutMaps(doc map[string]any, theirs map[string]bool) {
 	doc["maps"] = filterList(doc["maps"], func(m any) bool {
 		if m, ok := m.(map[string]any); ok {
 			if part, ok := m["part"].(map[string]any); ok {
+				if !address(part["up"]) {
+					delete(part, "up")
+				}
 				return address(part["id"])
 			}
 			if chosen, ok := m["devices"].([]any); ok && len(chosen) > 0 {

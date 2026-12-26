@@ -307,6 +307,9 @@ func (eng *Engine) buildFetch(sess storage.Session) monitor.FetchFunc {
 	// window closed, and the scheduler could only check for a stop between
 	// OIDs, so it could not be interrupted.
 	return func(ctx context.Context, oids []string, targets []string) []monitor.Reading {
+		if eng.asks != nil {
+			targets = slices.DeleteFunc(slices.Clone(targets), func(t string) bool { return !eng.asks(t) })
+		}
 		// A session cannot poll without a client, and reaching through a nil one
 		// panics inside newGoSNMP — on the poll goroutine, which used to end the
 		// process. Reported as a failed reading per pair instead, which is the

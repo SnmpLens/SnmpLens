@@ -51,6 +51,8 @@ type served struct {
 	dir  string
 	book *accounts.Book
 	life *app.Lifecycle
+	// stop is Stop, which is done once.
+	stop func()
 }
 
 var files = app.Options{MIBs: os.DirFS("../.."), Presets: os.DirFS("../..")}
@@ -76,8 +78,8 @@ func (r *served) open(at string) {
 	if err != nil {
 		r.t.Fatal(err)
 	}
-	r.Server = s
-	r.t.Cleanup(sync.OnceFunc(s.Stop))
+	r.Server, r.stop = s, sync.OnceFunc(s.Stop)
+	r.t.Cleanup(r.stop)
 }
 
 // targets makes these the server's, asked with a community of which the first is the

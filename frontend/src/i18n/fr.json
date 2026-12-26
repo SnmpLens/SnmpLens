@@ -3905,7 +3905,9 @@
         "silent": "Rien ne répond à cette adresse",
         "notServer": "Ce qui répond à cette adresse n’est pas un serveur SnmpLens",
         "gone": "Cela a été supprimé depuis que vous l’avez ouvert",
-        "overtaken": "Quelqu’un l’a enregistré depuis que vous l’avez ouvert"
+        "overtaken": "Quelqu’un l’a enregistré depuis que vous l’avez ouvert",
+        "heldGroup": "Certains comptes ne voient que ce groupe : seul un administrateur peut changer ce qu’il contient",
+        "broken": "Le serveur ne peut pas consulter les comptes : son journal dit pourquoi"
       },
       "role": {
         "reader": "lecteur",

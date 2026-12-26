@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io"
 	"net"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -221,28 +222,83 @@ func TestAStrangerHoldsNothing(t *testing.T) {
 		t.Error("one that calls before saying who it is is answered")
 	}
 	first := time.Now()
-	var waiting []net.Conn
-	for range maxWaitingFrom {
-		waiting = append(waiting, dial(""))
-	}
-	for end := time.Now().Add(5 * time.Second); time.Now().Before(end); time.Sleep(time.Millisecond) {
+	held := func() int {
 		srv.mu.Lock()
-		n := srv.waiting["127.0.0.1"]
-		srv.mu.Unlock()
-		if n == maxWaitingFrom {
-			break
+		defer srv.mu.Unlock()
+		return len(srv.waiting)
+	}
+	var waiting []net.Conn
+	for i := range maxWaitingFrom {
+		waiting = append(waiting, dial(""))
+		for end := time.Now().Add(5 * time.Second); held() <= i && time.Now().Before(end); time.Sleep(time.Millisecond) {
 		}
 	}
-	if !closed(dial(""), 500*time.Millisecond) && time.Since(first) < loginTimeout {
-		t.Error("one more from the same address is waited for")
+	// Whoever does say who they are comes in all the same, in the place of the oldest.
+	if _, err := come(t, addr, "alice", nil); err != nil {
+		t.Errorf("eight that say nothing keep everybody out: %v", err)
+	}
+	if !closed(waiting[0], 500*time.Millisecond) && time.Since(first) < loginTimeout {
+		t.Error("the oldest keeps its place")
+	}
+	if n := held(); n > maxWaitingFrom {
+		t.Errorf("%d of one address are waited for", n)
 	}
 	for _, conn := range waiting {
 		if !closed(conn, 5*time.Second) {
 			t.Error("one that says nothing is waited for")
 		}
 	}
-	if _, err := come(t, addr, "alice", nil); err != nil {
-		t.Errorf("then nobody can come in: %v", err)
+	if n := held(); n != 0 {
+		t.Errorf("%d are still waited for", n)
+	}
+}
+
+// Those that say nothing give their places, from where most of them come, and those
+// whose password is being looked up keep theirs.
+func TestWhoGivesTheirPlace(t *testing.T) {
+	s := NewGuarded(Door{}, "")
+	of := map[net.Conn]string{}
+	comes := func(from string, heard bool) *comer {
+		mine, _ := net.Pipe()
+		t.Cleanup(func() { mine.Close() })
+		of[mine] = from
+		c := s.await(mine, from)
+		if c != nil && heard {
+			s.heard(c)
+		}
+		return c
+	}
+	first := comes("a", true)
+	second := comes("a", false)
+	for range maxWaitingFrom - 2 {
+		comes("a", false)
+	}
+	third := comes("a", false)
+	if third == nil || slices.Contains(s.waiting, second) || !slices.Contains(s.waiting, first) || len(s.waiting) != maxWaitingFrom {
+		t.Fatalf("a ninth of one address: %v, %d waited for", third != nil, len(s.waiting))
+	}
+	for i := 0; len(s.waiting) < maxWaiting; i++ {
+		comes(fmt.Sprint(i), false)
+	}
+	if comes("somebody", false) == nil || len(s.waiting) != maxWaiting {
+		t.Fatal("somebody from an address of their own finds no place")
+	}
+	n := map[string]int{}
+	for _, w := range s.waiting {
+		n[w.from]++
+	}
+	if n["a"] != maxWaitingFrom-1 || n["0"] != 1 {
+		t.Errorf("it is not one from where most come that gives its place: %v", n)
+	}
+	for _, w := range s.waiting {
+		w.heard = true
+	}
+	if comes("somebody else", false) != nil {
+		t.Error("one that is being looked up gives its place")
+	}
+	s.awaited(first)
+	if s.awaited(second); len(s.waiting) != maxWaiting-1 {
+		t.Errorf("%d are waited for", len(s.waiting))
 	}
 }
 

@@ -342,13 +342,8 @@ func varbinds(r *snmp.BulkResult) int {
 	if r == nil || r.Result == nil {
 		return 0
 	}
-	switch v := r.Result.Value.(type) {
-	case []*snmp.Result:
-		return len(v)
-	case []interface{}:
-		return len(v)
-	}
-	return 0
+	vbs, _ := r.Result.Value.([]*snmp.Result)
+	return len(vbs)
 }
 
 var historySeq atomic.Int64

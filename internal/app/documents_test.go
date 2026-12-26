@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"SnmpLens/internal/agent"
+	"SnmpLens/pkg/datadir"
 )
 
 // A change is there at once and in its file a moment later, the newest one
@@ -33,7 +34,7 @@ func TestAChangeWaitsForNoDisk(t *testing.T) {
 	}
 	// What another process writes is seen: an agent's reads what the window
 	// wrote.
-	if err := writeAtomic(path, []byte(`{"theme":"light"}`)); err != nil {
+	if err := datadir.Write(path, []byte(`{"theme":"light"}`)); err != nil {
 		t.Fatal(err)
 	}
 	if got := a.windowSettings().Theme; got != "light" {

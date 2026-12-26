@@ -51,8 +51,11 @@ func (s *Server) enter(raw json.RawMessage, from string) (remote.Guest, error) {
 
 	var err error
 	if l.Token != "" {
-		// Nobody guesses one, and it says whose it is.
-		v.account, v.token, err = s.book.Resume(l.Token)
+		if v.account, v.token, err = s.book.Resume(l.Token); err == nil {
+			s.guard.known(from, v.account.Name)
+		} else if errors.Is(err, accounts.ErrSignedOut) && !s.guard.oddToken(from) {
+			return remote.Guest{}, refusalOf(err)
+		}
 	} else {
 		if ok, news := s.guard.allows(from, name); !ok {
 			if news {
@@ -77,7 +80,7 @@ func (s *Server) enter(raw json.RawMessage, from string) (remote.Guest, error) {
 	w := team.Welcome{Team: team.Number, ID: s.id, Server: s.team.Name(), Person: personOf(v.account)}
 	if l.Token == "" {
 		s.guard.passed(from, name)
-		if w.Token, v.token, err = s.book.SignIn(name, l.From, l.Keep); err != nil {
+		if w.Token, v.token, err = s.book.SignIn(v.account, l.From, l.Keep); err != nil {
 			return refuse(err)
 		}
 		// With the token, which is looked for at each call.
@@ -114,8 +117,13 @@ func refusalOf(err error) error {
 		return team.Disabled
 	case errors.Is(err, accounts.ErrSignedOut), errors.Is(err, accounts.ErrNobody):
 		return team.SignedOut
+	case errors.Is(err, team.TooMany):
+		return err
 	}
-	return err
+	// What is wrong with the accounts is said in the server's log, and to nobody who
+	// has not come in.
+	log.Printf("server: somebody could not come in: %v", err)
+	return team.Broken
 }
 
 // problemOf is one said to an administrator who changes an account.
@@ -147,14 +155,15 @@ func (v *visit) person() team.Person {
 func (v *visit) still() error {
 	v.mu.Lock()
 	defer v.mu.Unlock()
-	if v.changing {
-		return nil
-	}
 	now, err := v.s.book.Get(v.account.Name)
 	if err != nil && !errors.Is(err, accounts.ErrNobody) {
 		// A file that cannot be read for a moment takes nobody's account away.
 		log.Printf("server: the accounts cannot be read: %v", err)
 		return nil
+	}
+	if v.changing && err == nil {
+		// The password, and the token with it, are what is changing. The rest is not.
+		now.Hash, now.Tokens = v.account.Hash, v.account.Tokens
 	}
 	if err != nil || !now.SameRights(v.account) || !now.Holds(v.token.ID, time.Now()) {
 		return team.SignedOut
@@ -253,6 +262,9 @@ func (g *guest) SignOut() error {
 // OwnPassword changes the password of whoever is here, who gives the one they had. It
 // signs them out everywhere else, and gives what brings this window back.
 func (g *guest) OwnPassword(was, is string) (team.Welcome, error) {
+	if err := accounts.CheckPassword(is); err != nil {
+		return team.Welcome{}, err
+	}
 	v, s := g.v, g.v.s
 	v.mu.Lock()
 	account, token, busy := v.account, v.token, v.changing
@@ -269,22 +281,23 @@ func (g *guest) OwnPassword(was, is string) (team.Welcome, error) {
 	if ok, _ := s.guard.allows(v.from, account.Name); !ok {
 		return team.Welcome{}, team.TooMany
 	}
-	if _, err := s.book.Enter(account.Name, was); err != nil {
+	entered, err := s.book.Enter(account.Name, was)
+	if err != nil {
 		if errors.Is(err, accounts.ErrRefused) {
 			s.guard.failed(v.from, account.Name)
 		}
 		return team.Welcome{}, refusalOf(err)
 	}
-	if err := s.book.SetPassword(account.Name, is); err != nil {
-		return team.Welcome{}, err
+	if entered, err = s.book.ChangePassword(entered, is); err != nil {
+		return team.Welcome{}, refusalOf(err)
 	}
-	secret, next, err := s.book.SignIn(account.Name, token.From, token.Kept)
+	secret, next, err := s.book.SignIn(entered, token.From, token.Kept)
 	if err != nil {
-		return team.Welcome{}, err
+		return team.Welcome{}, refusalOf(err)
 	}
 	now, err := s.book.Get(account.Name)
 	if err != nil {
-		return team.Welcome{}, err
+		return team.Welcome{}, refusalOf(err)
 	}
 	account, token = now, next
 	return team.Welcome{Team: team.Number, ID: s.id, Server: s.team.Name(), Person: personOf(now), Token: secret, Until: next.Until}, nil

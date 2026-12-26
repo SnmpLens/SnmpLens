@@ -71,6 +71,71 @@ func TestANameTriedFromEverywhere(t *testing.T) {
 	}
 }
 
+// Whoever comes in is forgiven what they got wrong, and nothing of what was tried under
+// other names: an account would be all it takes to guess at somebody else's.
+func TestComingInForgivesOnesOwn(t *testing.T) {
+	g, now := newTestGuard()
+	for range addressTries - 1 {
+		g.failed("a", "bob")
+	}
+	if g.passed("a", "bob"); g.addresses["a"] != nil {
+		t.Error("bob's own mistakes are held against him")
+	}
+	heard := 0
+	for range 60 {
+		if g.lets("a", "alice") {
+			heard++
+			g.failed("a", "alice")
+		}
+		if g.lets("a", "bob") {
+			g.passed("a", "bob")
+		}
+	}
+	if heard != addressTries {
+		t.Errorf("%d guesses at alice's were heard from where bob comes in", heard)
+	}
+	// Those who come in themselves meanwhile are as many as there are.
+	if *now = now.Add(longestWait); !g.lets("a", "alice") {
+		t.Error("alice waits for ever")
+	}
+	if g.passed("a", "alice"); g.addresses["a"] != nil || !g.lets("a", "bob") {
+		t.Error("they were hers after all, and the address still waits")
+	}
+}
+
+// A token nobody has is written down a few times and no more, whoever makes them up.
+func TestOddTokensAreNewsAFewTimes(t *testing.T) {
+	g, now := newTestGuard()
+	news := func(from string) (n int) {
+		for range 100 {
+			if g.oddToken(from) {
+				n++
+			}
+		}
+		return n
+	}
+	if n := news("a"); n != oddTold {
+		t.Errorf("said %d times", n)
+	}
+	if n := news("b"); n != oddTold {
+		t.Errorf("said %d times of another", n)
+	}
+	if !g.lets("a", "alice") {
+		t.Error("whoever was signed out may not give their password")
+	}
+	if *now = now.Add(triesKept + time.Second); news("a") != oddTold {
+		t.Error("never said again")
+	}
+	// Whoever comes back by one that is good comes in from there.
+	g.known("home", "alice")
+	for i := range nameTries {
+		g.failed(fmt.Sprint("elsewhere ", i), "alice")
+	}
+	if !g.lets("home", "alice") || g.lets("another place", "alice") {
+		t.Error("where she came back from is not hers")
+	}
+}
+
 // Being turned away is said once, whatever the number of tries.
 func TestBeingTurnedAwayIsNewsOnce(t *testing.T) {
 	g, now := newTestGuard()
@@ -101,8 +166,12 @@ func TestWhatIsRememberedIsBounded(t *testing.T) {
 		*now = now.Add(time.Millisecond)
 		g.failed(fmt.Sprint(i), fmt.Sprint("name ", i))
 	}
-	if len(g.addresses) > maxTries || len(g.names) > maxTries {
-		t.Errorf("%d addresses and %d names", len(g.addresses), len(g.names))
+	for i := range maxTries + 50 {
+		g.oddToken(fmt.Sprint(i))
+		g.known("a", fmt.Sprint("name ", i))
+	}
+	if len(g.addresses) > maxTries || len(g.names) > maxTries || len(g.odd) > maxTries {
+		t.Errorf("%d addresses, %d names and %d odd ones", len(g.addresses), len(g.names), len(g.odd))
 	}
 	if g.addresses["0"] != nil || g.addresses[fmt.Sprint(maxTries+49)] == nil {
 		t.Error("it is not the oldest that goes")

@@ -10,6 +10,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"math/rand/v2"
 	"net"
 	"strings"
@@ -167,6 +168,12 @@ func (s Server) connect(ctx context.Context) (net.Conn, error) {
 	}
 	conn := tls.Client(remote.Watched(raw, windowSilence), config)
 	err = conn.HandshakeContext(ctx)
+	if err != nil && (s.Known || s.Trust != nil) && (errors.Is(err, io.EOF) || netaddr.Reset(err)) {
+		// It was the server the last time, and what is there said nothing at all: one
+		// that stops, or has too many at its door.
+		raw.Close()
+		return nil, &notReached{Away, err}
+	}
 	if err == nil && conn.ConnectionState().NegotiatedProtocol != Protocol {
 		// A web server an authority vouches for would be told the password.
 		err = errors.New("it speaks another protocol")
@@ -180,6 +187,15 @@ func (s Server) connect(ctx context.Context) (net.Conn, error) {
 		return nil, s.untrusted(host, bad.UnverifiedCertificates)
 	}
 	return conn, nil
+}
+
+// Reach says whether the server is there, and is the one, without saying who asks.
+func (s Server) Reach(ctx context.Context) error {
+	conn, err := s.connect(ctx)
+	if err == nil {
+		conn.Close()
+	}
+	return err
 }
 
 // notReached is a server nothing was said to: why, for a person, and what it came as.

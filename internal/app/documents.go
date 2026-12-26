@@ -9,6 +9,8 @@ import (
 	"slices"
 	"sync"
 	"time"
+
+	"SnmpLens/pkg/datadir"
 )
 
 // documents are the interface's documents (state.go), wherever they are: files
@@ -219,7 +221,7 @@ func (d *document) write(path string) (fs.FileInfo, error) {
 	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
 		return nil, err
 	}
-	if err := writeAtomic(path, []byte(d.text)); err != nil {
+	if err := datadir.Write(path, []byte(d.text)); err != nil {
 		return nil, err
 	}
 	return os.Stat(path)

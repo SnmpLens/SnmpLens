@@ -379,6 +379,24 @@ func (b *Book) SetPassword(name, password string) error {
 	})
 }
 
+// ChangePassword is SetPassword by whoever has just entered as a: refused when the
+// password has been changed since, which is somebody else's doing. It gives the account
+// with the one it has now.
+func (b *Book) ChangePassword(a Account, password string) (is Account, err error) {
+	if err := CheckPassword(password); err != nil {
+		return Account{}, err
+	}
+	err = b.changeOne(a.Name, func(now *Account) error {
+		if !slices.Equal(now.Hash, a.Hash) {
+			return ErrRefused
+		}
+		now.setPassword(password)
+		is = *now
+		return nil
+	})
+	return is, err
+}
+
 // Remove takes an account away.
 func (b *Book) Remove(name string) error {
 	return b.change(func(list []Account) ([]Account, error) {
@@ -426,9 +444,10 @@ func hash(password string, salt []byte) []byte {
 // for what it is.
 const tokenMark = "snmplens"
 
-// SignIn gives a computer a token its owner may come back with, once Enter has
-// let them in, and says until when.
-func (b *Book) SignIn(name, from string, keep bool) (token string, t Token, err error) {
+// SignIn gives a computer a token its owner may come back with, and says until when:
+// to a as Enter let them in, which takes a moment. A password that was changed
+// meanwhile lets nobody in.
+func (b *Book) SignIn(a Account, from string, keep bool) (token string, t Token, err error) {
 	secret := make([]byte, 32)
 	rand.Read(secret)
 	id := make([]byte, 6)
@@ -437,21 +456,24 @@ func (b *Book) SignIn(name, from string, keep bool) (token string, t Token, err 
 	sum := sha256.Sum256(secret)
 	t = Token{ID: hex.EncodeToString(id), Hash: sum[:], From: cut(from, 64), Kept: keep, Made: now, Seen: now}
 	t.Until = now.Add(t.lasts())
-	err = b.changeOne(name, func(a *Account) error {
-		if a.Disabled {
+	err = b.changeOne(a.Name, func(is *Account) error {
+		if is.Disabled {
 			return ErrDisabled
 		}
-		a.Tokens = slices.DeleteFunc(a.Tokens, func(x Token) bool { return !now.Before(x.Until) })
-		for len(a.Tokens) >= maxTokens {
+		if !slices.Equal(is.Hash, a.Hash) {
+			return ErrRefused
+		}
+		is.Tokens = slices.DeleteFunc(is.Tokens, func(x Token) bool { return !now.Before(x.Until) })
+		for len(is.Tokens) >= maxTokens {
 			oldest := 0
-			for i, x := range a.Tokens {
-				if x.Seen.Before(a.Tokens[oldest].Seen) {
+			for i, x := range is.Tokens {
+				if x.Seen.Before(is.Tokens[oldest].Seen) {
 					oldest = i
 				}
 			}
-			a.Tokens = slices.Delete(a.Tokens, oldest, oldest+1)
+			is.Tokens = slices.Delete(is.Tokens, oldest, oldest+1)
 		}
-		a.Tokens = append(a.Tokens, t)
+		is.Tokens = append(is.Tokens, t)
 		return nil
 	})
 	return strings.Join([]string{tokenMark, t.ID, base64.RawURLEncoding.EncodeToString(secret)}, "_"), t, err

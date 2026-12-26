@@ -179,7 +179,7 @@ func (a *App) stopLink() {
 
 // newLocalEngine makes the supervision the window runs on its own directory.
 func (a *App) newLocalEngine() *engine.Engine {
-	eng := engine.New(engine.Options{
+	o := engine.Options{
 		DataDir: a.dataDir,
 		Secrets: a.secrets,
 		Config:  a.serviceCfg,
@@ -187,7 +187,11 @@ func (a *App) newLocalEngine() *engine.Engine {
 		Version: a.GetAppVersion(),
 
 		Programs: a.programs,
-	})
+	}
+	if docs, ok := a.shared.(*served); ok {
+		o.Asks = docs.lists
+	}
+	eng := engine.New(o)
 	eng.OnSessionsChanged(a.refreshTrayStatus)
 	return eng
 }

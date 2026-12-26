@@ -284,6 +284,9 @@ func (d Devices) Record(ctx context.Context, r snmp.SnmpRequest, roots []string,
 	return err
 }
 
+// maxSaid is how many requests a server says it sent at once, at most.
+const maxSaid = 100_000
+
 func (d Devices) ask(r snmp.SnmpRequest, op func(target string) DeviceOp, w *snmp.Watch) []*snmp.BulkResult {
 	return each(r.Targets, func(target string) *snmp.BulkResult {
 		// The news come on the goroutine that reads the connection, which goes
@@ -302,6 +305,8 @@ func (d Devices) ask(r snmp.SnmpRequest, op func(target string) DeviceOp, w *snm
 				return
 			}
 			if w != nil {
+				// Whatever the server says of itself: it is counted one by one.
+				n.Sent, n.Answered = min(n.Sent, maxSaid), min(n.Answered, maxSaid)
 				for range n.Sent {
 					if w.Sent != nil {
 						w.Sent(target)

@@ -70,9 +70,11 @@ var refusals = map[string]message{
 	team.SignedOut.Code: {key: "native.team.refusal.signedOut"},
 	team.TooMany.Code:   {key: "native.team.refusal.tooMany"},
 	team.Other.Code:     {key: "native.team.refusal.otherVersion"},
+	team.Broken.Code:    {key: "native.team.refusal.broken"},
 	team.NotYours.Code:  {key: "native.team.refusal.notYours"},
 	team.NotListed.Code: {key: "native.team.refusal.notListed"},
 	team.NotHere.Code:   {key: "native.team.refusal.notHere"},
+	team.HeldGroup.Code: {key: "native.team.refusal.heldGroup"},
 	team.Away.Code:      {key: "native.team.refusal.away"},
 
 	team.NoName.Code:       {key: "native.team.refusal.noName"},

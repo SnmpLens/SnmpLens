@@ -67,11 +67,15 @@ func TestAComputerStaysSignedIn(t *testing.T) {
 	b := book(t, "root", "alice")
 	now := time.Date(2026, 12, 25, 8, 0, 0, 0, time.UTC)
 	b.now = func() time.Time { return now }
-	kept, k, err := b.SignIn("alice", "her laptop", true)
+	alice, err := b.Get("alice")
 	if err != nil {
 		t.Fatal(err)
 	}
-	brief, _, err := b.SignIn("alice", "", false)
+	kept, k, err := b.SignIn(alice, "her laptop", true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	brief, _, err := b.SignIn(alice, "", false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -115,6 +119,7 @@ func TestAComputerStaysSignedIn(t *testing.T) {
 // What changes for an account is known to the connections it has.
 func TestAChangeOfRightsIsSeen(t *testing.T) {
 	b := book(t, "root", "alice")
+	var alice Account
 	for _, c := range []struct {
 		what   string
 		change func() error
@@ -122,7 +127,7 @@ func TestAChangeOfRightsIsSeen(t *testing.T) {
 		holds  bool
 	}{
 		{"nothing", func() error { return nil }, true, true},
-		{"another computer", func() error { _, _, err := b.SignIn("alice", "", true); return err }, true, true},
+		{"another computer", func() error { _, _, err := b.SignIn(alice, "", true); return err }, true, true},
 		{"the right to write", func() error { return b.SetRights("alice", Rights{Role: Operator, Writes: true}) }, false, true},
 		{"a role", func() error { return b.SetRights("alice", Rights{Role: Reader}) }, false, true},
 		{"a group", func() error { return b.SetRights("alice", Rights{Role: Reader, Groups: []string{"g-1"}}) }, false, true},
@@ -137,7 +142,10 @@ func TestAChangeOfRightsIsSeen(t *testing.T) {
 		if err := b.SetRights("alice", Rights{Role: Operator}); err != nil {
 			t.Fatal(err)
 		}
-		_, tok, err := b.SignIn("alice", "", true)
+		if alice, _ = b.Get("alice"); alice.Name == "" {
+			t.Fatal("alice is gone")
+		}
+		_, tok, err := b.SignIn(alice, "", true)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -170,6 +178,38 @@ func TestAChangeOfRightsIsSeen(t *testing.T) {
 	}
 }
 
+// Working a password out takes a moment, in which it may be changed: the one before lets
+// nobody in, and changes nothing.
+func TestAPasswordChangedMeanwhile(t *testing.T) {
+	b := book(t, "root", "alice")
+	entered, err := b.Enter("alice", good)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := b.SetPassword("alice", "given by an administrator"); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := b.SignIn(entered, "", true); !errors.Is(err, ErrRefused) {
+		t.Errorf("the one before signs a computer in: %v", err)
+	}
+	if _, err := b.ChangePassword(entered, "chosen by who knew it"); !errors.Is(err, ErrRefused) {
+		t.Errorf("the one before gives another: %v", err)
+	}
+	if entered, err = b.Enter("alice", "given by an administrator"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := b.ChangePassword(entered, "short"); err == nil || errors.Is(err, ErrRefused) {
+		t.Errorf("a password that is too short: %v", err)
+	}
+	now, err := b.ChangePassword(entered, "her own at last")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := b.SignIn(now, "", true); err != nil {
+		t.Errorf("with the one it has now: %v", err)
+	}
+}
+
 // Somebody is always left who can let the others in.
 func TestTheLastAdministratorStays(t *testing.T) {
 	b := book(t, "root", "alice")
@@ -196,11 +236,15 @@ func TestTwoProgramsKeepTheAccounts(t *testing.T) {
 	if err := server.Add("root", good, Rights{Role: Admin}); err != nil {
 		t.Fatal(err)
 	}
+	root, err := server.Get("root")
+	if err != nil {
+		t.Fatal(err)
+	}
 	var wg sync.WaitGroup
 	for i, b := range []*Book{server, command} {
 		wg.Go(func() {
 			for j := range 10 {
-				if _, _, err := b.SignIn("root", string(rune('a'+10*i+j)), true); err != nil {
+				if _, _, err := b.SignIn(root, string(rune('a'+10*i+j)), true); err != nil {
 					t.Error(err)
 				}
 			}

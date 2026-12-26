@@ -110,13 +110,15 @@ func (m *mapRounds) load(docs localDocuments) {
 	m.since, m.led = map[string]time.Time{}, map[string]bool{}
 }
 
-// write writes it down, less the devices that are no longer on any map.
-func (m *mapRounds) write(docs localDocuments, wanted func(address string) bool) {
+// write writes it down, less the devices that are no longer on any map: those that are
+// neither targets, nor led to by one.
+func (m *mapRounds) write(docs localDocuments, listed map[string]bool) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	wanted := func(address string) bool { return listed[address] || m.led[address] }
 	m.answers.forget(wanted)
 	m.looks.forget(wanted)
 	m.learnt.forget(wanted)
-	m.mu.Lock()
-	defer m.mu.Unlock()
 	if !m.unwritten {
 		return
 	}
@@ -293,7 +295,7 @@ func (t *TeamServer) keepRounds() {
 	for _, x := range readTargetBook(d).List {
 		listed[x.Address] = true
 	}
-	t.rounds.write(t.docs.localDocuments, func(address string) bool { return listed[address] || t.followed(address) })
+	t.rounds.write(t.docs.localDocuments, listed)
 }
 
 // readMap is a round as a window has it from its server.

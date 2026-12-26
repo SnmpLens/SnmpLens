@@ -40,9 +40,9 @@ func serverUnitFile(exe, listen string) string {
 }
 
 // InstallServer installs the server as a service, or updates one that is installed, and
-// starts it. It must run as root. prepare fills the directory of a new one: the first
-// account.
-func InstallServer(exe, listen string, prepare func(dir string) error) error {
+// starts it. It must run as root. prepare fills the directory of a new one, the first
+// account in it, and answers says whether what is at an address is the server.
+func InstallServer(exe, listen string, prepare, answers func(string) error) error {
 	if !IsElevated() {
 		return errors.New("installing the server needs root: run it with sudo")
 	}
@@ -81,11 +81,11 @@ func InstallServer(exe, listen string, prepare func(dir string) error) error {
 			return err
 		}
 	}
-	return answers(listen)
+	return awaited(listen, answers)
 }
 
-// answers waits for the server to take connections, or says that it does not.
-func answers(listen string) error {
+// awaited waits for the server to answer, or says that it does not.
+func awaited(listen string, answers func(address string) error) error {
 	host, port, err := net.SplitHostPort(listen)
 	if err != nil {
 		return err
@@ -94,15 +94,14 @@ func answers(listen string) error {
 		host = "localhost"
 	}
 	for end := time.Now().Add(startTimeout); time.Now().Before(end); time.Sleep(200 * time.Millisecond) {
-		if c, err := net.DialTimeout("tcp", net.JoinHostPort(host, port), time.Second); err == nil {
-			c.Close()
+		if err = answers(net.JoinHostPort(host, port)); err == nil {
 			return nil
 		}
 		if out, _ := exec.Command("systemctl", "is-failed", serverUnit).Output(); strings.TrimSpace(string(out)) == "failed" {
 			break
 		}
 	}
-	return fmt.Errorf("the server does not answer; see journalctl -u %s", serverUnit)
+	return fmt.Errorf("the server does not answer; see journalctl -u %s: %w", serverUnit, err)
 }
 
 // UninstallServer stops and removes the server's service. What it keeps and its account

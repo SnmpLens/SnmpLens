@@ -74,7 +74,11 @@ func (a Account) Has(kind string) bool {
 }
 
 // Lacks says that the rules ask a second factor of a, who has none.
-func (a Account) Lacks(r Rules) bool { return len(a.Factors) == 0 && r.Second.Has(a) }
+func (a Account) Lacks(r Rules) bool { return len(a.Factors) == 0 && r.needsSecond(a) }
+
+func (r Rules) needsSecond(a Account) bool {
+	return r.Second.Has(a) && (a.Source != FromProvider || r.SecondToo)
+}
 
 // KeepsIn says where the secrets behind the codes are kept, sealed. Without it nobody has one
 // looked at.
@@ -241,7 +245,7 @@ func (b *Book) RemoveFactor(name, id string) error {
 		if err := tx.QueryRow(`SELECT COUNT(*) FROM account_factors WHERE account = ?`, a.Name).Scan(&left); err != nil || left > 0 {
 			return err
 		}
-		if rules.Second.Has(a) {
+		if rules.needsSecond(a) {
 			return ErrNeeded
 		}
 		return setRecovery(tx, a.Name, nil)

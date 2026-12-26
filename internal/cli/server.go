@@ -89,6 +89,14 @@ Usage:
                                      ask it, and who NAME is there
   SnmpLens server directory off      have nobody come in by it, and sign out
                                      whoever did
+  SnmpLens server provider           say where people sign in by their browser
+                                     (OpenID Connect), and what that gives. It
+                                     is set in the window of an administrator, in
+                                     Settings > Server > Browser sign-in
+  SnmpLens server provider check     ask it what it is, and whether it knows this
+                                     server
+  SnmpLens server provider off       have nobody sign in by it, and sign out
+                                     whoever did
   SnmpLens server mib list           say which MIBs everybody has
   SnmpLens server mib add PATH...    give them MIBs: files, folders with all
                                      that is under them, ZIP archives. The
@@ -191,6 +199,9 @@ var serverCommands = map[string]struct {
 	"directory":       {nil, "", withPeople((*serverCommand).directory)},
 	"directory check": {nil, anAccount, withPeople((*serverCommand).directoryCheck)},
 	"directory off":   {nil, "", withPeople((*serverCommand).directoryOff)},
+	"provider":        {nil, "", withPeople((*serverCommand).provider)},
+	"provider check":  {nil, "", withPeople((*serverCommand).providerCheck)},
+	"provider off":    {nil, "", withPeople((*serverCommand).providerOff)},
 	"mib list":        {nil, "", withPeople((*serverCommand).mibList)},
 	"mib add":         {nil, someFiles, (*serverCommand).mibAdd},
 	"mib remove":      {nil, aMib, withPeople((*serverCommand).mibRemove)},
@@ -713,8 +724,11 @@ func (c *serverCommand) userList(book people, _ string) error {
 			sees = fmt.Sprintf("%d group(s) of targets", len(a.Groups))
 		}
 		role, last, of := string(a.Role), "not signed in", "this server"
-		if a.Source != "" {
+		switch a.Source {
+		case accounts.FromDirectory:
 			of = "the directory"
+		case accounts.FromProvider:
+			of = "the provider"
 		}
 		if a.Disabled {
 			role += " (off)"

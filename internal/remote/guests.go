@@ -69,7 +69,7 @@ var loginTimeout = 10 * time.Second
 const (
 	// maxLogin bounds what is read of somebody who has not said who they are,
 	// and maxFrame what is read of somebody who has.
-	maxLogin = 4 << 10
+	maxLogin = 8 << 10 // what some providers have a browser come back with is long
 	maxFrame = 32 << 20
 	// maxAnswer bounds what a window reads of a server at once.
 	maxAnswer = 256 << 20

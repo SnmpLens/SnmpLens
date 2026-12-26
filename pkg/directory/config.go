@@ -6,10 +6,8 @@ package directory
 
 import (
 	"crypto/sha256"
-	"crypto/x509"
 	"encoding/hex"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"net"
 	"strconv"
@@ -19,6 +17,7 @@ import (
 	"github.com/go-ldap/ldap/v3"
 	"golang.org/x/text/unicode/norm"
 
+	"SnmpLens/pkg/authority"
 	"SnmpLens/pkg/netaddr"
 )
 
@@ -93,7 +92,7 @@ func (c Config) Check() error {
 			return fmt.Errorf("%q is no filter, as (department=Network) is one: %w", c.Only, err)
 		}
 	}
-	_, err := c.authorities()
+	_, err := authority.Pool(c.Authorities)
 	return err
 }
 
@@ -128,17 +127,6 @@ func (c Config) at(address string) (host, at string, err error) {
 		return "", "", fmt.Errorf("%q is no address of a directory: HOST, or HOST:PORT", address)
 	}
 	return host, net.JoinHostPort(host, port), nil
-}
-
-func (c Config) authorities() (*x509.CertPool, error) {
-	if strings.TrimSpace(c.Authorities) == "" {
-		return nil, nil
-	}
-	pool := x509.NewCertPool()
-	if len(c.Authorities) > 1<<20 || !pool.AppendCertsFromPEM([]byte(c.Authorities)) {
-		return nil, errors.New("this is no certificate: one begins with -----BEGIN CERTIFICATE-----")
-	}
-	return pool, nil
 }
 
 // accountName is what an Active Directory calls the name of an account.

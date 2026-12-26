@@ -76,11 +76,15 @@ call OwnForget(string)
 call OwnPassword(string, string) team.Welcome
 call OwnRecovery() [string]
 call Prove(team.Answer)
+call Provider() team.ProviderNow
+call ProviderSaysOf(openid.Back) team.ProviderSays
 call RecentHistory(int) [{any}]
 call Record(team.RecordQuestion) [team.Done]
 call SaveHistoryEntry({any})
 call SetDirectory([team.Edit], string)
+call SetProvider([team.Edit], string)
 call SetSignInRules([team.Edit])
+call SignInAtProvider([team.Edit], string) team.Ask
 call SignInRules() accounts.Rules
 call SignOut()
 call StopTrapListener()
@@ -121,6 +125,7 @@ call Touched() int
 call TrapListenerEngineID() string
 call TrapListenerRunning() bool
 call TryDirectory([team.Edit], string, string) team.DirectoryTrial
+call TryProvider([team.Edit], string) team.ProviderTrial
 event event:new events.Event
 event monitor:overrun monitor.Overrun
 event team:edited team.Edited
@@ -145,6 +150,10 @@ field accounts.Account.source string
 field accounts.Account.stamp is not sent
 field accounts.Account.tokens [accounts.Token]
 field accounts.Account.writes bool
+field accounts.Claimed.claim string
+field accounts.Claimed.name string
+field accounts.Claimed.rights accounts.Rights
+field accounts.Claimed.value string
 field accounts.Computer.key string
 field accounts.Computer.made time.Time
 field accounts.Computer.name string
@@ -178,6 +187,7 @@ field accounts.Rules.known bool
 field accounts.Rules.length int
 field accounts.Rules.lockMinutes int
 field accounts.Rules.second string
+field accounts.Rules.secondToo bool
 field accounts.Rules.stayDays int
 field accounts.Rules.tries int
 field accounts.Token.agent bool
@@ -575,6 +585,15 @@ field notify.WebhookConfig.timeout int
 field notify.WebhookConfig.url string
 field notify.Window.from string
 field notify.Window.to string
+field openid.Back.at string
+field openid.Back.code string
+field openid.Back.error string
+field openid.Back.iss string
+field openid.Back.said string
+field openid.Back.state string
+field openid.Said.claim string
+field openid.Said.gives bool
+field openid.Said.value string
 field preset.Calc.formula string
 field preset.Calc.key is not sent
 field preset.Calc.name string
@@ -790,6 +809,7 @@ field team.AgentQuestion.client string
 field team.AgentQuestion.target string
 field team.AgentQuestion.tool string
 field team.Answer.again string
+field team.Answer.back openid.Back
 field team.Answer.called string
 field team.Answer.code string
 field team.Answer.key fido.Answer
@@ -797,10 +817,12 @@ field team.Answer.new string
 field team.Answer.ticket string
 field team.Ask.Shown is not sent
 field team.Ask.address string
+field team.Ask.browser string
 field team.Ask.codes [string]
 field team.Ask.for string
 field team.Ask.keys [bytes]
 field team.Ask.least int
+field team.Ask.name string
 field team.Ask.question bytes
 field team.Ask.secret string
 field team.Ask.ticket string
@@ -887,6 +909,9 @@ field team.Here.what string
 field team.Invite.code string
 field team.Invite.until time.Time
 field team.Login.again string
+field team.Login.another bool
+field team.Login.back openid.Back
+field team.Login.browser bool
 field team.Login.called string
 field team.Login.code string
 field team.Login.from string
@@ -901,6 +926,34 @@ field team.Login.ticket string
 field team.Login.token string
 field team.Login.user string
 field team.Login.version string
+field team.ProviderNow.asked time.Time
+field team.ProviderNow.authorities string
+field team.ProviderNow.client string
+field team.ProviderNow.failed time.Time
+field team.ProviderNow.gives [accounts.Claimed]
+field team.ProviderNow.issuer string
+field team.ProviderNow.label string
+field team.ProviderNow.login string
+field team.ProviderNow.on bool
+field team.ProviderNow.scopes [string]
+field team.ProviderNow.secret bool
+field team.ProviderNow.why string
+field team.ProviderSays.Asked is not sent
+field team.ProviderSays.Claims is not sent
+field team.ProviderSays.Renews is not sent
+field team.ProviderSays.by [accounts.Claimed]
+field team.ProviderSays.called string
+field team.ProviderSays.id string
+field team.ProviderSays.name string
+field team.ProviderSays.no string
+field team.ProviderSays.renewed bool
+field team.ProviderSays.rights accounts.Rights
+field team.ProviderSays.says [openid.Said]
+field team.ProviderSays.when bool
+field team.ProviderTrial.certificate team.ShownCertificate
+field team.ProviderTrial.host string
+field team.ProviderTrial.renews bool
+field team.ProviderTrial.scopes [string]
 field team.RecordQuestion.agents bool
 field team.RecordQuestion.before int
 field team.RecordQuestion.did [string]
@@ -936,6 +989,7 @@ field team.Welcome.groups [string]
 field team.Welcome.id string
 field team.Welcome.mibs bool
 field team.Welcome.name string
+field team.Welcome.provider string
 field team.Welcome.role string
 field team.Welcome.server string
 field team.Welcome.team int

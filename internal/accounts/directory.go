@@ -42,16 +42,16 @@ type Gift struct {
 const FromDirectory = "directory"
 
 var (
-	// ErrElsewhere is what is not changed here of somebody a directory has.
-	ErrElsewhere = errors.New("this account is of the directory: its password and what it may do are changed there")
+	// ErrElsewhere is what is not changed here of somebody a directory has, or a provider.
+	ErrElsewhere = errors.New("this account is not kept here: its password and what it may do are changed where it is")
 	// ErrNoGroup is somebody the directory knows, and nobody here gives anything to.
 	ErrNoGroup = errors.New("this account is in no group of the directory that may come in here")
 	// ErrOurs is a name of the directory that an account of this server has.
 	ErrOurs = errors.New("an account of this server has the name of this one of the directory, and comes first")
 	// ErrPasswordAgain is a directory that is somewhere else than its password was given for.
 	ErrPasswordAgain = errors.New("the password of the account that reads the directory is to be typed again, since where it goes has changed")
-	// ErrMeanwhile is one that somebody else has just changed.
-	ErrMeanwhile = errors.New("somebody else has just changed what is kept of the directory: look at it again")
+	// ErrMeanwhile is one, or a provider, that somebody else has just changed.
+	ErrMeanwhile = errors.New("somebody else has just changed this: look at it again")
 	// ErrNoGifts is a directory that would let nobody in.
 	ErrNoGifts = errors.New("no group of the directory gives anything yet, so nobody of it could come in")
 )
@@ -105,23 +105,31 @@ func (d Directory) Groups() []string {
 // RightsOf is what somebody in these groups may do: all that each of them gives. One that
 // holds to no group of targets has them see them all. False is for somebody in none.
 func (d Directory) RightsOf(in []string) (r Rights, ok bool) {
-	all := false
+	var given []Rights
 	for _, g := range d.Gives {
-		if !slices.Contains(in, g.Group) {
-			continue
+		if slices.Contains(in, g.Group) {
+			given = append(given, g.Rights)
 		}
-		if ok = true; !r.Role.Covers(g.Rights.Role) {
-			r.Role = g.Rights.Role
+	}
+	return together(given), len(given) > 0
+}
+
+// together is all that each of these lets somebody do.
+func together(given []Rights) (r Rights) {
+	all := false
+	for _, g := range given {
+		if !r.Role.Covers(g.Role) {
+			r.Role = g.Role
 		}
-		r.Writes, r.Mibs, r.Agent = r.Writes || g.Rights.Writes, r.Mibs || g.Rights.Mibs, r.Agent || g.Rights.Agent
-		all = all || len(g.Rights.Groups) == 0
-		r.Groups = append(r.Groups, g.Rights.Groups...)
+		r.Writes, r.Mibs, r.Agent = r.Writes || g.Writes, r.Mibs || g.Mibs, r.Agent || g.Agent
+		all = all || len(g.Groups) == 0
+		r.Groups = append(r.Groups, g.Groups...)
 	}
 	if slices.Sort(r.Groups); all {
 		r.Groups = nil
 	}
 	r.Groups = slices.Compact(r.Groups)
-	return r, ok
+	return r
 }
 
 // sameBut says that two are the same but for being switched off.
@@ -215,33 +223,53 @@ func (b *Book) SetDirectory(change func(Directory) (Directory, error), password 
 		}
 	}
 	return b.change(func(tx *database.Tx) error {
-		now, err := directoryIn(tx.Values())
-		if err != nil {
+		if err := writes(tx, directoryName, directoryIn, was, is); err != nil || is.On {
 			return err
 		}
-		if !reflect.DeepEqual(now, was) {
-			return ErrMeanwhile
-		}
-		text, err := json.Marshal(is)
-		if err != nil {
-			return err
-		}
-		if err := tx.Values().Set(directoryName, string(text)); err != nil {
-			return err
-		}
-		if !is.On {
-			if _, err := tx.Exec(`DELETE FROM account_tokens WHERE account IN (SELECT name FROM accounts WHERE source = ?)`, FromDirectory); err != nil {
-				return err
-			}
-		}
-		return nil
+		return signOutAll(tx, FromDirectory)
 	})
 }
 
-// Some directories have names with an accent or a space in them.
-var goodOutside = regexp.MustCompile(`^[\pL\pN][\pL\pM\pN ._@'+-]{0,63}$`)
+// writes keeps what says who people are, unless it is no more what was looked at.
+func writes[T any](tx *database.Tx, name string, in func(database.Values) (T, error), was, is T) error {
+	now, err := in(tx.Values())
+	if err != nil {
+		return err
+	}
+	if !reflect.DeepEqual(now, was) {
+		return ErrMeanwhile
+	}
+	text, err := json.Marshal(is)
+	if err != nil {
+		return err
+	}
+	return tx.Values().Set(name, string(text))
+}
 
-// Arrived is what the directory's answer for somebody came to here.
+// signOutAll signs out all those of a source.
+func signOutAll(tx *database.Tx, source string) error {
+	_, err := tx.Exec(`DELETE FROM account_tokens WHERE account IN (SELECT name FROM accounts WHERE source = ?)`, source)
+	return err
+}
+
+// isOn says that those of a source may come in by it.
+func isOn(tx *database.Tx, source string) (bool, error) {
+	if source == FromProvider {
+		p, err := providerIn(tx.Values())
+		return p.On, err
+	}
+	d, err := directoryIn(tx.Values())
+	return d.On, err
+}
+
+// Some directories have names with an accent or a space in them, and for a provider they may
+// be addresses.
+var goodOutside = regexp.MustCompile(`^[\pL\pN][\pL\pM\pN ._@'+-]{0,127}$`)
+
+// comer is somebody who is known elsewhere, as an account here has them.
+type comer struct{ source, id, name, called, stamp string }
+
+// Arrived is what the answer for somebody who is known elsewhere came to here.
 type Arrived struct {
 	// Made says that it is their first time, and Was what they were called here until now,
 	// when they have another name.
@@ -256,8 +284,20 @@ type Arrived struct {
 // made when it is their first time. Whoever had that name there before them is somebody else,
 // of whom nothing is left.
 func (b *Book) Arrives(p directory.Person, r Rights) (a Account, is Arrived, err error) {
-	if !goodOutside.MatchString(p.Name) || strings.HasSuffix(p.Name, " ") || p.Name != strings.ToLower(p.Name) {
-		return a, is, fmt.Errorf("%q, of the directory, is no name an account here may have", p.Name)
+	return b.arrives(comer{FromDirectory, p.ID, p.Name, p.Called, p.Stamp}, r, func(has Account, _ bool) (string, error) {
+		if has.Source != FromDirectory {
+			return "", ErrOurs
+		}
+		return p.Name, nil
+	})
+}
+
+// arrives is Arrives, from wherever they are known. When somebody else has their name, named
+// says what they are called all the same, which is theirs from then on, or why they do not come
+// in; here says that they have an account already.
+func (b *Book) arrives(p comer, r Rights, named func(has Account, here bool) (string, error)) (a Account, is Arrived, err error) {
+	if !goodOutside.MatchString(p.name) || strings.HasSuffix(p.name, " ") || p.name != strings.ToLower(p.name) {
+		return a, is, fmt.Errorf("%q is no name an account here may have", p.name)
 	}
 	if err := checkRole(r.Role); err != nil {
 		return a, is, err
@@ -268,12 +308,18 @@ func (b *Book) Arrives(p directory.Person, r Rights) (a Account, is Arrived, err
 			return err
 		}
 		is = Arrived{}
-		same := slices.IndexFunc(list, func(a Account) bool { return a.outside == p.ID })
-		if named := at(list, p.Name); named >= 0 && named != same {
-			if list[named].Source == "" {
-				return ErrOurs
+		same := slices.IndexFunc(list, func(a Account) bool { return a.outside == p.id })
+		if has := at(list, p.name); has >= 0 && has != same {
+			name, err := named(list[has], same >= 0)
+			if err != nil {
+				return err
 			}
-			if err := remove(tx, p.Name); err != nil {
+			if name == p.name {
+				err = remove(tx, name)
+			} else {
+				p.name = list[same].Name
+			}
+			if err != nil {
 				return err
 			}
 		}
@@ -281,25 +327,25 @@ func (b *Book) Arrives(p directory.Person, r Rights) (a Account, is Arrived, err
 			is.Made = true
 			now := database.Stamp(b.now())
 			if _, err := tx.Exec(`INSERT INTO accounts (name, role, writes, mibs, agent, disabled, given, made_at, source, outside_id, called, stamp, confirmed_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-				p.Name, r.Role, r.Writes, r.Mibs, r.Agent, false, false, now, FromDirectory, p.ID, cut(p.Called, 100), p.Stamp, now); err != nil {
+				p.name, r.Role, r.Writes, r.Mibs, r.Agent, false, false, now, p.source, p.id, cut(p.called, 100), p.stamp, now); err != nil {
 				return err
 			}
-			return hold(tx, p.Name, r.Groups)
+			return hold(tx, p.name, r.Groups)
 		}
 		was := list[same]
-		if was.Name != p.Name {
+		if was.Name != p.name {
 			is.Was = was.Name
-			if err := rename(tx, was.Name, p.Name); err != nil {
+			if err := rename(tx, was.Name, p.name); err != nil {
 				return err
 			}
-			was.Name = p.Name
+			was.Name = p.name
 		}
 		return b.confirms(tx, was, p, r, &is)
 	})
 	if err != nil {
 		return a, is, err
 	}
-	a, err = b.Get(p.Name)
+	a, err = b.Get(p.name)
 	if err == nil && a.Disabled {
 		err = ErrDisabled
 	}
@@ -335,14 +381,14 @@ func rename(tx *database.Tx, was, is string) error {
 // confirmEvery is how old what is written of the last answer may be.
 const confirmEvery = time.Hour
 
-// confirms writes down what the directory says of somebody now.
-func (b *Book) confirms(tx *database.Tx, a Account, p directory.Person, r Rights, is *Arrived) error {
-	if p.Stamp == "" {
-		p.Stamp = a.stamp // which the account that reads it may not see any more
+// confirms writes down what is said of somebody now.
+func (b *Book) confirms(tx *database.Tx, a Account, p comer, r Rights, is *Arrived) error {
+	if p.stamp == "" {
+		p.stamp = a.stamp // which the account that reads a directory may not see any more
 	}
-	called := cut(p.Called, 100)
-	is.Changed, is.Out = !a.Rights().sameBut(r), a.stamp != "" && a.stamp != p.Stamp
-	if !is.Changed && a.stamp == p.Stamp && a.Called == called && b.now().Sub(a.Confirmed) < confirmEvery {
+	called := cut(p.called, 100)
+	is.Changed, is.Out = !a.Rights().sameBut(r), a.stamp != "" && a.stamp != p.stamp
+	if !is.Changed && a.stamp == p.stamp && a.Called == called && b.now().Sub(a.Confirmed) < confirmEvery {
 		return nil
 	}
 	if is.Out {
@@ -351,7 +397,7 @@ func (b *Book) confirms(tx *database.Tx, a Account, p directory.Person, r Rights
 			return err
 		}
 	}
-	if _, err := tx.Exec(`UPDATE accounts SET called = ?, stamp = ?, confirmed_at = ? WHERE name = ?`, called, p.Stamp, database.Stamp(b.now()), a.Name); err != nil {
+	if _, err := tx.Exec(`UPDATE accounts SET called = ?, stamp = ?, confirmed_at = ? WHERE name = ?`, called, p.stamp, database.Stamp(b.now()), a.Name); err != nil {
 		return err
 	}
 	if !is.Changed {
@@ -361,7 +407,7 @@ func (b *Book) confirms(tx *database.Tx, a Account, p directory.Person, r Rights
 	return setRights(tx, a, r)
 }
 
-// Outside is what the directory knows an account by, "" for one of this server.
+// Outside is what an account is known by where it is kept, "" for one of this server.
 func (a Account) Outside() string { return a.outside }
 
 // Leaves signs out somebody the directory does not answer for any more. Their account stays:

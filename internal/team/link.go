@@ -51,6 +51,9 @@ type Server struct {
 	Keep  bool
 	// Invite lets this computer in where only those that are known come in.
 	Invite string
+	// Browser has a provider say who they are, in their browser, and Another has them choose
+	// there who they come in as.
+	Browser, Another bool
 	// Locked has the server ask who is there, whatever the token says.
 	Locked bool
 	// Answer goes on from what the server asked for after the password.
@@ -295,7 +298,7 @@ func (s Server) Come(ctx context.Context, version string, onEvent func(string, [
 		}
 		return no
 	}
-	login := Login{Team: Number, Version: version, From: s.From, User: s.User, Password: s.Password, Token: s.Token, Keep: s.Keep, Invite: s.Invite, Locked: s.Locked, Answer: s.Answer}
+	login := Login{Team: Number, Version: version, From: s.From, User: s.User, Password: s.Password, Token: s.Token, Keep: s.Keep, Invite: s.Invite, Browser: s.Browser, Another: s.Another, Locked: s.Locked, Answer: s.Answer}
 	c, err := remote.Join(conn, login, onEvent, words, words(Away.Code, Away.Text, nil))
 	if err != nil {
 		return nil, Welcome{}, errors.Join(err, ctx.Err())
@@ -399,7 +402,20 @@ func (l *Link) Retry() {
 func (l *Link) SignIn(user, password, invite string, keep bool) {
 	l.mu.Lock()
 	l.at.User, l.at.Password, l.at.Token, l.at.Invite, l.at.Keep, l.at.Answer = user, password, "", invite, keep, Answer{}
+	l.at.Browser = false
 	l.mu.Unlock()
+	l.Retry()
+}
+
+// SignInByBrowser is SignIn without a name nor a password: the server gives an address where
+// a provider asks who they are, and another has them choose who they come in as.
+func (l *Link) SignInByBrowser(another bool, invite string, keep bool) {
+	l.mu.Lock()
+	l.at.User, l.at.Password, l.at.Token, l.at.Invite, l.at.Keep, l.at.Answer = "", "", "", invite, keep, Answer{}
+	l.at.Browser, l.at.Another = true, another
+	l.mu.Unlock()
+	// What stood in the way is over, and what comes next is to have their browser opened.
+	l.set(func(s *State) { s.Err, s.Next = nil, time.Time{} })
 	l.Retry()
 }
 
@@ -419,7 +435,7 @@ func (l *Link) Lock() {
 // Reply tries again with what the server asked for.
 func (l *Link) Reply(a Answer) {
 	l.mu.Lock()
-	l.at.Password, l.at.Answer = "", a // and not the token, which a window that is locked has
+	l.at.Password, l.at.Browser, l.at.Answer = "", false, a // and not the token, which a window that is locked has
 	l.mu.Unlock()
 	l.Retry()
 }
@@ -497,14 +513,14 @@ func (l *Link) run(ctx context.Context) {
 		if ctx.Err() != nil {
 			return
 		}
+		// Whoever is signed in is asked nothing, unless their window is locked.
+		locked := AskOf(err) != nil && l.resumes() || errors.Is(err, IsLocked)
 		l.set(func(s *State) {
 			if s.Connected {
 				s.Connected, s.Since = false, time.Now()
 			}
 			s.Err, s.Next = err, next
-			if ask := AskOf(err); ask != nil && ask.For == AsksAgain || errors.Is(err, IsLocked) {
-				s.Locked = true
-			}
+			s.Locked = s.Locked || locked
 		})
 		var due <-chan time.Time
 		if !next.IsZero() {
@@ -534,7 +550,9 @@ func blocks(err error) bool {
 	if AskOf(err) != nil {
 		return true
 	}
-	for _, r := range []*Refusal{Refused, Disabled, SignedOut, Locked, TooLate, NotKnown, BadInvite, Other} {
+	for _, r := range []*Refusal{Refused, Disabled, SignedOut, Locked, TooLate, NotKnown, BadInvite, Other, NoGroup, PasswordThere, ClosedThere,
+		// Their browser is not opened by itself some minutes later.
+		NoProvider, ProviderAway, ProviderSaidNo, NoAnswerOfIt, NotAsked, SomebodyElse, NoClaim, TooManyClaims, Nameless, NameTaken} {
 		if errors.Is(err, r) {
 			return true
 		}
@@ -548,7 +566,7 @@ func (l *Link) come(ctx context.Context) (<-chan struct{}, error) {
 	at := l.at
 	l.at.Answer = Answer{} // which is good once
 	l.mu.Unlock()
-	if at.Token == "" && at.Password == "" && at.Answer.Ticket == "" {
+	if at.Token == "" && at.Password == "" && !at.Browser && at.Answer.Ticket == "" {
 		// Nothing to come in with, which the server need not be told.
 		return nil, l.Words(SignedOut)
 	}
@@ -598,7 +616,7 @@ func (l *Link) keep(was, token string) {
 	}
 	l.at.Token = token
 	if token != "" {
-		l.at.Password = ""
+		l.at.Password, l.at.Browser = "", false
 	}
 	l.mu.Unlock()
 	if l.Kept != nil {

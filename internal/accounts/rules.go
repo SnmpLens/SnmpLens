@@ -24,6 +24,9 @@ type Rules struct {
 	LockMinutes int `json:"lockMinutes"`
 	// Second is who cannot come in without a second factor. The others may have one.
 	Second Who `json:"second"`
+	// SecondToo has that be of those who come in by a provider as well (FromProvider), which
+	// asks for one of its own or not.
+	SecondToo bool `json:"secondToo,omitempty"`
 	// Known lets in only from the computers that were let in once, by a code an
 	// administrator gives.
 	Known bool `json:"known"`

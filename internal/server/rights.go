@@ -79,7 +79,7 @@ const (
 	didAddFactor = "factor.add"
 	didRecover   = "factor.recover"
 	didOpen      = "window.open"
-	// Somebody of the directory whose account is made, who is called something else there now,
+	// Somebody of the directory, or of a provider, whose account is made, who is called something else there now,
 	// who may do something else since their groups say so, and whom it no longer answers for.
 	didArrive   = "account.arrive"
 	didRename   = "account.rename"
@@ -237,6 +237,11 @@ var rights = map[string]right{
 	"TryDirectory":       {least: admin, did: "directory.try", about: aboutDirectory, sure: true},
 	"DirectoryGroups":    {least: admin, did: "directory.try", about: aboutDirectory, sure: true},
 	"AccountFrom":        {least: admin, did: "account.from", about: given(0), sure: true},
+	"Provider":           {least: admin},
+	"SetProvider":        {least: admin, did: "provider.change", about: aboutProvider, sure: true},
+	"TryProvider":        {least: admin, did: "provider.try", about: aboutProvider, sure: true},
+	"SignInAtProvider":   {least: admin, did: "provider.try", about: aboutProvider, sure: true},
+	"ProviderSaysOf":     {least: admin},
 }
 
 // refused are the methods of the supervision that no window calls: what is written in

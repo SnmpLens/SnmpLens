@@ -52,6 +52,10 @@ type connection struct {
 	// ID and Name are what the server says of itself.
 	ID   string `json:"id"`
 	Name string `json:"name,omitempty"`
+	// Provider is whom its people sign in at by their browser, "" for nobody, and Browser says
+	// that this person did the last time.
+	Provider string `json:"provider,omitempty"`
+	Browser  bool   `json:"browser,omitempty"`
 	// Off says that the window works on its own for now: what it takes to come back
 	// is kept, but the password.
 	Off bool `json:"off,omitempty"`
@@ -274,7 +278,7 @@ func (t *teamWindow) arrived(ctx context.Context, c *remote.Client, w team.Welco
 	}
 	t.mu.Lock()
 	t.client, t.own = c, nil
-	t.at.ID, t.at.Name, t.at.User = w.ID, w.Server, w.Name
+	t.at.ID, t.at.Name, t.at.User, t.at.Provider = w.ID, w.Server, w.Name, w.Provider
 	t.mu.Unlock()
 	_ = t.write()
 	t.a.link.Set(c)
@@ -756,6 +760,11 @@ type ServerLogin struct {
 	// Address is its host, with a port when it is not DefaultServerPort.
 	Address, User, Password string
 	Keep                    bool
+	// Browser is somebody who says who they are in their browser, and not here, and Another
+	// has them choose there whom they come in as. Provider is whom they say it to, as far as
+	// is known.
+	Browser, Another bool
+	Provider         string
 	// Trust is the certificate it is known by, once compared: nil for the one there
 	// was at this address, or for an authority to vouch for it.
 	Trust []byte
@@ -791,7 +800,7 @@ func (l *Lifecycle) JoinServer(ctx context.Context, s ServerLogin, say func(code
 	ctx, cancel := context.WithTimeout(ctx, 45*time.Second)
 	defer cancel()
 	c, w, err := team.Server{Address: address, Trust: s.Trust, Known: known, User: s.User, Password: s.Password, Keep: s.Keep, Invite: s.Invite, Answer: s.Answer,
-		From: computerName(), Computer: computer, Dial: l.a.dialServer}.Come(ctx, updater.Version, nil, say)
+		Browser: s.Browser && s.Answer.Ticket == "", Another: s.Another, From: computerName(), Computer: computer, Dial: l.a.dialServer}.Come(ctx, updater.Version, nil, say)
 	if err != nil {
 		return err
 	}
@@ -799,7 +808,7 @@ func (l *Lifecycle) JoinServer(ctx context.Context, s ServerLogin, say func(code
 	if err := l.a.secrets.Set(secrets.ServerTokenRef(), w.Token); err != nil {
 		return err
 	}
-	return connection{Address: address, User: w.Name, Keep: s.Keep, Trust: s.Trust, ID: w.ID, Name: w.Server}.keep(l.a.dataDir)
+	return connection{Address: address, User: w.Name, Keep: s.Keep, Trust: s.Trust, ID: w.ID, Name: w.Server, Provider: w.Provider, Browser: s.Browser}.keep(l.a.dataDir)
 }
 
 // LeaveServer has the next start of this window work on its own again. What was
@@ -839,7 +848,7 @@ func (l *Lifecycle) LeaveServer(ctx context.Context) error {
 // password: false when it never did.
 func (l *Lifecycle) LastServer() (ServerLogin, bool) {
 	c, ok := lastConnection(l.a.dataDir)
-	return ServerLogin{Address: strings.TrimSuffix(c.Address, ":"+strconv.Itoa(DefaultServerPort)), User: c.User, Keep: c.Keep, Trust: c.Trust}, ok
+	return ServerLogin{Address: strings.TrimSuffix(c.Address, ":"+strconv.Itoa(DefaultServerPort)), User: c.User, Keep: c.Keep, Trust: c.Trust, Provider: c.Provider, Browser: c.Browser}, ok
 }
 
 // SignIn comes back to the server with a password: the one of whoever is there now. invite is
@@ -847,9 +856,20 @@ func (l *Lifecycle) LastServer() (ServerLogin, bool) {
 func (l *Lifecycle) SignIn(user, password, invite string, keep bool) {
 	if t := l.a.team; t != nil {
 		t.mu.Lock()
-		t.at.Keep = keep
+		t.at.Keep, t.at.Browser = keep, false
 		t.mu.Unlock()
 		t.link.SignIn(user, password, invite, keep)
+	}
+}
+
+// SignInByBrowser is SignIn by the provider this server has people sign in at: it asks for
+// their browser (team.AsksBrowser), and another has them choose there whom they come in as.
+func (l *Lifecycle) SignInByBrowser(another bool, invite string, keep bool) {
+	if t := l.a.team; t != nil {
+		t.mu.Lock()
+		t.at.Keep, t.at.Browser = keep, true
+		t.mu.Unlock()
+		t.link.SignInByBrowser(another, invite, keep)
 	}
 }
 

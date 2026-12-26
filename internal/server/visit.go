@@ -38,6 +38,8 @@ type visit struct {
 	// changing says that they are changing their own password: what they came in by
 	// is worth nothing, and what takes its place is not known yet.
 	changing bool
+	// trying is an administrator who is trying a provider (SignInAtProvider).
+	trying *trying
 }
 
 const (

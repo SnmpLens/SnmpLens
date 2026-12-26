@@ -21,6 +21,7 @@ import (
 	"SnmpLens/internal/accounts"
 	"SnmpLens/internal/remote"
 	"SnmpLens/internal/team/distance"
+	"SnmpLens/pkg/openid"
 )
 
 // certificate is one a server makes for itself.
@@ -77,6 +78,9 @@ func (g *gate) open(t *testing.T) {
 			return remote.Guest{}, g.refuse
 		case who.Token != "" && !strings.HasPrefix(who.Token, "token"):
 			return remote.Guest{}, SignedOut
+		case who.Browser:
+			return remote.Guest{}, &Held{Refusal: OneMore, More: More{Ask: &Ask{Ticket: "ticket", For: AsksBrowser, Browser: "https://sso.example/auth"}}}
+		case who.Answer.Back != nil && who.Answer.Back.Code == "the-code":
 		case who.Token == "" && who.Password != "her password":
 			return remote.Guest{}, Refused
 		}
@@ -434,6 +438,38 @@ func TestARefusalWaitsForSomebody(t *testing.T) {
 	eventually(t, "the password does not let her in", func() bool { return s.last().Connected })
 	if !g.last().Keep {
 		t.Error("she is not to be remembered")
+	}
+}
+
+// By their browser nothing is said of them but what it came back with; what stood in the way
+// before is over as soon as it is asked for, and it is asked for once.
+func TestSomebodySignsInByTheirBrowser(t *testing.T) {
+	g, at := opened(t)
+	at.Token = "of another year"
+	l, s := linked(t, at)
+	eventually(t, "it is not refused", func() bool { return s.last().Blocked() })
+	s.mu.Lock()
+	before := len(s.states)
+	s.mu.Unlock()
+	l.SignInByBrowser(true, "abcd", true)
+	s.mu.Lock()
+	if next := s.states[before]; next.Err != nil || next.Connected {
+		t.Errorf("once it is asked for: %+v", next)
+	}
+	s.mu.Unlock()
+	eventually(t, "their browser is not asked for", func() bool { a := AskOf(s.last().Err); return a != nil && a.For == AsksBrowser })
+	if who := g.last(); !who.Browser || !who.Another || who.User != "" || who.Password != "" || who.Token != "" || who.Invite != "abcd" || !who.Keep {
+		t.Errorf("it came by %+v", who)
+	}
+	n := g.count()
+	time.Sleep(50 * time.Millisecond)
+	if g.count() != n || !s.last().Blocked() {
+		t.Error("it is asked for again by itself")
+	}
+	l.Reply(Answer{Ticket: "ticket", Back: &openid.Back{Code: "the-code"}})
+	eventually(t, "it does not let them in", func() bool { return s.last().Connected })
+	if who := g.last(); who.Browser || who.Answer.Ticket != "ticket" {
+		t.Errorf("it came by %+v", who)
 	}
 }
 

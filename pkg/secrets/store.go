@@ -133,6 +133,11 @@ func FactorRef(id string) string { return "account/factor/" + id }
 // DirectoryRef is the password of the account a server reads its directory with.
 func DirectoryRef() string { return "server/directory/reader" }
 
+// ProviderRef is what an OpenID Connect provider knows a server by, and RenewalRef what the
+// sign-in of somebody it answered for is renewed by.
+func ProviderRef() string          { return "server/provider/client" }
+func RenewalRef(who string) string { return "account/renewal/" + who }
+
 // SettingsKeyRef is the key the renderer's settings blob is sealed with.
 //
 // The KEY lives here rather than the credentials themselves — the credentials

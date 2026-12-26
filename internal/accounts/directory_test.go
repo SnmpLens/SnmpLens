@@ -205,7 +205,7 @@ func TestANameChangesHands(t *testing.T) {
 	if err := b.db.QueryRow(`SELECT COUNT(*) FROM secrets WHERE ref LIKE 'account/factor/%'`).Scan(&left); err != nil || left != 0 {
 		t.Errorf("%d secrets of nobody are left, %v", left, err)
 	}
-	for _, name := range []string{"", " x", "x ", "a\nb", "a/b", strings.Repeat("x", 65), "*"} {
+	for _, name := range []string{"", " x", "x ", "a\nb", "a/b", strings.Repeat("x", 129), "*"} {
 		if _, _, err := b.Arrives(directory.Person{ID: "objectGUID:03", Name: name}, may); err == nil {
 			t.Errorf("%q is a name", name)
 		}

@@ -1,6 +1,7 @@
 package server
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"encoding/pem"
@@ -14,6 +15,7 @@ import (
 
 	"SnmpLens/internal/accounts"
 	"SnmpLens/internal/team"
+	"SnmpLens/pkg/authority"
 	"SnmpLens/pkg/directory"
 )
 
@@ -118,8 +120,8 @@ func (s *Server) looksThere(d accounts.Directory, typed, password, invite, from,
 	}
 	if p != nil {
 		switch is, err := s.book.Get(p.Name); {
-		case err == nil && is.Source == "":
-			p = nil // whose password is kept here, under the name it is kept by
+		case err == nil && is.Source != accounts.FromDirectory:
+			p = nil // whose password is kept here, under the name it is kept by, or who has none
 		case err != nil && !errors.Is(err, accounts.ErrNobody):
 			return a, true, err
 		default:
@@ -183,9 +185,16 @@ func (s *Server) comes(there *directory.Session, d accounts.Directory, p *direct
 	if err != nil {
 		return a, err
 	}
+	s.arrived(a, is, p.DN, from)
+	return a, nil
+}
+
+// arrived writes down what came of an answer for somebody who is known elsewhere, by what they
+// are called there.
+func (s *Server) arrived(a accounts.Account, is accounts.Arrived, called, from string) {
 	done := func(what, about string) { s.record.Add(Done{Who: a.Name, From: from, What: what, About: about}) }
 	if is.Made {
-		done(didArrive, AboutAccount(p.DN, a.Rights()))
+		done(didArrive, AboutAccount(cmp.Or(called, a.Name), a.Rights()))
 	}
 	if is.Was != "" {
 		done(didRename, is.Was+" → "+a.Name)
@@ -193,7 +202,6 @@ func (s *Server) comes(there *directory.Session, d accounts.Directory, p *direct
 	if is.Changed {
 		done(didFollow, AboutAccount(a.Name, a.Rights()))
 	}
-	return a, nil
 }
 
 // --- Those who are signed in ---
@@ -326,7 +334,7 @@ func adminSays(err error) error {
 	if err == nil {
 		return nil
 	}
-	var unknown *directory.UnknownCertificate
+	var unknown *authority.Unknown
 	if errors.As(err, &unknown) {
 		return &team.Refusal{Code: team.NotTrusted.Code, Text: err.Error()}
 	}
@@ -423,7 +431,7 @@ func TryDirectory(ctx context.Context, book *accounts.Book, d accounts.Directory
 		return t, err
 	}
 	there, err := (&directory.Directory{Config: d.Config, Password: password}).Open(ctx)
-	var unknown *directory.UnknownCertificate
+	var unknown *authority.Unknown
 	if errors.As(err, &unknown) {
 		t.Certificate = shownOf(unknown)
 		return t, nil
@@ -449,7 +457,7 @@ func TryDirectory(ctx context.Context, book *accounts.Book, d accounts.Directory
 	}
 	t.Somebody = &team.Somebody{Person: *p}
 	if is, err := book.Get(p.Name); err == nil {
-		t.Somebody.Ours = is.Source == ""
+		t.Somebody.Ours = is.Source != accounts.FromDirectory
 	}
 	in, err := there.In(p, d.Groups())
 	if err != nil {
@@ -466,7 +474,7 @@ func TryDirectory(ctx context.Context, book *accounts.Book, d accounts.Directory
 	return t, nil
 }
 
-func shownOf(u *directory.UnknownCertificate) *team.ShownCertificate {
+func shownOf(u *authority.Unknown) *team.ShownCertificate {
 	c := u.Shown
 	return &team.ShownCertificate{At: u.At, Subject: c.Subject.String(), Issuer: c.Issuer.String(), Until: c.NotAfter, Fingerprint: team.Fingerprint(c.Raw),
 		PEM: string(pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: c.Raw}))}
@@ -526,8 +534,15 @@ func (g *guest) AccountFrom(name string) (accounts.Account, error) {
 
 // aboutDirectory is what was changed of it, by name alone.
 func aboutDirectory(_ *Server, p []json.RawMessage) string {
-	var what []string
-	for _, e := range param[[]team.Edit](p, 0) {
+	what := changedOf(param[[]team.Edit](p, 0))
+	if param[string](p, 1) != "" {
+		what = append(what, "password")
+	}
+	return some(what)
+}
+
+func changedOf(changes []team.Edit) (what []string) {
+	for _, e := range changes {
 		if len(e.Path) == 0 {
 			continue
 		}
@@ -537,8 +552,5 @@ func aboutDirectory(_ *Server, p []json.RawMessage) string {
 		}
 		what = append(what, name)
 	}
-	if param[string](p, 1) != "" {
-		what = append(what, "password")
-	}
-	return some(what)
+	return what
 }

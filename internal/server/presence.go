@@ -22,6 +22,10 @@ type presence struct {
 	locked bool
 	// question is what a security key was last asked to sign, good for one answer.
 	question []byte
+	// browser is what a provider was last asked of them, and back when it answered that it is
+	// them, their second factor of here being still to be given.
+	browser *browsing
+	back    time.Time
 }
 
 // sureFor is how long somebody who proved who they are does what matters without being asked
@@ -61,7 +65,7 @@ func (p *presence) lock() {
 func (p *presence) open(now time.Time, all bool) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	p.locked, p.touched = false, now
+	p.locked, p.touched, p.back = false, now, time.Time{}
 	if all {
 		p.proved = now
 	}
@@ -87,6 +91,34 @@ func (p *presence) asked() []byte {
 	q := p.question
 	p.question = nil
 	return q
+}
+
+// goes is somebody whose browser is sent to a provider, and went gives what it was asked, once.
+func (p *presence) goes(b *browsing) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.browser, p.back = b, time.Time{}
+}
+
+func (p *presence) went() *browsing {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	b := p.browser
+	p.browser = nil
+	return b
+}
+
+// came is a provider that says that it is them, and isBack that it did lately.
+func (p *presence) came(now time.Time) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.back = now
+}
+
+func (p *presence) isBack(now time.Time) bool {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return !p.back.IsZero() && now.Sub(p.back) < stepsLast
 }
 
 // presences are those of the computers that are signed in, by their token.
@@ -147,11 +179,10 @@ func (g *guest) Touched() (int, error) {
 // a second factor when they have one. One who got it wrong is asked again.
 func (g *guest) Prove(a team.Answer) error {
 	v := g.v
-	var signed []byte
-	if q := v.presence().asked(); q != nil {
-		signed = fido.ClientData(fido.Signing, q, v.shown)
+	if is, err := v.s.book.Get(v.person().Name); err == nil && is.Source == accounts.FromProvider {
+		return v.provesThere(is, a)
 	}
-	account, err := v.s.again(v.person().Name, a, signed, v.from, v.key, true)
+	account, err := v.s.again(v.person().Name, a, signedBy(v.presence().asked(), v.shown), v.from, v.key, true)
 	if err != nil {
 		v.s.wrong(v.person().Name, v.from, err)
 		no, ok := refusalOf(err).(*team.Refusal)
@@ -165,6 +196,14 @@ func (g *guest) Prove(a team.Answer) error {
 	}
 	v.presence().open(time.Now(), true)
 	return nil
+}
+
+// signedBy is what a security key signed for a question, nil for none.
+func signedBy(question, shown []byte) []byte {
+	if question == nil {
+		return nil
+	}
+	return fido.ClientData(fido.Signing, question, shown)
 }
 
 // again looks at what somebody who is signed in gives once more, all of it or the password
@@ -210,6 +249,9 @@ func (s *Server) looksAtFactor(name string, a team.Answer, signed []byte, from, 
 
 // asksAgain is all that is asked of somebody who is here already, to be sure that it is them.
 func (v *visit) asksAgain(a accounts.Account) *team.Ask {
+	if a.Source == accounts.FromProvider {
+		return v.asksThere(a)
+	}
 	return v.s.asksKey(&team.Ask{For: team.AsksAgain, With: kindsOf(a)}, a, v.presence().asks())
 }
 

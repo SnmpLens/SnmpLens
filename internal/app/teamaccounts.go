@@ -10,6 +10,7 @@ import (
 	"SnmpLens/pkg/events"
 	"SnmpLens/pkg/fido"
 	"SnmpLens/pkg/flatpak"
+	"SnmpLens/pkg/openid"
 )
 
 // What a window asks its server of the people who come to it: an administrator's of
@@ -209,6 +210,47 @@ func (l *Lifecycle) TeamDirectoryGroups(was, is accounts.Directory, password, te
 		err = l.askTeam("DirectoryGroups", []any{changes, password, text}, &g)
 	}
 	return g, err
+}
+
+// TeamProvider is the OpenID Connect provider people sign in at, and how the server gets on
+// with it.
+func (l *Lifecycle) TeamProvider() (p team.ProviderNow, err error) {
+	err = l.askTeam("Provider", nil, &p)
+	return p, err
+}
+
+// SetTeamProvider changes it, was being what it was when it was opened. secret is what the
+// server does by there, "" for nothing, and nil for what there is.
+func (l *Lifecycle) SetTeamProvider(was, is accounts.Provider, secret *string) error {
+	changes, err := team.Changes(was, is, "gives", "scopes")
+	if err != nil || len(changes) == 0 && secret == nil {
+		return err
+	}
+	return l.askTeam("SetProvider", []any{changes, secret})
+}
+
+// TryTeamProvider asks the provider as it would be what it is.
+func (l *Lifecycle) TryTeamProvider(was, is accounts.Provider, secret *string) (t team.ProviderTrial, err error) {
+	changes, err := team.Changes(was, is, "gives", "scopes")
+	if err == nil {
+		err = l.askTeam("TryProvider", []any{changes, secret}, &t)
+	}
+	return t, err
+}
+
+// SignInAtProvider is where the browser of whoever is here goes to see what the provider, as
+// it would be, says of them, and ProviderSaysOf what it does: nobody comes in by it.
+func (l *Lifecycle) SignInAtProvider(was, is accounts.Provider, secret *string) (ask team.Ask, err error) {
+	changes, err := team.Changes(was, is, "gives", "scopes")
+	if err == nil {
+		err = l.askTeam("SignInAtProvider", []any{changes, secret}, &ask)
+	}
+	return ask, err
+}
+
+func (l *Lifecycle) ProviderSaysOf(back openid.Back) (says team.ProviderSays, err error) {
+	err = l.askTeam("ProviderSaysOf", []any{back}, &says)
+	return says, err
 }
 
 // AccountFrom makes the account of somebody of the directory before they come.

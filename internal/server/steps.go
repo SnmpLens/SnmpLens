@@ -12,8 +12,8 @@ import (
 	"SnmpLens/pkg/fido"
 )
 
-// entering is somebody whose password was right, and of whom more is asked before they come
-// in. Their window goes and comes again with what it is asked (team.Answer), so that nothing
+// entering is somebody whose password was right, or who comes in by their browser, and of whom
+// more is asked before they come in. Their window goes and comes again with what it is asked (team.Answer), so that nothing
 // is held open for somebody who looks for a word to choose.
 type entering struct {
 	account accounts.Account
@@ -25,6 +25,11 @@ type entering struct {
 	// code that lets in a computer that is not known.
 	token  *accounts.Token
 	invite string
+
+	// browser is what a provider was asked of them, and called what it calls somebody who has
+	// no account yet.
+	browser *browsing
+	called  string
 
 	// What is left to answer, in this order. again is the password of a window that is locked;
 	// code their second factor; due why they choose another password
@@ -52,6 +57,10 @@ const (
 	mostAnswers = 20
 	// maxEntering is how many may be at it at once.
 	maxEntering = 1000
+	// maxBrowsing is how many may be at their browsers at once, of whom nothing is known yet,
+	// and maxBrowsingFrom how many of one address.
+	maxBrowsing     = 5000
+	maxBrowsingFrom = 200
 )
 
 // steps are those who are entering, by the ticket each was given, which is good for one answer.
@@ -59,11 +68,16 @@ type steps struct {
 	now func() time.Time
 	mu  sync.Mutex
 	of  map[string]*entering
+	// strangers are those whom only their browser is to say who they are: however many begin,
+	// they take the place of nobody else.
+	strangers map[string]*entering
 }
 
-func newSteps() *steps { return &steps{now: time.Now, of: map[string]*entering{}} }
+func newSteps() *steps {
+	return &steps{now: time.Now, of: map[string]*entering{}, strangers: map[string]*entering{}}
+}
 
-// begin is somebody whose password was just found right.
+// begin is somebody whose password was just found right, or who goes to their browser.
 func (s *steps) begin(e *entering) *entering {
 	e.until = s.now().Add(stepsLast)
 	return e
@@ -74,19 +88,33 @@ func (s *steps) wait(e *entering) string {
 	ticket := rand.Text()
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	now, first := s.now(), ""
-	for t, x := range s.of {
+	of, most := s.of, maxEntering
+	if e.account.Name == "" {
+		of, most = s.strangers, maxBrowsing
+	}
+	now, first, near, here := s.now(), "", "", 0
+	older := func(t, than string) bool { return than == "" || of[t].until.Before(of[than].until) }
+	for t, x := range of {
 		// One who began again from the same computer will not come back to what they left.
 		if now.After(x.until) || x.account.Name == e.account.Name && x.computer.Key == e.computer.Key {
-			delete(s.of, t)
-		} else if first == "" || x.until.Before(s.of[first].until) {
+			delete(of, t)
+			continue
+		}
+		if older(t, first) {
 			first = t
 		}
+		if e.account.Name == "" && x.computer.Place == e.computer.Place {
+			if here++; older(t, near) {
+				near = t
+			}
+		}
 	}
-	if len(s.of) >= maxEntering {
-		delete(s.of, first)
+	if here >= maxBrowsingFrom {
+		delete(of, near)
+	} else if len(of) >= most {
+		delete(of, first)
 	}
-	s.of[ticket] = e
+	of[ticket] = e
 	return ticket
 }
 
@@ -94,11 +122,15 @@ func (s *steps) wait(e *entering) string {
 func (s *steps) back(ticket, key string) (*entering, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	e := s.of[ticket]
+	of := s.of
+	if of[ticket] == nil {
+		of = s.strangers
+	}
+	e := of[ticket]
 	if e == nil || key == "" || e.computer.Key != key {
 		return nil, team.TooLate
 	}
-	delete(s.of, ticket)
+	delete(of, ticket)
 	if e.answers++; e.answers > mostAnswers || s.now().After(e.until) {
 		return nil, team.TooLate
 	}
@@ -108,6 +140,8 @@ func (s *steps) back(ticket, key string) (*entering, error) {
 // asks is what somebody has to answer next, nil once they may come in.
 func (e *entering) asks(s *Server, r accounts.Rules) *team.Ask {
 	switch {
+	case e.again && e.account.Source == accounts.FromProvider:
+		return s.sends(e)
 	case e.again:
 		return &team.Ask{For: team.AsksAgain}
 	case e.code:
@@ -129,6 +163,8 @@ func (e *entering) asks(s *Server, r accounts.Rules) *team.Ask {
 func (s *Server) answered(e *entering, a team.Answer) error {
 	name, from, key := e.account.Name, e.computer.Place, e.computer.Key
 	switch e.asked {
+	case team.AsksBrowser:
+		return s.comesBack(e, a.Back)
 	case team.AsksAgain:
 		if _, err := s.again(name, a, nil, from, key, false); err != nil {
 			return err
@@ -162,7 +198,7 @@ func (s *Server) answered(e *entering, a team.Answer) error {
 // goesOn asks for what is still to be answered, with why the last answer was not one: nil when
 // there is nothing more.
 func (s *Server) goesOn(e *entering, wrong error) error {
-	no := team.OneMore
+	no, said := team.OneMore, ""
 	var weak *accounts.WeakError
 	switch {
 	case wrong == nil:
@@ -175,6 +211,9 @@ func (s *Server) goesOn(e *entering, wrong error) error {
 		no = refusalOf(wrong).(*team.Refusal)
 	case errors.Is(wrong, errNoDirectory) && e.again:
 		no = team.DirectoryAway // they are who they were, and may ask again
+	case thereSays(wrong) != nil && e.again:
+		s.wrong(e.account.Name, e.computer.Place, wrong)
+		no, said = plainly(thereSays(wrong))
 	default:
 		return wrong
 	}
@@ -193,8 +232,11 @@ func (s *Server) goesOn(e *entering, wrong error) error {
 		return wrong
 	}
 	e.asked, e.question = ask.For, ask.Question
-	ask.Ticket = s.steps.wait(e)
-	return &team.Held{Refusal: no, More: team.More{Ask: ask}}
+	ask.Ticket, ask.Name = s.steps.wait(e), e.account.Name
+	if ask.For == team.AsksBrowser && ask.Browser == "" && wrong == nil {
+		no = team.ProviderAway
+	}
+	return &team.Held{Refusal: no, More: team.More{Ask: ask, Said: said}}
 }
 
 // wrongFactor says that a second factor was given, and is not theirs.
@@ -204,7 +246,7 @@ func wrongFactor(err error) bool {
 
 // wrong writes down that somebody got wrong what they were asked for.
 func (s *Server) wrong(name, from string, err error) {
-	if errors.Is(err, accounts.ErrRefused) || wrongFactor(err) {
+	if errors.Is(err, accounts.ErrRefused) || wrongFactor(err) || misled(err) {
 		s.record.TurnedAway(Done{Who: name, From: from, What: didSignIn, Error: err.Error(), Code: engine.CodeOf(refusalOf(err))})
 	}
 }

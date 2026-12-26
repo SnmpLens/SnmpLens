@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"SnmpLens/pkg/authority"
 	"SnmpLens/pkg/directory"
 	"SnmpLens/pkg/directory/directorytest"
 )
@@ -236,7 +237,7 @@ func TestADirectoryIsOnlySpokenToOverTLS(t *testing.T) {
 		trusted := b.Authorities
 		b.Authorities = ""
 		_, err := reach(t, b)
-		var unknown *directory.UnknownCertificate
+		var unknown *authority.Unknown
 		if !errors.As(err, &unknown) || unknown.Shown == nil {
 			t.Fatalf("a certificate nobody signed is taken: %v", err)
 		}

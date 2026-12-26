@@ -87,7 +87,7 @@ func TestWhatIsDoneIsWrittenDown(t *testing.T) {
 	looks := keys(map[string]int{
 		"NotifyListSinks": 0, "NotifyPreviewTemplate": 0, "NotifyTemplateVariables": 0, "NotifyDefaultBody": 0,
 		"NotifyListRoutes": 0, "NotifyListDeliveries": 0, "NotifyProgramRules": 0, "NotifyTryRules": 0, "TeamKeyStatus": 0,
-		"Accounts": 0, "AccountsHere": 0, "Record": 0, "Directory": 0,
+		"Accounts": 0, "AccountsHere": 0, "Record": 0, "Directory": 0, "Provider": 0, "ProviderSaysOf": 0,
 	})
 	for name, r := range rights {
 		if r.least == reader {

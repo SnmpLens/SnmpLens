@@ -177,9 +177,10 @@ type Book struct {
 	mu    sync.Mutex
 	list  []Account
 	rules Rules
-	// company is the directory people may be of.
-	company Directory
-	read    time.Time
+	// company is the directory people may be of, and provider what may say who they are.
+	company  Directory
+	provider Provider
+	read     time.Time
 	// nobodies are the wrong tries of names nobody has.
 	nobodies map[string]Lock
 }
@@ -235,7 +236,11 @@ func (b *Book) reread() error {
 	if err != nil {
 		return err
 	}
-	b.list, b.rules, b.company, b.read = list, rules, company, time.Now()
+	provider, err := providerIn(b.db.ItsValues())
+	if err != nil {
+		return err
+	}
+	b.list, b.rules, b.company, b.provider, b.read = list, rules, company, provider, time.Now()
 	return nil
 }
 
@@ -537,7 +542,7 @@ func (b *Book) passwordsOf(a Account) ([]string, error) {
 func (a Account) Due(password string, r Rules, now time.Time) string {
 	switch {
 	case a.Source != "":
-		return "" // it is held to what the directory asks of it
+		return "" // it is held to what is asked of it where it is kept
 	case a.Given:
 		return DueGiven
 	case r.Of.Has(a) && !now.Before(a.PasswordAt.Add(time.Duration(r.Expires)*24*time.Hour)):
@@ -565,7 +570,7 @@ func (b *Book) Remove(name string) error {
 }
 
 func remove(tx *database.Tx, name string) error {
-	if err := removeFactors(tx, `account = ?`, name); err != nil {
+	if err := errors.Join(removeFactors(tx, `account = ?`, name), forgetRenewals(tx, `name = ?`, name)); err != nil {
 		return err
 	}
 	_, err := tx.Exec(`DELETE FROM accounts WHERE name = ?`, name)
@@ -687,7 +692,7 @@ func (b *Book) signIn(a Account, c Computer, as Token, invite string) (token str
 		}
 		if is.Source != "" {
 			// It may have been switched off while they answered what else is asked.
-			if d, err := directoryIn(tx.Values()); err != nil || !d.On {
+			if on, err := isOn(tx, is.Source); err != nil || !on {
 				return cmp.Or(err, ErrRefused)
 			}
 		}

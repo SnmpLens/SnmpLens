@@ -3,7 +3,6 @@ package directory
 import (
 	"context"
 	"crypto/tls"
-	"crypto/x509"
 	"errors"
 	"fmt"
 	"net"
@@ -14,6 +13,8 @@ import (
 	"time"
 
 	"github.com/go-ldap/ldap/v3"
+
+	"SnmpLens/pkg/authority"
 )
 
 var (
@@ -30,19 +31,6 @@ var (
 	// ErrSeveral is a name that several people have.
 	ErrSeveral = errors.New("several people of the directory have this name")
 )
-
-// UnknownCertificate is a directory that shows a certificate nobody this computer trusts has
-// signed: Shown is the last one it shows, which is the nearest there is to who did.
-type UnknownCertificate struct {
-	At    string
-	Shown *x509.Certificate
-	Err   error
-}
-
-func (e *UnknownCertificate) Error() string {
-	return fmt.Sprintf("%s shows a certificate that nobody this computer trusts has signed: %v", e.At, e.Err)
-}
-func (e *UnknownCertificate) Unwrap() error { return e.Err }
 
 const (
 	// reach is how long one of its servers has to answer before the next is tried, and
@@ -108,7 +96,7 @@ func (d *Directory) open(ctx context.Context, address string) (*Session, error) 
 	if err != nil {
 		return nil, err
 	}
-	pool, err := d.authorities()
+	pool, err := authority.Pool(d.Authorities)
 	if err != nil {
 		return nil, err
 	}
@@ -173,13 +161,8 @@ func (d *Directory) open(ctx context.Context, address string) (*Session, error) 
 
 // notOver says why TLS did not begin.
 func notOver(err error, at string) error {
-	var bad *tls.CertificateVerificationError
-	if errors.As(err, &bad) && len(bad.UnverifiedCertificates) > 0 {
-		var unknown x509.UnknownAuthorityError
-		if errors.As(err, &unknown) {
-			return &UnknownCertificate{At: at, Shown: bad.UnverifiedCertificates[len(bad.UnverifiedCertificates)-1], Err: bad.Err}
-		}
-		return fmt.Errorf("%s: %w", at, bad)
+	if bad := authority.Of(err, at); bad != nil {
+		return bad
 	}
 	var not tls.RecordHeaderError
 	if errors.As(err, &not) || isCode(err, ldap.LDAPResultProtocolError, ldap.LDAPResultUnavailable, ldap.LDAPResultUnwillingToPerform) {

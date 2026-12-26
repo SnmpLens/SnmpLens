@@ -37,8 +37,18 @@ func (s *Server) enter(raw json.RawMessage, from string, on net.Conn) (remote.Gu
 		if e, err = s.steps.back(l.Ticket, v.key); err != nil {
 			return remote.Guest{}, refusalOf(err)
 		}
-		name, e.shown = e.account.Name, v.shown
-		err = s.goesOn(e, s.answered(e, l.Answer))
+		e.shown = v.shown
+		wrong := s.answered(e, l.Answer)
+		if name = e.account.Name; name == "" {
+			name = e.called // nobody has come in as them yet
+		}
+		if err = wrong; name != "" && (wrong != nil || l.Team == team.Number) {
+			err = s.goesOn(e, wrong)
+		}
+	} else if l.Browser && l.Token == "" {
+		if e, err = s.browses(l, accounts.Computer{Name: l.From, Place: from, Key: v.key}); team.AskOf(err) == nil {
+			return remote.Guest{}, refusalOf(err)
+		}
 	} else if l.Token != "" {
 		if v.account, v.token, err = s.book.Resume(l.Token, v.key); err == nil {
 			v.agent = v.token.Agent
@@ -83,7 +93,7 @@ func (s *Server) enter(raw json.RawMessage, from string, on net.Conn) (remote.Gu
 			Hears: func(string, []any) ([]any, bool) { return nil, false },
 			Came:  func(leave func()) { time.AfterFunc(sayVersion, leave) }}, nil
 	}
-	w := team.Welcome{Team: team.Number, ID: s.id, Server: s.team.Name(), Computer: v.key, Person: v.person()}
+	w := team.Welcome{Team: team.Number, ID: s.id, Server: s.team.Name(), Computer: v.key, Provider: s.signsIn(), Person: v.person()}
 	if e != nil {
 		s.guard.passed(from, name)
 		if err := s.book.Proved(v.account, v.key); err != nil {
@@ -198,7 +208,7 @@ func (s *Server) looks(name, password, invite, from, key string) (a accounts.Acc
 	if err != nil && d.On {
 		is, _ = s.book.Get(d.NameOf(name))
 	}
-	there := d.On && (is.Name == "" || is.Source != "")
+	there := d.On && (is.Name == "" || is.Source == accounts.FromDirectory)
 	if !there {
 		if news, err := s.letsIn(name, invite, from, key); err != nil {
 			return a, news, err
@@ -265,6 +275,8 @@ func refusalOf(err error) error {
 		return team.WrongKey
 	case errors.Is(err, team.TooMany), errors.Is(err, team.TooLate):
 		return err
+	case thereSays(err) != nil:
+		return thereSays(err)
 	case errors.Is(err, errNoDirectory):
 		return team.DirectoryAway
 	case errors.Is(err, accounts.ErrNoGroup):

@@ -13,6 +13,7 @@ import (
 
 	"SnmpLens/internal/accounts"
 	"SnmpLens/pkg/fido"
+	"SnmpLens/pkg/openid"
 )
 
 // Number is that of what the two sides say to each other: a window and a server
@@ -38,6 +39,10 @@ type Login struct {
 	Keep  bool   `json:"keep,omitempty"`
 	// Invite lets in a computer the server does not know, where it lets in no other.
 	Invite string `json:"invite,omitempty"`
+	// Browser takes the place of a name and a password: a provider says who they are, in their
+	// browser, where Another has them choose who they come in as.
+	Browser bool `json:"browser,omitempty"`
+	Another bool `json:"another,omitempty"`
 	// Locked says that whoever is there locked the window, or left it alone: they are asked who
 	// they are, whatever the token says.
 	Locked bool `json:"locked,omitempty"`
@@ -56,6 +61,8 @@ type Answer struct {
 	Name string `json:"called,omitempty"`
 	// Key is what a security key signed, or made when it is one that is added.
 	Key *fido.Answer `json:"key,omitempty"`
+	// Back is what their browser came back with.
+	Back *openid.Back `json:"back,omitempty"`
 }
 
 // Ask is what is asked of somebody whose password was right, before they come in.
@@ -63,6 +70,9 @@ type Ask struct {
 	// Ticket goes with the answer, which is given within some minutes from the same computer.
 	Ticket string `json:"ticket"`
 	For    string `json:"for"`
+	// Name is who is asked, as this server calls them: somebody who came by their browser
+	// typed none.
+	Name string `json:"name,omitempty"`
 	// Why is why another password is to be chosen (accounts.DueGiven and the others), and
 	// Least how many characters it has at least.
 	Why   string `json:"why,omitempty"`
@@ -79,6 +89,9 @@ type Ask struct {
 	Question []byte   `json:"question,omitempty"`
 	Keys     [][]byte `json:"keys,omitempty"`
 	User     []byte   `json:"user,omitempty"`
+	// Browser is where their browser goes, "" when that could not be known now, which an
+	// answer that says nothing asks again.
+	Browser string `json:"browser,omitempty"`
 	// Shown is the certificate of the connection it was asked on: what the window saw, and
 	// nothing the other side says.
 	Shown []byte `json:"-"`
@@ -97,6 +110,7 @@ const (
 	AsksPassword = "password" // a new one
 	AsksFactor   = "factor"   // a second factor to add, by a code it says or by touching it
 	AsksKept     = "kept"     // that the codes were written down
+	AsksBrowser  = "browser"  // that a provider says who they are, in their browser
 )
 
 // AskOf is what is asked before coming in goes on, nil when an error is no such thing.
@@ -117,6 +131,8 @@ type Welcome struct {
 	Server string `json:"server,omitempty"`
 	// Computer is what the server knows this one by (accounts.Computer.Key).
 	Computer string `json:"computer,omitempty"`
+	// Provider is what whoever signs people in by their browser is called, "" for nobody.
+	Provider string `json:"provider,omitempty"`
 	Person
 	// Token brings this window back without the password, until Until.
 	Token string    `json:"token,omitempty"`
@@ -157,6 +173,8 @@ type More struct {
 	// Ask is what is asked next: the refusal is OneMore, or what is wrong with the answer
 	// that was given.
 	Ask *Ask `json:"ask,omitempty"`
+	// Said is what a provider that lets nobody in says of it, in its words.
+	Said string `json:"said,omitempty"`
 }
 
 // Held is a refusal that says more than its code.
@@ -178,7 +196,7 @@ var (
 	Crowded   = &Refusal{"crowded", accounts.ErrCrowded.Error()}
 	Other     = &Refusal{"otherVersion", "this window and this server are of versions that do not go together"}
 	OneMore   = &Refusal{"oneMore", "there is more to answer before coming in"}
-	TooLate   = &Refusal{"tooLate", "it took too long to answer: begin again with the name and the password"}
+	TooLate   = &Refusal{"tooLate", "it took too long to answer: begin again"}
 	WrongCode = &Refusal{"wrongCode", accounts.ErrWrongCode.Error()}
 	WrongKey  = &Refusal{"wrongKey", accounts.ErrWrongKey.Error()}
 	SameKey   = &Refusal{"sameKey", accounts.ErrSameKey.Error()}

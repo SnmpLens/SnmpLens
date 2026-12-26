@@ -3907,7 +3907,8 @@
         "gone": "It has been deleted since you opened it",
         "overtaken": "Somebody has saved it since you opened it",
         "heldGroup": "Some accounts see this group alone: only an administrator may change what is in it",
-        "broken": "The server cannot look up the accounts: its log says why"
+        "broken": "The server cannot look up the accounts: its log says why",
+        "database": "The server's database does not answer: nothing was changed. Try again in a moment"
       },
       "role": {
         "reader": "reader",

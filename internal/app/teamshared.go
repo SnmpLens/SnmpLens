@@ -25,7 +25,7 @@ import (
 
 // served are the server's own documents, told of as they are written.
 type served struct {
-	localDocuments
+	*tabled
 	tell func(*rewritten)
 
 	// mu is held while one is written and told of: they are told of in the order
@@ -74,7 +74,7 @@ type rewritten struct {
 
 func (s *served) save(key, was, is string) error {
 	if _, shared := teamDocuments[key]; !shared {
-		return s.localDocuments.save(key, was, is)
+		return s.tabled.save(key, was, is)
 	}
 	_, err := s.write(key, is)
 	return err
@@ -88,7 +88,10 @@ func (s *served) write(key, is string) (int, error) {
 	if err != nil || was == is {
 		return s.version, err
 	}
-	if err := s.localDocuments.save(key, was, is); err != nil {
+	if err := s.tabled.save(key, was, is); err != nil {
+		return s.version, err
+	}
+	if is, _, err = s.get(key); err != nil || was == is {
 		return s.version, err
 	}
 	s.version++

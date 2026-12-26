@@ -272,7 +272,11 @@ func (c *Client) Call(ctx context.Context, take func(json.RawMessage), method st
 	select {
 	case f = <-ch:
 	case <-c.done:
-		return c.lost
+		select {
+		case f = <-ch: // the answer came first
+		default:
+			return c.lost
+		}
 	case <-ctx.Done():
 		forget()
 		_ = c.write(frame{ID: id, Cancel: true})

@@ -110,7 +110,7 @@ func Start(o Options) (_ *Server, err error) {
 	undo = append(undo, func() { s.socket.Close() })
 	s.windows = remote.NewGuarded(remote.Door{Enter: s.enter, Beat: team.Beat, Silence: team.ServerSilence}, o.Version)
 
-	o.App.DataDir, o.App.Serves, o.App.Database, o.App.Secrets = o.Dir, true, s.db, secrets
+	o.App.DataDir, o.App.Database, o.App.Secrets = o.Dir, s.db, secrets
 	a, life := app.New(o.App)
 	s.life = life
 	undo = append(undo, life.Stop)

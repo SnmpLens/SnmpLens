@@ -14,7 +14,7 @@ import (
 // asked again and again says when it is back.
 
 // ErrAway says that the database does not answer.
-var ErrAway error = away{}
+var ErrAway = away{}
 
 type away struct{}
 
@@ -42,8 +42,8 @@ type outage struct {
 	close sync.Once
 }
 
-// refused is ErrAway while it is.
-func (d *DB) refused() error {
+// Answers is ErrAway while the database is known not to.
+func (d *DB) Answers() error {
 	d.outage.mu.Lock()
 	defer d.outage.mu.Unlock()
 	if d.outage.back != nil {

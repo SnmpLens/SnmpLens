@@ -42,10 +42,8 @@ type Options struct {
 	// WebviewReady says whether this computer has what the webview window is
 	// drawn by. nil says it does.
 	WebviewReady func() bool
-	// Serves says that this is a server several people share, with no window
-	// (internal/server).
-	Serves bool
-	// Database is where a server keeps everything, and Secrets its identifiers: open, and
+	// Database makes this a server several people share, with no window (internal/server),
+	// and is where it keeps everything; Secrets are its identifiers. Both are open, and
 	// left so.
 	Database *database.DB
 	Secrets  secrets.Store
@@ -81,8 +79,8 @@ func New(opts Options) (*App, *Lifecycle) {
 			log.Printf("WARNING: no configuration directory: %v", err)
 		}
 	}
-	svcCfg := service.Defaults()
-	if !opts.Serves {
+	svcCfg, serves := service.Defaults(), opts.Database != nil
+	if !serves {
 		var err error
 		if svcCfg, err = service.Load(dir); err != nil {
 			log.Printf("WARNING: could not read %s, using defaults: %v", service.Path(dir), err)
@@ -98,8 +96,8 @@ func New(opts Options) (*App, *Lifecycle) {
 	a.window.ready, a.window.instead = opts.WebviewReady, opts.Instead
 	a.window.handOver = opts.HandOver && opts.Webview
 	switch {
-	case opts.Serves:
-		a.serves, a.shared = true, &served{localDocuments: localDocuments{a}}
+	case serves:
+		a.serves, a.shared = true, &served{tabled: &tabled{db: opts.Database}}
 		if a.programs.Check == nil {
 			a.programs.Check = func(string) error { return errors.New("this server runs no program") }
 		}

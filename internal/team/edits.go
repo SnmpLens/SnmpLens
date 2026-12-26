@@ -121,15 +121,17 @@ func Read(raw string) (map[string]any, error) {
 	return out, nil
 }
 
-// decode is any value as Read gives one.
-func decode(raw []byte) (v any, err error) {
+// Decode is any value as Read gives one.
+func Decode(raw []byte) (v any, err error) {
 	d := json.NewDecoder(bytes.NewReader(raw))
 	d.UseNumber()
 	err = d.Decode(&v)
 	return v, err
 }
 
-func encode(v any) (json.RawMessage, error) {
+// Encode is a value as Write writes one.
+// Encode is a value as Write writes one.
+func Encode(v any) (json.RawMessage, error) {
 	var b bytes.Buffer
 	e := json.NewEncoder(&b)
 	e.SetEscapeHTML(false)
@@ -226,7 +228,7 @@ type differ struct {
 }
 
 func (d *differ) set(path []Step, v any) {
-	raw, err := encode(v)
+	raw, err := Encode(v)
 	d.err = errors.Join(d.err, err)
 	d.edits = append(d.edits, Edit{Path: path, Value: raw})
 }
@@ -462,7 +464,7 @@ func (s Shape) apply(root map[string]any, texts map[string]*lined, e Edit) error
 	var v any
 	if e.Value != nil {
 		var err error
-		if v, err = decode(e.Value); err != nil {
+		if v, err = Decode(e.Value); err != nil {
 			return err
 		}
 	}
@@ -483,7 +485,7 @@ func (s Shape) apply(root map[string]any, texts map[string]*lined, e Edit) error
 
 // Write is Read the other way.
 func Write(doc map[string]any) (string, error) {
-	raw, err := encode(doc)
+	raw, err := Encode(doc)
 	return string(raw), err
 }
 

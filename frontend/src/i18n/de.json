@@ -3907,7 +3907,8 @@
         "gone": "Das wurde gelöscht, seit Sie es geöffnet haben",
         "overtaken": "Jemand hat es gespeichert, seit Sie es geöffnet haben",
         "heldGroup": "Manche Konten sehen nur diese Gruppe: Nur ein Administrator darf ändern, was darin ist",
-        "broken": "Der Server kann die Konten nicht nachschlagen: Sein Protokoll nennt den Grund"
+        "broken": "Der Server kann die Konten nicht nachschlagen: Sein Protokoll nennt den Grund",
+        "database": "Die Datenbank des Servers antwortet nicht: Es wurde nichts geändert. Gleich erneut versuchen"
       },
       "role": {
         "reader": "Leser",

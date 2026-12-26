@@ -3,18 +3,26 @@ package server
 import (
 	"encoding/base64"
 	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"os"
 	"path/filepath"
 	"runtime"
+	"strconv"
 	"strings"
 	"testing"
 
 	"SnmpLens/internal/accounts"
+	"SnmpLens/internal/team"
 	"SnmpLens/pkg/database"
 	"SnmpLens/pkg/database/dbtest"
 	"SnmpLens/pkg/secrets"
+	"SnmpLens/pkg/simulator"
+	"SnmpLens/pkg/simulator/simtest"
+	"SnmpLens/pkg/snmp"
 )
+
+const sysLocation = "1.3.6.1.2.1.1.6.0"
 
 func opened(t *testing.T, p Place) *database.DB {
 	t.Helper()
@@ -215,5 +223,67 @@ func TestComingBackFromAnotherPlaceIsWritten(t *testing.T) {
 	}
 	if a, err = r.Server.book.Get("alice"); err != nil || a.Tokens[0].Place != "127.0.0.1" {
 		t.Errorf("%+v, %v", a.Tokens, err)
+	}
+}
+
+// While its database does not answer, a server says so to whoever changes something, and
+// does nothing that it could not write down; what is only asked is answered.
+func TestWithoutItsDatabaseAServerChangesNothing(t *testing.T) {
+	at, wire := dbtest.Wired(t)
+	r := serveOn(t, at, map[string]accounts.Rights{"alice": {Role: admin, Writes: true}, "bob": {Role: reader}})
+	dev := simtest.Start(t, simulator.Device{WriteCommunity: "private", Location: "Paris"})
+	r.targets("private", dev.Target()+" # Core")
+	alice, bob := r.come("alice"), r.come("bob")
+	name := func(as string) error {
+		return alice.ask("TeamChange", []any{"settings", []team.Edit{{
+			Path: []team.Step{{Field: "targets"}, {Element: dev.Target()}}, Value: json.RawMessage(strconv.Quote(dev.Target() + " # " + as)),
+		}}})
+	}
+	location := func() string {
+		t.Helper()
+		var said json.RawMessage
+		if err := bob.ask("DeviceMany", []any{team.DeviceQuestion{Target: dev.Target()}, []string{sysLocation}}, &said); err != nil {
+			t.Fatalf("a device is not asked: %v", err)
+		}
+		return string(said)
+	}
+	set := func() error {
+		var said team.DeviceAnswer
+		err := alice.ask("DeviceSet", []any{team.DeviceQuestion{Target: dev.Target()}, team.DeviceWrite{Vars: []snmp.SetVar{{Oid: sysLocation, Type: "string", Value: "Lyon"}}}}, &said)
+		if err == nil && said.Error != "" {
+			err = errors.New(said.Error)
+		}
+		return err
+	}
+	away := func(what string, err error) {
+		t.Helper()
+		if codeOf(err) != database.ErrAway.ErrorCode() {
+			t.Errorf("%s: %v", what, err)
+		}
+	}
+	if err := name("Before"); err != nil {
+		t.Fatal(err)
+	}
+	eventually(t, "bob is told", func() bool { return bob.hears("Before") })
+
+	wire.Cut()
+	eventually(t, "it is noticed", func() bool { return codeOf(name("Meanwhile")) == database.ErrAway.ErrorCode() && r.db.Answers() != nil })
+	away("a target is named", name("Meanwhile"))
+	away("a device is written to", set())
+	if at := location(); !strings.Contains(at, "Paris") {
+		t.Errorf("a device was written to, and nothing says by whom: %s", at)
+	}
+	if err := alice.ask("Accounts", nil, new([]accounts.Account)); err != nil {
+		t.Errorf("who is there is not known any more: %v", err)
+	}
+
+	wire.Mend()
+	eventually(t, "it is back", func() bool { return name("After") == nil })
+	eventually(t, "bob is told of it", func() bool { return bob.hears("After") })
+	if bob.hears("Meanwhile") {
+		t.Error("what was not kept was told")
+	}
+	if err := set(); err != nil || !strings.Contains(location(), "Lyon") {
+		t.Errorf("once it is back: %v", err)
 	}
 }

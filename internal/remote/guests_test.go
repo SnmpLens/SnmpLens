@@ -343,3 +343,70 @@ func TestAFrameIsHeldToASize(t *testing.T) {
 		t.Error("one past the size was read")
 	}
 }
+
+// leaver ends its own connection while it is being answered, twice.
+type leaver struct{ leave func() }
+
+func (l *leaver) SignOut() string {
+	l.leave()
+	time.Sleep(5 * time.Millisecond)
+	l.leave()
+	return "signed out"
+}
+
+func (l *leaver) Long(ctx context.Context) error { <-ctx.Done(); return ctx.Err() }
+
+// late is a connection whose writer hears that it has written once the answer is there.
+type late struct{ net.Conn }
+
+func (l late) Write(b []byte) (int, error) {
+	defer time.Sleep(20 * time.Millisecond)
+	return l.Conn.Write(b)
+}
+
+// Whoever is sent away is told of what they asked before, and is not waited for.
+func TestAConnectionEndsOnceWhatWasAskedIsAnswered(t *testing.T) {
+	l := &leaver{}
+	addr, _ := hall(t, Door{Enter: func(json.RawMessage, string) (Guest, error) {
+		return Guest{Serves: l, Came: func(leave func()) { l.leave = leave }}, nil
+	}})
+	var said string
+	for range 10 { // the answer and the end are there together
+		conn, err := net.Dial("tcp", addr)
+		if err != nil {
+			t.Fatal(err)
+		}
+		c, err := Join(late{conn}, "ann", nil, nil, errAway)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer c.Close()
+		if err := c.call("SignOut", nil, &said); err != nil || said != "signed out" {
+			t.Fatalf("%q, %v", said, err)
+		}
+		select {
+		case <-c.Done():
+		case <-time.After(leaveWithin / 2):
+			t.Fatal("the connection goes on with nothing to answer")
+		}
+	}
+
+	c, err := come(t, addr, "ann", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	long := make(chan error, 1)
+	go func() { long <- c.call("Long", nil) }()
+	time.Sleep(50 * time.Millisecond)
+	if err := c.call("SignOut", nil, &said); err != nil {
+		t.Error(err)
+	}
+	select {
+	case err := <-long:
+		if !errors.Is(err, errAway) {
+			t.Errorf("a call that does not end: %v", err)
+		}
+	case <-time.After(5 * time.Second):
+		t.Error("a call that does not end holds the connection open")
+	}
+}

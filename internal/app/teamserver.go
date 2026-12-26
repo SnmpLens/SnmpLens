@@ -78,7 +78,7 @@ func (t *TeamServer) settings() ServerSettings { return serverSettings(t.a.loadS
 // Name is what the administrators call the server, "" when they have not said.
 func (t *TeamServer) Name() string { return t.settings().Name }
 
-// Serve makes a server of an application started with Options.Serves: its documents
+// Serve makes a server of an application started with Options.Database: its documents
 // are the team's, its trap listener listens, and what is past its retention goes.
 // say tells the windows of something.
 func (l *Lifecycle) Serve(say func(event string, data ...any)) (*TeamServer, error) {
@@ -103,7 +103,9 @@ func (l *Lifecycle) Serve(say func(event string, data ...any)) (*TeamServer, err
 		return nil, fmt.Errorf("the server's documents cannot be used: %w", err)
 	}
 	t := &TeamServer{a: a, docs: docs, names: names, say: say, stop: make(chan struct{}), relisted: make(chan struct{}, 1), sessions: map[string][]string{}}
-	t.rounds.load(docs.localDocuments)
+	if err := t.rounds.load(docs.tabled); err != nil {
+		return nil, fmt.Errorf("what the devices of the maps said last cannot be read: %w", err)
+	}
 	docs.mu.Lock()
 	docs.tell = func(r *rewritten) {
 		say(team.EventEdited, r)

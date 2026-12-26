@@ -31,8 +31,8 @@ type Guest struct {
 	Hears func(event string, data []any) (theirs []any, ok bool)
 	// Greeting is what is said of them in the hello.
 	Greeting any
-	// Came is given what ends the connection, and Left is called when it has
-	// ended.
+	// Came is given what ends the connection, once what was asked before is answered,
+	// and Left is called when it has ended.
 	Came func(leave func())
 	Left func()
 }
@@ -343,6 +343,8 @@ func (sc *serverConn) own(ctx context.Context, id uint64, t reflect.Type) reflec
 type calls struct {
 	mu   sync.Mutex
 	list map[uint64]context.CancelFunc
+	// none is run once none is under way.
+	none func()
 }
 
 // begin counts one more, and refuses one too many.
@@ -374,6 +376,21 @@ func (c *calls) end(id uint64) {
 	if cancel := c.list[id]; cancel != nil {
 		cancel()
 		delete(c.list, id)
+	}
+	c.over()
+}
+
+func (c *calls) then(none func()) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.none = none
+	c.over()
+}
+
+func (c *calls) over() {
+	if len(c.list) == 0 && c.none != nil {
+		c.none()
+		c.none = nil
 	}
 }
 

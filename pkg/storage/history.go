@@ -12,8 +12,12 @@ import (
 // The history of what was asked of devices. An entry is a document its window wrote, kept
 // whole, with a few of its fields beside it.
 
-// maxHistoryEntries caps how many query-history rows are retained.
-const maxHistoryEntries = 2000
+// maxHistoryEntries caps how many query-history rows are retained, and maxHistoryBytes what
+// they weigh together, the newest apart.
+const (
+	maxHistoryEntries = 2000
+	maxHistoryBytes   = 4 << 30
+)
 
 // historyTrimInterval trims the table only once every N saves, so the common
 // per-operation write path stays a single INSERT (the cap is soft: the table
@@ -30,9 +34,9 @@ const historyWhole = 4096
 // time it says.
 func (s *Storage) newestHistory() string { return s.db.Pick("rowid", "seq") }
 
-// trimHistory keeps the newest entries, up to maxHistoryEntries and, on a server, to what
-// they may weigh together. A walk's results are megabytes.
-func (s *Storage) trimHistory() {
+// trimHistory keeps the newest entries, up to that many and that much together. A walk's
+// results are megabytes.
+func (s *Storage) trimHistory(entries, bytes int64) {
 	order := s.newestHistory()
 	// octet_length reads neither what SQLite keeps on other pages nor what PostgreSQL keeps
 	// apart: the length alone is asked for.
@@ -42,7 +46,7 @@ func (s *Storage) trimHistory() {
 			       SUM(octet_length(data)) OVER (ORDER BY `+order+` DESC) AS weight
 			FROM query_history) AS kept
 		WHERE n > ? OR (weight > ? AND n > 1) ORDER BY at DESC LIMIT 1), 0)`,
-		maxHistoryEntries, s.limits.historyBytes)
+		entries, bytes)
 }
 
 // historyRow is an entry as the table has it: the entry, and what it is listed as when it is
@@ -95,7 +99,7 @@ func (s *Storage) SaveHistory(entry map[string]any) error {
 	shouldTrim := s.historySaves%historyTrimInterval == 0
 	s.mu.Unlock()
 	if shouldTrim {
-		s.trimHistory()
+		s.trimHistory(maxHistoryEntries, maxHistoryBytes)
 	}
 	return nil
 }
@@ -217,6 +221,6 @@ func (s *Storage) ImportHistoryEntries(entries []map[string]any) error {
 	}); err != nil {
 		return err
 	}
-	s.trimHistory()
+	s.trimHistory(maxHistoryEntries, maxHistoryBytes)
 	return nil
 }

@@ -62,7 +62,13 @@ var files = app.Options{MIBs: os.DirFS("../.."), Presets: os.DirFS("../..")}
 // serve runs a server these people have an account of, all with the same password.
 func serve(t *testing.T, people map[string]accounts.Rights) *served {
 	t.Helper()
-	r := &served{t: t, place: Place{Dir: t.TempDir(), Database: dbtest.Address(t)}}
+	return serveOn(t, dbtest.Address(t), people)
+}
+
+// serveOn is serve on the database at address.
+func serveOn(t *testing.T, address string, people map[string]accounts.Rights) *served {
+	t.Helper()
+	r := &served{t: t, place: Place{Dir: t.TempDir(), Database: address}}
 	db, err := r.place.Open(t.Context(), "v2.0.0")
 	if err != nil {
 		t.Fatal(err)

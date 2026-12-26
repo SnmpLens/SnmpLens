@@ -156,7 +156,7 @@ func (s *Server) serve(c net.Conn, in *frames, g *Guest) {
 	s.conns[sc] = struct{}{}
 	s.mu.Unlock()
 	if g != nil && g.Came != nil {
-		g.Came(sc.close)
+		g.Came(sc.leave)
 	}
 
 	defer func() {
@@ -194,9 +194,8 @@ func (s *Server) serve(c net.Conn, in *frames, g *Guest) {
 		// Each call on its own goroutine: a long history query must not hold up
 		// the counts the same window asks for meanwhile.
 		go func(f frame) {
-			resp := s.call(call, sc, f)
+			sc.send(mustEncode(s.call(call, sc, f)))
 			sc.under.end(f.ID)
-			sc.send(mustEncode(resp))
 		}(f)
 	}
 }
@@ -388,6 +387,10 @@ func (sc *serverConn) writeLoop() {
 	for {
 		select {
 		case b := <-sc.out:
+			if b == nil {
+				sc.close()
+				return
+			}
 			if _, err := sc.c.Write(b); err != nil {
 				sc.close()
 				return
@@ -426,6 +429,17 @@ func (sc *serverConn) close() {
 		close(sc.done)
 		sc.c.Close()
 	})
+}
+
+// leaveWithin is how long somebody whose connection is ended has what they asked before
+// answered.
+const leaveWithin = time.Second
+
+// leave ends the connection once what was asked before has been answered: whoever signs
+// out, or changes what they may do, is told that it is done.
+func (sc *serverConn) leave() {
+	time.AfterFunc(leaveWithin, sc.close)
+	sc.under.then(func() { go sc.send(nil) })
 }
 
 // mustEncode writes a frame as one line. Frames are built from values that

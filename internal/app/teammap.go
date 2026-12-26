@@ -88,9 +88,9 @@ type mapRounds struct {
 	since map[string]time.Time
 	// led are the devices that are no target and that a neighbour led to.
 	led map[string]bool
-	// last is what each said last, unwritten that it has not all been written.
+	// last is what each said last, and unwritten the devices of which it is not kept yet.
 	last      map[string]MapSeen
-	unwritten bool
+	unwritten map[string]bool
 }
 
 type mapLook struct {
@@ -99,39 +99,43 @@ type mapLook struct {
 }
 
 // load reads what was said last before the server was started.
-func (m *mapRounds) load(docs localDocuments) {
-	text, _, err := docs.get(mapSeenKey)
-	if err != nil {
-		log.Printf("server: what the devices of the maps said last cannot be read: %v", err)
-	}
-	if json.Unmarshal([]byte(text), &m.last) != nil || m.last == nil {
-		m.last = map[string]MapSeen{}
-	}
-	m.since, m.led = map[string]time.Time{}, map[string]bool{}
+func (m *mapRounds) load(docs *tabled) (err error) {
+	m.since, m.led, m.unwritten = map[string]time.Time{}, map[string]bool{}, map[string]bool{}
+	m.last, err = docs.seen()
+	return err
 }
 
 // write writes it down, less the devices that are no longer on any map: those that are
 // neither targets, nor led to by one.
-func (m *mapRounds) write(docs localDocuments, listed map[string]bool) {
+func (m *mapRounds) write(docs *tabled, listed map[string]bool) {
 	m.mu.Lock()
-	defer m.mu.Unlock()
 	wanted := func(address string) bool { return listed[address] || m.led[address] }
 	m.answers.forget(wanted)
 	m.looks.forget(wanted)
 	m.learnt.forget(wanted)
-	if !m.unwritten {
+	var gone []string
+	said := map[string]MapSeen{}
+	for address, s := range m.last {
+		if !wanted(address) {
+			gone = append(gone, address)
+			delete(m.last, address)
+		} else if m.unwritten[address] {
+			said[address] = s
+		}
+	}
+	m.unwritten = map[string]bool{}
+	m.mu.Unlock()
+	if len(said)+len(gone) == 0 {
 		return
 	}
-	maps.DeleteFunc(m.last, func(address string, _ MapSeen) bool { return !wanted(address) })
-	raw, err := json.Marshal(m.last)
-	if err == nil {
-		err = docs.save(mapSeenKey, "", string(raw))
-	}
-	if err != nil {
+	if err := docs.keepSeen(said, gone); err != nil {
 		log.Printf("server: what the devices of the maps said last cannot be written: %v", err)
-		return
+		m.mu.Lock()
+		defer m.mu.Unlock()
+		for address := range said {
+			m.unwritten[address] = true
+		}
 	}
-	m.unwritten = false
 }
 
 // asksOnce are the questions of a round that began at began and accepts what is as
@@ -190,7 +194,7 @@ func (q asksOnce) looks(ctx context.Context, r snmp.SnmpRequest) (looked, error)
 			// Where it was plugged in is of another reading.
 			now := MapSeen{l.Sighting, at}
 			now.IP, now.Behind, now.Stations = was.IP, was.Behind, was.Stations
-			q.last[address], q.unwritten = now, true
+			q.last[address], q.unwritten[address] = now, true
 		}
 		q.mu.Unlock()
 	}
@@ -252,7 +256,7 @@ func (x *Answerer) TeamMap(ctx context.Context, round MapRound, part func(MapPar
 			if was.IP = seen.IP; out.Tables {
 				was.Behind, was.Stations = seen.Behind, seen.Stations
 			}
-			m.last[seen.Address], m.unwritten = was, true
+			m.last[seen.Address], m.unwritten[seen.Address] = was, true
 		}
 	}
 	var last []MapSeen
@@ -295,7 +299,7 @@ func (t *TeamServer) keepRounds() {
 	for _, x := range readTargetBook(d).List {
 		listed[x.Address] = true
 	}
-	t.rounds.write(t.docs.localDocuments, listed)
+	t.rounds.write(t.docs.tabled, listed)
 }
 
 // readMap is a round as a window has it from its server.

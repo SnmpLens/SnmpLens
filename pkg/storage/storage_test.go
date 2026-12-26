@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -244,6 +245,41 @@ func TestALongEntryIsListedWithoutItsResults(t *testing.T) {
 	if e, err := st.HistoryEntry("none"); e != nil || err != nil {
 		t.Errorf("one there is not: %v, %v", e, err)
 	}
+}
+
+// The oldest entries go once there are too many, or once they weigh too much together: what
+// a team walks may not fill the disk. The last one asked stays, whatever it weighs.
+func TestTheHistoryIsBounded(t *testing.T) {
+	st := newTestStorage(t)
+	save := func(id string, size int) {
+		t.Helper()
+		if err := st.SaveHistory(map[string]any{"id": id, "results": strings.Repeat("x", size)}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	kept := func(want ...string) {
+		t.Helper()
+		var got []string
+		all, err := st.LoadHistory()
+		for _, e := range all {
+			got = append(got, e["id"].(string))
+		}
+		if err != nil || !slices.Equal(got, want) {
+			t.Errorf("%v are kept, not %v (%v)", got, want, err)
+		}
+	}
+	for _, id := range []string{"a", "b", "c", "d"} {
+		save(id, 1000)
+	}
+	st.trimHistory(10, 1<<20)
+	kept("d", "c", "b", "a")
+	st.trimHistory(3, 1<<20)
+	kept("d", "c", "b")
+	st.trimHistory(3, 2500)
+	kept("d", "c")
+	save("large", 5000)
+	st.trimHistory(3, 2500)
+	kept("large")
 }
 
 // The poll clock runs in Go, so the connection must survive a restart. What

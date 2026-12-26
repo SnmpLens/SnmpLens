@@ -239,6 +239,10 @@ func (v *visit) before(method string, params []json.RawMessage) (func(error), er
 		v.s.record.Add(d)
 		return nil, err
 	}
+	// What could not be written down is not done.
+	if err := v.s.db.Answers(); err != nil {
+		return nil, err
+	}
 	return func(err error) {
 		if err != nil {
 			d.Error, d.Code = err.Error(), codeOf(err)
@@ -272,8 +276,7 @@ func (g *guest) SignOut() error {
 	if err := v.s.book.SignOut(token); err != nil {
 		return err
 	}
-	// Once this has been answered.
-	time.AfterFunc(time.Second, v.away)
+	v.away()
 	return nil
 }
 

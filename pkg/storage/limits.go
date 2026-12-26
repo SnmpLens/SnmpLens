@@ -1,8 +1,6 @@
 package storage
 
 import (
-	"math"
-
 	"SnmpLens/pkg/database"
 	"SnmpLens/pkg/events"
 )
@@ -17,8 +15,6 @@ type limits struct {
 	payloads int
 	// trimEvery is after how many of them the oldest are taken out.
 	trimEvery int
-	// historyBytes is what the history may weigh.
-	historyBytes int64
 }
 
 // A person's own database keeps what one person goes back to.
@@ -30,9 +26,8 @@ var ownLimits = limits{
 		events.CategorySystem:       5000,
 		events.CategoryOperation:    5000,
 	},
-	payloads:     2000,
-	trimEvery:    256,
-	historyBytes: math.MaxInt64, // whatever they walked is theirs
+	payloads:  2000,
+	trimEvery: 256,
 }
 
 // A server's keeps what a team goes back to, and has the room: a million events are a
@@ -45,9 +40,8 @@ var serverLimits = limits{
 		events.CategorySystem:       50000,
 		events.CategoryOperation:    50000,
 	},
-	payloads:     100000,
-	trimEvery:    4096,
-	historyBytes: 4 << 30,
+	payloads:  100000,
+	trimEvery: 4096,
 }
 
 func limitsOf(kind database.Kind) limits {

@@ -37,7 +37,7 @@ func With[T any](v T, changes []Edit) (is T, err error) {
 	if err != nil {
 		return is, err
 	}
-	raw, err := encode(all)
+	raw, err := Encode(all)
 	if err != nil {
 		return is, err
 	}
@@ -87,9 +87,9 @@ func spelled(v reflect.Value) (any, error) {
 		}
 		return out, nil
 	}
-	raw, err := encode(v.Interface())
+	raw, err := Encode(v.Interface())
 	if err != nil {
 		return nil, err
 	}
-	return decode(raw)
+	return Decode(raw)
 }

@@ -21,6 +21,7 @@ import (
 	"SnmpLens/internal/native/icon"
 	"SnmpLens/internal/native/kit"
 	"SnmpLens/internal/team"
+	"SnmpLens/pkg/database"
 )
 
 // This window as one of several of a server (design/server.md): where the connection
@@ -87,6 +88,7 @@ var refusals = map[string]message{
 
 	engine.ErrGone.ErrorCode():      {key: "native.team.refusal.gone"},
 	engine.ErrOvertaken.ErrorCode(): {key: "native.team.refusal.overtaken"},
+	database.ErrAway.ErrorCode():    {key: "native.team.refusal.database"},
 }
 
 // refusal gives them, from any goroutine.

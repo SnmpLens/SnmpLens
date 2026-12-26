@@ -88,7 +88,7 @@ func (d *DB) Exec(query string, args ...any) (sql.Result, error) {
 		d.turn.take()
 		defer d.turn.give()
 	}
-	if err := d.refused(); err != nil {
+	if err := d.Answers(); err != nil {
 		return nil, err
 	}
 	done, err := d.pool.Exec(query, args...)
@@ -97,7 +97,7 @@ func (d *DB) Exec(query string, args ...any) (sql.Result, error) {
 
 // Query reads. A statement that writes and gives rows back is run in a transaction.
 func (d *DB) Query(query string, args ...any) (*sql.Rows, error) {
-	if err := d.refused(); err != nil {
+	if err := d.Answers(); err != nil {
 		return nil, err
 	}
 	query, args = d.kind.said(query, args)
@@ -107,7 +107,7 @@ func (d *DB) Query(query string, args ...any) (*sql.Rows, error) {
 
 // QueryRow reads one row.
 func (d *DB) QueryRow(query string, args ...any) *Row {
-	if err := d.refused(); err != nil {
+	if err := d.Answers(); err != nil {
 		return &Row{err: err}
 	}
 	query, args = d.kind.said(query, args)
@@ -117,7 +117,7 @@ func (d *DB) QueryRow(query string, args ...any) *Row {
 // Begin opens a transaction that writes. On SQLite the turn is its own until it ends, so
 // whoever has one asks nothing that writes outside of it before the end.
 func (d *DB) Begin() (*Tx, error) {
-	if err := d.refused(); err != nil {
+	if err := d.Answers(); err != nil {
 		return nil, err
 	}
 	if d.kind == SQLite {

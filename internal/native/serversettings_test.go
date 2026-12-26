@@ -401,3 +401,48 @@ func TestWhatAServerWritesDownHasWords(t *testing.T) {
 		}
 	}
 }
+
+// A refusal without words would reach whoever is told in the server's English.
+func TestEveryRefusalHasWords(t *testing.T) {
+	src, err := os.ReadFile("../team/team.go")
+	if err != nil {
+		t.Fatal(err)
+	}
+	found := regexp.MustCompile(`&Refusal\{"([^"]+)"`).FindAllSubmatch(src, -1)
+	if len(found) < 15 {
+		t.Fatalf("%d found", len(found))
+	}
+	for _, m := range found {
+		if refusals[string(m[1])].key == "" {
+			t.Errorf("%s has no words", m[1])
+		}
+	}
+}
+
+// What a tool of the network was about is a name or a MAC as often as an address, and all
+// are masked.
+func TestWhatAToolWasAboutIsMasked(t *testing.T) {
+	s := newShell(t, 1200)
+	s.u.anon.on = true
+	for _, c := range []struct{ what, about string }{
+		{"tool.ping", "nas.corp.example, TCP 443"},
+		{"tool.scan", "10.0.0.0/24, TCP 22,80"},
+		{"tool.wake", "00:11:22:33:44:55 → 10.0.0.255"},
+		{"tool.lookUp", "intranet.corp A @10.0.0.53"},
+		{"device.set", "10.0.0.1"},
+	} {
+		got := s.u.maskedAbout(c.what, c.about)
+		for _, leaked := range []string{"corp", "10.0.0", "44:55"} {
+			if strings.Contains(got, leaked) {
+				t.Errorf("%s %q is drawn as %q", c.what, c.about, got)
+			}
+		}
+	}
+	if got := s.u.maskedAbout("tool.ping", "nas.corp.example, TCP 443"); !strings.HasSuffix(got, "TCP 443") {
+		t.Errorf("what is no one's is masked too: %q", got)
+	}
+	s.u.anon.on = false
+	if got := s.u.maskedAbout("tool.wake", "00:11:22:33:44:55"); got != "00:11:22:33:44:55" {
+		t.Errorf("%q", got)
+	}
+}

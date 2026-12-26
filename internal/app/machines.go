@@ -10,7 +10,7 @@ import (
 
 // What is asked about the machines plugged into the switches of a map, which say
 // nothing by SNMP: their names, of the DNS, and, when a person asks for it,
-// whether they are there.
+// whether they are there. From the server, in a team's window (teamtools.go).
 
 // machinePorts are the TCP ports a machine is tried on, by which it is told what it
 // is: a shell, a web page, files shared, a desktop, a printer, a camera, a telephone.
@@ -27,7 +27,7 @@ func (l *Lifecycle) NameMachines(ctx context.Context, addresses []netip.Addr) ma
 	for i, a := range addresses {
 		ips[i] = a.String()
 	}
-	found := lookNames(ctx, ips, func(int) {})
+	found := l.a.namesOf(ctx, ips, func(int) {})
 	out := make(map[netip.Addr]string, len(addresses))
 	for i, a := range addresses {
 		if names, asked := found[ips[i]]; asked {
@@ -42,10 +42,15 @@ func (l *Lifecycle) NameMachines(ctx context.Context, addresses []netip.Addr) ma
 
 // TryMachines sends each address an echo and tries a few ports. found is told
 // each that answers, from the goroutines that ask.
-func (l *Lifecycle) TryMachines(ctx context.Context, addresses []netip.Addr, found func(ipscan.Host)) (ipscan.Report, error) {
+func (l *Lifecycle) TryMachines(ctx context.Context, addresses []netip.Addr, found func(ipscan.Host)) error {
+	return l.a.place().try(ctx, addresses, found)
+}
+
+func (here) try(ctx context.Context, addresses []netip.Addr, found func(ipscan.Host)) error {
 	probes, err := ipscan.System()
 	if err != nil {
-		return ipscan.Report{}, err
+		return err
 	}
-	return ipscan.Scan(ctx, ipscan.Request{Addresses: addresses, Ports: machinePorts, Timeout: machineTimeout}, probes, found, func(int, int) {}), nil
+	ipscan.Scan(ctx, ipscan.Request{Addresses: addresses, Ports: machinePorts, Timeout: machineTimeout}, probes, found, func(int, int) {})
+	return nil
 }

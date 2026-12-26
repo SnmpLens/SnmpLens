@@ -12,9 +12,11 @@ call DeviceAsk(team.DeviceQuestion, team.DeviceOp) each team.DeviceNews, team.De
 call DeviceMany(team.DeviceQuestion, [string]) team.DeviceValues
 call DeviceNext(team.DeviceQuestion, [string]) [snmp.Wire]
 call DevicePage(team.DeviceQuestion, string, int) team.DevicePart
+call DevicePing(network.PingOptions) each network.PingReply
 call DeviceRecord(team.DeviceQuestion, [string]) each [snmp.WirePDU]
 call DeviceRows(team.DeviceQuestion, [string], string, int) team.DevicePart
 call DeviceSet(team.DeviceQuestion, team.DeviceWrite) team.DeviceAnswer
+call DeviceTrace(string) each network.TracerouteHop
 call EventsAck([string])
 call EventsAckAll(events.Filter)
 call EventsClear()
@@ -77,15 +79,23 @@ call TeamFiles(int) library.List
 call TeamFind([string], [string]) each snmp.DiscoveryResult
 call TeamKeyStatus() app.SettingsKeyState
 call TeamListen() snmp.TrapListenerInfo
+call TeamLookUp(network.DNSQuery) network.DNSAnswer
 call TeamMap(app.MapRound) each app.MapPart, app.MapReading
 call TeamMibVersion(int) library.Held
 call TeamMibVersions(string) [library.Version]
 call TeamMibsGone() [library.Version]
 call TeamMibsOff([string])
 call TeamMibsOn([string])
+call TeamNames([string]) each {[string]}
+call TeamPing(network.PingOptions) each network.PingReply
 call TeamReadings(int, [string]) each team.SessionCurves
 call TeamSaveAsProfile(string, app.CredentialProfile, app.TargetOverride) app.SnmpSaved
+call TeamScan(app.IPScanRequest) each team.ScanNews, ipscan.Report
 call TeamTest(app.TestedIdentifiers) team.DeviceAnswer
+call TeamTools() app.ToolsComputer
+call TeamTrace(string) each network.TracerouteHop
+call TeamTry([string]) each ipscan.Host
+call TeamWake(string, string) [string]
 call TrapListenerEngineID() string
 call TrapListenerRunning() bool
 event event:new events.Event
@@ -119,6 +129,10 @@ field app.CredentialProfile.id string
 field app.CredentialProfile.name string
 field app.CredentialProfile.v3 app.V3Block
 field app.CredentialProfile.version string
+field app.IPScanRequest.addresses string
+field app.IPScanRequest.names bool
+field app.IPScanRequest.ports string
+field app.IPScanRequest.timeout int
 field app.MapPart.last [app.MapSeen]
 field app.MapPart.progress app.TopologyProgress
 field app.MapPart.seen [topology.Sighting]
@@ -171,6 +185,8 @@ field app.TestedIdentifiers.OwnTransport bool
 field app.TestedIdentifiers.Target string
 field app.TestedIdentifiers.V3 app.V3Block
 field app.TestedIdentifiers.Version string
+field app.ToolsComputer.dontFragment bool
+field app.ToolsComputer.network string
 field app.TopologyProgress.pending int
 field app.TopologyProgress.tables bool
 field app.TopologyProgress.walked int
@@ -283,6 +299,19 @@ field events.Filter.untaken bool
 field events.Page.items [events.Event]
 field events.Page.nextCursor int
 field events.Page.total int
+field ipscan.Host.Addr is not sent
+field ipscan.Host.echoed bool
+field ipscan.Host.ip string
+field ipscan.Host.mac string
+field ipscan.Host.name string
+field ipscan.Host.ports [int]
+field ipscan.Host.rtt int
+field ipscan.Host.ttl int
+field ipscan.Report.echoError string
+field ipscan.Report.hosts [ipscan.Host]
+field ipscan.Report.scanned int
+field ipscan.Report.stopped bool
+field ipscan.Report.total int
 field library.Change.body bytes
 field library.Change.instead [string]
 field library.Change.name string
@@ -321,6 +350,45 @@ field monitor.Overrun.oids int
 field monitor.Overrun.recovered bool
 field monitor.Overrun.sessionId string
 field monitor.Overrun.targets int
+field network.DNSAnswer.authoritative bool
+field network.DNSAnswer.authority [network.DNSRecord]
+field network.DNSAnswer.code string
+field network.DNSAnswer.question string
+field network.DNSAnswer.records [network.DNSRecord]
+field network.DNSAnswer.server string
+field network.DNSAnswer.tcp bool
+field network.DNSAnswer.took int
+field network.DNSAnswer.truncated bool
+field network.DNSAnswer.type string
+field network.DNSQuery.Timeout is not sent
+field network.DNSQuery.name string
+field network.DNSQuery.server string
+field network.DNSQuery.type string
+field network.DNSRecord.name string
+field network.DNSRecord.ttl int
+field network.DNSRecord.type string
+field network.DNSRecord.value string
+field network.PingOptions.count int
+field network.PingOptions.dontFragment bool
+field network.PingOptions.interval int
+field network.PingOptions.port int
+field network.PingOptions.size int
+field network.PingOptions.target string
+field network.PingOptions.timeout int
+field network.PingReply.bytes int
+field network.PingReply.err string
+field network.PingReply.from string
+field network.PingReply.rttMs number
+field network.PingReply.seq int
+field network.PingReply.status string
+field network.PingReply.tooBig bool
+field network.PingReply.ttl int
+field network.TracerouteHop.hop int
+field network.TracerouteHop.ip string
+field network.TracerouteHop.rtt1 string
+field network.TracerouteHop.rtt2 string
+field network.TracerouteHop.rtt3 string
+field network.TracerouteHop.timeout bool
 field notify.EmailConfig.Password is not sent
 field notify.EmailConfig.authMethod string
 field notify.EmailConfig.caCert string
@@ -705,6 +773,9 @@ field team.RecordQuestion.did [string]
 field team.RecordQuestion.most int
 field team.RecordQuestion.text string
 field team.RecordQuestion.who string
+field team.ScanNews.done int
+field team.ScanNews.found [ipscan.Host]
+field team.ScanNews.total int
 field team.SessionCurves.curves [team.Curve]
 field team.SessionCurves.id string
 field team.Welcome.groups [string]

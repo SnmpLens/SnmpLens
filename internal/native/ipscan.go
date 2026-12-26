@@ -39,8 +39,11 @@ const fallbackRange = "192.168.1.0/24"
 
 // ipScanPage is the scanner's form, what it found and how far it has got.
 type ipScanPage struct {
-	init                    bool
-	addresses, ports        widget.Editor
+	init             bool
+	addresses, ports widget.Editor
+	// offered is the range the program wrote in the form: another takes its place
+	// while nobody has typed one.
+	offered                 string
 	timeout                 kit.Select
 	names                   widget.Bool
 	scan, stop, addAll, csv widget.Clickable
@@ -50,6 +53,8 @@ type ipScanPage struct {
 	gen      int
 	scanning bool
 	cancel   context.CancelFunc
+	// from is the computer they answered to.
+	from int
 	// hosts are those that answered, in address order, as they answer and
 	// then as the report gives them, with their MACs.
 	hosts []ipscan.Host
@@ -68,33 +73,33 @@ func (u *ui) ipScanEnsure() {
 	p.init = true
 	p.addresses.SingleLine, p.addresses.Submit = true, true
 	p.ports.SingleLine, p.ports.Submit = true, true
-	r := u.app.LocalNetwork()
-	if r == "" {
-		r = fallbackRange
-	}
-	p.addresses.SetText(r)
 	p.ports.SetText(defaultScanPorts)
 	p.timeout.Selected = 2
 	p.names.Value = true
 	p.add, p.wake, p.wakeTips = map[string]*widget.Clickable{}, map[string]*widget.Clickable{}, map[string]*kit.Tip{}
 }
 
+// offerRange writes in the form the network of the computer the scan would leave from.
+func (u *ui) offerRange() {
+	p := &u.network.ips
+	if p.addresses.Text() != p.offered {
+		return
+	}
+	if from, known := u.toolsComputer(); known {
+		if r := cmp.Or(from.Network, fallbackRange); r != p.offered {
+			p.offered = r
+			p.addresses.SetText(r)
+		}
+	}
+}
+
 func (u *ui) ipScanUpdate(gtx C) {
 	p := &u.network.ips
 	u.ipScanEnsure()
-	submitted := false
-	for _, ed := range []*widget.Editor{&p.addresses, &p.ports} {
-		for {
-			e, ok := ed.Update(gtx)
-			if !ok {
-				break
-			}
-			if _, ok := e.(widget.SubmitEvent); ok {
-				submitted = true
-			}
-		}
+	if !p.scanning {
+		u.offerRange()
 	}
-	if (p.scan.Clicked(gtx) || submitted) && !p.scanning {
+	if (submitted(gtx, &p.addresses, &p.ports) || p.scan.Clicked(gtx)) && !p.scanning {
 		u.startIPScan()
 	}
 	if p.stop.Clicked(gtx) && p.cancel != nil {
@@ -134,16 +139,20 @@ func (u *ui) startIPScan() {
 		u.m.tell(message{key: "ipScanner.rangeMissing"}, kit.StateBad)
 		return
 	}
+	if why := u.notFromServer(); why != "" {
+		u.m.tell(message{text: why}, kit.StateBad)
+		return
+	}
 	ctx, cancel := context.WithCancel(context.Background())
 	p.gen++
 	gen := p.gen
-	p.scanning, p.cancel, p.hosts, p.report, p.done, p.total = true, cancel, nil, nil, 0, 0
+	p.scanning, p.cancel, p.from, p.hosts, p.report, p.done, p.total = true, cancel, u.leaves(), nil, nil, 0, 0
 	p.version++
-	src := u.app
+	tools := u.netTools()
 	var last atomic.Int64
 	go func() {
 		defer cancel()
-		rep, err := src.ScanIPs(ctx, req, func(h ipscan.Host) {
+		rep, err := tools.ScanIPs(ctx, req, func(h ipscan.Host) {
 			u.m.post(func() {
 				if p.gen == gen && p.scanning {
 					i, _ := slices.BinarySearchFunc(p.hosts, h, func(a, b ipscan.Host) int { return a.Addr.Compare(b.Addr) })
@@ -165,7 +174,7 @@ func (u *ui) startIPScan() {
 		})
 		switch {
 		case err != nil:
-			u.m.tell(message{key: "ipScanner.failed", args: []any{"error", err.Error()}}, kit.StateBad)
+			u.m.tell(message{key: "ipScanner.failed", args: []any{"error", u.reason(err)}}, kit.StateBad)
 		case rep.Stopped:
 			u.m.tell(message{key: "ipScanner.stopped", args: []any{"alive", len(rep.Hosts), "scanned", rep.Scanned}}, kit.StateValue)
 		default:
@@ -308,11 +317,11 @@ func (u *ui) ipScanControls(gtx C) D {
 			timeouts[i] = strconv.Itoa(int(d/time.Second)) + " s"
 		}
 	}
-	action := th.Button(&p.scan, kit.Primary, tr.T("discovery.scan")).WithIcon("search").Layout
+	action := u.toolButton(&p.scan, u.notFromServer(), th.Button(&p.scan, kit.Primary, tr.T("discovery.scan")).WithIcon("search"))
 	if p.scanning {
 		action = th.Button(&p.stop, kit.Secondary, tr.T("common.stop")).WithIcon("square").Layout
 	}
-	return kit.Flow(gtx, 12,
+	return kit.Flow(gtx, 12, u.withFrom(
 		u.toolField(tr.T("ipScanner.portsLabel"), &p.ports, tr.T("ipScanner.portsPlaceholder")),
 		func(gtx C) D {
 			return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
@@ -323,7 +332,7 @@ func (u *ui) ipScanControls(gtx C) D {
 		},
 		th.Checkbox(&p.names, tr.T("ipScanner.names")).Layout,
 		action,
-	)
+	)...)
 }
 
 // ipScanHeader says how many answered out of how many asked, and offers the
@@ -335,11 +344,11 @@ func (u *ui) ipScanHeader(gtx C) D {
 	if p.report != nil {
 		total = p.report.Scanned
 	}
-	return kit.Flow(gtx, 14,
+	return kit.Flow(gtx, 14, u.saysFrom(p.from,
 		th.Label(13, th.C.Text, tr.T("ipScanner.aliveCount", "alive", len(p.hosts), "total", total)).Layout,
 		u.forRole(&p.addAll, accounts.Admin, th.Button(&p.addAll, kit.Tertiary, tr.T("ipScanner.addAll")).WithIcon("plus").Smaller().Off(p.scanning)),
 		th.Button(&p.csv, kit.Tertiary, tr.T("results.csv")).WithIcon("download").Smaller().Off(p.scanning).Layout,
-	)
+	)...)
 }
 
 // ipScanTable is a host per row: its address, its name, its MAC, the echo's

@@ -974,7 +974,8 @@
     "tools": "工具",
     "traffic": "流量",
     "routes": "路由",
-    "vpn": "VPN"
+    "vpn": "VPN",
+    "tracerouteFailedWith": "路由跟踪失败：{error}"
   },
   "debug": {
     "title": "SNMP 调试",
@@ -3912,7 +3913,8 @@
         "standardMib": "此 MIB 随 SnmpLens 提供：名称保持不变，且不能删除",
         "fileThere": "已有同名文件",
         "libraryFull": "服务器无法再保存更多文件：请先删除一些",
-        "badFileName": "某些系统不接受此文件名"
+        "badFileName": "某些系统不接受此文件名",
+        "busy": "您从服务器运行的此类操作已达到每人上限。请停止其中一个，或等待其结束。"
       },
       "role": {
         "reader": "只读用户",
@@ -4099,7 +4101,12 @@
         "mibOn": "启用 MIB 加载",
         "mibOff": "停用 MIB 加载",
         "pictureChange": "更改图片",
-        "presetChange": "更改预设"
+        "presetChange": "更改预设",
+        "toolPing": "从服务器 Ping",
+        "toolTrace": "从服务器跟踪路由",
+        "toolScan": "从服务器扫描地址",
+        "toolLookUp": "从服务器查询 DNS",
+        "toolWake": "从服务器唤醒主机"
       },
       "passwordWrong": "这不是您当前的密码。",
       "classicAlone": "经典界面无法使用服务器：它会打开此计算机自己的目标和历史记录。",
@@ -4167,6 +4174,17 @@
       "presets": "它们属于整个团队，图片也是如此：此处的添加或移除对所有人生效。",
       "pictures": "地图和地图部件下的图片。支持 PNG、JPEG 或 GIF。",
       "mibsComing": "正在接收团队的 MIB：{coming} / {all}"
+    },
+    "tools": {
+      "from": "来自：",
+      "server": "服务器",
+      "here": "此计算机",
+      "leftServer": "来自服务器",
+      "leftHere": "来自此计算机",
+      "notFromServer": "您的账户无权从服务器执行此操作。请选择“此计算机”以从您的计算机执行。",
+      "targetsOnly": "从服务器出发，您的账户只能访问您可以看到的设备。其他地址请选择“此计算机”。",
+      "wakeEverywhere": "服务器所在的网络",
+      "wakeHint": "服务器发送休眠主机等待的数据包。主机必须启用 Wake-on-LAN，并位于服务器所在的网络或指定地址之后。休眠的主机不响应扫描：请在其开机时在此处或从 IP 扫描中保存。"
     }
   }
 }

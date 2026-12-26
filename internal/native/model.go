@@ -495,10 +495,12 @@ func (m *model) onEvent(name string, data ...interface{}) {
 		m.sim.recorded = n
 		m.mu.Unlock()
 		m.invalidate()
-	case "tracerouteProgress", "portmap:progress":
-		if len(data) > 0 {
-			m.onNetEvent(name, data[0])
+	case "portmap:progress":
+		var pr app.PortMapProgress
+		if len(data) == 0 || readJSON(data[0], &pr) != nil {
+			return
 		}
+		m.setNetProgress(func(n *netProgress) { n.ports = &pr })
 	case "update:progress":
 		if len(data) == 0 {
 			return

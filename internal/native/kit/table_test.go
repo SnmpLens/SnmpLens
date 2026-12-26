@@ -531,3 +531,34 @@ func TestATableNobodyReadsWorks(t *testing.T) {
 		t.Errorf("selected %v", got)
 	}
 }
+
+// A table that follows its end has its first rows under the headers, as any table has, and
+// goes to the newest once they are more than it shows, unless it was scrolled away.
+func TestATableFollowsItsEnd(t *testing.T) {
+	h := newHarness(500)
+	var tb Table
+	tb.Follow(true)
+	w := walkOf(3)
+	draw := func(n int) (first, last int) {
+		w.rows, w.version = walkOf(n).rows, w.version+1
+		h.frame(h.table(&tb, w))
+		h.frame(h.table(&tb, w))
+		p := tb.list.Position
+		return p.First, p.First + p.Count
+	}
+	if first, last := draw(3); first != 0 || last != 3 || tb.list.Position.Offset != 0 {
+		t.Errorf("three rows: %d to %d, %d down", first, last, -tb.list.Position.Offset)
+	}
+	for _, n := range []int{100, 101, 150} {
+		if first, last := draw(n); last != n || first == 0 {
+			t.Errorf("of %d rows, %d to %d are shown", n, first, last)
+		}
+	}
+	tb.list.ScrollBy(-20)
+	if first, last := draw(160); last > 140 {
+		t.Errorf("scrolled away, %d to %d are shown", first, last)
+	}
+	if first, last := draw(2); first != 0 || last != 2 || tb.list.Position.Offset != 0 {
+		t.Errorf("begun again: %d to %d, %d down", first, last, -tb.list.Position.Offset)
+	}
+}

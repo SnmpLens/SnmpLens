@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"SnmpLens/internal/team"
+	"SnmpLens/pkg/ipscan"
 	"SnmpLens/pkg/notify"
 	"SnmpLens/pkg/snmp"
 )
@@ -37,6 +38,10 @@ type place interface {
 	// listen starts the trap listener on the port and with the users of the
 	// settings.
 	listen() (snmp.TrapListenerInfo, error)
+	// names has the DNS asked for those of addresses, each told once it is known, and
+	// try asks addresses that are no device whether something is there.
+	names(ctx context.Context, ips []string, each func(ip string, names []string))
+	try(ctx context.Context, addresses []netip.Addr, found func(ipscan.Host)) error
 	// readMap is a round of a map, which reaches devices nobody listed with the
 	// default identifiers.
 	readMap(ctx context.Context, round MapRound, progress func(TopologyProgress)) (MapReading, error)
@@ -118,6 +123,10 @@ func (h here) listen() (snmp.TrapListenerInfo, error) {
 		return snmp.TrapListenerInfo{}, err
 	}
 	return h.a.StartTrapListener(snmp.TrapListenerRequest{Port: h.a.windowSettings().TrapPort, Users: trapUsers(ids)})
+}
+
+func (here) names(ctx context.Context, ips []string, each func(ip string, names []string)) {
+	lookNames(ctx, ips, each)
 }
 
 func (h here) readMap(ctx context.Context, round MapRound, progress func(TopologyProgress)) (MapReading, error) {

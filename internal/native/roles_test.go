@@ -122,8 +122,8 @@ func TestADashboardIsChangedByWhoeverMay(t *testing.T) {
 	}
 }
 
-// The devices are looked for by the administrators, who add what is found; this
-// computer's own scan is anybody's.
+// The devices are looked for by the administrators, who add what is found; the
+// server scans addresses for the operators.
 func TestTheDevicesFoundAreAddedByWhoeverMay(t *testing.T) {
 	s := openNetwork(t, netDiscovery)
 	p := &s.u.network
@@ -155,7 +155,7 @@ func TestTheDevicesFoundAreAddedByWhoeverMay(t *testing.T) {
 	s.settle("the addresses", func() bool { return ips.report != nil })
 	s.frame()
 	s.offers(
-		offer{"this computer's scan", &ips.scan, accounts.Reader},
+		offer{"the server's scan", &ips.scan, accounts.Operator},
 		offer{"adding them all", &ips.addAll, accounts.Admin},
 		offer{"adding one", ips.add["10.0.0.20"], accounts.Admin},
 	)

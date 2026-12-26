@@ -55,13 +55,13 @@ type Host struct {
 // Report is what a scan found: the hosts that answered, in address order,
 // how many addresses were asked, and whether it was stopped before the end.
 type Report struct {
-	Hosts   []Host
-	Scanned int
-	Total   int
-	Stopped bool
+	Hosts   []Host `json:"hosts,omitempty"`
+	Scanned int    `json:"scanned"`
+	Total   int    `json:"total"`
+	Stopped bool   `json:"stopped,omitempty"`
 	// EchoError says why no echo could be sent at all — the system refusing
 	// the socket — and the scan went on with the connections alone.
-	EchoError string
+	EchoError string `json:"echoError,omitempty"`
 }
 
 // Answer is what a connection was answered with.

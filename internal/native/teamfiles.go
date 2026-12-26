@@ -10,7 +10,6 @@ import (
 	"gioui.org/op"
 	"gioui.org/widget"
 
-	"SnmpLens/internal/accounts"
 	"SnmpLens/internal/app"
 	"SnmpLens/internal/engine"
 	"SnmpLens/internal/library"
@@ -147,22 +146,6 @@ func (u *ui) mibsBarred() string {
 func (u *ui) forMibs(click *widget.Clickable, b kit.ButtonStyle) layout.Widget {
 	if why := u.mibsBarred(); why != "" {
 		return u.notFor(click, why, b.Off(true).Layout)
-	}
-	return b.Layout
-}
-
-// mayPictures says that whoever is here may change the pictures: a name that is taken by one
-// they are not told of would be refused with no reason they could see.
-func (u *ui) mayPictures() bool {
-	return u.may(accounts.Operator) && !u.team.now.Scoped()
-}
-
-func (u *ui) forPictures(click *widget.Clickable, b kit.ButtonStyle) layout.Widget {
-	switch {
-	case !u.may(accounts.Operator):
-		return u.forRole(click, accounts.Operator, b)
-	case !u.mayPictures():
-		return u.notFor(click, u.tr.T("native.team.only.whole"), b.Off(true).Layout)
 	}
 	return b.Layout
 }

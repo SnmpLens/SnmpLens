@@ -38,8 +38,8 @@ const (
 	maxSubnetParts  = 1024
 )
 
-// wakeMachine is a machine kept to be woken. To is "" for every network of
-// this computer.
+// wakeMachine is a machine kept to be woken. To is "" for every network of the
+// computer that wakes it.
 type wakeMachine struct {
 	Name string `json:"name,omitempty"`
 	MAC  string `json:"mac"`
@@ -56,8 +56,10 @@ type toolsPage struct {
 		run, stop    widget.Clickable
 		// gen numbers the lookups, so that the answer of one given up is not
 		// drawn as another's.
-		gen     int
-		cancel  context.CancelFunc
+		gen    int
+		cancel context.CancelFunc
+		// from is the computer that asked.
+		from    int
 		answer  *network.DNSAnswer
 		failed  string
 		table   kit.Table
@@ -160,14 +162,18 @@ func (u *ui) lookUp() {
 		u.m.tell(message{key: "netTools.nameMissing"}, kit.StateBad)
 		return
 	}
+	if why := u.notFromServer(); why != "" {
+		u.m.tell(message{text: why}, kit.StateBad)
+		return
+	}
 	ctx, cancel := context.WithCancel(context.Background())
 	d.gen++
 	gen := d.gen
-	d.cancel, d.answer, d.failed = cancel, nil, ""
-	src := u.app
+	d.cancel, d.from, d.answer, d.failed = cancel, u.leaves(), nil, ""
+	tools := u.netTools()
 	go func() {
 		defer cancel()
-		a, err := src.LookupDNS(ctx, q)
+		a, err := tools.LookUp(ctx, q)
 		u.m.post(func() {
 			if d.gen != gen {
 				return
@@ -178,7 +184,7 @@ func (u *ui) lookUp() {
 			case err == nil:
 				d.answer = &a
 			case !errors.Is(err, context.Canceled):
-				d.failed = err.Error()
+				d.failed = u.reason(err)
 			}
 		})
 	}()
@@ -209,12 +215,16 @@ func (u *ui) wakeUpdate(gtx C) {
 // wake sends m's magic packet. Nothing answers one: what is said is where it
 // was sent, never that the machine woke.
 func (u *ui) wake(m wakeMachine) {
-	src := u.app
+	if why := u.notFromServer(); why != "" {
+		u.m.tell(message{text: why}, kit.StateBad)
+		return
+	}
+	tools := u.netTools()
 	name := u.wakeName(m)
 	go func() {
-		sent, err := src.Wake(m.MAC, m.To)
+		sent, err := tools.Wake(context.Background(), m.MAC, m.To)
 		if err != nil {
-			u.m.tell(message{key: "netTools.wakeFailed", args: []any{"error", err.Error()}}, kit.StateBad)
+			u.m.tell(message{key: "netTools.wakeFailed", args: []any{"error", u.reason(err)}}, kit.StateBad)
 			return
 		}
 		u.m.tell(message{key: "netTools.wakeSent", args: []any{"name", name, "addresses", strings.Join(sent, ", ")}}, kit.StateGood)
@@ -394,17 +404,18 @@ func (u *ui) dnsView(gtx C) D {
 	d := &u.network.tools.dns
 	th, tr := u.th, u.tr
 	c := th.C
-	action := th.Button(&d.run, kit.Primary, tr.T("netTools.lookUp")).WithIcon("search").Off(strings.TrimSpace(d.name.Text()) == "").Layout
+	action := u.toolButton(&d.run, u.notFromServer(),
+		th.Button(&d.run, kit.Primary, tr.T("netTools.lookUp")).WithIcon("search").Off(strings.TrimSpace(d.name.Text()) == ""))
 	if d.cancel != nil {
 		action = th.Button(&d.stop, kit.Secondary, tr.T("common.stop")).WithIcon("square").Layout
 	}
 	form := func(gtx C) D {
-		return kit.Flow(gtx, 12,
+		return kit.Flow(gtx, 12, u.withFrom(
 			u.toolFieldWide(tr.T("netTools.name"), &d.name, "www.example.com", 260),
 			u.toolSelect(tr.T("netTools.recordType"), &d.typ, 90, network.DNSTypes()...),
 			u.toolFieldWide(tr.T("netTools.server"), &d.server, tr.T("netTools.serverSystem"), 200),
 			action,
-		)
+		)...)
 	}
 	switch a := d.answer; {
 	case d.cancel != nil:
@@ -450,7 +461,7 @@ func (u *ui) dnsHeader(gtx C, a network.DNSAnswer) D {
 		}
 		facts = append(facts, th.Label(13, c.Text, text).Layout)
 	}
-	return kit.Flow(gtx, 14, facts...)
+	return kit.Flow(gtx, 14, u.saysFrom(u.network.tools.dns.from, facts...)...)
 }
 
 // dnsText masks a name in Anonymous Mode: a record is as telling as a host.
@@ -532,21 +543,33 @@ func ttlText(s uint32) string {
 	return b.String()
 }
 
+// wakeEverywhere is where a packet goes that is sent to no address in particular.
+func (u *ui) wakeEverywhere() string {
+	if u.leaves() == fromServer {
+		return u.tr.T("native.tools.wakeEverywhere")
+	}
+	return u.tr.T("netTools.wakeEverywhere")
+}
+
 func (u *ui) wakeView(gtx C) D {
 	w := &u.network.tools.wake
 	th, tr := u.th, u.tr
 	c := th.C
 	_, err := network.ParseMAC(w.mac.Text())
 	form := func(gtx C) D {
-		return kit.Flow(gtx, 12,
+		return kit.Flow(gtx, 12, u.withFrom(
 			u.toolFieldWide(tr.T("netTools.mac"), &w.mac, "00:11:22:33:44:55", 170),
 			u.toolFieldWide(tr.T("netTools.wakeName"), &w.name, tr.T("netTools.wakeNameHint"), 150),
-			u.toolFieldWide(tr.T("netTools.wakeTo"), &w.to, tr.T("netTools.wakeEverywhere"), 220),
-			th.Button(&w.send, kit.Primary, tr.T("netTools.wakeUp")).WithIcon("zap").Off(err != nil).Layout,
+			u.toolFieldWide(tr.T("netTools.wakeTo"), &w.to, u.wakeEverywhere(), 220),
+			u.toolButton(&w.send, u.notFromServer(), th.Button(&w.send, kit.Primary, tr.T("netTools.wakeUp")).WithIcon("zap").Off(err != nil)),
 			th.Button(&w.keep, kit.Secondary, tr.T("netTools.wakeKeep")).WithIcon("plus").Off(err != nil).Layout,
-		)
+		)...)
 	}
-	hint := gapped(10, th.Label(12, c.Muted, tr.T("netTools.wakeHint")).Wrapped(4).Layout)
+	words := tr.T("netTools.wakeHint")
+	if u.leaves() == fromServer {
+		words = tr.T("native.tools.wakeHint")
+	}
+	hint := gapped(10, th.Label(12, c.Muted, words).Wrapped(4).Layout)
 	if len(w.list) == 0 {
 		return u.toolCard(gtx, form, hint)
 	}
@@ -571,7 +594,7 @@ func (u *ui) wakeTable(gtx C) D {
 			return u.anon.shownMac(m.MAC)
 		case 2:
 			if m.To == "" {
-				return tr.T("netTools.wakeEverywhere")
+				return u.wakeEverywhere()
 			}
 			return u.anon.shownText(m.To)
 		}
@@ -595,7 +618,7 @@ func (u *ui) wakeTable(gtx C) D {
 				return th.Code(13, c.Text, text(m, col)).Layout(gtx)
 			case 3:
 				return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
-					layout.Rigid(th.Button(w.wakes[m.MAC], kit.Ghost, tr.T("netTools.wakeUp")).WithIcon("zap").Smaller().Layout),
+					only(u.notFromServer() == "", layout.Rigid(th.Button(w.wakes[m.MAC], kit.Ghost, tr.T("netTools.wakeUp")).WithIcon("zap").Smaller().Layout)),
 					layout.Rigid(layout.Spacer{Width: 6}.Layout),
 					layout.Rigid(th.IconButton(w.drops[m.MAC], "trash-2").Smaller().Layout),
 				)

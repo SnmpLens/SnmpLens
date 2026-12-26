@@ -77,6 +77,7 @@ var refusals = map[string]message{
 	team.NotListed.Code: {key: "native.team.refusal.notListed"},
 	team.NotHere.Code:   {key: "native.team.refusal.notHere"},
 	team.HeldGroup.Code: {key: "native.team.refusal.heldGroup"},
+	team.Busy.Code:      {key: "native.team.refusal.busy"},
 	team.Away.Code:      {key: "native.team.refusal.away"},
 
 	team.NoName.Code:       {key: "native.team.refusal.noName"},
@@ -140,6 +141,22 @@ func (u *ui) held(of any, least accounts.Role, as, off layout.Widget) layout.Wid
 		return as
 	}
 	return u.notFor(of, u.say(roleOnly[least]), off)
+}
+
+// operatesAll says that whoever is here is an operator who sees every target, and forWhole
+// is a button of theirs. The pictures are, for a name that is taken by one they are not
+// told of would be refused with no reason they could see; and what leaves for an address
+// that is no target.
+func (u *ui) operatesAll() bool { return u.may(accounts.Operator) && !u.team.now.Scoped() }
+
+func (u *ui) forWhole(click *widget.Clickable, b kit.ButtonStyle) layout.Widget {
+	switch {
+	case !u.may(accounts.Operator):
+		return u.forRole(click, accounts.Operator, b)
+	case !u.operatesAll():
+		return u.notFor(click, u.tr.T("native.team.only.whole"), b.Off(true).Layout)
+	}
+	return b.Layout
 }
 
 func (u *ui) notFor(of any, why string, off layout.Widget) layout.Widget {

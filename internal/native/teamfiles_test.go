@@ -355,14 +355,13 @@ func TestThePicturesFollowTheTeam(t *testing.T) {
 	s.app.copyIs(func() {
 		s.app.wrote = map[string]library.File{"picture rack.png": {Sum: "1"}, "picture site.png": {Sum: "1"}}
 	})
-	s.u.picture("rack.png")
-	s.u.picture("site.png")
-	s.u.picture("none.png").missing = true
+	rack, site, none := s.u.picture("rack.png"), s.u.picture("site.png"), s.u.picture("none.png")
+	s.settle("they are read", func() bool { return rack.missing && site.missing && none.missing })
+	rack.missing, site.missing = false, false // there are none here
 	s.app.copyIs(func() { s.app.wrote["picture site.png"] = library.File{Sum: "2"} })
-	was := s.u.dash.pictures["rack.png"]
 	s.changed(library.Pictures)
 	s.frame()
-	if p := s.u.dash.pictures; len(p) != 1 || p["rack.png"] != was {
+	if p := s.u.dash.pictures; len(p) != 1 || p["rack.png"] != rack {
 		t.Errorf("kept %v", p)
 	}
 }

@@ -147,6 +147,8 @@ type Table struct {
 	size   resizing
 	// read says that the page has read this frame's events itself.
 	read bool
+	// follow keeps the end in view.
+	follow bool
 
 	drag struct {
 		on     bool
@@ -222,7 +224,18 @@ func (t *Table) header(col int) *tableHeader {
 
 // Follow keeps the newest rows in view as they are added at the end, unless
 // the list was scrolled away from them: a log, a ping.
-func (t *Table) Follow(on bool) { t.list.ScrollToEnd = on }
+func (t *Table) Follow(on bool) { t.follow = on }
+
+// keepEnd holds the list to its end once its rows are more than the height there is: a list
+// that is held to it while they all fit has the first of them hang from the bottom. It is
+// told by the rows laid out last.
+func (t *Table) keepEnd(height int) {
+	full := t.follow && t.list.Position.Length > height
+	if full && !t.list.ScrollToEnd {
+		t.list.Position.BeforeEnd = false
+	}
+	t.list.ScrollToEnd = full
+}
 
 // Order is the columns of the model in the order they are shown.
 func (t *Table) Order() []int { return slices.Clone(t.order) }
@@ -1028,6 +1041,8 @@ func (s TableStyle) Layout(gtx C) D {
 			// The scroll bar is drawn over the lines rather than beside them:
 			// beside, it took its width from the lines and not from the
 			// headers, and the last column was cut by it.
+			height := gtx.Constraints.Max.Y
+			t.keepEnd(height)
 			body := material.List(s.th.mat, &t.list)
 			body.AnchorStrategy = material.Overlay
 			dims := body.Layout(gtx, n, func(gtx C, i int) D {
@@ -1038,6 +1053,9 @@ func (s TableStyle) Layout(gtx C) D {
 				return s.line(gtx, laidRow{key: t.keyOf(t.view[i]), i: i})
 			})
 			t.page = t.list.Position.Count
+			if t.follow && !t.list.ScrollToEnd && t.list.Position.Length > height {
+				gtx.Execute(op.InvalidateCmd{})
+			}
 			// What is kept of the lines scrolled past goes, now and then.
 			if len(t.rows) > 4*len(t.laid)+256 {
 				kept := make(map[any]*tableRow, len(t.laid))

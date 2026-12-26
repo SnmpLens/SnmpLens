@@ -22,24 +22,24 @@ type PingResult struct {
 
 // PingOptions is what a ping sends, and how.
 type PingOptions struct {
-	Target string
+	Target string `json:"target"`
 	// Count is how many echoes are sent; 0 sends them until the context
 	// ends.
-	Count int
+	Count int `json:"count,omitempty"`
 	// Interval is the time from one echo to the next.
-	Interval time.Duration
+	Interval time.Duration `json:"interval"`
 	// Timeout is how long an echo waits for its answer before it is lost.
-	Timeout time.Duration
+	Timeout time.Duration `json:"timeout"`
 	// Size is an ICMP echo's data, as ping -s counts it: 1472 fills a
 	// 1500-byte IPv4 link with its headers.
-	Size int
+	Size int `json:"size,omitempty"`
 	// DontFragment sets the IP header's DF bit, so a router meeting a
 	// narrower link drops the echo rather than splitting it: an MTU test.
 	// Only where DontFragmentSupported says.
-	DontFragment bool
+	DontFragment bool `json:"dontFragment,omitempty"`
 	// Port, when not 0, times a TCP connection to it instead of sending an
 	// echo: a host behind a firewall that drops ICMP still answers one.
-	Port int
+	Port int `json:"port,omitempty"`
 }
 
 // The bounds of PingOptions.

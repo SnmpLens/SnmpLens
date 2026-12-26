@@ -359,7 +359,7 @@ func (u *ui) mapSetup(gtx C) D {
 	drawing := line(tr.T("native.map.drawing"), th.Checkbox(&p.moves, tr.T("native.map.animate")).Layout)
 	picture := line(tr.T("native.map.picture"), hinted(func(gtx C) D {
 		return kit.Flow(gtx, 10, th.Select(&p.picture, pictures...).Wide(240).Layout,
-			u.forPictures(&p.addPicture, th.Button(&p.addPicture, kit.Tertiary, tr.T("native.map.addPicture")).WithIcon("image")))
+			u.forWhole(&p.addPicture, th.Button(&p.addPicture, kit.Tertiary, tr.T("native.map.addPicture")).WithIcon("image")))
 	}, tr.T("native.map.pictureHint")))
 	return th.Card(gtx, 14, func(gtx C) D {
 		if m := p.shown(); m.Part != nil {

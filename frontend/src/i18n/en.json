@@ -974,7 +974,8 @@
     "tools": "Tools",
     "traffic": "Traffic",
     "routes": "Routes",
-    "vpn": "VPN"
+    "vpn": "VPN",
+    "tracerouteFailedWith": "Traceroute failed: {error}"
   },
   "debug": {
     "title": "SNMP Debug",
@@ -3912,7 +3913,8 @@
         "standardMib": "This MIB comes with SnmpLens: it keeps its name and is not deleted",
         "fileThere": "There is already a file of this name",
         "libraryFull": "The server keeps no more files: delete some first",
-        "badFileName": "Some systems refuse a file of this name"
+        "badFileName": "Some systems refuse a file of this name",
+        "busy": "You already have as many of these running from the server as one person may. Stop one, or wait for it to end."
       },
       "role": {
         "reader": "reader",
@@ -4099,7 +4101,12 @@
         "mibOn": "Had MIBs loaded",
         "mibOff": "Had MIBs no longer loaded",
         "pictureChange": "Changed the pictures",
-        "presetChange": "Changed the presets"
+        "presetChange": "Changed the presets",
+        "toolPing": "Pinged from the server",
+        "toolTrace": "Traced a route from the server",
+        "toolScan": "Scanned addresses from the server",
+        "toolLookUp": "Looked a name up from the server",
+        "toolWake": "Woke a machine from the server"
       },
       "passwordWrong": "This is not the password you have now.",
       "classicAlone": "The classic interface does not work on a server: it opens on this computer's own targets and history.",
@@ -4167,6 +4174,17 @@
       "presets": "They are the team's, and so are the pictures: what is added or removed here is for everybody.",
       "pictures": "The pictures under the maps and the map widgets. PNG, JPEG or GIF.",
       "mibsComing": "The team's MIBs are coming: {coming} of {all}"
+    },
+    "tools": {
+      "from": "From:",
+      "server": "The server",
+      "here": "This computer",
+      "leftServer": "From the server",
+      "leftHere": "From this computer",
+      "notFromServer": "Your account may not do this from the server. Choose “This computer” to do it from yours.",
+      "targetsOnly": "From the server, your account reaches the devices you see and nothing else. Choose “This computer” for any other address.",
+      "wakeEverywhere": "The server's networks",
+      "wakeHint": "The server sends the packet a sleeping machine watches for. The machine must have Wake-on-LAN enabled, and must be on one of the server's networks or behind the address given. A sleeping machine answers no scan: keep it here while it is awake, or from the IP scanner."
     }
   }
 }

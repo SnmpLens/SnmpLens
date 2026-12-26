@@ -89,6 +89,7 @@ var (
 	NotListed = &Refusal{"notListed", "this address is not one of the server's targets"}
 	NotHere   = &Refusal{"notHere", "this is not done through a server"}
 	HeldGroup = &Refusal{"heldGroup", "some accounts see this group alone: what is in it is an administrator's to change"}
+	Busy      = &Refusal{"busy", "you have as many of these under way from the server as one person may"}
 	// Changing an account.
 	Taken     = &Refusal{"taken", accounts.ErrTaken.Error()}
 	Nobody    = &Refusal{"nobody", accounts.ErrNobody.Error()}

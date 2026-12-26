@@ -57,6 +57,8 @@ type TeamServer struct {
 	sessions map[string][]string
 	scopes   scopes
 	rounds   mapRounds
+	// tools are those that leave from here now (teamtools.go).
+	tools underWay
 }
 
 // ServerSettings are the fields of the settings that are the server's own.

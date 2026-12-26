@@ -5,7 +5,6 @@ import (
 	"image/color"
 	"math"
 	"strconv"
-	"strings"
 
 	"gioui.org/layout"
 	"gioui.org/unit"
@@ -331,14 +330,14 @@ func (u *ui) pingStats(gtx C, r network.PingResult) D {
 			)
 		}
 	}
-	return kit.Flow(gtx, 20,
+	return kit.Flow(gtx, 20, u.saysFrom(u.network.ping.from,
 		stat(tr.T("network.pingSent"), strconv.Itoa(r.Sent), false),
 		stat(tr.T("network.pingReceived"), strconv.Itoa(r.Received), false),
 		stat(tr.T("network.pingLoss"), num(r.LossPercent)+"%", r.LossPercent > 0),
 		stat(tr.T("network.pingMin"), msText(r.MinMs)+" ms", false),
 		stat(tr.T("network.pingAvg"), msText(r.AvgMs)+" ms", false),
 		stat(tr.T("network.pingMax"), msText(r.MaxMs)+" ms", false),
-	)
+	)...)
 }
 
 // toolField is a .form-group of the tools: its label beside its field.
@@ -359,69 +358,4 @@ func (u *ui) toolFieldWide(label string, ed *widget.Editor, placeholder string, 
 			}),
 		)
 	}
-}
-
-// traceView is the traceroute's .tool-section: the target, the run, and the
-// hops as they come.
-func (u *ui) traceView(gtx C) D {
-	p := &u.network
-	th, tr := u.th, u.tr
-	c := th.C
-	run := tr.T("network.tracerouteRun")
-	if p.tracing {
-		run = tr.T("network.tracerouteRunning")
-	}
-	parts := []layout.FlexChild{layout.Rigid(func(gtx C) D {
-		return kit.Flow(gtx, 12,
-			u.toolField(tr.T("network.tracerouteTarget"), &p.traceTarget, "8.8.8.8"),
-			th.Button(&p.trace, kit.Secondary, run).Off(p.tracing || strings.TrimSpace(p.traceTarget.Text()) == "").Layout,
-		)
-	})}
-	if len(p.hops) > 0 {
-		hops := p.hops
-		text := func(h network.TracerouteHop, col int) string {
-			switch col {
-			case 0:
-				return strconv.Itoa(h.Hop)
-			case 1:
-				return h.RTT1
-			case 2:
-				return h.RTT2
-			case 3:
-				return h.RTT3
-			}
-			if h.IP == "" {
-				return "*"
-			}
-			return u.anon.shownAddr(h.IP)
-		}
-		m := kit.TableModel{
-			Columns: []kit.TableColumn{
-				{Title: tr.T("network.hopNumber"), Width: 50, Mono: true, NoSort: true},
-				{Title: tr.T("network.hopRtt1"), Width: 90, Mono: true, NoSort: true},
-				{Title: tr.T("network.hopRtt2"), Width: 90, Mono: true, NoSort: true},
-				{Title: tr.T("network.hopRtt3"), Width: 90, Mono: true, NoSort: true},
-				{Title: tr.T("network.hopIp"), Width: 160, Grow: 1, Mono: true, NoSort: true},
-			},
-			Rows:    len(hops),
-			Version: p.hopVersion,
-			Key:     func(i int) any { return i },
-			Text:    func(i, col int) string { return text(hops[i], col) },
-			Cell: func(gtx C, i, col int) D {
-				col2 := c.Text
-				if hops[i].Timeout {
-					col2 = c.Muted
-				}
-				return th.Code(13, col2, text(hops[i], col)).Layout(gtx)
-			},
-		}
-		parts = append(parts, layout.Rigid(layout.Spacer{Height: 15}.Layout),
-			layout.Flexed(1, th.Table(&p.hopTable, m).Layout))
-		if p.tracing {
-			parts = append(parts, layout.Rigid(func(gtx C) D {
-				return layout.UniformInset(unit.Dp(10)).Layout(gtx, th.Label(13, c.Muted, tr.T("network.tracerouteRunning")+"...").Layout)
-			}))
-		}
-	}
-	return layout.Flex{Axis: layout.Vertical}.Layout(gtx, parts...)
 }

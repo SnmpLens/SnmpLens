@@ -10,6 +10,8 @@ import (
 	"gioui.org/f32"
 	"gioui.org/io/pointer"
 
+	"SnmpLens/internal/accounts"
+	"SnmpLens/internal/app"
 	"SnmpLens/pkg/layers"
 )
 
@@ -218,5 +220,20 @@ func TestNamesAreAskedOnce(t *testing.T) {
 	s.settle("the map", func() bool { return p.reading == nil && p.layers.stop == nil && !p.plugged.naming && count() == 2 })
 	if p.plugged.names[netip.MustParseAddr("10.0.0.51")] == "" {
 		t.Error("a name that was given is lost")
+	}
+}
+
+// They are tried from the server, by whoever may have something leave from it.
+func TestTheMachinesAreTriedByWhoeverMay(t *testing.T) {
+	s, p := openFloor(t, floorMachines)
+	s.size.Y = 2200
+	s.withLayer(p, layers.Plugged)
+	p.choose(chosen{node: floorA})
+	s.frame()
+	s.offers(offer{"trying them", &p.plugged.try, accounts.Operator})
+	s.app.isAt(atServer(accounts.Operator, func(st *app.TeamState) { st.Groups = []string{"plant"} }))
+	s.frame()
+	if s.shows(&p.plugged.try) {
+		t.Error("an operator who does not see every target tries them")
 	}
 }

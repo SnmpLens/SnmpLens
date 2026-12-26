@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"net"
 	"slices"
 	"sort"
@@ -155,7 +156,7 @@ func (a *App) scanPorts(ctx context.Context, req PortMapRequest) (portmap.Map, e
 	m := portmap.Build(in)
 	m.Warnings = append(m.Warnings, warnings...)
 	if req.ResolveNames {
-		if err := resolveStationNames(ctx, &m, progress); err != nil {
+		if err := a.nameStations(ctx, &m, progress); err != nil {
 			return portmap.Map{}, err
 		}
 	}
@@ -193,10 +194,10 @@ func targetOf(r snmp.SnmpRequest) string {
 	return "?"
 }
 
-// resolveStationNames asks DNS for the name of every address on the map, a few
-// at a time and each with a deadline: a resolver that does not answer must cost
-// seconds, not the scan.
-func resolveStationNames(ctx context.Context, m *portmap.Map, progress func(string, int, int)) error {
+// nameStations asks DNS for the name of every address on the map, a few at a time
+// and each with a deadline: a resolver that does not answer must cost seconds, not
+// the scan.
+func (a *App) nameStations(ctx context.Context, m *portmap.Map, progress func(string, int, int)) error {
 	var ips []string
 	seen := map[string]bool{}
 	visit := func(s portmap.Station) {
@@ -219,7 +220,7 @@ func resolveStationNames(ctx context.Context, m *portmap.Map, progress func(stri
 		return nil
 	}
 
-	names := lookNames(ctx, ips, func(done int) {
+	names := a.namesOf(ctx, ips, func(done int) {
 		if done%16 == 0 || done == len(ips) {
 			progress("names", done, len(ips))
 		}
@@ -252,15 +253,32 @@ func resolveStationNames(ctx context.Context, m *portmap.Map, progress func(stri
 	return nil
 }
 
-// lookNames asks DNS for the names of addresses, a few at a time. A resolver that
-// answers for none of the first is not asked for the others.
-func lookNames(ctx context.Context, ips []string, progress func(done int)) map[string][]string {
-	const parallel, enough = 16, 32
+// namesOf are the names of addresses, by address and none for one that has none, as the
+// DNS of wherever the devices are asked from gives them. progress is told how many are
+// done with.
+func (a *App) namesOf(ctx context.Context, ips []string, progress func(done int)) map[string][]string {
 	names := make(map[string][]string, len(ips))
+	var mu sync.Mutex
+	a.place().names(ctx, ips, func(ip string, found []string) {
+		mu.Lock()
+		defer mu.Unlock()
+		names[ip] = found
+		progress(len(names))
+	})
+	mu.Lock()
+	defer mu.Unlock()
+	return maps.Clone(names)
+}
+
+// lookNames asks DNS for the names of addresses, a few at a time, and tells each from
+// goroutines of its own. A resolver that answers for none of the first is not asked for
+// the others.
+func lookNames(ctx context.Context, ips []string, each func(ip string, names []string)) {
+	const parallel, enough = 16, 32
 	var mu sync.Mutex
 	var wg sync.WaitGroup
 	work := make(chan string)
-	done, answered, silent := 0, false, 0
+	answered, silent := false, 0
 	for range parallel {
 		wg.Go(func() {
 			for ip := range work {
@@ -283,10 +301,8 @@ func lookNames(ctx context.Context, ips []string, progress func(done int)) map[s
 				default:
 					silent++
 				}
-				names[ip] = found
-				done++
-				progress(done)
 				mu.Unlock()
+				each(ip, found)
 			}
 		})
 	}
@@ -298,7 +314,6 @@ func lookNames(ctx context.Context, ips []string, progress func(done int)) map[s
 	}
 	close(work)
 	wg.Wait()
-	return names
 }
 
 func trimDot(s string) string {

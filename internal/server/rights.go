@@ -3,6 +3,7 @@ package server
 import (
 	"encoding/json"
 	"fmt"
+	"strconv"
 	"strings"
 
 	"SnmpLens/internal/accounts"
@@ -10,6 +11,7 @@ import (
 	"SnmpLens/internal/engine"
 	"SnmpLens/internal/team"
 	"SnmpLens/pkg/events"
+	"SnmpLens/pkg/network"
 	"SnmpLens/pkg/notify"
 )
 
@@ -94,6 +96,10 @@ var rights = map[string]right{
 	"DeviceNext":                {least: reader},
 	"DeviceRecord":              {least: reader},
 	"DeviceAsk":                 {least: reader},
+	"DevicePing":                {least: reader},
+	"DeviceTrace":               {least: reader},
+	"TeamNames":                 {least: reader},
+	"TeamTools":                 {least: reader},
 	// One's own, which the application holds them to.
 	"DeleteHistoryEntry":   {least: reader, did: "history.delete", about: count("")},
 	"DeleteHistoryEntries": {least: reader, did: "history.delete", about: count("")},
@@ -114,6 +120,13 @@ var rights = map[string]right{
 	"TeamChange":                 {least: operator, did: "change", about: aboutChange},
 	"TeamChangePictures":         {least: operator, did: "picture.change", about: aboutFiles},
 	"TeamChangePresets":          {least: operator, did: "preset.change", about: aboutFiles},
+	// What leaves from the server for an address that is no target.
+	"TeamPing":   {least: operator, did: "tool.ping", about: aboutPing},
+	"TeamTrace":  {least: operator, did: "tool.trace", about: given(0)},
+	"TeamScan":   {least: operator, did: "tool.scan", about: aboutScan},
+	"TeamTry":    {least: operator, did: "tool.scan", about: list(0)},
+	"TeamLookUp": {least: operator, did: "tool.lookUp", about: aboutLookUp},
+	"TeamWake":   {least: operator, did: "tool.wake", about: aboutWake},
 
 	"DeviceSet":      {writes: true, did: "device.set", about: aboutSet},
 	"TeamChangeMibs": {mibs: true, did: "mib.change", about: aboutFiles},
@@ -272,6 +285,38 @@ func aboutSet(_ *Server, p []json.RawMessage) string {
 		oids[i] = v.Oid
 	}
 	return param[team.DeviceQuestion](p, 0).Target + " " + some(oids)
+}
+
+func aboutPing(_ *Server, p []json.RawMessage) string {
+	o := param[network.PingOptions](p, 0)
+	if o.Port > 0 {
+		return o.Target + ", TCP " + strconv.Itoa(o.Port)
+	}
+	return o.Target
+}
+
+func aboutScan(_ *Server, p []json.RawMessage) string {
+	r := param[app.IPScanRequest](p, 0)
+	if r.Ports == "" {
+		return r.Addresses
+	}
+	return r.Addresses + ", TCP " + r.Ports
+}
+
+func aboutLookUp(_ *Server, p []json.RawMessage) string {
+	q := param[network.DNSQuery](p, 0)
+	if q.Server == "" {
+		return q.Name + " " + q.Type
+	}
+	return q.Name + " " + q.Type + " @" + q.Server
+}
+
+func aboutWake(_ *Server, p []json.RawMessage) string {
+	mac, to := param[string](p, 0), param[string](p, 1)
+	if to == "" {
+		return mac
+	}
+	return mac + " → " + to
 }
 
 func sinkName(c notify.SinkConfig) string {

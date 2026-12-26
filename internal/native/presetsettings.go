@@ -242,7 +242,7 @@ func (u *ui) presetsSection(gtx C) D {
 	}
 	rows = append(rows, func(gtx C) D { return D{Size: image.Pt(0, gtx.Dp(8))} },
 		head(tr.T("preset.backgrounds"), pictures,
-			u.forPictures(&f.addBg, th.Button(&f.addBg, kit.Secondary, tr.T("preset.addBackground")).WithIcon("image"))))
+			u.forWhole(&f.addBg, th.Button(&f.addBg, kit.Secondary, tr.T("preset.addBackground")).WithIcon("image"))))
 	if len(f.backgrounds) == 0 {
 		rows = append(rows, u.sub(tr.T("preset.noBackgrounds")))
 	}
@@ -418,7 +418,7 @@ func (u *ui) backgroundRow(b app.AssetInfo) layout.Widget {
 				layout.Rigid(layout.Spacer{Width: 12}.Layout),
 				layout.Flexed(1, meta),
 				layout.Rigid(func(gtx C) D {
-					if !u.mayPictures() {
+					if !u.operatesAll() {
 						return D{}
 					}
 					return th.Button(&cl.remove, kit.Danger, "").WithIcon("trash-2").Smaller().Layout(gtx)

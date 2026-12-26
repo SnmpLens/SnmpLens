@@ -974,7 +974,8 @@
     "tools": "Herramientas",
     "traffic": "Tráfico",
     "routes": "Rutas",
-    "vpn": "VPN"
+    "vpn": "VPN",
+    "tracerouteFailedWith": "Traceroute fallido: {error}"
   },
   "debug": {
     "title": "Debug SNMP",
@@ -3912,7 +3913,8 @@
         "standardMib": "Este MIB viene con SnmpLens: conserva su nombre y no se elimina",
         "fileThere": "Ya hay un archivo con este nombre",
         "libraryFull": "El servidor no guarda más archivos: elimine alguno primero",
-        "badFileName": "Algunos sistemas rechazan un archivo con este nombre"
+        "badFileName": "Algunos sistemas rechazan un archivo con este nombre",
+        "busy": "Ya tiene en curso desde el servidor tantos como puede tener una persona. Detenga uno o espere a que termine."
       },
       "role": {
         "reader": "lector",
@@ -4099,7 +4101,12 @@
         "mibOn": "Carga de MIB activada",
         "mibOff": "Carga de MIB desactivada",
         "pictureChange": "Cambio en las imágenes",
-        "presetChange": "Cambio en los presets"
+        "presetChange": "Cambio en los presets",
+        "toolPing": "Ping desde el servidor",
+        "toolTrace": "Traceroute desde el servidor",
+        "toolScan": "Escaneo de direcciones desde el servidor",
+        "toolLookUp": "Consulta DNS desde el servidor",
+        "toolWake": "Activación de un equipo desde el servidor"
       },
       "passwordWrong": "Esa no es su contraseña actual.",
       "classicAlone": "La interfaz clásica no trabaja en un servidor: se abre con los objetivos y el historial de este equipo.",
@@ -4167,6 +4174,17 @@
       "presets": "Son de todos, al igual que las imágenes: lo que se añade o se quita aquí cambia para todos.",
       "pictures": "Las imágenes bajo los mapas y los widgets de mapa. PNG, JPEG o GIF.",
       "mibsComing": "Llegan los MIB compartidos: {coming} de {all}"
+    },
+    "tools": {
+      "from": "Desde:",
+      "server": "El servidor",
+      "here": "Este equipo",
+      "leftServer": "Desde el servidor",
+      "leftHere": "Desde este equipo",
+      "notFromServer": "Su cuenta no permite hacerlo desde el servidor. Elija «Este equipo» para hacerlo desde el suyo.",
+      "targetsOnly": "Desde el servidor, su cuenta solo alcanza los equipos que usted ve. Elija «Este equipo» para cualquier otra dirección.",
+      "wakeEverywhere": "Las redes del servidor",
+      "wakeHint": "El servidor envía el paquete que espera un equipo en reposo. El equipo debe tener Wake-on-LAN activado y estar en una red del servidor o detrás de la dirección indicada. En reposo no responde a ningún escaneo: guárdelo aquí mientras está encendido, o desde el escáner IP."
     }
   }
 }

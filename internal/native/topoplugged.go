@@ -205,7 +205,7 @@ func (u *ui) tryMachines(id string) {
 	}
 	src := u.app
 	go func() {
-		_, err := src.TryMachines(ctx, ask, func(h ipscan.Host) {
+		err := src.TryMachines(ctx, ask, func(h ipscan.Host) {
 			u.m.post(func() { k.tried[h.Addr] = &h })
 		})
 		stopped := ctx.Err() != nil
@@ -675,7 +675,11 @@ func (u *ui) machinesOfDevice(n *topology.Node) []layout.Widget {
 			word, glyph = tr.T("native.map.machinesTrying"), "x"
 		}
 		rows = append(rows, layout.Spacer{Height: 6}.Layout, func(gtx C) D {
-			return th.Tip(&k.tip, tr.T("native.map.machinesTryHint")).Layout(gtx, th.Button(&k.try, kit.Secondary, word).WithIcon(glyph).Smaller().Layout)
+			b := th.Button(&k.try, kit.Secondary, word).WithIcon(glyph).Smaller()
+			if !u.operatesAll() {
+				return u.forWhole(&k.try, b)(gtx)
+			}
+			return th.Tip(&k.tip, tr.T("native.map.machinesTryHint")).Layout(gtx, b.Layout)
 		}, layout.Spacer{Height: 4}.Layout)
 	}
 	for _, m := range list[:min(len(list), machinesListed)] {

@@ -974,7 +974,8 @@
     "tools": "Werkzeuge",
     "traffic": "Datenverkehr",
     "routes": "Routen",
-    "vpn": "VPN"
+    "vpn": "VPN",
+    "tracerouteFailedWith": "Traceroute fehlgeschlagen: {error}"
   },
   "debug": {
     "title": "SNMP-Debug",
@@ -3912,7 +3913,8 @@
         "standardMib": "Diese MIB gehört zu SnmpLens: Sie behält ihren Namen und wird nicht gelöscht",
         "fileThere": "Es gibt schon eine Datei dieses Namens",
         "libraryFull": "Der Server nimmt keine weiteren Dateien auf: Löschen Sie zuerst welche",
-        "badFileName": "Manche Systeme lehnen eine Datei dieses Namens ab"
+        "badFileName": "Manche Systeme lehnen eine Datei dieses Namens ab",
+        "busy": "Sie haben davon bereits so viele vom Server aus laufen, wie eine Person haben darf. Beenden Sie eines oder warten Sie, bis es fertig ist."
       },
       "role": {
         "reader": "Leser",
@@ -4099,7 +4101,12 @@
         "mibOn": "Laden von MIBs eingeschaltet",
         "mibOff": "Laden von MIBs ausgeschaltet",
         "pictureChange": "Bilder geändert",
-        "presetChange": "Vorlagen geändert"
+        "presetChange": "Vorlagen geändert",
+        "toolPing": "Ping vom Server aus",
+        "toolTrace": "Traceroute vom Server aus",
+        "toolScan": "Adressen vom Server aus durchsucht",
+        "toolLookUp": "DNS-Abfrage vom Server aus",
+        "toolWake": "Rechner vom Server aus geweckt"
       },
       "passwordWrong": "Das ist nicht Ihr jetziges Passwort.",
       "classicAlone": "Die klassische Oberfläche arbeitet nicht mit einem Server: Sie öffnet mit den Zielen und dem Verlauf dieses Computers.",
@@ -4167,6 +4174,17 @@
       "presets": "Sie gehören dem ganzen Team, ebenso die Bilder: Was hier hinzugefügt oder entfernt wird, gilt für alle.",
       "pictures": "Die Bilder unter den Karten und den Karten-Widgets. PNG, JPEG oder GIF.",
       "mibsComing": "Die MIBs des Teams kommen: {coming} von {all}"
+    },
+    "tools": {
+      "from": "Von:",
+      "server": "Der Server",
+      "here": "Dieser Computer",
+      "leftServer": "Vom Server aus",
+      "leftHere": "Von diesem Computer aus",
+      "notFromServer": "Ihr Konto darf das nicht vom Server aus. Wählen Sie „Dieser Computer“, um es von Ihrem aus zu tun.",
+      "targetsOnly": "Vom Server aus erreicht Ihr Konto nur die Geräte, die Sie sehen. Wählen Sie „Dieser Computer“ für jede andere Adresse.",
+      "wakeEverywhere": "Netze des Servers",
+      "wakeHint": "Der Server sendet das Paket, auf das ein schlafender Rechner wartet. Der Rechner muss Wake-on-LAN aktiviert haben und in einem Netz des Servers oder hinter der angegebenen Adresse liegen. Im Schlaf antwortet er auf keinen Scan: hier merken, solange er wach ist, oder im IP-Scanner."
     }
   }
 }

@@ -38,7 +38,7 @@ type mapSource interface {
 	ReadLayers(ctx context.Context, round app.LayerRound, said func(done, of int)) (map[string]app.LayerReading, error)
 	OwnAddresses() []netip.Addr
 	NameMachines(ctx context.Context, addresses []netip.Addr) map[netip.Addr]string
-	TryMachines(ctx context.Context, addresses []netip.Addr, found func(ipscan.Host)) (ipscan.Report, error)
+	TryMachines(ctx context.Context, addresses []netip.Addr, found func(ipscan.Host)) error
 	DeviceAlerts(devices map[string][]string) (map[string]storage.SourceAlerts, error)
 	AcknowledgeDevice(names []string, until string) error
 }

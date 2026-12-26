@@ -239,38 +239,39 @@ func (x *Answerer) DeviceRecord(ctx context.Context, q team.DeviceQuestion, root
 	return err
 }
 
-// deviceNews holds what an operation says until it is time to say it.
-type deviceNews struct {
-	tell func(team.DeviceNews)
+// news holds what a long question says, until it is time to say it.
+type news[T any] struct {
+	tell func(T)
 	mu   sync.Mutex
-	n    team.DeviceNews
+	n    T
 	last time.Time
 }
 
-func (d *deviceNews) add(change func(*team.DeviceNews)) {
+func (d *news[T]) add(change func(*T)) {
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	change(&d.n)
 	if now := time.Now(); now.Sub(d.last) >= newsEvery {
 		d.tell(d.n)
-		d.n, d.last = team.DeviceNews{}, now
+		var none T
+		d.n, d.last = none, now
 	}
 }
 
-func (d *deviceNews) end() {
+func (d *news[T]) end() {
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	d.tell(d.n)
 }
 
 // DeviceAsk runs a GET, a GETNEXT, a GETBULK or a walk, and says where it is.
-func (x *Answerer) DeviceAsk(ctx context.Context, q team.DeviceQuestion, op team.DeviceOp, news func(team.DeviceNews)) (team.DeviceAnswer, error) {
+func (x *Answerer) DeviceAsk(ctx context.Context, q team.DeviceQuestion, op team.DeviceOp, tell func(team.DeviceNews)) (team.DeviceAnswer, error) {
 	r, err := x.request(q)
 	if err != nil {
 		return team.DeviceAnswer{}, err
 	}
 	tells := x.tells()
-	said := &deviceNews{tell: news}
+	said := &news[team.DeviceNews]{tell: tell}
 	w := &snmp.Watch{
 		Context:  func(string) context.Context { return ctx },
 		Sent:     func(string) { said.add(func(n *team.DeviceNews) { n.Sent++ }) },

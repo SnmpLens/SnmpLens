@@ -17,6 +17,7 @@ import (
 	"SnmpLens/internal/app"
 	"SnmpLens/internal/native/kit"
 	"SnmpLens/internal/team"
+	"SnmpLens/pkg/network"
 )
 
 // Who comes to the server, and what they did there: two pages of the Server section, an
@@ -602,11 +603,11 @@ func (u *ui) activityPage(gtx C) D {
 		case activityWhat:
 			return u.doneWord(d.What)
 		case activityAbout:
-			about := u.doneAbout(d)
+			about := u.maskedAbout(d.What, u.doneAbout(d))
 			if d.Error != "" {
-				about = strings.TrimPrefix(about+" — "+cmp.Or(u.refusal(d.Code), d.Error), " — ")
+				about = strings.TrimPrefix(about+" — "+u.anon.shownText(cmp.Or(u.refusal(d.Code), d.Error)), " — ")
 			}
-			return u.anon.shownText(about)
+			return about
 		}
 		return u.doneFrom(d)
 	}
@@ -704,6 +705,11 @@ var doneWords = map[string]message{
 	"mib.off":             {key: "native.server.did.mibOff"},
 	"picture.change":      {key: "native.server.did.pictureChange"},
 	"preset.change":       {key: "native.server.did.presetChange"},
+	"tool.ping":           {key: "native.server.did.toolPing"},
+	"tool.trace":          {key: "native.server.did.toolTrace"},
+	"tool.scan":           {key: "native.server.did.toolScan"},
+	"tool.lookUp":         {key: "native.server.did.toolLookUp"},
+	"tool.wake":           {key: "native.server.did.toolWake"},
 	"server.backup":       {key: "native.server.did.serverBackup"},
 	"server.restore":      {key: "native.server.did.serverRestore"},
 	"server.database":     {key: "native.server.did.serverDatabase"},
@@ -733,6 +739,24 @@ var changedWords = map[string]message{
 	"community":              {key: "native.server.of.identifiers"},
 	"v3":                     {key: "native.server.of.identifiers"},
 	"settings":               {key: "native.server.of.settings"},
+}
+
+// maskedAbout masks it in Anonymous Mode: what a tool of the network was about is a name or
+// a MAC as often as an address.
+func (u *ui) maskedAbout(what, about string) string {
+	if !u.anon.on || !strings.HasPrefix(what, "tool.") {
+		return u.anon.shownText(about)
+	}
+	words := strings.Fields(about)
+	for i, w := range words {
+		w = strings.Trim(w, "@,")
+		if _, err := network.ParseMAC(w); err == nil {
+			words[i] = u.anon.shownMac(w)
+		} else if strings.ContainsAny(w, ".:") {
+			words[i] = u.dnsText(w)
+		}
+	}
+	return strings.Join(words, " ")
 }
 
 // doneAbout is what it was done to. The server writes down the way to each thing changed in

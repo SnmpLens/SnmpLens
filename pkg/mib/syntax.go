@@ -82,9 +82,12 @@ func parseSMI(text string) (*smiModule, error) {
 		// Blanked rather than cut, so every offset means the same in both.
 		copy(src, strings.Repeat(" ", len(bomPrefix)))
 	}
+	toks := syntax.Tokenize(src)
+	if err := unread(text, toks); err != nil {
+		return nil, err
+	}
 	file, diags := syntax.Parse(src)
 	module := readModule(text, file)
-	toks := syntax.Tokenize(src)
 
 	// The first in the file wins; at the same place, what SnmpLens found says
 	// more than the grammar, and the grammar's first message more than its

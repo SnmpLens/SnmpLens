@@ -169,6 +169,13 @@ func (s *Service) diagnoseVisiting(fileName string, w *world, src *librarySource
 		d.Summary = "no module definition was found: a MIB begins with `MODULE-NAME DEFINITIONS ::= BEGIN`"
 		return d
 	}
+	if err := unreadText(repaired.Text); err != nil {
+		at := repaired.original(err.Line, err.Column)
+		d.Detail = err.Error()
+		d.Summary = fmt.Sprintf("line %d, column %d: %s", err.Line, at, err.Message)
+		d.Diagnostics = append(d.Diagnostics, Diagnostic{Line: err.Line, Column: at, Severity: SevError, Code: CodeSyntax, Message: err.Message})
+		return d
+	}
 	mod := w.mib.Module(d.ModuleName)
 	d.Loaded = w.holds(d.ModuleName, path)
 	if mod != nil && mod.SourcePath() != path {

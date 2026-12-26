@@ -124,6 +124,9 @@ func (s *librarySource) Find(name string) (gomib.FindResult, error) {
 		delete(s.repairs, file)
 	}
 	s.mu.Unlock()
+	if unreadText(r.Text) != nil {
+		return gomib.FindResult{}, fs.ErrNotExist // diagnoseVisiting says why
+	}
 	return gomib.FindResult{Content: []byte(r.Text), Path: path}, nil
 }
 

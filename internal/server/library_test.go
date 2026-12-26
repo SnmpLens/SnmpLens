@@ -11,11 +11,13 @@ import (
 	"strings"
 	"sync/atomic"
 	"testing"
+	"time"
 
 	"SnmpLens/internal/accounts"
 	"SnmpLens/internal/app"
 	"SnmpLens/internal/library"
 	"SnmpLens/internal/team"
+	"SnmpLens/pkg/mib"
 )
 
 // mibOf is a small MIB, which defines one object under an enterprise of its own.
@@ -240,5 +242,49 @@ func TestATeamSharesItsFiles(t *testing.T) {
 		"alice picture.change floor.png", "alice preset.change mine.json", "bob preset.change − mine.json refused",
 	}; !slices.Equal(did, want) {
 		t.Errorf("what is written of it:\n%s\nwant\n%s", strings.Join(did, "\n"), strings.Join(want, "\n"))
+	}
+}
+
+// A window has what the team has now before it reads the MIBs of its copy: one that was taken
+// away while it was closed is not loaded once more.
+func TestAWindowOpensOnWhatTheTeamHasNow(t *testing.T) {
+	t.Parallel()
+	r := serve(t, map[string]accounts.Rights{"alice": {Role: operator, Mibs: true}, "bob": {Role: reader}})
+	alice := r.come("alice")
+	change := func(c library.Change) {
+		t.Helper()
+		var out []library.Outcome
+		if err := alice.ask("TeamChangeMibs", []any{[]library.Change{c}}, &out); err != nil || out[0].Err() != nil {
+			t.Fatal(out, err)
+		}
+	}
+	loads := func(w *window) bool {
+		return slices.ContainsFunc(w.LoadMibs().Diagnostics, func(d mib.MibLoadResult) bool { return d.FileName == "ACME-MIB" })
+	}
+	acme := mibOf("ACME-MIB", "acmeThing", "99991")
+	change(library.Change{Name: "ACME-MIB", Body: library.Pack(acme)})
+	bob := r.window("bob", nil)
+	if !loads(bob) {
+		t.Fatal("the team's MIB is not loaded as the window opens for the first time")
+	}
+	bob.end()
+	change(library.Change{Name: "ACME-MIB", Was: library.Sum(acme)})
+	keep := app.ServerLogin{Address: r.Addr().String(), User: "bob", Password: password, Keep: true, Trust: r.shown.kept.Certificate[0]}
+	if bob = open(t, bob.dir, nil); bob.JoinServer(t.Context(), keep, nil) != nil {
+		t.Fatal("bob does not stay signed in")
+	}
+	bob.end()
+	bob = open(t, bob.dir, nil)
+	t.Cleanup(func() { bob.end() })
+	if loads(bob) {
+		t.Error("one the team no longer has is loaded as the window opens")
+	}
+	// The server is not there: what the copy holds is loaded without waiting for it.
+	bob.end()
+	r.stop()
+	bob = open(t, bob.dir, nil)
+	at := time.Now()
+	if n := len(bob.LoadMibs().Diagnostics); n == 0 || time.Since(at) > 8*time.Second {
+		t.Errorf("without a server, %d files after %v", n, time.Since(at))
 	}
 }

@@ -1,8 +1,11 @@
 package mib
 
 import (
+	"cmp"
 	"fmt"
 	"regexp"
+	"slices"
+	"sort"
 	"strings"
 	"unicode/utf8"
 )
@@ -69,26 +72,24 @@ type repaired struct {
 }
 
 // lineShift is one change on a line: where it starts in the original text and
-// how many characters it replaced with how many.
+// in what is read, and how many characters it replaced with how many.
 type lineShift struct {
-	col, from, to int
+	col, at, from, to int
 }
 
 // original maps a column of Text to the column of the same character in the
 // text that was read. A column inside a replacement maps to its start.
 func (r repaired) original(line, col int) int {
-	shift := 0
-	for _, e := range r.shifts[line] {
-		start := e.col + shift
-		if col < start {
-			break
-		}
-		if col < start+e.to {
-			return e.col
-		}
-		shift += e.to - e.from
+	shifts := r.shifts[line]
+	n := sort.Search(len(shifts), func(i int) bool { return shifts[i].at > col })
+	if n == 0 {
+		return col
 	}
-	return col - shift
+	e := shifts[n-1]
+	if col < e.at+e.to {
+		return e.col
+	}
+	return e.col + e.from + col - e.at - e.to
 }
 
 // remap brings diagnostics located in Text back to the text that was read.
@@ -104,10 +105,12 @@ func (r repaired) remap(diags []Diagnostic) []Diagnostic {
 	return diags
 }
 
-// edit is one replacement in the original text: Length bytes at Offset.
+// edit is one replacement in the original text: Length bytes at Offset. Fix is said at At,
+// whose line and column are worked out for all of them at once.
 type edit struct {
 	Offset, Length int
 	Text           string
+	At             int
 	Fix            Diagnostic
 }
 
@@ -128,14 +131,22 @@ func repairSource(content string) repaired {
 	}
 
 	out := repaired{Text: applyEdits(content, edits), shifts: map[int][]lineShift{}}
+	lines := newLineIndex(content)
 	for _, e := range sortedEdits(edits) {
+		said := lines.at(e.At)
+		e.Fix.Line, e.Fix.Column = said.Line, said.Column
 		out.Fixes = append(out.Fixes, e.Fix)
-		line, col := position(content, e.Offset)
-		out.shifts[line] = append(out.shifts[line], lineShift{
-			col:  col,
+		p := lines.at(e.Offset)
+		s := lineShift{
+			col: p.Column, at: p.Column,
 			from: utf8.RuneCountInString(content[e.Offset : e.Offset+e.Length]),
 			to:   utf8.RuneCountInString(e.Text),
-		})
+		}
+		if on := out.shifts[p.Line]; len(on) > 0 {
+			before := on[len(on)-1]
+			s.at = before.at + before.to + s.col - before.col - before.from
+		}
+		out.shifts[p.Line] = append(out.shifts[p.Line], s)
 	}
 	return out
 }
@@ -179,21 +190,7 @@ func applyEdits(content string, edits []edit) string {
 }
 
 func sortedEdits(edits []edit) []edit {
-	out := append([]edit(nil), edits...)
-	for i := 1; i < len(out); i++ {
-		for j := i; j > 0 && out[j].Offset < out[j-1].Offset; j-- {
-			out[j], out[j-1] = out[j-1], out[j]
-		}
-	}
-	return out
-}
-
-// position turns a byte offset into a 1-based line and a 1-based column in
-// runes, which is how every position in this package is counted.
-func position(content string, offset int) (line, column int) {
-	line = 1 + strings.Count(content[:offset], "\n")
-	start := strings.LastIndexByte(content[:offset], '\n') + 1
-	return line, 1 + len([]rune(content[start:offset]))
+	return slices.SortedStableFunc(slices.Values(edits), func(a, b edit) int { return cmp.Compare(a.Offset, b.Offset) })
 }
 
 // codeSpans walks content as the SMI lexer does — a comment runs from `--` to
@@ -255,7 +252,22 @@ func codeSpans(content string, escapes bool, code func(from, to int), str func(o
 	}
 }
 
-var identRe = regexp.MustCompile(`[A-Za-z][A-Za-z0-9_-]*|;`)
+// nextWord is the first name or semicolon of s from i on, with an end of -1 past the last.
+func nextWord(s string, i int) (from, to int) {
+	letter := func(c byte) bool { return c|0x20 >= 'a' && c|0x20 <= 'z' }
+	for ; i < len(s); i++ {
+		if s[i] == ';' {
+			return i, i + 1
+		}
+		if letter(s[i]) {
+			for to = i + 1; to < len(s) && (letter(s[to]) || s[to] >= '0' && s[to] <= '9' || s[to] == '_' || s[to] == '-'); {
+				to++
+			}
+			return i, to
+		}
+	}
+	return i, -1
+}
 
 // importAliasEdits finds `FROM <alias>` in the IMPORTS clause.
 func importAliasEdits(content string) []edit {
@@ -265,8 +277,8 @@ func importAliasEdits(content string) []edit {
 		if done {
 			return
 		}
-		for _, m := range identRe.FindAllStringIndex(content[from:to], -1) {
-			word := content[from+m[0] : from+m[1]]
+		for at, end := nextWord(content[:to], from); end >= 0; at, end = nextWord(content[:to], end) {
+			word := content[at:end]
 			switch {
 			case !inImports:
 				inImports = word == "IMPORTS"
@@ -276,11 +288,10 @@ func importAliasEdits(content string) []edit {
 			case afterFrom:
 				afterFrom = false
 				if canonical, ok := moduleAliases[word]; ok {
-					line, col := position(content, from+m[0])
 					edits = append(edits, edit{
-						Offset: from + m[0], Length: len(word), Text: canonical,
+						Offset: at, Length: len(word), Text: canonical, At: at,
 						Fix: Diagnostic{
-							Line: line, Column: col, Severity: SevWarning, Code: CodeImportAlias, Symbol: word,
+							Severity: SevWarning, Code: CodeImportAlias, Symbol: word,
 							Message: fmt.Sprintf("%q is not a module name; SnmpLens reads it as %s, which is what it means, but other MIB tools will not find it",
 								word, canonical),
 						},
@@ -299,11 +310,10 @@ func escapedQuoteEdits(content string) []edit {
 	var edits []edit
 	codeSpans(content, true, nil, func(open, close int, escaped []int) {
 		for _, q := range escaped {
-			line, col := position(content, q-1)
 			edits = append(edits, edit{
-				Offset: q - 1, Length: 2, Text: "'",
+				Offset: q - 1, Length: 2, Text: "'", At: q - 1,
 				Fix: Diagnostic{
-					Line: line, Column: col, Severity: SevWarning, Code: CodeEscapedQuote,
+					Severity: SevWarning, Code: CodeEscapedQuote,
 					Message: `SMI strings have no escape character, so \" ends the string here; SnmpLens reads it as an apostrophe, but other MIB tools stop at it`,
 				},
 			})
@@ -351,11 +361,10 @@ func badDateEdits(content string) []edit {
 		default:
 			return
 		}
-		line, col := position(content, open)
 		edits = append(edits, edit{
-			Offset: open + 1, Length: close - open - 1, Text: fixed,
+			Offset: open + 1, Length: close - open - 1, Text: fixed, At: open,
 			Fix: Diagnostic{
-				Line: line, Column: col, Severity: SevWarning, Code: CodeBadDate, Symbol: value,
+				Severity: SevWarning, Code: CodeBadDate, Symbol: value,
 				Message: fmt.Sprintf("%s %q is not a valid date (YYYYMMDDHHMMZ); SnmpLens reads it as %q, but other MIB tools reject the module",
 					clause[1], value, fixed),
 			},

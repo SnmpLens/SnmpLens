@@ -65,12 +65,16 @@ func unpack(body []byte, most int64) ([]byte, error) {
 
 // gate says why a file is not of its kind, and the module a MIB declares. It is no check of
 // what is in it: a MIB with a mistake is what the editor is for, and a preset with one says
-// so where it is listed.
+// so where it is listed. A MIB that no copy of SnmpLens would read is one that every window of
+// the team would be given for nothing.
 func gate(kind Kind, raw []byte) (module string, err error) {
 	switch kind {
 	case MIBs:
 		if _, summary, hint, reject := mib.ClassifyImport(raw); reject {
 			return "", errors.New(strings.TrimSuffix(summary+" — "+hint, " — "))
+		}
+		if err := mib.Unreadable(raw); err != nil {
+			return "", err
 		}
 		content, _, _ := mib.DecodeSource(raw)
 		return mib.ModuleName(content), nil

@@ -191,7 +191,10 @@ func (l *Lifecycle) SetMibSources(p MibSourcePrefs) error { return l.a.keepMibSo
 // LoadMibs loads the MIBs the person switched on, from the folders they added
 // (the interface's snmplens_paths document): what the webview's mibStore loads,
 // for a window drawn in Go, which has no mibStore.
-func (l *Lifecycle) LoadMibs() mib.MibLoadResponse { return l.a.loadKeptMibs() }
+func (l *Lifecycle) LoadMibs() mib.MibLoadResponse {
+	l.a.awaitCopy()
+	return l.a.loadKeptMibs()
+}
 
 // RebuildMibs is the MIB editor's reload for a window drawn in Go, after a
 // save or a restore: the MIBs LoadMibs loads, rebuilt as MibEditorReload

@@ -2115,6 +2115,14 @@ THE QUOTE that ended it. The parser before gomib's, participle's under gosmi, le
 saw a token, so a stray quote — which shifts every string after it — was reported as "no match found for –" at the
 first typographic dash several lines below, and the outline was empty.
 
+**Three things are not given to gomib at all** (`pkg/mib/bounds.go`), however well they are written. Its parser goes one
+call deeper for each type inside a type and nothing in it says how far: 800 KB of `[][]…` is a stack that overflows,
+which ends the process, no `recover` being asked. In the MIB folder such a file ended SnmpLens at every start; shared by a
+team, every window of it. So more than 500 brackets open at once, more than 10 tags on a type, or more than the 128
+numbers an OID may have (RFC 2578; only slow, by the square) refuse the file, by its own tokens, wherever a text reaches the
+engine: the loader, the editor, the index. The place of each repair is counted on from the one before, since a file may
+be one line.
+
 **An empty file list means empty**, in the service. It used to mean "everything in the directory", which
 re-enabled every MIB the user had switched off; the policy lives in `App.LoadMibsWithDiagnostics`, which
 enumerates explicitly. This only surfaced when the `.mib`/`.txt` filter was removed — the bundled MIBs are

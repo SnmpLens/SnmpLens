@@ -355,7 +355,11 @@ func (s *indexSource) Find(name string) (gomib.FindResult, error) {
 		return gomib.FindResult{}, fs.ErrNotExist
 	}
 	content, _, _ := DecodeSource(raw)
-	return gomib.FindResult{Content: []byte(repairSource(content).Text), Path: f.abs}, nil
+	text := repairSource(content).Text
+	if unreadText(text) != nil {
+		return gomib.FindResult{}, fs.ErrNotExist
+	}
+	return gomib.FindResult{Content: []byte(text), Path: f.abs}, nil
 }
 
 func (s *indexSource) ListModules() ([]string, error) {

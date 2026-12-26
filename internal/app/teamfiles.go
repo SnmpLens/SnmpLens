@@ -53,6 +53,11 @@ type teamFiles struct {
 	stop    context.CancelFunc
 	working sync.WaitGroup
 
+	// settled is closed once the copy has followed its server for the first time, or its
+	// server was found not to be there (awaitCopy).
+	settled chan struct{}
+	once    sync.Once
+
 	// turn is held by whoever writes in the copy.
 	turn sync.Mutex
 
@@ -110,7 +115,7 @@ const (
 )
 
 func newTeamFiles(dir string, owner filesOwner, changed func([]library.Kind)) *teamFiles {
-	c := &teamFiles{dir: dir, owner: owner, changed: changed, sums: map[string]string{}}
+	c := &teamFiles{dir: dir, owner: owner, changed: changed, sums: map[string]string{}, settled: make(chan struct{})}
 	c.ctx, c.stop = context.WithCancel(context.Background())
 	var list library.List
 	raw, err := os.ReadFile(filepath.Join(dir, copyFile))
@@ -217,6 +222,9 @@ func (c *teamFiles) wake() {
 	c.working.Go(func() {
 		for {
 			err := c.follow()
+			if !errors.Is(err, team.Away) {
+				c.settle()
+			}
 			c.mu.Lock()
 			if c.state.Failed = nil; err != nil && !errors.Is(err, team.Away) && c.ctx.Err() == nil {
 				c.state.Failed = err
@@ -231,6 +239,26 @@ func (c *teamFiles) wake() {
 			c.mu.Unlock()
 		}
 	})
+}
+
+// settle says that there is nothing more to wait for before the copy is read.
+func (c *teamFiles) settle() { c.once.Do(func() { close(c.settled) }) }
+
+// firstFollow is how long the MIBs wait for the copy to follow its server, as a window opens.
+const firstFollow = 10 * time.Second
+
+// awaitCopy leaves the server the time to say what it has now, the first time the copy is read.
+// Loaded before that, a MIB that is no longer the team's is loaded once more at each start, and
+// one that a window does not survive could only be taken out of every computer by hand.
+func (a *App) awaitCopy() {
+	if a.teamFiles == nil {
+		return
+	}
+	select {
+	case <-a.teamFiles.settled:
+	case <-a.teamFiles.ctx.Done():
+	case <-time.After(firstFollow):
+	}
 }
 
 // close ends what is being done.

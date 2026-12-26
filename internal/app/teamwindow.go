@@ -162,6 +162,8 @@ func newTeamWindow(a *App, at connection) *teamWindow {
 			a.emit(teamStateEvent)
 			if s.Connected {
 				a.emitBackendChanged()
+			} else if s.Err != nil && a.teamFiles != nil {
+				a.teamFiles.settle()
 			}
 		},
 		Kept: t.keepToken,

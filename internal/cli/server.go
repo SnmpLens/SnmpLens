@@ -552,7 +552,9 @@ func (c *serverCommand) firstAccount(book people) error {
 	if !c.read && !c.passwordStdin && file == "" {
 		return errNobodyReads
 	}
-	password, made, err := "", false, error(nil)
+	var password string
+	var made bool
+	var err error
 	if file != "" && !c.passwordStdin {
 		password, err = secretIn(file)
 	} else {

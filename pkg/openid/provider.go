@@ -372,7 +372,7 @@ func (p *Provider) Renewed(ctx context.Context, id, by string) (*Person, error) 
 		return nil, refusal(err)
 	}
 	is := &Person{ID: id, Renews: t.RefreshToken}
-	claims := map[string]any{"sub": id}
+	var claims map[string]any
 	if signed, _ := t.Extra("id_token").(string); signed != "" {
 		if claims, _, err = p.reads(ctx, f, signed, t.AccessToken); err != nil {
 			return is, err

@@ -208,7 +208,9 @@ func (p Place) Open(ctx context.Context) (*database.DB, error) {
 		if err != nil {
 			return nil, err
 		}
-		f.Close()
+		if err := f.Close(); err != nil {
+			return nil, err
+		}
 	}
 	db, err := database.Open(ctx, at)
 	if err != nil {

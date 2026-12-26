@@ -444,7 +444,8 @@ jobs:
         image: postgres:${{ matrix.version }}-alpine
         env:
           POSTGRES_USER: snmplens
-          POSTGRES_PASSWORD: test
+          # In no name of what the tests make, which look for it where it must not be.
+          POSTGRES_PASSWORD: of-no-other-thing
         ports: ['127.0.0.1:5432:5432']
         options: >-
           --health-cmd "pg_isready -U snmplens"
@@ -489,7 +490,7 @@ jobs:
       # to write. None of them needs GTK or a graphics driver.
       - name: Test
         env:
-          SNMPLENS_TEST_POSTGRES: postgres://snmplens:test@127.0.0.1:5432/snmplens?sslmode=disable
+          SNMPLENS_TEST_POSTGRES: postgres://snmplens:of-no-other-thing@127.0.0.1:5432/snmplens?sslmode=disable
         run: |
           asks='{{if eq . "SnmpLens/pkg/database/dbtest"}}{{$.ImportPath}}{{"\n"}}{{end}}'
           packages=$(go list -f "{{range .TestImports}}$asks{{end}}{{range .XTestImports}}$asks{{end}}" ./internal/... ./pkg/... | sort -u)

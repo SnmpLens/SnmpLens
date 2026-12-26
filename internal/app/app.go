@@ -2,16 +2,18 @@ package app
 
 import (
 	"context"
-	"fmt"
 	"io/fs"
 	"log"
+	"net"
 	"os"
 	"path/filepath"
 	"sync"
 
 	"SnmpLens/internal/engine"
+	"SnmpLens/internal/library"
 	"SnmpLens/internal/remote"
-	"SnmpLens/pkg/events"
+	"SnmpLens/internal/team"
+	"SnmpLens/pkg/database"
 	"SnmpLens/pkg/mib"
 	"SnmpLens/pkg/network"
 	"SnmpLens/pkg/secrets"
@@ -40,16 +42,40 @@ type App struct {
 	// ctx is the application's: what runs as long as it does is made under
 	// it. desk is the window it is shown in (desktop.go): never bound, so the
 	// renderer cannot reach the window's own calls through App.
-	ctx              context.Context
-	desk             Desktop
-	mibs             fs.FS
-	presets          fs.FS
-	persistentMibDir string
-	mibService       *mib.Service
+	ctx     context.Context
+	desk    Desktop
+	mibs    fs.FS
+	presets fs.FS
+	// dataDir is where everything is kept (pkg/datadir): the MIBs, the
+	// interface's documents, the history, the secrets, each beside the others.
+	dataDir string
+	// files are the interface's documents as this computer keeps them, and
+	// shared the ones of a server's window (documents.go).
+	files  documentFiles
+	shared documents
+	// settingsMu serialises a read, change and write of the settings by a
+	// window drawn in Go, or by those of a server. The webview writes them
+	// whole from the renderer, and the two windows are never open at once
+	// (Lifecycle.Claim).
+	settingsMu sync.Mutex
+	// forms has what the forms of a window change made one save after another (forms.go).
+	forms      sync.Mutex
+	mibService *mib.Service
 	// snmpClient sends what a person asks for. Polling and the trap listener
 	// are the engine's, on a client of its own.
-	snmpClient *snmp.Client
+	snmpClient devices
+	// team is the server several people share, when this window uses one
+	// (teamwindow.go).
+	team *teamWindow
+	// teamFiles is this window's copy of the files it shares, nil for one that works on
+	// its own (teamfiles.go).
+	teamFiles *teamFiles
+	// dialServer reaches a server, the network when nil: a test puts a distance
+	// there.
+	dialServer func(ctx context.Context, address string) (net.Conn, error)
 	secrets    secrets.Store
+	// db is a server's database, nil in a window.
+	db *database.DB
 	// names holds the addresses the targets a dashboard shows the events of
 	// have (dashboards.go).
 	names hostNames
@@ -84,9 +110,7 @@ type App struct {
 	// (mibsymbols.go).
 	symbols symbolsState
 
-	// Background-mode state. configDir is the SnmpLens directory, kept here
-	// because several subsystems need it after startup.
-	configDir  string
+	// Background-mode state.
 	serviceCfg service.Config
 	trayIcons  trayIcons
 	tray       *tray.Controller
@@ -100,6 +124,11 @@ type App struct {
 
 	// sim holds and runs the simulated devices (simulator.go).
 	sim *simulatorService
+
+	// serves says that this is a server several people share, and programs which ones a
+	// notification may run (Options).
+	serves   bool
+	programs engine.Programs
 
 	// window is which window runs and which the next start opens
 	// (interfacechoice.go).
@@ -119,21 +148,23 @@ func NewApp(mibs, presets fs.FS) *App {
 func (a *App) startup(ctx context.Context, desk Desktop) {
 	a.ctx = ctx
 	a.desk = desk
-	a.snmpClient = snmp.NewClient()
-	a.snmpClient.SetEmitter(a.emit)
+	a.snmpClient = ownDevices{snmp.NewClient(), a}
+	if a.team != nil {
+		a.snmpClient = farDevices{Devices: team.Devices{Asker: a.team}, own: snmp.NewClient()}
+	}
+	if a.serves {
+		a.serviceCfg = a.serverConfig()
+	}
 	a.updater.SetContext(ctx)
 	a.updater.SetHooks(updater.Hooks{Emit: a.emit, OpenURL: a.OpenURL})
 	// An update quits for real: the window's own close hides it to the tray.
 	a.updater.SetQuit(a.QuitApp)
 
-	// 1. Determine/Create the persistent MIB directory
-	configDir, err := os.UserConfigDir()
-	if err != nil {
-		log.Fatalf("Failed to get user config dir: %v", err)
+	// 1. The persistent MIB directory
+	if a.dataDir == "" {
+		log.Fatal("this account has no configuration directory")
 	}
-	a.persistentMibDir = filepath.Join(configDir, "SnmpLens", "mibs")
-
-	if err := os.MkdirAll(a.persistentMibDir, 0755); err != nil {
+	if err := os.MkdirAll(a.mibDir(), 0755); err != nil {
 		log.Fatalf("Failed to create persistent MIB directory: %v", err)
 	}
 
@@ -142,23 +173,33 @@ func (a *App) startup(ctx context.Context, desk Desktop) {
 	// IMPORTS from, so without them user-supplied MIBs fail to load. Running
 	// this on every startup (not just first run) self-heals an empty or
 	// partially-populated MIB directory.
-	a.ensureStandardMibs()
-	a.ensureBundledPresets()
+	switch {
+	case a.serves:
+		a.ensureStandardMibs() // its team's files are in its database
+	case a.teamFiles == nil:
+		a.ensureStandardMibs()
+		a.ensureBundledPresets()
+	case a.teamFiles.none():
+		// Names until those of the team have come, which take their place.
+		a.ensureStandardMibs()
+	}
 
 	// 2. The MIB service, and the folder the core modules load from
-	log.Printf("Setting MIB search path to: %s", a.persistentMibDir)
-	mib.InitPath(a.persistentMibDir)
-	a.mibService = mib.NewService(a.persistentMibDir)
+	log.Printf("Setting MIB search path to: %s", a.mibDir())
+	mib.InitPath(a.mibDir())
+	a.mibService = mib.NewService(a.mibDir())
 
 	// The secret store, INDEPENDENT of the database: a corrupt monitoring.db
 	// must not lock anyone out of their own community string. The engine
 	// shares it — two stores over one file would each write the whole of it.
-	if store, err := secrets.Open(filepath.Join(configDir, "SnmpLens")); err != nil {
-		log.Printf("WARNING: secret storage unavailable, stored credentials cannot be read: %v", err)
-	} else {
-		a.secrets = store
-		log.Printf("Secret storage backend: %s", store.Backend())
+	if a.secrets == nil {
+		if store, err := secrets.Open(a.dataDir); err != nil {
+			log.Printf("WARNING: secret storage unavailable, stored credentials cannot be read: %v", err)
+		} else {
+			a.secrets = store
+		}
 	}
+	log.Printf("Secret storage backend: %s", a.SecretsBackend())
 
 	// The simulated devices are read, and those set to start with the
 	// application are started — after the secret store, which holds their
@@ -169,7 +210,7 @@ func (a *App) startup(ctx context.Context, desk Desktop) {
 	// notification a device sends as it starts goes out before the trap
 	// listener is up, as on a network whose manager starts after its devices.
 	// The others answer once someone starts them.
-	a.sim = newSimulatorService(filepath.Join(configDir, "SnmpLens"))
+	a.sim = newSimulatorService(a.dataDir)
 	// Which column is a RowStatus is in the MIBs, and the agents have none: a
 	// row is created and destroyed as the loaded MIBs describe it.
 	a.sim.fleet.RowStatus = a.mibService.RowStatusColumn
@@ -178,9 +219,6 @@ func (a *App) startup(ctx context.Context, desk Desktop) {
 	// 3. The supervision: the system service's when it runs and lets this
 	// account in, else the window's own — the monitoring database, the
 	// journal, the routes, the poll clock, the trap listener (systemservice.go).
-	if a.configDir == "" {
-		a.configDir = filepath.Join(configDir, "SnmpLens")
-	}
 	a.startLink()
 
 	// 4. Load core MIBs
@@ -194,6 +232,10 @@ func (a *App) startup(ctx context.Context, desk Desktop) {
 		}
 	}
 
+	if a.serves {
+		return // no window, so no tray and no theme
+	}
+
 	// 5. Tray and hide-on-close: the tray decides whether closing the window
 	// may merely hide it.
 	a.initBackgroundMode()
@@ -202,6 +244,11 @@ func (a *App) startup(ctx context.Context, desk Desktop) {
 	// 6. The desktop's light or dark preference, for GTK and the title bar.
 	a.followDesktopAppearance()
 }
+
+// mibDir is the one MIB folder that is written into: the standard MIBs and
+// those a person imported. What the folders added in the settings hold is read
+// where it is (pkg/mib, library.go).
+func (a *App) mibDir() string { return filepath.Join(a.filesDir(), folderOf[library.MIBs]) }
 
 // useEngine makes eng the supervision this window runs and drives, with no
 // service to follow: what a test wires.
@@ -235,7 +282,7 @@ func (a *App) ensureStandardMibs() {
 			continue
 		}
 		fileName := mibFile.Name()
-		destPath := filepath.Join(a.persistentMibDir, fileName)
+		destPath := filepath.Join(a.mibDir(), fileName)
 		if _, err := os.Stat(destPath); err == nil {
 			continue // already present
 		}
@@ -254,7 +301,7 @@ func (a *App) ensureStandardMibs() {
 	}
 
 	if len(extracted) > 0 {
-		log.Printf("Extracted %d standard MIB(s) to %s: %v", len(extracted), a.persistentMibDir, extracted)
+		log.Printf("Extracted %d standard MIB(s) to %s: %v", len(extracted), a.mibDir(), extracted)
 	}
 }
 
@@ -262,7 +309,7 @@ func (a *App) ensureStandardMibs() {
 
 // GetPersistentMibDirectory returns the path where users can store their MIBs.
 func (a *App) GetPersistentMibDirectory() string {
-	return a.persistentMibDir
+	return a.mibDir()
 }
 
 // LoadAllMibs loads all MIBs from the persistent directory.
@@ -320,36 +367,7 @@ func (a *App) SnmpGet(req snmp.SnmpRequest) []*snmp.BulkResult {
 
 // SnmpSet performs a concurrent SNMP SET operation.
 func (a *App) SnmpSet(req snmp.SetRequest) []*snmp.BulkResult {
-	results := a.snmpClient.Set(req.Targets, req.OID, req.Community, req.Value, req.ValueType, req.Version, req.Port, req.Timeout, req.Retries, req.V3)
-	a.auditFailedSets(req, results)
-	return results
-}
-
-// auditFailedSets journals SETs that were refused.
-//
-// A SET is the one operation that CHANGES a device, so a refused one is worth
-// keeping: it is either a permissions problem or someone attempting a change
-// they should not. Only failures are recorded, and never the value that was
-// being written — an audit trail must not become somewhere passwords or
-// community strings accumulate in the clear.
-func (a *App) auditFailedSets(req snmp.SetRequest, results []*snmp.BulkResult) {
-	if !a.serviceCfg.AuditFailedSets || a.host == nil {
-		return
-	}
-	for _, r := range results {
-		if r == nil || r.Error == "" || r.Error == snmp.Stopped {
-			continue
-		}
-		a.host.Journal(events.Event{
-			Category: events.CategoryOperation,
-			Kind:     events.KindOperationFailed,
-			Severity: "warning",
-			Source:   r.Target,
-			OID:      req.OID,
-			TitleKey: "events.kind." + events.KindOperationFailed,
-			Summary:  fmt.Sprintf("SET %s on %s was refused: %s", req.OID, r.Target, r.Error),
-		})
-	}
+	return a.snmpClient.Set(req.Targets, req.OID, req.Community, req.Value, req.ValueType, req.Version, req.Port, req.Timeout, req.Retries, req.V3)
 }
 
 // SnmpGetNext performs a concurrent SNMP GETNEXT operation.
@@ -378,7 +396,9 @@ func (a *App) TestConnection(req snmp.TestRequest) *snmp.BulkResult {
 
 // SnmpDiscover scans a CIDR range for SNMP-responsive devices.
 func (a *App) SnmpDiscover(req snmp.DiscoverRequest) []snmp.DiscoveryResult {
-	return a.snmpClient.Discover(req.CIDR, req.Community, req.Version, req.Port, req.Timeout, req.V3)
+	creds := []snmp.DiscoveryCredential{{Community: req.Community, Version: req.Version, V3: req.V3}}
+	return a.snmpClient.DiscoverWith(context.Background(), req.CIDR, creds, req.Port, req.Timeout,
+		func(s snmp.Scanned) { a.emit("discoveryProgress", s) })
 }
 
 // SnmpSetMultiple writes several varbinds in a single SET.
@@ -388,15 +408,7 @@ func (a *App) SnmpDiscover(req snmp.DiscoverRequest) []snmp.DiscoveryResult {
 // one at a time asks the agent to accept a row that is incomplete at every
 // step, and leaves half of one behind when it refuses.
 func (a *App) SnmpSetMultiple(req snmp.SetMultiRequest) []*snmp.BulkResult {
-	results := a.snmpClient.SetMultiple(req.Targets, req.Vars, req.Community, req.Version, req.Port, req.Timeout, req.Retries, req.V3)
-	if len(req.Vars) > 0 {
-		// One audit entry per refused request, not per varbind: the SET is
-		// atomic, so a dozen entries would describe one event a dozen times.
-		audit := snmp.SetRequest{SnmpRequest: req.SnmpRequest}
-		audit.OID = req.Vars[0].Oid
-		a.auditFailedSets(audit, results)
-	}
-	return results
+	return a.snmpClient.SetMultiple(req.Targets, req.Vars, req.Community, req.Version, req.Port, req.Timeout, req.Retries, req.V3)
 }
 
 // MibDiagnose explains why a MIB file does or does not load.
@@ -541,6 +553,9 @@ func (a *App) shutdown() {
 	// sockets, and an application that is closing should stop answering.
 	if a.sim != nil {
 		a.sim.fleet.StopAll()
+	}
+	if err := a.files.settleAll(); err != nil {
+		log.Printf("WARNING: not everything was kept: %v", err)
 	}
 	a.stopAppearance()
 	a.tray.Stop()

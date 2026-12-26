@@ -2,9 +2,11 @@ package native
 
 import (
 	"image"
+	"time"
 
 	"gioui.org/io/event"
 	"gioui.org/layout"
+	"gioui.org/op"
 	"gioui.org/op/clip"
 	"gioui.org/op/paint"
 	"gioui.org/unit"
@@ -176,7 +178,11 @@ func (u *ui) mibPanel(gtx C, f frame, closable bool) D {
 			gap,
 			layout.Flexed(1, func(gtx C) D {
 				var said string
+				st := u.app.SharedFiles()
 				switch {
+				case len(t.rows) == 0 && t.term == "" && st.All > 0:
+					said = u.tr.T("native.files.mibsComing", "coming", st.Coming, "all", st.All)
+					gtx.Execute(op.InvalidateCmd{At: gtx.Now.Add(200 * time.Millisecond)})
 				case f.mibs < 0:
 					said = u.tr.T("mib.loadingMibs")
 				case len(t.rows) == 0 && t.term != "":

@@ -10,6 +10,8 @@ import (
 	"sort"
 	"strings"
 
+	"SnmpLens/internal/engine"
+	"SnmpLens/internal/library"
 	"SnmpLens/pkg/mib"
 )
 
@@ -43,6 +45,8 @@ type MibImportResult struct {
 	// copy, or another version of a module this import kept.
 	Skipped bool   `json:"skipped,omitempty"`
 	Error   string `json:"error,omitempty"`
+	// Code is that of an error a window has words for: what a server refuses.
+	Code string `json:"code,omitempty"`
 	// Module is what the file declares.
 	Module string `json:"module,omitempty"`
 	// StoredAs is its name in the MIB directory, which is what a load result
@@ -107,9 +111,14 @@ type importCandidate struct {
 // every file of a directory given, recursively, and of a ZIP archive: one
 // result per file found.
 func (a *App) ImportMibFiles(filePaths []string) []MibImportResult {
-	var results []MibImportResult
-	var cands []*importCandidate
+	results, cands := a.readMibFiles(filePaths)
+	a.storeMibFiles(results, cands)
+	return results
+}
 
+// readMibFiles reads the files given: a result for each, and those that may be imported, whose
+// results storeMibFiles writes.
+func (a *App) readMibFiles(filePaths []string) (results []MibImportResult, cands []*importCandidate) {
 	add := func(f importFile) {
 		res, c := a.readImportCandidate(f)
 		res.FileName = f.rel
@@ -170,7 +179,11 @@ func (a *App) ImportMibFiles(filePaths []string) []MibImportResult {
 			return nil
 		})
 	}
+	return results, cands
+}
 
+// storeMibFiles writes in the MIB directory what readMibFiles found.
+func (a *App) storeMibFiles(results []MibImportResult, cands []*importCandidate) {
 	// One module, one file: group by what the files declare.
 	var order []string
 	groups := map[string][]*importCandidate{}
@@ -188,6 +201,7 @@ func (a *App) ImportMibFiles(filePaths []string) []MibImportResult {
 	}
 
 	held := a.modulesInDirectory()
+	waiting := &importing{shelf: a.shelf(library.MIBs), touched: map[string]bool{}}
 	for _, key := range order {
 		group := groups[key]
 		// The last tie-break Preferred applies is this order. The shallower
@@ -226,8 +240,13 @@ func (a *App) ImportMibFiles(filePaths []string) []MibImportResult {
 				why[c] = reasons[i]
 			}
 		}
-		results[kept.index] = a.storeImport(kept, held)
-		results[kept.index].Source = kept.src
+		if waiting.touched[strings.ToLower(mib.FileNameFor(kept.module, kept.base))] {
+			waiting.store() // a file of this import has to do with where this one goes
+		}
+		var f *filed
+		if results[kept.index], f = a.placeImport(kept, held); f != nil {
+			waiting.add(f, &results[kept.index])
+		}
 		for _, c := range group {
 			if c == kept {
 				continue
@@ -252,7 +271,7 @@ func (a *App) ImportMibFiles(filePaths []string) []MibImportResult {
 			}
 		}
 	}
-	return results
+	waiting.store()
 }
 
 // dateOf is the date a module states about itself, or "" when it states none.
@@ -347,12 +366,12 @@ func (a *App) readImportCandidate(f importFile) (MibImportResult, *importCandida
 // declaring it.
 func (a *App) modulesInDirectory() map[string][]string {
 	out := map[string][]string{}
-	names, err := mib.ListMibFiles(a.persistentMibDir)
+	names, err := mib.ListMibFiles(a.mibDir())
 	if err != nil {
 		return out
 	}
 	for _, n := range names {
-		path, err := mib.SafeMibPath(a.persistentMibDir, n)
+		path, err := mib.SafeMibPath(a.mibDir(), n)
 		if err != nil {
 			continue
 		}
@@ -363,87 +382,106 @@ func (a *App) modulesInDirectory() map[string][]string {
 	return out
 }
 
-// storeImport writes the kept version of a module, replacing whatever file the
-// directory held for it.
-func (a *App) storeImport(c *importCandidate, held map[string][]string) MibImportResult {
-	res := MibImportResult{FileName: c.rel, Module: c.module, Date: dateOf(c.content)}
-	fail := func(reason, format string, args ...any) MibImportResult {
-		res.Success, res.Skipped = false, false
-		res.Outcome, res.Reason = ImportOutcomeError, reason
-		res.Error = fmt.Sprintf(format, args...)
-		return res
+// placeImport says where the kept version of a module goes and which files of the directory it
+// comes instead of: nil for one that is not written, the result saying why.
+func (a *App) placeImport(c *importCandidate, held map[string][]string) (MibImportResult, *filed) {
+	res := MibImportResult{FileName: c.rel, Module: c.module, Date: dateOf(c.content), Source: c.src}
+	conflict := func(format string, args ...any) (MibImportResult, *filed) {
+		res.Outcome, res.Reason, res.Error = ImportOutcomeError, ImportErrorNameConflict, fmt.Sprintf(format, args...)
+		return res, nil
+	}
+	present := func() (MibImportResult, *filed) {
+		res.Success, res.Skipped, res.Outcome = true, true, ImportOutcomePresent
+		return res, nil
 	}
 	dest := mib.FileNameFor(c.module, c.base)
-	dst, err := mib.SafeMibPath(a.persistentMibDir, dest)
+	dst, err := mib.SafeMibPath(a.mibDir(), dest)
 	if err != nil {
-		return fail(ImportErrorNameConflict, "%v", err)
+		return conflict("%v", err)
 	}
-	res.StoredAs = filepath.Base(dst)
+	dest = filepath.Base(dst)
+	f := &filed{name: dest, body: c.raw}
 
 	// A file of that name holding ANOTHER module is not ours to overwrite.
-	if info, err := os.Stat(dst); err == nil && !info.IsDir() {
+	if raw, err := os.ReadFile(dst); err == nil {
+		f.was = library.Sum(raw)
 		if other := mib.DeclaredModule(dst); other != c.module {
 			if other != "" {
-				res.StoredAs = ""
-				return fail(ImportErrorNameConflict, "the MIB directory already has a file named %s, holding %s; rename one of them", dest, other)
+				return conflict("the MIB directory already has a file named %s, holding %s; rename one of them", dest, other)
 			}
-		} else if c.module == "" {
+		} else if c.module == "" && string(raw) == string(c.raw) {
 			// Nothing declared to compare by: the bytes, as it always was.
-			if raw, err := os.ReadFile(dst); err == nil && string(raw) == string(c.raw) {
-				res.Success, res.Skipped, res.Outcome = true, true, ImportOutcomePresent
-				return res
-			}
+			res.StoredAs = dest
+			return present()
 		}
 	}
+	res.StoredAs = dest
 
 	var replaced []string
-	for _, f := range held[c.module] {
-		path, err := mib.SafeMibPath(a.persistentMibDir, f)
-		if err != nil {
-			continue
-		}
-		raw, err := os.ReadFile(path)
-		if err != nil {
+	for _, name := range held[c.module] {
+		raw, there, err := a.folderOf(library.MIBs).read(name)
+		if err != nil || !there {
 			continue
 		}
 		before, _, _ := mib.DecodeSource(raw)
-		if before == c.content && f == res.StoredAs {
-			log.Printf("ImportMibFiles: skipped %s (already present as %s)", c.rel, f)
-			res.Success, res.Skipped, res.Outcome = true, true, ImportOutcomePresent
-			return res
+		if before == c.content && name == dest {
+			return present()
 		}
-		if _, err := a.backupMib(f, raw); err != nil {
-			return fail(ImportErrorWrite, "could not back up %s before replacing it: %v", f, err)
+		if name != dest {
+			f.instead = append(f.instead, name)
 		}
-		if f != res.StoredAs {
-			if err := os.Remove(path); err != nil {
-				return fail(ImportErrorWrite, "could not remove %s, which also holds %s: %v", f, c.module, err)
-			}
-		}
-		replaced = append(replaced, f)
+		replaced = append(replaced, name)
 		if before == c.content {
-			res.Note = fmt.Sprintf("already in the MIB directory as %s; now stored under the name of the module it declares", f)
-			continue
-		}
-		if previous := mib.RevisionDate(before); previous.After(mib.RevisionDate(c.content)) {
-			res.Note = fmt.Sprintf("replaced a NEWER version (last updated %s); it is in mib-backups", previous.Format("2006-01-02"))
+			res.Note = fmt.Sprintf("already in the MIB directory as %s; now stored under the name of the module it declares", name)
+		} else if previous := mib.RevisionDate(before); previous.After(mib.RevisionDate(c.content)) {
+			res.Note = fmt.Sprintf("replaced a NEWER version (last updated %s), which is kept", previous.Format("2006-01-02"))
 		}
 	}
-
-	if err := os.WriteFile(dst, c.raw, 0o644); err != nil {
-		log.Printf("ImportMibFiles: failed to write %s: %v", dst, err)
-		return fail(ImportErrorWrite, "write error: %v", err)
-	}
-	held[c.module] = []string{res.StoredAs}
-
 	res.Success, res.Outcome = true, ImportOutcomeImported
 	if len(replaced) > 0 {
 		res.Outcome = ImportOutcomeReplaced
 		res.Replaced = strings.Join(replaced, ", ")
 		if res.Note == "" {
-			res.Note = "replaced the version already in the MIB directory; it is in mib-backups"
+			res.Note = "replaced the version already in the MIB directory, which is kept"
 		}
 	}
-	log.Printf("ImportMibFiles: imported %s as %s", c.rel, res.StoredAs)
-	return res
+	return res, f
+}
+
+// importing are the files of an import that are to be written: together, since those of a team
+// are its server's to write.
+type importing struct {
+	shelf   shelf
+	files   []*filed
+	results []*MibImportResult
+	// touched are the names they write and take away.
+	touched map[string]bool
+}
+
+func (w *importing) add(f *filed, res *MibImportResult) {
+	w.files, w.results = append(w.files, f), append(w.results, res)
+	for _, name := range append([]string{f.name}, f.instead...) {
+		w.touched[strings.ToLower(name)] = true
+	}
+}
+
+// store writes them.
+func (w *importing) store() {
+	w.shelf.change(w.files)
+	for i, f := range w.files {
+		res := w.results[i]
+		if f.err == nil {
+			log.Printf("ImportMibFiles: imported %s as %s", res.FileName, res.StoredAs)
+			continue
+		}
+		log.Printf("ImportMibFiles: %s was not written as %s: %v", res.FileName, res.StoredAs, f.err)
+		*res = MibImportResult{
+			FileName: res.FileName, Source: res.Source, Module: res.Module, Date: res.Date,
+			Outcome: ImportOutcomeError, Reason: ImportErrorWrite, Error: f.err.Error(), Code: engine.CodeOf(f.err),
+		}
+		if errors.Is(f.err, library.ErrThere) {
+			res.Reason = ImportErrorNameConflict
+		}
+	}
+	w.files, w.results, w.touched = nil, nil, map[string]bool{}
 }

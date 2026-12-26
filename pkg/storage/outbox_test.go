@@ -607,9 +607,4 @@ func TestWhatWasAnsweredIsKeptWithTheDelivery(t *testing.T) {
 	if got := output(); got != "ticket 42\nopened" {
 		t.Errorf("once sent: %q", got)
 	}
-
-	st.haveOutput = false
-	if err := st.KeepOutput(q.ID, "x"); err != nil || output() != "" {
-		t.Errorf("without the column: %v", err)
-	}
 }

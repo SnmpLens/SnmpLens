@@ -16,7 +16,7 @@ func newImportApp(t *testing.T) (*App, string) {
 	if err := os.MkdirAll(mibDir, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	return &App{persistentMibDir: mibDir, mibService: mib.NewService(mibDir), mibs: mibs}, mibDir
+	return &App{dataDir: filepath.Dir(mibDir), mibService: mib.NewService(mibDir), mibs: mibs}, mibDir
 }
 
 // ImportMibFiles reads any absolute path the renderer names, and MibEditorRead

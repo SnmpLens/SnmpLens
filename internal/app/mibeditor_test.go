@@ -19,7 +19,7 @@ func newMibApp(t *testing.T) (*App, string) {
 	if err := os.MkdirAll(mibDir, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	a := &App{persistentMibDir: mibDir, mibService: mib.NewService(mibDir)}
+	a := &App{dataDir: filepath.Dir(mibDir), mibService: mib.NewService(mibDir)}
 	return a, mibDir
 }
 

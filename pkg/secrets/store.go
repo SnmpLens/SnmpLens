@@ -115,6 +115,29 @@ func SessionRef(sessionID string) string { return "session/" + sessionID + "/snm
 // than in service.json because the passphrases are in it.
 func TrapUsersRef() string { return "traps/local/usm" }
 
+// ServerTokenRef is what brings this window back to the server it is one of
+// several of, without a password.
+func ServerTokenRef() string { return "server/local/token" }
+
+// ServerComputerRef is the key this computer is known by to that server: what brings the
+// window back is worth nothing without it.
+func ServerComputerRef() string { return "server/local/computer" }
+
+// ServerAgentRef is what the AI agent of whoever works on that server from here comes to it
+// with: less than what the window does.
+func ServerAgentRef() string { return "server/local/agent" }
+
+// FactorRef is what a second factor of somebody who comes to a server is worked out by.
+func FactorRef(id string) string { return "account/factor/" + id }
+
+// DirectoryRef is the password of the account a server reads its directory with.
+func DirectoryRef() string { return "server/directory/reader" }
+
+// ProviderRef is what an OpenID Connect provider knows a server by, and RenewalRef what the
+// sign-in of somebody it answered for is renewed by.
+func ProviderRef() string          { return "server/provider/client" }
+func RenewalRef(who string) string { return "account/renewal/" + who }
+
 // SettingsKeyRef is the key the renderer's settings blob is sealed with.
 //
 // The KEY lives here rather than the credentials themselves — the credentials

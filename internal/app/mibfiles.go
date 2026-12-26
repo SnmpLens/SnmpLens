@@ -10,11 +10,13 @@ import (
 	"path/filepath"
 	"regexp"
 	"runtime"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
 	"time"
 
+	"SnmpLens/internal/library"
 	"SnmpLens/pkg/mib"
 )
 
@@ -130,7 +132,11 @@ func (a *App) MibEditorRenameFile(name, newName string) error {
 	if err != nil {
 		return err
 	}
-	if err := os.Rename(from, to); err != nil {
+	raw, err := os.ReadFile(from)
+	if err != nil {
+		return err
+	}
+	if err := a.file(library.MIBs, &filed{name: filepath.Base(from), was: library.Sum(raw), to: filepath.Base(to)}); err != nil {
 		return err
 	}
 	if draft, err := a.MibEditorReadDraft(name); err == nil && draft != "" {
@@ -166,7 +172,7 @@ func (a *App) MibEditorDuplicateFile(name, newName string) error {
 	if err != nil {
 		return err
 	}
-	return os.WriteFile(to, raw, 0o644)
+	return a.file(library.MIBs, &filed{name: filepath.Base(to), body: raw})
 }
 
 // MibEditorDeleteFiles moves MIBs out of the directory into mib-backups/,
@@ -174,7 +180,7 @@ func (a *App) MibEditorDuplicateFile(name, newName string) error {
 // them back. A standard MIB is refused: it would be extracted again at the
 // next start, which is not what deleting it means.
 func (a *App) MibEditorDeleteFiles(names []string) ([]string, error) {
-	moved := []string{}
+	var gone []*filed
 	var problems []string
 	for _, name := range names {
 		if _, bundled := a.bundledContent(name); bundled {
@@ -182,35 +188,40 @@ func (a *App) MibEditorDeleteFiles(names []string) ([]string, error) {
 			continue
 		}
 		path, err := a.resolveMibPath(name)
+		var raw []byte
+		if err == nil {
+			raw, err = os.ReadFile(path)
+		}
 		if err != nil {
 			problems = append(problems, err.Error())
 			continue
 		}
-		raw, err := os.ReadFile(path)
-		if err != nil {
-			problems = append(problems, err.Error())
-			continue
-		}
-		if _, err := a.keepCopy(name, raw, "deleted"); err != nil {
-			problems = append(problems, fmt.Sprintf("%s was not deleted: %v", name, err))
-			continue
-		}
-		if err := os.Remove(path); err != nil {
-			problems = append(problems, err.Error())
-			continue
-		}
-		_ = a.MibEditorDiscardDraft(name)
-		moved = append(moved, filepath.Base(path))
+		gone = append(gone, &filed{name: filepath.Base(path), was: library.Sum(raw)})
 	}
-	if len(problems) > 0 {
-		return moved, fmt.Errorf("%s", strings.Join(problems, "; "))
+	a.shelf(library.MIBs).change(gone)
+	moved := []string{}
+	for _, f := range gone {
+		if f.err != nil {
+			problems = append(problems, fmt.Sprintf("%s was not deleted: %v", f.name, f.err))
+			continue
+		}
+		_ = a.MibEditorDiscardDraft(f.name)
+		moved = append(moved, f.name)
 	}
-	return moved, nil
+	switch {
+	case len(problems) == 0:
+		return moved, nil
+	case len(moved) == 0 && len(problems) == len(gone) && !slices.ContainsFunc(gone, func(f *filed) bool { return f.err != gone[0].err }):
+		return moved, gone[0].err // the server's, for all of them
+	}
+	return moved, fmt.Errorf("%s", strings.Join(problems, "; "))
 }
 
 // keepCopy writes content to mib-backups/ as <name>.<nanoseconds>.<kind>.
+// Nanoseconds and a loop: two saves within a second were given one name, and
+// the second took the place of the copy somebody wanted back.
 func (a *App) keepCopy(name string, content []byte, kind string) (string, error) {
-	dir := filepath.Join(filepath.Dir(a.persistentMibDir), mibBackupDirName)
+	dir := filepath.Join(a.filesDir(), mibBackupDirName)
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return "", err
 	}
@@ -237,13 +248,15 @@ type MibBackup struct {
 	SavedAt string `json:"savedAt"`
 	Size    int64  `json:"size"`
 	Deleted bool   `json:"deleted"`
+	// By is who wrote it, or deleted it, on a server.
+	By string `json:"by,omitempty"`
 }
 
 // backupNameRe reads <name>.<nanoseconds>[-n].<bak|deleted>.
 var backupNameRe = regexp.MustCompile(`^(.+)\.(\d{10,})(?:-\d+)?\.(bak|deleted)$`)
 
 func (a *App) backups() ([]MibBackup, error) {
-	dir := filepath.Join(filepath.Dir(a.persistentMibDir), mibBackupDirName)
+	dir := filepath.Join(a.filesDir(), mibBackupDirName)
 	entries, err := os.ReadDir(dir)
 	if err != nil {
 		if os.IsNotExist(err) {
@@ -271,35 +284,29 @@ func (a *App) backups() ([]MibBackup, error) {
 	return out, nil
 }
 
-// MibEditorBackups lists the copies kept of one MIB, newest first.
-func (a *App) MibEditorBackups(name string) ([]MibBackup, error) {
-	all, err := a.backups()
+// copies are the ones kept of a MIB, the newest first, or, for "", the last of each that was
+// deleted and not brought back.
+func (s ownShelf) copies(name string) ([]MibBackup, error) {
+	if s.kind != library.MIBs {
+		return []MibBackup{}, nil
+	}
+	all, err := s.a.backups()
 	if err != nil {
 		return []MibBackup{}, err
 	}
 	out := []MibBackup{}
-	for _, b := range all {
-		if b.Name == filepath.Base(name) {
-			out = append(out, b)
-		}
-	}
-	sort.Slice(out, func(i, j int) bool { return out[i].SavedAt > out[j].SavedAt })
-	return out, nil
-}
-
-// MibEditorDeletedFiles lists the MIBs deleted from the directory and not
-// brought back, newest first: one per name, the last copy of each.
-func (a *App) MibEditorDeletedFiles() ([]MibBackup, error) {
-	all, err := a.backups()
-	if err != nil {
-		return []MibBackup{}, err
-	}
 	latest := map[string]MibBackup{}
 	for _, b := range all {
+		if name != "" {
+			if b.Name == name {
+				out = append(out, b)
+			}
+			continue
+		}
 		if !b.Deleted {
 			continue
 		}
-		if path, err := a.resolveMibPath(b.Name); err == nil {
+		if path, err := s.path(b.Name); err == nil {
 			if _, err := os.Stat(path); err == nil {
 				continue // back in the directory, by a restore or a new file
 			}
@@ -308,12 +315,31 @@ func (a *App) MibEditorDeletedFiles() ([]MibBackup, error) {
 			latest[b.Name] = b
 		}
 	}
-	out := make([]MibBackup, 0, len(latest))
 	for _, b := range latest {
 		out = append(out, b)
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].SavedAt > out[j].SavedAt })
 	return out, nil
+}
+
+func (s ownShelf) copied(id string) (string, []byte, error) {
+	path, name, err := s.a.backupPath(id)
+	if err != nil {
+		return "", nil, err
+	}
+	raw, err := os.ReadFile(path)
+	return name, raw, err
+}
+
+// MibEditorBackups lists the copies kept of one MIB, newest first.
+func (a *App) MibEditorBackups(name string) ([]MibBackup, error) {
+	return a.shelf(library.MIBs).copies(filepath.Base(name))
+}
+
+// MibEditorDeletedFiles lists the MIBs deleted from the directory and not
+// brought back, newest first: one per name, the last copy of each.
+func (a *App) MibEditorDeletedFiles() ([]MibBackup, error) {
+	return a.shelf(library.MIBs).copies("")
 }
 
 // backupPath maps a copy's ID to its path, refusing anything that is not one.
@@ -323,16 +349,12 @@ func (a *App) backupPath(id string) (string, string, error) {
 	if base != id || m == nil {
 		return "", "", fmt.Errorf("%q is not a kept copy", id)
 	}
-	return filepath.Join(filepath.Dir(a.persistentMibDir), mibBackupDirName, base), m[1], nil
+	return filepath.Join(a.filesDir(), mibBackupDirName, base), m[1], nil
 }
 
 // MibEditorReadBackup returns a kept copy, decoded as the editor reads a MIB.
 func (a *App) MibEditorReadBackup(id string) (string, error) {
-	path, _, err := a.backupPath(id)
-	if err != nil {
-		return "", err
-	}
-	raw, err := os.ReadFile(path)
+	_, raw, err := a.shelf(library.MIBs).copied(id)
 	if err != nil {
 		return "", err
 	}
@@ -343,27 +365,28 @@ func (a *App) MibEditorReadBackup(id string) (string, error) {
 // MibEditorRestoreDeleted puts a deleted MIB back under its name, if that name
 // is free, and answers with it.
 func (a *App) MibEditorRestoreDeleted(id string) (string, error) {
-	path, name, err := a.backupPath(id)
+	s := a.shelf(library.MIBs)
+	name, raw, err := s.copied(id)
 	if err != nil {
 		return "", err
 	}
-	to, err := a.resolveMibPath(name)
+	path, err := a.resolveMibPath(name)
 	if err != nil {
 		return "", err
 	}
-	if _, err := os.Stat(to); err == nil {
+	if _, err := os.Stat(path); err == nil {
 		return "", fmt.Errorf("%s exists again; rename it first", name)
 	}
-	raw, err := os.ReadFile(path)
-	if err != nil {
+	if err := a.file(library.MIBs, &filed{name: name, body: raw}); err != nil {
 		return "", err
 	}
-	if err := os.WriteFile(to, raw, 0o644); err != nil {
-		return "", err
+	if _, own := s.(ownShelf); own {
+		// The copy has done its job; a later delete keeps a new one.
+		if path, _, err := a.backupPath(id); err == nil {
+			_ = os.Remove(path)
+		}
 	}
-	// The copy has done its job; a later delete keeps a new one.
-	_ = os.Remove(path)
-	return filepath.Base(to), nil
+	return name, nil
 }
 
 // MibEditorBundledContent is the copy of a standard MIB that ships in the

@@ -86,6 +86,12 @@ func TestAWindowDrivesTheServicesEngine(t *testing.T) {
 	if err != nil || len(page.Items) != 1 || page.Items[0].Summary != "journalled from a window" {
 		t.Fatalf("the journal = %+v, %v", page.Items, err)
 	}
+	// What is asked and answered is as long as it is.
+	long := strings.Repeat("a long one, ", 100_000)
+	c.Journal(events.Event{Category: events.CategorySystem, Kind: events.KindSystemInfo, Severity: "info", TitleKey: "events.kind.system.info", Summary: long})
+	if page, err = c.EventsQuery(events.Filter{Limit: 10}); err != nil || len(page.Items) != 2 || page.Items[0].Summary != long {
+		t.Fatalf("a long one: %d, %v", len(page.Items), err)
+	}
 	deadline := time.Now().Add(2 * time.Second)
 	for {
 		mu.Lock()

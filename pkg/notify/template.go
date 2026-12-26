@@ -8,6 +8,7 @@ import (
 	"net/url"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"time"
 	"unicode/utf8"
 
@@ -94,10 +95,13 @@ var reservedNames = map[string]bool{
 	"authpass": true, "privpass": true, "apikey": true,
 }
 
-// AppVersion is filled in once at startup. It is a package var for the same
-// reason osHostname is: importing pkg/updater here would add an edge from the
-// notification layer to the update checker for the sake of one string.
-var AppVersion = ""
+// appVersion is given by SetAppVersion: importing pkg/updater here would add an edge
+// from the notification layer to the update checker for the sake of one string.
+var appVersion atomic.Pointer[string]
+
+// SetAppVersion says which version of SnmpLens the messages are from. An engine that is
+// opened says it, while another may be sending.
+func SetAppVersion(v string) { appVersion.Store(&v) }
 
 // templateVariables is the frozen vocabulary. Like pkg/events/kinds.go, names
 // here are a compatibility promise: a template saved today must still render in
@@ -693,7 +697,10 @@ func resolveVariable(e events.Event, sinkName, name string) (string, bool) {
 		}
 		return h, true
 	case "appVersion":
-		return AppVersion, true
+		if v := appVersion.Load(); v != nil {
+			return *v, true
+		}
+		return "", true
 	case "sinkName":
 		return sinkName, true
 	case "test":

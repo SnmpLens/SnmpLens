@@ -7,6 +7,7 @@ import (
 	"gioui.org/unit"
 	"gioui.org/widget"
 
+	"SnmpLens/internal/accounts"
 	"SnmpLens/internal/app"
 	"SnmpLens/internal/native/kit"
 )
@@ -164,6 +165,7 @@ func (u *ui) bulkView(gtx C, f frame) D {
 	for _, g := range d.book.Groups {
 		groups = append(groups, g.Name)
 	}
+	names, admin := u.may(accounts.Operator), u.may(accounts.Admin)
 	rows := []layout.Widget{
 		u.paneTitle(tr.T("native.targets.chosen", "count", n), nil),
 		spaced(10, func(gtx C) D { return kit.Flow(gtx, 6, chips...) }),
@@ -174,8 +176,11 @@ func (u *ui) bulkView(gtx C, f frame) D {
 				th.Button(&p.off, kit.Secondary, tr.T("common.disable")).WithIcon("eye-off").Smaller().Off(on == 0).Layout,
 			)
 		}),
-		spaced(16, th.Label(12, c.Muted, tr.T("native.targets.onlyFilled", "count", n)).Wrapped(4).Layout),
 	}
+	if !names {
+		return u.paneLayout(gtx, &p.list, rows, nil)
+	}
+	rows = append(rows, spaced(16, th.Label(12, c.Muted, tr.T("native.targets.onlyFilled", "count", n)).Wrapped(4).Layout))
 	if len(d.book.Groups) > 1 {
 		rows = append(rows,
 			u.paneSection("tag", tr.T("native.targets.identity"), nil),
@@ -186,14 +191,17 @@ func (u *ui) bulkView(gtx C, f frame) D {
 	for _, one := range d.presets {
 		presets = append(presets, presetLabel(one))
 	}
+	if admin {
+		rows = append(rows,
+			u.paneSection("key-round", tr.T("native.targets.access"), nil),
+			u.named(tr.T("profiles.identifiers"), th.Select(&p.access, access...).Layout),
+			spaced(10, abreast(10,
+				numeric(tr.T("native.targets.port"), &p.port, app.PortLimit),
+				numeric(tr.T("native.targets.timeout"), &p.timeout, app.TimeoutLimit),
+				numeric(tr.T("native.targets.retries"), &p.retries, app.RetriesLimit),
+			)))
+	}
 	rows = append(rows,
-		u.paneSection("key-round", tr.T("native.targets.access"), nil),
-		u.named(tr.T("profiles.identifiers"), th.Select(&p.access, access...).Layout),
-		spaced(10, abreast(10,
-			numeric(tr.T("native.targets.port"), &p.port, app.PortLimit),
-			numeric(tr.T("native.targets.timeout"), &p.timeout, app.TimeoutLimit),
-			numeric(tr.T("native.targets.retries"), &p.retries, app.RetriesLimit),
-		)),
 		u.paneSection("map-pin", tr.T("native.targets.place"), nil),
 		u.placeView(&p.place, same, placeSite, placeBuilding, placeFloor, placeRoom, placeRack),
 		u.paneSection("layers", tr.T("native.targets.boards"), nil),
@@ -203,7 +211,7 @@ func (u *ui) bulkView(gtx C, f frame) D {
 	return u.paneLayout(gtx, &p.list, rows, func(gtx C) D {
 		return kit.Flow(gtx, unit.Dp(8),
 			th.Button(&p.apply, kit.Primary, tr.T("native.targets.apply", "count", n)).WithIcon("check").Smaller().Off(!some || !ok || d.binding).Layout,
-			th.Button(&p.del, kit.Danger, tr.T("native.targets.deleteCount", "count", n)).WithIcon("trash-2").Smaller().Layout,
+			u.forRole(&p.del, accounts.Admin, th.Button(&p.del, kit.Danger, tr.T("native.targets.deleteCount", "count", n)).WithIcon("trash-2").Smaller()),
 		)
 	})
 }

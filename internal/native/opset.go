@@ -42,6 +42,9 @@ func canWrite(n *mib.Node) bool {
 	return n != nil && strings.Contains(strings.ToLower(n.Access), "write")
 }
 
+// maySet says that whoever is here may write to it as well.
+func (u *ui) maySet(n *mib.Node) bool { return canWrite(n) && u.team.now.MayWrite() }
+
 // enumOption is a named value of an enumeration.
 type enumOption struct {
 	name  string
@@ -153,7 +156,7 @@ func (u *ui) askSet() {
 	if o.busy {
 		return
 	}
-	if !canWrite(o.node) {
+	if !u.maySet(o.node) {
 		u.m.tell(u.setRefusal(), kit.StateBad)
 		return
 	}
@@ -185,6 +188,9 @@ func (u *ui) askSet() {
 
 // setRefusal is why a SET is not offered.
 func (u *ui) setRefusal() message {
+	if !u.team.now.MayWrite() {
+		return message{key: "native.team.only.write"}
+	}
 	if n := u.ops.node; n != nil {
 		return message{key: "operations.setNotWritable", args: []any{"access", cmpOr(n.Access, "read-only")}}
 	}
@@ -208,7 +214,7 @@ func (u *ui) confirmUpdate(gtx C) {
 			src := u.app
 			go func() {
 				if err := src.SkipSetConfirm(); err != nil {
-					u.m.tell(message{text: err.Error()}, kit.StateBad)
+					u.failed(err)
 				}
 			}()
 		}
@@ -278,7 +284,7 @@ func (u *ui) setRows() []layout.Widget {
 	o := &u.ops
 	th, tr := u.th, u.tr
 	n := o.node
-	off := !canWrite(n)
+	off := !u.maySet(n)
 	var rows []layout.Widget
 	if off {
 		rows = append(rows, func(gtx C) D {
@@ -296,12 +302,7 @@ func (u *ui) setRows() []layout.Widget {
 		return u.inline(gtx, tr.T("operations.valueLabel"), func(gtx C) D {
 			if offSide, onSide, ok := flagOf(n); ok {
 				return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
-					layout.Rigid(func(gtx C) D {
-						if off {
-							gtx = gtx.Disabled()
-						}
-						return th.Segmented(&o.set.flag, offSide.name, onSide.name).Layout(gtx)
-					}),
+					layout.Rigid(th.Segmented(&o.set.flag, offSide.name, onSide.name).Off(off).Layout),
 					layout.Rigid(layout.Spacer{Width: 10}.Layout),
 					layout.Rigid(th.Code(13, th.C.Muted, "= "+o.set.value.Text()).Layout),
 				)

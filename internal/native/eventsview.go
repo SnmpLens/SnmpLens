@@ -13,8 +13,10 @@ import (
 	"gioui.org/widget"
 	"gioui.org/widget/material"
 
+	"SnmpLens/internal/accounts"
 	"SnmpLens/internal/native/icon"
 	"SnmpLens/internal/native/kit"
+	"SnmpLens/pkg/events"
 )
 
 // eventsPageView is EventsPanel.svelte: the title and its actions, the
@@ -93,11 +95,11 @@ func (u *ui) eventsHeader(gtx C) D {
 			})
 		}),
 		layout.Flexed(1, func(gtx C) D { return D{Size: image.Pt(gtx.Constraints.Min.X, 0)} }),
-		layout.Rigid(th.Button(&p.ackAll, kit.Tertiary, tr.T("events.ackAll")).WithIcon("check").Off(p.counts.Unacked == 0).Layout),
+		layout.Rigid(u.forRole(&p.ackAll, accounts.Operator, th.Button(&p.ackAll, kit.Tertiary, tr.T("events.ackAll")).WithIcon("check").Off(p.counts.Unacked == 0))),
 		layout.Rigid(layout.Spacer{Width: 8}.Layout),
 		layout.Rigid(th.Button(&p.export, kit.Tertiary, tr.T("common.export")).WithIcon("download").Off(len(p.items) == 0).Layout),
 		layout.Rigid(layout.Spacer{Width: 8}.Layout),
-		layout.Rigid(th.Button(&p.clearAll, kit.Danger, tr.T("events.clearAll")).Layout),
+		layout.Rigid(u.forRole(&p.clearAll, accounts.Admin, th.Button(&p.clearAll, kit.Danger, tr.T("events.clearAll")))),
 	)
 }
 
@@ -177,6 +179,9 @@ func (u *ui) eventFilters(gtx C) D {
 		})
 	}
 	sevs = append(sevs, th.Checkbox(&p.unacked, tr.T("events.unackedOnly")).Layout)
+	if u.team.now.Joined {
+		sevs = append(sevs, th.Select(&p.taken, tr.T("native.taken.any"), tr.T("native.taken.nobody"), tr.T("native.taken.me")).Wide(210).Layout)
+	}
 	return u.rows(gtx, 8,
 		th.Field(&p.search, tr.T("events.searchPlaceholder")).WithIcon("search").Layout,
 		func(gtx C) D { return kit.Flow(gtx, 6, cats...) },
@@ -198,14 +203,24 @@ func (u *ui) bulkBar(gtx C) D {
 	p := &u.events
 	th, tr := u.th, u.tr
 	c := th.C
+	parts := []layout.FlexChild{layout.Flexed(1, th.Label(13, c.Text, tr.T("events.selectedCount", "count", len(p.selected))).Layout)}
+	put := func(b kit.ButtonStyle) {
+		parts = append(parts, layout.Rigid(layout.Spacer{Width: 8}.Layout), layout.Rigid(b.Smaller().Layout))
+	}
+	if u.team.now.Joined {
+		label := tr.T("native.taken.take")
+		if u.mineAll(p.selectedIDs()) {
+			label = tr.T("native.taken.giveBack")
+		}
+		put(th.Button(&p.bulkTake, kit.Tertiary, label).WithIcon(takenIcon))
+	}
+	put(th.Button(&p.bulkAck, kit.Tertiary, tr.T("events.ack")).WithIcon("check"))
+	if u.may(accounts.Admin) {
+		put(th.Button(&p.bulkDel, kit.Danger, tr.T("common.delete")).WithIcon("trash-2"))
+	}
 	m := op.Record(gtx.Ops)
 	dims := layout.Inset{Left: 12, Right: 12, Top: 6, Bottom: 6}.Layout(gtx, func(gtx C) D {
-		return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
-			layout.Flexed(1, th.Label(13, c.Text, tr.T("events.selectedCount", "count", len(p.selected))).Layout),
-			layout.Rigid(th.Button(&p.bulkAck, kit.Tertiary, tr.T("events.ack")).WithIcon("check").Smaller().Layout),
-			layout.Rigid(layout.Spacer{Width: 8}.Layout),
-			layout.Rigid(th.Button(&p.bulkDel, kit.Danger, tr.T("common.delete")).WithIcon("trash-2").Smaller().Layout),
-		)
+		return layout.Flex{Alignment: layout.Middle}.Layout(gtx, parts...)
 	})
 	call := m.Stop()
 	r := image.Rectangle{Max: dims.Size}
@@ -231,9 +246,31 @@ func (u *ui) noEvents(gtx C) D {
 // The columns of a row, .event-row's grid: the fixed ones in dp, the rest
 // shared in these proportions.
 var eventColumns = struct {
-	sel, dot, ts, cat, button unit.Dp
-	src, oid, sum             float32
-}{26, 10, 140, 90, 26, 1, 1, 2}
+	sel, dot, ts, cat, by, button unit.Dp
+	src, oid, sum                 float32
+}{26, 10, 140, 90, 90, 26, 1, 1, 2}
+
+// takenIcon is what seeing to an event is drawn as.
+const takenIcon = "target"
+
+// takenTip says who sees to an event and since when, and what pressing the button does.
+func (u *ui) takenTip(e events.Event) string {
+	switch {
+	case e.TakenBy == "":
+		return u.tr.T("native.taken.takeTip")
+	case u.mine(e):
+		return u.tr.T("native.taken.yours", "time", eventTime(e.TakenAt))
+	}
+	return u.tr.T("native.taken.others", "name", u.anon.shownSecret(e.TakenBy), "time", eventTime(e.TakenAt))
+}
+
+// ackedTip says who acknowledged one, where several people may have.
+func (u *ui) ackedTip(e events.Event) string {
+	if e.AckedBy == "" {
+		return u.tr.T("events.acked")
+	}
+	return u.tr.T("native.taken.ackedBy", "name", u.anon.shownSecret(e.AckedBy), "time", eventTime(e.AckedAt))
+}
 
 // eventRowView is one .event-row: its severity down the left edge, faded
 // once acknowledged.
@@ -275,7 +312,12 @@ func (u *ui) eventRowView(gtx C, i int) D {
 			defer paint.PushOpacity(gtx.Ops, 0.55).Pop()
 		}
 		return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
-			fixed(eventColumns.sel, func(gtx C) D { return u.tick(gtx, &r.sel, selected) }),
+			fixed(eventColumns.sel, func(gtx C) D {
+				if !u.may(accounts.Operator) {
+					return D{} // nothing is done to several
+				}
+				return u.tick(gtx, &r.sel, selected)
+			}),
 			fixed(eventColumns.dot+8, func(gtx C) D {
 				// The dot is the text's colour at half, as .sev-dot's
 				// currentColor is: the edge carries the severity, the
@@ -308,11 +350,31 @@ func (u *ui) eventRowView(gtx C, i int) D {
 				gtx.Constraints.Min.X, gtx.Constraints.Max.X = 0, gtx.Dp(eventColumns.button)
 				return cell(gtx, func(gtx C) D { return u.askButton(gtx, &r.ask, &r.askTip) })
 			}),
-			fixed(eventColumns.button, func(gtx C) D {
+			only(u.team.now.Joined, fixed(eventColumns.by, func(gtx C) D {
+				if e.TakenBy == "" {
+					return D{}
+				}
+				col := c.TextLight
+				if u.mine(e) {
+					col = c.Accent
+				}
+				return th.Tip(&r.byTip, u.tr.T("native.taken.since", "name", u.person(e.TakenBy), "time", eventTime(e.TakenAt))).
+					Layout(gtx, th.Label(12, col, u.person(e.TakenBy)).Medium().Layout)
+			})),
+			only(u.team.now.Joined && u.may(accounts.Operator), fixed(eventColumns.button, func(gtx C) D {
+				col := c.Muted
+				if u.mine(e) {
+					col = c.Accent
+				}
+				return th.Tip(&r.takeTip, u.takenTip(e)).Layout(gtx, func(gtx C) D {
+					return u.smallIcon(gtx, &r.take, takenIcon, col)
+				})
+			})),
+			only(u.may(accounts.Admin), fixed(eventColumns.button, func(gtx C) D {
 				return th.Tip(&r.tryTip, tr.T("native.trial.fromEvent")).Layout(gtx, func(gtx C) D {
 					return u.smallIcon(gtx, &r.try, "route", c.Muted)
 				})
-			}),
+			})),
 			fixed(eventColumns.button, func(gtx C) D {
 				if e.PayloadSize == 0 {
 					return D{}
@@ -324,9 +386,12 @@ func (u *ui) eventRowView(gtx C, i int) D {
 			layout.Rigid(func(gtx C) D {
 				gtx.Constraints.Min.X, gtx.Constraints.Max.X = gtx.Dp(eventColumns.button), gtx.Dp(eventColumns.button)
 				if e.Acked {
-					return th.Tip(&r.ackTip, tr.T("events.acked")).Layout(gtx, func(gtx C) D {
+					return th.Tip(&r.ackTip, u.ackedTip(e)).Layout(gtx, func(gtx C) D {
 						return layout.UniformInset(3).Layout(gtx, func(gtx C) D { return icon.Layout(gtx, "check", 12, c.Good) })
 					})
+				}
+				if !u.may(accounts.Operator) {
+					return D{Size: image.Pt(gtx.Constraints.Min.X, 0)}
 				}
 				return th.Tip(&r.ackTip, tr.T("events.ack")).Layout(gtx, func(gtx C) D {
 					return u.smallIcon(gtx, &r.ack, "check", c.Muted)
@@ -348,6 +413,14 @@ func (u *ui) eventRowView(gtx C, i int) D {
 	return dims
 }
 
+// only is a column a row has when on, and none otherwise.
+func only(on bool, column layout.FlexChild) layout.FlexChild {
+	if on {
+		return column
+	}
+	return layout.Rigid(func(gtx C) D { return D{} })
+}
+
 // tick is .sel: a box ticked when the row is selected.
 func (u *ui) tick(gtx C, click *widget.Clickable, on bool) D {
 	c := u.th.C
@@ -365,6 +438,9 @@ func (u *ui) tick(gtx C, click *widget.Clickable, on bool) D {
 		return D{Size: image.Pt(s, s)}
 	})
 }
+
+// smallIconSize is how wide a smallIcon is, for the room left where there is none.
+const smallIconSize = 19
 
 // smallIcon is .btn-copy-small: an icon that is a button.
 func (u *ui) smallIcon(gtx C, click *widget.Clickable, name string, col color.NRGBA) D {

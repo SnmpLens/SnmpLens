@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io/fs"
 	"slices"
 	"strings"
 	"sync"
@@ -215,6 +216,11 @@ func (l *Lifecycle) MapPicture(name string) ([]byte, error) {
 		return nil, err
 	}
 	data, err := readBounded(path)
+	if errors.Is(err, fs.ErrNotExist) && l.a.teamFiles != nil {
+		// Whoever is held to some groups has the pictures of what they see alone, and
+		// beginning to see a map changes no file, which is when a copy looks.
+		l.a.teamFiles.wake()
+	}
 	if err != nil {
 		return nil, err
 	}

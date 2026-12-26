@@ -163,6 +163,12 @@ func (u *ui) asideFrame(gtx C) {
 	u.dress()
 	defer u.th.Root(gtx).Pop()
 	u.takeMessages(gtx)
+	u.teamRead()
+	u.watchIdle(gtx)
+	if u.team.covered() {
+		u.asideLocked(gtx)
+		return
+	}
 	u.network.ensure()
 	u.keepMaps(gtx)
 
@@ -195,6 +201,20 @@ func (u *ui) asideFrame(gtx C) {
 		a.title = t
 		a.ask(func(w asideGio) { w.Option(gioapp.Title(t)) })
 	}
+}
+
+// asideLocked is the map's window while nobody has said who they are, which they do in the
+// other one.
+func (u *ui) asideLocked(gtx C) {
+	th := u.th
+	paint.FillShape(gtx.Ops, th.C.Bg, clip.Rect{Max: gtx.Constraints.Max}.Op())
+	layout.Center.Layout(gtx, func(gtx C) D {
+		gtx.Constraints.Max.X = min(gtx.Constraints.Max.X-gtx.Dp(32), gtx.Dp(420))
+		return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
+			layout.Rigid(func(gtx C) D { return icon.Layout(gtx, "key-round", 18, th.C.Muted) }),
+			layout.Rigid(layout.Spacer{Width: 10}.Layout),
+			layout.Rigid(th.Label(14, th.C.TextLight, u.tr.T("native.map.window.locked")).Wrapped(4).Layout))
+	})
 }
 
 func (u *ui) asideUpdate(gtx C) {

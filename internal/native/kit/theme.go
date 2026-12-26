@@ -202,6 +202,7 @@ type Theme struct {
 	pressAt   image.Point
 	pointerAt image.Point
 	root      int
+	used      *use
 }
 
 // Root is the window's first layout, under everything else: it gives the
@@ -212,12 +213,13 @@ type Theme struct {
 func (th *Theme) Root(gtx C) clip.Stack {
 	th.window = gtx.Constraints.Max
 	for {
-		ev, ok := gtx.Event(pointer.Filter{Target: &th.root, Kinds: pointer.Press | pointer.Move | pointer.Enter})
+		ev, ok := gtx.Event(pointer.Filter{Target: &th.root, Kinds: pointer.Press | pointer.Move | pointer.Enter | pointer.Drag})
 		if !ok {
 			break
 		}
 		if e, ok := ev.(pointer.Event); ok {
 			th.pointerAt = e.Position.Round()
+			th.Use(gtx.Now)
 			if e.Kind == pointer.Press {
 				th.pressAt = th.pointerAt
 			}
@@ -240,10 +242,14 @@ func NewTheme() *Theme {
 
 // Twin is a theme for a second window, whose text is shaped by the first one's shaper:
 // the two are never laid out at once, and the shapes kept are the same.
-func (th *Theme) Twin() *Theme { return newTheme(th.Shaper, th.stacks) }
+func (th *Theme) Twin() *Theme {
+	twin := newTheme(th.Shaper, th.stacks)
+	twin.used = th.used
+	return twin
+}
 
 func newTheme(shaper *text.Shaper, s map[font.Typeface]stack) *Theme {
-	th := &Theme{Shaper: shaper, stacks: s, TextSize: 14}
+	th := &Theme{Shaper: shaper, stacks: s, TextSize: 14, used: &use{}}
 	th.mat = material.NewTheme()
 	th.mat.Shaper = th.Shaper
 	th.mat.Face = Typeface

@@ -48,6 +48,9 @@ type credentialSlot struct {
 	set func(string)
 }
 
+// kind is which of the three a slot is for: community, authPass or privPass.
+func (s credentialSlot) kind() string { return s.key[strings.LastIndexByte(s.key, '.')+1:] }
+
 // credentialSlots is fields(): the default identifiers' three, then each
 // override's and each profile's, only those it has.
 func credentialSlots(settings map[string]any) []credentialSlot {
@@ -242,9 +245,9 @@ func (a *App) applyRendererBackup(state json.RawMessage, secrets map[string]stri
 	}
 	raw, err := json.Marshal(settings)
 	if err == nil {
-		settingsMu.Lock()
+		a.settingsMu.Lock()
 		err = a.StateSave("settings", string(raw))
-		settingsMu.Unlock()
+		a.settingsMu.Unlock()
 	}
 	if err != nil {
 		failed = append(failed, err.Error())

@@ -342,7 +342,7 @@ func (u *ui) cutUpdate(gtx C) {
 		}
 		go func() {
 			if err := src.DeleteHistoryEntry(id); err != nil {
-				u.m.tell(message{text: err.Error()}, kit.StateBad)
+				u.failed(err)
 			}
 			u.loadRecent()
 		}()

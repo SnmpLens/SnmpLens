@@ -236,8 +236,10 @@ func (u *ui) readMibs() {
 		folders, err := src.MibFolders()
 		system := src.ListSystemMibDirectories()
 		keep(func() { f.folders, f.system = folders, system })
-		if err != nil {
-			u.m.tell(message{text: err.Error()}, kit.StateBad)
+		own, ownErr := src.MibsOfThisComputer()
+		keep(func() { u.shared.own = own })
+		if err = cmpErr(err, ownErr); err != nil {
+			u.failed(err)
 		}
 		u.readSources(gen)
 		statuses := src.MibFileStatuses()
@@ -284,7 +286,7 @@ func (u *ui) refolder(change func() error) {
 			}
 		})
 		if err = cmpErr(err, ferr); err != nil {
-			u.m.tell(message{text: err.Error()}, kit.StateBad)
+			u.failed(err)
 		}
 	}()
 }
@@ -308,13 +310,19 @@ func (u *ui) reloadMibs(done func()) {
 		loaded, _ := countLoads(resp.Diagnostics)
 		u.m.post(func() {
 			u.mib.loading = false
-			u.mib.load(resp)
+			u.mibsLoaded(resp)
 			if done != nil {
 				done()
 			}
 		})
 		u.m.setMibs(loaded)
 	}()
+}
+
+// mibsLoaded shows other MIBs: their tree, and the names they give.
+func (u *ui) mibsLoaded(resp mib.MibLoadResponse) {
+	u.mib.load(resp)
+	u.names.forget()
 }
 
 func (u *ui) updateMibs(gtx C) {
@@ -335,6 +343,7 @@ func (u *ui) updateMibs(gtx C) {
 		}
 		return c
 	}
+	u.updateTeamMibs(gtx)
 	if f.library.Clicked(gtx) {
 		u.settings.open = false
 		u.openInLibrary("", "", "", nil)
@@ -351,7 +360,7 @@ func (u *ui) updateMibs(gtx C) {
 		if c.open.Clicked(gtx) {
 			go func() {
 				if err := src.OpenFolder(path); err != nil {
-					u.m.tell(message{text: err.Error()}, kit.StateBad)
+					u.failed(err)
 				}
 			}()
 		}
@@ -391,7 +400,7 @@ func (u *ui) updateMibs(gtx C) {
 		go func() {
 			path, err := files.OpenDirectory(app.FileDialog{Title: "Select MIB Directory"})
 			if err != nil {
-				u.m.tell(message{text: err.Error()}, kit.StateBad)
+				u.failed(err)
 				return
 			}
 			if path = strings.TrimSpace(path); path != "" {
@@ -433,7 +442,7 @@ func (u *ui) updateMibs(gtx C) {
 			// load reads them as they are now, and so does what is shown.
 			folders, err := src.MibFolders()
 			if err != nil {
-				u.m.tell(message{text: err.Error()}, kit.StateBad)
+				u.failed(err)
 			}
 			u.m.post(func() {
 				if err == nil && f.gen == gen {
@@ -466,7 +475,7 @@ func (u *ui) updateSources(gtx C) {
 	prefsTo := func(p app.MibSourcePrefs) {
 		s.prefs = p
 		if err := src.SetMibSources(p); err != nil {
-			u.m.tell(message{text: err.Error()}, kit.StateBad)
+			u.failed(err)
 		}
 	}
 	for _, r := range rows {
@@ -582,6 +591,9 @@ func (u *ui) mibsSection(gtx C) D {
 		}),
 		gap,
 		layout.Rigid(func(gtx C) D {
+			if u.team.now.Joined {
+				return th.Section(gtx, tr.T("native.files.title"), "server", u.teamMibsView)
+			}
 			return th.Section(gtx, tr.T("settings.mibs.directoriesTitle"), "folder", u.mibFoldersView)
 		}),
 		gap,
@@ -630,7 +642,7 @@ func (u *ui) mibFoldersView(gtx C) D {
 		return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
 			layout.Flexed(1, u.sub(tr.T("mibImport.hint"))),
 			layout.Rigid(layout.Spacer{Width: 12}.Layout),
-			layout.Rigid(u.importButton(&u.imp.settings, kit.Secondary).Layout),
+			layout.Rigid(u.importButton(&u.imp.settings, kit.Secondary)),
 		)
 	}}
 	for _, d := range f.folders {
@@ -671,15 +683,21 @@ func (u *ui) mibFoldersView(gtx C) D {
 			})
 		}
 	}
+	return u.rows(gtx, 12, append(rows, u.reloadRows()...)...)
+}
+
+// reloadRows are Reload and what it is for.
+func (u *ui) reloadRows() []layout.Widget {
+	f := &u.settings.mibs
+	th, tr := u.th, u.tr
 	label, glyph := tr.T("settings.mibs.reloadAll"), "refresh-cw"
 	if f.loading {
 		label, glyph = tr.T("settings.mibs.reloadingAll"), "loader-circle"
 	}
-	rows = append(rows, func(gtx C) D {
+	return []layout.Widget{func(gtx C) D {
 		gtx.Constraints.Min.X = gtx.Constraints.Max.X
 		return th.Button(&f.reload, kit.Primary, label).WithIcon(glyph).Off(f.loading).Layout(gtx)
-	}, u.sub(tr.T("settings.mibs.reloadHint")))
-	return u.rows(gtx, 12, rows...)
+	}, u.sub(tr.T("settings.mibs.reloadHint"))}
 }
 
 // folderCard is .mib-path-item: the folder's badge and path, Open, Remove
@@ -694,7 +712,10 @@ func (u *ui) folderCard(d app.MibFolder) layout.Widget {
 			return D{}
 		}
 		badge, state := tr.T("settings.mibs.custom"), kit.StateValue
-		if d.Default {
+		switch {
+		case u.team.now.Joined:
+			badge, state = tr.T("native.files.badge"), kit.StateGood
+		case d.Default:
 			badge, state = tr.T("settings.mibs.default"), kit.StateGood
 		}
 		head := []layout.FlexChild{
@@ -712,11 +733,14 @@ func (u *ui) folderCard(d app.MibFolder) layout.Widget {
 			func(gtx C) D {
 				return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
 					layout.Flexed(1, th.Label(12, c.Muted, tr.T("settings.mibs.mibsDetected", "count", d.Files)).Layout),
-					layout.Rigid(th.Button(&cl.on, kit.Tertiary, tr.T("common.enableAll")).Smaller().Layout),
+					layout.Rigid(u.forMibs(&cl.on, th.Button(&cl.on, kit.Tertiary, tr.T("common.enableAll")).Smaller())),
 					layout.Rigid(layout.Spacer{Width: 6}.Layout),
-					layout.Rigid(th.Button(&cl.off, kit.Tertiary, tr.T("common.disableAll")).Smaller().Layout),
+					layout.Rigid(u.forMibs(&cl.off, th.Button(&cl.off, kit.Tertiary, tr.T("common.disableAll")).Smaller())),
 				)
 			},
+		}
+		if u.team.now.Joined {
+			rows = append(rows, u.copyState)
 		}
 		if d.Partial {
 			rows = append(rows, u.note(tr.T("settings.mibs.partial"), true))

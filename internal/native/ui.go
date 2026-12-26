@@ -7,6 +7,7 @@ import (
 	"maps"
 	"strconv"
 	"sync"
+	"sync/atomic"
 
 	gioapp "gioui.org/app"
 	"gioui.org/font"
@@ -54,6 +55,13 @@ type names struct {
 func (n *names) ready(name func([]string) map[string]mib.OidName) {
 	n.mu.Lock()
 	n.name, n.loaded, n.cache = name, true, map[string]mib.OidName{}
+	n.mu.Unlock()
+}
+
+// forget has every name asked again: the MIBs loaded are others.
+func (n *names) forget() {
+	n.mu.Lock()
+	n.cache = map[string]mib.OidName{}
 	n.mu.Unlock()
 }
 
@@ -110,11 +118,17 @@ type ui struct {
 	// view is the window's handle, for the dialogs modal to it.
 	view gioapp.ViewEvent
 	th   *kit.Theme
+	// shut says that this window may not work, since the account has another: it says why
+	// in the place of everything else.
+	shut bool
 	// welcome is said the first time this window is the one SnmpLens opens.
 	welcome welcome
 	instead instead
 	// browse opens a web address in the person's browser; a test records it.
 	browse func(url string)
+	// raise brings this window back in front of the browser, where a program may; nil where
+	// there is none to raise.
+	raise func()
 	// debug is the SNMP debug panel under the pages.
 	debug debugPanel
 	// layoutDoc keeps the sizes dragged in this window (layoutdoc.go).
@@ -124,8 +138,15 @@ type ui struct {
 	// heard, when set, is given each message as the window shows it: what a
 	// test reads, since the frame is what takes them.
 	heard func(string)
-	// tr is the language the window speaks.
-	tr *i18n.Catalog
+	// tr is the language the window speaks, and spoken the same for what is said by
+	// another goroutine than the window's.
+	tr     *i18n.Catalog
+	spoken atomic.Pointer[i18n.Catalog]
+	// team is the server this window works on, when it works on one (team.go), and
+	// shared the files it has of it (teamfiles.go).
+	team   teamUI
+	sure   sureForm
+	shared sharedUI
 	// deco is the title bar's buttons while the window draws its own, nil
 	// while the system draws one.
 	deco    *widget.Decorations
@@ -183,8 +204,15 @@ func newUI(m *model, n *names, version string, tr *i18n.Catalog, src windowSourc
 	// The webview's first tab.
 	u.tab.Selected = indexOf(tabOperations)
 	u.dress()
-	m.desk.setTranslator(tr)
+	u.speaks(tr)
 	return u
+}
+
+// speaks has the window say everything in a language.
+func (u *ui) speaks(tr *i18n.Catalog) {
+	u.tr = tr
+	u.spoken.Store(tr)
+	u.m.desk.setTranslator(tr)
 }
 
 // dress takes the colours of the theme the window is to be drawn in, at the
@@ -215,6 +243,8 @@ type frame struct {
 	running map[string]bool
 	overrun map[string]monitor.Overrun
 	all     map[string]map[string][]point
+	// waits are the sessions whose stored readings are being read.
+	waits map[string]bool
 }
 
 func (u *ui) snapshot() frame {
@@ -250,6 +280,19 @@ func (u *ui) snapshot() frame {
 			f.series[s.ID] = maps.Clone(u.m.series[s.ID])
 		}
 		d.over(&f)
+	}
+	if tabs[u.tab.Selected].id == tabDashboard {
+		for _, s := range f.board.sessions {
+			if !isNewBoard(s.ID) {
+				u.m.wantLocked(s.ID)
+			}
+		}
+	}
+	f.waits = map[string]bool{}
+	for id, c := range u.m.stored {
+		if c == curvesAsked {
+			f.waits[id] = true
+		}
 	}
 	return f
 }

@@ -2,9 +2,8 @@
 // webview: `SnmpLens ui`. It runs the very application the webview window runs
 // (internal/app) in the same process, and is its Desktop.
 //
-// It draws the Dashboard and nothing else yet; the pages come over one at a
-// time, in the order design/native-ui.md gives, and the webview stays the
-// default window until they have all come.
+// design/native-ui.md says how it came to be, and why the webview window is still
+// beside it.
 package native
 
 import (
@@ -52,6 +51,7 @@ func Run(opts app.Options, locales fs.FS) error {
 	}
 
 	m := newModel(ws.invalidate)
+	m.teamOf = life.Team
 	m.desk.out = systemNotifier(opts.TrayPNG)
 	m.setTheme(life.Theme())
 	tr, err := i18n.Load(locales, i18n.Choose(life.Locale(), i18n.System()))
@@ -60,8 +60,12 @@ func Run(opts app.Options, locales fs.FS) error {
 		return err
 	}
 	n := &names{}
-	u := newUI(m, n, updater.Version, tr, appOf{a, life}, locales)
+	src := appOf{a, life}
+	u := newUI(m, n, updater.Version, tr, src, locales)
+	u.mib.loading = true // until those the person switched on have been, below
+	life.TeamWords(u.refusal)
 	if runtime.GOOS != "js" { // a page has one canvas
+		u.raise = func() { go ws.show() }
 		u.aside.begin = func(title string) { ws.openAside(u, title) }
 		u.aside.raise = func() { go ws.show() } // never while a frame is laid out: the other window waits for it
 		u.aside.wake = ws.invalidate
@@ -71,6 +75,7 @@ func Run(opts app.Options, locales fs.FS) error {
 	if err != nil {
 		// The window opens all the same, to say so: started from a menu,
 		// there is no terminal to read a message in.
+		u.shut = true
 		if errors.Is(err, app.ErrOtherWindow) {
 			m.setStatus(message{key: "native.otherWindow"})
 		} else {
@@ -90,45 +95,39 @@ func Run(opts app.Options, locales fs.FS) error {
 		life.Start(ctx, desktop{ws: ws, m: m})
 		// The tray speaks the window's language, as the webview tells it.
 		a.TraySetLabels(tr.T("tray.show"), tr.T("tray.quit"))
-		m.setSource(a)
 		m.desk.setDetails(func(oid string) string {
 			// oidLabel: the vendor the registry gives, or the name a MIB does.
 			d := a.GetOidDetails(oid)
 			return cmpOr(d.Vendor, d.Name)
 		})
-		go m.watchHead(appOf{a, life}, ctx.Done())
-		chosen := life.Settings()
-		m.post(func() { u.ops.autoGet.Value, u.ops.autoFill.Value = chosen.AutoGet, chosen.AutoFillSet })
 		// A release newer than this copy is looked for at start when the
 		// settings ask for it, as the webview looks.
 		if life.GeneralSettings().AutoCheckUpdates {
 			u.checkForUpdate()
 		}
-		// The favourites are the webview's document: the two windows keep
-		// one list.
+		// What is this computer's is there whatever becomes of a server, and Go
+		// judges the MIBs with the rules muted here.
 		if docs, err := a.StateLoad(); err != nil {
 			log.Printf("native: reading the interface's documents: %v", err)
 		} else {
-			u.adoptDocuments(docs)
+			u.adoptOwn(docs)
 		}
-		u.loadRecent()
-		// The first time this window is the one SnmpLens opens, it says what
-		// it is and where the classic one is.
-		if why := windowpref.Instead(life.Instead()); why != "" {
-			ready := a.InterfaceGet().Ready
-			m.post(func() { u.openInstead(why, ready) })
-		} else if !life.Welcomed() {
-			webview := a.InterfaceGet().Webview
-			m.post(func() { u.welcome.open, u.welcome.webview = true, webview })
+		go func() {
+			// The MIBs the person switched on, from the folders they added, as the
+			// webview loads them: the names this window shows are that window's.
+			resp := life.LoadMibs()
+			loaded, _ := countLoads(resp.Diagnostics)
+			m.post(func() {
+				u.mib.loading = false
+				u.mibsLoaded(resp)
+			})
+			m.setMibs(loaded)
+			n.ready(life.NameOIDs)
+			ws.invalidate()
+		}()
+		if m.awaitServer(ctx) {
+			u.begin(src, ctx.Done())
 		}
-		// The MIBs the person switched on, from the folders they added, as the
-		// webview loads them: the names this window shows are that window's.
-		resp := life.LoadMibs()
-		loaded, _ := countLoads(resp.Diagnostics)
-		m.post(func() { u.mib.load(resp) })
-		m.setMibs(loaded)
-		n.ready(life.NameOIDs)
-		ws.invalidate()
 	}()
 
 	go func() {
@@ -147,29 +146,69 @@ func Run(opts app.Options, locales fs.FS) error {
 	return nil
 }
 
-// adoptDocuments takes what the window keeps of the interface's documents:
-// the favourites, which way round a table is drawn, the saved queries, the
-// Monitor's view, the machines to wake and the network maps. Read at start, and again after a restore.
+// begin reads what the window draws once it can be read: at once when it works on its
+// own, and when its server is there otherwise.
+func (u *ui) begin(src appOf, stop <-chan struct{}) {
+	m := u.m
+	go m.watchHead(src, stop)
+	chosen := src.Settings()
+	m.post(func() { u.ops.autoGet.Value, u.ops.autoFill.Value = chosen.AutoGet, chosen.AutoFillSet })
+	if docs, err := src.StateLoad(); err != nil {
+		log.Printf("native: reading the interface's documents: %v", err)
+	} else {
+		u.adoptShared(docs)
+	}
+	u.loadRecent()
+	// The first time this window is the one SnmpLens opens, it says what
+	// it is and where the classic one is.
+	if why := windowpref.Instead(src.Instead()); why != "" {
+		ready := src.InterfaceGet().Ready
+		m.post(func() { u.openInstead(why, ready) })
+	} else if !src.Welcomed() {
+		webview := src.InterfaceGet().Webview
+		m.post(func() { u.welcome.open, u.welcome.webview = true, webview })
+	}
+	m.post(func() { u.team.begun = true })
+	m.setSource(src)
+}
+
+// adoptDocuments takes what the window keeps of the interface's documents, read again
+// after a restore.
 func (u *ui) adoptDocuments(docs map[string]string) {
+	u.adoptOwn(docs)
+	u.adoptShared(docs)
+}
+
+// adoptOwn takes those that are this computer's, whether or not the window works on a
+// server: the favourites, which way round a table is drawn, the saved queries and the
+// machines to wake.
+func (u *ui) adoptOwn(docs map[string]string) {
 	favs := readFavourites(docs[favouritesKey])
 	transposed := docs[tableTransposedKey] == "true"
 	queries := readQueries(docs[queriesKey])
-	monitorDoc := readMonitorDoc(docs[monitorViewKey])
 	editor, sources := docs[mibViewKey] == "editor", docs[librarySourcesKey] == "true"
 	sizes := readNativeLayout(docs[nativeLayoutKey])
 	machines := readWakeMachines(docs[wakeKey])
-	netmaps, seen := readNetMaps(docs[mapsKey]), readMapSeen(docs[mapSeenKey])
 	// Go judges every verdict with the muted rules, so it has them first.
 	u.adoptMutedRules(docs[mutedRulesKey])
 	u.m.post(func() {
 		u.adoptLayout(sizes)
 		u.network.tools.wake.list = machines
 		u.network.tools.wake.version++
-		u.network.topo.adopt(netmaps, seen)
-		u.monitor.adopt(monitorDoc)
 		u.lib.editor, u.lib.sourcesOn = editor, sources
 		u.mib.favs, u.ops.transposed = favs, transposed
 		u.ops.queries.list, u.ops.queries.rows = queries, make([]queryRow, len(queries))
+	})
+}
+
+// adoptShared takes the network maps, which a team has together, and the Monitor's view
+// of the sessions there are.
+func (u *ui) adoptShared(docs map[string]string) {
+	monitorDoc := readMonitorDoc(docs[monitorViewKey])
+	netmaps, seen := readNetMaps(docs[mapsKey]), readMapSeen(docs[mapSeenKey])
+	u.m.post(func() {
+		u.network.topo.adopt(netmaps, seen, docs[mapsKey])
+		u.monitor.adopt(monitorDoc)
 	})
 }
 
@@ -186,7 +225,7 @@ type appOf struct {
 type windowSource interface {
 	SetSnmpVersion(string) error
 	GeneralSettings() app.GeneralSettings
-	SaveGeneralSettings(app.GeneralSettings) error
+	SaveGeneralSettings(was, is app.GeneralSettings) error
 	MonitorCleanup(daysToKeep int) (int64, error)
 	updateSource
 	// StateSave writes one of the interface's documents: the favourites.
@@ -215,6 +254,8 @@ type windowSource interface {
 	notifySettingsSource
 	ruleTesterSource
 	backupSettingsSource
+	teamSource
+	sharedSource
 	simulatorSource
 	librarySource
 	finderSource

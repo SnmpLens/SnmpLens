@@ -2,17 +2,19 @@ package demo
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"net"
 	"os"
 	"path/filepath"
-	"runtime"
 	"strconv"
 	"sync"
 	"testing"
 	"time"
 
+	"SnmpLens/internal/accounts"
 	"SnmpLens/internal/app"
+	"SnmpLens/internal/server"
 	"SnmpLens/pkg/events"
 	"SnmpLens/pkg/simulator/simtest"
 	"SnmpLens/pkg/topology"
@@ -32,28 +34,90 @@ func (desk) Hide()                                        {}
 func (desk) Quit()                                        {}
 func (desk) PreferDark(bool)                              {}
 
+// files are what comes with SnmpLens.
+var files = os.DirFS("../..")
+
+// anywhere is where this machine's loopback has room for the devices.
+func anywhere(t *testing.T) (addrs []string, port, traps int) {
+	t.Helper()
+	if testing.Short() {
+		t.Skip("starts the application and eight devices")
+	}
+	addrs = make([]string, len(devices))
+	for i := range addrs {
+		addrs[i] = simtest.OwnAddress(t, 40+i)
+	}
+	return addrs, simtest.FreePort(t, addrs[0]), simtest.FreePort(t, "127.0.0.1")
+}
+
+// A server that is tried is filled the same way, though it has no folder of presets.
+func TestAServerIsFilledToo(t *testing.T) {
+	addrs, port, traps := anywhere(t)
+	p := server.Place{Dir: t.TempDir()}
+	db, err := p.Open(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	book, err := accounts.Open(db)
+	if err == nil {
+		err = book.Add("alice", "correct horse battery", accounts.Rights{Role: accounts.Admin})
+	}
+	if err := errors.Join(err, db.Close()); err != nil {
+		t.Fatal(err)
+	}
+	s, err := server.Start(server.Options{Place: p, Listen: "127.0.0.1:0", App: app.Options{MIBs: files, Presets: files},
+		Started: func(a *app.App, l *app.Lifecycle) {
+			was := l.GeneralSettings()
+			g := was
+			// It listens already, as a server does from its start where the system lets it
+			// have its port, and must go to the port of the bench.
+			g.TrapPort = simtest.FreePort(t, "127.0.0.1")
+			err := l.SaveGeneralSettings(was, g)
+			if !l.TrapListenerRunning() {
+				_, listens := l.ListenForTraps()
+				err = errors.Join(err, listens)
+			}
+			if err != nil {
+				t.Error(err)
+			}
+			was = g
+			g.Port, g.TrapPort = port, traps
+			if err := errors.Join(l.SaveGeneralSettings(was, g), Make(a, l, Bench{At: func(i int) (string, int) { return addrs[i], port }, Traps: traps})); err != nil {
+				t.Error(err)
+			}
+			if list, err := a.MonitorLoadSessions(); err != nil || len(list) != len(presets)+1 {
+				t.Errorf("%d session(s), %v", len(list), err)
+			}
+			for tries := 0; ; tries++ {
+				c, err := net.ListenPacket("udp", fmt.Sprintf(":%d", traps))
+				if err != nil {
+					break
+				}
+				c.Close()
+				if tries == 100 {
+					t.Errorf("nothing listens on port %d", traps)
+					break
+				}
+				time.Sleep(50 * time.Millisecond)
+			}
+		}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	s.Stop()
+}
+
 // The bench the browser demo opens on is made whole by the application's own
 // methods: every device started and a target, the cables mapped as one
 // network, the presets bound, the server watched, the history begun. The
 // browser's network is in memory; here it is this machine's loopback.
 func TestTheBenchIsMadeWhole(t *testing.T) {
-	if testing.Short() {
-		t.Skip("starts the application and eight devices")
-	}
-	addrs := make([]string, len(devices))
-	for i := range addrs {
-		addrs[i] = simtest.OwnAddress(t, 40+i)
-	}
-	port := simtest.FreePort(t, addrs[0])
-	traps := simtest.FreePort(t, "127.0.0.1")
-
+	addrs, port, traps := anywhere(t)
 	home := t.TempDir()
 	t.Setenv("HOME", home)
 	t.Setenv("XDG_CONFIG_HOME", filepath.Join(home, ".config"))
 	t.Setenv("AppData", filepath.Join(home, "AppData"))
-	_, file, _, _ := runtime.Caller(0)
-	root := filepath.Join(filepath.Dir(file), "..", "..")
-	a, l := app.New(app.Options{MIBs: os.DirFS(root), Presets: os.DirFS(root), Window: "native"})
+	a, l := app.New(app.Options{MIBs: files, Presets: files, Window: "native"})
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	l.Start(ctx, desk{})
@@ -62,9 +126,10 @@ func TestTheBenchIsMadeWhole(t *testing.T) {
 
 	// The neighbours a walk reaches are asked on the default port, as a
 	// network's are on 161, which this machine keeps for root.
-	g := l.GeneralSettings()
+	was := l.GeneralSettings()
+	g := was
 	g.Port = port
-	if err := l.SaveGeneralSettings(g); err != nil {
+	if err := l.SaveGeneralSettings(was, g); err != nil {
 		t.Fatal(err)
 	}
 	bench := Bench{At: func(i int) (string, int) { return addrs[i], port }, Traps: traps}
@@ -138,7 +203,7 @@ func TestTheBenchIsMadeWhole(t *testing.T) {
 	// over it: the bench comes back up as a desktop's does at its next start,
 	// with nothing made again.
 	stop()
-	a, l = app.New(app.Options{MIBs: os.DirFS(root), Presets: os.DirFS(root), Window: "native"})
+	a, l = app.New(app.Options{MIBs: files, Presets: files, Window: "native"})
 	l.Start(ctx, desk{})
 	defer l.Stop()
 	running = 0

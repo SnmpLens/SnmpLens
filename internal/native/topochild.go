@@ -9,6 +9,7 @@ import (
 	"gioui.org/layout"
 	"gioui.org/widget"
 
+	"SnmpLens/internal/accounts"
 	"SnmpLens/internal/native/icon"
 	"SnmpLens/internal/native/kit"
 	"SnmpLens/pkg/layers"
@@ -523,7 +524,8 @@ func (u *ui) childUpdate(gtx C) {
 // backKey is what goes back, as it does in a browser.
 var backKey = key.Filter{Name: key.NameLeftArrow, Required: key.ModAlt}
 
-// partEntry offers the map of a part in a menu: to make it, or to go to it.
+// partEntry offers the map of a part in a menu: to make it, for whoever draws the
+// maps, or to go to it.
 func (u *ui) partEntry(kind, id string) {
 	p := &u.network.topo
 	if p.deep() {
@@ -532,16 +534,20 @@ func (u *ui) partEntry(kind, id string) {
 	label := u.tr.T("native.map.ownMake")
 	if p.ownMap(p.partFor(kind, id)) != nil {
 		label = u.tr.T("native.map.ownOpen")
+	} else if !u.may(accounts.Operator) {
+		return
 	}
 	p.menu.add("arrow-right-to-line", label, func(gtx C) { u.openPart(p.partFor(kind, id)) })
 }
 
-// ownButton is the same beside the map, for a group.
+// ownButton is the same beside the map, for a group, nil when it is not offered.
 func (u *ui) ownButton(group string) layout.Widget {
 	p := &u.network.topo
 	label := u.tr.T("native.map.ownMake")
 	if p.ownMap(p.partFor(partGroup, group)) != nil {
 		label = u.tr.T("native.map.ownOpen")
+	} else if !u.may(accounts.Operator) {
+		return nil
 	}
 	return u.th.Button(&p.toOwn, kit.Tertiary, label).WithIcon("arrow-right-to-line").Off(p.deep()).Smaller().Layout
 }

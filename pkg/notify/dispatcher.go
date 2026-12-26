@@ -53,9 +53,10 @@ type talker interface {
 // where it came from. The delivery leaves the outbox.
 var ErrNothingToSend = errors.New("nothing to send")
 
-// SinkResolver returns a live sink for an id, or false when the sink no longer
-// exists or is disabled.
-type SinkResolver func(sinkID string) (Sink, bool)
+// SinkResolver returns a live sink for an id, none when the sink no longer exists
+// or is disabled. An error is one of looking it up: what was to be sent is tried
+// again, as when the destination does not answer.
+type SinkResolver func(sinkID string) (Sink, error)
 
 // StopGrace is how long Stop waits for a delivery already on the wire.
 //
@@ -401,8 +402,11 @@ func (d *Dispatcher) stopping() bool {
 // and the window with it, because one destination's formatting or TLS handling
 // hit a nil. A bug in a sink must cost that delivery and nothing more.
 func (d *Dispatcher) send(q Queued) (err error) {
-	sink, ok := d.Resolve(q.SinkID)
-	if !ok {
+	sink, err := d.Resolve(q.SinkID)
+	if err != nil {
+		return errSinkUnread{err}
+	}
+	if sink == nil {
 		// The sink was deleted or disabled after the event was queued.
 		// Dead-letter it rather than retrying forever against nothing.
 		return errSinkMissing{q.SinkID}
@@ -427,6 +431,15 @@ type errSinkMissing struct{ id string }
 func (e errSinkMissing) Error() string {
 	return "sink " + e.id + " no longer exists or is disabled"
 }
+
+// errSinkUnread is a destination, or its credential, that could not be read.
+type errSinkUnread struct{ error }
+
+func (e errSinkUnread) Unwrap() error { return e.error }
+
+// Permanent: whatever its words are, it is about this computer and not about the
+// message.
+func (errSinkUnread) Permanent() bool { return false }
 
 // Permanent: it is not coming back, and the delivery is kept as lost.
 func (errSinkMissing) Permanent() bool { return true }

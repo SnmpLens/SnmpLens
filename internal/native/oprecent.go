@@ -28,6 +28,7 @@ const recentCount = 5
 // recentRow is one entry of the history as the list shows it.
 type recentRow struct {
 	id, op, oid, when, value string
+	by                       string // who ran it, on a server
 	// found is how many varbinds a walk or a GETBULK found, "" for none.
 	found    string
 	ok       bool
@@ -50,7 +51,7 @@ type recentHistory struct {
 func recentRows(entries []map[string]any) []*recentRow {
 	rows := make([]*recentRow, 0, len(entries))
 	for _, e := range entries {
-		r := &recentRow{id: rawOr(e["id"]), op: rawOr(e["operation"]), oid: rawOr(e["oid"]), ok: e["success"] == true}
+		r := &recentRow{id: rawOr(e["id"]), op: rawOr(e["operation"]), oid: rawOr(e["oid"]), ok: e["success"] == true, by: rawOr(e["by"])}
 		if ts, err := time.Parse(time.RFC3339Nano, rawOr(e["timestamp"])); err == nil {
 			r.when = ts.Local().Format("02/01/2006 15:04:05")
 		}
@@ -267,6 +268,9 @@ func (u *ui) recentRowView(gtx C, r *recentRow) D {
 					th.Label(13, th.C.Accent, "→ "+value).Bold().Layout))
 			}
 			meta := []func(C) D{pill("target", strconv.Itoa(r.targets))}
+			if r.by != "" {
+				meta = append([]func(C) D{th.Label(12, th.C.TextLight, u.person(r.by)).Layout}, meta...)
+			}
 			if r.duration != 0 {
 				meta = append(meta, pill("timer", strconv.FormatInt(r.duration, 10)+"ms"))
 			}

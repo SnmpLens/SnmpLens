@@ -8,7 +8,7 @@
  *
  * The application itself, GOOS=js GOARCH=wasm, over what stands in for the
  * operating system in a page: tools/nativedemo/memfs.js for the file system,
- * SQLite's own WebAssembly build for the database (pkg/storage/sqlite_js.go),
+ * SQLite's own WebAssembly build for the database (pkg/database/sqlite_js.go),
  * Go's in-memory network for the simulated devices. What it holds when it
  * opens is internal/demo's bench, made by main_js.go.
  *
@@ -265,7 +265,7 @@ async function check() {
     // What a visitor leaves is kept: the page is opened again, over what the
     // first visit wrote, and finds the bench it left rather than making one.
     // The database is written back into its file within five seconds of a
-    // change (pkg/storage/sqlite_js.go), and the files kept every two.
+    // change (pkg/database/sqlite_js.go), and the files kept every two.
     await sleep(6000);
     await cdp.value('globalThis.fs.keep.flush().then(() => true)');
     said.length = 0;

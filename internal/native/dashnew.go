@@ -7,6 +7,7 @@ import (
 	"gioui.org/layout"
 	"gioui.org/widget"
 
+	"SnmpLens/internal/accounts"
 	"SnmpLens/internal/engine"
 	"SnmpLens/internal/native/kit"
 	"SnmpLens/pkg/preset"
@@ -35,6 +36,7 @@ const (
 	askLeave = iota
 	askRemove
 	askKeep
+	askOver // saving in the place of what somebody saved meanwhile
 )
 
 type boardQuestion struct {
@@ -78,20 +80,17 @@ func (p *dashPage) escape() bool {
 func (u *ui) boardButtons(gtx C, of board) D {
 	b, tr := &u.dash.bar, u.tr
 	return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
-		layout.Rigid(func(gtx C) D { return u.barIcon(gtx, &b.create, "plus", tr.T("native.dash.newBoard"), false) }),
-		layout.Rigid(func(gtx C) D { return u.barIcon(gtx, &b.edit, "pencil", tr.T("native.dash.arrange"), false) }),
+		layout.Rigid(u.barFor(&b.create, accounts.Operator, "plus", tr.T("native.dash.newBoard"))),
+		layout.Rigid(u.barFor(&b.edit, accounts.Operator, "pencil", tr.T("native.dash.arrange"))),
 		layout.Rigid(func(gtx C) D {
 			// A preset is bound to one device at a time.
-			shared := len(of.sessions) > 1 && of.sessions[0].Preset.Board != ""
-			said := tr.T("native.dash.keepAsPreset")
-			if shared {
-				said = tr.T("native.dash.keepShared")
+			if len(of.sessions) > 1 && of.sessions[0].Preset.Board != "" {
+				return u.barIcon(gtx, &b.keep, "file-plus", tr.T("native.dash.keepShared"), true)
 			}
-			return u.barIcon(gtx, &b.keep, "file-plus", said, shared)
+			return u.barFor(&b.keep, accounts.Operator, "file-plus", tr.T("native.dash.keepAsPreset"))(gtx)
 		}),
-		layout.Rigid(func(gtx C) D {
-			return u.barIcon(gtx, &b.remove, "trash-2", tr.T("native.dash.deleteBoard"), false)
-		}),
+		// Its sessions go with it, and what they read.
+		layout.Rigid(u.barFor(&b.remove, accounts.Admin, "trash-2", tr.T("native.dash.deleteBoard"))),
 	)
 }
 
@@ -187,7 +186,7 @@ func (u *ui) newBoardUpdate(gtx C) {
 					return // given up since
 				}
 				if err != nil {
-					n.problem = err.Error()
+					n.problem = u.reason(err)
 					return
 				}
 				u.startBoard(target, b, n.then)
@@ -290,6 +289,11 @@ func (u *ui) questionUpdate(gtx C, f frame) {
 	switch q.of {
 	case askLeave:
 		p.asking, p.draft = nil, nil
+	case askOver:
+		if p.asking = nil; p.draft != nil {
+			p.draft.catchUp(f.sessions)
+			u.saveDraft()
+		}
 	case askKeep:
 		name := strings.TrimSpace(q.name.Text())
 		if name == "" || len(f.board.sessions) == 0 {
@@ -329,13 +333,13 @@ func (u *ui) questionUpdate(gtx C, f frame) {
 					break
 				}
 			}
-			if rerr := u.m.reload(); err == nil {
+			if rerr := u.m.reload(false); err == nil {
 				err = rerr
 			}
 			u.m.post(func() {
 				q.busy = false
 				if err != nil {
-					q.problem = err.Error()
+					q.problem = u.reason(err)
 				} else if p.asking == q {
 					p.asking = nil
 				}
@@ -349,7 +353,7 @@ func (u *ui) presetProblem(err error) string {
 	if e, ok := err.(preset.Error); ok {
 		return u.tr.T(e.Message, presetArgs(e.Args)...)
 	}
-	return err.Error()
+	return u.reason(err)
 }
 
 func (u *ui) questionView(gtx C, f frame) {
@@ -360,6 +364,16 @@ func (u *ui) questionView(gtx C, f frame) {
 	switch q.of {
 	case askLeave:
 		title, icon, said, yes = tr.T("native.dash.leaveTitle"), "undo-2", tr.T("native.dash.leaveSaid"), tr.T("native.dash.leaveYes")
+	case askOver:
+		title, icon, said, yes = tr.T("native.dash.overTitle"), "circle-alert", tr.T("native.dash.overSaid"), tr.T("native.dash.overYes")
+		if d := u.dash.draft; d != nil {
+			if o := d.overtaken(f.sessions); o.gone {
+				title, said = tr.T("native.dash.againTitle"), tr.T("native.dash.againSaid")
+				yes, kind = tr.T("common.save"), kit.Primary
+			} else if o.is {
+				said = u.overtakenSaid(o) + " " + said
+			}
+		}
 	case askRemove:
 		title, icon, yes = tr.T("native.dash.deleteBoard"), "trash-2", tr.T("common.delete")
 		if len(f.board.sessions) > 0 {

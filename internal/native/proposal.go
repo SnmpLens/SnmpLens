@@ -12,6 +12,7 @@ import (
 	"gioui.org/op"
 	"gioui.org/widget"
 
+	"SnmpLens/internal/accounts"
 	"SnmpLens/internal/agent"
 	"SnmpLens/internal/app"
 	"SnmpLens/internal/native/icon"
@@ -134,8 +135,11 @@ func (u *ui) offerProposal(pr *proposal) {
 			plan, err := src.PlanSet(in)
 			u.m.post(func() {
 				pr.plan, pr.state, pr.armed = plan, proposalOffered, time.Now().Add(armAfter)
-				if err != nil {
-					pr.state, pr.problem = proposalRefused, err.Error()
+				switch {
+				case err != nil:
+					pr.state, pr.problem = proposalRefused, u.reason(err)
+				case !u.team.now.MayWrite():
+					pr.state, pr.problem = proposalRefused, u.tr.T("native.team.only.write")
 				}
 			})
 		}()
@@ -209,7 +213,7 @@ func (p *assistantPanel) tell(pr *proposal, what string) {
 }
 
 func (u *ui) proposalFailed(pr *proposal, err error) {
-	pr.state, pr.problem = proposalOffered, err.Error()
+	pr.state, pr.problem = proposalOffered, u.reason(err)
 }
 
 // applyMib puts a correction in the editor as one undoable edit, over the text
@@ -294,7 +298,7 @@ func (u *ui) sendSet(pr *proposal) {
 			if err != nil {
 				// Not offered again: what the device did with a request it did
 				// not answer is unknown, and the values shown may be old.
-				pr.state, pr.problem = proposalRefused, err.Error()
+				pr.state, pr.problem = proposalRefused, u.reason(err)
 				u.m.assist.tell(pr, "pressed Send, which ended in the error "+strconv.Quote(err.Error())+", for")
 				return
 			}
@@ -386,9 +390,17 @@ func (u *ui) proposalView(gtx C, pr *proposal) D {
 				gtx.Execute(op.InvalidateCmd{At: pr.armed})
 			}
 		}
+		apply := th.Button(&pr.apply, kind, label).Smaller().Off(off)
+		press := apply.Layout
+		switch {
+		case pr.mib != nil:
+			press = u.forMibs(&pr.apply, apply)
+		case pr.preset != nil:
+			press = u.forRole(&pr.apply, accounts.Operator, apply)
+		}
 		rows = append(rows, func(gtx C) D {
 			return kit.Flow(gtx, 8,
-				th.Button(&pr.apply, kind, label).Smaller().Off(off).Layout,
+				press,
 				th.Button(&pr.decline, kit.Secondary, tr.T("native.assistant.decline")).Smaller().Off(pr.state != proposalOffered).Layout,
 			)
 		})

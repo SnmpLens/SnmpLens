@@ -1,0 +1,11 @@
+# What the server is built from, and nothing else: no history, no secret somebody left beside
+# compose.yaml, no build of another system.
+**
+!*.go
+!go.mod
+!go.sum
+!internal
+!pkg
+!third_party
+!mibs
+!presets

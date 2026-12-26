@@ -93,7 +93,7 @@ func (u *ui) setQueries(list []savedQuery) {
 		err = u.app.StateSave(queriesKey, string(doc))
 	}
 	if err != nil {
-		u.m.tell(message{text: err.Error()}, kit.StateBad)
+		u.failed(err)
 	}
 }
 

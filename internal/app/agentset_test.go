@@ -44,11 +44,11 @@ func TestAProposedValueIsWrittenByTheWindowAlone(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	a := &App{configDir: dir, secrets: sec, persistentMibDir: filepath.Join(dir, "mibs"), snmpClient: snmp.NewClient()}
-	a.mibService = mib.NewService(a.persistentMibDir)
+	a := &App{dataDir: dir, secrets: sec, snmpClient: snmp.NewClient()}
+	a.mibService = mib.NewService(a.mibDir())
 	testEngine(t, a, dir, nil)
 	l := &Lifecycle{a: a}
-	r := NewAgentReader(dir)
+	r := NewAgentReaders(dir).Now()
 	ctx := context.Background()
 	propose := func(object, value string) agent.SetProposal {
 		return agent.SetProposal{Target: "Core switch", Changes: []agent.SetChange{{Object: object, Value: value}}}

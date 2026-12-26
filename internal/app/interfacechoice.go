@@ -67,7 +67,7 @@ func reportURL(version string) string {
 
 // InterfaceGet says which window opens at the next start, and which runs.
 func (a *App) InterfaceGet() InterfaceChoice {
-	chosen := windowpref.Load(a.configDir)
+	chosen := windowpref.Load(a.dataDir)
 	if !a.window.webview {
 		chosen.Window = windowpref.Native
 	}
@@ -96,13 +96,13 @@ func (a *App) InterfaceSet(window string) (InterfaceChoice, error) {
 	}
 	if w == windowpref.WebView {
 		// Chosen again, it is tried again, whatever became of it before.
-		if err := windowpref.TryAgain(a.configDir); err != nil {
+		if err := windowpref.TryAgain(a.dataDir); err != nil {
 			return a.InterfaceGet(), err
 		}
 	}
-	c := windowpref.Load(a.configDir)
+	c := windowpref.Load(a.dataDir)
 	c.Window = w
-	if err := windowpref.Save(a.configDir, c); err != nil {
+	if err := windowpref.Save(a.dataDir, c); err != nil {
 		return a.InterfaceGet(), err
 	}
 	return a.InterfaceGet(), nil
@@ -224,7 +224,7 @@ func (a *App) InterfaceHandedOver(handed bool) (bool, error) {
 		a.RevealWindow()
 		return false, nil
 	}
-	if err := windowpref.Settle(a.configDir); err != nil {
+	if err := windowpref.Settle(a.dataDir); err != nil {
 		a.RevealWindow()
 		return false, fmt.Errorf("recording the window chosen: %w", err)
 	}
@@ -243,7 +243,7 @@ func (l *Lifecycle) Instead() string { return string(l.a.window.instead) }
 // open, and what an earlier version kept where only the classic one reads is
 // left there.
 func (l *Lifecycle) GoOnWithout() error {
-	dir := l.a.configDir
+	dir := l.a.dataDir
 	if err := windowpref.TryAgain(dir); err != nil {
 		return err
 	}
@@ -257,10 +257,10 @@ func (l *Lifecycle) GoOnWithout() error {
 // TryClassicAgain starts SnmpLens again in the classic window, or to hand over
 // what it kept, although it did not open the last time.
 func (l *Lifecycle) TryClassicAgain() error {
-	if err := windowpref.TryAgain(l.a.configDir); err != nil {
+	if err := windowpref.TryAgain(l.a.dataDir); err != nil {
 		return err
 	}
-	if !windowpref.Load(l.a.configDir).Owed {
+	if !windowpref.Load(l.a.dataDir).Owed {
 		if _, err := l.a.InterfaceSet(string(windowpref.WebView)); err != nil {
 			return err
 		}
@@ -270,11 +270,11 @@ func (l *Lifecycle) TryClassicAgain() error {
 
 // Welcomed says whether the native window has introduced itself: what it is,
 // where the classic one is and how to report a problem. Once per account.
-func (l *Lifecycle) Welcomed() bool { return windowpref.Load(l.a.configDir).Welcomed }
+func (l *Lifecycle) Welcomed() bool { return windowpref.Load(l.a.dataDir).Welcomed }
 
 // SetWelcomed records that it has.
 func (l *Lifecycle) SetWelcomed() error {
-	c := windowpref.Load(l.a.configDir)
+	c := windowpref.Load(l.a.dataDir)
 	c.Welcomed = true
-	return windowpref.Save(l.a.configDir, c)
+	return windowpref.Save(l.a.dataDir, c)
 }

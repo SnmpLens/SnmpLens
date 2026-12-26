@@ -20,6 +20,13 @@ const ProtocolVersion = 1
 //	service → window   {"id":7,"result":[…]}  or  {"id":7,"error":"…"}
 //	service → window   {"event":"event:new","data":[…]}
 //
+// A server for several people is spoken to a little more (guests.go):
+//
+//	window → server    {"login":{…}}                       once, before the hello
+//	server → window    {"id":7,"part":…}                   as often as there is
+//	window → server    {"id":7,"cancel":true}
+//	either way         {}                                  to say it is there
+//
 // Parameters and results are positional, in the order of the method's
 // signature; a trailing error result travels as Error, not in Result.
 type frame struct {
@@ -29,8 +36,16 @@ type frame struct {
 	Params []json.RawMessage `json:"params,omitempty"`
 	Result []json.RawMessage `json:"result,omitempty"`
 	Error  string            `json:"error,omitempty"`
-	Event  string            `json:"event,omitempty"`
-	Data   []json.RawMessage `json:"data,omitempty"`
+	// Code names the error, when it is one a window has words for, and More is what else
+	// there is to know of it.
+	Code  string            `json:"code,omitempty"`
+	More  json.RawMessage   `json:"more,omitempty"`
+	Event string            `json:"event,omitempty"`
+	Data  []json.RawMessage `json:"data,omitempty"`
+	Login json.RawMessage   `json:"login,omitempty"`
+	// Part is some of what a call gives while it runs, and Cancel gives it up.
+	Part   json.RawMessage `json:"part,omitempty"`
+	Cancel bool            `json:"cancel,omitempty"`
 }
 
 // Hello is what the service says first: who it is, so that the window can
@@ -42,6 +57,8 @@ type Hello struct {
 	// Build is the commit the service was built from. A release is named by
 	// its version; an unversioned build — "dev" — by this alone.
 	Build string `json:"build,omitempty"`
+	// Guest is what a server says of whoever it let in.
+	Guest json.RawMessage `json:"guest,omitempty"`
 }
 
 // devVersion is what an unversioned build calls itself (updater.Version):
@@ -120,6 +137,18 @@ func (e *VersionError) Error() string {
 
 // RemoteError is an error the service's engine returned, as opposed to a
 // failure to reach it.
-type RemoteError struct{ Message string }
+type RemoteError struct {
+	Message string
+	// Code is the error's name, "" when it has none, and More what else it says.
+	Code string
+	More json.RawMessage
+}
 
-func (e *RemoteError) Error() string { return e.Message }
+func (e *RemoteError) Error() string     { return e.Message }
+func (e *RemoteError) ErrorCode() string { return e.Code }
+
+// Is says that target is the error the other end meant, by its code.
+func (e *RemoteError) Is(target error) bool {
+	c, ok := target.(interface{ ErrorCode() string })
+	return ok && e.Code != "" && c.ErrorCode() == e.Code
+}

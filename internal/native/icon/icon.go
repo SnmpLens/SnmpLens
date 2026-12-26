@@ -45,12 +45,6 @@ func figures(name string) []figure {
 	return f
 }
 
-// Has says whether the webview has an icon of that name.
-func Has(name string) bool {
-	_, ok := sources[name]
-	return ok
-}
-
 // stroke is the webview's stroke-width for an icon (Icon.svelte), in the
 // 24-unit square the icons are drawn on.
 const stroke = 1.75

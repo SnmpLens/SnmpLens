@@ -88,41 +88,40 @@ type cost struct {
 	Watched  int  `json:"thresholds,omitempty"`
 }
 
-func addDrafting(s *mcp.Server, r *app.AgentReader, proposes bool) {
-	d := drafting{r}
-	add(s, r, tool[mibSourceIn, mibSourceOut]{
+func addDrafting(s *mcp.Server, rs *app.AgentReaders, proposes bool) {
+	add(s, rs, tool[mibSourceIn, mibSourceOut]{
 		name: "mib_source", title: "Read a MIB file",
 		description: "The text of a MIB file of SnmpLens, as the person has it in the editor when it has changes not saved. Asks no device.",
 		asked:       func(in mibSourceIn) (string, string) { return "", in.File },
-		run:         d.source,
+		run:         tools.source,
 	})
-	add(s, r, tool[mibCheckIn, mibCheckOut]{
+	add(s, rs, tool[mibCheckIn, mibCheckOut]{
 		name: "mib_check", title: "Check a MIB",
 		description: "What is wrong with a MIB file, line by line, as SnmpLens's editor finds it: as it is, with corrections made, or a whole text. Changes nothing.",
 		asked:       func(in mibCheckIn) (string, string) { return "", in.File },
-		run:         d.check,
+		run:         tools.check,
 	})
-	add(s, r, tool[none, presetFormatOut]{
+	add(s, rs, tool[none, presetFormatOut]{
 		name: "preset_format", title: "How a dashboard preset is written",
 		description: "The format of SnmpLens's dashboard presets, with an example. Read it before writing one.",
-		run: func(context.Context, none) (presetFormatOut, error) {
-			return presetFormatOut{Format: presetFormat, Example: examplePreset()}, r.Allowed()
+		run: func(tools, context.Context, none) (presetFormatOut, error) {
+			return presetFormatOut{Format: presetFormat, Example: examplePreset()}, nil
 		},
 	})
-	add(s, r, tool[presetCheckIn, presetCheckOut]{
+	add(s, rs, tool[presetCheckIn, presetCheckOut]{
 		name: "preset_check", title: "Check a dashboard preset", device: true,
 		description: "Whether a dashboard preset is valid, what it costs a device, and, with a target, which of its objects that device does not answer.",
 		asked:       func(in presetCheckIn) (string, string) { return in.Target, in.Preset.Name },
-		run:         d.checkPreset,
+		run:         tools.checkPreset,
 	})
 	if !proposes {
 		return
 	}
-	add(s, r, tool[agent.MibProposal, mibCheckOut]{
+	add(s, rs, tool[agent.MibProposal, mibCheckOut]{
 		name: agent.ToolProposeMib, title: "Propose a MIB",
 		description: "Shows the person a correction of a MIB file, or a new module, which they put in SnmpLens's editor if they agree. Check it with mib_check first. Nothing is saved.",
 		asked:       func(in agent.MibProposal) (string, string) { return "", in.File },
-		run: func(ctx context.Context, in agent.MibProposal) (mibCheckOut, error) {
+		run: func(d tools, ctx context.Context, in agent.MibProposal) (mibCheckOut, error) {
 			if strings.TrimSpace(in.File) == "" {
 				return mibCheckOut{}, errors.New("say which file: its name, or the new module's")
 			}
@@ -134,11 +133,11 @@ func addDrafting(s *mcp.Server, r *app.AgentReader, proposes bool) {
 			return out, err
 		},
 	})
-	add(s, r, tool[agent.PresetProposal, presetCheckOut]{
+	add(s, rs, tool[agent.PresetProposal, presetCheckOut]{
 		name: agent.ToolProposePreset, title: "Propose a dashboard preset",
 		description: "Shows the person a dashboard preset, which they add to their library if they agree. Check it with preset_check on a device it is for first.",
 		asked:       func(in agent.PresetProposal) (string, string) { return "", in.Preset.Name },
-		run: func(ctx context.Context, in agent.PresetProposal) (presetCheckOut, error) {
+		run: func(d tools, ctx context.Context, in agent.PresetProposal) (presetCheckOut, error) {
 			out, err := d.checkPreset(ctx, presetCheckIn{Preset: in.Preset})
 			if err == nil && len(out.Problems) > 0 {
 				err = fmt.Errorf("this preset is not valid, so it was not shown: %s", strings.Join(out.Problems, "; "))
@@ -147,7 +146,7 @@ func addDrafting(s *mcp.Server, r *app.AgentReader, proposes bool) {
 			return out, err
 		},
 	})
-	add(s, r, tool[agent.SetProposal, setOut]{
+	add(s, rs, tool[agent.SetProposal, setOut]{
 		name: agent.ToolProposeSet, title: "Propose values to write", device: true,
 		description: "Shows the person values to write to a device (SNMP SET), beside those it has now; SnmpLens sends them if they agree. Refused unless they allowed it. Only for a change they asked for.",
 		asked: func(in agent.SetProposal) (string, string) {
@@ -157,15 +156,15 @@ func addDrafting(s *mcp.Server, r *app.AgentReader, proposes bool) {
 			}
 			return in.Target, strings.Join(objects, " ")
 		},
-		run: d.set,
+		run: tools.set,
 	})
-	add(s, r, tool[agent.MapViewProposal, viewOut]{
+	add(s, rs, tool[agent.MapViewProposal, viewOut]{
 		name: agent.ToolProposeView, title: "Propose a view of the network map",
 		description: "Shows the person a button that sets SnmpLens's network map to look at what the answer is about: a view, or what the devices are gathered by and what is drawn over the links, and a device to go to. It changes how the map is drawn and nothing else.",
 		asked: func(in agent.MapViewProposal) (string, string) {
 			return "", strings.TrimSpace(strings.Join(append([]string{in.View, in.Group, in.Shape, in.Device}, in.Layers...), " "))
 		},
-		run: func(_ context.Context, in agent.MapViewProposal) (viewOut, error) {
+		run: func(_ tools, _ context.Context, in agent.MapViewProposal) (viewOut, error) {
 			return viewOut{Note: proposed}, in.Check()
 		},
 	})
@@ -189,7 +188,7 @@ type setChange struct {
 	New     string `json:"new"`
 }
 
-func (d drafting) set(ctx context.Context, in agent.SetProposal) (setOut, error) {
+func (d tools) set(ctx context.Context, in agent.SetProposal) (setOut, error) {
 	plan, err := d.r.CheckSet(ctx, in)
 	if err != nil {
 		return setOut{}, said(err)
@@ -203,9 +202,7 @@ func (d drafting) set(ctx context.Context, in agent.SetProposal) (setOut, error)
 
 const proposed = "It is shown to the person, who decides: say in a line what it does, and do not repeat it in the answer."
 
-type drafting struct{ r *app.AgentReader }
-
-func (d drafting) source(ctx context.Context, in mibSourceIn) (mibSourceOut, error) {
+func (d tools) source(ctx context.Context, in mibSourceIn) (mibSourceOut, error) {
 	f, err := d.r.MibFile(ctx, in.File)
 	if err != nil {
 		return mibSourceOut{}, err
@@ -229,7 +226,7 @@ func (d drafting) source(ctx context.Context, in mibSourceIn) (mibSourceOut, err
 	return out, nil
 }
 
-func (d drafting) check(ctx context.Context, in mibCheckIn) (mibCheckOut, error) {
+func (d tools) check(ctx context.Context, in mibCheckIn) (mibCheckOut, error) {
 	text := in.Text
 	if text != "" && len(in.Edits) > 0 {
 		return mibCheckOut{}, errors.New("give edits of a file or a whole text, not both")
@@ -276,7 +273,7 @@ func (d drafting) check(ctx context.Context, in mibCheckIn) (mibCheckOut, error)
 	return out, nil
 }
 
-func (d drafting) checkPreset(ctx context.Context, in presetCheckIn) (presetCheckOut, error) {
+func (d tools) checkPreset(ctx context.Context, in presetCheckIn) (presetCheckOut, error) {
 	errs, c, err := d.r.CheckPreset(in.Preset)
 	if err != nil {
 		return presetCheckOut{}, err
@@ -316,7 +313,7 @@ func presetProblem(e preset.Error) string {
 
 // try reads each object of a preset once, one that is found on the device by
 // the first instance found there.
-func (d drafting) try(ctx context.Context, target string, p preset.Preset) (missing []string, note string, err error) {
+func (d tools) try(ctx context.Context, target string, p preset.Preset) (missing []string, note string, err error) {
 	first := map[string]string{}
 	var oids []string
 	of := map[string]string{} // the OID read, by the one the preset names

@@ -126,7 +126,7 @@ func sourcesApp(t *testing.T, k indexKey, root string) *App {
 		t.Fatal(err)
 	}
 	data, sig := k.signedIndex(t, builtEmbedded)
-	a := &App{persistentMibDir: mibDir, mibService: mib.NewService(mibDir), mibs: mibs}
+	a := &App{dataDir: filepath.Dir(mibDir), mibService: mib.NewService(mibDir), mibs: mibs}
 	a.workshop.embedded = func() ([]byte, []byte) { return data, sig }
 	a.workshop.keys = []string{k.pub}
 	return a
@@ -225,7 +225,7 @@ func TestTheMibFolderSaysWhereItsFilesCameFrom(t *testing.T) {
 	k := newIndexKey(t)
 	a := sourcesApp(t, k, t.TempDir())
 	write := func(name, text string) {
-		if err := os.WriteFile(filepath.Join(a.persistentMibDir, name), []byte(text), 0o644); err != nil {
+		if err := os.WriteFile(filepath.Join(a.mibDir(), name), []byte(text), 0o644); err != nil {
 			t.Fatal(err)
 		}
 	}

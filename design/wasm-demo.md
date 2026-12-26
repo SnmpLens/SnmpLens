@@ -14,7 +14,7 @@ stands in for the operating system in a page.
 
 | What the desktop has | What the page gives it |
 | --- | --- |
-| SQLite (modernc) | SQLite's own WebAssembly build, `@sqlite.org/sqlite-wasm`, loaded by the page as `globalThis.sqlite3` before Go starts, under a `database/sql` driver of the same name (`pkg/storage/sqlite_js.go`): the same schema and queries, in memory, read from its file when the file holds one and written back into it a few seconds after a change. A statement that writes waits for the writer's turn as `busy_timeout` makes it wait. |
+| SQLite (modernc) | SQLite's own WebAssembly build, `@sqlite.org/sqlite-wasm`, loaded by the page as `globalThis.sqlite3` before Go starts, under a `database/sql` driver of the same name (`pkg/database/sqlite_js.go`): the same schema and queries, in memory, read from its file when the file holds one and written back into it a few seconds after a change. A statement that writes waits for the writer's turn as `busy_timeout` makes it wait. |
 | The file system | `tools/nativedemo/memfs.js`, the Node-style callbacks `wasm_exec.js` calls on `globalThis.fs`, in memory: the configuration directory, the MIBs extracted, `state/`, the secret store's file — kept in IndexedDB between visits (below). |
 | The network | Go's own in-memory network on js (`net_fake.go`): the simulated agents listen on `127.0.0.2` to `127.0.0.9`, port 161, the trap listener on 162, and `pkg/snmp`'s client asks them, unchanged. |
 | The directory lock, the tray, the self-update | `pkg/dirlock/lock_js.go` (one process: a map), `pkg/tray/tray_js.go` (none), `pkg/updater/selfreplace_js.go` (refused: a page is updated by reloading it). |
@@ -38,7 +38,7 @@ visitor starts over.
   a record of IndexedDB by its path, written when it changed — every two seconds, and when the page is hidden or left
   — so a database written back every few seconds does not write the MIBs again with it. They are put back before Go
   starts, and the application finds them as a desktop finds its configuration directory.
-- **The database lives in its file, a step behind** (`pkg/storage/sqlite_js.go`): opened, it is read from its file when
+- **The database lives in its file, a step behind** (`pkg/database/sqlite_js.go`): opened, it is read from its file when
   the file holds one (`sqlite3_deserialize`); written to, it is exported into the file within five seconds, holding the
   writer's turn so that no transaction is half in it, beside the file and then in its place. A page closed in between
   loses those seconds and nothing else.

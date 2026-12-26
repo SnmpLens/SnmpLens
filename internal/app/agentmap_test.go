@@ -26,7 +26,7 @@ func TestTheAgentsMapOfASimulatedNetwork(t *testing.T) {
 	if err := a.grantAgent(c.devices, true); err != nil {
 		t.Fatal(err)
 	}
-	r := NewAgentReader(a.configDir)
+	r := NewAgentReaders(a.dataDir).Now()
 	r.a.secrets = readOnlySecrets{a.secrets} // the bench keeps them in a directory of their own
 	ask := []string{layers.VPN, layers.Links, layers.Vlans, layers.Tree, layers.Routes, layers.Served}
 	m, err := r.Map(context.Background(), nil, ask, false)
@@ -187,7 +187,7 @@ func TestManyTargetsAreReadAtOnce(t *testing.T) {
 		fmt.Fprintln(&list, a)
 		overrides[a] = map[string]any{"community": "c" + a, "snmpVersion": "v1"}
 	}
-	a := &App{configDir: t.TempDir()}
+	a := &App{dataDir: t.TempDir()}
 	body, _ := json.Marshal(map[string]any{"targets": list.String(), "targetOverrides": overrides})
 	if err := a.StateSave("settings", string(body)); err != nil {
 		t.Fatal(err)
@@ -203,7 +203,7 @@ func TestManyTargetsAreReadAtOnce(t *testing.T) {
 		t.Fatal(err)
 	}
 	began := time.Now()
-	all, err := NewAgentReader(a.configDir).Devices()
+	all, err := NewAgentReaders(a.dataDir).Now().Devices()
 	if err != nil || len(all) != many || all[many-1].Version != "v1" {
 		t.Fatalf("%d devices, %v", len(all), err)
 	}

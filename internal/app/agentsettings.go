@@ -47,7 +47,7 @@ type AgentTarget struct {
 const recentCalls = 15
 
 func (a *App) agentSettings() AgentSettings {
-	dir := a.localDataDir()
+	dir := a.agentDir()
 	acc, err := agent.Load(dir)
 	s := AgentSettings{Enabled: acc.Enabled, Writes: acc.Writes}
 	if err != nil {
@@ -109,7 +109,10 @@ func shellWord(w, goos string) string {
 
 // allowAgent switches the agent's access on or off, the targets granted kept.
 func (a *App) allowAgent(on bool) error {
-	_, err := agent.Change(a.localDataDir(), func(acc *agent.Access) { acc.Enabled = on })
+	if a.team != nil {
+		return a.team.allowAgent(on)
+	}
+	_, err := agent.Change(a.dataDir, func(acc *agent.Access) { acc.Enabled = on })
 	return err
 }
 
@@ -120,7 +123,7 @@ func (a *App) grantAgent(addresses []string, on bool) error {
 		return err
 	}
 	listed := listedTargets(d)
-	_, err = agent.Change(a.localDataDir(), func(acc *agent.Access) {
+	_, err = agent.Change(a.agentDir(), func(acc *agent.Access) {
 		acc.Targets = slices.DeleteFunc(acc.Targets, func(t string) bool { return !listed[t] || slices.Contains(addresses, t) })
 		if on {
 			for _, t := range addresses {
@@ -145,13 +148,17 @@ func listedTargets(d settingsDoc) map[string]bool {
 // holds, each time the settings are written, by either window: a target
 // deleted and added again one day is another target, and is granted again or
 // not at all.
-func (a *App) dropGrants() {
-	dir := a.localDataDir()
+//
+// It is this computer's list, whichever one the window shows: what was granted
+// on a server is apart (dropTeamGrants).
+func (a *App) dropGrants() { a.dropGrantsOf(a.dataDir, localDocuments{a}) }
+
+func (a *App) dropGrantsOf(dir string, docs documents) {
 	acc, err := agent.Load(dir)
 	if err != nil || len(acc.Targets) == 0 {
 		return
 	}
-	d, err := a.readSettings()
+	d, _, err := settingsOf(docs)
 	if err != nil {
 		return
 	}
@@ -195,7 +202,7 @@ func (l *Lifecycle) AllowAgent(on bool) error { return l.a.allowAgent(on) }
 // AllowWrites switches on or off that the assistant may propose values to
 // write.
 func (l *Lifecycle) AllowWrites(on bool) error {
-	_, err := agent.Change(l.a.localDataDir(), func(acc *agent.Access) { acc.Writes = on })
+	_, err := agent.Change(l.a.agentDir(), func(acc *agent.Access) { acc.Writes = on })
 	return err
 }
 

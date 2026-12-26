@@ -9,6 +9,8 @@ import (
 	"slices"
 	"strings"
 
+	"SnmpLens/internal/library"
+	"SnmpLens/internal/team"
 	"SnmpLens/pkg/mib"
 )
 
@@ -53,7 +55,7 @@ func (a *App) ListMibFolders(dirs []string) []MibFolderFiles {
 	for _, dir := range dirs {
 		held := MibFolderFiles{Path: dir, Files: []string{}}
 		if filepath.IsAbs(dir) {
-			files, whole, err := mib.ReadFolder(dir, a.persistentMibDir, dirs)
+			files, whole, err := mib.ReadFolder(dir, a.mibDir(), dirs)
 			for _, f := range files {
 				held.Files = append(held.Files, f.Name)
 			}
@@ -68,15 +70,19 @@ func (a *App) ListMibFolders(dirs []string) []MibFolderFiles {
 
 // changeMibPaths reads the document, applies change and writes it back with
 // every other field kept; a document that cannot be read is not written
-// over.
+// over. It is that of the folders of this computer: those of a team are its
+// server's, which has no other folder.
 func (a *App) changeMibPaths(change func(*mibPaths) error) error {
-	docs, err := a.StateLoad()
+	if a.teamFiles != nil {
+		return team.NotHere
+	}
+	raw, ok, err := a.documents().get(mibPathsKey)
 	if err != nil {
 		return err
 	}
 	whole := map[string]json.RawMessage{}
 	var p mibPaths
-	if raw, ok := docs[mibPathsKey]; ok {
+	if ok {
 		if err := json.Unmarshal([]byte(raw), &whole); err != nil {
 			return fmt.Errorf("the MIB selection: %w", err)
 		}
@@ -151,6 +157,9 @@ func (a *App) detectAdded(p *mibPaths) []MibFolderFiles {
 // section does when it opens, and says what each holds.
 func (a *App) mibFolders() ([]MibFolder, error) {
 	mibDir := a.GetPersistentMibDirectory()
+	if a.teamFiles != nil {
+		return []MibFolder{{Path: mibDir, Default: true, Files: len(listFolder(mibDir))}}, nil
+	}
 	var out []MibFolder
 	err := a.changeMibPaths(func(p *mibPaths) error {
 		out = out[:0]
@@ -195,6 +204,9 @@ func (a *App) removeMibFolder(dir string) error {
 // switchMibFolder is enableAllInPath and disableAllInPath: every file found
 // in the folder on or off.
 func (a *App) switchMibFolder(dir string, on bool) error {
+	if a.teamFiles != nil {
+		return a.teamFiles.turnMibs(listFolder(dir), !on)
+	}
 	return a.changeMibPaths(func(p *mibPaths) error {
 		files, ok := p.DetectedMibs[dir]
 		if !ok {
@@ -218,12 +230,12 @@ const mibSourcesKey = "snmplens_mib_sources"
 // unreadable, every source in the index's order, as normalisePrefs reads it.
 func (a *App) keptMibSources() MibSourcePrefs {
 	p := MibSourcePrefs{Order: []string{}, Off: []string{}}
-	docs, err := a.StateLoad()
+	text, _, err := a.documents().get(mibSourcesKey)
 	if err != nil {
 		return p
 	}
 	var raw map[string]any
-	if json.Unmarshal([]byte(docs[mibSourcesKey]), &raw) != nil {
+	if json.Unmarshal([]byte(text), &raw) != nil {
 		return p
 	}
 	ids := func(v any) []string {
@@ -268,6 +280,17 @@ type MibSwitch struct {
 func (a *App) switchMibFiles(list []MibSwitch) ([]string, error) {
 	mibDir := a.GetPersistentMibDirectory()
 	var refused []string
+	if a.teamFiles != nil {
+		names := map[bool][]string{}
+		for _, s := range list {
+			if _, theirs := a.teamFiles.file(library.MIBs, s.File); theirs && folderKeyOf(s.Folder, mibDir, nil) != "" {
+				names[s.On] = append(names[s.On], s.File)
+			} else {
+				refused = append(refused, s.File)
+			}
+		}
+		return refused, errors.Join(a.teamFiles.turnMibs(names[true], false), a.teamFiles.turnMibs(names[false], true))
+	}
 	err := a.changeMibPaths(func(p *mibPaths) error {
 		refused = refused[:0]
 		for _, s := range list {
@@ -311,7 +334,7 @@ func (a *App) renameMibFile(from, to string) error {
 	if err != nil {
 		return err
 	}
-	if err := a.MibEditorRenameFile(from, to); err != nil {
+	if err := a.MibEditorRenameFile(from, to); err != nil || a.teamFiles != nil {
 		return err
 	}
 	mibDir := a.GetPersistentMibDirectory()
@@ -328,6 +351,9 @@ func (a *App) renameMibFile(from, to string) error {
 // detectMibFolder is setDetectedMibs after a fetch: the folder listed again,
 // a file it did not hold before switched on.
 func (a *App) detectMibFolder(dir string) error {
+	if a.teamFiles != nil {
+		return nil
+	}
 	return a.changeMibPaths(func(p *mibPaths) error {
 		p.detect(dir, listFolder(dir))
 		return nil

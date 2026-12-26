@@ -44,7 +44,7 @@ func (systemProbes) Echo(ctx context.Context, a netip.Addr, timeout time.Duratio
 		if ctx.Err() != nil {
 			return Echo{}, nil
 		}
-		return Echo{}, err
+		return Echo{}, netaddr.EchoError(err)
 	}
 	return e, nil
 }

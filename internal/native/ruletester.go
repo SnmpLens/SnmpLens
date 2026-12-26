@@ -143,7 +143,7 @@ func (u *ui) openRuleTester(draft *notify.Route, e *events.Event) {
 		sinks, err := src.NotifyListSinks()
 		u.m.post(func() {
 			if err != nil {
-				u.m.tell(message{text: err.Error()}, kit.StateBad)
+				u.failed(err)
 			}
 			if u.trial == t {
 				t.sinks = sinks
@@ -203,7 +203,7 @@ func (u *ui) pickEvent(e events.Event) {
 				return
 			}
 			if err != nil {
-				u.m.tell(message{text: err.Error()}, kit.StateWarn)
+				u.m.tell(message{text: u.reason(err)}, kit.StateWarn)
 				return
 			}
 			t.carries.SetText(lines)
@@ -434,7 +434,7 @@ func (u *ui) searchTrial(gtx C) {
 					return
 				}
 				if err != nil {
-					u.m.tell(message{text: err.Error()}, kit.StateBad)
+					u.failed(err)
 				}
 				t.found = page.Items
 				for _, e := range t.found {
@@ -469,7 +469,7 @@ func (u *ui) tryRules(now time.Time) {
 			}
 			t.waiting = false
 			if err != nil {
-				t.wrong = &message{text: err.Error()}
+				t.wrong = &message{text: u.reason(err)}
 				return
 			}
 			t.trial, t.outcome = trial, &out
@@ -494,7 +494,7 @@ func (u *ui) sendTrial(id string) {
 	go func() {
 		run, err := src.SendTrial(trial, id)
 		if err != nil {
-			run.Error = err.Error()
+			run.Error = u.reason(err)
 		}
 		u.m.post(func() { mine.busy, mine.run = false, run })
 	}()

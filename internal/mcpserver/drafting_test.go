@@ -88,8 +88,9 @@ func TestAMibIsReadCheckedAndCorrected(t *testing.T) {
 	}
 }
 
-func TestAPresetIsCheckedOnADevice(t *testing.T) {
-	b := newBench(t)
+func TestAPresetIsCheckedOnADevice(t *testing.T) { onBoth(t, testAPresetIsCheckedOnADevice) }
+
+func testAPresetIsCheckedOnADevice(t *testing.T, b *bench) {
 	if errs := preset.Validate(examplePreset()); len(errs) > 0 {
 		t.Fatalf("the example is not valid: %v", errs)
 	}

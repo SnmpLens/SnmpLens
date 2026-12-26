@@ -11,9 +11,9 @@ import (
 // The classic window opens at last, after the native one was used: both sets
 // of targets are there, with their credentials, and what was chosen since wins.
 func TestWhatAnEarlierVersionKeptJoinsWhatWasSetSince(t *testing.T) {
-	a := &App{configDir: t.TempDir()}
+	a := &App{dataDir: t.TempDir()}
 	a.window.webview = true
-	if err := windowpref.Owe(a.configDir); err != nil {
+	if err := windowpref.Owe(a.dataDir); err != nil {
 		t.Fatal(err)
 	}
 	save := func(key, doc string) {
@@ -64,7 +64,7 @@ func TestWhatAnEarlierVersionKeptJoinsWhatWasSetSince(t *testing.T) {
 	if docs["snmpMonitorView"] != `{"layout":"grid"}` || docs["snmplens_mib_view"] != "library" {
 		t.Errorf("the others: %v", docs)
 	}
-	if HandOverDue(a.configDir) {
+	if HandOverDue(a.dataDir) {
 		t.Error("brought over, and still owed")
 	}
 
@@ -81,8 +81,8 @@ func TestWhatAnEarlierVersionKeptJoinsWhatWasSetSince(t *testing.T) {
 
 // A document that is none is not laid over: Go's stays, and it is still owed.
 func TestADamagedEarlierDocumentReplacesNothing(t *testing.T) {
-	a := &App{configDir: t.TempDir()}
-	if err := windowpref.Owe(a.configDir); err != nil {
+	a := &App{dataDir: t.TempDir()}
+	if err := windowpref.Owe(a.dataDir); err != nil {
 		t.Fatal(err)
 	}
 	if err := a.StateSave("settings", `{"theme":"light"}`); err != nil {
@@ -96,7 +96,7 @@ func TestADamagedEarlierDocumentReplacesNothing(t *testing.T) {
 	if docs["settings"] != `{"theme":"light"}` || docs["snmplens_favorites"] != "[]" {
 		t.Errorf("%v", docs)
 	}
-	if !HandOverDue(a.configDir) {
+	if !HandOverDue(a.dataDir) {
 		t.Error("what could not be read is no longer owed")
 	}
 }

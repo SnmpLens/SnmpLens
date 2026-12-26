@@ -273,10 +273,7 @@ func (u *ui) simTraps() []layout.Widget {
 					},
 					func(gtx C) D {
 						if v == "v1" {
-							return layout.Flex{}.Layout(gtx, layout.Rigid(func(gtx C) D {
-								gtx = gtx.Disabled()
-								return th.Checkbox(&t.inform, tr.T("simulator.traps.inform")).Layout(gtx)
-							}))
+							return layout.Flex{}.Layout(gtx, layout.Rigid(th.Checkbox(&t.inform, tr.T("simulator.traps.inform")).Off(true).Layout))
 						}
 						return th.Checkbox(&t.inform, tr.T("simulator.traps.inform")).Layout(gtx)
 					},

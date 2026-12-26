@@ -179,8 +179,10 @@ type mibEditor struct {
 
 type editorQuestion struct {
 	title, text, yes string
-	danger           bool
-	then, no         func()
+	// say, when there is one, is the text as it is by the time it is read.
+	say      func() string
+	danger   bool
+	then, no func()
 }
 
 // problemTable is ProblemTable.svelte's state.
@@ -290,7 +292,7 @@ func (u *ui) editorRefreshFiles() {
 				return
 			}
 			if err != nil {
-				u.m.tell(message{text: err.Error()}, kit.StateBad)
+				u.failed(err)
 				return
 			}
 			e.files, e.statuses = files, statuses
@@ -403,7 +405,7 @@ func (u *ui) editorRead(name string, then func()) {
 	go func() {
 		s, err := src.MibEditorRead(name)
 		if err != nil {
-			u.m.tell(message{text: err.Error()}, kit.StateBad)
+			u.failed(err)
 			return
 		}
 		draft, err := src.MibEditorReadDraft(draftKey(&s))
@@ -597,6 +599,10 @@ func (u *ui) editorSave(force bool) {
 	if e.src == nil || e.saving {
 		return
 	}
+	if why := u.mibsBarred(); why != "" {
+		u.m.tell(message{text: why}, kit.StateWarn)
+		return
+	}
 	e.saving = true
 	s := e.src
 	name, written, sha, key := s.Name, e.buffer, s.Sha256, draftKey(s)
@@ -607,12 +613,16 @@ func (u *ui) editorSave(force bool) {
 			e.saving = false
 			switch {
 			case err != nil:
-				u.m.tell(message{text: err.Error()}, kit.StateBad)
+				u.failed(err)
 			case res.Conflict:
-				u.ask(editorQuestion{
+				q := editorQuestion{
 					title: u.tr.T("common.save"), text: u.tr.T("mibEditor.conflictConfirm"), yes: u.tr.T("common.save"), danger: true,
 					then: func() { u.editorSave(true) },
-				})
+				}
+				if u.team.now.Joined {
+					q.say = func() string { return u.overwriting(name) }
+				}
+				u.ask(q)
 			case !res.Saved:
 				u.m.tell(message{key: "mibEditor.saveFailed"}, kit.StateBad)
 			default:
@@ -648,7 +658,7 @@ func (u *ui) editorReload() {
 		loaded, failed := countLoads(res.Diagnostics)
 		u.m.post(func() {
 			u.mib.loading = false
-			u.mib.load(mib.MibLoadResponse{Tree: res.Tree, Diagnostics: res.Diagnostics})
+			u.mibsLoaded(mib.MibLoadResponse{Tree: res.Tree, Diagnostics: res.Diagnostics})
 			// What this load changed is read here, once.
 			e.loadSeen = u.mib.loads
 			e.listAsked++
@@ -687,7 +697,7 @@ func (u *ui) editorRestoreBundled() {
 				s, err := src.MibEditorRestoreBundled(name)
 				u.m.post(func() {
 					if err != nil {
-						u.m.tell(message{text: err.Error()}, kit.StateBad)
+						u.failed(err)
 						return
 					}
 					u.editorOpenSource(&s)
@@ -727,7 +737,7 @@ func (u *ui) editorOpenExternal() {
 			u.m.post(func() {
 				switch {
 				case err != nil:
-					u.m.tell(message{text: err.Error()}, kit.StateBad)
+					u.failed(err)
 				case s.Name != "":
 					u.editorOpenSource(&s)
 					u.m.tell(message{key: "mibEditor.externalOpened", args: []any{"name", s.Name}}, kit.StateValue)
@@ -760,7 +770,7 @@ func (u *ui) editorChangeEncoding(enc string) {
 				switch {
 				case err != nil:
 					u.editorEncodingShown()
-					u.m.tell(message{text: err.Error()}, kit.StateBad)
+					u.failed(err)
 				case got.Name == "":
 					u.editorEncodingShown()
 				default:

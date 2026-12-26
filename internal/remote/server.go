@@ -1,6 +1,8 @@
 package remote
 
 import (
+	"cmp"
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -9,6 +11,7 @@ import (
 	"os"
 	"reflect"
 	"sync"
+	"sync/atomic"
 	"time"
 )
 
@@ -29,9 +32,14 @@ var errorType = reflect.TypeOf((*error)(nil)).Elem()
 type Server struct {
 	methods map[string]reflect.Value
 	hello   Hello
+	// door is there when people say who they are, each answered by what is
+	// theirs (guests.go).
+	door *Door
 
-	mu        sync.Mutex
-	conns     map[*serverConn]struct{}
+	mu    sync.Mutex
+	conns map[*serverConn]struct{}
+	// waiting are those that are not let in yet, the oldest first.
+	waiting   []*comer
 	listeners map[net.Listener]struct{}
 	closed    bool
 	// done is closed by Close, to wake Serve from its wait between retries.
@@ -41,13 +49,7 @@ type Server struct {
 // NewServer serves host's methods — those of the Host interface, and no other
 // — reporting version in its hello.
 func NewServer(host Host, version string) *Server {
-	s := &Server{
-		methods:   map[string]reflect.Value{},
-		hello:     Hello{Protocol: ProtocolVersion, Version: version, PID: os.Getpid(), Build: BuildID()},
-		conns:     map[*serverConn]struct{}{},
-		listeners: map[net.Listener]struct{}{},
-		done:      make(chan struct{}),
-	}
+	s := newServer(version)
 	v := reflect.ValueOf(host)
 	t := reflect.TypeOf((*Host)(nil)).Elem()
 	for i := 0; i < t.NumMethod(); i++ {
@@ -55,6 +57,16 @@ func NewServer(host Host, version string) *Server {
 		s.methods[name] = v.MethodByName(name)
 	}
 	return s
+}
+
+func newServer(version string) *Server {
+	return &Server{
+		methods:   map[string]reflect.Value{},
+		hello:     Hello{Protocol: ProtocolVersion, Version: version, PID: os.Getpid(), Build: BuildID()},
+		conns:     map[*serverConn]struct{}{},
+		listeners: map[net.Listener]struct{}{},
+		done:      make(chan struct{}),
+	}
 }
 
 // How long Serve waits after a failed accept, doubling from the first.
@@ -114,10 +126,28 @@ func (s *Server) isClosed() bool {
 
 // ServeConn talks to one window until it disconnects.
 func (s *Server) ServeConn(c net.Conn) {
+	if s.door != nil {
+		s.greet(c)
+		return
+	}
+	s.serve(c, newFrames(c, maxFrame), nil)
+}
+
+// serve answers a connection until it ends: g is who is there, nil for a window
+// of the service.
+func (s *Server) serve(c net.Conn, in *frames, g *Guest) {
 	sc := newServerConn(c)
+	sc.guest, sc.methods = g, s.methods
+	hello := s.hello
+	if g != nil {
+		sc.methods = methodsOf(g.Serves)
+		hello.Guest, _ = json.Marshal(g.Greeting)
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
 	// The hello goes first, queued before the connection can receive any
 	// event: a window expects it before anything else.
-	sc.out <- mustEncode(frame{Hello: &s.hello})
+	sc.out <- mustEncode(frame{Hello: &hello})
 	s.mu.Lock()
 	if s.closed {
 		s.mu.Unlock()
@@ -126,37 +156,70 @@ func (s *Server) ServeConn(c net.Conn) {
 	}
 	s.conns[sc] = struct{}{}
 	s.mu.Unlock()
+	if g != nil && g.Came != nil {
+		g.Came(sc.leave)
+	}
 
 	defer func() {
 		sc.close()
 		s.mu.Lock()
 		delete(s.conns, sc)
 		s.mu.Unlock()
+		if g != nil && g.Left != nil {
+			g.Left()
+		}
 	}()
 
 	go sc.writeLoop()
+	if s.door != nil {
+		go sc.beatLoop(s.door.Beat)
+	}
 
-	dec := json.NewDecoder(c)
 	for {
-		var f frame
-		if err := dec.Decode(&f); err != nil {
+		f, err := in.next()
+		if err != nil {
 			return
+		}
+		if f.Cancel {
+			sc.under.cancel(f.ID)
+			continue
 		}
 		if f.Method == "" || f.ID == 0 {
 			continue
 		}
+		call, ok := sc.under.begin(ctx, f.ID, in.weighs)
+		if !ok {
+			sc.send(mustEncode(frame{ID: f.ID, Error: "too many calls at once"}))
+			continue
+		}
 		// Each call on its own goroutine: a long history query must not hold up
 		// the counts the same window asks for meanwhile.
-		go func(f frame) {
-			sc.send(mustEncode(s.call(f)))
-		}(f)
+		go func(weighs int64) {
+			defer sc.under.end(f.ID)
+			if over := sc.turn(call, f, weighs); over != nil {
+				defer over()
+				sc.send(mustEncode(s.call(call, sc, f)))
+			} else {
+				sc.send(mustEncode(frame{ID: f.ID, Error: context.Canceled.Error()}))
+			}
+		}(in.weighs)
 	}
 }
 
 // call runs one request and builds its response. A panic in the engine is
 // answered as an error: one bad call must not take the supervision down.
-func (s *Server) call(f frame) (resp frame) {
+func (s *Server) call(ctx context.Context, sc *serverConn, f frame) (resp frame) {
 	resp.ID = f.ID
+	var after func(error)
+	defer func() {
+		if after != nil {
+			var err error
+			if resp.Error != "" {
+				err = &RemoteError{Message: resp.Error, Code: resp.Code, More: resp.More}
+			}
+			after(err)
+		}
+	}()
 	defer func() {
 		if r := recover(); r != nil {
 			log.Printf("remote: a call from a window panicked: %s: %v", f.Method, r)
@@ -164,20 +227,51 @@ func (s *Server) call(f frame) (resp frame) {
 		}
 	}()
 
-	m, ok := s.methods[f.Method]
+	m, ok := sc.methods[f.Method]
 	if !ok {
-		resp.Error = fmt.Sprintf("the service has no method %q", f.Method)
+		resp.Error = fmt.Sprintf("the service has no method %.100q", f.Method)
 		return resp
 	}
+	if sc.guest != nil {
+		most := mostThings
+		if sc.guest.Bounds != nil {
+			most = cmp.Or(sc.guest.Bounds(f.Method).Things, most)
+		}
+		for _, p := range f.Params {
+			if err := bounded(p, most); err != nil {
+				resp.Error = err.Error()
+				return resp
+			}
+		}
+	}
+	if sc.guest != nil && sc.guest.Before != nil {
+		var err error
+		if after, err = sc.guest.Before(f.Method, f.Params); err != nil {
+			resp.fail(err)
+			return resp
+		}
+	}
 	mt := m.Type()
-	if len(f.Params) != mt.NumIn() {
-		resp.Error = fmt.Sprintf("%s takes %d parameters, not %d", f.Method, mt.NumIn(), len(f.Params))
+	params, wants := f.Params, 0
+	for i := range mt.NumIn() {
+		if !own(mt.In(i)) {
+			wants++
+		}
+	}
+	if len(params) != wants {
+		resp.Error = fmt.Sprintf("%s takes %d parameters, not %d", f.Method, wants, len(params))
 		return resp
 	}
 	args := make([]reflect.Value, mt.NumIn())
 	for i := range args {
+		if own(mt.In(i)) {
+			args[i] = sc.own(ctx, f.ID, mt.In(i))
+			continue
+		}
 		p := reflect.New(mt.In(i))
-		if err := json.Unmarshal(f.Params[i], p.Interface()); err != nil {
+		raw := params[0]
+		params = params[1:]
+		if err := json.Unmarshal(raw, p.Interface()); err != nil {
 			resp.Error = fmt.Sprintf("%s: parameter %d: %v", f.Method, i+1, err)
 			return resp
 		}
@@ -188,7 +282,7 @@ func (s *Server) call(f frame) (resp frame) {
 	for i, v := range out {
 		if i == len(out)-1 && mt.Out(i) == errorType {
 			if !v.IsNil() {
-				resp.Error = v.Interface().(error).Error()
+				resp.fail(v.Interface().(error))
 			}
 			break
 		}
@@ -217,22 +311,44 @@ func (s *Server) Emit(name string, data ...interface{}) {
 	}
 	s.mu.Unlock()
 
-	f := frame{Event: name}
-	for _, d := range data {
-		raw, err := json.Marshal(d)
+	var whole []byte // what most of them are sent, encoded once
+	for _, sc := range conns {
+		var theirs []any
+		if sc.guest != nil && sc.guest.Hears != nil {
+			var ok bool
+			if theirs, ok = sc.guest.Hears(name, data); !ok {
+				continue
+			}
+		}
+		b, err := whole, error(nil)
+		switch {
+		case theirs != nil:
+			b, err = encodeEvent(name, theirs)
+		case whole == nil:
+			b, err = encodeEvent(name, data)
+			whole = b
+		}
 		if err != nil {
 			log.Printf("remote: cannot send %s to the windows: %v", name, err)
 			return
 		}
-		f.Data = append(f.Data, raw)
-	}
-	b := mustEncode(f)
-	for _, sc := range conns {
 		if !sc.offer(b) {
 			log.Printf("remote: a window stopped reading at %s; disconnecting it", name)
 			sc.close()
 		}
 	}
+}
+
+func encodeEvent(name string, data []any) ([]byte, error) {
+	f := frame{Event: name}
+	for _, d := range data {
+		raw, err := json.Marshal(d)
+		if err != nil {
+			return nil, err
+		}
+		f.Data = append(f.Data, raw)
+	}
+	return mustEncode(f), nil
 }
 
 // Windows is how many windows are connected.
@@ -264,24 +380,35 @@ func (s *Server) Close() {
 // serverConn is one window's connection. Everything sent to it goes through one
 // writer, so frames never interleave.
 type serverConn struct {
-	c    net.Conn
-	out  chan []byte
-	done chan struct{}
-	once sync.Once
+	c       net.Conn
+	guest   *Guest
+	methods map[string]reflect.Value
+	under   calls
+
+	running chan struct{}
+	out     chan []byte
+	unread  atomic.Int64
+	done    chan struct{}
+	once    sync.Once
 }
 
 func newServerConn(c net.Conn) *serverConn {
-	return &serverConn{c: c, out: make(chan []byte, eventQueue), done: make(chan struct{})}
+	return &serverConn{c: c, running: make(chan struct{}, maxRunning), out: make(chan []byte, eventQueue), done: make(chan struct{})}
 }
 
 func (sc *serverConn) writeLoop() {
 	for {
 		select {
 		case b := <-sc.out:
+			if b == nil {
+				sc.close()
+				return
+			}
 			if _, err := sc.c.Write(b); err != nil {
 				sc.close()
 				return
 			}
+			sc.unread.Add(-int64(len(b)))
 		case <-sc.done:
 			return
 		}
@@ -291,6 +418,10 @@ func (sc *serverConn) writeLoop() {
 // send queues a response, waiting for room: a window gets every answer it asked
 // for, or none because it went away.
 func (sc *serverConn) send(b []byte) bool {
+	if sc.unread.Add(int64(len(b))) > maxUnread {
+		sc.close()
+		return false
+	}
 	select {
 	case sc.out <- b:
 		return true
@@ -301,6 +432,9 @@ func (sc *serverConn) send(b []byte) bool {
 
 // offer queues an event if there is room.
 func (sc *serverConn) offer(b []byte) bool {
+	if sc.unread.Add(int64(len(b))) > maxUnread {
+		return false
+	}
 	select {
 	case sc.out <- b:
 		return true
@@ -316,6 +450,17 @@ func (sc *serverConn) close() {
 		close(sc.done)
 		sc.c.Close()
 	})
+}
+
+// leaveWithin is how long somebody whose connection is ended has what they asked before
+// answered.
+const leaveWithin = time.Second
+
+// leave ends the connection once what was asked before has been answered: whoever signs
+// out, or changes what they may do, is told that it is done.
+func (sc *serverConn) leave() {
+	time.AfterFunc(leaveWithin, sc.close)
+	sc.under.then(func() { go sc.send(nil) })
 }
 
 // mustEncode writes a frame as one line. Frames are built from values that

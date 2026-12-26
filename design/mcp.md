@@ -170,6 +170,28 @@ Not done, of what it asked for: what is EXPECTED of a port or a link (free, a ba
 on purpose is not reported; what changed since a date, which needs the map to be kept over time; and how errors
 evolve, where only totals and a rate over ten seconds are read.
 
+## In a team
+
+`SnmpLens mcp` follows the window it is beside: once that one works on a server (`server.md`), the targets, the MIBs,
+the journal, the sessions and the maps the agent is answered from are the server's, and the server is what asks the
+devices. The tools, their names and their bounds do not change, and the same tests hold them on both sides.
+
+- **What reads is still one file** (`internal/app/agentreader.go`), over the same connection a window makes. What
+  differs is `internal/app/teamagent.go`: whose access is read, what the agent comes in with, and when the connection
+  is made. That is when something is asked, and it is closed ten minutes after the last question.
+- **It comes in with a token of its own**, made by the server when the person switches the agent on, kept in the
+  operating system's store beside the window's. A connection made with it reads and does nothing else
+  (`internal/server/rights.go` says of each call whether an agent has it), so what an agent's process holds is less
+  than what its owner does.
+- **What was ticked is kept for that server and that person**, apart from what this computer alone allows: joining a
+  server grants nothing of it, and leaving it takes nothing away here.
+- **Each question is written twice**: here, where the person sees it, and on the server, where the administrators do.
+  One the server could not write is not answered.
+- **It has to be allowed by an administrator first**, account by account, and is switched off by the window as soon as
+  it is not any more. The same goes for the values it may propose and the right to write to the devices.
+- **A card is applied by the window**, with the rights of the person: a correction for whoever may change the MIBs, a
+  dashboard for an operator, values for whoever may write. For the others the card says who could.
+
 ## The assistant
 
 Decided on 2026-12-22. A panel in which the person asks and the agent they already have answers, with the tools above.

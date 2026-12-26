@@ -12,6 +12,7 @@ import (
 	"gioui.org/widget"
 	"gioui.org/widget/material"
 
+	"SnmpLens/internal/accounts"
 	"SnmpLens/internal/native/icon"
 	"SnmpLens/internal/native/kit"
 	"SnmpLens/pkg/devicesheet"
@@ -141,7 +142,7 @@ func (u *ui) sheetActions(gtx C) D {
 	}
 	var buttons []func(C) D
 	if !listed {
-		buttons = append(buttons, th.Button(&p.add, kit.Secondary, tr.T("discovery.addToTargets")).Smaller().Off(p.sheet.System == nil).Layout)
+		buttons = append(buttons, u.forRole(&p.add, accounts.Admin, th.Button(&p.add, kit.Secondary, tr.T("discovery.addToTargets")).Smaller().Off(p.sheet.System == nil)))
 	}
 	if enabled {
 		switch p.shown {
@@ -151,7 +152,7 @@ func (u *ui) sheetActions(gtx C) D {
 				if n := len(p.ticked); n > 0 {
 					keep = tr.T("native.sheet.watchCount", "count", n)
 				}
-				buttons = append(buttons, th.Button(&p.keep, kit.Secondary, keep).WithIcon("activity").Smaller().Off(len(p.ticked) == 0).Layout)
+				buttons = append(buttons, u.forRole(&p.keep, accounts.Operator, th.Button(&p.keep, kit.Secondary, keep).WithIcon("activity").Smaller().Off(len(p.ticked) == 0)))
 			}
 		case sheetInterfaces:
 			buttons = append(buttons, th.Button(&p.traffic, kit.Secondary, tr.T("native.sheet.seeTraffic")).WithIcon("activity").Smaller().Layout)

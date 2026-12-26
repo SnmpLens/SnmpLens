@@ -1,6 +1,8 @@
 package native
 
 import (
+	"cmp"
+	"context"
 	"errors"
 	"fmt"
 	"reflect"
@@ -26,10 +28,9 @@ import (
 
 type snmpSource interface {
 	SnmpIdentifiers() (app.SnmpIdentifiers, error)
-	SaveSnmpIdentifiers(app.SnmpIdentifiers) (app.SnmpSaved, error)
-	SettingsKeyStatus() app.SettingsKeyState
-	TestRequestWith(target, version, community string, v3 app.V3Block, ownTransport bool) snmp.TestRequest
-	TestConnection(snmp.TestRequest) *snmp.BulkResult
+	SaveSnmpIdentifiers(was, is app.SnmpIdentifiers) (app.SnmpSaved, error)
+	IdentifiersKey() app.SettingsKeyState
+	TestIdentifiers(context.Context, app.TestedIdentifiers) *snmp.BulkResult
 }
 
 // The labels of utils/snmpSecurity.js, by value; snmp_test.go holds them to
@@ -59,7 +60,7 @@ type snmpForm struct {
 	initial   app.SnmpIdentifiers
 	book      *app.TargetBook
 	targets   []app.Target
-	community widget.Editor
+	community credential
 	v3        usmFields
 	acceptDef widget.Bool
 	profiles  []*profileRow
@@ -82,8 +83,9 @@ type profileRow struct {
 
 // usmFields are UsmFields.svelte's seven fields.
 type usmFields struct {
-	user, authPass, privPass, context widget.Editor
-	level, auth, priv                 kit.Select
+	user, context      widget.Editor
+	authPass, privPass credential
+	level, auth, priv  kit.Select
 }
 
 // profileEditor is the profile being edited, over the settings: a draft,
@@ -97,7 +99,7 @@ type profileEditor struct {
 	id          string
 	name        widget.Editor
 	version     kit.Choice
-	community   widget.Editor
+	community   credential
 	v3          usmFields
 	acceptTraps widget.Bool
 	ticked      map[string]*widget.Bool
@@ -139,10 +141,40 @@ func secret(ed *widget.Editor, text string) {
 	ed.Mask = '•'
 }
 
+// credential is the field of a community or a passphrase. This window is not given
+// those a server keeps, only a name for each: the field is blank and says that there
+// is one, and left blank it gives the name back, which leaves the credential there.
+type credential struct {
+	widget.Editor
+	kept string
+}
+
+// load puts v in the field, as dots when it is a passphrase.
+func (c *credential) load(v string, dots bool) {
+	if c.kept = ""; app.KeptByServer(v) {
+		c.kept, v = v, ""
+	}
+	if dots {
+		secret(&c.Editor, v)
+	} else {
+		single(&c.Editor, v)
+	}
+}
+
+func (c *credential) value() string { return cmp.Or(c.Text(), c.kept) }
+
+// credentialField is one drawn.
+func (u *ui) credentialField(c *credential, hint string) kit.FieldStyle {
+	if c.kept != "" {
+		hint = u.tr.T("native.snmp.kept")
+	}
+	return u.th.Field(&c.Editor, hint)
+}
+
 func (f *usmFields) load(v app.V3Block) {
 	single(&f.user, v.User)
-	secret(&f.authPass, v.AuthPass)
-	secret(&f.privPass, v.PrivPass)
+	f.authPass.load(v.AuthPass, true)
+	f.privPass.load(v.PrivPass, true)
 	single(&f.context, v.ContextName)
 	f.level = kit.Select{Selected: max(0, indexIn(app.SecLevels, v.SecLevel))}
 	f.auth = kit.Select{Selected: max(0, indexIn(app.AuthProtocols, v.AuthProto))}
@@ -152,8 +184,8 @@ func (f *usmFields) load(v app.V3Block) {
 func (f *usmFields) value() app.V3Block {
 	return app.V3Block{
 		User: f.user.Text(), SecLevel: app.SecLevels[f.level.Selected],
-		AuthProto: app.AuthProtocols[f.auth.Selected], AuthPass: f.authPass.Text(),
-		PrivProto: app.PrivProtocols[f.priv.Selected], PrivPass: f.privPass.Text(),
+		AuthProto: app.AuthProtocols[f.auth.Selected], AuthPass: f.authPass.value(),
+		PrivProto: app.PrivProtocols[f.priv.Selected], PrivPass: f.privPass.value(),
 		ContextName: f.context.Text(),
 	}
 }
@@ -171,7 +203,7 @@ func (u *ui) readSnmp() {
 	s.reading = true
 	src := u.app
 	go func() {
-		key := src.SettingsKeyStatus()
+		key := src.IdentifiersKey()
 		ids, err := src.SnmpIdentifiers()
 		book := src.Targets()
 		u.m.post(func() {
@@ -185,7 +217,7 @@ func (u *ui) readSnmp() {
 
 func (s *snmpForm) load(ids app.SnmpIdentifiers, book *app.TargetBook) {
 	s.book, s.targets = book, book.List
-	single(&s.community, ids.Community)
+	s.community.load(ids.Community, false)
 	s.v3.load(ids.V3)
 	s.acceptDef.Value = ids.AcceptDefaultUser
 	s.profiles = nil
@@ -204,7 +236,7 @@ func (s *snmpForm) load(ids app.SnmpIdentifiers, book *app.TargetBook) {
 // value is what the section holds.
 func (s *snmpForm) value() app.SnmpIdentifiers {
 	ids := app.SnmpIdentifiers{
-		Community: s.community.Text(), V3: s.v3.value(), AcceptDefaultUser: s.acceptDef.Value,
+		Community: s.community.value(), V3: s.v3.value(), AcceptDefaultUser: s.acceptDef.Value,
 		Profiles: []app.CredentialProfile{}, Assigned: map[string]string{},
 	}
 	for _, r := range s.profiles {
@@ -275,7 +307,7 @@ func (s *snmpForm) openEditor(p app.CredentialProfile, isNew bool, ticked []stri
 	e.list.Axis = layout.Vertical
 	single(&e.name, p.Name)
 	e.version.Selected = max(0, indexIn(app.ProfileVersions, p.Version))
-	single(&e.community, p.Community)
+	e.community.load(p.Community, false)
 	v3 := app.NewV3
 	if p.Version == "v3" {
 		v3 = p.V3
@@ -314,7 +346,7 @@ func (e *profileEditor) tick(address string) *widget.Bool {
 func (e *profileEditor) draft() app.CredentialProfile {
 	return app.CredentialProfile{
 		ID: e.id, Name: e.name.Text(), Version: app.ProfileVersions[e.version.Selected],
-		Community: e.community.Text(), V3: e.v3.value(), AcceptTraps: e.acceptTraps.Value,
+		Community: e.community.value(), V3: e.v3.value(), AcceptTraps: e.acceptTraps.Value,
 	}
 }
 
@@ -446,8 +478,8 @@ func (u *ui) updateEditor(gtx C) {
 	}
 }
 
-// escape steps back one thing: the question asked in the editor, the
-// editor, the question asked in the list, then the dialog.
+// escape steps back one thing: the question asked in an editor, the editor,
+// the question asked in a list, then the dialog.
 func (d *settingsDialog) escape() {
 	s := &d.snmp
 	switch {
@@ -463,6 +495,7 @@ func (d *settingsDialog) escape() {
 		d.notify.sink = nil
 	case d.notify.route != nil:
 		d.notify.route = nil
+	case d.server.escape():
 	default:
 		d.open = false
 	}
@@ -478,11 +511,11 @@ func (u *ui) testSection() {
 	if target == "" || t.run.testing {
 		return
 	}
-	version, community, v3 := app.ProfileVersions[t.version.Selected], s.community.Text(), s.v3.value()
+	version, community, v3 := app.ProfileVersions[t.version.Selected], s.community.value(), s.v3.value()
 	if i := t.identity.Selected - 1; i >= 0 && i < len(s.profiles) {
 		version, community, v3 = s.profiles[i].p.Identity()
 	}
-	u.runTest(&t.run, u.app.TestRequestWith(target, version, community, v3, false), true)
+	u.runTest(&t.run, app.TestedIdentifiers{Target: target, Version: version, Community: community, V3: v3}, true)
 }
 
 // testDraft tests the draft on a target, with that target's own port and
@@ -494,16 +527,16 @@ func (u *ui) testDraft() {
 		return
 	}
 	version, community, v3 := e.draft().Normalised().Identity()
-	u.runTest(&e.run, u.app.TestRequestWith(target, version, community, v3, true), false)
+	u.runTest(&e.run, app.TestedIdentifiers{Target: target, Version: version, Community: community, V3: v3, OwnTransport: true}, false)
 }
 
-// runTest sends req on a goroutine, and says what came back under the test
+// runTest asks the device on a goroutine, and says what came back under the test
 // and, for the section's, in a notification.
-func (u *ui) runTest(run *snmpRun, req snmp.TestRequest, announce bool) {
+func (u *ui) runTest(run *snmpRun, tested app.TestedIdentifiers, announce bool) {
 	*run = snmpRun{testing: true}
 	src := u.app
 	go func() {
-		res := src.TestConnection(req)
+		res := src.TestIdentifiers(context.Background(), tested)
 		var err error
 		switch {
 		case res == nil:
@@ -518,14 +551,14 @@ func (u *ui) runTest(run *snmpRun, req snmp.TestRequest, announce bool) {
 		switch {
 		case !announce:
 		case err != nil:
-			u.m.tell(message{key: "settings.snmp.testFailed", args: []any{"error", err.Error()}}, kit.StateBad)
+			u.m.tell(message{key: "settings.snmp.testFailed", args: []any{"error", u.reason(err)}}, kit.StateBad)
 		default:
-			u.m.tell(message{key: "settings.snmp.testSuccess", args: []any{"target", req.Target}}, kit.StateGood)
+			u.m.tell(message{key: "settings.snmp.testSuccess", args: []any{"target", tested.Target}}, kit.StateGood)
 		}
 		u.m.post(func() {
 			*run = snmpRun{shown: true, failed: err != nil, answer: "sysDescr: " + answer, descr: answer}
 			if err != nil {
-				run.answer = err.Error()
+				run.answer = u.reason(err)
 			}
 		})
 	}()
@@ -536,11 +569,11 @@ func (u *ui) runTest(run *snmpRun, req snmp.TestRequest, announce bool) {
 // that fails leaves the dialog open, holding what was typed.
 func (u *ui) saveSnmp(then func()) {
 	s := &u.settings
-	ids := s.snmp.value()
+	was, is := s.snmp.initial, s.snmp.value()
 	s.saving = true
 	src := u.app
 	go func() {
-		saved, err := src.SaveSnmpIdentifiers(ids)
+		saved, err := src.SaveSnmpIdentifiers(was, is)
 		// Said before the dialog closes, so the notifications come with it.
 		u.tellSaved(saved, err)
 		u.m.post(func() {
@@ -560,7 +593,7 @@ func (u *ui) saveSnmp(then func()) {
 
 func (u *ui) tellSaved(saved app.SnmpSaved, err error) {
 	if err != nil {
-		u.m.tell(message{text: err.Error()}, kit.StateBad)
+		u.failed(err)
 		return
 	}
 	if saved.SessionsUpdated > 0 {

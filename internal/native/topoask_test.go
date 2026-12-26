@@ -78,7 +78,7 @@ func TestTheAssistantIsAskedAboutAPath(t *testing.T) {
 func TestTheMapOffersNoAssistantThatIsNotThere(t *testing.T) {
 	s, p := openMap(t)
 	s.app.noAgent = true
-	s.u.m.assist.found = false
+	s.u.m.assist.there = false
 	s.u.openMapMenu(chosen{node: coreNode})
 	if slices.ContainsFunc(menuLabels(&p.menu), func(l string) bool { return strings.HasPrefix(l, "Ask") }) || len(s.u.askChip()) != 0 {
 		t.Errorf("offered: %q", menuLabels(&p.menu))

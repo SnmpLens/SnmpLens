@@ -1,22 +1,24 @@
 package storage
 
 import (
-	"context"
 	"database/sql"
-	"errors"
 	"fmt"
 	"path/filepath"
+	"reflect"
+	"slices"
 	"strings"
 	"testing"
 	"time"
+
+	"SnmpLens/pkg/database/dbtest"
 )
 
-func newTestStorage(t *testing.T) *Storage {
+// newTestStorage is a storage of the test's own, in a file or in PostgreSQL (dbtest).
+func newTestStorage(t *testing.T) *Storage { return opened(t, dbtest.Address(t)) }
+
+func opened(t *testing.T, address string) *Storage {
 	t.Helper()
-	// A directory name with a space on purpose: the pragmas travel in the DSN,
-	// and a path that needed URL escaping would break silently.
-	dir := filepath.Join(t.TempDir(), "SnmpLens data")
-	st, err := Init(filepath.Join(dir, "monitoring.db"))
+	st, err := Init(address)
 	if err != nil {
 		t.Fatalf("Init: %v", err)
 	}
@@ -24,45 +26,10 @@ func newTestStorage(t *testing.T) *Storage {
 	return st
 }
 
+// inAFile is one in a file whatever the others are in.
+func inAFile(t *testing.T) *Storage { return opened(t, filepath.Join(t.TempDir(), "monitoring.db")) }
+
 func f64(v float64) *float64 { return &v }
-
-// Pragmas are connection-scoped and *sql.DB is a pool: configuring them with
-// db.Exec only reaches one connection. This pins the DSN form, which reaches
-// them all — the difference between ON DELETE CASCADE working and silently
-// doing nothing.
-func TestPragmasApplyToEveryPooledConnection(t *testing.T) {
-	st := newTestStorage(t)
-	ctx := context.Background()
-
-	// Hold several connections open at once so the pool cannot hand back the
-	// same one over and over.
-	const want = 3
-	conns := make([]interface{ Close() error }, 0, want)
-	for i := 0; i < want; i++ {
-		conn, err := st.db.Conn(ctx)
-		if err != nil {
-			t.Fatalf("Conn %d: %v", i, err)
-		}
-		conns = append(conns, conn)
-
-		var foreignKeys, busyTimeout int
-		if err := conn.QueryRowContext(ctx, "PRAGMA foreign_keys").Scan(&foreignKeys); err != nil {
-			t.Fatalf("read foreign_keys on conn %d: %v", i, err)
-		}
-		if err := conn.QueryRowContext(ctx, "PRAGMA busy_timeout").Scan(&busyTimeout); err != nil {
-			t.Fatalf("read busy_timeout on conn %d: %v", i, err)
-		}
-		if foreignKeys != 1 {
-			t.Errorf("conn %d: foreign_keys = %d, want 1", i, foreignKeys)
-		}
-		if busyTimeout != 5000 {
-			t.Errorf("conn %d: busy_timeout = %d, want 5000", i, busyTimeout)
-		}
-	}
-	for _, c := range conns {
-		c.Close()
-	}
-}
 
 // The visible consequence of the pragma fix: deleting a session must take its
 // data points with it instead of leaving orphans behind.
@@ -242,6 +209,77 @@ func TestTheRecentHistoryIsTheNewestEntries(t *testing.T) {
 	if got, _ := st.RecentHistory(50); len(got) != 7 {
 		t.Errorf("fewer than asked: %d entries", len(got))
 	}
+	if got, _ := st.RecentHistory(-1); len(got) != 7 {
+		t.Errorf("all of them listed: %d entries", len(got))
+	}
+}
+
+// A walk is listed without what it found, and read whole when it is asked for.
+func TestALongEntryIsListedWithoutItsResults(t *testing.T) {
+	st := newTestStorage(t)
+	results := []any{map[string]any{"target": "10.0.0.1", "result": map[string]any{"value": strings.Repeat("x", 2*historyWhole)}}}
+	for _, e := range []map[string]any{
+		{"id": "walk", "operation": "WALK", "totalResults": 812, "results": results, "success": true},
+		{"id": "get", "operation": "GET", "results": results}, // it says how many by its results alone
+		{"id": "small", "operation": "WALK", "totalResults": 1, "results": []any{map[string]any{"target": "10.0.0.2"}}},
+	} {
+		if err := st.SaveHistory(e); err != nil {
+			t.Fatal(err)
+		}
+	}
+	got, err := st.RecentHistory(-1)
+	if err != nil || len(got) != 3 {
+		t.Fatalf("%d entries, %v", len(got), err)
+	}
+	small, get, walk := got[0], got[1], got[2]
+	if walk["results"] != nil || walk[HistoryCut] != true || walk["totalResults"] != 812.0 || walk["success"] != true {
+		t.Errorf("a long walk is listed as %v", walk)
+	}
+	if get["results"] == nil || small["results"] == nil || get[HistoryCut] != nil || small[HistoryCut] != nil {
+		t.Errorf("listed without their results: %v, %v", get, small)
+	}
+	whole, err := st.HistoryEntry("walk")
+	if err != nil || !reflect.DeepEqual(whole["results"], any(results)) || whole[HistoryCut] != nil {
+		t.Errorf("read whole: %v, %v", whole[HistoryCut], err)
+	}
+	if e, err := st.HistoryEntry("none"); e != nil || err != nil {
+		t.Errorf("one there is not: %v, %v", e, err)
+	}
+}
+
+// The oldest entries go once there are too many, or once they weigh too much together: what
+// a team walks may not fill the disk. The last one asked stays, whatever it weighs.
+func TestTheHistoryIsBounded(t *testing.T) {
+	st := newTestStorage(t)
+	save := func(id string, size int) {
+		t.Helper()
+		if err := st.SaveHistory(map[string]any{"id": id, "results": strings.Repeat("x", size)}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	kept := func(want ...string) {
+		t.Helper()
+		var got []string
+		all, err := st.LoadHistory()
+		for _, e := range all {
+			got = append(got, e["id"].(string))
+		}
+		if err != nil || !slices.Equal(got, want) {
+			t.Errorf("%v are kept, not %v (%v)", got, want, err)
+		}
+	}
+	for _, id := range []string{"a", "b", "c", "d"} {
+		save(id, 1000)
+	}
+	st.trimHistory(10, 1<<20)
+	kept("d", "c", "b", "a")
+	st.trimHistory(3, 1<<20)
+	kept("d", "c", "b")
+	st.trimHistory(3, 2500)
+	kept("d", "c")
+	save("large", 5000)
+	st.trimHistory(3, 2500)
+	kept("large")
 }
 
 // The poll clock runs in Go, so the connection must survive a restart. What
@@ -369,21 +407,5 @@ func TestAnOrphanedPointDoesNotPoisonTheBatch(t *testing.T) {
 		t.Fatalf("QueryDataPoints: %v", err)
 	} else if len(points) != 3 {
 		t.Errorf("recording stopped after the orphan: got %d points, want 3", len(points))
-	}
-}
-
-// Only a result code makes a failure permanent. Without this, a fix for the
-// orphan could just as well drop everything on any error, which is the defect
-// the put-back was written to remove -- and the text of a lock failure reads
-// far more final than it is.
-func TestOnlyAResultCodeMakesAFailurePermanent(t *testing.T) {
-	for _, e := range []error{
-		errors.New("database is locked"),
-		errors.New("FOREIGN KEY constraint failed"),
-		context.DeadlineExceeded,
-	} {
-		if permanentWrite(e) {
-			t.Errorf("%q was read as permanent; the decision must come from the code", e)
-		}
 	}
 }

@@ -11,6 +11,7 @@ import (
 	"gioui.org/unit"
 	"gioui.org/widget"
 
+	"SnmpLens/internal/accounts"
 	"SnmpLens/internal/native/icon"
 	"SnmpLens/internal/native/kit"
 	"SnmpLens/pkg/traffic"
@@ -110,7 +111,7 @@ func (u *ui) trafficToolbar(gtx C) D {
 			return th.Field(&p.table.Search, tr.T("native.traffic.filter")).WithIcon("search").Layout(gtx)
 		},
 		th.Checkbox(&p.upOnly, tr.T("native.traffic.upOnly")).Layout,
-		th.Button(&p.keep, kit.Secondary, keep).WithIcon("activity").Smaller().Off(len(p.ticked) == 0).Layout,
+		u.forRole(&p.keep, accounts.Operator, th.Button(&p.keep, kit.Secondary, keep).WithIcon("activity").Smaller().Off(len(p.ticked) == 0)),
 	}
 	if len(p.ticked) > 0 {
 		parts = append(parts, th.Button(&p.untick, kit.Tertiary, tr.T("native.traffic.untick")).Smaller().Layout)

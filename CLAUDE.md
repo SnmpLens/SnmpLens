@@ -35,7 +35,8 @@ Node 22. Anything that builds the root package or `internal/native` on Linux —
 the other (`libwayland-dev libegl-dev libvulkan-dev libxkbcommon-x11-dev libx11-xcb-dev libxcursor-dev
 libxfixes-dev`; `-tags nox11` builds without the last four, Wayland only): `.github/linux-deps.sh` is the list. The
 other packages build and test without any of them. `go build -tags nowebview .` builds the executable without Wails,
-WebKit or `frontend/dist`, which opens the native window whatever it is asked.
+WebKit or `frontend/dist`, which opens the native window whatever it is asked, and `CGO_ENABLED=0 go build -tags
+serveronly .` the one that opens none: the server several people share, `--headless` and `mcp`, with nothing to install.
 
 `go run ./tools/cataloguecheck <directory>` validates a catalogue of contributed simulator models and
 dashboard presets — the shape [SnmpLens/snmplens-community](https://github.com/SnmpLens/snmplens-community)
@@ -61,6 +62,7 @@ CI verification gate (`.github/workflows/ci.yml`, all run from repo root):
 go vet -tags webkit2_41 ./...
 go test -race -count=1 -tags webkit2_41 ./...       # on ALL THREE platforms, not just Linux
 staticcheck -tags webkit2_41 ./...                  # PINNED: honnef.co/go/tools/cmd/staticcheck@v0.8.2
+go vet -tags serveronly . && staticcheck -tags serveronly .   # the server alone, built for amd64 and arm64
 go mod tidy && git diff --exit-code go.mod go.sum   # go.mod must stay tidy
 go build -tags webkit2_41 ./...                     # the tripwire, see below
 govulncheck -tags webkit2_41 ./...
@@ -73,13 +75,22 @@ engine tested (the browser build, see **The project site**), `node tools/check-a
 `node tools/sitemap-lastmod.mjs --check` (the sitemap's dates match git), `node tools/doctoc.mjs --check` (every
 documentation page carries the menu its one list writes) and `node tools/actionpins.mjs` (one SHA per action).
 
+Four jobs are the server's. `postgresql` runs on PostgreSQL 14 and 18 every package whose tests ask `pkg/database/dbtest`
+for a database, found by that and not listed; `SNMPLENS_TEST_POSTGRES`, the address of a server, does the same at a desk,
+and without it they run on SQLite alone. `container` builds the image and runs it as `compose.yaml` says to
+(`tools/composecheck.sh`). `directories` starts a Samba domain controller and an OpenLDAP and runs on them the tests of
+coming in by one: `pkg/directory`'s, and those of the others that say Directory in their name.
+`pkg/directory/directorytest/run.sh start DIR`, then `SNMPLENS_TEST_DIRECTORIES=DIR`, does the same at a desk. `provider`
+is the same with a Keycloak, for `pkg/openid` and the tests that say Provider or Browser: `pkg/openid/openidtest/run.sh
+start DIR`, then `SNMPLENS_TEST_PROVIDER=DIR`.
+
 Three of the Go lines are load-bearing in a way the obvious version is not.
 
 **The tests run on every platform we ship.** They used to run on Linux alone "to avoid redundant runs", and they
 are not redundant: `pkg/autostart` is an HKCU Run key, a LaunchAgent and an XDG entry; `pkg/secrets` is DPAPI,
-the Keychain and a file backend; `pkg/network` runs `traceroute6` on macOS and `tracert` on Windows. Three
-implementations behind one interface, one of them ever exercised. The trap-listener race reproduced on Linux and
-never on Windows; the converse is as likely and would have been as invisible.
+the Keychain and a file backend; `pkg/network` runs `traceroute6` on macOS and `tracert` on Windows, and sends the
+datagrams itself on Linux. Three implementations behind one interface, one of them ever exercised. The trap-listener race
+reproduced on Linux and never on Windows; the converse is as likely and would have been as invisible.
 
 **`go build` before `govulncheck` is a tripwire, not ceremony.** govulncheck's analysis is only as complete as
 the packages it manages to LOAD, and it does not fail when one does not build — it reports on the rest and
@@ -310,7 +321,9 @@ Windows and no Chinese at all in the browser demo. A text with any character pas
 person wrote, is drawn whole by the system's families, named in order (`FaceFor`) and set on Inter's line (`onLine`),
 since a font's own line may be half as tall again. A face is cut WITH the space: one after a Chinese word is drawn by
 that word's face, and was a hole as wide as a character. So a text is drawn through `kit`'s labels and fields, never
-with a typeface of its own.
+with a typeface of its own. **A control that is off is drawn without its Clickable** (`pressed`, in the kit): Gio's
+`Disabled` keeps events from what is READ with that context alone, and a page reads its buttons at each frame with its
+own, so what was merely laid out in a disabled one was faded and still pressed.
 The shell is the webview's (step 4b): its header as the title bar, its eight tabs and shortcuts, its MIB panel
 folding with the width (`panel.go`: docked from 1200 dp, a rail from 900, a drawer below) and resized from its edge
 within the webview's bounds, by the pointer or the arrows. What the header shows is
@@ -322,7 +335,8 @@ sealed credentials are in the same document.
 SNMP (`snmp.go`, a copy written by Save, not offered at all over credentials that cannot be opened), Service and
 Agent (see **The agent's server (MCP)**). `internal/app/windowsettings.go` reads the document as `withDefaults` does — a field of the wrong type takes
 its default and the rest are kept — and writes only the fields a section owns (`changeSettings`, refused over a
-document it cannot read), within the bounds the webview's inputs have; `TestTheWindowReadsTheWebviewsDefaults` holds
+document it cannot read; General writes only what was changed since it was opened, `SaveGeneralSettings(was, is)`),
+within the bounds the webview's inputs have; `TestTheWindowReadsTheWebviewsDefaults` holds
 its defaults to `settingsStore.js`. Two rules of the window are Gio's and easy to break. **Its own keys are read after
 everything is laid out**: a key goes to the first `gtx.Event` of the frame that asks for it, focus or not, so an open
 list must read Escape before the dialog reads it as Cancel. **An overlay knows where it is only through `Theme.Root`**,
@@ -444,10 +458,14 @@ deleted and cleared through the same bound methods. What is journalled while it 
 as a trap is; a major or critical one is said wherever the window is, as `eventsStore`'s `announce` says it, and one is
 added to the list only when the filter would list it (`liveMatches`, the SQL's conditions, severity and search
 included, which the renderer's `matchesFilter` leaves to the next reload). A title is the stored key in the window's
-language, or the English written at insert.
+language, or the English written at insert. On a server an event says who acknowledged it and who sees to it
+(`EventsTake`: taken, given back, taken over); what others do comes as `event:changed`, and the events listed are asked
+again by their IDs, never taken out of the list because the filter would no longer list them.
 
 **The History tab is the webview's** (`internal/native/history.go`, `historyview.go`, `historydiff.go`): the
-history read whole when the tab is opened (`LoadHistory`, as `historyStore` reads it), filtered, sorted and
+history listed when the tab is opened (`RecentHistory`), a long entry without its results (`storage.HistoryCut`), which are
+read when it is opened, compared or exported (`HistoryEntry`): two thousand walks were tens of megabytes, all of it
+parsed to show a list. It is filtered, sorted and
 paged by twenty as `HistoryPanel.svelte` does, deleted and cleared through the same bound methods. An entry opens on
 what came back, drawn by the Operations tab's cards (`resultCards`, the varbinds alone: `plain`), read back from the
 JSON the history keeps — a walk's varbinds as results, a whole number as the integer it was (`fromJSON`), or a
@@ -459,13 +477,16 @@ emptied: the webview's start empty each time its panel is mounted, these are kep
 `pollingStore.startPolling` in Go: each target asked with its own identifiers, a session per set of them named after
 what tells it from the others, the version the form picks applying to the targets on the defaults, a band kept only
 with a bound. The model holds every session — the Dashboard draws those bound from a preset — with each reading's
-target, delta and response time, the newest 450 per target, and what `monitor:overrun` last said of a session until
-it recovers. A chart is a line per target in the order they first answered, coloured by `seriesPlan`'s rule
+target, delta and response time, the newest 450 per target, and what `monitor:overrun` last said of a session until it
+recovers. What a session has stored is read when it is first drawn (`model.want`, `reload.go`), and it is said to be
+loading until then: with every session read at the start, a window forty sessions away over a bad line was not to be used
+for a minute. A chart is a line per target in the order they first answered, coloured by `seriesPlan`'s rule
 (`monitorcharts.go`: by place within an OID, across the OIDs when stacked, eight at most), drawn by the chart the
 Dashboard draws (`plotWith`) under MonitorChart's toolbar: a card's charts share one `scope`, which stops following
 the newest readings when the wheel or a drag zooms and Shift pans, until LIVE. A card is laid out a chart at a time
 (`sessionCardPieces`, `kit.CardPart`), so the page's list lays out the charts on screen: drawn whole, a preset's
-session of tens of readings cost 190 MB on the tab's first frame and 40 MB every frame after. The PNG is the chart drawn again off
+session of tens of readings cost 190 MB on the tab's first frame and 40 MB every frame after. What a chart shows is
+worked out when it is laid out and not before (`liveChart.ch`), or forty sessions take 41 ms a frame and not 5. The PNG is the chart drawn again off
 screen by Gio's headless renderer (`chartpng.go`): recorded on the window's goroutine, since the shaper is the
 window's, and rendered on another. A click that changes what the page is (a chart put full screen) takes effect from
 the next frame (`model.post`): the frame reading it is already drawing the page as it was. The form and every card's
@@ -551,7 +572,7 @@ first answer is kept after a moment for those before it in the list, and the att
 gosnmp not looking at its context while it waits; `scanSockets` bounds what is open. A device that gives its engine ID
 and accepts no user is said to be there (`AnswersV3`). What is added to the targets carries the profile it answered to.
 
-**The IP scanner is this window's own** (`internal/native/ipscan.go`, `pkg/ipscan`, `Lifecycle.ScanIPs`), a view of the
+**The IP scanner is this window's own** (`internal/native/ipscan.go`, `pkg/ipscan`, `NetTools.ScanIPs`), a view of the
 Network tab beside the discovery, which finds what answers SNMP and nothing else: an echo (pro-bing, as the ping) and
 a TCP connection to each port asked, a host there when any is answered — a connection REFUSED included, since only a
 host sends the reset (`netaddr.Refused`: WSAECONNREFUSED on Windows is not `syscall.ECONNREFUSED`). A system that refuses
@@ -563,7 +584,7 @@ The webview has none of it: nothing is added to the window that step 7 removes. 
 reaches no network of its own (`system_js.go`).
 
 **The ping says each echo as its fate is known** (`internal/native/ping.go`, `pkg/network/ping*.go`,
-`Lifecycle.Ping`): a count of echoes or until Stop, at an interval, each waiting its own timeout, of a size and with DF
+`NetTools.Ping`): a count of echoes or until Stop, at an interval, each waiting its own timeout, of a size and with DF
 set for an MTU test — or TCP connections timed to a port, for a host behind a firewall that drops ICMP, a reset
 counted as an answer as the IP scanner counts it. pro-bing knows one deadline for the whole ping, so each echo's is
 kept beside it (`echoPing`): a lost echo is said when its timeout passes, and a counted ping ends once every echo has a
@@ -601,10 +622,12 @@ the counters the device answered, or it would never have a value. A 32-bit count
 a period that would miss it (`Port.Follows`) is refused before the session starts.
 
 **The Network tab's Tools are this window's own** (`internal/native/nettools.go`, `design/network-tools.md`): a DNS
-lookup, Wake-on-LAN and a subnet calculator. The lookup is SnmpLens's own question (`pkg/network/dns_system.go`, built
-with `dnsmessage`: UDP with EDNS, then TCP when the answer is cut), because Go's `net.Resolver` gives neither the TTL,
-nor the server that answered, nor the response code; the system's servers are read by Go itself, through the address a
-`Resolver` hands its `Dial`, so no platform code is ours. A name that does not exist is an answer and not a failure.
+lookup, Wake-on-LAN and a subnet calculator. Like the ping, the traceroute and the IP scan they are asked of
+`Lifecycle.NetTools`, this computer's or a server's (see **The server**). The lookup is SnmpLens's own question
+(`pkg/network/dns_system.go`, built with `dnsmessage`: UDP with EDNS, then TCP when the answer is cut), because Go's
+`net.Resolver` gives neither the TTL, nor the server that answered, nor the response code; the system's servers are read
+by Go itself, through the address a `Resolver` hands its `Dial`, so no platform code is ours. A name that does not exist
+is an answer and not a failure.
 The magic packet goes to the broadcast address of EVERY network of the computer (`Wake`): one to 255.255.255.255
 leaves by a single interface. Nothing answers it, so the window says where it was sent and never that the machine
 woke. A sleeping machine answers no scan, so those kept are a document (`snmplens_native_wol`, carried by a backup),
@@ -760,6 +783,14 @@ Go reads them too: the native window loads the MIB selection the webview would (
 in both languages and held to one table of cases both tests read (`testdata/mibselection.json`). The two windows are
 never open at once (`Lifecycle.Claim`), so nothing writes a document from two processes.
 
+**A document is held in memory over its file** (`internal/app/documents.go`). A read asks the file's size and time and
+reads it only when they moved, since an agent's process reads what the window writes; a write is in memory at once and
+in the file a moment later, on a goroutine: synced to the disk in the frame that renamed a target, it took up to 100
+ms of it. One that fails is kept, said (`document:failed`) and tried again, `settle` waits for one, and the
+application closes once all of them are written. The settings are changed under `App.settingsMu`, each change reading
+them as they are then (`changeSettings`). Where the data is, is `pkg/datadir`'s to say and nobody else's;
+`app.Options.DataDir` gives another directory, which a test, `--data-dir` and a server do.
+
 ## The supervision engine
 
 `internal/engine` is what has to keep working with no window open: the monitoring database, the poll clock and
@@ -770,7 +801,9 @@ window would hand it — and says what happens through an `Emitter`: the window 
 consumers: router, outbox, poll clock, with what was journalled and not routed replayed before anything produces),
 `Start` (the producers: the trap listener when `service.json` says it starts with SnmpLens, the sessions running at
 the last exit) and `Close` (producers before consumers, the database last). The engine polls and listens on an
-`snmp.Client` of its own; the window's sends what a person asks for, and journals nothing.
+`snmp.Client` of its own; the window's sends what a person asks for, and journals nothing. A server gives it the database
+it has open (`Options.Database`), which may be away for a while: the engine goes on, and says so in the journal once it
+is back.
 
 `remote.Backend` is the engine's half of the bridge — every engine method the renderer calls, by the name it calls
 it — and `App` embeds it, so moving the engine did not change a single binding. `remote.Host` is `Backend` plus what
@@ -857,6 +890,223 @@ on Linux without `CAP_NET_BIND_SERVICE`, or one Windows reserves or another prog
 used to be "port N is taken" whatever happened, which on Linux sent the operator looking for a program that was not
 there. The Traps tab says the same from the cause the `trapError` event carries (`utils/trapListenerError.js`, held to
 Go's causes by `tests/trapbind.test.mjs`).
+
+## The server
+
+`SnmpLens server` is one SnmpLens for several people (`design/server.md`): the whole application with no window, each
+person with an account, coming to it from their own native window over TLS (Settings › Server). It is in this
+repository with its API and its checks, and it is not the engine alone, which has neither the settings nor the
+targets. Somebody alone changes nothing: no server, no account, no port open. The classic window knows nothing of it,
+and always works on this computer. Five packages, and the order matters:
+
+- `internal/accounts` is who may come in, in tables of the server's database, where the command line writes while the
+  server runs. Argon2id, two passwords worked out at a time (64 MB each); a token for a computer, kept as its hash; three
+  roles, each with what the one before may, **writing to devices apart from all of them**, given to nobody by default,
+  changing the MIBs apart from the first two, and groups of targets. One administrator who can sign in always stays
+  (`ErrLastAdmin`).
+- `internal/library` is the files a team works with, each with the versions before it.
+- `internal/team` is what the two sides say, and knows neither the application nor the accounts' tables: who comes in,
+  the documents and what is changed in them (`edits.go`, `shared.go`), what is asked of a device by its address alone
+  (`devices.go`), and the connection a window keeps (`link.go`).
+- `internal/app` answers (`teamserver.go`, and `teamscope.go`, `teamdevices.go`, `teamshared.go`, `teammap.go`,
+  `teamlibrary.go`, `teamtools.go` beside it), and is the window's side of the same (`teamwindow.go`, `teamdocs.go`,
+  `teamfiles.go`).
+- `internal/server` lets people in (`visit.go`, `guard.go`, `certificate.go`), says who may call what (`rights.go`),
+  writes down what they did (`record.go`), and looks after where everything is kept (`place.go`, `move.go`, `key.go`,
+  `backup.go`). `internal/cli` alone starts it (`internal/layering`).
+
+**Refused unless listed.** Each method a window may call is in `rights`, with the least role it takes and the name it
+is written down by; each one of the supervision's that no window calls is in `refused`, with the reason; one in
+neither, or in both, fails `rights_test.go`. One a reader or an operator may call is answered by `app.Answerer`, which
+cuts the answer to the groups of targets of whoever asks, or says that it is `plain`: the supervision's own method
+would answer of every device. An administrator is held to no group. `TestSomebodyHeldToAGroupSeesNothingElse` asks
+everything as somebody held to one and looks for the others' names in all that comes back, events included. What the
+window switches off for a role is comfort: whatever it forgets, the server refuses (`notYours`).
+
+**A window names a target, and no identifier ever leaves.** Only listed targets are asked, whoever asks and whatever for
+— an operation, a session, a map, a test — because any other address would be asked with the default community, which is
+to give it to whoever listens there; so adding one is an administrator's, and an operator may name and arrange targets
+but change none (`arranges`), nor move one in or out of a group an account is held to (`HeldGroup`). In the settings a
+window is sent, each credential is a name for it (`kept:…`, an HMAC of its kind and of what is sealed): it says that
+there is one and whether it is still the same, and given back as it is, it leaves it there (`keptNames`). A name is
+taken in a place of its kind alone, or a passphrase given as a community would leave in clear. The users are the
+administrators' to see, and a device is asked for the table of its communities by them alone. `server.follow`, which the
+administrators switch on, lets a map ask the neighbours that are no target.
+
+**Five things are the server's and the rest stays with the window**, where the window is written once for both:
+- the supervision, through the `Switch` that already drives the system service;
+- the documents a team shares, the settings and the network maps (`teamDocuments`): `App.documents()` is this
+  computer's files or a copy of the server's, and what reads them does not know which. What is a person's own is taken
+  out where it is kept (`ownSettings`, `OwnMapFields`, `OwnMapsFields`): a theme, a language, how one looks at a map,
+  which targets one's operations go to. **What was changed is sent, never the document** (`team.Edit`: a field, or a
+  line of the target list by its address), shown at once and taken back if it is refused. So whoever writes a document
+  gives what it was as well (`save(key, was, is)`), or they undo what somebody else changed meanwhile;
+- what is asked of a device and what takes the identifiers themselves: `devices` and `place`, each this computer or
+  the server. Something new that asks a device goes through one of them, never through `snmp.Client`;
+- the MIBs, the pictures under the maps and the presets (see below);
+- what the Network tab's tools send: `Lifecycle.NetTools` is this computer's or the server's, as the person chose
+  (`toolsfrom.go`). From the server means from inside its network, so what is asked there about anything but a target is
+  an operator's who sees every target (`toDevice`, `anywhere`), and is written down with its address.
+
+**A form is saved the same way** (`internal/app/forms.go`, `internal/team/forms.go`): the identifiers, what a target has
+of its own, a destination, a rule, an account's rights. It gives what it showed when it was opened and what it shows
+now, `team.Changes` works out what was changed, and that is made to what there is by then, one save at a time
+(`App.forms`), on this computer as on a server. So `was` is what the form itself read back when it was opened, and never
+the thing it was opened on, or whatever the form writes another way would be a change nobody made. A dashboard is one
+thing, and two arrangements of it have no half way: `SessionPreset.Rev` counts what was saved, and one saved from
+another than the last is refused (`engine.ErrOvertaken`), said as soon as the window hears of it, and written over by
+saying so. `engine.ErrGone` is what somebody has deleted since. An event is taken from whoever the window shows it
+has it, so that the second of two is told.
+
+**Coming in.** TLS 1.3 alone. The server makes its certificate at its first start, and a person compares its
+fingerprint once: the window then keeps that certificate and takes it for its only authority, so nothing here ever
+skips a verification; one from an authority needs no comparing, and is read again when it changes. What answers without
+saying that it speaks `snmplens` (ALPN) is left before a word is said, or a web server an authority vouches for would be
+given the password. The first start makes the account `admin` with a password drawn and said once on a terminal, or the
+one it is given in a file or on its standard input; where nobody reads what it says it refuses to start with nobody.
+Guessing is slowed by the address and by the name, and an address a name has come in from is never held up by what others
+try (`guard.go`). Both sides say every ten seconds that they are there, and a window that lost its server shows what it
+had, asks nothing, and comes back by its token. **Who somebody is, is asked again at each call**: an account taken away
+or given other rights is out at once.
+
+**More than a password** (`comein.go`, `presence.go`, `internal/accounts/{rules,factors,invites}.go`). What an
+administrator decides of it is one line of the accounts' tables (`accounts.Rules`), read at each entry. The window shows
+the key of its computer in the TLS handshake (mTLS), and a token is good with that key
+alone. Failures are counted by account and by computer, the computers never let in as that person sharing one count, so
+that whoever guesses locks nobody out of their own; a wrong code is a failure as a wrong password is, and only coming in
+for good clears it. **One login is one frame and one answer**: what else is asked for (`team.Ask`: the code, a new
+password, a second factor to add, recovery codes to keep, who they are again) comes in the refusal with a ticket, and the
+window comes again with the ticket and its answer, so nothing is held open while somebody looks for their telephone. The
+order is `entering.asks`'s, and something new to ask for is a step there, never a call made once inside. A window is
+locked by the SERVER (`presence.shut`), which then refuses every call by that token; what the window hides is comfort,
+and it does it by `covered()`, which the map's own window asks too. What matters is `sure: true` in `rights`: refused
+with `SayAgain` unless the person proved who they are in the last ten minutes, and the window asks through `u.surely`,
+which does it again after. Whatever somebody does counts as use through `Theme.Use`, which a component that takes keys
+by itself must call.
+
+**A company's directory says who somebody is, and its groups what they may do** (`pkg/directory`,
+`internal/accounts/directory.go`, `internal/server/directory.go`): Active Directory and any that speaks LDAP. An account
+of the server's own always comes first by its name, or whoever is called `admin` there would be one here. The rest have
+no password here and are known by `outside_id`, which the directory never changes: a name goes to somebody else one day
+(`Arrives` removes what was theirs), and somebody changes name (`rename` moves every table of `ofAccounts`, where a new
+table of the accounts belongs). Their rights are worked out at each entry from all their groups (`Directory.RightsOf`) and
+changed by nobody here, who may only switch them off. Those who are signed in are looked up again every five minutes
+(`follows`). Several things of LDAP let somebody in, or say too much, when they are forgotten, and each is refused in one
+place of `pkg/directory`: an empty password, which a directory takes for nobody and accepts; a connection with no TLS; a
+name with a character that is not printed, which Active Directory reads only as far as; two people for one name; a size
+limit, which Samba ignores. What concerns somebody alone (closed, in no group) is said after their password was right, and
+never before. The password of the account that reads is sealed with the way it was given for (`Config.Way`), so that
+whoever changes the address does not have it sent to a server of theirs.
+
+**Or its provider does, in their browser** (`pkg/openid`, `internal/accounts/provider.go`, `internal/server/provider.go`,
+`design/server.md`): OpenID Connect, with Entra ID, Google or a Keycloak. The server draws `state`, `nonce` and the PKCE
+verifier, holds the secret, exchanges the code and checks what is signed; a window only opens the address it is given and
+hands back what the browser came to `http://localhost` with (`openid.Listen`, on a port of the moment), so no token of a
+provider's is ever in one. That address is registered without a slash nor a port, and to the letter: a Keycloak answers
+any other with a page that never comes back. A browser is opened only once somebody pressed a button, never by a window
+that locked by itself, and only on a question asked within the minute (`questionFresh`): the provider says when it asked
+them, and a question kept all night would be answered by yesterday's. Whoever is asked again is asked for `max_age=0` and
+held to `auth_time`; a provider that never gives it (Google, unless it is told to) cannot be held to it, which is said to
+the administrator who tries it. What people write of themselves gives nothing (`saysNothing`), nor does an address the
+provider does not say that it checked, and a provider where anybody has an account cannot give something to everybody
+(`Anybodys`). They are renewed every quarter of an hour (`followsThere`), and stay a day where there is nothing to renew
+by.
+
+**A security key signs the connection as well as the question** (`pkg/fido`, `internal/server/keys.go`). `ClientData`
+holds the certificate of the connection, and each side makes it from what IT saw: the server from what it showed this very
+connection (`shownTo`: the files may be replaced meanwhile), the window from its own TLS (`Ask.Shown`, never sent).
+Taken from the other side, a relay would only have to pass it on. A question is good for one answer, so a wrong one comes
+back with another (`Prove`, `goesOn`), and a signature count that does not go up is a copy. `pkg/fido` speaks CTAP itself
+on Linux (hidraw) and through `webauthn.dll` on Windows; `Supported` is false elsewhere, and the window then asks for a
+code. `fidotest.Key` is a key of software for the tests, and `testdata/webauthn-3.json` the examples of the standard:
+nobody has plugged in a real one yet.
+
+**What one connection has the server hold is bounded** (`internal/remote/guests.go`), whoever it is: before a name is
+said, 4 KB, ten seconds and eight at once from one place; after, the size of a question and of an answer, how many are
+under way (`maxCalls`), what those weigh (`maxAsked`) and what waits to be read (`maxUnread`), past which it is ended.
+Reading a question is bounded before it is decoded, by how many values it has (`Guest.Bounds`, `right.things`), since a
+few bytes of JSON make a hundred times as much; and a method that takes or gives much is `heavy` in `rights`: four at a
+time for an account, each keeping its place until most of its answer has been read. A connection the server ends is
+first given the answers to what it asked: a change that was made and never said to be is made again.
+
+**What strangers do holds up nobody who came before** (`guard.go`, `accounts.lane`, `Door.Knows`): tokens never wait
+behind passwords, passwords from an address somebody came in from wait apart from the others', and such an address is
+not put out of the door to make room. Whatever is added on the way in goes through the same distinction, or a few
+hundred connections from anywhere close the server to the whole team.
+
+**Two versions work together when `team.Number` is the same**, and nothing in a build would say that it has to change:
+so `internal/server/testdata/protocol.txt` has a line for each call, each event and each field that crosses, and
+`protocol_test.go` fails on a line that goes or changes until the number does. Something new is added with
+`-update-protocol`. `team.Login` never changes, since a server reads it of any version to answer which one it runs.
+
+**What is written down** is who, from where, what and about what, never a value, and before the answer is given: a table,
+with those who were not let in counted apart, or whoever guesses passwords could push the rest out. What a command does
+is in it too (`Place.Wrote`). The names of what is done (`did`) are worded by the window (`doneWords`), and a test holds
+the two together.
+
+**Everything is in one database** (`Options.Database`, whose being there is what makes an application a server): SQLite
+in the server's directory, or PostgreSQL (`pkg/database`, see the backend layout). Each package keeps its own tables as a
+`database.Part`, and **a new one is added to `parts`** (`move.go`), or it is neither brought up to date when the server
+starts, nor moved, nor backed up. The documents are in rows (`teamtables.go`), a target, a group, a map, the place of a
+device each one, and asked for as the texts they are on a computer. One server at a time works from a database
+(`DB.Hold`, the directory's lock doing it for SQLite). One that is away is an error at once and not a wait
+(`database.ErrAway`): events wait ten seconds, readings in memory, and what could not be recorded is refused.
+
+**Its key is no part of it** (`key.go`): a file of the directory, a file given apart, or a credential of systemd sealed
+by the computer's TPM (`server key seal`). Another key in the place of one is all that a change is: the next start finds
+the identifiers sealed with the one before and seals them again, so a change stopped anywhere is ended by a start, and
+the key before goes only once systemd is seen to have given the new one. The server's unit asks for what is sealed and
+for nothing else (`passCredentials`, a drop-in): one that asks does not start where systemd can give nothing. An
+identifier that cannot be opened is an error and never an empty one, which would be asked of a device. A TPM that was
+replaced or reset opens nothing it sealed: only what needs that credential fails (`Place.Shut`), `key restore` has the
+key of a backup back and `key forget` gives the identifiers up, each tried before anything is changed, and neither while
+a key that is there cannot be read, which is not a lost one. A backup (`server backup`, a tar sealed whole under a
+passphrase) is the database as a file whatever it is, taken from one instant while the server runs, with the key and the
+certificate; it comes back in either kind, in this version or a later one.
+
+**The files a team shares** (`internal/library`, `teamfiles.go`). The server names nothing and needs no MIB: it keeps
+them, and every window has a copy of them all in folders laid out as its own, so what reads one reads the folder, and a
+window whose server is away goes on. The copy follows the server's revision, fetches by checksum what it has nowhere,
+and says of every file whether it is the team's (`library.json`), so that one that is not is left alone, and is moved
+beside (`aside/`) when the team has one of its name. What a server gives is held to what it would take (`library.Fits`,
+`NameOf`, `Check`): a rule added to the library's gate is asked on both sides. Its revision is the time of the change,
+so that a database that was restored never comes again to one a window has seen. **What writes a MIB, a picture or a
+preset goes through `App.shelf`** (`shelf.go`: `change`, given what was read of the file), which writes the folder, or
+asks the server first: written straight into the folder, it would be nobody else's, and undone if the file is one of the
+team's. Whoever may not change the team's MIBs keeps what they write in a draft. A person's own MIBs are not loaded
+beside the team's: one object under two names is two people who no longer talk of the same thing (`ownmibs.go`). `server
+mib add` imports by the very rules of a window (`Place.AddMibs`).
+
+In the window, `u.team` is where it is with its server, read at each frame, and `u.may(role)` is true in a window of
+its own. What somebody may not do is off with the reason (`forRole`, `held`) when it is a button of the page, and is
+not there in a row, a menu or a small button; a text field is `Fixed`, to be read and copied. `roles_test.go` lists
+what each page offers to which role. An error goes through `u.reason`, which has the refusals' words, never
+`err.Error()`. The window's own history, sessions and simulated devices are not touched while it works on a server,
+and nothing of its own is supervised, unless its computer's system service does.
+
+**An AI agent comes in by a token of its own** (`internal/app/teamagent.go`, `design/mcp.md`, In a team). `SnmpLens mcp`
+follows the window it is beside (`AgentReaders.Now`, read at every question): once that one works on a server, the same
+`AgentReader` answers from the server's targets, journal and maps, and from this computer's copy of its MIBs. The window
+has the server make the token (`AgentCome`), for an account an administrator gave the right to (`Rights.Agent`, which no
+role has, the administrator's included), and a connection made with it may only call what is `agent: true` in `rights`,
+whatever its owner may: a method added there is refused to an agent until somebody says otherwise. Each question is
+written by `AgentAsks` before it is answered, in a part of the record of its own. What the person ticked is kept for that
+server and that person (`App.agentDir`, never `dataDir` for anything of an agent's), and `settleAgent`, at each
+connection, switches off what their rights no longer cover. The tests of the tools run twice (`onBoth`): a tool that asks
+the server something new fails there until it is marked. What the Assistant proposes is applied by the window, so its
+cards are held to the rights of the person as any button is.
+
+**Running one.** `SnmpLens server` in a terminal, `--demo` filling an empty one with simulated devices; `server install`
+(Linux with systemd, as root) as `snmplens-server.service`, under an account of its own and with the restrictions of the
+system service's unit, from `/var/lib/snmplens-server`. Built with `-tags serveronly` (`main_server.go`), the executable
+is the server and the command line alone, without C, Gio, Wails or `frontend/dist`: what a release has for a machine with
+no desktop, and what `build/docker` puts in an image with nothing else in it. What it is told is a flag or a variable
+(`SNMPLENS_…`), a flag first, and a secret is always a file; one spelt wrong is said by every command. A command acts as
+the account the directory is of (`asOwner`), or root would leave files the service cannot read. A server writes where it
+listens in its directory (`server.address`), which is how `server check`, the health of a container, and `server install`
+know what to ask. `docker_test.go` holds the Dockerfile's Go to `go.mod`'s, and every variable, port and command the
+image and `compose.yaml` name to ones that exist; `tools/composecheck.sh` runs the whole of it, backup and return
+included.
 
 ## The agent's server (MCP)
 
@@ -1004,6 +1254,16 @@ shell's profile adds, which is where nvm's node and `~/.local/bin` are. A Flatpa
 - `pkg/events/`, `pkg/notify/`, `pkg/secrets/`, `pkg/service/`, `pkg/tray/`, `pkg/autostart/` — the event journal vocabulary, notification routing (syslog over UDP/TCP/**TLS per RFC5425**, webhook, email, another manager as an SNMP trap, with a durable outbox), OS-protected credential storage, the pre-GUI preference file, the fail-soft system-tray icon, and the per-user login entry (HKCU Run key / LaunchAgent / XDG autostart — never machine-wide, so it never needs elevation).
 - `pkg/updater/`, `pkg/imagegate/` — in-app updates from GitHub Releases, checked against the signed manifest, and left to the package manager that owns a copy (see **Releases**), and the decode that decides whether a file is an image (see **The map**).
 - `pkg/flatpak/` — whether this process is in a Flatpak sandbox (`/.flatpak-info`, never an environment variable). The updater, `pkg/autostart` and `internal/sysvc` each ask it; see **Releases**.
+- `pkg/datadir/` — where an account's directory is (`Default`), and running a test in one of its own (`ActAsOwner`). It was
+  worked out in eight places and guessed in ten others.
+- `pkg/directory/` — asking a company's directory (LDAP over TLS, through **go-ldap**): which it is, somebody by the name
+  they come in with, whether a password is theirs, the groups they are in, those of their groups included. It knows
+  nothing of accounts. `directorytest` is one in memory for the tests, and starts two that are real.
+- `pkg/openid/` — having a company's provider say who somebody is (OpenID Connect, through **go-oidc**): where it is, the
+  question, what the browser comes back with, renewing it. `openidtest` is one in memory, and starts a Keycloak.
+- `pkg/authority/` — a certificate nobody this computer trusts has signed, to be shown and compared: a directory's and a
+  provider's.
+- `pkg/fido/` — security keys (FIDO2, U2F) as a second factor: asking one, and looking at what it signed. See **More than a password**.
 - `pkg/program/` — running a program of the person's for an alert: checked, bounded, stopped whole, its output kept. See **Background mode**.
 - `pkg/portal/` — the XDG desktop portals over D-Bus: the Settings portal's color-scheme, the Background portal, and the FileChooser the native window's dialogs are. See **The Linux desktop**.
 - `pkg/mibindex/` — the MIB Workshop's index: its format, its signature, the sources it reads, and the index this
@@ -1031,13 +1291,27 @@ shell's profile adds, which is where nvm's node and `~/.local/bin` are. A Flatpa
   `utils/targets.js` is the same reading on the renderer's side. `ListenAddress` returns the bare `:port`
   wildcard, which Go opens as a DUAL-STACK socket — `0.0.0.0` behaves identically but reads like a deliberate
   IPv4-only choice, which is how it gets "fixed" into one. `LastAddressIn` parses rather than pattern-matches.
-- `pkg/network/` — pure-Go ping (**pro-bing**, no elevated privileges; `ping*.go`) and traceroute through the system's `traceroute`, `traceroute6` or `tracert` (`tools.go`). Targets go
-  through `netaddr.ValidTarget` before they become argv: there is no shell, so nothing can be injected as a
-  command, but a value starting with `-` IS read as an option — measured, `tracert -d -w 2000 -h` answers "a value
-  must be supplied for the option -h". A whitelist (IP literal or RFC 1123 hostname), not a `-` blacklist. macOS ships
-  traceroute as IPv4-only with v6 in a separate binary, so an IPv6 target there runs `traceroute6`.
-- `pkg/storage/storage.go` — SQLite (**modernc.org/sqlite**, WAL mode; in a browser, SQLite's WebAssembly build
-  through `sqlite_js.go`) for monitoring history. Data points are **batch-buffered**: `QueueDataPoints` appends to an in-memory batch flushed by a ticker goroutine, not written per-call. Sessions keyed by generated UUID.
+- `pkg/network/` — pure-Go ping (**pro-bing**, no elevated privileges; `ping*.go`) and traceroute. On Linux that one is
+  SnmpLens's own (`trace_linux.go`): datagrams whose time to live runs out on the way, and what the routers say of them
+  read from the socket's error queue (IP_RECVERR, as tracepath does), which takes no right and no program — a server, a
+  container and a Flatpak have no `traceroute`. Elsewhere it runs the system's `traceroute`, `traceroute6` or `tracert`
+  (`trace_command.go`). Targets go through `netaddr.ValidTarget` before they become argv: there is no shell, so nothing
+  can be injected as a command, but a value starting with `-` IS read as an option — measured, `tracert -d -w 2000 -h`
+  answers "a value must be supplied for the option -h". A whitelist (IP literal or RFC 1123 hostname), not a `-`
+  blacklist. macOS ships traceroute as IPv4-only with v6 in a separate binary, so an IPv6 target there runs
+  `traceroute6`.
+- `pkg/database/` — the two databases behind one door: SQLite (**modernc.org/sqlite**, WAL mode; in a browser, SQLite's
+  WebAssembly build through `sqlite_js.go`), in one file, and PostgreSQL (**pgx**) for a server that has one. A statement
+  is written once, with `?` and types both have a name for (`typed`), and `Pick` chooses where one text cannot do. What
+  differs enough is settled there: SQLite's writers wait in turn, a transaction of theirs takes the right to write as it
+  begins, a text a device sent is made one PostgreSQL takes, and a server's database that does not answer is an error at
+  once (`ErrAway`). **The tables change by numbered steps** (`migrate.go`): each package lists its own as a `Part`, a
+  step released is never changed, and what is wanted next is another one after it. `dbtest` gives a test a database of
+  its own.
+- `pkg/storage/` — what a supervision keeps: the sessions and their readings, the journal, the notifications, the
+  history. The readings are laid out for each database (`points.go`, `points_postgres.go`, partitions by the week). Data
+  points are **batch-buffered**: `QueueDataPoints` appends to an in-memory batch flushed by a ticker goroutine, not
+  written per-call. Sessions keyed by generated UUID.
 
 Multi-target operations run concurrently with goroutines; one `BulkResult` per target is collected and returned.
 
@@ -1928,6 +2202,14 @@ THE QUOTE that ended it. The parser before gomib's, participle's under gosmi, le
 saw a token, so a stray quote — which shifts every string after it — was reported as "no match found for –" at the
 first typographic dash several lines below, and the outline was empty.
 
+**Three things are not given to gomib at all** (`pkg/mib/bounds.go`), however well they are written. Its parser goes one
+call deeper for each type inside a type and nothing in it says how far: 800 KB of `[][]…` is a stack that overflows,
+which ends the process, no `recover` being asked. In the MIB folder such a file ended SnmpLens at every start; shared by a
+team, every window of it. So more than 500 brackets open at once, more than 10 tags on a type, or more than the 128
+numbers an OID may have (RFC 2578; only slow, by the square) refuse the file, by its own tokens, wherever a text reaches the
+engine: the loader, the editor, the index. The place of each repair is counted on from the one before, since a file may
+be one line.
+
 **An empty file list means empty**, in the service. It used to mean "everything in the directory", which
 re-enabled every MIB the user had switched off; the policy lives in `App.LoadMibsWithDiagnostics`, which
 enumerates explicitly. This only surfaced when the `.mib`/`.txt` filter was removed — the bundled MIBs are
@@ -2173,7 +2455,7 @@ and one a proxy forwarded is blanked in any version. The header itself stays vis
 ### The routing watermark
 
 `notify_watermark` records how far routing has got through `events.seq`; anything above it is replayed at
-startup. Replay is harmless because the outbox is `INSERT OR IGNORE` against `UNIQUE(event_id, sink_id)`.
+startup. Replay is harmless because the outbox is `ON CONFLICT DO NOTHING` against `UNIQUE(event_id, sink_id)`.
 Five rules, each of which is a lost alert if broken:
 
 - **The deliveries and the watermark are ONE transaction** (`EnqueueRouted`). A watermark committing
@@ -2194,17 +2476,24 @@ Five rules, each of which is a lost alert if broken:
   it. For the same reason `flushBatch` now puts unwritten data points BACK — it is the batching precedent
   in this repository and it dropped its buffer before the write, losing a batch per `SQLITE_BUSY`.
 
-**Waiting for a pooled database connection is reported, not eliminated.** `pkg/storage` uses the
-context-free `db.Query`/`db.Exec`/`db.Begin` throughout, so a caller that cannot get one of the four
-connections simply blocks — and `busy_timeout` does not cover it, because that governs SQLite's lock
-rather than Go's pool. Measured with all four held: `InsertEvent` blocked 748 ms and returned `err=nil`,
-with nothing in any log. The fix is NOT a bigger pool: measured under three writers and two readers, four
-connections gave `InsertEvent` a 5.53 ms average with 5541 waits totalling 650 ms, and sixteen gave zero
-waits and a 6.19 ms average — the waits vanish and the path gets slightly SLOWER, because the real
-serialiser is SQLite's single writer. Nor a deadline on the trap insert, which would lose the event and
-leave an INFORM unacknowledged. What was missing was a way to KNOW, so the router samples
-`db.Stats()` every 30 s and records one system event when a window spends more than three seconds
-waiting — edge-triggered, so a busy hour produces one event rather than one hundred and twenty.
+**Writers wait in turn** (`pkg/database/turn.go`). SQLite has one writer, and whoever else wants to write tries again now
+and then for `busy_timeout`, five seconds, with nobody next. With three of them writing 200 KB at a time, 3 writes in 244
+failed after their five seconds where each takes a few milliseconds; two traps were lost so in forty minutes of a server
+with ten windows, on a disk busy with something else. Each held one of the pool's four connections meanwhile, so readers
+waited as well. A write now waits for a mutex, which is handed over in the order it was asked for, before it takes a
+connection: over the same fifteen seconds 1 891 writes and none failed, and an event is inserted within 186 ms where it
+took a second. **Whoever has the turn does not ask for it again**: what writes in a transaction calls nothing that writes
+outside of it before the end.
+
+**What waiting is left is reported.** `pkg/storage` uses the context-free `db.Query`/`db.Exec`/`db.Begin` throughout, so a
+caller that cannot get one of the four connections simply blocks, and `busy_timeout` does not cover it, since that governs
+SQLite's lock and not Go's pool. Measured with all four held: `InsertEvent` blocked 748 ms and returned `err=nil`, with
+nothing in any log. The fix is NOT a bigger pool: measured under three writers and two readers, four connections gave
+`InsertEvent` a 5.53 ms average with 5541 waits totalling 650 ms, and sixteen gave zero waits and a 6.19 ms average, the
+real serialiser being SQLite's single writer. Nor a deadline on the trap insert, which would lose the event and leave an
+INFORM unacknowledged. So the router samples `PoolWaits`, the pool's waits and the turn's, every 30 s and records one system
+event when a window spends more than three seconds waiting — edge-triggered, so a busy hour produces one event rather than
+one hundred and twenty.
 
 Quiet hours are evaluated at the EVENT's timestamp, converted to the local zone. The conversion is not
 cosmetic: every producer writes `Ts` in UTC while quiet hours are wall-clock times an operator typed, so
@@ -2701,9 +2990,9 @@ wait has a rule read before.
   addresses would find them in its own delivery.
 - **A batch prepares its statements and writes its window once** (`pacing`): a storm is fifty events of one group, and
   this transaction holds the write lock against the trap listener's insert.
-- **A transaction that reads before it writes begins with a write** (`beginWrite`, and the watermark first in
-  `EnqueueRouted`): SQLite refuses at once one whose first statement was a read when another wrote meanwhile, and
-  `busy_timeout` does not cover it.
+- **What is decided from what was read is decided alone** (`Storage.pace`): on SQLite a transaction takes the right to
+  write as it begins, since one that reads first is refused at once when another wrote meanwhile, whatever
+  `busy_timeout` says; on PostgreSQL it takes the watermark's row first.
 - **A trap sent on is neither held nor gathered**: a manager waits for notifications, not for a list of them.
 - **Handed to the service, what the window held is dropped there** (`ForgetHeld`): the copy the service took sends it.
 
@@ -3096,10 +3385,12 @@ bound, deleting it stops nothing, and rebinding is how an edit is adopted. The d
 because the opposite is what a reader assumes. This is `notify_outbox`'s rule — self-contained, never joining
 back to what produced it — applied to the other place a stranger's file reaches durable state.
 
-The `preset` column is added by `ensureColumn`, which logs and continues when an ALTER fails. That is right for
-an optional column and fatal for a SELECT that names it anyway, so `Init` records whether the column is really
-there and both the INSERT and the SELECT are built from that answer: without it a session is still created, still
-listed and still polling, and simply has no layout.
+**A column is there or the database is not opened** (`pkg/storage/schema.go`). Up to v1.16.0 one that could not be added
+was logged and gone without, and `data_points` never got its `oid` in a database made before v1.5.0: SQLite adds no
+column of that name to a table that is there, `oid` being another name of a row's number, and no reading was written any
+more. A step is applied whole or the start says why, and
+`TestADatabaseOfAnyReleasedVersionIsBroughtUpToDate` takes the tables of every released shape
+(`testdata/released/`) to today's.
 
 ### The guardrail (`pkg/monitor/overrun.go`)
 
@@ -3176,7 +3467,7 @@ vendor.
 
 ## Releases
 
-Tagging `v*` triggers `.github/workflows/release.yml`, which builds all three platforms and produces: Windows portable zip + NSIS installer (`build/windows/installer/project.nsi`, version string substituted at build time), macOS `.zip` + `.dmg`, Linux `.tar.gz` + `.deb` + `.rpm` + `.flatpak`. To cut one, use the `release` skill (`.claude/skills/release`). Started by hand (`gh workflow run release.yml --ref
+Tagging `v*` triggers `.github/workflows/release.yml`, which builds all three platforms and produces: Windows portable zip + NSIS installer (`build/windows/installer/project.nsi`, version string substituted at build time), macOS `.zip` + `.dmg`, Linux `.tar.gz` + `.deb` + `.rpm` + `.flatpak`, and the server alone for Linux on amd64 and arm64 (`SnmpLens-linux-<arch>-server.tar.gz`, one static binary made with `-tags serveronly`). To cut one, use the `release` skill (`.claude/skills/release`). Started by hand (`gh workflow run release.yml --ref
 main -f version=vX.Y.Z`), the same workflow is a DRY RUN: every package built and checked against what the release
 publishes (`internal/app/release_test.go` holds the two lists together), the manifest made unsigned, nothing signed,
 attested or published, and the packages kept as the run's artifacts — the `release` job runs on a tag's push alone. `updater-key-check.yml`, run by hand, checks that a key staged for rotation is one the shipped binaries would accept.
@@ -3255,7 +3546,8 @@ executable. It now quits through `App.QuitApp` (`updater.SetQuit`). A self-repla
 is held until the old copy exits, and the new one, given 300 ms, handed over to it and vanished. Both fixes take effect
 from the version AFTER the one that carries them — an update is run by the copy being replaced. The finish page starts
 the application through Explorer after an all-users install (`LaunchApp`), never elevated. On Linux the `.deb`
-restarts the service on upgrade (`postinst`, `try-restart`) and stops and disables it on removal (`prerm`); a window
+restarts the service on upgrade, and the server with it (`postinst`, `try-restart`), and stops and disables both on
+removal (`prerm`); a window
 the service refuses for its version is offered "update the service", which re-points it at this copy and hands
 nothing over.
 
@@ -3396,7 +3688,7 @@ refused, and the scenes' catalogue to be Go's, model for model.
 **`docs/native-demo/` is the application itself, compiled to WebAssembly** (`design/wasm-demo.md`), and what
 `demo.html` frames first, the classic window at `#classic`. `main_js.go` runs `internal/app`, the engine and
 `internal/native` as the desktop does, over what a page has: SQLite's own WebAssembly build under a `database/sql`
-driver (`pkg/storage/sqlite_js.go`), an in-memory file system (`tools/nativedemo/memfs.js`), Go's in-memory network,
+driver (`pkg/database/sqlite_js.go`), an in-memory file system (`tools/nativedemo/memfs.js`), Go's in-memory network,
 on which the simulated devices answer the real client; what reaches the system is `!js` with a js file beside it.
 What it opens on is `internal/demo`'s bench, made through the application's own calls and tested whole on the
 desktop. Go 1.26 breaks it: on Wasm a nil interface hashes to an untrimmed 64-bit seed, and `m[nil]` in a `map[any]`

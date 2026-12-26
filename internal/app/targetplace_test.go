@@ -18,7 +18,7 @@ import (
 // its new address, and away when it is removed, so that the next target at that
 // address is not said to be there.
 func TestAPlaceLivesAsLongAsItsTarget(t *testing.T) {
-	a := &App{configDir: t.TempDir()}
+	a := &App{dataDir: t.TempDir()}
 	saveSettings(t, a, map[string]any{
 		"theme": "dark", "targets": "10.0.0.1 # core\n10.0.0.2\n10.0.0.3",
 		"targetLocations": map[string]any{
@@ -71,7 +71,7 @@ func TestAPlaceLivesAsLongAsItsTarget(t *testing.T) {
 
 // Settings that never held a place are not given an empty list of them.
 func TestNoPlaceIsWrittenWhereNoneWasGiven(t *testing.T) {
-	a := &App{configDir: t.TempDir()}
+	a := &App{dataDir: t.TempDir()}
 	saveSettings(t, a, map[string]any{"targets": "10.0.0.1"})
 	if err := a.changeTargets(func(b *TargetBook) error { b.SetEnabled("10.0.0.1", false); return nil }); err != nil {
 		t.Fatal(err)
@@ -217,7 +217,7 @@ func TestAListOfTargetsIsReadHoweverItWasWritten(t *testing.T) {
 // and where it says it is.
 func TestAddressesAreAskedWhatTheyAre(t *testing.T) {
 	l := newLiveApp(t)
-	l.configDir = t.TempDir()
+	l.dataDir = t.TempDir()
 	sealed, err := l.SettingsSeal([]string{"s3cr3t-lab"})
 	if err != nil {
 		t.Fatal(err)

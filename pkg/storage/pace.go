@@ -9,6 +9,7 @@ import (
 	"strings"
 	"time"
 
+	"SnmpLens/pkg/database"
 	"SnmpLens/pkg/events"
 	"SnmpLens/pkg/notify"
 )
@@ -49,28 +50,28 @@ func opaque(parts ...string) string {
 
 func stamp(t time.Time) string { return t.UTC().Format(time.RFC3339) }
 
-// beginWrite opens a transaction that holds the write lock from its first
-// statement. One that reads first and writes after is refused at once when
-// another wrote in between, whatever busy_timeout says.
-func (s *Storage) beginWrite() (*sql.Tx, error) {
-	tx, err := s.db.Begin()
-	if err != nil {
-		return nil, err
-	}
-	if _, err := tx.Exec(`UPDATE notify_watermark SET id = id WHERE id = 0`); err != nil {
-		tx.Rollback()
-		return nil, err
-	}
-	return tx, nil
+// pace runs a transaction that holds alerts back or lets them go, one at a time: it reads
+// how a group stands and writes what it becomes, and two together would each count without
+// the other's. SQLite has one writer whatever is done; elsewhere the watermark's row is the
+// turn, which routing is to move anyway.
+func (s *Storage) pace(do func(*database.Tx) error) error {
+	return s.db.In(func(tx *database.Tx) error {
+		if tx.Kind() == database.Postgres {
+			if _, err := tx.Exec(`SELECT 1 FROM notify_watermark WHERE id = 1 FOR UPDATE`); err != nil {
+				return err
+			}
+		}
+		return do(tx)
+	})
 }
 
 // pacing is what one transaction holds back: a routed batch under a storm is
 // fifty events of one group, whose statements are prepared once and whose
 // window is written once.
 type pacing struct {
-	tx      *sql.Tx
+	tx      *database.Tx
 	now     time.Time
-	stmts   map[string]*sql.Stmt
+	stmts   map[string]*database.Stmt
 	windows map[string]*window
 }
 
@@ -84,12 +85,12 @@ type window struct {
 	open, changed  bool
 }
 
-func newPacing(tx *sql.Tx, now time.Time) *pacing {
-	return &pacing{tx: tx, now: now, stmts: map[string]*sql.Stmt{}, windows: map[string]*window{}}
+func newPacing(tx *database.Tx, now time.Time) *pacing {
+	return &pacing{tx: tx, now: now, stmts: map[string]*database.Stmt{}, windows: map[string]*window{}}
 }
 
 // prepared is a statement of the transaction, which closes it when it ends.
-func (p *pacing) prepared(query string) (*sql.Stmt, error) {
+func (p *pacing) prepared(query string) (*database.Stmt, error) {
 	if st := p.stmts[query]; st != nil {
 		return st, nil
 	}
@@ -206,12 +207,12 @@ func (p *pacing) insert(r pacedRow, state string, next time.Time, why string) er
 		pace = string(b)
 	}
 	return p.exec(`
-		INSERT OR IGNORE INTO notify_outbox
+		INSERT INTO notify_outbox
 			(event_id, sink_id, event_json, subject, body, attempts, next_try_at, state, created_at,
 			 last_error, incident, grp, pace)
-		VALUES (?, ?, ?, ?, ?, 0, ?, ?, ?, ?, ?, ?, ?)`,
+		VALUES (?, ?, ?, ?, ?, 0, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT DO NOTHING`,
 		r.event.ID, r.sinkID, string(snapshot), r.subject, r.body, stamp(next), state, stamp(p.now),
-		nullableString([]byte(why)), nullableString([]byte(r.incident)), r.group, pace)
+		orNull(why), orNull(r.incident), r.group, pace)
 }
 
 // window is a group, closed when there is none open.
@@ -276,8 +277,10 @@ func (p *pacing) flush() error {
 			continue
 		}
 		if err := p.exec(`
-			INSERT OR REPLACE INTO notify_windows (grp, sink_id, closes_at, thread, held, over, every_sec, first)
-			VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+			INSERT INTO notify_windows (grp, sink_id, closes_at, thread, held, over, every_sec, first)
+			VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+			ON CONFLICT (grp) DO UPDATE SET sink_id = excluded.sink_id, closes_at = excluded.closes_at, thread = excluded.thread,
+				held = excluded.held, over = excluded.over, every_sec = excluded.every_sec, first = excluded.first`,
 			group, w.sinkID, stamp(w.closes), w.thread, w.held, w.over, w.every, boolToInt(w.first)); err != nil {
 			return err
 		}
@@ -288,15 +291,12 @@ func (p *pacing) flush() error {
 // NextHold is when something held back must be looked at again, and whether
 // anything is.
 func (s *Storage) NextHold() (at time.Time, any bool, err error) {
-	if !s.canPace {
-		return time.Time{}, false, nil
-	}
 	var next sql.NullString
 	err = s.db.QueryRow(`
 		SELECT MIN(at) FROM (
 			SELECT MIN(next_try_at) AS at FROM notify_outbox WHERE state = 'waiting'
 			UNION ALL
-			SELECT MIN(closes_at) FROM notify_windows)`).Scan(&next)
+			SELECT MIN(closes_at) FROM notify_windows) AS due`).Scan(&next)
 	if err != nil || !next.Valid {
 		return time.Time{}, false, err
 	}
@@ -321,51 +321,45 @@ type waited struct {
 // dropped when they were acknowledged, else sent, or gathered if their rule
 // gathers. It says whether there may be more.
 func (s *Storage) Waited(now time.Time) (more bool, err error) {
-	if !s.canPace {
-		return false, nil
-	}
-	tx, err := s.beginWrite()
-	if err != nil {
-		return false, err
-	}
-	defer tx.Rollback()
-	list, err := waitIsOver(tx, now)
-	if err != nil || len(list) == 0 {
-		return false, err
-	}
-	p := newPacing(tx, now)
-	for _, d := range list {
-		state, next, thread, why := "dropped", now, "", DroppedAcked
-		if !d.acked {
-			why = ""
-			if state, next, thread, err = p.place(d.pacedRow); err != nil {
-				return false, err
-			}
-			if state == "" {
-				state = "grouped"
-			}
-		}
-		d.tie(thread)
-		snapshot, err := json.Marshal(d.event)
+	moved := 0
+	err = s.pace(func(tx *database.Tx) error {
+		list, err := waitIsOver(tx, now)
 		if err != nil {
-			return false, err
+			return err
 		}
-		if err := p.exec(`UPDATE notify_outbox SET state = ?, next_try_at = ?, last_error = ?, event_json = ? WHERE id = ?`,
-			state, stamp(next), nullableString([]byte(why)), string(snapshot), d.id); err != nil {
-			return false, err
+		p := newPacing(tx, now)
+		for _, d := range list {
+			state, next, thread, why := "dropped", now, "", DroppedAcked
+			if !d.acked {
+				why = ""
+				if state, next, thread, err = p.place(d.pacedRow); err != nil {
+					return err
+				}
+				if state == "" {
+					state = "grouped"
+				}
+			}
+			d.tie(thread)
+			snapshot, err := json.Marshal(d.event)
+			if err != nil {
+				return err
+			}
+			if err := p.exec(`UPDATE notify_outbox SET state = ?, next_try_at = ?, last_error = ?, event_json = ? WHERE id = ?`,
+				state, stamp(next), orNull(why), string(snapshot), d.id); err != nil {
+				return err
+			}
 		}
-	}
-	if err := p.flush(); err != nil {
+		moved = len(list)
+		return p.flush()
+	})
+	if err != nil || moved == 0 {
 		return false, err
 	}
-	if err := tx.Commit(); err != nil {
-		return false, err
-	}
-	s.noteOutboxWrites(len(list))
-	return len(list) == waitedBatch, nil
+	s.noteOutboxWrites(moved)
+	return moved == waitedBatch, nil
 }
 
-func waitIsOver(tx *sql.Tx, now time.Time) ([]waited, error) {
+func waitIsOver(tx *database.Tx, now time.Time) ([]waited, error) {
 	rows, err := tx.Query(`
 		SELECT id, event_json, sink_id, COALESCE(grp, ''), COALESCE(incident, ''), COALESCE(pace, ''),
 		       COALESCE((SELECT acked FROM events WHERE events.id = event_id), 0)
@@ -391,21 +385,13 @@ func waitIsOver(tx *sql.Tx, now time.Time) ([]waited, error) {
 // ForgetHeld drops everything held back: another supervision has a copy of it
 // and will send it.
 func (s *Storage) ForgetHeld(why string) error {
-	if !s.canPace {
-		return nil
-	}
-	tx, err := s.beginWrite()
-	if err != nil {
+	return s.pace(func(tx *database.Tx) error {
+		if _, err := tx.Exec(`UPDATE notify_outbox SET state = 'dropped', last_error = ? WHERE state IN ('waiting', 'held')`, why); err != nil {
+			return err
+		}
+		_, err := tx.Exec(`DELETE FROM notify_windows`)
 		return err
-	}
-	defer tx.Rollback()
-	if _, err := tx.Exec(`UPDATE notify_outbox SET state = 'dropped', last_error = ? WHERE state IN ('waiting', 'held')`, why); err != nil {
-		return err
-	}
-	if _, err := tx.Exec(`DELETE FROM notify_windows`); err != nil {
-		return err
-	}
-	return tx.Commit()
+	})
 }
 
 // Window is a group whose message is due.
@@ -421,9 +407,6 @@ type Window struct {
 // DueWindow returns a group whose time has come, nil when there is none. One
 // that gathered nothing is closed on the way.
 func (s *Storage) DueWindow(now time.Time) (*Window, error) {
-	if !s.canPace {
-		return nil, nil
-	}
 	if _, err := s.db.Exec(`DELETE FROM notify_windows WHERE closes_at <= ? AND held + over = 0`, stamp(now)); err != nil {
 		return nil, err
 	}
@@ -457,7 +440,7 @@ func (s *Storage) DueWindow(now time.Time) (*Window, error) {
 // SendWindow lets a group go: as the one alert it holds, or as message, which
 // stands for all of them.
 func (s *Storage) SendWindow(w *Window, message *RoutedGroup, now time.Time) error {
-	return s.closeWindow(w, now, func(tx *sql.Tx) error {
+	return s.closeWindow(w, now, func(tx *database.Tx) error {
 		if message == nil {
 			_, err := tx.Exec(`UPDATE notify_outbox SET state = 'pending', next_try_at = ? WHERE state = 'held' AND grp = ? AND id <= ?`,
 				stamp(now), w.Group, w.last)
@@ -481,7 +464,7 @@ func (s *Storage) SendWindow(w *Window, message *RoutedGroup, now time.Time) err
 
 // DropWindow is a group with nowhere to go.
 func (s *Storage) DropWindow(w *Window, why string, now time.Time) error {
-	return s.closeWindow(w, now, func(tx *sql.Tx) error {
+	return s.closeWindow(w, now, func(tx *database.Tx) error {
 		_, err := tx.Exec(`UPDATE notify_outbox SET state = 'dropped', last_error = ? WHERE state = 'held' AND grp = ? AND id <= ?`,
 			why, w.Group, w.last)
 		return err
@@ -491,33 +474,28 @@ func (s *Storage) DropWindow(w *Window, why string, now time.Time) error {
 // closeWindow runs what becomes of a group's alerts and opens it again for its
 // next period: a message has just left, and the next may not before that. A
 // group whose first alert waits like the others opens with that alert instead.
-func (s *Storage) closeWindow(w *Window, now time.Time, do func(*sql.Tx) error) error {
-	tx, err := s.beginWrite()
+func (s *Storage) closeWindow(w *Window, now time.Time, do func(*database.Tx) error) error {
+	err := s.pace(func(tx *database.Tx) error {
+		if err := do(tx); err != nil {
+			return err
+		}
+		var left int
+		if err := tx.QueryRow(`SELECT COUNT(*) FROM notify_outbox WHERE state = 'held' AND grp = ?`, w.Group).Scan(&left); err != nil {
+			return err
+		}
+		var over, every, first int
+		if err := tx.QueryRow(`SELECT over, every_sec, first FROM notify_windows WHERE grp = ?`, w.Group).Scan(&over, &every, &first); err != nil {
+			return err
+		}
+		if left == 0 && first == 0 {
+			_, err := tx.Exec(`DELETE FROM notify_windows WHERE grp = ?`, w.Group)
+			return err
+		}
+		_, err := tx.Exec(`UPDATE notify_windows SET held = ?, over = ?, closes_at = ? WHERE grp = ?`,
+			left, max(over-w.Over, 0), stamp(now.Add(time.Duration(every)*time.Second)), w.Group)
+		return err
+	})
 	if err != nil {
-		return err
-	}
-	defer tx.Rollback()
-	if err := do(tx); err != nil {
-		return err
-	}
-	var left int
-	if err := tx.QueryRow(`SELECT COUNT(*) FROM notify_outbox WHERE state = 'held' AND grp = ?`, w.Group).Scan(&left); err != nil {
-		return err
-	}
-	var every, first int
-	if err := tx.QueryRow(`SELECT every_sec, first FROM notify_windows WHERE grp = ?`, w.Group).Scan(&every, &first); err != nil {
-		return err
-	}
-	if left == 0 && first == 0 {
-		_, err = tx.Exec(`DELETE FROM notify_windows WHERE grp = ?`, w.Group)
-	} else {
-		_, err = tx.Exec(`UPDATE notify_windows SET held = ?, over = MAX(over - ?, 0), closes_at = ? WHERE grp = ?`,
-			left, w.Over, stamp(now.Add(time.Duration(every)*time.Second)), w.Group)
-	}
-	if err != nil {
-		return err
-	}
-	if err := tx.Commit(); err != nil {
 		return err
 	}
 	s.noteOutboxWrites(len(w.Events))

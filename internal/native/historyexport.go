@@ -2,6 +2,7 @@ package native
 
 import (
 	"io"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -23,8 +24,10 @@ type historyExport struct {
 	preview       widget.Editor
 	// text is the export as it stands, made again when what it is made
 	// from changes (made).
-	text                  string
-	made                  string
+	text string
+	made string
+	// reading says that what the entries answered is being read, as JSON has it.
+	reading               bool
 	copy, download, close widget.Clickable
 }
 
@@ -84,6 +87,11 @@ func (u *ui) anonEntries(entries []*histEntry) []*histEntry {
 			targets[j] = c.targets[j]
 		}
 		raw["targets"] = targets
+		if e.by != "" {
+			// Who ran it is in its ID as well.
+			c.by = u.anon.shownSecret(e.by)
+			raw["by"], raw["id"] = c.by, strings.TrimPrefix(e.id, e.by+"/")
+		}
 		if results, ok := e.raw["results"].([]any); ok {
 			masked := make([]any, len(results))
 			for j, r := range results {
@@ -126,14 +134,21 @@ func historyJSON(entries []*histEntry) string {
 // expects.
 func (u *ui) historyCSV(entries []*histEntry) string {
 	lines := []string{"timestamp,operation,targets,oid,name,value,version,durationMs,success,error"}
+	if u.team.now.Joined {
+		lines[0] += ",by"
+	}
 	for _, e := range entries {
 		name, _ := u.historyName(e.oid)
 		duration := ""
 		if d, ok := e.raw["duration"]; ok && d != nil {
 			duration = exportText(d)
 		}
-		lines = append(lines, csvRow(e.ts, e.op, strings.Join(e.targets, "; "), e.oid, name,
-			u.exportValueCell(e), e.version, duration, strconv.FormatBool(e.success), e.err))
+		cells := []string{e.ts, e.op, strings.Join(e.targets, "; "), e.oid, name,
+			u.exportValueCell(e), e.version, duration, strconv.FormatBool(e.success), e.err}
+		if u.team.now.Joined {
+			cells = append(cells, e.by)
+		}
+		lines = append(lines, csvRow(cells...))
 	}
 	return strings.Join(lines, "\r\n")
 }
@@ -172,6 +187,20 @@ func (u *ui) historyExportUpdate(gtx C) {
 		x.scope.Selected = scopeAll
 	}
 	entries := p.exportEntries(x.scope.Selected)
+	if x.format.Selected == formatJSON && !x.reading && slices.ContainsFunc(entries, func(e *histEntry) bool { return e.cut }) {
+		x.reading, x.made, x.text = true, "", ""
+		x.preview.SetText(u.tr.T("common.loading"))
+		u.withResults(entries, func() {
+			// What could not be read is written as it was listed, and was said.
+			for _, e := range entries {
+				e.cut = false
+			}
+			x.reading = false
+		})
+	}
+	if x.reading {
+		return
+	}
 	made := strconv.Itoa(x.scope.Selected) + "/" + strconv.Itoa(x.format.Selected) + "/" + strconv.Itoa(len(entries)) +
 		"/" + strconv.Itoa(len(p.entries)) + "/" + p.search.Text() + "/" + strconv.FormatBool(u.anon.on)
 	if u.anon.on {
@@ -244,9 +273,9 @@ func (u *ui) historyExportDialog(gtx C) {
 		func(gtx C) D {
 			return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
 				layout.Flexed(1, func(gtx C) D { return D{Size: gtx.Constraints.Min} }),
-				layout.Rigid(th.Button(&x.copy, kit.Primary, tr.T("history.copyClipboard")).Layout),
+				layout.Rigid(th.Button(&x.copy, kit.Primary, tr.T("history.copyClipboard")).Off(x.reading).Layout),
 				layout.Rigid(layout.Spacer{Width: 8}.Layout),
-				layout.Rigid(th.Button(&x.download, kit.Primary, tr.T("history.downloadFile")).Layout),
+				layout.Rigid(th.Button(&x.download, kit.Primary, tr.T("history.downloadFile")).Off(x.reading).Layout),
 				layout.Rigid(layout.Spacer{Width: 8}.Layout),
 				layout.Rigid(th.Button(&x.close, kit.Tertiary, tr.T("common.close")).Layout),
 			)

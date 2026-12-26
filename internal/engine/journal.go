@@ -6,6 +6,7 @@ import (
 	"SnmpLens/pkg/notify"
 	"SnmpLens/pkg/secrets"
 	"SnmpLens/pkg/storage"
+	"cmp"
 	"crypto/rand"
 	"errors"
 	"fmt"
@@ -175,12 +176,21 @@ func (eng *Engine) LoadHistory() ([]map[string]interface{}, error) {
 	return eng.storage.LoadHistory()
 }
 
-// RecentHistory returns the newest n query-history entries, newest first.
+// RecentHistory lists the newest n query-history entries, newest first, all of them
+// when n is negative: a long one without its results (storage.HistoryCut).
 func (eng *Engine) RecentHistory(n int) ([]map[string]interface{}, error) {
 	if eng.storage == nil {
 		return []map[string]interface{}{}, nil
 	}
 	return eng.storage.RecentHistory(n)
+}
+
+// HistoryEntry is one query-history entry, whole, nil when it is no longer kept.
+func (eng *Engine) HistoryEntry(id string) (map[string]interface{}, error) {
+	if eng.storage == nil {
+		return nil, nil
+	}
+	return eng.storage.HistoryEntry(id)
 }
 
 // DeleteHistoryEntry removes a single query-history entry by id.
@@ -237,7 +247,18 @@ func (eng *Engine) recordEvent(e events.Event, payload string) error {
 	}
 	saved, err := eng.storage.InsertEvent(e, payload)
 	if err != nil {
+		eng.unkept.Add(1)
 		return err
+	}
+	if n := eng.unkept.Swap(0); n > 0 {
+		defer func() {
+			if eng.recordEvent(events.Event{
+				Category: events.CategorySystem, Kind: events.KindSystemInfo, Severity: "major", TitleKey: "events.kind." + events.KindSystemInfo,
+				Summary: fmt.Sprintf("The database did not answer: %d events could not be journalled, and nobody was told of them.", n),
+			}, "") != nil {
+				eng.unkept.Add(n - 1) // that one counted itself
+			}
+		}()
 	}
 
 	// Hand the event to the router rather than routing it here.
@@ -550,7 +571,32 @@ func (eng *Engine) EventsCounts() (events.Counts, error) {
 	if eng.storage == nil {
 		return events.Counts{UnackedBySev: map[string]int{}, UnackedByCatego: map[string]int{}}, nil
 	}
-	return eng.storage.EventCounts()
+	return eng.storage.EventCounts(events.Filter{})
+}
+
+// EventsCountsOf is EventsCounts over what a filter keeps.
+func (eng *Engine) EventsCountsOf(filter events.Filter) (events.Counts, error) {
+	if eng.storage == nil {
+		return eng.EventsCounts()
+	}
+	return eng.storage.EventCounts(filter)
+}
+
+// EventsAckBy is EventsAckAll, said by whom.
+func (eng *Engine) EventsAckBy(filter events.Filter, by string) error {
+	if eng.storage == nil {
+		return fmt.Errorf("storage not initialized")
+	}
+	return eng.storage.AckAllEvents(filter, by)
+}
+
+// EventsTake writes who sees to the events matching a filter, "" for nobody, and gives
+// how many that was.
+func (eng *Engine) EventsTake(filter events.Filter, by string) (int, error) {
+	if eng.storage == nil {
+		return 0, fmt.Errorf("storage not initialized")
+	}
+	return eng.storage.TakeEvents(filter, by)
 }
 
 // EventsAck acknowledges specific events.
@@ -566,7 +612,7 @@ func (eng *Engine) EventsAckAll(filter events.Filter) error {
 	if eng.storage == nil {
 		return fmt.Errorf("storage not initialized")
 	}
-	return eng.storage.AckAllEvents(filter)
+	return eng.storage.AckAllEvents(filter, "")
 }
 
 // OpenAlerts are the alerts of some sources that nobody acknowledged and that
@@ -653,21 +699,24 @@ func (eng *Engine) initEvaluator() {
 
 // initDispatcher starts the outbox drain loop.
 func (eng *Engine) initDispatcher() {
-	resolve := func(sinkID string) (notify.Sink, bool) {
+	resolve := func(sinkID string) (notify.Sink, error) {
 		sinks, err := eng.storage.ListSinks()
 		if err != nil {
-			return nil, false
+			return nil, err
 		}
 		for _, cfg := range sinks {
-			if cfg.ID != sinkID {
+			if cfg.ID != sinkID || !cfg.Enabled {
 				continue
 			}
-			if !cfg.Enabled {
-				return nil, false
+			secret, err := eng.sinkSecret(cfg.ID)
+			if err != nil {
+				return nil, err
 			}
-			return eng.buildSink(cfg, eng.sinkSecret(cfg.ID))
+			if sink, ok := eng.buildSink(cfg, secret); ok {
+				return sink, nil
+			}
 		}
-		return nil, false
+		return nil, nil
 	}
 
 	d := notify.NewDispatcher(eng.storage, resolve, 15*time.Second)
@@ -698,18 +747,30 @@ func (eng *Engine) sinkName(sinkID string) string {
 	return sinkID
 }
 
-// sinkSecret returns a sink's credential from secure storage. Secrets are kept
-// out of the sink config so it can be exported, logged or read from the
-// database without leaking one.
-func (eng *Engine) sinkSecret(sinkID string) string {
+// sinkSecret returns a sink's credential from secure storage, "" when it has
+// none. Secrets are kept out of the sink config so it can be exported, logged or
+// read from the database without leaking one.
+//
+// One that is there and cannot be read is an error, and never "": what is sent
+// without it is refused for good by whoever it was for.
+func (eng *Engine) sinkSecret(sinkID string) (string, error) {
 	if eng.secrets == nil || sinkID == "" {
-		return ""
+		return "", nil
 	}
 	v, err := eng.secrets.Get(secrets.SinkRef(sinkID))
-	if err != nil {
-		return ""
+	if errors.Is(err, secrets.ErrNotFound) {
+		return "", nil
 	}
-	return v
+	if err != nil {
+		return "", fmt.Errorf("the credential of this destination cannot be read: %w", err)
+	}
+	return v, nil
+}
+
+// holdsSecret says whether a destination has a credential, as far as can be told.
+func (eng *Engine) holdsSecret(sinkID string) bool {
+	v, err := eng.sinkSecret(sinkID)
+	return v != "" || err != nil
 }
 
 // storedSink returns the destination currently on file under id.
@@ -751,7 +812,7 @@ func (eng *Engine) boundSinkSecret(cfg notify.SinkConfig) (string, error) {
 		return "", fmt.Errorf("this destination differs from the saved one, so the stored credential " +
 			"cannot be used with it. Enter the credential to test the new destination")
 	}
-	return eng.sinkSecret(cfg.ID), nil
+	return eng.sinkSecret(cfg.ID)
 }
 
 // errNoStorage is what the notification bindings answer when monitoring.db
@@ -777,7 +838,7 @@ func (eng *Engine) NotifyListSinks() ([]notify.SinkConfig, error) {
 	}
 	for i := range sinks {
 		sinks[i].Secret = ""
-		sinks[i].HasSecret = eng.sinkSecret(sinks[i].ID) != ""
+		sinks[i].HasSecret = eng.holdsSecret(sinks[i].ID)
 		if sinks[i].Kind == notify.SinkProgram && sinks[i].Enabled {
 			if err := eng.checkProgram(sinks[i].Program.Path); err != nil {
 				sinks[i].Refused = err.Error()
@@ -825,11 +886,11 @@ func (eng *Engine) saveSink(cfg notify.SinkConfig) (notify.SinkConfig, error) {
 	// edit that changes the address must be checked against the key already
 	// held rather than against nothing.
 	if cfg.Kind == notify.SinkSyslog {
-		key := cfg.Secret
-		if key == "" && cfg.ID != "" {
-			key = eng.sinkSecret(cfg.ID)
+		key, err := cfg.Secret, error(nil)
+		if key == "" {
+			key, err = eng.sinkSecret(cfg.ID)
 		}
-		if err := notify.ValidateTLSMaterial(cfg.Syslog, key); err != nil {
+		if err = cmp.Or(err, notify.ValidateTLSMaterial(cfg.Syslog, key)); err != nil {
 			return notify.SinkConfig{}, err
 		}
 	}
@@ -856,7 +917,11 @@ func (eng *Engine) saveSink(cfg notify.SinkConfig) (notify.SinkConfig, error) {
 	previous, hadRow := eng.storedSink(cfg.ID)
 	rebound := hadRow && !notify.SameDestination(previous, cfg)
 	if cfg.Kind == notify.SinkTrap && incoming != "" {
-		incoming = eng.trapSecretFor(cfg, incoming)
+		merged, err := eng.trapSecretFor(cfg, incoming)
+		if err != nil {
+			return cfg, err
+		}
+		incoming = merged
 	}
 
 	saved, err := eng.storage.SaveSink(cfg)
@@ -892,7 +957,7 @@ func (eng *Engine) saveSink(cfg notify.SinkConfig) (notify.SinkConfig, error) {
 		}
 	}
 	saved.Secret = ""
-	saved.HasSecret = eng.sinkSecret(saved.ID) != ""
+	saved.HasSecret = eng.holdsSecret(saved.ID)
 	return saved, nil
 }
 
@@ -1006,7 +1071,11 @@ func (eng *Engine) NotifyTestSink(cfg notify.SinkConfig) error {
 		}
 		secret = bound
 	} else if cfg.Kind == notify.SinkTrap {
-		secret = eng.trapSecretFor(cfg, secret)
+		merged, err := eng.trapSecretFor(cfg, secret)
+		if err != nil {
+			return err
+		}
+		secret = merged
 	}
 	sample := events.Event{
 		Category: events.CategorySystem,

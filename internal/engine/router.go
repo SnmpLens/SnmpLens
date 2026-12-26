@@ -397,9 +397,10 @@ func (r *eventRouter) flush(batch *[]events.Event) {
 // stays quiet until a window comes back clean, so a busy hour produces one event
 // rather than one every thirty seconds.
 //
-// It does NOT try to fix the wait. Raising the pool was measured removing the
-// waits entirely and making InsertEvent slightly SLOWER — four connections gave
-// a 5.53 ms average with 5541 waits totalling 650 ms, sixteen gave 0 waits and
+// It does NOT try to fix the wait, which is for a connection or for the writer's
+// turn. Raising the pool was measured removing the waits for a connection
+// entirely and making InsertEvent slightly SLOWER — four connections gave a
+// 5.53 ms average with 5541 waits totalling 650 ms, sixteen gave 0 waits and
 // 6.19 ms — because the real serialiser is SQLite's single writer. And a
 // deadline on the trap insert would lose the event and leave an INFORM
 // unacknowledged, which is worse than waiting. What was missing was not a fix
@@ -441,12 +442,12 @@ func (r *eventRouter) watchPool() {
 		Severity: events.SevWarning.String(),
 		TitleKey: "events.kind." + events.KindSystemInfo,
 		Params: map[string]any{
-			"detail": fmt.Sprintf("database contention: %d waits for a connection "+
+			"detail": fmt.Sprintf("database contention: %d waits "+
 				"totalling %s over %s (%.0f%% of the time)",
 				deltaCount, deltaWait.Round(time.Millisecond), window.Round(time.Second), share),
 		},
-		Summary: fmt.Sprintf("The database is the bottleneck: %s of waiting for a "+
-			"connection in the last %s", deltaWait.Round(time.Millisecond), window.Round(time.Second)),
+		Summary: fmt.Sprintf("The database is the bottleneck: %s of waiting for it "+
+			"in the last %s", deltaWait.Round(time.Millisecond), window.Round(time.Second)),
 	}, "")
 }
 

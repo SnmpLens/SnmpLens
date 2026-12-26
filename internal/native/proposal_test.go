@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"SnmpLens/internal/accounts"
 	"SnmpLens/internal/agent"
 	"SnmpLens/internal/app"
 	"SnmpLens/internal/assistant"
@@ -269,5 +270,42 @@ func TestAProposedSetIsSentWhenAccepted(t *testing.T) {
 	s.frame()
 	if len(s.app.fakeAssistant.written) != 2 {
 		t.Errorf("%d were sent", len(s.app.fakeAssistant.written))
+	}
+}
+
+// What the agent proposes on a server is applied with the rights of the person: a card says
+// who could, and sends nothing for the others.
+func TestAProposalOnAServerTakesTheRightsOfThePerson(t *testing.T) {
+	s := newMember(t, 1400, accounts.Reader).allowedAt(accounts.Reader, nil)
+	p := s.openAssistant()
+	dash := agent.PresetProposal{Summary: "The uptime", Preset: preset.Preset{FormatVersion: 1, Name: "Core uptime", IntervalSec: 60,
+		Widgets: []preset.Widget{{Kind: preset.KindValue, Title: "Up since", OIDs: []string{"1.3.6.1.2.1.1.3.0"}}}}}
+	module := agent.MibProposal{File: "NEW-MIB", Summary: "A module", Text: "NEW-MIB DEFINITIONS ::= BEGIN\nEND\n"}
+	set := agent.SetProposal{Target: "Core", Summary: "Harmless", Changes: []agent.SetChange{{Object: "ifAdminStatus.3", Value: "down"}}}
+	s.app.plan = app.SetPlan{Target: "10.0.0.1", Changes: []app.PlannedSet{{Name: "ifAdminStatus.3", OID: "1.3.6.1.2.1.2.2.1.7.3", Value: "2", Type: "Integer", Shown: "down(2)"}}}
+
+	for tool, in := range map[string]any{agent.ToolProposePreset: dash, agent.ToolProposeMib: module} {
+		pr := s.proposed(p, tool, in, false)
+		if pr.state != proposalOffered || s.shows(&pr.apply) || !s.shows(&pr.decline) {
+			t.Errorf("%s to a reader: %+v", tool, pr)
+		}
+		s.push(&pr.decline)
+	}
+	pr := s.proposed(p, agent.ToolProposeSet, set, false)
+	s.settle("the plan", func() bool { return pr.state != proposalChecking })
+	if pr.state != proposalRefused || s.shows(&pr.apply) {
+		t.Errorf("values to somebody who may write none: %+v", pr)
+	}
+	s.wants("ifAdminStatus.3", s.u.tr.T("native.team.only.write"))
+
+	s.allowedAt(accounts.Operator, func(st *app.TeamState) { st.Writes, st.Mibs = true, true })
+	for tool, in := range map[string]any{agent.ToolProposePreset: dash, agent.ToolProposeMib: module, agent.ToolProposeSet: set} {
+		pr := s.proposed(p, tool, in, false)
+		s.settle("the card", func() bool { return pr.state == proposalOffered })
+		pr.armed = time.Time{}
+		s.frame()
+		if !s.shows(&pr.apply) {
+			t.Errorf("%s is not offered to who may: %+v", tool, pr)
+		}
 	}
 }

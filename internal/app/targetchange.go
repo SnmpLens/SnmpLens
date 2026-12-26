@@ -3,14 +3,12 @@ package app
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"slices"
 	"strings"
 	"time"
 	"unicode"
 
 	"SnmpLens/pkg/netaddr"
-	"SnmpLens/pkg/snmp"
 )
 
 // What the native window's Targets dialog asks beside one change at a time:
@@ -258,49 +256,4 @@ func (a *App) checkTarget(ctx context.Context, address string) TargetCheck {
 	}
 	out.Name, out.Location = text(sysName), text(sysLocation)
 	return out
-}
-
-// FoundTarget is what an address said when it was asked who it is, and the
-// presets that claim it, the closest first, by their files.
-type FoundTarget struct {
-	snmp.DiscoveryResult
-	Presets []string
-}
-
-// detectTargets asks each address what it is, with one set of identifiers when
-// profile names one ("" for the defaults), or, when it is nil, with every one
-// the person keeps: the defaults, then each profile. found is told each as its
-// fate is known.
-func (a *App) detectTargets(ctx context.Context, addresses []string, profile *string, found func(FoundTarget)) error {
-	d := a.loadSettings()
-	ids := []string{""}
-	if profile != nil {
-		ids[0] = *profile
-	} else {
-		for _, p := range profilesOf(d) {
-			ids = append(ids, p.ID)
-		}
-	}
-	base := defaultIdentity(d)
-	creds, port, err := a.discoverCredentials("", ids, base.Timeout)
-	if err != nil {
-		return err
-	}
-	if len(addresses) == 0 {
-		return errors.New("no address to ask")
-	}
-	list := a.ListPresets()
-	a.snmpClient.FindTargets(ctx, addresses, creds, port, base.Timeout, func(r snmp.DiscoveryResult) {
-		f := FoundTarget{DiscoveryResult: r}
-		if r.Reachable {
-			ranked, n := rankForDevice(slices.Clone(list), r.SysObjectID)
-			for _, p := range ranked[:min(n, len(ranked))] {
-				if p.Problems == 0 {
-					f.Presets = append(f.Presets, p.File)
-				}
-			}
-		}
-		found(f)
-	})
-	return nil
 }

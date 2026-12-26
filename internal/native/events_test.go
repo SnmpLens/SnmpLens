@@ -18,6 +18,20 @@ type fakeJournal struct {
 	seq      int64
 	queries  int
 	payloads map[string]string
+	// refusal is what every write is answered, when there is one.
+	refusal error
+}
+
+func (f *fakeJournal) refuseWrites(err error) {
+	f.jMu.Lock()
+	defer f.jMu.Unlock()
+	f.refusal = err
+}
+
+func (f *fakeJournal) writeRefused() error {
+	f.jMu.Lock()
+	defer f.jMu.Unlock()
+	return f.refusal
 }
 
 // add journals an event, as the engine does before it emits "event:new".
@@ -106,11 +120,17 @@ func (f *fakeJournal) change(ids []string, do func(*events.Event) bool) {
 }
 
 func (f *fakeJournal) EventsAck(ids []string) error {
+	if err := f.writeRefused(); err != nil {
+		return err
+	}
 	f.change(ids, func(e *events.Event) bool { e.Acked = true; return true })
 	return nil
 }
 
 func (f *fakeJournal) EventsAckAll(filter events.Filter) error {
+	if err := f.writeRefused(); err != nil {
+		return err
+	}
 	f.change(nil, func(e *events.Event) bool {
 		if liveMatches(*e, filter) {
 			e.Acked = true
@@ -120,12 +140,36 @@ func (f *fakeJournal) EventsAckAll(filter events.Filter) error {
 	return nil
 }
 
+func (f *fakeJournal) TakeEvents(ids []string, held string, mine bool) (n int, err error) {
+	if err := f.writeRefused(); err != nil {
+		return 0, err
+	}
+	f.change(ids, func(e *events.Event) bool {
+		if e.TakenBy != held {
+			return true
+		}
+		n++
+		e.TakenBy, e.TakenAt = "", ""
+		if mine {
+			e.TakenBy, e.TakenAt = "ana", "2026-12-26T10:00:00Z"
+		}
+		return true
+	})
+	return n, nil
+}
+
 func (f *fakeJournal) EventsDelete(ids []string) error {
+	if err := f.writeRefused(); err != nil {
+		return err
+	}
 	f.change(ids, func(*events.Event) bool { return false })
 	return nil
 }
 
 func (f *fakeJournal) EventsClear() error {
+	if err := f.writeRefused(); err != nil {
+		return err
+	}
 	f.change(nil, func(*events.Event) bool { return false })
 	return nil
 }
@@ -170,6 +214,16 @@ func TestTheJournalIsListedAndFiltered(t *testing.T) {
 	// A key no locale has reads as what was written when it was recorded.
 	if got := s.u.eventTitle(events.Event{TitleKey: "events.kind.nothing", Summary: "as recorded"}); got != "as recorded" {
 		t.Errorf("an unknown key reads %q", got)
+	}
+	// What only the English says is not hidden behind a word for them all.
+	for _, e := range []events.Event{
+		{Kind: events.KindSystemInfo, TitleKey: "events.kind.system.info", Summary: "The trap listener could not bind its port"},
+		{Kind: events.KindSystemInfo, TitleKey: "events.kind.system.info", Params: map[string]any{"detail": "x"}, Summary: "The database is the bottleneck"},
+		{Kind: events.KindSystemMibLoadFailed, TitleKey: "events.kind.system.mib_load_failed", Summary: "The MIB tree no longer resolves"},
+	} {
+		if got := s.u.eventTitle(e); got != e.Summary {
+			t.Errorf("%q reads %q", e.Summary, got)
+		}
 	}
 	p.list.Position.First = len(p.items) // Load more is under the rows
 	s.frame()

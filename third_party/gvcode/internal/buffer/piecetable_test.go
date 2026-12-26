@@ -2,6 +2,8 @@ package buffer
 
 import (
 	"fmt"
+	"math/rand"
+	"slices"
 	"testing"
 )
 
@@ -454,5 +456,72 @@ func TestCanUndoAndRedo(t *testing.T) {
 	pt.SetText([]byte("x"))
 	if pt.CanUndo() || pt.CanRedo() {
 		t.Fatal("a text set again keeps its history")
+	}
+}
+
+// SnmpLens's patch: a letter typed after another grows the piece they share, and what is
+// known of where the text after it starts is forgotten with it.
+func TestTypingAfterALookupPastTheCaret(t *testing.T) {
+	pt := NewPieceTable([]byte("IF-MIB DEFINITIONS"))
+	at := 0
+	for _, r := range "-- one two three " {
+		pt.RuneOffset(at + 8) // as a frame does, past the caret
+		pt.Replace(at, at, string(r))
+		at++
+	}
+	if got := readTableContent(pt); got != "-- one two three IF-MIB DEFINITIONS" {
+		t.Fatalf("typed: %q", got)
+	}
+}
+
+// What a table answers after any edit is what a plain slice of runes answers, whatever was
+// asked of it before.
+func TestATableAgreesWithAPlainText(t *testing.T) {
+	const letters = "ab é-\n漢"
+	for seed := int64(1); seed <= 200; seed++ {
+		rnd := rand.New(rand.NewSource(seed))
+		plain := []rune("IF-MIB DEFINITIONS ::= BEGIN\n\nEND\n")
+		pt := NewPieceTable([]byte(string(plain)))
+		caret := 0
+		look := func(at int) {
+			if got, want := pt.RuneOffset(at), len(string(plain[:at])); got != want {
+				t.Fatalf("seed %d: rune %d of %q is at byte %d, not %d", seed, at, string(plain), got, want)
+			}
+			if at < len(plain) {
+				if got, err := pt.ReadRuneAt(at); err != nil || got != plain[at] {
+					t.Fatalf("seed %d: rune %d of %q read as %q, %v", seed, at, string(plain), got, err)
+				}
+			}
+			whole := string(plain)
+			from := len(string(plain[:at]))
+			part := make([]byte, min(5, len(whole)-from))
+			if n, _ := pt.ReadAt(part, int64(from)); string(part[:n]) != whole[from:from+len(part)] {
+				t.Fatalf("seed %d: from byte %d of %q read as %q", seed, from, whole, part[:n])
+			}
+		}
+		for range 120 {
+			switch what := rnd.Intn(10); {
+			case what < 6: // typed where the caret is
+				r := []rune(letters)[rnd.Intn(len([]rune(letters)))]
+				pt.Replace(caret, caret, string(r))
+				plain = slices.Insert(plain, caret, r)
+				caret++
+			case what < 7 && caret > 0: // taken back
+				pt.Replace(caret-1, caret, "")
+				plain = slices.Delete(plain, caret-1, caret)
+				caret--
+			case what < 8:
+				caret = rnd.Intn(len(plain) + 1)
+			case what < 9:
+				end := min(caret+rnd.Intn(6), len(plain))
+				pt.Replace(caret, end, "xyz")
+				plain = slices.Replace(plain, caret, end, []rune("xyz")...)
+			}
+			look(rnd.Intn(len(plain) + 1))
+			look(min(caret+3, len(plain)))
+		}
+		if got := readTableContent(pt); got != string(plain) {
+			t.Fatalf("seed %d: %q, not %q", seed, got, string(plain))
+		}
 	}
 }

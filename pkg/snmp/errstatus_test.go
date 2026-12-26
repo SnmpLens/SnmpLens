@@ -75,7 +75,7 @@ func TestARefusalIsAnErrorAndNeverANullValue(t *testing.T) {
 		}
 	}
 
-	found := c.Discover(d.Address, "", "v3", d.Port, 2, low)
+	found := c.DiscoverWith(context.Background(), d.Address, []DiscoveryCredential{{Version: "v3", V3: low}}, d.Port, 2, nil)
 	if len(found) != 1 || found[0].Reachable || !strings.Contains(found[0].Error, "authorizationError") {
 		t.Errorf("a scan below the user's level found %+v", found)
 	}
@@ -95,7 +95,7 @@ func TestARefusalIsAnErrorAndNeverANullValue(t *testing.T) {
 	if len(m[0].Errors) != 0 || len(m[0].Results) != 2 {
 		t.Errorf("a poll at the user's level: %+v, %v", m[0].Results, m[0].Errors)
 	}
-	if found := c.Discover(d.Address, "", "v3", d.Port, 2, ok); len(found) != 1 || !found[0].Reachable || found[0].SysName == "" {
+	if found := c.DiscoverWith(context.Background(), d.Address, []DiscoveryCredential{{Version: "v3", V3: ok}}, d.Port, 2, nil); len(found) != 1 || !found[0].Reachable || found[0].SysName == "" {
 		t.Errorf("a scan at the user's level found %+v", found)
 	}
 }

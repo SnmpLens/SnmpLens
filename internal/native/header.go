@@ -13,6 +13,7 @@ import (
 	"gioui.org/unit"
 	"gioui.org/widget"
 
+	"SnmpLens/internal/accounts"
 	"SnmpLens/internal/native/icon"
 	"SnmpLens/internal/native/kit"
 )
@@ -73,6 +74,7 @@ func (u *ui) header(gtx C, f frame, class widthClass) D {
 		layout.Rigid(func(gtx C) D { return move(gtx, func(gtx C) D { return u.brand(gtx, compact) }) }),
 		layout.Rigid(layout.Spacer{Width: 16}.Layout),
 		layout.Rigid(func(gtx C) D { return u.targetsButton(gtx, f.head, compact) }),
+		layout.Rigid(func(gtx C) D { return u.teamSign(gtx, compact) }),
 	)
 	trail := []layout.FlexChild{
 		layout.Rigid(func(gtx C) D {
@@ -225,8 +227,9 @@ func (u *ui) statusCluster(gtx C, h head, compact bool) D {
 			layout.Rigid(func(gtx C) D {
 				return u.statusItem(gtx, "radio", u.tr.T("app.status.trap"), trapWord, h.listening, compact)
 			}),
-			layout.Rigid(sep),
-			layout.Rigid(func(gtx C) D {
+			only(!u.team.now.Joined, layout.Rigid(sep)),
+			// The devices simulated answer on this computer, where a server asks nothing.
+			only(!u.team.now.Joined, layout.Rigid(func(gtx C) D {
 				click := &u.hdr.simulator
 				return click.Layout(gtx, func(gtx C) D {
 					m := op.Record(gtx.Ops)
@@ -245,15 +248,22 @@ func (u *ui) statusCluster(gtx C, h head, compact bool) D {
 					pointer.CursorPointer.Add(gtx.Ops)
 					return dims
 				})
-			}),
+			})),
 			layout.Rigid(sep),
-			layout.Rigid(u.th.Segmented(&u.hdr.version, versions...).Layout),
+			layout.Rigid(u.versionSwitch()),
 		)
 	})
 	call := m.Stop()
 	kit.Fill(gtx, c.Bg, image.Rectangle{Max: dims.Size}, gtx.Dp(6))
 	call.Add(gtx.Ops)
 	return dims
+}
+
+// versionSwitch is the version the targets on the default identifiers are asked in,
+// which on a server is everybody's.
+func (u *ui) versionSwitch() layout.Widget {
+	sw := u.th.Segmented(&u.hdr.version, versions...)
+	return u.held(&u.hdr.version, accounts.Admin, sw.Layout, sw.Off(true).Layout)
 }
 
 // statusItem is .status-item: an icon, a label, and what it says on a chip,

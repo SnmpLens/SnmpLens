@@ -106,7 +106,7 @@ func newHeldIndex(data []byte, header *mibindex.Index, origin string, embeddedBu
 }
 
 func (a *App) mibIndexDir() string {
-	return filepath.Join(filepath.Dir(a.persistentMibDir), mibIndexDirName)
+	return filepath.Join(a.dataDir, mibIndexDirName)
 }
 
 func (a *App) embeddedIndexFiles() (data, signature []byte) {
@@ -322,13 +322,13 @@ type MibOrigin struct {
 // keeping only the modules whose checksum is the library's.
 func (a *App) ListMibOrigins() ([]MibOrigin, error) {
 	out := []MibOrigin{}
-	names, err := mib.ListMibFiles(a.persistentMibDir)
+	names, err := mib.ListMibFiles(a.mibDir())
 	if err != nil {
 		return out, nil
 	}
 	byHash := map[string][]string{}
 	for _, name := range names {
-		path, err := mib.SafeMibPath(a.persistentMibDir, name)
+		path, err := mib.SafeMibPath(a.mibDir(), name)
 		if err != nil {
 			continue
 		}

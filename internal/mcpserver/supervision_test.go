@@ -26,11 +26,24 @@ func (b *bench) supervise() (h *headless.Host, shared, others string) {
 	if err != nil {
 		b.t.Fatal(err)
 	}
+	shared, others = b.seed(st)
+	st.Close()
+	h, err = headless.Start(headless.Options{DataDir: b.dir, Version: updater.Version})
+	if err != nil {
+		b.t.Fatal(err)
+	}
+	b.t.Cleanup(h.Stop)
+	return h, shared, others
+}
+
+// seed has it hold what supervise says.
+func (b *bench) seed(st *storage.Storage) (shared, others string) {
+	b.t.Helper()
 	conn := &storage.SessionConn{Port: 161, V3User: "ops-user", Profile: "p-ops1"}
 	const status, octets = "1.3.6.1.2.1.2.2.1.8.1", "1.3.6.1.2.1.31.1.1.1.6.1"
 	core, other := b.catalyst.Target(), b.other.Target()
 	started := "2026-12-20T00:00:00Z"
-	shared, err = st.CreateSession("Uplinks", status+","+octets, []string{core, other}, 60000, "v2c", started,
+	shared, err := st.CreateSession("Uplinks", status+","+octets, []string{core, other}, 60000, "v2c", started,
 		map[string]*storage.Thresholds{status: {Min: num(1), Max: num(1), ForSeconds: 120, AlertEnabled: true}}, conn, nil)
 	if err != nil {
 		b.t.Fatal(err)
@@ -59,14 +72,7 @@ func (b *bench) supervise() (h *headless.Host, shared, others string) {
 	}
 	points = append(points, storage.DataPoint{SessionID: shared, Target: core, Timestamp: at.Add(119*time.Minute + time.Second).Format(time.RFC3339Nano), OID: status, Error: "timeout"})
 	st.QueueDataPoints(points)
-	st.Close()
-
-	h, err = headless.Start(headless.Options{DataDir: b.dir, Version: updater.Version})
-	if err != nil {
-		b.t.Fatal(err)
-	}
-	b.t.Cleanup(h.Stop)
-	return h, shared, others
+	return shared, others
 }
 
 func TestTheRecordsAreReadFromTheRunningSupervision(t *testing.T) {

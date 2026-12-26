@@ -6,15 +6,10 @@ import (
 	"testing"
 
 	"SnmpLens/internal/native/kit"
+	"SnmpLens/internal/team"
 )
 
 // The history as the History tab asks it, over what the operations left.
-
-func (f *fakeOps) LoadHistory() ([]map[string]any, error) {
-	f.opsMu.Lock()
-	defer f.opsMu.Unlock()
-	return slices.Clone(f.history), nil
-}
 
 func (f *fakeOps) DeleteHistoryEntry(id string) error {
 	return f.DeleteHistoryEntries([]string{id})
@@ -23,6 +18,9 @@ func (f *fakeOps) DeleteHistoryEntry(id string) error {
 func (f *fakeOps) DeleteHistoryEntries(ids []string) error {
 	f.opsMu.Lock()
 	defer f.opsMu.Unlock()
+	if f.keeps != nil {
+		return f.keeps
+	}
 	f.history = slices.DeleteFunc(f.history, func(e map[string]any) bool { id, _ := e["id"].(string); return slices.Contains(ids, id) })
 	return nil
 }
@@ -30,6 +28,9 @@ func (f *fakeOps) DeleteHistoryEntries(ids []string) error {
 func (f *fakeOps) ClearHistory() error {
 	f.opsMu.Lock()
 	defer f.opsMu.Unlock()
+	if f.keeps != nil {
+		return f.keeps
+	}
 	f.history = nil
 	return nil
 }
@@ -85,6 +86,48 @@ func ids(es []*histEntry) []string {
 		out = append(out, e.id)
 	}
 	return out
+}
+
+// What is refused, by a server that is away, is back where it was, and is not said to be
+// done.
+func TestAnEntryThatIsNotDeletedIsListedAgain(t *testing.T) {
+	s := newShell(t, 1400)
+	all := []string{"a", "b", "c", "d"}
+	for i, id := range all {
+		s.app.keep(walkEntry(id, fmt.Sprintf("2026-12-15T09:%02d:00.000Z", 50-i), nil))
+	}
+	p := openHistory(s, len(all))
+	s.app.opsMu.Lock()
+	s.app.keeps = team.Away
+	s.app.opsMu.Unlock()
+	for what, do := range map[string]func(){
+		"one": func() { s.push(&p.entry("b").del) },
+		"some": func() {
+			p.selected = map[string]bool{"a": true, "c": true}
+			p.selectMode = true
+			s.push(&p.deleteSel)
+		},
+		"all": func() {
+			s.push(&p.clearBtn)
+			s.push(&p.clearYes)
+		},
+	} {
+		from := len(s.said)
+		do()
+		s.settle(what, func() bool { return len(s.said) > from && slices.Equal(ids(p.entries), all) })
+		if said := s.said[from:]; !slices.Equal(said, []string{"The server cannot be reached"}) {
+			t.Errorf("%s: said %q", what, said)
+		}
+	}
+	s.app.opsMu.Lock()
+	s.app.keeps = nil
+	s.app.opsMu.Unlock()
+	from := len(s.said)
+	s.push(&p.entry("b").del)
+	s.settle("deleted", func() bool { return len(s.said) > from })
+	if said := s.said[from:]; s.app.historySize() != 3 || !slices.Equal(said, []string{"Entry removed from history."}) {
+		t.Errorf("said %q", said)
+	}
 }
 
 func TestTheHistoryIsListedFilteredAndSorted(t *testing.T) {
@@ -219,8 +262,8 @@ func TestEntriesAreDeletedSelectedAndCleared(t *testing.T) {
 	}
 	p := openHistory(s, 4)
 	s.push(&p.entry("e0").del)
-	s.settle("the delete", func() bool { return s.app.historySize() == 3 && len(p.entries) == 3 })
-	if !slices.Contains(s.said, "Entry removed from history.") {
+	s.settle("the delete", func() bool { return len(s.said) > 0 && s.app.historySize() == 3 && len(p.entries) == 3 })
+	if !slices.Equal(s.said, []string{"Entry removed from history."}) {
 		t.Errorf("said %v", s.said)
 	}
 
@@ -282,10 +325,8 @@ func TestTwoWalksAreCompared(t *testing.T) {
 	}
 	s.frame()
 	s.push(&p.compareBtn)
+	s.settle("the comparison", func() bool { return p.diff != nil })
 	d := p.diff
-	if d == nil {
-		t.Fatal("no comparison")
-	}
 	var got []string
 	for _, r := range d.rows {
 		got = append(got, r.status+" "+r.oid+" "+r.a+">"+r.b)

@@ -38,7 +38,7 @@ func (a *App) ListSystemMibDirectories() []SystemMibDirectory {
 		return []SystemMibDirectory{}
 	}
 	home, _ := os.UserHomeDir()
-	return findMibDirectories(systemMibDirectories, home, a.persistentMibDir, flatpak.Sandboxed())
+	return findMibDirectories(systemMibDirectories, home, a.mibDir(), flatpak.Sandboxed())
 }
 
 // findMibDirectories resolves each candidate and keeps those with MIBs in them

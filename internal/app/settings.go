@@ -8,6 +8,7 @@ import (
 	"encoding/base64"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 
 	"SnmpLens/pkg/secrets"
@@ -173,7 +174,11 @@ func (a *App) SettingsSeal(values []string) ([]string, error) {
 //
 // A value the key does not open is tried with the previous keys
 // (SettingsAdoptKey), read only then: the next save seals it under the key.
+// With none of them sealed no key is asked for, which would make one.
 func (a *App) SettingsOpen(values []string) ([]string, error) {
+	if !slices.ContainsFunc(values, func(v string) bool { return strings.HasPrefix(v, settingsPrefix) }) {
+		return slices.Clone(values), nil
+	}
 	key, err := a.settingsKey()
 	if err != nil {
 		return nil, err
@@ -222,6 +227,28 @@ func (a *App) SettingsOpen(values []string) ([]string, error) {
 		out[i] = string(plain)
 	}
 	return out, nil
+}
+
+// sealedNow says that a value is sealed with the key there is, and not with one
+// from before it.
+func (a *App) sealedNow(value string) bool {
+	if !strings.HasPrefix(value, settingsPrefix) {
+		return false
+	}
+	key, err := a.settingsKey()
+	if err != nil {
+		return false
+	}
+	gcm, err := newGCM(key)
+	if err != nil {
+		return false
+	}
+	raw, err := base64.StdEncoding.DecodeString(value[len(settingsPrefix):])
+	if err != nil || len(raw) < gcm.NonceSize() {
+		return false
+	}
+	_, err = gcm.Open(nil, raw[:gcm.NonceSize()], raw[gcm.NonceSize():], nil)
+	return err == nil
 }
 
 // previousSettingsKeys reads SettingsPreviousKeysRef: base64 keys, one a line.

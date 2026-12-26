@@ -308,6 +308,23 @@ func (c *Client) OpenAlerts(sources []string) ([]storage.SourceAlerts, error) {
 	return r0, err
 }
 
+func (c *Client) EventsAckBy(filter events.Filter, by string) error {
+	err := c.call("EventsAckBy", []any{filter, by})
+	return err
+}
+
+func (c *Client) EventsTake(filter events.Filter, by string) (int, error) {
+	var r0 int
+	err := c.call("EventsTake", []any{filter, by}, &r0)
+	return r0, err
+}
+
+func (c *Client) EventsCountsOf(filter events.Filter) (events.Counts, error) {
+	var r0 events.Counts
+	err := c.call("EventsCountsOf", []any{filter}, &r0)
+	return r0, err
+}
+
 func (c *Client) Journal(e events.Event) {
 	c.logLost("Journal", c.call("Journal", []any{e}))
 }
@@ -361,5 +378,11 @@ func (c *Client) NotifySendTrial(t engine.RuleTrial, sinkID string) (engine.Prog
 func (c *Client) RecentHistory(n int) ([]map[string]interface{}, error) {
 	var r0 []map[string]interface{}
 	err := c.call("RecentHistory", []any{n}, &r0)
+	return r0, err
+}
+
+func (c *Client) HistoryEntry(id string) (map[string]interface{}, error) {
+	var r0 map[string]interface{}
+	err := c.call("HistoryEntry", []any{id}, &r0)
 	return r0, err
 }

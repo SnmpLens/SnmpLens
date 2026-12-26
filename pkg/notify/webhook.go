@@ -6,11 +6,13 @@ import (
 	"crypto/x509"
 	"encoding/json"
 	"encoding/xml"
+	"errors"
 	"fmt"
 	"io"
 	"net"
 	"net/http"
 	"net/url"
+	"slices"
 	"strings"
 	"time"
 
@@ -291,21 +293,28 @@ func (w WebhookSink) Send(e events.Event, subject, body string) (err error) {
 	if err != nil {
 		return err
 	}
+	// The client is this delivery's alone, so nobody will use its connection
+	// again: kept, it stayed open a minute and a half, and a storm of alerts held
+	// a thousand of them at both ends.
+	defer client.CloseIdleConnections()
 	resp, err := client.Do(req)
 	if err != nil {
 		return w.scrub(err)
 	}
 	defer resp.Body.Close()
-	// Drain a little of the body so the connection can be reused, and so the
-	// error message says something useful.
+	// A little of the body, so that the error message says something useful.
 	snippet, _ := io.ReadAll(io.LimitReader(resp.Body, 512))
 
 	if resp.StatusCode >= 300 && resp.StatusCode < 400 {
-		// Scrubbed like every other branch. The Location header is chosen by
-		// the receiver, and this was the one path that returned it raw.
-		return w.scrub(fmt.Errorf(
-			"webhook returned a redirect (%s) to %q; redirects are not followed because they would drop the request body — point the sink at the final URL",
-			resp.Status, resp.Header.Get("Location")))
+		// Which host, and not the address: it is the sink's own when all that
+		// changes is http for https.
+		to := "somewhere"
+		if u, err := resp.Location(); err == nil {
+			to = u.Scheme + "://" + u.Host
+		}
+		return fmt.Errorf(
+			"webhook returned a redirect (%s) to %s; redirects are not followed because they would drop the request body — point the sink at the final URL",
+			resp.Status, to)
 	}
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
 		return w.scrub(&HTTPStatusError{
@@ -339,8 +348,47 @@ func (e *HTTPStatusError) Error() string { return e.Msg }
 // headers back in its error body — debug endpoints routinely do — would
 // otherwise write the bearer token into monitoring.db in the clear, undoing
 // the point of keeping it in pkg/secrets at all.
+//
+// The address goes too: for Slack, Teams and Discord it is the credential, Go
+// quotes it in whatever goes wrong with a request, and the journal is read by
+// more people than the destinations are.
 func (w WebhookSink) scrub(err error) error {
+	if err == nil {
+		return nil
+	}
+	said := err.Error()
+	clean := said
+	if u := (*url.Error)(nil); errors.As(err, &u) {
+		clean = strings.ReplaceAll(clean, u.Error(), u.Err.Error())
+	}
+	for _, part := range w.addressForms() {
+		clean = strings.ReplaceAll(clean, part, "[redacted]")
+	}
+	if clean != said {
+		err = &scrubbedError{msg: clean, err: err}
+	}
 	return scrubSecret(err, w.Config.Token)
+}
+
+// addressForms are the parts of the address that are nobody's to read, the longest
+// first: a receiver that knows no such path says which one it was asked for.
+func (w WebhookSink) addressForms() []string {
+	raw := w.resolvedURL()
+	forms := []string{raw}
+	if u, err := url.Parse(raw); err == nil {
+		forms = append(forms, u.RequestURI(), u.EscapedPath(), u.Path, u.RawQuery)
+		for _, v := range u.Query() {
+			forms = append(forms, v...)
+		}
+		for part := range strings.SplitSeq(u.Path, "/") {
+			// "services" and "webhook" are words, and in what a receiver says.
+			if len(part) >= 16 {
+				forms = append(forms, part)
+			}
+		}
+	}
+	// One that is short is in other words as well.
+	return slices.DeleteFunc(forms, func(s string) bool { return len(s) < 8 })
 }
 
 // PayloadTemplate is the mode where the template writes the whole body.

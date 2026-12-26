@@ -14,6 +14,7 @@ import (
 	"gioui.org/unit"
 	"gioui.org/widget"
 
+	"SnmpLens/internal/accounts"
 	"SnmpLens/internal/native/icon"
 	"SnmpLens/internal/native/kit"
 	"SnmpLens/pkg/layers"
@@ -295,7 +296,11 @@ func (u *ui) mapToolbar(gtx C) D {
 		return th.Tip(&b.refreshTip, tr.T("native.map.refresh")).Layout(gtx, again(fit).Layout)
 	})
 	x = put(x, y, func(gtx C) D {
-		return th.Tip(&p.everyTip, tr.T("native.map.everyHint")).Layout(gtx, th.Select(&p.every, u.periodWords()...).Tall().Half().Wide(everyWide).Layout)
+		every := th.Select(&p.every, u.periodWords()...).Tall().Half().Wide(everyWide)
+		if !u.may(accounts.Operator) {
+			return u.notFor(&p.every, u.say(roleOnly[accounts.Operator]), every.Off(true).Layout)(gtx)
+		}
+		return th.Tip(&p.everyTip, tr.T("native.map.everyHint")).Layout(gtx, every.Layout)
 	}) + gap
 	at[panelMore] = x
 	put(x, y, tipped(panelMore, th.Button(&b.opens[panelMore], kit.Tertiary, "").WithIcon("settings").Tall().On(p.panelOpen(panelMore)).Layout))
@@ -344,7 +349,7 @@ func (u *ui) lookRows() []layout.Widget {
 		views = append(views, func(gtx C) D {
 			return th.Tip(b.tip("own "+v.Name), u.viewSays(v)).Layout(gtx, th.Chip(&r.open, v.Name).WithIcon("star").On(on).Layout)
 		})
-		if on {
+		if on && u.may(accounts.Operator) {
 			views = append(views, func(gtx C) D {
 				return th.Tip(b.tip("rename "+v.Name), tr.T("native.map.view.rename")).Layout(gtx, th.IconButton(&r.rename, "pencil").Smaller().Layout)
 			}, func(gtx C) D {
@@ -394,7 +399,7 @@ func (u *ui) lookRows() []layout.Widget {
 		return kit.Flow(gtx, 8,
 			th.Button(&p.relayout, kit.Tertiary, tr.T("topology.relayout")).WithIcon("workflow").Smaller().Layout,
 			th.Button(&p.undo, kit.Tertiary, tr.T("mibEditor.undo")).WithIcon("undo-2").Off(p.before == nil).Smaller().Layout,
-			th.Button(&w.add, kit.Tertiary, tr.T("native.map.view.keep")).WithIcon("star").Smaller().Layout)
+			u.forRole(&w.add, accounts.Operator, th.Button(&w.add, kit.Tertiary, tr.T("native.map.view.keep")).WithIcon("star").Smaller()))
 	}), layout.Spacer{Height: 6}.Layout)
 	return rows
 }
@@ -521,8 +526,12 @@ func (u *ui) moreRows() []layout.Widget {
 	if a.begin != nil && !a.open {
 		rows = append(rows, th.Entry(&a.detach, "monitor", tr.T("native.map.window.detach")).Saying(tr.T("native.map.bar.windowHint")).Layout)
 	}
+	setup := th.Entry(&p.setup, "settings", tr.T("native.map.setup")).Saying(tr.T("native.map.bar.setupHint"))
+	if !u.may(accounts.Operator) {
+		setup = setup.Saying(u.say(roleOnly[accounts.Operator])).Off(true)
+	}
 	return append(rows,
-		th.Entry(&p.setup, "settings", tr.T("native.map.setup")).Saying(tr.T("native.map.bar.setupHint")).Layout,
+		setup.Layout,
 		th.PanelRule,
 		kit.PanelPart(th.Label(12, th.C.Muted, tr.T("native.map.help")).Wrapped(14).Layout),
 		layout.Spacer{Height: 6}.Layout)

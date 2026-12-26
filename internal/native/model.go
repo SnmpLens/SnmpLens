@@ -1,15 +1,18 @@
 package native
 
 import (
-	"SnmpLens/internal/native/kit"
-
+	"context"
 	"encoding/json"
+	"fmt"
 	"log"
 	"slices"
-	"sort"
 	"sync"
 	"time"
 
+	"SnmpLens/internal/app"
+	"SnmpLens/internal/library"
+	"SnmpLens/internal/native/kit"
+	"SnmpLens/internal/team"
 	"SnmpLens/pkg/events"
 	"SnmpLens/pkg/monitor"
 	"SnmpLens/pkg/storage"
@@ -36,8 +39,8 @@ type point struct {
 // the supervision this application drives, its own engine's or the service's.
 type source interface {
 	MonitorLoadSessions() ([]storage.Session, error)
-	MonitorLoadSessionData(id string, limit int) ([]storage.DataPoint, error)
 	MonitorRunning() []string
+	Readings(ctx context.Context, most int, of []string, each func(team.SessionCurves)) error
 }
 
 // model is what the window draws: the monitoring sessions, oldest first,
@@ -51,9 +54,14 @@ type model struct {
 	// overrun is what the poll clock last said of a session that cannot keep
 	// its cadence, until it says it keeps it again.
 	overrun map[string]monitor.Overrun
-	// series holds each session's readings by OID, every target's, oldest
-	// first.
+	// series holds each session's readings by OID, every target's, oldest first:
+	// those that arrive, and before them the stored ones of the sessions that
+	// were drawn, as stored says (reload.go).
 	series map[string]map[string][]point
+	stored map[string]curves
+	asked  []string
+	asking bool
+	reads  reloads
 	// status says what the window is waiting for, or what went wrong.
 	status message
 	// theme is the settings' "system", "dark" or "light", and desktopDark
@@ -95,6 +103,18 @@ type model struct {
 	desk *desk
 	// assist is the Assistant (assistant.go), touched by the window alone.
 	assist *assistantPanel
+	// teamOf says where the window is with its server (team.go): given before the
+	// application starts. came is closed once that server is there for the first time.
+	teamOf func() app.TeamState
+	came   chan struct{}
+	here   bool
+	// docsIn are the documents others changed since the last frame, eventsDone that
+	// something was done to events, by whomever, and another that the supervision is not
+	// the one there was, or was away for a while.
+	docsIn              map[string]bool
+	eventsDone, another bool
+	// filesIn are the kinds of the team's files that are not as they were (teamfiles.go).
+	filesIn map[library.Kind]bool
 
 	invalidate func()
 }
@@ -102,6 +122,7 @@ type model struct {
 func newModel(invalidate func()) *model {
 	return &model{
 		series:     map[string]map[string][]point{},
+		stored:     map[string]curves{},
 		overrun:    map[string]monitor.Overrun{},
 		status:     message{key: "native.status.starting"},
 		mibs:       -1,
@@ -109,8 +130,57 @@ func newModel(invalidate func()) *model {
 		refresh:    make(chan struct{}, 1),
 		desk:       newDesk(nil),
 		assist:     newAssistantPanel(),
+		teamOf:     func() app.TeamState { return app.TeamState{} },
+		came:       make(chan struct{}),
+		docsIn:     map[string]bool{},
 		invalidate: invalidate,
 	}
+}
+
+// awaitServer waits for the server the window works on to be there for the first time,
+// not at all for a window that works on its own: false when the application ended
+// before.
+func (m *model) awaitServer(ctx context.Context) bool {
+	if !m.teamOf().Joined {
+		return true
+	}
+	select {
+	case <-m.came:
+		return true
+	case <-ctx.Done():
+		return false
+	}
+}
+
+// takeDone says whether something was done to events since the last frame, and whether
+// the supervision is another one.
+func (m *model) takeDone() (events, another bool) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	events, another = m.eventsDone, m.another
+	m.eventsDone, m.another = false, false
+	return events, another
+}
+
+// takeDocs hands over the documents others changed since the last frame.
+func (m *model) takeDocs() map[string]bool {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if len(m.docsIn) == 0 {
+		return nil
+	}
+	docs := m.docsIn
+	m.docsIn = map[string]bool{}
+	return docs
+}
+
+// takeFiles hands over the kinds of the team's files that have changed since the last frame.
+func (m *model) takeFiles() map[library.Kind]bool {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	files := m.filesIn
+	m.filesIn = nil
+	return files
 }
 
 // setSource is called once the application has started and its supervision
@@ -120,7 +190,7 @@ func (m *model) setSource(src source) {
 	m.src = src
 	m.started = true
 	m.mu.Unlock()
-	if err := m.reload(); err != nil {
+	if err := m.reload(true); err != nil {
 		m.setStatus(message{text: err.Error()})
 	}
 }
@@ -254,64 +324,6 @@ func (m *model) setStatus(s message) {
 	m.invalidate()
 }
 
-// reload reads the sessions and their recent history again: at start, and
-// whenever one starts or stops.
-func (m *model) reload() error {
-	m.mu.Lock()
-	src := m.src
-	m.mu.Unlock()
-	if src == nil {
-		return nil
-	}
-	all, err := src.MonitorLoadSessions()
-	if err != nil {
-		return err
-	}
-	sort.SliceStable(all, func(i, j int) bool { return all[i].StartedAt < all[j].StartedAt })
-	running := map[string]bool{}
-	for _, id := range src.MonitorRunning() {
-		running[id] = true
-	}
-	loaded := map[string]map[string][]point{}
-	for _, s := range all {
-		pts, err := src.MonitorLoadSessionData(s.ID, keepPoints*64*max(1, len(s.Targets)))
-		if err != nil {
-			return err
-		}
-		byOID := map[string][]point{}
-		for _, p := range pts {
-			byOID[p.OID] = append(byOID[p.OID], fromStored(p))
-		}
-		for oid, ps := range byOID {
-			byOID[oid] = keepNewest(ps, len(s.Targets))
-		}
-		loaded[s.ID] = byOID
-	}
-	m.mu.Lock()
-	m.sessions, m.running = all, running
-	for id := range m.overrun {
-		if !running[id] {
-			delete(m.overrun, id)
-		}
-	}
-	// A sample that arrived while the history was being read is newer than
-	// anything in it: keep it.
-	for id, byOID := range m.series {
-		if l, ok := loaded[id]; ok {
-			for oid, ps := range byOID {
-				if len(ps) > 0 && (len(l[oid]) == 0 || ps[len(ps)-1].at.After(l[oid][len(l[oid])-1].at)) {
-					l[oid] = append(l[oid], ps[len(ps)-1])
-				}
-			}
-		}
-	}
-	m.series = loaded
-	m.status = message{key: "native.status.noDashboard"}
-	m.mu.Unlock()
-	m.invalidate()
-	return nil
-}
-
 // readJSON reads an event's payload as the renderer reads it: through its
 // JSON.
 func readJSON(payload any, into any) error {
@@ -322,24 +334,59 @@ func readJSON(payload any, into any) error {
 	return json.Unmarshal(raw, into)
 }
 
-func fromStored(p storage.DataPoint) point {
-	t, _ := time.Parse(time.RFC3339Nano, p.Timestamp)
-	return point{at: t, target: p.Target, value: p.Value, delta: p.Delta, rate: p.Rate, latency: p.ResponseTimeMs, err: p.Error, typ: p.SnmpType}
-}
-
-// keepNewest keeps the newest keepPoints readings of each of n targets.
-func keepNewest(ps []point, n int) []point {
-	if limit := keepPoints * max(1, n); len(ps) > limit {
-		return ps[len(ps)-limit:]
-	}
-	return ps
-}
-
 // onEvent takes what the application emits, by the names the renderer listens
 // to. The payload is read as the renderer reads it — through its JSON — so this
 // window depends on the same contract as the other and on no Go type behind it.
 func (m *model) onEvent(name string, data ...interface{}) {
 	switch name {
+	case "document:failed":
+		if len(data) > 1 {
+			m.tell(message{key: "native.notWritten", args: []any{"why", fmt.Sprint(data[1])}}, kit.StateBad)
+		}
+	case "team:state":
+		connected := m.teamOf().Connected
+		m.mu.Lock()
+		if connected && !m.here {
+			m.here = true
+			close(m.came)
+		}
+		m.mu.Unlock()
+		m.invalidate()
+	case "team:documents":
+		var keys []string
+		if len(data) == 0 || readJSON(data[0], &keys) != nil {
+			return
+		}
+		m.mu.Lock()
+		for _, k := range keys {
+			m.docsIn[k] = true
+		}
+		m.mu.Unlock()
+		m.invalidate()
+	case "team:library":
+		var kinds []library.Kind
+		if len(data) == 0 || readJSON(data[0], &kinds) != nil {
+			return
+		}
+		m.mu.Lock()
+		if m.filesIn == nil {
+			m.filesIn = map[library.Kind]bool{}
+		}
+		for _, k := range kinds {
+			m.filesIn[k] = true
+		}
+		m.mu.Unlock()
+		m.invalidate()
+	case "team:refused":
+		if len(data) > 1 {
+			m.tell(message{key: "native.team.notChanged", args: []any{"why", fmt.Sprint(data[1])}}, kit.StateBad)
+		}
+	case "event:changed":
+		m.mu.Lock()
+		m.eventsDone = true
+		m.mu.Unlock()
+		m.refreshHead()
+		m.invalidate()
 	case "monitor:samples":
 		if len(data) == 0 {
 			return
@@ -356,25 +403,7 @@ func (m *model) onEvent(name string, data ...interface{}) {
 			log.Printf("native: monitor:samples: %v", err)
 			return
 		}
-		m.mu.Lock()
-		byOID := m.series[msg.SessionID]
-		if byOID == nil {
-			byOID = map[string][]point{}
-			m.series[msg.SessionID] = byOID
-		}
-		targets := 1
-		for _, s := range m.sessions {
-			if s.ID == msg.SessionID {
-				targets = len(s.Targets)
-			}
-		}
-		for _, p := range msg.Points {
-			t, _ := time.Parse(time.RFC3339Nano, p.Timestamp)
-			byOID[p.OID] = keepNewest(append(byOID[p.OID], point{at: t, target: p.Target, value: p.Value, delta: p.Delta,
-				rate: p.Rate, latency: p.ResponseTimeMs, err: p.Error, typ: p.SnmpType}), targets)
-		}
-		m.mu.Unlock()
-		m.invalidate()
+		m.takeSamples(msg.SessionID, msg.Points)
 	case "monitor:overrun":
 		var o monitor.Overrun
 		if len(data) == 0 || readJSON(data[0], &o) != nil || o.SessionID == "" {
@@ -388,12 +417,16 @@ func (m *model) onEvent(name string, data ...interface{}) {
 		}
 		m.mu.Unlock()
 		m.invalidate()
-	case "monitor:state", "backend:changed":
-		go func() {
-			if err := m.reload(); err != nil {
-				log.Printf("native: reloading the sessions: %v", err)
-			}
-		}()
+	case "monitor:state":
+		m.reloadSoon(false)
+		m.refreshHead()
+	case "backend:changed":
+		// Another supervision, or one that was away, has readings and a journal of
+		// its own.
+		m.mu.Lock()
+		m.another = true
+		m.mu.Unlock()
+		m.reloadSoon(true)
 		m.refreshHead()
 	case "newTrap":
 		var t *trapItem
@@ -462,10 +495,12 @@ func (m *model) onEvent(name string, data ...interface{}) {
 		m.sim.recorded = n
 		m.mu.Unlock()
 		m.invalidate()
-	case "discoveryProgress", "tracerouteProgress", "portmap:progress":
-		if len(data) > 0 {
-			m.onNetEvent(name, data[0])
+	case "portmap:progress":
+		var pr app.PortMapProgress
+		if len(data) == 0 || readJSON(data[0], &pr) != nil {
+			return
 		}
+		m.setNetProgress(func(n *netProgress) { n.ports = &pr })
 	case "update:progress":
 		if len(data) == 0 {
 			return

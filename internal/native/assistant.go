@@ -74,9 +74,11 @@ type chatEntry struct {
 }
 
 type assistantPanel struct {
-	// looked says the agent was looked for; found that there is one.
-	looked, found bool
-	program       agentcli.Program
+	// looked says the agent was looked for, there that there is one, and found that
+	// whoever is here may have it: of is who that is, "" with no server.
+	looked, there, found bool
+	of                   string
+	program              agentcli.Program
 
 	open bool
 	// access is what Settings > Agent allows, read when the panel opens, when
@@ -131,6 +133,20 @@ func newAssistantPanel() *assistantPanel {
 // a program to run, and nothing waits for it.
 func (u *ui) lookForAssistant() {
 	p := u.m.assist
+	if who := u.team.now.Name; p.of != who {
+		if p.of != "" {
+			p.leave() // the conversation was somebody else's
+		}
+		p.of = who
+	}
+	if !u.team.now.MayAgent() {
+		if p.found {
+			p.leave()
+		}
+		p.found = false
+		return
+	}
+	p.found = p.there
 	if p.looked {
 		return
 	}
@@ -138,8 +154,16 @@ func (u *ui) lookForAssistant() {
 	src := u.app
 	go func() {
 		prog, ok := src.FindAssistant(context.Background())
-		u.m.post(func() { p.program, p.found = prog, ok })
+		u.m.post(func() {
+			p.program, p.there = prog, ok
+		})
 	}()
+}
+
+// leave closes the panel, and forgets the conversation.
+func (p *assistantPanel) leave() {
+	p.restart()
+	p.open, p.focus = false, false
 }
 
 func (u *ui) readAssistantAccess() {

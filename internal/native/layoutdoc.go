@@ -118,7 +118,7 @@ func (u *ui) keepLayout(gtx C) {
 	src := u.app
 	go func() {
 		if err := src.StateSave(nativeLayoutKey, string(raw)); err != nil {
-			u.m.tell(message{text: err.Error()}, kit.StateBad)
+			u.failed(err)
 		}
 	}()
 }

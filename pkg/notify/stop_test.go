@@ -49,7 +49,7 @@ func (q *blockingQueue) MarkFailed(int64, string, time.Time, bool) error {
 // sent nor reported as failed.
 func TestStopWaitsForAnInFlightDrain(t *testing.T) {
 	q := &blockingQueue{entered: make(chan struct{}), release: make(chan struct{})}
-	d := NewDispatcher(q, func(string) (Sink, bool) { return nil, false }, time.Hour)
+	d := NewDispatcher(q, func(string) (Sink, error) { return nil, nil }, time.Hour)
 	d.Start()
 
 	d.Wake()
@@ -88,7 +88,7 @@ func TestStopWaitsForAnInFlightDrain(t *testing.T) {
 // panic on a closed channel.
 func TestStopIsIdempotent(t *testing.T) {
 	d := NewDispatcher(&blockingQueue{entered: make(chan struct{}), release: make(chan struct{})},
-		func(string) (Sink, bool) { return nil, false }, time.Hour)
+		func(string) (Sink, error) { return nil, nil }, time.Hour)
 	d.Start()
 	d.Stop()
 	d.Stop()
@@ -111,7 +111,7 @@ func TestStopWithoutStartReturns(t *testing.T) {
 func TestWakeAfterStopDoesNotDrain(t *testing.T) {
 	var drains atomic.Int32
 	q := &countingQueue{onDue: func() { drains.Add(1) }}
-	d := NewDispatcher(q, func(string) (Sink, bool) { return nil, false }, time.Hour)
+	d := NewDispatcher(q, func(string) (Sink, error) { return nil, nil }, time.Hour)
 	d.Start()
 	d.Stop()
 	d.Wake()
@@ -136,7 +136,7 @@ func (q *countingQueue) DueSinks() ([]string, error) {
 // by default for email — and Stop must not inherit that.
 func TestStopGivesUpOnASendThatNeverReturns(t *testing.T) {
 	q := &blockingQueue{entered: make(chan struct{}), release: make(chan struct{})}
-	d := NewDispatcher(q, func(string) (Sink, bool) { return nil, false }, time.Hour)
+	d := NewDispatcher(q, func(string) (Sink, error) { return nil, nil }, time.Hour)
 	d.Start()
 
 	d.Wake()
@@ -180,7 +180,7 @@ func TestDrainStopsStartingSendsAfterStop(t *testing.T) {
 		return nil
 	})
 
-	d := NewDispatcher(q, func(string) (Sink, bool) { return sink, true }, time.Hour)
+	d := NewDispatcher(q, func(string) (Sink, error) { return sink, nil }, time.Hour)
 	d.Start()
 	d.Wake()
 

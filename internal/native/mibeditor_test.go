@@ -3,6 +3,7 @@ package native
 import (
 	"errors"
 	"fmt"
+	"io/fs"
 	"maps"
 	"slices"
 	"strings"
@@ -185,7 +186,7 @@ func (f *fakeEditor) MibEditorRead(name string) (mib.Source, error) {
 	defer f.edMu.Unlock()
 	text, ok := f.edFiles[name]
 	if !ok {
-		return mib.Source{}, errors.New("no such file " + name)
+		return mib.Source{}, &fs.PathError{Op: "open", Path: name, Err: fs.ErrNotExist}
 	}
 	s := mib.Source{Name: name, Content: text, Eol: "lf", Encoding: "utf-8", Sha256: "sha:" + text, Bundled: name == "SNMPv2-TC"}
 	s.SetAnalysis(fakeAnalysis(text))
@@ -327,6 +328,20 @@ func (s *shell) openFile(e *mibEditor, name string) {
 	s.push(clickOf(e.fileRows, name))
 	s.settle("the file open", func() bool { return e.src != nil && e.src.Name == name })
 	s.frame()
+}
+
+// A frame is drawn between two letters, and looks at the text past the caret.
+func TestWhatIsTypedGoesWhereTheCaretIs(t *testing.T) {
+	s, e := editorShell(t)
+	s.openFile(e, "ACME-MIB")
+	e.surface.ed.SetCaret(0, 0)
+	const typed = "-- one two, three "
+	for _, r := range typed {
+		s.typeText(e, string(r))
+	}
+	if got := e.surface.text(); got != typed+acmeMib {
+		t.Fatalf("typed: %.60q", got)
+	}
 }
 
 func TestTheEditorOpensEditsAndSavesAFile(t *testing.T) {

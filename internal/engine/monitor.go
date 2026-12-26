@@ -3,6 +3,7 @@ package engine
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"log"
 	"slices"
@@ -10,6 +11,7 @@ import (
 	"time"
 
 	"SnmpLens/pkg/calc"
+	"SnmpLens/pkg/database"
 	"SnmpLens/pkg/events"
 	"SnmpLens/pkg/monitor"
 	"SnmpLens/pkg/preset"
@@ -109,7 +111,10 @@ func (eng *Engine) MonitorCreate(d SessionDraft) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	eng.saveSessionCreds(id, creds)
+	if err := eng.saveSessionCreds(id, creds); err != nil {
+		// It would ask its devices with nothing, for as long as it is kept.
+		return "", errors.Join(err, eng.storage.DeleteSession(id))
+	}
 	return id, nil
 }
 
@@ -137,37 +142,42 @@ func CheckCalcs(in []calc.Value) ([]calc.Value, error) {
 }
 
 // saveSessionCreds stores the credentials outside the database.
-func (eng *Engine) saveSessionCreds(sessionID string, creds sessionCreds) {
+func (eng *Engine) saveSessionCreds(sessionID string, creds sessionCreds) error {
 	if eng.secrets == nil {
-		return
+		return nil
 	}
-	if creds.Community == "" && creds.AuthPass == "" && creds.PrivPass == "" {
-		_ = eng.secrets.Delete(secrets.SessionRef(sessionID))
-		return
+	secret := ""
+	if creds != (sessionCreds{}) {
+		raw, err := json.Marshal(creds)
+		if err != nil {
+			return err
+		}
+		secret = string(raw)
 	}
-	raw, err := json.Marshal(creds)
-	if err != nil {
-		return
+	if err := eng.secrets.Set(secrets.SessionRef(sessionID), secret); err != nil {
+		return fmt.Errorf("the credentials of this session could not be stored: %w", err)
 	}
-	if err := eng.secrets.Set(secrets.SessionRef(sessionID), string(raw)); err != nil {
-		log.Printf("WARNING: could not store the credentials of session %s: %v", sessionID, err)
-	}
+	return nil
 }
 
 // loadSessionCreds reads them back. A session with none simply polls with what
 // the profile alone provides, which is correct for a v2c agent that accepts an
 // empty community.
-func (eng *Engine) loadSessionCreds(sessionID string) sessionCreds {
-	var creds sessionCreds
+func (eng *Engine) loadSessionCreds(sessionID string) (creds sessionCreds, err error) {
 	if eng.secrets == nil {
-		return creds
+		return creds, nil
 	}
 	raw, err := eng.secrets.Get(secrets.SessionRef(sessionID))
-	if err != nil {
-		return creds
+	if errors.Is(err, secrets.ErrNotFound) {
+		return creds, nil
 	}
-	_ = json.Unmarshal([]byte(raw), &creds)
-	return creds
+	if err == nil {
+		err = json.Unmarshal([]byte(raw), &creds)
+	}
+	if err != nil {
+		return sessionCreds{}, fmt.Errorf("the credentials of this session cannot be read: %w", err)
+	}
+	return creds, nil
 }
 
 // initScheduler wires the poll clock to storage, the threshold engine and the
@@ -285,19 +295,8 @@ func (eng *Engine) buildFetch(sess storage.Session) monitor.FetchFunc {
 	if conn == nil {
 		conn = &storage.SessionConn{}
 	}
-	creds := eng.loadSessionCreds(sess.ID)
-
-	v3 := snmp.V3Params{
-		User:        conn.V3User,
-		AuthProto:   conn.V3AuthProto,
-		PrivProto:   conn.V3PrivProto,
-		SecLevel:    conn.V3SecLevel,
-		ContextName: conn.V3ContextName,
-		AuthPass:    creds.AuthPass,
-		PrivPass:    creds.PrivPass,
-	}
+	creds, unread := eng.loadSessionCreds(sess.ID)
 	version := sess.SnmpVersion
-	community := creds.Community
 	port, timeout, retries := conn.Port, conn.TimeoutSec, conn.Retries
 
 	// One connection per target, every OID in one PDU, rather than one
@@ -307,25 +306,51 @@ func (eng *Engine) buildFetch(sess storage.Session) monitor.FetchFunc {
 	// window closed, and the scheduler could only check for a stop between
 	// OIDs, so it could not be interrupted.
 	return func(ctx context.Context, oids []string, targets []string) []monitor.Reading {
+		if eng.asks != nil {
+			targets = slices.DeleteFunc(slices.Clone(targets), func(t string) bool { return !eng.asks(t) })
+		}
+		// What could not be read when the session began is read again each round, and
+		// nothing is asked without it: a device that refuses a blank community looks
+		// like one that is down.
+		if unread != nil {
+			creds, unread = eng.loadSessionCreds(sess.ID)
+		}
+		if database.Away(unread) {
+			return nil // no fault of the devices, and over in a moment
+		}
 		// A session cannot poll without a client, and reaching through a nil one
 		// panics inside newGoSNMP — on the poll goroutine, which used to end the
 		// process. Reported as a failed reading per pair instead, which is the
 		// shape every other failure on this path takes.
-		if eng.snmpClient == nil {
+		why := ""
+		switch {
+		case unread != nil:
+			why = unread.Error()
+		case eng.snmpClient == nil:
+			why = "no SNMP client"
+		}
+		if why != "" {
 			readings := make([]monitor.Reading, 0, len(targets)*len(oids))
 			for _, t := range targets {
 				for _, oid := range oids {
-					readings = append(readings, monitor.Reading{
-						Target: t, OID: oid, Error: "no SNMP client",
-					})
+					readings = append(readings, monitor.Reading{Target: t, OID: oid, Error: why})
 				}
 			}
 			return readings
 		}
+		v3 := snmp.V3Params{
+			User:        conn.V3User,
+			AuthProto:   conn.V3AuthProto,
+			PrivProto:   conn.V3PrivProto,
+			SecLevel:    conn.V3SecLevel,
+			ContextName: conn.V3ContextName,
+			AuthPass:    creds.AuthPass,
+			PrivPass:    creds.PrivPass,
+		}
 		// The poll's context reaches the wire. Chunking is serial within a
 		// target, so without it a stop waited for every remaining chunk's
 		// timeout — measured at 12.0 s for 90 OIDs against a silent device.
-		results := eng.snmpClient.GetMany(ctx, targets, oids, community, version, port, timeout, retries, v3)
+		results := eng.snmpClient.GetMany(ctx, targets, oids, creds.Community, version, port, timeout, retries, v3)
 		readings := make([]monitor.Reading, 0, len(results)*len(oids))
 		for _, m := range results {
 			for _, oid := range oids {
@@ -512,7 +537,9 @@ func (eng *Engine) MonitorUpdateConnection(sessionID, snmpVersion string, conn M
 	if err := eng.storage.UpdateSessionConn(sessionID, snmpVersion, sessConn); err != nil {
 		return err
 	}
-	eng.saveSessionCreds(sessionID, creds)
+	if err := eng.saveSessionCreds(sessionID, creds); err != nil {
+		return err
+	}
 	// A running session holds its old closure, so restart it here rather than
 	// letting the change appear to have been ignored.
 	if eng.scheduler != nil && eng.scheduler.IsRunning(sessionID) {
@@ -534,7 +561,7 @@ func (eng *Engine) findSession(sessionID string) (storage.Session, error) {
 			return s, nil
 		}
 	}
-	return storage.Session{}, fmt.Errorf("unknown monitoring session %q", sessionID)
+	return storage.Session{}, fmt.Errorf("unknown monitoring session %q: %w", sessionID, ErrGone)
 }
 
 // resumeActiveSessions restarts what was running when the app last exited.
@@ -600,6 +627,10 @@ type Board struct {
 	Calcs      []calc.Value    `json:"calcs,omitempty"`
 	// Shared is the dashboard this is one device's part of (SessionPreset.Board).
 	Shared string `json:"shared,omitempty"`
+	// Rev is the one it was made from (SessionPreset.Rev), and By who made it, which a
+	// server says itself.
+	Rev int    `json:"rev,omitempty"`
+	By  string `json:"by,omitempty"`
 }
 
 // Preset is the board as a file would hold it, which is what it is checked by:
@@ -636,16 +667,24 @@ func (b Board) Draft() (SessionDraft, error) {
 // history, and a running one is told what changed rather than restarted
 // (Scheduler.Change): a restart throws away the samples every delta and every
 // rate is derived from. The preset's file is not touched.
+//
+// It is refused when somebody has saved it since the one it was made from: a
+// dashboard is written whole, and theirs would go without a word.
 func (eng *Engine) MonitorSetBoard(sessionID string, b Board) (storage.Session, error) {
 	if eng.storage == nil {
 		return storage.Session{}, fmt.Errorf("storage not initialized")
 	}
+	eng.boards.Lock()
+	defer eng.boards.Unlock()
 	was, err := eng.findSession(sessionID)
 	if err != nil {
 		return storage.Session{}, err
 	}
 	if was.Preset == nil {
 		return storage.Session{}, fmt.Errorf("this session is not a dashboard")
+	}
+	if b.Rev != was.Preset.Rev {
+		return storage.Session{}, ErrOvertaken
 	}
 	d, err := b.Draft()
 	if err != nil {
@@ -654,6 +693,7 @@ func (eng *Engine) MonitorSetBoard(sessionID string, b Board) (storage.Session, 
 	is := was
 	is.Name, is.OID, is.IntervalMs, is.Calcs, is.Thresholds = d.Name, strings.Join(d.OIDs, ","), d.IntervalMs, d.Calcs, d.Thresholds
 	d.Preset.File, d.Preset.BoundAt = was.Preset.File, was.Preset.BoundAt
+	d.Preset.Rev, d.Preset.By = was.Preset.Rev+1, b.By
 	is.Preset = d.Preset
 	if err := eng.storage.UpdateSessionBoard(is); err != nil {
 		return storage.Session{}, err

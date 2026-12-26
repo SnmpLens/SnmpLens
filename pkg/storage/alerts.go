@@ -31,11 +31,12 @@ const maxAlertsShown = 20
 // An alert that ended by itself is none: a link whose linkUp came after its
 // linkDown, a reading back in its band. A linkDown that names no interface
 // cannot be ended, and a linkUp is never an alert.
-const openAlerts = `
-WITH mine AS (SELECT value AS source FROM json_each(?1)),
+func (s *Storage) openAlerts() string {
+	return `
+WITH mine AS (SELECT value AS source FROM ` + s.eachIn("?1") + `),
 links AS (
 	SELECT seq, source, acked, ltrim(oid, '.') = '1.3.6.1.6.3.1.1.5.3' AS down,
-	       COALESCE(json_extract(params, '$.ifIndex'), '') AS port
+	       COALESCE(` + s.db.Pick(`json_extract(params, '$.ifIndex')`, `params ->> 'ifIndex'`) + `, '') AS port
 	FROM events
 	WHERE category = 'trap' AND source IN (SELECT source FROM mine)
 	  AND oid IN ('1.3.6.1.6.3.1.1.5.3', '.1.3.6.1.6.3.1.1.5.3', '1.3.6.1.6.3.1.1.5.4', '.1.3.6.1.6.3.1.1.5.4')),
@@ -58,6 +59,12 @@ WHERE category = 'threshold' AND state = 'open' AND acked = 0 AND source IN (SEL
 	SELECT corr_id FROM events WHERE category = 'threshold' AND state = 'resolved' AND corr_id IS NOT NULL)
 GROUP BY source, dedup_key
 ORDER BY 2 DESC`
+}
+
+// eachIn is the table of the elements of a JSON list, in its column value.
+func (s *Storage) eachIn(list string) string {
+	return s.db.Pick(`json_each(`+list+`)`, `json_array_elements_text(`+list+`::json)`)
+}
 
 // OpenAlerts are the alerts of some sources, those that have any, the newest
 // first.
@@ -70,7 +77,7 @@ func (s *Storage) OpenAlerts(sources []string) ([]SourceAlerts, error) {
 	if err != nil {
 		return nil, err
 	}
-	rows, err := s.db.Query(openAlerts, string(list))
+	rows, err := s.db.Query(s.openAlerts(), string(list))
 	if err != nil {
 		return nil, err
 	}
@@ -107,9 +114,8 @@ func (s *Storage) OpenAlerts(sources []string) ([]SourceAlerts, error) {
 	if list, err = json.Marshal(seqs); err != nil {
 		return nil, err
 	}
-	rows, err = s.db.Query(`SELECT seq, id, ts, category, kind, severity, state, source, oid,
-	       session_id, session_name, dedup_key, corr_id, title_key, params, summary, value, payload_size, acked
-	FROM events WHERE seq IN (SELECT value FROM json_each(?))`, string(list))
+	rows, err = s.db.Query(`SELECT `+eventColumns+` FROM events
+		WHERE seq IN (SELECT `+s.db.Pick("value", "value::bigint")+` FROM `+s.eachIn("?")+` AS list)`, string(list))
 	if err != nil {
 		return nil, err
 	}

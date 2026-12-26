@@ -12,6 +12,7 @@ import (
 	"gioui.org/unit"
 	"gioui.org/widget"
 
+	"SnmpLens/internal/accounts"
 	"SnmpLens/internal/native/kit"
 	"SnmpLens/pkg/network"
 )
@@ -55,13 +56,15 @@ type pingPage struct {
 	gen                int
 	running            bool
 	cancel             context.CancelFunc
-	target0            string
-	tcp                bool
-	tally              network.PingTally
-	replies            []network.PingReply
-	hidden             int
-	table              kit.Table
-	version            int
+	// from is the computer the replies came to, and target0 what was pinged.
+	from    int
+	target0 string
+	tcp     bool
+	tally   network.PingTally
+	replies []network.PingReply
+	hidden  int
+	table   kit.Table
+	version int
 }
 
 func (p *pingPage) ensure() {
@@ -81,19 +84,7 @@ func (p *pingPage) ensure() {
 func (u *ui) pingUpdate(gtx C) {
 	p := &u.network.ping
 	p.ensure()
-	submitted := false
-	for _, ed := range []*widget.Editor{&p.target, &p.port, &p.size} {
-		for {
-			e, ok := ed.Update(gtx)
-			if !ok {
-				break
-			}
-			if _, ok := e.(widget.SubmitEvent); ok {
-				submitted = true
-			}
-		}
-	}
-	if (p.run.Clicked(gtx) || submitted) && !p.running && strings.TrimSpace(p.target.Text()) != "" {
+	if (submitted(gtx, &p.target, &p.port, &p.size) || p.run.Clicked(gtx)) && !p.running && strings.TrimSpace(p.target.Text()) != "" {
 		u.startPing()
 	}
 	if p.stop.Clicked(gtx) && p.cancel != nil {
@@ -125,8 +116,18 @@ func (u *ui) pingOptions() (network.PingOptions, bool) {
 		return o, false
 	}
 	o.Size = size
-	o.DontFragment = p.df.Value && network.DontFragmentSupported
+	from, _ := u.toolsComputer()
+	o.DontFragment = p.df.Value && from.DontFragment
 	return o, true
+}
+
+// notPinged says why whoever is here may not ping an address the way the form says.
+func (u *ui) notPinged(target string) string {
+	why := u.notTo(target, false)
+	if why == "" && u.network.ping.mode.Selected == pingTCP && u.leaves() != fromHere && !u.may(accounts.Operator) {
+		return u.say(roleOnly[accounts.Operator])
+	}
+	return why
 }
 
 // startPing pings as the form says. Each reply comes back through the frame,
@@ -138,16 +139,20 @@ func (u *ui) startPing() {
 	if !ok {
 		return
 	}
+	if why := u.notPinged(o.Target); why != "" {
+		u.m.tell(message{text: why}, kit.StateBad)
+		return
+	}
 	ctx, cancel := context.WithCancel(context.Background())
 	p.gen++
 	gen := p.gen
-	p.running, p.cancel, p.target0, p.tcp = true, cancel, o.Target, o.Port > 0
+	p.running, p.cancel, p.from, p.target0, p.tcp = true, cancel, u.leaves(), o.Target, o.Port > 0
 	p.tally, p.replies, p.hidden = network.PingTally{}, nil, 0
 	p.version++
-	src := u.app
+	tools := u.netTools()
 	go func() {
 		defer cancel()
-		_, err := src.Ping(ctx, o, func(r network.PingReply) {
+		err := tools.Ping(ctx, o, func(r network.PingReply) {
 			u.m.post(func() {
 				if p.gen == gen {
 					p.add(r)
@@ -155,7 +160,7 @@ func (u *ui) startPing() {
 			})
 		})
 		if err != nil {
-			u.m.tell(message{key: "network.pingFailedWith", args: []any{"error", err.Error()}}, kit.StateBad)
+			u.m.tell(message{key: "network.pingFailedWith", args: []any{"error", u.reason(err)}}, kit.StateBad)
 		}
 		u.m.post(func() {
 			if p.gen == gen {
@@ -229,8 +234,9 @@ func (u *ui) pingFirstRow(gtx C) D {
 			counts[i] = tr.T("network.pingUntilStopped")
 		}
 	}
-	action := th.Button(&p.run, kit.Primary, tr.T("network.pingRun")).WithIcon("activity").
-		Off(strings.TrimSpace(p.target.Text()) == "").Layout
+	target := strings.TrimSpace(p.target.Text())
+	action := u.toolButton(&p.run, u.notPinged(target),
+		th.Button(&p.run, kit.Primary, tr.T("network.pingRun")).WithIcon("activity").Off(target == ""))
 	if p.running {
 		action = th.Button(&p.stop, kit.Secondary, tr.T("common.stop")).WithIcon("square").Layout
 	}
@@ -242,7 +248,7 @@ func (u *ui) pingFirstRow(gtx C) D {
 		items = append(items, u.toolFieldWide(tr.T("network.pingPort"), &p.port, defaultPingPort, 70))
 	}
 	items = append(items, u.toolSelect(tr.T("network.pingCount"), &p.count, 120, counts...), action)
-	return kit.Flow(gtx, 12, items...)
+	return kit.Flow(gtx, 12, u.withFrom(items...)...)
 }
 
 // pingSecondRow is how the echoes are sent: the interval, the timeout and,
@@ -256,7 +262,7 @@ func (u *ui) pingSecondRow(gtx C) D {
 	}
 	if p.mode.Selected == pingICMP {
 		items = append(items, u.toolFieldWide(tr.T("network.pingSize"), &p.size, strconv.Itoa(network.DefaultPingSize), 80))
-		if network.DontFragmentSupported {
+		if from, _ := u.toolsComputer(); from.DontFragment {
 			items = append(items, th.Checkbox(&p.df, tr.T("network.pingDontFragment")).Layout)
 		}
 	}

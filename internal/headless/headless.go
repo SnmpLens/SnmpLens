@@ -10,8 +10,6 @@ import (
 	"fmt"
 	"log"
 	"net"
-	"os"
-	"path/filepath"
 
 	"SnmpLens/internal/engine"
 	"SnmpLens/internal/localctl"
@@ -41,17 +39,6 @@ type Options struct {
 	// Programs is what its notifications may run: the system service says which,
 	// anybody else runs what they chose.
 	Programs engine.Programs
-}
-
-// DefaultDataDir is the desktop application's own directory, so that a
-// headless run on the same machine and account supervises what the window set
-// up.
-func DefaultDataDir() (string, error) {
-	dir, err := os.UserConfigDir()
-	if err != nil {
-		return "", err
-	}
-	return filepath.Join(dir, "SnmpLens"), nil
 }
 
 // Host is the supervision running with no window.
@@ -106,9 +93,6 @@ func (h *Host) Stop() {
 	h.srv.Close()
 	h.eng.Close()
 }
-
-// Windows is how many windows drive the supervision.
-func (h *Host) Windows() int { return h.srv.Windows() }
 
 // Run starts the supervision and stops it when ctx is done.
 func Run(ctx context.Context, opts Options) error {

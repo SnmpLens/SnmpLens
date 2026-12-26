@@ -42,13 +42,13 @@ func TestAnOpenWindowAnswersTheAgent(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	a := &App{secrets: sec, configDir: dir}
+	a := &App{secrets: sec, dataDir: dir}
 	saveSettings(t, a, map[string]any{"targets": "10.0.0.5\n10.0.0.6\n10.0.0.7:1161\n10.0.0.7:1162"})
 	_ = a.allowAgent(true)
 	if err := a.grantAgent([]string{"10.0.0.5", "10.0.0.7:1161"}, true); err != nil {
 		t.Fatal(err)
 	}
-	r := NewAgentReader(dir)
+	r := NewAgentReaders(dir).Now()
 	ctx := context.Background()
 	if _, err := r.Events(ctx, "", events.Filter{}); !errors.Is(err, ErrNoSupervision) {
 		t.Errorf("before the window: %v", err)
@@ -97,11 +97,11 @@ func TestAnotherVersionsSupervisionIsSaid(t *testing.T) {
 	srv := remote.NewServer(eng, "v0.0.1-older")
 	defer srv.Close()
 	localctl.Serve(dir, srv)
-	a := &App{configDir: dir}
+	a := &App{dataDir: dir}
 	saveSettings(t, a, map[string]any{"targets": "10.0.0.5"})
 	_ = a.allowAgent(true)
 	_ = a.grantAgent([]string{"10.0.0.5"}, true)
-	if _, err := NewAgentReader(dir).Sessions(context.Background(), ""); !errors.Is(err, ErrOtherVersion) {
+	if _, err := NewAgentReaders(dir).Now().Sessions(context.Background(), ""); !errors.Is(err, ErrOtherVersion) {
 		t.Errorf("another version: %v", err)
 	}
 }

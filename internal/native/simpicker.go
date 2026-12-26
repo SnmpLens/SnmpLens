@@ -310,7 +310,7 @@ func (u *ui) updateRecord(gtx C, news simNews) {
 					if r.stopping {
 						u.m.tell(message{key: "simulator.record.stopped"}, kit.StateValue)
 					} else {
-						u.m.tell(message{key: "simulator.record.failed", args: []any{"target", shown, "error", err.Error()}}, kit.StateBad)
+						u.m.tell(message{key: "simulator.record.failed", args: []any{"target", shown, "error", u.reason(err)}}, kit.StateBad)
 					}
 					return
 				}

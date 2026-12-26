@@ -12,6 +12,7 @@ import (
 	"gioui.org/layout"
 	"gioui.org/unit"
 
+	"SnmpLens/internal/accounts"
 	"SnmpLens/internal/app"
 	"SnmpLens/internal/native/kit"
 	"SnmpLens/pkg/layers"
@@ -417,7 +418,7 @@ func (u *ui) groupDetails(key string) []layout.Widget {
 		return rows
 	}
 	if !u.anon.on {
-		add(10, th.Field(&p.netName, tr.T("native.map.groupName")).WithIcon("tag").Layout)
+		add(10, th.Field(&p.netName, tr.T("native.map.groupName")).WithIcon("tag").Fixed(!u.may(accounts.Operator)).Layout)
 	}
 	var notes []layout.Widget
 	switch {
@@ -434,7 +435,9 @@ func (u *ui) groupDetails(key string) []layout.Widget {
 		if w := u.foldButton(key); w != nil {
 			parts = append(parts, w)
 		}
-		parts = append(parts, u.ownButton(key))
+		if w := u.ownButton(key); w != nil {
+			parts = append(parts, w)
+		}
 		return kit.Flow(gtx, 8, parts...)
 	})
 	add(10, u.groupStates(o))
@@ -503,7 +506,7 @@ func (u *ui) siteNotes(o *mapGroup) []layout.Widget {
 	} else {
 		rows = append(rows, th.Label(12, c.Muted, u.knownBy(o)).Wrapped(4).Layout)
 	}
-	if name, targets := p.toWrite(o); name != "" && len(targets) > 0 && !u.anon.on {
+	if name, targets := p.toWrite(o); name != "" && len(targets) > 0 && !u.anon.on && u.may(accounts.Operator) {
 		rows = append(rows, func(gtx C) D {
 			return th.Tip(&p.siteTip, tr.T("native.map.siteWriteHint")).Layout(gtx,
 				th.Button(&p.siteWrite, kit.Tertiary, tr.T("native.map.siteWrite", "name", name, "count", len(targets))).WithIcon("map-pin").Smaller().Layout)
@@ -544,7 +547,7 @@ func (u *ui) writeSite(key string) {
 		return nil
 	})
 	if err != nil {
-		u.m.tell(message{text: err.Error()}, kit.StateBad)
+		u.failed(err)
 		return
 	}
 	u.m.tell(message{key: "native.map.siteTold", args: []any{"name", name, "count", len(targets)}}, kit.StateGood)

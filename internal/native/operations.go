@@ -384,7 +384,7 @@ func (u *ui) send(k int, op app.Operation) {
 		if err == nil {
 			shown = shownOf(src, k, op, node, ran, locale)
 		}
-		msg, state := opMessage(k, ran, err)
+		msg, state := u.opMessage(k, ran, err)
 		gone := op.Target != "" && errors.Is(err, app.ErrNoTargets)
 		if gone {
 			msg = message{key: "native.operations.onlyGone", args: []any{"target", only}}
@@ -441,14 +441,14 @@ func (u *ui) renameResults() {
 }
 
 // opMessage is what the webview says once an operation is done.
-func opMessage(k int, ran app.Ran, err error) (message, kit.State) {
+func (u *ui) opMessage(k int, ran app.Ran, err error) (message, kit.State) {
 	switch {
 	case errors.Is(err, app.ErrNoTargets):
 		return message{key: "operations.enterTarget"}, kit.StateBad
 	case errors.Is(err, app.ErrBulkInV1):
 		return message{key: "operations.getBulkV1Warning"}, kit.StateBad
 	case err != nil:
-		args := []any{"error", err.Error()}
+		args := []any{"error", u.reason(err)}
 		switch k {
 		case opSet:
 			return message{key: "operations.setFailed", args: args}, kit.StateBad
@@ -492,19 +492,8 @@ func varbindsOf(r *snmp.Result) ([]*snmp.Result, bool) {
 	if r == nil {
 		return nil, false
 	}
-	switch v := r.Value.(type) {
-	case []*snmp.Result:
-		return v, true
-	case []any:
-		out := make([]*snmp.Result, 0, len(v))
-		for _, x := range v {
-			if vb, ok := x.(*snmp.Result); ok {
-				out = append(out, vb)
-			}
-		}
-		return out, true
-	}
-	return nil, false
+	vbs, ok := r.Value.([]*snmp.Result)
+	return vbs, ok
 }
 
 // oidsOf is every OID the results name, to be named once.

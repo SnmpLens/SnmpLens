@@ -1,9 +1,9 @@
 package storage
 
 import (
-	"path/filepath"
 	"testing"
 
+	"SnmpLens/pkg/database/dbtest"
 	"SnmpLens/pkg/events"
 )
 
@@ -49,13 +49,8 @@ func TestTheWatermarkExistsBeforeAnythingRuns(t *testing.T) {
 
 // Opening a database that already has events must not offer to replay them all.
 func TestOpeningAnExistingJournalDoesNotReplayIt(t *testing.T) {
-	dir := t.TempDir()
-	path := filepath.Join(dir, "monitoring.db")
-
-	st, err := Init(path)
-	if err != nil {
-		t.Fatal(err)
-	}
+	at := dbtest.Address(t)
+	st := opened(t, at)
 	for i := 0; i < 20; i++ {
 		if _, err := st.InsertEvent(newEvent("before"), ""); err != nil {
 			t.Fatal(err)
@@ -67,11 +62,7 @@ func TestOpeningAnExistingJournalDoesNotReplayIt(t *testing.T) {
 	}
 	st.Close()
 
-	st2, err := Init(path)
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { st2.Close() })
+	st2 := opened(t, at)
 
 	mark, err := st2.RoutedThrough()
 	if err != nil {

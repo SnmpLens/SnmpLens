@@ -231,8 +231,7 @@ func (u *ui) speak(locale string) {
 		u.m.tell(message{text: err.Error()}, kit.StateBad)
 		return
 	}
-	u.tr = tr
-	u.m.desk.setTranslator(tr)
+	u.speaks(tr)
 	u.app.TraySetLabels(tr.T("tray.show"), tr.T("tray.quit"))
 }
 

@@ -122,7 +122,7 @@ func oidLess(a, b string) bool {
 }
 
 func newHistoryDiff(a, b *histEntry) *historyDiff {
-	ra, rb := a.results(), b.results()
+	ra, rb := resultsOf(a.raw), resultsOf(b.raw)
 	return &historyDiff{a: a, b: b, rows: diffRows(oidMap(ra), oidMap(rb)), cut: app.Ran{Results: slices.Concat(ra, rb)}.Cut()}
 }
 

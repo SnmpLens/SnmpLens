@@ -129,7 +129,7 @@ func TestNeighboursAreFollowedAsFarAsTheyGo(t *testing.T) {
 	}
 	req := TopologyRequest{Seeds: []snmp.SnmpRequest{{Targets: []string{"10.0.1.1"}}}}
 	to := reach{hops: MaxFollowed, devices: MaxFollowed, parallel: 4, near: true, except: []string{"10.0.88.1"}}
-	seen, unanswered, _, err := crawl(context.Background(), req, to, walk, func(TopologyProgress) {})
+	seen, unanswered, _, err := crawl(context.Background(), req, to, looking(walk), func(TopologyProgress) {})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -140,11 +140,11 @@ func TestNeighboursAreFollowedAsFarAsTheyGo(t *testing.T) {
 	}
 	// One's own target is asked wherever it is, and no more devices than said.
 	asked, req.Known = nil, []snmp.SnmpRequest{{Targets: []string{"203.0.113.1"}}}
-	if seen, _, _, _ = crawl(context.Background(), req, to, walk, func(TopologyProgress) {}); len(seen) != 11 {
+	if seen, _, _, _ = crawl(context.Background(), req, to, looking(walk), func(TopologyProgress) {}); len(seen) != 11 {
 		t.Errorf("with the provider's a target: %d seen", len(seen))
 	}
 	to.devices = 4
-	if seen, _, warnings, _ := crawl(context.Background(), req, to, walk, func(TopologyProgress) {}); len(seen) != 4 || len(warnings) != 1 {
+	if seen, _, warnings, _ := crawl(context.Background(), req, to, looking(walk), func(TopologyProgress) {}); len(seen) != 4 || len(warnings) != 1 {
 		t.Errorf("four at most: %d seen, %q", len(seen), warnings)
 	}
 }

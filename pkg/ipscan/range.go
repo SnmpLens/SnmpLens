@@ -26,6 +26,9 @@ const MaxHosts = 65536
 // MaxPorts caps the ports asked of each host.
 const MaxPorts = 256
 
+// maxRangeText is as long as MaxHosts addresses may be written.
+const maxRangeText = 48 * MaxHosts
+
 // ParseRange reads the addresses a person types: an address, a prefix
 // (192.168.1.0/24, 2001:db8::/120), a span (192.168.1.10-192.168.1.50, or
 // 192.168.1.10-50 for the last part of an IPv4 address), or several of them
@@ -33,7 +36,11 @@ const MaxPorts = 256
 // written. An IPv4 prefix leaves out its network and broadcast addresses, as
 // the discovery does, which no host holds.
 func ParseRange(s string) ([]netip.Addr, error) {
+	if len(s) > maxRangeText {
+		return nil, errors.New("that is too long for a range of addresses")
+	}
 	var out []netip.Addr
+	listed := 0
 	seen := map[netip.Addr]bool{}
 	add := func(a netip.Addr) error {
 		if seen[a] {
@@ -54,6 +61,10 @@ func ParseRange(s string) ([]netip.Addr, error) {
 		addrs, err := parseOne(f)
 		if err != nil {
 			return nil, err
+		}
+		// The same prefix a thousand times is no larger a range, and as long to go through.
+		if listed += len(addrs); listed > 2*MaxHosts {
+			return nil, fmt.Errorf("more than %d addresses: scan a smaller range", MaxHosts)
 		}
 		for _, a := range addrs {
 			if err := add(a); err != nil {
@@ -154,6 +165,9 @@ func spanEnd(from netip.Addr, s string) (netip.Addr, error) {
 // commas or spaces, 22,80,443,8000-8010. Each comes once, in ascending order;
 // none at all is a scan by echo alone.
 func ParsePorts(s string) ([]int, error) {
+	if len(s) > 16*MaxPorts {
+		return nil, fmt.Errorf("more than %d ports: ask fewer", MaxPorts)
+	}
 	var out []int
 	for _, f := range strings.FieldsFunc(s, func(r rune) bool { return r == ',' || r == ';' || r == ' ' || r == '\t' }) {
 		left, right, span := strings.Cut(f, "-")

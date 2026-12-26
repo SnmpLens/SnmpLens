@@ -91,7 +91,7 @@ func (c *Client) GetBulkWatched(req GetBulkRequest, w *Watch) []*BulkResult {
 		if result.Error != gosnmp.NoError {
 			return nil, fmt.Errorf("getbulk failed: %v", answered(result.Error))
 		}
-		results := make([]interface{}, len(result.Variables))
+		results := make([]*Result, len(result.Variables))
 		for i, variable := range result.Variables {
 			results[i] = ResultOf(variable)
 		}

@@ -256,7 +256,7 @@ func (p *sheetDialog) wantPage() {
 // readSheet asks for the next section. Only the sheet being drawn calls it.
 func (u *ui) readSheet(gtx C) {
 	p := &u.sheet
-	if p.reading {
+	if p.reading || u.away() {
 		return
 	}
 	if len(p.queue) == 0 {
@@ -276,22 +276,25 @@ func (u *ui) readSheet(gtx C) {
 	go func() {
 		defer cancel()
 		part, err := src.ReadDevice(ctx, device, answeredTo, section)
-		ended := time.Now()
+		ended, failed := time.Now(), ""
+		if err != nil {
+			failed = u.reason(err)
+		}
 		u.m.post(func() {
 			if p.gen == gen {
-				p.took(section, part, err, ended)
+				p.took(section, part, failed, ended)
 			}
 		})
 	}()
 }
 
-// took is a section arriving. The one read is the queue's first.
-func (p *sheetDialog) took(section devicesheet.Section, part devicesheet.Sheet, err error, ended time.Time) {
+// took is a section arriving, or why it did not. The one read is the queue's first.
+func (p *sheetDialog) took(section devicesheet.Section, part devicesheet.Sheet, failed string, ended time.Time) {
 	p.reading, p.cancel = false, nil
 	p.queue = p.queue[1:]
 	delete(p.failed, section)
-	if err != nil {
-		p.failed[section] = err.Error()
+	if failed != "" {
+		p.failed[section] = failed
 		if section == devicesheet.System {
 			// It does not answer: the rest would wait as long for the same.
 			p.queue = nil
@@ -473,7 +476,7 @@ func (u *ui) startWatch(form app.PollForm, done message) {
 			}
 		}
 		if err != nil {
-			u.m.tell(message{text: err.Error()}, kit.StateBad)
+			u.failed(err)
 			return
 		}
 		u.m.tell(done, kit.StateGood)

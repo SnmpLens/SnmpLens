@@ -44,7 +44,7 @@ func TestTheMibSelectionIsTheRenderers(t *testing.T) {
 
 // The document is the one the interface wrote, read back through the state.
 func TestTheKeptSelectionIsRead(t *testing.T) {
-	a := &App{configDir: t.TempDir()}
+	a := &App{dataDir: t.TempDir()}
 	if p, err := a.keptMibPaths(); err != nil || p.CustomPaths != nil {
 		t.Fatalf("a first run: %+v, %v", p, err)
 	}
@@ -67,7 +67,6 @@ func TestTheKeptSelectionIsRead(t *testing.T) {
 // keep, a file switched off staying off, and says how the tree stands.
 func TestTheEditorsReloadRebuildsTheKeptMibs(t *testing.T) {
 	a, mibDir := newMibApp(t)
-	a.configDir = t.TempDir()
 	for _, name := range []string{"A-MIB", "B-MIB"} {
 		if err := os.WriteFile(filepath.Join(mibDir, name), []byte(name+" DEFINITIONS ::= BEGIN\nEND\n"), 0o644); err != nil {
 			t.Fatal(err)

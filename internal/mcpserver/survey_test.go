@@ -15,8 +15,9 @@ import (
 	"SnmpLens/pkg/simulator/simtest"
 )
 
-func TestSeveralDevicesAreAskedAtOnce(t *testing.T) {
-	b := newBench(t)
+func TestSeveralDevicesAreAskedAtOnce(t *testing.T) { onBoth(t, testSeveralDevicesAreAskedAtOnce) }
+
+func testSeveralDevicesAreAskedAtOnce(t *testing.T, b *bench) {
 	core, linux := b.catalyst.Target(), b.linux.Target()
 	var all, down surveyOut
 	b.must("snmp_survey", map[string]any{"objects": []string{"sysName", "ifDescr", "ifAdminStatus", "ifOperStatus"}, "rows": 200}, &all)
@@ -149,7 +150,10 @@ func TestTheReadyQuestionsNameRealTools(t *testing.T) {
 
 // Only the devices with something to say, and numbers compared.
 func TestTheDevicesThatMatchAreGivenAlone(t *testing.T) {
-	b := newBench(t)
+	onBoth(t, testTheDevicesThatMatchAreGivenAlone)
+}
+
+func testTheDevicesThatMatchAreGivenAlone(t *testing.T, b *bench) {
 	core, linux := b.catalyst.Target(), b.linux.Target()
 	var all, out surveyOut
 	b.must("snmp_survey", map[string]any{"objects": []string{"hrStorageDescr", "hrStorageSize", "hrStorageUsed"}, "rows": 200}, &all)

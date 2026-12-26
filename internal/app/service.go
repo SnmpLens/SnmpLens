@@ -192,12 +192,12 @@ func (a *App) ServiceGetStatus() ServiceStatus {
 // Most of them only take effect at the next launch, which the UI says plainly
 // rather than pretending the change was live.
 func (a *App) ServiceSetConfig(cfg service.Config) (ServiceStatus, error) {
-	if err := service.Save(a.configDir, cfg); err != nil {
+	if err := service.Save(a.dataDir, cfg); err != nil {
 		return a.ServiceGetStatus(), err
 	}
 	prev := a.serviceCfg
 	// Re-read so the caller sees the same normalisation the next launch will.
-	saved, err := service.Load(a.configDir)
+	saved, err := service.Load(a.dataDir)
 	if err != nil {
 		return a.ServiceGetStatus(), err
 	}
@@ -238,9 +238,10 @@ func (a *App) initBackgroundModeTrayOnly() {
 }
 
 // recordSystemEvent writes a system-category entry, ignoring the error: this is
-// used on paths that are already reporting a problem.
+// used on paths that are already reporting a problem. What happens to one window of
+// a server is not for its journal.
 func (a *App) recordSystemEvent(kind, severity, summary string) {
-	if a.host != nil {
+	if a.host != nil && a.team == nil {
 		a.host.RecordSystemEvent(kind, severity, summary)
 	}
 }

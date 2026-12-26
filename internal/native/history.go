@@ -1,25 +1,32 @@
 package native
 
 import (
+	"cmp"
 	"encoding/json"
 	"math"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"gioui.org/io/key"
 	"gioui.org/widget"
 
+	"SnmpLens/internal/accounts"
 	"SnmpLens/internal/native/kit"
 	"SnmpLens/pkg/mib"
 	"SnmpLens/pkg/snmp"
+	"SnmpLens/pkg/storage"
 )
 
 // historySource is what the History tab asks of the history: the methods
-// historyStore calls, by the same names.
+// historyStore calls, by the same names, but that the list has the long entries
+// without their results, each read when it is opened, compared or exported.
 type historySource interface {
-	LoadHistory() ([]map[string]interface{}, error)
+	RecentHistory(n int) ([]map[string]interface{}, error)
+	HistoryEntry(id string) (map[string]interface{}, error)
 	DeleteHistoryEntry(id string) error
 	DeleteHistoryEntries(ids []string) error
 	ClearHistory() error
@@ -30,6 +37,8 @@ const (
 	historyPageSize = 20
 	// flashFor is how long an entry opened from the recent list is marked.
 	flashFor = 2400 * time.Millisecond
+	// historyReads is how many entries are read whole at a time.
+	historyReads = 6
 )
 
 // The history's operations, as its filter lists them.
@@ -48,15 +57,18 @@ var historySorts = []struct{ key, label string }{
 // histEntry is an entry of the history as the tab reads it, with what its
 // row keeps between frames.
 type histEntry struct {
-	raw                                   map[string]any
+	raw map[string]any
+	// cut says that raw has no results: they are read when they are wanted.
+	cut                                   bool
 	id, op, oid, ts, version, err         string
+	by                                    string // who ran it, on a server
 	value, valueType                      string
 	targets                               []string
 	duration                              int64
 	success                               bool
 	total                                 int
 	first                                 any // a GET's, a SET's or a GETNEXT's value, nil for none
-	open                                  bool
+	open, reading                         bool
 	head, del, copyOID, copyValue         widget.Clickable
 	nameTip, badgeTip, delTip, targetsTip kit.Tip
 	shown                                 *opShown
@@ -67,9 +79,9 @@ type histEntry struct {
 func readHistory(entries []map[string]any) []*histEntry {
 	out := make([]*histEntry, 0, len(entries))
 	for _, e := range entries {
-		h := &histEntry{raw: e, id: rawOr(e["id"]), op: rawOr(e["operation"]), oid: rawOr(e["oid"]),
+		h := &histEntry{raw: e, cut: e[storage.HistoryCut] == true, id: rawOr(e["id"]), op: rawOr(e["operation"]), oid: rawOr(e["oid"]),
 			ts: rawOr(e["timestamp"]), version: rawOr(e["version"]), err: rawOr(e["error"]),
-			value: rawOr(e["value"]), valueType: rawOr(e["valueType"]), success: e["success"] == true}
+			value: rawOr(e["value"]), valueType: rawOr(e["valueType"]), success: e["success"] == true, by: rawOr(e["by"])}
 		if ts, ok := e["targets"].([]any); ok {
 			for _, t := range ts {
 				h.targets = append(h.targets, rawOr(t))
@@ -115,12 +127,47 @@ func readHistory(entries []map[string]any) []*histEntry {
 	return out
 }
 
-// results are what the entry kept of each target's answer, read back as
+// withResults has then happen once these entries have what they answered, reading it
+// for those that were listed without.
+func (u *ui) withResults(entries []*histEntry, then func()) {
+	cut := slices.DeleteFunc(slices.Clone(entries), func(e *histEntry) bool { return !e.cut })
+	if len(cut) == 0 {
+		then()
+		return
+	}
+	src := u.app
+	go func() {
+		got, failed := make([]map[string]any, len(cut)), make([]error, len(cut))
+		var wg sync.WaitGroup
+		turn := make(chan struct{}, historyReads)
+		for i, e := range cut {
+			turn <- struct{}{}
+			wg.Go(func() {
+				defer func() { <-turn }()
+				got[i], failed[i] = src.HistoryEntry(e.id)
+			})
+		}
+		wg.Wait()
+		u.m.post(func() {
+			for i, e := range cut {
+				if got[i] != nil {
+					e.raw, e.cut = got[i], false
+				}
+			}
+			if err := cmp.Or(failed...); err != nil {
+				u.failed(err)
+			}
+			then()
+		})
+	}()
+}
+
+// resultsOf are what an entry kept of each target's answer, read back as
 // the operation returned them: a walk's varbinds as results, and a number
 // JSON wrote as the integer it was.
-func (h *histEntry) results() []*snmp.BulkResult {
+func resultsOf(entry map[string]any) []*snmp.BulkResult {
 	var rs []*snmp.BulkResult
-	raw, err := json.Marshal(h.raw["results"])
+	raw, err := json.Marshal(entry["results"])
 	if err == nil {
 		err = json.Unmarshal(raw, &rs)
 	}
@@ -210,14 +257,14 @@ func (u *ui) loadHistory() {
 	gen, src := p.gen, u.app
 	p.loading = true
 	go func() {
-		entries, err := src.LoadHistory()
+		entries, err := src.RecentHistory(-1)
 		u.m.post(func() {
 			if gen != p.gen {
 				return
 			}
 			p.loading = false
 			if err != nil {
-				u.m.tell(message{text: err.Error()}, kit.StateBad)
+				u.failed(err)
 				return
 			}
 			open := map[string]*histEntry{}
@@ -282,9 +329,21 @@ func (p *historyPage) filtered() []*histEntry {
 	return out
 }
 
-// matches is the search: the OID, a target, the operation or the error.
+// mayForget says that whoever is here may delete an entry: on a server, what they ran
+// themselves, and anybody's for an administrator.
+func (u *ui) mayForget(e *histEntry) bool {
+	return u.may(accounts.Admin) || e.by != "" && e.by == u.team.now.Name
+}
+
+// mayForgetAll is the same of those selected.
+func (u *ui) mayForgetAll() bool {
+	p := &u.history
+	return !slices.ContainsFunc(p.entries, func(e *histEntry) bool { return p.selected[e.id] && !u.mayForget(e) })
+}
+
+// matches is the search: the OID, a target, the operation, the error or who ran it.
 func (e *histEntry) matches(term string) bool {
-	if containsFold(e.oid, term) || containsFold(e.op, term) || containsFold(e.err, term) {
+	if containsFold(e.oid, term) || containsFold(e.op, term) || containsFold(e.err, term) || containsFold(e.by, term) {
 		return true
 	}
 	for _, t := range e.targets {
@@ -375,20 +434,23 @@ func durationText(ms int64) string {
 // named by the loaded MIBs.
 func (u *ui) openEntry(e *histEntry) {
 	e.open = true
-	if e.shown != nil {
+	if e.shown != nil || e.reading {
 		return
 	}
-	rs := e.results()
-	src := u.app
-	labels := targetLabels(u.app.Targets())
-	locale := u.tr.Locale()
-	go func() {
-		shown := resultCards(kindOf(e.op), rs, src.ResolveOids(oidsOf(rs)), labels, locale)
-		for _, c := range shown.cards {
-			c.plain = true
-		}
-		u.m.post(func() { e.shown = shown })
-	}()
+	e.reading = true
+	u.withResults([]*histEntry{e}, func() {
+		src, raw, kind := u.app, e.raw, kindOf(e.op)
+		labels := targetLabels(u.app.Targets())
+		locale := u.tr.Locale()
+		go func() {
+			rs := resultsOf(raw)
+			shown := resultCards(kind, rs, src.ResolveOids(oidsOf(rs)), labels, locale)
+			for _, c := range shown.cards {
+				c.plain = true
+			}
+			u.m.post(func() { e.shown, e.reading = shown, false })
+		}()
+	})
 }
 
 // kindOf is the Operations tab's index of an operation, by its name.
@@ -485,7 +547,12 @@ func (u *ui) historyUpdate(gtx C) {
 		}
 	}
 	if p.compareBtn.Clicked(gtx) && p.diffA != nil && p.diffB != nil {
-		p.diff = newHistoryDiff(p.diffA, p.diffB)
+		a, b := p.diffA, p.diffB
+		u.withResults([]*histEntry{a, b}, func() {
+			if p.diffA == a && p.diffB == b {
+				p.diff = newHistoryDiff(a, b)
+			}
+		})
 	}
 	if p.selectAll.Clicked(gtx) {
 		p.selected = map[string]bool{}
@@ -502,15 +569,8 @@ func (u *ui) historyUpdate(gtx C) {
 			ids = append(ids, id)
 		}
 		sort.Strings(ids)
-		u.forgetEntries(ids)
-		src := u.app
-		go func() {
-			if err := src.DeleteHistoryEntries(ids); err != nil {
-				u.m.tell(message{text: err.Error()}, kit.StateBad)
-			}
-			u.loadRecent()
-		}()
-		u.announce(gtx, u.tr.T("history.deletedCount", "count", len(ids)), kit.StateGood)
+		u.forget(ids, message{key: "history.deletedCount", args: []any{"count", len(ids)}},
+			func(s historySource) error { return s.DeleteHistoryEntries(ids) })
 		p.selected = nil
 	}
 	if p.clearBtn.Clicked(gtx) {
@@ -522,15 +582,11 @@ func (u *ui) historyUpdate(gtx C) {
 		}
 		if p.clearYes.Clicked(gtx) {
 			p.clearAsked = false
-			p.entries, p.selected, p.diffA, p.diffB = nil, nil, nil, nil
-			src := u.app
-			go func() {
-				if err := src.ClearHistory(); err != nil {
-					u.m.tell(message{text: err.Error()}, kit.StateBad)
-				}
-				u.loadRecent()
-			}()
-			u.announce(gtx, u.tr.T("history.cleared"), kit.StateGood)
+			var all []string
+			for _, e := range p.entries {
+				all = append(all, e.id)
+			}
+			u.forget(all, message{key: "history.cleared"}, historySource.ClearHistory)
 		}
 	}
 	if p.diff != nil {
@@ -565,15 +621,8 @@ func (u *ui) entryUpdate(gtx C, e *histEntry) {
 		}
 	}
 	if e.del.Clicked(gtx) {
-		u.forgetEntries([]string{e.id})
-		src, id := u.app, e.id
-		go func() {
-			if err := src.DeleteHistoryEntry(id); err != nil {
-				u.m.tell(message{text: err.Error()}, kit.StateBad)
-			}
-			u.loadRecent()
-		}()
-		u.announce(gtx, u.tr.T("history.entryRemoved"), kit.StateGood)
+		id := e.id
+		u.forget([]string{id}, message{key: "history.entryRemoved"}, func(s historySource) error { return s.DeleteHistoryEntry(id) })
 		return
 	}
 	if !e.open {
@@ -613,6 +662,32 @@ func (u *ui) entryUpdate(gtx C, e *histEntry) {
 			}
 		}
 	}
+}
+
+// forget takes entries out of the history: out of the list at once, and in their place
+// again when it is refused, by a server that is away for one. What was done is said once
+// it is.
+func (u *ui) forget(ids []string, done message, do func(historySource) error) {
+	p := &u.history
+	was := slices.Clone(p.entries)
+	u.forgetEntries(ids)
+	gen, src := p.gen, u.app
+	go func() {
+		if err := do(src); err != nil {
+			u.failed(err)
+			u.m.post(func() {
+				if gen != p.gen {
+					return // read again since
+				}
+				p.entries = slices.DeleteFunc(was, func(e *histEntry) bool {
+					return !slices.Contains(ids, e.id) && !slices.Contains(p.entries, e)
+				})
+			})
+		} else {
+			u.m.tell(done, kit.StateGood)
+		}
+		u.loadRecent()
+	}()
 }
 
 // forgetEntries takes entries out of the list at once, as removeMany does.

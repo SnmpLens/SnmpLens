@@ -67,7 +67,7 @@ func TestDeletingASinkRemovesItsCredential(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if eng.sinkSecret(saved.ID) == "" {
+	if !eng.holdsSecret(saved.ID) {
 		t.Fatal("the credential was never stored, so this proves nothing")
 	}
 

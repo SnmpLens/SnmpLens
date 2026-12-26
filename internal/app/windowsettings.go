@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"log"
 	"strings"
-	"sync"
 )
 
 // A window drawn in Go reads and writes the settings document the webview
@@ -60,9 +59,7 @@ type GeneralSettings struct {
 	SkipSetConfirm bool
 	// polling
 	RetentionDays int
-	AutoResume    bool
 	// traps
-	PersistTraps      bool
 	TrapNotifications bool
 	// monitor
 	MonitorNotifications bool
@@ -109,13 +106,24 @@ type settingsDoc map[string]json.RawMessage
 // readSettings is the document, empty when there is none and an error when
 // there is one that is not an object, which is not to be written over.
 func (a *App) readSettings() (settingsDoc, error) {
-	docs, err := a.StateLoad()
+	d, _, err := settingsOf(a.documents())
+	return d, err
+}
+
+// settingsOf reads them out of docs, and gives the text they were read from.
+func settingsOf(docs documents) (settingsDoc, string, error) {
+	raw, _, err := docs.get("settings")
 	if err != nil {
-		return nil, err
+		return nil, "", err
 	}
+	doc, err := settingsText(raw)
+	return doc, raw, err
+}
+
+// settingsText reads the document, "" being one that says nothing.
+func settingsText(raw string) (settingsDoc, error) {
 	doc := settingsDoc{}
-	raw, ok := docs["settings"]
-	if !ok {
+	if raw == "" {
 		return doc, nil
 	}
 	if err := json.Unmarshal([]byte(raw), &doc); err != nil {
@@ -212,8 +220,6 @@ func (a *App) generalSettings() GeneralSettings {
 	g.Timeouts = opTimeouts(d)
 	field(d, &g.SkipSetConfirm, "skipSetConfirm")
 	field(d, &g.RetentionDays, "polling", "retentionDays")
-	field(d, &g.AutoResume, "polling", "autoResume")
-	field(d, &g.PersistTraps, "traps", "persist")
 	field(d, &g.TrapNotifications, "traps", "nativeNotifications")
 	field(d, &g.MonitorNotifications, "monitor", "systemNotifications")
 	field(d, &g.AutoCheckUpdates, "updates", "autoCheck")
@@ -299,16 +305,12 @@ func (g GeneralSettings) check() error {
 	)
 }
 
-// settingsMu serialises a read, change and write of the settings document by
-// a window drawn in Go. The webview writes it whole from the renderer, and
-// the two windows are never open at once (Lifecycle.Claim).
-var settingsMu sync.Mutex
-
-// changeSettings reads the document, lets change write into it, and saves it.
+// changeSettings reads the document, lets change write into it, and saves it. It
+// is called from the frame that changes something, and waits for no disk.
 func (a *App) changeSettings(change func(settingsDoc) error) error {
-	settingsMu.Lock()
-	defer settingsMu.Unlock()
-	d, err := a.readSettings()
+	a.settingsMu.Lock()
+	defer a.settingsMu.Unlock()
+	d, was, err := settingsOf(a.documents())
 	if err != nil {
 		// Writing over a document that cannot be read would lose it.
 		return err
@@ -320,42 +322,53 @@ func (a *App) changeSettings(change func(settingsDoc) error) error {
 	if err != nil {
 		return err
 	}
-	return a.StateSave("settings", string(out))
+	if err := checkDocument("settings", string(out)); err != nil {
+		return err
+	}
+	return a.documents().save("settings", was, string(out))
 }
 
 func (a *App) setSetting(value any, path ...string) error {
 	return a.changeSettings(func(d settingsDoc) error { return d.set(value, path...) })
 }
 
-func (a *App) saveGeneralSettings(g GeneralSettings) error {
-	if err := g.check(); err != nil {
+// written is where each of them goes in the document, always in the same order.
+func (g GeneralSettings) written() []writtenField {
+	return []writtenField{
+		{g.Port, []string{"port"}},
+		{g.TrapPort, []string{"trapPort"}},
+		{g.Timeout, []string{"timeout"}},
+		{g.Retries, []string{"retries"}},
+		{g.Timeouts, []string{"operationTimeouts"}},
+		{g.SkipSetConfirm, []string{"skipSetConfirm"}},
+		{g.RetentionDays, []string{"polling", "retentionDays"}},
+		{g.TrapNotifications, []string{"traps", "nativeNotifications"}},
+		{g.MonitorNotifications, []string{"monitor", "systemNotifications"}},
+		{g.AutoCheckUpdates, []string{"updates", "autoCheck"}},
+		{g.Theme, []string{"theme"}},
+		{g.Locale, []string{"locale"}},
+	}
+}
+
+type writtenField struct {
+	value any
+	path  []string
+}
+
+// saveGeneralSettings writes what differs from was, which is what whoever changed it
+// was shown: what somebody else changed meanwhile stays, and nobody is taken to have
+// chosen what they left alone.
+func (a *App) saveGeneralSettings(was, is GeneralSettings) error {
+	if err := is.check(); err != nil {
 		return err
 	}
 	return a.changeSettings(func(d settingsDoc) error {
-		if g.Timeouts != opTimeouts(d) {
-			if err := d.set(g.Timeouts, "operationTimeouts"); err != nil {
-				return err
+		before := was.written()
+		for i, f := range is.written() {
+			if f.value == before[i].value {
+				continue
 			}
-		}
-		for _, f := range []struct {
-			v    any
-			path []string
-		}{
-			{g.Port, []string{"port"}},
-			{g.TrapPort, []string{"trapPort"}},
-			{g.Timeout, []string{"timeout"}},
-			{g.Retries, []string{"retries"}},
-			{g.SkipSetConfirm, []string{"skipSetConfirm"}},
-			{g.RetentionDays, []string{"polling", "retentionDays"}},
-			{g.AutoResume, []string{"polling", "autoResume"}},
-			{g.PersistTraps, []string{"traps", "persist"}},
-			{g.TrapNotifications, []string{"traps", "nativeNotifications"}},
-			{g.MonitorNotifications, []string{"monitor", "systemNotifications"}},
-			{g.AutoCheckUpdates, []string{"updates", "autoCheck"}},
-			{g.Theme, []string{"theme"}},
-			{g.Locale, []string{"locale"}},
-		} {
-			if err := d.set(f.v, f.path...); err != nil {
+			if err := d.set(f.value, f.path...); err != nil {
 				return err
 			}
 		}

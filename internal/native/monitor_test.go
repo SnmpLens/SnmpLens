@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"SnmpLens/internal/app"
+	"SnmpLens/internal/team"
 	"SnmpLens/pkg/mib"
 	"SnmpLens/pkg/monitor"
 	"SnmpLens/pkg/storage"
@@ -21,8 +22,9 @@ type fakeMonitor struct {
 	forms                               []app.PollForm
 	stopped, started, deleted, accepted []string
 	ranges                              []string
-	// split is how many sessions a start makes.
-	split int
+	// split is how many sessions a start makes, and unforgotten why none is deleted.
+	split       int
+	unforgotten error
 }
 
 func (f *fakeMonitor) StartPolling(form app.PollForm) (app.Polling, error) {
@@ -80,10 +82,15 @@ func (f *fakeMonitor) record(into *[]string, id string) error {
 	return nil
 }
 
-func (f *fakeMonitor) MonitorStart(id string) error         { return f.record(&f.started, id) }
-func (f *fakeMonitor) MonitorStop(id string) error          { return f.record(&f.stopped, id) }
-func (f *fakeMonitor) MonitorDeleteSession(id string) error { return f.record(&f.deleted, id) }
-func (f *fakeMonitor) MonitorAcceptSlow(id string)          { _ = f.record(&f.accepted, id) }
+func (f *fakeMonitor) MonitorStart(id string) error { return f.record(&f.started, id) }
+func (f *fakeMonitor) MonitorStop(id string) error  { return f.record(&f.stopped, id) }
+func (f *fakeMonitor) MonitorDeleteSession(id string) error {
+	if f.unforgotten != nil {
+		return f.unforgotten
+	}
+	return f.record(&f.deleted, id)
+}
+func (f *fakeMonitor) MonitorAcceptSlow(id string) { _ = f.record(&f.accepted, id) }
 func (f *fakeMonitor) MonitorGetStats(string) (storage.SessionStats, error) {
 	low, high, avg := 3.0, 9.0, 6.25
 	return storage.SessionStats{TotalPoints: 42, FirstTimestamp: "2026-12-15T10:00:00Z", LastTimestamp: "2026-12-15T11:30:00Z",
@@ -351,7 +358,16 @@ func TestASessionIsDrawnAndDriven(t *testing.T) {
 		t.Error("a recovered session still says it cannot keep up")
 	}
 
-	s.push(&p.cards["idle"].remove)
+	// Refused, it is still there with its card as it was, and may be asked again.
+	fake.unforgotten = team.Away
+	quiet := p.cards["idle"]
+	s.push(&quiet.remove)
+	s.settle("refused", func() bool { return slices.Contains(s.said, "The server cannot be reached") && !quiet.busy })
+	if p.cards["idle"] != quiet {
+		t.Error("the card of a session that is still there was forgotten")
+	}
+	fake.unforgotten, fake.stopped = nil, fake.stopped[:1]
+	s.push(&quiet.remove)
 	s.settle("removed", func() bool { return slices.Equal(fake.asked(&fake.deleted), []string{"idle"}) })
 	if !slices.Contains(fake.asked(&fake.stopped), "idle") {
 		t.Error("a session is removed without being stopped")

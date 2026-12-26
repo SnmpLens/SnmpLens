@@ -19,6 +19,7 @@ import (
 	"gioui.org/widget"
 	"gioui.org/widget/material"
 
+	"SnmpLens/internal/accounts"
 	"SnmpLens/internal/app"
 	"SnmpLens/internal/engine"
 	"SnmpLens/internal/native/kit"
@@ -191,6 +192,8 @@ type drawing struct {
 	// device the one it is of on a board of several.
 	sessions []storage.Session
 	device   string
+	// waits says that what is stored of one of them is being read.
+	waits bool
 }
 
 func (d drawing) from() time.Time {
@@ -216,7 +219,9 @@ func (u *ui) periodText(d time.Duration) string {
 
 // drawingOf is widget i of the board shown, or w in its place.
 func (u *ui) drawingOf(f frame, i int, w *preset.Widget, card *dashCard) drawing {
-	return u.drawingIn(f.board, f.series, i, w, card)
+	d := u.drawingIn(f.board, f.series, i, w, card)
+	d.waits = slices.ContainsFunc(d.sessions, func(s storage.Session) bool { return f.waits[s.ID] })
+	return d
 }
 
 func (u *ui) drawingIn(b board, series map[string]map[string][]point, i int, w *preset.Widget, card *dashCard) drawing {
@@ -309,7 +314,7 @@ func (u *ui) dashboardPage(gtx C, f frame) D {
 					return u.label(gtx, 14, u.th.C.Muted, u.say(f.status), font.Normal, text.Middle)
 				}),
 				layout.Rigid(func(gtx C) D {
-					buttons := []func(C) D{u.th.Button(&p.bar.begin.click, kit.Primary, u.tr.T("native.dash.newBoard")).WithIcon("plus").Layout}
+					buttons := []func(C) D{u.forRole(&p.bar.begin.click, accounts.Operator, u.th.Button(&p.bar.begin.click, kit.Primary, u.tr.T("native.dash.newBoard")).WithIcon("plus"))}
 					if u.m.assist.found {
 						buttons = append(buttons, u.th.Button(&p.make, kit.Secondary, u.tr.T("native.assistant.makeButton")).WithIcon("message-square").Layout)
 					}
@@ -332,8 +337,9 @@ func (u *ui) dashboardPage(gtx C, f frame) D {
 		u.cardUpdate(gtx, f, i, card)
 		ds[i] = u.drawingOf(f, i, &ws[i], card)
 	}
-	u.widgetFormUpdate(gtx, f)
-	trial, setting := u.widgetFormDrawing(f)
+	u.widgetFormUpdate(gtx, u.formFrame(f))
+	over := u.formFrame(f)
+	trial, setting := u.widgetFormDrawing(over)
 	if setting {
 		u.readBack(f, append(slices.Clone(ds), trial))
 	} else {
@@ -401,7 +407,7 @@ func (u *ui) dashboardPage(gtx C, f frame) D {
 		}),
 	)
 	if setting {
-		u.widgetFormView(gtx, f, trial)
+		u.widgetFormView(gtx, over, trial)
 	}
 	return dims
 }
@@ -787,9 +793,11 @@ func (u *ui) cardTools(gtx C, d drawing, width int) int {
 			return u.th.Tip(&card.fullTip, u.tr.T("monitor.fullscreen")).Layout(gtx, func(gtx C) D { return u.smallIcon(gtx, &card.enlarge, "maximize", c.Muted) })
 		}))
 	}
-	items = append(items, layout.Rigid(func(gtx C) D {
-		return u.th.Tip(&card.setTip, u.tr.T("native.dash.set")).Layout(gtx, func(gtx C) D { return u.smallIcon(gtx, &card.set, "sliders-horizontal", c.Muted) })
-	}))
+	if u.may(accounts.Operator) {
+		items = append(items, layout.Rigid(func(gtx C) D {
+			return u.th.Tip(&card.setTip, u.tr.T("native.dash.set")).Layout(gtx, func(gtx C) D { return u.smallIcon(gtx, &card.set, "sliders-horizontal", c.Muted) })
+		}))
+	}
 	return u.atTitle(gtx, width, items)
 }
 
@@ -808,7 +816,7 @@ func (u *ui) atTitle(gtx C, width int, items []layout.FlexChild) int {
 
 // reading says whether what a card shows is being read from the database.
 func (d drawing) reading() bool {
-	return slices.ContainsFunc(d.readings, func(r reading) bool {
+	return d.waits || slices.ContainsFunc(d.readings, func(r reading) bool {
 		if z := d.card.zoom[r.session.ID]; d.card.zoomed() && z != nil && z.loading {
 			return true
 		}
@@ -866,12 +874,13 @@ func (u *ui) boardChart(gtx C, d drawing) D {
 							}
 							tools = append(tools,
 								th.Button(&card.png, kit.Tertiary, "PNG").WithIcon("download").Smaller().Layout,
-								th.Button(&card.csv, kit.Tertiary, "CSV").WithIcon("download").Smaller().Layout,
-								th.Button(&card.set, kit.Tertiary, tr.T("native.dash.set")).WithIcon("sliders-horizontal").Smaller().Layout,
-								func(gtx C) D {
-									return th.Tip(&card.fullTip, tr.T("monitor.fullscreen")).Layout(gtx, func(gtx C) D { return u.smallIcon(gtx, &card.enlarge, "minimize", th.C.Muted) })
-								},
-							)
+								th.Button(&card.csv, kit.Tertiary, "CSV").WithIcon("download").Smaller().Layout)
+							if u.may(accounts.Operator) {
+								tools = append(tools, th.Button(&card.set, kit.Tertiary, tr.T("native.dash.set")).WithIcon("sliders-horizontal").Smaller().Layout)
+							}
+							tools = append(tools, func(gtx C) D {
+								return th.Tip(&card.fullTip, tr.T("monitor.fullscreen")).Layout(gtx, func(gtx C) D { return u.smallIcon(gtx, &card.enlarge, "minimize", th.C.Muted) })
+							})
 							return kit.Flow(gtx, 6, tools...)
 						}),
 					)
@@ -904,8 +913,8 @@ func (u *ui) readBack(f frame, ds []drawing) {
 			continue
 		}
 		for _, r := range d.readings {
-			if isNewBoard(r.session.ID) {
-				continue // nothing of it is anywhere yet
+			if isNewBoard(r.session.ID) || f.waits[r.session.ID] {
+				continue // nothing of it is anywhere yet, or what the window will hold is on its way
 			}
 			k := pastKey{r.session.ID, d.period, d.asks()}
 			w := wants[k]
@@ -1000,7 +1009,7 @@ func (u *ui) readZoom(f frame, i int, d drawing) {
 // loadPast reads p once, off the window's goroutine. A database that refuses
 // is asked again after a while, and says so once.
 func (u *ui) loadPast(p *past, of pastOf, sessionID string, oids []string, from, to time.Time, step time.Duration) {
-	if p.loading || p.failed && time.Since(p.asked) < pastRetry {
+	if p.loading || u.away() || p.failed && time.Since(p.asked) < pastRetry {
 		return
 	}
 	p.loading, p.asked = true, time.Now()

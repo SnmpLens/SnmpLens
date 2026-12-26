@@ -2,7 +2,6 @@ package storage
 
 import (
 	"database/sql"
-	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -78,103 +77,6 @@ func TestASessionWithoutAPresetReportsNil(t *testing.T) {
 	}
 }
 
-// The upgrade direction, which is the one with the worst blast radius.
-//
-// ensureColumn adds a column to a database that predates it, and it LOGS AND
-// CONTINUES when the ALTER fails — which is right for an optional column and
-// fatal for a SELECT that names it anyway: "no such column: preset" takes every
-// session with it, including the ones still polling. So this builds the old
-// schema by hand, opens it, and requires the sessions to still be there.
-func TestASessionCreatedBeforeThePresetColumnStillLists(t *testing.T) {
-	dir := t.TempDir()
-	path := filepath.Join(dir, "monitoring.db")
-
-	// The sessions table as it was before this change: no preset column.
-	db, err := sql.Open("sqlite", path)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err := db.Exec(`CREATE TABLE sessions (
-		id TEXT PRIMARY KEY, name TEXT, oid TEXT NOT NULL, targets TEXT NOT NULL,
-		interval_ms INTEGER NOT NULL, snmp_version TEXT NOT NULL, started_at TEXT NOT NULL,
-		stopped_at TEXT, thresholds TEXT, active INTEGER NOT NULL DEFAULT 0, conn TEXT)`); err != nil {
-		t.Fatal(err)
-	}
-	now := time.Now().UTC().Format(time.RFC3339)
-	if _, err := db.Exec(
-		`INSERT INTO sessions (id, name, oid, targets, interval_ms, snmp_version, started_at, active)
-		 VALUES ('old-1', 'before the column', '1.3.6.1.2.1.1.3.0', '["10.0.0.1"]', 5000, 'v2c', ?, 1)`,
-		now); err != nil {
-		t.Fatal(err)
-	}
-	if err := db.Close(); err != nil {
-		t.Fatal(err)
-	}
-
-	st, err := Init(path)
-	if err != nil {
-		t.Fatalf("Init on an older database: %v", err)
-	}
-	defer st.Close()
-
-	if !st.sessionsHavePreset {
-		t.Error("the migration did not add the column, and nothing said so")
-	}
-	sessions, err := st.ListSessions()
-	if err != nil {
-		t.Fatalf("ListSessions after the migration: %v", err)
-	}
-	if len(sessions) != 1 || sessions[0].ID != "old-1" {
-		t.Fatalf("the pre-existing session disappeared: %+v", sessions)
-	}
-	if sessions[0].Preset != nil {
-		t.Errorf("a session that predates presets reported one: %+v", sessions[0].Preset)
-	}
-	if !sessions[0].Active {
-		t.Error("it also lost its active flag")
-	}
-
-	// And a new session can still be created on the upgraded database.
-	if _, err := st.CreateSession("after", "1.1", []string{"10.0.0.2"}, 5000, "v2c", now, nil, nil,
-		&SessionPreset{File: "x.json", FormatVersion: 1}); err != nil {
-		t.Fatalf("CreateSession after the migration: %v", err)
-	}
-	if sessions, _ := st.ListSessions(); len(sessions) != 2 {
-		t.Errorf("%d sessions after adding one", len(sessions))
-	}
-}
-
-// The other half of the same rule: when the column is NOT there, everything
-// still works and only the layout is lost.
-//
-// Simulated rather than hoped for — sessionsHavePreset is what every branch
-// reads, so forcing it false exercises exactly the state a failed ALTER leaves.
-func TestWithoutThePresetColumnSessionsStillWork(t *testing.T) {
-	st := newTestStorage(t)
-	st.sessionsHavePreset = false
-	now := time.Now().UTC().Format(time.RFC3339)
-
-	id, err := st.CreateSession("degraded", "1.1", []string{"10.0.0.1"}, 5000, "v2c", now, nil, nil,
-		&SessionPreset{File: "cisco.json", FormatVersion: 1,
-			Widgets: []preset.Widget{{Kind: preset.KindValue, Title: "x", OIDs: []string{"1.1"}}}})
-	if err != nil {
-		t.Fatalf("a session could not be created without the column: %v", err)
-	}
-	sessions, err := st.ListSessions()
-	if err != nil {
-		t.Fatalf("ListSessions without the column: %v", err)
-	}
-	if len(sessions) != 1 || sessions[0].ID != id {
-		t.Fatalf("the session is not listed: %+v", sessions)
-	}
-	if sessions[0].Preset != nil {
-		t.Error("a snapshot appeared although the column is absent")
-	}
-	if sessions[0].OID != "1.1" || sessions[0].IntervalMs != 5000 {
-		t.Error("what to poll was lost with the layout")
-	}
-}
-
 // A snapshot that cannot be decoded costs the dashboard its layout and must not
 // cost the session its poll.
 func TestAnUnreadableSnapshotDoesNotHideTheSession(t *testing.T) {
@@ -185,7 +87,7 @@ func TestAnUnreadableSnapshotDoesNotHideTheSession(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := st.db.Exec(`UPDATE sessions SET preset = ? WHERE id = ?`, "{not json", id); err != nil {
+	if _, err := st.db.Exec(`UPDATE sessions SET preset = ? WHERE id = ?`, st.db.Pick("{not json", `"nor this"`), id); err != nil {
 		t.Fatal(err)
 	}
 

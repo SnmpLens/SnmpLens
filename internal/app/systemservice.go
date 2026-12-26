@@ -1,6 +1,7 @@
 package app
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -65,6 +66,8 @@ type serviceLink struct {
 	// own supervision. Never both.
 	client *remote.Client
 	eng    *engine.Engine
+	// failed is why eng opened nothing.
+	failed error
 	// local answers for eng to the other processes of this account: an AI
 	// agent's (internal/localctl). Closed before eng is.
 	local *remote.Server
@@ -121,15 +124,6 @@ func ownsSupervision(reason string) bool {
 	return reason == "" || reason == reasonStopped
 }
 
-// localDataDir is where the window's own supervision keeps its data.
-func (a *App) localDataDir() string {
-	if a.configDir != "" {
-		return a.configDir
-	}
-	dir, _ := os.UserConfigDir()
-	return filepath.Join(dir, "SnmpLens")
-}
-
 // localEngine is the window's own supervision while it runs one, nil while the
 // window drives the service.
 func (a *App) localEngine() *engine.Engine {
@@ -146,6 +140,19 @@ func (a *App) startLink() {
 	a.link = remote.NewSwitch(a.newLocalEngine())
 	a.host, a.Backend = a.link, a.link
 
+	if a.team != nil {
+		// The server supervises: this window runs nothing beside it.
+		close(a.svc.done)
+		a.link.Set(a.team.client)
+		a.team.open()
+		return
+	}
+	if a.serves {
+		// It is the supervision, whatever else runs on this computer.
+		close(a.svc.done)
+		a.openLocal()
+		return
+	}
 	if c, reason, detail := a.dialService(); c != nil {
 		a.useService(c)
 	} else {
@@ -157,6 +164,12 @@ func (a *App) startLink() {
 
 // stopLink lets go of whatever the window drives, as it closes.
 func (a *App) stopLink() {
+	if a.team != nil {
+		a.team.settle(context.Background())
+		a.team.link.Close()
+		a.teamFiles.close()
+		_ = a.team.write()
+	}
 	if a.svc.stop != nil {
 		close(a.svc.stop)
 		<-a.svc.done
@@ -167,13 +180,20 @@ func (a *App) stopLink() {
 
 // newLocalEngine makes the supervision the window runs on its own directory.
 func (a *App) newLocalEngine() *engine.Engine {
-	eng := engine.New(engine.Options{
-		DataDir: a.localDataDir(),
-		Secrets: a.secrets,
-		Config:  a.serviceCfg,
-		Emitter: windowEmitter{a},
-		Version: a.GetAppVersion(),
-	})
+	o := engine.Options{
+		DataDir:  a.dataDir,
+		Database: a.db,
+		Secrets:  a.secrets,
+		Config:   a.serviceCfg,
+		Emitter:  windowEmitter{a},
+		Version:  a.GetAppVersion(),
+
+		Programs: a.programs,
+	}
+	if docs, ok := a.shared.(*served); ok {
+		o.Asks = docs.lists
+	}
+	eng := engine.New(o)
 	eng.OnSessionsChanged(a.refreshTrayStatus)
 	return eng
 }
@@ -183,8 +203,9 @@ func (a *App) newLocalEngine() *engine.Engine {
 // reason last set (ownsSupervision).
 func (a *App) openLocal() {
 	eng := a.newLocalEngine()
-	if err := eng.Open(); err != nil {
-		log.Printf("WARNING: %v", err)
+	failed := eng.Open()
+	if failed != nil {
+		log.Printf("WARNING: %v", failed)
 	}
 	a.svc.mu.Lock()
 	reason := a.svc.reason
@@ -201,10 +222,10 @@ func (a *App) openLocal() {
 	var local *remote.Server
 	if eng.Storage() != nil {
 		local = remote.NewServer(eng, a.GetAppVersion())
-		localctl.Serve(a.localDataDir(), local)
+		localctl.Serve(a.dataDir, local)
 	}
 	a.svc.mu.Lock()
-	a.svc.eng, a.svc.idle, a.svc.local = eng, idle, local
+	a.svc.eng, a.svc.failed, a.svc.idle, a.svc.local = eng, failed, idle, local
 	a.svc.mu.Unlock()
 	a.link.Set(eng)
 	a.refreshTrayStatus()
@@ -459,7 +480,7 @@ func (a *App) canHandOver(c *remote.Client) bool {
 	if sinks, err := c.NotifyListSinks(); err != nil || len(sinks) > 0 {
 		return false
 	}
-	has, err := engine.HoldsSomething(a.localDataDir())
+	has, err := engine.HoldsSomething(a.dataDir)
 	return err == nil && has
 }
 
@@ -479,7 +500,7 @@ func (a *App) SystemServiceHandOver() (SystemServiceLink, error) {
 		return a.SystemServiceStatus(), err
 	}
 	defer os.RemoveAll(tmp)
-	local := a.localDataDir()
+	local := a.dataDir
 	b, err := engine.ExportBundleAt(local, a.secrets)
 	if err != nil {
 		return a.SystemServiceStatus(), fmt.Errorf("preparing what to hand over: %w", err)
@@ -589,7 +610,7 @@ func (a *App) SystemServiceInstall() (SystemServiceLink, error) {
 // stopped in its own directory (engine.StopSessionsAt). A failure is logged:
 // the service runs them either way, and this window starts none beside it.
 func (a *App) stopHandedOverSessions() {
-	if err := engine.StopSessionsAt(a.localDataDir()); err != nil {
+	if err := engine.StopSessionsAt(a.dataDir); err != nil {
 		log.Printf("WARNING: the sessions handed to the service stay marked running here: %v", err)
 	}
 }
@@ -650,7 +671,7 @@ func (a *App) takeBack(dir string) error {
 	if err := json.Unmarshal(raw, &b); err != nil {
 		return fmt.Errorf("the service's history did not come back: %w", err)
 	}
-	local := a.localDataDir()
+	local := a.dataDir
 	db := filepath.Join(dir, sysvc.ExportedDatabase)
 	if _, err := os.Stat(db); err == nil {
 		aside := fmt.Sprintf(".before-service-%s", time.Now().Format("20060102-150405"))

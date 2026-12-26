@@ -78,7 +78,9 @@ var plaintextURL = regexp.MustCompile(`(?i)^http://`)
 func isPlaintextURL(url string) bool { return plaintextURL.MatchString(strings.TrimSpace(url)) }
 
 type sinkEditor struct {
-	base      notify.SinkConfig
+	// base is the destination as it is kept, and was as the form showed it when it was
+	// opened, by which what was changed is known.
+	base, was notify.SinkConfig
 	hasSecret bool
 	dlg       kit.Dialog
 	list      widget.List
@@ -167,6 +169,7 @@ func (u *ui) openSinkEditor(s notify.SinkConfig) {
 	e.tpl.subject.SetText(s.Template.Subject)
 	e.tpl.body.SetText(s.Template.Body)
 	e.tpl.last = &e.tpl.body
+	e.was = e.sink()
 	f := &u.settings.notify
 	f.sink = e
 	if s.Kind == notify.SinkTrap {
@@ -268,7 +271,7 @@ func (u *ui) updateSinkEditor(gtx C) {
 		id := e.base.ID
 		go func() {
 			if err := src.NotifyClearSinkSecret(id); err != nil {
-				u.m.tell(message{text: err.Error()}, kit.StateBad)
+				u.failed(err)
 				return
 			}
 			u.m.post(func() {
@@ -293,23 +296,19 @@ func (u *ui) updateSinkEditor(gtx C) {
 		} else if cfg.Kind == notify.SinkProgram && cfg.Program.Path == "" {
 			e.program.noPath = true
 		} else if cfg.Kind != notify.SinkTrap || e.trap.check(e.hasSecret) {
-			save := src.NotifySaveSink
-			if cfg.Kind == notify.SinkProgram {
-				save = src.SaveProgram
-			}
 			// A credential is bound to where it was stored against: pointing
 			// a destination elsewhere unbinds it, and that is said.
 			hadSecret := e.hasSecret && cfg.Secret == ""
 			e.saving = true
 			go func() {
-				saved, err := save(cfg)
+				saved, err := src.SaveSink(e.was, cfg)
 				u.m.post(func() {
 					if f.gen != gen || f.sink != e {
 						return
 					}
 					e.saving = false
 					if err != nil {
-						u.m.tell(message{text: err.Error()}, kit.StateBad)
+						u.failed(err)
 						return
 					}
 					f.sink = nil

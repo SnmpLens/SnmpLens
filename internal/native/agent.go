@@ -112,7 +112,7 @@ func (u *ui) changeAgent(change func(agentSource) error) {
 		err := change(src)
 		st := src.AgentSettings()
 		if err != nil {
-			u.m.tell(message{text: err.Error()}, kit.StateBad)
+			u.m.tell(message{text: u.reason(err)}, kit.StateBad)
 		}
 		u.m.post(func() {
 			if v.gen == gen {
@@ -200,6 +200,9 @@ func (u *ui) updatePrograms(gtx C) {
 
 func (u *ui) updateAgent(gtx C) {
 	v := &u.settings.agent
+	if !u.team.now.MayAgent() {
+		return
+	}
 	u.updatePrograms(gtx)
 	if !v.reading && !v.saving && gtx.Now.Sub(v.readAt) >= agentEvery {
 		u.readAgent(gtx.Now)
@@ -240,7 +243,10 @@ func (u *ui) updateAgent(gtx C) {
 
 func (u *ui) agentSection(gtx C) D {
 	v := &u.settings.agent
-	th, tr := u.th, u.tr
+	th, tr, team := u.th, u.tr, u.team.now
+	if !team.MayAgent() {
+		return u.block(gtx, tr.T("native.agent.title"), tr.T("native.agent.hint"), u.note(tr.T("native.agent.notAllowed"), false))
+	}
 	if v.state == nil {
 		return th.Label(13, th.C.Muted, tr.T("common.loading")).Layout(gtx)
 	}
@@ -248,7 +254,11 @@ func (u *ui) agentSection(gtx C) D {
 	gap := layout.Rigid(layout.Spacer{Height: 24}.Layout)
 	return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
 		layout.Rigid(func(gtx C) D {
-			rows := []layout.Widget{th.Checkbox(&v.enabled, tr.T("native.agent.enable")).Off(v.saving).Layout}
+			// The server gives what the agent comes in with; switched off, it need not be there.
+			rows := []layout.Widget{th.Checkbox(&v.enabled, tr.T("native.agent.enable")).Off(v.saving || u.away() && !st.Enabled).Layout}
+			if team.Joined {
+				rows = append(rows, u.note(tr.T("native.agent.onServer"), false))
+			}
 			if st.Problem != "" {
 				rows = append(rows, u.note(tr.T("native.agent.problem", "error", st.Problem), true))
 			}
@@ -257,8 +267,12 @@ func (u *ui) agentSection(gtx C) D {
 		}),
 		gap,
 		layout.Rigid(func(gtx C) D {
-			return u.block(gtx, tr.T("native.agent.writesTitle"), tr.T("native.agent.writesHint"),
-				th.Checkbox(&v.writes, tr.T("native.agent.writes")).Off(v.saving || !st.Enabled).Layout)
+			box := th.Checkbox(&v.writes, tr.T("native.agent.writes"))
+			write := box.Off(v.saving || !st.Enabled).Layout
+			if !team.MayWrite() {
+				write = u.notFor(&v.writes, tr.T("native.team.only.write"), box.Off(true).Layout)
+			}
+			return u.block(gtx, tr.T("native.agent.writesTitle"), tr.T("native.agent.writesHint"), write)
 		}),
 		gap,
 		layout.Rigid(func(gtx C) D {

@@ -1,4 +1,4 @@
-//go:build !js
+//go:build !js && !serveronly
 
 package main
 
@@ -9,10 +9,10 @@ import (
 
 	"SnmpLens/internal/app"
 	"SnmpLens/internal/cli"
-	"SnmpLens/internal/headless"
 	"SnmpLens/internal/native"
 	"SnmpLens/internal/screenreader"
 	"SnmpLens/internal/windowpref"
+	"SnmpLens/pkg/datadir"
 )
 
 func main() {
@@ -23,9 +23,9 @@ func main() {
 	// before anything is written, and cli.Run attaches a console as it did.
 	log.SetOutput(os.Stderr)
 
-	// The supervision with no window, and the help: before anything of the
-	// desktop application exists.
-	if handled, code := cli.Run(os.Args[1:]); handled {
+	// The supervision with no window, the server, the help: before anything of
+	// the desktop application exists.
+	if handled, code := cli.Run(os.Args[1:], app.Options{MIBs: mibs, Presets: presets}); handled {
 		os.Exit(code)
 	}
 	if err := open(); err != nil {
@@ -50,7 +50,7 @@ func open() error {
 	// classic one while a screen reader runs, since nothing reads the other
 	// (internal/screenreader); and the native one wherever the classic one
 	// would not open (internal/windowpref, Decide).
-	dir, dirErr := headless.DefaultDataDir()
+	dir, dirErr := datadir.Default()
 	if dirErr != nil {
 		log.Printf("WARNING: no configuration directory: %v", dirErr)
 	}

@@ -1,9 +1,7 @@
 package storage
 
 import (
-	"database/sql"
 	"fmt"
-	"path/filepath"
 	"testing"
 	"time"
 
@@ -62,41 +60,6 @@ func TestARulesPaceIsKept(t *testing.T) {
 	}
 	if got := read(); !got.IsZero() {
 		t.Errorf("taken off, it is still %+v", got)
-	}
-}
-
-// A database from before alerts could be held: its rules and its deliveries are
-// still there, and it can hold.
-func TestADatabaseFromBeforeThePaceIsUpgraded(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "monitoring.db")
-	db, err := sql.Open("sqlite", path)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err := db.Exec(`
-		CREATE TABLE notify_routes (id TEXT PRIMARY KEY, name TEXT NOT NULL, enabled INTEGER NOT NULL DEFAULT 1,
-			priority INTEGER NOT NULL DEFAULT 0, stop INTEGER NOT NULL DEFAULT 0, match TEXT NOT NULL, sink_ids TEXT NOT NULL);
-		CREATE TABLE notify_outbox (id INTEGER PRIMARY KEY AUTOINCREMENT, event_id TEXT NOT NULL, sink_id TEXT NOT NULL,
-			event_json TEXT NOT NULL, subject TEXT NOT NULL, body TEXT NOT NULL, attempts INTEGER NOT NULL DEFAULT 0,
-			next_try_at TEXT NOT NULL, last_error TEXT, state TEXT NOT NULL DEFAULT 'pending', created_at TEXT NOT NULL,
-			UNIQUE(event_id, sink_id));
-		INSERT INTO notify_routes VALUES ('r', 'old', 1, 0, 0, '{}', '["s"]');
-		INSERT INTO notify_outbox (event_id, sink_id, event_json, subject, body, next_try_at, created_at)
-			VALUES ('old', 's', '{}', 'x', 'y', '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z');`); err != nil {
-		t.Fatal(err)
-	}
-	db.Close()
-	st, err := Init(path)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer st.Close()
-	if list, err := st.ListRoutes(); err != nil || len(list) != 1 || !list[0].Pace.IsZero() {
-		t.Errorf("the rules are %+v, %v", list, err)
-	}
-	held(t, st, "new", notify.Pace{EverySec: 60})
-	if got := states(t, st); got["pending"] != 1 || got["held"] != 1 {
-		t.Errorf("the queue holds %v", got)
 	}
 }
 

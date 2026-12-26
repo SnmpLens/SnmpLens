@@ -55,15 +55,20 @@ func (f *fakeDash) SetBoard(id string, b engine.Board) (storage.Session, error) 
 	if f.set == nil {
 		f.set, f.boards = map[string][]preset.Widget{}, map[string]engine.Board{}
 	}
-	f.set[id], f.boards[id] = b.Widgets, b
 	i := slices.IndexFunc(f.bound, func(s storage.Session) bool { return s.ID == id })
 	if i < 0 {
-		return storage.Session{}, errors.New("no such session")
+		f.set[id], f.boards[id] = b.Widgets, b
+		return storage.Session{}, engine.ErrGone
 	}
 	s := f.bound[i]
 	p := *s.Preset
-	p.Name, p.Widgets, p.Board = b.Name, b.Widgets, b.Shared
+	if b.Rev != p.Rev {
+		return storage.Session{}, engine.ErrOvertaken
+	}
+	f.set[id], f.boards[id] = b.Widgets, b
+	p.Name, p.Widgets, p.Board, p.Rev, p.By = b.Name, b.Widgets, b.Shared, b.Rev+1, ""
 	s.Preset, s.Name, s.IntervalMs, s.Calcs = &p, b.Name, b.IntervalMs, b.Calcs
+	f.bound[i] = s
 	return s, nil
 }
 
@@ -78,7 +83,10 @@ func (f *fakeDash) CreateBoard(target string, b engine.Board) (storage.Session, 
 	if n := len(f.created); n > 1 {
 		id += strconv.Itoa(n)
 	}
-	return storage.Session{ID: id, Targets: []string{target}}, nil
+	made := storage.Session{ID: id, Name: b.Name, Targets: []string{target}, IntervalMs: b.IntervalMs, Calcs: b.Calcs,
+		Preset: &storage.SessionPreset{Name: b.Name, Widgets: b.Widgets, Board: b.Shared}}
+	f.bound = append(f.bound, made)
+	return made, nil
 }
 
 func (f *fakeDash) DraftPreset(file, target string) (engine.Board, error) {

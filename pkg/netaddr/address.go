@@ -81,6 +81,19 @@ func ListenAddress(port int) string {
 	return fmt.Sprintf(":%d", port)
 }
 
+// Nearest is where this computer finds what listens on an address, HOST:PORT: itself when
+// that is every address it has.
+func Nearest(listen string) (string, error) {
+	host, port, err := net.SplitHostPort(listen)
+	if err != nil {
+		return "", err
+	}
+	if ip := net.ParseIP(host); host == "" || ip != nil && ip.IsUnspecified() {
+		host = "localhost"
+	}
+	return net.JoinHostPort(host, port), nil
+}
+
 // LastAddressIn returns the last IP address appearing in a line of text.
 //
 // Parsed rather than matched. An IPv6 address has several legal spellings and

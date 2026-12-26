@@ -1,0 +1,113 @@
+# SnmpLens for a team, with PostgreSQL. From this folder of the repository, where the image is
+# built the first time and "secrets" is left out of git:
+#
+#   mkdir -m 700 secrets
+#   openssl rand -base64 32 > secrets/key                 # what the identifiers are sealed with
+#   openssl rand -hex 24 > secrets/database_password
+#   openssl rand -base64 18 > secrets/admin_password      # the first account's, admin
+#   openssl rand -base64 24 > secrets/backup_passphrase
+#   chmod 444 secrets/*                                   # the folder keeps others out
+#   docker compose up -d
+#
+# Then, in SnmpLens: Settings > Server, this computer's name or address, admin and that
+# password. The window shows a fingerprint to compare once with what this says:
+#
+#   docker compose exec server snmplens server fingerprint
+#
+# KEEP A COPY OF secrets/key: without it the identifiers in the database are lost. A backup
+# has all of it, sealed under the passphrase. It is made while the server runs, and comes back
+# where there is none yet:
+#
+#   docker compose exec -T server snmplens server backup - > snmplens.backup
+#   docker compose run --rm -T server restore - < snmplens.backup
+#
+# The rest is a command as well:
+#
+#   docker compose exec server snmplens server user add bob --role operator
+#   docker compose exec server snmplens server --help
+name: snmplens
+
+services:
+  server:
+    image: snmplens-server
+    build:
+      context: ../..
+      dockerfile: build/docker/Dockerfile
+    restart: unless-stopped
+    init: true
+    depends_on:
+      database:
+        condition: service_healthy
+    environment:
+      # Whose clock quiet hours are read on.
+      TZ: ${TZ:-UTC}
+      # In clear, since this link never leaves the computer. Anywhere else, without
+      # sslmode: it is then in TLS, and the database's certificate is checked.
+      SNMPLENS_DATABASE: postgres://snmplens@database/snmplens?sslmode=disable
+      SNMPLENS_DATABASE_PASSWORD_FILE: /run/secrets/database_password
+      SNMPLENS_KEY_FILE: /run/secrets/key
+      SNMPLENS_ADMIN_PASSWORD_FILE: /run/secrets/admin_password
+      SNMPLENS_BACKUP_PASSPHRASE_FILE: /run/secrets/backup_passphrase
+      # A certificate from an authority, read again when it is renewed, in the place of the
+      # one the server makes:
+      # SNMPLENS_CERTIFICATE_FILE: /certificate/fullchain.pem
+      # SNMPLENS_CERTIFICATE_KEY_FILE: /certificate/privkey.pem
+    secrets: [key, database_password, admin_password, backup_passphrase]
+    ports:
+      - "7161:7161" # windows
+      - "162:162/udp" # traps
+    volumes:
+      - data:/data
+      # The programs that alerts run, root's and nobody else's to write. This image has no
+      # shell: for a script, make one of two lines, FROM snmplens-server and
+      # COPY --from=alpine:3 / /
+      # - ./programs:/etc/snmplens/programs:ro
+    networks: [outside, inside]
+    # It writes in /data and nowhere else, and needs no right.
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    # Two bounds nothing usual comes near: what a team asks at once, and thousands of MIBs.
+    mem_limit: 4g
+    pids_limit: 1000
+
+  database:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: snmplens
+      POSTGRES_PASSWORD_FILE: /run/secrets/database_password
+    secrets: [database_password]
+    volumes:
+      - database:/var/lib/postgresql/data
+    networks: [inside]
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "snmplens"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+networks:
+  # A trap says which device it is from by the address it comes from. Docker gives a trap that
+  # comes over IPv6 an address of its own unless this network has IPv6, which it has from
+  # Docker 27 on: with an older one, take this line out.
+  outside:
+    enable_ipv6: true
+  # The database is reached from here alone.
+  inside:
+    internal: true
+
+volumes:
+  data:
+  database:
+
+secrets:
+  key:
+    file: secrets/key
+  database_password:
+    file: secrets/database_password
+  admin_password:
+    file: secrets/admin_password
+  backup_passphrase:
+    file: secrets/backup_passphrase

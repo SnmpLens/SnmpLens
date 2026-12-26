@@ -245,6 +245,9 @@ func (u *ui) conceptModel(c *resultCard, t *opTable) kit.TableModel {
 // RowStatus, and there is a device behind it.
 func (s *opShown) writable() bool { return s.file == "" && s.table.info.RowStatusOid != "" }
 
+// mayWriteRows says that whoever is here may do it.
+func (u *ui) mayWriteRows() bool { return u.ops.shown.writable() && u.team.now.MayWrite() }
+
 // cellAt is the varbind under column col of row r, and whether there is one.
 func (t *opTable) cellAt(c *resultCard, r, col int) (conceptCell, bool) {
 	ni := len(t.indexTitles(""))
@@ -422,7 +425,7 @@ func (u *ui) submitNewRow(t *opTable) {
 		u.m.post(func() {
 			f.busy = false
 			if err != nil {
-				f.err = err.Error()
+				f.err = u.reason(err)
 				return
 			}
 			if u.ops.newRow == f {
@@ -452,7 +455,7 @@ func (u *ui) writeRow(target string, vars []snmp.SetVar, label string, destroy b
 		ok := false
 		switch {
 		case err != nil:
-			u.m.tell(message{text: err.Error()}, kit.StateBad)
+			u.failed(err)
 		case res.Error != "":
 			u.m.tell(message{key: "results.rowWriteFailed", args: []any{"label", label, "error", res.Error}}, kit.StateBad)
 		default:
@@ -497,7 +500,7 @@ func (u *ui) tableUpdate(gtx C, ci int, c *resultCard) {
 	if !o.shown.tableView {
 		return
 	}
-	if c.newRowBtn.Clicked(gtx) && o.shown.writable() {
+	if c.newRowBtn.Clicked(gtx) && u.mayWriteRows() {
 		u.startNewRow(t, c.res.Target)
 	}
 	m := u.conceptModel(c, t)
@@ -533,7 +536,7 @@ func (u *ui) setTransposed(on bool) {
 		value = "true"
 	}
 	if err := u.app.StateSave(tableTransposedKey, value); err != nil {
-		u.m.tell(message{text: err.Error()}, kit.StateBad)
+		u.failed(err)
 	}
 }
 
@@ -562,7 +565,7 @@ func (u *ui) cellChosen(gtx C, i int) {
 		name := t.columnName(a.col, tr.T("results.index"))
 		u.copyAs(gtx, name, name)
 	case cellDeleteRow:
-		if o.shown.writable() {
+		if u.mayWriteRows() {
 			o.destroying = &rowWrite{target: c.res.Target, instance: row.instance}
 		}
 	}
@@ -584,7 +587,7 @@ func (u *ui) tableView(gtx C, c *resultCard) D {
 	parts := []layout.Widget{
 		func(gtx C) D { return table.SearchField(gtx, tr.T("results.filterPlaceholder")) },
 	}
-	if o.shown.writable() {
+	if u.mayWriteRows() {
 		parts = append(parts, func(gtx C) D {
 			return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
 				layout.Rigid(th.Button(&c.newRowBtn, kit.Secondary, tr.T("results.newRow")).WithIcon("plus").Smaller().Off(o.busy).Layout),
@@ -762,7 +765,7 @@ func (u *ui) cellItems() []kit.MenuItem {
 	}
 	c := o.shown.cards[o.cell.card]
 	_, has := o.shown.table.cellAt(c, o.cell.row, o.cell.col)
-	return u.cellMenuItems(has, o.shown.writable())
+	return u.cellMenuItems(has, u.mayWriteRows())
 }
 
 // tableOverlays draws a cell's menu and a row's dialogs over the window, and

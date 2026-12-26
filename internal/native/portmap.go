@@ -243,7 +243,7 @@ func (u *ui) mapPorts() {
 	p := &u.network.ports
 	sw, gateways, names := p.switchChosen(), p.chosenGateways(), p.resolveNames.Value
 	p.scanning = true
-	u.m.clearNetProgress(func(n *netProgress) { n.ports = nil })
+	u.m.setNetProgress(func(n *netProgress) { n.ports = nil })
 	go func() {
 		m, err := u.app.MapPorts(sw, gateways, names)
 		u.m.post(func() {
@@ -254,7 +254,7 @@ func (u *ui) mapPorts() {
 			}
 		})
 		if err != nil {
-			u.m.tell(message{text: err.Error()}, kit.StateBad)
+			u.failed(err)
 		}
 	}()
 }

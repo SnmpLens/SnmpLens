@@ -17,12 +17,15 @@ import (
 // fakeNotify is the application's destinations, rules and deliveries, and
 // what the Notifications section asked of them, behind its own lock.
 type fakeNotify struct {
-	ntMu        sync.Mutex
-	ntAsked     []string
-	ntSinks     []notify.SinkConfig
-	ntRoutes    []notify.Route
-	ntSaved     []notify.SinkConfig
-	ntRoute     []notify.Route
+	ntMu     sync.Mutex
+	ntAsked  []string
+	ntSinks  []notify.SinkConfig
+	ntRoutes []notify.Route
+	ntSaved  []notify.SinkConfig
+	ntRoute  []notify.Route
+	// ntWas and ntRouteWas are what those saved were said to have been.
+	ntWas       []notify.SinkConfig
+	ntRouteWas  []notify.Route
 	ntPreviewed []string
 	ntPrograms  engine.ProgramRules
 	ntRun       engine.ProgramRun
@@ -57,10 +60,13 @@ func (f *fakeNotify) NotifyListSinks() ([]notify.SinkConfig, error) {
 	return slices.Clone(f.ntSinks), nil
 }
 
-func (f *fakeNotify) NotifySaveSink(s notify.SinkConfig) (notify.SinkConfig, error) {
+func (f *fakeNotify) SaveSink(was, s notify.SinkConfig) (notify.SinkConfig, error) {
+	if s.Kind == notify.SinkProgram {
+		f.noteNt("program saved")
+	}
 	f.ntMu.Lock()
 	defer f.ntMu.Unlock()
-	f.ntSaved = append(f.ntSaved, s)
+	f.ntSaved, f.ntWas = append(f.ntSaved, s), append(f.ntWas, was)
 	if s.ID == "" {
 		s.ID = "sink-new"
 		f.ntSinks = append(f.ntSinks, s)
@@ -83,11 +89,6 @@ func (f *fakeNotify) ProgramRules() engine.ProgramRules {
 	return f.ntPrograms
 }
 
-func (f *fakeNotify) SaveProgram(s notify.SinkConfig) (notify.SinkConfig, error) {
-	f.noteNt("program saved")
-	return f.NotifySaveSink(s)
-}
-
 func (f *fakeNotify) TestProgram(s notify.SinkConfig) (engine.ProgramRun, error) {
 	f.noteNt("run " + s.Program.Path)
 	f.ntMu.Lock()
@@ -103,10 +104,10 @@ func (f *fakeNotify) NotifyListRoutes() ([]notify.Route, error) {
 	return slices.Clone(f.ntRoutes), nil
 }
 
-func (f *fakeNotify) NotifySaveRoute(r notify.Route) (notify.Route, error) {
+func (f *fakeNotify) SaveRoute(was, r notify.Route) (notify.Route, error) {
 	f.ntMu.Lock()
 	defer f.ntMu.Unlock()
-	f.ntRoute = append(f.ntRoute, r)
+	f.ntRoute, f.ntRouteWas = append(f.ntRoute, r), append(f.ntRouteWas, was)
 	return r, nil
 }
 

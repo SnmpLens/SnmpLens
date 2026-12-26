@@ -28,6 +28,9 @@ import (
 // window shows. It is the only way the agent's process reaches either, so what
 // it refuses is refused whatever tool is called, and no credential leaves it.
 //
+// In a team's window the targets are the server's, and so is the asking
+// (teamagent.go).
+//
 // What is supervised — the traps, the incidents, the sessions and what they
 // polled — it asks of the supervision that runs, wherever that is
 // (agentsupervision.go).
@@ -38,8 +41,10 @@ import (
 // secret store is one file rewritten whole, and a second process writing it
 // could undo what the window just kept.
 type AgentReader struct {
-	a   *App
-	dir string
+	a *App
+
+	// line is the connection to the server the window works on, when it does.
+	line agentLine
 
 	// openMu guards the secret store, opened at the first request.
 	openMu sync.Mutex
@@ -71,17 +76,8 @@ var ErrAgentOff = errors.New("access for AI agents is switched off in SnmpLens: 
 // ErrNotGranted is a question about a device the person did not grant.
 var ErrNotGranted = errors.New("this target is not one the person granted: call the targets tool for those that are; others are granted in SnmpLens, Settings > Agent")
 
-// NewAgentReader is the reader over dir, SnmpLens's configuration directory.
-// Nothing is opened yet: an agent's program starts its servers whether or not
-// anything will be asked of them.
-func NewAgentReader(dir string) *AgentReader {
-	a := &App{configDir: dir, persistentMibDir: filepath.Join(dir, "mibs"), snmpClient: snmp.NewClient()}
-	a.mibService = mib.NewService(a.persistentMibDir)
-	return &AgentReader{a: a, dir: dir, busy: map[string]chan struct{}{}}
-}
-
-// Dir is the configuration directory, where the calls are recorded.
-func (r *AgentReader) Dir() string { return r.dir }
+// Dir is where the calls are recorded, beside what is allowed.
+func (r *AgentReader) Dir() string { return r.a.agentDir() }
 
 // Allowed is ErrAgentOff unless the person allows an agent. The file is read
 // at every question, so what the window takes back is taken back at once.
@@ -91,7 +87,7 @@ func (r *AgentReader) Allowed() error {
 }
 
 func (r *AgentReader) access() (agent.Access, error) {
-	acc, err := agent.Load(r.dir)
+	acc, err := agent.Load(r.Dir())
 	if err != nil {
 		log.Printf("agent: %s cannot be read, nothing is allowed: %v", agent.FileName, err)
 	}
@@ -231,10 +227,10 @@ func (readOnlySecrets) Delete(string) error      { return errReadOnlySecrets }
 func (r *AgentReader) openSecrets() error {
 	r.openMu.Lock()
 	defer r.openMu.Unlock()
-	if r.a.secrets != nil {
-		return nil
+	if r.a.secrets != nil || r.a.team != nil {
+		return nil // the server has the identifiers
 	}
-	store, err := secrets.Open(r.dir)
+	store, err := secrets.Open(r.a.dataDir)
 	if err != nil {
 		return fmt.Errorf("the stored identifiers cannot be opened: %w", err)
 	}
@@ -266,7 +262,10 @@ func (r *AgentReader) Get(ctx context.Context, device string, oids []string) (*s
 // the person looking at a network that has nothing to do with it. nil for any
 // other address, and for one that is running and refused the question.
 func (r *AgentReader) stoppedDevice(address string) error {
-	body, err := os.ReadFile(filepath.Join(r.dir, simulatorFile))
+	if r.a.team != nil {
+		return nil // whichever device it is, it is the server that asked it
+	}
+	body, err := os.ReadFile(filepath.Join(r.a.dataDir, simulatorFile))
 	if err != nil {
 		return nil
 	}
@@ -333,6 +332,12 @@ var ErrStillReading = errors.New("SnmpLens is still reading the MIBs: ask again 
 // Reading the MIBs cannot be interrupted and is worth finishing: it goes on,
 // and the next question finds it done.
 func within[T any](ctx context.Context, read func() (T, error)) (T, error) {
+	return inTime(ctx, ErrStillReading, read)
+}
+
+// inTime answers with what read finds, or late once the question's time has run
+// out: what cannot be interrupted goes on without it.
+func inTime[T any](ctx context.Context, late error, read func() (T, error)) (T, error) {
 	type answer struct {
 		v   T
 		err error
@@ -344,8 +349,8 @@ func within[T any](ctx context.Context, read func() (T, error)) (T, error) {
 		// reach another goroutine.
 		defer func() {
 			if p := recover(); p != nil {
-				log.Printf("agent: reading the MIBs: panic: %v\n%s", p, debug.Stack())
-				a.err = errors.New("SnmpLens failed on reading the MIBs")
+				log.Printf("agent: panic: %v\n%s", p, debug.Stack())
+				a.err = errors.New("SnmpLens failed on this call")
 			}
 			done <- a
 		}()
@@ -357,7 +362,7 @@ func within[T any](ctx context.Context, read func() (T, error)) (T, error) {
 	case <-ctx.Done():
 		var none T
 		if errors.Is(ctx.Err(), context.DeadlineExceeded) {
-			return none, ErrStillReading
+			return none, late
 		}
 		return none, ctx.Err()
 	}
@@ -378,6 +383,11 @@ func (r *AgentReader) readMIBs() (*mib.Service, error) {
 	defer r.mibMu.Unlock()
 	if r.loaded != "" && time.Since(r.checked) < mibCheckEvery {
 		return r.a.mibService, nil
+	}
+	if c := r.a.teamFiles; c != nil {
+		if c.reread(); c.none() {
+			return nil, errNoTeamMibs
+		}
 	}
 	now := r.mibStamp()
 	if now != r.loaded {

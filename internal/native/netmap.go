@@ -38,7 +38,7 @@ type mapSource interface {
 	ReadLayers(ctx context.Context, round app.LayerRound, said func(done, of int)) (map[string]app.LayerReading, error)
 	OwnAddresses() []netip.Addr
 	NameMachines(ctx context.Context, addresses []netip.Addr) map[netip.Addr]string
-	TryMachines(ctx context.Context, addresses []netip.Addr, found func(ipscan.Host)) (ipscan.Report, error)
+	TryMachines(ctx context.Context, addresses []netip.Addr, found func(ipscan.Host)) error
 	DeviceAlerts(devices map[string][]string) (map[string]storage.SourceAlerts, error)
 	AcknowledgeDevice(names []string, until string) error
 }
@@ -277,6 +277,10 @@ type mapsState struct {
 	dirtyAt   time.Time
 	seenDirty bool
 	keeping   mapKeeping
+	// text is the maps' document as it was last read or written here, and others that
+	// somebody else has changed it since; following is the reading of it.
+	text              string
+	others, following bool
 
 	// answers has the devices asked since the window opened, with "" or why
 	// each did not answer.
@@ -286,7 +290,10 @@ type mapsState struct {
 	// since.
 	ended, walked map[string]time.Time
 	// tabled is when the switches' tables were last read.
-	tabled   map[string]time.Time
+	tabled map[string]time.Time
+	// told are the maps whose devices a server has said what it knows of, whatever
+	// the period they are asked at.
+	told     map[string]bool
 	moved    map[string]bool
 	warnings map[string][]string
 	// unanswered are the neighbours of each map that did not answer when they
@@ -339,7 +346,7 @@ func (p *mapsState) ensure() {
 	p.name.SingleLine = true
 	p.answers, p.moved, p.warnings = map[string]string{}, map[string]bool{}, map[string][]string{}
 	p.ended, p.walked, p.tabled = map[string]time.Time{}, map[string]time.Time{}, map[string]time.Time{}
-	p.unanswered = map[string]map[string]string{}
+	p.unanswered, p.told = map[string]map[string]string{}, map[string]bool{}
 	if p.doc.Maps == nil {
 		p.adoptDoc(readNetMaps(""), map[string]*mapSeen{})
 	}
@@ -352,10 +359,11 @@ func (p *mapsState) adoptDoc(doc netMaps, seen map[string]*mapSeen) {
 }
 
 // adopt takes the documents read, on the window's goroutine: at start, and
-// again after a restore.
-func (p *topoPage) adopt(doc netMaps, seen map[string]*mapSeen) {
+// again after a restore. text is what the maps were read from.
+func (p *topoPage) adopt(doc netMaps, seen map[string]*mapSeen, text string) {
 	p.ensure()
 	p.giveUp()
+	p.text = text
 	p.adoptDoc(doc, seen)
 	p.adopted, p.stale, p.fresh = true, true, true
 }
@@ -687,11 +695,17 @@ func (p *mapsState) nextMapID() string {
 func (p *topoPage) mapChanged(m *netMap) {
 	p.giveUp()
 	p.layers.giveUp()
+	p.readAgain(m)
+	p.stale = true
+	p.touch(0)
+}
+
+// readAgain has the devices of a map asked again, and their links read.
+func (p *topoPage) readAgain(m *netMap) {
 	delete(p.walked, m.ID)
 	delete(p.ended, m.ID)
 	delete(p.unanswered, m.ID)
-	p.stale = true
-	p.touch(0)
+	delete(p.told, m.ID)
 }
 
 func (u *ui) addMapPicture() {
@@ -701,7 +715,7 @@ func (u *ui) addMapPicture() {
 		paths, err := files.OpenFiles(app.FileDialog{Title: title,
 			Filters: []app.FileFilter{{DisplayName: "PNG, JPEG, GIF", Pattern: "*.png;*.jpg;*.jpeg;*.gif"}}})
 		if err != nil {
-			u.m.tell(message{text: err.Error()}, kit.StateBad)
+			u.failed(err)
 			return
 		}
 		take := ""
@@ -709,7 +723,7 @@ func (u *ui) addMapPicture() {
 			if r.Success {
 				take = r.FileName
 			} else {
-				u.m.tell(message{text: r.FileName + ": " + r.Error}, kit.StateBad)
+				u.m.tell(message{text: r.FileName + ": " + cmpOr(u.refusal(r.Code), r.Error)}, kit.StateBad)
 			}
 		}
 		if take != "" {
@@ -938,8 +952,17 @@ func (u *ui) mapRounds(gtx C) {
 		u.readMap(m, devices, true, true)
 		return
 	}
+	if p.reading != nil || len(devices) == 0 || !p.adopted || u.away() {
+		return
+	}
 	every := mapPeriods[p.every.Selected]
-	if every == 0 || p.reading != nil || len(devices) == 0 || !p.adopted {
+	if u.team.now.Joined && !p.told[m.ID] {
+		// What the server knows of them, which this window has kept nothing of.
+		p.told[m.ID] = true
+		u.readMap(m, devices, true, false)
+		return
+	}
+	if every == 0 {
 		return
 	}
 	if due := p.ended[m.ID].Add(every); gtx.Now.Before(due) {
@@ -977,6 +1000,12 @@ func (u *ui) readMap(m *netMap, devices []string, links, asked bool) {
 	if m.Depth == everyHop {
 		ask.Hops = app.EveryHop
 	}
+	if !asked {
+		// Another window of a server may have asked just now.
+		if ask.Oldest = mapPeriods[p.every.Selected] / 2; ask.Oldest == 0 {
+			ask.Oldest = linksEvery
+		}
+	}
 	round, id, src := p.round, m.ID, u.app
 	go func() {
 		r, err := src.ReadMap(ctx, ask, func(pr app.TopologyProgress) {
@@ -987,7 +1016,7 @@ func (u *ui) readMap(m *netMap, devices []string, links, asked bool) {
 			})
 		})
 		if err != nil && ctx.Err() == nil {
-			u.m.tell(message{text: err.Error()}, kit.StateBad)
+			u.failed(err)
 		}
 		cancel()
 		u.m.post(func() {
@@ -1020,6 +1049,15 @@ func (p *topoPage) took(id string, r app.MapReading) {
 		p.answers[address] = why
 		if k := p.seen[address]; why == "" && k != nil {
 			p.seen[address] = &mapSeen{k.Sighting, now, k.Said}
+		}
+	}
+	for _, s := range r.Last {
+		// From when it answered, as the server remembers it.
+		was := p.seen[s.Address]
+		if was == nil {
+			p.seen[s.Address] = &mapSeen{Sighting: s.Sighting, At: s.At}
+		} else if was.At.Before(s.At) {
+			p.seen[s.Address] = &mapSeen{s.Sighting, s.At, was.Said}
 		}
 	}
 	if m := p.mapByID(id); m != nil && moved {
@@ -1104,7 +1142,7 @@ func (u *ui) mapAlerts(gtx C) {
 		p.alertsStale = true
 	}
 	p.visited = gtx.Now
-	if !p.alertsStale || p.alertsAsk || !p.adopted {
+	if !p.alertsStale || p.alertsAsk || !p.adopted || u.away() {
 		return
 	}
 	if gtx.Now.Before(p.alertsNext) {

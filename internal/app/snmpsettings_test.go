@@ -265,7 +265,7 @@ func TestNothingIsSavedThatCannotBe(t *testing.T) {
 	}
 
 	other := newBackupApp(t)
-	other.configDir = a.configDir
+	other.dataDir = a.dataDir
 	if _, err := other.snmpIdentifiers(); err == nil {
 		t.Error("identifiers sealed with another key were read")
 	}
@@ -384,17 +384,17 @@ func TestACopyGetsAFreeName(t *testing.T) {
 func TestIdentifiersAreTestedOverTheTransportAsked(t *testing.T) {
 	a := identifiersApp(t)
 	v3 := V3Block{User: "draft", SecLevel: "NoAuthNoPriv"}
-	got := a.testRequestWith("10.0.0.1", "v3", "", v3, false)
+	got := a.testRequest(TestedIdentifiers{Target: "10.0.0.1", Version: "v3", V3: v3})
 	if got.Port != 161 || got.Version != "v3" || got.V3.User != "draft" || got.Community != "" {
 		t.Errorf("over the defaults: %+v", got)
 	}
-	if got := a.testRequestWith("10.0.0.1", "v2c", "typed", V3Block{}, true); got.Port != 1161 || got.Community != "typed" {
+	if got := a.testRequest(TestedIdentifiers{Target: "10.0.0.1", Version: "v2c", Community: "typed", OwnTransport: true}); got.Port != 1161 || got.Community != "typed" {
 		t.Errorf("over the target's: %+v", got)
 	}
-	if got := a.testRequestWith("10.0.0.2:2161", "v1", "c", V3Block{}, false); got.Port != 2161 || got.Timeout != 5 {
+	if got := a.testRequest(TestedIdentifiers{Target: "10.0.0.2:2161", Version: "v1", Community: "c"}); got.Port != 2161 || got.Timeout != 5 {
 		t.Errorf("a port named: %+v", got)
 	}
-	if got := a.testRequestWith("10.0.0.2", "v1", "c", V3Block{}, true); got.Timeout != 9 {
+	if got := a.testRequest(TestedIdentifiers{Target: "10.0.0.2", Version: "v1", Community: "c", OwnTransport: true}); got.Timeout != 9 {
 		t.Errorf("the target's timeout: %+v", got)
 	}
 }

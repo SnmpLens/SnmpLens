@@ -37,16 +37,18 @@ cp -a %{payload}/usr %{buildroot}/
 %attr(0644,root,root) /usr/share/applications/snmplens.desktop
 %attr(0644,root,root) /usr/share/icons/hicolor/256x256/apps/snmplens.png
 
-# The system service runs this binary, as with the .deb: an upgrade restarts a
-# running service onto the new one, and removing the package stops it and keeps
-# it from failing at every boot. $1 is 0 only when the package is going for
+# The system service and the server for a team run this binary, as with the .deb:
+# an upgrade restarts them onto the new one, and removing the package stops them and
+# keeps them from failing at every boot. $1 is 0 only when the package is going for
 # good, not when an upgrade removes the old version.
 %post
 if [ -d /run/systemd/system ]; then
   systemctl try-restart snmplens.service >/dev/null 2>&1 || :
+  systemctl try-restart snmplens-server.service >/dev/null 2>&1 || :
 fi
 
 %preun
 if [ "$1" -eq 0 ] && [ -d /run/systemd/system ]; then
   systemctl disable --now snmplens.service >/dev/null 2>&1 || :
+  systemctl disable --now snmplens-server.service >/dev/null 2>&1 || :
 fi

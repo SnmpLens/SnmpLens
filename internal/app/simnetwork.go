@@ -476,19 +476,14 @@ func (a *App) deleteSimulatedNetwork(name string) error {
 // Those that are targets already stay where they are.
 func (a *App) targetNetworkLocked(s *simulatorService, name string) ([]string, error) {
 	devices := s.ofNetworkLocked(name)
-	ids, err := a.snmpIdentifiers()
-	if err != nil {
-		return nil, err
-	}
-	p := CredentialProfile{Name: name, Version: "v2c", Community: networkCommunity}
-	for n := 2; slices.ContainsFunc(ids.Profiles, func(o CredentialProfile) bool { return strings.EqualFold(o.Name, p.Name) }); n++ {
-		p.Name = fmt.Sprintf("%s %d", name, n)
+	if _, err := a.snmpIdentifiers(); err != nil {
+		return nil, err // before there are targets that would be given none
 	}
 	var all, added []string
 	for _, d := range devices {
 		all = append(all, simTargetOf(d.Address, d.Port))
 	}
-	err = a.changeTargets(func(b *TargetBook) error {
+	err := a.changeTargets(func(b *TargetBook) error {
 		added = nil
 		for _, t := range all {
 			if b.index(t) < 0 {
@@ -526,11 +521,17 @@ func (a *App) targetNetworkLocked(s *simulatorService, name string) ([]string, e
 	if err != nil {
 		return nil, err
 	}
-	ids.Profiles = append(ids.Profiles, p)
-	for _, t := range added {
-		ids.Assigned[t] = fmt.Sprintf("#%d", len(ids.Profiles)-1)
-	}
-	_, err = a.saveSnmpIdentifiers(ids)
+	_, err = a.rewriteIdentifiers(func(ids *SnmpIdentifiers) error {
+		p := CredentialProfile{ID: NewProfileID(ids.Profiles), Name: name, Version: "v2c", Community: networkCommunity}
+		for n := 2; slices.ContainsFunc(ids.Profiles, func(o CredentialProfile) bool { return strings.EqualFold(o.Name, p.Name) }); n++ {
+			p.Name = fmt.Sprintf("%s %d", name, n)
+		}
+		ids.Profiles = append(ids.Profiles, p)
+		for _, t := range added {
+			ids.Assigned[t] = p.ID
+		}
+		return nil
+	})
 	return all, err
 }
 
@@ -582,18 +583,22 @@ func (a *App) untargetNetwork(name string, devices []simulator.Device) error {
 	if err != nil {
 		return fmt.Errorf("the targets of the deleted devices remain: %w", err)
 	}
-	ids, err := a.snmpIdentifiers()
-	if err != nil {
+	if _, err := a.snmpIdentifiers(); err != nil {
 		return nil // the profile stays: it is the person's to delete
 	}
-	before := len(ids.Profiles)
-	ids.Profiles = slices.DeleteFunc(ids.Profiles, func(p CredentialProfile) bool {
-		return profiles[p.ID] && strings.HasPrefix(p.Name, name) && p.Community == networkCommunity
+	_, err = a.rewriteIdentifiers(func(ids *SnmpIdentifiers) error {
+		before := len(ids.Profiles)
+		ids.Profiles = slices.DeleteFunc(ids.Profiles, func(p CredentialProfile) bool {
+			return profiles[p.ID] && strings.HasPrefix(p.Name, name) && p.Community == networkCommunity
+		})
+		if len(ids.Profiles) == before {
+			return errNothingToChange
+		}
+		return nil
 	})
-	if len(ids.Profiles) == before {
+	if errors.Is(err, errNothingToChange) {
 		return nil
 	}
-	_, err = a.saveSnmpIdentifiers(ids)
 	return err
 }
 

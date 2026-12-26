@@ -574,6 +574,10 @@ func (s *smiSurface) layout(gtx C, th *kit.Theme) D {
 		s.faced = s.version
 		s.ed.WithOptions(gvcode.WithFont(font.Font{Typeface: th.FaceFor(kit.Mono, s.ed.Text())}))
 	}
+	if gtx.Focused(s.ed) {
+		caret, _ := s.ed.Selection()
+		th.Typing(s.ed, caret, s.ed.Len(), gtx.Now)
+	}
 	area := clip.Rect{Max: gtx.Constraints.Max}.Push(gtx.Ops)
 	s.trackHover(gtx, th)
 	dims := s.ed.Layout(gtx, th.Shaper)

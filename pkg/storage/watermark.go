@@ -1,12 +1,14 @@
 package storage
 
 import (
+	"context"
 	"database/sql"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"time"
 
+	"SnmpLens/pkg/database"
 	"SnmpLens/pkg/events"
 	"SnmpLens/pkg/notify"
 )
@@ -39,8 +41,8 @@ type RoutedGroup struct {
 // RoutedThrough returns the seq routing has been carried through.
 //
 // Anything above it has been journalled but may not have had its deliveries
-// written, so it is replayed at startup. Replay is safe to repeat because
-// EnqueueDeliveries is INSERT OR IGNORE against UNIQUE(event_id, sink_id).
+// written, so it is replayed at startup. Replay is safe to repeat because a
+// delivery is UNIQUE(event_id, sink_id), and one that is there is left alone.
 func (s *Storage) RoutedThrough() (int64, error) {
 	var mark int64
 	err := s.db.QueryRow(`SELECT routed_through_seq FROM notify_watermark WHERE id = 1`).Scan(&mark)
@@ -97,48 +99,35 @@ func (s *Storage) seedWatermark() (int64, error) {
 // 14 seconds — long enough for the busy timeout to expire and a trap to be lost
 // while its INFORM is acknowledged.
 func (s *Storage) EnqueueRouted(groups []RoutedGroup, watermark int64) error {
-	tx, err := s.db.Begin()
-	if err != nil {
-		return err
-	}
-	defer tx.Rollback()
-
-	// First, and not only because it belongs to the same transaction: a rule
-	// that holds deliveries back reads before it writes, and a transaction whose
-	// first statement is a read is refused when another wrote meanwhile.
-	//
-	// Never backwards. A batch that finishes out of order — the flush covering
-	// seq 100 committing after the one covering seq 120 — must not un-route what
-	// the later one accounted for.
-	if _, err := tx.Exec(`
-		UPDATE notify_watermark SET routed_through_seq = ?
-		WHERE id = 1 AND routed_through_seq < ?`, watermark, watermark); err != nil {
-		return err
-	}
-
-	if len(groups) > 0 {
+	return s.pace(func(tx *database.Tx) error {
+		// Never backwards. A batch that finishes out of order — the flush covering
+		// seq 100 committing after the one covering seq 120 — must not un-route what
+		// the later one accounted for.
+		if _, err := tx.Exec(`
+			UPDATE notify_watermark SET routed_through_seq = ?
+			WHERE id = 1 AND routed_through_seq < ?`, watermark, watermark); err != nil {
+			return err
+		}
+		if len(groups) == 0 {
+			return nil
+		}
 		stmt, err := tx.Prepare(`
-			INSERT OR IGNORE INTO notify_outbox
-				(event_id, sink_id, event_json, subject, body, attempts, next_try_at, state, created_at)
-			VALUES (?, ?, ?, ?, ?, 0, ?, 'pending', ?)`)
+			INSERT INTO notify_outbox (event_id, sink_id, event_json, subject, body, attempts, next_try_at, state, created_at)
+			VALUES (?, ?, ?, ?, ?, 0, ?, 'pending', ?) ON CONFLICT DO NOTHING`)
 		if err != nil {
 			return err
 		}
-		defer stmt.Close()
-
 		at := time.Now()
 		now := stamp(at)
 		p := newPacing(tx, at)
 		for _, g := range groups {
-			if s.canPace {
-				if err := p.end(g.Ended); err != nil {
-					return err
-				}
+			if err := p.end(g.Ended); err != nil {
+				return err
 			}
 			if len(g.SinkIDs) == 0 {
 				continue
 			}
-			if s.canPace && g.Pace.Holds() {
+			if g.Pace.Holds() {
 				for _, sinkID := range g.SinkIDs {
 					if err := p.enqueue(g, sinkID); err != nil {
 						return err
@@ -151,18 +140,13 @@ func (s *Storage) EnqueueRouted(groups []RoutedGroup, watermark int64) error {
 				return fmt.Errorf("snapshot event %s: %w", g.Event.ID, err)
 			}
 			for _, sinkID := range g.SinkIDs {
-				if _, err := stmt.Exec(g.Event.ID, sinkID, string(snapshot),
-					g.Subject, g.Body, now, now); err != nil {
+				if _, err := stmt.Exec(g.Event.ID, sinkID, string(snapshot), g.Subject, g.Body, now, now); err != nil {
 					return err
 				}
 			}
 		}
-		if err := p.flush(); err != nil {
-			return err
-		}
-	}
-
-	return tx.Commit()
+		return p.flush()
+	})
 }
 
 // EventsAfter returns journalled events above seq, oldest first, for replay.
@@ -170,13 +154,7 @@ func (s *Storage) EventsAfter(seq int64, limit int) ([]events.Event, error) {
 	if limit <= 0 {
 		limit = 500
 	}
-	rows, err := s.db.Query(`
-		SELECT id, ts, category, kind, severity, state,
-		       COALESCE(source, ''), COALESCE(oid, ''),
-		       COALESCE(session_id, ''), COALESCE(session_name, ''),
-		       COALESCE(dedup_key, ''), COALESCE(corr_id, ''),
-		       title_key, params, summary, value, payload_size, acked, seq
-		FROM events WHERE seq > ? ORDER BY seq LIMIT ?`, seq, limit)
+	rows, err := s.db.Query(`SELECT `+eventColumns+` FROM events WHERE seq > ? ORDER BY seq LIMIT ?`, seq, limit)
 	if err != nil {
 		return nil, err
 	}
@@ -184,55 +162,27 @@ func (s *Storage) EventsAfter(seq int64, limit int) ([]events.Event, error) {
 
 	var out []events.Event
 	for rows.Next() {
-		var (
-			e        events.Event
-			severity int
-			params   string
-			value    sql.NullFloat64
-			acked    int
-		)
-		if err := rows.Scan(&e.ID, &e.Ts, &e.Category, &e.Kind, &severity, &e.State,
-			&e.Source, &e.OID, &e.SessionID, &e.SessionName, &e.DedupKey, &e.CorrID,
-			&e.TitleKey, &params, &e.Summary, &value, &e.PayloadSize, &acked, &e.Seq); err != nil {
+		e, err := scanEvent(rows)
+		if err != nil {
 			return nil, err
-		}
-		e.Severity = events.Severity(severity).String()
-		e.Acked = acked == 1
-		if value.Valid {
-			v := value.Float64
-			e.Value = &v
-		}
-		if params != "" {
-			_ = json.Unmarshal([]byte(params), &e.Params)
 		}
 		out = append(out, e)
 	}
 	return out, rows.Err()
 }
 
-// PoolWaits reports how long callers have spent waiting for a pooled database
-// connection, cumulatively since the process started.
+// PoolWaits reports how long callers have spent waiting for the database,
+// cumulatively since the process started (database.DB.Waits).
 //
-// This is worth surfacing because the wait is INVISIBLE otherwise. Every method
-// here uses the context-free db.Query/db.Exec/db.Begin, so a caller that cannot
-// get one of the four connections simply blocks — and `_pragma=busy_timeout`
-// does not cover it, because that governs SQLite's lock, not Go's pool.
-// Measured with all four held: InsertEvent blocked 748 ms and returned err=nil,
-// with nothing in any log.
+// This is worth surfacing because the wait is INVISIBLE otherwise: a caller that
+// cannot get a connection simply blocks. Measured with all four of SQLite's held:
+// InsertEvent blocked 748 ms and returned err=nil, with nothing in any log.
 //
-// The answer is NOT a bigger pool. Measured under three writers and two readers:
-// four connections gave InsertEvent a 5.53 ms average with 5541 waits totalling
-// 650 ms; sixteen gave 0 waits and a 6.19 ms average — the waits vanish and the
-// path gets slightly SLOWER, because the real serialiser is SQLite's single
-// writer. Nor is it a deadline on the trap insert: failing that loses the event
-// and leaves an INFORM unacknowledged, which is worse than waiting.
-//
-// So the wait stays, and is reported instead.
-func (s *Storage) PoolWaits() (count int64, waited time.Duration) {
-	st := s.db.Stats()
-	return st.WaitCount, st.WaitDuration
-}
+// The answer is not a bigger pool, for a file (database.sqliteConnections), nor a
+// deadline on the trap insert: failing that loses the event and leaves an INFORM
+// unacknowledged, which is worse than waiting. So the wait stays, and is reported
+// instead.
+func (s *Storage) PoolWaits() (count int64, waited time.Duration) { return s.db.Waits() }
 
-// Begin starts a transaction. Exposed so a test can occupy pooled connections
-// and prove that waiting for one is now visible.
-func (s *Storage) Begin() (*sql.Tx, error) { return s.db.Begin() }
+// Conn is one connection of the database, for a test to occupy them.
+func (s *Storage) Conn() (*sql.Conn, error) { return s.db.Conn(context.Background()) }

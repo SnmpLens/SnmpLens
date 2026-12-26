@@ -77,7 +77,7 @@ func (u *ui) eventsOf(gtx C, d drawing) *dashEvents {
 	if e.read && !e.stale && time.Since(e.asked) > eventsKeep {
 		e.stale = true
 	}
-	if !e.stale || e.loading {
+	if !e.stale || e.loading || u.away() {
 		return e
 	}
 	if wait := eventsPause - time.Since(e.asked); wait > 0 {
@@ -157,6 +157,11 @@ func (u *ui) eventLines(gtx C, d drawing) {
 			if d.several && ev.Source != "" {
 				right -= width / 4
 				u.labelAt(gtx, right+gtx.Dp(8), y, width/4-gtx.Dp(8), size.text, c.TextLight, u.anon.shownTarget(targetLabels(u.monitor.book), ev.Source), font.Normal, text.End)
+			}
+			if ev.TakenBy != "" {
+				by := min(width/5, gtx.Dp(130))
+				right -= by
+				u.labelAt(gtx, right+gtx.Dp(8), y, by-gtx.Dp(8), size.text, c.Accent, u.person(ev.TakenBy), font.Normal, text.End)
 			}
 			u.labelAt(gtx, x, y, max(0, right-x), size.text, c.Text, u.eventTitle(ev), font.Normal, text.Start)
 			pointer.CursorPointer.Add(gtx.Ops)

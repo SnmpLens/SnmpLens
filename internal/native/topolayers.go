@@ -236,12 +236,17 @@ func (u *ui) layersUpdate(gtx C) {
 			l.folded[y.id] = !l.folded[y.id]
 		}
 	}
-	if m.layer(layers.Served) && p.own == nil {
-		if p.own = u.app.OwnAddresses(); len(p.own) > 0 {
-			p.stale = true
-		} else {
-			p.own = []netip.Addr{}
-		}
+	if m.layer(layers.Served) && p.own == nil && !u.away() {
+		p.own = []netip.Addr{}
+		src := u.app
+		go func() {
+			own := src.OwnAddresses()
+			u.m.post(func() {
+				if len(own) > 0 {
+					p.own, p.stale = own, true
+				}
+			})
+		}()
 	}
 	p.layerClicks(gtx)
 	u.machinesUpdate(gtx)
@@ -250,7 +255,7 @@ func (u *ui) layersUpdate(gtx C) {
 		gtx.Execute(op.InvalidateCmd{}) // whom to ask is what is about to be drawn
 		return
 	}
-	if !slices.ContainsFunc(mapLayerList, func(y mapLayer) bool { return y.every > 0 && m.reads(y.id) }) || p.graph == nil || !p.adopted || p.reading != nil || p.askNow == m.ID || l.stop != nil {
+	if !slices.ContainsFunc(mapLayerList, func(y mapLayer) bool { return y.every > 0 && m.reads(y.id) }) || p.graph == nil || !p.adopted || p.reading != nil || p.askNow == m.ID || l.stop != nil || u.away() {
 		return
 	}
 	ask := map[string][]string{}
@@ -356,7 +361,7 @@ func (u *ui) readLayers(ask map[string][]string) {
 			}
 			clear(l.under)
 			if err != nil {
-				u.m.tell(message{text: err.Error()}, kit.StateBad)
+				u.failed(err)
 				return
 			}
 			p.layersRead(got)

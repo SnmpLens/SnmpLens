@@ -42,6 +42,47 @@ func TestTheUnitHoldsOnlyWhatItNeeds(t *testing.T) {
 	}
 }
 
+// The server's unit says where the server listens, which installing it again keeps, and
+// asks for no credential: where systemd can give none, it would not start.
+func TestTheServersUnit(t *testing.T) {
+	unit := serverUnitFile("/opt/snmplens", "[::1]:7161")
+	for _, want := range []string{
+		"ExecStart=/opt/snmplens server --data-dir /var/lib/snmplens-server --listen [::1]:7161\n", "User=snmplens-server",
+	} {
+		if !strings.Contains(unit, want) {
+			t.Errorf("the unit lacks %q", want)
+		}
+	}
+	if strings.Contains(unit, "Credential") {
+		t.Error("it asks for a credential")
+	}
+	for _, at := range []string{":7161", "[fe80::1%eth0]:7161", `a "host":1`} {
+		if got := listenOf(serverUnitFile("/opt/Snmp Lens/snmplens", at)); got != at {
+			t.Errorf("installed to listen on %s, it reads as %s", at, got)
+		}
+	}
+	if got := listenOf(""); got != "" {
+		t.Errorf("a server that is not installed listens on %q", got)
+	}
+}
+
+// systemd is asked for what is sealed and for nothing else.
+func TestOnlyWhatIsSealedIsAskedFor(t *testing.T) {
+	dir, names := t.TempDir(), []string{"the-key", "the-key.old", "the-address"}
+	if conf, err := passed(dir, names); conf != "" || err != nil {
+		t.Errorf("nothing is sealed, and it is asked for %q, %v", conf, err)
+	}
+	for _, name := range []string{"the-address", "the-key", "the-key.new"} {
+		if err := os.WriteFile(filepath.Join(dir, name), nil, 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	conf, err := passed(dir, names)
+	if want := "[Service]\nLoadCredentialEncrypted=the-key:" + dir + "/the-key\nLoadCredentialEncrypted=the-address:" + dir + "/the-address\n"; err != nil || !strings.HasSuffix(conf, want) {
+		t.Errorf("it is asked for %q, %v", conf, err)
+	}
+}
+
 // serveLines answers every connection with a line, as the service's hello is.
 func serveLines(l net.Listener) {
 	for {
@@ -105,25 +146,27 @@ func TestOnlyOperatorsStay(t *testing.T) {
 	c.Close()
 }
 
-// The .deb's maintainer scripts name the unit this package installs: an upgrade
-// restarts the service onto the new binary, and a removal stops it rather than
-// leaving it to fail at every boot. A unit renamed here and not there would do
+// The packages' scripts name the units this package installs: an upgrade restarts
+// the service, and the server, onto the new binary, and a removal stops them rather
+// than leaving them to fail at every boot. A unit renamed here and not there would do
 // neither, and nothing would say so until someone upgraded.
-func TestThePackageRestartsTheServiceItReplaces(t *testing.T) {
-	raw, err := os.ReadFile(filepath.Join("..", "..", ".github", "workflows", "release.yml"))
-	if err != nil {
-		t.Fatal(err)
+func TestThePackagesRestartWhatTheyReplace(t *testing.T) {
+	units := []string{
+		"systemctl try-restart " + unitName, "systemctl disable --now " + unitName,
+		"systemctl try-restart " + serverUnit, "systemctl disable --now " + serverUnit,
 	}
-	release := string(raw)
-	for _, want := range []string{
-		"DEBIAN/postinst",
-		"systemctl try-restart " + unitName,
-		"DEBIAN/prerm",
-		"systemctl disable --now " + unitName,
-		"chmod 755 deb-pkg/DEBIAN/postinst deb-pkg/DEBIAN/prerm",
+	for path, scripts := range map[string][]string{
+		".github/workflows/release.yml": {"DEBIAN/postinst", "DEBIAN/prerm", "chmod 755 deb-pkg/DEBIAN/postinst deb-pkg/DEBIAN/prerm"},
+		"build/linux/snmplens.spec":     {"%post", "%preun"},
 	} {
-		if !strings.Contains(release, want) {
-			t.Errorf("the .deb does not carry %q", want)
+		raw, err := os.ReadFile(filepath.Join("..", "..", filepath.FromSlash(path)))
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, want := range append(scripts, units...) {
+			if !strings.Contains(string(raw), want) {
+				t.Errorf("%s does not carry %q", path, want)
+			}
 		}
 	}
 }

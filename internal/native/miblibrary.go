@@ -230,7 +230,7 @@ func (u *ui) librarySearch(offset, limit int) {
 			}
 			p.searching = false
 			if err != nil {
-				p.failure = err.Error()
+				p.failure = u.reason(err)
 				if offset == 0 {
 					p.rows = nil
 				}
@@ -368,8 +368,7 @@ func (u *ui) updateLibrary(gtx C) {
 		u.librarySearch(0, libPage)
 	}
 	if p.settings.Clicked(gtx) {
-		u.openSettings()
-		u.settings.nav.Selected = indexOfSection("mibs")
+		u.openSection("mibs")
 	}
 
 	// The list.
@@ -488,7 +487,7 @@ func (u *ui) switchFiles(list []app.MibLibraryRow, on bool) {
 				u.m.tell(message{key: "mibLibrary.notSwitchable", args: []any{"file", f}}, kit.StateWarn)
 			}
 			if err != nil {
-				u.m.tell(message{text: err.Error()}, kit.StateBad)
+				u.failed(err)
 				return
 			}
 			u.reloadMibs(nil)
@@ -514,7 +513,7 @@ func (u *ui) exportWithDependencies(list []app.MibLibraryRow) {
 		u.m.post(func() {
 			switch {
 			case err != nil:
-				u.m.tell(message{text: err.Error()}, kit.StateBad)
+				u.failed(err)
 			case r.Path == "":
 			default:
 				u.m.tell(message{key: "mibEditor.fileActions.exported", args: []any{"count", len(r.Files), "path", r.Path}}, kit.StateGood)
@@ -585,7 +584,7 @@ func (u *ui) fetchModules(list []app.MibLibraryRow) {
 			u.m.post(func() { p.fetching = module })
 			res, err := src.MibIndexFetch(r.Copies[0].Source, module, prefs)
 			if err != nil {
-				outcomes = append(outcomes, fetchOutcome{module: module, err: err.Error()})
+				outcomes = append(outcomes, fetchOutcome{module: module, err: u.reason(err)})
 				continue
 			}
 			outcomes = append(outcomes, fetchOutcome{module: module, result: &res})

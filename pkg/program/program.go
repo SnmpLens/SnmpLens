@@ -10,6 +10,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"io/fs"
 	"os"
 	"os/exec"
@@ -158,10 +159,33 @@ func Run(c Command) (Result, error) {
 		return res, nil
 	case errors.As(err, &exit):
 		return res, &Exited{exit.ExitCode(), lastLine(res.Output)}
+	case errors.Is(err, fs.ErrNotExist):
+		return res, cannot("%s cannot be run: %s", c.Path, missing(c.Path))
 	case notOurs(err):
 		return res, cannot("%s cannot be run: %v", c.Path, err)
 	}
 	return res, fmt.Errorf("the program could not be started: %w", err)
+}
+
+// missing says what the system did not find when it says that a program which is there is
+// not: what reads a script, which its first line names, or a library.
+func missing(path string) string {
+	head := make([]byte, 256)
+	if f, err := os.Open(path); err == nil {
+		n, _ := io.ReadFull(f, head)
+		f.Close()
+		head = head[:n]
+	}
+	line, _, _ := strings.Cut(string(head), "\n")
+	reader, script := strings.CutPrefix(line, "#!")
+	switch words := strings.Fields(reader); {
+	case !script || len(words) == 0:
+		return "a library of the system that it needs is not here"
+	case strings.HasSuffix(line, "\r"):
+		return "its lines end as Windows ends them, and what its first one names is not found"
+	default:
+		return words[0] + ", which its first line names to read it, is not here"
+	}
 }
 
 func environment(own, added []string) []string {

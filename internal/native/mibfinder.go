@@ -155,7 +155,7 @@ func (u *ui) finderSearch(value string) {
 			}
 			fd.searching = false
 			if err != nil {
-				fd.finding, fd.failure = nil, err.Error()
+				fd.finding, fd.failure = nil, u.reason(err)
 				return
 			}
 			fd.finding = &answer
@@ -183,7 +183,7 @@ func (u *ui) finderFetch(before app.MibFinding, c app.MibCandidate) {
 		prefs := src.MibSources()
 		res, err := src.MibIndexFetch(c.Source, c.Module, prefs)
 		if err != nil {
-			stop(err.Error(), nil)
+			stop(u.reason(err), nil)
 			return
 		}
 		if res.Problem != nil {
@@ -210,7 +210,7 @@ func (u *ui) finderFetch(before app.MibFinding, c app.MibCandidate) {
 							fd.report = r
 						}
 						if err != nil {
-							fd.failure = err.Error()
+							fd.failure = u.reason(err)
 							return
 						}
 						fd.finding = &after
@@ -251,8 +251,7 @@ func (u *ui) finderLibrary() {
 // a module of the library switched on, and closes the finder.
 func (u *ui) finderSettings() {
 	u.finder.open = false
-	u.openSettings()
-	u.settings.nav.Selected = indexOfSection("mibs")
+	u.openSection("mibs")
 }
 
 // updateFinder reads what the last frame's input asked of the dialog.

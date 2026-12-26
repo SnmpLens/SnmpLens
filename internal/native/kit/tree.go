@@ -3,6 +3,7 @@ package kit
 import (
 	"image"
 	"image/color"
+	"time"
 
 	"gioui.org/io/event"
 	"gioui.org/io/key"
@@ -60,6 +61,7 @@ type Tree struct {
 	list widget.List
 	rows map[any]*treeRow
 	laid []any
+	used time.Time // by a key
 }
 
 type treeRow struct {
@@ -134,6 +136,7 @@ func (t *Tree) Update(gtx C) []TreeEvent {
 			break
 		}
 		if e, ok := ev.(key.Event); ok && e.State == key.Press {
+			t.used = gtx.Now
 			out = append(out, TreeEvent{Kind: TreeKey, Name: e.Name})
 		}
 	}
@@ -167,6 +170,7 @@ func (th *Theme) Tree(t *Tree, rows []TreeRow) TreeStyle {
 
 func (s TreeStyle) Layout(gtx C) D {
 	t := s.t
+	s.th.Use(t.used)
 	t.laid = t.laid[:0]
 	t.list.Axis = layout.Vertical
 	// The whole area is the tree's, so that it can take the focus.

@@ -62,6 +62,8 @@ type SegmentedStyle struct {
 	// Stretch shares the width it is given between the options, as the
 	// theme switch's flex: 1 does.
 	Stretch bool
+	// Disabled draws it faded, and it takes no input.
+	Disabled bool
 }
 
 func (th *Theme) Segmented(c *Choice, options ...string) SegmentedStyle {
@@ -70,10 +72,14 @@ func (th *Theme) Segmented(c *Choice, options ...string) SegmentedStyle {
 
 func (s SegmentedStyle) WithIcons(names ...string) SegmentedStyle { s.Icons = names; return s }
 func (s SegmentedStyle) Stretched() SegmentedStyle                { s.Stretch = true; return s }
+func (s SegmentedStyle) Off(disabled bool) SegmentedStyle         { s.Disabled = disabled; return s }
 
 // Layout draws App.svelte's .version-switcher: a bordered group, a line
 // between two options, the chosen one filled.
 func (s SegmentedStyle) Layout(gtx C) D {
+	if s.Disabled {
+		defer paint.PushOpacity(gtx.Ops, 0.5).Pop()
+	}
 	c := s.th.C
 	type placed struct {
 		call  op.CallOp
@@ -83,35 +89,43 @@ func (s SegmentedStyle) Layout(gtx C) D {
 	}
 	opts := make([]placed, len(s.Options))
 	h := 0
-	for i, label := range s.Options {
-		click := s.choice.click(i)
-		on := s.choice.Selected == i
-		fg := c.Muted
-		if on {
-			fg = c.OnFill
-		} else if click.Hovered() {
-			fg = c.Text
+	measure := func(side unit.Dp, icons []string) (wide int) {
+		h, wide = 0, gtx.Dp(1)
+		for i, label := range s.Options {
+			click := s.choice.click(i)
+			on := s.choice.Selected == i
+			fg := c.Muted
+			if on {
+				fg = c.OnFill
+			} else if click.Hovered() && !s.Disabled {
+				fg = c.Text
+			}
+			m := op.Record(gtx.Ops)
+			g := gtx
+			g.Constraints.Min = image.Point{}
+			pad := unit.Dp(5)
+			if s.Stretch {
+				pad = 9
+			}
+			dims := layout.Inset{Left: side, Right: side, Top: pad, Bottom: pad}.Layout(g, func(gtx C) D {
+				return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
+					layout.Rigid(func(gtx C) D {
+						if i >= len(icons) || icons[i] == "" {
+							return D{}
+						}
+						return layout.Inset{Right: 6}.Layout(gtx, func(gtx C) D { return icon.Layout(gtx, icons[i], 15, fg) })
+					}),
+					layout.Rigid(s.th.Label(12, fg, label).Bold().Layout),
+				)
+			})
+			opts[i] = placed{m.Stop(), dims.Size, click, on}
+			h, wide = max(h, dims.Size.Y), wide+dims.Size.X+gtx.Dp(1)
 		}
-		m := op.Record(gtx.Ops)
-		g := gtx
-		g.Constraints.Min = image.Point{}
-		pad := unit.Dp(5)
-		if s.Stretch {
-			pad = 9
-		}
-		dims := layout.Inset{Left: 12, Right: 12, Top: pad, Bottom: pad}.Layout(g, func(gtx C) D {
-			return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
-				layout.Rigid(func(gtx C) D {
-					if i >= len(s.Icons) || s.Icons[i] == "" {
-						return D{}
-					}
-					return layout.Inset{Right: 6}.Layout(gtx, func(gtx C) D { return icon.Layout(gtx, s.Icons[i], 15, fg) })
-				}),
-				layout.Rigid(s.th.Label(12, fg, label).Bold().Layout),
-			)
-		})
-		opts[i] = placed{m.Stop(), dims.Size, click, on}
-		h = max(h, dims.Size.Y)
+		return wide
+	}
+	// Where there is little room the names matter more than what is before and between them.
+	if room := gtx.Constraints.Max.X; measure(12, s.Icons) > room && !s.Stretch && measure(12, nil) > room {
+		measure(6, nil)
 	}
 	line := gtx.Dp(1)
 	if s.Stretch && len(opts) > 0 {
@@ -132,11 +146,11 @@ func (s SegmentedStyle) Layout(gtx C) D {
 	for i, o := range opts {
 		size := image.Pt(o.size.X, h)
 		st := op.Offset(image.Pt(x, line)).Push(gtx.Ops)
-		o.click.Layout(gtx, func(gtx C) D {
+		pressed(gtx, o.click, s.Disabled, func(gtx C) D {
 			switch {
 			case o.on:
 				paint.FillShape(gtx.Ops, c.Fill, clip.Rect{Max: size}.Op())
-			case o.click.Hovered():
+			case o.click.Hovered() && !s.Disabled:
 				paint.FillShape(gtx.Ops, c.Hover(), clip.Rect{Max: size}.Op())
 			}
 			lo := op.Offset(image.Pt(0, (h-o.size.Y)/2)).Push(gtx.Ops)
@@ -145,7 +159,9 @@ func (s SegmentedStyle) Layout(gtx C) D {
 			if gtx.Focused(o.click) {
 				Outline(gtx, c.Accent, image.Rectangle{Max: size}, 0, gtx.Dp(2))
 			}
-			pointer.CursorPointer.Add(gtx.Ops)
+			if !s.Disabled {
+				pointer.CursorPointer.Add(gtx.Ops)
+			}
 			return D{Size: size}
 		})
 		st.Pop()
@@ -338,17 +354,16 @@ func (cb CheckboxStyle) Off(disabled bool) CheckboxStyle { cb.Disabled = disable
 
 func (cb CheckboxStyle) Layout(gtx C) D {
 	if cb.Disabled {
-		gtx = gtx.Disabled()
 		defer paint.PushOpacity(gtx.Ops, 0.5).Pop()
 	}
-	return cb.b.Layout(gtx, func(gtx C) D {
+	return pressed(gtx, cb.b, cb.Disabled, func(gtx C) D {
 		dims := layout.Flex{Alignment: layout.Middle}.Layout(gtx,
 			layout.Rigid(func(gtx C) D {
 				state := boxEmpty
 				if cb.b.Value {
 					state = boxTicked
 				}
-				d := cb.th.box(gtx, state, cb.b.Hovered())
+				d := cb.th.box(gtx, state, cb.b.Hovered() && !cb.Disabled)
 				if gtx.Focused(cb.b) {
 					FocusRing(gtx, cb.th, d.Size, gtx.Dp(3))
 				}

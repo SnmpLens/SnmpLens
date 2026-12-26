@@ -234,6 +234,8 @@ func (pt *PieceTable) tryAppendToLastPiece(runeIndex int, text string) bool {
 
 	pt.lastInsertPiece.length += textRunes
 	pt.lastInsertPiece.byteLength += len(text)
+	// SnmpLens's patch: every piece after it starts further on.
+	pt.pieces.invalidateCache()
 
 	pt.seqLength += textRunes
 	pt.seqBytes += len(text)

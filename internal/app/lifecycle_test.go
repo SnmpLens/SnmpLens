@@ -9,8 +9,8 @@ import (
 // closing lets the next one in.
 func TestASecondWindowIsRefusedUntilTheFirstCloses(t *testing.T) {
 	dir := t.TempDir()
-	first := &Lifecycle{a: &App{configDir: dir}}
-	second := &Lifecycle{a: &App{configDir: dir}}
+	first := &Lifecycle{a: &App{dataDir: dir}}
+	second := &Lifecycle{a: &App{dataDir: dir}}
 
 	release, err := first.Claim()
 	if err != nil {

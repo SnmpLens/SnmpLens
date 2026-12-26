@@ -867,7 +867,7 @@ func (u *ui) readFor(a *addForm, w preset.Widget, same bool) {
 				}
 				reads[k] = deviceRead{WidgetRead: got, done: true}
 				if err != nil {
-					reads[k].err = err.Error()
+					reads[k].err = u.reason(err)
 				}
 				a.readsNumber++
 			})

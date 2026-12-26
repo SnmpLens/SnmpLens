@@ -441,10 +441,13 @@ func (u *ui) editorMain(gtx C) D {
 			})
 		})
 	}
-	if s.Bundled {
+	switch barred := u.mibsBarred() != ""; {
+	case barred:
+		children = append(children, banner(tr.T("native.files.readOnly")))
+	case s.Bundled:
 		children = append(children, banner(tr.T("mibEditor.bundledWarning")))
 	}
-	if s.External {
+	if s.External && u.mibsBarred() == "" {
 		children = append(children, banner(tr.T("mibEditor.externalWarning", "name", s.Name)))
 	}
 	if s.Encoding != "" && s.Encoding != "utf-8" {
@@ -561,11 +564,11 @@ func (u *ui) editorToolbar(gtx C) D {
 		})
 	}
 	if s.Bundled {
-		actions = append(actions, th.Button(&e.restore, kit.Secondary, tr.T("mibEditor.restore")).Smaller().Layout)
+		actions = append(actions, u.forMibs(&e.restore, th.Button(&e.restore, kit.Secondary, tr.T("mibEditor.restore")).Smaller()))
 	}
 	actions = append(actions,
 		th.Button(&e.revert, kit.Secondary, tr.T("mibEditor.revert")).Smaller().Off(!e.dirty()).Layout,
-		th.Button(&e.save, kit.Primary, tr.T("common.save")).WithIcon(saveIcon).Smaller().Off(e.saving || !(e.dirty() || s.External)).Layout,
+		u.forMibs(&e.save, th.Button(&e.save, kit.Primary, tr.T("common.save")).WithIcon(saveIcon).Smaller().Off(e.saving || !(e.dirty() || s.External))),
 	)
 	return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
 		layout.Flexed(1, title),
@@ -899,7 +902,11 @@ func (u *ui) editorOverlays(gtx C) {
 		}
 		th.Dialog(&e.askDlg, q.title).WithIcon("triangle-alert").Wide(460).Fitted().Layout(gtx,
 			func(gtx C) D {
-				return layout.UniformInset(20).Layout(gtx, th.Label(14, th.C.Text, q.text).Wrapped(6).Layout)
+				text := q.text
+				if q.say != nil {
+					text = q.say()
+				}
+				return layout.UniformInset(20).Layout(gtx, th.Label(14, th.C.Text, text).Wrapped(6).Layout)
 			},
 			func(gtx C) D {
 				return layout.Flex{Alignment: layout.Middle}.Layout(gtx,

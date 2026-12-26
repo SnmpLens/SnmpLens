@@ -5,6 +5,8 @@ package sysvc
 import (
 	"net"
 	"time"
+
+	"SnmpLens/internal/engine"
 )
 
 // Supported reports whether a system service can be installed here.
@@ -33,6 +35,12 @@ func StatusDir() (string, error) { return "", ErrUnsupported }
 
 // ProgramsDir has no service's directory to give.
 func ProgramsDir() (string, error) { return "", ErrUnsupported }
+
+// ServicePrograms runs nothing: there is no folder an administrator alone writes to
+// that is known here.
+func ServicePrograms() engine.Programs {
+	return engine.Programs{Check: func(string) error { return ErrUnsupported }}
+}
 
 // CheckLocation refuses: there is no service to install.
 func CheckLocation(string) error { return ErrUnsupported }

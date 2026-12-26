@@ -7,6 +7,7 @@ import (
 
 	"gioui.org/layout"
 
+	"SnmpLens/internal/accounts"
 	"SnmpLens/internal/native/kit"
 	"SnmpLens/pkg/topology"
 )
@@ -196,7 +197,7 @@ func (u *ui) placeNotes(o *mapGroup) []layout.Widget {
 		return []layout.Widget{th.Label(12, th.C.Muted, u.knownBy(o)).Wrapped(4).Layout}
 	}
 	rows := []layout.Widget{th.Label(12, th.C.Muted, tr.T("native.map.place.unsaid")).Wrapped(5).Layout}
-	if targets := p.unplaced(o); len(targets) > 0 && !u.anon.on {
+	if targets := p.unplaced(o); len(targets) > 0 && !u.anon.on && u.may(accounts.Operator) {
 		rows = append(rows, func(gtx C) D {
 			return th.Tip(&p.siteTip, tr.T("native.map.place.writeHint")).Layout(gtx,
 				th.Button(&p.siteWrite, kit.Tertiary, tr.T("native.map.place.write", "count", len(targets))).WithIcon("map-pin").Smaller().Layout)

@@ -35,7 +35,10 @@ type bench struct {
 	dir             string
 	catalyst, linux *simtest.Device
 	other           *simtest.Device
+	readers         *app.AgentReaders
 	client          *mcp.ClientSession
+	// allows is the person saying what may be asked.
+	allows func(on bool, targets ...string)
 }
 
 // shortDir is a directory in which a supervision's socket has a path a
@@ -54,17 +57,20 @@ func shortDir(t *testing.T) string {
 	return dir
 }
 
-func newBench(t *testing.T) *bench {
+// devices are the bench's, with nothing that reads them yet.
+func devices(t *testing.T) *bench {
 	t.Helper()
-	b := &bench{t: t, dir: shortDir(t)}
+	b := &bench{t: t}
 	b.catalyst = simtest.Start(t, simulator.Device{Model: "cisco-catalyst-24", Community: community, Location: "Paris, rack 4"})
 	b.linux = simtest.Start(t, simulator.Device{Location: "Madrid, rack 1", Versions: []string{"v3"}, Users: []simulator.User{{
 		Name: "ops-user", SecLevel: "AuthPriv", AuthProto: "SHA", AuthPass: authPass, PrivProto: "AES", PrivPass: privPass,
 	}}})
 	b.other = simtest.Start(t, simulator.Device{Community: community})
-	if err := os.CopyFS(filepath.Join(b.dir, "mibs"), os.DirFS("../../mibs")); err != nil {
-		t.Fatal(err)
-	}
+	return b
+}
+
+// settings is the settings document that lists them.
+func (b *bench) settings() []byte {
 	doc, _ := json.Marshal(map[string]any{
 		"community": community,
 		"targets":   b.catalyst.Target() + " # Core switch\n" + b.linux.Target() + "\n" + b.other.Target() + " # Not yours\n",
@@ -72,33 +78,52 @@ func newBench(t *testing.T) *bench {
 			"user": "ops-user", "secLevel": "AuthPriv", "authProto": "SHA", "authPass": authPass, "privProto": "AES", "privPass": privPass}}},
 		"targetOverrides": map[string]any{b.linux.Target(): map[string]any{"profile": "p-ops1"}},
 	})
+	return doc
+}
+
+func newBench(t *testing.T) *bench {
+	t.Helper()
+	b := devices(t)
+	b.dir = shortDir(t)
+	b.allows = func(on bool, targets ...string) {
+		if _, err := agent.Change(b.dir, func(a *agent.Access) { a.Enabled, a.Targets = on, targets }); err != nil {
+			b.t.Fatal(err)
+		}
+	}
+	if err := os.CopyFS(filepath.Join(b.dir, "mibs"), os.DirFS("../../mibs")); err != nil {
+		t.Fatal(err)
+	}
 	if err := os.MkdirAll(filepath.Join(b.dir, "state"), 0o700); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(filepath.Join(b.dir, "state", "settings.state"), doc, 0o600); err != nil {
+	if err := os.WriteFile(filepath.Join(b.dir, "state", "settings.state"), b.settings(), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	b.allow(true, b.catalyst.Target(), b.linux.Target())
+	b.connect()
+	return b
+}
 
+// connect is an agent's program starting SnmpLens on the bench's directory.
+func (b *bench) connect() {
+	b.t.Helper()
 	ctx := context.Background()
 	here, there := mcp.NewInMemoryTransports()
-	server, err := New(app.NewAgentReader(b.dir), "v0.0.0-test", true).Connect(ctx, there, nil)
+	b.readers = app.NewAgentReaders(b.dir)
+	server, err := New(b.readers, "v0.0.0-test", true).Connect(ctx, there, nil)
 	if err != nil {
-		t.Fatal(err)
+		b.t.Fatal(err)
 	}
 	b.client, err = mcp.NewClient(&mcp.Implementation{Name: "test-agent", Version: "7"}, nil).Connect(ctx, here, nil)
 	if err != nil {
-		t.Fatal(err)
+		b.t.Fatal(err)
 	}
-	t.Cleanup(func() { b.client.Close(); server.Wait() })
-	return b
+	b.t.Cleanup(func() { b.client.Close(); server.Wait(); b.readers.Close() })
 }
 
 func (b *bench) allow(on bool, targets ...string) {
 	b.t.Helper()
-	if _, err := agent.Change(b.dir, func(a *agent.Access) { a.Enabled, a.Targets = on, targets }); err != nil {
-		b.t.Fatal(err)
-	}
+	b.allows(on, targets...)
 }
 
 // call calls a tool and reads its answer into out; the error is the tool's.
@@ -154,7 +179,7 @@ func TestTheToolsSayTheyOnlyRead(t *testing.T) {
 	// Those that propose are the Assistant's: elsewhere nothing would show
 	// what they were given.
 	here, there := mcp.NewInMemoryTransports()
-	server, err := New(app.NewAgentReader(b.dir), "v0.0.0-test", false).Connect(context.Background(), there, nil)
+	server, err := New(app.NewAgentReaders(b.dir), "v0.0.0-test", false).Connect(context.Background(), there, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -179,7 +204,10 @@ func TestTheToolsSayTheyOnlyRead(t *testing.T) {
 }
 
 func TestAnAgentReadsTheDevicesItIsGranted(t *testing.T) {
-	b := newBench(t)
+	onBoth(t, testAnAgentReadsTheDevicesItIsGranted)
+}
+
+func testAnAgentReadsTheDevicesItIsGranted(t *testing.T, b *bench) {
 	core, linux := b.catalyst.Target(), b.linux.Target()
 
 	var targets targetsOut
@@ -238,8 +266,9 @@ func TestAnAgentReadsTheDevicesItIsGranted(t *testing.T) {
 	}
 }
 
-func TestATableComesBackAsRows(t *testing.T) {
-	b := newBench(t)
+func TestATableComesBackAsRows(t *testing.T) { onBoth(t, testATableComesBackAsRows) }
+
+func testATableComesBackAsRows(t *testing.T, b *bench) {
 	core := b.catalyst.Target()
 	var out tableOut
 	b.must("snmp_table", map[string]any{"target": core, "table": "ifTable", "columns": []string{"ifDescr", "IF-MIB::ifOperStatus"}, "limit": 3}, &out)
@@ -268,8 +297,9 @@ func TestATableComesBackAsRows(t *testing.T) {
 	}
 }
 
-func TestTheMIBsAnswerWithoutADevice(t *testing.T) {
-	b := newBench(t)
+func TestTheMIBsAnswerWithoutADevice(t *testing.T) { onBoth(t, testTheMIBsAnswerWithoutADevice) }
+
+func testTheMIBsAnswerWithoutADevice(t *testing.T, b *bench) {
 	var o object
 	b.must("mib_describe", map[string]any{"object": "ifOperStatus"}, &o)
 	if o.OID != "1.3.6.1.2.1.2.2.1.8" || o.Values["up"] != 1 || len(o.Index) != 1 || o.Index[0] != "ifIndex" {
@@ -289,8 +319,9 @@ func TestTheMIBsAnswerWithoutADevice(t *testing.T) {
 
 // What the person did not allow is refused whatever the tool, and is asked of
 // no device.
-func TestWhatIsNotGrantedIsRefused(t *testing.T) {
-	b := newBench(t)
+func TestWhatIsNotGrantedIsRefused(t *testing.T) { onBoth(t, testWhatIsNotGrantedIsRefused) }
+
+func testWhatIsNotGrantedIsRefused(t *testing.T, b *bench) {
 	other := b.other.Target()
 	for name, args := range map[string]map[string]any{
 		"snmp_get":   {"target": other, "oids": []string{"sysDescr.0"}},

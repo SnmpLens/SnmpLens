@@ -39,7 +39,7 @@ func TestTheMibFoldersAreChangedAsTheWebviewChangesThem(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(vendor, "poe", "README"), []byte("Nothing to load."), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	a := &App{configDir: root, persistentMibDir: mibDir}
+	a := &App{dataDir: root}
 	if err := a.StateSave(mibPathsKey, `{"customPaths":[],"enabledMibs":{"`+jsonEscape(mibDir)+`":{"IF-MIB":false}},"mine":7}`); err != nil {
 		t.Fatal(err)
 	}
@@ -111,7 +111,7 @@ func TestTheMibFoldersAreChangedAsTheWebviewChangesThem(t *testing.T) {
 
 // The sources are read as normalisePrefs reads them and written back.
 func TestTheMibSourcesAreKept(t *testing.T) {
-	a := &App{configDir: t.TempDir()}
+	a := &App{dataDir: t.TempDir()}
 	if p := a.keptMibSources(); len(p.Order) != 0 || p.Off == nil {
 		t.Fatalf("none kept: %+v", p)
 	}
@@ -141,7 +141,7 @@ func TestTheAddedFoldersAreListed(t *testing.T) {
 	root := t.TempDir()
 	vendor := filepath.Join(root, "vendor")
 	emptyMibs(t, vendor, "ACME-MIB", "a/b/DEEP-MIB.txt")
-	a := &App{persistentMibDir: filepath.Join(root, "SnmpLens", "mibs")}
+	a := &App{dataDir: filepath.Join(root, "SnmpLens")}
 	gone := filepath.Join(root, "unplugged")
 	got := a.ListMibFolders([]string{vendor + "/", gone, "vendor"})
 	want := []MibFolderFiles{
@@ -162,7 +162,6 @@ func TestTheAddedFoldersAreListed(t *testing.T) {
 // path below it.
 func TestALoadReadsTheFoldersAsTheyAreNow(t *testing.T) {
 	a, mibDir := newMibApp(t)
-	a.configDir = t.TempDir()
 	vendor := t.TempDir()
 	emptyMibs(t, mibDir, "A-MIB")
 	emptyMibs(t, vendor, "one/ACME-MIB", "two/ACME-MIB", "two/OFF-MIB")
@@ -197,7 +196,6 @@ func TestTheLibrarySwitchesAFileWhereTheSettingsKeepIt(t *testing.T) {
 	vendor := filepath.Join(root, "vendor")
 	emptyMibs(t, mibDir, "IF-MIB")
 	emptyMibs(t, vendor, "poe/ACME-MIB", "poe/ACME-TC")
-	a.configDir = root
 	if err := a.StateSave(mibPathsKey, `{"customPaths":["`+jsonEscape(vendor)+`/"],"enabledMibs":{},"detectedMibs":{},"mine":1}`); err != nil {
 		t.Fatal(err)
 	}
@@ -247,7 +245,7 @@ func TestARenamedMibKeepsItsSwitch(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	a := &App{configDir: root, persistentMibDir: mibDir}
+	a := &App{dataDir: root}
 	if err := a.StateSave(mibPathsKey, `{"customPaths":[],"enabledMibs":{"`+jsonEscape(mibDir)+`":{"vendor.txt":false,"other.txt":true}},"detectedMibs":{},"mine":1}`); err != nil {
 		t.Fatal(err)
 	}

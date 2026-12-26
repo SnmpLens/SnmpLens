@@ -179,7 +179,7 @@ func echoPing(ctx context.Context, o PingOptions, target string, report func(Pin
 	if err != nil && (ctx.Err() != nil || attempted) {
 		return nil
 	}
-	return err
+	return netaddr.EchoError(err)
 }
 
 // connectPing times TCP connections, one an interval after the last began:

@@ -39,11 +39,11 @@ func TestASlowSinkDoesNotHoldUpAnother(t *testing.T) {
 		{ID: 2, SinkID: "fast", Event: events.Event{ID: "e2"}},
 	}}
 
-	d := NewDispatcher(q, func(id string) (Sink, bool) {
+	d := NewDispatcher(q, func(id string) (Sink, error) {
 		if id == "slow" {
-			return slow, true
+			return slow, nil
 		}
-		return fast, true
+		return fast, nil
 	}, time.Hour)
 
 	d.Drain()
@@ -81,7 +81,7 @@ func TestDeliveriesToOneSinkStaySerial(t *testing.T) {
 		batch[i] = Queued{ID: int64(i + 1), SinkID: "relay", Event: events.Event{ID: "e"}}
 	}
 	q := &fakeQueue{pending: batch}
-	d := NewDispatcher(q, func(string) (Sink, bool) { return sink, true }, time.Hour)
+	d := NewDispatcher(q, func(string) (Sink, error) { return sink, nil }, time.Hour)
 
 	d.Drain()
 
@@ -111,11 +111,11 @@ func TestEveryDeliveryInAParallelBatchIsRecorded(t *testing.T) {
 	}
 	q := &fakeQueue{pending: batch}
 
-	d := NewDispatcher(q, func(id string) (Sink, bool) {
+	d := NewDispatcher(q, func(id string) (Sink, error) {
 		if id == "bad" {
-			return failing, true
+			return failing, nil
 		}
-		return ok, true
+		return ok, nil
 	}, time.Hour)
 
 	d.Drain()
@@ -144,11 +144,11 @@ func TestAPanickingSinkDoesNotKillTheDrain(t *testing.T) {
 		{ID: 1, SinkID: "boom", Event: events.Event{ID: "e1"}},
 		{ID: 2, SinkID: "ok", Event: events.Event{ID: "e2"}},
 	}}
-	d := NewDispatcher(q, func(id string) (Sink, bool) {
+	d := NewDispatcher(q, func(id string) (Sink, error) {
 		if id == "boom" {
-			return boom, true
+			return boom, nil
 		}
-		return ok, true
+		return ok, nil
 	}, time.Hour)
 
 	d.Drain()

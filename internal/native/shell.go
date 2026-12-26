@@ -67,6 +67,7 @@ func (u *ui) shortcuts(gtx C, class widthClass) {
 		key.Filter{Required: key.ModShortcut, Name: "B"},
 		key.Filter{Required: key.ModShortcut, Name: ","},
 		key.Filter{Required: key.ModShortcut, Name: "I"},
+		key.Filter{Required: key.ModShortcut, Name: "L"},
 		key.Filter{Required: key.ModShortcut | key.ModShift, Name: "A"},
 		key.Filter{Name: key.NameEscape},
 	}
@@ -84,6 +85,11 @@ func (u *ui) shortcuts(gtx C, class widthClass) {
 			continue
 		}
 		gtx.Execute(op.InvalidateCmd{})
+		u.th.Use(gtx.Now)
+		if e.Name == "L" && u.team.now.Joined {
+			u.lockNow()
+			return
+		}
 		// Anonymous Mode is switched from anywhere, a dialog open or not,
 		// as App.svelte reads Ctrl+Shift+A before anything else.
 		if e.Name == "A" && e.Modifiers.Contain(key.ModShortcut|key.ModShift) {
@@ -91,6 +97,14 @@ func (u *ui) shortcuts(gtx C, class widthClass) {
 			continue
 		}
 		switch {
+		case u.sure.open:
+			if e.Name == key.NameEscape {
+				u.sureGivenUp()
+			}
+		case u.team.door.open:
+			if e.Name == key.NameEscape {
+				u.team.door.open = false
+			}
 		case u.instead.reason != "":
 			if e.Name == key.NameEscape {
 				u.instead.reason = ""
@@ -346,8 +360,18 @@ func (u *ui) announce(gtx C, text string, state kit.State) {
 func (u *ui) layout(gtx C) D {
 	defer u.th.Root(gtx).Pop()
 	u.takeMessages(gtx)
+	u.teamRead()
+	u.watchIdle(gtx)
+	if u.team.covered() || u.shut {
+		dims := u.doorPage(gtx)
+		u.th.Toasts(&u.toasts).Layout(gtx)
+		return dims
+	}
+	u.docsArrived(u.m.takeDocs())
+	u.filesArrived(gtx, u.m.takeFiles())
 	u.trapsArrived(gtx, u.m.takeTraps())
 	u.eventsArrived(gtx, u.m.takeEvents())
+	u.journalFollowed(gtx)
 	if tabs[u.tab.Selected].id != tabHistory {
 		// Read again the next time it is opened: an operation since has
 		// added to it.
@@ -371,6 +395,7 @@ func (u *ui) layout(gtx C) D {
 	dims := layout.Flex{Axis: layout.Vertical}.Layout(gtx,
 		layout.Rigid(func(gtx C) D { return u.header(gtx, f, class) }),
 		layout.Rigid(u.updateBannerView),
+		layout.Rigid(u.teamBanner),
 		layout.Flexed(1, func(gtx C) D { return u.body(gtx, f, view) }),
 		layout.Rigid(u.debugView),
 		layout.Rigid(func(gtx C) D { return u.statusBar(gtx, f) }),
@@ -407,6 +432,8 @@ func (u *ui) layout(gtx C) D {
 	u.editorOverlays(gtx)
 	u.welcomeDialog(gtx)
 	u.insteadDialog(gtx)
+	u.sureOverlay(gtx)
+	u.doorDialog(gtx)
 	said := gtx
 	if p := u.m.assist; p.open && !p.over {
 		// Beside the assistant: its question is written in that corner.
@@ -419,6 +446,8 @@ func (u *ui) layout(gtx C) D {
 
 // update reads what the last frame's input asked for.
 func (u *ui) update(gtx C, f frame, class widthClass) {
+	u.teamUpdate(gtx)
+	u.updateSure(gtx)
 	u.updateInstead(gtx)
 	u.updateWelcome(gtx)
 	if f.started {

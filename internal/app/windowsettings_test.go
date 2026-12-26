@@ -34,12 +34,12 @@ func TestTheWindowReadsTheWebviewsDefaults(t *testing.T) {
 	}
 	// A document holding exactly the defaults reads as the documents with
 	// nothing in them.
-	full := &App{configDir: t.TempDir()}
+	full := &App{dataDir: t.TempDir()}
 	raw, _ := json.Marshal(doc)
 	if err := full.StateSave("settings", string(raw)); err != nil {
 		t.Fatal(err)
 	}
-	empty := &App{configDir: t.TempDir()}
+	empty := &App{dataDir: t.TempDir()}
 	if got, want := empty.generalSettings(), full.generalSettings(); got != want {
 		t.Errorf("General with nothing written:\n %+v\nwith settingsStore's defaults written:\n %+v", got, want)
 	}
@@ -58,7 +58,7 @@ func TestTheWindowReadsTheWebviewsDefaults(t *testing.T) {
 // Each field is read where the webview writes it, and one of the wrong type is
 // the default while the others are kept.
 func TestTheGeneralSectionIsReadFieldByField(t *testing.T) {
-	a := &App{configDir: t.TempDir()}
+	a := &App{dataDir: t.TempDir()}
 	doc := `{"port":1161,"trapPort":"x","timeout":9,"retries":3,"skipSetConfirm":true,
 		"polling":{"retentionDays":0,"autoResume":true},"traps":"broken",
 		"monitor":{"systemNotifications":true,"alertSound":true},"updates":{"autoCheck":false},
@@ -68,7 +68,7 @@ func TestTheGeneralSectionIsReadFieldByField(t *testing.T) {
 	}
 	want := GeneralSettings{
 		Port: 1161, TrapPort: 162, Timeout: 9, Retries: 3, SkipSetConfirm: true,
-		RetentionDays: 0, AutoResume: true, TrapNotifications: true, MonitorNotifications: true,
+		RetentionDays: 0, TrapNotifications: true, MonitorNotifications: true,
 		Theme: "light", Locale: "de",
 	}
 	if got := (&Lifecycle{a: a}).GeneralSettings(); got != want {
@@ -80,19 +80,20 @@ func TestTheGeneralSectionIsReadFieldByField(t *testing.T) {
 // the sealed credentials, the profiles, the other fields of the objects it
 // writes into. An object that was something else becomes one.
 func TestSavingTheGeneralSectionKeepsTheRest(t *testing.T) {
-	a := &App{configDir: t.TempDir()}
+	a := &App{dataDir: t.TempDir()}
 	doc := `{"community":"enc:AAAA","credentialProfiles":[{"id":"p1","name":"core"}],
 		"traps":{"maxCount":500,"acceptDefaultUser":false},"monitor":"broken","snmpVersion":"v3"}`
 	if err := a.StateSave("settings", doc); err != nil {
 		t.Fatal(err)
 	}
 	l := &Lifecycle{a: a}
-	g := l.GeneralSettings()
+	was := l.GeneralSettings()
+	g := was
 	g.Port, g.TrapPort, g.Timeout, g.Retries = 1161, 1162, 2, 0
-	g.SkipSetConfirm, g.RetentionDays, g.AutoResume = true, 7, true
-	g.PersistTraps, g.TrapNotifications, g.MonitorNotifications, g.AutoCheckUpdates = true, false, true, false
+	g.SkipSetConfirm, g.RetentionDays = true, 7
+	g.TrapNotifications, g.MonitorNotifications, g.AutoCheckUpdates = false, true, false
 	g.Theme, g.Locale = "dark", "zh"
-	if err := l.SaveGeneralSettings(g); err != nil {
+	if err := l.SaveGeneralSettings(was, g); err != nil {
 		t.Fatal(err)
 	}
 	if got := l.GeneralSettings(); got != g {
@@ -111,8 +112,8 @@ func TestSavingTheGeneralSectionKeepsTheRest(t *testing.T) {
 		"credentialProfiles": []any{map[string]any{"id": "p1", "name": "core"}},
 		"snmpVersion":        "v3",
 		"port":               1161.0, "trapPort": 1162.0, "timeout": 2.0, "retries": 0.0, "skipSetConfirm": true,
-		"polling": map[string]any{"retentionDays": 7.0, "autoResume": true},
-		"traps":   map[string]any{"maxCount": 500.0, "acceptDefaultUser": false, "persist": true, "nativeNotifications": false},
+		"polling": map[string]any{"retentionDays": 7.0},
+		"traps":   map[string]any{"maxCount": 500.0, "acceptDefaultUser": false, "nativeNotifications": false},
 		"monitor": map[string]any{"systemNotifications": true},
 		"updates": map[string]any{"autoCheck": false},
 		"theme":   "dark", "locale": "zh",
@@ -124,7 +125,7 @@ func TestSavingTheGeneralSectionKeepsTheRest(t *testing.T) {
 
 // What the dialog would not let through is not written.
 func TestSavingRefusesWhatIsOutOfBounds(t *testing.T) {
-	a := &App{configDir: t.TempDir()}
+	a := &App{dataDir: t.TempDir()}
 	l := &Lifecycle{a: a}
 	for _, bad := range []func(*GeneralSettings){
 		func(g *GeneralSettings) { g.Port = 0 },
@@ -135,9 +136,10 @@ func TestSavingRefusesWhatIsOutOfBounds(t *testing.T) {
 		func(g *GeneralSettings) { g.Theme = "sepia" },
 		func(g *GeneralSettings) { g.Locale = "it" },
 	} {
-		g := l.GeneralSettings()
+		was := l.GeneralSettings()
+		g := was
 		bad(&g)
-		if err := l.SaveGeneralSettings(g); err == nil {
+		if err := l.SaveGeneralSettings(was, g); err == nil {
 			t.Errorf("%+v was saved", g)
 		}
 	}
@@ -145,17 +147,42 @@ func TestSavingRefusesWhatIsOutOfBounds(t *testing.T) {
 		t.Errorf("something was written: %q", docs["settings"])
 	}
 	// No language is the system's, and is saved.
-	g := l.GeneralSettings()
+	was := l.GeneralSettings()
+	was.Locale = "fr"
+	g := was
 	g.Locale = ""
-	if err := l.SaveGeneralSettings(g); err != nil {
+	if err := l.SaveGeneralSettings(was, g); err != nil {
 		t.Error(err)
+	}
+	if docs, _ := a.StateLoad(); docs["settings"] != `{"locale":""}` {
+		t.Errorf("written: %q", docs["settings"])
+	}
+}
+
+// Two people have the dialog open: each writes what they changed, and not what the
+// other had changed meanwhile back to what they were shown.
+func TestSavingTheGeneralSectionLeavesWhatOthersChanged(t *testing.T) {
+	l := &Lifecycle{a: &App{dataDir: t.TempDir()}}
+	shown := l.GeneralSettings()
+	theirs, mine := shown, shown
+	theirs.Timeout, theirs.Theme = 20, "dark"
+	mine.Retries, mine.Theme = 4, "light"
+	for _, is := range []GeneralSettings{theirs, mine} {
+		if err := l.SaveGeneralSettings(shown, is); err != nil {
+			t.Fatal(err)
+		}
+	}
+	want := shown
+	want.Timeout, want.Retries, want.Theme = 20, 4, "light"
+	if got := l.GeneralSettings(); got != want {
+		t.Errorf("read back\n %+v\nwant\n %+v", got, want)
 	}
 }
 
 // The Monitor form's two switches write their field of "monitor" and keep
 // the other, and the window reads the three notification settings back.
 func TestTheNotificationSwitchesAreWrittenAlone(t *testing.T) {
-	a := &App{configDir: t.TempDir()}
+	a := &App{dataDir: t.TempDir()}
 	if err := a.StateSave("settings", `{"community":"enc:AAAA","traps":{"nativeNotifications":false},"monitor":{"alertSound":true}}`); err != nil {
 		t.Fatal(err)
 	}

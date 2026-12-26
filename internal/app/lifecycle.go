@@ -6,14 +6,17 @@ import (
 	"fmt"
 	"io/fs"
 	"log"
-	"os"
 	"path/filepath"
-	"strings"
 
+	"SnmpLens/internal/engine"
+	"SnmpLens/internal/library"
 	"SnmpLens/internal/windowpref"
+	"SnmpLens/pkg/database"
+	"SnmpLens/pkg/datadir"
 	"SnmpLens/pkg/dirlock"
 	"SnmpLens/pkg/mib"
 	"SnmpLens/pkg/portmap"
+	"SnmpLens/pkg/secrets"
 	"SnmpLens/pkg/service"
 	"SnmpLens/pkg/snmp"
 	"SnmpLens/pkg/storage"
@@ -27,6 +30,8 @@ type Options struct {
 	MIBs fs.FS
 	// Presets holds presets/, the example presets written out on first run.
 	Presets fs.FS
+	// DataDir is where everything is kept, the account's own when empty.
+	DataDir string
 	// TrayPNG and TrayICO are the tray artwork: Windows needs an .ico, the
 	// other desktops want a .png.
 	TrayPNG, TrayICO []byte
@@ -38,6 +43,14 @@ type Options struct {
 	// WebviewReady says whether this computer has what the webview window is
 	// drawn by. nil says it does.
 	WebviewReady func() bool
+	// Database makes this a server several people share, with no window (internal/server),
+	// and is where it keeps everything; Secrets are its identifiers. Both are open, and
+	// left so.
+	Database *database.DB
+	Secrets  secrets.Store
+	// Programs says which programs a notification may run, any when it has no rule. A
+	// server given none runs nothing.
+	Programs engine.Programs
 	// Instead is why the native window opens where the webview's was to.
 	Instead windowpref.Instead
 	// Started, when given, runs once the application has started and before
@@ -60,22 +73,43 @@ type Options struct {
 func New(opts Options) (*App, *Lifecycle) {
 	// The background-mode preferences have to be read before the window
 	// exists, so they live in a small JSON file rather than localStorage.
-	cfgDir := ""
-	if dir, err := os.UserConfigDir(); err == nil {
-		cfgDir = filepath.Join(dir, "SnmpLens")
+	dir := opts.DataDir
+	if dir == "" {
+		var err error
+		if dir, err = datadir.Default(); err != nil {
+			log.Printf("WARNING: no configuration directory: %v", err)
+		}
 	}
-	svcCfg, err := service.Load(cfgDir)
-	if err != nil {
-		log.Printf("WARNING: could not read %s, using defaults: %v", service.Path(cfgDir), err)
+	svcCfg, serves := service.Defaults(), opts.Database != nil
+	if !serves {
+		var err error
+		if svcCfg, err = service.Load(dir); err != nil {
+			log.Printf("WARNING: could not read %s, using defaults: %v", service.Path(dir), err)
+		}
 	}
 
 	a := NewApp(opts.MIBs, opts.Presets)
-	a.configDir = cfgDir
+	a.dataDir = dir
 	a.serviceCfg = svcCfg
 	a.trayIcons = trayIcons{png: opts.TrayPNG, ico: opts.TrayICO}
+	a.programs, a.db, a.secrets = opts.Programs, opts.Database, opts.Secrets
 	a.window.running, a.window.webview = windowpref.Window(opts.Window), opts.Webview
 	a.window.ready, a.window.instead = opts.WebviewReady, opts.Instead
 	a.window.handOver = opts.HandOver && opts.Webview
+	switch {
+	case serves:
+		a.serves, a.shared = true, &served{tabled: &tabled{db: opts.Database}}
+		if a.programs.Check == nil {
+			a.programs.Check = func(string) error { return errors.New("this server runs no program") }
+		}
+	case a.window.running == windowpref.Native && CanJoin:
+		// The classic window works on this computer's own documents, always.
+		if at, ok := loadConnection(dir); ok {
+			a.team = newTeamWindow(a, at)
+			a.shared = teamDocs{a.team}
+			a.teamFiles = newTeamFiles(serverDir(dir, at.ID), serverFiles{a.team}, func(kinds []library.Kind) { a.emit(teamFilesEvent, kinds) })
+		}
+	}
 	return a, &Lifecycle{a: a, started: opts.Started}
 }
 
@@ -157,7 +191,10 @@ func (l *Lifecycle) SetMibSources(p MibSourcePrefs) error { return l.a.keepMibSo
 // LoadMibs loads the MIBs the person switched on, from the folders they added
 // (the interface's snmplens_paths document): what the webview's mibStore loads,
 // for a window drawn in Go, which has no mibStore.
-func (l *Lifecycle) LoadMibs() mib.MibLoadResponse { return l.a.loadKeptMibs() }
+func (l *Lifecycle) LoadMibs() mib.MibLoadResponse {
+	l.a.awaitCopy()
+	return l.a.loadKeptMibs()
+}
 
 // RebuildMibs is the MIB editor's reload for a window drawn in Go, after a
 // save or a restore: the MIBs LoadMibs loads, rebuilt as MibEditorReload
@@ -228,9 +265,12 @@ func (l *Lifecycle) SetSnmpVersion(v string) error {
 // holds it, with the webview's defaults.
 func (l *Lifecycle) GeneralSettings() GeneralSettings { return l.a.generalSettings() }
 
-// SaveGeneralSettings writes the General section into the settings document
-// with every other field kept, and refuses what is out of its limits.
-func (l *Lifecycle) SaveGeneralSettings(g GeneralSettings) error { return l.a.saveGeneralSettings(g) }
+// SaveGeneralSettings writes what was changed of the General section, was being what
+// it was shown with, and keeps every other field. It refuses what is out of its
+// limits.
+func (l *Lifecycle) SaveGeneralSettings(was, is GeneralSettings) error {
+	return l.a.saveGeneralSettings(was, is)
+}
 
 // Targets is the targets, their groups and the credential profiles they may
 // be given, as the settings document holds them.
@@ -249,13 +289,6 @@ func (l *Lifecycle) CheckTarget(ctx context.Context, address string) TargetCheck
 	return l.a.checkTarget(ctx, address)
 }
 
-// DetectTargets asks addresses what they are, each told as its fate is known:
-// with the identifiers profile names ("" for the defaults), or with every one
-// the person keeps when it is nil.
-func (l *Lifecycle) DetectTargets(ctx context.Context, addresses []string, profile *string, found func(FoundTarget)) error {
-	return l.a.detectTargets(ctx, addresses, profile, found)
-}
-
 // BindPreset binds a preset to a target with the target's identifiers, as
 // pollingStore.bindPreset does.
 func (l *Lifecycle) BindPreset(file, target string) (storage.Session, error) {
@@ -264,25 +297,6 @@ func (l *Lifecycle) BindPreset(file, target string) (storage.Session, error) {
 		return storage.Session{}, err
 	}
 	return l.a.PresetBind(file, target, version, conn)
-}
-
-// SnmpIdentifiers is the SNMP section of the settings, opened: the default
-// identifiers, the credential profiles and which targets each is given. An
-// error when the stored credentials cannot be opened, and the window then
-// edits none of them: saving blanks would overwrite what is sealed.
-func (l *Lifecycle) SnmpIdentifiers() (SnmpIdentifiers, error) { return l.a.snmpIdentifiers() }
-
-// SaveSnmpIdentifiers writes them sealed, every profile held to CheckProfile,
-// and has the sessions and the trap listener follow them.
-func (l *Lifecycle) SaveSnmpIdentifiers(ids SnmpIdentifiers) (SnmpSaved, error) {
-	return l.a.saveSnmpIdentifiers(ids)
-}
-
-// TestRequestWith is the request testing target is sent as with identifiers
-// not saved yet, given opened: over the defaults' transport, or the
-// target's own when ownTransport.
-func (l *Lifecycle) TestRequestWith(target, version, community string, v3 V3Block, ownTransport bool) snmp.TestRequest {
-	return l.a.testRequestWith(target, version, community, v3, ownTransport)
 }
 
 // StartPolling starts what the Monitor tab's form asks for, as the webview's
@@ -295,8 +309,9 @@ func (l *Lifecycle) UsesOwnIdentifiers(addresses []string) bool {
 	return l.a.usesOwnIdentifiers(addresses)
 }
 
-// RecentHistory is the newest n entries of the query history, from the
-// supervision this window drives: nothing when there is none.
+// RecentHistory lists the newest n entries of the query history, all of them when n
+// is negative, from the supervision this window drives: nothing when there is none.
+// A long one comes without its results, which HistoryEntry reads.
 func (l *Lifecycle) RecentHistory(n int) ([]map[string]any, error) {
 	if l.a.host == nil {
 		return nil, nil
@@ -304,32 +319,18 @@ func (l *Lifecycle) RecentHistory(n int) ([]map[string]any, error) {
 	return l.a.host.RecentHistory(n)
 }
 
+// HistoryEntry is one entry, whole.
+func (l *Lifecycle) HistoryEntry(id string) (map[string]any, error) {
+	if l.a.host == nil {
+		return nil, nil
+	}
+	return l.a.host.HistoryEntry(id)
+}
+
 // TrapListenerRunning says whether the supervision this window drives is
 // listening for notifications, which the header shows.
 func (l *Lifecycle) TrapListenerRunning() bool {
 	return l.a.host != nil && l.a.host.TrapListenerRunning()
-}
-
-// ListenForTraps starts the trap listener of the supervision this window
-// drives, as the Traps tab's button does: on the settings' port, hearing the
-// SNMPv3 users they accept (trapUsers), opened. Identifiers that cannot be
-// opened refuse it, rather than starting a listener deaf to every v3 device.
-func (l *Lifecycle) ListenForTraps() (snmp.TrapListenerInfo, error) {
-	ids, err := l.a.snmpIdentifiers()
-	if err != nil {
-		return snmp.TrapListenerInfo{}, err
-	}
-	return l.a.StartTrapListener(snmp.TrapListenerRequest{Port: l.a.windowSettings().TrapPort, Users: trapUsers(ids)})
-}
-
-// Discover scans a network with the identifiers chosen, each profile by its ID
-// and "" for the default ones, and says which each device answered to.
-func (l *Lifecycle) Discover(cidr string, profiles []string, timeout int) ([]snmp.DiscoveryResult, error) {
-	creds, port, err := l.a.discoverCredentials(cidr, profiles, timeout)
-	if err != nil {
-		return nil, err
-	}
-	return l.a.snmpClient.DiscoverWith(strings.TrimSpace(cidr), creds, port, timeout), nil
 }
 
 // MapPorts maps a switch's ports, with the ARP caches of the gateways named,
@@ -359,17 +360,11 @@ const windowLock = windowpref.LockName
 // the other: so both claim this. The lock is the operating system's (pkg/dirlock),
 // released when the process ends however it ends.
 func (l *Lifecycle) Claim() (release func(), err error) {
-	release, err = dirlock.LockFile(filepath.Join(l.a.localDataDir(), windowLock))
+	release, err = dirlock.LockFile(filepath.Join(l.a.dataDir, windowLock))
 	if errors.Is(err, dirlock.ErrInUse) {
 		return nil, ErrOtherWindow
 	}
 	return release, err
-}
-
-// TargetOverrides is what a target's overrides form shows, its credentials
-// opened; refused when they cannot be.
-func (l *Lifecycle) TargetOverrides(address string) (TargetOverrides, error) {
-	return l.a.targetOverrides(address)
 }
 
 // AddSimulatedTarget makes a simulated device a target, as the webview's
@@ -405,18 +400,6 @@ func (l *Lifecycle) TargetSimulatedNetwork(name string) ([]string, error) {
 // simulator model, as the webview's recordRequest asks it.
 func (l *Lifecycle) RecordSimulatedDevice(target, name, description, vendor, category string) (SimulatorModelImportResult, error) {
 	return l.a.recordSimulatedDevice(target, name, description, vendor, category)
-}
-
-// SetTargetOverride replaces a target's overrides, its credentials sealed
-// before anything is written.
-func (l *Lifecycle) SetTargetOverride(address string, o TargetOverride) error {
-	return l.a.setTargetOverride(address, o)
-}
-
-// SaveTargetAsProfile makes a credential profile of what a target
-// authenticates with and gives it the target, with transport as its own.
-func (l *Lifecycle) SaveTargetAsProfile(address string, p CredentialProfile, transport TargetOverride) (SnmpSaved, error) {
-	return l.a.saveTargetAsProfile(address, p, transport)
 }
 
 // WriteRow writes a conceptual row's varbinds in one SET to the one target

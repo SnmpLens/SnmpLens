@@ -89,7 +89,7 @@ func (u *ui) operationsUpdate(gtx C, f frame) {
 		on, src := o.autoGet.Value, u.app
 		go func() {
 			if err := src.SetAutoGet(on); err != nil {
-				u.m.tell(message{text: err.Error()}, kit.StateBad)
+				u.failed(err)
 			}
 		}()
 	}
@@ -97,7 +97,7 @@ func (u *ui) operationsUpdate(gtx C, f frame) {
 		on, src := o.autoFill.Value, u.app
 		go func() {
 			if err := src.SetAutoFillSet(on); err != nil {
-				u.m.tell(message{text: err.Error()}, kit.StateBad)
+				u.failed(err)
 			}
 		}()
 	}
@@ -182,7 +182,7 @@ func (u *ui) canRun(f frame) bool {
 	}
 	switch k {
 	case opSet:
-		return canWrite(o.node)
+		return u.maySet(o.node)
 	case opGetBulk:
 		return f.head.version != "v1" && o.bulkFields()
 	}

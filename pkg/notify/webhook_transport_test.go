@@ -5,10 +5,13 @@ import (
 	"crypto/x509"
 	"encoding/json"
 	"io"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync"
 	"testing"
+	"time"
 
 	"SnmpLens/pkg/events"
 )
@@ -306,5 +309,48 @@ func TestIsLoopback(t *testing.T) {
 		if got := isLoopback(in); got != want {
 			t.Errorf("isLoopback(%q) = %v, want %v", in, got, want)
 		}
+	}
+}
+
+// A delivery keeps no connection open behind it: its client is its own, so nothing would
+// ever use one again, and a storm of alerts would hold hundreds at both ends.
+func TestADeliveryKeepsNoConnection(t *testing.T) {
+	var mu sync.Mutex
+	open := map[net.Conn]bool{}
+	came := 0
+	srv := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_, _ = io.Copy(io.Discard, r.Body)
+		_, _ = w.Write([]byte("ok"))
+	}))
+	srv.Config.ConnState = func(c net.Conn, s http.ConnState) {
+		mu.Lock()
+		defer mu.Unlock()
+		switch s {
+		case http.StateNew:
+			came++
+			open[c] = true
+		case http.StateClosed:
+			delete(open, c)
+		}
+	}
+	srv.Start()
+	defer srv.Close()
+
+	const sent = 20
+	for range sent {
+		if err := (WebhookSink{Config: WebhookConfig{URL: srv.URL}}).Send(hookEvent(), "subject", "body"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	left := func() int {
+		mu.Lock()
+		defer mu.Unlock()
+		return len(open)
+	}
+	for end := time.Now().Add(5 * time.Second); left() > 0 && time.Now().Before(end); {
+		time.Sleep(10 * time.Millisecond)
+	}
+	if n := left(); n > 0 || came != sent {
+		t.Errorf("%d deliveries, %d connections, %d of them still open", sent, came, n)
 	}
 }

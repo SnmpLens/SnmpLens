@@ -34,6 +34,10 @@ const (
 // ErrUnsupported is returned where there is no service to install.
 var ErrUnsupported = errors.New("the system service is available on Windows and on Linux with systemd; elsewhere, run SnmpLens --headless under the platform's service manager")
 
+// ErrServerByHand is returned where the server for several people is not installed as a
+// service.
+var ErrServerByHand = errors.New("SnmpLens installs its server on Linux with systemd; elsewhere, run SnmpLens server under the platform's service manager")
+
 // ErrCancelled means the user declined the administrator prompt.
 var ErrCancelled = errors.New("the administrator prompt was declined")
 
@@ -164,4 +168,19 @@ func ReadStatus(dir string) (Status, bool) {
 		return Status{}, false
 	}
 	return s, true
+}
+
+// Sealing is another key for the server's service, for systemd to keep.
+type Sealing struct {
+	Key []byte
+	// Name is what systemd gives it as, Before the name of the one it gave until then, and
+	// Names those of all that it may give the server.
+	Name, Before string
+	Names        []string
+	// Variable gives a server its key whatever systemd has.
+	Variable string
+	// Left are files of the server's directory that are of no use once it has the key.
+	Left []string
+	// Answers says whether the server is well.
+	Answers func() error
 }

@@ -356,9 +356,9 @@ func (u *ui) networkSaid(s *screenSaid, whole bool) {
 			s.say("of the last %d echoes, %d answered", n, answered)
 		}
 	case netTraceroute:
-		about(strings.TrimSpace(p.traceTarget.Text()))
+		about(strings.TrimSpace(p.trace.target.Text()))
 		if whole {
-			for _, h := range p.hops {
+			for _, h := range p.trace.hops {
 				s.say("  hop %d: %s", h.Hop, cmpOr(h.IP, "no answer"))
 			}
 		}

@@ -1,6 +1,8 @@
 package engine
 
 import (
+	"errors"
+	"fmt"
 	"slices"
 	"strings"
 	"testing"
@@ -38,6 +40,67 @@ func dashboard(t *testing.T, eng *Engine) (storage.Session, Board) {
 	return s, b
 }
 
+// saveBoard writes a dashboard as a window that saves it again and again does, each
+// time from the one it wrote before.
+func saveBoard(eng *Engine, id string, b *Board) (storage.Session, error) {
+	s, err := eng.MonitorSetBoard(id, *b)
+	if err == nil {
+		b.Rev = s.Preset.Rev
+	}
+	return s, err
+}
+
+// Two windows save one dashboard: the second is told, and what the first wrote stays
+// until somebody who has seen it writes over it.
+func TestADashboardSavedMeanwhileIsNotLost(t *testing.T) {
+	eng := newTestApp(t)
+	was, b := dashboard(t, eng)
+	theirs, mine := b, b
+	theirs.Name, theirs.By, mine.Name, mine.By = "Theirs", "bob", "Mine", "alice"
+	sess, err := eng.MonitorSetBoard(was.ID, theirs)
+	if err != nil || sess.Preset.Rev != 1 || sess.Preset.By != "bob" {
+		t.Fatalf("saved first: %+v, %v", sess.Preset, err)
+	}
+	if _, err := eng.MonitorSetBoard(was.ID, mine); !errors.Is(err, ErrOvertaken) {
+		t.Errorf("saved over what was never seen: %v", err)
+	}
+	if sess, _ = eng.findSession(was.ID); sess.Name != "Theirs" {
+		t.Errorf("theirs is lost: %+v", sess)
+	}
+	mine.Rev = sess.Preset.Rev
+	if sess, err = eng.MonitorSetBoard(was.ID, mine); err != nil || sess.Name != "Mine" || sess.Preset.Rev != 2 || sess.Preset.By != "alice" {
+		t.Errorf("saved once theirs was seen: %+v, %v", sess, err)
+	}
+
+	// Many at once, from the same one: one of them is written.
+	done := make(chan error)
+	for i := range 8 {
+		b := mine
+		b.Name, b.Rev = fmt.Sprint("at once ", i), sess.Preset.Rev
+		go func() {
+			_, err := eng.MonitorSetBoard(was.ID, b)
+			done <- err
+		}()
+	}
+	written := 0
+	for range 8 {
+		if err := <-done; err == nil {
+			written++
+		} else if !errors.Is(err, ErrOvertaken) {
+			t.Error(err)
+		}
+	}
+	if written != 1 {
+		t.Errorf("%d of 8 saved at once were written", written)
+	}
+	if err := eng.MonitorDeleteSession(was.ID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := eng.MonitorSetBoard(was.ID, mine); !errors.Is(err, ErrGone) {
+		t.Errorf("saved once deleted: %v", err)
+	}
+}
+
 // How a widget is drawn is written into the session: its history, its readings
 // and its credentials stay, and only the drawing and the bands move.
 func TestAWidgetIsSetWithoutARebind(t *testing.T) {
@@ -47,7 +110,7 @@ func TestAWidgetIsSetWithoutARebind(t *testing.T) {
 
 	b.Widgets = []preset.Widget{{Kind: preset.KindChart, Title: "Processor", OIDs: []string{load, key},
 		Threshold: &preset.Threshold{Max: number(95), WarnMax: number(70), ForSeconds: 60}, View: &preset.View{Style: preset.StyleBars, PeriodSec: 86400}}}
-	sess, err := eng.MonitorSetBoard(was.ID, b)
+	sess, err := saveBoard(eng, was.ID, &b)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -64,7 +127,7 @@ func TestAWidgetIsSetWithoutARebind(t *testing.T) {
 
 	// A band taken off is taken off the session as well.
 	b.Widgets[0].Threshold = nil
-	if sess, err = eng.MonitorSetBoard(was.ID, b); err != nil || len(sess.Thresholds) != 0 {
+	if sess, err = saveBoard(eng, was.ID, &b); err != nil || len(sess.Thresholds) != 0 {
 		t.Errorf("a band taken off stays: %+v, %v", sess.Thresholds, err)
 	}
 
@@ -79,7 +142,7 @@ func TestAWidgetIsSetWithoutARebind(t *testing.T) {
 		"nothing":                 {nil, "1 problem"},
 	} {
 		b.Widgets = c.widgets
-		if _, err := eng.MonitorSetBoard(was.ID, b); err == nil || !strings.Contains(err.Error(), c.says) {
+		if _, err := saveBoard(eng, was.ID, &b); err == nil || !strings.Contains(err.Error(), c.says) {
 			t.Errorf("%s: %v", name, err)
 		}
 	}
@@ -88,7 +151,7 @@ func TestAWidgetIsSetWithoutARebind(t *testing.T) {
 	}
 
 	b.Widgets = []preset.Widget{{Kind: preset.KindText, Title: "Notes", Text: "Nothing to read"}}
-	if _, err := eng.MonitorSetBoard(was.ID, b); err == nil {
+	if _, err := saveBoard(eng, was.ID, &b); err == nil {
 		t.Error("a session was left with nothing to poll")
 	}
 
@@ -117,7 +180,7 @@ func TestADashboardPollsWhatItsWidgetsShow(t *testing.T) {
 
 	b.Name, b.IntervalMs = "Uptime alone", 30000
 	b.Widgets, b.Calcs = alone(uptime), append(b.Calcs, calc.Value{Key: "calc:0000000000", Formula: uptime + " / 100"})
-	sess, err := eng.MonitorSetBoard(was.ID, b)
+	sess, err := saveBoard(eng, was.ID, &b)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -160,7 +223,7 @@ func TestATableIsSetByItsRowsAndColumns(t *testing.T) {
 		w.Columns = slices.Clone(w.Columns)
 		change(&w)
 		b.Widgets = []preset.Widget{w}
-		return eng.MonitorSetBoard(id, b)
+		return saveBoard(eng, id, &b)
 	}
 	load := d.Preset.Widgets[0].Columns[1]
 	sess, err := set(func(w *preset.Widget) {
@@ -217,7 +280,7 @@ func TestAnIncidentEndsWithItsReading(t *testing.T) {
 	}
 	widgets := b.Widgets
 	b.Widgets = alone("1.3.6.1.2.1.1.3.0")
-	if _, err := eng.MonitorSetBoard(was.ID, b); err != nil {
+	if _, err := saveBoard(eng, was.ID, &b); err != nil {
 		t.Fatal(err)
 	}
 	if e := last(); e.Kind != events.KindThresholdUnwatched || e.State != events.StateResolved || e.CorrID != opened.CorrID {
@@ -225,7 +288,7 @@ func TestAnIncidentEndsWithItsReading(t *testing.T) {
 	}
 
 	b.Widgets = widgets
-	sess, err := eng.MonitorSetBoard(was.ID, b)
+	sess, err := saveBoard(eng, was.ID, &b)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -250,7 +313,7 @@ func TestASessionIsAPartOfADashboard(t *testing.T) {
 	for i := range b.Widgets {
 		b.Widgets[i].Part = i + 3
 	}
-	sess, err := eng.MonitorSetBoard(was.ID, b)
+	sess, err := saveBoard(eng, was.ID, &b)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -258,7 +321,7 @@ func TestASessionIsAPartOfADashboard(t *testing.T) {
 		t.Errorf("written: %+v", sess.Preset)
 	}
 	b.Shared = ""
-	if sess, err = eng.MonitorSetBoard(was.ID, b); err != nil || sess.Preset.Board != "" {
+	if sess, err = saveBoard(eng, was.ID, &b); err != nil || sess.Preset.Board != "" {
 		t.Errorf("taken away: %+v, %v", sess.Preset, err)
 	}
 }

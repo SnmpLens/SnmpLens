@@ -16,6 +16,7 @@ import (
 	"gioui.org/unit"
 	"gioui.org/widget"
 
+	"SnmpLens/internal/accounts"
 	"SnmpLens/internal/native/icon"
 	"SnmpLens/internal/native/kit"
 	"SnmpLens/pkg/topology"
@@ -609,7 +610,7 @@ func (u *ui) linkDetails(l topology.Link) []layout.Widget {
 			th.Button(&t.goTo, kit.Tertiary, tr.T("native.map.centre")).WithIcon("target").Smaller().Layout,
 			th.Button(&t.alone, kit.Tertiary, tr.T("native.map.isolate")).WithIcon("eye").Smaller().Layout,
 		}
-		if watchable {
+		if watchable && u.may(accounts.Operator) {
 			parts = append(parts, th.Button(&t.watch, kit.Tertiary, tr.T("native.traffic.watch")).WithIcon("activity").Smaller().Layout)
 		}
 		return kit.Flow(gtx, 8, append(parts, u.askChip()...)...)
@@ -664,7 +665,7 @@ func (u *ui) linkDetails(l topology.Link) []layout.Widget {
 				hint = strconv.FormatFloat(r.speed[i]/1e6, 'f', -1, 64)
 			}
 			return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
-				layout.Rigid(th.Field(&t.speeds[i], hint).Wide(110).Layout),
+				layout.Rigid(th.Field(&t.speeds[i], hint).Wide(110).Fixed(!u.may(accounts.Operator)).Layout),
 				layout.Rigid(layout.Spacer{Width: 8}.Layout),
 				layout.Rigid(th.Label(12, c.Muted, "Mbit/s").Layout))
 		})

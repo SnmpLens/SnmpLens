@@ -23,7 +23,7 @@ func TestTheWindowRunsItsOwnSupervisionWithoutAService(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	a := &App{secrets: sec, configDir: dir}
+	a := &App{secrets: sec, dataDir: dir}
 	a.startLink()
 	eng := a.localEngine()
 	if eng == nil || eng.Storage() == nil {
@@ -86,7 +86,7 @@ func TestTheServicesHistoryComesBack(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	a := &App{secrets: sec, configDir: local}
+	a := &App{secrets: sec, dataDir: local}
 	if err := a.takeBack(exportDir); err != nil {
 		t.Fatal(err)
 	}

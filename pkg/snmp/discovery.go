@@ -47,9 +47,11 @@ type DiscoveryCredential struct {
 	V3                     V3Params
 }
 
-// Discover scans a CIDR range for SNMP-responsive devices.
-func (c *Client) Discover(cidr, community, version string, port, timeoutSec int, v3 V3Params) []DiscoveryResult {
-	return c.DiscoverWith(cidr, []DiscoveryCredential{{Community: community, Version: version, V3: v3}}, port, timeoutSec)
+// Scanned is how far a scan has got, and the address it has just done with.
+type Scanned struct {
+	Current int    `json:"current"`
+	Total   int    `json:"total"`
+	IP      string `json:"ip"`
 }
 
 // scanSockets bounds the requests a scan has out at once, under macOS's 256
@@ -65,17 +67,25 @@ const scanSockets = 128
 // passphrase, while a community travels in clear, so a device that knows a
 // user is never shown one. And a phase is sent at once because a wrong
 // community is met with silence: tried in turn, each would cost its timeout.
-func (c *Client) DiscoverWith(cidr string, creds []DiscoveryCredential, port, timeoutSec int) []DiscoveryResult {
+//
+// progress is told of each address done with, from several goroutines. An
+// address ctx ended the scan before is in no result.
+func (c *Client) DiscoverWith(ctx context.Context, cidr string, creds []DiscoveryCredential, port, timeoutSec int, progress func(Scanned)) []DiscoveryResult {
 	ips, err := expandCIDR(cidr)
 	if err != nil {
 		return []DiscoveryResult{{IP: cidr, Error: err.Error()}}
 	}
 	var done atomic.Int64
 	results := make([]DiscoveryResult, len(ips))
-	c.tryEach(context.Background(), ips, creds, port, timeoutSec, func(i int, r DiscoveryResult) {
+	c.tryEach(ctx, ips, creds, port, timeoutSec, func(i int, r DiscoveryResult) {
 		results[i] = r
-		c.discoveryProgress(int(done.Add(1)), len(ips), ips[i])
+		if n := int(done.Add(1)); progress != nil {
+			progress(Scanned{n, len(ips), ips[i]})
+		}
 	})
+	if ctx.Err() != nil {
+		results = slices.DeleteFunc(results, func(r DiscoveryResult) bool { return r.IP == "" })
+	}
 	sort.Slice(results, func(i, j int) bool {
 		return compareIPs(results[i].IP, results[j].IP)
 	})
@@ -262,13 +272,6 @@ func (c *Client) attempt(ctx context.Context, ip string, cr DiscoveryCredential,
 	result.SysObjectID = text(sysObjectID)
 	result.Vendor = enterprise.Vendor(result.SysObjectID)
 	return result
-}
-
-// discoveryProgress tells a window how far a scan has got. A client with no
-// emitter — a test, a headless run — scans without saying so, as handleTrap
-// receives without emitting.
-func (c *Client) discoveryProgress(current, total int, ip string) {
-	c.emit("discoveryProgress", map[string]interface{}{"current": current, "total": total, "ip": ip})
 }
 
 // MaxDiscoveryHosts caps a scan.

@@ -26,7 +26,7 @@ func TestADashboardShowsItsDevicesEvents(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	a := &App{secrets: sec, configDir: dir}
+	a := &App{secrets: sec, dataDir: dir}
 	a.startLink()
 	defer a.stopLink()
 	l := &Lifecycle{a: a}

@@ -5,13 +5,13 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"io/fs"
 	"os"
 	"path/filepath"
 	"slices"
 	"strings"
 
 	"SnmpLens/internal/agent"
+	"SnmpLens/internal/library"
 	"SnmpLens/pkg/mib"
 	"SnmpLens/pkg/preset"
 )
@@ -38,7 +38,7 @@ func (r *AgentReader) MibFile(ctx context.Context, file string) (MibText, error)
 	// The editor's text is filed under a name, never a path: the MIB folder's
 	// file, or one not saved yet.
 	if _, err := MibFileName(name); err == nil {
-		draft, err := os.ReadFile(filepath.Join(r.dir, mibDraftDirName, name+".draft"))
+		draft, err := os.ReadFile(filepath.Join(r.a.filesDir(), mibDraftDirName, name+".draft"))
 		if err == nil && len(draft) > 0 {
 			return MibText{File: name, Text: lines(string(draft)), Unsaved: true}, nil
 		}
@@ -125,26 +125,11 @@ func (l *Lifecycle) AddPreset(p preset.Preset) (string, error) {
 		if n > 1 {
 			name = fmt.Sprintf("%s-%d.json", stem, n)
 		}
-		path, err := l.a.resolvePresetPath(name)
-		if err != nil {
-			return "", err
-		}
-		f, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
-		if errors.Is(err, fs.ErrExist) && n < 1000 {
+		err := l.a.file(library.Presets, &filed{name: name, body: append(body, '\n')})
+		if errors.Is(err, library.ErrThere) && n < 1000 {
 			continue
 		}
-		if err != nil {
-			return "", err
-		}
-		_, err = f.Write(append(body, '\n'))
-		if cerr := f.Close(); err == nil {
-			err = cerr
-		}
-		if err != nil {
-			os.Remove(path)
-			return "", err
-		}
-		return name, nil
+		return name, err
 	}
 }
 

@@ -171,6 +171,8 @@ func (u *ui) backupsDialogView(gtx C) {
 					return u.hint(tr.T("common.loading"))(gtx)
 				case len(d.copies) == 0 && d.deleted:
 					return u.hint(tr.T("mibEditor.fileActions.deletedEmpty"))(gtx)
+				case len(d.copies) == 0 && u.team.now.Joined:
+					return u.hint(tr.T("native.files.versionsNone"))(gtx)
 				case len(d.copies) == 0:
 					return u.hint(tr.T("mibEditor.fileActions.backupsEmpty"))(gtx)
 				}
@@ -182,6 +184,9 @@ func (u *ui) backupsDialogView(gtx C) {
 							what = append(what, layout.Rigid(th.Code(13, c.Text, cp.Name).Bold().Layout))
 						}
 						meta := backupSize(cp.Size)
+						if cp.By != "" {
+							meta += " · " + u.person(cp.By)
+						}
 						what = append(what,
 							layout.Rigid(th.Label(13, c.Text, u.backupWhen(cp.SavedAt)).Layout),
 							layout.Rigid(func(gtx C) D {
@@ -199,7 +204,9 @@ func (u *ui) backupsDialogView(gtx C) {
 							row = append(row, layout.Rigid(th.Button(&d.compare[i], kit.Secondary, tr.T("mibEditor.fileActions.compare")).WithIcon("layers").Smaller().Layout),
 								layout.Rigid(layout.Spacer{Width: 8}.Layout))
 						}
-						row = append(row, layout.Rigid(th.Button(&d.restore[i], kit.Primary, tr.T("mibEditor.fileActions.restore")).WithIcon("history").Smaller().Layout))
+						if u.mibsBarred() == "" {
+							row = append(row, layout.Rigid(th.Button(&d.restore[i], kit.Primary, tr.T("mibEditor.fileActions.restore")).WithIcon("history").Smaller().Layout))
+						}
 						return layout.Flex{Alignment: layout.Middle}.Layout(gtx, row...)
 					})
 				})

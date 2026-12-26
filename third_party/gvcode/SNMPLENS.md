@@ -14,6 +14,13 @@ turning it off. It now reads `bracketWindow` runes either side of the caret in o
 finding within them what it found before. `TestNearestMatchingBracketsAtTheEndOfALargeText` holds both halves —
 by what it finds, nothing past the window, and not by a clock, which the race detector stretches past any bound.
 
+**What is typed goes where the caret is** (`internal/buffer/piecetable.go`, `tryAppendToLastPiece`). The piece list
+remembers where the piece looked up last begins. A letter typed after another makes their piece longer, and what was
+remembered of the text after it was kept, so the next lookup there was off by what had been typed: "one two" typed in
+front of `IF-MIB` was written `oneI two F-MIB` as soon as a frame had looked past the caret, which each one does. It is
+forgotten now, as it is after any other edit. `TestATableAgreesWithAPlainText` holds the table to a slice of runes over
+random edits and lookups.
+
 **What undo and redo have to do is reported** (`CanUndo` and `CanRedo` on the piece table and the text view): the
 toolbar greys its buttons by them, as the webview's does by CodeMirror's history. `TestCanUndoAndRedo` holds it.
 

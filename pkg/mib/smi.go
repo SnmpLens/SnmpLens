@@ -148,33 +148,41 @@ type smiMacro struct {
 	Pos  srcPos
 }
 
-// lineIndex turns byte offsets into lines and character columns.
+// lineIndex turns byte offsets into lines and character columns, the column counted on from
+// the last one asked for when it is further on the same line: a file may be one line, and what
+// asks goes through it in order.
 type lineIndex struct {
 	text   string
 	starts []int
+	last   int // the offset last asked for, at a column of its line
+	column int
 }
 
-func newLineIndex(text string) lineIndex {
+func newLineIndex(text string) *lineIndex {
 	starts := []int{0}
 	for i := 0; i < len(text); i++ {
 		if text[i] == '\n' {
 			starts = append(starts, i+1)
 		}
 	}
-	return lineIndex{text: text, starts: starts}
+	return &lineIndex{text: text, starts: starts, column: 1}
 }
 
-func (x lineIndex) at(offset int) srcPos {
+func (x *lineIndex) at(offset int) srcPos {
 	offset = min(max(offset, 0), len(x.text))
 	line := sort.Search(len(x.starts), func(i int) bool { return x.starts[i] > offset })
-	start := x.starts[line-1]
-	return srcPos{Line: line, Column: 1 + utf8.RuneCountInString(x.text[start:offset])}
+	from, column := x.starts[line-1], 1
+	if x.last >= from && x.last <= offset {
+		from, column = x.last, x.column
+	}
+	x.last, x.column = offset, column+utf8.RuneCountInString(x.text[from:offset])
+	return srcPos{Line: line, Column: x.column}
 }
 
 // smiReader reads tokens back from the text they were parsed from.
 type smiReader struct {
 	text  string
-	lines lineIndex
+	lines *lineIndex
 }
 
 func (r *smiReader) span(t syntax.SyntaxToken) (int, int, bool) {

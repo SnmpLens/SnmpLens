@@ -247,8 +247,11 @@ func (u *ui) serviceSection(gtx C) D {
 	}
 	st := v.status
 	gap := layout.Rigid(layout.Spacer{Height: 24}.Layout)
+	// On a server, what supervises is the server: what is set here is what this
+	// window does.
+	joined := u.team.now.Joined
 	var blocks []layout.FlexChild
-	if v.link != nil && v.link.Supported {
+	if v.link != nil && v.link.Supported && !joined {
 		blocks = append(blocks, layout.Rigid(u.systemServiceBlock), gap)
 	}
 	blocks = append(blocks,
@@ -265,6 +268,14 @@ func (u *ui) serviceSection(gtx C) D {
 			return u.block(gtx, tr.T("service.loginTitle"), tr.T("service.loginHint"), u.loginRows()...)
 		}),
 		gap,
+	)
+	if joined {
+		return layout.Flex{Axis: layout.Vertical}.Layout(gtx, append(blocks, layout.Rigid(func(gtx C) D {
+			return u.block(gtx, tr.T("service.stateTitle"), "",
+				u.stateLine(tr.T("service.stateTray"), st.TrayAvailable))
+		}))...)
+	}
+	blocks = append(blocks,
 		layout.Rigid(func(gtx C) D {
 			return u.block(gtx, tr.T("service.unattendedTitle"), tr.T("service.unattendedHint"),
 				th.Checkbox(&v.resume, tr.T("service.autoResume")).Off(v.saving).Layout,

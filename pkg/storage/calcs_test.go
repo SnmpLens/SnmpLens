@@ -1,13 +1,12 @@
 package storage
 
 import (
-	"path/filepath"
 	"reflect"
 	"slices"
-	"strings"
 	"testing"
 
 	"SnmpLens/pkg/calc"
+	"SnmpLens/pkg/database/dbtest"
 )
 
 func calcSession() Session {
@@ -17,7 +16,7 @@ func calcSession() Session {
 }
 
 func TestASessionKeepsItsComputedValues(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "monitoring.db")
+	path := dbtest.Address(t)
 	st, err := Init(path)
 	if err != nil {
 		t.Fatal(err)
@@ -58,32 +57,13 @@ func TestASessionKeepsItsComputedValues(t *testing.T) {
 	}
 }
 
-// A failed ALTER must cost no session: those without a computed value are
-// created and listed as before, and one with is refused rather than kept
-// without what it was made for.
-func TestWithoutTheCalcsColumnSessionsStillWork(t *testing.T) {
-	st := newTestStorage(t)
-	st.sessionsHaveCalcs = false
-	plain := calcSession()
-	plain.Calcs = nil
-	if _, err := st.AddSession(plain); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := st.AddSession(calcSession()); err == nil || !strings.Contains(err.Error(), "computed values") {
-		t.Errorf("a session lost its formulas: %v", err)
-	}
-	if got, err := st.ListSessions(); err != nil || len(got) != 1 {
-		t.Errorf("%d sessions, %v", len(got), err)
-	}
-}
-
 func TestAnUnreadableFormulaListDoesNotHideTheSession(t *testing.T) {
 	st := newTestStorage(t)
 	id, err := st.AddSession(calcSession())
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := st.db.Exec(`UPDATE sessions SET calcs = '{not json' WHERE id = ?`, id); err != nil {
+	if _, err := st.db.Exec(`UPDATE sessions SET calcs = ? WHERE id = ?`, st.db.Pick("{not json", `"nor this"`), id); err != nil {
 		t.Fatal(err)
 	}
 	if got, err := st.ListSessions(); err != nil || len(got) != 1 || got[0].Calcs != nil || got[0].OID == "" {

@@ -1,7 +1,6 @@
 package storage
 
 import (
-	"path/filepath"
 	"runtime"
 	"testing"
 	"time"
@@ -29,7 +28,7 @@ func seedEvents(t *testing.T, st *Storage, category, kind string, n int, withPay
 	if n <= 0 {
 		return
 	}
-	// One statement generating the n rows inside SQLite, rather than n
+	// One statement generating the n rows inside the database, rather than n
 	// statements: under -race every call into the transpiled SQLite costs
 	// enough that seeding past the retention caps took most of this
 	// package's test time.
@@ -41,14 +40,14 @@ func seedEvents(t *testing.T, st *Storage, category, kind string, n int, withPay
 	if _, err := st.db.Exec(`WITH RECURSIVE n(i) AS (SELECT 0 UNION ALL SELECT i + 1 FROM n WHERE i + 1 < ?)
 		INSERT INTO events
 			(id, ts, category, kind, severity, state, title_key, params, summary, payload_size, acked)
-		SELECT printf('%s-%06d', ?, i), ?, ?, ?, 3, 'oneshot', 'k', '{}', 's', ?, 0 FROM n`,
-		n, category, now, category, kind, size); err != nil {
+		SELECT ? || '-' || i, ?, ?, ?, 3, 'oneshot', 'k', '{}', 's', ?, 0 FROM n`,
+		n, category+now, now, category, kind, size); err != nil {
 		t.Fatal(err)
 	}
 	if withPayload {
 		if _, err := st.db.Exec(`WITH RECURSIVE n(i) AS (SELECT 0 UNION ALL SELECT i + 1 FROM n WHERE i + 1 < ?)
-			INSERT INTO event_payloads (event_id, body) SELECT printf('%s-%06d', ?, i), 'payload' FROM n`,
-			n, category); err != nil {
+			INSERT INTO event_payloads (event_id, body) SELECT ? || '-' || i, 'payload' FROM n`,
+			n, category+now); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -68,9 +67,8 @@ func countIn(t *testing.T, st *Storage, query string, args ...any) int {
 // else. Whatever the query shape, that must hold.
 func TestTrimEventsKeepsTheNewestPerCategory(t *testing.T) {
 	st := newTestStorage(t)
-
-	trapCap := eventRetention[events.CategoryTrap]
-	sysCap := eventRetention[events.CategorySystem]
+	st.limits = ownLimits
+	trapCap := st.limits.events[events.CategoryTrap]
 
 	seedEvents(t, st, events.CategoryTrap, events.KindTrapReceived, trapCap+500, false)
 	seedEvents(t, st, events.CategorySystem, events.KindSystemSinkDeadLetter, 200, false)
@@ -96,14 +94,14 @@ func TestTrimEventsKeepsTheNewestPerCategory(t *testing.T) {
 	if sys != 200 {
 		t.Errorf("%d system events kept of 200; a trap storm evicted them", sys)
 	}
-	_ = sysCap
 }
 
 // Trimming twice must be a no-op the second time.
 func TestTrimEventsIsIdempotent(t *testing.T) {
 	st := newTestStorage(t)
+	st.limits = ownLimits
 	seedEvents(t, st, events.CategoryTrap, events.KindTrapReceived,
-		eventRetention[events.CategoryTrap]+300, false)
+		st.limits.events[events.CategoryTrap]+300, false)
 
 	st.TrimEvents()
 	first := countIn(t, st, `SELECT COUNT(*) FROM events`)
@@ -131,10 +129,11 @@ func TestTrimEventsSparesAnUnderfullCategory(t *testing.T) {
 // not depend on a connection-scoped pragma.
 func TestTrimEventsReapsOrphanedPayloads(t *testing.T) {
 	st := newTestStorage(t)
+	st.limits = ownLimits
 
 	// More payload-bearing events than the payload cap, and more than the
 	// category cap, so both sweeps have work.
-	seedEvents(t, st, events.CategoryTrap, events.KindTrapReceived, maxEventPayloads+400, true)
+	seedEvents(t, st, events.CategoryTrap, events.KindTrapReceived, st.limits.payloads+400, true)
 
 	st.TrimEvents()
 
@@ -146,8 +145,8 @@ func TestTrimEventsReapsOrphanedPayloads(t *testing.T) {
 	}
 
 	payloads := countIn(t, st, `SELECT COUNT(*) FROM event_payloads`)
-	if payloads > maxEventPayloads {
-		t.Errorf("%d payloads kept, over the cap of %d", payloads, maxEventPayloads)
+	if payloads > st.limits.payloads {
+		t.Errorf("%d payloads kept, over the cap of %d", payloads, st.limits.payloads)
 	}
 	if payloads == 0 {
 		t.Error("every payload was reaped; the newest should have been kept")
@@ -167,12 +166,12 @@ func TestTrimEventsAtCapIsNotPathological(t *testing.T) {
 		// still run under -race, which is where they matter.
 		t.Skip("elapsed time is meaningless under -race")
 	}
-	st := newTestStorage(t)
+	st := inAFile(t) // elsewhere nobody waits for it
 
 	for _, c := range []string{
 		events.CategoryTrap, events.CategoryThreshold, events.CategoryReachability,
 	} {
-		seedEvents(t, st, c, events.KindTrapReceived, eventRetention[c]+300, false)
+		seedEvents(t, st, c, events.KindTrapReceived, st.limits.events[c]+300, false)
 	}
 
 	// First trim brings every category to its cap.
@@ -204,11 +203,7 @@ func TestTrimEventsAtCapIsNotPathological(t *testing.T) {
 // with "close of closed channel" — taking the process down at the one moment
 // there is nothing left to report it.
 func TestCloseIsIdempotent(t *testing.T) {
-	dir := t.TempDir()
-	st, err := Init(filepath.Join(dir, "monitoring.db"))
-	if err != nil {
-		t.Fatal(err)
-	}
+	st := newTestStorage(t)
 
 	if err := st.Close(); err != nil {
 		t.Fatalf("first close: %v", err)
@@ -220,11 +215,7 @@ func TestCloseIsIdempotent(t *testing.T) {
 
 // And Close must not leave the flush goroutine writing into a closed database.
 func TestCloseJoinsTheFlushGoroutine(t *testing.T) {
-	dir := t.TempDir()
-	st, err := Init(filepath.Join(dir, "monitoring.db"))
-	if err != nil {
-		t.Fatal(err)
-	}
+	st := newTestStorage(t)
 
 	before := runtime.NumGoroutine()
 	if err := st.Close(); err != nil {
@@ -258,6 +249,8 @@ func TestAFailedFlushKeepsTheDataPoints(t *testing.T) {
 	st := newTestStorage(t)
 	sid := aSession(t, st)
 
+	readings := st.db.Pick("data_points", "points")
+
 	points := make([]DataPoint, 40)
 	for i := range points {
 		points[i] = DataPoint{
@@ -268,7 +261,7 @@ func TestAFailedFlushKeepsTheDataPoints(t *testing.T) {
 	st.QueueDataPoints(points)
 
 	// Make the write fail in a way the retry can recover from.
-	if _, err := st.db.Exec(`ALTER TABLE data_points RENAME TO data_points_hidden`); err != nil {
+	if _, err := st.db.Exec(`ALTER TABLE ` + readings + ` RENAME TO hidden`); err != nil {
 		t.Fatal(err)
 	}
 	st.flushBatch()
@@ -281,7 +274,7 @@ func TestAFailedFlushKeepsTheDataPoints(t *testing.T) {
 	}
 
 	// Restore the table; the next flush must land them.
-	if _, err := st.db.Exec(`ALTER TABLE data_points_hidden RENAME TO data_points`); err != nil {
+	if _, err := st.db.Exec(`ALTER TABLE hidden RENAME TO ` + readings); err != nil {
 		t.Fatal(err)
 	}
 	st.flushBatch()
@@ -321,17 +314,18 @@ func TestAWriteIsAllOrNothing(t *testing.T) {
 // A database that stays unwritable must not grow the buffer without bound.
 func TestTheBufferIsCapped(t *testing.T) {
 	st := newTestStorage(t)
+	sid, readings := aSession(t, st), st.db.Pick("data_points", "points")
 
-	if _, err := st.db.Exec(`ALTER TABLE data_points RENAME TO data_points_hidden`); err != nil {
+	if _, err := st.db.Exec(`ALTER TABLE ` + readings + ` RENAME TO hidden`); err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() {
-		st.db.Exec(`ALTER TABLE data_points_hidden RENAME TO data_points`)
+		st.db.Exec(`ALTER TABLE hidden RENAME TO ` + readings)
 	})
 
 	chunk := make([]DataPoint, 20_000)
 	for i := range chunk {
-		chunk[i] = DataPoint{SessionID: "sid", Target: "t", Timestamp: "2026-01-01T00:00:00Z"}
+		chunk[i] = DataPoint{SessionID: sid, Target: "t", Timestamp: "2026-01-01T00:00:00Z"}
 	}
 	for i := 0; i < 8; i++ {
 		st.QueueDataPoints(chunk)

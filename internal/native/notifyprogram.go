@@ -66,7 +66,7 @@ func (u *ui) updateProgramSink(gtx C, e *sinkEditor) {
 	go func() {
 		path, err := dialogs.OpenFile(app.FileDialog{Title: title, Filters: []app.FileFilter{anyFilter}})
 		if err != nil {
-			u.m.tell(message{text: err.Error()}, kit.StateBad)
+			u.failed(err)
 			return
 		}
 		if path != "" {
@@ -87,7 +87,7 @@ func (u *ui) testProgram(cfg notify.SinkConfig, which string) {
 	go func() {
 		run, err := src.TestProgram(cfg)
 		if err != nil {
-			run.Error = err.Error()
+			run.Error = u.reason(err)
 		}
 		if run.Error != "" {
 			u.m.tell(message{key: "notify.testFailed", args: []any{"error", run.Error}}, kit.StateBad)

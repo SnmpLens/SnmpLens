@@ -193,3 +193,17 @@ func TestValidTargetBoundsLength(t *testing.T) {
 		t.Error("a 299-character name was accepted")
 	}
 }
+
+func TestNearest(t *testing.T) {
+	for listen, want := range map[string]string{
+		":7161": "localhost:7161", "0.0.0.0:7161": "localhost:7161", "[::]:7161": "localhost:7161",
+		"127.0.0.1:80": "127.0.0.1:80", "[fd00::5]:80": "[fd00::5]:80", "server.example:80": "server.example:80",
+	} {
+		if got, err := Nearest(listen); got != want || err != nil {
+			t.Errorf("%s: %s, %v", listen, got, err)
+		}
+	}
+	if got, err := Nearest("7161"); err == nil {
+		t.Errorf("a port alone: %s", got)
+	}
+}

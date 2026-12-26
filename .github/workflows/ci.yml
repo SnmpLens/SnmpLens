@@ -187,7 +187,9 @@ jobs:
           go vet -tags nowebview .
           go build -tags nowebview -o "$RUNNER_TEMP/snmplens-nowebview" .
           others=$(go list $TAGS ./... | grep -v '/pkg/mib$')
-          go test $TAGS -race -count=1 $others & rest=$!
+          # Go's ten minutes are for a package: internal/server takes over five
+          # on the fastest of the three, beside the others, and a Mac is slower.
+          go test $TAGS -race -count=1 -timeout 20m $others & rest=$!
           go test $TAGS -race -count=1 -run '^Test[A-H]' ./pkg/mib & first=$!
           go test $TAGS -race -count=1 -skip '^Test[A-H]' ./pkg/mib & second=$!
           # The editor's copy of gvcode is a module of its own, which ./...
@@ -315,13 +317,13 @@ jobs:
       # module is built and opened in Chrome: the bench made, every tab opened,
       # nothing panicking; and the database and the engine run their own tests
       # under the browser's runtime, on SQLite's WebAssembly build, since that
-      # driver (pkg/storage/sqlite_js.go) is code no desktop test reaches.
+      # driver (pkg/database/sqlite_js.go) is code no desktop test reaches.
       - name: The browser build works
         run: |
           pkgs=$(GOOS=js GOARCH=wasm go list -deps . | grep '^SnmpLens')
           GOOS=js GOARCH=wasm go vet $pkgs
           node tools/nativedemo.mjs --out "$RUNNER_TEMP/site/native-demo" --check
-          for pkg in pkg/storage internal/engine; do
+          for pkg in pkg/database pkg/storage internal/engine; do
             GOOS=js GOARCH=wasm go test -c -o "$RUNNER_TEMP/$(basename $pkg).test.wasm" ./$pkg
             (cd $pkg && node "$GITHUB_WORKSPACE/tools/nativedemo/gotest.mjs" "$RUNNER_TEMP/$(basename $pkg).test.wasm" -test.count=1)
           done
@@ -394,7 +396,20 @@ jobs:
           go install honnef.co/go/tools/cmd/staticcheck@v0.8.2
           staticcheck -tags webkit2_41 ./...
           staticcheck -tags nowebview .
+          staticcheck -tags serveronly .
           GOOS=js GOARCH=wasm staticcheck $(GOOS=js GOARCH=wasm go list -deps . | grep '^SnmpLens')
+
+      # The server for a team with no window (main_server.go), which nothing else
+      # compiles: for both architectures the release carries, and without C, which is
+      # what lets it run where neither GTK nor a graphics driver is installed.
+      - name: The server alone builds
+        env:
+          CGO_ENABLED: 0
+        run: |
+          go vet -tags serveronly .
+          for arch in amd64 arm64; do
+            GOARCH=$arch go build -tags serveronly -o "$RUNNER_TEMP/snmplens-server-$arch" .
+          done
 
       - name: go.mod is tidy
         # A stale go.mod/go.sum means the dependency set CI resolves is not the
@@ -412,6 +427,231 @@ jobs:
             ${{ steps.gopaths.outputs.build }}
             ${{ steps.gopaths.outputs.mod }}
           key: ${{ steps.gocache.outputs.cache-primary-key }}
+
+  # The server for a team (design/server.md) on PostgreSQL. The jobs above run
+  # the very same tests on SQLite, the one database of a SnmpLens that has a
+  # window: a statement one of the two takes, the other may refuse, and what one
+  # serialises, the other runs side by side. The oldest version a server accepts
+  # and the newest there is, each at its latest patch: these images hold no
+  # secret and publish nothing, so they are named by version and not by digest.
+  postgresql:
+    name: Server on PostgreSQL ${{ matrix.version }}
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        version: ['14', '18']
+    services:
+      database:
+        image: postgres:${{ matrix.version }}-alpine
+        env:
+          POSTGRES_USER: snmplens
+          # In no name of what the tests make, which look for it where it must not be.
+          POSTGRES_PASSWORD: of-no-other-thing
+        ports: ['127.0.0.1:5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U snmplens"
+          --health-interval 2s
+          --health-timeout 5s
+          --health-retries 30
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Setup Go
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          cache: false
+
+      # This job's own Go caches; the build job says why. The two versions run
+      # the same tests, so they share one.
+      - name: Locate the Go caches
+        id: gopaths
+        shell: bash
+        run: |
+          echo "build=$(go env GOCACHE)" >> "$GITHUB_OUTPUT"
+          echo "mod=$(go env GOMODCACHE)" >> "$GITHUB_OUTPUT"
+
+      - name: Restore the Go caches
+        id: gocache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ${{ steps.gopaths.outputs.build }}
+            ${{ steps.gopaths.outputs.mod }}
+          key: go-${{ runner.os }}-${{ github.job }}-${{ hashFiles('go.sum') }}-${{ github.sha }}
+          restore-keys: |
+            go-${{ runner.os }}-${{ github.job }}-${{ hashFiles('go.sum') }}-
+            go-${{ runner.os }}-${{ github.job }}-
+
+      # Every package whose tests ask for a database of their own, found by that
+      # and not listed: the one that comes to have some is run here with nothing
+      # to write. None of them needs GTK or a graphics driver.
+      - name: Test
+        env:
+          SNMPLENS_TEST_POSTGRES: postgres://snmplens:of-no-other-thing@127.0.0.1:5432/snmplens?sslmode=disable
+        run: |
+          asks='{{if eq . "SnmpLens/pkg/database/dbtest"}}{{$.ImportPath}}{{"\n"}}{{end}}'
+          packages=$(go list -f "{{range .TestImports}}$asks{{end}}{{range .XTestImports}}$asks{{end}}" ./internal/... ./pkg/... | sort -u)
+          echo "$packages"
+          grep -qx SnmpLens/pkg/database <<< "$packages"
+          go test -race -count=1 $packages
+
+      - name: Save the Go caches
+        if: always() && github.event_name != 'pull_request' && matrix.version == '18'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ${{ steps.gopaths.outputs.build }}
+            ${{ steps.gopaths.outputs.mod }}
+          key: ${{ steps.gocache.outputs.cache-primary-key }}
+
+  # Coming in by the directory of a company (design/server.md), on two that run:
+  # a Samba domain controller, which is an Active Directory, and an OpenLDAP.
+  # The other jobs run the very same tests on one made in memory, which answers
+  # as its author read that the real ones do.
+  directories:
+    name: Server on real directories
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Setup Go
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          cache: false
+
+      # This job's own Go caches; the build job says why.
+      - name: Locate the Go caches
+        id: gopaths
+        shell: bash
+        run: |
+          echo "build=$(go env GOCACHE)" >> "$GITHUB_OUTPUT"
+          echo "mod=$(go env GOMODCACHE)" >> "$GITHUB_OUTPUT"
+
+      - name: Restore the Go caches
+        id: gocache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ${{ steps.gopaths.outputs.build }}
+            ${{ steps.gopaths.outputs.mod }}
+          key: go-${{ runner.os }}-${{ github.job }}-${{ hashFiles('go.sum') }}-${{ github.sha }}
+          restore-keys: |
+            go-${{ runner.os }}-${{ github.job }}-${{ hashFiles('go.sum') }}-
+            go-${{ runner.os }}-${{ github.job }}-
+
+      - name: Start them
+        run: pkg/directory/directorytest/run.sh start "$RUNNER_TEMP/directories"
+
+      # Every package whose tests ask for a directory, found by that; of the others
+      # than its own, the tests that say Directory in their name.
+      - name: Test
+        env:
+          SNMPLENS_TEST_DIRECTORIES: ${{ runner.temp }}/directories
+        run: |
+          asks='{{if eq . "SnmpLens/pkg/directory/directorytest"}}{{$.ImportPath}}{{"\n"}}{{end}}'
+          packages=$(go list -f "{{range .TestImports}}$asks{{end}}{{range .XTestImports}}$asks{{end}}" ./internal/... ./pkg/... | sort -u)
+          echo "$packages"
+          grep -qx SnmpLens/pkg/directory <<< "$packages"
+          go test -race -count=1 ./pkg/directory
+          go test -race -count=1 -run Directory $(grep -vx SnmpLens/pkg/directory <<< "$packages")
+
+      - name: Save the Go caches
+        if: always() && github.event_name != 'pull_request'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ${{ steps.gopaths.outputs.build }}
+            ${{ steps.gopaths.outputs.mod }}
+          key: ${{ steps.gocache.outputs.cache-primary-key }}
+
+  # Signing in by one's browser (design/server.md, "OpenID Connect"), at a provider
+  # that runs: a Keycloak. The other jobs run the very same tests on one made in
+  # memory, which answers as this one was read to.
+  provider:
+    name: Server on a real provider
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Setup Go
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          cache: false
+
+      # This job's own Go caches; the build job says why.
+      - name: Locate the Go caches
+        id: gopaths
+        shell: bash
+        run: |
+          echo "build=$(go env GOCACHE)" >> "$GITHUB_OUTPUT"
+          echo "mod=$(go env GOMODCACHE)" >> "$GITHUB_OUTPUT"
+
+      - name: Restore the Go caches
+        id: gocache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ${{ steps.gopaths.outputs.build }}
+            ${{ steps.gopaths.outputs.mod }}
+          key: go-${{ runner.os }}-${{ github.job }}-${{ hashFiles('go.sum') }}-${{ github.sha }}
+          restore-keys: |
+            go-${{ runner.os }}-${{ github.job }}-${{ hashFiles('go.sum') }}-
+            go-${{ runner.os }}-${{ github.job }}-
+
+      - name: Start it
+        run: pkg/openid/openidtest/run.sh start "$RUNNER_TEMP/provider"
+
+      # Every package whose tests ask for a provider, found by that; of the others
+      # than its own, the tests that say Provider or Browser in their name.
+      - name: Test
+        env:
+          SNMPLENS_TEST_PROVIDER: ${{ runner.temp }}/provider
+        run: |
+          asks='{{if eq . "SnmpLens/pkg/openid/openidtest"}}{{$.ImportPath}}{{"\n"}}{{end}}'
+          packages=$(go list -f "{{range .TestImports}}$asks{{end}}{{range .XTestImports}}$asks{{end}}" ./internal/... ./pkg/... | sort -u)
+          echo "$packages"
+          grep -qx SnmpLens/pkg/openid <<< "$packages"
+          go test -race -count=1 ./pkg/openid
+          go test -race -count=1 -run 'Provider|Browser' $(grep -vx SnmpLens/pkg/openid <<< "$packages")
+
+      - name: Save the Go caches
+        if: always() && github.event_name != 'pull_request'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ${{ steps.gopaths.outputs.build }}
+            ${{ steps.gopaths.outputs.mod }}
+          key: ${{ steps.gocache.outputs.cache-primary-key }}
+
+  # The server's container, as the head of build/docker/compose.yaml says to use
+  # it: built, started beside its database until Docker finds it healthy, backed
+  # up while it runs, stopped, and another one made of the backup. Nothing is
+  # published. And built for the other architecture people have, which has
+  # nothing to run it here.
+  container:
+    name: Server in a container
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Build it, run it, back it up and bring it back
+        run: tools/composecheck.sh
+
+      - name: Build it for arm64
+        run: docker buildx build --platform linux/arm64 -f build/docker/Dockerfile .
 
   # Blocks a pull request that introduces a dependency carrying a known
   # advisory. govulncheck cannot do this: it reports on what is already merged.

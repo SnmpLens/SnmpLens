@@ -200,13 +200,8 @@ func (a *App) runOperation(op Operation, run *OpRun) (Ran, error) {
 		OpGetBulk: func(r snmp.SnmpRequest, w *snmp.Watch) []*snmp.BulkResult {
 			return a.snmpClient.GetBulkWatched(snmp.GetBulkRequest{SnmpRequest: r, NonRepeaters: op.NonRepeaters, MaxRepetitions: op.MaxRepetitions}, w)
 		},
-		// What a device refused is journalled, when the service's settings ask
-		// for it.
 		OpSet: func(r snmp.SnmpRequest, w *snmp.Watch) []*snmp.BulkResult {
-			req := snmp.SetRequest{SnmpRequest: r, Value: op.Value, ValueType: op.ValueType}
-			results := a.snmpClient.SetWatched(req, w)
-			a.auditFailedSets(req, results)
-			return results
+			return a.snmpClient.SetWatched(snmp.SetRequest{SnmpRequest: r, Value: op.Value, ValueType: op.ValueType}, w)
 		},
 	}[op.Kind]
 	if send == nil {
@@ -347,13 +342,8 @@ func varbinds(r *snmp.BulkResult) int {
 	if r == nil || r.Result == nil {
 		return 0
 	}
-	switch v := r.Result.Value.(type) {
-	case []*snmp.Result:
-		return len(v)
-	case []interface{}:
-		return len(v)
-	}
-	return 0
+	vbs, _ := r.Result.Value.([]*snmp.Result)
+	return len(vbs)
 }
 
 var historySeq atomic.Int64

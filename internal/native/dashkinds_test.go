@@ -45,7 +45,7 @@ func boardOf(t *testing.T, ws []preset.Widget, series map[string]map[string][]po
 			}
 		}
 	}
-	s.app.fakeDash.bound = sessions
+	s.app.fakeDash.bound = slices.Clone(sessions)
 	showSessions(s, sessions, running, by)
 	s.u.tab.Selected = indexOf(tabDashboard)
 	s.frame()

@@ -27,15 +27,14 @@ import (
 // notifySettingsSource is what the section asks of the application.
 type notifySettingsSource interface {
 	NotifyListSinks() ([]notify.SinkConfig, error)
-	NotifySaveSink(notify.SinkConfig) (notify.SinkConfig, error)
+	SaveSink(was, is notify.SinkConfig) (notify.SinkConfig, error)
 	NotifyDeleteSink(id string) error
 	NotifyTestSink(notify.SinkConfig) error
 	ProgramRules() engine.ProgramRules
-	SaveProgram(notify.SinkConfig) (notify.SinkConfig, error)
 	TestProgram(notify.SinkConfig) (engine.ProgramRun, error)
 	NotifyClearSinkSecret(id string) error
 	NotifyListRoutes() ([]notify.Route, error)
-	NotifySaveRoute(notify.Route) (notify.Route, error)
+	SaveRoute(was, is notify.Route) (notify.Route, error)
 	NotifyDeleteRoute(id string) error
 	NotifyListDeliveries(state string, limit int) ([]storage.Delivery, error)
 	NotifyRetryDelivery(id int64) error
@@ -133,7 +132,7 @@ func (u *ui) readNotify() {
 		deliveries, derr := src.NotifyListDeliveries(filter, 100)
 		programs := src.ProgramRules()
 		if err = cmpErr(err, rerr, derr); err != nil {
-			u.m.tell(message{text: err.Error()}, kit.StateBad)
+			u.failed(err)
 		}
 		u.m.post(func() {
 			if f.gen == gen {
@@ -152,7 +151,7 @@ func (u *ui) readDeliveries(state string) {
 	go func() {
 		list, err := src.NotifyListDeliveries(state, 100)
 		if err != nil {
-			u.m.tell(message{text: err.Error()}, kit.StateBad)
+			u.failed(err)
 			return
 		}
 		u.m.post(func() {
@@ -176,7 +175,7 @@ func (u *ui) testSink(cfg notify.SinkConfig, which string) {
 	go func() {
 		err := src.NotifyTestSink(cfg)
 		if err != nil {
-			u.m.tell(message{key: "notify.testFailed", args: []any{"error", err.Error()}}, kit.StateBad)
+			u.m.tell(message{key: "notify.testFailed", args: []any{"error", u.reason(err)}}, kit.StateBad)
 		} else {
 			u.m.tell(message{key: "notify.testSent"}, kit.StateGood)
 		}
@@ -216,7 +215,7 @@ func (u *ui) updateNotify(gtx C) {
 	changed := func(do func() error) {
 		go func() {
 			if err := do(); err != nil {
-				u.m.tell(message{text: err.Error()}, kit.StateBad)
+				u.failed(err)
 			}
 			u.m.post(u.readNotify)
 		}()
@@ -273,7 +272,7 @@ func (u *ui) updateNotify(gtx C) {
 			filter := f.filter
 			go func() {
 				if err := src.NotifyRetryDelivery(id); err != nil {
-					u.m.tell(message{text: err.Error()}, kit.StateBad)
+					u.failed(err)
 					return
 				}
 				u.m.tell(message{key: "notify.deliveryRetried"}, kit.StateGood)
@@ -570,9 +569,10 @@ func (u *ui) deliveryRow(d storage.Delivery) layout.Widget {
 	}
 }
 
-// routeEditor is the rule editor's form over the rule being edited.
+// routeEditor is the rule editor's form over the rule being edited: was is what it
+// showed when it was opened, by which what was changed is known.
 type routeEditor struct {
-	base                                         notify.Route
+	base, was                                    notify.Route
 	dlg                                          kit.Dialog
 	list                                         widget.List
 	name, priority, sources, oidPrefix, from, to widget.Editor
@@ -604,6 +604,10 @@ func (u *ui) openRouteEditor(r notify.Route) {
 	e.sinkIDs = slices.Clone(r.SinkIDs)
 	e.enabled.Value, e.stop.Value = r.Enabled, r.Stop
 	e.pace.open(r.Pace, u.writtenOf)
+	e.was = e.route()
+	if pace, wrong := e.pace.pace(u.oidWritten); wrong == nil {
+		e.was.Pace = pace
+	}
 	u.settings.notify.route = e
 }
 
@@ -712,14 +716,14 @@ func (u *ui) updateRouteEditor(gtx C) {
 		e.saving = true
 		src, gen := u.app, f.gen
 		go func() {
-			_, err := src.NotifySaveRoute(r)
+			_, err := src.SaveRoute(e.was, r)
 			u.m.post(func() {
 				if f.gen != gen || f.route != e {
 					return
 				}
 				e.saving = false
 				if err != nil {
-					u.m.tell(message{text: err.Error()}, kit.StateBad)
+					u.failed(err)
 					return
 				}
 				f.route = nil

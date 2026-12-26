@@ -463,27 +463,27 @@ func visibleCSV(lines []line, from, to time.Time, mode, unitLabel string) string
 // outagesOf are the stretches where every target failed, from the first such
 // round to the last before one answered, as outageRanges reads them.
 func outagesOf(ps []point) [][2]time.Time {
-	type count struct{ total, failed int }
-	by := map[time.Time]*count{}
-	var stamps []time.Time
-	for _, p := range ps {
-		c := by[p.at]
-		if c == nil {
-			c = &count{}
-			by[p.at] = c
-			stamps = append(stamps, p.at)
-		}
-		c.total++
-		if p.failed() {
-			c.failed++
-		}
+	type reading struct {
+		at     time.Time
+		failed bool
 	}
-	slices.SortFunc(stamps, time.Time.Compare)
+	rs := make([]reading, len(ps))
+	for i, p := range ps {
+		rs[i] = reading{p.at, p.failed()}
+	}
+	// In order already, but for those of several OIDs. A frame does this for every
+	// chart it draws, so nothing is looked up by time.
+	byTime := func(a, b reading) int { return a.at.Compare(b.at) }
+	if !slices.IsSortedFunc(rs, byTime) {
+		slices.SortFunc(rs, byTime)
+	}
 	var out [][2]time.Time
 	var start, prev time.Time
-	for _, t := range stamps {
-		c := by[t]
-		down := c.total > 0 && c.failed == c.total
+	for i := 0; i < len(rs); {
+		t, down := rs[i].at, true
+		for ; i < len(rs) && rs[i].at.Equal(t); i++ {
+			down = down && rs[i].failed
+		}
 		if down && start.IsZero() {
 			start = t
 		}

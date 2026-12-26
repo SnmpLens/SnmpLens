@@ -32,7 +32,7 @@ func TestTheAgentsProcessOpensTheSealedIdentifiers(t *testing.T) {
 	if err := a.grantAgent([]string{d.Target()}, true); err != nil {
 		t.Fatal(err)
 	}
-	r := NewAgentReader(a.configDir)
+	r := NewAgentReaders(a.dataDir).Now()
 	res, err := r.Get(context.Background(), d.Target(), []string{"1.3.6.1.2.1.1.5.0"})
 	if err != nil || len(res.Results) != 1 {
 		t.Fatalf("reading with a sealed community: %+v, %v", res, err)
@@ -45,11 +45,11 @@ func TestTheAgentsProcessOpensTheSealedIdentifiers(t *testing.T) {
 // Settings that seal nothing need no key, and a question does not make one.
 func TestAQuestionMintsNoKey(t *testing.T) {
 	d := simtest.Start(t, simulator.Device{})
-	a := &App{configDir: t.TempDir()}
+	a := &App{dataDir: t.TempDir()}
 	saveSettings(t, a, map[string]any{"targets": d.Target()})
 	_ = a.allowAgent(true)
 	_ = a.grantAgent([]string{d.Target()}, true)
-	r := NewAgentReader(a.configDir)
+	r := NewAgentReaders(a.dataDir).Now()
 	if _, err := r.Get(context.Background(), d.Target(), []string{"1.3.6.1.2.1.1.5.0"}); err != nil {
 		t.Fatal(err)
 	}
@@ -59,13 +59,13 @@ func TestAQuestionMintsNoKey(t *testing.T) {
 }
 
 func TestADeviceIsNamedByItsAddressOrItsOwnLabel(t *testing.T) {
-	a := &App{configDir: t.TempDir()}
+	a := &App{dataDir: t.TempDir()}
 	saveSettings(t, a, map[string]any{"targets": "10.0.0.1 # core\n10.0.0.2 # edge\n//10.0.0.3 # edge\n10.0.0.4 # secret"})
 	_ = a.allowAgent(true)
 	if err := a.grantAgent([]string{"10.0.0.1", "10.0.0.2", "10.0.0.3", "10.9.9.9"}, true); err != nil {
 		t.Fatal(err)
 	}
-	r := NewAgentReader(a.configDir)
+	r := NewAgentReaders(a.dataDir).Now()
 	// Switched off in the list is out of the Operations tab, not of the grant.
 	if devices, err := r.Devices(); err != nil || len(devices) != 3 {
 		t.Fatalf("the devices: %+v, %v", devices, err)
@@ -85,26 +85,26 @@ func TestADeviceIsNamedByItsAddressOrItsOwnLabel(t *testing.T) {
 
 // A grant goes with its target.
 func TestAGrantLeavesWithItsTarget(t *testing.T) {
-	a := &App{configDir: t.TempDir()}
+	a := &App{dataDir: t.TempDir()}
 	saveSettings(t, a, map[string]any{"targets": "10.0.0.1\n10.0.0.2"})
 	if err := a.grantAgent([]string{"10.0.0.1", "10.0.0.2"}, true); err != nil {
 		t.Fatal(err)
 	}
 	saveSettings(t, a, map[string]any{"targets": "10.0.0.2"})
 	saveSettings(t, a, map[string]any{"targets": "10.0.0.1\n10.0.0.2\n10.0.0.5"})
-	if acc, _ := agent.Load(a.configDir); !slices.Equal(acc.Targets, []string{"10.0.0.2"}) {
+	if acc, _ := agent.Load(a.dataDir); !slices.Equal(acc.Targets, []string{"10.0.0.2"}) {
 		t.Errorf("a target deleted and added again is granted: %v", acc.Targets)
 	}
 	if err := a.grantAgent([]string{"10.0.0.5"}, true); err != nil {
 		t.Fatal(err)
 	}
-	if acc, _ := agent.Load(a.configDir); !slices.Equal(acc.Targets, []string{"10.0.0.2", "10.0.0.5"}) {
+	if acc, _ := agent.Load(a.dataDir); !slices.Equal(acc.Targets, []string{"10.0.0.2", "10.0.0.5"}) {
 		t.Errorf("granted: %v", acc.Targets)
 	}
 	if err := a.StateRemove("settings"); err != nil {
 		t.Fatal(err)
 	}
-	if acc, _ := agent.Load(a.configDir); len(acc.Targets) != 0 {
+	if acc, _ := agent.Load(a.dataDir); len(acc.Targets) != 0 {
 		t.Errorf("granted after the settings were reset: %v", acc.Targets)
 	}
 	saveSettings(t, a, map[string]any{"targets": "10.0.0.1\n10.0.0.2\n10.0.0.5"})
@@ -127,7 +127,7 @@ func TestTheAgentSeesTheMIBsAsTheyChange(t *testing.T) {
 		copyMib(t, a, name)
 	}
 	_ = a.allowAgent(true)
-	r := NewAgentReader(a.configDir)
+	r := NewAgentReaders(a.dataDir).Now()
 	mibs, err := r.MIBs(context.Background())
 	if err != nil {
 		t.Fatal(err)
@@ -177,7 +177,7 @@ END
 		}
 	}
 	version("20200101", "probeBefore")
-	r := NewAgentReader(a.configDir)
+	r := NewAgentReaders(a.dataDir).Now()
 	mibs, err := r.MIBs(context.Background())
 	if err != nil {
 		t.Fatal(err)
@@ -217,7 +217,7 @@ func TestTheAgentReadsTheFoldersUnderAnAddedOne(t *testing.T) {
 		t.Fatal(err)
 	}
 	_ = a.allowAgent(true)
-	r := NewAgentReader(a.configDir)
+	r := NewAgentReaders(a.dataDir).Now()
 	ctx := context.Background()
 	mibs, err := r.MIBs(ctx)
 	if err != nil {
@@ -265,12 +265,12 @@ END
 `,
 		"NOTHING-MIB": "NOTHING-MIB DEFINITIONS ::= BEGIN\nthis is not SMI\nEND\n",
 	} {
-		if err := os.WriteFile(filepath.Join(a.persistentMibDir, name), []byte(body), 0o644); err != nil {
+		if err := os.WriteFile(filepath.Join(a.mibDir(), name), []byte(body), 0o644); err != nil {
 			t.Fatal(err)
 		}
 	}
 	_ = a.allowAgent(true)
-	r := NewAgentReader(a.configDir)
+	r := NewAgentReaders(a.dataDir).Now()
 	for _, query := range []string{"IF-MIB", "PART-MIB", "NOTHING-MIB", "CISCO-PROCESS-MIB", "1.3.6.1.2.1.2.2.1.8"} {
 		rows, total, err := r.FindModules(context.Background(), query, 3)
 		if err != nil || len(rows) == 0 || total < len(rows) {
@@ -297,7 +297,7 @@ func TestAQuestionDoesNotWaitForTheMIBs(t *testing.T) {
 	a := newBackupApp(t)
 	copyMib(t, a, "SNMPv2-SMI")
 	_ = a.allowAgent(true)
-	r := NewAgentReader(a.configDir)
+	r := NewAgentReaders(a.dataDir).Now()
 	r.mibMu.Lock() // a load under way
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Millisecond)
 	defer cancel()
@@ -319,7 +319,7 @@ func copyMib(t *testing.T, a *App, name string) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(filepath.Join(a.persistentMibDir, name), body, 0o644); err != nil {
+	if err := os.WriteFile(filepath.Join(a.mibDir(), name), body, 0o644); err != nil {
 		t.Fatal(err)
 	}
 }

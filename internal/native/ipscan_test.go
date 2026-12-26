@@ -19,9 +19,7 @@ import (
 func TestTheIPScannerListsWhatAnswered(t *testing.T) {
 	s := openNetwork(t, netIPScan)
 	p := &s.u.network.ips
-	if got := p.addresses.Text(); got != "10.0.0.0/24" {
-		t.Errorf("offered %q", got)
-	}
+	s.settle("this computer's network", func() bool { return p.addresses.Text() == "10.0.0.0/24" })
 	if got := p.ports.Text(); got != defaultScanPorts {
 		t.Errorf("ports offered: %q", got)
 	}

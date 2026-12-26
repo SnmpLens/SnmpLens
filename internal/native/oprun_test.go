@@ -121,7 +121,7 @@ func TestAStoppedOperationIsSaid(t *testing.T) {
 		{opGet, both(snmp.BulkResult{Target: "a", Result: &snmp.Result{}}), "operations.getCompleted", false},
 		{opWalk, both(snmp.BulkResult{Target: "a", Result: &snmp.Result{}, Partial: "timeout"}), "native.operations.walkCut", true},
 	} {
-		msg, state := opMessage(c.k, c.ran, nil)
+		msg, state := new(ui).opMessage(c.k, c.ran, nil)
 		if msg.key != c.key || (state == kit.StateWarn) != c.warn {
 			t.Errorf("%s: %q, %v", opKinds[c.k], msg.key, state)
 		}

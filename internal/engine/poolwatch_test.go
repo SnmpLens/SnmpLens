@@ -6,6 +6,7 @@ import (
 	"testing"
 	"time"
 
+	"SnmpLens/pkg/database/dbtest"
 	"SnmpLens/pkg/events"
 )
 
@@ -23,23 +24,23 @@ import (
 // the path gets slightly slower, because the real serialiser is SQLite's single
 // writer. What was missing was not a fix but a way to know.
 
-// holdPool occupies every connection for a while, using READ transactions so
-// SQLite's write lock is not what is being measured.
-func holdPool(t *testing.T, eng *Engine, conns int, for_ time.Duration) {
+// holdPool occupies every connection for a while, none of them writing.
+func holdPool(t *testing.T, eng *Engine, for_ time.Duration) {
 	t.Helper()
-	for i := 0; i < conns; i++ {
-		tx, err := eng.storage.Begin()
+	conns := 4
+	if dbtest.Server() != "" {
+		conns = 12
+	}
+	for range conns {
+		conn, err := eng.storage.Conn()
 		if err != nil {
 			t.Fatal(err)
 		}
-		var n int
-		_ = tx.QueryRow(`SELECT COUNT(*) FROM events`).Scan(&n)
 		go func() {
 			time.Sleep(for_)
-			_ = tx.Rollback()
+			conn.Close()
 		}()
 	}
-	time.Sleep(30 * time.Millisecond)
 }
 
 func TestPoolWaitsAreVisible(t *testing.T) {
@@ -55,7 +56,7 @@ func TestPoolWaitsAreVisible(t *testing.T) {
 		t.Fatalf("a fresh pool already reports %d waits totalling %v", before, beforeWait)
 	}
 
-	holdPool(t, eng, 4, 400*time.Millisecond)
+	holdPool(t, eng, 400*time.Millisecond)
 
 	start := time.Now()
 	if _, err := eng.storage.InsertEvent(trapEvent(1), ""); err != nil {
@@ -107,7 +108,7 @@ func TestContentionIsReportedOnceUntilItClears(t *testing.T) {
 	r.lastPoolCheck = time.Now().Add(-poolWatchInterval - time.Second)
 	r.lastPoolWait = 0
 	r.lastPoolCount = 0
-	holdPool(t, eng, 4, 600*time.Millisecond)
+	holdPool(t, eng, 600*time.Millisecond)
 	for i := 0; i < 6; i++ {
 		go func() { _, _ = eng.storage.InsertEvent(trapEvent(2), "") }()
 	}

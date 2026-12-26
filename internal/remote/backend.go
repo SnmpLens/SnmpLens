@@ -111,6 +111,12 @@ type Host interface {
 	// OpenAlerts are what is wrong with some devices and nobody acknowledged,
 	// by the source their events have: the native window's map.
 	OpenAlerts(sources []string) ([]storage.SourceAlerts, error)
+	// EventsAckBy, EventsTake and EventsCountsOf are what several people who share
+	// a server do: acknowledge under their name, say who sees to an event, and
+	// count what one of them sees.
+	EventsAckBy(filter events.Filter, by string) error
+	EventsTake(filter events.Filter, by string) (int, error)
+	EventsCountsOf(filter events.Filter) (events.Counts, error)
 	// Journal records an event of the window's own: a refused SET.
 	Journal(e events.Event)
 	// RecordSystemEvent journals a system event: a MIB that did not load.
@@ -129,8 +135,10 @@ type Host interface {
 	// to somebody else is never the renderer's to write.
 	NotifyTryRules(t engine.RuleTrial) (engine.TrialOutcome, error)
 	NotifySendTrial(t engine.RuleTrial, sinkID string) (engine.ProgramRun, error)
-	// RecentHistory is the newest n entries of the query history: the native
-	// window's Operations tab lists five, and reading every entry with every
-	// walk it holds, across the service's pipe, to show five is not a read.
+	// RecentHistory lists the newest n entries of the query history, all of them
+	// when n is negative, the long ones without their results: every walk ever kept
+	// would otherwise cross to show how many objects each found. HistoryEntry is one
+	// of them, whole.
 	RecentHistory(n int) ([]map[string]interface{}, error)
+	HistoryEntry(id string) (map[string]interface{}, error)
 }

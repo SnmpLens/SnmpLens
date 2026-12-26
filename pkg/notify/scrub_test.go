@@ -263,3 +263,60 @@ func TestTheWebhookCredentialNeverReachesAnErrorMessage(t *testing.T) {
 		}
 	}
 }
+
+// For Slack, Teams and Discord the address is the credential, and it is not always written
+// as one: whatever goes wrong with a delivery says why, and not where it was going.
+func TestAWebhookThatFailsDoesNotSayItsAddress(t *testing.T) {
+	const path = "/services/T0AAAA/B0BBBB/hookSecretHookSecret"
+	hidden := []string{"hookSecret", "T0AAAA", "B0BBBB", "querySecret"}
+	answer := func(h http.HandlerFunc) string {
+		srv := httptest.NewServer(h)
+		t.Cleanup(srv.Close)
+		return srv.URL
+	}
+	closed := httptest.NewServer(http.NotFoundHandler())
+	closed.Close()
+	for what, c := range map[string]struct{ url, want string }{
+		"nobody there": {closed.URL + path, "refused"},
+		"no such name": {"https://hooks.invalid" + path, ""},
+		"one that says what it was asked": {answer(func(w http.ResponseWriter, r *http.Request) {
+			http.Error(w, "Cannot POST "+r.URL.Path, http.StatusNotFound)
+		}) + path, "404 Not Found: Cannot POST [redacted]"},
+		"one that says all of it": {answer(func(w http.ResponseWriter, r *http.Request) {
+			http.Error(w, "no "+r.URL.RequestURI()+" at http://"+r.Host+r.URL.String(), http.StatusNotFound)
+		}) + path + "?key=querySecret", "404"},
+		"one that says the last of it": {answer(func(w http.ResponseWriter, r *http.Request) {
+			http.Error(w, "unknown hook hookSecretHookSecret", http.StatusForbidden)
+		}) + path, "unknown hook [redacted]"},
+		"one that moved": {answer(func(w http.ResponseWriter, r *http.Request) {
+			http.Redirect(w, r, "https://hooks.example"+r.URL.String(), http.StatusMovedPermanently)
+		}) + path, "to https://hooks.example;"},
+		"one that hangs up": {answer(func(w http.ResponseWriter, r *http.Request) {
+			conn, _, _ := w.(http.Hijacker).Hijack()
+			conn.Close()
+		}) + path, "EOF"},
+		"no address": {"https://a host" + path, "webhook URL is not valid"},
+		"no port":    {"https://127.0.0.1:port" + path, "webhook URL is not valid"},
+	} {
+		t.Run(what, func(t *testing.T) {
+			err := WebhookSink{Config: WebhookConfig{URL: c.url}}.Send(events.Event{ID: "e1", Summary: "x"}, "s", "b")
+			if err == nil {
+				t.Fatal("it is delivered")
+			}
+			for _, h := range hidden {
+				if strings.Contains(err.Error(), h) {
+					t.Errorf("%s", err)
+					break
+				}
+			}
+			if !strings.Contains(err.Error(), c.want) {
+				t.Errorf("it does not say %q: %s", c.want, err)
+			}
+		})
+	}
+	// Whether to try again is still known by what is under it.
+	err := WebhookSink{Config: WebhookConfig{URL: closed.URL + path}}.Send(events.Event{ID: "e1"}, "s", "b")
+	if Permanent(err) {
+		t.Error("one that could not be reached is given up")
+	}
+}

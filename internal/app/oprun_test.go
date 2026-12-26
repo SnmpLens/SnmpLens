@@ -14,7 +14,7 @@ import (
 func opApp(t *testing.T, settings map[string]any) *Lifecycle {
 	t.Helper()
 	live := newLiveApp(t)
-	live.configDir = t.TempDir()
+	live.dataDir = t.TempDir()
 	saveSettings(t, live.App, settings)
 	return &Lifecycle{a: live.App}
 }

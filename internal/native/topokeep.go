@@ -5,12 +5,15 @@ import (
 	"image"
 	"log"
 	"maps"
+	"reflect"
+	"slices"
 	"time"
 
 	"gioui.org/layout"
 	"gioui.org/op"
 	"gioui.org/widget"
 
+	"SnmpLens/internal/accounts"
 	"SnmpLens/internal/native/icon"
 	"SnmpLens/internal/native/kit"
 )
@@ -38,10 +41,11 @@ type mapKeeping struct {
 	tip     kit.Tip
 }
 
-// mapWrite is one write of the documents; err is that of the maps, read once done is
-// closed.
+// mapWrite is one write of the documents: text is the maps', "" when they are not in it,
+// and err theirs, read once done is closed.
 type mapWrite struct {
 	done chan struct{}
+	text string
 	err  error
 }
 
@@ -55,6 +59,7 @@ func (p *mapsState) touch(wait time.Duration) {
 
 // keepMaps writes the documents that changed, one write after the other.
 func (u *ui) keepMaps(gtx C) {
+	u.followMaps()
 	p := &u.network.topo
 	k := &p.keeping
 	if k.again.Clicked(gtx) {
@@ -75,18 +80,19 @@ func (u *ui) keepMaps(gtx C) {
 	}
 	var sightings map[string]*mapSeen
 	if p.seenDirty {
-		p.seenDirty = false
-		sightings = maps.Clone(p.seen) // each sighting is replaced, never written to
+		if p.seenDirty = false; !u.team.now.Joined { // a server knows them
+			sightings = maps.Clone(p.seen) // each sighting is replaced, never written to
+		}
 	}
 	if arranged == nil && sightings == nil {
 		return
 	}
-	w := &mapWrite{done: make(chan struct{})}
+	w := &mapWrite{done: make(chan struct{}), text: string(arranged)}
 	k.writing = w
-	src := u.app
+	src, was := u.app, p.text
 	go func() {
-		if arranged != nil {
-			w.err = src.StateSave(mapsKey, string(arranged))
+		if w.text != "" {
+			w.err = src.SaveDocument(mapsKey, was, w.text)
 		}
 		var err error
 		if sightings != nil {
@@ -96,15 +102,15 @@ func (u *ui) keepMaps(gtx C) {
 		}
 		close(w.done)
 		if err != nil {
-			u.m.tell(message{text: err.Error()}, kit.StateBad)
+			u.failed(err)
 		}
-		u.m.post(func() { u.mapsKept(w, arranged != nil) })
+		u.m.post(func() { u.mapsKept(w) })
 	}()
 }
 
 // mapsKept is a write that is over: one that failed is tried again, and is told of
 // once.
-func (u *ui) mapsKept(w *mapWrite, arranged bool) {
+func (u *ui) mapsKept(w *mapWrite) {
 	p := &u.network.topo
 	k := &p.keeping
 	if k.writing != w {
@@ -112,20 +118,89 @@ func (u *ui) mapsKept(w *mapWrite, arranged bool) {
 	}
 	k.writing = nil
 	switch {
-	case !arranged:
+	case w.text == "":
 	case w.err != nil:
 		if p.dirtyAt.IsZero() {
 			p.dirtyAt = time.Now().Add(keepAgain)
 		}
 		if k.failed == "" {
-			u.m.tell(message{text: w.err.Error()}, kit.StateBad)
+			u.failed(w.err)
 		}
-		k.failed = w.err.Error()
+		k.failed = u.reason(w.err)
 	default:
+		p.text = w.text
 		if k.failed = ""; p.dirtyAt.IsZero() {
 			k.changed = time.Time{}
 		}
 	}
+}
+
+// followMaps takes what others of the team changed of the maps, once nothing is held
+// here and what was changed here is written: it is written against what was read.
+func (u *ui) followMaps() {
+	p := &u.network.topo
+	busy := func() bool {
+		return !p.adopted || p.keeping.writing != nil || !p.dirtyAt.IsZero() || p.drag != nil || p.sway != nil
+	}
+	if !p.others || p.following || busy() {
+		return
+	}
+	p.others, p.following = false, true
+	src, was := u.app, p.text
+	go func() {
+		text, err := src.Document(mapsKey)
+		if err != nil {
+			u.failed(err)
+		}
+		doc := readNetMaps(text)
+		// What is written here is told of as what others write is.
+		same := err != nil || text == was || reflect.DeepEqual(doc, readNetMaps(was))
+		u.m.post(func() {
+			p.following = false
+			switch {
+			case same:
+			case busy() || p.text != was:
+				p.others = true
+			default:
+				p.adoptOthers(doc, text)
+			}
+		})
+	}()
+}
+
+// adoptOthers has the maps be as somebody else left them, and the page stay where it is.
+// What others arrange is written by them, so nothing is here.
+func (p *topoPage) adoptOthers(doc netMaps, text string) {
+	p.text = text
+	shown, was := p.shown(), *p.shown()
+	for i, m := range doc.Maps {
+		o := p.mapByID(m.ID)
+		if o == nil {
+			continue
+		}
+		if o.Some != m.Some || !slices.Equal(o.Devices, m.Devices) || o.Depth != m.Depth {
+			p.readAgain(m)
+		}
+		*o = *m // the page holds some of them
+		doc.Maps[i] = o
+	}
+	listed := !slices.EqualFunc(p.doc.Maps, doc.Maps, func(a, b *netMap) bool { return a == b })
+	p.doc = doc
+	if p.mapByID(shown.ID) == nil {
+		p.showMap(p.shown())
+		p.dirtyAt, p.keeping.changed = time.Time{}, time.Time{} // which one is shown is kept with the next change
+		return
+	}
+	p.every.Selected = max(0, slices.Index(mapPeriods, time.Duration(doc.Every)*time.Second))
+	is := *shown
+	p.before = nil
+	for _, m := range []*netMap{&was, &is} {
+		m.W, m.H, m.Spots, m.Others, m.From, m.Followed = 0, 0, nil, nil, nil, nil
+	}
+	if listed || !reflect.DeepEqual(was, is) {
+		p.loadSetup()
+	}
+	p.stale, p.fresh = true, true
 }
 
 // keepMapsNow writes what is not written yet, before the window is gone: what was
@@ -142,8 +217,13 @@ func (u *ui) keepMapsNow() {
 		<-w.done // or the older one would be written over this one
 		if p.keeping.writing = nil; w.err != nil {
 			p.touch(0)
-		} else if p.dirtyAt.IsZero() {
-			p.keeping.changed = time.Time{}
+		} else {
+			if w.text != "" {
+				p.text = w.text
+			}
+			if p.dirtyAt.IsZero() {
+				p.keeping.changed = time.Time{}
+			}
 		}
 	}
 	if p.dirtyAt.IsZero() {
@@ -151,12 +231,13 @@ func (u *ui) keepMapsNow() {
 	}
 	raw, err := json.Marshal(p.doc)
 	if err == nil {
-		err = u.app.StateSave(mapsKey, string(raw))
+		err = u.app.SaveDocument(mapsKey, p.text, string(raw))
 	}
 	if err != nil {
 		log.Printf("native: the network maps are not kept: %v", err)
 		return
 	}
+	p.text = string(raw)
 	p.dirtyAt, p.keeping.changed, p.keeping.failed = time.Time{}, time.Time{}, ""
 }
 
@@ -169,6 +250,14 @@ func (u *ui) keptMark(gtx C) D {
 	c := th.C
 	if !p.adopted {
 		return D{}
+	}
+	if !u.may(accounts.Operator) {
+		return th.Tip(&k.tip, tr.T("native.map.keep.yoursHint")).Layout(gtx, func(gtx C) D {
+			return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
+				layout.Rigid(func(gtx C) D { return icon.Layout(gtx, "eye", 14, c.Muted) }),
+				layout.Rigid(layout.Spacer{Width: 6}.Layout),
+				layout.Rigid(th.Label(13, c.Muted, tr.T("native.map.keep.yours")).Layout))
+		})
 	}
 	if k.failed != "" {
 		return th.Tip(&k.tip, tr.T("native.map.keep.failedHint", "why", k.failed)).Layout(gtx, func(gtx C) D {

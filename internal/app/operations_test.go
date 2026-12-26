@@ -28,7 +28,7 @@ func saveSettings(t *testing.T, a *App, doc map[string]any) {
 // credentials opened.
 func TestOperationsAreSentOneRequestPerIdentity(t *testing.T) {
 	a := settingsApp(t)
-	a.configDir = t.TempDir()
+	a.dataDir = t.TempDir()
 	sealed, err := a.SettingsSeal([]string{"s3cr3t", "auth-pass-1", "lab"})
 	if err != nil {
 		t.Fatal(err)
@@ -77,7 +77,7 @@ func TestOperationsAreSentOneRequestPerIdentity(t *testing.T) {
 // asked of a device.
 func TestAnOperationIsSentAndRemembered(t *testing.T) {
 	l := newLiveApp(t)
-	l.configDir = t.TempDir()
+	l.dataDir = t.TempDir()
 	d := simtest.Start(t, simulator.Device{Name: "op-target"})
 	saveSettings(t, l.App, map[string]any{"targets": d.Target() + " # lab\n//192.0.2.1", "timeout": 2})
 
@@ -148,7 +148,7 @@ func TestAnOperationIsSentAndRemembered(t *testing.T) {
 // service's settings ask for it — never with the value.
 func TestASetIsSentRememberedAndAudited(t *testing.T) {
 	l := newLiveApp(t)
-	l.configDir = t.TempDir()
+	l.dataDir = t.TempDir()
 	d := simtest.Start(t, simulator.Device{Name: "set-target", WriteCommunity: "private"})
 	saveSettings(t, l.App, map[string]any{"targets": d.Target(), "community": "private", "timeout": 2})
 
@@ -188,7 +188,7 @@ func TestASetIsSentRememberedAndAudited(t *testing.T) {
 // own identifiers, and to no other.
 func TestARowIsWrittenToItsTargetAlone(t *testing.T) {
 	l := newLiveApp(t)
-	l.configDir = t.TempDir()
+	l.dataDir = t.TempDir()
 	one := simtest.Start(t, simulator.Device{Name: "one", WriteCommunity: "private"})
 	two := simtest.Start(t, simulator.Device{Name: "two", WriteCommunity: "secret"})
 	saveSettings(t, l.App, map[string]any{

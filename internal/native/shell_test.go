@@ -24,7 +24,6 @@ import (
 	"SnmpLens/internal/native/i18n"
 	"SnmpLens/pkg/events"
 	"SnmpLens/pkg/preset"
-	"SnmpLens/pkg/snmp"
 	"SnmpLens/pkg/storage"
 	"SnmpLens/pkg/updater"
 )
@@ -149,7 +148,6 @@ type fakeApp struct {
 	there                 map[string]app.FoundTarget
 	slowCheck, slowDetect chan struct{}
 	mu                    sync.Mutex
-	asked                 []snmp.TestRequest
 	bound                 []string
 	fakeService
 	fakeAgent
@@ -171,6 +169,8 @@ type fakeApp struct {
 	fakeEditor
 	fakeInterface
 	fakeDebug
+	fakeTeam
+	fakeShared
 }
 
 func (f *fakeApp) Targets() *app.TargetBook { return f.book }
@@ -229,17 +229,6 @@ func (f *fakeApp) BindPreset(file, target string) (storage.Session, error) {
 	return storage.Session{}, nil
 }
 
-// TestConnection fails for 10.9.x.x, as an unreachable device does.
-func (f *fakeApp) TestConnection(req snmp.TestRequest) *snmp.BulkResult {
-	f.mu.Lock()
-	f.asked = append(f.asked, req)
-	f.mu.Unlock()
-	if strings.HasPrefix(req.Target, "10.9.") {
-		return &snmp.BulkResult{Target: req.Target, Error: "request timeout"}
-	}
-	return &snmp.BulkResult{Target: req.Target}
-}
-
 func (f *fakeApp) ListPresets() []preset.Info {
 	if f.slowLibrary != nil {
 		<-f.slowLibrary
@@ -274,8 +263,12 @@ func (f *fakeApp) StateLoad() (map[string]string, error) {
 	defer f.stateMu.Unlock()
 	return maps.Clone(f.state), nil
 }
-func (f *fakeApp) TraySetLabels(show, quit string)   {}
-func (f *fakeApp) MonitorCleanup(int) (int64, error) { return 12, nil }
+
+// Document and SaveDocument are the documents as others may change them.
+func (f *fakeApp) Document(key string) (string, error)    { return f.stateOf(key), nil }
+func (f *fakeApp) SaveDocument(key, was, is string) error { return f.StateSave(key, is) }
+func (f *fakeApp) TraySetLabels(show, quit string)        {}
+func (f *fakeApp) MonitorCleanup(int) (int64, error)      { return 12, nil }
 func (f *fakeApp) CheckForUpdate() updater.UpdateInfo {
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -288,7 +281,7 @@ func (f *fakeApp) DownloadAndApplyUpdate() error {
 	f.applied++
 	return f.applyErr
 }
-func (f *fakeApp) SaveGeneralSettings(g app.GeneralSettings) error {
+func (f *fakeApp) SaveGeneralSettings(_, g app.GeneralSettings) error {
 	f.general = g
 	f.saved = append(f.saved, g)
 	return nil
@@ -309,6 +302,7 @@ func newShell(t *testing.T, width int) *shell {
 		Groups: []app.TargetGroup{{ID: "default", Name: "Default"}},
 	}}
 	m := newModel(func() {})
+	m.teamOf = s.app.Team
 	// No test tells the desktop: one that does reads what it was told.
 	s.notes = &fakeNotifier{}
 	m.desk.out = s.notes
@@ -344,6 +338,13 @@ func (s *shell) push(c *widget.Clickable) {
 	s.frame()
 	s.r.Queue(key.Event{Name: key.NameReturn, State: key.Press}, key.Event{Name: key.NameReturn, State: key.Release})
 	s.frame()
+}
+
+// shows says whether c is drawn and can be pressed.
+func (s *shell) shows(c any) bool {
+	s.gtx.Execute(key.FocusCmd{Tag: c})
+	s.frame()
+	return s.gtx.Focused(c)
 }
 
 // fromPanel presses what one of the panels of the map's toolbar holds, and closes it.

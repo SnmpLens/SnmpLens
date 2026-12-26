@@ -60,7 +60,7 @@ func (u *ui) refreshUpdate(gtx C) {
 			r.run.Stop("")
 		}
 	}
-	if r.period == 0 || r.running || u.ops.busy || u.ops.menuOpen() {
+	if r.period == 0 || r.running || u.ops.busy || u.ops.menuOpen() || u.away() {
 		return
 	}
 	if gtx.Now.Before(r.next) {
@@ -98,7 +98,7 @@ func (u *ui) refresh(s *opShown) {
 				// No target left, or credentials that no longer open: it
 				// would be the same the next time.
 				r.every.Selected, r.period = 0, 0
-				msg, state := opMessage(s.kind, ran, err)
+				msg, state := u.opMessage(s.kind, ran, err)
 				u.m.tell(msg, state)
 				return
 			}

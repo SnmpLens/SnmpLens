@@ -251,7 +251,7 @@ func (a *App) MibIndexFetch(source, module string, prefs MibSourcePrefs) (MibFet
 
 	// Staged beside the MIB folder, never in it, and handed to the import
 	// by path, as a drop is.
-	tmpRoot := filepath.Join(filepath.Dir(a.persistentMibDir), mibTempDirName)
+	tmpRoot := filepath.Join(a.dataDir, mibTempDirName)
 	if err := os.MkdirAll(tmpRoot, 0o755); err != nil {
 		return out, err
 	}

@@ -37,6 +37,7 @@ type teamSource interface {
 	LeaveServer(ctx context.Context) error
 	LastServer() (app.ServerLogin, bool)
 	SignIn(user, password, invite string, keep bool)
+	SignInByBrowser(another bool, invite string, keep bool)
 	AnswerServer(a team.Answer)
 	LockServer()
 	Touched() (minutes int, err error)
@@ -122,6 +123,26 @@ var refusals = map[string]message{
 	team.NoGifts.Code:       {key: "native.team.refusal.directoryNoGroups"},
 	team.TypeAgain.Code:     {key: "native.team.refusal.directoryPassword"},
 	team.Meanwhile.Code:     {key: "native.team.refusal.directoryMeanwhile"},
+
+	team.NoProvider.Code:     {key: "native.team.refusal.noProvider"},
+	team.ProviderAway.Code:   {key: "native.team.refusal.providerAway"},
+	team.ProviderSaidNo.Code: {key: "native.team.refusal.providerSaidNo"},
+	team.NoAnswerOfIt.Code:   {key: "native.team.refusal.providerOdd"},
+	team.NotAsked.Code:       {key: "native.team.refusal.providerNotAsked"},
+	team.SomebodyElse.Code:   {key: "native.team.refusal.somebodyElse"},
+	team.NoClaim.Code:        {key: "native.team.refusal.noClaim"},
+	team.TooManyClaims.Code:  {key: "native.team.refusal.tooManyClaims"},
+	team.Nameless.Code:       {key: "native.team.refusal.nameless"},
+	team.NameTaken.Code:      {key: "native.team.refusal.nameTaken"},
+	team.NotRenewed.Code:     {key: "native.team.refusal.notRenewed"},
+	team.LongAgo.Code:        {key: "native.team.refusal.longAgo"},
+	team.ProviderSilent.Code: {key: "native.team.refusal.providerSilent"},
+	team.NoneThere.Code:      {key: "native.team.refusal.providerNone"},
+	team.OtherIssuer.Code:    {key: "native.team.refusal.providerIssuer"},
+	team.NotItsClient.Code:   {key: "native.team.refusal.providerClient"},
+	team.NoClaims.Code:       {key: "native.team.refusal.providerNoClaims"},
+	team.Anybody.Code:        {key: "native.team.refusal.providerAnybody"},
+	team.SecretAgain.Code:    {key: "native.team.refusal.providerSecret"},
 
 	accounts.TooShort: {key: "native.team.refusal.passwordShort"},
 	accounts.TooLong:  {key: "native.team.refusal.passwordLong"},
@@ -224,7 +245,10 @@ func (u *ui) teamRead() {
 		t.door.open = true
 	}
 	if t.now.Connected {
-		t.door.open, t.door.other, t.door.invited = false, false, false
+		d := &t.door
+		d.asked.asks(nil)
+		d.open, d.other, d.invited, d.goes = false, nil, false, false
+		d.provider = t.now.Provider
 	}
 }
 
@@ -289,6 +313,10 @@ func (u *ui) reason(err error) string {
 	var c interface{ ErrorCode() string }
 	if errors.As(err, &c) {
 		if w := u.refusal(c.ErrorCode()); w != "" {
+			// What a provider says of its own no is theirs to read, and somebody else's words.
+			if held := (*team.Held)(nil); team.ProviderSaidNo.Is(err) && errors.As(err, &held) && held.More.Said != "" && !u.anon.on {
+				w += ": " + held.More.Said
+			}
 			return w
 		}
 	}

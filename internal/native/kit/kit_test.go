@@ -93,6 +93,33 @@ func TestAButtonIsPressedFromTheKeyboard(t *testing.T) {
 	}
 }
 
+// With little room it is its names, and with less they are nearer: it is not cut.
+func TestASegmentedControlFitsItsRoom(t *testing.T) {
+	h := newHarness(1000)
+	var c Choice
+	seg := h.th.Segmented(&c, "Connection", "Accounts", "Directory").WithIcons("server", "key-round", "users")
+	width := func(room int) (w int) {
+		h.frame(func(gtx C) D {
+			gtx.Constraints = layout.Constraints{Max: image.Pt(room, 100)}
+			d := seg.Layout(gtx)
+			w = d.Size.X
+			return d
+		})
+		return w
+	}
+	whole := width(1000)
+	if got := width(whole); got != whole {
+		t.Errorf("%d wide in its own width, %d", got, whole)
+	}
+	names := width(whole - 1)
+	if names >= whole {
+		t.Errorf("%d wide with less room than %d", names, whole)
+	}
+	if near := width(names - 1); near >= names {
+		t.Errorf("%d wide with less room than %d", near, names)
+	}
+}
+
 func TestASegmentedControlSaysWhatWasChosen(t *testing.T) {
 	h := newHarness(400)
 	var c Choice

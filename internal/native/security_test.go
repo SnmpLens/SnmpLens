@@ -139,7 +139,7 @@ func TestALockedWindowShowsNothing(t *testing.T) {
 	s.app.isAt(atServer(accounts.Operator, nil))
 	s.frame()
 	s.wants("Operations")
-	if s.u.tab.Selected != indexOf(tabEvents) || d.other {
+	if s.u.tab.Selected != indexOf(tabEvents) || d.other != nil {
 		t.Errorf("not as it was left: tab %d", s.u.tab.Selected)
 	}
 	want := []string{"lock", "answer ticket=5 again=it is me", "sign in bob his own false"}

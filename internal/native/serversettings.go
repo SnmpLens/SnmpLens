@@ -50,6 +50,7 @@ type serverForm struct {
 
 	people    peopleForm
 	directory directoryForm
+	provider  providerForm
 	activity  activityForm
 }
 
@@ -75,6 +76,10 @@ type joinForm struct {
 	refused error
 	version *team.VersionError
 	failed  string
+	// byBrowser is the way in by the provider of a company; browser says that they took it,
+	// and another that they choose there whom they come in as.
+	byBrowser        widget.Clickable
+	browser, another bool
 	// same is the certificate the person said is the server's, and sameAt the address
 	// it was shown at: a password typed wrong does not ask about it again.
 	same   *team.Untrusted
@@ -96,6 +101,8 @@ func (f *serverForm) again() {
 	f.join.giveUp()
 	f.join.asked.key.drop()
 	f.mine.asked.key.drop()
+	f.mine.asked.browser.drop()
+	f.provider.browser.drop()
 	*f = serverForm{gen: f.gen + 1}
 }
 
@@ -106,6 +113,8 @@ func (f *serverForm) escape() bool {
 		f.people.edit = nil
 	case f.directory.edit != nil:
 		f.directory.edit = nil
+	case f.provider.edit != nil:
+		f.provider.edit = nil
 	case f.people.removing != "":
 		f.people.removing = ""
 	case f.asking:
@@ -140,6 +149,8 @@ func (u *ui) updateServer(gtx C) {
 		u.updatePeople(gtx)
 	case serverDirectory:
 		u.updateDirectory(gtx)
+	case serverProvider:
+		u.updateProvider(gtx)
 	case serverRules:
 		u.updateRules(gtx)
 	case serverActivity:
@@ -154,6 +165,7 @@ const (
 	serverConnection = iota
 	serverPeople
 	serverDirectory
+	serverProvider
 	serverRules
 	serverActivity
 )
@@ -196,6 +208,8 @@ func (u *ui) serverSection(gtx C) D {
 		page = u.peoplePage
 	case serverDirectory:
 		page = u.directoryPage
+	case serverProvider:
+		page = u.providerPage
 	case serverRules:
 		page = u.rulesPage
 	case serverActivity:
@@ -206,8 +220,8 @@ func (u *ui) serverSection(gtx C) D {
 	}
 	tr := u.tr
 	return u.rows(gtx, 20,
-		u.th.Segmented(&f.view, tr.T("native.server.connection"), tr.T("native.server.accounts"), tr.T("native.server.directory.title"), tr.T("native.server.signInPage"), tr.T("native.server.record")).
-			WithIcons("server", "key-round", "users", "shield-check", "history").Layout,
+		u.th.Segmented(&f.view, tr.T("native.server.connection"), tr.T("native.server.accounts"), tr.T("native.server.directory.title"), tr.T("native.server.provider.tab"), tr.T("native.server.signInPage"), tr.T("native.server.record")).
+			WithIcons("server", "key-round", "users", "globe", "shield-check", "history").Layout,
 		page)
 }
 
@@ -227,6 +241,12 @@ func (u *ui) updateJoin(gtx C) {
 	}
 	enter := submitted(gtx, &f.address, &f.name, &f.password, &f.invite)
 	if (f.connect.Clicked(gtx) || enter) && f.whole() && !f.busy {
+		f.browser = false
+		u.joinServer(nil)
+	}
+	if another := f.asked.browser.another.Clicked(gtx); (f.byBrowser.Clicked(gtx) || another) && f.hasAddress() && !f.busy {
+		f.asked.asks(nil)
+		f.browser, f.another = true, another
 		u.joinServer(nil)
 	}
 	if f.trust.Clicked(gtx) && f.untrusted != nil {
@@ -246,9 +266,11 @@ func (u *ui) updateJoin(gtx C) {
 	}
 }
 
+func (f *joinForm) hasAddress() bool { return strings.TrimSpace(f.address.Text()) != "" }
+
 // whole says that there is enough to come in with.
 func (f *joinForm) whole() bool {
-	return strings.TrimSpace(f.address.Text()) != "" && strings.TrimSpace(f.name.Text()) != "" && f.password.Len() > 0
+	return f.hasAddress() && strings.TrimSpace(f.name.Text()) != "" && f.password.Len() > 0
 }
 
 // joinServer comes to the server and has SnmpLens start again on it. compared is the
@@ -267,7 +289,10 @@ func (u *ui) joinBy(compared *team.Untrusted, answer team.Answer) {
 	}
 	l := app.ServerLogin{Address: strings.TrimSpace(f.address.Text()), User: strings.TrimSpace(f.name.Text()), Password: f.password.Text(), Keep: f.keep.Value,
 		Invite: strings.TrimSpace(f.invite.Text()), Answer: answer}
-	if answer.Ticket != "" {
+	if l.Browser, l.Another = f.browser, f.another; l.Browser {
+		l.User = ""
+	}
+	if answer.Ticket != "" || l.Browser {
 		l.Password = ""
 	}
 	if compared != nil {
@@ -298,7 +323,11 @@ func (u *ui) joinBy(compared *team.Untrusted, answer team.Answer) {
 				return // the window is about to go
 			}
 			f.busy, f.invited = false, f.invited || asksInvite(err)
-			f.asked.asks(team.AskOf(err))
+			if f.browser && answer.Ticket == "" {
+				f.asked.asksBrowser(team.AskOf(err))
+			} else {
+				f.asked.asks(team.AskOf(err))
+			}
 			switch {
 			case joined:
 				f.failed = u.tr.T("settings.general.interfaceRestartFailed", "error", err.Error())
@@ -320,6 +349,7 @@ func (f *joinForm) stepBack() {
 
 // giveUp ends a coming in under way, as when the section is no longer shown.
 func (f *joinForm) giveUp() {
+	f.asked.browser.drop()
 	if f.stop != nil {
 		f.stop()
 	}
@@ -385,7 +415,8 @@ func (u *ui) joinSection(gtx C) D {
 						},
 						th.Checkbox(&f.keep, tr.T("native.team.keep")).Off(f.busy).Layout,
 						func(gtx C) D {
-							return kit.Flow(gtx, 10, th.Button(&f.connect, kit.Primary, label).WithIcon(glyph).Off(f.busy || !f.whole()).Layout)
+							return kit.Flow(gtx, 10, th.Button(&f.connect, kit.Primary, label).WithIcon(glyph).Off(f.busy || !f.whole()).Layout,
+								u.browserButton(&f.byBrowser, kit.Secondary, "").Off(f.busy || !f.hasAddress()).Layout)
 						},
 						func(gtx C) D {
 							if f.failed == "" {
@@ -543,6 +574,8 @@ func (u *ui) whoIsHere(gtx C) D {
 		rows = append(rows, th.Label(12, th.C.Muted, tr.T("native.server.sees", "groups", strings.Join(u.groupNames(s.Groups), ", "))).Wrapped(4).Layout)
 	}
 	switch {
+	case u.settings.server.mine.me.Source == accounts.FromProvider:
+		rows = append(rows, u.note(tr.T("native.server.provider.ownPassword"), false))
 	case u.settings.server.mine.me.Source != "":
 		rows = append(rows, u.note(tr.T("native.server.directory.ownPassword"), false))
 	case !o.open:

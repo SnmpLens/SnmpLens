@@ -35,9 +35,15 @@ type door struct {
 	// does not know it.
 	invite  widget.Editor
 	invited bool
-	// other says that it is somebody else who is at a window that is locked.
-	other    bool
+	// other is what was asked of somebody who would rather come in otherwise: of the person
+	// whose window is locked, when it is somebody else who is there.
+	other    *team.Ask
 	somebody widget.Clickable
+	// byBrowser is the way in by the provider of a company, whose name is as the server said
+	// it last; first says that they came so the last time, and goes that they pressed it.
+	byBrowser   widget.Clickable
+	provider    string
+	first, goes bool
 	// shown is the certificate whose fingerprint is on screen: the one that is
 	// trusted, whatever the server shows since. nil when it could not be.
 	shown                       *team.Untrusted
@@ -79,11 +85,10 @@ func doorOf(s team.State) doorKind {
 // doorIs is doorOf, for whoever is there.
 func (u *ui) doorIs() doorKind {
 	s := u.team.now.State
-	is := doorOf(s)
-	if ask := team.AskOf(s.Err); is == doorAsked && u.team.door.other && ask.For == team.AsksAgain {
+	if ask := team.AskOf(s.Err); ask != nil && ask == u.team.door.other {
 		return doorSignIn
 	}
-	return is
+	return doorOf(s)
 }
 
 // asksInvite says that a server lets in only the computers it knows, and that this one is
@@ -99,8 +104,10 @@ func (d *door) fill(u *ui) {
 	d.password.SingleLine, d.password.Submit, d.password.Mask = true, true, '•'
 	d.invite.SingleLine, d.invite.Submit = true, true
 	last, _ := u.app.LastServer()
-	d.name.SetText(last.User)
-	d.keep.Value = last.Keep
+	d.keep.Value, d.provider, d.first = last.Keep, last.Provider, last.Browser && last.Provider != ""
+	if !d.first {
+		d.name.SetText(last.User)
+	}
 }
 
 // doorUpdate reads the door's buttons.
@@ -110,11 +117,12 @@ func (u *ui) doorUpdate(gtx C) {
 	d.fill(u)
 	d.invited = d.invited || asksInvite(s.Err)
 	if d.somebody.Clicked(gtx) {
-		d.other = true
+		d.asked.browser.drop()
+		d.other = team.AskOf(s.Err)
 		d.name.SetText("")
 	}
 	if is := u.doorIs(); is != d.was {
-		if d.was = is; is == doorSignIn {
+		if d.was = is; is == doorSignIn && !d.first {
 			at := &d.password
 			if d.name.Len() == 0 {
 				at = &d.name
@@ -129,7 +137,18 @@ func (u *ui) doorUpdate(gtx C) {
 			d.password.SetText("")
 		}
 	}
+	if another := d.asked.browser.another.Clicked(gtx); d.byBrowser.Clicked(gtx) || another {
+		d.goes = true
+		d.asked.asks(nil)
+		u.app.SignInByBrowser(another, strings.TrimSpace(d.invite.Text()), d.keep.Value)
+		u.teamRead()
+		s = u.team.now
+	}
 	if ask := team.AskOf(s.Err); ask != nil || doorOf(s.State) != doorComing {
+		if d.goes {
+			d.goes = false
+			d.asked.asksBrowser(ask)
+		}
 		d.asked.asks(ask) // what was answered stays while it is on its way
 	}
 	if a, ok := u.askedAnswer(gtx, &d.asked, d.name.Text()); ok && u.doorIs() == doorAsked {
@@ -221,15 +240,19 @@ func (u *ui) doorBody(gtx C) D {
 		if errors.Is(s.Err, team.SignedOut) {
 			col = c.TextLight
 		}
-		if !d.other {
+		if d.other == nil || team.AskOf(s.Err) != d.other {
 			rows = append(rows, th.Label(14, col, sentence(u.reason(s.Err))).Wrapped(4).Layout)
 		}
 		rows = append(rows, func(gtx C) D { return u.signInFields(gtx, d) })
 	case doorAsked:
 		rows = append(rows, func(gtx C) D { return u.askedFields(gtx, &d.asked, d.name.Text(), s.Err, false) })
-		if team.AskOf(s.Err).For == team.AsksAgain {
+		if asksWho(team.AskOf(s.Err)) {
+			say := u.tr.T("native.team.somebodyElse")
+			if d.asked.stranger {
+				say = u.tr.T("native.team.browser.otherwise")
+			}
 			rows = append(rows, func(gtx C) D {
-				return kit.Flow(gtx, 10, th.Button(&d.somebody, kit.Tertiary, u.tr.T("native.team.somebodyElse")).Smaller().Layout)
+				return kit.Flow(gtx, 10, th.Button(&d.somebody, kit.Tertiary, say).Smaller().Layout)
 			})
 		}
 	case doorCompare:
@@ -264,7 +287,16 @@ func (u *ui) signInFields(gtx C, d *door) D {
 	if d.invited {
 		rows = append(rows, u.inviteField(&d.invite, false))
 	}
-	return u.rows(gtx, 12, append(rows, th.Checkbox(&d.keep, tr.T("native.team.keep")).Layout)...)
+	rows = append(rows, th.Checkbox(&d.keep, tr.T("native.team.keep")).Layout)
+	if d.first {
+		rows = append([]layout.Widget{func(gtx C) D { return kit.Flow(gtx, 10, u.browserButton(&d.byBrowser, kit.Primary, d.provider).Layout) },
+			u.sub(tr.T("native.team.browser.orName"))}, rows...)
+	} else {
+		rows = append(rows, func(gtx C) D {
+			return kit.Flow(gtx, 10, u.browserButton(&d.byBrowser, kit.Secondary, d.provider).Smaller().Layout)
+		})
+	}
+	return u.rows(gtx, 12, rows...)
 }
 
 func (u *ui) inviteField(ed *widget.Editor, off bool) layout.Widget {
@@ -330,7 +362,11 @@ func (u *ui) doorButton() layout.Widget {
 	case doorAway:
 		return th.Button(&d.try, kit.Primary, tr.T("native.team.tryNow")).WithIcon("refresh-cw").Layout
 	case doorSignIn:
-		return th.Button(&d.enter, kit.Primary, tr.T("native.team.signIn")).
+		kind := kit.Primary
+		if d.first {
+			kind = kit.Secondary
+		}
+		return th.Button(&d.enter, kind, tr.T("native.team.signIn")).
 			Off(strings.TrimSpace(d.name.Text()) == "" || d.password.Len() == 0).Layout
 	case doorAsked:
 		return u.askedButton(&d.asked).Layout

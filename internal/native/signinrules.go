@@ -20,7 +20,7 @@ type rulesForm struct {
 	length, expires, whom kit.Select
 	tries, lock           kit.Select
 	second, stay, idle    kit.Select
-	known                 widget.Bool
+	known, secondToo      widget.Bool
 	save, back            widget.Clickable
 	saving                bool
 	failed                string
@@ -61,7 +61,7 @@ func (f *rulesForm) fill(r accounts.Rules) {
 	at(&f.stay, ruleStays, r.StayDays)
 	at(&f.idle, ruleIdles, r.IdleMinutes)
 	f.whom.Selected, f.second.Selected = max(0, slices.Index(ruleWho, r.Of)), max(0, slices.Index(ruleWho, r.Second))
-	f.known.Value = r.Known
+	f.known.Value, f.secondToo.Value = r.Known, r.SecondToo
 }
 
 // rules are what the form says.
@@ -70,7 +70,7 @@ func (f *rulesForm) rules() accounts.Rules {
 	return accounts.Rules{
 		Length: is(&f.length, ruleLengths, f.of.Length), Expires: is(&f.expires, ruleExpires, f.of.Expires), Of: ruleWho[f.whom.Selected],
 		Tries: is(&f.tries, ruleTries, f.of.Tries), LockMinutes: is(&f.lock, ruleLocks, f.of.LockMinutes),
-		Second: ruleWho[f.second.Selected], Known: f.known.Value,
+		Second: ruleWho[f.second.Selected], Known: f.known.Value, SecondToo: f.secondToo.Value,
 		StayDays: is(&f.stay, ruleStays, f.of.StayDays), IdleMinutes: is(&f.idle, ruleIdles, f.of.IdleMinutes),
 	}
 }
@@ -154,13 +154,19 @@ func (u *ui) rulesPage(gtx C) D {
 	}
 	is := r.rules()
 	var warn []layout.Widget
-	if is.Second != r.of.Second && is.Second != accounts.OfNobody {
+	if (is.Second != r.of.Second || is.SecondToo && !r.of.SecondToo) && is.Second != accounts.OfNobody {
 		warn = append(warn, u.note(tr.T("native.server.rules.secondWarn"), true))
 	}
 	return u.rows(gtx, 24,
 		func(gtx C) D {
 			return u.block(gtx, tr.T("native.server.rules.second"), tr.T("native.server.rules.secondHint"),
-				append([]layout.Widget{choice(tr.T("native.server.rules.secondOf"), &r.second, who)}, warn...)...)
+				append([]layout.Widget{choice(tr.T("native.server.rules.secondOf"), &r.second, who),
+					func(gtx C) D {
+						return u.rows(gtx, 4, th.Checkbox(&r.secondToo, tr.T("native.server.rules.secondToo")).Off(off || is.Second == accounts.OfNobody).Layout,
+							func(gtx C) D {
+								return layout.Inset{Left: 26}.Layout(gtx, u.sub(tr.T("native.server.rules.secondTooHint")))
+							})
+					}}, warn...)...)
 		},
 		func(gtx C) D {
 			return u.block(gtx, tr.T("native.server.rules.known"), tr.T("native.server.rules.knownHint"),

@@ -1,6 +1,7 @@
 package native
 
 import (
+	"cmp"
 	"image"
 	"slices"
 	"strconv"
@@ -450,8 +451,8 @@ func (u *ui) settingsDialog(gtx C, f frame) {
 	if section == "server" && s.server.people.edit != nil {
 		u.accountDialog(gtx)
 	}
-	if section == "server" && s.server.directory.edit != nil {
-		u.giftDialog(gtx)
+	if e := cmp.Or(s.server.directory.edit, s.server.provider.edit); section == "server" && e != nil {
+		u.giftDialog(gtx, e)
 	}
 }
 

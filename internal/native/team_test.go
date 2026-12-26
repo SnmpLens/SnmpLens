@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"reflect"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -19,6 +20,7 @@ import (
 	"SnmpLens/internal/team"
 	"SnmpLens/pkg/directory"
 	"SnmpLens/pkg/fido"
+	"SnmpLens/pkg/openid"
 )
 
 // fakeTeam is the server the window works on: none, until a test says which.
@@ -36,15 +38,71 @@ type fakeTeam struct {
 	teamFail error
 	// unsure has what matters be asked for first, with what is in with; touched is how often
 	// the server was told that somebody is here.
-	unsure  bool
-	with    []string
-	touched int
+	unsure bool
+	with   []string
+	// asked counts the questions a provider's person was sent to their browser with, for whom
+	// inBrowser is.
+	inBrowser bool
+	asked     int
+	touched   int
 	// key answers in place of a security key, nil on a computer that uses none.
 	key func(ctx context.Context, ask team.Ask, name string) (*fido.Answer, error)
 	// directory is the one it asks, trial what came of asking it, and groups its own.
 	directory team.DirectoryNow
 	trial     func(is accounts.Directory, password, name string) (team.DirectoryTrial, error)
 	groups    []directory.Group
+	// provider is the one people sign in at by their browser, tries what came of asking it, asks
+	// where a browser is sent to see what it says, and says what it said.
+	provider team.ProviderNow
+	tries    func(is accounts.Provider, secret string) (team.ProviderTrial, error)
+	asks     team.Ask
+	says     func(openid.Back) (team.ProviderSays, error)
+}
+
+// ofSecret is a secret as it was given: kept, none, or this one.
+func ofSecret(s *string) string {
+	if s == nil {
+		return "kept"
+	} else if *s == "" {
+		return "none"
+	}
+	return *s
+}
+
+func (f *fakeTeam) TeamProvider() (team.ProviderNow, error) {
+	f.teamMu.Lock()
+	defer f.teamMu.Unlock()
+	return f.provider, f.teamFail
+}
+func (f *fakeTeam) SetTeamProvider(_, is accounts.Provider, secret *string) error {
+	err := f.sure(fmt.Sprintf("provider %v %s %s %s", is.On, is.Issuer, is.Client, ofSecret(secret)))
+	f.teamMu.Lock()
+	defer f.teamMu.Unlock()
+	if err == nil {
+		if f.provider.Provider = is; secret != nil {
+			f.provider.Secret = *secret != ""
+		}
+	}
+	return err
+}
+func (f *fakeTeam) TryTeamProvider(_, is accounts.Provider, secret *string) (team.ProviderTrial, error) {
+	if err := f.sure(fmt.Sprintf("try provider %s %s", is.Issuer, ofSecret(secret))); err != nil {
+		return team.ProviderTrial{}, err
+	}
+	return f.tries(is, ofSecret(secret))
+}
+func (f *fakeTeam) SignInAtProvider(_, is accounts.Provider, secret *string) (team.Ask, error) {
+	return f.asks, f.sure(fmt.Sprintf("sign in at %s %s", is.Issuer, ofSecret(secret)))
+}
+func (f *fakeTeam) ProviderSaysOf(back openid.Back) (team.ProviderSays, error) {
+	_ = f.teamSays("says of " + back.Code)
+	return f.says(back)
+}
+func (f *fakeTeam) SignInByBrowser(another bool, invite string, keep bool) {
+	_ = f.teamSays(fmt.Sprintf("by browser %v %q %v", another, invite, keep))
+	f.teamMu.Lock()
+	defer f.teamMu.Unlock()
+	f.state_.Err = nil // which is being asked for
 }
 
 func (f *fakeTeam) TeamDirectory() (team.DirectoryNow, error) {
@@ -120,11 +178,17 @@ func answered(a team.Answer) string {
 	if a.Key != nil {
 		out = append(out, "key="+string(a.Key.ID))
 	}
+	if a.Back != nil {
+		out = append(out, "back="+a.Back.Code+a.Back.Error)
+	}
 	return strings.Join(out, " ")
 }
 
 func (f *fakeTeam) JoinServer(_ context.Context, l app.ServerLogin, say func(string) string) error {
 	did := fmt.Sprintf("join %s %s %s %v %q %v", l.Address, l.User, l.Password, l.Keep, l.Trust, l.Trusted)
+	if l.Browser {
+		did += fmt.Sprintf(" by browser %v", l.Another)
+	}
 	if l.Answer.Ticket != "" {
 		did += " " + answered(l.Answer)
 	}
@@ -161,6 +225,15 @@ func (f *fakeTeam) Touched() (int, error) {
 
 // Prove is right with the password "it is me", and lets everything be done from then on.
 func (f *fakeTeam) Prove(a team.Answer) error {
+	if f.inBrowser {
+		if a.Back == nil {
+			_ = f.teamSays("ask again")
+			return f.asksThere(team.SayAgain)
+		} else if a.Back.Code != "it-is-me" {
+			return f.asksThere(team.SomebodyElse)
+		}
+		a.Again, a.Code = "it is me", "by "+a.Back.Code
+	}
 	if a.Again != "it is me" {
 		return team.Refused
 	}
@@ -197,10 +270,21 @@ func (f *fakeTeam) AccountInvite(name string) (team.Invite, error) {
 func (f *fakeTeam) AccountUnfactor(name string) error { return f.sure("unfactor " + name) }
 
 // sure is something a server asks first who is there for, when it is told to.
+func (f *fakeTeam) asksThere(why *team.Refusal) error {
+	f.teamMu.Lock()
+	defer f.teamMu.Unlock()
+	f.asked++
+	ask := browserAsk(strconv.Itoa(f.asked))
+	return &team.Held{Refusal: why, More: team.More{Ask: &ask}}
+}
+
 func (f *fakeTeam) sure(did string) error {
 	f.teamMu.Lock()
 	unsure, with := f.unsure, f.with
 	f.teamMu.Unlock()
+	if unsure && f.inBrowser {
+		return f.asksThere(team.SayAgain)
+	}
 	if unsure {
 		return &team.Held{Refusal: team.SayAgain, More: team.More{Ask: &team.Ask{For: team.AsksAgain, With: with, Question: []byte("who?")}}}
 	}
@@ -231,7 +315,7 @@ func (f *fakeTeam) AccountSetRights(name string, was, r accounts.Rights) error {
 func (f *fakeTeam) AccountSetPassword(name, password string) error {
 	return f.teamSays("password " + name + " " + password)
 }
-func (f *fakeTeam) AccountRemove(name string) error { return f.teamSays("remove " + name) }
+func (f *fakeTeam) AccountRemove(name string) error { return f.sure("remove " + name) }
 func (f *fakeTeam) AccountUnlock(name string) error { return f.teamSays("unlock " + name) }
 func (f *fakeTeam) AccountForget(name, key string) error {
 	return f.teamSays("forget " + name + " " + key)

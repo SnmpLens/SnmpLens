@@ -65,10 +65,15 @@ type giftRow struct {
 	change, remove widget.Clickable
 }
 
-// giftEditor is what a group gives, in a dialog: at is its row, -1 for one more.
+// giftEditor is what a group gives, or a claim of a provider, in a dialog: title and hint say
+// so, and keep takes what was decided.
 type giftEditor struct {
-	at   int
-	gift accounts.Gift
+	title, hint string
+	// named says that it may be given a name, which some providers have none for.
+	named bool
+	name  widget.Editor
+	keep  func(name string, r accounts.Rights)
+
 	dlg  kit.Dialog
 	list widget.List
 	rightsForm
@@ -146,9 +151,9 @@ func (d *directoryForm) directory() accounts.Directory {
 	if !slices.Equal(is.Addresses, d.of.Addresses) {
 		is.Kind = "" // which another one says of itself
 	}
-	is.Gives = make([]accounts.Gift, len(d.gives))
-	for i, g := range d.gives {
-		is.Gives[i] = g.Gift
+	is.Gives = nil // and not an empty list, which would read as a change
+	for _, g := range d.gives {
+		is.Gives = append(is.Gives, g.Gift)
 	}
 	return is
 }
@@ -301,8 +306,8 @@ func (u *ui) updateDirectory(gtx C) {
 			break
 		}
 	}
-	if d.edit != nil {
-		u.updateGift(gtx, d.edit)
+	if d.edit != nil && u.updateGift(gtx, d.edit) {
+		d.edit = nil
 	}
 	if d.back.Clicked(gtx) {
 		of, was := d.of, d.open
@@ -321,46 +326,57 @@ func (d *directoryForm) has(group string) bool {
 
 // --- What a group gives ---
 
+// editGift is what the group of a row gives, -1 for one more.
 func (u *ui) editGift(at int, g accounts.Gift) {
-	e := &giftEditor{at: at, gift: g}
-	e.list.Axis = layout.Vertical
-	e.fill(g.Rights, u.app.Targets().Groups)
-	u.settings.server.directory.edit = e
+	d := &u.settings.server.directory
+	d.edit = u.newGift(u.tr.T("native.server.directory.groupGives", "group", u.anon.shownSecret(g.Name)), u.tr.T("native.server.directory.givesHint"), g.Rights)
+	d.edit.keep = func(_ string, r accounts.Rights) {
+		if g.Rights = r; at < 0 {
+			d.gives = append(d.gives, &giftRow{Gift: g})
+		} else {
+			d.gives[at].Gift = g
+		}
+	}
 }
 
-func (u *ui) updateGift(gtx C, e *giftEditor) {
-	d := &u.settings.server.directory
+func (u *ui) newGift(title, hint string, r accounts.Rights) *giftEditor {
+	e := &giftEditor{title: title, hint: hint}
+	e.list.Axis = layout.Vertical
+	e.fill(r, u.app.Targets().Groups)
+	return e
+}
+
+// updateGift says that the dialog is done with.
+func (u *ui) updateGift(gtx C, e *giftEditor) bool {
 	if e.cancel.Clicked(gtx) || e.dlg.Dismissed(gtx) {
-		d.edit = nil
-		return
+		return true
 	}
 	e.update(gtx)
 	if !e.ok.Clicked(gtx) {
-		return
+		return false
 	}
 	if e.tried = true; e.problem().key != "" {
-		return
+		return false
 	}
-	e.gift.Rights = e.rights()
-	if d.edit = nil; e.at < 0 {
-		d.gives = append(d.gives, &giftRow{Gift: e.gift})
-	} else {
-		d.gives[e.at].Gift = e.gift
-	}
+	e.keep(strings.TrimSpace(e.name.Text()), e.rights())
+	return true
 }
 
-func (u *ui) giftDialog(gtx C) {
-	e := u.settings.server.directory.edit
+func (u *ui) giftDialog(gtx C, e *giftEditor) {
 	th, tr := u.th, u.tr
 	wrong := problem{}
 	if m := e.problem(); e.tried && m.key != "" {
 		wrong = problem{text: u.say(m), bad: true}
 	}
-	th.Dialog(&e.dlg, tr.T("native.server.directory.groupGives", "group", u.anon.shownSecret(e.gift.Name))).WithIcon("users").Wide(600).Fitted().Layout(gtx,
+	rows := []layout.Widget{u.sub(e.hint)}
+	if e.named {
+		rows = append(rows, u.fld(tr.T("native.server.provider.claimName"), th.Field(&e.name, "").Layout, tr.T("native.server.provider.claimNameHint")))
+	}
+	th.Dialog(&e.dlg, e.title).WithIcon("users").Wide(600).Fitted().Layout(gtx,
 		func(gtx C) D {
 			return material.List(th.Material(), &e.list).Layout(gtx, 1, func(gtx C, _ int) D {
 				return layout.UniformInset(20).Layout(gtx, func(gtx C) D {
-					return u.rows(gtx, 18, append([]layout.Widget{u.sub(tr.T("native.server.directory.givesHint"))}, u.rightsFields(&e.rightsForm, wrong, true, false)...)...)
+					return u.rows(gtx, 18, append(rows, u.rightsFields(&e.rightsForm, wrong, true, false)...)...)
 				})
 			})
 		},
@@ -473,7 +489,7 @@ func (u *ui) directoryTrial(gtx C) D {
 			layout.Rigid(th.Button(&d.try, kit.Secondary, label).WithIcon(glyph).Off(off).Layout))
 	}}
 	if t := d.trial; t != nil && t.Certificate != nil {
-		rows = append(rows, func(gtx C) D { return u.directoryCertificate(gtx, t.Certificate) })
+		rows = append(rows, func(gtx C) D { return u.certificateShown(gtx, t.Certificate, &d.trust, &d.trustNo, d.trying) })
 	} else if t != nil {
 		rows = append(rows, u.directoryIs(t)...)
 	}
@@ -553,8 +569,9 @@ var closedWords = map[directory.Why]message{
 	directory.Locked:   {key: "native.server.directory.closed.locked"},
 }
 
-func (u *ui) directoryCertificate(gtx C, x *team.ShownCertificate) D {
-	d := &u.settings.server.directory
+// certificateShown is one that nobody the server trusts has signed, to compare: a directory's,
+// or a provider's.
+func (u *ui) certificateShown(gtx C, x *team.ShownCertificate, trust, not *widget.Clickable, off bool) D {
 	th, tr := u.th, u.tr
 	c := th.C
 	return th.Card(gtx, 12, func(gtx C) D {
@@ -564,8 +581,8 @@ func (u *ui) directoryCertificate(gtx C, x *team.ShownCertificate) D {
 			th.Code(12, c.Text, foldedFingerprint(x.Fingerprint)).Wrapped(4).Layout,
 			th.Label(12, c.Muted, tr.T("native.server.directory.certificate", "subject", u.anon.shownSecret(x.Subject), "issuer", u.anon.shownSecret(x.Issuer), "until", x.Until.Local().Format("02/01/2006"))).Wrapped(4).Layout,
 			func(gtx C) D {
-				return kit.Flow(gtx, 10, th.Button(&d.trustNo, kit.Secondary, tr.T("common.cancel")).Smaller().Layout,
-					th.Button(&d.trust, kit.Primary, tr.T("native.team.certificate.same")).Smaller().Off(d.trying).Layout)
+				return kit.Flow(gtx, 10, th.Button(not, kit.Secondary, tr.T("common.cancel")).Smaller().Layout,
+					th.Button(trust, kit.Primary, tr.T("native.team.certificate.same")).Smaller().Off(off).Layout)
 			})
 	})
 }

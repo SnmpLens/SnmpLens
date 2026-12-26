@@ -65,6 +65,7 @@ func Run(opts app.Options, locales fs.FS) error {
 	u.mib.loading = true // until those the person switched on have been, below
 	life.TeamWords(u.refusal)
 	if runtime.GOOS != "js" { // a page has one canvas
+		u.raise = func() { go ws.show() }
 		u.aside.begin = func(title string) { ws.openAside(u, title) }
 		u.aside.raise = func() { go ws.show() } // never while a frame is laid out: the other window waits for it
 		u.aside.wake = ws.invalidate

@@ -89,35 +89,43 @@ func (s SegmentedStyle) Layout(gtx C) D {
 	}
 	opts := make([]placed, len(s.Options))
 	h := 0
-	for i, label := range s.Options {
-		click := s.choice.click(i)
-		on := s.choice.Selected == i
-		fg := c.Muted
-		if on {
-			fg = c.OnFill
-		} else if click.Hovered() && !s.Disabled {
-			fg = c.Text
+	measure := func(side unit.Dp, icons []string) (wide int) {
+		h, wide = 0, gtx.Dp(1)
+		for i, label := range s.Options {
+			click := s.choice.click(i)
+			on := s.choice.Selected == i
+			fg := c.Muted
+			if on {
+				fg = c.OnFill
+			} else if click.Hovered() && !s.Disabled {
+				fg = c.Text
+			}
+			m := op.Record(gtx.Ops)
+			g := gtx
+			g.Constraints.Min = image.Point{}
+			pad := unit.Dp(5)
+			if s.Stretch {
+				pad = 9
+			}
+			dims := layout.Inset{Left: side, Right: side, Top: pad, Bottom: pad}.Layout(g, func(gtx C) D {
+				return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
+					layout.Rigid(func(gtx C) D {
+						if i >= len(icons) || icons[i] == "" {
+							return D{}
+						}
+						return layout.Inset{Right: 6}.Layout(gtx, func(gtx C) D { return icon.Layout(gtx, icons[i], 15, fg) })
+					}),
+					layout.Rigid(s.th.Label(12, fg, label).Bold().Layout),
+				)
+			})
+			opts[i] = placed{m.Stop(), dims.Size, click, on}
+			h, wide = max(h, dims.Size.Y), wide+dims.Size.X+gtx.Dp(1)
 		}
-		m := op.Record(gtx.Ops)
-		g := gtx
-		g.Constraints.Min = image.Point{}
-		pad := unit.Dp(5)
-		if s.Stretch {
-			pad = 9
-		}
-		dims := layout.Inset{Left: 12, Right: 12, Top: pad, Bottom: pad}.Layout(g, func(gtx C) D {
-			return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
-				layout.Rigid(func(gtx C) D {
-					if i >= len(s.Icons) || s.Icons[i] == "" {
-						return D{}
-					}
-					return layout.Inset{Right: 6}.Layout(gtx, func(gtx C) D { return icon.Layout(gtx, s.Icons[i], 15, fg) })
-				}),
-				layout.Rigid(s.th.Label(12, fg, label).Bold().Layout),
-			)
-		})
-		opts[i] = placed{m.Stop(), dims.Size, click, on}
-		h = max(h, dims.Size.Y)
+		return wide
+	}
+	// Where there is little room the names matter more than what is before and between them.
+	if room := gtx.Constraints.Max.X; measure(12, s.Icons) > room && !s.Stretch && measure(12, nil) > room {
+		measure(6, nil)
 	}
 	line := gtx.Dp(1)
 	if s.Stretch && len(opts) > 0 {

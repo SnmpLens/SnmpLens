@@ -126,6 +126,9 @@ type ui struct {
 	instead instead
 	// browse opens a web address in the person's browser; a test records it.
 	browse func(url string)
+	// raise brings this window back in front of the browser, where a program may; nil where
+	// there is none to raise.
+	raise func()
 	// debug is the SNMP debug panel under the pages.
 	debug debugPanel
 	// layoutDoc keeps the sizes dragged in this window (layoutdoc.go).

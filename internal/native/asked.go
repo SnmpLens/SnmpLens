@@ -5,6 +5,7 @@ import (
 	"image/color"
 	"slices"
 	"strings"
+	"time"
 
 	"gioui.org/io/key"
 	"gioui.org/layout"
@@ -37,6 +38,9 @@ type askedForm struct {
 	focus bool
 	qr    qrShown
 	key   keyForm
+	// browser is what is said in one, and stranger says that nobody is known to be there yet.
+	browser  browserForm
+	stranger bool
 }
 
 // asks has the form be about this, as it was when the last answer was not one.
@@ -45,6 +49,7 @@ func (f *askedForm) asks(ask *team.Ask) {
 		return
 	}
 	f.key.drop()
+	f.browser.drop()
 	if f.ask == nil || ask == nil || f.ask.For != ask.For {
 		*f = askedForm{focus: ask != nil}
 		for _, ed := range []*widget.Editor{&f.now, &f.is, &f.again} {
@@ -59,7 +64,16 @@ func (f *askedForm) asks(ask *team.Ask) {
 		// The fields were off while a key was waited for, and lost the keyboard.
 		f.focus, f.key.used = f.key.used, false
 	}
+	b := &f.browser
+	b.opens, b.asking, b.since = b.opens && ask != nil && ask.Browser != "", false, time.Now()
 	f.ask, f.tried = ask, false
+}
+
+// asksBrowser is asks, of somebody who pressed the button that opens their browser.
+func (f *askedForm) asksBrowser(ask *team.Ask) {
+	if f.asks(ask); ask != nil && ask.For == team.AsksBrowser {
+		f.browser.opens, f.stranger = ask.Browser != "", true
+	}
 }
 
 // needsSecond says that a second factor is asked with the password.
@@ -116,6 +130,10 @@ func (u *ui) askedAnswer(gtx C, f *askedForm, name string) (team.Answer, bool) {
 	if f.ask == nil {
 		return team.Answer{}, false
 	}
+	if f.ask.For == team.AsksBrowser {
+		return u.browserAnswer(gtx, f)
+	}
+	name = cmpOr(f.ask.Name, name)
 	if f.copySecret.Clicked(gtx) {
 		u.copyAs(gtx, f.ask.Secret, u.tr.T("native.team.asked.secret"))
 	}
@@ -184,13 +202,19 @@ var askedTitles = map[string]message{
 	team.AsksCode:     {key: "native.team.asked.codeTitle"},
 	team.AsksFactor:   {key: "native.team.asked.factorTitle"},
 	team.AsksKept:     {key: "native.team.asked.keptTitle"},
+	team.AsksBrowser:  {key: "native.team.browser.title"},
 }
 
 func (u *ui) askedTitle(ask *team.Ask) string {
-	if u.team.now.Locked && ask.For == team.AsksAgain {
+	if u.team.now.Locked && asksWho(ask) {
 		return u.tr.T("native.team.asked.lockedTitle")
 	}
 	return u.say(askedTitles[ask.For])
+}
+
+// asksWho says that somebody who is signed in is asked who they are, with nothing said yet.
+func asksWho(ask *team.Ask) bool {
+	return ask != nil && (ask.For == team.AsksAgain || ask.For == team.AsksBrowser)
 }
 
 // passwordWhy says why somebody has to choose another password.
@@ -216,12 +240,15 @@ func passwordProblem(r accounts.Rules, password, name string) message {
 // askedFields are what there is to fill, with why the last answer was refused.
 func (u *ui) askedFields(gtx C, f *askedForm, name string, refused error, off bool) D {
 	th, tr := u.th, u.tr
+	name = cmpOr(f.ask.Name, name)
 	wrong := ""
 	if p := f.problem(name); f.tried && p.key != "" {
 		wrong = u.say(p)
 	} else if f.key.failed != nil {
 		wrong = sentence(u.keyReason(f.key.failed))
-	} else if f.key.run != nil {
+	} else if f.browser.failed != nil {
+		wrong = sentence(u.browserReason(f.browser.failed))
+	} else if f.key.run != nil || f.browser.run != nil {
 		// What was wrong with the last answer is over.
 	} else if refused != nil && !team.OneMore.Is(refused) && !team.SayAgain.Is(refused) {
 		wrong = sentence(u.reason(refused))
@@ -256,6 +283,14 @@ func (u *ui) askedFields(gtx C, f *askedForm, name string, refused error, off bo
 			}
 		}
 		rows = append(rows, problemRow)
+	case team.AsksBrowser:
+		why := tr.T("native.team.browser.again")
+		if f.stranger {
+			why = tr.T("native.team.browser.stranger")
+		} else if u.team.now.Locked {
+			why = tr.T("native.team.browser.locked", "user", u.anon.shownSecret(cmpOr(u.team.now.Name, u.team.now.User)))
+		}
+		rows = append(append([]layout.Widget{says(why)}, u.browserFields(&f.browser, f.ask.Browser, f.stranger, off)...), problemRow)
 	case team.AsksCode:
 		rows = []layout.Widget{says(u.secondHint(f))}
 		if u.takesKey(f.ask) {
@@ -292,6 +327,12 @@ func (u *ui) askedFields(gtx C, f *askedForm, name string, refused error, off bo
 func (u *ui) askedButton(f *askedForm) kit.ButtonStyle {
 	if f.ask.For == team.AsksFactor && f.key.added {
 		return u.th.Button(&f.send, kit.Primary, u.tr.T("native.team.asked.useKey")).WithIcon("key-round").Off(!f.whole())
+	}
+	if f.ask.For == team.AsksBrowser {
+		if f.browser.run != nil {
+			return u.th.Button(&f.send, kit.Secondary, u.tr.T("native.team.browser.openAgain")).WithIcon("globe")
+		}
+		return u.th.Button(&f.send, kit.Primary, u.tr.T("native.team.browser.open")).WithIcon("globe").Off(f.browser.opens)
 	}
 	return u.th.Button(&f.send, kit.Primary, u.tr.T("native.team.asked.goOn")).Off(!f.whole())
 }

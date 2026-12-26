@@ -330,6 +330,9 @@ func (u *ui) accountSecurityView(gtx C, e *accountEditor) D {
 		})
 	}
 	second := tr.T("native.server.hasNoSecond")
+	if e.was.Source == accounts.FromProvider {
+		second = tr.T("native.server.provider.hasNoSecond")
+	}
 	if n := len(e.was.Factors); n > 0 {
 		names := make([]string, n)
 		for i, f := range e.was.Factors {

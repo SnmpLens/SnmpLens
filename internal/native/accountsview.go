@@ -18,6 +18,7 @@ import (
 	"SnmpLens/internal/native/kit"
 	"SnmpLens/internal/team"
 	"SnmpLens/pkg/network"
+	"SnmpLens/pkg/openid"
 )
 
 // Who comes to the server, and what they did there: two pages of the Server section, an
@@ -50,6 +51,11 @@ type peopleSource interface {
 	TeamDirectory() (team.DirectoryNow, error)
 	SetTeamDirectory(was, is accounts.Directory, password string) error
 	TryTeamDirectory(was, is accounts.Directory, password, name string) (team.DirectoryTrial, error)
+	TeamProvider() (team.ProviderNow, error)
+	SetTeamProvider(was, is accounts.Provider, secret *string) error
+	TryTeamProvider(was, is accounts.Provider, secret *string) (team.ProviderTrial, error)
+	SignInAtProvider(was, is accounts.Provider, secret *string) (team.Ask, error)
+	ProviderSaysOf(back openid.Back) (team.ProviderSays, error)
 	TeamDirectoryGroups(was, is accounts.Directory, password, text string) (team.DirectoryGroups, error)
 	AccountFrom(name string) (accounts.Account, error)
 	ServerRecord(q team.RecordQuestion) ([]team.Done, error)
@@ -312,8 +318,11 @@ func (u *ui) personView(gtx C, a accounts.Account) D {
 			name += " · " + a.Called
 		}
 		tags := append([]func(C) D{th.Label(13, c.Text, name).Bold().Layout}, u.rightsTags(a.Rights())...)
-		if a.Source != "" {
+		switch a.Source {
+		case accounts.FromDirectory:
 			tags = append(tags, func(gtx C) D { return th.Tag(gtx, c.TextLight, tr.T("native.server.directory.tag")) })
+		case accounts.FromProvider:
+			tags = append(tags, func(gtx C) D { return th.Tag(gtx, c.TextLight, tr.T("native.server.provider.tag")) })
 		}
 		if len(a.Factors) > 0 {
 			tags = append(tags, func(gtx C) D { return th.Tag(gtx, c.Good, tr.T("native.server.secondTag")) })
@@ -341,8 +350,11 @@ func (u *ui) personView(gtx C, a accounts.Account) D {
 			layout.Rigid(th.IconButton(&r.remove, "trash-2").Layout))
 	}
 	ask := tr.T("native.server.removeAsk", "name", u.anon.shownSecret(a.Name))
-	if a.Source != "" {
+	switch a.Source {
+	case accounts.FromDirectory:
 		ask = tr.T("native.server.directory.removeAsk", "name", u.anon.shownSecret(a.Name))
+	case accounts.FromProvider:
+		ask = tr.T("native.server.provider.removeAsk", "name", u.anon.shownSecret(a.Name))
 	}
 	return th.Card(gtx, 10, func(gtx C) D {
 		gtx.Constraints.Min.X = gtx.Constraints.Max.X
@@ -448,7 +460,11 @@ func (u *ui) accountFields(gtx C, e *accountEditor) D {
 	case there && e.isNew:
 		rows = append(rows, u.note(tr.T("native.server.directory.addHint"), false))
 	case there:
-		rows = append(rows, u.note(tr.T("native.server.directory.accountHint"), false))
+		hint := tr.T("native.server.directory.accountHint")
+		if e.was.Source == accounts.FromProvider {
+			hint = tr.T("native.server.provider.accountHint")
+		}
+		rows = append(rows, u.note(hint, false))
 		rows = append(rows, u.rightsFields(&e.rightsForm, problem{}, false, true)...)
 	default:
 		rows = append(rows, u.rightsFields(&e.rightsForm, wrong["groups"], false, false)...)
@@ -710,6 +726,8 @@ var doneWords = map[string]message{
 	"account.from":        {key: "native.server.did.accountFrom"},
 	"directory.change":    {key: "native.server.did.directoryChange"},
 	"directory.try":       {key: "native.server.did.directoryTry"},
+	"provider.change":     {key: "native.server.did.providerChange"},
+	"provider.try":        {key: "native.server.did.providerTry"},
 	"factor.add":          {key: "native.server.did.factorAdd"},
 	"factor.remove":       {key: "native.server.did.factorRemove"},
 	"factor.codes":        {key: "native.server.did.factorCodes"},

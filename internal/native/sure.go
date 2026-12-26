@@ -38,7 +38,7 @@ func (u *ui) surely(do func() error, then func(error)) {
 		err := do()
 		u.m.post(func() {
 			ask := team.AskOf(err)
-			if ask == nil || ask.For != team.AsksAgain {
+			if !asksWho(ask) {
 				then(err)
 				return
 			}
@@ -52,6 +52,7 @@ func (u *ui) surely(do func() error, then func(error)) {
 func (u *ui) sureGivenUp() {
 	if s := &u.sure; s.open {
 		s.asked.key.drop()
+		s.asked.browser.drop()
 		given := s.given
 		u.sure = sureForm{}
 		given()
@@ -83,6 +84,8 @@ func (u *ui) updateSure(gtx C) {
 				s.asked.code.SetText("") // it is good once
 				if next := team.AskOf(err); next != nil {
 					s.asked.asks(next)
+				} else {
+					s.asked.browser.opens = false // nor is there anywhere to go to
 				}
 				return
 			}
@@ -172,6 +175,8 @@ func (u *ui) lockNow() {
 	}
 	u.app.LockServer()
 	u.toasts = kit.Toasts{}
+	u.sure.asked.key.drop()
+	u.sure.asked.browser.drop()
 	u.sure = sureForm{} // what it was asked for is not done
 	u.teamRead()
 }

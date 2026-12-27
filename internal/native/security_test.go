@@ -152,6 +152,8 @@ func TestALockedWindowShowsNothing(t *testing.T) {
 // anything more; one that is used says so to the server, and not at every frame.
 func TestAWindowThatIsLeftAloneLocksItself(t *testing.T) {
 	s := newMember(t, 1200, accounts.Reader)
+	// What it said on coming in is not to be counted among what follows.
+	s.settle("the server is told on coming in", func() bool { return !s.u.team.idle.asking })
 	s.app.changes(func(f *fakeTeam) { f.rules = accounts.Rules{IdleMinutes: 10} })
 	begins := s.gtx.Now
 	s.u.team.idle = idleWatch{}

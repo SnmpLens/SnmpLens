@@ -119,6 +119,13 @@ type model struct {
 	invalidate func()
 }
 
+// headNow is the header's figures as they were last read.
+func (m *model) headNow() head {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return m.head
+}
+
 func newModel(invalidate func()) *model {
 	return &model{
 		series:     map[string]map[string][]point{},

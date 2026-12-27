@@ -169,6 +169,7 @@ try {
 
         <strong>Network and reference</strong>
         <a href="network-discovery.html">Discovery and maps</a>
+        <a href="network-tools.html">Network tools</a>
         <a href="settings-and-files.html">Settings, files and privacy</a>
         <a href="troubleshooting.html">Troubleshooting</a>
 
@@ -212,12 +213,13 @@ try {
 
     <hr />
 
-    <section id="access">
+    <section id="access" data-for="settings/agent" data-here="agent" data-find="mcp claude code codex gemini chatgpt permission">
       <h2>Allowing it</h2>
       <p>In <strong>Settings → Agent</strong>:</p>
       <ol>
         <li>Tick <strong>Let an AI agent use SnmpLens</strong>.</li>
-        <li>Tick the targets it may query. No other address can be reached, and one you untick is refused from the next question.</li>
+        <li>Tick the targets it may query. SnmpLens queries no other device for it, and one you untick is refused from the next question.</li>
+        <li data-next hidden>To let it ping, trace a path or look at a certificate too, tick <strong>Let an AI agent test the network</strong> and list <a href="#tests">what the tests may reach</a>.</li>
       </ol>
       <div class="note">
         <p style="margin:0">
@@ -273,24 +275,69 @@ try {
             <tr><td><code>port_map</code></td><td>What is plugged into which port of a switch</td></tr>
             <tr><td><code>topology</code>, <code>network_path</code></td><td>The network map with its layers, where each device is, and the way an address takes through the routing tables</td></tr>
             <tr><td><code>problems</code></td><td>Everything that is wrong in one call, by severity: devices, links, tunnels, routing, open alerts</td></tr>
+            <tr data-next hidden><td><code>device_sheet</code></td><td>One device on a page: what it is, its load, memory, disks and power, then its interfaces, processes and software</td></tr>
+            <tr data-next hidden><td><code>clocks</code></td><td>What time each device has, how far off it is, and what keeps it on time</td></tr>
+            <tr data-next hidden><td><code>snmp_diagnose</code></td><td>Why a device does not answer over SNMP, or answers badly</td></tr>
             <tr><td><code>events</code></td><td>The journal: traps, thresholds crossed, devices that stopped answering</td></tr>
             <tr><td><code>sessions</code>, <code>session_data</code></td><td>The monitoring sessions, and the history of their readings</td></tr>
             <tr><td><code>mib_describe</code>, <code>mib_search</code>, <code>mib_find_module</code></td><td>What an object means, objects by words of their description, and the module that defines an OID</td></tr>
             <tr><td><code>mib_source</code>, <code>mib_check</code></td><td>The text of a MIB file, and what is wrong with it</td></tr>
             <tr><td><code>preset_format</code>, <code>preset_check</code></td><td>How a <a href="snmp-dashboards.html">dashboard preset</a> is written, and whether one is valid on a device</td></tr>
+            <tr data-next hidden><td><code>docs_search</code>, <code>docs_read</code></td><td>These pages: how something is done in SnmpLens, or what an error means</td></tr>
           </tbody>
         </table>
       </div>
       <p>
-        It also offers four ready-made questions, which the agent's program lists as prompts:
-        diagnose a device, sum up what happened, find the ports that are down, and explain an OID
-        or a trap.
+        It also offers ready-made questions, which the agent's program lists as prompts: diagnose
+        a device, sum up what happened, find the ports that are down, review the network, explain
+        an OID or a trap<span data-next hidden>, and find out why something does not answer</span>.
       </p>
+    </section>
+
+    <hr data-next hidden />
+
+    <section id="tests" data-next hidden data-for="settings/agent" data-find="ping traceroute dns certificate allow address range domain refused">
+      <h2>Testing the network</h2>
+      <p>
+        These tools send something to an address, so they have a switch of their own, off until you
+        tick it: <strong>Settings → Agent → Let an AI agent test the network</strong>.
+      </p>
+      <div class="table-scroll">
+        <table>
+          <thead><tr><th>Tool</th><th>What it does</th></tr></thead>
+          <tbody>
+            <tr><td><code>test_address</code></td><td>Everything about one address at once: its name, echoes, the way there, open ports, certificates, time, DNS, and SNMP on a target you granted</td></tr>
+            <tr><td><code>ping</code>, <code>trace_path</code></td><td>Echoes or connections to a port, and the routers on the way</td></tr>
+            <tr><td><code>dns_lookup</code></td><td>The records of a name, from your DNS servers compared</td></tr>
+            <tr><td><code>tls_check</code></td><td>A server's certificate, its versions and its ciphers</td></tr>
+            <tr><td><code>time_check</code></td><td>A time server, in NTP and in NTS</td></tr>
+            <tr><td><code>ip_scan</code></td><td>What answers in a range of 1,024 addresses at most</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p>
+        They reach the targets you granted, the reference servers of
+        <strong>Settings → General</strong>, and what you list beside the switch: an address, a
+        range (<code>192.0.2.0/24</code>, <code>192.0.2.10-40</code>), or a domain with everything
+        below it. The rest is refused before anything is sent, and the agent is told where you
+        would add it. A redirect, a mail server or an alias found on the way is reported, not
+        followed.
+      </p>
+      <p>
+        They leave from this computer, when you work on a <a href="team-server.html">team's
+        server</a> too. Switching them off ends the one that is running.
+      </p>
+      <div class="note">
+        <p style="margin:0">
+          List what is yours. A text written on a device could push an agent to put what it read
+          into a name it looks up, and a domain you do not hold would receive it.
+        </p>
+      </div>
     </section>
 
     <hr />
 
-    <section id="assistant">
+    <section id="assistant" data-for="assistant" data-find="ask a question chat panel">
       <h2>The Assistant</h2>
       <p>
         <kbd>Ctrl I</kbd>, or its button in the header, opens a panel beside the page. It runs the
@@ -310,6 +357,12 @@ try {
         out. The devices an answer names are listed under it, and lead to the map or to their
         sheet.
       </p>
+      <p data-next hidden>
+        It reads this documentation as well: ask it how something is done in SnmpLens, or press
+        <strong>Ask the Assistant</strong> at the end of a page or of a search in the
+        <a href="getting-started.html#help">documentation's window</a>. A link in its answer opens
+        the page there.
+      </p>
       <h3 id="proposals">What it proposes</h3>
       <p>The Assistant can propose a change. It appears as a card, and nothing happens until you press its button:</p>
       <ul>
@@ -317,6 +370,7 @@ try {
         <li><strong>A dashboard</strong>, from the empty Dashboard tab or <strong>Settings → Presets</strong>. It is tried on the device first, then added to your presets.</li>
         <li><strong>Values to write to a device</strong>, each shown beside the value the device has now. SnmpLens sends them when you press <strong>Send</strong>, and keeps them in the history.</li>
         <li><strong>A view of the network map</strong>: how the devices are grouped, what is drawn over the links, and a device to go to.</li>
+        <li data-next hidden><strong>A <a href="network-tools.html">network tool</a></strong>, opened with the address filled in. Starting it is yours to do: that is how it answers for what needs a password or sends something for good, a RADIUS login, a syslog message, a DHCP request.</li>
       </ul>
       <p>
         Writing has a switch of its own in <strong>Settings → Agent</strong>, off by default. An

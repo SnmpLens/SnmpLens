@@ -1,0 +1,91 @@
+# See words.go. A line: what the pages say, then what is said of it in English, French, German, Spanish and Chinese.
+	the,a,an,of,to,in,on,for,and,or,is,are,was,be,do,does,did,how,what,which,who,where,when,why,my,your,i,it,its,me,we,you,this,that,these,those,there,with,from,by,at,as,can,could,should,would,will,have,has,had,get,want,need,please,help,if,then,than,so,about,into,any,some,way	le,la,les,un,une,des,du,de,d,l,à,au,aux,en,dans,sur,pour,par,et,ou,où,est,sont,être,a,ont,avoir,fait,faire,comment,quoi,quel,quelle,quels,quelles,qui,que,qu,quand,pourquoi,mon,ma,mes,ton,ta,tes,votre,vos,son,sa,ses,ce,cet,cette,ces,ça,c,je,j,tu,il,elle,on,nous,vous,ils,m,s,t,y,avec,depuis,vers,peut,puis,peux,faut,veux,veut,voudrais,plus,si,alors,très,bien,aide,sert,ne,n,se	der,die,das,den,dem,des,ein,eine,einen,einem,einer,und,oder,ist,sind,sein,wie,was,wer,wo,wann,warum,welche,welcher,welches,mein,meine,meinen,ich,du,er,sie,es,wir,ihr,mit,von,vom,zu,zum,zur,im,in,auf,für,an,am,aus,bei,kann,können,soll,will,möchte,muss,wenn,so,dass,sich,mir,mich	el,la,los,las,un,una,unos,unas,de,del,al,a,en,y,o,es,son,ser,está,están,como,cómo,qué,que,quién,cuál,dónde,cuándo,por,para,con,desde,mi,mis,tu,su,sus,yo,me,se,lo,le,si,puedo,puede,quiero,hay,hacer,porque	的,了,吗,呢,怎么,如何,什么,为什么,我,我的,是,在,有,和,请,可以,能
+receive,received,arrive,arrives	come in,comes in,coming in,get through	recevoir,reçois,reçoit,reçu,reçus,reçues,arrive,arrivent,arriver,arrivé	empfangen,empfängt,ankommen,kommen an,kommt an	recibir,recibe,recibo,recibidos,llegan,llegar,llega	接收,收到,收不到
+fail,failed,refused,missing,error,wrong	doesn't work,doesnt work,not working,broken,problem,issue,trouble,does not,dont,cannot,can't,wont,nothing,never	marche pas,fonctionne pas,échec,échoue,erreur,erreurs,problème,panne,cassé,manque,rien,jamais,pas,refusé,refuse	funktioniert nicht,geht nicht,fehler,problem,kaputt,fehlt,nicht,kein,keine,nichts,nie	no funciona,error,errores,problema,fallo,falla,falta,nada,nunca,no	错误,失败,问题,不工作,无法,不能,没有
+answer,answers,respond,reply,timeout	silent,silence,reachable,unreachable,offline	répond,répondent,réponse,réponses,répondre,muet,injoignable	antwortet,antworten,antwort,erreichbar,stumm	responde,responden,respuesta,responder,inalcanzable	响应,应答,回复,无响应,不可达
+trap,notification,inform	alarm message	trap,traps,notification	trap,traps,benachrichtigung	trap,traps,notificación	陷阱,通知
+device,equipment,agent	box,machine,hardware,host	appareil,appareils,équipement,équipements,matériel,machine	gerät,geräte,geräten	equipo,equipos,dispositivo,dispositivos,aparato	设备
+target,targets	hosts,list of devices	cible,cibles	ziel,ziele,zielgerät	objetivo,objetivos,destino	目标
+password,passphrase,secret	pwd,passwd,pass phrase	mot de passe,mots de passe,mdp,secret	passwort,kennwort,passwörter,geheimnis	contraseña,contraseñas,clave,secreto	密码,口令,密钥
+credential,credentials,community,user,profile	login,identity,identifiers,account name	identifiant,identifiants,communauté,utilisateur,utilisateurs,profil,profils	anmeldedaten,zugangsdaten,kennung,benutzer,profil,community	credencial,credenciales,comunidad,usuario,usuarios,perfil,perfiles	凭据,凭证,团体名,团体字,用户,配置文件
+account,accounts,role,rights	permission,permissions,people,person	compte,comptes,droit,droits,rôle,rôles,permission	konto,konten,rechte,rolle,rollen,berechtigung	cuenta,cuentas,derecho,derechos,permiso,permisos,rol	账户,帐户,权限,角色
+sign,sign-in	log in,login,logon,signin,authenticate	connexion,se connecter,connecter,authentification,authentifier	anmelden,anmeldung,einloggen,authentifizierung	iniciar sesión,conectarse,autenticación,acceder	登录,认证,身份验证
+encrypt,encrypted,privacy	encryption,cipher,ciphered	chiffrer,chiffrement,chiffré,crypté,confidentialité	verschlüsselung,verschlüsselt	cifrado,cifrar,encriptado,privacidad	加密
+certificate,certificates,tls	cert,certs,ssl,https,expiry,expired,expires	certificat,certificats,expiré,expire,expiration	zertifikat,zertifikate,abgelaufen,ablauf	certificado,certificados,caducado,expirado,caduca	证书,过期
+port,ports	socket	port,ports	port,anschluss,anschlüsse	puerto,puertos	端口
+switch,switches	bridge	commutateur,commutateurs,switch	switch,switche	conmutador,conmutadores,switch	交换机
+router,routers,gateway	default gateway	routeur,routeurs,passerelle	router,gateway	enrutador,router,pasarela,puerta de enlace	路由器,网关
+interface,interfaces,link,linkdown,linkup	nic,cable down,port down,link down	interface,interfaces,lien,port tombe,port down,câble débranché	schnittstelle,schnittstellen,verbindung,port down	interfaz,interfaces,enlace,puerto caído,port down	接口,链路,端口断开
+map,topology	diagram,drawing,layout of the network,network map	carte,plan,topologie,schéma,cartographie	karte,topologie,netzplan,plan	mapa,topología,plano,esquema	拓扑,地图,网络图
+neighbour,neighbours,lldp,cdp	neighbor,neighbors,adjacent,connected to	voisin,voisins,voisinage,relié,branché	nachbar,nachbarn	vecino,vecinos,conectado	邻居
+discovery,discover,scan,sweep,range,subnet	find devices,look for devices,search network,scanner	découverte,découvrir,scanner,scan,trouver des appareils,balayage,plage	suche,suchen,entdecken,erkennung,scannen,bereich	descubrimiento,descubrir,escanear,escaneo,rango	发现,扫描
+address,addresses,ip	ip address	adresse,adresses	adresse,adressen	dirección,direcciones	地址
+mac,vendor	manufacturer,maker,oui,hardware address	fabricant,constructeur,marque,adresse mac	hersteller,mac-adresse	fabricante,marca,dirección mac	厂商,制造商
+name,names	label,rename	nom,noms,nommer,renommer,étiquette	name,namen,umbenennen,bezeichnung	nombre,nombres,renombrar,etiqueta	名称,名字,重命名
+time,clock,ntp	date,hour,time zone,timezone,drift,synchronise,synchronize,sync	heure,horloge,horloges,temps,date,synchroniser,synchronisé,décalage	zeit,uhr,uhrzeit,synchronisieren,zeitserver	hora,reloj,relojes,tiempo,fecha,sincronizar,sincronizado	时间,时钟,同步
+dns,resolve	nameserver,name server,resolver,hostname	résolution,serveur de noms,nom de domaine,domaine	namensauflösung,nameserver,domäne	resolución,servidor de nombres,dominio	域名,解析
+ping,echo	latency,reachability,rtt	ping,latence	ping,latenz	ping,latencia	延迟,连通
+traceroute,path,hop	route to,trace,tracert,mtr,hops	chemin,trajet,saut,sauts,tracer	pfad,weg,sprung,route verfolgen	camino,ruta,salto,saltos,trazar	路径,跃点,路由跟踪
+route,routes,routing	routing table	route,routes,routage,table de routage	route,routen,routing,routingtabelle	ruta,rutas,enrutamiento	路由,路由表
+vpn,tunnel	ipsec,site to site	vpn,tunnel,tunnels	vpn,tunnel	vpn,túnel,túneles	隧道
+vlan,spanning	stp,spanning tree	vlan,arbre recouvrant	vlan,spanning tree	vlan,árbol de expansión	虚拟局域网,生成树
+traffic,bandwidth,rate,utilisation	throughput,speed,usage,utilization,bits per second,load	trafic,débit,bande passante,vitesse,charge,utilisation	datenverkehr,bandbreite,durchsatz,auslastung,geschwindigkeit	tráfico,ancho de banda,velocidad,uso,carga	流量,带宽,速率,利用率
+counter,counters,wrap	counter reset,negative,rollover,overflow	compteur,compteurs,négatif,débordement	zähler,überlauf	contador,contadores,desbordamiento	计数器,回绕
+radius,802.1x	wifi login,wi-fi,eap,peap,nac	radius,wifi,wi-fi	radius,wlan	radius,wifi	无线
+dhcp,lease	ip assignment,rogue dhcp	dhcp,bail,serveur dhcp pirate	dhcp,adressvergabe	dhcp,concesión	地址分配
+syslog,collector	log server,logs to	syslog,collecteur	syslog,sammler	syslog,colector,recolector	日志服务器
+wake,wake-on-lan	wol,turn on,power on,magic packet	réveiller,réveil,allumer	aufwecken,einschalten	despertar,encender	唤醒,开机
+event,events,journal	history of alerts,log of events	événement,événements,évènement,journal	ereignis,ereignisse,protokoll	evento,eventos,diario,registro	事件,日志
+alert,alerts,alerting,rule,rules,notify	alarm,alarms,warn me,tell me,notifications	alerte,alertes,alarme,alarmes,règle,règles,prévenir,avertir,notifier	alarm,alarme,warnung,regel,regeln,benachrichtigen	alerta,alertas,alarma,alarmas,regla,reglas,avisar,notificar	告警,警报,规则,提醒
+threshold,thresholds,band,limit	too high,above,below,exceeds,limits	seuil,seuils,limite,limites,dépasse,dépassement	schwellwert,schwelle,grenzwert,grenze	umbral,umbrales,límite,límites,supera	阈值,门限,上限
+email,mail,smtp	e-mail,mails,gmail,outlook	courriel,mail,mails,e-mail,messagerie	e-mail,mail,mails	correo,correo electrónico,email	邮件,电子邮件
+webhook,slack,teams	discord,chat,http post,alertmanager	webhook,slack,teams	webhook,slack,teams	webhook,slack,teams	回调
+program,script	run a command,execute,shell	programme,script,commande,lancer	programm,skript,befehl,ausführen	programa,script,comando,ejecutar	程序,脚本,命令
+gather,gathered,wait,quiet	too many mails,spam,digest,group,grouped,storm,flood	regrouper,groupées,attendre,trop de mails,rafale,avalanche,silence,silencieuses	zusammenfassen,sammeln,warten,flut,ruhezeiten	agrupar,agrupadas,esperar,demasiados correos,avalancha	合并,汇总,静默
+acknowledge,acknowledged	ack,dismiss	acquitter,acquitté,acquittement	quittieren,bestätigen	reconocer,confirmar	确认
+monitoring,monitor,poll,polling,session,interval	watch,supervise,supervision,periodically,schedule	surveiller,surveillance,supervision,superviser,interrogation,intervalle,session	überwachen,überwachung,abfragen,abfrage,intervall,sitzung	monitorizar,monitoreo,supervisar,supervisión,vigilar,intervalo,sesión	监控,监视,轮询,间隔
+chart,charts,graph	plot,curve,graphs	graphique,graphiques,courbe,courbes,graphe	diagramm,diagramme,kurve,graph	gráfico,gráficos,gráfica,curva	图表,曲线
+dashboard,widget,preset	board,panel,gauge,wallboard	tableau de bord,tableaux de bord,widget,jauge,modèle	dashboard,übersicht,vorlage,anzeige	panel,tablero,cuadro de mando,preajuste,plantilla	仪表板,仪表盘,预设,小部件
+background,service,tray	closed window,at startup,autostart,boot,daemon,start with windows	arrière-plan,fenêtre fermée,démarrage,au démarrage,service	hintergrund,dienst,autostart,systemstart	segundo plano,servicio,inicio,arranque,al iniciar	后台,服务,开机启动,托盘
+mib,mibs,module,modules	mib file,definitions	mib,mibs,module,modules	mib,mibs,modul,module	mib,mibs,módulo,módulos	模块
+import,load,loaded	add,upload,install a mib	importer,charger,chargé,ajouter,chargement	importieren,laden,geladen,hinzufügen	importar,cargar,cargado,añadir	导入,加载,添加
+oid,object	identifier,object name	oid,objet,objets	oid,objekt,objekte	oid,objeto,objetos	对象,标识符
+syntax,diagnostic,diagnostics	parse error,does not compile,line and column	syntaxe,diagnostic,ligne	syntax,diagnose,zeile	sintaxis,diagnóstico,línea	语法,诊断
+editor,edit	modify,change a file	éditeur,éditer,modifier,corriger	editor,bearbeiten,ändern	editor,editar,modificar,corregir	编辑,编辑器,修改
+get,getnext,read	query,ask a device	lire,lecture,interroger	lesen,abfragen	leer,consultar	读取,查询
+set,write,writable	change a value,configure a device	écrire,écriture,modifier une valeur	schreiben,setzen	escribir,escritura,establecer	写入,设置值
+walk,getbulk,repetitions	browse,dump,slow walk	parcours,parcourir,walk	walk,durchlaufen	recorrer,recorrido,walk	遍历
+table,tables,index,row	rows,columns,cells	table,tables,tableau,ligne,lignes,colonne	tabelle,tabellen,zeile,spalte	tabla,tablas,fila,filas,columna	表,表格,行,列
+export,csv	save as,excel,spreadsheet,word,copy	exporter,export,enregistrer sous,tableur,excel,copier	exportieren,export,speichern,excel,kopieren	exportar,guardar,excel,copiar	导出,保存,复制
+backup,restore	save configuration,migrate,move to another computer	sauvegarde,sauvegarder,restaurer,restauration,changer d'ordinateur	sicherung,sichern,wiederherstellen	copia de seguridad,respaldo,restaurar	备份,恢复,还原
+history,compare	past,previous,diff,difference	historique,comparer,comparaison,différence	verlauf,vergleichen,unterschied	historial,comparar,diferencia	历史,比较,对比
+simulator,simulated	fake device,test device,lab,practice,sandbox	simulateur,simulé,simulés,simuler,s'entraîner,essayer sans matériel	simulator,simuliert,simulieren,üben	simulador,simulado,simulados,simular,practicar	模拟器,模拟,仿真
+record,recording	capture,replay	enregistrer un appareil,enregistrement,rejouer	aufzeichnen,aufzeichnung	grabar,grabación,reproducir	录制,记录
+settings,preferences	options,configuration,configure,setup	paramètres,réglages,préférences,options,configuration,configurer	einstellungen,optionen,konfiguration,konfigurieren	ajustes,configuración,preferencias,opciones,configurar	设置,配置,选项
+language,theme	dark mode,light mode,french,german,spanish,chinese,translation	langue,thème,mode sombre,mode clair,français	sprache,design,dunkelmodus	idioma,tema,modo oscuro	语言,主题,深色
+privacy,anonymous,telemetry	mask,hide addresses,screenshot,demo mode,data sent	anonyme,masquer,cacher,vie privée,télémétrie	anonym,verbergen,datenschutz	anónimo,ocultar,privacidad	匿名,隐藏,隐私
+file,files,folder,directory	where are my files,data location,stored	fichier,fichiers,dossier,dossiers,répertoire,emplacement	datei,dateien,ordner,verzeichnis,speicherort	archivo,archivos,carpeta,directorio,ubicación	文件,文件夹,目录
+update,version,release	upgrade,new version	mise à jour,mettre à jour,version,nouvelle version	aktualisieren,aktualisierung,update,version	actualizar,actualización,versión	更新,升级,版本
+install,installation	setup,download	installer,installation,télécharger	installieren,installation,herunterladen	instalar,instalación,descargar	安装,下载
+keyboard,shortcut,shortcuts	hotkey,keys,ctrl	clavier,raccourci,raccourcis,touche	tastatur,tastenkürzel,tastenkombination	teclado,atajo,atajos	键盘,快捷键
+server,team	shared,several people,colleagues,multi user,multiuser	serveur,équipe,partager,partagé,plusieurs personnes,collègues	server,team,gemeinsam,geteilt,kollegen	servidor,equipo de trabajo,compartir,compartido,compañeros	服务器,团队,共享
+ldap,directory	active directory,ad,domain controller,samba	annuaire,active directory	verzeichnisdienst,active directory	directorio activo,active directory	目录服务
+openid,provider,sso	single sign on,azure,entra,google,keycloak,okta	authentification unique,fournisseur	anbieter,einmalanmeldung	proveedor,inicio de sesión único	单点登录
+factor,totp,security key	2fa,mfa,two factor,yubikey,passkey,fido,authenticator,one time code	double authentification,deux facteurs,clé de sécurité,code à usage unique	zwei-faktor,sicherheitsschlüssel	dos factores,llave de seguridad,código	双因素,安全密钥,验证码
+docker,container	podman,compose,kubernetes	conteneur,docker	container,docker	contenedor,docker	容器
+postgresql,sqlite,database	db,postgres,sql	base de données,bdd	datenbank	base de datos	数据库
+assistant,ai,mcp	claude,chatgpt,copilot,llm,artificial intelligence	assistant,ia,intelligence artificielle,agent ia	assistent,ki,künstliche intelligenz	asistente,ia,inteligencia artificial	助手,人工智能,智能体
+firewall,filter,acl	blocked,iptables,windows defender	pare-feu,bloqué,filtre	firewall,blockiert,filter	cortafuegos,bloqueado,filtro	防火墙,阻止
+fragment,fragments,packet,mtu	too large,too big,size,large answers	fragment,fragments,paquet,taille,trop grand,trop gros	fragment,paket,größe,zu groß	fragmento,paquete,tamaño,demasiado grande	分片,数据包,大小
+engine	engine id,engineid,boots,not in time window	moteur,engine id	engine,engine-id	motor,engine id	引擎
+delete,remove	erase,clear,uninstall	supprimer,effacer,retirer,enlever,désinstaller	löschen,entfernen,deinstallieren	borrar,eliminar,quitar,desinstalar	删除,清除,卸载
+stop,cancel	abort,interrupt	arrêter,annuler,interrompre,stopper	stoppen,abbrechen,anhalten	detener,cancelar,parar,interrumpir	停止,取消
+start,open,run	launch,begin	démarrer,lancer,ouvrir,commencer	starten,öffnen,beginnen	iniciar,abrir,empezar,comenzar	启动,打开,开始
+search,find	look up,lookup,locate	chercher,rechercher,recherche,trouver	suchen,finden	buscar,búsqueda,encontrar	搜索,查找
+group,groups,site,location	folder of targets,building,room,rack	groupe,groupes,lieu,emplacement physique,bâtiment,salle,baie	gruppe,gruppen,standort,gebäude,raum	grupo,grupos,ubicación física,edificio,sala	组,位置,站点,机房
+vendor,cisco	juniper,hp,aruba,mikrotik,fortinet	cisco	cisco	cisco	思科
+computed,formula,percentage	calculate,calculated,compute,percent	calculer,calculé,calculée,formule,pourcentage	berechnen,berechnet,formel,prozent	calcular,calculado,fórmula,porcentaje	计算,公式,百分比
+slow	performance,takes long,lag	lent,lente,lenteur,long	langsam,dauert	lento,lenta,tarda	慢,缓慢
+print,printer,ups,nas	toner,battery,outlet,power supply	imprimante,onduleur,batterie	drucker,usv,akku	impresora,sai,batería	打印机,电源
+calculator,subnets,netmask	cidr calculator,mask,broadcast address	calculateur,masque,sous-réseau,sous-réseaux	rechner,netzmaske,subnetz	calculadora,máscara,subred,subredes	子网,掩码,计算器
+documentation	manual,docs,guide,help page	documentation,manuel,mode d'emploi,notice	dokumentation,handbuch,anleitung	documentación,manual,guía	文档,手册,帮助

@@ -36,6 +36,9 @@ type header struct {
 	// assistant opens the Assistant, where there is an agent to run.
 	assistant    widget.Clickable
 	assistantTip kit.Tip
+	// docs opens the documentation.
+	docs    widget.Clickable
+	docsTip kit.Tip
 }
 
 const headerHeight = 48 // dp
@@ -84,6 +87,9 @@ func (u *ui) header(gtx C, f frame, class widthClass) D {
 			return layout.Inset{Right: 4}.Layout(gtx, func(gtx C) D {
 				return u.th.Tip(&u.hdr.assistantTip, u.tr.T("native.assistant.open")).Layout(gtx, u.th.IconButton(&u.hdr.assistant, "message-square").On(u.m.assist.open).Layout)
 			})
+		}),
+		layout.Rigid(func(gtx C) D {
+			return u.th.Tip(&u.hdr.docsTip, u.tr.T("native.docs.title")+" (F1)").Layout(gtx, u.th.IconButton(&u.hdr.docs, "circle-help").On(u.docs.open).Layout)
 		}),
 		layout.Rigid(func(gtx C) D {
 			return u.th.Tip(&u.hdr.reportTip, u.tr.T("native.report")).Layout(gtx, u.th.IconButton(&u.hdr.report, "message-square-warning").Layout)

@@ -165,6 +165,7 @@ try {
 
         <strong>Network and reference</strong>
         <a href="network-discovery.html">Discovery and maps</a>
+        <a href="network-tools.html">Network tools</a>
         <a href="settings-and-files.html">Settings, files and privacy</a>
         <a href="troubleshooting.html">Troubleshooting</a>
 
@@ -186,7 +187,7 @@ try {
 
     <hr />
 
-    <section id="dashboards">
+    <section id="dashboards" data-for="dashboard">
       <h2>Dashboards and presets</h2>
       <p>
         A <strong>preset</strong> is a small JSON file describing what to poll on one kind of
@@ -201,7 +202,7 @@ try {
         stranger safe to open.
       </p>
 
-      <h3 id="make">Making one without a file</h3>
+      <h3 id="make" data-for="dashboard/new" data-find="create a dashboard add a widget arrange edit">Making one without a file</h3>
       <p>
         In the native window, <strong>+</strong> in the Dashboard tab starts a dashboard from an
         empty page or from a preset, whose file is not changed. The <em>Edit</em> button arranges
@@ -216,7 +217,7 @@ try {
         bind to others.
       </p>
 
-      <h3>The library</h3>
+      <h3 id="preset-library" data-for="settings/presets" data-find="import a preset template">The library</h3>
       <p>
         Presets are kept in <em>Settings &gt; Presets</em>. Add one by choosing its
         file; open one to read what it polls, what it draws and what it

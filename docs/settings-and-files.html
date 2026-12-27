@@ -163,7 +163,10 @@ try {
 
         <strong>Network and reference</strong>
         <a href="network-discovery.html">Discovery and maps</a>
+        <a href="network-tools.html">Network tools</a>
         <a href="settings-and-files.html" aria-current="page">Settings, files and privacy</a>
+        <a class="sub" href="#general">General settings</a>
+        <a class="sub" href="#backup">Backup and restore</a>
         <a class="sub" href="#privacy">Privacy</a>
         <a class="sub" href="#config">Files and configuration</a>
         <a class="sub" href="#shortcuts">Keyboard shortcuts</a>
@@ -187,7 +190,54 @@ try {
 
     <hr />
 
-    <section id="privacy">
+    <section id="general" data-for="settings/general" data-here="references" data-find="options preferences dark mode light mode theme colour language french german spanish chinese translate timeout retries updates retention">
+      <h2>General settings</h2>
+      <p><kbd>Ctrl ,</kbd>, then General. Most are what they say; these are worth a word:</p>
+      <ul>
+        <li>
+          <strong>Theme</strong>: dark, light, or the system's, which SnmpLens follows when it changes.
+          <strong>Language</strong>: English, French, German, Spanish or Chinese.
+        </li>
+        <li>
+          <strong>Timeout and retries</strong> are for every request. In the native window each operation can have a
+          timeout of its own, and a walk a longest time; a target can have its own too, which comes first.
+        </li>
+        <li>
+          <strong>Data retention</strong> deletes monitoring readings older than so many days. 0 keeps them for ever.
+        </li>
+        <li>
+          <strong>Confirm before sending a SET</strong> asks before anything is written to a device.
+        </li>
+        <li data-next hidden>
+          <strong>Values per WALK request</strong>: 50, unless a device does not answer such a question. The
+          <a href="network-tools.html#snmp">SNMP diagnostic</a> finds what one can take, and sets it for that target alone.
+        </li>
+        <li data-next hidden>
+          <strong>Reference servers</strong>: the time, DNS and DHCP servers of your network, named once. The tools of
+          the Network tab offer them, and Clocks and the DHCP tool judge by them.
+        </li>
+        <li>
+          <strong>Interface</strong> goes back to the classic window, and has the form to say why.
+        </li>
+      </ul>
+    </section>
+    <section id="backup" data-for="settings/backup" data-find="save export configuration restore move to another computer migrate copy settings">
+      <h2>Backup and restore</h2>
+      <p>
+        <strong>Settings &gt; Backup</strong> writes your configuration to one file: settings, targets, favourites, saved
+        queries, alert destinations and rules, monitoring sessions, simulated devices, presets, network maps and, if you
+        tick it, the MIBs you added. The readings, the events and the history are not in it.
+      </p>
+      <p>
+        Passwords and communities are included only under a <strong>passphrase</strong>, which encrypts them. Without one
+        they are left out, and everything else restores. Nobody can read them back without it, SnmpLens included.
+      </p>
+      <p>
+        Restoring adds and replaces, and <strong>never deletes</strong>. What you had is backed up first, so a restore can
+        be undone from the same page.
+      </p>
+    </section>
+    <section id="privacy" data-find="anonymous mode hide addresses screenshot telemetry data sent">
       <h2>Privacy</h2>
       <p>
         <strong>Anonymous Mode</strong> (<kbd>Ctrl Shift A</kbd>) replaces everything
@@ -208,7 +258,7 @@ try {
       </p>
     </section>
 
-    <section id="config">
+    <section id="config" data-here="files" data-find="where are my files folder directory database location path">
       <h2>Files and configuration</h2>
       <p>Settings are in the application (<kbd>Ctrl ,</kbd>). What lands on disk:</p>
       <div class="table-scroll">
@@ -248,7 +298,7 @@ try {
       </p>
     </section>
 
-    <section id="shortcuts">
+    <section id="shortcuts" data-find="keyboard keys hotkey">
       <h2>Keyboard shortcuts</h2>
       <div class="table-scroll">
         <table>
@@ -281,7 +331,7 @@ try {
     <hr />
 
     <nav class="doc-pager" aria-label="Documentation pages">
-      <a class="prev" href="network-discovery.html"><span>Previous</span>Discovery and maps</a>
+      <a class="prev" href="network-tools.html"><span>Previous</span>Network tools</a>
       <a class="next" href="troubleshooting.html"><span>Next</span>Troubleshooting</a>
     </nav>
 

@@ -209,8 +209,9 @@ func noteSpans(s string) []kit.Span {
 		case (r == '*' || r == '_') && emphasis(rs, i):
 			// Emphasis is shown as plain text: its markers go.
 		case r == '[':
-			if text, j, ok := link(rs, i); ok {
-				cur.WriteString(text)
+			if text, to, j, ok := link(rs, i); ok {
+				emit()
+				out = append(out, kit.Span{Text: text, Bold: bold, Link: to})
 				i = j
 				continue
 			}
@@ -258,20 +259,20 @@ func emphasis(rs []rune, i int) bool {
 }
 
 // link reads [text](target) from i, and says where it ends.
-func link(rs []rune, i int) (string, int, bool) {
+func link(rs []rune, i int) (string, string, int, bool) {
 	j := closing(rs, i+1, "]")
 	if j < 0 || j+1 >= len(rs) || rs[j+1] != '(' {
-		return "", 0, false
+		return "", "", 0, false
 	}
 	k := closing(rs, j+2, ")")
 	if k < 0 {
-		return "", 0, false
+		return "", "", 0, false
 	}
 	var text strings.Builder
 	for _, sp := range noteSpans(string(rs[i+1 : j])) {
 		text.WriteString(sp.Text)
 	}
-	return text.String(), k, true
+	return text.String(), strings.TrimSpace(string(rs[j+2 : k])), k, true
 }
 
 // itemMark is an item's mark as drawn: a bullet by depth, or its number.

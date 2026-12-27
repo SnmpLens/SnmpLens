@@ -345,7 +345,7 @@ func TestTheVersionIsTheAdministrators(t *testing.T) {
 	press := func() bool {
 		for x := s.size.X - 1; x > s.size.X/2; x -= 3 {
 			s.click(x, headerHeight/2)
-			s.u.settings.open, s.u.targets.open = false, false
+			s.u.settings.open, s.u.targets.open, s.u.docs.open = false, false, false
 		}
 		select {
 		case <-s.version:

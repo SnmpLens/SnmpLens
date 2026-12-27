@@ -205,7 +205,7 @@ func (u *ui) runOrAsk(k int, version string) {
 // utils/clipboard.js does.
 func (u *ui) copyAs(gtx C, s, label string) {
 	gtx.Execute(clipboard.WriteCmd{Type: "application/text", Data: io.NopCloser(strings.NewReader(s))})
-	u.toasts.Add(u.tr.T("clipboard.copied", "label", label), kit.StateGood, gtx.Now)
+	u.saysHere().Add(u.tr.T("clipboard.copied", "label", label), kit.StateGood, gtx.Now)
 }
 
 func (u *ui) opTabs(gtx C) D {

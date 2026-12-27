@@ -33,3 +33,18 @@ func sentences() fs.FS {
 	}
 	return sub
 }
+
+// The site's pages, which are the documentation SnmpLens shows and its agent reads
+// without a network (pkg/guide).
+//
+//go:embed docs/*.html
+var pages embed.FS
+
+// docs are the pages by their names.
+func docs() fs.FS {
+	f, err := fs.Sub(pages, "docs")
+	if err != nil {
+		panic(err) // a broken build
+	}
+	return f
+}

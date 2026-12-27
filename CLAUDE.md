@@ -73,7 +73,8 @@ The same workflow also runs `wails build` on all three platforms and, on Linux, 
 underlines, in Chrome), `node tools/nativedemo.mjs --check` with the js build vetted, linted and its storage and
 engine tested (the browser build, see **The project site**), `node tools/check-assets.mjs` (what `docs/` names is committed),
 `node tools/sitemap-lastmod.mjs --check` (the sitemap's dates match git), `node tools/doctoc.mjs --check` (every
-documentation page carries the menu its one list writes) and `node tools/actionpins.mjs` (one SHA per action).
+documentation page carries the menu its one list writes), `node tools/docsnext.mjs` (what the pages say to the window that
+shows them is well formed) and `node tools/actionpins.mjs` (one SHA per action).
 
 Four jobs are the server's. `postgresql` runs on PostgreSQL 14 and 18 every package whose tests ask `pkg/database/dbtest`
 for a database, found by that and not listed; `SNMPLENS_TEST_POSTGRES`, the address of a server, does the same at a desk,
@@ -3789,6 +3790,9 @@ The documentation menu (`<nav class="toc">`, the left column, folded into one li
 written by `tools/doctoc.mjs`: the groups and pages are listed there once, and a page's own sections come from its
 `<section id>` and `<h2 id>` headings, `data-toc` giving a shorter label. Add a documentation page to that list and
 to the hub's index (`documentation.html`, which the check holds to the same groups and order), then run it.
+
+**These pages are the documentation inside SnmpLens too** (F1, a window of its own): `.claude/rules/documentation.md` says
+what a page says to it, how one documents what is not released yet, and that every tab, tool and setting has its section.
 
 ## .gitignore notes
 

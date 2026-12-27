@@ -69,6 +69,8 @@ type chatEntry struct {
 	// blocks are the answer read as Markdown, readFrom what it was read from.
 	blocks   []noteBlock
 	readFrom string
+	// pages are its links to the documentation, which open it.
+	pages []*pageLink
 	// names are the devices the answer names, looked for once it is whole.
 	names []*namedDevice
 }
@@ -212,9 +214,8 @@ func (u *ui) updateAssistant(gtx C) {
 	if p.send.Clicked(gtx) {
 		u.askAssistant(p.question.Text())
 	}
-	if p.stop.Clicked(gtx) && p.answering && p.session != nil {
-		p.stopping = true
-		p.session.Stop()
+	if p.stop.Clicked(gtx) {
+		p.halt()
 	}
 	u.screenUpdate(gtx)
 	if p.detach.Clicked(gtx) {
@@ -231,17 +232,27 @@ func (u *ui) updateAssistant(gtx C) {
 			u.askAssistant(u.readyQuestions()[i])
 		}
 	}
-	for _, e := range p.entries {
-		if e.copy.Clicked(gtx) {
-			u.copyAs(gtx, e.text, u.tr.T("native.assistant.title"))
-		}
-	}
-	u.namesUpdate(gtx)
-	u.updateProposals(gtx)
+	u.entriesUpdate(gtx)
 	if p.focus {
 		p.focus = false
 		gtx.Execute(key.FocusCmd{Tag: &p.question})
 	}
+}
+
+// entriesUpdate reads what is pressed in the conversation, in the window that draws it.
+func (u *ui) entriesUpdate(gtx C) {
+	for _, e := range u.m.assist.entries {
+		if e.copy.Clicked(gtx) {
+			u.copyAs(gtx, e.text, u.tr.T("native.assistant.title"))
+		}
+		for _, l := range e.pages {
+			if l.click.Clicked(gtx) {
+				u.openDocsAt(l.to)
+			}
+		}
+	}
+	u.namesUpdate(gtx)
+	u.updateProposals(gtx)
 }
 
 // restart forgets the conversation.
@@ -252,6 +263,14 @@ func (p *assistantPanel) restart() {
 	p.session, p.entries, p.attached, p.outcomes = nil, nil, nil, nil
 	p.gen++
 	p.starting, p.answering, p.stopping, p.focus = false, false, false, true
+}
+
+// halt has the agent stop answering.
+func (p *assistantPanel) halt() {
+	if p.answering && p.session != nil {
+		p.stopping = true
+		p.session.Stop()
+	}
 }
 
 func (p *assistantPanel) add(e *chatEntry) { p.entries = append(p.entries, e) }

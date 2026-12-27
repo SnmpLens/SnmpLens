@@ -540,6 +540,7 @@ func TestTheVersionSwitchWritesTheSettings(t *testing.T) {
 	// the right is v3.
 	for x := s.size.X - 1; x > s.size.X/2 && versions[s.u.hdr.version.Selected] != "v3"; x -= 3 {
 		s.click(x, headerHeight/2)
+		s.u.docs.open = false
 	}
 	select {
 	case v := <-s.version:

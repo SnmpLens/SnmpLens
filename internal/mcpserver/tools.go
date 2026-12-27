@@ -242,11 +242,13 @@ func addTools(s *mcp.Server, rs source) {
 	addSupervisionTools(s, rs)
 	addDevices(s, rs)
 	addTests(s, rs)
+	addDocs(s, rs)
 }
 
 type tools struct {
 	r     *app.AgentReader
 	words func() *worded.Words
+	docs  func() (*library, error)
 }
 
 func (t tools) targets(ctx context.Context, in targetsIn) (targetsOut, error) {

@@ -125,7 +125,7 @@ func (b *bench) connect() {
 	ctx := context.Background()
 	here, there := mcp.NewInMemoryTransports()
 	b.readers = app.NewAgentReaders(b.dir)
-	server, err := New(b.readers, Options{Version: "v0.0.0-test", Proposes: true, Locales: os.DirFS("../../frontend/src/i18n")}).Connect(ctx, there, nil)
+	server, err := New(b.readers, Options{Version: "v0.0.0-test", Proposes: true, Locales: os.DirFS("../../frontend/src/i18n"), Docs: os.DirFS("../../docs")}).Connect(ctx, there, nil)
 	if err != nil {
 		b.t.Fatal(err)
 	}
@@ -188,7 +188,7 @@ func TestTheToolsSayTheyOnlyRead(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(res.Tools) != 34 {
+	if len(res.Tools) != 36 {
 		t.Errorf("%d tools", len(res.Tools))
 	}
 	// Those that propose are the Assistant's: elsewhere nothing would show
@@ -204,7 +204,7 @@ func TestTheToolsSayTheyOnlyRead(t *testing.T) {
 	}
 	defer func() { outside.Close(); server.Wait() }()
 	plain, err := outside.ListTools(context.Background(), nil)
-	if err != nil || len(plain.Tools) != 29 || slices.ContainsFunc(plain.Tools, func(t *mcp.Tool) bool { return strings.Contains(t.Name, "propose") }) {
+	if err != nil || len(plain.Tools) != 31 || slices.ContainsFunc(plain.Tools, func(t *mcp.Tool) bool { return strings.Contains(t.Name, "propose") }) {
 		t.Errorf("an agent connected from outside has %d tools (%v)", len(plain.Tools), err)
 	}
 	for _, tool := range res.Tools {

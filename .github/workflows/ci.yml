@@ -353,6 +353,11 @@ jobs:
       - name: Documentation menus are current
         run: node tools/doctoc.mjs --check
 
+      # What a page says to SnmpLens's own documentation window: the attributes a browser
+      # ignores, and what waits for the next release.
+      - name: Documentation marks
+        run: node tools/docsnext.mjs
+
       # One action, one SHA -- and pinned by commit, never by tag.
       #
       # codeql-action/init writes a configuration file that codeql-action/analyze

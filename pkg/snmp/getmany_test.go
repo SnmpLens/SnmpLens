@@ -5,6 +5,8 @@ import (
 	"net"
 	"testing"
 	"time"
+
+	"SnmpLens/pkg/moment/momenttest"
 )
 
 // deadTarget returns an address that receives and never answers: a device that
@@ -92,14 +94,11 @@ func TestUnreachableTargetsAreStillPolledConcurrently(t *testing.T) {
 		port = p // they share a port; the addresses are what differ in production
 	}
 
-	start := time.Now()
-	res := c.GetMany(context.Background(), targets, []string{"1.3.6.1.2.1.1.3.0"}, "public", "v2c", port, 1, 0, V3Params{})
-	elapsed := time.Since(start)
-
-	if elapsed > 3*time.Second {
-		t.Errorf("%d unreachable targets took %v; they are being polled one after another",
-			len(targets), elapsed.Round(time.Millisecond))
-	}
+	// A second each; one after another they would take four.
+	var res []*MultiResult
+	momenttest.Within(t, 3*time.Second, func() {
+		res = c.GetMany(context.Background(), targets, []string{"1.3.6.1.2.1.1.3.0"}, "public", "v2c", port, 1, 0, V3Params{})
+	})
 	if len(res) != len(targets) {
 		t.Errorf("%d results for %d targets", len(res), len(targets))
 	}

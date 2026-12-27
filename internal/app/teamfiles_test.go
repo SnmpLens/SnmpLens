@@ -440,7 +440,7 @@ func TestACopyTriesAgainByItself(t *testing.T) {
 	}
 	is := func(what string, ok func(FilesState) bool) {
 		t.Helper()
-		for end := time.Now().Add(10 * time.Second); !ok(c.teamFiles.stateNow()); time.Sleep(5 * time.Millisecond) {
+		for end := time.Now().Add(30 * time.Second); !ok(c.teamFiles.stateNow()); time.Sleep(5 * time.Millisecond) {
 			if time.Now().After(end) {
 				t.Fatalf("never: %s: %+v", what, c.teamFiles.stateNow())
 			}
@@ -727,7 +727,7 @@ func TestAPictureThatIsNotThereIsLookedFor(t *testing.T) {
 	if _, err := l.MapPicture("site.png"); !errors.Is(err, fs.ErrNotExist) {
 		t.Errorf("it is there: %v", err)
 	}
-	for end := time.Now().Add(5 * time.Second); asked.Load() == 0; time.Sleep(time.Millisecond) {
+	for end := time.Now().Add(30 * time.Second); asked.Load() == 0; time.Sleep(time.Millisecond) {
 		if time.Now().After(end) {
 			t.Fatal("nobody asked for it")
 		}

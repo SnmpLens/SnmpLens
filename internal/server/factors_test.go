@@ -177,14 +177,14 @@ func TestAWindowIsLocked(t *testing.T) {
 	p.mu.Unlock()
 	select {
 	case <-open.Done():
-	case <-time.After(5 * time.Second):
+	case <-time.After(30 * time.Second):
 		t.Fatal("left alone, it stays connected")
 	}
 	if ask, _ = r.asked(back); ask.For != team.AsksAgain {
 		t.Errorf("%+v", ask)
 	}
 	// Nor does the server that starts again know how long it was.
-	r.Server.presences.keep(nil)
+	r.Server.presences.keep(nil, time.Now())
 	if ask, _ = r.asked(back); ask.For != team.AsksAgain {
 		t.Errorf("%+v", ask)
 	}

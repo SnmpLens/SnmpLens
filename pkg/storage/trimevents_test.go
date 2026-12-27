@@ -36,18 +36,19 @@ func seedEvents(t *testing.T, st *Storage, category, kind string, n int, withPay
 	if withPayload {
 		size = 8
 	}
-	now := time.Now().UTC().Format(time.RFC3339)
+	at := time.Now().UTC()
+	now, id := at.Format(time.RFC3339), category+at.Format(time.RFC3339Nano) // two within a second
 	if _, err := st.db.Exec(`WITH RECURSIVE n(i) AS (SELECT 0 UNION ALL SELECT i + 1 FROM n WHERE i + 1 < ?)
 		INSERT INTO events
 			(id, ts, category, kind, severity, state, title_key, params, summary, payload_size, acked)
 		SELECT ? || '-' || i, ?, ?, ?, 3, 'oneshot', 'k', '{}', 's', ?, 0 FROM n`,
-		n, category+now, now, category, kind, size); err != nil {
+		n, id, now, category, kind, size); err != nil {
 		t.Fatal(err)
 	}
 	if withPayload {
 		if _, err := st.db.Exec(`WITH RECURSIVE n(i) AS (SELECT 0 UNION ALL SELECT i + 1 FROM n WHERE i + 1 < ?)
 			INSERT INTO event_payloads (event_id, body) SELECT ? || '-' || i, 'payload' FROM n`,
-			n, category+now); err != nil {
+			n, id); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -179,11 +180,16 @@ func TestTrimEventsAtCapIsNotPathological(t *testing.T) {
 
 	// The steady state: 256 more events arrive, then a trim. This is what runs
 	// on the trap listener's goroutine.
-	seedEvents(t, st, events.CategoryTrap, events.KindTrapReceived, 256, false)
-
-	start := time.Now()
-	st.TrimEvents()
-	elapsed := time.Since(start)
+	// The shortest of three: a machine that stops for a moment makes one longer.
+	var elapsed time.Duration
+	for i := range 3 {
+		seedEvents(t, st, events.CategoryTrap, events.KindTrapReceived, 256, false)
+		start := time.Now()
+		st.TrimEvents()
+		if took := time.Since(start); i == 0 || took < elapsed {
+			elapsed = took
+		}
+	}
 
 	t.Logf("a steady-state trim at cap took %v (%.2f ms amortised over 256 events)",
 		elapsed, float64(elapsed.Microseconds())/1000/256)

@@ -2,7 +2,6 @@ package app
 
 import (
 	"encoding/json"
-	"net"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -11,6 +10,7 @@ import (
 
 	"SnmpLens/pkg/preset"
 	"SnmpLens/pkg/snmp"
+	"SnmpLens/pkg/testport"
 )
 
 func newPresetApp(t *testing.T) (*App, string) {
@@ -318,14 +318,8 @@ func TestIdentifyingAnUnreachableDeviceStillReturnsTheLibrary(t *testing.T) {
 	a.snmpClient = snmp.NewClient()
 	a.importSinglePreset(writeSrc(t, t.TempDir(), "cisco.json", goodPreset))
 
-	// A bound-then-closed UDP port: the address is real and nothing answers.
-	pc, err := net.ListenPacket("udp", "127.0.0.1:0")
-	if err != nil {
-		t.Fatal(err)
-	}
-	port := pc.LocalAddr().(*net.UDPAddr).Port
-	pc.Close()
-
+	// The address is real and nothing answers.
+	port := testport.Free(t, "udp", "127.0.0.1")
 	got := a.IdentifyDevice(snmp.TestRequest{
 		Target: "127.0.0.1", Community: "public", Version: "v2c", Port: port, Timeout: 1,
 	})

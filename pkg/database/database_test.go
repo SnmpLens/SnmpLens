@@ -13,6 +13,7 @@ import (
 
 	"SnmpLens/pkg/database"
 	"SnmpLens/pkg/database/dbtest"
+	"SnmpLens/pkg/moment/momenttest"
 )
 
 func must(t *testing.T, err error) {
@@ -224,7 +225,7 @@ func TestOneProgramWorksFromADatabase(t *testing.T) {
 	defer again()
 	select {
 	case <-lost:
-	case <-time.After(15 * time.Second):
+	case <-time.After(30 * time.Second):
 		t.Error("the one that lost the database goes on")
 	}
 }
@@ -289,7 +290,7 @@ func TestADatabaseThatIsRestarted(t *testing.T) {
 	// One connection that is cut is not a database that is away.
 	wire.Cut()
 	wire.Mend()
-	for end := time.Now().Add(5 * time.Second); ; {
+	for end := time.Now().Add(30 * time.Second); ; {
 		if _, err = db.Exec(`INSERT INTO kept (id) VALUES (1) ON CONFLICT DO NOTHING`); err == nil {
 			break
 		}
@@ -310,15 +311,13 @@ func TestADatabaseThatIsRestarted(t *testing.T) {
 	if db.Wait(300*time.Millisecond, nil) {
 		t.Error("it is said to answer")
 	}
-	start := time.Now()
-	for range 1000 {
-		if _, err := db.Query(`SELECT 1`); err != database.ErrAway {
-			t.Fatalf("rows: %v", err)
+	momenttest.Within(t, 100*time.Millisecond, func() {
+		for range 1000 {
+			if _, err := db.Query(`SELECT 1`); err != database.ErrAway {
+				t.Fatalf("rows: %v", err)
+			}
 		}
-	}
-	if took := time.Since(start); took > 100*time.Millisecond {
-		t.Errorf("a thousand questions took %v to be refused", took)
-	}
+	})
 	time.AfterFunc(500*time.Millisecond, wire.Mend)
 	if !db.Wait(time.Minute, nil) {
 		t.Error("nobody noticed that it is back")

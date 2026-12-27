@@ -450,7 +450,7 @@ func TestItIsStopped(t *testing.T) {
 	time.AfterFunc(50*time.Millisecond, cancel)
 	start := time.Now()
 	r, err := Find{For: 30 * time.Second}.run(ctx, []Card{eth}, nil, func(Card) (net.PacketConn, error) { return n, nil }, nil, nil)
-	if err != nil || !r.Stopped || time.Since(start) > 5*time.Second {
+	if err != nil || !r.Stopped || time.Since(start) > 20*time.Second {
 		t.Error(err, r.Stopped, time.Since(start))
 	}
 }

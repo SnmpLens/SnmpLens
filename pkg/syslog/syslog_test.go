@@ -6,6 +6,7 @@ import (
 	"testing"
 	"time"
 
+	"SnmpLens/pkg/moment/momenttest"
 	"SnmpLens/pkg/syslog/syslogtest"
 )
 
@@ -120,9 +121,10 @@ func TestOneThatNeverAnswers(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer ln.Close()
-	began := time.Now()
 	l := &Link{Collector: Collector{Protocol: TLS, Address: ln.Addr().String()}, Timeout: 300 * time.Millisecond}
-	if err := l.Send("one"); err == nil || time.Since(began) > 3*time.Second {
-		t.Errorf("%v after %v", err, time.Since(began))
-	}
+	momenttest.Within(t, 3*time.Second, func() { // and not the five of a link that says nothing of it
+		if err := l.Send("one"); err == nil {
+			t.Error("it is taken for sent")
+		}
+	})
 }

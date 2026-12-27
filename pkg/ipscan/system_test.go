@@ -10,6 +10,8 @@ import (
 	"strconv"
 	"testing"
 	"time"
+
+	"SnmpLens/pkg/testport"
 )
 
 // The system's connection reads the three answers as they come: accepted,
@@ -30,13 +32,8 @@ func TestTheSystemsConnectionTellsTheAnswersApart(t *testing.T) {
 		}
 	}()
 	open := l.Addr().(*net.TCPAddr).Port
-	// A port taken and let go again is closed, and the loopback refuses it.
-	l2, err := net.Listen("tcp", "127.0.0.1:0")
-	if err != nil {
-		t.Fatal(err)
-	}
-	closed := l2.Addr().(*net.TCPAddr).Port
-	l2.Close()
+	// One where nothing listens is closed, and the loopback refuses it.
+	closed := testport.Free(t, "tcp", "127.0.0.1")
 
 	p, err := System()
 	if err != nil {

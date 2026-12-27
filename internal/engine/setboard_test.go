@@ -192,7 +192,7 @@ func TestADashboardPollsWhatItsWidgetsShow(t *testing.T) {
 	}
 	// Written by the batch, a moment later.
 	var got []storage.DataPoint
-	for until := time.Now().Add(20 * time.Second); len(got) == 0 && time.Now().Before(until); time.Sleep(20 * time.Millisecond) {
+	for until := time.Now().Add(30 * time.Second); len(got) == 0 && time.Now().Before(until); time.Sleep(20 * time.Millisecond) {
 		if got, err = eng.storage.QueryDataPoints(was.ID, "", "", 0); err != nil {
 			t.Fatal(err)
 		}

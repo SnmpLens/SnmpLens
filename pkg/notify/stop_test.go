@@ -55,7 +55,7 @@ func TestStopWaitsForAnInFlightDrain(t *testing.T) {
 	d.Wake()
 	select {
 	case <-q.entered:
-	case <-time.After(5 * time.Second):
+	case <-time.After(30 * time.Second):
 		t.Fatal("the drain never started")
 	}
 
@@ -73,7 +73,7 @@ func TestStopWaitsForAnInFlightDrain(t *testing.T) {
 
 	select {
 	case <-stopped:
-	case <-time.After(5 * time.Second):
+	case <-time.After(30 * time.Second):
 		t.Fatal("Stop never returned after the drain finished")
 	}
 	if !q.done.Load() {
@@ -102,7 +102,7 @@ func TestStopWithoutStartReturns(t *testing.T) {
 	go func() { d.Stop(); close(done) }()
 	select {
 	case <-done:
-	case <-time.After(2 * time.Second):
+	case <-time.After(30 * time.Second):
 		t.Fatal("Stop hung on a dispatcher that was never started")
 	}
 }

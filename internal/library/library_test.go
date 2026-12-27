@@ -444,10 +444,14 @@ func TestContentsAreGivenAPartAtATime(t *testing.T) {
 		l := opened(t, db)
 		var sums []string
 		for i := range 3 {
-			// What does not compress.
+			// Comments that hardly compress: two of them are given together, and not three.
 			raw := module(fmt.Sprintf("M%d-MIB", i), "")
-			for r := rand.New(rand.NewPCG(1, uint64(i))); len(raw) < 4<<20; {
-				raw = fmt.Appendf(raw, "-- %016x\n", r.Uint64())
+			const any = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz!#$%&()*+,./:;<=>?@[]^_{|}~"
+			for r := rand.New(rand.NewPCG(1, uint64(i))); len(raw) < 2<<20; raw = append(raw, '\n') {
+				raw = append(raw, "-- "...)
+				for range 100 {
+					raw = append(raw, any[r.IntN(len(any))])
+				}
 			}
 			l.do(t, MIBs, "alice", Change{Name: fmt.Sprintf("M%d-MIB", i), Body: Pack(raw)})
 			sums = append(sums, Sum(raw))

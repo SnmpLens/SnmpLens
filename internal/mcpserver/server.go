@@ -93,11 +93,14 @@ func wordsOf(locales fs.FS) func() *worded.Words {
 	})
 }
 
+// schemas are what the tools take and give, worked out from their types once a process.
+var schemas = mcp.NewSchemaCache()
+
 // New is the server, its tools reading through readers.
 func New(readers *app.AgentReaders, o Options) *mcp.Server {
 	rs := source{readers, wordsOf(o.Locales), libraryOf(o.Docs, o.Locales)}
 	s := mcp.NewServer(&mcp.Implementation{Name: "snmplens", Title: "SnmpLens", Version: o.Version, WebsiteURL: "https://snmplens.com"},
-		&mcp.ServerOptions{Instructions: instructions, Capabilities: &mcp.ServerCapabilities{}})
+		&mcp.ServerOptions{Instructions: instructions, Capabilities: &mcp.ServerCapabilities{}, SchemaCache: schemas})
 	addTools(s, rs)
 	addDrafting(s, rs, o.Proposes)
 	addPrompts(s)

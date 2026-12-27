@@ -299,7 +299,7 @@ func TestDrainIsNotReentrant(t *testing.T) {
 	go func() { d.Drain(); close(done) }()
 	select {
 	case <-done:
-	case <-time.After(2 * time.Second):
+	case <-time.After(30 * time.Second):
 		t.Fatal("a concurrent Drain blocked instead of returning")
 	}
 
@@ -339,7 +339,7 @@ func TestWhatArrivesMeanwhileIsSentToo(t *testing.T) {
 	d.Drain() // finds the destination busy
 	close(slow.release)
 
-	for end := time.Now().Add(5 * time.Second); ; time.Sleep(time.Millisecond) {
+	for end := time.Now().Add(30 * time.Second); ; time.Sleep(time.Millisecond) {
 		q.mu.Lock()
 		n := len(q.sent)
 		q.mu.Unlock()

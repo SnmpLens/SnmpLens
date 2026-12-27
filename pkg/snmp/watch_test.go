@@ -14,7 +14,7 @@ import (
 )
 
 func requestTo(targets ...string) SnmpRequest {
-	return SnmpRequest{Targets: targets, OID: "1.3.6.1.2.1", Community: "public", Version: "v2c", Timeout: 1}
+	return SnmpRequest{Targets: targets, OID: "1.3.6.1.2.1", Community: "public", Version: "v2c", Timeout: 30}
 }
 
 // What is waited for ends when it is stopped, and not when it would have been
@@ -45,7 +45,7 @@ func TestAWaitEndsWhenItIsStopped(t *testing.T) {
 	for _, r := range NewClient().GetWatched(req, w) {
 		got[r.Target] = r
 	}
-	if took := time.Since(start); took > 5*time.Second {
+	if took := time.Since(start); took > 20*time.Second {
 		t.Errorf("stopped after %s", took)
 	}
 	if r := got[mute.Target()]; r.Error != Stopped || r.Result != nil {

@@ -4,17 +4,13 @@ import (
 	"net"
 	"testing"
 	"time"
+
+	"SnmpLens/pkg/testport"
 )
 
 // On every system, a datagram to a port nobody listens on is told from one that was lost.
 func TestAPortNobodyListensOnIsHeard(t *testing.T) {
-	gone, err := net.ListenPacket("udp", "127.0.0.1:0")
-	if err != nil {
-		t.Fatal(err)
-	}
-	at := gone.LocalAddr().String()
-	gone.Close()
-	c, err := net.Dial("udp", at)
+	c, err := net.Dial("udp", testport.Closed(t, "udp"))
 	if err != nil {
 		t.Fatal(err)
 	}

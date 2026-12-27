@@ -2,7 +2,6 @@ package native
 
 import (
 	"encoding/json"
-	"os"
 	"slices"
 	"testing"
 
@@ -48,10 +47,7 @@ func comparedResults(kind string) []*snmp.BulkResult {
 // testCatalog is the English messages.
 func testCatalog(t *testing.T) *i18n.Catalog {
 	t.Helper()
-	tr, err := i18n.Load(os.DirFS("../../frontend/src/i18n"), "en")
-	if err != nil {
-		t.Fatal(err)
-	}
+	tr := inWords(t, "en")
 	return tr
 }
 

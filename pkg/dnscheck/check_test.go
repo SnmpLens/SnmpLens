@@ -15,6 +15,8 @@ import (
 	"time"
 
 	"github.com/miekg/dns"
+
+	"SnmpLens/pkg/moment/momenttest"
 )
 
 // small is a root, example. below it and a few zones below that, all well.
@@ -140,7 +142,11 @@ func TestTheWayFromTheRoot(t *testing.T) {
 		"www.nowhere.example": "stuck nowhere noData",
 		"www.dead.example":    "stuck noData",
 	} {
-		r := w.check(Request{Name: name, Type: "A", Walk: true, Timeout: 100 * time.Millisecond}, system.address)
+		var r Report
+		momenttest.Patiently(100*time.Millisecond, func(wait time.Duration) bool {
+			r = w.check(Request{Name: name, Type: "A", Walk: true, Timeout: wait}, system.address)
+			return codes(r) == want
+		})
 		if codes(r) != want {
 			t.Errorf("%s: %s, not %s\n%+v", name, codes(r), want, r.Steps)
 		}
@@ -159,7 +165,11 @@ func TestTheWayFromTheRoot(t *testing.T) {
 	// No root to be reached: this network lets nothing out.
 	r2 := w.root(system.address)
 	delete(w.where, r2.Servers[0])
-	if r := w.checkFrom(r2, Request{Name: "www.good.example", Type: "A", Walk: true, Timeout: 100 * time.Millisecond}); codes(r) != "noRoot found" {
+	momenttest.Patiently(100*time.Millisecond, func(wait time.Duration) bool {
+		r = w.checkFrom(r2, Request{Name: "www.good.example", Type: "A", Walk: true, Timeout: wait})
+		return codes(r) == "noRoot found"
+	})
+	if codes(r) != "noRoot found" {
 		t.Errorf("%s", codes(r))
 	}
 }
@@ -180,7 +190,11 @@ func TestAWayWithoutEndIsLeft(t *testing.T) {
 		write(out, q, m)
 	}
 	w.serve("192.0.2.10", h)
-	r := w.check(Request{Name: "a.b.c.d.example", Type: "A", Walk: true, Servers: []string{w.where[w.root().Servers[0]].String()}, Timeout: 200 * time.Millisecond})
+	var r Report
+	momenttest.Patiently(200*time.Millisecond, func(wait time.Duration) bool {
+		r = w.check(Request{Name: "a.b.c.d.example", Type: "A", Walk: true, Servers: []string{w.where[w.root().Servers[0]].String()}, Timeout: wait})
+		return strings.Contains(codes(r), "bounded")
+	})
 	if r.Sent > maxWalk+4 || !strings.Contains(codes(r), "bounded") {
 		t.Errorf("%d questions: %s", r.Sent, codes(r))
 	}

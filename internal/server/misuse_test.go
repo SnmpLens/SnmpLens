@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"net"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -31,6 +30,7 @@ import (
 	"SnmpLens/pkg/simulator/simtest"
 	"SnmpLens/pkg/snmp"
 	"SnmpLens/pkg/storage"
+	"SnmpLens/pkg/testport"
 )
 
 // What somebody who has an account can ask that no window asks, each found by a review
@@ -88,7 +88,7 @@ func TestAServerStopsOnceADeviceOfAMapIsGone(t *testing.T) {
 	go func() { r.stop(); close(stopped) }()
 	select {
 	case <-stopped:
-	case <-time.After(20 * time.Second):
+	case <-time.After(30 * time.Second):
 		t.Fatal("it does not stop")
 	}
 }
@@ -96,12 +96,7 @@ func TestAServerStopsOnceADeviceOfAMapIsGone(t *testing.T) {
 // telling serves what an agent says of whom it answers to.
 func telling(t *testing.T, secret string) string {
 	t.Helper()
-	l, err := net.ListenPacket("udp", "127.0.0.1:0")
-	if err != nil {
-		t.Fatal(err)
-	}
-	at := l.LocalAddr().String()
-	l.Close()
+	at := testport.Closed(t, "udp")
 	text := func(oid, v string) simulator.Object {
 		return simulator.Object{OID: oid, Type: gosnmp.OctetString, Value: simulator.Const([]byte(v))}
 	}
@@ -531,7 +526,7 @@ func TestAPersonHasSoManyWindows(t *testing.T) {
 	}
 	select {
 	case <-first.Done():
-	case <-time.After(5 * time.Second):
+	case <-time.After(30 * time.Second):
 		t.Error("the oldest stays")
 	}
 	for _, c := range []*remote.Client{bob.Client, last} {

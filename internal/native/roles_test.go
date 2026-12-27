@@ -342,24 +342,24 @@ func TestADeviceIsWrittenToByWhoeverMay(t *testing.T) {
 // The version every request uses is the server's.
 func TestTheVersionIsTheAdministrators(t *testing.T) {
 	s := newShell(t, 1400)
-	press := func() bool {
-		for x := s.size.X - 1; x > s.size.X/2; x -= 3 {
+	press := func(most time.Duration) bool {
+		for x := s.size.X - 1; x > s.size.X/2; x -= 9 {
 			s.click(x, headerHeight/2)
 			s.u.settings.open, s.u.targets.open, s.u.docs.open = false, false, false
 		}
 		select {
 		case <-s.version:
 			return true
-		case <-time.After(50 * time.Millisecond):
+		case <-time.After(most):
 			return false
 		}
 	}
 	s.as(accounts.Operator)
-	if press() {
+	if press(50 * time.Millisecond) {
 		t.Error("an operator changed the version")
 	}
 	s.as(accounts.Admin)
-	if !press() {
+	if !press(30 * time.Second) {
 		t.Error("an administrator cannot change the version")
 	}
 }

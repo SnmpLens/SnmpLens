@@ -80,7 +80,7 @@ func TestAnImportCycleLoadsAndIsReported(t *testing.T) {
 					t.Errorf("%v, %s: the loop is not what the diagnosis says: %+v", list, d.FileName, d.Diagnosis)
 				}
 			}
-		case <-time.After(20 * time.Second):
+		case <-time.After(30 * time.Second):
 			t.Fatalf("%v: the load did not return", list)
 		}
 	}

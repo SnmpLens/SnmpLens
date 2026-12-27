@@ -215,7 +215,7 @@ func TestShutdownStopsTheTrapListener(t *testing.T) {
 		t.Fatalf("could not start a listener: %v", err)
 	}
 	// Let it bind, so this tests the running case.
-	deadline := time.Now().Add(3 * time.Second)
+	deadline := time.Now().Add(30 * time.Second)
 	for !eng.snmpClient.TrapListenerRunning() && time.Now().Before(deadline) {
 		time.Sleep(20 * time.Millisecond)
 	}
@@ -226,7 +226,7 @@ func TestShutdownStopsTheTrapListener(t *testing.T) {
 	eng.Close()
 
 	// Close is asynchronous; the field clears when the listen goroutine unwinds.
-	deadline = time.Now().Add(5 * time.Second)
+	deadline = time.Now().Add(30 * time.Second)
 	for eng.snmpClient.TrapListenerRunning() && time.Now().Before(deadline) {
 		time.Sleep(20 * time.Millisecond)
 	}

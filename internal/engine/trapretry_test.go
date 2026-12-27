@@ -11,18 +11,14 @@ import (
 
 	"SnmpLens/pkg/events"
 	"SnmpLens/pkg/service"
+	"SnmpLens/pkg/testport"
 )
 
 // A trap port taken when the supervision starts — by a window's own supervision
 // about to hand over to the service — is taken again once it is free: the
 // service does not stay deaf to traps for the rest of its run.
 func TestATakenTrapPortIsTakenOnceFree(t *testing.T) {
-	holder, err := net.ListenPacket("udp", "127.0.0.1:0")
-	if err != nil {
-		t.Skip(err)
-	}
-	port := holder.LocalAddr().(*net.UDPAddr).Port
-	holder.Close()
+	port := testport.Free(t, "udp", "")
 	// Taken on every address the listener binds, as another process would.
 	busy, err := net.ListenPacket("udp", net.JoinHostPort("", itoa(port)))
 	if err != nil {
@@ -55,7 +51,7 @@ func TestATakenTrapPortIsTakenOnceFree(t *testing.T) {
 		t.Errorf("no journal entry says the port is taken: %+v", page.Items)
 	}
 	busy.Close()
-	deadline := time.Now().Add(3 * time.Second)
+	deadline := time.Now().Add(30 * time.Second)
 	for !eng.TrapListenerRunning() && time.Now().Before(deadline) {
 		time.Sleep(20 * time.Millisecond)
 	}

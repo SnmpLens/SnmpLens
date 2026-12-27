@@ -22,7 +22,7 @@ func opApp(t *testing.T, settings map[string]any) *Lifecycle {
 // until waits for what a run says of its first target.
 func until(t *testing.T, r *OpRun, what string, ok func([]OpTarget, []OpRead) bool) []OpTarget {
 	t.Helper()
-	for end := time.Now().Add(10 * time.Second); time.Now().Before(end); time.Sleep(2 * time.Millisecond) {
+	for end := time.Now().Add(30 * time.Second); time.Now().Before(end); time.Sleep(2 * time.Millisecond) {
 		if _, targets, last := r.Progress(); ok(targets, last) {
 			return targets
 		}

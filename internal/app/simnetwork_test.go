@@ -242,7 +242,7 @@ func TestWhereANetworkAnswers(t *testing.T) {
 		{"Windows", "windows", nil, all, "[{127.20.3.1 161} {127.20.3.2 161} {127.20.4.1 161}]"},
 		{"macOS", "darwin", []string{"127.0.0.1:20002"}, own, "[{127.0.0.1 20000} {127.0.0.1 20003} {127.0.0.1 20004}]"},
 	} {
-		if got := fmt.Sprint(networkAddresses(tc.goos, devices, tc.taken, tc.free)); got != tc.want {
+		if got := fmt.Sprint(networkAddresses(tc.goos, 20, devices, tc.taken, tc.free)); got != tc.want {
 			t.Errorf("%s: %s", tc.name, got)
 		}
 	}

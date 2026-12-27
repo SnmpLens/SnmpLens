@@ -60,7 +60,7 @@ CI verification gate (`.github/workflows/ci.yml`, all run from repo root):
 
 ```bash
 go vet -tags webkit2_41 ./...
-go test -race -count=1 -tags webkit2_41 ./...       # on ALL THREE platforms, not just Linux
+go run ./tools/testrun -race -tags webkit2_41 -also third_party/gvcode ./...   # on ALL THREE platforms, not just Linux
 staticcheck -tags webkit2_41 ./...                  # PINNED: honnef.co/go/tools/cmd/staticcheck@v0.8.2
 go vet -tags serveronly . && staticcheck -tags serveronly .   # the server alone, built for amd64 and arm64
 go mod tidy && git diff --exit-code go.mod go.sum   # go.mod must stay tidy
@@ -125,11 +125,29 @@ and `wails build` from 34 s to 6-11 s; macOS and Windows, with one Go job each, 
 the job went from 221 s to 122 s, most of it in tests that write files (internal/app 103 s to 46, pkg/storage 76 s
 to 21).
 
-In CI, `pkg/mib`'s tests run as two `go test` processes beside the other packages (`-run '^Test[A-H]'` and `-skip`
-with the same pattern, complementary by construction), because it was the longest package everywhere and the
-loaded MIBs are the package's, which keeps its tests serial inside one process. Measured against a baseline on the same commit: the test
-step went from 90 s to 45-69 s on Linux and 106-139 s to 46-81 s on macOS, Windows within noise. If the split
-drifts out of balance, `go test -v ./pkg/mib/` gives the per-test times to move the letter by.
+What a job saves is what its run used and nothing of the runs before (`.github/go-cache.sh`): carried from commit to
+commit, the quality job's was 3.4 GB, a minute and a half to restore, and GitHub, which keeps 10 GB for a repository,
+evicted the small jobs' within the hour.
+
+**The tests are run by `tools/testrun`**, which compiles them once and deals them, twenty-five at most a process, to a
+few more processes than there are processors: `go test` gives a package one process, and the window's six hundred
+lasted alone. So **a test may share the machine with others of its own package**: an address, a port or a file that is
+not its own is a test that fails now and then. A port comes from `pkg/testport`, which holds blocks of them for a
+process: one asked of the system and let go of was another's a moment later, and a device a test had stopped answered
+(`ownNetworks`, in `internal/app`'s `TestMain`, keeps the simulated networks apart). With `-race` it leaves out of the
+detector what is others' and only computes (`unwatched`: SQLite, Argon2, what compresses, the shaping of text), which
+was three quarters of what the server's tests took. A package holding a generic function cannot be on that list, and a
+test says so: the linker keeps one copy of `sync.Map` for the whole program, and one compiled without the detector has
+it report races there are not. Argon2 is asked for a twenty-fourth in a build with the detector (`work_race.go`, in
+`internal/accounts` and `pkg/backup`); what a released one asks is held by a test CI runs without it.
+
+**No test holds the machine to a speed.** What must happen is waited for half a minute, which only a test that fails
+waits; what must take less than something is given five tries (`momenttest.Within`), or is measured against itself at
+another size; and where silences are waited for beside answers, the wait is doubled until they come
+(`momenttest.Patiently`). A GitHub Mac is three processors shared with others, and stops for seconds.
+
+**A run that had no machine is run again by itself** (`no-machine.yml`), and only then: GitHub gives up a job that waited a
+quarter of an hour for a Mac. A test that fails is never tried again.
 
 **A test never writes in this account's own configuration.** An `App` with no `configDir` uses the real one, and a test
 that saved a target through one added it to the settings of the SnmpLens installed on the machine. A test's `App` is

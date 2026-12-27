@@ -284,7 +284,7 @@ func TestAWindowOpensOnWhatTheTeamHasNow(t *testing.T) {
 	r.stop()
 	bob = open(t, bob.dir, nil)
 	at := time.Now()
-	if n := len(bob.LoadMibs().Diagnostics); n == 0 || time.Since(at) > 8*time.Second {
+	if n := len(bob.LoadMibs().Diagnostics); n == 0 || time.Since(at) > 9*time.Second {
 		t.Errorf("without a server, %d files after %v", n, time.Since(at))
 	}
 }

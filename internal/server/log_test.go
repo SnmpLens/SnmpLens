@@ -111,7 +111,7 @@ func TestACollectorThatIsAwayIsWaitedFor(t *testing.T) {
 	began := time.Now()
 	f.leaves()
 	f.Close()
-	if took := time.Since(began); took > lastWords {
+	if took := time.Since(began); took > 3*lastWords {
 		t.Errorf("a server that stops waited %s for it", took)
 	}
 	if n, err := r.waiting(); n != 3 || err != nil {

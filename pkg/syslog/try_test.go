@@ -16,6 +16,7 @@ import (
 	"SnmpLens/pkg/finding"
 	. "SnmpLens/pkg/syslog"
 	"SnmpLens/pkg/syslog/syslogtest"
+	"SnmpLens/pkg/testport"
 )
 
 func codes(list []finding.Finding) string {
@@ -119,12 +120,7 @@ func TestTheCertificateOfACollectorIsLookedAt(t *testing.T) {
 }
 
 func TestWhyNothingArrivesIsSaid(t *testing.T) {
-	free, err := net.ListenPacket("udp", "127.0.0.1:0")
-	if err != nil {
-		t.Fatal(err)
-	}
-	closed := free.LocalAddr().String()
-	free.Close()
+	closed := testport.Closed(t, "udp")
 	plain := serves(t, func(c net.Conn) {
 		_, _ = c.Write([]byte("220 this is mail\r\n"))
 		_, _ = io.Copy(io.Discard, c) // Windows drops what it had not read of one that was ended on it
@@ -168,7 +164,7 @@ func (h *heard) tell(list []Heard, lost int) {
 
 func (h *heard) wait(t *testing.T, n int) []Heard {
 	t.Helper()
-	for end := time.Now().Add(10 * time.Second); ; time.Sleep(5 * time.Millisecond) {
+	for end := time.Now().Add(30 * time.Second); ; time.Sleep(5 * time.Millisecond) {
 		h.mu.Lock()
 		list := slices.Clone(h.list)
 		h.mu.Unlock()
@@ -200,7 +196,7 @@ func listens(t *testing.T) (*heard, string) {
 		cancel()
 		select {
 		case <-over:
-		case <-time.After(10 * time.Second):
+		case <-time.After(30 * time.Second):
 			t.Error("it goes on")
 		}
 	})

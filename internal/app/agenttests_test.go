@@ -99,7 +99,7 @@ func TestATestEndsWhenItIsSwitchedOff(t *testing.T) {
 	}
 	select {
 	case <-ended:
-	case <-time.After(10 * time.Second):
+	case <-time.After(30 * time.Second):
 		t.Fatal("it goes on while it is not allowed")
 	}
 	// Whoever asks again is refused before anything, and what was under way gives nothing.

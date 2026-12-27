@@ -96,7 +96,7 @@ func TestAnAlertDoesNotLeaveWithoutItsCredential(t *testing.T) {
 	if err := eng.NotifyRetryDelivery(list[0].ID); err != nil {
 		t.Fatal(err)
 	}
-	for end := time.Now().Add(5 * time.Second); asked.Load() == 0 && time.Now().Before(end); time.Sleep(10 * time.Millisecond) {
+	for end := time.Now().Add(30 * time.Second); asked.Load() == 0 && time.Now().Before(end); time.Sleep(10 * time.Millisecond) {
 	}
 	if asked.Load() != 1 || refused.Load() != 0 {
 		t.Errorf("%d arrived and %d without a token", asked.Load(), refused.Load())

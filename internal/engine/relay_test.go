@@ -64,7 +64,7 @@ func forwardTo(t *testing.T, eng *Engine, cfg notify.TrapConfig, secret notify.T
 func journalled(t *testing.T, eng *Engine, category string, n int) []events.Event {
 	t.Helper()
 	var items []events.Event
-	for end := time.Now().Add(8 * time.Second); time.Now().Before(end); time.Sleep(10 * time.Millisecond) {
+	for end := time.Now().Add(30 * time.Second); time.Now().Before(end); time.Sleep(10 * time.Millisecond) {
 		page, err := eng.EventsQuery(events.Filter{Categories: []string{category}, Limit: 100})
 		if err != nil {
 			t.Fatal(err)
@@ -83,7 +83,7 @@ func journalled(t *testing.T, eng *Engine, category string, n int) []events.Even
 func deliveries(t *testing.T, eng *Engine, n int) []storage.Delivery {
 	t.Helper()
 	var all []storage.Delivery
-	for end := time.Now().Add(8 * time.Second); time.Now().Before(end); time.Sleep(10 * time.Millisecond) {
+	for end := time.Now().Add(30 * time.Second); time.Now().Before(end); time.Sleep(10 * time.Millisecond) {
 		var err error
 		if all, err = eng.NotifyListDeliveries("", 100); err != nil {
 			t.Fatal(err)
@@ -213,7 +213,7 @@ func TestANotificationThatCannotBeForwardedIsSaid(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	for end := time.Now().Add(5 * time.Second); ; time.Sleep(10 * time.Millisecond) {
+	for end := time.Now().Add(30 * time.Second); ; time.Sleep(10 * time.Millisecond) {
 		page, err := eng.EventsQuery(events.Filter{Kinds: []string{events.KindSystemSinkDeadLetter}, Limit: 10})
 		if err != nil {
 			t.Fatal(err)

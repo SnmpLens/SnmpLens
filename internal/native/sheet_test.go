@@ -156,7 +156,7 @@ func TestTheSheetReadsWhatIsLookedAtFirst(t *testing.T) {
 	s.press(key.NameEscape, 0)
 	select {
 	case <-given:
-	case <-time.After(5 * time.Second):
+	case <-time.After(30 * time.Second):
 		t.Fatal("closed, it is still reading")
 	}
 	time.Sleep(20 * time.Millisecond)

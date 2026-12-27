@@ -92,7 +92,7 @@ func TestAWindowDrivesTheServicesEngine(t *testing.T) {
 	if page, err = c.EventsQuery(events.Filter{Limit: 10}); err != nil || len(page.Items) != 2 || page.Items[0].Summary != long {
 		t.Fatalf("a long one: %d, %v", len(page.Items), err)
 	}
-	deadline := time.Now().Add(2 * time.Second)
+	deadline := time.Now().Add(30 * time.Second)
 	for {
 		mu.Lock()
 		got := strings.Join(seen, ",")
@@ -130,7 +130,7 @@ func TestALostServiceIsSaidThroughDone(t *testing.T) {
 	srv.Close()
 	select {
 	case <-c.Done():
-	case <-time.After(2 * time.Second):
+	case <-time.After(30 * time.Second):
 		t.Fatal("the window did not notice the service go")
 	}
 	if !errors.Is(c.Err(), ErrClosed) {

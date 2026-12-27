@@ -119,7 +119,7 @@ func TestANetworkIsDraggedAmongTheOthers(t *testing.T) {
 		t.Error("nothing asks for the next frame")
 	}
 	press(pointer.Release, to)
-	for end := time.Now().Add(6 * time.Second); p.sway != nil && time.Now().Before(end); {
+	for end := time.Now().Add(30 * time.Second); p.sway != nil && time.Now().Before(end); {
 		s.frame()
 		time.Sleep(5 * time.Millisecond)
 	}

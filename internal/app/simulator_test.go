@@ -13,6 +13,7 @@ import (
 
 	"SnmpLens/pkg/secrets"
 	"SnmpLens/pkg/simulator"
+	"SnmpLens/pkg/testport"
 
 	"github.com/gosnmp/gosnmp"
 )
@@ -43,24 +44,14 @@ var simSecrets = []string{"s3cr3t-community", "wr1te-s3cr3t", "auth-s3cr3t", "pr
 // runs every package at once; another is tried.
 func startSimulated(t *testing.T, a *App, d simulator.Device) SimulatedDevice {
 	t.Helper()
-	var saved SimulatedDevice
-	var err error
-	for attempt := 0; attempt < 5; attempt++ {
-		c, lerr := net.ListenPacket("udp", "127.0.0.1:0")
-		if lerr != nil {
-			t.Skipf("no UDP socket: %v", lerr)
-		}
-		d.ID = saved.ID
-		d.Address, d.Port = "127.0.0.1", c.LocalAddr().(*net.UDPAddr).Port
-		c.Close()
-		if saved, err = a.SimulatorSaveDevice(d); err != nil {
-			t.Fatal(err)
-		}
-		if err = a.SimulatorStartDevice(saved.ID); err == nil {
-			return saved
-		}
+	d.Address, d.Port = "127.0.0.1", testport.Free(t, "udp", "127.0.0.1")
+	saved, err := a.SimulatorSaveDevice(d)
+	if err != nil {
+		t.Fatal(err)
 	}
-	t.Fatalf("the device would not start: %v", err)
+	if err := a.SimulatorStartDevice(saved.ID); err != nil {
+		t.Fatalf("the device would not start: %v", err)
+	}
 	return saved
 }
 

@@ -340,7 +340,7 @@ func TestAPrivacyUserIsNotHeardInClear(t *testing.T) {
 // sendV3Inform sends an INFORM as u to the listener standing for engineID — for
 // an INFORM the RECEIVER is the authoritative engine — and reports whether it
 // was acknowledged.
-func sendV3Inform(t *testing.T, port int, u V3Params, engineID, trapOID string) bool {
+func sendV3Inform(t *testing.T, port int, u V3Params, engineID, trapOID string, wait time.Duration) bool {
 	t.Helper()
 	sp, level, err := usmFor(u)
 	if err != nil {
@@ -357,7 +357,7 @@ func sendV3Inform(t *testing.T, port int, u V3Params, engineID, trapOID string) 
 		SecurityModel:      gosnmp.UserSecurityModel,
 		MsgFlags:           level,
 		SecurityParameters: sp,
-		Timeout:            800 * time.Millisecond,
+		Timeout:            wait,
 		Retries:            0,
 	}
 	if err := g.Connect(); err != nil {
@@ -385,12 +385,12 @@ func TestAnInformInClearFromAPrivacyUserIsNotAcknowledged(t *testing.T) {
 	defer c.StopTrapListener()
 	waitBound(t, c)
 
-	if !sendV3Inform(t, port, alice, listenerEngine, "1.3.6.1.4.1.99999.4.1") {
+	if !sendV3Inform(t, port, alice, listenerEngine, "1.3.6.1.4.1.99999.4.1", 30*time.Second) {
 		t.Fatal("alice's encrypted INFORM was not acknowledged")
 	}
 	clear := alice
 	clear.SecLevel = "AuthNoPriv"
-	if sendV3Inform(t, port, clear, listenerEngine, "1.3.6.1.4.1.99999.4.2") {
+	if sendV3Inform(t, port, clear, listenerEngine, "1.3.6.1.4.1.99999.4.2", 800*time.Millisecond) {
 		t.Error("an INFORM in clear under an authPriv user's name was acknowledged")
 	}
 	if !got.has("1.3.6.1.4.1.99999.4.1") || got.has("1.3.6.1.4.1.99999.4.2") {

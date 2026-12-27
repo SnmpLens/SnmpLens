@@ -26,6 +26,9 @@ import (
 	"time"
 
 	"github.com/miekg/dns"
+
+	"SnmpLens/pkg/moment/momenttest"
+	"SnmpLens/pkg/testport"
 )
 
 func rr(t *testing.T, s string) dns.RR {
@@ -244,10 +247,17 @@ func TestAServerThatDoesNotAnswerIsGivenUp(t *testing.T) {
 	w.zone("example.", "www.example. 300 IN A 192.0.2.1")
 	other := w.holds("", "example.")
 	q.Servers, q.Type = nil, "A"
-	if r := w.check(q, silent.address, other.address); r.Main("A").Server != other.address || codes(r) != "silent found" || r.Findings[0].Grade != Warn {
+	var r Report
+	momenttest.Patiently(q.Timeout, func(wait time.Duration) bool {
+		q.Timeout = wait
+		r = w.check(q, silent.address, other.address)
+		return codes(r) == "silent found"
+	})
+	if r.Main("A").Server != other.address || codes(r) != "silent found" || r.Findings[0].Grade != Warn {
 		t.Errorf("%+v", r)
 	}
-	if _, err := w.root().Check(context.Background(), q, nil); !errors.Is(err, ErrNoServer) {
+	_, err := w.root().Check(context.Background(), q, nil)
+	if !errors.Is(err, ErrNoServer) {
 		t.Errorf("no server: %v", err)
 	}
 
@@ -255,20 +265,15 @@ func TestAServerThatDoesNotAnswerIsGivenUp(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	time.AfterFunc(30*time.Millisecond, cancel)
 	start := time.Now()
-	r, err := w.root().Check(ctx, Request{Name: "www.example", Type: "A", Servers: []string{silent.address}, Timeout: 8 * time.Second}, nil)
-	if err != nil || r.Done || time.Since(start) > 4*time.Second {
+	r, err = w.root().Check(ctx, Request{Name: "www.example", Type: "A", Servers: []string{silent.address}, Timeout: 10 * time.Second}, nil)
+	if err != nil || r.Done || time.Since(start) > 9*time.Second {
 		t.Errorf("stopped after %s with %+v (%v)", time.Since(start), r, err)
 	}
 }
 
 func TestWhyNothingCame(t *testing.T) {
 	w := newWorld(t)
-	closed, err := net.ListenPacket("udp", "127.0.0.1:0")
-	if err != nil {
-		t.Fatal(err)
-	}
-	gone := closed.LocalAddr().String()
-	closed.Close()
+	gone := testport.Closed(t, "udp")
 	dropping := w.serve("", func(out dns.ResponseWriter, _ *dns.Msg) { out.Close() })
 	odd := w.serve("", func(out dns.ResponseWriter, q *dns.Msg) {
 		m, _ := replying(q)

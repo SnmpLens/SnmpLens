@@ -25,6 +25,7 @@ import (
 	"SnmpLens/pkg/network"
 	"SnmpLens/pkg/ntp"
 	"SnmpLens/pkg/snmpdiag"
+	"SnmpLens/pkg/testport"
 	"SnmpLens/pkg/tlscheck"
 )
 
@@ -180,12 +181,7 @@ func testAHostIsTested(t *testing.T, b *bench) {
 	if p.Target != "127.0.0.1" || p.Sent != 3 || p.Answered != 3 || p.Lost != 0 || len(p.Replies) != 3 || p.Over != "tcp "+strconv.Itoa(portOf(plain)) || p.Refused != 0 {
 		t.Errorf("connections: %+v", p)
 	}
-	closed, err := net.Listen("tcp", "127.0.0.1:0")
-	if err != nil {
-		t.Fatal(err)
-	}
-	shut := closed.Addr().(*net.TCPAddr).Port
-	closed.Close()
+	shut := testport.Free(t, "tcp", "127.0.0.1")
 	b.must("ping", map[string]any{"target": "127.0.0.1", "port": shut, "count": 2, "everyMs": 200}, &p)
 	if p.Answered != 2 || p.Refused != 2 {
 		t.Errorf("a closed port, of a host that is there: %+v", p)

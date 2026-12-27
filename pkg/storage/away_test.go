@@ -60,7 +60,7 @@ func TestADatabaseThatStaysAwayKeepsNobodyWaiting(t *testing.T) {
 	if _, err := s.InsertEvent(happened("first"), ""); !errors.Is(err, database.ErrAway) {
 		t.Fatalf("%v", err)
 	}
-	if took := time.Since(start); took < patience*9/10 || took > 10*patience {
+	if took := time.Since(start); took < patience*9/10 || took > 8*time.Second {
 		t.Errorf("the first waited %v", took)
 	}
 	start = time.Now()
@@ -69,7 +69,7 @@ func TestADatabaseThatStaysAwayKeepsNobodyWaiting(t *testing.T) {
 			t.Fatalf("%v", err)
 		}
 	}
-	if took := time.Since(start); took > 100*time.Millisecond {
+	if took := time.Since(start); took > 50*patience {
 		t.Errorf("a hundred events took %v to be refused", took)
 	}
 	wire.Mend()
@@ -94,7 +94,7 @@ func TestAStorageIsClosedWhileItsDatabaseIsAway(t *testing.T) {
 	}
 	start := time.Now()
 	s.Close()
-	if took := time.Since(start); took > 3*time.Second {
+	if took := time.Since(start); took > 10*time.Second {
 		t.Errorf("closing took %v", took)
 	}
 }

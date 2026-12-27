@@ -1,4 +1,4 @@
-//go:build !race || (amd64 && !purego)
+//go:build !race
 
 package accounts
 

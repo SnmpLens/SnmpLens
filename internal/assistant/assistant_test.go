@@ -121,7 +121,7 @@ func until(t *testing.T, events chan Event, k Kind) []Event {
 			if e.Kind == k {
 				return out
 			}
-		case <-time.After(20 * time.Second):
+		case <-time.After(30 * time.Second):
 			t.Fatalf("still waiting, after %+v", out)
 		}
 	}

@@ -128,7 +128,7 @@ func waitBound(t *testing.T, c *Client) {
 	}
 	select {
 	case <-bound:
-	case <-time.After(3 * time.Second):
+	case <-time.After(30 * time.Second):
 		t.Fatal("the trap listener never bound")
 	}
 }

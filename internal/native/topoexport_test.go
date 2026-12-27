@@ -65,12 +65,14 @@ func TestThePictureIsWhatWasAskedFor(t *testing.T) {
 	if _, _, _, a := img.At(3, 3).RGBA(); a != 0 {
 		t.Errorf("the corner of a picture without background has %v", img.At(3, 3))
 	}
+	drawn, ok := img.(*image.NRGBA)
+	if !ok {
+		t.Fatalf("a picture without background is a %T", img)
+	}
 	seen := 0
-	for y := range 1080 {
-		for x := range 1920 {
-			if _, _, _, a := img.At(x, y).RGBA(); a == 0xffff {
-				seen++
-			}
+	for i := 3; i < len(drawn.Pix); i += 4 {
+		if drawn.Pix[i] == 0xff {
+			seen++
 		}
 	}
 	if seen < 5000 {

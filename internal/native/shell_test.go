@@ -276,12 +276,31 @@ func (f *fakeApp) SaveGeneralSettings(_, g app.GeneralSettings) error {
 	return nil
 }
 
-func newShell(t *testing.T, width int) *shell {
+// catalogs are the words of each language a test asked for, read once: reading them for each
+// test was a quarter of what the tests of the window took.
+var catalogs = struct {
+	sync.Mutex
+	of map[string]*i18n.Catalog
+}{of: map[string]*i18n.Catalog{}}
+
+func inWords(t testing.TB, locale string) *i18n.Catalog {
 	t.Helper()
-	tr, err := i18n.Load(os.DirFS("../../frontend/src/i18n"), "en")
+	catalogs.Lock()
+	defer catalogs.Unlock()
+	if tr := catalogs.of[locale]; tr != nil {
+		return tr
+	}
+	tr, err := i18n.Load(os.DirFS("../../frontend/src/i18n"), locale)
 	if err != nil {
 		t.Fatal(err)
 	}
+	catalogs.of[locale] = tr
+	return tr
+}
+
+func newShell(t *testing.T, width int) *shell {
+	t.Helper()
+	tr := inWords(t, "en")
 	s := &shell{t: t, size: image.Pt(width, 700), version: make(chan string, 4)}
 	s.app = &fakeApp{version: s.version, general: app.GeneralSettings{
 		Port: 161, TrapPort: 162, Timeout: 5, Retries: 1, WalkRepetitions: 50, RetentionDays: 30,
@@ -521,7 +540,7 @@ func TestTheVersionSwitchWritesTheSettings(t *testing.T) {
 	s := newShell(t, 1400)
 	// The switch is in the header's right half; the first option met from
 	// the right is v3.
-	for x := s.size.X - 1; x > s.size.X/2 && versions[s.u.hdr.version.Selected] != "v3"; x -= 3 {
+	for x := s.size.X - 1; x > s.size.X/2 && versions[s.u.hdr.version.Selected] != "v3"; x -= 9 {
 		s.click(x, headerHeight/2)
 		s.u.docs.open = false
 	}
@@ -530,7 +549,7 @@ func TestTheVersionSwitchWritesTheSettings(t *testing.T) {
 		if v != "v3" {
 			t.Errorf("wrote %q", v)
 		}
-	case <-time.After(5 * time.Second):
+	case <-time.After(30 * time.Second):
 		t.Fatal("nothing was written")
 	}
 	s.frame()
@@ -544,7 +563,7 @@ func TestTheVersionSwitchWritesTheSettings(t *testing.T) {
 func TestTheHeadersSimulatorButtonOpensTheSimulator(t *testing.T) {
 	s := newShell(t, 1400)
 	x := 60
-	for ; x < s.size.X && !s.u.sim.open; x += 4 {
+	for ; x < s.size.X && !s.u.sim.open; x += 9 {
 		s.click(x, headerHeight/2)
 		s.frame()
 		s.u.targets.open, s.u.settings.open = false, false

@@ -34,7 +34,7 @@ func TestATokenIsWorthNothingElsewhere(t *testing.T) {
 	}
 	select {
 	case <-alice.Done():
-	case <-time.After(5 * time.Second):
+	case <-time.After(30 * time.Second):
 		t.Error("what was copied still lets her in")
 	}
 	if list := written(t, r.record, func(d Done) bool { return d.Error == accounts.ErrCopied.Error() }); len(list) != 1 || list[0].Who != "alice" {
@@ -111,7 +111,7 @@ func TestWhereSomebodyIsSignedIn(t *testing.T) {
 	}
 	select {
 	case <-lost.Done():
-	case <-time.After(5 * time.Second):
+	case <-time.After(30 * time.Second):
 		t.Error("it stays signed in")
 	}
 	if list := written(t, r.record, func(d Done) bool { return d.What == didForgetComputer }); len(list) != 1 || list[0].About != other.From+" "+accounts.ShortKey(own.Computers[i].Key) {
@@ -204,6 +204,25 @@ func TestAPasswordTheyWereGivenIsChanged(t *testing.T) {
 	with.Answer = team.Answer{Ticket: ask.Ticket, New: "le chat dort sur le toit de la maison"}
 	if err := r.refused(with); !errors.Is(err, team.TooLate) {
 		t.Errorf("answered too late: %v", err)
+	}
+}
+
+// Whoever signs in between the list of the accounts and what is forgotten by it is kept: they
+// were asked who they are again, a second after they said it.
+func TestWhoeverComesInMeanwhileIsKept(t *testing.T) {
+	p := &presences{of: map[string]*presence{}}
+	read := time.Now()
+	came := read.Add(time.Millisecond)
+	p.begins("new", came)
+	if p.keep(nil, read); !p.at("new", accounts.Rules{}, came).sure(came) {
+		t.Error("they are forgotten as they come in")
+	}
+	p.keep([]accounts.Account{{Tokens: []accounts.Token{{ID: "new"}}}}, came.Add(time.Second))
+	if len(p.of) != 1 {
+		t.Error("somebody who is signed in is forgotten")
+	}
+	if p.keep(nil, came.Add(time.Second)); len(p.of) != 0 {
+		t.Error("a token that is no more is remembered")
 	}
 }
 

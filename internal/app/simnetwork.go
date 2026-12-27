@@ -122,7 +122,7 @@ func (s *simulatorService) generateLocked(store secrets.Store, spec SimulatedNet
 	if err != nil {
 		return none, nil, err
 	}
-	addresses := networkAddresses(goruntime.GOOS, n.Devices, taken, canBindUDP)
+	addresses := networkAddresses(goruntime.GOOS, networksFrom, n.Devices, taken, canBindUDP)
 	if len(addresses) < len(n.Devices) {
 		return none, nil, errors.New("this machine has no address left for so many devices")
 	}
@@ -222,16 +222,20 @@ func (n *newcomers) settle(d *simulator.Device) error {
 	return nil
 }
 
+// networksFrom is the N of the first network. The tests run in several processes at once, and
+// each has its own.
+var networksFrom = 20
+
 // networkAddresses are where the devices of a network answer: 127.N.site.n for
 // an N nobody has yet, where the machine answers on the whole of 127.0.0.0/8,
 // and otherwise — macOS — ports of 127.0.0.1.
-func networkAddresses(goos string, devices []simulator.Device, taken []string, free func(listen string) bool) []SimulatorAddress {
+func networkAddresses(goos string, from int, devices []simulator.Device, taken []string, free func(listen string) bool) []SimulatorAddress {
 	port := 1161
 	if goos == "windows" {
 		port = 161
 	}
 	out := make([]SimulatorAddress, 0, len(devices))
-	for n := 20; n < 120; n++ {
+	for n := from; n < from+100; n++ {
 		prefix := fmt.Sprintf("127.%d.", n)
 		if slices.ContainsFunc(taken, func(t string) bool { return strings.HasPrefix(t, prefix) }) {
 			continue
@@ -246,8 +250,8 @@ func networkAddresses(goos string, devices []simulator.Device, taken []string, f
 		}
 		return out
 	}
-	const first, last = 20000, 32000 // below what a system hands out by itself
-	for p := first; p < last && len(out) < len(devices); p++ {
+	const last = 32000 // below what a system hands out by itself
+	for p := 20000 + 100*(from-20); p < last && len(out) < len(devices); p++ {
 		listen := net.JoinHostPort("127.0.0.1", strconv.Itoa(p))
 		if !slices.Contains(taken, listen) && free(listen) {
 			out = append(out, SimulatorAddress{Address: "127.0.0.1", Port: p})

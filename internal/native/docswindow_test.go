@@ -59,7 +59,7 @@ func readDocs(t *testing.T, width int) *docsShell {
 
 func (w *docsShell) until(done func() bool) {
 	w.t.Helper()
-	for end := time.Now().Add(10 * time.Second); !done(); time.Sleep(time.Millisecond) {
+	for end := time.Now().Add(30 * time.Second); !done(); time.Sleep(time.Millisecond) {
 		if time.Now().After(end) {
 			w.t.Fatal("never came")
 		}
@@ -428,10 +428,7 @@ func TestASearchIsRead(t *testing.T) {
 // In the window's language a place is found by its name there, and by its English one.
 func TestAPlaceIsFoundInBothLanguages(t *testing.T) {
 	w := readDocs(t, 1000)
-	tr, err := i18n.Load(w.u.locales, "fr")
-	if err != nil {
-		t.Fatal(err)
-	}
+	tr := inWords(t, "fr")
 	w.u.tr = tr
 	w.until(func() bool { return w.u.docs.book.Lang == "fr" })
 	for _, q := range []string{"sauvegarde", "backup"} {
@@ -514,10 +511,7 @@ func TestWhatIsNotTranslatedSaysSo(t *testing.T) {
 	w := readDocs(t, 1000)
 	d := &w.u.docs
 	d.pages, d.book, d.at, d.back = pages, nil, docsAt{}, nil
-	tr, err := i18n.Load(w.u.locales, "fr")
-	if err != nil {
-		t.Fatal(err)
-	}
+	tr := inWords(t, "fr")
 	w.u.tr = tr
 	w.until(func() bool { return d.book != nil })
 	w.u.docsShow(d.book.Pages[0].Sections[0])
@@ -581,17 +575,18 @@ func TestHowThingsAreHere(t *testing.T) {
 }
 
 // Every page can be read at every width.
-func TestEveryPageIsDrawn(t *testing.T) {
+func TestEveryPageIsDrawn(t *testing.T)                { everyPageIsDrawn(t, 1000) }
+func TestEveryPageIsDrawnInANarrowWindow(t *testing.T) { everyPageIsDrawn(t, 320) }
+
+func everyPageIsDrawn(t *testing.T, width int) {
 	w := readDocs(t, 1000)
 	d := &w.u.docs
-	for _, width := range []int{1000, 320} {
-		w.size.X = width
-		for _, p := range d.book.Pages {
-			w.u.docsShow(p.Sections[0])
-			for i := 0; i < len(d.page.items); i += max(d.list.Position.Count, 1) {
-				d.list.Position = layout.Position{First: i, BeforeEnd: true}
-				w.page()
-			}
+	w.size.X = width
+	for _, p := range d.book.Pages {
+		w.u.docsShow(p.Sections[0])
+		for i := 0; i < len(d.page.items); i += max(d.list.Position.Count, 1) {
+			d.list.Position = layout.Position{First: i, BeforeEnd: true}
+			w.page()
 		}
 	}
 }

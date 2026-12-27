@@ -2,8 +2,6 @@ package native
 
 import (
 	"fmt"
-	"os"
-	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -11,7 +9,6 @@ import (
 	"gioui.org/io/key"
 
 	"SnmpLens/internal/app"
-	"SnmpLens/internal/native/i18n"
 	"SnmpLens/pkg/mib"
 )
 
@@ -142,10 +139,7 @@ func TestTheFileMenuIsTheWebviews(t *testing.T) {
 // Every entry, every reason, is a key en.json has: they are written whole,
 // which the key test reads only for the entries.
 func TestEveryFileMenuWordIsTranslated(t *testing.T) {
-	en, err := i18n.Load(os.DirFS(filepath.Join("..", "..", "frontend", "src", "i18n")), "en")
-	if err != nil {
-		t.Fatal(err)
-	}
+	en := inWords(t, "en")
 	for _, names := range [][]string{{"vendor.txt"}, {"IF-MIB"}, {"SNMPv2-SMI"}, {"vendor-2.txt"}, {"IF-MIB", "vendor.txt", "vendor-2.txt"}, {"IF-MIB", "SNMPv2-SMI"}} {
 		for _, e := range append(menuOf(names...), listMenu()...) {
 			for _, k := range []string{e.key, e.reason} {

@@ -202,7 +202,7 @@ body.home { background: var(--paper); color: var(--ink); font-family: var(--font
 .home .h-sources { margin: 1rem 0 0; font-size: 0.85rem; color: var(--ink-3); max-width: 70ch; }
 .home .h-more { display: inline-block; margin-top: 1rem; font-weight: 500; }
 
-.home .h-cards { margin-top: 2.5rem; display: grid; gap: 1.25rem; grid-template-columns: repeat(auto-fit, minmax(17rem, 1fr)); }
+.home .h-cards { margin-top: 2.5rem; display: grid; gap: 1.25rem; grid-template-columns: repeat(auto-fit, minmax(min(100%, 24rem), 1fr)); }
 .home .h-cards > div { background: var(--paper-2); border-radius: 16px; padding: 1.75rem; }
 .home .h-cards h3 { margin: 0; font-size: 1.2rem; font-weight: 600; }
 .home .h-cards p { margin: 0.6rem 0 0; color: var(--ink-2); }

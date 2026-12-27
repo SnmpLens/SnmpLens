@@ -514,6 +514,8 @@ func TestTheDoorIsAllThereIsUntilTheServerIsRead(t *testing.T) {
 	var opened string
 	s.u.browse = func(u string) { opened = u }
 	s.frame()
+	// An update is looked for in the background, and there is nothing to press until it is known.
+	s.settle("whether there is an update", func() bool { return !s.u.upd.looking })
 	s.wants("The server runs SnmpLens v1.18.0 and this window v1.17.0, which is too old for it.")
 	s.push(&d.get)
 	if opened != "https://github.com/SnmpLens/SnmpLens/releases/tag/v1.18.0" {

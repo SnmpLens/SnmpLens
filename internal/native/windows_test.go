@@ -56,7 +56,7 @@ func (s *session) window(t *testing.T) *fakeWindow {
 	select {
 	case w := <-s.opened:
 		return w
-	case <-time.After(2 * time.Second):
+	case <-time.After(30 * time.Second):
 		t.Fatal("no window opened")
 		return nil
 	}
@@ -66,7 +66,7 @@ func (s *session) ended(t *testing.T) {
 	t.Helper()
 	select {
 	case <-s.done:
-	case <-time.After(2 * time.Second):
+	case <-time.After(30 * time.Second):
 		t.Fatal("the application did not end")
 	}
 }

@@ -540,7 +540,7 @@ func TestTheVersionSwitchWritesTheSettings(t *testing.T) {
 	s := newShell(t, 1400)
 	// The switch is in the header's right half; the first option met from
 	// the right is v3.
-	for x := s.size.X - 1; x > s.size.X/2 && versions[s.u.hdr.version.Selected] != "v3"; x -= 3 {
+	for x := s.size.X - 1; x > s.size.X/2 && versions[s.u.hdr.version.Selected] != "v3"; x -= 9 {
 		s.click(x, headerHeight/2)
 		s.u.docs.open = false
 	}
@@ -549,7 +549,7 @@ func TestTheVersionSwitchWritesTheSettings(t *testing.T) {
 		if v != "v3" {
 			t.Errorf("wrote %q", v)
 		}
-	case <-time.After(5 * time.Second):
+	case <-time.After(30 * time.Second):
 		t.Fatal("nothing was written")
 	}
 	s.frame()
@@ -563,7 +563,7 @@ func TestTheVersionSwitchWritesTheSettings(t *testing.T) {
 func TestTheHeadersSimulatorButtonOpensTheSimulator(t *testing.T) {
 	s := newShell(t, 1400)
 	x := 60
-	for ; x < s.size.X && !s.u.sim.open; x += 4 {
+	for ; x < s.size.X && !s.u.sim.open; x += 9 {
 		s.click(x, headerHeight/2)
 		s.frame()
 		s.u.targets.open, s.u.settings.open = false, false

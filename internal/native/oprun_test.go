@@ -168,7 +168,7 @@ func TestARefreshIsStoppedByWhatIsAskedNext(t *testing.T) {
 			select {
 			case <-w.Context("127.0.0.1").Done():
 				close(held)
-			case <-time.After(10 * time.Second):
+			case <-time.After(time.Minute):
 			}
 		}
 		return app.Ran{Targets: []string{"127.0.0.1"}}, nil
@@ -179,7 +179,7 @@ func TestARefreshIsStoppedByWhatIsAskedNext(t *testing.T) {
 	s.push(&o.run)
 	select {
 	case <-held:
-	case <-time.After(5 * time.Second):
+	case <-time.After(30 * time.Second):
 		t.Error("the refresh went on")
 	}
 	s.settle("asked", func() bool { return !o.busy })

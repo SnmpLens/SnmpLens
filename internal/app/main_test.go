@@ -2,7 +2,9 @@ package app
 
 import (
 	"log"
+	"net"
 	"os"
+	"strconv"
 	"testing"
 )
 
@@ -21,7 +23,24 @@ func TestMain(m *testing.M) {
 			log.Fatal(err)
 		}
 	}
+	mine := ownNetworks()
 	code := m.Run()
+	if mine != nil {
+		mine.Close()
+	}
 	os.RemoveAll(dir)
 	os.Exit(code)
+}
+
+// ownNetworks has the simulated networks of this process answer where those of no other do:
+// tools/testrun runs these tests in several, and two networks at one address are neither. A
+// process has the first number whose port it holds, until it ends.
+func ownNetworks() net.Listener {
+	for k := range 12 {
+		if l, err := net.Listen("tcp", net.JoinHostPort("127.0.0.1", strconv.Itoa(19000+k))); err == nil {
+			networksFrom = 20 + 8*k
+			return l
+		}
+	}
+	return nil
 }

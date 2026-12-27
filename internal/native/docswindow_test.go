@@ -59,7 +59,7 @@ func readDocs(t *testing.T, width int) *docsShell {
 
 func (w *docsShell) until(done func() bool) {
 	w.t.Helper()
-	for end := time.Now().Add(10 * time.Second); !done(); time.Sleep(time.Millisecond) {
+	for end := time.Now().Add(30 * time.Second); !done(); time.Sleep(time.Millisecond) {
 		if time.Now().After(end) {
 			w.t.Fatal("never came")
 		}

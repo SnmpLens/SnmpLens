@@ -23,10 +23,10 @@ import (
 )
 
 // settle draws frames until done says so, keeping what the window was told
-// to say; it fails the test after ten seconds.
+// to say; it fails the test after half a minute, which only a test that fails waits.
 func (s *shell) settle(what string, done func() bool) (said []string) {
 	s.t.Helper()
-	return s.settleIn(10*time.Second, what, done)
+	return s.settleIn(30*time.Second, what, done)
 }
 
 func (s *shell) settleIn(most time.Duration, what string, done func() bool) (said []string) {

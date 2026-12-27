@@ -14,7 +14,6 @@ import (
 
 	"gioui.org/io/key"
 
-	"SnmpLens/internal/native/i18n"
 	"SnmpLens/internal/native/kit"
 	"SnmpLens/pkg/netaddr"
 	"SnmpLens/pkg/vpn"

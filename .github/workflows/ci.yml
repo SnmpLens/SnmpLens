@@ -176,8 +176,8 @@ jobs:
         #
         # The packages are of very different lengths, and go test gives each one
         # process: those of the window's last were waited for alone. The tool has
-        # as many processes as there are processors, each with a few tests, until
-        # there are none left.
+        # a few more processes than there are processors, each with some tests,
+        # until there are none left.
         run: |
           TAGS=""
           if [ "$RUNNER_OS" = "Linux" ]; then TAGS="-tags webkit2_41"; fi

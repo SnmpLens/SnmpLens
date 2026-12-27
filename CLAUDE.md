@@ -129,12 +129,12 @@ What a job saves is what its run used and nothing of the runs before (`.github/g
 commit, the quality job's was 3.4 GB, a minute and a half to restore, and GitHub, which keeps 10 GB for a repository,
 evicted the small jobs' within the hour.
 
-**The tests are run by `tools/testrun`**, which compiles them once and deals them, twenty-five at most a process, to as
-many processes as there are processors: `go test` gives a package one process, and the window's six hundred lasted
+**The tests are run by `tools/testrun`**, which compiles them once and deals them, twenty-five at most a process, to a few
+more processes than there are processors: `go test` gives a package one process, and the window's six hundred lasted
 alone. So **a test may share the machine with others of its own package**: an address, a port or a file that is not its
 own is a test that fails now and then (`ownNetworks`, in `internal/app`'s `TestMain`, is how the simulated networks keep
-apart). With `-race` it leaves out of the detector what is others' and only computes (`unwatched`: SQLite, Argon2, the
-shaping of text), which was three quarters of what the server's tests took. A package holding a generic function cannot
+apart). With `-race` it leaves out of the detector what is others' and only computes (`unwatched`: SQLite, Argon2, what
+compresses, the shaping of text), which was three quarters of what the server's tests took. A package holding a generic function cannot
 be on that list, and a test says so: the linker keeps one copy of `sync.Map` for the whole program, and one compiled
 without the detector has it report races there are not. Argon2 is asked for a twenty-fourth in a build with the detector
 (`work_race.go`, in `internal/accounts` and `pkg/backup`); what a released one asks is held by a test CI runs without it.

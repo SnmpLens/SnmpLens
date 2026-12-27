@@ -51,10 +51,7 @@ func TestAProgramReplacedStartsAgain(t *testing.T) {
 	for _, to := range []string{program, with} {
 		copyProgram(t, exe, to)
 	}
-	was, err := os.Stat(program)
-	if err != nil {
-		t.Fatal(err)
-	}
+	was := fileAt(t, program)
 	run := exec.Command(program)
 	run.Env = append(os.Environ(), replacesItself+"="+with)
 	if out, err := run.CombinedOutput(); err != nil {
@@ -67,13 +64,29 @@ func TestAProgramReplacedStartsAgain(t *testing.T) {
 	if want := "true " + name; string(said) != want {
 		t.Errorf("the copy after it says %q, not %q", said, want)
 	}
-	if is, err := os.Stat(program); err != nil || os.SameFile(was, is) {
-		t.Errorf("it was not replaced: %v", err)
+	if os.SameFile(was, fileAt(t, program)) {
+		t.Error("it was not replaced")
 	}
 	// Windows deletes no program that runs, and this one is ending.
 	for until := time.Now().Add(10 * time.Second); os.RemoveAll(dir) != nil && time.Now().Before(until); {
 		time.Sleep(50 * time.Millisecond)
 	}
+}
+
+// fileAt is which file has a name now. It is asked of the file once open: on Windows, what
+// os.Stat gives looks for the file by its name only when it is compared, once replaced.
+func fileAt(t *testing.T, path string) os.FileInfo {
+	t.Helper()
+	f, err := os.Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer f.Close()
+	is, err := f.Stat()
+	if err != nil {
+		t.Fatal(err)
+	}
+	return is
 }
 
 func copyProgram(t *testing.T, from, to string) {

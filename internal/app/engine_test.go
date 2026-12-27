@@ -2,11 +2,11 @@ package app
 
 import (
 	"encoding/json"
-	"net"
 	"testing"
 
 	"SnmpLens/internal/engine"
 	"SnmpLens/pkg/secrets"
+	"SnmpLens/pkg/simulator/simtest"
 )
 
 // testEngine opens an engine on dir for a, sharing a's secret store as startup
@@ -40,10 +40,5 @@ func sessionCommunity(t *testing.T, a *App, id string) string {
 
 func freeUDPPort(t *testing.T) int {
 	t.Helper()
-	c, err := net.ListenPacket("udp", "127.0.0.1:0")
-	if err != nil {
-		t.Skipf("no UDP socket: %v", err)
-	}
-	defer c.Close()
-	return c.LocalAddr().(*net.UDPAddr).Port
+	return simtest.FreePort(t, "") // where a trap listener is
 }

@@ -282,7 +282,9 @@ func openNetwork(t *testing.T, view int) *shell {
 	s.u.tab.Selected = indexOf(tabNetwork)
 	s.frame()
 	s.u.network.view = view
-	s.frame()
+	// What the tools can do here is asked in the background, and a box for what they cannot
+	// is not drawn: a test that ticks one waits, as a person has to.
+	s.settle("what this computer can do", func() bool { _, known := s.u.toolsComputer(); return known })
 	return s
 }
 

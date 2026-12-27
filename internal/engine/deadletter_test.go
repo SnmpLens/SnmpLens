@@ -1,9 +1,9 @@
 package engine
 
 import (
+	"SnmpLens/pkg/simulator/simtest"
 	"SnmpLens/pkg/snmp"
 	"errors"
-	"net"
 	"strings"
 	"testing"
 	"time"
@@ -245,10 +245,5 @@ func TestShutdownWithNothingRunning(t *testing.T) {
 
 func freeUDPPort(t *testing.T) int {
 	t.Helper()
-	c, err := net.ListenPacket("udp", "127.0.0.1:0")
-	if err != nil {
-		t.Skipf("no UDP socket: %v", err)
-	}
-	defer c.Close()
-	return c.LocalAddr().(*net.UDPAddr).Port
+	return simtest.FreePort(t, "") // where a trap listener is
 }

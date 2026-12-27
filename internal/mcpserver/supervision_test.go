@@ -1,7 +1,6 @@
 package mcpserver
 
 import (
-	"net"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -10,6 +9,7 @@ import (
 
 	"SnmpLens/internal/headless"
 	"SnmpLens/pkg/events"
+	"SnmpLens/pkg/simulator/simtest"
 	"SnmpLens/pkg/snmp"
 	"SnmpLens/pkg/storage"
 	"SnmpLens/pkg/updater"
@@ -181,12 +181,7 @@ func TestTheJournalIsReadOfTheGrantedDevices(t *testing.T) {
 
 	// A trap over the wire. Every device of this bench is at 127.0.0.1, so
 	// it is one of theirs and nobody can say whose.
-	probe, err := net.ListenPacket("udp", "127.0.0.1:0")
-	if err != nil {
-		t.Fatal(err)
-	}
-	port := probe.LocalAddr().(*net.UDPAddr).Port
-	probe.Close()
+	port := simtest.FreePort(t, "")
 	if _, err := eng.StartTrapListener(snmp.TrapListenerRequest{Port: port}); err != nil {
 		t.Fatal(err)
 	}

@@ -195,9 +195,6 @@ try {
       <p>
         <kbd>Ctrl 5</kbd>. Sweep a CIDR range for devices that answer SNMP with the
         credentials you gave, then ping or traceroute any of them.
-        <span data-old>Ping is pure Go; traceroute runs the system's
-        own <code>traceroute</code>, <code>traceroute6</code> or <code>tracert</code>. Neither
-        needs elevated privileges.</span>
       </p>
       <p>
         In the native window, one scan can try several <strong>identifiers</strong>: the default
@@ -222,40 +219,7 @@ try {
           <code>/64</code> would never have finished expanding at all.
         </p>
       </div>
-      <p class="muted small" data-old>
-        On macOS, an IPv6 traceroute runs <code>traceroute6</code>, because the system
-        <code>traceroute</code> there is IPv4-only.
-      </p>
-      <div data-old>
-      <h3 id="ip-scanner">IP scanner</h3>
       <p>
-        In the native window, <strong data-ui="app.tabs.network network.ipScanner">Network → IP scanner</strong> lists every host that answers on
-        a range, whether or not it speaks SNMP: an echo request and a TCP connection to the ports
-        you choose, then its name, its MAC address and the ports open.
-      </p>
-      <h3 id="tools">DNS, Wake-on-LAN and subnets</h3>
-      <p>
-        <strong>Network → Tools</strong>, in the native window, holds three small tools:
-      </p>
-      <ul>
-        <li>
-          <strong data-ui="netTools.dns">DNS lookup</strong> asks one server, the system's or the one you name, and shows
-          the records, how long each may be kept, and which server answered. An address is looked
-          up as its name.
-        </li>
-        <li>
-          <strong data-ui="netTools.wake">Wake-on-LAN</strong> sends the packet a sleeping machine watches for, on every
-          network of this computer or to the address you give, and keeps a list of machines. A host
-          found by the IP scanner can be added to it. Nothing answers such a packet: check with a
-          ping.
-        </li>
-        <li>
-          <strong data-ui="netTools.subnet">Subnet calculator</strong> gives the first and last host, the broadcast address,
-          the masks and the size of an IPv4 or IPv6 network, and divides it into smaller ones.
-        </li>
-      </ul>
-      </div>
-      <p data-next hidden>
         The other tools of the <span data-ui="app.tabs.network">Network</span> tab, from the ping to the RADIUS test, have
         <a href="network-tools.html">a page of their own</a>.
       </p>

@@ -66,6 +66,11 @@ func (d *DB) Migrate(part string, steps []Step) error {
 		if err != nil || done >= len(steps) {
 			return err
 		}
+		if d.Before != nil {
+			if err := d.Before(); err != nil {
+				return fmt.Errorf("the database %s is left as it is: %w", d.at, err)
+			}
+		}
 		step := steps[done]
 		if err := d.In(func(tx *Tx) error { return tx.apply(part, done+1, step, d.App) }); err != nil {
 			return fmt.Errorf("the database %s cannot be brought up to date (%s, step %d, %s): %w", d.at, part, done+1, step.Name, err)
@@ -81,6 +86,8 @@ type Applied struct {
 	At      time.Time
 	// App is the version of the program that applied it.
 	App string
+	// Breaks says that a program which does not know it cannot use the tables (Step).
+	Breaks bool
 }
 
 // Applied are the steps a database had, part by part.
@@ -90,7 +97,7 @@ func (d *DB) Applied() ([]Applied, error) {
 		`SELECT to_regclass('schema_migrations') IS NOT NULL`)).Scan(&any); err != nil || !any {
 		return nil, err
 	}
-	rows, err := d.Query(`SELECT part, version, name, applied_at, app FROM schema_migrations ORDER BY part, version`)
+	rows, err := d.Query(`SELECT part, version, name, applied_at, app, breaks > 0 FROM schema_migrations ORDER BY part, version`)
 	if err != nil {
 		return nil, err
 	}
@@ -98,12 +105,26 @@ func (d *DB) Applied() ([]Applied, error) {
 	var out []Applied
 	for rows.Next() {
 		var a Applied
-		if err := rows.Scan(&a.Part, &a.Version, &a.Name, Time(&a.At), &a.App); err != nil {
+		if err := rows.Scan(&a.Part, &a.Version, &a.Name, Time(&a.At), &a.App, &a.Breaks); err != nil {
 			return nil, err
 		}
 		out = append(out, a)
 	}
 	return out, rows.Err()
+}
+
+// AppliedAs has the list of what a database had say when, and by which version, as that of
+// the one it is a copy of does.
+func (d *DB) AppliedAs(steps []Applied) error {
+	return d.In(func(tx *Tx) error {
+		for _, a := range steps {
+			if _, err := tx.Exec(`UPDATE schema_migrations SET applied_at = ?, app = ? WHERE part = ? AND version = ?`,
+				a.At.UTC().Format(time.RFC3339), a.App, a.Part, a.Version); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
 }
 
 // version is how many of a part's steps a database had, refused when one of them is past

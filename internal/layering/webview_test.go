@@ -87,6 +87,11 @@ func TestTheBuildWithoutTheWebviewHasNoWails(t *testing.T) {
 	only(t, pkgs, "github.com/wailsapp/", map[string]bool{"SnmpLens/internal/webview": true})
 }
 
+// What signs a release for a test has a key trusted: no program has it in it.
+func TestNoProgramTrustsATestsKey(t *testing.T) {
+	only(t, modulePackages(t), "SnmpLens/pkg/updater/updatertest", nil)
+}
+
 // only fails for each package outside allowed that depends on a package whose
 // path starts with prefix.
 func only(t *testing.T, pkgs map[string][]string, prefix string, allowed map[string]bool) {

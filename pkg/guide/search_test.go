@@ -30,6 +30,18 @@ func TestAQuestionFindsItsAnswer(t *testing.T) {
 		{"wifi password refused by radius", "network-tools.html#radius"},
 		{"thresold", "snmp-monitoring.html"}, // a letter short
 		{"yubikey", "server-sign-in.html"},
+		{"how do I update", "update.html"},
+		{"mettre à jour", "update.html"},
+		{"mettre à jour sans internet", "update.html#offline"},
+		{"offline aktualisieren", "update.html#offline"},
+		{"离线更新", "update.html#offline"},
+		{"mettre à jour le serveur", "server-install.html#update"},
+		{"revenir à la version précédente", "update.html#back"},
+		{"rollback", "update.html#back"},
+		{"ouvrir le port du serveur", "server-install.html#ports"},
+		{"firewall", "server-install.html#ports"},
+		{"arrêter le serveur", "server-install.html#service"},
+		{"restart the server", "server-install.html#service"},
 		// Messages, pasted whole.
 		{"usmStatsNotInTimeWindows", "snmpv3-errors.html#not-in-time-window"},
 		{"unknown user name", "snmpv3-errors.html#unknown-user-name"},

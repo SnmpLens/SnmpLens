@@ -53,6 +53,7 @@ type Options struct {
 // Server is one that runs.
 type Server struct {
 	version string
+	place   Place
 	id      string
 	db      *database.DB
 	// lost is closed when another server works from the database.
@@ -81,6 +82,7 @@ type Server struct {
 	mu     sync.Mutex
 	visits map[*visit]struct{}
 	few    map[string]chan struct{} // by account (fewOf)
+	others map[string]int           // by account (other)
 }
 
 // checkEvery is how often those who are here are looked at again: an account taken
@@ -103,7 +105,7 @@ func Start(o Options) (_ *Server, err error) {
 	if err := os.Chmod(o.Dir, 0o700); err != nil {
 		logs.Warnf("server: others who use this computer may read %s: %v", o.Dir, err)
 	}
-	s := &Server{version: o.Version, log: o.Log, started: began, guard: newGuard(), steps: newSteps(), company: newCompany(), signer: newSigner(), presences: &presences{of: map[string]*presence{}}, lost: make(chan struct{}), stop: make(chan struct{}), visits: map[*visit]struct{}{}, few: map[string]chan struct{}{}}
+	s := &Server{version: o.Version, place: o.Place, others: map[string]int{}, log: o.Log, started: began, guard: newGuard(), steps: newSteps(), company: newCompany(), signer: newSigner(), presences: &presences{of: map[string]*presence{}}, lost: make(chan struct{}), stop: make(chan struct{}), visits: map[*visit]struct{}{}, few: map[string]chan struct{}{}}
 	var undo []func()
 	defer func() {
 		if err != nil {
@@ -113,6 +115,7 @@ func Start(o Options) (_ *Server, err error) {
 		}
 	}()
 	forgetHalves(o.Dir)
+	o.forgetBefore(began)
 	secrets, err := s.open(o.Place, &undo)
 	if err != nil {
 		return nil, err
@@ -232,7 +235,7 @@ func (s *Server) open(p Place, undo *[]func()) (secrets.Store, error) {
 		return nil, err
 	}
 	s.book.KeepsIn(store)
-	return store, p.remember(db)
+	return store, errors.Join(p.remember(db), s.ran(p))
 }
 
 // OpenLibrary is the files a team shares, with those that come with this version of SnmpLens.
@@ -303,6 +306,7 @@ func (s *Server) check() {
 		if now.Sub(day) >= 24*time.Hour {
 			day = now
 			s.certificateEnds(now)
+			s.place.forgetBefore(now)
 		}
 		if list, err := s.book.List(); err == nil {
 			s.presences.keep(list)

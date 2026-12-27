@@ -4298,7 +4298,9 @@
         "providerClient": "El proveedor no conoce este servidor: el identificador de la aplicación o su secreto es incorrecto",
         "providerNoClaims": "Diga al menos de un dato lo que da: sin ninguno, nadie entra por el proveedor",
         "providerAnybody": "Cualquiera puede crearse una cuenta en este proveedor: solo pueden entrar aquellos de quienes dice algo que usted haya elegido",
-        "providerSecret": "Vuelva a escribir el secreto de la aplicación: ha cambiado adónde va"
+        "providerSecret": "Vuelva a escribir el secreto de la aplicación: ha cambiado adónde va",
+        "noMethod": "este servidor es de una versión anterior, que no puede hacer eso",
+        "noPackage": "el servidor ya no tiene este paquete"
       },
       "role": {
         "reader": "lector",
@@ -4588,7 +4590,9 @@
         "toolDHCP": "Búsqueda de servidores DHCP",
         "toolSnmp": "Diagnosticó un equipo por SNMP desde el servidor",
         "toolTls": "Examinó el TLS y el certificado de un servidor desde el servidor",
-        "toolRadius": "Probó una cuenta en un servidor RADIUS desde el servidor"
+        "toolRadius": "Probó una cuenta en un servidor RADIUS desde el servidor",
+        "serverUpdate": "Actualizó el servidor",
+        "updateTake": "Tomó la actualización de su ventana"
       },
       "passwordWrong": "Esa no es su contraseña actual.",
       "classicAlone": "La interfaz clásica no trabaja en un servidor: se abre con los objetivos y el historial de este equipo.",
@@ -4824,6 +4828,13 @@
         "ownPassword": "Usted entra por el navegador, con la cuenta de su empresa: su contraseña se cambia allí.",
         "hasNoSecond": "Sin segundo factor aquí: basta con lo que pide el proveedor.",
         "onTitle": "Entrar por él"
+      },
+      "updates": {
+        "title": "Actualizaciones",
+        "hint": "Primero va el servidor, con el comando de abajo, y da su versión a las ventanas. Nunca busca una por su cuenta.",
+        "has": "Usa SnmpLens {version} y tiene {count} paquetes para las ventanas ({size}).",
+        "none": "Usa SnmpLens {version} y no tiene ningún paquete para las ventanas: buscan el suyo en GitHub, si pueden.",
+        "offline": "Si el servidor no tiene acceso a Internet, llévele {name} y escriba su ruta después del comando."
       }
     },
     "taken": {
@@ -5847,6 +5858,22 @@
         "kept": "Guardado en {path}",
         "newer": "La {version} está disponible"
       }
+    },
+    "update": {
+      "server": "Su servidor usa SnmpLens {version}",
+      "command": "Comando",
+      "again": "Buscar de nuevo",
+      "byHand": "El paquete está en {path} y es el que se firmó. Un administrador de este equipo lo instala con este comando. Cierre SnmpLens y vuelva a abrirlo.",
+      "opened": "La imagen de disco está abierta. Cierre SnmpLens y arrastre el nuevo a Aplicaciones.",
+      "serverFirst": "Primero va su servidor: después da esta versión a las ventanas. En el servidor, ejecute este comando, seguido de la ruta del archivo de la versión si el servidor no tiene acceso a Internet.",
+      "noPackage": "Este servidor no tiene ningún paquete para este equipo. Quien lo administra puede darle uno, o puede abrir el archivo de la versión desde Configuración › General.",
+      "noPackageAdmin": "Este servidor no tiene ningún paquete para este equipo. Ejecute este comando en el servidor, seguido de la ruta del archivo de su versión: toma los paquetes y los da a las ventanas.",
+      "fromFile": "Desde un archivo…",
+      "fromFileHint": "Sin acceso a Internet: {name}, que tiene cada versión, lo contiene todo. Su firma se comprueba aquí.",
+      "choose": "Elegir el archivo de una versión",
+      "notOne": "Este no es el archivo de una versión. El que hay que elegir se llama {name}.",
+      "fileLacks": "El archivo de SnmpLens {version} no tiene ningún paquete para este equipo.",
+      "notLater": "Este archivo es SnmpLens {version} y esta ventana es {current}: no hay nada que instalar."
     }
   }
 }

@@ -22,8 +22,8 @@ func TestADryRunChecksWhatTheReleasePublishes(t *testing.T) {
 	// A Windows checkout ends its lines with CRLF.
 	workflow := strings.ReplaceAll(string(raw), "\r\n", "\n")
 
-	// The files a step names, the manifest and its signature apart: those are made by
-	// the release itself.
+	// The files a step names, but for those the release makes itself, of the others.
+	made := []string{"SnmpLens-checksums.txt", "SnmpLens-checksums.txt.sig", "SnmpLens-notes.md", "SnmpLens-offline.tar.gz"}
 	named := func(step string) []string {
 		_, rest, ok := strings.Cut(workflow, "name: "+step)
 		if !ok {
@@ -38,7 +38,7 @@ func TestADryRunChecksWhatTheReleasePublishes(t *testing.T) {
 				}
 				continue
 			}
-			if !strings.HasPrefix(name, "SnmpLens-checksums.txt") {
+			if !slices.Contains(made, name) {
 				files = append(files, name)
 			}
 		}
@@ -62,6 +62,11 @@ func TestADryRunChecksWhatTheReleasePublishes(t *testing.T) {
 	slices.Sort(checked)
 	if len(released) == 0 || !slices.Equal(released, checked) {
 		t.Errorf("the release publishes %v\nand its dry run checks %v", released, checked)
+	}
+	for _, name := range made {
+		if !strings.Contains(workflow, "            artifacts/"+name+"\n") {
+			t.Errorf("the release does not publish %s", name)
+		}
 	}
 	if !slices.Equal(released, attested) {
 		t.Errorf("the release publishes %v\nand attests %v", released, attested)

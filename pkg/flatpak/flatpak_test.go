@@ -34,3 +34,23 @@ func TestTheIDIsWhatTheSandboxWasStartedAs(t *testing.T) {
 		t.Errorf("ID() = %q, want the FLATPAK_ID it was started as", got)
 	}
 }
+
+func TestWhomItIsInstalledFor(t *testing.T) {
+	saved := infoFile
+	t.Cleanup(func() { infoFile = saved })
+	infoFile = filepath.Join(t.TempDir(), ".flatpak-info")
+	if ForUser() {
+		t.Error("a computer without it")
+	}
+	for at, want := range map[string]bool{
+		"/var/lib/flatpak/app/com.snmplens.SnmpLens/x/files":                    false,
+		"/home/bob/.local/share/flatpak/app/com.snmplens.SnmpLens/x86_64/files": true,
+	} {
+		if err := os.WriteFile(infoFile, []byte("[Instance]\ninstance-id=1\napp-path="+at+"\n"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		if ForUser() != want {
+			t.Errorf("%s: %v", at, !want)
+		}
+	}
+}

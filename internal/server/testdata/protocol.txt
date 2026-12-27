@@ -141,6 +141,8 @@ call TrapListenerEngineID() string
 call TrapListenerRunning() bool
 call TryDirectory([team.Edit], string, string) team.DirectoryTrial
 call TryProvider([team.Edit], string) team.ProviderTrial
+call UpdateOffer() team.Update
+call UpdatePart(string, int) bytes
 event event:new events.Event
 event monitor:overrun monitor.Overrun
 event team:edited team.Edited
@@ -1637,6 +1639,10 @@ field team.Somebody.ours bool
 field team.Somebody.primary is not sent
 field team.Somebody.rights accounts.Rights
 field team.Somebody.sid is not sent
+field team.Update.files [team.UpdateFile]
+field team.Update.version string
+field team.UpdateFile.name string
+field team.UpdateFile.size int
 field team.Welcome.Shown is not sent
 field team.Welcome.agent bool
 field team.Welcome.computer string

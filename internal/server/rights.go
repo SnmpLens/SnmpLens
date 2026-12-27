@@ -94,8 +94,11 @@ const (
 	didBackup   = "server.backup"
 	didRestore  = "server.restore"
 	didDatabase = "server.database"
-	didKey      = "server.key"
-	didForget   = "server.forget"
+	// Another version of it runs, and somebody's window takes that one.
+	didUpdate     = "server.update"
+	didTakeUpdate = "update.take"
+	didKey        = "server.key"
+	didForget     = "server.forget"
 	// An AI agent that is let in, that comes from another place than it was last seen at,
 	// and what it asks.
 	didAgentOn   = "agent.on"
@@ -149,6 +152,8 @@ var rights = map[string]right{
 	"DeviceLargest":             {least: reader},
 	"TeamNames":                 {least: reader, agent: true},
 	"TeamTools":                 {least: reader},
+	"UpdateOffer":               {least: reader, plain: true}, // these two never change (giver)
+	"UpdatePart":                {least: reader, plain: true, heavy: true},
 	// One's own, which the application holds them to.
 	"DeleteHistoryEntry":   {least: reader, did: "history.delete", about: count("")},
 	"DeleteHistoryEntries": {least: reader, did: "history.delete", about: count("")},

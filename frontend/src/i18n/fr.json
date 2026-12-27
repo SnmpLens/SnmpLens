@@ -4298,7 +4298,9 @@
         "providerClient": "Le fournisseur ne connaît pas ce serveur : l’identifiant de l’application ou son secret est faux",
         "providerNoClaims": "Dites pour au moins une information ce qu’elle donne : sans aucune, personne n’entre par le fournisseur",
         "providerAnybody": "N’importe qui peut se créer un compte chez ce fournisseur : seuls peuvent entrer ceux dont il dit une chose que vous avez choisie",
-        "providerSecret": "Retapez le secret de l’application : l’endroit où il va a changé"
+        "providerSecret": "Retapez le secret de l’application : l’endroit où il va a changé",
+        "noMethod": "ce serveur est d'une version plus ancienne, qui ne sait pas faire cela",
+        "noPackage": "le serveur n'a plus ce paquet"
       },
       "role": {
         "reader": "lecteur",
@@ -4588,7 +4590,9 @@
         "toolDHCP": "Recherche de serveurs DHCP",
         "toolSnmp": "A diagnostiqué un équipement en SNMP depuis le serveur",
         "toolTls": "A examiné le TLS et le certificat d’un serveur depuis le serveur",
-        "toolRadius": "A essayé un compte sur un serveur RADIUS, depuis le serveur"
+        "toolRadius": "A essayé un compte sur un serveur RADIUS, depuis le serveur",
+        "serverUpdate": "A mis à jour le serveur",
+        "updateTake": "A pris la mise à jour de sa fenêtre"
       },
       "passwordWrong": "Ce n’est pas votre mot de passe actuel.",
       "classicAlone": "L’interface classique ne travaille pas sur un serveur : elle s’ouvre sur les cibles et l’historique de cet ordinateur.",
@@ -4824,6 +4828,13 @@
         "ownPassword": "Vous vous connectez par le navigateur, avec le compte de votre entreprise : son mot de passe se change là-bas.",
         "hasNoSecond": "Pas de second facteur ici : ce que demande le fournisseur suffit pour entrer.",
         "onTitle": "Se connecter par lui"
+      },
+      "updates": {
+        "title": "Mises à jour",
+        "hint": "Le serveur passe en premier, avec la commande ci-dessous, et donne sa version aux fenêtres. Il n'en cherche jamais une de lui-même.",
+        "has": "Il est en SnmpLens {version} et a {count} paquets pour les fenêtres ({size}).",
+        "none": "Il est en SnmpLens {version} et n'a aucun paquet pour les fenêtres : elles cherchent le leur sur GitHub, si elles le peuvent.",
+        "offline": "Si le serveur n'a pas accès à Internet, apportez-lui {name} et donnez son chemin après la commande."
       }
     },
     "taken": {
@@ -5847,6 +5858,22 @@
         "kept": "Conservé dans {path}",
         "newer": "La {version} est disponible"
       }
+    },
+    "update": {
+      "server": "Votre serveur est en SnmpLens {version}",
+      "command": "Commande",
+      "again": "Chercher à nouveau",
+      "byHand": "Le paquet est dans {path}, et c'est bien celui qui a été signé. Un administrateur de cet ordinateur l'installe avec cette commande. Fermez SnmpLens, puis rouvrez-le.",
+      "opened": "L'image disque est ouverte. Fermez SnmpLens, puis glissez le nouveau dans Applications.",
+      "serverFirst": "Votre serveur passe en premier : il donne ensuite cette version aux fenêtres. Sur le serveur, lancez cette commande, suivie du chemin du fichier de la version si le serveur n'a pas accès à Internet.",
+      "noPackage": "Ce serveur n'a pas de paquet pour cet ordinateur. Une personne qui l'administre peut lui en donner un, ou vous pouvez ouvrir le fichier de la version depuis Paramètres › Général.",
+      "noPackageAdmin": "Ce serveur n'a pas de paquet pour cet ordinateur. Lancez cette commande sur le serveur, suivie du chemin du fichier de sa version : il prend les paquets et les donne aux fenêtres.",
+      "fromFile": "Depuis un fichier…",
+      "fromFileHint": "Sans accès à Internet : {name}, présent dans chaque version, contient tout. Sa signature est vérifiée ici.",
+      "choose": "Choisir le fichier d'une version",
+      "notOne": "Ce n'est pas le fichier d'une version. Celui à choisir s'appelle {name}.",
+      "fileLacks": "Le fichier de SnmpLens {version} n'a pas de paquet pour cet ordinateur.",
+      "notLater": "Ce fichier est SnmpLens {version}, et cette fenêtre est en {current} : il n'y a rien à installer."
     }
   }
 }

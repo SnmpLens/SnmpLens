@@ -56,6 +56,9 @@ type Server struct {
 	Browser, Another bool
 	// Locked has the server ask who is there, whatever the token says.
 	Locked bool
+	// Holds keeps the connection of a server this window cannot talk to, which gives it its
+	// update all the same (VersionError).
+	Holds bool
 	// Answer goes on from what the server asked for after the password.
 	Answer Answer
 	// From is what this computer is called, and Computer its key (NewComputer), by which the
@@ -121,6 +124,9 @@ type VersionError struct {
 	Server, Window string
 	// Newer says that it is this window that is behind.
 	Newer bool
+	// Client is the connection, for whoever asked to hold it (Server.Holds) and closes it:
+	// UpdateOffer and UpdatePart are all it answers.
+	Client *remote.Client
 }
 
 func (e *VersionError) Error() string {
@@ -309,8 +315,14 @@ func (s Server) Come(ctx context.Context, version string, onEvent func(string, [
 		return nil, w, fmt.Errorf("the server does not say who it let in: %w", err)
 	}
 	if w.Team != Number {
-		c.Close()
-		return nil, w, &VersionError{Server: c.Hello().Version, Window: version, Newer: w.Team > Number}
+		other := &VersionError{Server: c.Hello().Version, Window: version, Newer: w.Team > Number}
+		if s.Holds {
+			c.Beat(Beat)
+			other.Client = c
+		} else {
+			c.Close()
+		}
+		return nil, w, other
 	}
 	w.Shown = shown
 	c.Beat(Beat)
@@ -357,6 +369,8 @@ type Link struct {
 	at    Server
 	state State
 	now   *remote.Client
+	// held is the connection of a server this window cannot talk to (Updates).
+	held  *remote.Client
 	wake  chan struct{}
 	stop  context.CancelFunc
 	ended chan struct{}
@@ -379,6 +393,53 @@ func (l *Link) Open(s Server) {
 func (l *Link) Close() {
 	l.stop()
 	<-l.ended
+	l.hold(nil)
+}
+
+// hold keeps the connection of a server this window cannot talk to in the place of the one
+// there was.
+func (l *Link) hold(c *remote.Client) {
+	l.mu.Lock()
+	was := l.held
+	l.held = c
+	l.mu.Unlock()
+	if was != nil && was != c {
+		was.Close()
+	}
+}
+
+// Updates is a connection that UpdateOffer and UpdatePart are asked by: the one there is,
+// or the one of a server this window cannot talk to, made again when it ended meanwhile.
+func (l *Link) Updates(ctx context.Context) (*remote.Client, error) {
+	l.mu.Lock()
+	at, connected := l.at, l.state.Connected
+	here := []*remote.Client{l.held}
+	if connected {
+		here = []*remote.Client{l.now}
+	}
+	l.mu.Unlock()
+	for _, c := range here {
+		if c != nil && c.Err() == nil {
+			return c, nil
+		}
+	}
+	if connected || !errors.Is(l.State().Err, Other) {
+		return nil, l.Words(Away)
+	}
+	at.Holds = true
+	c, _, err := at.Come(ctx, l.Version, nil, l.Say)
+	var other *VersionError
+	if errors.As(err, &other) {
+		l.hold(other.Client)
+		return other.Client, nil
+	}
+	if err == nil {
+		// It was changed for one this window can talk to.
+		c.Close()
+		l.Retry()
+		return nil, l.Words(Away)
+	}
+	return nil, err
 }
 
 // State is where it is now.
@@ -570,7 +631,14 @@ func (l *Link) come(ctx context.Context) (<-chan struct{}, error) {
 		// Nothing to come in with, which the server need not be told.
 		return nil, l.Words(SignedOut)
 	}
+	at.Holds = true
 	c, w, err := at.Come(ctx, l.Version, l.Event, l.Say)
+	var other *VersionError
+	if errors.As(err, &other) {
+		l.hold(other.Client)
+	} else {
+		l.hold(nil)
+	}
 	if err != nil {
 		if errors.Is(err, SignedOut) && at.Token != "" {
 			l.keep(at.Token, "")

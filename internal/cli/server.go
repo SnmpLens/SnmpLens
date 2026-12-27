@@ -57,6 +57,21 @@ Usage:
                                      that it keeps as well
   SnmpLens server check              say whether it answers, and until when its
                                      certificate is good
+  SnmpLens server update [FILE] [--check]
+                                     update it with the file of a release that
+                                     has everything in it, %s,
+                                     - for the standard input: the packages it
+                                     gives its windows, then its own program,
+                                     which is put back if it does not answer (as
+                                     root, for the one installed). Without FILE
+                                     the latest is downloaded. --check changes
+                                     nothing, and says what the file is
+  SnmpLens server update --back [--with-database]
+                                     go back to the version before the last
+                                     update. When that one cannot use the
+                                     database any more, --with-database puts
+                                     back what it held then: what was done since
+                                     is lost
   SnmpLens server user list          say who has an account
   SnmpLens server user add NAME [--role reader|operator|admin] [--write] [--mibs]
                                      [--agent]
@@ -189,7 +204,9 @@ type serverCommand struct {
 
 	dir, listen, role, from, level, format, syslog                                    string
 	demo, purge, remove, write, mibs, agent, off, passwordStdin, apart, light, helped bool
-	given                                                                             map[string]bool
+	// back, look and withDatabase are what server update does otherwise.
+	back, look, withDatabase bool
+	given                    map[string]bool
 	// words are what the command is told about.
 	words []string
 }
@@ -205,6 +222,7 @@ var serverCommands = map[string]struct {
 	"install":         {[]string{"listen", "restore", "password-stdin"}, "", (*serverCommand).install},
 	"uninstall":       {[]string{"purge"}, "", (*serverCommand).uninstall},
 	"check":           {nil, "", (*serverCommand).check},
+	"update":          {[]string{"check", "back", "with-database"}, aRelease, (*serverCommand).update},
 	"fingerprint":     {nil, "", (*serverCommand).fingerprint},
 	"user list":       {nil, "", withPeople((*serverCommand).userList)},
 	"user add":        {[]string{"role", "write", "mibs", "agent", "password-stdin"}, anAccount, withPeople((*serverCommand).userAdd)},
@@ -240,6 +258,7 @@ const (
 	aFile     = "the name of one file"
 	someFiles = "the names of files, folders or ZIP archives"
 	aMib      = "the name of one MIB"
+	aRelease  = "the file of one release"
 )
 
 // byRoot are the commands on the service itself, whose directory is known.
@@ -267,7 +286,7 @@ func (c *serverCommand) run(args []string) int {
 }
 
 func (c *serverCommand) usage(to io.Writer) {
-	fmt.Fprintf(to, serverUsage, updater.Version, app.DefaultServerPort, ownServerDir(), server.CertificateFile, server.KeyFile,
+	fmt.Fprintf(to, serverUsage, updater.Version, app.DefaultServerPort, updater.BundleFile, ownServerDir(), server.CertificateFile, server.KeyFile,
 		envDir, envListen, envDatabase, envDatabasePassword, envKey, envCertificate, envCertificateKey, envPassword, envPassphrase,
 		envLogLevel, envLogFormat, envSyslog, envSyslogCA, envSyslogCertificate, envSyslogKey)
 }
@@ -291,6 +310,9 @@ func (c *serverCommand) do(args []string) error {
 	f.BoolVar(&c.passwordStdin, "password-stdin", false, "")
 	f.BoolVar(&c.apart, "no-copy", false, "")
 	f.BoolVar(&c.light, "without-readings", false, "")
+	f.BoolVar(&c.back, "back", false, "")
+	f.BoolVar(&c.look, "check", false, "")
+	f.BoolVar(&c.withDatabase, "with-database", false, "")
 	f.StringVar(&c.from, "restore", "", "")
 	// The flags may be anywhere among the words.
 	var words []string
@@ -322,7 +344,7 @@ func (c *serverCommand) do(args []string) error {
 		least, most = 1, 1
 	}
 	switch name {
-	case "database use", "directory check":
+	case "database use", "directory check", "update":
 		least = 0
 	case "mib add":
 		most = len(c.words)
@@ -730,7 +752,7 @@ func (c *serverCommand) install(string) error {
 		}
 		print, err = p.Fingerprint()
 		return err
-	}, serviceAnswers)
+	}, c.patiently(serviceAnswers))
 	if err != nil {
 		return err
 	}
@@ -739,6 +761,20 @@ func (c *serverCommand) install(string) error {
 		fmt.Fprintf(c.out, "The fingerprint of its certificate: %s\n", print)
 	}
 	return nil
+}
+
+// patiently is a server that is asked until it answers, with a word to whoever waits for one
+// that takes long.
+func (c *serverCommand) patiently(answers func() error) func() error {
+	begin, told := time.Now(), false
+	return func() error {
+		err := answers()
+		if err != nil && !told && time.Since(begin) > 10*time.Second {
+			told = true
+			fmt.Fprintln(c.errs, "The server does not answer yet. A new version may be bringing its database up to date, which is left to end...")
+		}
+		return err
+	}
 }
 
 // serviceAnswers says whether the server this computer runs as a service does.

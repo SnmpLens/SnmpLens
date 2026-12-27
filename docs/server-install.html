@@ -130,6 +130,7 @@ try {
 
         <strong>Start</strong>
         <a href="getting-started.html">Getting started</a>
+        <a href="update.html">Updating</a>
 
         <strong>Reading devices</strong>
         <a href="snmp-operations.html">Operations and versions</a>
@@ -160,6 +161,8 @@ try {
         <a class="sub" href="#try">Try it in a minute</a>
         <a class="sub" href="#needs">Before you install</a>
         <a class="sub" href="#linux">On Linux, as a service</a>
+        <a class="sub" href="#service">Start and stop it</a>
+        <a class="sub" href="#ports">Open its ports</a>
         <a class="sub" href="#docker">With Docker</a>
         <a class="sub" href="#connect">Connect a window</a>
         <a class="sub" href="#certificate">Its certificate</a>
@@ -195,7 +198,7 @@ try {
     <h1 style="margin-bottom:0.35em">Install a SnmpLens server</h1>
     <p class="lede">One command on Linux, or Docker Compose with PostgreSQL. Then connect the windows of your team to it.</p>
 
-    <div class="note">
+    <div class="note" data-old>
       <p style="margin:0">
         <strong>Coming with the next release.</strong> No published version has the server yet.
         Until then it is <a href="server-install.html#source">built from source</a>.
@@ -232,7 +235,7 @@ try {
             <tr><td>162/udp</td><td>Traps from the devices</td><td>The devices</td></tr>
             <tr><td>161/udp, outgoing</td><td>SNMP to the devices</td><td></td></tr>
             <tr><td>636 or 389/tcp, outgoing</td><td>A directory, if you use one</td><td></td></tr>
-            <tr><td>443/tcp, outgoing</td><td>The sign-in provider, if you use one</td><td></td></tr>
+            <tr><td>443/tcp, outgoing</td><td>The sign-in provider, if you use one, and <code>server update</code> without a file</td><td></td></tr>
           </tbody>
         </table>
       </div>
@@ -259,7 +262,7 @@ try {
         certificate. Everything it keeps is in <code>/var/lib/snmplens-server</code>. For another
         port, add <code>--listen :8443</code>.
       </p>
-<pre><code>sudo snmplens server check                 # does it answer, until when is its certificate good
+<pre><code>sudo snmplens server check                 # does it answer
 systemctl status snmplens-server
 journalctl -u snmplens-server -f           # its log
 sudo snmplens server user add bob --role operator
@@ -273,6 +276,55 @@ sudo snmplens server --help                # every command</code></pre>
         <strong>To remove it</strong>: <code>sudo snmplens server uninstall</code> keeps the data;
         <code>--purge</code> deletes it too.
       </p>
+      <p>
+        <strong>To keep the data on another disk</strong>, mount it at <code>/var/lib/snmplens-server</code> before
+        <code>server install</code>.
+      </p>
+    </section>
+
+    <hr />
+
+    <section id="service" data-toc="Start and stop it" data-find="restart reboot boot systemctl enable disable status daemon turn on off">
+      <h2>Start, stop, and at boot</h2>
+      <div class="table-scroll">
+        <table>
+          <thead><tr><th>To</th><th>With systemd</th><th>With Docker</th></tr></thead>
+          <tbody>
+            <tr><td>Start it</td><td><code>sudo systemctl start snmplens-server</code></td><td><code>docker compose up -d</code></td></tr>
+            <tr><td>Stop it</td><td><code>sudo systemctl stop snmplens-server</code></td><td><code>docker compose stop</code></td></tr>
+            <tr><td>Start it again</td><td><code>sudo systemctl restart snmplens-server</code></td><td><code>docker compose restart server</code></td></tr>
+            <tr><td>See how it is</td><td><code>systemctl status snmplens-server</code></td><td><code>docker compose ps</code></td></tr>
+            <tr><td>Read its log</td><td><code>journalctl -u snmplens-server -f</code></td><td><code>docker compose logs -f server</code></td></tr>
+            <tr><td>Not start with the computer</td><td><code>sudo systemctl disable snmplens-server</code></td><td><code>docker compose stop</code></td></tr>
+            <tr><td>Start with it again</td><td><code>sudo systemctl enable snmplens-server</code></td><td><code>docker compose up -d</code></td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p>
+        Once installed, it starts with the computer and is started again if it fails. While it is stopped nothing is polled,
+        no trap is heard and no alert leaves. The windows say that it is away, show what they had, and come back by
+        themselves.
+      </p>
+    </section>
+
+    <hr />
+
+    <section id="ports" data-toc="Open its ports" data-find="firewall ufw firewalld iptables open port 7161 162 blocked cannot connect">
+      <h2>Open its ports</h2>
+      <p>Two come in: 7161/tcp for the windows and 162/udp for the traps. On Ubuntu or Debian, with <code>ufw</code>:</p>
+<pre><code># from the network of the team, then from the network of the devices
+sudo ufw allow from 192.0.2.0/24 to any port 7161 proto tcp
+sudo ufw allow from 198.51.100.0/24 to any port 162 proto udp
+sudo ufw status</code></pre>
+      <p>On Red Hat, Fedora and their like, with <code>firewalld</code>:</p>
+<pre><code>sudo firewall-cmd --permanent --add-port=7161/tcp --add-port=162/udp
+sudo firewall-cmd --reload</code></pre>
+      <ul>
+        <li><strong>Docker opens the ports it publishes by itself</strong>, past the rules of <code>ufw</code>. To hold them to one address of the computer, write it in <code>compose.yaml</code>: <code>"192.0.2.10:7161:7161"</code>.</li>
+        <li><strong>Between two networks</strong>, the firewall in the middle needs the same two, and 161/udp from the server to the devices.</li>
+        <li><strong>If a window cannot connect</strong>, <code>sudo snmplens server check</code> on the server tells whether it answers there. When it does, a firewall is in the way.</li>
+        <li><strong>If no trap comes</strong>, another program may hold port 162: <code>sudo ss -ulpn 'sport = :162'</code> names it. See <a href="snmp-traps-not-received.html">Traps not received</a>.</li>
+      </ul>
     </section>
 
     <hr />
@@ -280,11 +332,14 @@ sudo snmplens server --help                # every command</code></pre>
     <section id="docker">
       <h2>With Docker</h2>
       <p>
-        No image is published yet: Compose builds it from the repository. The image holds the
-        server alone, with no shell, runs as an ordinary account and writes in <code>/data</code>
-        only.
+        Two services, each of its own image: the server, and PostgreSQL. The server's image comes with a release, in
+        <code>SnmpLens-offline.tar.gz</code>, and is in no registry. It holds the server alone, with no shell, runs as an
+        ordinary account and writes in <code>/data</code> only.
       </p>
-<pre><code>git clone https://github.com/SnmpLens/SnmpLens &amp;&amp; cd SnmpLens/build/docker
+<pre><code>mkdir snmplens &amp;&amp; cd snmplens
+tar -xzf ~/SnmpLens-offline.tar.gz SnmpLens-linux-amd64-server-image.tar.gz SnmpLens-compose.yaml
+docker load -i SnmpLens-linux-amd64-server-image.tar.gz
+mv SnmpLens-compose.yaml compose.yaml
 mkdir -m 700 secrets
 openssl rand -base64 32 &gt; secrets/key                 # what the identifiers are sealed with
 openssl rand -hex 24 &gt; secrets/database_password
@@ -294,8 +349,15 @@ chmod 444 secrets/*
 docker compose up -d
 docker compose exec server snmplens server fingerprint</code></pre>
       <p>
-        That is the server with PostgreSQL. The commands are the same as elsewhere, after
-        <code>docker compose exec server</code>.
+        The commands are the same as elsewhere, after <code>docker compose exec server</code>. On an ARM computer, take
+        <code>arm64</code> in the place of <code>amd64</code>.
+      </p>
+      <p>
+        <strong>Without Internet access</strong>, bring the image of PostgreSQL as well, since Docker cannot fetch it:
+        <code>docker save -o postgres.tar postgres:17-alpine</code> where there is access, then
+        <code>docker load -i postgres.tar</code>. To use a PostgreSQL you already run, give its address in
+        <code>SNMPLENS_DATABASE</code>, and take the <code>database</code> service and <code>depends_on</code> out of the
+        file.
       </p>
       <div class="note note-warn">
         <p style="margin:0">
@@ -389,13 +451,12 @@ sudo snmplens server install --restore snmplens-2027-01-15.backup</code></pre>
 
     <section id="update">
       <h2>Update it</h2>
+<pre><code>sudo snmplens server update                                       # with Internet access
+sudo snmplens server update /media/usb/SnmpLens-offline.tar.gz    # without</code></pre>
       <p>
-        Back it up, install the new version, and it starts again: the <code>.deb</code> and the
-        <code>.rpm</code> do that by themselves; with the archive, replace the program and run
-        <code>sudo snmplens server install</code> again; with Docker,
-        <code>git pull &amp;&amp; docker compose up -d --build</code>. The tables of the database
-        are brought up to date at the start, from any earlier version. A database of a
-        <em>later</em> version is refused, so going back takes the backup.
+        The server first, then it offers its version to the windows. The former version is put back if the new one does not
+        answer. <a href="update.html#server">Updating SnmpLens</a> has the whole of it: Docker, PostgreSQL, windows of
+        another version, and how to go back.
       </p>
     </section>
 
@@ -449,15 +510,16 @@ sudo snmplens server key change    # a new key, everything sealed again (server 
 
     <hr />
 
-    <section id="source" data-toc="From source">
-      <h2>Before the next release: from source</h2>
+    <section id="source">
+      <h2>From source</h2>
       <p>With <a href="https://go.dev/dl/">Go</a> installed, and nothing else:</p>
 <pre><code>git clone https://github.com/SnmpLens/SnmpLens &amp;&amp; cd SnmpLens
 CGO_ENABLED=0 go build -tags serveronly -o snmplens .
 sudo install -m 755 snmplens /usr/local/bin/snmplens</code></pre>
       <p>
         The window has to be built from the same source: see
-        <a href="download.html">Build it yourself</a>.
+        <a href="download.html">Build it yourself</a>. The image for Docker is built from the root of the repository:
+        <code>docker build -t snmplens-server -f build/docker/Dockerfile .</code>
       </p>
     </section>
 

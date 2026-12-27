@@ -192,6 +192,18 @@ jobs:
             tar --owner=0 --group=0 --mode=0755 -czf "SnmpLens-linux-$arch-server.tar.gz" -C "server-$arch" snmplens
           done
 
+      # The server as an image, for "docker load" where no registry is reached, and what runs
+      # it beside its database, which is an image of its own.
+      - name: Package (Linux server image)
+        if: runner.os == 'Linux'
+        run: |
+          for arch in amd64 arm64; do
+            docker buildx build --load --platform "linux/$arch" --build-arg "VERSION=$RELEASE_TAG" \
+              -t "snmplens-server:$RELEASE_TAG" -t snmplens-server:latest -f build/docker/Dockerfile .
+            docker save "snmplens-server:$RELEASE_TAG" snmplens-server:latest | gzip > "SnmpLens-linux-$arch-server-image.tar.gz"
+          done
+          cp build/docker/compose.yaml SnmpLens-compose.yaml
+
       - name: Package (Linux .deb)
         if: runner.os == 'Linux'
         run: |
@@ -304,6 +316,7 @@ jobs:
             SnmpLens-*.deb
             SnmpLens-*.rpm
             SnmpLens-*.flatpak
+            SnmpLens-compose.yaml
 
   # What a dry run has instead of `release`: the packages it would publish are
   # all there, and the manifest is made from them as the release makes it.
@@ -340,7 +353,10 @@ jobs:
             SnmpLens-linux-amd64.flatpak \
             SnmpLens-linux-amd64 \
             SnmpLens-linux-amd64-server.tar.gz \
-            SnmpLens-linux-arm64-server.tar.gz
+            SnmpLens-linux-arm64-server.tar.gz \
+            SnmpLens-linux-amd64-server-image.tar.gz \
+            SnmpLens-linux-arm64-server-image.tar.gz \
+            SnmpLens-compose.yaml
           do
             if [ ! -s "$asset" ]; then
               echo "::error::$asset was not built"
@@ -353,11 +369,30 @@ jobs:
       - name: Generate checksums, unsigned
         working-directory: artifacts
         run: |
+          echo "A dry run of $RELEASE_TAG." > SnmpLens-notes.md
           {
             echo "version ${RELEASE_TAG}"
-            sha256sum SnmpLens-windows-* SnmpLens-macos-* SnmpLens-linux-*
+            sha256sum SnmpLens-windows-* SnmpLens-macos-* SnmpLens-linux-* SnmpLens-compose.yaml SnmpLens-notes.md
           } > SnmpLens-checksums.txt
           cat SnmpLens-checksums.txt
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          path: source
+
+      - name: Setup Go
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: source/go.mod
+          cache: false # as in every job of this workflow
+
+      - name: Put everything in one file, unsigned
+        working-directory: source
+        run: |
+          echo "a dry run signs nothing" > ../artifacts/SnmpLens-checksums.txt.sig
+          go run ./tools/updatersign bundle ../artifacts --unsigned
+          ls -l ../artifacts/SnmpLens-offline.tar.gz
 
   release:
     needs: build
@@ -410,6 +445,17 @@ jobs:
           path: artifacts
           merge-multiple: true
 
+      # What is new, for a copy that is updated where GitHub is not reached: what the release
+      # says, which its owner writes as the tag is pushed, or else where it is said.
+      - name: Take the release's notes
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release view "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --json body --jq .body > artifacts/SnmpLens-notes.md || true
+          if ! grep -q '[^[:space:]]' artifacts/SnmpLens-notes.md; then
+            echo "What is new in $RELEASE_TAG: https://github.com/$GITHUB_REPOSITORY/releases/tag/$RELEASE_TAG" > artifacts/SnmpLens-notes.md
+          fi
+
       # SHA-256 manifest consumed by the in-app updater to verify downloads.
       #
       # The first line BINDS the manifest to this tag, and the updater refuses
@@ -423,7 +469,7 @@ jobs:
         run: |
           {
             echo "version ${GITHUB_REF_NAME}"
-            sha256sum SnmpLens-windows-* SnmpLens-macos-* SnmpLens-linux-*
+            sha256sum SnmpLens-windows-* SnmpLens-macos-* SnmpLens-linux-* SnmpLens-compose.yaml SnmpLens-notes.md
           } > SnmpLens-checksums.txt
           cat SnmpLens-checksums.txt
 
@@ -457,6 +503,12 @@ jobs:
         run: |
           go run ./tools/updatersign verify \
             artifacts/SnmpLens-checksums.txt artifacts/SnmpLens-checksums.txt.sig
+
+      # The whole release in one file, with its signed list in it: what is carried to where
+      # there is no network, and what a server is updated with. It is read back as a copy reads
+      # it, signature included.
+      - name: Put everything in one file
+        run: go run ./tools/updatersign bundle artifacts
 
       # A key staged for the next rotation is EXERCISED, never published: it
       # signs a copy of the manifest, that signature is checked against the
@@ -505,6 +557,11 @@ jobs:
             artifacts/SnmpLens-linux-amd64.tar.gz
             artifacts/SnmpLens-linux-amd64-server.tar.gz
             artifacts/SnmpLens-linux-arm64-server.tar.gz
+            artifacts/SnmpLens-linux-amd64-server-image.tar.gz
+            artifacts/SnmpLens-linux-arm64-server-image.tar.gz
+            artifacts/SnmpLens-compose.yaml
+            artifacts/SnmpLens-notes.md
+            artifacts/SnmpLens-offline.tar.gz
 
       - name: Create GitHub Release
         uses: softprops/action-gh-release@88b783939ccdbabad21b9a37510aed7fad5f2e60 # v3.0.5
@@ -523,6 +580,11 @@ jobs:
             artifacts/SnmpLens-linux-amd64
             artifacts/SnmpLens-linux-amd64-server.tar.gz
             artifacts/SnmpLens-linux-arm64-server.tar.gz
+            artifacts/SnmpLens-linux-amd64-server-image.tar.gz
+            artifacts/SnmpLens-linux-arm64-server-image.tar.gz
+            artifacts/SnmpLens-compose.yaml
+            artifacts/SnmpLens-notes.md
+            artifacts/SnmpLens-offline.tar.gz
             artifacts/SnmpLens-checksums.txt
             artifacts/SnmpLens-checksums.txt.sig
 

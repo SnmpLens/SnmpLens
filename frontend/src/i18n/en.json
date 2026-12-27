@@ -4298,7 +4298,9 @@
         "providerClient": "The provider does not know this server: the application’s identifier or its secret is wrong",
         "providerNoClaims": "Say of one claim at least what it gives: without any, nobody comes in by the provider",
         "providerAnybody": "Anybody makes themselves an account of this provider: only those of whom it says something you chose may come in",
-        "providerSecret": "Type the secret of the application again: where it goes has changed"
+        "providerSecret": "Type the secret of the application again: where it goes has changed",
+        "noMethod": "this server is of an older version, which cannot do that",
+        "noPackage": "the server does not have this package any more"
       },
       "role": {
         "reader": "reader",
@@ -4588,7 +4590,9 @@
         "toolDHCP": "Looked for DHCP servers",
         "toolSnmp": "Diagnosed a device over SNMP from the server",
         "toolTls": "Looked at a server’s TLS and certificate from the server",
-        "toolRadius": "Tried an account on a RADIUS server, from the server"
+        "toolRadius": "Tried an account on a RADIUS server, from the server",
+        "serverUpdate": "Updated the server",
+        "updateTake": "Took the update of their window"
       },
       "passwordWrong": "This is not the password you have now.",
       "classicAlone": "The classic interface does not work on a server: it opens on this computer's own targets and history.",
@@ -4824,6 +4828,13 @@
         "ownPassword": "You sign in by the browser, with the account of your company: its password is changed there.",
         "hasNoSecond": "No second factor here: what the provider asks for lets them in.",
         "onTitle": "Signing in by it"
+      },
+      "updates": {
+        "title": "Updates",
+        "hint": "The server goes first, with the command below, and gives its version to the windows. It never looks for one by itself.",
+        "has": "It runs SnmpLens {version} and has {count} packages for the windows ({size}).",
+        "none": "It runs SnmpLens {version} and has no package for the windows: they look for theirs on GitHub, when they may.",
+        "offline": "Without Internet access on the server, bring it {name} and give its path after the command."
       }
     },
     "taken": {
@@ -5847,6 +5858,22 @@
         "kept": "Kept in {path}",
         "newer": "{version} is available"
       }
+    },
+    "update": {
+      "server": "Your server runs SnmpLens {version}",
+      "command": "Command",
+      "again": "Look again",
+      "byHand": "The package is in {path}, and it is the one that was signed. An administrator of this computer installs it with this command. Close SnmpLens, then open it again.",
+      "opened": "The disk image is open. Close SnmpLens, then drag the new one into Applications.",
+      "serverFirst": "Your server comes first: it then gives this version to the windows. On the server, run this command, with the path of the release's file after it if the server has no Internet access.",
+      "noPackage": "This server has no package for this computer. Somebody who administers it can give it one, or you can open the release's file from Settings › General.",
+      "noPackageAdmin": "This server has no package for this computer. Run this command on the server, followed by the path of its version's file: it takes the packages and gives them to the windows.",
+      "fromFile": "From a file…",
+      "fromFileHint": "Without Internet access: {name}, which every release has, holds the whole of it. Its signature is checked here.",
+      "choose": "Choose the file of a release",
+      "notOne": "This is not the file of a release. The one to choose is called {name}.",
+      "fileLacks": "The file of SnmpLens {version} has no package for this computer.",
+      "notLater": "This file is SnmpLens {version}, and this window is {current}: there is nothing to install."
     }
   }
 }

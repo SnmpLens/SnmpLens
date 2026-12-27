@@ -36,3 +36,18 @@ func ID() string {
 	}
 	return AppID
 }
+
+// ForUser says that this copy is installed for its person alone, and not for the computer: a
+// bundle installed the other way is a second copy beside it.
+func ForUser() bool {
+	raw, err := os.ReadFile(infoFile)
+	if err != nil {
+		return false
+	}
+	for line := range strings.Lines(string(raw)) {
+		if at, ok := strings.CutPrefix(strings.TrimSpace(line), "app-path="); ok {
+			return !strings.HasPrefix(at, "/var/lib/flatpak/")
+		}
+	}
+	return false
+}

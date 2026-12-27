@@ -1,13 +1,10 @@
 package updater
 
-import (
-	"context"
-	"errors"
-)
+import "errors"
 
 // applyBinary has no executable to replace in a browser (design/wasm-demo.md),
 // where nothing gets this far: a copy without a version looks for no release.
-func (s *Service) applyBinary(context.Context, string) error {
+func (s *Service) applyBinary(string) error {
 	return errors.New("a browser has no executable to replace")
 }
 

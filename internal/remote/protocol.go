@@ -144,6 +144,9 @@ type RemoteError struct {
 	More json.RawMessage
 }
 
+// NoMethod is the code of a call the other side knows nothing of: it is of an earlier version.
+const NoMethod = "noMethod"
+
 func (e *RemoteError) Error() string     { return e.Message }
 func (e *RemoteError) ErrorCode() string { return e.Code }
 

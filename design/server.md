@@ -280,7 +280,7 @@ soon, and why it stops.
 A window and the system service must be of one version, since they are one executable. With ten windows that would be an
 update made everywhere the same day. So what a window and a server say to each other has a number of its own
 (`team.Number`), and versions that share it work together; a window that does not says which side is behind and which
-version to install. A test lists every call, event and field that crosses, and fails on one that goes or changes while
+version to install, which it takes from the server itself (`design/updates.md`). A test lists every call, event and field that crosses, and fails on one that goes or changes while
 the number is the same. Adding one is free.
 
 ## Running one
@@ -288,7 +288,8 @@ the number is the same. Adding one is free.
 - **To try it**: `snmplens server --demo`, in a terminal, with simulated devices.
 - **On Linux with systemd**: `snmplens server install`, as root: a service of its own, under an account of its own, with
   its data in `/var/lib/snmplens-server`. Port 7161 unless told; installed again, for another version, it keeps the one
-  it had. The `.deb` and the `.rpm` restart it when they are updated.
+  it had. The `.deb` and the `.rpm` restart it when they are updated. `snmplens server update` does the whole of an
+  update, with or without the Internet, and goes back from one (`design/updates.md`).
 - **On a machine with no desktop**: the server alone, one static file of some 38 MB, for amd64 and arm64.
 - **In a container**: see below.
 - **Elsewhere** it runs in a terminal, or under whatever starts programs there: `server install` is for systemd alone.
@@ -316,7 +317,8 @@ the number is the same. Adding one is free.
 `build/docker` has the image and an example with PostgreSQL, `compose.yaml`, whose head says the few commands to begin,
 to give an account, to back it up while it runs and to bring it back. The image is the server and nothing else: 15 MB to
 fetch, no shell, an account that is not root, no right, `/data` to write in and the rest read only. A server nobody uses
-yet takes 40 MB of memory, 13 of them its own. It is published nowhere for now: it is built from this repository.
+yet takes 40 MB of memory, 13 of them its own. It is in no registry: a release has it as a file for `docker load`, and it
+can be built from this repository. PostgreSQL is a service of its own, from its own image, and is not in the server's.
 
 - **Its key and its passwords are files given apart**, so whoever has the volume and the database has no way to read the
   identifiers.

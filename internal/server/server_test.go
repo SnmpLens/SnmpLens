@@ -31,7 +31,7 @@ import (
 
 // TestMain keeps the tests out of the configuration of whoever runs them.
 func TestMain(m *testing.M) {
-	sayVersion = 100 * time.Millisecond
+	sayVersion, keepsOther = 100*time.Millisecond, 2*time.Second
 	dir, err := os.MkdirTemp("", "snmplens-tests")
 	if err != nil {
 		log.Fatal(err)
@@ -291,7 +291,7 @@ func TestComingIn(t *testing.T) {
 }
 
 // A window of another version is told which this server runs, once it is known who is
-// there, and nothing else.
+// there, and nothing else but where its update is (updates_test.go).
 func TestAWindowOfAnotherVersion(t *testing.T) {
 	t.Parallel()
 	r := serve(t, map[string]accounts.Rights{"alice": {Role: admin}})
@@ -307,8 +307,8 @@ func TestAWindowOfAnotherVersion(t *testing.T) {
 	if w := g.Greeting.(team.Welcome); w.Team != team.Number || w.ID != "" || w.Name != "" || w.Token != "" {
 		t.Errorf("they are told %+v", w)
 	}
-	if _, ok := g.Hears("event:new", []any{events.Event{}}); ok || g.Before != nil {
-		t.Error("they hear what happens, or may ask")
+	if _, ok := g.Hears("event:new", []any{events.Event{}}); ok {
+		t.Error("they hear what happens")
 	}
 	left := make(chan struct{})
 	g.Came(func() { close(left) })

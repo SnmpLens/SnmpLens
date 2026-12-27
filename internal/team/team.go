@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"SnmpLens/internal/accounts"
+	"SnmpLens/internal/remote"
 	"SnmpLens/pkg/fido"
 	"SnmpLens/pkg/openid"
 )
@@ -96,6 +97,22 @@ type Ask struct {
 	// nothing the other side says.
 	Shown []byte `json:"-"`
 }
+
+// Update is the version a server runs, and what it has to make a window one of that version.
+// A window of any version asks for it (Number), so what it holds never changes.
+type Update struct {
+	Version string       `json:"version"`
+	Files   []UpdateFile `json:"files,omitempty"`
+}
+
+// UpdateFile is one of its files: the signed list of the release, or a package.
+type UpdateFile struct {
+	Name string `json:"name"`
+	Size int64  `json:"size"`
+}
+
+// UpdatePiece is how much of a file is given at once.
+const UpdatePiece = 1 << 20
 
 // Invite is a code that lets one more computer in, until then.
 type Invite struct {
@@ -210,6 +227,8 @@ var (
 	NotYours  = &Refusal{"notYours", "your account may not do this"}
 	NotListed = &Refusal{"notListed", "this address is not one of the server's targets"}
 	NotHere   = &Refusal{"notHere", "this is not done through a server"}
+	Earlier   = &Refusal{remote.NoMethod, "the server does not know how to do this: it is of an earlier version than this window"}
+	NoPackage = &Refusal{"noPackage", "the server has no such package"}
 	HeldGroup = &Refusal{"heldGroup", "some accounts see this group alone: what is in it is an administrator's to change"}
 	OnlyReads = &Refusal{"onlyReads", "an AI agent reads, and does nothing else"}
 	Busy      = &Refusal{"busy", "you have as many of these under way from the server as one person may"}

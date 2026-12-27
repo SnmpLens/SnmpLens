@@ -6,6 +6,7 @@ import (
 	"image"
 	"strconv"
 	"strings"
+	"time"
 
 	"gioui.org/layout"
 	"gioui.org/widget"
@@ -14,6 +15,7 @@ import (
 	"SnmpLens/internal/app"
 	"SnmpLens/internal/native/kit"
 	"SnmpLens/internal/team"
+	"SnmpLens/pkg/updater"
 )
 
 // The Server section (design/server.md): for a window that works on its own, the way to
@@ -35,6 +37,10 @@ type serverForm struct {
 
 	own  ownPassword
 	mine ownSecurity
+
+	// gives is what the server has for the windows, nil until it was read.
+	gives      *team.Update
+	copyUpdate widget.Clickable
 
 	// rules are what coming in takes, nil until they were read.
 	rules        *accounts.Rules
@@ -75,7 +81,9 @@ type joinForm struct {
 	asked   askedForm
 	refused error
 	version *team.VersionError
-	failed  string
+	// letGo ends the connection that is held for the update of this window.
+	letGo  func()
+	failed string
 	// byBrowser is the way in by the provider of a company; browser says that they took it,
 	// and another that they choose there whom they come in as.
 	byBrowser        widget.Clickable
@@ -283,7 +291,8 @@ func (u *ui) joinBy(compared *team.Untrusted, answer team.Answer) {
 	f := &s.join
 	ctx, stop := context.WithCancel(context.Background())
 	f.busy, f.stop = true, stop
-	f.untrusted, f.version, f.failed, f.was, f.refused = nil, nil, "", "", nil
+	f.forget()
+	f.failed, f.was = "", ""
 	if last, ok := u.app.LastServer(); ok && last.Trust != nil {
 		f.was = team.Fingerprint(last.Trust)
 	}
@@ -333,7 +342,15 @@ func (u *ui) joinBy(compared *team.Untrusted, answer team.Answer) {
 				f.failed = u.tr.T("settings.general.interfaceRestartFailed", "error", err.Error())
 			case f.asked.ask != nil:
 				f.refused = err
-			case errors.As(err, &f.untrusted), errors.As(err, &f.version):
+			case errors.As(err, &f.untrusted):
+			case errors.As(err, &f.version):
+				other := f.version
+				f.letGo = func() {
+					src.LetGo(other)
+					u.upd.notOfThem()
+				}
+				u.upd.notOfThem()
+				u.lookFor(func(online bool) updater.UpdateInfo { return src.FindUpdateOf(other, online) }, src.GeneralSettings().AutoCheckUpdates)
 			default:
 				f.failed = sentence(u.reason(err))
 			}
@@ -343,12 +360,24 @@ func (u *ui) joinBy(compared *team.Untrusted, answer team.Answer) {
 
 // stepBack is one step back, to the name and the password.
 func (f *joinForm) stepBack() {
-	f.untrusted, f.version, f.refused = nil, nil, nil
+	f.forget()
 	f.asked.asks(nil)
+}
+
+// forget leaves what the last try came to, and the connection that was held for it.
+func (f *joinForm) forget() {
+	if f.letGo != nil {
+		f.letGo()
+		f.letGo = nil
+	}
+	f.untrusted, f.version, f.refused = nil, nil, nil
 }
 
 // giveUp ends a coming in under way, as when the section is no longer shown.
 func (f *joinForm) giveUp() {
+	if f.version != nil {
+		f.stepBack()
+	}
 	f.asked.browser.drop()
 	if f.stop != nil {
 		f.stop()
@@ -378,12 +407,15 @@ func (u *ui) joinSection(gtx C) D {
 				return kit.Flow(gtx, 10, th.Button(&f.back, kit.Secondary, tr.T("common.cancel")).Off(f.busy).Layout, u.askedButton(&f.asked).Off(f.busy || !f.asked.whole()).Layout)
 			})
 	case f.version != nil:
-		return u.rows(gtx, 14, th.Label(15, th.C.Text, tr.T("native.team.door.version")).Medium().Layout,
-			th.Label(13, th.C.TextLight, u.versionWords(f.version)).Wrapped(8).Layout,
-			func(gtx C) D {
-				return kit.Flow(gtx, 10, th.Button(&f.back, kit.Secondary, tr.T("common.cancel")).Layout,
-					th.Button(&f.get, kit.Primary, tr.T("native.team.version.get")).WithIcon("download").Layout)
-			})
+		get := u.updateButton()
+		if get == nil {
+			get = th.Button(&f.get, kit.Primary, tr.T("native.team.version.get")).WithIcon("download").Layout
+		}
+		rows := append([]layout.Widget{th.Label(15, th.C.Text, tr.T("native.team.door.version")).Medium().Layout,
+			th.Label(13, th.C.TextLight, u.versionWords(f.version)).Wrapped(8).Layout}, u.updateStatus()...)
+		return u.rows(gtx, 14, append(rows, func(gtx C) D {
+			return kit.Flow(gtx, 10, th.Button(&f.back, kit.Secondary, tr.T("common.cancel")).Layout, get)
+		})...)
 	}
 	label, glyph := tr.T("native.server.connect"), "plug"
 	if f.busy {
@@ -467,6 +499,10 @@ func (u *ui) updateServerSettings(gtx C) {
 		single(&f.name, f.loaded.Name)
 		f.name.Submit, f.name.MaxLen = true, app.MaxServerName
 		f.follow.Value = f.loaded.Follow
+		u.readServerPackages()
+	}
+	if f.copyUpdate.Clicked(gtx) {
+		u.copyAs(gtx, serverUpdate, u.tr.T("native.update.command"))
 	}
 	enter := submitted(gtx, &f.name)
 	next := f.loaded
@@ -537,7 +573,7 @@ func (u *ui) connectionPage(gtx C) D {
 		u.ownSecurityView,
 	}
 	if u.may(accounts.Admin) {
-		rows = append(rows, u.serverSettingsView)
+		rows = append(rows, u.serverSettingsView, u.serverUpdatesView)
 	}
 	return u.rows(gtx, 24, append(rows, func(gtx C) D {
 		return u.block(gtx, tr.T("native.server.leaveTitle"), tr.T("native.server.leaveHint"), func(gtx C) D {
@@ -678,6 +714,46 @@ func (u *ui) ownPasswordForm(gtx C) D {
 					th.Button(&o.save, kit.Primary, tr.T("native.server.changePassword")).Smaller().Off(o.saving || o.was.Len() == 0).Layout)
 			})
 	})
+}
+
+// readServerPackages asks the server what it has for the windows.
+func (u *ui) readServerPackages() {
+	f, src := &u.settings.server, u.app
+	gen := f.gen
+	go func() {
+		ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+		defer cancel()
+		gives, err := src.ServerPackages(ctx)
+		if err != nil {
+			return // the banner of the connection says it
+		}
+		u.m.post(func() {
+			if f.gen == gen {
+				f.gives = &gives
+			}
+		})
+	}()
+}
+
+// serverUpdatesView is how the server is updated, and what it gives the windows.
+func (u *ui) serverUpdatesView(gtx C) D {
+	f, tr := &u.settings.server, u.tr
+	rows := []layout.Widget{u.toCopy(&f.copyUpdate, serverUpdate), u.sub(tr.T("native.server.updates.offline", "name", updater.BundleFile))}
+	if g := f.gives; g != nil {
+		has := tr.T("native.server.updates.none", "version", strings.TrimPrefix(g.Version, "v"))
+		if len(g.Files) > 0 {
+			packages, size := 0, int64(0)
+			for _, p := range g.Files {
+				if updater.IsPackage(p.Name) {
+					packages++
+				}
+				size += p.Size
+			}
+			has = tr.T("native.server.updates.has", "version", strings.TrimPrefix(g.Version, "v"), "count", packages, "size", octetsText(uint64(size)))
+		}
+		rows = append([]layout.Widget{u.th.Label(13, u.th.C.Text, has).Wrapped(3).Layout}, rows...)
+	}
+	return u.block(gtx, tr.T("native.server.updates.title"), tr.T("native.server.updates.hint"), rows...)
 }
 
 func (u *ui) serverSettingsView(gtx C) D {

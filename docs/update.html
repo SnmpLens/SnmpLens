@@ -1,0 +1,500 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)" />
+<meta name="theme-color" content="#1e1e1e" media="(prefers-color-scheme: dark)" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Update SnmpLens and its server, even without Internet</title>
+<meta name="description" content="Update SnmpLens on one computer or for a team: the server first, then the windows. One signed file without Internet access, Docker, PostgreSQL, and how to go back." />
+<meta name="robots" content="max-image-preview:large" />
+<link rel="canonical" href="https://snmplens.com/update.html" />
+<link rel="icon" type="image/png" sizes="48x48" href="assets/img/favicon-48.png" />
+<link rel="icon" type="image/png" sizes="192x192" href="assets/img/favicon-192.png" />
+<link rel="apple-touch-icon" sizes="180x180" href="assets/img/apple-touch-icon.png" />
+
+<meta property="og:type" content="article" />
+<meta property="og:site_name" content="SnmpLens" />
+<meta property="og:locale" content="en_GB" />
+<meta property="og:title" content="Update SnmpLens and its server, even without Internet" />
+<meta property="og:description" content="Update SnmpLens on one computer or for a team: the server first, then the windows. One signed file without Internet access, Docker, PostgreSQL, and how to go back." />
+<meta property="og:url" content="https://snmplens.com/update.html" />
+<meta property="og:image" content="https://snmplens.com/assets/img/og-card-docs.png" />
+<meta property="og:image:width" content="1200" />
+<meta property="og:image:height" content="630" />
+<meta property="og:image:alt" content="The SnmpLens MIB editor with a vendor MIB open, syntax highlighted and its diagnostics listed." />
+<meta name="twitter:card" content="summary_large_image" />
+<meta name="twitter:title" content="Update SnmpLens and its server, even without Internet" />
+<meta name="twitter:description" content="Update SnmpLens on one computer or for a team: the server first, then the windows. One signed file without Internet access, Docker, PostgreSQL, and how to go back." />
+<meta name="twitter:image" content="https://snmplens.com/assets/img/og-card-docs.png" />
+<meta name="twitter:image:alt" content="The SnmpLens MIB editor with a vendor MIB open, syntax highlighted and its diagnostics listed." />
+<link rel="sitemap" type="application/xml" href="https://snmplens.com/sitemap.xml" />
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=Nunito:wght@600;700;800&display=swap" rel="stylesheet" />
+<script>
+/* Stamp the chosen theme on <html> BEFORE the stylesheet is parsed.
+   Synchronous and inline on purpose: anything deferred paints one theme and
+   then corrects it, which is the flash this exists to prevent. Absent or
+   unreadable storage means "follow the system", which is the default the
+   stylesheet already implements — so this does nothing at all for most
+   readers, and that is the correct amount. */
+try {
+  var t = localStorage.getItem('snmplens-theme');
+  if (t === 'light' || t === 'dark') document.documentElement.setAttribute('data-theme', t);
+} catch (e) {}
+</script>
+<link rel="stylesheet" href="assets/site.css" />
+
+<script type="application/ld+json">
+{
+ "@context": "https://schema.org",
+ "@graph": [
+  {
+   "@type": "TechArticle",
+   "@id": "https://snmplens.com/update.html#article",
+   "headline": "Updating SnmpLens",
+   "description": "Update SnmpLens on one computer or for a team: the server first, then the windows. One signed file without Internet access, Docker, PostgreSQL, and how to go back.",
+   "url": "https://snmplens.com/update.html",
+   "inLanguage": "en",
+   "isPartOf": {
+    "@id": "https://snmplens.com/documentation.html#docs"
+   },
+   "author": {
+    "@type": "Person",
+    "name": "Geoffrey Lecoq"
+   },
+   "about": {
+    "@id": "https://snmplens.com/#app"
+   },
+   "image": "https://snmplens.com/assets/img/og-card-docs.png"
+  },
+  {
+   "@type": "BreadcrumbList",
+   "itemListElement": [
+    {
+     "@type": "ListItem",
+     "position": 1,
+     "name": "SnmpLens",
+     "item": "https://snmplens.com/"
+    },
+    {
+     "@type": "ListItem",
+     "position": 2,
+     "name": "Documentation",
+     "item": "https://snmplens.com/documentation.html"
+    },
+    {
+     "@type": "ListItem",
+     "position": 3,
+     "name": "Updating SnmpLens",
+     "item": "https://snmplens.com/update.html"
+    }
+   ]
+  }
+ ]
+}
+</script>
+
+</head>
+<body>
+
+<a class="skip-link" href="#main">Skip to content</a>
+
+<header class="site-header">
+  <div class="wrap">
+    <a class="brand" href="./"><img src="assets/img/favicon-48.png" alt="" width="26" height="26" />SnmpLens</a>
+    <nav class="nav" aria-label="Main">
+      <a href="documentation.html" aria-current="page">Documentation</a>
+      <a href="download.html">Download</a>
+      <a href="demo.html">Demo</a>
+      <a href="comparison.html" class="hide-sm">Comparison</a>
+      <a href="changelog.html" class="hide-sm">Changelog</a>
+      <a href="contributing.html" class="hide-sm">Contributing</a>
+      <a class="gh" href="https://github.com/SnmpLens/SnmpLens">
+        <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27s1.36.09 2 .27c1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8Z"/></svg>
+        GitHub
+      </a>
+      <div data-theme-toggle hidden></div>
+    </nav>
+  </div>
+</header>
+
+<main id="main" class="wrap docs">
+
+  <nav class="toc" aria-label="Documentation">
+    <details>
+      <summary>Documentation</summary>
+      <div class="toc-list">
+        <a href="documentation.html">Overview</a>
+
+        <strong>Start</strong>
+        <a href="getting-started.html">Getting started</a>
+        <a href="update.html" aria-current="page">Updating</a>
+        <a class="sub" href="#computer">Your computer</a>
+        <a class="sub" href="#offline">Without Internet access</a>
+        <a class="sub" href="#versions">Different versions</a>
+        <a class="sub" href="#server">The server, on Linux</a>
+        <a class="sub" href="#windows">Each window</a>
+        <a class="sub" href="#docker">With Docker</a>
+        <a class="sub" href="#database">The database</a>
+        <a class="sub" href="#back">Going back</a>
+        <a class="sub" href="#trouble">If it goes wrong</a>
+
+        <strong>Reading devices</strong>
+        <a href="snmp-operations.html">Operations and versions</a>
+        <a href="targets-and-credentials.html">Targets and credentials</a>
+        <a href="snmp-tables.html">SNMP tables</a>
+
+        <strong>MIBs</strong>
+        <a href="mib-library.html">Managing MIBs</a>
+        <a href="mib-editor.html">Diagnostics and editor</a>
+
+        <strong>Watching</strong>
+        <a href="snmp-trap-receiver.html">Traps and informs</a>
+        <a href="snmp-monitoring.html">Monitoring</a>
+        <a href="snmp-dashboards.html">Dashboards and presets</a>
+
+        <strong>Alerting</strong>
+        <a href="snmp-alerting.html">Events and alerts</a>
+
+        <strong>Simulator</strong>
+        <a href="snmp-simulator.html">Simulated devices</a>
+
+        <strong>AI agents</strong>
+        <a href="ai-agent.html">Agents and the Assistant</a>
+
+        <strong>A team's server</strong>
+        <a href="team-server.html">How it works</a>
+        <a href="server-install.html">Install a server</a>
+        <a href="server-sign-in.html">Accounts and sign-in</a>
+        <a href="server-security.html">Security</a>
+        <a href="server-log.html">Log and record</a>
+
+        <strong>Network and reference</strong>
+        <a href="network-discovery.html">Discovery and maps</a>
+        <a href="network-tools.html">Network tools</a>
+        <a href="settings-and-files.html">Settings, files and privacy</a>
+        <a href="troubleshooting.html">Troubleshooting</a>
+
+        <strong>Guides</strong>
+        <a href="snmpv3-errors.html">SNMPv3 errors</a>
+        <a href="snmp-traps-not-received.html">Traps not received</a>
+        <a href="mib-not-loading.html">Why a MIB will not load</a>
+        <a href="cisco-mac-table-snmp.html">A Cisco MAC table over SNMP</a>
+        <a href="snmp-counter-wrap.html">Counter wraps</a>
+      </div>
+    </details>
+  </nav>
+
+  <div class="doc-body">
+
+    <p class="eyebrow"><a href="documentation.html">Documentation</a> · Start</p>
+    <h1 style="margin-bottom:0.35em">Updating SnmpLens</h1>
+    <p class="lede">One computer or a team with its server, with or without Internet access, and how to go back.</p>
+
+    <div class="note" data-old>
+      <p style="margin:0">
+        <strong>Coming with the next release:</strong> the file that updates without Internet access, and everything about
+        a server. Today's version already updates itself from GitHub.
+      </p>
+    </div>
+
+    <div class="table-scroll">
+      <table>
+        <thead><tr><th>You have</th><th>What to do</th></tr></thead>
+        <tbody>
+          <tr><td>SnmpLens on your computer</td><td>Press the button when it says that there is a new version: <a href="#computer">your computer</a></td></tr>
+          <tr><td>No Internet access</td><td>Bring in one file, the same for everything: <a href="#offline">without Internet access</a></td></tr>
+          <tr><td>A server for a team</td><td>One command on the server, then each window offers the update: <a href="#server">the server</a>, <a href="#windows">each window</a></td></tr>
+          <tr><td>A server in Docker</td><td>Load the new image and start again: <a href="#docker">with Docker</a></td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p>Nothing is ever installed by itself: somebody presses a button or types a command.</p>
+
+    <hr />
+
+    <section id="computer" data-here="update" data-find="new version upgrade latest automatic update banner">
+      <h2>Your computer</h2>
+      <p>
+        SnmpLens looks for a new version when it starts, and a banner says when there is one. To look now:
+        <strong data-ui="app.settings settings.tabs.general">Settings › General</strong>,
+        <strong data-ui="settings.general.checkNow">Check now</strong>. To never look, untick
+        <strong data-ui="settings.general.autoCheck">Check for updates on startup</strong> there.
+      </p>
+      <div class="table-scroll">
+        <table>
+          <thead><tr><th>Installed with</th><th>What the update does</th></tr></thead>
+          <tbody>
+            <tr><td>Windows installer, portable program, Linux <code>.tar.gz</code></td><td><strong data-ui="update.install">Install &amp; restart</strong> does all of it</td></tr>
+            <tr><td><code>.deb</code>, <code>.rpm</code>, Flatpak</td><td>The package is put in your downloads, checked, and the window gives the command that installs it</td></tr>
+            <tr><td>macOS</td><td>The disk image is checked and opened: drag SnmpLens into Applications</td></tr>
+            <tr><td>winget, Scoop, Chocolatey, Homebrew, AUR</td><td>That program updates it: the window says with which command</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p>
+        Settings, targets, history and MIBs stay as they are. If SnmpLens also runs as a system service
+        (<strong data-ui="app.settings settings.tabs.service">Settings › Service</strong>), the Windows installer, the
+        <code>.deb</code> and the <code>.rpm</code> start it again as the new version.
+      </p>
+    </section>
+
+    <hr />
+
+    <section id="offline" data-find="offline air gap isolated network usb key no internet proxy blocked">
+      <h2>Without Internet access</h2>
+      <ol>
+        <li>On a computer that has access, download <code>SnmpLens-offline.tar.gz</code> from the <a href="https://github.com/SnmpLens/SnmpLens/releases/latest">latest release</a>.</li>
+        <li>Carry it in as you carry any file. Do not unpack it.</li>
+        <li>
+          On a single computer: <strong data-ui="app.settings settings.tabs.general">Settings › General</strong>,
+          <strong data-ui="native.update.fromFile">From a file…</strong>, and choose it. For a team, give it to
+          <a href="#server">the server</a> only: the windows take theirs from it.
+        </li>
+      </ol>
+      <p>
+        It is one file for every system: the packages for Windows, macOS and Linux, the server, its Docker image and
+        <code>compose.yaml</code>.
+      </p>
+      <p>
+        <strong>Its signature is checked on the computer that is updated</strong>, with a key SnmpLens has in it, before
+        anything is installed. A file that was changed on the way, or cut short, is refused.
+      </p>
+    </section>
+
+    <hr />
+
+    <section id="versions" data-toc="Different versions" data-find="compatibility mismatch older newer version server window protocol">
+      <h2>When a window and the server differ</h2>
+      <p>The version of a team is its server's. A window goes to that version, and is never offered a later one.</p>
+      <div class="table-scroll">
+        <table>
+          <thead><tr><th>The window is</th><th>What happens</th></tr></thead>
+          <tbody>
+            <tr><td>Older</td><td>It works, and offers the server's version</td></tr>
+            <tr><td>Too old to work with this server</td><td>It cannot sign in, and offers the server's version all the same</td></tr>
+            <tr><td>Later</td><td>It works. What this server cannot do yet is said when you ask for it</td></tr>
+            <tr><td>Too recent for this server</td><td>It cannot sign in, and says to update the server</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p>So there is no day when everybody has to update at once. Most versions work together: a server and a window stop doing so only when what they say to each other has changed.</p>
+    </section>
+
+    <hr />
+
+    <section id="server" data-toc="The server, on Linux" data-find="upgrade server systemd command root">
+      <h2>First the server, on Linux</h2>
+<pre><code># the server has Internet access
+sudo snmplens server update
+
+# it has not: with the file you brought
+sudo snmplens server update /media/usb/SnmpLens-offline.tar.gz</code></pre>
+      <p>That is all there is to type. The command:</p>
+      <ol>
+        <li>checks the signature, and refuses a version older than the one there;</li>
+        <li>keeps the packages of the windows, to give them;</li>
+        <li>installs the new program the way the old one came: the <code>.deb</code>, the <code>.rpm</code>, or the program alone;</li>
+        <li>starts the server again, which copies its database before it changes anything in it;</li>
+        <li>waits until the server answers. <strong>If it does not, the former version is put back</strong>, with its database, and what went wrong is said.</li>
+      </ol>
+      <ul>
+        <li><strong>The server is away for a few seconds.</strong> Nothing is polled meanwhile, and a trap sent then is lost (an inform is sent again by the device). The windows come back by themselves.</li>
+        <li><strong>Keep about 1 GB free</strong>, and the size of the database once more: <code>df -h /var/lib</code>.</li>
+        <li><strong>To see what a file is</strong> and change nothing: <code>sudo snmplens server update --check FILE</code>.</li>
+        <li><strong>The server never looks for a version by itself.</strong> Administrators are told in their window, when their computer has access.</li>
+      </ul>
+      <p>
+        The <code>.deb</code> and the <code>.rpm</code> may also be installed by hand: the server starts again as the new
+        version, but it then has no package for the windows, which look for theirs on GitHub. Where they cannot, run
+        <code>server update</code> with the file of that version.
+      </p>
+    </section>
+
+    <hr />
+
+    <section id="windows" data-toc="Each window">
+      <h2>Then each window</h2>
+      <p>
+        Each window says that the server runs another version, and offers it.
+        <strong data-ui="update.install">Install &amp; restart</strong> takes the package from the server, over the
+        connection that is already there: nothing to download elsewhere, no port to open. The window checks the signature
+        itself, so even a server somebody took over cannot give it anything else.
+      </p>
+      <p>
+        On Linux, a package takes an administrator's rights: the window fetches it and gives the command to type.
+      </p>
+      <p>
+        <strong>Many Windows computers at once</strong>, from your own deployment tool:
+        <code>SnmpLens-windows-amd64-setup.exe /S /ALLUSERS</code>, with an administrator's rights.
+      </p>
+    </section>
+
+    <hr />
+
+    <section id="docker" data-find="container image compose docker load">
+      <h2>With Docker</h2>
+      <p>The program is in the image, so the image is what changes. In the folder of <code>compose.yaml</code>:</p>
+<pre><code># the image, from the file of the release (arm64 in the place of amd64 for that)
+tar -xzf SnmpLens-offline.tar.gz SnmpLens-linux-amd64-server-image.tar.gz
+docker load -i SnmpLens-linux-amd64-server-image.tar.gz
+
+# the packages of the windows, which the server gives them; the signature is checked
+docker compose exec -T server snmplens server update - &lt; SnmpLens-offline.tar.gz
+
+# start again, on the new image
+docker compose up -d</code></pre>
+      <p>
+        <code>docker load</code> checks no signature. For a file that came from elsewhere, run the second command before
+        the first: it refuses a file that is not ours.
+      </p>
+      <p>
+        PostgreSQL is a service and an image of its own, which this leaves alone: see <a href="#database">its own
+        updates</a>.
+      </p>
+    </section>
+
+    <hr />
+
+    <section id="database" data-find="postgresql upgrade major version database migration sqlite tables schema">
+      <h2>The database</h2>
+      <p>
+        <strong>Its tables</strong> are brought up to date by the server when it starts, from any earlier version. Before
+        that, it keeps a copy of what they held in <code>before-update.db</code>, in its directory. With PostgreSQL the
+        readings are left out of that copy, unless the new version changes them. It is deleted after thirty days.
+      </p>
+      <p>
+        <strong>PostgreSQL itself</strong> is yours to update. The server waits while it is away, and goes on when it is
+        back.
+      </p>
+      <ul>
+        <li><strong>A minor version</strong> (17.4 to 17.5): with your system's packages, or <code>docker compose pull database &amp;&amp; docker compose up -d</code>.</li>
+        <li>
+          <strong>A major version</strong> (17 to 18) does not read the files of the one before. Start the new one beside,
+          with an empty database, and have the server copy everything to it:
+<pre><code>sudo systemctl stop snmplens-server
+sudo snmplens server database use postgres://snmplens@db2.example.com/snmplens
+sudo systemctl start snmplens-server</code></pre>
+        </li>
+        <li>
+          <strong>In Docker</strong>, make a <a href="server-install.html#backup">backup</a>, and bring it back in a new
+          folder whose <code>compose.yaml</code> names the new PostgreSQL.
+        </li>
+        <li>
+          <strong>Without Internet access</strong>, carry its image:
+<pre><code># where there is access
+docker pull postgres:17-alpine
+docker save -o postgres.tar postgres:17-alpine
+
+# on the server
+docker load -i postgres.tar</code></pre>
+        </li>
+      </ul>
+    </section>
+
+    <hr />
+
+    <section id="back" data-find="rollback downgrade previous version undo restore">
+      <h2>Going back</h2>
+<pre><code>sudo snmplens server update --back</code></pre>
+      <p>
+        The version before the last update runs again, and nothing is lost. When that version cannot use the database any
+        more, the command says so and changes nothing. Then you choose:
+      </p>
+<pre><code>sudo snmplens server update --back --with-database</code></pre>
+      <p>
+        puts back what the database held before the update as well. <strong>What was done since is lost.</strong>
+      </p>
+      <ul>
+        <li>
+          <strong>With PostgreSQL</strong>, that last command puts the program back and leaves the database to you, since it
+          empties none: empty it, then run <code>sudo snmplens server restore /var/lib/snmplens-server/before-update.db</code>
+          and <code>sudo systemctl start snmplens-server</code>.
+        </li>
+        <li>
+          <strong>With Docker</strong>, the image before is still there under its version:
+<pre><code>docker image ls snmplens-server
+docker tag snmplens-server:v1.17.0 snmplens-server
+docker compose up -d</code></pre>
+        </li>
+        <li><strong>Installed with a package</strong>, <code>apt</code> or <code>dnf</code> goes on naming the later version until the next update. <code>snmplens version</code> and the windows tell the true one.</li>
+        <li><strong>The windows</strong> that were already updated go on working, or say that they are too recent: install the version of the server on those.</li>
+      </ul>
+    </section>
+
+    <hr />
+
+    <section id="trouble" data-toc="If it goes wrong" data-find="update failed error server does not start">
+      <h2>If it goes wrong</h2>
+      <ul>
+        <li><strong>The file is refused as damaged</strong>: it was cut short, or changed on the way. Download it again, and compare its size with the one on the release page.</li>
+        <li><strong>The server was put back</strong>: it says why on the terminal, and <code>journalctl -u snmplens-server -n 100</code> says more. The team works meanwhile, on the former version.</li>
+        <li><strong>The window finds no package</strong>: the server has none for this system, and the window does not reach GitHub. Give it the file of its version with <code>server update</code>, or open that file in the window with <strong data-ui="native.update.fromFile">From a file…</strong>.</li>
+        <li><strong>SnmpLens closed and did not open again</strong>: open it. On Linux, the portable program of version 1.16 and before is updated and does not start by itself. Later ones do.</li>
+        <li><strong>Nothing answers</strong>: <code>sudo snmplens server check</code> says what does not.</li>
+      </ul>
+    </section>
+
+    <hr />
+
+    <nav class="doc-pager" aria-label="Documentation pages">
+      <a class="prev" href="getting-started.html"><span>Previous</span>Getting started</a>
+      <a class="next" href="snmp-operations.html"><span>Next</span>Operations and versions</a>
+    </nav>
+
+    <hr />
+
+    <p class="muted">
+      Something missing or wrong here?
+      <a href="https://github.com/SnmpLens/SnmpLens/issues/new">Open an issue</a> — the
+      documentation is part of the repository and takes patches like anything else.
+    </p>
+
+  </div>
+</main>
+
+<footer class="site-footer">
+  <div class="wrap">
+    <div class="footer-grid">
+      <div>
+        <a class="brand" href="./" style="margin-bottom:0.6rem"><img src="assets/img/favicon-48.png" alt="" width="26" height="26" />SnmpLens</a>
+        <p class="muted small" style="max-width:34ch">A desktop SNMP MIB browser, editor and alert router. MIT licensed, built in the open.</p>
+      </div>
+      <div>
+        <h2>Project</h2>
+        <ul>
+          <li><a href="documentation.html">Documentation</a></li>
+          <li><a href="download.html">Download</a></li>
+          <li><a href="changelog.html">Changelog</a></li>
+        </ul>
+      </div>
+      <div>
+        <h2>Contribute</h2>
+        <ul>
+          <li><a href="contributing.html">Contributing guide</a></li>
+          <li><a href="security.html">Security policy</a></li>
+          <li><a href="code-signing.html">Code signing policy</a></li>
+          <li><a href="https://github.com/SnmpLens/SnmpLens/issues">Issue tracker</a></li>
+        </ul>
+      </div>
+      <div>
+        <h2>Source</h2>
+        <ul>
+          <li><a href="https://github.com/SnmpLens/SnmpLens">Repository</a></li>
+          <li><a href="https://github.com/SnmpLens/SnmpLens/releases">Releases</a></li>
+          <li><a href="https://github.com/SnmpLens/SnmpLens/blob/main/LICENSE">MIT licence</a></li>
+        </ul>
+      </div>
+    </div>
+    <div class="colophon">
+      <p>© 2026 Geoffrey Lecoq · Released under the MIT licence.</p>
+      <p>Built with <a href="https://wails.io/">Wails</a>, <a href="https://go.dev/">Go</a> and <a href="https://svelte.dev/">Svelte</a>.</p>
+    </div>
+  </div>
+</footer>
+
+<script src="assets/site.js" defer></script>
+</body>
+</html>

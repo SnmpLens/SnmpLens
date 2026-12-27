@@ -1,6 +1,7 @@
 package native
 
 import (
+	"errors"
 	"log/slog"
 	"os"
 	"regexp"
@@ -15,6 +16,7 @@ import (
 	"SnmpLens/internal/app"
 	"SnmpLens/internal/team"
 	"SnmpLens/pkg/logs"
+	"SnmpLens/pkg/updater"
 )
 
 // openServer opens the settings on the Server section.
@@ -167,6 +169,31 @@ func TestComingToAServerOfAnotherVersion(t *testing.T) {
 		t.Error("Escape did not step back to the form")
 	}
 	s.wants("Address of the server")
+	if got := s.app.looked(); !slices.Equal(got, []string{"find of v1.18.0 online=true", "let go of v1.18.0"}) {
+		t.Errorf("asked %q", got)
+	}
+
+	// Its server may give it the version it wants, by the connection it refused.
+	s.app.finds(func() {
+		s.app.other = updater.UpdateInfo{Available: true, From: updater.FromServer, CanSelfApply: true, CurrentVersion: "1.17.0", LatestVersion: "1.18.0"}
+		s.app.applyErr = errors.New("the signature does not verify")
+	})
+	s.push(&f.connect)
+	s.settle("the update", func() bool { return f.version != nil && s.u.upd.updateable() })
+	s.frame()
+	s.wants("too old for it", "Install & restart")
+	if strings.Contains(s.drawn(), "Your server runs") {
+		t.Error("it is said twice")
+	}
+	s.push(&s.u.upd.install)
+	s.settle("the install", func() bool { return s.u.upd.failed != "" && !s.u.upd.downloading })
+	s.frame()
+	s.wants("the signature does not verify.")
+	s.press(key.NameEscape, 0)
+	s.frame()
+	if b := &s.u.upd; b.shown || b.info.Available || b.failed != "" {
+		t.Errorf("what was of that server stays: %+v", b.info)
+	}
 }
 
 // A coming in under way is given up when the section is left: SnmpLens does not start
@@ -245,7 +272,13 @@ func TestTheServerThisWindowWorksOn(t *testing.T) {
 		st.Version, st.Writes = "v1.17.0", true
 	}))
 	s.app.fakeTeam.settings = app.ServerSettings{Name: "Paris"}
+	s.app.finds(func() {
+		s.app.packages = team.Update{Version: "v1.17.0", Files: []team.UpdateFile{{Name: updater.ListFile, Size: 1000}, {Name: "SnmpLens-linux-amd64.deb", Size: 30 << 20}, {Name: "SnmpLens-windows-amd64-setup.exe", Size: 20 << 20}}}
+	})
 	f := s.openServer()
+	s.settle("what it gives the windows", func() bool { return f.gives != nil })
+	s.frame()
+	s.wants("It runs SnmpLens 1.17.0 and has 2 packages for the windows (50.0 MiB).", "sudo snmplens server update", "SnmpLens-offline.tar.gz")
 	s.wants("Paris", "connected since", "nms.example:7161   SnmpLens v1.17.0", "Fingerprint of its certificate", "AA\nBB",
 		"Signed in as ana, administrator", "May write to the devices (SET).")
 

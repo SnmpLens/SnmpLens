@@ -265,7 +265,7 @@ func (u *ui) doorBody(gtx C) D {
 	case doorVersion:
 		var v *team.VersionError
 		if errors.As(s.Err, &v) {
-			rows = append(rows, says(u.versionWords(v)))
+			rows = append(append(rows, says(u.versionWords(v))), u.updateStatus()...)
 		} else {
 			rows = append(rows, says(sentence(u.reason(s.Err))))
 		}
@@ -380,6 +380,9 @@ func (u *ui) doorButton() layout.Widget {
 		}
 		return th.Button(&d.trust, kind, tr.T("native.team.certificate.same")).Layout
 	case doorVersion:
+		if b := u.updateButton(); b != nil {
+			return b
+		}
 		return th.Button(&d.get, kit.Primary, tr.T("native.team.version.get")).WithIcon("download").Layout
 	}
 	return nil

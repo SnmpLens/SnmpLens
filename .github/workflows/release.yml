@@ -108,6 +108,22 @@ jobs:
         run: choco install nsis -y
         shell: pwsh
 
+      # What Windows shows in the file's properties and macOS in the application's
+      # information is Wails's to write, from wails.json: up to v1.17.0 both said
+      # 1.0.0. Before the build, which signs the .app with it in. Windows takes
+      # numbers alone, so a pre-release goes by the version it comes before.
+      - name: Write the version the system shows
+        if: runner.os != 'Linux'
+        shell: bash
+        run: |
+          version="${RELEASE_TAG#v}"
+          node -e '
+            const fs = require("node:fs");
+            const project = JSON.parse(fs.readFileSync("wails.json", "utf8"));
+            project.info.productVersion = process.argv[1];
+            fs.writeFileSync("wails.json", JSON.stringify(project, null, 2) + "\n");
+          ' "${version%%-*}"
+
       # Build
       - name: Build (Linux)
         if: runner.os == 'Linux'
@@ -115,11 +131,32 @@ jobs:
 
       - name: Build (macOS)
         if: runner.os == 'macOS'
-        run: wails build -platform ${{ matrix.platform }} -ldflags "-X SnmpLens/pkg/updater.Version=$RELEASE_TAG"
+        run: |
+          wails build -platform ${{ matrix.platform }} -ldflags "-X SnmpLens/pkg/updater.Version=$RELEASE_TAG"
+          version="${RELEASE_TAG#v}"
+          for key in CFBundleShortVersionString CFBundleVersion; do
+            shown="$(/usr/libexec/PlistBuddy -c "Print :$key" build/bin/SnmpLens.app/Contents/Info.plist)"
+            echo "$key: $shown"
+            if [ "$shown" != "${version%%-*}" ]; then
+              echo "::error::macOS would show \"$shown\" as the version of $RELEASE_TAG." >&2
+              exit 1
+            fi
+          done
+          codesign --verify --deep --strict build/bin/SnmpLens.app
 
       - name: Build (Windows)
         if: runner.os == 'Windows'
-        run: wails build -platform ${{ matrix.platform }} -ldflags "-X SnmpLens/pkg/updater.Version=$env:RELEASE_TAG"
+        run: |
+          wails build -platform ${{ matrix.platform }} -ldflags "-X SnmpLens/pkg/updater.Version=$env:RELEASE_TAG"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $shown = (Get-Item build\bin\SnmpLens.exe).VersionInfo
+          $shown | Format-List ProductName, ProductVersion, FileVersionRaw, CompanyName, LegalCopyright, Comments
+          # .NET, PowerShell with it, gives up every text of a file that has no
+          # FileVersion among them, which build\windows\info.json has for that.
+          if ($shown.ProductVersion -ne $env:RELEASE_TAG.TrimStart("v").Split("-")[0]) {
+            Write-Error "Windows would show $($shown.ProductVersion) as the version of $env:RELEASE_TAG."
+            exit 1
+          }
         shell: pwsh
 
       # ── Windows packaging ──

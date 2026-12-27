@@ -8,5 +8,12 @@
   "frontend:dev:serverUrl": "auto",
   "author": {
     "name": "Geoffrey Lecoq"
+  },
+  "info": {
+    "companyName": "Geoffrey Lecoq",
+    "productName": "SnmpLens",
+    "productVersion": "0.0.0",
+    "copyright": "(c) 2026 Geoffrey Lecoq",
+    "comments": "SNMP MIB browser and network management tool"
   }
 }

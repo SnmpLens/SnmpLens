@@ -207,3 +207,19 @@ func TestNearest(t *testing.T) {
 		t.Errorf("a port alone: %s", got)
 	}
 }
+
+func TestWhatIsPastedNamesAMachine(t *testing.T) {
+	for text, want := range map[string]string{
+		" nas.example ": "nas.example",
+		"https://admin:pw@nas.example:8443/login?user=a@b.example": "nas.example:8443",
+		"admin:p@w@nas.example":  "nas.example",
+		"[2001:db8::7]:161":      "[2001:db8::7]:161",
+		"ntp://[2001:db8::7]/x":  "[2001:db8::7]",
+		"192.0.2.0/28, 10.0.0.1": "192.0.2.0/28, 10.0.0.1",
+		"":                       "",
+	} {
+		if got := Pasted(text); got != want {
+			t.Errorf("%q is %q, want %q", text, got, want)
+		}
+	}
+}

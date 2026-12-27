@@ -18,12 +18,14 @@ further is an option of the tool that is there, never a second one under another
 
 **What they share.** `pkg/finding` is what a tool concludes: a grade, a code and its arguments, worded by the window
 alone, so a package never writes a sentence. Each tool has a test that reads the codes out of its package's source and
-fails on one with no words. `internal/native/tool.go` is what goes on until it is stopped, the verdict above the details,
-the report copied as a text or saved whole as JSON; `toolForm`, `toolBar` and `toolList` are the same in pieces, for a page
-that shows something else beside it, as the syslog test's does. A tool with a file of its own is a `netPage` (`netpage.go`)
-and a line of `netKinds`; `u.takeTo` opens one on what another found. `pane.go` is the table with the details of the row
-chosen at its right, and its handle. **A finding's `count` stays a number** (`findingArgs`): made a text, every
-`{count, plural…}` says "0" without a word anywhere.
+fails on one with no words. An agent is told the same findings in the same English (`internal/worded`): a code that is
+worded in more than one key there needs its line, and the same test holds the two together. `internal/native/tool.go` is
+what goes on until it is stopped, the verdict above the details, the report copied as a text or saved whole as JSON;
+`toolForm`, `toolBar` and `toolList` are the same in pieces, for a page that shows something else beside it, as the
+syslog test's does. A tool with a file of its own is a `netPage` (`netpage.go`) and a line of `netKinds`; `u.takeTo`
+opens one on what another found. `pane.go` is the table with the details of the row chosen at its right, and its handle.
+**A finding's `count` stays a number** (`findingArgs`): made a text, every `{count, plural…}` says "0" without a word
+anywhere.
 
 **What is measured is measured with `pkg/moment`**, and never with `time.Now`: on Windows Go reads the clock Windows
 writes at each tick, so that an answer of this very network took 0 ms, and a clock was off by a tick. A UDP socket with
@@ -47,9 +49,10 @@ servers are offered by the tools that ask one, and by Clocks; the DHCP servers a
 stranger. In a team they are the team's, an administrator's to change.
 
 **Everything about one address** (`internal/native/alltool.go`) is a page that asks each tool with the least it needs
-(`askAll`), a line each (`allParts`), and gives the report to its tool when a line is opened (`found`). A tool that comes
-later and needs nothing from the person is a line there. The target's identifiers are sent to a target alone (`device`).
-Of TLS the certificates alone are read, of the open ports that have one, and the tool looks at the rest when it is opened.
+(`app.AskAddress`, which the agent's `test_address` is too), a line each (`allParts`), and gives the report to its tool
+when a line is opened (`found`). A tool that comes later and needs nothing from the person is a line there. The target's
+identifiers are sent to a target alone (`device`). Of TLS the certificates alone are read, of the open ports that have
+one, and the tool looks at the rest when it is opened.
 
 **The SNMP diagnostic says why a device does not answer** (`pkg/snmpdiag`, `internal/app/snmptool.go`,
 `internal/native/snmptool.go`, `snmpreport.go`). It has its own sockets and reads an SNMPv3 header itself, since gosnmp

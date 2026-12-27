@@ -197,7 +197,6 @@ func Pasted(text string) string {
 		if text = page; strings.ContainsAny(page, "/?#") {
 			text = page[:strings.IndexAny(page, "/?#")]
 		}
-		text = text[strings.LastIndex(text, "@")+1:]
 	}
-	return text
+	return text[strings.LastIndex(text, "@")+1:]
 }

@@ -90,7 +90,8 @@ func (r *AgentReader) allowedTests() (allowedTests, error) {
 	return t, nil
 }
 
-// outside refuses something, and says what there is and who adds to it.
+// outside refuses something, and says what there is and who adds to it. What is refused is
+// written down: a password that was before a machine's name is not repeated.
 func (t allowedTests) outside(what string) error {
 	list := ""
 	if n := min(len(t.places), placesNamed); n > 0 {
@@ -103,6 +104,7 @@ func (t allowedTests) outside(what string) error {
 }
 
 func cutQuoted(s string) string {
+	s = netaddr.Pasted(s)
 	if r := []rune(s); len(r) > 100 {
 		s = string(r[:100]) + "…"
 	}
@@ -159,6 +161,39 @@ func (r *AgentReader) testOf(text string) (tested, error) {
 	return t.host(text)
 }
 
+// whileAllowed has a test end as soon as the person switches the tests off: one goes on for
+// minutes, and what it sends is what they no longer want sent.
+func whileAllowed[T any](ctx context.Context, r *AgentReader, test func(context.Context) (T, error)) (T, error) {
+	ctx, cancel := context.WithCancelCause(ctx)
+	defer cancel(nil)
+	go func() {
+		again := time.NewTicker(time.Second)
+		defer again.Stop()
+		for {
+			select {
+			case <-ctx.Done():
+				return
+			case <-again.C:
+				if acc, err := r.access(); err != nil || !acc.Tests {
+					cancel(ErrTestsOff)
+					return
+				}
+			}
+		}
+	}()
+	out, err := test(ctx)
+	if errors.Is(context.Cause(ctx), ErrTestsOff) {
+		var none T
+		return none, ErrTestsOff
+	}
+	return out, err
+}
+
+// tried is a test that may outlive the question, as a map does.
+func tried[T any](ctx context.Context, r *AgentReader, key string, fresh bool, test func(context.Context) (T, error)) (T, time.Time, error) {
+	return scanned(ctx, &r.each, key, fresh, func(ctx context.Context) (T, error) { return whileAllowed(ctx, r, test) })
+}
+
 // asSaid is how an error is said in a report.
 func asSaid(err error) string { return err.Error() }
 
@@ -182,12 +217,17 @@ func (r *AgentReader) Ping(ctx context.Context, target string, o network.PingOpt
 	}
 	var mu sync.Mutex
 	var tally network.PingTally
-	err = r.tools().Ping(ctx, o, func(p network.PingReply) {
-		mu.Lock()
-		defer mu.Unlock()
-		replies = append(replies, p)
-		tally.Add(p)
+	_, err = whileAllowed(ctx, r, func(ctx context.Context) (any, error) {
+		return nil, r.tools().Ping(ctx, o, func(p network.PingReply) {
+			mu.Lock()
+			defer mu.Unlock()
+			replies = append(replies, p)
+			tally.Add(p)
+		})
 	})
+	if errors.Is(err, ErrTestsOff) {
+		return "", nil, all, err
+	}
 	mu.Lock()
 	defer mu.Unlock()
 	return at.Host, slices.Clone(replies), tally.Result(at.Host), err
@@ -222,7 +262,7 @@ func (r *AgentReader) TracePath(ctx context.Context, target string, q network.Pa
 	if err := q.Check(); err != nil {
 		return none, time.Time{}, err
 	}
-	return scanned(ctx, &r.each, fmt.Sprintf("path %+v", q), true, func(ctx context.Context) (network.PathReport, error) {
+	return tried(ctx, r, fmt.Sprintf("path %+v", q), true, func(ctx context.Context) (network.PathReport, error) {
 		tally := network.NewPathTally(q)
 		var mu sync.Mutex
 		err := tools.Path(ctx, q, func(n network.PathNews) {
@@ -265,7 +305,9 @@ func (r *AgentReader) LookUp(ctx context.Context, name, typ string, servers []st
 		}
 		q.Servers = append(q.Servers, s.String())
 	}
-	return r.tools().CheckDNS(ctx, q, func(dnscheck.Report) {})
+	return whileAllowed(ctx, r, func(ctx context.Context) (dnscheck.Report, error) {
+		return r.tools().CheckDNS(ctx, q, func(dnscheck.Report) {})
+	})
 }
 
 // CheckTLS looks at a TLS server: what q names beside it, the protocol and whom to ask for.
@@ -278,7 +320,7 @@ func (r *AgentReader) CheckTLS(ctx context.Context, server string, q tlscheck.Re
 	if q.Port == 0 {
 		q.Port = at.Port
 	}
-	return scanned(ctx, &r.each, fmt.Sprintf("tls %+v", q), true, func(ctx context.Context) (tlscheck.Report, error) {
+	return tried(ctx, r, fmt.Sprintf("tls %+v", q), true, func(ctx context.Context) (tlscheck.Report, error) {
 		return r.tools().CheckTLS(ctx, q, func(tlscheck.Report) {})
 	})
 }
@@ -304,7 +346,7 @@ func (r *AgentReader) CheckTime(ctx context.Context, server string, readings int
 	}
 	q := ntp.Request{Server: at.Host, Port: at.Port, Readings: min(max(readings, 1), 16)}
 	key := fmt.Sprintf("time %q %d %d %v", q.Server, q.Port, q.Readings, sealed)
-	return scanned(ctx, &r.each, key, true, func(ctx context.Context) (out AgentTime, err error) {
+	return tried(ctx, r, key, true, func(ctx context.Context) (out AgentTime, err error) {
 		tools := r.tools()
 		if out.Report, err = tools.AskTime(ctx, q, func(ntp.Report) {}); err != nil || !sealed {
 			return out, err
@@ -349,7 +391,7 @@ func (r *AgentReader) ScanIPs(ctx context.Context, addresses, ports string, fres
 			return none, time.Time{}, t.outside(a.String())
 		}
 	}
-	return scanned(ctx, &r.each, fmt.Sprintf("ips %q %v", addrs, list), fresh, func(ctx context.Context) (ipscan.Report, error) {
+	return tried(ctx, r, fmt.Sprintf("ips %q %v", addrs, list), fresh, func(ctx context.Context) (ipscan.Report, error) {
 		return r.tools().ScanIPs(ctx, IPScanRequest{Addresses: addresses, Ports: ports, Timeout: time.Second, Names: true, Services: true}, func(ipscan.Host) {}, func(int, int) {})
 	})
 }
@@ -366,7 +408,7 @@ func (r *AgentReader) TestAddress(ctx context.Context, target string) (AddressRe
 			return AddressReport{}, time.Time{}, err
 		}
 	}
-	return scanned(ctx, &r.each, fmt.Sprintf("address %+v", at), true, func(ctx context.Context) (AddressReport, error) {
+	return tried(ctx, r, fmt.Sprintf("address %+v", at), true, func(ctx context.Context) (AddressReport, error) {
 		rep := AskAddress(ctx, r.tools(), AddressTest{Host: at.Host, Device: at.Device, Reason: asSaid}, func(AddressReport) {})
 		return rep, ctx.Err()
 	})

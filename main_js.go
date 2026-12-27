@@ -1,7 +1,6 @@
 package main
 
 import (
-	"io/fs"
 	"log"
 	"os"
 	"syscall/js"
@@ -26,13 +25,8 @@ func main() {
 		Window:  string(windowpref.Native),
 		Started: started,
 	}
-	tr, err := fs.Sub(locales, "frontend/src/i18n")
-	if err == nil {
-		err = native.Run(opts, tr)
-	}
-	if err != nil {
-		println("Error:", err.Error())
-	}
+	// It returns with what kept the window from opening, and never otherwise.
+	println("Error:", native.Run(opts, sentences()).Error())
 }
 
 // started makes the demo's bench on the first visit, then says so to the

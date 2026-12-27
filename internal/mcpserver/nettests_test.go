@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"path/filepath"
 	"runtime"
 	"slices"
 	"strconv"
@@ -116,6 +117,16 @@ func testANetworkTestIsHeldToTheList(t *testing.T, b *bench) {
 		return c.Tool == "ping" && c.Target == "evilcorp.example" && c.Outcome == agent.Refused
 	}) {
 		t.Errorf("%v, %+v", err, calls)
+	}
+	// What was pasted around a name is written down nowhere, nor said again.
+	for name, args := range every("https://admin:hunter2xyz@nas.example/login") {
+		if msg := b.call(name, args, nil); msg == "" || strings.Contains(msg, "hunter2xyz") {
+			t.Errorf("%s of a page: %q", name, msg)
+		}
+	}
+	b.call("dns_lookup", map[string]any{"name": "corp.example", "servers": []string{"https://admin:hunter2xyz@dns.example"}}, nil)
+	if kept, err := os.ReadFile(filepath.Join(b.readers.Now().Dir(), agent.LogName)); err != nil || strings.Contains(string(kept), "hunter2xyz") || !strings.Contains(string(kept), "nas.example") {
+		t.Errorf("what is written down of it: %v", err)
 	}
 	// And switched off again, at the next question.
 	b.list(false, "corp.example")

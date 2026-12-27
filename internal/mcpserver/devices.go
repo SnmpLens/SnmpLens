@@ -214,7 +214,7 @@ type processor struct {
 }
 
 type store struct {
-	Name    string   `json:"name"`
+	Name    string   `json:"name,omitempty"`
 	Size    int64    `json:"sizeBytes,omitempty"`
 	Used    int64    `json:"usedBytes,omitempty" jsonschema:"without the cache, which the system gives back"`
 	Cache   int64    `json:"cacheBytes,omitempty"`
@@ -308,14 +308,14 @@ func (t tools) diagnosed(r *snmpdiag.Report) diagnoseOut {
 		Asked: askedAs{Whose: r.As.Whose, Profile: r.As.Name, Version: r.As.Version, Level: r.As.Level, Auth: r.As.Auth, Priv: r.As.Priv},
 	}
 	if e := r.Echo; e != nil {
-		out.Echo = &echo{Sent: e.Sent, Back: e.Back, AvgMs: e.AvgMs, Error: cut(e.Err, readingLength)}
+		out.Echo = &echo{Sent: e.Sent, Back: e.Back, AvgMs: thousandth(e.AvgMs), Error: cut(e.Err, readingLength)}
 	}
 	if e := r.Engine; e != nil {
 		out.Engine = &engine{State: e.State, ID: e.ID, Vendor: e.Vendor, Boots: e.Boots, UpSec: e.UpSec, MaxTaken: e.Takes}
 	}
 	for _, list := range [][]snmpdiag.Try{r.Versions, r.Lower} {
 		for _, v := range list {
-			out.Versions = append(out.Versions, askedIn{Version: v.Version, Level: v.Level, State: v.State, Why: cut(oneLine(cmp.Or(v.Why, v.Err)), readingLength), TookMs: v.TookMs})
+			out.Versions = append(out.Versions, askedIn{Version: v.Version, Level: v.Level, State: v.State, Why: cut(oneLine(cmp.Or(v.Why, v.Err)), readingLength), TookMs: thousandth(v.TookMs)})
 		}
 	}
 	if d := r.Device; d != nil {
@@ -325,7 +325,7 @@ func (t tools) diagnosed(r *snmpdiag.Report) diagnoseOut {
 		out.Sees = append(out.Sees, sees{o.Name, o.State})
 	}
 	if p := r.Speed; p != nil {
-		out.Speed = &speed{Sent: p.Sent, Lost: p.Lost, LeastMs: p.LeastMs, MedianMs: p.HalfMs, MostMs: p.MostMs}
+		out.Speed = &speed{Sent: p.Sent, Lost: p.Lost, LeastMs: thousandth(p.LeastMs), MedianMs: thousandth(p.HalfMs), MostMs: thousandth(p.MostMs)}
 	}
 	if s := r.Size; s != nil && s.Held > 0 {
 		out.Largest = &largest{Octets: s.Held, LostAt: s.Broke, PerWalk: s.Values}

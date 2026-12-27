@@ -130,7 +130,7 @@ func TestTheReadyQuestionsNameRealTools(t *testing.T) {
 	if err != nil || len(list.Prompts) != len(prompts) {
 		t.Fatalf("the questions: %+v, %v", list, err)
 	}
-	named := regexp.MustCompile(`\b(snmp|mib)_[a-z_]+\b`)
+	named := regexp.MustCompile(`\b[a-z]+_[a-z_]+\b`)
 	for _, p := range list.Prompts {
 		got, err := b.client.GetPrompt(ctx, &mcp.GetPromptParams{Name: p.Name, Arguments: map[string]string{p.Arguments[0].Name: "core"}})
 		if err != nil {

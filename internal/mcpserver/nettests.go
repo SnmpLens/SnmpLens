@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"context"
 	"fmt"
+	"math"
 	"slices"
 	"strconv"
 	"strings"
@@ -268,11 +269,25 @@ type addressOut struct {
 	Failed  []notRead    `json:"failed,omitempty" jsonschema:"what could not be tested"`
 }
 
+// writtenServers is what the record keeps of the DNS servers an agent names, which may be given
+// as a page with a password in it.
+func writtenServers(list []string) string {
+	out := make([]string, len(list))
+	for i, text := range list {
+		if out[i] = "?"; len(text) < 200 {
+			if at, err := dnscheck.ParseServer(text); err == nil {
+				out[i] = at.Host
+			}
+		}
+	}
+	return strings.Join(out, ", ")
+}
+
 func addTests(s *mcp.Server, rs source) {
 	add(s, rs, tool[addressIn, addressOut]{
 		name: "test_address", title: "Everything about an address", device: true,
 		description: "Everything about one address at once: its name, whether it answers, the way there, its open ports and what they say, its certificates, SNMP when it is a granted target, whether it gives the time or answers DNS. Start here when somebody says that a machine does not answer. It takes up to a minute: ask again when told to. " + whereMayBe,
-		asked:       func(in addressIn) (string, string) { return in.Target, "" },
+		asked:       func(in addressIn) (string, string) { return netaddr.Pasted(in.Target), "" },
 		run:         tools.testAddress,
 	})
 	add(s, rs, tool[pingIn, pingOut]{
@@ -280,29 +295,33 @@ func addTests(s *mcp.Server, rs source) {
 		description: "Whether a host answers, how fast, and what is lost: echoes, or connections to a TCP port. " + whereMayBe,
 		asked: func(in pingIn) (string, string) {
 			if in.Port != 0 {
-				return in.Target, "TCP port " + strconv.Itoa(in.Port)
+				return netaddr.Pasted(in.Target), "TCP port " + strconv.Itoa(in.Port)
 			}
-			return in.Target, ""
+			return netaddr.Pasted(in.Target), ""
 		},
 		run: tools.ping,
 	})
 	add(s, rs, tool[traceIn, traceOut]{
 		name: "trace_path", title: "The way to a host", device: true,
 		description: "The routers on the way to a host, from which step packets are lost or slow, and the largest packet that goes through. network_path follows the routing tables of the granted devices instead, and sends nothing. " + whereMayBe,
-		asked:       func(in traceIn) (string, string) { return in.Target, asked(in.Over, number("TCP port", in.Port)) },
-		run:         tools.tracePath,
+		asked: func(in traceIn) (string, string) {
+			return netaddr.Pasted(in.Target), asked(in.Over, number("TCP port", in.Port))
+		},
+		run: tools.tracePath,
 	})
 	add(s, rs, tool[lookIn, lookOut]{
 		name: "dns_lookup", title: "Look up a name", device: true,
 		description: "The records of a name, or the name of an address, as this computer's DNS servers or those named give them, and what is wrong with the answers. What a record leads to, a mail server or an alias, is given and not looked into. The name is held to the list as an address is, whoever is asked. " + whereMayBe,
-		asked:       func(in lookIn) (string, string) { return in.Name, asked(in.Type, strings.Join(in.Servers, ", ")) },
-		run:         tools.lookUp,
+		asked: func(in lookIn) (string, string) {
+			return netaddr.Pasted(in.Name), asked(in.Type, writtenServers(in.Servers))
+		},
+		run: tools.lookUp,
 	})
 	add(s, rs, tool[tlsIn, tlsOut]{
 		name: "tls_check", title: "Certificate and TLS", device: true,
 		description: "A server's certificate (its names, its end, who vouches for it), the versions of TLS and the ciphers it accepts, and what is wrong with any of it, with what to do. HTTPS, or mail, directory and database servers in their own protocol. " + whereMayBe,
 		asked: func(in tlsIn) (string, string) {
-			return in.Server, asked(number("port", in.Port), in.Protocol, in.Name)
+			return netaddr.Pasted(in.Server), asked(number("port", in.Port), in.Protocol, netaddr.Pasted(in.Name))
 		},
 		run: tools.checkTLS,
 	})
@@ -311,16 +330,16 @@ func addTests(s *mcp.Server, rs source) {
 		description: "What a time server gives: how far it is from this computer's clock, its stratum and source, the versions of NTP it answers, whether its NTS works, and what is wrong. For the clocks of the granted devices themselves, use clocks. " + whereMayBe,
 		asked: func(in timeIn) (string, string) {
 			if in.NTS {
-				return in.Server, "NTS"
+				return netaddr.Pasted(in.Server), "NTS"
 			}
-			return in.Server, ""
+			return netaddr.Pasted(in.Server), ""
 		},
 		run: tools.checkTime,
 	})
 	add(s, rs, tool[scanIn, scanOut]{
 		name: "ip_scan", title: "What is in a range", device: true,
 		description: "The machines of a range that answer an echo or have one of the ports open: their name, hardware address and maker, open ports, and what each service says it is. It takes up to a few minutes: ask again when told to. " + whereMayBe,
-		asked:       func(in scanIn) (string, string) { return in.Addresses, in.Ports },
+		asked:       func(in scanIn) (string, string) { return netaddr.Pasted(in.Addresses), in.Ports },
 		run:         tools.scan,
 	})
 }
@@ -332,7 +351,10 @@ func number(what string, n int) string {
 	return what + " " + strconv.Itoa(n)
 }
 
-func millis(d time.Duration) float64 { return *rounded(float64(d) / float64(time.Millisecond)) }
+func millis(d time.Duration) float64 { return thousandth(float64(d) / float64(time.Millisecond)) }
+
+// thousandth rounds what was measured to what it is worth: a microsecond, of a time in milliseconds.
+func thousandth(v float64) float64 { return math.Round(v*1000) / 1000 }
 
 func (t tools) ping(ctx context.Context, in pingIn) (pingOut, error) {
 	o := network.PingOptions{
@@ -354,7 +376,7 @@ func (t tools) ping(ctx context.Context, in pingIn) (pingOut, error) {
 		if len(replies) > pingEach && p.Answered() || len(out.Replies) >= pingEach*2 {
 			continue
 		}
-		line := reply{Number: p.Seq, Status: p.Status, Ms: *rounded(p.RttMs), Error: cut(oneLine(p.Err), readingLength)}
+		line := reply{Number: p.Seq, Status: p.Status, Ms: thousandth(p.RttMs), Error: cut(oneLine(p.Err), readingLength)}
 		if p.From != at {
 			line.From = p.From
 		}
@@ -364,7 +386,7 @@ func (t tools) ping(ctx context.Context, in pingIn) (pingOut, error) {
 }
 
 func pinged(at string, r *network.PingResult, port int) pingOut {
-	out := pingOut{Target: at, Over: "icmp", Sent: r.Sent, Answered: r.Received, Lost: *rounded(r.LossPercent), MinMs: *rounded(r.MinMs), AvgMs: *rounded(r.AvgMs), MaxMs: *rounded(r.MaxMs)}
+	out := pingOut{Target: at, Over: "icmp", Sent: r.Sent, Answered: r.Received, Lost: thousandth(r.LossPercent), MinMs: thousandth(r.MinMs), AvgMs: thousandth(r.AvgMs), MaxMs: thousandth(r.MaxMs)}
 	if port != 0 {
 		out.Over = "tcp " + strconv.Itoa(port)
 	}
@@ -397,7 +419,7 @@ func (t tools) followed(r *network.PathReport) traceOut {
 	}
 	labels := t.labels()
 	for _, h := range r.Hops {
-		line := step{Number: h.Hop, Lost: *rounded(h.Loss()), AvgMs: *rounded(h.Avg), WorstMs: *rounded(h.Worst), Refuses: h.Refusal}
+		line := step{Number: h.Hop, Lost: thousandth(h.Loss()), AvgMs: thousandth(h.Avg), WorstMs: thousandth(h.Worst), Refuses: h.Refusal}
 		for _, s := range h.Seen {
 			line.Who = append(line.Who, s.Address)
 			line.Label = cmp.Or(line.Label, labels[s.Address])
@@ -462,7 +484,7 @@ func (t tools) checkTLS(ctx context.Context, in tlsIn) (tlsOut, error) {
 	if protocol != "" && !slices.Contains(known, protocol) {
 		return none, fmt.Errorf("%q is no protocol SnmpLens knows how to begin TLS in: it is one of %s", cut(protocol, 40), strings.Join(known, ", "))
 	}
-	r, _, err := t.r.CheckTLS(ctx, in.Server, tlscheck.Request{Port: in.Port, Protocol: protocol, Name: strings.TrimSpace(in.Name)})
+	r, _, err := t.r.CheckTLS(ctx, in.Server, tlscheck.Request{Port: in.Port, Protocol: protocol, Name: netaddr.Pasted(in.Name)})
 	if err != nil {
 		return none, err
 	}
@@ -555,7 +577,7 @@ func (t tools) scan(ctx context.Context, in scanIn) (scanOut, error) {
 	if err != nil {
 		return out, err
 	}
-	r, at, err := t.r.ScanIPs(ctx, in.Addresses, cmp.Or(strings.TrimSpace(in.Ports), scanPorts), from == 0)
+	r, at, err := t.r.ScanIPs(ctx, netaddr.Pasted(in.Addresses), cmp.Or(strings.TrimSpace(in.Ports), scanPorts), from == 0)
 	if err != nil {
 		return out, err
 	}

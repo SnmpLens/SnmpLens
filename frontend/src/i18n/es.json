@@ -274,6 +274,9 @@
     "status": "Estado:",
     "units": "Unidades:",
     "parent": "Padre:",
+    "modules": "Definido en:",
+    "index": "Índice:",
+    "inIndex": "Forma parte del INDEX de la fila",
     "children": "Hijos:",
     "description": "Descripción:",
     "nNodes": "{count} nodo(s)"

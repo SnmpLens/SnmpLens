@@ -241,7 +241,8 @@ type detailRow struct {
 }
 
 // detailRows is what NodeDetails.svelte lists of a node, the fields the MIB
-// leaves empty left out.
+// leaves empty left out, and two it does not list: the modules that define the
+// node, and whether a column is in its row's INDEX.
 func (u *ui) detailRows(n *mib.Node) []detailRow {
 	rows := []detailRow{{label: "nodeDetails.name", value: n.Name}, {label: "nodeDetails.oid", value: n.Oid, oid: true}}
 	add := func(r detailRow) {
@@ -256,6 +257,10 @@ func (u *ui) detailRows(n *mib.Node) []detailRow {
 	add(detailRow{label: "nodeDetails.status", value: n.Status})
 	add(detailRow{label: "nodeDetails.units", value: n.Units})
 	add(detailRow{label: "nodeDetails.parent", value: n.Parent})
+	add(detailRow{label: "nodeDetails.modules", value: strings.Join(n.Modules, ", ")})
+	if n.IsIndex {
+		add(detailRow{label: "nodeDetails.index", value: u.tr.T("nodeDetails.inIndex")})
+	}
 	if len(n.Children) > 0 {
 		add(detailRow{label: "nodeDetails.children", value: u.tr.T("nodeDetails.nNodes", "count", len(n.Children))})
 	}

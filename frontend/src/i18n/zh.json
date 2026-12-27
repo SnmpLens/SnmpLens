@@ -274,6 +274,9 @@
     "status": "状态：",
     "units": "单位：",
     "parent": "父节点：",
+    "modules": "定义于：",
+    "index": "索引：",
+    "inIndex": "属于该行的 INDEX",
     "children": "子节点：",
     "description": "描述：",
     "nNodes": "{count} 个节点"

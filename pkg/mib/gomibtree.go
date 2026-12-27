@@ -6,6 +6,7 @@ package mib
 // what the renderer needs of the strings below.
 
 import (
+	"slices"
 	"sort"
 	"strings"
 
@@ -165,15 +166,37 @@ func gomibStatusOf(n *gm.Node) string {
 	return ""
 }
 
+// modulesOf orders the modules that define n: the one gomib gives the node to
+// first, the others by name.
+func modulesOf(n *gm.Node, names []string) []string {
+	preferred := ""
+	if mod := n.Module(); mod != nil {
+		preferred = mod.Name()
+	}
+	slices.SortFunc(names, func(a, b string) int {
+		switch {
+		case a == b:
+			return 0
+		case a == preferred:
+			return -1
+		case b == preferred:
+			return 1
+		}
+		return strings.Compare(a, b)
+	})
+	return names
+}
+
 // treeFromGomib is the MIB tree of a gomib load: one Node per named node the
 // modules define, nested by OID, roots sorted. Every module's when modules is
-// nil.
+// nil, which leaves Node.Modules empty.
 //
 // A module's own definitions and no other's: a module loaded only because one
 // of these imports it is resolved by name like any other, and is not in the
 // tree, as a MIB switched off never was.
 func treeFromGomib(m *gm.Mib, modules []string) []*Node {
 	var candidates []*gm.Node
+	definedBy := map[*gm.Node][]string{}
 	if modules == nil {
 		for n := range m.Nodes() {
 			candidates = append(candidates, n)
@@ -181,11 +204,18 @@ func treeFromGomib(m *gm.Mib, modules []string) []*Node {
 	} else {
 		for _, name := range modules {
 			if mod := m.Module(name); mod != nil {
-				candidates = append(candidates, mod.Nodes()...)
+				for _, n := range mod.Nodes() {
+					candidates = append(candidates, n)
+					// A module can name one OID twice.
+					if !slices.Contains(definedBy[n], name) {
+						definedBy[n] = append(definedBy[n], name)
+					}
+				}
 			}
 		}
 	}
 	nodes := map[string]*Node{}
+	inIndex := map[*gm.Object]map[string]bool{} // by row, asked once for all its columns
 	var order []*gm.Node
 	for _, n := range candidates {
 		// The arcs at the root (iso, ccitt, joint-iso-ccitt) and the nameless
@@ -200,12 +230,21 @@ func treeFromGomib(m *gm.Mib, modules []string) []*Node {
 		out := &Node{
 			Name: n.Name(), Oid: oid, Description: gomibDescription(n), Children: []*Node{},
 			MibType: gomibKind(n.Kind()), Access: "Unknown", Status: gomibStatusOf(n),
+			Modules: modulesOf(n, definedBy[n]),
 		}
 		if o := n.Object(); o != nil {
 			out.Access = gomibAccess(o.Access())
 			out.Syntax = gomibSyntax(o)
 			out.Units = o.Units()
 			out.EnumValues = gomibEnums(o)
+			if row := o.Row(); row != nil {
+				names, known := inIndex[row]
+				if !known {
+					names = indexNames(row)
+					inIndex[row] = names
+				}
+				out.IsIndex = names[o.Name()]
+			}
 		}
 		nodes[oid] = out
 		order = append(order, n)

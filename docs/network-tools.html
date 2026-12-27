@@ -331,7 +331,7 @@ try {
       </p>
     </section>
 
-    <section id="clocks" data-for="network/clocks" data-here="references" data-find="clock time device wrong hour date drift ntp synchronised log timestamps">
+    <section id="clocks" data-for="network/clocks" data-here="references" data-find="clock time device wrong hour date drift ntp synchronised log timestamps monitor watch time server down alert">
       <h2>The clocks of the devices</h2>
       <p>
         <strong data-ui="network.clocks">Clocks</strong> asks each device over SNMP what time it is, how it keeps it and from which servers, and
@@ -343,6 +343,29 @@ try {
         Name the time servers of your network once, in <span data-go="settings/general" data-ui="app.settings settings.tabs.general">Settings › General</span>: a
         device that follows another is pointed out.
       </p>
+      <div data-next hidden>
+        <p>
+          SnmpLens can also <strong>check this computer's own clock with them regularly</strong>, window closed included if it
+          stays in the background: tick it under the time servers, with how often and how far the clock may be. All of them are
+          asked each time, and how each stands is at the top of <strong data-ui="network.clocks">Clocks</strong>.
+        </p>
+        <ul>
+          <li>
+            A server that does not answer three times in a row, or that says it is not synchronised itself, is a warning. When
+            none is left, one major alert says that the clock is no longer checked.
+          </li>
+          <li>
+            A clock that is too far from the servers, three times in a row, is a major alert. When most of the servers agree
+            with this computer, it is the one that does not that is reported.
+          </li>
+          <li>Each alert ends by itself, and goes where your <a href="snmp-alerting.html#routes">rules</a> send it.</li>
+          <li>The clock is never changed: only your system does that.</li>
+        </ul>
+        <p>
+          In a team it is the server's clock that is checked, the one that dates the events. A server that asks for a key or NTS
+          is not checked this way: use the <a href="#time">time server analysis</a>.
+        </p>
+      </div>
     </section>
 
     <section id="tls" data-for="network/tls" data-toc="TLS and certificates" data-find="ssl https certificate expired expiry cipher chain starttls sslscan testssl openssl s_client">

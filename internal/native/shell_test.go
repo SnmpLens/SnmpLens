@@ -25,6 +25,7 @@ import (
 	"SnmpLens/pkg/events"
 	"SnmpLens/pkg/preset"
 	"SnmpLens/pkg/storage"
+	"SnmpLens/pkg/timewatch"
 )
 
 // The panel docks on a wide window, folds to a rail on a medium one and
@@ -99,7 +100,10 @@ type fakeHead struct {
 
 func (f fakeHead) Settings() app.WindowSettings { return f.settings }
 func (f fakeHead) TrapListenerRunning() bool    { return f.listening }
-func (f fakeHead) MonitorRunning() []string     { return f.running }
+func (f fakeHead) TimeWatch() (timewatch.State, error) {
+	return timewatch.State{Config: timewatch.Config{Servers: []string{"10.0.0.123"}}}, nil
+}
+func (f fakeHead) MonitorRunning() []string { return f.running }
 func (f fakeHead) EventsCounts() (events.Counts, error) {
 	return events.Counts{Unacked: f.unacked}, nil
 }
@@ -304,7 +308,7 @@ func newShell(t *testing.T, width int) *shell {
 	s := &shell{t: t, size: image.Pt(width, 700), version: make(chan string, 4)}
 	s.app = &fakeApp{version: s.version, general: app.GeneralSettings{
 		Port: 161, TrapPort: 162, Timeout: 5, Retries: 1, WalkRepetitions: 50, RetentionDays: 30,
-		TrapNotifications: true, AutoCheckUpdates: true, Theme: "system",
+		TimeWatch: app.TimeWatch{Every: 5, Most: 5}, TrapNotifications: true, AutoCheckUpdates: true, Theme: "system",
 	}, book: &app.TargetBook{
 		List:   []app.Target{{Address: "127.0.0.1", Enabled: true}},
 		Groups: []app.TargetGroup{{ID: "default", Name: "Default"}},

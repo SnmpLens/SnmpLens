@@ -18,8 +18,14 @@ import (
 	"SnmpLens/pkg/layers"
 )
 
-// clocksView is the devices to read, how far each is, and what time they say it is.
+// clocksView is the clock that dates the events, when it is watched, over those of the
+// devices.
 func (u *ui) clocksView(gtx C) D {
+	return layout.Flex{Axis: layout.Vertical}.Layout(gtx, layout.Rigid(u.timeWatchView), layout.Flexed(1, u.clocksOfDevices))
+}
+
+// clocksOfDevices is the devices to read, how far each is, and what time they say it is.
+func (u *ui) clocksOfDevices(gtx C) D {
 	p := &u.network.clocks
 	th, tr := u.th, u.tr
 	if len(p.targets) == 0 {

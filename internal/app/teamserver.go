@@ -23,6 +23,7 @@ import (
 	"SnmpLens/pkg/service"
 	"SnmpLens/pkg/snmp"
 	"SnmpLens/pkg/storage"
+	"SnmpLens/pkg/timewatch"
 )
 
 // The server several people share (design/server.md): this same application with no
@@ -132,6 +133,7 @@ func (l *Lifecycle) Serve(say func(event string, data ...any)) (*TeamServer, err
 	if err != nil {
 		logs.Warnf("server: the SNMPv3 users notifications are heard from could not be given: %v", err)
 	}
+	a.followTime(true)
 	t.working.Go(t.cleanUp)
 	t.working.Go(t.keep)
 	return t, nil
@@ -165,6 +167,7 @@ func (t *TeamServer) keep() {
 			return
 		case <-t.relisted:
 			t.stopUnlisted()
+			t.a.followTime(false)
 		case <-often.C:
 			t.keepRounds()
 		}
@@ -270,6 +273,8 @@ func (t *TeamServer) Hears(p team.Person, event string, data []any) ([]any, bool
 		return nil, s.hasAll(t.targetsOf(d.SessionID))
 	case events.Event:
 		return nil, s.concerns(d.Category, d.Source)
+	case timewatch.State:
+		return nil, true // the settings everybody has name the servers
 	case map[string]any:
 		if event == eventNewTrap {
 			source, _ := d["source"].(string)

@@ -16,6 +16,7 @@ import (
 	"SnmpLens/pkg/notify"
 	"SnmpLens/pkg/snmp"
 	"SnmpLens/pkg/storage"
+	"SnmpLens/pkg/timewatch"
 )
 
 //go:generate go run ./gen
@@ -121,6 +122,10 @@ type Host interface {
 	Journal(e events.Event)
 	// RecordSystemEvent journals a system event: a MIB that did not load.
 	RecordSystemEvent(kind, severity, summary string)
+	// SetTimeWatch has time servers asked the time regularly, by the computer that
+	// supervises, whose clock dates the events. TimeWatch is how that stands.
+	SetTimeWatch(watch timewatch.Config) error
+	TimeWatch() (timewatch.State, error)
 	// TrapListenerRunning reports whether the trap listener is listening.
 	TrapListenerRunning() bool
 	// NotifyProgramRules, NotifySaveProgram, NotifyRestoreProgram and

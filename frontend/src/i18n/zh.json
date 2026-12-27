@@ -1033,11 +1033,24 @@
       "system.mib_load_failed": "MIB {file} 加载失败",
       "system.update_available": "版本 {version} 可用",
       "system.retention_ran": "保留策略删除了 {count} 个事件",
+      "system.time_lost": "时间服务器 {server} 没有响应",
+      "system.time_back": "时间服务器 {server} 恢复提供时间",
+      "system.clock_off": "{computer} 的时钟比 {server} 慢 {apart}",
+      "system.clock_set": "与 {server} 相比，{computer} 的时钟恢复准确",
       "operation.failed": "{target} 上的 {operation} 失败",
       "system.info": "服务通知"
     },
     "sinkDeadLetters": "{count} 次投递到 {sink} 在 {attempts} 次尝试后已放弃",
-    "sinkNotForwarded": "有一条通知未能转发到 {sink}：{error}"
+    "sinkNotForwarded": "有一条通知未能转发到 {sink}：{error}",
+    "timeUnset": "时间服务器 {server} 表示自身未同步",
+    "timeUnknown": "无法查询时间服务器 {server}：其名称没有对应的地址",
+    "timeKiss": "时间服务器 {server} 拒绝提供时间",
+    "timeAstray": "时间服务器 {server} 给出的时间与其他服务器不同：与 {computer} 相差 {apart}",
+    "timeNone": "已没有时间服务器提供时间（{servers}）：未检查 {computer} 的时钟",
+    "timeAgain": "{computer} 的时钟恢复检查：{server} 已提供时间",
+    "clockAhead": "{computer} 的时钟比 {server} 快 {apart}",
+    "timeUnwatched": "不再与 {server} 核对时间",
+    "timeUnwatchedAll": "不再检查 {computer} 的时钟"
   },
   "notify": {
     "sinksTitle": "目的地",
@@ -2527,7 +2540,13 @@
       "referencesHint": "您的网络所参考的服务器，以逗号分隔。“网络”标签页中的工具会提供它们，“时钟”可以将设备与时间服务器进行比较，不在其中的 DHCP 服务器会被标为陌生服务器。",
       "timeServers": "时间服务器",
       "dnsServers": "DNS 服务器",
-      "dhcpServers": "DHCP 服务器"
+      "dhcpServers": "DHCP 服务器",
+      "timeWatch": "定期与它们核对时间",
+      "timeEvery": "间隔：",
+      "timeMost": "偏差超过以下值时告警：",
+      "timeWatchHint": "检查的是本机的时钟。服务器不再提供时间，或时钟出现偏差，都会成为事件，由通知规则发送到您指定的位置。时钟绝不会被更改。",
+      "timeWatchHintServer": "检查的是服务器的时钟，事件的时间以它为准。时间服务器不再提供时间，或时钟出现偏差，都会成为事件，由通知规则发送到您指定的位置。时钟绝不会被更改。",
+      "timeWatchNone": "请在上方至少填写一个时间服务器。"
     },
     "report": "报告新界面的问题",
     "welcome": {
@@ -3945,7 +3964,7 @@
       "read": "读取时钟",
       "reading": "正在读取 {devices, plural, other {# 台设备}}…",
       "empty": "每台设备报告的时间、与本机的时间差，以及它同步的服务器。",
-      "emptyHint": "仅在您请求时读取，不保存；不向设备写入任何内容，也不查询时间服务器。",
+      "emptyHint": "仅在您请求时读取，不保存；不向设备写入任何内容。",
       "offs": "有偏差（{count}）",
       "adrifts": "未同步（{count}）",
       "silents": "无时间（{count}）",
@@ -3985,7 +4004,25 @@
       "referenceSilent": "它没有给出可信的时间",
       "referenceFailed": "设备没有与 {server} 比较，而是与发出询问的计算机的时钟比较：{error}",
       "referenceBehind": "与 {server}（层级 {stratum}）比较。发出询问的计算机慢 {time}。",
-      "referenceAhead": "与 {server}（层级 {stratum}）比较。发出询问的计算机快 {time}。"
+      "referenceAhead": "与 {server}（层级 {stratum}）比较。发出询问的计算机快 {time}。",
+      "watchHere": "本机时钟：",
+      "watchServer": "服务器时钟：",
+      "watchRight": "准确，与 {server} 相差 {time}",
+      "watchBehind": "比 {server} 慢 {time}",
+      "watchAhead": "比 {server} 快 {time}",
+      "watchNone": "未检查，没有服务器提供时间",
+      "watchSoon": "即将检查",
+      "watchStale": "自 {time} 起未检查",
+      "watchedAt": "检查于 {time}，每 {every} 一次",
+      "watchOff": "未定期核对其时间。",
+      "watchSet": "监视…",
+      "watchSettings": "监视设置",
+      "serverSilent": "没有响应",
+      "serverSince": "自 {time} 起没有响应",
+      "serverUnset": "自身未同步",
+      "serverUnknown": "名称没有对应的地址",
+      "serverKiss": "拒绝提供时间",
+      "serverAstray": "与其他服务器时间不同：{offset}"
     },
     "tool": {
       "asking": "正在询问…",
@@ -5859,7 +5896,8 @@
         "profiles": "{count, plural, =0 {没有凭据配置} other {# 个凭据配置}}",
         "none": "未指定",
         "kept": "保存在 {path}",
-        "newer": "{version} 可用"
+        "newer": "{version} 可用",
+        "timeWatched": "每 {every} 检查一次时间服务器"
       }
     },
     "update": {

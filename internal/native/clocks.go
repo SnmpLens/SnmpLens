@@ -41,8 +41,10 @@ type clocksPage struct {
 	open  string
 	at    string
 	close widget.Clickable
-	pane  widget.List
-	side  edged
+	// watchSet leads to where the time servers are set to be watched.
+	watchSet widget.Clickable
+	pane     widget.List
+	side     edged
 	// asks lead from the servers of the clock open to the analysis of each.
 	asks []widget.Clickable
 }
@@ -119,6 +121,10 @@ func (u *ui) clocksUpdate(gtx C, book *app.TargetBook) {
 	p := &u.network.clocks
 	p.prepare()
 	p.update(gtx, u, book, u.readClock, clockRows)
+	if p.watchSet.Clicked(gtx) {
+		u.openSection("general")
+		u.settings.toReferences = true
+	}
 	p.kinds.Update(gtx)
 	p.most.Update(gtx, len(clockLimits))
 	u.referenceUpdate(gtx)

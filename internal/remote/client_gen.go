@@ -8,6 +8,7 @@ import (
 	"SnmpLens/pkg/notify"
 	"SnmpLens/pkg/snmp"
 	"SnmpLens/pkg/storage"
+	"SnmpLens/pkg/timewatch"
 )
 
 func (c *Client) MonitorCreateSession(oid string, targets []string, intervalMs int, snmpVersion string, thresholds map[string]*storage.Thresholds, name string, conn engine.MonitorConnection) (string, error) {
@@ -331,6 +332,17 @@ func (c *Client) Journal(e events.Event) {
 
 func (c *Client) RecordSystemEvent(kind string, severity string, summary string) {
 	c.logLost("RecordSystemEvent", c.call("RecordSystemEvent", []any{kind, severity, summary}))
+}
+
+func (c *Client) SetTimeWatch(watch timewatch.Config) error {
+	err := c.call("SetTimeWatch", []any{watch})
+	return err
+}
+
+func (c *Client) TimeWatch() (timewatch.State, error) {
+	var r0 timewatch.State
+	err := c.call("TimeWatch", []any{}, &r0)
+	return r0, err
 }
 
 func (c *Client) TrapListenerRunning() bool {

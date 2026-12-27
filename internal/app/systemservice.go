@@ -228,6 +228,9 @@ func (a *App) openLocal() {
 	a.svc.eng, a.svc.failed, a.svc.idle, a.svc.local = eng, failed, idle, local
 	a.svc.mu.Unlock()
 	a.link.Set(eng)
+	if !a.serves {
+		a.followTime(true) // a server's settings are not read yet
+	}
 	a.refreshTrayStatus()
 }
 
@@ -254,6 +257,7 @@ func (a *App) useService(c *remote.Client) {
 	a.svc.reason, a.svc.detail = "", ""
 	a.svc.mu.Unlock()
 	a.link.Set(c)
+	a.followTime(true)
 	a.refreshTrayStatus()
 }
 
@@ -431,6 +435,14 @@ func (a *App) drivingService() bool {
 	a.svc.mu.Lock()
 	defer a.svc.mu.Unlock()
 	return a.svc.client != nil
+}
+
+// beside reports whether another supervision runs, which this window may not drive, and
+// its own does nothing.
+func (a *App) beside() bool {
+	a.svc.mu.Lock()
+	defer a.svc.mu.Unlock()
+	return a.svc.idle && a.svc.eng != nil
 }
 
 // setBusy marks the window as changing the service itself.

@@ -20,6 +20,7 @@ import (
 	"SnmpLens/pkg/secrets"
 	"SnmpLens/pkg/service"
 	"SnmpLens/pkg/snmp"
+	"SnmpLens/pkg/timewatch"
 	"SnmpLens/pkg/tray"
 	"SnmpLens/pkg/updater"
 )
@@ -59,6 +60,10 @@ type App struct {
 	// whole from the renderer, and the two windows are never open at once
 	// (Lifecycle.Claim).
 	settingsMu sync.Mutex
+	// timeTold is what the supervision was last told to watch of the time, under timeMu
+	// (timewatch.go).
+	timeMu   sync.Mutex
+	timeTold timewatch.Config
 	// forms has what the forms of a window change made one save after another (forms.go).
 	forms      sync.Mutex
 	mibService *mib.Service

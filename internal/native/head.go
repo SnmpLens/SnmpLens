@@ -8,6 +8,7 @@ import (
 
 	"SnmpLens/internal/app"
 	"SnmpLens/pkg/events"
+	"SnmpLens/pkg/timewatch"
 )
 
 // head is what the header says, as the webview's top bar says it: how many
@@ -29,6 +30,8 @@ type head struct {
 	notify deskPrefs
 	// refs are the servers the settings refer to.
 	refs app.References
+	// time is what the supervision watches of the time (timewatch.go).
+	time timewatch.State
 	// traps is how many notifications arrived since the window opened: the
 	// Traps tab's badge. The webview counts the list its Traps tab keeps,
 	// which this window does not draw yet.
@@ -40,6 +43,7 @@ type head struct {
 type headSource interface {
 	Settings() app.WindowSettings
 	TrapListenerRunning() bool
+	TimeWatch() (timewatch.State, error)
 	MonitorRunning() []string
 	EventsCounts() (events.Counts, error)
 	ListSimulatedDevices() []app.SimulatedDevice
@@ -58,6 +62,8 @@ func readHead(src headSource) head {
 		notify:    deskPrefs{traps: s.TrapNotifications, events: s.MonitorNotifications, sound: s.AlertSound},
 		refs:      s.References,
 	}
+	// One of an earlier version, which cannot say, watches nothing.
+	h.time, _ = src.TimeWatch()
 	if c, err := src.EventsCounts(); err == nil {
 		h.unacked = c.Unacked
 	}

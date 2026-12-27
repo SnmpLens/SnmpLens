@@ -155,6 +155,9 @@ var docsHereKinds = map[string]func(u *ui, h *docsHere, f head) []docsFact{
 			}
 			out = append(out, docsFact{ifGood(strings.TrimSpace(r[1]) != ""), strings.TrimSuffix(r[0], ":") + ": " + said, "settings/general"})
 		}
+		if f.time.On() {
+			out = append(out, docsFact{kit.StateGood, u.tr.T("native.docs.here.timeWatched", "every", roundText(f.time.Every)), "network/clocks"})
+		}
 		return out
 	},
 	"files": func(u *ui, h *docsHere, f head) []docsFact {

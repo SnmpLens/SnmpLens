@@ -1033,11 +1033,24 @@
       "system.mib_load_failed": "MIB {file} failed to load",
       "system.update_available": "Version {version} is available",
       "system.retention_ran": "Retention removed {count} events",
+      "system.time_lost": "Time server {server} does not answer",
+      "system.time_back": "Time server {server} gives the time again",
+      "system.clock_off": "The clock of {computer} is {apart} behind {server}",
+      "system.clock_set": "The clock of {computer} is right again, compared with {server}",
       "operation.failed": "{operation} on {target} failed",
       "system.info": "Service notice"
     },
     "sinkDeadLetters": "{count} deliveries to {sink} given up after {attempts} attempts",
-    "sinkNotForwarded": "A notification was not forwarded to {sink}: {error}"
+    "sinkNotForwarded": "A notification was not forwarded to {sink}: {error}",
+    "timeUnset": "Time server {server} says that it is not synchronised itself",
+    "timeUnknown": "Time server {server} cannot be asked: its name has no address",
+    "timeKiss": "Time server {server} refuses to give the time",
+    "timeAstray": "Time server {server} gives another time than the others: it is {apart} from {computer}",
+    "timeNone": "No time server gives the time any more ({servers}): the clock of {computer} is not checked",
+    "timeAgain": "The clock of {computer} is checked again: {server} gives the time",
+    "clockAhead": "The clock of {computer} is {apart} ahead of {server}",
+    "timeUnwatched": "The time is no longer checked with {server}",
+    "timeUnwatchedAll": "The clock of {computer} is no longer checked"
   },
   "notify": {
     "sinksTitle": "Destinations",
@@ -2527,7 +2540,13 @@
       "referencesHint": "The servers your network refers to, separated by commas. The tools of the Network tab offer them, Clocks can compare the devices with those of the time, and a DHCP server that is not one of these is said to be a stranger.",
       "timeServers": "Time servers",
       "dnsServers": "DNS servers",
-      "dhcpServers": "DHCP servers"
+      "dhcpServers": "DHCP servers",
+      "timeWatch": "Check the time with them regularly",
+      "timeEvery": "Every:",
+      "timeMost": "Alert past a difference of:",
+      "timeWatchHint": "The clock checked is the one of this computer. A server that stops giving the time and a clock that is off are events, which the notification rules send where you want. The clock is never changed.",
+      "timeWatchHintServer": "The clock checked is the server’s, which dates the events. A server that stops giving the time and a clock that is off are events, which the notification rules send where you want. The clock is never changed.",
+      "timeWatchNone": "Name at least one time server above."
     },
     "report": "Report a problem with the new interface",
     "welcome": {
@@ -3945,7 +3964,7 @@
       "read": "Read the clocks",
       "reading": "Reading {devices, plural, one {# device} other {# devices}}…",
       "empty": "What time each device says it is, how far that is from this computer, and which server it has it from.",
-      "emptyHint": "Read when you ask and kept nowhere; nothing is written to the device, and no time server is asked.",
+      "emptyHint": "Read when you ask and kept nowhere; nothing is written to the device.",
       "offs": "Off ({count})",
       "adrifts": "Not synchronised ({count})",
       "silents": "No time ({count})",
@@ -3985,7 +4004,25 @@
       "referenceSilent": "it gave no time that can be relied on",
       "referenceFailed": "The devices are not compared with {server}, but with the clock of the computer that asks: {error}",
       "referenceBehind": "Compared with {server}, at stratum {stratum}. The computer that asks is {time} behind it.",
-      "referenceAhead": "Compared with {server}, at stratum {stratum}. The computer that asks is {time} ahead of it."
+      "referenceAhead": "Compared with {server}, at stratum {stratum}. The computer that asks is {time} ahead of it.",
+      "watchHere": "This computer’s clock:",
+      "watchServer": "The server’s clock:",
+      "watchRight": "right, {time} from {server}",
+      "watchBehind": "{time} behind {server}",
+      "watchAhead": "{time} ahead of {server}",
+      "watchNone": "not checked, no server gives the time",
+      "watchSoon": "about to be checked",
+      "watchStale": "not checked since {time}",
+      "watchedAt": "Checked at {time}, every {every}",
+      "watchOff": "Its time is not checked regularly.",
+      "watchSet": "Watch it…",
+      "watchSettings": "Watch settings",
+      "serverSilent": "does not answer",
+      "serverSince": "does not answer since {time}",
+      "serverUnset": "not synchronised itself",
+      "serverUnknown": "its name has no address",
+      "serverKiss": "refuses to give the time",
+      "serverAstray": "another time than the others: {offset}"
     },
     "tool": {
       "asking": "Asking…",
@@ -5859,7 +5896,8 @@
         "profiles": "{count, plural, =0 {No credential profile} one {# credential profile} other {# credential profiles}}",
         "none": "none given",
         "kept": "Kept in {path}",
-        "newer": "{version} is available"
+        "newer": "{version} is available",
+        "timeWatched": "Time servers checked every {every}"
       }
     },
     "update": {

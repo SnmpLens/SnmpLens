@@ -8,6 +8,7 @@ import (
 	"SnmpLens/pkg/notify"
 	"SnmpLens/pkg/snmp"
 	"SnmpLens/pkg/storage"
+	"SnmpLens/pkg/timewatch"
 )
 
 func (s *Switch) MonitorCreateSession(oid string, targets []string, intervalMs int, snmpVersion string, thresholds map[string]*storage.Thresholds, name string, conn engine.MonitorConnection) (string, error) {
@@ -244,6 +245,14 @@ func (s *Switch) Journal(e events.Event) {
 
 func (s *Switch) RecordSystemEvent(kind string, severity string, summary string) {
 	s.Current().RecordSystemEvent(kind, severity, summary)
+}
+
+func (s *Switch) SetTimeWatch(watch timewatch.Config) error {
+	return s.Current().SetTimeWatch(watch)
+}
+
+func (s *Switch) TimeWatch() (timewatch.State, error) {
+	return s.Current().TimeWatch()
 }
 
 func (s *Switch) TrapListenerRunning() bool {

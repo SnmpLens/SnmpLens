@@ -424,6 +424,8 @@ func (m *model) onEvent(name string, data ...interface{}) {
 		}
 		m.mu.Unlock()
 		m.invalidate()
+	case "monitor:time":
+		m.refreshHead()
 	case "monitor:state":
 		m.reloadSoon(false)
 		m.refreshHead()

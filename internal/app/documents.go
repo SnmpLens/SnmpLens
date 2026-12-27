@@ -80,6 +80,7 @@ func (a *App) documentKept(key string, err error) {
 	}
 	if key == "settings" {
 		a.dropGrants()
+		aside(func() { a.followTime(false) }) // it may be another process that is told
 	}
 }
 

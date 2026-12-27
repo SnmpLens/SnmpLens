@@ -621,7 +621,7 @@ func (u *ui) eventTitle(e events.Event) string {
 		params := make(map[string]any, len(e.Params))
 		for k, v := range e.Params {
 			if s, ok := v.(string); ok {
-				v = u.anon.text(s)
+				v = u.anon.param(k, s)
 			}
 			params[k] = v
 		}

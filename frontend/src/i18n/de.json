@@ -1033,11 +1033,24 @@
       "system.mib_load_failed": "MIB {file} konnte nicht geladen werden",
       "system.update_available": "Version {version} ist verfügbar",
       "system.retention_ran": "Aufbewahrung: {count} Ereignisse entfernt",
+      "system.time_lost": "Der Zeitserver {server} antwortet nicht",
+      "system.time_back": "Der Zeitserver {server} liefert wieder die Zeit",
+      "system.clock_off": "Die Uhr von {computer} geht gegenüber {server} um {apart} nach",
+      "system.clock_set": "Die Uhr von {computer} geht wieder richtig, verglichen mit {server}",
       "operation.failed": "{operation} auf {target} fehlgeschlagen",
       "system.info": "Diensthinweis"
     },
     "sinkDeadLetters": "{count} Zustellungen an {sink} nach {attempts} Versuchen aufgegeben",
-    "sinkNotForwarded": "Eine Benachrichtigung wurde nicht an {sink} weitergeleitet: {error}"
+    "sinkNotForwarded": "Eine Benachrichtigung wurde nicht an {sink} weitergeleitet: {error}",
+    "timeUnset": "Der Zeitserver {server} meldet, dass er selbst nicht synchronisiert ist",
+    "timeUnknown": "Der Zeitserver {server} kann nicht gefragt werden: Sein Name hat keine Adresse",
+    "timeKiss": "Der Zeitserver {server} verweigert die Zeit",
+    "timeAstray": "Der Zeitserver {server} gibt eine andere Zeit als die übrigen an: {apart} Abstand zu {computer}",
+    "timeNone": "Kein Zeitserver liefert mehr die Zeit ({servers}): Die Uhr von {computer} wird nicht geprüft",
+    "timeAgain": "Die Uhr von {computer} wird wieder geprüft: {server} liefert die Zeit",
+    "clockAhead": "Die Uhr von {computer} geht gegenüber {server} um {apart} vor",
+    "timeUnwatched": "Die Zeit wird nicht mehr mit {server} verglichen",
+    "timeUnwatchedAll": "Die Uhr von {computer} wird nicht mehr geprüft"
   },
   "notify": {
     "sinksTitle": "Ziele",
@@ -2527,7 +2540,13 @@
       "referencesHint": "Die Server, auf die sich Ihr Netzwerk bezieht, durch Kommas getrennt. Die Werkzeuge im Tab Netzwerk bieten sie an, Uhren kann die Geräte mit den Zeitservern vergleichen, und ein DHCP-Server, der nicht dazugehört, wird als fremd gemeldet.",
       "timeServers": "Zeitserver",
       "dnsServers": "DNS-Server",
-      "dhcpServers": "DHCP-Server"
+      "dhcpServers": "DHCP-Server",
+      "timeWatch": "Die Zeit regelmäßig mit ihnen vergleichen",
+      "timeEvery": "Alle:",
+      "timeMost": "Warnen ab einer Abweichung von:",
+      "timeWatchHint": "Geprüft wird die Uhr dieses Computers. Ein Server, der keine Zeit mehr liefert, und eine falsch gehende Uhr sind Ereignisse, die die Benachrichtigungsregeln dorthin senden, wo Sie sie haben möchten. Die Uhr wird nie verstellt.",
+      "timeWatchHintServer": "Geprüft wird die Uhr des Servers, der die Ereignisse datiert. Ein Zeitserver, der keine Zeit mehr liefert, und eine falsch gehende Uhr sind Ereignisse, die die Benachrichtigungsregeln dorthin senden, wo Sie sie haben möchten. Die Uhr wird nie verstellt.",
+      "timeWatchNone": "Geben Sie oben mindestens einen Zeitserver an."
     },
     "report": "Ein Problem mit der neuen Oberfläche melden",
     "welcome": {
@@ -3945,7 +3964,7 @@
       "read": "Uhren lesen",
       "reading": "{devices, plural, one {# Gerät wird} other {# Geräte werden}} gelesen…",
       "empty": "Welche Uhrzeit jedes Gerät angibt, wie weit sie von diesem Computer abweicht und von welchem Server es sie hat.",
-      "emptyHint": "Auf Anforderung gelesen und nirgends gespeichert; auf das Gerät wird nichts geschrieben, und kein Zeitserver wird gefragt.",
+      "emptyHint": "Auf Anforderung gelesen und nirgends gespeichert; auf das Gerät wird nichts geschrieben.",
       "offs": "Abweichend ({count})",
       "adrifts": "Nicht synchronisiert ({count})",
       "silents": "Ohne Uhrzeit ({count})",
@@ -3985,7 +4004,25 @@
       "referenceSilent": "er hat keine verlässliche Zeit geliefert",
       "referenceFailed": "Die Geräte werden nicht mit {server} verglichen, sondern mit der Uhr des fragenden Computers: {error}",
       "referenceBehind": "Verglichen mit {server}, Stratum {stratum}. Der fragende Computer geht {time} nach.",
-      "referenceAhead": "Verglichen mit {server}, Stratum {stratum}. Der fragende Computer geht {time} vor."
+      "referenceAhead": "Verglichen mit {server}, Stratum {stratum}. Der fragende Computer geht {time} vor.",
+      "watchHere": "Die Uhr dieses Computers:",
+      "watchServer": "Die Uhr des Servers:",
+      "watchRight": "geht richtig, {time} Abstand zu {server}",
+      "watchBehind": "geht {time} nach gegenüber {server}",
+      "watchAhead": "geht {time} vor gegenüber {server}",
+      "watchNone": "nicht geprüft, kein Server liefert die Zeit",
+      "watchSoon": "wird gleich geprüft",
+      "watchStale": "seit {time} nicht geprüft",
+      "watchedAt": "Geprüft um {time}, alle {every}",
+      "watchOff": "Ihre Zeit wird nicht regelmäßig geprüft.",
+      "watchSet": "Überwachen…",
+      "watchSettings": "Einstellungen der Überwachung",
+      "serverSilent": "antwortet nicht",
+      "serverSince": "antwortet nicht seit {time}",
+      "serverUnset": "selbst nicht synchronisiert",
+      "serverUnknown": "sein Name hat keine Adresse",
+      "serverKiss": "verweigert die Zeit",
+      "serverAstray": "andere Zeit als die übrigen: {offset}"
     },
     "tool": {
       "asking": "Wird abgefragt…",
@@ -5859,7 +5896,8 @@
         "profiles": "{count, plural, =0 {Kein Zugangsdatenprofil} one {# Zugangsdatenprofil} other {# Zugangsdatenprofile}}",
         "none": "keine angegeben",
         "kept": "Gespeichert in {path}",
-        "newer": "{version} ist verfügbar"
+        "newer": "{version} ist verfügbar",
+        "timeWatched": "Zeitserver alle {every} geprüft"
       }
     },
     "update": {

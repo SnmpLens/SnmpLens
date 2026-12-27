@@ -159,6 +159,8 @@ func TestComingToAServerOfAnotherVersion(t *testing.T) {
 	s.settle("the versions", func() bool { return f.version != nil })
 	s.frame()
 	s.wants("The versions do not go together", "too old for it")
+	// There is nothing to press until it is known whether there is an update.
+	s.settle("whether there is an update", func() bool { return !s.u.upd.looking })
 	s.push(&f.get)
 	if want := []string{releasePage("v1.18.0")}; !slices.Equal(*urls, want) {
 		t.Errorf("opened %q", *urls)

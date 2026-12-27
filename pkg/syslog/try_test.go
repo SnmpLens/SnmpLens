@@ -16,6 +16,7 @@ import (
 	"SnmpLens/pkg/finding"
 	. "SnmpLens/pkg/syslog"
 	"SnmpLens/pkg/syslog/syslogtest"
+	"SnmpLens/pkg/testport"
 )
 
 func codes(list []finding.Finding) string {
@@ -119,12 +120,7 @@ func TestTheCertificateOfACollectorIsLookedAt(t *testing.T) {
 }
 
 func TestWhyNothingArrivesIsSaid(t *testing.T) {
-	free, err := net.ListenPacket("udp", "127.0.0.1:0")
-	if err != nil {
-		t.Fatal(err)
-	}
-	closed := free.LocalAddr().String()
-	free.Close()
+	closed := testport.Closed(t, "udp")
 	plain := serves(t, func(c net.Conn) {
 		_, _ = c.Write([]byte("220 this is mail\r\n"))
 		_, _ = io.Copy(io.Discard, c) // Windows drops what it had not read of one that was ended on it

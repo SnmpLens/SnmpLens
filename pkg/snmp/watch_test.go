@@ -14,7 +14,7 @@ import (
 )
 
 func requestTo(targets ...string) SnmpRequest {
-	return SnmpRequest{Targets: targets, OID: "1.3.6.1.2.1", Community: "public", Version: "v2c", Timeout: 1}
+	return SnmpRequest{Targets: targets, OID: "1.3.6.1.2.1", Community: "public", Version: "v2c", Timeout: 30}
 }
 
 // What is waited for ends when it is stopped, and not when it would have been

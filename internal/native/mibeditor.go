@@ -509,6 +509,9 @@ func (u *ui) editorAnalyseNow() {
 		return
 	}
 	asked, name := e.buffer, e.openName()
+	// One that was to come would be of this very text, and its answer would close the card
+	// that was opened since.
+	e.analyseGen++
 	e.inFlight++
 	e.checking = true
 	src := u.app

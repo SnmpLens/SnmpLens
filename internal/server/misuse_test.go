@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"net"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -31,6 +30,7 @@ import (
 	"SnmpLens/pkg/simulator/simtest"
 	"SnmpLens/pkg/snmp"
 	"SnmpLens/pkg/storage"
+	"SnmpLens/pkg/testport"
 )
 
 // What somebody who has an account can ask that no window asks, each found by a review
@@ -96,12 +96,7 @@ func TestAServerStopsOnceADeviceOfAMapIsGone(t *testing.T) {
 // telling serves what an agent says of whom it answers to.
 func telling(t *testing.T, secret string) string {
 	t.Helper()
-	l, err := net.ListenPacket("udp", "127.0.0.1:0")
-	if err != nil {
-		t.Fatal(err)
-	}
-	at := l.LocalAddr().String()
-	l.Close()
+	at := testport.Closed(t, "udp")
 	text := func(oid, v string) simulator.Object {
 		return simulator.Object{OID: oid, Type: gosnmp.OctetString, Value: simulator.Const([]byte(v))}
 	}

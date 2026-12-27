@@ -11,6 +11,7 @@ import (
 
 	"SnmpLens/pkg/events"
 	"SnmpLens/pkg/snmp"
+	"SnmpLens/pkg/testport"
 
 	"github.com/gosnmp/gosnmp"
 )
@@ -417,12 +418,7 @@ func TestSnmpLensHearsTheSimulator(t *testing.T) {
 		return nil
 	}))
 	client.SetTrapEngineID(engineID)
-	c, err := net.ListenPacket("udp", ":0")
-	if err != nil {
-		t.Skipf("no UDP socket: %v", err)
-	}
-	port := c.LocalAddr().(*net.UDPAddr).Port
-	c.Close()
+	port := testport.Free(t, "udp", "")
 	info, err := client.StartTrapListener(port, []snmp.V3Params{{User: notifyUser.Name, SecLevel: notifyUser.SecLevel,
 		AuthProto: notifyUser.AuthProto, AuthPass: notifyUser.AuthPass, PrivProto: notifyUser.PrivProto, PrivPass: notifyUser.PrivPass}})
 	if err != nil {

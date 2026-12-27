@@ -11,6 +11,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"SnmpLens/pkg/testport"
 )
 
 func TestMain(m *testing.M) {
@@ -110,12 +112,7 @@ func TestAServerThatIsWrong(t *testing.T) {
 		}
 	}
 	// Nothing listens there.
-	conn, err := net.ListenPacket("udp", "127.0.0.1:0")
-	if err != nil {
-		t.Fatal(err)
-	}
-	at := netip.MustParseAddrPort(conn.LocalAddr().String())
-	conn.Close()
+	at := netip.MustParseAddrPort(testport.Closed(t, "udp"))
 	if got := codes(analyse(t, at, Request{Readings: 1}), Warn); !slices.Equal(got, []string{Refused}) {
 		t.Errorf("%v", got)
 	}

@@ -557,7 +557,7 @@ func TestAddingWhatWasDetected(t *testing.T) {
 	}
 	p.place.eds[placeSite].SetText("Lyon")
 	s.push(&p.ok)
-	s.settle("the binding", func() bool { return len(s.app.bound) == 1 && !d.binding })
+	s.settle("the binding", func() bool { return !d.binding && len(s.app.bound) == 1 })
 	b := s.app.book
 	if len(b.List) != 6 || s.target("10.0.0.7").Label != "edge" || s.target("10.0.0.8").Label != "web" || s.target("10.0.0.9").Label != "" {
 		t.Fatalf("list %+v", b.List)
@@ -603,7 +603,7 @@ func TestAddingWithIdentifiersOfOnesOwnChoice(t *testing.T) {
 	}
 	p.board, p.picked = "linux.json", true
 	s.push(&p.ok)
-	s.settle("the binding", func() bool { return len(s.app.bound) == 1 && !d.binding })
+	s.settle("the binding", func() bool { return !d.binding && len(s.app.bound) == 1 })
 	if s.app.book.Profile("10.0.0.7") != "p-ops1" || s.u.checks["10.0.0.7"] != nil {
 		t.Errorf("profile %q, check %v", s.app.book.Profile("10.0.0.7"), s.u.checks["10.0.0.7"])
 	}

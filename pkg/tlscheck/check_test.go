@@ -24,6 +24,8 @@ import (
 	"golang.org/x/crypto/ocsp"
 
 	"SnmpLens/pkg/finding"
+	"SnmpLens/pkg/moment/momenttest"
+	"SnmpLens/pkg/testport"
 )
 
 var quiet = log.New(io.Discard, "", 0)
@@ -225,7 +227,16 @@ func TestWhatIsOldIsSaid(t *testing.T) {
 				o.curves = curves
 			}
 			port := listen(t, o.serve)
-			r := look(t, Request{Port: port, CA: a.pem(), Timeout: 500 * time.Millisecond})
+			// One that is silent to refuse is waited for at each question.
+			first := maxTimeout
+			if o.how == "silence" {
+				first = 500 * time.Millisecond
+			}
+			var r Report
+			momenttest.Patiently(first, func(wait time.Duration) bool {
+				r = look(t, Request{Port: port, CA: a.pem(), Timeout: wait})
+				return accepted(r) == c.takes
+			})
 			if got := accepted(r); got != c.takes {
 				t.Errorf("accepted %q, wanted %q", got, c.takes)
 			}
@@ -327,12 +338,7 @@ func TestWhatIsNotThere(t *testing.T) {
 		}
 	}
 	gone := listen(t, func(net.Conn) {})
-	l, err := net.Listen("tcp", "127.0.0.1:0")
-	if err != nil {
-		t.Fatal(err)
-	}
-	closed := l.Addr().(*net.TCPAddr).Port
-	l.Close()
+	closed := testport.Free(t, "tcp", "127.0.0.1")
 	for name, c := range map[string]struct {
 		port     int
 		protocol string
@@ -347,7 +353,11 @@ func TestWhatIsNotThere(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
-			r := look(t, Request{Port: c.port, Protocol: c.protocol, Timeout: 300 * time.Millisecond})
+			most := maxTimeout
+			if c.want == "tls.mute" {
+				most = 300 * time.Millisecond
+			}
+			r := look(t, Request{Port: c.port, Protocol: c.protocol, Timeout: most})
 			if got := codes(r, finding.Good); !slices.Equal(got, []string{c.want}) {
 				t.Errorf("%v (%s)", got, r.Detail)
 			}
@@ -469,7 +479,7 @@ func TestWhatIsHungUpAtOnceIsAskedAgain(t *testing.T) {
 func TestAMailServerIsJudgedAsOne(t *testing.T) {
 	a := newAuthority(t)
 	o := &old{takes: map[uint16][]uint16{tls12: {gcm, 0x0034}}, cert: a.server(t, rsaKey(t)).Certificate, curves: []uint16{secp}, prime: 1024}
-	r := look(t, Request{Port: listen(t, talk(t, o.serve, "220 mail", "EHLO", "250-mail\n250 STARTTLS", "STARTTLS", "220 go")), Protocol: SMTP, CA: a.pem(), Timeout: 500 * time.Millisecond})
+	r := look(t, Request{Port: listen(t, talk(t, o.serve, "220 mail", "EHLO", "250-mail\n250 STARTTLS", "STARTTLS", "220 go")), Protocol: SMTP, CA: a.pem()})
 	if got := codes(r, finding.Note); slices.Contains(got, "tls.suite.anonymous") || !slices.Contains(got, "tls.anonymousMail") || slices.Contains(codes(r, finding.Good), "tls.clean") {
 		t.Errorf("found %v", got)
 	}

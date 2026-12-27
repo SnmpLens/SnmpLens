@@ -12,6 +12,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"SnmpLens/pkg/testport"
 )
 
 // tried is what a request comes to, with no more in it than it may say.
@@ -265,13 +267,7 @@ func TestSilenceAndWhoAnswers(t *testing.T) {
 		}
 	})
 	t.Run("nobody", func(t *testing.T) {
-		c, err := net.ListenPacket("udp", "127.0.0.1:0")
-		if err != nil {
-			t.Fatal(err)
-		}
-		port := c.LocalAddr().(*net.UDPAddr).Port
-		c.Close()
-		r := tried(t, Request{Server: "127.0.0.1", Port: port, Method: PAP, Secret: "s", User: "u", Timeout: 2 * time.Second})
+		r := tried(t, Request{Server: "127.0.0.1", Port: testport.Free(t, "udp", "127.0.0.1"), Method: PAP, Secret: "s", User: "u", Timeout: 2 * time.Second})
 		holds(t, r, Refused, "refused")
 	})
 	t.Run("not RADIUS", func(t *testing.T) {

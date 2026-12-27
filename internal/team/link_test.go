@@ -22,6 +22,7 @@ import (
 	"SnmpLens/internal/remote"
 	"SnmpLens/internal/team/distance"
 	"SnmpLens/pkg/openid"
+	"SnmpLens/pkg/testport"
 )
 
 // certificate is one a server makes for itself.
@@ -214,11 +215,6 @@ func TestWhyThereIsNoConnection(t *testing.T) {
 	ssh := listen(func(c net.Conn) { c.Write([]byte("SSH-2.0-OpenSSH_9.6\r\n")); time.Sleep(50 * time.Millisecond) })
 	mute := listen(func(net.Conn) { time.Sleep(2 * time.Second) })
 	full := listen(func(net.Conn) {})
-	closed, err := net.Listen("tcp", "127.0.0.1:0")
-	if err != nil {
-		t.Fatal(err)
-	}
-	closed.Close()
 	failing := func(err error) func(context.Context, string) (net.Conn, error) {
 		return func(context.Context, string) (net.Conn, error) {
 			return nil, &net.OpError{Op: "dial", Net: "tcp", Err: err}
@@ -233,14 +229,18 @@ func TestWhyThereIsNoConnection(t *testing.T) {
 		"another protocol":    {at: ssh, want: NotServer},
 		"one that is mute":    {at: mute, want: Silent},
 		"one that hangs up":   {at: full, want: Away},
-		"nothing listening":   {at: closed.Addr().String(), want: NotListening},
+		"nothing listening":   {at: testport.Closed(t, "tcp"), want: NotListening},
 		"a name nobody has":   {at: "nowhere:1", dial: failing(&net.DNSError{Err: "no such host", Name: "nowhere", IsNotFound: true}), want: NoName},
 		"no server for names": {at: "nowhere:1", dial: failing(&net.DNSError{Err: "server misbehaving", Name: "nowhere", IsTemporary: true}), want: Away},
 		"no way there":        {at: "10.0.0.1:1", dial: failing(errors.New("network is unreachable")), want: Away},
 	} {
 		t.Run(what, func(t *testing.T) {
 			t.Parallel()
-			ctx, cancel := context.WithTimeout(t.Context(), time.Second)
+			most := 30 * time.Second
+			if of.want == Silent {
+				most = time.Second
+			}
+			ctx, cancel := context.WithTimeout(t.Context(), most)
 			defer cancel()
 			_, _, err := Server{Address: of.at, Dial: of.dial, Trust: c.Certificate[0], User: "alice", Password: "her password"}.Come(ctx, "v1", nil, nil)
 			if !errors.Is(err, of.want) || blocks(err) {

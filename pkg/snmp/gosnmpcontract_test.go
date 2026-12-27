@@ -186,6 +186,7 @@ func rawV3(t *testing.T, d *simtest.Device, level gosnmp.SnmpV3MsgFlags, authPas
 func TestGosnmpHandsOverARefusalAsAnAnswer(t *testing.T) {
 	d := simtest.Start(t, simulator.Device{Versions: []string{"v3"}, Users: []simulator.User{opsUser}})
 	g := rawV3(t, d, gosnmp.AuthNoPriv, "authpass-1")
+	g.Timeout = 30 * time.Second // it answers
 
 	packet, err := g.Get([]string{oidSysDescr})
 	if err != nil || packet.Error != gosnmp.AuthorizationError {

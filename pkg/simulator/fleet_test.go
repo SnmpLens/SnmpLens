@@ -2,32 +2,22 @@ package simulator
 
 import (
 	"errors"
-	"net"
 	"testing"
 	"time"
 
 	"github.com/gosnmp/gosnmp"
+
+	"SnmpLens/pkg/testport"
 )
 
-// startOnFreePort starts d on 127.0.0.1 at a port nothing holds. A port found
-// free can be taken before the device binds it — `go test ./...` runs every
-// package at once — so a failed bind tries another rather than failing the test.
+// startOnFreePort starts d on 127.0.0.1 at a port nothing holds.
 func startOnFreePort(t *testing.T, f *Fleet, d Device) Device {
 	t.Helper()
 	d.Address = "127.0.0.1"
-	var err error
-	for attempt := 0; attempt < 5; attempt++ {
-		c, lerr := net.ListenPacket("udp", "127.0.0.1:0")
-		if lerr != nil {
-			t.Skipf("no UDP socket: %v", lerr)
-		}
-		d.Port = c.LocalAddr().(*net.UDPAddr).Port
-		c.Close()
-		if err = f.Start(d); err == nil {
-			return d
-		}
+	d.Port = testport.Free(t, "udp", d.Address)
+	if err := f.Start(d); err != nil {
+		t.Fatalf("could not start the device: %v", err)
 	}
-	t.Fatalf("could not start the device: %v", err)
 	return d
 }
 

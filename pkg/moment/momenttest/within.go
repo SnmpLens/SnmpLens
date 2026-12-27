@@ -30,3 +30,13 @@ func Within(t testing.TB, most time.Duration, what func()) {
 	}
 	t.Errorf("it takes %v, the shortest of five times; no more than %v was expected", shortest, most)
 }
+
+// Patiently does what with a wait of from, then of twice as much, until it says that it came
+// out as expected or has been given several seconds. It is for a question whose silences have
+// to be waited for, which one would have short, beside answers that come late on a machine
+// that stops for a moment. What it says is the caller's to look at: one that is wrong stays
+// so however long it waits.
+func Patiently(from time.Duration, what func(wait time.Duration) bool) {
+	for wait := from; !what(wait) && wait < 8*time.Second; wait *= 2 {
+	}
+}

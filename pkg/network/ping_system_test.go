@@ -8,6 +8,9 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"SnmpLens/pkg/moment/momenttest"
+	"SnmpLens/pkg/testport"
 )
 
 // What only the network says is the system's, and pinging it is a failure,
@@ -63,15 +66,13 @@ func TestAnEchoIsAnsweredOnLoopback(t *testing.T) {
 // and a counted ping then ends by itself: pro-bing alone waits for its
 // deadline for the whole ping.
 func TestAnEchoNobodyAnswersIsLostOnTime(t *testing.T) {
-	start := time.Now()
-	// TEST-NET-1: routed nowhere, or not at all, which is a failure to send.
-	_, got := pinged(t, PingOptions{Target: "192.0.2.1", Count: 1, Interval: MinPingInterval, Timeout: 300 * time.Millisecond, Size: DefaultPingSize})
-	if len(got) != 1 || got[0].Answered() {
-		t.Fatalf("replies %+v", got)
-	}
-	if took := time.Since(start); took > 3*time.Second {
-		t.Errorf("one lost echo took %v", took)
-	}
+	momenttest.Within(t, 3*time.Second, func() {
+		// TEST-NET-1: routed nowhere, or not at all, which is a failure to send.
+		_, got := pinged(t, PingOptions{Target: "192.0.2.1", Count: 1, Interval: MinPingInterval, Timeout: 300 * time.Millisecond, Size: DefaultPingSize})
+		if len(got) != 1 || got[0].Answered() {
+			t.Fatalf("replies %+v", got)
+		}
+	})
 }
 
 // A TCP ping times connections: accepted is an answer, reset is a host with
@@ -104,12 +105,7 @@ func TestATCPPingTimesConnections(t *testing.T) {
 
 	// A port nothing listens on: Windows tries for two seconds before it
 	// says so, which the timeout leaves room for.
-	closed, err := net.Listen("tcp", "127.0.0.1:0")
-	if err != nil {
-		t.Fatal(err)
-	}
-	free := closed.Addr().(*net.TCPAddr).Port
-	closed.Close()
+	free := testport.Free(t, "tcp", "127.0.0.1")
 	res, got = pinged(t, PingOptions{Target: "127.0.0.1", Port: free, Count: 1, Interval: MinPingInterval, Timeout: 5 * time.Second})
 	if len(got) != 1 || got[0].Status != PingRefused || res.Received != 1 {
 		t.Errorf("a closed port: %+v, %+v", got, res)

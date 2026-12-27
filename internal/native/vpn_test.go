@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync/atomic"
 	"testing"
 
 	"gioui.org/io/key"
@@ -252,7 +253,10 @@ func TestVPNsThatCouldNotBeRead(t *testing.T) {
 	s.wants("core: 10.0.0.1: request timeout",
 		"Gives none of the VPN tables read here: 10.0.0.5. Either it is neither a Cisco nor a FortiGate, or its SNMP view hides them.")
 
+	// Both are waited for: one stopped before it began has nothing to say.
+	var asked atomic.Int32
 	s.app.tunnelled = func(ctx context.Context, _ string, _ func(int)) (*vpn.Table, error) {
+		asked.Add(1)
 		<-ctx.Done()
 		half := ciscoVPN()
 		half.More, half.Unread = true, 2
@@ -261,7 +265,7 @@ func TestVPNsThatCouldNotBeRead(t *testing.T) {
 	p.devices = nil
 	s.frame()
 	s.push(&p.run)
-	s.settle("being read", func() bool { return p.left == 2 })
+	s.settle("being read", func() bool { return p.left == 2 && asked.Load() == 2 })
 	s.push(&p.run)
 	s.settle("stopped", func() bool { return p.left == 0 })
 	s.frame()

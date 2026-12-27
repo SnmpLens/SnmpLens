@@ -19,12 +19,7 @@ import (
 // every platform the listener ships for — through TrapListenerBound and in the
 // event the Traps tab shows.
 func TestATakenPortIsReportedAsTaken(t *testing.T) {
-	probe, err := net.ListenPacket("udp", "127.0.0.1:0")
-	if err != nil {
-		t.Skip(err)
-	}
-	port := probe.LocalAddr().(*net.UDPAddr).Port
-	probe.Close()
+	port := freePort(t)
 	// On every address, as the listener binds and another process would.
 	holder, err := net.ListenPacket("udp", net.JoinHostPort("", strconv.Itoa(port)))
 	if err != nil {
@@ -70,12 +65,7 @@ func TestATakenPortIsReportedAsTaken(t *testing.T) {
 // asks: the journal used to say "the trap listener is not running" then. A
 // listener that starts afterwards forgets it.
 func TestABindFailureOutlivesTheListener(t *testing.T) {
-	probe, err := net.ListenPacket("udp", "127.0.0.1:0")
-	if err != nil {
-		t.Skip(err)
-	}
-	port := probe.LocalAddr().(*net.UDPAddr).Port
-	probe.Close()
+	port := freePort(t)
 	holder, err := net.ListenPacket("udp", net.JoinHostPort("", strconv.Itoa(port)))
 	if err != nil {
 		t.Skip(err)

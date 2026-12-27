@@ -129,19 +129,22 @@ What a job saves is what its run used and nothing of the runs before (`.github/g
 commit, the quality job's was 3.4 GB, a minute and a half to restore, and GitHub, which keeps 10 GB for a repository,
 evicted the small jobs' within the hour.
 
-**The tests are run by `tools/testrun`**, which compiles them once and deals them, twenty-five at most a process, to a few
-more processes than there are processors: `go test` gives a package one process, and the window's six hundred lasted
-alone. So **a test may share the machine with others of its own package**: an address, a port or a file that is not its
-own is a test that fails now and then (`ownNetworks`, in `internal/app`'s `TestMain`, is how the simulated networks keep
-apart). With `-race` it leaves out of the detector what is others' and only computes (`unwatched`: SQLite, Argon2, what
-compresses, the shaping of text), which was three quarters of what the server's tests took. A package holding a generic function cannot
-be on that list, and a test says so: the linker keeps one copy of `sync.Map` for the whole program, and one compiled
-without the detector has it report races there are not. Argon2 is asked for a twenty-fourth in a build with the detector
-(`work_race.go`, in `internal/accounts` and `pkg/backup`); what a released one asks is held by a test CI runs without it.
+**The tests are run by `tools/testrun`**, which compiles them once and deals them, twenty-five at most a process, to a
+few more processes than there are processors: `go test` gives a package one process, and the window's six hundred
+lasted alone. So **a test may share the machine with others of its own package**: an address, a port or a file that is
+not its own is a test that fails now and then. A port comes from `pkg/testport`, which holds blocks of them for a
+process: one asked of the system and let go of was another's a moment later, and a device a test had stopped answered
+(`ownNetworks`, in `internal/app`'s `TestMain`, keeps the simulated networks apart). With `-race` it leaves out of the
+detector what is others' and only computes (`unwatched`: SQLite, Argon2, what compresses, the shaping of text), which
+was three quarters of what the server's tests took. A package holding a generic function cannot be on that list, and a
+test says so: the linker keeps one copy of `sync.Map` for the whole program, and one compiled without the detector has
+it report races there are not. Argon2 is asked for a twenty-fourth in a build with the detector (`work_race.go`, in
+`internal/accounts` and `pkg/backup`); what a released one asks is held by a test CI runs without it.
 
 **No test holds the machine to a speed.** What must happen is waited for half a minute, which only a test that fails
 waits; what must take less than something is given five tries (`momenttest.Within`), or is measured against itself at
-another size. A GitHub Mac is three processors shared with others, and stops for seconds.
+another size; and where silences are waited for beside answers, the wait is doubled until they come
+(`momenttest.Patiently`). A GitHub Mac is three processors shared with others, and stops for seconds.
 
 **A run that had no machine is run again by itself** (`no-machine.yml`), and only then: GitHub gives up a job that waited a
 quarter of an hour for a Mac. A test that fails is never tried again.

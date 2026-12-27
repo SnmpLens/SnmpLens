@@ -33,6 +33,7 @@ import (
 	"SnmpLens/pkg/network"
 	"SnmpLens/pkg/ntp"
 	"SnmpLens/pkg/syslog"
+	"SnmpLens/pkg/testport"
 	"SnmpLens/pkg/tlscheck"
 )
 
@@ -57,18 +58,12 @@ func withTools(t *testing.T, people map[string]accounts.Rights) *served {
 // listening is a port of this computer that takes connections, and one that does not.
 func listening(t *testing.T) (open, closed int) {
 	t.Helper()
-	port := func(l net.Listener) int { return l.Addr().(*net.TCPAddr).Port }
 	l, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { l.Close() })
-	other, err := net.Listen("tcp", "127.0.0.1:0")
-	if err != nil {
-		t.Fatal(err)
-	}
-	other.Close()
-	return port(l), port(other)
+	return l.Addr().(*net.TCPAddr).Port, testport.Free(t, "tcp", "127.0.0.1")
 }
 
 // heardOn is a socket of this computer, and what comes to it.

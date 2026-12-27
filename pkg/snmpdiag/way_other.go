@@ -1,8 +1,8 @@
-//go:build !windows && !linux
+//go:build !linux
 
 package snmpdiag
 
 import "net"
 
-// hearRefusals has nothing to do here: a connected socket is told what is heard of the way.
-func hearRefusals(*net.UDPConn) {}
+// hearWay has nothing to do here: a connected socket is told what is heard of the way.
+func hearWay(*net.UDPConn) {}

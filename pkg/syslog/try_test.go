@@ -125,7 +125,10 @@ func TestWhyNothingArrivesIsSaid(t *testing.T) {
 	}
 	closed := free.LocalAddr().String()
 	free.Close()
-	plain := serves(t, func(c net.Conn) { _, _ = c.Write([]byte("220 this is mail\r\n")) })
+	plain := serves(t, func(c net.Conn) {
+		_, _ = c.Write([]byte("220 this is mail\r\n"))
+		_, _ = io.Copy(io.Discard, c) // Windows drops what it had not read of one that was ended on it
+	})
 	for want, to := range map[string]string{
 		"closedUDP clear": "udp://" + closed,
 		"refused":         "tcp://" + closed,

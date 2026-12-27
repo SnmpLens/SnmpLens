@@ -12,6 +12,8 @@ import (
 	"strconv"
 	"sync"
 	"time"
+
+	"SnmpLens/pkg/moment"
 )
 
 // Serving is how SnmpLens answers as a time server, to try clients with
@@ -136,7 +138,7 @@ func (s *Service) run() {
 	buf := make([]byte, 65535)
 	for {
 		n, from, err := s.conn.ReadFrom(buf)
-		at := time.Now()
+		at := moment.Now()
 		if errors.Is(err, net.ErrClosed) {
 			return
 		}
@@ -215,7 +217,7 @@ func (w *Serving) reply(b []byte, q *Packet, c *Client, at, started time.Time) [
 		p.Reference = [4]byte{}
 		copy(p.Reference[:], w.Kiss)
 	}
-	p.Transmit = Stamp(time.Now().Add(w.Ahead))
+	p.Transmit = Stamp(moment.Now().Add(w.Ahead))
 	switch out := p.Append(nil); {
 	case c.Key == 0:
 		return out

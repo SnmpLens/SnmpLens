@@ -22,6 +22,7 @@ import (
 	"time"
 
 	"SnmpLens/pkg/authority"
+	"SnmpLens/pkg/moment"
 	"SnmpLens/pkg/netaddr"
 )
 
@@ -155,9 +156,9 @@ func Try(ctx context.Context, q Request, said func(Report)) (Report, error) {
 	if q.Method != Status {
 		t.report.User, t.report.Outer = t.User, q.Outer
 	}
-	started := time.Now()
+	started := moment.Now()
 	err = t.run(ctx, at)
-	t.report.Took = time.Since(started)
+	t.report.Took = moment.Since(started)
 	t.report.Done = ctx.Err() == nil || errors.Is(ctx.Err(), context.DeadlineExceeded)
 	if t.report.Done || t.final != nil {
 		t.concluded(err) // one that was stopped did not find that nothing answers
@@ -331,6 +332,7 @@ func (t *try) run(ctx context.Context, at netip.AddrPort) error {
 		return err
 	}
 	defer t.conn.Close()
+	netaddr.HearRefusals(t.conn)
 	defer context.AfterFunc(ctx, func() { _ = t.conn.Close() })()
 	if t.NASAddress == "" {
 		if a, err := netip.ParseAddrPort(t.conn.LocalAddr().String()); err == nil {
@@ -507,9 +509,9 @@ func (t *try) round(p *packet, said string) (*packet, error) {
 	}
 	b := p.sealed(t.Secret)
 	r := Round{Sent: codeName(p.code), Said: said, Octets: len(b)}
-	started := time.Now()
+	started := moment.Now()
 	back, err := t.wait(b, p.auth, &r)
-	r.Took = time.Since(started)
+	r.Took = moment.Since(started)
 	if back != nil {
 		r.Answer, r.Received = codeName(back.code), len(back.raw)
 		if m, ok := readEAP(back.eap()); ok {
@@ -612,9 +614,6 @@ func (t *try) receive(buf []byte) ([]byte, error) {
 	return buf[:n], err
 }
 
-// wsaConnReset is what Windows says of a datagram that was refused.
-const wsaConnReset = syscall.Errno(10054)
-
 // whyNot is an error of a connection as the report says it.
 func whyNot(err error) string {
 	switch {
@@ -622,7 +621,7 @@ func whyNot(err error) string {
 		return Silent
 	case errors.Is(err, errPacket):
 		return Unreadable
-	case netaddr.Refused(err), errors.Is(err, wsaConnReset):
+	case netaddr.Refused(err):
 		return Refused
 	case errors.Is(err, io.EOF), errors.Is(err, io.ErrUnexpectedEOF), netaddr.Reset(err), errors.Is(err, syscall.EPIPE):
 		return Closed

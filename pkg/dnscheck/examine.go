@@ -10,9 +10,10 @@ import (
 	"slices"
 	"strings"
 	"sync"
-	"time"
 
 	"github.com/miekg/dns"
+
+	"SnmpLens/pkg/moment"
 )
 
 // foreign is a name nobody's server holds but IANA's, kept for examples (RFC 2606): one that
@@ -105,7 +106,7 @@ func (c *check) transfer(ctx context.Context, l *line, e *Exam) {
 	e.Zone = c.Zone
 	ctx, cancel := context.WithTimeout(ctx, transferWait)
 	defer cancel()
-	start := time.Now()
+	start := moment.Now()
 	var conn net.Conn
 	over := OverTCP
 	if l.to.Over == OverTLS {
@@ -151,7 +152,7 @@ func (c *check) transfer(ctx context.Context, l *line, e *Exam) {
 			break
 		}
 	}
-	e.Took = time.Since(start)
+	e.Took = moment.Since(start)
 	if e.Transfer = No; e.Records > 1 {
 		e.Transfer, e.More = Yes, marks < 2
 	}

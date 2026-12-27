@@ -206,9 +206,10 @@ func TestEveryDNSFindingIsSaid(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	said := regexp.MustCompile(`f\.say\([A-Za-z]+, "([A-Za-z]+)"((?:, "[a-z]+", [^\n]*)?)\)\n`).FindAllStringSubmatch(string(b), -1)
+	judge := strings.ReplaceAll(string(b), "\r\n", "\n") // as Git gives it on Windows
+	said := regexp.MustCompile(`f\.say\([A-Za-z]+, "([A-Za-z]+)"((?:, "[a-z]+", [^\n]*)?)\)\n`).FindAllStringSubmatch(judge, -1)
 	names := regexp.MustCompile(`, "([a-z]+)", `)
-	if want := strings.Count(string(b), "f.say("); len(said) != want {
+	if want := strings.Count(judge, "f.say("); len(said) != want {
 		t.Errorf("%d of the %d findings were read", len(said), want)
 	}
 	for _, m := range said {

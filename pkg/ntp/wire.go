@@ -6,9 +6,9 @@ import (
 	"net"
 	"net/netip"
 	"os"
-	"syscall"
 	"time"
 
+	"SnmpLens/pkg/moment"
 	"SnmpLens/pkg/netaddr"
 )
 
@@ -96,10 +96,11 @@ func exchange(ctx context.Context, to netip.AddrPort, b []byte, p *Packet, timeo
 	}
 	defer conn.Close()
 	defer context.AfterFunc(ctx, func() { conn.Close() })()
+	netaddr.HearRefusals(conn)
 	_ = conn.SetDeadline(time.Now().Add(timeout))
 	var back answer
 	// Taken last, and what follows counted from it by the clock that never goes back.
-	e.Sent = time.Now()
+	e.Sent = moment.Now()
 	if _, err := conn.Write(b); err != nil {
 		e.Why = whyNot(err)
 		return e, back
@@ -107,7 +108,7 @@ func exchange(ctx context.Context, to netip.AddrPort, b []byte, p *Packet, timeo
 	buf := make([]byte, 65535)
 	for {
 		n, err := conn.Read(buf)
-		took := time.Since(e.Sent)
+		took := moment.Since(e.Sent)
 		if err != nil {
 			if e.Why == "" {
 				e.Why = whyNot(err)
@@ -157,15 +158,12 @@ func (e *Exchange) measure(took time.Duration) {
 	e.Offset = in.Sub(e.Sent)/2 + out.Sub(e.Sent.Add(took))/2
 }
 
-// wsaConnReset is what Windows says of a datagram that was refused.
-const wsaConnReset = syscall.Errno(10054)
-
 // whyNot is an error of a socket as the report says it.
 func whyNot(err error) string {
 	switch {
 	case errors.Is(err, os.ErrDeadlineExceeded), errors.Is(err, net.ErrClosed):
 		return Silent
-	case netaddr.Refused(err), errors.Is(err, wsaConnReset):
+	case netaddr.Refused(err):
 		return Refused
 	}
 	return Unreachable
@@ -227,6 +225,7 @@ func (a *analysis) gather(ctx context.Context, b []byte, enough func([]byte) boo
 	}
 	defer conn.Close()
 	defer context.AfterFunc(ctx, func() { conn.Close() })()
+	netaddr.HearRefusals(conn)
 	if _, err := conn.Write(b); err != nil {
 		return 0
 	}

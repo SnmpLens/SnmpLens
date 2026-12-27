@@ -9,9 +9,10 @@ import (
 	"slices"
 	"strings"
 	"sync"
-	"time"
 
 	"github.com/miekg/dns"
+
+	"SnmpLens/pkg/moment"
 )
 
 const (
@@ -390,7 +391,7 @@ func (c *check) walk(ctx context.Context) {
 			return
 		}
 		seen[strings.ToLower(name)] = true
-		start := time.Now()
+		start := moment.Now()
 		r, _, _ := w.follow(ctx, asking{name: name, typ: typ}, func(s *Step) {
 			if c.report.Bounded = w.spent && s.Result == Stuck; c.report.Bounded {
 				s.Circle = false // of those that were tried
@@ -412,7 +413,7 @@ func (c *check) walk(ctx context.Context) {
 			continue
 		}
 		a := Answer{Type: c.report.Types[0], Over: r.over, Origin: Zone, Code: r.code(), Authoritative: r.msg.Authoritative,
-			Records: records(r.msg.Answer), Authority: records(r.msg.Ns), Took: time.Since(start), Octets: r.octets, said: whole}
+			Records: records(r.msg.Answer), Authority: records(r.msg.Ns), Took: moment.Since(start), Octets: r.octets, said: whole}
 		c.report.Reached = &a
 		c.say()
 		return

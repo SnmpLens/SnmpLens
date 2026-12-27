@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"SnmpLens/pkg/certificate"
+	"SnmpLens/pkg/moment"
 )
 
 // NTSRequest is a test of NTS.
@@ -151,9 +152,9 @@ func (t *ntsTest) dial(ctx context.Context, c *tls.Config) (*tls.Conn, error) {
 
 // secure connects, and says what the connection is worth.
 func (t *ntsTest) secure(ctx context.Context) (*Secured, *tls.Conn, error) {
-	start := time.Now()
+	start := moment.Now()
 	conn, err := t.dial(ctx, t.config())
-	s := &Secured{Took: time.Since(start)}
+	s := &Secured{Took: moment.Since(start)}
 	if refused := (*tls.CertificateVerificationError)(nil); errors.As(err, &refused) {
 		t.describe(s, refused.UnverifiedCertificates, refused.Err)
 		return s, nil, err

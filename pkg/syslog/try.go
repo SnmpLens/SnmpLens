@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"SnmpLens/pkg/finding"
+	"SnmpLens/pkg/moment"
 	"SnmpLens/pkg/netaddr"
 )
 
@@ -202,7 +203,7 @@ func (t Try) line(r *TryReport, framing string, n int) string {
 
 // send has the lines go one way, and says whether another is worth trying.
 func (t Try) send(ctx context.Context, r *TryReport, framing string) bool {
-	began := time.Now()
+	began := moment.Now()
 	conn, err := t.open(ctx, r)
 	if err != nil {
 		if ctx.Err() == nil {
@@ -211,9 +212,10 @@ func (t Try) send(ctx context.Context, r *TryReport, framing string) bool {
 		return false
 	}
 	defer conn.Close()
+	netaddr.HearRefusals(conn)
 	defer context.AfterFunc(ctx, func() { conn.Close() })()
 	if r.Took == 0 {
-		r.Took = time.Since(began)
+		r.Took = moment.Since(began)
 	}
 	r.From, r.To = conn.LocalAddr().String(), conn.RemoteAddr().String()
 

@@ -5,10 +5,10 @@ import (
 	"syscall"
 )
 
-// hearRefusals has the socket told all that is heard of the way: without it Linux keeps to
+// hearWay has the socket told all that is heard of the way: without it Linux keeps to
 // itself that nobody has the address on its network, or that a router knows no way there,
 // and only says that a port is closed.
-func hearRefusals(c *net.UDPConn) {
+func hearWay(c *net.UDPConn) {
 	raw, err := c.SyscallConn()
 	if err != nil {
 		return

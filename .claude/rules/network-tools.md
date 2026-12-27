@@ -7,7 +7,7 @@ paths:
   - "internal/native/ipscan*.go"
   - "internal/app/*tool.go"
   - "internal/app/{nettools,teamtools,teamdns,references,timetools}*.go"
-  - "pkg/{finding,ntp,dnscheck,syslog,dhcp,tlscheck,certificate,radius,snmpdiag,network,ipscan}/**"
+  - "pkg/{finding,moment,ntp,dnscheck,syslog,dhcp,tlscheck,certificate,radius,snmpdiag,network,ipscan}/**"
   - "design/{advanced-tools,network-tools,network-list,ntp}.md"
 ---
 
@@ -24,6 +24,11 @@ that shows something else beside it, as the syslog test's does. A tool with a fi
 and a line of `netKinds`; `u.takeTo` opens one on what another found. `pane.go` is the table with the details of the row
 chosen at its right, and its handle. **A finding's `count` stays a number** (`findingArgs`): made a text, every
 `{count, plural…}` says "0" without a word anywhere.
+
+**What is measured is measured with `pkg/moment`**, and never with `time.Now`: on Windows Go reads the clock Windows
+writes at each tick, so that an answer of this very network took 0 ms, and a clock was off by a tick. A UDP socket with
+one other end calls `netaddr.HearRefusals`: Go switches off on Windows what says that nothing listens on a port, and
+`netaddr.Refused` is then the same question everywhere.
 
 **What is typed is often pasted**: a page's address stands for its machine (`pasted`), and a password in it goes no
 further, not in a report, an error or a server's record. What cannot be asked is said before anything is asked, and in
@@ -48,7 +53,7 @@ Of TLS the certificates alone are read, of the open ports that have one, and the
 
 **The SNMP diagnostic says why a device does not answer** (`pkg/snmpdiag`, `internal/app/snmptool.go`,
 `internal/native/snmptool.go`, `snmpreport.go`). It has its own sockets and reads an SNMPv3 header itself, since gosnmp
-hides what matters: a socket connected to the device hears the refusals of the way (`hearRefusals`) and never an answer
+hides what matters: a socket connected to the device hears the refusals of the way (`hearWay`) and never an answer
 from another address, which only an unconnected one hears. Silence is never called a wrong community: it is silence while
 the engine answers, or while nothing does. net-snmp sends no Report for a wrong privacy password nor for an unknown
 context, so a silent user is asked again without its context, then under its level. How many values a walk should ask for

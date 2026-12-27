@@ -11,6 +11,8 @@ import (
 	"time"
 
 	"SnmpLens/pkg/certificate"
+	"SnmpLens/pkg/moment"
+	"SnmpLens/pkg/netaddr"
 )
 
 // answerWait is how long an answer may take before the question is counted lost, and
@@ -280,6 +282,7 @@ func (t *loadTest) askFrom(ctx context.Context, start time.Time, rate int) {
 		return
 	}
 	defer conn.Close()
+	netaddr.HearRefusals(conn)
 	_ = conn.SetReadBuffer(1 << 20)
 	var mu sync.Mutex
 	open := map[Timestamp]asking{}
@@ -289,7 +292,7 @@ func (t *loadTest) askFrom(ctx context.Context, start time.Time, rate int) {
 		b := make([]byte, 2048)
 		for {
 			n, err := conn.Read(b)
-			at := time.Now()
+			at := moment.Now()
 			if errors.Is(err, net.ErrClosed) {
 				return
 			}
@@ -323,9 +326,9 @@ func (t *loadTest) askFrom(ctx context.Context, start time.Time, rate int) {
 		for range n {
 			b, id := t.question()
 			mu.Lock()
-			open[id] = asking{time.Now(), second}
+			open[id] = asking{moment.Now(), second}
 			mu.Unlock()
-			if _, err := conn.Write(b); err == nil || errors.Is(err, wsaConnReset) || whyNot(err) == Refused {
+			if _, err := conn.Write(b); err == nil || netaddr.Refused(err) {
 				sent++
 			}
 		}
@@ -384,7 +387,7 @@ func (t *loadTest) keysFrom(ctx, all context.Context, start time.Time, rate int)
 			t.count(second, func(b *bucket) { b.Sent++ })
 			under.Go(func() {
 				defer func() { <-room }()
-				begun := time.Now()
+				begun := moment.Now()
 				one, cancel := context.WithTimeout(all, answerWait)
 				defer cancel()
 				_, conn, err := t.nts.secure(one)
@@ -392,7 +395,7 @@ func (t *loadTest) keysFrom(ctx, all context.Context, start time.Time, rate int)
 					_, err = agree(one, conn, time.Until(begun.Add(answerWait)), SIV256)
 				}
 				if err == nil {
-					t.came(second, time.Since(begun), "")
+					t.came(second, moment.Since(begun), "")
 				}
 			})
 		}

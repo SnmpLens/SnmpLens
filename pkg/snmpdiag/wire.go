@@ -9,6 +9,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"SnmpLens/pkg/moment"
 	"SnmpLens/pkg/netaddr"
 )
 
@@ -46,7 +47,8 @@ func newLine(to netip.AddrPort, left *atomic.Int32) (*line, error) {
 	if err != nil {
 		return nil, err
 	}
-	hearRefusals(c)
+	netaddr.HearRefusals(c)
+	hearWay(c)
 	l := &line{to: to, near: c, in: make(chan arrival, 32), asked: map[uint32]time.Time{}, left: left}
 	go l.read(c)
 	return l, nil
@@ -65,7 +67,7 @@ func (l *line) read(c *net.UDPConn) {
 	buf := make([]byte, 1<<16)
 	for wrong := 0; wrong < 100; {
 		n, from, err := c.ReadFromUDPAddrPort(buf)
-		a := arrival{from: netip.AddrPortFrom(from.Addr().Unmap(), from.Port()), at: time.Now(), err: err}
+		a := arrival{from: netip.AddrPortFrom(from.Addr().Unmap(), from.Port()), at: moment.Now(), err: err}
 		switch {
 		case errors.Is(err, net.ErrClosed):
 			return
@@ -86,7 +88,7 @@ func (l *line) read(c *net.UDPConn) {
 
 // send has a question leave, by the one or the other.
 func (l *line) send(id uint32, msg []byte, wide bool) error {
-	l.asked[id] = time.Now()
+	l.asked[id] = moment.Now()
 	if !wide {
 		_, err := l.near.Write(msg)
 		return err

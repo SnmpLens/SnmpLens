@@ -24,6 +24,7 @@ import (
 
 	"github.com/miekg/dns"
 
+	"SnmpLens/pkg/moment"
 	"SnmpLens/pkg/netaddr"
 )
 
@@ -113,12 +114,13 @@ func (c *check) ask(ctx context.Context, at netip.AddrPort, q asking) reply {
 func (c *check) exchange(ctx context.Context, over string, at netip.AddrPort, m *dns.Msg) reply {
 	ctx, cancel := context.WithTimeout(ctx, c.Timeout)
 	defer cancel()
-	start := time.Now()
+	start := moment.Now()
 	conn, err := new(net.Dialer).DialContext(ctx, over, at.String())
 	if err != nil {
 		return failed(over, start, err)
 	}
 	defer conn.Close()
+	netaddr.HearRefusals(conn)
 	return c.on(ctx, conn, over, start, m)
 }
 
@@ -136,7 +138,7 @@ func (c *check) on(ctx context.Context, conn net.Conn, over string, start time.T
 			return failed(over, start, err)
 		}
 		if got, err := read(buf, m); got != nil || err != nil {
-			r := reply{msg: got, over: over, octets: len(buf), took: time.Since(start)}
+			r := reply{msg: got, over: over, octets: len(buf), took: moment.Since(start)}
 			if err != nil {
 				r.why, r.detail = Unreadable, err.Error()
 			}
@@ -200,7 +202,7 @@ func read(b []byte, asked *dns.Msg) (*dns.Msg, error) {
 
 // failed says why nothing came.
 func failed(over string, start time.Time, err error) reply {
-	r := reply{over: over, took: time.Since(start), detail: err.Error()}
+	r := reply{over: over, took: moment.Since(start), detail: err.Error()}
 	var ne net.Error
 	switch {
 	case errors.Is(err, context.DeadlineExceeded), errors.Is(err, context.Canceled), errors.Is(err, os.ErrDeadlineExceeded),
@@ -319,7 +321,7 @@ func (l *line) connect(ctx context.Context, protocols ...string) (*tls.Conn, *Se
 func (l *line) dial(ctx context.Context, protocols ...string) net.Conn {
 	conn, s, took, err := l.connect(ctx, protocols...)
 	if err != nil {
-		l.last = failed(l.to.Over, time.Now(), err)
+		l.last = failed(l.to.Over, moment.Now(), err)
 		if l.last.took = took; errors.As(err, new(*untold)) {
 			l.last.why = NoTLS
 		}
@@ -359,17 +361,17 @@ func named(c *x509.Certificate) string {
 func (l *line) handshake(ctx context.Context, anyway bool, protocols []string) (*tls.Conn, time.Duration, error) {
 	ctx, cancel := context.WithTimeout(ctx, 2*l.c.Timeout)
 	defer cancel()
-	start := time.Now()
+	start := moment.Now()
 	plain, err := new(net.Dialer).DialContext(ctx, "tcp", l.at.String())
 	if err != nil {
-		return nil, time.Since(start), err
+		return nil, moment.Since(start), err
 	}
 	conn := tls.Client(plain, &tls.Config{ServerName: l.to.Host, RootCAs: l.c.signed, NextProtos: protocols, MinVersion: tls.VersionTLS12, InsecureSkipVerify: anyway})
 	if err := conn.HandshakeContext(ctx); err != nil {
 		plain.Close()
-		return nil, time.Since(start), &untold{err}
+		return nil, moment.Since(start), &untold{err}
 	}
-	return conn, time.Since(start), nil
+	return conn, moment.Since(start), nil
 }
 
 // untold is a server that listens, and does not speak TLS there.
@@ -407,7 +409,7 @@ func (l *line) ask(ctx context.Context, q asking) reply {
 				return l.last
 			}
 		}
-		if r = l.c.on(ctx, l.conn, OverTLS, time.Now(), q.message()); r.msg == nil {
+		if r = l.c.on(ctx, l.conn, OverTLS, moment.Now(), q.message()); r.msg == nil {
 			l.conn.Close() // what comes next on it would be the answer to this one
 			l.conn = nil
 		}
@@ -424,7 +426,7 @@ func (l *line) page(ctx context.Context, q asking) reply {
 	m := q.message()
 	m.Id = 0 // so that what is kept on the way may serve again (4.1)
 	b, err := m.Pack()
-	start := time.Now()
+	start := moment.Now()
 	if err != nil {
 		return failed(OverHTTPS, start, err)
 	}
@@ -446,7 +448,7 @@ func (l *line) page(ctx context.Context, q asking) reply {
 	}
 	defer resp.Body.Close()
 	if kind := resp.Header.Get("Content-Type"); resp.StatusCode != http.StatusOK || !strings.HasPrefix(kind, "application/dns-message") {
-		r := reply{over: OverHTTPS, took: time.Since(start), why: NoPage, detail: "HTTP " + strconv.Itoa(resp.StatusCode)}
+		r := reply{over: OverHTTPS, took: moment.Since(start), why: NoPage, detail: "HTTP " + strconv.Itoa(resp.StatusCode)}
 		if resp.StatusCode == http.StatusOK {
 			r.detail = printable(kind[:min(len(kind), 100)])
 		}
@@ -457,7 +459,7 @@ func (l *line) page(ctx context.Context, q asking) reply {
 		return failed(OverHTTPS, start, err)
 	}
 	got, err := read(buf, m)
-	r := reply{msg: got, over: OverHTTPS, octets: len(buf), took: time.Since(start)}
+	r := reply{msg: got, over: OverHTTPS, octets: len(buf), took: moment.Since(start)}
 	if got == nil {
 		r.why = Unreadable
 		if err != nil {

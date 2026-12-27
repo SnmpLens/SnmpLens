@@ -1,0 +1,57 @@
+# The clocks view
+
+Asked for in #386: whether the devices of a network agree on what time it is. *Network → Clocks*, on the model of the
+Routes and VPN views: the devices chosen, read when asked, kept nowhere, nothing written to a device. It is the native
+window's alone.
+
+## What is read
+
+A device says what time it is in one of three objects (`pkg/clocks`, `First`), asked together in one GETNEXT, with
+whether it has either MIB about how it keeps it:
+
+| Object | MIB | What it gives |
+| --- | --- | --- |
+| `hrSystemDate` | HOST-RESOURCES-MIB | the date, by the second or its tenth, with its offset from UTC or without |
+| `cntpSysClock` | CISCO-NTP-MIB | an NTP timestamp, in UTC |
+| `ntpEntStatusDateTime` | NTPv4-MIB | an NTP date, in UTC, none while it is not synchronised |
+
+The first that gives a time with a zone is taken. Then, only where one of the two NTP MIBs answered, its tables are
+walked: how the clock is kept, the stratum, the servers, which one is followed and the offset the device measures of
+each. What they mean is the map's (`layers.ReadTime`), so the view and the Services layer cannot disagree.
+
+SnmpLens sends no NTP request, to a device or to a server.
+
+## What is compared
+
+The difference is with the clock of the computer that asks, which for a window joined to a server is the server.
+
+- **It has a doubt, which is said** (`Date.Within`): half of the time the answer took, and half of the second most
+  devices give the time by. The time is asked in a request of its own, so that nothing else is waited for in between. A
+  difference no larger than its doubt is written `< 1s`, and a clock is off only when it is by more than the limit and
+  the doubt together.
+- **A time with no zone is shown and never compared.** It is neither this computer's zone nor UTC: a clock an hour off
+  and one in the next country look the same.
+- **This computer may be the one that is wrong** (`ItIsYou`). At least three devices that follow a server, three in four
+  of them within two seconds of each other, all as far from this clock: that is said first, or a computer that is late
+  would be read as a network that is ahead.
+
+## What is shown
+
+One row a device, those that failed included.
+
+- *Its time* as the device gave it, in its own zone.
+- *Clock*: synchronised, not synchronised (it was given servers and follows none), or not said. Not said is a device
+  with neither MIB: it may follow a server all the same, and nothing here reads as healthy.
+- *Follows* and *Stratum*, the device's own; a server's stratum is in the details, beside its server.
+- *Read at*: what a device said before it stopped answering stays, with a warning and the reason.
+
+The details of a row name the object that was read, the doubt, and every server the device was given: whether it
+answers, its stratum, and its offset as the device measures it. The CSV has the rows shown, in their order, with an
+explicit offset for each time and `unknown` for a zone nobody gave.
+
+## Later
+
+- Reading again by itself, while the view is on screen.
+- The time from other makes' MIBs.
+- An expected server, to say that a device follows another.
+- The same reading for the assistant.

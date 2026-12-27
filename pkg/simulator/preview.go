@@ -72,7 +72,7 @@ func behaviourOf(r Reading) string {
 		return BehaviourGauge
 	case uptimeReading, secondsUp, engineSeconds, routeSeconds:
 		return BehaviourUptime
-	case dateAndTime:
+	case dateAndTime, ntpTime:
 		return BehaviourClock
 	}
 	return BehaviourDerived

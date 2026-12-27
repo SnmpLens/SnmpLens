@@ -11,6 +11,7 @@ import (
 
 	"SnmpLens/internal/app"
 	"SnmpLens/internal/native/kit"
+	"SnmpLens/pkg/clocks"
 	"SnmpLens/pkg/portmap"
 	"SnmpLens/pkg/routes"
 	"SnmpLens/pkg/snmp"
@@ -30,11 +31,12 @@ type networkSource interface {
 	ReadTraffic(ctx context.Context, device string, before *traffic.Reading) (*traffic.Reading, error)
 	ReadRoutes(ctx context.Context, device string, said func(read int)) (*routes.Table, error)
 	ReadVPN(ctx context.Context, device string, said func(read int)) (*vpn.Table, error)
+	ReadClock(ctx context.Context, device string) (*clocks.Clock, error)
 }
 
 // The Network tab's views, DiscoveryPanel.svelte's sub-tabs in its order,
-// with this window's IP scanner beside the discovery, its traffic, its routes and
-// its VPNs beside the port map and its tools at the end.
+// with this window's IP scanner beside the discovery, its traffic, its routes, its
+// VPNs and its clocks beside the port map and its tools at the end.
 const (
 	netDiscovery = iota
 	netIPScan
@@ -42,13 +44,14 @@ const (
 	netTraffic
 	netRoutes
 	netVPN
+	netClocks
 	netTopology
 	netPing
 	netTraceroute
 	netTools
 )
 
-var netViews = []string{"network.discovery", "network.ipScanner", "network.ports", "network.traffic", "network.routes", "network.vpn", "network.topology", "network.ping", "network.traceroute", "network.tools"}
+var netViews = []string{"network.discovery", "network.ipScanner", "network.ports", "network.traffic", "network.routes", "network.vpn", "network.clocks", "network.topology", "network.ping", "network.traceroute", "network.tools"}
 
 // scanTimeouts are the discovery's timeouts in seconds, 2 s first chosen.
 var scanTimeouts = []int{1, 2, 5}
@@ -94,6 +97,7 @@ type networkPage struct {
 	traffic trafficPage
 	routes  routesPage
 	vpn     vpnPage
+	clocks  clocksPage
 }
 
 func (p *networkPage) ensure() {
@@ -152,6 +156,8 @@ func (u *ui) networkUpdate(gtx C) {
 		u.routesUpdate(gtx, book)
 	case netVPN:
 		u.vpnUpdate(gtx, book)
+	case netClocks:
+		u.clocksUpdate(gtx, book)
 	case netTopology:
 		if !u.aside.open {
 			u.topoUpdate(gtx, book)

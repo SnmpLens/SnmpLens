@@ -618,6 +618,14 @@ shown under what the device gives it FOR: of one SA it gives the direction, the 
 algorithms, the counters and the age are its tunnel's. What is not given is named, a number the MIB has no name for is
 shown alone, and a Cisco lists a tunnel only while it is up, which is said, or an empty list would read as all being well.
 
+**And the clocks** (`internal/native/clocks.go`, `clocksview.go`, `pkg/clocks`, `Lifecycle.ReadClock`, `design/clocks.md`):
+what time each device says it is, over the same shared code. The time is asked in a request of its own, since the
+difference with this computer is only as good as the time the answer took, and that doubt is carried with it
+(`Date.Within`): a clock is off when it is by more than the limit AND the doubt. One given without a zone is shown and never
+compared. How a clock is kept is read by `layers.ReadTime`, as the map's services are, and a device with neither NTP MIB
+is "not said", never synchronised. When the devices that follow a server agree with each other and not with this computer,
+this computer is what is said to be wrong (`ItIsYou`).
+
 **Traffic is this window's own** (`internal/native/traffic.go`, `pkg/traffic`, `Lifecycle.ReadTraffic`): what goes
 through each port of a device and how much of its speed that is, both ways apart, with the errors as a share of the
 packets. It reads while the view is drawn and stores nothing; a reading long after the last begins again, or the

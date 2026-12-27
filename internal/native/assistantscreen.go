@@ -50,7 +50,7 @@ var screenNamed = map[tabID]string{
 }
 
 var netNamed = [...]string{netDiscovery: "discovery", netIPScan: "IP scanner", netPorts: "port map", netTraffic: "traffic of the ports",
-	netRoutes: "routing tables", netVPN: "VPN", netTopology: "network map", netPing: "ping", netTraceroute: "traceroute", netTools: "tools"}
+	netRoutes: "routing tables", netVPN: "VPN", netClocks: "clocks of the devices", netTopology: "network map", netPing: "ping", netTraceroute: "traceroute", netTools: "tools"}
 
 // screenSaid is a page as it is said to the agent, and what of it is named above the
 // question, in the person's words.
@@ -340,6 +340,8 @@ func (u *ui) networkSaid(s *screenSaid, whole bool) {
 		if q := strings.TrimSpace(p.vpn.find.Text()); q != "" {
 			s.say("the address looked for: %s", q)
 		}
+	case netClocks:
+		about(readOnes(&p.clocks.reads))
 	case netTopology:
 		if !u.aside.open {
 			u.mapSaid(s, whole)

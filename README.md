@@ -280,6 +280,7 @@ at, is on [the comparison page](https://snmplens.com/comparison.html).
   - *Questions* — traffic on the links, weak points, and the path from a device to an address through the routing tables
   - *Export* — PNG, SVG, draw.io or CSV, and the map in a window of its own. All of this is in the native window; the classic one draws a map when asked, up to three hops and 64 devices, and exports it to SVG
 - **Traffic, routes and VPN** — the use of each port of a device in percent of its speed, with its errors; routing tables of up to 100,000 routes, and the route an address takes; the IPsec tunnels of Cisco and FortiGate devices. In the native window
+- **Clocks** — what time each device says it is, how far that is from your computer, and which time server it follows. In the native window
 - **Port map** — what is plugged into which port of a switch: MAC addresses from BRIDGE-MIB or Q-BRIDGE-MIB (Cisco read VLAN by VLAN), IP addresses from ARP caches, names by reverse DNS, LLDP and CDP neighbours, uplinks marked. Filter by port, MAC (in any notation), IP or name, and export to CSV
 - **Ping** — cross-platform, no elevated privileges required (pure Go). In the native window, each echo is listed as it is answered or lost, a set number of times or until stopped, with the interval, the timeout, the size and, on Linux, don't-fragment for MTU tests; or TCP connections timed to a port, for a host whose firewall drops ICMP
 - **Traceroute** — hop-by-hop route tracing, over IPv4 or IPv6
@@ -518,6 +519,7 @@ SnmpLens
 │   ├── portmap/ topology/      # What is plugged into which port; the network drawn from LLDP and CDP
 │   ├── layers/ routes/ vpn/    # What the map draws over the cables, the routing tables, the tunnels
 │   ├── traffic/ devicesheet/   # The use of each port; one page about one device
+│   ├── clocks/                 # What time a device says it is, and how far that is
 │   ├── calc/                   # The formulas of computed values
 │   ├── program/                # Running a program of yours for an alert
 │   ├── backup/                 # The backup file: format, passphrase, limits

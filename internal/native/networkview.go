@@ -41,6 +41,8 @@ func (u *ui) networkPageView(gtx C, f frame) D {
 					return u.routesView(gtx)
 				case netVPN:
 					return u.vpnView(gtx)
+				case netClocks:
+					return u.clocksView(gtx)
 				case netTopology:
 					if u.aside.open {
 						return u.awayView(gtx)

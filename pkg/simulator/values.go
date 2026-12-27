@@ -1,6 +1,7 @@
 package simulator
 
 import (
+	"encoding/binary"
 	"fmt"
 	"math"
 	"time"
@@ -240,6 +241,23 @@ func dateAndTimeOf(t time.Time) []byte {
 	year := t.Year()
 	return []byte{byte(year >> 8), byte(year), byte(t.Month()), byte(t.Day()), byte(t.Hour()), byte(t.Minute()),
 		byte(t.Second()), byte(t.Nanosecond() / 100_000_000), sign, byte(offset / 3600), byte(offset % 3600 / 60)}
+}
+
+// ntpTime is the time now as CISCO-NTP-MIB gives it, 64 bits of seconds since 1900,
+// on a clock that is behind by so much.
+type ntpTime struct{ behind time.Duration }
+
+func (n ntpTime) read(c clock) any {
+	t := c.now.Add(-n.behind)
+	const from1900 = 2_208_988_800 // to 1970
+	return binary.BigEndian.AppendUint64(nil, uint64(t.Unix()+from1900)<<32|uint64(t.Nanosecond())<<32/uint64(time.Second))
+}
+
+func (ntpTime) check(t gosnmp.Asn1BER) error {
+	if t != gosnmp.OctetString {
+		return fmt.Errorf("an NTP timestamp is an OCTET STRING, not a %v", t)
+	}
+	return nil
 }
 
 // derived is a figure computed from others at the same instant, so that what a

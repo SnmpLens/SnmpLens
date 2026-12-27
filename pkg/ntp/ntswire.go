@@ -28,11 +28,15 @@ type NTSRequest struct {
 	// with a certificate that is refused, which the report then says.
 	CA     string `json:"ca,omitempty"`
 	Anyway bool   `json:"anyway,omitempty"`
+	// Follows says whether the time may be asked of another server that this one sends to, any
+	// when it is nil.
+	Follows func(server string) bool `json:"-"`
 }
 
 const (
 	ntsProtocol = "ntske/1"
 	ntsExporter = "EXPORTER-network-time-security"
+	stayed      = "nts.stayed"
 	// The most a server is read of its records: eight cookies are a kilobyte.
 	maxRecords = 64 << 10
 	maxCookies = 64
@@ -292,6 +296,10 @@ func (t *ntsTest) timeServer(ctx context.Context, k *agreement) (netip.AddrPort,
 
 // times asks the time with the cookies, then as somebody who has none of the keys would.
 func (t *ntsTest) times(ctx context.Context) {
+	if to := t.keys.server; to != "" && t.Follows != nil && !t.Follows(to) {
+		t.report.Failed = stayed
+		return
+	}
 	to, err := t.timeServer(ctx, t.keys)
 	if err != nil {
 		t.report.Failed, t.report.Detail = "nts.noServer", err.Error()

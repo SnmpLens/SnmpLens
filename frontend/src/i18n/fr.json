@@ -4197,7 +4197,8 @@
         "loadFollowed": "Le serveur a suivi : au moins 99 requêtes sur 100 ont eu une réponse.",
         "loadHeld": "Le serveur suit jusqu’à {held} requêtes par seconde, et en perd à {broke}.",
         "loadHeldAll": "Le serveur a suivi jusqu’au rythme le plus haut demandé, {held} requêtes par seconde.",
-        "loadBehind": "L’ordinateur qui envoie n’a pas tenu le rythme demandé : les chiffres sont ceux de ce qu’il a vraiment envoyé."
+        "loadBehind": "L’ordinateur qui envoie n’a pas tenu le rythme demandé : les chiffres sont ceux de ce qu’il a vraiment envoyé.",
+        "stayed": "Les clés sont convenues. Le serveur renvoie vers {server} pour l’heure, et celui-là n’a pas été interrogé."
       },
       "withNTS": "Tester aussi NTS",
       "ntsPortLabel": "Port NTS :",

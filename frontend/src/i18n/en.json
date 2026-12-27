@@ -4197,7 +4197,8 @@
         "loadFollowed": "The server followed: at least 99 requests in 100 were answered.",
         "loadHeld": "The server follows up to {held} requests a second, and loses some at {broke}.",
         "loadHeldAll": "The server followed up to the highest rate asked for, {held} requests a second.",
-        "loadBehind": "The computer that sends could not keep up with the rate asked for: the figures are of what it really sent."
+        "loadBehind": "The computer that sends could not keep up with the rate asked for: the figures are of what it really sent.",
+        "stayed": "The keys are agreed. The server sends to {server} for the time, and that one was not asked."
       },
       "withNTS": "Test NTS too",
       "ntsPortLabel": "NTS port:",

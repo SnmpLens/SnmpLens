@@ -249,7 +249,20 @@ func TestEveryPathFindingIsSaid(t *testing.T) {
 		codes[c] = all
 	}
 	list := []string{}
+	tcp := &network.PathReport{Request: network.PathRequest{Over: network.PathTCP, Port: 443}}
 	for c, args := range codes {
+		// The time of the day alone is not written the same: an agent is told all in UTC.
+		noon := func(r *network.PathReport) *network.PathReport {
+			r.At = time.Date(2026, 1, 1, 12, 0, 0, 0, time.UTC)
+			return r
+		}
+		local := pathClock(noon(of), 61)
+		for _, r := range []*network.PathReport{of, noon(tcp)} {
+			f := finding.Finding{Code: c, Args: args}
+			if said, want := agentWords(t).Path(r, f), strings.ReplaceAll(s.u.pathWords(r, f), local, "12:01:01"); said != want {
+				t.Errorf("an agent is told %q where the window says %q", said, want)
+			}
+		}
 		list = append(list, s.u.pathWords(of, finding.Finding{Code: c, Args: args}))
 		if text := list[len(list)-1]; text == c || !strings.Contains(text, " ") || strings.ContainsAny(text, "{}") {
 			t.Errorf("%s is said as %q", c, text)
@@ -258,6 +271,9 @@ func TestEveryPathFindingIsSaid(t *testing.T) {
 	seen := map[string]bool{}
 	for _, why := range []string{network.PathNoNet, network.PathNoHost, network.PathFiltered, network.PathBarred} {
 		text := s.u.pathWords(of, finding.Finding{Code: "path.refused", Args: append([]any{"why", why}, all...)})
+		if said := agentWords(t).Path(of, finding.Finding{Code: "path.refused", Args: append([]any{"why", why}, all...)}); said != text {
+			t.Errorf("an agent is told %q where the window says %q", said, text)
+		}
 		if seen[text] {
 			t.Errorf("%s is said as another: %q", why, text)
 		}

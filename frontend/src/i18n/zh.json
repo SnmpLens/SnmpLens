@@ -4197,7 +4197,8 @@
         "loadFollowed": "服务器能够承受：至少 99% 的请求得到应答。",
         "loadHeld": "服务器可承受每秒 {held} 个请求，在 {broke} 个时出现丢失。",
         "loadHeldAll": "服务器承受住了所要求的最高速率：每秒 {held} 个请求。",
-        "loadBehind": "发送方计算机未能达到所要求的速率：数据为实际发送量。"
+        "loadBehind": "发送方计算机未能达到所要求的速率：数据为实际发送量。",
+        "stayed": "密钥已商定。服务器把取时间指向 {server}，没有向它发送请求。"
       },
       "withNTS": "同时测试 NTS",
       "ntsPortLabel": "NTS 端口：",

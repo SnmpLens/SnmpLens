@@ -103,7 +103,11 @@ const soon = 14 * 24 * time.Hour
 func (r *NTSReport) judge(now time.Time) []Finding {
 	var out []Finding
 	say := func(g Grade, code string, args ...any) { out = append(out, Finding{Grade: g, Code: code, Args: args}) }
-	if r.Failed != "" {
+	switch r.Failed {
+	case "":
+	case stayed:
+		say(Note, "nts.stayed", "server", r.Agreed.Server)
+	default:
 		say(Bad, r.Failed)
 	}
 	if s := r.Secured; s != nil {

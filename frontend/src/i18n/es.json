@@ -4197,7 +4197,8 @@
         "loadFollowed": "El servidor aguantó: al menos 99 de cada 100 peticiones tuvieron respuesta.",
         "loadHeld": "El servidor aguanta hasta {held} peticiones por segundo y pierde algunas a {broke}.",
         "loadHeldAll": "El servidor aguantó hasta el ritmo más alto pedido, {held} peticiones por segundo.",
-        "loadBehind": "El equipo que envía no pudo mantener el ritmo pedido: las cifras son de lo que envió de verdad."
+        "loadBehind": "El equipo que envía no pudo mantener el ritmo pedido: las cifras son de lo que envió de verdad.",
+        "stayed": "Las claves están acordadas. El servidor remite a {server} para la hora, y a ese no se le ha preguntado."
       },
       "withNTS": "Probar también NTS",
       "ntsPortLabel": "Puerto NTS:",

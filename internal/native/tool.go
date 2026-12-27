@@ -17,6 +17,7 @@ import (
 	"SnmpLens/internal/app"
 	"SnmpLens/internal/native/icon"
 	"SnmpLens/internal/native/kit"
+	"SnmpLens/internal/worded"
 	"SnmpLens/pkg/finding"
 )
 
@@ -510,30 +511,7 @@ func (u *ui) gradeColour(g kit.State) color.NRGBA {
 	return u.th.C.TextLight
 }
 
-// lengthText is a length of time in a unit that shows it.
-func lengthText(d time.Duration) string {
-	sign := ""
-	if d < 0 {
-		sign, d = "-", -d
-	}
-	in := func(unit time.Duration, digits int, name string) string {
-		return sign + strconv.FormatFloat(float64(d)/float64(unit), 'f', digits, 64) + " " + name
-	}
-	switch {
-	case d >= time.Minute:
-		text := duration(float64(d.Round(time.Second)) / float64(10*time.Millisecond))
-		for _, none := range []string{" 0s", " 0m", " 0h"} {
-			text = strings.TrimSuffix(text, none)
-		}
-		return sign + text
-	case d >= time.Second:
-		return in(time.Second, 3, "s")
-	case d >= time.Millisecond:
-		return in(time.Millisecond, 3, "ms")
-	case d >= time.Microsecond:
-		return in(time.Microsecond, 1, "µs")
-	}
-	return in(time.Nanosecond, 0, "ns")
-}
+// lengthText is a length of time in a unit that shows it, as an agent is told it too.
+func lengthText(d time.Duration) string { return worded.Length(d) }
 
 func counted(n int, locale string) string { return grouped(int64(n), 0, locale) }

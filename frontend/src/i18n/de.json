@@ -4197,7 +4197,8 @@
         "loadFollowed": "Der Server kam mit: Mindestens 99 von 100 Anfragen wurden beantwortet.",
         "loadHeld": "Der Server schafft bis zu {held} Anfragen pro Sekunde und verliert welche ab {broke}.",
         "loadHeldAll": "Der Server schaffte auch die höchste verlangte Rate, {held} Anfragen pro Sekunde.",
-        "loadBehind": "Der sendende Computer hielt die verlangte Rate nicht: Die Zahlen gelten für das wirklich Gesendete."
+        "loadBehind": "Der sendende Computer hielt die verlangte Rate nicht: Die Zahlen gelten für das wirklich Gesendete.",
+        "stayed": "Die Schlüssel sind vereinbart. Für die Uhrzeit verweist der Server auf {server}, und dieser wurde nicht gefragt."
       },
       "withNTS": "Auch NTS prüfen",
       "ntsPortLabel": "NTS-Port:",

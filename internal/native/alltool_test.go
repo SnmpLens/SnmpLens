@@ -41,7 +41,7 @@ func TestAnAddressIsTestedByEverything(t *testing.T) {
 	s.press(key.NameReturn, 0)
 	all := &p.pages.all
 	s.settle("everything", func() bool { return all.ask.report != nil && !all.running() })
-	want := []string{"dns . NS 10.0.0.1 examine ", "dns 10.0.0.1 ALL ", "ipscan 10.0.0.1 " + allPorts + " 1s names services",
+	want := []string{"dns . NS 10.0.0.1 examine ", "dns 10.0.0.1 ALL ", "ipscan 10.0.0.1 " + app.AddressPorts + " 1s names services",
 		"path 10.0.0.1 icmp 3 1s names", "ping 10.0.0.1 icmp 56 x4 200ms 2s", "snmp 10.0.0.1 own       ", "time 10.0.0.1 2",
 		"tls 10.0.0.1 443 tls core.example 0"}
 	if got := s.asked(); !slices.Equal(got, want) {
@@ -133,20 +133,20 @@ func (a askedTools) ScanIPs(_ context.Context, q app.IPScanRequest, _ func(ipsca
 func TestANameIsScannedWhereItIs(t *testing.T) {
 	net := &fakeNetwork{}
 	same := func(err error) string { return err.Error() }
-	r := askAll(t.Context(), askedTools{fakeTools{net, true}, true}, "www.example", "", same, func(allReport) {})
+	r := app.AskAddress(t.Context(), askedTools{fakeTools{net, true}, true}, app.AddressTest{Host: "www.example", Names: true, Reason: same}, func(allReport) {})
 	if !slices.Contains(net.netCalls(), "ipscan 192.0.2.7") || r.Address != "192.0.2.7" {
 		t.Errorf("at %q: %q", r.Address, net.netCalls())
 	}
-	if w := r.went("ping"); w == nil || w.Error != "operation not permitted" {
+	if w := r.Ended("ping"); w == nil || w.Error != "operation not permitted" {
 		t.Errorf("an echo that could not leave: %+v", w)
 	}
 	net = &fakeNetwork{}
-	r = askAll(t.Context(), askedTools{fakeTools{net, true}, true}, "nobody.example", "", same, func(allReport) {})
-	if w := r.went("ports"); w == nil || w.Error != errNowhere.Error() || slices.ContainsFunc(net.netCalls(), func(c string) bool { return strings.HasPrefix(c, "ipscan") }) {
+	r = app.AskAddress(t.Context(), askedTools{fakeTools{net, true}, true}, app.AddressTest{Host: "nobody.example", Names: true, Reason: same}, func(allReport) {})
+	if w := r.Ended("ports"); w == nil || w.Error != app.ErrNoAddress.Error() || slices.ContainsFunc(net.netCalls(), func(c string) bool { return strings.HasPrefix(c, "ipscan") }) {
 		t.Errorf("no address: %+v, %q", w, net.netCalls())
 	}
 	net = &fakeNetwork{netErr: errors.New("down")}
-	r = askAll(t.Context(), fakeTools{net, true}, "10.0.0.1", "10.0.0.1", same, func(allReport) {})
+	r = app.AskAddress(t.Context(), fakeTools{net, true}, app.AddressTest{Host: "10.0.0.1", Device: "10.0.0.1", Names: true, Reason: same}, func(allReport) {})
 	for _, w := range r.Went {
 		if w.Error != "down" && w.Part != "tls" { // which has no port to look at
 			t.Errorf("%s: %q", w.Part, w.Error)
@@ -189,13 +189,13 @@ func TestACertificateThatIsNotReadIsSaid(t *testing.T) {
 	same := func(err error) string { return err.Error() }
 	ask := func(most int32) (allReport, int32) {
 		tools := busyTools{fakeTools{&fakeNetwork{}, true}, most, new(atomic.Int32), new(atomic.Int32)}
-		return askAll(t.Context(), tools, "10.0.0.1", "", same, func(allReport) {}), tools.over.Load()
+		return app.AskAddress(t.Context(), tools, app.AddressTest{Host: "10.0.0.1", Names: true, Reason: same}, func(allReport) {}), tools.over.Load()
 	}
 	if r, over := ask(2); over > 0 || len(r.TLS) != 4 {
 		t.Errorf("%d certificates, %d refused", len(r.TLS), over)
 	}
-	if r, _ := ask(0); r.went("tls") == nil || r.went("tls").Error != "too many at once" {
-		t.Errorf("%+v", r.went("tls"))
+	if r, _ := ask(0); r.Ended("tls") == nil || r.Ended("tls").Error != "too many at once" {
+		t.Errorf("%+v", r.Ended("tls"))
 	}
 }
 
@@ -213,8 +213,8 @@ func (c cutTools) AskTime(ctx context.Context, q ntp.Request, said func(ntp.Repo
 // What was stopped before it had ended says nothing: read, it would say that nothing answers.
 func TestWhatIsCutShortSaysNothing(t *testing.T) {
 	ctx, stop := context.WithCancel(t.Context())
-	r := askAll(ctx, cutTools{fakeTools{&fakeNetwork{}, true}, stop}, "10.0.0.1", "", func(err error) string { return err.Error() }, func(allReport) {})
-	if r.went("time") != nil || r.Time != nil {
+	r := app.AskAddress(ctx, cutTools{fakeTools{&fakeNetwork{}, true}, stop}, app.AddressTest{Host: "10.0.0.1", Names: true, Reason: func(err error) string { return err.Error() }}, func(allReport) {})
+	if r.Ended("time") != nil || r.Time != nil {
 		t.Errorf("the time ended: %+v", r.Went)
 	}
 }

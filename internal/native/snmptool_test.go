@@ -319,6 +319,24 @@ func TestEverySNMPFindingIsSaid(t *testing.T) {
 			t.Errorf("%s is said as %q", c, text)
 		}
 	}
+	for c, args := range codes {
+		for _, v := range [][]any{{"v2c", "AES256C", 3.0}, {"", "MD5", 412}} {
+			f := snmpdiag.Finding{Code: c}
+			for i := 0; i < len(args); i += 2 {
+				var is any = v[0]
+				switch args[i] {
+				case "protocol":
+					is = v[1]
+				case "took", "lost", "of", "held", "values", "octets", "wait":
+					is = v[2]
+				}
+				f.Args = append(f.Args, args[i], is)
+			}
+			if said, want := agentWords(t).SNMP(f), s.u.snmpFindingText(f); said != want {
+				t.Errorf("an agent is told %q where the window says %q", said, want)
+			}
+		}
+	}
 	for _, name := range []string{"system", "interfaces", "counters64", "ip", "host", "bridge", "entity", "lldp", "vendor"} {
 		if s.u.snmpPartText(name) == name {
 			t.Errorf("%s has no words", name)

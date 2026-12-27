@@ -191,7 +191,7 @@ try {
     <section id="simulator" data-for="simulator" data-here="simulator" data-find="fake device virtual practise test without equipment demo">
       <h2>Simulated devices</h2>
       <p>
-        The <strong>Simulator</strong> in the header runs SNMP agents on your own machine:
+        The <strong data-ui="app.status.simulator">Simulator</strong> in the header runs SNMP agents on your own machine:
         devices answering v1, v2c and v3 — the whole USM, discovery, reports and time windows
         included — from a catalogue of seventeen models or from models of your own. Each answers a
         whole agent's walk — IF-MIB, IP, TCP, UDP, ENTITY, BRIDGE, LLDP, HOST-RESOURCES, UCD and
@@ -228,7 +228,7 @@ try {
 
       <h3 id="simulated-network" data-for="simulator/network" data-find="many devices hundreds large network">A whole network at once</h3>
       <p>
-        In the native window, <strong>Generate a network…</strong> makes 25 to 500 devices on up
+        In the native window, <strong data-ui="native.simnet.generate">Generate a network…</strong> makes 25 to 500 devices on up
         to 12 sites: routers, switches, access points, telephones, servers, printers and UPSs,
         cabled to each other on subnets of their own. They are started, added to the targets if
         you want, and drawn on a map of their own in one press. Options add devices that say
@@ -244,16 +244,16 @@ try {
       <h3>The editor</h3>
       <p>Five tabs, and a tab holding something to fix is marked with a dot:</p>
       <ul>
-        <li><strong>Device</strong> — the model, the name (its sysName), the address and the
+        <li><strong data-ui="simulator.tab.identity">Device</strong> — the model, the name (its sysName), the address and the
           port, its own sysLocation and sysContact, and whether it starts with SnmpLens. A saved
           device shows its engine ID, given once and never changed: managers localise their
           SNMPv3 keys to it.</li>
-        <li><strong>Access</strong> — the versions it answers, its read and write communities,
+        <li><strong data-ui="simulator.tab.access">Access</strong> — the versions it answers, its read and write communities,
           and its SNMPv3 users.</li>
-        <li><strong>Notifications</strong> — where it sends traps and INFORMs, and when.</li>
-        <li><strong>Data</strong> — the model's size, values of its own, and a preview of
+        <li><strong data-ui="settings.tabs.notify">Notifications</strong> — where it sends traps and INFORMs, and when.</li>
+        <li><strong data-ui="simulator.tab.data">Data</strong> — the model's size, values of its own, and a preview of
           everything it answers.</li>
-        <li><strong>Faults</strong> — what it is made to do wrong, applied at once to a saved
+        <li><strong data-ui="simulator.tab.faults">Faults</strong> — what it is made to do wrong, applied at once to a saved
           device.</li>
       </ul>
       <p>
@@ -281,7 +281,7 @@ try {
       <p>
         v1 and v2c read with the community. Give the device a <strong>write community</strong>
         as well and a SET with it changes what the device answers; an SNMPv3 user writes when
-        <strong>Can write (SET)</strong> is ticked. What is written holds until the device
+        <strong data-ui="simulator.field.userWrite">Can write (SET)</strong> is ticked. What is written holds until the device
         restarts, as a running configuration does until it is saved.
       </p>
       <p>
@@ -333,7 +333,7 @@ try {
 
       <h3>Faults</h3>
       <p>
-        The lightning button in the list, or the <strong>Faults</strong> tab, makes a device
+        The lightning button in the list, or the <strong data-ui="simulator.tab.faults">Faults</strong> tab, makes a device
         misbehave while it runs, without restarting it — its uptime and counters are what a fault
         is tested against: a latency with jitter, a share of requests lost, a device that answers
         nothing (and still sends its notifications), a share answered with <code>genErr</code> or
@@ -378,9 +378,9 @@ try {
 
       <h3>A bench as a file</h3>
       <p>
-        <strong>Export all…</strong>, or a device's own export button, writes the devices as
+        <strong data-ui="simulator.exportAll">Export all…</strong>, or a device's own export button, writes the devices as
         JSON, and asks every time whether to put their passwords in: the file then says which,
-        with <code>"secrets": "included"</code> or <code>"omitted"</code>. <strong>Import
+        with <code>"secrets": "included"</code> or <code>"omitted"</code>. <strong data-ui="simulator.importDevices">Import
         devices…</strong> makes each device new on this machine — its own ID and engine, and
         another address when its own is taken. A device that cannot be made here, of a custom
         model that is not installed say, is refused on its own; devices imported without their
@@ -392,7 +392,7 @@ try {
       <h2>Writing a simulator model</h2>
       <p>
         The catalogue can be extended with models of your own: a JSON file saying what a device
-        answers, imported from the model picker with <strong>Import models…</strong> on its own,
+        answers, imported from the model picker with <strong data-ui="simulator.picker.import">Import models…</strong> on its own,
         or in a ZIP that also carries the model's icon — PNG, JPEG or GIF, up to 512&nbsp;×&nbsp;512
         pixels. An archive may hold several models, and a model imported again replaces the one
         kept and restarts the devices made from it.
@@ -490,11 +490,11 @@ try {
       </ul>
       <h3>Recording a device</h3>
       <p>
-        <strong>Record a device…</strong> in the model picker walks a real device — with the
+        <strong data-ui="simulator.picker.record">Record a device…</strong> in the model picker walks a real device — with the
         identifiers its target uses — and keeps what it answered as a package: a model like any
         other, from which a simulated device answers what the real one did. The recorded agent's
         own subtree, with its user names and community table, is never written. A recording can
-        be stopped, and then keeps nothing. <strong>Export</strong>, beside a custom model, writes
+        be stopped, and then keeps nothing. <strong data-ui="common.export">Export</strong>, beside a custom model, writes
         it back out as a package folder with its icon — which is how a recording is edited: add an
         <code>oids.json</code> beside its walk, or a <code>traps.json</code>, and import it again.
       </p>

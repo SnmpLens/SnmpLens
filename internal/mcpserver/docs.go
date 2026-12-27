@@ -10,6 +10,7 @@ import (
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
+	"SnmpLens/internal/native/i18n"
 	"SnmpLens/pkg/guide"
 	"SnmpLens/pkg/logs"
 )
@@ -30,19 +31,34 @@ type library struct {
 	*guide.Finder
 }
 
-// libraryOf reads the pages when an agent first asks for them.
-func libraryOf(pages fs.FS) func() (*library, error) {
-	return sync.OnceValues(func() (*library, error) {
+// libraryOf reads the pages when an agent first asks for them, and again once the person's
+// window speaks another language: what is in it is called there as they see it. locales are
+// the interface's language files, of which a server has the English alone.
+func libraryOf(pages, locales fs.FS) func(locale string) (*library, error) {
+	var mu sync.Mutex
+	var is *library
+	var in string
+	return func(locale string) (*library, error) {
 		if pages == nil {
 			return nil, errNoDocs
 		}
-		b, err := guide.Load(pages)
+		mu.Lock()
+		defer mu.Unlock()
+		if is != nil && in == locale {
+			return is, nil
+		}
+		speaks := guide.English
+		if tr, err := i18n.Load(locales, i18n.Choose(locale, i18n.System())); err == nil {
+			speaks = guide.Tongue{Code: tr.Locale(), Say: tr.Name}
+		}
+		b, err := guide.Load(pages, speaks)
 		if err != nil {
 			logs.Warnf("agent: the documentation cannot be read: %v", err)
 			return nil, errNoDocs
 		}
-		return &library{b, b.Finder()}, nil
-	})
+		is, in = &library{b, b.Finder()}, locale
+		return is, nil
+	}
 }
 
 var errNoDocs = errors.New("this copy of SnmpLens has no documentation in it: it is at " + guide.Site + "documentation.html")
@@ -87,7 +103,7 @@ type docsReadOut struct {
 func addDocs(s *mcp.Server, rs source) {
 	add(s, rs, tool[docsSearchIn, docsSearchOut]{
 		name: "docs_search", title: "Search the documentation",
-		description: "Finds what SnmpLens's documentation says of a question: how something is done in SnmpLens, what a setting or a button does, what an SNMP error means and what to check. The question can be in any of its five languages; the pages are in English. Ask it rather than answer from memory about SnmpLens.",
+		description: "Finds what SnmpLens's documentation says of a question: how something is done in SnmpLens, what a setting or a button does, what an SNMP error means and what to check. The question can be in any of its five languages; the pages are in English, with what is in SnmpLens called as the person sees it, in the language of their window: keep those names as they are. Ask it rather than answer from memory about SnmpLens.",
 		asked:       func(in docsSearchIn) (string, string) { return "", in.Question },
 		run:         tools.docsSearch,
 	})
@@ -112,7 +128,7 @@ func (t tools) docsSearch(_ context.Context, in docsSearchIn) (docsSearchOut, er
 	if strings.TrimSpace(in.Question) == "" {
 		return out, errors.New("question is empty")
 	}
-	lib, err := t.docs()
+	lib, err := t.docs(t.r.Locale())
 	if err != nil {
 		return out, err
 	}
@@ -125,7 +141,7 @@ func (t tools) docsSearch(_ context.Context, in docsSearchIn) (docsSearchOut, er
 
 func (t tools) docsRead(_ context.Context, in docsReadIn) (docsReadOut, error) {
 	var out docsReadOut
-	lib, err := t.docs()
+	lib, err := t.docs(t.r.Locale())
 	if err != nil {
 		return out, err
 	}

@@ -203,7 +203,7 @@ try {
       <p>There are two ways to use it:</p>
       <ul>
         <li><strong>From the agent's own program</strong>: Claude Code, Claude Desktop, Codex, Gemini CLI, opencode, or any other MCP client.</li>
-        <li><strong>From SnmpLens</strong>, in the <a href="#assistant">Assistant</a> panel, when Claude Code is installed.</li>
+        <li><strong>From SnmpLens</strong>, in the <a href="#assistant" data-ui="native.assistant.title">Assistant</a> panel, when Claude Code is installed.</li>
       </ul>
       <p>
         Both are in the default window; the classic one has neither. Nothing is allowed until you
@@ -215,11 +215,11 @@ try {
 
     <section id="access" data-for="settings/agent" data-here="agent" data-find="mcp claude code codex gemini chatgpt permission">
       <h2>Allowing it</h2>
-      <p>In <strong>Settings → Agent</strong>:</p>
+      <p>In <strong data-ui="app.settings settings.tabs.agent">Settings → Agent</strong>:</p>
       <ol>
-        <li>Tick <strong>Let an AI agent use SnmpLens</strong>.</li>
+        <li>Tick <strong data-ui="native.agent.enable">Let an AI agent use SnmpLens</strong>.</li>
         <li>Tick the targets it may query. SnmpLens queries no other device for it, and one you untick is refused from the next question.</li>
-        <li data-next hidden>To let it ping, trace a path or look at a certificate too, tick <strong>Let an AI agent test the network</strong> and list <a href="#tests">what the tests may reach</a>.</li>
+        <li data-next hidden>To let it ping, trace a path or look at a certificate too, tick <strong data-ui="native.agent.tests">Let an AI agent test the network</strong> and list <a href="#tests">what the tests may reach</a>.</li>
       </ol>
       <div class="note">
         <p style="margin:0">
@@ -234,8 +234,8 @@ try {
     <section id="connect">
       <h2>Connecting an agent</h2>
       <p>
-        <strong>Settings → Agent</strong> lists the agents it found on this computer. Press
-        <strong>Connect</strong>, then open a new session in the agent.
+        <strong data-ui="app.settings settings.tabs.agent">Settings → Agent</strong> lists the agents it found on this computer. Press
+        <strong data-ui="native.agent.connect">Connect</strong>, then open a new session in the agent.
       </p>
       <p>
         By hand, the same section gives the command and the configuration to copy, with the path
@@ -300,7 +300,7 @@ try {
       <h2>Testing the network</h2>
       <p>
         These tools send something to an address, so they have a switch of their own, off until you
-        tick it: <strong>Settings → Agent → Let an AI agent test the network</strong>.
+        tick it: <strong data-ui="app.settings settings.tabs.agent native.agent.tests">Settings → Agent → Let an AI agent test the network</strong>.
       </p>
       <div class="table-scroll">
         <table>
@@ -317,7 +317,7 @@ try {
       </div>
       <p>
         They reach the targets you granted, the reference servers of
-        <strong>Settings → General</strong>, and what you list beside the switch: an address, a
+        <strong data-ui="app.settings settings.tabs.general">Settings → General</strong>, and what you list beside the switch: an address, a
         range (<code>192.0.2.0/24</code>, <code>192.0.2.10-40</code>), or a domain with everything
         below it. The rest is refused before anything is sent, and the agent is told where you
         would add it. A redirect, a mail server or an alias found on the way is reported, not
@@ -347,7 +347,7 @@ try {
         conversation is not kept.
       </p>
       <p>
-        <strong>Ask the assistant</strong> is also where the question comes up: on a trap, an
+        <strong data-ui="native.assistant.ask">Ask the assistant</strong> is also where the question comes up: on a trap, an
         event, a result, a monitoring session, an object of the MIB tree, a device or a link of
         the network map. What you ask about is shown above the question before it is sent.
       </p>
@@ -359,7 +359,7 @@ try {
       </p>
       <p data-next hidden>
         It reads this documentation as well: ask it how something is done in SnmpLens, or press
-        <strong>Ask the Assistant</strong> at the end of a page or of a search in the
+        <strong data-ui="native.docs.ask">Ask the Assistant</strong> at the end of a page or of a search in the
         <a href="getting-started.html#help">documentation's window</a>. A link in its answer opens
         the page there.
       </p>
@@ -367,13 +367,13 @@ try {
       <p>The Assistant can propose a change. It appears as a card, and nothing happens until you press its button:</p>
       <ul>
         <li><strong>A correction of a MIB</strong>, from the <a href="mib-editor.html">editor</a>. It goes into the editor, unsaved, and Undo takes it back.</li>
-        <li><strong>A dashboard</strong>, from the empty Dashboard tab or <strong>Settings → Presets</strong>. It is tried on the device first, then added to your presets.</li>
-        <li><strong>Values to write to a device</strong>, each shown beside the value the device has now. SnmpLens sends them when you press <strong>Send</strong>, and keeps them in the history.</li>
+        <li><strong>A dashboard</strong>, from the empty <span data-ui="app.tabs.dashboard">Dashboard</span> tab or <strong data-ui="app.settings settings.tabs.presets">Settings → Presets</strong>. It is tried on the device first, then added to your presets.</li>
+        <li><strong>Values to write to a device</strong>, each shown beside the value the device has now. SnmpLens sends them when you press <strong data-ui="traps.send">Send</strong>, and keeps them in the history.</li>
         <li><strong>A view of the network map</strong>: how the devices are grouped, what is drawn over the links, and a device to go to.</li>
         <li data-next hidden><strong>A <a href="network-tools.html">network tool</a></strong>, opened with the address filled in. Starting it is yours to do: that is how it answers for what needs a password or sends something for good, a RADIUS login, a syslog message, a DHCP request.</li>
       </ul>
       <p>
-        Writing has a switch of its own in <strong>Settings → Agent</strong>, off by default. An
+        Writing has a switch of its own in <strong data-ui="app.settings settings.tabs.agent">Settings → Agent</strong>, off by default. An
         agent connected from outside SnmpLens is never offered any of these: it only reads.
       </p>
     </section>
@@ -397,8 +397,8 @@ try {
       <p>
         <strong>What stays here.</strong> No community, passphrase or SNMPv3 user name is ever
         given to the agent. Every call is recorded, without the values it returned, and
-        <strong>Settings → Agent</strong> shows the latest.
-        <a href="settings-and-files.html#privacy">Anonymous Mode</a> masks what is on screen, not
+        <strong data-ui="app.settings settings.tabs.agent">Settings → Agent</strong> shows the latest.
+        <a href="settings-and-files.html#privacy" data-ui="settings.general.anonymousMode">Anonymous Mode</a> masks what is on screen, not
         what the agent reads.
       </p>
     </section>

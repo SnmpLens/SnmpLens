@@ -202,9 +202,9 @@ try {
       <ul>
         <li><strong>Traps</strong> received, with their varbinds;</li>
         <li><strong>Thresholds</strong> opened and resolved;</li>
-        <li><strong>Reachability</strong> — a device stopped or resumed answering;</li>
+        <li><strong data-ui="events.category.reachability">Reachability</strong> — a device stopped or resumed answering;</li>
         <li><strong>Operations</strong> worth auditing, such as a failed SET;</li>
-        <li><strong>System</strong> — a notification that could not be delivered, an update, a MIB reload.</li>
+        <li><strong data-ui="events.category.system">System</strong> — a notification that could not be delivered, an update, a MIB reload.</li>
       </ul>
       <p>
         Events are stored with a translation key and their parameters rather than a finished
@@ -264,22 +264,22 @@ try {
       <h2>Waiting, and grouping alerts</h2>
       <p>
         By default each alert leaves at once. In the native window, a rule has two settings to
-        send less, under <strong>When messages leave</strong>:
+        send less, under <strong data-ui="notify.pace.title">When messages leave</strong>:
       </p>
       <ul>
         <li>
-          <strong>Wait before alerting</strong>, up to an hour. If the alert ends or is
+          <strong data-ui="notify.pace.wait">Wait before alerting</strong>, up to an hour. If the alert ends or is
           acknowledged meanwhile, nothing is sent. It applies to what can end: thresholds, devices
           that stop answering, links that go down, and the pairs of traps you name.
         </li>
         <li>
-          <strong>Grouped</strong>: one message at most every ten minutes, for instance, for each
+          <strong data-ui="notify.pace.grouped">Grouped</strong>: one message at most every ten minutes, for instance, for each
           device, for each kind of alert on a device, or for everything together. It can leave
           sooner once it holds so many alerts, and the first alert can leave at once.
         </li>
       </ul>
       <p>
-        <strong>Also send the end of an alert</strong> tells the destination when it is over, with
+        <strong data-ui="notify.pace.ends">Also send the end of an alert</strong> tells the destination when it is over, with
         the time it began and how long it lasted. The journal keeps every event as it came, and
         the delivery log says what is held back, until when, and why something was not sent. A
         trap forwarded to another manager is never held.
@@ -289,14 +289,14 @@ try {
     <section id="try-rules" data-for="rules/try" data-find="test a rule simulate an alert" data-toc="Trying the rules">
       <h2>Trying the rules</h2>
       <p>
-        <strong>Try the rules</strong>, in <em>Settings &gt; Notifications</em> of the native
+        <strong data-ui="native.trial.title">Try the rules</strong>, in <em data-ui="app.settings settings.tabs.notify">Settings &gt; Notifications</em> of the native
         window or on an event of the journal, takes an example or a past event and shows what
         would happen: which rules take it, why the others do not, and the message each destination
         would receive. Change the device, the severity, the trap, the value or the time of day to
         test what you mean to test.
       </p>
       <p>
-        Nothing is sent or written until you press <strong>Send a test</strong>. Every test says
+        Nothing is sent or written until you press <strong data-ui="native.trial.send">Send a test</strong>. Every test says
         that it is one: <code>[TEST]</code> in the subject and the text, and a mark in the JSON,
         in syslog and in a program's variables.
       </p>
@@ -345,7 +345,7 @@ try {
       </div>
 
       <p>
-        Syslog, webhook and email accept a <strong>CA certificate in PEM</strong>, so an internal collector or
+        Syslog, webhook and email accept a <strong data-ui="notify.caCert">CA certificate (PEM)</strong>, so an internal collector or
         relay can be trusted without turning verification off — the alternative pushes people
         towards the insecure option for the exact situation that has a secure answer.
       </p>
@@ -389,9 +389,9 @@ try {
     <section id="forward" data-toc="Forwarding traps">
       <h2>Forwarding traps to another manager</h2>
       <p>
-        A destination of the kind <strong>SNMP trap</strong> sends on what the
+        A destination of the kind <strong data-ui="notify.addTrap">SNMP trap</strong> sends on what the
         <a href="snmp-trap-receiver.html#traps">trap receiver</a> hears, to a second manager
-        that has to see it too. Create it in <em>Settings &gt; Notifications</em> with the
+        that has to see it too. Create it in <em data-ui="app.settings settings.tabs.notify">Settings &gt; Notifications</em> with the
         manager's address, then add it to a rule: the rule says which traps go there, by
         source, severity or OID.
       </p>
@@ -431,7 +431,7 @@ try {
     <section id="program" data-toc="Running a program">
       <h2>Running a program for an alert</h2>
       <p>
-        A destination of the kind <strong>Program</strong> runs a file of yours: it opens a
+        A destination of the kind <strong data-ui="notify.program.path">Program</strong> runs a file of yours: it opens a
         ticket, switches something off, writes to a system SnmpLens does not know. It is set up in
         the native window.
       </p>

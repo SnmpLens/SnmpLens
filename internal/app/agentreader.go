@@ -82,6 +82,18 @@ var ErrNotGranted = errors.New("this target is not one the person granted: call 
 // Dir is where the calls are recorded, beside what is allowed.
 func (r *AgentReader) Dir() string { return r.a.agentDir() }
 
+// Locale is the language the person chose for their window, "" for the system's: this
+// computer's to say, whatever server they work on.
+func (r *AgentReader) Locale() string {
+	d, _, err := settingsOf(localDocuments{r.a})
+	if err != nil {
+		return ""
+	}
+	var s string
+	field(d, &s, "locale")
+	return s
+}
+
 // Allowed is ErrAgentOff unless the person allows an agent. The file is read
 // at every question, so what the window takes back is taken back at once.
 func (r *AgentReader) Allowed() error {

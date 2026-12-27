@@ -215,7 +215,7 @@ try {
         typed as a password or a secret is kept nowhere.
       </p>
       <p>
-        With a <a href="team-server.html">team's server</a>, <strong>Leaves from</strong> chooses between this computer
+        With a <a href="team-server.html">team's server</a>, <strong data-ui="native.tools.from">From</strong> chooses between this computer
         and the server. What one reaches and the other does not is often the answer.
       </p>
     </section>
@@ -223,7 +223,7 @@ try {
     <section id="everything" data-for="network/all" data-toc="Everything about an address" data-find="one address all tests at once is it up overview check a machine">
       <h2>Everything about one address</h2>
       <p>
-        <strong>Test everything</strong> asks each tool with the least it needs and gives a line each: the name, the ping,
+        <strong data-ui="native.all.run">Test everything</strong> asks each tool with the least it needs and gives a line each: the name, the ping,
         the usual ports, SNMP, the certificates of the ports that have one, the time. Press a line and its tool opens with
         what was found already in it. A target's identifiers are sent to that target alone.
       </p>
@@ -233,8 +233,8 @@ try {
       <h2>Ping</h2>
       <p>
         A number of echoes, or until you stop, each said as its fate is known. Choose the interval, how long each may
-        take, its size and whether it may be fragmented. The button beside the size finds the <strong>largest packet</strong>
-        that goes through. For a machine behind a firewall that drops ICMP, ping a <strong>TCP port</strong> instead: a
+        take, its size and whether it may be fragmented. <strong data-ui="native.path.largest">Find the largest packet</strong>, beside
+        the size, looks for the one that goes through. For a machine behind a firewall that drops ICMP, ping a <strong>TCP port</strong> instead: a
         refused connection counts as an answer, since only a machine that is there refuses.
       </p>
     </section>
@@ -260,7 +260,7 @@ try {
     <section id="snmp" data-for="network/snmp" data-toc="Why a device does not answer" data-find="switch router printer server firewall no response timeout silent snmp diagnostic does not answer wrong community unreachable walk stops half way slow walk large response fragments repetitions">
       <h2>Why a device does not answer over SNMP</h2>
       <p>
-        <strong>SNMP diagnostic</strong> asks each thing apart, so that one failing says nothing of the others: the name,
+        <strong data-ui="native.snmpdiag.name">SNMP diagnostic</strong> asks each thing apart, so that one failing says nothing of the others: the name,
         the address this computer asks from (an access list on the device names that one), an echo, the port, the SNMPv3
         engine, then each version your identifiers are for.
       </p>
@@ -298,13 +298,13 @@ try {
         long it may be kept and who answered. An address is looked up as its name. Four boxes look further:
       </p>
       <ul>
-        <li><strong>Compare the servers</strong>, the zone's own included, and name the odd one or the late one.</li>
-        <li><strong>The way down from the root</strong>, with each server on it and what a parent and a child disagree on.</li>
+        <li><strong data-ui="native.dns.compare">Compare the servers</strong>, the zone's own included, and name the odd one or the late one.</li>
+        <li><strong data-ui="native.dns.walk">Follow from the root</strong>: each server on the way down, and what a parent and a child disagree on.</li>
         <li>
-          <strong>DNSSEC</strong>, checked here from the root's keys and not taken from the resolver, with what breaks the
+          <strong data-ui="native.dns.secure">Check DNSSEC</strong>, here, from the root's keys and not from what the resolver says, with what breaks the
           chain: a signature that expired, a DS that matches no key.
         </li>
-        <li><strong>The server itself</strong>: TCP, large datagrams, cookies, whether it answers for strangers.</li>
+        <li><strong data-ui="native.dns.examine">Examine the server</strong>: TCP, large datagrams, cookies, whether it answers for strangers.</li>
       </ul>
       <p>
         <code>tls://</code> or <code>https://</code> before a server asks it over TLS or over HTTPS, and shows its
@@ -317,16 +317,16 @@ try {
       <p>
         Asks one server in versions 4, 3, 2 and 1 of NTP and says what it is worth: how far its time is and how sure that
         is, its stratum, where it has its time from, whether it checks the key you give, and what it tells strangers.
-        <strong>Follow to the source</strong> asks each server in turn who it follows. With <strong>NTS</strong>, it also
+        <strong data-ui="native.time.follow">Follow to the source</strong> asks each server in turn who it follows. With <strong data-ui="native.time.withNTS">Test NTS too</strong>, it also
         exchanges keys over TLS, checks the certificate and asks for the time in sealed requests.
       </p>
       <p>
-        The <strong>load test</strong> sends real requests to a server of yours, at a rate or climbing until answers are
+        <strong data-ui="native.time.loadOpen">Load test</strong> sends real requests to a server of yours, at a rate or climbing until answers are
         lost. It refuses any address that is neither private nor on a network of this computer, and stops at 100,000
         requests a second or five minutes.
       </p>
       <p>
-        To try clients instead, the <span data-go="simulator">Simulator</span> has this computer answer as a time server,
+        To try clients instead, the <span data-go="simulator" data-ui="app.status.simulator">Simulator</span> has this computer answer as a time server,
         a wrong one if you like, and says who asks.
       </p>
     </section>
@@ -334,13 +334,13 @@ try {
     <section id="clocks" data-for="network/clocks" data-here="references" data-find="clock time device wrong hour date drift ntp synchronised log timestamps">
       <h2>The clocks of the devices</h2>
       <p>
-        <strong>Clocks</strong> asks each device over SNMP what time it is, how it keeps it and from which servers, and
+        <strong data-ui="network.clocks">Clocks</strong> asks each device over SNMP what time it is, how it keeps it and from which servers, and
         says which are off by more than the limit you set. The time the question took is counted in. A device whose date
         has no time zone is shown and not compared, and one with no NTP MIB is "not said", never "synchronised". When the
         devices agree with each other and not with this computer, it is this computer that is wrong.
       </p>
       <p>
-        Name the time servers of your network once, in <span data-go="settings/general">Settings › General</span>: a
+        Name the time servers of your network once, in <span data-go="settings/general" data-ui="app.settings settings.tabs.general">Settings › General</span>: a
         device that follows another is pointed out.
       </p>
     </section>
@@ -381,9 +381,9 @@ try {
     <section id="syslog" data-for="network/syslog" data-find="log collector rsyslog syslog-ng siem splunk graylog 514 messages arrive send receive">
       <h2>Syslog</h2>
       <p>
-        <strong>Send</strong> test lines to a collector over UDP, TCP or TLS, each with a mark to look for. Nothing in
+        <strong data-ui="native.syslog.send">Send a test</strong> sends lines to a collector over UDP, TCP or TLS, each with a mark to look for. Nothing in
         syslog answers, so SnmpLens says what can be seen: a closed port, a connection the collector ends, a certificate
-        that is wrong. <strong>Receive</strong> listens on one port for all three and shows each line with what is wrong
+        that is wrong. <strong data-ui="native.syslog.hearOpen">Listen here</strong> takes them on one port for all three and shows each line with what is wrong
         with it: no priority, a clock never set, no host name, a line that was cut. It is always this computer that
         listens. On Linux port 514 takes a right, so 5514 is offered.
       </p>
@@ -408,7 +408,7 @@ try {
         Who gives addresses here. A <code>DISCOVER</code> goes out on every card and each <code>OFFER</code> is shown whole;
         nothing is ever requested, so no address is taken. Two servers that disagree, a gateway out of the network or a
         server you do not know are pointed out. Say which are yours in
-        <span data-go="settings/general">Settings › General</span>, or none is called a stranger.
+        <span data-go="settings/general" data-ui="app.settings settings.tabs.general">Settings › General</span>, or none is called a stranger.
       </p>
       <p>
         On Linux the answers come to port 68, which takes a right a desktop program does not have. It is said, and who gave

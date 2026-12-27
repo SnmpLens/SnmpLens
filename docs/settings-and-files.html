@@ -192,39 +192,39 @@ try {
 
     <section id="general" data-for="settings/general" data-here="references" data-find="options preferences dark mode light mode theme colour language french german spanish chinese translate timeout retries updates retention">
       <h2>General settings</h2>
-      <p><kbd>Ctrl ,</kbd>, then General. Most are what they say; these are worth a word:</p>
+      <p><kbd>Ctrl ,</kbd>, then <span data-ui="settings.tabs.general">General</span>. Most are what they say; these are worth a word:</p>
       <ul>
         <li>
-          <strong>Theme</strong>: dark, light, or the system's, which SnmpLens follows when it changes.
-          <strong>Language</strong>: English, French, German, Spanish or Chinese.
+          <strong data-ui="settings.general.theme">Theme</strong>: dark, light, or the system's, which SnmpLens follows when it changes.
+          <strong data-ui="settings.general.language">Language</strong>: English, French, German, Spanish or Chinese.
         </li>
         <li>
           <strong>Timeout and retries</strong> are for every request. In the native window each operation can have a
           timeout of its own, and a walk a longest time; a target can have its own too, which comes first.
         </li>
         <li>
-          <strong>Data retention</strong> deletes monitoring readings older than so many days. 0 keeps them for ever.
+          <strong data-ui="settings.general.retentionDays">Data retention (days)</strong> deletes monitoring readings older than so many days. 0 keeps them for ever.
         </li>
         <li>
-          <strong>Confirm before sending a SET</strong> asks before anything is written to a device.
+          <strong data-ui="settings.general.confirmBeforeSet">Confirm before sending a SET</strong> asks before anything is written to a device.
         </li>
         <li data-next hidden>
-          <strong>Values per WALK request</strong>: 50, unless a device does not answer such a question. The
-          <a href="network-tools.html#snmp">SNMP diagnostic</a> finds what one can take, and sets it for that target alone.
+          <strong data-ui="native.settings.walkRepetitions">Values per WALK request</strong>: 50, unless a device does not answer such a question. The
+          <a href="network-tools.html#snmp" data-ui="native.snmpdiag.name">SNMP diagnostic</a> finds what one can take, and sets it for that target alone.
         </li>
         <li data-next hidden>
-          <strong>Reference servers</strong>: the time, DNS and DHCP servers of your network, named once. The tools of
-          the Network tab offer them, and Clocks and the DHCP tool judge by them.
+          <strong data-ui="native.settings.references">Reference servers</strong>: the time, DNS and DHCP servers of your network, named once. The tools of
+          the <span data-ui="app.tabs.network">Network</span> tab offer them, and Clocks and the DHCP tool judge by them.
         </li>
         <li>
-          <strong>Interface</strong> goes back to the classic window, and has the form to say why.
+          <strong data-ui="settings.general.interfaceTitle">Interface</strong> goes back to the classic window, and has the form to say why.
         </li>
       </ul>
     </section>
     <section id="backup" data-for="settings/backup" data-find="save export configuration restore move to another computer migrate copy settings">
       <h2>Backup and restore</h2>
       <p>
-        <strong>Settings &gt; Backup</strong> writes your configuration to one file: settings, targets, favourites, saved
+        <strong data-ui="app.settings settings.tabs.backup">Settings &gt; Backup</strong> writes your configuration to one file: settings, targets, favourites, saved
         queries, alert destinations and rules, monitoring sessions, simulated devices, presets, network maps and, if you
         tick it, the MIBs you added. The readings, the events and the history are not in it.
       </p>
@@ -240,7 +240,7 @@ try {
     <section id="privacy" data-find="anonymous mode hide addresses screenshot telemetry data sent">
       <h2>Privacy</h2>
       <p>
-        <strong>Anonymous Mode</strong> (<kbd>Ctrl Shift A</kbd>) replaces everything
+        <strong data-ui="settings.general.anonymousMode">Anonymous Mode</strong> (<kbd>Ctrl Shift A</kbd>) replaces everything
         identifying on screen with a stable alias: addresses become <code>Device-1</code>,
         <code>Device-2</code> and so on, consistently for the rest of the session, so a
         screenshot still makes sense. It covers addresses in free text as well as in columns —
@@ -305,18 +305,18 @@ try {
           <caption class="visually-hidden">Keyboard shortcuts and the action each performs</caption>
           <thead><tr><th scope="col">Keys</th><th scope="col">Action</th></tr></thead>
           <tbody>
-            <tr><td><kbd>Ctrl 1</kbd></td><td>Operations</td></tr>
-            <tr><td><kbd>Ctrl 2</kbd></td><td>Traps</td></tr>
-            <tr><td><kbd>Ctrl 3</kbd></td><td>History</td></tr>
-            <tr><td><kbd>Ctrl 4</kbd></td><td>Monitor</td></tr>
-            <tr><td><kbd>Ctrl 5</kbd></td><td>Discovery</td></tr>
-            <tr><td><kbd>Ctrl 6</kbd></td><td>Events</td></tr>
-            <tr><td><kbd>Ctrl 7</kbd></td><td>MIB: the Library and the editor</td></tr>
-            <tr><td><kbd>Ctrl 8</kbd></td><td>Dashboard</td></tr>
-            <tr><td><kbd>Ctrl I</kbd></td><td>Assistant</td></tr>
-            <tr><td><kbd>Ctrl ,</kbd></td><td>Settings</td></tr>
+            <tr><td><kbd>Ctrl 1</kbd></td><td><span data-ui="app.tabs.operations">SNMP Operations</span></td></tr>
+            <tr><td><kbd>Ctrl 2</kbd></td><td><span data-ui="app.tabs.traps">SNMP Traps</span></td></tr>
+            <tr><td><kbd>Ctrl 3</kbd></td><td><span data-ui="app.tabs.history">History</span></td></tr>
+            <tr><td><kbd>Ctrl 4</kbd></td><td><span data-ui="app.tabs.monitor">Monitor</span></td></tr>
+            <tr><td><kbd>Ctrl 5</kbd></td><td><span data-ui="app.tabs.network">Network</span></td></tr>
+            <tr><td><kbd>Ctrl 6</kbd></td><td><span data-ui="app.tabs.events">Events</span></td></tr>
+            <tr><td><kbd>Ctrl 7</kbd></td><td><span data-ui="app.tabs.mib">MIB</span>: the Library and the editor</td></tr>
+            <tr><td><kbd>Ctrl 8</kbd></td><td><span data-ui="app.tabs.dashboard">Dashboard</span></td></tr>
+            <tr><td><kbd>Ctrl I</kbd></td><td><span data-ui="native.assistant.title">Assistant</span></td></tr>
+            <tr><td><kbd>Ctrl ,</kbd></td><td><span data-ui="app.settings">Settings</span></td></tr>
             <tr><td><kbd>Ctrl B</kbd></td><td>Show or hide the MIB panel</td></tr>
-            <tr><td><kbd>Ctrl Shift A</kbd></td><td>Toggle Anonymous Mode</td></tr>
+            <tr><td><kbd>Ctrl Shift A</kbd></td><td>Toggle <span data-ui="settings.general.anonymousMode">Anonymous Mode</span></td></tr>
             <tr><td><kbd>Ctrl F</kbd></td><td>Find and replace, in the MIB editor</td></tr>
             <tr><td><kbd>F5</kbd></td><td>Reload MIBs from disk</td></tr>
             <tr><td><kbd>F8</kbd></td><td>Next problem on the network map, <kbd>Shift F8</kbd> for the previous one</td></tr>

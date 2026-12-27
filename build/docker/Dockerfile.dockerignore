@@ -11,3 +11,7 @@
 !presets
 !frontend/src/i18n/en.json
 !docs/*.html
+!docs/de/*.html
+!docs/es/*.html
+!docs/fr/*.html
+!docs/zh/*.html

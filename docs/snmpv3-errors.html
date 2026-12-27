@@ -453,7 +453,7 @@ try {
     <table>
       <caption class="visually-hidden">How SnmpLens, gosnmp and net-snmp name the AES variants</caption>
       <thead>
-        <tr><th scope="col">Key extension</th><th scope="col">SnmpLens <em>Privacy Protocol</em></th><th scope="col">gosnmp</th><th scope="col">net-snmp <code>-x</code></th></tr>
+        <tr><th scope="col">Key extension</th><th scope="col">SnmpLens <em data-ui="settings.snmp.privProtocol">Privacy Protocol</em></th><th scope="col">gosnmp</th><th scope="col">net-snmp <code>-x</code></th></tr>
       </thead>
       <tbody>
         <tr><td>None needed (AES-128)</td><td>AES-128</td><td><code>AES</code></td><td><code>AES</code></td></tr>
@@ -481,7 +481,7 @@ try {
   </p>
   <p>
     SnmpLens names it: <code>get failed: the agent answered authorizationError</code>, followed by
-    what that means. <em>Test connection</em> and <em>Test these identifiers</em> fail with it, a
+    what that means. <em data-ui="common.test">Test</em> and <em data-ui="profiles.test">Test these identifiers</em> fail with it, a
     WALK or a GETBULK ends with it rather than with an empty result, and a monitoring session
     polling with those identifiers journals the device as down, with it as the reason.
   </p>
@@ -565,10 +565,10 @@ try {
   </ul>
   <p>
     In SnmpLens, the listener accepts the default v3 user and every
-    <a href="targets-and-credentials.html#profiles">profile</a> with <em>Accept SNMPv3 traps from this
+    <a href="targets-and-credentials.html#profiles">profile</a> with <em data-ui="profiles.acceptTraps">Accept SNMPv3 traps from this
     user</em> ticked, and localises their keys to each sending device's engine ID as its messages
     arrive, so no device's engine ID has to be entered. A device sending SnmpLens informs needs the
-    <em>Engine ID</em> shown under <em>Trap reception</em> on the <em>SNMP Traps</em> tab: SnmpLens
+    <em data-ui="traps.reception.engineId">Engine ID</em> shown under <em data-ui="traps.reception.title">Trap reception</em> on the <em data-ui="app.tabs.traps">SNMP Traps</em> tab: SnmpLens
     cannot be discovered, so the device has to be told. The same panel lists who is heard, and a user
     the listener refused with the reason. More on the listener on the
     <a href="snmp-trap-receiver.html#traps">trap receiver</a> page, and a checklist for
@@ -609,19 +609,19 @@ try {
     <a href="#authorization-error">authorizationError</a>.
   </p>
   <p>
-    <strong>The exchange can be watched.</strong> The <em>Debug</em> button at the bottom left of
-    Settings (<kbd>Ctrl ,</kbd>) opens the <em>SNMP Debug</em> panel; press <em>Enable</em>, make the
-    request, then <em>Refresh</em>. It lists what discovery returned — the engine ID, boots and
+    <strong>The exchange can be watched.</strong> The <em data-ui="debug.button">Debug</em> button at the bottom left of
+    Settings (<kbd>Ctrl ,</kbd>) opens the <em data-ui="debug.title">SNMP Debug</em> panel; press <em data-ui="debug.enable">Enable</em>, make the
+    request, then <em data-ui="debug.refresh">Refresh</em>. It lists what discovery returned — the engine ID, boots and
     time, as <code>Parsed authoritativeEngineID …</code> — and the answer set aside as not authentic,
     with communities, passphrases and packet bytes left out.
   </p>
   <p>
     A v3 user is kept in a <a href="targets-and-credentials.html#profiles">credential profile</a>
-    (<em>Settings › SNMP › Credential profiles</em>, <em>SNMPv3 user</em>) and given to the targets
-    that use it, or in a target's own <em>SNMP Overrides</em>, or as the default identifiers. The
+    (<em data-ui="app.settings settings.tabs.snmp profiles.title">Settings › SNMP › Credential profiles</em>, <em data-ui="profiles.addUsm">SNMPv3 user</em>) and given to the targets
+    that use it, or in a target's own <em data-ui="targets.overrides.title">SNMP Overrides</em>, or as the default identifiers. The
     profile editor warns about a passphrase shorter than 8 characters and about MD5 and DES, and
-    <em>Test these identifiers</em> sends a GET of <code>sysDescr.0</code> with the profile as it is
-    being edited, before anything is saved. The <em>Privacy Protocol</em> list names the AES
+    <em data-ui="profiles.test">Test these identifiers</em> sends a GET of <code>sysDescr.0</code> with the profile as it is
+    being edited, before anything is saved. The <em data-ui="settings.snmp.privProtocol">Privacy Protocol</em> list names the AES
     variants as in <a href="#aes-key-extension">the table above</a>.
   </p>
 
@@ -634,21 +634,21 @@ try {
   </p>
   <ol>
     <li>
-      Open <em>Simulator</em> in the header, then <em>New device</em>. On the <em>Access</em> tab,
-      tick <em>v3</em> under <em>SNMP versions</em> and set the first of the <em>SNMPv3 users</em>:
-      a <em>Username</em>, <em>Security Level</em> AuthPriv, <em>Auth Protocol</em> SHA-256 and
-      <em>Privacy Protocol</em> AES-128, with both passwords. <em>Add a user</em> for a second one at
-      AuthNoPriv. <em>Save</em>, <em>Start</em>, then <em>Add as target</em>.
+      Open <em data-ui="app.status.simulator">Simulator</em> in the header, then <em data-ui="simulator.new">New device</em>. On the <em data-ui="simulator.tab.access">Access</em> tab,
+      tick <em>v3</em> under <em data-ui="simulator.field.versions">SNMP versions</em> and set the first of the <em data-ui="simulator.field.v3">SNMPv3 users</em>:
+      a <em data-ui="settings.snmp.username">Username</em>, <em data-ui="settings.snmp.securityLevel">Security Level</em> AuthPriv, <em data-ui="settings.snmp.authProtocol">Auth Protocol</em> SHA-256 and
+      <em data-ui="settings.snmp.privProtocol">Privacy Protocol</em> AES-128, with both passwords. <em data-ui="simulator.addUser">Add a user</em> for a second one at
+      AuthNoPriv. <em data-ui="common.save">Save</em>, <em data-ui="common.start">Start</em>, then <em data-ui="simulator.addAsTarget">Add as target</em>.
     </li>
     <li>
-      In <em>Settings › SNMP › Credential profiles</em>, add an <em>SNMPv3 user</em> with the first
-      user's identifiers and one thing changed (below). Under <em>Test these identifiers</em>,
-      pick the device as the <em>Target</em> and press <em>Test</em>. Nothing has to be applied.
+      In <em data-ui="app.settings settings.tabs.snmp profiles.title">Settings › SNMP › Credential profiles</em>, add an <em data-ui="profiles.addUsm">SNMPv3 user</em> with the first
+      user's identifiers and one thing changed (below). Under <em data-ui="profiles.test">Test these identifiers</em>,
+      pick the device as the <em data-ui="common.target">Target</em> and press <em data-ui="common.test">Test</em>. Nothing has to be applied.
     </li>
     <li>
-      On the <em>SNMP Operations</em> tab, with the device's target, WALK
+      On the <em data-ui="app.tabs.operations">SNMP Operations</em> tab, with the device's target, WALK
       <code>1.3.6.1.6.3.15.1.1</code> before and after. SnmpLens does not bundle
-      SNMP-USER-BASED-SM-MIB, so the rows offer <em>Find its MIB</em>, which fetches it and names
+      SNMP-USER-BASED-SM-MIB, so the rows offer <em data-ui="mibFinder.findIts">Find its MIB</em>, which fetches it and names
       them.
     </li>
   </ol>
@@ -672,26 +672,26 @@ try {
         <tr><th scope="col">Change in the profile</th><th scope="col">Counter that moves</th><th scope="col">Note</th></tr>
       </thead>
       <tbody>
-        <tr><td>A <em>Username</em> the device does not have</td><td><code>usmStatsUnknownUserNames</code></td><td>At NoAuthNoPriv, SnmpLens says <code>unknown username</code></td></tr>
+        <tr><td>A <em data-ui="settings.snmp.username">Username</em> the device does not have</td><td><code>usmStatsUnknownUserNames</code></td><td>At NoAuthNoPriv, SnmpLens says <code>unknown username</code></td></tr>
         <tr><td>The second user's name, at AuthPriv</td><td><code>usmStatsUnsupportedSecLevels</code></td><td></td></tr>
-        <tr><td>A wrong <em>Auth Password</em>, or one under 8 characters</td><td><code>usmStatsWrongDigests</code></td><td>The profile editor warns about the short one first</td></tr>
-        <tr><td>A wrong <em>Privacy Password</em>, or <em>Privacy Protocol</em> DES</td><td><code>usmStatsDecryptionErrors</code></td><td></td></tr>
+        <tr><td>A wrong <em data-ui="settings.snmp.authPassword">Auth Password</em>, or one under 8 characters</td><td><code>usmStatsWrongDigests</code></td><td>The profile editor warns about the short one first</td></tr>
+        <tr><td>A wrong <em data-ui="settings.snmp.privPassword">Privacy Password</em>, or <em data-ui="settings.snmp.privProtocol">Privacy Protocol</em> DES</td><td><code>usmStatsDecryptionErrors</code></td><td></td></tr>
         <tr><td>With the device's user on SHA and AES-256, the profile on AES-256 (Blumenthal)</td><td><code>usmStatsDecryptionErrors</code></td><td>The <a href="#aes-key-extension">key extension</a>; with SHA-256 both work</td></tr>
-        <tr><td>A wrong <em>Auth Protocol</em>, at AuthPriv</td><td><code>usmStatsDecryptionErrors</code></td><td>The simulator decrypts before it can tell; an agent following RFC 3414 to the letter counts a wrong digest</td></tr>
+        <tr><td>A wrong <em data-ui="settings.snmp.authProtocol">Auth Protocol</em>, at AuthPriv</td><td><code>usmStatsDecryptionErrors</code></td><td>The simulator decrypts before it can tell; an agent following RFC 3414 to the letter counts a wrong digest</td></tr>
         <tr><td>The first user, at AuthNoPriv</td><td>None</td><td>The device answers <code>authorizationError</code> with nothing read, and the test fails with <code>the agent answered authorizationError</code></td></tr>
       </tbody>
     </table>
   </div>
   <p>
-    A <em>Test</em> that fails is tried a second time, so a counter can rise by two, and
+    A <em data-ui="common.test">Test</em> that fails is tried a second time, so a counter can rise by two, and
     <code>usmStatsUnknownEngineIDs</code> rises with every request: that is SnmpLens's discovery.
-    With <em>Send authenticationFailure when a request is refused</em> ticked on the
-    <em>Notifications</em> tab, and SnmpLens's trap listener running as a destination, an unknown
-    user or a wrong digest also arrives on the <em>SNMP Traps</em> tab.
+    With <em data-ui="simulator.traps.onAuthFailure">Send authenticationFailure when a request is refused (about once a second at most)</em> ticked on the
+    <em data-ui="settings.tabs.notify">Notifications</em> tab, and SnmpLens's trap listener running as a destination, an unknown
+    user or a wrong digest also arrives on the <em data-ui="app.tabs.traps">SNMP Traps</em> tab.
   </p>
   <p>
     <code>notInTimeWindow</code> cannot be produced from SnmpLens, since it discovers before every
-    request. With net-snmp it can. A saved device's <em>Device</em> tab shows its <em>Engine ID</em>
+    request. With net-snmp it can. A saved device's <em data-ui="simulator.tab.identity">Device</em> tab shows its <em data-ui="traps.reception.engineId">Engine ID</em>
     and how many times it was started, which is its boots count; <em>Restart this device</em> raises
     it, as a real restart does, so restart it once if it has been started only once. Then send a
     request with that engine ID and a boots count one lower — <code>-e &lt;Engine ID&gt; -Z

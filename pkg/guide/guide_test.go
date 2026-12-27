@@ -12,7 +12,7 @@ func docsDir() fs.FS { return os.DirFS("../../docs") }
 
 func book(t *testing.T) *Book {
 	t.Helper()
-	b, err := Load(docsDir())
+	b, err := Load(docsDir(), English)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -94,7 +94,7 @@ func small(t *testing.T, body string) *Page {
 	b, err := Load(fstest.MapFS{
 		"documentation.html": {Data: []byte(testHub)},
 		"a.html":             {Data: []byte(`<main><div class="doc-body"><h1>A</h1><p class="lede">First.</p>` + body + `</div></main>`)},
-	})
+	}, English)
 	if err != nil {
 		t.Fatal(err)
 	}

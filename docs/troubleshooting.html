@@ -100,7 +100,7 @@ try {
      "name": "A device does not answer",
      "acceptedAnswer": {
       "@type": "Answer",
-      "text": "Check the version first — a v2c request to a v1-only agent is simply ignored, with no error to report. Then the community or v3 credentials, then the port, then whether anything between you and the device filters UDP 161. Test connection on the target distinguishes these faster than a walk does."
+      "text": "Check the version first — a v2c request to a v1-only agent is simply ignored, with no error to report. Then the community or v3 credentials, then the port, then whether anything between you and the device filters UDP 161. Test on the target distinguishes these faster than a walk does."
      }
     },
     {
@@ -247,7 +247,7 @@ try {
       <p>
         Check the version first — a v2c request to a v1-only agent is simply ignored, with no
         error to report. Then the community or v3 credentials, then the port, then whether
-        anything between you and the device filters UDP 161. <strong>Test connection</strong>
+        anything between you and the device filters UDP 161. <strong data-ui="common.test">Test</strong>
         on the target distinguishes these faster than a walk does.
       </p>
       <p>
@@ -258,7 +258,7 @@ try {
 
       <h3>A MIB will not load</h3>
       <p>
-        Open the MIB list and use <strong>Diagnose</strong>, which reports the stage that
+        Open the MIB list and use <strong data-ui="mibEditor.fileMenu.diagnose">Diagnose</strong>, which reports the stage that
         failed — read, content, parse, imports, build or semantic — with the line and column.
         See <a href="mib-editor.html#mib-failed">Why a MIB did not load</a>. The commonest causes, in order:
         the file is an HTML error page rather than a MIB, it imports a module you do not have,
@@ -274,7 +274,7 @@ try {
 
       <h3>An alert never arrived</h3>
       <p>
-        Look at the delivery log in Settings. Every attempt is there with the relay's own
+        Look at the delivery log in <span data-ui="app.settings">Settings</span>. Every attempt is there with the relay's own
         error, and a dead letter is kept precisely so this question has an answer. If nothing
         was ever queued, the rule did not match — check its source pattern and OID prefix, and
         that the destination is switched on.
@@ -293,7 +293,7 @@ try {
         privilege the application deliberately never asks for, so the bind fails with
         <em>permission denied</em>: either grant the binary the capability once with
         <code>sudo setcap 'cap_net_bind_service=+ep' /path/to/SnmpLens</code>, or set the
-        port to 1162 in Settings and redirect 162 to it at your firewall. Then check the
+        port to 1162 in <span data-ui="app.settings">Settings</span> and redirect 162 to it at your firewall. Then check the
         listener is started and that inbound UDP on that port is allowed.
       </p>
       <p>

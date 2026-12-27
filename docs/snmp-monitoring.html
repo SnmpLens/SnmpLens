@@ -240,7 +240,7 @@ try {
         interval it promises: the next round is already due when one ends, and the device is
         asked without pause. SnmpLens measures each round and, when they stop fitting, widens
         the period to twice the round — at most eight times the interval you asked for — and
-        says so on the session. <strong>Keep my cadence</strong> polls at the interval you
+        says so on the session. <strong data-ui="monitor.overrunAccept">Keep my cadence</strong> polls at the interval you
         chose anyway, until the session restarts.
       </p>
       <p>
@@ -290,7 +290,7 @@ try {
         with nobody there.
       </p>
       <p>
-        Install it from <em>Settings → Service</em>, after installing SnmpLens for all users
+        Install it from <em data-ui="app.settings settings.tabs.service">Settings → Service</em>, after installing SnmpLens for all users
         (in Program Files on Windows; from the package on Linux): the window hands it its
         sessions, notification destinations and routes, SNMPv3 trap users, the trap listener's
         engine ID and its history, and the system asks for administrator rights once. The

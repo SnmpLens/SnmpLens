@@ -171,7 +171,9 @@ func PutProgram(exe string, by Owner, file string) error {
 		c = exec.Command("dpkg", "--install", file)
 		c.Env = append(os.Environ(), "DEBIAN_FRONTEND=noninteractive", "LC_ALL=C")
 	case "rpm":
-		c = exec.Command("rpm", "--upgrade", file)
+		// After an update that was gone back from, rpm has that version as installed, and would
+		// refuse it, or one between the two.
+		c = exec.Command("rpm", "--upgrade", "--replacepkgs", "--oldpackage", file)
 	default:
 		if name, ok := strings.CutSuffix(file, ".tar.gz"); ok {
 			if err := unpackProgram(file, name); err != nil {

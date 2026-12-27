@@ -67,7 +67,7 @@ func TestTheGeneralSectionIsReadFieldByField(t *testing.T) {
 		t.Fatal(err)
 	}
 	want := GeneralSettings{
-		Port: 1161, TrapPort: 162, Timeout: 9, Retries: 3, WalkRepetitions: 50, SkipSetConfirm: true,
+		Port: 1161, TrapPort: 162, Timeout: 9, Retries: 3, WalkRepetitions: 50, TimeWatch: timeWatchDefaults, SkipSetConfirm: true,
 		RetentionDays: 0, TrapNotifications: true, MonitorNotifications: true,
 		Theme: "light", Locale: "de",
 	}

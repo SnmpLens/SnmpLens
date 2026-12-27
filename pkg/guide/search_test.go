@@ -19,6 +19,8 @@ func TestAQuestionFindsItsAnswer(t *testing.T) {
 		{"raccourcis clavier", "settings-and-files.html#shortcuts"},
 		{"where are my files", "settings-and-files.html#config"},
 		{"dark mode", "settings-and-files.html#general"},
+		{"alert when a time server is down", "network-tools.html#clocks"},
+		{"surveiller mon serveur de temps", "network-tools.html#clocks"},
 		{"mode sombre", "settings-and-files.html#general"},
 		{"MIB ne charge pas", "mib-not-loading.html"},
 		{"walk is slow", "network-tools.html#snmp"},

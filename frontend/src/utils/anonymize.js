@@ -58,6 +58,22 @@ export function anonymizeText(text) {
 }
 
 /**
+ * Mask a text among an event's params: those that name computers hold names, with a
+ * port after some, where the others hold addresses.
+ */
+export function anonymizeParam(key, value) {
+  const name = (s) => {
+    const masked = anonymizeText(s);
+    if (masked !== s) return masked;
+    const [, host, port] = /^(.*?)(:\d+)?$/.exec(s);
+    return anonymizeHost(host) + (port || '');
+  };
+  if (key === 'server' || key === 'computer') return name(value);
+  if (key === 'servers') return value.split(', ').map(name).join(', ');
+  return anonymizeText(value);
+}
+
+/**
  * Mask a MAC address down to its vendor's prefix: the OUI says who made the card,
  * the rest says which card it is.
  */

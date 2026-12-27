@@ -87,6 +87,7 @@ type Engine struct {
 	router     *eventRouter
 	dispatcher *notify.Dispatcher
 	pacer      *pacer
+	timeWatch  *timeWatch
 	incidents  openIncidents
 	secrets    secrets.Store
 	programs   Programs
@@ -167,6 +168,9 @@ func (eng *Engine) Open() error {
 		eng.pacer = newPacer(eng)
 		eng.pacer.start()
 
+		eng.timeWatch = newTimeWatch(eng)
+		eng.timeWatch.load()
+
 		// Traps are journalled by the SNMP client itself, in its listener
 		// goroutine, before anything is emitted.
 		eng.snmpClient.SetRecorder(events.RecorderFunc(eng.recordEvent))
@@ -215,12 +219,16 @@ func (eng *Engine) openStorage() (err error) {
 }
 
 // Start starts what produces: the trap listener when the preferences say it
-// starts with SnmpLens, and the sessions that were running at the last exit.
+// starts with SnmpLens, the sessions that were running at the last exit, and the
+// watch over the time.
 func (eng *Engine) Start() {
 	if eng.cfg.AutoStartTrapListener && !eng.startTrapListener() {
 		go eng.retryTrapListener()
 	}
 	eng.resumeActiveSessions()
+	if eng.timeWatch != nil {
+		eng.timeWatch.again.start()
+	}
 }
 
 // trapRetry is how often a trap listener that could not bind its port tries
@@ -305,6 +313,9 @@ func (eng *Engine) close() {
 	// in which the rest of this holds.
 	if eng.snmpClient != nil {
 		eng.snmpClient.StopTrapListener()
+	}
+	if eng.timeWatch != nil {
+		eng.timeWatch.again.close()
 	}
 	// Then the router: every producer is stopped, so what it has queued is all
 	// there will ever be. Anything it cannot write stays above the watermark

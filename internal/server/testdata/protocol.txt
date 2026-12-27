@@ -136,6 +136,7 @@ call TeamTry([string]) each ipscan.Host
 call TeamTryRADIUS(radius.Request) each radius.Report, radius.Report
 call TeamTrySyslog(syslog.Try) each syslog.TryReport, syslog.TryReport
 call TeamWake(string, string) [string]
+call TimeWatch() timewatch.State
 call Touched() int
 call TrapListenerEngineID() string
 call TrapListenerRunning() bool
@@ -145,6 +146,7 @@ call UpdateOffer() team.Update
 call UpdatePart(string, int) bytes
 event event:new events.Event
 event monitor:overrun monitor.Overrun
+event monitor:time timewatch.State
 event team:edited team.Edited
 field accounts.Account.agent bool
 field accounts.Account.called string
@@ -1657,6 +1659,29 @@ field team.Welcome.team int
 field team.Welcome.token string
 field team.Welcome.until time.Time
 field team.Welcome.writes bool
+field timewatch.Server.at time.Time
+field timewatch.Server.corr string
+field timewatch.Server.name string
+field timewatch.Server.offset int
+field timewatch.Server.rounds int
+field timewatch.Server.since time.Time
+field timewatch.Server.stratum int
+field timewatch.Server.why string
+field timewatch.Server.within int
+field timewatch.State.at time.Time
+field timewatch.State.by string
+field timewatch.State.clock timewatch.Trouble
+field timewatch.State.due time.Time
+field timewatch.State.every int
+field timewatch.State.most int
+field timewatch.State.none timewatch.Trouble
+field timewatch.State.offset int
+field timewatch.State.servers [string]
+field timewatch.State.watched [timewatch.Server]
+field timewatch.State.within int
+field timewatch.Trouble.corr string
+field timewatch.Trouble.rounds int
+field timewatch.Trouble.since time.Time
 field tlscheck.Client.authorities [string]
 field tlscheck.Client.required bool
 field tlscheck.Connection.alpn [string]

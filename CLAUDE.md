@@ -651,7 +651,9 @@ difference with this computer is only as good as the time the answer took, and t
 compared. How a clock is kept is read by `layers.ReadTime`, as the map's services are, and a device with neither NTP MIB
 is "not said", never synchronised. When the devices that follow a server agree with each other and not with this computer,
 this computer is what is said to be wrong (`ItIsYou`). They may be compared with a time server the settings refer to
-(`referenceUpdate`), asked by the computer that reads the devices, since it is that one's clock they were read against.
+(`referenceUpdate`), asked by the computer that reads the devices, since it is that one's clock they were read against. The
+supervision may ask those servers by itself, again and again (`internal/engine/timewatch.go`, `App.followTime`), and
+journals one that gives no time and its own clock when that is off.
 
 **Traffic is this window's own** (`internal/native/traffic.go`, `pkg/traffic`, `Lifecycle.ReadTraffic`): what goes
 through each port of a device and how much of its speed that is, both ways apart, with the errors as a share of the

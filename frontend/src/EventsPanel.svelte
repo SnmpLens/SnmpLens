@@ -11,7 +11,7 @@
   import { targetLabels } from './stores/targetLabels';
   import { oidName, oidTooltip } from './utils/oidDisplay';
   import { formatTimestamp } from './utils/formatting';
-  import { anonMode, anonymizeIp, anonymizeText } from './utils/anonymize';
+  import { anonMode, anonymizeIp, anonymizeText, anonymizeParam } from './utils/anonymize';
   import { escapeCSV, downloadFile } from './utils/csv';
   import { EventsPayload } from '../wailsjs/go/app/App';
   import { displayTarget as labelled } from './utils/targets';
@@ -86,7 +86,7 @@
     if (!$anonMode || !params) return params || {};
     const out = {};
     for (const [k, v] of Object.entries(params)) {
-      out[k] = typeof v === 'string' ? anonymizeText(v) : v;
+      out[k] = typeof v === 'string' ? anonymizeParam(k, v) : v;
     }
     return out;
   }

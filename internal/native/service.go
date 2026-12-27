@@ -2,6 +2,7 @@ package native
 
 import (
 	"image"
+	"image/color"
 	"strconv"
 
 	"gioui.org/layout"
@@ -543,6 +544,10 @@ func (u *ui) dot(gtx C, on bool) D {
 	if on {
 		col = u.th.C.Good
 	}
+	return u.dotIn(gtx, col)
+}
+
+func (u *ui) dotIn(gtx C, col color.NRGBA) D {
 	d := gtx.Dp(8)
 	kit.Fill(gtx, col, image.Rect(0, 0, d, d), d/2)
 	return D{Size: image.Pt(d, d)}

@@ -62,6 +62,7 @@ type GeneralSettings struct {
 	// Timeouts are the operations' own.
 	Timeouts       OpTimeouts
 	References     References
+	TimeWatch      TimeWatch
 	SkipSetConfirm bool
 	// polling
 	RetentionDays int
@@ -101,7 +102,7 @@ var (
 	windowDefaults  = WindowSettings{Theme: "system", Targets: "127.0.0.1", SnmpVersion: "v2c", TrapPort: 162, TrapNotifications: true}
 	generalDefaults = GeneralSettings{
 		Port: 161, TrapPort: 162, Timeout: 5, Retries: 1, WalkRepetitions: identityDefaults.Repetitions,
-		RetentionDays: 30, TrapNotifications: true, AutoCheckUpdates: true,
+		TimeWatch: timeWatchDefaults, RetentionDays: 30, TrapNotifications: true, AutoCheckUpdates: true,
 		Theme: "system",
 	}
 )
@@ -228,6 +229,7 @@ func (a *App) generalSettings() GeneralSettings {
 	field(d, &g.WalkRepetitions, "walkRepetitions")
 	g.Timeouts = opTimeouts(d)
 	g.References = referencesOf(d)
+	g.TimeWatch = timeWatchOf(d)
 	field(d, &g.SkipSetConfirm, "skipSetConfirm")
 	field(d, &g.RetentionDays, "polling", "retentionDays")
 	field(d, &g.TrapNotifications, "traps", "nativeNotifications")
@@ -310,6 +312,7 @@ func (g GeneralSettings) check() error {
 		RepetitionsLimit.check("the values a walk asks for at once", g.WalkRepetitions),
 		g.Timeouts.check(),
 		g.References.check(),
+		g.TimeWatch.check(),
 		RetentionLimit.check("the retention", g.RetentionDays),
 		oneOf("the theme", g.Theme, Themes...),
 		// No language is the system's.
@@ -354,6 +357,7 @@ func (g GeneralSettings) written() []writtenField {
 		{g.WalkRepetitions, []string{"walkRepetitions"}},
 		{g.Timeouts, []string{"operationTimeouts"}},
 		{g.References.written(), []string{"references"}},
+		{g.TimeWatch, []string{"timeWatch"}},
 		{g.SkipSetConfirm, []string{"skipSetConfirm"}},
 		{g.RetentionDays, []string{"polling", "retentionDays"}},
 		{g.TrapNotifications, []string{"traps", "nativeNotifications"}},

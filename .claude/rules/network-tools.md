@@ -8,7 +8,9 @@ paths:
   - "internal/app/*tool.go"
   - "internal/app/{nettools,teamtools,teamdns,references,timetools}*.go"
   - "pkg/{finding,moment,ntp,dnscheck,syslog,dhcp,tlscheck,certificate,radius,snmpdiag,network,ipscan}/**"
-  - "design/{advanced-tools,network-tools,network-list,ntp}.md"
+  - "internal/{app,engine}/timewatch.go"
+  - "pkg/timewatch/**"
+  - "design/{advanced-tools,network-tools,network-list,ntp,clocks}.md"
 ---
 
 # The tools of the Network tab
@@ -47,6 +49,12 @@ always this computer's (the NTP server of the Simulator, the syslog test).
 **The servers a network refers to are named once** (`internal/app/references.go`, Settings › General): the time and DNS
 servers are offered by the tools that ask one, and by Clocks; the DHCP servers are those that are ours, any other being a
 stranger. In a team they are the team's, an administrator's to change.
+
+**The time servers may be watched** (`design/clocks.md`): the supervision asks them all again and again
+(`internal/engine/timewatch.go`), `pkg/timewatch` decides who is wrong, and the journal has the alerts, each with its end.
+The settings say what is watched, and `App.followTime` tells whoever supervises, each time either changes: nothing else
+calls `SetTimeWatch`, which no window may on a server. Whatever else is to be done at a pace of its own with no window is
+an `engine.recurring`, which sees that the computer slept.
 
 **Everything about one address** (`internal/native/alltool.go`) is a page that asks each tool with the least it needs
 (`app.AskAddress`, which the agent's `test_address` is too), a line each (`allParts`), and gives the report to its tool

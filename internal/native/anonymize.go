@@ -320,6 +320,22 @@ func (a *anonymizer) shownAt(s string) string {
 	return by + net.JoinHostPort(a.host(host), port)
 }
 
+// param is a text among an event's params, masked: those that name computers are names
+// where the others hold addresses.
+func (a *anonymizer) param(key, s string) string {
+	switch key {
+	case "server", "computer":
+		return a.shownAt(s)
+	case "servers":
+		names := strings.Split(s, ", ")
+		for i := range names {
+			names[i] = a.shownAt(names[i])
+		}
+		return strings.Join(names, ", ")
+	}
+	return a.text(s)
+}
+
 // shownSecret is a community, a user name or an engine ID as drawn.
 func (a *anonymizer) shownSecret(s string) string {
 	if a.on {

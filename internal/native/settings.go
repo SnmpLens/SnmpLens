@@ -91,6 +91,8 @@ type settingsDialog struct {
 	// saving is a save under way: the SNMP section's is written on a
 	// goroutine, since it seals and restarts what follows it.
 	saving bool
+	// toReferences has the General section shown from the servers of reference down.
+	toReferences bool
 }
 
 // generalForm is GeneralSettings.svelte's: the fields as typed, read back
@@ -101,6 +103,7 @@ type generalForm struct {
 	walkRep                          widget.Editor
 	retention                        widget.Editor
 	refTime, refDNS, refDHCP         widget.Editor
+	watch                            timeWatchForm
 	// opTimeouts are the operations' own, empty for the timeout above, in
 	// OperationTabs.svelte's order, and walkMinutes the longest a walk takes.
 	opTimeouts               [5]widget.Editor
@@ -143,6 +146,7 @@ func (u *ui) openSettings() {
 	}
 	s.saving = false
 	s.resetting = false
+	s.toReferences = false
 }
 
 // openSection opens the settings on one of its sections.
@@ -176,6 +180,7 @@ func (g *generalForm) load(v app.GeneralSettings, speaking string) {
 	g.refTime.SetText(v.References.Time)
 	g.refDNS.SetText(v.References.DNS)
 	g.refDHCP.SetText(v.References.DHCP)
+	g.watch.load(v.TimeWatch)
 	g.confirmSet.Value = !v.SkipSetConfirm
 	g.trapNotify.Value = v.TrapNotifications
 	g.monitorNotify.Value = v.MonitorNotifications
@@ -257,6 +262,7 @@ func (g *generalForm) read(langChosen bool) (app.GeneralSettings, bool) {
 	}
 	v.References = app.References{Time: g.refTime.Text(), DNS: g.refDNS.Text(), DHCP: g.refDHCP.Text()}
 	ok = ok && app.CheckReferences(v.References.Time) == nil && app.CheckReferences(v.References.DNS) == nil && app.CheckAddresses(v.References.DHCP) == nil
+	v.TimeWatch = g.watch.read(g.loaded.TimeWatch)
 	v.SkipSetConfirm = !g.confirmSet.Value
 	v.TrapNotifications = g.trapNotify.Value
 	v.MonitorNotifications = g.monitorNotify.Value
@@ -597,6 +603,7 @@ func (u *ui) generalSection(gtx C, f frame) D {
 		return u.numberField(label, ed, l)
 	}
 	gap := layout.Spacer{Height: 18}.Layout
+	top := gtx.Constraints.Max.Y
 	return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
 		// Which window opens first: the window is new, and the way back to
 		// the classic one is what someone meeting a problem looks for.
@@ -623,7 +630,15 @@ func (u *ui) generalSection(gtx C, f frame) D {
 		layout.Rigid(gap),
 		layout.Rigid(u.ownTimeouts),
 		layout.Rigid(gap),
-		layout.Rigid(u.referencesSection),
+		layout.Rigid(func(gtx C) D {
+			if s := &u.settings; s.toReferences {
+				// What the sections over it took is what is left to it of the height.
+				s.toReferences = false
+				at := layout.Position{BeforeEnd: true, Offset: top - gtx.Constraints.Max.Y}
+				u.m.post(func() { s.list.Position = at })
+			}
+			return u.referencesSection(gtx)
+		}),
 		layout.Rigid(gap),
 		layout.Rigid(func(gtx C) D {
 			return th.Section(gtx, tr.T("settings.general.persistenceTitle"), "database", func(gtx C) D {
@@ -768,9 +783,12 @@ func (u *ui) referencesSection(gtx C) D {
 			layout.Rigid(u.whoDecides),
 			layout.Rigid(th.Label(12, th.C.Muted, tr.T("native.settings.referencesHint")).Wrapped(6).Layout),
 			layout.Rigid(layout.Spacer{Height: 12}.Layout),
+			layout.Rigid(field(tr.T("native.settings.timeServers"), &g.refTime, "ntp1.example.com, ntp2.example.com", app.CheckReferences)),
+			layout.Rigid(layout.Spacer{Height: 8}.Layout),
+			layout.Rigid(u.timeWatchSection),
+			layout.Rigid(layout.Spacer{Height: 14}.Layout),
 			layout.Rigid(func(gtx C) D {
 				return u.formGrid(gtx,
-					field(tr.T("native.settings.timeServers"), &g.refTime, "ntp1.example.com, ntp2.example.com", app.CheckReferences),
 					field(tr.T("native.settings.dnsServers"), &g.refDNS, "192.0.2.53, 192.0.2.54", app.CheckReferences),
 					field(tr.T("native.settings.dhcpServers"), &g.refDHCP, "192.0.2.1, 192.0.2.2", app.CheckAddresses),
 				)

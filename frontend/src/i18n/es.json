@@ -1033,11 +1033,24 @@
       "system.mib_load_failed": "No se pudo cargar la MIB {file}",
       "system.update_available": "La versión {version} está disponible",
       "system.retention_ran": "La retención eliminó {count} eventos",
+      "system.time_lost": "El servidor de hora {server} no responde",
+      "system.time_back": "El servidor de hora {server} vuelve a dar la hora",
+      "system.clock_off": "El reloj de {computer} va {apart} por detrás de {server}",
+      "system.clock_set": "El reloj de {computer} vuelve a estar en hora, comparado con {server}",
       "operation.failed": "{operation} en {target} ha fallado",
       "system.info": "Aviso del servicio"
     },
     "sinkDeadLetters": "{count} envíos a {sink} abandonados tras {attempts} intentos",
-    "sinkNotForwarded": "Una notificación no se reenvió a {sink}: {error}"
+    "sinkNotForwarded": "Una notificación no se reenvió a {sink}: {error}",
+    "timeUnset": "El servidor de hora {server} dice que él mismo no está sincronizado",
+    "timeUnknown": "No se puede preguntar al servidor de hora {server}: su nombre no tiene dirección",
+    "timeKiss": "El servidor de hora {server} se niega a dar la hora",
+    "timeAstray": "El servidor de hora {server} da otra hora que los demás: {apart} de diferencia con {computer}",
+    "timeNone": "Ningún servidor de hora da ya la hora ({servers}): el reloj de {computer} no se comprueba",
+    "timeAgain": "El reloj de {computer} vuelve a comprobarse: {server} da la hora",
+    "clockAhead": "El reloj de {computer} va {apart} por delante de {server}",
+    "timeUnwatched": "La hora ya no se comprueba con {server}",
+    "timeUnwatchedAll": "El reloj de {computer} ya no se comprueba"
   },
   "notify": {
     "sinksTitle": "Destinos",
@@ -2527,7 +2540,13 @@
       "referencesHint": "Los servidores a los que se refiere su red, separados por comas. Las herramientas de la pestaña Red los ofrecen, Relojes puede comparar los equipos con los de hora, y un servidor DHCP que no figure aquí se señala como desconocido.",
       "timeServers": "Servidores de hora",
       "dnsServers": "Servidores DNS",
-      "dhcpServers": "Servidores DHCP"
+      "dhcpServers": "Servidores DHCP",
+      "timeWatch": "Comprobar la hora con ellos periódicamente",
+      "timeEvery": "Cada:",
+      "timeMost": "Alertar a partir de una diferencia de:",
+      "timeWatchHint": "El reloj comprobado es el de este equipo. Un servidor que deja de dar la hora y un reloj desajustado son eventos, que las reglas de notificación envían a donde quiera. El reloj nunca se cambia.",
+      "timeWatchHintServer": "El reloj comprobado es el del servidor, que fecha los eventos. Un servidor de hora que deja de dar la hora y un reloj desajustado son eventos, que las reglas de notificación envían a donde quiera. El reloj nunca se cambia.",
+      "timeWatchNone": "Indique al menos un servidor de hora arriba."
     },
     "report": "Informar de un problema con la nueva interfaz",
     "welcome": {
@@ -3945,7 +3964,7 @@
       "read": "Leer los relojes",
       "reading": "Leyendo {devices, plural, one {# dispositivo} other {# dispositivos}}…",
       "empty": "La hora que cada dispositivo dice tener, su diferencia con este equipo y el servidor del que la obtiene.",
-      "emptyHint": "Se lee cuando lo pide y no se guarda; no se escribe nada en el dispositivo ni se pregunta a ningún servidor de hora.",
+      "emptyHint": "Se lee cuando lo pide y no se guarda; no se escribe nada en el dispositivo.",
       "offs": "Desfasados ({count})",
       "adrifts": "Sin sincronizar ({count})",
       "silents": "Sin hora ({count})",
@@ -3985,7 +4004,25 @@
       "referenceSilent": "no ha dado una hora fiable",
       "referenceFailed": "Los equipos no se comparan con {server}, sino con el reloj del ordenador que pregunta: {error}",
       "referenceBehind": "Comparados con {server}, en el estrato {stratum}. El ordenador que pregunta va {time} atrasado.",
-      "referenceAhead": "Comparados con {server}, en el estrato {stratum}. El ordenador que pregunta va {time} adelantado."
+      "referenceAhead": "Comparados con {server}, en el estrato {stratum}. El ordenador que pregunta va {time} adelantado.",
+      "watchHere": "El reloj de este equipo:",
+      "watchServer": "El reloj del servidor:",
+      "watchRight": "en hora, a {time} de {server}",
+      "watchBehind": "{time} por detrás de {server}",
+      "watchAhead": "{time} por delante de {server}",
+      "watchNone": "sin comprobar, ningún servidor da la hora",
+      "watchSoon": "se va a comprobar",
+      "watchStale": "sin comprobar desde {time}",
+      "watchedAt": "Comprobado a las {time}, cada {every}",
+      "watchOff": "Su hora no se comprueba periódicamente.",
+      "watchSet": "Vigilarlo…",
+      "watchSettings": "Ajustes de la vigilancia",
+      "serverSilent": "no responde",
+      "serverSince": "no responde desde {time}",
+      "serverUnset": "no sincronizado él mismo",
+      "serverUnknown": "su nombre no tiene dirección",
+      "serverKiss": "se niega a dar la hora",
+      "serverAstray": "otra hora que los demás: {offset}"
     },
     "tool": {
       "asking": "Preguntando…",
@@ -5859,7 +5896,8 @@
         "profiles": "{count, plural, =0 {Ningún perfil de credenciales} one {# perfil de credenciales} other {# perfiles de credenciales}}",
         "none": "ninguno indicado",
         "kept": "Guardado en {path}",
-        "newer": "La {version} está disponible"
+        "newer": "La {version} está disponible",
+        "timeWatched": "Servidores de hora comprobados cada {every}"
       }
     },
     "update": {

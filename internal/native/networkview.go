@@ -18,7 +18,7 @@ import (
 
 // networkPageView is the tool chosen under its name, and the list of them when it is open.
 func (u *ui) networkPageView(gtx C, f frame) D {
-	u.network.defaults, u.network.refs = f.head.version, f.head.refs
+	u.network.defaults, u.network.refs, u.network.watch = f.head.version, f.head.refs, f.head.time
 	u.networkUpdate(gtx)
 	p := &u.network
 	head := layout.Rigid(func(gtx C) D { return layout.Inset{Bottom: 12}.Layout(gtx, u.netOpener(true).Layout) })

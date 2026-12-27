@@ -52,6 +52,34 @@ The details of a row name the object that was read, the doubt, and every server 
 answers, its stratum, and its offset as the device measures it. The CSV has the rows shown, in their order, with an
 explicit offset for each time and `unknown` for a zone nobody gave.
 
+## The clock that dates the events is watched
+
+Asked for in #385: a warning when a time server is down, or when the clock is wrong by more than some seconds. It is no
+other tool. The time servers are those the settings name already, and ticking a box under them has whoever supervises ask
+them every few minutes; nothing is sent until then. What the supervision found is over the devices' clocks.
+
+- **It is the supervision's** (`internal/engine/timewatch.go`), so it goes on with the window closed, in the system
+  service and on a server, whose clock is then the one checked: it dates the events. What decides is `pkg/timewatch`,
+  pure: a round's answers in, what changed out. The settings say what is watched and the supervision is told
+  (`App.followTime`); it keeps it with how things stand, in its database, so that an alert ends in the next run.
+- **Every server is asked at every round**, and none is the first and the others its spares: one that is only asked when
+  another fails is found dead that day.
+- **One miss is no alert.** Three in a row are, asked again a minute apart once one is missed. After a sleep, or when the
+  system puts its clock right, what was counted is forgotten and a minute is left to the network to come back.
+- **Who is wrong is a majority.** While at least as many servers agree with the clock as agree with each other against it,
+  those that differ are accused. Otherwise it is the clock, and when no two servers agree none of them is accused beside
+  it. The doubt of each answer, half of the time it took, is counted.
+- **With no server left there is one alert**, and not one more for each server. An alert about the clock ends under three
+  quarters of the limit, or a clock on the edge would alert at every other round.
+- **What nobody looks at is not said to be well**: once a round is two minutes late the strip says since when the clock
+  was not checked, and colours nothing green.
+- The alerts are events of the system, each with its end (`CorrID`), so the rules, their pace and the destinations have
+  nothing to know of them.
+- The clock is never changed. Servers with a key and NTS are the analyser's.
+
+`internal/engine/recurring.go` is what does something again and again, and sees that the computer slept: a scheduled
+discovery (#384) is to use it.
+
 ## Later
 
 - Reading again by itself, while the view is on screen.

@@ -37,6 +37,12 @@ const (
 	KindSystemMibLoadFailed   = "system.mib_load_failed"
 	KindSystemUpdateAvailable = "system.update_available"
 	KindSystemRetentionRan    = "system.retention_ran"
+	// A time server that is no use any more, and is again; the clock of this computer too
+	// far from theirs, and right again.
+	KindSystemTimeLost = "system.time_lost"
+	KindSystemTimeBack = "system.time_back"
+	KindSystemClockOff = "system.clock_off"
+	KindSystemClockSet = "system.clock_set"
 	// KindSystemInfo carries operational notices that are not failures:
 	// sessions resumed at startup, background mode degraded to foreground.
 	KindSystemInfo = "system.info"

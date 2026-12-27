@@ -17,6 +17,7 @@ import (
 	"SnmpLens/internal/team"
 	"SnmpLens/pkg/events"
 	"SnmpLens/pkg/monitor"
+	"SnmpLens/pkg/timewatch"
 )
 
 var updateProtocol = flag.Bool("update-protocol", false, "rewrite testdata/protocol.txt from what a window and a server say to each other")
@@ -71,6 +72,7 @@ func crossing() []string {
 	x.say("event", team.EventEdited, team.Edited{})
 	x.say("event", "event:new", events.Event{})
 	x.say("event", "monitor:overrun", monitor.Overrun{})
+	x.say("event", "monitor:time", timewatch.State{})
 	of := reflect.TypeOf(&guest{})
 	for i := range of.NumMethod() {
 		m := of.Method(i)

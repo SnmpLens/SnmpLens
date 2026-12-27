@@ -15,6 +15,7 @@ import (
 	"SnmpLens/pkg/portmap"
 	"SnmpLens/pkg/routes"
 	"SnmpLens/pkg/snmp"
+	"SnmpLens/pkg/timewatch"
 	"SnmpLens/pkg/traffic"
 	"SnmpLens/pkg/vpn"
 )
@@ -68,7 +69,9 @@ type networkPage struct {
 	view int
 	// refs are the servers the settings refer to, which the tools offer.
 	refs app.References
-	list netList
+	// watch is what the supervision knows of the time by itself.
+	watch timewatch.State
+	list  netList
 	// book is the targets, read again every few seconds and after a change
 	// of this page's, as the Monitor tab reads them.
 	book   *app.TargetBook

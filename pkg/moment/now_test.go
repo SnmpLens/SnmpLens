@@ -23,9 +23,9 @@ func TestTheTimeIsFine(t *testing.T) {
 // What is measured is never negative, by the one clock or the other.
 func TestTheTimeNeverGoesBack(t *testing.T) {
 	last := Now()
-	for end := time.Now().Add(50 * time.Millisecond); time.Now().Before(end); {
+	for end := time.Now().Add(300 * time.Millisecond); time.Now().Before(end); {
 		at := Now()
-		if at.Sub(last) < -time.Microsecond {
+		if at.Sub(last) < 0 {
 			t.Fatalf("%s back", last.Sub(at))
 		}
 		last = at

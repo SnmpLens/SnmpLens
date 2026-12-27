@@ -398,7 +398,9 @@ func TestALinkIsSupposedFromTheSwitchesTables(t *testing.T) {
 	s.app.netMu.Lock()
 	s.app.seen = alone
 	s.app.netMu.Unlock()
-	p.seen["10.0.0.5"].Behind = &topology.Behind{Switch: "10.0.0.1", Port: "Gi1/0/7"}
+	again := *p.seen["10.0.0.5"] // another in its place, as the page does: they may be being written
+	again.Behind = &topology.Behind{Switch: "10.0.0.1", Port: "Gi1/0/7"}
+	p.seen["10.0.0.5"] = &again
 	s.fromPanel(p, panelMore, &p.setup)
 	s.tick(&p.tables)
 	s.frame()

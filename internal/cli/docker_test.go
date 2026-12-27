@@ -17,7 +17,7 @@ func read(t *testing.T, name string) string {
 	if err != nil {
 		t.Fatal(err)
 	}
-	return string(raw)
+	return strings.ReplaceAll(string(raw), "\r\n", "\n") // as git writes them on Windows
 }
 
 // The image is built with the Go that go.mod names, as everything else is: Dependabot moves

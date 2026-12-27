@@ -23,6 +23,7 @@ import (
 	"SnmpLens/pkg/logs"
 	"SnmpLens/pkg/secrets"
 	"SnmpLens/pkg/storage"
+	"SnmpLens/pkg/updater"
 )
 
 // A server's backup is what its directory would hold were everything kept there: its
@@ -198,7 +199,11 @@ func (p Place) copyOut(ctx context.Context, db *database.DB, had map[string]int,
 		return m, err
 	}
 	defer to.Close()
-	if err := asIn(had, to); err != nil {
+	steps, err := db.Applied()
+	if err != nil {
+		return m, err
+	}
+	if err := errors.Join(asIn(had, to), to.AppliedAs(steps)); err != nil {
 		return m, err
 	}
 	return m, db.Snapshot(ctx, func(r *database.Tx) error {
@@ -236,15 +241,45 @@ func (p Place) Restore(ctx context.Context, from io.Reader, passphrase string, t
 		return r, err
 	}
 	r.StreamHead = head
-	to, done, err := p.alone(ctx)
+	var small map[string][]byte
+	r.Moved, err = p.takes(ctx, func(copied string) (err error) {
+		if small, err = unpack(until{ctx, content}, copied); err != nil {
+			return err
+		}
+		return p.bringUp(ctx, copied, small[SecretsKeyFile], head.CreatedAt)
+	}, told)
 	if err != nil {
 		return r, err
 	}
+	r.Certificate, err = p.takeCertificate(small)
+	return r, err
+}
+
+// IsCopy says that a file begins as the copy a server keeps before its tables change
+// (BeforeFile), and not as a backup.
+func IsCopy(head []byte) bool { return bytes.HasPrefix(head, []byte("SQLite format 3\x00")) }
+
+// RestoreCopy is Restore for that copy, which is sealed with the key the place still has.
+func (p Place) RestoreCopy(ctx context.Context, from io.Reader, told func(readings int64)) (Moved, error) {
+	return p.takes(ctx, func(copied string) error {
+		if err := errors.Join(updater.WriteWhole(copied, until{ctx, from}), os.Chmod(copied, 0o600)); err != nil {
+			return err
+		}
+		return p.bringUp(ctx, copied, nil, BeforeFile)
+	}, told)
+}
+
+// takes gives a place that holds no server the database that write writes in a file.
+func (p Place) takes(ctx context.Context, write func(copied string) error, told func(readings int64)) (m Moved, err error) {
+	to, done, err := p.alone(ctx)
+	if err != nil {
+		return m, err
+	}
 	defer done()
 	if taken, err := serves(to); err != nil {
-		return r, err
+		return m, err
 	} else if taken {
-		return r, fmt.Errorf("%w: %s", ErrTaken, to)
+		return m, fmt.Errorf("%w: %s", ErrTaken, to)
 	}
 
 	// Beside the file it is to be, which it then takes the place of at once.
@@ -254,34 +289,23 @@ func (p Place) Restore(ctx context.Context, from io.Reader, passphrase string, t
 	}
 	dir, err := os.MkdirTemp(in, beside)
 	if err != nil {
-		return r, err
+		return m, err
 	}
 	defer os.RemoveAll(dir)
 	copied := filepath.Join(dir, DatabaseFile)
-	small, err := unpack(until{ctx, content}, copied)
-	if err != nil {
-		return r, err
-	}
-	if err := p.bringUp(ctx, copied, small[SecretsKeyFile], head.CreatedAt); err != nil {
-		return r, err
+	if err := write(copied); err != nil {
+		return m, err
 	}
 	if to.Kind() == database.SQLite {
 		to.Close()
-		if err := errors.Join(removeFile(to.String()), renameFile(copied, to.String())); err != nil {
-			return r, err
-		}
-	} else {
-		was, err := p.at(copied).Open(ctx)
-		if err != nil {
-			return r, err
-		}
-		defer was.Close()
-		if r.Moved, err = fill(ctx, to, was, told); err != nil {
-			return r, err
-		}
+		return m, errors.Join(removeFile(to.String()), renameFile(copied, to.String()))
 	}
-	r.Certificate, err = p.takeCertificate(small)
-	return r, err
+	was, err := p.at(copied).Open(ctx)
+	if err != nil {
+		return m, err
+	}
+	defer was.Close()
+	return fill(ctx, to, was, told)
 }
 
 // unpack writes the database of a backup in a file, and gives what else is in it: a key is

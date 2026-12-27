@@ -75,6 +75,7 @@ Usage:
                                      answers nothing until that is switched on.
   SnmpLens server [...]              one SnmpLens for several people, reached
                                      from their windows: SnmpLens server --help
+  SnmpLens version                   say which version this is
 
 The service is normally installed from Settings > Background, which prepares
 what to hand over and asks for administrator rights itself. Once it runs, the
@@ -110,6 +111,10 @@ func Run(args []string, files app.Options) (handled bool, code int) {
 		attachConsole()
 		c := serverCommand{files: files, in: os.Stdin, out: os.Stdout, errs: os.Stderr, read: terminal(os.Stdout), ask: asker(os.Stdin, os.Stderr)}
 		return true, c.run(args[1:])
+	case "version", "--version":
+		attachConsole()
+		fmt.Fprintln(os.Stdout, updater.Version)
+		return true, 0
 	case "--help", "-h", "help", "/?":
 		attachConsole()
 		fmt.Fprintf(os.Stdout, usageText, updater.Version)

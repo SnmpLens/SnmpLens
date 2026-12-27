@@ -135,7 +135,7 @@ func serves(db *database.DB) (yes bool, err error) {
 // at is the place with its database at address: where its directory says when that is "",
 // whatever the environment does.
 func (p Place) at(address string) Place {
-	p.Database = address
+	p.Database, p.elsewhere = address, address != ""
 	return p
 }
 

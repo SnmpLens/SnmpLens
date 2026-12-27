@@ -130,6 +130,7 @@ try {
 
         <strong>Start</strong>
         <a href="getting-started.html">Getting started</a>
+        <a href="update.html">Updating</a>
 
         <strong>Reading devices</strong>
         <a href="snmp-operations.html">Operations and versions</a>
@@ -191,7 +192,7 @@ try {
     <h1 style="margin-bottom:0.35em">An SNMP server for a team</h1>
     <p class="lede">Several people work on the same devices, each from their own window. One server watches the network, keeps the SNMP identifiers and says who does what.</p>
 
-    <div class="note">
+    <div class="note" data-old>
       <p style="margin:0">
         <strong>Coming with the next release.</strong> No published version has the server yet.
         Until then it is <a href="server-install.html#source">built from source</a>.
@@ -435,7 +436,7 @@ try {
       <ul>
         <li><strong>One server at a time per database.</strong> A second one is refused: both would ask every device and send every alert twice. There is no standby server.</li>
         <li><strong>There is no web page.</strong> People need SnmpLens on their computer.</li>
-        <li><strong>A window and a server of different versions work together</strong> as long as what they say to each other has not changed. When it has, the window says which of the two to update.</li>
+        <li><strong>A window and a server of different versions work together</strong> as long as what they say to each other has not changed. When it has, the window takes the server's version from it, or says to <a href="update.html#versions">update the server</a>.</li>
         <li><strong>Tried with 300 to 500 simulated devices and ten windows</strong>, for less than an hour. It has not run for months in a company yet.</li>
       </ul>
     </section>

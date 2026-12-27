@@ -130,6 +130,7 @@ try {
 
         <strong>Start</strong>
         <a href="getting-started.html">Getting started</a>
+        <a href="update.html">Updating</a>
 
         <strong>Reading devices</strong>
         <a href="snmp-operations.html">Operations and versions</a>
@@ -191,7 +192,7 @@ try {
     <h1 style="margin-bottom:0.35em">Security of a SnmpLens server</h1>
     <p class="lede">A server holds the access to all your devices. This page says what protects it, what does not, and what is left for you to do.</p>
 
-    <div class="note">
+    <div class="note" data-old>
       <p style="margin:0">
         <strong>Coming with the next release.</strong> No published version has the server yet.
         Until then it is <a href="server-install.html#source">built from source</a>.
@@ -325,7 +326,7 @@ try {
         <li><strong>With systemd</strong>: an account of its own, one privilege (opening port 162), the system read only, its own directory to write in.</li>
         <li><strong>With Docker</strong>: no shell, not root, no privilege, everything read only but <code>/data</code>.</li>
         <li><strong>Alerts can run a program</strong> only from one folder that root alone can write to. Nothing of what a device sent is ever in the command line.</li>
-        <li><strong>The server goes nowhere by itself</strong>: no telemetry, no search for updates. It connects to your devices, your alert destinations, and the database, directory, provider and collector you gave it.</li>
+        <li><strong>The server goes nowhere by itself</strong>: no telemetry, no search for updates. It downloads one when an administrator runs <code>server update</code>, and installs only what is signed with our key; so does each window with the package its server gives it. It connects to your devices, your alert destinations, and the database, directory, provider and collector you gave it.</li>
       </ul>
     </section>
 
@@ -340,7 +341,7 @@ try {
         <li>Give few people the role of administrator, and hold accounts to their groups of targets.</li>
         <li>Seal the key with the TPM, or give it apart, and make a backup every day, kept on another computer with its passphrase elsewhere.</li>
         <li>Send the log and the record to a <a href="server-log.html#syslog">syslog collector</a>.</li>
-        <li>Update it: watch the <a href="https://github.com/SnmpLens/SnmpLens/releases">releases</a>, since the server does not look for them.</li>
+        <li><a href="update.html">Update it</a>: administrators are told of a new version in their window, when their computer reaches GitHub. Otherwise watch the <a href="https://github.com/SnmpLens/SnmpLens/releases">releases</a>, since the server does not look for them.</li>
       </ol>
     </section>
 

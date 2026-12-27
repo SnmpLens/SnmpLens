@@ -6,9 +6,9 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"errors"
 	"fmt"
 	"io"
-	"net/http"
 	"net/url"
 	"os"
 	"os/exec"
@@ -16,13 +16,6 @@ import (
 	"strings"
 )
 
-// DownloadAndApply downloads the pending update's asset, verifies its SHA-256
-// against the release checksums file, and applies it. For platforms/install
-// methods that cannot be updated in place (macOS, Linux .deb) it simply opens
-// the asset URL in the browser.
-//
-// On a successful self-apply the application relaunches and quits, so callers
-// should not expect this method to return in that case.
 // releaseHosts are the hosts a GitHub release asset is served from.
 //
 // browser_download_url is github.com; the API also hands out
@@ -51,24 +44,39 @@ func checkReleaseHost(raw string) error {
 	return nil
 }
 
-func (s *Service) DownloadAndApply() error {
-	s.mu.Lock()
-	p := s.pending
-	s.mu.Unlock()
-	if p == nil {
+// refused says why a copy a package manager owns is not touched, nil for any other. The
+// window offers nothing to install for such a copy; this is the
+// refusal behind it, should anything ask anyway.
+func (p *pending) refused() error {
+	switch {
+	case p == nil:
 		return fmt.Errorf("no update ready; run a check first")
+	case p.mode != applyManaged:
+		return nil
+	case p.manager == "":
+		return fmt.Errorf("this copy belongs to the system's package manager, which updates it; SnmpLens does not replace it")
 	}
+	return fmt.Errorf("this copy is updated by %s; SnmpLens does not replace it", p.manager)
+}
 
-	// The renderer offers nothing to install for such a copy; this is the
-	// refusal behind it, should anything call this anyway.
-	if p.mode == applyManaged {
-		if p.manager == "" {
-			return fmt.Errorf("this copy belongs to the system's package manager, which updates it; SnmpLens does not replace it")
-		}
-		return fmt.Errorf("this copy is updated by %s; SnmpLens does not replace it", p.manager)
+func (s *Service) waiting() *pending {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.pending
+}
+
+// DownloadAndApply downloads the pending update's asset, verifies its SHA-256
+// against the signed list of the release, and applies it. For platforms/install
+// methods that cannot be updated in place (macOS, Linux .deb) it simply opens
+// the asset URL in the browser, which the native window does not ask for: see Fetch.
+//
+// On a successful self-apply the application relaunches and quits, so callers
+// should not expect this method to return in that case.
+func (s *Service) DownloadAndApply() error {
+	p := s.waiting()
+	if err := p.refused(); err != nil {
+		return err
 	}
-
-	ctx := s.context()
 
 	// Fallback: let the OS/browser handle formats we can't self-apply.
 	//
@@ -97,124 +105,89 @@ func (s *Service) DownloadAndApply() error {
 		return nil
 	}
 
-	if p.checksumURL == "" {
-		return fmt.Errorf("release %s is missing %s; cannot verify the download", p.version, checksumsAsset)
-	}
-
-	wantSum, err := s.verifiedChecksum(ctx, p.checksumURL, p.checksumSigURL, p.assetName, p.version)
+	ctx := s.context()
+	path, err := s.fetch(ctx, p, "")
 	if err != nil {
 		return err
 	}
-
-	tmpPath, gotSum, err := s.download(ctx, p.assetURL, p.assetName)
-	if tmpPath != "" {
-		defer os.Remove(tmpPath)
-	}
-	if err != nil {
-		return fmt.Errorf("downloading update: %w", err)
-	}
-
-	if !strings.EqualFold(gotSum, wantSum) {
-		return fmt.Errorf("checksum mismatch: expected %s, got %s", wantSum, gotSum)
-	}
+	defer os.Remove(path)
 
 	switch p.mode {
 	case applyReplace:
-		return s.applyBinary(ctx, tmpPath)
+		return s.applyBinary(path)
 	case applyInstaller:
-		return s.runInstaller(ctx, tmpPath)
+		return s.runInstaller(ctx, path)
 	default:
 		return fmt.Errorf("unsupported apply mode")
 	}
 }
 
-// download streams url to a temp file named after asset, emitting progress
-// events, and returns the temp path and the file's hex SHA-256.
-func (s *Service) download(ctx context.Context, url, asset string) (string, string, error) {
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
-	if err != nil {
-		return "", "", err
-	}
-	req.Header.Set("User-Agent", "SnmpLens-updater")
-
-	resp, err := s.client.Do(req)
-	if err != nil {
-		return "", "", err
-	}
-	defer resp.Body.Close()
-	if resp.StatusCode != http.StatusOK {
-		return "", "", fmt.Errorf("unexpected status %s", resp.Status)
-	}
-
-	f, err := os.CreateTemp("", "snmplens-update-*-"+asset)
-	if err != nil {
-		return "", "", err
-	}
-	defer f.Close()
-
-	h := sha256.New()
-	pr := &progressReader{
-		emit:   s.emit,
-		reader: resp.Body,
-		total:  resp.ContentLength,
-	}
-	if _, err := io.Copy(io.MultiWriter(f, h), pr); err != nil {
-		return f.Name(), "", err
-	}
-
-	s.emit("update:progress", 100)
-	return f.Name(), hex.EncodeToString(h.Sum(nil)), nil
+// ByHand is a package that takes somebody's rights to install.
+type ByHand struct {
+	// Path is where it is, checked, and Command what installs it: "" when SnmpLens has
+	// opened it, as a disk image.
+	Path, Command string
 }
 
-// verifiedChecksum downloads the checksums manifest and, when a public key is
-// embedded, its Ed25519 signature; it verifies authenticity and returns the
-// SHA-256 recorded for the given asset. This is the trust anchor: once the
-// manifest is authenticated, the asset is trusted by its SHA-256.
-func (s *Service) verifiedChecksum(ctx context.Context, checksumURL, sigURL, asset, version string) (string, error) {
-	manifest, err := s.fetchBytes(ctx, checksumURL)
-	if err != nil {
-		return "", fmt.Errorf("fetching checksums: %w", err)
+// Fetch downloads the pending update for somebody to install by hand, into dir, once it is
+// known to be what we signed.
+func (s *Service) Fetch(dir string) (ByHand, error) {
+	p := s.waiting()
+	if err := p.refused(); err != nil {
+		return ByHand{}, err
 	}
+	at, err := s.fetch(s.context(), p, dir)
+	if err != nil {
+		return ByHand{}, err
+	}
+	// By its version: those of two releases have one name.
+	path := filepath.Join(dir, strings.Replace(p.assetName, "SnmpLens-", "SnmpLens-"+p.version+"-", 1))
+	if err := errors.Join(os.Chmod(at, 0o644), os.Rename(at, path)); err != nil {
+		os.Remove(at)
+		return ByHand{}, err
+	}
+	command, err := byHand(path)
+	return ByHand{Path: path, Command: command}, err
+}
 
-	if signatureEnforced() {
-		if sigURL == "" {
-			return "", fmt.Errorf("release is missing %s.sig; refusing an unsigned update", checksumsAsset)
+// fetch downloads the package of an update into dir, "" for where temporary files go, and
+// gives where it is once it is known to be the one of the signed list.
+func (s *Service) fetch(ctx context.Context, p *pending, dir string) (path string, err error) {
+	list, err := listOf(ctx, p.src, p.version)
+	if err != nil {
+		return "", err
+	}
+	want, err := list.Sum(p.assetName)
+	if err != nil {
+		return "", err
+	}
+	from, size, err := p.src.Open(ctx, p.assetName)
+	if err != nil {
+		return "", fmt.Errorf("downloading update: %w", err)
+	}
+	defer from.Close()
+	f, err := os.CreateTemp(dir, "snmplens-update-*-"+p.assetName)
+	if err != nil {
+		return "", err
+	}
+	defer func() {
+		if cerr := f.Close(); err == nil {
+			err = cerr
 		}
-		sig, err := s.fetchBytes(ctx, sigURL)
 		if err != nil {
-			return "", fmt.Errorf("fetching signature: %w", err)
+			os.Remove(f.Name())
+			path = ""
 		}
-		if err := VerifySignature(manifest, sig); err != nil {
-			return "", err
-		}
-		// AFTER the signature, not before: an unsigned manifest's version line
-		// is worth nothing, and reporting "wrong release" for a forged file
-		// would say the wrong thing about what is wrong with it.
-		if err := checkManifestVersion(manifest, version); err != nil {
-			return "", err
-		}
+	}()
+	h := sha256.New()
+	if _, err := io.Copy(io.MultiWriter(f, h), &progressReader{emit: s.emit, reader: from, total: size}); err != nil {
+		return "", fmt.Errorf("downloading update: %w", err)
 	}
-
-	return parseChecksum(manifest, asset)
-}
-
-// fetchBytes downloads a small resource fully into memory (1 MiB cap).
-func (s *Service) fetchBytes(ctx context.Context, url string) ([]byte, error) {
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
-	if err != nil {
-		return nil, err
+	if got := hex.EncodeToString(h.Sum(nil)); !strings.EqualFold(got, want) {
+		return "", fmt.Errorf("checksum mismatch: expected %s, got %s", want, got)
 	}
-	req.Header.Set("User-Agent", "SnmpLens-updater")
-
-	resp, err := s.client.Do(req)
-	if err != nil {
-		return nil, err
-	}
-	defer resp.Body.Close()
-	if resp.StatusCode != http.StatusOK {
-		return nil, fmt.Errorf("unexpected status %s", resp.Status)
-	}
-	return io.ReadAll(io.LimitReader(resp.Body, 1<<20))
+	s.emit("update:progress", 100)
+	return f.Name(), nil
 }
 
 // parseChecksum extracts the hex SHA-256 for asset from a `sha256sum`-format
@@ -222,28 +195,32 @@ func (s *Service) fetchBytes(ctx context.Context, url string) ([]byte, error) {
 func parseChecksum(manifest []byte, asset string) (string, error) {
 	sc := bufio.NewScanner(bytes.NewReader(manifest))
 	for sc.Scan() {
-		line := strings.TrimSpace(sc.Text())
-		// The `version v1.2.3` header has two fields like every checksum entry,
-		// so without this it reaches the match below and answers "version" as
-		// the SHA-256 of an asset named after the tag. Nothing is named that, so
-		// it was harmless — but a parser that only works because no file has a
-		// particular name is one bad release-asset name from being wrong.
-		if strings.HasPrefix(line, manifestVersionPrefix) {
-			continue
-		}
-		fields := strings.Fields(line)
-		if len(fields) != 2 {
-			continue
-		}
-		name := strings.TrimPrefix(fields[1], "*")
-		if filepath.Base(name) == asset {
-			return fields[0], nil
+		if sum, name, ok := listLine(sc.Text()); ok && name == asset {
+			return sum, nil
 		}
 	}
 	if err := sc.Err(); err != nil {
 		return "", err
 	}
 	return "", fmt.Errorf("no checksum entry for %s", asset)
+}
+
+// listLine is a file of a manifest and its sum, false for a line that is neither.
+func listLine(line string) (sum, name string, ok bool) {
+	line = strings.TrimSpace(line)
+	// The `version v1.2.3` header has two fields like every checksum entry,
+	// so without this it reaches the match below and answers "version" as
+	// the SHA-256 of an asset named after the tag. Nothing is named that, so
+	// it was harmless — but a parser that only works because no file has a
+	// particular name is one bad release-asset name from being wrong.
+	if strings.HasPrefix(line, manifestVersionPrefix) {
+		return "", "", false
+	}
+	fields := strings.Fields(line)
+	if len(fields) != 2 {
+		return "", "", false
+	}
+	return fields[0], filepath.Base(strings.TrimPrefix(fields[1], "*")), true
 }
 
 // runInstaller launches the downloaded installer detached, then quits so it can

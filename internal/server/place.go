@@ -42,6 +42,9 @@ type Place struct {
 	Version string
 	// By is who runs a command on it, for the record, "" for the server itself.
 	By string
+
+	// elsewhere says that its database is another than the one it works from (at).
+	elsewhere bool
 }
 
 // The files of a server's directory. What a person is asked to keep, to replace or to move
@@ -217,6 +220,9 @@ func (p Place) Open(ctx context.Context) (*database.DB, error) {
 		return nil, err
 	}
 	db.App = p.Version
+	if !p.elsewhere {
+		db.Before = func() error { return p.keepBefore(context.Background(), db) }
+	}
 	return db, nil
 }
 

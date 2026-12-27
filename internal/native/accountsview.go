@@ -869,6 +869,8 @@ var doneWords = map[string]message{
 	"factor.codes":        {key: "native.server.did.factorCodes"},
 	"factor.recover":      {key: "native.server.did.factorRecover"},
 	"window.open":         {key: "native.server.did.windowOpen"},
+	"server.update":       {key: "native.server.did.serverUpdate"},
+	"update.take":         {key: "native.server.did.updateTake"},
 	"server.signIn":       {key: "native.server.did.signInRules"},
 	"history.delete":      {key: "native.server.did.historyDelete"},
 	"history.clear":       {key: "native.server.did.historyClear"},

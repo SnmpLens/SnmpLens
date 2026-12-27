@@ -29,6 +29,14 @@
 // cannot go out carrying a signature the binaries built from the same commit
 // would refuse.
 //
+// Write the one file that has everything of a release in it (pkg/updater, bundle.go), from the
+// folder its files are in, and read it back as a copy that was carried somewhere does:
+//
+//	go run ./tools/updatersign bundle path/to/folder
+//
+// With --unsigned after it, as a dry run says, whose list is signed by nobody, it is written
+// and not read back.
+//
 // Ask which public key the configured secret corresponds to:
 //
 //	UPDATER_PRIVATE_KEY=<hex> go run ./tools/updatersign pubkey
@@ -40,12 +48,15 @@
 package main
 
 import (
+	"context"
 	"crypto/ed25519"
 	"crypto/rand"
 	"encoding/base64"
 	"encoding/hex"
+	"errors"
 	"fmt"
 	"os"
+	"path/filepath"
 	"strings"
 
 	"SnmpLens/pkg/updater"
@@ -68,6 +79,11 @@ func main() {
 			usage()
 		}
 		verifyFile(os.Args[2], os.Args[3])
+	case "bundle":
+		if len(os.Args) < 3 {
+			usage()
+		}
+		bundle(os.Args[2], len(os.Args) > 3 && os.Args[3] == "--unsigned")
 	case "pubkey":
 		pubkey()
 	default:
@@ -161,8 +177,37 @@ func verifyFile(path, sigPath string) {
 	fmt.Printf("updatersign: %s is accepted by an embedded key\n", sigPath)
 }
 
+// bundle writes the one file of a release beside the others.
+func bundle(dir string, unsigned bool) {
+	path := filepath.Join(dir, updater.BundleFile)
+	f, err := os.Create(path)
+	if err != nil {
+		fatal(err)
+	}
+	if err := errors.Join(updater.WriteBundle(f, dir), f.Close()); err != nil {
+		fatal(err)
+	}
+	if unsigned {
+		fmt.Printf("updatersign: wrote %s, which no copy accepts\n", path)
+		return
+	}
+	if f, err = os.Open(path); err != nil {
+		fatal(err)
+	}
+	defer f.Close()
+	b, err := updater.ReadBundle(f)
+	if err != nil {
+		fatal(err)
+	}
+	files, err := b.Whole(context.Background())
+	if err != nil {
+		fatal(err)
+	}
+	fmt.Printf("updatersign: wrote %s, %s with %d files\n", path, b.Version, len(files))
+}
+
 func usage() {
-	fmt.Fprintln(os.Stderr, "usage: updatersign keygen | sign <file> | verify <file> <sig> | pubkey")
+	fmt.Fprintln(os.Stderr, "usage: updatersign keygen | sign <file> | verify <file> <sig> | bundle <folder> [--unsigned] | pubkey")
 	os.Exit(2)
 }
 

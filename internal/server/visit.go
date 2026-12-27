@@ -298,6 +298,7 @@ func lighter(params []json.RawMessage, than int) bool {
 // of the accounts.
 type guest struct {
 	*app.Answerer
+	*giver
 	v *visit
 }
 

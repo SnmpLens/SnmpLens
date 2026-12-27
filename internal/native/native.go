@@ -109,7 +109,7 @@ func Run(opts app.Options, locales fs.FS) error {
 		})
 		// A release newer than this copy is looked for at start when the
 		// settings ask for it, as the webview looks.
-		if life.GeneralSettings().AutoCheckUpdates {
+		if life.GeneralSettings().AutoCheckUpdates && !life.Team().Joined { // which the server says, once it is there
 			u.checkForUpdate()
 		}
 		// What is this computer's is there whatever becomes of a server, and Go

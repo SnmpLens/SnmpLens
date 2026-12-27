@@ -36,7 +36,13 @@ const check = process.argv.includes('--check');
 // The menu. A group with no name is the hub's own link, above the first group.
 const GROUPS = [
   { name: null, pages: [['documentation.html', 'Overview']] },
-  { name: 'Start', pages: [['getting-started.html', 'Getting started']] },
+  {
+    name: 'Start',
+    pages: [
+      ['getting-started.html', 'Getting started'],
+      ['update.html', 'Updating'],
+    ],
+  },
   {
     name: 'Reading devices',
     pages: [

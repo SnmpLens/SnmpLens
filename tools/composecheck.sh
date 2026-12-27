@@ -12,7 +12,6 @@ cat > "$work/check.yaml" <<YAML
 services:
   server:
     image: $image
-    build: !reset null
     ports: !override ["127.0.0.1::7161", "127.0.0.1::162/udp"]
 YAML
 one() { docker compose --project-directory "$work" -f "$work/compose.yaml" -f "$work/check.yaml" -p snmplens-check-one "$@"; }

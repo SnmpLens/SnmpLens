@@ -22,6 +22,7 @@ import (
 	"SnmpLens/pkg/fido"
 	"SnmpLens/pkg/logs"
 	"SnmpLens/pkg/openid"
+	"SnmpLens/pkg/updater"
 )
 
 // fakeTeam is the server the window works on: none, until a test says which.
@@ -517,6 +518,14 @@ func TestTheDoorIsAllThereIsUntilTheServerIsRead(t *testing.T) {
 	s.push(&d.get)
 	if opened != "https://github.com/SnmpLens/SnmpLens/releases/tag/v1.18.0" {
 		t.Errorf("opened %q", opened)
+	}
+	s.u.upd.checked(updater.UpdateInfo{Available: true, From: updater.FromServer, CanSelfApply: true, CurrentVersion: "1.17.0", LatestVersion: "1.18.0"})
+	s.frame()
+	s.wants("too old for it", "Install & restart")
+	s.push(&s.u.upd.install)
+	s.settle("the install", func() bool { return !s.u.upd.downloading })
+	if s.app.applied != 1 {
+		t.Errorf("installed %d times", s.app.applied)
 	}
 	if want := []string{"retry", "sign in ana correct horse true", "answer ticket=t new=le chat dort sur le toit", "trust first"}; !slices.Equal(s.app.teamAsked(), want) {
 		t.Errorf("asked %q, not %q", s.app.teamAsked(), want)

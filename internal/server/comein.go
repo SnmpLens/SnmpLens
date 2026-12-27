@@ -54,7 +54,9 @@ func (s *Server) enter(raw json.RawMessage, from string, on net.Conn) (remote.Gu
 			v.agent = v.token.Agent
 			s.guard.known(from)
 			v.arrives()
-			e, err = s.resumes(v, l.Locked)
+			if l.Team == team.Number {
+				e, err = s.resumes(v, l.Locked)
+			}
 		} else if errors.Is(err, accounts.ErrCopied) {
 			name = v.account.Name // whose it is
 		} else if errors.Is(err, accounts.ErrSignedOut) && !s.guard.oddToken(from) {
@@ -87,11 +89,9 @@ func (s *Server) enter(raw json.RawMessage, from string, on net.Conn) (remote.Gu
 	}
 	name = v.account.Name
 	if l.Team != team.Number {
-		// They are who they say, so they are told what this server runs, and nothing
-		// else: their window says which version it takes.
-		return remote.Guest{Serves: struct{}{}, Greeting: team.Welcome{Team: team.Number},
-			Hears: func(string, []any) ([]any, bool) { return nil, false },
-			Came:  func(leave func()) { time.AfterFunc(sayVersion, leave) }}, nil
+		// They are who they say, so they are told what this server runs, and given what makes
+		// their window of that version: nothing else.
+		return s.other(v), nil
 	}
 	w := team.Welcome{Team: team.Number, ID: s.id, Server: s.team.Name(), Computer: v.key, Provider: s.signsIn(), Person: v.person()}
 	if e != nil {
@@ -119,7 +119,7 @@ func (s *Server) enter(raw json.RawMessage, from string, on net.Conn) (remote.Gu
 	}
 	w.Until = v.token.Until
 	return remote.Guest{
-		Serves: &guest{Answerer: s.team.For(v.person), v: v}, Greeting: w,
+		Serves: &guest{Answerer: s.team.For(v.person), giver: &giver{s, v}, v: v}, Greeting: w,
 		Before: v.before, Bounds: boundsOf, Few: s.fewOf(name, v.agent),
 		Hears: func(event string, data []any) ([]any, bool) {
 			if v.agent && event != team.EventEdited {

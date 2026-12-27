@@ -1,5 +1,16 @@
-# SnmpLens for a team, with PostgreSQL. From this folder of the repository, where the image is
-# built the first time and "secrets" is left out of git:
+# SnmpLens for a team, with PostgreSQL: two services, each of its own image. The server's is
+# in the file of a release that has everything in it, for a computer that reaches no network as
+# for any other, and is loaded from there (arm64 in the place of amd64 for that):
+#
+#   tar -xzf SnmpLens-offline.tar.gz SnmpLens-linux-amd64-server-image.tar.gz
+#   docker load -i SnmpLens-linux-amd64-server-image.tar.gz
+#
+# or built from the repository, from its root:
+#
+#   docker build -t snmplens-server -f build/docker/Dockerfile .
+#
+# The database's comes from Docker Hub, or from a computer that reaches it, by docker save and
+# docker load. Then, in a folder that has this file as compose.yaml:
 #
 #   mkdir -m 700 secrets
 #   openssl rand -base64 32 > secrets/key                 # what the identifiers are sealed with
@@ -21,6 +32,15 @@
 #   docker compose exec -T server snmplens server backup - > snmplens.backup
 #   docker compose run --rm -T server restore - < snmplens.backup
 #
+# To update it, load the image of the new release as above, then give the server the packages
+# of the windows, which it offers them, and start it again:
+#
+#   docker compose exec -T server snmplens server update - < SnmpLens-offline.tar.gz
+#   docker compose up -d
+#
+# The version before is snmplens-server:v1.17.0 or whichever it was, for as long as nobody
+# removes that image: docker tag gives it the name snmplens-server again.
+#
 # The rest is a command as well:
 #
 #   docker compose exec server snmplens server user add bob --role operator
@@ -30,9 +50,7 @@ name: snmplens
 services:
   server:
     image: snmplens-server
-    build:
-      context: ../..
-      dockerfile: build/docker/Dockerfile
+    pull_policy: never # it is in no registry
     restart: unless-stopped
     init: true
     depends_on:

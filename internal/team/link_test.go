@@ -344,6 +344,54 @@ func TestVersionsThatDoNotGoTogether(t *testing.T) {
 	}
 }
 
+// The connection of a server this window cannot talk to stays for its update, is made again
+// when it ended, and goes once the two can talk.
+func TestAServerOfAnotherVersionIsAskedForTheUpdate(t *testing.T) {
+	for by, change := range map[string]func(*Server){"a password": func(*Server) {}, "a token": func(s *Server) { s.Password, s.Token = "", "token-0" }} {
+		g, at := opened(t)
+		g.number = Number + 1
+		change(&at)
+		l, s := linked(t, at)
+		eventually(t, by+": the versions are not said", func() bool { return errors.Is(s.last().Err, Other) })
+		answers := func() *remote.Client {
+			t.Helper()
+			c, err := l.Updates(t.Context())
+			if err != nil {
+				t.Fatalf("%s: %v", by, err)
+			}
+			var said string
+			if err := c.Call(t.Context(), nil, "Echo", []any{"x"}, &said); err != nil || said != "x" {
+				t.Fatalf("%s: %q, %v", by, said, err)
+			}
+			return c
+		}
+		first := answers()
+		if again := answers(); again != first || g.count() != 1 {
+			t.Errorf("%s: it came %d times for one connection", by, g.count())
+		}
+		first.Close()
+		second := answers()
+		if second == first || g.count() != 2 {
+			t.Errorf("%s: it came %d times", by, g.count())
+		}
+		second.Close()
+		g.mu.Lock()
+		g.number = Number // it was updated, or put back
+		g.mu.Unlock()
+		if _, err := l.Updates(t.Context()); !errors.Is(err, Away) {
+			t.Errorf("%s: a server this window can talk to: %v", by, err)
+		}
+		eventually(t, by+": it does not come back", func() bool { return s.last().Connected })
+		if c := answers(); c != s.client {
+			t.Errorf("%s: another connection than its own is asked", by)
+		}
+		l.Close()
+		if _, err := l.Updates(t.Context()); err == nil {
+			t.Errorf("%s: it is asked once it is closed", by)
+		}
+	}
+}
+
 type told struct {
 	mu     sync.Mutex
 	states []State

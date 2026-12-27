@@ -89,3 +89,5 @@ slow	performance,takes long,lag	lent,lente,lenteur,long	langsam,dauert	lento,len
 print,printer,ups,nas	toner,battery,outlet,power supply	imprimante,onduleur,batterie	drucker,usv,akku	impresora,sai,batería	打印机,电源
 calculator,subnets,netmask	cidr calculator,mask,broadcast address	calculateur,masque,sous-réseau,sous-réseaux	rechner,netzmaske,subnetz	calculadora,máscara,subred,subredes	子网,掩码,计算器
 documentation	manual,docs,guide,help page	documentation,manuel,mode d'emploi,notice	dokumentation,handbuch,anleitung	documentación,manual,guía	文档,手册,帮助
+internet,offline	no internet,without internet,air gap,air-gapped,isolated,usb key	internet,hors ligne,hors-ligne,sans internet,clé usb,isolé	internet,offline,ohne internet,usb-stick	internet,sin conexión,sin internet,memoria usb	离线,互联网,断网,没有网络,U盘
+back,rollback,downgrade	go back,previous version,version before,undo the update,roll back	revenir,retour arrière,revenir en arrière,version précédente,annuler la mise à jour	zurück,zurückkehren,vorherige version,rückgängig	volver,versión anterior,revertir	回退,回滚,上一版本,降级

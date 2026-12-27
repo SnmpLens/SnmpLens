@@ -107,6 +107,8 @@ var refusals = map[string]message{
 	team.Busy.Code:      {key: "native.team.refusal.busy"},
 	team.OnlyReads.Code: {key: "native.team.refusal.onlyReads"},
 	team.Away.Code:      {key: "native.team.refusal.away"},
+	team.Earlier.Code:   {key: "native.team.refusal.noMethod"},
+	team.NoPackage.Code: {key: "native.team.refusal.noPackage"},
 
 	team.NoName.Code:       {key: "native.team.refusal.noName"},
 	team.NotListening.Code: {key: "native.team.refusal.notListening"},

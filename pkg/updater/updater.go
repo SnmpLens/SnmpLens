@@ -1,11 +1,12 @@
-// Package updater implements assisted in-app updates backed by GitHub Releases.
+// Package updater updates SnmpLens (design/updates.md): from GitHub, from the one file a
+// release is carried in, or from the server of a team (Source).
 //
-// The flow is: CheckForUpdate() queries the repository's latest release through
-// the GitHub API and compares its tag against the build-time Version. If a newer
-// release exists, DownloadAndApply() fetches the platform-appropriate asset,
-// verifies its SHA-256 against the release checksums file, and applies it
+// The flow is: Check asks a source for its release and compares its version with the
+// build-time Version. If it is newer, DownloadAndApply fetches this platform's package,
+// verifies its SHA-256 against the signed list of the release, and applies it
 // (self-replace + relaunch, launch installer, or open the browser as a
-// fallback — see the platform-specific apply_*.go files). A copy a package
+// fallback — see the platform-specific apply_*.go files), and Fetch gives one that is
+// installed by hand. A copy a package
 // manager owns is never updated behind its back: the check still announces the
 // release, and says what updates the copy instead (managed.go).
 package updater
@@ -15,6 +16,7 @@ import (
 	"fmt"
 	"log"
 	"net/http"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -28,7 +30,7 @@ type applyMode int
 const (
 	applyReplace   applyMode = iota // self-replace the running binary, then relaunch
 	applyInstaller                  // run the downloaded installer, then quit
-	applyBrowser                    // open the asset URL in the browser (no download)
+	applyBrowser                    // installed by hand: opened in the browser, or fetched (Fetch)
 	applyManaged                    // a package manager updates this copy: announce, never apply
 )
 
@@ -43,6 +45,14 @@ type UpdateInfo struct {
 	PublishedAt    string `json:"publishedAt"`
 	AssetName      string `json:"assetName"`
 	AssetURL       string `json:"assetUrl"`
+	// From says who gives it: "" for GitHub, else FromServer or FromFile.
+	From string `json:"from,omitempty"`
+	// NoPackage is a release that has nothing for this computer: what it runs is said, and
+	// there is nothing to install.
+	NoPackage bool `json:"noPackage,omitempty"`
+	// ServerFirst is a release that is out while the server of this window has not got it:
+	// said to an administrator, who gives it to the server, and to nobody else.
+	ServerFirst bool `json:"serverFirst,omitempty"`
 	// CanSelfApply is true when the update can be installed from within the app
 	// (self-replace or installer). When false the frontend offers a plain
 	// "Download" button that opens the browser.
@@ -72,16 +82,21 @@ type UpdateInfo struct {
 	Error string `json:"error,omitempty"`
 }
 
+// Who gives a release, but for GitHub.
+const (
+	FromServer = "server"
+	FromFile   = "file"
+)
+
 // pending caches the details needed by DownloadAndApply between the check and
 // the user confirming the install.
 type pending struct {
-	version        string
-	assetURL       string
-	assetName      string
-	checksumURL    string
-	checksumSigURL string
-	mode           applyMode
-	manager        string // applyManaged: what updates the copy
+	src       Source
+	version   string
+	assetURL  string // where a browser gets it, "" when the source is no place of GitHub's
+	assetName string
+	mode      applyMode
+	manager   string // applyManaged: what updates the copy
 }
 
 // Service checks for and applies updates for a single GitHub repository.
@@ -95,6 +110,7 @@ type Service struct {
 	quit    func()
 	hooks   Hooks
 	pending *pending
+	found   map[string]*pending // the last of each source
 }
 
 // Hooks is what the updater asks of the window it runs in. The package knows
@@ -179,7 +195,12 @@ func (s *Service) context() context.Context {
 // CheckForUpdate queries the latest release and reports whether it is newer than
 // the running build. Dev/local builds always report "no update".
 func (s *Service) CheckForUpdate() (UpdateInfo, error) {
-	info := UpdateInfo{CurrentVersion: displayVersion(Version)}
+	return s.Check("", s.Published(""))
+}
+
+// Check is CheckForUpdate of a source, which from names.
+func (s *Service) Check(from string, src Source) (UpdateInfo, error) {
+	info := UpdateInfo{CurrentVersion: displayVersion(Version), From: from}
 
 	if isDevVersion() {
 		return info, nil
@@ -188,17 +209,17 @@ func (s *Service) CheckForUpdate() (UpdateInfo, error) {
 	ctx, cancel := context.WithTimeout(s.context(), 15*time.Second)
 	defer cancel()
 
-	rel, err := s.latestRelease(ctx)
+	rel, err := src.Latest(ctx)
 	if err != nil {
 		return info, err
 	}
 
-	info.LatestVersion = displayVersion(rel.TagName)
-	info.ReleaseNotes = strings.TrimSpace(rel.Body)
-	info.ReleaseURL = rel.HTMLURL
+	info.LatestVersion = displayVersion(rel.Version)
+	info.ReleaseNotes = strings.TrimSpace(rel.Notes)
+	info.ReleaseURL = rel.URL
 	info.PublishedAt = rel.PublishedAt
 
-	if !isNewer(Version, rel.TagName) {
+	if !isNewer(Version, rel.Version) {
 		return info, nil // already up to date
 	}
 
@@ -212,35 +233,51 @@ func (s *Service) CheckForUpdate() (UpdateInfo, error) {
 		info.Manager = r.manager
 		info.Package = r.pkg
 		info.UpdateCommand = r.command
-		s.mu.Lock()
-		s.pending = &pending{version: rel.TagName, mode: applyManaged, manager: r.manager}
-		s.mu.Unlock()
+		s.ready(from, &pending{version: rel.Version, mode: applyManaged, manager: r.manager})
 		return info, nil
 	}
 
-	assetURL := rel.assetURL(r.asset)
-	if assetURL == "" {
-		return info, fmt.Errorf("release %s has no asset %q for this platform", rel.TagName, r.asset)
+	if !slices.Contains(rel.Files, r.asset) {
+		info.NoPackage = true
+		return info, fmt.Errorf("%w: %s has no %q", ErrNoPackage, rel.Version, r.asset)
 	}
 
 	info.Available = true
 	info.AssetName = r.asset
-	info.AssetURL = assetURL
 	info.CanSelfApply = r.mode != applyBrowser
-
-	s.mu.Lock()
-	s.pending = &pending{
-		version:        rel.TagName,
-		assetURL:       assetURL,
-		assetName:      r.asset,
-		checksumURL:    rel.assetURL(checksumsAsset),
-		checksumSigURL: rel.assetURL(checksumsAsset + ".sig"),
-		mode:           r.mode,
+	if g, ok := src.(*github); ok {
+		info.AssetURL = g.rel.assetURL(r.asset)
 	}
-	s.mu.Unlock()
 
+	s.ready(from, &pending{src: src, version: rel.Version, assetURL: info.AssetURL, assetName: r.asset, mode: r.mode})
 	return info, nil
 }
+
+func (s *Service) ready(from string, p *pending) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.found == nil {
+		s.found = map[string]*pending{}
+	}
+	s.pending, s.found[from] = p, p
+}
+
+// Take makes the update a check found the one to apply, whatever was looked for since: a
+// file is opened while a server is asked, and what is installed is what somebody pressed.
+func (s *Service) Take(info UpdateInfo) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	p := s.found[info.From]
+	if p == nil || !SameVersion(p.version, info.LatestVersion) {
+		return fmt.Errorf("SnmpLens %s is not there any more; look for it again", info.LatestVersion)
+	}
+	s.pending = p
+	return nil
+}
+
+// Released says that this program is of a release, and not one that somebody built, which
+// nothing is after.
+func Released() bool { return !isDevVersion() }
 
 // isNewer reports whether latest is a strictly greater semver than current.
 // Non-semver inputs are treated conservatively (no update).

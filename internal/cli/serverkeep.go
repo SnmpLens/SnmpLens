@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"bufio"
 	"context"
 	"errors"
 	"fmt"
@@ -366,7 +367,17 @@ func (c *serverCommand) restore(file string) error {
 	if err := asOwner(p.Dir); err != nil {
 		return err
 	}
-	return c.restored(p, from)
+	read := bufio.NewReader(from)
+	if head, _ := read.Peek(16); server.IsCopy(head) {
+		ctx, stop := interruptible()
+		defer stop()
+		if _, err := p.RestoreCopy(ctx, read, c.progress()); err != nil {
+			return stopped(err)
+		}
+		fmt.Fprintf(c.out, "The server is as it was before its tables changed, in %s.\n", p.Dir)
+		return nil
+	}
+	return c.restored(p, read)
 }
 
 // opened is the backup in a file, or on the standard input.

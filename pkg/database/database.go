@@ -30,6 +30,9 @@ type DB struct {
 	// App is the version of the program, written beside each step it applies to the
 	// tables (Migrate).
 	App string
+	// Before is called before a step is applied to the tables, with what went before it
+	// still as it was: whoever must be able to go back keeps a copy then.
+	Before func() error
 
 	kind   Kind
 	at     string

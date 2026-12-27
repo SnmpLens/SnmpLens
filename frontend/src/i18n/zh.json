@@ -4298,7 +4298,9 @@
         "providerClient": "提供方不认识此服务器：应用标识符或密钥有误",
         "providerNoClaims": "请至少为一项声明设置权限：否则没有人可以通过提供方登录",
         "providerAnybody": "任何人都可以在此提供方注册账户：只有具备您所选声明的人才能登录",
-        "providerSecret": "请重新输入应用密钥：发送的位置已更改"
+        "providerSecret": "请重新输入应用密钥：发送的位置已更改",
+        "noMethod": "此服务器版本较旧，无法执行该操作",
+        "noPackage": "服务器上已没有此安装包"
       },
       "role": {
         "reader": "只读用户",
@@ -4588,7 +4590,9 @@
         "toolDHCP": "查找 DHCP 服务器",
         "toolSnmp": "从服务器诊断了一台设备的 SNMP",
         "toolTls": "从服务器检查了某服务器的 TLS 和证书",
-        "toolRadius": "从服务器测试了 RADIUS 服务器上的一个账号"
+        "toolRadius": "从服务器测试了 RADIUS 服务器上的一个账号",
+        "serverUpdate": "更新了服务器",
+        "updateTake": "获取了自己窗口的更新"
       },
       "passwordWrong": "这不是您当前的密码。",
       "classicAlone": "经典界面无法使用服务器：它会打开此计算机自己的目标和历史记录。",
@@ -4824,6 +4828,13 @@
         "ownPassword": "您通过浏览器使用公司账户登录：密码在公司处更改。",
         "hasNoSecond": "此处没有第二因素：通过提供方的验证即可登录。",
         "onTitle": "通过提供方登录"
+      },
+      "updates": {
+        "title": "更新",
+        "hint": "先用下面的命令更新服务器，然后它会把自己的版本提供给各个窗口。它从不自行查找更新。",
+        "has": "它运行 SnmpLens {version}，有 {count} 个供窗口使用的安装包（{size}）。",
+        "none": "它运行 SnmpLens {version}，没有供窗口使用的安装包：窗口会在允许时到 GitHub 上查找。",
+        "offline": "如果服务器无法访问互联网，请将 {name} 复制到服务器，并在命令后写上其路径。"
       }
     },
     "taken": {
@@ -5847,6 +5858,22 @@
         "kept": "保存在 {path}",
         "newer": "{version} 可用"
       }
+    },
+    "update": {
+      "server": "您的服务器运行的是 SnmpLens {version}",
+      "command": "命令",
+      "again": "重新查找",
+      "byHand": "安装包位于 {path}，并且就是已签名的那一个。由这台计算机的管理员用此命令安装。然后关闭 SnmpLens 并重新打开。",
+      "opened": "磁盘映像已打开。请关闭 SnmpLens，然后将新版本拖到“应用程序”。",
+      "serverFirst": "请先更新服务器：之后它会把此版本提供给各个窗口。在服务器上运行此命令；如果服务器无法访问互联网，请在其后加上发行文件的路径。",
+      "noPackage": "此服务器没有适用于这台计算机的安装包。管理它的人可以为它添加，您也可以在“设置 › 常规”中打开发行文件。",
+      "noPackageAdmin": "此服务器没有适用于这台计算机的安装包。请在服务器上运行此命令，并在其后加上其版本的发行文件路径：它会取得安装包并提供给各个窗口。",
+      "fromFile": "从文件…",
+      "fromFileHint": "无法访问互联网时：每个版本都有的 {name} 包含全部内容。签名会在此处验证。",
+      "choose": "选择某个版本的文件",
+      "notOne": "这不是某个版本的文件。应选择的文件名为 {name}。",
+      "fileLacks": "SnmpLens {version} 的文件中没有适用于这台计算机的安装包。",
+      "notLater": "此文件为 SnmpLens {version}，此窗口为 {current}：没有需要安装的内容。"
     }
   }
 }

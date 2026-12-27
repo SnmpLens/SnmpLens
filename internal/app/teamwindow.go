@@ -783,7 +783,8 @@ const DefaultServerPort = 7161
 // JoinServer comes to a server, once, and has the next start of this window work on
 // it: the documents, the pages and what they keep are read once, at the start. A
 // certificate the server is not known by is a *team.Untrusted, which a person
-// compares. say gives the words of a refusal by its code.
+// compares. One it cannot talk to is a *team.VersionError, whose connection is held for the
+// update (FindUpdateOf) until LetGo. say gives the words of a refusal by its code.
 func (l *Lifecycle) JoinServer(ctx context.Context, s ServerLogin, say func(code string) string) error {
 	address, err := serverAddress(s.Address)
 	if err != nil {
@@ -800,7 +801,7 @@ func (l *Lifecycle) JoinServer(ctx context.Context, s ServerLogin, say func(code
 	ctx, cancel := context.WithTimeout(ctx, 45*time.Second)
 	defer cancel()
 	c, w, err := team.Server{Address: address, Trust: s.Trust, Known: known, User: s.User, Password: s.Password, Keep: s.Keep, Invite: s.Invite, Answer: s.Answer,
-		Browser: s.Browser && s.Answer.Ticket == "", Another: s.Another, From: computerName(), Computer: computer, Dial: l.a.dialServer}.Come(ctx, updater.Version, nil, say)
+		Browser: s.Browser && s.Answer.Ticket == "", Another: s.Another, From: computerName(), Computer: computer, Dial: l.a.dialServer, Holds: true}.Come(ctx, updater.Version, nil, say)
 	if err != nil {
 		return err
 	}

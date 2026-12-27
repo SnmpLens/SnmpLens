@@ -5,7 +5,10 @@ import (
 	"encoding/base64"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
+
+	"SnmpLens/pkg/updater/internal/trusted"
 )
 
 // updaterPublicKeys are the base64-encoded Ed25519 public keys a release
@@ -49,10 +52,13 @@ var updaterPublicKeys = []string{
 	"svOWbkIuFQTiebt+DKzaohFFdeANV8NjcdX3cQiybPw=",
 }
 
+// trustedKeys are those of the list, and in a test the one it signs with.
+func trustedKeys() []string { return slices.Concat(updaterPublicKeys, trusted.InTest) }
+
 // signatureEnforced reports whether any public key is configured, in which case
 // a valid signature on the checksums manifest is mandatory.
 func signatureEnforced() bool {
-	for _, key := range updaterPublicKeys {
+	for _, key := range trustedKeys() {
 		if strings.TrimSpace(key) != "" {
 			return true
 		}
@@ -78,7 +84,7 @@ func VerifySignature(manifest, sigBase64 []byte) error {
 	}
 
 	usable := 0
-	for _, encoded := range updaterPublicKeys {
+	for _, encoded := range trustedKeys() {
 		encoded = strings.TrimSpace(encoded)
 		if encoded == "" {
 			continue
@@ -119,14 +125,22 @@ const manifestVersionPrefix = "version "
 // there is no case where a legitimate update carries a manifest that predates
 // the line.
 func checkManifestVersion(manifest []byte, want string) error {
-	first, _, _ := strings.Cut(strings.TrimSpace(string(manifest)), "\n")
-	first = strings.TrimSpace(first)
-	if !strings.HasPrefix(first, manifestVersionPrefix) {
-		return fmt.Errorf("checksums manifest is not bound to a release; refusing it")
+	got, err := listVersion(manifest)
+	if err != nil {
+		return err
 	}
-	got := strings.TrimSpace(strings.TrimPrefix(first, manifestVersionPrefix))
 	if got != want {
 		return fmt.Errorf("checksums manifest is for %s, not %s; refusing a replayed manifest", got, want)
 	}
 	return nil
+}
+
+// listVersion is the release a manifest says it is of.
+func listVersion(manifest []byte) (string, error) {
+	first, _, _ := strings.Cut(strings.TrimSpace(string(manifest)), "\n")
+	version, ok := strings.CutPrefix(strings.TrimSpace(first), manifestVersionPrefix)
+	if version = strings.TrimSpace(version); !ok || version == "" {
+		return "", fmt.Errorf("checksums manifest is not bound to a release; refusing it")
+	}
+	return version, nil
 }

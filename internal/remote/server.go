@@ -230,7 +230,7 @@ func (s *Server) call(ctx context.Context, sc *serverConn, f frame) (resp frame)
 
 	m, ok := sc.methods[f.Method]
 	if !ok {
-		resp.Error = fmt.Sprintf("the service has no method %.100q", f.Method)
+		resp.Error, resp.Code = fmt.Sprintf("the service has no method %.100q", f.Method), NoMethod
 		return resp
 	}
 	if sc.guest != nil {

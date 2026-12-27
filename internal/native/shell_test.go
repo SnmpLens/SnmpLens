@@ -25,7 +25,6 @@ import (
 	"SnmpLens/pkg/events"
 	"SnmpLens/pkg/preset"
 	"SnmpLens/pkg/storage"
-	"SnmpLens/pkg/updater"
 )
 
 // The panel docks on a wide window, folds to a rail on a medium one and
@@ -134,11 +133,6 @@ type fakeApp struct {
 	book     *app.TargetBook
 	presets  []preset.Info
 	sessions []storage.Session
-	// release is what a check for an update finds; applied counts the
-	// installs asked, applyErr is what they answer.
-	release  updater.UpdateInfo
-	applied  int
-	applyErr error
 	// slowLibrary, when set, holds ListPresets until it is closed.
 	slowLibrary chan struct{}
 	// checked are the targets tested, and detected the questions asked about
@@ -149,6 +143,7 @@ type fakeApp struct {
 	slowCheck, slowDetect chan struct{}
 	mu                    sync.Mutex
 	bound                 []string
+	fakeUpdates
 	fakeService
 	fakeAgent
 	fakeAssistant
@@ -273,18 +268,6 @@ func (f *fakeApp) Document(key string) (string, error)    { return f.stateOf(key
 func (f *fakeApp) SaveDocument(key, was, is string) error { return f.StateSave(key, is) }
 func (f *fakeApp) TraySetLabels(show, quit string)        {}
 func (f *fakeApp) MonitorCleanup(int) (int64, error)      { return 12, nil }
-func (f *fakeApp) CheckForUpdate() updater.UpdateInfo {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	return f.release
-}
-
-func (f *fakeApp) DownloadAndApplyUpdate() error {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	f.applied++
-	return f.applyErr
-}
 func (f *fakeApp) SaveGeneralSettings(_, g app.GeneralSettings) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()

@@ -20,6 +20,7 @@ import (
 	"SnmpLens/internal/app"
 	"SnmpLens/internal/native/i18n"
 	"SnmpLens/internal/native/kit"
+	"SnmpLens/pkg/updater"
 )
 
 // The settings dialog is SettingsModal.svelte's: its sections down the side,
@@ -108,12 +109,12 @@ type generalForm struct {
 	monitorNotify, autoCheck widget.Bool
 	// anon is Anonymous Mode, which is this window's and never in the
 	// settings: the box opens on what the window shows and Save applies it.
-	anon               widget.Bool
-	theme              kit.Choice
-	lang               kit.Select
-	cleanup, check     widget.Clickable
-	cleaning, checking bool
-	cleaned            int64 // points deleted by the last cleanup, -1 for none
+	anon                        widget.Bool
+	theme                       kit.Choice
+	lang                        kit.Select
+	cleanup, check, fromFile    widget.Clickable
+	cleaning, checking, opening bool
+	cleaned                     int64 // points deleted by the last cleanup, -1 for none
 	// shown is the language the select opened on.
 	shown string
 }
@@ -542,14 +543,17 @@ func (u *ui) generalActions(gtx C, f frame) {
 			}()
 		}
 	}
-	if g.check.Clicked(gtx) && f.started && !g.checking {
+	if g.check.Clicked(gtx) && f.started && !g.checking && !u.upd.downloading {
 		g.checking = true
 		src := u.app
 		go func() {
-			info := src.CheckForUpdate()
+			info := src.FindUpdate(true)
 			u.m.post(func() {
-				g.checking = false
-				u.upd.checked(info)
+				b := &u.upd
+				b.look++
+				g.checking, b.looking = false, false
+				b.away, b.find = "", src.FindUpdate
+				b.checked(info)
 			})
 			switch {
 			case info.Error != "":
@@ -561,6 +565,9 @@ func (u *ui) generalActions(gtx C, f frame) {
 				u.m.tell(message{key: "update.upToDate"}, kit.StateGood)
 			}
 		}()
+	}
+	if g.fromFile.Clicked(gtx) && f.started {
+		u.openUpdate()
 	}
 }
 
@@ -673,9 +680,13 @@ func (u *ui) generalSection(gtx C, f frame) D {
 						}
 						return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
 							layout.Flexed(1, th.Label(13, th.C.TextLight, tr.T("update.currentVersion", "version", strings.TrimPrefix(u.version, "v"))).Layout),
+							layout.Rigid(th.Button(&g.fromFile, kit.Secondary, tr.T("native.update.fromFile")).WithIcon("folder-open").Smaller().Off(g.opening || !f.started).Layout),
+							layout.Rigid(layout.Spacer{Width: 8}.Layout),
 							layout.Rigid(th.Button(&g.check, kit.Primary, label).WithIcon(glyph).Smaller().Off(g.checking || !f.started).Layout),
 						)
 					}),
+					layout.Rigid(layout.Spacer{Height: 8}.Layout),
+					layout.Rigid(th.Label(12, th.C.Muted, tr.T("native.update.fromFileHint", "name", updater.BundleFile)).Wrapped(3).Layout),
 					layout.Rigid(layout.Spacer{Height: 12}.Layout),
 					layout.Rigid(th.Checkbox(&g.autoCheck, tr.T("settings.general.autoCheck")).Layout),
 				)

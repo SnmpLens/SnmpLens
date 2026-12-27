@@ -1,0 +1,11 @@
+> {"login":{"team":1000,"version":"v1.17.0","from":"a test","user":"alice","password":"correct horse battery"}}
+< {"hello":{"protocol":1,"version":"v2.0.0"}}
+> {}
+> {"id":1,"method":"UpdateOffer"}
+< {"id":1,"result":[{"version":"v2.0.0","files":[{"name":"SnmpLens-windows-amd64-setup.exe","size":12}]}]}
+> {"id":2,"method":"UpdatePart","params":["SnmpLens-windows-amd64-setup.exe",0]}
+< {"id":2,"result":["YW4gaW5zdGFsbGVy"]}
+> {"id":3,"method":"UpdatePart","params":["SnmpLens-windows-amd64-setup.exe",12]}
+< {"id":3,"result":[""]}
+> {"id":4,"method":"UpdatePart","params":["SnmpLens-nothing",0]}
+< {"id":4,"code":"noPackage"}

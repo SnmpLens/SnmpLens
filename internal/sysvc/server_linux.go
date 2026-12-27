@@ -9,8 +9,10 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
+	"syscall"
 	"time"
 )
 
@@ -87,17 +89,18 @@ func InstallServer(exe, listen string, credentials []string, prepare func(dir st
 	}
 	// Only a new directory is written to, and it is root's until all is in it: one the
 	// server has been running on belongs to its account, which could have left a link
-	// for root to write through.
-	err = os.Mkdir(serverDir, 0o700)
-	if err == nil {
+	// for root to write through. A disk of its own mounted there is as new.
+	fresh, err := newDir(serverDir)
+	if err != nil {
+		return err
+	}
+	if fresh {
 		if err = prepare(serverDir); err == nil {
 			err = chownTree(serverDir, uid, gid)
 		}
 		if err != nil {
-			return errors.Join(err, os.RemoveAll(serverDir))
+			return errors.Join(err, emptied(serverDir))
 		}
-	} else if !errors.Is(err, fs.ErrExist) {
-		return err
 	}
 	if err := makeProgramsDir(); err != nil {
 		return err
@@ -116,17 +119,60 @@ func InstallServer(exe, listen string, credentials []string, prepare func(dir st
 	return awaited(answers)
 }
 
+// newDir makes a directory that is root's alone, and says whether nothing is in it: one that
+// was there is closed to everybody else before it is looked at, unless it is somebody else's.
+func newDir(dir string) (fresh bool, err error) {
+	if err := os.Mkdir(dir, 0o700); !errors.Is(err, fs.ErrExist) {
+		return err == nil, err
+	}
+	fi, err := os.Lstat(dir)
+	if err != nil {
+		return false, err
+	}
+	if st, ok := fi.Sys().(*syscall.Stat_t); !ok || !fi.IsDir() || st.Uid != uint32(os.Geteuid()) {
+		return false, nil
+	}
+	if err := os.Chmod(dir, 0o700); err != nil {
+		return false, err
+	}
+	in, err := os.ReadDir(dir)
+	return !slices.ContainsFunc(in, ours), err
+}
+
+// ours says that something in a directory is not of the disk that is mounted there.
+func ours(e fs.DirEntry) bool { return e.Name() != "lost+found" }
+
+// emptied takes away all there is in a directory, and the directory when nothing is mounted
+// there.
+func emptied(dir string) error {
+	in, err := os.ReadDir(dir)
+	for _, e := range slices.DeleteFunc(in, func(e fs.DirEntry) bool { return !ours(e) }) {
+		err = errors.Join(err, os.RemoveAll(filepath.Join(dir, e.Name())))
+	}
+	_ = os.Remove(dir)
+	return err
+}
+
+// How long a server that starts is waited for: a new version may have its database to bring up
+// to date, which takes as long as it takes. One that systemd has started again as many times
+// as mostRestarts does not come to that.
+const (
+	serverTimeout = 15 * time.Minute
+	mostRestarts  = 3
+)
+
 // awaited waits for the server to answer, or says that it does not.
 func awaited(answers func() error) (err error) {
-	for end := time.Now().Add(startTimeout); time.Now().Before(end); time.Sleep(200 * time.Millisecond) {
+	began := restarts()
+	for end := time.Now().Add(serverTimeout); time.Now().Before(end); time.Sleep(200 * time.Millisecond) {
 		if err = answers(); err == nil {
 			return nil
 		}
-		if out, _ := exec.Command("systemctl", "is-failed", serverUnit).Output(); strings.TrimSpace(string(out)) == "failed" {
+		if out, _ := exec.Command("systemctl", "is-failed", serverUnit).Output(); strings.TrimSpace(string(out)) == "failed" || restarts() >= began+mostRestarts {
 			break
 		}
 	}
-	return fmt.Errorf("the server does not answer; see journalctl -u %s: %w", serverUnit, err)
+	return fmt.Errorf("the server does not answer: %w; its log says why: journalctl -u %s", err, serverUnit)
 }
 
 // UninstallServer stops and removes the server's service. What it keeps, what systemd gives

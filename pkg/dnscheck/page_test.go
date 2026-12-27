@@ -51,12 +51,13 @@ func TestAConnectionThatComesTooLateIsNobodys(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	c := &check{Request: Request{Timeout: 200 * time.Millisecond}}
+	c := &check{Request: Request{Timeout: 30 * time.Second}}
 	l := c.open(t.Context(), to)
 	q := asking{name: "a.example.", typ: dns.TypeA}
 	if r := l.ask(t.Context(), q); r.msg == nil {
 		t.Fatalf("%+v", r)
 	}
+	c.Timeout = 200 * time.Millisecond
 	for range 3 {
 		if r := l.ask(t.Context(), q); r.msg != nil || r.why != Silent {
 			t.Errorf("%+v", r)

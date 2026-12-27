@@ -60,15 +60,15 @@ type Listener struct {
 // Listen opens a port, 0 for any that is free.
 func Listen(port int) (*Listener, error) {
 	// A port that is free for one may be taken for the other, which only matters when it was
-	// not chosen.
+	// not chosen. TCP's first: Windows keeps ranges of them for itself, a hundred in a row.
 	for try := 0; ; try++ {
-		udp, err := net.ListenPacket("udp", net.JoinHostPort("", strconv.Itoa(port)))
+		tcp, err := net.Listen("tcp", net.JoinHostPort("", strconv.Itoa(port)))
 		if err != nil {
 			return nil, err
 		}
-		tcp, err := net.Listen("tcp", net.JoinHostPort("", strconv.Itoa(udp.LocalAddr().(*net.UDPAddr).Port)))
+		udp, err := net.ListenPacket("udp", net.JoinHostPort("", strconv.Itoa(tcp.Addr().(*net.TCPAddr).Port)))
 		if err != nil {
-			udp.Close()
+			tcp.Close()
 			if port == 0 && try < 10 {
 				continue
 			}

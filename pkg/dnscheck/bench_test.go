@@ -62,15 +62,16 @@ func (w *world) serve(address string, answer dns.HandlerFunc) *heard {
 		l   net.Listener
 		err error
 	)
-	// The port UDP was given may be taken for TCP: another is asked for.
+	// TCP's first: Windows keeps ranges of its ports for itself, a hundred in a row, and
+	// gives those of UDP one after the other, so many in turn may be refused to TCP.
 	for range 20 {
-		if pc, err = net.ListenPacket("udp", "127.0.0.1:0"); err != nil {
+		if l, err = net.Listen("tcp", "127.0.0.1:0"); err != nil {
 			w.t.Fatal(err)
 		}
-		if l, err = net.Listen("tcp", pc.LocalAddr().String()); err == nil {
+		if pc, err = net.ListenPacket("udp", l.Addr().String()); err == nil {
 			break
 		}
-		pc.Close()
+		l.Close()
 	}
 	if err != nil {
 		w.t.Fatal(err)

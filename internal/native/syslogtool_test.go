@@ -84,11 +84,11 @@ func TestTheCollectorsOfTheAlertsAreOffered(t *testing.T) {
 func TestWhatDevicesSendIsHeard(t *testing.T) {
 	s := openNetwork(t, netSyslog)
 	p := &s.u.network.pages.syslog
-	free, err := net.ListenPacket("udp", ":0")
+	free, err := syslog.Listen(0)
 	if err != nil {
 		t.Fatal(err)
 	}
-	port := free.LocalAddr().(*net.UDPAddr).Port
+	port := free.Port()
 	p.hearing = true
 	p.port.SetText(strconv.Itoa(port))
 	s.frame()
@@ -96,7 +96,9 @@ func TestWhatDevicesSendIsHeard(t *testing.T) {
 	if p.on != 0 {
 		t.Fatal("it listens on a port that is taken")
 	}
-	free.Close()
+	over, stop := context.WithCancel(context.Background())
+	stop()
+	free.Run(over, nil) // which lets go of the port
 	s.push(&p.hear)
 	s.wants("Listening on port " + strconv.Itoa(port))
 	if !p.running() {
